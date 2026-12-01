@@ -1,0 +1,448 @@
+import NoCompiler.A64.Machine
+import NoCompiler.Rel.Gen.Check
+
+/-
+Symbolic execution of one AArch64 instruction (ARM_LOG.md, design 9 (c)): the instruction-set
+part of the relational checker (NoCompiler/Rel/Gen/Check.lean). Terms are Rel/Term.lean's.
+
+A symbolic state's slots: 0 to 30 are x0 to x30, 31 is sp (the certificate's numbering, as the
+signatures'), 32 to 38 are conditions on the flags: N, Z, C, V and three derived ones, LT
+(N ≠ V), HI (C ∧ ¬Z) and GT (¬Z ∧ N = V). A comparison sets the derived ones as comparisons of
+its operands (`cmp x, y` sets LT to `x <ₛ y`), so a conditional branch, select or compare reads
+one condition, the same that RISC-V's branch would be. A slot holding a word term is an unknown
+flag; a condition that needs it makes the step unsupported.
+
+Each instruction class builds the terms of upstream's evaluator (`Arm64.execInstWithSvc`):
+32-bit results are the low word zero-extended (`zx32T`, which drops the operands' own 32-bit
+extensions, so a `w` register reloaded from the stack meets the one kept in a register), and
+32-bit comparisons compare the zero- or sign-extended low words. What a class does not cover is
+`stuck` (the checker rejects). Soundness: NoCompiler/A64/Rel/SoundStep.lean.
+-/
+namespace NoCompiler.A64.Rel
+open NoCompiler.Rel Arm64
+
+/-- The slots of the flag conditions. -/
+abbrev slotN : Nat := 32
+abbrev slotZ : Nat := 33
+abbrev slotC : Nat := 34
+abbrev slotV : Nat := 35
+abbrev slotLT : Nat := 36
+abbrev slotHI : Nat := 37
+abbrev slotGT : Nat := 38
+
+/-- A register as an operand: x0 to x30, sp, or zero (xzr, and register number 31 read as a
+    general-purpose register). -/
+def rd64 (σ : Side) : Arm64.Reg → Tm
+  | .gpr i => if i.toNat < 31 then σ.regs i.toNat else .lit 0
+  | .sp => σ.regs 31
+  | .xzr => .lit 0
+
+/-- Write a register; writes to the zero register are dropped. -/
+def wr64 (σ : Side) : Arm64.Reg → Tm → Side
+  | .gpr i, t => if i.toNat < 31 then Gen.set σ i.toNat t else σ
+  | .sp, t => Gen.set σ 31 t
+  | .xzr, _ => σ
+
+def mask32 : Word := 0xffffffff
+
+/-- The low word, zero-extended; the operand's own 32-bit extensions dropped (they do not change
+    the low word). -/
+def zx32T (t : Tm) : Tm := nf (.rop .and (strip32 (lin t)).toTm (.lit mask32))
+
+/-- The low word, sign-extended (RISC-V's `addw t 0`, normalised). -/
+def sx32T (t : Tm) : Tm := nf (.rwop .addw t (.lit 0))
+
+/-- A register read at a width. -/
+def rdW (σ : Side) : Width → Arm64.Reg → Tm
+  | .W64, r => rd64 σ r
+  | .W32, r => zx32T (rd64 σ r)
+
+/-- A register write at a width (32 bits: the low word, zero-extended). -/
+def wrW (σ : Side) : Width → Arm64.Reg → Tm → Side
+  | .W64, r, t => wr64 σ r t
+  | .W32, r, t => wr64 σ r (zx32T t)
+
+/-- The flag conditions. -/
+def setFl (σ : Side) (n z c v lt hi gt : Tm) : Side :=
+  { σ with regs := fun x =>
+      if x = slotN then n else if x = slotZ then z else if x = slotC then c else
+      if x = slotV then v else if x = slotLT then lt else if x = slotHI then hi else
+      if x = slotGT then gt else σ.regs x }
+
+/-- An unknown flag. -/
+abbrev unk : Tm := .lit 0
+
+def notB (c : Tm) : Tm := nfNot c
+def andB (a b : Tm) : Tm := nfIte a b (.blit false)
+def xorB (a b : Tm) : Tm := nfIte a (nfNot b) b
+
+/-- The flags of `a − b` (`subs`, `cmp`): the operands are the registers' 64-bit terms; at 32
+    bits the comparisons are of the low words. -/
+def subFlags (σ : Side) (w : Width) (a b : Tm) : Side :=
+  match w with
+  | .W64 =>
+    let n := nfBr .blt (nf (.rop .sub a b)) (.lit 0)
+    let lt := nfBr .blt a b
+    setFl σ n (nfBr .beq a b) (nfNot (nfBr .bltu a b)) (xorB n lt) lt (nfBr .bltu b a)
+      (nfBr .blt b a)
+  | .W32 =>
+    let ua := zx32T a
+    let ub := zx32T b
+    let sa := sx32T a
+    let sb := sx32T b
+    let n := nfBr .blt (nf (.rwop .subw a b)) (.lit 0)
+    let lt := nfBr .blt sa sb
+    setFl σ n (nfBr .beq ua ub) (nfNot (nfBr .bltu ua ub)) (xorB n lt) lt (nfBr .bltu ub ua)
+      (nfBr .blt sb sa)
+
+/-- A constant `k` with `0 < k < 2^bits`. -/
+def posLit (bits : Nat) : Tm → Option Word
+  | .lit k => if 0 < k.toNat ∧ k.toNat < 2 ^ bits then some k else none
+  | _ => none
+
+/-- The flags of `a + b` (`adds`, `cmn`). The signed overflow is known when `b` is a constant
+    `k` with `0 < k < 2^(width−1)` (`cmn x, #k`): then the sum is negative exactly when
+    `a <ₛ −k`. -/
+def addFlags (σ : Side) (w : Width) (a b : Tm) : Side :=
+  match w with
+  | .W64 =>
+    let r := nf (.rop .add a b)
+    let n := nfBr .blt r (.lit 0)
+    let z := nfBr .beq r (.lit 0)
+    let c := nfBr .bltu r a
+    match posLit 63 b with
+    | some k =>
+      let lt := nfBr .blt a (.lit (-k))
+      setFl σ n z c (xorB n lt) lt (nfBr .bltu (.lit (-k)) a) (nfBr .blt (.lit (-k)) a)
+    | none => setFl σ n z c unk unk (andB c (nfNot z)) unk
+  | .W32 =>
+    let r := nf (.rop .add a b)
+    let ua := zx32T a
+    let n := nfBr .blt (sx32T r) (.lit 0)
+    let z := nfBr .beq (zx32T r) (.lit 0)
+    let c := nfBr .bltu (zx32T r) ua
+    match posLit 31 b with
+    | some k =>
+      let lt := nfBr .blt (sx32T a) (.lit (-k))
+      setFl σ n z c (xorB n lt) lt (nfBr .bltu (.lit (BitVec.ofNat 64 (2 ^ 32) - k)) ua)
+        (nfBr .blt (.lit (-k)) (sx32T a))
+    | none => setFl σ n z c unk unk (andB c (nfNot z)) unk
+
+/-- The flags of a logical result `r` (`ands`, `tst`): N and Z of the result, C and V clear. -/
+def logicFlags (σ : Side) (w : Width) (r : Tm) : Side :=
+  let (n, z) := match w with
+    | .W64 => (nfBr .blt r (.lit 0), nfBr .beq r (.lit 0))
+    | .W32 => (nfBr .blt (sx32T r) (.lit 0), nfBr .beq (zx32T r) (.lit 0))
+  setFl σ n z (.blit false) (.blit false) n (.blit false) (andB (nfNot z) (nfNot n))
+
+/-- A flag condition, if known. -/
+def flagT (σ : Side) (k : Nat) : Option Tm :=
+  let t := σ.regs k
+  if t.isB then some t else none
+
+/-- A condition code on the flags (`ConditionHolds`). -/
+def condT (σ : Side) : CondCode → Option Tm
+  | .EQ => flagT σ slotZ
+  | .NE => (flagT σ slotZ).map nfNot
+  | .CS => flagT σ slotC
+  | .CC => (flagT σ slotC).map nfNot
+  | .MI => flagT σ slotN
+  | .PL => (flagT σ slotN).map nfNot
+  | .VS => flagT σ slotV
+  | .VC => (flagT σ slotV).map nfNot
+  | .HI => flagT σ slotHI
+  | .LS => (flagT σ slotHI).map nfNot
+  | .GE => (flagT σ slotLT).map nfNot
+  | .LT => flagT σ slotLT
+  | .GT => flagT σ slotGT
+  | .LE => (flagT σ slotGT).map nfNot
+  | .AL => some (.blit true)
+  | .NV => some (.blit true)
+
+/-- A shifted register operand (`shiftVal`). At 32 bits only the low word counts, so the 32-bit
+    shifts of RISC-V (whose low word is the 32-bit shift) stand for upstream's `shift32`. -/
+def shiftT (w : Width) (t : Tm) (op : ShiftType) (amt : Nat) : Tm :=
+  match w, op with
+  | .W64, .LSL => nfSh .slli t (amt % 64)
+  | .W64, .LSR => nfSh .srli t (amt % 64)
+  | .W64, .ASR => nfSh .srai t (amt % 64)
+  | .W64, .ROR => nfSh .rori t (amt % 64)
+  | .W32, .LSL => nfShW .slliw t (amt % 32)
+  | .W32, .LSR => nfShW .srliw t (amt % 32)
+  | .W32, .ASR => nfShW .sraiw t (amt % 32)
+  | .W32, .ROR => nfShW .roriw t (amt % 32)
+
+/-- An extended register operand at 64 bits (`extendVal .W64`, before its shift). -/
+def extT (t : Tm) : ExtendType → Tm
+  | .UXTB => nf (.rop .and t (.lit 0xff))
+  | .UXTH => nf (.rop .and t (.lit 0xffff))
+  | .UXTW => zx32T t
+  | .UXTX => t
+  | .SXTB => nf (.uop .sextb t)
+  | .SXTH => nf (.uop .sexth t)
+  | .SXTW => sx32T t
+  | .SXTX => t
+
+/-- `extendVal w`: the extended operand shifted. At 32 bits only the low word counts. -/
+def extendT (t : Tm) (ext : ExtendType) (amt : Nat) : Tm := nf (.sh .slli (extT t ext) amt)
+
+/-- Add or subtract the second operand. -/
+def addSubT (op : AddSubOp) (a b : Tm) : Tm :=
+  match op with
+  | .ADD | .ADDS => nf (.rop .add a b)
+  | .SUB | .SUBS => nf (.rop .sub a b)
+
+/-- An add or subtract: the result at its width and, for `adds`/`subs`, the flags. The first
+    operand is the register's 64-bit term (its low word is what a 32-bit operation reads). -/
+def addSubRes (σ : Side) (w : Width) (op : AddSubOp) (rd : Arm64.Reg) (a b : Tm) : Side :=
+  let σ1 := wrW σ w rd (addSubT op a b)
+  match op with
+  | .ADD | .SUB => σ1
+  | .ADDS => addFlags σ1 w a b
+  | .SUBS => subFlags σ1 w a b
+
+/-- The logical operations (`evalLogical`, before the width). -/
+def logicT (op : LogicalOp) (a b : Tm) : Tm :=
+  match op with
+  | .AND | .ANDS => nf (.rop .and a b)
+  | .BIC | .BICS => nf (.rop .and a (nf (.rop .xor b (.lit (-1)))))
+  | .ORR => nf (.rop .or a b)
+  | .ORN => nf (.rop .or a (nf (.rop .xor b (.lit (-1)))))
+  | .EOR => nf (.rop .xor a b)
+  | .EON => nf (.rop .xor a (nf (.rop .xor b (.lit (-1)))))
+
+def logicRes (σ : Side) (w : Width) (op : LogicalOp) (rd : Arm64.Reg) (a b : Tm) : Side :=
+  let r := logicT op a b
+  let σ1 := wrW σ w rd r
+  match op with
+  | .ANDS | .BICS => logicFlags σ1 w r
+  | _ => σ1
+
+/-- Move wide. -/
+def moveT (σ : Side) (w : Width) (op : MoveWideOp) (rd : Arm64.Reg) (imm : BitVec 16) (hw : Nat) : Tm :=
+  let sh : Word := (imm.zeroExtend 64) <<< hw
+  match op with
+  | .MOVZ => .lit sh
+  | .MOVN => .lit (~~~sh)
+  | .MOVK => nf (.rop .or (nf (.rop .and (rdW σ w rd) (.lit (~~~(0xffff#64 <<< hw))))) (.lit sh))
+
+/-- `UBFM`, `SBFM`, `BFM` (`evalBitfield`), the terms of its formula. -/
+def bitfieldT (σ : Side) (w : Width) (op : BitfieldOp) (rd rn : Arm64.Reg) (immr imms : Nat) :
+    Option Tm :=
+  let N : Nat := match w with | .W32 => 32 | .W64 => 64
+  let src := rdW σ w rn
+  let r := immr % N
+  let s := imms % N
+  if op == .UBFM && s + 1 == N then some (nfSh .srli src r)
+  else if op == .SBFM && s + 1 == N then
+    match w with
+    | .W64 => some (nfSh .srai src r)
+    | .W32 => some (nfShW .sraiw src r)
+  else if op == .UBFM && r > s && s + 1 == r then some (nfSh .slli src (N - r))
+  else if s ≥ r then
+    let len := s - r + 1
+    let fieldMask : Word := BitVec.ofNat 64 (Nat.shiftLeft 1 len - 1)
+    let extracted := nf (.rop .and (nfSh .srli src r) (.lit fieldMask))
+    match op with
+    | .UBFM => some extracted
+    | .BFM => some (nf (.rop .or (nf (.rop .and (rdW σ w rd) (.lit (~~~fieldMask)))) extracted))
+    | .SBFM =>
+      if w == .W64 && r == 0 && s == 7 then some (nf (.uop .sextb src))
+      else if w == .W64 && r == 0 && s == 15 then some (nf (.uop .sexth src))
+      else if w == .W64 && r == 0 && s == 31 then some (sx32T src)
+      else none
+  else
+    let len := s + 1
+    let pos := N - r
+    let lowMask : Word := BitVec.ofNat 64 (Nat.shiftLeft 1 len - 1)
+    let positioned := nfSh .slli (nf (.rop .and src (.lit lowMask))) pos
+    match op with
+    | .UBFM => some positioned
+    | .BFM =>
+      some (nf (.rop .or (nf (.rop .and (rdW σ w rd) (.lit (~~~(lowMask <<< pos))))) positioned))
+    | .SBFM => none
+
+/-- Conditional select. -/
+def condSelT (op : CondSelectOp) (c a m : Tm) : Tm :=
+  match op with
+  | .CSEL => nfIte c a m
+  | .CSINC => nfIte c a (nf (.rop .add m (.lit 1)))
+  | .CSINV => nfIte c a (nf (.rop .xor m (.lit (-1))))
+  | .CSNEG => nfIte c a (nf (.rop .sub (.lit 0) m))
+
+/-- Two-source data processing. -/
+def dp2T (w : Width) (op : DataProc2Op) (a b : Tm) : Tm :=
+  match w, op with
+  | .W64, .UDIV => nfIte (nfBr .beq b (.lit 0)) (.lit 0) (nf (.rop .divu a b))
+  | .W64, .SDIV => nfIte (nfBr .beq b (.lit 0)) (.lit 0) (nf (.rop .div a b))
+  | .W64, .LSLV => nf (.rop .sll a b)
+  | .W64, .LSRV => nf (.rop .srl a b)
+  | .W64, .ASRV => nf (.rop .sra a b)
+  | .W64, .RORV => nf (.rop .ror a b)
+  | .W32, .UDIV => nfIte (nfBr .beq (zx32T b) (.lit 0)) (.lit 0) (nf (.rwop .divuw a b))
+  | .W32, .SDIV => nfIte (nfBr .beq (zx32T b) (.lit 0)) (.lit 0) (nf (.rwop .divw a b))
+  | .W32, .LSLV => nf (.rwop .sllw a b)
+  | .W32, .LSRV => nf (.rwop .srlw a b)
+  | .W32, .ASRV => nf (.rwop .sraw a b)
+  | .W32, .RORV => nf (.rwop .rorw a b)
+
+/-- Three-source data processing (`madd`, `msub`, long and high multiplies). -/
+def dp3T (σ : Side) (op : DataProc3Op) (rn rm ra : Arm64.Reg) : Tm :=
+  let n := rd64 σ rn
+  let m := rd64 σ rm
+  let a := rd64 σ ra
+  match op with
+  | .MADD => nf (.rop .add a (nf (.rop .mul n m)))
+  | .MSUB => nf (.rop .sub a (nf (.rop .mul n m)))
+  | .SMADDL => nf (.rop .add a (nf (.rop .mul (sx32T n) (sx32T m))))
+  | .SMSUBL => nf (.rop .sub a (nf (.rop .mul (sx32T n) (sx32T m))))
+  | .UMADDL => nf (.rop .add a (nf (.rop .mul (zx32T n) (zx32T m))))
+  | .UMSUBL => nf (.rop .sub a (nf (.rop .mul (zx32T n) (zx32T m))))
+  | .SMULH => nf (.rop .mulh n m)
+  | .UMULH => nf (.rop .mulhu n m)
+
+/-- The effective address and the base register's new value (`evalAddrMode`). -/
+def addrT (σ : Side) : AddrMode → Tm × Option (Arm64.Reg × Tm)
+  | .Offset b off => (nf (.rop .add (rd64 σ b) (.lit off)), none)
+  | .UnscaledOffset b off => (nf (.rop .add (rd64 σ b) (.lit off)), none)
+  | .PreIndex b off =>
+    let ea := nf (.rop .add (rd64 σ b) (.lit off))
+    (ea, some (b, ea))
+  | .PostIndex b off => (rd64 σ b, some (b, nf (.rop .add (rd64 σ b) (.lit off))))
+  | .RegOffset b ix ext amt => (nf (.rop .add (rd64 σ b) (extendT (rd64 σ ix) ext amt)), none)
+
+/-- The base register's write-back. -/
+def wb (σ : Side) : Option (Arm64.Reg × Tm) → Side
+  | some (b, t) => wr64 σ b t
+  | none => σ
+
+/-- The load of `readSized sz signed`. -/
+def ldOp : MemWidth → Bool → LdOp
+  | .B8, false => .lbu | .B8, true => .lb
+  | .H16, false => .lhu | .H16, true => .lh
+  | .W32, false => .lwu | .W32, true => .lw
+  | .X64, _ => .ld
+
+/-- A load written at width `w`: unsigned loads of at most 4 bytes are already their low word. -/
+def ldDest (σ : Side) (w : Width) (sz : MemWidth) (signed : Bool) (rt : Arm64.Reg) (v : Tm) : Side :=
+  match w, sz, signed with
+  | .W32, .B8, false | .W32, .H16, false | .W32, .W32, false => wr64 σ rt v
+  | w, _, _ => wrW σ w rt v
+
+/-- The pair access width (`execLdp`/`execStp`). -/
+def pairSz (w : Width) (signed : Bool) : MemWidth :=
+  if signed then .W32 else match w with | .W32 => .W32 | .W64 => .X64
+
+def pairStep (w : Width) (signed : Bool) : Word :=
+  if signed then 4#64 else match w with | .W32 => 4#64 | .W64 => 8#64
+
+/-- A branch to `t`: back to the entry's return address (`var ra`) is a return, a constant is a
+    jump, anything else is not supported. -/
+def jumpT (σ : Side) (t : Tm) : Res :=
+  match t with
+  | .var 30 => .next { σ with pc := none }
+  | .lit p => .next { σ with pc := some p }
+  | _ => .stuck
+
+/-- Bit `b` of `t` is set. -/
+def bitT (t : Tm) (b : Nat) : Tm :=
+  if b < 64 then nfNot (nfBr .beq (nf (.rop .and t (.lit (1#64 <<< b)))) (.lit 0)) else .blit false
+
+/-- One instruction at `pc` on `σ`. `ld` simplifies a load (its value must be the load's). -/
+def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : Side) : Res :=
+  let nx := pc + 4
+  let go := fun (σ' : Side) => Res.next { σ' with pc := some nx }
+  match i with
+  | .nop => go σ
+  | .adr page rd off =>
+    go (wr64 σ rd (.lit ((if page then pc &&& 0xfffffffffffff000#64 else pc) + off)))
+  | .addSubImm w op rd rn imm sh =>
+    go (addSubRes σ w op rd (rd64 σ rn) (.lit (if sh then (imm.zeroExtend 64) <<< 12 else imm.zeroExtend 64)))
+  | .addSubShift w op rd rn rm st amt =>
+    go (addSubRes σ w op rd (rd64 σ rn) (shiftT w (rd64 σ rm) st amt))
+  | .addSubExt w op rd rn rm ext amt =>
+    go (addSubRes σ w op rd (rd64 σ rn) (extendT (rd64 σ rm) ext amt))
+  | .logicalImm w op rd rn mask => go (logicRes σ w op rd (rd64 σ rn) (.lit mask))
+  | .logicalShift w op rd rn rm st amt =>
+    go (logicRes σ w op rd (rd64 σ rn) (shiftT w (rd64 σ rm) st amt))
+  | .moveWide w op rd imm hw => go (wrW σ w rd (moveT σ w op rd imm hw))
+  | .bitfield w op rd rn immr imms =>
+    match bitfieldT σ w op rd rn immr imms with
+    | some t => go (wrW σ w rd t)
+    | none => .stuck
+  | .condSelect w op rd rn rm cond =>
+    match condT σ cond with
+    | some c => go (wrW σ w rd (condSelT op c (rdW σ w rn) (rdW σ w rm)))
+    | none => .stuck
+  | .condCompareReg w isSub rn rm nzcv cond =>
+    match condT σ cond with
+    | some c =>
+      let σt := if isSub then subFlags σ w (rd64 σ rn) (rd64 σ rm) else addFlags σ w (rd64 σ rn) (rd64 σ rm)
+      let ps := PState.ofBits4 nzcv
+      let pick := fun k (b : Bool) =>
+        match flagT σt k with
+        | some t => nfIte c t (.blit b)
+        | none => unk
+      go (setFl σ (pick slotN ps.n) (pick slotZ ps.z) (pick slotC ps.c) (pick slotV ps.v)
+        (pick slotLT (ps.n != ps.v)) (pick slotHI (ps.c && !ps.z)) (pick slotGT (!ps.z && ps.n == ps.v)))
+    | none => .stuck
+  | .condCompareImm w isSub rn imm nzcv cond =>
+    match condT σ cond with
+    | some c =>
+      let b := Tm.lit (imm.zeroExtend 64)
+      let σt := if isSub then subFlags σ w (rd64 σ rn) b else addFlags σ w (rd64 σ rn) b
+      let ps := PState.ofBits4 nzcv
+      let pick := fun k (b : Bool) =>
+        match flagT σt k with
+        | some t => nfIte c t (.blit b)
+        | none => unk
+      go (setFl σ (pick slotN ps.n) (pick slotZ ps.z) (pick slotC ps.c) (pick slotV ps.v)
+        (pick slotLT (ps.n != ps.v)) (pick slotHI (ps.c && !ps.z)) (pick slotGT (!ps.z && ps.n == ps.v)))
+    | none => .stuck
+  | .dataProc2 w op rd rn rm => go (wrW σ w rd (dp2T w op (rd64 σ rn) (rd64 σ rm)))
+  | .dataProc3 w op rd rn rm ra => go (wrW σ w rd (dp3T σ op rn rm ra))
+  | .ldr w sz signed rt addr =>
+    let (ea, nb) := addrT σ addr
+    go (ldDest (wb σ nb) w sz signed rt (ld (ldOp sz signed) σ.mem ea))
+  | .str sz rt addr =>
+    let (ea, nb) := addrT σ addr
+    go (wb { σ with mem := .st sz.bytes σ.mem ea (rd64 σ rt) } nb)
+  | .ldp w signed rt1 rt2 addr =>
+    let (ea, nb) := addrT σ addr
+    let sz := pairSz w signed
+    let ea2 := nf (.rop .add ea (.lit (pairStep w signed)))
+    let w' : Width := if signed then .W64 else w
+    let σ1 := wb σ nb
+    let σ2 := ldDest σ1 w' sz signed rt1 (ld (ldOp sz signed) σ.mem ea)
+    go (ldDest σ2 w' sz signed rt2 (ld (ldOp sz signed) σ.mem ea2))
+  | .stp w rt1 rt2 addr =>
+    let (ea, nb) := addrT σ addr
+    let sz := pairSz w false
+    let ea2 := nf (.rop .add ea (.lit (pairStep w false)))
+    let m1 := Tm.st sz.bytes σ.mem ea (rd64 σ rt1)
+    go (wb { σ with mem := .st sz.bytes m1 ea2 (rd64 σ rt2) } nb)
+  | .b off => .next { σ with pc := some (pc + off) }
+  | .bCond cond off =>
+    match condT σ cond with
+    | some c => .fork c { σ with pc := some (pc + off) } { σ with pc := some nx }
+    | none => .stuck
+  | .cbz w nz rt off =>
+    let z := nfBr .beq (rdW σ w rt) (.lit 0)
+    .fork (if nz then nfNot z else z) { σ with pc := some (pc + off) } { σ with pc := some nx }
+  | .tbz _ nz rt bit off =>
+    let b := bitT (rd64 σ rt) bit
+    .fork (if nz then b else nfNot b) { σ with pc := some (pc + off) } { σ with pc := some nx }
+  | .ret rn => jumpT σ (rd64 σ rn)
+  | .br rn => jumpT σ (rd64 σ rn)
+  | _ => .stuck
+
+/-- The symbolic step of the image. -/
+def sym (c : Code) (ld : LdOp → Tm → Tm → Tm) (pc : Word) (σ : Side) : Res :=
+  match instrAt c pc with
+  | some i => step1 ld pc i σ
+  | none => .dead
+
+/-- AArch64 for the generic checker: x30 holds the return address, sp is register 31. -/
+def isa : Rel.Gen.Isa := ⟨sym, 30, 31⟩
+
+end NoCompiler.A64.Rel
