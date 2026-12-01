@@ -114,11 +114,28 @@ theorem rd64_weq {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w :
 
 /-! ## Shifted and extended operands -/
 
+theorem setWidth32_shl (a : Word) (n : Nat) : (a <<< n).setWidth 32 = a.setWidth 32 <<< n := by
+  ext i hi; simp [BitVec.getElem_shiftLeft]
+
+theorem setWidth32_zext_shr (a : BitVec 32) (n : Nat) :
+    ((a.setWidth 64) >>> n).setWidth 32 = a >>> n := by
+  ext i hi
+  simp only [BitVec.getElem_setWidth, BitVec.getElem_ushiftRight, BitVec.getLsbD_ushiftRight,
+    BitVec.getLsbD_setWidth]
+  by_cases h : n + i < 32
+  · simp; intro; omega
+  · simp; intro h'; rw [BitVec.getLsbD_of_ge _ _ (by omega)] at h'; cases h'
+
 theorem shiftT_weq (ρ : Env) (w : Width) (t : Tm) (op : ShiftType) (amt : Nat) {x : Word}
     (hx : WEq w (t.W ρ) x) : WEq w ((shiftT w t op amt).W ρ) (shiftVal w x op amt) := by
   cases w
   · simp only [WEq] at hx
-    cases op <;>
+    cases op
+    · simp only [shiftT, W_nfSh, evalSh, shiftVal, shift32, WEq, setWidth32_zext,
+        BitVec.truncate_eq_setWidth, setWidth32_shl, hx]
+    · simp only [shiftT, W_nfSh, evalSh, shiftVal, shift32, WEq, setWidth32_zext,
+        BitVec.truncate_eq_setWidth, zx32T_W, setWidth32_zext_shr, hx]
+    all_goals
       simp only [shiftT, W_nfShW, evalShW, shiftVal, shift32, WEq, setWidth32_zext,
         setWidth32_sext, BitVec.truncate_eq_setWidth, hx]
   · simp only [WEq] at hx

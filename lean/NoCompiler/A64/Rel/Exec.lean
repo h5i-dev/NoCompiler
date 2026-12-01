@@ -188,8 +188,10 @@ def shiftT (w : Width) (t : Tm) (op : ShiftType) (amt : Nat) : Tm :=
   | .W64, .LSR => nfSh .srli t (amt % 64)
   | .W64, .ASR => nfSh .srai t (amt % 64)
   | .W64, .ROR => nfSh .rori t (amt % 64)
-  | .W32, .LSL => nfShW .slliw t (amt % 32)
-  | .W32, .LSR => nfShW .srliw t (amt % 32)
+  -- only the low word counts: a left shift is the 64-bit one (a linear form), a right shift
+  -- the 64-bit one of the zero-extended low word
+  | .W32, .LSL => nfSh .slli t (amt % 32)
+  | .W32, .LSR => nfSh .srli (zx32T t) (amt % 32)
   | .W32, .ASR => nfShW .sraiw t (amt % 32)
   | .W32, .ROR => nfShW .roriw t (amt % 32)
 
