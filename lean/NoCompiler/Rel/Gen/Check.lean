@@ -36,6 +36,9 @@ structure Isa where
   /-- The stack pointer (`var sp` at the entry): the stack zone lies below it. -/
   sp : Nat
 
+/-- The most path ends one exploration may return (more: rejected, instead of exponential work). -/
+def pathCap : Nat := 4096
+
 section
 variable (I : Isa)
 
@@ -60,7 +63,7 @@ def explore (K : Cfg) : Nat → List (Word × Nat) → Side → Path → Option 
             let l := litOf cnd
             match arrive K (explore K fuel) cnt t ((l.1, l.2) :: P),
                   arrive K (explore K fuel) cnt f ((l.1, !l.2) :: P) with
-            | some a, some b => some (a ++ b)
+            | some a, some b => if (a ++ b).length ≤ pathCap then some (a ++ b) else none
             | _, _ => none
       else none
 

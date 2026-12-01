@@ -145,6 +145,8 @@ theorem explore_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
             · exact arrive_sound hk h hc hP hrun'
           · split at h
             · rename_i a b ha hb'
+              split at h
+              case isFalse => cases h
               cases h
               have hl := litOf_B ρ cnd
               rcases hcov with ⟨hc, hrt⟩ | ⟨hc, hrf⟩
