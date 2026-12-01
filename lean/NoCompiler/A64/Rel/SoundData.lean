@@ -228,4 +228,129 @@ theorem condT_sound {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {
        | rw [f 4 (by decide) hc]; rfl
        | rw [f 6 (by decide) hc]; rfl)
 
+/-! ## One register written -/
+
+theorem rep_wr1 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {p : Word}
+    (hp : s.pc = p) (w : Width) (rd : Arm64.Reg) {t : Tm} {v : Word} (hv : WEq w (t.W ρ) v) :
+    Rep ρ { wrW σ w rd t with pc := some (p + 4) } (s.writeReg w rd v).advancePC := by
+  have hp1 : (s.writeReg w rd v).pc = p := by rw [← hp]; cases rd <;> rfl
+  exact rep_advance (rep_wrW h w rd hv) hp1
+
+theorem exec_moveWide (w : Width) (op : MoveWideOp) (rd : Arm64.Reg) (imm : BitVec 16) (hw : Nat)
+    (s : Arm64.State) :
+    exec (.moveWide w op rd imm hw) s =
+      (s.writeReg w rd (match op with
+        | .MOVZ => (imm.zeroExtend 64) <<< hw
+        | .MOVN => ~~~((imm.zeroExtend 64) <<< hw)
+        | .MOVK => (s.readReg w rd &&& ~~~(0xffff#64 <<< hw)) ||| (imm.zeroExtend 64) <<< hw)).advancePC := by
+  simp only [A64.exec, execInstWithSvc, execMoveWide]; rfl
+
+theorem moveT_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w : Width) (op : MoveWideOp)
+    (rd : Arm64.Reg) (imm : BitVec 16) (hw : Nat) :
+    (moveT σ w op rd imm hw).W ρ = (match op with
+        | .MOVZ => (imm.zeroExtend 64) <<< hw
+        | .MOVN => ~~~((imm.zeroExtend 64) <<< hw)
+        | .MOVK => (s.readReg w rd &&& ~~~(0xffff#64 <<< hw)) ||| (imm.zeroExtend 64) <<< hw) := by
+  cases op <;> simp only [moveT, Tm.W_lit, nf_W, Tm.W_rop, evalR, rdW_W h]
+
+theorem exec_condSelect (w : Width) (op : CondSelectOp) (rd rn rm : Arm64.Reg) (cond : CondCode)
+    (s : Arm64.State) :
+    exec (.condSelect w op rd rn rm cond) s =
+      (s.writeReg w rd (if ConditionHolds cond s.pstate then s.readReg w rn else
+        match op with
+        | .CSEL => s.readReg w rm
+        | .CSINC => s.readReg w rm + 1#64
+        | .CSINV => ~~~(s.readReg w rm)
+        | .CSNEG => 0#64 - s.readReg w rm)).advancePC := by
+  simp only [A64.exec, execInstWithSvc, execCondSelect]; rfl
+
+theorem condSelT_W (ρ : Env) (op : CondSelectOp) (c a m : Tm) :
+    (condSelT op c a m).W ρ = (if c.B ρ then a.W ρ else
+        match op with
+        | .CSEL => m.W ρ
+        | .CSINC => m.W ρ + 1#64
+        | .CSINV => ~~~(m.W ρ)
+        | .CSNEG => 0#64 - m.W ρ) := by
+  cases op <;> simp only [condSelT, W_nfIte, nf_W, Tm.W_rop, evalR, Tm.W_lit, xor_m1] <;> rfl
+
+theorem exec_dataProc2 (w : Width) (op : DataProc2Op) (rd rn rm : Arm64.Reg) (s : Arm64.State) :
+    exec (.dataProc2 w op rd rn rm) s = execDataProc2 w op rd rn rm s := rfl
+
+theorem dp2T_weq (ρ : Env) (w : Width) (op : DataProc2Op) {a b : Tm} {x y : Word}
+    (ha : WEq w (a.W ρ) x) (hb : WEq w (b.W ρ) y) :
+    WEq w ((dp2T w op a b).W ρ)
+      (match w, op with
+      | .W32, .UDIV =>
+        ((if y.truncate 32 == 0#32 then 0#32 else x.truncate 32 / y.truncate 32).zeroExtend 64)
+      | .W64, .UDIV => if y == 0#64 then 0#64 else x / y
+      | .W32, .SDIV =>
+        ((if y.truncate 32 == 0#32 then 0#32 else BitVec.sdiv (x.truncate 32) (y.truncate 32)).zeroExtend 64)
+      | .W64, .SDIV => if y == 0#64 then 0#64 else BitVec.sdiv x y
+      | .W32, .LSLV => (shift32 (x.truncate 32) .LSL (y.truncate 32).toNat).zeroExtend 64
+      | .W64, .LSLV => shift64 x .LSL y.toNat
+      | .W32, .LSRV => (shift32 (x.truncate 32) .LSR (y.truncate 32).toNat).zeroExtend 64
+      | .W64, .LSRV => shift64 x .LSR y.toNat
+      | .W32, .ASRV => (shift32 (x.truncate 32) .ASR (y.truncate 32).toNat).zeroExtend 64
+      | .W64, .ASRV => shift64 x .ASR y.toNat
+      | .W32, .RORV => (shift32 (x.truncate 32) .ROR (y.truncate 32).toNat).zeroExtend 64
+      | .W64, .RORV => shift64 x .ROR y.toNat) := by
+  cases w
+  · simp only [WEq] at ha hb ⊢
+    have hz : (zx32T b).W ρ = (y.setWidth 32).setWidth 64 := by rw [zx32T_W, hb]
+    have e0 : ((y.setWidth 32).setWidth 64 == (0 : Word)) = (y.setWidth 32 == 0#32) := by
+      rw [show (0 : Word) = (0#32).setWidth 64 from rfl, zext32_beq]
+    cases op <;>
+      simp only [dp2T, W_nfIte, B_nfBr, evalBr, nf_W, Tm.W_rwop, evalRW, w32, Tm.W_lit, hz, e0,
+        BitVec.truncate_eq_setWidth, shift32, ha, hb, setWidth32_zext, setWidth32_sext, rvDivu, rvDiv]
+    · by_cases hy : y.setWidth 32 = 0#32 <;> simp [hy, setWidth32_sext]
+    · by_cases hy : y.setWidth 32 = 0#32 <;> simp [hy, setWidth32_sext]
+  · simp only [WEq] at ha hb
+    subst ha hb
+    cases op <;> simp only [dp2T, W_nfIte, B_nfBr, evalBr, nf_W, Tm.W_rop, evalR, Tm.W_lit,
+      shift64, rvDivu, rvDiv, WEq]
+    · by_cases hy : b.W ρ = 0#64 <;> simp [hy]
+    · by_cases hy : b.W ρ = 0#64 <;> simp [hy]
+
+theorem exec_dataProc3 (w : Width) (op : DataProc3Op) (rd rn rm ra : Arm64.Reg) (s : Arm64.State) :
+    exec (.dataProc3 w op rd rn rm ra) s = execDataProc3 w op rd rn rm ra s := rfl
+
+theorem weq_of_eq {w : Width} {a b : Word} (h : a = b) : WEq w a b := WEq.of_eq h
+
+theorem dp3T_weq {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w : Width)
+    (op : DataProc3Op) (rn rm ra : Arm64.Reg) :
+    WEq w ((dp3T σ op rn rm ra).W ρ)
+      (match op with
+      | .MADD =>
+        match w with
+        | .W32 => ((s.readReg32 ra) + (s.readReg32 rn) * (s.readReg32 rm)).zeroExtend 64
+        | .W64 => (s.readReg64 ra) + (s.readReg64 rn) * (s.readReg64 rm)
+      | .MSUB =>
+        match w with
+        | .W32 => ((s.readReg32 ra) - (s.readReg32 rn) * (s.readReg32 rm)).zeroExtend 64
+        | .W64 => (s.readReg64 ra) - (s.readReg64 rn) * (s.readReg64 rm)
+      | .SMADDL => (s.readReg64 ra) + (s.readReg32 rn).signExtend 64 * (s.readReg32 rm).signExtend 64
+      | .SMSUBL => (s.readReg64 ra) - (s.readReg32 rn).signExtend 64 * (s.readReg32 rm).signExtend 64
+      | .UMADDL => (s.readReg64 ra) + (s.readReg32 rn).zeroExtend 64 * (s.readReg32 rm).zeroExtend 64
+      | .UMSUBL => (s.readReg64 ra) - (s.readReg32 rn).zeroExtend 64 * (s.readReg32 rm).zeroExtend 64
+      | .SMULH => (((s.readReg64 rn).signExtend 128 * (s.readReg64 rm).signExtend 128) >>> 64).truncate 64
+      | .UMULH => (((s.readReg64 rn).zeroExtend 128 * (s.readReg64 rm).zeroExtend 128) >>> 64).truncate 64) := by
+  have en := rd64_W h rn
+  have em := rd64_W h rm
+  have ea := rd64_W h ra
+  cases op <;> simp only [dp3T, nf_W, Tm.W_rop, evalR, zx32T_W, sx32T_W, en, em, ea, mulhSS, mulhUU,
+    State.readReg32, BitVec.truncate_eq_setWidth]
+  · cases w
+    · show _ = ((_ : BitVec 32).setWidth 64).setWidth 32
+      rw [setWidth32_zext, setWidth32_add, setWidth32_mul]
+    · rfl
+  · cases w
+    · show _ = ((_ : BitVec 32).setWidth 64).setWidth 32
+      rw [setWidth32_zext, setWidth32_sub, setWidth32_mul]
+    · rfl
+  all_goals exact WEq.rfl' w _
+
+theorem exec_adr (page : Bool) (rd : Arm64.Reg) (off : Word) (s : Arm64.State) :
+    exec (.adr page rd off) s =
+      (s.writeReg .W64 rd ((if page then s.pc &&& 0xfffffffffffff000#64 else s.pc) + off)).advancePC := rfl
+
 end NoCompiler.A64.Rel
