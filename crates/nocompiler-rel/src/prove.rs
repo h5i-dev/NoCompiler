@@ -430,7 +430,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
     std::fs::write(&local, &local_text).map_err(|e| e.to_string())?;
     let obj = tmp.join(format!("{tag}.o"));
     let r = run(Command::new(clang())
-        .args(CFLAGS)
+        .args(cflags_for(&text))
         .arg(&local)
         .arg("-o")
         .arg(&obj))?;
@@ -478,7 +478,8 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
             })
             .map(|s| s.value - addr)
             .min()
-            .unwrap_or(0);
+            // the last function: up to the end of the code
+            .unwrap_or((text_sec.addr + text_sec.size).saturating_sub(addr));
     }
     let mut labels = BTreeMap::new();
     for s in &e.symbols {
@@ -630,7 +631,7 @@ pub fn straight(s: &Side) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Lean modules
 
-fn code_def(name: &str, s: &Side, typed: bool) -> String {
+pub(crate) fn code_def(name: &str, s: &Side, typed: bool) -> String {
     let ws: Vec<String> = s.words.iter().map(|w| format!("0x{w:08x}#32")).collect();
     let dom = if typed {
         format!(
@@ -762,7 +763,7 @@ pub fn run_lean(path: &Path, native: bool, secs: Option<u64>) -> LeanRun {
     }
 }
 
-fn errors(out: &str) -> Vec<String> {
+pub(crate) fn errors(out: &str) -> Vec<String> {
     out.lines()
         .filter(|l| {
             // `FILE:LINE:COL: error`
@@ -775,7 +776,7 @@ fn errors(out: &str) -> Vec<String> {
 }
 
 /// The axioms `#print axioms` lists (all such lines).
-fn axioms(out: &str) -> Option<Vec<String>> {
+pub(crate) fn axioms(out: &str) -> Option<Vec<String>> {
     let mut all = Vec::new();
     let mut found = false;
     let mut rest = out;
@@ -815,7 +816,7 @@ const STD_AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
 const NATIVE_AXIOMS: [&str; 2] = ["Lean.ofReduceBool", "Lean.trustCompiler"];
 
 /// The axioms that are neither standard nor allowed native ones.
-fn bad_axioms(axs: &[String], native: bool, kinds: &[&str]) -> Vec<String> {
+pub(crate) fn bad_axioms(axs: &[String], native: bool, kinds: &[&str]) -> Vec<String> {
     axs.iter()
         .filter(|x| {
             !(STD_AXIOMS.contains(&x.as_str())
@@ -1762,7 +1763,7 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR pre âŸ¨{olist}, 0âŸ
 // The general (path-based) checker: certificates with cut points (`Rel.check`)
 
 /// The certificate with its table entries as separate definitions `ref_i` (for kernel proofs).
-fn split_table(cert: &str) -> Result<(String, Vec<String>), String> {
+pub(crate) fn split_table(cert: &str) -> Result<(String, Vec<String>), String> {
     let i = cert
         .find("table := [")
         .ok_or("no table in the certificate")?
@@ -1798,7 +1799,7 @@ fn split_table(cert: &str) -> Result<(String, Vec<String>), String> {
 }
 
 /// The text between `REL cert ` and the line `REL end`.
-fn rel_cert(out: &str) -> Option<String> {
+pub(crate) fn rel_cert(out: &str) -> Option<String> {
     let i = out.lines().position(|l| l.starts_with("REL cert "))?;
     let lines: Vec<&str> = out.lines().collect();
     let mut s = lines[i]["REL cert ".len()..].to_string();
@@ -1812,7 +1813,7 @@ fn rel_cert(out: &str) -> Option<String> {
     None
 }
 
-fn rel_line<'a>(out: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn rel_line<'a>(out: &'a str, key: &str) -> Option<&'a str> {
     out.lines()
         .find_map(|l| l.strip_prefix(&format!("REL {key} ")))
 }
@@ -2390,6 +2391,27 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let tmp = tmp.canonicalize().map_err(|e| e.to_string())?;
     let l = side(&o.left, "left", &tmp)?;
     let r = side(&o.right, "right", &tmp)?;
+    if crate::a64::is_a64(&l) || crate::a64::is_a64(&r) {
+        // AArch64 (the linked ELF's machine): the AArch64 relational checker
+        if !(crate::a64::is_a64(&l) && crate::a64::is_a64(&r)) {
+            return Err("the two sides are for different targets (one is AArch64)".into());
+        }
+        crate::relcert::set_a64(true);
+        let outs_v = crate::a64::outs(o)?;
+        let zone = zone_of(o, &l, &r);
+        let mut res = Map::new();
+        res.insert("left".into(), json!(format!("{}:{}", l.src, l.func)));
+        res.insert("right".into(), json!(format!("{}:{}", r.src, r.func)));
+        res.insert("typed".into(), json!(false));
+        res.insert("dir".into(), json!(tmp.to_string_lossy()));
+        if o.sides {
+            res.insert("verdict".into(), json!("sides"));
+            res.insert("sides".into(), json!({"L": side_json(&l), "R": side_json(&r)}));
+            return Ok((res, 3));
+        }
+        let code = crate::a64::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
+        return Ok((res, code));
+    }
     let typed = l.export.is_some() && r.export.is_some();
     let outs_v: Vec<u8> = o
         .outs

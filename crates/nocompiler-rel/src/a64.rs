@@ -1,0 +1,262 @@
+//! AArch64 pairs for `nocompiler equiv prove` (ARM_EQUIV_LOG.md): the same pipeline as RISC-V's
+//! general checker, with the AArch64 relational checker in Lean (`NoCompiler.A64.Rel`).
+//!
+//! * The target comes from the linked ELF (`e_machine` 183) of both sides, or `--target aarch64`.
+//! * Stage 1 (compiled Lean): the certificate (given with `--cert`, or proposed by
+//!   `A64.Rel.infer`: loop-head cuts, symbolic samples, affine invariants, Houdini), its check, the
+//!   reasons of a rejection (`A64.Rel.explain`).
+//! * Stage 2: the theorem `A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert) …`,
+//!   by `decide +kernel` (`--kernel`, with a table of refutation certificates, each its own
+//!   theorem) or `native_decide`.
+//!
+//! Nothing here is trusted: the verdict is a Lean theorem whose axioms are checked.
+
+use serde_json::{Map, Value, json};
+use std::path::Path;
+
+use crate::prove::{Opts, Side};
+
+/// `EM_AARCH64`.
+pub const EM_AARCH64: u16 = 183;
+
+/// The ELF machine of a linked side.
+pub fn machine(s: &Side) -> Option<u16> {
+    let b = std::fs::read(&s.elf).ok()?;
+    (b.len() > 20 && b[..4] == *b"\x7fELF").then(|| u16::from_le_bytes([b[18], b[19]]))
+}
+
+pub fn is_a64(s: &Side) -> bool {
+    machine(s) == Some(EM_AARCH64)
+}
+
+/// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
+pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
+    let text = if o.outs == "a0" { "x0" } else { o.outs.as_str() };
+    text.split(',')
+        .filter(|x| !x.trim().is_empty())
+        .map(|x| {
+            crate::relcert::regidx(x.trim())
+                .map(|r| r as u8)
+                .ok_or(format!("--outs: unknown AArch64 register {x}"))
+        })
+        .collect()
+}
+
+fn header(l: &Side, r: &Side) -> String {
+    format!(
+        "import NoCompiler.A64.Rel.Infer\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\
+         namespace RelCheck\nopen NoCompiler NoCompiler.Rel\n\n{}\n{}\n",
+        crate::prove::code_def("L", l, false),
+        crate::prove::code_def("R", r, false)
+    )
+}
+
+/// Stage 2: the theorem. `Ok(true)` when proved with acceptable axioms.
+fn prove_cert(
+    o: &Opts,
+    l: &Side,
+    r: &Side,
+    cert: &str,
+    tmp: &Path,
+    res: &mut Map<String, Value>,
+) -> Result<bool, String> {
+    let mut thms = String::new();
+    if o.kernel {
+        let (main, ents) = crate::prove::split_table(cert)?;
+        for (k, e) in ents.iter().enumerate() {
+            thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+        }
+        thms += &format!("\ndef cert : Cert := {main}\n\n");
+        for k in 0..ents.len() {
+            thms += &format!(
+                "theorem tab_{k} : (refuteQuery ref_{k}.1).check ref_{k}.2 = true := by decide +kernel\n"
+            );
+        }
+        let tab = if ents.is_empty() {
+            "trivial".to_string()
+        } else {
+            let mut v: Vec<String> = (0..ents.len()).map(|k| format!("tab_{k}")).collect();
+            v.push("trivial".into());
+            format!("⟨{}⟩", v.join(", "))
+        };
+        thms += &format!(
+            "theorem tab_ok : TableOk cert.table := {tab}\n\
+             theorem rel_ok : A64.Rel.checkV codeL DL eL codeR DR eR cert = true := by decide +kernel\n\
+             theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert)\n    \
+             (A64.Rel.obsOf cert) := A64.Rel.checkV_sound rel_ok tab_ok\n"
+        );
+    } else {
+        thms += &format!(
+            "@[irreducible] def cert : Cert := {cert}\n\n\
+             theorem rel_ok : A64.Rel.check codeL DL eL codeR DR eR cert = true := by native_decide\n\
+             theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert)\n    \
+             (A64.Rel.obsOf cert) := A64.Rel.check_sound rel_ok\n"
+        );
+    }
+    thms += "#print axioms partial_equiv\n";
+    let f2 = tmp.join("Stage2.lean");
+    std::fs::write(&f2, format!("{}{thms}\nend RelCheck\n", header(l, r)))
+        .map_err(|e| e.to_string())?;
+    let lr = crate::prove::run_lean(&f2, !o.kernel, None);
+    res.insert("kernel_seconds".into(), json!(lr.secs));
+    let errs = crate::prove::errors(&lr.out);
+    let axs = crate::prove::axioms(&lr.out);
+    res.insert(
+        "mode".into(),
+        json!(if o.kernel { "kernel" } else { "native" }),
+    );
+    let good = lr.rc == 0
+        && errs.is_empty()
+        && axs.as_ref().is_some_and(|a| {
+            !a.is_empty() && crate::prove::bad_axioms(a, !o.kernel, &["native_decide"]).is_empty()
+        });
+    res.insert(
+        "proof".into(),
+        json!(if good { "partial" } else { "failed" }),
+    );
+    res.insert("module".into(), json!(f2.to_string_lossy()));
+    if let Some(e) = errs.first() {
+        res.insert("error".into(), json!(e));
+    }
+    Ok(good)
+}
+
+/// The AArch64 general checker: the exit code (0 accept, 1 reject, 2 error).
+pub fn general(
+    o: &Opts,
+    l: &Side,
+    r: &Side,
+    outs: &[u8],
+    zone: u64,
+    tmp: &Path,
+    res: &mut Map<String, Value>,
+) -> Result<u8, String> {
+    res.insert("target".into(), json!("aarch64"));
+    let outs_lean = format!(
+        "[{}]",
+        outs.iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let pre = format!("[{}]", o.pre.join(", "));
+    let outs64: Vec<u64> = outs.iter().map(|&x| x as u64).collect();
+    let make = if let Some(cf) = &o.cert {
+        let text = std::fs::read_to_string(cf)
+            .map_err(|e| format!("{cf}: {e}"))?
+            .trim()
+            .to_string();
+        let gv = if text.starts_with('{') {
+            text
+        } else {
+            match crate::relcert::text_to_cert(
+                &text,
+                Some(outs64.clone()),
+                Some(zone),
+                Some(&l.labels),
+                Some(&r.labels),
+            ) {
+                Ok(c) => c,
+                Err(e) => {
+                    res.insert("verdict".into(), json!("cert-error"));
+                    res.insert("error".into(), json!(e));
+                    return Ok(2);
+                }
+            }
+        };
+        format!(
+            "let X0 : Cert := {gv}\n  let X0 := {{ X0 with pre := X0.pre ++ {pre} }}\n  \
+             let ok0 := A64.Rel.check codeL DL eL codeR DR eR X0\n  \
+             let X := if ok0 && {k} then A64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
+             let ok := ok0",
+            k = o.kernel
+        )
+    } else {
+        format!(
+            "let (X, ok) := A64.Rel.infer codeL DL eL codeR DR eR {outs_lean} {zone} {pre} {}",
+            o.kernel
+        )
+    };
+    let stage1 = format!(
+        "{}
+#eval do
+  {make}
+  IO.println s!\"REL verdict {{ok && {}}}\"
+  IO.println s!\"REL paths {{A64.Rel.pathCount X codeL DL eL codeR DR eR}}\"
+  IO.println s!\"REL cert {{X.toLean}}\"
+  IO.println \"REL end\"
+  if !ok then
+    for l in A64.Rel.explain codeL DL eL codeR DR eR X do IO.println s!\"REL why {{l}}\"
+end RelCheck
+",
+        header(l, r),
+        if o.kernel {
+            "A64.Rel.checkV codeL DL eL codeR DR eR X"
+        } else {
+            "true"
+        },
+    );
+    let f1 = tmp.join("Stage1.lean");
+    std::fs::write(&f1, &stage1).map_err(|e| e.to_string())?;
+    let lr = crate::prove::run_lean(&f1, true, None);
+    res.insert("infer_seconds".into(), json!(lr.secs));
+    let Some(verdict) = crate::prove::rel_line(&lr.out, "verdict") else {
+        let err = lr
+            .out
+            .lines()
+            .find(|x| x.contains("error"))
+            .map(String::from)
+            .unwrap_or_else(|| {
+                let n = lr.out.len();
+                lr.out[n.saturating_sub(2000)..].to_string()
+            });
+        res.insert("verdict".into(), json!("lean-error"));
+        res.insert("error".into(), json!(err));
+        return Ok(2);
+    };
+    let ok = verdict.trim() == "true";
+    let cert = crate::prove::rel_cert(&lr.out).ok_or("no certificate printed")?;
+    res.insert(
+        "verdict".into(),
+        json!(if ok { "accept" } else { "reject" }),
+    );
+    if let Some(p) = crate::prove::rel_line(&lr.out, "paths") {
+        let nums: Vec<u64> = p
+            .trim_matches(|c| c == '(' || c == ')')
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        if nums.len() == 2 {
+            res.insert("paths_max".into(), json!(nums[0]));
+            res.insert("paths".into(), json!(nums[1]));
+        }
+    }
+    res.insert("nodes".into(), json!(cert.matches("pcL :=").count()));
+    let why: Vec<String> = lr
+        .out
+        .lines()
+        .filter_map(|x| x.strip_prefix("REL why "))
+        .map(crate::relcert::explain_text)
+        .collect();
+    res.insert("why".into(), json!(why));
+    let cert_lean = tmp.join("cert.lean");
+    std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
+    match crate::relcert::cert_to_text(&cert, Some(&l.labels), Some(&r.labels)) {
+        Ok(t) => {
+            let p = tmp.join("cert.txt");
+            std::fs::write(&p, &t).map_err(|e| e.to_string())?;
+            res.insert("cert_text".into(), json!(p.to_string_lossy()));
+        }
+        Err(e) => {
+            res.insert("cert_text_error".into(), json!(e));
+        }
+    }
+    if !ok || !o.prove {
+        if ok {
+            res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
+        }
+        return Ok(if ok { 0 } else { 1 });
+    }
+    let good = prove_cert(o, l, r, &cert, tmp, res)?;
+    Ok(if good { 0 } else { 1 })
+}
