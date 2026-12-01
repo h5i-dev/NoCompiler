@@ -99,7 +99,7 @@ theorem weq_symm {w : Width} {a b : Word} (h : WEq w a b) : WEq w b a := by
   · exact h.symm
 
 /-- A 32-bit write of the low word, zero-extended (`writeReg .W32`). -/
-theorem weq_zext {w : Width} {a : Word} : WEq .W32 a ((a.truncate 32).zeroExtend 64) := by
+theorem weq_zext {a : Word} : WEq .W32 a ((a.truncate 32).zeroExtend 64) := by
   show a.setWidth 32 = ((a.setWidth 32).setWidth 64).setWidth 32
   rw [setWidth32_zext]
 
