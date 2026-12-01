@@ -353,4 +353,83 @@ theorem exec_adr (page : Bool) (rd : Arm64.Reg) (off : Word) (s : Arm64.State) :
     exec (.adr page rd off) s =
       (s.writeReg .W64 rd ((if page then s.pc &&& 0xfffffffffffff000#64 else s.pc) + off)).advancePC := rfl
 
+/-! ## Bitfield moves -/
+
+theorem readReg_w32_idem (s : Arm64.State) (r : Arm64.Reg) :
+    ((s.readReg .W32 r).truncate 32).zeroExtend 64 = s.readReg .W32 r := by
+  simp only [State.readReg, BitVec.truncate_eq_setWidth]
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_setWidth]
+
+theorem srcW_eq (s : Arm64.State) (w : Width) (r : Arm64.Reg) :
+    (match w with | .W32 => ((s.readReg w r).truncate 32).zeroExtend 64 | .W64 => s.readReg w r) =
+      s.readReg w r := by
+  cases w
+  · exact readReg_w32_idem s r
+  · rfl
+
+theorem sext_bits (x : Word) (k : Nat) (hk : k < 63) :
+    (x >>> 0 &&& BitVec.ofNat 64 (Nat.shiftLeft 1 (k - 0 + 1) - 1)) |||
+        ((if x.getLsbD k = true then 18446744073709551615#64 else 0#64) &&&
+          ~~~(BitVec.ofNat 64 (Nat.shiftLeft 1 (k - 0 + 1) - 1))) =
+      (x.setWidth (k + 1)).signExtend 64 := by
+  have e : Nat.shiftLeft 1 (k - 0 + 1) - 1 = 2 ^ (k + 1) - 1 := by
+    show (1 <<< (k - 0 + 1)) - 1 = _
+    rw [Nat.shiftLeft_eq, Nat.one_mul, Nat.sub_zero]
+  rw [e]
+  ext i hi
+  have hb : (BitVec.ofNat 64 (2 ^ (k + 1) - 1)).getLsbD i = decide (i < k + 1) := by
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]; simp [hi]
+  rw [← BitVec.getLsbD_eq_getElem, ← BitVec.getLsbD_eq_getElem]
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, hb, BitVec.ushiftRight_zero,
+    BitVec.getLsbD_signExtend, BitVec.getLsbD_setWidth, BitVec.msb_setWidth', hi]
+  by_cases h1 : i < k + 1
+  · simp [h1]
+  · simp only [h1, decide_false, Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_or]
+    have hm : (BitVec.setWidth (k + 1) x).msb = x.getLsbD k := by
+      rw [BitVec.msb_eq_getLsbD_last, BitVec.getLsbD_setWidth]; simp
+    rw [hm]
+    have ha : (18446744073709551615#64).getLsbD i = true := by
+      rw [show (18446744073709551615#64) = BitVec.allOnes 64 by decide, BitVec.getLsbD_allOnes]; simp [hi]
+    cases x.getLsbD k <;> simp [ha]
+
+theorem bop_beq : (BitfieldOp.SBFM == BitfieldOp.UBFM) = false ∧ (BitfieldOp.BFM == BitfieldOp.UBFM) = false ∧
+    (BitfieldOp.UBFM == BitfieldOp.SBFM) = false ∧ (BitfieldOp.BFM == BitfieldOp.SBFM) = false ∧
+    (BitfieldOp.UBFM == BitfieldOp.UBFM) = true ∧ (BitfieldOp.SBFM == BitfieldOp.SBFM) = true ∧
+    (RegWidth.W64 == RegWidth.W64) = true ∧ (RegWidth.W32 == RegWidth.W64) = false := by decide
+
+theorem bitfield_weq {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w : Width)
+    (op : BitfieldOp) (rd rn : Arm64.Reg) (immr imms : Nat) {t : Tm}
+    (hb : bitfieldT σ w op rd rn immr imms = some t) :
+    WEq w (t.W ρ) (evalBitfield w op (s.readReg w rd) (s.readReg w rn) immr imms) := by
+  have hsrc := rdW_W h w rn
+  have hdst := rdW_W h w rd
+  unfold bitfieldT at hb
+  unfold evalBitfield
+  simp only [srcW_eq] at hb ⊢
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8⟩ := bop_beq
+  cases w <;> cases op <;> simp only [b1, b2, b3, b4, b5, b6, b7, b8, beq_self_eq_true, Bool.true_and, Bool.false_and,
+    reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ite_false, decide_eq_true_eq] at hb ⊢
+  all_goals
+    generalize immr % _ = R at hb ⊢
+    generalize imms % _ = S at hb ⊢
+  iterate 8 (all_goals (try (split at hb <;> rename_i c <;>
+    (try simp only [c, ite_true, ite_false, Bool.false_eq_true, Bool.not_eq_true] at ⊢))))
+  all_goals (first | (cases hb; done) | (injection hb with e; subst e))
+  all_goals simp only [readReg_w32_idem, hsrc, hdst, nf_W, Tm.W_rop, evalR, W_nfSh, W_nfShW,
+    evalSh, evalShW, Tm.W_lit, Tm.W_uop, evalU, sx32T_W]
+  all_goals first
+    | exact WEq.rfl' _ _
+    | exact weq_zext
+    | (simp only [WEq, BitVec.truncate_eq_setWidth, setWidth32_sext, setWidth32_zext]; done)
+    | skip
+  all_goals
+    rename_i c
+    simp only [Bool.and_eq_true, beq_iff_eq] at c
+    obtain ⟨rfl, rfl⟩ := c
+    exact (sext_bits _ _ (by decide)).symm
+theorem exec_bitfield (w : Width) (op : BitfieldOp) (rd rn : Arm64.Reg) (immr imms : Nat)
+    (s : Arm64.State) :
+    exec (.bitfield w op rd rn immr imms) s =
+      (s.writeReg w rd (evalBitfield w op (s.readReg w rd) (s.readReg w rn) immr imms)).advancePC := rfl
+
 end NoCompiler.A64.Rel
