@@ -51,8 +51,18 @@
 ## 2. 進捗
 
 - 2026-12-02: `Core/Equiv.lean`、`A64/Rel/Spec.lean`、`Rel/Gen/{Check,Sound}.lean` (健全性まで、sorry なし)、
-  `A64/Rel/Exec.lean` (記号実行)、`A64/Rel/Lemmas.lean` (メモリの view と readLE/writeLE の対応、AddWithCarry のフラグ)、
-  `A64/Rel/SoundStep.lean` (途中: Rep、レジスタ書き込み、subFlags の健全性まで)。
+  `A64/Rel/Exec.lean` (記号実行)、`A64/Rel/Lemmas.lean` (メモリの view と readLE/writeLE の対応、AddWithCarry のフラグ)。
+- 2026-12-02: **Lean 側の健全性完了**。`A64/Rel/{SoundStep,SoundOps,SoundData,SoundMem,SoundInstr,Main}.lean`:
+  命令クラスごとの補題 (add/sub/logic の結果とフラグ、cmn の定数、ccmp、movz/movn/movk、bitfield (sxtb/h/w 含む)、
+  csel 系、dp2/dp3、adr、ldr/str/ldp/stp (全アドレッシングと書き戻し)、b/b.cond/cbz/tbz、ret/br)、
+  `sym_sound : Gen.Sym mach isa`、`check_sound`、`checkV_sound`、`equiv_of_meets` (A64.Meets 2 つから全等価)。
+  公理は propext, Classical.choice, Quot.sound のみ (`#print axioms`)。root (`NoCompiler.lean`) に import を 3 行追加
+  (相手も触るファイルだが追記のみ)。
+- 2026-12-02: `A64/Rel/Infer.lean`: Rel/Infer.lean の推論 (ループ頭のカット、記号サンプル、mod 2^64 のアフィン解、Houdini、
+  反駁表) を Gen 版の検査器で動かす AArch64 版。ISA の違いは分岐先 (b, b.cond, cbz, tbz)、レジスタの範囲 (0..31、ゼロレジスタなし)、
+  引数でないレジスタ (x30, sp)、定数とみなす値は語の項だけ (未知フラグを除く)。
+- 2026-12-02: `RelTests/A64Basic.lean`: ポインタ+減算カウンタのループと、索引+cmp のループの対を、推論した証明書で
+  `decide +kernel` (0.8 s, 0.6 GB)。誤り変種 (索引の歩幅 2) は同じ証明書で拒否。
 
 ## 3. メモリ・時間の記録
 
@@ -66,10 +76,6 @@
 
 ## 4. 次の作業 (常に最新)
 
-1. `rep_addFlags` を小補題に分割して証明 (下書き: `/tmp/lt/addflags_draft.lean`。消えていたら Exec.lean の
-   `addFlags` から書き直す)。各フラグの等式を、状態に触れない BitVec/Nat の補題として別に示す。
-2. `A64/Rel/SoundStep.lean`: 命令クラスごとの健全性、`sym_sound : Gen.Sym mach isa`。
-3. `A64/Rel/Main.lean`: `check_sound : … → A64.Rel.PartialEquiv …`、`equiv_of_meets` (A64.Meets 2 つ)。
-4. Lean のテスト (`RelTests/A64*.lean`): 手書きの対で `decide +kernel`。
+1. (済) rep_addFlags、命令クラスごとの健全性、sym_sound、check_sound、equiv_of_meets、Lean テスト 1 本。
 5. Rust (`nocompiler-rel`): ELF の `e_machine` 判別、AArch64 の記号実行/エミュレータ、推論、Lean 書き出し。
 6. テスト (`crates/nocompiler-rel/tests/` の AArch64 版、clang -O0/-O2 の対を複数関数)、fiat/TFLM 相当の試行。
