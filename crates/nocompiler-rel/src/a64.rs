@@ -259,7 +259,18 @@ pub fn general(
         "[]"
     };
     res.insert("typed".into(), json!(typed(l, r)));
-    let pre = format!("([{}] ++ {auto})", o.pre.join(", "));
+    // `--pre`: a Lean term, or the certificate notation (`x0 <=u x0 + 8*x1`)
+    let mut given_pre = Vec::new();
+    for p in &o.pre {
+        if p.trim_start().starts_with('(') {
+            given_pre.push(p.clone());
+        } else {
+            let t = crate::relcert::parse_expr(p, &std::collections::BTreeMap::new())
+                .map_err(|e| format!("--pre {p}: {e}"))?;
+            given_pre.push(crate::relcert::lean(&t));
+        }
+    }
+    let pre = format!("(([{}] : List Tm) ++ {auto})", given_pre.join(", "));
     let outs64: Vec<u64> = outs.iter().map(|&x| x as u64).collect();
     let make = if let Some(cf) = &o.cert {
         let text = std::fs::read_to_string(cf)
