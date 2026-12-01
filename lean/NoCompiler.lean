@@ -79,3 +79,5 @@ import NoCompiler.A64.Sound.Main
 import NoCompiler.Core.Equiv
 import NoCompiler.Rel.Gen.Sound
 import NoCompiler.A64.Rel.Main
+import NoCompiler.A64.Rel.SigPre
+import NoCompiler.A64.Rel.Infer
