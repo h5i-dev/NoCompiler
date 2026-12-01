@@ -148,8 +148,12 @@ def candFacts (vars : List Nat) (pre : List Tm) (inv : List Tm) : List Tm :=
   let vs : List Tm := vars.map Tm.var
   let others := (vs ++ args).eraseDups
   pre ++ vs.map (fun x => .bnot (.br .beq x (.lit 0))) ++
-    vs.flatMap fun x => others.filterMap fun y => if x == y then none else
-      some (.bnot (.br .bltu y x))
+    vs.flatMap (fun x => others.filterMap fun y => if x == y then none else
+      some (.bnot (.br .bltu y x))) ++
+    -- signed comparisons too (int loop counters, -O0's `cmp; cset ge`)
+    vs.map (fun x => .bnot (.br .blt x (.lit 0))) ++
+    vs.flatMap (fun x => others.filterMap fun y => if x == y then none else
+      some (.br .blt x y))
 
 /-- Every arrival at a cut, with the cut's valuation of the variables. -/
 def arrivals (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) :
@@ -230,6 +234,18 @@ def withTable (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Wo
   { X with table := ls.filterMap (fun L => (Typed.Search.prove (refuteQuery L)).map (L, ·)),
            search := false }
 
+/-- The invariants of the cuts of `X0` (points and visits given) from samples, the facts that
+    are not inductive dropped. -/
+def propose (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X0 : Cert) : Cert :=
+  let ss := samples X0 cL DL eL cR DR eR 3 24
+  let cuts1 := X0.cuts.zipIdx.map fun (C, i) =>
+    let (rL, rR, sL, sR, vars, bR, ints) := invOf X0.zone (ss.filter (·.cut == i))
+    { C with vars := vars, regsL := rL, regsR := rR, slotsL := sL, slotsR := sR, baseR := bR,
+             facts := candFacts ints X0.pre
+               (((rL ++ rR).filter fun (q : Reg × Tm) => q.2 != .var q.1.val).map (·.2) ++
+                 (sL ++ sR).map (·.2.2)) }
+  houdini { X0 with cuts := cuts1 } cL DL eL cR DR eR 8
+
 /-- Propose a certificate; `pre` is kept as given. -/
 def infer (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (outs : List Reg)
     (zone : Nat) (pre : List Tm) (table : Bool := true) : Cert × Bool := Id.run do
@@ -248,16 +264,7 @@ def infer (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) 
   for (choice, (kL, kR)) in tries do
     let cuts0 : List Cut := choice.zipIdx.map fun ((pL, pR), i) =>
       { pcL := pL, pcR := pR, kL := kL, kR := kR, mem := i + 1 }
-    let X0 := { base with cuts := cuts0 }
-    let ss := samples X0 cL DL eL cR DR eR 3 24
-    let cuts1 := cuts0.zipIdx.map fun (C, i) =>
-      let (rL, rR, sL, sR, vars, bR, ints) := invOf zone (ss.filter (·.cut == i))
-      { C with vars := vars, regsL := rL, regsR := rR, slotsL := sL, slotsR := sR, baseR := bR,
-               facts := candFacts ints pre
-                 (((rL ++ rR).filter fun (q : Reg × Tm) => q.2 != .var q.1.val).map (·.2) ++
-                   (sL ++ sR).map (·.2.2)) }
-    let X1 := { X0 with cuts := cuts1 }
-    let X2 := houdini X1 cL DL eL cR DR eR 8
+    let X2 := propose cL DL eL cR DR eR { base with cuts := cuts0 }
     last := X2
     if checkI cL DL eL cR DR eR X2 then
       let X3 := if table then minimize X2 cL DL eL cR DR eR else X2

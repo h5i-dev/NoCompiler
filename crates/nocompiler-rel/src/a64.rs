@@ -42,6 +42,37 @@ pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
         .collect()
 }
 
+/// The stack bytes a function's frame takes: the sum of its `sub sp, sp, #imm` (either shift)
+/// and pre-indexed `stp …, [sp, #-k]!`/`str …, [sp, #-k]!` adjustments, rounded up to 16. The
+/// zone of the observation when `--zone` is not given (each side's frame is dead after the
+/// return; the checker still compares everything above it).
+pub fn frame_bytes(s: &Side) -> u64 {
+    let lo = ((s.entry - s.base) / 4) as usize;
+    let hi = (lo + (s.size / 4) as usize).min(s.words.len());
+    let mut n = 0u64;
+    for &w in &s.words[lo.min(hi)..hi] {
+        if w & 0xff80_03ff == 0xd100_03ff {
+            // SUB (immediate), 64-bit, Rd = Rn = sp
+            let imm = ((w >> 10) & 0xfff) as u64;
+            n += if (w >> 22) & 1 == 1 { imm << 12 } else { imm };
+        } else if w & 0x7fc0_03e0 == 0x2980_03e0 || w & 0xffe0_0fe0 == 0xf800_0fe0 {
+            // STP pre-index (32/64-bit) or STR (64-bit) pre-index, base sp, negative offset
+            let off = if w & 0x7fc0_03e0 == 0x2980_03e0 {
+                let imm7 = ((w >> 15) & 0x7f) as i64;
+                let imm7 = if imm7 & 0x40 != 0 { imm7 - 0x80 } else { imm7 };
+                imm7 * if w >> 31 == 1 { 8 } else { 4 }
+            } else {
+                let imm9 = ((w >> 12) & 0x1ff) as i64;
+                if imm9 & 0x100 != 0 { imm9 - 0x200 } else { imm9 }
+            };
+            if off < 0 {
+                n += (-off) as u64;
+            }
+        }
+    }
+    n.div_ceil(16) * 16
+}
+
 fn header(l: &Side, r: &Side) -> String {
     format!(
         "import NoCompiler.A64.Rel.Infer\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\
@@ -132,6 +163,12 @@ pub fn general(
     res: &mut Map<String, Value>,
 ) -> Result<u8, String> {
     res.insert("target".into(), json!("aarch64"));
+    let zone = if o.zone.is_some() || zone > 0 {
+        zone
+    } else {
+        frame_bytes(l).max(frame_bytes(r))
+    };
+    res.insert("zone".into(), json!(zone));
     let outs_lean = format!(
         "[{}]",
         outs.iter()

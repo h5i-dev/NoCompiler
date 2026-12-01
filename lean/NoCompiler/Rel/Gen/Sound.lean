@@ -269,10 +269,40 @@ theorem cutSide_rep {ra : Nat} {C : Cut} {ρ : Env} {raw : Word} {uL uR : M.S}
     cutSide_rep' true hpR hxR hrR hnR hmR' hmR _ (fun r hr => by simp [regN, hr])⟩
   revert hpL; cases C.pcLo <;> simp [startEnv, hra]
 
+theorem eval_of_isWT {t : Tm} (h : isWT t = true) (ρ : Env) : t.eval ρ = .w (t.W ρ) := by
+  induction t with
+  | ite c a b _ iha ihb =>
+    simp only [isWT, Bool.and_eq_true] at h
+    have ea := iha h.1
+    have eb := ihb h.2
+    simp only [Tm.W, Tm.eval]
+    split <;> simp_all
+  | _ => exact Tm.eval_of_isW (by simpa [isWT] using h) ρ
+
+theorem subst_eval' (ρ : Env) {θ : Nat → Option Tm} {mv : Nat} {Mt : Tm}
+    (hθ : ∀ i t, θ i = some t → isWT t = true) (hM : Mt.isM = true) :
+    ∀ e, (subst θ mv Mt e).eval ρ = e.eval (ρ.cut θ mv Mt) := by
+  intro e
+  induction e with
+  | var i =>
+    simp only [subst, Tm.eval, Env.cut]
+    cases hi : θ i with
+    | none => rfl
+    | some t => simp only [Option.getD_some]; exact eval_of_isWT (hθ i t hi) ρ
+  | mvar j =>
+    simp only [subst, Env.cut]
+    split
+    · rename_i hj; subst hj; rw [Tm.eval_of_isM hM]; simp [Tm.eval]
+    · rename_i hj; simp [Tm.eval, hj]
+  | hv => rfl
+  | lit => rfl
+  | blit => rfl
+  | _ => simp_all [subst, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
+
 theorem pin_isW {C : Cut} {cr : List (Nat × Tm)} {σL σR : Side}
     (h : C.vars.all (fun v => match pin C cr σL σR v with
-      | some t => t.isW | none => false) = true) :
-    ∀ i t, pin C cr σL σR i = some t → t.isW = true := by
+      | some t => isWT t | none => false) = true) :
+    ∀ i t, pin C cr σL σR i = some t → isWT t = true := by
   intro i t hi
   have hv : i ∈ C.vars := by
     unfold pin at hi; split at hi
@@ -294,7 +324,7 @@ theorem checkCut_sound {I : Isa} {dec : Path → Tm → Option Bool} (hdec : Dec
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨hvars, hM⟩, hregL⟩, hregR⟩, hmemL⟩, hmemR⟩, hfacts⟩ := h
   have hθ := pin_isW (List.all_eq_true.2 hvars)
-  have hsub := fun e => subst_eval ρ (mv := C.mem) hθ hM e
+  have hsub := fun e => subst_eval' ρ (mv := C.mem) hθ hM e
   have hmL := memEq_sound I ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemL
   have hmR := memEq_sound I ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemR
   refine ⟨?_, ?_, hL.2.1, hR.2.1, ?_, ?_, ?_, ?_, ?_⟩

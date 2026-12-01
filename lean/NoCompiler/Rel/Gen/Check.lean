@@ -21,6 +21,11 @@ def get (σ : Side) (r : Nat) : Tm := σ.regs r
 def set (σ : Side) (r : Nat) (t : Tm) : Side :=
   { σ with regs := fun x => if x = r then t else σ.regs x }
 
+/-- A word: a word term, or a conditional between words (a select, `csel`). -/
+def isWT : Tm → Bool
+  | .ite _ a b => isWT a && isWT b
+  | t => t.isW
+
 /-- An instruction set's symbolic execution, as the checker uses it. -/
 structure Isa where
   /-- The instruction of the image at `pc` on a symbolic state, given the load simplifier under
@@ -96,7 +101,7 @@ variable (dec : Path → Tm → Option Bool)
 def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   let θ := pin C cr σL σR
   let Mt := C.base σL σR
-  C.vars.all (fun v => match θ v with | some t => t.isW | none => false) && Mt.isM &&
+  C.vars.all (fun v => match θ v with | some t => isWT t | none => false) && Mt.isM &&
     C.regsL.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σL q.1)) &&
     C.regsR.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σR q.1)) &&
     memEq I (eqUnder dec 4 P) none (subst θ C.mem Mt C.memL) σL.mem &&

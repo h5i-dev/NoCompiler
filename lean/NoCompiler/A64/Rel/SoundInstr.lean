@@ -236,6 +236,8 @@ theorem cov_cbz (C : Ctx ld ρ σ s p) (w : Width) (nz : Bool) (rt : Arm64.Reg) 
 theorem bitT_B (ρ : Env) (t : Tm) (b : Nat) : (bitT t b).B ρ = (t.W ρ).getLsbD b := by
   unfold bitT
   split
+  · simp only [Tm.W_b2w]; cases c : Tm.B ρ _ <;> rfl
+  split
   · rename_i hb
     simp only [B_nfNot, B_nfBr, evalBr, nf_W, Tm.W_rop, evalR, Tm.W_lit]
     rw [beq_nat]

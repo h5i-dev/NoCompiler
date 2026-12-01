@@ -47,7 +47,10 @@ def mask32 : Word := 0xffffffff
 
 /-- The low word, zero-extended; the operand's own 32-bit extensions dropped (they do not change
     the low word). -/
-def zx32T (t : Tm) : Tm := nf (.rop .and (strip32 (lin t)).toTm (.lit mask32))
+def zx32T (t : Tm) : Tm :=
+  match t with
+  | .b2w c => .b2w c
+  | t => nf (.rop .and (strip32 (lin t)).toTm (.lit mask32))
 
 /-- The low word, sign-extended (RISC-V's `addw t 0`, normalised). -/
 def sx32T (t : Tm) : Tm := nf (.rwop .addw t (.lit 0))
@@ -280,13 +283,20 @@ def bitfieldT (σ : Side) (w : Width) (op : BitfieldOp) (rd rn : Arm64.Reg) (imm
       some (nf (.rop .or (nf (.rop .and (rdW σ w rd) (.lit (~~~(lowMask <<< pos))))) positioned))
     | .SBFM => none
 
+/-- A select; between 0 and 1 it is the condition as a word (`cset`), as RISC-V's `slt` is. -/
+def nfSel (c a b : Tm) : Tm :=
+  match a, b with
+  | .lit 0, .lit 1 => .b2w (nfNot c)
+  | .lit 1, .lit 0 => .b2w c
+  | a, b => nfIte c a b
+
 /-- Conditional select. -/
 def condSelT (op : CondSelectOp) (c a m : Tm) : Tm :=
   match op with
-  | .CSEL => nfIte c a m
-  | .CSINC => nfIte c a (nf (.rop .add m (.lit 1)))
-  | .CSINV => nfIte c a (nf (.rop .xor m (.lit (-1))))
-  | .CSNEG => nfIte c a (nf (.rop .sub (.lit 0) m))
+  | .CSEL => nfSel c a m
+  | .CSINC => nfSel c a (nf (.rop .add m (.lit 1)))
+  | .CSINV => nfSel c a (nf (.rop .xor m (.lit (-1))))
+  | .CSNEG => nfSel c a (nf (.rop .sub (.lit 0) m))
 
 /-- Two-source data processing. -/
 def dp2T (w : Width) (op : DataProc2Op) (a b : Tm) : Tm :=
@@ -364,6 +374,9 @@ def jumpT (σ : Side) (t : Tm) : Res :=
 
 /-- Bit `b` of `t` is set. -/
 def bitT (t : Tm) (b : Nat) : Tm :=
+  match t, b with
+  | .b2w c, 0 => c
+  | t, b =>
   if b < 64 then nfNot (nfBr .beq (nf (.rop .and t (.lit (1#64 <<< b)))) (.lit 0)) else .blit false
 
 /-- One instruction at `pc` on `σ`. `ld` simplifies a load (its value must be the load's). -/

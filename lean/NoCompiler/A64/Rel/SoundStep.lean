@@ -142,8 +142,13 @@ theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r :
 
 /-! ## Words -/
 
+theorem bool64_zx (b : Bool) : ((bool64 b).setWidth 32).setWidth 64 = bool64 b := by
+  cases b <;> decide
+
 theorem zx32T_W (ρ : Env) (t : Tm) : (zx32T t).W ρ = ((t.W ρ).setWidth 32).setWidth 64 := by
   unfold zx32T
+  split
+  · simp only [Tm.W_b2w, bool64_zx]
   rw [nf_W]
   simp only [Tm.W_rop, evalR, LinW.W_toTm, Tm.W_lit, mask32]
   have h := strip32_eval ρ (lin t)

@@ -264,6 +264,14 @@ theorem exec_condSelect (w : Width) (op : CondSelectOp) (rd rn rm : Arm64.Reg) (
         | .CSNEG => 0#64 - s.readReg w rm)).advancePC := by
   simp only [A64.exec, execInstWithSvc, execCondSelect]; rfl
 
+theorem W_nfSel (ρ : Env) (c a b : Tm) :
+    (nfSel c a b).W ρ = if c.B ρ then a.W ρ else b.W ρ := by
+  unfold nfSel
+  split
+  · simp only [Tm.W_b2w, B_nfNot, Tm.W_lit]; cases c.B ρ <;> rfl
+  · simp only [Tm.W_b2w, Tm.W_lit]; cases c.B ρ <;> rfl
+  · exact W_nfIte ρ c _ _
+
 theorem condSelT_W (ρ : Env) (op : CondSelectOp) (c a m : Tm) :
     (condSelT op c a m).W ρ = (if c.B ρ then a.W ρ else
         match op with
@@ -271,7 +279,7 @@ theorem condSelT_W (ρ : Env) (op : CondSelectOp) (c a m : Tm) :
         | .CSINC => m.W ρ + 1#64
         | .CSINV => ~~~(m.W ρ)
         | .CSNEG => 0#64 - m.W ρ) := by
-  cases op <;> simp only [condSelT, W_nfIte, nf_W, Tm.W_rop, evalR, Tm.W_lit, xor_m1] <;> rfl
+  cases op <;> simp only [condSelT, W_nfSel, nf_W, Tm.W_rop, evalR, Tm.W_lit, xor_m1] <;> rfl
 
 /-- Upstream's two-source result (`execDataProc2`). -/
 def dp2res (w : Width) (op : DataProc2Op) (x y : Word) : Word :=
