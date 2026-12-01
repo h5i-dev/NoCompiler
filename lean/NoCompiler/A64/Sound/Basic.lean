@@ -61,7 +61,9 @@ structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop 
   flags : FlagsOk ι S.flags s
   prot : ∀ x ∈ f.protectedVars, ι x = E.ι0 x
   mem : MemOk f E s.mem
-  vregs : s.vregs = E.s0.vregs
+  /-- The low halves of v8 to v15 as on entry (AAPCS64's callee-saved vector state). -/
+  vregs : ∀ i : Nat, 8 ≤ i → i < 16 → (s.vregs.read (BitVec.ofNat 5 i)).truncate 64 =
+    (E.s0.vregs.read (BitVec.ofNat 5 i)).truncate 64
   /-- The stack slots: inside the stack region, the word there has the slot's type. -/
   slots : ∀ p ∈ S.slots, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
     HasInt ι (s.mem.read64 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2
@@ -111,7 +113,9 @@ theorem cap_congr {T : TokEnv} {ι ι' : Val} {F : TokFp} {c : Cap}
 /-! ### The structural conditions, unpacked -/
 
 theorem sigOk_spec {f : Fn} (h : f.sigOk = true) :
-    f.sig.take = [] ∧ f.sig.give = [] ∧ f.sig.isPartial = false ∧
+    (∀ t ∈ f.sig.take, (∃ x, t.kind = .bytes x) ∧ ∀ y ∈ capVars t, y ∈ f.sig.params) ∧
+    (∀ c ∈ f.sig.give, c.guard = .tt ∧ ∃ x, c.kind = .bytes x ∧ x.fields = [] ∧ x.heap = false ∧
+      ∀ y ∈ x.base.vars ++ x.len.vars, y ∈ f.sig.params ∨ y ∈ f.sig.outVars) ∧
     (∀ b ∈ f.sig.borrow, ∃ x, b.cap.kind = .bytes x ∧ b.outFields = x.fields ∧
       ∀ y ∈ capVars b.cap, y ∈ f.sig.params) ∧
     (∀ p ∈ f.sig.inRegs, ∀ y ∈ p.2.vars, y ∈ f.sig.params) ∧
@@ -122,8 +126,27 @@ theorem sigOk_spec {f : Fn} (h : f.sigOk = true) :
   unfold Fn.sigOk at h
   simp only [Bool.and_eq_true, List.isEmpty_iff, Bool.not_eq_true', List.all_eq_true,
     List.contains_iff_mem, Bool.or_eq_true, decide_eq_true_eq, and_assoc] at h
-  obtain ⟨ht, hg, hp, hb, hi, hpre, ho, hpost, -, hov⟩ := h
-  refine ⟨ht, hg, by simpa using hp, fun b hbm => ?_, hi, hpre, ho, hpost, fun y hy => ?_⟩
+  obtain ⟨ht, hg, hb, hi, hpre, ho, hpost, -, hov⟩ := h
+  refine ⟨fun t htm => ?_, fun c hc => ?_, fun b hbm => ?_, hi, hpre, ho, hpost, fun y hy => ?_⟩
+  · have := ht t htm
+    split at this
+    · rename_i x hx
+      refine ⟨⟨x, hx⟩, fun y hy => ?_⟩
+      unfold capVars at hy; rw [hx] at hy
+      simp only [List.all_eq_true, List.contains_iff_mem] at this
+      exact this y (by simpa using hy)
+    · simp at this
+  · have := hg c hc
+    simp only [beq_iff_eq] at this
+    obtain ⟨hgd, hk⟩ := this
+    refine ⟨hgd, ?_⟩
+    split at hk
+    · rename_i x hx
+      simp only [Bool.and_eq_true, List.isEmpty_iff, Bool.not_eq_true', List.all_eq_true,
+        Bool.or_eq_true, List.contains_iff_mem] at hk
+      obtain ⟨⟨hf, hh⟩, hv⟩ := hk
+      exact ⟨x, hx, hf, hh, fun y hy => hv y hy⟩
+    · simp at hk
   · have := hb b hbm
     split at this
     · rename_i x hx
@@ -138,20 +161,26 @@ theorem caps_cap (f : Fn) : f.caps.map (·.cap) = f.sig.entryCaps := by
   rw [List.map_map]
   exact List.zipIdx_map_fst 0 _
 
-theorem caps_eq {f : Fn} (h : f.sig.take = []) :
-    ∀ c ∈ f.caps, c.cap ∈ f.sig.borrow.map (·.cap) := by
+theorem caps_mem {f : Fn} : ∀ c ∈ f.caps, c.cap ∈ f.sig.entryCaps := by
   intro c hc
-  unfold Fn.caps at hc
-  obtain ⟨⟨c', i⟩, hm, rfl⟩ := List.mem_map.1 hc
-  have : c' ∈ f.sig.entryCaps := by
-    rw [← List.zipIdx_map_fst 0 f.sig.entryCaps]; exact List.mem_map.2 ⟨_, hm, rfl⟩
-  simpa [Typed.Sig.entryCaps, h] using this
+  rw [← caps_cap f]
+  exact List.mem_map_of_mem hc
+
+/-- The entry capabilities mention only parameters. -/
+theorem entryCaps_params {f : Fn} (h : f.sigOk = true) :
+    ∀ c ∈ f.sig.entryCaps, ∀ y ∈ capVars c, y ∈ f.sig.params := by
+  obtain ⟨ht, -, hb, -⟩ := sigOk_spec h
+  intro c hc y hy
+  rcases List.mem_append.1 hc with hc | hc
+  · obtain ⟨b, hbm, rfl⟩ := List.mem_map.1 hc
+    exact (hb b hbm).choose_spec.2.2 y hy
+  · exact (ht c hc).2 y hy
 
 theorem structOk_spec {f : Fn} (h : f.structOk = true) :
     f.sigOk = true ∧ f.regVar.map (·.1) = keptRegs ∧ f.protectedVars.Nodup ∧
     (∀ x ∈ f.protectedVars, x < f.fresh) ∧ (∀ y ∈ f.sig.outVars, y ∉ f.protectedVars) ∧
     (∀ L ∈ f.loops, L.head ≤ L.last ∧ L.last < f.size ∧ ∀ x ∈ L.meas.vars, x < f.fresh) ∧
-    f.loops.Pairwise (fun K L => K.last < L.head ∨ L.last < K.head) ∧
+    f.loops.Pairwise (fun K L => K.head < L.head ∧ (K.last < L.head ∨ L.last ≤ K.last)) ∧
     f.entry.toNat % 4 = 0 ∧ 4 * f.size < 2 ^ 64 := by
   unfold Fn.structOk at h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true,
@@ -163,12 +192,8 @@ theorem structOk_spec {f : Fn} (h : f.structOk = true) :
 
 /-- The capabilities mention only parameters. -/
 theorem capVars_params {f : Fn} (h : f.sigOk = true) :
-    ∀ c ∈ f.caps, ∀ y ∈ capVars c.cap, y ∈ f.sig.params := by
-  obtain ⟨ht, -, -, hb, -⟩ := sigOk_spec h
-  intro c hc y hy
-  obtain ⟨b, hbm, he⟩ := List.mem_map.1 (caps_eq ht c hc)
-  obtain ⟨x, -, -, hv⟩ := hb b hbm
-  exact hv y (he ▸ hy)
+    ∀ c ∈ f.caps, ∀ y ∈ capVars c.cap, y ∈ f.sig.params :=
+  fun c hc => entryCaps_params h c.cap (caps_mem c hc)
 
 theorem param_protected {f : Fn} {x : Var} (h : x ∈ f.sig.params) : x ∈ f.protectedVars :=
   List.mem_append_left _ h
@@ -270,7 +295,7 @@ theorem Holds.setReg {f : Fn} {E : Env} {S : Ty} {s s' : Arm64.State} {ι : Val}
     (ho : ∀ r, r ≠ q → reg s' r = reg s r) (hfl : FlagsOk ι S.flags s')
     (hm : s'.mem = s.mem) (hvr : s'.vregs = s.vregs)
     (hrun : s'.status = .Running) : Holds f E (S.setReg q e) s' ι := by
-  refine ⟨fun p hp => ?_, h.facts, hfl, h.prot, hm ▸ h.mem, hvr ▸ h.vregs, by rw [hm]; exact h.slots,
+  refine ⟨fun p hp => ?_, h.facts, hfl, h.prot, hm ▸ h.mem, by rw [hvr]; exact h.vregs, by rw [hm]; exact h.slots,
     hrun⟩
   simp only [Ty.setReg, List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq] at hp
   rcases hp with rfl | ⟨hp, hne⟩
@@ -349,18 +374,18 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {k : Option Nat} {k' : Nat}
     {θ : Subst} (he : f.edgeOk k S S' k' θ = true) :
     k' < f.size ∧ Holds f E S' s (IExpr.upd ι θ) ∧
-    (∀ k₀, k = some k₀ → k₀ < k' → ∀ K ∈ f.spans, K.Inside k₀ → K.Inside k' →
+    (∀ k₀, k = some k₀ → ∀ K ∈ f.spans, K.Inside k₀ → K.Inside k' → (k₀ < k' ∨ K.head ≠ k') →
       K.meas (IExpr.upd ι θ) = K.meas ι) ∧
-    (∀ k₀, k = some k₀ → k' ≤ k₀ → ∃ K ∈ f.spans, K.head = k' ∧ K.Inside k₀ ∧ 0 ≤ K.meas ι ∧
-      K.meas (IExpr.upd ι θ) < K.meas ι) := by
+    (f.sig.isPartial = false → ∀ k₀, k = some k₀ → k' ≤ k₀ → ∃ K ∈ f.spans, K.head = k' ∧
+      K.Inside k₀ ∧ 0 ≤ K.meas ι ∧ K.meas (IExpr.upd ι θ) < K.meas ι) := by
   unfold Fn.edgeOk at he
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at he
   obtain ⟨⟨⟨hk', hθ⟩, hsub⟩, hback⟩ := he
   have hθp : ∀ p ∈ θ, p.1 ∉ f.protectedVars := fun p hp => by
     have := (hθ p hp); simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem] at this
     simpa using this.1
-  refine ⟨hk', sub_sound hs hE h hθp hsub, fun k₀ hk₀ hlt K hK hin hin' => ?_,
-    fun k₀ hk₀ hle => ?_⟩
+  refine ⟨hk', sub_sound hs hE h hθp hsub, fun k₀ hk₀ K hK hin hin' hlt => ?_,
+    fun hpp k₀ hk₀ hle => ?_⟩
   · subst hk₀
     obtain ⟨L, hL, rfl⟩ := List.mem_map.1 hK
     simp only [Core.Span.Inside] at hin hin'
@@ -371,16 +396,20 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     have := (hθ p hp)
     simp only [Bool.and_eq_true, List.all_eq_true] at this
     have h2 := this.2 L hL
-    have hnb : decide (k' ≤ k₀) = false := by simp; omega
     have hik : inLoop L k₀ = true := by simp [inLoop]; omega
     have hik' : inLoop L k' = true := by simp [inLoop]; omega
-    simp only [hnb, hik, hik', Bool.false_and, Bool.not_false, Bool.and_self, Bool.not_true,
+    have hnb : (decide (k' ≤ k₀) && L.head == k') = false := by
+      rcases hlt with hlt | hlt
+      · simp; omega
+      · simp; intro _; exact hlt
+    simp only [hnb, hik, hik', Bool.not_false, Bool.and_self, Bool.not_true,
       Bool.false_or, Bool.not_eq_true'] at h2
     have hc := List.contains_iff_mem.2 (e ▸ hx)
     rw [h2] at hc; cases hc
   · subst hk₀
     have hb : decide (k' ≤ k₀) = true := by simpa using hle
-    simp only [hb, ↓reduceIte] at hback
+    simp only [hb, hpp, Bool.not_false, Bool.and_true, Bool.and_self, and_self, ↓reduceIte,
+      Bool.true_and] at hback
     split at hback
     · rename_i L k₁ hL hk₁
       cases hk₁

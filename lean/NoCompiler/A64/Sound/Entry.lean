@@ -56,9 +56,9 @@ theorem eval_params {f : Fn} {ι ι' : Val} {e : IExpr} (hv : ∀ y ∈ e.vars, 
 theorem env_caps {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F : TokFp}
     {s0 : Arm64.State} (hpre : Sig.Pre f.sig T ιp F s0) : (f.env T ιp F s0).CapsOk f := by
   obtain ⟨hs, -, hn, -⟩ := structOk_spec hst
-  obtain ⟨ht, -⟩ := sigOk_spec hs
+  have := sigOk_spec hs
   intro c hc
-  have hv := hpre.2.2.1 c.cap (by simpa [Typed.Sig.entryCaps, ht] using caps_eq ht c hc)
+  have hv := hpre.2.2.1 c.cap (caps_mem c hc)
   exact ((cap_congr (fun y hy => (entryVal_param hn ιp s0 (capVars_params hs c hc y hy)).symm)).2 _).1 hv
 
 /-- The entry type describes the entry state. -/
@@ -66,13 +66,13 @@ theorem init_holds {f : Fn} (hst : f.structOk = true) {D : Dom} {T : TokEnv} {ι
     {F : TokFp} {s0 : Arm64.State} (he : Entry D f.entry s0) (hpre : Sig.Pre f.sig T ιp F s0) :
     Holds f (f.env T ιp F s0) f.initTy s0 (f.entryVal ιp s0) := by
   obtain ⟨hs, -, hn, -⟩ := structOk_spec hst
-  obtain ⟨-, -, -, -, hi, hpv, -⟩ := sigOk_spec hs
+  obtain ⟨-, -, -, hi, hpv, -⟩ := sigOk_spec hs
   have hEc := env_caps hst hpre
   obtain ⟨hregs, hpr, -, -, -, hstack⟩ := hpre
   have hpar : ∀ y ∈ f.sig.params, ιp y = f.entryVal ιp s0 y := fun y hy =>
     (entryVal_param hn ιp s0 hy).symm
   refine ⟨fun p hp => ?_, fun p hp => ?_, trivial, fun _ _ => rfl,
-    ⟨fun _ h => h, fun _ h => h, hEc, MemMono.refl _, fun _ _ => rfl⟩, rfl, fun p hp => by simp [Fn.initTy] at hp, he.live⟩
+    ⟨fun _ h => h, fun _ h => h, hEc, MemMono.refl _, fun _ _ => rfl⟩, fun _ _ _ => rfl, fun p hp => by simp [Fn.initTy] at hp, he.live⟩
   · rcases List.mem_append.1 hp with hp | hp
     · exact (hregs p hp).of_eq (eval_params (hi p hp) hpar)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
@@ -98,11 +98,11 @@ theorem perm_caps {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F
     {s0 : Arm64.State} {ι : Val} (hι : ∀ y ∈ f.sig.params, ι y = ιp y) :
     ∀ c ∈ f.caps, ∀ x, c.cap.fp ι F x → ((Sig.spec f.sig T).perm (ιp, F) s0).readable x := by
   obtain ⟨hs, -⟩ := structOk_spec hst
-  obtain ⟨ht, -⟩ := sigOk_spec hs
+  have := sigOk_spec hs
   intro c hc x hx
   have hx' := ((cap_congr (T := T) (fun y hy => hι y (capVars_params hs c hc y hy))).1 x).1 hx
   obtain ⟨r, hr, hm⟩ := hx'
-  have hce : c.cap ∈ f.sig.entryCaps := by simpa [Typed.Sig.entryCaps, ht] using caps_eq ht c hc
+  have hce : c.cap ∈ f.sig.entryCaps := caps_mem c hc
   refine ⟨r, ?_, hm⟩
   simp only [Spec.perm, Sig.spec, List.mem_append]
   cases hex : c.cap.exclusive
@@ -119,11 +119,11 @@ theorem perm_caps_w {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
     ∀ c ∈ f.caps, c.cap.exclusive = true → ∀ x, c.cap.fp ι F x →
       ((Sig.spec f.sig T).perm (ιp, F) s0).writable x := by
   obtain ⟨hs, -⟩ := structOk_spec hst
-  obtain ⟨ht, -⟩ := sigOk_spec hs
+  have := sigOk_spec hs
   intro c hc hex x hx
   have hx' := ((cap_congr (T := T) (fun y hy => hι y (capVars_params hs c hc y hy))).1 x).1 hx
   obtain ⟨r, hr, hm⟩ := hx'
-  have hce : c.cap ∈ f.sig.entryCaps := by simpa [Typed.Sig.entryCaps, ht] using caps_eq ht c hc
+  have hce : c.cap ∈ f.sig.entryCaps := caps_mem c hc
   refine ⟨r, ?_, hm⟩
   simp only [Spec.perm, Sig.spec, List.mem_append]
   refine .inl ?_
@@ -137,10 +137,10 @@ theorem caps_stack {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {
     (hι : ∀ y ∈ f.sig.params, ι y = ιp y) :
     ∀ c ∈ f.caps, ∀ x, c.cap.fp ι F x → ¬ (Spec.stackRegion s0 f.sig.stack).mem x := by
   obtain ⟨hs, -⟩ := structOk_spec hst
-  obtain ⟨ht, -⟩ := sigOk_spec hs
+  have := sigOk_spec hs
   intro c hc x hx
   have hx' := ((cap_congr (T := T) (fun y hy => hι y (capVars_params hs c hc y hy))).1 x).1 hx
-  have hce : c.cap ∈ f.sig.entryCaps := by simpa [Typed.Sig.entryCaps, ht] using caps_eq ht c hc
+  have hce : c.cap ∈ f.sig.entryCaps := caps_mem c hc
   exact hpre.2.2.2.2.1 c.cap hce x hx'
 
 end NoCompiler.A64

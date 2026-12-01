@@ -100,7 +100,7 @@ impl Target {
     pub fn detect(src: &str) -> Option<Target> {
         const A64: &[&str] = &[
             "ldr", "str", "ldp", "stp", "ldrb", "ldrh", "strb", "strh", "cbz", "cbnz", "tbz",
-            "tbnz", "subs", "adds", "cmp", "cmn", "movz", "movk", "movn", "adrp", "adr", "bl",
+            "tbnz", "subs", "adds", "cmp", "cmn", "movz", "movk", "movn", "adrp", "adr", "b", "bl",
             "blr", "br", "csel", "cset", "csinc", "madd", "msub", "udiv", "sdiv", "lsl", "lsr",
             "asr", "orr", "eor", "ands", "tst", "mvn", "ubfx", "sbfx", "svc",
         ];
@@ -132,6 +132,11 @@ impl Target {
                 continue;
             }
             if mn.starts_with("b.") || A64.contains(&mn) {
+                return Some(Target::Aarch64);
+            }
+            // an operand `#imm` after a comma: A64's immediate (in RISC-V `#` starts a comment,
+            // and no instruction ends its operands with a comma)
+            if line.split("//").next().unwrap_or("").contains(", #") {
                 return Some(Target::Aarch64);
             }
             // registers only A64 has: `w0`–`w30`, `wzr`, `xzr`, `wsp` (RISC-V's `x0`–`x31` are

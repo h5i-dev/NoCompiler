@@ -48,6 +48,80 @@ pub struct Ty {
 /// `keptRegs` order).
 pub const KEPT: [u8; 13] = [30, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31];
 
+/// The registers a callee gives back unchanged: x19 to x29 and sp (the Lean `preservedRegs`).
+pub const PRESERVED: [u8; 12] = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31];
+
+/// The constant the entry constraint fixes `y` to (the Lean `Typed.Fn.pinned` on the exported
+/// conjunction): the first conjunct `±y + c = 0`.
+fn pinned(y: Var, p: &Formula) -> Option<i128> {
+    match p {
+        Formula::Eq(e) => {
+            let one = |c: i128| e.terms.len() == 1 && e.terms.get(&y) == Some(&c);
+            if one(1) {
+                Some(-e.konst)
+            } else if one(-1) {
+                Some(e.konst)
+            } else {
+                None
+            }
+        }
+        Formula::And(fs) => fs.iter().find_map(|q| pinned(y, q)),
+        _ => None,
+    }
+}
+
+/// A callee the call rule takes (the Lean `calleeOk`).
+fn callee_ok(g: &Sig) -> Result<(), String> {
+    // what the callee gives is not used: without tokens a given range lies in a taken one
+    for b in g.borrow.iter().chain(&g.take) {
+        let ok = b.guard == Formula::True
+            && matches!(&b.kind, CapKind::Bytes { fields, u8s, heap, .. }
+                if fields.is_empty() && u8s.is_empty() && !heap);
+        if !ok {
+            return Err("the callee borrows a token, a heap unit, a guarded range or fields (not in the AArch64 profile yet)".into());
+        }
+    }
+    if g.ins.iter().any(|(r, _)| r.0 == 30) {
+        return Err("x30 is an argument".into());
+    }
+    let scoped = |e: &Lin| {
+        e.vars()
+            .all(|v| g.params.contains(&v) || g.out_vars.contains(&v))
+    };
+    for (r, e) in &g.outs {
+        if KEPT.contains(&r.0) {
+            return Err(format!(
+                "{} is a result but a callee keeps it",
+                Target::Aarch64.reg_name(*r)
+            ));
+        }
+        if !scoped(e) {
+            return Err(
+                "an 'out' type mentions a variable that is not a parameter or an 'out' one".into(),
+            );
+        }
+    }
+    let mut pv = std::collections::BTreeSet::new();
+    Formula::and(g.post.clone()).vars(&mut pv);
+    if pv
+        .iter()
+        .any(|v| !g.params.contains(v) && !g.out_vars.contains(v))
+    {
+        return Err(
+            "the exit constraint mentions a variable that is not a parameter or an 'out' one"
+                .into(),
+        );
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    if g.out_vars
+        .iter()
+        .any(|v| !seen.insert(*v) || g.params.contains(v))
+    {
+        return Err("the 'out' variables repeat or are parameters".into());
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
 pub struct Loop {
     pub head: usize,
@@ -69,12 +143,18 @@ pub struct FnResult {
     pub fresh: u32,
     pub nqueries: usize,
     pub micros: u128,
+    /// The functions its `bl`s call, in the order of their first call.
+    pub callees: Vec<String>,
+    /// The callees of each `blr`, by its index.
+    pub blrs: Vec<(usize, Vec<String>)>,
 }
 
 pub struct Report {
     pub global: Vec<CheckError>,
     pub funcs: Vec<FnResult>,
     pub names: Names,
+    /// The signature of every function a call may go to (a safe one's with its static data).
+    pub callees: BTreeMap<String, Sig>,
 }
 
 impl Report {
@@ -120,6 +200,12 @@ struct Ck<'a> {
     st: &'a Statics,
     /// The variable of the entry sp.
     sp0: Var,
+    /// The signature of each function a `bl` may call.
+    callees: &'a BTreeMap<String, Sig>,
+    /// The entry values of the kept registers.
+    reg_var: Vec<(u8, Var)>,
+    /// The callee of each `blr`, by its index.
+    blr_targets: BTreeMap<usize, String>,
 }
 
 /// The data symbols a function uses (as RISC-V's I30/I32): the variable for each symbol's
@@ -133,6 +219,9 @@ pub struct Statics {
     pub sym_facts: Vec<Formula>,
     /// On the `:lo12:` variables (without the image).
     pub lo_facts: Vec<Formula>,
+    /// The address of each function the code takes (`adrp`/`add :lo12:` of a function with a
+    /// signature, for `blr`): the image's, else a symbol of its own.
+    pub fn_addr: BTreeMap<String, Lin>,
 }
 
 fn eqmod0(e: &Lin) -> Formula {
@@ -768,11 +857,95 @@ impl Ck<'_> {
                 }
             }
             Ins::Nop => vec![(next, s.clone())],
+            Ins::Sel {
+                rd,
+                rn,
+                rm,
+                cond,
+                inc,
+                w32,
+            } => {
+                // the Lean `selSuccs`: a fresh `y` after the condition's two representatives
+                let (a, b) = (self.read(s, *rn), self.read(s, *rm));
+                let info = match &s.flags {
+                    Some(fl) => {
+                        let fl = fl.clone();
+                        self.cond_info(s, &fl, *cond)
+                    }
+                    None => None,
+                };
+                match (info, a, b) {
+                    (Some((ds, p)), Some(a), Some(b)) => {
+                        let x = self.fresh_at(s);
+                        let y = Var(x.0 + 2);
+                        while self.names.len() as u32 <= y.0 {
+                            self.names.fresh("x");
+                        }
+                        let vy = Lin::var(y);
+                        let m = if *w32 { 1i128 << 32 } else { TWO64 };
+                        let b2 = if *inc { b.add_const(1) } else { Some(b) };
+                        let (Some(da), Some(db)) = (vy.sub(&a), b2.and_then(|b| vy.sub(&b))) else {
+                            return self.err(Rule::Syntax, line, "overflow in an index expression");
+                        };
+                        let sel = Formula::or(vec![
+                            Formula::and(vec![p.clone(), Formula::Dvd(m, da)]),
+                            Formula::and(vec![Formula::negate(p), Formula::Dvd(m, db)]),
+                        ]);
+                        let mut t = self.write(s, *rd, vy.clone(), line)?;
+                        let mut fs = ds;
+                        fs.push(Formula::Ge(vy.clone()));
+                        fs.push(Formula::lt(&vy, &Lin::konst(m)).unwrap());
+                        fs.push(sel);
+                        t.facts.splice(0..0, fs);
+                        vec![(next, t)]
+                    }
+                    _ => {
+                        let x = self.fresh_at(s);
+                        vec![(next, self.write_any(s, *rd, x, line)?)]
+                    }
+                }
+            }
+            Ins::Bl { callee } => vec![(next, self.call(k, s, callee, line, false)?)],
+            Ins::Blr { rn } => {
+                // the register holds a function's address the code took (the Lean `blrOk`)
+                let e = self.read(s, *rn);
+                let callee = e.as_ref().and_then(|e| {
+                    self.st
+                        .fn_addr
+                        .iter()
+                        .find(|(_, a)| *a == e)
+                        .map(|(n, _)| n.clone())
+                });
+                let Some(callee) = callee else {
+                    return self.err(
+                        Rule::CallSig,
+                        line,
+                        format!(
+                            "blr {}: the register does not hold the address of a function with a signature",
+                            Target::Aarch64.reg_name(Reg(rn.num().unwrap_or(31)))
+                        ),
+                    );
+                };
+                self.blr_targets.insert(k, callee.clone());
+                vec![(next, self.call(k, s, &callee, line, false)?)]
+            }
+            Ins::TailCall { callee } => {
+                // the frame given back, then the callee's exit is ours (the Lean `tailOk`)
+                let rv = self.reg_var.clone();
+                ret_kept(self, s, &rv, line)?;
+                let t = self.call(k, s, callee, line, true)?;
+                ret_out(self, &t, line)?;
+                vec![]
+            }
             Ins::Adr { rd, at, page } => {
                 // a data symbol's address (`adr`) or its 4 KiB page (`adrp`): ℓ + off − lo
-                let v = match self.st.sym_var.get(&at.sym) {
-                    Some(v) => {
-                        let a = Lin::var(*v).add_const(at.off as i128);
+                let base = match self.st.sym_var.get(&at.sym) {
+                    Some(v) => Some(Lin::var(*v)),
+                    None => self.st.fn_addr.get(&at.sym).cloned(),
+                };
+                let v = match base {
+                    Some(b) => {
+                        let a = b.add_const(at.off as i128);
                         match (page, self.st.lo.get(at)) {
                             (false, _) => a,
                             (true, Some(lo)) => a.and_then(|a| a.sub(lo)),
@@ -1084,9 +1257,233 @@ impl Ck<'_> {
     /// keep them valid (the Lean `fieldless`).
     fn fieldless(&self) -> bool {
         self.caps.iter().all(|c| match &c.kind {
-            CapKind::Bytes { fields, .. } => fields.is_empty(),
+            CapKind::Bytes { fields, u8s, .. } => fields.is_empty() && u8s.is_empty(),
             CapKind::Token(_) => false,
         })
+    }
+
+    /// `bl` from point `k` (the Lean `callOk`): the type after the callee returns.
+    fn call(&mut self, k: usize, s: &Ty, callee: &str, line: usize, tail: bool) -> F<Ty> {
+        let Some(g) = self.callees.get(callee).cloned() else {
+            return self.err(Rule::CallSig, line, format!("no signature for '{callee}'"));
+        };
+        let what = format!("call of '{callee}'");
+        if let Err(m) = callee_ok(&g) {
+            return self.err(Rule::CallSig, line, format!("{what}: {m}"));
+        }
+        if g.partial && !self.sig.partial {
+            return self.err(
+                Rule::CallPartial,
+                line,
+                format!("{what}: a function that is not 'partial' cannot call a 'partial' one"),
+            );
+        }
+        if !self.fieldless() {
+            return self.err(
+                Rule::CallCap,
+                line,
+                format!("{what}: a capability with fields or a token is held (the callee could change them)"),
+            );
+        }
+        if !tail && k + 1 >= self.f.instrs.len() {
+            return self.err(Rule::Cfg, line, "a call as the last instruction");
+        }
+        // the parameters (the Lean `callInst`)
+        let pre = Formula::and(g.pre.clone());
+        let mut th: BTreeMap<Var, Lin> = BTreeMap::new();
+        for y in &g.params {
+            let v = match g.ins.iter().find(|(_, e)| e.as_var() == Some(*y)) {
+                Some((r, _)) => s.regs.get(&r.0).cloned(),
+                None => pinned(*y, &pre).map(Lin::konst),
+            };
+            let Some(v) = v else {
+                let n = g.src_names.get(y).cloned().unwrap_or_default();
+                return self.err(
+                    Rule::CallInst,
+                    line,
+                    format!("{what}: cannot instantiate '{n}' (no register holds it)"),
+                );
+            };
+            th.entry(*y).or_insert(v);
+        }
+        let ovf = || CheckError {
+            rule: Rule::Syntax,
+            line,
+            msg: "overflow in an index expression".into(),
+            callee: None,
+        };
+        // the stack (the Lean `callStack`)
+        let c = s.regs.get(&31).and_then(|e| self.off_of(e));
+        let Some(c) =
+            c.filter(|c| *c <= 0 && g.stack <= self.sig.stack + *c as i128 && c % 16 == 0)
+        else {
+            return self.err(
+                Rule::CallStack,
+                line,
+                format!(
+                    "{what}: sp must be 16-byte aligned, at a known offset from the entry sp, with the callee's stack {} inside ours ({})",
+                    g.stack, self.sig.stack
+                ),
+            );
+        };
+        // the arguments and the entry constraint
+        for (r, e) in &g.ins {
+            let want = e.subst_all(&th).ok_or_else(ovf)?;
+            let ok = match s.regs.get(&r.0) {
+                Some(v) => self.ent_eqmod(s, v, &want),
+                None => false,
+            };
+            if !ok {
+                let have = s
+                    .regs
+                    .get(&r.0)
+                    .map(|v| self.show(v))
+                    .unwrap_or("unknown".into());
+                return self.err(
+                    Rule::CallArg,
+                    line,
+                    format!(
+                        "{what}: {} is {have} but the signature needs {}",
+                        Target::Aarch64.reg_name(*r),
+                        self.show(&want)
+                    ),
+                );
+            }
+        }
+        let pre_th = pre.map_lin(&mut |e| e.subst_all(&th)).ok_or_else(ovf)?;
+        if !self.ent(s, &pre_th) {
+            return self.err(
+                Rule::CallPre,
+                line,
+                format!(
+                    "{what}: the precondition {} does not follow",
+                    pre_th.display(self.names)
+                ),
+            );
+        }
+        // the borrowed ranges: each inside a held capability (the Lean `lends`), apart where
+        // one is written (`lendsApart`)
+        let caps = self.caps.clone();
+        let mut lent: Vec<(Lin, Lin, crate::syntax::Mode, usize)> = Vec::new();
+        for b in g.borrow.iter().chain(&g.take) {
+            let CapKind::Bytes {
+                base, len, mode, ..
+            } = &b.kind
+            else {
+                unreachable!("callee_ok");
+            };
+            let xb = base.subst_all(&th).ok_or_else(ovf)?;
+            let xl = len.subst_all(&th).ok_or_else(ovf)?;
+            let xe = xb.add(&xl).ok_or_else(ovf)?;
+            let mut from = None;
+            for (i, h) in caps.iter().enumerate() {
+                let CapKind::Bytes {
+                    base: hb,
+                    len: hl,
+                    mode: hm,
+                    ..
+                } = &h.kind
+                else {
+                    continue;
+                };
+                if !self.ent(s, &h.guard) {
+                    continue;
+                }
+                if *mode == crate::syntax::Mode::Rw && *hm != crate::syntax::Mode::Rw {
+                    continue;
+                }
+                let he = hb.add(hl).ok_or_else(ovf)?;
+                let inside = Formula::and(vec![
+                    Formula::le(hb, &xb).ok_or_else(ovf)?,
+                    Formula::le(&xe, &he).ok_or_else(ovf)?,
+                    Formula::Ge(xl.clone()),
+                ]);
+                if self.ent(s, &inside) {
+                    from = Some(i);
+                    break;
+                }
+            }
+            let Some(i) = from else {
+                return self.err(
+                    Rule::CallCap,
+                    line,
+                    format!(
+                        "{what}: no held capability holds [{}, {} + {})",
+                        self.show(&xb),
+                        self.show(&xb),
+                        self.show(&xl)
+                    ),
+                );
+            };
+            lent.push((xb, xl, *mode, i));
+        }
+        // what the callee takes it keeps: from a writable capability we took, not one we
+        // borrowed (the Lean `takesOk`)
+        for (_, _, _, i) in lent.iter().skip(g.borrow.len()) {
+            let rw = matches!(&caps[*i].kind, CapKind::Bytes { mode, .. } if *mode == crate::syntax::Mode::Rw);
+            if !rw || *i < self.sig.borrow.len() {
+                return self.err(
+                    Rule::CallCap,
+                    line,
+                    format!("{what}: a taken range must come from a writable capability this function took (a borrowed one must be given back)"),
+                );
+            }
+        }
+        for (i, p) in lent.iter().enumerate() {
+            for (j, q) in lent.iter().enumerate() {
+                if i == j
+                    || p.3 != q.3
+                    || (p.2 == crate::syntax::Mode::Ro && q.2 == crate::syntax::Mode::Ro)
+                {
+                    continue;
+                }
+                let pe = p.0.add(&p.1).ok_or_else(ovf)?;
+                let qe = q.0.add(&q.1).ok_or_else(ovf)?;
+                let apart = Formula::or(vec![
+                    Formula::le(&pe, &q.0).ok_or_else(ovf)?,
+                    Formula::le(&qe, &p.0).ok_or_else(ovf)?,
+                ]);
+                if !self.ent(s, &apart) {
+                    return self.err(
+                        Rule::CallCap,
+                        line,
+                        format!("{what}: two borrowed ranges, one written, may overlap"),
+                    );
+                }
+            }
+        }
+        // the type after the call (the Lean `afterCallAt`)
+        let x = self.fresh_at(s);
+        let mut rho = th.clone();
+        for (i, y) in g.out_vars.iter().enumerate() {
+            let v = Var(x.0 + i as u32);
+            while self.names.len() as u32 <= v.0 {
+                self.names.fresh("x");
+            }
+            rho.insert(*y, Lin::var(v));
+        }
+        let mut t = Ty::default();
+        for (r, e) in &s.regs {
+            if PRESERVED.contains(r) {
+                t.regs.insert(*r, e.clone());
+            }
+        }
+        for (r, e) in &g.outs {
+            let v = e.subst_all(&rho).ok_or_else(ovf)?;
+            t.regs.entry(r.0).or_insert(v);
+        }
+        let post = Formula::and(g.post.clone())
+            .map_lin(&mut |e| e.subst_all(&rho))
+            .ok_or_else(ovf)?;
+        t.facts = post.conjuncts();
+        t.facts.extend(s.facts.iter().cloned());
+        t.slots = s
+            .slots
+            .iter()
+            .filter(|(p, _)| c <= **p)
+            .map(|(p, e)| (*p, e.clone()))
+            .collect();
+        Ok(t)
     }
 
     /// A writable (exclusive) capability holds the `n` bytes at `e` (the Lean `capForW`).
@@ -1125,6 +1522,16 @@ impl Ck<'_> {
     /// coefficient ±1, its other variables known).
     fn instantiate(&self, s: &Ty, t: &Ty, ys: &[Var]) -> BTreeMap<Var, Lin> {
         let mut th: BTreeMap<Var, Lin> = BTreeMap::new();
+        // a variable a target slot holds alone: the source slot's value (the Lean `edge`)
+        for y in ys {
+            if let Some(e) = t
+                .slots
+                .iter()
+                .find_map(|(c, e2)| (e2.as_var() == Some(*y)).then(|| s.slots.get(c)).flatten())
+            {
+                th.insert(*y, e.clone());
+            }
+        }
         for _ in 0..3 {
             for y in ys {
                 if th.contains_key(y) {
@@ -1258,13 +1665,39 @@ fn join(tys: &[Ty], names: &mut Names) -> Ty {
 
 /// The type an `inv`/`join` annotation gives: its registers, the kept registers' entry values,
 /// its facts.
+/// A register's or slot's annotated type: its expression, and the facts `u64`/`i64` add.
+fn annot_one(
+    rt: &crate::syntax::SRegTy,
+    sc: &Scope,
+) -> Result<Option<(Lin, Vec<Formula>)>, String> {
+    let Some(e) = &rt.expr else { return Ok(None) };
+    let l = sig::lin(e, sc)?;
+    let mut fs = Vec::new();
+    match rt.range {
+        Some(crate::syntax::RangeKind::U64) => {
+            fs.push(Formula::Ge(l.clone()));
+            fs.push(Formula::lt(&l, &Lin::konst(TWO64)).ok_or("overflow")?);
+        }
+        Some(crate::syntax::RangeKind::I64) => {
+            fs.push(Formula::Ge(l.add_const(TWO64 / 2).ok_or("overflow")?));
+            fs.push(Formula::lt(&l, &Lin::konst(TWO64 / 2)).ok_or("overflow")?);
+        }
+        None => {}
+    }
+    Ok(Some((l, fs)))
+}
+
+/// An annotation's type, its measure, and its stack slots by their offset from the point's sp.
+type AnnotTy = (Ty, Option<Lin>, Vec<(i64, Lin)>);
+
+/// An annotation's type, and its stack slots by their offset from the point's sp.
 fn annot_ty(
     inv: &SInv,
     scope: &Scope,
     kept: &[(u8, Var)],
     names: &mut Names,
     vars_out: &mut Vec<Var>,
-) -> Result<(Ty, Option<Lin>), String> {
+) -> Result<AnnotTy, String> {
     let mut sc = scope.clone();
     for v in &inv.vars {
         let x = names.fresh(v);
@@ -1276,8 +1709,17 @@ fn annot_ty(
         t.regs.insert(*r, Lin::var(*x));
     }
     for rt in &inv.regs {
-        if let Some(e) = &rt.expr {
-            t.regs.insert(rt.reg.0, sig::lin(e, &sc)?);
+        if let Some((l, fs)) = annot_one(rt, &sc)? {
+            t.regs.insert(rt.reg.0, l);
+            t.facts.extend(fs);
+        }
+    }
+    let mut slots = Vec::new();
+    for (c, rt) in &inv.slots {
+        let c = i64::try_from(*c).map_err(|_| "slot offset out of range".to_string())?;
+        if let Some((l, fs)) = annot_one(rt, &sc)? {
+            slots.push((c, l));
+            t.facts.extend(fs);
         }
     }
     for w in &inv.wher {
@@ -1287,7 +1729,7 @@ fn annot_ty(
         Some(d) => Some(sig::lin(d, &sc)?),
         None => None,
     };
-    Ok((t, meas))
+    Ok((t, meas, slots))
 }
 
 /// What the rest of the function needs at a point: the registers whose values it reads
@@ -1328,7 +1770,7 @@ fn succ_ix(f: &Func, k: usize) -> Vec<usize> {
         Ins::BCond { target, .. } | Ins::Cbz { target, .. } | Ins::Tbz { target, .. } => {
             vec![tgt(target), k + 1]
         }
-        Ins::Ret { .. } => vec![],
+        Ins::Ret { .. } | Ins::TailCall { .. } => vec![],
         _ => vec![k + 1],
     }
 }
@@ -1347,7 +1789,8 @@ fn writes(ins: &Ins) -> (u32, bool) {
         | Ins::Val { rd, .. }
         | Ins::Adr { rd, .. }
         | Ins::AddLo12 { rd, .. }
-        | Ins::Dp { rd, .. } => (bit(*rd), false),
+        | Ins::Dp { rd, .. }
+        | Ins::Sel { rd, .. } => (bit(*rd), false),
         Ins::Ldr { rt, addr, .. } => (bit(*rt) | wbase(addr), false),
         Ins::Str { addr, .. } => (wbase(addr), true),
         Ins::Pair {
@@ -1361,6 +1804,12 @@ fn writes(ins: &Ins) -> (u32, bool) {
             } else {
                 (wbase(addr), true)
             }
+        }
+        // the callee writes the stack only below the call's sp: the type after the call keeps
+        // the slots above, and the edges check what an annotation inherits
+        Ins::Bl { .. } | Ins::Blr { .. } => {
+            let kept: u32 = PRESERVED.iter().map(|r| 1u32 << r).sum();
+            (!kept, false)
         }
         _ => (0, false),
     }
@@ -1395,9 +1844,44 @@ fn inherit(f: &Func, t: &Ty, typed: u32, span: Option<(usize, usize)>, incoming:
             vars.extend(e.vars());
         }
     }
-    if !wstack {
+    // the slots the loop stores to through sp at a constant offset (sp kept by the loop);
+    // `None`: other stores, which may hit any slot
+    let sp0_off = first.regs.get(&31).and_then(|e| {
+        let v = e.vars().next()?;
+        let d = e.sub(&Lin::var(v))?.as_const()?;
+        (e.vars().count() == 1 && e.coef(v) == 1).then_some(d)
+    });
+    let stored: Option<Vec<(i128, i128)>> = match (span, sp0_off) {
+        _ if !wstack => Some(vec![]),
+        (Some((a, b)), Some(d)) if wr & (1u32 << 31) == 0 => {
+            let mut v = Vec::new();
+            let mut ok = true;
+            for p in &f.instrs[a..=b] {
+                match &p.ins {
+                    Ins::Str {
+                        addr: Addr::Offset(XReg::Sp, o),
+                        bytes,
+                        ..
+                    } => v.push((d + *o as i128, *bytes as i128)),
+                    Ins::Pair {
+                        load: false,
+                        addr: Addr::Offset(XReg::Sp, o),
+                        ..
+                    } => v.push((d + *o as i128, 16)),
+                    Ins::Str { .. } | Ins::Pair { load: false, .. } => ok = false,
+                    _ => {}
+                }
+            }
+            ok.then_some(v)
+        }
+        _ => None,
+    };
+    if let Some(stored) = stored {
         for (c, e) in &first.slots {
-            if incoming[1..].iter().all(|s| s.slots.get(c) == Some(e)) {
+            let hit = stored
+                .iter()
+                .any(|(o, n)| (*c as i128) < o + n && *o < (*c as i128) + 8);
+            if !hit && incoming[1..].iter().all(|s| s.slots.get(c) == Some(e)) {
                 out.slots.insert(*c, e.clone());
                 vars.extend(e.vars());
             }
@@ -1419,7 +1903,12 @@ fn inherit(f: &Func, t: &Ty, typed: u32, span: Option<(usize, usize)>, incoming:
 
 /// `Need` before each instruction. An annotated point needs every register its annotation
 /// types (its type is fixed by the annotation).
-fn needs(f: &Func, sig: &Sig, annotated: &BTreeMap<usize, Ty>) -> Vec<Need> {
+fn needs(
+    f: &Func,
+    sig: &Sig,
+    annotated: &BTreeMap<usize, Ty>,
+    callees: &BTreeMap<String, Sig>,
+) -> Vec<Need> {
     let n = f.instrs.len();
     let mut need = vec![Need::default(); n];
     let kept: u32 = KEPT.iter().map(|r| 1u32 << r).sum();
@@ -1503,6 +1992,13 @@ fn needs(f: &Func, sig: &Sig, annotated: &BTreeMap<usize, Ty>) -> Vec<Need> {
                     }
                 }
                 Ins::CondCmp => nd.flags = false,
+                Ins::Sel { rd, rn, rm, .. } => {
+                    if def(&mut nd, *rd) {
+                        use_(&mut nd, *rn);
+                        use_(&mut nd, *rm);
+                        nd.flags = true;
+                    }
+                }
                 Ins::Ldr { rt, addr, .. } => {
                     def(&mut nd, *rt);
                     match addr {
@@ -1558,7 +2054,49 @@ fn needs(f: &Func, sig: &Sig, annotated: &BTreeMap<usize, Ty>) -> Vec<Need> {
                     nd.pres |= kept;
                     for (r, e) in &sig.outs {
                         nd.pres |= 1 << r.0;
-                        if e.as_var().is_none_or(|v| !sig.out_vars.contains(&v)) {
+                        // a bare `out` variable is any value, unless the exit constraint
+                        // speaks of it
+                        let constrained = e.as_var().is_some_and(|v| {
+                            let mut vs = std::collections::BTreeSet::new();
+                            Formula::and(sig.post.clone()).vars(&mut vs);
+                            vs.contains(&v)
+                        });
+                        if constrained || e.as_var().is_none_or(|v| !sig.out_vars.contains(&v)) {
+                            nd.val |= 1 << r.0;
+                        }
+                    }
+                }
+                Ins::TailCall { callee } => {
+                    nd.val |= kept;
+                    nd.pres |= kept;
+                    if let Some(g) = callees.get(callee) {
+                        for (r, _) in &g.ins {
+                            nd.val |= 1 << r.0;
+                        }
+                    }
+                }
+                Ins::Blr { rn } => {
+                    for r in 0..31u8 {
+                        if !PRESERVED.contains(&r) {
+                            def(&mut nd, XReg::X(r));
+                        }
+                    }
+                    nd.flags = false;
+                    nd.val |= (1 << 31) | bit(*rn);
+                    // the arguments of any callee it may be
+                    nd.val |= 0xff;
+                }
+                Ins::Bl { callee } => {
+                    // the callee keeps x19 to x29 and sp; the rest is its (or unknown)
+                    for r in 0..31u8 {
+                        if !PRESERVED.contains(&r) {
+                            def(&mut nd, XReg::X(r));
+                        }
+                    }
+                    nd.flags = false;
+                    nd.val |= 1 << 31;
+                    if let Some(g) = callees.get(callee) {
+                        for (r, _) in &g.ins {
                             nd.val |= 1 << r.0;
                         }
                     }
@@ -1643,7 +2181,14 @@ fn forget(t: &Ty, nd: Need, base: &std::collections::BTreeSet<Var>) -> Ty {
 #[derive(Clone)]
 struct Annotated(Ty, Option<Lin>, Vec<Var>, usize, bool);
 
-fn check_fn(names: &mut Names, sig: &Sig, f: &Func, scope: &Scope, st: &Statics) -> FnResult {
+fn check_fn(
+    names: &mut Names,
+    sig: &Sig,
+    f: &Func,
+    scope: &Scope,
+    st: &Statics,
+    callees: &BTreeMap<String, Sig>,
+) -> FnResult {
     let t0 = std::time::Instant::now();
     let mut res = FnResult {
         name: f.name.clone(),
@@ -1656,8 +2201,17 @@ fn check_fn(names: &mut Names, sig: &Sig, f: &Func, scope: &Scope, st: &Statics)
         fresh: 0,
         nqueries: 0,
         micros: 0,
+        callees: vec![],
+        blrs: vec![],
     };
-    let r = check_body(names, sig, f, scope, st, &mut res);
+    for p in &f.instrs {
+        if let Ins::Bl { callee } | Ins::TailCall { callee } = &p.ins
+            && !res.callees.contains(callee)
+        {
+            res.callees.push(callee.clone());
+        }
+    }
+    let r = check_body(names, sig, f, scope, st, callees, &mut res);
     if let Err(e) = r {
         res.error = Some(e);
     }
@@ -1666,12 +2220,6 @@ fn check_fn(names: &mut Names, sig: &Sig, f: &Func, scope: &Scope, st: &Statics)
 }
 
 fn profile_sig(sig: &Sig) -> Result<(), String> {
-    if !sig.take.is_empty() || !sig.give.is_empty() {
-        return Err("'take' and 'give' are not in the AArch64 profile yet".into());
-    }
-    if sig.partial {
-        return Err("'partial' is not in the AArch64 profile yet".into());
-    }
     if sig.frame.is_some() {
         return Err("'frame' is not in the AArch64 profile yet".into());
     }
@@ -1683,6 +2231,21 @@ fn profile_sig(sig: &Sig) -> Result<(), String> {
             return Err("exit fields are not in the AArch64 profile yet".into());
         }
     }
+    for t in &sig.take {
+        if !matches!(t.kind, CapKind::Bytes { .. }) {
+            return Err("taken tokens are not in the AArch64 profile yet".into());
+        }
+    }
+    for c in &sig.give {
+        let ok = c.guard == Formula::True
+            && matches!(&c.kind, CapKind::Bytes { fields, u8s, heap, base, len, .. }
+                if fields.is_empty() && u8s.is_empty() && !heap
+                    && base.vars().chain(len.vars())
+                        .all(|v| sig.params.contains(&v) || sig.out_vars.contains(&v)));
+        if !ok {
+            return Err("a given capability is an unguarded byte range without fields, in the parameters and 'out' variables (AArch64 profile)".into());
+        }
+    }
     Ok(())
 }
 
@@ -1692,6 +2255,7 @@ fn check_body(
     f: &Func,
     scope: &Scope,
     st: &Statics,
+    callees: &BTreeMap<String, Sig>,
     res: &mut FnResult,
 ) -> F<()> {
     let line0 = f.line;
@@ -1704,6 +2268,19 @@ fn check_body(
         });
     }
     let n = f.instrs.len();
+    // a computed jump (a jump table's `br`): outside the profile, as on RISC-V
+    if let Some(p) = f
+        .instrs
+        .iter()
+        .find(|p| matches!(&p.ins, Ins::Other { mnemonic } if mnemonic == "br"))
+    {
+        return Err(CheckError {
+            rule: Rule::Profile,
+            line: p.line,
+            msg: "a computed jump ('br', a jump table) is outside the profile; compile with -fno-jump-tables".into(),
+            callee: None,
+        });
+    }
     // entry values of the kept registers
     let reg_var: Vec<(u8, Var)> = KEPT
         .iter()
@@ -1715,16 +2292,56 @@ fn check_body(
         })
         .collect();
     res.reg_var = reg_var.clone();
-    // annotations
+    // the loops' intervals (an `inv` head and its last backward edge), for the annotations'
+    // scope: an `inv` sees the variables of the loops it lies inside
+    let mut spans: BTreeMap<usize, usize> = BTreeMap::new();
+    for (k, p) in f.instrs.iter().enumerate() {
+        let tgt = match &p.ins {
+            Ins::Cbz { target, .. }
+            | Ins::BCond { target, .. }
+            | Ins::Tbz { target, .. }
+            | Ins::B { target } => target,
+            _ => continue,
+        };
+        if let Label::Local(j) = tgt
+            && *j <= k
+            && f.invs.get(j).is_some_and(|(inv, _)| inv.is_loop)
+        {
+            let e = spans.entry(*j).or_insert(k);
+            *e = (*e).max(k);
+        }
+    }
+    // annotations, in the order of the code (an enclosing loop's head comes first)
     let mut ann: BTreeMap<usize, Annotated> = BTreeMap::new();
+    let mut bound_names: BTreeMap<usize, Vec<(String, Var)>> = BTreeMap::new();
+    let mut ann_slots: BTreeMap<usize, Vec<(i64, Lin)>> = BTreeMap::new();
     for (ix, (inv, line)) in &f.invs {
+        let mut sc = scope.clone();
+        for (h, last) in &spans {
+            if *h < *ix
+                && *ix <= *last
+                && let Some(vs) = bound_names.get(h)
+            {
+                for (n, v) in vs {
+                    sc.insert(n.clone(), *v);
+                }
+            }
+        }
         let mut vs = Vec::new();
-        let (t, meas) = annot_ty(inv, scope, &reg_var, names, &mut vs).map_err(|m| CheckError {
-            rule: Rule::Syntax,
-            line: *line,
-            msg: m,
-            callee: None,
-        })?;
+        let (t, meas, sl) =
+            annot_ty(inv, &sc, &reg_var, names, &mut vs).map_err(|m| CheckError {
+                rule: Rule::Syntax,
+                line: *line,
+                msg: m,
+                callee: None,
+            })?;
+        if !sl.is_empty() {
+            ann_slots.insert(*ix, sl);
+        }
+        bound_names.insert(
+            *ix,
+            inv.vars.iter().cloned().zip(vs.iter().copied()).collect(),
+        );
         let mut t = t;
         t.facts
             .extend(st.lo_facts.iter().chain(&st.sym_facts).cloned());
@@ -1746,15 +2363,20 @@ fn check_body(
         }
         match ann.get(j) {
             Some(Annotated(_, meas, vs, line, true)) => {
-                let Some(m) = meas else {
-                    return Err(CheckError {
-                        rule: Rule::LoopDecreases,
-                        line: *line,
-                        msg: "a loop needs 'decreases' (the profile has no partial functions)"
-                            .into(),
-                        callee: None,
-                    });
+                // a `partial` function's loops need no measure (the Lean `edgeOk` skips it)
+                let m = match meas {
+                    Some(m) => m.clone(),
+                    None if sig.partial => Lin::konst(0),
+                    None => {
+                        return Err(CheckError {
+                            rule: Rule::LoopDecreases,
+                            line: *line,
+                            msg: "a loop needs 'decreases' (or the function 'partial')".into(),
+                            callee: None,
+                        });
+                    }
                 };
+                let m = &m;
                 match loops.iter_mut().find(|l| l.head == *j) {
                     Some(l) => l.last = l.last.max(k),
                     None => loops.push(Loop {
@@ -1777,22 +2399,27 @@ fn check_body(
         }
     }
     loops.sort_by_key(|l| l.head);
-    for w in loops.windows(2) {
-        if w[1].head <= w[0].last {
-            let line = f.instrs[w[1].head].line;
-            return Err(CheckError {
-                rule: Rule::LoopInv,
-                line,
-                msg: "nested loops are not in the AArch64 profile yet".into(),
-                callee: None,
-            });
+    // nested or apart (the Lean `structOk`: in head order, each apart from or inside the
+    // ones before it)
+    for (i, a) in loops.iter().enumerate() {
+        for b in &loops[i + 1..] {
+            if !(a.last < b.head || b.last <= a.last) {
+                let line = f.instrs[b.head].line;
+                return Err(CheckError {
+                    rule: Rule::LoopInv,
+                    line,
+                    msg: "two loops overlap without one inside the other".into(),
+                    callee: None,
+                });
+            }
         }
     }
     // the numbering: every variable so far is below `fresh`
     let fresh = names.len() as u32;
     res.fresh = fresh;
     res.loops = loops.clone();
-    let caps = sig.borrow.clone();
+    // the held capabilities: borrowed, then taken (the Lean `entryCaps`)
+    let caps: Vec<SigCap> = sig.borrow.iter().chain(&sig.take).cloned().collect();
     let mut ck = Ck {
         names,
         sig,
@@ -1802,6 +2429,9 @@ fn check_body(
         nqueries: 0,
         st,
         sp0: reg_var.iter().find(|p| p.0 == 31).unwrap().1,
+        callees,
+        reg_var: reg_var.clone(),
+        blr_targets: BTreeMap::new(),
     };
     // the entry type
     let mut init = Ty::default();
@@ -1846,10 +2476,10 @@ fn check_body(
             (*k, t)
         })
         .collect();
-    let need = needs(f, sig, &annotated);
+    let need = needs(f, sig, &annotated, callees);
     let mut inherited: std::collections::BTreeSet<usize> = Default::default();
     let mut base_vars: std::collections::BTreeSet<Var> = Default::default();
-    for c in &sig.borrow {
+    for c in sig.borrow.iter().chain(&sig.take) {
         let mut s = std::collections::BTreeSet::new();
         c.guard.vars(&mut s);
         base_vars.extend(s);
@@ -1878,6 +2508,23 @@ fn check_body(
                 }
             }
             a.0 = inherit(f, &base, typed, span_of(k), &incoming[k]);
+            // the annotation's slots, at the point's sp (`sp₀ + d`)
+            if let Some(sl) = ann_slots.get(&k) {
+                let d =
+                    a.0.regs
+                        .get(&31)
+                        .and_then(|e| e.sub(&Lin::var(ck.sp0))?.as_const());
+                let Some(d) = d.and_then(|d| i64::try_from(d).ok()) else {
+                    return ck.err(
+                        Rule::StackShape,
+                        a.3,
+                        "a slot type needs sp at a known offset from the entry sp here",
+                    );
+                };
+                for (c, e) in sl {
+                    a.0.slots.insert(d + c, e.clone());
+                }
+            }
         }
         let ty = if let Some(Annotated(t, _, vs, aline, _)) = ann.get(&k).cloned() {
             for s in &incoming[k] {
@@ -1936,7 +2583,10 @@ fn check_body(
                 format!("the invariant does not hold after an iteration: {m}"),
             );
         }
-        let m = meas.unwrap();
+        if ck.sig.partial {
+            continue;
+        }
+        let Some(m) = meas else { continue };
         let mt = m.subst_all(&th).unwrap_or_default();
         if !ck.ent(&s, &Formula::Ge(m.clone())) {
             return ck.err(
@@ -1958,12 +2608,24 @@ fn check_body(
         }
     }
     res.nqueries = ck.nqueries;
+    for (k, g) in &ck.blr_targets {
+        if !res.callees.contains(g) {
+            res.callees.push(g.clone());
+        }
+        res.blrs.push((*k, vec![g.clone()]));
+    }
     Ok(())
 }
 
 /// The return: the kept registers hold their entry values, the `out` registers and the exit
 /// constraint hold (the Lean `retOk`).
 fn ret_check(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
+    ret_kept(ck, s, reg_var, line)?;
+    ret_out(ck, s, line)
+}
+
+/// The kept registers hold their entry values (the Lean `retKept`).
+fn ret_kept(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
     for (r, x) in reg_var {
         let ok = match s.regs.get(r) {
             Some(e) => ck.ent_eqmod(s, e, &Lin::var(*x)),
@@ -1980,6 +2642,11 @@ fn ret_check(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
             );
         }
     }
+    Ok(())
+}
+
+/// The `out` registers and the exit constraint hold (the Lean `retOut`).
+fn ret_out(ck: &mut Ck, s: &Ty, line: usize) -> F<()> {
     let sig = ck.sig;
     let mut target = Ty::default();
     for (r, e) in &sig.outs {
@@ -2001,6 +2668,87 @@ fn ret_check(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
             );
         }
     }
+    // the given ranges: each inside a taken one, apart where one is written (the Lean
+    // `givesOk`)
+    let ovf = || CheckError {
+        rule: Rule::Syntax,
+        line,
+        msg: "overflow in an index expression".into(),
+        callee: None,
+    };
+    let mut gives: Vec<(Lin, Lin, bool, usize)> = Vec::new();
+    for c in &sig.give {
+        let CapKind::Bytes {
+            base, len, mode, ..
+        } = &c.kind
+        else {
+            unreachable!("profile_sig");
+        };
+        let b = base.subst_all(&th).ok_or_else(ovf)?;
+        let l = len.subst_all(&th).ok_or_else(ovf)?;
+        let e = b.add(&l).ok_or_else(ovf)?;
+        let mut from = None;
+        for (i, t) in sig.take.iter().enumerate() {
+            let CapKind::Bytes {
+                base: tb,
+                len: tl,
+                mode: tm,
+                ..
+            } = &t.kind
+            else {
+                continue;
+            };
+            if !ck.ent(s, &t.guard) {
+                continue;
+            }
+            if *mode == crate::syntax::Mode::Rw && *tm != crate::syntax::Mode::Rw {
+                continue;
+            }
+            let te = tb.add(tl).ok_or_else(ovf)?;
+            let inside = Formula::and(vec![
+                Formula::le(tb, &b).ok_or_else(ovf)?,
+                Formula::le(&e, &te).ok_or_else(ovf)?,
+                Formula::Ge(l.clone()),
+            ]);
+            if ck.ent(s, &inside) {
+                from = Some(i);
+                break;
+            }
+        }
+        let Some(i) = from else {
+            return ck.err(
+                Rule::RetOut,
+                line,
+                format!(
+                    "the given range [{}, {} + {}) is not inside a taken one",
+                    ck.show(&b),
+                    ck.show(&b),
+                    ck.show(&l)
+                ),
+            );
+        };
+        gives.push((b, l, *mode == crate::syntax::Mode::Rw, i));
+    }
+    for (i, p) in gives.iter().enumerate() {
+        for (j, q) in gives.iter().enumerate() {
+            if i == j || p.3 != q.3 || (!p.2 && !q.2) {
+                continue;
+            }
+            let pe = p.0.add(&p.1).ok_or_else(ovf)?;
+            let qe = q.0.add(&q.1).ok_or_else(ovf)?;
+            let apart = Formula::or(vec![
+                Formula::le(&pe, &q.0).ok_or_else(ovf)?,
+                Formula::le(&qe, &p.0).ok_or_else(ovf)?,
+            ]);
+            if !ck.ent(s, &apart) {
+                return ck.err(
+                    Rule::RetOut,
+                    line,
+                    "two given ranges from one taken range, one written, may overlap",
+                );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -2018,6 +2766,7 @@ fn statics_for(
     sig: &Sig,
     sym_var: &BTreeMap<String, Var>,
     sym_addr: Option<&BTreeMap<String, u64>>,
+    fn_names: &std::collections::BTreeSet<String>,
     names: &mut Names,
 ) -> Result<(Sig, Statics), CheckError> {
     let mut used: std::collections::BTreeSet<(SymOff, usize)> = Default::default();
@@ -2044,6 +2793,31 @@ fn statics_for(
     let mut seen = std::collections::BTreeSet::new();
     for (at, line) in &used {
         let Some(d) = prog.data.get(&at.sym) else {
+            if fn_names.contains(&at.sym) {
+                let a = match sym_addr.and_then(|m| m.get(&at.sym)) {
+                    Some(a) => Lin::konst(*a as i128),
+                    None => Lin::var(names.fresh(&format!("ℓ{}", at.sym))),
+                };
+                st.fn_addr.entry(at.sym.clone()).or_insert(a.clone());
+                if !st.lo.contains_key(at) {
+                    let lo = match a.as_const() {
+                        Some(c) => Lin::konst((c + at.off as i128).rem_euclid(4096)),
+                        None => {
+                            let x = Lin::var(names.fresh("lo"));
+                            st.lo_facts.extend([
+                                Formula::Ge(x.clone()),
+                                Formula::lt(&x, &Lin::konst(4096)).unwrap(),
+                                Formula::Dvd(
+                                    4096,
+                                    a.add_const(at.off as i128).unwrap().sub(&x).unwrap(),
+                                ),
+                            ]);
+                            x
+                        }
+                    };
+                    st.lo.insert(at.clone(), lo);
+                }
+            }
             continue;
         };
         let err = |msg: String| CheckError {
@@ -2150,6 +2924,27 @@ pub fn check_program_at(prog: &Program, sym_addr: Option<&BTreeMap<String, u64>>
             }),
         }
     }
+    // each safe function's signature with its static data (what a caller instantiates), then
+    // the functions
+    let mut prepared: BTreeMap<String, Result<(Sig, Statics), CheckError>> = BTreeMap::new();
+    let fn_names: std::collections::BTreeSet<String> = sigs.keys().cloned().collect();
+    for f in &prog.funcs {
+        let Some(sig) = sigs.get(&f.name) else {
+            continue;
+        };
+        if sig.kind == FnKind::Safe {
+            prepared.insert(
+                f.name.clone(),
+                statics_for(prog, f, sig, &sym_var, sym_addr, &fn_names, &mut names),
+            );
+        }
+    }
+    let mut callees = sigs.clone();
+    for (n, r) in &prepared {
+        if let Ok((g, _)) = r {
+            callees.insert(n.clone(), g.clone());
+        }
+    }
     let mut funcs = Vec::new();
     for f in &prog.funcs {
         let Some(sig) = sigs.get(&f.name).cloned() else {
@@ -2167,6 +2962,8 @@ pub fn check_program_at(prog: &Program, sym_addr: Option<&BTreeMap<String, u64>>
                 fresh: 0,
                 nqueries: 0,
                 micros: 0,
+                callees: vec![],
+                blrs: vec![],
             });
             continue;
         }
@@ -2175,8 +2972,8 @@ pub fn check_program_at(prog: &Program, sym_addr: Option<&BTreeMap<String, u64>>
         for (v, n) in &sig.src_names {
             scope.insert(n.clone(), *v);
         }
-        match statics_for(prog, f, &sig, &sym_var, sym_addr, &mut names) {
-            Ok((sig, st)) => funcs.push(check_fn(&mut names, &sig, f, &scope, &st)),
+        match prepared.remove(&f.name).expect("prepared above") {
+            Ok((sig, st)) => funcs.push(check_fn(&mut names, &sig, f, &scope, &st, &callees)),
             Err(e) => funcs.push(FnResult {
                 name: f.name.clone(),
                 kind: sig.kind,
@@ -2188,6 +2985,8 @@ pub fn check_program_at(prog: &Program, sym_addr: Option<&BTreeMap<String, u64>>
                 fresh: 0,
                 nqueries: 0,
                 micros: 0,
+                callees: vec![],
+                blrs: vec![],
             }),
         }
     }
@@ -2205,5 +3004,6 @@ pub fn check_program_at(prog: &Program, sym_addr: Option<&BTreeMap<String, u64>>
         global,
         funcs,
         names,
+        callees,
     }
 }

@@ -1,5 +1,5 @@
 import NoCompiler.A64.Sem
-import NoCompiler.Typed.CheckBase
+import NoCompiler.Typed.Check
 
 /-
 The Lean checker for typed AArch64, first profile (ARM_LOG.md, M1).
@@ -353,6 +353,11 @@ structure Fn where
   /-- Fresh variables are allocated from here up. -/
   fresh : Nat
   entryCerts : CertMode := .search
+  /-- The functions a `bl` may go to: entry address and signature (verified or external, as
+      the program's theorem assumes them). -/
+  callees : List (Word × Sig) := []
+  /-- For each `blr`, by its index, the callees it may go to (their entry addresses). -/
+  blrs : List (Nat × List Word) := []
   deriving Repr
 
 /-- Point `k` lies in the loop's interval. -/
@@ -422,7 +427,7 @@ def edgeOk (k : Option Nat) (S S' : Ty) (k' : Nat) (θ : Subst) : Bool :=
        | some k => !(inLoop K k && inLoop K k' && !(back && K.head == k'))
        | none => true) || !K.meas.vars.contains p.1) &&
   f.sub S θ S' &&
-  (if back then
+  (if back && !f.sig.isPartial then
     match f.loopAt k', k with
     | some L, some k => inLoop L k && f.ent S (.le (.lit 0) L.meas) &&
         f.ent S (.lt (L.meas.subst θ) L.meas)
@@ -455,7 +460,12 @@ def edge (k : Option Nat) (S : Ty) (k' : Nat) : Bool :=
     let nv := (if back then ((f.loopAt k').map (·.vars)).getD [] else []) ++
       ((heur S').vars.filter (fun x => !sv.contains x)).eraseDups ++
       (changed.filter bindable).eraseDups
-    f.edgeOk k S S' k' ((heur S).instantiate (heur S') nv)
+    -- a variable a target slot holds alone takes the source slot's value (the registers'
+    -- heuristic does not see slots)
+    let θs : Subst := nv.filterMap fun y =>
+      (S'.slots.findSome? fun (c, e') => if e'.asVar == some y then S.slots.lookup c else none).map
+        (y, ·)
+    f.edgeOk k S S' k' (θs ++ (heur S).instantiate (heur S') nv)
 
 /-! ### The rules -/
 
@@ -634,6 +644,29 @@ def condInfo (x : Var) (fl : Flags) : Arm64.CondCode → Option (List Constr × 
       | .LE => some (sa.2 ++ sb.2, .le (sa.1.add sb.1) (.lit 0))
       | _ => none
 
+/-- `csel`/`csinc` (also `cset`, `cinc`) after flags the rules know: the result is a fresh `y`
+    (after `condInfo`'s two) at the instruction's width, the first operand's value where the
+    condition holds and the second's (plus one for `csinc`) where it does not. Otherwise `none`
+    (the data-processing default: an unknown word). -/
+def selSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
+  | .condSelect w op rd rn rm cond =>
+    match S.flags with
+    | some fl =>
+      if op = .CSEL ∨ op = .CSINC then
+        match condInfo (f.freshAt S) fl cond, readTy S rn, readTy S rm with
+        | some (ds, p), some a, some b =>
+          let y : Var := f.freshAt S + 2
+          let M : Nat := if w = .W32 then 2 ^ 32 else 2 ^ 64
+          let b' := if op = .CSINC then b.add (.lit 1) else b
+          let sel := Constr.or (.and p (.dvd M ((IExpr.var y).sub a)))
+            (.and (.not p) (.dvd M ((IExpr.var y).sub b')))
+          (write S rd (.var y)).map fun S' =>
+            [(k + 1, S'.addFacts (ds ++ [.le (.lit 0) (.var y), .lt (.var y) (.lit M), sel]))]
+        | _, _, _ => none
+      else none
+    | none => none
+  | _ => none
+
 /-- The successors of instruction `k` (type `S`) and the types after it; `none` rejects it. -/
 def succs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
   | .moveWide .W64 .MOVZ rd imm hw =>
@@ -713,7 +746,9 @@ def succs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
   | .condCompareReg .. | .condCompareImm .. => some [(k + 1, { S with flags := none })]
   | i => match valInfo S (f.freshAt S) (f.pcOf k) i with
     | some (rd, ds, e) => (write S rd e).map fun S' => [(k + 1, S'.addFacts ds)]
-    | none => match f.strSuccs k S i with
+    | none => match f.selSuccs k S i with
+      | some r => some r
+      | none => match f.strSuccs k S i with
       | some r => r
       | none => match f.pairSuccs k S i with
       | some r => r
@@ -726,26 +761,181 @@ def succs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
 def outHeur : STy :=
   { regs := heurRegs { regs := f.sig.outRegs, facts := [] }, facts := [f.sig.post] }
 
-/-- The return check (`ret` through x30): the kept registers hold their entry values, and the
-    `out` registers and the exit constraint hold under an instantiation of the `out` variables. -/
-def retOk (S : Ty) : Bool :=
-  f.regVar.all (fun (r, x) => match S.reg r with
-    | some e => f.entEqMod S e (.var x)
-    | none => false) &&
+/-- The `take` clause a `give` clause (its `out` variables instantiated by θ) is carved from:
+    held (guard entailed), writable if the given range is, the range inside it. -/
+def giveFrom (S : Ty) (θ : Subst) (c : Cap) : Option Nat :=
+  match c.kind with
+  | .bytes x =>
+    let b := x.base.subst θ
+    let l := x.len.subst θ
+    (f.sig.take.zipIdx.find? fun (t, _) => f.ent S t.guard && match t.kind with
+      | .bytes y => (x.mode == .ro || y.mode == .rw) &&
+          f.ent S (.and (.le y.base b) (.and (.le (b.add l) (y.base.add y.len)) (.le (.lit 0) l)))
+      | .token _ => false).map (·.2)
+  | .token _ => none
+
+/-- The `give` clauses: each inside a `take` clause, two from the same one apart if either is
+    written. -/
+def givesOk (S : Ty) (θ : Subst) : Bool :=
+  match f.sig.give.mapM (f.giveFrom S θ) with
+  | none => false
+  | some ids =>
+    let gs := (f.sig.give.zip ids).zipIdx
+    gs.all fun ((c, a), i) => gs.all fun ((d, b), j) =>
+      i == j || a != b || (!c.exclusive && !d.exclusive) ||
+      match c.kind, d.kind with
+      | .bytes x, .bytes y => f.ent S (.or
+          (.le ((x.base.subst θ).add (x.len.subst θ)) (y.base.subst θ))
+          (.le ((y.base.subst θ).add (y.len.subst θ)) (x.base.subst θ)))
+      | _, _ => false
+
+/-- The exit conditions at a point: the `out` registers, the exit constraint and the given
+    ranges hold under an instantiation of the `out` variables. -/
+def retOut (S : Ty) : Bool :=
   let θ := (heur S).instantiate f.outHeur f.sig.outVars
   θ.all (fun p => f.sig.outVars.contains p.1) &&
   f.sig.outRegs.all (fun (r, e) => match S.reg r with
     | some v => f.entEqMod S v (e.subst θ)
     | none => false) &&
-  f.ent S (f.sig.post.subst θ)
+  f.ent S (f.sig.post.subst θ) && f.givesOk S θ
+
+/-- The kept registers (x30, x19 to x29, sp) hold their entry values. -/
+def retKept (S : Ty) : Bool :=
+  f.regVar.all (fun (r, x) => match S.reg r with
+    | some e => f.entEqMod S e (.var x)
+    | none => false)
+
+/-- The return check (`ret` through x30): the kept registers hold their entry values, and the
+    exit conditions hold. -/
+def retOk (S : Ty) : Bool := f.retKept S && f.retOut S
+
+/-! ### Calls -/
+
+/-- A callee the call rule takes: byte ranges borrowed or taken without fields (not heap
+    units), its signature scoped (what it gives is not used: without tokens a given range lies
+    in a taken one, which the caller held already), x30 not an argument, no
+    kept register a result. -/
+def calleeOk (g : Sig) : Bool :=
+  g.entryCaps.all (fun c => c.guard == .tt && match c.kind with
+    | .bytes x => x.fields.isEmpty && !x.heap
+    | .token _ => false) &&
+  g.inRegs.all (fun p => p.1 != Reg.x30) &&
+  g.outRegs.all (fun p => !keptRegs.contains p.1 &&
+    p.2.vars.all (fun y => g.params.contains y || g.outVars.contains y)) &&
+  g.post.vars.all (fun y => g.params.contains y || g.outVars.contains y) &&
+  decide g.outVars.Nodup && g.outVars.all (fun y => !g.params.contains y)
+
+/-- The value of the callee's parameter `y`: the register its `in` clause types by `y` alone, or
+    the constant its entry constraint fixes `y` to. (Untrusted: the rule checks the entry
+    conditions under the result.) -/
+def callArg (S : Ty) (g : Sig) (y : Var) : Option IExpr :=
+  match g.inRegs.find? (fun p => p.2.asVar == some y) with
+  | some (r, _) => S.reg r
+  | none => (Typed.Fn.pinned y g.pre).map IExpr.lit
+
+def callInst (S : Ty) (g : Sig) : Option Subst :=
+  g.params.mapM fun y => (callArg S g y).map (y, ·)
+
+/-- What a callee takes it keeps: lent from a writable capability this function took, not from
+    one it borrowed (that one it must give back), as RISC-V's `callHeldOk`. -/
+def takesOk (g : Sig) (ls : List (BytesCap × HCap)) : Bool :=
+  (ls.drop g.borrow.length).all fun p =>
+    p.2.cap.exclusive && !(p.2.origin.any (· < f.sig.borrow.length))
+
+/-- sp at the call is `sp₀ + c`: 16-byte aligned, at or below sp₀, with the callee's stack
+    inside ours. -/
+def callStack (S : Ty) (g : Sig) : Option Int :=
+  match S.reg Reg.sp with
+  | some e => match f.offOf e with
+    | some c => if c ≤ 0 ∧ (g.stack : Int) ≤ f.sig.stack + c ∧ c % 16 = 0 then some c else none
+    | none => none
+  | none => none
+
+/-- The type after the call returns, the callee's `out` variables renamed to `x, x + 1, …`:
+    the registers the callee keeps (x19 to x29, sp) as they were, its `out` registers and exit
+    constraint, nothing else; the stack slots at or above the call's sp `sp₀ + c` (the callee
+    writes only below it and inside the ranges it borrows, which miss the stack). -/
+def afterCallAt (S : Ty) (g : Sig) (θ : Subst) (c : Int) (x : Var) : Ty :=
+  let ρ := θ ++ g.outVars.zipIdx.map fun (p : Var × Nat) => (p.1, IExpr.var (x + p.2))
+  { regs := S.regs.filter (fun p => preservedRegs.contains p.1) ++
+      g.outRegs.map (fun p => (p.1, p.2.subst ρ))
+    facts := g.post.subst ρ :: S.facts
+    flags := none
+    certs := S.certs
+    slots := S.slots.filter (fun p => decide (c ≤ p.1)) }
+
+/-- `afterCallAt` with the variables after the type's. -/
+def afterCall (S : Ty) (g : Sig) (θ : Subst) (c : Int) : Ty := afterCallAt S g θ c (f.freshAt S)
+
+/-- A call from point `k` to the callee at `t` in the table, returning to `k + 1`: the callee's `in`
+    registers and entry constraint under its instantiated parameters, its ranges lent from
+    held capabilities (apart where one is written), its stack inside ours; no capability whose
+    validity the callee could break (`fieldless`). -/
+def callAt (k : Nat) (S : Ty) (t : Word) : Bool :=
+  match f.callees.lookup t with
+  | none => false
+  | some g =>
+    calleeOk g && (!g.isPartial || f.sig.isPartial) && f.fieldless && decide (k + 1 < f.size) &&
+    match callInst S g, f.callStack S g with
+    | some θ, some c =>
+      (g.inRegs.all fun p => match S.reg p.1 with
+        | some e => f.entEqMod S e (p.2.subst θ)
+        | none => false) &&
+      f.ent S (g.pre.subst θ) &&
+      (match Typed.Fn.lends (f.sty S) g θ with
+       | some ls => Typed.Fn.lendsApart (f.sty S) ls && f.takesOk g ls
+       | none => false) &&
+      f.edge (some k) (f.afterCall S g θ c) (k + 1)
+    | _, _ => false
+
+/-- `bl` from point `k`. -/
+def callOk (k : Nat) (S : Ty) (off : Word) : Bool := f.callAt k S (f.pcOf k + off)
+
+/-- `blr` from point `k`: the register holds one of the record's callees for it (a disjunction
+    entailed, as RISC-V's register calls), and the call checks for each. -/
+def blrOk (k : Nat) (S : Ty) (rn : Arm64.Reg) : Bool :=
+  match src? rn, f.blrs.lookup k with
+  | some r, some ts => match S.reg r with
+    | some e => !ts.isEmpty && ts.all (f.callAt k S) && f.ent S (Typed.Fn.regCallCases e ts)
+    | none => false
+  | _, _ => false
+
+/-- `b` from point `k` to a callee in the table (a tail call): the frame given back (the kept
+    registers, x30 included, hold their entry values), the callee's entry conditions as for
+    `bl`, and where the callee returns (to our caller) the exit conditions hold of the type after
+    the call. -/
+def tailOk (k : Nat) (S : Ty) (off : Word) : Bool :=
+  match f.callees.lookup (f.pcOf k + off) with
+  | none => false
+  | some g =>
+    calleeOk g && (!g.isPartial || f.sig.isPartial) && f.fieldless && f.retKept S &&
+    match callInst S g, f.callStack S g with
+    | some θ, some c =>
+      (g.inRegs.all fun p => match S.reg p.1 with
+        | some e => f.entEqMod S e (p.2.subst θ)
+        | none => false) &&
+      f.ent S (g.pre.subst θ) &&
+      (match Typed.Fn.lends (f.sty S) g θ with
+       | some ls => Typed.Fn.lendsApart (f.sty S) ls && f.takesOk g ls
+       | none => false) &&
+      f.retOut (f.afterCall S g θ c)
+    | _, _ => false
+
+/-- The instruction's successors, each edge checked. -/
+def succsOk (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
+  match f.succs k S i with
+  | some outs => outs.all fun (k', S') => f.edge (some k) S' k'
+  | none => false
 
 /-- Check instruction `k`, decoded as `i`, at a point of type `S`. -/
 def ruleAt (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
   match i with
   | .ret (.gpr 30) => f.retOk S
-  | _ => match f.succs k S i with
-    | some outs => outs.all fun (k', S') => f.edge (some k) S' k'
-    | none => false
+  | .bl off => f.callOk k S off
+  | .blr rn => f.blrOk k S rn
+  | .b off => if (f.callees.lookup (f.pcOf k + off)).isSome then f.tailOk k S off
+    else f.succsOk k S (.b off)
+  | _ => f.succsOk k S i
 
 /-- Check instruction `k` of the image. -/
 def instr (c : Code) (k : Nat) : Bool :=
@@ -755,12 +945,20 @@ def instr (c : Code) (k : Nat) : Bool :=
   | none, _ => true
 
 /-- The signature mentions parameters on entry and parameters and `out` variables on exit, and
-    stays inside this profile: borrowed byte capabilities that come back as they went, nothing
-    taken or given, not `partial`. -/
+    stays inside this profile: borrowed byte capabilities that come back as they went, taken
+    byte capabilities, given byte ranges without fields. -/
 def sigOk : Bool :=
   let σ := f.sig
   let fv (b : BytesCap) := b.base.vars ++ b.len.vars ++ b.fields.flatMap (·.ty.vars)
-  σ.take.isEmpty && σ.give.isEmpty && !σ.isPartial &&
+  -- `take`: byte ranges, as borrowed ones; `give`: unguarded byte ranges without fields, out
+  -- of the taken ones (`givesOk`)
+  σ.take.all (fun t => match t.kind with
+    | .bytes x => (t.guard.vars ++ fv x).all σ.params.contains
+    | .token _ => false) &&
+  σ.give.all (fun c => c.guard == .tt && match c.kind with
+    | .bytes x => x.fields.isEmpty && !x.heap &&
+        (x.base.vars ++ x.len.vars).all (fun y => σ.params.contains y || σ.outVars.contains y)
+    | .token _ => false) &&
   σ.borrow.all (fun b => match b.cap.kind with
     | .bytes x => b.outFields == x.fields && (b.cap.guard.vars ++ fv x).all σ.params.contains
     | .token _ => false) &&
@@ -770,7 +968,7 @@ def sigOk : Bool :=
   σ.post.vars.all (fun y => σ.params.contains y || σ.outVars.contains y) &&
   σ.outVars.Nodup && (σ.outVars.all fun y => !σ.params.contains y)
 
-/-- The structural conditions: variables apart and below `fresh`, loops disjoint intervals. -/
+/-- The structural conditions: variables apart and below `fresh`, loops nested or apart. -/
 def structOk : Bool :=
   f.sigOk &&
   f.regVar.map (·.1) == keptRegs &&
@@ -780,7 +978,8 @@ def structOk : Bool :=
   (f.loops.all fun L => L.head ≤ L.last && L.last < f.size &&
      L.vars.all (fun x => x < f.fresh && !f.protectedVars.contains x) &&
      L.meas.vars.all (· < f.fresh)) &&
-  decide (f.loops.Pairwise fun K L => K.last < L.head ∨ L.last < K.head) &&
+  -- loops in the order of their heads, each apart from or inside the ones before it
+  decide (f.loops.Pairwise fun K L => K.head < L.head ∧ (K.last < L.head ∨ L.last ≤ K.last)) &&
   decide (f.entry.toNat % 4 = 0) && decide (4 * f.size < 2 ^ 64)
 
 /-- The whole function. -/
@@ -800,5 +999,49 @@ theorem check_of_parts_n {c : Code} {n : Nat} (hn : f.size = n)
   f.check_of_parts hs (hn ▸ hi)
 
 end Fn
+
+/-! ### Programs -/
+
+/-- The functions a call may go to: entry, signature, domain. Verified ones, and external ones
+    the program's theorem assumes. -/
+abbrev Lib := List (Word × Sig × Dom)
+
+namespace Fn
+variable (f : Fn)
+
+/-- `f`'s code lies outside `Dg`: each range of `Dg` ends before `f`'s code starts, counting
+    around the address space from the range's base. -/
+def apartFrom (Dg : Dom) : Bool :=
+  Dg.all fun r => decide (r.2 ≤ (f.entry - r.1).toNat ∧ (f.entry - r.1).toNat + 4 * f.size ≤ 2 ^ 64)
+
+/-- `f`'s domain: its code and its callees' domains. -/
+def domIn (L : Lib) : Dom :=
+  (f.entry, 4 * f.size) :: f.callees.flatMap fun p =>
+    match L.lookup p.1 with
+    | some (_, Dg) => Dg
+    | none => []
+
+/-- Every callee is in the library with the signature `f` uses, its domain apart from `f`. -/
+def callsOk (L : Lib) : Bool :=
+  f.callees.all fun p =>
+    match L.lookup p.1 with
+    | some (σ, Dg) => decide (σ = p.2) && f.apartFrom Dg
+    | none => false
+
+end Fn
+
+namespace Prog
+
+/-- Check the functions in order, callees first; each joins the library of the next. -/
+def check (c : Code) : Lib → List Fn → Bool
+  | _, [] => true
+  | L, f :: fs => f.check c && f.callsOk L && check c ((f.entry, f.sig, f.domIn L) :: L) fs
+
+/-- The library after the functions. -/
+def lib : Lib → List Fn → Lib
+  | L, [] => L
+  | L, f :: fs => lib ((f.entry, f.sig, f.domIn L) :: L) fs
+
+end Prog
 
 end NoCompiler.A64

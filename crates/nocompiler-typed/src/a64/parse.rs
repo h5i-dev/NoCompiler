@@ -80,6 +80,27 @@ pub enum Cond {
 }
 
 impl Cond {
+    /// The opposite condition (the encoding's low bit), as `cset`/`cinc` encode it.
+    pub fn invert(self) -> Option<Cond> {
+        Some(match self {
+            Cond::Eq => Cond::Ne,
+            Cond::Ne => Cond::Eq,
+            Cond::Cs => Cond::Cc,
+            Cond::Cc => Cond::Cs,
+            Cond::Mi => Cond::Pl,
+            Cond::Pl => Cond::Mi,
+            Cond::Vs => Cond::Vc,
+            Cond::Vc => Cond::Vs,
+            Cond::Hi => Cond::Ls,
+            Cond::Ls => Cond::Hi,
+            Cond::Ge => Cond::Lt,
+            Cond::Lt => Cond::Ge,
+            Cond::Gt => Cond::Le,
+            Cond::Le => Cond::Gt,
+            Cond::Al => return None,
+        })
+    }
+
     fn parse(s: &str) -> Option<Cond> {
         Some(match s {
             "eq" => Cond::Eq,
@@ -409,6 +430,18 @@ pub enum Ins {
     Ret {
         rn: XReg,
     },
+    /// `bl sym`: a call of the function at `sym`.
+    Bl {
+        callee: String,
+    },
+    /// `blr xn`: a call through a register.
+    Blr {
+        rn: XReg,
+    },
+    /// `b sym` to a symbol that is not a label of the function: a tail call.
+    TailCall {
+        callee: String,
+    },
     /// Any other data-processing instruction (logical, shifts, bitfields, multiply, divide,
     /// conditional select, 32-bit forms, …): writes `rd` (xzr: nothing), sets the flags when
     /// `flags`. The rules give the result an unknown value (the Lean `dpDest` rule).
@@ -424,6 +457,17 @@ pub enum Ins {
     Val {
         rd: XReg,
         op: ValOp,
+    },
+    /// `csel`/`csinc rd, rn, rm, cond` as encoded (`cset rd, c` is `csinc rd, zr, zr, !c`,
+    /// `cinc rd, rn, c` is `csinc rd, rn, rn, !c`): `rn` where `cond` holds, else `rm` (plus
+    /// one for `inc`).
+    Sel {
+        rd: XReg,
+        rn: XReg,
+        rm: XReg,
+        cond: Cond,
+        inc: bool,
+        w32: bool,
     },
     /// Outside the profile: kept so the checker can say which instruction it is.
     Other {
@@ -743,6 +787,15 @@ fn group(mut prog: Program, items: Vec<Item>) -> Result<Program, ParseError> {
     for f in &mut prog.funcs {
         let labels = f.labels.clone();
         for p in &mut f.instrs {
+            if let Ins::B {
+                target: Label::Name(n),
+            } = &p.ins
+                && !labels.contains_key(n.as_str())
+                && !n.starts_with(".L")
+            {
+                p.ins = Ins::TailCall { callee: n.clone() };
+                continue;
+            }
             if let Some(t) = p.ins.target_mut()
                 && let Label::Name(n) = t
             {
@@ -1264,8 +1317,60 @@ pub fn parse_ins(code: &str) -> Result<Ins, String> {
             }),
             _ => None,
         },
+        "csel" | "csinc" | "cset" | "cinc" => {
+            let w32 = ops.first().is_some_and(|o| o.trim().starts_with('w'));
+            let r = |i: usize| {
+                ops.get(i)
+                    .and_then(|o| any_reg(o))
+                    .filter(|r| *r != XReg::Sp)
+            };
+            let c = |i: usize| ops.get(i).and_then(|o| Cond::parse(o.trim()));
+            match (mn.as_str(), n) {
+                ("csel" | "csinc", 4) => match (r(0), r(1), r(2), c(3)) {
+                    (Some(rd), Some(rn), Some(rm), Some(cond)) => Some(Ins::Sel {
+                        rd,
+                        rn,
+                        rm,
+                        cond,
+                        inc: mn == "csinc",
+                        w32,
+                    }),
+                    _ => None,
+                },
+                ("cset", 2) => match (r(0), c(1).and_then(Cond::invert)) {
+                    (Some(rd), Some(cond)) => Some(Ins::Sel {
+                        rd,
+                        rn: XReg::Zr,
+                        rm: XReg::Zr,
+                        cond,
+                        inc: true,
+                        w32,
+                    }),
+                    _ => None,
+                },
+                ("cinc", 3) => match (r(0), r(1), c(2).and_then(Cond::invert)) {
+                    (Some(rd), Some(rn), Some(cond)) => Some(Ins::Sel {
+                        rd,
+                        rn,
+                        rm: rn,
+                        cond,
+                        inc: true,
+                        w32,
+                    }),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
         "b" if n == 1 => Some(Ins::B {
             target: label(&ops[0]),
+        }),
+        "blr" if n == 1 => match xreg(&ops[0]) {
+            Some(rn) if rn != XReg::Sp && rn != XReg::Zr => Some(Ins::Blr { rn }),
+            _ => None,
+        },
+        "bl" if n == 1 && !ops[0].is_empty() && !ops[0].starts_with(".L") => Some(Ins::Bl {
+            callee: ops[0].trim().to_string(),
         }),
         m if m.starts_with("b.") && n == 1 => Cond::parse(&m[2..]).map(|cond| Ins::BCond {
             cond,

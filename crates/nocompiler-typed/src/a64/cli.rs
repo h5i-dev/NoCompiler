@@ -49,10 +49,14 @@ pub fn check_file(file: &str, src: &str, args: &[String]) -> ExitCode {
                 export_json = val(i);
                 i += 1;
             }
-            // the AArch64 rules have disjoint loop intervals only (nested loops: audit A-9)
+            // AArch64 loops are intervals (nested or apart) closed by a backward branch to an
+            // `inv` head; RISC-V's natural loops (back edges that may go forward in the code)
+            // are not read for AArch64
             "--loops" if val(i).as_deref() == Some("interval") => i += 1,
             "--loops" => {
-                eprintln!("--loops natural (nested loops) is not supported for AArch64 yet");
+                eprintln!(
+                    "--loops natural is not supported for AArch64: loops are intervals closed by a backward branch (--loops interval)"
+                );
                 return ExitCode::from(2);
             }
             _ => {
@@ -99,6 +103,9 @@ pub fn check_file(file: &str, src: &str, args: &[String]) -> ExitCode {
             }
         },
     };
+    let sizes = image_bytes
+        .as_ref()
+        .and_then(|b| crate::object::symbol_sizes_any(b).ok());
     let text = match &image_bytes {
         None => None,
         Some(b) => match crate::object::text_words(b) {
@@ -110,8 +117,15 @@ pub fn check_file(file: &str, src: &str, args: &[String]) -> ExitCode {
         },
     };
     // the data symbols' addresses: the symbol table, else from the code that takes them
+    // and the functions' (for `blr` through an address the code takes)
     let sym_addr = match (&image, &text) {
-        (Some(img), Some(tx)) => Some(data_addresses(&prog, img, tx)),
+        (Some(img), Some(tx)) => {
+            let mut m = data_addresses(&prog, img, tx);
+            for (n, a) in img {
+                m.entry(n.clone()).or_insert(*a);
+            }
+            Some(m)
+        }
         _ => None,
     };
     let mut rep = check::check_program_at(&prog, sym_addr.as_ref());
@@ -199,6 +213,7 @@ pub fn check_file(file: &str, src: &str, args: &[String]) -> ExitCode {
             &module,
             image.as_ref(),
             text.as_ref(),
+            sizes.as_ref(),
             prove && !certs,
         );
         if let Err(e) = std::fs::write(out, &lean) {
