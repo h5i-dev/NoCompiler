@@ -73,12 +73,57 @@ pub fn frame_bytes(s: &Side) -> u64 {
     n.div_ceil(16) * 16
 }
 
+/// Both sides have a signature the type checker accepted (its export).
+pub fn typed(l: &Side, r: &Side) -> bool {
+    l.export.is_some() && r.export.is_some()
+}
+
+/// The namespace a side's export is put in: the export's, made unique by the side's tag.
+fn side_ns(s: &Side, ns: &str) -> String {
+    let tag = Path::new(&s.elf)
+        .file_stem()
+        .map(|t| t.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("{ns}_{tag}")
+}
+
+/// The image and region of one side; for a typed side the region is the record's
+/// (`[(fn.entry, 4 * fn.size)]`, what `A64.Fn.check_sound` speaks of).
+fn code_def(name: &str, s: &Side) -> String {
+    match &s.export {
+        Some((_, ns, id)) => {
+            let ns = side_ns(s, ns);
+            let ws: Vec<String> = s.words.iter().map(|w| format!("0x{w:08x}#32")).collect();
+            format!(
+                "open {ns} in\ndef sig{name} : Typed.Sig := sig_{id}\nopen {ns} in\ndef fn{name} : A64.Fn := fn_{id}\n\
+                 def code{name} : Code := ⟨0x{:x}#64, #[{}]⟩\n\
+                 def D{name} : Dom := [(fn{name}.entry, 4 * fn{name}.size)]\ndef e{name} : Word := fn{name}.entry\n",
+                s.base,
+                ws.join(", ")
+            )
+        }
+        None => crate::prove::code_def(name, s, false),
+    }
+}
+
 fn header(l: &Side, r: &Side) -> String {
-    format!(
-        "import NoCompiler.A64.Rel.Infer\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\
-         namespace RelCheck\nopen NoCompiler NoCompiler.Rel\n\n{}\n{}\n",
-        crate::prove::code_def("L", l, false),
-        crate::prove::code_def("R", r, false)
+    let mut h = String::from(
+        "import NoCompiler.A64.Rel.Infer\nimport NoCompiler.A64.Rel.SigPre\nimport NoCompiler.A64.Sound.Main\n\
+         set_option maxRecDepth 200000\nset_option maxHeartbeats 0\n",
+    );
+    if typed(l, r) {
+        for s in [l, r] {
+            if let Some((t, ns, _)) = &s.export {
+                // one namespace per side (the two exports may come from files with the same stem)
+                h += &t.replace(ns.as_str(), &side_ns(s, ns));
+                h.push('\n');
+            }
+        }
+    }
+    h + &format!(
+        "namespace RelCheck\nopen NoCompiler NoCompiler.Rel\n\n{}\n{}\n",
+        code_def("L", l),
+        code_def("R", r)
     )
 }
 
@@ -125,6 +170,31 @@ fn prove_cert(
         );
     }
     thms += "#print axioms partial_equiv\n";
+    if typed(l, r) {
+        let dec = if o.kernel { "decide +kernel" } else { "native_decide" };
+        thms += &format!(
+            "
+theorem chkL : fnL.check codeL = true := by {dec}
+theorem chkR : fnR.check codeR = true := by {dec}
+theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by {dec}
+
+/-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
+theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
+    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
+    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
+    (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
+    (hmR : A64.Mapped ((A64.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem) :
+    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
+    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
+      (A64.Rel.obsOf cert).Eq s sL sR) :=
+  A64.Rel.equiv_of_sig (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+    partial_equiv pre_ok s a b heL hpL hmL heR hpR hmR
+#print axioms total_equiv
+"
+        );
+    }
     let f2 = tmp.join("Stage2.lean");
     std::fs::write(&f2, format!("{}{thms}\nend RelCheck\n", header(l, r)))
         .map_err(|e| e.to_string())?;
@@ -143,7 +213,13 @@ fn prove_cert(
         });
     res.insert(
         "proof".into(),
-        json!(if good { "partial" } else { "failed" }),
+        json!(if !good {
+            "failed"
+        } else if typed(l, r) {
+            "total"
+        } else {
+            "partial"
+        }),
     );
     res.insert("module".into(), json!(f2.to_string_lossy()));
     if let Some(e) = errs.first() {
@@ -176,7 +252,14 @@ pub fn general(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    let pre = format!("[{}]", o.pre.join(", "));
+    // the signatures' entry facts (each entailed by one of them, re-checked in stage 2)
+    let auto = if typed(l, r) {
+        "(A64.Rel.sigBounds sigL ++ A64.Rel.sigBounds sigR).eraseDups"
+    } else {
+        "[]"
+    };
+    res.insert("typed".into(), json!(typed(l, r)));
+    let pre = format!("([{}] ++ {auto})", o.pre.join(", "));
     let outs64: Vec<u64> = outs.iter().map(|&x| x as u64).collect();
     let make = if let Some(cf) = &o.cert {
         let text = std::fs::read_to_string(cf)
@@ -202,7 +285,7 @@ pub fn general(
             }
         };
         format!(
-            "let X0 : Cert := {gv}\n  let X0 := {{ X0 with pre := X0.pre ++ {pre} }}\n  \
+            "let X0 : Cert := {gv}\n  let X0 := {{ X0 with pre := X0.pre ++ {pre}, cuts := X0.cuts.map fun (C : Cut) => {{ C with facts := {auto} ++ C.facts }} }}\n  \
              let ok0 := A64.Rel.check codeL DL eL codeR DR eR X0\n  \
              let X := if ok0 && {k} then A64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
              let ok := ok0",

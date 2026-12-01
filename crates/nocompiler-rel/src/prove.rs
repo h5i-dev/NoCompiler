@@ -504,9 +504,18 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
             );
         } else if let Ok(mut ck) = typed_command() {
             let exp = tmp.join(format!("{tag}.export.lean"));
+            // the AArch64 checker reads the source as written (the extra `__rl_` labels
+            // would start new functions there); the image is the same either way
+            let checked = if nocompiler_typed::target::Target::detect(&text)
+                == Some(nocompiler_typed::target::Target::Aarch64)
+            {
+                PathBuf::from(&src)
+            } else {
+                local.clone()
+            };
             let _ = ck
                 .arg("check")
-                .arg(&local)
+                .arg(&checked)
                 .arg("--export-lean")
                 .arg(&exp)
                 .arg("--image")
@@ -2402,7 +2411,6 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         let mut res = Map::new();
         res.insert("left".into(), json!(format!("{}:{}", l.src, l.func)));
         res.insert("right".into(), json!(format!("{}:{}", r.src, r.func)));
-        res.insert("typed".into(), json!(false));
         res.insert("dir".into(), json!(tmp.to_string_lossy()));
         if o.sides {
             res.insert("verdict".into(), json!("sides"));
