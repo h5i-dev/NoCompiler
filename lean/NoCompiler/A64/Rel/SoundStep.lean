@@ -418,4 +418,141 @@ theorem toInt_neg_small (k : Word) (hk : 0 < k.toNat ∧ k.toNat < 2 ^ 63) :
 theorem toNat_neg_pos (k : Word) (hk : 0 < k.toNat) : (-k).toNat = 2 ^ 64 - k.toNat := by
   rw [BitVec.toNat_neg]; have := k.isLt; omega
 
+theorem toNat_w0 : (0 : Word).toNat = 0 := rfl
+
+theorem cmn_lt (x k : Word) (hk0 : 0 < k.toNat) (hk1 : k.toNat < 2 ^ 63) :
+    x.slt (-k) = decide (x.toInt + k.toInt < 0) := by
+  rw [BitVec.slt, toInt_neg_small k ⟨hk0, hk1⟩]
+  have : k.toInt = (k.toNat : Int) := by rw [toInt_cond64]; split <;> omega
+  rw [this]; apply decide_eq_decide.2; omega
+
+theorem cmn_hi (x k : Word) (hk0 : 0 < k.toNat) :
+    (-k).ult x = ((x + k).ult x && !(x + k == 0)) := by
+  rw [BitVec.ult, BitVec.ult, beq_nat, toNat_neg_pos k hk0, BitVec.toNat_add, toNat_w0]
+  have := x.isLt; have := k.isLt
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+  omega
+
+theorem cmn_gt (x k : Word) (hk0 : 0 < k.toNat) (hk1 : k.toNat < 2 ^ 63) :
+    (-k).slt x = (!(x + k == 0) && !decide (x.toInt + k.toInt < 0)) := by
+  rw [BitVec.slt, toInt_neg_small k ⟨hk0, hk1⟩, beq_nat, BitVec.toNat_add, toNat_w0]
+  have hki : k.toInt = (k.toNat : Int) := by rw [toInt_cond64]; split <;> omega
+  rw [hki, toInt_cond64 x]
+  have := x.isLt
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+  split <;> omega
+
+theorem cmn_lt32 (X : BitVec 32) (k : Word) (Y : BitVec 32) (hY : Y.toNat = k.toNat)
+    (hk0 : 0 < k.toNat) (hk1 : k.toNat < 2 ^ 31) :
+    (X.signExtend 64).slt (-k) = decide (X.toInt + Y.toInt < 0) := by
+  rw [BitVec.slt, toInt_sext32, toInt_neg_small k ⟨hk0, by omega⟩, toInt_cond32 Y, hY]
+  apply decide_eq_decide.2; split <;> omega
+
+theorem cmn_hi32 (X Y : BitVec 32) (k : Word) (hY : Y.toNat = k.toNat) (hk0 : 0 < k.toNat)
+    (hk1 : k.toNat < 2 ^ 31) :
+    (BitVec.ofNat 64 (2 ^ 32) - k).ult (X.setWidth 64) =
+      (((X + Y).setWidth 64).ult (X.setWidth 64) && !((X + Y).setWidth 64 == 0)) := by
+  have h2 : (BitVec.ofNat 64 (2 ^ 32) - k).toNat = 2 ^ 32 - k.toNat := by
+    rw [BitVec.toNat_sub]; simp only [BitVec.toNat_ofNat]; omega
+  rw [BitVec.ult, BitVec.ult, beq_nat, h2, toNat_zext32, toNat_zext32, toNat_w0,
+    BitVec.toNat_add, hY]
+  have := X.isLt
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+  omega
+
+theorem cmn_gt32 (X Y : BitVec 32) (k : Word) (hY : Y.toNat = k.toNat) (hk0 : 0 < k.toNat)
+    (hk1 : k.toNat < 2 ^ 31) :
+    (-k).slt (X.signExtend 64) =
+      (!((X + Y).setWidth 64 == 0) && !decide (X.toInt + Y.toInt < 0)) := by
+  rw [BitVec.slt, toInt_sext32, toInt_neg_small k ⟨hk0, by omega⟩, beq_nat, toNat_zext32,
+    toNat_w0, BitVec.toNat_add, toInt_cond32 X, toInt_cond32 Y, hY]
+  have := X.isLt
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+  split <;> omega
+
+
+theorem nv_beq {n v d : Bool} (h : (n != v) = d) : (n == v) = !d := by
+  rw [← h]; cases n <;> cases v <;> rfl
+
+theorem unk_isB : (unk).isB = false := rfl
+
+theorem rep_addFlags {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w : Width)
+    {a b : Tm} {x y : Word} (ha : WEq w (a.W ρ) x) (hb : WEq w (b.W ρ) y) :
+    ∃ ps, (evalAddSub w .ADDS x y).2 = some ps ∧ Rep ρ (addFlags σ w a b) (s.setPState ps) := by
+  cases w
+  · simp only [WEq] at ha hb
+    generalize ex : (a.W ρ).setWidth 32 = X at ha
+    generalize ey : (b.W ρ).setWidth 32 = Y at hb
+    have xs : x.truncate 32 = X := by rw [BitVec.truncate_eq_setWidth, ha]
+    have ys : y.truncate 32 = Y := by rw [BitVec.truncate_eq_setWidth, hb]
+    obtain ⟨hn, hz, hc, hnv⟩ := add32_flags X Y
+    refine ⟨(AddWithCarry32 X Y false).2, by simp only [evalAddSub, xs, ys]; rfl, ?_⟩
+    generalize (AddWithCarry32 X Y false).2 = ps at *
+    have r32 : ((nf (.rop .add a b)).W ρ).setWidth 32 = X + Y := by
+      rw [nf_W]; simp only [Tm.W_rop, evalR, ← ex, ← ey]
+      apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_setWidth, BitVec.toNat_add]
+    have zxr : (zx32T (nf (.rop .add a b))).W ρ = (X + Y).setWidth 64 := by rw [zx32T_W, r32]
+    have sxr : (sx32T (nf (.rop .add a b))).W ρ = (X + Y).signExtend 64 := by rw [sx32T_W, r32]
+    have zxa : (zx32T a).W ρ = X.setWidth 64 := by rw [zx32T_W, ex]
+    have sxa : (sx32T a).W ρ = X.signExtend 64 := by rw [sx32T_W, ex]
+    have hz' : ((X + Y).setWidth 64 == 0) = ps.z := by rw [hz]; exact zext32_beq (X + Y) 0
+    simp only [addFlags]
+    cases hk : posLit 31 b with
+    | none =>
+      apply rep_setFl h <;> intro hb' <;>
+        simp only [B_nfBr, B_nfNot, B_andB, evalBr, zxr, sxr, zxa, sxa, Tm.W_lit,
+          slt_zero32, unk_isB] at hb' ⊢
+      · exact hn.symm
+      · exact hz'
+      · exact hc.symm
+      · cases hb'
+      · cases hb'
+      · rw [hz', hc]
+      · cases hb'
+    | some k =>
+      obtain ⟨rfl, hk0, hk1⟩ := posLit_some hk
+      have hYn : Y.toNat = k.toNat := by rw [← ey]; simp [BitVec.toNat_setWidth]; omega
+      apply rep_setFl h <;> intro _ <;>
+        simp only [B_nfBr, B_nfNot, B_xorB, evalBr, zxr, sxr, zxa, sxa, Tm.W_lit, slt_zero32]
+      · exact hn.symm
+      · exact hz'
+      · exact hc.symm
+      · rw [xor_v _ _ _ hnv, hn, cmn_lt32 X k Y hYn hk0 hk1] <;> exact rfl
+      · rw [hnv, cmn_lt32 X k Y hYn hk0 hk1] <;> exact rfl
+      · rw [cmn_hi32 X Y k hYn hk0 hk1, hc, hz'] <;> exact rfl
+      · rw [cmn_gt32 X Y k hYn hk0 hk1, ← hz', nv_beq hnv] <;> exact rfl
+  · simp only [WEq] at ha hb
+    subst ha hb
+    obtain ⟨hn, hz, hc, hnv⟩ := add_flags (a.W ρ) (b.W ρ)
+    refine ⟨(AddWithCarry64 (a.W ρ) (b.W ρ) false).2, by simp only [evalAddSub]; rfl, ?_⟩
+    generalize (AddWithCarry64 (a.W ρ) (b.W ρ) false).2 = ps at *
+    simp only [addFlags]
+    cases hk : posLit 63 b with
+    | none =>
+      apply rep_setFl h <;> intro hb' <;>
+        simp only [B_nfBr, B_nfNot, B_andB, evalBr, nf_W, Tm.W_rop, evalR, Tm.W_lit, unk_isB] at hb' ⊢
+      · exact hn.symm
+      · exact hz.symm
+      · exact hc.symm
+      · cases hb'
+      · cases hb'
+      · rw [hz, hc]
+      · cases hb'
+    | some k =>
+      obtain ⟨rfl, hk0, hk1⟩ := posLit_some hk
+      simp only [Tm.W_lit] at hn hz hc hnv
+      apply rep_setFl h <;> intro _ <;>
+        simp only [B_nfBr, B_nfNot, B_xorB, evalBr, nf_W, Tm.W_rop, evalR, Tm.W_lit]
+      · exact hn.symm
+      · exact hz.symm
+      · exact hc.symm
+      · rw [xor_v _ _ _ hnv, hn, cmn_lt _ k hk0 hk1] <;> exact rfl
+      · rw [hnv, cmn_lt _ k hk0 hk1] <;> exact rfl
+      · rw [cmn_hi _ k hk0, hc, hz] <;> exact rfl
+      · rw [cmn_gt _ k hk0 hk1, hz, nv_beq hnv] <;> exact rfl
+
 end NoCompiler.A64.Rel
