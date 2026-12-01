@@ -159,6 +159,24 @@ def condT (σ : Side) : CondCode → Option Tm
   | .AL => some (.blit true)
   | .NV => some (.blit true)
 
+/-- The flags of a compare (`isSub`) or compare-negative. -/
+def cmpFlags (σ : Side) (w : Width) (isSub : Bool) (a b : Tm) : Side :=
+  if isSub then subFlags σ w a b else addFlags σ w a b
+
+/-- A flag after a conditional compare: the compare's when the condition `c` holds, else the
+    immediate's `b`; unknown if the compare's is. -/
+def pick (σt : Side) (c : Tm) (k : Nat) (b : Bool) : Tm :=
+  match flagT σt k with
+  | some t => nfIte c t (.blit b)
+  | none => unk
+
+/-- The flags after `ccmp`/`ccmn` with condition `c`, compare flags `σt` and immediate `nzcv`. -/
+def ccFlags (σ σt : Side) (c : Tm) (nzcv : BitVec 4) : Side :=
+  let ps := PState.ofBits4 nzcv
+  setFl σ (pick σt c slotN ps.n) (pick σt c slotZ ps.z) (pick σt c slotC ps.c) (pick σt c slotV ps.v)
+    (pick σt c slotLT (ps.n != ps.v)) (pick σt c slotHI (ps.c && !ps.z))
+    (pick σt c slotGT (!ps.z && ps.n == ps.v))
+
 /-- A shifted register operand (`shiftVal`). At 32 bits only the low word counts, so the 32-bit
     shifts of RISC-V (whose low word is the 32-bit shift) stand for upstream's `shift32`. -/
 def shiftT (w : Width) (t : Tm) (op : ShiftType) (amt : Nat) : Tm :=
@@ -376,28 +394,11 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     | none => .stuck
   | .condCompareReg w isSub rn rm nzcv cond =>
     match condT σ cond with
-    | some c =>
-      let σt := if isSub then subFlags σ w (rd64 σ rn) (rd64 σ rm) else addFlags σ w (rd64 σ rn) (rd64 σ rm)
-      let ps := PState.ofBits4 nzcv
-      let pick := fun k (b : Bool) =>
-        match flagT σt k with
-        | some t => nfIte c t (.blit b)
-        | none => unk
-      go (setFl σ (pick slotN ps.n) (pick slotZ ps.z) (pick slotC ps.c) (pick slotV ps.v)
-        (pick slotLT (ps.n != ps.v)) (pick slotHI (ps.c && !ps.z)) (pick slotGT (!ps.z && ps.n == ps.v)))
+    | some c => go (ccFlags σ (cmpFlags σ w isSub (rd64 σ rn) (rd64 σ rm)) c nzcv)
     | none => .stuck
   | .condCompareImm w isSub rn imm nzcv cond =>
     match condT σ cond with
-    | some c =>
-      let b := Tm.lit (imm.zeroExtend 64)
-      let σt := if isSub then subFlags σ w (rd64 σ rn) b else addFlags σ w (rd64 σ rn) b
-      let ps := PState.ofBits4 nzcv
-      let pick := fun k (b : Bool) =>
-        match flagT σt k with
-        | some t => nfIte c t (.blit b)
-        | none => unk
-      go (setFl σ (pick slotN ps.n) (pick slotZ ps.z) (pick slotC ps.c) (pick slotV ps.v)
-        (pick slotLT (ps.n != ps.v)) (pick slotHI (ps.c && !ps.z)) (pick slotGT (!ps.z && ps.n == ps.v)))
+    | some c => go (ccFlags σ (cmpFlags σ w isSub (rd64 σ rn) (.lit (imm.zeroExtend 64))) c nzcv)
     | none => .stuck
   | .dataProc2 w op rd rn rm => go (wrW σ w rd (dp2T w op (rd64 σ rn) (rd64 σ rm)))
   | .dataProc3 w op rd rn rm ra => go (wrW σ w rd (dp3T σ op rn rm ra))
