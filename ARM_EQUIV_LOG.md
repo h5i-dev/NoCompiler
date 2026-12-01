@@ -64,18 +64,49 @@
 - 2026-12-02: `RelTests/A64Basic.lean`: ポインタ+減算カウンタのループと、索引+cmp のループの対を、推論した証明書で
   `decide +kernel` (0.8 s, 0.6 GB)。誤り変種 (索引の歩幅 2) は同じ証明書で拒否。
 
+- 2026-12-02: **Rust 側 (`nocompiler equiv prove`) の AArch64 対応**。`crates/nocompiler-rel/src/a64.rs`:
+  リンク済み ELF の `e_machine` (183) で振り分け (両側が同じ ISA でなければエラー)。Stage 1 (`lake lean`, compiled) で
+  証明書を作る (`--cert` の text/Lean、または `A64.Rel.infer`)、Stage 2 で定理 (`--kernel`: 反駁表を定理ごとに分けて
+  `decide +kernel`、既定: `native_decide`)。証明書テキストのレジスタ名は AArch64 では x0..x30, sp (`relcert::set_a64`)。
+  `--pre` は Lean 項か証明書の式記法 (`x0 + 8*x1 <=u sp - 64 || sp <=u x0`)。`--zone` が無ければ両側のフレーム
+  (`sub sp, sp, #N` と sp への pre-index stp/str の合計) の大きい方。
+  型付きの対 (両側に `#:` シグネチャ): 型検査器の export (A64 `Fn` レコード) を取り込み、シグネチャから入口の事実
+  (`A64.Rel.sigBounds`) を足し、`chkL/chkR : fnL.check codeL = true`、`pre_ok : sigPreOk2 …`、
+  `total_equiv` (`A64.Rel.equiv_of_sig` + `A64.Fn.check_sound`) を証明する。
+  prove.rs の変更 (RISC-V にも効くもの): 組み立てに `cflags_for(text)` を使う (以前は RISC-V の CFLAGS 固定)、`.size` の無い
+  最後の関数の大きさを .text の終わりまでにする (以前は 0)、AArch64 の export は元のソースから (`__rl_` ラベルが A64 の
+  パーサでは新しい関数になるため)。RISC-V の回帰: `cargo test -p nocompiler-rel`、relcert.sh (7 ok)、
+  `prove sum.s sum_endptr.s` と `alias_l ~ alias_r` は従来どおり total。
+- 2026-12-02: 正規形の追加 (A64 側の記号実行だけ): `cset`/`csinc wzr, wzr` は条件の語 `b2w`、`zx32T (b2w c) = b2w c`、
+  `tbnz (b2w c), #0` は `c` (-O0 の `subs; cset ge; tbnz` が `blt` と同じ条件になる)。選択 (`csel`) の値を持つカット変数を
+  許す (`Gen.isWT`: 語か、語どうしの `ite`。maxv の `csel` で必要だった)。推論の候補事実に符号付き比較を追加。
+  探索の経路数に上限 (`Gen.pathCap` = 4096、超えたら拒否。それまでカットの合わない候補で指数時間かかっていた)。
+- 2026-12-02: **テスト `crates/nocompiler-rel/tests/a64.sh`** (`examples/rel/a64/`): 32 件中 30 件が期待どおり
+  (3 分 47 秒、各 1〜10 秒)。内訳: 手書きの対 1、型付き (total) 1 + 誤り 1、clang -O1 対 -Os 12 関数、
+  -O1 対 -O3 -mcpu=neoverse-n1 と -O2 -mcpu=cortex-a53 の直線関数 8、-O0 対 -O2 (sum は前提つき、直線 4)、
+  異なる関数の拒否 2。失敗 2 件 (-O0 の fill, copy) は 90 秒で時間切れ (下記 4 の項目)。
+
 ## 3. メモリ・時間の記録
 
 | 対象 | ピーク | 時間 | メモ |
 | --- | --- | --- | --- |
 | `A64/Rel/SoundStep.lean` の `rep_addFlags` 初版 | 13.9 GB 以上 (OOM で kill) | - | 1 定理の中で `cases` 3 段 × `simp_all <;> omega` を 7 スロット分。分割して書き直す (下記) |
 | `A64/Rel/SoundStep.lean` (addFlags 抜き) | 0.58 GB | 1.4 s | |
+| `A64/Rel/SoundStep.lean` (分割後の rep_addFlags 込み) | 0.60 GB | 1.2 s | 純粋な補題 (cmn_lt/hi/gt と 32 ビット版) に分けた |
+| `A64/Rel/{SoundOps,SoundData,SoundMem,SoundInstr,Main}.lean` | 各 0.55〜0.75 GB | 各 0.3〜2.6 s | `cov_all` (命令 100 以上の `cases`) も 0.6 GB |
+| `lake build` (全体、449 ジョブ、増分) | 1.9 GB | 21 s | |
+| `RelTests/A64Basic.lean` (`decide +kernel`) | 0.6 GB | 0.8 s | |
+| 型付き sum ~ sum_idx、`--kernel` (total) | | 3.5 s (kernel) | |
 
 教訓: 真偽の場合分け (`cases h : decide … <;> simp_all <;> omega`) を大きな文脈 (Rep や多数の仮定) の中でやらない。
 数の命題だけを取り出した小さな補題にしてから使う。
 
 ## 4. 次の作業 (常に最新)
 
-1. (済) rep_addFlags、命令クラスごとの健全性、sym_sound、check_sound、equiv_of_meets、Lean テスト 1 本。
-5. Rust (`nocompiler-rel`): ELF の `e_machine` 判別、AArch64 の記号実行/エミュレータ、推論、Lean 書き出し。
-6. テスト (`crates/nocompiler-rel/tests/` の AArch64 版、clang -O0/-O2 の対を複数関数)、fiat/TFLM 相当の試行。
+1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、テスト a64.sh。
+2. -O0 の fill/copy (ストアのあるループ) が時間切れ: 原因を調べる (推論のスロット、`disjP` の Presburger、経路数)。
+3. ループ展開 (cortex-a53/neoverse-n1 の 4 倍展開 + 余りループ) は証明書で表せない (L の 1 点を R の 2 ループに
+   対応させる必要がある。RISC-V 版も同じ制限)。記録して後回し。
+4. docs (`docs/typed/relational.md` に AArch64 節)、`--target` フラグ (ELF 判別の上書き)。
+5. 補足 (1) の残り: fiat/TFLM 相当の試行 (直線コード: AArch64 の DAG 検査器は無い。一般検査器で試す)。
+6. `support-arm` を merge して `lake build` を確かめる。
