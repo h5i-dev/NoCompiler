@@ -273,27 +273,33 @@ theorem condSelT_W (ρ : Env) (op : CondSelectOp) (c a m : Tm) :
         | .CSNEG => 0#64 - m.W ρ) := by
   cases op <;> simp only [condSelT, W_nfIte, nf_W, Tm.W_rop, evalR, Tm.W_lit, xor_m1] <;> rfl
 
+/-- Upstream's two-source result (`execDataProc2`). -/
+def dp2res (w : Width) (op : DataProc2Op) (x y : Word) : Word :=
+  match w, op with
+  | .W32, .UDIV =>
+    ((if y.truncate 32 == 0#32 then 0#32 else x.truncate 32 / y.truncate 32).zeroExtend 64)
+  | .W64, .UDIV => if y == 0#64 then 0#64 else x / y
+  | .W32, .SDIV =>
+    ((if y.truncate 32 == 0#32 then 0#32 else BitVec.sdiv (x.truncate 32) (y.truncate 32)).zeroExtend 64)
+  | .W64, .SDIV => if y == 0#64 then 0#64 else BitVec.sdiv x y
+  | .W32, .LSLV => (shift32 (x.truncate 32) .LSL (y.truncate 32).toNat).zeroExtend 64
+  | .W64, .LSLV => shift64 x .LSL y.toNat
+  | .W32, .LSRV => (shift32 (x.truncate 32) .LSR (y.truncate 32).toNat).zeroExtend 64
+  | .W64, .LSRV => shift64 x .LSR y.toNat
+  | .W32, .ASRV => (shift32 (x.truncate 32) .ASR (y.truncate 32).toNat).zeroExtend 64
+  | .W64, .ASRV => shift64 x .ASR y.toNat
+  | .W32, .RORV => (shift32 (x.truncate 32) .ROR (y.truncate 32).toNat).zeroExtend 64
+  | .W64, .RORV => shift64 x .ROR y.toNat
+
 theorem exec_dataProc2 (w : Width) (op : DataProc2Op) (rd rn rm : Arm64.Reg) (s : Arm64.State) :
-    exec (.dataProc2 w op rd rn rm) s = execDataProc2 w op rd rn rm s := rfl
+    exec (.dataProc2 w op rd rn rm) s =
+      (s.writeReg w rd (dp2res w op (s.readReg w rn) (s.readReg w rm))).advancePC := by
+  cases w <;> cases op <;> rfl
 
 theorem dp2T_weq (ρ : Env) (w : Width) (op : DataProc2Op) {a b : Tm} {x y : Word}
     (ha : WEq w (a.W ρ) x) (hb : WEq w (b.W ρ) y) :
-    WEq w ((dp2T w op a b).W ρ)
-      (match w, op with
-      | .W32, .UDIV =>
-        ((if y.truncate 32 == 0#32 then 0#32 else x.truncate 32 / y.truncate 32).zeroExtend 64)
-      | .W64, .UDIV => if y == 0#64 then 0#64 else x / y
-      | .W32, .SDIV =>
-        ((if y.truncate 32 == 0#32 then 0#32 else BitVec.sdiv (x.truncate 32) (y.truncate 32)).zeroExtend 64)
-      | .W64, .SDIV => if y == 0#64 then 0#64 else BitVec.sdiv x y
-      | .W32, .LSLV => (shift32 (x.truncate 32) .LSL (y.truncate 32).toNat).zeroExtend 64
-      | .W64, .LSLV => shift64 x .LSL y.toNat
-      | .W32, .LSRV => (shift32 (x.truncate 32) .LSR (y.truncate 32).toNat).zeroExtend 64
-      | .W64, .LSRV => shift64 x .LSR y.toNat
-      | .W32, .ASRV => (shift32 (x.truncate 32) .ASR (y.truncate 32).toNat).zeroExtend 64
-      | .W64, .ASRV => shift64 x .ASR y.toNat
-      | .W32, .RORV => (shift32 (x.truncate 32) .ROR (y.truncate 32).toNat).zeroExtend 64
-      | .W64, .RORV => shift64 x .ROR y.toNat) := by
+    WEq w ((dp2T w op a b).W ρ) (dp2res w op x y) := by
+  unfold dp2res
   cases w
   · simp only [WEq] at ha hb ⊢
     have hz : (zx32T b).W ρ = (y.setWidth 32).setWidth 64 := by rw [zx32T_W, hb]
