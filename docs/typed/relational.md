@@ -827,6 +827,12 @@ signed comparisons unknown, so a later `b.lt` on them is rejected. `extr` at 64 
 `(m >> k) | (n << (64 − k))`, or a rotate when both registers are the same; the 32-bit `extr` is
 rejected.
 
+System calls: the machine steps `svc #0` by the system-call contract (`A64.Step.svc`,
+`A64/Env.lean`), and `A64.InD` counts only running states as inside the region, so a run ends at
+an `exit`. The relational checkers do not model the contract: their symbolic step stops at `svc`
+(`step1` gives `.stuck`), and a path that reaches it is rejected. The generic checker's
+`Mach.inD` asks for a live state as `A64.InD` does, so its runs are the machine's.
+
 Calls into the image: `bl` (and `blr` to a known address) writes the return address into x30
 and jumps; the callee's code runs as part of the function. The driver adds the region of every
 function of the source the function reaches by `bl` to the domain (not the link's stubs for
