@@ -963,7 +963,8 @@ Kernel proofs of Fiat-Crypto `mul25519` pairs (`tests/a64-fiat.sh --kernel`, Sta
 `sh13` at `-O0` keeps 161 values in stack slots, and every load walks past the later slot stores;
 it is proved in native mode.
 
-Not handled yet (rejected): calls out of the image, SIMD and FP, one-operand data
+Not handled yet by the shared-graph checker (rejected there; the general checker covers the SIMD
+and FP of the next sections): calls out of the image, SIMD and FP, one-operand data
 processing (`clz`, `rev`, ...), loops unrolled with a remainder loop (one loop of one side against
 two of the other), and other equalities that need bit-level reasoning; there is no `--bv`
 checker for AArch64.
