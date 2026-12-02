@@ -229,7 +229,124 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
     have h2' : 2 ^ ((immh ++ immb).toNat - shE immh immb) < 2 ^ 64 :=
       Nat.lt_of_lt_of_le h2 (Nat.pow_le_pow_right (by omega) (by omega))
     rw [Nat.mod_eq_of_lt h2', Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hp h64)]
-  sorry
+  split at hv
+  · -- ushr
+    rename_i _ _ c; obtain ⟨rfl, rfl, c⟩ := c
+    simp only [Option.some.injEq] at hv; subst hv
+    have c3 : (true && 0#5 == 0#5 && !(immh.getLsbD 3 && !q)) = true := by
+      cases q <;> simp_all
+    change Cov ρ (if (!true && 0#5 == 0b01010#5 && !(immh.getLsbD 3 && !q)) = true then _ else
+      if (true && 0#5 == 0b10100#5 && !immh.getLsbD 3) = true then _ else
+      if (true && 0#5 == 0#5 && !(immh.getLsbD 3 && !q)) = true then
+        (s.writeVReg128 rd (mapSimdLanes q (shE immh immb) (s.readVReg128 rn) fun lane =>
+          lane >>> (2 * shE immh immb - (immh ++ immb).toNat))).advancePC else _) _
+    rw [if_neg (by simp), if_neg (by simp), if_pos c3]
+    apply cov_wrV C rd he
+    intro i hi
+    have hl := rdL_V C rn he hi
+    have hv : ((rdL σ rn.toNat (shE immh immb) i).W ρ >>> (2 * shE immh immb - (immh ++ immb).toNat)) =
+        BitVec.ofNat 64 ((getSimdLane (s.readVReg128 rn) (shE immh immb) i >>>
+          (2 * shE immh immb - (immh ++ immb).toNat)).toNat % 2 ^ shE immh immb) := by
+      apply BitVec.eq_of_toNat_eq
+      rw [hl, BitVec.toNat_ushiftRight, BitVec.toNat_ushiftRight, getSimdLane_laneN (okE_le he)]
+      simp only [Nat.shiftRight_eq_div_pow, BitVec.toNat_ofNat]
+      have := laneN_lt (s.readVReg128 rn) (okE_le he) i
+      have h1 : (laneN (s.readVReg128 rn) (shE immh immb) i).toNat /
+          2 ^ (2 * shE immh immb - (immh ++ immb).toNat) < 2 ^ shE immh immb :=
+        Nat.lt_of_le_of_lt (Nat.div_le_self _ _) this
+      have h2 : 2 ^ shE immh immb ≤ 2 ^ 64 := Nat.pow_le_pow_right (by omega) (okE_le he)
+      rw [Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt (by omega)]
+    rw [lowQ_W, laneN_map he, W_nfSh, evalSh, hv]
+    cases q
+    · by_cases h : i < 64 / shE immh immb <;> simp [h]
+    · simp [hi]
+  split at hv
+  · -- sshr
+    rename_i _ _ _ c; obtain ⟨rfl, rfl, c⟩ := c
+    simp only [Option.some.injEq] at hv; subst hv
+    have cc : (!(immh.getLsbD 3 && !q)) = true := by cases q <;> simp_all
+    change Cov ρ (if (!false && 0#5 == 0b01010#5 && !(immh.getLsbD 3 && !q)) = true then _ else
+      if (false && 0#5 == 0b10100#5 && !immh.getLsbD 3) = true then _ else
+      if (false && 0#5 == 0#5 && !(immh.getLsbD 3 && !q)) = true then _ else
+      if (false && (0#5 == 0b01000#5 || 0#5 == 0b01010#5) && !(immh.getLsbD 3 && !q)) = true then _ else
+      applySimdSatResult s rd (evalSimdImmShiftNonZeroExt q false immh immb 0#5 (s.readVReg128 rd)
+        (s.readVReg128 rn)) (evalSimdImmShiftNonZeroExtSatFlags q false immh immb 0#5 (s.readVReg128 rn))) _
+    rw [if_neg (by simp), if_neg (by simp), if_neg (by simp), if_neg (by simp)]
+    have hext : evalSimdImmShiftNonZeroExt q false immh immb 0#5 (s.readVReg128 rd) (s.readVReg128 rn) =
+        .ok (zipSimdLanes q (shE immh immb) (s.readVReg128 rn) (s.readVReg128 rd) fun lane _ =>
+          intToSimdLane (shE immh immb) (aslRShr (simdLaneSInt (shE immh immb) lane)
+            (2 * shE immh immb - (immh ++ immb).toNat) false)) := by
+      unfold evalSimdImmShiftNonZeroExt
+      rw [if_pos (by simp only [cc, beq_self_eq_true, Bool.true_or, Bool.true_and, Bool.and_true])]
+      rfl
+    have hfl : evalSimdImmShiftNonZeroExtSatFlags q false immh immb 0#5 (s.readVReg128 rn) = none := by
+      unfold evalSimdImmShiftNonZeroExtSatFlags; simp
+    simp only [applySimdSatResult, hext, hfl]
+    apply cov_zip C rd he q
+    intro i hi _
+    apply iarg_mskT (okE_le he)
+    have h1 := iarg_srai (ρ := ρ) (okE_le he) (sxT (shE immh immb) (rdL σ rn.toNat (shE immh immb) i))
+      (2 * shE immh immb - (immh ++ immb).toNat)
+    rw [sxT_W ρ he, BitVec.toInt_signExtend_of_le (okE_le he), rdL_V C rn he hi] at h1
+    rw [simdLaneSInt_lane he]
+    unfold aslRShr
+    rw [if_neg (by simp; omega)]
+    simpa [Nat.shiftLeft_eq] using h1
+  split at hv
+  · -- sshll
+    rename_i _ _ _ _ c; obtain ⟨rfl, rfl, c⟩ := c
+    simp only [Option.some.injEq] at hv; subst hv
+    have he32 : shE immh immb ≤ 32 := by
+      have := toNat_app immh immb; have := immb.isLt; have := immh.isLt
+      have h3 : immh.toNat < 8 := by
+        have hb := c
+        rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq] at hb
+        simp at hb; omega
+      unfold shE; simp only [Nat.reducePow] at *; split <;> (try split) <;> (try split) <;> omega
+    have hd : okE (2 * shE immh immb) = true := by
+      rcases okE_cases he with h | h | h | h <;> rw [h] <;> first | decide | (rw [h] at he32; omega)
+    change Cov ρ (if (!false && 0b10100#5 == 0b01010#5 && !(immh.getLsbD 3 && !q)) = true then _ else
+      if (false && 0b10100#5 == 0b10100#5 && !immh.getLsbD 3) = true then _ else
+      if (false && 0b10100#5 == 0#5 && !(immh.getLsbD 3 && !q)) = true then _ else
+      if (false && (0b10100#5 == 0b01000#5 || 0b10100#5 == 0b01010#5) && !(immh.getLsbD 3 && !q)) = true then _ else
+      applySimdSatResult s rd (evalSimdImmShiftNonZeroExt q false immh immb 0b10100#5 (s.readVReg128 rd)
+        (s.readVReg128 rn)) (evalSimdImmShiftNonZeroExtSatFlags q false immh immb 0b10100#5 (s.readVReg128 rn))) _
+    rw [if_neg (by simp), if_neg (by simp), if_neg (by simp), if_neg (by simp)]
+    let half : BitVec 128 := if q then s.readVReg128 rn >>> 64 else ((s.readVReg128 rn).truncate 64).zeroExtend 128
+    have hext : evalSimdImmShiftNonZeroExt q false immh immb 0b10100#5 (s.readVReg128 rd) (s.readVReg128 rn) =
+        .ok ((List.range (64 / shE immh immb)).foldl (fun acc i => acc |||
+          (intToSimdLane (2 * shE immh immb) (simdLaneSInt (shE immh immb) (getSimdLane half (shE immh immb) i) *
+            Int.ofNat (1 <<< ((immh ++ immb).toNat - shE immh immb))) <<< (i * (2 * shE immh immb)))) 0#128) := by
+      unfold evalSimdImmShiftNonZeroExt
+      rw [if_neg (by simp), if_neg (by simp), if_neg (by simp), if_neg (by simp), if_neg (by simp),
+        if_pos (by rw [c]; decide)]
+      rfl
+    have hfl : evalSimdImmShiftNonZeroExtSatFlags q false immh immb 0b10100#5 (s.readVReg128 rn) = none := by
+      unfold evalSimdImmShiftNonZeroExtSatFlags; simp
+    simp only [applySimdSatResult, hext, hfl]
+    rw [fold_pack]
+    apply cov_wrV C rd hd
+    intro i hi
+    have hn : 64 / shE immh immb * (2 * shE immh immb) ≤ 128 := by
+      rcases okE_cases he with h | h | h | h <;> rw [h] <;> omega
+    have hi' : i < 64 / shE immh immb := by
+      rcases okE_cases he with h | h | h | h <;> rw [h] at hi ⊢ <;> simp at hi ⊢ <;> omega
+    rw [laneN_pack (okE_pos hd) (okE_le hd) _ hn, if_pos hi']
+    apply iarg_mskT (okE_le hd)
+    have hio : i + (if q then 64 / shE immh immb else 0) < 128 / shE immh immb := by
+      cases q <;> rcases okE_cases he with h | h | h | h <;> rw [h] at hi' ⊢ <;> simp at hi' ⊢ <;> omega
+    have hhalf : laneN half (shE immh immb) i = laneN (s.readVReg128 rn) (shE immh immb)
+        (i + if q then 64 / shE immh immb else 0) := by
+      simp only [half]; cases q
+      · simp only [Bool.false_eq_true, if_false, Nat.add_zero]
+        rw [laneN_truncQ he (by rcases okE_cases he with h | h | h | h <;> rw [h] at hi' ⊢ <;> omega), if_pos hi']
+      · simp only [if_true]; rw [laneN_shr64 he]
+    refine (iarg_rop (okE_le hd) ?_ (iarg_pow (by omega))).2.2
+    have h1 := iarg_sx (ρ := ρ) (w := 2 * shE immh immb) (okE_le hd) he
+      (rdL σ rn.toNat (shE immh immb) (i + if q then 64 / shE immh immb else 0))
+    rw [rdL_V C rn he hio, ← hhalf, ← simdLaneSInt_lane he] at h1
+    exact h1
+  · cases hv
 
 end
 
