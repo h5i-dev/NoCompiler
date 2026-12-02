@@ -80,6 +80,13 @@ Lean-backed commands (`safe prove`, `equiv`, `verify`) require `clang` and `ld.l
 ### 1.2. CLI Examples
 
 ```sh
+########## From Source Code (RV64) ######################
+# Source → verified RV64 binary. Needs clang (C/C++) or nightly-2026-09-17 (Rust,
+# see examples/rust-typed/README.md). Writes out/verified.elf, out/annotated.s, out/report.json.
+nocompiler compile examples/sum.c --function sum -o out/
+nocompiler compile --manifest-path examples/rust-typed/fixtures/word_ops/Cargo.toml \
+    --bin word_ops --function word_ops::read_word -o out/ --prove
+
 ########## Memory Safety Verification ###################
 # NoCompiler provides two checkers for verifying the memory safety of typed RISC-V assembly.
 nocompiler safe check examples/typed/sum.s # Rust checker for memory safety verification (fast, unverified)
@@ -89,27 +96,11 @@ nocompiler safe link A.s B.s
 nocompiler safe skeleton foo.o --function foo -o foo.s    # then add #: lines (safe annotate)
 nocompiler safe verify-text foo.s foo.o
 
-########## From Source Code (RV64) ######################
-# Build C, C++ or Rust for RV64, generate the annotations and type-check the linked code;
-# --prove adds the Lean proof. Needs the frontend (cargo build --release -p cargo-nocompiler)
-# and the toolchain in examples/rust-typed/README.md. Output: out/verified.elf,
-# out/annotated.s (re-check with `nocompiler safe check`), out/report.json.
-nocompiler compile examples/sum.c --function sum -o out/
-nocompiler compile --manifest-path examples/rust-typed/fixtures/word_ops/Cargo.toml \
-    --bin word_ops --function word_ops::read_word -o out/ --prove
-
 ########## Functional Equivalence Verification ##########
 # NoCompiler provides a formally verified relational checker for
 # verifying the functional equivalence of machine-code implementations,
 # enabling AI-driven binary optimization.
 nocompiler verify examples/rel/sum.s examples/rel/sum_endptr.s
-
-########## Verifiable Compilation Target ################
-# NoCompiler automatically generates and verifies typed RISC-V
-# assembly from supported Rust and C/C++ functions.
-cargo nocompiler check --bin my_app --function my_app::foo
-cargo nocompiler check-c --source foo.c --function foo
-cargo nocompiler check-c --source foo.cpp --function foo
 
 ########## Binary Analysis Toolkit  #####################
 # NoCompiler also provides a binary analysis toolkit supporting ELF,
