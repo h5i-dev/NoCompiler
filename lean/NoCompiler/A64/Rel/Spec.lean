@@ -2,7 +2,7 @@ import NoCompiler.A64.Spec
 import NoCompiler.Core.Equiv
 
 /-
-Functional equivalence of two AArch64 functions (ARM_LOG.md, design 9; docs/typed/relational.md):
+Functional equivalence of two AArch64 functions (docs/typed/relational.md, "AArch64"):
 the AArch64 instance of NoCompiler/Core/Equiv.lean, the counterpart of NoCompiler/Rel/Spec.lean.
 
 Part of the trusted base of an AArch64 equivalence result.

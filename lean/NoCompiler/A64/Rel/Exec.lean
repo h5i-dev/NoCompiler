@@ -2,7 +2,7 @@ import NoCompiler.A64.Machine
 import NoCompiler.Rel.Gen.Check
 
 /-
-Symbolic execution of one AArch64 instruction (ARM_LOG.md, design 9 (c)): the instruction-set
+Symbolic execution of one AArch64 instruction (docs/typed/relational.md, "AArch64"): the instruction-set
 part of the relational checker (NoCompiler/Rel/Gen/Check.lean). Terms are Rel/Term.lean's.
 
 A symbolic state's slots: 0 to 30 are x0 to x30, 31 is sp (the certificate's numbering, as the

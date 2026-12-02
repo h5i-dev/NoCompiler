@@ -8,7 +8,7 @@
 #
 # mul25519's precondition: the three 40-byte buffers do not wrap, miss the stack frames (below
 # sp, at most 1024 bytes) and the output misses both inputs. Native mode only: the kernel
-# proof of one mul25519 pair goes over 12 GB (ARM_EQUIV_LOG.md).
+# proof of one mul25519 pair goes over 12 GB (docs/typed/relational.md).
 # Budgets: each Lean run REL_CASE_SECS (default 300), memory REL_MEM (default 8G). Exit 1 on
 # any mismatch.
 set -u

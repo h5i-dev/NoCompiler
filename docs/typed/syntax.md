@@ -11,7 +11,7 @@ The annotation grammar below is the same for RISC-V and AArch64; only register n
 instructions differ. `nocompiler safe check|prove` picks the target from `--target
 riscv64|aarch64`, else from the ELF header of `--image`, else from the file's mnemonics.
 
-AArch64 (ARM_LOG.md, profile of 2026-12):
+AArch64 (profile of 2026-12):
 
 - Comments are `//` and lines that start with `#`; annotations start with `#:` as on RISC-V
   (an A64 immediate is `#8`, never `#:`). Assemble with `clang --target=aarch64-unknown-elf -c`; link with `ld.lld --no-relax` (ld.lld otherwise
