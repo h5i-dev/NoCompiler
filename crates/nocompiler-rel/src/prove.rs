@@ -322,8 +322,9 @@ pub(crate) const CFLAGS: [&str; 5] = [
 ];
 
 /// The flags for an AArch64 file (`nocompiler_typed::target`): the same pipeline, the other
-/// target.
-pub(crate) const A64_CFLAGS: [&str; 2] = ["--target=aarch64-unknown-elf", "-c"];
+/// target, with the dot product the extension layer has (`lean/NoCompiler/A64/Ext/Dot.lean`).
+pub(crate) const A64_CFLAGS: [&str; 3] =
+    ["--target=aarch64-unknown-elf", "-march=armv8.2-a+dotprod", "-c"];
 
 /// The assembler flags for a typed assembly file's target, recognised from its text.
 /// The target of an assembly file: `--target` (REL_TARGET), else recognised from its text.

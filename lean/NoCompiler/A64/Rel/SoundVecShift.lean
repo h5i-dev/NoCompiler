@@ -162,7 +162,31 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
   rename_i σ' hv
   unfold vImmShift at hv
   split at hv
-  · cases hv
+  · -- movi
+    rename_i h0
+    split at hv
+    · rename_i hc
+      simp only [Option.some.injEq] at hv; subst hv
+      have h0' : (immh == 0#4) = true := by simp [h0]
+      rw [A64.exec, execInstWithSvc]
+      simp only [h0', if_true, hc.1, Bool.false_eq_true, if_false]
+      simp only [hc.2]
+      have hD : ∀ (d : BitVec 64), Cov ρ ((s.writeVReg128 rd (if q then d ++ d else d.zeroExtend 128)).advancePC)
+          (.next { wrV σ rd.toNat 64 (fun i => if i = 0 then .lit d else if i = 1 ∧ q = true then .lit d
+            else .lit 0) with pc := some (p + 4) }) := by
+        intro d
+        apply cov_wrV C rd (by decide)
+        intro i hi
+        have hi2 : i < 2 := hi
+        cases q
+        · simp only [Bool.false_eq_true, if_false, laneN_zext64]
+          rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp [Tm.W_lit]
+        · simp only [if_true, laneN_app64 _ _ i hi2]
+          rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp [Tm.W_lit]
+      cases op
+      · exact hD _
+      · exact hD _
+    · cases hv
   rename_i h0
   have h0' : (immh == 0#4) = false := by simpa using h0
   have he := shE_ok immh immb

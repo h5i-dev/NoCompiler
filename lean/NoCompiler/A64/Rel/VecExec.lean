@@ -211,11 +211,25 @@ def shE (immh : BitVec 4) (immb : BitVec 3) : Nat :=
   if (immh ++ immb).toNat >= 64 then 64 else if (immh ++ immb).toNat >= 32 then 32
   else if (immh ++ immb).toNat >= 16 then 16 else 8
 
+/-- `movi`'s 64-bit value for cmode 1110, as upstream computes it: the byte repeated (`op = 0`),
+    or each bit of the byte as a byte of ones or zeros (`op = 1`). -/
+def movD (op : Bool) (imm8 : BitVec 8) : BitVec 64 :=
+  if !op then imm8 ++ imm8 ++ imm8 ++ imm8 ++ imm8 ++ imm8 ++ imm8 ++ imm8
+  else
+    let b (i : Nat) : BitVec 8 := if imm8.getLsbD i then 0xff#8 else 0x00#8
+    b 7 ++ b 6 ++ b 5 ++ b 4 ++ b 3 ++ b 2 ++ b 1 ++ b 0
+
 /-- `shl` (`0` `01010`), `ushr`/`sshr` (`1`/`0` `00000`), `ushll`/`sshll` (`1`/`0` `10100`, the
     widening `uxtl`/`sxtl` with a zero shift). -/
 def vImmShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (opc : BitVec 5)
     (rn rd : VReg) : Option Side :=
-  if immh = 0#4 then none else
+  if immh = 0#4 then
+    -- `movi` with cmode 1110: a byte repeated, or bytes of all ones or zeros (`movi v.2d, #0`)
+    if opc.getLsbD 0 = false ∧ opc.extractLsb' 1 4 = 0b1110#4 then
+      let D := movD op (immb ++ rn)
+      some (wrV σ rd.toNat 64 fun i => if i = 0 then .lit D else if i = 1 ∧ q = true then .lit D else .lit 0)
+    else none
+  else
   let e := shE immh immb
   let shl := (immh ++ immb).toNat - e
   let shr := 2 * e - (immh ++ immb).toNat
