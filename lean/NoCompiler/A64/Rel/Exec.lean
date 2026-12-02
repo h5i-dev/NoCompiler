@@ -328,8 +328,9 @@ def dp3T (σ : Side) (op : DataProc3Op) (rn rm ra : Arm64.Reg) : Tm :=
   | .SMSUBL => nf (.rop .sub a (nf (.rop .mul (sx32T n) (sx32T m))))
   | .UMADDL => nf (.rop .add a (nf (.rop .mul (zx32T n) (zx32T m))))
   | .UMSUBL => nf (.rop .sub a (nf (.rop .mul (zx32T n) (zx32T m))))
-  | .SMULH => nf (.rop .mulh n m)
-  | .UMULH => nf (.rop .mulhu n m)
+  -- the high halves are commutative: sorted operands, as `mul`'s
+  | .SMULH => nf (.rop .mulh (order n m).1 (order n m).2)
+  | .UMULH => nf (.rop .mulhu (order n m).1 (order n m).2)
 
 /-- The effective address and the base register's new value (`evalAddrMode`). -/
 def addrT (σ : Side) : AddrMode → Tm × Option (Arm64.Reg × Tm)

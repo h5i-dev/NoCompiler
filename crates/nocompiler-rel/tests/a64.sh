@@ -70,10 +70,13 @@ for f in absdiff clamp sel mul3add; do
     run accept pairs_O1.s:$f pairs_a53.s:$f
 done
 # clang -O0 (stack slots) against -O2
-# (fill and copy, whose -O0 loops store to the buffer, run out of time: ARM_EQUIV_LOG.md)
-for f in sum; do
-    run accept pairs_O0.s:$f pairs_O2.s:$f "${SEP1[@]}"
-done
+# (fill and copy, whose -O0 loops store to the buffer, run out of time; sum's kernel proof
+# takes more than 10 GB, so it runs in native mode only: ARM_EQUIV_LOG.md)
+if [ ${#MODE[@]} -eq 0 ]; then
+    for f in sum; do
+        run accept pairs_O0.s:$f pairs_O2.s:$f "${SEP1[@]}"
+    done
+fi
 for f in absdiff clamp sel mul3add; do
     run accept pairs_O0.s:$f pairs_O2.s:$f
 done

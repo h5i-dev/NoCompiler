@@ -351,8 +351,22 @@ theorem dp3T_weq {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w :
   have en := rd64_W h rn
   have em := rd64_W h rm
   have ea := rd64_W h ra
-  cases op <;> simp only [dp3T, nf_W, Tm.W_rop, evalR, zx32T_W, sx32T_W, en, em, ea, mulhSS, mulhUU,
-    State.readReg32, BitVec.truncate_eq_setWidth]
+  have ord : ∀ (f : Word → Word → Word), (∀ x y, f x y = f y x) →
+      f ((order (rd64 σ rn) (rd64 σ rm)).1.W ρ) ((order (rd64 σ rn) (rd64 σ rm)).2.W ρ) =
+        f ((rd64 σ rn).W ρ) ((rd64 σ rm).W ρ) := by
+    intro f hf
+    unfold order; split
+    · exact hf _ _
+    · rfl
+  have cs : ∀ x y : Word, mulhSS x y = mulhSS y x := by
+    intro x y; simp only [mulhSS, BitVec.mul_comm]
+  have cu : ∀ x y : Word, mulhUU x y = mulhUU y x := by
+    intro x y; simp only [mulhUU, BitVec.mul_comm]
+  have osh := ord mulhSS cs
+  have ouh := ord mulhUU cu
+  cases op <;> simp only [dp3T, nf_W, Tm.W_rop, evalR, osh, ouh] <;>
+    simp only [zx32T_W, sx32T_W, en, em, ea, mulhSS, mulhUU, State.readReg32,
+      BitVec.truncate_eq_setWidth]
   · cases w
     · show _ = ((_ : BitVec 32).setWidth 64).setWidth 32
       rw [setWidth32_zext, setWidth32_add, setWidth32_mul]

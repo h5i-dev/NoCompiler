@@ -97,6 +97,12 @@
 | `lake build` (全体、449 ジョブ、増分) | 1.9 GB | 21 s | |
 | `RelTests/A64Basic.lean` (`decide +kernel`) | 0.6 GB | 0.8 s | |
 | 型付き sum ~ sum_idx、`--kernel` (total) | | 3.5 s (kernel) | |
+| a64.sh 全体 (native, 30 件) | 各 1 GB 未満 | 47 s | |
+| a64.sh `--kernel` (29 件) | | 各 1〜3 s | -O0 sum を除く |
+| -O0 sum ~ -O2 sum、`--kernel` の Stage 2 | **10 GB で停止 (上限なしで 14.5 GB、OOM)** | 55 s で 14.5 GB | `decide +kernel` of `checkV`。native は 11 s。原因未調査 (4 の項目) |
+
+教訓 (2): Stage 2 を手で走らせるときも必ず上限つき (`/tmp/lt/lean10.sh`)。上限なしで走らせた 1 回はセッション全体の
+上限 (14 GB) に達した。
 
 教訓: 真偽の場合分け (`cases h : decide … <;> simp_all <;> omega`) を大きな文脈 (Rep や多数の仮定) の中でやらない。
 数の命題だけを取り出した小さな補題にしてから使う。
@@ -104,7 +110,10 @@
 ## 4. 次の作業 (常に最新)
 
 1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、テスト a64.sh。
-2. -O0 の fill/copy (ストアのあるループ) が時間切れ: 原因を調べる (推論のスロット、`disjP` の Presburger、経路数)。
+2. -O0 の fill/copy (ストアのあるループ) が時間切れ: 1 候補の checkI が 17 秒 (前提の選言と、バッファへのストアを
+   越えてスロットを読むたびの `disjP`)、候補 12 個 + minimize。-O0 sum の kernel 証明が 10 GB を超える (native は 11 s)。
+   RISC-V の sum ~ sum_spill で効いた手 (反駁表の分割、最小化) は入っている。次の候補: カットの不要なレジスタ
+   (`var r` のまま) を証明書から落とす、表の照合を項の比較でなくハッシュ/添字で行う。
 3. ループ展開 (cortex-a53/neoverse-n1 の 4 倍展開 + 余りループ) は証明書で表せない (L の 1 点を R の 2 ループに
    対応させる必要がある。RISC-V 版も同じ制限)。記録して後回し。
 4. docs (`docs/typed/relational.md` に AArch64 節)、`--target` フラグ (ELF 判別の上書き)。
