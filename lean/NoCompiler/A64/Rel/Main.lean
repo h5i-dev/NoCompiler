@@ -93,6 +93,12 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
       rw [← hpc, instrAt_none_of_extAt hi, hi]
       cases i with
       | dot d => exact cov_dot ⟨hld, hr, rfl, hu⟩ d
+    | @svc _ hrun hi _ _ =>
+      have hpc : s.pc = p := Rep.pcEq hr hp
+      show Cov ρ _ (sym c ld p σ)
+      unfold sym
+      rw [← hpc, hi]
+      exact trivial
 
 /-! ## The checker -/
 
@@ -125,7 +131,7 @@ theorem final_eq {X : Cert} {s sL sR : Arm64.State}
     exact this
   · have e : zoneRegion (mach.reg s isa.sp) X.zone = Spec.stackRegion s X.zone := by
       have e : regN s isa.sp = reg s Reg.sp := regN_reg s Reg.sp
-      simp only [zoneRegion, Spec.stackRegion, mach, e, obsOf]
+      simp only [zoneRegion, Spec.stackRegion, mach, e]
     exact hmem x (by rw [e]; exact hx)
 
 theorem checkWith_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {cL cR : Code}
@@ -161,11 +167,21 @@ theorem instrOk_mono {P Q : Perm} (hle : P.le Q) {i : Arm64.Instr} {s : Arm64.St
   | rd a n => exact Perm.canRead_mono hle
   | wr a n => exact Perm.canWrite_mono hle
 
+theorem sysOk_mono {P Q : Perm} (hle : P.le Q) {s : Arm64.State} (h : sysEnv.Ok P s) :
+    sysEnv.Ok Q s := by
+  obtain ⟨c, hc, hn, hok⟩ := h
+  refine ⟨c, hc, hn, fun x hx => ?_⟩
+  have := hok x hx
+  split at this
+  · rw [if_pos ‹_›]; exact hle.write _ this
+  · rw [if_neg ‹_›]; exact hle.read _ this
+
 theorem step_top {c : Code} {P : Perm} {s s' : Arm64.State} (h : A64.Step c P s s') :
     A64.Step c Perm.top s s' := by
   cases h with
   | exec h1 h2 h3 h4 => exact .exec h1 h2 (instrOk_mono (NoCompiler.Rel.Perm.le_top P) h3) h4
   | ext h1 h2 h3 h4 => exact .ext h1 h2 (ExtOk.mono (NoCompiler.Rel.Perm.le_top P) h3) h4
+  | svc h1 h2 h3 h4 => exact .svc h1 h2 (sysOk_mono (NoCompiler.Rel.Perm.le_top P) h3) h4
 
 /-- A state that steps under `P` steps the same way under every permission: the machine is
     deterministic and the permission only adds a condition. -/
@@ -173,11 +189,18 @@ theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : A64.
     (h2 : A64.Step c Perm.top s s') : A64.Step c P s s' := by
   cases h1 with
   | exec a1 a2 a3 a4 =>
-    obtain ⟨rfl, _, _⟩ := Step.upstream a2 h2
+    obtain ⟨rfl, _, _⟩ := Step.upstream a2 a3 h2
     exact .exec a1 a2 a3 a4
   | ext a1 a2 a3 a4 =>
     obtain ⟨rfl, _, _⟩ := Step.extension a2 h2
     exact .ext a1 a2 a3 a4
+  | svc a1 a2 a3 _ =>
+    cases h2 with
+    | exec _ b2 b3 _ =>
+      rw [a2] at b2; cases b2
+      unfold InstrOk at b3; rw [access_svc] at b3; exact b3.elim
+    | ext _ b2 _ _ => rw [extAt_none_of_instrAt a2] at b2; cases b2
+    | svc _ _ _ b4 => exact .svc a1 a2 a3 b4
 
 /-- **Total equivalence.** Two functions that meet their signatures (`A64.Meets`, e.g. from the
     type checker), partially equivalent: from a state that enters both and satisfies both

@@ -53,7 +53,7 @@ structure Mach where
 
 variable (M : Mach)
 
-def Mach.inD (D : Dom) (s : M.S) : Prop := D.mem (M.pc s)
+def Mach.inD (D : Dom) (s : M.S) : Prop := D.mem (M.pc s) ∧ M.live s
 
 /-- `σ` represents the machine state `s` under `ρ`; a returned side is at the entry's return
     address (`var ra`). A boolean slot holding a word term says nothing (unknown). -/
@@ -131,7 +131,7 @@ theorem explore_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
     split at h
     · rename_i hD
       cases hrun with
-      | done hf => exact absurd (by unfold Mach.inD; rw [hspc]; exact hD) hf
+      | done hf => exact absurd (by unfold Mach.inD; rw [hspc]; exact ⟨hD, hr.2.1⟩) hf
       | step hdm hst hrun' =>
         have hk := fun cnt σ P outs h s n hr hP hs hrun =>
           ih cnt σ P outs h s n hr hP hs hrun
@@ -566,9 +566,9 @@ theorem seg_sound (hI : Sym M I) (hdec : DecSound dec)
         rename_i hpl hpr
         simp only [Bool.and_eq_true] at hpair
         have fL : ¬ M.inD DL u'L := by
-          unfold Mach.inD; have := hrepL.1; rw [hpl] at this; rw [this]; exact hctx.retL
+          unfold Mach.inD; have := hrepL.1; rw [hpl] at this; rw [this]; exact fun h => hctx.retL h.1
         have fR : ¬ M.inD DR u'R := by
-          unfold Mach.inD; have := hrepR.1; rw [hpr] at this; rw [this]; exact hctx.retR
+          unfold Mach.inD; have := hrepR.1; rw [hpr] at this; rw [this]; exact fun h => hctx.retR h.1
         have eL := hrunL.final fL
         have eR := hrunR.final fR
         subst eL; subst eR

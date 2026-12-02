@@ -413,7 +413,7 @@ firmware binaries, with the same developer experience as RISC-V.
   AArch64 instantiates them. The typed layer is reused as is: `Typed.Lang` (IExpr, Constr, Cap,
   Sig), `STy.ent` and its certificate checking, the capability, separation and pool definitions
   of `Typed.Sem`, the `HasInt` lemmas. AArch64 registers map into `Reg = Fin 32` as x0–x30 ↦
-  0–30 and sp ↦ 31; xzr is not a location and has no number. RISC-V is not yet moved onto Core
+  0–30 and sp ↦ 31; xzr is not a location and has no number. RISC-V is not moved onto Core in this PR (A64-22)
   (its proofs are 13k lines). Inventory (2026-12-02): about 700 lines are duplicated with a
   clear way to share them (signature meaning parameterised by register and byte reads, the
   `entryVal` lemmas, the machine-free capability lemmas of `Ret`, the whole-program theorem, the
@@ -481,8 +481,8 @@ firmware binaries, with the same developer experience as RISC-V.
 - **A64-17 SIMD/FP (audit A-11).** Hand-written NEON is allowed for the end-to-end optimisation
   work. Vector registers are not typed.
   - Data processing: the classes listed in docs/isa/trust.md are `pure` in `access`; the rule
-    `simdSuccs` gives the general register an instruction may write an unknown word, rejects
-    writes to v8–v15 (callee-saved halves), and keeps the flags unless the instruction is
+    `simdSuccs` gives the general register an instruction may write an unknown word, marks a
+    written one of v8–v15 (below), and keeps the flags unless the instruction is
     `fcmp`/`fccmp`. Forgetting all flags at every SIMD instruction lost loop conditions in
     clang's `subs; add v…; b.ne`, so "keeps the flags" is proved per constructor.
   - Soundness is proved without computing values: structure-following tactics show, for each
@@ -493,9 +493,23 @@ firmware binaries, with the same developer experience as RISC-V.
   - Loads and stores: `ldr`/`str`/`ldur`/`stur` of b, h, s, d, q, `ldp`/`stp` of s, d, q, and
     `ld1`/`st1` of one to four whole registers (no write-back, or post-index by their size or by a
     register; the Rust side reads the immediate post-index). A load reads inside a capability or
-    the stack and does not write v8–v15; a store writes inside an exclusive capability. Vector
-    stores to the stack are not followed (the type has no 16-byte slots), so a function that
-    spills v8–v15 with `stp d8, d9` is not accepted yet.
+    the stack; a store writes inside an exclusive capability or, for d registers by `str`/`stp`,
+    an 8-byte stack slot. Other vector stores to the stack are not followed (the type has no
+    16-byte slots).
+  - v8–v15. The type has `vdirty`, the ones among v8–v15 whose low half may differ from its
+    entry value; the return needs it empty, an edge needs the target's to include the source's,
+    a call keeps it (the callee preserves them). The function's record may name a variable for
+    the entry low half of each (`Fn.vVar`, protected like the kept registers' variables, and
+    given its value by the entry valuation). Saving is an ordinary 8-byte slot holding that
+    variable: a `str d_i`/`stp` to the stack of an unmarked v_i stores it (`vSaved`, `dStore`); a
+    `ldr d_i`/`ldp` from a slot whose value is entailed equal to the variable unmarks v_i
+    (`vBack`, `vLoad`); any other write marks it. This reuses everything slots already have
+    (overlapping stores, calls keeping slots above sp, edges, inheritance at annotated points),
+    needs no annotation, and leaves existing records unchanged (an empty `vVar` and `vdirty`
+    mean what the earlier rule meant: v8–v15 are never written). Checked on clang -O3 output
+    that holds 24 or 26 coefficient vectors in registers (`o3_neon_save`: `str d8, [sp, #-16]!`,
+    `str d10, [sp, #-32]!` with `stp d9, d8, [sp, #16]`; proved in 21.5 s / 3.9 GB and
+    23.9 s / 4.3 GB).
 - **A64-18 Record size.** The Rust checker drops, at unannotated points, registers and facts the
   rest of the function does not use (`needs`/`forget`); Lean's checks still pass because the type
   is only weaker. Each point is its own kernel-checked theorem (`chk_f_k`, combined by
@@ -513,6 +527,10 @@ firmware binaries, with the same developer experience as RISC-V.
   point. Search mode without certificates on 32 loads took 31.5 s and 6.09 GB. Large functions
   should use `--certs`: one -O0 point (o0_isum, a bound under `ldrsw`, a `cset` disjunction and a
   `tbnz` fact) takes 10.5 GB in search mode and the whole function 1.0 GB with certificates.
+  `forget` also drops a case split (`or` fact) on a dead value whose other facts only bound
+  it: `cset` leaves one per use, and eight in a row in musl memchr made every later entailment
+  split 2^8 ways (two points over 12 GB); with them dropped memchr proves in 298.7 s
+  (docs/typed/musl-trial-a64.md).
 - **A64-19 Extern declarations must match their bodies.** A caller's theorem assumes its
   externals meet their declarations (`Lib.Ok`), so a declaration weaker than the body's real
   behaviour makes the theorem rest on a false hypothesis. The execution tester found one in the
@@ -524,6 +542,63 @@ firmware binaries, with the same developer experience as RISC-V.
   differ), same rule names in errors, the same corpus format (`tests/typed/corpus/a64/`), the same
   Lean record shape and theorem names in the `NoCompiler.A64` namespace. The target comes from
   `--target`, the ELF `e_machine`, a `#! target aarch64` line, or the file's mnemonics.
+- **A64-21 Dot product (`SDOT`/`UDOT`, FEAT_DotProd).** int8 kernels on Cortex-A55/A76-class
+  cores use it; upstream does not have it. The exec worker added it as nocompiler's extension
+  layer (docs/isa/a64-extensions.md: decoded only where upstream decodes nothing, a second
+  `Step` constructor, checked against QEMU and LLVM). The checker's rule is A64-17's default
+  for data processing: the result register is not typed (marked if one of v8–v15), nothing
+  else changes. The only trusted change is `extAccess` (`.dot` is `pure`). `Fn.instr` takes the
+  extension's decoding where upstream's is `none`; the proof is one lemma (`ext_sound`) and the
+  `Step.ext` case of the two point theorems. Rust needed nothing new: its SIMD parser already
+  reads `sdot`/`udot` as a data-processing instruction with its destination. AArch64 files are
+  assembled with `-march=armv8.2-a+dotprod` (LLVM 15 has no directive for it). Corpus:
+  `o3_dotprod` (clang -O3 -march=armv8.2-a+dotprod -mcpu=cortex-a55 of `vdotq_s32` and
+  `vdotq_lane_u32` kernels; clang turns the lane form into `dup` + the vector form),
+  `o3_dotprod_lane` (hand-edited to the by-element form), `neg_dotprod_short`,
+  `neg_dotprod_v8`; Lean audit `TypedTests/A64AuditDot.lean`.
+- **A64-22 RISC-V stays off Core for now (user decision, 2026-12-02).** The AArch64 and
+  RISC-V proofs stay parallel: AArch64 instantiates `Core` (A64-6), RISC-V keeps its own
+  `Reach`/`Exec`/`Spec` and typed soundness proofs. Reason: the RISC-V side works and is tested,
+  and moving it touches about 13k lines of RISC-V proofs, so it is kept out of the AArch64 PR
+  (`support-arm`) and done later as a separate PR. The inventory for it is the exec worker's
+  (audit addendum 5 (a), 2026-12-02, in that worker's work log, which is not in the repository;
+  the numbers are repeated here): Core 367 lines /
+  21 theorems; 29 theorems with the same name on both sides; about 700 duplicated lines with a
+  clear way to share them (signature meaning, entry valuation, machine-free capability lemmas,
+  the whole-program theorem, adequacy), about 1500 with the harder ones (ranks, edge checks,
+  the main theorem's skeleton); the proposed order is the one in A64-6.
+- **A64-23 Tokens and heap units across calls (own capabilities).** A function's capabilities are
+  split in two. The static ones (byte ranges that are not heap units) are fixed for the whole run,
+  as before (`Fn.caps`). The others (borrowed tokens, taken heap units, and the ranges a callee
+  gives) are the type's own capabilities (`Ty.own`); a call may take them away or add new ones.
+  Their meaning depends on token footprints that change at calls, so the invariant states them
+  under some current footprint `F` (`OwnOk`). `OwnOk` requires that they are valid, apart from
+  each other and from the static ones, inside the run's permission and outside the stack, inside
+  the function's pool, have no fields, and are exclusive. Heap units that stay outside the pool
+  remain units (Q5).
+  - Call rule (`tokCallAt`, beside `callAtS`). The callee borrows at most one unguarded token,
+    takes unguarded `rw` heap units without fields, and gives `rw` ranges without fields; it may
+    give heap units only with `Heap` borrowed. Each clause is lent from a distinct own capability:
+    a token by name, a unit by entailed base and length (`tokLend`). A borrowed token must be the
+    only own capability of its kind. The callee may change that token's footprint, so a second
+    copy could no longer be shown apart from the first.
+  - After the call, the taken units are gone. The given ranges are own capabilities with new
+    identities above every held one (`nextId`), renamed as `out` variables are. Under the
+    footprint after the call (the callee's for the borrowed token, the old one for every other
+    token), the kept ones are unchanged, and every new byte lies in the lent ones
+    (`CallOwn.lean`, `tok_own`).
+  - A parameter that only a taken heap unit's length names (`free [p, n]`) takes the held unit's
+    length (`unitArg`, untrusted).
+  - Edges compare own capabilities as RISC-V does (`capSub`): same identity, the footprint inside
+    and validity implied, so the record need not repeat the rule's expressions syntactically.
+  - At the return, a borrowed token must be held again.
+  - Not yet: a tail call to such a callee, giving back an own unit (malloc wrappers; `giveFrom`
+    takes only static takes), and borrowing a heap unit. Rejected: modelling the full RISC-V
+    capability list in `Ty`. The static/own split keeps every proof about static capabilities as
+    it was.
+  - No trusted file changed: `Sig.Pre`/`Sig.Post` and the token meanings are Typed/Sem.lean's.
+  - Corpus: `o1_heap` (malloc, two stores, free; proved), `neg_heap_uaf` (mem-bounds),
+    `neg_heap_double` and `neg_heap_null` (call-cap).
 
 ### Testing and adequacy
 

@@ -59,34 +59,35 @@ theorem dRun_spec (c : Code) (D : Dom) :
       · cases h
       · rename_i i hi
         -- the machine's step from a state at pc is the instruction's execution
-        have hstep : ∀ n s sf σt, Rep ρ0 σt s → σt.pc = some pc →
+        have hstep : i ≠ .system false 0#16 → ∀ n s sf σt, Rep ρ0 σt s → σt.pc = some pc →
             Core.Run.N (A64.Step c Perm.top) (A64.InD D) n s sf →
             ∃ m, A64.Step c Perm.top s (exec i s) ∧ (exec i s).status = .Running ∧
               Core.Run.N (A64.Step c Perm.top) (A64.InD D) m (exec i s) sf := by
-          intro n s sf σt hr hpc hrun
+          intro hns n s sf σt hr hpc hrun
           have hspc : s.pc = pc := hr.pcEq hpc
           cases hrun with
-          | done hf => exact absurd (by rw [A64.InD, hspc]; exact hD) hf
+          | done hf => exact absurd (by rw [A64.InD, hspc]; exact ⟨hD, hr.2.1⟩) hf
           | step _ hst hrun' =>
             cases hst with
             | exec hs hi' hok hx =>
               rw [hspc, hi] at hi'; cases hi'
               exact ⟨_, .exec hs (by rw [hspc]; exact hi) hok hx, hx, hrun'⟩
             | ext _ hx _ _ => rw [hspc, extAt_none_of_instrAt hi] at hx; cases hx
+            | svc _ hx _ _ => rw [hspc, hi] at hx; cases hx; exact absurd rfl hns
         split at h
         · -- the return
           rename_i hret
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨DSle.refl _, fun hF hent hal hout n s sf σt hr ha hpc hrun => ?_⟩
-          obtain ⟨m, _, hx, hrun'⟩ := hstep n s sf σt hr hpc hrun
+          obtain ⟨m, _, hx, hrun'⟩ := hstep (by rintro rfl; simp [isRet] at hret) n s sf σt hr hpc hrun
           have hgo : ∀ rn, (σ.get rn == Lin.atom 30) = true → exec i s = s.setPC (s.readReg64 rn) →
               FinalOk VV s0 σ sf := by
             intro rn hg he
             have hv : s.readReg64 rn = regN s0 30 := by
               rw [← rd64_W hr rn, ← ha.get rn, beq_iff_eq.1 hg, eval_atom, hv30 hent]
             rw [he, hv] at hrun'
-            have := hrun'.final (by simp [A64.InD, State.setPC]; exact hout)
+            have := hrun'.final (by simp [A64.InD, State.setPC]; exact fun h => absurd h hout)
             subst this
             obtain ⟨h1, h2⟩ := final_of_rep s0 hw hR hr ha
             rw [he, hv] at hx
@@ -101,7 +102,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
             rename_i σ' pc' hj
             obtain ⟨hp', hrest⟩ := ih ds σ' pc' dsF σF h
             refine ⟨hp', fun hF hent hal hout n s sf σt hr ha hpc hrun => ?_⟩
-            obtain ⟨m, hst, hx, hrun'⟩ := hstep n s sf σt hr hpc hrun
+            obtain ⟨m, hst, hx, hrun'⟩ := hstep (by rintro rfl; simp [dJump] at hj) n s sf σt hr hpc hrun
             have hspc : s.pc = pc := hr.pcEq hpc
             cases i with
             | b off =>
@@ -149,7 +150,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
               obtain ⟨hp, hag⟩ := dStep_agree s0 hw hR hs
               obtain ⟨hp', hrest⟩ := ih ds' σ' (pc + 4) dsF σF h
               refine ⟨hp.trans hp', fun hF hent hal hout n s sf σt hr ha hpc hrun => ?_⟩
-              obtain ⟨m, hst, _, hrun'⟩ := hstep n s sf σt hr hpc hrun
+              obtain ⟨m, hst, _, hrun'⟩ := hstep (by rintro rfl; simp [dStep] at hs) n s sf σt hr hpc hrun
               obtain ⟨σt', hs1, hpc1, ha1⟩ := hag (Within.of_le hp' hF) σt ha
               have hcov := sym_sound.sound c tld ρ0 σt s _ pc (fun _ _ _ => rfl) hr hpc
                 (hra.symm ▸ hal) rfl hst
