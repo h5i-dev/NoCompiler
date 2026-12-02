@@ -191,7 +191,7 @@ def dSh (ds : DS) (op : ShOp) (x : Lin) (n : Nat) : DS × Lin :=
   if x.isConst then (ds, .const (evalSh op x.c n)) else
   match op with
   | .slli => (ds, x.scale (BitVec.twoPow 64 n))
-  | op => if n = 0 ∧ op ≠ .rori then (ds, x) else mkAtom ds (.sh op x n)
+  | op => if n = 0 ∧ (op = .srli ∨ op = .srai) then (ds, x) else mkAtom ds (.sh op x n)
 
 /-- A sum of atoms (coefficients 1, no constant): its atoms. -/
 def unitSum (x : Lin) : Option (List Nat) :=

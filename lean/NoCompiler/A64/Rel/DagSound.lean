@@ -455,6 +455,252 @@ theorem dRop_spec (ds : DS) (op : ROp) (x y : Lin) :
       · rename_i hc; exact ordered_eval e m op hc x y _
       · rfl
 
+theorem dSh_spec (ds : DS) (op : ShOp) (x : Lin) (n : Nat) :
+    DSle ds (dSh ds op x n).1 ∧
+      (Within (dSh ds op x n).1 F B →
+        (dSh ds op x n).2.eval (avals e m F) = evalSh op (x.eval (avals e m F)) n) := by
+  unfold dSh
+  split
+  · rename_i h; exact ⟨DSle.refl _, fun _ => by simp [eval_isConst h]⟩
+  · split
+    · refine ⟨DSle.refl _, fun _ => ?_⟩
+      simp only [eval_scale, evalSh]
+      rw [BitVec.shiftLeft_eq_mul_twoPow, BitVec.mul_comm]
+    · split
+      · rename_i h
+        obtain ⟨rfl, h2⟩ := h
+        refine ⟨DSle.refl _, fun _ => ?_⟩
+        rcases h2 with rfl | rfl <;> simp [evalSh]
+      · obtain ⟨hp, he⟩ := mkAtom_spec e m hw ds (.sh op x n)
+        exact ⟨hp, fun hF => by rw [he hF]; rfl⟩
+
+theorem dOvf_spec (ds : DS) (is : List Nat) :
+    DSle ds (dOvf ds is).1 ∧
+      (Within (dOvf ds is).1 F B →
+        (dOvf ds is).2.eval (avals e m F) = BitVec.ofNat 64 (natSum (avals e m F) is / 2 ^ 64)) := by
+  unfold dOvf
+  split
+  · exact ⟨DSle.refl _, fun _ => by simp [natSum]⟩
+  · rename_i i
+    exact ⟨DSle.refl _, fun _ => by rw [natSum_one]; simp⟩
+  · obtain ⟨hp, he⟩ := mkAtom_spec e m hw ds (.ovf is)
+    exact ⟨hp, fun hF => by rw [he hF]; rfl⟩
+
+theorem eval_ofNat_unit {x : Lin} {is : List Nat} (h : unitSum x = some is) (v : Nat → Word) :
+    x.eval v = BitVec.ofNat 64 (natSum v is) := by
+  apply BitVec.eq_of_toNat_eq; rw [unitSum_eval h, BitVec.toNat_ofNat]
+
+theorem dCarry_spec (ds : DS) (x y : Lin) :
+    DSle ds (dCarry ds x y).1 ∧
+      (Within (dCarry ds x y).1 F B →
+        (dCarry ds x y).2.eval (avals e m F) = carryW (x.eval (avals e m F)) (y.eval (avals e m F))) := by
+  unfold dCarry
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true] at h
+    exact ⟨DSle.refl _, fun _ => by simp [eval_isConst h.1, eval_isConst h.2]⟩
+  · split
+    · rename_i ix iy hx hy
+      simp only
+      obtain ⟨p1, e1⟩ := dOvf_spec e m hw ds ((ix ++ iy).foldr insSort [])
+      obtain ⟨p2, e2⟩ := dOvf_spec e m hw (dOvf ds ((ix ++ iy).foldr insSort [])).1 ix
+      obtain ⟨p3, e3⟩ := dOvf_spec e m hw
+        (dOvf (dOvf ds ((ix ++ iy).foldr insSort [])).1 ix).1 iy
+      refine ⟨p1.trans (p2.trans p3), fun hF => ?_⟩
+      have h3 := hF
+      have h2 := Within.of_le p3 hF
+      have h1 := Within.of_le p2 h2
+      rw [eval_sub, eval_sub, e3 h3, e2 h2, e1 h1, eval_ofNat_unit hw hx, eval_ofNat_unit hw hy,
+        natSum_sort, natSum_append, carry_ovf]
+    · obtain ⟨hp, he⟩ := mkAtom_spec e m hw ds (if linLt y x then .carry y x else .carry x y)
+      refine ⟨hp, fun hF => ?_⟩
+      rw [he hF]
+      split <;> simp only [aeval]; rw [carryW_comm]
+
+/-! ## Memory -/
+
+theorem baseOf_eval {T : Array Atom} (hT : Prefix T F) {a : Lin} {r : Nat} {k : Word}
+    (h : baseOf T a = some (r, k)) : a.eval (avals e m F) = e r + k := by
+  unfold baseOf at h
+  split at h
+  next i k1 hat =>
+    split at h
+    next hk =>
+      split at h
+      next r' he =>
+        cases h
+        have hv := avals_spec e m hw (hT _ _ he)
+        simp only [aeval] at hv
+        simp only [Lin.eval, hat, sumT, hk]
+        rw [hv, NoCompiler.Rel.Dag.lin_one]
+      next => cases h
+    next => cases h
+  next => cases h
+
+end
+
+theorem regionOf_spec {R : List DRegion} {r : Nat} {k : Word} {n i : Nat}
+    (h : regionOf R r k n = some i) :
+    ∃ hi : i < R.length, R[i].1 = r ∧ (k - R[i].2.1).toNat + n ≤ R[i].2.2.1 := by
+  unfold regionOf at h
+  obtain ⟨hi, hp, _⟩ := List.findIdx?_eq_some_iff_getElem.1 h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hp
+  exact ⟨hi, hp.1, hp.2⟩
+
+/-- The entry registers (31 is sp) and memory of a state, the atoms' `e` and `m`. -/
+abbrev eOf (s0 : Arm64.State) : Nat → Word := (Rel.Gen.entryEnv (M := mach) s0).w
+abbrev mOf (s0 : Arm64.State) : Mem := (Rel.Gen.entryEnv (M := mach) s0).m 0
+
+section
+variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = true)
+  {R : List DRegion} (hR : RegionsOk R s0)
+include hw hR
+
+theorem misses_spec {T : Array Atom} (hT : Prefix T F) {a b : Lin} {n w : Nat} (hn : n ≤ 8)
+    (h : misses T R a n b w = true) :
+    ∀ i < n, w ≤ (a.eval (avals (eOf s0) (mOf s0) F) + BitVec.ofNat 64 i -
+      b.eval (avals (eOf s0) (mOf s0) F)).toNat := by
+  intro i hi
+  have hi64 : i < 2 ^ 64 := by omega
+  unfold misses at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range,
+      decide_eq_true_eq] at h
+    obtain ⟨ht, hall⟩ := h
+    simp only [Lin.eval, ht]
+    rw [NoCompiler.Rel.Dag.shift_diff, NoCompiler.Rel.Dag.toNat_add_ofNat _ hi64]
+    exact hall i hi
+  · split at h
+    · rename_i ra ka rb kb hA hB
+      split at h
+      · rename_i i' j' hi' hj'
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+        obtain ⟨hne, hwr⟩ := h
+        obtain ⟨hi1, hr1, hk1⟩ := regionOf_spec hi'
+        obtain ⟨hj1, hr2, hk2⟩ := regionOf_spec hj'
+        rw [NoCompiler.Rel.Dag.wrOf_eq hi1, NoCompiler.Rel.Dag.wrOf_eq hj1] at hwr
+        have ea : a.eval (avals (eOf s0) (mOf s0) F) = Rel.Gen.regN (M := mach) s0 ra + ka :=
+          baseOf_eval (eOf s0) (mOf s0) hw hT hA
+        have eb : b.eval (avals (eOf s0) (mOf s0) F) = Rel.Gen.regN (M := mach) s0 rb + kb :=
+          baseOf_eval (eOf s0) (mOf s0) hw hT hB
+        apply Nat.le_of_not_lt
+        intro hlt
+        apply hR i' j' hi1 hj1 hne hwr (a.eval (avals (eOf s0) (mOf s0) F) + BitVec.ofNat 64 i)
+        · unfold inRegion
+          rw [ea, hr1, NoCompiler.Rel.Dag.base_diff, NoCompiler.Rel.Dag.toNat_add_ofNat _ hi64]
+          have := (ka - R[i'].2.1).isLt
+          omega
+        · unfold inRegion
+          rw [hr2, NoCompiler.Rel.Dag.base_diff' _ _ kb, ← eb, BitVec.toNat_add]
+          have := (kb - R[j'].2.1).isLt
+          omega
+      · cases h
+    · cases h
+
+end
+
+/-! ## Bytes of stores -/
+
+theorem writeLE_at (M : Mem) : ∀ (n : Nat) (a : Word) (v i : Nat), i < n → n ≤ 8 →
+    writeLE M a v n (a + BitVec.ofNat 64 i) = BitVec.ofNat 8 (v / 256 ^ i)
+  | 0, _, _, _, hi, _ => absurd hi (Nat.not_lt_zero _)
+  | n + 1, a, v, i, hi, hn => by
+    show (if a + BitVec.ofNat 64 i = a then BitVec.ofNat 8 v else writeLE M (a + 1) (v / 256) n
+      (a + BitVec.ofNat 64 i)) = _
+    cases i with
+    | zero => simp
+    | succ j =>
+      have hne : a + BitVec.ofNat 64 (j + 1) ≠ a := by
+        intro h
+        have := congrArg (fun z => (z - a).toNat) h
+        simp at this; omega
+      rw [if_neg hne]
+      have e : a + BitVec.ofNat 64 (j + 1) = a + 1 + BitVec.ofNat 64 j := by
+        rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
+      rw [e, writeLE_at M n (a + 1) (v / 256) j (by omega) (by omega), Nat.div_div_eq_div_mul,
+        Nat.pow_succ, Nat.mul_comm]
+
+theorem lbu_writeLE (M : Mem) (a : Word) (y : Word) :
+    loadVal .lbu (writeLE M a y.toNat 1) a = y &&& 0xff := by
+  simp only [loadVal, read8]
+  rw [NoCompiler.readLE_writeLE_same M a y.toNat (by omega)]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and, show (0xff : Word).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  simp only [BitVec.toNat_ofNat]
+  omega
+
+section
+variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = true)
+  {R : List DRegion} (hR : RegionsOk R s0)
+include hw hR
+
+theorem dLoad_spec (op : LdOp) (a : Lin) :
+    ∀ (st : List (Lin × Nat × Lin)) (ds ds' : DS) (x : Lin), dLoad ds R op a st = some (ds', x) →
+      DSle ds ds' ∧ (Within ds' F B →
+        x.eval (avals (eOf s0) (mOf s0) F) =
+          loadVal op (memOf (avals (eOf s0) (mOf s0) F) st (mOf s0)) (a.eval (avals (eOf s0) (mOf s0) F)))
+  | [], ds, ds', x, h => by
+    simp only [dLoad, Option.some.injEq] at h
+    obtain ⟨hp, he⟩ := mkAtom_spec (eOf s0) (mOf s0) hw ds (.init op a)
+    have e1 : ds' = (mkAtom ds (.init op a)).1 := by rw [h]
+    have e2 : x = (mkAtom ds (.init op a)).2 := by rw [h]
+    subst e1; subst e2
+    exact ⟨hp, fun hF => by rw [he hF]; rfl⟩
+  | (b, w, y) :: rest, ds, ds', x, h => by
+    simp only [dLoad] at h
+    split at h
+    · rename_i hab
+      simp only [Bool.and_eq_true, beq_iff_eq] at hab
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hab
+      cases h
+      exact ⟨DSle.refl _, fun _ => by simp only [memOf, loadVal]; rw [NoCompiler.read64_writeLE_same]⟩
+    · split at h
+      · rename_i _ hab
+        simp only [Bool.and_eq_true, beq_iff_eq] at hab
+        obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hab
+        simp only [Option.some.injEq] at h
+        obtain ⟨hp, he⟩ := dRop_spec (eOf s0) (mOf s0) hw ds .and y (.const 0xff)
+        rw [h] at hp he
+        refine ⟨hp, fun hF => ?_⟩
+        rw [he hF]; simp only [evalR, eval_const, memOf]; rw [lbu_writeLE]
+      · split at h
+        · rename_i hm
+          obtain ⟨hp, he⟩ := dLoad_spec op a rest ds ds' x h
+          refine ⟨hp, fun hF => ?_⟩
+          rw [he hF]
+          simp only [memOf]
+          apply NoCompiler.Rel.loadVal_congr
+          rw [NoCompiler.Rel.readLE_writeLE_out]
+          intro i hi
+          exact misses_spec s0 hw hR (hp.1.trans hF.1) (by cases op <;> simp [LdOp.width]) hm i hi
+        · cases h
+
+/-- What a footprint holds after the stores: the stored bytes, or the entry memory's. -/
+theorem readFoot_spec {T : Array Atom} (hT : Prefix T F) (a : Lin) (w : Nat) (hw8 : w ≤ 8) (M : Mem) :
+    ∀ (st : List (Lin × Nat × Lin)) (r : Option Lin), readFoot T R a w st = some r →
+      ∀ i < w, memOf (avals (eOf s0) (mOf s0) F) st M (a.eval (avals (eOf s0) (mOf s0) F) + BitVec.ofNat 64 i) =
+        match r with
+        | some x => BitVec.ofNat 8 ((x.eval (avals (eOf s0) (mOf s0) F)).toNat / 256 ^ i)
+        | none => M (a.eval (avals (eOf s0) (mOf s0) F) + BitVec.ofNat 64 i)
+  | [], r, h, i, hi => by
+    simp only [readFoot, Option.some.injEq] at h; subst h; rfl
+  | (b, w', x) :: rest, r, h, i, hi => by
+    simp only [readFoot] at h
+    split at h
+    · rename_i hab
+      simp only [Bool.and_eq_true, beq_iff_eq] at hab
+      obtain ⟨rfl, rfl⟩ := hab
+      simp only [Option.some.injEq] at h; subst h
+      simp only [memOf]
+      exact writeLE_at _ _ _ _ _ hi hw8
+    · split at h
+      · rename_i hm
+        simp only [memOf]
+        rw [writeLE_other]
+        · exact readFoot_spec hT a w hw8 M rest r h i hi
+        · exact misses_spec s0 hw hR hT hw8 hm i hi
+      · cases h
+
 end
 
 end NoCompiler.A64.Rel.Dag
