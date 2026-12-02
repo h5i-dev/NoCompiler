@@ -492,6 +492,7 @@ name = "nocompiler-typed"
 version = "0.1.2"
 dependencies = [
  "clap",
+ "libc",
  "nocompiler-arch",
  "nocompiler-core",
  "serde_json",

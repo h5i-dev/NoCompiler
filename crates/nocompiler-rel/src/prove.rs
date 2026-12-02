@@ -14,7 +14,10 @@
 //! rejection. Each Lean job runs under a memory cap (`REL_MEM`, default 8G) in its own
 //! systemd scope, one at a time.
 
-use nocompiler_typed::prove::{STANDARD_AXIOMS, axiom_command, reported_axioms};
+use nocompiler_typed::{
+    lean_runtime::{self, Completion, Limits, Mode, Run},
+    prove::{AxiomPolicy, Evidence},
+};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -798,112 +801,36 @@ pub fn header(l: &Side, r: &Side, typed: bool, import: &str) -> String {
     parts.join("\n") + "\n"
 }
 
-/// The result of one Lean run.
-pub struct LeanRun {
-    pub rc: i32,
-    pub out: String,
-    pub secs: f64,
-}
-
-/// Run Lean on `path` in its own memory scope (REL_MEM, default 8G); with `secs`, the scope is
-/// stopped after that many seconds. `native`: `lake lean` (compiled `native_decide`), else
-/// `lake env lean`.
-pub fn run_lean(path: &Path, native: bool, secs: Option<u64>) -> LeanRun {
+/// Run a relational Lean job with the existing per-path deadlines.
+pub(crate) fn run_lean(path: &Path, native: bool, secs: Option<u64>) -> Run {
     run_lean_with_mem(path, native, secs, false)
 }
 
-fn run_lean_with_mem(path: &Path, native: bool, secs: Option<u64>, replacement: bool) -> LeanRun {
-    let t0 = Instant::now();
-    let mem = env_or("REL_MEM", if replacement { "4G" } else { "8G" });
-    let mut cmd: Vec<String> = if native {
-        vec!["lake".into(), "lean".into(), path.to_string_lossy().into()]
-    } else {
-        vec![
-            "lake".into(),
-            "env".into(),
-            "lean".into(),
-            path.to_string_lossy().into(),
-        ]
-    };
-    let limit: u64 = match secs {
-        Some(s) => s + 60,
-        None => env_or("REL_TIMEOUT", "3600").parse().unwrap_or(3600),
-    };
-    let invoke = |cmd: &[String]| {
-        let mut c = Command::new("timeout");
-        c.arg("-k")
-            .arg("10")
-            .arg(limit.to_string())
-            .args(cmd)
-            .current_dir(lean_dir());
-        match c.output() {
-            Ok(o) => (
-                o.status.code().unwrap_or(-9),
-                String::from_utf8_lossy(&o.stdout).into_owned()
-                    + &String::from_utf8_lossy(&o.stderr),
-            ),
-            Err(e) => (127, format!("error: {e}")),
-        }
-    };
-    let (rc, mut out) = if which("systemd-run").is_some() {
-        let mut p = vec![
-            "systemd-run".into(),
-            "--user".into(),
-            "--scope".into(),
-            "--quiet".into(),
-            "-p".into(),
-            format!("MemoryMax={mem}"),
-            "-p".into(),
-            "MemorySwapMax=0".into(),
-        ];
-        // the scope ends by itself even when its caller is killed (no orphaned Lean)
-        p.extend([
-            "-p".into(),
-            format!("RuntimeMaxSec={}", secs.unwrap_or(limit)),
-        ]);
-        p.push(format!("--setenv=PATH={}", env_or("PATH", "")));
-        p.push("--".into());
-        p.extend(cmd.iter().cloned());
-        let result = invoke(&p);
-        if replacement && result.0 == 1 && result.1.starts_with("Failed to connect to bus:") {
-            // Hosted CI and containers can have systemd-run on PATH without a user manager.
-            cmd.insert(cmd.len() - 1, "-M4096".into());
-            invoke(&cmd)
-        } else {
-            result
-        }
-    } else if replacement {
-        cmd.insert(cmd.len() - 1, "-M4096".into());
-        invoke(&cmd)
-    } else if let Some(s) = secs {
-        let mut p = vec!["timeout".into(), "-k".into(), "5".into(), s.to_string()];
-        p.extend(cmd);
-        invoke(&p)
-    } else {
-        invoke(&cmd)
-    };
-    if rc == 124 {
-        out.push_str(&format!("\nerror: timed out after {limit} s"));
-    }
-    if (rc == 137 || rc == -9 || rc == 143) && !out.contains("REL verdict") {
-        out.push_str(&format!(
-            "\nerror: out of memory or stopped (REL_MEM={mem})"
-        ));
-    }
-    LeanRun {
-        rc,
-        out,
-        secs: (t0.elapsed().as_secs_f64() * 10.0).round() / 10.0,
-    }
+fn run_lean_with_mem(path: &Path, native: bool, secs: Option<u64>, replacement: bool) -> Run {
+    let memory = env_or("REL_MEM", if replacement { "4G" } else { "8G" });
+    let wall = secs.map_or_else(
+        || env_or("REL_TIMEOUT", "3600").parse().unwrap_or(3600),
+        |secs| secs.saturating_add(60),
+    );
+    lean_runtime::run(
+        &lean_dir(),
+        path,
+        if native { Mode::Build } else { Mode::Env },
+        Limits {
+            wall_secs: (wall != 0).then_some(wall),
+            scope_secs: Some(secs.unwrap_or(wall)).filter(|&s| s != 0),
+            memory: Some(&memory),
+            ..Limits::default()
+        },
+    )
 }
 
-fn replacement_lean_failure(run: &LeanRun) -> Option<&'static str> {
-    match run.rc {
-        124 | 137 | 143 | -9 => Some("resource-limit"),
-        126 | 127 => Some("tool-error"),
-        _ if run.rc != 0 && run.out.contains("excessive memory consumption") => {
+fn replacement_lean_failure(run: &Run) -> Option<&'static str> {
+    match run.completion {
+        Completion::Timeout | Completion::MemoryLimit | Completion::Stopped => {
             Some("resource-limit")
         }
+        Completion::SpawnFailure => Some("tool-error"),
         _ => None,
     }
 }
@@ -933,42 +860,16 @@ pub(crate) fn lean_diagnostic(out: &str) -> &str {
         })
 }
 
-pub(crate) fn audited_module(body: &str, theorem: &str) -> String {
-    format!("import Lean\n{body}\n{}", axiom_command(theorem))
-}
-
 pub(crate) const PARTIAL_EQUIV: &str = "RelCheck.partial_equiv";
 pub(crate) const TOTAL_EQUIV: &str = "RelCheck.total_equiv";
 pub(crate) const TOTAL_EQUIV_LEFT: &str = "RelCheck.total_equiv_left";
 
-/// `X._native.KIND.ax_N_M`
-fn native_ax(x: &str, kinds: &[&str]) -> bool {
-    kinds.iter().any(|k| {
-        x.split_once(&format!("._native.{k}.ax_"))
-            .is_some_and(|(pre, post)| {
-                !pre.is_empty()
-                    && pre
-                        .chars()
-                        .all(|c| c.is_alphanumeric() || "_.'".contains(c))
-                    && post.split('_').count() == 2
-                    && post
-                        .split('_')
-                        .all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-            })
-    })
-}
-
-const NATIVE_AXIOMS: [&str; 2] = ["Lean.ofReduceBool", "Lean.trustCompiler"];
-
-/// The axioms that are neither standard nor allowed native ones.
-pub(crate) fn bad_axioms(axs: &[String], native: bool, kinds: &[&str]) -> Vec<String> {
-    axs.iter()
-        .filter(|x| {
-            !(STANDARD_AXIOMS.contains(&x.as_str())
-                || (native && (NATIVE_AXIOMS.contains(&x.as_str()) || native_ax(x, kinds))))
-        })
-        .cloned()
-        .collect()
+pub(crate) fn relational_policy(kernel: bool) -> AxiomPolicy<'static> {
+    if kernel {
+        AxiomPolicy::Kernel
+    } else {
+        AxiomPolicy::Native(&["native_decide"])
+    }
 }
 
 fn write(p: &Path, s: &str) -> Result<(), String> {
@@ -1168,15 +1069,15 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (RegionsOk C.region
         body += "end RelCheck\n";
         let f = tmp.join(if safe { "DagSafe.lean" } else { "Dag.lean" });
         let theorem = if safe { TOTAL_EQUIV } else { PARTIAL_EQUIV };
-        write(&f, &audited_module(&body, theorem))?;
+        let evidence = Evidence {
+            theorem,
+            policy: relational_policy(o.kernel),
+        };
+        write(&f, &evidence.module(&body))?;
         let lr = run_lean(&f, !o.kernel, if safe { Some(safe_secs()) } else { None });
         let errs = errors(&lr.out);
-        let axs = reported_axioms(&lr.out, theorem);
-        let good = lr.rc == 0
-            && errs.is_empty()
-            && axs.as_ref().is_some_and(|a| {
-                !a.is_empty() && bad_axioms(a, !o.kernel, &["native_decide"]).is_empty()
-            });
+        let axs = evidence.report(&lr).filter(|a| !a.is_empty());
+        let good = evidence.accepts(&lr, axs.as_deref()) && errs.is_empty();
         res.insert(
             if safe { "safe_seconds" } else { "dag_seconds" }.into(),
             json!(lr.secs),
@@ -1267,14 +1168,18 @@ fn auto_lemma(
     let mut why = Vec::new();
     for (tname, tac) in AUTO_TACTICS {
         let theorem = format!("RelLemma.{name}");
+        let evidence = Evidence {
+            theorem: &theorem,
+            policy: AxiomPolicy::Native(&["bv_decide"]),
+        };
         let thm = format!("theorem {theorem} : {prop} := by\n  {tac}\n");
         let f = tmp.join(format!("lemma_{name}_{tname}.lean"));
         write(
             &f,
-            &audited_module(
-                &format!("{}\nopen NoCompiler\n\n{thm}", LEMMA_IMPORTS.join("\n")),
-                &theorem,
-            ),
+            &evidence.module(&format!(
+                "{}\nopen NoCompiler\n\n{thm}",
+                LEMMA_IMPORTS.join("\n")
+            )),
         )?;
         let lr = run_lean(&f, false, Some(secs));
         let errs: Vec<&str> = lr
@@ -1282,29 +1187,25 @@ fn auto_lemma(
             .lines()
             .filter(|l| l.starts_with("error") || l.contains(": error"))
             .collect();
-        let axs = reported_axioms(&lr.out, &theorem);
+        let axs = evidence.report(&lr);
         let bad = axs
             .as_ref()
-            .map(|a| bad_axioms(a, true, &["bv_decide"]))
+            .map(|a| evidence.policy.unexpected(a))
             .unwrap_or_default();
-        if lr.rc == 0
-            && errs.is_empty()
-            && axs.is_some()
-            && bad.is_empty()
-            && !lr.out.contains("sorry")
-        {
+        if evidence.accepts(&lr, axs.as_deref()) && errs.is_empty() && !lr.out.contains("sorry") {
             return Ok(Ok((thm, tname.to_string())));
         }
-        let reason = if lr.rc == 124 || lr.rc == 143 && lr.secs >= secs as f64 {
-            format!("stopped after {secs} s")
-        } else if let Some(e) = errs.first() {
-            let e = e.split_once("error: ").map(|x| x.1).unwrap_or(e);
-            e.chars().take(160).collect()
-        } else if !bad.is_empty() {
-            format!("axioms {bad:?}")
-        } else {
-            format!("exit {}", lr.rc)
-        };
+        let reason =
+            if lr.completion == Completion::Timeout || lr.rc == 143 && lr.secs >= secs as f64 {
+                format!("stopped after {secs} s")
+            } else if let Some(e) = errs.first() {
+                let e = e.split_once("error: ").map(|x| x.1).unwrap_or(e);
+                e.chars().take(160).collect()
+            } else if !bad.is_empty() {
+                format!("axioms {bad:?}")
+            } else {
+                format!("exit {}", lr.rc)
+            };
         why.push(format!("{tname}: {reason}"));
     }
     Ok(Err(why))
@@ -1533,16 +1434,16 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (PreN C) ⟨C.outs,
             + &safe_thms(true)
             + "end RelCheck\n";
         let f = tmp.join("DagNSafe.lean");
-        write(&f, &audited_module(&body, TOTAL_EQUIV))?;
+        let evidence = Evidence {
+            theorem: TOTAL_EQUIV,
+            policy: AxiomPolicy::Native(&["native_decide", "bv_decide"]),
+        };
+        write(&f, &evidence.module(&body))?;
         let lr = run_lean(&f, true, Some(safe_secs()));
         let errs = errors(&lr.out);
         res.insert("safe_seconds".into(), json!(lr.secs));
-        let axs = reported_axioms(&lr.out, TOTAL_EQUIV);
-        let good = lr.rc == 0
-            && errs.is_empty()
-            && axs
-                .as_ref()
-                .is_some_and(|a| bad_axioms(a, true, &["native_decide", "bv_decide"]).is_empty());
+        let axs = evidence.report(&lr);
+        let good = evidence.accepts(&lr, axs.as_deref()) && errs.is_empty();
         if good {
             res.insert("dagn".into(), json!("proved"));
             res.insert("proof".into(), json!("total"));
@@ -1568,8 +1469,12 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (PreN C) ⟨C.outs,
         body += partial;
     }
     body += "end RelCheck\n";
+    let evidence = Evidence {
+        theorem: PARTIAL_EQUIV,
+        policy: AxiomPolicy::Native(&["native_decide", "bv_decide"]),
+    };
     if theorem {
-        body = audited_module(&body, PARTIAL_EQUIV);
+        body = evidence.module(&body);
     }
     let f = tmp.join("DagN.lean");
     write(&f, &body)?;
@@ -1582,14 +1487,14 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR (PreN C) ⟨C.outs,
     if let Some(e) = errs.first() {
         res.insert("dagn_error".into(), json!(e));
     }
-    let ok = lr.rc == 0 && errs.is_empty();
+    let ok = lr.success() && errs.is_empty();
     if ok && theorem {
-        let axs = reported_axioms(&lr.out, PARTIAL_EQUIV);
+        let axs = evidence.report(&lr);
         let bad = axs
             .as_ref()
-            .map(|a| bad_axioms(a, true, &["native_decide", "bv_decide"]))
+            .map(|a| evidence.policy.unexpected(a))
             .unwrap_or_default();
-        if axs.is_some() && bad.is_empty() {
+        if evidence.accepts(&lr, axs.as_deref()) {
             res.insert("dagn".into(), json!("proved"));
             res.insert("proof".into(), json!("partial"));
             res.insert("mode".into(), json!("native"));
@@ -1872,25 +1777,22 @@ theorem partial_equiv : PartialEquiv codeL DL eL codeR DR eR pre ⟨{olist}, 0�
             .join("\n")
     );
     let f2 = tmp.join("Bv.lean");
-    write(
-        &f2,
-        &audited_module(&(head + &body + "end RelCheck\n"), PARTIAL_EQUIV),
-    )?;
+    let evidence = Evidence {
+        theorem: PARTIAL_EQUIV,
+        policy: AxiomPolicy::Native(&["native_decide", "bv_decide"]),
+    };
+    write(&f2, &evidence.module(&(head + &body + "end RelCheck\n")))?;
     let secs: u64 = env_or("REL_BV_SECS", "1200").parse().unwrap_or(1200);
     let lr = run_lean(&f2, false, Some(secs));
     res.insert("bv_seconds".into(), json!(lr.secs));
     res.insert("bv_module".into(), json!(f2.to_string_lossy()));
     let errs = errors(&lr.out);
-    let axs = reported_axioms(&lr.out, PARTIAL_EQUIV);
+    let axs = evidence.report(&lr).filter(|a| !a.is_empty());
     let bad = axs
         .as_ref()
-        .map(|a| bad_axioms(a, true, &["native_decide", "bv_decide"]))
+        .map(|a| evidence.policy.unexpected(a))
         .unwrap_or_default();
-    if lr.rc == 0
-        && errs.is_empty()
-        && axs.as_ref().is_some_and(|a| !a.is_empty())
-        && bad.is_empty()
-    {
+    if evidence.accepts(&lr, axs.as_deref()) && errs.is_empty() {
         res.insert("bv".into(), json!("proved"));
         res.insert("proof".into(), json!("partial"));
         res.insert("mode".into(), json!("native"));
@@ -2158,7 +2060,11 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
         } else {
             module
         };
-        write(&f2, &audited_module(&module, theorem))?;
+        let evidence = Evidence {
+            theorem,
+            policy: relational_policy(o.kernel),
+        };
+        write(&f2, &evidence.module(&module))?;
         let lr = run_lean_with_mem(&f2, !o.kernel, None, o.replacement);
         res.insert("kernel_seconds".into(), json!(lr.secs));
         if let Some(c) = rel_cert(&lr.out) {
@@ -2179,12 +2085,14 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
             }
         }
         let errs = errors(&lr.out);
-        let axioms = reported_axioms(&lr.out, theorem);
-        let axioms_ok = if o.replacement {
+        let axioms = evidence
+            .report(&lr)
+            .filter(|a| o.replacement || !a.is_empty());
+        if o.replacement {
             match &axioms {
                 Some(axioms) => {
                     res.insert("axioms".into(), json!(axioms));
-                    if !nocompiler_typed::prove::standard(axioms) {
+                    if !evidence.policy.accepts(axioms) {
                         res.insert(
                             "error".into(),
                             json!("replacement theorem depends on nonstandard axioms"),
@@ -2202,19 +2110,12 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
                 res.insert("status".into(), json!(status));
                 res.insert("error".into(), json!(lr.out.trim()));
             }
-            axioms
-                .as_deref()
-                .is_some_and(nocompiler_typed::prove::standard)
-        } else {
-            axioms.as_ref().is_some_and(|a| {
-                !a.is_empty() && bad_axioms(a, !o.kernel, &["native_decide"]).is_empty()
-            })
-        };
+        }
         res.insert(
             "mode".into(),
             json!(if o.kernel { "kernel" } else { "native" }),
         );
-        let good = lr.rc == 0 && errs.is_empty() && axioms_ok;
+        let good = evidence.accepts(&lr, axioms.as_deref()) && errs.is_empty();
         if good && o.replacement {
             res.insert("theorem".into(), json!(REPLACEMENT));
         }
@@ -2491,7 +2392,7 @@ fn general(
         }
     }
     let verdict = rel_line(&lr.out, "verdict")
-        .filter(|_| !o.replacement || lr.rc == 0 && errors(&lr.out).is_empty());
+        .filter(|_| !o.replacement || lr.success() && errors(&lr.out).is_empty());
     let Some(verdict) = verdict else {
         let err = lean_diagnostic(&lr.out);
         res.insert("verdict".into(), json!("lean-error"));
@@ -2631,16 +2532,12 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let tmp = match &o.keep {
         Some(k) if o.replacement => {
             std::fs::create_dir_all(k).map_err(|e| format!("{k}: {e}"))?;
-            tempfile::Builder::new()
-                .prefix("relcheck-")
-                .tempdir_in(k)
+            lean_runtime::workspace("relcheck-", Some(Path::new(k)))
                 .map_err(|e| format!("proof workspace: {e}"))?
                 .keep()
         }
         Some(k) => PathBuf::from(k),
-        None => tempfile::Builder::new()
-            .prefix("relcheck-")
-            .tempdir()
+        None => lean_runtime::workspace("relcheck-", None)
             .map_err(|e| format!("proof workspace: {e}"))?
             .keep(),
     };
@@ -3077,6 +2974,9 @@ mod tests {
 
     #[test]
     fn scoped_axiom_report_and_trust_modes() {
+        use nocompiler_typed::prove::reported_axioms;
+        let native_policy = AxiomPolicy::Native(&["native_decide"]);
+        let kernel = AxiomPolicy::Kernel;
         let report = |theorem: &str, axioms: &[&str]| {
             format!(
                 "NOCOMPILER_AXIOMS {}",
@@ -3088,11 +2988,8 @@ mod tests {
             &["propext", "dagN_ok._native.native_decide.ax_1_1"],
         );
         let axs = reported_axioms(&native, TOTAL_EQUIV).unwrap();
-        assert!(bad_axioms(&axs, true, &["native_decide"]).is_empty());
-        assert_eq!(
-            bad_axioms(&axs, false, &["native_decide"]),
-            vec![axs[1].clone()]
-        );
+        assert!(native_policy.unexpected(&axs).is_empty());
+        assert_eq!(kernel.unexpected(&axs), vec![axs[1].clone()]);
         assert!(reported_axioms(&native, PARTIAL_EQUIV).is_none());
         assert!(
             reported_axioms("'total_equiv' depends on axioms: [propext]", TOTAL_EQUIV).is_none()
@@ -3100,11 +2997,8 @@ mod tests {
         assert!(reported_axioms("NOCOMPILER_AXIOMS malformed", TOTAL_EQUIV).is_none());
         assert!(reported_axioms(&format!("{native}\n{native}"), TOTAL_EQUIV).is_none());
         let sorry = reported_axioms(&report(TOTAL_EQUIV, &["sorryAx"]), TOTAL_EQUIV).unwrap();
-        assert_eq!(
-            bad_axioms(&sorry, true, &["native_decide"]),
-            vec!["sorryAx"]
-        );
-        assert_eq!(bad_axioms(&sorry, false, &[]), vec!["sorryAx"]);
+        assert_eq!(native_policy.unexpected(&sorry), vec!["sorryAx"]);
+        assert_eq!(kernel.unexpected(&sorry), vec!["sorryAx"]);
     }
 
     #[test]
