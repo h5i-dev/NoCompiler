@@ -485,7 +485,11 @@ pub fn text(t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
     let tx = |u: &T, p: u32| text(u, names, p);
     match t {
         T::Var(i) => var_text(*i, names),
-        T::Hv(side, r) => format!("{}{}", if *side { "R." } else { "L." }, regname(*r as usize)),
+        T::Hv(side, r) => format!(
+            "{}{}",
+            if *side { "R." } else { "L." },
+            regname(*r as usize)
+        ),
         T::Lit(w) => {
             let s = lit_text(*w);
             if s.starts_with('-') && prec > 0 {

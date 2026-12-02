@@ -31,7 +31,11 @@ pub fn is_a64(s: &Side) -> bool {
 
 /// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" { "x0" } else { o.outs.as_str() };
+    let text = if o.outs == "a0" {
+        "x0"
+    } else {
+        o.outs.as_str()
+    };
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
@@ -69,7 +73,11 @@ fn frame_of(s: &Side, entry: u64, size: u64) -> u64 {
                 imm7 * if w >> 31 == 1 { 8 } else { 4 }
             } else {
                 let imm9 = ((w >> 12) & 0x1ff) as i64;
-                if imm9 & 0x100 != 0 { imm9 - 0x200 } else { imm9 }
+                if imm9 & 0x100 != 0 {
+                    imm9 - 0x200
+                } else {
+                    imm9
+                }
             };
             if off < 0 {
                 n += (-off) as u64;
@@ -190,7 +198,11 @@ fn prove_cert(
     }
     thms += "#print axioms partial_equiv\n";
     if typed(l, r) {
-        let dec = if o.kernel { "decide +kernel" } else { "native_decide" };
+        let dec = if o.kernel {
+            "decide +kernel"
+        } else {
+            "native_decide"
+        };
         thms += &format!(
             "
 theorem chkL : fnL.check codeL = true := by {dec}
@@ -297,7 +309,12 @@ fn region_a64(text: &str) -> Result<String, String> {
         .map_err(|e| format!("{text}: {e}"))?;
         Ok(if neg { -v } else { v })
     };
-    Ok(format!("({r}, {}, {}, {})", num(p[1])?, num(p[2])?, p.len() == 3))
+    Ok(format!(
+        "({r}, {}, {}, {})",
+        num(p[1])?,
+        num(p[2])?,
+        p.len() == 3
+    ))
 }
 
 /// The shared-graph checker (`A64.Rel.Dag`, straight-line code with calls into the image):
@@ -312,13 +329,20 @@ pub fn dag(
     tmp: &Path,
     res: &mut Map<String, Value>,
 ) -> Result<Option<u8>, String> {
-    let mut regs: Vec<String> = o.region.iter().map(|x| region_a64(x)).collect::<Result<_, _>>()?;
+    let mut regs: Vec<String> = o
+        .region
+        .iter()
+        .map(|x| region_a64(x))
+        .collect::<Result<_, _>>()?;
     if zone > 0 {
         regs.push(format!("(31, -{zone}, {zone}, true)"));
     }
     let outs_l = format!(
         "[{}]",
-        outs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")
+        outs.iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     let c0 = format!(
         "def C0 : A64.Rel.Dag.DAGCert := {{ outs := {outs_l}, zone := {zone}, regions := [{}] }}\n",
@@ -344,8 +368,14 @@ end RelCheck
         }
         return Ok(None);
     }
-    let hints = crate::prove::rel_line(&r1.out, "hints").unwrap_or("[]").to_string();
-    let dec = if o.kernel { "decide +kernel" } else { "native_decide" };
+    let hints = crate::prove::rel_line(&r1.out, "hints")
+        .unwrap_or("[]")
+        .to_string();
+    let dec = if o.kernel {
+        "decide +kernel"
+    } else {
+        "native_decide"
+    };
     let stage2 = format!(
         "{}{c0}
 def C : A64.Rel.Dag.DAGCert := {{ C0 with hints := {hints} }}
@@ -371,7 +401,10 @@ end RelCheck
     ax_list.sort();
     ax_list.dedup();
     res.insert("axioms".into(), json!(ax_list));
-    res.insert("mode".into(), json!(if o.kernel { "kernel" } else { "native" }));
+    res.insert(
+        "mode".into(),
+        json!(if o.kernel { "kernel" } else { "native" }),
+    );
     res.insert("checker".into(), json!("dag"));
     res.insert("regions".into(), json!(regs));
     res.insert("zone".into(), json!(zone));
@@ -381,7 +414,10 @@ end RelCheck
         && axs.as_ref().is_some_and(|a| {
             !a.is_empty() && crate::prove::bad_axioms(a, !o.kernel, &["native_decide"]).is_empty()
         });
-    res.insert("proof".into(), json!(if good { "partial" } else { "failed" }));
+    res.insert(
+        "proof".into(),
+        json!(if good { "partial" } else { "failed" }),
+    );
     if let Some(e) = errs.first() {
         res.insert("error".into(), json!(e));
     }

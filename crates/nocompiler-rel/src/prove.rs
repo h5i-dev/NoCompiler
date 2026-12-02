@@ -323,8 +323,11 @@ pub(crate) const CFLAGS: [&str; 5] = [
 
 /// The flags for an AArch64 file (`nocompiler_typed::target`): the same pipeline, the other
 /// target, with the dot product the extension layer has (`lean/NoCompiler/A64/Ext/Dot.lean`).
-pub(crate) const A64_CFLAGS: [&str; 3] =
-    ["--target=aarch64-unknown-elf", "-march=armv8.2-a+dotprod", "-c"];
+pub(crate) const A64_CFLAGS: [&str; 3] = [
+    "--target=aarch64-unknown-elf",
+    "-march=armv8.2-a+dotprod",
+    "-c",
+];
 
 /// The assembler flags for a typed assembly file's target, recognised from its text.
 /// The target of an assembly file: `--target` (REL_TARGET), else recognised from its text.
@@ -497,7 +500,10 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         e.symbols
             .iter()
             .filter(|s| {
-                s.shndx == text_idx && s.value > addr && !s.name.starts_with("__rl_") && !s.name.is_empty()
+                s.shndx == text_idx
+                    && s.value > addr
+                    && !s.name.starts_with("__rl_")
+                    && !s.name.is_empty()
             })
             .map(|s| s.value - addr)
             .min()
@@ -540,25 +546,37 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
     }
     // AArch64 calls (`bl`) to functions the source defines (not the link's stubs), transitively
     let mut callees: Vec<(u64, u64, String)> = Vec::new();
-    if nocompiler_typed::target::Target::detect(&text) == Some(nocompiler_typed::target::Target::Aarch64) {
-        let defined = |n: &str| text.lines().any(|l| l.trim_start().strip_prefix(n) == Some(":"));
+    if nocompiler_typed::target::Target::detect(&text)
+        == Some(nocompiler_typed::target::Target::Aarch64)
+    {
+        let defined = |n: &str| {
+            text.lines()
+                .any(|l| l.trim_start().strip_prefix(n) == Some(":"))
+        };
         let mut todo = vec![(addr, size)];
         while let Some((a, n)) = todo.pop() {
             let lo = ((a - text_sec.addr) / 4) as usize;
             let hi = (lo + (n / 4) as usize).min(words.len());
-            for k in lo.min(hi)..hi {
-                let w = words[k];
+            for (k, &w) in words.iter().enumerate().take(hi).skip(lo.min(hi)) {
                 if w & 0xfc00_0000 != 0x9400_0000 {
                     continue;
                 }
                 let imm = (w & 0x03ff_ffff) as i64;
-                let off = if imm & 0x0200_0000 != 0 { imm - 0x0400_0000 } else { imm } * 4;
+                let off = if imm & 0x0200_0000 != 0 {
+                    imm - 0x0400_0000
+                } else {
+                    imm
+                } * 4;
                 let t = (text_sec.addr + 4 * k as u64).wrapping_add(off as u64);
-                if t >= addr && t < addr + size || callees.iter().any(|c| t >= c.0 && t < c.0 + c.1) {
+                if t >= addr && t < addr + size || callees.iter().any(|c| t >= c.0 && t < c.0 + c.1)
+                {
                     continue;
                 }
                 if let Some(cs) = e.symbols.iter().find(|s| {
-                    s.shndx == text_idx && s.value == t && !s.name.is_empty() && !s.name.starts_with("__rl_")
+                    s.shndx == text_idx
+                        && s.value == t
+                        && !s.name.is_empty()
+                        && !s.name.starts_with("__rl_")
                 }) {
                     if defined(&cs.name) {
                         let cn = size_of(cs.value, cs.size);
@@ -2479,7 +2497,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let a64 = crate::a64::is_a64(&l) || crate::a64::is_a64(&r);
     match o.target.as_deref() {
         Some("aarch64") if !a64 => {
-            return Err(format!("--target aarch64, but {} is not an AArch64 ELF", l.elf));
+            return Err(format!(
+                "--target aarch64, but {} is not an AArch64 ELF",
+                l.elf
+            ));
         }
         Some("riscv64") if a64 => {
             return Err("--target riscv64, but the sides are AArch64".into());
@@ -2500,7 +2521,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         res.insert("dir".into(), json!(tmp.to_string_lossy()));
         if o.sides {
             res.insert("verdict".into(), json!("sides"));
-            res.insert("sides".into(), json!({"L": side_json(&l), "R": side_json(&r)}));
+            res.insert(
+                "sides".into(),
+                json!({"L": side_json(&l), "R": side_json(&r)}),
+            );
             return Ok((res, 3));
         }
         let code = crate::a64::general(o, &l, &r, &outs_v, zone, &tmp, &mut res)?;
