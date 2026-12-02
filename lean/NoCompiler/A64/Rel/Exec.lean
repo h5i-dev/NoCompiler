@@ -1,4 +1,4 @@
-import NoCompiler.A64.Rel.VecDefs
+import NoCompiler.A64.Rel.VecExec
 
 /-
 Symbolic execution of one AArch64 instruction (docs/typed/relational.md, "AArch64"): the instruction-set
@@ -515,6 +515,8 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     | _ => .stuck
   | .ret rn => jumpT σ (rd64 σ rn)
   | .br rn => jumpT σ (rd64 σ rn)
+  | .simdThreeSame q u size rm opc rn rd =>
+    match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck
 
 /-- The symbolic step of the image. -/
