@@ -141,11 +141,13 @@ pub struct Opts {
     pub no_cap: bool,
     /// Print both sides (images, labels) instead of running the general checker.
     pub sides: bool,
+    /// `--target riscv64|aarch64`: what the sides must be (else taken from the linked ELF).
+    pub target: Option<String>,
 }
 
 const USAGE: &str = "usage: nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [--outs a0,a1] [--zone N] \
 [--pre TM] [--sext a0,a1] [--range REG:LO:HI] [--region REG:OFF:LEN] [--lemmas FILE.lem] [--bv] [--dag] \
-[--no-dag] [--kernel] [--keep DIR] [--cert FILE] [--prove] [--sides]\n  limits (default: the environment variable, else the default): --mem 8G (REL_MEM), --timeout S (REL_TIMEOUT, 3600),\n  --safe-secs S (REL_SAFE_SECS, 180), --sat-secs S (REL_SAT_SECS, 300), --bv-secs S (REL_BV_SECS, 1200), --lemma-secs S (REL_LEMMA_SECS, 300)";
+[--no-dag] [--kernel] [--keep DIR] [--cert FILE] [--prove] [--sides] [--target riscv64|aarch64]\n  limits (default: the environment variable, else the default): --mem 8G (REL_MEM), --timeout S (REL_TIMEOUT, 3600),\n  --safe-secs S (REL_SAFE_SECS, 180), --sat-secs S (REL_SAT_SECS, 300), --bv-secs S (REL_BV_SECS, 1200), --lemma-secs S (REL_LEMMA_SECS, 300)";
 
 /// Parse the flags of `prove` (and `verify`).
 pub fn parse_args(args: &[String]) -> Result<Opts, String> {
@@ -195,6 +197,16 @@ pub fn parse_args(args: &[String]) -> Result<Opts, String> {
             "--no-sty" => o.no_sty = true,
             "--no-cap" => o.no_cap = true,
             "--sides" => o.sides = true,
+            "--target" => {
+                let v = val()?;
+                let v = match v.as_str() {
+                    "aarch64" | "arm64" | "aarch64-unknown-elf" => "aarch64",
+                    "riscv64" | "riscv" | "riscv64-unknown-elf" => "riscv64",
+                    _ => return Err(format!("--target: riscv64 or aarch64, not {v}")),
+                };
+                set_setting("REL_TARGET", v.into());
+                o.target = Some(v.into());
+            }
             f if SETTING_FLAGS.iter().any(|(n, _)| *n == f) => {
                 let var = SETTING_FLAGS
                     .iter()
@@ -311,8 +323,17 @@ pub(crate) const CFLAGS: [&str; 5] = [
 pub(crate) const A64_CFLAGS: [&str; 2] = ["--target=aarch64-unknown-elf", "-c"];
 
 /// The assembler flags for a typed assembly file's target, recognised from its text.
+/// The target of an assembly file: `--target` (REL_TARGET), else recognised from its text.
+fn target_of(text: &str) -> Option<nocompiler_typed::target::Target> {
+    match env_or("REL_TARGET", "").as_str() {
+        "aarch64" => Some(nocompiler_typed::target::Target::Aarch64),
+        "riscv64" => Some(nocompiler_typed::target::Target::Riscv64),
+        _ => nocompiler_typed::target::Target::detect(text),
+    }
+}
+
 pub(crate) fn cflags_for(text: &str) -> &'static [&'static str] {
-    match nocompiler_typed::target::Target::detect(text) {
+    match target_of(text) {
         Some(nocompiler_typed::target::Target::Aarch64) => &A64_CFLAGS,
         _ => &CFLAGS,
     }
@@ -322,7 +343,7 @@ pub(crate) fn cflags_for(text: &str) -> &'static [&'static str] {
 /// keeps `adrp` + `add :lo12:` as written instead of rewriting the pair to `nop` + `adr`
 /// (the checker reads the source's instructions; the Lean checker reads the image's).
 pub(crate) fn ldflags_for(text: &str) -> &'static [&'static str] {
-    match nocompiler_typed::target::Target::detect(text) {
+    match target_of(text) {
         Some(nocompiler_typed::target::Target::Aarch64) => &["--no-relax"],
         _ => &[],
     }
@@ -2400,7 +2421,17 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let tmp = tmp.canonicalize().map_err(|e| e.to_string())?;
     let l = side(&o.left, "left", &tmp)?;
     let r = side(&o.right, "right", &tmp)?;
-    if crate::a64::is_a64(&l) || crate::a64::is_a64(&r) {
+    let a64 = crate::a64::is_a64(&l) || crate::a64::is_a64(&r);
+    match o.target.as_deref() {
+        Some("aarch64") if !a64 => {
+            return Err(format!("--target aarch64, but {} is not an AArch64 ELF", l.elf));
+        }
+        Some("riscv64") if a64 => {
+            return Err("--target riscv64, but the sides are AArch64".into());
+        }
+        _ => {}
+    }
+    if a64 {
         // AArch64 (the linked ELF's machine): the AArch64 relational checker
         if !(crate::a64::is_a64(&l) && crate::a64::is_a64(&r)) {
             return Err("the two sides are for different targets (one is AArch64)".into());

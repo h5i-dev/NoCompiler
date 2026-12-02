@@ -753,6 +753,45 @@ symbolic distance (the load is kept as a term over that memory, equal only to th
 loops whose correspondence needs a ratio other than 1:1, 2:1, 1:2, or an invariant that is not
 affine in the left side's registers and slots; facts outside the candidate comparisons.
 
+## AArch64
+
+The same pipeline for two AArch64 functions (an original and a rewrite, e.g. clang `-O0` and
+`-O2`): `nocompiler equiv prove L.s[:fn] R.s[:fn] --prove`. The target comes from the linked
+ELF (`e_machine` 183), or `--target aarch64`. Lean: `lean/NoCompiler/A64/Rel/`, the generic
+checker `lean/NoCompiler/Rel/Gen/`, the ISA-independent statement `lean/NoCompiler/Core/Equiv.lean`.
+
+What is proved (trusted, `A64/Rel/Spec.lean`): `A64.Rel.PartialEquiv cL DL eL cR DR eR pre o`,
+over `A64.Step c Perm.top` (upstream's evaluator, every access allowed). Two finished runs from the
+same state (the pc at each entry) end at the same pc, with the same status, the same result
+registers `o.outs` (`x0`, `x1`), the same AAPCS64 callee-saved registers (x19 to x29, sp), and the
+same memory outside the `o.zone` bytes below the entry sp. With both functions' `A64.Meets` this is
+total equivalence (`A64.Rel.equiv_of_meets`); for typed pairs the driver proves it from the two
+signatures (`A64.Rel.equiv_of_sig`: `A64.Fn.check_sound` of both, and the certificate's entry facts
+entailed by the signatures, `A64.Rel.sigPreOk2`). Axioms: `propext`, `Classical.choice`,
+`Quot.sound` (`--kernel`; the default native mode adds `native_decide`'s).
+
+How: the checker of the sections above with one instruction-set part replaced, the symbolic
+execution of one instruction (`A64.Rel.step1`, proved against upstream's evaluator class by class
+in `A64/Rel/Sound*.lean`, `sym_sound`). Terms, normal forms, the decision procedure, certificates and
+their text are shared. The flags are conditions in extra slots of the symbolic state: `cmp a, b`
+sets `LT` to `a <ₛ b`, so `b.lt` meets RISC-V's `blt`; `cset` is the condition as a 0/1 word; a
+`csel` is a conditional term (and may be a cut variable's value). 32-bit operations keep the low
+word zero-extended, so a `w` register reloaded from an `-O0` stack slot meets the one kept in a
+register. Certificate text names registers `x0` .. `x30`, `sp`. `--pre` takes a Lean term or the
+text notation (`x0 + 8*x1 <=u sp - 64 || sp <=u x0`). Without `--zone`, the zone is the larger of
+the two frames (`sub sp, sp, #N` and pre-indexed `stp`/`str` to sp).
+
+Inference is Lean's (`A64.Rel.infer`, the procedure of `Rel/Infer.lean` through the generic
+checker). Tests: `crates/nocompiler-rel/tests/a64.sh` (examples/rel/a64: clang 15 at `-O0`, `-O1`,
+`-Os`, `-O2`, `-O3 -mcpu=neoverse-n1`, `-O2 -mcpu=cortex-a53` of the same C, a hand-written
+rewrite, a typed pair proved totally equivalent, and wrong variants); `lean/RelTests/A64Basic.lean`.
+
+Not handled yet (rejected): calls (`bl`, `blr`), SIMD and FP, `adc`/`sbc`, one-operand data
+processing (`clz`, `rev`, ...), loops unrolled with a remainder loop (one loop of one side against
+two of the other), loops of `-O0` code that store to a buffer (the checks run out of time), and
+equalities that need bit-level reasoning (`(1 << k) - 1` against `~(-1 << k)`); there is no
+AArch64 shared-graph or `--bv` checker.
+
 ## Safe and equivalent: the shared-graph checkers under the signatures
 
 Equivalence alone does not carry memory safety from one function to the other: two functions can
