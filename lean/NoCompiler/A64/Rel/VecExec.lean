@@ -136,9 +136,9 @@ def vThreeDiff (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : Bit
 /-! ## Across lanes -/
 
 /-- The sum of lanes `0 … k-1`. -/
-def sumT (f : Nat → Tm) : Nat → Tm
+def lsumT (f : Nat → Tm) : Nat → Tm
   | 0 => .lit 0
-  | k + 1 => nf (.rop .add (sumT f k) (f k))
+  | k + 1 => nf (.rop .add (lsumT f k) (f k))
 
 /-- `addv` (`u = 0`, opcode `11011`), `saddlv`/`uaddlv` (opcode `00011`): the sum in lane 0. -/
 def vAcross (σ : Side) (q u : Bool) (size : BitVec 2) (opc : BitVec 5) (rn rd : VReg) : Option Side :=
@@ -147,7 +147,7 @@ def vAcross (σ : Side) (q u : Bool) (size : BitVec 2) (opc : BitVec 5) (rn rd :
   let long := decide (opc = 0b00011#5)
   if long = false ∧ ¬ (u = false ∧ opc = 0b11011#5) then none else
   let o := if long then 2 * e else e
-  let S := sumT (fun i => if long && !u then sxT e (rdL σ rn.toNat e i) else rdL σ rn.toNat e i)
+  let S := lsumT (fun i => if long && !u then sxT e (rdL σ rn.toNat e i) else rdL σ rn.toNat e i)
     ((if q then 128 else 64) / e)
   some (wrV σ rd.toNat o fun i => if i = 0 then mskT o S else .lit 0)
 

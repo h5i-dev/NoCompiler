@@ -46,12 +46,12 @@ theorem laneArg_of' {ρ : Env} {e o : Nat} (he : okE e = true) (ho : o ≤ 64) {
 
 theorem laneArg_sum {ρ : Env} {o : Nat} (ho : o ≤ 64) {f : Nat → Tm} {g : Nat → BitVec 128} :
     ∀ n, (∀ i, i < n → LaneArg ρ o (f i) (g i)) →
-      LaneArg ρ o (sumT f n) ((List.range' 0 n).foldl (fun acc i => acc + g i) 0#128)
-  | 0, _ => by unfold LaneArg; simp [sumT, Tm.W_lit]
+      LaneArg ρ o (lsumT f n) ((List.range' 0 n).foldl (fun acc i => acc + g i) 0#128)
+  | 0, _ => by unfold LaneArg; simp [lsumT, Tm.W_lit]
   | n + 1, hf => by
     rw [List.range'_concat, List.foldl_append]
     have := laneArg_rop ho (laneArg_sum ho n (fun i hi => hf i (by omega))) (hf n (by omega)) .add (by simp)
-    simpa [sumT] using this
+    simpa [lsumT] using this
 
 theorem and_shift_ne (x : BitVec 128) {k : Nat} (hk : k < 128) :
     ((x &&& (1#128 <<< k)) != 0#128) = x.getLsbD k := by
