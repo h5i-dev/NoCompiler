@@ -85,6 +85,9 @@ Lean-backed commands (`safe prove`, `equiv`, `verify`) require `clang` and `ld.l
 nocompiler safe check examples/typed/sum.s # Rust checker for memory safety verification (fast, unverified)
 nocompiler safe prove examples/typed/sum.s # Lean checker for memory safety verification (formally verified)
 nocompiler safe link A.s B.s
+# A compiled function as checkable text, tied to the object's bytes (docs/typed/skeleton.md)
+nocompiler safe skeleton foo.o --function foo -o foo.s    # then add #: lines (safe annotate)
+nocompiler safe verify-text foo.s foo.o
 
 ########## From Source Code (RV64) ######################
 # Build C, C++ or Rust for RV64, generate the annotations and type-check the linked code;

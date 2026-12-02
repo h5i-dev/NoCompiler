@@ -393,6 +393,7 @@ dependencies = [
  "nocompiler-format",
  "nocompiler-ir",
  "nocompiler-rel",
+ "nocompiler-rv",
  "nocompiler-typed",
  "nocompiler-types",
  "serde",
