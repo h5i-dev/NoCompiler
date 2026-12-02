@@ -590,6 +590,188 @@ theorem dStep_bitfield {ds ds' : DS} {pc : Word} {σ σ' : ASide} {w op rd rn im
         rw [hv2 hF, hv1 (Within.of_le hp2 hF), eval_const, W_nfSh, nf_W, Tm.W_rop, Tm.W_lit, ha.get rn])⟩
   · cases h
 
+theorem dStep_condSelect {ds ds' : DS} {pc : Word} {σ σ' : ASide} {w op rd rn rm cond}
+    (h : dStep ds R pc σ (.condSelect w op rd rn rm cond) = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.condSelect w op rd rn rm cond) σ σ') := by
+  cases w <;> cases op <;> simp only [dStep] at h
+  all_goals try (cases h; done)
+  cases hc : σ.carry with
+  | none => simp [hc] at h
+  | some c =>
+    simp only [hc] at h
+    by_cases hnm : rn = rm
+    · subst hnm
+      simp only [if_true] at h
+      cases cond
+      all_goals try (simp at h; done)
+      all_goals simp only [Option.some.injEq, Prod.mk.injEq] at h
+      all_goals obtain ⟨rfl, rfl⟩ := h
+      all_goals refine ⟨DSle.refl _, fun _ σt ht => ?_⟩
+      all_goals obtain ⟨hf, hcv⟩ := flagT_agree ht hc
+      · refine ⟨_, by simp only [step1, condT, hf]; rfl, rfl, (ht.set ?_ rd).pc _⟩
+        rw [condSelT_W]; simp only [rdW]
+        rw [← ht.get rn, eval_sub, eval_add, eval_const, hcv]
+        cases (σt.regs slotC).B ρ0 <;> simp [bool64] <;> bv_omega
+      · refine ⟨_, by simp only [step1, condT, hf, Option.map_some]; rfl, rfl, (ht.set ?_ rd).pc _⟩
+        rw [condSelT_W]; simp only [rdW]
+        rw [← ht.get rn, eval_add, hcv, B_nfNot]
+        cases (σt.regs slotC).B ρ0 <;> simp [bool64]
+    · simp [hnm] at h
+
+theorem dStep_ldr {ds ds' : DS} {pc : Word} {σ σ' : ASide} {w sz signed rt addr}
+    (h : dStep ds R pc σ (.ldr w sz signed rt addr) = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.ldr w sz signed rt addr) σ σ') := by
+  simp only [dStep] at h
+  split at h
+  · rename_i op ds1 ea nb hop had
+    split at h
+    · rename_i ds2 x hl
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨hp1, ha1⟩ := dAddr_spec (eOf s0) (mOf s0) hw (ρ := ρ0) had
+      obtain ⟨hp2, hv2⟩ := dLoad_spec s0 hw hR op ea σ.stores ds1 ds2 x hl
+      refine ⟨hp1.trans hp2, fun hF σt ht => ?_⟩
+      obtain ⟨hea, hnb⟩ := ha1 (Within.of_le hp2 hF) σt ht
+      have hx : x.eval VV = (tld (ldOp sz signed) σt.mem (addrT σt addr).1).W ρ0 := by
+        have e1 : ldOp sz signed = op := by
+          revert hop
+          cases w <;> cases sz <;> cases signed <;> simp only [ldOpOf] <;> intro h <;>
+            first | (cases h; rfl) | cases h
+        rw [hv2 hF, Tm.W_ld, e1, ← hea, ht.2.2]
+      refine ⟨_, rfl, rfl, Agree.pc ?_ _⟩
+      have hw' := ht.wb hnb
+      revert hop
+      cases w <;> cases sz <;> cases signed <;> simp only [ldOpOf] <;> intro h <;>
+        first | (cases h; exact hw'.set hx rt) | cases h
+    · cases h
+  · cases h
+
+theorem dStep_str {ds ds' : DS} {pc : Word} {σ σ' : ASide} {sz rt addr}
+    (h : dStep ds R pc σ (.str sz rt addr) = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.str sz rt addr) σ σ') := by
+  have key : ∀ (ds1 : DS) (ea : Lin) (nb : Option (Arm64.Reg × Lin)),
+      dAddr ds σ addr = some (ds1, ea, nb) →
+      some (ds1, dWb { σ with stores := (ea, sz.bytes, σ.get rt) :: σ.stores } nb) = some (ds', σ') →
+      DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.str sz rt addr) σ σ') := by
+    intro ds1 ea nb had hh
+    simp only [Option.some.injEq, Prod.mk.injEq] at hh
+    obtain ⟨rfl, rfl⟩ := hh
+    obtain ⟨hp1, ha1⟩ := dAddr_spec (eOf s0) (mOf s0) hw (ρ := ρ0) had
+    refine ⟨hp1, fun hF σt ht => ?_⟩
+    obtain ⟨hea, hnb⟩ := ha1 hF σt ht
+    refine ⟨_, rfl, rfl, Agree.pc ?_ _⟩
+    apply Agree.wb _ hnb
+    refine ⟨ht.1, ht.2.1, ?_⟩
+    show Tm.M ρ0 (.st sz.bytes σt.mem (addrT σt addr).1 (rd64 σt rt)) = _
+    rw [Tm.M_st, ht.2.2, ← hea, ← ht.get rt]; rfl
+  simp only [dStep] at h
+  split at h
+  all_goals first
+    | (split at h
+       · rename_i ds1 ea nb had; exact key ds1 ea nb had h
+       · cases h)
+    | cases h
+
+theorem dStep_ldp {ds ds' : DS} {pc : Word} {σ σ' : ASide} {w signed rt1 rt2 addr}
+    (h : dStep ds R pc σ (.ldp w signed rt1 rt2 addr) = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.ldp w signed rt1 rt2 addr) σ σ') := by
+  cases w <;> cases signed <;> simp only [dStep] at h
+  all_goals try (cases h; done)
+  split at h
+  · rename_i ds1 ea nb had
+    split at h
+    · rename_i ds2 x1 hl1
+      split at h
+      · rename_i ds3 x2 hl2
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨hp1, ha1⟩ := dAddr_spec (eOf s0) (mOf s0) hw (ρ := ρ0) had
+        obtain ⟨hp2, hv2⟩ := dLoad_spec s0 hw hR .ld ea σ.stores ds1 ds2 x1 hl1
+        obtain ⟨hp3, hv3⟩ := dLoad_spec s0 hw hR .ld (ea.add (.const 8)) σ.stores ds2 ds3 x2 hl2
+        refine ⟨hp1.trans (hp2.trans hp3), fun hF σt ht => ?_⟩
+        have hF2 := Within.of_le hp3 hF
+        obtain ⟨hea, hnb⟩ := ha1 (Within.of_le hp2 hF2) σt ht
+        refine ⟨_, rfl, rfl, Agree.pc ?_ _⟩
+        have e1 : x1.eval VV = (tld .ld σt.mem (addrT σt addr).1).W ρ0 := by
+          rw [hv2 hF2, Tm.W_ld, ← hea, ht.2.2]
+        have e2 : x2.eval VV = (tld .ld σt.mem (nf (.rop .add (addrT σt addr).1 (.lit 8)))).W ρ0 := by
+          rw [hv3 hF, Tm.W_ld, eval_add, eval_const, nf_W, Tm.W_rop, evalR, Tm.W_lit, ← hea, ht.2.2]
+        exact ((ht.wb hnb).set e1 rt1).set e2 rt2
+      · cases h
+    · cases h
+  · cases h
+
+theorem dStep_stp {ds ds' : DS} {pc : Word} {σ σ' : ASide} {w rt1 rt2 addr}
+    (h : dStep ds R pc σ (.stp w rt1 rt2 addr) = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc (.stp w rt1 rt2 addr) σ σ') := by
+  cases w <;> simp only [dStep] at h
+  · cases h
+  split at h
+  · rename_i ds1 ea nb had
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨hp1, ha1⟩ := dAddr_spec (eOf s0) (mOf s0) hw (ρ := ρ0) had
+    refine ⟨hp1, fun hF σt ht => ?_⟩
+    obtain ⟨hea, hnb⟩ := ha1 hF σt ht
+    refine ⟨_, rfl, rfl, Agree.pc ?_ _⟩
+    show Agree _ _ _ (wb { σt with mem := (Tm.st (pairSz .W64 false).bytes
+      (.st (pairSz .W64 false).bytes σt.mem (addrT σt addr).1 (rd64 σt rt1))
+      (nf (.rop .add (addrT σt addr).1 (.lit (pairStep .W64 false)))) (rd64 σt rt2)) } (addrT σt addr).2)
+    apply Agree.wb _ hnb
+    refine ⟨ht.1, ht.2.1, ?_⟩
+    show Tm.M ρ0 (.st (pairSz .W64 false).bytes
+      (.st (pairSz .W64 false).bytes σt.mem (addrT σt addr).1 (rd64 σt rt1))
+      (nf (.rop .add (addrT σt addr).1 (.lit (pairStep .W64 false)))) (rd64 σt rt2)) = _
+    simp only [Tm.M_st]
+    rw [ht.2.2, nf_W, Tm.W_rop, evalR, Tm.W_lit, ← hea, ← ht.get rt1, ← ht.get rt2]
+    simp [memOf, eval_add, eval_const, pairSz, pairStep, MemWidth.bytes]
+  · cases h
+
+/-- An instruction other than a jump: the general checker's step gives a side that agrees with
+    this one's. -/
+theorem dStep_agree {ds ds' : DS} {pc : Word} {σ σ' : ASide} {i : Arm64.Instr}
+    (h : dStep ds R pc σ i = some (ds', σ')) :
+    DSle ds ds' ∧ (Within ds' F B → StepOk s0 F pc i σ σ') := by
+  cases i with
+  | nop =>
+    simp only [dStep, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨DSle.refl _, fun _ σt ht => ⟨_, rfl, rfl, ht.pc _⟩⟩
+  | adr page rd off =>
+    simp only [dStep, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨DSle.refl _, fun _ σt ht => go_set ht (by simp) rd⟩
+  | addSubImm w op rd rn imm sh =>
+    cases w
+    · simp [dStep] at h
+    · exact dStep_addSubImm s0 hw hR h
+  | addSubShift w op rd rn rm st amt =>
+    cases w
+    · simp [dStep] at h
+    · exact dStep_addSubShift s0 hw hR h
+  | addSubCarry w op rd rn rm =>
+    cases w
+    · simp [dStep] at h
+    · exact dStep_addSubCarry s0 hw hR h
+  | logicalImm w op rd rn mask =>
+    cases w
+    · simp [dStep] at h
+    · exact dStep_logicalImm s0 hw hR h
+  | logicalShift w op rd rn rm st amt =>
+    cases w
+    · simp [dStep] at h
+    · exact dStep_logicalShift s0 hw hR h
+  | moveWide => exact dStep_moveWide s0 hw hR h
+  | bitfield => exact dStep_bitfield s0 hw hR h
+  | extr => exact dStep_extr s0 hw hR h
+  | condSelect => exact dStep_condSelect s0 hw hR h
+  | dataProc3 => exact dStep_dataProc3 s0 hw hR h
+  | ldr => exact dStep_ldr s0 hw hR h
+  | str => exact dStep_str s0 hw hR h
+  | ldp => exact dStep_ldp s0 hw hR h
+  | stp => exact dStep_stp s0 hw hR h
+  | _ => simp [dStep] at h
+
 end
 
 end NoCompiler.A64.Rel.Dag
