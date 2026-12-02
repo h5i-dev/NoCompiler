@@ -185,6 +185,8 @@ pub enum ValOp {
     },
     /// `and rd, rn, #mask`.
     AndImm { rn: XReg, mask: u64, w32: bool },
+    /// `mvn xd, xm` (`orn` from the zero register, no shift): the complement.
+    Not { rm: XReg },
     /// `madd`/`msub` (`mul`, `mneg`: `ra` the zero register).
     Madd {
         rn: XReg,
@@ -296,6 +298,10 @@ fn val_ins(mn: &str, ops: &[String]) -> Option<Ins> {
         }
         ("ubfm" | "sbfm", 2, 2) => bf(rs[1], mn == "sbfm", u(0)?, u(1)?),
         ("uxtb" | "uxth", 2, 0) if w32 => bf(rs[1], false, 0, if mn == "uxtb" { 7 } else { 15 }),
+        ("mvn", 2, 0) if !w32 && shift.is_none() => Some(Ins::Val {
+            rd,
+            op: ValOp::Not { rm: rs[1] },
+        }),
         ("mul" | "mneg", 3, 0) => Some(Ins::Val {
             rd,
             op: ValOp::Madd {
@@ -407,12 +413,14 @@ pub enum Ins {
     B {
         target: Label,
     },
-    /// `stp xt1, xt2, …` / `ldp xt1, xt2, …` (x registers; offset, pre-, post-index).
+    /// `stp rt1, rt2, …` / `ldp rt1, rt2, …` (both x or both w registers, `w32`; offset, pre-,
+    /// post-index; not `ldpsw`).
     Pair {
         load: bool,
         rt1: XReg,
         rt2: XReg,
         addr: Addr,
+        w32: bool,
     },
     /// `str`/`strb`/`strh`/`stur…` (`rt` the zero register for `wzr`/`xzr`).
     Str {
@@ -1400,8 +1408,14 @@ pub fn parse_ins(code: &str) -> Result<Ins, String> {
                 _ => None,
             }
         }
-        "stp" | "ldp" if n >= 3 && ops[0].starts_with('x') && ops[1].starts_with('x') => {
-            match (xreg(&ops[0]), xreg(&ops[1]), addr(&ops[2..])) {
+        "stp" | "ldp"
+            if n >= 3
+                && ((ops[0].starts_with('x') && ops[1].starts_with('x'))
+                    || (ops[0].starts_with('w') && ops[1].starts_with('w'))) =>
+        {
+            let w32 = ops[0].starts_with('w');
+            let reg = |o: &str| if w32 { xreg(&w_to_x(o)?) } else { xreg(o) };
+            match (reg(&ops[0]), reg(&ops[1]), addr(&ops[2..])) {
                 (Some(rt1), Some(rt2), Some(a))
                     if rt1 != XReg::Sp
                         && rt2 != XReg::Sp
@@ -1412,6 +1426,7 @@ pub fn parse_ins(code: &str) -> Result<Ins, String> {
                         rt1,
                         rt2,
                         addr: a,
+                        w32,
                     })
                 }
                 _ => None,

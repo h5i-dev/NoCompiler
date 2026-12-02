@@ -431,6 +431,8 @@ theorem Holds.afterCall {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.Sta
     (hmem : MemOk f E s2.mem)
     (hsl : ∀ p ∈ S.slots, cc ≤ p.1 → s2.mem.read64 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1) =
       s.mem.read64 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1))
+    (hsl4 : ∀ p ∈ S.slots4, cc ≤ p.1 → s2.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1) =
+      s.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1))
     (hrun : s2.status = .Running) :
     Holds f E (f.afterCall S g θ cc) s2 (outVal ι ι' g.outVars (f.freshAt S)) ∧
       ∀ v < f.fresh, outVal ι ι' g.outVars (f.freshAt S) v = ι v := by
@@ -469,7 +471,7 @@ theorem Holds.afterCall {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.Sta
     rw [IExpr.eval_subst]
     exact IExpr.eval_congr e (fun y hy => hρ y (he y hy))
   refine ⟨⟨fun p hp => ?_, fun p hp => ?_, trivial, fun y hy => ?_, hmem,
-    fun i h1 h2 => (hvr i h1 h2).trans (h.vregs i h1 h2), fun p hp => ?_, hrun⟩,
+    fun i h1 h2 => (hvr i h1 h2).trans (h.vregs i h1 h2), fun p hp => ?_, fun p hp => ?_, hrun⟩,
     fun v hv => outVal_low (x := x) (v := v) (Nat.lt_of_lt_of_le hv hxf)⟩
   · simp only [Fn.afterCallAt, List.mem_append, List.mem_filter, List.mem_map] at hp
     rcases hp with ⟨hp, hpr⟩ | ⟨q, hq, rfl⟩
@@ -492,6 +494,11 @@ theorem Holds.afterCall {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.Sta
     refine ⟨a, b, ?_⟩
     rw [hsl p hp hc]
     exact c.of_eq (hle _ (Ty.le_maxVar_slot hp)).symm
+  · simp only [Fn.afterCallAt, List.mem_filter, decide_eq_true_eq] at hp
+    obtain ⟨hp, hc⟩ := hp
+    obtain ⟨a, b, c⟩ := h.slots4 p hp
+    refine ⟨a, b, ?_⟩
+    rw [hsl4 p hp hc, c, hle _ (Ty.le_maxVar_slot4 hp)]
 
 /-! ### The call -/
 
@@ -579,13 +586,27 @@ theorem callee_setup {f : Fn} {E : Env} {P : Perm} {S : Ty}
     · exact C.capsStack _ hd _ hfp (b3 i hi)
     · rw [toNat_add_ofNat (by omega)] at hlt
       omega
+  have hsl4 : ∀ p ∈ S.slots4, cc ≤ p.1 → s2.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1) =
+      s.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1) := by
+    intro p hp hc
+    obtain ⟨a1, a2, -⟩ := h.slots4 p hp
+    obtain ⟨b1, b2, b3⟩ := slot4_byte C a1 a2
+    apply read32_congr
+    intro i hi
+    rw [← hm1]
+    apply hfr.1
+    intro hw
+    rcases hW _ hw with ⟨d, hd, hfp⟩ | ⟨-, hlt⟩
+    · exact C.capsStack _ hd _ hfp (b3 i hi)
+    · rw [toNat_add_ofNat (by omega)] at hlt
+      omega
   have hpr : ∀ r ∈ preservedRegs, reg s2 r = reg s r := fun r hr => by
     rw [hpres.1 r hr, hr1 r (by intro e; subst e; revert hr; decide)]
   have hvr : ∀ i : Nat, 8 ≤ i → i < 16 → (s2.vregs.read (BitVec.ofNat 5 i)).truncate 64 =
       (s.vregs.read (BitVec.ofNat 5 i)).truncate 64 := fun i h1 h2 => by
     rw [hpres.2 i h1 h2, hv1]
   obtain ⟨hH, hlow⟩ := h.afterCall C hgok hθ (cc := cc) (s2 := s2) (ι' := ι') hpr hvr hag hout hph
-    hmem hsl hrun2
+    hmem hsl hsl4 hrun2
   exact ⟨hpc2, hrun2, hpr, hvr, hmem, _, hH, hlow⟩
 
 theorem ReachP.lift {c : Code} {P P' : Perm} {D D' : Dom} {Q : Arm64.State → Prop} {n : Nat}
@@ -605,15 +626,18 @@ def CalleeRun (c : Code) (P : Perm) (D : Dom) (Dg : Dom) (t : Word) (T : TokEnv)
 
 theorem CalleeRun.reach {c : Code} {P : Perm} {D Dg : Dom} {t : Word} {T : TokEnv} {g : Sig}
     {a : Val × TokFp} {s1 : Arm64.State} {R : Arm64.State → Prop}
-    (h : CalleeRun c P D Dg t T g a s1 R) (hp : g.isPartial = false) : Reach c P D R s1 := by
+    (h : CalleeRun c P D Dg t T g a s1 R) (hpr : Protected c P) (hp : g.isPartial = false) :
+    Reach c P D R s1 := by
   obtain ⟨hm, hDg, he, hpre, hmap, hle, hpost⟩ := h
-  exact Core.Reach.mono hpost (Reach.lift (hm.total hp a s1 he hpre hmap) hle hDg)
+  exact Core.Reach.mono hpost
+    (Reach.lift (hm.total hp a s1 he hpre hmap (fun x hx => hpr x (hle.write x hx))) hle hDg)
 
 theorem CalleeRun.reachP {c : Code} {P : Perm} {D Dg : Dom} {t : Word} {T : TokEnv} {g : Sig}
     {a : Val × TokFp} {s1 : Arm64.State} {R : Arm64.State → Prop}
-    (h : CalleeRun c P D Dg t T g a s1 R) : ∀ n, ReachP c P D R n s1 := by
+    (h : CalleeRun c P D Dg t T g a s1 R) (hpr : Protected c P) : ∀ n, ReachP c P D R n s1 := by
   obtain ⟨hm, hDg, he, hpre, hmap, hle, hpost⟩ := h
-  exact fun n => Core.ReachP.mono hpost (ReachP.lift (hm.partial a s1 he hpre hmap n) hle hDg)
+  exact fun n => Core.ReachP.mono hpost
+    (ReachP.lift (hm.partial a s1 he hpre hmap (fun x hx => hpr x (hle.write x hx)) n) hle hDg)
 
 /-- **A call** to the callee at `t` (in the table), from the state `s1` after the jump to it
     (registers but x30 and memory as at `s`, x30 the return point `k + 1`), unpacked: its run,
@@ -722,7 +746,7 @@ theorem call_sound {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k)
     (hsep : ∀ c ∈ f.caps, ∀ d ∈ f.caps, c.id ≠ d.id → c.cap.exclusive = true →
       ∀ x, c.cap.fp ι E.F x → ¬ d.cap.fp ι E.F x)
-    (hsp0 : aligned (reg E.s0 Reg.sp) 16) (hcall : f.CalleesOk c D E.T)
+    (hsp0 : aligned (reg E.s0 Reg.sp) 16) (hcall : f.CalleesOk c D E.T) (hpr : Protected c P)
     (hi : instrAt c s.pc = some (.bl off)) (hd : InD D s) (hok : f.callOk k S off = true) :
     ∃ S', f.edge (some k) S' (k + 1) = true ∧
       Reach c P D (fun s2 => s2.pc = f.pcOf (k + 1) ∧
@@ -731,7 +755,7 @@ theorem call_sound {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
   have hg : g.isPartial = false := by rw [hp] at hgp; simpa using hgp
   refine ⟨S', hedge, .step hd ⟨_, hstep⟩ (fun s' hs' => ?_)⟩
   rw [step_det hi hs']
-  exact hrun.reach hg
+  exact hrun.reach hpr hg
 
 /-- **A tail call** (`b` to a callee in the table, the frame given back), unpacked: the step to
     the callee and its run, returning (to the caller's caller) with the exit conditions. -/
@@ -801,7 +825,7 @@ theorem tail_sound {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
     (h : Holds f (f.env T ιp F s0) S s ι) (hpc : s.pc = f.pcOf k)
     (hsep : ∀ c ∈ f.caps, ∀ d ∈ f.caps, c.id ≠ d.id → c.cap.exclusive = true →
       ∀ x, c.cap.fp ι F x → ¬ d.cap.fp ι F x)
-    (hcall : f.CalleesOk c D T)
+    (hcall : f.CalleesOk c D T) (hpr : Protected c ((Sig.spec f.sig T).perm (ιp, F) s0))
     (hi : instrAt c s.pc = some (.b off)) (hd : InD D s) (hok : f.tailOk k S off = true) :
     Reach c ((Sig.spec f.sig T).perm (ιp, F) s0) D (fun s' => ¬ InD D s' ∧
       ((Sig.spec f.sig T).Done (ιp, F) s0 s' ∧
@@ -810,6 +834,6 @@ theorem tail_sound {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
   have hg : g.isPartial = false := by rw [hp] at hgp; simpa using hgp
   refine .step hd ⟨_, hstep⟩ (fun s' hs' => ?_)
   rw [step_det hi hs']
-  exact hrun.reach hg
+  exact hrun.reach hpr hg
 
 end NoCompiler.A64

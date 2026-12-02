@@ -48,6 +48,9 @@ structure Ty where
   certs : CertMode := .search
   /-- The stack: the 8-byte word at `sp₀ + c` (the entry sp) has type `e`, for each `(c, e)`. -/
   slots : List (Int × IExpr) := []
+  /-- The 4-byte words: the one at `sp₀ + c` is `e` modulo 2^32, for each `(c, e)` (`int`
+      locals of -O0 code). -/
+  slots4 : List (Int × IExpr) := []
   deriving DecidableEq, Repr
 
 namespace Ty
@@ -65,7 +68,8 @@ def flagsMaxVar : Option Flags → Nat
 def maxVar (S : Ty) : Nat :=
   max (S.regs.foldr (fun p m => max p.2.maxVar m) 0)
     (max (S.facts.foldr (fun p m => max p.maxVar m) 0)
-      (max (flagsMaxVar S.flags) (S.slots.foldr (fun p m => max p.2.maxVar m) 0)))
+      (max (flagsMaxVar S.flags) (max (S.slots.foldr (fun p m => max p.2.maxVar m) 0)
+        (S.slots4.foldr (fun p m => max p.2.maxVar m) 0))))
 end Ty
 
 /-! ### Register access in the rules -/
@@ -298,6 +302,9 @@ def valInfo (S : Ty) (x : Var) (pc : Word) : Arm64.Instr → Option (Arm64.Reg �
         | some (j, k) => some (rd, lowFacts x j e ++ alignFacts x (x + 1) k, .var (x + 1))
         | none => none
     | none => none
+  -- `mvn` (`orn rd, xzr, rm`): the complement, −1 − e modulo 2^64
+  | .logicalShift .W64 .ORN rd .xzr rm .LSL 0 =>
+    (readTy S rm).map fun e => (rd, [], (IExpr.lit (-1)).sub e)
   -- `adr`/`adrp`: the instruction's address is known, so the result is a constant
   | .adr page rd off => some (rd, [], .lit (adrVal pc page off))
   | .dataProc3 w op rd rn rm ra =>
@@ -358,10 +365,11 @@ structure Fn where
   callees : List (Word × Sig) := []
   /-- For each `blr`, by its index, the callees it may go to (their entry addresses). -/
   blrs : List (Nat × List Word) := []
+  /-- The order τ of the points (word indices; RISC-V's natural loops, decisions.md I36): a
+      loop is an interval of τ and an edge that does not go up in τ is a back edge. Empty: the
+      address order. `structOk` requires τ empty or a permutation of the points. -/
+  tau : List Nat := []
   deriving Repr
-
-/-- Point `k` lies in the loop's interval. -/
-def inLoop (L : Loop) (k : Nat) : Bool := L.head ≤ k && k ≤ L.last
 
 /-- The registers the return check compares with their entry values. -/
 def keptRegs : List Reg := Reg.x30 :: preservedRegs
@@ -372,6 +380,12 @@ variable (f : Fn)
 def pcOf (k : Nat) : Word := f.entry + BitVec.ofNat 64 (4 * k)
 def tyAt (k : Nat) : Option Ty := f.types.lookup k
 def loopAt (k : Nat) : Option Loop := f.loops.find? (·.head == k)
+
+/-- The position of point `k` in τ (the address itself when the record has no order). -/
+def pos (k : Nat) : Nat := if f.tau = [] then k else f.tau.idxOf k
+
+/-- Point `k` lies in the loop's interval of τ. -/
+def inLoop (L : Loop) (k : Nat) : Bool := f.pos L.head ≤ f.pos k && f.pos k ≤ f.pos L.last
 
 /-- The capabilities held throughout: the signature's, as the entailment procedure takes them. -/
 def caps : List HCap := f.sig.entryCaps.zipIdx.map fun (c, i) => { id := i, cap := c, origin := some i }
@@ -414,25 +428,33 @@ def sub (S : Ty) (θ : Subst) (S' : Ty) : Bool :=
   f.flagsSub S θ S.flags S'.flags &&
   S'.slots.all (fun (c, e') => match S.slots.lookup c with
     | some e => f.entEqMod S e (e'.subst θ)
+    | none => false) &&
+  S'.slots4.all (fun (c, e') => match S.slots4.lookup c with
+    | some e => f.ent S (.dvd (2 ^ 32) (e.sub (e'.subst θ)))
     | none => false)
 
-/-- Check the edge from instruction `k` (or the entry, `k = none`) to `k'`, the type after the
-    instruction being `S`. -/
-def edgeOk (k : Option Nat) (S S' : Ty) (k' : Nat) (θ : Subst) : Bool :=
-  let back := match k with | some k => decide (k' ≤ k) | none => false
+/-- `edgeOk` along a path that may be taken. -/
+def edgeOk0 (k : Option Nat) (S S' : Ty) (k' : Nat) (θ : Subst) : Bool :=
+  let back := match k with | some k => decide (f.pos k' ≤ f.pos k) | none => false
   decide (k' < f.size) &&
   θ.all (fun p => !f.protectedVars.contains p.1 &&
     f.loops.all fun K =>
       (match k with
-       | some k => !(inLoop K k && inLoop K k' && !(back && K.head == k'))
+       | some k => !(f.inLoop K k && f.inLoop K k' && !(back && K.head == k'))
        | none => true) || !K.meas.vars.contains p.1) &&
   f.sub S θ S' &&
   (if back && !f.sig.isPartial then
     match f.loopAt k', k with
-    | some L, some k => inLoop L k && f.ent S (.le (.lit 0) L.meas) &&
+    | some L, some k => f.inLoop L k && f.ent S (.le (.lit 0) L.meas) &&
         f.ent S (.lt (L.meas.subst θ) L.meas)
     | _, _ => false
    else true)
+
+/-- Check the edge from instruction `k` (or the entry, `k = none`) to `k'`, the type after the
+    instruction being `S`: the target's type and the measure, or `S` contradictory (a path
+    never taken; the record's joins need not follow it). -/
+def edgeOk (k : Option Nat) (S S' : Ty) (k' : Nat) (θ : Subst) : Bool :=
+  f.edgeOk0 k S S' k' θ || (decide (k' < f.size) && f.ent S .ff)
 
 /-- The register keys the RISC-V heuristic reads: `STy.reg` makes 0 the zero register, so x_r
     is passed as r + 1 (sp, whose variable is protected, is left out). -/
@@ -446,7 +468,7 @@ def edge (k : Option Nat) (S : Ty) (k' : Nat) : Bool :=
   match f.tyAt k' with
   | none => decide (k' < f.size) && f.ent S .ff
   | some S' =>
-    let back := match k with | some k => decide (k' ≤ k) | none => false
+    let back := match k with | some k => decide (f.pos k' ≤ f.pos k) | none => false
     let sv := (heur S).vars
     let changed := S'.regs.filterMap fun (r, e') =>
       match e'.asVar with
@@ -455,7 +477,7 @@ def edge (k : Option Nat) (S : Ty) (k' : Nat) : Bool :=
     let bindable (x : Var) : Bool := !f.protectedVars.contains x &&
       f.loops.all fun K =>
         (match k with
-         | some k => !(inLoop K k && inLoop K k' && !(back && K.head == k'))
+         | some k => !(f.inLoop K k && f.inLoop K k' && !(back && K.head == k'))
          | none => true) || !K.meas.vars.contains x
     let nv := (if back then ((f.loopAt k').map (·.vars)).getD [] else []) ++
       ((heur S').vars.filter (fun x => !sv.contains x)).eraseDups ++
@@ -463,8 +485,9 @@ def edge (k : Option Nat) (S : Ty) (k' : Nat) : Bool :=
     -- a variable a target slot holds alone takes the source slot's value (the registers'
     -- heuristic does not see slots)
     let θs : Subst := nv.filterMap fun y =>
-      (S'.slots.findSome? fun (c, e') => if e'.asVar == some y then S.slots.lookup c else none).map
-        (y, ·)
+      ((S'.slots.findSome? fun (c, e') => if e'.asVar == some y then S.slots.lookup c else none).orElse
+        fun _ => S'.slots4.findSome? fun (c, e') =>
+          if e'.asVar == some y then S.slots4.lookup c else none).map (y, ·)
     f.edgeOk k S S' k' (θs ++ (heur S).instantiate (heur S') nv)
 
 /-! ### The rules -/
@@ -512,6 +535,16 @@ def slotsAfter (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × 
     | none => kept
   | none => []
 
+/-- The 4-byte slots after a store of `n` bytes of `v` at `e` in the stack, as `slotsAfter`. -/
+def slots4After (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × IExpr) :=
+  match f.offOf e with
+  | some c =>
+    let kept := S.slots4.filter fun p => decide (p.1 + 4 ≤ c) || decide (c + n ≤ p.1)
+    match v with
+    | some v => if n = 4 then (c, v) :: kept else kept
+    | none => kept
+  | none => []
+
 /-- The capability a load of `n` bytes at `e` uses: held, guard entailed, range entailed. -/
 def capFor (S : Ty) (e : IExpr) (n : Nat) : Bool :=
   f.caps.any fun c => match c.cap.kind with
@@ -550,9 +583,42 @@ def strSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (Option (List (Nat × T
           (wb.isNone || rt != base) then
         let S2 := wbTy S1 base wb
         some [(k + 1, if f.stackFor S1 e sz.bytes then
-          { S2 with slots := f.slotsAfter S1 e sz.bytes (readTy S rt) } else S2)]
+          { S2 with slots := f.slotsAfter S1 e sz.bytes (readTy S rt),
+                    slots4 := f.slots4After S1 e sz.bytes (readTy S rt) } else S2)]
       else none
     | none => none
+  | _ => none
+
+/-- The bytes of one register of a pair at width `w`. -/
+def pairBytes : Arm64.RegWidth → Nat
+  | .W32 => 4
+  | .W64 => 8
+
+/-- A register pair through a held capability (`stp`/`ldp` of x or w registers, not `ldpsw`):
+    both words inside one capability (writable and exclusive for `stp`, which keeps the stack's
+    slots: a capability is apart from the stack); `ldp` gives each register a fresh value below
+    `2^(8·bytes)`. `none`: not such a pair, and the stack's pair rule is tried next. -/
+def pairMemSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
+  | .stp w rt1 rt2 addr =>
+    match ldrAddr S (f.freshAt S) addr with
+    | some (base, e, wb, ds) =>
+      let S1 := S.addFacts ds
+      if f.capForW S1 e (2 * pairBytes w) && f.fieldless && f.spOk S1 base &&
+          (wb.isNone || (rt1 != base && rt2 != base)) then
+        some [(k + 1, wbTy S1 base wb)]
+      else none
+    | none => none
+  | .ldp w false rt1 rt2 addr =>
+    match ldrAddr S (f.freshAt S) addr, gpr? rt1, gpr? rt2 with
+    | some (base, e, wb, ds), some _, some _ =>
+      let S1 := S.addFacts ds
+      if f.capFor S1 e (2 * pairBytes w) && f.spOk S1 base && rt1 != rt2 &&
+          (wb.isNone || (rt1 != base && rt2 != base)) then
+        ((writeBelow (wbTy S1 base wb) rt1 (f.freshAt S1) (2 ^ (8 * pairBytes w))).bind
+          fun S2 => writeBelow S2 rt2 (f.freshAt S2) (2 ^ (8 * pairBytes w))).map
+          fun S' => [(k + 1, S')]
+      else none
+    | _, _, _ => none
   | _ => none
 
 /-- A register pair through the stack (`stp`/`ldp` of x registers, the frame's save and restore):
@@ -566,7 +632,7 @@ def pairSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (Option (List (Nat × 
           (wb.isNone || (rt1 != base && rt2 != base)) then
         let sl1 := f.slotsAfter S1 e 8 (readTy S rt1)
         let sl2 := f.slotsAfter { S1 with slots := sl1 } (e.add (.lit 8)) 8 (readTy S rt2)
-        some [(k + 1, { wbTy S1 base wb with slots := sl2 })]
+        some [(k + 1, { wbTy S1 base wb with slots := sl2, slots4 := f.slots4After S1 e 16 none })]
       else none
     | none => none
   | .ldp .W64 false rt1 rt2 addr => some <|
@@ -596,9 +662,17 @@ def ldrSuccs (k : Nat) (S : Ty) (w : Arm64.RegWidth) (sz : Arm64.MemWidth) (sign
         (wb.isNone || rt != base) then
       let hit := if f.stackFor S1 e sz.bytes && sz == .X64 && w == .W64 && !signed then
         (f.offOf e).bind fun c => S1.slots.lookup c else none
-      match hit with
-      | some v => (write (wbTy S1 base wb) rt v).map fun S' => [(k + 1, S')]
-      | none => (writeBelow (wbTy S1 base wb) rt (f.freshAt S1) (loadBound sz signed)).map
+      let hit4 := if f.stackFor S1 e sz.bytes && sz == .W32 && (!signed || w == .W64) then
+        (f.offOf e).bind fun c => S1.slots4.lookup c else none
+      match hit, hit4 with
+      | some v, _ => (write (wbTy S1 base wb) rt v).map fun S' => [(k + 1, S')]
+      | none, some v =>
+        -- a 4-byte slot's value: zero-extended (`ldr w`) or sign-extended (`ldrsw`)
+        if signed then
+          let r := srepT (2 ^ 32) (f.freshAt S1) v
+          (write (wbTy S1 base wb) rt r.1).map fun S' => [(k + 1, S'.addFacts r.2)]
+        else (write32 (wbTy S1 base wb) rt (f.freshAt S1) v).map fun S' => [(k + 1, S')]
+      | none, none => (writeBelow (wbTy S1 base wb) rt (f.freshAt S1) (loadBound sz signed)).map
           fun S' => [(k + 1, S')]
     else none
   | _, _ => none
@@ -748,6 +822,8 @@ def succs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
     | some (rd, ds, e) => (write S rd e).map fun S' => [(k + 1, S'.addFacts ds)]
     | none => match f.selSuccs k S i with
       | some r => some r
+      | none => match f.pairMemSuccs k S i with
+      | some r => some r
       | none => match f.strSuccs k S i with
       | some r => r
       | none => match f.pairSuccs k S i with
@@ -862,7 +938,8 @@ def afterCallAt (S : Ty) (g : Sig) (θ : Subst) (c : Int) (x : Var) : Ty :=
     facts := g.post.subst ρ :: S.facts
     flags := none
     certs := S.certs
-    slots := S.slots.filter (fun p => decide (c ≤ p.1)) }
+    slots := S.slots.filter (fun p => decide (c ≤ p.1))
+    slots4 := S.slots4.filter (fun p => decide (c ≤ p.1)) }
 
 /-- `afterCallAt` with the variables after the type's. -/
 def afterCall (S : Ty) (g : Sig) (θ : Subst) (c : Int) : Ty := afterCallAt S g θ c (f.freshAt S)
@@ -975,11 +1052,13 @@ def structOk : Bool :=
   f.protectedVars.Nodup &&
   (f.protectedVars.all (· < f.fresh)) &&
   (f.sig.outVars.all fun y => !f.protectedVars.contains y) &&
-  (f.loops.all fun L => L.head ≤ L.last && L.last < f.size &&
+  (f.tau.isEmpty || (f.tau.length == f.size && (List.range f.size).all f.tau.contains)) &&
+  (f.loops.all fun L => f.pos L.head ≤ f.pos L.last && L.head < f.size && L.last < f.size &&
      L.vars.all (fun x => x < f.fresh && !f.protectedVars.contains x) &&
      L.meas.vars.all (· < f.fresh)) &&
-  -- loops in the order of their heads, each apart from or inside the ones before it
-  decide (f.loops.Pairwise fun K L => K.head < L.head ∧ (K.last < L.head ∨ L.last ≤ K.last)) &&
+  -- loops in the order of their heads (in τ), each apart from or inside the ones before it
+  decide (f.loops.Pairwise fun K L => f.pos K.head < f.pos L.head ∧
+    (f.pos K.last < f.pos L.head ∨ f.pos L.last ≤ f.pos K.last)) &&
   decide (f.entry.toNat % 4 = 0) && decide (4 * f.size < 2 ^ 64)
 
 /-- The whole function. -/

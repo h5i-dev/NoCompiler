@@ -482,6 +482,101 @@ Rust:
   - 残り: 4 バイトのスロット (-O0 の int 局所変数、`str w`/`ldr w`/`ldrsw` のスタック)。
   - 合計: 受理 51、拒否 60。
 
+- 2026-12-01: **4 バイトのスタックスロット** (Lean と Rust、383a8c1 まで)。
+  - Lean: `Ty.slots4` (sp₀ + c の 4 バイト語は e を 2^32 で割った余り)、`Holds.slots4` (`read32` で述べる)。
+    規則: `str w`/`stur w`/`str wzr` がスタックの既知の位置なら slots4 に (`slots4After`、重なるものは 8 バイトも
+    4 バイトも落とす)、`ldr w` はそのスロットから `write32` (0 ≤ x < 2^32、x ≡ e)、`ldrsw` は `srepT 2^32`
+    (符号つき代表)。stp、呼び出し (sp より上は残る)、注釈の引き継ぎ、辺の部分型 (2^32 を法とする entail)、
+    辺の具体化に slots4 を足した。補題: `read32_congr`、`read32_write32`、`slot4_byte`、`read32_pair_apart`。
+  - Rust: `Ty.slots4`、`slots4_after`、`ldr w`/`ldrsw` の当たり、注釈 `[sp + c, 4]: τ`。書き出しに `slots4`。
+  - 書き出しの kernel 検査を点ごとの定理に分けた (`chk_f_s`、`chk_f_k`、`Fn.check_of_parts_n` でまとめる。
+    `--certs` と同じ形)。理由: 関数全体の `decide +kernel` は 1 宣言でメモリを使い切る。o0_sum は 5.1 GB → 2.5 GB。
+  - o0_isum (-O0 の int ループ) は点 14 (`ldr w9, [x8, x9, lsl #2]` の境界: ldrsw の代表、cset の選言、
+    tbnz の事実) の探索だけで 10.5 GB / 50 秒。`--certs` なら全体で 1.0 GB / 13.5 秒。コーパス試験ではファイルに
+    `#! prove certs` と書いたものを `--certs` で証明する (a64_lean.rs)。探索の重さの改善 (Rust の `forget` で
+    選言の事実を落とす等) は 4 章に。
+  - コーパス o0_isum、拒否 neg_o0_isum_short。合計: 受理 52、拒否 61。
+
+- 2026-12-02: **musl の AArch64 試行 (補足 1、途中)** (825f3d0, 9cbcd24, 28f910b。push 済み)。
+  - 指示 (2026-12-02): 機能ごとにコミットして `git push origin support-arm` する (それまでの「push しない」を変更)。
+  - 素材: musl 1.2.5 を musl.libc.org から取得 (tarball sha256 a9a118bb…、RISC-V の木の pin 19c09ff0… と一致を確認)。
+    `/mnt/scratch` はこのホストに無いので既定の置き場は `/tmp/musl/musl-1.2.5` (`MUSL_SRC` で変更可)。AArch64 の木の
+    pin は `scripts/musl-trial-a64/musl-tree.sha256`。
+  - フラグ: `--target=aarch64-linux-musl -mgeneral-regs-only -fno-pic -fno-jump-tables -O2 …` (残りは RISC-V と同じ)。
+    `-mgeneral-regs-only` の理由: RISC-V の rv64im に F/D/V が無いのと同じ条件にする (A-11 SIMD は未)。関数表は
+    RISC-V の functions.txt から `-mllvm` の変種 (RISC-V 固有) を除いた 31 件。musl の `src/string/aarch64/*.S` は使わず C を検査。
+  - 道具: `build.sh` (pin を確かめて .o/.dis/.text)、`skeleton.py` (objdump から再アセンブル可能な .s、各行に
+    `// off: 符号`、`bl`/`b` の再配置は記号に、静的データ節は中身ごと複写してラベルを付ける)、`verify.sh` (注釈つき .s =
+    骨組み + .ann、バイト・再配置・データの一致)、`prove.sh` (受理関数を 12G の scope で 1 つずつ証明、時間とピーク。
+    `extern` の呼び出し先の .s も一緒にリンクする)。注釈の差し込みは RISC-V の `annotate.py` をそのまま使う。
+  - 予測は「コンパイル済みコードを読んだ後、検査器を走らせる前」に .ann に書いた (RISC-V は「コンパイル前」。
+    今回はコンパイルを先にしてしまったので、その順序を明記)。
+  - 結果 (expected.tsv): 受理 18 (labs, memcmp, bcmp, __memrchr, strnlen, swab, bzero, wmemcmp, wmemchr, strncpy,
+    strncmp, ffsl, div, memchr, l64a, __towrite, wmemcpy, wmemset)、拒否 11、契約 2 (malloc/free)。
+    コミット 28f910b のメッセージの「19」は誤りで 18 が正しい (push 済みなので書き換えない)。
+  - 試行で見つけて直したもの:
+    1. ldp/stp が frame の中だけだった → **規則を追加**: x/w レジスタの組を、保持する能力の中の 2 回のアクセスとして扱う
+       (Lean `pairMemSuccs`、`Sound/PairMem.lean`、監査 `TypedTests/A64AuditPair.lean`、コーパス o1_pair、
+       neg_pair_short)。これで __towrite、wmemcpy、wmemset が受理 (RISC-V でも受理)。命令クラス単位の規則で、clang の
+       -O1/-O2 の例 (o1_pair は -O1/-O2 同一) で確かめた。
+    2. AArch64 の注釈 (inv/join) が `@sym` を見られなかった → 署名と同じくデータ記号の変数をスコープに入れた (l64a)。
+    3. 本体の無いファイル (malloc/free の契約だけ) は対象 ISA が決まらない → `#! target aarch64` 行。
+    4. 画像に無い外部呼び出し先があると壊れた Lean を書き出していた → `--prove` の前に「画像に無い」と報告して止める。
+  - RISC-V との違い: memchr と l64a は AArch64 で受理 (RISC-V は拒否)。memchr は clang が 8 回の整列ループを展開し
+    (S2 の違反が無い)、`n &&` が cset/cbz になり (cset の規則が場合分けを保つ)、語のロードに整列が要らないため。
+    l64a は `lsr w` の規則があるため (RISC-V は srliw の規則が無い)。strncmp は RISC-V では `-jump-is-expensive=false`
+    の変種でだけ受理、AArch64 は既定で受理 (subs + cset hs + cbz)。_Exit は svc が範囲外で拒否 (RISC-V は ecall を受理)。
+  - 不足規則 (拒否の理由): svc (A-12)、orr の互いに素なビット (memset 0x90)、eor による整列の比較 (memccpy、memmove、
+    stpncpy)、S2 (後ろ向き分岐が戻りブロック等に入る: memcpy、memccpy、memmove、stpncpy、fwrite、bsearch)、
+    レジスタ経由の呼び出し (__fwritex、bsearch)、strchr の契約 (a64l)、NUL 終端 (strlen)。
+  - 計測 (`prove.sh`、12G scope、探索モード): 小さい関数は 0.5〜4 秒 / 0.6〜0.8 GB。strncmp 23 秒 / 3.5 GB、
+    l64a 81 秒 / 12.1 GB (上限ぎりぎり)、memchr は探索で OOM。`--certs`: strncmp 5.5 秒 / 0.8 GB、l64a 9.6 秒 /
+    1.7 GB。memchr は証明書の記録は終わるが、kernel 検査のファイル (117 定理) が 12G を超えて落ちる。点ごとに分けた
+    計測: 点 0〜28 で 42 秒 / 2.0 GB、点 29〜57 で 101 秒 / 3.8 GB (続きを計測中)。
+    続き: 点 72 (0x120 `cbz x9` → join 0x140) と点 79 (0x13c `b` → join 0x148) は 1 点だけで 12G を超える
+    (他の点は 1.5〜3.7 GB)。記録の型に 8 段の展開ぶんの事実 (使い終わった変数の事実を含めて 58 個) が残り、join の
+    選言を entail する証明書の検査が重い。原因は Rust の `forget` が共有変数 (c、s、n) を通して事実をつなぐため、
+    死んだ変数の事実も残ること。対策は 4 章 (事実の削減を強める)。
+    他の受理 17 関数は `--certs` で全部 Lean の証明が通った (各 1〜10 秒、0.6〜1.7 GB、表は docs/typed/musl-trial-a64.md)。
+
+- 2026-12-02: **信頼基盤の独立レビュー (.kiro/review-a64-trusted-base.md) の型検査側の指摘を修正**。
+  指示: 信頼基盤の変更は最小にして理由を書く。
+  - M3 (外部呼び出し先の領域): export.rs が記号サイズ不明のとき `[(a, 4)]` にしていた。領域が実際より短いと
+    `Lib.Ok` が偽 (戻る前に領域を出る) になり、`hE` を仮定する定理が空虚に真になる。サイズ不明 (または 0) の外部は
+    `program_order` で使えないものとし、その呼び出し元の定理は書かない。`--prove` は「サイズ不明」と報告して止める。
+    trust.md に「各エントリの領域は呼び出し先のコード範囲そのものでなければならない」と書いた。
+  - M4 (コード像とメモリ): `Step` は像 `c` から命令を取り、メモリからは取らない。呼び出し元がテキストに重なる書き込み
+    範囲を貸すと、結果は古い命令を述べる。RISC-V の `Protected` に当たる `A64.Protected c P` (P で書ける byte は
+    像に無い) を `VerifiedImg`/`VerifiedImgF`/`VerifiedImgFP` の仮定に足した。理由: Entry にも Mapped にも `c` が無く、
+    VerifiedImg* は `c` を持つので、そこが最小の変更。証明ではまだ使わない (呼び出し先の分は `P_g ≤ P_f` から
+    導く: `CalleeRun.reach`/`reachP`、`call_sound`、`tail_sound`、`point_sound` に引数を通した)。`Code.Loaded` 相当は未。
+  - m1: Machine.lean 冒頭のコメントが ldp/stp を範囲外としていた。直した。
+  - m2/m3: Spec.lean 冒頭と trust.md に環境の前提 (単一スレッド、シグナルなし、他の書き手なし: エントリ sp 基準の
+    スタックと frame の前提) と「Linux AAPCS64 (x18 は一時レジスタ。Android/Fuchsia/Windows/Darwin では対象外)」。
+  - m4: trust.md の「partial に意味がない」を RISC-V に限定。
+  - m5: SVC は step を持たないので Done に exit の分岐が無いことを trust.md に。`A64.exec` の SVC ハンドラを `id` から
+    上流の fail-closed な `noSyscalls` に (理由: profile に SVC が入っても黙って続かない。今は到達しない)。
+  - equiv 側の指摘 (M1, M2, m6, m7) は equiv ワーカーの担当なので触っていない。Machine.lean/Spec.lean は equiv-wt と
+    共有なので、この変更はマージ時に向こうの証明 (VerifiedImg の引数) に影響する。
+
+- 2026-12-02: **musl 試行の続き: 自然ループ、mvn、死んだ経路** (8758073, b169ac0 ほか)。
+  - 自然ループ (RISC-V の I36 を AArch64 に): Lean は記録の順序 τ (`Fn.tau`) を持ち、ループは τ の区間、後ろ向き辺は
+    τ で上がらない辺、ランクは τ の位置 (`Fn.pos`、`pos_lt`)。τ が空なら番地順で従来どおり。Rust は支配関係で後ろ向き辺、
+    後ろ向き辺を除いたグラフの非巡回性、自然ループ、RISC-V の `tau_region` と同じ τ。既定を自然ループにした
+    (RISC-V と同じ)。`--loops interval` で番地の区間。理由: musl の 6 関数が clang の配置 (戻りブロックへの後ろ向き分岐) で
+    S2 に落ちていた。監査 A64AuditTau (番地順と重複した τ を拒否)、コーパス o2_bs (頭が本体の後ろ)、neg_bs_measure。
+  - `mvn` (orn xd, xzr, xm): −1 − e (Lean `valInfo`、`hasInt_not`)。bsearch と bs で要った。
+  - 矛盾した型の入る join: 8 段の展開で「全部整列していない」経路は矛盾 (s + i mod 8 が全剰余を覆う)。その経路のストアは
+    スタックと区別できずスロットを落とし、join でスロット (保存レジスタ) が消えていた。Rust の join と継承は矛盾した入力を
+    無視し、Lean の `edgeOk` は型が偽を entail する辺を通す (`edgeOk0 || ent S .ff`、健全性は Holds から False)。
+    最初は辺そのものを落とした (行き先に型なし) が、ランダムな Rust/Lean 一致テストで、Lean の探索が反駁できない矛盾
+    (定数同士の cmp を 2^64 の代表で表したもの) を Rust が見つけて食い違ったので、辺は残して join だけ無視にした。
+  - ループ内のストアでスロットを継承する条件を緩めた: sp 以外のレジスタ経由のストアは能力へのものとみなす (スタックに
+    当たれば後ろ向き辺の検査で落ちる)。`--states` にスロットを表示。
+  - 結果: __stpncpy が受理 (RISC-V は拒否。AArch64 は整列不要なので eor の整列判定に規則が要らない)、Lean の証明は
+    `--certs` で 400 秒 / 12.1 GB。bsearch と fwrite は間接呼び出し (call-sig) まで進んだ。memchr は死んだ経路の検査が
+    重く 12G を超える (辺を落とす版では 239 秒 / 8.3 GB で通っていた)。受理 19。
+
 ### 3.0 監査メモ (`.kiro/arm-audit-vs-riscv.md`) の事実確認 (2026-12-01)
 
 サイズ (A64 2535 行, Core 223, Typed 14840, Rel 10203, Rust a64 2494, check.rs 1040 対 4134) は正しい。誤り・古い項目:
@@ -515,7 +610,7 @@ example 名や sum 固有の定数は無い。ただし命令の形が狭く、s
   - `--certs` の事実の削減 (済)。
   - 候補 (A の範囲外だが -O1 で効く): `csel`/`csinc` の精密化 (条件の事実で選ぶ値を場合分け)。
 - (2) A-6 ストア (済)、A-7 フレーム (済、残りは 3.0 の A-7 の項)、A-8 呼び出し (`bl` と末尾呼び出しは済、6fc3cea)。
-  A-8 の partial と take/give (トークンなし) も済。A-9 入れ子ループ、A-10 間接分岐も済。-O0 のループのうち inv のスロット構文と cset/csel は済。**次: 4 バイトスロット** (再開はここから)。
+  A-8 の partial と take/give (トークンなし) も済。A-9 入れ子ループ、A-10 間接分岐も済。-O0 のループ (inv のスロット構文、cset/csel、4 バイトスロット) は済。**次: 等価性 (設計 9)** — ただし別ワーカー (equiv) が担当している様子 (ユーザーの 2026-12-01 の連絡)。こちらは実規模の試行 (補足 1) と --certs のスケールへ進む。**musl の AArch64 試行は途中 (3 章 2026-12-02)。再開はここから: memchr の --certs の kernel 検査が 12G を超える原因の点を特定して分割 (ファイルを点ごとに分けて別プロセスで検査する等)、残りの受理関数の計測を RISC-V の表と並べる、docs に試行の記録、その後 fiat/TFLM。** 以後、機能ごとにコミットして push。
   注意: lake build / lean / cargo test は `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0` で包む。
   - A-8 の設計 (2026-12-01 に決めた。理由つき):
     1. 呼び出し先の保証の形: RISC-V の `VerifiedImg.call` は `Reach.frame` (どの Step も書き込み許可外のメモリを
@@ -591,7 +686,7 @@ example 名や sum 固有の定数は無い。ただし命令の形が狭く、s
 | A-4 tbz/tbnz、cbz の 32 ビット、adds/cmn 後の条件 | 済 | aca0ac3 |
 | A-5 adrp の静的データ | 済 | 175c661 |
 | A-6 ストア | 済 (制限つき) | 4e8cc01。能力にフィールドがある関数のストアは拒否。`stp` は A-7 |
-| A-7 フレーム | 済 (4 バイトスロットは未) | sp、スタック、スロット、stp/ldp、inv のスロット型、cset/csel |
+| A-7 フレーム | 済 | sp、スタック、スロット、stp/ldp、inv のスロット型、cset/csel |
 | A-8 呼び出し | 済 (トークンつき take/give は未) | 08dd361, 6fc3cea, bb121d1 ほか。`bl`、末尾呼び出し、Prog の定理、外部呼び出し先 (`Lib.Ok`)、partial、トークンなしの take/give |
 | A-9 入れ子ループ | 済 | Core.Rank をリストのランクに一般化 |
 | A-10 間接分岐 | 済 (RISC-V と同じ範囲) | 946b680。`blr` は候補の分かるもの、`br`/ジャンプ表は範囲外 |
@@ -610,8 +705,8 @@ example 名や sum 固有の定数は無い。ただし命令の形が狭く、s
 | E-23 コーパス | 進行中 | 受理 42、拒否 48。store/static/ro/frame/call は追加済。recursion/computed_jump/uaf/syscall/align は未 |
 | E-24 Lean の監査テスト | 一部 | A64Audit (4 変種)、A64AuditCall (6)、A64AuditTail (2) |
 | E-25 例 | 一部 | examples/typed/a64/set.s と src |
-| E-26 musl の AArch64 試行 | 未 | 補足 (1) として等価性の後 |
-| 補足 1 実規模試行 | 未 | 等価性の後 |
+| E-26 musl の AArch64 試行 | 進行中 | 31 関数、受理 18 (28f910b)。計測の残りあり |
+| 補足 1 実規模試行 | 進行中 | musl-a64 (E-26)。fiat/TFLM は未 |
 | 補足 2 実行の保険 | 一部 | A64Audit.lean。実行器は決定 (3.5)、exec 版と差分検査は未 |
 | 補足 3 Rust/Lean 一致 | 一部 | `cmp w…` の差を解消、生成入力の一致テスト (値の規則)。拒否理由の一致と、メモリ・分岐を含む生成は未 |
 | 補足 4 スケール | ほぼ済 | 事実の削減 98fc566。musl 級の計測は補足 1 と一緒 |
@@ -656,4 +751,5 @@ example 名や sum 固有の定数は無い。ただし命令の形が狭く、s
     トークンの不変条件、呼び出し後の能力の追加・削除 (RISC-V の CallCaps/CallTok/CallUnits/CallFresh に相当)。
   - RISC-V の `Reach`/`Exec`/`Spec` を `Core` に載せ替える (既存証明 13k 行に触るので別ブランチ/段階的に)。
   - 等価性 (`Rel/`): original/optimized の AArch64 バイナリ間 (設計 9)。記号実行 1 命令分を ISA ごとに分ける。
-  - `--certs` (証明書の表) の AArch64 版: 大きな関数で kernel の探索を避ける。今のコーパスは 1 関数 2〜4 秒。
+  - `--certs` (証明書の表) の AArch64 版: 済。探索モードの kernel 検査は -O0 の重い点 (o0_isum の点 14: 10.5 GB)
+    があるので、大きい関数は --certs を勧める。探索の軽量化 (forget で選言を落とす) は未。

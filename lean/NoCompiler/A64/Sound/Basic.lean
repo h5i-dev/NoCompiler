@@ -67,6 +67,10 @@ structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop 
   /-- The stack slots: inside the stack region, the word there has the slot's type. -/
   slots : ∀ p ∈ S.slots, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
     HasInt ι (s.mem.read64 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2
+  /-- The 4-byte slots: inside the stack region, the word there is the slot's type modulo 2^32. -/
+  slots4 : ∀ p ∈ S.slots4, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 4 ≤ 0 ∧
+    ((s.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
+      p.2.eval ι % 2 ^ 32
   run : s.status = .Running
 
 /-- The capabilities are valid on entry. -/
@@ -179,16 +183,33 @@ theorem entryCaps_params {f : Fn} (h : f.sigOk = true) :
 theorem structOk_spec {f : Fn} (h : f.structOk = true) :
     f.sigOk = true ∧ f.regVar.map (·.1) = keptRegs ∧ f.protectedVars.Nodup ∧
     (∀ x ∈ f.protectedVars, x < f.fresh) ∧ (∀ y ∈ f.sig.outVars, y ∉ f.protectedVars) ∧
-    (∀ L ∈ f.loops, L.head ≤ L.last ∧ L.last < f.size ∧ ∀ x ∈ L.meas.vars, x < f.fresh) ∧
-    f.loops.Pairwise (fun K L => K.head < L.head ∧ (K.last < L.head ∨ L.last ≤ K.last)) ∧
+    (∀ L ∈ f.loops, f.pos L.head ≤ f.pos L.last ∧ L.last < f.size ∧ ∀ x ∈ L.meas.vars, x < f.fresh) ∧
+    f.loops.Pairwise (fun K L => f.pos K.head < f.pos L.head ∧
+      (f.pos K.last < f.pos L.head ∨ f.pos L.last ≤ f.pos K.last)) ∧
     f.entry.toNat % 4 = 0 ∧ 4 * f.size < 2 ^ 64 := by
   unfold Fn.structOk at h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true,
     List.contains_iff_mem, Bool.not_eq_true', and_assoc] at h
-  obtain ⟨hs, hr, hn, hp, ho, hl, hpw, he, hsz⟩ := h
+  obtain ⟨hs, hr, hn, hp, ho, -, hl, hpw, he, hsz⟩ := h
   refine ⟨hs, hr, by simpa using hn, hp, fun y hy => by simpa using ho y hy, fun L hL => ?_, hpw, he, hsz⟩
   have := hl L hL
-  exact ⟨this.1, this.2.1, this.2.2.2⟩
+  exact ⟨this.1, this.2.2.1, this.2.2.2.2⟩
+
+/-- A point's position in τ is a position: τ is empty or a permutation of the points. -/
+theorem pos_lt {f : Fn} (h : f.structOk = true) {k : Nat} (hk : k < f.size) : f.pos k < f.size := by
+  unfold Fn.structOk at h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true,
+    List.contains_iff_mem, Bool.not_eq_true', and_assoc] at h
+  obtain ⟨-, -, -, -, -, ht, -⟩ := h
+  unfold Fn.pos
+  split
+  · exact hk
+  · rename_i hne
+    simp only [Bool.or_eq_true, List.isEmpty_iff, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+      List.mem_range, List.contains_iff_mem] at ht
+    rcases ht with ht | ⟨hl, hall⟩
+    · exact absurd ht hne
+    · rw [← hl]; exact List.idxOf_lt_length_of_mem (hall k hk)
 
 /-- The capabilities mention only parameters. -/
 theorem capVars_params {f : Fn} (h : f.sigOk = true) :
@@ -238,6 +259,10 @@ theorem Ty.le_maxVar_slot {S : Ty} {p : Int × IExpr} (hp : p ∈ S.slots) :
     p.2.maxVar ≤ S.maxVar := by
   unfold Ty.maxVar; have := foldr_max_le' (fun p : Int × IExpr => p.2.maxVar) hp; omega
 
+theorem Ty.le_maxVar_slot4 {S : Ty} {p : Int × IExpr} (hp : p ∈ S.slots4) :
+    p.2.maxVar ≤ S.maxVar := by
+  unfold Ty.maxVar; have := foldr_max_le' (fun p : Int × IExpr => p.2.maxVar) hp; omega
+
 theorem Ty.le_maxVar_flags {S : Ty} {fl : Flags} (h : S.flags = some fl) :
     fl.a.maxVar ≤ S.maxVar ∧ fl.b.maxVar ≤ S.maxVar := by
   unfold Ty.maxVar; simp only [h, Ty.flagsMaxVar]; omega
@@ -266,7 +291,9 @@ theorem Holds.fresh {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} (h 
   refine ⟨fun p hp' => (h.regs p hp').of_eq (hle _ (Ty.le_maxVar_reg hp')),
     fun p hp' => ?_, ?_, fun y hy => ?_, h.mem, h.vregs,
     fun p hp' => ⟨(h.slots p hp').1, (h.slots p hp').2.1,
-      (h.slots p hp').2.2.of_eq (hle _ (Ty.le_maxVar_slot hp'))⟩, h.run⟩
+      (h.slots p hp').2.2.of_eq (hle _ (Ty.le_maxVar_slot hp'))⟩,
+    fun p hp' => ⟨(h.slots4 p hp').1, (h.slots4 p hp').2.1,
+      by rw [(h.slots4 p hp').2.2, hle _ (Ty.le_maxVar_slot4 hp')]⟩, h.run⟩
   · exact (Constr.holds_congr (fun y hy => by
       have := Ty.le_maxVar_fact hp'
       have : y ≠ x := by omega
@@ -296,7 +323,7 @@ theorem Holds.setReg {f : Fn} {E : Env} {S : Ty} {s s' : Arm64.State} {ι : Val}
     (hm : s'.mem = s.mem) (hvr : s'.vregs = s.vregs)
     (hrun : s'.status = .Running) : Holds f E (S.setReg q e) s' ι := by
   refine ⟨fun p hp => ?_, h.facts, hfl, h.prot, hm ▸ h.mem, by rw [hvr]; exact h.vregs, by rw [hm]; exact h.slots,
-    hrun⟩
+    by rw [hm]; exact h.slots4, hrun⟩
   simp only [Ty.setReg, List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq] at hp
   rcases hp with rfl | ⟨hp, hne⟩
   · exact hv
@@ -308,12 +335,12 @@ theorem Holds.addFacts {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
   ⟨h.regs, fun p hm => by
     rcases List.mem_append.1 hm with hm | hm
     · exact hp p hm
-    · exact h.facts p hm, h.flags, h.prot, h.mem, h.vregs, h.slots, h.run⟩
+    · exact h.facts p hm, h.flags, h.prot, h.mem, h.vregs, h.slots, h.slots4, h.run⟩
 
 theorem Holds.setFlags {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {fl : Option Flags} (hf : FlagsOk ι fl s) :
     Holds f E { S with flags := fl } s ι :=
-  ⟨h.regs, h.facts, hf, h.prot, h.mem, h.vregs, h.slots, h.run⟩
+  ⟨h.regs, h.facts, hf, h.prot, h.mem, h.vregs, h.slots, h.slots4, h.run⟩
 
 /-! ### Subtyping and edges -/
 
@@ -340,9 +367,9 @@ theorem sub_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     Holds f E S' s (IExpr.upd ι θ) := by
   unfold Fn.sub at hsub
   simp only [Bool.and_eq_true, List.all_eq_true] at hsub
-  obtain ⟨⟨⟨hf, hr⟩, hfl⟩, hsl⟩ := hsub
+  obtain ⟨⟨⟨⟨hf, hr⟩, hfl⟩, hsl⟩, hsl4⟩ := hsub
   refine ⟨fun p hp => ?_, fun p hp => ?_, flagsSub_sound hs hE h hfl, fun x hx => ?_,
-    h.mem, h.vregs, fun p hp => ?_, h.run⟩
+    h.mem, h.vregs, fun p hp => ?_, fun p hp => ?_, h.run⟩
   · have := hr p hp
     split at this
     · rename_i e he
@@ -358,9 +385,22 @@ theorem sub_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
       obtain ⟨h1, h2, hv⟩ := h.slots _ (lookup_mem he)
       exact ⟨h1, h2, hv.congr' (by have := h.entEqMod hs hE this; simpa using this)⟩
     · cases this
+  · have := hsl4 p hp
+    split at this
+    · rename_i e he
+      obtain ⟨h1, h2, hv⟩ := h.slots4 _ (lookup_mem he)
+      have hd := h.ent hs hE this
+      refine ⟨h1, h2, ?_⟩
+      have hd' : (e.eval ι - p.2.eval (IExpr.upd ι θ)) % 4294967296 = 0 := by
+        simpa [Constr.holds, Constr.eval] using hd
+      simp only at hv
+      rw [hv]
+      omega
+    · cases this
 
 /-- The loops as `Core.Span`s, for the rank. -/
-def Fn.spans (f : Fn) : List (Core.Span Val) := f.loops.map fun L => ⟨L.head, L.last, L.meas.eval⟩
+def Fn.spans (f : Fn) : List (Core.Span Val) :=
+  f.loops.map fun L => ⟨f.pos L.head, f.pos L.last, L.meas.eval⟩
 
 theorem loopAt_some {f : Fn} {k : Nat} {L : Loop} (h : f.loopAt k = some L) : L ∈ f.loops ∧ L.head = k := by
   unfold Fn.loopAt at h
@@ -374,11 +414,19 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {k : Option Nat} {k' : Nat}
     {θ : Subst} (he : f.edgeOk k S S' k' θ = true) :
     k' < f.size ∧ Holds f E S' s (IExpr.upd ι θ) ∧
-    (∀ k₀, k = some k₀ → ∀ K ∈ f.spans, K.Inside k₀ → K.Inside k' → (k₀ < k' ∨ K.head ≠ k') →
-      K.meas (IExpr.upd ι θ) = K.meas ι) ∧
-    (f.sig.isPartial = false → ∀ k₀, k = some k₀ → k' ≤ k₀ → ∃ K ∈ f.spans, K.head = k' ∧
-      K.Inside k₀ ∧ 0 ≤ K.meas ι ∧ K.meas (IExpr.upd ι θ) < K.meas ι) := by
+    (∀ k₀, k = some k₀ → ∀ K ∈ f.spans, K.Inside (f.pos k₀) → K.Inside (f.pos k') →
+      (f.pos k₀ < f.pos k' ∨ K.head ≠ f.pos k') → K.meas (IExpr.upd ι θ) = K.meas ι) ∧
+    (f.sig.isPartial = false → ∀ k₀, k = some k₀ → f.pos k' ≤ f.pos k₀ → ∃ K ∈ f.spans,
+      K.head = f.pos k' ∧ K.Inside (f.pos k₀) ∧ 0 ≤ K.meas ι ∧ K.meas (IExpr.upd ι θ) < K.meas ι) := by
   unfold Fn.edgeOk at he
+  simp only [Bool.or_eq_true] at he
+  rcases he with he | he
+  rotate_left
+  · -- a contradictory type: no state has it
+    simp only [Bool.and_eq_true] at he
+    have := h.ent hs hE he.2
+    simp [Constr.holds, Constr.eval] at this
+  unfold Fn.edgeOk0 at he
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at he
   obtain ⟨⟨⟨hk', hθ⟩, hsub⟩, hback⟩ := he
   have hθp : ∀ p ∈ θ, p.1 ∉ f.protectedVars := fun p hp => by
@@ -396,18 +444,18 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     have := (hθ p hp)
     simp only [Bool.and_eq_true, List.all_eq_true] at this
     have h2 := this.2 L hL
-    have hik : inLoop L k₀ = true := by simp [inLoop]; omega
-    have hik' : inLoop L k' = true := by simp [inLoop]; omega
-    have hnb : (decide (k' ≤ k₀) && L.head == k') = false := by
+    have hik : f.inLoop L k₀ = true := by simp [Fn.inLoop]; omega
+    have hik' : f.inLoop L k' = true := by simp [Fn.inLoop]; omega
+    have hnb : (decide (f.pos k' ≤ f.pos k₀) && L.head == k') = false := by
       rcases hlt with hlt | hlt
       · simp; omega
-      · simp; intro _; exact hlt
+      · simp; intro _ e; exact hlt (by rw [e])
     simp only [hnb, hik, hik', Bool.not_false, Bool.and_self, Bool.not_true,
       Bool.false_or, Bool.not_eq_true'] at h2
     have hc := List.contains_iff_mem.2 (e ▸ hx)
     rw [h2] at hc; cases hc
   · subst hk₀
-    have hb : decide (k' ≤ k₀) = true := by simpa using hle
+    have hb : decide (f.pos k' ≤ f.pos k₀) = true := by simpa using hle
     simp only [hb, hpp, Bool.not_false, Bool.and_true, Bool.and_self, and_self, ↓reduceIte,
       Bool.true_and] at hback
     split at hback
@@ -420,8 +468,9 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
       have hlt' := h.ent hs hE hlt
       simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq, IExpr.eval_lit,
         IExpr.eval_add, IExpr.eval_subst] at h0' hlt'
-      simp only [inLoop, Bool.and_eq_true, decide_eq_true_eq] at hin
-      exact ⟨⟨L.head, L.last, L.meas.eval⟩, List.mem_map.2 ⟨L, hLm, rfl⟩, hLh, hin, h0', by
+      simp only [Fn.inLoop, Bool.and_eq_true, decide_eq_true_eq] at hin
+      exact ⟨⟨f.pos L.head, f.pos L.last, L.meas.eval⟩, List.mem_map.2 ⟨L, hLm, rfl⟩,
+        by rw [hLh], hin, h0', by
         simp only; omega⟩
     · cases hback
 
