@@ -219,13 +219,19 @@ def provesCases (dec : Path → Tm → Option Bool) : Nat → Path → List (Lis
 
 def disjP (dec : Path → Tm → Option Bool) (P : Path) (a : Tm) (ow : Nat) (b : Tm) (w : Nat) : Bool :=
   decide (w < 2 ^ 64) && decide (ow < 2 ^ 64) &&
-    (dec P (norm (disjT a b ow w)) == some true || provesCases dec 3 P (disjLits a b ow w))
+    -- literal by literal first: small queries (the one query for the whole condition has a
+    -- branch per combination of the cases, and its refutation is what the kernel checks)
+    (provesCases dec 3 P (disjLits a b ow w) || dec P (norm (disjT a b ow w)) == some true)
 
 /-- A load through stores the path shows it misses (the address distance need not be constant). -/
 def resolveP (dec : Path → Tm → Option Bool) (P : Path) (op : LdOp) : Tm → Tm → Tm
   | .st w m b v, a =>
     match ((lin a).sub (lin b)).const? with
-    | some _ => nf (.ld op (.st w m b v) a)
+    | some k =>
+      -- a store at a constant distance the load misses: on to the stores below it (an `-O0`
+      -- stack slot read past the buffer stores that follow the slot's own)
+      if w ≤ k.toNat ∧ k.toNat + op.width ≤ 2 ^ 64 then resolveP dec P op m a
+      else nf (.ld op (.st w m b v) a)
     | none => if disjP dec P a op.width b w then resolveP dec P op m a else nf (.ld op (.st w m b v) a)
   | m, a => nf (.ld op m a)
 

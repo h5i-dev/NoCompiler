@@ -397,9 +397,22 @@ def shrinkRef (L : List (Tm × Bool)) : List (Tm × Bool) := Id.run do
     if refutes K' then K := K'
   return K
 
+/-- The refuted literal lists without the ones another refutes (a table entry is used for any
+    query whose literals include its own, `refutesV`): the smallest first, each kept only if no
+    kept one is among its literals. Untrusted, like the table. -/
+def subsumeRefs (ls : List (List (Tm × Bool))) : List (List (Tm × Bool)) :=
+  let sorted := (ls.toArray.qsort (fun a b => a.length < b.length)).toList
+  let kept := sorted.foldl (fun kept L => if kept.any (fun K => K.all (L.contains ·)) then kept
+    else kept ++ [L]) []
+  -- each entry's rarest literals first: an entry is matched by `e.1.all (L.contains ·)`, so
+  -- one that does not apply fails at its first literal instead of after comparing the
+  -- literals every entry shares (the entry facts, large terms)
+  let count := fun (q : Tm × Bool) => (kept.filter (·.contains q)).length
+  kept.map fun L => (L.toArray.qsort (fun a b => count a < count b)).toList
+
 /-- The certificate with the refutations it needs, so the kernel searches nothing. -/
 def withTable (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) : Cert :=
-  let ls := ((refutations cL DL eL cR DR eR X).2.map shrinkRef).eraseDups
+  let ls := subsumeRefs ((refutations cL DL eL cR DR eR X).2.map shrinkRef)
   -- each certificate cut down to the steps its contradiction uses (`pruneCerts`, kept only if
   -- the query still checks): the kernel replays a step in time linear in the steps before it
   { X with table := ls.filterMap (fun L =>

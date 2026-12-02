@@ -314,6 +314,7 @@ theorem disjP_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P
   obtain ⟨⟨hw, how⟩, hd⟩ := h
   have hconj : ∃ conj ∈ disjLits a b ow w, ∀ l ∈ conj, l.B ρ = true := by
     rcases Bool.or_eq_true_iff.1 hd with hd | hd
+    · exact provesCases_sound hdec _ _ _ hd hP
     · have hb := hdec ρ P _ true (by simpa using hd) hP
       rw [norm_B] at hb
       simp only [disjT, disjLits, List.foldr_cons, List.foldr_nil, orT_B, Tm.B_blit, Bool.or_false,
@@ -321,7 +322,6 @@ theorem disjP_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P
       rcases hb with hb | hb
       · exact ⟨_, by simp [disjLits], andT_B ρ _ hb⟩
       · exact ⟨_, by simp [disjLits], andT_B ρ _ hb⟩
-    · exact provesCases_sound hdec _ _ _ hd hP
   obtain ⟨conj, hc, hs⟩ := hconj
   intro i hi
   simp only [disjLits, List.mem_cons, List.not_mem_nil, or_false] at hc
@@ -342,7 +342,19 @@ theorem resolveP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
   | .st w m b v, a => by
     unfold resolveP
     split
-    · exact nf_eval ..
+    · rename_i k hk
+      split
+      · rename_i h
+        have hab : a.W ρ = b.W ρ + BitVec.ofNat 64 k.toNat := by
+          have := LinW.const?_eval ρ hk; simp [lin_eval] at this; rw [BitVec.ofNat_toNat]; simp; bv_omega
+        rw [resolveP_eval hdec hP op m a]
+        simp only [Tm.eval, Tm.eval_M, Tm.eval_W, Tm.M_st]
+        congr 1; apply loadVal_congr; refine (readLE_writeLE_out _ _ _ _ ?_).symm
+        intro i hi; rw [hab]
+        have : b.W ρ + BitVec.ofNat 64 k.toNat + BitVec.ofNat 64 i - b.W ρ =
+          BitVec.ofNat 64 (k.toNat + i) := by apply BitVec.eq_of_toNat_eq; simp; omega
+        rw [this]; simp; omega
+      · exact nf_eval ..
     · split
       · rename_i _ hd
         rw [resolveP_eval hdec hP op m a]
