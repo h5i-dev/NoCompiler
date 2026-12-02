@@ -170,25 +170,29 @@ theorem stripWith_low (ρ : Env) {f : Tm → LinW}
   unfold stripWith
   exact key l.ts
 
-theorem low32M_eval (ρ : Env) : ∀ (n : Nat) (t : Tm),
-    ((low32M n t).eval ρ).setWidth 32 = (t.W ρ).setWidth 32
-  | n, t => by
-    unfold low32M; split
-    · rename_i m a b
-      have hs : ∀ l, ((stripWith (low32M m) l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 :=
-        stripWith_low ρ (low32M_eval ρ m)
-      have ha := hs (lin a)
-      have hb := hs (lin b)
-      rw [lin_eval, ← LinW.W_toTm] at ha hb
-      have e2 : (Tm.rop .mul (order (stripWith (low32M m) (lin a)).toTm (stripWith (low32M m) (lin b)).toTm).1
-          (order (stripWith (low32M m) (lin a)).toTm (stripWith (low32M m) (lin b)).toTm).2).W ρ =
-          (stripWith (low32M m) (lin a)).toTm.W ρ * (stripWith (low32M m) (lin b)).toTm.W ρ :=
-        order_cases (P := fun x y => (Tm.rop .mul x y).W ρ =
-            (stripWith (low32M m) (lin a)).toTm.W ρ * (stripWith (low32M m) (lin b)).toTm.W ρ)
-          (by simp [Tm.W_rop, evalR]) (by simp [Tm.W_rop, evalR, BitVec.mul_comm])
-      rw [LinW.eval_atom, e2]; simp only [Tm.W_rop, evalR, sw32_mul, ha, hb]
-    · exact low32F_eval ρ _ _
-  termination_by n => n
+theorem low32X_eval (ρ : Env) (t : Tm) : ((low32X t).eval ρ).setWidth 32 = (t.W ρ).setWidth 32 := by
+  unfold low32X; split
+  · rw [lin_eval]; simp only [Tm.W_rop, Tm.W_lit, evalR]; exact (sw32_mask _).symm
+  · rw [lin_eval]; simp only [Tm.W_rop, Tm.W_lit, evalR]; rw [BitVec.and_comm]; exact (sw32_mask _).symm
+  · simp
+
+theorem low32M_eval (ρ : Env) (n : Nat) (t : Tm) :
+    ((low32M n t).eval ρ).setWidth 32 = (t.W ρ).setWidth 32 := by
+  unfold low32M; split
+  · rename_i m a b
+    have hs : ∀ l, ((stripWith low32X l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 :=
+      stripWith_low ρ (low32X_eval ρ)
+    have ha := hs (lin a)
+    have hb := hs (lin b)
+    rw [lin_eval, ← LinW.W_toTm] at ha hb
+    have e2 : (Tm.rop .mul (order (stripWith low32X (lin a)).toTm (stripWith low32X (lin b)).toTm).1
+        (order (stripWith low32X (lin a)).toTm (stripWith low32X (lin b)).toTm).2).W ρ =
+        (stripWith low32X (lin a)).toTm.W ρ * (stripWith low32X (lin b)).toTm.W ρ :=
+      order_cases (P := fun x y => (Tm.rop .mul x y).W ρ =
+          (stripWith low32X (lin a)).toTm.W ρ * (stripWith low32X (lin b)).toTm.W ρ)
+        (by simp [Tm.W_rop, evalR]) (by simp [Tm.W_rop, evalR, BitVec.mul_comm])
+    rw [LinW.eval_atom, e2]; simp only [Tm.W_rop, evalR, sw32_mul, ha, hb]
+  · exact low32F_eval ρ _ _
 
 theorem strip32M_eval (ρ : Env) (l : LinW) :
     ((strip32M l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 :=

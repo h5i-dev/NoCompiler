@@ -18,13 +18,19 @@ def okE (e : Nat) : Bool := e == 8 || e == 16 || e == 32 || e == 64
 /-- The mask of an `e`-bit lane in a word. -/
 def lmaskW (e : Nat) : Word := BitVec.ofNat 64 (2 ^ e - 1)
 
+/-- A factor's low 32 bits: a masked word's are the word's. -/
+def low32X : Tm → LinW
+  | .rop .and u (.lit 0xffffffff) => lin u
+  | .rop .and (.lit 0xffffffff) u => lin u
+  | t => .atom t
+
 /-- The low 32 bits of an atom as a linear form: `low32F`'s, and a product's from its factors'
-    low words (`n` levels down), so a 32-bit multiply-add's factors (`ldrsh w` loads, masked)
-    meet a lane product's (sign-extended loads). -/
+    with their 32-bit masks dropped, so a 32-bit multiply-add's factors (`ldrsh w` loads,
+    masked) meet a lane product's (sign-extended loads). -/
 def low32M : Nat → Tm → LinW
   | n + 1, .rop .mul a b =>
-    let a' := (stripWith (low32M n) (lin a)).toTm
-    let b' := (stripWith (low32M n) (lin b)).toTm
+    let a' := (stripWith low32X (lin a)).toTm
+    let b' := (stripWith low32X (lin b)).toTm
     .atom (.rop .mul (order a' b').1 (order a' b').2)
   | n, t => low32F n t
 

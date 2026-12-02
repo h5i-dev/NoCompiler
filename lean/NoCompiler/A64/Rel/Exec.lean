@@ -459,6 +459,49 @@ def vStoreRegs (σ : Side) (nb e : Nat) : Nat → BitVec 5 → Tm → Tm → Tm
   | k + 1, vt, ea, M =>
     vStoreRegs σ nb e k (vt + 1#5) (addK ea nb) (vStore M ea e (rdL σ vt.toNat e) (nb * 8 / e))
 
+/-! ## Lane moves (`dup`, `ins`, `umov`, `smov`) -/
+
+/-- The lane size of `simdInsDup`'s `imm5`, as upstream computes it. -/
+def insE (imm5 : BitVec 5) : Nat :=
+  if (imm5.extractLsb' 0 1) == 1#1 then 8
+  else if (imm5.extractLsb' 0 2) == 2#2 then 16
+  else if (imm5.extractLsb' 0 3) == 4#3 then 32
+  else 64
+
+/-- The lane index of `imm5`, as upstream computes it. -/
+def insIdx (imm5 : BitVec 5) (e : Nat) : Nat :=
+  if e == 8 then imm5.toNat >>> 1
+  else if e == 16 then imm5.toNat >>> 2
+  else if e == 32 then imm5.toNat >>> 3
+  else imm5.toNat >>> 4
+
+/-- The source lane index of `ins` (element), as upstream computes it. -/
+def insSrc (imm4 : BitVec 4) (e : Nat) : Nat :=
+  if e == 8 then imm4.toNat
+  else if e == 16 then imm4.toNat >>> 1
+  else if e == 32 then imm4.toNat >>> 2
+  else imm4.toNat >>> 3
+
+def vInsDup (σ : Side) (q op : Bool) (imm5 : BitVec 5) (imm4 : BitVec 4) (rn rd : BitVec 5) :
+    Option Side :=
+  if imm5.extractLsb' 0 4 = 0#4 then none else
+  let e := insE imm5
+  let k := insIdx imm5 e
+  let x := rd64 σ (Arm64.Reg.fromZRBits rn)
+  if op = false ∧ imm4 = 1#4 ∧ ¬ (e = 64 ∧ q = false) then
+    some (wrV σ rd.toNat e (lowQ q e fun _ => mskT e x))
+  else if op = false ∧ imm4 = 0#4 ∧ ¬ (e = 64 ∧ q = false) then
+    some (wrV σ rd.toNat e (lowQ q e fun _ => rdL σ rn.toNat e k))
+  else if q = true ∧ op = false ∧ imm4 = 3#4 then
+    some (wrV σ rd.toNat e fun i => if i = k then mskT e x else rdL σ rd.toNat e i)
+  else if op = false ∧ imm4 = 7#4 ∧ ((q = true ∧ e = 64) ∨ (q = false ∧ e < 64)) then
+    some (wrW σ (if q then .W64 else .W32) (Arm64.Reg.fromZRBits rd) (rdL σ rn.toNat e k))
+  else if op = false ∧ imm4 = 5#4 ∧ ((q = true ∧ e < 64) ∨ (q = false ∧ e < 32)) then
+    some (wrW σ (if q then .W64 else .W32) (Arm64.Reg.fromZRBits rd) (sxT e (rdL σ rn.toNat e k)))
+  else if q = true ∧ op = true then
+    some (wrV σ rd.toNat e fun i => if i = k then rdL σ rn.toNat e (insSrc imm4 e) else rdL σ rd.toNat e i)
+  else none
+
 /-- One instruction at `pc` on `σ`. `ld` simplifies a load (its value must be the load's). -/
 def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : Side) : Res :=
   let nx := pc + 4
@@ -600,6 +643,8 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     match vThreeDiff σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | .simdAcrossLanes q u size opc rn rd =>
     match vAcross σ q u size opc rn rd with | some σ' => go σ' | none => .stuck
+  | .simdInsDup q op imm5 imm4 rn rd =>
+    match vInsDup σ q op imm5 imm4 rn rd with | some σ' => go σ' | none => .stuck
   | .simdThreeSame q u size rm opc rn rd =>
     match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck

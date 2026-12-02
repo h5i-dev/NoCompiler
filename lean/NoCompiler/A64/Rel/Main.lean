@@ -1,5 +1,5 @@
 import NoCompiler.A64.Rel.SoundVecMem
-import NoCompiler.A64.Rel.SoundVecMove
+import NoCompiler.A64.Rel.SoundVecIns
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
 import NoCompiler.A64.Ext.Lemmas
@@ -57,6 +57,7 @@ theorem cov_all (C : Ctx ld ρ σ s p) (i : Arm64.Instr) (hs : (exec i s).status
   case ldpSimd => exact cov_ldpSimd C _ _ _ _ hs
   case stpSimd => exact cov_stpSimd C _ _ _ _ hs
   case fmovGprVec => exact cov_fmovGprVec C _ _ _ _ _ _
+  case simdInsDup => exact cov_simdInsDup C _ _ _ _ _ _ hs
   case ldrSimd => exact cov_ldrSimd C _ _ _ hs
   case strSimd => exact cov_strSimd C _ _ _ hs
   case simdLdSt1Multi => exact cov_simdLdSt1Multi C _ _ _ _ _ _ _ _ hs
