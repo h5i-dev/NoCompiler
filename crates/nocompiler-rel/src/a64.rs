@@ -133,6 +133,7 @@ fn prove_cert(
     l: &Side,
     r: &Side,
     cert: &str,
+    weaker: bool,
     tmp: &Path,
     res: &mut Map<String, Value>,
 ) -> Result<bool, String> {
@@ -177,6 +178,7 @@ fn prove_cert(
 theorem chkL : fnL.check codeL = true := by {dec}
 theorem chkR : fnR.check codeR = true := by {dec}
 theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by {dec}
+theorem outs_ok : A64.Rel.outsOk sigL sigR cert = true := by {dec}
 
 /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
 theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
@@ -190,10 +192,30 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
     (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
       (A64.Rel.obsOf cert).Eq s sL sR) :=
   A64.Rel.equiv_of_sig (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
-    partial_equiv pre_ok s a b heL hpL hmL heR hpR hmR
+    partial_equiv pre_ok outs_ok s a b heL hpL hmL heR hpR hmR
 #print axioms total_equiv
 "
         );
+        if weaker {
+            thms += &format!(
+                "
+theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by {dec}
+
+/-- On every input of the left function: the right one asks no more. -/
+theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × Typed.TokFp)
+    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
+    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR)) :
+    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
+    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
+      (A64.Rel.obsOf cert).Eq s sL sR) :=
+  A64.Rel.equiv_of_sig_left (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+    partial_equiv pre_ok outs_ok weaker_ok s a heL hpL hmL heR
+#print axioms total_equiv_left
+"
+            );
+        }
     }
     let f2 = tmp.join("Stage2.lean");
     std::fs::write(&f2, format!("{}{thms}\nend RelCheck\n", header(l, r)))
@@ -206,6 +228,11 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
         "mode".into(),
         json!(if o.kernel { "kernel" } else { "native" }),
     );
+    // the union of the theorems' axioms (`#print axioms` of the module)
+    let mut ax_list = axs.clone().unwrap_or_default();
+    ax_list.sort();
+    ax_list.dedup();
+    res.insert("axioms".into(), json!(ax_list));
     let good = lr.rc == 0
         && errs.is_empty()
         && axs.as_ref().is_some_and(|a| {
@@ -215,6 +242,8 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
         "proof".into(),
         json!(if !good {
             "failed"
+        } else if typed(l, r) && weaker {
+            "total-left"
         } else if typed(l, r) {
             "total"
         } else {
@@ -239,19 +268,30 @@ pub fn general(
     res: &mut Map<String, Value>,
 ) -> Result<u8, String> {
     res.insert("target".into(), json!("aarch64"));
-    let zone = if o.zone.is_some() || zone > 0 {
+    // a typed pair's zone is the larger `stack` of the signatures (the theorem requires
+    // `zone ≤ max stack`, `outsOk`); an untyped pair's, without `--zone`, the larger frame
+    let zone = if o.zone.is_some() || zone > 0 || typed(l, r) {
         zone
     } else {
         frame_bytes(l).max(frame_bytes(r))
     };
     res.insert("zone".into(), json!(zone));
-    let outs_lean = format!(
+    let given_outs = format!(
         "[{}]",
         outs.iter()
             .map(|x| x.to_string())
             .collect::<Vec<_>>()
             .join(", ")
     );
+    // a typed pair compares at least every output register of both signatures (`outsOk`): a
+    // narrower `--outs` (even `''`) cannot leave out an output a signature promises
+    let outs_lean = if typed(l, r) {
+        format!(
+            "(({given_outs} : List Reg) ++ sigL.outRegs.map Prod.fst ++ sigR.outRegs.map Prod.fst).eraseDups"
+        )
+    } else {
+        given_outs
+    };
     // the signatures' entry facts (each entailed by one of them, re-checked in stage 2)
     let auto = if typed(l, r) {
         "(A64.Rel.sigBounds sigL ++ A64.Rel.sigBounds sigR).eraseDups"
@@ -296,7 +336,7 @@ pub fn general(
             }
         };
         format!(
-            "let X0 : Cert := {gv}\n  let X0 := {{ X0 with pre := X0.pre ++ {pre}, cuts := X0.cuts.map fun (C : Cut) => {{ C with facts := {auto} ++ C.facts }} }}\n  \
+            "let X0 : Cert := {gv}\n  let X0 := {{ X0 with outs := (X0.outs ++ {outs_lean}).eraseDups, pre := X0.pre ++ {pre}, cuts := X0.cuts.map fun (C : Cut) => {{ C with facts := {auto} ++ C.facts }} }}\n  \
              let ok0 := A64.Rel.check codeL DL eL codeR DR eR X0\n  \
              let X := if ok0 && {k} then A64.Rel.withTable codeL DL eL codeR DR eR X0 else X0\n  \
              let ok := ok0",
@@ -314,6 +354,7 @@ pub fn general(
   {make}
   IO.println s!\"REL verdict {{ok && {}}}\"
   IO.println s!\"REL paths {{A64.Rel.pathCount X codeL DL eL codeR DR eR}}\"
+  {weaker}
   IO.println s!\"REL cert {{X.toLean}}\"
   IO.println \"REL end\"
   if !ok then
@@ -325,6 +366,11 @@ end RelCheck
             "A64.Rel.checkV codeL DL eL codeR DR eR X"
         } else {
             "true"
+        },
+        weaker = if typed(l, r) {
+            "IO.println s!\"REL weaker {A64.Rel.sigWeaker sigL sigR}\""
+        } else {
+            "pure ()"
         },
     );
     let f1 = tmp.join("Stage1.lean");
@@ -388,6 +434,10 @@ end RelCheck
         }
         return Ok(if ok { 0 } else { 1 });
     }
-    let good = prove_cert(o, l, r, &cert, tmp, res)?;
+    let weaker = crate::prove::rel_line(&lr.out, "weaker").is_some_and(|w| w.trim() == "true");
+    if typed(l, r) {
+        res.insert("pre_weaker".into(), json!(weaker));
+    }
+    let good = prove_cert(o, l, r, &cert, weaker, tmp, res)?;
     Ok(if good { 0 } else { 1 })
 }

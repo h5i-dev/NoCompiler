@@ -767,8 +767,30 @@ registers `o.outs` (`x0`, `x1`), the same AAPCS64 callee-saved registers (x19 to
 same memory outside the `o.zone` bytes below the entry sp. With both functions' `A64.Meets` this is
 total equivalence (`A64.Rel.equiv_of_meets`); for typed pairs the driver proves it from the two
 signatures (`A64.Rel.equiv_of_sig`: `A64.Fn.check_sound` of both, and the certificate's entry facts
-entailed by the signatures, `A64.Rel.sigPreOk2`). Axioms: `propext`, `Classical.choice`,
-`Quot.sound` (`--kernel`; the default native mode adds `native_decide`'s).
+entailed by the signatures, `A64.Rel.sigPreOk2`).
+
+For typed pairs the observation is the certificate's (`obsOf X`), which the relational checker does
+not constrain, so `equiv_of_sig` also requires `A64.Rel.outsOk σL σR X = true`: every output
+register of either signature is in `X.outs`, and `X.zone` is at most the larger of the two
+signatures' `stack`. The driver puts both signatures' output registers into `outs` whatever
+`--outs` says (so `--outs ''` cannot hide a promised result; `examples/rel/a64/const1.s` against
+`const2.s`, `x0 = 1` against `x0 = 2`, is rejected) and takes the zone from the signatures. A
+signature without output registers (a `void` function) adds nothing, and then only `--outs`
+decides which registers are compared, as for untyped pairs. When the right signature asks no
+more than the left one (`A64.Rel.sigWeaker`: its input registers among the left one's, the same
+capabilities, at most as much stack, its `pre` entailed by the left one's), the theorem `total_equiv_left` needs
+only the left signature's entry condition (`A64.Rel.equiv_of_sig_left`; JSON `"proof":
+"total-left"`), so a caller of the original can call the rewrite.
+
+The status conjunct of `Obs.Eq` is trivial for finished runs (both statuses are `.running` at a
+return) and is kept for symmetry with the RISC-V statement; the observation is pc, `outs`, the
+callee-saved registers and the memory.
+
+**Axioms.** By default Stage 2 proves the check theorems with `native_decide`, so the axioms
+include `Lean.ofReduceBool` and one `…native_decide.ax_…` per use: the compiled checker and the
+Lean compiler are trusted. With `--kernel` they are proved with `decide +kernel` and the axioms are
+`propext`, `Classical.choice`, `Quot.sound` only. The generated module (`Stage2.lean`, kept with
+`--keep`) ends with `#print axioms` for each theorem; the JSON verdict lists them (`"axioms"`).
 
 How: the checker of the sections above with one instruction-set part replaced, the symbolic
 execution of one instruction (`A64.Rel.step1`, proved against upstream's evaluator class by class

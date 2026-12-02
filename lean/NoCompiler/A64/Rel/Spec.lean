@@ -37,7 +37,10 @@ structure Obs where
   zone : Nat
   deriving Repr
 
-/-- The two final states look the same to the caller of the call entered in `s0`. -/
+/-- The two final states look the same to the caller of the call entered in `s0`. (The status
+    conjunct always holds of finished runs: every `A64.Step` ends `Running`. It is kept so that
+    the statement does not depend on that; nothing in the profile writes a trace, so there is no
+    trace conjunct as in RISC-V's `Obs.Eq`.) -/
 def Obs.Eq (o : Obs) (s0 sL sR : Arm64.State) : Prop :=
   sL.pc = sR.pc ∧ sL.status = sR.status ∧
     (∀ r ∈ o.outs ++ preservedRegs, reg sL r = reg sR r) ∧

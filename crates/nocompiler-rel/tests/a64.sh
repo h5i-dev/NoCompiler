@@ -43,7 +43,7 @@ run() {
     v=$(printf '%s' "$j" | jq -r '.verdict // "none"' 2> /dev/null)
     p=$(printf '%s' "$j" | jq -r '.proof // "-"' 2> /dev/null)
     local got=$v
-    if [ "$v" = accept ] && [ "$p" != partial ] && [ "$p" != total ]; then got="accept-unproved"; fi
+    if [ "$v" = accept ] && [ "$p" != partial ] && [ "$p" != total ] && [ "$p" != total-left ]; then got="accept-unproved"; fi
     if [ "$got" = "$expect" ]; then
         ok=$((ok + 1))
         echo "ok   $name: $got ($p, $((SECONDS - t0)) s)"
@@ -58,6 +58,10 @@ run accept pair_sum.s:sumL pair_sum.s:sumR
 # typed: total equivalence under both signatures
 run accept sum.s:sum sum_idx.s:sum
 run reject sum.s:sum sum_wrong.s:sum
+# typed, outputs that contradict (x0 = 1 against x0 = 2): `--outs ''` must not hide them (M1 of
+# review-a64-trusted-base.md); the same function against itself is still accepted
+run reject const1.s:cst const2.s:cst --outs ""
+run accept const1.s:cst const1.s:cst --outs ""
 # clang -O1 against -Os (the same C)
 for f in sum dot fill absdiff clamp sel mul3add isum count_lt bytesum maxv copy; do
     run accept pairs_O1.s:$f pairs_Os.s:$f

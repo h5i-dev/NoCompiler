@@ -86,6 +86,34 @@
   -O1 対 -O3 -mcpu=neoverse-n1 と -O2 -mcpu=cortex-a53 の直線関数 8、-O0 対 -O2 (sum は前提つき、直線 4)、
   異なる関数の拒否 2。失敗 2 件 (-O0 の fill, copy) は 90 秒で時間切れ (下記 4 の項目)。
 
+- 2026-12-03: umulh/smulh の被演算子を整列 (fiat の mul で O0〜O1 が通るように)。
+- 2026-12-03: **反駁表の縮小 (補足 1 の前半、途中)**。表を記録するときに証明書を刈る (`pruneCerts`: 各項目の
+  反駁に使われない事実を落とす)。-O0 sum の kernel 証明が 14.5 GB 超 (OOM) → 6.3 GB / 100 s で通る。
+  `subsumeRefs` (他の項目に包含される項目を落とし、リテラルを出現の少ない順に並べる)。`resolveP`: 定数距離で外れる
+  ストアを越えて読む (-O0 fill の native が `--outs ''` で accept、推論 42 s + 15 s)。`disjP` はまずリテラルごとの
+  `provesCases`、だめなら選言 1 回。-O0 fill の kernel はまだ通らない (表 258 項目、Stage 2 が 12 GB で停止)。
+- 2026-12-03: **レビュー (`.kiro/review-a64-trusted-base.md`) の等価性部分の修正**。
+  - M1: `equiv_of_sig` は観測 (outs, zone) を検査されない証明書 (`obsOf X`) から取っていた。`--outs ''` の証明書なら
+    x0 = 1 と x0 = 2 を返す型付き関数が「等価」になる。`A64.Rel.outsOk σL σR X` (両シグネチャの出力レジスタが
+    `X.outs` に入っている、`X.zone ≤ max σL.stack σR.stack`) を `equiv_of_sig` の仮定に追加。ドライバは型付きの対で
+    outs を「`--outs` ∪ 両シグネチャの outRegs」にし、zone をシグネチャの stack の大きい方にし、Stage 2 で
+    `outs_ok` を証明する。反例をテストに: `examples/rel/a64/const{1,2}.s` (x0 = 1 / 2、`--outs ''`) は reject、
+    const1 同士は accept (a64.sh)。Lean 側の検査: `RelTests/A64Basic.lean` の `outs_none_rejected`
+    (outs = [] なら outsOk = false)、`zone_too_big`、`outs_x0_ok`。
+    void 関数の出力除外が穴を広げないか: 型付きの対では outs は outRegs との和集合なので、`--outs ''` で消えるのは
+    どちらのシグネチャも約束しないレジスタだけ (void 関数の x0 は呼び出し側から見て不定であり比べる必要がない)。
+    型なしの対は従来どおり `--outs` がそのまま定理の観測になる (定理の文面に出るので隠れた穴ではない)。
+    なお、型検査に失敗した側があると黙って型なしの対として扱われ (`"typed": false`)、定理は partial になる。
+  - M2: `sigWeaker σL σR` (右の入力レジスタが左のものに含まれる、同じ capability、右の stack ≤ 左、右の pre が左の pre から出る) と
+    `sigWeaker_sound`、`mapped_weaker`、`equiv_of_sig_left` (左のシグネチャの入口条件だけで全等価) を移植。
+    ドライバは sigWeaker が成り立つとき `total_equiv_left` も証明し、JSON は `"proof": "total-left"`。
+  - m6: 既定 (native) モードの Stage 2 は `native_decide` を使い、公理に `Lean.ofReduceBool` が入る (コンパイラを信頼)
+    ことを relational.md の AArch64 節に明記。JSON に `"axioms"` (重複除去) を追加。`--kernel` は標準の 3 公理だけ。
+  - m7: `Obs.Eq` の status の連言は終了した実行どうしでは自明 (どちらも return で `.running`)。RISC-V の文面との
+    対称のために残すと Spec.lean のコメントと docs に記載。
+  - 確認: a64.sh native 32/32、`--kernel` 31/31 (-O0 sum は kernel では外している)、`lake build` (468 ジョブ, 1.9 GB)、
+    `cargo test -p nocompiler-rel -p nocompiler-typed`。新しい定理の公理は propext, Classical.choice, Quot.sound のみ。
+
 ## 3. メモリ・時間の記録
 
 | 対象 | ピーク | 時間 | メモ |
@@ -100,6 +128,11 @@
 | a64.sh 全体 (native, 30 件) | 各 1 GB 未満 | 47 s | |
 | a64.sh `--kernel` (29 件) | | 各 1〜3 s | -O0 sum を除く |
 | -O0 sum ~ -O2 sum、`--kernel` の Stage 2 | **10 GB で停止 (上限なしで 14.5 GB、OOM)** | 55 s で 14.5 GB | `decide +kernel` of `checkV`。native は 11 s。原因未調査 (4 の項目) |
+| -O0 sum ~ -O2 sum、`--kernel`、`pruneCerts` 後 | 6.3 GB | 100 s | accept |
+| -O0 fill ~ -O2 fill、`--kernel` (`--outs ''`)、表 71 項目 | (未計測) | 約 1075 s | accept partial |
+| -O0 fill、disjP 順序変更後 (表 258 項目) | 12 GB で停止 (Stage 2 `rel_ok`) | 270 s で failed | 表の 50 項目の塊 1 つは 0.94 GB / 3 s |
+| -O0 copy ~ -O2 copy、`--kernel` | - | 1800 s で時間切れ | |
+| 型付き sum ~ sum_idx、`--kernel` (total-left, outs_ok 込み) | | 3.7 s | |
 
 教訓 (2): Stage 2 を手で走らせるときも必ず上限つき (`/tmp/lt/lean10.sh`)。上限なしで走らせた 1 回はセッション全体の
 上限 (14 GB) に達した。
@@ -109,13 +142,10 @@
 
 ## 4. 次の作業 (常に最新)
 
-1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、テスト a64.sh。
-2. -O0 の fill/copy (ストアのあるループ) が時間切れ: 1 候補の checkI が 17 秒 (前提の選言と、バッファへのストアを
-   越えてスロットを読むたびの `disjP`)、候補 12 個 + minimize。-O0 sum の kernel 証明が 10 GB を超える (native は 11 s)。
-   RISC-V の sum ~ sum_spill で効いた手 (反駁表の分割、最小化) は入っている。次の候補: カットの不要なレジスタ
-   (`var r` のまま) を証明書から落とす、表の照合を項の比較でなくハッシュ/添字で行う。
-3. ループ展開 (cortex-a53/neoverse-n1 の 4 倍展開 + 余りループ) は証明書で表せない (L の 1 点を R の 2 ループに
-   対応させる必要がある。RISC-V 版も同じ制限)。記録して後回し。
-4. docs (`docs/typed/relational.md` に AArch64 節)、`--target` フラグ (ELF 判別の上書き)。
-5. 補足 (1) の残り: fiat/TFLM 相当の試行 (直線コード: AArch64 の DAG 検査器は無い。一般検査器で試す)。
-6. `support-arm` を merge して `lake build` を確かめる。
+1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、a64.sh、docs、`--target`、support-arm の merge、
+   レビュー M1/M2/m6/m7。
+2. 補足 1 (1): minimizeHyps 相当を Rel の表と A64 の記録に。-O0 fill/copy を suite に戻す (kernel も 12 GB 以内)。
+   前後のピークと時間の表。
+3. 補足 1 (2): fiat/TFLM の AArch64 版 (`tests/a64-fiat.sh`, `a64-tflm.sh`)、詰まる命令 (adcs/sbcs、clz/rev 等) を
+   命令クラスごとに健全性補題つきで追加、RISC-V と同じ形の表。
+4. ループ展開 (4 倍展開 + 余りループ) は証明書で表せない (RISC-V 版も同じ制限)。

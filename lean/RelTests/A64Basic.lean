@@ -1,4 +1,5 @@
 import NoCompiler.A64.Rel.Main
+import NoCompiler.A64.Rel.SigPre
 
 /-!
 AArch64 equivalence, end to end in the kernel: two loops summing `n` words, one walking a
@@ -62,5 +63,16 @@ theorem sum_equiv : A64.Rel.PartialEquiv code DL 0x210120 code DR 0x210148 (A64.
   check_sound chk
 
 theorem wrong_rejected : A64.Rel.check code DL 0x210120 codeW DR 0x210148 X = false := by decide +kernel
+
+/-- M1 (review-a64-trusted-base.md): `equiv_of_sig` takes its observation from the certificate,
+    so it checks that the certificate compares every output the signatures promise (`outsOk`).
+    Two signatures promising `x0 = 1` and `x0 = 2` with a certificate comparing nothing
+    (`--outs ''`) fail it; comparing x0 passes it (and the relational check then fails). -/
+def sig1 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Typed.IExpr.lit 1)] }
+def sig2 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Typed.IExpr.lit 2)] }
+
+theorem outs_none_rejected : A64.Rel.outsOk sig1 sig2 { X with outs := [] } = false := by decide +kernel
+theorem outs_x0_ok : A64.Rel.outsOk sig1 sig2 X = true := by decide +kernel
+theorem zone_too_big : A64.Rel.outsOk sig1 sig2 { X with zone := 16 } = false := by decide +kernel
 
 end RelTests.A64Basic

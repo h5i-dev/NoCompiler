@@ -197,14 +197,25 @@ theorem sigPre2_sound {T : TokEnv} {ι ι' : Val} {F F' : TokFp} {s : Arm64.Stat
   · exact sigEntails_sound h1 hpL
   · exact sigEntails_sound h1 hpR
 
+/-- The certificate's observation covers what the signatures promise: every output register
+    of either signature is compared, and the unchecked zone below sp is no larger than the larger
+    stack (the bytes either function may write there). Without it, a certificate with fewer
+    result registers (`--outs ''`) would let two functions whose outputs contradict be
+    "equivalent" on what is left. -/
+def outsOk (σL σR : Typed.Sig) (X : Rel.Cert) : Bool :=
+  σL.outRegs.all (fun p => X.outs.contains p.1) && σR.outRegs.all (fun p => X.outs.contains p.1) &&
+    decide (X.zone ≤ max σL.stack σR.stack)
+
 /-- **Total equivalence of two typed AArch64 functions.** Both meet their signatures (the type
     checker's theorem, `A64.Fn.check_sound`), the relational checker accepts the certificate,
-    and the signatures entail its entry facts. Then from every state both signatures admit, both
-    runs finish, both meet their signatures, and what the caller observes is equal. -/
+    the signatures entail its entry facts, and its observation covers the signatures' outputs
+    (`outsOk`). Then from every state both signatures admit, both runs finish, both meet their
+    signatures, and what the caller observes is equal: every output register of either
+    signature, the callee-saved registers, the memory outside the stack. -/
 theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {σL σR : Typed.Sig}
     {X : Rel.Cert} (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
     (hpe : PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X))
-    (hpre : sigPreOk2 σL σR X.pre = true)
+    (hpre : sigPreOk2 σL σR X.pre = true) (_hout : outsOk σL σR X = true)
     (s : Arm64.State) (a b : Val × TokFp)
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
     (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem)
@@ -215,6 +226,95 @@ theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {�
     (∀ sR, Run cR DR (s.setPC eR) sR → (Sig.spec σR T).Done b (s.setPC eR) sR) ∧
     (∀ sL sR, Run cL DL s sL → Run cR DR (s.setPC eR) sR → (obsOf X).Eq s sL sR) :=
   equiv_of_meets hL hR hpe s a b heL hpL hmL heR hpR hmR (sigPre2_sound hpre hpL hpR)
+
+/-! ## The right signature asks no more than the left one -/
+
+/-- Rel/SigPre.lean's `sigWeaker`: the right function's in-registers are among the left one's,
+    the same capabilities, no larger stack, its constraint entailed by the left one's. -/
+def sigWeaker (σL σR : Typed.Sig) : Bool :=
+  σR.inRegs.all (σL.inRegs.contains ·) && σR.entryCaps == σL.entryCaps &&
+    decide (σR.stack ≤ σL.stack) && Query.decide ⟨[σL.pre], σR.pre⟩
+
+theorem stackRegion_mono {s : Arm64.State} {n m : Nat} (h : n ≤ m)
+    (hm : m ≤ (A64.reg s Reg.sp).toNat) {x : Word} (hx : (Spec.stackRegion s n).mem x) :
+    (Spec.stackRegion s m).mem x := by
+  simp only [Spec.stackRegion, Region.mem] at *
+  have hm' : m < 2 ^ 64 := by have := (A64.reg s Reg.sp).isLt; omega
+  have e : x - (A64.reg s Reg.sp - BitVec.ofNat 64 m) =
+      (x - (A64.reg s Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
+    rw [BitVec.ofNat_sub_ofNat_of_le _ _ (by omega) h |>.symm] <;> try omega
+    · bv_omega
+  rw [e, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := m - n) (by omega)]
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+theorem reg_setPC (s : Arm64.State) (pc : Word) (r : NoCompiler.Reg) :
+    A64.reg (s.setPC pc) r = A64.reg s r := rfl
+
+theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σL σR : Typed.Sig}
+    (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T ι F s) (pc : Word) :
+    Sig.Pre σR T ι F (s.setPC pc) := by
+  simp only [sigWeaker, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hr, hc⟩, hs⟩, hq⟩ := h
+  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := hp
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro q hq'
+    have hm : q ∈ σL.inRegs := by simpa using hr q hq'
+    exact p1 q hm
+  · exact Query.decide_sound hq ι (by simpa using p2)
+  · rw [hc]; exact p3
+  · rw [hc]; exact p4
+  · rw [hc]; intro c hcm x hx hst
+    exact p5 c hcm x hx (stackRegion_mono hs p6 hst)
+  · exact Nat.le_trans hs p6
+
+/-- The right function's permission is within the left one's when its signature is weaker
+    (same capabilities, no larger stack): what the caller mapped for the left one covers it. -/
+theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+    (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word)
+    (hm : Mapped ((Sig.spec σL T).perm a s) s.mem) :
+    Mapped ((Sig.spec σR T).perm a (s.setPC pc)) (s.setPC pc).mem := by
+  simp only [sigWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨_, hc⟩, hs⟩, _⟩ := h
+  have p6 := hp.2.2.2.2.2
+  have hst : ∀ x, (Spec.stackRegion (s.setPC pc) σR.stack).mem x →
+      (Spec.stackRegion s σL.stack).mem x := fun x hx => stackRegion_mono hs p6 hx
+  have hrd : (Sig.spec σR T).reads a (s.setPC pc) = (Sig.spec σL T).reads a s := by
+    simp only [Sig.spec, Typed.Sig.readRegions, hc]
+  have hwr : (Sig.spec σR T).writes a (s.setPC pc) = (Sig.spec σL T).writes a s := by
+    simp only [Sig.spec, Typed.Sig.writeRegions, hc]
+  have hstk : (Sig.spec σR T).stack = σR.stack := rfl
+  have hstk' : (Sig.spec σL T).stack = σL.stack := rfl
+  obtain ⟨m1, m2⟩ := hm
+  have wr : ∀ x, ((Sig.spec σR T).perm a (s.setPC pc)).writable x →
+      ((Sig.spec σL T).perm a s).writable x := by
+    intro x ⟨r, hr, hx⟩
+    simp only [Spec.perm, hwr, hstk, List.mem_append, List.mem_singleton] at hr
+    rcases hr with hr | rfl
+    · exact ⟨r, by simp [Spec.perm, hr], hx⟩
+    · exact ⟨_, by simp [Spec.perm, hstk'], hst x hx⟩
+  refine ⟨fun x ⟨r, hr, hx⟩ => ?_, fun x hx => m2 x (wr x hx)⟩
+  simp only [Spec.perm, List.mem_append] at hr
+  rcases hr with hr | hr
+  · rw [hrd] at hr; exact m1 x ⟨r, by simp [Spec.perm, hr], hx⟩
+  · exact m1 x (Perm.readable_of_writable (wr x ⟨r, by simpa [Spec.perm] using hr, hx⟩))
+
+/-- **Total equivalence on the left function's inputs.** When the right signature asks no more
+    than the left one (`sigWeaker`), every entry state the left signature admits is covered: the
+    equivalence does not silently assume a stronger (or disjoint) precondition of the rewrite. -/
+theorem equiv_of_sig_left {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv}
+    {σL σR : Typed.Sig} {X : Rel.Cert} (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
+    (hpe : PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X))
+    (hpre : sigPreOk2 σL σR X.pre = true) (hout : outsOk σL σR X = true)
+    (hw : sigWeaker σL σR = true)
+    (s : Arm64.State) (a : Val × TokFp)
+    (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
+    (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem) (heR : Entry DR eR (s.setPC eR)) :
+    (∃ sL sR, Run cL DL s sL ∧ Run cR DR (s.setPC eR) sR) ∧
+    (∀ sL, Run cL DL s sL → (Sig.spec σL T).Done a s sL) ∧
+    (∀ sR, Run cR DR (s.setPC eR) sR → (Sig.spec σR T).Done a (s.setPC eR) sR) ∧
+    (∀ sL sR, Run cL DL s sL → Run cR DR (s.setPC eR) sR → (obsOf X).Eq s sL sR) :=
+  equiv_of_sig hL hR hpe hpre hout s a a heL hpL hmL heR (sigWeaker_sound hw hpL eR)
+    (mapped_weaker hw hpL eR hmL)
 
 /-! ## Entry facts a signature implies (untrusted: proposals, each re-checked by `sigEntails`) -/
 
