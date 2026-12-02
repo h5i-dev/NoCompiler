@@ -284,4 +284,108 @@ theorem cov_simdLdSt1Multi (C : Ctx ld ρ σ s p) (isLoad q : Bool) (size : BitV
 
 end
 
+/-! ## `ldp`/`stp` of d and q registers -/
+
+theorem exec_ldpSimd_ok (sz : SimdMemSize) (vt1 vt2 : BitVec 5) (addr : AddrMode) (s : Arm64.State)
+    (hb : simdBytes sz ≠ 0)
+    (hs : (exec (.ldpSimd sz vt1 vt2 addr) s).status = .Running) :
+    exec (.ldpSimd sz vt1 vt2 addr) s =
+      (((wbS s (evalAddrMode s addr).2).writeVReg128 vt1
+        (s.mem.readSimdSized sz (evalAddrMode s addr).1)).writeVReg128 vt2
+        (s.mem.readSimdSized sz ((evalAddrMode s addr).1 + BitVec.ofNat 64 (simdBytes sz)))).advancePC := by
+  rcases simdBytes_cases hb with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;>
+  · simp only [A64.exec, execInstWithSvc] at hs ⊢
+    split at hs
+    · simp [State.setStatus] at hs
+    · rename_i ha
+      rw [if_neg ha]
+      split at hs
+      · simp [State.setStatus] at hs
+      · rename_i hr
+        rw [if_neg hr]
+        cases (evalAddrMode s addr).2 <;> rfl
+
+theorem exec_stpSimd_ok (sz : SimdMemSize) (vt1 vt2 : BitVec 5) (addr : AddrMode) (s : Arm64.State)
+    (hb : simdBytes sz ≠ 0)
+    (hs : (exec (.stpSimd sz vt1 vt2 addr) s).status = .Running) :
+    exec (.stpSimd sz vt1 vt2 addr) s =
+      (wbS (s.setMem ((s.mem.writeSimdSized sz (evalAddrMode s addr).1 (s.readVReg128 vt1)).writeSimdSized
+        sz ((evalAddrMode s addr).1 + BitVec.ofNat 64 (simdBytes sz)) (s.readVReg128 vt2)))
+        (evalAddrMode s addr).2).advancePC := by
+  rcases simdBytes_cases hb with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;>
+  · simp only [A64.exec, execInstWithSvc] at hs ⊢
+    split at hs
+    · simp [State.setStatus] at hs
+    · rename_i ha
+      rw [if_neg ha]
+      split at hs
+      · simp [State.setStatus] at hs
+      · rename_i hr
+        rw [if_neg hr]
+        cases (evalAddrMode s addr).2 <;> rfl
+
+theorem simdBytes_nb {sz : SimdMemSize} (hb : simdBytes sz ≠ 0) : simdBytes sz = 8 ∨ simdBytes sz = 16 := by
+  rcases simdBytes_cases hb with ⟨_, h⟩ | ⟨_, h⟩ <;> simp [h]
+
+/-- The stores of a register's lanes at its layout. -/
+theorem vStore_reg {ρ : Env} {σ : Side} {s : Arm64.State} (hv : VRep ρ σ.regs s) (vt : BitVec 5)
+    {nb : Nat} (hnb : nb = 8 ∨ nb = 16) (M ea : Tm) :
+    (vStore M ea (esOf (σ.regs (vL vt.toNat))) (rdL σ vt.toNat (esOf (σ.regs (vL vt.toNat))))
+      (nb * 8 / esOf (σ.regs (vL vt.toNat)))).M ρ = writeLE (M.M ρ) (ea.W ρ) (s.readVReg128 vt).toNat nb := by
+  have he := esOf_ok (σ.regs (vL vt.toNat))
+  generalize esOf (σ.regs (vL vt.toNat)) = e at he ⊢
+  rw [vStore_M he _ (by rw [stores_bytes he hnb]; omega)
+    (fun j hj => by
+      rw [rdL_W hv vt.isLt he (by
+        rcases okE_cases he with rfl | rfl | rfl | rfl <;> rcases hnb with h | h <;> rw [h] at hj <;>
+          simp at hj ⊢ <;> omega), vreg_toNat]),
+    stores_bytes he hnb]
+
+section
+variable {ld : LdOp → Tm → Tm → Tm} {ρ : Env} {σ : Side} {s : Arm64.State} {p : Word}
+
+theorem cov_ldpSimd (C : Ctx ld ρ σ s p) (sz : SimdMemSize) (vt1 vt2 : BitVec 5) (addr : AddrMode)
+    (hs : (exec (.ldpSimd sz vt1 vt2 addr) s).status = .Running) :
+    Cov ρ (exec (.ldpSimd sz vt1 vt2 addr) s) (step1 ld p (.ldpSimd sz vt1 vt2 addr) σ) := by
+  by_cases hb : simdBytes sz = 0
+  · simp only [step1, hb, if_true]; trivial
+  rw [exec_ldpSimd_ok sz vt1 vt2 addr s hb hs]
+  simp only [step1, hb, if_false]
+  have hok := addrT_ok C.rep addr
+  have hw := rep_wb C.rep hok
+  have hnb := simdBytes_nb hb
+  have r1 := rep_wrV' hw vt1 (e := 64) (by decide) (f := vLoad ld σ.mem (addrT σ addr).1 (simdBytes sz) 64)
+    (V := s.mem.readSimdSized sz (evalAddrMode s addr).1)
+    (fun i _ => vLoad_W C.ld C.rep.memEq (by decide) hnb
+      (by rw [readSimdSized_readLE _ hb, hok.1]) i)
+  have r2 := rep_wrV' r1 vt2 (e := 64) (by decide)
+    (f := vLoad ld σ.mem (addK (addrT σ addr).1 (simdBytes sz)) (simdBytes sz) 64)
+    (V := s.mem.readSimdSized sz ((evalAddrMode s addr).1 + BitVec.ofNat 64 (simdBytes sz)))
+    (fun i _ => vLoad_W C.ld C.rep.memEq (by decide) hnb
+      (by rw [readSimdSized_readLE _ hb, addK_W, hok.1]) i)
+  exact rep_advance r2 (p := p) (by simp only [State.writeVReg128]; rw [wbS_pc, C.pc])
+
+theorem cov_stpSimd (C : Ctx ld ρ σ s p) (sz : SimdMemSize) (vt1 vt2 : BitVec 5) (addr : AddrMode)
+    (hs : (exec (.stpSimd sz vt1 vt2 addr) s).status = .Running) :
+    Cov ρ (exec (.stpSimd sz vt1 vt2 addr) s) (step1 ld p (.stpSimd sz vt1 vt2 addr) σ) := by
+  by_cases hb : simdBytes sz = 0
+  · simp only [step1, hb, if_true]; trivial
+  rw [exec_stpSimd_ok sz vt1 vt2 addr s hb hs]
+  simp only [step1, hb, if_false]
+  have hok := addrT_ok C.rep addr
+  have hnb := simdBytes_nb hb
+  generalize hMv : vStore (vStore σ.mem (addrT σ addr).1 (esOf (σ.regs (vL vt1.toNat)))
+    (rdL σ vt1.toNat (esOf (σ.regs (vL vt1.toNat)))) (simdBytes sz * 8 / esOf (σ.regs (vL vt1.toNat))))
+    (addK (addrT σ addr).1 (simdBytes sz)) (esOf (σ.regs (vL vt2.toNat)))
+    (rdL σ vt2.toNat (esOf (σ.regs (vL vt2.toNat)))) (simdBytes sz * 8 / esOf (σ.regs (vL vt2.toNat))) = Mv
+  have hm : Mv.M ρ = view ((s.mem.writeSimdSized sz (evalAddrMode s addr).1 (s.readVReg128 vt1)).writeSimdSized
+      sz ((evalAddrMode s addr).1 + BitVec.ofNat 64 (simdBytes sz)) (s.readVReg128 vt2)) := by
+    rw [← hMv, vStore_reg C.rep.vrep vt2 hnb, vStore_reg C.rep.vrep vt1 hnb, addK_W, C.rep.memEq,
+      hok.1, view_writeSimdSized _ hb, view_writeSimdSized _ hb]
+  have h1 := rep_setMem C.rep hm
+  have hw := rep_wb (σ := { σ with mem := Mv }) h1 (p := addrT σ addr) hok
+  exact rep_advance hw (p := p) (by rw [wbS_pc, ← C.pc]; rfl)
+
+end
+
 end NoCompiler.A64.Rel

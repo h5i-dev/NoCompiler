@@ -553,6 +553,38 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     let (ea, nb) := addrT σ addr
     let e := esOf (σ.regs (vL vt.toNat))
     go (wb { σ with mem := vStore σ.mem ea e (rdL σ vt.toNat e) (simdBytes sz * 8 / e) } nb)
+  | .ldpSimd sz vt1 vt2 addr =>
+    if simdBytes sz = 0 then .stuck else
+    let (ea, nb) := addrT σ addr
+    let k := simdBytes sz
+    go (wrV (wrV (wb σ nb) vt1.toNat 64 (vLoad ld σ.mem ea k 64)) vt2.toNat 64
+      (vLoad ld σ.mem (addK ea k) k 64))
+  | .stpSimd sz vt1 vt2 addr =>
+    if simdBytes sz = 0 then .stuck else
+    let (ea, nb) := addrT σ addr
+    let k := simdBytes sz
+    let e1 := esOf (σ.regs (vL vt1.toNat))
+    let e2 := esOf (σ.regs (vL vt2.toNat))
+    let M2 := vStore (vStore σ.mem ea e1 (rdL σ vt1.toNat e1) (k * 8 / e1)) (addK ea k) e2
+      (rdL σ vt2.toNat e2) (k * 8 / e2)
+    go (wb { σ with mem := M2 } nb)
+  | .fmovGprVec sf ftype rmode opc rn rd =>
+    if opc = 0b110#3 then
+      let dst := Arm64.Reg.fromZRBits rd
+      if sf = false ∧ ftype = 0#2 ∧ rmode = 0#2 then go (wr64 σ dst (rdL σ rn.toNat 32 0))
+      else if sf = true ∧ ftype = 1#2 ∧ rmode = 0#2 then go (wr64 σ dst (rdL σ rn.toNat 64 0))
+      else if sf = true ∧ ftype = 2#2 ∧ rmode = 1#2 then go (wr64 σ dst (rdL σ rn.toNat 64 1))
+      else .stuck
+    else if opc = 0b111#3 then
+      let src := rd64 σ (Arm64.Reg.fromZRBits rn)
+      if sf = false ∧ ftype = 0#2 ∧ rmode = 0#2 then
+        go (wrV σ rd.toNat 32 fun i => if i = 0 then mskT 32 src else .lit 0)
+      else if sf = true ∧ ftype = 1#2 ∧ rmode = 0#2 then
+        go (wrV σ rd.toNat 64 fun i => if i = 0 then src else .lit 0)
+      else if sf = true ∧ ftype = 2#2 ∧ rmode = 1#2 then
+        go (wrV σ rd.toNat 64 fun i => if i = 0 then rdL σ rd.toNat 64 0 else if i = 1 then src else .lit 0)
+      else .stuck
+    else .stuck
   | .simdLdSt1Multi isLoad q size nregs rn postIdx rm vt =>
     let nb := if q then 16 else 8
     let e := 8 <<< size.toNat
