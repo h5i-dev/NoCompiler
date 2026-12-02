@@ -115,13 +115,6 @@ theorem laneN_truncQ {e i : Nat} (he : okE e = true) (hi : i < 128 / e) (X : Bit
 
 /-! ## Arithmetic -/
 
-theorem mskT_W (ρ : Env) {e : Nat} (he : e ≤ 64) (t : Tm) :
-    (mskT e t).W ρ = BitVec.ofNat 64 ((t.W ρ).toNat % 2 ^ e) := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro j hj
-  rw [mskT_getLsbD ρ he _ j hj, BitVec.getLsbD_ofNat, Nat.testBit_mod_two_pow]
-  simp [hj, BitVec.getLsbD, Bool.and_comm]
-
 /-- A lane as the low bits of a 128-bit value: the low bits of a word with the same value. -/
 theorem ofNat_mod_congr {e : Nat} (he : e ≤ 64) {x : Word} {X : BitVec 128}
     (h : x.setWidth e = X.setWidth e) :

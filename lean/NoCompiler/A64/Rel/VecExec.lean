@@ -31,12 +31,26 @@ def joinT (σ : Side) (j e0 b : Nat) : Nat → Tm
   | 0 => .lit 0
   | k + 1 => nf (.rop .or (joinT σ j e0 b k) (nfSh .slli (σ.regs (vS j (b + k))) (e0 * k)))
 
+/-- A load whose value is its bytes zero-extended. -/
+def zxLd : LdOp → Bool
+  | .ld | .lwu | .lhu | .lbu => true
+  | _ => false
+
+/-- Bits `e·k … e·k+e-1` of a word term: of an unsigned load, the load of those bytes (so a
+    register loaded whole meets the same bytes loaded lane by lane), else a shift and a mask. -/
+def cutT (e : Nat) (t : Tm) (k : Nat) : Tm :=
+  match t with
+  | .ld op M a =>
+    if zxLd op && decide (e * (k + 1) ≤ 8 * op.width) then .ld (ldOfWidth (e / 8)) M (nf (.rop .add a (.lit (BitVec.ofNat 64 (k * (e / 8))))))
+    else mskT e (nfSh .srli t (e * k))
+  | _ => mskT e (nfSh .srli t (e * k))
+
 /-- Lane `i` of size `e` of `vj` (`e` one of the lane sizes, `i < 128 / e`). -/
 def rdL (σ : Side) (j e i : Nat) : Tm :=
   let e0 := esOf (σ.regs (vL j))
   if e0 = e then σ.regs (vS j i)
   else if e0 < e then joinT σ j e0 (i * (e / e0)) (e / e0)
-  else mskT e (nfSh .srli (σ.regs (vS j (i / (e0 / e)))) (e * (i % (e0 / e))))
+  else cutT e (σ.regs (vS j (i / (e0 / e)))) (i % (e0 / e))
 
 /-- `vj` set to the lanes `f` of size `e`. -/
 def wrV (σ : Side) (j e : Nat) (f : Nat → Tm) : Side :=

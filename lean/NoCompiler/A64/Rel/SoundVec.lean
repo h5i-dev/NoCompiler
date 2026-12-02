@@ -1,6 +1,7 @@
 import NoCompiler.A64.Rel.SoundCarry
 import NoCompiler.A64.Rel.VecLanes
 import NoCompiler.A64.Rel.VecExec
+import NoCompiler.A64.Rel.VecMem
 
 /-!
 The vector registers of the symbolic state: a written register says its lanes
@@ -127,6 +128,53 @@ theorem joinT_getLsbD {ρ : Env} {σ : Side} {s : Arm64.State} {j e0 b K : Nat}
       · have : ¬ t - e0 * k < e0 := by rw [Nat.mul_succ] at h2; omega
         simp [h1, h2, this]
 
+theorem mskT_W (ρ : Env) {e : Nat} (he : e ≤ 64) (t : Tm) :
+    (mskT e t).W ρ = BitVec.ofNat 64 ((t.W ρ).toNat % 2 ^ e) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  rw [mskT_getLsbD ρ he _ j hj, BitVec.getLsbD_ofNat, Nat.testBit_mod_two_pow]
+  simp [hj, BitVec.getLsbD, Bool.and_comm]
+
+theorem loadVal_zx {op : LdOp} (h : zxLd op = true) (f : Word → Byte) (a : Word) :
+    loadVal op f a = BitVec.ofNat 64 (readLE f a op.width) := by
+  cases op <;> simp_all [zxLd] <;> rfl
+
+theorem readLE_toNat_ofNat (f : Word → Byte) (a : Word) {n : Nat} (hn : n ≤ 8) :
+    (BitVec.ofNat 64 (readLE f a n)).toNat = readLE f a n := by
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Typed.Bytes.readLE_lt f a n)
+    (Nat.pow_le_pow_right (by omega) hn : 256 ^ n ≤ 256 ^ 8))]
+
+theorem width_le (op : LdOp) : op.width ≤ 8 := by cases op <;> decide
+
+/-- Cutting a lane out of a word: a load of its bytes for an unsigned load. -/
+theorem cutT_W (ρ : Env) {e : Nat} (he : okE e = true) (t : Tm) (k : Nat) :
+    (cutT e t k).W ρ = (mskT e (nfSh .srli t (e * k))).W ρ := by
+  unfold cutT
+  split
+  · rename_i op M a
+    split
+    · rename_i hc
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      obtain ⟨hz, hw⟩ := hc
+      obtain ⟨he8, hb⟩ := okE_bytes he
+      rw [mskT_W ρ (okE_le he), W_nfSh, evalSh, Tm.W_ld, Tm.W_ld, loadVal_zx hz,
+        loadVal_ldOfWidth _ _ hb, nf_W]
+      simp only [Tm.W_rop, evalR, Tm.W_lit]
+      congr 1
+      rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
+        readLE_toNat_ofNat _ _ (width_le op)]
+      generalize e / 8 = b at he8 hb hw
+      subst he8
+      rw [show 2 ^ (8 * b * k) = 256 ^ (k * b) by
+          rw [show 8 * b * k = 8 * (k * b) by rw [Nat.mul_assoc, Nat.mul_comm b k], Nat.pow_mul],
+        show 2 ^ (8 * b) = 256 ^ b by rw [Nat.pow_mul],
+        readLE_digits _ _ (by
+          rw [show 8 * b * (k + 1) = 8 * (k * b + b) by
+            rw [Nat.mul_succ, Nat.mul_assoc, Nat.mul_comm b k, Nat.mul_add]] at hw
+          omega)]
+    · rfl
+  · rfl
+
 /-- A lane read at any lane size is the register's lane. -/
 theorem rdL_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : VRep ρ σ.regs s) {j e i : Nat}
     (hj : j < 32) (he : okE e = true) (hi : i < 128 / e) :
@@ -154,6 +202,7 @@ theorem rdL_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : VRep ρ σ.regs s) {
       rcases okE_cases he0 with rfl | rfl | rfl | rfl <;> simp_all <;> omega
   · -- a larger lane cut
     rename_i h0 h1
+    rw [cutT_W ρ he]
     apply (laneN_ext _).symm
     intro t ht
     have hl := hlane (i / (e0 / e)) (by
