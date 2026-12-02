@@ -430,6 +430,35 @@ def bitT (t : Tm) (b : Nat) : Tm :=
   | t, b =>
   if b < 64 then nfNot (nfBr .beq (nf (.rop .and t (.lit (1#64 <<< b)))) (.lit 0)) else .blit false
 
+/-! ## Vector loads and stores -/
+
+/-- The bytes of a d or q register's load or store (others: not covered). -/
+def simdBytes : SimdMemSize → Nat
+  | .D64 => 8 | .Q128 => 16 | _ => 0
+
+/-- `ea + k`, normalised. -/
+def addK (ea : Tm) (k : Nat) : Tm := nf (.rop .add ea (.lit (BitVec.ofNat 64 k)))
+
+/-- Lanes of size `e` of the `nb` bytes at `ea`, zero past them. -/
+def vLoad (ld : LdOp → Tm → Tm → Tm) (M ea : Tm) (nb e : Nat) : Nat → Tm := fun i =>
+  if i * (e / 8) < nb then ld (ldOfWidth (e / 8)) M (addK ea (i * (e / 8))) else .lit 0
+
+/-- Memory `M` with lanes `0 … k-1` of size `e` stored from `ea` on. -/
+def vStore (M ea : Tm) (e : Nat) (f : Nat → Tm) : Nat → Tm
+  | 0 => M
+  | k + 1 => .st (e / 8) (vStore M ea e f k) (addK ea (k * (e / 8))) (f k)
+
+/-- `ld1` of `k` registers from `vt` on, `nb` bytes each from `ea` on. -/
+def vLoadRegs (ld : LdOp → Tm → Tm → Tm) (M : Tm) (nb e : Nat) : Nat → BitVec 5 → Tm → Side → Side
+  | 0, _, _, σ => σ
+  | k + 1, vt, ea, σ => vLoadRegs ld M nb e k (vt + 1#5) (addK ea nb) (wrV σ vt.toNat e (vLoad ld M ea nb e))
+
+/-- `st1` of `k` registers of `σ` from `vt` on: the memory. -/
+def vStoreRegs (σ : Side) (nb e : Nat) : Nat → BitVec 5 → Tm → Tm → Tm
+  | 0, _, _, M => M
+  | k + 1, vt, ea, M =>
+    vStoreRegs σ nb e k (vt + 1#5) (addK ea nb) (vStore M ea e (rdL σ vt.toNat e) (nb * 8 / e))
+
 /-- One instruction at `pc` on `σ`. `ld` simplifies a load (its value must be the load's). -/
 def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : Side) : Res :=
   let nx := pc + 4
@@ -515,6 +544,26 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     | _ => .stuck
   | .ret rn => jumpT σ (rd64 σ rn)
   | .br rn => jumpT σ (rd64 σ rn)
+  | .ldrSimd sz vt addr =>
+    if simdBytes sz = 0 then .stuck else
+    let (ea, nb) := addrT σ addr
+    go (wrV (wb σ nb) vt.toNat 64 (vLoad ld σ.mem ea (simdBytes sz) 64))
+  | .strSimd sz vt addr =>
+    if simdBytes sz = 0 then .stuck else
+    let (ea, nb) := addrT σ addr
+    let e := esOf (σ.regs (vL vt.toNat))
+    go (wb { σ with mem := vStore σ.mem ea e (rdL σ vt.toNat e) (simdBytes sz * 8 / e) } nb)
+  | .simdLdSt1Multi isLoad q size nregs rn postIdx rm vt =>
+    let nb := if q then 16 else 8
+    let e := 8 <<< size.toNat
+    let ea := rd64 σ rn
+    let fin := fun (σ' : Side) =>
+      if postIdx then
+        go (wr64 σ' rn (nf (.rop .add ea
+          (if rm = 31#5 then .lit (BitVec.ofNat 64 (nregs * nb)) else rd64 σ (Arm64.Reg.fromZRBits rm)))))
+      else go σ'
+    if isLoad then fin (vLoadRegs ld σ.mem nb e nregs vt ea σ)
+    else fin { σ with mem := vStoreRegs σ nb e nregs vt ea σ.mem }
   | .simdThreeSame q u size rm opc rn rd =>
     match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck
