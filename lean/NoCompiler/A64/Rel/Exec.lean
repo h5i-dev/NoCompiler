@@ -645,6 +645,8 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     match vAcross σ q u size opc rn rd with | some σ' => go σ' | none => .stuck
   | .simdInsDup q op imm5 imm4 rn rd =>
     match vInsDup σ q op imm5 imm4 rn rd with | some σ' => go σ' | none => .stuck
+  | .simdImmShift q op immh immb opc rn rd =>
+    match vImmShift σ q op immh immb opc rn rd with | some σ' => go σ' | none => .stuck
   | .simdThreeSame q u size rm opc rn rd =>
     match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck

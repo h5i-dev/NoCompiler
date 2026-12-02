@@ -204,4 +204,35 @@ def vAcross (σ : Side) (q u : Bool) (size : BitVec 2) (opc : BitVec 5) (rn rd :
     ((if q then 128 else 64) / e)
   some (wrV σ rd.toNat o fun i => if i = 0 then mskT o S else .lit 0)
 
+/-! ## Shifts by an immediate -/
+
+/-- The lane size of a shift by an immediate, as upstream computes it. -/
+def shE (immh : BitVec 4) (immb : BitVec 3) : Nat :=
+  if (immh ++ immb).toNat >= 64 then 64 else if (immh ++ immb).toNat >= 32 then 32
+  else if (immh ++ immb).toNat >= 16 then 16 else 8
+
+/-- `shl` (`0` `01010`), `ushr`/`sshr` (`1`/`0` `00000`), `ushll`/`sshll` (`1`/`0` `10100`, the
+    widening `uxtl`/`sxtl` with a zero shift). -/
+def vImmShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (opc : BitVec 5)
+    (rn rd : VReg) : Option Side :=
+  if immh = 0#4 then none else
+  let e := shE immh immb
+  let shl := (immh ++ immb).toNat - e
+  let shr := 2 * e - (immh ++ immb).toNat
+  let off := if q then 64 / e else 0
+  if op = false ∧ opc = 0b01010#5 ∧ ¬ (immh.getLsbD 3 = true ∧ q = false) then
+    some (wrV σ rd.toNat e (lowQ q e fun i => mskT e (nf (.rop .mul (rdL σ rn.toNat e i)
+      (.lit (BitVec.ofNat 64 (2 ^ shl)))))))
+  else if op = true ∧ opc = 0b10100#5 ∧ immh.getLsbD 3 = false then
+    some (wrV σ rd.toNat (2 * e) fun i => mskT (2 * e) (nf (.rop .mul (rdL σ rn.toNat e (i + off))
+      (.lit (BitVec.ofNat 64 (2 ^ shl))))))
+  else if op = true ∧ opc = 0#5 ∧ ¬ (immh.getLsbD 3 = true ∧ q = false) then
+    some (wrV σ rd.toNat e (lowQ q e fun i => nfSh .srli (rdL σ rn.toNat e i) shr))
+  else if op = false ∧ opc = 0#5 ∧ ¬ (immh.getLsbD 3 = true ∧ q = false) then
+    some (wrV σ rd.toNat e (lowQ q e fun i => mskT e (nfSh .srai (sxT e (rdL σ rn.toNat e i)) shr)))
+  else if op = false ∧ opc = 0b10100#5 ∧ immh.getLsbD 3 = false then
+    some (wrV σ rd.toNat (2 * e) fun i => mskT (2 * e) (nf (.rop .mul (sxT e (rdL σ rn.toNat e (i + off)))
+      (.lit (BitVec.ofNat 64 (2 ^ shl))))))
+  else none
+
 end NoCompiler.A64.Rel
