@@ -221,29 +221,21 @@ def dCarry (ds : DS) (x y : Lin) : DS × Lin :=
 
 /-! ## Memory -/
 
-/-- The address `a` as `entry r + k`. -/
-def baseOf (T : Array Atom) (a : Lin) : Option (Nat × Word) :=
-  match a.t with
-  | [(i, k)] =>
-    if k = 1 then
-      match T[i]? with
-      | some (.entry r) => some (r, a.c)
-      | _ => none
-    else none
+def entryAt (T : Array Atom) (i : Nat) : Option Nat :=
+  match T[i]? with
+  | some (.entry r) => some r
   | _ => none
 
+/-- The address `a` as `entry r + k`. -/
+def baseOf (T : Array Atom) (a : Lin) : Option (Nat × Word) :=
+  NoCompiler.Rel.Dag.baseOfWith (entryAt T) a
+
 def regionOf (R : List DRegion) (r : Nat) (k : Word) (n : Nat) : Option Nat :=
-  R.findIdx? fun (r', off, len, _) => r' == r && decide ((k - off).toNat + n ≤ len)
+  NoCompiler.Rel.Dag.regionOf R r k n
 
 /-- The `n` bytes at `a` miss the `w` bytes at `b`. -/
 def misses (T : Array Atom) (R : List DRegion) (a : Lin) (n : Nat) (b : Lin) (w : Nat) : Bool :=
-  (a.t == b.t && (List.range n).all fun i => decide (w ≤ ((a.c - b.c).toNat + i) % 2 ^ 64)) ||
-    match baseOf T a, baseOf T b with
-    | some (ra, ka), some (rb, kb) =>
-      match regionOf R ra ka n, regionOf R rb kb w with
-      | some i, some j => i != j && (wrOf R i || wrOf R j)
-      | _, _ => false
-    | _, _ => false
+  NoCompiler.Rel.Dag.missesWith (entryAt T) R a n b w
 
 /-- A load of `op` (`ld` or `lbu`) at `a` through the stores (latest first). -/
 def dLoad (ds : DS) (R : List DRegion) (op : LdOp) (a : Lin) : List (Lin × Nat × Lin) → Option (DS × Lin)
