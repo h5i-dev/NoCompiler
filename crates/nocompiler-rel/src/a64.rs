@@ -126,7 +126,7 @@ fn code_def(name: &str, s: &Side) -> String {
 
 fn header(l: &Side, r: &Side) -> String {
     let mut h = String::from(
-        "import NoCompiler.A64.Rel.Infer\nimport NoCompiler.A64.Rel.SigPre\nimport NoCompiler.A64.Sound.Main\n\
+        "import NoCompiler.A64.Rel.Infer\nimport NoCompiler.A64.Rel.SigPre\nimport NoCompiler.A64.Rel.DagRun\nimport NoCompiler.A64.Sound.Main\n\
          set_option maxRecDepth 200000\nset_option maxHeartbeats 0\n",
     );
     if typed(l, r) {
@@ -280,6 +280,115 @@ theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × 
 }
 
 /// The AArch64 general checker: the exit code (0 accept, 1 reject, 2 error).
+/// A region `REG:OFF:LEN[:ro]` in AArch64 names (`x0:0:40`), writable unless `:ro`.
+fn region_a64(text: &str) -> Result<String, String> {
+    let p: Vec<&str> = text.split(':').collect();
+    if p.len() != 3 && !(p.len() == 4 && p[3] == "ro") {
+        return Err(format!("{text}: REG:OFF:LEN[:ro] expected"));
+    }
+    let r = crate::relcert::regidx(p[0]).ok_or(format!("{text}: unknown AArch64 register"))?;
+    let num = |t: &str| -> Result<i64, String> {
+        let (neg, t) = t.strip_prefix('-').map_or((false, t), |r| (true, r));
+        let v = if let Some(h) = t.strip_prefix("0x") {
+            i64::from_str_radix(h, 16)
+        } else {
+            t.parse::<i64>()
+        }
+        .map_err(|e| format!("{text}: {e}"))?;
+        Ok(if neg { -v } else { v })
+    };
+    Ok(format!("({r}, {}, {}, {})", num(p[1])?, num(p[2])?, p.len() == 3))
+}
+
+/// The shared-graph checker (`A64.Rel.Dag`, straight-line code with calls into the image):
+/// stage 1 finds the hints and checks natively, stage 2 proves `dagA_sound`. `Ok(None)` when
+/// the checker does not accept the pair (the general checker is tried next).
+pub fn dag(
+    o: &Opts,
+    l: &Side,
+    r: &Side,
+    outs: &[u8],
+    zone: u64,
+    tmp: &Path,
+    res: &mut Map<String, Value>,
+) -> Result<Option<u8>, String> {
+    let mut regs: Vec<String> = o.region.iter().map(|x| region_a64(x)).collect::<Result<_, _>>()?;
+    if zone > 0 {
+        regs.push(format!("(31, -{zone}, {zone}, true)"));
+    }
+    let outs_l = format!(
+        "[{}]",
+        outs.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ")
+    );
+    let c0 = format!(
+        "def C0 : A64.Rel.Dag.DAGCert := {{ outs := {outs_l}, zone := {zone}, regions := [{}] }}\n",
+        regs.join(", ")
+    );
+    let stage1 = format!(
+        "{}{c0}
+#eval show IO Unit from do
+  let hs := A64.Rel.Dag.hintsOf codeL DL eL codeR DR eR C0
+  IO.println s!\"REL dag {{A64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR {{ C0 with hints := hs }}}}\"
+  IO.println s!\"REL hints {{hs}}\"
+end RelCheck
+",
+        header(l, r)
+    );
+    let f1 = tmp.join("Dag1.lean");
+    std::fs::write(&f1, stage1).map_err(|e| e.to_string())?;
+    let r1 = crate::prove::run_lean(&f1, true, None);
+    res.insert("dag_seconds".into(), json!(r1.secs));
+    if crate::prove::rel_line(&r1.out, "dag") != Some("true") {
+        if let Some(e) = crate::prove::errors(&r1.out).first() {
+            res.insert("dag_error".into(), json!(e));
+        }
+        return Ok(None);
+    }
+    let hints = crate::prove::rel_line(&r1.out, "hints").unwrap_or("[]").to_string();
+    let dec = if o.kernel { "decide +kernel" } else { "native_decide" };
+    let stage2 = format!(
+        "{}{c0}
+def C : A64.Rel.Dag.DAGCert := {{ C0 with hints := {hints} }}
+
+theorem dag_ok : A64.Rel.Dag.dagCheckA codeL DL eL codeR DR eR C = true := by {dec}
+
+/-- Any two finished runs from the same entry state where the regions are disjoint end at the
+    same place with the same results, callee-saved registers and memory outside the zone. -/
+theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Dag.RegionsOk C.regions)
+    ⟨C.outs, C.zone⟩ := A64.Rel.Dag.dagA_sound dag_ok
+#print axioms partial_equiv
+end RelCheck
+",
+        header(l, r)
+    );
+    let f2 = tmp.join("Stage2.lean");
+    std::fs::write(&f2, stage2).map_err(|e| e.to_string())?;
+    let lr = crate::prove::run_lean(&f2, !o.kernel, None);
+    res.insert("kernel_seconds".into(), json!(lr.secs));
+    let errs = crate::prove::errors(&lr.out);
+    let axs = crate::prove::axioms(&lr.out);
+    let mut ax_list = axs.clone().unwrap_or_default();
+    ax_list.sort();
+    ax_list.dedup();
+    res.insert("axioms".into(), json!(ax_list));
+    res.insert("mode".into(), json!(if o.kernel { "kernel" } else { "native" }));
+    res.insert("checker".into(), json!("dag"));
+    res.insert("regions".into(), json!(regs));
+    res.insert("zone".into(), json!(zone));
+    res.insert("module".into(), json!(f2.to_string_lossy()));
+    let good = lr.rc == 0
+        && errs.is_empty()
+        && axs.as_ref().is_some_and(|a| {
+            !a.is_empty() && crate::prove::bad_axioms(a, !o.kernel, &["native_decide"]).is_empty()
+        });
+    res.insert("proof".into(), json!(if good { "partial" } else { "failed" }));
+    if let Some(e) = errs.first() {
+        res.insert("error".into(), json!(e));
+    }
+    res.insert("verdict".into(), json!("accept"));
+    Ok(Some(if good { 0 } else { 1 }))
+}
+
 pub fn general(
     o: &Opts,
     l: &Side,
@@ -298,6 +407,13 @@ pub fn general(
         frame_bytes(l).max(frame_bytes(r))
     };
     res.insert("zone".into(), json!(zone));
+    // straight-line untyped pairs (calls into the image followed): the shared-graph checker
+    // first; it fails fast on a branch it cannot follow
+    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
+        if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
+            return Ok(code);
+        }
+    }
     let given_outs = format!(
         "[{}]",
         outs.iter()

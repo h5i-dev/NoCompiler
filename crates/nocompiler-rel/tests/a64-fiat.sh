@@ -4,11 +4,11 @@
 # equivalent (`nocompiler equiv prove`, the general checker: straight-line code, no
 # certificate), broken variants must be rejected. The RISC-V counterpart is fiat.sh.
 #
-#   crates/nocompiler-rel/tests/a64-fiat.sh [FILTER]
+#   crates/nocompiler-rel/tests/a64-fiat.sh [--kernel] [FILTER]
 #
-# mul25519's precondition: the three 40-byte buffers do not wrap, miss the stack frames (below
-# sp, at most 1024 bytes) and the output misses both inputs. Native mode only: the kernel
-# proof of one mul25519 pair goes over 12 GB (docs/typed/relational.md).
+# Straight-line pairs go to the shared-graph checker (A64/Rel/Dag*.lean), the rest (the broken
+# variants it rejects) to the general one. With --kernel, sh13's -O0 is left out: its kernel
+# proof goes over 12 GB (161 stack stores; docs/typed/relational.md).
 # Budgets: each Lean run REL_CASE_SECS (default 300), memory REL_MEM (default 8G). Exit 1 on
 # any mismatch.
 set -u
@@ -17,22 +17,17 @@ TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
 (cd "$ROOT" && cargo build --release -q -p nocompiler-rel) || exit 2
 BIN=$TARGET/release/nocompiler-rel
 command -v jq > /dev/null || { echo "a64-fiat: jq is missing" >&2; exit 2; }
+MODE=()
+if [ "${1:-}" = --kernel ]; then MODE=(--kernel); shift; fi
 FILTER=${1:-}
 CASE=${REL_CASE_SECS:-300}
 cd "$ROOT/examples/rel/a64/fiat" || exit 2
 ok=0
 bad=0
-FP=(--outs "" --pre "1024 <=u sp"
-  --pre "x0 <=u x0 + 40" --pre "x1 <=u x1 + 40" --pre "x2 <=u x2 + 40"
-  --pre "x0 + 40 <=u sp - 1024 || sp <=u x0" --pre "x1 + 40 <=u sp - 1024 || sp <=u x1"
-  --pre "x2 + 40 <=u sp - 1024 || sp <=u x2"
-  --pre "x0 + 40 <=u x1 || x1 + 40 <=u x0" --pre "x0 + 40 <=u x2 || x2 + 40 <=u x0")
-# mul2's: 16-byte buffers
-MP=(--outs "" --pre "1024 <=u sp"
-  --pre "x0 <=u x0 + 16" --pre "x1 <=u x1 + 16" --pre "x2 <=u x2 + 16"
-  --pre "x0 + 16 <=u sp - 1024 || sp <=u x0" --pre "x1 + 16 <=u sp - 1024 || sp <=u x1"
-  --pre "x2 + 16 <=u sp - 1024 || sp <=u x2"
-  --pre "x0 + 16 <=u x1 || x1 + 16 <=u x0" --pre "x0 + 16 <=u x2 || x2 + 16 <=u x0")
+# mul25519's precondition: the output buffer misses both inputs and the stack (`--region`, the
+# shared-graph checker's disjoint regions; the stack below sp is added); the inputs may alias
+FP=(--outs "" --region x0:0:40 --region x1:0:40:ro --region x2:0:40:ro)
+MP=(--outs "" --region x0:0:16 --region x1:0:16:ro --region x2:0:16:ro)
 
 # run EXPECT FN LEFT RIGHT FLAGS...: FN of both files (FN as `L:R` for two different functions)
 run() {
@@ -42,7 +37,7 @@ run() {
     local name="${l}:${fl} ~ ${r}:${fr}"
     case "$name" in *"$FILTER"*) ;; *) return ;; esac
     local t0=$SECONDS j v p got
-    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l:$fl" "$r:$fr" --prove "$@" \
+    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l:$fl" "$r:$fr" --prove "${MODE[@]}" "$@" \
         2> /dev/null | tail -1)
     v=$(printf '%s' "$j" | jq -r '.verdict // "none"' 2> /dev/null)
     p=$(printf '%s' "$j" | jq -r '.proof // "-"' 2> /dev/null)
@@ -68,7 +63,10 @@ run accept mul25519 fast25519_O2.s fast25519_n1.s "${FP[@]}"
 run accept mul25519 sh13_O2.s sh13_O3.s "${FP[@]}"
 run accept mul25519 sh13_O2.s sh13_a53.s "${FP[@]}"
 run accept mul25519 sh13_O2.s sh13_n1.s "${FP[@]}"
-run accept mul25519 sh13_O0.s sh13_O2.s "${FP[@]}"
+[ ${#MODE[@]} -eq 0 ] && run accept mul25519 sh13_O0.s sh13_O2.s "${FP[@]}"
+# -O0 calls fiat_25519_carry_mul (followed as part of the function)
+run accept mul25519 w25519_O0.s w25519_O2.s "${FP[@]}"
+run accept mul25519 fast25519_O0.s fast25519_O2.s "${FP[@]}"
 # broken on purpose (bad1.c: column 1 adds H0 instead of the carry q0; bad2.c: a shift by 50)
 run reject mul25519 sh13_O2.s bad1_O2.s "${FP[@]}"
 run reject mul25519 sh13_O2.s bad2_O2.s "${FP[@]}"

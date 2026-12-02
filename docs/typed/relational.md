@@ -897,7 +897,7 @@ with the general checker (native mode):
 |---|---|---|
 | `mul25519` (Fiat carry_mul, `fast25519`, `sh13`) across `-O2`, `-O3`, a53, n1 | accepted, 8 pairs, 50–90 s each | needed `adc` and `extr` |
 | `sh13` `-O0` ~ `-O2` | accepted, 140 s | |
-| Fiat carry_mul and `fast25519` at `-O0` ~ `-O2` | not shown | `-O0` calls `fiat_25519_carry_mul`; with calls followed the runs return, but the general checker takes over 20 min and the masks of carries kept as bytes differ (the shared-graph checker below handles these) |
+| Fiat carry_mul and `fast25519` at `-O0` ~ `-O2` | accepted by the shared-graph checker (below) | `-O0` calls `fiat_25519_carry_mul`; the general checker takes over 20 min and its masks of carries kept as bytes differ |
 | `w25519` ~ `fast25519`, `w25519` ~ `sh13` | not shown (equivalent) | different C: needs the input ranges (no carry out of a column) or the pre-shift lemmas the RISC-V trial used |
 | broken `mul25519` (a carry taken from the wrong column, a shift by 50) | rejected | |
 | 128-bit products (`mul2`, `mulhi`, `madd3`), `-O0` and CPU models | accepted, 9 pairs | |
@@ -907,7 +907,55 @@ with the general checker (native mode):
 | broken TFLM / fixmath variants | rejected | |
 
 The kernel proof of a `mul25519` pair with the general checker goes over 12 GB: the tree terms
-copy every partial sum into each use.
+copy every partial sum into each use; the shared-graph checker below proves them.
+
+### The shared-graph checker for AArch64 (`A64/Rel/Dag*.lean`)
+
+For straight-line code (forward jumps and calls into the image followed, no conditional
+branch), `nocompiler equiv prove` tries the shared-graph checker first and falls back to the
+general one when it does not accept. As for RISC-V (`Rel/Dag.lean`), a value is a linear form
+modulo 2^64 over the atoms of a table, so a partial sum used in several places is one atom, and
+the kernel evaluates the check without the tree terms that made the general checker's kernel
+proof of `mul25519` go over 12 GB.
+
+* **Kernel-friendly lookups.** An operation finds its atom in the table by a hint (the index a
+  native run recorded, `DAGCert.hints`, untrusted): the hint is used if the table holds that atom
+  there, else the atom is appended. Commutative operations order their operands structurally.
+  No hashing or string keys are evaluated in the kernel.
+* **Carries.** The carry flag is a 0/1 word: `adds` sets it, `adc` and `cinc` read it. The carry
+  of `x + y`, two sums of atoms, is `ovf(x ∪ y) − ovf(x) − ovf(y)`, where `ovf(S)` is
+  `⌊Σ S / 2^64⌋` over a sorted multiset of atoms; so the carries of a sum taken in any order
+  meet (clang `-O0` adds the 128-bit partial products of Fiat's `carry_mul` in another order
+  than `-O2`).
+* **Bounds.** Each atom has a bound computed from its operands' (`atomUb`; `wfTab` re-checks them
+  at the end). `x & m` is `x` when `m` keeps every bit `x`'s bound allows: `-O0` stores Fiat's
+  one-bit carries as bytes and reloads them with `ldrb`, `-O2` uses the shifted value directly.
+* **Memory.** Each side's stores, latest first. A load reads the latest store at the same address
+  and width (8 bytes; 1 byte for `ldrb` after `strb`), goes past a store it provably misses
+  (constant distance, or two declared regions with a writable member), else reads the entry
+  memory. At the return, every store footprint outside the stack zone is read on both sides and
+  the reads must agree; so stores in different orders meet.
+* **Precondition.** `RegionsOk`: the regions given with `--region REG:OFF:LEN[:ro]` (AArch64 names)
+  and the stack zone below sp are disjoint where one of a pair is writable.
+* **Proof.** `dagA_sound : dagCheckA … C = true → A64.Rel.PartialEquiv … (RegionsOk C.regions)
+  ⟨C.outs, C.zone⟩` (standard axioms only). The per-instruction part reuses the general checker:
+  a side here agrees in value with a side of the general checker (`Agree`), each instruction
+  keeps the agreement (`dStep_agree`), and the general checker's step is sound (`sym_sound`);
+  jumps and the return are proved against the machine directly.
+
+Kernel proofs of Fiat-Crypto `mul25519` pairs (`tests/a64-fiat.sh --kernel`, Stage 2 alone):
+
+| pair | time | peak |
+|---|---|---|
+| `sh13` `-O2` ~ a53 | 34 s | 3.8 GB |
+| `w25519` `-O2` ~ n1 | 18 s | 2.8 GB |
+| `fast25519` `-O2` ~ a53 | 24 s | 3.3 GB |
+| `w25519` `-O0` (calls `carry_mul`) ~ `-O2` | 236 s | 7.9 GB |
+| `fast25519` `-O0` ~ `-O2` | 367 s | 8.5 GB |
+| `sh13` `-O0` ~ `-O2` | over 12 GB | |
+
+`sh13` at `-O0` keeps 161 values in stack slots, and every load walks past the later slot stores;
+it is proved in native mode.
 
 Not handled yet (rejected): calls out of the image, SIMD and FP, one-operand data
 processing (`clz`, `rev`, ...), loops unrolled with a remainder loop (one loop of one side against
