@@ -1,0 +1,92 @@
+import NoCompiler.A64.Rel.VecDefs
+
+/-
+Symbolic execution of the integer AdvSIMD instructions (docs/typed/relational.md, "AArch64",
+"Vector registers"): lanes as word terms (VecDefs.lean), each instruction's lanes built as
+upstream's evaluator builds them (`Arm64.execInstWithSvc`), the lanes at the instruction's
+arrangement. A register held at another lane size is read through a change of layout: smaller
+lanes put together (`or` of shifted lanes), or a larger lane cut (shift and mask).
+
+What a class does not cover is `none` (the step is unsupported). Soundness: SoundVec*.lean.
+-/
+namespace NoCompiler.A64.Rel
+open NoCompiler.Rel Arm64
+
+/-- The lane sizes. -/
+def okE (e : Nat) : Bool := e == 8 || e == 16 || e == 32 || e == 64
+
+/-- The mask of an `e`-bit lane in a word. -/
+def lmaskW (e : Nat) : Word := BitVec.ofNat 64 (2 ^ e - 1)
+
+/-- The low `e` bits of a word term. -/
+def mskT (e : Nat) (t : Tm) : Tm := if e < 64 then nf (.rop .and t (.lit (lmaskW e))) else t
+
+/-- An `e`-bit lane sign-extended to a word. -/
+def sxT (e : Nat) (t : Tm) : Tm :=
+  if e = 8 then nf (.uop .sextb t) else if e = 16 then nf (.uop .sexth t)
+  else if e = 32 then nf (.rwop .addw t (.lit 0)) else t
+
+/-- `r` lanes of size `e0` from lane `b` on, put together. -/
+def joinT (σ : Side) (j e0 b : Nat) : Nat → Tm
+  | 0 => .lit 0
+  | k + 1 => nf (.rop .or (joinT σ j e0 b k) (nfSh .slli (σ.regs (vS j (b + k))) (e0 * k)))
+
+/-- Lane `i` of size `e` of `vj` (`e` one of the lane sizes, `i < 128 / e`). -/
+def rdL (σ : Side) (j e i : Nat) : Tm :=
+  let e0 := esOf (σ.regs (vL j))
+  if e0 = e then σ.regs (vS j i)
+  else if e0 < e then joinT σ j e0 (i * (e / e0)) (e / e0)
+  else mskT e (nfSh .srli (σ.regs (vS j (i / (e0 / e)))) (e * (i % (e0 / e))))
+
+/-- `vj` set to the lanes `f` of size `e`. -/
+def wrV (σ : Side) (j e : Nat) (f : Nat → Tm) : Side :=
+  { σ with regs := fun x =>
+      if x = vL j then .lit (BitVec.ofNat 64 e)
+      else if vS j 0 ≤ x ∧ x < vS j 16 then f (x - vS j 0) else σ.regs x }
+
+/-- A 64-bit operation's lanes: those past the low 64 bits are zero. -/
+def lowQ (q : Bool) (e : Nat) (f : Nat → Tm) : Nat → Tm :=
+  fun i => if q || i < 64 / e then f i else .lit 0
+
+/-! ## Three registers of the same arrangement -/
+
+/-- `and`, `bic`, `orr`, `orn`, `eor` (opcode `00011`), lane by lane at `vn`'s layout. -/
+def vlogicT (u : Bool) (size : BitVec 2) (e : Nat) (a b : Tm) : Option Tm :=
+  let nb := mskT e (nf (.rop .xor b (.lit (-1))))
+  match u, size.toNat with
+  | false, 0 => some (nf (.rop .and a b))
+  | false, 1 => some (nf (.rop .and a nb))
+  | false, 2 => some (nf (.rop .or a b))
+  | false, 3 => some (nf (.rop .or a nb))
+  | true, 0 => some (nf (.rop .xor a b))
+  | _, _ => none
+
+/-- An arithmetic three-same lane: `add`/`sub` (`10000`), `mla`/`mls` (`10010`), `mul`
+    (`10011`, `u = 0`). -/
+def varith3T (u : Bool) (opc : Nat) (e : Nat) (d a b : Tm) : Option Tm :=
+  if opc = 0b10000 then some (mskT e (nf (.rop (if u then .sub else .add) a b)))
+  else if opc = 0b10010 then
+    some (mskT e (nf (.rop (if u then .sub else .add) d (nf (.rop .mul a b)))))
+  else if opc = 0b10011 ∧ u = false then some (mskT e (nf (.rop .mul a b)))
+  else none
+
+def vThreeSame (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVec 5)
+    (rn rd : VReg) : Option Side :=
+  if opc = 0b00011#5 then
+    let e := esOf (σ.regs (vL rn.toNat))
+    match vlogicT u size e (.lit 0) (.lit 0) with
+    | none => none
+    | some _ =>
+      some (wrV σ rd.toNat e (lowQ q e fun i =>
+        (vlogicT u size e (rdL σ rn.toNat e i) (rdL σ rm.toNat e i)).getD (.lit 0)))
+  else if size = 3#2 ∧ (q = false ∨ opc ≠ 0b10000#5) then none
+  else
+    let e := 8 <<< size.toNat
+    match varith3T u opc.toNat e (.lit 0) (.lit 0) (.lit 0) with
+    | none => none
+    | some _ =>
+      some (wrV σ rd.toNat e (lowQ q e fun i =>
+        (varith3T u opc.toNat e (rdL σ rd.toNat e i) (rdL σ rn.toNat e i)
+          (rdL σ rm.toNat e i)).getD (.lit 0)))
+
+end NoCompiler.A64.Rel

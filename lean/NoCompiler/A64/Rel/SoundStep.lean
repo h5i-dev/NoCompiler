@@ -34,6 +34,11 @@ def mach : Rel.Gen.Mach where
   setPc_live _ _ := Iff.rfl
   setPc_reg _ _ _ := rfl
   setPc_mem _ _ := rfl
+  xrep := VRep
+  xw := vxw
+  xrep_init := VRep.init
+  setPc_xrep _ _ _ _ := Iff.rfl
+  setPc_xw _ _ _ := rfl
 
 abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := Rel.Gen.Rep mach 30 ρ σ s
 
@@ -51,7 +56,10 @@ theorem Rep.pcEq {ρ : Env} {σ : Side} {s : Arm64.State} {p : Word} (h : Rep ρ
   have := h.1; rw [hp] at this; exact this
 
 theorem Rep.memEq {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) :
-    σ.mem.M ρ = view s.mem := h.2.2.2.2.symm
+    σ.mem.M ρ = view s.mem := h.2.2.2.2.1.symm
+
+theorem Rep.vrep {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) : VRep ρ σ.regs s :=
+  h.2.2.2.2.2
 
 theorem rd64_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r : Arm64.Reg) :
     (rd64 σ r).W ρ = s.readReg64 r := by
@@ -107,7 +115,7 @@ theorem regN_writeReg64 (s : Arm64.State) (r : Arm64.Reg) (v : Word) (q : Nat) (
 
 theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r : Arm64.Reg) {t : Tm}
     {v : Word} (ht : t.W ρ = v) : Rep ρ (wr64 σ r t) (s.writeReg64 r v) := by
-  obtain ⟨hp, hl, hr, hf, hm⟩ := h
+  obtain ⟨hp, hl, hr, hf, hm, hv⟩ := h
   have hpc : (wr64 σ r t).pc = σ.pc := by cases r <;> simp only [wr64] <;> (try split) <;> rfl
   have hmem : (wr64 σ r t).mem = σ.mem := by cases r <;> simp only [wr64] <;> (try split) <;> rfl
   have hhi : ∀ k, 32 ≤ k → (wr64 σ r t).regs k = σ.regs k := by
@@ -138,7 +146,8 @@ theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r :
     simp only [Rel.Gen.get, hhi (32 + k) (by omega)] at hb ⊢
     have := hf k hk hb
     cases r <;> exact this
-  · rw [hmem]; cases r <;> exact hm
+  · refine ⟨?_, hv.congr (fun k hk => hhi k (by omega)) (by cases r <;> rfl)⟩
+    rw [hmem]; cases r <;> exact hm
 
 /-! ## Words -/
 
@@ -232,8 +241,11 @@ theorem rep_setFl {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (ps
     (hv : FlOk ρ v ps.v) (hlt : FlOk ρ lt (ps.n != ps.v)) (hhi : FlOk ρ hi (ps.c && !ps.z))
     (hgt : FlOk ρ gt (!ps.z && ps.n == ps.v)) :
     Rep ρ (setFl σ n z c v lt hi gt) (s.setPState ps) := by
-  obtain ⟨hp, hl, hr, _, hm⟩ := h
-  refine ⟨hp, hl, ?_, ?_, hm⟩
+  obtain ⟨hp, hl, hr, _, hm, hv⟩ := h
+  refine ⟨hp, hl, ?_, ?_, hm, hv.congr (fun k hk => by
+    simp only [setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT]
+    rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+      if_neg (by omega), if_neg (by omega), if_neg (by omega)]) rfl⟩
   · intro q hq
     have := hr q hq
     simp only [Rel.Gen.get, setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT] at this ⊢

@@ -35,7 +35,7 @@ theorem final_of_rep {σ : ASide} {σt : Side} {s : Arm64.State} (hr : Rep ρ0 �
       A64.mem s = memOf VV σ.stores (mOf s0) := by
   refine ⟨fun r hr' => ?_, ?_⟩
   · rw [ha.1 r hr']; exact hr.2.2.1 r hr'
-  · rw [← ha.2.2]; exact hr.2.2.2.2
+  · rw [← ha.2.2]; exact hr.2.2.2.2.1
 
 theorem dRun_spec (c : Code) (D : Dom) :
     ∀ (fuel : Nat) (ds : DS) (σ : ASide) (pc : Word) (dsF : DS) (σF : ASide),

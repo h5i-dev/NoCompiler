@@ -37,6 +37,16 @@ structure Mach where
   setPc_live : ∀ s p, live (setPc s p) ↔ live s
   setPc_reg : ∀ s p r, reg (setPc s p) r = reg s r
   setPc_mem : ∀ s p, mem (setPc s p) = mem s
+  /-- Further state at slots 64 on (AArch64's vector registers): what a symbolic state's slots
+      say about it. -/
+  xrep : Env → (Nat → Tm) → S → Prop
+  /-- The words the slots from 64 on hold at the entry and at a cut (as `var r` and `hv side r`). -/
+  xw : S → Nat → Word
+  /-- Slots holding those words, none of them a literal, say what the state has. -/
+  xrep_init : ∀ (ρ : Env) (regs : Nat → Tm) (s : S),
+    (∀ r, 64 ≤ r → (∀ w, regs r ≠ .lit w) ∧ (regs r).W ρ = xw s r) → xrep ρ regs s
+  setPc_xrep : ∀ ρ regs s p, xrep ρ regs (setPc s p) ↔ xrep ρ regs s
+  setPc_xw : ∀ s p r, xw (setPc s p) r = xw s r
 
 variable (M : Mach)
 
@@ -48,7 +58,7 @@ def Rep (ra : Nat) (ρ : Env) (σ : Side) (s : M.S) : Prop :=
   (match σ.pc with | some p => M.pc s = p | none => M.pc s = ρ.w ra) ∧ M.live s ∧
     (∀ r, r < 32 → M.reg s r = (get σ r).W ρ) ∧
     (∀ k, k < M.nB → (get σ (32 + k)).isB = true → (get σ (32 + k)).B ρ = M.flag s k) ∧
-    M.mem s = σ.mem.M ρ
+    M.mem s = σ.mem.M ρ ∧ M.xrep ρ σ.regs s
 
 /-- What a symbolic step promises about the machine's successor `s'`. -/
 def Covers (ra : Nat) (ρ : Env) (s' : M.S) : Res → Prop
@@ -269,7 +279,7 @@ theorem memEq_sound (I : Isa) (ρ : Env) {eq : Tm → Tm → Bool}
 
 /-! ## Cuts -/
 
-def regN (s : M.S) (r : Nat) : Word := if r < 32 then M.reg s r else 0
+def regN (s : M.S) (r : Nat) : Word := if r < 32 then M.reg s r else if 64 ≤ r then M.xw s r else 0
 
 /-- The invariant of a cut, on machine states. -/
 def CutHolds (ra : Nat) (C : Cut) (ρ : Env) (raw : Word) (uL uR : M.S) : Prop :=
@@ -289,11 +299,18 @@ theorem cutSide_rep' {ra : Nat} (side : Bool) {p : Option Word} {regs : List (Re
     (hregs : ∀ q ∈ regs, M.reg u q.1.val = q.2.W ρ) (hn : ∀ q ∈ regs, noHv q.2 = true)
     (hnm : noHv (cutMem slots mv) = true)
     (hm : M.mem u = (cutMem slots mv).M ρ) (h' : Bool → Nat → Word)
-    (hh : ∀ r, r < 32 → h' side r = M.reg u r) :
+    (hh : ∀ r, r < 32 → h' side r = M.reg u r) (hxw : ∀ r, 64 ≤ r → h' side r = M.xw u r) :
     Rep M ra { ρ with h := h' } (cutSide side p regs slots mv) u := by
   have hm' : M.mem u = (cutMem slots mv).M { ρ with h := h' } := by
     rw [Tm.M, noHv_eval _ _ hnm, ← Tm.M]; exact hm
-  refine ⟨hp, hx, ?_, ?_, hm'⟩
+  refine ⟨hp, hx, ?_, ?_, hm', ?_⟩
+  rotate_left 2
+  · apply M.xrep_init
+    intro r hr
+    have hn : regs.find? (fun q => q.1.val == r) = none := by
+      rw [List.find?_eq_none]; intro q _; have := q.1.isLt; simp only [beq_iff_eq]; omega
+    simp only [cutSide, hn]
+    exact ⟨(fun w h => by cases h), by simp [Tm.W, Tm.eval, hxw r hr]⟩
   · intro r hr
     simp only [Gen.get, cutSide]
     split
@@ -319,8 +336,10 @@ theorem cutSide_rep {ra : Nat} {C : Cut} {ρ : Env} {raw : Word} {uL uR : M.S}
   obtain ⟨hpL, hpR, hxL, hxR, hrL, hrR, hmL, hmR, _⟩ := hc
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true] at hwf
   obtain ⟨⟨⟨⟨⟨⟨⟨_, hnL⟩, hnR⟩, _⟩, hmL'⟩, hmR'⟩, _⟩, _⟩ := hwf
-  refine ⟨cutSide_rep' false ?_ hxL hrL hnL hmL' hmL _ (fun r hr => by simp [regN, hr]),
-    cutSide_rep' true hpR hxR hrR hnR hmR' hmR _ (fun r hr => by simp [regN, hr])⟩
+  refine ⟨cutSide_rep' false ?_ hxL hrL hnL hmL' hmL _ (fun r hr => by simp [regN, hr])
+      (fun r hr => by simp [regN, hr, show ¬ r < 32 by omega]),
+    cutSide_rep' true hpR hxR hrR hnR hmR' hmR _ (fun r hr => by simp [regN, hr])
+      (fun r hr => by simp [regN, hr, show ¬ r < 32 by omega])⟩
   revert hpL; cases C.pcLo <;> simp [startEnv, hra]
 
 theorem eval_of_isWT {t : Tm} (h : isWT t = true) (ρ : Env) : t.eval ρ = .w (t.W ρ) := by
@@ -392,12 +411,12 @@ theorem checkCut_sound {I : Isa} {dec : Path → Tm → Option Bool} (hdec : Dec
     have e := eqUnder_sound hdec _ _ _ _ (hregR q hq) hP
     rw [Tm.W, hsub, ← Tm.W] at e
     rw [e, hR.get q.1.isLt]
-  · rw [hL.2.2.2.2]
+  · rw [hL.2.2.2.2.1]
     show Tm.M ρ σL.mem = _
     rw [show Tm.M (ρ.cut (pin C cr σL σR) C.mem (C.base σL σR)) C.memL =
         Tm.M ρ (subst (pin C cr σL σR) C.mem (C.base σL σR) C.memL) by unfold Tm.M; rw [hsub]]
     funext x; exact (hmL x (fun _ h => by cases h)).symm
-  · rw [hR.2.2.2.2]
+  · rw [hR.2.2.2.2.1]
     show Tm.M ρ σR.mem = _
     rw [show Tm.M (ρ.cut (pin C cr σL σR) C.mem (C.base σL σR)) C.memR =
         Tm.M ρ (subst (pin C cr σL σR) C.mem (C.base σL σR) C.memR) by unfold Tm.M; rw [hsub]]
@@ -452,7 +471,7 @@ theorem final_obs {I : Isa} (hI : Sym M I) {keep : List Reg} {dec : Path → Tm 
     have e := eqUnder_sound hdec _ _ _ _ (List.all_eq_true.1 hpair r hr) hP
     rw [← hL.get r.isLt, ← hR.get r.isLt, e]
   · intro x hx
-    rw [hL.2.2.2.2, hR.2.2.2.2]
+    rw [hL.2.2.2.2.1, hR.2.2.2.2.1]
     apply memEq_sound I ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmem x
     intro Z hZ; cases hZ
     rw [hctx.regs I.sp hI.sp_lt]; exact hx
@@ -576,9 +595,13 @@ def Pre (X : Cert) (s : M.S) : Prop := ∀ f ∈ X.pre, f.B (entryEnv s) = true
 
 theorem entrySide_rep (ra : Nat) (s : M.S) (e : Word) (he : M.pc s = e) (hx : M.live s) :
     Rep M ra (entryEnv s) (entrySide e) s := by
-  refine ⟨he, hx, ?_, ?_, rfl⟩
+  refine ⟨he, hx, ?_, ?_, rfl, ?_⟩
   · intro r hr; simp [Gen.get, entrySide, entryEnv, regN, hr]
   · intro k _ hb; simp [Gen.get, entrySide, Tm.isB] at hb
+  · apply M.xrep_init
+    intro r hr
+    exact ⟨(fun w h => by cases h), by simp [entrySide, Tm.W, Tm.eval, entryEnv, regN, hr,
+      show ¬ r < 32 by omega]⟩
 
 /-- **Soundness.** An accepted certificate: from a state entering the left function at `eL`,
     live, with its return address outside both regions and aligned, and the certificate's entry
@@ -603,7 +626,7 @@ theorem checkWith_sound (hI : Sym M I) (hdec : DecSound dec)
       fun i hi => by simp [entryEnv, regN, hi]⟩
   have hR : Rep M I.ra (entryEnv s) (entrySide eR) (M.setPc s eR) := by
     have e : entryEnv (M := M) (M.setPc s eR) = entryEnv s := by
-      have : regN (M := M) (M.setPc s eR) = regN s := by funext r; simp [regN, M.setPc_reg]
+      have : regN (M := M) (M.setPc s eR) = regN s := by funext r; simp [regN, M.setPc_reg, M.setPc_xw]
       simp only [entryEnv, this, M.setPc_mem]
     have := entrySide_rep I.ra (M.setPc s eR) eR (M.setPc_pc s eR) ((M.setPc_live s eR).2 hlive)
     rw [e] at this; exact this

@@ -24,8 +24,8 @@ theorem rep_setPC {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (p 
 
 theorem rep_setMem {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {M : Tm} {m : Memory}
     (hm : M.M ρ = view m) : Rep ρ { σ with mem := M } (s.setMem m) := by
-  obtain ⟨hp, hl, hr, hf, _⟩ := h
-  exact ⟨hp, hl, hr, hf, hm.symm⟩
+  obtain ⟨hp, hl, hr, hf, _, hv⟩ := h
+  exact ⟨hp, hl, hr, hf, hm.symm, hv⟩
 
 /-! ## Words at a width -/
 

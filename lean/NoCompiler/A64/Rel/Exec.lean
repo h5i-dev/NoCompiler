@@ -1,5 +1,4 @@
-import NoCompiler.A64.Machine
-import NoCompiler.Rel.Gen.Check
+import NoCompiler.A64.Rel.VecDefs
 
 /-
 Symbolic execution of one AArch64 instruction (docs/typed/relational.md, "AArch64"): the instruction-set
