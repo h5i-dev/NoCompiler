@@ -216,6 +216,8 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
     have hio : i + (if q then 64 / shE immh immb else 0) < 128 / shE immh immb := by
       cases q <;> rcases okE_cases he with h | h | h | h <;> rw [h] at hi ⊢ <;> simp at hi ⊢ <;> omega
     have hL := rdL_V C rn he hio
+    split
+    · rename_i h0s; rw [hL, h0s]; simp
     rw [mskT_W ρ (okE_le hd), nf_W]
     simp only [Tm.W_rop, evalR, Tm.W_lit, hL, BitVec.toNat_mul, BitVec.toNat_ofNat]
     have hlt := laneN_lt (s.readVReg128 rn) (okE_le he) (i + if q then 64 / shE immh immb else 0)

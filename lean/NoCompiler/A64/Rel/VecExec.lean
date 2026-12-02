@@ -224,7 +224,8 @@ def vImmShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (opc
     some (wrV σ rd.toNat e (lowQ q e fun i => mskT e (nf (.rop .mul (rdL σ rn.toNat e i)
       (.lit (BitVec.ofNat 64 (2 ^ shl)))))))
   else if op = true ∧ opc = 0b10100#5 ∧ immh.getLsbD 3 = false then
-    some (wrV σ rd.toNat (2 * e) fun i => mskT (2 * e) (nf (.rop .mul (rdL σ rn.toNat e (i + off))
+    some (wrV σ rd.toNat (2 * e) fun i => if shl = 0 then rdL σ rn.toNat e (i + off) else
+      mskT (2 * e) (nf (.rop .mul (rdL σ rn.toNat e (i + off))
       (.lit (BitVec.ofNat 64 (2 ^ shl))))))
   else if op = true ∧ opc = 0#5 ∧ ¬ (immh.getLsbD 3 = true ∧ q = false) then
     some (wrV σ rd.toNat e (lowQ q e fun i => nfSh .srli (rdL σ rn.toNat e i) shr))
