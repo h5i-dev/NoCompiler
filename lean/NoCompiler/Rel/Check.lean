@@ -103,6 +103,7 @@ def uniOk (side : Bool) : Tm → Bool
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => uniOk side a && uniOk side b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => uniOk side a
   | .st _ m a v | .ite m a v => uniOk side m && uniOk side a && uniOk side v
+  | .uf .. => false
 
 /-- Write a side's registers at the cut (`hv`) as the cut state's terms for them. -/
 def substHv (σL σR : Side) : Tm → Tm
@@ -122,6 +123,7 @@ def substHv (σL σR : Side) : Tm → Tm
   | .bnot c => .bnot (substHv σL σR c)
   | .ite c a b => .ite (substHv σL σR c) (substHv σL σR a) (substHv σL σR b)
   | .st w m a v => .st w (substHv σL σR m) (substHv σL σR a) (substHv σL σR v)
+  | .uf k a b c => .uf k (substHv σL σR a) (substHv σL σR b) (substHv σL σR c)
   | t => t
 
 /-- Replace the cut's variables and its memory variable. -/
@@ -142,13 +144,14 @@ def subst (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Tm → Tm
   | .bnot c => .bnot (subst θ mv Mt c)
   | .ite c a b => .ite (subst θ mv Mt c) (subst θ mv Mt a) (subst θ mv Mt b)
   | .st w m a v => .st w (subst θ mv Mt m) (subst θ mv Mt a) (subst θ mv Mt v)
+  | .uf k a b c => .uf k (subst θ mv Mt a) (subst θ mv Mt b) (subst θ mv Mt c)
 
 /-- No segment-start register in the term. -/
 def noHv : Tm → Bool
   | .hv .. => false
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => noHv a && noHv b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => noHv a
-  | .st _ m a v | .ite m a v => noHv m && noHv a && noHv v
+  | .st _ m a v | .ite m a v | .uf _ m a v => noHv m && noHv a && noHv v
   | _ => true
 
 /-- Conditions under which the `ow` bytes at `a` and the `w` bytes at `b` are disjoint: one range

@@ -5,7 +5,7 @@ namespace NoCompiler.Rel
 open NoCompiler.Typed.Bytes
 
 /-- Any valuation (for statements that do not depend on one). -/
-def Env.zero : Env := ⟨fun _ => 0, fun _ _ => 0, fun _ => fun _ => 0⟩
+def Env.zero : Env := ⟨fun _ => 0, fun _ _ => 0, fun _ => fun _ => 0, fun _ _ _ _ => 0⟩
 
 namespace Tm
 
@@ -808,7 +808,7 @@ theorem resolve_eval (ρ : Env) (op : LdOp) : ∀ (m a : Tm),
     · rfl
   | .var _, _ | .hv _ _, _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ => by
+  | .ite .., _ | .uf .., _ => by
     unfold resolve; rfl
 
 theorem nf_eval (ρ : Env) (t : Tm) : (nf t).eval ρ = t.eval ρ := by

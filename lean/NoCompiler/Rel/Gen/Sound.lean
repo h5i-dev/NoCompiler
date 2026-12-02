@@ -47,6 +47,9 @@ structure Mach where
     (∀ r, 64 ≤ r → (∀ w, regs r ≠ .lit w) ∧ (regs r).W ρ = xw s r) → xrep ρ regs s
   setPc_xrep : ∀ ρ regs s p, xrep ρ regs (setPc s p) ↔ xrep ρ regs s
   setPc_xw : ∀ s p r, xw (setPc s p) r = xw s r
+  /-- The interpretation of the uninterpreted functions (`Tm.uf`): the machine's operations they
+      stand for. -/
+  uf : Nat → Word → Word → Word → Word
 
 variable (M : Mach)
 
@@ -588,7 +591,7 @@ theorem seg_sound (hI : Sym M I) (hdec : DecSound dec)
       · cases hpair
 
 /-- The valuation of an entry state: `var r` is register `r`, `mvar 0` the memory. -/
-def entryEnv (s : M.S) : Env := ⟨regN s, fun _ _ => 0, fun _ => M.mem s⟩
+def entryEnv (s : M.S) : Env := ⟨regN s, fun _ _ => 0, fun _ => M.mem s, M.uf⟩
 
 /-- The certificate's entry facts, on the entry state. -/
 def Pre (X : Cert) (s : M.S) : Prop := ∀ f ∈ X.pre, f.B (entryEnv s) = true

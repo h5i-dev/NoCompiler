@@ -39,6 +39,7 @@ def mach : Rel.Gen.Mach where
   xrep_init := VRep.init
   setPc_xrep _ _ _ _ := Iff.rfl
   setPc_xw _ _ _ := rfl
+  uf := fun _ _ _ _ => 0
 
 abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := Rel.Gen.Rep mach 30 ρ σ s
 

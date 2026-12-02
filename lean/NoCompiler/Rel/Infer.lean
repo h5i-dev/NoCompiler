@@ -523,6 +523,7 @@ def tmLean : Tm → String
   | .ite c a b => s!"(.ite {tmLean c} {tmLean a} {tmLean b})"
   | .mvar j => s!"(.mvar {j})"
   | .st w m a v => s!"(.st {w} {tmLean m} {tmLean a} {tmLean v})"
+  | .uf k a b c => s!"(.uf {k} {tmLean a} {tmLean b} {tmLean c})"
 
 def listLean {α : Type} (f : α → String) (xs : List α) : String :=
   "[" ++ ", ".intercalate (xs.map f) ++ "]"

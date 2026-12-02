@@ -398,6 +398,7 @@ def norm : Tm → Tm
   | .bnot c => nf (.bnot (norm c))
   | .ite c a b => nf (.ite (norm c) (norm a) (norm b))
   | .st w m a v => .st w (norm m) (norm a) (norm v)
+  | .uf k a b c => .uf k (norm a) (norm b) (norm c)
   | t => t
 
 end NoCompiler.Rel

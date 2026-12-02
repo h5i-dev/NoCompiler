@@ -26,7 +26,7 @@ theorem M_of_not_stores (ρ : Env) (x : Word) : ∀ T : Tm,
     exact M_of_not_stores ρ x m h.2
   | .var _, _ | .hv .., _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ => by
+  | .ite .., _ | .uf .., _ => by
     simp [base]
 
 theorem byteAt_W (ρ : Env) (M a : Tm) (i : Nat) :
@@ -96,6 +96,9 @@ def Env.cut (ρ : Env) (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Env :=
     w := fun i => match θ i with | some t => t.W ρ | none => ρ.w i
     m := fun j => if j = mv then Mt.M ρ else ρ.m j }
 
+@[simp] theorem Env.cut_u (ρ : Env) (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) :
+    (ρ.cut θ mv Mt).u = ρ.u := rfl
+
 theorem subst_eval (ρ : Env) {θ : Nat → Option Tm} {mv : Nat} {Mt : Tm}
     (hθ : ∀ i t, θ i = some t → t.isW = true) (hM : Mt.isM = true) :
     ∀ e, (subst θ mv Mt e).eval ρ = e.eval (ρ.cut θ mv Mt) := by
@@ -129,7 +132,7 @@ def regN (s : State) (r : Nat) : Word := if h : r < 32 then s.reg ⟨r, h⟩ els
 /-- The valuation of a unary fact of side `side` at state `u` of the run entered in `s`: `var r`
     is the entry register, `hv side r` the register at `u`. -/
 def uniEnv (side : Bool) (s u : State) : Env :=
-  ⟨regN s, fun b r => if b = side then regN u r else 0, fun _ => s.mem⟩
+  ⟨regN s, fun b r => if b = side then regN u r else 0, fun _ => s.mem, fun _ _ _ _ => 0⟩
 
 theorem uni_eval {side : Bool} {ρ ρ' : Env} (hw : ∀ i, i < 32 → ρ.w i = ρ'.w i)
     (hh : ∀ r, ρ.h side r = ρ'.h side r) : ∀ f, uniOk side f = true → f.eval ρ = f.eval ρ' := by
@@ -364,7 +367,7 @@ theorem resolveP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
       · exact nf_eval ..
   | .var _, _ | .hv .., _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ => by unfold resolveP; exact nf_eval ..
+  | .ite .., _ | .uf .., _ => by unfold resolveP; exact nf_eval ..
 
 theorem and_keep (x c : Word) (h : x &&& ~~~c = 0) : x &&& c = x := by
   apply BitVec.eq_of_getLsbD_eq
