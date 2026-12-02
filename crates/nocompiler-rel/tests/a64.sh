@@ -8,7 +8,8 @@
 #
 #   crates/nocompiler-rel/tests/a64.sh [--kernel] [FILTER]
 #
-# Budgets: each Lean run REL_CASE_SECS (default 120). Exit 1 on any mismatch.
+# Budgets: each Lean run REL_CASE_SECS (default 120), memory REL_MEM (the driver's, default 8G).
+# Exit 1 on any mismatch.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
@@ -28,6 +29,9 @@ bad=0
 # -O0 against an optimised version: the -O0 frame (32 or 48 bytes) must miss the buffers
 SEP1=(--pre "x1 <s 2**60" --pre "x0 <=u x0 + 8*x1" --pre "64 <=u sp"
   --pre "x0 + 8*x1 <=u sp - 64 || sp <=u x0")
+# the same for copy's two buffers (x0, x1; the count in x2)
+SEP2=(--pre "x2 <s 2**60" --pre "x0 <=u x0 + 8*x2" --pre "x1 <=u x1 + 8*x2" --pre "64 <=u sp"
+  --pre "x0 + 8*x2 <=u sp - 64 || sp <=u x0" --pre "x1 + 8*x2 <=u sp - 64 || sp <=u x1")
 
 run() {
     local expect=$1 l=$2 r=$3
@@ -73,14 +77,11 @@ for f in absdiff clamp sel mul3add; do
     run accept pairs_O1.s:$f pairs_n1.s:$f
     run accept pairs_O1.s:$f pairs_a53.s:$f
 done
-# clang -O0 (stack slots) against -O2
-# (fill and copy, whose -O0 loops store to the buffer, run out of time; sum's kernel proof
-# takes more than 10 GB, so it runs in native mode only: ARM_EQUIV_LOG.md)
-if [ ${#MODE[@]} -eq 0 ]; then
-    for f in sum; do
-        run accept pairs_O0.s:$f pairs_O2.s:$f "${SEP1[@]}"
-    done
-fi
+# clang -O0 (stack slots) against -O2, the buffers missing the -O0 frame; fill and copy are
+# `void` (`--outs ''`)
+run accept pairs_O0.s:sum pairs_O2.s:sum "${SEP1[@]}"
+run accept pairs_O0.s:fill pairs_O2.s:fill "${SEP1[@]}" --outs ""
+run accept pairs_O0.s:copy pairs_O2.s:copy "${SEP2[@]}" --outs ""
 for f in absdiff clamp sel mul3add; do
     run accept pairs_O0.s:$f pairs_O2.s:$f
 done

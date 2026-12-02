@@ -73,12 +73,20 @@ def inZone (z : Nat) (a : Tm) (w : Nat) : Bool :=
   | some k => decide (w ≤ (-k).toNat ∧ (-k).toNat ≤ z ∧ z < 2 ^ 64)
   | none => false
 
-/-- The two memories agree on every byte (outside the zone below the entry sp, if given). -/
+/-- The `w` bytes at `a` of the two memories as one load (2, 4 or 8 bytes): equal words have
+    equal bytes, and a word load passes a store it misses with one disjointness query where the
+    bytes take one each. -/
+def wordEq (eq : Tm → Tm → Bool) (ML MR a : Tm) (w : Nat) : Bool :=
+  (w == 2 || w == 4 || w == 8) && eq (nf (.ld (ldOfWidth w) ML a)) (nf (.ld (ldOfWidth w) MR a))
+
+/-- The two memories agree on every byte (outside the zone below the entry sp, if given): each
+    store's footprint as a word, else byte by byte. -/
 def memEq (eq : Tm → Tm → Bool) (z : Option Nat) (ML MR : Tm) : Bool :=
   ML == MR ||
     (Rel.base ML == Rel.base MR &&
       (stores ML ++ stores MR).all fun p =>
         (match z with | some z => inZone I z p.1 p.2 | none => false) ||
+          wordEq eq ML MR p.1 p.2 ||
           (List.range p.2).all fun i => eq (byteAt ML p.1 i) (byteAt MR p.1 i))
 
 /-- The value of variable `v` at the end of a segment: the register that pins it. -/

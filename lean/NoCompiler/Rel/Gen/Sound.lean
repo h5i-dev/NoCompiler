@@ -190,6 +190,56 @@ theorem inZone_sound (I : Isa) (ρ : Env) {z : Nat} {a : Tm} {w : Nat} (h : inZo
     bv_omega
   · cases h
 
+theorem readLE_lt' (m : Word → Byte) : ∀ (n : Nat) (a : Word), readLE m a n < 256 ^ n
+  | 0, _ => by simp [readLE]
+  | n + 1, a => by
+    have := readLE_lt' m n (a + 1)
+    have := (m a).isLt
+    simp only [readLE, Nat.pow_succ]
+    omega
+
+theorem readLE_eq_byte {m m' : Word → Byte} : ∀ (n : Nat) (a : Word),
+    readLE m a n = readLE m' a n → ∀ i < n, m (a + BitVec.ofNat 64 i) = m' (a + BitVec.ofNat 64 i)
+  | 0, _, _, i, hi => absurd hi (Nat.not_lt_zero _)
+  | n + 1, a, h, i, hi => by
+    simp only [readLE] at h
+    have h1 := (m a).isLt; have h2 := (m' a).isLt
+    have e0 : (m a).toNat = (m' a).toNat := by omega
+    have er : readLE m (a + 1) n = readLE m' (a + 1) n := by omega
+    cases i with
+    | zero => simpa using BitVec.eq_of_toNat_eq e0
+    | succ j =>
+      have := readLE_eq_byte n (a + 1) er j (by omega)
+      have e : a + 1 + BitVec.ofNat 64 j = a + BitVec.ofNat 64 (j + 1) := by
+        rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega
+      rwa [e] at this
+
+/-- A word load of width 2, 4 or 8 is the bytes read as a number. -/
+theorem ld_width_W (ρ : Env) (M a : Tm) {w : Nat} (hw : (w == 2 || w == 4 || w == 8) = true) :
+    (Tm.ld (ldOfWidth w) M a).W ρ = BitVec.ofNat 64 (readLE (M.M ρ) (a.W ρ) w) := by
+  simp only [Bool.or_eq_true, beq_iff_eq] at hw
+  rcases hw with (rfl | rfl) | rfl <;> simp [ldOfWidth, evalR, loadVal, read16, read32, read64]
+
+theorem wordEq_byte (ρ : Env) {eq : Tm → Tm → Bool}
+    (heq : ∀ a b, eq a b = true → a.W ρ = b.W ρ) {ML MR a : Tm} {w : Nat}
+    (h : wordEq eq ML MR a w = true) :
+    ∀ i < w, ML.M ρ (a.W ρ + BitVec.ofNat 64 i) = MR.M ρ (a.W ρ + BitVec.ofNat 64 i) := by
+  unfold wordEq at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hw, he⟩ := h
+  have e := heq _ _ he
+  rw [nf_W, nf_W, ld_width_W ρ ML a hw, ld_width_W ρ MR a hw] at e
+  have hw8 : w ≤ 8 := by simp only [Bool.or_eq_true, beq_iff_eq] at hw; omega
+  have l1 := readLE_lt' (ML.M ρ) w (a.W ρ)
+  have l2 := readLE_lt' (MR.M ρ) w (a.W ρ)
+  have p8 : 256 ^ w ≤ 2 ^ 64 := by
+    calc 256 ^ w ≤ 256 ^ 8 := Nat.pow_le_pow_right (by omega) hw8
+      _ = 2 ^ 64 := by decide
+  have := congrArg BitVec.toNat e
+  simp only [BitVec.toNat_ofNat] at this
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
+  exact readLE_eq_byte w _ this
+
 theorem memEq_sound (I : Isa) (ρ : Env) {eq : Tm → Tm → Bool}
     (heq : ∀ a b, eq a b = true → a.W ρ = b.W ρ) {z : Option Nat} {ML MR : Tm}
     (h : memEq I eq z ML MR = true) (x : Word)
@@ -202,10 +252,12 @@ theorem memEq_sound (I : Isa) (ρ : Env) {eq : Tm → Tm → Bool}
     · obtain ⟨p, hp, hlt⟩ := hin
       have := hall p hp
       simp only [Bool.or_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq] at this
-      rcases this with hz | hbytes
+      rcases this with (hz | hw) | hbytes
       · cases hzz : z with
         | none => simp [hzz] at hz
         | some Z => simp only [hzz] at hz; exact absurd (inZone_sound I ρ hz hlt) (hx Z hzz)
+      · have := wordEq_byte ρ heq hw _ hlt
+        rwa [add_ofNat_sub] at this
       · have e := hbytes _ hlt
         have e2 := heq _ _ e
         rw [byteAt_W, byteAt_W, add_ofNat_sub] at e2

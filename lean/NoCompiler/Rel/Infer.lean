@@ -410,14 +410,49 @@ def subsumeRefs (ls : List (List (Tm × Bool))) : List (List (Tm × Bool)) :=
   let count := fun (q : Tm × Bool) => (kept.filter (·.contains q)).length
   kept.map fun L => (L.toArray.qsort (fun a b => count a < count b)).toList
 
+/-- How often each entry is the first one `refutesV` matches when `run` checks with it
+    (recorded through a side effect: untrusted, used only to order the table). -/
+@[noinline] unsafe def countUse (tbl : RefTable) (r : IO.Ref (Array Nat)) (L : List (Tm × Bool)) :
+    Bool := unsafeBaseIO do
+  match tbl.findIdx? (fun e => e.1.all (L.contains ·)) with
+  | some i => r.modify (·.modify i (· + 1)); pure true
+  | none => pure false
+
+unsafe def tableUseImpl (tbl : RefTable) (run : (List (Tm × Bool) → Bool) → Bool) :
+    Bool × Array Nat := unsafeBaseIO do
+  let r ← IO.mkRef (Array.replicate tbl.length 0)
+  let ok := run (countUse tbl r)
+  -- branch on `ok` so that the check runs before the counts are read
+  if ok then
+    let a ← r.get
+    pure (true, a)
+  else
+    let a ← r.get
+    pure (false, a)
+
+@[implemented_by tableUseImpl]
+opaque tableUse (tbl : RefTable) (run : (List (Tm × Bool) → Bool) → Bool) : Bool × Array Nat
+
+/-- The table with the entries the check uses, most used first: in the kernel, each lookup
+    (`refutesV`) compares the query with the entries in order, so a lookup that fails pays for
+    every entry and one that succeeds for the entries before its match. Kept only if the check
+    still passes with it. Untrusted, like the table. -/
+def orderByUse (tbl : RefTable) (run : (List (Tm × Bool) → Bool) → Bool) : RefTable :=
+  let (ok, use) := tableUse tbl run
+  if !ok then tbl else
+  let used := (tbl.zipIdx.filter fun (_, i) => use.getD i 0 > 0).toArray
+  let sorted := (used.qsort (fun a b => use.getD a.2 0 > use.getD b.2 0)).toList.map (·.1)
+  if run (refutesV sorted) then sorted else tbl
+
 /-- The certificate with the refutations it needs, so the kernel searches nothing. -/
 def withTable (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) : Cert :=
   let ls := subsumeRefs ((refutations cL DL eL cR DR eR X).2.map shrinkRef)
   -- each certificate cut down to the steps its contradiction uses (`pruneCerts`, kept only if
   -- the query still checks): the kernel replays a step in time linear in the steps before it
-  { X with table := ls.filterMap (fun L =>
-             let q := refuteQuery L
-             (Typed.Search.prove q).map fun cs => (L, Typed.STy.pruneCerts q cs)),
+  let tbl := ls.filterMap (fun L =>
+    let q := refuteQuery L
+    (Typed.Search.prove q).map fun cs => (L, Typed.STy.pruneCerts q cs))
+  { X with table := orderByUse tbl (fun ref => checkWith (decArithWith ref) cL DL eL cR DR eR X),
            search := false }
 
 /-- Propose a certificate; `pre` is kept as given. -/

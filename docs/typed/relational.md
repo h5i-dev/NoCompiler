@@ -787,8 +787,8 @@ return) and is kept for symmetry with the RISC-V statement; the observation is p
 callee-saved registers and the memory.
 
 **Axioms.** By default Stage 2 proves the check theorems with `native_decide`, so the axioms
-include `Lean.ofReduceBool` and one `…native_decide.ax_…` per use: the compiled checker and the
-Lean compiler are trusted. With `--kernel` they are proved with `decide +kernel` and the axioms are
+include one `…._native.native_decide.ax_…` per use (`Lean.ofReduceBool` in older Lean versions):
+the compiled checker and the Lean compiler are trusted. With `--kernel` they are proved with `decide +kernel` and the axioms are
 `propext`, `Classical.choice`, `Quot.sound` only. The generated module (`Stage2.lean`, kept with
 `--keep`) ends with `#print axioms` for each theorem; the JSON verdict lists them (`"axioms"`).
 
@@ -804,14 +804,19 @@ text notation (`x0 + 8*x1 <=u sp - 64 || sp <=u x0`). Without `--zone`, the zone
 the two frames (`sub sp, sp, #N` and pre-indexed `stp`/`str` to sp).
 
 Inference is Lean's (`A64.Rel.infer`, the procedure of `Rel/Infer.lean` through the generic
-checker). Tests: `crates/nocompiler-rel/tests/a64.sh` (examples/rel/a64: clang 15 at `-O0`, `-O1`,
+checker). Memory is compared store by store (`Rel.Gen.memEq`): the footprint of a 2-, 4- or
+8-byte store as one load on each side first (`wordEq`; equal words have equal bytes), byte by byte
+only if that fails. An `-O0` loop keeps its variables in stack slots next to a buffer it writes,
+and a word load passes the buffer store with one disjointness query where the bytes took one each.
+The refutation table of `--kernel` holds only the entries the check uses, the most used first
+(`orderByUse`): the kernel's lookup compares a query with the entries in order, and a query the
+table does not refute pays for all of them. Tests: `crates/nocompiler-rel/tests/a64.sh` (examples/rel/a64: clang 15 at `-O0`, `-O1`,
 `-Os`, `-O2`, `-O3 -mcpu=neoverse-n1`, `-O2 -mcpu=cortex-a53` of the same C, a hand-written
 rewrite, a typed pair proved totally equivalent, and wrong variants); `lean/RelTests/A64Basic.lean`.
 
 Not handled yet (rejected): calls (`bl`, `blr`), SIMD and FP, `adc`/`sbc`, one-operand data
 processing (`clz`, `rev`, ...), loops unrolled with a remainder loop (one loop of one side against
-two of the other), loops of `-O0` code that store to a buffer (the checks run out of time), and
-equalities that need bit-level reasoning (`(1 << k) - 1` against `~(-1 << k)`); there is no
+two of the other), and equalities that need bit-level reasoning (`(1 << k) - 1` against `~(-1 << k)`); there is no
 AArch64 shared-graph or `--bv` checker.
 
 ## Safe and equivalent: the shared-graph checkers under the signatures

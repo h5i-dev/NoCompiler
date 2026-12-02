@@ -114,6 +114,28 @@
   - 確認: a64.sh native 32/32、`--kernel` 31/31 (-O0 sum は kernel では外している)、`lake build` (468 ジョブ, 1.9 GB)、
     `cargo test -p nocompiler-rel -p nocompiler-typed`。新しい定理の公理は propext, Classical.choice, Quot.sound のみ。
 
+- 2026-12-03: **-O0 fill/copy の kernel 証明 (補足 1 の前半)**。原因の切り分け: fill の Stage 2 は表の検査
+  (`tab_k`、50 項目で 0.94 GB / 3 s) ではなく `rel_ok` (`decide +kernel` of `checkV`) が 12 GB を超えていた。
+  native で数えると、`checkV` は反駁の照会 3205 回 (うち表で反駁 1757、反駁できない 1448)、表 258 項目の走査が
+  延べ 515,102 項目。反駁できない照会は全項目と比べるので、照会 1 回の走査が kernel で約 0.5 s / 0.17 GB。
+  照会の多くは、カットでのメモリ比較 (`memEq`) がスロット 4 つと buffer のストアをバイト単位で比べ、各バイトの
+  読み出しが他方のストアを越えるたびに `disjP` (幅 1 対 8) の場合分けをしていたもの (表の 7 リテラル項目も
+  バイトのオフセットごと)。
+  - 記録側 (Lean の検査は不変): `orderByUse` (Rel/Infer.lean、RISC-V と A64 の `withTable` の両方) で、検査が
+    実際に最初に当てる項目だけを残し、使用回数の多い順に並べる (成功する照会の走査が短くなる)。fill: 258 → 256
+    項目、これだけでは 12 GB を超えたまま。
+  - 検査側 (A64 の一般検査器 `Rel/Gen` のみ。RISC-V の `Rel/Check.lean` は不変): `memEq` が各ストアの足跡を
+    まず 2/4/8 バイトの 1 回のロードとして比べる (`wordEq`。等しい語は等しいバイトを持つ: `readLE_eq_byte`、
+    `ld_width_W`、`wordEq_byte`、`memEq_sound` を更新、標準公理のみ)。失敗したときだけバイト単位。
+    語のロードは buffer のストアを 1 回の disjP で越える。fill: 表 39 項目、kernel 2.3 GB / 40 s。
+  - -O0 fill/copy を a64.sh に戻した (fill は SEP1、copy は 2 つの buffer について同じ前提 SEP2、どちらも `--outs ''`)。
+    a64.sh: native 34/34、`--kernel` 34/34 (-O0 sum も kernel で入れた)。RISC-V の回帰: cargo test、relcert.sh
+    (13 ok)、`sum.s ~ sum_spill.s` と `sum.s ~ sum_endptr.s` の `--kernel` は total。
+  - AArch64 の型検査器の記録: `certgen::generate_a64` (`--certs`) は RISC-V と同じ log モード (`decideQ .log`、
+    `CheckBase.lean`) を使うので、表の項目は既に `(goal, n, keep, certs)` で `minimizeHyps` の keep を持つ
+    (パーサも共通、`certgen.rs`)。移植は不要。ARM_LOG.md の残りの候補 (点の型が前の点の事実を全部持つ: O(N²)) は
+    型検査側の記録の生成なので「型検査側への依頼」に書いた。
+
 ## 3. メモリ・時間の記録
 
 | 対象 | ピーク | 時間 | メモ |
@@ -134,6 +156,16 @@
 | -O0 copy ~ -O2 copy、`--kernel` | - | 1800 s で時間切れ | |
 | 型付き sum ~ sum_idx、`--kernel` (total-left, outs_ok 込み) | | 3.7 s | |
 
+### -O0 の kernel 証明: 前後の比較 (Stage 2 を `/tmp/lt/lean12.sh` で単独実行したピークと時間)
+
+| 対 (`--kernel`) | 初版 | `pruneCerts` (表の証明書を刈る) | + `subsumeRefs`/disjP 順序 | + `orderByUse` | + `wordEq` (現在) |
+| --- | --- | --- | --- | --- | --- |
+| -O0 sum ~ -O2 sum | 14.5 GB 超 (OOM) | 6.3 GB / 100 s | - | - | **1.3 GB / 21 s** (表 28 項目、推論 7.5 s) |
+| -O0 fill ~ -O2 fill | - | 表 71 項目、約 1075 s で accept (メモリ未計測) | 表 258 項目、12 GB 超で停止 (270 s) | 表 256 項目、12 GB 超で停止 (288 s) | **2.3 GB / 40 s** (表 39 項目、推論 25 s) |
+| -O0 copy ~ -O2 copy | 1800 s で時間切れ | - | - | - | **4.0 GB / 63 s** (表 53 項目、推論 72 s) |
+
+native では fill の推論が 95 s → 16 s、copy は 49 s + 9 s。
+
 教訓 (2): Stage 2 を手で走らせるときも必ず上限つき (`/tmp/lt/lean10.sh`)。上限なしで走らせた 1 回はセッション全体の
 上限 (14 GB) に達した。
 
@@ -144,8 +176,14 @@
 
 1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、a64.sh、docs、`--target`、support-arm の merge、
    レビュー M1/M2/m6/m7。
-2. 補足 1 (1): minimizeHyps 相当を Rel の表と A64 の記録に。-O0 fill/copy を suite に戻す (kernel も 12 GB 以内)。
-   前後のピークと時間の表。
+2. (済) 補足 1 (1): 表の縮小 (`orderByUse`) と `wordEq`、-O0 fill/copy を suite に (kernel 4.0 GB 以下)。
 3. 補足 1 (2): fiat/TFLM の AArch64 版 (`tests/a64-fiat.sh`, `a64-tflm.sh`)、詰まる命令 (adcs/sbcs、clz/rev 等) を
    命令クラスごとに健全性補題つきで追加、RISC-V と同じ形の表。
 4. ループ展開 (4 倍展開 + 余りループ) は証明書で表せない (RISC-V 版も同じ制限)。
+
+## 5. 型検査側への依頼
+
+- (記録の縮小) AArch64 の `--certs` の記録で、点の型が辿り着くまでの事実を全部持つ (直線コード N ロードで O(N²)、
+  ARM_LOG.md の 96 ロードの計測で kernel 11 分)。記録の生成時に、後続の検査で使われない事実を点の型から落とせば
+  Lean の検査を変えずに記録が小さくなる (等価性側の `orderByUse` と同じ考え: 検査が実際に使うものだけ残す)。
+

@@ -222,8 +222,13 @@ unsafe def refutationsImpl (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : 
     (X : Cert) : Bool × List (List (Tm × Bool)) := unsafeBaseIO do
   let r ← IO.mkRef ([] : List (List (Tm × Bool)))
   let ok := Rel.Gen.checkWith isa (decArithWith (recordRefutation r)) keep cL DL eL cR DR eR X
-  let ls ← r.get
-  pure (ok, ls)
+  -- branch on `ok` so that the check runs before the record is read
+  if ok then
+    let ls ← r.get
+    pure (true, ls)
+  else
+    let ls ← r.get
+    pure (false, ls)
 
 @[implemented_by refutationsImpl]
 opaque refutations (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
@@ -233,9 +238,11 @@ def withTable (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Wo
   let ls := subsumeRefs ((refutations cL DL eL cR DR eR X).2.map shrinkRef)
   -- each certificate cut down to the steps its contradiction uses (`pruneCerts`, kept only if
   -- the query still checks): the kernel replays a step in time linear in the steps before it
-  { X with table := ls.filterMap (fun L =>
-             let q := refuteQuery L
-             (Typed.Search.prove q).map fun cs => (L, Typed.STy.pruneCerts q cs)),
+  let tbl := ls.filterMap (fun L =>
+    let q := refuteQuery L
+    (Typed.Search.prove q).map fun cs => (L, Typed.STy.pruneCerts q cs))
+  { X with table := orderByUse tbl
+             (fun ref => Rel.Gen.checkWith isa (decArithWith ref) keep cL DL eL cR DR eR X),
            search := false }
 
 /-- The invariants of the cuts of `X0` (points and visits given) from samples, the facts that
