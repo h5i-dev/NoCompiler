@@ -19,6 +19,7 @@ structure Ctx (ld : LdOp → Tm → Tm → Tm) (ρ : Env) (σ : Side) (s : Arm64
   ld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ
   rep : Rep ρ σ s
   pc : s.pc = p
+  uf : ρ.u = fpU
 
 section
 variable {ld : LdOp → Tm → Tm → Tm} {ρ : Env} {σ : Side} {s : Arm64.State} {p : Word}

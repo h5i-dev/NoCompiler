@@ -1,5 +1,6 @@
 import NoCompiler.A64.Rel.SoundVecMem
 import NoCompiler.A64.Rel.SoundVecDot
+import NoCompiler.A64.Rel.SoundFp
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
 import NoCompiler.A64.Ext.Lemmas
@@ -57,6 +58,12 @@ theorem cov_all (C : Ctx ld ρ σ s p) (i : Arm64.Instr) (hs : (exec i s).status
   case ldpSimd => exact cov_ldpSimd C _ _ _ _ hs
   case stpSimd => exact cov_stpSimd C _ _ _ _ hs
   case fmovGprVec => exact cov_fmovGprVec C _ _ _ _ _ _
+  case fpDataProc1 => exact cov_fpMatch C _ (fun _ h => cov_fp1 C _ _ _ _ h)
+  case fpDataProc2 => exact cov_fpMatch C _ (fun _ h => cov_fp2 C _ _ _ _ _ h)
+  case fpDataProc3 => exact cov_fpMatch C _ (fun _ h => cov_fp3 C _ _ _ _ _ _ _ h)
+  case fpImm => exact cov_fpMatch C _ (fun _ h => cov_fpImm C _ _ _ h)
+  case fpCompare => exact cov_fpMatch C _ (fun _ h => cov_fpCompare C _ _ _ _ _ h)
+  case fpCondSelect => exact cov_fpMatch C _ (fun _ h => cov_fpCondSelect C _ _ _ _ _ h)
   case simdInsDup => exact cov_simdInsDup C _ _ _ _ _ _ hs
   case simdImmShift => exact cov_simdImmShift C _ _ _ _ _ _ _
   case ldrSimd => exact cov_ldrSimd C _ _ _ hs
@@ -71,21 +78,21 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
   ra_lt := by decide
   sp_lt := by decide
   sound := by
-    intro c ld ρ σ s s' p hld hr hp _ hst
+    intro c ld ρ σ s s' p hld hr hp _ hu hst
     cases hst with
     | @exec i hrun hi _ hrun' =>
       have hpc : s.pc = p := Rep.pcEq hr hp
       show Cov ρ (exec i s) (sym c ld p σ)
       unfold sym
       rw [← hpc, hi]
-      exact cov_all ⟨hld, hr, rfl⟩ i hrun'
+      exact cov_all ⟨hld, hr, rfl, hu⟩ i hrun'
     | @ext i hrun hi _ _ =>
       have hpc : s.pc = p := Rep.pcEq hr hp
       show Cov ρ (Ext.exec i s) (sym c ld p σ)
       unfold sym
       rw [← hpc, instrAt_none_of_extAt hi, hi]
       cases i with
-      | dot d => exact cov_dot ⟨hld, hr, rfl⟩ d
+      | dot d => exact cov_dot ⟨hld, hr, rfl, hu⟩ d
 
 /-! ## The checker -/
 

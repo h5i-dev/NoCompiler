@@ -108,14 +108,14 @@ theorem dRun_spec (c : Code) (D : Dom) :
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := sym_sound.sound c tld ρ0 σt s _ pc (fun _ _ _ => rfl) hr hpc
-                (hra.symm ▸ hal) hst
+                (hra.symm ▸ hal) rfl hst
               simp only [isa, sym, hi, step1, Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov (ha.pc _) rfl hrun'
             | bl off =>
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := sym_sound.sound c tld ρ0 σt s _ pc (fun _ _ _ => rfl) hr hpc
-                (hra.symm ▸ hal) hst
+                (hra.symm ▸ hal) rfl hst
               simp only [isa, sym, hi, step1, Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov ((ha.set (by simp) _).pc _) rfl hrun'
             | ret rn =>
@@ -152,7 +152,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
               obtain ⟨m, hst, _, hrun'⟩ := hstep n s sf σt hr hpc hrun
               obtain ⟨σt', hs1, hpc1, ha1⟩ := hag (Within.of_le hp' hF) σt ha
               have hcov := sym_sound.sound c tld ρ0 σt s _ pc (fun _ _ _ => rfl) hr hpc
-                (hra.symm ▸ hal) hst
+                (hra.symm ▸ hal) rfl hst
               simp only [isa, sym, hi, hs1, Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf σt' hcov ha1 hpc1 hrun'
             · cases h

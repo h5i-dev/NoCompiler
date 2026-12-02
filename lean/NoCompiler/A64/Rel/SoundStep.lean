@@ -19,6 +19,40 @@ def flagOf (ps : PState) : Nat → Bool
 /-- Registers in the certificate's numbering: x0 to x30, and 31 is sp. -/
 def regN (s : Arm64.State) (r : Nat) : Word := if h : r < 32 then A64.reg s ⟨r, h⟩ else 0
 
+/-- The uninterpreted functions' meaning (`fpK`, Exec.lean): upstream's floating-point
+    operations, single precision on the operands' low 32 bits, the result zero-extended. -/
+def fpU (k : Nat) (a b c : Word) : Word :=
+  let dbl : Bool := (k / 16) % 2 == 1
+  let f := k / 32
+  let s (x : Word) : BitVec 32 := x.truncate 32
+  match k % 16 with
+  | 1 => if dbl then evalFp2Op64 (BitVec.ofNat 4 f) a b
+    else (evalFp2Op32 (BitVec.ofNat 4 f) (s a) (s b)).zeroExtend 64
+  | 2 => if dbl then evalFp3Op64 (f % 2 == 1) (f / 2 % 2 == 1) a b c
+    else (evalFp3Op32 (f % 2 == 1) (f / 2 % 2 == 1) (s a) (s b) (s c)).zeroExtend 64
+  | 3 => if dbl then evalFp1Op64 (BitVec.ofNat 6 f) a
+    else (evalFp1Op32 (BitVec.ofNat 6 f) (s a)).zeroExtend 64
+  | 4 => evalFpCvt32To64 (s a)
+  | 5 => (evalFpCvt64To32 a).zeroExtend 64
+  | 6 => bool64 (flagOf (if dbl then evalFpCmp64 (f % 2 == 1) a b else evalFpCmp32 (f % 2 == 1) (s a) (s b))
+      (f / 2))
+  | 7 =>
+    let u : Bool := f % 2 == 1
+    let rmode := BitVec.ofNat 2 (f / 2 % 4)
+    match f / 8 % 2 == 1, dbl with
+    | false, false => (evalFpToInt32_32 u rmode (s a)).zeroExtend 64
+    | true, false => evalFpToInt64_32 u rmode (s a)
+    | false, true => (evalFpToInt32_64 u rmode a).zeroExtend 64
+    | true, true => evalFpToInt64_64 u rmode a
+  | 8 =>
+    let u : Bool := f % 2 == 1
+    match f / 2 % 2 == 1, dbl with
+    | false, false => (evalIntToFp32_32 u (s a)).zeroExtend 64
+    | true, false => (evalIntToFp32_64 u a).zeroExtend 64
+    | false, true => evalIntToFp64_32 u (s a)
+    | true, true => evalIntToFp64_64 u a
+  | _ => 0
+
 /-- AArch64, as the generic checker's soundness proof sees it. -/
 def mach : Rel.Gen.Mach where
   S := Arm64.State
@@ -39,7 +73,7 @@ def mach : Rel.Gen.Mach where
   xrep_init := VRep.init
   setPc_xrep _ _ _ _ := Iff.rfl
   setPc_xw _ _ _ := rfl
-  uf := fun _ _ _ _ => 0
+  uf := fpU
 
 abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := Rel.Gen.Rep mach 30 ρ σ s
 

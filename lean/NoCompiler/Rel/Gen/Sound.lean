@@ -76,7 +76,8 @@ structure Sym (I : Isa) : Prop where
   sp_lt : I.sp < 32
   sound : ∀ (c : Code) (ld : LdOp → Tm → Tm → Tm) (ρ : Env) (σ : Side) (s s' : M.S) (p : Word),
     (∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) → Rep M I.ra ρ σ s →
-    σ.pc = some p → aligned (ρ.w I.ra) 4 → M.step c s s' → Covers M I.ra ρ s' (I.sym c ld p σ)
+    σ.pc = some p → aligned (ρ.w I.ra) 4 → ρ.u = M.uf → M.step c s s' →
+    Covers M I.ra ρ s' (I.sym c ld p σ)
 
 variable {M}
 
@@ -115,7 +116,7 @@ theorem arrive_sound {ra : Nat} {K : Cfg} {ρ : Env} {sf : M.S}
     · exact (hk _ _ _ _ h s n hr hP (by simp [hp]) hrun).mono (fun _ h => h) (by omega)
 
 theorem explore_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
-    (hld : LdSound K.ldf) {ρ : Env} (hra : aligned (ρ.w I.ra) 4) {sf : M.S} :
+    (hld : LdSound K.ldf) {ρ : Env} (hra : aligned (ρ.w I.ra) 4) (hu : ρ.u = M.uf) {sf : M.S} :
     ∀ fuel cnt σ P outs, explore I K fuel cnt σ P = some outs → ∀ (s : M.S) n, Rep M I.ra ρ σ s →
       P.Holds ρ → σ.pc.isSome → RunN (M := M) K.c K.D n s sf → Reached I.ra K ρ outs n sf := by
   intro fuel
@@ -135,7 +136,7 @@ theorem explore_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
         have hk := fun cnt σ P outs h s n hr hP hs hrun =>
           ih cnt σ P outs h s n hr hP hs hrun
         have hcov := hI.sound K.c (K.ldf P) ρ σ s _ pc (fun op m a => hld ρ P op m a hP) hr hpc
-          hra hst
+          hra hu hst
         revert hcov h
         generalize I.sym K.c (K.ldf P) pc σ = R
         intro h hcov
@@ -438,6 +439,8 @@ structure Ctx (I : Isa) (ρ : Env) (s0 : M.S) (DL DR : Dom) : Prop where
   aligned : aligned (ρ.w I.ra) 4
   /-- `var r` is the entry register `r` throughout (cut variables are at or above 32). -/
   regs : ∀ i, i < 32 → ρ.w i = M.reg s0 i
+  /-- The uninterpreted functions are the machine's. -/
+  uf : ρ.u = M.uf
 
 theorem Ctx.cut {I : Isa} {ρ : Env} {s0 : M.S} {DL DR : Dom} (hI : Sym M I)
     (h : Ctx I ρ s0 DL DR) {C : Cut} (hwf : C.wf = true)
@@ -449,7 +452,7 @@ theorem Ctx.cut {I : Isa} {ρ : Env} {s0 : M.S} {DL DR : Dom} (hI : Sym M I)
   have e : ∀ i, i < 32 → (startEnv (M := M) (ρ.cut (pin C cr σL σR) C.mem Mt) uL uR).w i = ρ.w i :=
     fun i hi => by simp [startEnv, Env.cut, pin_none (hn i hi)]
   have e1 := e I.ra hI.ra_lt
-  refine ⟨e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_⟩
+  refine ⟨e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_, by simp [startEnv, Env.cut, h.uf]⟩
   intro i hi
   rw [e i hi]; exact h.regs i hi
 
@@ -480,7 +483,7 @@ theorem final_obs {I : Isa} (hI : Sym M I) {keep : List Reg} {dec : Path → Tm 
     rw [hctx.regs I.sp hI.sp_lt]; exact hx
 
 theorem sideRun_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
-    (hld : LdSound K.ldf) {ρ : Env} (hra : aligned (ρ.w I.ra) 4) {fuel : Nat} {step : Bool}
+    (hld : LdSound K.ldf) {ρ : Env} (hra : aligned (ρ.w I.ra) 4) (hu : ρ.u = M.uf) {fuel : Nat} {step : Bool}
     {σ : Side} {P : Path} {outs : List (Side × Path)} (h : sideRun I K fuel step σ P = some outs)
     {s sf : M.S} {n : Nat} (hr : Rep M I.ra ρ σ s) (hP : P.Holds ρ)
     (hs : step = true → σ.pc.isSome) (hrun : RunN (M := M) K.c K.D n s sf) :
@@ -490,7 +493,7 @@ theorem sideRun_sound {I : Isa} (hI : Sym M I) (K : Cfg) (hdec : DecSound K.dec)
   split at h
   · rename_i hst
     obtain ⟨o, ho, hPo, u, m, hru, hrun', hm⟩ :=
-      explore_sound hI K hdec hld hra _ _ _ _ _ h _ _ hr hP (hs hst) hrun
+      explore_sound hI K hdec hld hra hu _ _ _ _ _ h _ _ hr hP (hs hst) hrun
     exact ⟨o, ho, hPo, u, m, hru, hrun', by simp [hst, hm]⟩
   · rename_i hst
     cases h
@@ -518,13 +521,13 @@ theorem seg_sound (hI : Sym M I) (hdec : DecSound dec)
   · cases hseg
   · rename_i outsL hexL
     obtain ⟨oL, hoL, hPL, u'L, mL, hrepL, hrunL, hmL⟩ :=
-      sideRun_sound hI (cfgL dec X cL DL) hdec (resolveP_ld hdec) hctx.aligned hexL hL hP hsL hrL
+      sideRun_sound hI (cfgL dec X cL DL) hdec (resolveP_ld hdec) hctx.aligned hctx.uf hexL hL hP hsL hrL
     have hseg' := List.all_eq_true.1 hseg oL hoL
     split at hseg'
     · cases hseg'
     · rename_i outsR hexR
       obtain ⟨oR, hoR, hPR, u'R, mR, hrepR, hrunR, hmR⟩ :=
-        sideRun_sound hI (cfgR dec X cR DR) hdec (resolveP_ld hdec) hctx.aligned hexR hR hPL hsR hrR
+        sideRun_sound hI (cfgR dec X cR DR) hdec (resolveP_ld hdec) hctx.aligned hctx.uf hexR hR hPL hsR hrR
       have hlt : mL + mR < n := by
         subst hn
         cases stL <;> cases stR <;> simp at hst hmL hmR <;> omega
@@ -626,7 +629,7 @@ theorem checkWith_sound (hI : Sym M I) (hdec : DecSound dec)
   have era : (entryEnv s).w I.ra = M.reg s I.ra := by simp [entryEnv, regN, hI.ra_lt]
   have hctx : Ctx I (entryEnv s) s DL DR :=
     ⟨by rw [era]; exact hretL, by rw [era]; exact hretR, by rw [era]; exact hal,
-      fun i hi => by simp [entryEnv, regN, hi]⟩
+      fun i hi => by simp [entryEnv, regN, hi], rfl⟩
   have hR : Rep M I.ra (entryEnv s) (entrySide eR) (M.setPc s eR) := by
     have e : entryEnv (M := M) (M.setPc s eR) = entryEnv s := by
       have : regN (M := M) (M.setPc s eR) = regN s := by funext r; simp [regN, M.setPc_reg, M.setPc_xw]

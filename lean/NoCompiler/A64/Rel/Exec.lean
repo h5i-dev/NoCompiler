@@ -502,6 +502,95 @@ def vInsDup (σ : Side) (q op : Bool) (imm5 : BitVec 5) (imm4 : BitVec 4) (rn rd
     some (wrV σ rd.toNat e fun i => if i = k then rdL σ rn.toNat e (insSrc imm4 e) else rdL σ rd.toNat e i)
   else none
 
+/-! ## Floating point, as uninterpreted functions
+
+A floating-point operation is a term `uf k a b c` over its operands' bits: `k` says which
+operation (`fpK`), and the machine interprets it as upstream's (`fpU`, SoundStep.lean; FPCR is 0
+in upstream's model, so the result is a function of the operands). The checker knows nothing
+about it but that equal operations of equal operands are equal: a pair that keeps its
+floating-point operations and rewrites the integer code around them is checked bit for bit;
+one that reorders or contracts them is not (docs/typed/relational.md, "Floating point"). -/
+
+/-- The uninterpreted function of an operation: a tag (`fpU`'s cases), double precision, fields. -/
+def fpK (tag : Nat) (dbl : Bool) (f : Nat) : Nat := tag + 16 * ((if dbl then 1 else 0) + 2 * f)
+
+/-- `ftype` 00 (single) or 01 (double): `some dbl`; others (half precision) are not covered. -/
+def fpDbl (ftype : BitVec 2) : Option Bool :=
+  if ftype = 0#2 then some false else if ftype = 1#2 then some true else none
+
+/-- A scalar floating-point result written to `Vd` (the rest of the register zero). -/
+def fpWr (σ : Side) (rd : BitVec 5) (t : Tm) : Side :=
+  wrV σ rd.toNat 64 fun i => if i = 0 then t else .lit 0
+
+/-- A scalar operand: the low 64 bits of `Vn` (the operation reads the low 32 of a single). -/
+def fpRd (σ : Side) (r : BitVec 5) : Tm := rdL σ r.toNat 64 0
+
+/-- The data-processing (1 source) opcodes covered: `fabs`, `fneg`, `fsqrt`. -/
+def fp1Op (opc : Nat) : Bool := opc = 1 || opc = 2 || opc = 3
+
+def fpStep (σ : Side) : Arm64.Instr → Option Side
+  | .fpDataProc2 ftype rm opc rn rd =>
+    match fpDbl ftype with
+    | some dbl =>
+      if opc.toNat ≤ 8 then some (fpWr σ rd (.uf (fpK 1 dbl opc.toNat) (fpRd σ rn) (fpRd σ rm) (.lit 0)))
+      else none
+    | none => none
+  | .fpDataProc3 ftype o1 rm o0 ra rn rd =>
+    match fpDbl ftype with
+    | some dbl =>
+      some (fpWr σ rd (.uf (fpK 2 dbl ((if o1 then 1 else 0) + 2 * (if o0 then 1 else 0)))
+        (fpRd σ rn) (fpRd σ rm) (fpRd σ ra)))
+    | none => none
+  | .fpDataProc1 ftype opc rn rd =>
+    match fpDbl ftype with
+    | some dbl =>
+      if opc = 0#6 then
+        some (fpWr σ rd (if dbl then fpRd σ rn else mskT 32 (fpRd σ rn)))
+      else if dbl = false ∧ opc = 0b000101#6 then
+        some (fpWr σ rd (.uf (fpK 4 false 0) (fpRd σ rn) (.lit 0) (.lit 0)))
+      else if dbl = true ∧ opc = 0b000100#6 then
+        some (fpWr σ rd (.uf (fpK 5 true 0) (fpRd σ rn) (.lit 0) (.lit 0)))
+      else if fp1Op opc.toNat then
+        some (fpWr σ rd (.uf (fpK 3 dbl opc.toNat) (fpRd σ rn) (.lit 0) (.lit 0)))
+      else none
+    | none => none
+  | .fpImm ftype imm8 rd =>
+    match fpDbl ftype with
+    | some false => some (fpWr σ rd (.lit ((vfpExpandImm32 imm8).zeroExtend 64)))
+    | some true => some (fpWr σ rd (.lit (vfpExpandImm64 imm8)))
+    | none => none
+  | .fpCompare ftype rm op rn opc2 =>
+    match fpDbl ftype with
+    | some dbl =>
+      if op = 0#2 ∧ (opc2 = 0#5 ∨ opc2 = 8#5 ∨ opc2 = 16#5 ∨ opc2 = 24#5) then
+        let sig := if opc2.getLsbD 4 then 1 else 0
+        let b := if opc2.getLsbD 3 then .lit 0 else fpRd σ rm
+        let fl := fun j => Tm.br .bne (.uf (fpK 6 dbl (sig + 2 * j)) (fpRd σ rn) b (.lit 0)) (.lit 0)
+        some (setFl σ (fl 0) (fl 1) (fl 2) (fl 3) (fl 4) (fl 5) (fl 6))
+      else none
+    | none => none
+  | .fpCondSelect ftype rm cond rn rd =>
+    match fpDbl ftype, condT σ (CondCode.ofBits cond) with
+    | some dbl, some c =>
+      some (fpWr σ rd (nfIte c (if dbl then fpRd σ rn else mskT 32 (fpRd σ rn))
+        (if dbl then fpRd σ rm else mskT 32 (fpRd σ rm))))
+    | _, _ => none
+  | .fmovGprVec sf ftype rmode opc rn rd =>
+    match fpDbl ftype with
+    | some dbl =>
+      if opc = 0#3 ∨ opc = 1#3 then
+        -- fcvt{n,p,m,z}{s,u}: to a general register
+        some (wr64 σ (Arm64.Reg.fromZRBits rd) (.uf (fpK 7 dbl
+          ((if opc = 1#3 then 1 else 0) + 2 * rmode.toNat + 8 * (if sf then 1 else 0))) (fpRd σ rn)
+          (.lit 0) (.lit 0)))
+      else if rmode = 0#2 ∧ (opc = 2#3 ∨ opc = 3#3) then
+        -- scvtf/ucvtf from a general register
+        some (fpWr σ rd (.uf (fpK 8 dbl ((if opc = 3#3 then 1 else 0) + 2 * (if sf then 1 else 0)))
+          (rd64 σ (Arm64.Reg.fromZRBits rn)) (.lit 0) (.lit 0)))
+      else none
+    | none => none
+  | _ => none
+
 /-- One instruction at `pc` on `σ`. `ld` simplifies a load (its value must be the load's). -/
 def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : Side) : Res :=
   let nx := pc + 4
@@ -611,6 +700,18 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     let M2 := vStore (vStore σ.mem ea e1 (rdL σ vt1.toNat e1) (k * 8 / e1)) (addK ea k) e2
       (rdL σ vt2.toNat e2) (k * 8 / e2)
     go (wb { σ with mem := M2 } nb)
+  | .fpDataProc1 ftype opc rn rd =>
+    match fpStep σ (.fpDataProc1 ftype opc rn rd) with | some σ' => go σ' | none => .stuck
+  | .fpDataProc2 ftype rm opc rn rd =>
+    match fpStep σ (.fpDataProc2 ftype rm opc rn rd) with | some σ' => go σ' | none => .stuck
+  | .fpDataProc3 ftype o1 rm o0 ra rn rd =>
+    match fpStep σ (.fpDataProc3 ftype o1 rm o0 ra rn rd) with | some σ' => go σ' | none => .stuck
+  | .fpImm ftype imm8 rd =>
+    match fpStep σ (.fpImm ftype imm8 rd) with | some σ' => go σ' | none => .stuck
+  | .fpCompare ftype rm op rn opc2 =>
+    match fpStep σ (.fpCompare ftype rm op rn opc2) with | some σ' => go σ' | none => .stuck
+  | .fpCondSelect ftype rm cond rn rd =>
+    match fpStep σ (.fpCondSelect ftype rm cond rn rd) with | some σ' => go σ' | none => .stuck
   | .fmovGprVec sf ftype rmode opc rn rd =>
     if opc = 0b110#3 then
       let dst := Arm64.Reg.fromZRBits rd
@@ -627,7 +728,7 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
       else if sf = true ∧ ftype = 2#2 ∧ rmode = 1#2 then
         go (wrV σ rd.toNat 64 fun i => if i = 0 then rdL σ rd.toNat 64 0 else if i = 1 then src else .lit 0)
       else .stuck
-    else .stuck
+    else match fpStep σ (.fmovGprVec sf ftype rmode opc rn rd) with | some σ' => go σ' | none => .stuck
   | .simdLdSt1Multi isLoad q size nregs rn postIdx rm vt =>
     let nb := if q then 16 else 8
     let e := 8 <<< size.toNat
