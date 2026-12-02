@@ -95,5 +95,32 @@ run reject calls_O0.s:sumsq pairs_O1.s:mul3add
 run reject pairs_O1.s:sum pairs_O1.s:isum
 run reject pairs_O1.s:absdiff pairs_O1.s:clamp
 
+# vector code (neon/neon.c): clang -O2's NEON against the same C with general registers only
+# (neon_scalar.s), and SDOT/UDOT (-march=armv8.2-a+dotprod, neon_dot.s) against both; the
+# output buffer misses the inputs where the scalar code stores before it has loaded them all
+cd neon || exit 2
+NSEP=(--pre "x0 <=u x0 + 32" --pre "x1 <=u x1 + 32" --pre "x2 <=u x2 + 32"
+  --pre "x0 + 32 <=u x1 || x1 + 32 <=u x0" --pre "x0 + 32 <=u x2 || x2 + 32 <=u x0")
+for f in add4 mla4; do
+    run accept neon_O2.s:$f neon_scalar.s:$f --outs ""
+done
+for f in sub8h scale splat; do
+    run accept neon_O2.s:$f neon_scalar.s:$f --outs "" "${NSEP[@]}"
+done
+# add16: native only (its kernel proof checks 16 byte loads past 16 byte stores on the scalar
+# side, one refutation each, over the case budget)
+[ ${#MODE[@]} -eq 0 ] && run accept neon_O2.s:add16 neon_scalar.s:add16 --outs "" "${NSEP[@]}"
+for f in dot16 sum8 dot8 udot8; do
+    run accept neon_O2.s:$f neon_scalar.s:$f
+done
+for f in dot8 udot8; do
+    run accept neon_dot.s:$f neon_scalar.s:$f
+    run accept neon_dot.s:$f neon_O2.s:$f
+done
+run reject neon_dot.s:dot8 neon_scalar.s:udot8
+run reject neon_O2.s:dot16 neon_scalar.s:sum8
+run reject neon_O2.s:add4 neon_scalar.s:mla4 --outs ""
+cd ..
+
 echo "a64: $ok ok, $bad failed"
 [ "$bad" -eq 0 ]
