@@ -103,4 +103,34 @@ def vThreeSame (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : Bit
         (varith3T u opc.toNat e (rdL σ rd.toNat e i) (rdL σ rn.toNat e i)
           (rdL σ rm.toNat e i)).getD (.lit 0)))
 
+/-! ## Three registers of different arrangements -/
+
+/-- A widening lane: `saddl`/`uaddl` (`0000`), `saddw` (`0001`), `ssubl` (`0010`), `ssubw`
+    (`0011`), `smlal` (`1000`), `smlsl` (`1010`), `smull` (`1100`), and their unsigned forms. -/
+def diffT (opc : Nat) (d w n m : Tm) : Option Tm :=
+  match opc with
+  | 0 => some (nf (.rop .add n m))
+  | 1 => some (nf (.rop .add w m))
+  | 2 => some (nf (.rop .sub n m))
+  | 3 => some (nf (.rop .sub w m))
+  | 8 => some (nf (.rop .add d (nf (.rop .mul n m))))
+  | 10 => some (nf (.rop .sub d (nf (.rop .mul n m))))
+  | 12 => some (nf (.rop .mul n m))
+  | _ => none
+
+def vThreeDiff (σ : Side) (q u : Bool) (size : BitVec 2) (rm : VReg) (opc : BitVec 4)
+    (rn rd : VReg) : Option Side :=
+  if size = 3#2 then none else
+  let e := 8 <<< size.toNat
+  let w := 2 * e
+  let off := if q then 64 / e else 0
+  let ext := fun t => if u then t else sxT e t
+  let wext := fun t => if u then t else sxT w t
+  match diffT opc.toNat (.lit 0) (.lit 0) (.lit 0) (.lit 0) with
+  | none => none
+  | some _ =>
+    some (wrV σ rd.toNat w fun i => mskT w ((diffT opc.toNat (wext (rdL σ rd.toNat w i))
+      (wext (rdL σ rn.toNat w i)) (ext (rdL σ rn.toNat e (i + off)))
+      (ext (rdL σ rm.toNat e (i + off)))).getD (.lit 0)))
+
 end NoCompiler.A64.Rel
