@@ -1,6 +1,7 @@
 import NoCompiler.A64.Rel.SoundCarry
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
+import NoCompiler.A64.Ext.Lemmas
 import NoCompiler.Rel.Main
 
 /-!
@@ -66,6 +67,7 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
       unfold sym
       rw [← hpc, hi]
       exact cov_all ⟨hld, hr, rfl⟩ i hrun'
+    | ext _ _ hok _ => exact absurd hok (not_extOk _ _ _)
 
 /-! ## The checker -/
 
@@ -126,16 +128,19 @@ theorem checkV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
 
 theorem instrOk_mono {P Q : Perm} (hle : P.le Q) {i : Arm64.Instr} {s : Arm64.State}
     (h : InstrOk P i s) : InstrOk Q i s := by
-  cases i
-  all_goals first
-    | exact h
-    | exact Perm.canRead_mono hle h
-    | exact Perm.canWrite_mono hle h
+  unfold InstrOk at h ⊢
+  revert h
+  cases access i s with
+  | none => exact id
+  | pure => exact id
+  | rd a n => exact Perm.canRead_mono hle
+  | wr a n => exact Perm.canWrite_mono hle
 
 theorem step_top {c : Code} {P : Perm} {s s' : Arm64.State} (h : A64.Step c P s s') :
     A64.Step c Perm.top s s' := by
   cases h with
   | exec h1 h2 h3 h4 => exact .exec h1 h2 (instrOk_mono (NoCompiler.Rel.Perm.le_top P) h3) h4
+  | ext h1 h2 h3 h4 => exact .ext h1 h2 (ExtOk.mono (NoCompiler.Rel.Perm.le_top P) h3) h4
 
 /-- A state that steps under `P` steps the same way under every permission: the machine is
     deterministic and the permission only adds a condition. -/
@@ -143,10 +148,9 @@ theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : A64.
     (h2 : A64.Step c Perm.top s s') : A64.Step c P s s' := by
   cases h1 with
   | exec a1 a2 a3 a4 =>
-    cases h2 with
-    | exec b1 b2 b3 b4 =>
-      rw [a2] at b2; cases b2
-      exact .exec a1 a2 a3 a4
+    obtain ⟨rfl, _, _⟩ := Step.upstream a2 h2
+    exact .exec a1 a2 a3 a4
+  | ext a1 a2 a3 a4 => exact absurd a3 (not_extOk _ _ _)
 
 /-- **Total equivalence.** Two functions that meet their signatures (`A64.Meets`, e.g. from the
     type checker), partially equivalent: from a state that enters both and satisfies both
