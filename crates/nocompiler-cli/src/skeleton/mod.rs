@@ -50,9 +50,6 @@ impl Isa {
 /// offsets from the function's first byte.
 pub struct Function<'a> {
     pub name: String,
-    pub section: usize,
-    /// The function's offset in its section.
-    pub start: u64,
     pub bytes: &'a [u8],
     pub relocs: Vec<elf::Reloc>,
 }
@@ -90,8 +87,6 @@ pub fn function<'a>(obj: &Object<'a>, name: &str) -> Result<Function<'a>, String
         .collect();
     Ok(Function {
         name: name.to_owned(),
-        section,
-        start,
         bytes,
         relocs,
     })
@@ -201,7 +196,11 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
                 let Some((_, w2, Instr::Jalr(rd, _, _))) = insns.get(k + 1) else {
                     return Err(format!("{sym}+{off:#x}: R_RISCV_CALL without its jalr"));
                 };
-                let pseudo = if rd.to_string() == "ra" { "call" } else { "tail" };
+                let pseudo = if rd.to_string() == "ra" {
+                    "call"
+                } else {
+                    "tail"
+                };
                 out.push(format!(
                     "\t{pseudo}\t{:<24}# {off:x}: {w:08x} {w2:08x}",
                     symbol_text(obj, r)
@@ -217,9 +216,8 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
                 data.insert(r.symbol);
             }
             Some(r) if matches!(r.ty, R_RISCV_PCREL_LO12_I | R_RISCV_PCREL_LO12_S) => {
-                let hi = last_hi.ok_or_else(|| {
-                    format!("{sym}+{off:#x}: %pcrel_lo before any %pcrel_hi")
-                })?;
+                let hi = last_hi
+                    .ok_or_else(|| format!("{sym}+{off:#x}: %pcrel_lo before any %pcrel_hi"))?;
                 let lo = format!("%pcrel_lo(.Lpcrel_{hi:x})");
                 let ops = match ops.rfind('(') {
                     // `rd, imm(rs1)`
@@ -231,7 +229,9 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
                     // `rd, rs1, imm`
                     _ => match ops.rfind(", ") {
                         Some(c) => format!("{}, {lo}", &ops[..c]),
-                        None => return Err(format!("{sym}+{off:#x}: unexpected %pcrel_lo operand")),
+                        None => {
+                            return Err(format!("{sym}+{off:#x}: unexpected %pcrel_lo operand"));
+                        }
                     },
                 };
                 out.push(line(ops));
@@ -261,10 +261,7 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
     }
     out.push(format!("\t.size {sym}, .-{sym}"));
     // The data sections holding the referenced local symbols, with their labels.
-    let referenced: BTreeSet<&str> = data
-        .iter()
-        .map(|&s| obj.symbols[s].name.as_str())
-        .collect();
+    let referenced: BTreeSet<&str> = data.iter().map(|&s| obj.symbols[s].name.as_str()).collect();
     let mut by_section: BTreeMap<usize, BTreeMap<u64, &str>> = BTreeMap::new();
     for s in &obj.symbols {
         if let Some(si) = s.section
@@ -297,8 +294,16 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
         };
         out.push(format!("\t.section {},{flags}", sec.name));
         let whole = raw.len() % 8 == 0;
-        out.push(if whole { "\t.p2align 3".into() } else { String::new() });
-        let step = if whole && labels.keys().all(|o| o % 8 == 0) { 8 } else { 1 };
+        out.push(if whole {
+            "\t.p2align 3".into()
+        } else {
+            String::new()
+        });
+        let step = if whole && labels.keys().all(|o| o % 8 == 0) {
+            8
+        } else {
+            1
+        };
         for o in (0..raw.len()).step_by(step) {
             if let Some(l) = labels.get(&(o as u64)) {
                 out.push(format!("{l}:"));
@@ -344,7 +349,8 @@ fn lo12_mem(text: &str, sym: &str) -> String {
         let Some(close) = rest.find(']') else { break };
         let inner = &rest[..close];
         let (base, disp) = inner.split_once(", ").unwrap_or((inner, ""));
-        let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let plain =
+            |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
         let imm = disp.is_empty()
             || disp
                 .strip_prefix('#')
@@ -376,8 +382,9 @@ fn aarch64(obj: &Object, f: &Function) -> Result<String, String> {
     let relocs: BTreeMap<u64, &elf::Reloc> = f.relocs.iter().map(|r| (r.offset, r)).collect();
     let mut insns = vec![];
     for (off, w) in words(f.bytes) {
-        let i = decode_word(w, Addr(off))
-            .ok_or_else(|| format!("{sym}+{off:#x}: {w:08x} is not a decoded AArch64 instruction"))?;
+        let i = decode_word(w, Addr(off)).ok_or_else(|| {
+            format!("{sym}+{off:#x}: {w:08x} is not a decoded AArch64 instruction")
+        })?;
         let target = i.operands().iter().find_map(|o| match o {
             Operand::Addr(a) => Some(a.get()),
             _ => None,
@@ -500,7 +507,10 @@ mod tests {
     #[test]
     fn lo12_operands() {
         assert_eq!(lo12_mem("ldr\tx0, [x8]", "t"), "ldr\tx0, [x8, :lo12:t]");
-        assert_eq!(lo12_mem("ldrb\tw0, [x8, #16]", "t"), "ldrb\tw0, [x8, :lo12:t]");
+        assert_eq!(
+            lo12_mem("ldrb\tw0, [x8, #16]", "t"),
+            "ldrb\tw0, [x8, :lo12:t]"
+        );
         assert_eq!(lo12_mem("ldr\tx0, [x8, x9]", "t"), "ldr\tx0, [x8, x9]");
     }
 

@@ -116,8 +116,14 @@ mod tests {
         assert_eq!(
             e,
             vec![
-                SpecError { line: 1, msg: "label .Lf_8 is not in the skeleton".into() },
-                SpecError { line: 4, msg: "a second block for f".into() },
+                SpecError {
+                    line: 1,
+                    msg: "label .Lf_8 is not in the skeleton".into()
+                },
+                SpecError {
+                    line: 4,
+                    msg: "a second block for f".into()
+                },
             ]
         );
     }

@@ -11,7 +11,6 @@ pub const SHT_NOBITS: u32 = 8;
 const SHT_SYMTAB: u32 = 2;
 const SHT_RELA: u32 = 4;
 const SHT_REL: u32 = 9;
-pub const SHF_WRITE: u64 = 1;
 pub const SHF_ALLOC: u64 = 2;
 pub const SHF_EXECINSTR: u64 = 4;
 const STT_SECTION: u8 = 3;
@@ -74,7 +73,10 @@ fn u64_at(d: &[u8], o: usize) -> Result<u64, String> {
 }
 fn cstr(d: &[u8], o: usize) -> Result<String, String> {
     let rest = d.get(o..).ok_or("string table offset out of range")?;
-    let end = rest.iter().position(|&b| b == 0).ok_or("unterminated name")?;
+    let end = rest
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or("unterminated name")?;
     Ok(String::from_utf8_lossy(&rest[..end]).into_owned())
 }
 
@@ -98,8 +100,8 @@ impl<'a> Object<'a> {
             return Err("unexpected section header size".into());
         }
         let header = |i: usize| shoff + i * shentsize;
-        let names_off = usize::try_from(u64_at(data, header(shstrndx) + 24)?)
-            .map_err(|e| e.to_string())?;
+        let names_off =
+            usize::try_from(u64_at(data, header(shstrndx) + 24)?).map_err(|e| e.to_string())?;
         let mut sections = Vec::with_capacity(shnum);
         let mut links = Vec::with_capacity(shnum);
         for i in 0..shnum {
@@ -113,7 +115,10 @@ impl<'a> Object<'a> {
                 size: u64_at(data, h + 32)?,
                 align: u64_at(data, h + 48)?,
             });
-            links.push((u32_at(data, h + 40)? as usize, u32_at(data, h + 44)? as usize));
+            links.push((
+                u32_at(data, h + 40)? as usize,
+                u32_at(data, h + 44)? as usize,
+            ));
         }
         let mut symbols = vec![];
         if let Some(si) = sections.iter().position(|s| s.ty == SHT_SYMTAB) {
@@ -145,7 +150,10 @@ impl<'a> Object<'a> {
         let mut relocs = vec![vec![]; sections.len()];
         for (i, s) in sections.iter().enumerate() {
             if s.ty == SHT_REL {
-                return Err(format!("{}: REL relocations are not supported (only RELA)", s.name));
+                return Err(format!(
+                    "{}: REL relocations are not supported (only RELA)",
+                    s.name
+                ));
             }
             if s.ty != SHT_RELA {
                 continue;

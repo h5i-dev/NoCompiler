@@ -39,7 +39,11 @@ fn encoding_comment(line: &str, isa: Isa) -> Option<(u64, Vec<u32>)> {
     let off = u64::from_str_radix(off.trim(), 16).ok()?;
     let words: Option<Vec<u32>> = words
         .split_whitespace()
-        .map(|w| (w.len() == 8).then(|| u32::from_str_radix(w, 16).ok()).flatten())
+        .map(|w| {
+            (w.len() == 8)
+                .then(|| u32::from_str_radix(w, 16).ok())
+                .flatten()
+        })
         .collect();
     let words = words.filter(|w| !w.is_empty() && w.len() <= 2)?;
     Some((off, words))
@@ -118,7 +122,11 @@ pub fn verify(
             }
             Err(errors) => {
                 for e in errors {
-                    found.push(finding(0, "text-skeleton", format!("spec line {}: {}", e.line, e.msg)));
+                    found.push(finding(
+                        0,
+                        "text-skeleton",
+                        format!("spec line {}: {}", e.line, e.msg),
+                    ));
                 }
             }
         },
@@ -165,18 +173,16 @@ pub fn verify(
                     found.push(finding(
                         n + 1,
                         "text-encoding",
-                        format!("the comment says {w:08x} at {:#x}; the object has {have}", at),
+                        format!(
+                            "the comment says {w:08x} at {:#x}; the object has {have}",
+                            at
+                        ),
                     ));
                 }
             }
         }
     }
-    let line_of = |off: u64| {
-        lines
-            .range(..=off)
-            .next_back()
-            .map_or(0, |(_, &n)| n)
-    };
+    let line_of = |off: u64| lines.range(..=off).next_back().map_or(0, |(_, &n)| n);
     // 2. re-assembly
     let dir = std::env::temp_dir().join(format!(
         "nocompiler-verify-text-{}-{}",
@@ -190,7 +196,11 @@ pub fn verify(
     let assembled = assemble(file, &out, isa);
     let result = (|| -> Result<(), String> {
         if let Err(stderr) = assembled? {
-            found.push(finding(0, "text-assemble", format!("clang does not assemble it: {stderr}")));
+            found.push(finding(
+                0,
+                "text-assemble",
+                format!("clang does not assemble it: {stderr}"),
+            ));
             return Ok(());
         }
         let bytes = std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -210,8 +220,9 @@ pub fn verify(
                 .position(|(a, b)| a != b)
                 .map_or(g.bytes.len().min(f.bytes.len()), |k| 4 * k);
             let word = |b: &[u8]| {
-                b.get(at..at + 4)
-                    .map_or("nothing".into(), |w| format!("{:08x}", u32::from_le_bytes(w.try_into().unwrap())))
+                b.get(at..at + 4).map_or("nothing".into(), |w| {
+                    format!("{:08x}", u32::from_le_bytes(w.try_into().unwrap()))
+                })
             };
             found.push(finding(
                 line_of(at as u64),
@@ -228,7 +239,11 @@ pub fn verify(
         // 3. relocations and data
         let (a, b) = (reloc_keys(&re, &g), reloc_keys(obj, &f));
         if a != b {
-            let k = a.iter().zip(&b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+            let k = a
+                .iter()
+                .zip(&b)
+                .position(|(x, y)| x != y)
+                .unwrap_or(a.len().min(b.len()));
             let show = |o: &elf::Object, r: Option<&(u64, u32, String)>| {
                 r.map_or("none".into(), |(off, ty, s)| {
                     format!("{off:#x} {} {s}", elf::reloc_name(o.machine, *ty))
@@ -259,7 +274,10 @@ pub fn verify(
                 found.push(finding(
                     0,
                     "text-data",
-                    format!("section {} is not the object's (type, size or bytes)", s.name),
+                    format!(
+                        "section {} is not the object's (type, size or bytes)",
+                        s.name
+                    ),
                 ));
             }
         }
@@ -285,7 +303,10 @@ mod tests {
             encoding_comment("\tadd\tx0, x0, #1    // 1c: 91000400", Isa::Aarch64),
             Some((0x1c, vec![0x91000400]))
         );
-        assert_eq!(encoding_comment("#: fn f [] # 1: 00000000", Isa::Riscv64), None);
+        assert_eq!(
+            encoding_comment("#: fn f [] # 1: 00000000", Isa::Riscv64),
+            None
+        );
         assert_eq!(encoding_comment("f:", Isa::Aarch64), None);
     }
 }
