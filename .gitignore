@@ -270,5 +270,5 @@ __marimo__/
 !/crates/nocompiler-decomp/tests/riscv/*.elf
 /examples/demo/build/
 
-# Local agent state and work logs (never committed)
+# Agent work logs and briefs (never committed)
 .kiro/

@@ -1,10 +1,11 @@
 import Arm64.Trusted.ISA.Decode
 import Arm64.Trusted.ISA.Eval
+import NoCompiler.A64.Ext.Instr
 import NoCompiler.Step
 import NoCompiler.Core.Reach
 
 /-
-The AArch64 machine as nocompiler's proofs step through it (ARM_LOG.md, design 1 and 6).
+The AArch64 machine as nocompiler's proofs step through it (docs/typed/decisions.md, A64-1, A64-3, A64-4).
 
 The instruction set is upstream's (lean/Arm64, vendored unmodified): `Arm64.decode` and
 `Arm64.execInstWithSvc` over `Arm64.State`. This file adds what NoCompiler/Step.lean adds for
@@ -23,7 +24,12 @@ RISC-V, and nothing else:
   the fail-closed handler `noSyscalls`, so a profile that ever lets SVC step faults rather
   than continuing as if nothing happened;
 * a step that ends in an exception (a permission or alignment fault: upstream sets `status`)
-  is not a step: a result proves that no fault happens.
+  is not a step: a result proves that no fault happens;
+* the machine also has the instructions of nocompiler's extension layer (`A64/Ext`, today dot
+  product), decoded only where upstream's `Arm64.decode` has nothing (`decodeAll`), so no word
+  upstream decodes changes meaning. They step by the second constructor of `Step`, under the
+  same conditions, with their accesses given by `extAccess`. Until the checker has rules for
+  them, `extAccess` is `none`: no extension instruction steps, so no result is about one.
 
 Part of the trusted base of an AArch64 result (docs/isa/trust.md).
 -/
@@ -45,6 +51,20 @@ def mem (s : Arm64.State) : Word → Byte := fun a => s.mem.read8 a
 /-- The instruction at `pc` in the image. -/
 def instrAt (c : Code) (pc : Word) : Option Arm64.Instr := (c.fetch pc).bind Arm64.decode
 
+/-- What the machine decodes a word as: upstream's instruction, or, where upstream has none, the
+    extension layer's. -/
+def decodeAll (w : BitVec 32) : Option (Arm64.Instr ⊕ Ext.Instr) :=
+  match Arm64.decode w with
+  | some i => some (.inl i)
+  | none => (Ext.decode w).map .inr
+
+/-- The extension instruction at `pc` in the image (`none` where upstream decodes the word). -/
+def extAt (c : Code) (pc : Word) : Option Ext.Instr :=
+  (c.fetch pc).bind fun w =>
+    match decodeAll w with
+    | some (.inr i) => some i
+    | _ => none
+
 /-- The effective address of a load or store. -/
 def ea (s : Arm64.State) (addr : Arm64.AddrMode) : Word := (Arm64.evalAddrMode s addr).1
 
@@ -63,11 +83,32 @@ def access : Arm64.Instr → Arm64.State → Access
   | .ldp w signed _ _ addr, s =>
     .rd (ea s addr) (if signed then 8 else match w with | .W32 => 8 | .W64 => 16)
   | .stp w _ _ addr, s => .wr (ea s addr) (match w with | .W32 => 8 | .W64 => 16)
+  -- SIMD/FP loads and stores (audit A-11): upstream checks `[ea, ea + bytes)`, and for a pair
+  -- `[ea, ea + bytes)` and `[ea + bytes, ea + 2·bytes)`
+  | .ldrSimd sz _ addr, s => .rd (ea s addr) sz.bytes
+  | .strSimd sz _ addr, s => .wr (ea s addr) sz.bytes
+  | .ldpSimd sz _ _ addr, s => .rd (ea s addr) (2 * sz.bytes)
+  | .stpSimd sz _ _ addr, s => .wr (ea s addr) (2 * sz.bytes)
+  -- `ld1`/`st1` of 1 to 4 registers: upstream checks `[Xn, Xn + nregs · (8 or 16))`
+  | .simdLdSt1Multi isLoad q _ nregs rn _ _ _, s =>
+    if isLoad then .rd (s.readReg64 rn) (nregs * (Arm64.SimdMemSize.ofQ q).bytes)
+    else .wr (s.readReg64 rn) (nregs * (Arm64.SimdMemSize.ofQ q).bytes)
   | .adr .., _ | .addSubImm .., _ | .logicalImm .., _ | .moveWide .., _ | .bitfield .., _
   | .extr .., _ | .b _, _ | .bl _, _ | .bCond .., _ | .cbz .., _ | .tbz .., _ | .br _, _
   | .blr _, _ | .ret _, _ | .nop, _ | .logicalShift .., _ | .addSubShift .., _
   | .addSubExt .., _ | .addSubCarry .., _ | .condCompareReg .., _ | .condCompareImm .., _
   | .condSelect .., _ | .dataProc1 .., _ | .dataProc2 .., _ | .dataProc3 .., _ => .pure
+  -- SIMD/FP data processing (audit A-11): no memory access in upstream's `execInstWithSvc`
+  -- (they write vector registers, at most one general register, FPSR and the flags)
+  | .fmovGprVec .., _ | .fpDataProc1 .., _ | .fpDataProc2 .., _ | .fpCompare .., _
+  | .fpImm .., _ | .fpCondCompare .., _ | .fpCondSelect .., _ | .fpDataProc3 .., _
+  | .fpFixedConv .., _ | .simdInsDup .., _ | .simdThreeSame .., _ | .simdTwoRegMisc .., _
+  | .simdAcrossLanes .., _ | .simdPermute .., _ | .simdExt .., _ | .simdTbl .., _
+  | .simdAddpScalar .., _ | .simdDupScalar .., _ | .simdPmull .., _ | .simdThreeDiff .., _ => .pure
+  -- upstream's decoder reads two unallocated encodings as `simdImmShift` (modified immediate
+  -- with o2 = 1; shift by immediate with opcode 11101, docs/typed/decisions.md A64-2): no step for those
+  | .simdImmShift _ _ immh _ opc _ _, _ =>
+    if (immh = 0 ∧ opc.getLsbD 0 = true) ∨ (immh ≠ 0 ∧ opc = 0b11101) then .none else .pure
   | _, _ => .none
 
 /-- What an instruction at state `s` needs from the permission; `False` for an instruction
@@ -84,12 +125,28 @@ def InstrOk (P : Perm) (i : Arm64.Instr) (s : Arm64.State) : Prop :=
 def exec (i : Arm64.Instr) (s : Arm64.State) : Arm64.State :=
   Arm64.execInstWithSvc Arm64.noSyscalls i s
 
+/-- What an extension instruction accesses. None is in the profile yet (the checker has no rule
+    for them): a family enters the profile with its access condition here. -/
+def extAccess : Ext.Instr → Arm64.State → Access
+  | .dot _, _ => .none
+
+/-- `InstrOk` for an extension instruction. -/
+def ExtOk (P : Perm) (i : Ext.Instr) (s : Arm64.State) : Prop :=
+  match extAccess i s with
+  | .none => False
+  | .pure => True
+  | .rd a n => P.canRead a n
+  | .wr a n => P.canWrite a n
+
 /-- What proofs step through: an instruction of the image, its accesses within `P`, and no
-    exception. -/
+    exception. Upstream's instructions (`exec`) and the extension layer's (`ext`). -/
 inductive Step (c : Code) (P : Perm) : Arm64.State → Arm64.State → Prop
   | exec {s : Arm64.State} {i : Arm64.Instr} :
       s.status = .Running → instrAt c s.pc = some i → InstrOk P i s →
       (exec i s).status = .Running → Step c P s (exec i s)
+  | ext {s : Arm64.State} {i : Ext.Instr} :
+      s.status = .Running → extAt c s.pc = some i → ExtOk P i s →
+      (Ext.exec i s).status = .Running → Step c P s (Ext.exec i s)
 
 /-- The code region holds the pc. -/
 def InD (D : Dom) (s : Arm64.State) : Prop := D.mem s.pc
