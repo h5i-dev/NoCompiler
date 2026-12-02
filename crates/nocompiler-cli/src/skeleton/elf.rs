@@ -11,8 +11,11 @@ pub const SHT_NOBITS: u32 = 8;
 const SHT_SYMTAB: u32 = 2;
 const SHT_RELA: u32 = 4;
 const SHT_REL: u32 = 9;
+pub const SHF_WRITE: u64 = 1;
 pub const SHF_ALLOC: u64 = 2;
 pub const SHF_EXECINSTR: u64 = 4;
+const SHF_MERGE: u64 = 0x10;
+const SHF_STRINGS: u64 = 0x20;
 const STT_SECTION: u8 = 3;
 const SHN_UNDEF: u16 = 0;
 const SHN_LORESERVE: u16 = 0xff00;
@@ -25,6 +28,7 @@ pub struct Section {
     pub offset: usize,
     pub size: u64,
     pub align: u64,
+    pub entsize: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -114,6 +118,7 @@ impl<'a> Object<'a> {
                 offset: usize::try_from(u64_at(data, h + 24)?).map_err(|e| e.to_string())?,
                 size: u64_at(data, h + 32)?,
                 align: u64_at(data, h + 48)?,
+                entsize: u64_at(data, h + 56)?,
             });
             links.push((
                 u32_at(data, h + 40)? as usize,
@@ -206,6 +211,33 @@ impl<'a> Object<'a> {
 
     pub fn section_index(&self, name: &str) -> Option<usize> {
         self.sections.iter().position(|s| s.name == name)
+    }
+}
+
+/// The `.section NAME,FLAGS` operand that recreates a data section: its flags, type and,
+/// for a mergeable section, its entry size.
+pub fn section_flags(s: &Section) -> String {
+    let mut f = String::new();
+    for (bit, c) in [
+        (SHF_ALLOC, 'a'),
+        (SHF_WRITE, 'w'),
+        (SHF_EXECINSTR, 'x'),
+        (SHF_MERGE, 'M'),
+        (SHF_STRINGS, 'S'),
+    ] {
+        if s.flags & bit != 0 {
+            f.push(c);
+        }
+    }
+    let ty = if s.ty == SHT_NOBITS {
+        "@nobits"
+    } else {
+        "@progbits"
+    };
+    if s.flags & SHF_MERGE != 0 {
+        format!("\"{f}\",{ty},{}", s.entsize)
+    } else {
+        format!("\"{f}\",{ty}")
     }
 }
 

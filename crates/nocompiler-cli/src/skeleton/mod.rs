@@ -275,7 +275,11 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
         let sec = &obj.sections[si];
         out.push(String::new());
         if sec.ty == SHT_NOBITS {
-            out.push(format!("\t.section {},\"aw\",@nobits", sec.name));
+            out.push(format!(
+                "\t.section {},{}",
+                sec.name,
+                elf::section_flags(sec)
+            ));
             for o in 0..sec.size {
                 if let Some(l) = labels.get(&o) {
                     out.push(format!("{l}:"));
@@ -285,14 +289,11 @@ fn riscv(obj: &Object, f: &Function) -> Result<String, String> {
             continue;
         }
         let raw = obj.bytes(si);
-        let flags = if !sec.name.starts_with(".rodata") {
-            "\"aw\",@progbits"
-        } else if sec.name.ends_with("cst8") {
-            "\"aM\",@progbits,8"
-        } else {
-            "\"a\",@progbits"
-        };
-        out.push(format!("\t.section {},{flags}", sec.name));
+        out.push(format!(
+            "\t.section {},{}",
+            sec.name,
+            elf::section_flags(sec)
+        ));
         let whole = raw.len() % 8 == 0;
         out.push(if whole {
             "\t.p2align 3".into()
@@ -475,13 +476,7 @@ fn aarch64(obj: &Object, f: &Function) -> Result<String, String> {
     // The copies of the data sections the function refers to.
     for (si, label) in data {
         let sec = &obj.sections[si];
-        let flags = if sec.name.starts_with(".rodata") {
-            "\"a\",@progbits"
-        } else if sec.ty == SHT_NOBITS {
-            "\"aw\",@nobits"
-        } else {
-            "\"aw\",@progbits"
-        };
+        let flags = elf::section_flags(sec);
         let p2 = 63 - sec.align.max(1).leading_zeros();
         out.push(format!("\t.section {},{flags}", sec.name));
         out.push(format!("\t.p2align {p2}"));
