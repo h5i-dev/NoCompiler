@@ -43,10 +43,97 @@ theorem iarg_zx {ρ : Env} {w : Nat} {t : Tm} {n : Nat} (h : (t.W ρ).toNat = n)
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_setWidth, h]
 
+theorem signExtend_twice {k e : Nat} (y : BitVec k) (hk : k ≤ e) (he : e ≤ 64) (hk0 : 0 < k) :
+    ((y.signExtend 64).setWidth e).signExtend 64 = y.signExtend 64 := by
+  apply BitVec.eq_of_getLsbD_eq; intro j hj
+  simp only [BitVec.getLsbD_signExtend, BitVec.getLsbD_setWidth, BitVec.msb_setWidth, hj, decide_true,
+    Bool.true_and]
+  have hmsb : y.msb = y.getLsbD (k - 1) := BitVec.msb_eq_getLsbD_last y
+  by_cases h1 : j < e
+  · simp only [h1, if_true, show j < 64 by omega, decide_true, Bool.true_and]
+  · simp only [h1, if_false, show 0 < e by omega, decide_true, Bool.true_and, show e - 1 < 64 by omega]
+    by_cases h2 : e - 1 < k
+    · have : k = e := by omega
+      subst this
+      simp [h2, show ¬ j < k by omega, hmsb]
+    · simp [h2, show ¬ j < k by omega]
+
+/-- A sign extension from `k` bits. -/
+theorem sxFrom_W (ρ : Env) {t : Tm} {k : Nat} (h : sxFrom t = some k) :
+    ∃ y : BitVec k, t.W ρ = y.signExtend 64 ∧ 0 < k ∧ k ≤ 32 := by
+  unfold sxFrom at h
+  split at h <;> (try simp only [Option.some.injEq] at h) <;> (try subst h)
+  all_goals first
+    | exact ⟨_, rfl, by decide, by decide⟩
+    | exact ⟨_, by simp [Tm.W_uop, evalU], by decide, by decide⟩
+    | exact ⟨_, by simp [Tm.W_rwop, evalRW, w32, Tm.W_lit], by decide, by decide⟩
+    | cases h
+
+theorem sxWithin_W (ρ : Env) {e : Nat} (he : e ≤ 64) {t : Tm} (h : sxWithin e t = true) :
+    ((t.W ρ).setWidth e).signExtend 64 = t.W ρ := by
+  unfold sxWithin at h
+  split at h
+  · rename_i k hk
+    obtain ⟨y, hy, hk0, _⟩ := sxFrom_W ρ hk
+    rw [hy, signExtend_twice y (by simpa using h) he hk0]
+  · cases h
+
+theorem sLd_W (ρ : Env) {op op' : LdOp} {k : Nat} (hs : sLd op = some (op', k)) (M a : Tm) :
+    (Tm.ld op' M a).W ρ = (((Tm.ld op M a).W ρ).setWidth k).signExtend 64 := by
+  revert hs
+  cases op <;> intro hs <;> simp only [sLd, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hs <;>
+    obtain ⟨rfl, rfl⟩ := hs <;>
+  · simp only [Tm.W_ld, loadVal, NoCompiler.read8, NoCompiler.read16, NoCompiler.read32]
+    congr 1
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_setWidth]
+
 theorem sxT_W (ρ : Env) {e : Nat} (he : okE e = true) (t : Tm) :
     (sxT e t).W ρ = ((t.W ρ).setWidth e).signExtend 64 := by
-  rcases okE_cases he with rfl | rfl | rfl | rfl <;>
-    simp [sxT, nf_W, Tm.W_uop, evalU, Tm.W_rwop, evalRW, Tm.W_lit, w32]
+  have hdflt : (if e = 8 then nf (.uop .sextb t) else if e = 16 then nf (.uop .sexth t)
+      else if e = 32 then nf (.rwop .addw t (.lit 0)) else t).W ρ = ((t.W ρ).setWidth e).signExtend 64 := by
+    rcases okE_cases he with rfl | rfl | rfl | rfl <;>
+      simp [nf_W, Tm.W_uop, evalU, Tm.W_rwop, evalRW, Tm.W_lit, w32]
+  have he64 := okE_le he
+  unfold sxT
+  simp only []
+  split
+  · rename_i h; exact (sxWithin_W ρ he64 h).symm
+  split
+  · rename_i op M a _
+    split
+    · rename_i op' k hs
+      split
+      · rename_i hk; subst hk
+        exact sLd_W ρ hs M a
+      · exact hdflt
+    · exact hdflt
+  · rename_i m x
+    split
+    · rename_i h
+      obtain ⟨rfl, hx⟩ := h
+      rw [← sxWithin_W ρ he64 hx]
+      congr 1
+      apply BitVec.eq_of_getLsbD_eq; intro j hj
+      simp only [BitVec.getLsbD_setWidth, Tm.W_rop, evalR, Tm.W_lit, BitVec.getLsbD_and]
+      have : (lmaskW e).getLsbD j = true := by
+        unfold lmaskW; rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]; simp; omega
+      simp [this]
+    · exact hdflt
+  · rename_i x m
+    split
+    · rename_i h
+      obtain ⟨rfl, hx⟩ := h
+      rw [← sxWithin_W ρ he64 hx]
+      congr 1
+      apply BitVec.eq_of_getLsbD_eq; intro j hj
+      simp only [BitVec.getLsbD_setWidth, Tm.W_rop, evalR, Tm.W_lit, BitVec.getLsbD_and]
+      have : (lmaskW e).getLsbD j = true := by
+        unfold lmaskW; rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]; simp; omega
+      simp [this]
+    · exact hdflt
+  · exact hdflt
+
 
 theorem iarg_sx {ρ : Env} {w e : Nat} (hw : w ≤ 64) (he : okE e = true) (t : Tm) :
     IArg ρ w (sxT e t) ((t.W ρ).setWidth e).toInt := by

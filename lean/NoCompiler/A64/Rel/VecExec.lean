@@ -18,13 +18,60 @@ def okE (e : Nat) : Bool := e == 8 || e == 16 || e == 32 || e == 64
 /-- The mask of an `e`-bit lane in a word. -/
 def lmaskW (e : Nat) : Word := BitVec.ofNat 64 (2 ^ e - 1)
 
-/-- The low `e` bits of a word term. -/
-def mskT (e : Nat) (t : Tm) : Tm := if e < 64 then nf (.rop .and t (.lit (lmaskW e))) else t
+/-- The low 32 bits of an atom as a linear form: `low32F`'s, and a product's from its factors'
+    low words (`n` levels down), so a 32-bit multiply-add's factors (`ldrsh w` loads, masked)
+    meet a lane product's (sign-extended loads). -/
+def low32M : Nat → Tm → LinW
+  | n + 1, .rop .mul a b =>
+    let a' := (stripWith (low32M n) (lin a)).toTm
+    let b' := (stripWith (low32M n) (lin b)).toTm
+    .atom (.rop .mul (order a' b').1 (order a' b').2)
+  | n, t => low32F n t
 
-/-- An `e`-bit lane sign-extended to a word. -/
+/-- A linear form with the same low 32 bits, its atoms' 32-bit extensions removed, also inside
+    products. -/
+def strip32M (l : LinW) : LinW := stripWith (low32M 2) l
+
+/-- The low `e` bits of a word term; at 32 bits with the operands' own 32-bit extensions
+    dropped, as a w register's value (`zx32T`), so a lane meets the scalar code's register. -/
+def mskT (e : Nat) (t : Tm) : Tm :=
+  if e = 32 then nf (.rop .and (strip32M (lin t)).toTm (.lit (lmaskW 32)))
+  else if e < 64 then nf (.rop .and t (.lit (lmaskW e))) else t
+
+/-- The width a word term is sign-extended from, if it is a sign extension. -/
+def sxFrom : Tm → Option Nat
+  | .ld .lb _ _ => some 8
+  | .ld .lh _ _ => some 16
+  | .ld .lw _ _ => some 32
+  | .uop .sextb _ => some 8
+  | .uop .sexth _ => some 16
+  | .rwop .addw _ (.lit 0) => some 32
+  | _ => none
+
+/-- A sign extension from at most `e` bits. -/
+def sxWithin (e : Nat) (t : Tm) : Bool :=
+  match sxFrom t with
+  | some k => decide (k ≤ e)
+  | none => false
+
+/-- The signed load of an unsigned one. -/
+def sLd : LdOp → Option (LdOp × Nat)
+  | .lbu => some (.lb, 8) | .lhu => some (.lh, 16) | .lwu => some (.lw, 32) | _ => none
+
+/-- An `e`-bit lane sign-extended to a word: an unsigned load of the lane's bytes becomes the
+    signed load, and a sign extension from at most `e` bits (masked or not) is itself. -/
 def sxT (e : Nat) (t : Tm) : Tm :=
-  if e = 8 then nf (.uop .sextb t) else if e = 16 then nf (.uop .sexth t)
-  else if e = 32 then nf (.rwop .addw t (.lit 0)) else t
+  let dflt := if e = 8 then nf (.uop .sextb t) else if e = 16 then nf (.uop .sexth t)
+    else if e = 32 then nf (.rwop .addw t (.lit 0)) else t
+  if sxWithin e t then t else
+  match t with
+  | .ld op M a =>
+    match sLd op with
+    | some (op', k) => if k = e then .ld op' M a else dflt
+    | none => dflt
+  | .rop .and (.lit m) x => if m = lmaskW e ∧ sxWithin e x then x else dflt
+  | .rop .and x (.lit m) => if m = lmaskW e ∧ sxWithin e x then x else dflt
+  | _ => dflt
 
 /-- `r` lanes of size `e0` from lane `b` on, put together. -/
 def joinT (σ : Side) (j e0 b : Nat) : Nat → Tm

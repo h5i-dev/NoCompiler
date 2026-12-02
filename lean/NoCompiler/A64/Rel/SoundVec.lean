@@ -93,12 +93,23 @@ theorem mskT_getLsbD (ρ : Env) {e : Nat} (he : e ≤ 64) (t : Tm) (b : Nat) (hb
     ((mskT e t).W ρ).getLsbD b = (decide (b < e) && (t.W ρ).getLsbD b) := by
   unfold mskT
   split
-  · rename_i h
+  · rename_i h32; subst h32
+    rw [nf_W]
+    simp only [Tm.W_rop, evalR, LinW.W_toTm, Tm.W_lit, BitVec.getLsbD_and,
+      lmaskW_getLsbD (show 32 < 64 by decide), hb]
+    have h := strip32M_eval ρ (lin t)
+    rw [lin_eval] at h
+    by_cases hb32 : b < 32
+    · have := congrArg (fun x => x.getLsbD b) h
+      simp only [BitVec.getLsbD_setWidth, hb32, decide_true, Bool.true_and] at this
+      simp [hb32, this]
+    · simp [hb32]
+  split
+  · rename_i _ h
     rw [nf_W]; simp only [Tm.W_rop, evalR, Tm.W_lit, BitVec.getLsbD_and, lmaskW_getLsbD h, hb]
     cases (t.W ρ).getLsbD b <;> simp
   · have : b < e := by omega
     simp [this]
-
 theorem laneN_getLsbD' (v : BitVec 128) (e i j : Nat) (hj : j < 64) :
     (laneN v e i).getLsbD j = (decide (j < e) && v.getLsbD (j + e * i)) := by
   rw [laneN_getLsbD]; simp [hj]

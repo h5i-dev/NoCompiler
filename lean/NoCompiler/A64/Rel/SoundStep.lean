@@ -154,13 +154,53 @@ theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r :
 theorem bool64_zx (b : Bool) : ((bool64 b).setWidth 32).setWidth 64 = bool64 b := by
   cases b <;> decide
 
+theorem stripWith_low (ρ : Env) {f : Tm → LinW}
+    (hl : ∀ t, ((f t).eval ρ).setWidth 32 = (t.W ρ).setWidth 32) (l : LinW) :
+    ((stripWith f l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 := by
+  have key : ∀ ts : List (Word × Tm),
+      ((ts.foldr (fun t acc => acc.add ((f t.2).smul t.1)) (LinW.lit l.c)).eval ρ).setWidth 32 =
+        (l.c + LinW.evalT ρ ts).setWidth 32 := by
+    intro ts
+    induction ts with
+    | nil => simp [LinW.evalT]
+    | cons t r ih =>
+      rw [List.foldr_cons, LinW.eval_add, LinW.eval_smul, sw32_add, ih, sw32_mul, hl,
+        ← sw32_mul, ← sw32_add, LinW.evalT]
+      congr 1; grind
+  unfold stripWith
+  exact key l.ts
+
+theorem low32M_eval (ρ : Env) : ∀ (n : Nat) (t : Tm),
+    ((low32M n t).eval ρ).setWidth 32 = (t.W ρ).setWidth 32
+  | n, t => by
+    unfold low32M; split
+    · rename_i m a b
+      have hs : ∀ l, ((stripWith (low32M m) l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 :=
+        stripWith_low ρ (low32M_eval ρ m)
+      have ha := hs (lin a)
+      have hb := hs (lin b)
+      rw [lin_eval, ← LinW.W_toTm] at ha hb
+      have e2 : (Tm.rop .mul (order (stripWith (low32M m) (lin a)).toTm (stripWith (low32M m) (lin b)).toTm).1
+          (order (stripWith (low32M m) (lin a)).toTm (stripWith (low32M m) (lin b)).toTm).2).W ρ =
+          (stripWith (low32M m) (lin a)).toTm.W ρ * (stripWith (low32M m) (lin b)).toTm.W ρ :=
+        order_cases (P := fun x y => (Tm.rop .mul x y).W ρ =
+            (stripWith (low32M m) (lin a)).toTm.W ρ * (stripWith (low32M m) (lin b)).toTm.W ρ)
+          (by simp [Tm.W_rop, evalR]) (by simp [Tm.W_rop, evalR, BitVec.mul_comm])
+      rw [LinW.eval_atom, e2]; simp only [Tm.W_rop, evalR, sw32_mul, ha, hb]
+    · exact low32F_eval ρ _ _
+  termination_by n => n
+
+theorem strip32M_eval (ρ : Env) (l : LinW) :
+    ((strip32M l).eval ρ).setWidth 32 = (l.eval ρ).setWidth 32 :=
+  stripWith_low ρ (low32M_eval ρ 2) l
+
 theorem zx32T_W (ρ : Env) (t : Tm) : (zx32T t).W ρ = ((t.W ρ).setWidth 32).setWidth 64 := by
   unfold zx32T
   split
   · simp only [Tm.W_b2w, bool64_zx]
   rw [nf_W]
   simp only [Tm.W_rop, evalR, LinW.W_toTm, Tm.W_lit, mask32]
-  have h := strip32_eval ρ (lin t)
+  have h := strip32M_eval ρ (lin t)
   rw [lin_eval] at h
   apply BitVec.eq_of_toNat_eq
   have h' := congrArg BitVec.toNat h

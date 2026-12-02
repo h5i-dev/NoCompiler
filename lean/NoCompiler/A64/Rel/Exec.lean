@@ -49,7 +49,7 @@ def mask32 : Word := 0xffffffff
 def zx32T (t : Tm) : Tm :=
   match t with
   | .b2w c => .b2w c
-  | t => nf (.rop .and (strip32 (lin t)).toTm (.lit mask32))
+  | t => nf (.rop .and (strip32M (lin t)).toTm (.lit mask32))
 
 /-- The low word, sign-extended (RISC-V's `addw t 0`, normalised). -/
 def sx32T (t : Tm) : Tm := nf (.rwop .addw t (.lit 0))
