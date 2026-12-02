@@ -120,6 +120,20 @@ done
 run reject neon_dot.s:dot8 neon_scalar.s:udot8
 run reject neon_O2.s:dot16 neon_scalar.s:sum8
 run reject neon_O2.s:add4 neon_scalar.s:mla4 --outs ""
+# floating point (neon/fp.c): the operations as uninterpreted functions, so a pair whose
+# floating-point operations are the same and whose integer code differs is checked bit for bit
+# (-O2 against -mcpu=cortex-a53, -O0's stack slots against -O2); FMA contraction and swapped
+# operands are rejected
+for f in axpy3 sel fromint; do
+    run accept fp_a53.s:$f fp_O2.s:$f --outs ""
+done
+run accept fp_a53.s:toint fp_O2.s:toint
+run accept fp_O0.s:dbl fp_O2.s:dbl --outs "" --pre "x0 + 8 <=u sp - 32 || sp <=u x0" \
+    --pre "x1 + 8*x2 + 8 <=u sp - 32 || sp <=u x1 + 8*x2" --pre "32 <=u sp" --pre "x0 <=u x0 + 8" \
+    --pre "x1 + 8*x2 <=u x1 + 8*x2 + 8"
+run reject fp_contract.s:axpy3 fp_O2.s:axpy3 --outs ""
+run reject fp_swap.s:axpy3 fp_O2.s:axpy3 --outs ""
+run reject fp_O2.s:sel fp_O2.s:axpy3 --outs ""
 cd ..
 
 echo "a64: $ok ok, $bad failed"
