@@ -231,7 +231,11 @@ opaque refutations (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR
 
 def withTable (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) : Cert :=
   let ls := ((refutations cL DL eL cR DR eR X).2.map shrinkRef).eraseDups
-  { X with table := ls.filterMap (fun L => (Typed.Search.prove (refuteQuery L)).map (L, ·)),
+  -- each certificate cut down to the steps its contradiction uses (`pruneCerts`, kept only if
+  -- the query still checks): the kernel replays a step in time linear in the steps before it
+  { X with table := ls.filterMap (fun L =>
+             let q := refuteQuery L
+             (Typed.Search.prove q).map fun cs => (L, Typed.STy.pruneCerts q cs)),
            search := false }
 
 /-- The invariants of the cuts of `X0` (points and visits given) from samples, the facts that
