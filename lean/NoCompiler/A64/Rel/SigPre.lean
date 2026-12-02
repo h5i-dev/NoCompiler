@@ -220,12 +220,14 @@ theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {�
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
     (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem)
     (heR : Entry DR eR (s.setPC eR)) (hpR : (Sig.spec σR T).pre b (s.setPC eR))
-    (hmR : Mapped ((Sig.spec σR T).perm b (s.setPC eR)) (s.setPC eR).mem) :
+    (hmR : Mapped ((Sig.spec σR T).perm b (s.setPC eR)) (s.setPC eR).mem)
+    (hkL : Protected cL ((Sig.spec σL T).perm a s))
+    (hkR : Protected cR ((Sig.spec σR T).perm b (s.setPC eR))) :
     (∃ sL sR, Run cL DL s sL ∧ Run cR DR (s.setPC eR) sR) ∧
     (∀ sL, Run cL DL s sL → (Sig.spec σL T).Done a s sL) ∧
     (∀ sR, Run cR DR (s.setPC eR) sR → (Sig.spec σR T).Done b (s.setPC eR) sR) ∧
     (∀ sL sR, Run cL DL s sL → Run cR DR (s.setPC eR) sR → (obsOf X).Eq s sL sR) :=
-  equiv_of_meets hL hR hpe s a b heL hpL hmL heR hpR hmR (sigPre2_sound hpre hpL hpR)
+  equiv_of_meets hL hR hpe s a b heL hpL hmL heR hpR hmR hkL hkR (sigPre2_sound hpre hpL hpR)
 
 /-! ## The right signature asks no more than the left one -/
 
@@ -269,6 +271,32 @@ theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {�
 
 /-- The right function's permission is within the left one's when its signature is weaker
     (same capabilities, no larger stack): what the caller mapped for the left one covers it. -/
+theorem writable_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+    (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word) (x : Word)
+    (hx : ((Sig.spec σR T).perm a (s.setPC pc)).writable x) :
+    ((Sig.spec σL T).perm a s).writable x := by
+  simp only [sigWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨_, hc⟩, hs⟩, _⟩ := h
+  have p6 := hp.2.2.2.2.2
+  have hst : ∀ x, (Spec.stackRegion (s.setPC pc) σR.stack).mem x →
+      (Spec.stackRegion s σL.stack).mem x := fun x hx => stackRegion_mono hs p6 hx
+  have hwr : (Sig.spec σR T).writes a (s.setPC pc) = (Sig.spec σL T).writes a s := by
+    simp only [Sig.spec, Typed.Sig.writeRegions, hc]
+  have hstk : (Sig.spec σR T).stack = σR.stack := rfl
+  have hstk' : (Sig.spec σL T).stack = σL.stack := rfl
+  obtain ⟨r, hr, hx⟩ := hx
+  simp only [Spec.perm, hwr, hstk, List.mem_append, List.mem_singleton] at hr
+  rcases hr with hr | rfl
+  · exact ⟨r, by simp [Spec.perm, hr], hx⟩
+  · exact ⟨_, by simp [Spec.perm, hstk'], hst x hx⟩
+
+/-- The left function's protection carries to the rewrite's permission (it writes no more). -/
+theorem protected_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+    {c : Code} (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word)
+    (hk : Protected c ((Sig.spec σL T).perm a s)) :
+    Protected c ((Sig.spec σR T).perm a (s.setPC pc)) :=
+  fun x hx => hk x (writable_weaker h hp pc x hx)
+
 theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
     (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word)
     (hm : Mapped ((Sig.spec σL T).perm a s) s.mem) :
@@ -308,13 +336,14 @@ theorem equiv_of_sig_left {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEn
     (hw : sigWeaker σL σR = true)
     (s : Arm64.State) (a : Val × TokFp)
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
-    (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem) (heR : Entry DR eR (s.setPC eR)) :
+    (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem) (heR : Entry DR eR (s.setPC eR))
+    (hkL : Protected cL ((Sig.spec σL T).perm a s)) (hkR : Protected cR ((Sig.spec σL T).perm a s)) :
     (∃ sL sR, Run cL DL s sL ∧ Run cR DR (s.setPC eR) sR) ∧
     (∀ sL, Run cL DL s sL → (Sig.spec σL T).Done a s sL) ∧
     (∀ sR, Run cR DR (s.setPC eR) sR → (Sig.spec σR T).Done a (s.setPC eR) sR) ∧
     (∀ sL sR, Run cL DL s sL → Run cR DR (s.setPC eR) sR → (obsOf X).Eq s sL sR) :=
   equiv_of_sig hL hR hpe hpre hout s a a heL hpL hmL heR (sigWeaker_sound hw hpL eR)
-    (mapped_weaker hw hpL eR hmL)
+    (mapped_weaker hw hpL eR hmL) hkL (protected_weaker hw hpL eR hkR)
 
 /-! ## Entry facts a signature implies (untrusted: proposals, each re-checked by `sigEntails`) -/
 

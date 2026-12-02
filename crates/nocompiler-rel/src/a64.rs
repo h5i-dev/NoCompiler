@@ -185,14 +185,16 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
     (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
     (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
-    (hmR : A64.Mapped ((A64.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem) :
+    (hmR : A64.Mapped ((A64.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem)
+    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
+    (hkR : A64.Protected codeR ((A64.Sig.spec sigR T).perm b (s.setPC eR))) :
     (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
     (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
     (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
     (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
       (A64.Rel.obsOf cert).Eq s sL sR) :=
   A64.Rel.equiv_of_sig (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
-    partial_equiv pre_ok outs_ok s a b heL hpL hmL heR hpR hmR
+    partial_equiv pre_ok outs_ok s a b heL hpL hmL heR hpR hmR hkL hkR
 #print axioms total_equiv
 "
         );
@@ -204,14 +206,16 @@ theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by {dec}
 /-- On every input of the left function: the right one asks no more. -/
 theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × Typed.TokFp)
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
-    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR)) :
+    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR))
+    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
+    (hkR : A64.Protected codeR ((A64.Sig.spec sigL T).perm a s)) :
     (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
     (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
     (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
     (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
       (A64.Rel.obsOf cert).Eq s sL sR) :=
   A64.Rel.equiv_of_sig_left (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
-    partial_equiv pre_ok outs_ok weaker_ok s a heL hpL hmL heR
+    partial_equiv pre_ok outs_ok weaker_ok s a heL hpL hmL heR hkL hkR
 #print axioms total_equiv_left
 "
             );

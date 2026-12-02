@@ -158,13 +158,15 @@ theorem equiv_of_meets {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : Typed.To
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
     (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem)
     (heR : Entry DR eR (s.setPC eR)) (hpR : (Sig.spec σR T).pre b (s.setPC eR))
-    (hmR : Mapped ((Sig.spec σR T).perm b (s.setPC eR)) (s.setPC eR).mem) (hpre : pre s) :
+    (hmR : Mapped ((Sig.spec σR T).perm b (s.setPC eR)) (s.setPC eR).mem)
+    (hkL : Protected cL ((Sig.spec σL T).perm a s))
+    (hkR : Protected cR ((Sig.spec σR T).perm b (s.setPC eR))) (hpre : pre s) :
     (∃ sL sR, Run cL DL s sL ∧ Run cR DR (s.setPC eR) sR) ∧
     (∀ sL, Run cL DL s sL → (Sig.spec σL T).Done a s sL) ∧
     (∀ sR, Run cR DR (s.setPC eR) sR → (Sig.spec σR T).Done b (s.setPC eR) sR) ∧
     (∀ sL sR, Run cL DL s sL → Run cR DR (s.setPC eR) sR → o.Eq s sL sR) := by
-  have xL := hL a s heL hpL hmL
-  have xR := hR b _ heR hpR hmR
+  have xL := hL a s heL hpL hmL hkL
+  have xR := hR b _ heR hpR hmR hkR
   have hent : RelEntry DL DR s :=
     ⟨heL.live, heL.ret, by simpa [A64.reg, State.setPC] using heR.ret, heL.retAligned⟩
   exact Core.equiv_of_exec (stepL := A64.Step cL Perm.top) (stepR := A64.Step cR Perm.top)
