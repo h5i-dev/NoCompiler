@@ -566,6 +566,8 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     else fin { σ with mem := vStoreRegs σ nb e nregs vt ea σ.mem }
   | .simdThreeDiff q u size rm opc rn rd =>
     match vThreeDiff σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
+  | .simdAcrossLanes q u size opc rn rd =>
+    match vAcross σ q u size opc rn rd with | some σ' => go σ' | none => .stuck
   | .simdThreeSame q u size rm opc rn rd =>
     match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck
