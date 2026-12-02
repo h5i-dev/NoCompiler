@@ -1,4 +1,4 @@
-import NoCompiler.A64.Rel.SoundInstr
+import NoCompiler.A64.Rel.SoundCarry
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
 import NoCompiler.Rel.Main
@@ -36,6 +36,8 @@ theorem cov_all (C : Ctx ld ρ σ s p) (i : Arm64.Instr) (hs : (exec i s).status
   case logicalShift => exact cov_logicalShift C _ _ _ _ _ _ _
   case addSubShift => exact cov_addSubShift C _ _ _ _ _ _ _
   case addSubExt => exact cov_addSubExt C _ _ _ _ _ _ _
+  case addSubCarry => exact cov_addSubCarry C _ _ _ _ _
+  case extr => exact cov_extr C _ _ _ _ _
   case condCompareReg => exact cov_condCompareReg C _ _ _ _ _ _
   case condCompareImm => exact cov_condCompareImm C _ _ _ _ _ _
   case condSelect => exact cov_condSelect C _ _ _ _ _ _

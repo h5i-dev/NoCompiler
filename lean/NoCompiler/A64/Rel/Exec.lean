@@ -75,9 +75,14 @@ def setFl (σ : Side) (n z c v lt hi gt : Tm) : Side :=
 /-- An unknown flag. -/
 abbrev unk : Tm := .lit 0
 
+/-- A condition in a form a flag slot holds (`isB`): a conditional of conditions is compared
+    as a 0/1 word (slots hold only `isB` terms, `Rel.Gen.Rep`; a conditional there would leave
+    the flag unknown). -/
+def asB (t : Tm) : Tm := if t.isB then t else .br .beq (.b2w t) (.lit 1)
+
 def notB (c : Tm) : Tm := nfNot c
-def andB (a b : Tm) : Tm := nfIte a b (.blit false)
-def xorB (a b : Tm) : Tm := nfIte a (nfNot b) b
+def andB (a b : Tm) : Tm := asB (nfIte a b (.blit false))
+def xorB (a b : Tm) : Tm := asB (nfIte a (nfNot b) b)
 
 /-- The flags of `a − b` (`subs`, `cmp`): the operands are the registers' 64-bit terms; at 32
     bits the comparisons are of the low words. -/
@@ -170,7 +175,7 @@ def cmpFlags (σ : Side) (w : Width) (isSub : Bool) (a b : Tm) : Side :=
     immediate's `b`; unknown if the compare's is. -/
 def pick (σt : Side) (c : Tm) (k : Nat) (b : Bool) : Tm :=
   match flagT σt k with
-  | some t => nfIte c t (.blit b)
+  | some t => asB (nfIte c t (.blit b))
   | none => unk
 
 /-- The flags after `ccmp`/`ccmn` with condition `c`, compare flags `σt` and immediate `nzcv`. -/
@@ -332,6 +337,50 @@ def dp3T (σ : Side) (op : DataProc3Op) (rn rm ra : Arm64.Reg) : Tm :=
   | .SMULH => nf (.rop .mulh (order n m).1 (order n m).2)
   | .UMULH => nf (.rop .mulhu (order n m).1 (order n m).2)
 
+/-- The second operand of `adc`/`sbc`: inverted for the subtractions (`a + ~b + C`). -/
+def carryB (op : AddSubOp) (b : Tm) : Tm :=
+  match op with
+  | .ADD | .ADDS => b
+  | .SUB | .SUBS => nf (.rop .xor b (.lit (-1)))
+
+/-- `adc`, `sbc` (and the flag-setting forms): `a + b' + C`, the carry flag `c` as a 0/1 word. -/
+def carryT (op : AddSubOp) (a b c : Tm) : Tm := nf (.rop .add (nf (.rop .add a (carryB op b))) (.b2w c))
+
+/-- The flags of `adcs`/`sbcs` with result `r`: N, Z, and the carry out (with a carry in, the sum
+    wraps exactly when it is at most `a`; without, when it is below `a`). V and the signed
+    comparisons are left unknown. -/
+def carryFlags (σ : Side) (w : Width) (a r c : Tm) : Side :=
+  match w with
+  | .W64 =>
+    let z := nfBr .beq r (.lit 0)
+    let co := asB (nfIte c (nfNot (nfBr .bltu a r)) (nfBr .bltu r a))
+    setFl σ (nfBr .blt r (.lit 0)) z co unk unk (andB co (nfNot z)) unk
+  | .W32 =>
+    let ua := zx32T a
+    let ur := zx32T r
+    let z := nfBr .beq ur (.lit 0)
+    let co := asB (nfIte c (nfNot (nfBr .bltu ua ur)) (nfBr .bltu ur ua))
+    setFl σ (nfBr .blt (sx32T r) (.lit 0)) z co unk unk (andB co (nfNot z)) unk
+
+/-- `adc`, `adcs`, `sbc`, `sbcs` with carry flag `c`. -/
+def carryRes (σ : Side) (w : Width) (op : AddSubOp) (rd : Arm64.Reg) (a b c : Tm) : Side :=
+  let r := carryT op a b c
+  let σ1 := wrW σ w rd r
+  match op with
+  | .ADD | .SUB => σ1
+  | .ADDS | .SUBS => carryFlags σ1 w a r c
+
+/-- `extr` at 64 bits: the 64 bits from `lsb` of `n:m`; `ror` when both registers are the same
+    (the form a rotate takes elsewhere). The 32-bit form is not handled. -/
+def extrT (σ : Side) (w : Width) (rn rm : Arm64.Reg) (lsb : Nat) : Option Tm :=
+  match w with
+  | .W64 =>
+    let k := lsb % 64
+    if k = 0 then some (rd64 σ rm)
+    else if rn = rm then some (nfSh .rori (rd64 σ rn) k)
+    else some (nf (.rop .or (nfSh .srli (rd64 σ rm) k) (nfSh .slli (rd64 σ rn) (64 - k))))
+  | .W32 => none
+
 /-- The effective address and the base register's new value (`evalAddrMode`). -/
 def addrT (σ : Side) : AddrMode → Tm × Option (Arm64.Reg × Tm)
   | .Offset b off => (nf (.rop .add (rd64 σ b) (.lit off)), none)
@@ -415,6 +464,14 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
   | .condCompareImm w isSub rn imm nzcv cond =>
     match condT σ cond with
     | some c => go (ccFlags σ (cmpFlags σ w isSub (rd64 σ rn) (.lit (imm.zeroExtend 64))) c nzcv)
+    | none => .stuck
+  | .addSubCarry w op rd rn rm =>
+    match flagT σ slotC with
+    | some c => go (carryRes σ w op rd (rd64 σ rn) (rd64 σ rm) c)
+    | none => .stuck
+  | .extr w rd rn rm lsb =>
+    match extrT σ w rn rm lsb with
+    | some t => go (wrW σ w rd t)
     | none => .stuck
   | .dataProc2 w op rd rn rm => go (wrW σ w rd (dp2T w op (rd64 σ rn) (rd64 σ rm)))
   | .dataProc3 w op rd rn rm ra => go (wrW σ w rd (dp3T σ op rn rm ra))

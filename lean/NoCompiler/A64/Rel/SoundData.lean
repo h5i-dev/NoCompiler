@@ -498,7 +498,7 @@ theorem pick_ok {ρ : Env} {σt : Side} {st : Arm64.State} (ht : Rep ρ σt st) 
   cases hf : flagT σt (32 + j) with
   | none => rw [hf] at hb; cases hb
   | some t =>
-    simp only [B_nfIte, Tm.B_blit, flagT_sound ht hj hf]
+    simp only [B_asB, B_nfIte, Tm.B_blit, flagT_sound ht hj hf]
 
 theorem rep_ccFlags {ρ : Env} {σ σt : Side} {s : Arm64.State} (h : Rep ρ σ s) {c : Tm}
     {cond : CondCode} (hc : c.B ρ = ConditionHolds cond s.pstate) {ps : PState}

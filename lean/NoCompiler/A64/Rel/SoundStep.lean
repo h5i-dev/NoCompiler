@@ -210,10 +210,17 @@ theorem eval_nfIte (ρ : Env) (c a b : Tm) :
     (nfSh op a n).W ρ = evalSh op (a.W ρ) n := by rw [Tm.W, nfSh_eval]; rfl
 @[simp] theorem W_nfShW (ρ : Env) (op : ShWOp) (a : Tm) (n : Nat) :
     (nfShW op a n).W ρ = evalShW op (a.W ρ) n := by rw [Tm.W, nfShW_eval]; rfl
+@[simp] theorem B_asB (ρ : Env) (t : Tm) : (asB t).B ρ = t.B ρ := by
+  unfold asB
+  split
+  · rfl
+  · simp only [Tm.B, Tm.eval, evalBr, Tm.W_lit]
+    show (bool64 (t.B ρ) == 1) = t.B ρ
+    cases t.B ρ <;> rfl
 @[simp] theorem B_andB (ρ : Env) (a b : Tm) : (andB a b).B ρ = (a.B ρ && b.B ρ) := by
-  simp only [andB, B_nfIte, Tm.B_blit]; cases a.B ρ <;> simp
+  simp only [andB, B_asB, B_nfIte, Tm.B_blit]; cases a.B ρ <;> simp
 @[simp] theorem B_xorB (ρ : Env) (a b : Tm) : (xorB a b).B ρ = (a.B ρ ^^ b.B ρ) := by
-  simp only [xorB, B_nfIte, B_nfNot]; cases a.B ρ <;> simp
+  simp only [xorB, B_asB, B_nfIte, B_nfNot]; cases a.B ρ <;> simp
 
 /-! ## Flags -/
 

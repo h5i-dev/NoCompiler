@@ -266,7 +266,8 @@ def infer (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) 
   let lR := loopCands cR DR
   let base : Cert := { outs := outs, zone := zone, pre := pre }
   if lL.isEmpty && lR.isEmpty then
-    if check cL DL eL cR DR eR base then
+    -- the memoised check (`checkI`); Stage 2 proves the result with `check`
+    if checkI cL DL eL cR DR eR base then
       return (withTable cL DL eL cR DR eR base, true)
     return (base, false)
   let ratios : List (Nat × Nat) := [(1, 1), (2, 1), (1, 2)]

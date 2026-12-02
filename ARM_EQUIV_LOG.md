@@ -107,7 +107,8 @@
   - M2: `sigWeaker σL σR` (右の入力レジスタが左のものに含まれる、同じ capability、右の stack ≤ 左、右の pre が左の pre から出る) と
     `sigWeaker_sound`、`mapped_weaker`、`equiv_of_sig_left` (左のシグネチャの入口条件だけで全等価) を移植。
     ドライバは sigWeaker が成り立つとき `total_equiv_left` も証明し、JSON は `"proof": "total-left"`。
-  - m6: 既定 (native) モードの Stage 2 は `native_decide` を使い、公理に `Lean.ofReduceBool` が入る (コンパイラを信頼)
+  - m6: 既定 (native) モードの Stage 2 は `native_decide` を使い、公理に `…._native.native_decide.ax_…` が入る
+    (この Lean では `Lean.ofReduceBool` ではなく使用ごとの補助公理。コンパイラを信頼)
     ことを relational.md の AArch64 節に明記。JSON に `"axioms"` (重複除去) を追加。`--kernel` は標準の 3 公理だけ。
   - m7: `Obs.Eq` の status の連言は終了した実行どうしでは自明 (どちらも return で `.running`)。RISC-V の文面との
     対称のために残すと Spec.lean のコメントと docs に記載。
@@ -135,6 +136,22 @@
     `CheckBase.lean`) を使うので、表の項目は既に `(goal, n, keep, certs)` で `minimizeHyps` の keep を持つ
     (パーサも共通、`certgen.rs`)。移植は不要。ARM_LOG.md の残りの候補 (点の型が前の点の事実を全部持つ: O(N²)) は
     型検査側の記録の生成なので「型検査側への依頼」に書いた。
+
+- 2026-12-03: **fiat/TFLM の AArch64 試行 (補足 1 の後半)**。
+  - 命令クラスの追加 (`A64/Rel/SoundCarry.lean`、どれも健全性補題つき、標準公理のみ):
+    `adc`/`sbc`/`adcs`/`sbcs` (`addSubCarry`: `a + b + C`、`a + ~b + C`。フラグ設定形は N, Z と carry out
+    (`awc64_c`/`awc32_c`: carry in があれば和が `a` 以下、なければ `a` 未満のとき桁あふれ)、V と符号付き比較は未知)、
+    `extr` 64 ビット (`(m >> k) | (n << (64 − k))`、同じレジスタなら `ror`。32 ビットは未対応のまま)。
+    `clz`/`rev` 等 (`dataProc1`) はコーパスに出なかったので入れていない。
+  - 既存の不具合: 条件の条件 (`ccmp` の後のフラグ、`adds` の後の HI、`subs` の V) は `nfIte` の項で、スロットは
+    `isB` の項しか持てない (`Rel.Gen.Rep`) ため、読むと未知 (stuck) だった。`asB` (条件の `ite` を 0/1 語の比較
+    `b2w t == 1` にする) で包む (`B_asB`)。requant (`cmp; ccmp; csel eq`) がこれで通る。
+  - 推論の高速化 (信頼の外): 分岐のない対の推論の検査を記憶つき (`checkI`、`refutesSMT` のメモ) にし、
+    表を作るときの `recordRefutation`/`shrinkRef` も記憶つきにした。fiat の 1 対で推論 65 s → 15 s
+    (照会 5688 回のうち異なるもの 1967)。Stage 2 (native) はそのまま (約 50 s)。
+  - コーパス: `examples/rel/a64/{fiat,tflm}` (`examples/rel/a64/gen.sh FIAT_DIR` で再生成。clang 15、
+    `-mgeneral-regs-only` (SIMD を避ける)、-O1/-O3/-Os のうち -O2 と同じコードは捨てる)。テスト:
+    `tests/a64-fiat.sh` (21 件、約 20 分、native のみ) と `tests/a64-tflm.sh` (12 件、native と `--kernel`)。
 
 ## 3. メモリ・時間の記録
 
@@ -166,6 +183,41 @@
 
 native では fill の推論が 95 s → 16 s、copy は 49 s + 9 s。
 
+### fiat/TFLM の AArch64 試行: 対ごとの結果 (native、`nocompiler equiv prove`、一般検査器)
+
+RISC-V の試行 (docs/typed/relational.md の fiat 表) は手で書き換えた変種を DAG 検査器 (Rust + SMT、`--lemmas`) と
+`--bv` で比べた。AArch64 には DAG 検査器も `--bv` も無いので、同じ C を clang の別の水準・CPU で出したものを一般検査器
+(記号実行と項の正規形、Presburger) で比べた。-O1/-O3/-Os が -O2 と同じコードになる組は表から外した (sh13 の -O3 と
+fix16 の -Os だけが違う)。
+
+| 対 | 違い | 結果 | 時間 (推論 + 証明) | 理由 |
+| --- | --- | --- | --- | --- |
+| w25519 (Fiat carry_mul) -O2 ~ a53、~ n1、a53 ~ n1 | 命令選択・スケジュール・レジスタ割り当て (mul/umulh/adds/adc) | accept 3/3 | 69〜88 s | adc が必要だった |
+| fast25519 -O2 ~ a53、~ n1 | 同上 | accept 2/2 | 75〜86 s | |
+| sh13 -O2 ~ -O3、~ a53、~ n1 | 同上 (extr) | accept 3/3 | 52〜72 s | extr が必要だった |
+| sh13 -O0 ~ -O2 | スタックのスロット (784 バイトのフレーム) | accept | 138 s | |
+| w25519 -O0、fast25519 -O0 ~ -O2 | -O0 は `fiat_25519_carry_mul` を `bl` で呼ぶ | reject | 1 s | 呼び出しは未対応 |
+| w25519 -O2 ~ fast25519 -O2 | 別の C (128 ビット加算の carry chain を分けた) | reject (等価だが示せない) | 177 s | 入力の範囲 (limb ≤ 0x1a666666666664) で桁あふれしないことが要る。RISC-V は DAG 検査器 + 範囲で equal |
+| w25519 -O2 ~ sh13 -O2 | 別の C (前シフト) | reject (等価だが示せない) | 150 s | ビット単位の補題 (RISC-V は preshift13.lem の 3 補題) が要る |
+| sh13 ~ bad1、sh13 ~ bad2 | 壊したもの | reject 2/2 | 62〜74 s | 正しい |
+| mul.c (mul2, mulhi, madd3) -O2 ~ a53、~ n1、-O0 ~ -O2 | | accept 9/9 | 1〜27 s | mul2 -O0 は adc で通るようになった |
+| mulhi ~ madd3 | 別の関数 | reject | 1 s | 正しい |
+| rdpot -O2 ~ a53、~ n1、a53 ~ n1 | | accept 3/3 | 1 s | |
+| rdpot -O0 ~ -O2 | | reject (等価だが示せない) | 1 s | `(1 << k) − 1` と `~(−1 << k)` の同一視 (ビット単位) |
+| requant -O2 ~ a53、~ n1、a53 ~ n1 | cmp/ccmp/csel | accept 3/3 | 1 s | `asB` の修正で通る |
+| requant -O0 ~ -O2 | -O0 は補助関数を `bl` で呼ぶ | reject | 1 s | 呼び出しは未対応 |
+| fix16_mul -O2 ~ -Os、~ a53、-Os ~ a53 | | accept 3/3 | 1 s | |
+| fix16_mul -O0 ~ -O2 | | reject (等価だが示せない) | 1 s | マスクの正規形: `0xffffffff & (0xffffffff & x)`、`1 & srli(0xffffffff & p, 15)` と `1 & srli(p, 15)` |
+| rdpot/requant/fix16 ~ 壊したもの | `>=`、nudge の符号、負の丸め | reject 3/3 | 1 s | 正しい |
+
+`--kernel`: TFLM の 12 件は kernel でも通る (各 1〜2 s)。mul25519 の対は kernel の Stage 2 が 12 GB を超える
+(sh13 -O2 ~ -O2: 表 157 項目、`rel_ok` で停止)。直線コードの項が木として大きい (carry chain の共有部分が展開される)
+ためと見ている。RISC-V で fiat を kernel 証明したのは DAG 検査器 (共有グラフ) で、AArch64 版は無い。
+
+まとめ: 同じ C の別水準・別 CPU は、呼び出しのない対はすべて accept (fiat 20/20、TFLM 9/9、壊したものは 6/6 で
+reject)。示せないのは、呼び出し (-O0 の非インライン)、ビット単位の同一視 (rdpot、fix16 の -O0)、入力範囲を使う
+算術 (w25519 対 fast25519)、補題が要る書き換え (sh13)。
+
 教訓 (2): Stage 2 を手で走らせるときも必ず上限つき (`/tmp/lt/lean10.sh`)。上限なしで走らせた 1 回はセッション全体の
 上限 (14 GB) に達した。
 
@@ -177,8 +229,8 @@ native では fill の推論が 95 s → 16 s、copy は 49 s + 9 s。
 1. (済) Lean 側の健全性、推論、Rust ドライバ (型なし/型付き、native/kernel)、a64.sh、docs、`--target`、support-arm の merge、
    レビュー M1/M2/m6/m7。
 2. (済) 補足 1 (1): 表の縮小 (`orderByUse`) と `wordEq`、-O0 fill/copy を suite に (kernel 4.0 GB 以下)。
-3. 補足 1 (2): fiat/TFLM の AArch64 版 (`tests/a64-fiat.sh`, `a64-tflm.sh`)、詰まる命令 (adcs/sbcs、clz/rev 等) を
-   命令クラスごとに健全性補題つきで追加、RISC-V と同じ形の表。
+3. (済) 補足 1 (2): fiat/TFLM の AArch64 版 (`tests/a64-fiat.sh`, `a64-tflm.sh`)、adc/sbc/adcs/sbcs と extr、表。
+   残り: 呼び出し、ビット単位の正規形 (マスク)、AArch64 の DAG 検査器 (fiat の kernel 証明に要る)。
 4. ループ展開 (4 倍展開 + 余りループ) は証明書で表せない (RISC-V 版も同じ制限)。
 
 ## 5. 型検査側への依頼
@@ -186,4 +238,7 @@ native では fill の推論が 95 s → 16 s、copy は 49 s + 9 s。
 - (記録の縮小) AArch64 の `--certs` の記録で、点の型が辿り着くまでの事実を全部持つ (直線コード N ロードで O(N²)、
   ARM_LOG.md の 96 ロードの計測で kernel 11 分)。記録の生成時に、後続の検査で使われない事実を点の型から落とせば
   Lean の検査を変えずに記録が小さくなる (等価性側の `orderByUse` と同じ考え: 検査が実際に使うものだけ残す)。
+- (fiat/TFLM の試行) 型検査側に足りない規則は見つからなかった。AArch64 の型検査器は adc/extr を「値が未知の書き込み」
+  として扱う (`dpDest`) ので、fiat の mul25519 にシグネチャを書けば型付きの対 (全等価) にできるはず。その場合、
+  w25519 対 fast25519 に要る入力範囲はシグネチャから入る (`sigBounds`)。
 

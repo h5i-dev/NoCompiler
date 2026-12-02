@@ -369,7 +369,8 @@ def sigBounds (σ : Typed.Sig) : List Tm := sigBounds0 σ ++ sigSeps σ ++ sigAl
     build the table the kernel then checks). -/
 @[noinline] unsafe def recordRefutation (r : IO.Ref (List (List (Tm × Bool)))) (L : List (Tm × Bool)) :
     Bool := unsafeBaseIO do
-  let b := refutes L
+  -- memoised (the same query recurs: memory compared word and byte, both polarities)
+  let b := refutesSMT L
   if b then r.modify (L :: ·)
   pure b
 
@@ -394,7 +395,7 @@ def shrinkRef (L : List (Tm × Bool)) : List (Tm × Bool) := Id.run do
   let mut K := L
   for q in L.reverse do
     let K' := K.erase q
-    if refutes K' then K := K'
+    if refutesSMT K' then K := K'
   return K
 
 /-- The refuted literal lists without the ones another refutes (a table entry is used for any
