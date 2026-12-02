@@ -85,6 +85,12 @@ run accept pairs_O0.s:copy pairs_O2.s:copy "${SEP2[@]}" --outs ""
 for f in absdiff clamp sel mul3add; do
     run accept pairs_O0.s:$f pairs_O2.s:$f
 done
+# calls into the image (-O0 calls the static helpers with `bl`, -O2 inlines them): the callees'
+# code runs as part of the function (their regions are in the domain, their frames in the zone)
+run accept calls_O0.s:sumsq calls_O2.s:sumsq
+run accept calls_O0.s:addsq calls_O2.s:addsq --outs "" --pre "x0 <=u x0 + 8" \
+    --pre "x0 + 8 <=u sp - 128 || sp <=u x0" --pre "128 <=u sp"
+run reject calls_O0.s:sumsq pairs_O1.s:mul3add
 # wrong: the functions differ
 run reject pairs_O1.s:sum pairs_O1.s:isum
 run reject pairs_O1.s:absdiff pairs_O1.s:clamp

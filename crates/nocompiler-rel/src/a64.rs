@@ -47,8 +47,14 @@ pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
 /// zone of the observation when `--zone` is not given (each side's frame is dead after the
 /// return; the checker still compares everything above it).
 pub fn frame_bytes(s: &Side) -> u64 {
-    let lo = ((s.entry - s.base) / 4) as usize;
-    let hi = (lo + (s.size / 4) as usize).min(s.words.len());
+    // a callee's frame lies below its caller's: the zone covers the deepest chain (bounded
+    // by the sum of the callees' frames)
+    frame_of(s, s.entry, s.size) + s.callees.iter().map(|c| frame_of(s, c.0, c.1)).sum::<u64>()
+}
+
+fn frame_of(s: &Side, entry: u64, size: u64) -> u64 {
+    let lo = ((entry - s.base) / 4) as usize;
+    let hi = (lo + (size / 4) as usize).min(s.words.len());
     let mut n = 0u64;
     for &w in &s.words[lo.min(hi)..hi] {
         if w & 0xff80_03ff == 0xd100_03ff {
@@ -102,7 +108,19 @@ fn code_def(name: &str, s: &Side) -> String {
                 ws.join(", ")
             )
         }
-        None => crate::prove::code_def(name, s, false),
+        None => {
+            let ws: Vec<String> = s.words.iter().map(|w| format!("0x{w:08x}#32")).collect();
+            // the function and the functions it calls (run as part of it)
+            let mut dom = vec![format!("(0x{:x}, {})", s.entry, s.size)];
+            dom.extend(s.callees.iter().map(|c| format!("(0x{:x}, {})", c.0, c.1)));
+            format!(
+                "def code{name} : Code := ⟨0x{:x}#64, #[{}]⟩\ndef D{name} : Dom := [{}]\ndef e{name} : Word := 0x{:x}\n",
+                s.base,
+                ws.join(", "),
+                dom.join(", "),
+                s.entry
+            )
+        }
     }
 }
 

@@ -58,6 +58,9 @@ done
 run accept $FX fix16_mul_O2.s fix16_mul_Os.s --outs x0
 run accept $FX fix16_mul_O2.s fix16_mul_a53.s --outs x0
 run accept $FX fix16_mul_Os.s fix16_mul_a53.s --outs x0
+# -O0 (the 32-bit masks of its stack reloads; `(1 << k) - 1` against `~(-1 << k)`)
+run accept $RD rdpot_O0.s rdpot_O2.s --outs x0
+run accept $FX fix16_mul_O0.s fix16_mul_O2.s --outs x0
 # broken on purpose: `>=` for `>` in the rounding, the nudge's sign, the rounding of negatives
 run reject $RD rdpot_O2.s rdpot_bad_O2.s --outs x0
 run reject $RQ requant_O2.s requant_bad_O2.s --outs x0

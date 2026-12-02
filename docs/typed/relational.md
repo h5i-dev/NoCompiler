@@ -828,10 +828,25 @@ signed comparisons unknown, so a later `b.lt` on them is rejected. `extr` at 64 
 `(m >> k) | (n << (64 − k))`, or a rotate when both registers are the same; the 32-bit `extr` is
 rejected.
 
-Not handled yet (rejected): calls (`bl`, `blr`), SIMD and FP, one-operand data
+Calls into the image: `bl` (and `blr` to a known address) writes the return address into x30
+and jumps; the callee's code runs as part of the function. The driver adds the region of every
+function of the source the function reaches by `bl` to the domain (not the link's stubs for
+undefined symbols, so a call out of the image is still rejected), and the callees' frames to the
+zone. clang `-O0`, which calls its static helpers, then meets `-O2`, which inlines them
+(`examples/rel/a64/calls_O0.s`).
+
+Masks (shared with RISC-V, `Rel/Norm.lean`): two constant masks are one, a mask under one that
+keeps its bits is dropped, an odd mask keeps a 0/1 word, a mask within the low word reads through
+a sign extension, and `m & ((k & u) >> n)` is `m & (u >> n)` when `m << n` is within `k`; `~y` is
+the linear `−1 − y`; a constant shifted left by `b` is a multiple of `1 << b`; a 32-bit shift
+left by a constant is a multiplication; 32-bit shifts, multiplications and divisions, and the
+amount of a 64-bit shift, read the low words of their operands only, and an `and` keeps the low
+words of its operands (two levels down).
+
+Not handled yet (rejected): calls out of the image, SIMD and FP, one-operand data
 processing (`clz`, `rev`, ...), loops unrolled with a remainder loop (one loop of one side against
-two of the other), and equalities that need bit-level reasoning (`(1 << k) - 1` against `~(-1 << k)`); there is no
-AArch64 shared-graph or `--bv` checker.
+two of the other), and other equalities that need bit-level reasoning; there is no `--bv`
+checker for AArch64.
 
 ## Safe and equivalent: the shared-graph checkers under the signatures
 

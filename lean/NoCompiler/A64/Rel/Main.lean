@@ -32,6 +32,8 @@ theorem cov_all (C : Ctx ld ρ σ s p) (i : Arm64.Instr) (hs : (exec i s).status
   case tbz => exact cov_tbz C _ _ _ _ _
   case br => exact cov_br C _
   case ret => exact cov_ret C _
+  case bl => exact cov_bl C _
+  case blr => exact cov_blr C _
   case nop => exact cov_nop C
   case logicalShift => exact cov_logicalShift C _ _ _ _ _ _ _
   case addSubShift => exact cov_addSubShift C _ _ _ _ _ _ _

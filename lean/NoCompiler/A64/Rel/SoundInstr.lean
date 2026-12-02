@@ -288,6 +288,30 @@ theorem cov_ret (C : Ctx ld ρ σ s p) (rn : Arm64.Reg) :
 theorem cov_br (C : Ctx ld ρ σ s p) (rn : Arm64.Reg) :
     Cov ρ (exec (.br rn) s) (step1 ld p (.br rn) σ) := cov_jump C rn
 
+theorem cov_bl (C : Ctx ld ρ σ s p) (off : Word) :
+    Cov ρ (exec (.bl off) s) (step1 ld p (.bl off) σ) := by
+  have hp := C.pc
+  subst hp
+  show Rep ρ { wr64 σ Arm64.Reg.lr (.lit (s.pc + 4)) with pc := some (s.pc + off) }
+    ((s.writeReg64 Arm64.Reg.lr (s.pc + 4#64)).setPC (s.pc + off))
+  exact rep_pc (rep_wr64 C.rep _ (Tm.W_lit ρ _)) (some (s.pc + off)) _ rfl
+
+theorem cov_blr (C : Ctx ld ρ σ s p) (rn : Arm64.Reg) :
+    Cov ρ (exec (.blr rn) s) (step1 ld p (.blr rn) σ) := by
+  have hp := C.pc
+  subst hp
+  have e := rd64_W C.rep rn
+  show Cov ρ ((s.writeReg64 Arm64.Reg.lr (s.pc + 4#64)).setPC (s.readReg64 rn))
+    (match rd64 σ rn with
+     | .lit t => .next { wr64 σ Arm64.Reg.lr (.lit (s.pc + 4)) with pc := some t }
+     | _ => .stuck)
+  generalize rd64 σ rn = T at e
+  cases T with
+  | lit t =>
+    rw [← e, Tm.W_lit]
+    exact rep_pc (rep_wr64 C.rep _ (Tm.W_lit ρ _)) (some t) _ rfl
+  | _ => trivial
+
 end
 
 end NoCompiler.A64.Rel

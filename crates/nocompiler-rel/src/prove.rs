@@ -305,6 +305,9 @@ pub struct Side {
     pub size: u64,
     pub elf: String,
     pub labels: BTreeMap<String, u64>,
+    /// AArch64: the functions of the source the function reaches by `bl` (transitively), as
+    /// `(address, size, name)`; their code is run as part of the function.
+    pub callees: Vec<(u64, u64, String)>,
     /// The typed export: module text (imports dropped), namespace, identifier.
     pub export: Option<(String, String, String)>,
     pub signed: bool,
@@ -480,6 +483,25 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         .iter()
         .find(|s| s.name == f && s.shndx != 0)
         .ok_or(format!("{f}: not in {}", elf.display()))?;
+    let text_idx = e
+        .sections
+        .iter()
+        .position(|s| s.name == ".text")
+        .unwrap_or(0) as u16;
+    // the size of a code symbol: its `.size`, else up to the next code symbol or the end
+    let size_of = |addr: u64, size: u64| -> u64 {
+        if size != 0 {
+            return size;
+        }
+        e.symbols
+            .iter()
+            .filter(|s| {
+                s.shndx == text_idx && s.value > addr && !s.name.starts_with("__rl_") && !s.name.is_empty()
+            })
+            .map(|s| s.value - addr)
+            .min()
+            .unwrap_or((text_sec.addr + text_sec.size).saturating_sub(addr))
+    };
     let (addr, mut size) = (sym.value, sym.size);
     if size == 0 {
         // no .size: up to the next code symbol
@@ -513,6 +535,37 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         };
         if s.value >= addr && s.value < addr + size.max(4) {
             labels.entry(name).or_insert(s.value);
+        }
+    }
+    // AArch64 calls (`bl`) to functions the source defines (not the link's stubs), transitively
+    let mut callees: Vec<(u64, u64, String)> = Vec::new();
+    if nocompiler_typed::target::Target::detect(&text) == Some(nocompiler_typed::target::Target::Aarch64) {
+        let defined = |n: &str| text.lines().any(|l| l.trim_start().strip_prefix(n) == Some(":"));
+        let mut todo = vec![(addr, size)];
+        while let Some((a, n)) = todo.pop() {
+            let lo = ((a - text_sec.addr) / 4) as usize;
+            let hi = (lo + (n / 4) as usize).min(words.len());
+            for k in lo.min(hi)..hi {
+                let w = words[k];
+                if w & 0xfc00_0000 != 0x9400_0000 {
+                    continue;
+                }
+                let imm = (w & 0x03ff_ffff) as i64;
+                let off = if imm & 0x0200_0000 != 0 { imm - 0x0400_0000 } else { imm } * 4;
+                let t = (text_sec.addr + 4 * k as u64).wrapping_add(off as u64);
+                if t >= addr && t < addr + size || callees.iter().any(|c| t >= c.0 && t < c.0 + c.1) {
+                    continue;
+                }
+                if let Some(cs) = e.symbols.iter().find(|s| {
+                    s.shndx == text_idx && s.value == t && !s.name.is_empty() && !s.name.starts_with("__rl_")
+                }) {
+                    if defined(&cs.name) {
+                        let cn = size_of(cs.value, cs.size);
+                        callees.push((cs.value, cn, cs.name.clone()));
+                        todo.push((cs.value, cn));
+                    }
+                }
+            }
         }
     }
     let is_signed = signed(&text, &f);
@@ -580,6 +633,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         size,
         elf: elf.to_string_lossy().into_owned(),
         labels,
+        callees,
         export,
         signed: is_signed,
     })
@@ -2733,6 +2787,7 @@ mod tests {
             entry: 0x1000,
             elf: String::new(),
             labels: BTreeMap::new(),
+            callees: Vec::new(),
             export: None,
             signed: false,
         };

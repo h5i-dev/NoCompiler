@@ -153,6 +153,25 @@
     `-mgeneral-regs-only` (SIMD を避ける)、-O1/-O3/-Os のうち -O2 と同じコードは捨てる)。テスト:
     `tests/a64-fiat.sh` (21 件、約 20 分、native のみ) と `tests/a64-tflm.sh` (12 件、native と `--kernel`)。
 
+- 2026-12-04: **support-arm (50a2852) を merge**。M4 で `VerifiedImg` が `Protected c P` (書ける場所がコードに
+  重ならない) を仮定に取るようになったので、`equiv_of_meets`/`equiv_of_sig` も両側の `Protected` を取る。
+  `equiv_of_sig_left` は左の権限についての `Protected cR` から右の権限のものを導く (`protected_weaker`)。
+  lake build、cargo test、relcert.sh 57、a64.sh 34/34 (両モード)、tflm 12/12 (両モード)、fiat 21/21。
+- 2026-12-04: **呼び出し (image 内)**。`bl`/`blr` (定数の飛び先) は x30 に戻り番地を書いて飛ぶ (`cov_bl`/`cov_blr`)。
+  呼び出し先のコードは関数の一部として記号実行する: ドライバがソースの定義する呼び出し先 (推移的) の領域を
+  Dom に、そのフレームを zone に足す (リンクの stub は足さないので image 外の呼び出しは拒否のまま)。
+  `examples/rel/a64/calls_O0.s` (-O0 が `bl` で呼ぶ) ~ `calls_O2.s` (inline) を native/kernel で証明。
+  呼び出し先の `Meets`/`MeetsF` を仮定にする (image 外、同じ呼び出し先を同じ引数で呼ぶ) 形はまだ: 二つの呼び出しの
+  結果が等しいことは呼び出し先の仕様からは出ない (決定性か、呼び出し先についての関係的な仮定が要る)。
+  fiat の -O0 (carry_mul を `bl`) は呼び出しを越えて両側が return まで進むが、一般検査器では推論に 23 分かかり、
+  `strb`/`ldrb` で保存した carry のマスクなどで差が残る → DAG 検査器で扱う (次項)。
+- 2026-12-04: **マスクの正規形 (Rel/Norm.lean、RISC-V と共有)**: 定数マスクの合成 (両向き)、`m & addw(u,0)`、
+  `m & ((k & u) >> n)`、奇数マスクと `b2w`、`~y = −1 − y`、`c << b = c·(1 << b)`、32 ビット演算の被演算子と
+  シフト量の下位 32 ビット化、`sllw` 定数を乗算に、`and` の下位 32 ビット (2 段)。健全性は NormSound の
+  `maskT_eval`、`and_srl_mask`、`low_mask_sext`、`low32F_eval`、`sll_strip_eval` 等。rdpot -O0 と fix16_mul -O0 が
+  accept (a64-tflm.sh に追加)。requant -O0 は呼び出しを越えるが、右側の `ite(b2w(a == MIN && b == MIN) …)` を
+  左の経路条件で解けず reject のまま。
+
 ## 3. メモリ・時間の記録
 
 | 対象 | ピーク | 時間 | メモ |

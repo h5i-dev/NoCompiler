@@ -506,6 +506,14 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
   | .tbz _ nz rt bit off =>
     let b := bitT (rd64 σ rt) bit
     .fork (if nz then b else nfNot b) { σ with pc := some (pc + off) } { σ with pc := some nx }
+  -- a call into the image: the link register gets the return address, the callee's code is
+  -- run as part of the function (its region must be in the domain; its `ret` jumps back to
+  -- the constant return address)
+  | .bl off => .next { wr64 σ Arm64.Reg.lr (.lit nx) with pc := some (pc + off) }
+  | .blr rn =>
+    match rd64 σ rn with
+    | .lit t => .next { wr64 σ Arm64.Reg.lr (.lit nx) with pc := some t }
+    | _ => .stuck
   | .ret rn => jumpT σ (rd64 σ rn)
   | .br rn => jumpT σ (rd64 σ rn)
   | _ => .stuck
