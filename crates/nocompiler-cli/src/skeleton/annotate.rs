@@ -36,7 +36,8 @@ fn block_name(line: &str) -> Option<Option<&str>> {
 /// The annotated text: the header, then the skeleton with each block after its label.
 pub fn annotate(skeleton: &str, spec: &str) -> Result<String, Vec<SpecError>> {
     let mut header: Vec<&str> = vec![];
-    let mut blocks: Vec<(&str, usize, Vec<&str>)> = vec![];
+    // (label, spec line, lines, a repeated block: reported once, never placed)
+    let mut blocks: Vec<(&str, usize, Vec<&str>, bool)> = vec![];
     let mut errors = vec![];
     let mut in_header = true;
     let mut header_seen = false;
@@ -53,13 +54,14 @@ pub fn annotate(skeleton: &str, spec: &str) -> Result<String, Vec<SpecError>> {
                 in_header = true;
             }
             Some(Some(label)) => {
-                if blocks.iter().any(|(l, _, _)| *l == label) {
+                let repeated = blocks.iter().any(|(l, _, _, _)| *l == label);
+                if repeated {
                     errors.push(SpecError {
                         line: n + 1,
                         msg: format!("a second block for {label}"),
                     });
                 }
-                blocks.push((label, n + 1, vec![]));
+                blocks.push((label, n + 1, vec![], repeated));
                 in_header = false;
             }
             None if line.trim().is_empty() => {}
@@ -72,15 +74,15 @@ pub fn annotate(skeleton: &str, spec: &str) -> Result<String, Vec<SpecError>> {
     for line in skeleton.lines() {
         out.push(line.to_owned());
         if let Some(label) = label_of(line)
-            && let Some(k) = blocks.iter().position(|(l, _, _)| *l == label)
+            && let Some(k) = blocks.iter().position(|(l, _, _, _)| *l == label)
             && !used[k]
         {
             used[k] = true;
             out.extend(blocks[k].2.iter().map(|l| format!("\t{l}")));
         }
     }
-    for (k, (label, line, _)) in blocks.iter().enumerate() {
-        if !used[k] {
+    for (k, (label, line, _, repeated)) in blocks.iter().enumerate() {
+        if !used[k] && !repeated {
             errors.push(SpecError {
                 line: *line,
                 msg: format!("label {label} is not in the skeleton"),
