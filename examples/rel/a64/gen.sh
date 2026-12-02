@@ -7,7 +7,7 @@
 # FIAT_DIR holds Fiat-Crypto's curve25519_64.h (e.g. ring 0.17's third_party/fiat); w25519.c
 # includes it, and fast25519.c includes it as curve25519_64.c (as in examples/rel/fiat).
 # Levels: -O0 -O1 -O2 -O3 -Os, -O2 -mcpu=cortex-a53 (a53), -O3 -mcpu=neoverse-n1 (n1); general
-# registers only (no SIMD: the checker has no vector registers), no frame pointer, no unwind tables.
+# registers only (the vector code is examples/rel/a64/neon's), no frame pointer, no unwind tables.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 fiat=${1:?FIAT_DIR}
