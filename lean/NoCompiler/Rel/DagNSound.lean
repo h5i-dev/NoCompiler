@@ -137,7 +137,7 @@ theorem sumN_le (v : Nat → Word) (T : Tab) (hb : ∀ i, (v i).toNat ≤ bndAt 
 
 theorem linBound_spec (v : Nat → Word) (T : Tab) (hb : ∀ i, (v i).toNat ≤ bndAt T i) (l : L) :
     (l.eval v).toNat ≤ linBound T l := by
-  unfold linBound
+  unfold linBound Dag.Lin.upperBound
   dsimp only
   split
   · rename_i hs

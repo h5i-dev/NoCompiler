@@ -38,6 +38,12 @@ def sumT (v : Nat → Word) : List (Nat × Word) → Word
 
 def Lin.eval (v : Nat → Word) (l : Lin) : Word := l.c + sumT v l.t
 
+/-- Bound a linear form using bounds for its atoms. Use the largest word if the
+    natural-number bound cannot fit in a word. -/
+def Lin.upperBound (x : Lin) (boundAt : Nat → Nat) : Nat :=
+  let s := x.c.toNat + (x.t.map fun p => p.2.toNat * boundAt p.1).sum
+  if s < 2 ^ 64 then s else 2 ^ 64 - 1
+
 /-- Add `k·xᵢ` to a sorted list of terms (coefficients merged, zeros dropped). -/
 def insT (i : Nat) (k : Word) : List (Nat × Word) → List (Nat × Word)
   | [] => if k = 0 then [] else [(i, k)]

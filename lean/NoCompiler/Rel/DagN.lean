@@ -88,8 +88,7 @@ def bndAt (T : Tab) (i : Nat) : Nat := (T[i]?.map (·.2)).getD TOP
 
 /-- A bound of a linear form from its atoms' bounds: the sum, if it does not wrap. -/
 def linBound (T : Tab) (l : NoCompiler.Rel.Dag.Lin) : Nat :=
-  let s := l.c.toNat + (l.t.map fun p => p.2.toNat * bndAt T p.1).sum
-  if s < 2 ^ 64 then s else TOP
+  l.upperBound (bndAt T)
 
 def entryAt (T : Tab) (i : Nat) : Option Nat :=
   match T[i]? with

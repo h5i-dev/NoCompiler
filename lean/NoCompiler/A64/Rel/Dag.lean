@@ -102,8 +102,7 @@ def top : Nat := 2 ^ 64 - 1
 /-- A bound (as a natural number) of a linear form whose atoms are bounded by `B`: the sum, when
     it does not wrap. -/
 def linUb (B : Array Nat) (x : Lin) : Nat :=
-  let s := x.c.toNat + (x.t.map fun p => p.2.toNat * B.getD p.1 top).sum
-  if s < 2 ^ 64 then s else top
+  x.upperBound (fun i => B.getD i top)
 
 /-- A bound of an atom's value, from its operands' bounds (`B`). -/
 def atomUb (B : Array Nat) : Atom → Nat

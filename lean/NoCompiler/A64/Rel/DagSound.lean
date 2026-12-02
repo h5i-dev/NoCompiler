@@ -166,7 +166,7 @@ theorem sumT_toNat_le (v : Nat → Word) (B : Array Nat) :
 
 theorem linUb_sound {v : Nat → Word} {B : Array Nat} (x : Lin) (h : BndOn v B x.refs) :
     (x.eval v).toNat ≤ linUb B x := by
-  unfold linUb
+  unfold linUb NoCompiler.Rel.Dag.Lin.upperBound
   simp only
   split
   · rename_i hs
