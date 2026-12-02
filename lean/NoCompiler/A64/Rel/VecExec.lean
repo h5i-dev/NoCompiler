@@ -236,4 +236,23 @@ def vImmShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (opc
       (.lit (BitVec.ofNat 64 (2 ^ shl))))))
   else none
 
+/-! ## Dot product (the extension layer's `SDOT`/`UDOT`, `Ext/Dot.lean`) -/
+
+/-- A byte lane as the dot product's integer: zero- or sign-extended. -/
+def dotX (unsigned : Bool) (t : Tm) : Tm := if unsigned then t else sxT 8 t
+
+/-- Result lane `e`: the old lane plus four byte products, modulo 2^32. -/
+def dotLane (σ : Side) (d : Ext.Dot.Instr) (e : Nat) : Tm :=
+  let j := match d.index with
+    | none => 4 * e
+    | some x => 4 * x.val
+  let p := fun k => nf (.rop .mul (dotX d.unsigned (rdL σ d.rn.toNat 8 (4 * e + k)))
+    (dotX d.unsigned (rdL σ d.rm.toNat 8 (j + k))))
+  mskT 32 (nf (.rop .add (rdL σ d.rd.toNat 32 e)
+    (nf (.rop .add (nf (.rop .add (nf (.rop .add (p 0) (p 1))) (p 2))) (p 3)))))
+
+/-- `SDOT`/`UDOT`: `Vd`'s 32-bit lanes, the upper two zero for the 64-bit form. -/
+def vDot (σ : Side) (d : Ext.Dot.Instr) : Side :=
+  wrV σ d.rd.toNat 32 fun e => if e < (if d.q then 4 else 2) then dotLane σ d e else .lit 0
+
 end NoCompiler.A64.Rel

@@ -655,7 +655,10 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
 def sym (c : Code) (ld : LdOp → Tm → Tm → Tm) (pc : Word) (σ : Side) : Res :=
   match instrAt c pc with
   | some i => step1 ld pc i σ
-  | none => .dead
+  | none =>
+    match extAt c pc with
+    | some (.dot d) => .next { vDot σ d with pc := some (pc + 4) }
+    | none => .dead
 
 /-- AArch64 for the generic checker: x30 holds the return address, sp is register 31. -/
 def isa : Rel.Gen.Isa := ⟨sym, 30, 31⟩

@@ -72,7 +72,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
             | exec hs hi' hok hx =>
               rw [hspc, hi] at hi'; cases hi'
               exact ⟨_, .exec hs (by rw [hspc]; exact hi) hok hx, hx, hrun'⟩
-            | ext _ _ hok _ => exact absurd hok (not_extOk _ _ _)
+            | ext _ hx _ _ => rw [hspc, extAt_none_of_instrAt hi] at hx; cases hx
         split at h
         · -- the return
           rename_i hret

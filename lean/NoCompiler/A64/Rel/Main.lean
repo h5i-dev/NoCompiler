@@ -1,5 +1,5 @@
 import NoCompiler.A64.Rel.SoundVecMem
-import NoCompiler.A64.Rel.SoundVecShift
+import NoCompiler.A64.Rel.SoundVecDot
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
 import NoCompiler.A64.Ext.Lemmas
@@ -79,7 +79,13 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
       unfold sym
       rw [← hpc, hi]
       exact cov_all ⟨hld, hr, rfl⟩ i hrun'
-    | ext _ _ hok _ => exact absurd hok (not_extOk _ _ _)
+    | @ext i hrun hi _ _ =>
+      have hpc : s.pc = p := Rep.pcEq hr hp
+      show Cov ρ (Ext.exec i s) (sym c ld p σ)
+      unfold sym
+      rw [← hpc, instrAt_none_of_extAt hi, hi]
+      cases i with
+      | dot d => exact cov_dot ⟨hld, hr, rfl⟩ d
 
 /-! ## The checker -/
 
@@ -162,7 +168,9 @@ theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : A64.
   | exec a1 a2 a3 a4 =>
     obtain ⟨rfl, _, _⟩ := Step.upstream a2 h2
     exact .exec a1 a2 a3 a4
-  | ext a1 a2 a3 a4 => exact absurd a3 (not_extOk _ _ _)
+  | ext a1 a2 a3 a4 =>
+    obtain ⟨rfl, _, _⟩ := Step.extension a2 h2
+    exact .ext a1 a2 a3 a4
 
 /-- **Total equivalence.** Two functions that meet their signatures (`A64.Meets`, e.g. from the
     type checker), partially equivalent: from a state that enters both and satisfies both
