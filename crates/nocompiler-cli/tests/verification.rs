@@ -279,3 +279,209 @@ fn linked_ranges_and_relational_reports() {
             .contains("differs on")
     );
 }
+
+#[test]
+fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
+    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+    if !["clang", "ld.lld", "lake"].iter().all(|tool| {
+        Command::new(tool)
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    }) || !["Typed", "A64"].iter().all(|arch| {
+        lean.join(format!(
+            ".lake/build/lib/lean/NoCompiler/{arch}/Sound/Prog.olean"
+        ))
+        .exists()
+    }) {
+        eprintln!("SKIPPED: needs clang, ld.lld and the built Lean checker for both targets");
+        return;
+    }
+    let dir = Temp::new("safety-proofs");
+    let source = dir.path("case.s");
+    let object = dir.path("case.o");
+    let elf = dir.path("case.elf");
+    let export = dir.path("Case.lean");
+    let ledger = dir.path("ledger.json");
+
+    let link = |target, asm: &str| {
+        std::fs::write(&source, asm).unwrap();
+        let march = if target == "riscv64" {
+            "-march=rv64im"
+        } else {
+            "-march=armv8-a"
+        };
+        for output in [
+            Command::new("clang")
+                .args(["-target", target, march, "-c", &source, "-o", &object])
+                .output()
+                .unwrap(),
+            Command::new("ld.lld")
+                .args(["--no-relax", "--entry=0", "-o", &elf, &object])
+                .output()
+                .unwrap(),
+        ] {
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    };
+    let prove = |target, certs, exit| -> Value {
+        let mut args = vec![
+            "safe",
+            "check",
+            &source,
+            "--target",
+            target,
+            "--image",
+            &elf,
+            "--export-lean",
+            &export,
+            "--ledger",
+            &ledger,
+            "--lean-dir",
+            lean.to_str().unwrap(),
+            "--prove",
+        ];
+        if certs {
+            args.push("--certs");
+        }
+        nc(&args, exit);
+        serde_json::from_slice(&std::fs::read(&ledger).unwrap()).unwrap()
+    };
+    let evidence = |report: &Value, name, kind, theorem: &str, statement: &str| {
+        assert_eq!(report["proof_attempt"]["status"], "proved");
+        let f = report["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == name)
+            .unwrap();
+        assert_eq!(f["status"], "proved");
+        let e = &f["evidence"];
+        assert_eq!(e["kind"], kind);
+        assert!(e["theorem"].as_str().unwrap().ends_with(theorem), "{e}");
+        let axioms = e["axioms"].as_array().unwrap();
+        assert!(axioms.iter().all(|a| matches!(
+            a.as_str(),
+            Some("propext" | "Classical.choice" | "Quot.sound")
+        )));
+        let module = std::fs::read_to_string(e["lean_module"].as_str().unwrap()).unwrap();
+        assert!(module.contains(&format!("theorem {theorem} ")), "{module}");
+        assert!(module.contains(statement), "{module}");
+    };
+
+    // The only instruction jumps to itself. No entry state can lead to a return.
+    let spin = "#: partial fn spin [n] in a0: int(n) stack 0\n\
+        .text\n.globl spin\n.type spin,@function\nspin:\n\
+        .Lspin: #: inv a0: int\n    j .Lspin\n.size spin, .-spin\n";
+    let returning = "#: partial fn answer [] out a0: int(7) stack 0\n\
+        .text\n.globl answer\n.type answer,@function\nanswer:\n\
+        addi a0, zero, 7\nret\n.size answer, .-answer\n";
+    let invalid = "#: partial fn bad [] stack 0\n\
+        .text\n.globl bad\n.type bad,@function\nbad:\n\
+        ld a0, 0(zero)\nret\n.size bad, .-bad\n";
+
+    link("riscv64", spin);
+    let report = prove("riscv64", false, 0);
+    evidence(&report, "spin", "partial", "meets_spin", "MeetsP code");
+    assert_eq!(
+        report["functions"][0]["evidence"]["assumes"],
+        serde_json::json!([])
+    );
+
+    link("riscv64", &format!("{spin}{returning}"));
+    let report = prove("riscv64", true, 0);
+    evidence(
+        &report,
+        "spin",
+        "partial",
+        "meets_spin",
+        "MeetsP code [(fnc_spin",
+    );
+    evidence(
+        &report,
+        "answer",
+        "partial",
+        "meets_answer",
+        "MeetsP code [(fnc_answer",
+    );
+
+    link("riscv64", invalid);
+    let report = prove("riscv64", false, 1);
+    assert_eq!(report["proof_attempt"]["status"], "blocked");
+    assert_eq!(report["functions"][0]["status"], "rejected");
+    assert!(report["functions"][0]["evidence"].is_null());
+
+    link("riscv64", &format!("{returning}{invalid}"));
+    let report = prove("riscv64", false, 1);
+    assert_eq!(report["status"], "checker-rejected");
+    assert_eq!(report["functions"][1]["status"], "rejected");
+    assert!(report["functions"][1]["evidence"].is_null());
+    evidence(&report, "answer", "partial", "meets_answer", "MeetsP code");
+
+    // Accepted annotations for which the linked image supplies no kernel evidence.
+    link("riscv64", &returning.replace("addi a0, zero, 7", "unimp"));
+    std::fs::write(&source, returning).unwrap();
+    let report = prove("riscv64", true, 1);
+    assert_eq!(report["checker_status"], "accepted");
+    assert_eq!(report["proof_attempt"]["status"], "failed");
+    assert_eq!(report["functions"][0]["status"], "checked");
+    assert!(report["functions"][0]["evidence"].is_null());
+
+    link("riscv64", spin);
+    std::fs::write(&source, returning).unwrap();
+    let report = prove("riscv64", false, 1);
+    assert_eq!(report["proof_attempt"]["status"], "blocked");
+    assert!(
+        report["proof_attempt"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("absent")
+    );
+
+    let total = returning.replace("partial fn", "fn");
+    link("riscv64", &format!("{spin}{total}"));
+    let report = prove("riscv64", false, 1);
+    assert_eq!(report["checker_status"], "accepted");
+    assert_eq!(report["proof_attempt"]["status"], "blocked");
+    assert!(
+        report["proof_attempt"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("mixed")
+    );
+
+    let callee = "#: unsafe fn g [] stack 0\n\
+        .text\n.globl g\n.type g,@function\ng:\nret\n.size g, .-g\n";
+    let caller = "#: partial fn f [] frame 16 slots 8 stack 16\n\
+        .text\n.globl f\n.type f,@function\nf:\n\
+        addi sp, sp, -16\nsd ra, 8(sp)\njal ra, g\nld ra, 8(sp)\n\
+        addi sp, sp, 16\nret\n.size f, .-f\n";
+    link("riscv64", &format!("{callee}{caller}"));
+    let report = prove("riscv64", true, 1);
+    assert_eq!(report["checker_status"], "accepted");
+    assert_eq!(report["proof_attempt"]["status"], "blocked");
+    assert!(
+        report["proof_attempt"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("f calls g")
+    );
+
+    link("riscv64", &total);
+    let report = prove("riscv64", true, 0);
+    evidence(&report, "answer", "total", "prog_meets", "Meets code");
+
+    let arm = returning
+        .replace("a0", "x0")
+        .replace("addi x0, zero, 7", "mov x0, #7");
+    link("aarch64", &arm);
+    let report = prove("aarch64", true, 0);
+    evidence(&report, "answer", "partial", "meets_answer", "MeetsFP code");
+    link("aarch64", &arm.replace("partial fn", "fn"));
+    let report = prove("aarch64", false, 0);
+    evidence(&report, "answer", "total", "meets_answer", "Meets code");
+}
