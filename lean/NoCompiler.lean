@@ -59,6 +59,8 @@ import NoCompiler.Rel.Infer
 import NoCompiler.Rel.Refine
 import NoCompiler.Rel.Point
 import NoCompiler.Rel.Replacement
+import NoCompiler.Core.CallProof
+import NoCompiler.Rel.CallProof
 import NoCompiler.Rel.Compose
 import NoCompiler.Rel.LinkedBranch
 import NoCompiler.Rel.LinkedRegion
@@ -67,6 +69,8 @@ import NoCompiler.Rel.Runtime.Memcpy
 import NoCompiler.Rel.ImageStep
 import NoCompiler.Rel.RV64Mixed
 import NoCompiler.A64.Rel.CallEntry
+import NoCompiler.Rel.RegionSlice
+import NoCompiler.A64.Rel.FactTransfer
 import NoCompiler.Rel.InferTyped
 import NoCompiler.Rel.Dag
 import NoCompiler.Rel.DagSound

@@ -298,6 +298,50 @@ the next path's entry contract or a `reach_of_call` continuation. A branch
 within the range must reach the next listed instruction for this path to apply.
 Use separate paths and the branch or call composition rules for other edges.
 
+The export also contains `dom`, the range as a proof domain, and `slice`. Given
+`binds c` for a containing image `c` and `dom.sub D`, `slice` returns a
+`NoCompiler.Slice c D image dom`. `Slice.a64Reach`/`Slice.a64Exec` (AArch64)
+and `Slice.rv64Reach`/`Slice.rv64Exec` (fixed-width RV64) lift a theorem about
+the range to `c` and `D` without restating it. The checks are in
+`NoCompiler.Rel.RegionSlice`, and the kernel decides them without native
+code:
+
+- `Slice.check` handles a small containing image. It checks domain coverage,
+  where adjacent ranges may jointly cover a range, and that every word of the
+  slice is fetched unchanged from the containing image.
+- `Slice.ofSegments` handles a linked image written as ranges and padding.
+  It decides from the layout (`Slice.Segment.words`/`fill`), so the kernel
+  never builds the concatenation. Use it for images with large gaps.
+
+A modified word, a misplaced range or a domain outside the containing one
+makes the check `false`. `lean/RelTests/RegionSlice.lean` has these negative
+cases.
+
+`NoCompiler.A64.Rel.Facts` (`A64/Rel/FactTransfer.lean`) moves checked facts
+from one AArch64 region to the next.
+
+- **Facts.** A `Fact` states an equality, a 32-bit memory value, a permission
+  or `Mapped`. Its symbolic `Term`s are registers, constants, offsets and
+  64-bit loads.
+- **Frames.** A region's postcondition becomes a `Frame`. A frame gives
+  register values in terms of the entry state, SP, and memory: the same,
+  changed only in listed write ranges (`MemFrame.writeSized` for a store), or
+  unknown.
+- **Pulling back.** `report` pulls each needed fact back through the frames.
+  A register must be given by the frame. A load must be separated from every
+  write by a common symbolic base and disjoint offsets. A permission depends
+  only on its address. The pulled-back fact must be one of the checked facts.
+- **Results.** `report` lists each fact that does not transfer, with the
+  register, memory range, mapping or missing source fact. `transferAll`
+  proves all needed facts when the report is empty; `transfer` proves the
+  resolved subset regardless. `Chain.eval` and `Chain.mem_eq` carry values
+  and unchanged memory to the final postcondition.
+
+`lean/RelTests/RegionFacts.lean` covers a store beside a loaded word, which
+keeps it, and an overlapping store, which reports it. Loads through a
+pointer are not separated from a store through an unrelated base: separation
+facts are not used yet, so these loads are reported unresolved.
+
 RV64 ranges with halfword-aligned entry, compressed instructions, or FLD/FSD
 encodings automatically use the mixed-width export. The generated lemmas use the byte-addressed
 `NoCompiler.Rel.RV64Mixed` model. It checks load/store permission and alignment,
@@ -314,6 +358,22 @@ and return contracts. `NoCompiler.A64.Rel.CallEntry` checks concrete target
 and argument values, alignment and the callee's stack and buffer permissions.
 For a PLT call, the transfer proof must establish the actual target via the
 resolved GOT load before the entry contract applies.
+All three compose through one internal interface, `NoCompiler.Core.CallTarget`
+(`Core/CallProof.lean`). Each ISA supplies a thin adapter (`Rel.rv64Target`,
+`Rel.RV64Mixed.rv64MixedTarget`, `A64.Rel.a64Target`) with its step relation, PC, link
+register, stack alignment and link alignment (4 bytes for RV64 and AArch64, 2 for the
+mixed-width profile). `Core.CallContract` records the target, return address, callee
+domain, argument registers, callee frame size and delegated loans; `check` decides them at
+the entry state reached by the actual transfer. `checkedCallReturn` (per ISA as
+`checkedCallReturn`) runs the callee proof under the loans alone, requires it to leave the
+callee at the checked return address, and passes the entry state, its contract and the
+callee's entry/exit relation to the caller continuation. `checkedCall`/`checkedCallWith`
+leave the exit point to the callee's postcondition. `safe image-proof` also exports the
+range as `domain`. `lean/RelTests/KeywordStateShiftCall.lean` and
+`lean/RelTests/SpeechReshapeCall.lean` apply the interface to one measured call in the
+Keyword AArch64 and Micro Speech RV64 ELFs; their headers list the remaining entry
+hypotheses. `lean/RelTests/CallProofNegative.lean` rejects wrong targets, missing
+permissions and wrong returns.
 `Core.Reach.branch` dispatches to two continuations
 with separate entry conditions. `lean/RelTests/ImageCall.lean` exercises a
 decoded RV64 call and return with a separate callee code domain.

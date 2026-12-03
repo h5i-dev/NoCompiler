@@ -158,7 +158,9 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
         }
         Target::Aarch64 => "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion",
     };
-    let mut module = format!("{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n");
+    let mut module = format!(
+        "import NoCompiler.Rel.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
+    );
     let (ty, decoder) = match target {
         Target::Riscv64 => ("Instr", "NoCompiler.decode"),
         Target::Aarch64 => {
@@ -173,7 +175,12 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
         .map(|i| format!("word_{i}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let _ = writeln!(module, "\ndef image : Code := ⟨{start:#x}#64, #[{list}]⟩\n");
+    let byte_len = 4 * words.len();
+    let _ = writeln!(module, "\ndef image : Code := ⟨{start:#x}#64, #[{list}]⟩");
+    let _ = writeln!(
+        module,
+        "def domain : Dom := [({start:#x}#64, {byte_len})]\n"
+    );
     let entries = (0..words.len())
         .map(|i| format!("({:#x}#64, word_{i})", start + 4 * i as u64))
         .collect::<Vec<_>>()
@@ -185,7 +192,18 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
 abbrev binds (c : Code) : Prop := c.Binds entries
 
 theorem imageBinds : binds image := by decide +kernel
-"#
+
+/-- The range as a proof domain. -/
+def dom : Dom := [({start:#x}#64, {size})]
+
+theorem imageEntries : image.entries = entries := by decide +kernel
+
+/-- Every image that binds these ELF words contains the range as a slice: proofs about
+    `image` on `dom` lift to it (`Slice.a64Reach`, `Slice.rv64Reach`). -/
+theorem slice {{c : Code}} {{D : Dom}} (h : binds c) (inside : dom.sub D) : Slice c D image dom :=
+  Slice.ofBinds inside (imageEntries ▸ h)
+"#,
+        size = 4 * words.len()
     );
     let (state, execution, reuse) = match target {
         Target::Riscv64 => ("State", "Exec", "NoCompiler.Rel.reuseLinkedEntries"),
@@ -513,6 +531,11 @@ fn render_mixed(start: u64, bytes: &[u8], namespace: &str) -> Result<String, Str
         .collect::<Vec<_>>()
         .join(", ");
     let _ = writeln!(module, "def image : Image := ⟨{start:#x}#64, #[{array}]⟩");
+    let _ = writeln!(
+        module,
+        "def domain : Dom := [({start:#x}#64, {})]",
+        bytes.len()
+    );
     let mut pcs = Vec::new();
     let mut offset = 0;
     while offset < bytes.len() {
