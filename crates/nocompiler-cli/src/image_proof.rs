@@ -146,7 +146,7 @@ fn executable_words(bytes: &[u8], target: Target, start: u64) -> Result<Vec<u32>
 fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &str) -> String {
     let imports = match target {
         Target::Riscv64 => {
-            "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion\nimport NoCompiler.Rel.LinkedData"
+            "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion\nimport NoCompiler.Rel.LinkedData\nimport NoCompiler.Rel.Runtime.Memcpy"
         }
         Target::Aarch64 => "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion",
     };
@@ -292,6 +292,7 @@ theorem linked_branch_{i} {{maps : Word → Word → Prop}} {{L R : Code}}
     }
     if target == Target::Riscv64 {
         render_rv64_load_references(&mut module, elf, start, words);
+        render_rv64_runtime_bindings(&mut module, start, words);
     }
     let pcs: Vec<_> = (0..words.len()).map(|i| start + 4 * i as u64).collect();
     render_path(
@@ -363,6 +364,28 @@ theorem linked_data_address_{i} {{c : Code}} {{P : Perm}} {{s : State}}
   have literal : {pc:#x}#64 + (((({high}).setWidth 32) <<< 12).signExtend 64) +
       ({low}).signExtend 64 = {address:#x}#64 := by decide +kernel
   exact ⟨t, step, next, memory, address.trans literal⟩
+"#
+        );
+    }
+}
+
+fn render_rv64_runtime_bindings(module: &mut String, start: u64, words: &[u32]) {
+    // lwu t0, 0(a1); sw t0, 0(a0); ret
+    const WORD_COPY: [u32; 3] = [0x0005e283, 0x00552023, 0x00008067];
+    for (i, window) in words.windows(3).enumerate() {
+        if window != WORD_COPY {
+            continue;
+        }
+        let pc = start + 4 * i as u64;
+        let store = i + 1;
+        let ret = i + 2;
+        let _ = write!(
+            module,
+            r#"
+theorem linked_memcpy_word_{i} {{c : Code}} (h : binds c) :
+    Rel.Runtime.Memcpy.WordLeaf c {pc:#x}#64 :=
+  Rel.Runtime.Memcpy.WordLeaf.ofWords (bound_{i} h) (bound_{store} h) (bound_{ret} h)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
 "#
         );
     }
