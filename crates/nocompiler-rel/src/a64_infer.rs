@@ -1,7 +1,7 @@
 //! Bounded concrete samples for AArch64 certificate proposals.
 //! The relational checker, not the trace interpreter, decides every obligation.
 
-use nocompiler_arch::Flow;
+use nocompiler_arch::{Flow, Insn};
 use nocompiler_core::{Addr, AddrRange, Arch, MemoryMap, Perms, Segment};
 use nocompiler_ir::{
     interp::{Machine, Step, step},
@@ -37,21 +37,16 @@ fn offset(r: usize) -> u64 {
     }
 }
 
-struct Instruction {
-    target: Option<u64>,
-    ops: Vec<IrOp>,
-}
-
-struct Program {
+struct Cfg {
     entry: u64,
-    insns: Vec<Instruction>,
+    insns: Vec<(Insn, Option<u64>)>,
 }
 
-impl Program {
+impl Cfg {
     fn new(side: &Side) -> Result<Self, String> {
         let n = side.size / 4;
-        if !side.callees.is_empty() || n == 0 || n > MAX_INSNS || side.size % 4 != 0 {
-            return Err("expected a leaf function of 1 to 256 instructions".into());
+        if !side.callees.is_empty() || n == 0 || side.size % 4 != 0 {
+            return Err("expected a nonempty, aligned leaf function".into());
         }
         let start = side
             .entry
@@ -82,7 +77,40 @@ impl Program {
                 Flow::Next | Flow::Return => None,
                 _ => return Err(format!("unsupported control flow at {pc}")),
             };
-            let lifted = lift(&insn);
+            insns.push((insn, target));
+        }
+        Ok(Self { entry, insns })
+    }
+
+    fn loops(&self) -> Vec<Vec<u64>> {
+        loop_points(self.entry, self.entry + 4 * self.insns.len() as u64, |pc| {
+            self.insns[((pc - self.entry) / 4) as usize].1
+        })
+    }
+}
+
+struct Program {
+    entry: u64,
+    insns: Vec<Vec<IrOp>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TraceFailure {
+    FuelExhausted,
+    Incomplete,
+}
+
+impl Program {
+    fn new(cfg: &Cfg) -> Result<Self, String> {
+        if cfg.insns.len() as u64 > MAX_INSNS {
+            return Err(format!(
+                "sampling supports at most {MAX_INSNS} instructions per side"
+            ));
+        }
+        let mut insns = Vec::new();
+        for (i, (insn, _)) in cfg.insns.iter().enumerate() {
+            let pc = Addr(cfg.entry + 4 * i as u64);
+            let lifted = lift(insn);
             if !lifted.complete
                 || lifted.ops.iter().any(|op| {
                     op.op == Op::Undefine
@@ -94,26 +122,20 @@ impl Program {
             {
                 return Err(format!("unsupported integer lift at {pc}"));
             }
-            insns.push(Instruction {
-                target,
-                ops: lifted.ops,
-            });
+            insns.push(lifted.ops);
         }
-        Ok(Self { entry, insns })
+        Ok(Self {
+            entry: cfg.entry,
+            insns,
+        })
     }
 
-    fn at(&self, pc: u64) -> Option<&Instruction> {
+    fn at(&self, pc: u64) -> Option<&[IrOp]> {
         let d = pc.checked_sub(self.entry)?;
         if d % 4 != 0 {
             return None;
         }
-        self.insns.get((d / 4) as usize)
-    }
-
-    fn loops(&self) -> Vec<Vec<u64>> {
-        loop_points(self.entry, self.entry + 4 * self.insns.len() as u64, |pc| {
-            self.at(pc).and_then(|i| i.target)
-        })
+        self.insns.get((d / 4) as usize).map(Vec::as_slice)
     }
 
     fn trace<'a>(
@@ -122,7 +144,7 @@ impl Program {
         memory: &'a MemoryMap,
         loops: &[Vec<u64>],
         zone: u64,
-    ) -> Option<(Machine<'a>, Vec<Mark>)> {
+    ) -> Result<(Machine<'a>, Vec<Mark>), TraceFailure> {
         let mut m = Machine::over(memory);
         for (r, &value) in entry.iter().enumerate() {
             m.set_reg(offset(r), 8, value);
@@ -131,7 +153,7 @@ impl Program {
         let mut pc = self.entry;
         let mut stack_bytes = 0;
         for _ in 0..FUEL {
-            let insn = self.at(pc)?;
+            let ops = self.at(pc).ok_or(TraceFailure::Incomplete)?;
             if loops.iter().flatten().any(|&p| p == pc) {
                 let stack: Vec<_> = m
                     .written()
@@ -140,7 +162,7 @@ impl Program {
                     .collect();
                 stack_bytes += stack.len();
                 if stack_bytes > 16_384 {
-                    return None;
+                    return Err(TraceFailure::Incomplete);
                 }
                 marks.push(Mark {
                     pc,
@@ -151,10 +173,10 @@ impl Program {
             }
             pc += 4;
             m.end_instruction();
-            for op in &insn.ops {
+            for op in ops {
                 let action = step(&mut m, op);
                 if !m.unknown_reads.is_empty() {
-                    return None;
+                    return Err(TraceFailure::Incomplete);
                 }
                 match action {
                     Step::Next => {}
@@ -162,12 +184,12 @@ impl Program {
                         pc = t.get();
                         break;
                     }
-                    Step::Leave(t) if t.get() == entry[LINK] => return Some((m, marks)),
-                    _ => return None,
+                    Step::Leave(t) if t.get() == entry[LINK] => return Ok((m, marks)),
+                    _ => return Err(TraceFailure::Incomplete),
                 }
             }
         }
-        None
+        Err(TraceFailure::FuelExhausted)
     }
 }
 
@@ -221,38 +243,39 @@ fn same_observation(
             .all(|&a| (sp - zone..sp).contains(&a) || byte(l, a) == byte(r, a))
 }
 
-pub(crate) fn propose(l: &Side, r: &Side, outs: &[u8], zone: u64) -> Result<Vec<String>, String> {
-    let (l, r) = (Program::new(l)?, Program::new(r)?);
-    let (ll, lr) = (l.loops(), r.loops());
-    if ll.len() != lr.len() || zone > STACK {
-        return Err("expected matching loop counts and a zone of at most 4096 bytes".into());
-    }
-    let mut rng = Rng(1);
-    let mut runs = Vec::new();
-    // Sampling only filters the data used to suggest invariants. In particular
-    // a mismatch supplies neither a precondition nor a counterexample.
-    let mut marks = 0;
-    for _ in 0..128 {
-        let (entry, memory) = sample_input(&mut rng);
-        if let (Some((ml, left)), Some((mr, right))) = (
-            l.trace(&entry, &memory, &ll, zone),
-            r.trace(&entry, &memory, &lr, zone),
-        ) && same_observation(&ml, &mr, outs, entry[SP], zone, &memory)
-        {
-            marks += left.len() + right.len();
-            runs.push(Run {
-                entry,
-                log: vec![],
-                left,
-                right,
-            });
-            if marks >= 8192 {
-                break;
-            }
+pub(crate) struct InferenceFailure {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl InferenceFailure {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
         }
     }
-    if runs.len() < 3 {
-        return Err("fewer than three comparable clean sample pairs".into());
+}
+
+pub(crate) fn propose(
+    l: &Side,
+    r: &Side,
+    outs: &[u8],
+    zone: u64,
+) -> Result<Vec<String>, InferenceFailure> {
+    let inspect =
+        |side| Cfg::new(side).map_err(|err| InferenceFailure::new("unsupported_cfg", err));
+    let (l, r) = (inspect(l)?, inspect(r)?);
+    let (ll, lr) = (l.loops(), r.loops());
+    if ll.len() != lr.len() {
+        return Err(InferenceFailure::new(
+            "different_loop_structures",
+            format!(
+                "detected {} left and {} right loop headers",
+                ll.len(),
+                lr.len()
+            ),
+        ));
     }
     let head = format!(
         "outs {}\nzone {zone}\n",
@@ -264,9 +287,69 @@ pub(crate) fn propose(l: &Side, r: &Side, outs: &[u8], zone: u64) -> Result<Vec<
     if ll.is_empty() {
         return Ok(vec![head]);
     }
+    if zone > STACK {
+        return Err(InferenceFailure::new(
+            "unsupported_sampling",
+            format!("sampling supports a stack zone of at most {STACK} bytes"),
+        ));
+    }
+    let lift =
+        |cfg| Program::new(cfg).map_err(|err| InferenceFailure::new("unsupported_sampling", err));
+    let (l, r) = (lift(&l)?, lift(&r)?);
+    let mut rng = Rng(1);
+    let mut runs = Vec::new();
+    // Sampling only filters the data used to suggest invariants. In particular
+    // a mismatch supplies neither a precondition nor a counterexample.
+    let mut marks = 0;
+    let mut fuel_pairs = 0;
+    let mut attempts = 0;
+    for _ in 0..128 {
+        attempts += 1;
+        let (entry, memory) = sample_input(&mut rng);
+        match (
+            l.trace(&entry, &memory, &ll, zone),
+            r.trace(&entry, &memory, &lr, zone),
+        ) {
+            (Ok((ml, left)), Ok((mr, right)))
+                if same_observation(&ml, &mr, outs, entry[SP], zone, &memory) =>
+            {
+                marks += left.len() + right.len();
+                runs.push(Run {
+                    entry,
+                    log: vec![],
+                    left,
+                    right,
+                });
+                if marks >= 8192 {
+                    break;
+                }
+            }
+            (Err(TraceFailure::FuelExhausted), _) | (_, Err(TraceFailure::FuelExhausted)) => {
+                fuel_pairs += 1;
+            }
+            _ => {}
+        }
+    }
+    if runs.len() < 3 {
+        let code = if fuel_pairs == attempts {
+            "sampling_fuel_exhausted"
+        } else {
+            "insufficient_usable_samples"
+        };
+        return Err(InferenceFailure::new(
+            code,
+            format!(
+                "needed at least 3 usable sample pairs, got {} of {attempts}; {fuel_pairs} pairs hit the sampling fuel limit",
+                runs.len()
+            ),
+        ));
+    }
     let candidates = loop_candidates(&runs, &ll, &lr, &head, ABI);
     if candidates.is_empty() {
-        return Err("no loop cut alignment found in the clean samples".into());
+        return Err(InferenceFailure::new(
+            "no_loop_cut_alignment",
+            "no loop cut alignment found in the clean samples",
+        ));
     }
     Ok(candidates)
 }
@@ -277,7 +360,7 @@ mod tests {
 
     #[test]
     fn records_loop_visits_and_stack_writes() {
-        let p = Program::from_words(
+        let cfg = Cfg::from_words(
             0x1000,
             &[
                 0xd10043ff, // sub sp, sp, #16
@@ -296,7 +379,8 @@ mod tests {
         entry[LINK] = 0x2000;
         entry[SP] = 0x8000;
         let memory = MemoryMap::new();
-        let loops = p.loops();
+        let loops = cfg.loops();
+        let p = Program::new(&cfg).unwrap();
         assert_eq!(loops, vec![vec![0x1008]]);
         let (end, marks) = p.trace(&entry, &memory, &loops, 16).unwrap();
         assert_eq!(
@@ -315,14 +399,20 @@ mod tests {
         entry[SP] = 0x8000;
         entry[LINK] = 0x2000;
         let memory = MemoryMap::new();
-        for words in [
-            &[0x14000000][..],         // b . (fuel exhaustion)
-            &[0xd65f0000],             // ret x0 (wrong sentinel)
-            &[0xf94003e0, 0xd65f03c0], // ldr x0, [sp]; ret (unseeded read)
+        for (words, expected) in [
+            (&[0x14000000][..], TraceFailure::FuelExhausted), // b .
+            (&[0xd65f0000][..], TraceFailure::Incomplete),    // ret x0
+            (&[0xf94003e0, 0xd65f03c0][..], TraceFailure::Incomplete), // unseeded read
         ] {
-            let p = Program::from_words(0x1000, words).unwrap();
-            assert!(p.trace(&entry, &memory, &p.loops(), 0).is_none());
+            let cfg = Cfg::from_words(0x1000, words).unwrap();
+            let p = Program::new(&cfg).unwrap();
+            assert_eq!(
+                p.trace(&entry, &memory, &cfg.loops(), 0).err(),
+                Some(expected)
+            );
         }
-        assert!(Program::from_words(0x1000, &[0x1e602800]).is_err()); // fadd d0, d0, d0
+        let cfg = Cfg::from_words(0x1000, &[0x1e602800]).unwrap(); // fadd d0, d0, d0
+        assert!(cfg.loops().is_empty());
+        assert!(Program::new(&cfg).is_err());
     }
 }

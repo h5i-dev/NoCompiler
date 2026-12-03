@@ -450,7 +450,7 @@ pub fn general(
     // straight-line untyped pairs (calls into the image followed): the shared-graph checker
     // first; it fails fast on a branch it cannot follow
     let rust = o.infer == "rust" && o.cert.is_none();
-    if !rust && !o.no_dag && o.cert.is_none() && !typed(l, r) {
+    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
         if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
             return Ok(code);
         }
@@ -539,7 +539,11 @@ pub fn general(
                 res.insert("verdict".into(), json!("reject"));
                 res.insert(
                     "why".into(),
-                    json!([format!("no Rust certificate proposed: {reason}")]),
+                    json!([format!("no Rust certificate proposed: {}", reason.message)]),
+                );
+                res.insert(
+                    "inference_failure".into(),
+                    json!({"code": reason.code, "message": reason.message}),
                 );
                 return Ok(1);
             }
