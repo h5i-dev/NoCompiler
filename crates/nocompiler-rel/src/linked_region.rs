@@ -3,7 +3,7 @@
 //! edge changes the proof verdict.
 
 use crate::emu::Code;
-use nocompiler_rv::isa::Instr;
+use nocompiler_rv::isa::{Instr, RA};
 use serde_json::{Value, json};
 
 fn corresponding(left: &Code, l: u64, right: &Code, r: u64) -> bool {
@@ -40,6 +40,14 @@ fn candidate(left: &Code, lp: u64, right: &Code, rp: u64) -> Value {
         (Some(Instr::Auipc(..)), _) | (_, Some(Instr::Auipc(..))) => {
             ("unresolved", "pc-relative-value", Value::Null)
         }
+        (Some(Instr::Jal(RA, lo)), Some(Instr::Jal(RA, ro))) => (
+            "unresolved",
+            "callee-entry-permission-and-return",
+            json!({
+                "callee": [lp.wrapping_add_signed(lo.signed()), rp.wrapping_add_signed(ro.signed())],
+                "link": [lp.wrapping_add(4), rp.wrapping_add(4)],
+            }),
+        ),
         (Some(Instr::Jal(..) | Instr::Jalr(..)), _)
         | (_, Some(Instr::Jal(..) | Instr::Jalr(..))) => {
             ("unresolved", "control-transfer", Value::Null)

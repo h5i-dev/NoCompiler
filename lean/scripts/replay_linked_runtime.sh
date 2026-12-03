@@ -14,9 +14,14 @@ cat > "$tmp/runtime.S" <<'ASM'
 .globl copy_caller
 copy_caller:
     li a2, 4
-    jal ra, copy_leaf
-    nop
 .ifdef PAD
+.Lcall:
+    auipc ra, %pcrel_hi(copy_leaf)
+    jalr ra, %pcrel_lo(.Lcall)(ra)
+    nop
+    nop
+.else
+    jal ra, copy_leaf
     nop
 .endif
 .globl copy_leaf
@@ -30,17 +35,23 @@ ASM
 
 for variant in Left Right; do
     if [[ $variant == Left ]]; then
-        base=0x10000
-        leaf=0x1000c
-        end=0x10018
+        base=0x18000
+        leaf=0x1800c
+        end=0x18018
         slot=3
+        ret_offset=8
         pad=()
+        entry_term="(a.setReg 1 ($base#64 + 8)).setPc $leaf#64"
+        call="${variant}.linked_jal_1 ${variant}.fetch_1 rfl (by decide +kernel) live"
     else
         base=0x28000
-        leaf=0x28010
-        end=0x2801c
-        slot=4
+        leaf=0x28014
+        end=0x28020
+        slot=5
+        ret_offset=12
         pad=(-Wa,-defsym,PAD=1)
+        entry_term="((a.setReg 1 ($base#64 + 4)).setReg 1 ($base#64 + 12)).setPc $leaf#64"
+        call="${variant}.linked_auipc_jalr_1 ${variant}.fetch_1 ${variant}.fetch_2 rfl (by decide +kernel) (by decide +kernel) live"
     fi
     clang --target=riscv64-unknown-elf -march=rv64im "${pad[@]}" -c "$tmp/runtime.S" -o "$tmp/$variant.o"
     ld.lld --no-relax -m elf64lriscv -e copy_caller "-Ttext=$base" "$tmp/$variant.o" -o "$tmp/$variant.elf"
@@ -55,41 +66,33 @@ open NoCompiler
 namespace ${variant}Call
 
 private def callee : Dom := [($leaf#64, 12)]
-private def caller : Dom := callee ++ [($base#64, 8)]
+private def caller : Dom := callee ++ [($base#64, $ret_offset)]
 
 theorem callerCopy (P : Perm) (s : State) (pc : s.pc = $base#64) (live : s.exit = none)
     (read : P.canRead (s.reg 11) 4) (write : P.canWrite (s.reg 10) 4)
     (alignRead : aligned (s.reg 11) 4) (alignWrite : aligned (s.reg 10) 4) :
     ∃ entry, entry.reg 10 = s.reg 10 ∧ entry.reg 11 = s.reg 11 ∧ entry.reg 12 = 4 ∧
-      entry.mem = s.mem ∧ entry.reg 1 = $base#64 + 8 ∧
+      entry.mem = s.mem ∧ entry.reg 1 = $base#64 + $ret_offset ∧
       Reach $variant.image P caller (Rel.Runtime.Memcpy.WordPost entry) s := by
   let a := (s.setReg 12 4).setPc ($base#64 + 4)
-  let entry := (a.setReg 1 ($base#64 + 8)).setPc $leaf#64
+  let entry := $entry_term
   have fromCaller : Reach $variant.image P caller (· = entry) s := by
-    refine Reach.exec_step (i := .iop .addi 12 0 4)
-      (by rw [pc]; decide +kernel) live (by rw [pc]; decide +kernel) trivial ?_
-    have first : exec (.iop .addi 12 0 4) s = some a := by simp only [exec, pc]; rfl
-    rw [first, Reach.opt_some]
-    refine Reach.exec_step (s := a) (i := .jal 1 $((leaf-base-4)))
-      (by change caller.mem ($base#64+4); decide +kernel) live
-      (by change $variant.image.instr ($base#64+4) = _; decide +kernel) trivial ?_
-    have second : exec (.jal 1 $((leaf-base-4))) a = some entry := by
-      have target : a.pc+($((leaf-base-4)) : BitVec 21).signExtend 64 = $leaf#64 := rfl
-      simp only [exec,jumpTo,target,ite_eq_left (by decide : aligned $leaf#64 4)] <;> rfl
-    rw [second, Reach.opt_some]
-    exact .done rfl
+    have first : Reach $variant.image P caller (· = a) s :=
+      $variant.linked_addi_0 $variant.fetch_0 pc (by decide +kernel) live
+    have transfer : Reach $variant.image P caller (· = entry) a := $call
+    exact first.trans (fun _ eq => eq.symm ▸ transfer)
   have contains : callee.sub caller := by
     intro addr inside
-    change (callee ++ [($base#64,8)]).any _ = true
+    change (callee ++ [($base#64,$ret_offset)]).any _ = true
     rw [List.any_append]
     change callee.any _ = true at inside
     rw [inside]
     rfl
   have body : Exec $variant.image P callee (Rel.Runtime.Memcpy.WordPost entry) entry :=
     ($variant.linked_memcpy_word_$slot $variant.imageBinds).run rfl live
-      ⟨rfl,read,write,alignRead,alignWrite,by change aligned ($base#64+8) 4; decide⟩
+      ⟨rfl,read,write,alignRead,alignWrite,by change aligned ($base#64+$ret_offset) 4; decide⟩
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
-      (by change ¬ callee.mem ($base#64+8); decide +kernel)
+      (by change ¬ callee.mem ($base#64+$ret_offset); decide +kernel)
   refine ⟨entry,rfl,rfl,rfl,rfl,rfl, Rel.reach_of_call (returned := Rel.Runtime.Memcpy.WordPost entry) fromCaller contains (Perm.le_refl P) ?_ ?_⟩
   · intro u ueq; subst u; exact body
   · intro _ _ post; exact .done post

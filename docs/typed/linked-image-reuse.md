@@ -9,7 +9,8 @@ operations, PC-relative values, and transfers need further evidence. This
 report does not change the checker verdict or confer Lean proof status.
 
 `nocompiler safe image-proof` emits exact-word binding lemmas as before. For
-regular RV64 conditional branches and AArch64 `B.cond`, it also emits
+each executable range, section and executable `PT_LOAD` bytes must agree.
+For regular RV64 conditional branches and AArch64 `B.cond`, it emits
 `linked_branch_*` lemmas. These require a proof of both edges against a supplied
 address correspondence. The Lean `Corresponds.step` theorems reuse the paired
 permission-checked branch steps when the compared inputs agree. A correspondence
@@ -22,13 +23,18 @@ data only if all requested bytes are backed by one readable, non-writable
 `PT_LOAD`. `LinkedData.pairedLoad` requires the referenced bytes to hold at
 runtime, both effective addresses, load alignment, and both read permissions.
 
+For regular RV64 direct calls, generated `linked_jal_*` and
+`linked_auipc_jalr_*` lemmas derive the target and return PC from exact
+instructions. `linked_addi_*` derives writes to ABI argument registers.
+Callee entry permissions and return behavior remain separate proof obligations.
+
 The first reusable memcpy implementation is the regular RV64 four-byte leaf
 `lwu t0, 0(a1)`, `sw t0, 0(a0)`, `ret`. The generator emits
 `linked_memcpy_word_*` only for this implementation. The theorem checks exact
 decodes and requires `a2 = 4`, permissions, alignment and a valid return
 address. It proves the copied word, the memory frame and preservation of
 registers other than `t0`. The two independently linked fixture callers set
-`a2` themselves and enter the leaf by their actual `jal`. Both use the existing
+`a2` themselves and enter the leaf by their linked transfer, one using `jal` and one using `auipc; jalr`. Both use the existing
 `Rel.reach_of_call` for composition.
 
 The mixed-width libc memcpy paths in the measured workloads need separate
@@ -54,8 +60,8 @@ Rust unit tests cover mismatched branch edges and writable, ambiguous or
 partially file-backed ELF ranges.
 
 With Lean 4.35.0, two Lean threads and a 4 GiB cgroup, the independently linked
-caller checks took 0.26 and 0.27 seconds with roughly 581,000 KiB peak RSS.
-The generated image checks took 0.34 and 0.38 seconds with at most 588,000 KiB
+caller checks took 0.26 and 0.27 seconds with at most 584,976 KiB peak RSS.
+The generated image checks took 0.39 and 0.46 seconds with at most 633,480 KiB
 peak RSS. These are replay times for this scope. The earlier checker did not
 provide a theorem of this exact scope for a timing comparison.
 
@@ -67,4 +73,7 @@ variants. Micro Speech RV64 used the allocator buffer lookup at
 with at most 710,000 KiB peak RSS. Three explicitly mapped branch facts at
 `0x8de88`, `0x62e3c`/`0xacbb0` and `0x253b54` replayed in 0.22 seconds
 with 549,764 KiB peak RSS. These regressions concern the selected windows
-and do not complete any benchmark's end-to-end proof.
+and do not complete any benchmark's end-to-end proof. The generated
+RV64 argument writes and direct transfers at Person `0x8dec4` and Micro
+Speech `0x6cc70` replayed in 0.33 and 0.32 seconds with at most 603,684 KiB
+peak RSS. These facts cover the actual setup instructions and call targets.

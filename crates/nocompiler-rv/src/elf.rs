@@ -99,6 +99,21 @@ impl<'a> Elf<'a> {
     /// This records link-time contents, including in a shared object. Runtime
     /// byte equality after relocation is a separate proof premise.
     pub fn readonly_load_bytes(&self, address: u64, length: usize) -> Option<&'a [u8]> {
+        self.load_bytes(address, length, 4, 2)
+    }
+
+    /// File bytes for a range backed by an executable PT_LOAD.
+    pub fn executable_load_bytes(&self, address: u64, length: usize) -> Option<&'a [u8]> {
+        self.load_bytes(address, length, 1, 0)
+    }
+
+    fn load_bytes(
+        &self,
+        address: u64,
+        length: usize,
+        required: u32,
+        forbidden: u32,
+    ) -> Option<&'a [u8]> {
         let end = address.checked_add(u64::try_from(length).ok()?)?;
         if end == address {
             return None;
@@ -127,7 +142,8 @@ impl<'a> Elf<'a> {
             let flags = u32_at(header, 4).ok()?;
             let file_size = u64_at(header, 32).ok()?;
             if found.is_some()
-                || flags & 6 != 4
+                || flags & required != required
+                || flags & forbidden != 0
                 || file_size > memory_size
                 || address < base
                 || end > base.checked_add(file_size)?

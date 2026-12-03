@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use clap::Args;
 use nocompiler_rv::elf::{Elf, SHF_ALLOC, SHF_EXECINSTR, SHT_PROGBITS};
-use nocompiler_rv::isa::{Instr, decode};
+use nocompiler_rv::isa::{IOp, Instr, RA, decode};
 use nocompiler_typed::target::Target;
 
 use crate::{exit, parse_u64};
@@ -123,9 +123,17 @@ fn executable_bytes<'a>(
     }
     let start_offset = (start - section.addr) as usize;
     let end_offset = (end - section.addr) as usize;
-    elf.bytes(section)
+    let section_bytes = elf
+        .bytes(section)
         .get(start_offset..end_offset)
-        .ok_or_else(|| "executable range exceeds the file-backed data".into())
+        .ok_or("executable range exceeds the file-backed section data")?;
+    let loaded_bytes = elf
+        .executable_load_bytes(start, section_bytes.len())
+        .ok_or("range is not backed by one executable PT_LOAD")?;
+    if loaded_bytes != section_bytes {
+        return Err("executable section and PT_LOAD bytes disagree".into());
+    }
+    Ok(loaded_bytes)
 }
 
 fn executable_words(bytes: &[u8], target: Target, start: u64) -> Result<Vec<u32>, String> {
@@ -292,6 +300,7 @@ theorem linked_branch_{i} {{maps : Word → Word → Prop}} {{L R : Code}}
     }
     if target == Target::Riscv64 {
         render_rv64_load_references(&mut module, elf, start, words);
+        render_rv64_call_facts(&mut module, start, words);
         render_rv64_runtime_bindings(&mut module, start, words);
     }
     let pcs: Vec<_> = (0..words.len()).map(|i| start + 4 * i as u64).collect();
@@ -364,6 +373,109 @@ theorem linked_data_address_{i} {{c : Code}} {{P : Perm}} {{s : State}}
   have literal : {pc:#x}#64 + (((({high}).setWidth 32) <<< 12).signExtend 64) +
       ({low}).signExtend 64 = {address:#x}#64 := by decide +kernel
   exact ⟨t, step, next, memory, address.trans literal⟩
+"#
+        );
+    }
+}
+
+/// Derive the transfer and link only. Callee-entry and continuation obligations
+/// stay with the existing call composition logic.
+fn render_rv64_call_facts(module: &mut String, start: u64, words: &[u32]) {
+    for (i, &word) in words.iter().enumerate() {
+        let pc = start + 4 * i as u64;
+        if let Some(Instr::IOp(IOp::Addi, dest, source, offset)) = decode(word)
+            && (10..18).contains(&dest.0)
+        {
+            let next = pc + 4;
+            let dest = dest.0;
+            let source = source.0;
+            let offset = offset.lean();
+            let _ = write!(
+                module,
+                r#"
+theorem linked_addi_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}}
+    (fetch : c.fetch {pc:#x}#64 = some word_{i}) (pc : s.pc = {pc:#x}#64)
+    (inside : D.mem {pc:#x}#64) (live : s.exit = none) :
+    Reach c P D
+      (· = (s.setReg {dest} (s.reg {source} + ({offset}).signExtend 64)).setPc {next:#x}#64) s :=
+  (Rel.ImageStep.rv64 (i := .iop .addi {dest} {source} {offset}) fetch
+    (by decide +kernel) pc inside live trivial
+    (by simp only [exec, evalI, pc] <;> rfl)).1
+"#
+            );
+        }
+        if let Some(Instr::Jal(RA, offset)) = decode(word) {
+            let dest = pc.wrapping_add_signed(offset.signed());
+            if dest % 4 != 0 {
+                continue;
+            }
+            let next = pc + 4;
+            let offset = offset.lean();
+            let _ = write!(
+                module,
+                r#"
+theorem linked_jal_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}}
+    (fetch : c.fetch {pc:#x}#64 = some word_{i}) (pc : s.pc = {pc:#x}#64)
+    (inside : D.mem {pc:#x}#64) (live : s.exit = none) :
+    Reach c P D (· = (s.setReg 1 {next:#x}#64).setPc {dest:#x}#64) s :=
+  (Rel.ImageStep.rv64 (i := .jal 1 {offset}) fetch (by decide +kernel) pc inside live trivial (by
+    have alignedTarget : aligned {dest:#x}#64 4 := by decide
+    simp only [exec, jumpTo, pc]
+    change (if aligned {dest:#x}#64 4 then some ((s.setReg 1 {next:#x}#64).setPc {dest:#x}#64) else none) = _
+    rw [ite_eq_left alignedTarget])).1
+"#
+            );
+        }
+        let Some(&word2) = words.get(i + 1) else {
+            continue;
+        };
+        let (Some(Instr::Auipc(base, high)), Some(Instr::Jalr(RA, source, low))) =
+            (decode(word), decode(word2))
+        else {
+            continue;
+        };
+        if base != source || base.0 == 0 {
+            continue;
+        }
+        let target_base = pc.wrapping_add_signed(high.signed() << 12);
+        let target = target_base.wrapping_add_signed(low.signed()) & !1;
+        if target % 4 != 0 {
+            continue;
+        }
+        let base = base.0;
+        let next = i + 1;
+        let transfer = pc + 4;
+        let link = pc + 8;
+        let high = high.lean();
+        let low = low.lean();
+        let _ = write!(
+            module,
+            r#"
+theorem linked_auipc_jalr_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : State}}
+    (fetch : c.fetch {pc:#x}#64 = some word_{i})
+    (fetchNext : c.fetch {transfer:#x}#64 = some word_{next})
+    (pc : s.pc = {pc:#x}#64) (inside : D.mem {pc:#x}#64)
+    (insideNext : D.mem {transfer:#x}#64) (live : s.exit = none) :
+    Reach c P D
+      (· = ((s.setReg {base} {target_base:#x}#64).setReg 1 {link:#x}#64).setPc {target:#x}#64) s := by
+  let mid := (s.setReg {base} {target_base:#x}#64).setPc {transfer:#x}#64
+  have first : Reach c P D (· = mid) s :=
+    (Rel.ImageStep.rv64 (i := .auipc {base} {high}) fetch (by decide +kernel) pc inside live trivial
+      (by simp only [exec, pc]; rfl)).1
+  have midLive : mid.exit = none := by simp [mid, live]
+  have atMid : mid.reg {base} = {target_base:#x}#64 := by
+    simp only [mid, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide : ({base} : Reg) ≠ 0)]
+  have landed : ((mid.reg {base} + ({low}).signExtend 64) &&& ~~~1) = {target:#x}#64 := by
+    rw [atMid]
+    decide +kernel
+  have second : Reach c P D
+      (· = ((s.setReg {base} {target_base:#x}#64).setReg 1 {link:#x}#64).setPc {target:#x}#64) mid :=
+    (Rel.ImageStep.rv64 (i := .jalr 1 {base} {low})
+      fetchNext (by decide +kernel) (show mid.pc = {transfer:#x}#64 from rfl) insideNext midLive trivial
+      (by
+        have alignedTarget : aligned {target:#x}#64 4 := by decide
+        simp only [exec, jumpTo, landed, ite_eq_left alignedTarget] <;> rfl)).1
+  exact first.trans (fun _ eq => eq.symm ▸ second)
 "#
         );
     }
