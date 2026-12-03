@@ -377,3 +377,23 @@ permissions and wrong returns.
 `Core.Reach.branch` dispatches to two continuations
 with separate entry conditions. `lean/RelTests/ImageCall.lean` exercises a
 decoded RV64 call and return with a separate callee code domain.
+
+### ARMv7E-M Thumb-2 (Cortex-M4/M7)
+
+`safe image-proof` accepts `EM_ARM` images that the loader classifies as T32 with an
+ARMv7-M/ARMv7E-M `.ARM.attributes` architecture and splits the range into 16/32-bit
+instructions as the Lean fetch does. `NoCompiler.Armv7em.CallProof.thumbTarget` is the
+`Core.CallTarget` adapter (AAPCS 8-byte `sp`, Thumb bit in `lr`, no `EXC_RETURN`, return
+target `lr & ~1` outside the callee); everything else is the shared interface. On the
+clang/lld Cortex-M4 and Cortex-M7 ELFs in `fixtures/armv7em`:
+
+* `lean/RelTests/Armv7emTyped.lean`: the Thumb-2 typed checker accepts `copy_pair` (base
+  profile) and `sat_add`/`mac16` (DSP profile) on both images and rejects the negative cases.
+* `lean/RelTests/Armv7emCall.lean`: `reset`'s `bl copy_pair` composed with
+  `checkedCallReturn`, with the callee proved under its loans; negative contract checks.
+* `lean/RelTests/Armv7emEquiv.lean`: the M4 (`ldrd`/`strd`) and M7 (interleaved `ldr`/`str`)
+  compilations of `init_pair` end in the same state (`Core.equiv_of_exec`).
+
+Open: `Fn.check_sound` for the Thumb-2 checker (`Armv7em/Sound/Main.lean`, not yet
+elaborating), so typed acceptance is not yet lifted to `Meets`; floating-point and system
+instructions decode to `fpUnsupported`/`sysUnsupported` and are refused.
