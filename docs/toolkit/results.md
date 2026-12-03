@@ -88,7 +88,7 @@ blind precision 0.90. Set `BOUNDARY_FLOOR=0` for partial-corpus runs.
 
 ## Speed and memory
 
-Full analysis (`nocompiler stats`) against `rizin -A` (`aaa`), fastest of three runs:
+Full analysis (`nocompiler analyze stats`) against `rizin -A` (`aaa`), fastest of three runs:
 
 | Binary | Size | nocompiler | rizin -A | nocompiler peak | rizin peak |
 | --- | --- | --- | --- | --- | --- |

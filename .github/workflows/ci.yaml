@@ -126,8 +126,8 @@ jobs:
           cargo install --path crates/nocompiler-cli --root "$RUNNER_TEMP/inst" --locked
           cd "$RUNNER_TEMP"
           ./inst/bin/nocompiler --version
-          ./inst/bin/nocompiler info /bin/ls
-          ./inst/bin/nocompiler funcs --json /bin/ls | head -c 200
+          ./inst/bin/nocompiler analyze info /bin/ls
+          ./inst/bin/nocompiler analyze funcs --json /bin/ls | head -c 200
 
   # G2, G3, G4, G6, G7, G9: the whole suite, with the corpus built so the
   # oracle-backed gates actually run. Without fixtures they skip silently.

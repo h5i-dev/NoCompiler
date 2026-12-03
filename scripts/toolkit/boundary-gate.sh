@@ -116,8 +116,8 @@ score_one() {
     image=$stripped
     [ "$mode" = stripped ] || image=$blind
     [ -n "$image" ] || continue
-    "$nocompiler" funcs --json "$image" > "$work/funcs.json" 2> /dev/null || continue
-    "$nocompiler" sections --json "$image" > "$work/sections.json" 2> /dev/null || continue
+    "$nocompiler" analyze funcs --json "$image" > "$work/funcs.json" 2> /dev/null || continue
+    "$nocompiler" analyze sections --json "$image" > "$work/sections.json" 2> /dev/null || continue
     python3 - "$project" "$opt" "$orig" "$mode" "$truth" "$work/funcs.json" \
       "$work/sections.json" <<'PY' >> "$rows"
 import json, os, sys

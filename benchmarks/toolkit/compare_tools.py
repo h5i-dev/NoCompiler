@@ -290,7 +290,7 @@ class NoCompiler:
         return probe([self.exe, "--version"])
 
     def load(self, binary: Path, work: Path):
-        secs, rss, code = run_timed([self.exe, "info", str(binary), "--json"], None, self.limit)
+        secs, rss, code = run_timed([self.exe, "analyze", "info", str(binary), "--json"], None, self.limit)
         return secs, rss, outcome(code, True)
 
     def recover(self, binary: Path, work: Path):
@@ -298,7 +298,7 @@ class NoCompiler:
         forces nothing else."""
         out = work / "nocompiler-recover.json"
         secs, rss, code = run_timed(
-            [self.exe, "funcs", str(binary), "--json"], out, self.limit
+            [self.exe, "analyze", "funcs", str(binary), "--json"], out, self.limit
         )
         if code:
             return secs, rss, outcome(code, True)
@@ -309,7 +309,7 @@ class NoCompiler:
         return secs, rss, {int(f["addr"], 16) for f in data["items"]}
 
     def analyze(self, binary: Path, work: Path):
-        """Time `nocompiler stats`, count what `nocompiler funcs` lists.
+        """Time `nocompiler analyze stats`, count what `nocompiler analyze funcs` lists.
 
         `stats` is the command that does the whole job -- functions, control
         flow, cross references and strings -- which is what `rizin -A` also
@@ -318,11 +318,11 @@ class NoCompiler:
         everything would be measuring the wrong thing in our favour. The
         address set comes from a separate untimed `funcs` run.
         """
-        secs, rss, code = run_timed([self.exe, "stats", str(binary), "--json"], None, self.limit)
+        secs, rss, code = run_timed([self.exe, "analyze", "stats", str(binary), "--json"], None, self.limit)
         if code:
             return secs, rss, outcome(code, True)
         out = work / "nocompiler.json"
-        if run_timed([self.exe, "funcs", str(binary), "--json"], out)[2] != 0:
+        if run_timed([self.exe, "analyze", "funcs", str(binary), "--json"], out)[2] != 0:
             return secs, rss, None
         try:
             data = json.loads(out.read_text())
