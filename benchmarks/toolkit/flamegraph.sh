@@ -6,9 +6,9 @@
 # it by hand when a change is supposed to have made something faster, or when
 # something is slow and nobody knows which part.
 #
-# Usage: scripts/toolkit/flamegraph.sh <nocompiler arguments...>
-#        scripts/toolkit/flamegraph.sh funcs /usr/lib/aarch64-linux-gnu/libcrypto.so.3
-#        OUT=/tmp/x.svg TOP=30 scripts/toolkit/flamegraph.sh stats /bin/bash
+# Usage: benchmarks/toolkit/flamegraph.sh <nocompiler arguments...>
+#        benchmarks/toolkit/flamegraph.sh funcs /usr/lib/aarch64-linux-gnu/libcrypto.so.3
+#        OUT=/tmp/x.svg TOP=30 benchmarks/toolkit/flamegraph.sh stats /bin/bash
 #
 # Environment:
 #   OUT    where the SVG goes (default target/profile/<command>-<binary>.svg)

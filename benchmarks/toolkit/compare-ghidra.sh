@@ -5,7 +5,7 @@
 # per binary. It is the comparison the roadmap claims to beat, so it is run by
 # hand and its numbers are recorded in docs/toolkit/results.md.
 #
-# Usage: scripts/toolkit/compare-ghidra.sh <binary> [more binaries...]
+# Usage: benchmarks/toolkit/compare-ghidra.sh <binary> [more binaries...]
 set -euo pipefail
 
 # A fresh project each run: importing into an existing one is a no-op and

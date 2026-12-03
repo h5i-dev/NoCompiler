@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure nocompiler against the other reverse engineering tools on this machine.
 
-Driven by ``scripts/toolkit/compare-tools.sh``, which finds the tools and checks they
+Driven by ``benchmarks/toolkit/compare-tools.sh``, which finds the tools and checks they
 run. This file does the measuring and nothing else.
 
 Two jobs are timed per tool, because they are different questions and running
@@ -763,7 +763,7 @@ def build_tools(args) -> tuple[list, list[str]]:
     if "ghidra" in skip:
         absent.append(
             "Ghidra: not measured in this run. Set GHIDRA_INSTALL_DIR and drop it "
-            "from SKIP to include it; scripts/toolkit/compare-ghidra.sh compares function "
+            "from SKIP to include it; benchmarks/toolkit/compare-ghidra.sh compares function "
             "recovery on its own."
         )
     elif not args.ghidra:

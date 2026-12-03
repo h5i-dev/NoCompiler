@@ -19,7 +19,9 @@
 
 | Path | What |
 | --- | --- |
-| `lean/NoCompiler/` | the machine semantics (`Isa`, `Machine`, `Env`, `Step`), `Spec`, `Adequacy`, lemmas, and `Typed/` (type language, ⟦σ⟧, Presburger entailment, the Lean checker as it lands) |
+| `lean/NoCompiler/` | RV64 semantics (`Isa`, `Machine`, `Env`, `Step`), the typed and relational checkers, shared proof logic in `Core/`, and the AArch64 model and checkers in `A64/` |
+| `lean/vendor/Arm64/` | vendored AArch64 ISA model |
+| `lean/tools/` | the AArch64 execution and decoder test tools |
 | `lean/TypedTests/` | kernel-checked tests of `Typed/`, kept out of the core library |
 | `crates/nocompiler-typed` | the Rust checker (being written) |
 | `crates/nocompiler-*` (the rest) | the binary analysis toolkit: loaders, decoders, SLEIGH, IR, analysis, decompiler, differ, annotation store; `nocompiler-cli` is the `nocompiler` binary |
@@ -27,7 +29,8 @@
 | `examples/musl/` | annotated musl functions for the trial |
 | `fixtures/` | the toolkit's test corpus (sources; `scripts/toolkit/build-fixtures.sh` builds it) |
 | `scripts/ci/local.sh` | the CI jobs, run locally |
-| `scripts/toolkit/` | toolkit corpus, benchmark, comparison and release scripts |
+| `benchmarks/` | benchmark drivers, trial reproduction scripts, chart rendering, and musl proof examples in `lean/Examples/Musl/` |
+| `scripts/toolkit/` | toolkit fixtures, release tooling, and regression checks |
 | `skills/` | an agent skill for the toolkit commands |
 
 Some of these paths appear as the agents land their work; a path that is not in the tree

@@ -1,7 +1,7 @@
 # AArch64 extension layer
 
 The trusted AArch64 semantics are six files of google-deepmind/code-verification, vendored
-unmodified in `lean/Arm64/Trusted/ISA/`. They cover Armv8.0-A and a few later features. The
+unmodified in `lean/vendor/Arm64/Trusted/ISA/`. They cover Armv8.0-A and a few later features. The
 extension layer adds instructions upstream lacks, currently dot product (`SDOT`/`UDOT`,
 FEAT_DotProd), without modifying upstream. It is part of the trusted base ([trust.md](trust.md)).
 

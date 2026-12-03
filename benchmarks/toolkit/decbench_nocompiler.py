@@ -2,7 +2,7 @@
 
 DecBench's plugin contract (its `docs/decompilers.md`) is one class implementing
 `Decompiler` and a `@register_decompiler` call; an out-of-tree backend only has
-to be imported before the registry is consulted, which `scripts/toolkit/decbench_run.py`
+to be imported before the registry is consulted, which `benchmarks/toolkit/decbench_run.py`
 does. Keeping the class here rather than in the DecBench tree means the
 benchmark checkout stays exactly as upstream shipped it.
 
