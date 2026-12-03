@@ -196,6 +196,35 @@ Not covered: saturating, rounding, narrowing, pairwise and permute ops, table lo
 them, so a loop with a vector accumulator is rejected. Straight-line kernels and loops that
 rebuild vector state each iteration work. Examples: `examples/rel/a64/neon`.
 
+### Rust candidate inference
+
+Inference defaults to Lean's (`A64.Rel.infer`). To try the Rust candidate proposer, run:
+
+```sh
+nocompiler equiv prove examples/rel/a64/pair_sum.s:sumL examples/rel/a64/pair_sum.s:sumR \
+  --infer rust --kernel --prove
+```
+
+This selects the AArch64 certificate checker directly. The proposer decodes the existing linked
+function words, lifts them once, and steps the existing IR interpreter to collect paired states.
+It shares RV64's loop-cut search, modular affine fitting, and stack-slot matching. Failed runs,
+including unknown reads, wrong return PCs, and exhausted fuel, are discarded. Mismatching sample
+outputs or stores outside the stack zone only discard that sample. Sampled data adds no entry
+preconditions. The ordinary Lean checks still apply to the candidate, the requested observation
+and, for typed proofs, the signatures. Exit status 1 means the route did not establish equivalence.
+
+The prototype covers small integer leaf functions with direct branches and supported memory
+instructions. It caps function size at 256 instructions, each sampled run at 1024 instructions,
+and the sampled stack zone at 4096 bytes. Sampling uses short counts and small synthetic buffers.
+Unequal loop counts, unsupported lifts, or sparse comparable visits may prevent discovery.
+Loop-free pairs receive a cut-free candidate. The JSON reports `propose_seconds` for Rust
+sampling and candidate generation, `lean_search_seconds` for Lean candidate search and
+preparation (including validation and any kernel table construction inside that search), and
+`infer_seconds` for the full first Lean stage. Compare to the default route with `--no-dag`
+to keep both runs on the general checker. The test script
+`crates/nocompiler-rel/tests/a64-rust-infer.sh /path/to/nocompiler` reports both times for the
+pointer/index and stack/register loop pairs and checks the typed observation and RV64 regression.
+
 ### Floating point (`A64/Rel/SoundFp.lean`)
 
 An FP operation is an uninterpreted function of its operands' bits, interpreted by upstream's
