@@ -116,6 +116,6 @@ Use the disassembler, decompiler, and binary-inspection commands of
 `nocompiler` (`info`, `funcs`, `disasm`, `decompile`, `diff`) when debugging
 code generation or inspecting a binary. Use the
 [toolkit manual](../../docs/toolkit/MANUAL.md) for commands and the
-[project workspace guide](../../docs/toolkit/projects.md) for shared
+[projects section](../../docs/toolkit/MANUAL.md#projects) for shared
 investigation records. Pseudocode and recovered control flow are development
 aids. Use the checkers and proofs as verification evidence.

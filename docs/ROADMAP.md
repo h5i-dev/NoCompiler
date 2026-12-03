@@ -80,5 +80,3 @@ Other work that waits for v0:
 - A rebuilt axiom audit over every declaration.
 - Proving the semantics equal to Sail's generated Lean model.
 
-The binary analysis toolkit has its own milestone record,
-[toolkit/ROADMAP-toolkit.md](toolkit/ROADMAP-toolkit.md).
