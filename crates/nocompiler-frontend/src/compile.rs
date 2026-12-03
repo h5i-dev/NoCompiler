@@ -34,10 +34,10 @@ Input:
                                 a binary of a Cargo project (Rust)
 
 Output directory (-o DIR; default: nocompiler-out/ next to the first source file or the
-Cargo.toml):
+Cargo.toml). The files below are in DIR/current/:
   linked.elf          the linked RV64 ELF the checker read
   annotated.s           the annotated assembly the checker read;
-                        `nocompiler safe check DIR/annotated.s --image DIR/linked.elf`
+                        `nocompiler safe check DIR/current/annotated.s --image DIR/current/linked.elf`
                         checks it again
   report.json           per-function results, assumptions and the build record
   contracts.s, contracts.json, entry-contracts.json
@@ -45,8 +45,9 @@ Cargo.toml):
   ledger.json           the checker's ledger
   Proof.lean, Proof.lean.certs.lean
                         with --prove: the Lean record and the proof module
-The report defines the scope and assumptions of each result. Completed runs replace
-managed files. Build failures and checker crashes preserve the previous results.
+Each completed run is retained in DIR/runs/. DIR/current points to the latest published
+run. Pin the path printed as Artifacts when consuming multiple files concurrently.
+Build failures and checker crashes preserve the previous current generation.
 
 Stdout: the per-function lines of `nocompiler safe check` (a Rust function under the path
 given to --function), then `NAME: not checked [STATUS] (REASON)` for each requested function
@@ -171,94 +172,69 @@ pub fn input_kind(sources: &[PathBuf], bin: bool, manifest: bool) -> Result<Kind
     }
 }
 
-// The manifest lists files committed by the previous run.
-const MARKER: &str = ".nocompiler-compile";
+const RUNS: &str = "runs";
+const CURRENT: &str = "current";
 
-fn publish(stage: &Path, dir: &Path, inputs: &[PathBuf]) -> crate::Result<()> {
-    let lock = dir.join(".nocompiler-compile.lock");
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock)?;
-    let _lock = tempfile::TempPath::try_from_path(lock)?;
-    let marker = dir.join(MARKER);
-    let previous: Vec<String> = match fs::symlink_metadata(&marker) {
-        Ok(info) if info.is_file() => serde_json::from_str(&fs::read_to_string(&marker)?)
-            .map_err(|_| "legacy or invalid output manifest; choose a new -o directory")?,
-        Ok(_) => return Err("output manifest is not a regular file".into()),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(err) => return Err(err.into()),
-    };
-    let mut files = Vec::new();
-    for entry in fs::read_dir(stage)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file() {
-            files.push(
-                entry
+fn prepare_runs(dir: &Path) -> std::io::Result<PathBuf> {
+    let runs = dir.join(RUNS);
+    match fs::create_dir(&runs) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    if !fs::symlink_metadata(&runs)?.is_dir() {
+        return Err(std::io::Error::other(format!(
+            "{} must be a real directory",
+            runs.display()
+        )));
+    }
+    Ok(runs)
+}
+
+fn check_current(dir: &Path) -> std::io::Result<()> {
+    let current = dir.join(CURRENT);
+    match fs::read_link(&current) {
+        Ok(target) => {
+            if target.parent() == Some(Path::new(RUNS))
+                && target
                     .file_name()
-                    .into_string()
-                    .map_err(|_| "non-UTF-8 artifact name")?,
-            );
-        }
-    }
-    let mut old = std::collections::BTreeSet::new();
-    for name in previous.iter().chain(&files) {
-        let path = dir.join(name);
-        if name.starts_with('.')
-            || Path::new(name).components().count() != 1
-            || path.file_name().and_then(|part| part.to_str()) != Some(name)
-        {
-            return Err("invalid artifact name in output manifest".into());
-        }
-        match fs::symlink_metadata(&path) {
-            Ok(info) if info.is_file() && previous.contains(name) && !inputs.contains(&path) => {
-                old.insert(name.clone());
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("run-"))
+                && fs::symlink_metadata(dir.join(&target)).is_ok_and(|info| info.is_dir())
+            {
+                return Ok(());
             }
-            Ok(_) => {
-                return Err(format!(
-                    "{}: refusing to replace an input or unmanaged file",
-                    path.display()
-                )
-                .into());
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err.into()),
         }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => {}
     }
-    fs::write(stage.join(MARKER), serde_json::to_vec_pretty(&files)?)?;
-    let backup = tempfile::tempdir_in(dir)?;
-    let mut saved = Vec::new();
-    let mut moved = Vec::new();
-    if marker.is_file() {
-        old.insert(MARKER.to_owned());
-    }
-    let mut old: Vec<_> = old.into_iter().collect();
-    old.sort_by_key(|name| name != "report.json");
-    files.push(MARKER.to_owned());
-    files.sort_by_key(|name| name == "report.json");
-    let result = (|| -> std::io::Result<()> {
-        for name in old {
-            fs::rename(dir.join(&name), backup.path().join(&name))?;
-            saved.push(name);
-        }
-        for name in files {
-            fs::rename(stage.join(&name), dir.join(&name))?;
-            moved.push(name);
-        }
-        Ok(())
-    })();
-    if let Err(error) = result {
-        let backup = backup.keep();
-        for name in moved.into_iter().rev() {
-            fs::rename(dir.join(&name), stage.join(&name))?;
-        }
-        for name in saved.into_iter().rev() {
-            fs::rename(backup.join(&name), dir.join(&name))?;
-        }
-        fs::remove_dir(backup)?;
-        return Err(error.into());
-    }
-    Ok(())
+    Err(std::io::Error::other(format!(
+        "{} conflicts with the output link; choose another -o directory",
+        current.display()
+    )))
+}
+
+fn prepare_publication(
+    stage: tempfile::TempDir,
+    dir: &Path,
+) -> std::io::Result<(tempfile::TempDir, PathBuf)> {
+    check_current(dir)?;
+    let pending = tempfile::tempdir_in(dir)?;
+    let link = pending.path().join(CURRENT);
+    let target = Path::new(RUNS).join(stage.path().file_name().expect("run directory name"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, &link)?;
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(target, &link)?;
+    // Keep the complete generation before publishing it. Readers can pin its path.
+    Ok((pending, stage.keep()))
+}
+
+fn publish(stage: tempfile::TempDir, dir: &Path) -> std::io::Result<PathBuf> {
+    let (pending, generation) = prepare_publication(stage, dir)?;
+    // All visible publication is a single atomic rename. No publisher lock is needed.
+    fs::rename(pending.path().join(CURRENT), dir.join(CURRENT))?;
+    Ok(generation)
 }
 
 /// `nocompiler compile ARGS`; `args` are the arguments after `compile`.
@@ -322,26 +298,11 @@ fn execute(args: Vec<OsString>) -> Result<u8, (u8, String)> {
     let bad = |error: std::io::Error| (exit::BAD_INPUT, error.to_string());
     fs::create_dir_all(&dir).map_err(bad)?;
     let dir = dir.canonicalize().map_err(bad)?;
-    let inputs: Vec<_> = sources
-        .iter()
-        .chain(&cli.clang.link)
-        .chain([&input])
-        .chain(
-            [
-                &cli.common.entry_contracts,
-                &cli.common.deployment_elf,
-                &cli.common.extern_contracts,
-                &cli.common.allocator_contracts,
-                &cli.common.invariants,
-            ]
-            .into_iter()
-            .flatten(),
-        )
-        .filter_map(|path| path.canonicalize().ok())
-        .collect();
+    check_current(&dir).map_err(bad)?;
+    let runs = prepare_runs(&dir).map_err(bad)?;
     let stage = tempfile::Builder::new()
-        .prefix(".compile-")
-        .tempdir_in(&dir)
+        .prefix("run-")
+        .tempdir_in(runs)
         .map_err(bad)?;
     let frontend = if kind == Kind::Rust {
         Frontend::Rust(cli.rust)
@@ -350,10 +311,10 @@ fn execute(args: Vec<OsString>) -> Result<u8, (u8, String)> {
         Frontend::Clang(cli.clang)
     };
     let mode = Mode { prove: cli.prove };
-    match crate::run(&frontend, &cli.common, stage.path(), &dir, mode) {
+    match crate::run(&frontend, &cli.common, stage.path(), mode) {
         Ok(code @ (exit::OK | exit::FAILED)) => {
-            publish(stage.path(), &dir, &inputs).map_err(|e| (exit::BAD_INPUT, e.to_string()))?;
-            eprintln!("Artifacts: {}", dir.display());
+            let generation = publish(stage, &dir).map_err(bad)?;
+            eprintln!("Artifacts: {}", generation.display());
             Ok(code)
         }
         // The checker failed without a verdict.
@@ -401,37 +362,112 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
-    fn output_preserves_inputs_and_results_until_publication() {
+    fn output_switches_generations_and_preserves_inputs() {
         let dir = tempfile::tempdir().unwrap();
-        let reviewed = dir.path().join("reviewed.json");
+        let root = dir.path();
+        let runs = prepare_runs(root).unwrap();
+        let make_run = || {
+            tempfile::Builder::new()
+                .prefix("run-")
+                .tempdir_in(&runs)
+                .unwrap()
+        };
+        let reviewed = root.join("reviewed.json");
         fs::write(&reviewed, "reviewed").unwrap();
-        let first = tempfile::tempdir_in(dir.path()).unwrap();
+        fs::write(root.join(".nocompiler-compile"), "legacy marker").unwrap();
+        fs::write(root.join("report.json"), "legacy report").unwrap();
+        let first = make_run();
         fs::write(first.path().join("report.json"), "first").unwrap();
-        fs::write(first.path().join("Proof.lean"), "proof").unwrap();
-        publish(first.path(), dir.path(), &[]).unwrap();
+        fs::create_dir(first.path().join("target")).unwrap();
+        fs::write(first.path().join("Proof.lean"), "edited proof").unwrap();
+        let first = publish(first, root).unwrap();
+        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), first);
+        assert!(root.join("current/target").is_dir());
 
-        let failed = tempfile::tempdir_in(dir.path()).unwrap();
+        let failed = make_run();
         fs::write(failed.path().join("report.json"), "partial").unwrap();
         drop(failed);
         assert_eq!(
-            fs::read_to_string(dir.path().join("report.json")).unwrap(),
+            fs::read_to_string(root.join("current/report.json")).unwrap(),
             "first"
         );
 
-        let next = tempfile::tempdir_in(dir.path()).unwrap();
+        let next = make_run();
         fs::write(next.path().join("report.json"), "second").unwrap();
-        fs::write(next.path().join("reviewed.json"), "collision").unwrap();
-        assert!(publish(next.path(), dir.path(), &[]).is_err());
-        fs::remove_file(next.path().join("reviewed.json")).unwrap();
-        assert!(publish(next.path(), dir.path(), &[dir.path().join("report.json")]).is_err());
-        publish(next.path(), dir.path(), std::slice::from_ref(&reviewed)).unwrap();
+        let next = publish(next, root).unwrap();
+        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), next);
         assert_eq!(
-            fs::read_to_string(dir.path().join("report.json")).unwrap(),
+            fs::read_to_string(root.join("current/report.json")).unwrap(),
             "second"
         );
         assert_eq!(fs::read_to_string(reviewed).unwrap(), "reviewed");
-        assert!(!dir.path().join("Proof.lean").exists());
+        assert_eq!(
+            fs::read_to_string(root.join("report.json")).unwrap(),
+            "legacy report"
+        );
+        assert_eq!(
+            fs::read_to_string(first.join("Proof.lean")).unwrap(),
+            "edited proof"
+        );
+        assert!(!root.join("current/Proof.lean").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn killed_publisher_preserves_current_and_allows_next_run() {
+        const CHILD_DIR: &str = "NOCOMPILER_TEST_PUBLICATION_DIR";
+        fn stage(dir: &Path, report: &str) -> tempfile::TempDir {
+            let stage = tempfile::Builder::new()
+                .prefix("run-")
+                .tempdir_in(prepare_runs(dir).unwrap())
+                .unwrap();
+            fs::write(stage.path().join("report.json"), report).unwrap();
+            stage
+        }
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let dir = PathBuf::from(dir);
+            let _pending = prepare_publication(stage(&dir, "interrupted"), &dir).unwrap();
+            fs::write(dir.join("ready"), "").unwrap();
+            loop {
+                std::thread::park();
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let original = publish(stage(root, "original"), root).unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "compile::tests::killed_publisher_preserves_current_and_allows_next_run",
+            ])
+            .env(CHILD_DIR, root)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !root.join("ready").is_file() && std::time::Instant::now() < deadline {
+            assert!(child.try_wait().unwrap().is_none());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        child.kill().unwrap();
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(child.wait().unwrap().signal(), Some(9));
+        assert!(root.join("ready").is_file());
+        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), original);
+        let next = publish(stage(root, "next"), root).unwrap();
+        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), next);
+    }
+
+    #[test]
+    fn output_preflight_rejects_unmanaged_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(CURRENT), "user file").unwrap();
+        fs::write(dir.path().join(RUNS), "user file").unwrap();
+        assert!(check_current(dir.path()).is_err());
+        assert!(prepare_runs(dir.path()).is_err());
     }
 
     #[test]

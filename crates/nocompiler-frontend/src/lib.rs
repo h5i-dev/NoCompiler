@@ -311,13 +311,38 @@ impl Checker {
 fn checker_attempt(
     command: &mut Command,
     dir: &Path,
+    prove: bool,
 ) -> Result<(std::process::Output, tempfile::TempDir)> {
     let attempt = tempfile::tempdir_in(dir)?;
+    if prove {
+        command
+            .arg("--export-lean")
+            .arg(attempt.path().join("Proof.lean"));
+    }
     let output = command
         .arg("--ledger")
         .arg(attempt.path().join("ledger.json"))
         .output()?;
     Ok((output, attempt))
+}
+
+fn retain_checker_artifacts(attempt: &Path, dir: &Path, report: &mut Value) -> Result<()> {
+    for function in report["functions"].as_array_mut().into_iter().flatten() {
+        if let Some(module) = function.pointer_mut("/evidence/lean_module")
+            && let Some(path) = module.as_str().map(Path::new)
+            && path.parent() == Some(attempt)
+            && let Some(name) = path.file_name()
+        {
+            *module = json!(dir.join(name));
+        }
+    }
+    for filename in ["Proof.lean", "Proof.lean.certs.lean"] {
+        let path = attempt.join(filename);
+        if path.is_file() {
+            fs::rename(path, dir.join(filename))?;
+        }
+    }
+    write_json(&dir.join("ledger.json"), report)
 }
 
 impl Args {
@@ -396,13 +421,18 @@ fn refine_invariants(
                 .command()
                 .arg("check")
                 .arg(&source)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null()),
+                .stdout(Stdio::null()),
             dir,
+            false,
         )?;
         let ledger = attempt.path().join("ledger.json");
         if !matches!(output.status.code(), Some(0 | 1)) || !ledger.is_file() {
-            return Err("checker failed during invariant refinement".into());
+            return Err(format!(
+                "checker failed during invariant refinement ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )
+            .into());
         }
         let text = fs::read_to_string(&ledger)?;
         fs::rename(ledger, dir.join("invariants-ledger.json"))?;
@@ -523,7 +553,7 @@ fn reached_checker(status: &str) -> bool {
     )
 }
 
-fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mode) -> Result<u8> {
+fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
     let reviewed: Option<TextMap> = args
         .entry_contracts
         .as_ref()
@@ -1169,7 +1199,6 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mo
     }
     let contradictory = arithmetic.values().any(|value| *value == "contradictory");
     let should_check = changed.is_empty() && !contradictory && !selected.is_empty();
-    let ledger = dir.join("ledger.json");
     let mut report = json!({"checker":null,"functions":[],"global_errors":[]});
     let mut status = 0;
     let mut checker_attempts_ms = Vec::new();
@@ -1193,19 +1222,15 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mo
                 .arg(&image.image);
             if mode.prove {
                 command
-                    .arg("--export-lean")
-                    .arg(dir.join("Proof.lean"))
                     .args(["--prove", "--certs"])
                     .arg("--lean-dir")
                     .arg(&lean);
             }
-            let (output, attempt) = checker_attempt(command.stderr(Stdio::inherit()), dir)?;
+            let (output, attempt) =
+                checker_attempt(command.stderr(Stdio::inherit()), dir, mode.prove)?;
             let attempt_ledger = attempt.path().join("ledger.json");
             status = output.status.code().unwrap_or(2);
-            checker_stdout = String::from_utf8_lossy(&output.stdout).replace(
-                &*annotated.to_string_lossy(),
-                &output_dir.join("annotated.s").to_string_lossy(),
-            );
+            checker_stdout = String::from_utf8_lossy(&output.stdout).into_owned();
             checker_attempts_ms.push(checker_started.elapsed().as_millis());
             if !matches!(status, 0 | 1) || !attempt_ledger.is_file() {
                 return Err(
@@ -1218,7 +1243,7 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mo
                     .as_array()
                     .is_none_or(|errors| !errors.is_empty())
             {
-                fs::rename(&attempt_ledger, &ledger)?;
+                retain_checker_artifacts(attempt.path(), dir, &mut report)?;
                 break;
             }
             let functions = report["functions"]
@@ -1246,16 +1271,8 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mo
                 }
             }
             if !retry {
-                fs::rename(&attempt_ledger, &ledger)?;
+                retain_checker_artifacts(attempt.path(), dir, &mut report)?;
                 break;
-            }
-            // The retry must produce its own Lean input.
-            for filename in ["Proof.lean", "Proof.lean.certs.lean"] {
-                match fs::remove_file(dir.join(filename)) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error.into()),
-                }
             }
         }
     }
@@ -1433,11 +1450,13 @@ mod tests {
         let first = checker_attempt(
             Command::new("sh").args(["-c", r#"echo '{}' > "$2""#, "first"]),
             dir.path(),
+            false,
         )
         .unwrap();
         let second = checker_attempt(
             Command::new("sh").args(["-c", "exit 2", "second"]),
             dir.path(),
+            false,
         )
         .unwrap();
         assert!(first.0.status.success());

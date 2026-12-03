@@ -50,15 +50,20 @@ release of `nocompiler` cannot run `compile`; build it from source.
 
 ## Output
 
-A completed run updates the files recorded in its output manifest. A failed build or checker
-crash preserves the previous results. Keep reviewed contracts under their own filenames,
-such as `reviewed.json`, and pass them with `--entry-contracts`. For an output directory
-created with the old `verified.elf` layout, use a new `-o` directory.
+A run writes into its own directory under `DIR/runs/`. Once the checker returns a verdict,
+NoCompiler atomically replaces the `DIR/current` symlink. Interrupted runs leave the previous
+`current` in place until the next publication. For a consistent view across multiple reads,
+use the generation path printed as `Artifacts:` or resolve `current` once.
+
+Previous generations, compiler intermediates and legacy flat output files are retained.
+NoCompiler does not collect old or abandoned generations automatically. Keep reviewed contracts
+at a separate path, such as `DIR/reviewed.json`. `DIR/current` and `DIR/runs` are reserved for this
+layout. On Windows, the process needs permission to create directory symlinks.
 
 | File | Content |
 | --- | --- |
 | `linked.elf` | the linked RV64 ELF; see the report for the function and contract scope |
-| `annotated.s` | annotated assembly; `nocompiler safe check DIR/annotated.s --image DIR/linked.elf` rechecks it |
+| `annotated.s` | annotated assembly; `nocompiler safe check DIR/current/annotated.s --image DIR/current/linked.elf` rechecks it |
 | `report.json` | per-function results, assumptions, failure classes, build record, ELF hash |
 | `contracts.json`, `entry-contracts.json` | generated contracts and where each condition comes from |
 | `Proof.lean`, `Proof.lean.certs.lean` | with `--prove`: the Lean proof |

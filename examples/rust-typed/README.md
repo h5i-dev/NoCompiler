@@ -34,7 +34,7 @@ It prints one line per function (`checked`, or `REJECTED` with the rule and the 
 the `prove:` line. Without `--prove` it stops after the type check, which takes seconds.
 Exit code 0 means every selected function was checked (proved, with `--prove`).
 
-`/tmp/buffer_ops` then holds:
+`/tmp/buffer_ops/current` then holds:
 
 - `linked.elf`: the linked binary the result is about (its SHA-256 is in the report);
 - `annotated.s`: the annotated assembly the checker read
