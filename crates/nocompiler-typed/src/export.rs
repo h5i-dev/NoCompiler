@@ -621,6 +621,15 @@ pub(crate) fn partial_leaves(
     Ok(Some(names))
 }
 
+pub(crate) const SEARCH_CHECK_START: &str = "set_option maxRecDepth 100000 in\ntheorem chk_";
+
+pub(crate) fn write_search_check(out: &mut String, id: &str) {
+    let _ = writeln!(
+        out,
+        "{SEARCH_CHECK_START}{id} : fn_{id}.check code = true := by decide +kernel\n"
+    );
+}
+
 pub(crate) fn write_partial_leaf(out: &mut String, id: &str, record: &str) {
     let _ = writeln!(
         out,
@@ -1171,11 +1180,7 @@ pub fn to_lean_text(
             }
             // one kernel check per function (each needs a few GB), then the program's
             for n in &names {
-                let _ = writeln!(
-                    o,
-                    "set_option maxRecDepth 100000 in\ntheorem chk_{} : {n}.check code = true := by decide +kernel\n",
-                    n.trim_start_matches("fn_")
-                );
+                write_search_check(&mut o, n.trim_start_matches("fn_"));
             }
             if let Ok(Some(leaves)) = &partial {
                 for name in leaves {

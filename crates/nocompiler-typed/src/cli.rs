@@ -427,29 +427,46 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                 println!("prove: blocked ({reason})");
                 record_proof("blocked", Some(reason.clone()));
             } else if let Ok(Some(leaves)) = partial {
-                let (proof_text, path, prefix) = if certs {
-                    (
-                        crate::prove::certify_partial_leaves(lean_dir, &text, &module),
-                        format!("{out}.certs.lean"),
-                        String::new(),
-                    )
+                let path = if certs {
+                    format!("{out}.certs.lean")
                 } else {
-                    (Ok(text), out.clone(), format!("{module}."))
+                    out.clone()
                 };
-                match proof_text {
-                    Ok(proof_text) => {
-                        if certs && let Err(e) = std::fs::write(&path, &proof_text) {
+                let ids = leaves
+                    .iter()
+                    .map(|name| {
+                        crate::export::lean_ident(name)
+                            .trim_matches(['«', '»'])
+                            .to_owned()
+                    })
+                    .collect::<Vec<_>>();
+                match crate::prove::PartialProofModule::prepare(
+                    lean_dir,
+                    text,
+                    &module,
+                    ids.iter().cloned(),
+                    certs,
+                ) {
+                    Ok(proof_module) => {
+                        if certs && let Err(e) = std::fs::write(&path, &proof_module.text) {
                             return input_error(format!("{path}: {e}"));
                         }
+                        let mut results = proof_module.audit(lean_dir, &path);
                         let mut errors = Vec::new();
-                        for name in leaves {
-                            let id = crate::export::lean_ident(&name);
-                            let theorem = format!("{prefix}meets_{}", id.trim_matches(['«', '»']));
-                            match crate::prove::run_lean(lean_dir, &proof_text, &theorem) {
-                                Ok(axioms) => {
+                        for (name, id) in leaves.into_iter().zip(ids) {
+                            match results
+                                .remove(&id)
+                                .unwrap_or_else(|| Err(format!("missing proof job for {name}")))
+                            {
+                                Ok(crate::prove::AuditedLeaf {
+                                    path,
+                                    theorem,
+                                    axioms,
+                                }) => {
                                     println!("prove: {theorem} (axioms: {})", axioms.join(", "));
                                     partial_proofs.push(ledger::Proof {
-                                        module: path.clone(),
+                                        kind: ledger::ProofKind::Partial,
+                                        module: path,
                                         theorem,
                                         axioms,
                                         functions: vec![(name, Vec::new())],
@@ -457,8 +474,8 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                                     });
                                 }
                                 Err(e) => {
-                                    println!("prove: not proved: {theorem}: {e}");
-                                    errors.push(format!("{theorem}: {e}"));
+                                    println!("prove: not proved: {e}");
+                                    errors.push(e);
                                 }
                             }
                         }
@@ -506,6 +523,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                         println!("prove: {theorem} (axioms: {})", ax.join(", "));
                         let order = crate::export::callee_first(proof_program, &rep);
                         proof = Some(crate::ledger::Proof {
+                            kind: ledger::ProofKind::Total,
                             module: if certs {
                                 format!("{out}.certs.lean")
                             } else {

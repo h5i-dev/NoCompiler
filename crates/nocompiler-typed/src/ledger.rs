@@ -11,8 +11,25 @@ use crate::presburger::Verdict;
 use crate::syntax::FnKind;
 use serde_json::{Value, json};
 
+/// The correctness guarantee of an audited theorem, independent of proof status.
+#[derive(Clone, Copy)]
+pub enum ProofKind {
+    Total,
+    Partial,
+}
+
+impl ProofKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Total => "total",
+            Self::Partial => "partial",
+        }
+    }
+}
+
 /// The audited Lean evidence for a program or partial leaf on a linked image.
 pub struct Proof {
+    pub kind: ProofKind,
     /// The Lean module file the theorem is in.
     pub module: String,
     /// The theorem's full name.
@@ -51,8 +68,7 @@ pub(crate) fn with_evidence(
         rep.funcs.iter().map(|f| f.name.as_str()).collect();
     for f in &rep.funcs {
         let covered = |p: &&Proof| p.functions.iter().any(|(n, _)| n == &f.name);
-        let partial_proof = partial.iter().find(covered);
-        let proof = partial_proof.or(total.filter(covered));
+        let proof = partial.iter().find(covered).or(total.filter(covered));
         let status = match (f.kind, &f.error) {
             (Some(FnKind::Safe), None) if proof.is_some() => {
                 // relative to the external callees' contracts: weaker, and said so
@@ -81,7 +97,7 @@ pub(crate) fn with_evidence(
             "evidence": proof.and_then(|p| {
                 let (_, callees) = p.functions.iter().find(|(n, _)| n == &f.name)?;
                 Some(json!({"lean_module": p.module, "theorem": p.theorem, "axioms": p.axioms, "callees": callees, "assumes": p.assumes,
-                    "kind": if partial_proof.is_some() { "partial" } else { "total" }}))
+                    "kind": p.kind.as_str()}))
             }),
             "micros": f.micros,
             "retries": f.retries,

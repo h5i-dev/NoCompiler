@@ -280,31 +280,53 @@ fn linked_ranges_and_relational_reports() {
     );
 }
 
-#[test]
-fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
-    let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
-    if !["clang", "ld.lld", "lake"].iter().all(|tool| {
-        Command::new(tool)
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-    }) || !["Typed", "A64"].iter().all(|arch| {
-        lean.join(format!(
-            ".lake/build/lib/lean/NoCompiler/{arch}/Sound/Prog.olean"
-        ))
-        .exists()
-    }) {
-        eprintln!("SKIPPED: needs clang, ld.lld and the built Lean checker for both targets");
-        return;
-    }
-    let dir = Temp::new("safety-proofs");
-    let source = dir.path("case.s");
-    let object = dir.path("case.o");
-    let elf = dir.path("case.elf");
-    let export = dir.path("Case.lean");
-    let ledger = dir.path("ledger.json");
+struct SafetyOracle {
+    lean: PathBuf,
+    dir: Temp,
+    target: &'static str,
+}
 
-    let link = |target, asm: &str| {
+impl SafetyOracle {
+    fn new(target: &'static str, checker: &str) -> Option<Self> {
+        let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
+        let tools = ["clang", "ld.lld", "lake"];
+        let missing = tools.iter().find(|tool| {
+            !Command::new(tool)
+                .current_dir(&lean)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        });
+        let library = lean.join(format!(
+            ".lake/build/lib/lean/NoCompiler/{checker}/Sound/Prog.olean"
+        ));
+        let unavailable = missing
+            .map(|tool| format!("cannot run {tool} --version"))
+            .or_else(|| (!library.is_file()).then(|| format!("missing {}", library.display())));
+        if let Some(reason) = unavailable {
+            assert!(
+                std::env::var_os("NOCOMPILER_REQUIRE_SAFETY_ORACLES").is_none(),
+                "{reason}"
+            );
+            eprintln!("SKIPPED {target} safety oracle: {reason}");
+            return None;
+        }
+        Some(Self {
+            lean,
+            dir: Temp::new(target),
+            target,
+        })
+    }
+
+    fn source(&self) -> String {
+        self.dir.path("case.s")
+    }
+
+    fn link(&self, asm: &str) {
+        let target = self.target;
+        let source = self.source();
+        let object = self.dir.path("case.o");
+        let elf = self.dir.path("case.elf");
         std::fs::write(&source, asm).unwrap();
         let march = if target == "riscv64" {
             "-march=rv64im"
@@ -327,14 +349,19 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
                 String::from_utf8_lossy(&output.stderr)
             );
         }
-    };
-    let prove = |target, certs, exit| -> Value {
+    }
+
+    fn prove(&self, certs: bool, exit: i32) -> Value {
+        let source = self.source();
+        let elf = self.dir.path("case.elf");
+        let export = self.dir.path("Case.lean");
+        let ledger = self.dir.path("ledger.json");
         let mut args = vec![
             "safe",
             "check",
             &source,
             "--target",
-            target,
+            self.target,
             "--image",
             &elf,
             "--export-lean",
@@ -342,7 +369,7 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
             "--ledger",
             &ledger,
             "--lean-dir",
-            lean.to_str().unwrap(),
+            self.lean.to_str().unwrap(),
             "--prove",
         ];
         if certs {
@@ -350,30 +377,43 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
         }
         nc(&args, exit);
         serde_json::from_slice(&std::fs::read(&ledger).unwrap()).unwrap()
-    };
-    let evidence = |report: &Value, name, kind, theorem: &str, statement: &str| {
-        assert_eq!(report["proof_attempt"]["status"], "proved");
-        let f = report["functions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["name"] == name)
-            .unwrap();
-        assert_eq!(f["status"], "proved");
-        let e = &f["evidence"];
-        assert_eq!(e["kind"], kind);
-        assert!(e["theorem"].as_str().unwrap().ends_with(theorem), "{e}");
-        let axioms = e["axioms"].as_array().unwrap();
-        assert!(axioms.iter().all(|a| matches!(
-            a.as_str(),
-            Some("propext" | "Classical.choice" | "Quot.sound")
-        )));
-        let module = std::fs::read_to_string(e["lean_module"].as_str().unwrap()).unwrap();
-        assert!(module.contains(&format!("theorem {theorem} ")), "{module}");
-        assert!(module.contains(statement), "{module}");
-    };
+    }
+}
 
-    // The only instruction jumps to itself. No entry state can lead to a return.
+fn safety_evidence<'a>(
+    report: &'a Value,
+    name: &str,
+    kind: &str,
+    theorem: &str,
+    statement: &str,
+) -> &'a Value {
+    let f = report["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == name)
+        .unwrap();
+    assert_eq!(f["status"], "proved");
+    let e = &f["evidence"];
+    assert_eq!(e["kind"], kind);
+    assert!(e["theorem"].as_str().unwrap().ends_with(theorem), "{e}");
+    let axioms = e["axioms"].as_array().unwrap();
+    assert!(axioms.iter().all(|a| matches!(
+        a.as_str(),
+        Some("propext" | "Classical.choice" | "Quot.sound")
+    )));
+    let module = std::fs::read_to_string(e["lean_module"].as_str().unwrap()).unwrap();
+    assert!(module.contains(&format!("theorem {theorem} ")), "{module}");
+    assert!(module.contains(statement), "{module}");
+    e
+}
+
+#[test]
+fn safety_oracles_rv64() {
+    let Some(oracle) = SafetyOracle::new("riscv64", "Typed") else {
+        return;
+    };
+    // The only instruction jumps to itself.
     let spin = "#: partial fn spin [n] in a0: int(n) stack 0\n\
         .text\n.globl spin\n.type spin,@function\nspin:\n\
         .Lspin: #: inv a0: int\n    j .Lspin\n.size spin, .-spin\n";
@@ -384,56 +424,87 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
         .text\n.globl bad\n.type bad,@function\nbad:\n\
         ld a0, 0(zero)\nret\n.size bad, .-bad\n";
 
-    link("riscv64", spin);
-    let report = prove("riscv64", false, 0);
-    evidence(&report, "spin", "partial", "meets_spin", "MeetsP code");
-    assert_eq!(
-        report["functions"][0]["evidence"]["assumes"],
-        serde_json::json!([])
-    );
+    oracle.link(&format!("{spin}{returning}"));
+    for certs in [false, true] {
+        let report = oracle.prove(certs, 0);
+        assert_eq!(report["proof_attempt"]["status"], "proved");
+        for name in ["spin", "answer"] {
+            let statement = if certs {
+                "MeetsP code [(fnc_"
+            } else {
+                "MeetsP code [(fn_"
+            };
+            let evidence = safety_evidence(
+                &report,
+                name,
+                "partial",
+                &format!("meets_{name}"),
+                statement,
+            );
+            assert_eq!(evidence["assumes"], serde_json::json!([]));
+            let path = if certs {
+                "Case.lean.certs.lean"
+            } else {
+                "Case.lean"
+            };
+            assert_eq!(evidence["lean_module"], oracle.dir.path(path));
+        }
+    }
 
-    link("riscv64", &format!("{spin}{returning}"));
-    let report = prove("riscv64", true, 0);
-    evidence(
-        &report,
-        "spin",
-        "partial",
-        "meets_spin",
-        "MeetsP code [(fnc_spin",
-    );
-    evidence(
-        &report,
-        "answer",
-        "partial",
-        "meets_answer",
-        "MeetsP code [(fnc_answer",
-    );
-
-    link("riscv64", invalid);
-    let report = prove("riscv64", false, 1);
+    oracle.link(invalid);
+    let report = oracle.prove(false, 1);
     assert_eq!(report["proof_attempt"]["status"], "blocked");
     assert_eq!(report["functions"][0]["status"], "rejected");
     assert!(report["functions"][0]["evidence"].is_null());
 
-    link("riscv64", &format!("{returning}{invalid}"));
-    let report = prove("riscv64", false, 1);
+    oracle.link(&format!("{returning}{invalid}"));
+    let report = oracle.prove(false, 1);
     assert_eq!(report["status"], "checker-rejected");
     assert_eq!(report["functions"][1]["status"], "rejected");
     assert!(report["functions"][1]["evidence"].is_null());
-    evidence(&report, "answer", "partial", "meets_answer", "MeetsP code");
+    assert_eq!(report["proof_attempt"]["status"], "proved");
+    safety_evidence(&report, "answer", "partial", "meets_answer", "MeetsP code");
 
     // Accepted annotations for which the linked image supplies no kernel evidence.
-    link("riscv64", &returning.replace("addi a0, zero, 7", "unimp"));
-    std::fs::write(&source, returning).unwrap();
-    let report = prove("riscv64", true, 1);
-    assert_eq!(report["checker_status"], "accepted");
-    assert_eq!(report["proof_attempt"]["status"], "failed");
-    assert_eq!(report["functions"][0]["status"], "checked");
+    // Keep the assembly accepted while substituting an invalid instruction in the image.
+    let both = format!("{spin}{returning}");
+    oracle.link(&both.replace("addi a0, zero, 7", "unimp"));
+    std::fs::write(oracle.source(), &both).unwrap();
+    for certs in [false, true] {
+        let report = oracle.prove(certs, 1);
+        assert_eq!(report["checker_status"], "accepted");
+        assert_eq!(report["status"], "unknown");
+        assert_eq!(report["proof_attempt"]["status"], "failed");
+        let functions = report["functions"].as_array().unwrap();
+        let answer = functions.iter().find(|f| f["name"] == "answer").unwrap();
+        assert_eq!(answer["status"], "checked");
+        assert!(answer["evidence"].is_null());
+        let evidence = safety_evidence(&report, "spin", "partial", "meets_spin", "MeetsP code");
+        let path = evidence["lean_module"].as_str().unwrap();
+        assert!(path.contains(".leaf-"), "{path}");
+        let standalone = std::fs::read_to_string(path).unwrap();
+        assert!(!standalone.contains("theorem meets_answer"));
+        assert!(!standalone.contains("theorem chk_answer"));
+        let export = std::fs::read_to_string(oracle.dir.path("Case.lean")).unwrap();
+        let code_line = |line: &&str| {
+            line.starts_with("private def linkedCodeWords") || line.starts_with("def code :")
+        };
+        assert!(
+            standalone
+                .lines()
+                .filter(code_line)
+                .eq(export.lines().filter(code_line))
+        );
+    }
+
+    oracle.link(&returning.replace("addi a0, zero, 7", "addi a0, zero, 8"));
+    let report = oracle.prove(false, 1);
+    assert_eq!(report["functions"][0]["status"], "rejected");
     assert!(report["functions"][0]["evidence"].is_null());
 
-    link("riscv64", spin);
-    std::fs::write(&source, returning).unwrap();
-    let report = prove("riscv64", false, 1);
+    oracle.link(spin);
+    std::fs::write(oracle.source(), returning).unwrap();
+    let report = oracle.prove(false, 1);
     assert_eq!(report["proof_attempt"]["status"], "blocked");
     assert!(
         report["proof_attempt"]["reason"]
@@ -443,8 +514,8 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
     );
 
     let total = returning.replace("partial fn", "fn");
-    link("riscv64", &format!("{spin}{total}"));
-    let report = prove("riscv64", false, 1);
+    oracle.link(&format!("{spin}{total}"));
+    let report = oracle.prove(false, 1);
     assert_eq!(report["checker_status"], "accepted");
     assert_eq!(report["proof_attempt"]["status"], "blocked");
     assert!(
@@ -460,8 +531,8 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
         .text\n.globl f\n.type f,@function\nf:\n\
         addi sp, sp, -16\nsd ra, 8(sp)\njal ra, g\nld ra, 8(sp)\n\
         addi sp, sp, 16\nret\n.size f, .-f\n";
-    link("riscv64", &format!("{callee}{caller}"));
-    let report = prove("riscv64", true, 1);
+    oracle.link(&format!("{callee}{caller}"));
+    let report = oracle.prove(true, 1);
     assert_eq!(report["checker_status"], "accepted");
     assert_eq!(report["proof_attempt"]["status"], "blocked");
     assert!(
@@ -471,17 +542,47 @@ fn safety_proofs_distinguish_partial_leaves_from_total_programs() {
             .contains("f calls g")
     );
 
-    link("riscv64", &total);
-    let report = prove("riscv64", true, 0);
-    evidence(&report, "answer", "total", "prog_meets", "Meets code");
+    oracle.link(&total);
+    let report = oracle.prove(true, 0);
+    assert_eq!(report["proof_attempt"]["status"], "proved");
+    safety_evidence(&report, "answer", "total", "prog_meets", "Meets code");
+}
 
-    let arm = returning
-        .replace("a0", "x0")
-        .replace("addi x0, zero, 7", "mov x0, #7");
-    link("aarch64", &arm);
-    let report = prove("aarch64", true, 0);
-    evidence(&report, "answer", "partial", "meets_answer", "MeetsFP code");
-    link("aarch64", &arm.replace("partial fn", "fn"));
-    let report = prove("aarch64", false, 0);
-    evidence(&report, "answer", "total", "meets_answer", "Meets code");
+#[test]
+fn safety_oracles_aarch64() {
+    let Some(oracle) = SafetyOracle::new("aarch64", "A64") else {
+        return;
+    };
+    let spin = "#: partial fn spin [n] in x0: int(n) stack 0\n\
+        .text\n.globl spin\n.type spin,@function\nspin:\n\
+        .Lspin: #: inv x0: int\n    b .Lspin\n.size spin, .-spin\n";
+    let returning = "#: partial fn answer [] out x0: int(7) stack 0\n\
+        .text\n.globl answer\n.type answer,@function\nanswer:\n\
+        mov x0, #7\nret\n.size answer, .-answer\n";
+    let invalid = "#: partial fn bad [] in x0: int stack 0\n\
+        .text\n.globl bad\n.type bad,@function\nbad:\n\
+        ldr x0, [x0]\nret\n.size bad, .-bad\n";
+
+    oracle.link(spin);
+    let report = oracle.prove(false, 0);
+    assert_eq!(report["proof_attempt"]["status"], "proved");
+    safety_evidence(&report, "spin", "partial", "meets_spin", "MeetsFP code");
+
+    for bad in [invalid, &returning.replace("mov x0, #7", "mov x0, #8")] {
+        oracle.link(bad);
+        let report = oracle.prove(false, 1);
+        assert_eq!(report["proof_attempt"]["status"], "blocked");
+        assert_eq!(report["functions"][0]["status"], "rejected");
+        assert!(report["functions"][0]["evidence"].is_null());
+    }
+
+    oracle.link(returning);
+    let report = oracle.prove(true, 0);
+    assert_eq!(report["proof_attempt"]["status"], "proved");
+    safety_evidence(&report, "answer", "partial", "meets_answer", "MeetsFP code");
+
+    oracle.link(&returning.replace("partial fn", "fn"));
+    let report = oracle.prove(false, 0);
+    assert_eq!(report["proof_attempt"]["status"], "proved");
+    safety_evidence(&report, "answer", "total", "meets_answer", "Meets code");
 }
