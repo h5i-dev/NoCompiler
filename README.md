@@ -123,10 +123,6 @@ NoCompiler minimizes the trusted computing base (TCB) by proving the soundness o
 
 ## 4. Citation
 
-Hideaki Takahashi. 2026. *Not Only Compilers, But Also LLMs: Typed RISC-V Assembly with Memory Safety Proved in Lean 4*. Preprint. https://nocompiler.dev/paper/nocompiler-memory-paper.pdf
-
-Hideaki Takahashi. 2026. *Not Only Compilers, But Also LLMs: Optimizing Machine Code Beyond -O3, with Equivalence Proved in Lean 4*. Preprint. https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf
-
 <details>
 <summary>BibTeX</summary>
 	
@@ -149,6 +145,10 @@ Hideaki Takahashi. 2026. *Not Only Compilers, But Also LLMs: Optimizing Machine 
 ```
 
 </details>
+
+Hideaki Takahashi. 2026. *Not Only Compilers, But Also LLMs: Typed RISC-V Assembly with Memory Safety Proved in Lean 4*. Preprint. https://nocompiler.dev/paper/nocompiler-memory-paper.pdf
+
+Hideaki Takahashi. 2026. *Not Only Compilers, But Also LLMs: Optimizing Machine Code Beyond -O3, with Equivalence Proved in Lean 4*. Preprint. https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf
 
 ## 5. License
 
