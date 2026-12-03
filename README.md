@@ -118,7 +118,6 @@ NoCompiler minimizes the trusted computing base (TCB) by proving the soundness o
 
 - **Trusted:** The Lean kernel, formal machine semantics, contract semantics, and user-assumed contracts.
 - **Not trusted:** Compilers, assemblers, annotation generators, tactics, and proof authors.
-- **Rust checker:** Verification without Lean proofs additionally requires trusting the Rust checker.
 - **RISC-V semantics:** Tested against LLVM, QEMU, and Sail, but not formally proved equivalent to Sail.
 - **AArch64 semantics:** Based on [Google DeepMind's formal AArch64 model](https://github.com/google-deepmind/code-verification).
 
