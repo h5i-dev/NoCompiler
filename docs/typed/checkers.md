@@ -3,8 +3,8 @@
 The **Rust checker** (`crates/nocompiler-typed`) reads assembly, infers the state type at
 every instruction and exports it. The **Lean checker** (`lean/NoCompiler/Typed/Check.lean`)
 re-checks the decoded words of the linked image against that export and is proved sound.
-A function the Rust checker accepts is `checked` in the ledger, which trusts the Rust checker
-(decisions.md I2); it is `proved` only when the Lean theorem holds with the standard axioms.
+A function the Rust checker accepts is `checked` in the ledger, which trusts the Rust checker;
+it is `proved` only when the Lean theorem holds with the standard axioms.
 
 ## The Rust checker
 
@@ -12,7 +12,7 @@ A function the Rust checker accepts is `checked` in the ledger, which trusts the
 FILE.s ──asm.rs──▶ functions, labels, annotations, data symbols
         ──sig.rs──▶ signatures with numbered variables
         ──check.rs─▶ per safe function: structure (S1–S5), one pass of the typing rules
-        ──object.rs▶ (optional) the assembled object's words and data = what was checked (I15)
+        ──object.rs▶ (optional) the assembled object's words and data = what was checked
         ──ledger.rs / export.rs ▶ JSON ledger; Lean/JSON export for the Lean checker
 
 nocompiler-typed check FILE.s [--target riscv64|aarch64] [--object FILE.o] [--ledger L.json]
@@ -21,42 +21,40 @@ nocompiler-typed check FILE.s [--target riscv64|aarch64] [--object FILE.o] [--le
 nocompiler-typed link A.s B.s … [--image L.elf --prove [--export-lean X.lean] [--lean-dir D]]
 ```
 
-`check` exits 0 iff every safe function passes; `link` checks a whole program (I34). The pass
+`check` exits 0 iff every safe function passes; `link` checks a whole program. The pass
 (check.rs):
 
 - **Structure.** S1: the instruction set is what `isa.rs` (a copy of `Isa.lean`'s) parses; the
   only indirect jump is `jalr zero, 0(ra)`; branches stay in the function; calls go to
-  functions with signatures. Loops (I36): back edges go to `inv` labels, the CFG is reducible,
+  functions with signatures. Loops: back edges go to `inv` labels, the CFG is reducible,
   and a loop-contiguous order τ is checked and exported (`--loops interval`: nested address
   intervals instead). S3: `sp` moves only by the declared frame size. S4: `frame` clauses are
   checked with the signature. S5: no call cycle among safe functions.
 - **State type** (D6): each register has an index expression (a fresh variable for `int`);
-  facts Ψ; slots Φ; capabilities with identities (I12), guards and fields; frame depth.
+  facts Ψ; slots Φ; capabilities with identities, guards and fields; frame depth.
   Capability validity facts (D2: `0 ≤ b`, `0 ≤ n`, `b + n ≤ 2^64`, field positions) are added
   to every query.
-- **Order.** Points are visited in τ. A point's type is the join of its forward in-edges
-  (I16), or, at an `inv`/`join` label, the annotation, against which every in-edge is checked
+- **Order.** Points are visited in τ. A point's type is the join of its forward in-edges,
+  or, at an `inv`/`join` label, the annotation, against which every in-edge is checked
   (D7, `subtype`). Back edges are checked against the head with the edge's instantiation θ
-  and the measure. Loop-head fields and slots the body breaks are dropped by re-running (I13).
+  and the measure. Loop-head fields and slots the body breaks are dropped by re-running.
 - **Queries.** Every side condition is `Ψ ⊢ goal`, decided by `presburger.rs` (lazy DNF and
   the Omega test over checked `i128`; overflow or budget exhaustion means "not proved").
   Syntactically equal expressions skip the solver.
 
-### Rules and proof lemmas
+### Rules and their soundness proofs
 
-Sections refer to `docs/Tab 1.md`, lemmas to `docs/健全性の証明.md`.
-
-| rule (check.rs) | note section | proof | Lean |
-| --- | --- | --- | --- |
-| arithmetic, `urep`/`srep`, I23, I29, I35 | 算術 | Lemma 1, 2 | `Fn.arith_sound`, `Sound/ArithExt.lean` |
-| branches, contradictory edges dropped (I24) | 分岐 | Lemma 3 | `Fn.branch_sound` |
-| `find_cap`, `load`, `store`, fields, I20 | メモリ | Lemma 5, 6 | `Fn.load_sound`, `Fn.store_sound` |
-| `frame_move`, slots | フレームの能力 | Lemma 7 | `Sound/Frame.lean` |
-| `apply_call`, `match_caps`, `check_rw_disjoint`, exit fields, give/take | 呼出し | Lemma 8 | `Sound/Call.lean` |
-| `ecall` with `syscall_sig` (I17, I31) | システムコール | Lemma 9 | `Sound/Ecall.lean` |
-| `ret`, `tail_call` | 戻り, 末尾呼出し | Lemma 10 | `Fn.retOk_sound`, `Fn.tail_step` |
-| `subtype` (D7), `build_point`, `back_edge`, measures | 合流とループ | Lemma 4, Theorem C | `Inv.sub`, `Sound/Rank.lean` |
-| static data: implicit `ro` capabilities, `auipc`/`%pcrel_lo` (I30) | 静的データ | S6 | linked image, `Fn.pinned` |
+| Rule (check.rs) | Lean soundness |
+| --- | --- |
+| arithmetic, `urep`/`srep`, bit operations | `Fn.arith_sound`, `Sound/ArithExt.lean` |
+| branches, contradictory edges dropped | `Fn.branch_sound` |
+| `find_cap`, `load`, `store`, fields | `Fn.load_sound`, `Fn.store_sound` |
+| `frame_move`, slots | `Sound/Frame.lean` |
+| `apply_call`, `match_caps`, `check_rw_disjoint`, exit fields, give/take | `Sound/Call.lean` |
+| `ecall` with `syscall_sig` | `Sound/Ecall.lean` |
+| `ret`, `tail_call` | `Fn.retOk_sound`, `Fn.tail_step` |
+| `subtype` (D7), `build_point`, `back_edge`, measures | `Inv.sub`, `Sound/Rank.lean` |
+| static data: implicit `ro` capabilities, `auipc`/`%pcrel_lo` | linked image, `Fn.pinned` |
 
 After a call both checkers keep a held field proved disjoint from every write loan, and
 install the field maps of unconditional borrow postconditions at a constant nonnegative
@@ -85,7 +83,7 @@ signature, so does every function in `fs`. `Prog.check_sound_closed` is the case
 stays in the function, never faults, accesses only the signature's capabilities and its stack
 (byte by byte), terminates, and returns with sp, gp, tp, s0–s11 and ra as on entry, the `out`
 registers and exit constraint established, and the borrowed capabilities back with their exit
-fields. `partial` functions (I19) get `MeetsP` (`SemPartial.lean`) from `Fn.check_soundP`;
+fields. `partial` functions get `MeetsP` (`SemPartial.lean`) from `Fn.check_soundP`;
 theorem D admits total functions only. `VerifiedImg.hw` (`Adequacy.lean`) carries `Meets` to
 the machine when the image is loaded and writable memory does not overlap the code.
 
@@ -106,23 +104,23 @@ The Lean checker accepts the following and rejects everything else.
 
 - **Frames** (Lemma 7): prologue `addi sp, sp, -F`, address-taken ranges as `rw`
   capabilities, 8-byte save slots, epilogue.
-- **Calls** (Lemma 8): `jal ra, f`; `call f` = `auipc` + `jalr ra` (I21; `auipc` has its exact
+- **Calls** (Lemma 8): `jal ra, f`; `call f` = `auipc` + `jalr ra` (`auipc` has its exact
   value in the image); `tail f` at depth 0 with the entry's `ra`; other `jalr` calls whose
   target is provably one of the callee table's (`Fn.callReg_step`). Callee `borrow`/`take`
   clauses are lent from held capabilities (`take` removes them); clause fields must match
-  held ones (`Fn.fieldsLent`, I33.1). Each own `give` must be covered at return by a distinct
+  held ones (`Fn.fieldsLent`). Each own `give` must be covered at return by a distinct
   held exclusive capability.
 - **Syscalls** (Lemma 9, `Ecall.lean`): `a7` a known constant; `exit`/`exit_group` end the run;
   `write`/`read` need a held capability covering the buffer (`rw` for `read`); `a0` is fresh,
-  related as in `Env.lean` (I31).
-- **Static data** (I30, I32): on the linked image, each data symbol is a `borrow` clause with
+  related as in `Env.lean`.
+- **Static data**: on the linked image, each data symbol is a `borrow` clause with
   `ℓ_sym = address` in the entry constraint; calls instantiate it from that equation.
-- **Arithmetic** (I23, I29, I35): comparisons, min/max, `.uw` forms, division and remainder by
+- **Arithmetic**: comparisons, min/max, `.uw` forms, division and remainder by
   constants and positive divisors, shifts, masks, single bits, disjoint `or`/`xor`, 0/1 bit
   tables, bit counts; xor then mask gives `x = 0 ⇔ 2^k ∣ a − b` (`Fn.xorZeroFact`).
 - **Tokens:** borrowed unguarded, returned at depth 0, lent to a callee clause naming them,
   given by a callee only under a fresh name (`Fn.tokHeldOk`).
-- **Heap** (I38): a `heap` capability is a live unit of the `Heap` token, lent only whole
+- **Heap**: a `heap` capability is a live unit of the `Heap` token, lent only whole
   (`Fn.callHeldOk`); other heap blocks survive a call (`Fn.unitFrame_call`).
 - **Edges to untyped points** are accepted only when the source facts entail `ff`.
 
@@ -131,15 +129,15 @@ The Lean checker accepts the following and rejects everything else.
 `check FILE.s --export-lean X.lean` writes module `NoCompiler.Typed.Export.<stem>`;
 `--export-json X.json` writes the same content plus slots, frames and queries
 (`format: "nocompiler-typed export v0"`, large integers as strings). Everything except the
-code image is a hint the Lean checker re-checks. Variables are numbers (I11), numbered
+code image is a hint the Lean checker re-checks. Variables are numbers, numbered
 canonically: a signature's parameters first, then its `out` variables, then the function's
 other variables, so the same signature text gives the same `Sig` in every file.
 
 - `sig_<name> : Sig` for every signature (safe, unsafe, extern). `pre`/`post` are clause
-  conjunctions; `borrow[i].outFields` are the exit fields (I6). Each signature also carries the
+  conjunctions; `borrow[i].outFields` are the exit fields. Each signature also carries the
   data symbols its function uses: address variable ℓ_sym with range and alignment facts, and
   a `borrow ℓ_sym ↦ bytes[size] ro` clause per read-only symbol. Writable symbols are lent
-  explicitly (`@sym`, I32). Partial signatures have `isPartial := true`.
+  explicitly (`@sym`). Partial signatures have `isPartial := true`.
 - `ty_<fn>_<w> : STy` per reached word: registers, facts Ψ (capability validity facts
   omitted), capabilities with identity and `origin`, `slots`, `depth`.
 - `fn_<name> : Fn` for every safe function the Rust checker accepted: `entry`, `size` (words),

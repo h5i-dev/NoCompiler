@@ -39,14 +39,14 @@ signatures.
 | Lean 4 kernel | as above | as above |
 | Decoding and semantics | `lean/Arm64/Trusted/ISA/*.lean`: six files of google-deepmind/code-verification, vendored unmodified (`scripts/arm64/check-vendor.sh`) | Upstream's decode/encode proof and differential tests against LLVM, Unicorn and Sail (not re-run here). |
 | The extension layer (dot product) | `lean/NoCompiler/A64/Ext/` | By reading against the Arm ARM; tested against QEMU and LLVM ([a64-extensions.md](a64-extensions.md)). |
-| The step relation | `lean/NoCompiler/A64/Machine.lean` (`Step`, `InstrOk`, `access`, `Step.ext`) | By reading: the instruction comes from the image, its accesses lie in the permission, only listed instructions step, a faulting step is not a step. SIMD/FP data processing is `pure` (lemmas `*_mem` in `Sound/SimdStep.lean`). Rationale: decisions A64-3, A64-17. |
+| The step relation | `lean/NoCompiler/A64/Machine.lean` (`Step`, `InstrOk`, `access`, `Step.ext`) | By reading: the instruction comes from the image, its accesses lie in the permission, only listed instructions step, a faulting step is not a step. SIMD/FP data processing is `pure` (lemmas `*_mem` in `Sound/SimdStep.lean`). |
 | The machine of the adequacy theorems | `lean/NoCompiler/A64/Adequacy.lean` (`HwStepUp`, `HwStep`, `Code.LoadedA`) | `HwStepUp` is upstream's `Arm64.Step` without hooks; `scripts/arm64/upstream-step/check.sh` proves them equal against a pinned upstream. |
 | Result definitions | `Core/Reach.lean`, `A64/Spec.lean`, `A64/Sem.lean`, `Lib.Ok` | By reading. |
 | External callees meet their signatures | `hE : Lib.Ok code T ext` | An assumption. Each domain is the callee's ELF symbol range; no theorem is written for a caller of an external with unknown size. |
 | The meaning of a signature | `A64/Sem.lean` with `Typed/Lang.lean`, `Typed/Sem.lean` | By reading. |
 | Memory is mapped with the needed permission | `Mapped` | Assumption about the loader and caller. |
 | Nothing writable lies in the code image (W^X) | `Protected` | Assumption about the loader and caller. |
-| The system-call model | `A64/Env.lean`, `Step.svc` | By reading against the Linux AArch64 ABI ([environment.md](environment.md)); the adequacy theorems assume the kernel keeps to it (`HandlerOk`). Decision A64-24. |
+| The system-call model | `A64/Env.lean`, `Step.svc` | By reading against the Linux AArch64 ABI ([environment.md](environment.md)); the adequacy theorems assume the kernel keeps to it (`HandlerOk`). |
 | The environment | assumed | One thread, no signal handlers, no other writer of held memory, no MMIO. Linux AAPCS64: x16, x17, x18, x30 and the flags are not preserved, so results say nothing about x18 as a platform register. |
 
 The soundness of the AArch64 checker (`A64.Fn.check_sound`) and the adequacy theorems

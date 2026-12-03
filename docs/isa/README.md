@@ -1,8 +1,7 @@
 # The machine model
 
 What every nocompiler guarantee is stated over: RV64IM + Zba + Zbb and AArch64, in
-user mode, with Linux syscalls. The typed-RISC-V design itself is in the
-[design note](../Tab%201.md) and the [soundness proof](../健全性の証明.md).
+user mode, with Linux syscalls.
 
 - [spec.md](spec.md): the step relations, `Reach`/`Exec`, `Spec` and `VerifiedImg`, what
   they say about the hardware, and how a signature's meaning ⟦σ⟧ is a `Spec`.

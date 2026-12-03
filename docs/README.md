@@ -2,10 +2,10 @@
 
 ## Typed RISC-V
 
-- [typed/decisions.md](typed/decisions.md): readings taken where the note is silent, as
-  implemented.
-- [typed/trials.md](typed/trials.md): the trial on musl functions as compiled, with
-  its verdicts fixed in advance.
+- [typed/README.md](typed/README.md): commands, syntax, checkers, equivalence and
+  frontend.
+- [tests/typed/corpus/](../tests/typed/corpus/README.md): the shared corpus, including musl as
+  compiled.
 - [ROADMAP.md](ROADMAP.md): the order of work.
 
 ## The machine model

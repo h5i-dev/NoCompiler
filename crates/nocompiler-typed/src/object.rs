@@ -1,4 +1,4 @@
-//! Text versus object (decision I15): the words in the assembled ELF relocatable object
+//! Text versus object: the words in the assembled ELF relocatable object
 //! must be the encodings of the instructions the checker read, so what is checked is what
 //! runs. Calls to symbols are matched against the object's relocations.
 

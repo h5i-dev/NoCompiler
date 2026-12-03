@@ -44,7 +44,7 @@ the vDSO.
 
 An `ecall`/`svc` is checked like a call against one signature per number: the number register
 must be a known constant 63, 64, 93 or 94; `write` borrows its buffer `ro` and `read` `rw`; the
-result is an error or a count as above; `exit` does not return (decisions I17, I31, A64-24).
+result is an error or a count as above; `exit` does not return.
 
 ## AArch64 specifics
 
