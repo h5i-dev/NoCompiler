@@ -108,8 +108,6 @@ nocompiler analyze diff /bin/true /bin/false
 
 <p align="center"><img src="media/bench-memory-safety.gif" alt="musl 1.2.5 functions accepted by the Rust checker and checked in Lean on linked code: RV64 23 of 29, AArch64 20 of 29." width="800"></p>
 
-The counts use one pinned build per architecture and exclude the external `malloc` and `free` contracts. The RV64 run also checked 5 additional compiler variants in Lean, for 28 accepted cases in total. [RV64 results](https://github.com/h5i-dev/NoCompiler/blob/9453a6be/docs/typed/musl-trial.md) · [AArch64 results](https://github.com/h5i-dev/NoCompiler/blob/e224a683/docs/typed/musl-trial-a64.md)
-
 **Machine-Code Equivalence & AI-Driven Optimization:** AI agents can optimize machine code beyond `-O3`, cutting estimated cycles by up to 62%, and NoCompiler formally proves each rewrite equivalent to the original.
 
 <p align="center"><img src="media/bench-equivalence.gif" alt="Estimated cycles relative to Clang 15 -O3 for six functions; AI-generated rewrites are up to 62% faster and proved equivalent in Lean 4" width="800"></p>
