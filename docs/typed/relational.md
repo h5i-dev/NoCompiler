@@ -290,9 +290,46 @@ AArch64 lemmas include memory frames for the supported arithmetic and
 branch families in `hasMemoryFrame` and memory, GPR and SP frames for dot-product
 extensions. SVC and ECALL require their dedicated environment-step proofs.
 
+The export includes `path` for the ordered instructions in the range.
+Fill the named `PathConditions` fields using the boundary states. Field names
+include the ELF PC, so Lean identifies the instruction when a fetch, permission
+or execution condition remains open. The final state is exact and can supply
+the next path's entry contract or a `reach_of_call` continuation. A branch
+within the range must reach the next listed instruction for this path to apply.
+Use separate paths and the branch or call composition rules for other edges.
+
+RV64 ranges with halfword-aligned entry, compressed instructions, or FLD/FSD
+encodings automatically use the mixed-width export. The generated lemmas use the byte-addressed
+`NoCompiler.Rel.RV64Mixed` model. It checks load/store permission and alignment,
+uses PC+2 for compressed links, and treats double-register transfers as exact
+64-bit moves. `ordinaryStep` transports ordinary integer step proofs into that
+model. The typed checker and its original RV64 semantics still use the
+fixed-width profile. The mixed model covers a subset of RV64C and double-register
+transfers. Floating-point arithmetic and environment steps are outside this model.
+
 `NoCompiler.Rel.reach_of_call` and `NoCompiler.A64.Rel.reach_of_call` join
 the actual control transfer, a callee checked under a delegated subset of the
 caller's permissions, and the continuation. The caller chooses the entry
-and return contracts. `Core.Reach.branch` dispatches to two continuations
+and return contracts. `NoCompiler.A64.Rel.CallEntry` checks concrete target
+and argument values, alignment and the callee's stack and buffer permissions.
+For a PLT call, the transfer proof must establish the actual target via the
+resolved GOT load before the entry contract applies.
+All three compose through one internal interface, `NoCompiler.Core.CallTarget`
+(`Core/CallProof.lean`). Each ISA supplies a thin adapter (`Rel.rv64Target`,
+`Rel.RV64Mixed.rv64MixedTarget`, `A64.Rel.a64Target`) with its step relation, PC, link
+register, stack alignment and link alignment (4 bytes for RV64 and AArch64, 2 for the
+mixed-width profile). `Core.CallContract` records the target, return address, callee
+domain, argument registers, callee frame size and delegated loans; `check` decides them at
+the entry state reached by the actual transfer. `checkedCallReturn` (per ISA as
+`checkedCallReturn`) runs the callee proof under the loans alone, requires it to leave the
+callee at the checked return address, and passes the entry state, its contract and the
+callee's entry/exit relation to the caller continuation. `checkedCall`/`checkedCallWith`
+leave the exit point to the callee's postcondition. `safe image-proof` also exports the
+range as `domain`. `lean/RelTests/KeywordStateShiftCall.lean` and
+`lean/RelTests/SpeechReshapeCall.lean` apply the interface to one measured call in the
+Keyword AArch64 and Micro Speech RV64 ELFs; their headers list the remaining entry
+hypotheses. `lean/RelTests/CallProofNegative.lean` rejects wrong targets, missing
+permissions and wrong returns.
+`Core.Reach.branch` dispatches to two continuations
 with separate entry conditions. `lean/RelTests/ImageCall.lean` exercises a
 decoded RV64 call and return with a separate callee code domain.
