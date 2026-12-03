@@ -525,11 +525,12 @@ impl Args {
                 ),
                 None => (spec.clone(), vec![]),
             };
-            let rows: Vec<Map<String, Value>> = match lean_runtime::workspace("kernelcheck-", None) {
+            let rows: Vec<Map<String, Value>> = match lean_runtime::workspace("kernelcheck-", None)
+            {
                 Err(e) => vec![{
                     let mut m = Map::new();
                     m.insert("function".into(), json!("*"));
-                    m.insert("result".into(), json!(e));
+                    m.insert("result".into(), json!(e.to_string()));
                     m
                 }],
                 Ok(_) if let Err(e) = std::fs::read_to_string(&src) => vec![Map::from_iter([
