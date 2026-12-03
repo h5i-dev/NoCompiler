@@ -483,3 +483,69 @@ fn missing_symbol_is_bad_input() {
         text(&out)
     );
 }
+
+/// Thumb-2 ranges of the committed Cortex-M4/M7 ELFs (`fixtures/armv7em`): mixed 16/32-bit
+/// instructions split as the Lean fetch splits them, and refused ranges.
+#[test]
+fn image_proof_exports_armv7em_thumb_ranges() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/armv7em");
+    for cpu in ["cortex-m4", "cortex-m7"] {
+        let elf = dir.join(format!("kernels-{cpu}.elf"));
+        let elf = elf.to_str().unwrap();
+        // copy_pair: ldrd (32), strd (32), bx lr (16).
+        let out = nc(&[
+            "safe",
+            "image-proof",
+            elf,
+            "--start",
+            "0x800000c",
+            "--end",
+            "0x8000016",
+            "--namespace",
+            "CopyPair",
+        ]);
+        assert!(out.status.success(), "{}", text(&out));
+        let module = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            module.contains(&format!("cpu {cpu}, arch armv7e-m")),
+            "{module}"
+        );
+        assert!(
+            module.contains("def raw_0 : RawInstr := .wide hw_0 hw_1"),
+            "{module}"
+        );
+        assert!(
+            module.contains("def raw_1 : RawInstr := .wide hw_2 hw_3"),
+            "{module}"
+        );
+        assert!(
+            module.contains("def raw_2 : RawInstr := .narrow hw_4"),
+            "{module}"
+        );
+        assert!(module.contains("theorem step_2 "), "{module}");
+        assert!(!module.contains("step_3"), "{module}");
+        for (start, end, why) in [
+            ("0x800000d", "0x8000016", "odd start (Thumb bit set)"),
+            ("0x800000c", "0x800000e", "32-bit ldrd cut by the range end"),
+            ("0x800000c", "0x800000c", "empty range"),
+            (
+                "0x7fffffe",
+                "0x8000002",
+                "range outside the executable section",
+            ),
+        ] {
+            let out = nc(&[
+                "safe",
+                "image-proof",
+                elf,
+                "--start",
+                start,
+                "--end",
+                end,
+                "--namespace",
+                "Bad",
+            ]);
+            assert_eq!(out.status.code(), Some(3), "{why}: {}", text(&out));
+        }
+    }
+}

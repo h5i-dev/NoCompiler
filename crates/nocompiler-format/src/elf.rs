@@ -429,7 +429,11 @@ fn arm_cpu_arch_name(code: u8) -> &'static str {
 /// blocks, of which tag 1 holds the file attributes: pairs of ULEB128 tag and
 /// value. Everything here is bounds-checked and anything unexpected gives
 /// `None` rather than a guess.
-fn arm_attributes(r: &Reader<'_>, shdrs: &[SecHdr], names: Option<&Reader<'_>>) -> Option<ArmAttrs> {
+fn arm_attributes(
+    r: &Reader<'_>,
+    shdrs: &[SecHdr],
+    names: Option<&Reader<'_>>,
+) -> Option<ArmAttrs> {
     const SHT_ARM_ATTRIBUTES: u32 = 0x7000_0003;
     let sh = shdrs.iter().find(|s| {
         s.kind == SHT_ARM_ATTRIBUTES

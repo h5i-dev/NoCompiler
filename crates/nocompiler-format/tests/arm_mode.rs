@@ -98,7 +98,11 @@ fn cortex_m4_and_m7_elf_attributes_and_thumb_bits() {
     let src_int = tmp.join("int.c");
     std::fs::write(&src_int, "int add1(int x) { return x + 1; }\n").unwrap();
     let src_fp = tmp.join("fp.c");
-    std::fs::write(&src_fp, "float fp_add(float a, float b) { return a + b; }\n").unwrap();
+    std::fs::write(
+        &src_fp,
+        "float fp_add(float a, float b) { return a + b; }\n",
+    )
+    .unwrap();
 
     for cpu in ["cortex-m4", "cortex-m7"] {
         let obj_path = tmp.join(format!("{cpu}.o"));
@@ -131,13 +135,31 @@ fn cortex_m4_and_m7_elf_attributes_and_thumb_bits() {
         let data = std::fs::read(&elf_path).unwrap();
         let obj = nocompiler_format::load(&data, &LoadOptions::default()).unwrap();
         assert_eq!(obj.arch, Arch::Thumb);
-        assert_eq!(obj.metadata.get("arm.mode").map(String::as_str), Some("thumb"));
-        assert_eq!(obj.metadata.get("arm.profile").map(String::as_str), Some("M"));
-        assert_eq!(obj.metadata.get("arm.cpu_arch").map(String::as_str), Some("armv7e-m"));
+        assert_eq!(
+            obj.metadata.get("arm.mode").map(String::as_str),
+            Some("thumb")
+        );
+        assert_eq!(
+            obj.metadata.get("arm.profile").map(String::as_str),
+            Some("M")
+        );
+        assert_eq!(
+            obj.metadata.get("arm.cpu_arch").map(String::as_str),
+            Some("armv7e-m")
+        );
         assert_eq!(obj.metadata.get("arm.cpu").map(String::as_str), Some(cpu));
-        assert_eq!(obj.metadata.get("arm.thumb_isa").map(String::as_str), Some("2"));
-        assert_eq!(obj.metadata.get("arm.arm_isa").map(String::as_str), Some("0"));
-        assert_eq!(obj.metadata.get("arm.float_abi").map(String::as_str), Some("soft"));
+        assert_eq!(
+            obj.metadata.get("arm.thumb_isa").map(String::as_str),
+            Some("2")
+        );
+        assert_eq!(
+            obj.metadata.get("arm.arm_isa").map(String::as_str),
+            Some("0")
+        );
+        assert_eq!(
+            obj.metadata.get("arm.float_abi").map(String::as_str),
+            Some("soft")
+        );
         assert_eq!(obj.metadata.get("arm.fp_arch"), None);
         assert_eq!(obj.entry.unwrap().get() & 1, 0);
         let add1 = obj.symbols.iter().find(|s| s.name == "add1").unwrap();
@@ -173,8 +195,11 @@ fn cortex_m4_and_m7_elf_attributes_and_thumb_bits() {
     assert!(st.success());
     let data = std::fs::read(&elf_fp).unwrap();
     let obj = nocompiler_format::load(&data, &LoadOptions::default()).unwrap();
-    assert_eq!(obj.metadata.get("arm.float_abi").map(String::as_str), Some("hard"));
-    assert!(obj.metadata.get("arm.fp_arch").is_some());
+    assert_eq!(
+        obj.metadata.get("arm.float_abi").map(String::as_str),
+        Some("hard")
+    );
+    assert!(obj.metadata.contains_key("arm.fp_arch"));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

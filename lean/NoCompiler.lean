@@ -102,3 +102,5 @@ import NoCompiler.Armv7em.Spec
 import NoCompiler.Armv7em.Sem
 import NoCompiler.Armv7em.Adequacy
 import NoCompiler.Armv7em.ImageStep
+import NoCompiler.Armv7em.Check
+import NoCompiler.Armv7em.CallProof
