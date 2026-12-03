@@ -1004,25 +1004,27 @@ impl<'a> FnCheck<'a> {
                         format!("branch to '{s}', which is not a label of this function"),
                     );
                 }
-                Instr::Auipc { .. } => {
-                    match &pi.reloc {
-                        Some(Reloc::LinkedAuipc(_)) => {}
-                        Some(Reloc::PcrelHi(sym)) if self.ck.sym_vars.contains_key(sym) => {}
-                        Some(Reloc::PcrelHi(sym)) if self.ck.unusable_data.contains_key(sym) => {
-                            let why = self.ck.unusable_data[sym].clone();
-                            return self.err(
-                                Rule::StaticData,
-                                format!("{why}: the linker may change it"),
-                            );
-                        }
-                        Some(Reloc::PcrelHi(sym)) => {
-                            return self.err(Rule::StaticData, format!("auipc to '{sym}', which is not a data symbol of this file"));
-                        }
-                        _ => {
-                            return self.err(Rule::StaticData, "auipc without %pcrel_hi(symbol): pc-relative values are not typed");
-                        }
+                Instr::Auipc { .. } => match &pi.reloc {
+                    Some(Reloc::LinkedAuipc(_)) => {}
+                    Some(Reloc::PcrelHi(sym)) if self.ck.sym_vars.contains_key(sym) => {}
+                    Some(Reloc::PcrelHi(sym)) if self.ck.unusable_data.contains_key(sym) => {
+                        let why = self.ck.unusable_data[sym].clone();
+                        return self
+                            .err(Rule::StaticData, format!("{why}: the linker may change it"));
                     }
-                }
+                    Some(Reloc::PcrelHi(sym)) => {
+                        return self.err(
+                            Rule::StaticData,
+                            format!("auipc to '{sym}', which is not a data symbol of this file"),
+                        );
+                    }
+                    _ => {
+                        return self.err(
+                            Rule::StaticData,
+                            "auipc without %pcrel_hi(symbol): pc-relative values are not typed",
+                        );
+                    }
+                },
                 i if pi.reloc.is_some() => match pi.reloc.as_ref().unwrap() {
                     Reloc::PcrelLo(label)
                         if matches!(
@@ -2627,7 +2629,9 @@ impl<'a> FnCheck<'a> {
                 Rule::Profile,
                 "unimp has no step: a safe function may not reach it",
             ),
-            Instr::Auipc { .. } => self.err(Rule::StaticData, "auipc: static data is not supported"),
+            Instr::Auipc { .. } => {
+                self.err(Rule::StaticData, "auipc: static data is not supported")
+            }
             #[allow(unreachable_patterns)]
             _ => {
                 let _ = me;
