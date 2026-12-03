@@ -383,7 +383,10 @@ mod tests {
         fs::create_dir(first.path().join("target")).unwrap();
         fs::write(first.path().join("Proof.lean"), "edited proof").unwrap();
         let first = publish(first, root).unwrap();
-        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), first);
+        assert_eq!(
+            fs::canonicalize(root.join(CURRENT)).unwrap(),
+            first.canonicalize().unwrap()
+        );
         assert!(root.join("current/target").is_dir());
 
         let failed = make_run();
@@ -397,7 +400,10 @@ mod tests {
         let next = make_run();
         fs::write(next.path().join("report.json"), "second").unwrap();
         let next = publish(next, root).unwrap();
-        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), next);
+        assert_eq!(
+            fs::canonicalize(root.join(CURRENT)).unwrap(),
+            next.canonicalize().unwrap()
+        );
         assert_eq!(
             fs::read_to_string(root.join("current/report.json")).unwrap(),
             "second"
@@ -456,9 +462,15 @@ mod tests {
         use std::os::unix::process::ExitStatusExt;
         assert_eq!(child.wait().unwrap().signal(), Some(9));
         assert!(root.join("ready").is_file());
-        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), original);
+        assert_eq!(
+            fs::canonicalize(root.join(CURRENT)).unwrap(),
+            original.canonicalize().unwrap()
+        );
         let next = publish(stage(root, "next"), root).unwrap();
-        assert_eq!(fs::canonicalize(root.join(CURRENT)).unwrap(), next);
+        assert_eq!(
+            fs::canonicalize(root.join(CURRENT)).unwrap(),
+            next.canonicalize().unwrap()
+        );
     }
 
     #[test]
