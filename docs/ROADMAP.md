@@ -42,7 +42,7 @@ programs with their expected verdicts, which every checker must agree on.
 **Trial set (agent V)**
 - musl 1.2.5 functions as compiled, with signatures and loop annotations added. No hand
   edits to the instructions.
-- Verdicts predicted before annotating ([typed/musl-trial.md](typed/musl-trial.md)), then
+- Verdicts predicted before annotating ([typed/trials.md](typed/trials.md)), then
   run through both checkers.
 - Results recorded against the predictions, including failures.
 

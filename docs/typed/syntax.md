@@ -1,9 +1,7 @@
-# Typed assembly (RISC-V, AArch64): concrete syntax (v0)
+# Typed assembly syntax (RISC-V, AArch64)
 
-This is the syntax `nocompiler-typed` (crates/nocompiler-typed) parses. It is the note's
-provisional syntax (`docs/Tab 1.md`) made concrete; where this file and the note differ,
-this file is what the checker reads. Changes are announced in
-`nc-briefs/typed/STATUS-U.md` and recorded at the end of this file.
+The syntax `nocompiler-typed` parses. Where this file and the design note (`docs/Tab 1.md`)
+differ, this file is what the checker reads.
 
 ## Targets
 
@@ -11,7 +9,9 @@ The annotation grammar below is the same for RISC-V and AArch64; only register n
 instructions differ. `nocompiler safe check|prove` picks the target from `--target
 riscv64|aarch64`, else from the ELF header of `--image`, else from the file's mnemonics.
 
-AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md, A64-1 to A64-22):
+### AArch64
+
+Decisions: [decisions.md](decisions.md), A64-1 to A64-24.
 
 - Comments are `//` and lines that start with `#`; annotations start with `#:` as on RISC-V
   (an A64 immediate is `#8`, never `#:`). Assemble with `clang --target=aarch64-unknown-elf -c`; link with `ld.lld --no-relax` (ld.lld otherwise
@@ -51,7 +51,7 @@ AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md
   `ldpsw`) whose 2·8 or 2·4 bytes lie inside one held capability (`rw` for `stp`). Each word is
   an access of its width; `ldp` gives each register an unknown value below 2^64 or 2^32. Pairs of
   w registers through the stack are not followed (`stack-shape`).
-- Frames (audit A-7): `add`/`sub sp, sp, #imm`, accesses through `sp` (sp must be known 16-byte
+- Frames: `add`/`sub sp, sp, #imm`, accesses through `sp` (sp must be known 16-byte
   aligned) or any register into the stack `[sp₀ − stack, sp₀)` (`stack K` of the signature), and
   `stp`/`ldp` of x registers there (offset, pre-, post-index). An 8-byte store at a known stack
   offset becomes a slot whose value a later 8-byte load or `ldp` gets back (saved registers,
@@ -59,7 +59,7 @@ AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md
   known (it reloads saved registers). At an `inv`/`join`, registers the annotation does not type
   and the loop does not write keep the values all incoming edges agree on (RISC-V's rule), and so
   do the slots when the loop writes no stack.
-- Calls (audit A-8): `bl sym` and the tail call `b sym` to a function with a signature (checked in
+- Calls: `bl sym` and the tail call `b sym` to a function with a signature (checked in
   the file, or `unsafe`/`extern`, assumed). The arguments, the entry constraint and the borrowed
   and taken ranges are checked as on RISC-V; sp must be 16-byte aligned at a known offset with the
   callee's `stack` inside ours. After the call x19–x29 and sp keep their values, the `out`
@@ -74,11 +74,11 @@ AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md
   the call names (a unit by its base and length; free's length is the held unit's); the taken
   units are gone after it (a later access or a second free is rejected), the given ranges are
   held under their guard (`p ≠ 0 ⇒ …`: usable after `cbz`). A borrowed token must be held at the
-  return. Not yet: a tail call to such a callee (`b free`), giving back a unit that was
+  return. Not supported: a tail call to such a callee (`b free`), giving back a unit that was
   allocated, borrowing a heap unit.
-- Loops (audit A-9): nested or apart intervals; an `inv` sees the variables of the loops it lies
+- Loops: nested or apart intervals; an `inv` sees the variables of the loops it lies
   inside.
-- SIMD/FP data processing (audit A-11): vector registers are not typed. An instruction that
+- SIMD/FP data processing: vector registers are not typed. An instruction that
   writes a general register (`umov`, `fmov w0, s0`, `fcvtzs`) gives it an unknown value.
   Forms upstream's semantics does not model (vector FP arithmetic, for one) are rejected by the
   Lean checker. Compares (`fcmp`, `fccmp`) forget the flags; every other SIMD/FP instruction
@@ -96,11 +96,11 @@ AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md
   (`ldr d8, [sp], #16`, `ldp d9, d8, [sp, #16]`), holds it again. Nothing is annotated: a loop
   head counts the ones its body writes as changed. A return with one changed is rejected
   (`ret-preserved`).
-- Not yet: capabilities with fields across calls, computed jumps (`br`),
+- Rejected: capabilities with fields across calls, computed jumps (`br`),
   `ld1`/`st1` of single lanes and the post-index by a register, `ld2`–`ld4`, vector stores to the
   stack other than d registers, system instructions other than `svc #0`. These are rejected with the rule
   that names them (`profile`, `stack-shape`, `mem-bounds`).
-- System calls (audit A-12): `svc #0` with x8 a known constant, under the Linux AArch64 model
+- System calls: `svc #0` with x8 a known constant, under the Linux AArch64 model
   (read 63, write 64, exit 93, exit_group 94; docs/isa/environment.md). read and write need x1
   and x2 known, `0 ≤ x2 < 2^64` and the buffer `[x1, x1 + x2)` in a held capability (`rw` for
   read); after them x0 is an error −e (1 ≤ e ≤ 4095) or a count 0 ≤ r ≤ min(n, 0x7ffff000), at
@@ -109,7 +109,7 @@ AArch64 (profile of 2026-12; the decisions behind it are docs/typed/decisions.md
   Other numbers are rejected (`syscall`).
 - A file with no instruction (contracts only) can say `#! target aarch64` (or `riscv64`).
 
-## Files
+## Files (RISC-V)
 
 A typed file is ordinary assembly for `clang --target=riscv64 -c` / `llvm-mc`. Annotations are
 assembler comments that start with `#:`, so the same file assembles unchanged (I4).
@@ -202,7 +202,7 @@ Reserved words (cannot be variable names): `in out borrow take give where stack 
 decreases fn unsafe extern inv join with`, and `bytes ro rw heap int u64 i64 u8 slots addr true
 false` in their positions.
 
-## Meaning of the clauses (summary; the note and decisions.md are authoritative)
+## Meaning of the clauses
 
 - `[x, …]`: universal index variables of the signature. Every name used on the entry side
   (`in`, `borrow`, `take`, entry `where`) must be one of them. Names that first appear on the
@@ -229,16 +229,16 @@ false` in their positions.
 - Loops (I36): a *back edge* is a jump to a label that every path from the entry passes
   first (it dominates the jump); its target needs an `inv`. Without back edges the control-flow
   graph must be acyclic. A loop is the head's natural loop; blocks may lie anywhere in the file.
-  (`--loops interval` checks the older rule: backward jumps only to `inv` labels, loops as
-  nested address intervals.) An `inv` on a label that heads no loop acts as a `join`.
+  `--loops interval` instead requires backward jumps to go to `inv` labels and loops to be
+  nested address intervals. An `inv` on a label that heads no loop acts as a `join`.
 - `inv` at a loop head: the types of the registers the loop changes, the head's constraint,
   and the measure (required unless the function is `partial`). Registers the loop writes and
   the annotation omits become `int`; the others keep their values. `[m, …]` are new variables
   of the head, instantiated on each incoming edge from the registers typed with a bare
   `int(m)`, else by solving the register equations, else from a `with` hint.
-- `join` at a forward join point: the same, without a measure (note decision 2: without it,
-  registers whose expressions differ between the incoming edges become `int` and facts not
-  shared by all edges are dropped).
+- `join` at a forward join point: the same, without a measure. Without a `join`, registers
+  whose expressions differ between incoming edges become `int` and facts not shared by all
+  edges are dropped.
 - `with x := e`: instantiation of a callee's (or an `inv`'s) variable at the next instruction
   when it cannot be inferred.
 
@@ -267,13 +267,3 @@ sum:
     ret
 ```
 
-## Changes
-
-- 2026-11-23: first version.
-- 2026-11-23: relocation operands parse (function rejected, `static-data`) instead of a
-  file-level syntax error. A safe `fn` signature without a body in the file is a declaration
-  of a function checked elsewhere (ledger status `declared`), not an error.
-- 2026-11-23: read-only static data (I30): data sections are parsed; constant pools work.
-- 2026-11-23: natural loops are the default (I36); `--loops interval` keeps the old rule.
-- 2026-11-23: `@sym` (a data symbol's address) in expressions; writable data via signatures (I32).
-- 2026-11-29: byte fields `{k: u8(e)}` on read-only capabilities (I43).

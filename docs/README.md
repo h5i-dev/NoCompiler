@@ -4,7 +4,7 @@
 
 - [typed/decisions.md](typed/decisions.md): readings taken where the note is silent, as
   implemented.
-- [typed/musl-trial.md](typed/musl-trial.md): the trial on musl functions as compiled, with
+- [typed/trials.md](typed/trials.md): the trial on musl functions as compiled, with
   its verdicts fixed in advance.
 - [ROADMAP.md](ROADMAP.md): the order of work.
 

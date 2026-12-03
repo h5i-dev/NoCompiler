@@ -2,8 +2,8 @@
 
 Shared by both checkers (TWO-AGENTS.md): the Rust checker (`crates/nocompiler-typed`, test
 `tests/corpus.rs`) runs every `*.s` file here, recursively; the Lean checker is to run the
-same files (through the export, docs/typed/export.md). Both must agree with the expected
-verdicts; a disagreement goes to docs/typed/disagreements.md.
+same files (through the export, docs/typed/checkers.md). Both must agree with the expected
+verdicts; a disagreement goes to docs/typed/checkers.md.
 
 ## Format
 
@@ -63,4 +63,4 @@ reason in the message.
 
 - `note_*.s`: the examples of docs/Tab 1.md.
 - `neg_*.s`: one violation each, by rule.
-- `musl/`: agent V's real-compiler cases (verdicts predicted in docs/typed/musl-trial.md).
+- `musl/`: agent V's real-compiler cases (verdicts predicted in docs/typed/trials.md).

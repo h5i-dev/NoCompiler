@@ -1,6 +1,6 @@
 # Corpus: musl 1.2.5 as compiled (real compiler output)
 
-Cases from the musl trial (agent V, `docs/typed/musl-trial.md`). The programs are
+Cases from the musl trial (agent V, `docs/typed/trials.md`). The programs are
 `examples/musl/<name>.s`: musl functions compiled by `scripts/musl-trial/build.sh` and annotated,
 instructions unchanged (`scripts/musl-trial/verify.sh`, which runs `nocompiler safe verify-text`). They are **not** written to pass: a
 reject is a finding about the rules, not a bug in the case.
