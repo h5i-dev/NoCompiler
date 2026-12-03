@@ -68,10 +68,6 @@ export PATH="$PWD/target/release:$PATH"
 (cd lean && lake build NoCompiler)
 ```
 
-Commands that assemble and link inputs, including `safe prove`, `equiv prove` and `verify`, use
-`clang` and `ld.lld`. See [verification commands and results](docs/typed/cli.md) for target support,
-result formats, and the distinction between checker acceptance and proof success.
-
 ### 1.2. CLI Examples
 
 ```sh
