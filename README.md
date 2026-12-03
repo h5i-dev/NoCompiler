@@ -122,7 +122,12 @@ NoCompiler minimizes the trusted computing base (TCB) by proving the soundness o
 - **AArch64 semantics:** Based on [Google DeepMind's formal AArch64 model](https://github.com/google-deepmind/code-verification).
 
 ## 4. Citation
-	
+
+Our work-in-progress papers cover [memory safety](https://nocompiler.dev/paper/nocompiler-memory-paper.pdf) and [functional equivalence & AI-driven binary optimization](https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf).
+
+<details>
+<summary>BibTeX</summary>
+
 ```bibtex
 @misc{takahashi2026nocompiler_memory,
   title  = {Not Only Compilers, But Also {LLMs}: Typed {RISC-V} Assembly with Memory Safety Proved in {Lean 4}},
@@ -140,6 +145,8 @@ NoCompiler minimizes the trusted computing base (TCB) by proving the soundness o
   note   = {Preprint}
 }
 ```
+
+</details>
 
 ## 5. License
 
