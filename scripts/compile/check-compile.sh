@@ -53,7 +53,7 @@ has "^too_small: REJECTED $out/annotated.s:[0-9]+: \[mem-bounds\]"
 has '^nosuch: not checked \[unsupported\]'
 if grep -q '^prove:' "$tmp/out.txt"; then echo "FAIL: a proof ran without --prove"; exit 1; fi
 err_has "^Artifacts: $out$"
-for file in verified.elf annotated.s report.json contracts.s ledger.json; do test -s "$out/$file"; done
+for file in linked.elf annotated.s report.json contracts.s ledger.json; do test -s "$out/$file"; done
 test ! -e "$out/Proof.lean"
 jq -e '.kernel_proof_requested == false and .frontend == "clang" and
     .functions.last.status == "checked" and (.functions.last | has("failure") | not) and
@@ -62,27 +62,37 @@ jq -e '.kernel_proof_requested == false and .frontend == "clang" and
 grep -E '^(last|too_small):' "$tmp/out.txt" | sed 's/(.*µs)//' > "$tmp/compile-lines.txt"
 
 echo "== the emitted assembly checks again with safe check"
-expect 1 "$nc" safe check "$out/annotated.s" --image "$out/verified.elf"
+expect 1 "$nc" safe check "$out/annotated.s" --image "$out/linked.elf"
 grep -E '^(last|too_small):' "$tmp/out.txt" | sed 's/(.*µs)//' | diff "$tmp/compile-lines.txt" -
 out=$tmp/c-last
 expect 0 "$nc" compile "$tmp/src/t.c" --function last -o "$out"
-expect 0 "$nc" safe check "$out/annotated.s" --image "$out/verified.elf"
+expect 0 "$nc" safe check "$out/annotated.s" --image "$out/linked.elf"
 has '^last: checked'
 expect 0 "$nc" safe check "$out/annotated.s"
 has '^last: checked'
 
-echo "== -o: a directory this command wrote is replaced, any other is refused"
-touch "$out/stale"
-expect 0 "$nc" compile "$tmp/src/t.c" --function last --artifacts "$out"
-test ! -e "$out/stale" && test -s "$out/report.json"
+echo "== -o: preserve reviewed contracts and the previous result on build failure"
+cp "$out/entry-contracts.json" "$out/reviewed.json"
+expect 0 "$nc" compile "$tmp/src/t.c" --function last --artifacts "$out" --entry-contracts "$out/reviewed.json"
+test -s "$out/reviewed.json"
+cp "$out/report.json" "$tmp/previous-report.json"
+expect 3 "$nc" compile "$tmp/src/broken.c" --function broken -o "$out"
+cmp "$tmp/previous-report.json" "$out/report.json"
+test -s "$out/linked.elf"
+
+printf '#!/bin/sh\nexit 2\n' > "$tmp/crash-checker"
+chmod +x "$tmp/crash-checker"
+expect 3 "$nc" compile "$tmp/src/t.c" --function last --checker "$tmp/crash-checker" -o "$out"
+err_has 'without a usable ledger'
+cmp "$tmp/previous-report.json" "$out/report.json"
+
 mkdir "$tmp/mine" && echo keep > "$tmp/mine/notes.txt"
-expect 2 "$nc" compile "$tmp/src/t.c" --function last -o "$tmp/mine"
-err_has 'not written by `nocompiler compile`'
+expect 0 "$nc" compile "$tmp/src/t.c" --function last -o "$tmp/mine"
 test "$(cat "$tmp/mine/notes.txt")" = keep
 
 echo "== default output directory: nocompiler-out/ next to the source"
 (cd "$tmp" && expect 0 "$nc" compile src/t.c --function last)
-test -s "$tmp/src/nocompiler-out/report.json" && test -s "$tmp/src/nocompiler-out/verified.elf"
+test -s "$tmp/src/nocompiler-out/report.json" && test -s "$tmp/src/nocompiler-out/linked.elf"
 
 echo "== C++"
 out=$tmp/cpp
@@ -95,8 +105,8 @@ out=$tmp/rust
 expect 0 "$nc" compile "${word_ops[@]}" -o "$out"
 has '^word_ops::write_first: checked' && has '^word_ops::read_word: checked'
 jq -e '.frontend == "rust" and ([.functions[].status] == ["checked", "checked"])' "$out/report.json"
-for file in verified.elf annotated.s report.json; do test -s "$out/$file"; done
-expect 0 "$nc" safe check "$out/annotated.s" --image "$out/verified.elf"
+for file in linked.elf annotated.s report.json; do test -s "$out/$file"; done
+expect 0 "$nc" safe check "$out/annotated.s" --image "$out/linked.elf"
 has 'write_first: checked' && has 'read_word: checked'
 
 echo "== usage errors exit 2, bad input exits 3"

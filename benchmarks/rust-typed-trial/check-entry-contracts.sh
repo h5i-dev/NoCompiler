@@ -13,7 +13,7 @@ jq -e '.reviewed_entries == ["buffer_ops::bounded_word"] and .proof_attempt.stat
 jq -e '.cargo.locked and (.cargo.default_features == false)' "$artifacts/positive/report.json"
 jq -e '.artifacts | any(.[]; .target == "buffer_ops" and .kind == ["bin"])' "$artifacts/positive/cargo-build.json"
 "${check[@]}" --entry-contracts "$artifacts/reviewed.json" \
-    --deployment-elf "$artifacts/positive/verified.elf" --artifacts "$artifacts/deploy"
+    --deployment-elf "$artifacts/positive/linked.elf" --artifacts "$artifacts/deploy"
 jq -e '.deployment_elf_matched' "$artifacts/deploy/report.json"
 cat > "$artifacts/different.json" <<'JSON'
 {"buffer_ops::bounded_word":"[x0] in a0: u64(x0) where x0 < 8 out a0: int"}

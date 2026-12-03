@@ -307,6 +307,19 @@ impl Checker {
     }
 }
 
+/// Each invocation owns its ledger path, even if it exits without writing one.
+fn checker_attempt(
+    command: &mut Command,
+    dir: &Path,
+) -> Result<(std::process::Output, tempfile::TempDir)> {
+    let attempt = tempfile::tempdir_in(dir)?;
+    let output = command
+        .arg("--ledger")
+        .arg(attempt.path().join("ledger.json"))
+        .output()?;
+    Ok((output, attempt))
+}
+
 impl Args {
     /// `--checker`, `$NOCOMPILER_TYPED`, `nocompiler-typed` next to this binary, or
     /// `nocompiler safe` when only `nocompiler` is next to it.
@@ -374,24 +387,25 @@ fn refine_invariants(
         rules.extend(candidates.clone());
         let generated = generate(&rules)?;
         let source = dir.join("invariants.s");
-        let ledger = dir.join("invariants-ledger.json");
         fs::write(
             &source,
             assemble(&generated.signatures, &generated.annotations),
         )?;
-        let _ = fs::remove_file(&ledger);
-        checker
-            .command()
-            .arg("check")
-            .arg(&source)
-            .arg("--ledger")
-            .arg(&ledger)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?;
-        let Ok(text) = fs::read_to_string(&ledger) else {
-            break;
-        };
+        let (output, attempt) = checker_attempt(
+            checker
+                .command()
+                .arg("check")
+                .arg(&source)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null()),
+            dir,
+        )?;
+        let ledger = attempt.path().join("ledger.json");
+        if !matches!(output.status.code(), Some(0 | 1)) || !ledger.is_file() {
+            return Err("checker failed during invariant refinement".into());
+        }
+        let text = fs::read_to_string(&ledger)?;
+        fs::rename(ledger, dir.join("invariants-ledger.json"))?;
         let report: Value = serde_json::from_str(&text)?;
         let mut dropped = false;
         statuses.clear();
@@ -509,7 +523,7 @@ fn reached_checker(status: &str) -> bool {
     )
 }
 
-fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
+fn run(frontend: &Frontend, args: &Args, dir: &Path, output_dir: &Path, mode: Mode) -> Result<u8> {
     let reviewed: Option<TextMap> = args
         .entry_contracts
         .as_ref()
@@ -1185,27 +1199,26 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
                     .arg("--lean-dir")
                     .arg(&lean);
             }
-            let output = command
-                .arg("--ledger")
-                .arg(&ledger)
-                .stderr(Stdio::inherit())
-                .output()?;
+            let (output, attempt) = checker_attempt(command.stderr(Stdio::inherit()), dir)?;
+            let attempt_ledger = attempt.path().join("ledger.json");
             status = output.status.code().unwrap_or(2);
-            checker_stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+            checker_stdout = String::from_utf8_lossy(&output.stdout).replace(
+                &*annotated.to_string_lossy(),
+                &output_dir.join("annotated.s").to_string_lossy(),
+            );
             checker_attempts_ms.push(checker_started.elapsed().as_millis());
-            if !ledger.exists() {
-                report = json!({"checker":null,"functions":[],"global_errors":[format!(
-                    "checker exited with status {status} without a ledger"
-                )]});
-                break;
+            if !matches!(status, 0 | 1) || !attempt_ledger.is_file() {
+                return Err(
+                    format!("checker exited with status {status} without a usable ledger").into(),
+                );
             }
-            report = serde_json::from_str(&fs::read_to_string(&ledger)?)?;
+            report = serde_json::from_str(&fs::read_to_string(&attempt_ledger)?)?;
             if llvm_fallbacks.is_empty()
-                || !matches!(status, 0 | 1)
                 || report["global_errors"]
                     .as_array()
                     .is_none_or(|errors| !errors.is_empty())
             {
+                fs::rename(&attempt_ledger, &ledger)?;
                 break;
             }
             let functions = report["functions"]
@@ -1233,10 +1246,10 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
                 }
             }
             if !retry {
+                fs::rename(&attempt_ledger, &ledger)?;
                 break;
             }
-            // The retry must produce its own ledger and Lean input.
-            fs::remove_file(&ledger)?;
+            // The retry must produce its own Lean input.
             for filename in ["Proof.lean", "Proof.lean.certs.lean"] {
                 match fs::remove_file(dir.join(filename)) {
                     Ok(()) => {}
@@ -1367,7 +1380,8 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
             json!({"bytes":u64::try_from(region.bytes).ok(),"alignment":u64::try_from(region.alignment).ok(),"access":region.mode()}))).collect()))
     }).collect());
     let mut final_report = json!({
-        "schema_version":1,"elf_sha256":elf_sha256,"kernel_proof_requested":mode.prove,
+        "schema_version":1,"elf_file":"linked.elf","elf_sha256":elf_sha256,
+        "verification_scope":"selected_functions","kernel_proof_requested":mode.prove,
         "deployment_elf_matched":args.deployment_elf.is_some(),
         "entry_contract_file":"entry-contracts.json",
         "reviewed_entries":reviewed.as_ref().map(|entries| entries.keys().collect::<Vec<_>>()),
@@ -1396,13 +1410,7 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode) -> Result<u8> {
         .unwrap()
         .extend(frontend_report.as_object().unwrap().clone());
     write_json(&dir.join("report.json"), &final_report)?;
-    Ok(
-        if !matches!(status, 0 | 1) || (should_check && !ledger.exists()) {
-            2
-        } else {
-            u8::from(failed)
-        },
-    )
+    Ok(u8::from(failed))
 }
 /// Function selectors are file and table keys, so they must be unique single lines.
 fn check_function_names(args: &Args) -> Result<()> {
@@ -1418,6 +1426,27 @@ fn check_function_names(args: &Args) -> Result<()> {
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn checker_retry_cannot_read_the_previous_ledger() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = checker_attempt(
+            Command::new("sh").args(["-c", r#"echo '{}' > "$2""#, "first"]),
+            dir.path(),
+        )
+        .unwrap();
+        let second = checker_attempt(
+            Command::new("sh").args(["-c", "exit 2", "second"]),
+            dir.path(),
+        )
+        .unwrap();
+        assert!(first.0.status.success());
+        assert!(first.1.path().join("ledger.json").is_file());
+        assert_eq!(second.0.status.code(), Some(2));
+        assert_ne!(first.1.path(), second.1.path());
+        assert!(!second.1.path().join("ledger.json").exists());
+    }
+
     use super::*;
 
     #[test]

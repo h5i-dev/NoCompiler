@@ -6,7 +6,7 @@ machine code. The checker of `nocompiler safe check` then type-checks that machi
 With `--prove`, the Lean kernel also proves the checked functions. The result for each
 function goes to stdout and `report.json`.
 
-A proof covers the selected functions of `verified.elf`, identified by its SHA-256. It assumes:
+A proof covers the selected functions of `linked.elf`, identified by its SHA-256. It assumes:
 
 - **Entry contracts.** The caller supplies what the generated contract states: buffer
   permissions, alignment, ranges, type invariants and the stack budget. The checker validates
@@ -38,7 +38,7 @@ check` instead.
 | `--allow-assumptions` | count `proved_assuming` as success |
 | `--extern-contracts FILE` | assumed contracts for linked functions outside the checked code |
 | `--entry-contracts FILE` | require each function's contract to match a reviewed one |
-| `--deployment-elf FILE` | require a deployed ELF to match `verified.elf` byte for byte |
+| `--deployment-elf FILE` | require a deployed ELF to match `linked.elf` byte for byte |
 | `--infer-type-invariants`, `--invariants FILE` | inferred or declared struct length invariants |
 | `-I DIR`, `-D MACRO`, `--link FILE` | C/C++ only: passed to clang, or linked into the image |
 | `--profile`, `--features`, `--package`, `--locked` | Rust only: passed to Cargo |
@@ -50,13 +50,15 @@ release of `nocompiler` cannot run `compile`; build it from source.
 
 ## Output
 
-An existing `-o` directory must be empty or an earlier `compile` output; its contents are
-replaced.
+A completed run updates the files recorded in its output manifest. A failed build or checker
+crash preserves the previous results. Keep reviewed contracts under their own filenames,
+such as `reviewed.json`, and pass them with `--entry-contracts`. For an output directory
+created with the old `verified.elf` layout, use a new `-o` directory.
 
 | File | Content |
 | --- | --- |
-| `verified.elf` | the linked RV64 ELF that was checked |
-| `annotated.s` | annotated assembly; `nocompiler safe check DIR/annotated.s --image DIR/verified.elf` rechecks it |
+| `linked.elf` | the linked RV64 ELF; see the report for the function and contract scope |
+| `annotated.s` | annotated assembly; `nocompiler safe check DIR/annotated.s --image DIR/linked.elf` rechecks it |
 | `report.json` | per-function results, assumptions, failure classes, build record, ELF hash |
 | `contracts.json`, `entry-contracts.json` | generated contracts and where each condition comes from |
 | `Proof.lean`, `Proof.lean.certs.lean` | with `--prove`: the Lean proof |

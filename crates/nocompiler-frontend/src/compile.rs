@@ -35,9 +35,9 @@ Input:
 
 Output directory (-o DIR; default: nocompiler-out/ next to the first source file or the
 Cargo.toml):
-  verified.elf          the linked RV64 ELF the checker read
+  linked.elf          the linked RV64 ELF the checker read
   annotated.s           the annotated assembly the checker read;
-                        `nocompiler safe check DIR/annotated.s --image DIR/verified.elf`
+                        `nocompiler safe check DIR/annotated.s --image DIR/linked.elf`
                         checks it again
   report.json           per-function results, assumptions and the build record
   contracts.s, contracts.json, entry-contracts.json
@@ -45,8 +45,8 @@ Cargo.toml):
   ledger.json           the checker's ledger
   Proof.lean, Proof.lean.certs.lean
                         with --prove: the Lean record and the proof module
-and the compiler's intermediate files (clang.ll, clang.s, rustc.s, Cargo's target/, ...).
-An existing DIR must be empty or an earlier output of this command; its contents are replaced.
+The report defines the scope and assumptions of each result. Completed runs replace
+managed files. Build failures and checker crashes preserve the previous results.
 
 Stdout: the per-function lines of `nocompiler safe check` (a Rust function under the path
 given to --function), then `NAME: not checked [STATUS] (REASON)` for each requested function
@@ -171,49 +171,94 @@ pub fn input_kind(sources: &[PathBuf], bin: bool, manifest: bool) -> Result<Kind
     }
 }
 
-/// Marks a directory this command wrote, so that a later run may replace its contents.
+// The manifest lists files committed by the previous run.
 const MARKER: &str = ".nocompiler-compile";
 
-/// Create DIR, or empty it if an earlier run wrote it. Anything else is left alone.
-pub fn prepare_output(dir: &Path) -> Result<PathBuf, (u8, String)> {
-    let bad = |error: std::io::Error| (exit::BAD_INPUT, format!("{}: {error}", dir.display()));
-    if dir.exists() {
-        if !dir.is_dir() {
-            return Err((
-                exit::USAGE,
-                format!("{}: exists and is not a directory", dir.display()),
-            ));
+fn publish(stage: &Path, dir: &Path, inputs: &[PathBuf]) -> crate::Result<()> {
+    let lock = dir.join(".nocompiler-compile.lock");
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock)?;
+    let _lock = tempfile::TempPath::try_from_path(lock)?;
+    let marker = dir.join(MARKER);
+    let previous: Vec<String> = match fs::symlink_metadata(&marker) {
+        Ok(info) if info.is_file() => serde_json::from_str(&fs::read_to_string(&marker)?)
+            .map_err(|_| "legacy or invalid output manifest; choose a new -o directory")?,
+        Ok(_) => return Err("output manifest is not a regular file".into()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(err) => return Err(err.into()),
+    };
+    let mut files = Vec::new();
+    for entry in fs::read_dir(stage)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            files.push(
+                entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| "non-UTF-8 artifact name")?,
+            );
         }
-        let entries: Vec<_> = fs::read_dir(dir)
-            .map_err(bad)?
-            .collect::<Result<_, _>>()
-            .map_err(bad)?;
-        if !entries.is_empty() && !dir.join(MARKER).is_file() {
-            return Err((
-                exit::USAGE,
-                format!(
-                    "{}: not empty and not written by `nocompiler compile`; choose another -o DIR",
-                    dir.display()
-                ),
-            ));
-        }
-        for entry in entries {
-            let path = entry.path();
-            if entry.file_type().map_err(bad)?.is_dir() {
-                fs::remove_dir_all(&path).map_err(bad)?;
-            } else {
-                fs::remove_file(&path).map_err(bad)?;
-            }
-        }
-    } else {
-        fs::create_dir_all(dir).map_err(bad)?;
     }
-    fs::write(
-        dir.join(MARKER),
-        "Written by `nocompiler compile`; the next run into this directory replaces its contents.\n",
-    )
-    .map_err(bad)?;
-    dir.canonicalize().map_err(bad)
+    let mut old = std::collections::BTreeSet::new();
+    for name in previous.iter().chain(&files) {
+        let path = dir.join(name);
+        if name.starts_with('.')
+            || Path::new(name).components().count() != 1
+            || path.file_name().and_then(|part| part.to_str()) != Some(name)
+        {
+            return Err("invalid artifact name in output manifest".into());
+        }
+        match fs::symlink_metadata(&path) {
+            Ok(info) if info.is_file() && previous.contains(name) && !inputs.contains(&path) => {
+                old.insert(name.clone());
+            }
+            Ok(_) => {
+                return Err(format!(
+                    "{}: refusing to replace an input or unmanaged file",
+                    path.display()
+                )
+                .into());
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    fs::write(stage.join(MARKER), serde_json::to_vec_pretty(&files)?)?;
+    let backup = tempfile::tempdir_in(dir)?;
+    let mut saved = Vec::new();
+    let mut moved = Vec::new();
+    if marker.is_file() {
+        old.insert(MARKER.to_owned());
+    }
+    let mut old: Vec<_> = old.into_iter().collect();
+    old.sort_by_key(|name| name != "report.json");
+    files.push(MARKER.to_owned());
+    files.sort_by_key(|name| name == "report.json");
+    let result = (|| -> std::io::Result<()> {
+        for name in old {
+            fs::rename(dir.join(&name), backup.path().join(&name))?;
+            saved.push(name);
+        }
+        for name in files {
+            fs::rename(stage.join(&name), dir.join(&name))?;
+            moved.push(name);
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let backup = backup.keep();
+        for name in moved.into_iter().rev() {
+            fs::rename(dir.join(&name), stage.join(&name))?;
+        }
+        for name in saved.into_iter().rev() {
+            fs::rename(backup.join(&name), dir.join(&name))?;
+        }
+        fs::remove_dir(backup)?;
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 /// `nocompiler compile ARGS`; `args` are the arguments after `compile`.
@@ -274,8 +319,30 @@ fn execute(args: Vec<OsString>) -> Result<u8, (u8, String)> {
             .unwrap_or_default()
             .join("nocompiler-out"),
     };
-    let dir = prepare_output(&dir)?;
-    eprintln!("Artifacts: {}", dir.display());
+    let bad = |error: std::io::Error| (exit::BAD_INPUT, error.to_string());
+    fs::create_dir_all(&dir).map_err(bad)?;
+    let dir = dir.canonicalize().map_err(bad)?;
+    let inputs: Vec<_> = sources
+        .iter()
+        .chain(&cli.clang.link)
+        .chain([&input])
+        .chain(
+            [
+                &cli.common.entry_contracts,
+                &cli.common.deployment_elf,
+                &cli.common.extern_contracts,
+                &cli.common.allocator_contracts,
+                &cli.common.invariants,
+            ]
+            .into_iter()
+            .flatten(),
+        )
+        .filter_map(|path| path.canonicalize().ok())
+        .collect();
+    let stage = tempfile::Builder::new()
+        .prefix(".compile-")
+        .tempdir_in(&dir)
+        .map_err(bad)?;
     let frontend = if kind == Kind::Rust {
         Frontend::Rust(cli.rust)
     } else {
@@ -283,9 +350,12 @@ fn execute(args: Vec<OsString>) -> Result<u8, (u8, String)> {
         Frontend::Clang(cli.clang)
     };
     let mode = Mode { prove: cli.prove };
-    match crate::run(&frontend, &cli.common, &dir, mode) {
-        Ok(0) => Ok(exit::OK),
-        Ok(1) => Ok(exit::FAILED),
+    match crate::run(&frontend, &cli.common, stage.path(), &dir, mode) {
+        Ok(code @ (exit::OK | exit::FAILED)) => {
+            publish(stage.path(), &dir, &inputs).map_err(|e| (exit::BAD_INPUT, e.to_string()))?;
+            eprintln!("Artifacts: {}", dir.display());
+            Ok(code)
+        }
         // The checker failed without a verdict.
         Ok(_) => Ok(exit::BAD_INPUT),
         Err(error) => Err((exit::BAD_INPUT, error.to_string())),
@@ -332,25 +402,36 @@ mod tests {
     }
 
     #[test]
-    fn output_directory_is_created_reused_or_refused() {
-        let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join("a/out");
-        let made = prepare_output(&dir).unwrap();
-        assert!(made.join(MARKER).is_file());
-        fs::write(dir.join("old.txt"), "stale").unwrap();
-        fs::create_dir(dir.join("target")).unwrap();
-        prepare_output(&dir).unwrap();
-        assert!(!dir.join("old.txt").exists() && !dir.join("target").exists());
-        let mine = root.path().join("mine");
-        fs::create_dir(&mine).unwrap();
-        fs::write(mine.join("keep.txt"), "user data").unwrap();
-        let (code, message) = prepare_output(&mine).unwrap_err();
-        assert_eq!(code, exit::USAGE);
-        assert!(message.contains("not written by"), "{message}");
-        assert!(mine.join("keep.txt").is_file());
-        let empty = root.path().join("empty");
-        fs::create_dir(&empty).unwrap();
-        prepare_output(&empty).unwrap();
+    fn output_preserves_inputs_and_results_until_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviewed = dir.path().join("reviewed.json");
+        fs::write(&reviewed, "reviewed").unwrap();
+        let first = tempfile::tempdir_in(dir.path()).unwrap();
+        fs::write(first.path().join("report.json"), "first").unwrap();
+        fs::write(first.path().join("Proof.lean"), "proof").unwrap();
+        publish(first.path(), dir.path(), &[]).unwrap();
+
+        let failed = tempfile::tempdir_in(dir.path()).unwrap();
+        fs::write(failed.path().join("report.json"), "partial").unwrap();
+        drop(failed);
+        assert_eq!(
+            fs::read_to_string(dir.path().join("report.json")).unwrap(),
+            "first"
+        );
+
+        let next = tempfile::tempdir_in(dir.path()).unwrap();
+        fs::write(next.path().join("report.json"), "second").unwrap();
+        fs::write(next.path().join("reviewed.json"), "collision").unwrap();
+        assert!(publish(next.path(), dir.path(), &[]).is_err());
+        fs::remove_file(next.path().join("reviewed.json")).unwrap();
+        assert!(publish(next.path(), dir.path(), &[dir.path().join("report.json")]).is_err());
+        publish(next.path(), dir.path(), std::slice::from_ref(&reviewed)).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("report.json")).unwrap(),
+            "second"
+        );
+        assert_eq!(fs::read_to_string(reviewed).unwrap(), "reviewed");
+        assert!(!dir.path().join("Proof.lean").exists());
     }
 
     #[test]

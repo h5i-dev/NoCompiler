@@ -123,7 +123,7 @@ fn measure(run: &Run, root: &Path, base: &Path, checker: &Path, args: &Args) -> 
         Err(error) => return Err(error.into()),
     };
     let elapsed_ms = elapsed.elapsed().as_millis();
-    let built = dir.join("verified.elf").is_file();
+    let built = dir.join("linked.elf").is_file();
     let missing = match status {
         Some(124 | 137) => "timeout",
         _ if !built && fs::read_to_string(log_path)?.contains("Cargo build exit status") => {
