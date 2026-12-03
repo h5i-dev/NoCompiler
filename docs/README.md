@@ -19,8 +19,9 @@
 
 | Path | What |
 | --- | --- |
-| `lean/NoCompiler/` | RV64 semantics (`Isa`, `Machine`, `Env`, `Step`), the typed and relational checkers, shared proof logic in `Core/`, and the AArch64 model and checkers in `A64/` |
-| `lean/vendor/Arm64/` | vendored AArch64 ISA model |
+| `lean/isa/rv64/` | RV64 instruction definitions, decoder, and evaluator |
+| `lean/isa/aarch64/` | AArch64 instruction definitions, decoder, and evaluator, including local instruction extensions |
+| `lean/NoCompiler/` | environment and permission-checked step models, specifications, typed and relational checkers, and shared proof logic in `Core/` |
 | `lean/tools/` | the AArch64 execution and decoder test tools |
 | `lean/TypedTests/` | kernel-checked tests of `Typed/`, kept out of the core library |
 | `crates/nocompiler-typed` | the Rust checker (being written) |
