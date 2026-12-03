@@ -382,6 +382,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
         .collect();
     let module = format!("NoCompiler.Typed.Export.{module_id}");
     let mut proof = None;
+    let mut partial_proofs = Vec::new();
     let mut proof_attempt = None;
     let mut record_proof = |status: &str, reason: Option<String>| {
         proof_attempt = Some(serde_json::json!({"status": status, "reason": reason}));
@@ -414,47 +415,66 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
             record_proof("blocked", Some(reason.into()));
             println!("prove: blocked ({reason})");
         } else if prove {
-            let partial_fns: Vec<&str> = crate::export::callee_first(proof_program, &rep)
-                .into_iter()
-                .filter(|n| ck.sigs.get(n).is_some_and(|g| g.partial))
-                .map(|n| {
-                    ck.sigs
-                        .get_key_value(&n)
-                        .map(|(k, _)| k.as_str())
-                        .unwrap_or("")
-                })
-                .collect();
-            let ext = image
-                .as_ref()
-                .and_then(|img| crate::export::externals(proof_program, &ck, &rep, img));
-            if ext.is_none() {
-                record_proof(
-                    "blocked",
-                    Some("a callee has no verified or declared linked contract".into()),
-                );
-                println!(
-                    "prove: not attempted (a callee is neither checked here nor declared with a signature and an address)"
-                );
-            } else if !partial_fns.is_empty() {
-                record_proof(
-                    "blocked",
-                    Some(format!(
-                        "total-program theorem does not cover partial functions: {}",
-                        partial_fns.join(", ")
-                    )),
-                );
-                println!(
-                    "prove: not attempted (partial functions {}: theorem D covers total programs)",
-                    partial_fns.join(", ")
-                );
-            } else {
-                let dir = lean_dir
-                    .clone()
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(crate::prove::default_lean_dir);
-                let lean_dir = dir.as_path();
+            let dir = lean_dir
+                .clone()
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(crate::prove::default_lean_dir);
+            let lean_dir = dir.as_path();
+            let image = image.as_ref().expect("--prove requires --image");
+            let partial = crate::export::partial_leaves(proof_program, &ck, &rep, image);
+            let ext = crate::export::externals(proof_program, &ck, &rep, image);
+            if let Err(reason) = &partial {
+                println!("prove: blocked ({reason})");
+                record_proof("blocked", Some(reason.clone()));
+            } else if let Ok(Some(leaves)) = partial {
+                let (proof_text, path, prefix) = if certs {
+                    (
+                        crate::prove::certify_partial_leaves(lean_dir, &text, &module),
+                        format!("{out}.certs.lean"),
+                        String::new(),
+                    )
+                } else {
+                    (Ok(text), out.clone(), format!("{module}."))
+                };
+                match proof_text {
+                    Ok(proof_text) => {
+                        if certs && let Err(e) = std::fs::write(&path, &proof_text) {
+                            return input_error(format!("{path}: {e}"));
+                        }
+                        let mut errors = Vec::new();
+                        for name in leaves {
+                            let id = crate::export::lean_ident(&name);
+                            let theorem = format!("{prefix}meets_{}", id.trim_matches(['«', '»']));
+                            match crate::prove::run_lean(lean_dir, &proof_text, &theorem) {
+                                Ok(axioms) => {
+                                    println!("prove: {theorem} (axioms: {})", axioms.join(", "));
+                                    partial_proofs.push(ledger::Proof {
+                                        module: path.clone(),
+                                        theorem,
+                                        axioms,
+                                        functions: vec![(name, Vec::new())],
+                                        assumes: Vec::new(),
+                                    });
+                                }
+                                Err(e) => {
+                                    println!("prove: not proved: {theorem}: {e}");
+                                    errors.push(format!("{theorem}: {e}"));
+                                }
+                            }
+                        }
+                        if errors.is_empty() {
+                            record_proof("proved", None);
+                        } else {
+                            record_proof("failed", Some(errors.join("\n")));
+                        }
+                    }
+                    Err(e) => {
+                        println!("prove: not proved: {e}");
+                        record_proof("failed", Some(e));
+                    }
+                }
+            } else if let Some(assumes) = ext {
                 // --certs: the kernel checks recorded certificates, one theorem per point
-                let assumes = ext.clone().unwrap_or_default();
                 // theorem D, or relative to the external callees' contracts
                 let thm = if assumes.is_empty() {
                     "prog_meets"
@@ -510,12 +530,19 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                         record_proof("failed", Some(e));
                     }
                 }
+            } else {
+                let reason = "a callee has no verified or declared linked contract";
+                record_proof("blocked", Some(reason.into()));
+                println!("prove: blocked ({reason})");
             }
         }
     }
+    let proved = proof_attempt
+        .as_ref()
+        .is_some_and(|p| p["status"] == "proved");
     if let Some(out) = ledger_out {
         let j = finish_ledger(
-            ledger::to_json_proof(file, &prog, &ck, &rep, proof.as_ref()),
+            ledger::with_evidence(file, &ck, &rep, proof.as_ref(), &partial_proofs),
             target,
             rep.ok(),
             proof_attempt,
@@ -532,7 +559,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
             return ExitCode::from(3);
         }
     }
-    if rep.ok() && (!prove || proof.is_some()) {
+    if rep.ok() && (!prove || proved) {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

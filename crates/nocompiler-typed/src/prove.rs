@@ -1,4 +1,4 @@
-//! `--prove`: compile the generated Lean module (the program's theorem D on the linked image)
+//! `--prove`: compile the generated Lean module for the linked image
 //! with the repository's Lean checker, and read the axioms its theorem depends on. The ledger
 //! records `proved` only when this succeeds with the standard axioms (ledger.rs `Proof`).
 
@@ -194,14 +194,25 @@ pub fn run_lean(lean_dir: &Path, module_text: &str, theorem: &str) -> Result<Vec
 /// program's theorem D with one kernel theorem per point (`prog_meets`, in the root namespace).
 /// Returns that module's text. The certificates are hints: the kernel re-checks every one.
 pub fn certify(lean_dir: &Path, module_text: &str, module: &str) -> Result<String, String> {
+    crate::certgen::generate(lean_dir, &rv64_cert_input(module_text, module)?, false)
+}
+
+pub(crate) fn certify_partial_leaves(
+    lean_dir: &Path,
+    module_text: &str,
+    module: &str,
+) -> Result<String, String> {
+    crate::certgen::generate(lean_dir, &rv64_cert_input(module_text, module)?, true)
+}
+
+fn rv64_cert_input(module_text: &str, module: &str) -> Result<String, String> {
     let cut = module_text
         .find("set_option maxRecDepth 100000 in\ntheorem chk_")
         .ok_or("no per-function theorems in the module (needs --image and the linked code)")?;
-    let input = format!(
+    Ok(format!(
         "{}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\n",
         &module_text[..cut]
-    );
-    certgen_text(lean_dir, &input)
+    ))
 }
 
 /// `certify` for an AArch64 record (`a64::export::to_lean` without theorems): the module
@@ -220,7 +231,7 @@ pub fn certify_a64(lean_dir: &Path, module_text: &str, module: &str) -> Result<S
 
 /// Generate a Lean module with logged certificates and per-point kernel theorems.
 pub fn certgen_text(lean_dir: &Path, input: &str) -> Result<String, String> {
-    crate::certgen::generate(lean_dir, input)
+    crate::certgen::generate(lean_dir, input, false)
 }
 
 /// Only the standard axioms.

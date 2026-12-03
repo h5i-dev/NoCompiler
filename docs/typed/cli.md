@@ -23,6 +23,16 @@ Usage errors exit **2**; `--help` exits **0**.
 
 ## Output
 
+For `safe check --prove`, `functions[].evidence.kind` is `total` or `partial` when
+Lean evidence is present. The RV64 partial leaf path emits `meets_<function>` with
+`Typed.MeetsP` and supports `--certs`. AArch64 uses the same theorem naming with
+`A64.MeetsFP` for partial leaves and `A64.MeetsFA` for functions with calls. Partial
+evidence guarantees safe execution for every finite prefix and the specified
+postcondition at a final state. RV64 requests involving accepted partial callers or
+a mixture of accepted total and partial functions report a blocked proof attempt.
+See [the model and its assumptions](../isa/trust.md#rv64-partial-correctness).
+
+
 **`safe check`**
 - `--ledger FILE` writes JSON: `schema_version`, `target`, `checker_status`, `status`
   (`checker-accepted`, `checker-rejected`, `proved`, `unknown`), and `proof_attempt` when a

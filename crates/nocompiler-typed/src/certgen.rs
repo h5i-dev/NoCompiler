@@ -381,7 +381,7 @@ theorem meets_{function} (T : TokEnv){hyp} :
     Ok(module)
 }
 
-pub fn generate(lean_dir: &Path, input: &str) -> Result<String, String> {
+pub fn generate(lean_dir: &Path, input: &str, partial_leaves: bool) -> Result<String, String> {
     let input = input.split_once("\n#eval").map_or(input, |(base, _)| base);
     if !input
         .lines()
@@ -397,8 +397,13 @@ pub fn generate(lean_dir: &Path, input: &str) -> Result<String, String> {
     module.push('\n');
     for ((function, size), tables) in funcs.into_iter().zip(tables) {
         write_function(&mut module, function, size, &tables);
+        if partial_leaves {
+            crate::export::write_partial_leaf(&mut module, function, &format!("fnc_{function}"));
+        }
     }
-    write_program(&mut module, input)?;
+    if !partial_leaves {
+        write_program(&mut module, input)?;
+    }
     Ok(module)
 }
 
