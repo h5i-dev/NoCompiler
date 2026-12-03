@@ -114,9 +114,13 @@ nocompiler analyze diff /bin/true /bin/false
 
 ## 3. Trust
 
-- Trusted: the Lean kernel, the RISC-V semantics in [lean/NoCompiler](lean/NoCompiler), the definition of ⟦σ⟧, the unsafe contracts you assume, and for now the Rust checker.
-- Not trusted: compilers, the assembler, annotation writers, tactics, proof authors.
-- The semantics are tested against llvm-mc, qemu and Sail. They are not proved equal to Sail.
+NoCompiler minimizes the trusted computing base (TCB) by proving the soundness of its checkers in Lean 4.
+
+- **Trusted:** The Lean kernel, formal machine semantics, contract semantics, and user-assumed contracts.
+- **Not trusted:** Compilers, assemblers, annotation generators, tactics, and proof authors.
+- **Rust checker:** Verification without Lean proofs additionally requires trusting the Rust checker.
+- **RISC-V semantics:** Tested against LLVM, QEMU, and Sail, but not formally proved equivalent to Sail.
+- **AArch64 semantics:** Based on [Google DeepMind's formal AArch64 model](https://github.com/google-deepmind/code-verification).
 
 ## 4. Citation
 
