@@ -86,3 +86,9 @@ import NoCompiler.A64.Rel.Main
 import NoCompiler.A64.Rel.SigPre
 import NoCompiler.A64.Rel.DagRun
 import NoCompiler.A64.Rel.Infer
+import NoCompiler.Armv7em.Isa
+import NoCompiler.Armv7em.Machine
+import NoCompiler.Armv7em.Spec
+import NoCompiler.Armv7em.Sem
+import NoCompiler.Armv7em.Adequacy
+import NoCompiler.Armv7em.ImageStep
