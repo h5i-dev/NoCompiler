@@ -123,7 +123,7 @@ NoCompiler minimizes the trusted computing base (TCB) by proving the soundness o
 
 ## 4. Citation
 
-Our work-in-progress papers cover [memory safety](https://nocompiler.dev/paper/nocompiler-memory-paper.pdf) and [functional equivalence & AI-driven binary optimization](https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf).
+Our work-in-progress papers cover [memory safety](https://nocompiler.dev/paper/nocompiler-memory-paper.pdf) and [functional equivalence & AI-driven binary optimization](https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf). If you find NoCompiler interesting or useful in your research, please consider citing our work.
 
 <details>
 <summary>BibTeX</summary>
