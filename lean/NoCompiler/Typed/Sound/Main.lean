@@ -203,7 +203,7 @@ theorem Fn.instr_spec {c : Code} {k : Nat} {S0 : STy} (hS0 : f.tyAt k = some S0)
     (h : f.instr c k = true) :
     ∃ S i, f.tyAt k = some S ∧ c.instr (f.pcOf k) = some i ∧ f.instrAt k S i = true := by
   unfold Fn.instr at h
-  rw [hS0] at h
+  rw [hS0, Code.instrK_eq] at h
   generalize hI : c.instr (f.pcOf k) = oi at h
   cases oi with
   | none => cases h

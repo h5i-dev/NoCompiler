@@ -5,6 +5,17 @@ The type checker, part 2: the rules for each instruction, frames, returns, the w
 -/
 namespace NoCompiler.Typed
 
+/-- `Code.instr` with the word read through the list: `List` indexing walks only up to the
+    word, while `Array` indexing first takes the image's size, which a kernel check computes
+    by walking the whole image (a linked range with a distant callee is tens of thousands
+    of words). -/
+def _root_.NoCompiler.Code.instrK (c : Code) (pc : Word) : Option Instr :=
+  let off := (pc - c.base).toNat
+  (if off % 4 = 0 then c.words.toList[off / 4]? else none).bind decode
+
+theorem _root_.NoCompiler.Code.instrK_eq (c : Code) (pc : Word) : c.instrK pc = c.instr pc := by
+  simp [Code.instrK, Code.instr, Code.fetch]
+
 namespace Fn
 variable (f : Fn)
 
@@ -682,7 +693,7 @@ def instrAt (k : Nat) (S : STy) : Instr → Bool
 
 /-- Check instruction `k` of the image. -/
 def instr (c : Code) (k : Nat) : Bool :=
-  match f.tyAt k, c.instr (f.pcOf k) with
+  match f.tyAt k, c.instrK (f.pcOf k) with
   | some S, some i => f.instrAt k S i
   | some _, none => false
   -- no type in the record: no edge reaches the point (every edge needs its target's type)

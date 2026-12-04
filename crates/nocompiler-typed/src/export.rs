@@ -1356,20 +1356,19 @@ fn proof_code_range<'a>(
         start = start.min(first);
         end = end.max(first.checked_add(count)?);
     }
+    // an external callee only has to lie inside the kept words: its entry may be
+    // halfword aligned (compressed code), so keep the words that cover its bytes
     for name in external {
         let offset = image.get(name)?.checked_sub(base)?;
-        if offset % 4 != 0 {
-            return None;
-        }
-        let first = usize::try_from(offset / 4).ok()?;
         let bytes = sizes
             .and_then(|map| map.get(name))
             .copied()
             .unwrap_or(0)
             .max(4);
-        let count = usize::try_from(bytes.div_ceil(4)).ok()?;
+        let first = usize::try_from(offset / 4).ok()?;
+        let last = usize::try_from(offset.checked_add(bytes)?.div_ceil(4)).ok()?;
         start = start.min(first);
-        end = end.max(first.checked_add(count)?);
+        end = end.max(last);
     }
     let kept = words.get(start..end)?;
     Some((
@@ -1390,15 +1389,18 @@ fn write_linked_code(out: &mut String, base: u64, words: &[u32]) {
             .collect();
         let _ = writeln!(
             out,
-            "private def {name} : Array (BitVec 32) := #[{}]",
+            "private def {name} : List (BitVec 32) := [{}]",
             values.join(", ")
         );
         chunks.push(name);
     }
+    // the chunks are lists, joined under the constructor: a kernel check reads a word by
+    // walking the list to it (`Code.instrK`), and `++` of lists unfolds lazily, while
+    // `Array.append` would build the whole image
     let image = if chunks.is_empty() {
         "#[]".into()
     } else {
-        chunks.join(" ++ ")
+        format!("Array.mk ({})", chunks.join(" ++ "))
     };
     let _ = writeln!(
         out,
