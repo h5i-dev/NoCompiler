@@ -266,13 +266,15 @@ private def reduceTerms (m : Int) (terms : List (Int × Var)) : List (Int × Var
     if r == 0 then none else some (r, v)
 
 private def reduceExpr (m : Int) (e : IExpr) : IExpr :=
-  ⟨signedRem m e.const, reduceTerms m e.terms⟩
+  ⟨e.const % m, reduceTerms m e.terms⟩
 
 private theorem reduceExpr_dvd_sub (m : Int) (e : IExpr) (ι : Val) :
     m ∣ e.eval ι - (reduceExpr m e).eval ι := by
   obtain ⟨c, ts⟩ := e
   induction ts generalizing c with
-  | nil => simpa [reduceExpr, reduceTerms, IExpr.eval] using dvd_sub_signedRem m c
+  | nil =>
+    have h : m ∣ c - c % m := ⟨c / m, by have := Int.emod_add_mul_ediv c m; omega⟩
+    simpa [reduceExpr, reduceTerms, IExpr.eval] using h
   | cons head rest ih =>
     obtain ⟨a, v⟩ := head
     have ht := ih c
@@ -452,13 +454,17 @@ def decideQ (m : CertMode) (q : Query) : Bool :=
     disjunctions (a bit table's facts multiply every branch). Dropping hypotheses is sound. -/
 def decide2 (m : CertMode) (hs : List Constr) (ψ : Constr) : Bool :=
   let plain := hs.filter Constr.isConj
-  decideQ m (Query.mk plain ψ) ||
-    (ψ == .ff && decideQ m (Query.mk (plain.map Constr.reduceDivisibility) ψ)) ||
+  (ψ == .ff && decideQ m (Query.mk (plain.map Constr.reduceDivisibility) ψ)) ||
+    decideQ m (Query.mk plain ψ) ||
     decideQ m (Query.mk hs ψ)
+
+/-- A contradiction has no goal variables. Its witness may involve any hypothesis. -/
+def queryHyps (S : STy) (ψ : Constr) : List Constr :=
+  if ψ == .ff then S.hyps else relevant S.hyps ψ
 
 /-- `Ψ ⊢ ψ` by the decision procedure. -/
 def entQ' (S : STy) (ψ : Constr) : Bool :=
-  let hs := relevant S.hyps ψ
+  let hs := S.queryHyps ψ
   match ψ with
   | .tt => true
   | .eq a b => a.same b || decide2 S.certs hs ψ

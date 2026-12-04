@@ -1399,6 +1399,11 @@ fn proof_code_range<'a>(
 
 /// Split the literal into declarations so Lean elaborates each chunk within
 /// its normal resource limits, even when a linked dependency is large.
+///
+/// The chunks are lists joined by `List.append` and wrapped by `Array.mk`.
+/// The kernel reduces `Code.fetch` in every instruction theorem. `Array.append`
+/// and `List.toArray` push one word at a time, so each fetch rebuilt the whole
+/// image quadratically (several GiB for a 1268-word image); `List.append` is linear.
 fn write_linked_code(out: &mut String, base: u64, words: &[u32]) {
     let mut chunks = Vec::new();
     for (index, words) in words.chunks(512).enumerate() {
@@ -1409,7 +1414,7 @@ fn write_linked_code(out: &mut String, base: u64, words: &[u32]) {
             .collect();
         let _ = writeln!(
             out,
-            "private def {name} : Array (BitVec 32) := #[{}]",
+            "private def {name} : List (BitVec 32) := [{}]",
             values.join(", ")
         );
         chunks.push(name);
@@ -1417,7 +1422,7 @@ fn write_linked_code(out: &mut String, base: u64, words: &[u32]) {
     let image = if chunks.is_empty() {
         "#[]".into()
     } else {
-        chunks.join(" ++ ")
+        format!("Array.mk ({})", chunks.join(" ++ "))
     };
     let _ = writeln!(
         out,

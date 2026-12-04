@@ -29,4 +29,8 @@ private def differentBytes : Constr := .not (.dvd 256 ((n.sub m).smul 257))
 example : STy.decide2 .search [differentBytes, .eq n m] .ff = true := by decide
 example : STy.decide2 .search [differentBytes, .eq n (k 1), .eq m (k 0)] .ff = false := by decide
 
+-- A variable-free false goal still needs the ordinary facts about registers.
+example : ({ regs := [], facts := [differentBytes, .eq n m] } : STy).entQ' .ff = true := by decide
+example : ({ regs := [], facts := [differentBytes, .eq n (k 1), .eq m (k 0)] } : STy).entQ' .ff = false := by decide
+
 end TypedTests.Presburger
