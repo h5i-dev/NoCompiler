@@ -137,4 +137,64 @@ theorem paired {I WL WR : Type} (left : Target I WL Arm64.State) (right : Target
   obtain ⟨runR,finalR⟩ := rightRun rs
   exact correspond _ _ (postL wL vL _ (eL ▸ runL) finalL) (postR wR vR _ (eR ▸ runR) finalR)
 
+/-- Safety, normal termination, and equality of terminal observations for
+both concrete handoffs. The same logical input can admit independent layouts.
+The matching proof can choose a corresponding run in each direction. -/
+theorem processPairAtHandoff {I WL WR O : Type}
+    {left : Target I WL Arm64.State} {right : Target I WR Arm64.State}
+    {cL cR : Code} {DL DR : Dom} {gL gR : I → Arm64.State → Perm}
+    {svcL svcR : Arm64.State → Arm64.State}
+    (handlerL : A64.Adequacy.HandlerOk svcL) (handlerR : A64.Adequacy.HandlerOk svcR)
+    (readyL : Ready left cL gL) (readyR : Ready right cR gR)
+    {handoffL handoffR : I → Arm64.State → Prop}
+    (repL : left.RepresentsHandoffs handoffL) (repR : right.RepresentsHandoffs handoffR)
+    (a : I) (hasL : ∃ s, handoffL a s) (hasR : ∃ s, handoffR a s)
+    (obsL obsR : Arm64.State → O) (QL QR : Arm64.State → Arm64.State → Prop)
+    (bodyL : ∀ w, left.legal a w → let s := left.initial a w
+      InD DL s ∧ A64.Exec cL (gL a s) DL (fun t => ∃ status, t.status = .Exited status ∧ QL s t) s)
+    (bodyR : ∀ w, right.legal a w → let s := right.initial a w
+      InD DR s ∧ A64.Exec cR (gR a s) DR (fun t => ∃ status, t.status = .Exited status ∧ QR s t) s)
+    (matchRuns : ∀ sL sR, handoffL a sL → handoffR a sR →
+      CheckedTerminals (fun t => A64.HwRun svcL DL sL t ∧ (∃ status, t.status = .Exited status)) (QL sL) →
+      CheckedTerminals (fun t => A64.HwRun svcR DR sR t ∧ (∃ status, t.status = .Exited status)) (QR sR) →
+      (∀ l, (A64.HwRun svcL DL sL l ∧ (∃ status, l.status = .Exited status)) →
+        ∃ r, (A64.HwRun svcR DR sR r ∧ (∃ status, r.status = .Exited status)) ∧ obsL l = obsR r) ∧
+      (∀ r, (A64.HwRun svcR DR sR r ∧ (∃ status, r.status = .Exited status)) →
+        ∃ l, (A64.HwRun svcL DL sL l ∧ (∃ status, l.status = .Exited status)) ∧ obsL l = obsR r)) :
+    ∀ sL sR, handoffL a sL → handoffR a sR →
+      Guarantees svcL cL DL (gL a sL) sL (fun t => ∃ status, t.status = .Exited status ∧ QL sL t) ∧
+      Guarantees svcR cR DR (gR a sR) sR (fun t => ∃ status, t.status = .Exited status ∧ QR sR t) ∧
+      (∃ t, A64.HwRun svcL DL sL t ∧ (∃ status, t.status = .Exited status)) ∧
+      (∃ t, A64.HwRun svcR DR sR t ∧ (∃ status, t.status = .Exited status)) ∧
+      ∀ o, (∃ t, A64.HwRun svcL DL sL t ∧ (∃ status, t.status = .Exited status) ∧ obsL t = o) ↔
+           (∃ t, A64.HwRun svcR DR sR t ∧ (∃ status, t.status = .Exited status) ∧ obsR t = o) := by
+  intro sL sR hL hR
+  obtain ⟨safeL, tL, runL, exitL⟩ :=
+    processAtHandoff readyL handlerL repL a QL hasL bodyL sL hL
+  obtain ⟨safeR, tR, runR, exitR⟩ :=
+    processAtHandoff readyR handlerR repR a QR hasR bodyR sR hR
+  obtain ⟨statusL, normalL, _⟩ := exitL
+  obtain ⟨statusR, normalR, _⟩ := exitR
+  have progressL : ∃ t, A64.HwRun svcL DL sL t ∧ (∃ status, t.status = .Exited status) := ⟨tL, runL, statusL, normalL⟩
+  have progressR : ∃ t, A64.HwRun svcR DR sR t ∧ (∃ status, t.status = .Exited status) := ⟨tR, runR, statusR, normalR⟩
+  have postL l (hl : A64.HwRun svcL DL sL l ∧ ∃ status, l.status = .Exited status) : QL sL l := by
+    obtain ⟨status, h⟩ := hl.2
+    have final : ¬ InD DL l := by
+      intro inside
+      simp [InD, h] at inside
+    obtain ⟨_, _, post⟩ := safeL.2.1 l hl.1 final
+    exact post
+  have postR r (hr : A64.HwRun svcR DR sR r ∧ ∃ status, r.status = .Exited status) : QR sR r := by
+    obtain ⟨status, h⟩ := hr.2
+    have final : ¬ InD DR r := by
+      intro inside
+      simp [InD, h] at inside
+    obtain ⟨_, _, post⟩ := safeR.2.1 r hr.1 final
+    exact post
+  obtain ⟨matchL, matchR⟩ := matchRuns sL sR hL hR
+    ⟨progressL, postL⟩ ⟨progressR, postR⟩
+  refine ⟨safeL, safeR, progressL, progressR, fun o => ?_⟩
+  simp only [← and_assoc]
+  exact terminalObservations_iff obsL obsR matchL matchR o
+
 end NoCompiler.Deployment.AArch64

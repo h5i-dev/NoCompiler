@@ -186,4 +186,47 @@ theorem pair (a : Linux.Input) (hL : A64.Adequacy.HandlerOk svcL) (hR : A64.Adeq
       show t.status = .Exited (BitVec.ofNat 64 a.argv.length) ∧ t.trace = [] from ⟨h.1,h.2.1⟩)
     (fun _ _ h k => ⟨h.1.trans k.1.symm,h.2.trans k.2.symm⟩)
 
+set_option maxRecDepth 32000 in
+/-- Regression over two linked ELF images and different stack placements.
+The fixture handoff is deliberately a test of composition, not kernel adequacy. -/
+example (h : A64.Adequacy.HandlerOk svc) :
+    ∃ l r, A64.HwRun svc (domain false)
+      (LinuxA64.initial armLeft sample ⟨lowerStack armLeft, {}⟩) l ∧
+      A64.HwRun svc (domain true)
+      (LinuxA64.initial armRight sample ⟨upperStack armRight, {}⟩) r ∧
+      (l.status = .Exited 2) ∧ (r.status = .Exited 2) ∧ l.trace = r.trace := by
+  let wl : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
+  let wr : LinuxA64.Choice := ⟨upperStack armRight, {}⟩
+  let handoff (extra : Bool) (a : Linux.Input) (s : Arm64.State) : Prop :=
+    ∃ w, (LinuxA64.target (binary extra)).legal a w ∧
+      LinuxA64.initial (binary extra) a w = s
+  have rep (extra : Bool) : (LinuxA64.target (binary extra)).RepresentsHandoffs (handoff extra) :=
+    fun _ _ h => h
+  have hL : handoff false sample (LinuxA64.initial (binary false) sample wl) :=
+    ⟨wl, ⟨rfl, armLeftLegal⟩, rfl⟩
+  have hR : handoff true sample (LinuxA64.initial (binary true) sample wr) :=
+    ⟨wr, ⟨rfl, armRightLegal⟩, rfl⟩
+  have checked (extra : Bool) : ∀ w, (LinuxA64.target (binary extra)).legal sample w →
+      let s := LinuxA64.initial (binary extra) sample w
+      InD (domain extra) s ∧ A64.Exec (code extra) (grant sample s) (domain extra)
+        (fun t => ∃ status, t.status = .Exited status ∧ post sample s t) s := by
+    intro w legal
+    refine ⟨
+      ⟨by change (domain extra).mem (binary extra).entry; cases extra <;> decide +kernel, rfl⟩,
+      Core.Exec.mono (fun _ h => ⟨_, h.1, h⟩) (body extra sample w legal)⟩
+  have proof := processPairAtHandoff h h (ready false) (ready true) (rep false) (rep true)
+    sample ⟨_,hL⟩ ⟨_,hR⟩ (fun t => (t.status, t.trace)) (fun t => (t.status, t.trace)) (post sample) (post sample)
+    (checked false) (checked true) (fun _ _ _ _ left right =>
+      left.matchOfAgreement right (fun _ _ l r =>
+        Prod.ext (l.1.trans r.1.symm) (l.2.1.trans r.2.1.symm))) _ _ hL hR
+  obtain ⟨l, runL, normalL⟩ := proof.2.2.1
+  have finalL : ¬ InD (domain false) l := by
+    obtain ⟨status, hs⟩ := normalL
+    intro inside
+    simp [InD, hs] at inside
+  have lEq := proof.1.2.1 l runL finalL
+  obtain ⟨_, _, lPost⟩ := lEq
+  obtain ⟨r, runR, _, rEq⟩ := (proof.2.2.2.2 (l.status,l.trace)).mp ⟨l, runL, normalL, rfl⟩
+  exact ⟨l, r, runL, runR, lPost.1, (congrArg Prod.fst rEq).trans lPost.1, (congrArg Prod.snd rEq).symm⟩
+
 end NoCompiler.Deployment.Fixtures.Arm

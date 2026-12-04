@@ -159,4 +159,51 @@ theorem paired {I WL WR : Type} (left : Target I WL State) (right : Target I WR 
   obtain ⟨runR,finalR⟩ := rightRun rs
   exact correspond _ _ (postL wL vL _ (eL ▸ runL) finalL) (postR wR vR _ (eR ▸ runR) finalR)
 
+/-- Safety, normal termination, and equality of terminal observations for
+both concrete handoffs. The same logical input can admit independent layouts.
+The matching proof can choose a corresponding run in each direction. -/
+theorem processPairAtHandoff {I WL WR O : Type}
+    {left : Target I WL State} {right : Target I WR State}
+    {cL cR : Code} {DL DR : Dom} {gL gR : I → State → Perm}
+    {pL : I → WL → Pages} {pR : I → WR → Pages}
+    (readyL : Ready left cL DL pL gL) (readyR : Ready right cR DR pR gR)
+    {handoffL handoffR : I → State → Prop}
+    (repL : left.RepresentsHandoffs handoffL) (repR : right.RepresentsHandoffs handoffR)
+    (a : I) (hasL : ∃ s, handoffL a s) (hasR : ∃ s, handoffR a s)
+    (obsL obsR : State → O) (QL QR : State → State → Prop)
+    (bodyL : ∀ w, left.legal a w → let s := left.initial a w
+      DL.mem s.pc ∧ s.exit = none ∧ Exec cL (gL a s) DL (fun t => t.exit ≠ none ∧ QL s t) s)
+    (bodyR : ∀ w, right.legal a w → let s := right.initial a w
+      DR.mem s.pc ∧ s.exit = none ∧ Exec cR (gR a s) DR (fun t => t.exit ≠ none ∧ QR s t) s)
+    (matchRuns : ∀ sL sR, handoffL a sL → handoffR a sR →
+      CheckedTerminals (fun t => HwRun DL sL t ∧ t.exit ≠ none) (QL sL) →
+      CheckedTerminals (fun t => HwRun DR sR t ∧ t.exit ≠ none) (QR sR) →
+      (∀ l, (HwRun DL sL l ∧ l.exit ≠ none) →
+        ∃ r, (HwRun DR sR r ∧ r.exit ≠ none) ∧ obsL l = obsR r) ∧
+      (∀ r, (HwRun DR sR r ∧ r.exit ≠ none) →
+        ∃ l, (HwRun DL sL l ∧ l.exit ≠ none) ∧ obsL l = obsR r)) :
+    ∀ sL sR, handoffL a sL → handoffR a sR →
+      Guarantees cL DL (gL a sL) sL (fun t => t.exit ≠ none ∧ QL sL t) ∧
+      Guarantees cR DR (gR a sR) sR (fun t => t.exit ≠ none ∧ QR sR t) ∧
+      (∃ t, HwRun DL sL t ∧ t.exit ≠ none) ∧
+      (∃ t, HwRun DR sR t ∧ t.exit ≠ none) ∧
+      ∀ o, (∃ t, HwRun DL sL t ∧ t.exit ≠ none ∧ obsL t = o) ↔
+           (∃ t, HwRun DR sR t ∧ t.exit ≠ none ∧ obsR t = o) := by
+  intro sL sR hL hR
+  obtain ⟨safeL, tL, runL, exitL⟩ :=
+    processAtHandoff readyL repL a QL hasL bodyL sL hL
+  obtain ⟨safeR, tR, runR, exitR⟩ :=
+    processAtHandoff readyR repR a QR hasR bodyR sR hR
+  have progressL : ∃ t, HwRun DL sL t ∧ t.exit ≠ none := ⟨tL, runL, exitL.1⟩
+  have progressR : ∃ t, HwRun DR sR t ∧ t.exit ≠ none := ⟨tR, runR, exitR.1⟩
+  have postL l (hl : HwRun DL sL l ∧ l.exit ≠ none) : QL sL l :=
+    (safeL.2.1 l hl.1 (.inr hl.2)).2
+  have postR r (hr : HwRun DR sR r ∧ r.exit ≠ none) : QR sR r :=
+    (safeR.2.1 r hr.1 (.inr hr.2)).2
+  obtain ⟨matchL, matchR⟩ := matchRuns sL sR hL hR
+    ⟨progressL, postL⟩ ⟨progressR, postR⟩
+  refine ⟨safeL, safeR, progressL, progressR, fun o => ?_⟩
+  simp only [← and_assoc]
+  exact terminalObservations_iff obsL obsR matchL matchR o
+
 end NoCompiler.Deployment.RV64

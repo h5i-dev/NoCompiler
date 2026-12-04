@@ -47,4 +47,39 @@ theorem Target.coveredHandoffs {target : Target Input Choice State}
   obtain ⟨w, hw, rfl⟩ := represents input state actual
   exact covers w hw
 
+/-- Bidirectional matching preserves every observation, including when a
+single input has several possible outcomes. -/
+theorem terminalObservations_iff {L R O : Type} {runL : L → Prop} {runR : R → Prop}
+    (obsL : L → O) (obsR : R → O)
+    (matchL : ∀ l, runL l → ∃ r, runR r ∧ obsL l = obsR r)
+    (matchR : ∀ r, runR r → ∃ l, runL l ∧ obsL l = obsR r) (o : O) :
+    (∃ l, runL l ∧ obsL l = o) ↔ (∃ r, runR r ∧ obsR r = o) := by
+  constructor
+  · rintro ⟨l, hl, rfl⟩
+    obtain ⟨r, hr, eq⟩ := matchL l hl
+    exact ⟨r, hr, eq.symm⟩
+  · rintro ⟨r, hr, rfl⟩
+    exact matchR r hr
+
+/-- Terminal runs known to exist and to satisfy their certified postcondition. -/
+structure CheckedTerminals (run post : State → Prop) : Prop where
+  existsRun : ∃ state, run state
+  postOfRun : ∀ state, run state → post state
+
+/-- An observation unique to each pair of matched inputs needs no
+additional nondeterministic simulation proof. -/
+theorem CheckedTerminals.matchOfAgreement {L R O : Type}
+    {runL postL : L → Prop} {runR postR : R → Prop} {obsL : L → O} {obsR : R → O}
+    (left : CheckedTerminals runL postL) (right : CheckedTerminals runR postR)
+    (agree : ∀ l r, postL l → postR r → obsL l = obsR r) :
+    (∀ l, runL l → ∃ r, runR r ∧ obsL l = obsR r) ∧
+    (∀ r, runR r → ∃ l, runL l ∧ obsL l = obsR r) := by
+  constructor
+  · intro l hl
+    obtain ⟨r, hr⟩ := right.existsRun
+    exact ⟨r, hr, agree l r (left.postOfRun l hl) (right.postOfRun r hr)⟩
+  · intro r hr
+    obtain ⟨l, hl⟩ := left.existsRun
+    exact ⟨l, hl, agree l r (left.postOfRun l hl) (right.postOfRun r hr)⟩
+
 end NoCompiler.Deployment

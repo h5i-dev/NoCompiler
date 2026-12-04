@@ -165,4 +165,42 @@ theorem rvPair (a : Linux.Input) :
         t.trace = [.exit (BitVec.ofNat 64 a.argv.length)] from ⟨h.1,h.2.1⟩)
     (fun _ _ h k => ⟨h.1.trans k.1.symm,h.2.trans k.2.symm⟩)
 
+set_option maxRecDepth 32000 in
+/-- Regression over two linked ELF images and different stack placements.
+The fixture handoff is deliberately a test of composition, not kernel adequacy. -/
+example :
+    ∃ l r, HwRun (domain false)
+      (LinuxRV64.initial rvLeft sample ⟨lowerStack rvLeft, fun _ => 0⟩) l ∧
+      HwRun (domain true)
+      (LinuxRV64.initial rvRight sample ⟨upperStack rvRight, fun _ => 1⟩) r ∧
+      (l.exit = some 2) ∧ (r.exit = some 2) ∧ l.trace = r.trace := by
+  let wl : LinuxRV64.Choice := ⟨lowerStack rvLeft, fun _ => 0⟩
+  let wr : LinuxRV64.Choice := ⟨upperStack rvRight, fun _ => 1⟩
+  let handoff (extra : Bool) (a : Linux.Input) (s : State) : Prop :=
+    ∃ w, (LinuxRV64.target (binary extra)).legal a w ∧
+      LinuxRV64.initial (binary extra) a w = s
+  have rep (extra : Bool) : (LinuxRV64.target (binary extra)).RepresentsHandoffs (handoff extra) :=
+    fun _ _ h => h
+  have hL : handoff false sample (LinuxRV64.initial (binary false) sample wl) :=
+    ⟨wl, ⟨rfl, lowerLegal⟩, rfl⟩
+  have hR : handoff true sample (LinuxRV64.initial (binary true) sample wr) :=
+    ⟨wr, ⟨rfl, rvRightLegal⟩, rfl⟩
+  have checked (extra : Bool) : ∀ w, (LinuxRV64.target (binary extra)).legal sample w →
+      let s := LinuxRV64.initial (binary extra) sample w
+      (domain extra).mem s.pc ∧ s.exit = none ∧ Exec (code extra) (grant sample s) (domain extra)
+        (fun t => t.exit ≠ none ∧ outcome sample s t) s := by
+    intro w legal
+    refine ⟨
+      by change (domain extra).mem (binary extra).entry; cases extra <;> decide +kernel, rfl,
+      Exec.mono (fun _ h => ⟨by rw [h.1]; simp, h⟩) (body extra sample w legal)⟩
+  have proof := processPairAtHandoff (ready false) (ready true) (rep false) (rep true)
+    sample ⟨_,hL⟩ ⟨_,hR⟩ (fun t => (t.exit, t.trace)) (fun t => (t.exit, t.trace)) (outcome sample) (outcome sample)
+    (checked false) (checked true) (fun _ _ _ _ left right =>
+      left.matchOfAgreement right (fun _ _ l r =>
+        Prod.ext (l.1.trans r.1.symm) (l.2.1.trans r.2.1.symm))) _ _ hL hR
+  obtain ⟨l, runL, normalL⟩ := proof.2.2.1
+  have lPost := (proof.1.2.1 l runL (.inr normalL)).2
+  obtain ⟨r, runR, _, rEq⟩ := (proof.2.2.2.2 (l.exit,l.trace)).mp ⟨l, runL, normalL, rfl⟩
+  exact ⟨l, r, runL, runR, lPost.1, (congrArg Prod.fst rEq).trans lPost.1, (congrArg Prod.snd rEq).symm⟩
+
 end NoCompiler.Deployment.Fixtures
