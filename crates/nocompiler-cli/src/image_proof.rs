@@ -164,13 +164,13 @@ fn executable_words(bytes: &[u8], target: Target, start: u64) -> Result<Vec<u32>
 fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &str) -> String {
     let imports = match target {
         Target::Riscv64 => {
-            "import NoCompiler.Rel.RegionSlice\nimport NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion\nimport NoCompiler.Rel.LinkedData\nimport NoCompiler.Rel.Runtime.Memcpy"
+            "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion\nimport NoCompiler.Rel.LinkedData\nimport NoCompiler.Rel.Runtime.Memcpy"
         }
-        Target::Aarch64 => {
-            "import NoCompiler.Rel.RegionSlice\nimport NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion"
-        }
+        Target::Aarch64 => "import NoCompiler.Rel.LinkedBranch\nimport NoCompiler.Rel.LinkedRegion",
     };
-    let mut module = format!("{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n");
+    let mut module = format!(
+        "import NoCompiler.Rel.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
+    );
     let (ty, decoder) = match target {
         Target::Riscv64 => ("Instr", "NoCompiler.decode"),
         Target::Aarch64 => {
