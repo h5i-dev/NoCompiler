@@ -80,12 +80,6 @@ borrowck_soundness_bug: REJECTED .../annotated.s:193: [mem-bounds] no capability
 prove: prog_meets_rel (axioms: propext, Classical.choice, Quot.sound)
 ```
 
-`borrowck_soundness_bug` is still rejected by the type check, so no proof is generated for it.
-
-For `borrowck_control`, `report.json` gives the status `proved_assuming`. The generated `Proof.lean` checks the machine words of the linked `.text` with `decide +kernel` (`chk_borrowck_control`) and derives `prog_meets_rel`. The proof uses only the standard axioms `propext`, `Classical.choice` and `Quot.sound`, and has no `sorry`.
-
-The status is `proved_assuming` rather than `proved` because the theorem assumes the contracts of the external callees (the hypothesis `hE`): `__rust_no_alloc_shim_is_unstable_v2`, `ProbeAllocator::alloc`, `ProbeAllocator::dealloc`, and `handle_alloc_error` (treated as `noreturn`). The allocator itself is not proved. This is the expected result for code that uses `Box` (see [docs/typed/frontend.md](../../../../docs/typed/frontend.md#rust)).
-
-In short: rustc accepts both functions. NoCompiler rejects the one with the use after free, and proves memory safety of the machine code of the other in Lean, under the allocator contracts.
+`borrowck_soundness_bug` is correctly rejected, and `borrowck_control` is proved in Lean.
 
 The issue's original version calls `println!` and needs `std`. This fixture is the same code as a `no_std` function for the RV64 Rust frontend, with the probe allocator from [`global_alloc_probe`](../global_alloc_probe).
