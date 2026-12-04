@@ -308,6 +308,30 @@ def checkLoadAccess (dec : Path → Tm → Option Bool) (P : Path) (fuel : Nat)
   | .blit value => value
   | bound => dec P bound == some true
 
+/-- A successful paired-access check supplies both affine addresses and
+the unsigned bound under the current path. -/
+theorem checkAccess_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {ρ : Env} {P : Path} {fuel : Nat} {addrL addrR baseL baseR offset limit : Tm}
+    (path : P.Holds ρ)
+    (checked : checkLoadAccess dec P fuel addrL addrR baseL baseR offset limit = true) :
+    addrL.W ρ = baseL.W ρ + offset.W ρ ∧ addrR.W ρ = baseR.W ρ + offset.W ρ ∧
+    (offset.W ρ).toNat ≤ (limit.W ρ).toNat := by
+  simp only [checkLoadAccess, Bool.and_eq_true] at checked
+  obtain ⟨⟨L, R⟩, bound⟩ := checked
+  have left := eqUnder_sound sound _ _ _ _ L path
+  have right := eqUnder_sound sound _ _ _ _ R path
+  change addrL.W ρ = baseL.W ρ + offset.W ρ at left
+  change addrR.W ρ = baseR.W ρ + offset.W ρ at right
+  have within : (Tm.br .bgeu limit offset).B ρ = true := by
+    rw [← norm_B]
+    generalize norm (Tm.br .bgeu limit offset) = term at bound ⊢
+    cases term
+    case blit => exact bound
+    all_goals exact sound _ _ _ _ (beq_iff_eq.mp bound) path
+  change evalBr .bgeu (limit.W ρ) (offset.W ρ) = true at within
+  simp [evalBr, BitVec.ult] at within
+  exact ⟨left, right, within⟩
+
 theorem checkLoadAccess_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
     {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val} {ρ : Env} {P : Path} {fuel : Nat}
     {leftMem rightMem leftAddr rightAddr leftBase rightBase offset limit : Tm} {capL capR : BytesCap}
@@ -320,22 +344,9 @@ theorem checkLoadAccess_sound {dec : Path → Tm → Option Bool} (sound : DecSo
     (op : LdOp) (limitFits : (limit.W ρ).toNat + op.width ≤ (capL.region valL).size)
     (checked : checkLoadAccess dec P fuel leftAddr rightAddr leftBase rightBase offset limit = true) :
     (pushLit (.br .beq (.ld op leftMem leftAddr) (.ld op rightMem rightAddr)) true P).Holds ρ := by
-  simp only [checkLoadAccess, Bool.and_eq_true] at checked
-  obtain ⟨⟨L, R⟩, bound⟩ := checked
-  have left := eqUnder_sound sound _ _ _ _ L path
-  have right := eqUnder_sound sound _ _ _ _ R path
-  change leftAddr.W ρ = leftBase.W ρ + offset.W ρ at left
-  change rightAddr.W ρ = rightBase.W ρ + offset.W ρ at right
+  obtain ⟨left, right, bound⟩ := checkAccess_sound sound path checked
   rw [baseL] at left
   rw [baseR] at right
-  have within : (Tm.br .bgeu limit offset).B ρ = true := by
-    rw [← norm_B]
-    generalize norm (Tm.br .bgeu limit offset) = term at bound ⊢
-    cases term
-    case blit => exact bound
-    all_goals exact sound _ _ _ _ (beq_iff_eq.mp bound) path
-  change evalBr .bgeu (limit.W ρ) (offset.W ρ) = true at within
-  simp [evalBr, BitVec.ult] at within
   exact load_path path related leftCap rightCap op (by omega) left right
 
 /-- Add a candidate load fact only after the existing path solver verifies
@@ -385,6 +396,52 @@ theorem store_fact {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val}
     (writeLE (mR.M ρ) (addrR.W ρ) (valueR.W ρ).toNat width)
   rw [atLeft, atRight, ← value]
   exact store related leftCap rightCap offset (valueL.W ρ).toNat width
+
+/-- Check a store pair at a common symbolic offset using the same
+address decisions as for a load, then compare the values to be stored. -/
+def checkStoreAccess (dec : Path → Tm → Option Bool) (P : Path) (fuel : Nat)
+    (addrL addrR baseL baseR offset limit valueL valueR : Tm) : Bool :=
+  checkLoadAccess dec P fuel addrL addrR baseL baseR offset limit &&
+    eqUnder dec fuel P valueL valueR
+
+/-- The accepted stores extend the agreed output prefix and preserve every
+other paired region separated from the writable destination. Bounds and
+write permissions come from the existing capability judgments. -/
+theorem checkStoreAccess_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {dest : RegionPair} {sigL sigR : Sig} {valL valR : Val} {fpL fpR : TokFp}
+    {ρ : Env} {P : Path} {fuel width : Nat}
+    {mL mR addrL addrR baseL baseR offset limit valueL valueR : Tm} {bL bR : BytesCap}
+    (path : P.Holds ρ)
+    (left : byteCapAt sigL dest.left = some bL) (right : byteCapAt sigR dest.right = some bR)
+    (ptrL : baseL.W ρ = (bL.region valL).base) (ptrR : baseR.W ρ = (bR.region valR).base)
+    (modeL : bL.mode = .rw) (modeR : bR.mode = .rw)
+    (sepL : Separated valL fpL sigL.entryCaps) (sepR : Separated valR fpR sigR.entryCaps)
+    (fitsL : (limit.W ρ).toNat + width ≤ (bL.region valL).size)
+    (fitsR : (limit.W ρ).toNat + width ≤ (bR.region valR).size)
+    (addressable : width ≤ 2^64)
+    (prior : dest.Prefix sigL sigR valL valR (mL.M ρ) (mR.M ρ) (offset.W ρ).toNat)
+    (checked : checkStoreAccess dec P fuel addrL addrR baseL baseR offset limit valueL valueR = true) :
+    let afterL := (Tm.st width mL addrL valueL).M ρ
+    let afterR := (Tm.st width mR addrR valueR).M ρ
+    dest.Prefix sigL sigR valL valR afterL afterR ((offset.W ρ).toNat + width) ∧
+    ∀ other : RegionPair, dest.left ≠ other.left → dest.right ≠ other.right →
+      other.Holds sigL sigR valL valR (mL.M ρ) (mR.M ρ) →
+      other.Holds sigL sigR valL valR afterL afterR := by
+  obtain ⟨access, values⟩ := Bool.and_eq_true_iff.mp checked
+  obtain ⟨addrLeft, addrRight, bound⟩ := checkAccess_sound sound path access
+  have equal := eqUnder_sound sound _ _ _ _ values path
+  have off : BitVec.ofNat 64 (offset.W ρ).toNat = offset.W ρ := by
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  rw [ptrL, ← off] at addrLeft
+  rw [ptrR, ← off] at addrRight
+  have inL : (offset.W ρ).toNat + width ≤ (bL.region valL).size := by omega
+  have inR : (offset.W ρ).toNat + width ≤ (bR.region valR).size := by omega
+  change _ ∧ ∀ other : RegionPair, dest.left ≠ other.left → dest.right ≠ other.right → _
+  simp only [Tm.M, Tm.eval, V.M]
+  rw [show (Tm.eval ρ addrL).W = _ from addrLeft, show (Tm.eval ρ addrR).W = _ from addrRight,
+    show (Tm.eval ρ valueR).W = (Tm.eval ρ valueL).W from equal.symm]
+  exact ⟨Prefix.store_extend prior left right inL inR addressable _,
+    store_frame left right modeL modeR sepL sepR inL inR⟩
 
 end RegionPair
 end NoCompiler.Rel

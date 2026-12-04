@@ -242,4 +242,16 @@ private def cutR := Rel.cutSide true (some splitCut.pcR) [] [] 7
 #guard Rel.Gen.checkCut A64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
 #guard Rel.Gen.checkCut A64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
 
+private def pairedStore (offsetL offsetR valueR : Word) : Bool :=
+  let left := Rel.Tm.var 10
+  let right := Rel.Tm.var 11
+  Rel.RegionPair.checkStoreAccess Rel.decArith [] 1
+    (.rop .add left (.lit offsetL)) (.rop .add right (.lit offsetR))
+    left right (.lit offsetL) (.lit 8) (.lit 42) (.lit valueR)
+
+#guard pairedStore 8 8 42 = true
+#guard pairedStore 8 9 42 = false
+#guard pairedStore 9 9 42 = false
+#guard pairedStore 8 8 43 = false
+
 end RelTests.DagRegions
