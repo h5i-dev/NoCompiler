@@ -96,6 +96,23 @@ example {l r : State}
     (Rel.DagN.checkEntryValues_sound independentInputs) rfl rfl left right
   exact equivalent.2.2.2.1 13 (by decide)
 
+-- Check actual symbolic executions of two code images without equating
+-- the pointer register. Only the corresponding loaded bytes must agree.
+private def readLeft : Code := ⟨0x1000, #[0x0005b683, 0x00008067]⟩
+private def readRight : Code := ⟨0x2000, #[0x0005b683, 0x00000013, 0x00008067]⟩
+private def readDom (c : Code) : Dom := [(c.base, 4 * c.words.size)]
+private def readCert : Rel.DagN.DagCertN :=
+  { outs := [13], zone := 0, regions := [], fuel := 6 }
+
+private def readCheck (windows : Rel.DagN.ReadWindows) : Bool :=
+  Rel.DagN.dagCheckNRegions readLeft (readDom readLeft) readLeft.base
+    readRight (readDom readRight) readRight.base readCert [] windows
+
+#guard readCheck [(11, 8)] = true
+#guard readCheck [(11, 7)] = false
+#guard readCheck [(10, 8)] = false
+#guard readCheck [] = false
+
 -- str x2, [x0]; ldr x3, [x1]; ret, and the first two instructions swapped.
 private def armL : Code := ⟨0x1000, #[0xf9000002, 0xf9400023, 0xd65f03c0]⟩
 private def armR : Code := ⟨0x1000, #[0xf9400023, 0xf9000002, 0xd65f03c0]⟩

@@ -370,4 +370,35 @@ theorem dag_equiv_of_typed {cL cR : Code} {fL fR : Fn} {T : TokEnv} {C : DagCert
   dag_equiv_of_sig (Fn.check_sound_leaf fL cL T hcL hnL hpL') (Fn.check_sound_leaf fR cR T hcR hnR hpR')
     hck hreg s a b heL hpL heR hpR
 
+/-- Bind a DAG input window to a typed capability on each side. The
+entry signatures identify the pointer registers, and the region pair
+supplies bytes at the two independently evaluated bases. -/
+theorem pairedReadWindow {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val}
+    {s t : State} {bL bR : BytesCap} {r : Reg} {size : Nat}
+    (inputL : Sig.RegsHave valL s sigL.inRegs) (inputR : Sig.RegsHave valR t sigR.inRegs)
+    (regL : (r, bL.base) ∈ sigL.inRegs) (regR : (r, bR.base) ∈ sigR.inRegs)
+    (selectedL : byteCapAt sigL pair.left = some bL) (selectedR : byteCapAt sigR pair.right = some bR)
+    (paired : pair.Holds sigL sigR valL valR s.mem t.mem) (within : size ≤ (bL.region valL).size) :
+    BytesAgree s.mem t.mem (regN s r.val) (regN t r.val) size := by
+  have base {v : Val} {state : State} {b : BytesCap} (h : HasInt v (state.reg r) b.base) :
+      regN state r.val = (b.region v).base := by
+    have value : BitVec.ofInt 64 (b.base.eval v) = state.reg r := by
+      unfold HasInt at h
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofInt]
+      have := (state.reg r).isLt
+      omega
+    have reg : regN state r.val = state.reg r := by
+      unfold regN
+      simp [r.isLt]
+    exact reg.trans value.symm
+  rw [base (b := bL) (inputL _ regL), base (b := bR) (inputR _ regR)]
+  obtain ⟨a, b, left, right, _, same⟩ := paired
+  rw [selectedL] at left
+  rw [selectedR] at right
+  cases left
+  cases right
+  intro i hi
+  exact same i (Nat.lt_of_lt_of_le hi within)
+
 end NoCompiler.Rel.DagSig

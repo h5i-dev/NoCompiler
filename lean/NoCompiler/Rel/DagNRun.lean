@@ -1,4 +1,5 @@
 import NoCompiler.Rel.DagNNorm
+import NoCompiler.Rel.RegionPair
 
 /-!
 # Soundness of the normalizing shared-graph checker: the runs (`dagN_sound`)
@@ -363,22 +364,23 @@ theorem checkEntryValues_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word}
     · exact beq_iff_eq.mp (List.all_eq_true.mp h i (List.mem_range.mpr hi))
     · rw [vals_ge _ (Nat.le_of_not_gt hi), vals_ge _ (Nat.le_of_not_gt hi)]
 
-/-- Run a single checked certificate on separate input memories. The compared
-writes outside each stack frame have the same effect on bytes that agreed at
-entry. Each run is interpreted against its own backing memory. -/
-theorem dagN_sound_independentMemory
+/-- Apply the existing checker to two executions and interpret the checked
+symbolic effects using each execution's own entry valuation. -/
+theorem dagN_sound_effects
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DagCertN}
-    (hrules : ∀ r ∈ C.rules, r.Valid) (h : dagCheckN cL DL eL cR DR eR C = true)
+    (hrules : ∀ rule ∈ C.rules, rule.Valid) (h : dagCheckN cL DL eL cR DR eR C = true)
     {s t l r : State} (hpcL : s.pc = eL) (hpcR : t.pc = eR)
     (hentL : RelEntry DL DR s) (hentR : RelEntry DL DR t)
     (hpreL : PreN C s) (hpreR : PreN C t)
-    (agree : EntryValuesAgree cL DL eL cR DR eR C s t)
-    (sameTrace : s.trace = t.trace) (sameReturn : s.reg Reg.ra = t.reg Reg.ra)
     (hrL : Run cL DL s l) (hrR : Run cR DR t r) :
-    l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧
-    (∀ reg ∈ C.outs, l.reg reg = r.reg reg) ∧
-    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x →
-      ¬ (Spec.stackRegion t C.zone).mem x → s.mem x = t.mem x → l.mem x = r.mem x) := by
+    ∃ dsL ds σL σR,
+      dRun cL DL C.ctx entryRa C.fuel entryDS.1 { regs := entryDS.2 } eL = some (dsL, σL) ∧
+      dRun cR DR C.ctx entryRa C.fuel dsL { regs := entryDS.2 } eR = some (ds, σR) ∧
+      wfTabN ds.tab C.inputs = true ∧
+      (∀ reg ∈ C.outs, σL.get reg = σR.get reg) ∧
+      outside ds.tab C.zone σL.stores = outside ds.tab C.zone σR.stores ∧
+      DRep s (vals s ds.tab) σL l ∧ DRep t (vals t ds.tab) σR r ∧
+      l.pc = s.reg Reg.ra ∧ r.pc = t.reg Reg.ra := by
   obtain ⟨nL, hnL⟩ := hrL.toN
   obtain ⟨nR, hnR⟩ := hrR.toN
   unfold dagCheckN at h
@@ -392,8 +394,6 @@ theorem dagN_sound_independentMemory
       obtain ⟨⟨⟨hw, hent0⟩, houts⟩, hmem⟩ := h
       simp only [entryOk, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hent0
       obtain ⟨hira, hregs⟩ := hent0
-      have values : vals s ds.tab = vals t ds.tab := by
-        simpa only [EntryValuesAgree, entryTable, hL, hRun] using agree
       have hent_rep (initial : State) (live : initial.exit = none) :
           DRep initial (vals initial ds.tab) { regs := entryDS.2 } initial := by
         refine ⟨live, rfl, fun r => ?_, by simp [memOf]⟩
@@ -429,17 +429,145 @@ theorem dagN_sound_independentMemory
         (hent_rep s hentL.live) hpcL hnL
       obtain ⟨repR, pcR⟩ := hsR (Prefix.refl _) hira hentR.retAligned hentR.retR nR t r
         (hent_rep t hentR.live) hpcR hnR
-      refine ⟨pcL.trans (sameReturn.trans pcR.symm), by rw [repL.1, repR.1],
-        repL.2.1.trans (sameTrace.trans repR.2.1.symm), ?_, ?_⟩
-      · intro reg hreg
-        rw [repL.2.2.1, repR.2.2.1, houts reg hreg, values]
-      · intro x outL outR before
-        rw [repL.2.2.2, repR.2.2.2, memOf_outside s hw C.zone s.mem outL,
-          memOf_outside t hw C.zone t.mem outR σR.stores, hmem, values]
-        generalize outside ds.tab C.zone σR.stores = stores
-        induction stores with
-        | nil => exact before
-        | cons store rest ih => exact writeLE_congr ih _ _ _
+      exact ⟨ds1, ds, σL, σR, hL, hRun, hw, houts, hmem, repL, repR, pcL, pcR⟩
+
+/-- Run a single checked certificate on separate input memories. The compared
+writes outside each stack frame have the same effect on bytes that agreed at
+entry. Each run is interpreted against its own backing memory. -/
+theorem dagN_sound_independentMemory
+    {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DagCertN}
+    (hrules : ∀ r ∈ C.rules, r.Valid) (h : dagCheckN cL DL eL cR DR eR C = true)
+    {s t l r : State} (hpcL : s.pc = eL) (hpcR : t.pc = eR)
+    (hentL : RelEntry DL DR s) (hentR : RelEntry DL DR t)
+    (hpreL : PreN C s) (hpreR : PreN C t)
+    (agree : EntryValuesAgree cL DL eL cR DR eR C s t)
+    (sameTrace : s.trace = t.trace) (sameReturn : s.reg Reg.ra = t.reg Reg.ra)
+    (hrL : Run cL DL s l) (hrR : Run cR DR t r) :
+    l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧
+    (∀ reg ∈ C.outs, l.reg reg = r.reg reg) ∧
+    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x →
+      ¬ (Spec.stackRegion t C.zone).mem x → s.mem x = t.mem x → l.mem x = r.mem x) := by
+  obtain ⟨ds1, ds, σL, σR, hL, hRun, hw, houts, hmem, repL, repR, pcL, pcR⟩ :=
+    dagN_sound_effects hrules h hpcL hpcR hentL hentR hpreL hpreR hrL hrR
+  have values : vals s ds.tab = vals t ds.tab := by
+    simpa only [EntryValuesAgree, entryTable, hL, hRun] using agree
+  refine ⟨pcL.trans (sameReturn.trans pcR.symm), by rw [repL.1, repR.1],
+    repL.2.1.trans (sameTrace.trans repR.2.1.symm), ?_, ?_⟩
+  · intro reg hreg
+    rw [repL.2.2.1, repR.2.2.1, houts reg hreg, values]
+  · intro x outL outR before
+    rw [repL.2.2.2, repR.2.2.2, memOf_outside s hw C.zone s.mem outL,
+      memOf_outside t hw C.zone t.mem outR σR.stores, hmem, values]
+    generalize outside ds.tab C.zone σR.stores = stores
+    induction stores with
+    | nil => exact before
+    | cons store rest ih => exact writeLE_congr ih _ _ _
+
+/-- Readable input windows identified by an entry register and length.
+The two executions bind the register to their respective base addresses. -/
+abbrev ReadWindows := List (Nat × Nat)
+
+def WindowsAgree (windows : ReadWindows) (s t : State) : Prop :=
+  ∀ w ∈ windows, BytesAgree s.mem t.mem (regN s w.1) (regN t w.1) w.2
+
+/-- Check agreement only for atoms needed as values. An initial load uses
+a matching window and consumes the address as an offset, not a scalar. -/
+def atomAgrees (T : Tab) (scalarRegs : List Nat) (windows : ReadWindows) :
+    Nat → Nat → Bool
+  | 0, _ => false
+  | fuel+1, i =>
+    match T[i]? with
+    | none => false
+    | some (.entry reg, _) => scalarRegs.contains reg
+    | some (.init op addr, _) =>
+      match baseOf T addr with
+      | none => false
+      | some (base, offset) =>
+        windows.any fun w => w.1 == base && decide (offset.toNat + op.width ≤ w.2)
+    | some (a, _) => a.refs.all (atomAgrees T scalarRegs windows fuel)
+
+theorem atomAgrees_sound {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
+    {scalarRegs : List Nat} {windows : ReadWindows} {s t : State}
+    (registers : ∀ reg ∈ scalarRegs, regN s reg = regN t reg)
+    (memory : WindowsAgree windows s t) :
+    ∀ fuel i, atomAgrees T scalarRegs windows fuel i = true → vals s T i = vals t T i := by
+  intro fuel
+  induction fuel with
+  | zero => intro i h; simp [atomAgrees] at h
+  | succ fuel ih =>
+    intro i h
+    unfold atomAgrees at h
+    split at h
+    · cases h
+    · rename_i reg bound found
+      rw [vals_spec s hw found, vals_spec t hw found]
+      exact registers reg (List.contains_iff_mem.mp h)
+    · rename_i op addr bound found
+      split at h
+      · cases h
+      · rename_i base offset relative
+        simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+        obtain ⟨⟨reg, size⟩, member, rfl, fits⟩ := h
+        rw [vals_spec s hw found, vals_spec t hw found]
+        simp only [Atom.eval, baseOf_evalP s hw (Prefix.refl T) relative,
+          baseOf_evalP t hw (Prefix.refl T) relative]
+        have same := memory (reg, size) member
+        have read := RegionPair.load_agrees same op fits
+        rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at read
+        exact read
+    · rename_i atom bound _ _ found
+      rw [vals_spec s hw found, vals_spec t hw found]
+      have refs := List.all_eq_true.mp h
+      rw [Atom.eval_congr s atom (fun j hj => ih j (refs j hj))]
+      cases atom <;> simp_all [Atom.eval]
+
+/-- Use the existing normalized DAG checker with region-relative loads.
+This variant checks scalar observations and frames writes within each
+caller's private stack zone. It rejects writes to other regions. -/
+def dagCheckNRegions (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
+    (eR : Word) (C : DagCertN) (scalarRegs : List Nat) (windows : ReadWindows) : Bool :=
+  dagCheckN cL DL eL cR DR eR C &&
+    match dRun cL DL C.ctx entryRa C.fuel entryDS.1 { regs := entryDS.2 } eL with
+    | none => false
+    | some (dsL, σL) =>
+      match dRun cR DR C.ctx entryRa C.fuel dsL { regs := entryDS.2 } eR with
+      | none => false
+      | some (ds, _) =>
+        (outside ds.tab C.zone σL.stores).isEmpty &&
+          C.outs.all fun r => (σL.get r).refs.all (atomAgrees ds.tab scalarRegs windows ds.tab.size)
+
+theorem dagCheckNRegions_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DagCertN}
+    {scalarRegs : List Nat} {windows : ReadWindows}
+    (rules : ∀ rule ∈ C.rules, rule.Valid)
+    (checked : dagCheckNRegions cL DL eL cR DR eR C scalarRegs windows = true)
+    {s t l r : State} (pcL : s.pc = eL) (pcR : t.pc = eR)
+    (entryL : RelEntry DL DR s) (entryR : RelEntry DL DR t)
+    (preL : PreN C s) (preR : PreN C t)
+    (registers : ∀ reg ∈ scalarRegs, regN s reg = regN t reg)
+    (memory : WindowsAgree windows s t)
+    (runL : Run cL DL s l) (runR : Run cR DR t r) :
+    (l.pc = s.reg Reg.ra ∧ l.exit = none ∧ l.trace = s.trace) ∧
+    (r.pc = t.reg Reg.ra ∧ r.exit = none ∧ r.trace = t.trace) ∧
+    (∀ reg ∈ C.outs, l.reg reg = r.reg reg) ∧
+    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x → l.mem x = s.mem x) ∧
+    (∀ x, ¬ (Spec.stackRegion t C.zone).mem x → r.mem x = t.mem x) := by
+  obtain ⟨original, regionCheck⟩ := Bool.and_eq_true_iff.mp checked
+  obtain ⟨dsL, ds, σL, σR, left, right, wf, outs, writes, repL, repR, pcOutL, pcOutR⟩ :=
+    dagN_sound_effects rules original pcL pcR entryL entryR preL preR runL runR
+  simp only [left, right, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true] at regionCheck
+  obtain ⟨frame, values⟩ := regionCheck
+  refine ⟨⟨pcOutL, repL.1, repL.2.1⟩, ⟨pcOutR, repR.1, repR.2.1⟩, ?_, ?_, ?_⟩
+  · intro reg member
+    rw [repL.2.2.1, repR.2.2.1, ← outs reg member]
+    apply Dag.Lin.eval_congr
+    intro atom listed
+    exact atomAgrees_sound wf registers memory _ _ (values reg member atom listed)
+  · intro x outsideStack
+    rw [repL.2.2.2, memOf_outside s wf C.zone s.mem outsideStack, frame]
+    rfl
+  · intro x outsideStack
+    rw [repR.2.2.2, memOf_outside t wf C.zone t.mem outsideStack, ← writes, frame]
+    rfl
 
 private theorem vals_setPc (s : State) (pc : Word) (tab : Tab) (i : Nat) :
     vals (s.setPc pc) tab i = vals s tab i := by
