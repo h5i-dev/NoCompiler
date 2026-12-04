@@ -4,9 +4,12 @@ NoCompiler is a typed assembly framework for formally verifying memory safety an
 
 **Motivation**
 
-- **Why rely solely on compilers for safety?** Even compilers for memory-safe languages like Rust can have soundness bugs.
-- **Why rely solely on compilers for optimization?** AI agents can discover machine-code optimizations that conventional compilers miss.
-- **Why formally verify only source code before compilation?** Source-level guarantees do not automatically extend to executable machine code.
+- **Why rely solely on compilers for safety?**
+	- Even compilers for memory-safe languages like Rust can have soundness bugs.
+- **Why rely solely on compilers for optimization?**
+	- AI agents can discover machine-code optimizations that conventional compilers miss.
+- **Why formally verify only source code before compilation?**
+	- Source-level guarantees do not automatically extend to executable machine code.
 
 **Our answer**
 
