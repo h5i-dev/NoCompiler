@@ -1,8 +1,8 @@
-# NoCompiler demo film: story script (draft)
+# NoCompiler demo film: story script
 
-About 55 seconds, captions only, no voice-over. The production method follows the [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`. The machine this was drafted on has no GPU, so the script comes first.
+About 55 seconds, captions only, no voice-over. The production method follows the [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`.
 
-Status: first draft of the story and captions. Character design and the exact code and output shown on screen are not started.
+Status: produced. The film is built by [film/build.sh](film/build.sh); [README.md](README.md) lists what is real on screen and where the film departs from this script.
 
 ## Direction
 
@@ -44,8 +44,8 @@ Directing notes:
 ## Real artifacts on screen
 
 - **Shots 2–3:** `examples/rust-typed/fixtures/borrowck_uaf`. The instructions are `sw s0, 0(a0)`, then `call …dealloc`, then `lw a0, 0(s1)`. The output is `borrowck_soundness_bug: REJECTED …: [mem-bounds] no capability provably covers the 4-byte access at q2`.
-- **Shots 4–5:** provisionally `examples/rel/sum.s` and `examples/rel/sum_endptr.s`. The benchmark function with the largest reduction would look better, so this is decided after looking at the real pairs.
-- **Shot 6:** the Lean theorem to show is not chosen yet.
+- **Shots 4–5:** `examples/rel/tflm/rdpot_O3.s` and `rdpot_widened.s` (TFLM `RoundingDivideByPOT`, Clang 15 `-O3` against `gpt-6.2-sol`'s rewrite, 12 → 8 instructions). The best-case `fix16_sadd` pair is not in the repository.
+- **Shot 6:** the statement of `Fn.check_sound` (`lean/NoCompiler/Typed/Sound/Main.lean`).
 
 ## Open questions
 
