@@ -61,6 +61,40 @@ private def normCheck (regions : List Rel.Dag.Region) : Bool :=
 #guard rvCheck [] = false
 #guard normCheck [] = false
 
+private def independentCert : Rel.DagN.DagCertN :=
+  { outs := [13], zone := 0, regions := separate true, fuel := 8 }
+
+private def loadStoreState (mem : Word → Byte) : State :=
+  ⟨fun r => if r = 1 then 0x2000 else if r = 10 then 0x3000
+    else if r = 11 then 0x4000 else if r = 12 then 42 else 0, 0x1000, mem, [], none⟩
+
+private def zeroMem : Word → Byte := fun _ => 0
+private def leftEntry : State := loadStoreState zeroMem
+private def rightEntry (address : Word) : State :=
+  loadStoreState (writeLE zeroMem address 99 1)
+
+-- Different backing memory is accepted when the difference lies outside the load footprint.
+#guard Rel.DagN.checkEntryValues rvL D 0x1000 rvR D 0x1000
+  independentCert leftEntry (rightEntry 0x5000) = true
+
+#guard Rel.DagN.checkEntryValues rvL D 0x1000 rvR D 0x1000
+    independentCert leftEntry (rightEntry 0x4000) = false
+
+set_option maxRecDepth 16000 in
+example {l r : State}
+    (accepted : Rel.DagN.dagCheckN rvL D 0x1000 rvR D 0x1000 independentCert = true)
+    (independentInputs : Rel.DagN.checkEntryValues rvL D 0x1000 rvR D 0x1000
+      independentCert leftEntry (rightEntry 0x5000) = true)
+    (entryL : Rel.RelEntry D D leftEntry) (entryR : Rel.RelEntry D D (rightEntry 0x5000))
+    (preL : Rel.DagN.PreN independentCert leftEntry)
+    (preR : Rel.DagN.PreN independentCert (rightEntry 0x5000))
+    (left : Rel.Run rvL D leftEntry l) (right : Rel.Run rvR D (rightEntry 0x5000) r) :
+    l.reg 13 = r.reg 13 := by
+  have equivalent := Rel.DagN.dagN_sound_independentMemory (C := independentCert) (by simp [independentCert])
+    accepted rfl rfl entryL entryR preL preR
+    (Rel.DagN.checkEntryValues_sound independentInputs) rfl rfl left right
+  exact equivalent.2.2.2.1 13 (by decide)
+
 -- str x2, [x0]; ldr x3, [x1]; ret, and the first two instructions swapped.
 private def armL : Code := ⟨0x1000, #[0xf9000002, 0xf9400023, 0xd65f03c0]⟩
 private def armR : Code := ⟨0x1000, #[0xf9400023, 0xf9000002, 0xd65f03c0]⟩
