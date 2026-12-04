@@ -3396,7 +3396,8 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
           have hitS := h.it
           unfold itIllegal State.lastInITBlock
           rw [hinIT, hitS]
-          cases i <;> simpa [bne] using hillF
+          cases i <;> try simpa [bne] using hillF
+          all_goals (split at hillF <;> simp_all [bne, Instr.isBranch])
         by_cases hIn : ((S.it.toNat &&& 0xF) != 0) = true
         · -- Inside IT block: split on `condHolds s.currentCond ...`!
           simp only [hIn, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true] at hi0
@@ -3454,7 +3455,8 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
             · have hokSkip : InstrOk prof ((Sig32.spec f.sig T).perm (ιp, F) s0) i s := by
                 unfold InstrOk access
                 simp [hprof, hsIn, hch]
-                cases i <;> simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
+                cases i <;> try simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
+                case movReg => split at hill <;> simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
                 all_goals (rw [if_neg (fun hc => hc.2 (hill hc.1))]; trivial)
               have hpcNext : s.pc + BitVec.ofNat 32 i.width = f.pcOf (k + 1) := by
                 rw [hpc]; exact pcOf_step hw

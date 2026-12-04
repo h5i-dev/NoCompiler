@@ -967,6 +967,7 @@ def instrOk (prof : Profile) (f : Fn) (c : Code) (k : Nat) : Bool :=
         match i with
         | .it .. => inIT
         | .cbz .. => inIT
+        | .movReg _ _ true 2 => inIT
         | _ => inIT && i.isBranch && ((S.it.toNat &&& 0xF) != 0b1000)
       if itIllegal then false
       else if !inIT then

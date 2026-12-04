@@ -216,6 +216,8 @@ def Instr.feature : Instr → Feature
 def Instr.isBranch : Instr → Bool
   | .b .. | .bCond .. | .cbz .. | .bl _ | .bx _ | .blx _ => true
   | .pop rl _ | .ldm _ rl _ _ => rl.getLsbD 15
+  -- Writes to PC are branches for the IT placement rules (last in block only).
+  | .movReg rd _ _ _ | .ldr _ _ rd _ _ _ | .ldrLit _ _ rd _ _ => rd.val == 15
   | _ => false
 
 /-! ## Raw mixed-width instructions and halfword-addressed code images -/
@@ -291,6 +293,11 @@ private def bit (w : Nat) (n : Nat) : Bool :=
   ((w >>> n) &&& 1) == 1
 
 private def regOf (n : Nat) : Reg4 := ⟨n % 16, Nat.mod_lt _ (by decide)⟩
+
+/-- `BadReg(r)` of the ARMv7-M ARM: SP or PC where the encoding forbids both. -/
+private def badReg (r : Reg4) : Bool := r.val == 13 || r.val == 15
+
+private def popcount (n : Nat) : Nat := (List.range 16).countP (fun i => bit n i)
 
 private def sextNat (v : Nat) (n : Nat) : Int :=
   if n == 0 then 0
@@ -418,18 +425,21 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
           let rm := bits h 6 3
           some (.addReg (regOf dn) (regOf dn) (regOf rm) .lsl 0 false false 2)
         | 0b01 => -- CMP (register, T2)
-          if bits h 7 6 == 0 then none -- unpredictable
+          let n := (if bit h 7 then 8 else 0) + bits h 2 0
+          let m := bits h 6 3
+          -- n < 8 && m < 8, or either PC: UNPREDICTABLE
+          if n < 8 && m < 8 || n == 15 || m == 15 then none
           else
-            let n := (if bit h 7 then 8 else 0) + bits h 2 0
-            let m := bits h 6 3
             some (.cmpReg (regOf n) (regOf m) .lsl 0 2)
         | 0b10 => -- MOV (register, T1)
           let d := (if bit h 7 then 8 else 0) + bits h 2 0
           let m := bits h 6 3
           some (.movReg (regOf d) (regOf m) false 2)
-        | _ => -- BX / BLX (register)
+        | _ => -- BX / BLX (register): bits 2:0 are (0); BLX PC is UNPREDICTABLE
           let rm := regOf (bits h 6 3)
-          if bit h 7 then some (.blx rm) else some (.bx rm)
+          if bits h 2 0 != 0 then none
+          else if bit h 7 then (if rm.val == 15 then none else some (.blx rm))
+          else some (.bx rm)
       | _ =>
         -- LDR (literal, T1): 01001 Rt imm8
         let rt := regOf (bits h 10 8)
@@ -539,6 +549,7 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
           | 3 => some (.sysUnsupported "wfi" 2)
           | 4 => some (.sysUnsupported "sev" 2)
           | _ => none
+        else if firstCond == 0xF || (firstCond == 0xE && popcount mask != 1) then none
         else
           some (.it (BitVec.ofNat 4 firstCond) (BitVec.ofNat 4 mask))
       else none
@@ -550,6 +561,8 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
       else if bit h 11 then
         let wback := !bit list rn.val
         some (.ldm rn (BitVec.ofNat 16 list) wback 2)
+      else if bit list rn.val && list % (1 <<< rn.val) != 0 then
+        none -- base in the list but not lowest: the stored base is UNKNOWN
       else
         some (.stm rn (BitVec.ofNat 16 list) true 2)
     | 0b1101 =>
@@ -568,6 +581,10 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
 
 /-! ## 32-bit Thumb-2 (T32) Decoder (ARMv7-M ARM Section A6.3) -/
 
+/-! Each 32-bit family below applies the encoding constraints of the ARMv7-M ARM (DDI 0403E):
+`BadReg` (SP/PC) operands, `(0)`/`(1)` should-be bits, and the forms marked UNPREDICTABLE or
+UNDEFINED decode to `none` (fail closed) instead of being given a semantics. -/
+
 private def decodeDpShifted (w : Nat) : Option Instr :=
   let op := bits w 24 21
   let s := bit w 20
@@ -577,34 +594,45 @@ private def decodeDpShifted (w : Nat) : Option Instr :=
   let imm5 := (bits w 14 12 <<< 2) ||| bits w 7 6
   let stype := bits w 5 4
   let (sh, amt) := decodeImmShift stype imm5
-  -- RRX (stype == 3 && imm5 == 0) is out of Milestone 1 scope
-  if stype == 3 && imm5 == 0 then none
+  -- bit 15 is (0); RRX (stype == 3 && imm5 == 0) is out of scope
+  if bit w 15 || (stype == 3 && imm5 == 0) || badReg rm then none
   else
     match op with
     | 0b0000 => -- AND / TST
-      if rd.val == 15 && s then some (.tstReg rn rm sh amt 4)
+      if rd.val == 15 && s then (if badReg rn then none else some (.tstReg rn rm sh amt 4))
+      else if badReg rd || badReg rn then none
       else some (.logReg .and_ rd rn rm sh amt s false 4)
-    | 0b0001 => some (.logReg .bic rd rn rm sh amt s false 4)
+    | 0b0001 =>
+      if badReg rd || badReg rn then none else some (.logReg .bic rd rn rm sh amt s false 4)
     | 0b0010 => -- ORR / MOV / LSL / LSR / ASR / ROR
-      if rn.val == 15 then
+      if badReg rd then none
+      else if rn.val == 15 then
         if stype == 0 && imm5 == 0 then some (.movReg rd rm s 4)
         else some (.shiftImm sh rd rm amt s false 4)
+      else if rn.val == 13 then none
       else some (.logReg .orr rd rn rm sh amt s false 4)
     | 0b0011 => -- ORN / MVN
-      if rn.val == 15 then some (.mvnReg rd rm sh amt s false 4)
+      if badReg rd then none
+      else if rn.val == 15 then some (.mvnReg rd rm sh amt s false 4)
+      else if rn.val == 13 then none
       else some (.logReg .orn rd rn rm sh amt s false 4)
-    | 0b0100 => -- EOR / TEQ (TEQ unsupported)
-      if rd.val == 15 && s then none
+    | 0b0100 => -- EOR (TEQ unsupported)
+      if rd.val == 15 || badReg rd || badReg rn then none
       else some (.logReg .eor rd rn rm sh amt s false 4)
-    | 0b1000 => -- ADD / CMN
-      if rd.val == 15 && s then some (.cmnReg rn rm sh amt 4)
+    | 0b1000 => -- ADD / CMN (SP-based forms unsupported here)
+      if rd.val == 15 && s then (if rn.val == 15 then none else some (.cmnReg rn rm sh amt 4))
+      else if badReg rd || badReg rn then none
       else some (.addReg rd rn rm sh amt s false 4)
-    | 0b1010 => some (.adcReg rd rn rm sh amt s false 4)
-    | 0b1011 => some (.sbcReg rd rn rm sh amt s false 4)
+    | 0b1010 =>
+      if badReg rd || badReg rn then none else some (.adcReg rd rn rm sh amt s false 4)
+    | 0b1011 =>
+      if badReg rd || badReg rn then none else some (.sbcReg rd rn rm sh amt s false 4)
     | 0b1101 => -- SUB / CMP
-      if rd.val == 15 && s then some (.cmpReg rn rm sh amt 4)
+      if rd.val == 15 && s then (if rn.val == 15 then none else some (.cmpReg rn rm sh amt 4))
+      else if badReg rd || badReg rn then none
       else some (.subReg rd rn rm sh amt s false 4)
-    | 0b1110 => some (.rsbReg rd rn rm sh amt s)
+    | 0b1110 =>
+      if badReg rd || badReg rn then none else some (.rsbReg rd rn rm sh amt s)
     | _ => none
 
 private def decodeDpModImm (w : Nat) : Option Instr :=
@@ -616,25 +644,32 @@ private def decodeDpModImm (w : Nat) : Option Instr :=
   let (imm, carry) := thumbExpandImmC imm12
   match op with
   | 0b0000 =>
-    if rd.val == 15 && s then some (.tstImm rn imm carry)
+    if rd.val == 15 && s then (if badReg rn then none else some (.tstImm rn imm carry))
+    else if badReg rd || badReg rn then none
     else some (.logImm .and_ rd rn imm s carry)
-  | 0b0001 => some (.logImm .bic rd rn imm s carry)
+  | 0b0001 => if badReg rd || badReg rn then none else some (.logImm .bic rd rn imm s carry)
   | 0b0010 =>
-    if rn.val == 15 then some (.movImm rd imm s false carry 4)
+    if badReg rd then none
+    else if rn.val == 15 then some (.movImm rd imm s false carry 4)
+    else if rn.val == 13 then none
     else some (.logImm .orr rd rn imm s carry)
   | 0b0011 =>
-    if rn.val == 15 then some (.mvnImm rd imm s carry)
+    if badReg rd then none
+    else if rn.val == 15 then some (.mvnImm rd imm s carry)
+    else if rn.val == 13 then none
     else some (.logImm .orn rd rn imm s carry)
   | 0b0100 =>
-    if rd.val == 15 && s then none
+    if rd.val == 15 || badReg rd || badReg rn then none
     else some (.logImm .eor rd rn imm s carry)
   | 0b1000 =>
-    if rd.val == 15 && s then some (.cmnImm rn imm)
+    if rd.val == 15 && s then (if rn.val == 15 then none else some (.cmnImm rn imm))
+    else if rd.val == 15 || rn.val == 15 || (rd.val == 13 && rn.val != 13) then none
     else some (.addImm rd rn imm s false 4)
   | 0b1101 =>
-    if rd.val == 15 && s then some (.cmpImm rn imm 4)
+    if rd.val == 15 && s then (if rn.val == 15 then none else some (.cmpImm rn imm 4))
+    else if rd.val == 15 || rn.val == 15 || (rd.val == 13 && rn.val != 13) then none
     else some (.subImm rd rn imm s false 4)
-  | 0b1110 => some (.rsbImm rd rn imm s false 4)
+  | 0b1110 => if badReg rd || badReg rn then none else some (.rsbImm rd rn imm s false 4)
   | _ => none
 
 private def decodeDpPlainImm (w : Nat) : Option Instr :=
@@ -645,43 +680,48 @@ private def decodeDpPlainImm (w : Nat) : Option Instr :=
   let imm3 := bits w 14 12
   let imm8 := bits w 7 0
   let imm12 := (i <<< 11) ||| (imm3 <<< 8) ||| imm8
+  -- Saturate and bit-field forms have `i` and bit 5 as (0)
+  let satBfOk := !bit w 26 && !bit w 5
   match op with
-  | 0b00000 => -- ADDW / ADR (T3)
-    if rn.val == 15 then some (.adr rd (Int.ofNat imm12) 4)
+  | 0b00000 => -- ADDW / ADR (T3); ADD SP plus imm (T4) when rn = SP
+    if rn.val == 15 then (if badReg rd then none else some (.adr rd (Int.ofNat imm12) 4))
+    else if rd.val == 15 || (rd.val == 13 && rn.val != 13) then none
     else some (.addImm rd rn (BitVec.ofNat 32 imm12) false false 4)
   | 0b00100 => -- MOVW
     let imm16 := (bits w 19 16 <<< 12) ||| imm12
-    some (.movImm rd (BitVec.ofNat 32 imm16) false false none 4)
+    if badReg rd then none else some (.movImm rd (BitVec.ofNat 32 imm16) false false none 4)
   | 0b01010 => -- SUBW / ADR (T2)
-    if rn.val == 15 then some (.adr rd (-Int.ofNat imm12) 4)
+    if rn.val == 15 then (if badReg rd then none else some (.adr rd (-Int.ofNat imm12) 4))
+    else if rd.val == 15 || (rd.val == 13 && rn.val != 13) then none
     else some (.subImm rd rn (BitVec.ofNat 32 imm12) false false 4)
   | 0b01100 => -- MOVT
     let imm16 := (bits w 19 16 <<< 12) ||| imm12
-    some (.movt rd (BitVec.ofNat 16 imm16))
+    if badReg rd then none else some (.movt rd (BitVec.ofNat 16 imm16))
   | 0b10000 | 0b10010 => -- SSAT (signed saturate)
     let sh := if bit w 21 then ShiftType.asr else ShiftType.lsl
     let amt := (imm3 <<< 2) ||| bits w 7 6
     let satImm := bits w 4 0
-    if sh == .asr && amt == 0 then none -- SSAT16 (DSP, separate)
+    if !satBfOk || badReg rd || badReg rn then none
+    else if sh == .asr && amt == 0 then none -- SSAT16 (DSP, separate)
     else some (.sat true rd rn (satImm + 1) sh amt)
   | 0b11000 | 0b11010 => -- USAT (unsigned saturate)
     let sh := if bit w 21 then ShiftType.asr else ShiftType.lsl
     let amt := (imm3 <<< 2) ||| bits w 7 6
     let satImm := bits w 4 0
-    if sh == .asr && amt == 0 then none -- USAT16
+    if !satBfOk || badReg rd || badReg rn then none
+    else if sh == .asr && amt == 0 then none -- USAT16
     else some (.sat false rd rn satImm sh amt)
-  | 0b10100 => -- SBFX
+  | 0b10100 | 0b11100 => -- SBFX / UBFX: lsb + width - 1 ≤ 31
     let lsb := (imm3 <<< 2) ||| bits w 7 6
     let wm1 := bits w 4 0
-    some (.bfx true rd rn lsb wm1)
-  | 0b11100 => -- UBFX
-    let lsb := (imm3 <<< 2) ||| bits w 7 6
-    let wm1 := bits w 4 0
-    some (.bfx false rd rn lsb wm1)
-  | 0b10110 => -- BFC / BFI
+    if !satBfOk || badReg rd || badReg rn || lsb + wm1 > 31 then none
+    else some (.bfx (op == 0b10100) rd rn lsb wm1)
+  | 0b10110 => -- BFC / BFI: msb ≥ lsb
     let lsb := (imm3 <<< 2) ||| bits w 7 6
     let msb := bits w 4 0
-    if rn.val == 15 then some (.bfc rd lsb msb)
+    if !satBfOk || badReg rd || msb < lsb then none
+    else if rn.val == 15 then some (.bfc rd lsb msb)
+    else if rn.val == 13 then none
     else some (.bfi rd rn lsb msb)
   | _ => none
 
@@ -701,18 +741,11 @@ private def decodeBranchesMisc (w : Nat) : Option Instr :=
       let raw := (s <<< 20) ||| (j2 <<< 19) ||| (j1 <<< 18) ||| (imm6 <<< 12) ||| (imm11 <<< 1)
       some (.bCond cond (sextNat raw 21) 4)
     else
-      -- Miscellaneous control instructions (MSR, MRS, DSB, DMB, ISB, NOP.W)
-      if bits w 26 20 == 0b0111010 && bits w 14 12 == 0b000 then
-        if bits w 11 0 == 0x000 then some (.nop 4)
-        else some (.sysUnsupported "hint32" 4)
-      else if bits w 26 20 == 0b0111011 then
-        let opc := bits w 7 4
-        match opc with
-        | 4 => some (.sysUnsupported "dsb" 4)
-        | 5 => some (.sysUnsupported "dmb" 4)
-        | 6 => some (.sysUnsupported "isb" 4)
-        | 2 => some (.sysUnsupported "clrex" 4)
-        | _ => some (.sysUnsupported "misc_ctrl" 4)
+      -- Miscellaneous control instructions (MSR, MRS, DSB, DMB, ISB, NOP.W): all refused
+      -- except NOP.W, whose encoding is fixed (`f3af 8000`).
+      if w == 0xf3af8000 then some (.nop 4)
+      else if bits w 26 20 == 0b0111010 then some (.sysUnsupported "hint32" 4)
+      else if bits w 26 20 == 0b0111011 then some (.sysUnsupported "misc_ctrl" 4)
       else if bits w 26 20 == 0b0111000 || bits w 26 20 == 0b0111001 then
         some (.sysUnsupported "msr" 4)
       else if bits w 26 20 == 0b0111110 || bits w 26 20 == 0b0111111 then
@@ -744,23 +777,34 @@ private def decodeBranchesMisc (w : Nat) : Option Instr :=
     some (.bl (sextNat raw 25))
   else none
 
+/-- LDM/STM/PUSH/POP (T2): bit 13 is (0), and for stores bit 15 too; a list of fewer than two
+    registers, a PC base, `P` and `M` together, and writeback with the base in the list are
+    UNPREDICTABLE. -/
 private def decodeLoadStoreMultiple (w : Nat) : Option Instr :=
   let op := bits w 24 23
   let wback := bit w 21
   let load := bit w 20
   let rn := regOf (bits w 19 16)
-  let list := BitVec.ofNat 16 (bits w 15 0)
-  if list == 0#16 then none
+  let listN := bits w 15 0
+  let list := BitVec.ofNat 16 listN
+  let baseOk := rn.val != 15 && !(wback && bit listN rn.val)
+  if bit listN 13 || popcount listN < 2 then none
   else match op, load with
   | 0b01, true =>
-    if rn.val == 13 && wback then some (.pop list 4)
-    else some (.ldm rn list wback 4)
-  | 0b01, false => some (.stm rn list wback 4)
+    if bit listN 15 && bit listN 14 then none
+    else if rn.val == 13 && wback then some (.pop list 4)
+    else if baseOk then some (.ldm rn list wback 4)
+    else none
+  | 0b01, false =>
+    if bit listN 15 || !baseOk then none else some (.stm rn list wback 4)
   | 0b10, false =>
-    if rn.val == 13 && wback then some (.push list 4)
+    if bit listN 15 then none
+    else if rn.val == 13 && wback then some (.push list 4)
     else none -- STMDB general
   | _, _ => none
 
+/-- LDRD/STRD (immediate): `BadReg(t)`, `BadReg(t2)`, `t = t2` (loads), writeback onto `t`/`t2`,
+    and a PC base (literal form, unsupported) decode to `none`. -/
 private def decodeLoadStoreDual (w : Nat) : Option Instr :=
   let p := bit w 24
   let u := bit w 23
@@ -775,6 +819,10 @@ private def decodeLoadStoreDual (w : Nat) : Option Instr :=
     if !u then some (.sysUnsupported (if load then "ldrex" else "strex") 4)
     else if load then some (.sysUnsupported "tb" 4)
     else none
+  else if rn.val == 15 || badReg rt || badReg rt2 || (load && rt == rt2) ||
+      (wb && (rn == rt || rn == rt2)) then none
+  -- SP-base writeback: flagged as potentially undefined by LLVM; refused until established.
+  else if wb && rn.val == 13 then none
   else
     let off : Int := if u then Int.ofNat imm8 else -Int.ofNat imm8
     let mode : DualMode :=
@@ -784,6 +832,9 @@ private def decodeLoadStoreDual (w : Nat) : Option Instr :=
     if load then some (.ldrd rt rt2 rn mode)
     else some (.strd rt rt2 rn mode)
 
+/-- Single loads/stores. Refused: unprivileged `LDRT`/`STRT` (`P U W = 110`), `LDRSW`, hint
+    forms (byte/halfword loads to PC), SP as a byte/halfword target, PC as a store source,
+    PC as a store base, writeback onto the target, and SP/PC as an offset register. -/
 private def decodeLoadStoreSingle (w : Nat) : Option Instr :=
   let load := bit w 20
   let size := bits w 22 21
@@ -794,60 +845,66 @@ private def decodeLoadStoreSingle (w : Nat) : Option Instr :=
     match size with
     | 0 => some .b
     | 1 => some .h
-    | 2 => some .w
+    | 2 => if signed then none else some .w
     | _ => none
   match mw? with
   | none => none
   | some mw =>
-    if load && rn.val == 15 then
-      -- Literal load
-      let imm12 := bits w 11 0
-      let off : Int := if bit w 23 then Int.ofNat imm12 else -Int.ofNat imm12
-      some (.ldrLit mw signed rt off 4)
+    -- Target restrictions: byte/halfword loads to PC are hints, SP is UNPREDICTABLE there;
+    -- stores: PC never, SP only for words.
+    let rtOk :=
+      if load then (mw == .w || !badReg rt)
+      else rt.val != 15 && (mw == .w || rt.val != 13)
+    if !load && signed then none
+    else if !rtOk then none
+    else if rn.val == 15 then
+      -- Literal load (stores with a PC base are UNDEFINED)
+      if !load then none
+      else
+        let imm12 := bits w 11 0
+        let off : Int := if bit w 23 then Int.ofNat imm12 else -Int.ofNat imm12
+        some (.ldrLit mw signed rt off 4)
     else if bit w 23 then
       -- 12-bit unsigned offset
       let imm12 := Int.ofNat (bits w 11 0)
       if load then some (.ldr mw signed rt rn (.off imm12) 4)
-      else if signed then none
       else some (.str mw rt rn (.off imm12) 4)
     else if bit w 11 then
-      -- 8-bit signed immediate: pre/post/unindexed
+      -- 8-bit immediate: pre/post/offset (P U W = 110 is LDRT/STRT, P = W = 0 UNDEFINED)
       let p := bit w 10
       let u := bit w 9
       let wb := bit w 8
       let imm8 := bits w 7 0
       let off : Int := if u then Int.ofNat imm8 else -Int.ofNat imm8
-      if !p && !wb then none -- unprivileged LDRT/STRT
+      if (!p && !wb) || (p && u && !wb) || (wb && rn == rt) then none
       else
         let mode : AddrMode :=
           if p && !wb then .off off
           else if p && wb then .pre off
           else .post off
-        if load then
-          -- POP single register idiom: `ldr rt, [sp], #4`
-          some (.ldr mw signed rt rn mode 4)
-        else if signed then none
-        else
-          some (.str mw rt rn mode 4)
+        if load then some (.ldr mw signed rt rn mode 4)
+        else some (.str mw rt rn mode 4)
     else if bits w 11 6 == 0 then
       -- Register offset with shift (0..3)
       let rm := regOf (bits w 3 0)
       let sh := bits w 5 4
-      if load then some (.ldr mw signed rt rn (.reg rm sh) 4)
-      else if signed then none
+      if badReg rm then none
+      else if load then some (.ldr mw signed rt rn (.reg rm sh) 4)
       else some (.str mw rt rn (.reg rm sh) 4)
     else none
 
+/-- Data processing (register), A5.3.12: bits 15:12 are `1111`; operands are not SP/PC. -/
 private def decodeDpReg (w : Nat) : Option Instr :=
   let rn := regOf (bits w 19 16)
   let rd := regOf (bits w 11 8)
   let op2 := bits w 7 4
   let rm := regOf (bits w 3 0)
-  if op2 == 0b0000 && !bit w 23 then
+  if bits w 15 12 != 0b1111 || badReg rd || badReg rm then none
+  else if op2 == 0b0000 && !bit w 23 then
     -- Register-controlled shifts: LSL/LSR/ASR/ROR (register, T2)
     let s := bit w 20
     let sh := shiftTypeOf (bits w 22 21)
-    some (.shiftReg sh rd rn rm s false 4)
+    if badReg rn then none else some (.shiftReg sh rd rn rm s false 4)
   else if !bit w 23 && (op2 &&& 0b1100) == 0b1000 && rn.val == 15 then
     -- SXTH / UXTH / SXTB / UXTB (32-bit, A6.3.12)
     let rot := bits w 5 4 * 8
@@ -860,27 +917,33 @@ private def decodeDpReg (w : Nat) : Option Instr :=
   else if bit w 23 && (op2 == 0b0000 || op2 == 0b0100) then
     -- Parallel addition and subtraction (DSP extension, A6.3.13): SADD16/SSUB16/UADD16/USUB16
     let signed := op2 == 0b0000
-    match bits w 22 20 with
+    if badReg rn then none
+    else match bits w 22 20 with
     | 0b001 => some (.padd16 signed false rd rn rm)
     | 0b101 => some (.padd16 signed true rd rn rm)
     | _ => none
   else if bits w 23 22 == 0b10 && bits w 7 6 == 0b10 then
-    -- Miscellaneous operations (A6.3.15): QADD/QSUB/QDADD/QDSUB, REV/REV16/RBIT/REVSH, CLZ
+    -- Miscellaneous operations (A5.3.15). REV/REV16/RBIT/REVSH/CLZ encode Rm twice.
     let op1m := bits w 21 20
     let op2m := bits w 5 4
-    match op1m, op2m with
+    if badReg rn then none
+    else match op1m, op2m with
     | 0b00, 0b00 => some (.qaddsub false false rd rm rn) -- QADD
     | 0b00, 0b01 => some (.qaddsub false true rd rm rn)  -- QDADD
     | 0b00, 0b10 => some (.qaddsub true false rd rm rn)  -- QSUB
     | 0b00, 0b11 => some (.qaddsub true true rd rm rn)   -- QDSUB
-    | 0b01, 0b00 => some (.rev .rev rd rm 4)
-    | 0b01, 0b01 => some (.rev .rev16 rd rm 4)
-    | 0b01, 0b10 => some (.rev .rbit rd rm 4)
-    | 0b01, 0b11 => some (.rev .revsh rd rm 4)
-    | 0b11, 0b00 => some (.clz rd rm)
+    | 0b01, op => if rn != rm then none else
+      match op with
+      | 0b00 => some (.rev .rev rd rm 4)
+      | 0b01 => some (.rev .rev16 rd rm 4)
+      | 0b10 => some (.rev .rbit rd rm 4)
+      | _ => some (.rev .revsh rd rm 4)
+    | 0b11, 0b00 => if rn != rm then none else some (.clz rd rm)
     | _, _ => none
   else none
 
+/-- Multiply, multiply-accumulate and DSP halfword multiplies (A5.3.16): bits 7:6 are `00`;
+    `Rd`, `Rn`, `Rm` are not SP/PC; `Ra` is not SP (PC selects the non-accumulating form). -/
 private def decodeMultiply (w : Nat) : Option Instr :=
   let op1 := bits w 22 20
   let rn := regOf (bits w 19 16)
@@ -888,13 +951,14 @@ private def decodeMultiply (w : Nat) : Option Instr :=
   let rd := regOf (bits w 11 8)
   let op2 := bits w 5 4
   let rm := regOf (bits w 3 0)
-  match op1 with
+  if bits w 7 6 != 0 || badReg rd || badReg rn || badReg rm || ra.val == 13 then none
+  else match op1 with
   | 0b000 =>
     if op2 == 0b00 then
       if ra.val == 15 then some (.mul rd rn rm false false 4)
       else some (.mla rd rn rm ra)
     else if op2 == 0b01 then
-      some (.mls rd rn rm ra)
+      if ra.val == 15 then none else some (.mls rd rn rm ra)
     else none
   | 0b001 =>
     -- DSP SMLABB/BT/TB/TT (ra != 15) and SMULBB/BT/TB/TT (ra == 15)
@@ -911,6 +975,8 @@ private def decodeMultiply (w : Nat) : Option Instr :=
     else none
   | _ => none
 
+/-- Long multiply and divide (A5.3.17): no SP/PC operands, `RdLo ≠ RdHi`; SDIV/UDIV have
+    bits 15:12 as `(1)(1)(1)(1)`. -/
 private def decodeMultiplyLong (w : Nat) : Option Instr :=
   let op1 := bits w 22 20
   let rn := regOf (bits w 19 16)
@@ -918,14 +984,18 @@ private def decodeMultiplyLong (w : Nat) : Option Instr :=
   let rdHi := regOf (bits w 11 8)
   let op2 := bits w 7 4
   let rm := regOf (bits w 3 0)
-  match op1, op2 with
-  | 0b000, 0b0000 => some (.smull rdLo rdHi rn rm)
-  | 0b001, 0b1111 => some (.div true rdHi rn rm)   -- SDIV (Rd = bits 11:8)
-  | 0b010, 0b0000 => some (.umull rdLo rdHi rn rm)
-  | 0b011, 0b1111 => some (.div false rdHi rn rm)  -- UDIV (Rd = bits 11:8)
-  | 0b100, 0b0000 => some (.smlal rdLo rdHi rn rm)
-  | 0b110, 0b0000 => some (.umlal rdLo rdHi rn rm)
-  | _, _ => none
+  if badReg rn || badReg rm || badReg rdHi then none
+  else match op1, op2 with
+  | 0b001, 0b1111 => if rdLo.val != 15 then none else some (.div true rdHi rn rm)
+  | 0b011, 0b1111 => if rdLo.val != 15 then none else some (.div false rdHi rn rm)
+  | _, _ =>
+    if badReg rdLo || rdLo == rdHi then none
+    else match op1, op2 with
+    | 0b000, 0b0000 => some (.smull rdLo rdHi rn rm)
+    | 0b010, 0b0000 => some (.umull rdLo rdHi rn rm)
+    | 0b100, 0b0000 => some (.smlal rdLo rdHi rn rm)
+    | 0b110, 0b0000 => some (.umlal rdLo rdHi rn rm)
+    | _, _ => none
 
 /-- Decode a 32-bit Thumb-2 instruction `(hw1, hw2)` (ARMv7-M ARM Table A6-9). -/
 def decodeWide (hw1 hw2 : Halfword) : Option Instr :=

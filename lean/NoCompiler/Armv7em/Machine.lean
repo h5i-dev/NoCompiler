@@ -432,6 +432,8 @@ def itIllegal (i : Instr) (s : State) : Bool :=
   match i with
   | .it .. => s.inITBlock
   | .cbz .. => s.inITBlock
+  -- MOVS Rd, Rm (16-bit T2, `lsls #0`) is UNPREDICTABLE in an IT block.
+  | .movReg _ _ true 2 => s.inITBlock
   | _ => s.inITBlock && i.isBranch && !s.lastInITBlock
 
 /-- Execute one decoded ARMv7E-M instruction under profile `prof`.
