@@ -53,7 +53,8 @@ theorem checkedProgramCoverage {I W : Type} {target : Target I W State}
   exact ⟨args,resources,Prog.check_sound_closed checked _ registered _ _ atEntry pre⟩
 
 /-- Apply the ordinary RV64 relational checker to a supported input at every
-legal placement. The caller proves the existing certificate's entry contract. -/
+legal placement. Both runs use the same initial memory. A separate ELF
+image on the right needs its own code binding and run correspondence. -/
 theorem checkedPathAtEntry {I W : Type} {target : Target I W State} {a : I}
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
     (checked : Rel.check cL DL eL cR DR eR X = true) (noUnary : X.noUni = true)
@@ -65,7 +66,8 @@ theorem checkedPathAtEntry {I W : Type} {target : Target I W State} {a : I}
   obtain ⟨pc, entry, pre⟩ := starts.2 w legal
   exact Rel.check_sound checked noUnary _ _ _ pc entry pre left right
 
-/-- AArch64 uses its existing Core.PartialEquiv instantiation. -/
+/-- Apply the AArch64 checker with the same initial memory on both sides.
+A separate ELF image on the right needs its own code binding and run correspondence. -/
 theorem checkedA64PathAtEntry {I W : Type} {target : Target I W Arm64.State} {a : I}
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
     (checked : A64.Rel.check cL DL eL cR DR eR X = true)

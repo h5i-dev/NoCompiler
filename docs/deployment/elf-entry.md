@@ -19,7 +19,7 @@ NoCompiler's current machine theorems consume an image, a permission grant, and 
 - `Target.RepresentsHandoffs` states the external adequacy obligation. Each handoff admitted by the target specification must correspond to a legal model choice. `Target.coveredHandoffs` transfers a checked entry requirement to those handoffs and requires a witness for the input being certified. The caller supplies the correspondence proof for the actual target.
 - `Target.Covers` quantifies over every legal layout for the specified logical input. Actual entry PC, native memory, object/stack grants, and observations are independent obligations. A fixed stack restriction is refuted by a second legal layout in the tests.
 - `parseElfWith` interprets little-endian ELF64 ET_EXEC program headers. It validates page-disjoint LOAD maps, file and memory bounds, read permissions, W^X, and file-backed executable entry. It rejects interpreter, dynamic linking, unsupported program headers and executable stack. The parser takes page geometry and a VA limit. The native adapters check the image under their declared 4 KiB profiles, with distinct RV64 Sv48 and AArch64 48-bit user address limits. The LOAD map includes the file bytes on the first and last mapped page and zeroes the BSS tail. The parser requires exactly one LOAD containing the start of the program-header table and requires its file range to cover the full table.
-- The Linux handoff requires nonempty argv and `Input.ofExecve` normalizes an empty incoming vector to one empty argument. Stack construction uses ABI-width argc, NUL-terminated argv and envp tables and strings, null-terminated auxv, and AT_RANDOM bytes supplied as part of the shared logical input. The address of those bytes remains an independent placement choice. PHDR, PHENT, PHNUM, PAGESZ, BASE, and ENTRY come from the ELF and load policy. The deployment choice supplies the ordering and extra entries. The model requires distinct tags and the expected values for mandatory entries, and places the random payload between the table and the argument strings. The model disallows aliases among defined stack objects and the LOAD pages. It proves that the initialized machine reads the logical argument count at SP. The shared stack lemmas also expose the bytes of the serialized vectors, argument/environment strings and random payload, and prove that the constructed regions are disjoint.
+- The Linux handoff requires nonempty argv and `Input.ofExecve` normalizes an empty incoming vector to one empty argument. Stack construction uses ABI-width argc, NUL-terminated argv and envp tables and strings, null-terminated auxv, and AT_RANDOM bytes supplied separately for each process. Their addresses are independent placement choices. A comparison can use `Input.SameInvocation` to require matching argv and envp, and add an explicit equality on random bytes when the intended guarantee couples randomness. PHDR, PHENT, PHNUM, PAGESZ, BASE, and ENTRY come from the ELF and load policy. The deployment choice supplies the ordering and extra entries. The model requires distinct tags and the expected values for mandatory entries, and places the random payload between the table and the argument strings. The model disallows aliases among defined stack objects and the LOAD pages. It proves that the initialized machine reads the logical argument count at SP. The shared stack lemmas also expose the bytes of the serialized vectors, argument/environment strings and random payload, and prove that the constructed regions are disjoint.
 - The Linux `ready` adapters require `Elf.ParsedFor`, a kernel-checked equation between the selected machine, raw ELF bytes, and the supplied image.
 - A handoff can supply additional page mappings, including read-only pages, RX pages and guards. The layout check rejects overlaps with the ELF, stack or other additional mappings and rejects writable executable mappings. If auxv contains AT_SYSINFO_EHDR, the tag must identify the base of an RX mapping with ELF magic. The target-specific correspondence proof must justify the actual locations, bytes and permissions. The static proof adapter grants access only to the main ELF and stack. Initial bytes on extra pages do not establish that those bytes stay valid through execution.
 - `codeCheck` checks every supplied instruction word and each byte's executable mapping. The Lean proof derives `Code.Loaded` and AArch64 `Code.LoadedA` regardless of unrelated memory. AArch64 native memory is built with explicit permissions, including read/write stack mappings. Each analyzer grant must separately fit those mappings, and writable grants cannot cover executable bytes. RV64's `State` has no hardware page table. Its adequacy theorem is the existing machine model, with the additional deployment check ensuring all verified grants fit the modeled Linux pages.
@@ -39,8 +39,7 @@ explicit correspondence proof, including memory outside the excluded frame.
 Safety, termination and existence of legal deployments remain separate
 obligations of the existing verifier and target.
 
-The RV64 and AArch64 `representsHandoffs` theorems consume projected handoff
-conditions. Those conditions require a legal layout and agreement on the
+The RV64 and AArch64 `representsHandoffs` theorems consume `ProjectedHandoff` conditions. Those conditions require a legal layout and agreement on the
 loaded image bytes, initialized stack and ambient backing. AArch64 also
 requires the projected permission map and canonical memory representation.
 RV64 page permissions are separate from its machine state. To apply these
@@ -76,7 +75,11 @@ the page permissions. [Linux elf_load](https://github.com/torvalds/linux/blob/v6
 `checkedPathAtEntry` and `checkedA64PathAtEntry` apply the existing path
 checker's soundness theorem after the deployment proves its original
 entry conditions. They require a legal placement for the input and
-retain the checker's same-state comparison and observation. Safety,
+retain the checker's same-state comparison and observation. A certificate
+for this shared entry state does not establish that a separate right ELF is
+loaded. `Covers` is an implication for intermediate proof obligations. Any
+deployment success claim must also produce a legal placement witness, as
+`CoversInput` requires. Safety,
 termination and relational execution semantics belong to the existing
 verifier.
 
@@ -90,6 +93,15 @@ The current [equivalence paper source](../paper/nocompiler-equivalence-paper.tex
 ## Remaining environment obligations
 
 This is a static, bounded loader interface and machine proof, without a refinement proof for the complete Linux kernel. The target profile's alignment, allowable user addresses and stack storage are deployment contracts. PIE, dynamic relocation, TLS, GNU properties/RELRO, signal delivery, thread creation, `brk`/mmap and allocator transitions are outside the implemented slice. Real loaders may arrange stack strings, VDSO, and more aux entries differently. The profile still needs a proof that actual execve handoffs satisfy this model, including ABI register reset, stack growth, and inherited state. Applying an existing relational certificate to different initial states requires an entry-relation proof in the relational verifier. Deployment supplies its hypotheses. Extending the profile requires establishing coverage for the actual kernel/board, preserving code binding across environment transitions, and proving object ownership for any allocation or capability later consumed by a certified function. The existing Linux syscall semantics remain unchanged: only their modeled calls can support a machine theorem here.
+
+The independent exit tests compare the actual loaded left and right fixtures
+using their unary machine theorems. They preserve the exit status and trace
+observations for the same argv and envp, with independently chosen stack
+addresses and AT_RANDOM bytes. The AArch64 result uses the SVC handler
+contract. The relational checker still needs a run correspondence for two
+independently loaded ELFs. The RV64 path checker currently treats `ecall`
+as unsupported, so the exit fixtures cannot be passed end to end to that
+checker.
 
 The four execution fixtures and the LOAD/BSS fixture assemble and link using `bash lean/RelTests/deployment-fixtures/build.sh`. Lean reads their raw linked files and checks the exact code words. The fixtures consume argc and exercise the RV64 or AArch64 exit contract, with each pair using different link addresses. Tests check two legal stack placements, a false fixed-stack predicate, unsupported path and DAG certificate facts, mismatched code bytes, rejected ELF headers and file-backed versus zero-filled BSS bytes. CI checks the ELF files against `deployment-fixtures/SHA256SUMS` before the Lean build. The fixture directory is a Lake input, so changing the ELF bytes invalidates the fixture module and its dependent proofs. After regenerating an ELF, review and re-pin the digest. A cached olean refers to the bytes embedded when it was built.
 

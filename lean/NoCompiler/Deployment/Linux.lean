@@ -10,11 +10,18 @@ Theorem Labs, PBC). Variable policy and address choices are explicit.
 -/
 namespace NoCompiler.Deployment.Linux
 
-/-- Logical input at the Linux process handoff, after execve normalization. -/
+/-- Input to one Linux process after execve normalization. Random bytes are
+    supplied per process independently of their stack address. -/
 structure Input where
   argv : List (List Byte)
   envp : List (List Byte)
   randomBytes : BitVec 128
+
+/-- Compare invocations with the same argument and environment bytes. A
+    comparison coupled on randomness can additionally require equality of
+    `randomBytes`. -/
+def Input.SameInvocation (left right : Input) : Prop :=
+  left.argv = right.argv ∧ left.envp = right.envp
 
 /-- Resources guaranteed by the selected deployment, independent of input bytes. -/
 structure Policy where
@@ -171,6 +178,14 @@ structure Legal (policy : Policy) (elf : Elf) (input : Input) (layout : Layout) 
   uniqueAux : (layout.auxiliary.map Prod.fst).Nodup
   nonterminalAux : (0 : Word) ∉ layout.auxiliary.map Prod.fst
   hasRequiredAux : ∀ pair ∈ requiredAux elf layout, pair ∈ layout.auxiliary
+
+/-- Legality depends on the location and fixed length of AT_RANDOM. The
+    contents of the 16 bytes are unrestricted. -/
+theorem Legal.withRandomBytes {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (h : Legal policy elf input layout) (bytes : BitVec 128) :
+    Legal policy elf { input with randomBytes := bytes } layout := by
+  cases h
+  constructor <;> assumption
 
 /-- Reducing the required budget preserves all previously legal layouts. -/
 theorem Legal.weakenStackPolicy {policy smaller : Policy} {elf : Elf}

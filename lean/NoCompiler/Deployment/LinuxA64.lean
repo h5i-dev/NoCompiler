@@ -41,7 +41,7 @@ def target (policy : Linux.Policy) (elf : Elf) : Target Linux.Input Choice Arm64
 
 /-- Obligations on a Linux handoff projected into the AArch64 machine state.
     The permission map is checked separately from the backing bytes. -/
-def Handoff (policy : Linux.Policy) (elf : Elf) (input : Linux.Input) (s : Arm64.State) : Prop :=
+def ProjectedHandoff (policy : Linux.Policy) (elf : Elf) (input : Linux.Input) (s : Arm64.State) : Prop :=
   elf.ParsedFor pageRules machine ∧ s.pc = elf.entry ∧ s.trace = [] ∧ s.status = .Running ∧
     s.regs = Arm64.RegFile.empty ∧ s.pstate = Arm64.PState.zero ∧ s.tpidrEl0 = 0 ∧ s.oracleIdx = 0 ∧
     ∃ layout, Linux.Legal policy elf input layout ∧ s.sp = layout.sp ∧
@@ -49,7 +49,7 @@ def Handoff (policy : Linux.Policy) (elf : Elf) (input : Linux.Input) (s : Arm64
       s.mem = Arm64.Memory.ofFn s.mem.read8 s.mem.rawPerm
 
 theorem representsHandoffs (policy : Linux.Policy) (elf : Elf) :
-    (target policy elf).RepresentsHandoffs (Handoff policy elf) := by
+    (target policy elf).RepresentsHandoffs (ProjectedHandoff policy elf) := by
   rintro input s ⟨parsed, pc, trace, status, regs, pstate, tls, oracle, layout, legal, sp, bytes, perms, normalized⟩
   refine ⟨⟨layout,s⟩, ⟨parsed,legal⟩, ?_⟩
   have backing := bytes.eq_memory

@@ -132,4 +132,60 @@ theorem rvWhole (extra : Bool) (a : Linux.Input) (w : LinuxRV64.Choice)
   exact (body extra a w legal).hw_final (bound.loaded a w legal)
     (Pages.protect (bound.executable a w legal) (bound.capabilities a w legal)) run final
 
+private theorem finishedRun {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}
+    {s : State} (h : Exec c P D Q s) (loaded : c.Loaded s.mem)
+    (protectedCode : Protected c P) (alignedCode : aligned c.base 4) :
+    ∃ t, HwRun D s t ∧ Final D t := by
+  induction h with
+  | done hq => exact ⟨_, .refl, hq.1⟩
+  | step inside next _ ih =>
+    obtain ⟨u, step⟩ := next
+    obtain ⟨t, run, final⟩ := ih u step (step.loaded protectedCode loaded)
+    exact ⟨t, .step inside (step.toHw loaded alignedCode) run, final⟩
+
+theorem rvFinishes (extra : Bool) (input : Linux.Input) (choice : LinuxRV64.Choice)
+    (legal : (LinuxRV64.target testPolicy (binary extra)).legal input choice) :
+    ∃ t, HwRun (domain extra) (LinuxRV64.initial (binary extra) input choice) t ∧
+      Final (domain extra) t :=
+  let bound := ready extra
+  finishedRun (body extra input choice legal) (bound.loaded input choice legal)
+    (Pages.protect (bound.executable input choice legal) (bound.capabilities input choice legal))
+    bound.aligned
+
+/-- Compare the process exit observations of the two independently loaded ELFs.
+    Each execution uses the permissions and loaded bytes of its own ELF. -/
+theorem rvIndependentExit (leftInput rightInput : Linux.Input)
+    (same : leftInput.SameInvocation rightInput)
+    (left : LinuxRV64.Choice) (right : LinuxRV64.Choice)
+    (leftLegal : (LinuxRV64.target testPolicy rvLeft).legal leftInput left)
+    (rightLegal : (LinuxRV64.target testPolicy rvRight).legal rightInput right)
+    {l r : State}
+    (runL : HwRun (domain false) (LinuxRV64.initial rvLeft leftInput left) l)
+    (runR : HwRun (domain true) (LinuxRV64.initial rvRight rightInput right) r)
+    (endL : Final (domain false) l) (endR : Final (domain true) r) :
+    l.exit = r.exit ∧ l.trace = r.trace := by
+  obtain ⟨exitL, traceL, _⟩ := rvWhole false leftInput left leftLegal l runL endL
+  obtain ⟨exitR, traceR, _⟩ := rvWhole true rightInput right rightLegal r runR endR
+  exact ⟨by rw [exitL, exitR, same.1], by rw [traceL, traceR, same.1]⟩
+
+set_option maxRecDepth 32000 in
+example :
+    let left : LinuxRV64.Choice := ⟨lowerStack rvLeft, fun _ => 0⟩
+    let right : LinuxRV64.Choice := ⟨upperStack rvRight, fun _ => 0⟩
+    let inputR := { sample with randomBytes := 99 }
+    ∃ l r,
+      HwRun (domain false) (LinuxRV64.initial rvLeft sample left) l ∧
+      HwRun (domain true) (LinuxRV64.initial rvRight inputR right) r ∧
+      (Final (domain false) l) ∧ (Final (domain true) r) ∧
+      l.exit = r.exit ∧ l.trace = r.trace := by
+  intro left right inputR
+  have legalL : (LinuxRV64.target testPolicy rvLeft).legal sample left :=
+    ⟨rfl, lowerLegal⟩
+  have legalR : (LinuxRV64.target testPolicy rvRight).legal inputR right :=
+    ⟨rfl, rvRightLegal.withRandomBytes 99⟩
+  obtain ⟨l, runL, endL⟩ := rvFinishes false sample left legalL
+  obtain ⟨r, runR, endR⟩ := rvFinishes true inputR right legalR
+  exact ⟨l, r, runL, runR, endL, endR,
+    rvIndependentExit sample inputR ⟨rfl,rfl⟩ left right legalL legalR runL runR endL endR⟩
+
 end NoCompiler.Deployment.Fixtures

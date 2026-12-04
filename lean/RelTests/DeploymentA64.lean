@@ -153,4 +153,63 @@ theorem whole (extra : Bool) (a : Linux.Input) (w : LinuxA64.Choice)
   exact A64.Exec.hw_final h (body extra a w legal) (bound.loaded a w legal)
     (bound.protectedCode a w legal) run final
 
+private theorem finishedRun {c : Code} {P : NoCompiler.Perm} {D : Dom}
+    {Q : Arm64.State → Prop} {s : Arm64.State}
+    (handler : A64.Adequacy.HandlerOk svc) (h : A64.Exec c P D Q s)
+    (loaded : c.LoadedA s.mem) (protectedCode : Protected c P) :
+    ∃ t, A64.HwRun svc D s t ∧ ¬ InD D t := by
+  induction h with
+  | done hq => exact ⟨_, .refl, hq.1⟩
+  | step inside next _ ih =>
+    obtain ⟨u, step⟩ := next
+    obtain ⟨v, hardware⟩ := Adequacy.step_toHw svc loaded step
+    have allowed := Adequacy.hwStep_toStep handler loaded step hardware
+    obtain ⟨t, run, final⟩ := ih v allowed (Adequacy.step_loaded allowed protectedCode loaded)
+    exact ⟨t, .step inside hardware run, final⟩
+
+theorem finishes (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+    (legal : (LinuxA64.target testPolicy (binary extra)).legal input choice)
+    (handler : A64.Adequacy.HandlerOk svc) :
+    ∃ t, A64.HwRun svc (domain extra) (LinuxA64.initial (binary extra) input choice) t ∧
+      ¬ InD (domain extra) t :=
+  let bound := ready extra
+  finishedRun handler (body extra input choice legal) (bound.loaded input choice legal)
+    (bound.protectedCode input choice legal)
+
+/-- Compare the process exit observations under the checked SVC contract,
+    with independent ELF, stack, and random bytes on each side. -/
+theorem independentExit (leftInput rightInput : Linux.Input)
+    (same : leftInput.SameInvocation rightInput)
+    (left : LinuxA64.Choice) (right : LinuxA64.Choice)
+    (leftLegal : (LinuxA64.target testPolicy armLeft).legal leftInput left)
+    (rightLegal : (LinuxA64.target testPolicy armRight).legal rightInput right)
+    (handler : A64.Adequacy.HandlerOk svc) {l r : Arm64.State}
+    (runL : A64.HwRun svc (domain false) (LinuxA64.initial armLeft leftInput left) l)
+    (runR : A64.HwRun svc (domain true) (LinuxA64.initial armRight rightInput right) r)
+    (endL : ¬ InD (domain false) l) (endR : ¬ InD (domain true) r) :
+    l.status = r.status ∧ l.trace = r.trace := by
+  obtain ⟨exitL, traceL, _, _⟩ := whole false leftInput left leftLegal handler l runL endL
+  obtain ⟨exitR, traceR, _, _⟩ := whole true rightInput right rightLegal handler r runR endR
+  exact ⟨by rw [exitL, exitR, same.1], traceL.trans traceR.symm⟩
+
+set_option maxRecDepth 32000 in
+example (handler : A64.Adequacy.HandlerOk svc) :
+    let left : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
+    let right : LinuxA64.Choice := ⟨upperStack armRight, {}⟩
+    let inputR := { sample with randomBytes := 99 }
+    ∃ l r,
+      A64.HwRun svc (domain false) (LinuxA64.initial armLeft sample left) l ∧
+      A64.HwRun svc (domain true) (LinuxA64.initial armRight inputR right) r ∧
+      (¬ InD (domain false) l) ∧ (¬ InD (domain true) r) ∧
+      l.status = r.status ∧ l.trace = r.trace := by
+  intro left right inputR
+  have legalL : (LinuxA64.target testPolicy armLeft).legal sample left :=
+    ⟨rfl, armLeftLegal⟩
+  have legalR : (LinuxA64.target testPolicy armRight).legal inputR right :=
+    ⟨rfl, armRightLegal.withRandomBytes 99⟩
+  obtain ⟨l, runL, endL⟩ := finishes false sample left legalL handler
+  obtain ⟨r, runR, endR⟩ := finishes true inputR right legalR handler
+  exact ⟨l, r, runL, runR, endL, endR,
+    independentExit sample inputR ⟨rfl,rfl⟩ left right legalL legalR handler runL runR endL endR⟩
+
 end NoCompiler.Deployment.Fixtures.Arm

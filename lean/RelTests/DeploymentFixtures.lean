@@ -337,3 +337,15 @@ example : Linux.memory rvLeft sample (lowerStack rvLeft) (lowerStack rvLeft).ran
   Linux.randomByte lowerLegal 0 (by decide)
 
 end NoCompiler.Deployment.Fixtures
+
+namespace NoCompiler.Deployment.Fixtures
+
+-- Equal invocations admit different random bytes and stack addresses.
+example :
+    sample.SameInvocation { sample with randomBytes := 99 } ∧
+    Linux.Legal testPolicy rvRight { sample with randomBytes := 99 } (upperStack rvRight) ∧
+    Linux.memory rvLeft sample (lowerStack rvLeft) (lowerStack rvLeft).random ≠
+      Linux.memory rvRight { sample with randomBytes := 99 } (upperStack rvRight) (upperStack rvRight).random :=
+  ⟨⟨rfl,rfl⟩, rvRightLegal.withRandomBytes 99, by decide +kernel⟩
+
+end NoCompiler.Deployment.Fixtures
