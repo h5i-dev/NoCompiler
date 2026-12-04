@@ -254,4 +254,18 @@ private def pairedStore (offsetL offsetR valueR : Word) : Bool :=
 #guard pairedStore 9 9 42 = false
 #guard pairedStore 8 8 43 = false
 
+-- The complete path check can use separate memory names through a return.
+-- This mode frames each memory against its own initial term.
+private def splitEntryCert : Rel.Cert := { outs := [], zone := 0, entryMemR := 9, fuel := 8 }
+private def rvRet : Code := ⟨0x1000, #[0x00008067]⟩
+private def armRet : Code := ⟨0x1000, #[0xd65f03c0]⟩
+
+#guard Rel.check rvRet (readDom rvRet) rvRet.base rvRet (readDom rvRet) rvRet.base splitEntryCert = true
+#guard Rel.check rvL D rvL.base rvL D rvL.base splitEntryCert = false
+#guard A64.Rel.check armRet (readDom armRet) armRet.base armRet (readDom armRet) armRet.base
+  splitEntryCert = true
+#guard A64.Rel.check armL D armL.base armL D armL.base splitEntryCert = false
+
+#guard ({ splitCut with memRight := some 9 } : Rel.Cut).keepsEntryMemories splitEntryCert = false
+
 end RelTests.DagRegions

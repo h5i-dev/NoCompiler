@@ -48,17 +48,18 @@ theorem checkWith_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec
   intro s sL sR hpc hent ⟨hpre, hU⟩ hrL hrR
   obtain ⟨n, hn⟩ := hrL.toN
   obtain ⟨nR, hnR⟩ := hrR.toN
-  have hseg : checkSeg dec X cL DL cR DR true true [] (entrySide eL) (entrySide eR)
+  have hseg : checkSeg dec X cL DL cR DR true true [] (entrySide eL) (X.rightEntry eR)
       (factsPath X.pre) = true := by
     unfold checkWith at hck; simp only [Bool.and_eq_true] at hck; exact hck.1.2
-  have hctx : Ctx (entryEnv s) s DL DR :=
+  have hctx : Ctx (entryEnv s) s DL DR X.entryMemR :=
     ⟨by simp [entryEnv, regN], by simp [entryEnv, regN], by simpa [entryEnv, regN] using hent.retL,
       by simpa [entryEnv, regN] using hent.retR, by simpa [entryEnv, regN] using hent.retAligned,
-      fun _ _ => rfl⟩
-  have hR : (entrySide eR).Rep (entryEnv s) s.trace (s.setPc eR) := by
+      fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+  have hR : (X.rightEntry eR).Rep (entryEnv s) s.trace (s.setPc eR) := by
     have e : entryEnv (s.setPc eR) = entryEnv s := rfl
     have := entrySide_rep (s.setPc eR) eR rfl hent.live
-    rw [e] at this; exact this
+    rw [e] at this
+    exact ⟨this.1, this.2.1, this.2.2.1, this.2.2.2.1, rfl⟩
   exact seg_sound hdec hck s sL sR hU (n + nR) _ _ _ _ _ _ _ _ _ n nR rfl rfl hseg (fun _ => rfl)
     (fun _ => rfl) hctx (entrySide_rep s eL hpc hent.live) hR (factsPath_holds hpre) hn hnR
     (.refl _) (.refl _)

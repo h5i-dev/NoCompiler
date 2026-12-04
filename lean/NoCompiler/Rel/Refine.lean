@@ -267,7 +267,7 @@ def segNodes (cL : Code) (DL : Dom) (lsL endsL : List Word) (cR : Code) (DR : Do
     unrolled cuts, or two nodes at the same pair of pcs). -/
 def refineCert (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) :
     Option Cert := do
-  if !(X.cuts.all fun C => C.kL == 1 && C.kR == 1 && C.memRight.isNone) then none
+  if X.entryMemR != 0 || !(X.cuts.all fun C => C.kL == 1 && C.kR == 1 && C.memRight.isNone) then none
   let lsL := leaders cL DL
   let lsR := leaders cR DR
   let endsL := X.cuts.map (·.pcL)

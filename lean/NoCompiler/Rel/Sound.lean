@@ -560,7 +560,7 @@ theorem checkCut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
 /-! ## The segments -/
 
 /-- What the whole proof keeps about the valuation: the entry `ra` and `sp`. -/
-structure Ctx (ρ : Env) (s0 : State) (DL DR : Dom) : Prop where
+structure Ctx (ρ : Env) (s0 : State) (DL DR : Dom) (entryMemR : Nat) : Prop where
   ra : ρ.w 1 = s0.reg Reg.ra
   sp : ρ.w 2 = s0.reg Reg.sp
   retL : ¬ DL.mem (ρ.w 1)
@@ -569,9 +569,11 @@ structure Ctx (ρ : Env) (s0 : State) (DL DR : Dom) : Prop where
   /-- `var r` is the entry register `r` throughout (cut variables are at or above 32). -/
   regs : ∀ i, i < 32 → ρ.w i = regN s0 i
 
-theorem Ctx.cut {ρ : Env} {s0 : State} {DL DR : Dom} (h : Ctx ρ s0 DL DR) {C : Cut} (hwf : C.wf = true)
+  entryMemory : entryMemR ≠ 0 → ρ.m 0 = s0.mem ∧ ρ.m entryMemR = s0.mem
+
+theorem Ctx.cut {ρ : Env} {s0 : State} {DL DR : Dom} {X : Cert} (h : Ctx ρ s0 DL DR X.entryMemR) {C : Cut} (hwf : C.wf = true) (keep : C.keepsEntryMemories X = true)
     (cr : List (Nat × Tm)) (σL σR : Side) (uL uR : State) :
-    Ctx ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR) s0 DL DR := by
+    Ctx ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR) s0 DL DR X.entryMemR := by
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
   have h1 : (1 : Nat) ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 1 hm; omega
   have h2 : (2 : Nat) ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 2 hm; omega
@@ -579,15 +581,18 @@ theorem Ctx.cut {ρ : Env} {s0 : State} {DL DR : Dom} (h : Ctx ρ s0 DL DR) {C :
     simp [Env.start, Env.cutUsing, pin_none h1]
   have e2 : ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR).w 2 = ρ.w 2 := by
     simp [Env.start, Env.cutUsing, pin_none h2]
-  refine ⟨e1 ▸ h.ra, e2 ▸ h.sp, e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_⟩
-  intro i hi
-  have hn : i ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 i hm; omega
-  simp only [Env.start, Env.cutUsing, pin_none hn]; exact h.regs i hi
+  refine ⟨e1 ▸ h.ra, e2 ▸ h.sp, e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_, ?_⟩
+  · intro i hi
+    have hn : i ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 i hm; omega
+    simp only [Env.start, Env.cutUsing, pin_none hn]; exact h.regs i hi
+  · intro splitEntry
+    obtain ⟨left, right⟩ := C.memory_untouched keep splitEntry σL σR
+    simpa only [Env.start, Env.cutUsing, left, right] using h.entryMemory splitEntry
 
 theorem final_obs {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {X : Cert}
     {σL σR : Side} {ρ : Env} {tr : List Event} {s0 uL uR : State} (hP : P.Holds ρ)
     (hpair : X.outs.all (fun r => eqUnder dec 4 P (σL.get r) (σR.get r)) = true)
-    (hmem : memEq (eqUnder dec 4 P) (some X.zone) σL.mem σR.mem = true) (hctx : Ctx ρ s0 DL DR)
+    (hmem : checkFinalMemory dec X σL.mem σR.mem P = true) (hctx : Ctx ρ s0 DL DR X.entryMemR)
     (hL : σL.Rep ρ tr uL) (hR : σR.Rep ρ tr uR) (hpL : σL.pc = none) (hpR : σR.pc = none) :
     Obs.Eq ⟨X.outs, X.zone⟩ s0 uL uR := by
   have pL : uL.pc = ρ.w 1 := by have := hL.1; rw [hpL] at this; exact this
@@ -598,9 +603,23 @@ theorem final_obs {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P :
     rw [← hL.get, ← hR.get, e]
   · intro x hx
     rw [hL.2.2.2.2, hR.2.2.2.2]
-    apply memEq_sound ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmem x
-    intro Z hZ; cases hZ
-    unfold zoneRegion; rw [hctx.sp]; exact hx
+    have outside : ∀ Z, some X.zone = some Z → ¬ (zoneRegion (ρ.w 2) Z).mem x := by
+      intro Z hZ; cases hZ
+      unfold zoneRegion; rw [hctx.sp]; exact hx
+    have eq (a b : Tm) (h : eqUnder dec 4 P a b = true) := eqUnder_sound hdec 4 P a b h hP
+    unfold checkFinalMemory at hmem
+    split at hmem
+    · exact memEq_sound ρ eq hmem x outside
+    · rename_i splitEntry
+      obtain ⟨ml, mr⟩ := Bool.and_eq_true_iff.mp hmem
+      have left := memEq_sound ρ eq ml x outside
+      have right := memEq_sound ρ eq mr x outside
+      obtain ⟨eL, eR⟩ := hctx.entryMemory splitEntry
+      change _ = ρ.m 0 x at left
+      change _ = ρ.m X.entryMemR x at right
+      rw [eL] at left
+      rw [eR] at right
+      exact left.trans right.symm
 
 section
 variable {dec : Path → Tm → Option Bool} {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
@@ -637,7 +656,7 @@ theorem sideRun_sound (K : Cfg) (hdec : DecSound K.dec) (hld : LdSound K.ldf) {�
 /-- A segment that ends at a cut: the next segment's hypotheses. -/
 theorem seg_cut (hdec : DecSound dec) (hck : checkWith dec cL DL eL cR DR eR X = true)
     {s0 sL sR : State} (hU : X.Uni cL DL cR DR eR s0) {cr : List (Nat × Tm)} {C : Cut} (hCm : C ∈ X.cuts) {oL oR : Side}
-    {P : Path} {ρ : Env} {u'L u'R : State} (hctx : Ctx ρ s0 DL DR) (hrepL : oL.Rep ρ s0.trace u'L)
+    {P : Path} {ρ : Env} {u'L u'R : State} (hctx : Ctx ρ s0 DL DR X.entryMemR) (hrepL : oL.Rep ρ s0.trace u'L)
     (hrepR : oR.Rep ρ s0.trace u'R) (hP : P.Holds ρ) (hpl : oL.pc = C.pcLo) (hpr : oR.pc = some C.pcR)
     (hpair : checkCut dec C cr oL oR P = true) {mL mR : Nat} (hrunL : RunN cL DL mL u'L sL)
     (hrunR : RunN cR DR mR u'R sR) (hsL : Steps cL DL s0 u'L) (hsR : Steps cR DR (s0.setPc eR) u'R)
@@ -645,19 +664,19 @@ theorem seg_cut (hdec : DecSound dec) (hck : checkWith dec cL DL eL cR DR eR X =
       (ρ : Env) (uL uR : State) (nL nR : Nat), nL + nR = m → (stL || stR) = true →
       checkSeg dec X cL DL cR DR stL stR cr σL σR P = true → (stL = true → σL.pc.isSome) →
       (stR = true → σR.pc.isSome) →
-      Ctx ρ s0 DL DR → σL.Rep ρ s0.trace uL → σR.Rep ρ s0.trace uR → P.Holds ρ →
+      Ctx ρ s0 DL DR X.entryMemR → σL.Rep ρ s0.trace uL → σR.Rep ρ s0.trace uR → P.Holds ρ →
       RunN cL DL nL uL sL → RunN cR DR nR uR sR → Steps cL DL s0 uL →
       Steps cR DR (s0.setPc eR) uR → Obs.Eq ⟨X.outs, X.zone⟩ s0 sL sR) :
     Obs.Eq ⟨X.outs, X.zone⟩ s0 sL sR := by
   have hcut := checkCut_sound hdec hpair hrepL hrepR hpl hpr hP
   unfold checkWith at hck
   simp only [Bool.and_eq_true, List.all_eq_true] at hck
-  have hwf := hck.1.1 C hCm
+  have ⟨hwf, keepMem⟩ := hck.1.1 C hCm
   have hsegC := hck.2 C hCm
   have hwf' := hwf
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hwf'
   have hstC : (C.stepL || C.stepR) = true := by simp [hwf'.1.2]
-  have hctx' := hctx.cut hwf cr oL oR u'L u'R
+  have hctx' := hctx.cut hwf keepMem cr oL oR u'L u'R
   obtain ⟨rL, rR⟩ := cutSide_rep hwf hcut (by
     have := hctx'.ra; rw [hctx.ra]; exact this)
   exact ih (mL + mR) (by omega) _ _ _ _ _ _ _ _ _ mL mR rfl hstC hsegC
@@ -695,7 +714,7 @@ theorem seg_sound (hdec : DecSound dec) (hck : checkWith dec cL DL eL cR DR eR X
       (uL uR : State) (nL nR : Nat), nL + nR = n → (stL || stR) = true →
       checkSeg dec X cL DL cR DR stL stR cr σL σR P = true → (stL = true → σL.pc.isSome) →
       (stR = true → σR.pc.isSome) →
-      Ctx ρ s0 DL DR → σL.Rep ρ s0.trace uL → σR.Rep ρ s0.trace uR → P.Holds ρ →
+      Ctx ρ s0 DL DR X.entryMemR → σL.Rep ρ s0.trace uL → σR.Rep ρ s0.trace uR → P.Holds ρ →
       RunN cL DL nL uL sL → RunN cR DR nR uR sR → Steps cL DL s0 uL →
       Steps cR DR (s0.setPc eR) uR → Obs.Eq ⟨X.outs, X.zone⟩ s0 sL sR := by
   intro n

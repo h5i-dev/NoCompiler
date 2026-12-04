@@ -68,6 +68,8 @@ structure Cert where
   zone : Nat
   /-- Conditions on the entry registers (`var r`) and memory (`mvar 0`). -/
   pre : List Tm := []
+  /-- Right entry memory name. Zero uses the shared entry memory name. -/
+  entryMemR : Nat := 0
   cuts : List Cut := []
   fuel : Nat := 4096
   /-- Refutation certificates found beforehand (Rel/Arith.lean `RefTable`): the kernel checks
@@ -79,6 +81,10 @@ structure Cert where
   deriving Repr
 
 def entrySide (e : Word) : Side := ⟨some e, fun r => .var r, .mvar 0⟩
+
+/-- The right entry uses its declared memory slot throughout exploration. -/
+def Cert.rightEntry (X : Cert) (e : Word) : Side :=
+  { entrySide e with mem := .mvar X.entryMemR }
 
 /-- A side's memory at a cut: the common memory with its slots stored. -/
 def cutMem (slots : List (Tm × Nat × Tm)) (mv : Nat) : Tm :=
@@ -355,6 +361,20 @@ def wf (C : Cut) : Bool :=
     noHv C.memL && noHv C.memR && (C.stepL || C.stepR) && (!C.retL || !C.stepL)
 end Cut
 
+def Cut.keepsEntryMemories (C : Cut) (X : Cert) : Bool :=
+  X.entryMemR == 0 ||
+    (C.mem != 0 && C.mem != X.entryMemR && C.memRight != some 0 &&
+      C.memRight != some X.entryMemR)
+
+theorem Cut.memory_untouched {C : Cut} {X : Cert} (keep : C.keepsEntryMemories X = true)
+    (splitEntry : X.entryMemR ≠ 0) (L R : Side) :
+    C.memories L R 0 = none ∧ C.memories L R X.entryMemR = none := by
+  simp only [keepsEntryMemories, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+    bne_iff_ne] at keep
+  rcases keep with impossible | ⟨⟨⟨left0, leftR⟩, right0⟩, rightR⟩
+  · exact (splitEntry impossible).elim
+  · simp [memories, right0, rightR, Ne.symm left0, Ne.symm leftR]
+
 section
 variable (dec : Path → Tm → Option Bool)
 
@@ -369,12 +389,20 @@ def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Boo
     memEq (eqUnder dec 4 P) none (substUsing θ μ C.memR) σR.mem &&
     C.facts.all (fun f => dec P (norm (substUsing θ μ f)) == some true)
 
+/-- Split-entry runs frame each initial memory separately at return. -/
+def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=
+  if X.entryMemR = 0 then
+    memEq (eqUnder dec 4 P) (some X.zone) L R
+  else
+    memEq (eqUnder dec 4 P) (some X.zone) L (.mvar 0) &&
+    memEq (eqUnder dec 4 P) (some X.zone) R (.mvar X.entryMemR)
+
 /-- Two path ends. -/
 def checkPair (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
   | none, none =>
     X.outs.all (fun r => eqUnder dec 4 P (σL.get r) (σR.get r)) &&
-      memEq (eqUnder dec 4 P) (some X.zone) σL.mem σR.mem
+      checkFinalMemory dec X σL.mem σR.mem P
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
     | some C => checkCut dec C cr σL σR P
@@ -408,8 +436,8 @@ def checkSeg (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR :
 /-- The checker. -/
 def checkWith (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) :
     Bool :=
-  X.cuts.all Cut.wf &&
-    checkSeg dec X cL DL cR DR true true [] (entrySide eL) (entrySide eR) (factsPath X.pre) &&
+  X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
+    checkSeg dec X cL DL cR DR true true [] (entrySide eL) (X.rightEntry eR) (factsPath X.pre) &&
     X.cuts.all fun C =>
       checkSeg dec X cL DL cR DR C.stepL C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
         (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory)

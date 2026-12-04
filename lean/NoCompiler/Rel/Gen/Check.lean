@@ -119,13 +119,21 @@ def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Boo
     memEq I (eqUnder dec 4 P) none (substUsing θ μ C.memR) σR.mem &&
     C.facts.all (fun f => dec P (norm (substUsing θ μ f)) == some true)
 
+/-- Split-entry runs frame each initial memory separately at return. -/
+def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=
+  if X.entryMemR = 0 then
+    memEq I (eqUnder dec 4 P) (some X.zone) L R
+  else
+    memEq I (eqUnder dec 4 P) (some X.zone) L (.mvar 0) &&
+    memEq I (eqUnder dec 4 P) (some X.zone) R (.mvar X.entryMemR)
+
 /-- Two path ends. `keep`: registers compared at a return besides the certificate's results
     (the instruction set's callee-saved ones). -/
 def checkPair (keep : List Reg) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
   | none, none =>
     (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get σL r) (get σR r)) &&
-      memEq I (eqUnder dec 4 P) (some X.zone) σL.mem σR.mem
+      checkFinalMemory I dec X σL.mem σR.mem P
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
     | some C => checkCut I dec C cr σL σR P
@@ -153,8 +161,8 @@ def checkSeg (keep : List Reg) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR
 /-- The checker. -/
 def checkWith (keep : List Reg) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
     (eR : Word) (X : Cert) : Bool :=
-  X.cuts.all Rel.Cut.wf &&
-    checkSeg I dec keep X cL DL cR DR true true [] (entrySide eL) (entrySide eR)
+  X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
+    checkSeg I dec keep X cL DL cR DR true true [] (entrySide eL) (X.rightEntry eR)
       (factsPath X.pre) &&
     X.cuts.all fun C =>
       checkSeg I dec keep X cL DL cR DR C.stepL C.stepR C.carry

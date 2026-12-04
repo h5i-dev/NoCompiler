@@ -978,6 +978,12 @@ pub fn cert_to_text(
     let c = LeanParser::new(s).value()?;
     let none = BTreeMap::new();
     let mut out = vec!["# relational certificate (nocompiler equiv cert); the checker decides, the kernel re-checks".to_string()];
+    if let Some(id) = c.get("entryMemR") {
+        let id = id.int()?;
+        if id != 0 {
+            out.push(format!("entry-mem-r {id}"));
+        }
+    }
     let outs: Vec<String> = c
         .get("outs")
         .map(|o| {
@@ -1168,6 +1174,7 @@ pub fn text_to_cert(
 ) -> Result<String, String> {
     let mut c_outs = outs;
     let mut c_zone = zone;
+    let mut entry_mem_r = 0u64;
     let mut pre: Vec<T> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut names: BTreeMap<String, u64> = BTreeMap::new();
@@ -1194,6 +1201,10 @@ pub fn text_to_cert(
                 }
                 "zone" => {
                     c_zone = Some(num(w.get(1).ok_or("zone N")?)? as u64);
+                    return Ok(());
+                }
+                "entry-mem-r" => {
+                    entry_mem_r = rest.parse().map_err(|e| format!("{e}"))?;
                     return Ok(());
                 }
                 "pre" => {
@@ -1390,8 +1401,13 @@ pub fn text_to_cert(
     };
     let outs = c_outs.unwrap_or(vec![10]);
     let zone = c_zone.unwrap_or(0);
+    let entry = if entry_mem_r == 0 {
+        String::new()
+    } else {
+        format!("entryMemR := {entry_mem_r}, ")
+    };
     Ok(format!(
-        "{{ outs := {}, zone := {zone}, pre := {}, cuts := {} }}",
+        "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",
         lst(outs.iter().map(|o| o.to_string()).collect()),
         lst(pre.iter().map(|t| format!("({} : Tm)", lean(t))).collect()),
         lst(cuts.iter().map(cut_lean).collect())
@@ -1518,8 +1534,9 @@ mod tests {
 
     #[test]
     fn separate_cut_memory_round_trips() {
-        let input = "cut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n";
+        let input = "entry-mem-r 7\ncut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n";
         let encoded = text_to_cert(input, None, None, None, None).unwrap();
+        assert!(encoded.contains("entryMemR := 7"));
         assert!(encoded.contains("memRight := (.some 5)"));
         let decoded = cert_to_text(&encoded, None, None).unwrap();
         assert!(decoded.contains("  mem 4\n  mem-r 5\n"));
