@@ -79,7 +79,7 @@ private def constBorrow (addr : Int) (n : Int) (m : Typed.Mode) : Typed.Borrow :
 /-- Exact non-aliasing permission contract: read 8 bytes at `src = 0x20000000`, write 8 bytes
     at `dst = 0x20000008`, 0 bytes of stack. -/
 def sigInitPair : Sig :=
-  { borrow := [constBorrow 0x20000000 8 .ro, constBorrow 0x20000008 8 .rw] }
+  { params := [], inRegs := [], borrow := [constBorrow 0x20000000 8 .ro, constBorrow 0x20000008 8 .rw] }
 
 def fnInitPairM4 : Fn where
   sig := sigInitPair
@@ -132,35 +132,40 @@ private def emptyTokEnv : TokEnv32 := fun _ =>
 
 private def emptyFp : TokFp32 := fun _ => []
 
-private theorem specPerm_le_loans (s : State) :
+private theorem specPerm_le_loans (s : Armv7em.State) :
     ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le loans := by
+  have readEq : Sig32.readRegions sigInitPair (fun _ => 0) emptyFp = loans.rd := rfl
+  have writeEq : Sig32.writeRegions sigInitPair (fun _ => 0) emptyFp = loans.wr := rfl
   constructor
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
-    simp only [Sig32.spec, Spec.perm, Sig32.readRegions, Sig32.writeRegions, sigInitPair,
-      constBorrow, List.mem_append, List.filterMap, List.mem_cons, List.not_mem_nil, or_false,
-      Spec.stackRegion] at hr
-    rcases hr with rfl | rfl | rfl
-    · exact ⟨⟨src, 8⟩, by simp [loans], by simpa [src] using hmem⟩
-    · exact ⟨⟨dst, 8⟩, by simp [loans], by simpa [dst] using hmem⟩
-    · simp [Region32.mem] at hmem
+    change r ∈ Sig32.readRegions sigInitPair (fun _ => 0) emptyFp ++
+      (Sig32.writeRegions sigInitPair (fun _ => 0) emptyFp ++ [Armv7em.Spec.stackRegion s 0]) at hr
+    rw [readEq, writeEq, ← List.append_assoc, List.mem_append] at hr
+    rcases hr with hr | hr
+    · exact ⟨r, hr, hmem⟩
+    · simp only [List.mem_singleton] at hr
+      subst r
+      simp [Armv7em.Spec.stackRegion, Region32.mem] at hmem
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
-    simp only [Sig32.spec, Spec.perm, Sig32.writeRegions, sigInitPair, constBorrow,
-      List.mem_append, List.filterMap, List.mem_cons, List.not_mem_nil, or_false,
-      Spec.stackRegion] at hr
-    rcases hr with rfl | rfl
-    · exact ⟨⟨dst, 8⟩, by simp [loans], by simpa [dst] using hmem⟩
-    · simp [Region32.mem] at hmem
+    change r ∈ Sig32.writeRegions sigInitPair (fun _ => 0) emptyFp ++
+      [Armv7em.Spec.stackRegion s 0] at hr
+    rw [writeEq, List.mem_append] at hr
+    rcases hr with hr | hr
+    · exact ⟨r, hr, hmem⟩
+    · simp only [List.mem_singleton] at hr
+      subst r
+      simp [Armv7em.Spec.stackRegion, Region32.mem] at hmem
 
-private theorem initPair_protected (c : Code) (hc : c.base = 0x8000000#32)
-    (hlen : c.hws.size < 0x1000000) (s : State) :
+private theorem initPair_protected (c : Armv7em.Code) (hc : c.base = 0x8000000#32)
+    (hlen : c.halfwords.size < 0x1000000) (s : Armv7em.State) :
     Protected c ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s) := by
-  intro a ha hwr
+  intro a hwr ha
   have hle := (specPerm_le_loans s).2 a hwr
   rcases hle with ⟨r, hr, hmem⟩
   simp only [loans, List.mem_singleton] at hr; subst hr
-  simp only [Code.covers, hc] at ha
+  simp only [Armv7em.Code.mem, hc] at ha
   simp only [Region32.mem, dst] at hmem
   have haLt := a.isLt
   simp [BitVec.toNat_sub] at ha hmem
@@ -171,7 +176,7 @@ private theorem initPair_protected (c : Code) (hc : c.base = 0x8000000#32)
     Both runs terminate safely under `P` and agree on `pc`, `halted = false`, `itState = 0#8`,
     `r0..r3`, `r12`, `lr`, all AAPCS32 callee-saved registers (`r4..r11, sp`), and every memory
     byte (`zone = 0`). -/
-theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : State)
+theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
     (he : Entry dom 0x8000016#32 s) :
     (∃ sL sR, Core.Run (Step Profile.base CortexM4Kernels.image P) (InD dom) s sL ∧
       Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR) ∧
@@ -179,19 +184,33 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : State)
       Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR →
       (obsOf initPairCert).Eq s sL sR) := by
   have hpre : (Sig32.spec sigInitPair emptyTokEnv).pre (fun _ => 0, emptyFp) s := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · simp [sigInitPair]
+    change Sig32.Pre sigInitPair emptyTokEnv (fun _ => 0) emptyFp s
+    refine ⟨?_, ?_, ?_, ?_, ?_, Nat.zero_le _⟩
+    · simp [sigInitPair, Sig32.RegsHave]
     · simp [sigInitPair, Constr.holds, Constr.eval]
-    · intro b hb
-      simp only [sigInitPair, constBorrow, List.mem_cons, List.not_mem_nil, or_false] at hb
-      rcases hb with rfl | rfl <;>
-        exact ⟨trivial, by decide, by decide, by simp [IExpr.eval]⟩
-    · intro _ _ _; trivial
-    · simp [sigInitPair, constBorrow, Region32.disjoint, Region32.mem, IExpr.eval]
-      intro x hx1 hx2
-      have := x.isLt
-      simp [BitVec.toNat_sub] at hx1 hx2
-      omega
+    · intro c hc
+      change c ∈ [(constBorrow 0x20000000 8 .ro).cap,
+        (constBorrow 0x20000008 8 .rw).cap] at hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl
+      all_goals simp [constBorrow, capValid32, Constr.holds, Constr.eval, IExpr.eval, IExpr.lit]
+    · intro i j hi hj ne excl x hxi hxj
+      change i < 2 at hi
+      change j < 2 at hj
+      have iCases : i = 0 ∨ i = 1 := by omega
+      have jCases : j = 0 ∨ j = 1 := by omega
+      rcases iCases with rfl | rfl <;> rcases jCases with rfl | rfl
+      · exact ne rfl
+      · contradiction
+      · change ∃ r : Region32, r ∈ [⟨dst, 8⟩] ∧ r.mem x at hxi
+        change ∃ r : Region32, r ∈ [⟨src, 8⟩] ∧ r.mem x at hxj
+        simp only [List.mem_singleton, exists_eq_left] at hxi hxj
+        unfold Region32.mem at hxi hxj
+        change (x - 0x20000008#32).toNat < 8 at hxi
+        change (x - 0x20000000#32).toNat < 8 at hxj
+        bv_omega
+      · exact ne rfl
+    · simp [Armv7em.Spec.stackRegion, Region32.mem, sigInitPair]
   have hprotL := initPair_protected CortexM4Kernels.image rfl (by decide) s
   have hprotR := initPair_protected CortexM7Kernels.image rfl (by decide) s
   have hpeL : ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le P :=
@@ -199,15 +218,17 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : State)
      fun x hx => le.2 x ((specPerm_le_loans s).2 x hx)⟩
   have xL : Exec Profile.base CortexM4Kernels.image P dom
       ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
-    Core.Reach.mono (fun _ _ h => Step.mono hpeL h)
-      (initPair_m4_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotL)
+    Core.Reach.lift (initPair_m4_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotL)
+      (fun _ hd => hd) (fun _ _ step => Step.mono hpeL step)
+      (fun _ _ _ ⟨_, step⟩ other => Step.restrict step other)
   have xR : Exec Profile.base CortexM7Kernels.image P dom
       ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
-    Core.Reach.mono (fun _ _ h => Step.mono hpeL h)
-      (initPair_m7_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotR)
+    Core.Reach.lift (initPair_m7_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotR)
+      (fun _ hd => hd) (fun _ _ step => Step.mono hpeL step)
+      (fun _ _ _ ⟨_, step⟩ other => Step.restrict step other)
   have hsetPc : s.setPc 0x8000016#32 = s := by
     cases s with | mk regs pc fN fZ fC fV fQ it mem halted =>
-      simp only [State.setPc]; congr; exact he.pc.symm
+      simp only [Armv7em.State.setPc]; congr; exact he.pc.symm
   have hrelPre : Armv7em.Rel.Pre Profile.base initPairCert s := by
     simp [Armv7em.Rel.Pre, Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
   have htot := Armv7em.Rel.equiv_of_exec initPair_partialEquiv s xL
@@ -215,15 +236,21 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : State)
     ⟨he.live, he.itClear, he.lrThumb, he.lrNotExc, he.retOutside, he.retOutside, Nat.zero_le _⟩
     hrelPre
   have hPtop : P.le Perm32.top := ⟨fun x _ => Perm32.top_readable x, fun x _ => Perm32.top_writable x⟩
+  have runTop {c : Armv7em.Code} {u v : Armv7em.State}
+      (run : Core.Run (Step Profile.base c P) (InD dom) u v) :
+      Run Profile.base c dom u v := by
+    induction run with
+    | done hd => exact .done hd
+    | step hd hs _ ih => exact .step hd (Step.mono hPtop hs) ih
   refine ⟨?_, ?_⟩
-  · obtain ⟨sL, hrunL, _⟩ := Core.Exec.run xL
-    obtain ⟨sR, hrunR, _⟩ := Core.Exec.run xR
+  · obtain ⟨sL, hrunL, _⟩ := Core.Exec.run_exists (fun _ _ step => step) xL
+    obtain ⟨sR, hrunR, _⟩ := Core.Exec.run_exists (fun _ _ step => step) xR
     exact ⟨sL, sR, hrunL, hrunR⟩
   · intro sL sR hL hR
     have hLtop : Run Profile.base CortexM4Kernels.image dom s sL :=
-      Core.Run.mono (fun _ _ h => Step.mono hPtop h) hL
+      runTop hL
     have hRtop : Run Profile.base CortexM7Kernels.image dom (s.setPc 0x8000016#32) sR := by
-      rw [hsetPc]; exact Core.Run.mono (fun _ _ h => Step.mono hPtop h) hR
+      rw [hsetPc]; exact runTop hR
     exact htot.2.2.2 sL sR hLtop hRtop
 
 /-! ## 2. Real ELF loop kernels (`sum_words` and `fill_words`, M4 vs M7) -/
@@ -292,13 +319,13 @@ theorem fillWords_partialEquiv :
 
 /-! ## 3. Rejected incorrect variants (negative tests) -/
 
-private def patchHw (c : Code) (idx : Nat) (hw : Halfword) : Code :=
-  { c with hws := c.hws.set! idx hw }
+private def patchHw (c : Armv7em.Code) (idx : Nat) (hw : Halfword) : Armv7em.Code :=
+  { c with halfwords := c.halfwords.set! idx hw }
 
 /-- Incorrect variant 1 (aliasing bug): M7 writes to `0x20000004` (`movw r1, #4` instead of `#8`),
     overlapping `buf_src + 4`. The interleaved second load reads the overwritten word, breaking
     equivalence with M4's `ldrd`/`strd`. Rejected by `Armv7em.Rel.check`. -/
-def m7AliasingDst : Code := patchHw CortexM7Kernels.image 14 0x0104#16
+def m7AliasingDst : Armv7em.Code := patchHw CortexM7Kernels.image 14 0x0104#16
 
 theorem reject_aliasing_dst :
     Armv7em.Rel.check Profile.base
@@ -309,7 +336,7 @@ theorem reject_aliasing_dst :
 
 /-- Incorrect variant 2 (wrong stored word): M7 stores `r2` twice (`str r2, [r1, #4]` = `0x604a`
     instead of `str r0, [r1, #4]` = `0x6048`). Rejected by `Armv7em.Rel.check`. -/
-def m7WrongStore : Code := patchHw CortexM7Kernels.image 22 0x604a#16
+def m7WrongStore : Armv7em.Code := patchHw CortexM7Kernels.image 22 0x604a#16
 
 theorem reject_wrong_store :
     Armv7em.Rel.check Profile.base
@@ -320,7 +347,7 @@ theorem reject_wrong_store :
 
 /-- Incorrect variant 3 (AAPCS32 callee-saved clobber): M7 loads into `r4` (`0x6804`) instead of
     `r2` (`0x6802`), clobbering a callee-saved register. Rejected by `Armv7em.Rel.check`. -/
-def m7ClobberR4 : Code := patchHw CortexM7Kernels.image 19 0x6804#16
+def m7ClobberR4 : Armv7em.Code := patchHw CortexM7Kernels.image 19 0x6804#16
 
 theorem reject_clobber_r4 :
     Armv7em.Rel.check Profile.base
@@ -332,7 +359,7 @@ theorem reject_clobber_r4 :
 /-- Incorrect variant 4 (broken IT block / conditional return): replaces M7's final `str`
     before `bx lr` with `it eq` (`0xbf08`), turning `bx lr` into conditional `bxeq lr` whose
     false path falls out of `dom` without returning. Rejected by `Armv7em.Rel.check`. -/
-def m7BadIT : Code := patchHw CortexM7Kernels.image 22 0xbf08#16
+def m7BadIT : Armv7em.Code := patchHw CortexM7Kernels.image 22 0xbf08#16
 
 theorem reject_bad_it :
     Armv7em.Rel.check Profile.base
