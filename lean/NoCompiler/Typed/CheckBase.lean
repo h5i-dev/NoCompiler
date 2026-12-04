@@ -280,11 +280,13 @@ def hyps (S : STy) : List Constr :=
 
 /-- The hypotheses that share a variable with the goal, directly or through other kept
     hypotheses (the rest cannot matter for a satisfiable `Ψ`, and dropping hypotheses is
-    always sound; it keeps the normal form small). -/
+    always sound; it keeps the normal form small). A goal without variables (`ff`, an
+    infeasible edge) starts from the newest hypothesis's variables (the branch condition). -/
 def relevant (hs : List Constr) (ψ : Constr) : List Constr :=
   let grow (vs : List Var) : List Var :=
     hs.foldl (fun acc p => if p.vars.any acc.contains then acc ++ p.vars else acc) vs
-  let vs := grow (grow (grow (grow ψ.vars)))
+  let seed := if ψ.vars.isEmpty then (hs.head?.map Constr.vars).getD [] else ψ.vars
+  let vs := grow (grow (grow (grow seed)))
   hs.filter fun p => p.vars.any vs.contains || p.vars.isEmpty
 
 instance : Inhabited CStep := ⟨.hyp 0⟩
