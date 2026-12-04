@@ -18,8 +18,8 @@ def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : State :=
     trace := []
     exit := none }
 
-def target (elf : Elf) : Target Linux.Input Choice State :=
-  ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal elf a w.toLayout, initial elf⟩
+def target (policy : Linux.Policy) (elf : Elf) : Target Linux.Input Choice State :=
+  ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal policy elf a w.toLayout, initial elf⟩
 
 theorem initial_sp (elf : Elf) (input : Linux.Input) (choice : Choice) :
     (initial elf input choice).reg Reg.sp = choice.sp := rfl
@@ -33,11 +33,11 @@ def pages (elf : Elf) (w : Choice) : RV64.Pages :=
    fun a => Linux.pageExec elf w.toLayout a = true,
    fun a write exec => by simp [Linux.pageWrite,exec] at write⟩
 
-theorem ready {elf : Elf} {c : Code} {D : Dom} {grant : Linux.Input → State → Perm}
+theorem ready {policy : Linux.Policy} {elf : Elf} {c : Code} {grant : Linux.Input → State → Perm}
     (parsed : elf.ParsedFor pageRules machine) (ok : codeCheck elf c = true)
-    (fits : ∀ a w, Linux.Legal elf a w.toLayout →
+    (fits : ∀ a w, Linux.Legal policy elf a w.toLayout →
       Linux.GrantFits elf w.toLayout (grant a (initial elf a w))) :
-    elf.ParsedFor pageRules machine ∧ RV64.Ready (target elf) c D (fun _ => pages elf) grant := by
+    elf.ParsedFor pageRules machine ∧ RV64.Ready (target policy elf) c (fun _ => pages elf) grant := by
   refine ⟨parsed, ?_⟩
   refine ⟨codeCheck_aligned ok,?_,?_,fun a w h => ⟨fun _ rd => (fits a w h.2).pageReadable rd,
     fun _ wr => (fits a w h.2).pageWritable wr⟩⟩

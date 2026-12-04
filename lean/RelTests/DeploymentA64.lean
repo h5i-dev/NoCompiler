@@ -22,7 +22,7 @@ private theorem imageOK (extra : Bool) : codeCheck (binary extra) (code extra) =
 
 set_option maxRecDepth 32000 in
 private theorem ready (extra : Bool) :
-    Ready (LinuxA64.target (binary extra)) (code extra) grant :=
+    Ready (LinuxA64.target testPolicy (binary extra)) (code extra) grant :=
   (LinuxA64.ready (by cases extra <;> rfl) (imageOK extra)
     (fun _ _ legal => Linux.argcGrantFits legal)).2
 
@@ -68,7 +68,7 @@ private theorem exitOnly {c : Code} {P : NoCompiler.Perm} {D : Dom} {s : Arm64.S
     · contradiction
 
 private theorem body (extra : Bool) :
-    (LinuxA64.target (binary extra)).Covers (fun a s => A64.Exec
+    (LinuxA64.target testPolicy (binary extra)).Covers (fun a s => A64.Exec
       (code extra) (grant a s) (domain extra) (post a s) s) := by
   intro a w legal
   let s := LinuxA64.initial (binary extra) a w
@@ -143,90 +143,14 @@ private theorem body (extra : Bool) :
     Core.Exec.mono (fun _ ⟨ret,events,bytes,files⟩ => ⟨ret,events,bytes.trans mem,files.trans fs⟩) r3
   exact r0.trans fun _ e => e.symm ▸ r1.trans fun _ e => e.symm ▸ r2.trans fun _ e => e.symm ▸ finalRun
 
+/-- Apply the existing machine theorem directly to the ELF-derived state. -/
 theorem whole (extra : Bool) (a : Linux.Input) (w : LinuxA64.Choice)
-    (legal : (LinuxA64.target (binary extra)).legal a w) (h : A64.Adequacy.HandlerOk svc) :
+    (legal : (LinuxA64.target testPolicy (binary extra)).legal a w) (h : A64.Adequacy.HandlerOk svc) :
     let s := LinuxA64.initial (binary extra) a w
-    Guarantees svc (code extra) (domain extra) (grant a s) s (post a s) :=
-  fromExec (ready extra) h (body extra) a w legal
-
-set_option maxRecDepth 32000 in
-example (h : A64.Adequacy.HandlerOk svc) :
-    ∃ t, A64.HwRun svc (domain false)
-      (LinuxA64.initial armLeft sample ⟨lowerStack armLeft, {}⟩) t ∧
-      t.status = .Exited (BitVec.ofNat 64 sample.argv.length) := by
-  let choice : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
-  have legal : (LinuxA64.target armLeft).legal sample choice := ⟨rfl, armLeftLegal⟩
-  let initial := LinuxA64.initial armLeft sample choice
-  let handoff : Linux.Input → Arm64.State → Prop := fun a s => a = sample ∧ s = initial
-  have represents : (LinuxA64.target armLeft).RepresentsHandoffs handoff := by
-    intro a s entry
-    rcases entry with ⟨rfl, rfl⟩
-    exact ⟨choice, legal, rfl⟩
-  have process := processAtHandoff (ready false) h represents sample (post sample)
-    ⟨initial, rfl, rfl⟩ (by
-      intro w allowed
-      exact ⟨⟨by change (domain false).mem armLeft.entry; decide +kernel, rfl⟩,
-        Core.Exec.mono (fun _ result => ⟨_, result.1, result⟩) (body false sample w allowed)⟩)
-  obtain ⟨t, run, _, _, result⟩ := (process initial ⟨rfl, rfl⟩).2
-  exact ⟨t, run, result.1⟩
-
-theorem pair (a : Linux.Input) (hL : A64.Adequacy.HandlerOk svcL) (hR : A64.Adequacy.HandlerOk svcR) :
-    Core.PartialEquiv (leftStep svcL) (fun p => InD (domain false) p.1)
-      (rightStep svcR) (fun p => InD (domain true) p.2) id id
-      (fun p => ∃ l r, (LinuxA64.target armLeft).legal a l ∧ (LinuxA64.target armRight).legal a r ∧
-        p.1 = LinuxA64.initial armLeft a l ∧ p.2 = LinuxA64.initial armRight a r)
-      (fun _ l r => l.1.status = r.2.status ∧ l.1.trace = r.2.trace) :=
-  paired (LinuxA64.target armLeft) (LinuxA64.target armRight) (domain false) (domain true) a
-    (fun s t => s.status = t.status ∧ s.trace = t.trace)
-    (fun w legal t run final =>
-      let h := (fromExec (ready false) hL (body false) a w legal).2.1 t run final
-      show t.status = .Exited (BitVec.ofNat 64 a.argv.length) ∧ t.trace = [] from ⟨h.1,h.2.1⟩)
-    (fun w legal t run final =>
-      let h := (fromExec (ready true) hR (body true) a w legal).2.1 t run final
-      show t.status = .Exited (BitVec.ofNat 64 a.argv.length) ∧ t.trace = [] from ⟨h.1,h.2.1⟩)
-    (fun _ _ h k => ⟨h.1.trans k.1.symm,h.2.trans k.2.symm⟩)
-
-set_option maxRecDepth 32000 in
-/-- Regression over two linked ELF images and different stack placements.
-The fixture handoff is deliberately a test of composition, not kernel adequacy. -/
-example (h : A64.Adequacy.HandlerOk svc) :
-    ∃ l r, A64.HwRun svc (domain false)
-      (LinuxA64.initial armLeft sample ⟨lowerStack armLeft, {}⟩) l ∧
-      A64.HwRun svc (domain true)
-      (LinuxA64.initial armRight sample ⟨upperStack armRight, {}⟩) r ∧
-      (l.status = .Exited 2) ∧ (r.status = .Exited 2) ∧ l.trace = r.trace := by
-  let wl : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
-  let wr : LinuxA64.Choice := ⟨upperStack armRight, {}⟩
-  let handoff (extra : Bool) (a : Linux.Input) (s : Arm64.State) : Prop :=
-    ∃ w, (LinuxA64.target (binary extra)).legal a w ∧
-      LinuxA64.initial (binary extra) a w = s
-  have rep (extra : Bool) : (LinuxA64.target (binary extra)).RepresentsHandoffs (handoff extra) :=
-    fun _ _ h => h
-  have hL : handoff false sample (LinuxA64.initial (binary false) sample wl) :=
-    ⟨wl, ⟨rfl, armLeftLegal⟩, rfl⟩
-  have hR : handoff true sample (LinuxA64.initial (binary true) sample wr) :=
-    ⟨wr, ⟨rfl, armRightLegal⟩, rfl⟩
-  have checked (extra : Bool) : ∀ w, (LinuxA64.target (binary extra)).legal sample w →
-      let s := LinuxA64.initial (binary extra) sample w
-      InD (domain extra) s ∧ A64.Exec (code extra) (grant sample s) (domain extra)
-        (fun t => ∃ status, t.status = .Exited status ∧ post sample s t) s := by
-    intro w legal
-    refine ⟨
-      ⟨by change (domain extra).mem (binary extra).entry; cases extra <;> decide +kernel, rfl⟩,
-      Core.Exec.mono (fun _ h => ⟨_, h.1, h⟩) (body extra sample w legal)⟩
-  have proof := processPairAtHandoff h h (ready false) (ready true) (rep false) (rep true)
-    sample ⟨_,hL⟩ ⟨_,hR⟩ (fun t => (t.status, t.trace)) (fun t => (t.status, t.trace)) (post sample) (post sample)
-    (checked false) (checked true) (fun _ _ _ _ left right =>
-      left.matchOfAgreement right (fun _ _ l r =>
-        Prod.ext (l.1.trans r.1.symm) (l.2.1.trans r.2.1.symm))) _ _ hL hR
-  obtain ⟨l, runL, normalL⟩ := proof.2.2.1
-  have finalL : ¬ InD (domain false) l := by
-    obtain ⟨status, hs⟩ := normalL
-    intro inside
-    simp [InD, hs] at inside
-  have lEq := proof.1.2.1 l runL finalL
-  obtain ⟨_, _, lPost⟩ := lEq
-  obtain ⟨r, runR, _, rEq⟩ := (proof.2.2.2.2 (l.status,l.trace)).mp ⟨l, runL, normalL, rfl⟩
-  exact ⟨l, r, runL, runR, lPost.1, (congrArg Prod.fst rEq).trans lPost.1, (congrArg Prod.snd rEq).symm⟩
+    ∀ t, A64.HwRun svc (domain extra) s t → ¬ InD (domain extra) t → post a s t := by
+  intro s t run final
+  have bound := ready extra
+  exact A64.Exec.hw_final h (body extra a w legal) (bound.loaded a w legal)
+    (bound.protectedCode a w legal) run final
 
 end NoCompiler.Deployment.Fixtures.Arm

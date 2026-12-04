@@ -36,8 +36,8 @@ def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : Arm64.State :=
     status := .Running
     trace := [] }
 
-def target (elf : Elf) : Target Linux.Input Choice Arm64.State :=
-  ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal elf a w.toLayout, initial elf⟩
+def target (policy : Linux.Policy) (elf : Elf) : Target Linux.Input Choice Arm64.State :=
+  ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal policy elf a w.toLayout, initial elf⟩
 
 private theorem canExecByte {elf : Elf} {input : Linux.Input} {layout : Linux.Layout} {a : Word}
     (h : elf.executable a = true) : ((memory elf input layout).perm a).x = true := by
@@ -82,8 +82,8 @@ theorem loaded {elf : Elf} {c : Code} (ok : codeCheck elf c = true)
   have a3 := ex 3 (by decide)
   simp [Arm64.Memory.canExec, Arm64.Memory.allPerm, BitVec.add_assoc, a0, a1, a2, a3]
 
-theorem argc {elf : Elf} {input : Linux.Input} {layout : Linux.Layout}
-    (legal : Linux.Legal elf input layout) :
+theorem argc {policy : Linux.Policy} {elf : Elf} {input : Linux.Input} {layout : Linux.Layout}
+    (legal : Linux.Legal policy elf input layout) :
     (memory elf input layout).read64 layout.sp = BitVec.ofNat 64 input.argv.length := by
   have h := Linux.argc legal
   unfold read64 at h
@@ -91,11 +91,11 @@ theorem argc {elf : Elf} {input : Linux.Input} {layout : Linux.Layout}
   rw [NoCompiler.A64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   exact h
 
-theorem ready {elf : Elf} {c : Code} {grant : Linux.Input → Arm64.State → Perm}
+theorem ready {policy : Linux.Policy} {elf : Elf} {c : Code} {grant : Linux.Input → Arm64.State → Perm}
     (parsed : elf.ParsedFor pageRules machine) (ok : codeCheck elf c = true)
-    (fits : ∀ a w, Linux.Legal elf a w.toLayout →
+    (fits : ∀ a w, Linux.Legal policy elf a w.toLayout →
       Linux.GrantFits elf w.toLayout (grant a (initial elf a w))) :
-    elf.ParsedFor pageRules machine ∧ AArch64.Ready (target elf) c grant := by
+    elf.ParsedFor pageRules machine ∧ AArch64.Ready (target policy elf) c grant := by
   refine ⟨parsed, ?_⟩
   refine ⟨?_,?_,?_⟩
   · intro a w _

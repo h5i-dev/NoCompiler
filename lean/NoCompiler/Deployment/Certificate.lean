@@ -1,6 +1,8 @@
 import NoCompiler.Deployment.Target
 import NoCompiler.Rel.DagSig
+import NoCompiler.Rel.Main
 import NoCompiler.A64.Rel.SigPre
+import NoCompiler.A64.Rel.Main
 import NoCompiler.Typed.Sound.Prog
 
 /-! Deployment coverage is distinct from checker acceptance. Signatures
@@ -49,5 +51,32 @@ theorem checkedProgramCoverage {I W : Type} {target : Target I W State}
   intro a w legal
   obtain ⟨atEntry,args,resources,pre⟩ := deployed a w legal
   exact ⟨args,resources,Prog.check_sound_closed checked _ registered _ _ atEntry pre⟩
+
+/-- Apply the ordinary RV64 relational checker to a supported input at every
+legal placement. The caller proves the existing certificate's entry contract. -/
+theorem checkedPathAtEntry {I W : Type} {target : Target I W State} {a : I}
+    {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
+    (checked : Rel.check cL DL eL cR DR eR X = true) (noUnary : X.noUni = true)
+    (starts : target.CoversInput a fun s => s.pc = eL ∧ Rel.RelEntry DL DR s ∧ X.Pre s) :
+    (∃ w, target.legal a w) ∧ ∀ w, target.legal a w →
+      let s := target.initial a w
+      ∀ l r, Rel.Run cL DL s l → Rel.Run cR DR (s.setPc eR) r → X.obs.Eq s l r := by
+  refine ⟨starts.1, fun w legal l r left right => ?_⟩
+  obtain ⟨pc, entry, pre⟩ := starts.2 w legal
+  exact Rel.check_sound checked noUnary _ _ _ pc entry pre left right
+
+/-- AArch64 uses its existing Core.PartialEquiv instantiation. -/
+theorem checkedA64PathAtEntry {I W : Type} {target : Target I W Arm64.State} {a : I}
+    {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
+    (checked : A64.Rel.check cL DL eL cR DR eR X = true)
+    (starts : target.CoversInput a fun s =>
+      s.pc = eL ∧ A64.Rel.RelEntry DL DR s ∧ A64.Rel.Pre X s) :
+    (∃ w, target.legal a w) ∧ ∀ w, target.legal a w →
+      let s := target.initial a w
+      ∀ l r, Core.Run (A64.Step cL Perm.top) (A64.InD DL) s l →
+        Core.Run (A64.Step cR Perm.top) (A64.InD DR) (s.setPC eR) r →
+        (A64.Rel.obsOf X).Eq s l r := by
+  refine ⟨starts.1, fun w legal l r left right => ?_⟩
+  exact A64.Rel.check_sound checked _ _ _ (starts.2 w legal) left right
 
 end NoCompiler.Deployment

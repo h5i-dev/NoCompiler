@@ -15,12 +15,15 @@ structure Input where
   argv : List (List Byte)
   envp : List (List Byte)
   randomBytes : BitVec 128
+
+/-- Resources guaranteed by the selected deployment, independent of input bytes. -/
+structure Policy where
   stackHeadroom : Nat
 
 /-- Native Linux execve replaces an empty argument vector with one empty
 argument. Keep the original environment and randomness. -/
-def Input.ofExecve (argv envp : List (List Byte)) (randomBytes : BitVec 128) (stackHeadroom : Nat) : Input :=
-  ⟨if argv.isEmpty then [[]] else argv, envp, randomBytes, stackHeadroom⟩
+def Input.ofExecve (argv envp : List (List Byte)) (randomBytes : BitVec 128) : Input :=
+  ⟨if argv.isEmpty then [[]] else argv, envp, randomBytes⟩
 
 /-- A mapping installed by the platform outside the main ELF and stack.
 Contents are part of the handoff choice, subject to the platform's
@@ -112,10 +115,12 @@ def vectors (input : Input) (layout : Layout) : List Byte :=
 def stackContains (layout : Layout) (a : Word) : Bool :=
   decide (layout.stackLo ≤ a.toNat ∧ a.toNat < layout.stackHi)
 
+def randomPayload (input : Input) : List Byte :=
+  (List.range 16).map fun i => BitVec.ofNat 8 (input.randomBytes.toNat / 256^i)
+
 def stackMemory (input : Input) (layout : Layout) : Word → Byte :=
   let strings := flattenStrings (input.argv ++ input.envp)
-  let random := (List.range 16).map fun i => BitVec.ofNat 8 (input.randomBytes.toNat / 256^i)
-  let backing := writeBytes (writeBytes layout.slack layout.strings strings) layout.random random
+  let backing := writeBytes (writeBytes layout.slack layout.strings strings) layout.random (randomPayload input)
   writeLE (writeBytes backing (layout.sp+8) (vectors input layout))
     layout.sp (BitVec.ofNat 64 input.argv.length).toNat 8
 
@@ -125,14 +130,14 @@ def initialBacking (input : Input) (layout : Layout) (a : Word) : Byte :=
 def memory (elf : Elf) (input : Input) (layout : Layout) : Word → Byte :=
   elf.overlay (initialBacking input layout)
 
-structure Legal (elf : Elf) (input : Input) (layout : Layout) : Prop where
+structure Legal (policy : Policy) (elf : Elf) (input : Input) (layout : Layout) : Prop where
   phdr : elf.phdr ≠ 0
   spAligned : aligned layout.sp 16
   lowPage : layout.stackLo % elf.page.size = 0
   highPage : layout.stackHi % elf.page.size = 0
   stackFits : layout.stackHi < 2^64
   userAddress : layout.stackHi ≤ elf.page.userLimit
-  stackReserve : layout.stackLo + input.stackHeadroom ≤ layout.sp.toNat
+  stackReserve : layout.stackLo + policy.stackHeadroom ≤ layout.sp.toNat
   stringsAfterVectors : layout.sp.toNat + 8 + (vectors input layout).length ≤ layout.strings.toNat
   stringsFit : layout.strings.toNat + (flattenStrings (input.argv ++ input.envp)).length ≤ layout.stackHi
   randomMapped : layout.stackLo ≤ layout.random.toNat
@@ -148,6 +153,24 @@ structure Legal (elf : Elf) (input : Input) (layout : Layout) : Prop where
   nonterminalAux : (0 : Word) ∉ layout.auxiliary.map Prod.fst
   hasRequiredAux : ∀ pair ∈ requiredAux elf layout, pair ∈ layout.auxiliary
 
+/-- Reducing the required budget preserves all previously legal layouts. -/
+theorem Legal.weakenStackPolicy {policy smaller : Policy} {elf : Elf}
+    {input : Input} {layout : Layout} (h : Legal policy elf input layout)
+    (budget : smaller.stackHeadroom ≤ policy.stackHeadroom) :
+    Legal smaller elf input layout :=
+  { h with stackReserve := Nat.le_trans (Nat.add_le_add_left budget _) h.stackReserve }
+
+/-- All constructed objects fit on one stack without overlap. The first
+interval includes argc, both pointer vectors and the full auxiliary table. -/
+theorem stackObjectsDisjoint {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (h : Legal policy elf input layout) :
+    layout.stackLo ≤ layout.sp.toNat ∧
+    layout.sp.toNat + 8 + (vectors input layout).length ≤ layout.random.toNat ∧
+    layout.random.toNat + 16 ≤ layout.strings.toNat ∧
+    layout.strings.toNat + (flattenStrings (input.argv ++ input.envp)).length ≤ layout.stackHi :=
+  ⟨Nat.le_trans (Nat.le_add_right _ _) h.stackReserve,
+    h.randomAfterVectors, h.randomBeforeStrings, h.stringsFit⟩
+
 def pageRead (elf : Elf) (layout : Layout) (a : Word) : Bool :=
   elf.readable a || stackContains layout a || ((layout.mappingAt a).map Mapping.readable).getD false
 
@@ -158,13 +181,13 @@ def pageWrite (elf : Elf) (layout : Layout) (a : Word) : Bool :=
   (elf.writable a || stackContains layout a ||
     ((layout.mappingAt a).map Mapping.writable).getD false) && !pageExec elf layout a
 
-theorem argcRange {elf : Elf} {input : Input} {layout : Layout} (legal : Legal elf input layout) :
+theorem argcRange {policy : Policy} {elf : Elf} {input : Input} {layout : Layout} (legal : Legal policy elf input layout) :
     layout.sp.toNat+8 ≤ layout.stackHi := by
   have h := legal.stringsAfterVectors
   have h' := legal.stringsFit
   omega
 
-private theorem argcOnStack {elf : Elf} {input : Input} {layout : Layout} (legal : Legal elf input layout)
+private theorem argcOnStack {policy : Policy} {elf : Elf} {input : Input} {layout : Layout} (legal : Legal policy elf input layout)
     {a : Word} (inside : (Region.mk layout.sp 8).mem a) : stackContains layout a = true := by
   have add : layout.sp + (a - layout.sp) = a := by
     rw [BitVec.add_comm, BitVec.sub_add_cancel]
@@ -197,8 +220,8 @@ theorem GrantFits.pageWritable {elf : Elf} {layout : Layout} {P : Perm}
   simp only [Bool.and_eq_true] at access
   simp [pageWrite, access.1, access.2]
 
-private theorem stackNotExecutable {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) {a : Word}
+private theorem stackNotExecutable {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) {a : Word}
     (lo : layout.stackLo ≤ a.toNat) (hi : a.toNat < layout.stackHi) :
     pageExec elf layout a = false := by
   have noElf : elf.executable a = false := by
@@ -226,8 +249,8 @@ private theorem stackNotExecutable {elf : Elf} {input : Input} {layout : Layout}
 
 /-- A non-wrapping subregion of the mapped initial stack is readable and
 writable. The caller still establishes the grant's intended object scope. -/
-theorem stackGrantFits {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) (base : Word) (size : Nat)
+theorem stackGrantFits {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (base : Word) (size : Nat)
     (lower : layout.stackLo ≤ base.toNat) (upper : base.toNat + size ≤ layout.stackHi) :
     GrantFits elf layout ⟨[], [⟨base,size⟩]⟩ := by
   have bounds {x : Word} (h : (Region.mk base size).mem x) :
@@ -255,8 +278,8 @@ theorem stackGrantFits {elf : Elf} {input : Input} {layout : Layout}
 
 /-- Discharge a frame permission from a deployment's guaranteed stack
 headroom, without fixing the initial stack pointer. -/
-theorem stackFrameGrantFits {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) (below above : Nat)
+theorem stackFrameGrantFits {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (below above : Nat)
     (before : layout.stackLo + below ≤ layout.sp.toNat)
     (after : layout.sp.toNat + above ≤ layout.stackHi) :
     GrantFits elf layout ⟨[], [⟨layout.sp - BitVec.ofNat 64 below, below + above⟩]⟩ := by
@@ -276,15 +299,15 @@ theorem stackFrameGrantFits {elf : Elf} {input : Input} {layout : Layout}
     omega
 
 /-- A frame within the deployment's stated budget fits below every legal SP. -/
-theorem reservedStackGrantFits {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) (size : Nat) (fits : size ≤ input.stackHeadroom) :
+theorem reservedStackGrantFits {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (size : Nat) (fits : size ≤ policy.stackHeadroom) :
     GrantFits elf layout ⟨[], [⟨layout.sp - BitVec.ofNat 64 size, size⟩]⟩ := by
   have headroom := legal.stackReserve
   have top := argcRange legal
   simpa using stackFrameGrantFits legal size 0 (by omega) (by omega)
 
-theorem argcGrantFits {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) : GrantFits elf layout ⟨[⟨layout.sp,8⟩],[]⟩ := by
+theorem argcGrantFits {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) : GrantFits elf layout ⟨[⟨layout.sp,8⟩],[]⟩ := by
   constructor
   · rintro x ⟨r,member,inside⟩
     change r ∈ ([⟨layout.sp,8⟩] : List Region) at member
@@ -294,7 +317,7 @@ theorem argcGrantFits {elf : Elf} {input : Input} {layout : Layout}
   · rintro _ ⟨_,h,_⟩
     cases h
 
-private theorem noSegmentByte {elf : Elf} {input : Input} {layout : Layout} (legal : Legal elf input layout)
+private theorem noSegmentByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout} (legal : Legal policy elf input layout)
     {a : Word} (lo : layout.stackLo ≤ a.toNat) (hi : a.toNat < layout.stackHi) :
     elf.byte a = none := by
   unfold Elf.byte
@@ -308,10 +331,122 @@ private theorem noSegmentByte {elf : Elf} {input : Input} {layout : Layout} (leg
     omega
   rw [none]
 
+private theorem memoryOnStack {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) {a : Word}
+    (lo : layout.stackLo ≤ a.toNat) (hi : a.toNat < layout.stackHi) :
+    memory elf input layout a = stackMemory input layout a := by
+  have onStack : stackContains layout a = true := decide_eq_true ⟨lo, hi⟩
+  simp [memory, Elf.overlay, noSegmentByte legal lo hi, initialBacking, onStack]
+
+private theorem writeBytesAt (bytes : List Byte) (base : Word) (mem : Word → Byte)
+    (i : Nat) (inside : i < bytes.length) (nowrap : i < 2^64) :
+    writeBytes mem base bytes (base + BitVec.ofNat 64 i) = bytes[i] := by
+  induction bytes generalizing base i with
+  | nil => simp at inside
+  | cons byte tail ih =>
+    cases i with
+    | zero => simp [writeBytes]
+    | succ j =>
+      have delta : BitVec.ofNat 64 (j+1) ≠ 0 := by
+        intro eq
+        have pos := congrArg BitVec.toNat eq
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt nowrap] at pos
+        simp at pos
+      have ne : base + BitVec.ofNat 64 (j+1) ≠ base := by
+        intro eq
+        apply delta
+        bv_omega
+      have step : base + BitVec.ofNat 64 (j+1) = (base+1) + BitVec.ofNat 64 j := by
+        rw [Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]
+        rfl
+      simp only [writeBytes, ne, ite_false, List.getElem_cons_succ]
+      rw [step]
+      exact ih (base+1) j (by simpa using inside) (by omega)
+
+private theorem offsetNat {base : Word} {j : Nat} (h : base.toNat + j < 2^64) :
+    (base + BitVec.ofNat 64 j).toNat = base.toNat + j := by
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show j < 2^64 by omega),
+    Nat.mod_eq_of_lt h]
+
+/-- The exact serialization of argv, envp and auxv is readable at SP+8. -/
+theorem vectorByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (i : Nat) (inside : i < (vectors input layout).length) :
+    memory elf input layout (layout.sp+8+BitVec.ofNat 64 i) = (vectors input layout)[i] := by
+  have stack := stackObjectsDisjoint legal
+  have fit := legal.stackFits
+  have sp8 : (layout.sp+8).toNat = layout.sp.toNat+8 := offsetNat (base := layout.sp) (j := 8) (by omega)
+  let p := layout.sp+8+BitVec.ofNat 64 i
+  have pval : p.toNat = layout.sp.toNat+8+i := by
+    unfold p
+    rw [offsetNat (base := layout.sp+8) (j := i) (by omega), sp8]
+  change memory elf input layout p = _
+  rw [memoryOnStack legal (by omega) (by omega)]
+  unfold stackMemory
+  have off : 8 ≤ (p-layout.sp).toNat := by
+    rw [BitVec.toNat_sub_of_le (by omega : layout.sp.toNat ≤ p.toNat)]
+    omega
+  rw [writeLE_other _ layout.sp _ 8 p off]
+  exact writeBytesAt _ _ _ _ inside (by omega)
+
+private theorem afterVectors {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) {p : Word}
+    (lo : layout.sp.toNat + 8 + (vectors input layout).length ≤ p.toNat)
+    (hi : p.toNat < layout.stackHi) :
+    memory elf input layout p =
+      writeBytes (writeBytes layout.slack layout.strings
+        (flattenStrings (input.argv ++ input.envp))) layout.random (randomPayload input) p := by
+  have low := legal.stackReserve
+  have fit := legal.stackFits
+  have sp8 : (layout.sp+8).toNat = layout.sp.toNat+8 :=
+    offsetNat (base := layout.sp) (j := 8) (by omega)
+  rw [memoryOnStack legal (by omega) hi]
+  unfold stackMemory
+  have argcOff : 8 ≤ (p-layout.sp).toNat := by
+    rw [BitVec.toNat_sub_of_le (by omega : layout.sp.toNat ≤ p.toNat)]
+    omega
+  have vectorOff : (vectors input layout).length ≤ (p-(layout.sp+8)).toNat := by
+    rw [BitVec.toNat_sub_of_le (by omega : (layout.sp+8).toNat ≤ p.toNat)]
+    omega
+  rw [writeLE_other _ layout.sp _ 8 p argcOff,
+    writeBytes_other _ (layout.sp+8) (vectors input layout) p vectorOff]
+
+/-- AT_RANDOM points at exactly the selected 16-byte payload. -/
+theorem randomByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (i : Nat) (inside : i < 16) :
+    memory elf input layout (layout.random+BitVec.ofNat 64 i) =
+      (randomPayload input)[i]'(by simpa [randomPayload] using inside) := by
+  have stack := stackObjectsDisjoint legal
+  have fit := legal.stackFits
+  let p := layout.random + BitVec.ofNat 64 i
+  have val : p.toNat = layout.random.toNat+i := offsetNat (by omega)
+  change memory elf input layout p = _
+  rw [afterVectors legal (by omega) (by omega)]
+  exact writeBytesAt _ _ _ _ (by simpa [randomPayload] using inside) (by omega)
+
+/-- Argument and environment string storage contains the NUL-terminated
+byte serialization at the modeled string base. -/
+theorem stringsByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (i : Nat)
+    (inside : i < (flattenStrings (input.argv ++ input.envp)).length) :
+    memory elf input layout (layout.strings+BitVec.ofNat 64 i) =
+      (flattenStrings (input.argv ++ input.envp))[i] := by
+  have stack := stackObjectsDisjoint legal
+  have fit := legal.stackFits
+  let p := layout.strings + BitVec.ofNat 64 i
+  have val : p.toNat = layout.strings.toNat+i := offsetNat (by omega)
+  change memory elf input layout p = _
+  rw [afterVectors legal (by omega) (by omega)]
+  have randomOff : (randomPayload input).length ≤ (p-layout.random).toNat := by
+    simp only [randomPayload, List.length_map, List.length_range]
+    rw [BitVec.toNat_sub_of_le (by omega : layout.random.toNat ≤ p.toNat)]
+    omega
+  rw [writeBytes_other _ layout.random (randomPayload input) p randomOff]
+  exact writeBytesAt _ _ _ _ inside (by omega)
+
 /-- The initialized state exposes the checked platform mapping's bytes at
 its installed address. The platform theorem supplies their provenance. -/
-theorem mappedByte {elf : Elf} {input : Input} {layout : Layout}
-    (legal : Legal elf input layout) {a : Word} {m : Mapping}
+theorem mappedByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) {a : Word} {m : Mapping}
     (found : layout.mappingAt a = some m) :
     memory elf input layout a = m.bytes (a.toNat - m.base) := by
   have hf := List.find?_some found
@@ -335,7 +470,7 @@ theorem mappedByte {elf : Elf} {input : Input} {layout : Layout}
     omega
   simp [memory, Elf.overlay, Elf.byte, noElf, initialBacking, noStack, Layout.backing, found]
 
-theorem argc {elf : Elf} {input : Input} {layout : Layout} (legal : Legal elf input layout) :
+theorem argc {policy : Policy} {elf : Elf} {input : Input} {layout : Layout} (legal : Legal policy elf input layout) :
     read64 (memory elf input layout) layout.sp = BitVec.ofNat 64 input.argv.length := by
   have inside : layout.sp.toNat+8 ≤ layout.stackHi := by
     have h := legal.stringsAfterVectors

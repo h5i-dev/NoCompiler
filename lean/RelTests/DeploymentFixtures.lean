@@ -56,7 +56,26 @@ example : rvBss.byte 0x101000 = some 42 ∧ rvBss.byte 0x101001 = some 0 ∧
     rvBss.byte 0x10100f = some 0 ∧ rvBss.byte 0x101010 = some 0 ∧
     rvBss.writable 0x101001 = true ∧ rvBss.executable 0x101001 = false := by decide +kernel
 
-def sample : Linux.Input := ⟨[[112],[97]],[],42,128⟩
+-- The third PT_LOAD has p_filesz = 0 and p_vaddr = 0x103128.
+example : rvBss.byte 0x102fff = none ∧ rvBss.byte 0x103000 = some 0 ∧
+    rvBss.byte 0x103127 = some 0 ∧ rvBss.byte 0x103128 = some 0 ∧
+    rvBss.byte 0x103fff = some 0 ∧ rvBss.byte 0x104000 = none ∧
+    rvBss.writable 0x103000 = true ∧ rvBss.executable 0x103000 = false :=
+  by decide +kernel
+
+-- The final file page of the RX segment keeps bytes beyond the declared
+-- p_memsz when there is no BSS.
+example : rvBss.byte 0x100f00 = some (BitVec.ofNat 8 ((rvBssBytes.data[0xf00]?).getD 0).toNat) :=
+  by decide +kernel
+
+-- The fixture begins with a PT_LOAD, not a declaration for its header table.
+-- Turning the pure-BSS header into an unrelated PT_PHDR must be rejected.
+example : (parseElf 243 (ByteArray.mk (rvBssBytes.data.set! 176 6))).isNone = true :=
+  by decide +kernel
+
+def testPolicy : Linux.Policy := ⟨128⟩
+
+def sample : Linux.Input := ⟨[[112],[97]],[],42⟩
 
 private def withAux (elf : Elf) (layout : Linux.Layout) : Linux.Layout :=
   { layout with auxiliary :=
@@ -72,7 +91,7 @@ private theorem regionDisjoint (rv : Elf) (stack : Linux.Layout)
     ∀ s ∈ rv.segments, s.pageEnd rv.page ≤ stack.stackLo ∨ stack.stackHi ≤ s.pageStart rv.page :=
   fun s hs => .inl (h s hs)
 
-theorem lowerLegal : Linux.Legal rvLeft sample (lowerStack rvLeft) := by
+theorem lowerLegal : Linux.Legal testPolicy rvLeft sample (lowerStack rvLeft) := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -87,7 +106,7 @@ theorem lowerLegal : Linux.Legal rvLeft sample (lowerStack rvLeft) := by
     | intro pair hp
       exact List.mem_append_right _ hp
 
-theorem upperLegal : Linux.Legal rvLeft sample (upperStack rvLeft) := by
+theorem upperLegal : Linux.Legal testPolicy rvLeft sample (upperStack rvLeft) := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -102,7 +121,7 @@ theorem upperLegal : Linux.Legal rvLeft sample (upperStack rvLeft) := by
     | intro pair hp
       exact List.mem_append_right _ hp
 
-theorem armRightLegal : Linux.Legal armRight sample (upperStack armRight) := by
+theorem armRightLegal : Linux.Legal testPolicy armRight sample (upperStack armRight) := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -117,7 +136,7 @@ theorem armRightLegal : Linux.Legal armRight sample (upperStack armRight) := by
     | intro pair hp
       exact List.mem_append_right _ hp
 
-theorem armLeftLegal : Linux.Legal armLeft sample (lowerStack armLeft) := by
+theorem armLeftLegal : Linux.Legal testPolicy armLeft sample (lowerStack armLeft) := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -132,7 +151,7 @@ theorem armLeftLegal : Linux.Legal armLeft sample (lowerStack armLeft) := by
     | intro pair hp
       exact List.mem_append_right _ hp
 
-theorem rvRightLegal : Linux.Legal rvRight sample (upperStack rvRight) := by
+theorem rvRightLegal : Linux.Legal testPolicy rvRight sample (upperStack rvRight) := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -147,7 +166,7 @@ theorem rvRightLegal : Linux.Legal rvRight sample (upperStack rvRight) := by
     | intro pair hp
       exact List.mem_append_right _ hp
 
-example : ¬ (LinuxRV64.target rvLeft).Covers (fun _ s => s.reg Reg.sp = (lowerStack rvLeft).sp) := by
+example : ¬ (LinuxRV64.target testPolicy rvLeft).Covers (fun _ s => s.reg Reg.sp = (lowerStack rvLeft).sp) := by
   intro cover
   have h := cover sample ⟨upperStack rvLeft, fun _ => 91⟩ ⟨rfl, upperLegal⟩
   have diff : (upperStack rvLeft).sp ≠ (lowerStack rvLeft).sp := by decide +kernel
@@ -156,8 +175,8 @@ example : ¬ (LinuxRV64.target rvLeft).Covers (fun _ s => s.reg Reg.sp = (lowerS
 /-- Independent startup placements cannot establish a same-register
 hypothesis by sharing argv, envp and randomness alone. -/
 example :
-    ∃ l r, (LinuxRV64.target rvLeft).legal sample l ∧
-      (LinuxRV64.target rvRight).legal sample r ∧
+    ∃ l r, (LinuxRV64.target testPolicy rvLeft).legal sample l ∧
+      (LinuxRV64.target testPolicy rvRight).legal sample r ∧
       (LinuxRV64.initial rvLeft sample l).regs ≠ (LinuxRV64.initial rvRight sample r).regs := by
   refine ⟨⟨lowerStack rvLeft, fun _ => 0⟩, ⟨upperStack rvRight, fun _ => 0⟩,
     ⟨rfl, lowerLegal⟩, ⟨rfl, rvRightLegal⟩, ?_⟩
@@ -171,7 +190,7 @@ private def badMagic : Elf :=
 
 example : codeCheck badMagic rvLeftCode = true := by decide +kernel
 
-example : ¬ (LinuxRV64.target badMagic).CoversInput sample (fun _ => True) := by
+example : ¬ (LinuxRV64.target testPolicy badMagic).CoversInput sample (fun _ => True) := by
   intro h
   obtain ⟨_, parsed, _⟩ := h.1
   have rejected : parseElfWith LinuxRV64.pageRules LinuxRV64.machine badMagic.bytes = none := rfl
@@ -182,9 +201,9 @@ example : (parseElfWith ⟨1, 2^47⟩ 243 rvLeftBytes).isNone = true := by decid
 
 example : (Linux.auxEntries (lowerStack rvLeft)).head? = some (16,0) := by decide +kernel
 
-example : (Linux.Input.ofExecve [] [] 0 0).argv = [[]] := rfl
+example : (Linux.Input.ofExecve [] [] 0).argv = [[]] := rfl
 
-example : ¬ Linux.Legal rvLeft ⟨[], [], 0, 0⟩ (lowerStack rvLeft) :=
+example : ¬ Linux.Legal testPolicy rvLeft ⟨[], [], 0⟩ (lowerStack rvLeft) :=
   fun legal => legal.argvNonempty rfl
 
 private def wrongRVPage : Elf :=
@@ -199,7 +218,7 @@ example : ¬ wrongRVPage.ParsedFor LinuxRV64.pageRules LinuxRV64.machine := by
 private def a64TopStack : Linux.Layout :=
   withAux armLeft ⟨2^48-4096,2^48,0xfffffffff100,0xfffffffff400,0xfffffffff380,[],fun _ => 0,[]⟩
 
-private theorem a64TopLegal : Linux.Legal armLeft sample a64TopStack := by
+private theorem a64TopLegal : Linux.Legal testPolicy armLeft sample a64TopStack := by
   constructor
   all_goals first
     | apply regionDisjoint
@@ -225,7 +244,7 @@ private def withKernelPages : Linux.Layout :=
     kernelData, kernelCode,
     ⟨0x6ff000,4096,false,false,false,fun _ => 0⟩] }
 
-private theorem kernelPagesLegal : Linux.Legal armLeft sample withKernelPages :=
+private theorem kernelPagesLegal : Linux.Legal testPolicy armLeft sample withKernelPages :=
   { armLeftLegal with extraMappings := by decide +kernel, vdso := by decide +kernel }
 
 example : Linux.memory armLeft sample withKernelPages 0x501001 = 69 := by
@@ -294,7 +313,7 @@ example : Linux.GrantFits armLeft a64TopStack
     ⟨[], [⟨a64TopStack.sp - 128, 136⟩]⟩ :=
   Linux.stackFrameGrantFits a64TopLegal 128 8 (by decide +kernel) (by decide +kernel)
 
-example : ¬ Linux.Legal rvLeft sample
+example : ¬ Linux.Legal testPolicy rvLeft sample
     { lowerStack rvLeft with sp := BitVec.ofNat 64 (lowerStack rvLeft).stackLo } := by
   intro legal
   have reserve := legal.stackReserve
@@ -304,5 +323,17 @@ example : ¬ Linux.Legal rvLeft sample
 example : Linux.GrantFits rvLeft (lowerStack rvLeft)
     ⟨[], [⟨(lowerStack rvLeft).sp - 128, 128⟩]⟩ :=
   Linux.reservedStackGrantFits lowerLegal 128 (by decide +kernel)
+
+example : read64 (Linux.memory rvLeft sample (lowerStack rvLeft))
+    ((lowerStack rvLeft).sp + 8) = (lowerStack rvLeft).strings := by decide +kernel
+
+example : read64 (Linux.memory rvLeft sample (lowerStack rvLeft))
+    ((lowerStack rvLeft).sp + 24) = 0 := by decide +kernel
+
+example : Linux.memory rvLeft sample (lowerStack rvLeft) (lowerStack rvLeft).strings = 112 :=
+  Linux.stringsByte lowerLegal 0 (by decide)
+
+example : Linux.memory rvLeft sample (lowerStack rvLeft) (lowerStack rvLeft).random = 42 :=
+  Linux.randomByte lowerLegal 0 (by decide)
 
 end NoCompiler.Deployment.Fixtures
