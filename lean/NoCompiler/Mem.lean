@@ -100,4 +100,51 @@ theorem arr64_congr {m m' : Word → Byte} {a : Word} {xs : List Word}
   rw [e, toNat_ofNat_of_lt (by omega)]
   omega
 
+/-- Two byte windows can agree even when their base addresses differ. -/
+def BytesAgree (left right : Word → Byte) (baseL baseR : Word) (size : Nat) : Prop :=
+  ∀ i, i < size → left (baseL + BitVec.ofNat 64 i) = right (baseR + BitVec.ofNat 64 i)
+
+theorem BytesAgree.readLE {left right : Word → Byte} {baseL baseR : Word} {size : Nat}
+    (same : BytesAgree left right baseL baseR size) :
+    NoCompiler.readLE left baseL size = NoCompiler.readLE right baseR size := by
+  induction size generalizing baseL baseR with
+  | zero => rfl
+  | succ n ih =>
+    have first := same 0 (by omega)
+    simp only [BitVec.add_zero] at first
+    simp only [NoCompiler.readLE, first]
+    rw [ih]
+    intro i hi
+    have e (a : Word) : a + 1 + BitVec.ofNat 64 i = a + BitVec.ofNat 64 (i+1) := by
+      rw [BitVec.add_assoc, BitVec.ofNat_add, BitVec.add_comm 1]
+      rfl
+    rw [e, e]
+    exact same (i+1) (by omega)
+
+theorem BytesAgree.readLE_at {left right : Word → Byte} {baseL baseR : Word} {size offset width : Nat}
+    (same : BytesAgree left right baseL baseR size) (fits : offset + width ≤ size) :
+    NoCompiler.readLE left (baseL + BitVec.ofNat 64 offset) width =
+      NoCompiler.readLE right (baseR + BitVec.ofNat 64 offset) width := by
+  apply BytesAgree.readLE
+  intro i hi
+  simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact same (offset+i) (by omega)
+
+/-- A word copied independently on both sides has equal destination contents.
+    Each copy preserves the original bytes outside its own destination. -/
+theorem BytesAgree.copy64 {left right : Word → Byte} {srcL srcR dstL dstR : Word}
+    (same : BytesAgree left right srcL srcR 8) :
+    let outL := writeLE left dstL (read64 left srcL).toNat 8
+    let outR := writeLE right dstR (read64 right srcR).toNat 8
+    read64 outL dstL = read64 outR dstR ∧
+    (∀ x, ¬ (Region.mk dstL 8).mem x → outL x = left x) ∧
+    (∀ x, ¬ (Region.mk dstR 8).mem x → outR x = right x) := by
+  dsimp only
+  rw [read64_writeLE_same, read64_writeLE_same]
+  refine ⟨congrArg (BitVec.ofNat 64) same.readLE, ?_, ?_⟩
+  · intro x outside
+    exact writeLE_of_not_mem (by simp [Region.covers]) outside
+  · intro x outside
+    exact writeLE_of_not_mem (by simp [Region.covers]) outside
+
 end NoCompiler

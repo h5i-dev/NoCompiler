@@ -129,3 +129,21 @@ checks that changing an addend is rejected.
 Both relational results cover the leaf from the function entry through return
 in the relational machine semantics. The Linux caller, syscall exit, and a
 connection from arbitrary hardware runs remain separate obligations.
+
+`DeploymentMemory` binds the RV64 and AArch64 word-sum and fixed eight-byte
+copy variants to eight independently linked ELF fixtures. The sum uses
+the existing loop certificates with their cut PCs adjusted to the new link
+addresses. The copy certificate compares variants using different temporary
+registers and rejects stores shifted by one word. These four relational
+certificates use the existing common-entry specification.
+
+`BytesAgree` compares byte windows by their relative offsets. Its load
+lemma applies to a subrange within the window. For the RV64 copy fixtures,
+`rvCopyIndependent` separately uses the existing machine adequacy theorem
+to show that matching source bytes at independent addresses yield the same
+destination word, and that each execution preserves bytes outside its own
+destination. Each deployment supplies its own alignment and page grant.
+This independent-address theorem uses per-image execution proofs. Transport
+of the relational certificate across independent array or copy addresses,
+the AArch64 hardware counterpart for copy, and variable-length memcpy remain
+open.

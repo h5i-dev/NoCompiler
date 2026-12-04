@@ -17,12 +17,20 @@ for target in rv64 aarch64; do
             base=0x180000
             define=(-DEXTRA)
         fi
-        clang --target="$triple" "${flags[@]}" "${define[@]}" -c "argc-$target.S" -o "$scratch/fixture.o"
-        ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
-            --strip-all "$scratch/fixture.o" -o "$target-$variant.elf"
-        clang --target="$triple" "${flags[@]}" "${define[@]}" -c "leaf-$target.S" -o "$scratch/leaf.o"
-        ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
-            --strip-all "$scratch/leaf.o" -o "$target-leaf-$variant.elf"
+        for fixture in argc leaf sum copy; do
+            fixture_flags=("${flags[@]}")
+            name="$target"
+            if [[ "$fixture" != argc ]]; then
+                name="$target-$fixture"
+            fi
+            if [[ "$target" == rv64 && "$fixture" == sum ]]; then
+                fixture_flags=(-march=rv64im_zba -mabi=lp64)
+            fi
+            clang --target="$triple" "${fixture_flags[@]}" "${define[@]}" \
+                -c "$fixture-$target.S" -o "$scratch/fixture.o"
+            ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
+                --strip-all "$scratch/fixture.o" -o "$name-$variant.elf"
+        done
     done
 done
 
