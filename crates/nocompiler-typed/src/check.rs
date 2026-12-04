@@ -2657,25 +2657,31 @@ impl<'a> FnCheck<'a> {
             if cu == 0 {
                 return Ok(x);
             }
-            let u = self.urep(st, &x)?;
+            // The general bitwise rule does not introduce an unsigned
+            // representative for the operand. Keep this witness only if
+            // the constant-folding rule actually uses it.
+            let mut candidate = st.clone();
+            let u = self.urep(&mut candidate, &x)?;
             let j = cu.trailing_zeros();
             if j > 0
                 && self.prove(
-                    st,
+                    &candidate,
                     &Formula::lt(&u, &Lin::konst(1i128 << j)).ok_or_else(ovf_)?,
                     "bits below the constant's",
                 )
             {
+                *st = candidate;
                 return Ok(u.add_const(cu).ok_or_else(ovf_)?);
             }
             let top = 128 - cu.leading_zeros();
             if top < 64
                 && self.prove(
-                    st,
+                    &candidate,
                     &Formula::Dvd(1i128 << top, u.clone()),
                     "bits above the constant's",
                 )
             {
+                *st = candidate;
                 return Ok(u.add_const(cu).ok_or_else(ovf_)?);
             }
         }
