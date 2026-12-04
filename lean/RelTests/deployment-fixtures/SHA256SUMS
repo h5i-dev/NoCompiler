@@ -3,3 +3,5 @@
 59c09a4d916cb22593938197d87a0c6a938caf4b0fcce53ac8fa7af1bb2a3589  ./rv64-bss.elf
 f3d5fcd4120d4d6808dc8b31293375dfecf290a4eedecd7e6315ac00fe888e26  ./rv64-left.elf
 493f9cc17da0c1cf77c315305b64adf41b74092c2ca10ed6fd11f91e6cc6a08a  ./rv64-right.elf
+c9ec868640e92dab19ab03ec4664af6afdd34c9df8730dd95f85e3d959bbd79d  rv64-leaf-left.elf
+a31e7accecdecd02ec81c5b04e961c1a8c5b6633b219971405dcfb0b3876c5a4  rv64-leaf-right.elf

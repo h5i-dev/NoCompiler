@@ -106,3 +106,14 @@ checker.
 The four execution fixtures and the LOAD/BSS fixture assemble and link using `bash lean/RelTests/deployment-fixtures/build.sh`. Lean reads their raw linked files and checks the exact code words. The fixtures consume argc and exercise the RV64 or AArch64 exit contract, with each pair using different link addresses. Tests check two legal stack placements, a false fixed-stack predicate, unsupported path and DAG certificate facts, mismatched code bytes, rejected ELF headers and file-backed versus zero-filled BSS bytes. CI checks the ELF files against `deployment-fixtures/SHA256SUMS` before the Lean build. The fixture directory is a Lake input, so changing the ELF bytes invalidates the fixture module and its dependent proofs. After regenerating an ELF, review and re-pin the digest. A cached olean refers to the bytes embedded when it was built.
 
 The RV64 BSS fixture also calls a 32-byte-frame function directly from its ELF entry. DeploymentCheckedCall checks the function with the normal typed checker, derives the actual JAL entry and return address from the linked instruction, and applies the hardware adequacy theorem with the stack grant derived from the deployment policy. It also checks an RV64 relational certificate for that same linked callee at the actual call entry and applies the existing relational soundness theorem. This covers the same-state checker integration.
+
+The RV64 leaf fixtures link `a0 += 2; ret` and `a0 += 1; a0 += 1; ret` at
+different addresses. The existing relational checker accepts the two compiled
+sequences and rejects a changed addend. The fixture proof binds each sequence
+to its own ELF and transports the finished RV64 runs to a common entry for
+`Rel.check_sound`. The transport checks the decoded instructions and preserves
+the return PC, exit state, trace and return register. It applies with separate
+stack addresses and initial memories since these leaf bodies access neither.
+The return address and input register must agree under the function entry
+contract. This result covers the leaf through return. A Linux caller, syscall
+exit, and an AArch64 counterpart are separate obligations.
