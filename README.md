@@ -15,10 +15,8 @@ NoCompiler is a typed assembly framework for formally verifying memory safety an
 
 - **Typed assembly:** Assembly with function signatures, memory permissions, and loop invariants.
 - **Formally verified checker:** Soundness proved in Lean 4 against formal machine semantics.
-- **Static memory safety:** Verifies memory accesses using arithmetic constraints and memory capabilities.
-- **Functional equivalence:** Verifies machine-code transformations using type invariants and relational reasoning.
-- **Composable verification:** Checked, manually proved, and trusted functions share a unified contract system.
-- **Standard toolchain compatibility:** Supports standard assemblers and calling conventions.
+	- **Mmemory safety:** Verifies memory accesses using arithmetic constraints and memory capabilities.
+	- **Functional equivalence:** Verifies machine-code transformations using type invariants and relational reasoning.
 - **Verifiable compilation target:** Auto-generates typed RV64 assembly from supported Rust and C/C++ functions.
 - **Binary analysis toolkit**: Supports binary analysis through disassembly, decompilation, and structural analysis.
 
