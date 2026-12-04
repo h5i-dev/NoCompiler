@@ -885,18 +885,54 @@ private theorem rvMemcpyRightEffect {s r : State}
     simp [Rel.Cert.obs, rvMemcpyCert, memcpyCert, Spec.stackRegion, Region.mem]
   exact same.symm.trans effectL
 
+private def memcpySig (dst src count : Reg) : Typed.Sig :=
+  { params := [0,1,2], inRegs := [(dst,.var 0),(src,.var 1),(count,.var 2)],
+    borrow := [
+      ⟨⟨.tt,.bytes ⟨.var 0,.var 2,.rw,false,[]⟩⟩,[]⟩,
+      ⟨⟨.tt,.bytes ⟨.var 1,.var 2,.ro,false,[]⟩⟩,[]⟩],
+    outRegs := [(dst,.var 0)] }
+
+private def rvMemcpyRightTyped : Typed.Fn :=
+  let sig := memcpySig 10 11 12
+  let regVar := Typed.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
+  let kept := regVar.map fun (r,v) => (r, Typed.IExpr.var v)
+  let caps : List Typed.HCap := sig.borrow.zipIdx.map fun (b,i) => ⟨i,b.cap,some i⟩
+  let done : Typed.STy := { regs := kept ++ [(10,.var 0)], caps := caps, facts := [] }
+  let entry := { done with regs := done.regs ++ [(11,.var 1),(12,.var 2)] }
+  let start := { entry with regs := (13,.var 0) :: entry.regs }
+  let k : Typed.IExpr := .var 3
+  let offset := (Typed.IExpr.var 2).sub k
+  let src := (Typed.IExpr.var 1).add offset
+  let dst := (Typed.IExpr.var 0).add offset
+  let loop (sp dp n : Typed.IExpr) : Typed.STy :=
+    { done with
+      regs := done.regs ++ [(11,sp),(12,n),(13,dp)]
+      facts := [.le (.lit 1) k,.le k (.var 2)] }
+  let nextSrc := src.add (.lit 1)
+  let nextDst := dst.add (.lit 1)
+  { sig := sig, entry := rightBase, size := 9, regVar := regVar, fresh := 32,
+    loops := [{ head := 2,last := 7,vars := [3],meas := k }],
+    types := [(0,entry),(1,start),(2,loop src dst k),(3,loop src dst k),(4,loop src dst k),
+      (5,loop nextSrc dst k),(6,loop nextSrc nextDst k),(7,loop nextSrc nextDst (k.sub (.lit 1))),(8,done)] }
+
+private theorem rvMemcpyRightSafe (T : Typed.TokEnv) :
+    Typed.Meets rvMemcpyR (body rvMemcpyR) rightBase T rvMemcpyRightTyped.sig :=
+  Typed.Fn.check_sound_leaf rvMemcpyRightTyped rvMemcpyR T (by decide +kernel) rfl
+
 /-- The linked RV64 memcpy loops work for independent sources and
 destinations, including length zero. Each side must grant its own windows
 and the source must be disjoint from the destination on that side. -/
 theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
     (legalL : (LinuxRV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
-    (legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right) :
+    (_legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
+    (T : Typed.TokEnv) (args : Typed.Val × Typed.TokFp) :
     let sL := LinuxRV64.initial (rvMemcpyElf false) inputL left
     let sR := LinuxRV64.initial (rvMemcpyElf true) inputR right
     let n := (sL.reg 12).toNat
     (sR.reg 12).toNat = n →
     Linux.GrantFits (rvMemcpyElf false) left.toLayout (memcpyGrant sL) →
-    Linux.GrantFits (rvMemcpyElf true) right.toLayout (memcpyGrant sR) →
+    Linux.GrantFits (rvMemcpyElf true) right.toLayout ((rvMemcpyRightTyped.sig.spec T).perm args sR) →
+    Entry (body rvMemcpyR) rightBase sR → rvMemcpyRightTyped.sig.Pre T args.1 args.2 sR →
     aligned (sL.reg Reg.ra) 4 → aligned (sR.reg Reg.ra) 4 →
     ¬ (body rvMemcpyL).mem (sL.reg Reg.ra) → ¬ (body rvMemcpyR).mem (sR.reg Reg.ra) →
     ¬ (body rvMemcpyL).mem (sR.reg Reg.ra) →
@@ -910,9 +946,17 @@ theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV6
       BytesAgree l.mem r.mem (sL.reg 10) (sR.reg 10) n ∧
       (∀ x, ¬ (Region.mk (sL.reg 10) n).mem x → l.mem x = sL.mem x) ∧
       (∀ x, ¬ (Region.mk (sR.reg 10) n).mem x → r.mem x = sR.mem x) := by
-  intro sL sR n sameN fitsL fitsR linkL linkR retL retR retReplay sepL sepR same l r runL runR endL endR
+  intro sL sR n sameN fitsL fitsR entryR preR linkL linkR retL retR retReplay sepL sepR same l r runL runR endL endR
   obtain ⟨_, effectL⟩ := rvMemcpyHardware false inputL left legalL fitsL linkL retL l runL endL
-  have runR' := (rvMemcpyHardware true inputR right legalR fitsR linkR retR r runR endR).1
+  have safeR := rvMemcpyRightSafe T args sR entryR preR
+  have protectedR : Protected rvMemcpyR ((rvMemcpyRightTyped.sig.spec T).perm args sR) := by
+    intro x wr inCode
+    have good := codeCheck_exec (rvMemcpyBound true) inCode
+    simp only [Elf.execByte, Bool.and_eq_true] at good
+    have page := fitsR.pageWritable wr
+    simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+  have runR' := rvRunOfHardware safeR
+    (codeCheck_loaded (rvMemcpyBound true) (Linux.initialBacking inputR right.toLayout)) protectedR runR endR
   have effectR := rvMemcpyRightEffect rfl rfl linkR retReplay retR runR'
   change l.mem = copyForward sL.mem (sL.reg 11) (sL.reg 10) n at effectL
   change r.mem = copyForward sR.mem (sR.reg 11) (sR.reg 10) (sR.reg 12).toNat at effectR
@@ -1436,18 +1480,47 @@ private theorem armMemcpyRightEffect {P : NoCompiler.Perm} {s r : Arm64.State}
     simp [A64.Rel.obsOf, armMemcpyCert, memcpyCert, A64.Spec.stackRegion, Region.mem]
   exact same.symm.trans effectL
 
+private def armMemcpyRightTyped : A64.Fn :=
+  let sig := memcpySig 0 1 2
+  let regVar := A64.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
+  let kept := regVar.map fun (r,v) => (r, Typed.IExpr.var v)
+  let done : A64.Ty := { regs := kept ++ [(0,.var 0)], facts := [] }
+  let entry := { done with regs := done.regs ++ [(1,.var 1),(2,.var 2)] }
+  let start := { entry with regs := (3,.var 0) :: entry.regs }
+  let k : Typed.IExpr := .var 3
+  let offset := (Typed.IExpr.var 2).sub k
+  let src := (Typed.IExpr.var 1).add offset
+  let dst := (Typed.IExpr.var 0).add offset
+  let loop (sp dp n : Typed.IExpr) : A64.Ty :=
+    { done with
+      regs := done.regs ++ [(1,sp),(2,n),(3,dp)]
+      facts := [.le (.lit 1) k,.le k (.var 2)] }
+  let nextSrc := src.add (.lit 1)
+  let nextDst := dst.add (.lit 1)
+  { sig := sig, entry := rightBase, size := 9, regVar := regVar, fresh := 32,
+    loops := [{ head := 2,last := 7,vars := [3],meas := k }],
+    types := [(0,entry),(1,start),(2,loop src dst k),(3,loop src dst k),(4,loop src dst k),
+      (5,loop nextSrc dst k),(6,loop nextSrc nextDst k),(7,loop nextSrc nextDst (k.sub (.lit 1))),(8,done)] }
+
+private theorem armMemcpyRightSafe (T : Typed.TokEnv) :
+    A64.Meets armMemcpyR (body armMemcpyR) rightBase T armMemcpyRightTyped.sig :=
+  A64.Fn.check_sound armMemcpyRightTyped armMemcpyR T (by decide +kernel)
+
 /-- Variable-length AArch64 copy, using the existing relational certificate
 to establish the right effect at its own loaded layout. -/
 theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
     (legalL : (LinuxA64.target testPolicy (armMemcpyElf false)).legal inputL left)
-    (legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
+    (_legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
     (srcL srcR dstL dstR count linkL linkR : Word) {svc : Arm64.State → Arm64.State}
-    (handler : A64.Adequacy.HandlerOk svc) :
+    (handler : A64.Adequacy.HandlerOk svc)
+    (T : Typed.TokEnv) (args : Typed.Val × Typed.TokFp) :
     let sL := armMemcpyEntry false inputL left srcL dstL count linkL
     let sR := armMemcpyEntry true inputR right srcR dstR count linkR
     let n := count.toNat
     Linux.GrantFits (armMemcpyElf false) left.toLayout (armMemcpyGrant srcL dstL count) →
     Linux.GrantFits (armMemcpyElf true) right.toLayout (armMemcpyGrant srcR dstR count) →
+    Linux.GrantFits (armMemcpyElf true) right.toLayout ((A64.Sig.spec armMemcpyRightTyped.sig T).perm args sR) →
+    A64.Entry (body armMemcpyR) rightBase sR → A64.Sig.Pre armMemcpyRightTyped.sig T args.1 args.2 sR →
     ¬ (body armMemcpyL).mem linkL → ¬ (body armMemcpyR).mem linkR →
     ¬ (body armMemcpyL).mem linkR → aligned linkR 4 →
     (∀ i < n, ∀ j < n, srcL + BitVec.ofNat 64 i ≠ dstL + BitVec.ofNat 64 j) →
@@ -1458,9 +1531,19 @@ theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA6
       BytesAgree (A64.Rel.view l.mem) (A64.Rel.view r.mem) dstL dstR n ∧
       (∀ x, ¬ (Region.mk dstL n).mem x → l.mem.read8 x = sL.mem.read8 x) ∧
       (∀ x, ¬ (Region.mk dstR n).mem x → r.mem.read8 x = sR.mem.read8 x) := by
-  intro sL sR n fitsL fitsR retL retR replay link sepL sepR same l r runL runR endL endR
+  intro sL sR n fitsL fitsR typedFits entryR preR retL retR replay link sepL sepR same l r runL runR endL endR
   obtain ⟨_, effectL⟩ := armMemcpyHardware false inputL left legalL srcL dstL count linkL handler fitsL retL l runL endL
-  have relR := (armMemcpyHardware true inputR right legalR srcR dstR count linkR handler fitsR retR r runR endR).1
+  have protectedR : Protected armMemcpyR ((A64.Sig.spec armMemcpyRightTyped.sig T).perm args sR) := by
+    intro x wr inCode
+    have good := codeCheck_exec (armMemcpyBound true) inCode
+    simp only [Elf.execByte, Bool.and_eq_true] at good
+    have page := typedFits.pageWritable wr
+    simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+  have mappedR : Mapped ((A64.Sig.spec armMemcpyRightTyped.sig T).perm args sR) sR.mem :=
+    LinuxA64.mapped (fun _ h => typedFits.pageReadable h) (fun _ h => typedFits.pageWritable h)
+  have safeR := armMemcpyRightSafe T args sR entryR preR mappedR protectedR
+  have relR := armRunOfHardware handler safeR
+    (LinuxA64.loaded (armMemcpyBound true) inputR right.toLayout) protectedR runR endR
   have mapped : Mapped (armMemcpyGrant srcR dstR count) sR.mem :=
     LinuxA64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)
   have entry : A64.Rel.RelEntry (body armMemcpyL) (body armMemcpyR) sR :=

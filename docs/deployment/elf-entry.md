@@ -142,6 +142,7 @@ snapshot copying on disjoint windows. `rvMemcpyIndependent` and
 `armMemcpyIndependent` apply that result to finished hardware runs of the
 linked loops, including length zero. They apply the ordinary relational
 certificate at the right layout to recover the reference copy effect.
+The right execution uses the existing typed checker for safety.
 Each side's writes are confined to its own destination.
 
 `rvSumIndependentHardware` and `armSumIndependentHardware` apply the same
