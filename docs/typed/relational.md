@@ -388,12 +388,12 @@ target `lr & ~1` outside the callee); everything else is the shared interface. O
 clang/lld Cortex-M4 and Cortex-M7 ELFs in `fixtures/armv7em`:
 
 * `lean/RelTests/Armv7emTyped.lean`: the Thumb-2 typed checker accepts `copy_pair` (base
-  profile) and `sat_add`/`mac16` (DSP profile) on both images and rejects the negative cases.
+  profile) and `sat_add`/`mac16` (DSP profile) on both images, `Fn.check_sound` lifts each
+  acceptance to `Meets`, and the negative cases are rejected.
 * `lean/RelTests/Armv7emCall.lean`: `reset`'s `bl copy_pair` composed with
   `checkedCallReturn`, with the callee proved under its loans; negative contract checks.
 * `lean/RelTests/Armv7emEquiv.lean`: the M4 (`ldrd`/`strd`) and M7 (interleaved `ldr`/`str`)
   compilations of `init_pair` end in the same state (`Core.equiv_of_exec`).
 
-Open: `Fn.check_sound` for the Thumb-2 checker (`Armv7em/Sound/Main.lean`, not yet
-elaborating), so typed acceptance is not yet lifted to `Meets`; floating-point and system
-instructions decode to `fpUnsupported`/`sysUnsupported` and are refused.
+Floating-point and system instructions decode to `fpUnsupported`/`sysUnsupported` and are
+refused; DSP instructions need `Profile.withDsp`.

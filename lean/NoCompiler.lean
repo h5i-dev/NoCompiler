@@ -104,3 +104,4 @@ import NoCompiler.Armv7em.Adequacy
 import NoCompiler.Armv7em.ImageStep
 import NoCompiler.Armv7em.Check
 import NoCompiler.Armv7em.CallProof
+import NoCompiler.Armv7em.Sound.Main

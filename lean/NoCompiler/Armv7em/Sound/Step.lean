@@ -908,12 +908,12 @@ theorem step_to_edge {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Dom32
 
 /-- Lift a single return instruction step (`bx lr` or `pop {..., pc}`) into `Reach`. -/
 theorem step_to_ret {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Dom32}
-    {S : Ty} {s s' : State} {ι : Val} {k : Nat}
+    {S : Ty} {s s' : State} {ι : Val} {ι' : Val} {k : Nat}
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (hd : InD D s)
     (hstep : Step prof c ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) s s')
     (hpc' : s'.pc = returnPc (E.s0.reg Reg4.lr)) (hit' : s'.itState = 0#8)
-    (hholds' : Holds f E S s' ι)
+    (hholds' : Holds f E S s' ι')
     (hret : f.retOk S = true) :
     Reach prof c ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) D (PointPost f E D (k, ι)) s := by
   refine Core.Reach.one hd ⟨s', hstep⟩ ?_

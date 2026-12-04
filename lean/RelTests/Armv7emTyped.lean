@@ -1,13 +1,12 @@
 import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
-import NoCompiler.Armv7em.Check
+import NoCompiler.Armv7em.Sound.Main
 
 /-!
 Typed memory safety of actual linked ARMv7E-M functions (`fixtures/armv7em`, clang/lld 15,
 `-mcpu=cortex-m4` and `-mcpu=cortex-m7`, soft float), checked by the Lean Thumb-2 checker
-(`Fn.check`) against the images `safe image-proof` bound to the ELF bytes. Lifting these to
-`Meets` needs `Fn.check_sound` (`Armv7em/Sound/Main.lean`), which does not elaborate yet: an
-open obligation, so no `Meets` statement is made here.
+(`Fn.check`) against the images `safe image-proof` bound to the ELF bytes, and lifted by
+`Fn.check_sound` (`Armv7em/Sound/Main.lean`) to `Meets` for any token environment.
 
 * `copy_pair` (`ldrd r2, r1, [r1]`; `strd r2, r1, [r0]`; `bx lr`, 0x800000c): borrows 8 bytes
   read-only at `r1` and 8 bytes read-write at `r0`, both 4-aligned; base ARMv7-M profile.
@@ -75,6 +74,30 @@ theorem sat_m4 : fnSat.check Profile.withDsp CortexM4Kernels.image = true := by 
 theorem sat_m7 : fnSat.check Profile.withDsp CortexM7Kernels.image = true := by decide +kernel
 theorem mac_m4 : fnMac.check Profile.withDsp CortexM4Kernels.image = true := by decide +kernel
 theorem mac_m7 : fnMac.check Profile.withDsp CortexM7Kernels.image = true := by decide +kernel
+
+/-! ### Lifted to `Meets` by `Fn.check_sound` (any token environment `T`) -/
+
+theorem copy_m4_meets (T : TokEnv32) :
+    Meets Profile.base CortexM4Kernels.image [(0x800000c#32, fnCopy.byteSize)] 0x800000c#32 T sigCopy :=
+  Fn.check_sound fnCopy _ T copy_m4
+theorem copy_m7_meets (T : TokEnv32) :
+    Meets Profile.base CortexM7Kernels.image [(0x800000c#32, fnCopy.byteSize)] 0x800000c#32 T sigCopy :=
+  Fn.check_sound fnCopy _ T copy_m7
+theorem sat_m4_meets (T : TokEnv32) :
+    Meets Profile.withDsp CortexM4Kernels.image [(fnSat.entry, fnSat.byteSize)] fnSat.entry T fnSat.sig :=
+  Fn.check_sound fnSat _ T sat_m4
+theorem sat_m7_meets (T : TokEnv32) :
+    Meets Profile.withDsp CortexM7Kernels.image [(fnSat.entry, fnSat.byteSize)] fnSat.entry T fnSat.sig :=
+  Fn.check_sound fnSat _ T sat_m7
+theorem mac_m4_meets (T : TokEnv32) :
+    Meets Profile.withDsp CortexM4Kernels.image [(fnMac.entry, fnMac.byteSize)] fnMac.entry T fnMac.sig :=
+  Fn.check_sound fnMac _ T mac_m4
+theorem mac_m7_meets (T : TokEnv32) :
+    Meets Profile.withDsp CortexM7Kernels.image [(fnMac.entry, fnMac.byteSize)] fnMac.entry T fnMac.sig :=
+  Fn.check_sound fnMac _ T mac_m7
+
+#print axioms copy_m4_meets
+#print axioms mac_m7_meets
 
 /-! ### Rejected -/
 
