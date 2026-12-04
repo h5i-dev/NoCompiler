@@ -433,15 +433,20 @@ def checkSeg (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR :
     | none => false
     | some outsR => outsR.all fun oR => checkPair dec X cr oL.1 oR.1 oR.2
 
-/-- The checker. -/
-def checkWith (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) :
-    Bool :=
+/-- Verify the entry segment from two supplied symbolic states, then every cut. -/
+def checkWithFrom (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+    (X : Cert) (left right : Side) : Bool :=
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
-    checkSeg dec X cL DL cR DR true true [] (entrySide eL) (X.rightEntry eR) (factsPath X.pre) &&
+    checkSeg dec X cL DL cR DR true true [] left right (factsPath X.pre) &&
     X.cuts.all fun C =>
       checkSeg dec X cL DL cR DR C.stepL C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
         (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory)
         (factsPath (C.facts ++ C.uniFacts))
+
+/-- Verify the certificate with its standard entry sides. -/
+def checkWith (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) :
+    Bool :=
+  checkWithFrom dec cL DL cR DR X (entrySide eL) (X.rightEntry eR)
 end
 
 end NoCompiler.Rel

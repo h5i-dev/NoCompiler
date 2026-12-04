@@ -268,4 +268,71 @@ private def armRet : Code := ⟨0x1000, #[0xd65f03c0]⟩
 
 #guard ({ splitCut with memRight := some 9 } : Rel.Cut).keepsEntryMemories splitEntryCert = false
 
+-- The complete path checker can consume a relational entry fact over
+-- separate pointer variables and separately named memories.
+private def rightPointerEntry (base : Word) : Rel.Side :=
+  let side := splitEntryCert.rightEntry base
+  { side with regs := fun r => if r = 11 then .var 45 else side.regs r }
+
+private def pairedReadCert (withFact : Bool) : Rel.Cert :=
+  { splitEntryCert with
+    outs := [13]
+    pre := if withFact then
+      [.br .beq (.ld .ld (.mvar 0) (.var 11)) (.ld .ld (.mvar 9) (.var 45))]
+      else [] }
+
+private def checkedRelocatedRead (withFact : Bool) : Bool :=
+  Rel.checkWithFrom Rel.decArith readLeft (readDom readLeft) readRight (readDom readRight)
+    (pairedReadCert withFact) (Rel.entrySide readLeft.base) (rightPointerEntry readRight.base)
+
+#guard checkedRelocatedRead true = true
+#guard checkedRelocatedRead false = false
+
+private def checkedArmRelocatedRead (withFact : Bool) : Bool :=
+  let right := splitEntryCert.rightEntry armReadR.base
+  let right := { right with regs := fun r => if r = 1 then .var 45 else right.regs r }
+  let cert : Rel.Cert := { splitEntryCert with
+    outs := [0]
+    pre := if withFact then
+      [.br .beq (.ld .ld (.mvar 0) (.var 1)) (.ld .ld (.mvar 9) (.var 45))]
+      else [] }
+  Rel.Gen.checkWithFrom A64.Rel.isa Rel.decArith A64.preservedRegs
+    armReadL (readDom armReadL) armReadR (readDom armReadR)
+    cert (Rel.entrySide armReadL.base) right
+
+#guard checkedArmRelocatedRead true = true
+#guard checkedArmRelocatedRead false = false
+
+set_option maxRecDepth 16000 in
+example {ρ : Rel.Env} {pair : Rel.RegionPair} {sigL sigR : Typed.Sig}
+    {valsL valsR : Typed.Val} {capL capR : Typed.BytesCap} {s t l r : State}
+    (checked : checkedRelocatedRead true = true)
+    (related : pair.Holds sigL sigR valsL valsR (ρ.m 0) (ρ.m 9))
+    (capAtL : Rel.byteCapAt sigL pair.left = some capL)
+    (capAtR : Rel.byteCapAt sigR pair.right = some capR)
+    (baseL : ρ.w 11 = (capL.region valsL).base)
+    (baseR : ρ.w 45 = (capR.region valsR).base)
+    (width : 8 ≤ (capL.region valsL).size)
+    (ctx : Rel.Ctx ρ s (readDom readLeft) (readDom readRight) 9 t.mem)
+    (repL : (Rel.entrySide readLeft.base).Rep ρ s.trace s)
+    (repR : (rightPointerEntry readRight.base).Rep ρ s.trace t)
+    (runL : Rel.Run readLeft (readDom readLeft) s l)
+    (runR : Rel.Run readRight (readDom readRight) t r) :
+    l.reg 13 = r.reg 13 := by
+  have fact := Rel.RegionPair.load_fact (ρ := ρ) (leftMem := .mvar 0) (rightMem := .mvar 9)
+    (leftAddr := .var 11) (rightAddr := .var 45) (offset := 0)
+    related capAtL capAtR .ld width (by simpa using baseL) (by simpa using baseR)
+  have pre : (Rel.factsPath (pairedReadCert true).pre).Holds ρ := by
+    apply Rel.factsPath_holds
+    intro f member
+    simp [pairedReadCert] at member
+    subst f
+    exact fact
+  have unary : (pairedReadCert true).UniFrom readLeft (readDom readLeft) readRight (readDom readRight) s t := by
+    intro cut member
+    simp [pairedReadCert, splitEntryCert] at member
+  have result := Rel.checkWith_sound_fromEntries Rel.decArith_sound checked ctx repL repR
+    (by rfl) (by rfl) pre unary runL runR
+  exact result.2.2.2.1 13 (by decide)
+
 end RelTests.DagRegions
