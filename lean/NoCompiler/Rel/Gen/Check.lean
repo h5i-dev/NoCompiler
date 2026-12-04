@@ -111,13 +111,13 @@ variable (dec : Path → Tm → Option Bool)
 /-- The invariant of `C` holds at the end of a segment. -/
 def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   let θ := pin C cr σL σR
-  let Mt := C.base σL σR
-  C.vars.all (fun v => match θ v with | some t => isWT t | none => false) && Mt.isM &&
-    C.regsL.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σL q.1)) &&
-    C.regsR.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σR q.1)) &&
-    memEq I (eqUnder dec 4 P) none (subst θ C.mem Mt C.memL) σL.mem &&
-    memEq I (eqUnder dec 4 P) none (subst θ C.mem Mt C.memR) σR.mem &&
-    C.facts.all (fun f => dec P (norm (subst θ C.mem Mt f)) == some true)
+  let μ := C.memories σL σR
+  C.vars.all (fun v => match θ v with | some t => isWT t | none => false) && (C.base σL σR).isM && (C.memRight.isNone || (C.memRight != some C.mem && σR.mem.isM)) &&
+    C.regsL.all (fun q => eqUnder dec 4 P (substUsing θ μ q.2) (get σL q.1)) &&
+    C.regsR.all (fun q => eqUnder dec 4 P (substUsing θ μ q.2) (get σR q.1)) &&
+    memEq I (eqUnder dec 4 P) none (substUsing θ μ C.memL) σL.mem &&
+    memEq I (eqUnder dec 4 P) none (substUsing θ μ C.memR) σR.mem &&
+    C.facts.all (fun f => dec P (norm (substUsing θ μ f)) == some true)
 
 /-- Two path ends. `keep`: registers compared at a return besides the certificate's results
     (the instruction set's callee-saved ones). -/
@@ -159,7 +159,7 @@ def checkWith (keep : List Reg) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (
     X.cuts.all fun C =>
       checkSeg I dec keep X cL DL cR DR C.stepL C.stepR C.carry
         (cutSide false C.pcLo C.regsL C.slotsL C.mem)
-        (cutSide true (some C.pcR) C.regsR C.slotsR C.mem) (factsPath C.facts)
+        (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts)
 end
 
 end NoCompiler.Rel.Gen

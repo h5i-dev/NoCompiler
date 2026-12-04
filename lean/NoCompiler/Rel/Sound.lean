@@ -89,35 +89,56 @@ theorem memEq_sound (ρ : Env) {eq : Tm → Tm → Bool} (heq : ∀ a b, eq a b 
 
 /-! ## Substitution and segment starts -/
 
-/-- The valuation of a cut: its variables take the pinned registers' values, its memory the
-    left side's memory. -/
-def Env.cut (ρ : Env) (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Env :=
+/-- Interpret the cut's pinned words and selected memories in the
+previous segment's valuation. -/
+def Env.cutUsing (ρ : Env) (θ μ : Nat → Option Tm) : Env :=
   { ρ with
     w := fun i => match θ i with | some t => t.W ρ | none => ρ.w i
-    m := fun j => if j = mv then Mt.M ρ else ρ.m j }
+    m := fun j => match μ j with | some t => t.M ρ | none => ρ.m j }
+
+def Env.cut (ρ : Env) (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Env :=
+  ρ.cutUsing θ (fun j => if j = mv then some Mt else none)
 
 @[simp] theorem Env.cut_u (ρ : Env) (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) :
     (ρ.cut θ mv Mt).u = ρ.u := rfl
 
-theorem subst_eval (ρ : Env) {θ : Nat → Option Tm} {mv : Nat} {Mt : Tm}
-    (hθ : ∀ i t, θ i = some t → t.isW = true) (hM : Mt.isM = true) :
-    ∀ e, (subst θ mv Mt e).eval ρ = e.eval (ρ.cut θ mv Mt) := by
+theorem substUsing_eval (ρ : Env) {θ μ : Nat → Option Tm}
+    (hθ : ∀ i t, θ i = some t → t.isW = true)
+    (hμ : ∀ i t, μ i = some t → t.isM = true) :
+    ∀ e, (substUsing θ μ e).eval ρ = e.eval (ρ.cutUsing θ μ) := by
   intro e
   induction e with
   | var i =>
-    simp only [subst, Tm.eval, Env.cut]
+    simp only [substUsing, Tm.eval, Env.cutUsing]
     cases hi : θ i with
     | none => rfl
     | some t => simp only [Option.getD_some]; exact Tm.eval_of_isW (hθ i t hi) ρ
-  | mvar j =>
-    simp only [subst, Env.cut]
-    split
-    · rename_i hj; subst hj; rw [Tm.eval_of_isM hM]; simp [Tm.eval]
-    · rename_i hj; simp [Tm.eval, hj]
+  | mvar i =>
+    cases hi : μ i with
+    | none => simp [substUsing, Tm.eval, Env.cutUsing, hi]
+    | some t =>
+      simp only [substUsing, hi, Option.getD_some]
+      exact Tm.eval_of_isM (hμ i t hi) ρ |>.trans (by simp [Tm.eval, Env.cutUsing, hi])
   | hv => rfl
   | lit => rfl
   | blit => rfl
-  | _ => simp_all [subst, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
+  | _ => simp_all [substUsing, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M] <;> rfl
+
+theorem cutMemories_isM {C : Cut} {σL σR : Side}
+    (base : (C.base σL σR).isM = true) (right : (C.memRight.isNone || (C.memRight != some C.mem && σR.mem.isM)) = true) :
+    ∀ j t, C.memories σL σR j = some t → t.isM = true := by
+  intro j t h
+  unfold Cut.memories at h
+  split at h
+  · rename_i found
+    cases h
+    have eq := beq_iff_eq.mp found
+    simp [eq] at right
+    exact right.2
+  · split at h
+    · cases h
+      exact base
+    · cases h
 
 theorem noHv_eval {ρ : Env} (h' : Bool → Nat → Word) :
     ∀ e, noHv e = true → e.eval { ρ with h := h' } = e.eval ρ := by
@@ -214,7 +235,7 @@ theorem cutSide_rep' (side : Bool) {p : Option Word} {regs : List (Reg × Tm)} {
 theorem cutSide_rep {C : Cut} {ρ : Env} {ra : Word} {tr : List Event} {uL uR : State}
     (hwf : C.wf = true) (hc : CutHolds C ρ ra tr uL uR) (hra : ρ.w 1 = ra) :
     (cutSide false C.pcLo C.regsL C.slotsL C.mem).Rep (ρ.start uL uR) tr uL ∧
-    (cutSide true (some C.pcR) C.regsR C.slotsR C.mem).Rep (ρ.start uL uR) tr uR := by
+    (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory).Rep (ρ.start uL uR) tr uR := by
   obtain ⟨hpL, hpR, hxL, hxR, htL, htR, hrL, hrR, hmL, hmR, _⟩ := hc
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true] at hwf
   obtain ⟨⟨⟨⟨⟨⟨⟨_, hnL⟩, hnR⟩, _⟩, hmL'⟩, hmR'⟩, _⟩, _⟩ := hwf
@@ -492,12 +513,12 @@ theorem checkCut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
     {cr : List (Nat × Tm)} {σL σR : Side} {P : Path} (h : checkCut dec C cr σL σR P = true) {ρ : Env} {tr : List Event}
     {uL uR : State} (hL : σL.Rep ρ tr uL) (hR : σR.Rep ρ tr uR) (hpL : σL.pc = C.pcLo)
     (hpR : σR.pc = some C.pcR) (hP : P.Holds ρ) :
-    CutHolds C (ρ.cut (C.pin cr σL σR) C.mem (C.base σL σR)) (ρ.w 1) tr uL uR := by
+    CutHolds C (ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)) (ρ.w 1) tr uL uR := by
   unfold checkCut at h
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨hvars, hM⟩, hregL⟩, hregR⟩, hmemL⟩, hmemR⟩, hfacts⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hvars, hM⟩, hMR⟩, hregL⟩, hregR⟩, hmemL⟩, hmemR⟩, hfacts⟩ := h
   have hθ := pin_isW (List.all_eq_true.2 hvars)
-  have hsub := fun e => subst_eval ρ (mv := C.mem) hθ hM e
+  have hsub := fun e => substUsing_eval ρ hθ (cutMemories_isM hM hMR) e
   have hmL := memEq_sound ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemL
   have hmR := memEq_sound ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemR
   refine ⟨?_, ?_, hL.2.1, hR.2.1, hL.2.2.1, hR.2.2.1, ?_, ?_, ?_, ?_, ?_⟩
@@ -513,13 +534,13 @@ theorem checkCut_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
     rw [e, hR.get]
   · rw [hL.2.2.2.2]
     show Tm.M ρ σL.mem = _
-    rw [show Tm.M (ρ.cut (C.pin cr σL σR) C.mem (C.base σL σR)) C.memL =
-        Tm.M ρ (subst (C.pin cr σL σR) C.mem (C.base σL σR) C.memL) by unfold Tm.M; rw [hsub]]
+    rw [show Tm.M (ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)) C.memL =
+        Tm.M ρ (substUsing (C.pin cr σL σR) (C.memories σL σR) C.memL) by unfold Tm.M; rw [hsub]]
     funext x; exact (hmL x (fun _ h => by cases h)).symm
   · rw [hR.2.2.2.2]
     show Tm.M ρ σR.mem = _
-    rw [show Tm.M (ρ.cut (C.pin cr σL σR) C.mem (C.base σL σR)) C.memR =
-        Tm.M ρ (subst (C.pin cr σL σR) C.mem (C.base σL σR) C.memR) by unfold Tm.M; rw [hsub]]
+    rw [show Tm.M (ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)) C.memR =
+        Tm.M ρ (substUsing (C.pin cr σL σR) (C.memories σL σR) C.memR) by unfold Tm.M; rw [hsub]]
     funext x; exact (hmR x (fun _ h => by cases h)).symm
   · intro f hf
     have := hdec ρ P _ true (hfacts f hf) hP
@@ -539,19 +560,19 @@ structure Ctx (ρ : Env) (s0 : State) (DL DR : Dom) : Prop where
   regs : ∀ i, i < 32 → ρ.w i = regN s0 i
 
 theorem Ctx.cut {ρ : Env} {s0 : State} {DL DR : Dom} (h : Ctx ρ s0 DL DR) {C : Cut} (hwf : C.wf = true)
-    (cr : List (Nat × Tm)) (σL σR : Side) (Mt : Tm) (uL uR : State) :
-    Ctx ((ρ.cut (C.pin cr σL σR) C.mem Mt).start uL uR) s0 DL DR := by
+    (cr : List (Nat × Tm)) (σL σR : Side) (uL uR : State) :
+    Ctx ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR) s0 DL DR := by
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
   have h1 : (1 : Nat) ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 1 hm; omega
   have h2 : (2 : Nat) ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 2 hm; omega
-  have e1 : ((ρ.cut (C.pin cr σL σR) C.mem Mt).start uL uR).w 1 = ρ.w 1 := by
-    simp [Env.start, Env.cut, pin_none h1]
-  have e2 : ((ρ.cut (C.pin cr σL σR) C.mem Mt).start uL uR).w 2 = ρ.w 2 := by
-    simp [Env.start, Env.cut, pin_none h2]
+  have e1 : ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR).w 1 = ρ.w 1 := by
+    simp [Env.start, Env.cutUsing, pin_none h1]
+  have e2 : ((ρ.cutUsing (C.pin cr σL σR) (C.memories σL σR)).start uL uR).w 2 = ρ.w 2 := by
+    simp [Env.start, Env.cutUsing, pin_none h2]
   refine ⟨e1 ▸ h.ra, e2 ▸ h.sp, e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_⟩
   intro i hi
   have hn : i ∉ C.vars := fun hm => by have := hwf.1.1.1.1.1.1.1 i hm; omega
-  simp only [Env.start, Env.cut, pin_none hn]; exact h.regs i hi
+  simp only [Env.start, Env.cutUsing, pin_none hn]; exact h.regs i hi
 
 theorem final_obs {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P : Path} {X : Cert}
     {σL σR : Side} {ρ : Env} {tr : List Event} {s0 uL uR : State} (hP : P.Holds ρ)
@@ -626,7 +647,7 @@ theorem seg_cut (hdec : DecSound dec) (hck : checkWith dec cL DL eL cR DR eR X =
   have hwf' := hwf
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hwf'
   have hstC : (C.stepL || C.stepR) = true := by simp [hwf'.1.2]
-  have hctx' := hctx.cut hwf cr oL oR (C.base oL oR) u'L u'R
+  have hctx' := hctx.cut hwf cr oL oR u'L u'R
   obtain ⟨rL, rR⟩ := cutSide_rep hwf hcut (by
     have := hctx'.ra; rw [hctx.ra]; exact this)
   exact ih (mL + mR) (by omega) _ _ _ _ _ _ _ _ _ mL mR rfl hstC hsegC

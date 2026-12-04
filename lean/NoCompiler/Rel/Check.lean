@@ -29,6 +29,8 @@ structure Cut where
   vars : List Nat := []
   /-- The memory both sides have at the cut. -/
   mem : Nat := 1
+  /-- Optional separate memory name for the right side at this cut. -/
+  memRight : Option Nat := none
   regsL : List (Reg × Tm) := []
   regsR : List (Reg × Tm) := []
   facts : List Tm := []
@@ -126,25 +128,28 @@ def substHv (σL σR : Side) : Tm → Tm
   | .uf k a b c => .uf k (substHv σL σR a) (substHv σL σR b) (substHv σL σR c)
   | t => t
 
-/-- Replace the cut's variables and its memory variable. -/
-def subst (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Tm → Tm
+/-- Replace the cut's variables and the selected memory variables. -/
+def substUsing (θ μ : Nat → Option Tm) : Tm → Tm
   | .var i => (θ i).getD (.var i)
-  | .mvar j => if j = mv then Mt else .mvar j
+  | .mvar j => (μ j).getD (.mvar j)
   | .hv s r => .hv s r
   | .lit x => .lit x
   | .blit b => .blit b
-  | .rop op a b => .rop op (subst θ mv Mt a) (subst θ mv Mt b)
-  | .rwop op a b => .rwop op (subst θ mv Mt a) (subst θ mv Mt b)
-  | .uop op a => .uop op (subst θ mv Mt a)
-  | .sh op a n => .sh op (subst θ mv Mt a) n
-  | .shw op a n => .shw op (subst θ mv Mt a) n
-  | .ld op m a => .ld op (subst θ mv Mt m) (subst θ mv Mt a)
-  | .b2w c => .b2w (subst θ mv Mt c)
-  | .br op a b => .br op (subst θ mv Mt a) (subst θ mv Mt b)
-  | .bnot c => .bnot (subst θ mv Mt c)
-  | .ite c a b => .ite (subst θ mv Mt c) (subst θ mv Mt a) (subst θ mv Mt b)
-  | .st w m a v => .st w (subst θ mv Mt m) (subst θ mv Mt a) (subst θ mv Mt v)
-  | .uf k a b c => .uf k (subst θ mv Mt a) (subst θ mv Mt b) (subst θ mv Mt c)
+  | .rop op a b => .rop op (substUsing θ μ a) (substUsing θ μ b)
+  | .rwop op a b => .rwop op (substUsing θ μ a) (substUsing θ μ b)
+  | .uop op a => .uop op (substUsing θ μ a)
+  | .sh op a n => .sh op (substUsing θ μ a) n
+  | .shw op a n => .shw op (substUsing θ μ a) n
+  | .ld op m a => .ld op (substUsing θ μ m) (substUsing θ μ a)
+  | .b2w c => .b2w (substUsing θ μ c)
+  | .br op a b => .br op (substUsing θ μ a) (substUsing θ μ b)
+  | .bnot c => .bnot (substUsing θ μ c)
+  | .ite c a b => .ite (substUsing θ μ c) (substUsing θ μ a) (substUsing θ μ b)
+  | .st w m a v => .st w (substUsing θ μ m) (substUsing θ μ a) (substUsing θ μ v)
+  | .uf k a b c => .uf k (substUsing θ μ a) (substUsing θ μ b) (substUsing θ μ c)
+
+def subst (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Tm → Tm :=
+  substUsing θ (fun j => if j = mv then some Mt else none)
 
 /-- No segment-start register in the term. -/
 def noHv : Tm → Bool
@@ -326,16 +331,24 @@ def pin (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (v : Nat) : Option Tm
 def base (C : Cut) (σL σR : Side) : Tm :=
   if C.baseC then Rel.base σL.mem else if C.baseR then σR.mem else σL.mem
 
+/-- The memory names are bound simultaneously so a replacement term still
+refers to the previous segment's valuation. -/
+def memories (C : Cut) (σL σR : Side) (j : Nat) : Option Tm :=
+  if C.memRight == some j then some σR.mem
+  else if j == C.mem then some (C.base σL σR) else none
+
+def rightMemory (C : Cut) : Nat := C.memRight.getD C.mem
+
 /-- Where the left side is at the cut. -/
 def pcLo (C : Cut) : Option Word := if C.retL then none else some C.pcL
 
 /-- The unary facts assumed at the start of the cut's segment. -/
 def uniFacts (C : Cut) : List Tm :=
   ((if C.retL then [] else C.uniL.filter (uniOk false)) ++ C.uniR.filter (uniOk true)).map
-    (substHv (cutSide false C.pcLo C.regsL C.slotsL C.mem) (cutSide true (some C.pcR) C.regsR C.slotsR C.mem))
+    (substHv (cutSide false C.pcLo C.regsL C.slotsL C.mem) (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory))
 
 def memL (C : Cut) : Tm := cutMem C.slotsL C.mem
-def memR (C : Cut) : Tm := cutMem C.slotsR C.mem
+def memR (C : Cut) : Tm := cutMem C.slotsR C.rightMemory
 
 def wf (C : Cut) : Bool :=
   C.vars.all (32 ≤ ·) && C.regsL.all (noHv ·.2) && C.regsR.all (noHv ·.2) && C.facts.all noHv &&
@@ -348,13 +361,13 @@ variable (dec : Path → Tm → Option Bool)
 /-- The invariant of `C` holds at the end of a segment. -/
 def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   let θ := C.pin cr σL σR
-  let Mt := C.base σL σR
-  C.vars.all (fun v => match θ v with | some t => t.isW | none => false) && Mt.isM &&
-    C.regsL.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (σL.get q.1)) &&
-    C.regsR.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (σR.get q.1)) &&
-    memEq (eqUnder dec 4 P) none (subst θ C.mem Mt C.memL) σL.mem &&
-    memEq (eqUnder dec 4 P) none (subst θ C.mem Mt C.memR) σR.mem &&
-    C.facts.all (fun f => dec P (norm (subst θ C.mem Mt f)) == some true)
+  let μ := C.memories σL σR
+  C.vars.all (fun v => match θ v with | some t => t.isW | none => false) && (C.base σL σR).isM && (C.memRight.isNone || (C.memRight != some C.mem && σR.mem.isM)) &&
+    C.regsL.all (fun q => eqUnder dec 4 P (substUsing θ μ q.2) (σL.get q.1)) &&
+    C.regsR.all (fun q => eqUnder dec 4 P (substUsing θ μ q.2) (σR.get q.1)) &&
+    memEq (eqUnder dec 4 P) none (substUsing θ μ C.memL) σL.mem &&
+    memEq (eqUnder dec 4 P) none (substUsing θ μ C.memR) σR.mem &&
+    C.facts.all (fun f => dec P (norm (substUsing θ μ f)) == some true)
 
 /-- Two path ends. -/
 def checkPair (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
@@ -399,7 +412,7 @@ def checkWith (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Wo
     checkSeg dec X cL DL cR DR true true [] (entrySide eL) (entrySide eR) (factsPath X.pre) &&
     X.cuts.all fun C =>
       checkSeg dec X cL DL cR DR C.stepL C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
-        (cutSide true (some C.pcR) C.regsR C.slotsR C.mem)
+        (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory)
         (factsPath (C.facts ++ C.uniFacts))
 end
 

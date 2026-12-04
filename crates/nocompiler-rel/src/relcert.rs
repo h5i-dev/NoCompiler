@@ -20,7 +20,8 @@
 //!                            file (.Lxxx or a symbol), label+offset, or an address (0x...)
 //!   k 1 1                    visits that end a segment on each side (default 1 1)
 //!   vars k s                 the cut's variables (names; v43 is variable 43)
-//!   mem 1                    the common memory's variable (default: the cut's index + 1)
+//!   mem 1                    the common or left memory variable (default: the cut's index + 1)
+//!   mem-r 2                  optional separate right memory variable
 //!   L a0 = a0 + 8*a1 - 8*k   left register a0 at the cut (a0 alone: its entry value)
 //!   L free t0 t1             left registers whose values do not matter at the cut (any other
 //!                            register not given holds its entry value, which is checked)
@@ -266,6 +267,10 @@ impl LeanParser {
     fn value(&mut self) -> Result<LVal, String> {
         let t = self.peek().ok_or("unexpected end")?.to_string();
         match t.as_str() {
+            "some" => {
+                self.take(Some("some"))?;
+                Ok(LVal::Tm("some".into(), vec![self.value()?]))
+            }
             "{" => {
                 self.take(Some("{"))?;
                 let mut rec = Vec::new();
@@ -1037,6 +1042,11 @@ pub fn cert_to_text(
         if mem != k as i128 + 1 {
             out.push(format!("  mem {mem}"));
         }
+        if let Some(LVal::Tm(name, values)) = cut.get("memRight") {
+            if let ("some", [id]) = (name.as_str(), values.as_slice()) {
+                out.push(format!("  mem-r {}", id.int()?));
+            }
+        }
         for (side, key) in [("L", "regsL"), ("R", "regsR")] {
             let regs: Vec<(u64, T)> = cut
                 .get(key)
@@ -1131,6 +1141,7 @@ struct Cut {
     kr: u64,
     vars: Vec<u64>,
     mem: u64,
+    mem_right: Option<u64>,
     regs: [Vec<(u64, T)>; 2],
     free: [Vec<u64>; 2],
     slots: [Vec<(T, u64, T)>; 2],
@@ -1240,7 +1251,8 @@ pub fn text_to_cert(
                         cut.vars.push(i);
                     }
                 }
-                "mem" => cut.mem = w[1].parse().map_err(|e| format!("{e}"))?,
+                "mem" => cut.mem = rest.parse().map_err(|e| format!("{e}"))?,
+                "mem-r" => cut.mem_right = Some(rest.parse().map_err(|e| format!("{e}"))?),
                 "L" | "R" if w.get(1) == Some(&"keep") => {}
                 "L" | "R" if w.get(1) == Some(&"free") => {
                     for r in &w[2..] {
@@ -1341,7 +1353,7 @@ pub fn text_to_cert(
                 .collect())
         };
         format!(
-            "{{ pcL := 0x{:x}#64, pcR := 0x{:x}#64, kL := {}, kR := {}, vars := {}, mem := {}, regsL := {}, regsR := {}, \
+            "{{ pcL := 0x{:x}#64, pcR := 0x{:x}#64, kL := {}, kR := {}, vars := {}, mem := {}, {}regsL := {}, regsR := {}, \
              facts := {}, slotsL := {}, slotsR := {}, baseR := {}, baseC := {}, retL := {}, stepL := {}, stepR := {}, \
              carry := {}, uniL := {}, uniR := {} }}",
             c.pc_l,
@@ -1350,6 +1362,9 @@ pub fn text_to_cert(
             c.kr,
             lst(c.vars.iter().map(|v| v.to_string()).collect()),
             c.mem,
+            c.mem_right
+                .map(|id| format!("memRight := (.some {id}), "))
+                .unwrap_or_default(),
             regs(0),
             regs(1),
             lst(c
@@ -1499,6 +1514,19 @@ mod tests {
         assert_eq!(parse_expr("2**64", &names).unwrap(), T::Lit(0));
         assert!(parse_expr("a0 $ a1", &names).is_err());
         assert!(parse_expr("foo + 1", &names).is_err());
+    }
+
+    #[test]
+    fn separate_cut_memory_round_trips() {
+        let input = "cut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n";
+        let encoded = text_to_cert(input, None, None, None, None).unwrap();
+        assert!(encoded.contains("memRight := (.some 5)"));
+        let decoded = cert_to_text(&encoded, None, None).unwrap();
+        assert!(decoded.contains("  mem 4\n  mem-r 5\n"));
+        assert_eq!(
+            text_to_cert(&decoded, None, None, None, None).unwrap(),
+            encoded
+        );
     }
 
     #[test]

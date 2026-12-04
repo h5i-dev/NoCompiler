@@ -230,4 +230,16 @@ example :
 #guard writeLE (fun _ => 0) 0x3000 42 1 0x3001 = 0
 #guard writeLE (fun _ => 99) 0x6000 42 1 0x6001 = 99
 
+-- Both checkers must bind the two memories simultaneously when arriving
+-- at a cut. A shared-memory cut cannot accept these independent sides.
+private def splitCut : Rel.Cut := { pcL := 0x1000, pcR := 0x2000, mem := 4, memRight := some 5 }
+private def cutL := Rel.cutSide false splitCut.pcLo [] [] 6
+private def cutR := Rel.cutSide true (some splitCut.pcR) [] [] 7
+
+#guard Rel.checkCut Rel.decArith splitCut [] cutL cutR [] = true
+#guard Rel.checkCut Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
+#guard Rel.checkCut Rel.decArith { splitCut with memRight := some 4 } [] cutL cutR [] = false
+#guard Rel.Gen.checkCut A64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
+#guard Rel.Gen.checkCut A64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
+
 end RelTests.DagRegions

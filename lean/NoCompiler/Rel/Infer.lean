@@ -244,7 +244,7 @@ def arrivals (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom
     List (Nat × Side × Side × Path × List (Nat × Tm)) :=
   let starts := (entrySide eL, entrySide eR, factsPath X.pre, true, true, ([] : List (Nat × Tm))) ::
     X.cuts.map fun C => (cutSide false C.pcLo C.regsL C.slotsL C.mem,
-      cutSide true (some C.pcR) C.regsR C.slotsR C.mem, factsPath (C.facts ++ C.uniFacts), C.stepL,
+      cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory, factsPath (C.facts ++ C.uniFacts), C.stepL,
       C.stepR, C.carry)
   starts.flatMap fun (σL, σR, P, sl, sr, cr) =>
     ((segEnds X cL DL cR DR σL σR P sl sr).getD []).filterMap fun (a, b, Q) =>
@@ -256,7 +256,7 @@ def pathCount (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Do
     Nat × Nat :=
   let starts := (entrySide eL, entrySide eR, factsPath X.pre, true, true) ::
     X.cuts.map fun C => (cutSide false C.pcLo C.regsL C.slotsL C.mem,
-      cutSide true (some C.pcR) C.regsR C.slotsR C.mem, factsPath (C.facts ++ C.uniFacts), C.stepL,
+      cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory, factsPath (C.facts ++ C.uniFacts), C.stepL,
       C.stepR)
   let ns := starts.map fun (σL, σR, P, sl, sr) => ((segEnds X cL DL cR DR σL σR P sl sr).getD []).length
   (ns.foldl max 0, ns.foldl (· + ·) 0)
@@ -267,7 +267,7 @@ def houdini1 (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom
   { X with cuts := X.cuts.zipIdx.map fun (C, i) =>
       let here := arr.filter (·.1 == i)
       { C with facts := C.facts.filter fun f => here.all fun (_, σL, σR, P, cr) =>
-          decInfer P (norm (subst (C.pin cr σL σR) C.mem (C.base σL σR) f)) == some true } }
+          decInfer P (norm (substUsing (C.pin cr σL σR) (C.memories σL σR) f)) == some true } }
 
 def houdini (X : Cert) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) :
     Nat → Cert
@@ -530,6 +530,7 @@ def listLean {α : Type} (f : α → String) (xs : List α) : String :=
 
 def cutLean (C : Cut) : String :=
   s!"\{ pcL := {hexW C.pcL}, pcR := {hexW C.pcR}, kL := {C.kL}, kR := {C.kR}, vars := {C.vars}, " ++
+  (match C.memRight with | none => "" | some m => s!"memRight := some {m}, ") ++
   s!"mem := {C.mem}, regsL := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsL}, " ++
   s!"      regsR := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsR}, " ++
   s!"      facts := {listLean tmLean C.facts}, " ++
@@ -569,7 +570,7 @@ def explain (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
   let starts := ("entry", entrySide eL, entrySide eR, factsPath X.pre, true, true,
       ([] : List (Nat × Tm))) ::
     X.cuts.map fun C => (s!"cut {showPc (some C.pcL)}~{showPc (some C.pcR)}",
-      cutSide false C.pcLo C.regsL C.slotsL C.mem, cutSide true (some C.pcR) C.regsR C.slotsR C.mem,
+      cutSide false C.pcLo C.regsL C.slotsL C.mem, cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory,
       factsPath (C.facts ++ C.uniFacts), C.stepL, C.stepR, C.carry)
   for (nm, σL, σR, P, sl, sr, cr) in starts do
     match sideRun (cfgL decArith X cL DL) X.fuel sl σL P with
@@ -594,10 +595,10 @@ def explain (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
                   | none => "the two sides stop at points that are not a cut pair"
                   | some C =>
                     let θ := C.pin cr oL.1 oR.1
-                    let bl := C.regsL.filter fun (q : Reg × Tm) => !eqUnder decArith 4 oR.2 (subst θ C.mem (C.base oL.1 oR.1) q.2) (oL.1.get q.1)
-                    let br := C.regsR.filter fun (q : Reg × Tm) => !eqUnder decArith 4 oR.2 (subst θ C.mem (C.base oL.1 oR.1) q.2) (oR.1.get q.1)
-                    let bf := C.facts.filter fun (f : Tm) => decArith oR.2 (norm (subst θ C.mem (C.base oL.1 oR.1) f)) != some true
-                    s!"invariant fails: left regs {bl.map (fun (q : Reg × Tm) => q.1.val)}, right regs {br.map (fun (q : Reg × Tm) => q.1.val)}, facts {bf.length}, memory: left {memEq (eqUnder decArith 4 oR.2) none (subst θ C.mem (C.base oL.1 oR.1) C.memL) oL.1.mem} right {memEq (eqUnder decArith 4 oR.2) none (subst θ C.mem (C.base oL.1 oR.1) C.memR) oR.1.mem}"
+                    let bl := C.regsL.filter fun (q : Reg × Tm) => !eqUnder decArith 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (oL.1.get q.1)
+                    let br := C.regsR.filter fun (q : Reg × Tm) => !eqUnder decArith 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (oR.1.get q.1)
+                    let bf := C.facts.filter fun (f : Tm) => decArith oR.2 (norm (substUsing θ (C.memories oL.1 oR.1) f)) != some true
+                    s!"invariant fails: left regs {bl.map (fun (q : Reg × Tm) => q.1.val)}, right regs {br.map (fun (q : Reg × Tm) => q.1.val)}, facts {bf.length}, memory: left {memEq (eqUnder decArith 4 oR.2) none (substUsing θ (C.memories oL.1 oR.1) C.memL) oL.1.mem} right {memEq (eqUnder decArith 4 oR.2) none (substUsing θ (C.memories oL.1 oR.1) C.memR) oR.1.mem}"
                 | _, _ => "one side returns while the other reaches a cut"
               out := out ++ [s!"{nm}: left end {showPc oL.1.pc}, right end {showPc oR.1.pc}: {what}"]
   return out

@@ -336,7 +336,7 @@ theorem cutSide_rep' {ra : Nat} (side : Bool) {p : Option Word} {regs : List (Re
 theorem cutSide_rep {ra : Nat} {C : Cut} {ρ : Env} {raw : Word} {uL uR : M.S}
     (hwf : C.wf = true) (hc : CutHolds ra C ρ raw uL uR) (hra : ρ.w ra = raw) :
     Rep M ra (startEnv ρ uL uR) (cutSide false C.pcLo C.regsL C.slotsL C.mem) uL ∧
-    Rep M ra (startEnv ρ uL uR) (cutSide true (some C.pcR) C.regsR C.slotsR C.mem) uR := by
+    Rep M ra (startEnv ρ uL uR) (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) uR := by
   obtain ⟨hpL, hpR, hxL, hxR, hrL, hrR, hmL, hmR, _⟩ := hc
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true] at hwf
   obtain ⟨⟨⟨⟨⟨⟨⟨_, hnL⟩, hnR⟩, _⟩, hmL'⟩, hmR'⟩, _⟩, _⟩ := hwf
@@ -356,25 +356,26 @@ theorem eval_of_isWT {t : Tm} (h : isWT t = true) (ρ : Env) : t.eval ρ = .w (t
     split <;> simp_all
   | _ => exact Tm.eval_of_isW (by simpa [isWT] using h) ρ
 
-theorem subst_eval' (ρ : Env) {θ : Nat → Option Tm} {mv : Nat} {Mt : Tm}
-    (hθ : ∀ i t, θ i = some t → isWT t = true) (hM : Mt.isM = true) :
-    ∀ e, (subst θ mv Mt e).eval ρ = e.eval (ρ.cut θ mv Mt) := by
+theorem substUsing_eval' (ρ : Env) {θ μ : Nat → Option Tm}
+    (hθ : ∀ i t, θ i = some t → isWT t = true) (hμ : ∀ i t, μ i = some t → t.isM = true) :
+    ∀ e, (substUsing θ μ e).eval ρ = e.eval (ρ.cutUsing θ μ) := by
   intro e
   induction e with
   | var i =>
-    simp only [subst, Tm.eval, Env.cut]
+    simp only [substUsing, Tm.eval, Env.cutUsing]
     cases hi : θ i with
     | none => rfl
     | some t => simp only [Option.getD_some]; exact eval_of_isWT (hθ i t hi) ρ
-  | mvar j =>
-    simp only [subst, Env.cut]
-    split
-    · rename_i hj; subst hj; rw [Tm.eval_of_isM hM]; simp [Tm.eval]
-    · rename_i hj; simp [Tm.eval, hj]
+  | mvar i =>
+    cases hi : μ i with
+    | none => simp [substUsing, Tm.eval, Env.cutUsing, hi]
+    | some t =>
+      simp only [substUsing, hi, Option.getD_some]
+      exact Tm.eval_of_isM (hμ i t hi) ρ |>.trans (by simp [Tm.eval, Env.cutUsing, hi])
   | hv => rfl
   | lit => rfl
   | blit => rfl
-  | _ => simp_all [subst, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
+  | _ => simp_all [substUsing, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M] <;> rfl
 
 theorem pin_isW {C : Cut} {cr : List (Nat × Tm)} {σL σR : Side}
     (h : C.vars.all (fun v => match pin C cr σL σR v with
@@ -396,12 +397,12 @@ theorem checkCut_sound {I : Isa} {dec : Path → Tm → Option Bool} (hdec : Dec
     {cr : List (Nat × Tm)} {σL σR : Side} {P : Path} (h : checkCut I dec C cr σL σR P = true)
     {ρ : Env} {uL uR : M.S} (hL : Rep M I.ra ρ σL uL) (hR : Rep M I.ra ρ σR uR)
     (hpL : σL.pc = C.pcLo) (hpR : σR.pc = some C.pcR) (hP : P.Holds ρ) :
-    CutHolds (M := M) I.ra C (ρ.cut (pin C cr σL σR) C.mem (C.base σL σR)) (ρ.w I.ra) uL uR := by
+    CutHolds (M := M) I.ra C (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) (ρ.w I.ra) uL uR := by
   unfold checkCut at h
   simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨hvars, hM⟩, hregL⟩, hregR⟩, hmemL⟩, hmemR⟩, hfacts⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hvars, hM⟩, hMR⟩, hregL⟩, hregR⟩, hmemL⟩, hmemR⟩, hfacts⟩ := h
   have hθ := pin_isW (List.all_eq_true.2 hvars)
-  have hsub := fun e => subst_eval' ρ (mv := C.mem) hθ hM e
+  have hsub := fun e => substUsing_eval' ρ hθ (cutMemories_isM hM hMR) e
   have hmL := memEq_sound I ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemL
   have hmR := memEq_sound I ρ (fun a b h => eqUnder_sound hdec _ _ a b h hP) hmemR
   refine ⟨?_, ?_, hL.2.1, hR.2.1, ?_, ?_, ?_, ?_, ?_⟩
@@ -417,13 +418,13 @@ theorem checkCut_sound {I : Isa} {dec : Path → Tm → Option Bool} (hdec : Dec
     rw [e, hR.get q.1.isLt]
   · rw [hL.2.2.2.2.1]
     show Tm.M ρ σL.mem = _
-    rw [show Tm.M (ρ.cut (pin C cr σL σR) C.mem (C.base σL σR)) C.memL =
-        Tm.M ρ (subst (pin C cr σL σR) C.mem (C.base σL σR) C.memL) by unfold Tm.M; rw [hsub]]
+    rw [show Tm.M (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) C.memL =
+        Tm.M ρ (substUsing (pin C cr σL σR) (C.memories σL σR) C.memL) by unfold Tm.M; rw [hsub]]
     funext x; exact (hmL x (fun _ h => by cases h)).symm
   · rw [hR.2.2.2.2.1]
     show Tm.M ρ σR.mem = _
-    rw [show Tm.M (ρ.cut (pin C cr σL σR) C.mem (C.base σL σR)) C.memR =
-        Tm.M ρ (subst (pin C cr σL σR) C.mem (C.base σL σR) C.memR) by unfold Tm.M; rw [hsub]]
+    rw [show Tm.M (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) C.memR =
+        Tm.M ρ (substUsing (pin C cr σL σR) (C.memories σL σR) C.memR) by unfold Tm.M; rw [hsub]]
     funext x; exact (hmR x (fun _ h => by cases h)).symm
   · intro f hf
     have := hdec ρ P _ true (hfacts f hf) hP
@@ -444,15 +445,15 @@ structure Ctx (I : Isa) (ρ : Env) (s0 : M.S) (DL DR : Dom) : Prop where
 
 theorem Ctx.cut {I : Isa} {ρ : Env} {s0 : M.S} {DL DR : Dom} (hI : Sym M I)
     (h : Ctx I ρ s0 DL DR) {C : Cut} (hwf : C.wf = true)
-    (cr : List (Nat × Tm)) (σL σR : Side) (Mt : Tm) (uL uR : M.S) :
-    Ctx I (startEnv (M := M) (ρ.cut (pin C cr σL σR) C.mem Mt) uL uR) s0 DL DR := by
+    (cr : List (Nat × Tm)) (σL σR : Side) (uL uR : M.S) :
+    Ctx I (startEnv (M := M) (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) uL uR) s0 DL DR := by
   simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
   have hn : ∀ i, i < 32 → i ∉ C.vars := fun i hi hm => by
     have := hwf.1.1.1.1.1.1.1 i hm; omega
-  have e : ∀ i, i < 32 → (startEnv (M := M) (ρ.cut (pin C cr σL σR) C.mem Mt) uL uR).w i = ρ.w i :=
-    fun i hi => by simp [startEnv, Env.cut, pin_none (hn i hi)]
+  have e : ∀ i, i < 32 → (startEnv (M := M) (ρ.cutUsing (pin C cr σL σR) (C.memories σL σR)) uL uR).w i = ρ.w i :=
+    fun i hi => by simp [startEnv, Env.cutUsing, pin_none (hn i hi)]
   have e1 := e I.ra hI.ra_lt
-  refine ⟨e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_, by simp [startEnv, Env.cut, h.uf]⟩
+  refine ⟨e1 ▸ h.retL, e1 ▸ h.retR, e1 ▸ h.aligned, ?_, by simp [startEnv, Env.cutUsing, h.uf]⟩
   intro i hi
   rw [e i hi]; exact h.regs i hi
 
@@ -545,12 +546,12 @@ theorem seg_sound (hI : Sym M I) (hdec : DecSound dec)
         simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
           Bool.not_eq_true'] at hwf'
         have hstC : (C.stepL || C.stepR) = true := by simp [hwf'.1.2]
-        have hctx' := hctx.cut hI hwf cr oL.1 oR.1 (C.base oL.1 oR.1) u'L u'R
+        have hctx' := hctx.cut hI hwf cr oL.1 oR.1 u'L u'R
         have hnra : I.ra ∉ C.vars := fun hm => by
           simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
           have := hwf.1.1.1.1.1.1.1 I.ra hm; have := hI.ra_lt; omega
         obtain ⟨rL, rR⟩ := cutSide_rep (M := M) hwf hcut (by
-          simp [startEnv, Env.cut, pin_none hnra])
+          simp [startEnv, Env.cutUsing, pin_none hnra])
         exact ih (mL + mR) hlt _ _ _ _ _ _ _ _ _ mL mR rfl hstC hsegC
           (by intro h; unfold cutSide Cut.pcLo; rcases hwf'.2 with h' | h' <;> simp_all)
           (by simp [cutSide]) hctx' rL rR (factsPath_holds (fun f hf => by
