@@ -531,6 +531,8 @@ def listLean {α : Type} (f : α → String) (xs : List α) : String :=
 def cutLean (C : Cut) : String :=
   s!"\{ pcL := {hexW C.pcL}, pcR := {hexW C.pcR}, kL := {C.kL}, kR := {C.kR}, vars := {C.vars}, " ++
   (match C.memRight with | none => "" | some m => s!"memRight := some {m}, ") ++
+  (if C.keepMemL then "keepMemL := true, " else "") ++
+  (if C.keepMemR then "keepMemR := true, " else "") ++
   s!"mem := {C.mem}, regsL := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsL}, " ++
   s!"      regsR := {listLean (fun (q : Reg × Tm) => s!"({q.1.val}, {tmLean q.2})") C.regsR}, " ++
   s!"      facts := {listLean tmLean C.facts}, " ++

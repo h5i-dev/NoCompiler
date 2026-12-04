@@ -31,6 +31,9 @@ structure Cut where
   mem : Nat := 1
   /-- Optional separate memory name for the right side at this cut. -/
   memRight : Option Nat := none
+  /-- Check an existing memory binding without replacing it at the cut. -/
+  keepMemL : Bool := false
+  keepMemR : Bool := false
   regsL : List (Reg × Tm) := []
   regsR : List (Reg × Tm) := []
   facts : List Tm := []
@@ -340,8 +343,11 @@ def base (C : Cut) (σL σR : Side) : Tm :=
 /-- The memory names are bound simultaneously so a replacement term still
 refers to the previous segment's valuation. -/
 def memories (C : Cut) (σL σR : Side) (j : Nat) : Option Tm :=
-  if C.memRight == some j then some σR.mem
-  else if j == C.mem then some (C.base σL σR) else none
+  if C.memRight == some j then
+    if C.keepMemR then none else some σR.mem
+  else if j == C.mem then
+    if C.keepMemL then none else some (C.base σL σR)
+  else none
 
 def rightMemory (C : Cut) : Nat := C.memRight.getD C.mem
 
@@ -363,17 +369,22 @@ end Cut
 
 def Cut.keepsEntryMemories (C : Cut) (X : Cert) : Bool :=
   X.entryMemR == 0 ||
-    (C.mem != 0 && C.mem != X.entryMemR && C.memRight != some 0 &&
-      C.memRight != some X.entryMemR)
+    ((C.keepMemL || (C.mem != 0 && C.mem != X.entryMemR)) &&
+      (C.keepMemR || (C.memRight != some 0 && C.memRight != some X.entryMemR)))
 
 theorem Cut.memory_untouched {C : Cut} {X : Cert} (keep : C.keepsEntryMemories X = true)
     (splitEntry : X.entryMemR ≠ 0) (L R : Side) :
     C.memories L R 0 = none ∧ C.memories L R X.entryMemR = none := by
   simp only [keepsEntryMemories, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
     bne_iff_ne] at keep
-  rcases keep with impossible | ⟨⟨⟨left0, leftR⟩, right0⟩, rightR⟩
+  rcases keep with impossible | ⟨left, right⟩
   · exact (splitEntry impossible).elim
-  · simp [memories, right0, rightR, Ne.symm left0, Ne.symm leftR]
+  · rcases left with keepL | ⟨left0, leftR⟩ <;>
+    rcases right with keepR | ⟨right0, rightR⟩
+    · simp [memories, keepL, keepR]
+    · simp [memories, keepL, right0, rightR]
+    · simp [memories, keepR, Ne.symm left0, Ne.symm leftR]
+    · simp [memories, right0, rightR, Ne.symm left0, Ne.symm leftR]
 
 section
 variable (dec : Path → Tm → Option Bool)
@@ -397,21 +408,34 @@ def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=
     memEq (eqUnder dec 4 P) (some X.zone) L (.mvar 0) &&
     memEq (eqUnder dec 4 P) (some X.zone) R (.mvar X.entryMemR)
 
+/-- Additional checks on existing path ends. Cuts check the transfer of a
+relational invariant. Returns check the observations selected by the caller. -/
+structure SegmentChecks where
+  cut : Cut → List (Nat × Tm) → Side → Side → Path → Bool := fun _ _ _ _ _ => true
+  final : Side → Side → Path → Bool
+
 /-- Two path ends. -/
-def checkPair (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
+def checkPairUsing (checks : SegmentChecks) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
-  | none, none =>
-    X.outs.all (fun r => eqUnder dec 4 P (σL.get r) (σR.get r)) &&
-      checkFinalMemory dec X σL.mem σR.mem P
+  | none, none => checks.final σL σR P
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
-    | some C => checkCut dec C cr σL σR P
+    | some C => checkCut dec C cr σL σR P && checks.cut C cr σL σR P
     | none => false
   | none, some pR =>
     match X.cuts.find? (fun C => C.retL && C.pcR == pR) with
-    | some C => checkCut dec C cr σL σR P
+    | some C => checkCut dec C cr σL σR P && checks.cut C cr σL σR P
     | none => false
   | _, _ => false
+
+/-- The existing return observations and ordinary cut conditions. -/
+def defaultChecks (X : Cert) : SegmentChecks where
+  final := fun L R P =>
+    X.outs.all (fun r => eqUnder dec 4 P (L.get r) (R.get r)) &&
+      checkFinalMemory dec X L.mem R.mem P
+
+def checkPair (X : Cert) (cr : List (Nat × Tm)) (L R : Side) (P : Path) : Bool :=
+  checkPairUsing dec (defaultChecks dec X) X cr L R P
 
 def cfgL (X : Cert) (c : Code) (D : Dom) : Cfg :=
   ⟨c, D, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec⟩
@@ -424,24 +448,41 @@ def sideRun (K : Cfg) (fuel : Nat) (step : Bool) (σ : Side) (P : Path) : Option
 
 /-- One segment: every left path, then every right path under its conditions (a side that waits
     stays where it is). -/
-def checkSeg (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR : Bool)
+def checkSegWith (checks : SegmentChecks) (extend : Side → Side → Path → Path) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR : Bool)
     (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match sideRun (cfgL dec X cL DL) X.fuel stL σL P with
   | none => false
   | some outsL => outsL.all fun oL =>
     match sideRun (cfgR dec X cR DR) X.fuel stR σR oL.2 with
     | none => false
-    | some outsR => outsR.all fun oR => checkPair dec X cr oL.1 oR.1 oR.2
+    | some outsR => outsR.all fun oR => checkPairUsing dec checks X cr oL.1 oR.1 (extend oL.1 oR.1 oR.2)
 
 /-- Verify the entry segment from two supplied symbolic states, then every cut. -/
-def checkWithFrom (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+def checkWithChecks (checks : SegmentChecks) (extend : Side → Side → Path → Path) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
     (X : Cert) (left right : Side) : Bool :=
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
-    checkSeg dec X cL DL cR DR true true [] left right (factsPath X.pre) &&
+    checkSegWith dec checks extend X cL DL cR DR true true [] left right (factsPath X.pre) &&
     X.cuts.all fun C =>
-      checkSeg dec X cL DL cR DR C.stepL C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
+      checkSegWith dec checks extend X cL DL cR DR C.stepL C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
         (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory)
         (factsPath (C.facts ++ C.uniFacts))
+
+def checkSegUsing (extend : Side → Side → Path → Path) (X : Cert)
+    (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR : Bool)
+    (cr : List (Nat × Tm)) (L R : Side) (P : Path) : Bool :=
+  checkSegWith dec (defaultChecks dec X) extend X cL DL cR DR stL stR cr L R P
+
+def checkWithUsing (extend : Side → Side → Path → Path) (cL : Code) (DL : Dom)
+    (cR : Code) (DR : Dom) (X : Cert) (L R : Side) : Bool :=
+  checkWithChecks dec (defaultChecks dec X) extend cL DL cR DR X L R
+
+def checkSeg (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR : Bool)
+    (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
+  checkSegUsing dec (fun _ _ path => path) X cL DL cR DR stL stR cr σL σR P
+
+def checkWithFrom (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+    (X : Cert) (left right : Side) : Bool :=
+  checkWithUsing dec (fun _ _ path => path) cL DL cR DR X left right
 
 /-- Verify the certificate with its standard entry sides. -/
 def checkWith (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert) :

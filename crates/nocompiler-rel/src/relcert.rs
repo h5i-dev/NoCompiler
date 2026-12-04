@@ -1053,6 +1053,11 @@ pub fn cert_to_text(
                 out.push(format!("  mem-r {}", id.int()?));
             }
         }
+        for (key, text) in [("keepMemL", "keep-mem-l"), ("keepMemR", "keep-mem-r")] {
+            if cut.get(key).is_some_and(|v| v.boolean() == Some(true)) {
+                out.push(format!("  {text}"));
+            }
+        }
         for (side, key) in [("L", "regsL"), ("R", "regsR")] {
             let regs: Vec<(u64, T)> = cut
                 .get(key)
@@ -1148,6 +1153,8 @@ struct Cut {
     vars: Vec<u64>,
     mem: u64,
     mem_right: Option<u64>,
+    keep_mem_l: bool,
+    keep_mem_r: bool,
     regs: [Vec<(u64, T)>; 2],
     free: [Vec<u64>; 2],
     slots: [Vec<(T, u64, T)>; 2],
@@ -1264,6 +1271,8 @@ pub fn text_to_cert(
                 }
                 "mem" => cut.mem = rest.parse().map_err(|e| format!("{e}"))?,
                 "mem-r" => cut.mem_right = Some(rest.parse().map_err(|e| format!("{e}"))?),
+                "keep-mem-l" if rest.is_empty() => cut.keep_mem_l = true,
+                "keep-mem-r" if rest.is_empty() => cut.keep_mem_r = true,
                 "L" | "R" if w.get(1) == Some(&"keep") => {}
                 "L" | "R" if w.get(1) == Some(&"free") => {
                     for r in &w[2..] {
@@ -1364,7 +1373,7 @@ pub fn text_to_cert(
                 .collect())
         };
         format!(
-            "{{ pcL := 0x{:x}#64, pcR := 0x{:x}#64, kL := {}, kR := {}, vars := {}, mem := {}, {}regsL := {}, regsR := {}, \
+            "{{ pcL := 0x{:x}#64, pcR := 0x{:x}#64, kL := {}, kR := {}, vars := {}, mem := {}, {}{}{}regsL := {}, regsR := {}, \
              facts := {}, slotsL := {}, slotsR := {}, baseR := {}, baseC := {}, retL := {}, stepL := {}, stepR := {}, \
              carry := {}, uniL := {}, uniR := {} }}",
             c.pc_l,
@@ -1376,6 +1385,8 @@ pub fn text_to_cert(
             c.mem_right
                 .map(|id| format!("memRight := (.some {id}), "))
                 .unwrap_or_default(),
+            if c.keep_mem_l { "keepMemL := true, " } else { "" },
+            if c.keep_mem_r { "keepMemR := true, " } else { "" },
             regs(0),
             regs(1),
             lst(c
@@ -1534,7 +1545,7 @@ mod tests {
 
     #[test]
     fn separate_cut_memory_round_trips() {
-        let input = "entry-mem-r 7\ncut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n";
+        let input = "entry-mem-r 7\ncut L 0x1000 R 0x2000\n  mem 4\n  mem-r 5\n  keep-mem-l\n  keep-mem-r\n";
         let encoded = text_to_cert(input, None, None, None, None).unwrap();
         assert!(encoded.contains("entryMemR := 7"));
         assert!(encoded.contains("memRight := (.some 5)"));

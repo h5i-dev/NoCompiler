@@ -129,45 +129,69 @@ def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=
 
 /-- Two path ends. `keep`: registers compared at a return besides the certificate's results
     (the instruction set's callee-saved ones). -/
-def checkPair (keep : List Reg) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
+def checkPairUsing (checks : SegmentChecks) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
-  | none, none =>
-    (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get σL r) (get σR r)) &&
-      checkFinalMemory I dec X σL.mem σR.mem P
+  | none, none => checks.final σL σR P
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
-    | some C => checkCut I dec C cr σL σR P
+    | some C => checkCut I dec C cr σL σR P && checks.cut C cr σL σR P
     | none => false
   | none, some pR =>
     match X.cuts.find? (fun C => C.retL && C.pcR == pR) with
-    | some C => checkCut I dec C cr σL σR P
+    | some C => checkCut I dec C cr σL σR P && checks.cut C cr σL σR P
     | none => false
   | _, _ => false
+
+/-- The existing return observations and ordinary cut conditions. -/
+def defaultChecks (keep : List Reg) (X : Cert) : SegmentChecks where
+  final := fun L R P =>
+    (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get L r) (get R r)) &&
+      checkFinalMemory I dec X L.mem R.mem P
+
+def checkPair (keep : List Reg) (X : Cert) (cr : List (Nat × Tm)) (L R : Side) (P : Path) : Bool :=
+  checkPairUsing I dec (defaultChecks I dec keep X) X cr L R P
 
 /-- One side of a segment: its paths to the next points, or, when it waits, where it is. -/
 def sideRun (K : Cfg) (fuel : Nat) (step : Bool) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
   if step then explore I K fuel [] σ P else some [(σ, P)]
 
 /-- One segment: every left path, then every right path under its conditions. -/
-def checkSeg (keep : List Reg) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+def checkSegWith (checks : SegmentChecks) (extend : Side → Side → Path → Path) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
     (stL stR : Bool) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match sideRun I (cfgL dec X cL DL) X.fuel stL σL P with
   | none => false
   | some outsL => outsL.all fun oL =>
     match sideRun I (cfgR dec X cR DR) X.fuel stR σR oL.2 with
     | none => false
-    | some outsR => outsR.all fun oR => checkPair I dec keep X cr oL.1 oR.1 oR.2
+    | some outsR => outsR.all fun oR => checkPairUsing I dec checks X cr oL.1 oR.1 (extend oL.1 oR.1 oR.2)
 
 /-- Verify the entry segment from two supplied symbolic states, then every cut. -/
-def checkWithFrom (keep : List Reg) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+def checkWithChecks (checks : SegmentChecks) (extend : Side → Side → Path → Path) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
     (X : Cert) (left right : Side) : Bool :=
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
-    checkSeg I dec keep X cL DL cR DR true true [] left right
+    checkSegWith I dec checks extend X cL DL cR DR true true [] left right
       (factsPath X.pre) &&
     X.cuts.all fun C =>
-      checkSeg I dec keep X cL DL cR DR C.stepL C.stepR C.carry
+      checkSegWith I dec checks extend X cL DL cR DR C.stepL C.stepR C.carry
         (cutSide false C.pcLo C.regsL C.slotsL C.mem)
         (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts)
+
+def checkSegUsing (extend : Side → Side → Path → Path) (keep : List Reg) (X : Cert)
+    (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (stL stR : Bool)
+    (cr : List (Nat × Tm)) (L R : Side) (P : Path) : Bool :=
+  checkSegWith I dec (defaultChecks I dec keep X) extend X cL DL cR DR stL stR cr L R P
+
+def checkWithUsing (extend : Side → Side → Path → Path) (keep : List Reg) (cL : Code) (DL : Dom)
+    (cR : Code) (DR : Dom) (X : Cert) (L R : Side) : Bool :=
+  checkWithChecks I dec (defaultChecks I dec keep X) extend cL DL cR DR X L R
+
+def checkSeg (keep : List Reg) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+    (stL stR : Bool) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
+  checkSegUsing I dec (fun _ _ path => path) keep X cL DL cR DR stL stR cr σL σR P
+
+def checkWithFrom (keep : List Reg) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+    (X : Cert) (left right : Side) : Bool :=
+  checkWithUsing I dec (fun _ _ path => path) keep cL DL cR DR X left right
 
 /-- Verify the certificate with its standard entry sides. -/
 def checkWith (keep : List Reg) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
