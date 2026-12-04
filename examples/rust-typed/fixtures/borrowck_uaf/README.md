@@ -1,16 +1,30 @@
 # A use after free that rustc accepts
 
-rustc issue [rust-lang/rust#160525](https://github.com/rust-lang/rust/issues/160525)
-("ConstantIndex and Index not flagged as potential aliases", `I-unsound`, open as of
-2026-12-04) is a borrow-checker soundness bug. In this example, rustc does not see that the
-moved place `arr[0]` (a `ConstantIndex`) can be the same element as the later runtime index
-`arr[0][i]`. It therefore accepts this code, which reads a freed `Box`:
+rustc issue [rust-lang/rust#160525](https://github.com/rust-lang/rust/issues/160525) ("ConstantIndex and Index not flagged as potential aliases", `I-unsound`, open as of 2026-12-04) is a borrow-checker soundness bug. rustc accepts the following function, which reads a freed `Box`:
 
 ```rust
-let mut arr = [[Box::new(value)]];
-let alias = &mut arr[0][{ let [row] = arr; drop(row); 0 }];
-**alias
+pub fn borrowck_soundness_bug(value: i32) -> i32 {
+    let mut arr = [[Box::new(value)]];
+    let alias = &mut arr[0][{
+        let [row] = arr;
+        drop(row);
+        0
+    }];
+    **alias
+}
 ```
+
+The function is safe Rust: it has no `unsafe` block and is not an `unsafe fn`. (The `#[unsafe(no_mangle)]` attribute in [src/main.rs](src/main.rs) is required by edition 2024 for `no_mangle` itself and does not make the body unsafe.) Safe code must not cause undefined behavior, so rustc should reject this function.
+
+The index block moves `arr` into `row` and drops it, which frees the box. Then `**alias` reads through the freed box. With a constant index, rustc reports the error:
+
+```rust
+let [row] = arr;
+drop(row);
+let alias = &mut arr[0][0]; // error[E0382]: use of partially moved value: `arr`
+```
+
+With the runtime index `{ ...; 0 }`, the borrow checker does not see that the moved place `arr[0]` (a `ConstantIndex`) can be the same element as `arr[0][i]` (an `Index`), so it accepts the code.
 
 The pinned nightly (`nightly-2026-09-17`) compiles it to:
 
@@ -20,8 +34,9 @@ call  ...dealloc      # drop(row)
 lw    a0, 0(s1)       # **alias: reads the freed allocation
 ```
 
-NoCompiler does not trust rustc's borrow checker. It checks the linked machine code, so it
-rejects the read:
+## NoCompiler rejects it
+
+NoCompiler does not trust rustc's borrow checker. It checks the linked machine code, so it rejects the read:
 
 ```sh
 nocompiler compile \
@@ -37,11 +52,40 @@ borrowck_control: checked (5 queries, ...)
 borrowck_soundness_bug: REJECTED .../annotated.s:193: [mem-bounds] no capability provably covers the 4-byte access at q2
 ```
 
-The exit code is 1. The `dealloc` call consumes the heap capability for the box, so no
-capability covers the following `lw`. `borrowck_control` has the same shape but borrows
-`&arr` instead of moving it. The box is still live, so the function is checked. This shows
-that the rejection is caused by the use after free, not by an unsupported feature.
+The `dealloc` call consumes the heap capability for the box, so no capability covers the following `lw`.
 
-The issue's original version calls `println!` and needs `std`. This fixture is the same code
-as a `no_std` function for the RV64 Rust frontend, with the probe allocator from
-[`global_alloc_probe`](../global_alloc_probe).
+`borrowck_control` is a control case. It has the same shape but borrows the array instead of moving it, so the box is still live:
+
+```rust
+pub fn borrowck_control(value: i32) -> i32 {
+    let mut arr = [[Box::new(value)]];
+    let alias = &mut arr[0][{
+        let [row] = &arr;
+        let _ = row;
+        0
+    }];
+    **alias
+}
+```
+
+This function is checked, which shows that the rejection is caused by the use after free, not by an unsupported feature.
+
+## With `--prove`
+
+Add `--prove` to the command above to also request a Lean kernel proof (this needs the Lean project built, see [../../README.md](../../README.md)):
+
+```
+borrowck_control: checked (5 queries, ...)
+borrowck_soundness_bug: REJECTED .../annotated.s:193: [mem-bounds] no capability provably covers the 4-byte access at q2
+prove: prog_meets_rel (axioms: propext, Classical.choice, Quot.sound)
+```
+
+`borrowck_soundness_bug` is still rejected by the type check, so no proof is generated for it.
+
+For `borrowck_control`, `report.json` gives the status `proved_assuming`. The generated `Proof.lean` checks the machine words of the linked `.text` with `decide +kernel` (`chk_borrowck_control`) and derives `prog_meets_rel`. The proof uses only the standard axioms `propext`, `Classical.choice` and `Quot.sound`, and has no `sorry`.
+
+The status is `proved_assuming` rather than `proved` because the theorem assumes the contracts of the external callees (the hypothesis `hE`): `__rust_no_alloc_shim_is_unstable_v2`, `ProbeAllocator::alloc`, `ProbeAllocator::dealloc`, and `handle_alloc_error` (treated as `noreturn`). The allocator itself is not proved. This is the expected result for code that uses `Box` (see [docs/typed/frontend.md](../../../../docs/typed/frontend.md#rust)).
+
+In short: rustc accepts both functions. NoCompiler rejects the one with the use after free, and proves memory safety of the machine code of the other in Lean, under the allocator contracts.
+
+The issue's original version calls `println!` and needs `std`. This fixture is the same code as a `no_std` function for the RV64 Rust frontend, with the probe allocator from [`global_alloc_probe`](../global_alloc_probe).
