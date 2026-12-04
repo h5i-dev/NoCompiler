@@ -1,0 +1,51 @@
+import NoCompiler.Deployment.Linux
+import NoCompiler.Deployment.RV64
+
+namespace NoCompiler.Deployment.LinuxRV64
+
+def machine : Nat := 243
+
+/-- Page geometry for the supported 4 KiB, 48-bit native target profile. -/
+def pageRules : PageRules := linux4K
+
+structure Choice extends Linux.Layout where
+  registers : Reg → Word
+
+def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : State :=
+  { regs := State.upd choice.registers Reg.sp choice.sp
+    pc := elf.entry
+    mem := Linux.memory elf input choice.toLayout
+    trace := []
+    exit := none }
+
+def target (elf : Elf) : Target Linux.Input Choice State :=
+  ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal elf a w.toLayout, initial elf⟩
+
+theorem initial_sp (elf : Elf) (input : Linux.Input) (choice : Choice) :
+    (initial elf input choice).reg Reg.sp = choice.sp := rfl
+
+theorem stack_ra_arbitrary (elf : Elf) (input : Linux.Input) (choice : Choice) :
+    (initial elf input choice).reg Reg.ra = choice.registers Reg.ra := rfl
+
+def pages (elf : Elf) (w : Choice) : RV64.Pages :=
+  ⟨fun a => Linux.pageRead elf w.toLayout a = true,
+   fun a => Linux.pageWrite elf w.toLayout a = true,
+   fun a => Linux.pageExec elf w.toLayout a = true,
+   fun a write exec => by simp [Linux.pageWrite,exec] at write⟩
+
+theorem ready {elf : Elf} {c : Code} {D : Dom} {grant : Linux.Input → State → Perm}
+    (parsed : elf.ParsedFor pageRules machine) (ok : codeCheck elf c = true)
+    (fits : ∀ a w, Linux.Legal elf a w.toLayout →
+      Linux.GrantFits elf w.toLayout (grant a (initial elf a w))) :
+    elf.ParsedFor pageRules machine ∧ RV64.Ready (target elf) c D (fun _ => pages elf) grant := by
+  refine ⟨parsed, ?_⟩
+  refine ⟨codeCheck_aligned ok,?_,?_,fun a w h => ⟨fun _ rd => (fits a w h.2).pageReadable rd,
+    fun _ wr => (fits a w h.2).pageWritable wr⟩⟩
+  · intro a w _
+    exact codeCheck_loaded ok (Linux.initialBacking a w.toLayout)
+  · intro a w _ addr inCode
+    have good := codeCheck_exec ok inCode
+    simp only [Elf.execByte,Bool.and_eq_true] at good
+    simp [pages, Linux.pageExec, good.1]
+
+end NoCompiler.Deployment.LinuxRV64
