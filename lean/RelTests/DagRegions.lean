@@ -168,6 +168,21 @@ example {l r : Arm64.State}
     entryL entryR preL preR (A64.Rel.Dag.checkEntryValues_sound inputs) rfl left right
   exact equivalent.2.2.1 3 (List.mem_append_left _ (by decide))
 
+private def armReadL : Code := ⟨0x1000, #[0xf9400020, 0xd65f03c0]⟩
+private def armReadR : Code := ⟨0x2000, #[0xf9400020, 0x91000000, 0xd65f03c0]⟩
+private def armReadCert : A64.Rel.Dag.DAGCert := { outs := [0], zone := 0, regions := [], fuel := 6 }
+
+private def armReadCheck (windows : Rel.RegionPair.ReadWindows) : Bool :=
+  let hints := A64.Rel.Dag.hintsOf armReadL (readDom armReadL) armReadL.base
+    armReadR (readDom armReadR) armReadR.base armReadCert
+  A64.Rel.Dag.dagCheckARegions armReadL (readDom armReadL) armReadL.base
+    armReadR (readDom armReadR) armReadR.base { armReadCert with hints } [] windows
+
+#guard armReadCheck [(1, 8)] = true
+#guard armReadCheck [(1, 7)] = false
+#guard armReadCheck [(0, 8)] = false
+#guard armReadCheck [] = false
+
 private def pairedLoadPath (offset offsetR limit : Word) : Option Rel.Path :=
   let left := Rel.Tm.var 10
   let right := Rel.Tm.var 11

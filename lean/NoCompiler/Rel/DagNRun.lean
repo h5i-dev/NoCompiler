@@ -465,7 +465,7 @@ theorem dagN_sound_independentMemory
 
 /-- Readable input windows identified by an entry register and length.
 The two executions bind the register to their respective base addresses. -/
-abbrev ReadWindows := List (Nat × Nat)
+abbrev ReadWindows := RegionPair.ReadWindows
 
 def WindowsAgree (windows : ReadWindows) (s t : State) : Prop :=
   ∀ w ∈ windows, BytesAgree s.mem t.mem (regN s w.1) (regN t w.1) w.2
@@ -483,7 +483,7 @@ def atomAgrees (T : Tab) (scalarRegs : List Nat) (windows : ReadWindows) :
       match baseOf T addr with
       | none => false
       | some (base, offset) =>
-        windows.any fun w => w.1 == base && decide (offset.toNat + op.width ≤ w.2)
+        RegionPair.windowFits windows base offset op
     | some (a, _) => a.refs.all (atomAgrees T scalarRegs windows fuel)
 
 theorem atomAgrees_sound {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
@@ -506,15 +506,10 @@ theorem atomAgrees_sound {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
       split at h
       · cases h
       · rename_i base offset relative
-        simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-        obtain ⟨⟨reg, size⟩, member, rfl, fits⟩ := h
         rw [vals_spec s hw found, vals_spec t hw found]
         simp only [Atom.eval, baseOf_evalP s hw (Prefix.refl T) relative,
           baseOf_evalP t hw (Prefix.refl T) relative]
-        have same := memory (reg, size) member
-        have read := RegionPair.load_agrees same op fits
-        rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at read
-        exact read
+        exact RegionPair.windowFits_sound memory h
     · rename_i atom bound _ _ found
       rw [vals_spec s hw found, vals_spec t hw found]
       have refs := List.all_eq_true.mp h

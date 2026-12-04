@@ -380,25 +380,10 @@ theorem pairedReadWindow {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val}
     (selectedL : byteCapAt sigL pair.left = some bL) (selectedR : byteCapAt sigR pair.right = some bR)
     (paired : pair.Holds sigL sigR valL valR s.mem t.mem) (within : size ≤ (bL.region valL).size) :
     BytesAgree s.mem t.mem (regN s r.val) (regN t r.val) size := by
-  have base {v : Val} {state : State} {b : BytesCap} (h : HasInt v (state.reg r) b.base) :
-      regN state r.val = (b.region v).base := by
-    have value : BitVec.ofInt 64 (b.base.eval v) = state.reg r := by
-      unfold HasInt at h
-      apply BitVec.eq_of_toNat_eq
-      rw [BitVec.toNat_ofInt]
-      have := (state.reg r).isLt
-      omega
-    have reg : regN state r.val = state.reg r := by
-      unfold regN
-      simp [r.isLt]
-    exact reg.trans value.symm
-  rw [base (b := bL) (inputL _ regL), base (b := bR) (inputR _ regR)]
-  obtain ⟨a, b, left, right, _, same⟩ := paired
-  rw [selectedL] at left
-  rw [selectedR] at right
-  cases left
-  cases right
-  intro i hi
-  exact same i (Nat.lt_of_lt_of_le hi within)
+  have reg (state : State) : regN state r.val = state.reg r := by
+    unfold regN
+    simp [r.isLt]
+  rw [reg s, reg t]
+  exact RegionPair.readWindow selectedL selectedR (inputL _ regL) (inputR _ regR) paired within
 
 end NoCompiler.Rel.DagSig

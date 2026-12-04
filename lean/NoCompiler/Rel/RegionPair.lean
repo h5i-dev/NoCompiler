@@ -143,12 +143,53 @@ theorem Prefix.store_extend {pair : RegionPair} {sigL sigR : Sig} {valL valR : V
   cases hR
   exact ⟨bL, bR, left, right, fitsL, fitsR, same.writeLE_extend value width addressable⟩
 
+/-- A window can be expressed using the actual pointer words from each
+side's typed entry contract. This step is shared by both ISAs. -/
+theorem readWindow {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val}
+    {mL mR : Mem} {bL bR : BytesCap} {baseL baseR : Word} {size : Nat}
+    (left : byteCapAt sigL pair.left = some bL) (right : byteCapAt sigR pair.right = some bR)
+    (ptrL : HasInt valL baseL bL.base) (ptrR : HasInt valR baseR bR.base)
+    (related : pair.Holds sigL sigR valL valR mL mR) (within : size ≤ (bL.region valL).size) :
+    BytesAgree mL mR baseL baseR size := by
+  have address {v : Val} {w : Word} {b : BytesCap} (h : HasInt v w b.base) : (b.region v).base = w := by
+    unfold HasInt at h
+    apply BitVec.eq_of_toNat_eq
+    change (BitVec.ofInt 64 (b.base.eval v)).toNat = w.toNat
+    rw [BitVec.toNat_ofInt]
+    have := w.isLt
+    omega
+  obtain ⟨a, b, selL, selR, _, same⟩ := related
+  rw [left] at selL
+  rw [right] at selR
+  cases selL
+  cases selR
+  rw [← address (b := bL) ptrL, ← address (b := bR) ptrR]
+  intro i hi
+  exact same i (Nat.lt_of_lt_of_le hi within)
+
 theorem load_agrees {memL memR : Mem} {baseL baseR : Word} {size offset : Nat}
     (bytes : BytesAgree memL memR baseL baseR size) (op : LdOp) (fits : offset + op.width ≤ size) :
     loadVal op memL (baseL + BitVec.ofNat 64 offset) =
       loadVal op memR (baseR + BitVec.ofNat 64 offset) := by
   have reads := bytes.readLE_at fits
   cases op <;> simp_all [loadVal, read8, read16, read32, read64, LdOp.width]
+
+/-- Readable input windows keyed by the entry register that holds each base. -/
+abbrev ReadWindows := List (Nat × Nat)
+
+def windowFits (windows : ReadWindows) (base : Nat) (offset : Word) (op : LdOp) : Bool :=
+  windows.any fun w => w.1 == base && decide (offset.toNat + op.width ≤ w.2)
+
+theorem windowFits_sound {windows : ReadWindows} {mL mR : Mem} {rL rR : Nat → Word}
+    {base : Nat} {offset : Word} {op : LdOp}
+    (memory : ∀ w ∈ windows, BytesAgree mL mR (rL w.1) (rR w.1) w.2)
+    (fits : windowFits windows base offset op = true) :
+    loadVal op mL (rL base + offset) = loadVal op mR (rR base + offset) := by
+  simp only [windowFits, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at fits
+  obtain ⟨⟨reg, size⟩, member, rfl, inside⟩ := fits
+  have read := load_agrees (memory (reg, size) member) op inside
+  rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at read
+  exact read
 
 /-- The same symbolic offset fits each concrete range. The two base
 addresses occur only in their own side's coverage judgment. -/
