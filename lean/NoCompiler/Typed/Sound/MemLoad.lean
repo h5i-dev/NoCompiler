@@ -116,12 +116,12 @@ theorem byteAt_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T 
   · cases hct
 
 /-- `constLE` reads the bytes at the address. -/
-theorem constLE_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F) :
-    ∀ (n : Nat) {a : IExpr} {v : Nat} (A : Word), Fn.constLE S a n = some v →
-      (A.toNat : Int) = a.eval ι → A.toNat + n ≤ 2 ^ 64 → readLE s.mem A n = v
-  | 0, a, v, A, h, _, _ => by
-    simp only [Fn.constLE, Option.some.injEq] at h; subst h; rfl
-  | n + 1, a, v, A, h, hA, hfit => by
+theorem constLE_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F)
+    (n : Nat) {a : IExpr} {v : Nat} (A : Word) (h : Fn.constLE S a n = some v)
+    (hA : (A.toNat : Int) = a.eval ι) (hfit : A.toNat + n ≤ 2 ^ 64) : readLE s.mem A n = v := by
+  induction n generalizing a v A with
+  | zero => simp only [Fn.constLE, Option.some.injEq] at h; subst h; rfl
+  | succ n ihn =>
     unfold Fn.constLE at h
     split at h
     · rename_i t ht
@@ -139,16 +139,22 @@ theorem constLE_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T
               have := congrArg (Lin.eval ι) hc
               rw [IExpr.eval_toLin] at this
               simpa [Lin.eval, Lin.evalT] using this
-            have hA1 : ((A + 1).toNat : Int) = (a.add (.lit 1)).eval ι := by
-              rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-              simp only [IExpr.eval_add, IExpr.eval_lit]
-              rw [Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 64), Nat.mod_eq_of_lt (by omega)]
-              omega
-            have hfit1 : (A + 1).toNat + n ≤ 2 ^ 64 := by
-              rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 64),
-                Nat.mod_eq_of_lt (by omega)]
-              omega
-            have ih := constLE_sound hI n (A + 1) hr hA1 hfit1
+            have ih : readLE s.mem (A + 1) n = r := by
+              cases n with
+              | zero => simp only [Fn.constLE, Option.some.injEq] at hr; subst hr; rfl
+              | succ k =>
+                have hfA : A.toNat + 1 < 2 ^ 64 := by omega
+                have hA1 : ((A + 1).toNat : Int) = (a.add (.lit 1)).eval ι := by
+                  have h1 : (1 : Word).toNat = 1 := rfl
+                  rw [BitVec.toNat_add, h1]
+                  simp only [IExpr.eval_add, IExpr.eval_lit]
+                  rw [Nat.mod_eq_of_lt hfA]
+                  omega
+                have hfit1 : (A + 1).toNat + (k + 1) ≤ 2 ^ 64 := by
+                  have h1 : (1 : Word).toNat = 1 := rfl
+                  rw [BitVec.toNat_add, h1, Nat.mod_eq_of_lt hfA]
+                  omega
+                exact ihn (A + 1) hr hA1 hfit1
             simp only [readLE]
             rw [ih]
             unfold HasInt read8 at hbyte
@@ -177,15 +183,33 @@ theorem constLoad_hasInt (ι : Val) (op : LdOp) (m : Word → Byte) (A : Word) (
   case lb =>
     simp only [LdOp.width] at hlt hr
     have e := signed 8 (by decide) (by decide) (by simpa using hlt)
-    simpa [loadVal, hr, e, Fn.constExt, LdOp.width] using hasInt_signExtend (by decide) ι (BitVec.ofNat 8 v)
+    have h := hasInt_signExtend (by decide) ι (BitVec.ofNat 8 v)
+    rw [e] at h
+    simp only [loadVal, hr]
+    unfold HasInt at h ⊢
+    simp only [IExpr.eval_lit, Fn.constExt, LdOp.width] at h ⊢
+    simp only [Nat.reduceMul, Nat.reduceSub, Nat.reducePow] at h ⊢
+    by_cases hc : 128 ≤ v <;> simp only [hc, ↓reduceIte] at h ⊢ <;> omega
   case lh =>
     simp only [LdOp.width] at hlt hr
     have e := signed 16 (by decide) (by decide) (by simpa using hlt)
-    simpa [loadVal, hr, e, Fn.constExt, LdOp.width] using hasInt_signExtend (by decide) ι (BitVec.ofNat 16 v)
+    have h := hasInt_signExtend (by decide) ι (BitVec.ofNat 16 v)
+    rw [e] at h
+    simp only [loadVal, hr]
+    unfold HasInt at h ⊢
+    simp only [IExpr.eval_lit, Fn.constExt, LdOp.width] at h ⊢
+    simp only [Nat.reduceMul, Nat.reduceSub, Nat.reducePow] at h ⊢
+    by_cases hc : 32768 ≤ v <;> simp only [hc, ↓reduceIte] at h ⊢ <;> omega
   case lw =>
     simp only [LdOp.width] at hlt hr
     have e := signed 32 (by decide) (by decide) (by simpa using hlt)
-    simpa [loadVal, hr, e, Fn.constExt, LdOp.width] using hasInt_signExtend (by decide) ι (BitVec.ofNat 32 v)
+    have h := hasInt_signExtend (by decide) ι (BitVec.ofNat 32 v)
+    rw [e] at h
+    simp only [loadVal, hr]
+    unfold HasInt at h ⊢
+    simp only [IExpr.eval_lit, Fn.constExt, LdOp.width] at h ⊢
+    simp only [Nat.reduceMul, Nat.reduceSub, Nat.reducePow] at h ⊢
+    by_cases hc : 2147483648 ≤ v <;> simp only [hc, ↓reduceIte] at h ⊢ <;> omega
   case lhu | lwu =>
     simp only [LdOp.width] at hlt hr
     unfold HasInt
@@ -246,15 +270,10 @@ theorem Fn.load_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : S
           simpa [loadVal] using k3
       · simpa [loadVal] using byteAt_sound hI1 ht hAt
       · cases ht
-      · rename_i hop1 hop2
-        cases hv : Fn.constLE S1 a op.width with
-        | none => simp [hv] at ht
-        | some v =>
-          simp only [hv, Option.map_some, Option.some.injEq] at ht
-          subst ht
-          have hread := constLE_sound hI1 op.width (ea s rs off) hv hAt (by omega)
-          exact constLoad_hasInt ι1 op s.mem (ea s rs off) v
-            (fun h => by subst h; exact hop1 b rfl) (fun h => by subst h; exact hop2 b rfl) hread
+      · rename_i op' _ _ hlbu hld _
+        obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 ht
+        have hread := constLE_sound hI1 op'.width (ea s rs off) hv hAt (by omega)
+        exact constLoad_hasInt ι1 op' s.mem (ea s rs off) v hlbu hld hread
     · -- a fresh value; after `lbu` from a read-only capability, also a byte field
       simp only [Option.pure_def, Option.some.injEq] at hl; subst hl
       obtain ⟨g1, g2, g3⟩ := setFrom_fresh hprot S1 ι1 [ldInt op (loadVal op s.mem (ea s rs off))]
