@@ -115,4 +115,39 @@ example : armHints armRegions = [32, 32] := by decide +kernel
 example : armCheck armRegions = true := by decide +kernel
 example : armCheck [] = false := by decide +kernel
 
+private def armIndependentCert : A64.Rel.Dag.DAGCert :=
+  { armCert armRegions with hints := armHints armRegions }
+
+private def armEntry (memory : Arm64.Memory) : Arm64.State :=
+  let start : Arm64.State := { pc := 0x1000, mem := memory }
+  let dst := start.writeReg64 (.gpr 0) 0x3000
+  let src := dst.writeReg64 (.gpr 1) 0x4000
+  let value := src.writeReg64 (.gpr 2) 42
+  value.writeReg64 (.gpr 30) 0x2000
+
+private def armOther (address : Word) : Arm64.State :=
+  armEntry (Arm64.Memory.empty.write8 address 99)
+
+#guard A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+  armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x5000) = true
+
+#guard A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+  armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x4000) = false
+
+set_option maxRecDepth 16000 in
+example {l r : Arm64.State}
+    (accepted : A64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000 armIndependentCert = true)
+    (inputs : A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+      armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x5000) = true)
+    (entryL : A64.Rel.RelEntry D D (armEntry Arm64.Memory.empty))
+    (entryR : A64.Rel.RelEntry D D (armOther 0x5000))
+    (preL : A64.Rel.Dag.RegionsOk armRegions (armEntry Arm64.Memory.empty))
+    (preR : A64.Rel.Dag.RegionsOk armRegions (armOther 0x5000))
+    (left : A64.Rel.Run armL D (armEntry Arm64.Memory.empty) l)
+    (right : A64.Rel.Run armR D (armOther 0x5000) r) :
+    A64.reg l 3 = A64.reg r 3 := by
+  have equivalent := A64.Rel.Dag.dagA_sound_independentMemory accepted rfl rfl
+    entryL entryR preL preR (A64.Rel.Dag.checkEntryValues_sound inputs) rfl left right
+  exact equivalent.2.2.1 3 (List.mem_append_left _ (by decide))
+
 end RelTests.DagRegions
