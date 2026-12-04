@@ -1,367 +1,351 @@
 import RelTests.Armv7emCall
-import NoCompiler.Core.Equiv
+import RelTests.Armv7emLoop
+import NoCompiler.Armv7em.Rel.Main
+import NoCompiler.Armv7em.Sound.Main
 
-/-! Functional equivalence of the two compilations of `init_pair` in the linked Cortex-M4 and
-Cortex-M7 ELFs (`fixtures/armv7em`, SHA256SUMS), through the shared `Core.Equiv` interface.
+/-!
+Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
+(`fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
+(`Armv7em.Rel.check` + `Armv7em.Rel.check_sound`), combined with unary typed safety/termination
+(`Armv7em.Fn.check` + `Fn.check_sound`) via `Armv7em.Rel.equiv_of_meets` / `equiv_of_exec`.
 
-clang schedules the copy differently per CPU (both at 0x8000016, 26 bytes):
+No fixture-specific instruction replay and no manual functional reference proof appear anywhere
+in this file.
 
-* Cortex-M4: `movw r0,#0; movt r0,#0x2000; movw r1,#8; ldrd r2,r0,[r0]; movt r1,#0x2000;
-  strd r2,r0,[r1]; bx lr` — both words loaded before either is stored;
-* Cortex-M7: `movw r0,#0; movw r1,#8; movt r0,#0x2000; movt r1,#0x2000; ldr r2,[r0];
-  str r2,[r1]; ldr r0,[r0,#4]; str r0,[r1,#4]; bx lr` — the second load follows the first store
-  (correct because `buf_src` and `buf_dst` do not overlap; this is proved, not assumed).
+Certified real ELF function pairs (Cortex-M4 vs Cortex-M7):
+1. `init_pair` (0x8000016, 26 bytes on both):
+   - M4: `movw r0,#0; movt r0,#0x2000; movw r1,#8; ldrd r2,r0,[r0]; movt r1,#0x2000;
+          strd r2,r0,[r1]; bx lr`
+   - M7: `movw r0,#0; movw r1,#8; movt r0,#0x2000; movt r1,#0x2000;
+          ldr r2,[r0]; str r2,[r1]; ldr r0,[r0,#4]; str r0,[r1,#4]; bx lr`
+   The checker automatically discharges the non-aliasing store-to-load bypass between
+   `buf_dst = 0x20000008` and `buf_src + 4 = 0x20000004` and proves equal `r0..r2`, all
+   AAPCS32 callee-saved registers, all memory bytes, `pc`, `halted`, and `itState = 0#8`.
+   Total equivalence is proved under `loans = ⟨[⟨src, 8⟩], [⟨dst, 8⟩]⟩` and any `P` with
+   `loans.le P`.
+2. `sum_words` (M4 0x800004c 24B with loop-head `nop` vs M7 0x800004c 22B without `nop`):
+   mixed-width `cbz`, `nop`, pre-indexed `ldr r3, [r2, #4]!`, `subs`, `bne`, and a loop cut.
+3. `fill_words` (M4 0x8000064 18B vs M7 0x8000062 18B):
+   `cmp r1, #0; it eq; bxeq lr` (conditional return inside an IT block), pre-indexed
+   `str r2, [r0, #4]!`, `subs`, `bne`, and a loop cut.
 
-Proved: from the same entry state (pc 0x8000016, running, outside an IT block, `lr` a valid
-Thumb return outside the function) each run, under only the permissions to read the 8 source
-bytes and write the 8 destination bytes, terminates in exactly the same final state — registers
-`r0`–`r2`, flags, memory and pc all equal — and `Core.equiv_of_exec` gives total equivalence
-under any parent permission that covers those two regions. -/
+Rejected incorrect variants (proved `= false` by `decide +kernel`):
+- Overlapping destination (`movw r1, #4` on M7: `dst = 0x20000004` aliases `src + 4`).
+- Wrong stored word (`str r2, [r1, #4]` instead of `str r0, [r1, #4]` on M7).
+- Clobbered AAPCS32 callee-saved register (`ldr r4, [r0]` on M7).
+- Conditional return / IT fallthrough leaving the code domain (`it eq` before `bx lr` on M7).
+-/
 namespace RelTests.Armv7emEquiv
-open NoCompiler NoCompiler.Armv7em RelTests.Armv7emCall
+open NoCompiler NoCompiler.Armv7em NoCompiler.Armv7em.Rel RelTests.Armv7emCall
+open NoCompiler.Typed (Sig IExpr Constr)
 
-set_option maxRecDepth 8192
+/-! ## 1. `init_pair` (Cortex-M4 vs Cortex-M7 linked ELFs) -/
 
 def dom : Dom32 := [(0x8000016#32, 0x1a)]
 
-/-- First and second source word. -/
-def W1 (s : State) : Word32 := read32 s.mem src
-def W2 (s : State) : Word32 := read32 s.mem (src + 4#32)
+/-- Relational certificate for `init_pair`: compares `r0, r1, r2` (plus `r3, r12, lr`), all
+    AAPCS32 callee-saved registers (`r4..r11, sp`), and every memory byte (`zone = 0`). -/
+def initPairCert : NoCompiler.Rel.Cert where
+  outs := [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩,
+           ⟨3, by decide⟩, ⟨12, by decide⟩, ⟨14, by decide⟩]
+  zone := 0
 
-/-- The common final state. -/
-def finalRegs (s : State) (x : Reg4) : Word32 :=
-  if x = 0 then W2 s else if x = 1 then dst else if x = 2 then W1 s else s.regs x
+/-- Shared `Rel.Gen` certificate check on the actual linked Cortex-M4 and Cortex-M7 ELF bytes. -/
+theorem initPair_rel_ok :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      CortexM7Kernels.image dom 0x8000016#32
+      initPairCert = true := by
+  decide +kernel
 
-def final (s : State) (r : Addr32) : State :=
-  { s with regs := finalRegs s, mem := copied s.mem, pc := r }
+/-- Partial equivalence lifted directly from `Armv7em.Rel.check_sound`. -/
+theorem initPair_partialEquiv :
+    Armv7em.Rel.PartialEquiv Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      CortexM7Kernels.image dom 0x8000016#32
+      (Armv7em.Rel.Pre Profile.base initPairCert) (obsOf initPairCert) :=
+  Armv7em.Rel.check_sound initPair_rel_ok
 
-theorem readCopy (k n : Nat) (h : k + n ≤ 8) : loans.canRead (src + BitVec.ofNat 32 k) n :=
-  fun i hi => ⟨⟨src, 8⟩, by simp [loans], by
-    show ((src + BitVec.ofNat 32 k + BitVec.ofNat 32 i) - src).toNat < 8
-    rw [BitVec.add_assoc, BitVec.add_comm, BitVec.add_sub_cancel, ← BitVec.ofNat_add,
-      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega⟩
-theorem writeCopy (k n : Nat) (h : k + n ≤ 8) : loans.canWrite (dst + BitVec.ofNat 32 k) n :=
-  fun i hi => ⟨⟨dst, 8⟩, by simp [loans], by
-    show ((dst + BitVec.ofNat 32 k + BitVec.ofNat 32 i) - dst).toNat < 8
-    rw [BitVec.add_assoc, BitVec.add_comm, BitVec.add_sub_cancel, ← BitVec.ofNat_add,
-      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega⟩
+/-! ### Unary typed safety & termination for `init_pair` via `Armv7em.Fn.check` -/
 
-/-- `buf_dst` does not overlap `buf_src + 4`: the M7's second load sees the original word. -/
-theorem read_after_store (m : Addr32 → Byte) (v : Nat) :
-    read32 (writeLE m dst v 4) (src + 4#32) = read32 m (src + 4#32) := by
-  simp [read32, readLE, writeLE, src, dst]
+private def regVarInit : List (Reg4 × Typed.Var) :=
+  [(14, 0), (4, 1), (5, 2), (6, 3), (7, 4), (8, 5), (9, 6), (10, 7), (11, 8), (13, 9)]
 
-/-! ### Cortex-M4 -/
+private def keptInit : List (Reg4 × IExpr) := regVarInit.map fun (r, v) => (r, .var v)
 
-def m1 (s : State) : State := (s.setReg 0 0#32).setPc 0x800001a#32
-def m2 (s : State) : State := ((m1 s).setReg 0 src).setPc 0x800001e#32
-def m3 (s : State) : State := ((m2 s).setReg 1 8#32).setPc 0x8000022#32
-def m4 (s : State) : State := (((m3 s).setReg 2 (W1 s)).setReg 0 (W2 s)).setPc 0x8000026#32
-def m5 (s : State) : State := ((m4 s).setReg 1 dst).setPc 0x800002a#32
-def m6 (s : State) : State := ((m5 s).setMem (copied s.mem)).setPc 0x800002e#32
+private def constBorrow (addr : Int) (n : Int) (m : Typed.Mode) : Typed.Borrow :=
+  ⟨⟨.tt, .bytes ⟨.lit addr, .lit n, m, false, []⟩⟩, []⟩
 
-section
-variable {prof : Profile} (s : State) (it0 : s.itState = 0#8)
-include it0
+/-- Exact non-aliasing permission contract: read 8 bytes at `src = 0x20000000`, write 8 bytes
+    at `dst = 0x20000008`, 0 bytes of stack. -/
+def sigInitPair : Sig :=
+  { borrow := [constBorrow 0x20000000 8 .ro, constBorrow 0x20000008 8 .rw] }
 
-theorem a1 (pc : s.pc = 0x8000016#32) :
-    exec prof (.movImm 0 0#32 false false none 4) s = some (m1 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, m1, pc]
-theorem a2 : exec prof (.movt 0 0x2000#16) (m1 s) = some (m2 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, m2, m1, src]
-theorem a3 : exec prof (.movImm 1 8#32 false false none 4) (m2 s) = some (m3 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, m3, m2, m1]
-theorem a4 : exec prof (.ldrd 2 0 0 (.off 0)) (m3 s) = some (m4 s) := by
-  have z : (m3 s).itState = 0#8 := by simp [m3, m2, m1, it0]
-  have ea : (m3 s).reg 0 + BitVec.ofInt 32 0 = src := by simp +decide [m3, m2, m1]
-  have al : aligned32 src 4 := by unfold aligned32; rfl
-  have mem : (m3 s).mem = s.mem := by simp [m3, m2, m1]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalDualMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, m4, Instr.width, mem, W1, W2]
-  rfl
-theorem a5 : exec prof (.movt 1 0x2000#16) (m4 s) = some (m5 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, m5, m4, m3, m2, m1, dst]
-theorem a6 : exec prof (.strd 2 0 1 (.off 0)) (m5 s) = some (m6 s) := by
-  have z : (m5 s).itState = 0#8 := by simp [m5, m4, m3, m2, m1, it0]
-  have ea : (m5 s).reg 1 + BitVec.ofInt 32 0 = dst := by simp +decide [m5]
-  have al : aligned32 dst 4 := by unfold aligned32; rfl
-  have r2 : (m5 s).reg 2 = W1 s := by simp +decide [m5, m4]
-  have r0 : (m5 s).reg 0 = W2 s := by simp +decide [m5, m4]
-  have mem : (m5 s).mem = s.mem := by simp [m5, m4, m3, m2, m1]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalDualMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, m6, Instr.width, r2, r0, mem, copied,
-    W1, W2]
-  rfl
-end
+def fnInitPairM4 : Fn where
+  sig := sigInitPair
+  entry := 0x8000016#32
+  offsets := [0, 4, 8, 12, 16, 20, 24, 26]
+  regVar := regVarInit
+  fresh := 10
+  types :=
+    [(0, { regs := keptInit }),
+     (1, { regs := keptInit ++ [(0, .lit 0)] }),
+     (2, { regs := keptInit ++ [(0, .lit 0x20000000)] }),
+     (3, { regs := keptInit ++ [(0, .lit 0x20000000), (1, .lit 8)] }),
+     (4, { regs := keptInit ++ [(1, .lit 8)] }),
+     (5, { regs := keptInit ++ [(1, .lit 0x20000008)] }),
+     (6, { regs := keptInit })]
 
-/-! ### Cortex-M7 -/
+def fnInitPairM7 : Fn where
+  sig := sigInitPair
+  entry := 0x8000016#32
+  offsets := [0, 4, 8, 12, 16, 18, 20, 22, 24, 26]
+  regVar := regVarInit
+  fresh := 10
+  types :=
+    [(0, { regs := keptInit }),
+     (1, { regs := keptInit ++ [(0, .lit 0)] }),
+     (2, { regs := keptInit ++ [(0, .lit 0), (1, .lit 8)] }),
+     (3, { regs := keptInit ++ [(0, .lit 0x20000000), (1, .lit 8)] }),
+     (4, { regs := keptInit ++ [(0, .lit 0x20000000), (1, .lit 0x20000008)] }),
+     (5, { regs := keptInit ++ [(0, .lit 0x20000000), (1, .lit 0x20000008)] }),
+     (6, { regs := keptInit ++ [(0, .lit 0x20000000), (1, .lit 0x20000008)] }),
+     (7, { regs := keptInit ++ [(1, .lit 0x20000008)] }),
+     (8, { regs := keptInit })]
 
-def n1 (s : State) : State := (s.setReg 0 0#32).setPc 0x800001a#32
-def n2 (s : State) : State := ((n1 s).setReg 1 8#32).setPc 0x800001e#32
-def n3 (s : State) : State := ((n2 s).setReg 0 src).setPc 0x8000022#32
-def n4 (s : State) : State := ((n3 s).setReg 1 dst).setPc 0x8000026#32
-def n5 (s : State) : State := ((n4 s).setReg 2 (W1 s)).setPc 0x8000028#32
-def n6 (s : State) : State := ((n5 s).setMem (writeLE s.mem dst (W1 s).toNat 4)).setPc 0x800002a#32
-def n7 (s : State) : State := ((n6 s).setReg 0 (W2 s)).setPc 0x800002c#32
-def n8 (s : State) : State := ((n7 s).setMem (copied s.mem)).setPc 0x800002e#32
+theorem initPair_m4_ok : fnInitPairM4.check Profile.base CortexM4Kernels.image = true := by
+  decide +kernel
 
-section
-variable {prof : Profile} (s : State) (it0 : s.itState = 0#8)
-include it0
+theorem initPair_m7_ok : fnInitPairM7.check Profile.base CortexM7Kernels.image = true := by
+  decide +kernel
 
-theorem b1 (pc : s.pc = 0x8000016#32) :
-    exec prof (.movImm 0 0#32 false false none 4) s = some (n1 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, n1, pc]
-theorem b2 : exec prof (.movImm 1 8#32 false false none 4) (n1 s) = some (n2 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, n2, n1]
-theorem b3 : exec prof (.movt 0 0x2000#16) (n2 s) = some (n3 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, n3, n2, n1, src]
-theorem b4 : exec prof (.movt 1 0x2000#16) (n3 s) = some (n4 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
-    Instr.width, n4, n3, n2, n1, dst]
-theorem b5 : exec prof (.ldr .w false 2 0 (.off 0) 2) (n4 s) = some (n5 s) := by
-  have z : (n4 s).itState = 0#8 := by simp [n4, n3, n2, n1, it0]
-  have ea : (n4 s).reg 0 + BitVec.ofInt 32 0 = src := by simp +decide [n4, n3]
-  have al : aligned32 src 4 := by unfold aligned32; rfl
-  have mem : (n4 s).mem = s.mem := by simp [n4, n3, n2, n1]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalAddrMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, n5, Instr.width, mem, W1, loadMemVal,
-    MemWidth.bytes]
-  rfl
-theorem b6 : exec prof (.str .w 2 1 (.off 0) 2) (n5 s) = some (n6 s) := by
-  have z : (n5 s).itState = 0#8 := by simp [n5, n4, n3, n2, n1, it0]
-  have ea : (n5 s).reg 1 + BitVec.ofInt 32 0 = dst := by simp +decide [n5, n4]
-  have al : aligned32 dst 4 := by unfold aligned32; rfl
-  have r2 : (n5 s).reg 2 = W1 s := by simp +decide [n5]
-  have mem : (n5 s).mem = s.mem := by simp [n5, n4, n3, n2, n1]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalAddrMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, n6, Instr.width, r2, mem, MemWidth.bytes]
-  rfl
-theorem b7 : exec prof (.ldr .w false 0 0 (.off 4) 2) (n6 s) = some (n7 s) := by
-  have z : (n6 s).itState = 0#8 := by simp [n6, n5, n4, n3, n2, n1, it0]
-  have ea : (n6 s).reg 0 + BitVec.ofInt 32 4 = src + 4#32 := by simp +decide [n6, n5, n4, n3]
-  have al : aligned32 (src + 4#32) 4 := by unfold aligned32; rfl
-  have mem : (n6 s).mem = writeLE s.mem dst (W1 s).toNat 4 := by simp [n6]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalAddrMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, n7, Instr.width, mem, W2, loadMemVal,
-    MemWidth.bytes, read_after_store]
-  rfl
-theorem b8 : exec prof (.str .w 0 1 (.off 4) 2) (n7 s) = some (n8 s) := by
-  have z : (n7 s).itState = 0#8 := by simp [n7, n6, n5, n4, n3, n2, n1, it0]
-  have ea : (n7 s).reg 1 + BitVec.ofInt 32 4 = dst + 4#32 := by simp +decide [n7, n6, n5, n4]
-  have al : aligned32 (dst + 4#32) 4 := by unfold aligned32; rfl
-  have r0 : (n7 s).reg 0 = W2 s := by simp +decide [n7]
-  have mem : (n7 s).mem = writeLE s.mem dst (W1 s).toNat 4 := by simp [n7, n6]
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
-    evalAddrMode, ea]
-  simp +decide [al, State.advanceIT, State.inITBlock, z, n8, Instr.width, r0, mem, copied,
-    MemWidth.bytes, W1, W2]
-  rfl
-end
+theorem initPair_m4_meets (T : TokEnv32) :
+    Meets Profile.base CortexM4Kernels.image dom 0x8000016#32 T sigInitPair :=
+  Fn.check_sound fnInitPairM4 CortexM4Kernels.image T initPair_m4_ok
 
-/-! ### Both runs end in `final` -/
+theorem initPair_m7_meets (T : TokEnv32) :
+    Meets Profile.base CortexM7Kernels.image dom 0x8000016#32 T sigInitPair :=
+  Fn.check_sound fnInitPairM7 CortexM7Kernels.image T initPair_m7_ok
 
-theorem okRd {prof : Profile} {i : Instr} {t : State} {a : Addr32} {n : Nat}
-    (h : access prof i t = .rd a n) (hc : loans.canRead a n) : InstrOk prof loans i t := by
-  unfold InstrOk; rw [h]; exact hc
-theorem okWr {prof : Profile} {i : Instr} {t : State} {a : Addr32} {n : Nat}
-    (h : access prof i t = .wr a n) (hc : loans.canWrite a n) : InstrOk prof loans i t := by
-  unfold InstrOk; rw [h]; exact hc
+private def emptyTokEnv : TokEnv32 := fun _ =>
+  { inv := fun _ _ => True, local_ := fun _ _ _ _ h => h }
 
-theorem bxEnd {prof : Profile} (t : State) (r : Addr32) (z : t.itState = 0#8)
-    (ret : bxWritePC (t.reg 14) = some r) : exec prof (.bx 14) t = some (t.setPc r) := by
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature, ret]
-  simp [State.advanceIT, State.inITBlock, z, Instr.isBranch]
+private def emptyFp : TokFp32 := fun _ => []
 
-theorem outside {r : Addr32} (out : ¬ dom.mem r) (t : State) : ¬ InD dom (t.setPc r) :=
-  fun h => out h.1
+private theorem specPerm_le_loans (s : State) :
+    ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le loans := by
+  constructor
+  · intro x hx
+    rcases hx with ⟨r, hr, hmem⟩
+    simp only [Sig32.spec, Spec.perm, Sig32.readRegions, Sig32.writeRegions, sigInitPair,
+      constBorrow, List.mem_append, List.filterMap, List.mem_cons, List.not_mem_nil, or_false,
+      Spec.stackRegion] at hr
+    rcases hr with rfl | rfl | rfl
+    · exact ⟨⟨src, 8⟩, by simp [loans], by simpa [src] using hmem⟩
+    · exact ⟨⟨dst, 8⟩, by simp [loans], by simpa [dst] using hmem⟩
+    · simp [Region32.mem] at hmem
+  · intro x hx
+    rcases hx with ⟨r, hr, hmem⟩
+    simp only [Sig32.spec, Spec.perm, Sig32.writeRegions, sigInitPair, constBorrow,
+      List.mem_append, List.filterMap, List.mem_cons, List.not_mem_nil, or_false,
+      Spec.stackRegion] at hr
+    rcases hr with rfl | rfl
+    · exact ⟨⟨dst, 8⟩, by simp [loans], by simpa [dst] using hmem⟩
+    · simp [Region32.mem] at hmem
 
-theorem m6_end (s : State) (r : Addr32) : (m6 s).setPc r = final s r := by
-  simp only [m6, m5, m4, m3, m2, m1, final, State.setPc, State.setMem, State.setReg, RelTests.Armv7emCall.n0, RelTests.Armv7emCall.n1, RelTests.Armv7emCall.n2,
-    if_false]
-  congr 1
-  funext x
-  simp only [finalRegs]
-  by_cases h0 : x = 0 <;> by_cases h1 : x = 1 <;> by_cases h2 : x = 2 <;> simp_all
+private theorem initPair_protected (c : Code) (hc : c.base = 0x8000000#32)
+    (hlen : c.hws.size < 0x1000000) (s : State) :
+    Protected c ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s) := by
+  intro a ha hwr
+  have hle := (specPerm_le_loans s).2 a hwr
+  rcases hle with ⟨r, hr, hmem⟩
+  simp only [loans, List.mem_singleton] at hr; subst hr
+  simp only [Code.covers, hc] at ha
+  simp only [Region32.mem, dst] at hmem
+  have haLt := a.isLt
+  simp [BitVec.toNat_sub] at ha hmem
+  omega
 
-theorem n8_end (s : State) (r : Addr32) : (n8 s).setPc r = final s r := by
-  simp only [n8, n7, n6, n5, n4, n3, n2, n1, final, State.setPc, State.setMem, State.setReg,
-    RelTests.Armv7emCall.n0, RelTests.Armv7emCall.n1, RelTests.Armv7emCall.n2, if_false]
-  congr 1
-  funext x
-  simp only [finalRegs]
-  by_cases h0 : x = 0 <;> by_cases h1 : x = 1 <;> by_cases h2 : x = 2 <;> simp_all
+/-- **Total equivalence of `init_pair` (Cortex-M4 vs Cortex-M7 linked ELFs)** under any parent
+    permission `P` covering `loans = ⟨[⟨src, 8⟩], [⟨dst, 8⟩]⟩`.
+    Both runs terminate safely under `P` and agree on `pc`, `halted = false`, `itState = 0#8`,
+    `r0..r3`, `r12`, `lr`, all AAPCS32 callee-saved registers (`r4..r11, sp`), and every memory
+    byte (`zone = 0`). -/
+theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : State)
+    (he : Entry dom 0x8000016#32 s) :
+    (∃ sL sR, Core.Run (Step Profile.base CortexM4Kernels.image P) (InD dom) s sL ∧
+      Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR) ∧
+    (∀ sL sR, Core.Run (Step Profile.base CortexM4Kernels.image P) (InD dom) s sL →
+      Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR →
+      (obsOf initPairCert).Eq s sL sR) := by
+  have hpre : (Sig32.spec sigInitPair emptyTokEnv).pre (fun _ => 0, emptyFp) s := by
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · simp [sigInitPair]
+    · simp [sigInitPair, Constr.holds, Constr.eval]
+    · intro b hb
+      simp only [sigInitPair, constBorrow, List.mem_cons, List.not_mem_nil, or_false] at hb
+      rcases hb with rfl | rfl <;>
+        exact ⟨trivial, by decide, by decide, by simp [IExpr.eval]⟩
+    · intro _ _ _; trivial
+    · simp [sigInitPair, constBorrow, Region32.disjoint, Region32.mem, IExpr.eval]
+      intro x hx1 hx2
+      have := x.isLt
+      simp [BitVec.toNat_sub] at hx1 hx2
+      omega
+  have hprotL := initPair_protected CortexM4Kernels.image rfl (by decide) s
+  have hprotR := initPair_protected CortexM7Kernels.image rfl (by decide) s
+  have hpeL : ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le P :=
+    ⟨fun x hx => le.1 x ((specPerm_le_loans s).1 x hx),
+     fun x hx => le.2 x ((specPerm_le_loans s).2 x hx)⟩
+  have xL : Exec Profile.base CortexM4Kernels.image P dom
+      ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
+    Core.Reach.mono (fun _ _ h => Step.mono hpeL h)
+      (initPair_m4_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotL)
+  have xR : Exec Profile.base CortexM7Kernels.image P dom
+      ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
+    Core.Reach.mono (fun _ _ h => Step.mono hpeL h)
+      (initPair_m7_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotR)
+  have hsetPc : s.setPc 0x8000016#32 = s := by
+    cases s with | mk regs pc fN fZ fC fV fQ it mem halted =>
+      simp only [State.setPc]; congr; exact he.pc.symm
+  have hrelPre : Armv7em.Rel.Pre Profile.base initPairCert s := by
+    simp [Armv7em.Rel.Pre, Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
+  have htot := Armv7em.Rel.equiv_of_exec initPair_partialEquiv s xL
+    (by simpa [hsetPc] using xR) he.pc
+    ⟨he.live, he.itClear, he.lrThumb, he.lrNotExc, he.retOutside, he.retOutside, Nat.zero_le _⟩
+    hrelPre
+  have hPtop : P.le Perm32.top := ⟨fun x _ => Perm32.top_readable x, fun x _ => Perm32.top_writable x⟩
+  refine ⟨?_, ?_⟩
+  · obtain ⟨sL, hrunL, _⟩ := Core.Exec.run xL
+    obtain ⟨sR, hrunR, _⟩ := Core.Exec.run xR
+    exact ⟨sL, sR, hrunL, hrunR⟩
+  · intro sL sR hL hR
+    have hLtop : Run Profile.base CortexM4Kernels.image dom s sL :=
+      Core.Run.mono (fun _ _ h => Step.mono hPtop h) hL
+    have hRtop : Run Profile.base CortexM7Kernels.image dom (s.setPc 0x8000016#32) sR := by
+      rw [hsetPc]; exact Core.Run.mono (fun _ _ h => Step.mono hPtop h) hR
+    exact htot.2.2.2 sL sR hLtop hRtop
 
-theorem m3_ea (s : State) : (m3 s).reg 0 + BitVec.ofInt 32 0 = src := by
-  simp +decide [m3, m2, m1]
-theorem m5_ea (s : State) : (m5 s).reg 1 + BitVec.ofInt 32 0 = dst := by simp +decide [m5]
+/-! ## 2. Real ELF loop kernels (`sum_words` and `fill_words`, M4 vs M7) -/
 
-/-- The entry assumptions shared by both sides. -/
-structure Pre (s : State) (r : Addr32) : Prop where
-  pc : s.pc = 0x8000016#32
-  live : s.halted = false
-  it0 : s.itState = 0#8
-  ret : bxWritePC (s.reg Reg4.lr) = some r
-  out : ¬ dom.mem r
+private def keptCutRegs : List (NoCompiler.Reg × NoCompiler.Rel.Tm) :=
+  Armv7em.Rel.keepRegs.map (fun r => (r, .var r.val)) ++ [(⟨14, by decide⟩, .var 14)]
 
-section
-open CortexM4Kernels in
-theorem m4Run {prof : Profile} {s : State} {r : Addr32} (h : Pre s r) :
-    Exec prof image loans dom (· = final s r) s := by
-  obtain ⟨pc, live, it0, ret, out⟩ := h
-  have d7 : decodeRaw raw_7 = some (.movImm 0 0#32 false false none 4) := by decide +kernel
-  have d8 : decodeRaw raw_8 = some (.movt 0 0x2000#16) := by decide +kernel
-  have d9 : decodeRaw raw_9 = some (.movImm 1 8#32 false false none 4) := by decide +kernel
-  have d10 : decodeRaw raw_10 = some (.ldrd 2 0 0 (.off 0)) := by decide +kernel
-  have d11 : decodeRaw raw_11 = some (.movt 1 0x2000#16) := by decide +kernel
-  have d12 : decodeRaw raw_12 = some (.strd 2 0 1 (.off 0)) := by decide +kernel
-  have d13 : decodeRaw raw_13 = some (.bx 14) := by decide +kernel
-  have z1 : (m1 s).itState = 0#8 := by simp [m1, it0]
-  have z2 : (m2 s).itState = 0#8 := by simp [m2, m1, it0]
-  have z3 : (m3 s).itState = 0#8 := by simp [m3, m2, m1, it0]
-  have z4 : (m4 s).itState = 0#8 := by simp [m4, m3, m2, m1, it0]
-  have z5 : (m5 s).itState = 0#8 := by simp [m5, m4, m3, m2, m1, it0]
-  have z6 : (m6 s).itState = 0#8 := by simp [m6, m5, m4, m3, m2, m1, it0]
-  have l (t : State) (ht : t.halted = s.halted) : t.halted = false := ht.trans live
-  have acc10 : access prof (.ldrd 2 0 0 (.off 0)) (m3 s) = .rd src 8 := by
-    have ea : (m3 s).reg 0 + BitVec.ofInt 32 0 = src := m3_ea s
-    have ea0 : (m3 s).reg 0 = src := by simpa using m3_ea s
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z3, evalDualMode, ea0]
-  have acc12 : access prof (.strd 2 0 1 (.off 0)) (m5 s) = .wr dst 8 := by
-    have ea : (m5 s).reg 1 + BitVec.ofInt 32 0 = dst := m5_ea s
-    have ea0 : (m5 s).reg 1 = dst := by simpa using m5_ea s
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z5, evalDualMode, ea0]
-  have r14 : (m6 s).reg 14 = s.reg Reg4.lr := by simp +decide [m6, m5, m4, m3, m2, m1]; rfl
-  have hb := imageBinds
-  refine run (bound_7 hb) d7 pc (by decide) live (pureOk it0 rfl rfl) (a1 s it0 pc) <|
-    run (bound_8 hb) d8 rfl (by decide) (l _ (by simp [m1])) (pureOk z1 rfl rfl) (a2 s it0) <|
-    run (bound_9 hb) d9 rfl (by decide) (l _ (by simp [m2, m1])) (pureOk z2 rfl rfl) (a3 s it0) <|
-    run (bound_10 hb) d10 rfl (by decide) (l _ (by simp [m3, m2, m1]))
-      (okRd acc10 loans_read) (a4 s it0) <|
-    run (bound_11 hb) d11 rfl (by decide) (l _ (by simp [m4, m3, m2, m1])) (pureOk z4 rfl rfl)
-      (a5 s it0) <|
-    run (bound_12 hb) d12 rfl (by decide) (l _ (by simp [m5, m4, m3, m2, m1]))
-      (okWr acc12 loans_write) (a6 s it0) <|
-    run (bound_13 hb) d13 rfl (by decide) (l _ (by simp [m6, m5, m4, m3, m2, m1]))
-      (pureOk z6 rfl rfl) (bxEnd _ r z6 (r14 ▸ ret)) <|
-    .done ⟨outside out _, m6_end s r⟩
-end
+/-- `sum_words`: M4 (0x800004c, 24B with loop-head alignment `nop`) vs M7 (0x800004c, 22B). -/
+def sumDomM4 : Dom32 := [(0x800004c#32, 24)]
+def sumDomM7 : Dom32 := [(0x800004c#32, 22)]
 
-theorem n4_r0 (s : State) : (n4 s).reg 0 = src := by simp +decide [n4, n3]
-theorem n5_r1 (s : State) : (n5 s).reg 1 = dst := by simp +decide [n5, n4]
-theorem n6_r0 (s : State) : (n6 s).reg 0 = src := by simp +decide [n6, n5, n4, n3]
-theorem n7_r1 (s : State) : (n7 s).reg 1 = dst := by simp +decide [n7, n6, n5, n4]
+def sumWordsCert : NoCompiler.Rel.Cert where
+  outs := [⟨0, by decide⟩]
+  zone := 0
+  cuts := [{
+    pcL := 0x8000054#64
+    pcR := 0x8000052#64
+    vars := [32, 33, 34]
+    regsL := [(⟨0, by decide⟩, .var 32), (⟨1, by decide⟩, .var 33), (⟨2, by decide⟩, .var 34)] ++ keptCutRegs
+    regsR := [(⟨0, by decide⟩, .var 32), (⟨1, by decide⟩, .var 33), (⟨2, by decide⟩, .var 34)] ++ keptCutRegs
+  }]
 
-section
-open CortexM7Kernels in
-theorem m7Run {prof : Profile} {s : State} {r : Addr32} (h : Pre s r) :
-    Exec prof image loans dom (· = final s r) s := by
-  obtain ⟨pc, live, it0, ret, out⟩ := h
-  have d7 : decodeRaw raw_7 = some (.movImm 0 0#32 false false none 4) := by decide +kernel
-  have d8 : decodeRaw raw_8 = some (.movImm 1 8#32 false false none 4) := by decide +kernel
-  have d9 : decodeRaw raw_9 = some (.movt 0 0x2000#16) := by decide +kernel
-  have d10 : decodeRaw raw_10 = some (.movt 1 0x2000#16) := by decide +kernel
-  have d11 : decodeRaw raw_11 = some (.ldr .w false 2 0 (.off 0) 2) := by decide +kernel
-  have d12 : decodeRaw raw_12 = some (.str .w 2 1 (.off 0) 2) := by decide +kernel
-  have d13 : decodeRaw raw_13 = some (.ldr .w false 0 0 (.off 4) 2) := by decide +kernel
-  have d14 : decodeRaw raw_14 = some (.str .w 0 1 (.off 4) 2) := by decide +kernel
-  have d15 : decodeRaw raw_15 = some (.bx 14) := by decide +kernel
-  have z1 : (n1 s).itState = 0#8 := by simp [n1, it0]
-  have z2 : (n2 s).itState = 0#8 := by simp [n2, n1, it0]
-  have z3 : (n3 s).itState = 0#8 := by simp [n3, n2, n1, it0]
-  have z4 : (n4 s).itState = 0#8 := by simp [n4, n3, n2, n1, it0]
-  have z5 : (n5 s).itState = 0#8 := by simp [n5, n4, n3, n2, n1, it0]
-  have z6 : (n6 s).itState = 0#8 := by simp [n6, n5, n4, n3, n2, n1, it0]
-  have z7 : (n7 s).itState = 0#8 := by simp [n7, n6, n5, n4, n3, n2, n1, it0]
-  have z8 : (n8 s).itState = 0#8 := by simp [n8, n7, n6, n5, n4, n3, n2, n1, it0]
-  have l (t : State) (ht : t.halted = s.halted) : t.halted = false := ht.trans live
-  have acc11 : access prof (.ldr .w false 2 0 (.off 0) 2) (n4 s) = .rd src 4 := by
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z4, evalAddrMode,
-      n4_r0, MemWidth.bytes]
-  have acc12 : access prof (.str .w 2 1 (.off 0) 2) (n5 s) = .wr dst 4 := by
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z5, evalAddrMode,
-      n5_r1, MemWidth.bytes]
-  have acc13 : access prof (.ldr .w false 0 0 (.off 4) 2) (n6 s) = .rd (src + 4#32) 4 := by
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z6, evalAddrMode,
-      n6_r0, MemWidth.bytes]
-  have acc14 : access prof (.str .w 0 1 (.off 4) 2) (n7 s) = .wr (dst + 4#32) 4 := by
-    simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z7, evalAddrMode,
-      n7_r1, MemWidth.bytes]
-  have r14 : (n8 s).reg 14 = s.reg Reg4.lr := by simp +decide [n8, n7, n6, n5, n4, n3, n2, n1]; rfl
-  have hb := imageBinds
-  refine run (bound_7 hb) d7 pc (by decide) live (pureOk it0 rfl rfl) (b1 s it0 pc) <|
-    run (bound_8 hb) d8 rfl (by decide) (l _ (by simp [n1])) (pureOk z1 rfl rfl) (b2 s it0) <|
-    run (bound_9 hb) d9 rfl (by decide) (l _ (by simp [n2, n1])) (pureOk z2 rfl rfl) (b3 s it0) <|
-    run (bound_10 hb) d10 rfl (by decide) (l _ (by simp [n3, n2, n1])) (pureOk z3 rfl rfl)
-      (b4 s it0) <|
-    run (bound_11 hb) d11 rfl (by decide) (l _ (by simp [n4, n3, n2, n1]))
-      (okRd acc11 (by simpa using readCopy 0 4 (by omega))) (b5 s it0) <|
-    run (bound_12 hb) d12 rfl (by decide) (l _ (by simp [n5, n4, n3, n2, n1]))
-      (okWr acc12 (by simpa using writeCopy 0 4 (by omega))) (b6 s it0) <|
-    run (bound_13 hb) d13 rfl (by decide) (l _ (by simp [n6, n5, n4, n3, n2, n1]))
-      (okRd acc13 (readCopy 4 4 (by omega))) (b7 s it0) <|
-    run (bound_14 hb) d14 rfl (by decide) (l _ (by simp [n7, n6, n5, n4, n3, n2, n1]))
-      (okWr acc14 (writeCopy 4 4 (by omega))) (b8 s it0) <|
-    run (bound_15 hb) d15 rfl (by decide) (l _ (by simp [n8, n7, n6, n5, n4, n3, n2, n1]))
-      (pureOk z8 rfl rfl) (bxEnd _ r z8 (r14 ▸ ret)) <|
-    .done ⟨outside out _, n8_end s r⟩
-end
+theorem sumWords_rel_ok :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image sumDomM4 0x800004c#32
+      CortexM7Kernels.image sumDomM7 0x800004c#32
+      sumWordsCert = true := by
+  decide +kernel
 
-/-! ### Equivalence through `Core.Equiv` -/
+theorem sumWords_partialEquiv :
+    Armv7em.Rel.PartialEquiv Profile.base
+      CortexM4Kernels.image sumDomM4 0x800004c#32
+      CortexM7Kernels.image sumDomM7 0x800004c#32
+      (Armv7em.Rel.Pre Profile.base sumWordsCert) (obsOf sumWordsCert) :=
+  Armv7em.Rel.check_sound sumWords_rel_ok
 
-/-- Any parent permission covering the two buffers: both compilations end in the same state. -/
-theorem initPair_partialEquiv {prof : Profile} {P : Perm32} (r : Addr32) :
-    Core.PartialEquiv (Step prof CortexM4Kernels.image P) (InD dom)
-      (Step prof CortexM7Kernels.image P) (InD dom) id id (Pre · r) (fun _ sL sR => sL = sR) :=
-  fun s sL sR pre hL hR => by
-    have eL := Core.Exec.run_all (step := Step prof CortexM4Kernels.image P)
-      (step' := Step prof CortexM4Kernels.image loans) (inD := InD dom)
-      (fun _ _ _ h1 h2 => Step.restrict h1 h2) (m4Run (prof := prof) pre) sL hL
-    have eR := Core.Exec.run_all (step := Step prof CortexM7Kernels.image P)
-      (step' := Step prof CortexM7Kernels.image loans) (inD := InD dom)
-      (fun _ _ _ h1 h2 => Step.restrict h1 h2) (m7Run (prof := prof) pre) sR hR
-    exact eL.trans eR.symm
+/-- `fill_words`: M4 (0x8000064, 18B) vs M7 (0x8000062, 18B), exercising `cmp; it eq; bxeq lr`
+    (conditional return inside an IT block) and pre-indexed `str r2, [r0, #4]!`. -/
+def fillDomM4 : Dom32 := [(0x8000064#32, 18)]
+def fillDomM7 : Dom32 := [(0x8000062#32, 18)]
 
-/-- Total equivalence (`Core.equiv_of_exec`): under a parent permission covering the two
-    buffers, both runs exist, every run of either compilation ends in `final s r`, and every
-    pair of runs ends in the same state. -/
-theorem initPair_equiv {prof : Profile} {P : Perm32} (le : loans.le P) (s : State) (r : Addr32)
-    (pre : Pre s r) :
-    (∃ sL sR, Core.Run (Step prof CortexM4Kernels.image P) (InD dom) s sL ∧
-      Core.Run (Step prof CortexM7Kernels.image P) (InD dom) s sR) ∧
-    (∀ sL, Core.Run (Step prof CortexM4Kernels.image P) (InD dom) s sL → sL = final s r) ∧
-    (∀ sR, Core.Run (Step prof CortexM7Kernels.image P) (InD dom) s sR → sR = final s r) ∧
-    (∀ sL sR, Core.Run (Step prof CortexM4Kernels.image P) (InD dom) s sL →
-      Core.Run (Step prof CortexM7Kernels.image P) (InD dom) s sR → sL = sR) :=
-  Core.equiv_of_exec (stepL := Step prof CortexM4Kernels.image P)
-    (stepL' := Step prof CortexM4Kernels.image loans) (stepR := Step prof CortexM7Kernels.image P)
-    (stepR' := Step prof CortexM7Kernels.image loans) (inL := InD dom) (inR := InD dom)
-    (obs := fun _ sL sR => sL = sR) (pre := (Pre · r)) (enterL := id) (enterR := id) (QL := fun s v => v = final s r)
-    (QR := fun s v => v = final s r)
-    (fun _ _ h => Step.mono le h) (fun _ _ _ h1 h2 => Step.restrict h1 h2)
-    (fun _ _ h => Step.mono le h) (fun _ _ _ h1 h2 => Step.restrict h1 h2)
-    (initPair_partialEquiv (prof := prof) (P := P) r) s (m4Run pre) (m7Run pre) pre
+def fillWordsCert : NoCompiler.Rel.Cert where
+  outs := []
+  zone := 0
+  cuts := [{
+    pcL := 0x800006c#64
+    pcR := 0x800006a#64
+    vars := [32, 33]
+    regsL := [(⟨0, by decide⟩, .var 32), (⟨1, by decide⟩, .var 33), (⟨2, by decide⟩, .var 2)] ++ keptCutRegs
+    regsR := [(⟨0, by decide⟩, .var 32), (⟨1, by decide⟩, .var 33), (⟨2, by decide⟩, .var 2)] ++ keptCutRegs
+  }]
 
-/-! ### Negative: the observation is not trivial -/
+theorem fillWords_rel_ok :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image fillDomM4 0x8000064#32
+      CortexM7Kernels.image fillDomM7 0x8000062#32
+      fillWordsCert = true := by
+  decide +kernel
 
-/-- If the M7 order had loaded the second word *after* storing into an overlapping location,
-    the values would differ: a store to `src + 4` is visible to the second load. -/
-example : ∃ m : Addr32 → Byte, read32 (writeLE m (src + 4#32) 1 4) (src + 4#32) ≠
-    read32 m (src + 4#32) :=
-  ⟨fun _ => 0, by decide⟩
+theorem fillWords_partialEquiv :
+    Armv7em.Rel.PartialEquiv Profile.base
+      CortexM4Kernels.image fillDomM4 0x8000064#32
+      CortexM7Kernels.image fillDomM7 0x8000062#32
+      (Armv7em.Rel.Pre Profile.base fillWordsCert) (obsOf fillWordsCert) :=
+  Armv7em.Rel.check_sound fillWords_rel_ok
 
+/-! ## 3. Rejected incorrect variants (negative tests) -/
+
+private def patchHw (c : Code) (idx : Nat) (hw : Halfword) : Code :=
+  { c with hws := c.hws.set! idx hw }
+
+/-- Incorrect variant 1 (aliasing bug): M7 writes to `0x20000004` (`movw r1, #4` instead of `#8`),
+    overlapping `buf_src + 4`. The interleaved second load reads the overwritten word, breaking
+    equivalence with M4's `ldrd`/`strd`. Rejected by `Armv7em.Rel.check`. -/
+def m7AliasingDst : Code := patchHw CortexM7Kernels.image 14 0x0104#16
+
+theorem reject_aliasing_dst :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      m7AliasingDst dom 0x8000016#32
+      initPairCert = false := by
+  decide +kernel
+
+/-- Incorrect variant 2 (wrong stored word): M7 stores `r2` twice (`str r2, [r1, #4]` = `0x604a`
+    instead of `str r0, [r1, #4]` = `0x6048`). Rejected by `Armv7em.Rel.check`. -/
+def m7WrongStore : Code := patchHw CortexM7Kernels.image 22 0x604a#16
+
+theorem reject_wrong_store :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      m7WrongStore dom 0x8000016#32
+      initPairCert = false := by
+  decide +kernel
+
+/-- Incorrect variant 3 (AAPCS32 callee-saved clobber): M7 loads into `r4` (`0x6804`) instead of
+    `r2` (`0x6802`), clobbering a callee-saved register. Rejected by `Armv7em.Rel.check`. -/
+def m7ClobberR4 : Code := patchHw CortexM7Kernels.image 19 0x6804#16
+
+theorem reject_clobber_r4 :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      m7ClobberR4 dom 0x8000016#32
+      initPairCert = false := by
+  decide +kernel
+
+/-- Incorrect variant 4 (broken IT block / conditional return): replaces M7's final `str`
+    before `bx lr` with `it eq` (`0xbf08`), turning `bx lr` into conditional `bxeq lr` whose
+    false path falls out of `dom` without returning. Rejected by `Armv7em.Rel.check`. -/
+def m7BadIT : Code := patchHw CortexM7Kernels.image 22 0xbf08#16
+
+theorem reject_bad_it :
+    Armv7em.Rel.check Profile.base
+      CortexM4Kernels.image dom 0x8000016#32
+      m7BadIT dom 0x8000016#32
+      initPairCert = false := by
+  decide +kernel
+
+/-! ## 4. Axiom audit -/
+
+#print axioms initPair_partialEquiv
 #print axioms initPair_equiv
+#print axioms sumWords_partialEquiv
+#print axioms fillWords_partialEquiv
 
 end RelTests.Armv7emEquiv

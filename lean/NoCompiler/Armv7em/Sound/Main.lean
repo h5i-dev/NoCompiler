@@ -856,9 +856,43 @@ theorem stepExecuted_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D :
     have hbadB : (rd == Reg4.pc || rd == Reg4.sp) = false := by
       simp [beq_false_of_ne hbad.1, beq_false_of_ne hbad.2]
     simp only [hbadB, Bool.false_eq_true, ↓reduceIte] at hstep
-    exact hFreshFinish hbad.1 (imm16 ++ (s.reg rd).extractLsb' 0 16).isLt
-      (by simpa using hAccessExec) (by rw [hExec] <;> simp [hbadB]) (fun _ h1 => h1)
-      (Ty.writeFresh_noPc hnoPc hbad.1) (by simp [State.setReg, hbad.1]) rfl hstep
+    have hex' : exec prof (.movt rd imm16) s =
+        some (((s.setReg rd (imm16 ++ (s.reg rd).extractLsb' 0 16)).setPc
+          (s.pc + BitVec.ofNat 32 (Instr.movt rd imm16).width)).advanceIT) := by
+      rw [hExec] <;> simp [hbadB]
+    have hfresh := hFreshFinish hbad.1 (imm16 ++ (s.reg rd).extractLsb' 0 16).isLt
+      (by simpa using hAccessExec) hex' (fun _ h1 => h1)
+      (Ty.writeFresh_noPc hnoPc hbad.1) (by simp [State.setReg, hbad.1]) rfl
+    cases hreg : S.reg rd with
+    | none => simp only [hreg] at hstep; exact hfresh hstep
+    | some e =>
+      cases e with
+      | mk c ts =>
+        cases ts with
+        | nil =>
+          simp only [hreg] at hstep
+          by_cases hrange : 0 ≤ c ∧ c < 2 ^ 32
+          · simp only [hrange, ↓reduceIte] at hstep
+            have heval := h.regs (rd, ⟨c, []⟩) (lookup_mem hreg)
+            simp only [HasInt32, IExpr.eval, List.map_nil, List.sum_nil, Int.add_zero] at heval
+            have hlt := (s.reg rd).isLt
+            have hrdEq : s.reg rd = BitVec.ofNat 32 c.toNat := by
+              apply BitVec.eq_of_toNat_eq
+              simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show c.toNat < 2 ^ 32 by omega)]
+              omega
+            let res : Word32 := imm16 ++ (BitVec.ofNat 32 c.toNat).extractLsb' 0 16
+            have hresEq : imm16 ++ (s.reg rd).extractLsb' 0 16 = res := by rw [hrdEq]
+            rw [hresEq] at hex'
+            have h1 := h.setReg_expr hbad.1 (hasInt32_lit ι res)
+            have hitM : (s.setReg rd res).itState = s.itState := by simp [State.setReg, hbad.1]
+            exact finish_step_reach sf he hpre hk hd hi (hPureOk (by simpa using hAccessExec)) hpc hw hex'
+              (Ty.setReg_noPc hnoPc hbad.1)
+              (by unfold State.inITBlock at hitWf ⊢; rw [hitM]; exact hitWf)
+              h1
+              (by unfold State.inITBlock; rw [hitM]; simpa [State.inITBlock, Ty.setReg] using hitEq)
+              (fun _ _ => rfl) hstep
+          · simp only [hrange, ↓reduceIte] at hstep; exact hfresh hstep
+        | cons _ _ => simp only [hreg] at hstep; exact hfresh hstep
   | movReg rd rm sfF w =>
     unfold Fn.stepExecuted at hstep; dsimp only at hstep
     by_cases hrd : rd = Reg4.pc
@@ -3456,7 +3490,9 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
                 unfold InstrOk access
                 simp [hprof, hsIn, hch]
                 cases i <;> try simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
-                case movReg => split at hill <;> simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
+                case movReg =>
+                  split at hill <;> simp_all [itIllegal, State.lastInITBlock, Instr.isBranch]
+                  rw [if_neg (fun hc => hc.2 (hill hc.1))]; trivial
                 all_goals (rw [if_neg (fun hc => hc.2 (hill hc.1))]; trivial)
               have hpcNext : s.pc + BitVec.ofNat 32 i.width = f.pcOf (k + 1) := by
                 rw [hpc]; exact pcOf_step hw

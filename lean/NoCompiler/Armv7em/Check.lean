@@ -525,9 +525,15 @@ def stepExecuted (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
     else
       let S1 := S.setReg rd (.lit (Int.ofNat imm.toNat))
       goNext (setFlagsOpt S1 sf sup none)
-  | .movt rd _ =>
+  | .movt rd imm16 =>
     if rd == Reg4.pc || rd == Reg4.sp then false
-    else goNext (writeFresh S rd x0 (2 ^ 32))
+    else match S.reg rd with
+      | some ⟨c, []⟩ =>
+        if 0 ≤ c ∧ c < 2 ^ 32 then
+          let res : Word32 := imm16 ++ (BitVec.ofNat 32 c.toNat).extractLsb' 0 16
+          goNext (S.setReg rd (.lit (Int.ofNat res.toNat)))
+        else goNext (writeFresh S rd x0 (2 ^ 32))
+      | _ => goNext (writeFresh S rd x0 (2 ^ 32))
   | .movReg rd rm sf _ =>
     if rd == Reg4.pc then false
     else match S.reg rm with

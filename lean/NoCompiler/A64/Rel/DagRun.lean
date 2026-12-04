@@ -288,12 +288,12 @@ theorem dagA_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGCert}
             rw [avals_spec (eOf s) (mOf s) hw (hentry r hr)]; rfl
           · simp [entrySide] at hc
           · simp [Rel.entrySide, memOf, entrySide]
-        have repL := Rel.Gen.entrySide_rep (M := mach) 30 s eL hpc hent.live
+        have repL := Rel.Gen.entrySide_rep (M := mach) 30 s eL hpc hent.live trivial
         have hsetR : Rel.Gen.entryEnv (M := mach) (s.setPC eR) = Rel.Gen.entryEnv (M := mach) s := by
           have : Rel.Gen.regN (M := mach) (s.setPC eR) = Rel.Gen.regN (M := mach) s := by
             funext r; simp [Rel.Gen.regN, mach.setPc_reg]; rfl
           simp only [Rel.Gen.entryEnv, this]; rfl
-        have repR := Rel.Gen.entrySide_rep (M := mach) 30 (s.setPC eR) eR rfl hent.live
+        have repR := Rel.Gen.entrySide_rep (M := mach) 30 (s.setPC eR) eR rfl hent.live trivial
         rw [hsetR] at repR
         obtain ⟨fL1, fL2, fL3, fL4⟩ := hsL hWL h30 hal (by rw [hra]; exact hent.retL) nL s sL _ repL
           (hag s rfl eL) rfl hnL

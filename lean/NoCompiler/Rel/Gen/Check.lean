@@ -26,31 +26,66 @@ def isWT : Tm → Bool
   | .ite _ a b => isWT a && isWT b
   | t => t.isW
 
-/-- An instruction set's symbolic execution, as the checker uses it. -/
-structure Isa where
+/-- An instruction set's symbolic execution, as the checker uses it. Parameterized over the code
+    image type `Img` (e.g. fixed-width `Code` or mixed-width `Armv7em.Code`) and code domain type
+    `DomT` (`Dom` or `Dom32`), with PCs embedded into the shared 64-bit `Word` space. -/
+structure Isa (Img : Type := Code) (DomT : Type := Dom) where
+  /-- Membership of a (zero-extended) PC in a code domain. -/
+  inDom : DomT → Word → Bool
   /-- The instruction of the image at `pc` on a symbolic state, given the load simplifier under
       the current path (its value must be the load's). -/
-  sym : Code → (LdOp → Tm → Tm → Tm) → Word → Side → Res
+  sym : Img → (LdOp → Tm → Tm → Tm) → Word → Side → Res
   /-- The register holding the return address at the entry (`var ra`); a jump to it returns. -/
   ra : Nat
   /-- The stack pointer (`var sp` at the entry): the stack zone lies below it. -/
   sp : Nat
+  /-- Extra per-ISA well-formedness check at cuts and returns (e.g. `itState = 0` on Thumb-2). -/
+  cutOk : Side → Side → Bool := fun _ _ => true
+
+/-- Per-side exploration configuration generalized over the ISA's code image and domain types. -/
+structure Cfg (Img DomT : Type) where
+  c : Img
+  D : DomT
+  inDom : DomT → Word → Bool
+  cuts : List (Word × Nat)
+  dec : Path → Tm → Option Bool
+  ldf : Path → LdOp → Tm → Tm → Tm := fun _ op m a => nf (.ld op m a)
+
+/-- After a step: stop at a return or at the visit of a cut point that ends the segment;
+    otherwise continue with `k`. -/
+def arrive {Img DomT : Type} (K : Cfg Img DomT)
+    (k : List (Word × Nat) → Side → Path → Option (List (Side × Path)))
+    (cnt : List (Word × Nat)) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
+  match σ.pc with
+  | none => some [(σ, P)]
+  | some p =>
+    match K.cuts.lookup p with
+    | some n =>
+      let m := (cnt.lookup p).getD 0 + 1
+      if n ≤ m then some [(σ, P)] else k (bump cnt p m) σ P
+    | none => k cnt σ P
 
 /-- The most path ends one exploration may return (more: rejected, instead of exponential work). -/
 def pathCap : Nat := 4096
 
 section
-variable (I : Isa)
+variable {Img DomT : Type} (I : Isa Img DomT)
+
+def cfgL (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
+  ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec⟩
+
+def cfgR (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
+  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec⟩
 
 /-- Every path from `σ` to a return or a cut point, with the conditions it took; `none` if a
     path leaves the code region elsewhere, needs an unsupported instruction or runs out of fuel. -/
-def explore (K : Cfg) : Nat → List (Word × Nat) → Side → Path → Option (List (Side × Path))
+def explore (K : Cfg Img DomT) : Nat → List (Word × Nat) → Side → Path → Option (List (Side × Path))
   | 0, _, _, _ => none
   | fuel + 1, cnt, σ, P =>
     match σ.pc with
     | none => some [(σ, P)]
     | some pc =>
-      if K.D.mem pc then
+      if K.inDom K.D pc then
         match I.sym K.c (K.ldf P) pc σ with
         | .stuck => none
         | .dead => some []
@@ -112,7 +147,8 @@ variable (dec : Path → Tm → Option Bool)
 def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   let θ := pin C cr σL σR
   let Mt := C.base σL σR
-  C.vars.all (fun v => match θ v with | some t => isWT t | none => false) && Mt.isM &&
+  I.cutOk σL σR &&
+    C.vars.all (fun v => match θ v with | some t => isWT t | none => false) && Mt.isM &&
     C.regsL.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σL q.1)) &&
     C.regsR.all (fun q => eqUnder dec 4 P (subst θ C.mem Mt q.2) (get σR q.1)) &&
     memEq I (eqUnder dec 4 P) none (subst θ C.mem Mt C.memL) σL.mem &&
@@ -124,7 +160,8 @@ def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Boo
 def checkPair (keep : List Reg) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
   | none, none =>
-    (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get σL r) (get σR r)) &&
+    I.cutOk σL σR &&
+      (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get σL r) (get σR r)) &&
       memEq I (eqUnder dec 4 P) (some X.zone) σL.mem σR.mem
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
@@ -137,21 +174,22 @@ def checkPair (keep : List Reg) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Si
   | _, _ => false
 
 /-- One side of a segment: its paths to the next points, or, when it waits, where it is. -/
-def sideRun (K : Cfg) (fuel : Nat) (step : Bool) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
+def sideRun (K : Cfg Img DomT) (fuel : Nat) (step : Bool) (σ : Side) (P : Path) :
+    Option (List (Side × Path)) :=
   if step then explore I K fuel [] σ P else some [(σ, P)]
 
 /-- One segment: every left path, then every right path under its conditions. -/
-def checkSeg (keep : List Reg) (X : Cert) (cL : Code) (DL : Dom) (cR : Code) (DR : Dom)
+def checkSeg (keep : List Reg) (X : Cert) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT)
     (stL stR : Bool) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
-  match sideRun I (cfgL dec X cL DL) X.fuel stL σL P with
+  match sideRun I (cfgL I dec X cL DL) X.fuel stL σL P with
   | none => false
   | some outsL => outsL.all fun oL =>
-    match sideRun I (cfgR dec X cR DR) X.fuel stR σR oL.2 with
+    match sideRun I (cfgR I dec X cR DR) X.fuel stR σR oL.2 with
     | none => false
     | some outsR => outsR.all fun oR => checkPair I dec keep X cr oL.1 oR.1 oR.2
 
 /-- The checker. -/
-def checkWith (keep : List Reg) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
+def checkWith (keep : List Reg) (cL : Img) (DL : DomT) (eL : Word) (cR : Img) (DR : DomT)
     (eR : Word) (X : Cert) : Bool :=
   X.cuts.all Rel.Cut.wf &&
     checkSeg I dec keep X cL DL cR DR true true [] (entrySide eL) (entrySide eR)
