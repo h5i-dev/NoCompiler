@@ -79,11 +79,22 @@ def arith2Cmp (S : STy) (i : Instr) : Option STy :=
     | _, _ => none
   | _ => none
 
+/-- The xor rule's type: a fresh word that is 0 exactly when the operands are equal mod 2^64,
+    with the low-bit facts. -/
+def xorTy (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : STy :=
+  (S.setReg rd (some (.var x))).addFacts
+    ([.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64)),
+      .or (.and (.eq (.var x) (.lit 0)) (Constr.eqMod e1 e2))
+          (.and (.not (.eq (.var x) (.lit 0))) (.not (Constr.eqMod e1 e2)))] ++
+      ((f.xorBits.filter (· ≤ 64)).map fun k => xorBitFact k x e1 e2))
+
 /-- Division and remainder (by constants, by positive divisors), the `xor` zero test, and
     `and`/`or` of 0/1 values. -/
 def arith2Div (S : STy) (i : Instr) : Option STy :=
   let x := f.freshAt S
   match i with
+  -- xori with a constant that is not disjoint (arith2I takes the others): as xor
+  | .iop .xori rd rs imm => (S.reg rs).map fun e1 => f.xorTy S rd x e1 (.lit imm.toInt)
   -- unsigned division and remainder by a constant `c` (mod 2^64) > 0
   | .rop .divu rd a b | .rop .remu rd a b =>
     let isDiv := match i with | .rop .divu .. => true | _ => false
