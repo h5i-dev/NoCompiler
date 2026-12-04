@@ -1,4 +1,5 @@
 import NoCompiler.Rel.RV64Mixed
+import NoCompiler.Deployment.MixedBinding
 
 open NoCompiler
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched execInteger Allowed)
@@ -73,3 +74,15 @@ example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.fsw Reg.sp 0 4) fpBef
 example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.fmvFromFp false Reg.a0 0) fpBefore = some t ∧
     t.integer.reg Reg.a0 = 0xffffffff89abcdef :=
   ⟨_, rfl, rfl⟩
+
+-- A component can end just after a 32-bit instruction whose upper halfword
+-- alone looks like another 32-bit instruction. Binding checks its successful
+-- fetches, so the linked image may supply bytes past the component's end.
+private def retSlice : Image := ⟨0x1000, #[0x67, 0, 3, 0]⟩
+private def linkedRet : Image := ⟨0x1000, #[0x67, 0, 3, 0, 0x13, 1]⟩
+example : retSlice.fetch 0x1002 = none := by decide +kernel
+example : linkedRet.fetch 0x1002 = some (.ordinary, 0x01130003) := by decide +kernel
+example : NoCompiler.Deployment.mixedFetchCheck retSlice linkedRet [(0x1000,4)] = true :=
+  by decide +kernel
+example : NoCompiler.Deployment.mixedFetchCheck retSlice ⟨0x1000, #[0x67, 0, 2, 0]⟩
+    [(0x1000,4)] = false := by decide +kernel
