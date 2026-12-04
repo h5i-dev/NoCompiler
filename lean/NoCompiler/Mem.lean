@@ -133,21 +133,27 @@ theorem BytesAgree.readLE_at {left right : Word → Byte} {baseL baseR : Word} {
 /-- A store depends on the byte's modular displacement from its address
 and its former value. This lets corresponding stores use different bases. -/
 private theorem writeLE_relocated {m₁ m₂ : Word → Byte} {a₁ a₂ x₁ x₂ : Word}
-    (displacement : x₁ - a₁ = x₂ - a₂) (initial : m₁ x₁ = m₂ x₂)
-    (value width : Nat) :
+    (displacement : x₁ - a₁ = x₂ - a₂) (value width : Nat)
+    (initial : width ≤ (x₁ - a₁).toNat → m₁ x₁ = m₂ x₂) :
     writeLE m₁ a₁ value width x₁ = writeLE m₂ a₂ value width x₂ := by
   induction width generalizing a₁ a₂ value with
-  | zero => exact initial
+  | zero => exact initial (Nat.zero_le _)
   | succ n ih =>
     have atStart : x₁ = a₁ ↔ x₂ = a₂ := by
       constructor <;> intro h <;> bv_omega
     change (if x₁ = a₁ then BitVec.ofNat 8 value else writeLE m₁ (a₁ + 1) (value / 256) n x₁) =
       (if x₂ = a₂ then BitVec.ofNat 8 value else writeLE m₂ (a₂ + 1) (value / 256) n x₂)
     by_cases h : x₁ = a₁
-    · rw [if_pos h, if_pos (atStart.mp h)]
-    · rw [if_neg h, if_neg (fun h₂ => h (atStart.mpr h₂))]
+    · rw [ite_eq_left h, ite_eq_left (atStart.mp h)]
+    · rw [ite_eq_right h, ite_eq_right (fun h₂ => h (atStart.mpr h₂))]
       apply ih
-      bv_omega
+      · bv_omega
+      · intro outside
+        apply initial
+        rw [sub_succ_toNat x₁ a₁ h] at outside
+        have positive : 0 < (x₁ - a₁).toNat := Nat.pos_of_ne_zero fun zero =>
+          h (by have bits := BitVec.eq_of_toNat_eq (y := (0 : Word)) zero; bv_omega)
+        omega
 
 /-- Applying equal stores at equal offsets preserves a window relation,
 including bytes outside the store. -/
@@ -156,7 +162,32 @@ theorem BytesAgree.writeLE_at {m₁ m₂ : Word → Byte} {base₁ base₂ : Wor
     BytesAgree (writeLE m₁ (base₁ + BitVec.ofNat 64 offset) value width)
       (writeLE m₂ (base₂ + BitVec.ofNat 64 offset) value width) base₁ base₂ size := by
   intro i hi
-  exact writeLE_relocated (by bv_omega) (same i hi) value width
+  exact writeLE_relocated (by bv_omega) value width (fun _ => same i hi)
+
+/-- Equal stores establish agreement on every byte they overwrite,
+independently of the initial contents of those bytes. -/
+theorem bytesAgree_writeLE {mL mR : Word → Byte} (aL aR : Word) (value width : Nat)
+    (addressable : width ≤ 2 ^ 64) :
+    BytesAgree (writeLE mL aL value width) (writeLE mR aR value width) aL aR width := by
+  intro i hi
+  apply writeLE_relocated (by bv_omega) value width
+  intro outside
+  have e : aL + BitVec.ofNat 64 i - aL = BitVec.ofNat 64 i := by bv_omega
+  rw [e, toNat_ofNat_of_lt (by omega)] at outside
+  omega
+
+/-- An equal store immediately after an agreed prefix extends that prefix. -/
+theorem BytesAgree.writeLE_extend {mL mR : Word → Byte} {aL aR : Word} {initialized : Nat}
+    (before : BytesAgree mL mR aL aR initialized) (value width : Nat) (addressable : width ≤ 2 ^ 64) :
+    BytesAgree (writeLE mL (aL + BitVec.ofNat 64 initialized) value width)
+      (writeLE mR (aR + BitVec.ofNat 64 initialized) value width) aL aR (initialized + width) := by
+  intro i hi
+  by_cases prior : i < initialized
+  · exact before.writeLE_at initialized value width i prior
+  · have tail := bytesAgree_writeLE (mL := mL) (mR := mR) (aL + BitVec.ofNat 64 initialized)
+      (aR + BitVec.ofNat 64 initialized) value width addressable (i - initialized) (by omega)
+    have join : initialized + (i - initialized) = i := by omega
+    simpa only [BitVec.add_assoc, ← BitVec.ofNat_add, join] using tail
 
 /-- A word copied independently on both sides has equal destination contents.
     Each copy preserves the original bytes outside its own destination. -/

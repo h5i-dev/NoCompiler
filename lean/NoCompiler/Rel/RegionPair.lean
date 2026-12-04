@@ -95,6 +95,54 @@ def Holds (pair : RegionPair) (sigL sigR : Sig) (valL valR : Val) (memL memR : M
     (capL.region valL).size = (capR.region valR).size ∧
     BytesAgree memL memR (capL.region valL).base (capR.region valR).base (capL.region valL).size
 
+/-- The two selected ranges exist and have the same length, including
+output ranges whose initial contents may differ. -/
+def Layout (pair : RegionPair) (sigL sigR : Sig) (valL valR : Val) : Prop :=
+  ∃ bL bR, byteCapAt sigL pair.left = some bL ∧ byteCapAt sigR pair.right = some bR ∧
+    (bL.region valL).size = (bR.region valR).size
+
+/-- Agreement of an initialized prefix inside two paired ranges. -/
+def Prefix (pair : RegionPair) (sigL sigR : Sig) (valL valR : Val) (mL mR : Mem) (n : Nat) : Prop :=
+  ∃ bL bR, byteCapAt sigL pair.left = some bL ∧ byteCapAt sigR pair.right = some bR ∧
+    n ≤ (bL.region valL).size ∧ n ≤ (bR.region valR).size ∧
+    BytesAgree mL mR (bL.region valL).base (bR.region valR).base n
+
+theorem Layout.emptyPrefix {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL mR : Mem}
+    (layout : pair.Layout sigL sigR valL valR) : pair.Prefix sigL sigR valL valR mL mR 0 := by
+  obtain ⟨bL, bR, left, right, _⟩ := layout
+  exact ⟨bL, bR, left, right, Nat.zero_le _, Nat.zero_le _, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩
+
+/-- Once the initialized prefix reaches the capability length, the output
+satisfies the same relation as a completely initialized input. -/
+theorem Prefix.full {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL mR : Mem}
+    {bL : BytesCap} (layout : pair.Layout sigL sigR valL valR)
+    (selected : byteCapAt sigL pair.left = some bL)
+    (done : pair.Prefix sigL sigR valL valR mL mR (bL.region valL).size) :
+    pair.Holds sigL sigR valL valR mL mR := by
+  obtain ⟨cL, cR, left, right, sizes⟩ := layout
+  obtain ⟨dL, dR, left', right', _, _, same⟩ := done
+  rw [selected] at left left'
+  rw [right] at right'
+  cases left
+  cases left'
+  cases right'
+  exact ⟨bL, cR, selected, right, sizes, same⟩
+
+theorem Prefix.store_extend {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL mR : Mem}
+    {bL bR : BytesCap} {n width : Nat} (prior : pair.Prefix sigL sigR valL valR mL mR n)
+    (left : byteCapAt sigL pair.left = some bL) (right : byteCapAt sigR pair.right = some bR)
+    (fitsL : n + width ≤ (bL.region valL).size) (fitsR : n + width ≤ (bR.region valR).size)
+    (addressable : width ≤ 2^64) (value : Nat) :
+    pair.Prefix sigL sigR valL valR
+      (writeLE mL ((bL.region valL).base + BitVec.ofNat 64 n) value width)
+      (writeLE mR ((bR.region valR).base + BitVec.ofNat 64 n) value width) (n + width) := by
+  obtain ⟨cL, cR, hL, hR, _, _, same⟩ := prior
+  rw [left] at hL
+  rw [right] at hR
+  cases hL
+  cases hR
+  exact ⟨bL, bR, left, right, fitsL, fitsR, same.writeLE_extend value width addressable⟩
+
 theorem load_agrees {memL memR : Mem} {baseL baseR : Word} {size offset : Nat}
     (bytes : BytesAgree memL memR baseL baseR size) (op : LdOp) (fits : offset + op.width ≤ size) :
     loadVal op memL (baseL + BitVec.ofNat 64 offset) =
@@ -109,6 +157,33 @@ theorem covers_at {r : Region} {offset width : Nat} (fits : offset + width ≤ r
   unfold Region.covers
   rw [show r.base + BitVec.ofNat 64 offset - r.base = BitVec.ofNat 64 offset by bv_omega, BitVec.toNat_ofNat]
   exact Nat.le_trans (Nat.add_le_add_right (Nat.mod_le _ _) _) fits
+
+/-- A matched in-bounds store leaves all paired regions outside the
+writable destination related, even if their bases are different. -/
+theorem store_frame {dest : RegionPair} {sigL sigR : Sig} {valL valR : Val} {mL mR : Mem}
+    {fpL fpR : TokFp} {bL bR : BytesCap} {offset value width : Nat}
+    (left : byteCapAt sigL dest.left = some bL) (right : byteCapAt sigR dest.right = some bR)
+    (modeL : bL.mode = .rw) (modeR : bR.mode = .rw)
+    (sepL : Separated valL fpL sigL.entryCaps) (sepR : Separated valR fpR sigR.entryCaps)
+    (fitsL : offset + width ≤ (bL.region valL).size)
+    (fitsR : offset + width ≤ (bR.region valR).size) :
+    ∀ other : RegionPair, dest.left ≠ other.left → dest.right ≠ other.right →
+      other.Holds sigL sigR valL valR mL mR →
+      other.Holds sigL sigR valL valR
+        (writeLE mL ((bL.region valL).base + BitVec.ofNat 64 offset) value width)
+        (writeLE mR ((bR.region valR).base + BitVec.ofNat 64 offset) value width) := by
+  intro other neL neR prior
+  obtain ⟨cL, cR, hL, hR, sizes, same⟩ := prior
+  refine ⟨cL, cR, hL, hR, sizes, ?_⟩
+  intro i hi
+  have inside {r : Region} (bound : i < r.size) : r.mem (r.base + BitVec.ofNat 64 i) := by
+    unfold Region.mem
+    rw [show r.base + BitVec.ofNat 64 i - r.base = BitVec.ofNat 64 i by bv_omega, BitVec.toNat_ofNat]
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) bound
+  have outsideL := fun bad => byteCapAt_disjoint sepL neL left hL modeL _ bad (inside hi)
+  have outsideR := fun bad => byteCapAt_disjoint sepR neR right hR modeR _ bad (inside (sizes ▸ hi))
+  rw [writeLE_of_not_mem (covers_at fitsL) outsideL, writeLE_of_not_mem (covers_at fitsR) outsideR]
+  exact same i hi
 
 theorem byteCapAt_canRead {sig : Sig} {index : Nat} {b : BytesCap} {ι : Val} {F : TokFp}
     {stack : List Region} (selected : byteCapAt sig index = some b) {offset width : Nat}
@@ -221,6 +296,34 @@ theorem checkLoadAccess_sound {dec : Path → Tm → Option Bool} (sound : DecSo
   change evalBr .bgeu (limit.W ρ) (offset.W ρ) = true at within
   simp [evalBr, BitVec.ult] at within
   exact load_path path related leftCap rightCap op (by omega) left right
+
+/-- Add a candidate load fact only after the existing path solver verifies
+the two addresses and the offset bound. -/
+def extendLoadPath (dec : Path → Tm → Option Bool) (P : Path) (fuel : Nat)
+    (leftMem rightMem leftAddr rightAddr leftBase rightBase offset limit : Tm) (op : LdOp) :
+    Option Path :=
+  if checkLoadAccess dec P fuel leftAddr rightAddr leftBase rightBase offset limit then
+    some (pushLit (.br .beq (.ld op leftMem leftAddr) (.ld op rightMem rightAddr)) true P)
+  else none
+
+theorem extendLoadPath_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {pair : RegionPair} {sigL sigR : Sig} {valL valR : Val} {ρ : Env} {P newPath : Path} {fuel : Nat}
+    {leftMem rightMem leftAddr rightAddr leftBase rightBase offset limit : Tm} {capL capR : BytesCap}
+    (path : P.Holds ρ)
+    (related : pair.Holds sigL sigR valL valR (leftMem.M ρ) (rightMem.M ρ))
+    (leftCap : byteCapAt sigL pair.left = some capL)
+    (rightCap : byteCapAt sigR pair.right = some capR)
+    (baseL : leftBase.W ρ = (capL.region valL).base)
+    (baseR : rightBase.W ρ = (capR.region valR).base)
+    (op : LdOp) (limitFits : (limit.W ρ).toNat + op.width ≤ (capL.region valL).size)
+    (checked : extendLoadPath dec P fuel leftMem rightMem leftAddr rightAddr
+      leftBase rightBase offset limit op = some newPath) : newPath.Holds ρ := by
+  unfold extendLoadPath at checked
+  split at checked
+  · rename_i accepted
+    cases checked
+    exact checkLoadAccess_sound sound path related leftCap rightCap baseL baseR op limitFits accepted
+  · cases checked
 
 /-- Apply the store rule to existing symbolic store terms. Address and
 value equalities are obligations of the symbolic path, not assumed from
