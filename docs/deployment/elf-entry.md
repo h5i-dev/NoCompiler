@@ -115,5 +115,17 @@ to its own ELF and transports the finished RV64 runs to a common entry for
 the return PC, exit state, trace and return register. It applies with separate
 stack addresses and initial memories since these leaf bodies access neither.
 The return address and input register must agree under the function entry
-contract. This result covers the leaf through return. A Linux caller, syscall
-exit, and an AArch64 counterpart are separate obligations.
+contract.
+
+The AArch64 leaf fixtures make the same comparison in `x0` via
+`A64.Rel.check_sound`. Each state's code and permissions come from its own
+ELF. The call entry supplies the common argument and return address in
+`x0` and `x30`. The run projection forwards the return PC, status and
+`x0` observation and validates that the leaf instructions do not use
+the stack or read or write data memory. The regression constructs finished
+runs at different stack addresses with different AT_RANDOM bytes and
+checks that changing an addend is rejected.
+
+Both relational results cover the leaf from the function entry through return
+in the relational machine semantics. The Linux caller, syscall exit, and a
+connection from arbitrary hardware runs remain separate obligations.

@@ -20,20 +20,10 @@ for target in rv64 aarch64; do
         clang --target="$triple" "${flags[@]}" "${define[@]}" -c "argc-$target.S" -o "$scratch/fixture.o"
         ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
             --strip-all "$scratch/fixture.o" -o "$target-$variant.elf"
+        clang --target="$triple" "${flags[@]}" "${define[@]}" -c "leaf-$target.S" -o "$scratch/leaf.o"
+        ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
+            --strip-all "$scratch/leaf.o" -o "$target-leaf-$variant.elf"
     done
-done
-
-for variant in left right; do
-    base=0x100000
-    define=()
-    if [[ "$variant" == right ]]; then
-        base=0x180000
-        define=(-DEXTRA)
-    fi
-    clang --target=riscv64-linux-gnu -march=rv64im -mabi=lp64 "${define[@]}" \
-        -c leaf-rv64.S -o "$scratch/leaf.o"
-    ld.lld --build-id=none -z max-page-size=4096 -T layout.ld --defsym="BASE=$base" \
-        --strip-all "$scratch/leaf.o" -o "rv64-leaf-$variant.elf"
 done
 
 clang --target=riscv64-linux-gnu -march=rv64im -mabi=lp64 -DBSS \
