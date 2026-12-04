@@ -39,6 +39,26 @@ def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : Arm64.State :=
 def target (policy : Linux.Policy) (elf : Elf) : Target Linux.Input Choice Arm64.State :=
   ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal policy elf a w.toLayout, initial elf⟩
 
+/-- Obligations on a Linux handoff projected into the AArch64 machine state.
+    The permission map is checked separately from the backing bytes. -/
+def Handoff (policy : Linux.Policy) (elf : Elf) (input : Linux.Input) (s : Arm64.State) : Prop :=
+  elf.ParsedFor pageRules machine ∧ s.pc = elf.entry ∧ s.trace = [] ∧ s.status = .Running ∧
+    s.regs = Arm64.RegFile.empty ∧ s.pstate = Arm64.PState.zero ∧ s.tpidrEl0 = 0 ∧ s.oracleIdx = 0 ∧
+    ∃ layout, Linux.Legal policy elf input layout ∧ s.sp = layout.sp ∧
+      Linux.LoadedBytes elf input layout s.mem.read8 ∧ s.mem.rawPerm = bytePerm elf layout ∧
+      s.mem = Arm64.Memory.ofFn s.mem.read8 s.mem.rawPerm
+
+theorem representsHandoffs (policy : Linux.Policy) (elf : Elf) :
+    (target policy elf).RepresentsHandoffs (Handoff policy elf) := by
+  rintro input s ⟨parsed, pc, trace, status, regs, pstate, tls, oracle, layout, legal, sp, bytes, perms, normalized⟩
+  refine ⟨⟨layout,s⟩, ⟨parsed,legal⟩, ?_⟩
+  have backing := bytes.eq_memory
+  have mem : s.mem = memory elf input layout := by
+    rw [normalized, backing, perms]
+    rfl
+  cases s
+  simp_all [target, initial]
+
 private theorem canExecByte {elf : Elf} {input : Linux.Input} {layout : Linux.Layout} {a : Word}
     (h : elf.executable a = true) : ((memory elf input layout).perm a).x = true := by
   simp [memory, bytePerm, Arm64.Memory.ofFn, Arm64.Memory.perm, Arm64.Perm.rwx, Linux.pageExec, h, Option.x]

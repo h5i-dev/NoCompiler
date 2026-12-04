@@ -21,6 +21,25 @@ def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : State :=
 def target (policy : Linux.Policy) (elf : Elf) : Target Linux.Input Choice State :=
   ⟨fun a w => elf.ParsedFor pageRules machine ∧ Linux.Legal policy elf a w.toLayout, initial elf⟩
 
+/-- Obligations on a Linux handoff projected into the RV64 machine state. -/
+def Handoff (policy : Linux.Policy) (elf : Elf) (input : Linux.Input) (s : State) : Prop :=
+  elf.ParsedFor pageRules machine ∧ s.pc = elf.entry ∧ s.trace = [] ∧ s.exit = none ∧
+    ∃ layout, Linux.Legal policy elf input layout ∧ s.regs Reg.sp = layout.sp ∧
+      Linux.LoadedBytes elf input layout s.mem
+
+theorem representsHandoffs (policy : Linux.Policy) (elf : Elf) :
+    (target policy elf).RepresentsHandoffs (Handoff policy elf) := by
+  rintro input s ⟨parsed, pc, trace, exit, layout, legal, sp, bytes⟩
+  refine ⟨⟨layout,s.regs⟩, ⟨parsed,legal⟩, ?_⟩
+  have regs : State.upd s.regs Reg.sp layout.sp = s.regs := by
+    funext r
+    by_cases hr : r = Reg.sp
+    · simp [State.upd, hr, sp]
+    · simp [State.upd, hr]
+  have mem := bytes.eq_memory
+  cases s
+  simp_all [target, initial]
+
 theorem initial_sp (elf : Elf) (input : Linux.Input) (choice : Choice) :
     (initial elf input choice).reg Reg.sp = choice.sp := rfl
 

@@ -26,6 +26,28 @@ NoCompiler's current machine theorems consume an image, a permission grant, and 
 - The adapters provide the loaded image, mapped permissions and code protection required by the existing `VerifiedImg.hw` and `Exec.hw_*` theorems. Function ABI entry conditions must come from the caller proof. A page mapping alone provides no object loan. `stackFrameGrantFits` checks a frame grant against the stack bounds, and `Policy` supplies the deployment stack budget independently of logical input.
 
 
+### Using existing certificates with deployed states
+
+`Core.transportEquiv` applies an existing common-entry certificate to related
+concrete entries. The caller proves that every finished run on each side can
+be transported to a run of the checked image, and that the checked observation
+implies the requested concrete observation. `Core.Run.simulate` discharges run
+transport from a step simulation and agreement on the stopping boundary.
+AArch64 uses `Core.PartialEquiv` directly. RV64 exposes its existing theorem
+through `Rel.PartialEquiv.commonEntry`. Address-bearing observations need an
+explicit correspondence proof, including memory outside the excluded frame.
+Safety, termination and existence of legal deployments remain separate
+obligations of the existing verifier and target.
+
+The RV64 and AArch64 `representsHandoffs` theorems consume projected handoff
+conditions. Those conditions require a legal layout and agreement on the
+loaded image bytes, initialized stack and ambient backing. AArch64 also
+requires the projected permission map and canonical memory representation.
+RV64 page permissions are separate from its machine state. To apply these
+theorems to a specific Linux build, prove that every supported successful
+`execve` produces a projection satisfying these conditions. In particular,
+`LoadedBytes` states byte agreement as a premise of that proof.
+
 ### Architecture handoff assumptions
 
 For native AArch64, Linux v6.12 zeros the saved integer registers in

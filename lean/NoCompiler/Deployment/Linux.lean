@@ -130,6 +130,25 @@ def initialBacking (input : Input) (layout : Layout) (a : Word) : Byte :=
 def memory (elf : Elf) (input : Input) (layout : Layout) : Word → Byte :=
   elf.overlay (initialBacking input layout)
 
+/-- Byte-level obligations on a projected loader handoff. Off-image bytes
+    distinguish the initial stack from the rest of the environment. -/
+structure LoadedBytes (elf : Elf) (input : Input) (layout : Layout) (read : Word → Byte) : Prop where
+  image : ∀ a b, elf.byte a = some b → read a = b
+  stack : ∀ a, elf.byte a = none → stackContains layout a = true →
+    read a = stackMemory input layout a
+  ambient : ∀ a, elf.byte a = none → stackContains layout a = false → read a = layout.backing a
+
+theorem LoadedBytes.eq_memory {elf : Elf} {input : Input} {layout : Layout} {read : Word → Byte}
+    (h : LoadedBytes elf input layout read) : read = memory elf input layout := by
+  funext a
+  unfold memory Elf.overlay initialBacking
+  cases hb : elf.byte a with
+  | some b => simpa [hb] using h.image a b hb
+  | none =>
+    cases hs : stackContains layout a with
+    | true => simpa [hb, hs] using h.stack a hb hs
+    | false => simpa [hb, hs] using h.ambient a hb hs
+
 structure Legal (policy : Policy) (elf : Elf) (input : Input) (layout : Layout) : Prop where
   phdr : elf.phdr ≠ 0
   spAligned : aligned layout.sp 16
