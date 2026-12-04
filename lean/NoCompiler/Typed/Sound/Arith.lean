@@ -396,15 +396,14 @@ theorem Fn.arith_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
       exact ⟨ι', h1, h2, by simp⟩
     case mul =>
       simp only [Fn.arith] at ha
-      simp only [evalR]
       cases h1 : S.reg a with
-      | none => simp only [h1, Option.some.injEq] at ha; subst ha
-                obtain ⟨ι', h1, h2⟩ := hI.any hprot hrd _ _; exact ⟨ι', h1, h2, by simp⟩
+      | none => simp only [h1] at ha
+                exact f.arithExt_sound hprot hI (by simp [writesReg]) hrd ha (by simp [exec])
       | some e1 =>
         cases h2 : S.reg b with
         | none =>
-          simp only [h1, h2, Option.some.injEq] at ha; subst ha
-          obtain ⟨ι', h1, h2⟩ := hI.any hprot hrd _ _; exact ⟨ι', h1, h2, by simp⟩
+          simp only [h1, h2] at ha
+          exact f.arithExt_sound hprot hI (by simp [writesReg]) hrd ha (by simp [exec])
         | some e2 =>
           have k1 := STy.reg_hasInt hI.regs h1
           have k2 := STy.reg_hasInt hI.regs h2
@@ -420,8 +419,8 @@ theorem Fn.arith_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
               simp only [h1, h2, Option.some.injEq] at ha; subst ha
               exact ⟨ι, fun _ _ => rfl, hI.exact hrd (hasInt_mul' k1 k2) _, by simp⟩
             | cons t1 r1 =>
-              simp only [h1, h2, Option.some.injEq] at ha; subst ha
-              obtain ⟨ι', h1, h2⟩ := hI.any hprot hrd _ _; exact ⟨ι', h1, h2, by simp⟩
+              simp only [h1, h2] at ha
+              exact f.arithExt_sound hprot hI (by simp [writesReg]) hrd ha (by simp [exec])
     all_goals (simp only [Fn.arith] at ha
                exact f.arithExt_sound hprot hI (by simp [writesReg]) hrd ha (by simp [exec]))
   | rwop op rd' a b =>

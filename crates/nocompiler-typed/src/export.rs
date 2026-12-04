@@ -921,9 +921,23 @@ pub fn to_lean_text(
         // callees (T's ask 6): each called function's entry address in the image with the
         // signature it is called at; only callees in the same file and section have a known
         // address before linking (docs/typed/checkers.md)
+        // a callee called directly only at points the check never reached (a refuted branch's
+        // `call abort`, no state there) is left out: the Lean checker only checks reached points
+        let indirect = prog.indirect_callees.get(&func.name);
+        let called_at_reached = |s: &str| {
+            indirect.is_some_and(|v| v.iter().any(|c| c == s))
+                || ex.snapshots.iter().any(|&(i, _)| {
+                    matches!(&func.instrs[i].instr,
+                        Instr::Jal { target: Target::Symbol(t), .. }
+                        | Instr::CallPair { target: Target::Symbol(t), .. } if t == s)
+                })
+        };
         let mut callees: Vec<String> = Vec::new();
         for s in callees_of(prog, &func.name) {
             if !ck.sigs.contains_key(&s) {
+                continue;
+            }
+            if !called_at_reached(&s) {
                 continue;
             }
             let local = prog

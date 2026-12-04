@@ -47,10 +47,11 @@ def arith (S : STy) (i : Instr) : Option STy :=
       | some e1, some e2 => S.setReg rd (some ((e1.smul (2 ^ n)).add e2))
       | _, _ => anyWord S rd x)
   | .rop .mul rd a b =>
-    some (match r a, r b with
-      | some e1, some ⟨c, []⟩ => S.setReg rd (some (e1.smul c))
-      | some ⟨c, []⟩, some e2 => S.setReg rd (some (e2.smul c))
-      | _, _ => anyWord S rd x)
+    match r a, r b with
+    | some e1, some ⟨c, []⟩ => some (S.setReg rd (some (e1.smul c)))
+    | some ⟨c, []⟩, some e2 => some (S.setReg rd (some (e2.smul c)))
+    -- non-constant operands: `arithExt` (bounded products), else a fresh word
+    | _, _ => f.arithExt S i
   | .iop .andi rd rs imm =>
     -- a single bit `2^k` (k ≥ 1) and a negative mask go to `arithExt` (agent U's rules)
     if 0 ≤ imm.toInt ∧

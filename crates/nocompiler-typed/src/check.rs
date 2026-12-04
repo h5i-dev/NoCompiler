@@ -810,6 +810,7 @@ impl<'a> FnCheck<'a> {
             _ => {}
         }
         let hyps = self.hyps(st);
+        let hyps = relevant_hyps(hyps, goal);
         self.nqueries += 1;
         let t0 = std::time::Instant::now();
         // reachability pruning only sharpens: a small budget suffices
@@ -2106,6 +2107,20 @@ impl<'a> FnCheck<'a> {
         x
     }
 
+    /// `srai` by 63 of a signed value `e`: a fresh `m` with `m = −1 ∧ e < 0 ∨ m = 0 ∧ e ≥ 0`
+    /// (as the Lean checker's `Fn.signMask`).
+    fn sign_mask(&mut self, st: &mut State, e: &Lin) -> F<Lin> {
+        let line = self.line;
+        let m = Lin::var(self.fresh("m"));
+        let neg = Formula::and(vec![
+            Formula::eq(&m, &Lin::konst(-1)).ok_or_else(|| ovf(line))?,
+            Formula::lt(e, &Lin::default()).ok_or_else(|| ovf(line))?,
+        ]);
+        let pos = Formula::and(vec![Formula::Eq(m.clone()), Formula::Ge(e.clone())]);
+        self.add_fact(st, Formula::or(vec![neg, pos]));
+        Ok(m)
+    }
+
     /// u(e): the unsigned representative.
     fn urep(&mut self, st: &mut State, e: &Lin) -> F<Lin> {
         if let Some(c) = e.as_const() {
@@ -2172,6 +2187,83 @@ impl<'a> FnCheck<'a> {
             Formula::lt(&r, &Lin::konst(d)).ok_or_else(|| ovf(line))?,
         );
         Ok(r)
+    }
+
+    /// A bound on `v` from the facts' conjuncts `c + k·v ≥ 0` (as the Lean checker's
+    /// `Fn.varBound`): the tightest `v ≥ ⌈−c/k⌉` (`lower`, `k > 0`) or `v ≤ ⌊c/(−k)⌋`.
+    fn var_bound(st: &State, lower: bool, v: Var) -> Option<i128> {
+        fn conj<'f>(f: &'f Formula, out: &mut Vec<&'f Formula>) {
+            match f {
+                Formula::And(fs) => fs.iter().for_each(|g| conj(g, out)),
+                g => out.push(g),
+            }
+        }
+        let mut cs = Vec::new();
+        st.facts.iter().for_each(|(_, f)| conj(f, &mut cs));
+        let mut best: Option<i128> = None;
+        for f in cs {
+            let Formula::Ge(l) = f else { continue };
+            let mut ts = l.terms.iter();
+            let (Some((&w, &k)), None) = (ts.next(), ts.next()) else {
+                continue;
+            };
+            if w != v {
+                continue;
+            }
+            let b = if lower && k > 0 {
+                -l.konst.div_euclid(k)
+            } else if !lower && k < 0 {
+                l.konst.div_euclid(-k)
+            } else {
+                continue;
+            };
+            best = Some(match best {
+                Some(a) if lower => a.max(b),
+                Some(a) => a.min(b),
+                None => b,
+            });
+        }
+        best
+    }
+
+    /// A lower (`lower`) or upper bound on `e` from its variables' bounds, checked (the bound
+    /// read off the facts is a hint, as the Lean checker's `Fn.exprBound`).
+    fn int_bound(&mut self, st: &State, e: &Lin, upper: bool) -> Option<i128> {
+        let mut b = e.konst;
+        for (&v, &k) in &e.terms {
+            let vb = Self::var_bound(st, (k >= 0) != upper, v)?;
+            b = b.checked_add(k.checked_mul(vb)?)?;
+        }
+        let f = if upper {
+            Formula::le(e, &Lin::konst(b))
+        } else {
+            Formula::le(&Lin::konst(b), e)
+        }?;
+        self.prove(st, &f, "operand bound").then_some(b)
+    }
+
+    /// `mul` of two non-constant operands of known ranges: a fresh `x` (the integer product,
+    /// congruent to the word mod 2^64) between the corner products, and `x ≥ 0` for a square.
+    /// Otherwise an unknown word.
+    fn mul_bounded(&mut self, st: &mut State, a: &Lin, b: &Lin) -> F<Lin> {
+        let bounds = (
+            self.int_bound(st, a, false),
+            self.int_bound(st, a, true),
+            self.int_bound(st, b, false),
+            self.int_bound(st, b, true),
+        );
+        if let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds {
+            let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
+            let (lo, hi) = (*cs.iter().min().unwrap(), *cs.iter().max().unwrap());
+            let x = Lin::var(self.fresh("p"));
+            self.add_fact(st, Formula::le(&Lin::konst(lo), &x).unwrap());
+            self.add_fact(st, Formula::le(&x, &Lin::konst(hi)).unwrap());
+            if a == b {
+                self.add_fact(st, Formula::Ge(x.clone()));
+            }
+            return Ok(x);
+        }
+        Ok(self.unknown_word(st, "x"))
     }
 
     /// The 32-bit result rule: `e = x + 2^32·j`, `−2^31 ≤ x < 2^31`.
@@ -2281,7 +2373,8 @@ impl<'a> FnCheck<'a> {
             {
                 let (a, b) = (a.rem_euclid(TWO64) as u64, b.rem_euclid(TWO64) as u64);
                 if let Some(v) = eval(&ins, a, b) {
-                    self.set(&mut st, rd, Lin::konst(v as i128))?;
+                    // the signed representative (as the Lean checker's `lui` and `word32`)
+                    self.set(&mut st, rd, Lin::konst(v as i64 as i128))?;
                     return Ok(vec![(next, st)]);
                 }
             }
@@ -2346,7 +2439,11 @@ impl<'a> FnCheck<'a> {
                     }
                     ShOp::Srai => {
                         let s = self.srep(&mut st, &e)?;
-                        self.divq(&mut st, &s, p)?
+                        if sh == 63 && s.as_const().is_none() {
+                            self.sign_mask(&mut st, &s)?
+                        } else {
+                            self.divq(&mut st, &s, p)?
+                        }
                     }
                     ShOp::SlliUw => {
                         let z = self.zext32(&mut st, &e)?;
@@ -2370,6 +2467,11 @@ impl<'a> FnCheck<'a> {
                         let z = self.zext32(&mut st, &e)?;
                         self.divq(&mut st, &z, 1i128 << sh)?
                     }
+                    // sraiw: the low word's signed value divided by 2^sh, rounded down
+                    ShWOp::Sraiw => {
+                        let w = self.word32(&mut st, &e)?;
+                        self.divq(&mut st, &w, 1i128 << sh)?
+                    }
                     _ => self.unknown_word(&mut st, "x"),
                 };
                 self.set(&mut st, rd, v)?;
@@ -2391,7 +2493,7 @@ impl<'a> FnCheck<'a> {
                     ROp::Mul => match (a.as_const(), b.as_const()) {
                         (Some(c), _) => b.scale(c).ok_or_else(ovf_)?,
                         (_, Some(c)) => a.scale(c).ok_or_else(ovf_)?,
-                        _ => self.unknown_word(&mut st, "x"),
+                        _ => self.mul_bounded(&mut st, &a, &b)?,
                     },
                     ROp::And => match (a.as_const(), b.as_const()) {
                         (Some(c), _) => self.and_const(&mut st, &b, signed64(c))?,
@@ -2662,6 +2764,12 @@ impl<'a> FnCheck<'a> {
             let cu = c.rem_euclid(TWO64);
             if cu == 0 {
                 return Ok(x);
+            }
+            // or with −2^k (all bits from k up): the low k bits of x, minus 2^k
+            let neg = TWO64 - cu;
+            if op == BitOp::Or && neg.count_ones() == 1 && neg < TWO64 / 2 && neg > 1 {
+                let r = self.divr(st, &x, neg)?;
+                return Ok(r.add_const(-neg).ok_or_else(ovf_)?);
             }
             // The general bitwise rule does not introduce an unsigned
             // representative for the operand. Keep this witness only if
@@ -4196,4 +4304,40 @@ fn comp_operands(i: &Instr) -> Option<(Reg, Reg, Reg)> {
         Instr::ROp { rd, rs1, rs2, .. } | Instr::RWOp { rd, rs1, rs2, .. } => (*rd, *rs1, *rs2),
         _ => return None,
     })
+}
+
+/// The hypotheses connected to the goal through shared variables (the rest cannot matter
+/// for a satisfiable Ψ; dropping hypotheses is sound). A goal without variables keeps all.
+fn relevant_hyps(hyps: Vec<Formula>, goal: &Formula) -> Vec<Formula> {
+    let mut vs = BTreeSet::new();
+    goal.vars(&mut vs);
+    if vs.is_empty() {
+        return hyps;
+    }
+    let hv: Vec<BTreeSet<Var>> = hyps
+        .iter()
+        .map(|h| {
+            let mut s = BTreeSet::new();
+            h.vars(&mut s);
+            s
+        })
+        .collect();
+    let mut keep = vec![false; hyps.len()];
+    loop {
+        let mut grew = false;
+        for (i, s) in hv.iter().enumerate() {
+            if !keep[i] && (s.is_empty() || s.iter().any(|v| vs.contains(v))) {
+                keep[i] = true;
+                vs.extend(s.iter().copied());
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    hyps.into_iter()
+        .zip(keep)
+        .filter_map(|(h, k)| k.then_some(h))
+        .collect()
 }
