@@ -1385,8 +1385,16 @@ pub fn text_to_cert(
             c.mem_right
                 .map(|id| format!("memRight := (.some {id}), "))
                 .unwrap_or_default(),
-            if c.keep_mem_l { "keepMemL := true, " } else { "" },
-            if c.keep_mem_r { "keepMemR := true, " } else { "" },
+            if c.keep_mem_l {
+                "keepMemL := true, "
+            } else {
+                ""
+            },
+            if c.keep_mem_r {
+                "keepMemR := true, "
+            } else {
+                ""
+            },
             regs(0),
             regs(1),
             lst(c
@@ -1550,7 +1558,7 @@ mod tests {
         assert!(encoded.contains("entryMemR := 7"));
         assert!(encoded.contains("memRight := (.some 5)"));
         let decoded = cert_to_text(&encoded, None, None).unwrap();
-        assert!(decoded.contains("  mem 4\n  mem-r 5\n"));
+        assert!(decoded.contains("  mem 4\n  mem-r 5\n  keep-mem-l\n  keep-mem-r\n"));
         assert_eq!(
             text_to_cert(&decoded, None, None, None, None).unwrap(),
             encoded

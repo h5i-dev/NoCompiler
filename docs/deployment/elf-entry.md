@@ -130,32 +130,29 @@ Both relational results cover the leaf from the function entry through return
 in the relational machine semantics. The Linux caller, syscall exit, and a
 connection from arbitrary hardware runs remain separate obligations.
 
-`DeploymentMemory` binds the RV64 and AArch64 word-sum, fixed eight-byte
-copy and variable-length byte-copy variants to separately linked ELF
-fixtures. The sum uses the existing loop certificates with adjusted cut
-PCs. The byte-copy loop certificate relates cursors and remaining length at
-the loop head and checks the same memory update on each side.
+`DeploymentMemory` binds separately linked RV64 and AArch64 word-sum,
+fixed eight-byte copy and variable-length byte-copy fixtures to their ELF
+bytes. The word-sum and variable-length byte-copy proofs combine the
+existing typed safety checker on both sides with the existing relational
+path checker. Each side has its own data pointers, stack address, loaded
+code, permissions and backing memory.
 
-`BytesAgree` relates byte windows by offsets from independent bases.
-`copyForward_eq_copyBytes` proves that a forward byte loop implements
-snapshot copying on disjoint windows. `rvMemcpyIndependent` and
-`armMemcpyIndependent` apply that result to finished hardware runs of the
-linked loops, including length zero. They apply the ordinary relational
-certificate at the right layout to recover the reference copy effect.
-The right execution uses the existing typed checker for safety.
-Each side's writes are confined to its own destination.
+For word sums, the loop certificate carries separate read-only memories.
+The checker validates that both loads use the same in-bounds offset from
+their respective input bases and adds a load-value equality to the
+symbolic path. For variable-length copies, the certificate pairs the
+typed source and destination capabilities and tracks the initialized
+prefix of each destination. A matched store must stay within each
+destination, use the same offset and write the same value. The framed
+source remains available at the next cut. There is no initial equality
+requirement on the destination bytes.
 
-`rvSumIndependentHardware` and `armSumIndependentHardware` apply the same
-reference-execution technique to the two sum certificates. The source
-addresses may differ. The input windows must contain the same data, each
-side supplies its own granted permissions, and the function call must
-satisfy its alignment and return contract. The RV64 count must satisfy the
-original relational certificate's bound. Both right executions use
-checked typed function descriptions.
-
-These theorems compare finished function executions under the stated
-deployment contracts. They still use a machine proof of the reference
-implementation per operation and ISA. The ELF fixtures exercise one
-variable-length byte-copy algorithm and unsigned 64-bit word sums; the
-results do not apply to a different memcpy implementation without a
-certificate and a matched entry contract.
+`rvMemcpyIndependent` and `armMemcpyIndependent` cover length zero as
+well as positive lengths permitted by the capability bounds. Each run
+returns its own destination pointer, the two final destinations agree
+byte for byte, and bytes outside each destination retain their initial
+values. `rvSumIndependentHardware` and `armSumIndependentHardware`
+compare the returned sum. The two sides use the declared function ABI
+and a common return address. The proofs start at function entry in the
+ELF-backed machine state. The Linux caller and its process-exit behavior
+require separate proofs.
