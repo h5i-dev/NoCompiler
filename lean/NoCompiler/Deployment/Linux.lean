@@ -372,31 +372,6 @@ private theorem memoryOnStack {policy : Policy} {elf : Elf} {input : Input} {lay
   have onStack : stackContains layout a = true := decide_eq_true ⟨lo, hi⟩
   simp [memory, Elf.overlay, noSegmentByte legal lo hi, initialBacking, onStack]
 
-private theorem writeBytesAt (bytes : List Byte) (base : Word) (mem : Word → Byte)
-    (i : Nat) (inside : i < bytes.length) (nowrap : i < 2^64) :
-    writeBytes mem base bytes (base + BitVec.ofNat 64 i) = bytes[i] := by
-  induction bytes generalizing base i with
-  | nil => simp at inside
-  | cons byte tail ih =>
-    cases i with
-    | zero => simp [writeBytes]
-    | succ j =>
-      have delta : BitVec.ofNat 64 (j+1) ≠ 0 := by
-        intro eq
-        have pos := congrArg BitVec.toNat eq
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt nowrap] at pos
-        simp at pos
-      have ne : base + BitVec.ofNat 64 (j+1) ≠ base := by
-        intro eq
-        apply delta
-        bv_omega
-      have step : base + BitVec.ofNat 64 (j+1) = (base+1) + BitVec.ofNat 64 j := by
-        rw [Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]
-        rfl
-      simp only [writeBytes, ne, ite_false, List.getElem_cons_succ]
-      rw [step]
-      exact ih (base+1) j (by simpa using inside) (by omega)
-
 private theorem offsetNat {base : Word} {j : Nat} (h : base.toNat + j < 2^64) :
     (base + BitVec.ofNat 64 j).toNat = base.toNat + j := by
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show j < 2^64 by omega),

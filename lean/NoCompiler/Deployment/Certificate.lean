@@ -1,3 +1,4 @@
+import NoCompiler.A64.Adequacy
 import NoCompiler.Deployment.Target
 import NoCompiler.Rel.DagSig
 import NoCompiler.Rel.Main
@@ -80,5 +81,43 @@ theorem checkedA64PathAtEntry {I W : Type} {target : Target I W Arm64.State} {a 
         (A64.Rel.obsOf X).Eq s l r := by
   refine ⟨starts.1, fun w legal l r left right => ?_⟩
   exact A64.Rel.check_sound checked _ _ _ (starts.2 w legal) left right
+
+/-- A finished hardware run can be used directly with an RV64 relational
+certificate once the loaded image and unary execution proof are available. -/
+theorem rvRunOfHardware {c : Code} {D : Dom} {P : Perm} {Q : State → Prop} {s t : State}
+    (safe : Exec c P D Q s) (loaded : c.Loaded s.mem) (protect : Protected c P)
+    (run : HwRun D s t) (final : Final D t) :
+    Rel.Run c D s t := by
+  induction run with
+  | refl => exact .done final
+  | step inside hw _ ih =>
+    cases safe with
+    | done hq =>
+      rcases hq.1 with outside | exited
+      · exact absurd inside outside
+      · cases hw <;> contradiction
+    | step _ next rest =>
+      obtain ⟨_, witness⟩ := next
+      have step := hw.toStep loaded witness
+      exact .step inside (step.mono (Rel.Perm.le_top P))
+        (ih (rest _ step) (step.loaded protect loaded) final)
+
+/-- The corresponding bridge for AArch64, under the existing SVC contract. -/
+theorem armRunOfHardware {c : Code} {D : Dom} {P : Perm}
+    {Q : Arm64.State → Prop} {svc : Arm64.State → Arm64.State} {s t : Arm64.State}
+    (handler : A64.Adequacy.HandlerOk svc)
+    (safe : A64.Exec c P D Q s) (loaded : c.LoadedA s.mem) (protect : Protected c P)
+    (run : A64.HwRun svc D s t) (final : ¬ A64.InD D t) :
+    A64.Rel.Run c D s t := by
+  induction run with
+  | refl => exact .done final
+  | step inside hw _ ih =>
+    cases safe with
+    | done hq => exact absurd inside hq.1
+    | step _ next rest =>
+      obtain ⟨_, witness⟩ := next
+      have step := A64.Adequacy.hwStep_toStep handler loaded witness hw
+      exact .step inside (A64.Rel.step_top step)
+        (ih (rest _ step) (A64.Adequacy.step_loaded step protect loaded) final)
 
 end NoCompiler.Deployment

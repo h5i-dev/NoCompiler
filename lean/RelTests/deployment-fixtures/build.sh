@@ -17,7 +17,7 @@ for target in rv64 aarch64; do
             base=0x180000
             define=(-DEXTRA)
         fi
-        for fixture in argc leaf sum copy; do
+        for fixture in argc leaf sum copy memcpy; do
             fixture_flags=("${flags[@]}")
             name="$target"
             if [[ "$fixture" != argc ]]; then

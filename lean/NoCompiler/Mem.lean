@@ -147,4 +147,146 @@ theorem BytesAgree.copy64 {left right : Word → Byte} {srcL srcR dstL dstR : Wo
   · intro x outside
     exact writeLE_of_not_mem (by simp [Region.covers]) outside
 
+theorem writeBytesAt (bytes : List Byte) (base : Word) (mem : Word → Byte)
+    (i : Nat) (inside : i < bytes.length) (nowrap : i < 2^64) :
+    writeBytes mem base bytes (base + BitVec.ofNat 64 i) = bytes[i] := by
+  induction bytes generalizing base i with
+  | nil => simp at inside
+  | cons byte tail ih =>
+    cases i with
+    | zero => simp [writeBytes]
+    | succ j =>
+      have delta : BitVec.ofNat 64 (j+1) ≠ 0 := by
+        intro eq
+        have pos := congrArg BitVec.toNat eq
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt nowrap] at pos
+        simp at pos
+      have ne : base + BitVec.ofNat 64 (j+1) ≠ base := by
+        intro eq
+        apply delta
+        bv_omega
+      have step : base + BitVec.ofNat 64 (j+1) = (base+1) + BitVec.ofNat 64 j := by
+        rw [Nat.add_comm, BitVec.ofNat_add, BitVec.add_assoc]
+        rfl
+      simp only [writeBytes, ne, ite_false, List.getElem_cons_succ]
+      rw [step]
+      exact ih (base+1) j (by simpa using inside) (by omega)
+
+theorem readBytes_length (m : Word → Byte) (base : Word) (n : Nat) :
+    (readBytes m base n).length = n := by
+  induction n generalizing base with
+  | zero => rfl
+  | succ n ih => simp [readBytes, ih]
+
+theorem readBytes_at (m : Word → Byte) (base : Word) (n i : Nat) (hi : i < n) :
+    (readBytes m base n)[i]'(by simpa [readBytes_length] using hi) =
+      m (base + BitVec.ofNat 64 i) := by
+  induction n generalizing base i with
+  | zero => omega
+  | succ n ih =>
+    cases i with
+    | zero => simp [readBytes]
+    | succ j =>
+      simp only [readBytes, List.getElem_cons_succ]
+      rw [ih (base+1) j (by omega)]
+      rw [Nat.add_comm j, BitVec.ofNat_add, BitVec.add_assoc]
+      rfl
+
+/-- A byte copy from a snapshot. A forward in-place implementation must
+    establish that its source reads still agree with the snapshot. -/
+def copyBytes (mem : Word → Byte) (src dst : Word) (n : Nat) : Word → Byte :=
+  writeBytes mem dst (readBytes mem src n)
+
+theorem copyBytes_at {mem : Word → Byte} {src dst : Word} {n i : Nat}
+    (bound : n ≤ 2^64) (hi : i < n) :
+    copyBytes mem src dst n (dst + BitVec.ofNat 64 i) = mem (src + BitVec.ofNat 64 i) := by
+  unfold copyBytes
+  rw [writeBytesAt _ _ _ i (by simpa [readBytes_length] using hi) (by omega)]
+  exact readBytes_at mem src n i hi
+
+theorem copyBytes_outside {mem : Word → Byte} {src dst : Word} {n : Nat} {x : Word}
+    (outside : ¬ (Region.mk dst n).mem x) : copyBytes mem src dst n x = mem x := by
+  apply writeBytes_other
+  rw [readBytes_length]
+  exact Nat.le_of_not_lt outside
+
+theorem BytesAgree.copyBytes {left right : Word → Byte} {srcL srcR dstL dstR : Word} {n : Nat}
+    (same : BytesAgree left right srcL srcR n) (bound : n ≤ 2^64) :
+    BytesAgree (NoCompiler.copyBytes left srcL dstL n) (NoCompiler.copyBytes right srcR dstR n)
+      dstL dstR n := by
+  intro i hi
+  rw [copyBytes_at bound hi, copyBytes_at bound hi]
+  exact same i hi
+
+/-- The read at `src` and the write at `dst` of one forward loop iteration. -/
+def copyByteStep (mem : Word → Byte) (src dst : Word) : Word → Byte :=
+  fun x => if x = dst then mem src else mem x
+
+/-- A forward byte loop, with each iteration reading the current memory. -/
+def copyForward (mem : Word → Byte) (src dst : Word) : Nat → (Word → Byte)
+  | 0 => mem
+  | n + 1 => copyForward (copyByteStep mem src dst) (src+1) (dst+1) n
+
+private theorem writeBytes_override (m : Word → Byte) (a x : Word) (b : Byte) (bs : List Byte) :
+    writeBytes (fun p => if p = x then b else m p) a bs =
+      fun p => if p = x ∧ bs.length ≤ (x-a).toNat then b else writeBytes m a bs p := by
+  funext p
+  by_cases hp : p = x
+  · subst p
+    by_cases out : bs.length ≤ (x-a).toNat
+    · rw [writeBytes_other _ _ _ _ out]
+      simp only [true_and, out, ↓reduceIte]
+    · have idx : (x-a).toNat < bs.length := Nat.lt_of_not_ge out
+      have addr : a + BitVec.ofNat 64 (x-a).toNat = x := by
+        rw [BitVec.ofNat_toNat]
+        bv_omega
+      have l := writeBytesAt bs a (fun p => if p = x then b else m p)
+        (x-a).toNat idx (x-a).isLt
+      have r := writeBytesAt bs a m (x-a).toNat idx (x-a).isLt
+      rw [addr] at l r
+      simp only [true_and, out, ↓reduceIte, l, r]
+  · simp only [hp, false_and, ↓reduceIte]
+    induction bs generalizing a with
+    | nil => simp [writeBytes, hp]
+    | cons _ tail ih =>
+      simp only [writeBytes]
+      rw [ih]
+
+/-- A forward byte loop implements snapshot copying when the windows are
+    disjoint. The bound excludes repeating a destination byte through wraparound. -/
+theorem copyForward_eq_copyBytes (m : Word → Byte) (src dst : Word) {n : Nat}
+    (bound : n ≤ 2^64)
+    (separate : ∀ i < n, ∀ j < n,
+      src + BitVec.ofNat 64 i ≠ dst + BitVec.ofNat 64 j) :
+    copyForward m src dst n = copyBytes m src dst n := by
+  induction n generalizing m src dst with
+  | zero => rfl
+  | succ n ih =>
+    rw [copyForward, ih _ _ _ (by omega)]
+    · have stable : readBytes (copyByteStep m src dst) (src+1) n = readBytes m (src+1) n := by
+        apply readBytes_congr
+        intro k hk
+        have ne := separate (k+1) (by omega) 0 (by omega)
+        simp only [Nat.add_comm k, BitVec.ofNat_add, ← BitVec.add_assoc, BitVec.add_zero] at ne
+        exact ite_eq_right ne
+      unfold copyBytes
+      rw [stable]
+      change writeBytes (fun x => if x = dst then m src else m x) (dst+1)
+          (readBytes m (src+1) n) =
+        writeBytes m dst (m src :: readBytes m (src+1) n)
+      rw [writeBytes_override, readBytes_length]
+      funext x
+      simp only [writeBytes]
+      by_cases near : x = dst
+      · subst x
+        have h : (dst - (dst+1)).toNat = 2^64-1 := by
+          rw [show dst - (dst+1) = (-1 : Word) by bv_omega]
+          decide
+        simp only [h, show n ≤ 2^64-1 by omega, and_self, ↓reduceIte]
+      · simp only [near, false_and, ↓reduceIte]
+    · intro i hi j hj
+      have h := separate (i+1) (by omega) (j+1) (by omega)
+      change src + 1#64 + BitVec.ofNat 64 i ≠ dst + 1#64 + BitVec.ofNat 64 j
+      simpa only [Nat.add_comm i, Nat.add_comm j, BitVec.ofNat_add, ← BitVec.add_assoc] using h
+
 end NoCompiler

@@ -130,20 +130,28 @@ Both relational results cover the leaf from the function entry through return
 in the relational machine semantics. The Linux caller, syscall exit, and a
 connection from arbitrary hardware runs remain separate obligations.
 
-`DeploymentMemory` binds the RV64 and AArch64 word-sum and fixed eight-byte
-copy variants to eight independently linked ELF fixtures. The sum uses
-the existing loop certificates with their cut PCs adjusted to the new link
-addresses. The copy certificate compares variants using different temporary
-registers and rejects stores shifted by one word. These four relational
-certificates use the existing common-entry specification.
+`DeploymentMemory` binds the RV64 and AArch64 word-sum, fixed eight-byte
+copy and variable-length byte-copy variants to separately linked ELF
+fixtures. The sum uses the existing loop certificates with adjusted cut
+PCs. The byte-copy loop certificate relates cursors and remaining length at
+the loop head and checks the same memory update on each side.
 
-`BytesAgree` compares byte windows by their relative offsets. Its load
-lemma applies to a subrange within the window. For the RV64 copy fixtures,
-`rvCopyIndependent` separately uses the existing machine adequacy theorem
-to show that matching source bytes at independent addresses yield the same
-destination word, and that each execution preserves bytes outside its own
-destination. Each deployment supplies its own alignment and page grant.
-This independent-address theorem uses per-image execution proofs. Transport
-of the relational certificate across independent array or copy addresses,
-the AArch64 hardware counterpart for copy, and variable-length memcpy remain
-open.
+`BytesAgree` relates byte windows by offsets from independent bases.
+`copyForward_eq_copyBytes` proves that a forward byte loop implements
+snapshot copying on disjoint windows. `rvMemcpyIndependent` applies that
+result to finished hardware runs of the linked RV64 loops, including length
+zero. It uses the ordinary relational certificate at the right layout to
+transfer the reference copy effect to the right run. Each side's writes
+are confined to its own destination.
+
+`rvSumIndependent` applies the same reference-execution technique to the
+RV64 sum certificate. The two input arrays may start at different addresses.
+Their contents must match, each load must be aligned, and the count must
+meet the original certificate's bound. The hardware theorem lifts both executions through checked unary safety,
+including the relocated typed certificate for the right implementation.
+
+The fixed eight-byte hardware copy results cover both ISAs under their
+respective mapping and entry contracts. For AArch64, the independent-address
+sum and variable-length copy still require a correspondence between the
+linked machine runs and the logical input windows. The AArch64 loop
+certificates currently use the common-entry specification.
