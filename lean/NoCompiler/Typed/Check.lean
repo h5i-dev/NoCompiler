@@ -151,6 +151,26 @@ def addByte (S : STy) (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : STy :=
     else S
   | _, _ => S
 
+/-- The `n` little-endian bytes at `a` when each is a constant byte field (as `byteAt` finds
+    it). -/
+def constLE (S : STy) (a : IExpr) : Nat → Option Nat
+  | 0 => some 0
+  | n + 1 =>
+    match byteAt S a with
+    | some t =>
+      match t.toLin with
+      | ⟨c, []⟩ =>
+        if 0 ≤ c ∧ c < 256 then (constLE S (a.add (.lit 1)) n).map fun r => c.toNat + 256 * r
+        else none
+      | _ => none
+    | none => none
+
+/-- A constant loaded value, extended as the opcode says. -/
+def constExt (op : LdOp) (v : Nat) : Int :=
+  match op with
+  | .lb | .lh | .lw => if 2 ^ (8 * op.width - 1) ≤ v then (v : Int) - 2 ^ (8 * op.width) else v
+  | _ => v
+
 def load (S : STy) (op : LdOp) (rd rs : Reg) (off : BitVec 12) : Option STy := do
   let (S1, a, c) ← f.addr S rs off op.width false
   let x := f.freshAt S1
@@ -159,7 +179,9 @@ def load (S : STy) (op : LdOp) (rd rs : Reg) (off : BitVec 12) : Option STy := d
     | .ld, .bytes b =>
       (constOff a b.base).bind fun k => (b.fields.find? (fun g => g.off == k && !g.byte)).map (·.ty)
     | .lbu, _ => byteAt S1 a
-    | _, _ => none
+    | .ld, _ => none
+    -- a narrower load of constant byte fields: the constant
+    | _, _ => (constLE S1 a op.width).map fun v => .lit (constExt op v)
   match fieldTy with
   | some t => pure (S1.setReg rd (some t))
   | none => pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op)) op c a x)

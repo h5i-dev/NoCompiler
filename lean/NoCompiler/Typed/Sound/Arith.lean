@@ -99,12 +99,15 @@ theorem Inv.word32 (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S : STy} {s
     (hlo : -2 ^ 31 ≤ v.toInt) (hhi : v.toInt < 2 ^ 31) (pc : Word) :
     ∃ ι', (∀ y : Nat, y < f.fresh → ι' y = ι y) ∧
       Inv f T P s0 ι0 (Fn.word32 S rd (f.freshAt S) e) ((s.setReg rd v).setPc pc) ι' F := by
+  unfold Fn.word32
+  split
+  · rename_i hr
+    exact ⟨ι, fun _ _ => rfl, hI.exact hrd (word32_inRange hI.hyps hr v hv hlo hhi) pc⟩
   obtain ⟨h1, h2, h3⟩ := setFrom_fresh hprot S ι [v.toInt]
   have hx := setFrom_at (ι := ι) (x := f.freshAt S) (vs := [v.toInt]) 0 (by simp)
   simp only [Nat.add_zero, List.getElem?_cons_zero, Option.getD_some] at hx
   have hev : e.eval (setFrom ι (f.freshAt S) [v.toInt]) = e.eval ι :=
     IExpr.eval_congr_max (fun y hy => h1 y (by omega))
-  unfold Fn.word32
   refine ⟨_, h3, hI.write (e := some (.var (f.freshAt S))) hrd h1 h2 (fun e' he _ => ?_) ?_ pc⟩
   · simp only [Option.some.injEq] at he; subst he
     unfold HasInt; simp only [IExpr.eval_var, hx]

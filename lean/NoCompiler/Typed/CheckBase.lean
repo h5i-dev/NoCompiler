@@ -894,9 +894,11 @@ def srep (S : STy) (x : Var) (e : IExpr) : IExpr × List Constr :=
 def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
   (S.setReg rd (some (.var x))).addFacts [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64))]
 
-/-- `rd` is the sign-extended low 32 bits of `e`: `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
+/-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
+    32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  (S.setReg rd (some (.var x))).addFacts
+  if S.ent (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 
 end Fn

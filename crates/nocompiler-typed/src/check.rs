@@ -2179,6 +2179,12 @@ impl<'a> FnCheck<'a> {
         if let Some(c) = e.as_const() {
             return Ok(Lin::konst(c.rem_euclid(1 << 32) as u32 as i32 as i128));
         }
+        // Already a signed 32-bit value: sign extension keeps it.
+        let lo = Formula::le(&Lin::konst(-(1 << 31)), e).ok_or_else(|| ovf(self.line))?;
+        let hi = Formula::lt(e, &Lin::konst(1 << 31)).ok_or_else(|| ovf(self.line))?;
+        if self.prove(st, &Formula::and(vec![lo, hi]), "32-bit range") {
+            return Ok(e.clone());
+        }
         let x = Lin::var(self.fresh("w"));
         self.add_fact(
             st,
@@ -3007,6 +3013,12 @@ impl<'a> FnCheck<'a> {
         {
             return self.set(st, rd, e);
         }
+        if op != LdOp::Lbu
+            && op != LdOp::Ld
+            && let Some(v) = Self::const_bytes(st, &a, w, op.signed())
+        {
+            return self.set(st, rd, Lin::konst(v));
+        }
         if w == 8
             && let CapKind::Bytes { base, fields, .. } = st.caps[i].kind.clone()
         {
@@ -3063,6 +3075,23 @@ impl<'a> FnCheck<'a> {
             };
             u8s.get(&a.sub(base)?.as_const()?).cloned()
         })
+    }
+
+    /// The value of a `w`-byte little-endian load at `a` when every byte is a constant byte
+    /// field (as `byte_field` finds it), sign-extended for a signed load.
+    fn const_bytes(st: &State, a: &Lin, w: i128, signed: bool) -> Option<i128> {
+        let mut v = 0i128;
+        for j in (0..w).rev() {
+            let b = Self::byte_field(st, &a.add_const(j)?)?.as_const()?;
+            if !(0..256).contains(&b) {
+                return None;
+            }
+            v = v * 256 + b;
+        }
+        if signed && v >= 1i128 << (8 * w - 1) {
+            v -= 1i128 << (8 * w);
+        }
+        Some(v)
     }
 
     fn store(&mut self, st: &mut State, op: StOp, rs1: Reg, rs2: Reg, off: Lin) -> F<()> {
