@@ -1,4 +1,5 @@
 import NoCompiler.Rel.DagNRun
+import NoCompiler.Rel.RegionPair
 import NoCompiler.A64.Rel.DagRun
 
 /-! Address-region decisions and a reordered load/store through each DAG checker. -/
@@ -149,5 +150,24 @@ example {l r : Arm64.State}
   have equivalent := A64.Rel.Dag.dagA_sound_independentMemory accepted rfl rfl
     entryL entryR preL preR (A64.Rel.Dag.checkEntryValues_sound inputs) rfl left right
   exact equivalent.2.2.1 3 (List.mem_append_left _ (by decide))
+
+-- The usual path solver consumes the derived fact even when the loads
+-- name distinct memory variables and distinct pointer registers.
+private def loadLeft : Rel.Tm := .ld .ld (.mvar 0) (.var 10)
+private def loadRight : Rel.Tm := .ld .ld (.mvar 1) (.var 11)
+
+#guard Rel.eqUnder Rel.decArith 1 [] loadLeft loadRight = false
+#guard Rel.eqUnder Rel.decArith 1 (Rel.pushLit (.br .beq loadLeft loadRight) true [])
+  loadLeft loadRight = true
+
+-- The address and bound are checked before deriving a paired load fact.
+private def checkPairAccess (offset limit : Rel.Tm) : Bool :=
+  let left := Rel.Tm.var 10
+  let right := Rel.Tm.var 11
+  Rel.RegionPair.checkLoadAccess Rel.decArith [] 1
+    (.rop .add left offset) (.rop .add right offset) left right offset limit
+
+#guard checkPairAccess (.lit 8) (.lit 8) = true
+#guard checkPairAccess (.lit 9) (.lit 8) = false
 
 end RelTests.DagRegions

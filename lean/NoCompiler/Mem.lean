@@ -130,6 +130,34 @@ theorem BytesAgree.readLE_at {left right : Word → Byte} {baseL baseR : Word} {
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact same (offset+i) (by omega)
 
+/-- A store depends on the byte's modular displacement from its address
+and its former value. This lets corresponding stores use different bases. -/
+private theorem writeLE_relocated {m₁ m₂ : Word → Byte} {a₁ a₂ x₁ x₂ : Word}
+    (displacement : x₁ - a₁ = x₂ - a₂) (initial : m₁ x₁ = m₂ x₂)
+    (value width : Nat) :
+    writeLE m₁ a₁ value width x₁ = writeLE m₂ a₂ value width x₂ := by
+  induction width generalizing a₁ a₂ value with
+  | zero => exact initial
+  | succ n ih =>
+    have atStart : x₁ = a₁ ↔ x₂ = a₂ := by
+      constructor <;> intro h <;> bv_omega
+    change (if x₁ = a₁ then BitVec.ofNat 8 value else writeLE m₁ (a₁ + 1) (value / 256) n x₁) =
+      (if x₂ = a₂ then BitVec.ofNat 8 value else writeLE m₂ (a₂ + 1) (value / 256) n x₂)
+    by_cases h : x₁ = a₁
+    · rw [if_pos h, if_pos (atStart.mp h)]
+    · rw [if_neg h, if_neg (fun h₂ => h (atStart.mpr h₂))]
+      apply ih
+      bv_omega
+
+/-- Applying equal stores at equal offsets preserves a window relation,
+including bytes outside the store. -/
+theorem BytesAgree.writeLE_at {m₁ m₂ : Word → Byte} {base₁ base₂ : Word} {size : Nat}
+    (same : BytesAgree m₁ m₂ base₁ base₂ size) (offset value width : Nat) :
+    BytesAgree (writeLE m₁ (base₁ + BitVec.ofNat 64 offset) value width)
+      (writeLE m₂ (base₂ + BitVec.ofNat 64 offset) value width) base₁ base₂ size := by
+  intro i hi
+  exact writeLE_relocated (by bv_omega) (same i hi) value width
+
 /-- A word copied independently on both sides has equal destination contents.
     Each copy preserves the original bytes outside its own destination. -/
 theorem BytesAgree.copy64 {left right : Word → Byte} {srcL srcR dstL dstR : Word}
