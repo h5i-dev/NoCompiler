@@ -563,7 +563,10 @@ theorem Fn.run (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.instr
   simp only at hS hk hpc hI
   exact f.runStep hst hinstr hDf he (Runner.total _ _ _ _) hcall hι0r hι0p hS hk hpc hI hUF
     (fun F1 S1 s' ι1 k' hpc' hI1 hUF1 hag he' => by
-      unfold Fn.edge at he'
+      rcases Fn.edge_cases _ he' with he' | he'
+      · simp only [Bool.and_eq_true] at he'
+        exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
+      unfold Fn.edgeCore at he'
       split at he'
       · simp only [Bool.and_eq_true] at he'
         exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
@@ -592,7 +595,10 @@ theorem Fn.runP (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.inst
   | succ n =>
   exact f.runStep hst hinstr hDf he (Runner.fuel _ _ _ _ n) hcall hι0r hι0p hS hk hpc hI hUF
     (fun F1 S1 s' ι1 k' hpc' hI1 hUF1 hag he' m hm => by
-      unfold Fn.edge at he'
+      rcases Fn.edge_cases _ he' with he' | he'
+      · simp only [Bool.and_eq_true] at he'
+        exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
+      unfold Fn.edgeCore at he'
       split at he'
       · simp only [Bool.and_eq_true] at he'
         exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
@@ -616,7 +622,10 @@ theorem Fn.check_sound (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = true)
   have hst := Fn.structOk_spec hso
   intro a s0 he hpre
   have hI0 := f.entry_inv (T := T) hst he hpre
-  unfold Fn.edge at hentry
+  rcases Fn.edge_cases _ hentry with hentry | hentry
+  · simp only [Bool.and_eq_true] at hentry
+    exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])
+  unfold Fn.edgeCore at hentry
   split at hentry
   · simp only [Bool.and_eq_true] at hentry
     exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])
@@ -646,7 +655,10 @@ theorem Fn.check_soundP (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = true) 
   have hst := Fn.structOk_spec hso
   intro a s0 he hpre
   have hI0 := f.entry_inv (T := T) hst he hpre
-  unfold Fn.edge at hentry
+  rcases Fn.edge_cases _ hentry with hentry | hentry
+  · simp only [Bool.and_eq_true] at hentry
+    exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])
+  unfold Fn.edgeCore at hentry
   split at hentry
   · simp only [Bool.and_eq_true] at hentry
     exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])

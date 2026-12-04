@@ -110,7 +110,10 @@ theorem Fn.step_typed (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, 
   have hR : rn.R s := f.runStep hst hinstr hDf he rn hcall (fun r x h => f.entryVal_reg hst a.1 s0 h)
     (fun x h => f.entryVal_param hst a.1 s0 h) hS hk hpc hI hUF
     (fun F1 S1 s1 ι1 k' hpc' hI1 hUF1 hag he' => by
-      unfold Fn.edge at he'
+      rcases Fn.edge_cases _ he' with he' | he'
+      · simp only [Bool.and_eq_true] at he'
+        exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
+      unfold Fn.edgeCore at he'
       split at he'
       · simp only [Bool.and_eq_true] at he'
         exact absurd (hI1.ent he'.2) (by simp [Constr.holds, Constr.eval])
@@ -145,7 +148,10 @@ theorem Fn.check_sound_val (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
   have hst := Fn.structOk_spec hso
   have hI0 := f.entry_inv (T := T) hst he hpre
   have ht0 : f.Typed T a s0 0 s0 := by
-    unfold Fn.edge at hentry
+    rcases Fn.edge_cases _ hentry with hentry | hentry
+    · simp only [Bool.and_eq_true] at hentry
+      exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])
+    unfold Fn.edgeCore at hentry
     split at hentry
     · simp only [Bool.and_eq_true] at hentry
       exact absurd (hI0.ent hentry.2) (by simp [Constr.holds, Constr.eval])

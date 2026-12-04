@@ -3015,7 +3015,7 @@ impl<'a> FnCheck<'a> {
         }
         if op != LdOp::Lbu
             && op != LdOp::Ld
-            && let Some(v) = Self::const_bytes(st, &a, w, op.signed())
+            && let Some(v) = self.const_load(st, &a, w, op.signed())
         {
             return self.set(st, rd, Lin::konst(v));
         }
@@ -3092,6 +3092,33 @@ impl<'a> FnCheck<'a> {
             v -= 1i128 << (8 * w);
         }
         Some(v)
+    }
+
+    /// `const_bytes` at `a`, or, failing that, at `base + k` for the first byte field `k` of an
+    /// unguarded capability that Ψ proves equal to `a` (an offset with loop variables).
+    fn const_load(&mut self, st: &State, a: &Lin, w: i128, signed: bool) -> Option<i128> {
+        if let Some(v) = Self::const_bytes(st, a, w, signed) {
+            return Some(v);
+        }
+        let starts: Vec<Lin> = st
+            .caps
+            .iter()
+            .filter(|c| c.guard == Formula::True)
+            .flat_map(|c| match &c.kind {
+                CapKind::Bytes { base, u8s, .. } => {
+                    u8s.keys().filter_map(|k| base.add_const(*k)).collect()
+                }
+                _ => vec![],
+            })
+            .collect();
+        for s in starts {
+            if Self::const_bytes(st, &s, w, signed).is_some()
+                && self.prove_eq(st, a, &s, "constant field offset")
+            {
+                return Self::const_bytes(st, &s, w, signed);
+            }
+        }
+        None
     }
 
     fn store(&mut self, st: &mut State, op: StOp, rs1: Reg, rs2: Reg, off: Lin) -> F<()> {

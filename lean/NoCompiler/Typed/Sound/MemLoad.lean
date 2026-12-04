@@ -218,6 +218,33 @@ theorem constLoad_hasInt (ι : Val) (op : LdOp) (m : Word → Byte) (A : Word) (
   case lbu => exact absurd rfl hop1
   case ld => exact absurd rfl hop2
 
+/-- `constLoad` reads the bytes at the address. -/
+theorem constLoad_sound {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F)
+    (n : Nat) {a : IExpr} {v : Nat} (A : Word) (h : Fn.constLoad S a n = some v)
+    (hA : (A.toNat : Int) = a.eval ι) (hfit : A.toNat + n ≤ 2 ^ 64) : readLE s.mem A n = v := by
+  unfold Fn.constLoad at h
+  split at h
+  · rename_i v' hv
+    cases h
+    exact constLE_sound hI n A hv hA hfit
+  · obtain ⟨c, -, hc⟩ := List.exists_of_findSome?_eq_some h
+    split at hc
+    · rename_i b _ _
+      obtain ⟨g, -, hg⟩ := List.exists_of_findSome?_eq_some hc
+      split at hg
+      · split at hg
+        · rename_i v'' hv''
+          split at hg
+          · rename_i he
+            cases hg
+            have he := STy.ent_sound he hI.hyps
+            simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at he
+            exact constLE_sound hI n A hv'' (hA.trans he) hfit
+          · cases hg
+        · cases hg
+      · cases hg
+    · cases hc
+
 /-- Lemma 5. -/
 theorem Fn.load_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : STy} {s : State}
     {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F) {op : LdOp} {rd rs : Reg} {off : BitVec 12}
@@ -272,7 +299,7 @@ theorem Fn.load_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : S
       · cases ht
       · rename_i op' _ _ hlbu hld _
         obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 ht
-        have hread := constLE_sound hI1 op'.width (ea s rs off) hv hAt (by omega)
+        have hread := constLoad_sound hI1 op'.width (ea s rs off) hv hAt (by omega)
         exact constLoad_hasInt ι1 op' s.mem (ea s rs off) v hlbu hld hread
     · -- a fresh value; after `lbu` from a read-only capability, also a byte field
       simp only [Option.pure_def, Option.some.injEq] at hl; subst hl

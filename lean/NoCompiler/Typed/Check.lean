@@ -165,6 +165,21 @@ def constLE (S : STy) (a : IExpr) : Nat → Option Nat
       | _ => none
     | none => none
 
+/-- `constLE` at `a`, or, failing that, at `base + k` for the first byte field `k` of an
+    unguarded capability that Ψ proves equal to `a` (an offset with loop variables). -/
+def constLoad (S : STy) (a : IExpr) (w : Nat) : Option Nat :=
+  match constLE S a w with
+  | some v => some v
+  | none => S.caps.findSome? fun c =>
+    match c.cap.guard, c.cap.kind with
+    | .tt, .bytes b => b.fields.findSome? fun g =>
+      if g.byte then
+        match constLE S (b.base.add (.lit g.off)) w with
+        | some v => if S.ent (.eq a (b.base.add (.lit g.off))) then some v else none
+        | none => none
+      else none
+    | _, _ => none
+
 /-- A constant loaded value, extended as the opcode says. -/
 def constExt (op : LdOp) (v : Nat) : Int :=
   match op with
@@ -181,7 +196,7 @@ def load (S : STy) (op : LdOp) (rd rs : Reg) (off : BitVec 12) : Option STy := d
     | .lbu, _ => byteAt S1 a
     | .ld, _ => none
     -- a narrower load of constant byte fields: the constant
-    | _, _ => (constLE S1 a op.width).map fun v => .lit (constExt op v)
+    | _, _ => (constLoad S1 a op.width).map fun v => .lit (constExt op v)
   match fieldTy with
   | some t => pure (S1.setReg rd (some t))
   | none => pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op)) op c a x)
