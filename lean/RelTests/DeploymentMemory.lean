@@ -3,6 +3,7 @@ import NoCompiler.Deployment.Certificate
 import RelTests.Sum
 import RelTests.SumTotal
 import RelTests.A64Basic
+import TypedTests.A64Sum
 import NoCompiler.A64.Sound.Store
 import NoCompiler.A64.Sound.Call
 
@@ -13,7 +14,7 @@ private def rightBase : Word := 0x180078
 
 private def rvSumL : Code := { RelTests.Sum.sumL with base := leftBase }
 private def rvSumR : Code := { RelTests.Sum.sumR with base := rightBase }
-private def armSumL : Code := ⟨leftBase, RelTests.A64Basic.code.words.extract 0 10⟩
+private def armSumL : Code := ⟨leftBase, #[0xb4000101,0x91000008,0xd2800000,0xf8408509,0xd1000421,0x8b000120,0xb5ffffa1,0xd65f03c0,0xd2800000,0xd65f03c0]⟩
 private def armSumR : Code := ⟨rightBase, RelTests.A64Basic.code.words.extract 10 22⟩
 private def rvCopyL : Code := ⟨leftBase, #[0x0005b603,0x00c53023,0x00008067]⟩
 private def rvCopyR : Code := ⟨rightBase, #[0x0005b683,0x00d53023,0x00008067]⟩
@@ -37,7 +38,7 @@ private def rvMemcpyL : Code := ⟨leftBase,
   #[0x00050693,0x00060e63,0x0005c703,0x00e68023,0x00158593,0x00168693,0xfff60613,0xfe0616e3,0x00008067]⟩
 private def rvMemcpyR : Code := ⟨rightBase, rvMemcpyL.words.set! 2 0x0005c783 |>.set! 3 0x00f68023⟩
 private def armMemcpyL : Code := ⟨leftBase,
-  #[0xaa0003e3,0xb40000e2,0x39400024,0x39000064,0x91000421,0x91000463,0xf1000442,0x54ffff61,0xd65f03c0]⟩
+  #[0x91000003,0xb40000e2,0x39400024,0x39000064,0x91000421,0x91000463,0xd1000442,0xb5ffff62,0xd65f03c0]⟩
 private def armMemcpyR : Code := ⟨rightBase, armMemcpyL.words.set! 2 0x39400025 |>.set! 3 0x39000065⟩
 
 private def memcpyCert (out count src dst link : Reg) (preserved : List Reg) : Rel.Cert :=
@@ -60,6 +61,14 @@ theorem armMemcpyChecked :
     A64.Rel.PartialEquiv armMemcpyL (body armMemcpyL) leftBase armMemcpyR (body armMemcpyR) rightBase
       (A64.Rel.Pre armMemcpyCert) (A64.Rel.obsOf armMemcpyCert) :=
   A64.Rel.check_sound (by decide +kernel)
+
+example : Rel.check rvMemcpyL (body rvMemcpyL) leftBase
+    { rvMemcpyR with words := rvMemcpyR.words.set! 3 0x00f680a3 }
+    (body rvMemcpyR) rightBase rvMemcpyCert = false := by decide +kernel
+
+example : A64.Rel.check armMemcpyL (body armMemcpyL) leftBase
+    { armMemcpyR with words := armMemcpyR.words.set! 3 0x39000465 }
+    (body armMemcpyR) rightBase armMemcpyCert = false := by decide +kernel
 
 section
 set_option maxRecDepth 32000
@@ -813,19 +822,21 @@ private def memcpyGrant (s : State) : Perm :=
   let n := (s.reg 12).toNat
   ⟨[⟨s.reg 11,n⟩], [⟨s.reg 10,n⟩]⟩
 
-private theorem memcpyGrant_access (s : State) :
-    memcpyAccess (memcpyGrant s) (s.reg 11) (s.reg 10) (s.reg 12).toNat := by
+private theorem memcpyRegionAccess (src dst : Word) (n : Nat) (bound : n < 2^64) :
+    memcpyAccess ⟨[⟨src,n⟩], [⟨dst,n⟩]⟩ src dst n := by
   intro i hi
-  have within (a : Word) : (Region.mk a (s.reg 12).toNat).covers (a + BitVec.ofNat 64 i) 1 := by
+  have within (a : Word) : (Region.mk a n).covers (a + BitVec.ofNat 64 i) 1 := by
     unfold Region.covers
-    change (a + BitVec.ofNat 64 i - a).toNat + 1 ≤ (s.reg 12).toNat
+    change (a + BitVec.ofNat 64 i - a).toNat + 1 ≤ n
     rw [show a + BitVec.ofNat 64 i - a = BitVec.ofNat 64 i by bv_omega,
-      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := (s.reg 12).isLt; omega)]
+      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     omega
-  exact ⟨Perm.canRead_of_covers (r := ⟨s.reg 11,(s.reg 12).toNat⟩)
-      (by simp [memcpyGrant]) (within _),
-    Perm.canWrite_of_covers (r := ⟨s.reg 10,(s.reg 12).toNat⟩)
-      (by simp [memcpyGrant]) (within _)⟩
+  exact ⟨Perm.canRead_of_covers (r := ⟨src,n⟩) (by simp) (within _),
+    Perm.canWrite_of_covers (r := ⟨dst,n⟩) (by simp) (within _)⟩
+
+private theorem memcpyGrant_access (s : State) :
+    memcpyAccess (memcpyGrant s) (s.reg 11) (s.reg 10) (s.reg 12).toNat :=
+  memcpyRegionAccess _ _ _ (s.reg 12).isLt
 
 private theorem rvMemcpyHardware (extra : Bool) (input : Linux.Input) (choice : LinuxRV64.Choice)
     (_legal : (LinuxRV64.target testPolicy (rvMemcpyElf extra)).legal input choice) :
@@ -1079,6 +1090,709 @@ theorem armCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.
   rw [armCopyEffect false inputL left legalL srcL dstL linkL handler fitsL retL l runL stopL,
     armCopyEffect true inputR right legalR srcR dstR linkR handler fitsR retR r runR stopR]
   exact same.copy64
+
+
+private def armMemcpy (extra : Bool) : Code := if extra then armMemcpyR else armMemcpyL
+private def armByteTmp (extra : Bool) : Arm64.Reg := .gpr (if extra then 5 else 4)
+private def armByteDst : AddrMode := .Offset (.gpr 3) 0
+
+private def armInc (rd rn : Arm64.Reg) (n : BitVec 12) : Arm64.Instr :=
+  .addSubImm .W64 .ADD rd rn n false
+
+private def armDec : Arm64.Instr := .addSubImm .W64 .SUB (.gpr 2) (.gpr 2) 1 false
+
+private theorem armIncExec (s : Arm64.State) (rd rn : Arm64.Reg) (n : BitVec 12) :
+    A64.exec (armInc rd rn n) s =
+      (s.writeReg64 rd (s.readReg64 rn + n.zeroExtend 64)).advancePC := by
+  change (s.writeReg64 rd (AddWithCarry64 (s.readReg64 rn) (n.zeroExtend 64) false).1).advancePC = _
+  rw [awc_add]
+
+private theorem armDecExec (s : Arm64.State) :
+    A64.exec armDec s = (s.writeReg64 (.gpr 2) (xr s 2 - 1)).advancePC := by
+  change (s.writeReg64 (.gpr 2) (AddWithCarry64 (xr s 2) (~~~1#64) true).1).advancePC = _
+  rw [A64.Rel.awc64_sub]
+  rfl
+
+private def armMemcpyNext (extra : Bool) (s : Arm64.State) : Arm64.State :=
+  let a := xr s 1
+  let b := xr s 3
+  let value := (s.mem.read8 a).zeroExtend 64
+  let t := s.writeReg64 (armByteTmp extra) value
+  let t := (t.setMem (s.mem.writeSized .B8 b value)).writeReg64 (.gpr 1) (a+1)
+  let t := (t.writeReg64 (.gpr 3) (b+1)).writeReg64 (.gpr 2) (xr s 2-1)
+  t.setPC ((armMemcpy extra).base+28)
+
+private theorem armMemcpyIteration (extra : Bool) (P : NoCompiler.Perm) (s : Arm64.State)
+    (pc : s.pc = (armMemcpy extra).base+8) (live : s.status = .Running)
+    (mapped : Mapped P s.mem) (rd : P.canRead (xr s 1) 1) (wr : P.canWrite (xr s 3) 1) :
+    A64.Reach (armMemcpy extra) P (body (armMemcpy extra)) (· = armMemcpyNext extra s) s := by
+  let c := armMemcpy extra
+  let a := xr s 1
+  let b := xr s 3
+  let v := (s.mem.read8 a).zeroExtend 64
+  let u := (s.writeReg64 (armByteTmp extra) v).setPC (c.base+12)
+  let t := (u.setMem (s.mem.writeSized .B8 b v)).setPC (c.base+16)
+  let f := (t.writeReg64 (.gpr 1) (a+1)).setPC (c.base+20)
+  let g := (f.writeReg64 (.gpr 3) (b+1)).setPC (c.base+24)
+  have addressSrc : evalAddrMode s armSrc = (a,none) := by
+    simp [armSrc,a,evalAddrMode,Arm64.State.readReg64,xr]
+  have addressDst : evalAddrMode u armByteDst = (b,none) := by
+    cases extra <;> simp [u,b,armByteDst,armByteTmp,evalAddrMode,Arm64.State.readReg64,
+      Arm64.State.writeReg64,Arm64.State.setPC,xr,RegFile.read,RegFile.write]
+  have got : u.readReg64 (armByteTmp extra) = v := by
+    cases extra <;> simp [u,armByteTmp,Arm64.State.readReg64,Arm64.State.writeReg64,
+      Arm64.State.setPC,RegFile.read,RegFile.write]
+  have read : s.mem.canRead a 1 = true := by
+    apply mapped.1
+    simpa only [BitVec.add_zero] using rd 0 (by decide)
+  have write : u.mem.canWrite b 1 = true := by
+    apply mapped.2
+    simpa only [BitVec.add_zero] using wr 0 (by decide)
+  have src : t.readReg64 (.gpr 1) = a := by
+    cases extra <;> simp [t,u,a,armByteTmp,Arm64.State.readReg64,Arm64.State.writeReg64,
+      Arm64.State.setMem,Arm64.State.setPC,xr,RegFile.read,RegFile.write]
+  have dst : f.readReg64 (.gpr 3) = b := by
+    cases extra <;> simp [f,t,u,b,armByteTmp,Arm64.State.readReg64,Arm64.State.writeReg64,
+      Arm64.State.setMem,Arm64.State.setPC,xr,RegFile.read,RegFile.write]
+  have count : xr g 2 = xr s 2 := by
+    cases extra <;> simp [g,f,t,u,armByteTmp,Arm64.State.writeReg64,
+      Arm64.State.setMem,Arm64.State.setPC,xr,RegFile.read,RegFile.write]
+  have ld : A64.Reach c P (body c) (· = u) s := by
+    apply armAdvance (s := s) ⟨(by rw [pc]; cases extra <;> decide),live⟩
+      (show instrAt c s.pc = some (.ldr .W32 .B8 false (armByteTmp extra) armSrc) by
+        rw [pc]; cases extra <;> decide)
+    · change P.canRead (evalAddrMode s armSrc).1 1
+      rwa [addressSrc]
+    · have al : checkAddrSPAligned s armSrc = true := rfl
+      simp only [A64.exec, execInstWithSvc, execLdr, al, addressSrc, read, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      change (s.writeReg .W32 (armByteTmp extra) (s.mem.readSized .B8 false a)).setPC (s.pc+4) = u
+      rw [show s.pc+4 = c.base+12 by rw [pc, BitVec.add_assoc]; rfl]
+      cases extra <;> simp [u,v,armByteTmp,Memory.readSized,Arm64.State.writeReg,
+        Arm64.State.setPC,Arm64.State.writeReg64,
+        BitVec.truncate,BitVec.zeroExtend]
+    · exact live
+  have st : A64.Reach c P (body c) (· = t) u := by
+    apply armAdvance (s := u) ⟨(show (body c).mem (c.base+12) by cases extra <;> decide),live⟩
+      (show instrAt c (c.base+12) = some (.str .B8 (armByteTmp extra) armByteDst) by cases extra <;> decide)
+    · change P.canWrite (evalAddrMode u armByteDst).1 1
+      rwa [addressDst]
+    · have ok : u.mem.canWrite (evalAddrMode u armByteDst).1 MemWidth.B8.bytes = true := by
+        rw [addressDst]
+        exact write
+      rw [exec_str_eq (by rfl) ok, addressDst, got]
+      have next : u.pc+4 = c.base+16 := by
+        change c.base+12+4 = _
+        rw [BitVec.add_assoc]
+        rfl
+      change (u.setMem (s.mem.writeSized .B8 b v)).setPC (u.pc+4) = t
+      rw [next]
+    · exact live
+  have upSrc : A64.Reach c P (body c) (· = f) t := by
+    apply armAdvance (s := t) ⟨(show (body c).mem (c.base+16) by cases extra <;> decide),live⟩
+      (show instrAt c (c.base+16) = some (armInc (.gpr 1) (.gpr 1) 1) by cases extra <;> decide)
+      trivial
+    · rw [armIncExec,src]
+      change (t.writeReg64 (.gpr 1) (a+1)).setPC (c.base+16+4) = _
+      rw [BitVec.add_assoc]
+      rfl
+    · exact live
+  have upDst : A64.Reach c P (body c) (· = g) f := by
+    apply armAdvance (s := f) ⟨(show (body c).mem (c.base+20) by cases extra <;> decide),live⟩
+      (show instrAt c (c.base+20) = some (armInc (.gpr 3) (.gpr 3) 1) by cases extra <;> decide)
+      trivial
+    · rw [armIncExec,dst]
+      change (f.writeReg64 (.gpr 3) (b+1)).setPC (c.base+20+4) = _
+      rw [BitVec.add_assoc]
+      rfl
+    · exact live
+  have dec : A64.Reach c P (body c) (· = armMemcpyNext extra s) g := by
+    apply armAdvance (s := g) ⟨(show (body c).mem (c.base+24) by cases extra <;> decide),live⟩
+      (show instrAt c (c.base+24) = some armDec by cases extra <;> decide) trivial
+    · rw [armDecExec,count]
+      change (g.writeReg64 (.gpr 2) (xr s 2-1)).setPC (c.base+24+4) = _
+      rw [BitVec.add_assoc]
+      rfl
+    · exact live
+  exact ld.trans fun _ h => h ▸ st.trans fun _ h' => h' ▸ upSrc.trans fun _ h'' => h'' ▸
+    upDst.trans fun _ h''' => h''' ▸ dec
+
+
+private theorem armMemcpyNext_regs (extra : Bool) (s : Arm64.State) :
+    xr (armMemcpyNext extra s) 1 = xr s 1+1 ∧ xr (armMemcpyNext extra s) 3 = xr s 3+1 ∧
+    xr (armMemcpyNext extra s) 2 = xr s 2-1 ∧ xr (armMemcpyNext extra s) 30 = xr s 30 := by
+  cases extra <;> simp [armMemcpyNext,armByteTmp,xr,Arm64.State.writeReg64,Arm64.State.setMem,
+    Arm64.State.setPC,RegFile.read,RegFile.write]
+
+private theorem armMemcpyNext_mem (extra : Bool) (s : Arm64.State) :
+    A64.Rel.view (armMemcpyNext extra s).mem = copyByteStep (A64.Rel.view s.mem) (xr s 1) (xr s 3) := by
+  change A64.Rel.view (s.mem.writeSized .B8 (xr s 3) ((s.mem.read8 (xr s 1)).zeroExtend 64)) = _
+  rw [A64.Rel.view_writeSized]
+  have hw : BitVec.ofNat 8 (((s.mem.read8 (xr s 1)).zeroExtend 64).toNat) = s.mem.read8 (xr s 1) := by
+    change BitVec.ofNat 8 ((s.mem.read8 (xr s 1)).setWidth 64).toNat = _
+    rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by have := (s.mem.read8 (xr s 1)).isLt; omega)]
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  unfold copyByteStep
+  simp only [writeLE, hw]
+  rfl
+
+private theorem armMemcpyNext_mapped (extra : Bool) (s : Arm64.State) {P : NoCompiler.Perm}
+    (mapped : Mapped P s.mem) : Mapped P (armMemcpyNext extra s).mem := by
+  have mono : MemMono s.mem (armMemcpyNext extra s).mem :=
+    memMono_writeSized s.mem .B8 (xr s 3) ((s.mem.read8 (xr s 1)).zeroExtend 64)
+  exact ⟨fun x h => mono.canRead1 (mapped.1 x h), fun x h => mono.canWrite1 (mapped.2 x h)⟩
+
+private theorem armMemcpyReturn (extra : Bool) (s : Arm64.State) (P : NoCompiler.Perm)
+    (pc : s.pc = (armMemcpy extra).base+32) (live : s.status = .Running)
+    (returns : ¬ (body (armMemcpy extra)).mem (xr s 30)) :
+    A64.Exec (armMemcpy extra) P (body (armMemcpy extra)) (fun t => t.mem = s.mem) s := by
+  have reach : A64.Reach (armMemcpy extra) P (body (armMemcpy extra)) (· = s.setPC (xr s 30)) s := by
+    apply armAdvance ⟨(by rw [pc]; cases extra <;> decide),live⟩
+      (show instrAt (armMemcpy extra) s.pc = some (.ret (.gpr 30)) by rw [pc]; cases extra <;> decide)
+      trivial
+    · rw [exec_ret]
+      rfl
+    · exact live
+  exact reach.trans fun _ h => h ▸ .done ⟨fun h => returns h.1,rfl⟩
+
+private theorem armMemcpyBranch (extra : Bool) (P : NoCompiler.Perm) (s : Arm64.State) (n : Nat)
+    (bound : n < 2^64) (pc : s.pc = (armMemcpy extra).base+28)
+    (live : s.status = .Running) (count : xr s 2 = BitVec.ofNat 64 n) :
+    A64.Reach (armMemcpy extra) P (body (armMemcpy extra))
+      (· = s.setPC ((armMemcpy extra).base + if n = 0 then 32 else 8)) s := by
+  apply armAdvance (s := s) ⟨(by rw [pc]; cases extra <;> decide),live⟩
+    (show instrAt (armMemcpy extra) s.pc = some (.cbz .W64 true (.gpr 2) (-20)) by rw [pc]; cases extra <;> decide)
+    trivial
+  · rw [exec_cbz]
+    have rc : s.readReg .W64 (.gpr 2) = xr s 2 := rfl
+    rw [rc,count,pc]
+    by_cases hn : n = 0
+    · simp [hn,Arm64.State.advancePC,pc,BitVec.add_assoc,Arm64.State.setPC]
+    · have hn' : BitVec.ofNat 64 n ≠ 0#64 := by
+        intro e
+        apply hn
+        have h := congrArg BitVec.toNat e
+        simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound, BitVec.toNat_zero] using h
+      have target : (armMemcpy extra).base + 28#64 + 18446744073709551596#64 = (armMemcpy extra).base+8#64 := by
+        cases extra <;> decide
+      simp [hn,hn',target]
+  · exact live
+
+private theorem armMemcpyLoop (extra : Bool) (P : NoCompiler.Perm) (n : Nat) (s : Arm64.State)
+    (bound : n < 2^64) (count : xr s 2 = BitVec.ofNat 64 n)
+    (pc : s.pc = (armMemcpy extra).base + if n = 0 then 32 else 8)
+    (live : s.status = .Running) (returns : ¬ (body (armMemcpy extra)).mem (xr s 30))
+    (mapped : Mapped P s.mem) (access : memcpyAccess P (xr s 1) (xr s 3) n) :
+    A64.Exec (armMemcpy extra) P (body (armMemcpy extra))
+      (fun t => A64.Rel.view t.mem = copyForward (A64.Rel.view s.mem) (xr s 1) (xr s 3) n) s := by
+  induction n generalizing s with
+  | zero =>
+    apply Core.Exec.mono (fun t h => ?_) (armMemcpyReturn extra s P pc live returns)
+    rw [h]
+    rfl
+  | succ n ih =>
+    have start : s.pc = (armMemcpy extra).base+8 := by simpa using pc
+    obtain ⟨rd,wr⟩ := access 0 (by omega)
+    change P.canRead (xr s 1 + 0#64) 1 at rd
+    change P.canWrite (xr s 3 + 0#64) 1 at wr
+    rw [BitVec.add_zero] at rd wr
+    let u := armMemcpyNext extra s
+    let t := u.setPC ((armMemcpy extra).base + if n = 0 then 32 else 8)
+    obtain ⟨src,dst,cnt,link⟩ := armMemcpyNext_regs extra s
+    have count' : xr u 2 = BitVec.ofNat 64 n := by
+      rw [show xr u 2 = _ from cnt,count,BitVec.ofNat_add]
+      bv_omega
+    have next := ih t (by omega) count' rfl live (link.symm ▸ returns)
+      (armMemcpyNext_mapped extra s mapped)
+      (by change memcpyAccess P (xr u 1) (xr u 3) n; rw [src,dst]; exact memcpyAccess_tail access)
+    have effect : copyForward (A64.Rel.view t.mem) (xr t 1) (xr t 3) n =
+        copyForward (A64.Rel.view s.mem) (xr s 1) (xr s 3) (n+1) := by
+      change copyForward (A64.Rel.view u.mem) (xr u 1) (xr u 3) n = _
+      rw [armMemcpyNext_mem,src,dst]
+      rfl
+    exact (armMemcpyIteration extra P s start live mapped rd wr).trans fun _ h => h ▸
+      (armMemcpyBranch extra P u n (by omega) rfl live count').trans fun _ eq => eq ▸
+        (show A64.Exec _ _ _ _ t from effect ▸ next)
+
+
+private theorem armMemcpyExec (extra : Bool) (P : NoCompiler.Perm) (s : Arm64.State)
+    (pc : s.pc = (armMemcpy extra).base) (live : s.status = .Running)
+    (returns : ¬ (body (armMemcpy extra)).mem (xr s 30))
+    (mapped : Mapped P s.mem) (access : memcpyAccess P (xr s 1) (xr s 0) (xr s 2).toNat) :
+    A64.Exec (armMemcpy extra) P (body (armMemcpy extra))
+      (fun t => A64.Rel.view t.mem = copyForward (A64.Rel.view s.mem) (xr s 1) (xr s 0) (xr s 2).toNat) s := by
+  let n := (xr s 2).toNat
+  let u := (s.writeReg64 (.gpr 3) (xr s 0)).setPC ((armMemcpy extra).base+4)
+  let t := u.setPC ((armMemcpy extra).base+ if n = 0 then 32 else 8)
+  have init : A64.Reach (armMemcpy extra) P (body (armMemcpy extra)) (· = u) s := by
+    apply armAdvance ⟨(by rw [pc]; cases extra <;> decide),live⟩
+      (show instrAt (armMemcpy extra) s.pc = some (armInc (.gpr 3) (.gpr 0) 0) by rw [pc]; cases extra <;> decide)
+      trivial
+    · rw [armIncExec]
+      change (s.writeReg64 (.gpr 3) (xr s 0 + 0#64)).setPC (s.pc+4) = _
+      rw [BitVec.add_zero,pc]
+    · exact live
+  have guard : A64.Reach (armMemcpy extra) P (body (armMemcpy extra)) (· = t) u := by
+    apply armAdvance (s := u)
+      ⟨(show (body (armMemcpy extra)).mem ((armMemcpy extra).base+4) by cases extra <;> decide),live⟩
+      (show instrAt (armMemcpy extra) ((armMemcpy extra).base+4) = some (.cbz .W64 false (.gpr 2) 28) by
+        cases extra <;> decide) trivial
+    · rw [exec_cbz]
+      have cnt : u.readReg .W64 (.gpr 2) = xr s 2 := by
+        simp [u,xr,Arm64.State.readReg,Arm64.State.readReg64,Arm64.State.writeReg64,
+          Arm64.State.setPC,RegFile.read,RegFile.write]
+      rw [cnt]
+      have zero : xr s 2 = 0#64 ↔ n = 0 := by
+        change xr s 2 = 0#64 ↔ (xr s 2).toNat = 0
+        constructor
+        · intro h
+          rw [h]
+          rfl
+        · intro h
+          exact BitVec.eq_of_toNat_eq h
+      by_cases hn : n = 0
+      · rw [zero.mpr hn]
+        simp [hn, t, u, Arm64.State.setPC, BitVec.add_assoc]
+      · have h : xr s 2 ≠ 0#64 := fun e => hn (zero.mp e)
+        simp [h, hn, t, u, Arm64.State.setPC, Arm64.State.advancePC, BitVec.add_assoc]
+    · exact live
+  have src : xr t 1 = xr s 1 := by simp [t,u,xr,Arm64.State.writeReg64,Arm64.State.setPC,RegFile.read,RegFile.write]
+  have dst : xr t 3 = xr s 0 := by simp [t,u,xr,Arm64.State.writeReg64,Arm64.State.setPC,RegFile.read,RegFile.write]
+  have link : xr t 30 = xr s 30 := by simp [t,u,xr,Arm64.State.writeReg64,Arm64.State.setPC,RegFile.read,RegFile.write]
+  have count : xr t 2 = BitVec.ofNat 64 n := by
+    rw [show xr t 2 = xr s 2 by simp [t,u,xr,Arm64.State.writeReg64,Arm64.State.setPC,RegFile.read,RegFile.write]]
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  have run := armMemcpyLoop extra P n t (xr s 2).isLt count rfl live (link.symm ▸ returns)
+    mapped (by rwa [src,dst])
+  have eq : copyForward (A64.Rel.view t.mem) (xr t 1) (xr t 3) n =
+      copyForward (A64.Rel.view s.mem) (xr s 1) (xr s 0) n := by rw [src,dst]; rfl
+  exact init.trans fun _ h => h ▸ guard.trans fun _ h' => h' ▸
+    (show A64.Exec _ _ _ _ t from eq ▸ run)
+
+
+private def armMemcpyElf (extra : Bool) : Elf :=
+  let bytes := if extra then deployment_elf "aarch64-memcpy-right.elf"
+    else deployment_elf "aarch64-memcpy-left.elf"
+  (parseElfWith LinuxA64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
+
+private theorem armMemcpyBound (extra : Bool) :
+    codeCheck (armMemcpyElf extra) (armMemcpy extra) = true := by cases extra <;> decide +kernel
+
+private def armMemcpyEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+    (src dst count link : Word) : Arm64.State :=
+  let s := LinuxA64.initial (armMemcpyElf extra) input choice
+  let s := s.writeReg64 (.gpr 0) dst
+  let s := s.writeReg64 (.gpr 1) src
+  let s := s.writeReg64 (.gpr 2) count
+  s.writeReg64 (.gpr 30) link
+
+private def armMemcpyGrant (src dst count : Word) : NoCompiler.Perm :=
+  ⟨[⟨src,count.toNat⟩], [⟨dst,count.toNat⟩]⟩
+
+private theorem armMemcpyHardware (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+    (_legal : (LinuxA64.target testPolicy (armMemcpyElf extra)).legal input choice)
+    (src dst count link : Word) {svc : Arm64.State → Arm64.State}
+    (handler : A64.Adequacy.HandlerOk svc) :
+    let s := armMemcpyEntry extra input choice src dst count link
+    Linux.GrantFits (armMemcpyElf extra) choice.toLayout (armMemcpyGrant src dst count) →
+    ¬ (body (armMemcpy extra)).mem link →
+    ∀ t, A64.HwRun svc (body (armMemcpy extra)) s t → ¬ InD (body (armMemcpy extra)) t →
+      A64.Rel.Run (armMemcpy extra) (body (armMemcpy extra)) s t ∧
+      A64.Rel.view t.mem = copyForward (A64.Rel.view s.mem) src dst count.toNat := by
+  intro s fits ret t run final
+  let P := armMemcpyGrant src dst count
+  have mapped : Mapped P s.mem :=
+    LinuxA64.mapped (fun _ h => fits.pageReadable h) (fun _ h => fits.pageWritable h)
+  have atEntry : s.pc = (armMemcpy extra).base := by cases extra <;> rfl
+  have safe := armMemcpyExec extra P s atEntry rfl ret mapped
+    (memcpyRegionAccess src dst _ count.isLt)
+  have codeProtected : Protected (armMemcpy extra) P := by
+    intro x wr inCode
+    have good := codeCheck_exec (armMemcpyBound extra) inCode
+    simp only [Elf.execByte, Bool.and_eq_true] at good
+    have page := fits.pageWritable wr
+    simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+  have loaded := LinuxA64.loaded (armMemcpyBound extra) input choice.toLayout
+  exact ⟨armRunOfHardware handler safe loaded codeProtected run final,
+    A64.Exec.hw_final handler safe loaded codeProtected run final⟩
+
+private theorem armMemcpyRightEffect {P : NoCompiler.Perm} {s r : Arm64.State}
+    (atEntry : s.pc = rightBase) (entry : A64.Rel.RelEntry (body armMemcpyL) (body armMemcpyR) s)
+    (mapped : Mapped P s.mem) (access : memcpyAccess P (xr s 1) (xr s 0) (xr s 2).toNat)
+    (right : A64.Rel.Run armMemcpyR (body armMemcpyR) s r) :
+    A64.Rel.view r.mem = copyForward (A64.Rel.view s.mem) (xr s 1) (xr s 0) (xr s 2).toNat := by
+  let common := s.setPC leftBase
+  have safe := armMemcpyExec false P common rfl entry.live entry.retL mapped access
+  obtain ⟨l, runL, effectL⟩ := Core.Exec.run_exists (fun _ _ step => A64.Rel.step_top step) safe
+  have pre : A64.Rel.Pre armMemcpyCert common := by simp [A64.Rel.Pre, NoCompiler.Rel.Gen.Pre, armMemcpyCert, memcpyCert]
+  have start : common.setPC rightBase = s := by cases s; simp_all [common,Arm64.State.setPC]
+  have runR : A64.Rel.Run armMemcpyR (body armMemcpyR) (common.setPC rightBase) r := by
+    rw [start]
+    exact right
+  have obs := armMemcpyChecked common l r
+    ⟨rfl, ⟨entry.live,entry.retL,entry.retR,entry.retAligned⟩, pre⟩ runL runR
+  have same : A64.Rel.view l.mem = A64.Rel.view r.mem := by
+    funext x
+    apply obs.2.2.2
+    simp [A64.Rel.obsOf, armMemcpyCert, memcpyCert, A64.Spec.stackRegion, Region.mem]
+  exact same.symm.trans effectL
+
+/-- Variable-length AArch64 copy, using the existing relational certificate
+to establish the right effect at its own loaded layout. -/
+theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
+    (legalL : (LinuxA64.target testPolicy (armMemcpyElf false)).legal inputL left)
+    (legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
+    (srcL srcR dstL dstR count linkL linkR : Word) {svc : Arm64.State → Arm64.State}
+    (handler : A64.Adequacy.HandlerOk svc) :
+    let sL := armMemcpyEntry false inputL left srcL dstL count linkL
+    let sR := armMemcpyEntry true inputR right srcR dstR count linkR
+    let n := count.toNat
+    Linux.GrantFits (armMemcpyElf false) left.toLayout (armMemcpyGrant srcL dstL count) →
+    Linux.GrantFits (armMemcpyElf true) right.toLayout (armMemcpyGrant srcR dstR count) →
+    ¬ (body armMemcpyL).mem linkL → ¬ (body armMemcpyR).mem linkR →
+    ¬ (body armMemcpyL).mem linkR → aligned linkR 4 →
+    (∀ i < n, ∀ j < n, srcL + BitVec.ofNat 64 i ≠ dstL + BitVec.ofNat 64 j) →
+    (∀ i < n, ∀ j < n, srcR + BitVec.ofNat 64 i ≠ dstR + BitVec.ofNat 64 j) →
+    BytesAgree (A64.Rel.view sL.mem) (A64.Rel.view sR.mem) srcL srcR n →
+    ∀ l r, A64.HwRun svc (body armMemcpyL) sL l → A64.HwRun svc (body armMemcpyR) sR r →
+      ¬ InD (body armMemcpyL) l → ¬ InD (body armMemcpyR) r →
+      BytesAgree (A64.Rel.view l.mem) (A64.Rel.view r.mem) dstL dstR n ∧
+      (∀ x, ¬ (Region.mk dstL n).mem x → l.mem.read8 x = sL.mem.read8 x) ∧
+      (∀ x, ¬ (Region.mk dstR n).mem x → r.mem.read8 x = sR.mem.read8 x) := by
+  intro sL sR n fitsL fitsR retL retR replay link sepL sepR same l r runL runR endL endR
+  obtain ⟨_, effectL⟩ := armMemcpyHardware false inputL left legalL srcL dstL count linkL handler fitsL retL l runL endL
+  have relR := (armMemcpyHardware true inputR right legalR srcR dstR count linkR handler fitsR retR r runR endR).1
+  have mapped : Mapped (armMemcpyGrant srcR dstR count) sR.mem :=
+    LinuxA64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)
+  have entry : A64.Rel.RelEntry (body armMemcpyL) (body armMemcpyR) sR :=
+    ⟨rfl,replay,retR,link⟩
+  have effectR := armMemcpyRightEffect rfl entry mapped
+    (memcpyRegionAccess srcR dstR _ count.isLt) relR
+  change A64.Rel.view r.mem = copyForward (A64.Rel.view sR.mem) srcR dstR n at effectR
+  change BytesAgree (A64.Rel.view l.mem) (A64.Rel.view r.mem) dstL dstR n ∧
+    (∀ x, ¬ (Region.mk dstL n).mem x → A64.Rel.view l.mem x = A64.Rel.view sL.mem x) ∧
+    (∀ x, ¬ (Region.mk dstR n).mem x → A64.Rel.view r.mem x = A64.Rel.view sR.mem x)
+  have bound := Nat.le_of_lt count.isLt
+  rw [effectL, effectR, copyForward_eq_copyBytes _ _ _ bound sepL,
+    copyForward_eq_copyBytes _ _ _ bound sepR]
+  exact ⟨same.copyBytes bound, fun _ => copyBytes_outside, fun _ => copyBytes_outside⟩
+
+
+private def armSumAddr : AddrMode := .PostIndex (.gpr 8) 8
+private def armSumLoad : Arm64.Instr := .ldr .W64 .X64 false (.gpr 9) armSumAddr
+private def armSumDec : Arm64.Instr := .addSubImm .W64 .SUB (.gpr 1) (.gpr 1) 1 false
+private def armSumAdd : Arm64.Instr := .addSubShift .W64 .ADD (.gpr 0) (.gpr 9) (.gpr 0) .LSL 0
+
+private theorem word_view (m : Arm64.Memory) (p : Word) :
+    read64 (A64.Rel.view m) p = m.read64 p := by
+  unfold read64
+  rw [A64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
+private def armSumNext (s : Arm64.State) : Arm64.State :=
+  let value := s.mem.read64 (xr s 8)
+  let t := (s.writeReg64 (.gpr 8) (xr s 8+8)).writeReg64 (.gpr 9) value
+  let t := (t.writeReg64 (.gpr 1) (xr s 1-1)).writeReg64 (.gpr 0) (xr s 0+value)
+  t.setPC (leftBase+24)
+
+private theorem armSumIteration (P : NoCompiler.Perm) (s : Arm64.State)
+    (inside : s.pc = leftBase+12) (live : s.status = .Running)
+    (mapped : Mapped P s.mem) (rd : P.canRead (xr s 8) 8) :
+    A64.Reach armSumL P (body armSumL) (· = armSumNext s) s := by
+  let p := xr s 8
+  let v := s.mem.read64 p
+  let u := ((s.writeReg64 (.gpr 8) (p+8)).writeReg64 (.gpr 9) v).setPC (leftBase+16)
+  let t := (u.writeReg64 (.gpr 1) (xr s 1-1)).setPC (leftBase+20)
+  have address : evalAddrMode s armSumAddr = (p,some (.gpr 8,p+8)) := by
+    simp [armSumAddr,evalAddrMode,Arm64.State.readReg64,xr,p]
+  have readable : s.mem.canRead p 8 = true :=
+    canRead_of_bytes _ _ _ (fun i hi => mapped.1 _ (rd i hi))
+  have ld : A64.Reach armSumL P (body armSumL) (· = u) s := by
+    apply armAdvance ⟨(by rw [inside]; decide),live⟩
+      (show instrAt armSumL s.pc = some armSumLoad by rw [inside]; decide)
+    · change P.canRead (evalAddrMode s armSumAddr).1 8
+      rwa [address]
+    · change A64.exec (.ldr .W64 .X64 false (.gpr 9) armSumAddr) s = _
+      rw [exec_ldr]
+      have al : checkAddrSPAligned s armSumAddr = true := rfl
+      simp only [execLdr, al,address,readable,Bool.not_true,Bool.false_eq_true,↓reduceIte]
+      change (((s.writeReg64 (.gpr 8) (p+8)).writeReg64 (.gpr 9) v).setPC (s.pc+4)) = _
+      rw [inside]
+      rfl
+    · exact live
+  have dec : A64.Reach armSumL P (body armSumL) (· = t) u := by
+    apply armAdvance (s := u) ⟨(show (body armSumL).mem (leftBase+16) by decide),live⟩
+      (show instrAt armSumL (leftBase+16) = some armSumDec by decide) trivial
+    · have cnt : xr u 1 = xr s 1 := by
+        simp [u,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+      change (u.writeReg64 (.gpr 1) (AddWithCarry64 (xr u 1) (~~~1#64) true).1).advancePC = t
+      rw [A64.Rel.awc64_sub,cnt]
+      rfl
+    · exact live
+  have add : A64.Reach armSumL P (body armSumL) (· = armSumNext s) t := by
+    apply armAdvance (s := t) ⟨(show (body armSumL).mem (leftBase+20) by decide),live⟩
+      (show instrAt armSumL (leftBase+20) = some armSumAdd by decide) trivial
+    · have got : xr t 9 = v := by
+        simp [t,u,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+      have prior : xr t 0 = xr s 0 := by
+        simp [t,u,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+      unfold armSumAdd
+      rw [exec_addSubShift]
+      simp only [Nat.zero_mod,BitVec.shiftLeft_zero]
+      change (t.writeReg64 (.gpr 0) (AddWithCarry64 (xr t 9) (xr t 0) false).1).advancePC = _
+      rw [awc_add,got,prior,BitVec.add_comm v]
+      rfl
+    · exact live
+  exact ld.trans fun _ e => e ▸ dec.trans fun _ e' => e' ▸ add
+
+private theorem armSumReturn (P : NoCompiler.Perm) (s : Arm64.State)
+    (pc : s.pc = leftBase+28 ∨ s.pc = leftBase+36) (live : s.status = .Running)
+    (returns : ¬ (body armSumL).mem (xr s 30)) :
+    A64.Exec armSumL P (body armSumL) (fun t => xr t 0 = xr s 0) s := by
+  have step : A64.Reach armSumL P (body armSumL) (· = s.setPC (xr s 30)) s := by
+    apply armAdvance ⟨(by rcases pc with h|h <;> rw [h] <;> decide),live⟩
+      (show instrAt armSumL s.pc = some (.ret (.gpr 30)) by rcases pc with h|h <;> rw [h] <;> decide)
+      trivial
+    · rw [exec_ret]
+      rfl
+    · exact live
+  exact step.trans fun _ h => h ▸ .done ⟨fun h => returns h.1,rfl⟩
+
+private theorem armSumLoop (P : NoCompiler.Perm) (n : Nat) (s : Arm64.State)
+    (bound : n < 2^64) (count : xr s 1 = BitVec.ofNat 64 n)
+    (pc : s.pc = leftBase + if n = 0 then 28 else 12)
+    (live : s.status = .Running) (returns : ¬ (body armSumL).mem (xr s 30))
+    (mapped : Mapped P s.mem) (access : sumAccess P (xr s 8) n) :
+    A64.Exec armSumL P (body armSumL)
+      (fun t => xr t 0 = sumWords (A64.Rel.view s.mem) (xr s 8) (xr s 0) n) s := by
+  induction n generalizing s with
+  | zero => exact armSumReturn P s (.inl pc) live returns
+  | succ n ih =>
+    let u := armSumNext s
+    let t := u.setPC (leftBase + if n = 0 then 28 else 12)
+    obtain ⟨_,rd⟩ := access 0 (by omega)
+    change P.canRead (xr s 8+0#64) 8 at rd
+    rw [BitVec.add_zero] at rd
+    have step := armSumIteration P s (by simpa using pc) live mapped rd
+    have count' : xr u 1 = BitVec.ofNat 64 n := by
+      have h : xr u 1 = xr s 1-1 := by
+        simp [u,armSumNext,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+      rw [h,count,BitVec.ofNat_add]
+      bv_omega
+    have src : xr t 8 = xr s 8+8 := by
+      simp [t,u,armSumNext,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have total : xr t 0 = xr s 0 + s.mem.read64 (xr s 8) := by
+      simp [t,u,armSumNext,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have link : xr t 30 = xr s 30 := by
+      simp [t,u,armSumNext,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have branch : A64.Reach armSumL P (body armSumL) (· = t) u := by
+      apply armAdvance (s := u) ⟨(show (body armSumL).mem (leftBase+24) by decide),live⟩
+        (show instrAt armSumL (leftBase+24) = some (.cbz .W64 true (.gpr 1) (-12)) by decide) trivial
+      · rw [exec_cbz,show u.readReg .W64 (.gpr 1) = xr u 1 from rfl,count']
+        by_cases hn : n = 0
+        · simp [hn,u,t,armSumNext,Arm64.State.advancePC,Arm64.State.setPC,leftBase]
+        · have nz : BitVec.ofNat 64 n ≠ 0#64 := by
+            intro h
+            apply hn
+            have v := congrArg BitVec.toNat h
+            simpa only [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show n < 2^64 by omega),BitVec.toNat_zero] using v
+          simp [hn,nz,u,t,armSumNext,Arm64.State.setPC,leftBase]
+      · exact live
+    have tail := ih t (by omega) count' rfl live (link.symm ▸ returns) mapped
+      (by rw [src]; exact sumAccess_tail access)
+    have effect : sumWords (A64.Rel.view t.mem) (xr t 8) (xr t 0) n =
+        sumWords (A64.Rel.view s.mem) (xr s 8) (xr s 0) (n+1) := by
+      rw [src,total,← word_view]
+      rfl
+    exact step.trans fun _ e => e ▸ branch.trans fun _ h => h ▸ (show A64.Exec _ _ _ _ t from effect ▸ tail)
+
+
+private theorem armSumExec (P : NoCompiler.Perm) (s : Arm64.State)
+    (pc : s.pc = leftBase) (live : s.status = .Running)
+    (returns : ¬ (body armSumL).mem (xr s 30))
+    (mapped : Mapped P s.mem) (access : sumAccess P (xr s 0) (xr s 1).toNat) :
+    A64.Exec armSumL P (body armSumL)
+      (fun t => xr t 0 = sumWords (A64.Rel.view s.mem) (xr s 0) 0 (xr s 1).toNat) s := by
+  let n := (xr s 1).toNat
+  let u := s.setPC (leftBase + if n = 0 then 32 else 4)
+  have guard : A64.Reach armSumL P (body armSumL) (· = u) s := by
+    apply armAdvance (s := s) ⟨(by rw [pc]; decide),live⟩
+      (show instrAt armSumL s.pc = some (.cbz .W64 false (.gpr 1) 32) by rw [pc]; decide) trivial
+    · rw [exec_cbz,show s.readReg .W64 (.gpr 1) = xr s 1 from rfl]
+      have z : xr s 1 = 0#64 ↔ n = 0 := by
+        change xr s 1 = 0#64 ↔ (xr s 1).toNat = 0
+        constructor
+        · intro h
+          rw [h]
+          rfl
+        · intro h
+          exact BitVec.eq_of_toNat_eq h
+      by_cases hn : n = 0
+      · simp [z.mpr hn,hn,u,pc]
+      · have h : xr s 1 ≠ 0#64 := fun e => hn (z.mp e)
+        simp [h,hn,u,pc,Arm64.State.advancePC,Arm64.State.setPC]
+    · exact live
+  let zero : Arm64.Instr := .moveWide .W64 .MOVZ (.gpr 0) 0 0
+  by_cases hn : n = 0
+  · let t := (u.writeReg64 (.gpr 0) 0).setPC (leftBase+36)
+    have setZero : A64.Reach armSumL P (body armSumL) (· = t) u := by
+      have pu : u.pc = leftBase+32 := by simp [u,hn,Arm64.State.setPC]
+      apply armAdvance (s := u) ⟨(by rw [pu]; decide),live⟩
+        (show instrAt armSumL u.pc = some zero by rw [pu]; decide) trivial
+      · change A64.exec (.moveWide .W64 .MOVZ (.gpr 0) 0 0) u = _
+        rw [exec_movz]
+        change (u.writeReg64 (.gpr 0) 0).setPC (u.pc+4) = _
+        rw [pu]
+        rfl
+      · exact live
+    have link : xr t 30 = xr s 30 := by
+      simp [t,u,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have tail := armSumReturn P t (.inr rfl) live (link.symm ▸ returns)
+    have value : xr t 0 = sumWords (A64.Rel.view s.mem) (xr s 0) 0 n := by
+      simp [t,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write,hn,sumWords]
+    exact guard.trans fun _ e => e ▸ setZero.trans fun _ e' => e' ▸
+      (show A64.Exec _ _ _ _ t from value ▸ tail)
+  · let a := (u.writeReg64 (.gpr 8) (xr s 0)).setPC (leftBase+8)
+    let t := (a.writeReg64 (.gpr 0) 0).setPC (leftBase+12)
+    have init : A64.Reach armSumL P (body armSumL) (· = a) u := by
+      have pu : u.pc = leftBase+4 := by simp [u,hn,Arm64.State.setPC]
+      apply armAdvance (s := u) ⟨(by rw [pu]; decide),live⟩
+        (show instrAt armSumL u.pc = some (armInc (.gpr 8) (.gpr 0) 0) by rw [pu]; decide) trivial
+      · rw [armIncExec]
+        change (u.writeReg64 (.gpr 8) (xr s 0 + 0#64)).setPC (u.pc+4) = _
+        rw [BitVec.add_zero,pu]
+        rfl
+      · exact live
+    have setZero : A64.Reach armSumL P (body armSumL) (· = t) a := by
+      apply armAdvance (s := a) ⟨(show (body armSumL).mem (leftBase+8) by decide),live⟩
+        (show instrAt armSumL (leftBase+8) = some zero by decide) trivial
+      · change A64.exec (.moveWide .W64 .MOVZ (.gpr 0) 0 0) a = _
+        rw [exec_movz]
+        rfl
+      · exact live
+    have src : xr t 8 = xr s 0 := by
+      simp [t,a,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have count : xr t 1 = BitVec.ofNat 64 n := by
+      change xr s 1 = BitVec.ofNat 64 (xr s 1).toNat
+      rw [BitVec.ofNat_toNat,BitVec.setWidth_eq]
+    have link : xr t 30 = xr s 30 := by
+      simp [t,a,u,xr,Arm64.State.setPC,Arm64.State.writeReg64,RegFile.read,RegFile.write]
+    have tail := armSumLoop P n t (xr s 1).isLt count (by simp [hn,t,Arm64.State.setPC]) live
+      (link.symm ▸ returns) mapped (by rwa [src])
+    have value : sumWords (A64.Rel.view t.mem) (xr t 8) (xr t 0) n =
+        sumWords (A64.Rel.view s.mem) (xr s 0) 0 n := by
+      rw [src]
+      rfl
+    exact guard.trans fun _ e => e ▸ init.trans fun _ e' => e' ▸ setZero.trans fun _ e'' => e'' ▸
+      (show A64.Exec _ _ _ _ t from value ▸ tail)
+
+
+private def armSumRightTyped : A64.Fn :=
+  let contract := TypedTests.A64Sum.sig
+  let kept := TypedTests.A64Sum.kept
+  let ρ := TypedTests.A64Sum.ρ
+  let n := TypedTests.A64Sum.n
+  let k := TypedTests.A64Sum.k
+  let entry : A64.Ty := TypedTests.A64Sum.entryTy
+  let atIndex (i : Typed.IExpr) : A64.Ty :=
+    { regs := kept ++ [(0,ρ),(1,n),(8,i)], facts := [.dvd 8 ρ,.le (.lit 1) k,.le k n] }
+  let before := atIndex (n.sub k)
+  let afterIndex := (n.sub k).add (.lit 1)
+  let after := atIndex afterIndex
+  { sig := contract, entry := rightBase, size := 12, regVar := TypedTests.A64Sum.regVar,
+    loops := [{ head := 3, last := 7, vars := [2], meas := k }], fresh := 30,
+    types := [
+      (0,entry), (1,{ entry with facts := .not (.dvd (2^64) n) :: entry.facts }),
+      (2,{ entry with regs := (8,.lit 0) :: entry.regs, facts := .not (.dvd (2^64) n) :: entry.facts }),
+      (3,before), (4,before), (5,after), (6,after),
+      (7,{ after with flags := some { sub := true, a := n, b := afterIndex } }),
+      (8,{ regs := kept, facts := [] }), (9,{ regs := kept ++ [(0,.var 27)], facts := [] }),
+      (10,{ regs := kept, facts := [] }), (11,{ regs := kept ++ [(0,.lit 0)], facts := [] })] }
+
+private theorem armSumRightSafe (T : Typed.TokEnv) :
+    A64.Meets armSumR (body armSumR) rightBase T armSumRightTyped.sig :=
+  A64.Fn.check_sound armSumRightTyped armSumR T (by decide +kernel)
+
+private def armSumElf (extra : Bool) : Elf :=
+  let bytes := if extra then deployment_elf "aarch64-sum-right.elf"
+    else deployment_elf "aarch64-sum-left.elf"
+  (parseElfWith LinuxA64.pageRules 183 bytes).getD (if extra then armRight else armLeft)
+
+private theorem armSumBound (extra : Bool) :
+    codeCheck (armSumElf extra) (if extra then armSumR else armSumL) = true := by
+  cases extra <;> decide +kernel
+
+private def armSumEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
+    (src count link : Word) : Arm64.State :=
+  let s := LinuxA64.initial (armSumElf extra) input choice
+  let s := s.writeReg64 (.gpr 0) src
+  let s := s.writeReg64 (.gpr 1) count
+  s.writeReg64 (.gpr 30) link
+
+private theorem armSumRightValue {P : NoCompiler.Perm} {s r : Arm64.State}
+    (atEntry : s.pc = rightBase) (entry : A64.Rel.RelEntry (body armSumL) (body armSumR) s)
+    (mapped : Mapped P s.mem) (access : sumAccess P (xr s 0) (xr s 1).toNat)
+    (right : A64.Rel.Run armSumR (body armSumR) s r) :
+    xr r 0 = sumWords (A64.Rel.view s.mem) (xr s 0) 0 (xr s 1).toNat := by
+  let common := s.setPC leftBase
+  have safe := armSumExec P common rfl entry.live entry.retL mapped access
+  obtain ⟨l, runL, effectL⟩ := Core.Exec.run_exists (fun _ _ step => A64.Rel.step_top step) safe
+  have pre : A64.Rel.Pre armSumCert common := by
+    simp [A64.Rel.Pre, NoCompiler.Rel.Gen.Pre, armSumCert, RelTests.A64Basic.X]
+  have start : common.setPC rightBase = s := by cases s; simp_all [common,Arm64.State.setPC]
+  have runR : A64.Rel.Run armSumR (body armSumR) (common.setPC rightBase) r := by
+    rwa [start]
+  have obs := armSumChecked common l r
+    ⟨rfl,⟨entry.live,entry.retL,entry.retR,entry.retAligned⟩,pre⟩ runL runR
+  have out : xr l 0 = xr r 0 := obs.2.2.1 0 (by decide)
+  exact out.symm.trans effectL
+
+/-- The two linked AArch64 sums return the same word when their independently
+mapped input windows represent the same data. The right execution uses the
+checked indexed-loop signature and the ordinary relational certificate. -/
+theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
+    (_legalL : (LinuxA64.target testPolicy (armSumElf false)).legal inputL left)
+    (_legalR : (LinuxA64.target testPolicy (armSumElf true)).legal inputR right)
+    (srcL srcR count linkL linkR : Word) (P : NoCompiler.Perm)
+    (T : Typed.TokEnv) (args : Typed.Val × Typed.TokFp) {svc : Arm64.State → Arm64.State}
+    (handler : A64.Adequacy.HandlerOk svc) :
+    let sL := armSumEntry false inputL left srcL count linkL
+    let sR := armSumEntry true inputR right srcR count linkR
+    let PR := (A64.Sig.spec armSumRightTyped.sig T).perm args sR
+    Linux.GrantFits (armSumElf false) left.toLayout P →
+    Linux.GrantFits (armSumElf true) right.toLayout PR →
+    sumAccess P srcL count.toNat → sumAccess PR srcR count.toNat →
+    ¬ (body armSumL).mem linkL → ¬ (body armSumL).mem linkR →
+    A64.Entry (body armSumR) rightBase sR → A64.Sig.Pre armSumRightTyped.sig T args.1 args.2 sR →
+    BytesAgree (A64.Rel.view sL.mem) (A64.Rel.view sR.mem) srcL srcR (8*count.toNat) →
+    ∀ l r, A64.HwRun svc (body armSumL) sL l → A64.HwRun svc (body armSumR) sR r →
+      ¬ InD (body armSumL) l → ¬ InD (body armSumR) r →
+      xr l 0 = xr r 0 := by
+  intro sL sR PR fitsL fitsR accessL accessR retL retR entry pre data l r runL runR endL endR
+  have mappedL : Mapped P sL.mem :=
+    LinuxA64.mapped (fun _ h => fitsL.pageReadable h) (fun _ h => fitsL.pageWritable h)
+  have mappedR : Mapped PR sR.mem :=
+    LinuxA64.mapped (fun _ h => fitsR.pageReadable h) (fun _ h => fitsR.pageWritable h)
+  have protects {elf : Elf} {layout : Linux.Layout} {c : Code} {P : NoCompiler.Perm}
+      (bound : codeCheck elf c = true) (fits : Linux.GrantFits elf layout P) : Protected c P := by
+    intro x wr inCode
+    have good := codeCheck_exec bound inCode
+    simp only [Elf.execByte, Bool.and_eq_true] at good
+    have page := fits.pageWritable wr
+    simp [Linux.pageWrite, Linux.pageExec, good.1] at page
+  have protectionL := protects (armSumBound false) fitsL
+  have protectionR := protects (armSumBound true) fitsR
+  have safeL := armSumExec P sL rfl rfl retL mappedL accessL
+  have safeR := armSumRightSafe T args sR entry pre mappedR protectionR
+  have lEq := A64.Exec.hw_final handler safeL (LinuxA64.loaded (armSumBound false) inputL left.toLayout)
+    protectionL runL endL
+  have relR := armRunOfHardware handler safeR (LinuxA64.loaded (armSumBound true) inputR right.toLayout)
+    protectionR runR endR
+  have rightEntry : A64.Rel.RelEntry (body armSumL) (body armSumR) sR :=
+    ⟨entry.live,retR,entry.ret,entry.retAligned⟩
+  have rEq := armSumRightValue rfl rightEntry mappedR accessR relR
+  change xr l 0 = sumWords (A64.Rel.view sL.mem) srcL 0 count.toNat at lEq
+  change xr r 0 = sumWords (A64.Rel.view sR.mem) srcR 0 count.toNat at rEq
+  rw [lEq,rEq]
+  exact sumWords_agree data
 
 
 end

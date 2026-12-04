@@ -138,20 +138,23 @@ the loop head and checks the same memory update on each side.
 
 `BytesAgree` relates byte windows by offsets from independent bases.
 `copyForward_eq_copyBytes` proves that a forward byte loop implements
-snapshot copying on disjoint windows. `rvMemcpyIndependent` applies that
-result to finished hardware runs of the linked RV64 loops, including length
-zero. It uses the ordinary relational certificate at the right layout to
-transfer the reference copy effect to the right run. Each side's writes
-are confined to its own destination.
+snapshot copying on disjoint windows. `rvMemcpyIndependent` and
+`armMemcpyIndependent` apply that result to finished hardware runs of the
+linked loops, including length zero. They apply the ordinary relational
+certificate at the right layout to recover the reference copy effect.
+Each side's writes are confined to its own destination.
 
-`rvSumIndependent` applies the same reference-execution technique to the
-RV64 sum certificate. The two input arrays may start at different addresses.
-Their contents must match, each load must be aligned, and the count must
-meet the original certificate's bound. The hardware theorem lifts both executions through checked unary safety,
-including the relocated typed certificate for the right implementation.
+`rvSumIndependentHardware` and `armSumIndependentHardware` apply the same
+reference-execution technique to the two sum certificates. The source
+addresses may differ. The input windows must contain the same data, each
+side supplies its own granted permissions, and the function call must
+satisfy its alignment and return contract. The RV64 count must satisfy the
+original relational certificate's bound. Both right executions use
+checked typed function descriptions.
 
-The fixed eight-byte hardware copy results cover both ISAs under their
-respective mapping and entry contracts. For AArch64, the independent-address
-sum and variable-length copy still require a correspondence between the
-linked machine runs and the logical input windows. The AArch64 loop
-certificates currently use the common-entry specification.
+These theorems compare finished function executions under the stated
+deployment contracts. They still use a machine proof of the reference
+implementation per operation and ISA. The ELF fixtures exercise one
+variable-length byte-copy algorithm and unsigned 64-bit word sums; the
+results do not apply to a different memcpy implementation without a
+certificate and a matched entry contract.

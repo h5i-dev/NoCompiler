@@ -1,6 +1,6 @@
 .global _start
 _start:
-    mov x3, x0
+    add x3, x0, #0
     cbz x2, .Ldone
 .Lloop:
 #ifdef EXTRA
@@ -12,7 +12,7 @@ _start:
 #endif
     add x1, x1, #1
     add x3, x3, #1
-    subs x2, x2, #1
-    b.ne .Lloop
+    sub x2, x2, #1
+    cbnz x2, .Lloop
 .Ldone:
     ret

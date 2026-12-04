@@ -16,15 +16,15 @@ _start:
     mov x0, #0
 #else
     cbz x1, .Lzero
-    mov x8, x0
-    mov x0, xzr
+    add x8, x0, #0
+    mov x0, #0
 .Lloop:
     ldr x9, [x8], #8
-    subs x1, x1, #1
+    sub x1, x1, #1
     add x0, x9, x0
-    b.ne .Lloop
+    cbnz x1, .Lloop
     ret
 .Lzero:
-    mov x0, xzr
+    mov x0, #0
 #endif
     ret
