@@ -34,3 +34,16 @@ int32_t reset(void) {
   copy_pair(buf_dst, buf_src);
   return 15;
 }
+
+/* Loops (unrolling disabled so the loop is one block): sum and fill `n` words. */
+uint32_t sum_words(const uint32_t *p, uint32_t n) {
+  uint32_t s = 0;
+#pragma clang loop unroll(disable)
+  for (uint32_t i = 0; i < n; i++) s += p[i];
+  return s;
+}
+
+void fill_words(uint32_t *p, uint32_t n, uint32_t v) {
+#pragma clang loop unroll(disable)
+  for (uint32_t i = 0; i < n; i++) p[i] = v;
+}

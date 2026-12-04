@@ -1,6 +1,6 @@
 import NoCompiler.Armv7em.ImageStep
 
-/-! ARMv7E-M Thumb-2 range [0x8000000, 0x800004c) of a linked ELF
+/-! ARMv7E-M Thumb-2 range [0x8000000, 0x8000076) of a linked ELF
 (`.ARM.attributes`: cpu cortex-m4, arch armv7e-m, dsp -, fp -, float ABI soft). -/
 
 namespace «CortexM4Kernels»
@@ -44,9 +44,30 @@ def hw_34 : Halfword := 0xf7ff#16
 def hw_35 : Halfword := 0xffe2#16
 def hw_36 : Halfword := 0x200f#16
 def hw_37 : Halfword := 0xbd80#16
+def hw_38 : Halfword := 0xb141#16
+def hw_39 : Halfword := 0x1f02#16
+def hw_40 : Halfword := 0x2000#16
+def hw_41 : Halfword := 0xbf00#16
+def hw_42 : Halfword := 0xf852#16
+def hw_43 : Halfword := 0x3f04#16
+def hw_44 : Halfword := 0x3901#16
+def hw_45 : Halfword := 0x4418#16
+def hw_46 : Halfword := 0xd1fa#16
+def hw_47 : Halfword := 0x4770#16
+def hw_48 : Halfword := 0x2000#16
+def hw_49 : Halfword := 0x4770#16
+def hw_50 : Halfword := 0x2900#16
+def hw_51 : Halfword := 0xbf08#16
+def hw_52 : Halfword := 0x4770#16
+def hw_53 : Halfword := 0x3804#16
+def hw_54 : Halfword := 0x3901#16
+def hw_55 : Halfword := 0xf840#16
+def hw_56 : Halfword := 0x2f04#16
+def hw_57 : Halfword := 0xd1fb#16
+def hw_58 : Halfword := 0x4770#16
 
-def image : Code := ⟨0x8000000#32, #[hw_0, hw_1, hw_2, hw_3, hw_4, hw_5, hw_6, hw_7, hw_8, hw_9, hw_10, hw_11, hw_12, hw_13, hw_14, hw_15, hw_16, hw_17, hw_18, hw_19, hw_20, hw_21, hw_22, hw_23, hw_24, hw_25, hw_26, hw_27, hw_28, hw_29, hw_30, hw_31, hw_32, hw_33, hw_34, hw_35, hw_36, hw_37]⟩
-def domain : Dom32 := [(0x8000000#32, 76)]
+def image : Code := ⟨0x8000000#32, #[hw_0, hw_1, hw_2, hw_3, hw_4, hw_5, hw_6, hw_7, hw_8, hw_9, hw_10, hw_11, hw_12, hw_13, hw_14, hw_15, hw_16, hw_17, hw_18, hw_19, hw_20, hw_21, hw_22, hw_23, hw_24, hw_25, hw_26, hw_27, hw_28, hw_29, hw_30, hw_31, hw_32, hw_33, hw_34, hw_35, hw_36, hw_37, hw_38, hw_39, hw_40, hw_41, hw_42, hw_43, hw_44, hw_45, hw_46, hw_47, hw_48, hw_49, hw_50, hw_51, hw_52, hw_53, hw_54, hw_55, hw_56, hw_57, hw_58]⟩
+def domain : Dom32 := [(0x8000000#32, 118)]
 
 def raw_0 : RawInstr := .wide hw_0 hw_1
 def raw_1 : RawInstr := .narrow hw_2
@@ -71,8 +92,27 @@ def raw_19 : RawInstr := .wide hw_32 hw_33
 def raw_20 : RawInstr := .wide hw_34 hw_35
 def raw_21 : RawInstr := .narrow hw_36
 def raw_22 : RawInstr := .narrow hw_37
+def raw_23 : RawInstr := .narrow hw_38
+def raw_24 : RawInstr := .narrow hw_39
+def raw_25 : RawInstr := .narrow hw_40
+def raw_26 : RawInstr := .narrow hw_41
+def raw_27 : RawInstr := .wide hw_42 hw_43
+def raw_28 : RawInstr := .narrow hw_44
+def raw_29 : RawInstr := .narrow hw_45
+def raw_30 : RawInstr := .narrow hw_46
+def raw_31 : RawInstr := .narrow hw_47
+def raw_32 : RawInstr := .narrow hw_48
+def raw_33 : RawInstr := .narrow hw_49
+def raw_34 : RawInstr := .narrow hw_50
+def raw_35 : RawInstr := .narrow hw_51
+def raw_36 : RawInstr := .narrow hw_52
+def raw_37 : RawInstr := .narrow hw_53
+def raw_38 : RawInstr := .narrow hw_54
+def raw_39 : RawInstr := .wide hw_55 hw_56
+def raw_40 : RawInstr := .narrow hw_57
+def raw_41 : RawInstr := .narrow hw_58
 
-def entries : List (Addr32 × RawInstr) := [(0x8000000#32, raw_0), (0x8000004#32, raw_1), (0x8000006#32, raw_2), (0x800000a#32, raw_3), (0x800000c#32, raw_4), (0x8000010#32, raw_5), (0x8000014#32, raw_6), (0x8000016#32, raw_7), (0x800001a#32, raw_8), (0x800001e#32, raw_9), (0x8000022#32, raw_10), (0x8000026#32, raw_11), (0x800002a#32, raw_12), (0x800002e#32, raw_13), (0x8000030#32, raw_14), (0x8000032#32, raw_15), (0x8000034#32, raw_16), (0x8000038#32, raw_17), (0x800003c#32, raw_18), (0x8000040#32, raw_19), (0x8000044#32, raw_20), (0x8000048#32, raw_21), (0x800004a#32, raw_22)]
+def entries : List (Addr32 × RawInstr) := [(0x8000000#32, raw_0), (0x8000004#32, raw_1), (0x8000006#32, raw_2), (0x800000a#32, raw_3), (0x800000c#32, raw_4), (0x8000010#32, raw_5), (0x8000014#32, raw_6), (0x8000016#32, raw_7), (0x800001a#32, raw_8), (0x800001e#32, raw_9), (0x8000022#32, raw_10), (0x8000026#32, raw_11), (0x800002a#32, raw_12), (0x800002e#32, raw_13), (0x8000030#32, raw_14), (0x8000032#32, raw_15), (0x8000034#32, raw_16), (0x8000038#32, raw_17), (0x800003c#32, raw_18), (0x8000040#32, raw_19), (0x8000044#32, raw_20), (0x8000048#32, raw_21), (0x800004a#32, raw_22), (0x800004c#32, raw_23), (0x800004e#32, raw_24), (0x8000050#32, raw_25), (0x8000052#32, raw_26), (0x8000054#32, raw_27), (0x8000058#32, raw_28), (0x800005a#32, raw_29), (0x800005c#32, raw_30), (0x800005e#32, raw_31), (0x8000060#32, raw_32), (0x8000062#32, raw_33), (0x8000064#32, raw_34), (0x8000066#32, raw_35), (0x8000068#32, raw_36), (0x800006a#32, raw_37), (0x800006c#32, raw_38), (0x800006e#32, raw_39), (0x8000072#32, raw_40), (0x8000074#32, raw_41)]
 
 abbrev binds (c : Code) : Prop := c.Binds entries
 
@@ -445,5 +485,309 @@ theorem step_22 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : Stat
     (allowed : InstrOk prof P instruction_22 s) (run : exec prof instruction_22 s = some t) :
     Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
   step_of_raw fetch decode_22 pc inside live allowed run
+
+/-- `0x800004c`: `b141`. -/
+theorem bound_23 {c : Code} (h : binds c) : c.fetchRaw 0x800004c#32 = some raw_23 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_23 : (decodeRaw raw_23).isSome := by decide +kernel
+def instruction_23 : Instr := (decodeRaw raw_23).get decoded_23
+theorem decode_23 : decodeRaw raw_23 = some instruction_23 :=
+  (Option.some_get decoded_23).symm
+
+theorem step_23 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800004c#32 = some raw_23) (pc : s.pc = 0x800004c#32)
+    (inside : D.mem 0x800004c#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_23 s) (run : exec prof instruction_23 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_23 pc inside live allowed run
+
+/-- `0x800004e`: `1f02`. -/
+theorem bound_24 {c : Code} (h : binds c) : c.fetchRaw 0x800004e#32 = some raw_24 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_24 : (decodeRaw raw_24).isSome := by decide +kernel
+def instruction_24 : Instr := (decodeRaw raw_24).get decoded_24
+theorem decode_24 : decodeRaw raw_24 = some instruction_24 :=
+  (Option.some_get decoded_24).symm
+
+theorem step_24 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800004e#32 = some raw_24) (pc : s.pc = 0x800004e#32)
+    (inside : D.mem 0x800004e#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_24 s) (run : exec prof instruction_24 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_24 pc inside live allowed run
+
+/-- `0x8000050`: `2000`. -/
+theorem bound_25 {c : Code} (h : binds c) : c.fetchRaw 0x8000050#32 = some raw_25 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_25 : (decodeRaw raw_25).isSome := by decide +kernel
+def instruction_25 : Instr := (decodeRaw raw_25).get decoded_25
+theorem decode_25 : decodeRaw raw_25 = some instruction_25 :=
+  (Option.some_get decoded_25).symm
+
+theorem step_25 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000050#32 = some raw_25) (pc : s.pc = 0x8000050#32)
+    (inside : D.mem 0x8000050#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_25 s) (run : exec prof instruction_25 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_25 pc inside live allowed run
+
+/-- `0x8000052`: `bf00`. -/
+theorem bound_26 {c : Code} (h : binds c) : c.fetchRaw 0x8000052#32 = some raw_26 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_26 : (decodeRaw raw_26).isSome := by decide +kernel
+def instruction_26 : Instr := (decodeRaw raw_26).get decoded_26
+theorem decode_26 : decodeRaw raw_26 = some instruction_26 :=
+  (Option.some_get decoded_26).symm
+
+theorem step_26 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000052#32 = some raw_26) (pc : s.pc = 0x8000052#32)
+    (inside : D.mem 0x8000052#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_26 s) (run : exec prof instruction_26 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_26 pc inside live allowed run
+
+/-- `0x8000054`: `f852 3f04`. -/
+theorem bound_27 {c : Code} (h : binds c) : c.fetchRaw 0x8000054#32 = some raw_27 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_27 : (decodeRaw raw_27).isSome := by decide +kernel
+def instruction_27 : Instr := (decodeRaw raw_27).get decoded_27
+theorem decode_27 : decodeRaw raw_27 = some instruction_27 :=
+  (Option.some_get decoded_27).symm
+
+theorem step_27 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000054#32 = some raw_27) (pc : s.pc = 0x8000054#32)
+    (inside : D.mem 0x8000054#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_27 s) (run : exec prof instruction_27 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_27 pc inside live allowed run
+
+/-- `0x8000058`: `3901`. -/
+theorem bound_28 {c : Code} (h : binds c) : c.fetchRaw 0x8000058#32 = some raw_28 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_28 : (decodeRaw raw_28).isSome := by decide +kernel
+def instruction_28 : Instr := (decodeRaw raw_28).get decoded_28
+theorem decode_28 : decodeRaw raw_28 = some instruction_28 :=
+  (Option.some_get decoded_28).symm
+
+theorem step_28 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000058#32 = some raw_28) (pc : s.pc = 0x8000058#32)
+    (inside : D.mem 0x8000058#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_28 s) (run : exec prof instruction_28 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_28 pc inside live allowed run
+
+/-- `0x800005a`: `4418`. -/
+theorem bound_29 {c : Code} (h : binds c) : c.fetchRaw 0x800005a#32 = some raw_29 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_29 : (decodeRaw raw_29).isSome := by decide +kernel
+def instruction_29 : Instr := (decodeRaw raw_29).get decoded_29
+theorem decode_29 : decodeRaw raw_29 = some instruction_29 :=
+  (Option.some_get decoded_29).symm
+
+theorem step_29 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800005a#32 = some raw_29) (pc : s.pc = 0x800005a#32)
+    (inside : D.mem 0x800005a#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_29 s) (run : exec prof instruction_29 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_29 pc inside live allowed run
+
+/-- `0x800005c`: `d1fa`. -/
+theorem bound_30 {c : Code} (h : binds c) : c.fetchRaw 0x800005c#32 = some raw_30 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_30 : (decodeRaw raw_30).isSome := by decide +kernel
+def instruction_30 : Instr := (decodeRaw raw_30).get decoded_30
+theorem decode_30 : decodeRaw raw_30 = some instruction_30 :=
+  (Option.some_get decoded_30).symm
+
+theorem step_30 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800005c#32 = some raw_30) (pc : s.pc = 0x800005c#32)
+    (inside : D.mem 0x800005c#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_30 s) (run : exec prof instruction_30 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_30 pc inside live allowed run
+
+/-- `0x800005e`: `4770`. -/
+theorem bound_31 {c : Code} (h : binds c) : c.fetchRaw 0x800005e#32 = some raw_31 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_31 : (decodeRaw raw_31).isSome := by decide +kernel
+def instruction_31 : Instr := (decodeRaw raw_31).get decoded_31
+theorem decode_31 : decodeRaw raw_31 = some instruction_31 :=
+  (Option.some_get decoded_31).symm
+
+theorem step_31 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800005e#32 = some raw_31) (pc : s.pc = 0x800005e#32)
+    (inside : D.mem 0x800005e#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_31 s) (run : exec prof instruction_31 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_31 pc inside live allowed run
+
+/-- `0x8000060`: `2000`. -/
+theorem bound_32 {c : Code} (h : binds c) : c.fetchRaw 0x8000060#32 = some raw_32 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_32 : (decodeRaw raw_32).isSome := by decide +kernel
+def instruction_32 : Instr := (decodeRaw raw_32).get decoded_32
+theorem decode_32 : decodeRaw raw_32 = some instruction_32 :=
+  (Option.some_get decoded_32).symm
+
+theorem step_32 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000060#32 = some raw_32) (pc : s.pc = 0x8000060#32)
+    (inside : D.mem 0x8000060#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_32 s) (run : exec prof instruction_32 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_32 pc inside live allowed run
+
+/-- `0x8000062`: `4770`. -/
+theorem bound_33 {c : Code} (h : binds c) : c.fetchRaw 0x8000062#32 = some raw_33 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_33 : (decodeRaw raw_33).isSome := by decide +kernel
+def instruction_33 : Instr := (decodeRaw raw_33).get decoded_33
+theorem decode_33 : decodeRaw raw_33 = some instruction_33 :=
+  (Option.some_get decoded_33).symm
+
+theorem step_33 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000062#32 = some raw_33) (pc : s.pc = 0x8000062#32)
+    (inside : D.mem 0x8000062#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_33 s) (run : exec prof instruction_33 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_33 pc inside live allowed run
+
+/-- `0x8000064`: `2900`. -/
+theorem bound_34 {c : Code} (h : binds c) : c.fetchRaw 0x8000064#32 = some raw_34 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_34 : (decodeRaw raw_34).isSome := by decide +kernel
+def instruction_34 : Instr := (decodeRaw raw_34).get decoded_34
+theorem decode_34 : decodeRaw raw_34 = some instruction_34 :=
+  (Option.some_get decoded_34).symm
+
+theorem step_34 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000064#32 = some raw_34) (pc : s.pc = 0x8000064#32)
+    (inside : D.mem 0x8000064#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_34 s) (run : exec prof instruction_34 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_34 pc inside live allowed run
+
+/-- `0x8000066`: `bf08`. -/
+theorem bound_35 {c : Code} (h : binds c) : c.fetchRaw 0x8000066#32 = some raw_35 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_35 : (decodeRaw raw_35).isSome := by decide +kernel
+def instruction_35 : Instr := (decodeRaw raw_35).get decoded_35
+theorem decode_35 : decodeRaw raw_35 = some instruction_35 :=
+  (Option.some_get decoded_35).symm
+
+theorem step_35 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000066#32 = some raw_35) (pc : s.pc = 0x8000066#32)
+    (inside : D.mem 0x8000066#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_35 s) (run : exec prof instruction_35 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_35 pc inside live allowed run
+
+/-- `0x8000068`: `4770`. -/
+theorem bound_36 {c : Code} (h : binds c) : c.fetchRaw 0x8000068#32 = some raw_36 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_36 : (decodeRaw raw_36).isSome := by decide +kernel
+def instruction_36 : Instr := (decodeRaw raw_36).get decoded_36
+theorem decode_36 : decodeRaw raw_36 = some instruction_36 :=
+  (Option.some_get decoded_36).symm
+
+theorem step_36 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000068#32 = some raw_36) (pc : s.pc = 0x8000068#32)
+    (inside : D.mem 0x8000068#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_36 s) (run : exec prof instruction_36 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_36 pc inside live allowed run
+
+/-- `0x800006a`: `3804`. -/
+theorem bound_37 {c : Code} (h : binds c) : c.fetchRaw 0x800006a#32 = some raw_37 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_37 : (decodeRaw raw_37).isSome := by decide +kernel
+def instruction_37 : Instr := (decodeRaw raw_37).get decoded_37
+theorem decode_37 : decodeRaw raw_37 = some instruction_37 :=
+  (Option.some_get decoded_37).symm
+
+theorem step_37 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800006a#32 = some raw_37) (pc : s.pc = 0x800006a#32)
+    (inside : D.mem 0x800006a#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_37 s) (run : exec prof instruction_37 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_37 pc inside live allowed run
+
+/-- `0x800006c`: `3901`. -/
+theorem bound_38 {c : Code} (h : binds c) : c.fetchRaw 0x800006c#32 = some raw_38 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_38 : (decodeRaw raw_38).isSome := by decide +kernel
+def instruction_38 : Instr := (decodeRaw raw_38).get decoded_38
+theorem decode_38 : decodeRaw raw_38 = some instruction_38 :=
+  (Option.some_get decoded_38).symm
+
+theorem step_38 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800006c#32 = some raw_38) (pc : s.pc = 0x800006c#32)
+    (inside : D.mem 0x800006c#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_38 s) (run : exec prof instruction_38 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_38 pc inside live allowed run
+
+/-- `0x800006e`: `f840 2f04`. -/
+theorem bound_39 {c : Code} (h : binds c) : c.fetchRaw 0x800006e#32 = some raw_39 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_39 : (decodeRaw raw_39).isSome := by decide +kernel
+def instruction_39 : Instr := (decodeRaw raw_39).get decoded_39
+theorem decode_39 : decodeRaw raw_39 = some instruction_39 :=
+  (Option.some_get decoded_39).symm
+
+theorem step_39 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x800006e#32 = some raw_39) (pc : s.pc = 0x800006e#32)
+    (inside : D.mem 0x800006e#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_39 s) (run : exec prof instruction_39 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_39 pc inside live allowed run
+
+/-- `0x8000072`: `d1fb`. -/
+theorem bound_40 {c : Code} (h : binds c) : c.fetchRaw 0x8000072#32 = some raw_40 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_40 : (decodeRaw raw_40).isSome := by decide +kernel
+def instruction_40 : Instr := (decodeRaw raw_40).get decoded_40
+theorem decode_40 : decodeRaw raw_40 = some instruction_40 :=
+  (Option.some_get decoded_40).symm
+
+theorem step_40 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000072#32 = some raw_40) (pc : s.pc = 0x8000072#32)
+    (inside : D.mem 0x8000072#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_40 s) (run : exec prof instruction_40 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_40 pc inside live allowed run
+
+/-- `0x8000074`: `4770`. -/
+theorem bound_41 {c : Code} (h : binds c) : c.fetchRaw 0x8000074#32 = some raw_41 :=
+  h.fetchRaw (by decide +kernel)
+
+private theorem decoded_41 : (decodeRaw raw_41).isSome := by decide +kernel
+def instruction_41 : Instr := (decodeRaw raw_41).get decoded_41
+theorem decode_41 : decodeRaw raw_41 = some instruction_41 :=
+  (Option.some_get decoded_41).symm
+
+theorem step_41 {prof : Profile} {c : Code} {P : Perm32} {D : Dom32} {s t : State}
+    (fetch : c.fetchRaw 0x8000074#32 = some raw_41) (pc : s.pc = 0x8000074#32)
+    (inside : D.mem 0x8000074#32) (live : s.halted = false)
+    (allowed : InstrOk prof P instruction_41 s) (run : exec prof instruction_41 s = some t) :
+    Reach prof c P D (· = t) s ∧ Frame P s.mem t.mem :=
+  step_of_raw fetch decode_41 pc inside live allowed run
 
 end «CortexM4Kernels»

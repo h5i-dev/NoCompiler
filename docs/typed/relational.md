@@ -390,10 +390,18 @@ clang/lld Cortex-M4 and Cortex-M7 ELFs in `fixtures/armv7em`:
 * `lean/RelTests/Armv7emTyped.lean`: the Thumb-2 typed checker accepts `copy_pair` (base
   profile) and `sat_add`/`mac16` (DSP profile) on both images, `Fn.check_sound` lifts each
   acceptance to `Meets`, and the negative cases are rejected.
+* `lean/RelTests/Armv7emLoop.lean`: loops. `sum_words` (read-only borrow) and `fill_words`
+  (read-write borrow, IT-block `bxeq lr` return) are checked with a declared loop invariant and
+  measure on both images (the M4 build pads the loop head with a `nop`, so its record differs)
+  and lifted to `Meets`; negative cases cover short and read-only borrows, missing alignment,
+  missing or non-decreasing measures and a too-weak invariant.
 * `lean/RelTests/Armv7emCall.lean`: `reset`'s `bl copy_pair` composed with
   `checkedCallReturn`, with the callee proved under its loans; negative contract checks.
 * `lean/RelTests/Armv7emEquiv.lean`: the M4 (`ldrd`/`strd`) and M7 (interleaved `ldr`/`str`)
   compilations of `init_pair` end in the same state (`Core.equiv_of_exec`).
 
 Floating-point and system instructions decode to `fpUnsupported`/`sysUnsupported` and are
-refused; DSP instructions need `Profile.withDsp`.
+refused; DSP instructions need `Profile.withDsp`. Open: the typed checker treats `movt` as
+producing an unknown word, so `reset`, which builds the global buffer addresses with
+`movw`/`movt`, is covered by the call proof above and not by `Prog.check`; there is no
+Thumb-2 relational (loop) equivalence checker, so `Armv7emEquiv` is straight-line only.
