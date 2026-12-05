@@ -67,6 +67,8 @@ import NoCompiler.Rel.LinkedRegion
 import NoCompiler.Rel.Agree
 import NoCompiler.Rel.Walk
 import NoCompiler.Rel.WalkChunks
+import NoCompiler.Rel.WalkReuse
+import NoCompiler.Rel.CallObs
 import NoCompiler.Rel.LinkedData
 import NoCompiler.Rel.Runtime.Memcpy
 import NoCompiler.Rel.ImageStep

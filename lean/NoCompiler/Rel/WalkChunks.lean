@@ -16,6 +16,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree
 structure Row where
   regs : Nat
   k : Konst := []
+  /-- Targets of an indirect jump at this row (`Tab.J`). -/
+  j : List Word := []
 
 /-- Rows by index, split on the low bit at each level: a lookup is O(log n) kernel steps (an
     array literal is O(index)). -/
@@ -443,12 +445,11 @@ structure TabM where
   Ein : Nat
   Eret : Nat
   cov : Word → Bool
-  Vind : Nat
-  Kind : Konst
+  J : Word → List Word
 
 def TabM.tab (T : TabM) : Tab :=
   { D := T.D, e := T.e, V := fun q => mask (T.V q), K := T.K, Ein := mask T.Ein,
-    Eret := mask T.Eret, cov := T.cov, Vind := mask T.Vind, Kind := T.Kind }
+    Eret := mask T.Eret, cov := T.cov, J := T.J }
 
 def subM (a b : Nat) : Bool := a &&& b == a
 
@@ -465,7 +466,6 @@ def succOkM (T : TabM) (p : Word) (i : Instr) (A : Nat) (Ka : Konst) (q : Word) 
   else T.cov q && subM (T.V q) A && ksub (T.K q) Ka
 
 def rowM (T : TabM) (p : Word) (w : BitVec 32) : Bool :=
-  subM (T.V p) T.Vind && ksub (T.K p) T.Kind &&
     match decode w with
     | none => true
     | some i =>
@@ -475,9 +475,9 @@ def rowM (T : TabM) (p : Word) (w : BitVec 32) : Bool :=
             succOkM T p i (T.V p ||| 2 ^ 10) ((T.K p).filter (·.1 != 10)) (p + 4)))
       else
         readsOk (mask (T.V p)) i &&
-          match succs p i with
-          | some qs => qs.all (succOkM T p i (afterM (T.V p) i) (kAfter (T.K p) i))
-          | none => subM T.Vind (afterM (T.V p) i) && ksub T.Kind (kAfter (T.K p) i)
+          (match succs p i with
+           | some qs => qs
+           | none => T.J p).all (succOkM T p i (afterM (T.V p) i) (kAfter (T.K p) i))
 
 theorem subM_sub {a b : Nat} (h : subM a b = true) : sub (mask a) (mask b) = true := by
   unfold sub
@@ -526,9 +526,6 @@ theorem rowM_sound {T : TabM} {p : Word} {w : BitVec 32} (h : rowM T p w = true)
     rowCore T.tab p w = true := by
   unfold rowM at h
   unfold rowCore
-  simp only [Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨v1, k1⟩, h⟩ := h
-  refine ⟨⟨subM_sub v1, k1⟩, ?_⟩
   simp only [TabM.tab] at *
   cases hd : decode w with
   | none => rfl
@@ -548,20 +545,9 @@ theorem rowM_sound {T : TabM} {p : Word} {w : BitVec 32} (h : rowM T p w = true)
     · rw [if_neg he] at h ⊢
       simp only [Bool.and_eq_true] at h ⊢
       obtain ⟨rd, sc⟩ := h
-      refine ⟨rd, ?_⟩
-      cases hs : succs p i with
-      | some qs =>
-        rw [hs] at sc
-        simp only at sc ⊢
-        refine all_mono (fun q hq => ?_) sc
-        have := succOkM_sound hq
-        rwa [mask_afterM] at this
-      | none =>
-        rw [hs] at sc
-        simp only [Bool.and_eq_true] at sc ⊢
-        refine ⟨?_, sc.2⟩
-        have := subM_sub sc.1
-        rwa [mask_afterM] at this
+      refine ⟨rd, all_mono (fun q hq => ?_) sc⟩
+      have := succOkM_sound hq
+      rwa [mask_afterM] at this
 
 def rowsAllM (T : TabM) : Word → List (BitVec 32) → Bool
   | _, [] => true
@@ -589,5 +575,100 @@ def VofM (find : Word → Option (Seg × Nat)) (dflt : Nat) (q : Word) : Nat :=
     | some row => row.regs
     | none => dflt
   | none => dflt
+
+def Jof (find : Word → Option (Seg × Nat)) (q : Word) : List Word :=
+  match find q with
+  | some (s, i) => match s.rows.get i with
+    | some row => row.j
+    | none => []
+  | none => []
+
+/-! ## One check of the original, many candidates
+
+A candidate's image is the original layout with the changed (non-`ctx`) segment `k` replaced by a
+segment of the same base and size. Everything about the unchanged code is proved once on the
+original layout (`rowsOkL_of_segs`); for a candidate, `fetch_set` gives "the covered words are the
+same" generically, and only `segs[k]? = some s0` and the new segment's size are evaluated. -/
+
+/-- `RowsOkL` from per-segment checks (the original image alone). -/
+theorem rowsOkL_of_segs {T : Tab} {b : Word} {segs : List Seg}
+    {find : Word → Option (Seg × Nat)} (hfind : FindOk segs find)
+    (hcov : T.cov = fun q => (find q).isSome)
+    (lay : laid b (2 ^ 64 - 1) segs = true) (sz : AllP (fun s => s.words.size = s.n) segs)
+    (ok : AllP (fun s => s.ctx = true → chunkOk T s = true) segs) :
+    RowsOkL (image b segs) T :=
+  fun p w cv hw => (rowsOk_of_segs hfind hcov lay lay sz sz (fun _ _ h _ => h) ok p w cv hw).2
+
+theorem laid_set : ∀ (segs : List Seg) (b : Word) (room k : Nat) (s s' : Seg),
+    segs[k]? = some s → s'.base = s.base → s'.n = s.n →
+    laid b room segs = true → laid b room (segs.set k s') = true
+  | [], _, _, _, _, _, h, _, _, _ => by simp at h
+  | s0 :: rest, b, room, k, s, s', h, hb, hn, hl => by
+    cases k with
+    | zero =>
+      simp at h; subst h
+      simp only [List.set_cons_zero, laid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hl ⊢
+      rw [hb, hn]; exact hl
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at h
+      simp only [List.set_cons_succ, laid, Bool.and_eq_true] at hl ⊢
+      exact ⟨hl.1, laid_set rest _ _ j s s' h hb hn hl.2⟩
+
+theorem AllP.set {α : Type} {P : α → Prop} :
+    ∀ {l : List α} (k : Nat) {a : α}, AllP P l → P a → AllP P (l.set k a)
+  | [], _, _, _, _ => trivial
+  | _ :: _, 0, _, ⟨_, hl⟩, ha => ⟨ha, hl⟩
+  | _ :: _, k + 1, _, ⟨hx, hl⟩, ha => ⟨hx, AllP.set k hl ha⟩
+
+theorem getElem?_set_ctx {segs : List Seg} {k : Nat} {s0 s' : Seg} (hk : segs[k]? = some s0)
+    (hc : s0.ctx = false) : ∀ (j : Nat) (s : Seg), segs[j]? = some s → s.ctx = true →
+      (segs.set k s')[j]? = some s := by
+  intro j s hj hs
+  by_cases e : k = j
+  · subst e; rw [hk] at hj; cases hj; rw [hc] at hs; cases hs
+  · rw [List.getElem?_set_ne e]; exact hj
+
+/-- **A candidate fetches like the original on every covered address.** -/
+theorem fetch_set {b : Word} {segs : List Seg} {find : Word → Option (Seg × Nat)}
+    (hfind : FindOk segs find) (lay : laid b (2 ^ 64 - 1) segs = true)
+    (sz : AllP (fun s => s.words.size = s.n) segs) {k : Nat} {s0 s' : Seg}
+    (hk : segs[k]? = some s0) (hc : s0.ctx = false) (hb : s'.base = s0.base) (hn : s'.n = s0.n)
+    (hsz : s'.words.size = s'.n) :
+    ∀ p, (find p).isSome = true → (image b (segs.set k s')).fetch p = (image b segs).fetch p := by
+  intro p cv
+  cases hf : find p with
+  | none => rw [hf] at cv; cases cv
+  | some si =>
+    obtain ⟨s, i⟩ := si
+    obtain ⟨j, hj, hcj, off, hi⟩ := hfind _ _ _ hf
+    have hin : (p - s.base).toNat < 4 * s.n := by omega
+    rw [image_fetch segs b _ (by decide) lay sz j s hj p hin,
+      image_fetch (segs.set k s') b _ (by decide) (laid_set segs b _ k s0 s' hk hb hn lay)
+        (AllP.set k sz hsz) j s (getElem?_set_ctx hk hc j s hj hcj) p hin]
+
+theorem getElem?_set_same {α : Type} {l : List α} {k : Nat} {a b : α} (hk : l[k]? = some a) :
+    (l.set k b)[k]? = some b := by
+  have hlt : k < l.length := by
+    rcases Nat.lt_or_ge k l.length with h | h
+    · exact h
+    · rw [List.getElem?_eq_none h] at hk; cases hk
+  exact List.getElem?_set_self hlt
+
+/-- In the replaced segment, a candidate's image decodes like the new segment. -/
+theorem instr_of_set {b : Word} {segs : List Seg} {k : Nat} {s0 s' : Seg}
+    (lay : laid b (2 ^ 64 - 1) segs = true) (sz : AllP (fun s => s.words.size = s.n) segs)
+    (hk : segs[k]? = some s0) (hb : s'.base = s0.base) (hn : s'.n = s0.n)
+    (hsz : s'.words.size = s'.n) :
+    ∀ pc, Dom.mem [(s'.base, 4 * s'.n)] pc → (image b (segs.set k s')).instr pc = s'.code.instr pc :=
+  instr_of_seg (laid_set segs b _ k s0 s' hk hb hn lay) (AllP.set k sz hsz) (getElem?_set_same hk)
+
+/-- No ECALL in the replaced segment of a candidate (Bool on its words). -/
+theorem noEcall_of_set {b : Word} {segs : List Seg} {k : Nat} {s0 s' : Seg}
+    (lay : laid b (2 ^ 64 - 1) segs = true) (sz : AllP (fun s => s.words.size = s.n) segs)
+    (hk : segs[k]? = some s0) (hb : s'.base = s0.base) (hn : s'.n = s0.n)
+    (hsz : s'.words.size = s'.n)
+    (h : s'.words.toList.all (fun w => decode w != some .ecall) = true) :
+    ∀ pc, Dom.mem [(s'.base, 4 * s'.n)] pc → (image b (segs.set k s')).instr pc ≠ some .ecall :=
+  noEcall_of_seg (laid_set segs b _ k s0 s' hk hb hn lay) (AllP.set k sz hsz) (getElem?_set_same hk) h
 
 end NoCompiler.Rel.Walk

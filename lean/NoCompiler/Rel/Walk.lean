@@ -269,7 +269,8 @@ theorem kSys_sound {K : Konst} {a : Answer} {u : State} (k : KHolds K u) :
 /-- What the unchanged code `C` is checked against. `D`: the changed region, entered only at `e`;
     `V pc`: registers known equal at `pc`; `K pc`: left constants; `Ein`/`Eret`: the agreement
     at the changed function's entry/return; `cov`: the addresses of `C` that have a row;
-    `Vind`/`Kind`: what every indirect-jump target of `C` needs at most. -/
+    `J pc`: the targets an indirect jump at `pc` may take (for a `ret` of function `f`, the return
+    sites of the calls of `f`; from the typed checker, `Rel/CallObs.lean`). -/
 structure Tab where
   D : Dom
   e : Word
@@ -278,8 +279,7 @@ structure Tab where
   Ein : Reg → Bool
   Eret : Reg → Bool
   cov : Word → Bool
-  Vind : Reg → Bool
-  Kind : Konst
+  J : Word → List Word
 
 def isCallRa : Instr → Bool
   | .jal rd _ => rd == 1
@@ -295,9 +295,9 @@ def succOk (T : Tab) (p : Word) (i : Instr) (A : Reg → Bool) (Ka : Konst) (q :
       (T.K (p + 4)).all (fun x => decide (x.1 ∈ preservedRegs) && Ka.any (· == x))
   else T.cov q && sub (T.V q) A && ksub (T.K q) Ka
 
-/-- The check of one instruction `w` of `C` at `p` (no image is consulted). -/
+/-- The check of one instruction `w` of `C` at `p` (no image is consulted). An indirect jump is
+    checked against its own targets `J p`, like a direct one against `succs`. -/
 def rowCore (T : Tab) (p : Word) (w : BitVec 32) : Bool :=
-  sub (T.V p) T.Vind && ksub (T.K p) T.Kind &&
     match decode w with
     | none => true
     | some i =>
@@ -307,13 +307,22 @@ def rowCore (T : Tab) (p : Word) (w : BitVec 32) : Bool :=
             succOk T p i (add (T.V p) 10) ((T.K p).filter (·.1 != 10)) (p + 4)))
       else
         readsOk (T.V p) i &&
-          match succs p i with
-          | some qs => qs.all (succOk T p i (after (T.V p) i) (kAfter (T.K p) i))
-          | none => sub T.Vind (after (T.V p) i) && ksub T.Kind (kAfter (T.K p) i)
+          (match succs p i with
+           | some qs => qs
+           | none => T.J p).all (succOk T p i (after (T.V p) i) (kAfter (T.K p) i))
 
 /-- Every covered instruction of the left image is the same word on the right and passes. -/
 def RowsOk (WL WR : Code) (T : Tab) : Prop :=
   ∀ p w, T.cov p = true → WL.fetch p = some w → WR.fetch p = some w ∧ rowCore T p w = true
+
+/-- The part of `RowsOk` about the original image alone: checked once, for every candidate. -/
+def RowsOkL (WL : Code) (T : Tab) : Prop :=
+  ∀ p w, T.cov p = true → WL.fetch p = some w → rowCore T p w = true
+
+/-- `RowsOk` from the one-time check and the candidate's identity on the covered words. -/
+theorem rowsOk_of_left {WL WR : Code} {T : Tab} (h : RowsOkL WL T)
+    (same : ∀ p, T.cov p = true → WR.fetch p = WL.fetch p) : RowsOk WL WR T :=
+  fun p w cv hw => ⟨by rw [same p cv]; exact hw, h p w cv hw⟩
 
 /-! ## The walk -/
 
@@ -379,18 +388,27 @@ theorem run_lift {E : Env} {W B : Code} {D : Dom} {t m r : State}
 
 theorem rowCore_split {T : Tab} {p : Word} {w : BitVec 32} {i : Instr} (h : rowCore T p w = true)
     (hd : decode w = some i) :
-    sub (T.V p) T.Vind = true ∧ ksub (T.K p) T.Kind = true ∧
       (if i == .ecall then
         T.V p 10 && T.V p 17 &&
           (exitKnown (T.K p) || (sysRegs (T.V p) &&
             succOk T p i (add (T.V p) 10) ((T.K p).filter (·.1 != 10)) (p + 4)))
       else
         readsOk (T.V p) i &&
-          match succs p i with
-          | some qs => qs.all (succOk T p i (after (T.V p) i) (kAfter (T.K p) i))
-          | none => sub T.Vind (after (T.V p) i) && ksub T.Kind (kAfter (T.K p) i)) = true := by
-  simp only [rowCore, hd, Bool.and_eq_true] at h
-  exact ⟨h.1.1, h.1.2, h.2⟩
+          (match succs p i with
+           | some qs => qs
+           | none => T.J p).all (succOk T p i (after (T.V p) i) (kAfter (T.K p) i))) = true := by
+  simpa only [rowCore, hd] using h
+
+/-- `uE` is entered by a live `jal ra` from a reachable state. -/
+def CallIn (E : Env) (W : Code) (s0 uE : State) : Prop :=
+  ∃ u off, Reach E W s0 u ∧ u.exit = none ∧ W.instr u.pc = some (.jal 1 off) ∧
+    exec (.jal 1 off) u = some uE
+
+theorem CallIn.reach {E : Env} {W : Code} {s0 uE : State} (h : CallIn E W s0 uE) :
+    Reach E W s0 uE := by
+  obtain ⟨u, off, r, live, hi, hx⟩ := h
+  refine .step r ⟨.exec live hi trivial hx, fun h => ?_⟩
+  rw [hi] at h; cases h
 
 section
 variable {E : Env} {WL WR BL BR : Code} {T : Tab} {s0 : State}
@@ -399,7 +417,7 @@ variable {E : Env} {WL WR BL BR : Code} {T : Tab} {s0 : State}
     box the left run is a prefix of a call from `uE`, the right side waits at its entry `t`. -/
 def Inv (E : Env) (WL BL : Code) (T : Tab) (s0 u t : State) : Prop :=
   (T.cov u.pc = true ∧ Agree (T.V u.pc) u t ∧ KHolds (T.K u.pc) u) ∨
-  (∃ uE, Reach E WL s0 uE ∧ uE.pc = T.e ∧ uE.exit = none ∧ Agree T.Ein uE t ∧
+  (∃ uE, CallIn E WL s0 uE ∧ uE.pc = T.e ∧ uE.exit = none ∧ Agree T.Ein uE t ∧
     T.cov (uE.reg Reg.ra) = true ∧ aligned (uE.reg Reg.ra) 4 ∧
     sub (T.V (uE.reg Reg.ra)) T.Eret = true ∧
     (∀ x ∈ T.K (uE.reg Reg.ra), x.1 ∈ preservedRegs ∧ uE.reg x.1 = x.2) ∧
@@ -416,7 +434,7 @@ def Next (E : Env) (WL BL : Code) (T : Tab) (s0 u₁ t₁ : State) : Prop :=
 theorem ctx_step
     (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true → ¬ T.D.mem q)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true)
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
     {u u₁ t : State} (reach : Reach E WL s0 u) (cv : T.cov u.pc = true)
     (ag : Agree (T.V u.pc) u t) (kh : KHolds (T.K u.pc) u) (st : StepE E WL Perm.top u u₁) :
     ∃ t₁, StepE E WR Perm.top t t₁ ∧ (∀ t', StepE E WR Perm.top t t' → t' = t₁) ∧
@@ -425,7 +443,7 @@ theorem ctx_step
   obtain ⟨i, hi, _, live⟩ := st.1.instrOk
   obtain ⟨w, hw, hd⟩ := fetch_of_instr hi
   obtain ⟨fR, row⟩ := rows _ _ cv hw
-  obtain ⟨-, -, row⟩ := rowCore_split row hd
+  have row := rowCore_split row hd
   have hiR : WR.instr t.pc = some i := by
     rw [← ag.pc]; unfold Code.instr; rw [fR]; exact hd
   have liveR : t.exit = none := ag.exit ▸ live
@@ -494,51 +512,41 @@ theorem ctx_step
     by_cases hxn : u₁.exit ≠ none
     · exact Or.inl ⟨hxn, ag₁.exit, ag₁.trace⟩
     simp only [ne_eq, Decidable.not_not] at hxn
-    refine Or.inr ?_
-    cases hs : succs u.pc i with
-    | some qs =>
-      rw [hs] at sc
-      have sq := List.all_eq_true.1 sc _ (exec_succ hx qs hs)
-      unfold succOk at sq
-      split at sq
-      · rename_i hD
-        simp only [Bool.and_eq_true, beq_iff_eq] at sq
-        obtain ⟨⟨⟨⟨⟨⟨qe, call⟩, ein⟩, vret⟩, c4⟩, al4⟩, kret⟩ := sq
-        cases i with
-        | jal rd off =>
-          simp only [isCallRa, beq_iff_eq] at call
-          subst call
-          have ra₁ : u₁.reg Reg.ra = u.pc + 4 := jal_ra hx
-          refine Or.inl (Or.inr ⟨u₁, reach₁, qe, hxn, ag₁.mono (sub_sound ein),
-            by rw [ra₁]; exact c4, by rw [ra₁]; simpa [aligned] using al4,
-            by rw [ra₁]; exact vret, ?_, fun m h => h, by simpa using hD, hxn⟩)
-          intro x hx'
-          rw [ra₁] at hx'
-          have := List.all_eq_true.1 kret x hx'
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at this
-          obtain ⟨y, hy, ey⟩ := List.any_eq_true.1 this.2
-          simp only [beq_iff_eq] at ey
-          exact ⟨this.1, ey ▸ kh₁ y hy⟩
-        | _ => simp [isCallRa] at call
-      · simp only [Bool.and_eq_true] at sq
-        obtain ⟨⟨cq, s1⟩, s2⟩ := sq
-        exact Or.inl (Or.inl ⟨cq, ag₁.mono (sub_sound s1), ksub_sound s2 kh₁⟩)
-    | none =>
-      rw [hs] at sc
-      simp only [Bool.and_eq_true] at sc
-      obtain ⟨rd', rs', off', rfl⟩ := succs_none hs
-      have hc := indirect u u₁ rd' rs' off' reach cv hi st
-      by_cases hf : ∃ w', WL.fetch u₁.pc = some w'
-      · obtain ⟨w', hw'⟩ := hf
-        obtain ⟨-, rowT⟩ := rows _ _ hc hw'
-        simp only [rowCore, Bool.and_eq_true] at rowT
-        obtain ⟨⟨vi, ki⟩, -⟩ := rowT
-        exact Or.inl (Or.inl ⟨hc, ag₁.mono (fun r h => sub_sound sc.1 r (sub_sound vi r h)),
-          ksub_sound ki (ksub_sound sc.2 kh₁)⟩)
-      · refine Or.inr ⟨hxn, fun v sv => hf ?_⟩
-        obtain ⟨_, hi', _, _⟩ := sv.1.instrOk
-        obtain ⟨w', hw', _⟩ := fetch_of_instr hi'
-        exact ⟨w', hw'⟩
+    refine Or.inr (Or.inl ?_)
+    -- the successor is one the row checked: a direct one (`succs`) or an indirect one (`J`)
+    have sq : succOk T u.pc i (after (T.V u.pc) i) (kAfter (T.K u.pc) i) u₁.pc = true := by
+      cases hs : succs u.pc i with
+      | some qs =>
+        rw [hs] at sc
+        exact List.all_eq_true.1 sc _ (exec_succ hx qs hs)
+      | none =>
+        rw [hs] at sc
+        obtain ⟨rd', rs', off', rfl⟩ := succs_none hs
+        exact List.all_eq_true.1 sc _ (indirect u u₁ rd' rs' off' reach cv hi st)
+    unfold succOk at sq
+    split at sq
+    · rename_i hD
+      simp only [Bool.and_eq_true, beq_iff_eq] at sq
+      obtain ⟨⟨⟨⟨⟨⟨qe, call⟩, ein⟩, vret⟩, c4⟩, al4⟩, kret⟩ := sq
+      cases i with
+      | jal rd off =>
+        simp only [isCallRa, beq_iff_eq] at call
+        subst call
+        have ra₁ : u₁.reg Reg.ra = u.pc + 4 := jal_ra hx
+        refine Or.inr ⟨u₁, ⟨u, off, reach, live, hi, hx⟩, qe, hxn, ag₁.mono (sub_sound ein),
+          by rw [ra₁]; exact c4, by rw [ra₁]; simpa [aligned] using al4,
+          by rw [ra₁]; exact vret, ?_, fun m h => h, by simpa using hD, hxn⟩
+        intro x hx'
+        rw [ra₁] at hx'
+        have := List.all_eq_true.1 kret x hx'
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+        obtain ⟨y, hy, ey⟩ := List.any_eq_true.1 this.2
+        simp only [beq_iff_eq] at ey
+        exact ⟨this.1, ey ▸ kh₁ y hy⟩
+      | _ => simp [isCallRa] at call
+    · simp only [Bool.and_eq_true] at sq
+      obtain ⟨⟨cq, s1⟩, s2⟩ := sq
+      exact Or.inl ⟨cq, ag₁.mono (sub_sound s1), ksub_sound s2 kh₁⟩
 
 /-- No finished run starts at a live state without a step. -/
 theorem stuck_run {u l : State} (st : u.exit = none ∧ ∀ v, ¬ StepE E WL Perm.top u v)
@@ -551,8 +559,8 @@ theorem walk_aux (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true → ¬ T.
     (aL : ∀ pc, T.D.mem pc → WL.instr pc = BL.instr pc)
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true)
-    (box : ∀ uE t m mR, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
@@ -608,8 +616,8 @@ theorem walk (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true → ¬ T.D.me
     (aL : ∀ pc, T.D.mem pc → WL.instr pc = BL.instr pc)
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true)
-    (box : ∀ uE t m mR, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
@@ -628,13 +636,13 @@ theorem walk_total_aux (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true →
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (noEcR : ∀ pc, T.D.mem pc → WR.instr pc ≠ some .ecall)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true)
-    (box : ∀ uE t m mR, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → Agree T.Eret m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
-    (boxT : ∀ uE t m, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → ∃ mR, Rel.Run BR T.D t mR) :
     ∀ {u l}, Core.Run (StepE E WL Perm.top) Live u l → Reach E WL s0 u →
@@ -692,13 +700,13 @@ theorem walk_total (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true → ¬ 
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (noEcR : ∀ pc, T.D.mem pc → WR.instr pc ≠ some .ecall)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true)
-    (box : ∀ uE t m mR, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → Agree T.Eret m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
-    (boxT : ∀ uE t m, Reach E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → ∃ mR, Rel.Run BR T.D t mR)
     (h0 : T.cov s0.pc = true) (k0 : KHolds (T.K s0.pc) s0) {l : State}
@@ -711,7 +719,7 @@ theorem walk_total (rows : RowsOk WL WR T) (covD : ∀ q, T.cov q = true → ¬ 
 theorem indirect_of_noJalr (rows : RowsOk WL WR T)
     (h : ∀ p w, T.cov p = true → WL.fetch p = some w → ∀ rd rs off, decode w ≠ some (.jalr rd rs off)) :
     ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
-      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → T.cov u'.pc = true := by
+      WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc := by
   intro u _ rd rs off _ cv hi _
   obtain ⟨w, hw, hd⟩ := fetch_of_instr hi
   exact absurd hd (h _ _ cv hw rd rs off)
