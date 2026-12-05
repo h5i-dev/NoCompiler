@@ -72,16 +72,19 @@ CAPTIONS = [
     (23.4, 27.6, "The read of freed memory is rejected."),
     (28.0, 32.2, "Compilers also emit machine code that is not fully optimized."),
     (32.3, 36.3, "AI agents can go beyond standard compiler optimization:"),
-    (36.3, 40.1, "up to 2.6× faster machine code (estimated)."),
+    (36.3, 40.1, "up to 2.6× faster machine code."),
     (40.4, 46.3, "Our NoCompiler proves each rewrite equivalent to the original."),
     (47.6, 52.5, "The checker itself is proved sound in Lean 4."),
     (53.5, 59.4, "Compiler, human, or AI agent: verify and optimize the machine code that runs."),
 ]
 
-# Name tags over the characters, in story time: (who, start, end, title, since).
+# Name tags over the characters and, in shot 1, over the source and the machine
+# code, in story time: (who, start, end, title, subtitle).
 # scene.py writes where each one's anchor lands on screen; compose.py draws them.
 TAGS = [
     ("compiler", 0.9, 7.2, "Compiler", "1951 –"),
+    ("source", 1.6, 4.3, "Source code", ""),
+    ("machine", 2.3, 4.3, "Machine code", ""),
     ("checker", 15.9, 17.25, "NoCompiler", "2026 –"),
     ("agent", 24.0, 27.6, "AI agent", "2020s –"),
 ]

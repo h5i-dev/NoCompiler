@@ -1,6 +1,6 @@
 """Build and render the 3D shots of the NoCompiler demo film in Blender (EEVEE).
 
-    blender -b --factory-startup -P scene.py -- OUT_DIR [--stills 3,10,25] [--from F --to F]
+    blender -b --factory-startup -P scene.py -- OUT_DIR [--stills 3,10,25] [--from F --to F] [--anchors]
                                                  [--pct 50] [--samples 32] [--no-blur]
 
 One set, a workshop: the Compiler's bench on the left, a conveyor running
@@ -1358,6 +1358,12 @@ ANCHOR_DIR = os.path.join(OUT, "anchors")
 
 
 def tag_anchor(who):
+    if who == "source":  # the top edge of the sheet on the stand
+        up = (STAND_N.to_track_quat("-Y", "Z").to_matrix() @ Vector((0, 0, 1))).normalized()
+        return STAND + up * (SHEET_H / 2 + 0.01)
+    if who == "machine":  # the top of the block being built
+        h = max(blk.H * blk.base for (sn, _), blk in BLOCKS.items() if sn == "s1")
+        return P(X_A, Y_SPOT, Z_TOP + h + 0.02)
     if who == "compiler":
         return COMP.head.matrix_world @ Vector((0, 0, 0.47))
     if who == "checker":
@@ -1424,6 +1430,11 @@ if stills:
     for s in stills.split(","):
         f = int(round(float(s) * FPS)) + 1
         render(f, os.path.join(sd, f"3d-{float(s):05.2f}.png"))
+elif "--anchors" in argv:
+    # only the name tags' anchors, without rendering (for compose.py)
+    for f in range(1, NFRAMES + 1):
+        update(f)
+        write_anchors(f)
 elif not arg("--save-blend"):
     a = int(arg("--from", "1"))
     b = int(arg("--to", str(NFRAMES)))

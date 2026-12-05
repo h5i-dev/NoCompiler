@@ -128,11 +128,11 @@ TAG_SINCE = font("IBMPlexMono-Medium", 28)
 
 
 def tag_image(title, since):
-    """The name tag: a dark pill with a pale blue rim, the name and the year."""
+    """The name tag: a dark pill with a pale blue rim, the name and (if any) the year."""
     tmp = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     tw = tmp.textlength(title, font=TAG_TITLE)
     sw = tmp.textlength(since, font=TAG_SINCE)
-    w, h = int(tw + sw + 24 * 2 + 18), 66
+    w, h = int(tw + sw + 24 * 2 + (18 if since else 0)), 66
     im = Image.new("RGBA", (w, h + 26), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(10, 22, 34, 205), outline=(*TAG_BLUE, 255), width=2)

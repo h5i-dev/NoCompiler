@@ -295,7 +295,11 @@ if os.path.exists(vj):
             width = w.getsampwidth()
         x = np.frombuffer(raw, dtype={2: np.int16, 4: np.int32}[width]).astype(np.float64) / (2 ** (8 * width - 1))
         x = signal.resample_poly(x, SR, meta["rate"])
-        x = x / (np.max(np.abs(x)) + 1e-9)
+        # level each line by the loudness of its speech, not its peak: one sharp
+        # consonant would otherwise turn a whole line down
+        fr = x[: len(x) // 2400 * 2400].reshape(-1, 2400)  # 50 ms frames
+        e = np.sqrt((fr ** 2).mean(1))
+        x = x / (np.sqrt((e[e > 0.1 * e.max()] ** 2).mean()) + 1e-9) * 0.16
         i = int(ln["at"] * SR)
         x = x[: N - i]
         voice[i:i + len(x)] += x
@@ -306,6 +310,7 @@ if os.path.exists(vj):
     voice = signal.lfilter(*signal.butter(2, 80, "highpass", fs=SR), voice)
     mix += voice[:, None] * 0.95
     mix = np.tanh(mix * 1.3) / np.tanh(1.3) * 0.95
+    mix *= min(1.0, 0.95 / np.max(np.abs(mix)))  # no peak above -0.45 dBFS
 else:
     print("no narration:", vj, "(run voice.py)")
 path = os.path.join(OUT, "soundtrack.wav")
