@@ -528,6 +528,21 @@ def fpRd (σ : Side) (r : BitVec 5) : Tm := rdL σ r.toNat 64 0
 /-- The data-processing (1 source) opcodes covered: `fabs`, `fneg`, `fsqrt`. -/
 def fp1Op (opc : Nat) : Bool := opc = 1 || opc = 2 || opc = 3
 
+/-! ## CRC32, an uninterpreted function
+
+`crc32{c}{b,h,w,x} wd, wn, xm` is the term `uf (crcK c sz) xn xm 0` (the machine reads the
+accumulator's low 32 bits, `fpU`'s tag 9). The checker compares such terms as it compares
+floating-point ones; `Rel/Crc.lean` relates them to table-driven byte steps. -/
+
+def crcSzIdx : MemWidth → Nat | .B8 => 0 | .H16 => 1 | .W32 => 2 | .X64 => 3
+def crcSzOf : Nat → MemWidth | 0 => .B8 | 1 => .H16 | 2 => .W32 | _ => .X64
+
+/-- The uninterpreted function of `crc32{c}` at size `sz`. -/
+def crcK (c : Bool) (sz : MemWidth) : Nat := fpK 9 false ((if c then 1 else 0) + 2 * crcSzIdx sz)
+
+/-- The result of `crc32{c}` of accumulator `acc` and value `v`. -/
+def crcT (c : Bool) (sz : MemWidth) (acc v : Tm) : Tm := .uf (crcK c sz) acc v (.lit 0)
+
 def fpStep (σ : Side) : Arm64.Instr → Option Side
   | .fpDataProc2 ftype rm opc rn rd =>
     match fpDbl ftype with
@@ -634,6 +649,7 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     | some t => go (wrW σ w rd t)
     | none => .stuck
   | .dataProc2 w op rd rn rm => go (wrW σ w rd (dp2T w op (rd64 σ rn) (rd64 σ rm)))
+  | .crc32 c sz rd rn rm => go (wrW σ .W32 rd (crcT c sz (rd64 σ rn) (rd64 σ rm)))
   | .dataProc3 w op rd rn rm ra => go (wrW σ w rd (dp3T σ op rn rm ra))
   | .ldr w sz signed rt addr =>
     let (ea, nb) := addrT σ addr
