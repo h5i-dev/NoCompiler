@@ -68,13 +68,13 @@ CAPTIONS = [
     (5.8, 9.4, "Nearly every program we run has passed through one."),
     (9.9, 13.5, "But compilers have bugs."),
     (13.8, 17.9, "A compiler bug can break even a memory-safe language like Rust."),
-    (18.5, 22.9, "NoCompiler checks memory safety on the machine code itself."),
+    (18.5, 22.9, "Our NoCompiler checks memory safety on the machine code itself."),
     (23.4, 27.6, "The read of freed memory is rejected."),
     (28.0, 32.2, "Compilers also emit machine code that is not fully optimized."),
     (32.3, 38.6, "AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles."),
-    (38.9, 46.3, "NoCompiler proves each rewrite equivalent to the original."),
+    (38.9, 46.3, "Our NoCompiler proves each rewrite equivalent to the original."),
     (47.6, 52.5, "The checker itself is proved sound in Lean 4."),
-    (53.5, 59.4, "Compiler, human, or AI agent: verify the machine code that runs."),
+    (53.5, 59.4, "Compiler, human, or AI agent: verify and optimize the machine code that runs."),
 ]
 
 # Name tags over the characters, in story time: (who, start, end, title, since).

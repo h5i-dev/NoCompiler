@@ -31,9 +31,9 @@ Robots can be built from rigid parts, so they cost less to make than the human m
 | 2 | 8–15 | `build_bug` | A sheet of safe Rust arrives. The Compiler builds it quickly but places an `lw` after the `dealloc`. He ships it without noticing, and the block pulses red. | Compilers have soundness bugs. rustc compiles this safe Rust into a use-after-free. (rust-lang/rust#160525) |
 | 3 | 15–23 | `gate_reject` | The Checker takes its place at the bench. The same block goes through: the capability tag disappears at `dealloc`, and the bench stops red at `lw`. The real `REJECTED` output is shown. The Compiler turns around and rebuilds the block. | NoCompiler verifies memory safety on the machine code itself. / The read of freed memory is rejected. |
 | 4 | 23–30 | `optimize` | The AI agent darts in, looks at the Compiler's `-O3` block and rebuilds it shorter. The Compiler watches with suspicion. | AI agents can optimize machine code beyond `-O3`: up to 62% fewer estimated cycles. |
-| 5 | 30–38 | `gate_accept` | The original block and the new block go onto the bench side by side. They merge at `≡` and pass in green. | NoCompiler proves each rewrite equivalent to the original. |
+| 5 | 30–38 | `gate_accept` | The original block and the new block go onto the bench side by side. They merge at `≡` and pass in green. | Our NoCompiler proves each rewrite equivalent to the original. |
 | 6 | 38–44 | `lean` | The camera moves in on the base of the bench, where a Lean theorem is engraved. | The checker's soundness is proved in Lean 4. |
-| 7 | 44–50 | `together` | A wide shot. The Compiler and the AI agent work side by side, and every block passes the bench before it ships. | Compiler, human, or AI agent: verify the machine code that runs. |
+| 7 | 44–50 | `together` | A wide shot. The Compiler and the AI agent work side by side, and every block passes the bench before it ships. | Compiler, human, or AI agent: verify and optimize the machine code that runs. |
 | 8 | 50–55 | `endcard` | The word `NoCompiler` opens into `Not Only Compilers`. | Verify and Optimize Your Machine Code. / nocompiler.dev |
 
 Directing notes:
