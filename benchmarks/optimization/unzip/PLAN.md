@@ -113,11 +113,21 @@ specification, plus memory safety from the typed checker.
 
 ## Order of steps
 
-1. Done: fetch, build, harness, rewrite, differential test, profiles (cost model).
-2. Generic CRC lemma (step 1 above). New files only.
-3. A64 profile for CRC32 and its tests (steps 2 and 3).
-4. The run-time-checked variant `asm/crc32_x_checked.s` and its cost (step 5a).
+1. **Done**: fetch, build, harness, rewrite, differential test, profiles (cost model;
+   [RESULTS.md](RESULTS.md)).
+2. **Done**: generic CRC lemma, in new files only.
+   - `lean/NoCompiler/Crc/{Linear,Basic,Arm64}.lean`, audited in `lean/TypedTests/CrcAudit.lean`.
+   - `crcByte_table`: the C table step equals `crcByte`.
+   - `evalCrc32_eq_crcLE`: every `CRC32{B,H,W,X}` and `CRC32C*` of upstream's evaluator is the
+     byte-wise CRC.
+   - `crc32x_eq` and `crc32b_eq` are the forms the proof needs.
+   - Kernel only (propext, Classical.choice, Quot.sound). `lake env lean` checks the bridge in
+     about 13 s.
+3. A64 profile for CRC32 and its tests (steps 2 and 3). Owned by the second agent
+   (bench/unzip-crc32-b).
+4. The run-time-checked variant `asm/crc32_x_checked.s` and its cost (step 5a). Owned by the
+   second agent.
 5. Functional proofs of the original and both rewrites (step 4); measure proof time.
-6. In-place patch and image binding (step 6).
+6. In-place patch and image binding (step 6). Owned by the second agent.
 7. Write-up: modeled speedups (V2, N1), the comparison table from the brief (guarantees, proof
    time, open source), and the stated limits.
