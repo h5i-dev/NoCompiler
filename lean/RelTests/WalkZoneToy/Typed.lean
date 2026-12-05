@@ -1,5 +1,5 @@
 import RelTests.WalkZoneToy.Ctx
-import NoCompiler.Rel.CallObs
+import NoCompiler.Rel.CallObsWalk
 /-
 The zone toy's original program as typed functions (`nocompiler-typed check` export of `f` and
 `main` on the original image, below) and what the type checker guarantees for every whole-program
