@@ -22,6 +22,7 @@ These benchmarks measure the speed of equivalence-checked rewrites.
 | Directory | What it measures |
 | --- | --- |
 | [optimization/tflm](optimization/tflm/measure.py) | modeled cycles of the TFLite Micro kernels in [examples/rel/tflm](../examples/rel/tflm/README.md) |
+| [optimization/unzip](optimization/unzip/PLAN.md) | Info-ZIP unzip 6.0 crc32 rewritten with AArch64 `crc32x`: modeled cycles (llvm-mca, Neoverse V2/N1) per loop and per extraction under QEMU |
 
 ## Reverse engineering
 
