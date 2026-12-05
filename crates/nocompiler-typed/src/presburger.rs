@@ -666,7 +666,7 @@ mod tests {
         };
 
         assert_eq!(
-            prove_with(&[bounds.clone()], &wide, budget),
+            prove_with(std::slice::from_ref(&bounds), &wide, budget),
             Verdict::Proved
         );
         assert_ne!(prove_with(&[bounds], &narrow, budget), Verdict::Proved);
