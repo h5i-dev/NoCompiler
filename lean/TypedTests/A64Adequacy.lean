@@ -32,3 +32,5 @@ theorem sum_hw (T : Typed.TokEnv) (svc : Arm64.State → Arm64.State) (hsvc : Ad
 #print axioms sum_hw
 
 end TypedTests.A64Adequacy
+
+-- TEMPORARY: touched to measure the Lean build cache (reverted)
