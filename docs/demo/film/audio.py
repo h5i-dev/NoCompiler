@@ -1,4 +1,5 @@
-"""Synthesize the film's soundtrack: a score and the workshop's sounds.
+"""Synthesize the film's soundtrack: a score and the workshop's sounds, under
+the narration that voice.py reads.
 
     python audio.py OUT_DIR
 
@@ -7,6 +8,7 @@ gate passes), so every sound lands on its frame. Writes OUT_DIR/soundtrack.wav
 (48 kHz stereo). Everything is generated here, so there is nothing to license.
 """
 
+import json
 import os
 import sys
 import wave
@@ -280,6 +282,32 @@ fade = env([(0, 0), (0.6, 1), (TOTAL - 2.2, 1), (TOTAL, 0)])
 mix = np.stack([L, R], 1) * fade[:, None]
 mix /= np.max(np.abs(mix)) + 1e-9
 mix = np.tanh(mix * 2.4) / np.tanh(2.4) * 0.89
+
+# The narration (voice.py, Kokoro-82M): the score and the workshop duck under it.
+vj = os.path.join(OUT, "voice", "voice.json")
+if os.path.exists(vj):
+    meta = json.load(open(vj))
+    voice = np.zeros(N)
+    duck = np.zeros(N)
+    for ln in meta["lines"]:
+        with wave.open(os.path.join(OUT, "voice", ln["wav"])) as w:
+            raw = w.readframes(w.getnframes())
+            width = w.getsampwidth()
+        x = np.frombuffer(raw, dtype={2: np.int16, 4: np.int32}[width]).astype(np.float64) / (2 ** (8 * width - 1))
+        x = signal.resample_poly(x, SR, meta["rate"])
+        x = x / (np.max(np.abs(x)) + 1e-9)
+        i = int(ln["at"] * SR)
+        x = x[: N - i]
+        voice[i:i + len(x)] += x
+        duck[max(i - SR // 5, 0):i + len(x) + SR // 4] = 1.0
+    k = np.ones(int(0.25 * SR)) / int(0.25 * SR)
+    duck = np.convolve(duck, k, mode="same")  # 250 ms ramps
+    mix *= (0.5 * (1 - 0.65 * duck))[:, None]  # the score sits under the voice, lower still while it speaks
+    voice = signal.lfilter(*signal.butter(2, 80, "highpass", fs=SR), voice)
+    mix += voice[:, None] * 0.95
+    mix = np.tanh(mix * 1.3) / np.tanh(1.3) * 0.95
+else:
+    print("no narration:", vj, "(run voice.py)")
 path = os.path.join(OUT, "soundtrack.wav")
 with wave.open(path, "wb") as w:
     w.setnchannels(2)

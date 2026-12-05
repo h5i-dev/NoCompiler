@@ -64,15 +64,15 @@ NFRAMES = round(TOTAL * FPS)
 
 # Lower-third captions in film time: (start, end, text). compose.py fades them.
 CAPTIONS = [
-    (0.8, 4.6, "Since 1951, compilers have turned our source code into machine code."),
-    (5.0, 9.1, "Nearly every program we run has passed through one."),
+    (0.6, 5.3, "Since 1951, compilers have turned our source code into machine code."),
+    (5.8, 9.4, "Nearly every program we run has passed through one."),
     (9.9, 13.5, "But compilers have bugs."),
-    (13.8, 17.6, "A compiler bug can break even a memory-safe language like Rust."),
+    (13.8, 17.9, "A compiler bug can break even a memory-safe language like Rust."),
     (18.5, 22.9, "NoCompiler checks memory safety on the machine code itself."),
     (23.4, 27.6, "The read of freed memory is rejected."),
-    (28.3, 32.0, "Compilers also emit machine code that is not fully optimized."),
-    (32.4, 37.5, "AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles."),
-    (38.6, 46.3, "NoCompiler proves each rewrite equivalent to the original."),
+    (28.0, 32.2, "Compilers also emit machine code that is not fully optimized."),
+    (32.3, 38.6, "AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles."),
+    (38.9, 46.3, "NoCompiler proves each rewrite equivalent to the original."),
     (47.6, 52.5, "The checker itself is proved sound in Lean 4."),
     (53.5, 59.4, "Compiler, human, or AI agent: verify the machine code that runs."),
 ]

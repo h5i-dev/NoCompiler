@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Build the NoCompiler demo film end to end:
-#   fonts -> assets -> textures -> Blender (EEVEE) frames -> soundtrack -> MP4.
+#   fonts -> assets -> textures -> Blender (EEVEE) frames -> narration -> soundtrack -> MP4.
 #
 #   film/build.sh            # full build, ~1.5 hours on one A10G
 #   film/build.sh --publish  # also copy the MP4 to media/demo/ and the poster to docs/demo/
 #
 # Needs: blender (5.x) on PATH and a Python with pillow, numpy, scipy,
-# fonttools and imageio-ffmpeg (set PY to choose it).
+# fonttools and imageio-ffmpeg (set PY to choose it), and a Python with
+# kokoro==0.9.4 and soundfile for the narration (set TTS_PY; it defaults to PY).
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=../out
 PY=${PY:-python3}
+TTS_PY=${TTS_PY:-$PY}
 mkdir -p "$OUT/fonts"
 
 # Brand fonts (OFL) from google/fonts at a pinned commit, each checked by SHA-256.
@@ -48,6 +50,7 @@ total=$("$PY" -c "from timeline import NFRAMES; print(NFRAMES)")
 blender -b --factory-startup -P scene.py -- "$OUT" --from 1 --to "$half" > "$OUT/render-a.log" 2>&1 &
 blender -b --factory-startup -P scene.py -- "$OUT" --from $((half + 1)) --to "$total" > "$OUT/render-b.log" 2>&1 &
 wait
+"$TTS_PY" voice.py "$OUT"
 "$PY" audio.py "$OUT"
 "$PY" compose.py "$OUT"
 

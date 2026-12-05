@@ -211,20 +211,20 @@ def endcard(img, t):
     if kl > 0:
         lw = 520 * kl
         d.rectangle([(W - lw) / 2, 545, (W + lw) / 2, 547], fill=(*RED, int(255 * kl)))
-        tag = "Verify the machine code that runs."
-        tw = d.textlength(tag, font=SUB)
-        d.text(((W - tw) / 2, 580 + (1 - kl) * 10), tag, font=SUB, fill=(*DIM, int(255 * kl)))
+        for i, tag in enumerate(("Verify and Optimize", "Your Machine Code.")):
+            tw = d.textlength(tag, font=SUB)
+            d.text(((W - tw) / 2, 576 + 54 * i + (1 - kl) * 10), tag, font=SUB, fill=(*DIM, int(255 * kl)))
     ku = ramp(t, END0 + 3.0, END0 + 3.6)
     if ku > 0:
         url = "nocompiler.dev"
         tw = d.textlength(url, font=MONO)
-        x0, y0 = (W - tw) / 2, 690
+        x0, y0 = (W - tw) / 2, 730
         d.rounded_rectangle([x0 - 34, y0 - 18, x0 + tw + 34, y0 + 60], radius=12,
                             fill=(14, 14, 13, int(235 * ku)), outline=(*RED, int(255 * ku)), width=2)
         d.text((x0, y0), url, font=MONO, fill=(*INK, int(255 * ku)))
         gh = "github.com/h5i-dev/NoCompiler"
         tw = d.textlength(gh, font=SMALL)
-        d.text(((W - tw) / 2, 800), gh, font=SMALL, fill=(128, 124, 116, int(255 * ku)))
+        d.text(((W - tw) / 2, 840), gh, font=SMALL, fill=(128, 124, 116, int(255 * ku)))
     return Image.alpha_composite(base, layer).convert("RGB")
 
 

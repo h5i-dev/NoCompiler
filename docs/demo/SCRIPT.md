@@ -1,6 +1,6 @@
 # NoCompiler demo film: story script
 
-About 55 seconds, captions only, no voice-over. The production method follows the [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`.
+About 66 seconds, with captions read aloud (Kokoro-82M). The production method follows the [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`.
 
 Status: produced. The film is built by [film/build.sh](film/build.sh); [README.md](README.md) lists what is real on screen and where the film departs from this script.
 
@@ -34,7 +34,7 @@ Robots can be built from rigid parts, so they cost less to make than the human m
 | 5 | 30–38 | `gate_accept` | The original block and the new block go onto the bench side by side. They merge at `≡` and pass in green. | NoCompiler proves each rewrite equivalent to the original. |
 | 6 | 38–44 | `lean` | The camera moves in on the base of the bench, where a Lean theorem is engraved. | The checker's soundness is proved in Lean 4. |
 | 7 | 44–50 | `together` | A wide shot. The Compiler and the AI agent work side by side, and every block passes the bench before it ships. | Compiler, human, or AI agent: verify the machine code that runs. |
-| 8 | 50–55 | `endcard` | The word `NoCompiler` opens into `Not Only Compilers`. | nocompiler.dev |
+| 8 | 50–55 | `endcard` | The word `NoCompiler` opens into `Not Only Compilers`. | Verify and Optimize Your Machine Code. / nocompiler.dev |
 
 Directing notes:
 

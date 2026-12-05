@@ -1,7 +1,7 @@
 # NoCompiler demo film: Not Only Compilers
 
-A 66-second 3D film, rendered in Blender (EEVEE), with captions and no
-voice-over. The story is in [SCRIPT.md](SCRIPT.md). The production method follows the
+A 66-second 3D film, rendered in Blender (EEVEE), with captions read
+aloud by [Kokoro](https://github.com/hexgrad/kokoro). The story is in [SCRIPT.md](SCRIPT.md). The production method follows the
 [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): every shot,
 caption and sound is driven from one timeline, and the whole build is
 deterministic.
@@ -26,7 +26,7 @@ agent work side by side, every block passes the bench, and the word
 | 0:38–0:47 | `gate_accept`: both blocks on the bench, `≡`, green | NoCompiler proves each rewrite equivalent to the original. |
 | 0:47–0:53 | `lean`: a raking light across the engraved theorem | The checker itself is proved sound in Lean 4. |
 | 0:53–1:00 | `together`: both builders; every block through the bench | Compiler, human, or AI agent: verify the machine code that runs. |
-| 1:00–1:06 | `endcard`: NoCompiler → Not Only Compilers | nocompiler.dev |
+| 1:00–1:06 | `endcard`: NoCompiler → Not Only Compilers | Verify and Optimize Your Machine Code. / nocompiler.dev |
 
 The action is authored on a 55-second "story" clock and stretched onto the
 66-second film by `KNOTS` in `film/timeline.py`, so each caption gets time to
@@ -101,25 +101,28 @@ one rustc issue, whose number is on the Rust sheet's header.
 | Textures | `film/textures.py` | `out/tex/`: block faces, sheets, the theorem, and the bench screen per frame (Pillow) |
 | Characters | `film/robots.py` | The Compiler, the AI agent and the Checker, posed by two-bone IK |
 | 3D frames | `film/scene.py` | `out/frames/NNNN.png`. It builds the workshop and drives everything from `update(t)` |
-| Soundtrack | `film/audio.py` | `out/soundtrack.wav`: the score and every sound, synthesized |
+| Narration | `film/voice.py` | `out/voice/`: each caption read by Kokoro-82M (voice `af_heart`), model pinned by revision and SHA-256 |
+| Soundtrack | `film/audio.py` | `out/soundtrack.wav`: the score and every sound, synthesized, ducked under the narration |
 | Finish | `film/compose.py` | `out/nocompiler-demo.mp4`: lens effects, bloom, grain, name tags (at the anchors scene.py writes to `out/anchors/`), captions, the end card, the audio |
 
 ```bash
-PY=python3.12 film/build.sh --publish   # ~3 h on one A10G; copies the MP4 to media/demo/
+PY=python3.12 TTS_PY=out/tts-venv/bin/python film/build.sh --publish   # ~3 h on one A10G; copies the MP4 to media/demo/
 blender -b --factory-startup -P film/scene.py -- out --stills 15.3,42 --pct 50 --samples 16 --no-blur  # quick 3D stills
 python3 film/compose.py out --still 15.3,62                                                               # finished stills
 python3 film/contact.py sheet.png out/stills/*.png                                                        # a contact sheet
 ```
 
 You need Blender 5.x and a Python with `pillow numpy scipy fonttools
-imageio-ffmpeg`. The fonts are the site's, Archivo and IBM Plex Mono, fetched
+imageio-ffmpeg`; the narration needs `kokoro==0.9.4 soundfile` (and
+PyTorch; the CPU build is enough), in the same Python or the one `TTS_PY`
+names. The fonts are the site's, Archivo and IBM Plex Mono, fetched
 from google/fonts at a pinned commit and checked by SHA-256; DejaVu Sans Mono
 fills in the symbols Plex lacks (`∀`, `∃`, `≡`), and `NOC_FILM_SYMBOLS` points
 elsewhere if it is not at the Fedora path. `out/` is git-ignored.
 
 ## Credits
 
-Everything the film downloads is CC0 (public domain) or OFL.
+Everything the film downloads is CC0 (public domain), OFL or Apache-2.0.
 
 - Textures from [Poly Haven](https://polyhaven.com): `concrete_floor_worn_001`
   (floor), `factory_brick` (walls), `wood_table_001` (benches and crate),
@@ -127,6 +130,8 @@ Everything the film downloads is CC0 (public domain) or OFL.
 - Models from [Poly Haven](https://polyhaven.com): `metal_tool_chest`,
   `steel_frame_shelves_03`, `drill_press_01`, `Barrel_01`, `cardboard_box_01`,
   `caged_hanging_light`.
+- Voice: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0),
+  voice `af_heart`.
 - Fonts: [Archivo](https://fonts.google.com/specimen/Archivo) and
   [IBM Plex Mono](https://fonts.google.com/specimen/IBM+Plex+Mono) (OFL).
 
