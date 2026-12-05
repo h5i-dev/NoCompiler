@@ -246,6 +246,74 @@ def pins : Constr → List (Var × Int)
     | none => []
 end Constr
 
+private def signedRem (m a : Int) : Int :=
+  if a < 0 then -((-a) % m) else a % m
+
+private theorem dvd_sub_signedRem (m a : Int) : m ∣ a - signedRem m a := by
+  unfold signedRem
+  split
+  · refine ⟨-(-a / m), ?_⟩
+    rw [Int.mul_neg]
+    have h := Int.emod_add_mul_ediv (-a) m
+    omega
+  · refine ⟨a / m, ?_⟩
+    have h := Int.emod_add_mul_ediv a m
+    omega
+
+private def reduceTerms (m : Int) (terms : List (Int × Var)) : List (Int × Var) :=
+  terms.filterMap fun (c, v) =>
+    let r := signedRem m c
+    if r == 0 then none else some (r, v)
+
+private def reduceExpr (m : Int) (e : IExpr) : IExpr :=
+  ⟨e.const % m, reduceTerms m e.terms⟩
+
+private theorem reduceExpr_dvd_sub (m : Int) (e : IExpr) (ι : Val) :
+    m ∣ e.eval ι - (reduceExpr m e).eval ι := by
+  obtain ⟨c, ts⟩ := e
+  induction ts generalizing c with
+  | nil =>
+    have h : m ∣ c - c % m := ⟨c / m, by have := Int.emod_add_mul_ediv c m; omega⟩
+    simpa [reduceExpr, reduceTerms, IExpr.eval] using h
+  | cons head rest ih =>
+    obtain ⟨a, v⟩ := head
+    have ht := ih c
+    have hv := Int.dvd_mul_of_dvd_left (c := ι v) (dvd_sub_signedRem m a)
+    rw [Int.sub_mul] at hv
+    have hh := Int.dvd_add ht hv
+    unfold reduceExpr IExpr.eval at hh ⊢
+    simp only [reduceTerms, List.filterMap_cons, List.map_cons, List.sum_cons] at *
+    by_cases h : signedRem m a = 0
+    · simp [h] at hh ⊢
+      obtain ⟨k, hk⟩ := hh
+      exact ⟨k, by omega⟩
+    · simp [h] at hh ⊢
+      obtain ⟨k, hk⟩ := hh
+      exact ⟨k, by omega⟩
+
+/-- Keep each divisibility coefficient small without changing its integer solutions. -/
+def Constr.reduceDivisibility : Constr → Constr
+  | .dvd m e => .dvd m (reduceExpr m e)
+  | .not p => .not p.reduceDivisibility
+  | .and p q => .and p.reduceDivisibility q.reduceDivisibility
+  | .or p q => .or p.reduceDivisibility q.reduceDivisibility
+  | p => p
+
+theorem Constr.reduceDivisibility_holds (p : Constr) (ι : Val) :
+    p.reduceDivisibility.holds ι ↔ p.holds ι := by
+  induction p <;> simp_all [reduceDivisibility, holds, eval, ← Int.dvd_iff_emod_eq_zero]
+  case dvd m e =>
+    have h := reduceExpr_dvd_sub m e ι
+    constructor
+    · intro hd
+      have h' := Int.dvd_add h hd
+      simpa using h'
+    · intro hd
+      have h' := Int.dvd_sub hd h
+      rw [show e.eval ι - (e.eval ι - (reduceExpr m e).eval ι) = (reduceExpr m e).eval ι by omega] at h'
+      simpa using h'
+
+
 namespace STy
 def reg (S : STy) (r : Reg) : Option IExpr := if r = 0 then some (.lit 0) else S.regs.lookup r
 
@@ -280,11 +348,13 @@ def hyps (S : STy) : List Constr :=
 
 /-- The hypotheses that share a variable with the goal, directly or through other kept
     hypotheses (the rest cannot matter for a satisfiable `Ψ`, and dropping hypotheses is
-    always sound; it keeps the normal form small). -/
+    always sound; it keeps the normal form small). A goal without variables (`ff`, an
+    infeasible edge) starts from the newest hypothesis's variables (the branch condition). -/
 def relevant (hs : List Constr) (ψ : Constr) : List Constr :=
   let grow (vs : List Var) : List Var :=
     hs.foldl (fun acc p => if p.vars.any acc.contains then acc ++ p.vars else acc) vs
-  let vs := grow (grow (grow (grow ψ.vars)))
+  let seed := if ψ.vars.isEmpty then (hs.head?.map Constr.vars).getD [] else ψ.vars
+  let vs := grow (grow (grow (grow seed)))
   hs.filter fun p => p.vars.any vs.contains || p.vars.isEmpty
 
 instance : Inhabited CStep := ⟨.hyp 0⟩
@@ -385,11 +455,18 @@ def decideQ (m : CertMode) (q : Query) : Bool :=
     a goal that follows from the plain facts is not drowned in the branches of unrelated
     disjunctions (a bit table's facts multiply every branch). Dropping hypotheses is sound. -/
 def decide2 (m : CertMode) (hs : List Constr) (ψ : Constr) : Bool :=
-  decideQ m (Query.mk (hs.filter Constr.isConj) ψ) || decideQ m (Query.mk hs ψ)
+  let plain := hs.filter Constr.isConj
+  (ψ == .ff && decideQ m (Query.mk (plain.map Constr.reduceDivisibility) ψ)) ||
+    decideQ m (Query.mk plain ψ) ||
+    decideQ m (Query.mk hs ψ)
+
+/-- A contradiction has no goal variables. Its witness may involve any hypothesis. -/
+def queryHyps (S : STy) (ψ : Constr) : List Constr :=
+  if ψ == .ff then S.hyps else relevant S.hyps ψ
 
 /-- `Ψ ⊢ ψ` by the decision procedure. -/
 def entQ' (S : STy) (ψ : Constr) : Bool :=
-  let hs := relevant S.hyps ψ
+  let hs := S.queryHyps ψ
   match ψ with
   | .tt => true
   | .eq a b => a.same b || decide2 S.certs hs ψ
@@ -850,7 +927,7 @@ def edgeOk (k : Option Nat) (S S' : STy) (k' : Nat) (θ : Subst) : Bool :=
 
 /-- Check the edge from instruction `k` (or the entry, `k = none`) to `k'`, the type after
     the instruction being `S`; the instantiation is found heuristically. -/
-def edge (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
+def edgeCore (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
   match f.tyAt k' with
   -- no type at the target: only an edge no run takes (the facts are contradictory, e.g. a
   -- branch direction the record found infeasible)
@@ -875,6 +952,16 @@ def edge (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
       (S'.vars.filter (fun x => !sv.contains x)).eraseDups ++ (changed.filter bindable).eraseDups
     f.edgeOk k S S' k' (S.instantiate S' nv)
 
+/-- An edge: by the target's type, or one no run takes (contradictory facts, e.g. a branch
+    direction the record found infeasible into a point other edges reach). -/
+def edge (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
+  f.edgeCore k S k' || (decide (k' < f.size) && S.ent .ff)
+
+theorem edge_cases {k : Option Nat} {S : STy} {k' : Nat} (h : f.edge k S k' = true) :
+    (decide (k' < f.size) && S.ent .ff) = true ∨ f.edgeCore k S k' = true := by
+  simp only [edge, Bool.or_eq_true] at h
+  exact h.symm
+
 /-! ### The rules -/
 
 /-- Fresh variables for the instruction at a point of type `S`. -/
@@ -894,9 +981,11 @@ def srep (S : STy) (x : Var) (e : IExpr) : IExpr × List Constr :=
 def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
   (S.setReg rd (some (.var x))).addFacts [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64))]
 
-/-- `rd` is the sign-extended low 32 bits of `e`: `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
+/-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
+    32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  (S.setReg rd (some (.var x))).addFacts
+  if S.ent (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 
 end Fn

@@ -3642,12 +3642,6 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
 
 /-! ## Top-level soundness theorems (`Fn.check_sound*` and `Prog.check_sound`) -/
 
-/-- Check whether every annotated state `S` in `f.types` has well-formed `it` (`!inIT → S.it = 0#8`).
-    Note: `Fn.check` starts at `0#8` and only transitions through `it` / `itAdvance`, which preserves
-    this automatically whenever `f.types` doesn't contain unreachable garbage states with `it = 0x?0 ≠ 0`. -/
-def Fn.itTypesWf (f : Fn) : Bool :=
-  f.types.all fun p => (p.2.it.toNat &&& 0xF) != 0 || p.2.it == 0#8
-
 private theorem itTypesWf_spec {f : Fn} (h : f.itTypesWf = true) :
     ∀ p ∈ f.types, (p.2.it.toNat &&& 0xF) = 0 → p.2.it = 0#8 := by
   unfold Fn.itTypesWf at h
@@ -3661,8 +3655,7 @@ private theorem itTypesWf_spec {f : Fn} (h : f.itTypesWf = true) :
 theorem Fn.check_soundIn {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D : Dom32}
     (hD : Shared.Dom.sub [(f.entry, f.byteSize)] D)
     (hcall : f.CalleesOk prof c D T)
-    (h : f.check prof c = true)
-    (hitWf : f.itTypesWf = true := by decide) :
+    (h : f.check prof c = true) :
     MeetsF prof c D f.entry T f.sig := by
   unfold Fn.check at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
@@ -3688,24 +3681,22 @@ theorem Fn.check_soundIn {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D 
       ⟨hk0, hpc0, S0, hty0, h1⟩
     exact Core.Reach.wf (InvImage.wf f.rk Core.rankLt_wf)
       (fun a s => At f ⟨T, ιp, F, s0⟩ a s)
-      (point_sound sf hD hinstr he hcall hpre hprot (itTypesWf_spec hitWf))
+      (point_sound sf hD hinstr he hcall hpre hprot (itTypesWf_spec sf.itWf))
       _ s0 hat
 
 /-- **Soundness of the ARMv7E-M checker** for a leaf function (no callees), with memory frame (`MeetsF`). -/
 theorem Fn.check_soundF {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
     (h : f.check prof c = true)
-    (hn : f.callees = [] := by rfl)
-    (hitWf : f.itTypesWf = true := by decide) :
+    (hn : f.callees = [] := by rfl) :
     MeetsF prof c [(f.entry, f.byteSize)] f.entry T f.sig :=
-  f.check_soundIn c T (fun _ hm => hm) (fun _ hp => by rw [hn] at hp; cases hp) h hitWf
+  f.check_soundIn c T (fun _ hm => hm) (fun _ hp => by rw [hn] at hp; cases hp) h
 
 /-- **Soundness of the ARMv7E-M checker** for a leaf function (`Meets`). -/
 theorem Fn.check_sound {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
     (h : f.check prof c = true)
-    (hn : f.callees = [] := by rfl)
-    (hitWf : f.itTypesWf = true := by decide) :
+    (hn : f.callees = [] := by rfl) :
     Meets prof c [(f.entry, f.byteSize)] f.entry T f.sig :=
-  (f.check_soundF c T h hn hitWf).meets
+  (f.check_soundF c T h hn).meets
 
 /-- **Hardware adequacy corollary**: a checked function running on actual loaded RAM bytes
     (mixed-width 16-bit/32-bit Thumb-2 halfwords) terminates cleanly and meets its signature. -/
@@ -3713,7 +3704,6 @@ theorem Fn.check_sound_hw {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D
     (hD : Shared.Dom.sub [(f.entry, f.byteSize)] D)
     (hcall : f.CalleesOk prof c D T)
     (h : f.check prof c = true)
-    (hitWf : f.itTypesWf = true := by decide)
     {ιp : Val} {F : TokFp32} {s0 : State}
     (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
     (hload : c.Loaded s0.mem)
@@ -3723,7 +3713,7 @@ theorem Fn.check_sound_hw {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D
         ∀ t', HwStep prof t t' → Step prof c ((Sig32.spec f.sig T).perm (ιp, F) s0) t t') ∧
     (∀ t, HwRun prof D s0 t → ¬ InD D t → (Sig32.spec f.sig T).Done (ιp, F) s0 t) ∧
     (¬ ∃ seq : Nat → State, seq 0 = s0 ∧ ∀ n, InD D (seq n) ∧ HwStep prof (seq n) (seq (n + 1))) :=
-  VerifiedImg.hw (f.check_soundIn c T hD hcall h hitWf).meets (a := (ιp, F)) he hpre hprot hload
+  VerifiedImg.hw (f.check_soundIn c T hD hcall h).meets (a := (ιp, F)) he hpre hprot hload
 
 /-! ## Multi-function program soundness (`Prog.check_sound`) -/
 
@@ -3780,8 +3770,7 @@ private theorem domIn_sub_callee {f : Fn} {L : Lib} {p : Addr32 × Typed.Sig} {�
 
 theorem Prog.check_sound {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
     (fs : List Fn) (hL : Lib.Ok prof c T L)
-    (h : Prog.check prof c L fs = true)
-    (hitWf : fs.all Fn.itTypesWf = true := by decide) :
+    (h : Prog.check prof c L fs = true) :
     Lib.Ok prof c T (Prog.lib L fs) := by
   induction fs generalizing L with
   | nil => exact hL
@@ -3789,7 +3778,6 @@ theorem Prog.check_sound {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
     unfold Prog.check at h
     simp only [Bool.and_eq_true] at h
     obtain ⟨⟨hfc, hcalls⟩, hrest⟩ := h
-    simp only [List.all_cons, Bool.and_eq_true] at hitWf
     have hcalOk : f.CalleesOk prof c (f.domIn L) T := by
       intro p hp
       unfold Fn.callsOk at hcalls
@@ -3805,7 +3793,7 @@ theorem Prog.check_sound {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
         subst hσ
         exact ⟨Dg, domIn_sub_callee hp hlu, apartFrom_spec hap, hL p.1 p.2 Dg hlu⟩
     have hfMeets : MeetsF prof c (f.domIn L) f.entry T f.sig :=
-      f.check_soundIn c T (domIn_sub_self f L) hcalOk hfc hitWf.1
+      f.check_soundIn c T (domIn_sub_self f L) hcalOk hfc
     have hL' : Lib.Ok prof c T ((f.entry, f.sig, f.domIn L) :: L) := by
       intro e σ Dg hlu
       simp only [List.lookup] at hlu
@@ -3817,15 +3805,14 @@ theorem Prog.check_sound {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
       | false =>
         rw [heq] at hlu
         exact hL e σ Dg hlu
-    exact ih hL' hrest hitWf.2
+    exact ih hL' hrest
 
 theorem Prog.meets_of_mem {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
     {fs : List Fn} (hL : Lib.Ok prof c T L)
     (h : Prog.check prof c L fs = true)
-    (hitWf : fs.all Fn.itTypesWf = true := by decide)
     {e : Addr32} {σ : Typed.Sig} {Dg : Dom32}
     (hlu : (Prog.lib L fs).lookup e = some (σ, Dg)) :
     MeetsF prof c Dg e T σ :=
-  Prog.check_sound fs hL h hitWf e σ Dg hlu
+  Prog.check_sound fs hL h e σ Dg hlu
 
 end NoCompiler.Armv7em
