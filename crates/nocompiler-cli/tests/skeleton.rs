@@ -549,3 +549,37 @@ fn image_proof_exports_armv7em_thumb_ranges() {
         }
     }
 }
+
+/// The Thumb path accepts only linked executables: the same committed ELF with `e_type`
+/// patched to ET_REL, ET_DYN or ET_NONE is refused before any range is read.
+#[test]
+fn image_proof_rejects_non_executable_arm_elf() {
+    let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/armv7em/kernels-cortex-m4.elf");
+    let bytes = std::fs::read(src).unwrap();
+    assert_eq!(&bytes[16..18], &[2, 0], "fixture must be ET_EXEC");
+    let dir = std::env::temp_dir().join(format!("nocompiler-thumb-etype-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (e_type, name) in [(1u16, "ET_REL"), (3, "ET_DYN"), (0, "ET_NONE")] {
+        let mut patched = bytes.clone();
+        patched[16..18].copy_from_slice(&e_type.to_le_bytes());
+        let path = dir.join(format!("kernels-{name}.elf"));
+        std::fs::write(&path, &patched).unwrap();
+        let out = nc(&[
+            "safe",
+            "image-proof",
+            path.to_str().unwrap(),
+            "--start",
+            "0x800000c",
+            "--end",
+            "0x8000016",
+        ]);
+        assert_eq!(out.status.code(), Some(3), "{name}: {}", text(&out));
+        assert!(
+            text(&out).contains("expected a linked ET_EXEC ARM executable"),
+            "{name}: {}",
+            text(&out)
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
