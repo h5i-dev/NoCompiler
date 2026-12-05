@@ -503,6 +503,7 @@ def itIllegalT (i : Instr) (it : BitVec 8) : Bool :=
   | .it .. => inIT
   | .cbz .. => inIT
   | .movReg _ _ true 2 => inIT
+  | .bCond .. => inIT
   | _ => inIT && i.isBranch && !lastInIT
 
 /-- Full ARMv7E-M symbolic step: mixed-width fetch/decode, profile check, IT placement check,

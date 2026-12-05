@@ -39,11 +39,26 @@ It found one disagreement, fixed with regression theorems in
 flags on the processor, and the model (and, copying it, the typed checker's and the
 relational checker's symbolic steps) left them unchanged.
 
+An independent audit of the model (`docs/audit/thumb2-isa.md` on the `audit/thumb2-isa`
+branch: a spec review, an exhaustive 16-bit and sampled 32-bit decoder comparison with
+`llvm-objdump`, and 1,041 qemu tests) found the same bug (C1) and four more, fixed with
+regression theorems in the same file:
+
+- C2: SP bits [1:0] are always 0 (B1.4.1), and the processor clears them on a write. The
+  model refuses such a write instead (no step; `spWriteGuard`), and the typed checker accepts
+  a write to SP only of a value its solver shows to be a multiple of 4 (`Fn.spGuard`).
+- C3: `B<c>` (T1, T3) anywhere in an IT block is UNPREDICTABLE; it was accepted in the last
+  slot when the condition failed.
+- C4: `ThumbExpandImm` with `imm12<11:10> = 00`, `imm12<9:8> ≠ 00` and `imm12<7:0> = 0` is
+  UNPREDICTABLE; it decoded (13 instructions).
+- C5: the 16-bit `ADD (register)` with `Rd = PC` (`ADD PC, PC` is UNPREDICTABLE, `ADD PC, Rm`
+  is not in the model) decoded, and was skipped in a false IT slot whatever its position.
+
 ## Not in the model
 
-These have no step: a program that reaches one has no `Exec`/`Meets` or equivalence
-result, which is conservative (nothing false is proved), but such programs are not
-verifiable.
+These have no step. The typed theorems (`Meets`) prove that a checked program never
+reaches one. The relational theorems are partial equivalences: they say nothing about an
+input on which either run reaches one (or does not finish), while the processor would go on.
 
 - RRX (as an instruction and as a shifted operand), TEQ, ADC/SBC with an immediate;
 - the DSP instructions not listed above (`sel`, `ssat16`, `smlald`, `smmul`, `uqadd8`, …);
@@ -52,7 +67,15 @@ verifiable.
 - unaligned loads and stores (allowed by the processor for `ldr`/`str` words and halfwords);
 - one-register `ldm`/`stm` (T2) and other UNPREDICTABLE encodings;
 - floating point, system instructions (`mrs`, `msr`, `cps`, `svc`, barriers, …), exceptions
-  and `EXC_RETURN`.
+  and `EXC_RETURN`;
+- a write to SP of a value with bits [1:0] set (the processor clears them; audit C2);
+- `MOV PC, Rm` to an odd address (the processor clears bit 0; audit M1); `ADD PC, Rm`,
+  `MOV.W SP, Rm`, `ADD`/`SUB` with `Rn = SP` and a register, `LDRD`/`STRD` with SP writeback,
+  `LDRD` (literal), `LDMDB`/`STMDB` (audit M4).
+
+Also from the audit, not fixed: `condHolds 0xF` is false where ConditionPassed is true (N1;
+unreachable, IT and `B<c>` refuse that condition); APSR.GE is not modeled (N2; unobservable
+while `SEL` and `MRS` are refused).
 
 ## 32-bit values in the shared 64-bit checker
 

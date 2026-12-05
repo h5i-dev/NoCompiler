@@ -372,7 +372,7 @@ def access (prof : Profile) (i : Instr) (s : State) : Access :=
   if !prof.allowsFeature i.feature then .none
   else if s.inITBlock && !condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV then
     match i with
-    | .it .. | .cbz .. => .none
+    | .it .. | .cbz .. | .bCond .. => .none
     | _ => if i.isBranch && !s.lastInITBlock then .none else .pure
   else
     match i with
@@ -434,7 +434,31 @@ def itIllegal (i : Instr) (s : State) : Bool :=
   | .cbz .. => s.inITBlock
   -- MOVS Rd, Rm (16-bit T2, `lsls #0`) is UNPREDICTABLE in an IT block.
   | .movReg _ _ true 2 => s.inITBlock
+  -- B<c> (T1, T3) is UNPREDICTABLE anywhere in an IT block, the last slot included (A7.7.12).
+  | .bCond .. => s.inITBlock
   | _ => s.inITBlock && i.isBranch && !s.lastInITBlock
+
+/-- Bits [1:0] of SP are always 0 (B1.4.1: RAZ/WI). A write of a value with either set is
+    refused (no step) rather than masked: the processor would clear them. -/
+def spWriteOk (r : Reg4) (v : Word32) : Bool := r != Reg4.sp || (v &&& 3#32) == 0#32
+
+/-- The register writes of `i` at `s` that can reach SP with bits [1:0] set (16-bit `ADD SP, Rm`
+    and `MOV SP, Rm`, `ADD`/`SUB` (immediate) to SP, `LDR` to SP and `LDR`/`STR` writeback of SP)
+    write a value with them clear. The others write SP only by multiples of 4. -/
+def spWriteGuard (i : Instr) (s : State) : Bool :=
+  match i with
+  | .addImm rd rn imm .. => spWriteOk rd (addWithCarry (s.reg rn) imm false).1
+  | .subImm rd rn imm .. => spWriteOk rd (addWithCarry (s.reg rn) (~~~imm) true).1
+  | .addReg rd rn rm sh amt .. =>
+    spWriteOk rd (addWithCarry (s.reg rn) (shiftC (s.reg rm) sh amt s.flagC).1 false).1
+  | .movReg rd rm .. => spWriteOk rd (s.reg rm)
+  | .ldr w signed rt rn mode _ =>
+    let (ea, wb) := evalAddrMode s rn mode
+    spWriteOk rt (loadMemVal s.mem ea w signed) && wb.all (spWriteOk rn)
+  | .str _ _ rn mode _ => (evalAddrMode s rn mode).2.all (spWriteOk rn)
+  | .ldrLit w signed rt imm _ =>
+    spWriteOk rt (loadMemVal s.mem (alignDown4 (s.pc + 4#32) + BitVec.ofInt 32 imm) w signed)
+  | _ => true
 
 /-- Execute one decoded ARMv7E-M instruction under profile `prof`.
     Returns `none` on profile rejection, illegal IT placement, unaligned access, div-by-0,
@@ -450,6 +474,7 @@ def exec (prof : Profile) (i : Instr) (s : State) : Option State :=
         -- Condition failed inside IT block: no side effects, advance PC and ITSTATE
         some ((s.setPc nextPc).advanceIT)
       else
+        if !spWriteGuard i s then none else
         let effFlags (sf sup : Bool) : Bool := sf && !(sup && inIT)
         let finish (s' : State) : State := (s'.setPc nextPc).advanceIT
         match i with

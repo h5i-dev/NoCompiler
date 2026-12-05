@@ -161,16 +161,16 @@ theorem z4 : (s4 s).itState = 0#8 := by simp [s4, z3 s it0]
 
 theorem e0 (pc : s.pc = 0x8000034#32) :
     exec prof (.movImm 0 8#32 false false none 4) s = some (s1 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
     Instr.width, s1, pc]
 theorem e1 : exec prof (.movImm 1 0#32 false false none 4) (s1 s) = some (s2 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
     Instr.width, s2, s1]
 theorem e2 : exec prof (.movt 0 0x2000#16) (s2 s) = some (s3 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
     Instr.width, s3, s2, s1, dst]
 theorem e3 : exec prof (.movt 1 0x2000#16) (s3 s) = some (s4 s) := by
-  simp +decide [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
     Instr.width, s4, s3, s2, s1, src]
 theorem e4 : exec prof (.bl (-60)) (s4 s) = some (atCallee s) := by
   have hpc : (s4 s).pc = 0x8000044#32 := rfl
@@ -178,7 +178,7 @@ theorem e4 : exec prof (.bl (-60)) (s4 s) = some (atCallee s) := by
   have ret : (0x8000044#32 + 4#32) ||| 1#32 = 0x8000049#32 := by rfl
   have lsb : (0x800000c#32).getLsbD 0 = false := by rfl
   have z := z4 s it0
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
     Instr.isBranch, hpc, tgt, ret, lsb, atCallee]
   simp [State.advanceIT, State.inITBlock, z]
 end
@@ -241,7 +241,7 @@ theorem eLdrd (pc : u.pc = 0x800000c#32) (r1 : u.reg 1 = src) :
     exec prof (.ldrd 2 1 1 (.off 0)) u = some (w1 u) := by
   have ea : u.reg 1 + BitVec.ofInt 32 0 = src := by rw [r1]; rfl
   have al : aligned32 src 4 := by unfold aligned32; rfl
-  simp only [exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
     evalDualMode, ea]
   simp [al, State.advanceIT, State.inITBlock, it0, w1, Instr.width, pc, n1, n2]
 
@@ -259,7 +259,7 @@ theorem eStrd (pc : u.pc = 0x800000c#32) (r0 : u.reg 0 = dst) :
   have ea : (w1 u).reg 0 + BitVec.ofInt 32 0 = dst := by rw [w1_reg0, r0]; rfl
   have al : aligned32 dst 4 := by unfold aligned32; rfl
   have hpc : (w1 u).pc = 0x8000010#32 := rfl
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
     evalDualMode, ea]
   simp [al, State.advanceIT, State.inITBlock, z, w2, Instr.width, hpc, w1_reg1, w1_reg2, copied]
   rfl
@@ -271,7 +271,7 @@ theorem eBx (ret : bxWritePC (u.reg Reg4.lr) = some 0x8000048#32) :
     simp [w2, w1, State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ Reg4.pc) (by decide : (14 : Reg4) ≠ 1),
       State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ Reg4.pc) (by decide : (14 : Reg4) ≠ 2)]
     rfl
-  simp only [exec, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature, r, ret]
+  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature, r, ret]
   simp [State.advanceIT, State.inITBlock, z, w3, Instr.isBranch]
 
 end
@@ -346,7 +346,7 @@ theorem eMovs {prof : Profile} (v : State) (pc : v.pc = 0x8000048#32) (it0 : v.i
     exec prof (.movImm 0 15#32 true true none 2) v = some (fin v) := by
   have msb : (15#32).msb = false := rfl
   have zN : (v.setReg 0 15#32).itState = 0#8 := by simp [it0]
-  simp [msb, State.setNZC, zN, exec, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature, Instr.width,
+  simp [msb, State.setNZC, zN, exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature, Instr.width,
     fin, pc, State.advanceIT]
 
 theorem inside : calleeDom.sub callerDom := fun x h => by

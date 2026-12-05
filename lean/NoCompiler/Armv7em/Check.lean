@@ -506,7 +506,7 @@ def evalShiftExpr (e : IExpr) (sh : ShiftType) (amt : Nat) : Option IExpr :=
 
 /-- Check that executing `i` (assumed NOT skipped by IT) from state `S` at index `k` satisfies all
     memory permissions, profile constraints, and target edge / return obligations. -/
-def stepExecuted (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
+def stepBody (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
   let inIT := (S.it.toNat &&& 0xF) != 0
   let nextIt := if inIT then State.itAdvance S.it else 0#8
   let effFlags (sf sup : Bool) : Bool := sf && !(sup && inIT)
@@ -961,6 +961,37 @@ def stepExecuted (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
     | _, _ => false
   | .fpUnsupported _ | .sysUnsupported _ _ => false
 
+/-- The checker side of `spWriteGuard`: an instruction that writes SP must write a value the
+    solver shows to be a multiple of 4 (SP bits [1:0] are always 0; the model has no step
+    otherwise). A value loaded from memory is not known, so `LDR` to SP is refused. -/
+def spGuard (f : Fn) (S : Ty) (i : Instr) : Bool :=
+  let al (e : IExpr) : Bool := ent (f.hypsOf S) (.dvd 4 e)
+  let wbAl (rn : Reg4) (mode : AddrMode) : Bool :=
+    rn != Reg4.sp ||
+      match S.reg rn, mode with
+      | _, .off _ | _, .reg .. => true
+      | some b, .pre imm | some b, .post imm => al (b.add (.lit imm))
+      | none, _ => false
+  match i with
+  | .addImm rd rn imm .. =>
+    rd != Reg4.sp || (S.reg rn).any fun a => al (a.add (.lit (Int.ofNat imm.toNat)))
+  | .subImm rd rn imm .. =>
+    rd != Reg4.sp || (S.reg rn).any fun a => al (a.sub (.lit (Int.ofNat imm.toNat)))
+  | .addReg rd rn rm sh amt .. =>
+    rd != Reg4.sp ||
+      match S.reg rn, (S.reg rm).bind (fun e => evalShiftExpr e sh amt) with
+      | some a, some b => al (a.add b)
+      | _, _ => false
+  | .movReg rd rm .. => rd != Reg4.sp || (S.reg rm).any al
+  | .ldr _ _ rt rn mode _ => rt != Reg4.sp && wbAl rn mode
+  | .str _ _ rn mode _ => wbAl rn mode
+  | .ldrLit _ _ rt _ _ => rt != Reg4.sp
+  | _ => true
+
+/-- `stepBody` with the SP alignment check. -/
+def stepExecuted (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
+  f.spGuard S i && f.stepBody k S i
+
 /-- Check instruction `k` of `f` against the decoded code image `c` under profile `prof`. -/
 def instrOk (prof : Profile) (f : Fn) (c : Code) (k : Nat) : Bool :=
   match f.tyAt k, c.instr (f.pcOf k) with
@@ -974,6 +1005,7 @@ def instrOk (prof : Profile) (f : Fn) (c : Code) (k : Nat) : Bool :=
         | .it .. => inIT
         | .cbz .. => inIT
         | .movReg _ _ true 2 => inIT
+        | .bCond .. => inIT
         | _ => inIT && i.isBranch && ((S.it.toNat &&& 0xF) != 0b1000)
       if itIllegal then false
       else if !inIT then
