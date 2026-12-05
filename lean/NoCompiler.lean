@@ -64,6 +64,7 @@ import NoCompiler.Rel.CallProof
 import NoCompiler.Rel.Compose
 import NoCompiler.Rel.LinkedBranch
 import NoCompiler.Rel.LinkedRegion
+import NoCompiler.Rel.CallObs
 import NoCompiler.Rel.LinkedData
 import NoCompiler.Rel.Runtime.Memcpy
 import NoCompiler.Rel.ImageStep
@@ -99,3 +100,13 @@ import NoCompiler.A64.Rel.Main
 import NoCompiler.A64.Rel.SigPre
 import NoCompiler.A64.Rel.DagRun
 import NoCompiler.A64.Rel.Infer
+import NoCompiler.Armv7em.Isa
+import NoCompiler.Armv7em.Machine
+import NoCompiler.Armv7em.Spec
+import NoCompiler.Armv7em.Sem
+import NoCompiler.Armv7em.Adequacy
+import NoCompiler.Armv7em.ImageStep
+import NoCompiler.Armv7em.Check
+import NoCompiler.Armv7em.CallProof
+import NoCompiler.Armv7em.Sound.Main
+import NoCompiler.Armv7em.Rel.Main
