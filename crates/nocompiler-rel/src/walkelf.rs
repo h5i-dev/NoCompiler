@@ -119,7 +119,7 @@ pub fn infer_z(
     if zret > 0 {
         for (&p, &w) in &words {
             if let Some(i) = decode(w) {
-                if succs(cfg, p, &i).iter().any(|q| in_d(cfg, *q)) {
+                if i != Instr::Ecall && succs(cfg, p, &i).iter().any(|q| in_d(cfg, *q)) {
                     let r = p.wrapping_add(4);
                     let e = z.entry(r).or_insert((0, 0));
                     *e = zjoin(*e, (-(zret as i128), zret));
@@ -292,7 +292,7 @@ pub fn read_pair(orig: &[u8], cand: &[u8], region: (u64, u64)) -> Result<ElfPair
 }
 
 /// The zone table as a list of `(first pc, last pc + 4, zone)` runs, and the `Tab` that adds it.
-pub fn emit_ztab(z: &BTreeMap<u64, Zone>, zret: u64, zin: u64) -> String {
+pub fn emit_ztab(z: &BTreeMap<u64, Zone>) -> String {
     let mut runs: Vec<(u64, u64, Zone)> = vec![];
     for (&p, &zp) in z {
         if zp.1 == 0 {
@@ -310,9 +310,7 @@ pub fn emit_ztab(z: &BTreeMap<u64, Zone>, zret: u64, zin: u64) -> String {
     format!(
         "\n/-- The memory zone, as runs `[a, b)` of pcs (`Walk.Tab.Z`). -/\n\
          def zruns : List (Word × Word × (Int × Nat)) := [{}]\n\
-         def Zt (q : Word) : Int × Nat :=\n  match zruns.find? (fun r => decide (r.1 ≤ q ∧ q < r.2.1)) with\n  | some r => r.2.2\n  | none => (0, 0)\n\
-         /-- The walker's table: `TM` with the zone. -/\n\
-         abbrev TZ : Tab := {{ T with Z := Zt, Zret := {zret}, Zin := {zin} }}\n",
+         def Zt (q : Word) : Int × Nat :=\n  match zruns.find? (fun r => decide (r.1 ≤ q ∧ q < r.2.1)) with\n  | some r => r.2.2\n  | none => (0, 0)\n",
         rs.join(", ")
     )
 }
@@ -355,23 +353,19 @@ pub struct ConnNames<'a> {
     pub ns: &'a str,
     pub cand: &'a str,
     pub typed: &'a str,
-    pub bytes_mod: &'a str,
     pub orig: &'a str,
     pub cand_elf: &'a str,
-    pub ez: u64,
 }
 
 /// The connection of one candidate: `e2e_total` for the candidate image, together with the binding of
 /// both images to their ELF bytes.
-pub fn emit_conn_elf(img: &Image, cfg: &Cfg, n: &ConnNames, name: &str) -> (String, String) {
+pub fn emit_conn_elf(img: &Image, n: &ConnNames, name: &str) -> (String, String) {
     let ConnNames {
         ns,
         cand,
         typed,
-        bytes_mod,
         orig,
         cand_elf,
-        ez,
     } = *n;
     let base = img.segs[0].base;
     let ds = d_seg(img);
@@ -432,7 +426,7 @@ theorem elf_e2e_total (Env : Walk.Env) (TE : Typed.TokEnv) {{s0 : State}} {{a : 
       ∃ r, Core.Run (StepE Env W' Perm.top) Live s0 r ∧ l.exit = r.exit ∧ l.trace = r.trace :=
   ⟨⟨({ns}.Bind.orig_image other).1, (cand_image other).1⟩,
     walk_total_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz {cand}.seg_noEc he.pc
-      ({typed}.indirect TE he hpre Env)
+      ({ns}.indirect Env s0)
       ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq rfl (by decide) (by decide)
         (by decide) TE ({typed}.callPre TE he hpre Env))
       ({cand}.cand.boxT {cand}.seg_code rfl rfl {ns}.ein_eq rfl TE ({typed}.callPre TE he hpre Env)) runL⟩
@@ -446,6 +440,5 @@ end {modname}
             .join(", "),
         checks.join(", "),
     );
-    let _ = (bytes_mod, ez, cfg);
     (modname, f)
 }

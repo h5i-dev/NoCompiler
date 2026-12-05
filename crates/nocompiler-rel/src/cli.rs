@@ -492,8 +492,39 @@ pub enum EquivCommand {
 #[derive(clap::Args)]
 pub struct WalkGenArgs {
     /// Words of synthetic unchanged code (filler).
+    #[arg(long, required_unless_present = "elf")]
+    synth: Option<usize>,
+    /// The original linked RV64 executable (with `--cand-elf`, `--region`): tables and modules for
+    /// the two ELFs, bound to their bytes (`Rel/WalkElf.lean`). Same layout required (ρ = id).
+    #[arg(long, requires_all = ["cand_elf", "region", "bytes_mod", "orig_lean", "cand_lean", "typed", "box_ns"])]
+    elf: Option<String>,
+    /// The candidate executable: identical to `--elf` outside `--region`.
     #[arg(long)]
-    synth: usize,
+    cand_elf: Option<String>,
+    /// The changed function `ADDR:LEN` (bytes); its first byte is the only entry.
+    #[arg(long)]
+    region: Option<String>,
+    /// Bytes below sp that a call of the changed function may leave different (`Tab.Zret`).
+    #[arg(long, default_value_t = 0)]
+    zret: u64,
+    /// Bytes below sp where memory may differ at a call of the changed function (`Tab.Zin`).
+    #[arg(long, default_value_t = 0)]
+    zin: u64,
+    /// Lean module defining the ELF terms (`--orig-lean`, `--cand-lean`).
+    #[arg(long)]
+    bytes_mod: Option<String>,
+    /// Lean term (type `Deployment.Elf`) of the original executable.
+    #[arg(long)]
+    orig_lean: Option<String>,
+    /// Lean term of the candidate executable.
+    #[arg(long)]
+    cand_lean: Option<String>,
+    /// Typed module of the original program (`Dmain`, `fn_main`, `sig_main`, `callPre`, `indirect`).
+    #[arg(long)]
+    typed: Option<String>,
+    /// Namespace (and module `NS.Ctx`) of the box's `DB`, `eB`, `E`, `Eret`.
+    #[arg(long)]
+    box_ns: Option<String>,
     /// Words per chunk (one kernel `decide` each).
     #[arg(long, default_value_t = 1024)]
     chunk: usize,
@@ -521,7 +552,10 @@ pub struct WalkGenArgs {
 impl WalkGenArgs {
     fn run(self) -> ExitCode {
         use crate::walkgen::*;
-        let (segs, cfg) = synth(self.synth, self.call_every, self.seed);
+        if self.elf.is_some() {
+            return self.run_elf();
+        }
+        let (segs, cfg) = synth(self.synth.unwrap_or(0), self.call_every, self.seed);
         let img = Image::new(rechunk(segs, self.chunk));
         let t = match infer(&img, &cfg) {
             Ok(t) => t,
@@ -585,6 +619,130 @@ impl WalkGenArgs {
             ctx_words,
             t.j.len()
         );
+        ExitCode::SUCCESS
+    }
+}
+
+impl WalkGenArgs {
+    /// `--elf`: modules `NS.Seg*`, `NS.Tab`, `NS.Ok*`, `NS.Ctx` (one-time, original ELF only), `NS.Bind`
+    /// (the image is the original ELF's code) and `NS.Conn0` (the candidate, bound to its ELF).
+    fn run_elf(self) -> ExitCode {
+        use crate::walkelf::*;
+        use crate::walkgen::*;
+        let read = |p: &str| std::fs::read(p).map_err(|e| format!("{p}: {e}"));
+        let (orig, cand) = match (
+            read(self.elf.as_deref().unwrap_or_default()),
+            read(self.cand_elf.as_deref().unwrap_or_default()),
+        ) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(e), _) | (_, Err(e)) => return input_error(e),
+        };
+        let region = match self
+            .region
+            .as_deref()
+            .and_then(|r| r.split_once(':'))
+            .and_then(|(a, n)| {
+                let a = u64::from_str_radix(a.trim_start_matches("0x"), 16).ok()?;
+                Some((a, n.parse::<u64>().ok()?))
+            }) {
+            Some(r) => r,
+            None => return input_error("--region ADDR:LEN (hex address, decimal length)"),
+        };
+        let pair = match read_pair(&orig, &cand, region) {
+            Ok(p) => p,
+            Err(e) => return input_error(e),
+        };
+        let saved: u32 = [0u8, 2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+            .iter()
+            .fold(0, |m, r| m | 1 << r);
+        let cfg = Cfg {
+            d_base: region.0,
+            d_len: region.1,
+            entry: region.0,
+            ein: saved | 1 << 1 | 1 << 10 | 1 << 11,
+            eret: saved | 1 << 10,
+            start: pair.entry,
+            jt: std::collections::BTreeMap::new(),
+        };
+        let img = Image::new(rechunk(pair.segs, self.chunk));
+        let t = match infer(&img, &cfg) {
+            Ok(t) => t,
+            Err(e) => return input_error(e),
+        };
+        let z = match infer_z(&img, &cfg, &t, self.zret, self.zin) {
+            Ok(z) => z,
+            Err(e) => return input_error(e),
+        };
+        let bx = self.box_ns.clone().unwrap_or_default();
+        let (d, ee, ein, eret) = (
+            format!("{bx}.DB"),
+            format!("{bx}.eB"),
+            format!("{bx}.E"),
+            format!("{bx}.Eret"),
+        );
+        let box_mod = format!("{bx}.Ctx");
+        let imports = [
+            "NoCompiler.Rel.WalkReuse",
+            "NoCompiler.Rel.WalkElf",
+            box_mod.as_str(),
+        ];
+        let zone = (self.zret > 0 || self.zin > 0).then(|| (emit_ztab(&z), self.zret, self.zin));
+        let e = Emit {
+            namespace: &self.name,
+            imports: &imports,
+            opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk",
+            d: &d,
+            e: &ee,
+            ein: &ein,
+            eret: &eret,
+            zone,
+        };
+        let write = |name: &str, text: &str| -> Result<(), String> {
+            let path = std::path::Path::new(&self.out).join(name.replace('.', "/") + ".lean");
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            std::fs::write(&path, text).map_err(|err| format!("{}: {err}", path.display()))
+        };
+        let mut mods = emit_split(&img, &cfg, &t, &e, self.split.unwrap_or(1));
+        mods.push(emit_bind(
+            &img,
+            &self.name,
+            self.bytes_mod.as_deref().unwrap_or_default(),
+            self.orig_lean.as_deref().unwrap_or_default(),
+        ));
+        let names = ConnNames {
+            ns: &self.name,
+            cand: self.cand.first().map(String::as_str).unwrap_or_default(),
+            typed: self.typed.as_deref().unwrap_or_default(),
+            orig: self.orig_lean.as_deref().unwrap_or_default(),
+            cand_elf: self.cand_lean.as_deref().unwrap_or_default(),
+        };
+        if !self.cand.is_empty() {
+            mods.push(emit_conn_elf(&img, &names, "Conn0"));
+        }
+        let mut list = String::new();
+        for (name, text) in &mods {
+            if let Err(err) = write(name, text) {
+                return input_error(err);
+            }
+            list.push_str(name);
+            list.push('\n');
+        }
+        let _ = std::fs::write(std::path::Path::new(&self.out).join("modules.txt"), list);
+        let zoned = z.values().filter(|x| x.1 > 0).count();
+        println!(
+            "{} context words, {} chunks, {zoned} rows with a zone, ELF words differ only in {:#x}+{}",
+            img.segs
+                .iter()
+                .filter(|s| s.ctx)
+                .map(|s| s.words.len())
+                .sum::<usize>(),
+            img.segs.iter().filter(|s| s.ctx).count(),
+            region.0,
+            region.1
+        );
+        let _ = pair.cand_words;
         ExitCode::SUCCESS
     }
 }
