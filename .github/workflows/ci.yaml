@@ -104,6 +104,7 @@ jobs:
         run: |
           cargo test --locked --release -p nocompiler-rel --lib
           crates/nocompiler-rel/tests/verify.sh
+          crates/nocompiler-rel/tests/walk-neg.sh
         env:
           CARGO_PROFILE_RELEASE_LTO: "false"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"

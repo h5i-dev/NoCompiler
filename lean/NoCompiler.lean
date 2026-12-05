@@ -64,7 +64,16 @@ import NoCompiler.Rel.CallProof
 import NoCompiler.Rel.Compose
 import NoCompiler.Rel.LinkedBranch
 import NoCompiler.Rel.LinkedRegion
+import NoCompiler.Rel.Agree
+import NoCompiler.Rel.Walk
+import NoCompiler.Rel.WalkChunks
+import NoCompiler.Rel.WalkReuse
+import NoCompiler.Rel.WalkElf
+import NoCompiler.Rel.WalkProcess
+import NoCompiler.Rel.WalkFrame
+import NoCompiler.Rel.WalkSafe
 import NoCompiler.Rel.CallObs
+import NoCompiler.Rel.CallObsWalk
 import NoCompiler.Rel.LinkedData
 import NoCompiler.Rel.Runtime.Memcpy
 import NoCompiler.Rel.ImageStep
