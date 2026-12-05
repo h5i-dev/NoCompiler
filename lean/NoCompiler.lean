@@ -68,6 +68,7 @@ import NoCompiler.Rel.Agree
 import NoCompiler.Rel.Walk
 import NoCompiler.Rel.WalkChunks
 import NoCompiler.Rel.WalkReuse
+import NoCompiler.Rel.WalkElf
 import NoCompiler.Rel.CallObs
 import NoCompiler.Rel.CallObsWalk
 import NoCompiler.Rel.LinkedData

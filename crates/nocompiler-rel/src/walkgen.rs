@@ -397,6 +397,8 @@ pub struct Emit<'a> {
     pub e: &'a str,
     pub ein: &'a str,
     pub eret: &'a str,
+    /// The memory zone: (Lean text defining `Zt`, `Zret`, `Zin`); `None`: no zone (`rowsZ_zero`).
+    pub zone: Option<(String, u64, u64)>,
 }
 
 /// The generated Lean text of the one-time check of the unchanged code, in pieces: one
@@ -481,18 +483,30 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
         tab,
         "theorem hTree : segTree.toList = segs.filter (·.ctx) := rfl\n"
     );
+    let tdef = match &e.zone {
+        None => "\nabbrev T : Tab := TM.tab".to_string(),
+        Some((zt, zr, zi)) => format!(
+            "\nabbrev T0 : Tab := TM.tab\n{zt}\n/-- The walker's table: `TM` with the memory zone. -/\nabbrev T : Tab := {{ T0 with Z := Zt, Zret := {zr}, Zin := {zi} }}"
+        ),
+    };
     let _ = writeln!(
         tab,
-        "def TM : TabM :=\n  {{ D := {}, e := {}, V := VofM segTree.find {ALL:#x}, K := Kof segTree.find, Ein := {:#x}, Eret := {:#x},\n    cov := fun q => (segTree.find q).isSome, J := Jof segTree.find }}\nabbrev T : Tab := TM.tab\n\ntheorem ein_eq : T.Ein = {} := by funext r; revert r; decide\ntheorem eret_eq : T.Eret = {} := by funext r; revert r; decide",
-        e.d, e.e, cfg.ein, cfg.eret, e.ein, e.eret
+        "def TM : TabM :=\n  {{ D := {}, e := {}, V := VofM segTree.find {ALL:#x}, K := Kof segTree.find, Ein := {:#x}, Eret := {:#x},\n    cov := fun q => (segTree.find q).isSome, J := Jof segTree.find }}{}\n\ntheorem ein_eq : T.Ein = {} := by funext r; revert r; decide\ntheorem eret_eq : T.Eret = {} := by funext r; revert r; decide",
+        e.d, e.e, cfg.ein, cfg.eret, tdef, e.ein, e.eret
     );
     // one kernel check per chunk
     let oks: Vec<(usize, String)> = ctx_idx
         .iter()
         .map(|j| {
-            let mut s = format!(
-                "theorem ok{j} : chunkOk T seg{j} = true :=\n  chunkOkM_sound (by decide +kernel : chunkOkM TM seg{j} = true)\n"
-            );
+            let mut s = if e.zone.is_some() {
+                format!(
+                    "theorem ok{j} : chunkOk T seg{j} = true := by\n  rw [chunkOk_withZ]; exact chunkOkM_sound (by decide +kernel : chunkOkM TM seg{j} = true)\ntheorem okz{j} : chunkOkZ T seg{j} = true := by decide +kernel\n"
+                )
+            } else {
+                format!(
+                    "theorem ok{j} : chunkOk T seg{j} = true :=\n  chunkOkM_sound (by decide +kernel : chunkOkM TM seg{j} = true)\n"
+                )
+            };
             if !has_jalr {
                 let _ = writeln!(
                     s,
@@ -517,6 +531,14 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
     let absurd = "fun h => absurd h (by decide)";
     let ds = d_seg(img);
     let mut ctx = String::new();
+    let zrows = if e.zone.is_some() {
+        format!(
+            "rowsZ_of_segs (findOk_tree hTree) rfl lay sz\n    (by dsimp only [segs, AllP]; exact ⟨{}, trivial⟩)",
+            per(&|j| format!("fun _ => okz{j}"), absurd)
+        )
+    } else {
+        "rowsZ_zero (fun _ => rfl) rfl".to_string()
+    };
     let _ = writeln!(
         ctx,
         "theorem lay : laid {base:#x}#64 (2 ^ 64 - 1) segs = true := by decide +kernel\n\
@@ -544,9 +566,9 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
         ctx,
         "\n/-- **The one-time facts about the original program.** -/\ntheorem ok :\n    CtxOk {base:#x}#64 segs {ds} seg{ds} T segTree.find {:#x}#64 where\n  \
          hfind := findOk_tree hTree\n  hcov := rfl\n  lay := lay\n  sz := sz\n  rows := rowsL\n  \
-         zrows := rowsZ_zero (fun _ => rfl) rfl\n  hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  \
+         zrows := {}\n  hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  \
          h0 := by decide +kernel\n  k0 := by decide +kernel\n",
-        cfg.start
+        cfg.start, zrows
     );
     let _ = writeln!(ctx, "end {}", e.namespace);
     let _ = writeln!(ctx, "#print axioms {}.ok", e.namespace);

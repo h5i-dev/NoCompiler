@@ -16,4 +16,5 @@ pub mod relcert;
 pub mod rules;
 pub mod sigpre;
 pub mod smt;
+pub mod walkelf;
 pub mod walkgen;

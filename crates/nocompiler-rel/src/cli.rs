@@ -535,6 +535,7 @@ impl WalkGenArgs {
             e: "RelTests.WalkToy.eB",
             ein: "RelTests.WalkToy.E",
             eret: "RelTests.WalkToy.Eret",
+            zone: None,
         };
         let write = |name: &str, text: &str| -> Result<(), String> {
             let path = std::path::Path::new(&self.out).join(name.replace('.', "/") + ".lean");
