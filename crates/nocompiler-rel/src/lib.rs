@@ -6,6 +6,7 @@ pub mod a64;
 mod a64_infer;
 pub mod check;
 pub mod cli;
+pub mod elf_side;
 pub mod emu;
 pub mod infer;
 pub mod kernel;

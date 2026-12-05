@@ -149,7 +149,7 @@ pub struct Opts {
     pub sides: bool,
     /// `--target riscv64|aarch64`: what the sides must be (else taken from the linked ELF).
     pub target: Option<String>,
-    replacement: bool,
+    pub(crate) replacement: bool,
 }
 
 const USAGE: &str = "usage: nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [--outs a0,a1] [--zone N] \
@@ -318,6 +318,39 @@ pub struct Side {
     /// The typed export: module text (imports dropped), namespace, identifier.
     pub export: Option<(String, String, String)>,
     pub signed: bool,
+    /// A side read from a linked ELF (`elf_side`): the `Deployment.ElfView` of its file (LOAD
+    /// segments and the range's bytes), a Lean term.
+    pub view: Option<String>,
+}
+
+impl Side {
+    /// A side that is one address range of a linked ELF (`elf_side`): the range's words at
+    /// `base`, the function entered at its first word.
+    pub(crate) fn of_range(
+        elf: String,
+        func: String,
+        base: u64,
+        words: Vec<u32>,
+        elf_sha256: String,
+        labels: BTreeMap<String, u64>,
+        view: String,
+    ) -> Side {
+        Side {
+            src: elf.clone(),
+            func,
+            base,
+            size: 4 * words.len() as u64,
+            words,
+            entry: base,
+            elf,
+            elf_sha256,
+            labels,
+            callees: Vec::new(),
+            export: None,
+            signed: false,
+            view: Some(view),
+        }
+    }
 }
 
 pub(crate) const CFLAGS: [&str; 5] = [
@@ -669,6 +702,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
         callees,
         export,
         signed: is_signed,
+        view: None,
     })
 }
 
@@ -2556,6 +2590,72 @@ fn replacement_image(side: &Side) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// `--replacement` on two linked ELFs (`elf_side`): the ISA-independent checks (the files
+/// differ only inside the range, each side is the range's words), then the ISA's relational
+/// checker on the two ranges, whose theorem `Rel/ElfSlice.lean` carries to the whole images.
+fn replacement_elf(o: &Opts, tmp: &Path) -> Result<(Map<String, Value>, u8), String> {
+    let mut res = Map::new();
+    res.insert("dir".into(), json!(tmp));
+    let p = match crate::elf_side::pair(&o.left, &o.right) {
+        Ok(p) => p,
+        Err(e) => {
+            res.insert("status".into(), json!("invalid-input"));
+            res.insert("error".into(), json!(e));
+            return Ok((res, 3));
+        }
+    };
+    res.insert(
+        "left".into(),
+        json!(format!("{}:{}", p.left.src, p.left.func)),
+    );
+    res.insert(
+        "right".into(),
+        json!(format!("{}:{}", p.right.src, p.right.func)),
+    );
+    res.insert(
+        "images".into(),
+        json!({
+            "original": {"path": p.left.elf, "sha256": p.left.elf_sha256},
+            "replacement": {"path": p.right.elf, "sha256": p.right.elf_sha256},
+        }),
+    );
+    res.insert("elf".into(), p.json());
+    if p.machine != crate::a64::EM_AARCH64 {
+        res.insert("status".into(), json!("unsupported"));
+        res.insert(
+            "error".into(),
+            json!(
+                "ELF replacement sides: AArch64 for now (RV64 replacement takes assembly sources)"
+            ),
+        );
+        return Ok((res, 4));
+    }
+    crate::relcert::set_a64(true);
+    // without a signature: AAPCS64's result register x0 (plus `--outs`), and the callee-saved
+    // registers and memory outside the stack zone (`A64.Rel.Obs.Eq`)
+    let mut outs = vec![0u8];
+    if !o.outs.is_empty() {
+        for r in crate::a64::outs(o)? {
+            if !outs.contains(&r) {
+                outs.push(r);
+            }
+        }
+    }
+    let zone = zone_of(o, &p.left, &p.right);
+    res.insert(
+        "observations".into(),
+        json!({"registers": outs.iter().map(|r| format!("x{r}")).collect::<Vec<_>>(),
+               "callee_saved": true, "memory": "all but the stack zone (`zone`)"}),
+    );
+    let code = crate::a64::general(o, &p.left, &p.right, &outs, zone, tmp, &mut res)?;
+    if code == 0 {
+        for side in [&p.left, &p.right] {
+            replacement_image(side)?;
+        }
+    }
+    Ok((res, code))
+}
+
 /// Run `prove`: the JSON verdict (printed by the caller) and the exit code.
 pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     let tmp = match &o.keep {
@@ -2572,6 +2672,9 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     };
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let tmp = tmp.canonicalize().map_err(|e| e.to_string())?;
+    if o.replacement && crate::elf_side::is_elf(&crate::elf_side::split_spec(&o.left).0) {
+        return replacement_elf(o, &tmp);
+    }
     let l = side(&o.left, "left", &tmp)?;
     let r = side(&o.right, "right", &tmp)?;
     let a64 = crate::a64::is_a64(&l) || crate::a64::is_a64(&r);
@@ -2866,13 +2969,19 @@ pub fn summary(res: &Map<String, Value>) -> String {
 /// Request a kernel proof of replacement under the original typed contract.
 #[derive(clap::Args)]
 pub struct VerifyArgs {
-    /// Original RV64 assembly, optionally followed by :FUNCTION.
+    /// Original RV64 assembly, optionally followed by :FUNCTION; or a linked AArch64 ELF
+    /// followed by :SYMBOL (or :0xSTART+0xLEN), the function that is replaced.
     left: String,
-    /// Candidate RV64 assembly, optionally followed by :FUNCTION.
+    /// Candidate RV64 assembly, optionally followed by :FUNCTION; or the patched ELF, which
+    /// may differ from the original only inside that function's range.
     right: String,
     /// Store proof artifacts under this directory.
     #[arg(long)]
     keep: Option<String>,
+    /// ELF sides: result registers compared besides x0 (e.g. `x1`); a typed RV64 pair takes
+    /// them from the signature.
+    #[arg(long, default_value = "")]
+    outs: String,
 }
 
 #[derive(clap::Parser)]
@@ -2902,6 +3011,7 @@ impl VerifyArgs {
             left: self.left.clone(),
             right: self.right.clone(),
             keep: self.keep.clone(),
+            outs: self.outs.clone(),
             infer: "lean".into(),
             kernel: true,
             prove: true,
@@ -2909,8 +3019,12 @@ impl VerifyArgs {
             ..Opts::default()
         };
         let missing = [&o.left, &o.right].into_iter().find_map(|spec| {
-            let (path, _) = source_spec(spec);
-            std::fs::read_to_string(&path)
+            let (path, _) = if crate::elf_side::is_elf(&crate::elf_side::split_spec(spec).0) {
+                crate::elf_side::split_spec(spec)
+            } else {
+                source_spec(spec)
+            };
+            std::fs::metadata(&path)
                 .err()
                 .map(|e| format!("{path}: {e}"))
         });

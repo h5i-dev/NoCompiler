@@ -136,7 +136,7 @@ fn code_def(name: &str, s: &Side) -> String {
 fn header(l: &Side, r: &Side) -> String {
     let mut h = String::from(
         "import NoCompiler.A64.Rel.Infer\nimport NoCompiler.A64.Rel.SigPre\nimport NoCompiler.A64.Rel.DagRun\nimport NoCompiler.A64.Sound.Main\n\
-         set_option maxRecDepth 200000\nset_option maxHeartbeats 0\n",
+         import NoCompiler.Rel.ElfSlice\nimport NoCompiler.Deployment.ElfView\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n",
     );
     if typed(l, r) {
         for s in [l, r] {
@@ -153,6 +153,9 @@ fn header(l: &Side, r: &Side) -> String {
         code_def("R", r)
     )
 }
+
+/// The theorem of an ELF replacement (`Rel/ElfSlice.lean`).
+const REPLACEMENT_EQUIV: &str = "RelCheck.replacement_equiv";
 
 /// Stage 2: the theorem. `Ok(true)` when proved with acceptable axioms.
 fn prove_cert(
@@ -249,7 +252,46 @@ theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × 
             );
         }
     }
-    let theorem = if !typed(l, r) {
+    if o.replacement {
+        // the sides are address ranges of two linked ELFs (`elf_side`): carry the theorem to
+        // every pair of images holding the two ranges' words (`Rel/ElfSlice.lean`)
+        let views = match (&l.view, &r.view) {
+            (Some(vl), Some(vr)) => format!(
+                "def viewL : Deployment.ElfView := {vl}\ndef viewR : Deployment.ElfView := {vr}\n"
+            ),
+            _ => return Err("replacement: both sides must come from linked ELFs".into()),
+        };
+        thms += &views;
+        thms += "
+theorem covers_L : codeL.coversB DL = true := by decide +kernel
+theorem covers_R : codeR.coversB DR = true := by decide +kernel
+theorem view_L : viewL.codeCheck codeL = true := by decide +kernel
+theorem view_R : viewR.codeCheck codeR = true := by decide +kernel
+
+/-- **The replaced function, in the two ELFs.** Hypothesis (the trusted step, checked by the
+    tool, not proved): `elfL` and `elfR` are the two files (`ElfView.Of`: their LOAD segments are
+    the views' and their bytes hold the function's range). Then
+    * each file loads its function's words at their link-time addresses (`Code.Loaded`, whatever
+      the rest of memory holds), from executable bytes (`codeCheck`);
+    * in any image `iL` holding the original's words and any `iR` holding the replacement's
+      (the two files' text), from the same entry state, any two finished runs of the original
+      and the replacement inside the function's range are observably equal (x0, the callee-saved
+      registers, memory outside the stack zone). A run ends when it leaves the range, so a call
+      out of it (`calls_out` in the verdict) ends the run at the call. -/
+theorem replacement_equiv (elfL elfR : Deployment.Elf) (hL : viewL.Of elfL) (hR : viewR.Of elfR) :
+    Deployment.codeCheck elfL codeL = true ∧ Deployment.codeCheck elfR codeR = true ∧
+    (∀ other, codeL.Loaded (elfL.overlay other)) ∧ (∀ other, codeR.Loaded (elfR.overlay other)) ∧
+    ∀ iL iR : Code, iL.Binds codeL.entries → iR.Binds codeR.entries →
+      A64.Rel.PartialEquiv iL DL eL iR DR eR (A64.Rel.Pre cert) (A64.Rel.obsOf cert) :=
+  have cL := Deployment.ElfView.codeCheck_of hL view_L
+  have cR := Deployment.ElfView.codeCheck_of hR view_R
+  ⟨cL, cR, Deployment.codeCheck_loaded cL, Deployment.codeCheck_loaded cR,
+    fun _ _ bL bR => A64.Rel.PartialEquiv.ofBinds partial_equiv bL bR covers_L covers_R⟩
+";
+    }
+    let theorem = if o.replacement {
+        REPLACEMENT_EQUIV
+    } else if !typed(l, r) {
         crate::prove::PARTIAL_EQUIV
     } else if weaker {
         crate::prove::TOTAL_EQUIV_LEFT
@@ -289,6 +331,17 @@ theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × 
         }),
     );
     res.insert("module".into(), json!(f2.to_string_lossy()));
+    if good && o.replacement {
+        res.insert("theorem".into(), json!(REPLACEMENT_EQUIV));
+        res.insert(
+            "trusted".into(),
+            json!([
+                "each ELF file is the `Deployment.Elf` of its view (`ElfView.Of`: its LOAD \
+                    program headers and the function's range bytes, at link-time addresses): \
+                    checked by this tool on the files hashed in `images`, not proved"
+            ]),
+        );
+    }
     if let Some(e) = errs.first() {
         res.insert("error".into(), json!(e));
     }
@@ -462,7 +515,7 @@ pub fn general(
     // straight-line untyped pairs (calls into the image followed): the shared-graph checker
     // first; it fails fast on a branch it cannot follow
     let rust = o.infer == "rust" && o.cert.is_none();
-    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
+    if !o.no_dag && o.cert.is_none() && !typed(l, r) && !o.replacement {
         if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
             return Ok(code);
         }
