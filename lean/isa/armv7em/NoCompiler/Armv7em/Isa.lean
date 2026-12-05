@@ -311,6 +311,11 @@ private def ror32 (x : Word32) (n : Nat) : Word32 :=
   let s := n % 32
   if s == 0 then x else (x >>> s) ||| (x <<< (32 - s))
 
+/-- `ThumbExpandImm` is UNPREDICTABLE for `imm12<11:10> = 00`, `imm12<9:8> ≠ 00`, `imm12<7:0> = 0`
+    (A5.3.2). -/
+def thumbExpandImmOk (imm12 : Nat) : Bool :=
+  !(bits imm12 11 10 == 0 && bits imm12 9 8 != 0 && bits imm12 7 0 == 0)
+
 /-- ARMv7-M `ThumbExpandImm_C` (Section A5.3.2): returns `(imm32, carry_out?)`.
     `carry_out? = none` means carry is preserved (`imm12[11:10] == 00`). -/
 def thumbExpandImmC (imm12 : Nat) : Word32 × Option Bool :=
@@ -423,6 +428,9 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
         | 0b00 => -- ADD (register, T2)
           let dn := (if bit h 7 then 8 else 0) + bits h 2 0
           let rm := bits h 6 3
+          -- `ADD PC, PC` is UNPREDICTABLE, and `ADD PC, Rm` (a branch, not in the model) would be
+          -- skipped in a false IT slot whatever its position: both decode to nothing
+          if dn == 15 then none else
           some (.addReg (regOf dn) (regOf dn) (regOf rm) .lsl 0 false false 2)
         | 0b01 => -- CMP (register, T2)
           let n := (if bit h 7 then 8 else 0) + bits h 2 0
@@ -641,6 +649,7 @@ private def decodeDpModImm (w : Nat) : Option Instr :=
   let rn := regOf (bits w 19 16)
   let rd := regOf (bits w 11 8)
   let imm12 := ((if bit w 26 then 1 else 0) <<< 11) ||| (bits w 14 12 <<< 8) ||| bits w 7 0
+  if !thumbExpandImmOk imm12 then none else
   let (imm, carry) := thumbExpandImmC imm12
   match op with
   | 0b0000 =>

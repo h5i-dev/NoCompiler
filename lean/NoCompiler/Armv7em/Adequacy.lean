@@ -164,6 +164,9 @@ theorem Step.frame {prof : Profile} {c : Code} {P : Perm32} {s s' : State}
         | false =>
           unfold Armv7em.exec at hexec
           simp only [hprof, hill, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hskipF] at hexec
+          cases hsg : spWriteGuard i s
+          · simp [hsg] at hexec
+          simp only [hsg, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hexec
           unfold InstrOk access at hok
           simp only [hprof, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hskipF] at hok
           cases i with

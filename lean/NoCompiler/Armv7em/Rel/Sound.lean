@@ -185,6 +185,10 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     rcases htaken with h | h <;> simp [h]
   unfold exec at hex
   simp only [hfeat, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hilleg, hnotSkip] at hex
+  -- a step exists only if the SP write is aligned (`spWriteGuard`); the symbolic step is the same
+  cases hsg : spWriteGuard i s
+  · simp [hsg] at hex
+  simp only [hsg, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hex
   have hinIT_eq : s.inITBlock = inIT := rfl
   cases i with
   | movImm rd imm sf sup c? width =>
