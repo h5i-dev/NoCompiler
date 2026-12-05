@@ -177,4 +177,42 @@ theorem frame_total {E : Env} {W : Code} {P : Perm} {D : Dom} {Q : State → Pro
         exact ⟨r, .step liveR ⟨stR.mono (le_top P),
           fun h => absurd (Option.some.inj (hiR.symm.trans h)) hE⟩ runR, ex, tr⟩
 
+/-! ## Deterministic steps before the walker's start (an entry stub such as `_start`) -/
+
+theorem step_det {E : Env} {W : Code} {P : Perm} {s s' v : State} {i : Instr}
+    (hi : W.instr s.pc = some i) (ne : i ≠ .ecall) (hx : exec i s = some s')
+    (st : Step W P s v) : v = s' := by
+  cases st with
+  | exec _ hi' _ hx' => rw [hi] at hi'; cases hi'; exact Option.some.inj (hx'.symm.trans hx)
+  | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; exact absurd rfl ne
+
+/-- Drop a first step that has only one outcome. -/
+theorem run_peel {E : Env} {W : Code} {s s' l : State} {i : Instr} (hi : W.instr s.pc = some i)
+    (ne : i ≠ .ecall) (hx : exec i s = some s') (live : s.exit = none)
+    (run : Core.Run (StepE E W Perm.top) Live s l) : Core.Run (StepE E W Perm.top) Live s' l := by
+  cases run with
+  | done h => exact absurd live h
+  | step _ st r => rw [← step_det (E := E) hi ne hx st.1]; exact r
+
+/-- Add a first step. -/
+theorem run_prepend {E : Env} {W : Code} {s s' r : State} {i : Instr} (hi : W.instr s.pc = some i)
+    (ne : i ≠ .ecall) (hok : InstrOk Perm.top i s) (hx : exec i s = some s') (live : s.exit = none)
+    (run : Core.Run (StepE E W Perm.top) Live s' r) : Core.Run (StepE E W Perm.top) Live s r :=
+  .step live ⟨.exec live hi hok hx, fun h => absurd (Option.some.inj (hi.symm.trans h)) ne⟩ run
+
+/-- `Reach` through a first step that has only one outcome. -/
+theorem reach_prepend {W : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s s' : State} {i : Instr}
+    (hd : D.mem s.pc) (hi : W.instr s.pc = some i) (ne : i ≠ .ecall) (hok : InstrOk P i s)
+    (hx : exec i s = some s') (live : s.exit = none) (h : NoCompiler.Reach W P D Q s') :
+    NoCompiler.Reach W P D Q s :=
+  .step hd ⟨s', .exec live hi hok hx⟩ fun v st => by
+    rw [step_det (E := fun _ _ _ _ _ => .exit) hi ne hx st]; exact h
+
+theorem reach_widen {W : Code} {P : Perm} {D D' : Dom} {Q : State → Prop}
+    (sub : ∀ x, D.mem x → D'.mem x) : ∀ {s : State}, NoCompiler.Reach W P D Q s → NoCompiler.Reach W P D' Q s := by
+  intro s h
+  induction h with
+  | done hq => exact .done hq
+  | step hd hex _ ih => exact .step (sub _ hd) hex ih
+
 end NoCompiler.Rel.Walk
