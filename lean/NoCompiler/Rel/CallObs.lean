@@ -464,7 +464,7 @@ theorem Prog.check_soundO {c : Code} {T : TokEnv} {A : Word → State → Prop} 
       obtain ⟨⟨rfl, hap⟩, hal⟩ := hq
       refine ⟨hal, Dg, hE _ (lookup_mem hl), ?_, fun j hj => Fn.apart_sound hap hj⟩
       intro y hy
-      unfold Dom.mem at hy ⊢
+      unfold Shared.Dom.mem at hy ⊢
       obtain ⟨r, hr, hry⟩ := List.any_eq_true.1 hy
       refine List.any_eq_true.2 ⟨r, ?_, hry⟩
       refine List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨p, hp, ?_⟩)
