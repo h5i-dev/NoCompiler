@@ -17,7 +17,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from timeline import CAPTIONS, FPS, H, NFRAMES, SHOTS, TOTAL, W  # noqa: E402
+import json  # noqa: E402
+
+from timeline import CAPTIONS, FPS, H, NFRAMES, SHOTS, TAGS, TOTAL, W  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else os.path.join(HERE, "..", "out"))
@@ -120,6 +122,59 @@ def caption(img, t):
     return img
 
 
+TAG_BLUE = (169, 220, 255)
+TAG_TITLE = font("Archivo-Bold", 40)
+TAG_SINCE = font("IBMPlexMono-Medium", 28)
+
+
+def tag_image(title, since):
+    """The name tag: a dark pill with a pale blue rim, the name and the year."""
+    tmp = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    tw = tmp.textlength(title, font=TAG_TITLE)
+    sw = tmp.textlength(since, font=TAG_SINCE)
+    w, h = int(tw + sw + 24 * 2 + 18), 66
+    im = Image.new("RGBA", (w, h + 26), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=(10, 22, 34, 205), outline=(*TAG_BLUE, 255), width=2)
+    d.text((24, 10), title, font=TAG_TITLE, fill=(*INK, 255))
+    d.text((24 + tw + 18, 21), since, font=TAG_SINCE, fill=(*TAG_BLUE, 255))
+    # a small pointer under the pill
+    d.polygon([(w / 2 - 9, h - 2), (w / 2 + 9, h - 2), (w / 2, h + 12)], fill=(*TAG_BLUE, 255))
+    return im
+
+
+TAG_IMAGES = {who: tag_image(title, since) for who, a, b, title, since in TAGS}
+
+
+def tags(img, f):
+    p = os.path.join(OUT, "anchors", f"{f:04d}.json")
+    if not os.path.exists(p):
+        return img
+    with open(p) as fh:
+        data = json.load(fh)
+    ts = data["ts"]
+    base = img.convert("RGBA")
+    for who, a, b, title, since in TAGS:
+        if who not in data["tags"]:
+            continue
+        x, y, z = data["tags"][who]
+        k_in = ramp(ts, a, a + 0.35)
+        k = k_in * (1 - ramp(ts, b, b + 0.35))
+        if k <= 0.01 or z <= 0 or not (-40 < x < W + 40 and 0 < y < H + 200):
+            continue
+        pop = 0.55 + 0.45 * k_in + 0.12 * np.sin(np.pi * min(1.0, k_in))
+        im = TAG_IMAGES[who]
+        sw, sh = max(1, int(im.width * pop)), max(1, int(im.height * pop))
+        im = im.resize((sw, sh), Image.LANCZOS)
+        a_ = np.asarray(im).copy()
+        a_[..., 3] = (a_[..., 3] * k).astype(np.uint8)
+        im = Image.fromarray(a_)
+        px = int(min(max(x - sw / 2, 24), W - sw - 24))
+        py = int(min(max(y - sh - 6, 24), H - sh - 24))
+        base.alpha_composite(im, (px, py))
+    return base.convert("RGB")
+
+
 def endcard(img, t):
     k = ramp(t, END0 + 0.2, END0 + 1.2)
     if k <= 0:
@@ -180,6 +235,7 @@ def frame(f):
         img = img.resize((W, H), Image.LANCZOS)
     img = grade(img, f)
     fade = ramp(t, 0.0, 0.9) * (1 - ramp(t, TOTAL - 0.8, TOTAL))
+    img = tags(img, f)
     img = caption(img, t)
     img = endcard(img, t)
     if fade < 1:
@@ -229,7 +285,7 @@ def main():
     p.stdin.close()
     p.wait()
     poster = os.path.join(OUT, "poster.png")
-    frame(int(round(34.9 * FPS)) + 1).save(poster)
+    frame(int(round(43.6 * FPS)) + 1).save(poster)
     embed_cover(MP4, poster)
     print("wrote", MP4)
 

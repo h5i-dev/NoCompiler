@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import content  # noqa: E402
-from timeline import BEAT, FPS, NFRAMES  # noqa: E402
+from timeline import BEAT, FPS, NFRAMES, to_story  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "out"))
@@ -109,8 +109,9 @@ def sheet(key, title, lines, rng):
     base *= (1 - 0.06 * (((xx - w / 2) / w) ** 2 + ((yy - h / 2) / h) ** 2))[..., None]
     img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(img)
-    big = len(lines) < 15
-    f = Mono("Medium" if big else "Regular", 40 if big else 28)
+    big = True  # readable from across the bench
+    lines = lines[:22]
+    f = Mono("Medium", 40)
     ft = sans("Bold", 40)
     d.text((90, 86), title, font=ft, fill=(30, 30, 28))
     if key == "rust":
@@ -277,7 +278,7 @@ def main():
         rng_frames = [int(x) for x in only.split(",")]
     last = None
     for f in rng_frames:
-        t = (f - 1) / FPS
+        t = to_story((f - 1) / FPS)
         p = os.path.join(TEX, "screen", f"{f:04d}.png")
         img = s.frame(t)
         img.save(p)

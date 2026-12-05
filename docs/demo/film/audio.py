@@ -16,7 +16,9 @@ from scipy import signal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import story  # noqa: E402
-from timeline import BEAT, TOTAL, shot  # noqa: E402
+from timeline import BEAT, TOTAL, shot, to_film  # noqa: E402
+
+END = shot("endcard")[1]  # story time
 
 OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "out"))
 SR = 48000
@@ -33,7 +35,8 @@ def env(points):
 
 
 def add(x, at, gain=1.0, pan=0.0):
-    i = int(at * SR)
+    """Mix x in at story time `at` (placed at the matching film time)."""
+    i = int(to_film(at) * SR)
     if i >= N or i + len(x) <= 0:
         return
     if i < 0:
@@ -62,6 +65,7 @@ def tt_(dur):
 # ------------------------------------------------------------------ score
 
 def pad(notes, start, end, gain, bright=600, attack=1.5, release=1.5, detune=0.004):
+    start, end = to_film(start), to_film(end)
     i0, i1 = int(start * SR), int(min(end + release, TOTAL) * SR)
     tt = t[i0:i1] - start
     x = np.zeros_like(tt)
@@ -94,7 +98,7 @@ pad([43, 50, 55, 59, 62], 23.0, 30.0, 0.17, bright=1100, attack=0.5)            
 pad([45, 52, 57, 60, 64], 30.0, 34.2, 0.16, bright=700, attack=0.4, release=0.3)  # suspense
 pad([38, 45, 50, 54, 57, 62], 34.2, 44.0, 0.22, bright=900, attack=0.15, release=1.5)  # D major
 pad([26, 38], 38.0, 44.0, 0.12, bright=160, attack=1.5, release=1.0)              # the theorem
-pad([38, 45, 50, 54, 57, 61, 64], 44.0, TOTAL, 0.22, bright=1300, attack=0.8, release=2.5)
+pad([38, 45, 50, 54, 57, 61, 64], 44.0, END, 0.22, bright=1300, attack=0.8, release=2.5)
 
 # the workshop's pulse: a soft pluck ostinato in shots 1 and 7, sparser in 2
 for a, b, notes, step in [(0.4, 8.0, [62, 65, 69, 65], 0.5), (8.0, 12.0, [62, 65, 69, 65], 1.0),
@@ -226,6 +230,7 @@ add(whoosh(1.2, 0.35, 3500, 300), BEAT["ai_in"] - 0.2, 1.0, 0.6)
 
 
 def hum(a, b, gain):
+    a, b = to_film(a), to_film(b)
     i0, i1 = int(a * SR), int(b * SR)
     tt = t[i0:i1] - a
     x = (np.sin(2 * np.pi * 220 * tt + 0.3 * np.sin(2 * np.pi * 3 * tt)) * 0.3
@@ -236,7 +241,7 @@ def hum(a, b, gain):
 
 
 hum(BEAT["ai_in"], shot("lean")[0], 0.05)
-hum(shot("together")[0], TOTAL - 2.0, 0.035)
+hum(shot("together")[0], END - 2.0, 0.035)
 tt = tt_(BEAT["ai_build"] - BEAT["ai_scan"])
 add(np.sin(2 * np.pi * (2400 + 300 * np.sin(2 * np.pi * 1.4 * tt)) * tt) * 0.04 * np.minimum(1, tt / 0.2)
     * np.clip((len(tt) / SR - tt) / 0.2, 0, 1), BEAT["ai_scan"], 1.0, -0.1)
@@ -258,7 +263,7 @@ add(bell(hz(50), 5.0, 0.18), shot("lean")[0] + 0.4)
 
 # together: every block that clears the bench chimes
 for k, at in enumerate(story.gate_passes(story.BUILDS["s7"])):
-    if shot("together")[0] <= at < TOTAL - 1.5:
+    if shot("together")[0] <= at < END - 1.5:
         add(bell(hz([74, 78, 81, 86][k % 4] + 12), 1.2, 0.06), at, 1.0, 0.25)
 
 # end card: the name opens

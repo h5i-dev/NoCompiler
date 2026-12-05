@@ -121,10 +121,10 @@ RUST_BUG = source_lines("examples/rust-typed/fixtures/borrowck_uaf/src/main.rs",
 def sheets():
     s = {
         "rust": ("borrowck_uaf/src/main.rs", RUST_BUG + ["}"]),
-        "c0": ("fix16_mul.c", source_lines("examples/rel/fixmath/fix16_mul.c", limit=30)),
-        "c1": ("rdpot.c", source_lines("examples/rel/tflm/rdpot.c", limit=30)),
-        "c2": ("requant.c", source_lines("examples/rel/tflm/requant.c", limit=30)),
-        "c3": ("set.rs", source_lines("examples/rust-typed/set.rs", limit=30)),
+        "c0": ("fix16_mul.c", source_lines("examples/rel/fixmath/fix16_mul.c", start="fix16_t fix16_mul", limit=22)),
+        "c1": ("rdpot.c", source_lines("examples/rel/tflm/rdpot.c", start="rounding_divide_by_pot", limit=22)),
+        "c2": ("requant.c", source_lines("examples/rel/tflm/requant.c", start="MultiplyByQuantizedMultiplier", limit=22)),
+        "c3": ("set.rs", source_lines("examples/rust-typed/set.rs", start="fn ", limit=22)),
     }
     return s
 

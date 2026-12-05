@@ -28,7 +28,8 @@ import story  # noqa: E402
 from kit import (box, cylinder, empty, lerp, parent, plane, principled, pulse, ramp, smooth,  # noqa: E402
                  sphere, vlerp)
 from story import V_BELT, X_A, X_B, X_BELT0, X_BELT1, X_GATE, Y_SPOT, Z_TOP  # noqa: E402
-from timeline import BEAT, FPS, H, NFRAMES, SHOTS, W, shot  # noqa: E402
+from timeline import BEAT, FPS, H, NFRAMES, STORY, TAGS, W, shot, to_story  # noqa: E402
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -180,7 +181,92 @@ def face_material(key):
     return m
 
 
-FACE_MATS = {k: face_material(k) for k in META if not k.startswith("_")}
+def scratches(m, amount=0.22):
+    """Scratches and scuffs: thin bright streaks and broad worn patches."""
+    nt = m.node_tree
+    b = [n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"][0]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (2.0, 90.0, 2.0)
+    mp.inputs["Rotation"].default_value = (0.3, 0.0, 0.5)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 6.0
+    nz.inputs["Detail"].default_value = 4.0
+    nt.links.new(mp.outputs[0], nz.inputs["Vector"])
+    cr = nt.nodes.new("ShaderNodeMapRange")
+    cr.inputs["From Min"].default_value = 0.70
+    cr.inputs["From Max"].default_value = 0.78
+    nt.links.new(nz.outputs["Fac"], cr.inputs["Value"])
+    nz2 = nt.nodes.new("ShaderNodeTexNoise")
+    nz2.inputs["Scale"].default_value = 14.0
+    nz2.inputs["Detail"].default_value = 10.0
+    nt.links.new(tc.outputs["Object"], nz2.inputs["Vector"])
+    cr2 = nt.nodes.new("ShaderNodeMapRange")
+    cr2.inputs["From Min"].default_value = 0.58
+    cr2.inputs["From Max"].default_value = 0.72
+    cr2.inputs["To Max"].default_value = 0.5
+    nt.links.new(nz2.outputs["Fac"], cr2.inputs["Value"])
+    mx = nt.nodes.new("ShaderNodeMath")
+    mx.operation = "MAXIMUM"
+    nt.links.new(cr.outputs["Result"], mx.inputs[0])
+    nt.links.new(cr2.outputs["Result"], mx.inputs[1])
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = amount * 4
+    nt.links.new(mx.outputs[0], mul.inputs[0])
+    col = nt.nodes.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    col.inputs["A"].default_value = b.inputs["Base Color"].default_value[:]
+    col.inputs["B"].default_value = (0.30, 0.29, 0.27, 1)
+    nt.links.new(mul.outputs[0], col.inputs["Factor"])
+    nt.links.new(col.outputs["Result"], b.inputs["Base Color"])
+    return m
+
+
+def dent_bump(m):
+    """Shading-only dents: a lumpy normal from cloudy noise and a few round pits."""
+    nt = m.node_tree
+    b = [n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"][0]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 7.0
+    nz.inputs["Detail"].default_value = 2.0
+    nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    vo = nt.nodes.new("ShaderNodeTexVoronoi")
+    vo.inputs["Scale"].default_value = 9.0
+    nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+    pit = nt.nodes.new("ShaderNodeMapRange")
+    pit.inputs["From Min"].default_value = 0.0
+    pit.inputs["From Max"].default_value = 0.22
+    pit.inputs["To Min"].default_value = -1.0
+    pit.inputs["To Max"].default_value = 0.0
+    nt.links.new(vo.outputs["Distance"], pit.inputs["Value"])
+    add = nt.nodes.new("ShaderNodeMath")
+    add.operation = "ADD"
+    nt.links.new(nz.outputs["Fac"], add.inputs[0])
+    nt.links.new(pit.outputs["Result"], add.inputs[1])
+    bp = nt.nodes.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 0.55
+    bp.inputs["Distance"].default_value = 0.02
+    nt.links.new(add.outputs[0], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+FACE_MATS = {}
+for k in META:
+    if not k.startswith("_"):
+        FACE_MATS[(k, False)] = face_material(k)
+        FACE_MATS[(k, True)] = dent_bump(scratches(face_material(k), amount=0.07))
+        FACE_MATS[(k, True)].name = "face_worn_" + k
+M_BLOCK_WORN = scratches(kit.noise_rough(principled("block_worn", (0.045, 0.043, 0.042), rough=0.42, metal=0.8), 30, 0.3, 0.6, 0.03),
+                         amount=0.35)
+DENTS = []
+for i in range(5):
+    tx = bpy.data.textures.new(f"dents{i}", "VORONOI" if i % 2 else "CLOUDS")
+    tx.noise_scale = 0.07 + 0.02 * i
+    DENTS.append(tx)
 
 # ---------------------------------------------------------------- the room
 
@@ -437,19 +523,39 @@ L_HATCH = kit.point_light("hatch_light", HATCH + P(0, 0, 0.25), WHITE, 0.0, radi
 D_BLOCK = 0.22
 
 
+def dent(ob, root, i, strength, subdiv):
+    """Dents (inward only), in the block's own space so body and face agree."""
+    sd = ob.modifiers.new("sub", "SUBSURF")
+    sd.subdivision_type = "SIMPLE"
+    sd.levels = sd.render_levels = subdiv
+    d = ob.modifiers.new("dent", "DISPLACE")
+    d.texture = DENTS[i % len(DENTS)]
+    d.texture_coords = "OBJECT"
+    d.texture_coords_object = root
+    d.mid_level = 1.0
+    d.strength = strength
+    return ob
+
+
 class Block:
-    def __init__(self, name, key):
+    def __init__(self, name, key, worn=False, base=1.0, seed=0):
         m = META[key]
+        self.worn, self.base = worn, base
         self.key, self.w, self.h = key, m["w"], m["h"]
         self.lines = m["lines"]
         self.pitch = m["pitch"] * self.h
         self.line_w = m["line_w"]
         self.H = self.h + 0.03
         self.root = empty(name)
-        self.body = box(name + "_body", (self.w + 0.03, D_BLOCK, self.H), (0, 0, self.H / 2), M_BLOCK, bev=0.012)
+        self.body = box(name + "_body", (self.w + 0.03, D_BLOCK, self.H), (0, 0, self.H / 2),
+                        M_BLOCK_WORN if worn else M_BLOCK, bev=0.012)
         parent(self.body, self.root)
-        self.face = plane(name + "_face", self.w, self.h, FACE_MATS[key], (0, -D_BLOCK / 2 - 0.0015, self.H / 2))
+        self.face = plane(name + "_face", self.w, self.h, FACE_MATS[(key, worn)], (0, -D_BLOCK / 2 - 0.0015, self.H / 2))
         parent(self.face, self.root)
+        if worn:
+            # real dents in the body (inward, so it never covers the face); the
+            # face stays flat and gets its dents in shading (dent_bump)
+            dent(self.body, self.root, seed, 0.02, 4)
         self.rims = []
         hw, hh = self.w / 2 + 0.006, self.h / 2 + 0.006
         for i, (sz, off) in enumerate([((self.w + 0.024, 0.006, 0.006), (0, 0, hh)), ((self.w + 0.024, 0.006, 0.006), (0, 0, -hh)),
@@ -477,7 +583,8 @@ class Block:
         if hidden:
             return
         self.root.location = loc
-        self.root.scale = (scale, scale, scale * max(0.02, grow))
+        s = scale * self.base
+        self.root.scale = (s, s, s * max(0.02, grow))
         self.face.color = (reveal, text, 0, 1)
         for r in self.rims:
             r.color = (*rim, rim_glow)
@@ -501,11 +608,11 @@ class Block:
 BLOCKS = {}
 for sname in ("s1", "s7"):
     for i, (a, b, p, who, key) in enumerate(story.BUILDS[sname]):
-        BLOCKS[(sname, i)] = Block(f"blk_{sname}_{i}", key)
-B_BUG = Block("blk_bug", "bug")
-B_REBUILD = Block("blk_rebuild", "g1")
-B_O3 = Block("blk_o3", "o3")
-B_AI = Block("blk_ai", "ai")
+        BLOCKS[(sname, i)] = Block(f"blk_{sname}_{i}", key, worn=who == "compiler", seed=i)
+B_BUG = Block("blk_bug", "bug", worn=True, seed=2)
+B_REBUILD = Block("blk_rebuild", "g1", worn=True, seed=3)
+B_O3 = Block("blk_o3", "o3", worn=True, base=1.2, seed=1)
+B_AI = Block("blk_ai", "ai", base=0.6)
 
 # the capability: a small hexagonal chip the checker hangs on the bug block
 M_CAP = kit.glow_lit("cap", (0.02, 0.05, 0.03), rough=0.2, strength=2.2)
@@ -596,7 +703,7 @@ def bug_x(t):
 
 
 def pair_layout():
-    w1, w2 = B_O3.w + 0.03, B_AI.w + 0.03
+    w1, w2 = (B_O3.w + 0.03) * B_O3.base, (B_AI.w + 0.03) * B_AI.base
     total = w1 + 0.20 + w2
     left = X_GATE - total / 2
     return left + w1 / 2, left + w1 + 0.20 + w2 / 2, left + w1 + 0.10
@@ -985,10 +1092,10 @@ def update_sparks(t):
 
 
 def shot_name(t):
-    for n, a, b in SHOTS:
+    for n, a, b in STORY:
         if a <= t < b:
             return n
-    return SHOTS[-1][0]
+    return STORY[-1][0]
 
 
 def striking_block(st):
@@ -1038,14 +1145,14 @@ def update_compiler(t):
         phase = ((t - a) / story.STRIKE) % 1.0
         lift = math.sin(math.pi * phase) ** 0.7 if a <= t <= e else 0.4
         strike_r = P(bx - 0.04, Y_SPOT + 0.25, top + 0.12 + 0.07 * lift)
-        steady_l = P(bx + blk.w / 2 + 0.06, Y_SPOT, Z_TOP + 0.10)
+        steady_l = P(bx + blk.w * blk.base / 2 + 0.06, Y_SPOT, Z_TOP + 0.10)
         hr = rest_r.lerp(strike_r, k)
         hl = rest_l.lerp(steady_l, k)
         tilt = 1.25 * lift * k
         # push it toward the belt with the right hand
         kp = pulse(t, p - 0.05, p + 0.55, 0.2)
         if kp > 0:
-            hr = hr.lerp(P(bx - blk.w / 2 - 0.08, Y_SPOT, Z_TOP + 0.12), kp)
+            hr = hr.lerp(P(bx - blk.w * blk.base / 2 - 0.08, Y_SPOT, Z_TOP + 0.12), kp)
         look = P(bx, Y_SPOT, top)
     # reading the sheet as it lands
     for a, e, key, s in SHEETS:
@@ -1226,9 +1333,9 @@ def set_screen(f):
         SCREEN_IMG.reload()
 
 
-def update(f, sub=False):
-    """Pose everything for frame f. sub: a motion-blur sub-frame."""
-    t = (f - 1) / FPS
+def update(f, sub=False, ts=None):
+    """Pose everything for film frame f (story time ts, if given). sub: a motion-blur sub-frame."""
+    t = to_story((f - 1) / FPS) if ts is None else ts
     if not sub:
         sc.frame_set(int(f))
     camera_at(t)
@@ -1245,6 +1352,33 @@ def update(f, sub=False):
     set_screen(int(round(f)))
 
 
+# ---------------------------------------------------------------- name tags
+
+ANCHOR_DIR = os.path.join(OUT, "anchors")
+
+
+def tag_anchor(who):
+    if who == "compiler":
+        return COMP.head.matrix_world @ Vector((0, 0, 0.47))
+    if who == "checker":
+        return CHECK.head.matrix_world @ Vector((0, 0, 0.26))
+    return AGENT.root.matrix_world @ Vector((0, 0, 0.25))
+
+
+def write_anchors(f):
+    """Where each name tag's anchor lands on screen (pixels), for compose.py."""
+    bpy.context.view_layer.update()
+    ts = to_story((f - 1) / FPS)
+    out = {"ts": ts, "tags": {}}
+    for who, a, b, title, since in TAGS:
+        if a - 0.3 <= ts <= b + 0.6:
+            p = world_to_camera_view(sc, cam, tag_anchor(who))
+            out["tags"][who] = [p.x * W, (1 - p.y) * H, p.z]
+    os.makedirs(ANCHOR_DIR, exist_ok=True)
+    with open(os.path.join(ANCHOR_DIR, f"{f:04d}.json"), "w") as fh:
+        json.dump(out, fh)
+
+
 # ---------------------------------------------------------------- render
 
 
@@ -1254,6 +1388,7 @@ def finish(blur=True, shutter=0.35):
     def render(f, path):
         state["frame"] = f
         update(f)
+        write_anchors(f)
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
 
@@ -1267,9 +1402,9 @@ def finish(blur=True, shutter=0.35):
     def handler(scene, depsgraph=None):
         f = scene.frame_current + scene.frame_subframe
         base = state["frame"] if state["frame"] is not None else scene.frame_current
-        a, b, _ = cam_segment((base - 1) / FPS)
-        t = min(max((f - 1) / FPS, a), b - 1e-3)   # never sample across a cut
-        update(1 + t * FPS, sub=True)
+        a, b, _ = cam_segment(to_story((base - 1) / FPS))
+        t = min(max(to_story((f - 1) / FPS), a), b - 1e-3)   # never sample across a cut
+        update(base, sub=True, ts=t)
 
     bpy.app.handlers.frame_change_pre.append(handler)
     return render

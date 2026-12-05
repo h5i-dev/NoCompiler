@@ -1,31 +1,36 @@
 # NoCompiler demo film: Not Only Compilers
 
-A 55-second 3D film, rendered in Blender (EEVEE), with captions and no
+A 66-second 3D film, rendered in Blender (EEVEE), with captions and no
 voice-over. The story is in [SCRIPT.md](SCRIPT.md). The production method follows the
 [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): every shot,
 caption and sound is driven from one timeline, and the whole build is
 deterministic.
 
-A workshop. The Compiler, an old craftsman robot in a leather apron, turns
-sheets of source code into machine-code blocks and ships them alone, past an
-empty inspection bench. A sheet of safe Rust comes in, and the block he builds
-from it reads freed memory. The Checker rises into the bench and stops the
-block at `lw`. An AI agent darts in and rebuilds an `-O3` block shorter, and
-the bench proves the two equivalent. The camera finds the Lean theorem
-engraved on the bench's base. At the end, the Compiler and the agent work side
-by side and every block passes the bench, and the word `NoCompiler` opens into
-`Not Only Compilers`.
+A workshop. The Compiler, an old craftsman robot in a leather apron (a name
+tag pops up: Compiler, 1951 –), turns sheets of source code into machine-code
+blocks and ships them alone, past an empty inspection bench. His blocks come
+out dented and scratched. One of them, built from safe Rust, reads freed
+memory. The Checker (NoCompiler, 2026 –) rises into the bench and stops the
+block at `lw`. An AI agent darts in and rebuilds an `-O3` block at less than
+half its size, and the bench proves the two equivalent. The camera finds the
+Lean theorem engraved on the bench's base. At the end the Compiler and the
+agent work side by side, every block passes the bench, and the word
+`NoCompiler` opens into `Not Only Compilers`.
 
 | Time | Shot | Caption |
 | --- | --- | --- |
-| 0:00–0:08 | `workshop`: the Compiler builds alone; the bench is dark | Compilers build and optimize nearly all machine code. / Why rely only on compilers? |
-| 0:08–0:15 | `build_bug`: the Rust sheet, the block, `lw` pulses red | Compilers have soundness bugs. / rustc compiles this safe Rust into a use-after-free. |
-| 0:15–0:23 | `gate_reject`: the Checker rises; the capability chip disappears at `dealloc`; red at `lw`; the screen shows `REJECTED` | NoCompiler verifies memory safety on the machine code itself. / The read of freed memory is rejected. |
-| 0:23–0:30 | `optimize`: the agent scans the `-O3` block and builds a shorter one; the Compiler squints | AI agents can optimize machine code beyond -O3: up to 62% fewer estimated cycles. |
-| 0:30–0:38 | `gate_accept`: both blocks on the bench, `≡`, green | NoCompiler proves each rewrite equivalent to the original. |
-| 0:38–0:44 | `lean`: a raking light across the engraved theorem | The checker's soundness is proved in Lean 4. |
-| 0:44–0:50 | `together`: both builders; every block through the bench | Compiler, human, or AI agent: verify the machine code that runs. |
-| 0:50–0:55 | `endcard`: NoCompiler → Not Only Compilers | nocompiler.dev |
+| 0:00–0:09 | `workshop`: the Compiler builds alone; the bench is dark | Since 1951, compilers have turned our source code into machine code. / Nearly every program we run has passed through one. |
+| 0:09–0:18 | `build_bug`: a Rust sheet, the block, `lw` pulses red | But compilers have bugs. / A compiler bug can break even a memory-safe language like Rust. |
+| 0:18–0:28 | `gate_reject`: the Checker rises; the capability chip disappears at `dealloc`; red at `lw`; the screen shows `REJECTED` | NoCompiler checks memory safety on the machine code itself. / The read of freed memory is rejected. |
+| 0:28–0:38 | `optimize`: the agent scans the dented `-O3` block and builds a clean one less than half its size; the Compiler squints | Compilers also emit machine code that is not fully optimized. / AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles. |
+| 0:38–0:47 | `gate_accept`: both blocks on the bench, `≡`, green | NoCompiler proves each rewrite equivalent to the original. |
+| 0:47–0:53 | `lean`: a raking light across the engraved theorem | The checker itself is proved sound in Lean 4. |
+| 0:53–1:00 | `together`: both builders; every block through the bench | Compiler, human, or AI agent: verify the machine code that runs. |
+| 1:00–1:06 | `endcard`: NoCompiler → Not Only Compilers | nocompiler.dev |
+
+The action is authored on a 55-second "story" clock and stretched onto the
+66-second film by `KNOTS` in `film/timeline.py`, so each caption gets time to
+be read without re-authoring the motion.
 
 ## What is real and what is illustrated
 
@@ -65,8 +70,10 @@ build time.
   `MultiplyByQuantizedMultiplier`), and the other sheets are C and Rust from
   `examples/`.
 
-Illustrated: the characters, the workshop, the chip that stands for the heap
-capability, the scan lines, and the `›` markers and capability line in the
+Illustrated: the characters and their name tags, the workshop, the dents
+and scratches on the Compiler's blocks and the AI block's size (both stand
+for how much each version leaves to be desired, not for a measurement), the
+chip that stands for the heap capability, the scan lines, and the `›` markers and capability line in the
 middle of the rejection screen (the checker prints only the final line).
 The `<function>: checked` lines on the screen in shot 7 are in the checker's
 output format but were not produced by a run.
@@ -77,8 +84,9 @@ and the [blog post](../blog/ai-optimize-beyond-o3.md)). The blocks on screen
 are the `RoundingDivideByPOT` pair, because its code is in `examples/rel/tflm`.
 
 Changes from the script: the human hands at the start and end are left out
-(the sheets come down a chute instead); the issue number moved from the caption
-to the Rust sheet's header, and the shot-2 caption is split in two.
+(the sheets come down a chute instead); the captions tell the broader story
+(compilers since 1951, their bugs, their missed optimizations) instead of the
+one rustc issue, whose number is on the Rust sheet's header.
 
 ## Building
 
@@ -86,7 +94,7 @@ to the Rust sheet's header, and the shot-2 caption is split in two.
 
 | Step | File | Output |
 | --- | --- | --- |
-| Timing | `film/timeline.py` | Shot times, captions and story beats, shared by every step |
+| Timing | `film/timeline.py` | Shot times, captions, name tags and story beats, and the story-to-film time map, shared by every step |
 | Choreography | `film/story.py` | When sheets land, when the hammer strikes, where each block is |
 | Content | `film/content.py` | The code on blocks, sheets, the screen and the engraving, read from the repo |
 | Assets | `film/assets.py` | `out/polyhaven/`: CC0 textures and props, every URL and SHA-256 pinned in `film/assets.lock.json` |
@@ -94,12 +102,12 @@ to the Rust sheet's header, and the shot-2 caption is split in two.
 | Characters | `film/robots.py` | The Compiler, the AI agent and the Checker, posed by two-bone IK |
 | 3D frames | `film/scene.py` | `out/frames/NNNN.png`. It builds the workshop and drives everything from `update(t)` |
 | Soundtrack | `film/audio.py` | `out/soundtrack.wav`: the score and every sound, synthesized |
-| Finish | `film/compose.py` | `out/nocompiler-demo.mp4`: lens effects, bloom, grain, captions, the end card, the audio |
+| Finish | `film/compose.py` | `out/nocompiler-demo.mp4`: lens effects, bloom, grain, name tags (at the anchors scene.py writes to `out/anchors/`), captions, the end card, the audio |
 
 ```bash
 PY=python3.12 film/build.sh --publish   # ~3 h on one A10G; copies the MP4 to media/demo/
-blender -b --factory-startup -P film/scene.py -- out --stills 12.8,34.5 --pct 50 --samples 16 --no-blur  # quick 3D stills
-python3 film/compose.py out --still 12.8,52                                                               # finished stills
+blender -b --factory-startup -P film/scene.py -- out --stills 15.3,42 --pct 50 --samples 16 --no-blur  # quick 3D stills
+python3 film/compose.py out --still 15.3,62                                                               # finished stills
 python3 film/contact.py sheet.png out/stills/*.png                                                        # a contact sheet
 ```
 

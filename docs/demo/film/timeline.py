@@ -1,87 +1,132 @@
 """Shared timeline for the NoCompiler demo film.
 
-Every other script (textures.py, scene.py, audio.py, compose.py) reads its
-timing from here, so a beat moves in one place. Times are in seconds; frames
-are 1-based like Blender's. See ../SCRIPT.md for the story.
+Two clocks:
+
+- story time: the action (motion, camera, screens, sound cues) is authored on
+  this clock. `STORY`, `BEAT` and `shot()` are in story time.
+- film time: what the viewer sees. `SHOTS`, `CAPTIONS`, `TOTAL` and `NFRAMES`
+  are in film time.
+
+`KNOTS` maps one to the other, piecewise linearly, so a beat can be given more
+screen time (to read a caption) without re-authoring its motion. Frames are
+1-based like Blender's. See ../SCRIPT.md for the story.
 """
 
 FPS = 24
 W, H = 1920, 1080
 
-# (name, start, end) in seconds. Shots are hard cuts unless compose.py fades.
-SHOTS = [
+# story-time shots: (name, start, end)
+STORY = [
     ("workshop", 0.0, 8.0),       # the Compiler builds every block alone; the bench is empty
-    ("build_bug", 8.0, 15.0),     # safe Rust in, a use-after-free block out
+    ("build_bug", 8.0, 15.0),     # source in, a block with a use-after-free out
     ("gate_reject", 15.0, 23.0),  # the Checker takes the bench and stops the block at `lw`
-    ("optimize", 23.0, 30.0),     # the AI agent rebuilds the -O3 block shorter
+    ("optimize", 23.0, 30.0),     # the AI agent rebuilds the -O3 block, far smaller
     ("gate_accept", 30.0, 38.0),  # both blocks on the bench: equivalent, green
     ("lean", 38.0, 44.0),         # the theorem engraved on the bench's base
     ("together", 44.0, 50.0),     # both builders, every block through the bench
     ("endcard", 50.0, 55.0),      # NoCompiler -> Not Only Compilers
 ]
+
+# (story time, film time): the film is longer, so captions can be read
+KNOTS = [
+    (0.0, 0.0), (8.0, 9.5),
+    (15.0, 18.0),
+    (17.3, 21.6), (18.9, 23.3), (23.0, 28.0),
+    (24.4, 29.6), (30.0, 38.0),
+    (38.0, 47.0),
+    (44.0, 53.0),
+    (50.0, 60.0),
+    (55.0, 66.0),
+]
+
+
+def to_film(ts):
+    """Story time -> film time."""
+    for (s0, f0), (s1, f1) in zip(KNOTS, KNOTS[1:]):
+        if ts <= s1:
+            return f0 + (max(ts, s0) - s0) * (f1 - f0) / (s1 - s0) if ts >= s0 else f0 + (ts - s0)
+    s0, f0 = KNOTS[-1]
+    return f0 + (ts - s0)
+
+
+def to_story(tf):
+    """Film time -> story time."""
+    for (s0, f0), (s1, f1) in zip(KNOTS, KNOTS[1:]):
+        if tf <= f1:
+            return s0 + (tf - f0) * (s1 - s0) / (f1 - f0) if tf >= f0 else s0 + (tf - f0)
+    s0, f0 = KNOTS[-1]
+    return s0 + (tf - f0)
+
+
+SHOTS = [(n, to_film(a), to_film(b)) for n, a, b in STORY]
 TOTAL = SHOTS[-1][2]
 NFRAMES = round(TOTAL * FPS)
 
-# Lower-third captions: (start, end, text). compose.py fades them in and out.
+# Lower-third captions in film time: (start, end, text). compose.py fades them.
 CAPTIONS = [
-    (0.7, 4.1, "Compilers build and optimize nearly all machine code."),
-    (4.5, 7.7, "Why rely only on compilers?"),
-    (8.5, 11.0, "Compilers have soundness bugs."),
-    (11.3, 14.8, "rustc compiles this safe Rust into a use-after-free."),
-    (15.5, 19.0, "NoCompiler verifies memory safety on the machine code itself."),
-    (19.4, 22.8, "The read of freed memory is rejected."),
-    (23.6, 29.7, "AI agents can optimize machine code beyond -O3: up to 62% fewer estimated cycles."),
-    (30.6, 37.7, "NoCompiler proves each rewrite equivalent to the original."),
-    (38.6, 43.7, "The checker's soundness is proved in Lean 4."),
-    (44.5, 49.7, "Compiler, human, or AI agent: verify the machine code that runs."),
+    (0.8, 4.6, "Since 1951, compilers have turned our source code into machine code."),
+    (5.0, 9.1, "Nearly every program we run has passed through one."),
+    (9.9, 13.5, "But compilers have bugs."),
+    (13.8, 17.6, "A compiler bug can break even a memory-safe language like Rust."),
+    (18.5, 22.9, "NoCompiler checks memory safety on the machine code itself."),
+    (23.4, 27.6, "The read of freed memory is rejected."),
+    (28.3, 32.0, "Compilers also emit machine code that is not fully optimized."),
+    (32.4, 37.5, "AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles."),
+    (38.6, 46.3, "NoCompiler proves each rewrite equivalent to the original."),
+    (47.6, 52.5, "The checker itself is proved sound in Lean 4."),
+    (53.5, 59.4, "Compiler, human, or AI agent: verify the machine code that runs."),
 ]
 
-# Story beats shared by scene.py (motion), textures.py (the bench screen) and audio.py (cues).
+# Name tags over the characters, in story time: (who, start, end, title, since).
+# scene.py writes where each one's anchor lands on screen; compose.py draws them.
+TAGS = [
+    ("compiler", 0.9, 7.2, "Compiler", "1951 –"),
+    ("checker", 15.9, 17.25, "NoCompiler", "2026 –"),
+    ("agent", 24.0, 27.6, "AI agent", "2020s –"),
+]
+
+# Story beats (story time) shared by scene.py, textures.py and audio.py.
 BEAT = {
-    # shot 1: a block leaves the Compiler's bench every PERIOD seconds
     "period": 2.0,
-    # shot 2
     "rust_sheet": 8.4,     # the Rust sheet lands on the bench
     "bug_build": 9.6,      # the Compiler starts hammering the block
-    "bug_built": 12.0,     # the block is complete
+    "bug_built": 12.0,
     "bug_pulse": 12.6,     # the `lw` line pulses red
-    "bug_push": 13.6,      # he slides it onto the conveyor
-    # shot 3
+    "bug_push": 13.6,
     "checker_up": 15.2,    # the Checker rises into the bench
     "scan0": 17.3,         # the block is under the arch; the scan starts
-    "dealloc": 18.1,       # the scan reaches `call ...dealloc`: the capability disappears
-    "reject": 18.9,        # the scan reaches `lw`: rejected
+    "dealloc": 18.1,       # the capability disappears
+    "reject": 18.9,        # rejected at `lw`
     "turn": 20.2,          # the Compiler turns to look
-    "rebuild": 21.4,       # and rebuilds
-    # shot 4
+    "rebuild": 21.4,
     "ai_in": 23.2,         # the AI agent darts in
-    "ai_scan": 24.6,       # scans the -O3 block
-    "ai_build": 26.0,      # builds the shorter block
+    "ai_scan": 24.6,
+    "ai_build": 26.0,
     "ai_done": 28.0,
-    # shot 5
-    "pair_in": 30.2,       # both blocks slide onto the bench
+    "pair_in": 30.2,
     "pair_scan": 32.0,
-    "equiv": 34.2,         # they merge at the equivalence sign
-    "accept": 34.8,        # green
-    # shot 7: blocks pass the arch every PERIOD2 seconds
+    "equiv": 34.2,
+    "accept": 34.8,
     "period2": 1.5,
 }
 
 
 def frame(t):
-    """Seconds -> 1-based frame number."""
+    """Film seconds -> 1-based frame number."""
     return int(round(t * FPS)) + 1
 
 
 def shot(name):
-    for n, a, b in SHOTS:
+    """A shot's (start, end) in story time."""
+    for n, a, b in STORY:
         if n == name:
             return a, b
     raise KeyError(name)
 
 
 def shot_at(t):
-    for n, a, b in SHOTS:
+    """The shot at story time t."""
+    for n, a, b in STORY:
         if a <= t < b:
             return n
-    return SHOTS[-1][0]
+    return STORY[-1][0]
