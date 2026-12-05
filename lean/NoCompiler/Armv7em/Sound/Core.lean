@@ -464,20 +464,21 @@ structure StructFacts (f : Fn) : Prop where
   calleesOk : ∀ p ∈ f.callees, p.1.getLsbD 0 = false ∧ p.1.toNat < 0xF0000000 ∧
     SigFacts p.2 ∧ p.2.params.Nodup ∧ p.2.outVars.Nodup ∧
     ∀ v ∈ p.2.outVars, v ∉ p.2.params
+  itWf : f.itTypesWf = true
 
 theorem structOk_spec {f : Fn} (h : f.structOk = true) : StructFacts f := by
   unfold Fn.structOk at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, decide_eq_true_eq,
     bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hs, he⟩, hlen⟩, hhd⟩, hoff⟩, hnw⟩, hregs⟩, hnpc⟩, htys⟩, hnd⟩, hpnd⟩, hrvd⟩,
-    hpf⟩, hov⟩, hlok⟩, hlo⟩, hcok⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hs, he⟩, hlen⟩, hhd⟩, hoff⟩, hnw⟩, hregs⟩, hnpc⟩, htys⟩, hnd⟩, hpnd⟩, hrvd⟩,
+    hpf⟩, hov⟩, hlok⟩, hlo⟩, hcok⟩, hitwf⟩ := h
   refine ⟨sigOk_spec hs, he, hlen, eq_of_beq hhd, hoff, hnw, hregs, hnpc, htys, hnd, hpnd,
     fun v hv => ⟨(hrvd v hv).1, (hrvd v hv).2⟩, hpf,
     fun v hv => ⟨(hov v hv).1, (hov v hv).2⟩,
     fun L hL => ⟨(hlok L hL).1.1.1, (hlok L hL).1.1.2, (hlok L hL).1.2, (hlok L hL).2⟩,
     hlo, fun p hp =>
       ⟨(hcok p hp).1.1.1.1.1, (hcok p hp).1.1.1.1.2, sigOk_spec (hcok p hp).1.1.1.2,
-       (hcok p hp).1.1.2, (hcok p hp).1.2, (hcok p hp).2⟩⟩
+       (hcok p hp).1.1.2, (hcok p hp).1.2, (hcok p hp).2⟩, hitwf⟩
 
 theorem offsetsOk_mono : ∀ (l : List Nat) (k : Nat),
     Fn.offsetsOk l = true → k < l.length - 1 → l.getD k 0 < l.getD (l.length - 1) 0

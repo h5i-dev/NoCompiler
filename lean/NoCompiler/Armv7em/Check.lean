@@ -187,6 +187,11 @@ def loopsOrdered : List Typed.Loop → Bool
     rest.all (fun L' => decide (L.head < L'.head ∧ (L.last < L'.head ∨ L'.last ≤ L.last))) &&
       loopsOrdered rest
 
+/-- Every annotated state outside an IT block has `it = 0#8`
+    (`!inITBlock → S.it = 0#8`). Part of `structOk`, so `Fn.check` acceptance implies it. -/
+def itTypesWf (f : Fn) : Bool :=
+  f.types.all fun p => (p.2.it.toNat &&& 0xF) != 0 || p.2.it == 0#8
+
 /-- Check all structural invariants of `Fn`. -/
 def structOk (f : Fn) : Bool :=
   let needRegs := Reg4.lr :: preservedRegs
@@ -212,7 +217,8 @@ def structOk (f : Fn) : Bool :=
   loopsOrdered f.loops &&
   f.callees.all (fun p => !p.1.getLsbD 0 && decide (p.1.toNat < 0xF0000000) &&
     sigOk p.2 && p.2.params.Nodup && p.2.outVars.Nodup &&
-    p.2.outVars.all (fun v => v ∉ p.2.params))
+    p.2.outVars.all (fun v => v ∉ p.2.params)) &&
+  f.itTypesWf
 
 /-- Loops as `Core.Span`s. -/
 def spans (f : Fn) : List (Core.Span Val) :=
