@@ -528,30 +528,23 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
         cfg.d_base,
         cfg.d_len,
     );
-    let indirect = if has_jalr {
-        // the targets of the indirect jumps are an assumption of the one-time check
-        let _ = writeln!(
-            ctx,
-            "\n/-- **The one-time facts about the original program**, given the targets of its \
-             indirect jumps. -/\ntheorem ok (indirect : ∀ (E : Walk.Env) (s0 : State) u u' rd rs off, \
-             Reach E W s0 u → T.cov u.pc = true → W.instr u.pc = some (.jalr rd rs off) → \
-             StepE E W Perm.top u u' → u'.pc ∈ T.J u.pc) :"
-        );
-        "indirect"
-    } else {
+    if !has_jalr {
         let _ = writeln!(
             ctx,
             "theorem noJalr : AllP (fun s => s.ctx = true → noJalrSeg s = true) segs := by\n  dsimp only [segs, AllP]; exact ⟨{}, trivial⟩\n\n\
-             /-- **The one-time facts about the original program.** -/\ntheorem ok :",
+             /-- No indirect jumps in the unchanged code: the walker's `indirect` premise. -/\n\
+             theorem indirect (E : Walk.Env) (s0 : State) : ∀ u u' rd rs off, Reach E W s0 u → T.cov u.pc = true →\n    \
+             W.instr u.pc = some (.jalr rd rs off) → StepE E W Perm.top u u' → u'.pc ∈ T.J u.pc :=\n  \
+             indirect_of_noJalr (rowsOk_of_left (WR := W) rowsL fun _ _ => rfl)\n    \
+             (noJalr_of_segs (findOk_tree hTree) rfl lay sz noJalr)",
             per(&|j| format!("fun _ => nj{j}"), absurd),
         );
-        "fun _ _ => indirect_of_noJalr (rowsOk_of_left (WR := W) rowsL fun _ _ => rfl)\n    (noJalr_of_segs (findOk_tree hTree) rfl lay sz noJalr)"
-    };
+    }
     let _ = writeln!(
         ctx,
-        "    CtxOk {base:#x}#64 segs {ds} seg{ds} T segTree.find {:#x}#64 where\n  \
+        "\n/-- **The one-time facts about the original program.** -/\ntheorem ok :\n    CtxOk {base:#x}#64 segs {ds} seg{ds} T segTree.find {:#x}#64 where\n  \
          hfind := findOk_tree hTree\n  hcov := rfl\n  lay := lay\n  sz := sz\n  rows := rowsL\n  \
-         hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  indirect := {indirect}\n  \
+         hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  \
          h0 := by decide +kernel\n  k0 := by decide +kernel\n",
         cfg.start
     );
@@ -654,8 +647,26 @@ pub fn emit_split(
 /// i.e. `seg'`, `seg_sz`, `seg_code`, `seg_noEc`, `cand : Cand …` for `sum`) to the one-time
 /// `{ns}.Ctx`: whole-program `e2e` / `e2e_total` for `image base (segs.set d seg')`. The only
 /// premise about the original program is `callPre`, stated on `W` (no candidate in it).
-pub fn emit_conn(img: &Image, cfg: &Cfg, ns: &str, cand: &str, name: &str) -> (String, String) {
+pub fn emit_conn(
+    img: &Image,
+    cfg: &Cfg,
+    t: &Tables,
+    ns: &str,
+    cand: &str,
+    name: &str,
+) -> (String, String) {
     let base = img.segs[0].base;
+    // with indirect jumps, their targets are a premise (stated on the original program)
+    let (ind_hyp, ind_arg) = if t.j.is_empty() {
+        (String::new(), format!("({ns}.indirect Env s0)"))
+    } else {
+        (
+            format!(
+                "\n    (indirect : ∀ u u' rd rs off, Reach Env {ns}.W s0 u → {ns}.T.cov u.pc = true →\n      {ns}.W.instr u.pc = some (.jalr rd rs off) → StepE Env {ns}.W Perm.top u u' → u'.pc ∈ {ns}.T.J u.pc)"
+            ),
+            "indirect".to_string(),
+        )
+    };
     let ds = d_seg(img);
     let start = cfg.start;
     let modname = format!("{ns}.{name}");
@@ -674,21 +685,21 @@ def W' : Code := image {base:#x}#64 ({ns}.segs.set {ds} {cand}.seg')
 /-- **Whole program, partial**: finished runs of the original and the candidate from the start
     end alike, in every common environment, if every call of the function meets its
     precondition in the original program. -/
-theorem e2e (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64)
+theorem e2e (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64){ind_hyp}
     (callPre : ∀ uE, CallIn Env {ns}.W s0 uE → uE.pc = RelTests.WalkToy.eB →
       RelTests.WalkToy.Typed.G TE uE)
     {{l r : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l)
     (runR : Core.Run (StepE Env W' Perm.top) Live s0 r) : l.exit = r.exit ∧ l.trace = r.trace :=
-  walk_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz hs0
+  walk_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz hs0 {ind_arg}
     ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre) runL runR
 
 /-- **Whole program: the original finishes ⇒ the candidate finishes alike.** -/
-theorem e2e_total (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64)
+theorem e2e_total (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64){ind_hyp}
     (callPre : ∀ uE, CallIn Env {ns}.W s0 uE → uE.pc = RelTests.WalkToy.eB →
       RelTests.WalkToy.Typed.G TE uE)
     {{l : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l) :
     ∃ r, Core.Run (StepE Env W' Perm.top) Live s0 r ∧ l.exit = r.exit ∧ l.trace = r.trace :=
-  walk_total_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz {cand}.seg_noEc hs0
+  walk_total_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz {cand}.seg_noEc hs0 {ind_arg}
     ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre)
     ({cand}.cand.boxT {cand}.seg_code rfl rfl rfl {ns}.ein_eq TE callPre) runL
 

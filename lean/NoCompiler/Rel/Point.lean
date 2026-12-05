@@ -92,7 +92,7 @@ def Runner.points (hDf : ∀ k < f.size, D.mem (f.pcOf k)) :
   done_later := fun _ hq => ⟨ptInv_final hDf hq.1, ptAfter_final hq.1⟩
   exec := fun _ _ hi _ hx hn => ptAfter_exec hi hx hn
   sys := fun _ _ hi _ _ hn => ptAfter_sys hi hn
-  call := fun _ _ _ _ _ hg _ _ _ _ _ _ => hg.elim
+  call := fun _ _ _ _ _ _ hg _ _ _ _ _ _ => hg.elim
 
 theorem runPts (hst : f.StructSpec) (hinstr : ∀ k < f.size, f.instr c k = true)
     (hp : f.sig.isPartial = false) (hDf : ∀ k < f.size, D.mem (f.pcOf k)) (hnc : f.callees = [])

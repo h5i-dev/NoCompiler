@@ -551,7 +551,7 @@ impl WalkGenArgs {
             let _ = std::fs::write(std::path::Path::new(&self.out).join("modules.txt"), list);
             let mut conns = String::new();
             for (i, c) in self.cand.iter().enumerate() {
-                let (name, text) = emit_conn(&img, &cfg, &self.name, c, &format!("Conn{i}"));
+                let (name, text) = emit_conn(&img, &cfg, &t, &self.name, c, &format!("Conn{i}"));
                 if let Err(err) = write(&name, &text) {
                     return input_error(err);
                 }

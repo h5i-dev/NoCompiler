@@ -103,7 +103,7 @@ theorem Fn.step_typed (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, 
           rw [hi] at hi'; cases hi'; rw [exec_ecall] at hx'; cases hx'
         | sys _ _ _ hsys => exact hn _ hsys
       call := by
-        intro _ _ _ _ _ _ _ _ _ _ _ _ hg
+        intro _ _ _ _ _ _ _ _ _ _ _ _ _ hg
         exact hg.elim }
   have hcall : ∀ p ∈ f.callees, aligned p.1 4 ∧ ∃ Dg, rn.callee Dg p.1 (p.2.spec T) ∧ Dg.sub D ∧
       ∀ j < f.callSpan p.2, ¬ Dg.mem (f.pcOf j) := by simp [hnc]

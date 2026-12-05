@@ -316,7 +316,7 @@ theorem Fn.tail_step (hst : f.StructSpec) {c : Code} {D : Dom}
     hregs1 hmem1
   have hspn := hI.sp_toNat hst
   have hra1 : (s.setPc t).reg 1 = s0.reg 1 := by simp [hra0]
-  refine rn.call hd hI.live hi trivial hx hmeets (IExpr.upd ι θ, F) ⟨by simp, by simp [hI.live], ?_, ?_, ?_⟩
+  refine rn.call hd hI.live hi trivial trivial hx hmeets (IExpr.upd ι θ, F) ⟨by simp, by simp [hI.live], ?_, ?_, ?_⟩
     hpre' hDg hle ?_
   · rw [hra1]; exact fun hm => he.ret (hDg _ hm)
   · rw [hra1]; exact he.retAligned
