@@ -72,14 +72,7 @@ theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a
   have : x - (a + 1) = (x - a) - 1 := by bv_omega
   rw [this]; bv_omega
 
-theorem writeLE_other (m : Word → Byte) (a : Word) (v n : Nat) (x : Word)
-    (h : n ≤ (x - a).toNat) : writeLE m a v n x = m x := by
-  induction n generalizing a v with
-  | zero => rfl
-  | succ n ih =>
-    have hxa : x ≠ a := by intro e; subst e; simp at h
-    simp only [writeLE, hxa, ite_false]
-    exact ih _ _ (by rw [sub_succ_toNat x a hxa]; omega)
+export Shared (writeLE_other readLE_congr)
 
 theorem writeBytes_other (m : Word → Byte) (a : Word) (bs : List Byte) (x : Word)
     (h : bs.length ≤ (x - a).toNat) : writeBytes m a bs x = m x := by
@@ -89,22 +82,6 @@ theorem writeBytes_other (m : Word → Byte) (a : Word) (bs : List Byte) (x : Wo
     have hxa : x ≠ a := by intro e; subst e; simp at h
     simp only [writeBytes, hxa, ite_false]
     exact ih _ (by rw [sub_succ_toNat x a hxa]; simp only [List.length_cons] at h; omega)
-
-theorem readLE_congr {m m' : Word → Byte} {a : Word} {n : Nat}
-    (h : ∀ k, k < n → m (a + BitVec.ofNat 64 k) = m' (a + BitVec.ofNat 64 k)) :
-    readLE m a n = readLE m' a n := by
-  induction n generalizing a with
-  | zero => rfl
-  | succ n ih =>
-    simp only [readLE]
-    have h0 := h 0 (by omega)
-    simp only [BitVec.add_zero] at h0
-    rw [h0, ih]
-    intro k hk
-    have := h (k + 1) (by omega)
-    have e : a + 1 + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (k + 1) := by
-      apply BitVec.eq_of_toNat_eq; simp; omega
-    rw [e]; exact this
 
 export Shared (add_ofNat_sub)
 

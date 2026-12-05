@@ -32,11 +32,13 @@ theorem sub_eq_sub_add_sub {w : Nat} (x y z : BitVec w) : x - z = (x - y) + (y -
 
 /-- `(a + 1) + i = a + (i + 1)`. -/
 theorem add_one_add_ofNat {w : Nat} (a : BitVec w) (i : Nat) :
-    a + BitVec.ofNat w 1 + BitVec.ofNat w i = a + BitVec.ofNat w (1 + i) := by
+    a + (1 : BitVec w) + BitVec.ofNat w i = a + BitVec.ofNat w (1 + i) := by
+  show a + BitVec.ofNat w 1 + _ = _
   rw [BitVec.add_assoc]
   congr 1
   apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod, Nat.mod_add_mod]
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod]
+  rw [Nat.mod_add_mod]
 
 /-! ## Regions, permissions, code domains -/
 
@@ -224,13 +226,13 @@ variable {w : Nat}
 /-- `n` bytes from `a` as a natural number, least significant byte first. -/
 def readLE (m : BitVec w → Byte) (a : BitVec w) : Nat → Nat
   | 0 => 0
-  | n + 1 => (m a).toNat + 256 * readLE m (a + BitVec.ofNat w 1) n
+  | n + 1 => (m a).toNat + 256 * readLE m (a + (1 : BitVec w)) n
 
 /-- Store the low `n` bytes of `v` at `a`. -/
 def writeLE (m : BitVec w → Byte) (a : BitVec w) (v : Nat) : Nat → (BitVec w → Byte)
   | 0 => m
   | n + 1 =>
-    let m' := writeLE m (a + BitVec.ofNat w 1) (v / 256) n
+    let m' := writeLE m (a + (1 : BitVec w)) (v / 256) n
     fun x => if x = a then BitVec.ofNat 8 v else m' x
 
 /-- `readLE` sees only the `n` bytes from `a`. -/
@@ -240,7 +242,7 @@ theorem readLE_congr {m m' : BitVec w → Byte} :
   | _, 0, _ => rfl
   | a, n + 1, h => by
     have h0 : m a = m' a := by simpa using h 0 (Nat.zero_lt_succ n)
-    have hr : readLE m (a + BitVec.ofNat w 1) n = readLE m' (a + BitVec.ofNat w 1) n :=
+    have hr : readLE m (a + (1 : BitVec w)) n = readLE m' (a + (1 : BitVec w)) n :=
       readLE_congr fun i hi => by
         have := h (1 + i) (by omega)
         rwa [← add_one_add_ofNat] at this
@@ -253,8 +255,8 @@ theorem writeLE_other (m : BitVec w → Byte) (a : BitVec w) (v : Nat) :
   | n + 1, x, h => by
     have hne : x ≠ a := by
       intro heq; subst heq; simp at h
-    have hlt : n ≤ (x - (a + BitVec.ofNat w 1)).toNat := by
-      have hsub : x - (a + BitVec.ofNat w 1) = (x - a) - BitVec.ofNat w 1 := by
+    have hlt : n ≤ (x - (a + (1 : BitVec w))).toNat := by
+      have hsub : x - (a + (1 : BitVec w)) = (x - a) - (1 : BitVec w) := by
         rw [BitVec.sub_sub]
       rw [hsub, BitVec.toNat_sub]
       have hpos : 0 < (x - a).toNat := by
@@ -263,14 +265,16 @@ theorem writeLE_other (m : BitVec w → Byte) (a : BitVec w) (v : Nat) :
           rw [e, BitVec.zero_add] at h2; exact h2.symm)
         exact Nat.pos_of_ne_zero fun z => this (BitVec.eq_of_toNat_eq (by simpa using z))
       have hxa := (x - a).isLt
-      have h1 : (BitVec.ofNat w 1).toNat = 1 := by
+      have h1 : (1 : BitVec w).toNat = 1 := by
+        show (BitVec.ofNat w 1).toNat = 1
         rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
       rw [h1]
       generalize 2 ^ w = N at *
       rw [show N - 1 + (x - a).toNat = (x - a).toNat - 1 + N by omega, Nat.add_mod_right,
         Nat.mod_eq_of_lt (by omega)]
       omega
-    simp [writeLE, hne, writeLE_other m (a + BitVec.ofNat w 1) (v / 256) n x hlt]
+    simp only [writeLE, hne, ite_false]
+    exact writeLE_other m (a + (1 : BitVec w)) (v / 256) n x hlt
 
 theorem mod_pow_succ_256 (v n : Nat) :
     v % 256 + 256 * (v / 256 % 256 ^ n) = v % 256 ^ (n + 1) := by
@@ -284,8 +288,8 @@ theorem readLE_writeLE_same (m : BitVec w → Byte) (a : BitVec w) (v : Nat) {n 
   | succ n ih =>
     simp only [readLE, writeLE, ite_true]
     have hc : readLE (fun x => if x = a then BitVec.ofNat 8 v
-          else writeLE m (a + BitVec.ofNat w 1) (v / 256) n x) (a + BitVec.ofNat w 1) n =
-        readLE (writeLE m (a + BitVec.ofNat w 1) (v / 256) n) (a + BitVec.ofNat w 1) n := by
+          else writeLE m (a + (1 : BitVec w)) (v / 256) n x) (a + (1 : BitVec w)) n =
+        readLE (writeLE m (a + (1 : BitVec w)) (v / 256) n) (a + (1 : BitVec w)) n := by
       apply readLE_congr
       intro k hk
       rw [add_one_add_ofNat]

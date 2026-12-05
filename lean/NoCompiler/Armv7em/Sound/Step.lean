@@ -1713,19 +1713,7 @@ theorem applyCall_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
           read32 s.mem (E.s0.reg Reg4.sp + BitVec.ofInt 32 p.1) := by
         unfold read32
         congr 1
-        have go : ∀ n (a : Addr32), (∀ j < n, s2.mem (a + BitVec.ofNat 32 j) = s.mem (a + BitVec.ofNat 32 j)) →
-            readLE s2.mem a n = readLE s.mem a n := by
-          intro n; induction n with
-          | zero => intro _ _; rfl
-          | succ m ihm =>
-            intro a hbytes
-            simp only [readLE]
-            have h0 : s2.mem a = s.mem a := by simpa using hbytes 0 (Nat.zero_lt_succ m)
-            rw [h0, ihm (a + 1#32) (fun j hj => by
-              have ha : (a + 1#32) + BitVec.ofNat 32 j = a + BitVec.ofNat 32 (j + 1) := by
-                apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
-              rw [ha]; exact hbytes (j + 1) (Nat.succ_lt_succ hj))]
-        apply go 4 (E.s0.reg Reg4.sp + BitVec.ofInt 32 p.1)
+        apply readLE_congr (n := 4)
         intro j hj
         rw [hFrameG _ (hnotW j hj), hs1_mem]
       rw [hreadEq]

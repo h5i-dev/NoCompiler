@@ -1073,52 +1073,11 @@ theorem stackOffset_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
 
 /-! ## Memory read/write roundtrip and slot preservation lemmas -/
 
-theorem readLE_writeLE_self (m : Addr32 → Byte) (a : Addr32) (v : Nat) :
-    ∀ n, n ≤ 4 → readLE (writeLE m a v n) a n = v % 256 ^ n
-  | 0, _ => by simp [readLE, Nat.mod_one]
-  | n + 1, hn => by
-    have hbyte : (writeLE m a v (n + 1) a).toNat = v % 256 := by
-      simp [writeLE]
-    have hrest : readLE (writeLE m a v (n + 1)) (a + 1#32) n =
-        readLE (writeLE m (a + 1#32) (v / 256) n) (a + 1#32) n := by
-      have go : ∀ (k : Nat) (b : Addr32), (∀ i < k, b + BitVec.ofNat 32 i ≠ a) →
-          readLE (fun x => if x = a then BitVec.ofNat 8 v else writeLE m (a + 1#32) (v / 256) n x) b k =
-          readLE (writeLE m (a + 1#32) (v / 256) n) b k := by
-        intro k
-        induction k with
-        | zero => intro _ _; rfl
-        | succ k ih =>
-          intro b hne
-          have h0 : b ≠ a := by simpa using hne 0 (Nat.zero_lt_succ k)
-          have h1 := ih (b + 1#32) fun i hi => by
-            have := hne (i + 1) (Nat.succ_lt_succ hi)
-            have heq : b + BitVec.ofNat 32 (i + 1) = (b + 1#32) + BitVec.ofNat 32 i := by bv_omega
-            rwa [heq] at this
-          simp [readLE, h0, h1]
-      apply go n (a + 1#32)
-      intro i hi heq
-      have hsub : (a + 1#32) + BitVec.ofNat 32 i - a = BitVec.ofNat 32 (1 + i) := by bv_omega
-      rw [heq] at hsub
-      have h0 : (BitVec.ofNat 32 (1 + i)).toNat = 0 := by
-        have := congrArg BitVec.toNat hsub.symm
-        simpa using this
-      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 1 + i < 2 ^ 32)] at h0
-      omega
-    unfold readLE
-    rw [hbyte, hrest, readLE_writeLE_self m (a + 1#32) (v / 256) n (by omega)]
-    rw [Nat.pow_succ']
-    have hmod : v % (256 * 256 ^ n) = v % 256 + 256 * ((v / 256) % 256 ^ n) := by
-      have h1 := Nat.mod_mul_right_div_self v 256 (256 ^ n)
-      have h2 := Nat.mod_add_div (v % (256 * 256 ^ n)) 256
-      have h3 : (v % (256 * 256 ^ n)) % 256 = v % 256 := Nat.mod_mod_of_dvd v ⟨256 ^ n, rfl⟩
-      omega
-    omega
-
 theorem read32_writeLE4 (m : Addr32 → Byte) (a : Addr32) (v : Word32) :
     read32 (writeLE m a v.toNat 4) a = v := by
   apply BitVec.eq_of_toNat_eq
   unfold read32
-  rw [readLE_writeLE_self m a v.toNat 4 (Nat.le_refl _)]
+  rw [readLE_writeLE_same m a v.toNat (n := 4) (by decide)]
   simp only [BitVec.toNat_ofNat]
   have hlt : v.toNat < 2 ^ 32 := v.isLt
   have hpow : 256 ^ 4 = 2 ^ 32 := by decide
