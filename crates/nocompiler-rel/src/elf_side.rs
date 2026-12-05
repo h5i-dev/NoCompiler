@@ -182,7 +182,9 @@ fn calls_out_a64(elf: &Elf, base: u64, words: &[u32]) -> Vec<(u64, String)> {
         let name = elf
             .symbols
             .iter()
-            .find(|s| s.value == t && s.shndx != 0 && !s.name.is_empty())
+            .find(|s| {
+                s.value == t && s.shndx != 0 && !s.name.is_empty() && !s.name.starts_with('$')
+            })
             .map(|s| s.name.clone())
             .unwrap_or_default();
         out.push((t, name));
@@ -233,7 +235,12 @@ fn side(path: &str, elf: &Elf, bytes: &[u8], r: &Range) -> Result<Side, String> 
         .collect();
     let mut labels = BTreeMap::new();
     for s in &elf.symbols {
-        if s.shndx != 0 && !s.name.is_empty() && (r.start..r.end).contains(&s.value) {
+        // not the mapping symbols ($x, $d) of AArch64 code
+        if s.shndx != 0
+            && !s.name.is_empty()
+            && !s.name.starts_with('$')
+            && (r.start..r.end).contains(&s.value)
+        {
             labels.entry(s.name.clone()).or_insert(s.value);
         }
     }
