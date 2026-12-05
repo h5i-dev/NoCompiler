@@ -71,6 +71,7 @@ import NoCompiler.Rel.WalkReuse
 import NoCompiler.Rel.WalkElf
 import NoCompiler.Rel.WalkProcess
 import NoCompiler.Rel.WalkFrame
+import NoCompiler.Rel.WalkSafe
 import NoCompiler.Rel.CallObs
 import NoCompiler.Rel.CallObsWalk
 import NoCompiler.Rel.LinkedData
