@@ -556,7 +556,7 @@ theorem Fn.run (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.instr
       p.1 < f.size → s.pc = f.pcOf p.1 →
       Inv f T ((f.sig.spec T).perm a s0) s0 (f.entryVal a.1 s0) S s p.2 F →
       f.UnitFrame T a s0 F → Exec c ((f.sig.spec T).perm a s0) D ((f.sig.spec T).Done a s0) s)
-    (InvImage.wf (fun p : Nat × Val => f.rank p.1 p.2) LexN.wf) p ?_
+    (InvImage.wf (fun p : Nat × Val => f.rank p.1 p.2) Core.rankLt_wf) p ?_
   intro p ih
   obtain ⟨k, ι⟩ := p
   intro F S s hS hk hpc hI hUF
