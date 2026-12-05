@@ -544,7 +544,7 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
         ctx,
         "\n/-- **The one-time facts about the original program.** -/\ntheorem ok :\n    CtxOk {base:#x}#64 segs {ds} seg{ds} T segTree.find {:#x}#64 where\n  \
          hfind := findOk_tree hTree\n  hcov := rfl\n  lay := lay\n  sz := sz\n  rows := rowsL\n  \
-         hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  \
+         zrows := rowsZ_zero (fun _ => rfl) rfl\n  hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  \
          h0 := by decide +kernel\n  k0 := by decide +kernel\n",
         cfg.start
     );
@@ -691,7 +691,7 @@ theorem e2e (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 
     {{l r : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l)
     (runR : Core.Run (StepE Env W' Perm.top) Live s0 r) : l.exit = r.exit ∧ l.trace = r.trace :=
   walk_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz hs0 {ind_arg}
-    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre) runL runR
+    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq (by decide) (by decide) TE callPre) runL runR
 
 /-- **Whole program: the original finishes ⇒ the candidate finishes alike.** -/
 theorem e2e_total (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64){ind_hyp}
@@ -700,7 +700,7 @@ theorem e2e_total (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}}
     {{l : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l) :
     ∃ r, Core.Run (StepE Env W' Perm.top) Live s0 r ∧ l.exit = r.exit ∧ l.trace = r.trace :=
   walk_total_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz {cand}.seg_noEc hs0 {ind_arg}
-    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre)
+    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq (by decide) (by decide) TE callPre)
     ({cand}.cand.boxT {cand}.seg_code rfl rfl rfl {ns}.ein_eq TE callPre) runL
 
 end {modname}

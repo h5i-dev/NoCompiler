@@ -80,6 +80,7 @@ theorem ok : CtxOk 0x110f4#64 segs 2 segB T (findSeg segs) 0x110fc#64 where
   lay := lay
   sz := sz
   rows := rowsL
+  zrows := rowsZ_zero (fun _ => rfl) rfl
   hk := rfl
   hc := rfl
   hD := by decide

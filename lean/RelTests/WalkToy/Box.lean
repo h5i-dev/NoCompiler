@@ -59,7 +59,6 @@ structure Cand (codeR : Code) (VR : Word → Reg → Bool) (σR : Typed.Sig) (ob
     (∀ sL sR, NoCompiler.Rel.Run segB.code DB s sL → NoCompiler.Rel.Run codeR DB (s.setPc eB) sR →
       obs.Eq s sL sR)
   out10 : (10 : Reg) ∈ obs.outs
-  zone0 : obs.zone = 0
 
 theorem Cand.raOut (C : Cand codeR VR σR obs) {tL tR : State} (ag : Agree E tL tR)
     (heL : Entry DB eB tL) :
@@ -78,7 +77,8 @@ theorem Cand.call (C : Cand codeR VR σR obs) (TE : Typed.TokEnv) (a : Typed.Val
     (hpL : Typed.sig_sum.Pre TE a.1 a.2 tL)
     (bL : NoCompiler.Rel.Run segB.code DB tL mL) (bR : NoCompiler.Rel.Run codeR DB tR mR) :
     mL.exit = mR.exit ∧ mL.trace = mR.trace ∧
-      (mL.exit = none → Agree Eret mL mR ∧ mL.pc = tL.reg Reg.ra ∧ Preserved tL mL) := by
+      (mL.exit = none → AgreeZ Eret ⟨tL.reg 2 - BitVec.ofNat 64 obs.zone, obs.zone⟩ mL mR ∧
+        mL.pc = tL.reg Reg.ra ∧ Preserved tL mL) := by
   have pcR : tR.pc = eB := ag.pc ▸ heL.pc
   have agR : Agree (VR tR.pc) tR tL := by rw [pcR, C.VR0]; exact Agree.symm ag
   obtain ⟨mR', bR', agm⟩ := run_transport C.certR C.outsideR bR agR (C.raOut ag heL)
@@ -96,9 +96,10 @@ theorem Cand.call (C : Cand codeR VR σR obs) (TE : Typed.TokEnv) (a : Typed.Val
     rcases doneR mR' bR'' with h | ⟨hx, _⟩
     · exact h
     · exact absurd (hex ▸ ex) hx
-  have mem0 : ∀ x, mL.mem x = mR'.mem x := fun x => hmem x (by
-    rw [C.zone0]; simp [Spec.stackRegion, Region.mem])
-  refine ⟨⟨hpc.trans agm'.pc, funext fun x => (mem0 x).trans (congrFun agm'.mem x),
+  have memZ : ∀ x, ¬ (Region.mk (tL.reg 2 - BitVec.ofNat 64 obs.zone) obs.zone).mem x →
+      mL.mem x = mR.mem x := fun x hx =>
+    (hmem x (by simpa [Spec.stackRegion] using hx)).trans (congrFun agm'.mem x)
+  refine ⟨⟨hpc.trans agm'.pc, memZ,
     htr.trans agm'.trace, hex.trans agm'.exit, fun r hr => ?_⟩, hra, presL⟩
   by_cases r10 : r = 10
   · subst r10; exact (hregs 10 C.out10).trans (agm'.reg 10 (by decide))
@@ -126,17 +127,21 @@ theorem Cand.total (C : Cand codeR VR σR obs) (TE : Typed.TokEnv) (a : Typed.Va
     the one-time `callPre` of that program `Wc`. -/
 theorem Cand.box (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
     (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)
-    (hr : T'.Eret = Eret) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
+    (hr : T'.Eret = Eret) (hz : obs.zone ≤ T'.Zret) (hz' : T'.Zret < 2 ^ 64) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
     (callPre : ∀ uE, CallIn Env Wc s0 uE → uE.pc = eB → Typed.G TE uE) :
     ∀ uE t m mR, CallIn Env Wc s0 uE → uE.pc = T'.e → uE.exit = none →
       Agree T'.Ein uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       NoCompiler.Rel.Run sB.code T'.D uE m → NoCompiler.Rel.Run s'.code T'.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
-        (m.exit = none → Agree T'.Eret m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m) := by
+        (m.exit = none → AgreeZ T'.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T'.Zret, T'.Zret⟩ m mR ∧
+          m.pc = uE.reg Reg.ra ∧ Preserved uE m) := by
   rw [hD, he, hi, hr, hB, hcode]
   intro uE t m mR cE pE xE agE raD raA bL bR
   obtain ⟨sp, a, hp⟩ := callPre uE cE pE
-  exact C.call TE a agE ⟨pE, xE, raD, raA, sp⟩ hp bL bR
+  obtain ⟨ex, tr, ret⟩ := C.call TE a agE ⟨pE, xE, raD, raA, sp⟩ hp bL bR
+  refine ⟨ex, tr, fun hx => ?_⟩
+  obtain ⟨ag, pc, pres⟩ := ret hx
+  exact ⟨ag.widen (below_widen hz hz' _), pc, pres⟩
 
 theorem Cand.boxT (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
     (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)

@@ -59,6 +59,5 @@ theorem cand : Cand RelEndptr.codeR VR RelEndptr.fnR.sig RelEndptr.cert.obs wher
   entries_in := by decide +kernel
   teq := fun TE s a h1 h2 h3 => RelEndptr.total_equiv_left TE s a h1 h2 h3
   out10 := by decide
-  zone0 := rfl
 
 end RelTests.WalkToy.CandEndptr
