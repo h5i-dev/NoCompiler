@@ -8,6 +8,8 @@ on:
   # Any base branch, so a feature branch proposed against anything is checked.
   pull_request:
   workflow_dispatch:
+  push: # TEMPORARY: measure the Lean cache; removed before the pull request
+    branches: [ci/lean-build-cache]
 
 env:
   CARGO_TERM_COLOR: always
