@@ -31,10 +31,17 @@ inductive Tm where
   | uf (k : Nat) (a b c : Tm)
   /-- `1` if the condition holds, else `0`. -/
   | b2w (c : Tm)
+  /-- Entry `i` of the constant table `T` (`0` past its end): a load from a region whose
+      contents a `tbl` fact on the path fixes (`Rel/Table.lean`). -/
+  | tab (T : List Word) (i : Tm)
   -- conditions
   | blit (b : Bool)
   | br (op : BrOp) (a b : Tm)
   | bnot (c : Tm)
+  /-- The constant-table fact: for every `j < T.length`, the load `op` from memory `m` at
+      `a + stride * j`, masked by `mask`, is `T[j]` (a region's contents, e.g. established by
+      the comparisons a run-time check made; `mask` selects the bits it compared). -/
+  | tbl (T : List Word) (op : LdOp) (stride : Nat) (mask : Word) (m a : Tm)
   /-- `a` if the condition holds, else `b` (any sort). -/
   | ite (c a b : Tm)
   -- memories
@@ -81,9 +88,13 @@ def eval (ρ : Env) : Tm → V
   | ld op m a => .w (loadVal op (eval ρ m).M (eval ρ a).W)
   | uf k a b c => .w (ρ.u k (eval ρ a).W (eval ρ b).W (eval ρ c).W)
   | b2w c => .w (bool64 (eval ρ c).B)
+  | tab T i => .w (T.getD (eval ρ i).W.toNat 0)
   | blit b => .b b
   | br op a b => .b (evalBr op (eval ρ a).W (eval ρ b).W)
   | bnot c => .b (!(eval ρ c).B)
+  | tbl T op stride mask m a => .b ((List.range T.length).all fun j =>
+      (loadVal op (eval ρ m).M ((eval ρ a).W + BitVec.ofNat 64 (stride * j)) &&& mask) ==
+        T.getD j 0)
   | ite c a b => if (eval ρ c).B then eval ρ a else eval ρ b
   | mvar j => .m (ρ.m j)
   | st w m a v => .m (writeLE (eval ρ m).M (eval ρ a).W (eval ρ v).W.toNat w)
@@ -97,10 +108,10 @@ def M (ρ : Env) (t : Tm) : Mem := (t.eval ρ).M
 
 /-- Syntactic sorts. -/
 def isW : Tm → Bool
-  | var _ | hv _ _ | lit _ | rop .. | rwop .. | uop .. | sh .. | shw .. | ld .. | uf .. | b2w _ => true
+  | var _ | hv _ _ | lit _ | rop .. | rwop .. | uop .. | sh .. | shw .. | ld .. | uf .. | b2w _ | tab .. => true
   | _ => false
 def isB : Tm → Bool
-  | blit _ | br .. | bnot _ => true
+  | blit _ | br .. | bnot _ | tbl .. => true
   | _ => false
 def isM : Tm → Bool
   | mvar _ | st .. => true
@@ -122,6 +133,7 @@ def tag : Tm → Nat
   | var _ => 0 | hv .. => 1 | lit _ => 2 | rop .. => 3 | rwop .. => 4 | uop .. => 5
   | sh .. => 6 | shw .. => 7 | ld .. => 8 | b2w _ => 9 | blit _ => 10 | br .. => 11
   | bnot _ => 12 | mvar _ => 13 | st .. => 14 | ite .. => 15 | uf .. => 16
+  | tab .. => 17 | tbl .. => 18
 
 
 def cmp : Tm → Tm → Ordering
@@ -136,6 +148,12 @@ def cmp : Tm → Tm → Ordering
   | ld o m a, ld o' m' a' => (compare (LdOp.ctorIdx o) (LdOp.ctorIdx o')).then ((cmp a a').then (cmp m m'))
   | uf k a b c, uf k' a' b' c' => (compare k k').then ((cmp a a').then ((cmp b b').then (cmp c c')))
   | b2w c, b2w c' => cmp c c'
+  | tab T i, tab T' i' => (compare T.length T'.length).then
+      ((compare (T.map BitVec.toNat) (T'.map BitVec.toNat)).then (cmp i i'))
+  | tbl T o k x m a, tbl T' o' k' x' m' a' => (compare T.length T'.length).then
+      ((compare (T.map BitVec.toNat) (T'.map BitVec.toNat)).then
+        ((compare (LdOp.ctorIdx o) (LdOp.ctorIdx o')).then ((compare k k').then
+          ((compare x.toNat x'.toNat).then ((cmp a a').then (cmp m m'))))))
   | blit b, blit b' => compare b b'
   | br o a b, br o' a' b' => (compare (BrOp.ctorIdx o) (BrOp.ctorIdx o')).then ((cmp a a').then (cmp b b'))
   | bnot c, bnot c' => cmp c c'

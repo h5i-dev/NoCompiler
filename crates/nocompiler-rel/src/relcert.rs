@@ -134,6 +134,12 @@ pub enum T {
     Bnot(Box<T>),
     Ite(Box<T>, Box<T>, Box<T>),
     St(u64, Box<T>, Box<T>, Box<T>),
+    /// `tab T i`: entry `i` of the constant table `T`.
+    Tab(Vec<u64>, Box<T>),
+    /// `tbl T op stride mask m a`: the loads at `a + stride*j` of `m`, masked, are `T`.
+    Tbl(Vec<u64>, String, u64, u64, Box<T>, Box<T>),
+    /// A list of constants (only as the table argument of `tab`/`tbl` while parsing).
+    Words(Vec<u64>),
 }
 
 fn b(t: T) -> Box<T> {
@@ -356,6 +362,14 @@ fn wrap64(i: i128) -> u64 {
     i.rem_euclid(M64) as u64
 }
 
+/// A Lean list of words.
+fn words(v: &LVal) -> Result<Vec<u64>, String> {
+    match v {
+        LVal::List(xs) => xs.iter().map(|x| Ok(wrap64(x.int()?))).collect(),
+        v => Err(format!("a list of words expected, got {v:?}")),
+    }
+}
+
 /// A parsed Lean term as a tree.
 fn tm_raw(v: &LVal) -> Result<T, String> {
     let LVal::Tm(name, a) = v else {
@@ -381,6 +395,15 @@ fn tm_raw(v: &LVal) -> Result<T, String> {
         "bnot" => T::Bnot(sub(0)?),
         "ite" => T::Ite(sub(0)?, sub(1)?, sub(2)?),
         "st" => T::St(arg(0)?.int()? as u64, sub(1)?, sub(2)?, sub(3)?),
+        "tab" => T::Tab(words(arg(0)?)?, sub(1)?),
+        "tbl" => T::Tbl(
+            words(arg(0)?)?,
+            n(1)?,
+            arg(2)?.int()? as u64,
+            wrap64(arg(3)?.int()?),
+            sub(4)?,
+            sub(5)?,
+        ),
         _ => return Err(format!("unknown term constructor {name}")),
     })
 }
@@ -399,6 +422,8 @@ fn tidy(t: T) -> T {
         T::Bnot(c) => T::Bnot(b(tidy(*c))),
         T::Ite(c, x, y) => T::Ite(b(tidy(*c)), b(tidy(*x)), b(tidy(*y))),
         T::St(w, m, a, v) => T::St(w, b(tidy(*m)), b(tidy(*a)), b(tidy(*v))),
+        T::Tab(ws, i) => T::Tab(ws, b(tidy(*i))),
+        T::Tbl(ws, o, k, x, m, a) => T::Tbl(ws, o, k, x, b(tidy(*m)), b(tidy(*a))),
         t => t,
     };
     match t {
@@ -485,6 +510,11 @@ fn neg_small(t: &T) -> Option<u64> {
     }
 }
 
+fn words_text(ws: &[u64]) -> String {
+    let xs: Vec<String> = ws.iter().map(|w| format!("0x{w:x}")).collect();
+    format!("[{}]", xs.join(", "))
+}
+
 pub fn text(t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
     let wrap = |s: String, p: u32| if p < prec { format!("({s})") } else { s };
     let tx = |u: &T, p: u32| text(u, names, p);
@@ -537,6 +567,14 @@ pub fn text(t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
         T::Sh(op, x, n) | T::Shw(op, x, n) => format!("{op}({}, {n})", tx(x, 0)),
         T::Ld(op, m, a) => format!("{op}({}, {})", tx(m, 0), tx(a, 0)),
         T::St(w, m, a, v) => format!("st{w}({}, {}, {})", tx(m, 0), tx(a, 0), tx(v, 0)),
+        T::Tab(ws, i) => format!("tab({}, {})", words_text(ws), tx(i, 0)),
+        T::Tbl(ws, o, k, x, m, a) => format!(
+            "tbl({}, {o}, {k}, 0x{x:x}, {}, {})",
+            words_text(ws),
+            tx(m, 0),
+            tx(a, 0)
+        ),
+        T::Words(ws) => words_text(ws),
         T::B2w(c) => format!("b2w({})", tx(c, 0)),
         T::Br(op, x, y) => {
             let p = prec_of("cmp");
@@ -630,7 +668,7 @@ fn expr_tokens(s: &str) -> Result<Vec<String>, String> {
             i = j;
             continue;
         }
-        if "-+*&|^~!(),".contains(c[i]) {
+        if "-+*&|^~!(),[]".contains(c[i]) {
             out.push(c[i].to_string());
             i += 1;
             continue;
@@ -789,6 +827,18 @@ impl<'a> ExprParser<'a> {
             self.take(Some(")"))?;
             return Ok(e);
         }
+        if t == "[" {
+            let mut ws = Vec::new();
+            while self.peek() != Some("]") {
+                let w = self.take(None)?;
+                ws.push((num(&w)? % (M64 as u128)) as u64);
+                if self.peek() == Some(",") {
+                    self.take(Some(","))?;
+                }
+            }
+            self.take(Some("]"))?;
+            return Ok(T::Words(ws));
+        }
         if is_num(&t) {
             let mut v = (num(&t)? % (M64 as u128)) as u64;
             if self.peek() == Some("**") {
@@ -812,6 +862,28 @@ impl<'a> ExprParser<'a> {
         }
         if t == "true" || t == "false" {
             return Ok(T::Blit(t == "true"));
+        }
+        if t == "tbl" && self.peek() == Some("(") {
+            // tbl([w, ...], op, stride, mask, M, a)
+            self.take(Some("("))?;
+            let T::Words(ws) = self.atom()? else {
+                return Err("tbl: a table [w, ...] expected".into());
+            };
+            self.take(Some(","))?;
+            let op = self.take(None)?;
+            if !LDOPS.contains(&op.as_str()) {
+                return Err(format!("tbl: unknown load {op}"));
+            }
+            self.take(Some(","))?;
+            let k = num(&self.take(None)?)? as u64;
+            self.take(Some(","))?;
+            let x = (num(&self.take(None)?)? % (M64 as u128)) as u64;
+            self.take(Some(","))?;
+            let m = self.orx()?;
+            self.take(Some(","))?;
+            let a = self.orx()?;
+            self.take(Some(")"))?;
+            return Ok(T::Tbl(ws, op, k, x, b(m), b(a)));
         }
         if self.peek() == Some("(") {
             self.take(Some("("))?;
@@ -881,6 +953,10 @@ fn call(f: &str, a: Vec<T>) -> Result<T, String> {
     match f {
         "b2w" => Ok(T::B2w(b(arg(0)?))),
         "ite" => Ok(T::Ite(b(arg(0)?), b(arg(1)?), b(arg(2)?))),
+        "tab" => match (arg(0)?, arg(1)?) {
+            (T::Words(ws), i) => Ok(T::Tab(ws, b(i))),
+            _ => Err("tab: a table [w, ...] expected".into()),
+        },
         _ => Err(format!("unknown function {f}")),
     }
 }
@@ -892,6 +968,11 @@ pub fn parse_expr(s: &str, names: &BTreeMap<String, u64>) -> Result<T, String> {
         names,
     }
     .parse()
+}
+
+fn words_lean(ws: &[u64]) -> String {
+    let xs: Vec<String> = ws.iter().map(|w| format!("0x{w:x}#64")).collect();
+    format!("[{}]", xs.join(", "))
 }
 
 /// A tree as a Lean `Tm` term.
@@ -914,6 +995,14 @@ pub fn lean(t: &T) -> String {
         T::B2w(c) => format!("(.b2w {})", lean(c)),
         T::Bnot(c) => format!("(.bnot {})", lean(c)),
         T::Ite(c, x, y) => format!("(.ite {} {} {})", lean(c), lean(x), lean(y)),
+        T::Tab(ws, i) => format!("(.tab {} {})", words_lean(ws), lean(i)),
+        T::Tbl(ws, o, k, x, m, a) => format!(
+            "(.tbl {} .{o} {k} 0x{x:x}#64 {} {})",
+            words_lean(ws),
+            lean(m),
+            lean(a)
+        ),
+        T::Words(ws) => words_lean(ws),
     }
 }
 
@@ -1549,6 +1638,24 @@ mod tests {
         assert_eq!(parse_expr("2**64", &names).unwrap(), T::Lit(0));
         assert!(parse_expr("a0 $ a1", &names).is_err());
         assert!(parse_expr("foo + 1", &names).is_err());
+    }
+
+    #[test]
+    fn tables_round_trip() {
+        let names = BTreeMap::new();
+        for s in [
+            "tab([0x0, 0x77073096, 0xee0e612c], a1 & 3)",
+            "tbl([0x0, 0x77073096], lwu, 8, 0xffffffff, M1, a0)",
+        ] {
+            let t = parse_expr(s, &names).unwrap();
+            let back = text(&tidy(t.clone()), &BTreeMap::new(), 0);
+            assert_eq!(parse_expr(&back, &names).unwrap(), t, "{s} -> {back}");
+            // and through the Lean form
+            let l = lean(&t);
+            let v = LeanParser::new(&l).value().unwrap();
+            assert_eq!(tm_of_lean(&v).unwrap(), t, "{l}");
+        }
+        assert!(parse_expr("tbl([1], foo, 8, 1, M1, a0)", &names).is_err());
     }
 
     #[test]

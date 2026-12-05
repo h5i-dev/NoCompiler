@@ -524,6 +524,8 @@ def tmLean : Tm → String
   | .mvar j => s!"(.mvar {j})"
   | .st w m a v => s!"(.st {w} {tmLean m} {tmLean a} {tmLean v})"
   | .uf k a b c => s!"(.uf {k} {tmLean a} {tmLean b} {tmLean c})"
+  | .tab T i => s!"(.tab [{", ".intercalate (T.map hexW)}] {tmLean i})"
+  | .tbl T op k msk m a => s!"(.tbl [{", ".intercalate (T.map hexW)}] {reprStr op} {k} {hexW msk} {tmLean m} {tmLean a})"
 
 def listLean {α : Type} (f : α → String) (xs : List α) : String :=
   "[" ++ ", ".intercalate (xs.map f) ++ "]"

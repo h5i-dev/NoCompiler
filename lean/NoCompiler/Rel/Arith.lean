@@ -1,4 +1,5 @@
 import NoCompiler.Rel.SoundExplore
+import NoCompiler.Rel.Table
 import NoCompiler.Typed.Search
 
 /-
@@ -299,7 +300,7 @@ theorem hypSets_sub (R : Path) : ∀ R' ∈ hypSets R, ∀ q ∈ R', q ∈ R := 
     · exact hq
 
 /-- Arithmetic decision: the syntactic lookup first, then refutation. -/
-def decArithWith (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option Bool :=
+def decArithBase (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option Bool :=
   match Path.lookup P c with
   | some b => some b
   | none =>
@@ -314,6 +315,10 @@ def decArithWith (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option
     if Rs.any (fun R => ref ((l.1, !l.2) :: R)) then some true
     else if Rs.any (fun R => ref ((l.1, l.2) :: R)) then some false
     else none
+
+/-- `decArithBase`, and constant-table facts proved entry by entry (`Rel/Table.lean`). -/
+def decArithWith (ref : List (Tm × Bool) → Bool) : Path → Tm → Option Bool :=
+  decT (decArithBase ref)
 
 def decArith : Path → Tm → Option Bool := decArithWith refutes
 
@@ -847,10 +852,10 @@ theorem decLin_sound : DecSound decLin := by
       · cases h
   · cases h
 
-theorem decArithWith_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
-    DecSound (decArithWith ref) := by
+theorem decArithBase_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
+    DecSound (decArithBase ref) := by
   intro ρ P c b h hP
-  unfold decArithWith at h
+  unfold decArithBase at h
   cases hlk : Path.lookup P c with
   | some bb => rw [hlk] at h; exact lookup_sound ρ P c b (hlk.trans h) hP
   | none =>
@@ -885,6 +890,11 @@ theorem decArithWith_sound {ref : List (Tm × Bool) → Bool} (href : RefSound r
           · simp only; revert hl hc; cases c.B ρ <;> cases (litOf c).1.B ρ <;> cases (litOf c).2 <;> simp
           · exact hR R' hR' q hq
         · cases h
+
+
+theorem decArithWith_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
+    DecSound (decArithWith ref) :=
+  decT_sound (decArithBase_sound href)
 
 theorem decArith_sound : DecSound decArith := decArithWith_sound refutes_sound'
 

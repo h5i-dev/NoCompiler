@@ -383,6 +383,7 @@ def nf : Tm → Tm
   | .br op a b => nfBr op a b
   | .bnot c => nfNot c
   | .ite c a b => nfIte c a b
+  | .tab T (.lit x) => .lit (T.getD x.toNat 0)
   | t => t
 
 /-- Normalise everywhere, bottom-up. -/
@@ -399,6 +400,8 @@ def norm : Tm → Tm
   | .ite c a b => nf (.ite (norm c) (norm a) (norm b))
   | .st w m a v => .st w (norm m) (norm a) (norm v)
   | .uf k a b c => .uf k (norm a) (norm b) (norm c)
+  | .tab T i => nf (.tab T (norm i))
+  | .tbl T op k msk m a => .tbl T op k msk (norm m) (norm a)
   | t => t
 
 end NoCompiler.Rel

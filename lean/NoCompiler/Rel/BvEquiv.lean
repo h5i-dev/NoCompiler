@@ -283,6 +283,9 @@ def ev (ρ : Env) : Tm → V
   | .mvar j => .m (ρ.m j)
   | .st w m a v => .m (writeLE (ev ρ m).M (ev ρ a).W (ev ρ v).W.toNat w)
   | .uf k a b c => .w (ρ.u k (ev ρ a).W (ev ρ b).W (ev ρ c).W)
+  | .tab T i => .w (T.getD (ev ρ i).W.toNat 0)
+  | .tbl T op k msk m a => .b ((List.range T.length).all fun j =>
+      (loadVal op (ev ρ m).M ((ev ρ a).W + BitVec.ofNat 64 (k * j)) &&& msk) == T.getD j 0)
 
 theorem eval_ev (ρ : Env) (t : Tm) : t.eval ρ = ev ρ t := by
   induction t with
@@ -322,9 +325,12 @@ noncomputable def evp (ρ : Env) (t : Tm) : Val3 :=
     (ld := fun op _ _ m a => (loadVal op m.2.2 a.1, false, fun _ => 0))
     (uf := fun k _ _ _ a b c => (ρ.u k a.1 b.1 c.1, false, fun _ => 0))
     (b2w := fun _ c => (bool64 c.2.1, false, fun _ => 0))
+    (tab := fun T _ i => (T.getD i.1.toNat 0, false, fun _ => 0))
     (blit := fun b => (0, b, fun _ => 0))
     (br := fun op _ _ a b => (0, evalBr op a.1 b.1, fun _ => 0))
     (bnot := fun _ c => (0, !c.2.1, fun _ => 0))
+    (tbl := fun T op k msk _ _ m a => (0, (List.range T.length).all (fun j =>
+      (loadVal op m.2.2 (a.1 + BitVec.ofNat 64 (k * j)) &&& msk) == T.getD j 0), fun _ => 0))
     (ite := fun _ _ _ c a b => (bif c.2.1 then a.1 else b.1, bif c.2.1 then a.2.1 else b.2.1,
       bif c.2.1 then a.2.2 else b.2.2))
     (mvar := fun j => (0, false, ρ.m j))
@@ -361,6 +367,12 @@ theorem evp_st (w : Nat) (m a v : Tm) :
     evp ρ (.st w m a v) = (0, false, writeLE (evp ρ m).2.2 (evp ρ a).1 (evp ρ v).1.toNat w) := rfl
 theorem evp_uf (k : Nat) (a b c : Tm) :
     evp ρ (.uf k a b c) = (ρ.u k (evp ρ a).1 (evp ρ b).1 (evp ρ c).1, false, fun _ => 0) := rfl
+theorem evp_tab (T : List Word) (i : Tm) :
+    evp ρ (.tab T i) = (T.getD (evp ρ i).1.toNat 0, false, fun _ => 0) := rfl
+theorem evp_tbl (T : List Word) (op : LdOp) (k : Nat) (msk : Word) (m a : Tm) :
+    evp ρ (.tbl T op k msk m a) = (0, (List.range T.length).all (fun j =>
+      (loadVal op (evp ρ m).2.2 ((evp ρ a).1 + BitVec.ofNat 64 (k * j)) &&& msk) == T.getD j 0),
+      fun _ => 0) := rfl
 end
 
 theorem evp_spec (ρ : Env) (t : Tm) :
@@ -374,7 +386,7 @@ theorem evp_spec (ρ : Env) (t : Tm) :
     · simpa using iha
   | _ =>
     simp only [Tm.eval, evp_var, evp_hv, evp_lit, evp_rop, evp_rwop, evp_uop, evp_sh, evp_shw, evp_ld,
-      evp_b2w, evp_blit, evp_br, evp_bnot, evp_mvar, evp_st, evp_uf] at *
+      evp_b2w, evp_blit, evp_br, evp_bnot, evp_mvar, evp_st, evp_uf, evp_tab, evp_tbl] at *
     simp_all [V.W, V.B, V.M]
 
 theorem W_evp (ρ : Env) (t : Tm) : t.W ρ = (evp ρ t).1 := (evp_spec ρ t).1

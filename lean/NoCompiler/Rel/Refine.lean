@@ -125,6 +125,8 @@ def toGhost (gb : Nat) (vars : List Nat) : Tm → Tm
   | .bnot c => .bnot (toGhost gb vars c)
   | .ite c a b => .ite (toGhost gb vars c) (toGhost gb vars a) (toGhost gb vars b)
   | .st w m a v => .st w (toGhost gb vars m) (toGhost gb vars a) (toGhost gb vars v)
+  | .tab T i => .tab T (toGhost gb vars i)
+  | .tbl T op k msk m a => .tbl T op k msk (toGhost gb vars m) (toGhost gb vars a)
   | t => t
 
 def ghostCarry (gb : Nat) (vars : List Nat) : List (Nat × Tm) :=
@@ -137,6 +139,8 @@ def varsOf : Tm → List Nat
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => varsOf a ++ varsOf b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => varsOf a
   | .ite c a b | .st _ c a b => varsOf c ++ varsOf a ++ varsOf b
+  | .tab _ i => varsOf i
+  | .tbl _ _ _ _ m a => varsOf m ++ varsOf a
   | _ => []
 
 /-! ## Building the nodes -/

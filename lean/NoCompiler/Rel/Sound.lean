@@ -26,7 +26,7 @@ theorem M_of_not_stores (ρ : Env) (x : Word) : ∀ T : Tm,
     exact M_of_not_stores ρ x m h.2
   | .var _, _ | .hv .., _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ | .uf .., _ => by
+  | .ite .., _ | .uf .., _ | .tab .., _ | .tbl .., _ => by
     simp [base]
 
 theorem byteAt_W (ρ : Env) (M a : Tm) (i : Nat) :
@@ -402,7 +402,11 @@ theorem resolveP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
       · exact nf_eval ..
   | .var _, _ | .hv .., _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ | .uf .., _ => by unfold resolveP; exact nf_eval ..
+  | .ite .., _ | .uf .., _ | .tab .., _ | .tbl .., _ => by
+    unfold resolveP
+    split
+    · next t ht => exact tblLd_sound hdec hP ht
+    · exact nf_eval ..
 
 theorem and_keep (x c : Word) (h : x &&& ~~~c = 0) : x &&& c = x := by
   apply BitVec.eq_of_getLsbD_eq
@@ -453,7 +457,7 @@ theorem simpP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P 
   | rop op a b ia ib =>
     cases op with
     | and =>
-      simp only [simpP]; rw [andP_eval hdec hP]
+      simp only [simpP]; rw [andP_eval hdec hP, maskAnd_W hdec hP]
       simp only [Tm.eval, evalR, Tm.eval_W]; rw [Tm.W, ia, Tm.W, ib]; rfl
     | _ => simp only [simpP, Tm.eval, Tm.eval_W]; rw [Tm.W, ia, Tm.W, ib]; rfl
   | ite c a b ic ia ib =>

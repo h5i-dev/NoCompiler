@@ -198,6 +198,9 @@ partial def hashTm : Tm → UInt64
   | .ite c a b => mixHash 14 (mixHash (hashTm c) (mixHash (hashTm a) (hashTm b)))
   | .mvar j => mixHash 15 (hash j)
   | .st w m a v => mixHash (mixHash 16 (hash w)) (mixHash (hashTm m) (mixHash (hashTm a) (hashTm v)))
+  | .tab T i => mixHash (mixHash 18 (hash (T.map BitVec.toNat))) (hashTm i)
+  | .tbl T op k msk m a => mixHash (mixHash 19 (hash (T.map BitVec.toNat)))
+      (mixHash (mixHash (hash (reprStr op)) (hash k)) (mixHash (hashTm m) (hashTm a)))
   | .uf k a b c => mixHash (mixHash 17 (hash k)) (mixHash (hashTm a) (mixHash (hashTm b) (hashTm c)))
 
 instance : Hashable Tm := ⟨hashTm⟩

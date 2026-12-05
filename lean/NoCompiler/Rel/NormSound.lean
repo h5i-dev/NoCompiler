@@ -808,7 +808,7 @@ theorem resolve_eval (ρ : Env) (op : LdOp) : ∀ (m a : Tm),
     · rfl
   | .var _, _ | .hv _ _, _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
-  | .ite .., _ | .uf .., _ => by
+  | .ite .., _ | .uf .., _ | .tab .., _ | .tbl .., _ => by
     unfold resolve; rfl
 
 theorem nf_eval (ρ : Env) (t : Tm) : (nf t).eval ρ = t.eval ρ := by
@@ -823,6 +823,7 @@ theorem nf_eval (ρ : Env) (t : Tm) : (nf t).eval ρ = t.eval ρ := by
   · exact nfBr_eval ..
   · rw [nfNot_eval]; rfl
   · exact nfIte_eval ..
+  · rfl
   · rfl
 
 theorem norm_eval (ρ : Env) (t : Tm) : (norm t).eval ρ = t.eval ρ := by

@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Exec
+import NoCompiler.Rel.Table
 import NoCompiler.Typed.Lin
 
 /-
@@ -114,7 +115,8 @@ def uniOk (side : Bool) : Tm → Bool
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => uniOk side a && uniOk side b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => uniOk side a
   | .st _ m a v | .ite m a v => uniOk side m && uniOk side a && uniOk side v
-  | .uf .. => false
+  | .uf .. | .tbl .. => false
+  | .tab _ i => uniOk side i
 
 /-- Write a side's registers at the cut (`hv`) as the cut state's terms for them. -/
 def substHv (σL σR : Side) : Tm → Tm
@@ -135,6 +137,8 @@ def substHv (σL σR : Side) : Tm → Tm
   | .ite c a b => .ite (substHv σL σR c) (substHv σL σR a) (substHv σL σR b)
   | .st w m a v => .st w (substHv σL σR m) (substHv σL σR a) (substHv σL σR v)
   | .uf k a b c => .uf k (substHv σL σR a) (substHv σL σR b) (substHv σL σR c)
+  | .tab T i => .tab T (substHv σL σR i)
+  | .tbl T op k msk m a => .tbl T op k msk (substHv σL σR m) (substHv σL σR a)
   | t => t
 
 /-- Replace the cut's variables and the selected memory variables. -/
@@ -156,6 +160,8 @@ def substUsing (θ μ : Nat → Option Tm) : Tm → Tm
   | .ite c a b => .ite (substUsing θ μ c) (substUsing θ μ a) (substUsing θ μ b)
   | .st w m a v => .st w (substUsing θ μ m) (substUsing θ μ a) (substUsing θ μ v)
   | .uf k a b c => .uf k (substUsing θ μ a) (substUsing θ μ b) (substUsing θ μ c)
+  | .tab T i => .tab T (substUsing θ μ i)
+  | .tbl T op k msk m a => .tbl T op k msk (substUsing θ μ m) (substUsing θ μ a)
 
 def subst (θ : Nat → Option Tm) (mv : Nat) (Mt : Tm) : Tm → Tm :=
   substUsing θ (fun j => if j = mv then some Mt else none)
@@ -166,6 +172,8 @@ def noHv : Tm → Bool
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => noHv a && noHv b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => noHv a
   | .st _ m a v | .ite m a v | .uf _ m a v => noHv m && noHv a && noHv v
+  | .tab _ i => noHv i
+  | .tbl _ _ _ _ m a => noHv m && noHv a
   | _ => true
 
 /-- Conditions under which the `ow` bytes at `a` and the `w` bytes at `b` are disjoint: one range
@@ -202,6 +210,8 @@ def leaves : Tm → List Tm
   | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => leaves a ++ leaves b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => leaves a
   | .ite c a b | .st _ c a b => leaves c ++ leaves a ++ leaves b
+  | .tab _ i => leaves i
+  | .tbl _ _ _ _ m a => leaves m ++ leaves a
   | _ => []
 
 /-- A conditional literal (a disjunction, once encoded). -/
@@ -250,7 +260,11 @@ def resolveP (dec : Path → Tm → Option Bool) (P : Path) (op : LdOp) : Tm →
       if w ≤ k.toNat ∧ k.toNat + op.width ≤ 2 ^ 64 then resolveP dec P op m a
       else nf (.ld op (.st w m b v) a)
     | none => if disjP dec P a op.width b w then resolveP dec P op m a else nf (.ld op (.st w m b v) a)
-  | m, a => nf (.ld op m a)
+  | m, a =>
+    -- a load from a region a table fact on the path fixes: the table's entry
+    match tblLd dec P op m a with
+    | some t => t
+    | none => nf (.ld op m a)
 
 /-- `a & b`, dropped to `a` when the path shows `a` has no bit outside the constant `b` (a mask
     that keeps what is there, e.g. rounding an aligned pointer down). -/
@@ -277,7 +291,10 @@ def simpP (dec : Path → Tm → Option Bool) (P : Path) : Tm → Tm
     | none => .ite c' (simpP dec P a) (simpP dec P b)
   | .rop op a b =>
     match op with
-    | .and => andP dec P (simpP dec P a) (simpP dec P b)
+    | .and =>
+      -- under a constant mask, the loads a table fact fixes are the table's entries
+      let p := maskAnd dec P (simpP dec P a) (simpP dec P b)
+      andP dec P p.1 p.2
     | op => .rop op (simpP dec P a) (simpP dec P b)
   | .rwop op a b => .rwop op (simpP dec P a) (simpP dec P b)
   | .uop op a => .uop op (simpP dec P a)
