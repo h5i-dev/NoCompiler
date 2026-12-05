@@ -1,5 +1,6 @@
 import NoCompiler.Shared.Access
 import NoCompiler.Shared.BV
+import NoCompiler.Shared.Flags
 import NoCompiler.Armv7em.Check
 import NoCompiler.Armv7em.ImageStep
 
@@ -132,6 +133,18 @@ def FlagsHold (fl : Flags32) (s : State) (ι : Val) : Prop :=
     let r := if fl.sub then addWithCarry va (~~~vb) true else addWithCarry va vb false
     s.flagN = r.1.msb ∧ s.flagZ = (r.1 == 0#32) ∧ s.flagC = r.2.1 ∧ s.flagV = r.2.2
 
+/-- ARMv7E-M's `addWithCarry` has `AddWithCarry`'s result and carry (`Shared.awc` at 32 bits). -/
+theorem addWithCarry_res (x y : Word32) (c : Bool) :
+    (addWithCarry x y c).1 = (Shared.awc 32 x y c).1 := by
+  apply BitVec.eq_of_toNat_eq
+  rw [Shared.awc_toNat]
+  cases c <;> simp [addWithCarry]
+
+theorem addWithCarry_c (x y : Word32) (c : Bool) :
+    (addWithCarry x y c).2.1 = (Shared.awc 32 x y c).2.c := by
+  rw [Shared.awc_c]
+  cases c <;> simp [addWithCarry]
+
 private theorem condHolds_xor1 (c : Cond) (hc : c.toNat < 14) (n z cv v : Bool) :
     condHolds (c ^^^ 1#4) n z cv v = !condHolds c n z cv v := by
   revert c hc n z cv v; decide
@@ -150,22 +163,11 @@ theorem condFact_sound {H : List Constr} {fl : Flags32} {cond : Cond} {taken : B
   | true =>
     simp only [hsub, ↓reduceIte] at hcf hN hZ hC hV
     have hres : (addWithCarry va (~~~vb) true).1 = va - vb := by
-      unfold addWithCarry
-      apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat, BitVec.toNat_sub, BitVec.toNat_not, ↓reduceIte]
-      have ha := va.isLt; have hb := vb.isLt
-      omega
+      rw [addWithCarry_res]; exact Shared.awc_sub 32 va vb
     have hcout : (addWithCarry va (~~~vb) true).2.1 = decide (vb.toNat ≤ va.toNat) := by
-      unfold addWithCarry
-      simp only [BitVec.toNat_not]
-      have ha := va.isLt; have hb := vb.isLt
-      by_cases hle : vb.toNat ≤ va.toNat <;> simp [hle] <;> omega
+      rw [addWithCarry_c]; exact Shared.sub_c 32 va vb
     have hZeq : s.flagZ = decide (va = vb) := by
-      rw [hZ, hres]
-      by_cases heq : va = vb
-      · subst heq; simp
-      · have hne : va - vb ≠ 0#32 := by intro h; apply heq; bv_omega
-        simp [heq, hne]
+      rw [hZ, hres, ← Shared.awc_sub 32, ← Shared.awc_z]; exact Shared.sub_z 32 va vb
     have hCeq : s.flagC = decide (vb.toNat ≤ va.toNat) := by rw [hC, hcout]
     have hU : ∀ (ha : (ent H (.le (.lit 0) fl.a) && ent H (.lt fl.a (.lit (2 ^ 32)))) = true),
         (va.toNat : Int) = fl.a.eval ι := fun ha => by
