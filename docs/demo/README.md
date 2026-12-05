@@ -22,7 +22,7 @@ agent work side by side, every block passes the bench, and the word
 | 0:00–0:09 | `workshop`: the Compiler builds alone; the bench is dark | Since 1951, compilers have turned our source code into machine code. / Nearly every program we run has passed through one. |
 | 0:09–0:18 | `build_bug`: a Rust sheet, the block, `lw` pulses red | But compilers have bugs. / A compiler bug can break even a memory-safe language like Rust. |
 | 0:18–0:28 | `gate_reject`: the Checker rises; the capability chip disappears at `dealloc`; red at `lw`; the screen shows `REJECTED` | Our NoCompiler checks memory safety on the machine code itself. / The read of freed memory is rejected. |
-| 0:28–0:38 | `optimize`: the agent scans the dented `-O3` block and builds a clean one less than half its size; the Compiler squints | Compilers also emit machine code that is not fully optimized. / AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles. |
+| 0:28–0:38 | `optimize`: the agent scans the dented `-O3` block and builds a clean one less than half its size; the Compiler squints | Compilers also emit machine code that is not fully optimized. / AI agents can go beyond standard compiler optimization: / up to 2.6× faster machine code (estimated). |
 | 0:38–0:47 | `gate_accept`: both blocks on the bench, `≡`, green | Our NoCompiler proves each rewrite equivalent to the original. |
 | 0:47–0:53 | `lean`: a raking light across the engraved theorem | The checker itself is proved sound in Lean 4. |
 | 0:53–1:00 | `together`: both builders; every block through the bench | Compiler, human, or AI agent: verify and optimize the machine code that runs. |
@@ -78,9 +78,11 @@ middle of the rejection screen (the checker prints only the final line).
 The `<function>: checked` lines on the screen in shot 7 are in the checker's
 output format but were not produced by a run.
 
-The shot-4 caption, "up to 62% fewer estimated cycles", is the benchmark's
-result for `fix16_sadd` on the SiFive U74 (8.0 → 3.0 cycles, see the README
-and the [blog post](../blog/ai-optimize-beyond-o3.md)). The blocks on screen
+The shot-4 caption, "up to 2.6× faster machine code (estimated)", is the
+benchmark's best result: `fix16_sadd` on the SiFive U74, 8.0 → 3.0 modeled
+cycles (−62%, 2.67×; see the README and the
+[blog post](../blog/ai-optimize-beyond-o3.md)). "Estimated" because the cycles
+come from a model of the core, not from a measurement. The blocks on screen
 are the `RoundingDivideByPOT` pair, because its code is in `examples/rel/tflm`.
 
 Changes from the script: the human hands at the start and end are left out

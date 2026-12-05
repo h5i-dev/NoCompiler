@@ -36,9 +36,8 @@ FILES = {
 # How a caption is said, where its spelling would be misread.
 SAY = {
     "Since 1951": "Since nineteen fifty-one",
-    "beyond -O3": "beyond O three",
     "NoCompiler": "No Compiler",
-    "62%": "sixty-two percent",
+    "2.6×": "two point six times",
 }
 
 

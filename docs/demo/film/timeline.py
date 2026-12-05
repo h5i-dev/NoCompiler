@@ -71,8 +71,9 @@ CAPTIONS = [
     (18.5, 22.9, "Our NoCompiler checks memory safety on the machine code itself."),
     (23.4, 27.6, "The read of freed memory is rejected."),
     (28.0, 32.2, "Compilers also emit machine code that is not fully optimized."),
-    (32.3, 38.6, "AI agents can optimize it beyond -O3: up to 62% fewer estimated cycles."),
-    (38.9, 46.3, "Our NoCompiler proves each rewrite equivalent to the original."),
+    (32.3, 36.3, "AI agents can go beyond standard compiler optimization:"),
+    (36.3, 40.1, "up to 2.6× faster machine code (estimated)."),
+    (40.4, 46.3, "Our NoCompiler proves each rewrite equivalent to the original."),
     (47.6, 52.5, "The checker itself is proved sound in Lean 4."),
     (53.5, 59.4, "Compiler, human, or AI agent: verify and optimize the machine code that runs."),
 ]
