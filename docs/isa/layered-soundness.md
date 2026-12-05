@@ -79,61 +79,163 @@ RV64's byte tracking.
 Making the step proof generic needs more than shared lemmas: today every ISA proves one theorem
 "the transfer function is sound for every instruction", and a shared lemma library only shortens
 it. The design instead puts **one shared micro-operation language** between the ISA and the
-checkers:
+checkers. (Revised after the review of PR #83, see §2.6: the correspondence is exact in both
+directions, the concrete semantics has no `havoc`, accesses and faults are part of the
+correspondence, and the optimisation API is `Safe ∧ Safe ∧ PartialEquiv`.)
+
+### 2.1 Micro-operations and their concrete semantics
 
 ```lean
-/-- Shared, width-parameterised micro-operations (Layer 1). `w` is the register/address width. -/
-inductive MOp (w : Nat) (R : Type) where
+/-- Shared, width-parameterised micro-operations (Layer 1). `w` is the register/address width,
+    `R` the ISA's register names, `X` the ISA's opaque operations (DSP, SIMD, saturation, clz…). -/
+inductive MOp (w : Nat) (R X : Type) where
   | setReg   (d : R) (e : VExp w R)                 -- d := e (pure bit-vector expression)
   | load     (d : R) (acc : Access) (a : VExp w R)  -- d := ext (mem[a, acc.bytes])
   | store    (acc : Access) (a : VExp w R) (v : VExp w R)
   | setFlags (f : FlagExp w R)                      -- NZCV(Q) from AddWithCarry / logic / sat
+  | setPc    (t : VExp w R)                         -- the next pc (fall-through is explicit)
   | branch   (c : CExp w R) (t : VExp w R)          -- conditional pc update
-  | call     (t : VExp w R) | ret (t : VExp w R)
-  | sys      (n : Nat)                              -- syscall, ISA env decides
-  | havoc    (ds : List R)                          -- opaque: result unknown, no memory effect
+  | guard    (c : CExp w R)                         -- the ISA faults unless c (e.g. C2 SP alignment)
+  | opaque   (x : X) (ds : List R) (srcs : List R)  -- exact: ds := (I.opSem x) (values of srcs, flags, aux)
+  | sys                                             -- hand the state to the ISA's environment
 
 structure Access where
   bytes : Nat          -- 1, 2, 4, 8, 16
-  align : Nat          -- required alignment (natural for the three ISAs)
+  align : Nat          -- the alignment the ISA requires (misalignment faults)
   signed : Bool        -- extension on load
-  -- little-endian for all three ISAs; endianness is a parameter of `readLE`/`writeLE`
+  -- little-endian for all three ISAs (`Shared.readLE`/`writeLE`)
 ```
 
-`MOp.run : List (MOp w R) → MState w R → Option (MState w R)` is the shared meaning, on a
-shared byte memory `BitVec w → Byte`, registers `R → BitVec w`, flags and pc.
+`MState w R A` has registers `R → BitVec w`, the byte memory `BitVec w → Byte`, flags, pc and an
+ISA-local component `aux : A` (ITSTATE, the exit status, the trace of the environment), so that
+`view` can be a bijection onto the ISA state.
 
-Each ISA supplies (Layer 2):
+The concrete semantics is **deterministic and exact**:
+
+```lean
+inductive Out (w R A) | ok (s : MState w R A) | fault | trap (s : MState w R A)  -- trap: `sys`
+def MOp.run (I : OpSem w R X A) : List (MOp w R X) → MState w R A → Out w R A × List (Ev w)
+```
+
+* `opaque x ds srcs` is computed by the ISA-supplied function `I.opSem x`; it is a total,
+  concrete function (the same definition the ISA's `exec` uses for that instruction), so the
+  concrete language can express every instruction exactly. There is **no `havoc`** in the
+  concrete semantics. "Unknown value" exists only in the abstract and symbolic transfer
+  functions (§2.3), where it is the sound over-approximation of `opaque`.
+* `load`/`store` fault (`fault`) on misalignment for `acc.align`; `guard c` faults when `c` is
+  false; the run stops at the first `fault` or at `sys`.
+* The run also returns the **access trace** `List (Ev w)`, one `Ev.rd a n` / `Ev.wr a n` per
+  `load`/`store` in order (and nothing else); this is what permissions are checked against.
+
+### 2.2 The per-ISA obligation: an exact two-way correspondence
 
 ```lean
 structure IsaLowering (w : Nat) where
-  State : Type
-  Instr : Type
-  R     : Type                       -- its register names (Fin 32, Reg4, …)
-  view  : State → MState w R         -- registers, memory, flags, pc as the shared state
-  lower : Instr → Option (List (MOp w R))
-  -- the only semantic obligation: the ISA step is the lowered program on the view
-  lower_sound : ∀ i ops s s', lower i = some ops → step i s = some s' →
-                  MOp.run ops (view s) = some (view s')
-  -- and the converse for safety: if the shared run faults, so does the machine
-  lower_fault : ∀ i ops s, lower i = some ops → MOp.run ops (view s) = none → step i s = none
+  State : Type; Instr : Type; R : Type; X : Type; A : Type
+  I      : OpSem w R X A
+  view   : State → MState w R A
+  unview : MState w R A → State
+  view_unview : ∀ m, view (unview m) = m
+  unview_view : ∀ s, unview (view s) = s          -- view is a bijection
+  exec   : Instr → State → Option State          -- the ISA's own (trusted) semantics
+  lower  : Instr → Option (List (MOp w R X))
+  /-- (1) exact, both directions, success and failure: the ISA step *is* the lowered run. -/
+  lower_exact : ∀ i ops s, lower i = some ops →
+    (exec i s).map view = (MOp.run I ops (view s)).1.toOption
+  /-- (2) the accesses: the ISA's permission judgement for `i` at `s` is exactly "every access of
+      the lowered run is allowed". -/
+  lower_access : ∀ i ops s P, lower i = some ops →
+    (InstrOk P i s ↔ ∀ e ∈ (MOp.run I ops (view s)).2, e.allowedBy P)
+  /-- (3) the environment: a lowered `sys` is exactly the ISA's system-call step. -/
+  lower_sys : ∀ i ops s, lower i = some ops → (sys ∈ ops ↔ isSys i)
 ```
 
-`lower_sound` is proved **per instruction by `simp`/`rfl` against the ISA's own `exec`**: it
-states what the instruction does (address computation, register update, flags), not why the
-checker is right. Instructions the shared language cannot express precisely (SIMD lanes, DSP,
-saturating arithmetic, `clz`) lower to `havoc` of their destinations plus, optionally, an
-ISA-local value lemma (`Facts`) the typed checker may use; this keeps them sound and is
-conservative (the checker learns nothing it was not told). This is the precise point where the
-"giant theorem in an adapter" risk is avoided: the adapter's obligation is a statement about the
-ISA's semantics only, one small lemma per opcode class, and contains no checker invariant.
+`(Out.ok m).toOption = some m`, `fault.toOption = none`; `trap` is handled by (3). From
+`lower_exact` both transfers follow, which is what safety needs:
 
-The checkers (typed and relational) then run on the lowered micro-operations:
+* shared run succeeds with `m` ⇒ `exec i s = some (unview m)` (the ISA step exists, so a checker
+  that proves "the lowered run does not fault" proves the ISA does not get stuck);
+* shared run faults ⇔ `exec i s = none` (a model-undefined step is visible to the checker);
+* an ISA step that is always `none` satisfies (1) only with a lowering that always faults, so the
+  checker rejects it (fixing the defect of the former `lower_sound`/`lower_fault` pair, where
+  `lower_fault` was the contrapositive of `lower_sound` and neither gave the first item).
 
-* typed: `transfer : MOp w R → Abs → Option Abs` (and successors for branches), proved sound
-  **once** against `MOp.run`;
-* relational: `symStep : MOp w R → Side → …` (the `Rel.Gen.Isa.sym` field becomes the
-  composition `symMOps ∘ lower`), with `Sym.sound` proved **once** for micro-operations.
+`lower_exact` and `lower_access` are proved **per opcode class by unfolding both sides**
+(`simp [exec, MOp.run, lower]`): they state what the instruction does (addresses, widths,
+alignment, register/flag/pc update, faults), not why the checker is right. This is where the
+"giant theorem in an adapter" risk is avoided: the obligation mentions no checker invariant.
+
+### 2.3 Memory safety, intermediate states, multi-access instructions
+
+* **Per-access obligation.** Safety of a step is `InstrOk P i s ∧ exec i s ≠ none`. By (2) and
+  (1) it is "every `Ev` of the lowered run is allowed by `P`, and the run does not fault". The
+  shared lemma `Shared.Access.safe` discharges one `load`/`store`: an access whose address is
+  covered by a capability or the stack frame, with the alignment `acc.align`, is allowed and does
+  not fault. The checker proves it once per micro-operation, not per instruction.
+* **Intermediate states.** The micro-operations of one instruction run in order on `MState`; the
+  states between them are proof artefacts, not machine states: the ISA step is atomic (one
+  thread, no interrupts, no other writer — the environment assumptions of
+  [environment.md](environment.md)). Each access is checked in the intermediate state in which
+  the lowered run performs it, which is the state the ISA uses for that access because (1) fixes
+  the final state *and* (2) fixes the list of accesses.
+* **Multi-access instructions** (LDM/STM/PUSH/POP, LDP/STP, LDRD/STRD): lowered to one `load` /
+  `store` per transfer, addresses computed from the *initial* base (a temporary, not the base
+  register), the base writeback last, and `guard`s for the ISA's own fault conditions
+  (alignment, writeback of SP after C2, register-list constraints). The trace then lists every
+  transfer, and (2) says the ISA's `InstrOk` asks exactly for those bytes. A partially executed
+  LDM/STM is not a state of the model: if one access faults, `exec` is `none` and the run is
+  `fault` — no memory or register change is observed.
+* **Control flow and events.** pc is a field of `MState`; every lowering ends with `setPc` or
+  `branch`; `call`/`ret` are checker annotations on `setPc` (with the link-register update as a
+  `setReg`), not semantic operations. Observable events are only the environment's (system calls
+  via `sys`, which appends to the ISA's trace in `aux`).
+
+### 2.4 Abstract and symbolic transfer
+
+* typed: `transfer : MOp w R X → Abs → Option Abs` (and successors for branches), proved sound
+  **once** against `MOp.run`; `opaque x ds _` sets `ds` to "unknown" unless the ISA supplies a
+  value fact for `x` (`Facts`, an ISA-local lemma about `I.opSem x`).
+* relational: `symStep : MOp w R X → Side → …` (`Rel.Gen.Isa.sym` becomes `symMOps ∘ lower`),
+  `Sym.sound` proved **once** for micro-operations; `opaque x` becomes an uninterpreted function
+  application `x(srcs)` in the symbolic term (the same `x` on both sides is the same function, so
+  equal arguments give equal results — the semantics is deterministic, so no nondeterminism has to
+  be matched between the two sides).
+* abstract-domain **extensions are components** each ISA selects (§3, Layer 3): byte tracking,
+  ownership/capabilities, vector values. Each is an `AbsExt` (component state, γ, transfer per
+  micro-operation, join/subsumption, its soundness lemma once); the generic driver is parametric in
+  the chosen list. They are not tied to the ISA that introduced them.
+
+### 2.5 The relational API: `Safe ∧ Safe ∧ PartialEquiv`
+
+`PartialEquiv` relates only runs that finish on both sides. The model has `none` where hardware
+executes something (an unaligned SP write after C2, an unaligned access the core would perform,
+and whatever else an ISA leaves undefined), so on such inputs `PartialEquiv` says nothing. The
+public result of an optimisation check is therefore the conjunction, with **one** precondition
+for all three:
+
+```lean
+OptOk orig opt pre obs :=
+  (∀ s, pre s → Safe orig s) ∧ (∀ s, pre s → Safe opt s) ∧ PartialEquiv orig opt pre obs
+```
+
+where `Safe` is `Core.Exec` of the permission-restricted step (terminates, never stuck, accesses
+within the contract). This is `Core.equiv_of_exec` (`Core/Equiv.lean`), which already takes the
+two `Exec`s and the `PartialEquiv` with the same `pre`; the generic relational theorem will be
+stated in this form, and docs/typed/relational.md will say that a `PartialEquiv` alone is not
+an equivalence on inputs where a side is stuck.
+
+### 2.6 Changes after the review of PR #83
+
+| Review item | Change |
+|---|---|
+| 1. `lower_fault` redundant | replaced by `lower_exact` (equality of `Option` results), bijective `view` |
+| 2. `havoc` vs deterministic run | `havoc` removed; `opaque x` with the ISA's concrete `opSem`; "unknown" only in transfer |
+| 3. accesses, faults, intermediate states | `MOp.run` returns the access trace; `lower_access`, `guard`, `lower_sys`; §2.3 |
+| 4. undefined behaviour | `Safe ∧ Safe ∧ PartialEquiv` with one precondition (§2.5) |
+| 5. acceptance | each milestone compares acceptance on the corpora before/after (§4) |
+| 6. extensions | `AbsExt` components selectable per ISA (§2.4) |
+| 7. allocation no-wrap | `Region.NoWrap` (`base + size ≤ 2^w`) in `Shared/Cap` and deployment well-formedness; `Region.mem` stays modular |
+| 8. metrics | per-milestone report, §4 |
 
 ## 3. The layers
 
@@ -144,8 +246,8 @@ The checkers (typed and relational) then run on the lowered micro-operations:
 | `Shared/Mem` | `Region w`, `Perm w`, `Dom w`, `canRead/canWrite`, `readLE`/`writeLE` on `BitVec w → Byte`, `aligned`; frame lemmas (read-after-write same/disjoint, region cover, no wrap of aligned accesses at `2^w`) | `Step.lean:30–189`, `Armv7em/Machine.lean:32–142`, LE lemmas ×3, `embedMem` lemmas later |
 | `Shared/Access` | `Access`; `access_safe`: an access covered by a capability (or the stack frame) with the required alignment is inside `Dom` with the needed permission and does not fault | `MemAccess`/`Addr`/`FrameSlot`, A64 `Step:34–98`/`Stack`, Armv7em `Core:856–1076` |
 | `Shared/BV` | `HasInt w`, modular-arithmetic facts, AddWithCarry and NZCV(Q) facts, condition codes | `WordFacts`/`ArithFacts`, A64 `Values`/`Cond`, Armv7em `Core:40–310` |
-| `Shared/Cap` | capability semantics over width `w` (valid, separated, pools, tokens), Pre/Post/Meets | `Typed/Sem`, `A64/Sem`, `Armv7em/Sem` |
-| `Shared/MOp` | `MOp`, `MState`, `MOp.run` | — |
+| `Shared/Cap` | capability semantics over width `w` (valid, separated, pools, tokens), Pre/Post/Meets; `Region.NoWrap r` (`r.base.toNat + r.size ≤ 2^w`) required of allocations, stack frames and ELF segments (also by deployment well-formedness), while `Region.mem` stays modular | `Typed/Sem`, `A64/Sem`, `Armv7em/Sem` |
+| `Shared/MOp` | `MOp`, `MState`, `Out`, `Ev`, `MOp.run` (exact, with the access trace), `OpSem` | — |
 | existing | constraint language, `Query.decide_sound`, certificate checking, `Core.*` | unchanged |
 
 The definitions in `Typed.Lang` that fix width 64 (`HasInt` on `Word`, `Field.width = 8`) are
@@ -153,16 +255,16 @@ split out so that `Lin`/`Presburger`/`Search` no longer import the RV64 machine.
 
 ### Layer 2 — ISA refinement (per ISA, `NoCompiler/<Isa>/Lower*.lean`)
 
-* `IsaLowering` instance: `view`, `lower`, `lower_sound`, `lower_fault`.
+* `IsaLowering` instance: `view`, `unview`, `lower`, `lower_exact`, `lower_access`, `lower_sys`, the ISA's `opSem` for opaque operations.
 * `Abi w R` instance (data + small facts): argument/result registers, callee-saved registers,
   link register and how a return address is formed (Thumb bit), stack pointer and its alignment,
   red zone. Its facts are about register names only.
 * Fetch/decode adequacy (unchanged, ISA-specific): `Step` = fetch → decode → `exec`.
-* Optional `Facts` for opaque instructions.
+* `opSem` for its opaque operations (exact), and optional `Facts` about them for the transfer.
 
 The relation γ_I of the request is `Abs.holds (view s)`: the abstract state is shared, so γ is
 shared too; what each ISA proves is that its state *is* a shared state (`view`) and that its
-instructions *are* micro-operation sequences (`lower_sound`). The access-safety part of
+instructions *are* micro-operation sequences (`lower_exact`, with the same accesses: `lower_access`). The access-safety part of
 "LocalSound" follows from `Shared/Access` applied to the lowered `load`/`store`.
 
 ### Layer 3 — generic checkers, proved once (`NoCompiler/Generic/`)
@@ -171,7 +273,7 @@ instructions *are* micro-operation sequences (`lower_sound`). The access-safety 
   driver (cuts with annotations, edges by subtyping, loops by `Core.Rank`, calls through
   `Core.CallProof` with `Abi`, returns, whole function, whole program).
 * `Generic.Typed.check_sound : check L A P C = true → Safe L P C` where `Safe` is stated with
-  `Core.Reach` over the ISA's own step; its proof uses only `lower_sound`/`lower_fault` and the
+  `Core.Reach` over the ISA's own step; its proof uses only `lower_exact`/`lower_access`/`lower_sys` and the
   shared lemmas.
 * `Rel.Gen` stays the relational layer 3; `Rel.Gen.Isa.sym` is obtained from the lowering, and
   `Sym.sound` is proved once (`Generic.Rel.sym_sound L`). The remaining `Mach` fields are the
@@ -183,7 +285,7 @@ instructions *are* micro-operation sequences (`lower_sound`). The access-safety 
 |---|---|
 | `Typed.Fn.check_sound`, `A64.Fn.check_sound`, `Armv7em.Fn.check_sound` | `Generic.Typed.check_sound` instantiated; the old names kept as corollaries with the same statements |
 | `Prog.check_sound` ×3, `check_sound_hw` | idem, plus the unchanged ISA adequacy |
-| `A64.Rel.sym_sound`, `Armv7em.Rel.sym_sound` | `Generic.Rel.sym_sound` + `lower_sound` |
+| `A64.Rel.sym_sound`, `Armv7em.Rel.sym_sound` | `Generic.Rel.sym_sound` + `lower_exact` |
 | `Rel.check_sound` (RV64 own core) | through `Rel.Gen` once Gen has uni facts, trace and the load hook |
 | RV64 `Step.Reach`, `Typed/Sound/Rank` | `Core.Reach`, `Core.Rank` |
 
@@ -198,6 +300,17 @@ differential test, and the relational/benchmark corpora accepted exactly as befo
 regressions in `decide +kernel` tests are watched: shared definitions must stay reducible to the
 same normal forms (`abbrev`/`@[reducible]` instances), and each step records build time and peak
 memory of the heaviest RelTests.
+
+Each milestone reports (in Appendix A), after the review of PR #83:
+
+* **acceptance preserved**: the verdicts on the existing corpora (Fiat-Crypto, TFLM, musl, the
+  typed trials, the AArch64 corpus, the relational corpora) compared before and after, per
+  function; any newly rejected program is reported, not only test success;
+* the number of ISA-specific proof obligations and the ISA-specific checker and proof size;
+* the change in the trusted base (files and definitions);
+* Lean build time and peak memory (whole build and the heaviest modules).
+
+The name-based duplicate count of `scripts/toolkit/soundness-metrics.sh` is a reference only.
 
 | Step | Change | Est. lines touched | Risk |
 |---|---|---|---|
@@ -218,7 +331,7 @@ Rough effort: M0–M4 a few sessions each; M5–M8 the bulk.
 
 | Metric | Now | After M8 |
 |---|---|---|
-| ISA proof obligations (typed) | the whole soundness theorem | `lower_sound`/`lower_fault` per opcode class, `Abi` facts, adequacy |
+| ISA proof obligations (typed) | the whole soundness theorem | `lower_exact`/`lower_access` per opcode class, `Abi` facts, adequacy |
 | ISA proof obligations (rel) | `Sym.sound` (the whole step proof) | none beyond the lowering and trivial `Mach` facts |
 | Duplicated theorems | ≈7.8k lines | ISA-specific value semantics only |
 | Proof for a 4th ISA | ≈10k (Armv7em-like) | ≈2–3.5k: lowering per opcode class (≈1.5–3k), ABI (≈0.3k), flags if any |
@@ -226,7 +339,10 @@ Rough effort: M0–M4 a few sessions each; M5–M8 the bulk.
 ## 6. Guarantees kept
 
 No new axioms, `sorry`, unproved hypotheses or trusted code; the trusted machine models
-(`isa/*`, `Arm64/Trusted`) are not changed; the public theorem statements and the module names
+(`isa/*`, `Arm64/Trusted`) keep their meaning: a definition moved to a shared module is the same
+definition (M1: `readLE`/`writeLE`, `Region`/`Perm`/`Dom` now live in
+`isa/shared/NoCompiler/Shared/Mem.lean`, which joins the trusted base and is listed in
+docs/isa/trust.md); `Arm64/Trusted` is not changed; the public theorem statements and the module names
 used by generated proofs stay; nothing accepted today (tests, proofs, benchmarks) may be
 rejected after a step. A step that cannot meet these is not merged into the branch.
 
@@ -242,7 +358,7 @@ rejected after a step. A step that cannot meet these is not merged into the bran
 **Decisions** (taken with the approval, following the recommendations):
 
 1. **Decided: micro-operation lowering.** The shared interface is `IsaLowering`
-   (`lower`, `lower_sound`, `lower_fault`), not a lemma library: the per-ISA obligation is a
+   (`lower`, `lower_exact`, `lower_access`, `lower_sys`; revised after the PR #83 review, §2.6), not a lemma library: the per-ISA obligation is a
    statement about the ISA's semantics only.
 2. **Decided: ISA-local extensions.** RV64 byte tracking and AArch64 SIMD / own capabilities
    stay ISA-local extensions of the generic checker: extra abstract-state components with their
@@ -263,5 +379,5 @@ the QEMU differential test and the axiom audits passing.
 | Step | State | Commit | Notes |
 |---|---|---|---|
 | M0 | done | (this) | baseline, `scripts/toolkit/soundness-metrics.sh`: typed RV64 10,495 lines / 393 theorems, A64 10,696 / 575, Armv7em 7,311 / 136; rel RV64 13,616 / 593, A64 10,630 / 565, Armv7em 3,056 / 94; shared 1,884 / 71; 86 theorem names in 2+ ISAs. Full `lake build` 721 jobs; heaviest modules: `RelTests.DeploymentMemory` 211–335 s / 9.7 GB peak alone (above the 8 GB cap only when built alongside others), `Armv7em.Sound.Main` 139–152 s / 1.5 GB |
-| M1a | done | (this) | `Shared/Mem.lean`: `Region w`, `Perm w`, `Dom w` and their lemmas (incl. `within`, `le_of`, `le_top`, `canRead_of_covers`, `canWrite_far`, `sub_of_ranges`), `readLE`/`writeLE` with `readLE_congr`, `writeLE_other`, `readLE_writeLE_same`. RV64/A64 `Region`/`Perm`/`Dom` and Armv7em `Region32`/`Perm32`/`Dom32` are now abbreviations; the two copies (Step.lean, Lemmas.lean, Spec.lean, Rel/Main.lean, Armv7em/Machine.lean, Armv7em/CallProof.lean) are deleted. lake build 721 jobs OK, standard axioms; cargo tests 118 OK; QEMU diff 64 programs OK |
+| M1a | done | (this) | `isa/shared/NoCompiler/Shared/Mem.lean`: `Region w`, `Perm w`, `Dom w` and their lemmas (incl. `within`, `le_of`, `le_top`, `canRead_of_covers`, `canWrite_far`, `sub_of_ranges`), `readLE`/`writeLE` with `readLE_congr`, `writeLE_other`, `readLE_writeLE_same`. RV64/A64 `Region`/`Perm`/`Dom` and Armv7em `Region32`/`Perm32`/`Dom32` are now abbreviations; the two copies (Step.lean, Lemmas.lean, Spec.lean, Rel/Main.lean, Armv7em/Machine.lean, Armv7em/CallProof.lean) are deleted. lake build 721 jobs OK, standard axioms; cargo tests 118 OK; QEMU diff 64 programs OK |
 | M1b | next | | RV64 `readLE`/`writeLE` onto the shared ones; Armv7em/RV64 store-load lemmas merged |
