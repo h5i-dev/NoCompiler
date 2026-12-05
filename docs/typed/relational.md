@@ -249,6 +249,16 @@ precision and vector FP are not covered. Example: `examples/rel/a64/neon/fp.c`.
 `TFLM_LEAN=1` add theorems) and `lean/RelTests/` (RV64 cases from `lean/scripts/relcases.py`,
 `A64Basic.lean`).
 
+Whole programs (the walker, `Rel/Walk*.lean`): `crates/nocompiler-rel/tests/walk-neg.sh` (in CI)
+rejects, each by a checker, a clobbered callee-saved register, a non-terminating or out-of-bounds
+`B′` (the relational checker alone accepts the latter: memory safety is what rejects it), an unmet
+call precondition, a changed instruction in the unchanged code, a caller-saved register or zone
+byte read after a call, an indirect jump without proven targets, and another binary;
+`lean/RelTests/WalkNeg.lean` shows by kernel evaluation that the toy's one-time proof does not
+transfer to those binaries. Accepted: `RelTests/WalkToy` (the changed function called twice, two
+candidates on one `CtxOk` and one typed check: `FinalAlt`, `FinalEndptr`) and
+`RelTests/WalkZoneToy` (a moved spill slot, `Final`), each with `Walk.safe_equiv_set`.
+
 ## Composing verified replacement regions
 
 `NoCompiler.Rel.Compose` provides Lean rules for interleaving common steps and checked
