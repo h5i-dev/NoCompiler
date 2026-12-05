@@ -1,6 +1,7 @@
 import NoCompiler.A64.Rel.SoundVecMem
 import NoCompiler.A64.Rel.SoundVecDot
 import NoCompiler.A64.Rel.SoundFp
+import NoCompiler.A64.Rel.SoundCrc
 import NoCompiler.A64.Rel.Spec
 import NoCompiler.A64.Sem
 import NoCompiler.A64.Ext.Lemmas
@@ -48,6 +49,7 @@ theorem cov_all (C : Ctx ld ρ σ s p) (i : Arm64.Instr) (hs : (exec i s).status
   case condSelect => exact cov_condSelect C _ _ _ _ _ _
   case dataProc2 => exact cov_dataProc2 C _ _ _ _ _
   case dataProc3 => exact cov_dataProc3 C _ _ _ _ _ _
+  case crc32 => exact cov_crc32 C _ _ _ _ _
   case ldr => exact cov_ldr C _ _ _ _ _ hs
   case str => exact cov_str C _ _ _ hs
   case ldp => exact cov_ldp C _ _ _ _ _ hs

@@ -128,4 +128,44 @@ theorem table_index_lt (x : BitVec 32) : (x &&& 0xFF#32).toNat < 256 := by
   rw [BitVec.toNat_and]
   exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
 
+/-! ### Both polynomials: the byte step as a table step -/
+
+/-- The polynomial of `crc32` (`false`) and `crc32c` (`true`). -/
+def polyOf (c : Bool) : BitVec 32 := if c then castagnoli else ieee
+
+theorem step8P_split (c : Bool) (x : BitVec 32) :
+    step8P (polyOf c) x = step8P (polyOf c) (x &&& 0xFF#32) ^^^ (x >>> 8) := by
+  refine Linear.ext (f := step8P (polyOf c))
+    (g := fun x => step8P (polyOf c) (x &&& 0xFF#32) ^^^ (x >>> 8))
+    (linear_step8P _) (((linear_step8P _).comp (linear_and _)).xor (linear_ushiftRight 8)) ?_ x
+  cases c <;> decide
+
+/-- A byte step is the table entry of the low byte of `c ^ b`, plus `c >> 8` (the table entry
+    is `step8P p i`). -/
+theorem crcByteP_table (c : Bool) (acc : BitVec 32) (b : BitVec 8) :
+    crcByteP (polyOf c) acc b =
+      step8P (polyOf c) ((acc ^^^ b.setWidth 32) &&& 0xFF#32) ^^^ (acc >>> 8) := by
+  have hb : (b.setWidth 32) >>> 8 = 0#32 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, BitVec.getLsbD_zero]
+    rcases Nat.lt_or_ge (8 + i) 8 with h | h
+    · omega
+    · simp
+  rw [crcByteP, step8P_split c, BitVec.ushiftRight_xor_distrib, hb, BitVec.xor_zero]
+
+/-- `crcLE` as a fold over the byte positions. -/
+theorem crcLE_fold (p : BitVec 32) (k : Nat) (c : BitVec 32) (v : BitVec 64) :
+    crcLE p k c v = (List.range k).foldl (fun c i => crcByteP p c ((v >>> (8 * i)).setWidth 8)) c := by
+  induction k generalizing c v with
+  | zero => rfl
+  | succ k ih =>
+    rw [crcLE, ih, List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
+    simp only [Nat.mul_zero, BitVec.ushiftRight_zero]
+    congr 1
+    funext c i
+    rw [← BitVec.shiftRight_add]
+    congr 3
+    omega
+
 end NoCompiler.Crc

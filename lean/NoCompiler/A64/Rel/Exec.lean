@@ -1,4 +1,5 @@
 import NoCompiler.A64.Rel.VecExec
+import NoCompiler.Crc.Basic
 
 /-
 Symbolic execution of one AArch64 instruction (docs/typed/relational.md, "AArch64"): the instruction-set
@@ -528,6 +529,46 @@ def fpRd (σ : Side) (r : BitVec 5) : Tm := rdL σ r.toNat 64 0
 /-- The data-processing (1 source) opcodes covered: `fabs`, `fneg`, `fsqrt`. -/
 def fp1Op (opc : Nat) : Bool := opc = 1 || opc = 2 || opc = 3
 
+/-! ## CRC32 as byte steps
+
+`crc32{c}{b,h,w,x} wd, wn, xm` feeds the low 1, 2, 4 or 8 bytes of `xm` into the accumulator
+`wn`, least significant first (`Crc.evalCrc32_fold`). Each byte `b` is one step in the form
+table-driven code computes it, `crcU ((acc ^ b) & 0xff) ^ (acc >> 8)` on the low words
+(`Crc.crcByteP_table`), where `crcU c i` is entry `i` of the instruction's 256-entry table:
+`crc32{c}b` of `i` and a zero byte, an uninterpreted function (`fpU`'s tag 9), evaluated when
+`i` is a literal. The bytes of a 64-bit load are byte loads. So the instruction and the table
+loop it replaces reach the same terms once the loop's table reads are table lookups
+(the constant-table rule). -/
+
+def crcSzIdx : MemWidth → Nat | .B8 => 0 | .H16 => 1 | .W32 => 2 | .X64 => 3
+def crcSzOf : Nat → MemWidth | 0 => .B8 | 1 => .H16 | 2 => .W32 | _ => .X64
+
+/-- The uninterpreted function of `crc32{c}` at size `sz`. -/
+def crcK (c : Bool) (sz : MemWidth) : Nat := fpK 9 false ((if c then 1 else 0) + 2 * crcSzIdx sz)
+
+/-- Entry `i` (a byte) of the `crc32{c}` table, zero-extended. -/
+def crcU (c : Bool) : Tm → Tm
+  | .lit x => .lit ((Crc.step8P (Crc.polyOf c) (x.setWidth 32)).setWidth 64)
+  | i => .uf (crcK c .B8) i (.lit 0) (.lit 0)
+
+/-- Byte `i` of a word (its low 8 bits are what counts): a byte load when the word is a 64-bit
+    load. -/
+def crcByteOf (ld : LdOp → Tm → Tm → Tm) (v : Tm) (i : Nat) : Tm :=
+  match v, i with
+  | .ld .ld m a, i => ld .lbu m (nf (.rop .add a (.lit (BitVec.ofNat 64 i))))
+  | .ld .lbu m a, 0 => .ld .lbu m a
+  | v, i => nf (.rop .and (nfSh .srli v (8 * i)) (.lit 0xff))
+
+/-- One byte step on the low words, as `eor`, `and #0xff`, the table read and `eor .., lsr #8`
+    compute it. -/
+def crcStep (c : Bool) (acc b : Tm) : Tm :=
+  let idx := nf (.rop .and (zx32T (nf (.rop .xor b acc))) (.lit 0xff))
+  zx32T (nf (.rop .xor (crcU c idx) (nfSh .srli (zx32T acc) 8)))
+
+/-- The result of `crc32{c}` at size `sz`. -/
+def crcRes (ld : LdOp → Tm → Tm → Tm) (c : Bool) (sz : MemWidth) (acc v : Tm) : Tm :=
+  (List.range sz.bytes).foldl (fun a i => crcStep c a (crcByteOf ld v i)) acc
+
 def fpStep (σ : Side) : Arm64.Instr → Option Side
   | .fpDataProc2 ftype rm opc rn rd =>
     match fpDbl ftype with
@@ -634,6 +675,7 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     | some t => go (wrW σ w rd t)
     | none => .stuck
   | .dataProc2 w op rd rn rm => go (wrW σ w rd (dp2T w op (rd64 σ rn) (rd64 σ rm)))
+  | .crc32 c sz rd rn rm => go (wrW σ .W32 rd (crcRes ld c sz (rd64 σ rn) (rd64 σ rm)))
   | .dataProc3 w op rd rn rm ra => go (wrW σ w rd (dp3T σ op rn rm ra))
   | .ldr w sz signed rt addr =>
     let (ea, nb) := addrT σ addr
