@@ -298,6 +298,22 @@ theorem readLE_writeLE_same (m : BitVec w → Byte) (a : BitVec w) (v : Nat) {n 
     rw [hc, ih _ _ (by omega), BitVec.toNat_ofNat]
     exact mod_pow_succ_256 v n
 
+/-- `n` bytes are less than `256^n`. -/
+theorem readLE_lt (m : BitVec w → Byte) (a : BitVec w) : ∀ n, readLE m a n < 256 ^ n
+  | 0 => by simp [readLE]
+  | n + 1 => by
+    have := readLE_lt m (a + 1) n
+    have := (m a).isLt
+    simp only [readLE, Nat.pow_succ]; omega
+
+/-- A pointer advanced by `n` from `a + m`. -/
+theorem add_ofNat_add (a : BitVec w) (m n : Nat) :
+    a + BitVec.ofNat w m + BitVec.ofNat w n = a + BitVec.ofNat w (m + n) := by
+  rw [BitVec.add_assoc]
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod, Nat.mod_add_mod]
+
 end LE
 
 end NoCompiler.Shared

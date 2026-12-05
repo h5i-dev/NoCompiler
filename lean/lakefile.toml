@@ -27,7 +27,7 @@ precompileModules = true
 [[lean_lib]]
 name = "SharedModel"
 srcDir = "isa/shared"
-roots = ["NoCompiler.Shared.Mem"]
+roots = ["NoCompiler.Shared.Mem", "NoCompiler.Shared.Access"]
 precompileModules = true
 
 # ISA sources are grouped on disk by target. The roots keep the public module

@@ -1,3 +1,5 @@
+import NoCompiler.Shared.Access
+import NoCompiler.Shared.BV
 import NoCompiler.Armv7em.Check
 import NoCompiler.Armv7em.ImageStep
 
@@ -38,11 +40,8 @@ theorem ent_sound {hyps : List Constr} {goal : Constr} (h : ent hyps goal = true
     · exact Query.decide_sound h ι hh
 
 theorem hasInt32_iff {ι : Val} {w : Word32} {e : IExpr} :
-    HasInt32 ι w e ↔ (w.toNat : Int) = e.eval ι % 2 ^ 32 := by
-  unfold HasInt32
-  have hlt : (w.toNat : Int) < 2 ^ 32 := by exact_mod_cast w.isLt
-  have hge : (0 : Int) ≤ w.toNat := Int.natCast_nonneg _
-  rw [Int.emod_eq_of_lt hge hlt]
+    HasInt32 ι w e ↔ (w.toNat : Int) = e.eval ι % 2 ^ 32 :=
+  Shared.HasIntW.iff_emod
 
 theorem hasInt32_of_eqMod32 {ι : Val} {w : Word32} {a b : IExpr}
     (h : HasInt32 ι w a) (heq : (eqMod32 a b).holds ι) : HasInt32 ι w b := by
@@ -51,17 +50,13 @@ theorem hasInt32_of_eqMod32 {ι : Val} {w : Word32} {a b : IExpr}
   omega
 
 theorem hasInt32_eq {ι : Val} {w₁ w₂ : Word32} {e : IExpr}
-    (h1 : HasInt32 ι w₁ e) (h2 : HasInt32 ι w₂ e) : w₁ = w₂ := by
-  rw [hasInt32_iff] at h1 h2
-  have : w₁.toNat = w₂.toNat := by omega
-  exact BitVec.eq_of_toNat_eq this
+    (h1 : HasInt32 ι w₁ e) (h2 : HasInt32 ι w₂ e) : w₁ = w₂ :=
+  Shared.HasIntW.word_eq h1 h2
 
 theorem hasInt32_toNat_eq {ι : Val} {w : Word32} {e : IExpr}
     (h : HasInt32 ι w e) (hlo : 0 ≤ e.eval ι) (hhi : e.eval ι < 2 ^ 32) :
-    (w.toNat : Int) = e.eval ι := by
-  rw [hasInt32_iff] at h
-  rw [Int.emod_eq_of_lt hlo hhi] at h
-  exact h
+    (w.toNat : Int) = e.eval ι :=
+  Shared.HasIntW.toNat_eq h hlo hhi
 
 theorem hasInt32_lit (ι : Val) (w : Word32) :
     HasInt32 ι w (.lit (Int.ofNat w.toNat)) := by
@@ -69,28 +64,17 @@ theorem hasInt32_lit (ι : Val) (w : Word32) :
 
 theorem hasInt32_add {ι : Val} {w₁ w₂ : Word32} {e₁ e₂ : IExpr}
     (h1 : HasInt32 ι w₁ e₁) (h2 : HasInt32 ι w₂ e₂) :
-    HasInt32 ι (w₁ + w₂) (e₁.add e₂) := by
-  unfold HasInt32 at h1 h2 ⊢
-  simp only [BitVec.toNat_add, IExpr.eval_add]
-  omega
+    HasInt32 ι (w₁ + w₂) (e₁.add e₂) :=
+  Shared.HasIntW.add h1 h2
 
 theorem hasInt32_sub {ι : Val} {w₁ w₂ : Word32} {e₁ e₂ : IExpr}
     (h1 : HasInt32 ι w₁ e₁) (h2 : HasInt32 ι w₂ e₂) :
-    HasInt32 ι (w₁ - w₂) (e₁.sub e₂) := by
-  unfold HasInt32 at h1 h2 ⊢
-  simp only [BitVec.toNat_sub, IExpr.eval_sub]
-  have hw1 : w₁.toNat < 2 ^ 32 := w₁.isLt
-  have hw2 : w₂.toNat < 2 ^ 32 := w₂.isLt
-  omega
+    HasInt32 ι (w₁ - w₂) (e₁.sub e₂) :=
+  Shared.HasIntW.sub h1 h2
 
 theorem hasInt32_add_int {ι : Val} {w : Word32} {e : IExpr} (k : Int)
     (h : HasInt32 ι w e) : HasInt32 ι (w + BitVec.ofInt 32 k) (e.add (.lit k)) := by
-  have hk : HasInt32 ι (BitVec.ofInt 32 k) (.lit k) := by
-    unfold HasInt32
-    simp only [IExpr.eval_lit, BitVec.toNat_ofInt]
-    have : ((k % (2 ^ 32 : Int)).toNat : Int) = k % (2 ^ 32 : Int) :=
-      Int.toNat_of_nonneg (Int.emod_nonneg _ (by decide))
-    omega
+  have hk : HasInt32 ι (BitVec.ofInt 32 k) (.lit k) := Shared.HasIntW.ofInt k
   exact hasInt32_add h hk
 
 theorem hasInt32_lsl {ι : Val} {w : Word32} {e : IExpr} (amt : Nat) (hlt : amt < 32)
@@ -109,8 +93,8 @@ theorem hasInt32_lsl {ι : Val} {w : Word32} {e : IExpr} (amt : Nat) (hlt : amt 
   exact hcast
 
 theorem hasInt32_of_toNat {ι : Val} {w : Word32} {x : Var} (h : ι x = Int.ofNat w.toNat) :
-    HasInt32 ι w (.var x) := by
-  simp [HasInt32, h]
+    HasInt32 ι w (.var x) :=
+  Shared.HasIntW.of_var h
 
 theorem evalShiftExpr_sound {ι : Val} {w : Word32} {e e' : IExpr} {sh : ShiftType} {amt : Nat}
     {cin : Bool} (hw : HasInt32 ι w e) (h : Fn.evalShiftExpr e sh amt = some e') :
@@ -853,21 +837,6 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
 
 /-! ## Memory permission, alignment, and stack-slot lemmas -/
 
-theorem region32_covers_perm {r : Region32} {a : Addr32} {n : Nat}
-    (hcov : r.covers a n) : ∀ i, i < n → r.mem (a + BitVec.ofNat 32 i) := by
-  intro i hi
-  unfold Shared.Region.covers at hcov
-  unfold Shared.Region.mem
-  have hsub : (a + BitVec.ofNat 32 i) - r.base = (a - r.base) + BitVec.ofNat 32 i := by bv_omega
-  rw [hsub]
-  have hsum : (a - r.base).toNat + i < r.size := by omega
-  have hlt32 : (a - r.base).toNat + i < 2 ^ 32 ∨ (a - r.base).toNat + i ≥ 2 ^ 32 := Nat.lt_or_ge _ _
-  -- Note: `((a - r.base) + BitVec.ofNat 32 i).toNat = ((a - r.base).toNat + i % 2^32) % 2^32 ≤ (a - r.base).toNat + i`!
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
-  have h1 : i % 2 ^ 32 ≤ i := Nat.mod_le _ _
-  have h2 : ((a - r.base).toNat + i % 2 ^ 32) % 2 ^ 32 ≤ (a - r.base).toNat + i % 2 ^ 32 := Nat.mod_le _ _
-  omega
-
 theorem stackCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Dom32}
     {ea : IExpr} {a : Addr32} {width align : Nat}
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
@@ -904,20 +873,8 @@ theorem stackCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
     refine ⟨hAlign, fun i hi => ?_⟩
     refine ⟨Spec.stackRegion E.s0 f.sig.stack, ?_, ?_⟩
     · simp [Spec.perm, Sig32.spec]
-    · apply region32_covers_perm (n := width) _ i hi
-      unfold Shared.Region.covers Spec.stackRegion
-      dsimp only
-      have hbase : (E.s0.reg Reg4.sp - BitVec.ofNat 32 f.sig.stack).toNat =
-          (E.s0.reg Reg4.sp).toNat - f.sig.stack := by
-        rw [BitVec.toNat_sub_of_le (by
-          show (BitVec.ofNat 32 f.sig.stack).toNat ≤ (E.s0.reg Reg4.sp).toNat
-          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; exact hst)]
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-      have hdiff : (a - (E.s0.reg Reg4.sp - BitVec.ofNat 32 f.sig.stack)).toNat =
-          a.toNat - ((E.s0.reg Reg4.sp).toNat - f.sig.stack) := by
-        rw [BitVec.toNat_sub_of_le (by show (E.s0.reg Reg4.sp - BitVec.ofNat 32 f.sig.stack).toNat ≤ a.toNat; omega), hbase]
-      rw [hdiff]
-      omega
+    · apply Shared.Region.covers_mem_add (n := width) _ i hi
+      exact Shared.Region.below_covers (top := E.s0.reg Reg4.sp) hst (by omega) (by omega)
 
 theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Dom32}
     {ea : IExpr} {a : Addr32} {width align : Nat} {needWrite : Bool}
@@ -970,19 +927,10 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
         simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at hd
         rw [← hea, ← Int.natCast_emod] at hd
         unfold aligned32; exact_mod_cast hd
-    have hcov : (bytesCapRegion32 E.ιp bc).covers a width := by
-      unfold Shared.Region.covers bytesCapRegion32
-      dsimp only
-      have hbToNat : (BitVec.ofInt 32 (bc.base.eval E.ιp)).toNat = (bc.base.eval E.ιp).toNat := by
-        rw [BitVec.toNat_ofInt, Int.emod_eq_of_lt (by omega) (by omega)]
-      have hdiff : (a - BitVec.ofInt 32 (bc.base.eval E.ιp)).toNat = a.toNat - (bc.base.eval E.ιp).toNat := by
-        rw [BitVec.toNat_sub_of_le (by show (BitVec.ofInt 32 (bc.base.eval E.ιp)).toNat ≤ a.toNat; omega), hbToNat]
-      rw [hdiff]
-      have hbn : ((bc.base.eval E.ιp).toNat : Int) = bc.base.eval E.ιp := Int.toNat_of_nonneg hb0
-      have hln : ((bc.len.eval E.ιp).toNat : Int) = bc.len.eval E.ιp := Int.toNat_of_nonneg hl0
-      omega
+    have hcov : (bytesCapRegion32 E.ιp bc).covers a width :=
+      Shared.Region.ofInt_covers hb0 hl0 hsum (by omega) (by omega)
     have hfp : ∀ i, i < width → capFp32 E.ιp E.F b.cap (a + BitVec.ofNat 32 i) := fun i hi => by
-      refine ⟨bytesCapRegion32 E.ιp bc, ?_, region32_covers_perm hcov i hi⟩
+      refine ⟨bytesCapRegion32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
       simp [capRegions32, hbg, hkind, Constr.eval]
     have hperm : if needWrite then ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canWrite a width
         else ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canRead a width := by
@@ -990,7 +938,7 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
       | true =>
         have hrw : bc.mode = .rw := hmode.resolve_left (by simp)
         intro i hi
-        refine ⟨bytesCapRegion32 E.ιp bc, ?_, region32_covers_perm hcov i hi⟩
+        refine ⟨bytesCapRegion32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
         simp only [Spec.perm, Sig32.spec, Sig32.writeRegions, Sig32.entryCaps, List.mem_append]
         left
         refine List.mem_flatMap.2 ⟨b.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨b, hbm, rfl⟩), ?_⟩, ?_⟩
@@ -998,7 +946,7 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
         · simp [capRegions32, hbg, hkind, Constr.eval]
       | false =>
         intro i hi
-        refine ⟨bytesCapRegion32 E.ιp bc, ?_, region32_covers_perm hcov i hi⟩
+        refine ⟨bytesCapRegion32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
         simp only [Spec.perm, Sig32.spec, Sig32.readRegions, Sig32.writeRegions, Sig32.entryCaps, List.mem_append]
         cases hcm : bc.mode with
         | ro =>
