@@ -14,6 +14,7 @@ Content comes from content.py; timing from timeline.py.
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -101,27 +102,64 @@ def block_face(key, title, lines):
 
 # ---------------------------------------------------------------- sheets
 
+KEYWORDS = set("""if else return for while const static inline unsafe extern fn let mut pub
+use struct enum impl match break continue sizeof unsigned signed void int long char
+bool u8 u16 u32 u64 usize i8 i16 i32 i64 isize""".split())
+SYNTAX = {"kw": (22, 58, 150), "type": (0, 108, 112), "num": (168, 40, 30),
+          "com": (112, 112, 100), "pre": (130, 50, 130), "text": (24, 24, 28)}
+
+
+def tokens(line):
+    """Split a line of C or Rust into (text, kind) runs, for an editor-like palette."""
+    out, i = [], 0
+    st = line.lstrip()
+    if st.startswith("#") and not st.startswith("#["):
+        return [(line, "pre")]
+    for m in re.finditer(r"//.*$|[A-Za-z_][A-Za-z_0-9]*|0x[0-9a-fA-F]+|\d+|.", line):
+        t = m.group(0)
+        if t.startswith("//"):
+            k = "com"
+        elif t in KEYWORDS:
+            k = "kw"
+        elif re.fullmatch(r"[a-z0-9_]+_t|[A-Z][A-Za-z0-9]*", t):
+            k = "type"
+        elif re.fullmatch(r"0x[0-9a-fA-F]+|\d+", t):
+            k = "num"
+        else:
+            k = "text"
+        if out and out[-1][1] == k:
+            out[-1] = (out[-1][0] + t, k)
+        else:
+            out.append((t, k))
+    return out
+
+
 def sheet(key, title, lines, rng):
     w, h = 1240, 1754
-    base = np.full((h, w, 3), (236, 231, 219), np.float32)
-    base += rng.normal(0, 3.2, (h, w, 1))                          # paper grain
+    # a slightly toned paper: pure white blows out under the workshop lamps
+    base = np.full((h, w, 3), (206, 200, 186), np.float32)
+    base += rng.normal(0, 3.0, (h, w, 1))                          # paper grain
     yy, xx = np.mgrid[0:h, 0:w]
     base *= (1 - 0.06 * (((xx - w / 2) / w) ** 2 + ((yy - h / 2) / h) ** 2))[..., None]
     img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(img)
-    big = True  # readable from across the bench
-    lines = lines[:22]
-    f = Mono("Medium", 40)
-    ft = sans("Bold", 40)
-    d.text((90, 86), title, font=ft, fill=(30, 30, 28))
+    # big, heavy type so the code reads from across the bench; the Rust sheet,
+    # seen close up, keeps its whole signature on one line
+    size, step, n = (42, 62, 12) if key == "rust" else (62, 96, 15)
+    f = Mono("SemiBold", size)
+    ft = sans("Bold", 44)
+    d.text((80, 80), title, font=ft, fill=(20, 20, 18))
     if key == "rust":
-        d.text((90, 140), "safe Rust  ·  rust-lang/rust#160525", font=sans("Medium", 30), fill=(200, 40, 32))
-    d.rectangle([90, 196, w - 90, 199], fill=(30, 30, 28))
-    y = 240
-    for l in lines:
-        f.draw(d, (90, y), l[:(44 if big else 58)], (36, 36, 40))
-        y += 62 if big else 44
-    img = img.filter(ImageFilter.GaussianBlur(0.6))
+        d.text((80, 138), "safe Rust  ·  rust-lang/rust#160525", font=sans("Medium", 30), fill=(190, 34, 28))
+    d.rectangle([80, 192, w - 80, 196], fill=(20, 20, 18))
+    cols = int((w - 80 - 40) / f.adv)
+    y = 236
+    for l in lines[:n]:
+        x = 80
+        for text, kind in tokens(l[:cols]):
+            x = f.draw(d, (x, y), text, SYNTAX[kind])
+        y += step
+    img = img.filter(ImageFilter.GaussianBlur(0.5))
     img.save(os.path.join(TEX, f"sheet_{key}.png"))
 
 

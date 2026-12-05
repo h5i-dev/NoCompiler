@@ -646,7 +646,10 @@ SHEET_W, SHEET_H = 0.27, 0.38
 def sheet_material(key):
     m, nt, out = kit.nodes_mat("sheet_" + key)
     b = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    b.inputs["Roughness"].default_value = 0.6
+    # matte paper: a glossy sheen lays a white veil over the code
+    b.inputs["Roughness"].default_value = 0.95
+    if "Specular IOR Level" in b.inputs:
+        b.inputs["Specular IOR Level"].default_value = 0.08
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = kit.image(os.path.join(TEX, f"sheet_{key}.png"))
     nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
@@ -1441,7 +1444,7 @@ elif not arg("--save-blend"):
     step = int(arg("--step", "1"))
     for f in range(a, b + 1, step):
         path = os.path.join(frames_dir, f"{f:04d}.png")
-        if os.path.exists(path) and not arg("--force"):
+        if os.path.exists(path) and "--force" not in argv:
             continue
         render(f, path)
         print(f"frame {f}/{NFRAMES}", flush=True)

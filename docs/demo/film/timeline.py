@@ -69,7 +69,7 @@ CAPTIONS = [
     (9.9, 13.5, "But compilers have bugs."),
     (13.8, 17.9, "A compiler bug can break even a memory-safe language like Rust."),
     (18.5, 22.9, "Our NoCompiler checks memory safety on the machine code itself."),
-    (23.4, 27.6, "The read of freed memory is rejected."),
+    (23.4, 27.6, "The memory-safety violation is rejected."),
     (28.0, 32.2, "Compilers also emit machine code that is not fully optimized."),
     (32.3, 36.3, "AI agents can go beyond standard compiler optimization:"),
     (36.3, 40.1, "up to 2.6× faster machine code."),

@@ -81,7 +81,8 @@ def aberrate(img):
 def grade(img, f):
     img = aberrate(img)
     a = np.asarray(img, dtype=np.float32) / 255.0
-    bright = np.clip(a - 0.55, 0, 1) * 1.6
+    # only real highlights bloom: from 0.55, a large lit sheet of paper fogged its own text
+    bright = np.clip(a - 0.72, 0, 1) * 2.4
     small = Image.fromarray((bright * 255).astype(np.uint8)).resize((W // 4, H // 4), Image.BILINEAR)
     acc = np.zeros_like(a)
     for r, w in ((3, 0.5), (10, 0.4), (26, 0.32)):

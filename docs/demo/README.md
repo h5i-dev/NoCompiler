@@ -21,7 +21,7 @@ agent work side by side, every block passes the bench, and the word
 | --- | --- | --- |
 | 0:00–0:09 | `workshop`: the Compiler builds alone; the bench is dark; tags point out the source code and the machine code | Since 1951, compilers have turned our source code into machine code. / Nearly every program we run has passed through one. |
 | 0:09–0:18 | `build_bug`: a Rust sheet, the block, `lw` pulses red | But compilers have bugs. / A compiler bug can break even a memory-safe language like Rust. |
-| 0:18–0:28 | `gate_reject`: the Checker rises; the capability chip disappears at `dealloc`; red at `lw`; the screen shows `REJECTED` | Our NoCompiler checks memory safety on the machine code itself. / The read of freed memory is rejected. |
+| 0:18–0:28 | `gate_reject`: the Checker rises; the capability chip disappears at `dealloc`; red at `lw`; the screen shows `REJECTED` | Our NoCompiler checks memory safety on the machine code itself. / The memory-safety violation is rejected. |
 | 0:28–0:38 | `optimize`: the agent scans the dented `-O3` block and builds a clean one less than half its size; the Compiler squints | Compilers also emit machine code that is not fully optimized. / AI agents can go beyond standard compiler optimization: / up to 2.6× faster machine code. |
 | 0:38–0:47 | `gate_accept`: both blocks on the bench, `≡`, green | Our NoCompiler proves each rewrite equivalent to the original. |
 | 0:47–0:53 | `lean`: a raking light across the engraved theorem | The checker itself is proved sound in Lean 4. |
