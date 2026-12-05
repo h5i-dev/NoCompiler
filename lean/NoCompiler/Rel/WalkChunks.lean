@@ -17,11 +17,23 @@ structure Row where
   regs : Nat
   k : Konst := []
 
+/-- Rows by index, split on the low bit at each level: a lookup is O(log n) kernel steps (an
+    array literal is O(index)). -/
+inductive RTree where
+  | nil
+  | leaf (r : Row)
+  | node (l r : RTree)
+
+def RTree.get : RTree → Nat → Option Row
+  | .nil, _ => none
+  | .leaf r, i => if i == 0 then some r else none
+  | .node l r, i => if i % 2 == 0 then l.get (i / 2) else r.get (i / 2)
+
 structure Seg where
   base : Word
   n : Nat
   words : Array (BitVec 32)
-  rows : Array Row := #[]
+  rows : RTree := .nil
   /-- Unchanged code (has rows); `false` for the changed region. -/
   ctx : Bool := true
 
@@ -143,18 +155,41 @@ def findSeg : List Seg → Word → Option (Seg × Nat)
 
 def covOf (segs : List Seg) (q : Word) : Bool := (findSeg segs q).isSome
 
+/-- A segment search is sound for a layout: what it finds is an unchanged-code segment of the
+    layout, and the index is in range. -/
+def FindOk (segs : List Seg) (find : Word → Option (Seg × Nat)) : Prop :=
+  ∀ q s i, find q = some (s, i) →
+    ∃ k : Nat, segs[k]? = some s ∧ s.ctx = true ∧ (q - s.base).toNat = 4 * i ∧ i < s.n
+
+/-- Segments as a search tree on their bases (O(log #segments) per lookup). Soundness does not
+    depend on the order: `find` returns only a segment whose range holds `q`. -/
+inductive STree where
+  | leaf
+  | node (s : Seg) (l r : STree)
+
+def STree.find : STree → Word → Option (Seg × Nat)
+  | .leaf, _ => none
+  | .node s l r, q =>
+    match s.idx q with
+    | some i => some (s, i)
+    | none => if q.toNat < s.base.toNat then l.find q else r.find q
+
+def STree.toList : STree → List Seg
+  | .leaf => []
+  | .node s l r => l.toList ++ s :: r.toList
+
 def mask (n : Nat) : Reg → Bool := fun r => n.testBit r.val
 
-def Vof (segs : List Seg) (dflt : Reg → Bool) (q : Word) : Reg → Bool :=
-  match findSeg segs q with
-  | some (s, i) => match s.rows[i]? with
+def Vof (find : Word → Option (Seg × Nat)) (dflt : Reg → Bool) (q : Word) : Reg → Bool :=
+  match find q with
+  | some (s, i) => match s.rows.get i with
     | some row => mask row.regs
     | none => dflt
   | none => dflt
 
-def Kof (segs : List Seg) (q : Word) : Konst :=
-  match findSeg segs q with
-  | some (s, i) => match s.rows[i]? with
+def Kof (find : Word → Option (Seg × Nat)) (q : Word) : Konst :=
+  match find q with
+  | some (s, i) => match s.rows.get i with
     | some row => row.k
     | none => []
   | none => []
@@ -181,6 +216,41 @@ theorem findSeg_some : ∀ {segs : List Seg} {q : Word} {s : Seg} {i : Nat},
         exact ⟨k + 1, by simpa using hk, rest'⟩
     · obtain ⟨k, hk, rest'⟩ := findSeg_some h
       exact ⟨k + 1, by simpa using hk, rest'⟩
+
+theorem findOk_list (segs : List Seg) : FindOk segs (findSeg segs) := fun _ _ _ h => findSeg_some h
+
+theorem idx_some {s : Seg} {q : Word} {i : Nat} (h : s.idx q = some i) :
+    (q - s.base).toNat = 4 * i ∧ i < s.n := by
+  unfold Seg.idx at h
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  split at h
+  · rename_i c; cases h; exact ⟨by omega, c.2⟩
+  · cases h
+
+theorem STree.find_some : ∀ {t : STree} {q : Word} {s : Seg} {i : Nat}, t.find q = some (s, i) →
+    s ∈ t.toList ∧ (q - s.base).toNat = 4 * i ∧ i < s.n
+  | .leaf, _, _, _, h => by simp [STree.find] at h
+  | .node s0 l r, q, s, i, h => by
+    simp only [STree.find] at h
+    split at h
+    · rename_i j hj
+      cases h
+      exact ⟨by simp [STree.toList], idx_some hj⟩
+    · split at h
+      · obtain ⟨m, rest⟩ := STree.find_some h
+        exact ⟨by simp [STree.toList, m], rest⟩
+      · obtain ⟨m, rest⟩ := STree.find_some h
+        exact ⟨by simp [STree.toList, m], rest⟩
+
+/-- The tree holds exactly the layout's unchanged-code segments (checked by `rfl`: the leaves are
+    the same constants). -/
+theorem findOk_tree {segs : List Seg} {t : STree} (ht : t.toList = segs.filter (·.ctx)) :
+    FindOk segs t.find := by
+  intro q s i h
+  obtain ⟨m, off, hi⟩ := STree.find_some h
+  rw [ht, List.mem_filter] at m
+  obtain ⟨k, hk⟩ := List.mem_iff_getElem?.1 m.1
+  exact ⟨k, hk, m.2, off, hi⟩
 
 /-! ## The per-segment check -/
 
@@ -210,7 +280,8 @@ theorem rowsAll_get {T : Tab} : ∀ {ws : List (BitVec 32)} {p : Word}, rowsAll 
 /-- **The rows of `C` from per-segment checks.** `segsL`, `segsR`: the two images' layouts, the
     same unchanged-code segments at the same positions (`same`). -/
 theorem rowsOk_of_segs {T : Tab} {b : Word} {segsL segsR : List Seg}
-    (hcov : T.cov = covOf segsL)
+    {find : Word → Option (Seg × Nat)} (hfind : FindOk segsL find)
+    (hcov : T.cov = fun q => (find q).isSome)
     (layL : laid b (2 ^ 64 - 1) segsL = true) (layR : laid b (2 ^ 64 - 1) segsR = true)
     (szL : AllP (fun s => s.words.size = s.n) segsL)
     (szR : AllP (fun s => s.words.size = s.n) segsR)
@@ -219,12 +290,12 @@ theorem rowsOk_of_segs {T : Tab} {b : Word} {segsL segsR : List Seg}
     RowsOk (image b segsL) (image b segsR) T := by
   intro p w cv hw
   rw [hcov] at cv
-  unfold covOf at cv
-  cases hf : findSeg segsL p with
+  simp only at cv
+  cases hf : find p with
   | none => rw [hf] at cv; cases cv
   | some si =>
     obtain ⟨s, i⟩ := si
-    obtain ⟨k, hk, hc, off, hi⟩ := findSeg_some hf
+    obtain ⟨k, hk, hc, off, hi⟩ := hfind _ _ _ hf
     have hin : (p - s.base).toNat < 4 * s.n := by omega
     have fL := image_fetch segsL b _ (by decide) layL szL k s hk p hin
     have fR := image_fetch segsR b _ (by decide) layR szR k s (same k s hk hc) p hin
@@ -280,19 +351,21 @@ def noJalrSeg (s : Seg) : Bool :=
     | some (.jalr ..) => false
     | _ => true
 
-theorem noJalr_of_segs {T : Tab} {b : Word} {segs : List Seg} (hcov : T.cov = covOf segs)
+theorem noJalr_of_segs {T : Tab} {b : Word} {segs : List Seg}
+    {find : Word → Option (Seg × Nat)} (hfind : FindOk segs find)
+    (hcov : T.cov = fun q => (find q).isSome)
     (lay : laid b (2 ^ 64 - 1) segs = true) (sz : AllP (fun s => s.words.size = s.n) segs)
     (nj : AllP (fun s => s.ctx = true → noJalrSeg s = true) segs) :
     ∀ p w, T.cov p = true → (image b segs).fetch p = some w →
       ∀ rd rs off, decode w ≠ some (.jalr rd rs off) := by
   intro p w cv hw rd rs off hd
   rw [hcov] at cv
-  unfold covOf at cv
-  cases hf : findSeg segs p with
+  simp only at cv
+  cases hf : find p with
   | none => rw [hf] at cv; cases cv
   | some si =>
     obtain ⟨s, i⟩ := si
-    obtain ⟨k, hk, hc, off', hi⟩ := findSeg_some hf
+    obtain ⟨k, hk, hc, off', hi⟩ := hfind _ _ _ hf
     have fL := image_fetch segs b _ (by decide) lay sz k s hk p (by omega)
     rw [fL] at hw
     have hm : w ∈ s.words.toList := by
@@ -351,5 +424,170 @@ theorem noEcall_of_seg {b : Word} {segs : List Seg} {k : Nat} {s : Seg}
 
 theorem k0_of_nil {T : Tab} {s : State} (h : T.K s.pc = []) : KHolds (T.K s.pc) s := by
   rw [h]; intro x hx; cases hx
+
+end NoCompiler.Rel.Walk
+
+/-! ## Register sets as bit masks (what the kernel evaluates)
+
+`Tab.V` is a function per register; a check written with it evaluates the table lookup once
+per register. `TabM` holds the same tables as `Nat` masks; `rowM` uses only `&&&`, `|||`,
+`testBit` (accelerated in the kernel), and `rowM_sound` gives `rowCore` of `TabM.tab`. -/
+namespace NoCompiler.Rel.Walk
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree
+
+structure TabM where
+  D : Dom
+  e : Word
+  V : Word → Nat
+  K : Word → Konst
+  Ein : Nat
+  Eret : Nat
+  cov : Word → Bool
+  Vind : Nat
+  Kind : Konst
+
+def TabM.tab (T : TabM) : Tab :=
+  { D := T.D, e := T.e, V := fun q => mask (T.V q), K := T.K, Ein := mask T.Ein,
+    Eret := mask T.Eret, cov := T.cov, Vind := mask T.Vind, Kind := T.Kind }
+
+def subM (a b : Nat) : Bool := a &&& b == a
+
+def afterM (m : Nat) (i : Instr) : Nat :=
+  match dest i with
+  | some rd => m ||| 2 ^ rd.val
+  | none => m
+
+def succOkM (T : TabM) (p : Word) (i : Instr) (A : Nat) (Ka : Konst) (q : Word) : Bool :=
+  if decide (T.D.mem q) then
+    q == T.e && isCallRa i && subM T.Ein A && subM (T.V (p + 4)) T.Eret && T.cov (p + 4) &&
+      ((p + 4).toNat % 4 == 0) &&
+      (T.K (p + 4)).all (fun x => decide (x.1 ∈ preservedRegs) && Ka.any (· == x))
+  else T.cov q && subM (T.V q) A && ksub (T.K q) Ka
+
+def rowM (T : TabM) (p : Word) (w : BitVec 32) : Bool :=
+  subM (T.V p) T.Vind && ksub (T.K p) T.Kind &&
+    match decode w with
+    | none => true
+    | some i =>
+      if i == .ecall then
+        (T.V p).testBit 10 && (T.V p).testBit 17 &&
+          (exitKnown (T.K p) || (sysRegs (mask (T.V p)) &&
+            succOkM T p i (T.V p ||| 2 ^ 10) ((T.K p).filter (·.1 != 10)) (p + 4)))
+      else
+        readsOk (mask (T.V p)) i &&
+          match succs p i with
+          | some qs => qs.all (succOkM T p i (afterM (T.V p) i) (kAfter (T.K p) i))
+          | none => subM T.Vind (afterM (T.V p) i) && ksub T.Kind (kAfter (T.K p) i)
+
+theorem subM_sub {a b : Nat} (h : subM a b = true) : sub (mask a) (mask b) = true := by
+  unfold sub
+  apply List.all_eq_true.2
+  intro r _
+  simp only [subM, beq_iff_eq] at h
+  have e := congrArg (fun n => n.testBit r.val) h
+  simp only [Nat.testBit_and] at e
+  simp only [mask, Bool.or_eq_true, Bool.not_eq_true']
+  cases ha : a.testBit r.val
+  · exact Or.inl rfl
+  · rw [ha] at e; simp at e; exact Or.inr e
+
+theorem mask_or_pow (m : Nat) (rd : Reg) : mask (m ||| 2 ^ rd.val) = add (mask m) rd := by
+  funext r
+  simp only [mask, add, Nat.testBit_or, Nat.testBit_two_pow]
+  by_cases h : r = rd
+  · subst h; simp
+  · have : rd.val ≠ r.val := fun e => h (Fin.ext e.symm)
+    simp [h, this, Bool.or_comm]
+
+theorem mask_afterM (m : Nat) (i : Instr) : mask (afterM m i) = after (mask m) i := by
+  unfold afterM after
+  cases dest i with
+  | none => rfl
+  | some rd => exact mask_or_pow m rd
+
+theorem succOkM_sound {T : TabM} {p : Word} {i : Instr} {A : Nat} {Ka : Konst} {q : Word}
+    (h : succOkM T p i A Ka q = true) : succOk T.tab p i (mask A) Ka q = true := by
+  unfold succOkM at h
+  unfold succOk
+  simp only [TabM.tab]
+  by_cases hD : T.D.mem q
+  · simp only [hD, decide_true, ite_true, Bool.and_eq_true] at h ⊢
+    obtain ⟨⟨⟨⟨⟨⟨a1, a2⟩, a3⟩, a4⟩, a5⟩, a6⟩, a7⟩ := h
+    exact ⟨⟨⟨⟨⟨⟨a1, a2⟩, subM_sub a3⟩, subM_sub a4⟩, a5⟩, a6⟩, a7⟩
+  · simp only [hD, decide_false, Bool.false_eq_true, ite_false, Bool.and_eq_true] at h ⊢
+    obtain ⟨⟨a1, a2⟩, a3⟩ := h
+    exact ⟨⟨a1, subM_sub a2⟩, a3⟩
+
+theorem all_mono {α : Type} {P Q : α → Bool} {l : List α} (hpq : ∀ x, P x = true → Q x = true)
+    (h : l.all P = true) : l.all Q = true :=
+  List.all_eq_true.2 fun x hx => hpq x (List.all_eq_true.1 h x hx)
+
+theorem rowM_sound {T : TabM} {p : Word} {w : BitVec 32} (h : rowM T p w = true) :
+    rowCore T.tab p w = true := by
+  unfold rowM at h
+  unfold rowCore
+  simp only [Bool.and_eq_true] at h ⊢
+  obtain ⟨⟨v1, k1⟩, h⟩ := h
+  refine ⟨⟨subM_sub v1, k1⟩, ?_⟩
+  simp only [TabM.tab] at *
+  cases hd : decode w with
+  | none => rfl
+  | some i =>
+    rw [hd] at h
+    simp only at h ⊢
+    by_cases he : (i == .ecall) = true
+    · rw [if_pos he] at h ⊢
+      simp only [Bool.and_eq_true, Bool.or_eq_true] at h ⊢
+      obtain ⟨⟨a10, a17⟩, r⟩ := h
+      refine ⟨⟨a10, a17⟩, ?_⟩
+      rcases r with r | ⟨sr, sc⟩
+      · exact Or.inl r
+      · refine Or.inr ⟨sr, ?_⟩
+        have := succOkM_sound sc
+        rwa [show T.V p ||| 2 ^ 10 = T.V p ||| 2 ^ (10 : Reg).val from rfl, mask_or_pow] at this
+    · rw [if_neg he] at h ⊢
+      simp only [Bool.and_eq_true] at h ⊢
+      obtain ⟨rd, sc⟩ := h
+      refine ⟨rd, ?_⟩
+      cases hs : succs p i with
+      | some qs =>
+        rw [hs] at sc
+        simp only at sc ⊢
+        refine all_mono (fun q hq => ?_) sc
+        have := succOkM_sound hq
+        rwa [mask_afterM] at this
+      | none =>
+        rw [hs] at sc
+        simp only [Bool.and_eq_true] at sc ⊢
+        refine ⟨?_, sc.2⟩
+        have := subM_sub sc.1
+        rwa [mask_afterM] at this
+
+def rowsAllM (T : TabM) : Word → List (BitVec 32) → Bool
+  | _, [] => true
+  | p, w :: ws => rowM T p w && rowsAllM T (p + 4) ws
+
+/-- One kernel `decide` per segment, on masks. -/
+def chunkOkM (T : TabM) (s : Seg) : Bool :=
+  s.words.size == s.n && rowsAllM T s.base s.words.toList
+
+theorem rowsAllM_sound {T : TabM} : ∀ {ws : List (BitVec 32)} {p : Word},
+    rowsAllM T p ws = true → rowsAll T.tab p ws = true
+  | [], _, _ => rfl
+  | w :: ws, p, h => by
+    simp only [rowsAllM, rowsAll, Bool.and_eq_true] at h ⊢
+    exact ⟨rowM_sound h.1, rowsAllM_sound h.2⟩
+
+theorem chunkOkM_sound {T : TabM} {s : Seg} (h : chunkOkM T s = true) : chunkOk T.tab s = true := by
+  simp only [chunkOkM, chunkOk, Bool.and_eq_true] at h ⊢
+  exact ⟨h.1, rowsAllM_sound h.2⟩
+
+/-- Mask-valued lookups. -/
+def VofM (find : Word → Option (Seg × Nat)) (dflt : Nat) (q : Word) : Nat :=
+  match find q with
+  | some (s, i) => match s.rows.get i with
+    | some row => row.regs
+    | none => dflt
+  | none => dflt
 
 end NoCompiler.Rel.Walk

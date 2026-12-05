@@ -191,7 +191,7 @@ theorem dL : DL = [(segL.base, 4 * segL.n)] := by decide
 theorem dom_eq : DR = DL := by decide
 
 theorem rows : RowsOk PA PB T :=
-  rowsOk_of_segs rfl layL layR szL szR
+  rowsOk_of_segs (findOk_list _) rfl layL layR szL szR
     (same_of_AllP2 (by dsimp only [segsL, segsR, AllP2]; exact ⟨fun _ => rfl, fun h => absurd h (by decide), trivial⟩))
     (by dsimp only [segsL, AllP]; exact ⟨fun _ => by decide +kernel, fun h => absurd h (by decide), trivial⟩)
 
@@ -208,7 +208,7 @@ theorem indirect {Env : Walk.Env} {s : State} :
     ∀ u u' rd rs off, Reach Env PA s u → T.cov u.pc = true →
       PA.instr u.pc = some (.jalr rd rs off) → StepE Env PA Perm.top u u' → T.cov u'.pc = true :=
   indirect_of_noJalr rows
-  (noJalr_of_segs rfl layL szL (by dsimp only [segsL, AllP]; exact ⟨fun _ => by decide +kernel, fun h => absurd h (by decide), trivial⟩))
+  (noJalr_of_segs (findOk_list _) rfl layL szL (by dsimp only [segsL, AllP]; exact ⟨fun _ => by decide +kernel, fun h => absurd h (by decide), trivial⟩))
 
 theorem no_ecall_R : ∀ pc, DL.mem pc → PB.instr pc ≠ some .ecall := by
   rw [dL]; exact noEcall_of_seg (k := 1) (s := segR) layR szR rfl (by decide +kernel)

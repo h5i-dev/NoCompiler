@@ -501,9 +501,13 @@ pub struct WalkGenArgs {
     /// Lean namespace of the generated file.
     #[arg(long, default_value = "WalkScale")]
     name: String,
-    /// Output Lean file.
+    /// Output Lean file (with `--split`: a source root directory).
     #[arg(long)]
     out: String,
+    /// Write modules (segments, tables, checks, assembly) with this many chunks each; the
+    /// module names, in dependency order, go to `OUT/modules.txt`.
+    #[arg(long)]
+    split: Option<usize>,
 }
 
 impl WalkGenArgs {
@@ -528,9 +532,26 @@ impl WalkGenArgs {
             right_words: "codeR.words",
             tail: &tail,
         };
-        let text = emit(&img, &cfg, &t, &e);
-        if let Err(err) = std::fs::write(&self.out, text) {
-            return input_error(format!("{}: {err}", self.out));
+        if let Some(group) = self.split {
+            let mods = emit_split(&img, &cfg, &t, &e, group);
+            let mut list = String::new();
+            for (name, text) in &mods {
+                let path = std::path::Path::new(&self.out).join(name.replace('.', "/") + ".lean");
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if let Err(err) = std::fs::write(&path, text) {
+                    return input_error(format!("{}: {err}", path.display()));
+                }
+                list.push_str(name);
+                list.push('\n');
+            }
+            let _ = std::fs::write(std::path::Path::new(&self.out).join("modules.txt"), list);
+        } else {
+            let text = emit(&img, &cfg, &t, &e);
+            if let Err(err) = std::fs::write(&self.out, text) {
+                return input_error(format!("{}: {err}", self.out));
+            }
         }
         let ctx_words: usize = img
             .segs
