@@ -504,10 +504,14 @@ pub struct WalkGenArgs {
     /// Output Lean file (with `--split`: a source root directory).
     #[arg(long)]
     out: String,
-    /// Write modules (segments, tables, checks, assembly) with this many chunks each; the
-    /// module names, in dependency order, go to `OUT/modules.txt`.
+    /// Write modules (segments, tables, checks, `Ctx`) with this many chunks each; the module
+    /// names, in dependency order, go to `OUT/modules.txt`. None of them mentions a candidate.
     #[arg(long)]
     split: Option<usize>,
+    /// A candidate module (`RelTests.WalkToy.Cand*` form); with `--split`, writes the module
+    /// `{name}.Conn{i}` connecting it to `{name}.Ctx`, listed in `OUT/conn.txt`. Repeatable.
+    #[arg(long)]
+    cand: Vec<String>,
 }
 
 impl WalkGenArgs {
@@ -519,35 +523,46 @@ impl WalkGenArgs {
             Ok(t) => t,
             Err(e) => return input_error(e),
         };
-        let tail = synth_tail(cfg.start);
         let e = Emit {
             namespace: &self.name,
-            imports: &["RelTests.E2EWalk"],
-            opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk RelTests.SumTotal",
-            d: "DL",
-            e: "eL",
-            ein: "RelTests.E2EWalk.E",
-            eret: "RelTests.E2EWalk.Eret",
-            d_seg: 1,
-            right_words: "codeR.words",
-            tail: &tail,
+            imports: &["NoCompiler.Rel.WalkReuse", "RelTests.WalkToy.Ctx"],
+            opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk",
+            d: "RelTests.WalkToy.DB",
+            e: "RelTests.WalkToy.eB",
+            ein: "RelTests.WalkToy.E",
+            eret: "RelTests.WalkToy.Eret",
+        };
+        let write = |name: &str, text: &str| -> Result<(), String> {
+            let path = std::path::Path::new(&self.out).join(name.replace('.', "/") + ".lean");
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            std::fs::write(&path, text).map_err(|err| format!("{}: {err}", path.display()))
         };
         if let Some(group) = self.split {
-            let mods = emit_split(&img, &cfg, &t, &e, group);
             let mut list = String::new();
-            for (name, text) in &mods {
-                let path = std::path::Path::new(&self.out).join(name.replace('.', "/") + ".lean");
-                if let Some(dir) = path.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                if let Err(err) = std::fs::write(&path, text) {
-                    return input_error(format!("{}: {err}", path.display()));
+            for (name, text) in &emit_split(&img, &cfg, &t, &e, group) {
+                if let Err(err) = write(name, text) {
+                    return input_error(err);
                 }
                 list.push_str(name);
                 list.push('\n');
             }
             let _ = std::fs::write(std::path::Path::new(&self.out).join("modules.txt"), list);
+            let mut conns = String::new();
+            for (i, c) in self.cand.iter().enumerate() {
+                let (name, text) = emit_conn(&img, &cfg, &self.name, c, &format!("Conn{i}"));
+                if let Err(err) = write(&name, &text) {
+                    return input_error(err);
+                }
+                conns.push_str(&name);
+                conns.push('\n');
+            }
+            let _ = std::fs::write(std::path::Path::new(&self.out).join("conn.txt"), conns);
         } else {
+            if !self.cand.is_empty() {
+                return input_error("--cand needs --split");
+            }
             let text = emit(&img, &cfg, &t, &e);
             if let Err(err) = std::fs::write(&self.out, text) {
                 return input_error(format!("{}: {err}", self.out));
@@ -561,8 +576,9 @@ impl WalkGenArgs {
             .sum();
         let chunks = img.segs.iter().filter(|s| s.ctx).count();
         println!(
-            "{} context words, {chunks} chunks, Vind {:#x}, Kind {:?}",
-            ctx_words, t.vind, t.kind
+            "{} context words, {chunks} chunks, {} indirect jumps",
+            ctx_words,
+            t.j.len()
         );
         ExitCode::SUCCESS
     }

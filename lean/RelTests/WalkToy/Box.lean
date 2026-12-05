@@ -4,7 +4,7 @@ import NoCompiler.Rel.InferTyped
 The walker's black box for any candidate `B′` of `sum`, from the candidate's own facts (its
 relational theorem in `total_equiv_left`'s form, and its register certificate for
 `Agree.run_transport`) and the one-time `callPre` (`Typed.lean`). Nothing here depends on a
-particular candidate; a candidate module instantiates `box_of`/`boxT_of`.
+particular candidate or on the unchanged code; `Cand*.lean` instantiate `Cand`.
 -/
 namespace RelTests.WalkToy
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk
@@ -121,30 +121,33 @@ theorem Cand.total (C : Cand codeR VR σR obs) (TE : Typed.TokEnv) (a : Typed.Va
   obtain ⟨mR, bR', -⟩ := run_transport C.certR C.outsideR bR agL raL
   exact ⟨mR, bR'⟩
 
-/-- The walker's `box` for a candidate segment `s'` (its code is `codeR`), from the one-time
-    `callPre`. -/
-theorem Cand.box (C : Cand codeR VR σR obs) {s' : Seg} (hcode : s'.code = codeR)
-    (TE : Typed.TokEnv) {Env : Walk.Env} {s0 : State}
-    (callPre : ∀ uE, CallIn Env W s0 uE → uE.pc = eB → Typed.G TE uE) :
-    ∀ uE t m mR, CallIn Env W s0 uE → uE.pc = T.e → uE.exit = none →
-      Agree T.Ein uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
-      NoCompiler.Rel.Run segB.code T.D uE m → NoCompiler.Rel.Run s'.code T.D t mR →
+/-- The walker's `box` for a candidate segment `s'` (its code is `codeR`), in any program whose
+    changed region is `sum` (`Tab` fields `D`/`e`/`Ein`/`Eret` as here, original code `sB`), from
+    the one-time `callPre` of that program `Wc`. -/
+theorem Cand.box (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
+    (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)
+    (hr : T'.Eret = Eret) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
+    (callPre : ∀ uE, CallIn Env Wc s0 uE → uE.pc = eB → Typed.G TE uE) :
+    ∀ uE t m mR, CallIn Env Wc s0 uE → uE.pc = T'.e → uE.exit = none →
+      Agree T'.Ein uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      NoCompiler.Rel.Run sB.code T'.D uE m → NoCompiler.Rel.Run s'.code T'.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
-        (m.exit = none → Agree T.Eret m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m) := by
+        (m.exit = none → Agree T'.Eret m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m) := by
+  rw [hD, he, hi, hr, hB, hcode]
   intro uE t m mR cE pE xE agE raD raA bL bR
   obtain ⟨sp, a, hp⟩ := callPre uE cE pE
-  rw [hcode] at bR
   exact C.call TE a agE ⟨pE, xE, raD, raA, sp⟩ hp bL bR
 
-theorem Cand.boxT (C : Cand codeR VR σR obs) {s' : Seg} (hcode : s'.code = codeR)
-    (TE : Typed.TokEnv) {Env : Walk.Env} {s0 : State}
-    (callPre : ∀ uE, CallIn Env W s0 uE → uE.pc = eB → Typed.G TE uE) :
-    ∀ uE t m, CallIn Env W s0 uE → uE.pc = T.e → uE.exit = none →
-      Agree T.Ein uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
-      NoCompiler.Rel.Run segB.code T.D uE m → ∃ mR, NoCompiler.Rel.Run s'.code T.D t mR := by
+theorem Cand.boxT (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
+    (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)
+    (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
+    (callPre : ∀ uE, CallIn Env Wc s0 uE → uE.pc = eB → Typed.G TE uE) :
+    ∀ uE t m, CallIn Env Wc s0 uE → uE.pc = T'.e → uE.exit = none →
+      Agree T'.Ein uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      NoCompiler.Rel.Run sB.code T'.D uE m → ∃ mR, NoCompiler.Rel.Run s'.code T'.D t mR := by
+  rw [hD, he, hi, hcode]
   intro uE t m cE pE xE agE raD raA _
   obtain ⟨sp, a, hp⟩ := callPre uE cE pE
-  rw [hcode]
   exact C.total TE a agE ⟨pE, xE, raD, raA, sp⟩ hp
 
 end

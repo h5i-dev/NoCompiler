@@ -35,6 +35,8 @@ pub struct Cfg {
     pub ein: u32,
     pub eret: u32,
     pub start: u64,
+    /// Targets of each indirect jump of the unchanged code (`Tab.J`).
+    pub jt: BTreeMap<u64, Vec<u64>>,
 }
 
 pub type Konst = Vec<(u8, u64)>;
@@ -43,8 +45,8 @@ pub type Konst = Vec<(u8, u64)>;
 pub struct Tables {
     pub v: BTreeMap<u64, u32>,
     pub k: BTreeMap<u64, Konst>,
-    pub vind: u32,
-    pub kind: Konst,
+    /// Indirect-jump targets per row (`Row.j`).
+    pub j: BTreeMap<u64, Vec<u64>>,
 }
 
 fn bit(r: u8) -> u32 {
@@ -144,6 +146,14 @@ fn in_d(cfg: &Cfg, q: u64) -> bool {
     q.wrapping_sub(cfg.d_base) < cfg.d_len
 }
 
+/// Successors of row `p`: direct ones, or the indirect-jump targets `cfg.jt` (`Tab.J`).
+fn row_succs(cfg: &Cfg, p: u64, i: &Instr) -> Vec<u64> {
+    match succs(p, i) {
+        Some(qs) => qs,
+        None => cfg.jt.get(&p).cloned().unwrap_or_default(),
+    }
+}
+
 /// The forward analysis. `Err` names the first row that no table can pass.
 pub fn infer(img: &Image, cfg: &Cfg) -> Result<Tables, String> {
     let pcs: Vec<u64> = img.words.keys().copied().collect();
@@ -154,25 +164,24 @@ pub fn infer(img: &Image, cfg: &Cfg) -> Result<Tables, String> {
         return Err(format!("start {:#x} not covered", cfg.start));
     }
     k.insert(cfg.start, Some(vec![]));
-    let mut vind = ALL;
-    let mut kind: Option<Konst> = None;
-    let has_jalr = pcs
-        .iter()
-        .any(|p| matches!(decode(img.words[p]), Some(Instr::Jalr(..))));
+    let mut j: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    for p in &pcs {
+        if let Some(Instr::Jalr(..)) = decode(img.words[p]) {
+            match cfg.jt.get(p) {
+                Some(qs) => {
+                    j.insert(*p, qs.clone());
+                }
+                None => return Err(format!("{p:#x}: indirect jump without targets")),
+            }
+        }
+    }
     let mut work: VecDeque<u64> = pcs.iter().copied().collect();
     let mut queued: BTreeMap<u64, bool> = pcs.iter().map(|p| (*p, true)).collect();
     loop {
-        let mut global_changed = false;
         while let Some(p) = work.pop_front() {
             queued.insert(p, false);
             let Some(kp) = k[&p].clone() else { continue };
-            let vp = v[&p] & vind;
-            let kp = match &kind {
-                Some(ki) if has_jalr => kmeet(&kp, ki),
-                _ => kp,
-            };
-            v.insert(p, vp);
-            k.insert(p, Some(kp.clone()));
+            let vp = v[&p];
             let Some(i) = decode(img.words[&p]) else {
                 continue;
             };
@@ -196,46 +205,30 @@ pub fn infer(img: &Image, cfg: &Cfg) -> Result<Tables, String> {
                 }
                 let a = after(vp, &i);
                 let ka = k_after(&kp, &i);
-                match succs(p, &i) {
-                    None => {
-                        let nv = vind & a;
-                        let nk = match &kind {
-                            Some(ki) => kmeet(ki, &ka),
-                            None => ka.clone(),
-                        };
-                        if nv != vind || kind.as_ref() != Some(&nk) {
-                            vind = nv;
-                            kind = Some(nk);
-                            global_changed = true;
+                for q in row_succs(cfg, p, &i) {
+                    if in_d(cfg, q) {
+                        let call = matches!(i, Instr::Jal(rd, _) if rd.0 == 1);
+                        let r = p.wrapping_add(4);
+                        if q != cfg.entry || !call {
+                            return Err(format!("{p:#x}: enters the changed region"));
                         }
-                    }
-                    Some(qs) => {
-                        for q in qs {
-                            if in_d(cfg, q) {
-                                let call = matches!(i, Instr::Jal(rd, _) if rd.0 == 1);
-                                let r = p.wrapping_add(4);
-                                if q != cfg.entry || !call {
-                                    return Err(format!("{p:#x}: enters the changed region"));
-                                }
-                                if cfg.ein & !a != 0 {
-                                    return Err(format!("{p:#x}: call arguments not agreeing"));
-                                }
-                                if !img.cov(r) || in_d(cfg, r) || r % 4 != 0 {
-                                    return Err(format!("{p:#x}: bad return site"));
-                                }
-                                let kr: Konst = ka
-                                    .iter()
-                                    .copied()
-                                    .filter(|x| PRESERVED.contains(&x.0))
-                                    .collect();
-                                out.push((r, cfg.eret, kr));
-                            } else {
-                                if !img.cov(q) {
-                                    return Err(format!("{p:#x}: successor {q:#x} not covered"));
-                                }
-                                out.push((q, a, ka.clone()));
-                            }
+                        if cfg.ein & !a != 0 {
+                            return Err(format!("{p:#x}: call arguments not agreeing"));
                         }
+                        if !img.cov(r) || in_d(cfg, r) || r % 4 != 0 {
+                            return Err(format!("{p:#x}: bad return site"));
+                        }
+                        let kr: Konst = ka
+                            .iter()
+                            .copied()
+                            .filter(|x| PRESERVED.contains(&x.0))
+                            .collect();
+                        out.push((r, cfg.eret, kr));
+                    } else {
+                        if !img.cov(q) {
+                            return Err(format!("{p:#x}: successor {q:#x} not covered"));
+                        }
+                        out.push((q, a, ka.clone()));
                     }
                 }
             }
@@ -255,13 +248,6 @@ pub fn infer(img: &Image, cfg: &Cfg) -> Result<Tables, String> {
                 }
             }
         }
-        if global_changed {
-            for p in &pcs {
-                queued.insert(*p, true);
-                work.push_back(*p);
-            }
-            continue;
-        }
         // a row not reached from the start: constants unknown there (one root per round)
         match pcs.iter().find(|p| k[*p].is_none()) {
             Some(p) => {
@@ -273,21 +259,7 @@ pub fn infer(img: &Image, cfg: &Cfg) -> Result<Tables, String> {
         }
     }
     let k: BTreeMap<u64, Konst> = k.into_iter().map(|(p, x)| (p, x.unwrap())).collect();
-    let kind = if has_jalr {
-        kind.unwrap_or_default()
-    } else {
-        // no indirect jump: `Kind` only has to contain every row's facts
-        let mut all: Konst = vec![];
-        for kp in k.values() {
-            for x in kp {
-                if !all.contains(x) {
-                    all.push(*x);
-                }
-            }
-        }
-        all
-    };
-    let t = Tables { v, k, vind, kind };
+    let t = Tables { v, k, j };
     recheck(img, cfg, &t)?;
     Ok(t)
 }
@@ -301,9 +273,6 @@ pub fn recheck(img: &Image, cfg: &Cfg, t: &Tables) -> Result<(), String> {
         let vp = vq(p);
         let kp = kq(p);
         let fail = |m: &str| Err(format!("recheck {p:#x}: {m}"));
-        if !sub(vp, t.vind) || !ksub(&kp, &t.kind) {
-            return fail("V/K not within Vind/Kind");
-        }
         let Some(i) = decode(w) else { continue };
         let succ_ok = |a: u32, ka: &Konst, q: u64| -> bool {
             if in_d(cfg, q) {
@@ -340,11 +309,12 @@ pub fn recheck(img: &Image, cfg: &Cfg, t: &Tables) -> Result<(), String> {
         let a = after(vp, &i);
         // the kernel's kAfter tracks every `li`; ours only a7: a subset, so `ksub` into it holds
         let ka_full = k_after_full(&kp, &i);
-        let ok = match succs(p, &i) {
-            Some(qs) => qs.into_iter().all(|q| succ_ok(a, &ka_full, q)),
-            None => sub(t.vind, a) && ksub(&t.kind, &ka_full),
+        // the kernel takes `J p` for an indirect jump
+        let qs = match succs(p, &i) {
+            Some(qs) => qs,
+            None => t.j.get(&p).cloned().unwrap_or_default(),
         };
-        if !ok {
+        if !qs.into_iter().all(|q| succ_ok(a, &ka_full, q)) {
             return fail("successor");
         }
     }
@@ -417,7 +387,7 @@ pub fn rechunk(segs: Vec<SegIn>, chunk: usize) -> Vec<SegIn> {
     out
 }
 
-/// What the generated file proves.
+/// What the generated modules prove.
 pub struct Emit<'a> {
     pub namespace: &'a str,
     pub imports: &'a [&'a str],
@@ -427,24 +397,29 @@ pub struct Emit<'a> {
     pub e: &'a str,
     pub ein: &'a str,
     pub eret: &'a str,
-    /// Index of the changed-region segment.
-    pub d_seg: usize,
-    /// The right image's changed-region words (Lean term).
-    pub right_words: &'a str,
-    /// Extra text appended inside the namespace (e.g. the e2e theorem).
-    pub tail: &'a str,
 }
 
-/// The generated Lean text, in pieces: one definition per segment, the tables, one kernel check
-/// per chunk, and the assembly (`rows : RowsOk PA PB T`, the Bool side conditions, `tail`).
+/// The generated Lean text of the one-time check of the unchanged code, in pieces: one
+/// definition per context segment, the tables, one kernel check per chunk, and the assembly
+/// `ok : CtxOk …` (`Rel/WalkReuse.lean`). Nothing in it mentions a candidate.
 pub struct Parts {
     pub header: String,
     /// (segment index, definition) for the context segments.
     pub segs: Vec<(usize, String)>,
     pub tab: String,
-    /// (segment index, theorems `ok{j}`/`nj{j}`).
+    /// (segment index, theorems `ok{j}`, `nj{j}`).
     pub oks: Vec<(usize, String)>,
-    pub main: String,
+    pub ctx: String,
+}
+
+fn words_lean(ws: &[u64]) -> String {
+    let xs: Vec<String> = ws.iter().map(|q| format!("{q:#x}#64")).collect();
+    format!("[{}]", xs.join(", "))
+}
+
+/// Index of the changed-region segment.
+pub fn d_seg(img: &Image) -> usize {
+    img.segs.iter().position(|s| !s.ctx).unwrap_or(0)
 }
 
 pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
@@ -458,6 +433,7 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
     let _ = writeln!(header, "{}\n", e.opens);
     let base = img.segs[0].base;
     let nseg = img.segs.len();
+    let has_jalr = !t.j.is_empty();
     let mut segs = vec![];
     let mut tab = String::new();
     for (j, s) in img.segs.iter().enumerate() {
@@ -466,7 +442,8 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
             let rows: Vec<String> = (0..s.words.len())
                 .map(|x| {
                     let p = s.base.wrapping_add(4 * x as u64);
-                    format!("⟨{:#x}, {}⟩", t.v[&p], konst_lean(&t.k[&p]))
+                    let jt = t.j.get(&p).map(|v| words_lean(v)).unwrap_or("[]".into());
+                    format!("⟨{:#x}, {}, {jt}⟩", t.v[&p], konst_lean(&t.k[&p]))
                 })
                 .collect();
             segs.push((
@@ -482,67 +459,47 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
         } else {
             let _ = writeln!(
                 tab,
-                "def seg{j} : Seg := {{ base := {:#x}#64, n := {}, words := {}, ctx := false }}",
+                "/-- The changed function as in the original program. -/\ndef seg{j} : Seg := {{ base := {:#x}#64, n := {}, words := {}, ctx := false }}",
                 s.base,
                 s.words.len(),
                 s.lean_words.as_deref().unwrap_or("#[]")
             );
-            let _ = writeln!(
-                tab,
-                "def seg{j}R : Seg := {{ base := {:#x}#64, n := {}, words := {}, ctx := false }}",
-                s.base,
-                s.words.len(),
-                e.right_words
-            );
         }
     }
-    let names = |right: bool| -> String {
-        (0..nseg)
-            .map(|j| {
-                if right && !img.segs[j].ctx {
-                    format!("seg{j}R")
-                } else {
-                    format!("seg{j}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let _ = writeln!(tab, "\ndef segsL : List Seg := [{}]", names(false));
-    let _ = writeln!(tab, "def segsR : List Seg := [{}]", names(true));
-    let _ = writeln!(tab, "def PA : Code := image {base:#x}#64 segsL");
-    let _ = writeln!(tab, "def PB : Code := image {base:#x}#64 segsR\n");
+    let names = (0..nseg)
+        .map(|j| format!("seg{j}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let _ = writeln!(tab, "\ndef segs : List Seg := [{names}]");
+    let _ = writeln!(
+        tab,
+        "/-- The original program. -/\ndef W : Code := image {base:#x}#64 segs\n"
+    );
     let ctx_idx: Vec<usize> = (0..nseg).filter(|j| img.segs[*j].ctx).collect();
     let _ = writeln!(tab, "def segTree : STree := {}", stree(&ctx_idx));
     let _ = writeln!(
         tab,
-        "theorem hTree : segTree.toList = segsL.filter (·.ctx) := rfl\n"
+        "theorem hTree : segTree.toList = segs.filter (·.ctx) := rfl\n"
     );
     let _ = writeln!(
         tab,
-        "def TM : TabM :=\n  {{ D := {}, e := {}, V := VofM segTree.find {ALL:#x}, K := Kof segTree.find, Ein := {:#x}, Eret := {:#x},\n    cov := fun q => (segTree.find q).isSome, Vind := {:#x}, Kind := {} }}\nabbrev T : Tab := TM.tab\n\ntheorem ein_eq : mask {:#x} = {} := by funext r; revert r; decide\ntheorem eret_eq : mask {:#x} = {} := by funext r; revert r; decide",
-        e.d,
-        e.e,
-        cfg.ein,
-        cfg.eret,
-        t.vind,
-        konst_lean(&t.kind),
-        cfg.ein,
-        e.ein,
-        cfg.eret,
-        e.eret
+        "def TM : TabM :=\n  {{ D := {}, e := {}, V := VofM segTree.find {ALL:#x}, K := Kof segTree.find, Ein := {:#x}, Eret := {:#x},\n    cov := fun q => (segTree.find q).isSome, J := Jof segTree.find }}\nabbrev T : Tab := TM.tab\n\ntheorem ein_eq : T.Ein = {} := by funext r; revert r; decide\ntheorem eret_eq : T.Eret = {} := by funext r; revert r; decide",
+        e.d, e.e, cfg.ein, cfg.eret, e.ein, e.eret
     );
     // one kernel check per chunk
     let oks: Vec<(usize, String)> = ctx_idx
         .iter()
         .map(|j| {
-            (
-                *j,
-                format!(
-                    "theorem ok{j} : chunkOk T seg{j} = true :=\n  chunkOkM_sound (by decide +kernel : chunkOkM TM seg{j} = true)\n\
-                     theorem nj{j} : noJalrSeg seg{j} = true := by decide +kernel\n"
-                ),
-            )
+            let mut s = format!(
+                "theorem ok{j} : chunkOk T seg{j} = true :=\n  chunkOkM_sound (by decide +kernel : chunkOkM TM seg{j} = true)\n"
+            );
+            if !has_jalr {
+                let _ = writeln!(
+                    s,
+                    "theorem nj{j} : noJalrSeg seg{j} = true := by decide +kernel"
+                );
+            }
+            (*j, s)
         })
         .collect();
     let per = |ctx: &dyn Fn(usize) -> String, other: &str| -> String {
@@ -558,47 +515,58 @@ pub fn emit_parts(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> Parts {
             .join(", ")
     };
     let absurd = "fun h => absurd h (by decide)";
-    let mut main = String::new();
+    let ds = d_seg(img);
+    let mut ctx = String::new();
     let _ = writeln!(
-        main,
-        "theorem layL : laid {base:#x}#64 (2 ^ 64 - 1) segsL = true := by decide +kernel\n\
-         theorem layR : laid {base:#x}#64 (2 ^ 64 - 1) segsR = true := by decide +kernel\n\
-         theorem szL : AllP (fun s => s.words.size = s.n) segsL := by\n  dsimp only [segsL, AllP]; exact ⟨{}, trivial⟩\n\
-         theorem szR : AllP (fun s => s.words.size = s.n) segsR := by\n  dsimp only [segsR, AllP]; exact ⟨{}, trivial⟩\n\
-         theorem rows : RowsOk PA PB T :=\n  rowsOk_of_segs (findOk_tree hTree) rfl layL layR szL szR\n    (same_of_AllP2 (by dsimp only [segsL, segsR, AllP2]; exact ⟨{}, trivial⟩))\n    (by dsimp only [segsL, AllP]; exact ⟨{}, trivial⟩)\n\
-         theorem noJalr : AllP (fun s => s.ctx = true → noJalrSeg s = true) segsL := by\n  dsimp only [segsL, AllP]; exact ⟨{}, trivial⟩\n\
-         theorem covD : ∀ q, T.cov q = true → ¬ T.D.mem q :=\n  covD_of_points (a := {:#x}#64) (len := {}) (by decide) (by decide +kernel)\n\
-         theorem dSeg : segsL[{}]? = some seg{} := rfl\n\
-         theorem dSegR : segsR[{}]? = some seg{}R := rfl",
+        ctx,
+        "theorem lay : laid {base:#x}#64 (2 ^ 64 - 1) segs = true := by decide +kernel\n\
+         theorem sz : AllP (fun s => s.words.size = s.n) segs := by\n  dsimp only [segs, AllP]; exact ⟨{}, trivial⟩\n\
+         theorem rowsL : RowsOkL W T :=\n  rowsOkL_of_segs (findOk_tree hTree) rfl lay sz\n    (by dsimp only [segs, AllP]; exact ⟨{}, trivial⟩)\n\
+         theorem covD : ∀ q, T.cov q = true → ¬ T.D.mem q :=\n  covD_of_points (a := {:#x}#64) (len := {}) (by decide) (by decide +kernel)",
         per(&|j| format!("chunkOk_size ok{j}"), "(by decide)"),
-        per(&|j| format!("chunkOk_size ok{j}"), "(by decide)"),
-        per(&|_| "fun _ => rfl".into(), absurd),
         per(&|j| format!("fun _ => ok{j}"), absurd),
-        per(&|j| format!("fun _ => nj{j}"), absurd),
         cfg.d_base,
         cfg.d_len,
-        e.d_seg,
-        e.d_seg,
-        e.d_seg,
-        e.d_seg,
     );
-    main.push_str(e.tail);
-    let _ = writeln!(main, "\nend {}", e.namespace);
+    let indirect = if has_jalr {
+        // the targets of the indirect jumps are an assumption of the one-time check
+        let _ = writeln!(
+            ctx,
+            "\n/-- **The one-time facts about the original program**, given the targets of its \
+             indirect jumps. -/\ntheorem ok (indirect : ∀ (E : Walk.Env) (s0 : State) u u' rd rs off, \
+             Reach E W s0 u → T.cov u.pc = true → W.instr u.pc = some (.jalr rd rs off) → \
+             StepE E W Perm.top u u' → u'.pc ∈ T.J u.pc) :"
+        );
+        "indirect"
+    } else {
+        let _ = writeln!(
+            ctx,
+            "theorem noJalr : AllP (fun s => s.ctx = true → noJalrSeg s = true) segs := by\n  dsimp only [segs, AllP]; exact ⟨{}, trivial⟩\n\n\
+             /-- **The one-time facts about the original program.** -/\ntheorem ok :",
+            per(&|j| format!("fun _ => nj{j}"), absurd),
+        );
+        "fun _ _ => indirect_of_noJalr (rowsOk_of_left (WR := W) rowsL fun _ _ => rfl)\n    (noJalr_of_segs (findOk_tree hTree) rfl lay sz noJalr)"
+    };
     let _ = writeln!(
-        main,
-        "#print axioms {}.e2e\n#print axioms {}.e2e_total",
-        e.namespace, e.namespace
+        ctx,
+        "    CtxOk {base:#x}#64 segs {ds} seg{ds} T segTree.find {:#x}#64 where\n  \
+         hfind := findOk_tree hTree\n  hcov := rfl\n  lay := lay\n  sz := sz\n  rows := rowsL\n  \
+         hk := rfl\n  hc := rfl\n  hD := by decide\n  covD := covD\n  indirect := {indirect}\n  \
+         h0 := by decide +kernel\n  k0 := by decide +kernel\n",
+        cfg.start
     );
+    let _ = writeln!(ctx, "end {}", e.namespace);
+    let _ = writeln!(ctx, "#print axioms {}.ok", e.namespace);
     Parts {
         header,
         segs,
         tab,
         oks,
-        main,
+        ctx,
     }
 }
 
-/// One Lean file.
+/// One Lean file (the one-time check).
 pub fn emit(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> String {
     let p = emit_parts(img, cfg, t, e);
     let mut f = String::new();
@@ -614,13 +582,14 @@ pub fn emit(img: &Image, cfg: &Cfg, t: &Tables, e: &Emit) -> String {
     for (_, s) in &p.oks {
         f.push_str(s);
     }
-    f.push_str(&p.main);
+    f.push_str(&p.ctx);
     f
 }
 
 /// Modules `{ns}.Seg{g}` (segment definitions), `{ns}.Tab`, `{ns}.Ok{g}` (kernel checks),
-/// `{ns}.Main`, `group` chunks per module: each is elaborated by its own process and imports
-/// the others as `.olean` files. Returns (module name, text) in dependency order.
+/// `{ns}.Ctx` (`ok : CtxOk …`), `group` chunks per module: each is elaborated by its own process
+/// and imports the others as `.olean` files. Returns (module name, text) in dependency order.
+/// No module mentions a candidate (see `emit_conn`).
 pub fn emit_split(
     img: &Image,
     cfg: &Cfg,
@@ -676,13 +645,63 @@ pub fn emit_split(
         let _ = writeln!(f, "import {m}");
     }
     f.push_str(&p.header);
-    f.push_str(&p.main);
-    out.push((format!("{ns}.Main"), f));
+    f.push_str(&p.ctx);
+    out.push((format!("{ns}.Ctx"), f));
     out
 }
 
-/// A synthetic unchanged region of `n` words around the `E2EWalk` program: the toy context at
-/// 0x11100, B at 0x11120 (SumTotal), then `n` filler words from 0x11144 that start the program,
+/// The connection of one candidate (`cand`: a module in the form of `RelTests/WalkToy/Cand*.lean`,
+/// i.e. `seg'`, `seg_sz`, `seg_code`, `seg_noEc`, `cand : Cand …` for `sum`) to the one-time
+/// `{ns}.Ctx`: whole-program `e2e` / `e2e_total` for `image base (segs.set d seg')`. The only
+/// premise about the original program is `callPre`, stated on `W` (no candidate in it).
+pub fn emit_conn(img: &Image, cfg: &Cfg, ns: &str, cand: &str, name: &str) -> (String, String) {
+    let base = img.segs[0].base;
+    let ds = d_seg(img);
+    let start = cfg.start;
+    let modname = format!("{ns}.{name}");
+    let text = format!(
+        r#"-- Generated by `nocompiler-rel walk-gen`. Do not edit.
+import {ns}.Ctx
+import {cand}
+/-! Candidate `{cand}` in the program `{ns}`: only this file and the candidate's modules are
+elaborated per candidate; `{ns}.Ctx` (the unchanged code) is imported as `.olean`. -/
+namespace {modname}
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk
+
+/-- The candidate's whole program: the original with the changed function replaced. -/
+def W' : Code := image {base:#x}#64 ({ns}.segs.set {ds} {cand}.seg')
+
+/-- **Whole program, partial**: finished runs of the original and the candidate from the start
+    end alike, in every common environment, if every call of the function meets its
+    precondition in the original program. -/
+theorem e2e (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64)
+    (callPre : ∀ uE, CallIn Env {ns}.W s0 uE → uE.pc = RelTests.WalkToy.eB →
+      RelTests.WalkToy.Typed.G TE uE)
+    {{l r : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l)
+    (runR : Core.Run (StepE Env W' Perm.top) Live s0 r) : l.exit = r.exit ∧ l.trace = r.trace :=
+  walk_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz hs0
+    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre) runL runR
+
+/-- **Whole program: the original finishes ⇒ the candidate finishes alike.** -/
+theorem e2e_total (Env : Walk.Env) (TE : NoCompiler.Typed.TokEnv) {{s0 : State}} (hs0 : s0.pc = {start:#x}#64)
+    (callPre : ∀ uE, CallIn Env {ns}.W s0 uE → uE.pc = RelTests.WalkToy.eB →
+      RelTests.WalkToy.Typed.G TE uE)
+    {{l : State}} (runL : Core.Run (StepE Env {ns}.W Perm.top) Live s0 l) :
+    ∃ r, Core.Run (StepE Env W' Perm.top) Live s0 r ∧ l.exit = r.exit ∧ l.trace = r.trace :=
+  walk_total_set (s' := {cand}.seg') {ns}.ok rfl rfl {cand}.seg_sz {cand}.seg_noEc hs0
+    ({cand}.cand.box {cand}.seg_code rfl rfl rfl {ns}.ein_eq {ns}.eret_eq TE callPre)
+    ({cand}.cand.boxT {cand}.seg_code rfl rfl rfl {ns}.ein_eq TE callPre) runL
+
+end {modname}
+#print axioms {modname}.e2e
+#print axioms {modname}.e2e_total
+"#
+    );
+    (modname, text)
+}
+
+/// A synthetic unchanged region of `n` words around the `RelTests/WalkToy` program: the toy context
+/// at 0x11100, `sum` at 0x11120, then `n` filler words from 0x11144 that start the program,
 /// call B every `call_every` words (while `jal` reaches it) and end with `li a7, 93; ecall`.
 /// Filler reads only registers that always agree (callee-saved, sp, a0, x0); it writes
 /// temporaries, so after a call the table shrinks to `Eret` until they are rewritten.
@@ -801,7 +820,7 @@ pub fn synth(n: usize, call_every: usize, seed: u64) -> (Vec<SegIn>, Cfg) {
             base: b_base,
             words: vec![0; 9],
             ctx: false,
-            lean_words: Some("codeL.words".into()),
+            lean_words: Some("RelTests.WalkToy.sumW".into()),
         },
         SegIn {
             base: start,
@@ -820,61 +839,9 @@ pub fn synth(n: usize, call_every: usize, seed: u64) -> (Vec<SegIn>, Cfg) {
         ein: saved | bit(1) | bit(10) | bit(11),
         eret: saved | bit(10),
         start,
+        jt: BTreeMap::new(),
     };
     (segs, cfg)
-}
-
-/// The end-to-end theorem for a `synth` program (the box of `RelTests.E2EWalk`).
-pub fn synth_tail(start: u64) -> String {
-    format!(
-        r#"
-theorem agreeL : ∀ pc, DL.mem pc → PA.instr pc = codeL.instr pc := by
-  rw [RelTests.E2EWalk.dL]; exact instr_of_seg (k := 1) (s := seg1) layL szL dSeg
-theorem agreeR : ∀ pc, DL.mem pc → PB.instr pc = codeR.instr pc := by
-  rw [RelTests.E2EWalk.dL]; exact instr_of_seg (k := 1) (s := seg1R) layR szR dSegR
-theorem indirect {{Env : Walk.Env}} {{s : State}} :
-    ∀ u u' rd rs off, Reach Env PA s u → T.cov u.pc = true →
-      PA.instr u.pc = some (.jalr rd rs off) → StepE Env PA Perm.top u u' → T.cov u'.pc = true :=
-  indirect_of_noJalr rows (noJalr_of_segs (findOk_tree hTree) rfl layL szL noJalr)
-theorem no_ecall_R : ∀ pc, DL.mem pc → PB.instr pc ≠ some .ecall := by
-  rw [RelTests.E2EWalk.dL]; exact noEcall_of_seg (k := 1) (s := seg1R) layR szR dSegR (by decide +kernel)
-
-/-- Whole-program partial equivalence (as `RelTests.E2EWalk.e2e`, for the generated program). -/
-theorem e2e (Env : Walk.Env) (TE : Typed.TokEnv) (s l r : State) (hpc : s.pc = {start:#x}#64)
-    (callPre : ∀ u, Reach Env PA s u → u.pc = eL →
-      aligned (u.reg Reg.sp) 16 ∧ ∃ a b : Typed.Val × Typed.TokFp,
-        fnL.sig.Pre TE a.1 a.2 u ∧ fnR.sig.Pre TE b.1 b.2 u)
-    (runL : Core.Run (StepE Env PA Perm.top) Live s l)
-    (runR : Core.Run (StepE Env PB Perm.top) Live s r) :
-    l.exit = r.exit ∧ l.trace = r.trace := by
-  refine walk (T := T) rows covD agreeL agreeR indirect ?_
-    (by rw [hpc]; decide +kernel) (k0_of_nil (by rw [hpc]; decide +kernel)) runL runR
-  intro uE t m mR rE pE xE agE raD raA bL bR
-  obtain ⟨sp, a, b, hpL, hpR⟩ := callPre uE rE pE
-  obtain ⟨ex, tr, ret⟩ := RelTests.E2EWalk.call_abi TE a b (show Agree RelTests.E2EWalk.E uE t by rw [← ein_eq]; exact agE) ⟨pE, xE, raD, raA, sp⟩ hpL hpR bL
-    (RelTests.E2EWalk.dom_eq ▸ (show NoCompiler.Rel.Run codeR DL t mR from bR))
-  exact ⟨ex, tr, fun hx => let ⟨ag, pc, _, pres⟩ := ret hx; ⟨show Agree T.Eret m mR by rw [show T.Eret = RelTests.E2EWalk.Eret from eret_eq]; exact ag, pc, pres⟩⟩
-
-/-- Left finishes ⇒ right finishes alike. -/
-theorem e2e_total (Env : Walk.Env) (TE : Typed.TokEnv) (s l : State) (hpc : s.pc = {start:#x}#64)
-    (callPre : ∀ u, Reach Env PA s u → u.pc = eL →
-      aligned (u.reg Reg.sp) 16 ∧ ∃ a b : Typed.Val × Typed.TokFp,
-        fnL.sig.Pre TE a.1 a.2 u ∧ fnR.sig.Pre TE b.1 b.2 u)
-    (runL : Core.Run (StepE Env PA Perm.top) Live s l) :
-    ∃ r, Core.Run (StepE Env PB Perm.top) Live s r ∧ l.exit = r.exit ∧ l.trace = r.trace := by
-  refine walk_total (T := T) rows covD agreeL agreeR no_ecall_R indirect ?_ ?_
-    (by rw [hpc]; decide +kernel) (k0_of_nil (by rw [hpc]; decide +kernel)) runL
-  · intro uE t m mR rE pE xE agE raD raA bL bR
-    obtain ⟨sp, a, b, hpL, hpR⟩ := callPre uE rE pE
-    obtain ⟨ex, tr, ret⟩ := RelTests.E2EWalk.call_abi TE a b (show Agree RelTests.E2EWalk.E uE t by rw [← ein_eq]; exact agE) ⟨pE, xE, raD, raA, sp⟩ hpL hpR bL
-      (RelTests.E2EWalk.dom_eq ▸ (show NoCompiler.Rel.Run codeR DL t mR from bR))
-    exact ⟨ex, tr, fun hx => let ⟨ag, pc, _, pres⟩ := ret hx; ⟨show Agree T.Eret m mR by rw [show T.Eret = RelTests.E2EWalk.Eret from eret_eq]; exact ag, pc, pres⟩⟩
-  · intro uE t m rE pE xE agE raD raA _
-    obtain ⟨sp, a, b, hpL, hpR⟩ := callPre uE rE pE
-    obtain ⟨mR, bR⟩ := RelTests.E2EWalk.call_total TE a b (show Agree RelTests.E2EWalk.E uE t by rw [← ein_eq]; exact agE) ⟨pE, xE, raD, raA, sp⟩ hpL hpR
-    exact ⟨mR, show NoCompiler.Rel.Run codeR DL t mR from RelTests.E2EWalk.dom_eq ▸ bR⟩
-"#
-    )
 }
 
 #[cfg(test)]
@@ -902,6 +869,23 @@ mod tests {
             .unwrap();
         segs[2].words[ret + 1] = 0x00058293; // mv t0, a1
         let img = Image::new(segs);
+        assert!(infer(&img, &cfg).is_err());
+    }
+
+    #[test]
+    fn indirect_jump_needs_targets() {
+        let (mut segs, mut cfg) = synth(200, 0, 3);
+        // `jr s1` (jalr x0, 0(s1)) in the filler; s1 always agrees
+        let at = 40;
+        segs[2].words[at] = 0x00048067;
+        let p = segs[2].base + 4 * at as u64;
+        let img = Image::new(segs);
+        assert!(infer(&img, &cfg).is_err());
+        cfg.jt.insert(p, vec![p + 4, p + 8]);
+        let t = infer(&img, &cfg).expect("tables");
+        assert_eq!(t.j.get(&p), Some(&vec![p + 4, p + 8]));
+        // a target inside the changed function (not a call): rejected
+        cfg.jt.insert(p, vec![cfg.entry]);
         assert!(infer(&img, &cfg).is_err());
     }
 }
