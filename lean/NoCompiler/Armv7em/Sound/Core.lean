@@ -501,12 +501,12 @@ theorem offsetsOk_mono : ∀ (l : List Nat) (k : Nat),
     simpa [List.getD_eq_getElem?_getD] using ih
 
 theorem pcOf_mem {f : Fn} (sf : StructFacts f) {k : Nat} (hk : k < f.size) :
-    Dom32.mem [(f.entry, f.byteSize)] (f.pcOf k) := by
+    Shared.Dom.mem [(f.entry, f.byteSize)] (f.pcOf k) := by
   have hlt : f.offOf k < f.byteSize := offsetsOk_mono f.offsets k sf.offsetsOk hk
   have hnw := sf.noWrap
   have hsub : f.pcOf k - f.entry = BitVec.ofNat 32 (f.offOf k) := by
     unfold Fn.pcOf; bv_omega
-  simp only [Dom32.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, hsub,
+  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, hsub,
     BitVec.toNat_ofNat]
   rw [Nat.mod_eq_of_lt (by omega)]
   exact hlt
@@ -856,8 +856,8 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
 theorem region32_covers_perm {r : Region32} {a : Addr32} {n : Nat}
     (hcov : r.covers a n) : ∀ i, i < n → r.mem (a + BitVec.ofNat 32 i) := by
   intro i hi
-  unfold Region32.covers at hcov
-  unfold Region32.mem
+  unfold Shared.Region.covers at hcov
+  unfold Shared.Region.mem
   have hsub : (a + BitVec.ofNat 32 i) - r.base = (a - r.base) + BitVec.ofNat 32 i := by bv_omega
   rw [hsub]
   have hsum : (a - r.base).toNat + i < r.size := by omega
@@ -905,7 +905,7 @@ theorem stackCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
     refine ⟨Spec.stackRegion E.s0 f.sig.stack, ?_, ?_⟩
     · simp [Spec.perm, Sig32.spec]
     · apply region32_covers_perm (n := width) _ i hi
-      unfold Region32.covers Spec.stackRegion
+      unfold Shared.Region.covers Spec.stackRegion
       dsimp only
       have hbase : (E.s0.reg Reg4.sp - BitVec.ofNat 32 f.sig.stack).toNat =
           (E.s0.reg Reg4.sp).toNat - f.sig.stack := by
@@ -971,7 +971,7 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
         rw [← hea, ← Int.natCast_emod] at hd
         unfold aligned32; exact_mod_cast hd
     have hcov : (bytesCapRegion32 E.ιp bc).covers a width := by
-      unfold Region32.covers bytesCapRegion32
+      unfold Shared.Region.covers bytesCapRegion32
       dsimp only
       have hbToNat : (BitVec.ofInt 32 (bc.base.eval E.ιp)).toNat = (bc.base.eval E.ιp).toNat := by
         rw [BitVec.toNat_ofInt, Int.emod_eq_of_lt (by omega) (by omega)]
@@ -1030,7 +1030,7 @@ theorem memAccessOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
   · obtain ⟨hal, hwr⟩ := stackCovers_sound sf he hpre h ha halign hst
     refine ⟨hal, ?_⟩
     cases needWrite
-    · exact Perm32.canRead_of_canWrite hwr
+    · exact Shared.Perm.canRead_of_canWrite hwr
     · exact hwr
   · obtain ⟨hal, _, hperm⟩ := capCovers_sound sf he hpre h ha hwidth halign hcap
     exact ⟨hal, hperm⟩
@@ -1159,7 +1159,7 @@ theorem cap_write_disj_slot {f : Fn} {E : Env32} {a : Addr32} {w : Nat} {c : Int
   obtain ⟨b, hbm, hfp⟩ := hb
   intro i hi j hj heq
   have hmemStack : (Spec.stackRegion E.s0 f.sig.stack).mem ((E.s0.reg Reg4.sp + BitVec.ofInt 32 c) + BitVec.ofNat 32 i) := by
-    unfold Region32.mem Spec.stackRegion
+    unfold Shared.Region.mem Spec.stackRegion
     have hst := hpre.2.2.2.2.2
     have hspLt := (E.s0.reg Reg4.sp).isLt
     simp only [Int.ofNat_eq_natCast] at hc1

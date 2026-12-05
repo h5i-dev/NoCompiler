@@ -145,7 +145,7 @@ theorem stackRegion_mem_iff (s : Arm64.State) (n : Nat) (hn : n ≤ (reg s Reg.s
     (Spec.stackRegion s n).mem x ↔
       (reg s Reg.sp).toNat - n ≤ x.toNat ∧ x.toNat < (reg s Reg.sp).toNat := by
   have hB := sp_sub_toNat (reg s Reg.sp) n hn
-  unfold Spec.stackRegion Region.mem
+  unfold Spec.stackRegion Shared.Region.mem
   simp only
   rw [sub_lt_iff _ _ _ (by have := (reg s Reg.sp).isLt; omega), hB]
   omega
@@ -342,7 +342,7 @@ theorem callee_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {
     exact C.capsStack _ hd y hfp (hsg y hm)
   · rcases hrd x hx with ⟨d, hd, hfp⟩ | hm
     · exact C.perm _ hd x hfp
-    · exact Perm.readable_of_writable (C.stackW x (hsg x hm))
+    · exact Shared.Perm.readable_of_writable (C.stackW x (hsg x hm))
   · rcases hwr x hx with ⟨d, hd, hex, hfp⟩ | hm
     · exact C.permW _ hd hex x hfp
     · exact C.stackW x (hsg x hm)

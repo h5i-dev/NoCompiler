@@ -97,9 +97,9 @@ theorem Fn.entryVal_param (hst : f.StructSpec) (ι : Val) (s0 : State) {x : Var}
 /-! ## Instruction addresses -/
 
 theorem Fn.pcOf_mem (hst : f.StructSpec) {k : Nat} (hk : k < f.size) :
-    Dom.mem [(f.entry, 4 * f.size)] (f.pcOf k) := by
+    Shared.Dom.mem [(f.entry, 4 * f.size)] (f.pcOf k) := by
   have := hst.size
-  unfold Dom.mem Fn.pcOf
+  unfold Shared.Dom.mem Fn.pcOf
   simp only [List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
   have : f.entry + BitVec.ofNat 64 (4 * k) - f.entry = BitVec.ofNat 64 (4 * k) := by bv_omega
   rw [this, BitVec.toNat_ofNat]; omega
@@ -186,7 +186,7 @@ theorem Fn.entry_inv (hst : f.StructSpec) {D : Dom} {a : Val × TokFp} {s0 : Sta
         simp only [Spec.perm, Sig.spec, Sig.writeRegions, List.mem_append, List.mem_flatMap,
           List.mem_filter]
         exact .inl ⟨_, ⟨hmemE i hi, hex⟩, hr⟩
-      exact ⟨Perm.readable_of_writable hw, fun _ => hw⟩
+      exact ⟨Shared.Perm.readable_of_writable hw, fun _ => hw⟩
     · refine ⟨⟨r, ?_, hm⟩, fun h => absurd h hex⟩
       simp only [Spec.perm, Sig.spec, Sig.readRegions, List.mem_append, List.mem_flatMap,
         List.mem_filter]
@@ -354,7 +354,7 @@ theorem Fn.runStep (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.i
       (∀ y : Nat, y < f.fresh → ι1 y = ι y) → f.edge (some k) S1 k' = true → rn.later s') :
     rn.R s := by
   have cont := fun S1 s' ι1 k' hpc' hI1 hag he' => contF F S1 s' ι1 k' hpc' hI1 hUF hag he'
-  have hd : Dom.mem D s.pc := hpc ▸ hDf k hk
+  have hd : Shared.Dom.mem D s.pc := hpc ▸ hDf k hk
   have hprot := hst.protFresh
   obtain ⟨S', i, hS', hci, hk1⟩ := Fn.instr_spec hS (hinstr k hk)
   rw [hS] at hS'; cases hS'

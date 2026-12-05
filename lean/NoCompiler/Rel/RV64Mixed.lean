@@ -169,8 +169,8 @@ theorem Allowed.mono {P Q : Perm} (h : P.le Q) {op : Operation} {s : State}
     (allowed : Allowed P op s) : Allowed Q op s := by
   cases op with
   | integer i => exact InstrOk.mono h allowed
-  | fld => exact Perm.canRead_mono h allowed
-  | fsd => exact Perm.canWrite_mono h allowed
+  | fld => exact Shared.Perm.canRead_mono h allowed
+  | fsd => exact Shared.Perm.canWrite_mono h allowed
 
 def exec (width : Width) (op : Operation) (s : State) : Option State :=
   let pc := s.integer.pc + width.bytes
@@ -236,8 +236,8 @@ theorem step_iff_of_same_fetch {L R : Image} {P : Perm} {s t : State}
   decWord := inferInstance
   step := Step
   inD := fun D s => D.mem s.integer.pc
-  domSub := Dom.sub
-  permLe := Perm.le
+  domSub := Shared.Dom.sub
+  permLe := Shared.Perm.le
   pc := fun s => s.integer.pc
   live := fun s => s.integer.exit = none
   liveOk := fun s => s.integer.exit.isNone

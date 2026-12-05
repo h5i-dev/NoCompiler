@@ -49,7 +49,7 @@ theorem sp_sub_toNat (sp : Word) (d : Nat) (h : d ≤ sp.toNat) :
 theorem region_mem_iff {ι : Val} {b : BytesCap} (h0 : 0 ≤ b.base.eval ι) (h1 : 0 ≤ b.len.eval ι)
     (h2 : b.base.eval ι + b.len.eval ι ≤ 2 ^ 64) (x : Word) :
     (b.region ι).mem x ↔ b.base.eval ι ≤ x.toNat ∧ (x.toNat : Int) < b.base.eval ι + b.len.eval ι := by
-  unfold BytesCap.region Region.mem
+  unfold BytesCap.region Shared.Region.mem
   simp only
   by_cases hl : b.len.eval ι = 0
   · rw [hl]; simp only [Int.toNat_zero, Nat.not_lt_zero, false_iff]; omega
@@ -62,7 +62,7 @@ theorem stack_mem_iff (s0 : State) (K : Nat) (hK : K ≤ (s0.reg Reg.sp).toNat) 
     (Spec.stackRegion s0 K).mem x ↔
       (s0.reg Reg.sp).toNat - K ≤ x.toNat ∧ x.toNat < (s0.reg Reg.sp).toNat := by
   have hB := sp_sub_toNat (s0.reg Reg.sp) K hK
-  unfold Spec.stackRegion Region.mem
+  unfold Spec.stackRegion Shared.Region.mem
   simp only
   rw [sub_lt_iff _ _ _ (by have := (s0.reg Reg.sp).isLt; omega), hB]
   omega

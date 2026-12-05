@@ -1,6 +1,6 @@
-# Layered soundness across ISAs (design, not implemented)
+# Layered soundness across ISAs (design; approved, being implemented)
 
-Status: proposal, for review before any code changes. Branch `refactor/layered-isa-soundness`
+Status: approved (design commit 28cc7b53); implementation in progress, see Appendix A. Branch `refactor/layered-isa-soundness`
 (from `feat/thumb2-shared-isa`; unrelated to the merged call-proof work of
 `refactor/shared-isa-call-proof`, PR #70, which this builds on).
 
@@ -230,7 +230,7 @@ No new axioms, `sorry`, unproved hypotheses or trusted code; the trusted machine
 used by generated proofs stay; nothing accepted today (tests, proofs, benchmarks) may be
 rejected after a step. A step that cannot meet these is not merged into the branch.
 
-## 7. Open questions for review
+## 7. Questions raised at review, and decisions
 
 1. Is the micro-operation lowering (§2) acceptable as the shared interface, rather than a
    library of shared lemmas each ISA still assembles into its own proof?
@@ -238,3 +238,30 @@ rejected after a step. A step that cannot meet these is not merged into the bran
    ISA-local extensions of the generic checker (extra abstract-state fields with their own
    transfer lemmas), or generalise them?
 3. Order: M6 starts with Armv7em (smallest feature set, largest monolithic proof). RV64 last.
+
+**Decisions** (taken with the approval, following the recommendations):
+
+1. **Decided: micro-operation lowering.** The shared interface is `IsaLowering`
+   (`lower`, `lower_sound`, `lower_fault`), not a lemma library: the per-ISA obligation is a
+   statement about the ISA's semantics only.
+2. **Decided: ISA-local extensions.** RV64 byte tracking and AArch64 SIMD / own capabilities
+   stay ISA-local extensions of the generic checker: extra abstract-state components with their
+   own transfer functions and lemmas, plugged into the generic driver through a fixed extension
+   interface (the generic proof is parametric in the extension), so they do not reintroduce a
+   whole-checker proof per ISA. They are generalised only if a second ISA needs the feature.
+3. **Decided: order** M1 (memory primitives) → M2–M4 (access, bit-vector, capability
+   primitives) → M5 (RV64 onto `Core.Reach`/`Core.Rank`, shared driver) → M6 lowering, Armv7em
+   first, then AArch64, then RV64 → M7 ABI/calls → M8 relational side (Armv7em, AArch64 through
+   the lowering; RV64 onto `Rel.Gen`).
+
+## Appendix A. Progress
+
+Each step is committed and pushed only with the whole `lake build` (through `nc-lean`, heavy
+modules one at a time), `cargo test -p nocompiler-rel -p nocompiler-cli -p nocompiler-typed`,
+the QEMU differential test and the axiom audits passing.
+
+| Step | State | Commit | Notes |
+|---|---|---|---|
+| M0 | done | (this) | baseline, `scripts/toolkit/soundness-metrics.sh`: typed RV64 10,495 lines / 393 theorems, A64 10,696 / 575, Armv7em 7,311 / 136; rel RV64 13,616 / 593, A64 10,630 / 565, Armv7em 3,056 / 94; shared 1,884 / 71; 86 theorem names in 2+ ISAs. Full `lake build` 721 jobs; heaviest modules: `RelTests.DeploymentMemory` 211–335 s / 9.7 GB peak alone (above the 8 GB cap only when built alongside others), `Armv7em.Sound.Main` 139–152 s / 1.5 GB |
+| M1a | done | (this) | `Shared/Mem.lean`: `Region w`, `Perm w`, `Dom w` and their lemmas (incl. `within`, `le_of`, `le_top`, `canRead_of_covers`, `canWrite_far`, `sub_of_ranges`), `readLE`/`writeLE` with `readLE_congr`, `writeLE_other`, `readLE_writeLE_same`. RV64/A64 `Region`/`Perm`/`Dom` and Armv7em `Region32`/`Perm32`/`Dom32` are now abbreviations; the two copies (Step.lean, Lemmas.lean, Spec.lean, Rel/Main.lean, Armv7em/Machine.lean, Armv7em/CallProof.lean) are deleted. lake build 721 jobs OK, standard axioms; cargo tests 118 OK; QEMU diff 64 programs OK |
+| M1b | next | | RV64 `readLE`/`writeLE` onto the shared ones; Armv7em/RV64 store-load lemmas merged |
