@@ -380,7 +380,7 @@ decoded RV64 call and return with a separate callee code domain.
 
 ### ARMv7E-M Thumb-2 (Cortex-M4/M7)
 
-`safe image-proof` accepts `EM_ARM` images that the loader classifies as T32 with an
+`safe image-proof` accepts linked (`ET_EXEC`) `EM_ARM` images that the loader classifies as T32 with an
 ARMv7-M/ARMv7E-M `.ARM.attributes` architecture and splits the range into 16/32-bit
 instructions as the Lean fetch does. `NoCompiler.Armv7em.CallProof.thumbTarget` is the
 `Core.CallTarget` adapter (AAPCS 8-byte `sp`, Thumb bit in `lr`, no `EXC_RETURN`, return
@@ -405,5 +405,8 @@ refused; DSP instructions need `Profile.withDsp`. Open: the typed checker treats
 producing an unknown word, so `reset`, which builds the global buffer addresses with
 `movw`/`movt`, is covered by the call proof above and not by `Prog.check`. Equivalence goes
 through the shared relational checker (`Armv7em.Rel.check`, `check_sound`), loops included
-(`sum_words` and `fill_words` in `Armv7emEquiv`). The back end is experimental (Lean only; no
-`safe prove`/`safe verify`, Rust checker or FPU): see [docs/isa/armv7em.md](../isa/armv7em.md).
+(`sum_words` and `fill_words` in `Armv7emEquiv`); `lean/RelTests/Armv7emWrap/` tests the 32-bit
+wraparound. The equivalence is ABI-level function equivalence: APSR (N, Z, C, V, Q) and the
+access trace are not observed ([what is compared](../isa/armv7em.md#what-relational-equivalence-means-abi-level-function-equivalence)).
+The back end is experimental (Lean only; no `safe prove`/`safe verify`, Rust checker or FPU):
+see [docs/isa/armv7em.md](../isa/armv7em.md).
