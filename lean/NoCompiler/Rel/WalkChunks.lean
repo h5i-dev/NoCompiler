@@ -671,4 +671,67 @@ theorem noEcall_of_set {b : Word} {segs : List Seg} {k : Nat} {s0 s' : Seg}
     ∀ pc, Dom.mem [(s'.base, 4 * s'.n)] pc → (image b (segs.set k s')).instr pc ≠ some .ecall :=
   noEcall_of_seg (laid_set segs b _ k s0 s' hk hb hn lay) (AllP.set k sz hsz) (getElem?_set_same hk) h
 
+
+/-! ## The zone rows (`RowsZ`) chunk by chunk, like `rowsOkL_of_segs` -/
+
+def rowsAllZ (T : Tab) : Word → List (BitVec 32) → Bool
+  | _, [] => true
+  | p, w :: ws => rowZ T p w && rowsAllZ T (p + 4) ws
+
+def chunkOkZ (T : Tab) (s : Seg) : Bool :=
+  s.words.size == s.n && rowsAllZ T s.base s.words.toList
+
+theorem rowsAllZ_get {T : Tab} : ∀ {ws : List (BitVec 32)} {p : Word}, rowsAllZ T p ws = true →
+    ∀ i (h : i < ws.length), rowZ T (p + BitVec.ofNat 64 (4 * i)) ws[i] = true
+  | [], _, _, i, h => by simp at h
+  | w :: ws, p, hr, i, h => by
+    simp only [rowsAllZ, Bool.and_eq_true] at hr
+    cases i with
+    | zero => simpa using hr.1
+    | succ j =>
+      have := rowsAllZ_get hr.2 j (by simpa using h)
+      have e : p + 4 + BitVec.ofNat 64 (4 * j) = p + BitVec.ofNat 64 (4 * (j + 1)) := by
+        rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq
+        simp [BitVec.toNat_add, BitVec.toNat_ofNat]; omega
+      rw [e] at this
+      simpa using this
+
+theorem rowsZ_of_segs {T : Tab} {b : Word} {segs : List Seg}
+    {find : Word → Option (Seg × Nat)} (hfind : FindOk segs find)
+    (hcov : T.cov = fun q => (find q).isSome)
+    (lay : laid b (2 ^ 64 - 1) segs = true) (sz : AllP (fun s => s.words.size = s.n) segs)
+    (ok : AllP (fun s => s.ctx = true → chunkOkZ T s = true) segs) :
+    RowsZ (image b segs) T := by
+  intro p w cv hw
+  rw [hcov] at cv
+  simp only at cv
+  cases hf : find p with
+  | none => rw [hf] at cv; cases cv
+  | some si =>
+    obtain ⟨s, i⟩ := si
+    obtain ⟨k, hk, hc, off, hi⟩ := hfind _ _ _ hf
+    have hin : (p - s.base).toNat < 4 * s.n := by omega
+    have fL := image_fetch segs b _ (by decide) lay sz k s hk p hin
+    have cok := AllP.mem ok s (List.mem_of_getElem? hk) hc
+    simp only [chunkOkZ, Bool.and_eq_true, beq_iff_eq] at cok
+    obtain ⟨hsz, rows⟩ := cok
+    have hfs : s.code.fetch p = s.words[i]? := by
+      unfold Code.fetch Seg.code
+      simp only [off, Nat.mul_mod_right, if_pos, Nat.mul_div_cancel_left _ (by decide : 0 < 4)]
+    have hiw : i < s.words.size := by omega
+    rw [fL, hfs, Array.getElem?_eq_getElem hiw] at hw
+    cases hw
+    have := rowsAllZ_get rows i (by simpa using hiw)
+    have ep : s.base + BitVec.ofNat 64 (4 * i) = p := by
+      apply BitVec.eq_of_toNat_eq
+      have : p = s.base + (p - s.base) := by bv_omega
+      conv => rhs; rw [this]
+      congr 1
+      rw [BitVec.add_comm s.base, BitVec.add_comm s.base]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofNat, off]; exact Nat.mod_eq_of_lt (by omega)
+    rw [ep] at this
+    simpa using this
+
 end NoCompiler.Rel.Walk

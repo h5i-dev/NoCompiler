@@ -57,7 +57,7 @@ theorem walk_set (C : CtxOk b segs k sB T find start) {s' : Seg} (hb : s'.base =
       (image b segs).instr u.pc = some (.jalr rd rs off) → StepE E (image b segs) Perm.top u u' →
       u'.pc ∈ T.J u.pc)
     (box : ∀ uE t m mR, CallIn E (image b segs) s0 uE → uE.pc = T.e → uE.exit = none →
-      Agree T.Ein uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run sB.code T.D uE m → Rel.Run s'.code T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → AgreeZ T.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T.Zret, T.Zret⟩ m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
@@ -76,12 +76,12 @@ theorem walk_total_set (C : CtxOk b segs k sB T find start) {s' : Seg} (hb : s'.
       (image b segs).instr u.pc = some (.jalr rd rs off) → StepE E (image b segs) Perm.top u u' →
       u'.pc ∈ T.J u.pc)
     (box : ∀ uE t m mR, CallIn E (image b segs) s0 uE → uE.pc = T.e → uE.exit = none →
-      Agree T.Ein uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run sB.code T.D uE m → Rel.Run s'.code T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → AgreeZ T.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T.Zret, T.Zret⟩ m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
     (boxT : ∀ uE t m, CallIn E (image b segs) s0 uE → uE.pc = T.e → uE.exit = none →
-      Agree T.Ein uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t → ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run sB.code T.D uE m → ∃ mR, Rel.Run s'.code T.D t mR)
     {l : State} (runL : Core.Run (StepE E (image b segs) Perm.top) Live s0 l) :
     ∃ r, Core.Run (StepE E (image b (segs.set k s')) Perm.top) Live s0 r ∧

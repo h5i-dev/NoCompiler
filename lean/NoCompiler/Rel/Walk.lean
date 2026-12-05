@@ -285,6 +285,9 @@ structure Tab where
   Z : Word → Int × Nat := fun _ => (0, 0)
   /-- Bytes below the entry sp a call of the changed function may leave different. -/
   Zret : Nat := 0
+  /-- Bytes below sp at a call of the changed function where memory may differ (the box's entry
+      zone: a call's zone must lie in them). -/
+  Zin : Nat := 0
 
 def isCallRa : Instr → Bool
   | .jal rd _ => rd == 1
@@ -350,10 +353,10 @@ def zInstr (z : Int × Nat) (i : Instr) : Bool :=
       | _ => true) &&
      (dest i != some 2 || (spShift i).isSome))
 
-/-- The successor's zone covers the zone after the instruction; a call needs an empty zone, and
-    its return site's zone covers the `Zret` bytes below sp. -/
+/-- The successor's zone covers the zone after the instruction; at a call the zone lies in the
+    `Zin` bytes below sp, and the return site's zone covers the `Zret` bytes below sp. -/
 def zSucc (T : Tab) (p : Word) (z : Int × Nat) (q : Word) : Bool :=
-  if decide (T.D.mem q) then z.2 == 0 && zcover (T.Z (p + 4)) (-(T.Zret : Int), T.Zret)
+  if decide (T.D.mem q) then zcover (-(T.Zin : Int), T.Zin) z && zcover (T.Z (p + 4)) (-(T.Zret : Int), T.Zret)
   else zcover (T.Z q) z
 
 /-- The zone check of one instruction: an ECALL needs an empty zone unless it is `exit`. -/
@@ -440,6 +443,16 @@ theorem zret_cover {b : Int × Nat} {n : Nat} {u : State} {sp : Word}
     first | simp | rw [BitVec.ofInt_neg]; rfl
   rw [e2, show sp + -BitVec.ofNat 64 n = sp - BitVec.ofNat 64 n by bv_omega] at c
   simpa [zAbs, e] using c hm
+
+/-- A call's zone (`zcover (-Zin, Zin) z`) lies in the `n` bytes below sp. -/
+theorem zin_cover {z : Int × Nat} {n : Nat} {u : State} (h : zcover (-(n : Int), n) z = true) :
+    ∀ x, (zAbs z u).mem x → (Region.mk (u.reg 2 - BitVec.ofNat 64 n) n).mem x := by
+  intro x hm
+  have c := zcover_sound h (u.reg 2) x
+  have e2 : BitVec.ofInt 64 (-(n : Int)) = - BitVec.ofNat 64 n := by
+    first | simp | rw [BitVec.ofInt_neg]; rfl
+  rw [e2, show u.reg 2 + -BitVec.ofNat 64 n = u.reg 2 - BitVec.ofNat 64 n by bv_omega] at c
+  exact c hm
 
 theorem ans_eq_exitZ {V : Reg → Bool} {z : Region} {u t : State} (E : Env) (h : AgreeZ V z u t)
     (o10 : V 10 = true) (o17 : V 17 = true) (h7 : u.reg Reg.a7 = 93#64 ∨ u.reg Reg.a7 = 94#64) :
@@ -542,7 +555,8 @@ variable {E : Env} {WL WR BL BR : Code} {T : Tab} {s0 : State}
     box the left run is a prefix of a call from `uE`, the right side waits at its entry `t`. -/
 def Inv (E : Env) (WL BL : Code) (T : Tab) (s0 u t : State) : Prop :=
   (T.cov u.pc = true ∧ AgreeZ (T.V u.pc) (zAbs (T.Z u.pc) u) u t ∧ KHolds (T.K u.pc) u) ∨
-  (∃ uE, CallIn E WL s0 uE ∧ uE.pc = T.e ∧ uE.exit = none ∧ Agree T.Ein uE t ∧
+  (∃ uE, CallIn E WL s0 uE ∧ uE.pc = T.e ∧ uE.exit = none ∧
+    AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t ∧
     T.cov (uE.reg Reg.ra) = true ∧ aligned (uE.reg Reg.ra) 4 ∧
     sub (T.V (uE.reg Reg.ra)) T.Eret = true ∧ zcover (T.Z (uE.reg Reg.ra)) (-(T.Zret : Int), T.Zret) = true ∧
     (∀ x ∈ T.K (uE.reg Reg.ra), x.1 ∈ preservedRegs ∧ uE.reg x.1 = x.2) ∧
@@ -661,9 +675,11 @@ theorem ctx_step
     split at sq
     · rename_i hD
       rw [if_pos hD] at zq
-      simp only [Bool.and_eq_true, beq_iff_eq] at sq zq
+      obtain ⟨zq1, zq2⟩ := Bool.and_eq_true_iff.1 zq
+      simp only [Bool.and_eq_true, beq_iff_eq] at sq
       obtain ⟨⟨⟨⟨⟨⟨qe, call⟩, ein⟩, vret⟩, c4⟩, al4⟩, kret⟩ := sq
-      have agE : Agree (after (T.V u.pc) i) u₁ t₁ := ag₁.agree (by simpa [zAbs] using zq.1)
+      have agE : AgreeZ (after (T.V u.pc) i) ⟨u₁.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ u₁ t₁ :=
+        ag₁.widen (zin_cover zq1)
       cases i with
       | jal rd off =>
         simp only [isCallRa, beq_iff_eq] at call
@@ -671,7 +687,7 @@ theorem ctx_step
         have ra₁ : u₁.reg Reg.ra = u.pc + 4 := jal_ra hx
         refine Or.inr ⟨u₁, ⟨u, off, reach, live, hi, hx⟩, qe, hxn, agE.mono (sub_sound ein),
           by rw [ra₁]; exact c4, by rw [ra₁]; simpa [aligned] using al4,
-          by rw [ra₁]; exact vret, by rw [ra₁]; exact zq.2, ?_, fun m h => h, by simpa using hD, hxn⟩
+          by rw [ra₁]; exact vret, by rw [ra₁]; exact zq2, ?_, fun m h => h, by simpa using hD, hxn⟩
         intro x hx'
         rw [ra₁] at hx'
         have := List.all_eq_true.1 kret x hx'
@@ -699,7 +715,7 @@ theorem walk_aux (rows : RowsOk WL WR T) (zrows : RowsZ WL T) (covD : ∀ q, T.c
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
       WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
-    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
@@ -757,7 +773,7 @@ theorem walk (rows : RowsOk WL WR T) (zrows : RowsZ WL T) (covD : ∀ q, T.cov q
     (aR : ∀ pc, T.D.mem pc → WR.instr pc = BR.instr pc)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
       WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
-    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
@@ -777,12 +793,12 @@ theorem walk_total_aux (rows : RowsOk WL WR T) (zrows : RowsZ WL T) (covD : ∀ 
     (noEcR : ∀ pc, T.D.mem pc → WR.instr pc ≠ some .ecall)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
       WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
-    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → AgreeZ T.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T.Zret, T.Zret⟩ m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
-    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → ∃ mR, Rel.Run BR T.D t mR) :
     ∀ {u l}, Core.Run (StepE E WL Perm.top) Live u l → Reach E WL s0 u →
@@ -842,12 +858,12 @@ theorem walk_total (rows : RowsOk WL WR T) (zrows : RowsZ WL T) (covD : ∀ q, T
     (noEcR : ∀ pc, T.D.mem pc → WR.instr pc ≠ some .ecall)
     (indirect : ∀ u u' rd rs off, Reach E WL s0 u → T.cov u.pc = true →
       WL.instr u.pc = some (.jalr rd rs off) → StepE E WL Perm.top u u' → u'.pc ∈ T.J u.pc)
-    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (box : ∀ uE t m mR, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → Rel.Run BR T.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → AgreeZ T.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T.Zret, T.Zret⟩ m mR ∧ m.pc = uE.reg Reg.ra ∧ Preserved uE m))
-    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → Agree T.Ein uE t →
+    (boxT : ∀ uE t m, CallIn E WL s0 uE → uE.pc = T.e → uE.exit = none → AgreeZ T.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T.Zin, T.Zin⟩ uE t →
       ¬ T.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       Rel.Run BL T.D uE m → ∃ mR, Rel.Run BR T.D t mR)
     (h0 : T.cov s0.pc = true) (k0 : KHolds (T.K s0.pc) s0) {l : State}

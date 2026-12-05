@@ -127,16 +127,17 @@ theorem Cand.total (C : Cand codeR VR σR obs) (TE : Typed.TokEnv) (a : Typed.Va
     the one-time `callPre` of that program `Wc`. -/
 theorem Cand.box (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
     (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)
-    (hr : T'.Eret = Eret) (hz : obs.zone ≤ T'.Zret) (hz' : T'.Zret < 2 ^ 64) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
+    (hr : T'.Eret = Eret) (hz : obs.zone ≤ T'.Zret) (hz' : T'.Zret < 2 ^ 64) (hzin : T'.Zin = 0) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
     (callPre : ∀ uE, CallIn Env Wc s0 uE → uE.pc = eB → Typed.G TE uE) :
     ∀ uE t m mR, CallIn Env Wc s0 uE → uE.pc = T'.e → uE.exit = none →
-      Agree T'.Ein uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      AgreeZ T'.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T'.Zin, T'.Zin⟩ uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       NoCompiler.Rel.Run sB.code T'.D uE m → NoCompiler.Rel.Run s'.code T'.D t mR →
       m.exit = mR.exit ∧ m.trace = mR.trace ∧
         (m.exit = none → AgreeZ T'.Eret ⟨uE.reg 2 - BitVec.ofNat 64 T'.Zret, T'.Zret⟩ m mR ∧
           m.pc = uE.reg Reg.ra ∧ Preserved uE m) := by
   rw [hD, he, hi, hr, hB, hcode]
   intro uE t m mR cE pE xE agE raD raA bL bR
+  have agE := agE.agree hzin
   obtain ⟨sp, a, hp⟩ := callPre uE cE pE
   obtain ⟨ex, tr, ret⟩ := C.call TE a agE ⟨pE, xE, raD, raA, sp⟩ hp bL bR
   refine ⟨ex, tr, fun hx => ?_⟩
@@ -145,13 +146,14 @@ theorem Cand.box (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = co
 
 theorem Cand.boxT (C : Cand codeR VR σR obs) {s' sB : Seg} (hcode : s'.code = codeR)
     (hB : sB.code = segB.code) {T' : Tab} (hD : T'.D = DB) (he : T'.e = eB) (hi : T'.Ein = E)
-    (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
+    (hzin : T'.Zin = 0) (TE : Typed.TokEnv) {Wc : Code} {Env : Walk.Env} {s0 : State}
     (callPre : ∀ uE, CallIn Env Wc s0 uE → uE.pc = eB → Typed.G TE uE) :
     ∀ uE t m, CallIn Env Wc s0 uE → uE.pc = T'.e → uE.exit = none →
-      Agree T'.Ein uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
+      AgreeZ T'.Ein ⟨uE.reg 2 - BitVec.ofNat 64 T'.Zin, T'.Zin⟩ uE t → ¬ T'.D.mem (uE.reg Reg.ra) → aligned (uE.reg Reg.ra) 4 →
       NoCompiler.Rel.Run sB.code T'.D uE m → ∃ mR, NoCompiler.Rel.Run s'.code T'.D t mR := by
   rw [hD, he, hi, hcode]
   intro uE t m cE pE xE agE raD raA _
+  have agE := agE.agree hzin
   obtain ⟨sp, a, hp⟩ := callPre uE cE pE
   exact C.total TE a agE ⟨pE, xE, raD, raA, sp⟩ hp
 
