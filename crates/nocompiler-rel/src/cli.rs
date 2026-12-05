@@ -525,6 +525,9 @@ pub struct WalkGenArgs {
     /// Namespace (and module `NS.Ctx`) of the box's `DB`, `eB`, `E`, `Eret`.
     #[arg(long)]
     box_ns: Option<String>,
+    /// Where the walker starts (hex; default: the ELF entry), e.g. `main` when the typed facts hold there.
+    #[arg(long)]
+    start: Option<String>,
     /// Words per chunk (one kernel `decide` each).
     #[arg(long, default_value_t = 1024)]
     chunk: usize,
@@ -661,7 +664,15 @@ impl WalkGenArgs {
             entry: region.0,
             ein: saved | 1 << 1 | 1 << 10 | 1 << 11,
             eret: saved | 1 << 10,
-            start: pair.entry,
+            start: match self
+                .start
+                .as_deref()
+                .map(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16))
+            {
+                None => pair.entry,
+                Some(Ok(a)) => a,
+                Some(Err(_)) => return input_error("--start ADDR (hex)"),
+            },
             jt: std::collections::BTreeMap::new(),
         };
         let img = Image::new(rechunk(pair.segs, self.chunk));

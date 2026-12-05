@@ -1,9 +1,13 @@
 // The walker's zone toy (RelTests/WalkZoneToy) as a linked executable: main calls f twice.
 // -DCAND: f′ keeps a1 at 0(sp) instead of 8(sp) and loads into t0 (same size, same layout).
+// -DSTART: a Linux entry after f (`_start`: a0 := sp, the argc word; ra := 0; then main), so that
+//   main's typed precondition holds after three steps from the kernel's initial state.
 .option norvc
 .text
 .global _start
+#ifndef START
 _start:
+#endif
 main:
     mv   s1, a0
     jal  ra, f
@@ -27,3 +31,9 @@ f:
 #endif
     addi sp, sp, 16
     ret
+#ifdef START
+_start:
+    mv   a0, sp
+    li   ra, 0
+    j    main
+#endif
