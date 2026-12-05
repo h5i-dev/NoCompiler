@@ -288,8 +288,11 @@ structure IsaLowering (w : Nat) where
   /-- (1) exact, both directions, success and failure. -/
   lower_exact : ∀ i ops s, lower i = some ops →
     (exec i s).map view = (@MOp.run w R X A decR I ops (view s)).1.toOption
-  /-- (2) the ISA's permission judgement is "every access of the run is allowed". -/
+  /-- (2) on a run that does not fault, the ISA's permission judgement is "every access of the
+      run is allowed" (where the run faults, `exec` is `none` by (1), and an ISA may also refuse
+      the instruction in `InstrOk`; safety needs nothing there). -/
   lower_access : ∀ i ops s P, lower i = some ops →
+    (@MOp.run w R X A decR I ops (view s)).1.toOption ≠ none →
     (InstrOk P i s ↔ ∀ e ∈ (@MOp.run w R X A decR I ops (view s)).2, e.allowedBy P)
   /-- (3) a lowered `sys` is exactly the ISA's system-call step. -/
   lower_sys : ∀ i ops, lower i = some ops → ((∃ o ∈ ops, o = .sys) ↔ isSys i = true)
@@ -337,7 +340,10 @@ theorem exec_view {i : L.Instr} {ops} {s s' : L.State} (hl : L.lower i = some op
 theorem safe_iff {i : L.Instr} {ops} {s : L.State} (P : Perm w) (hl : L.lower i = some ops) :
     (L.InstrOk P i s ∧ L.exec i s ≠ none) ↔
       ((∀ e ∈ (L.runAt i ops s).2, e.allowedBy P) ∧ (L.runAt i ops s).1.toOption ≠ none) := by
-  rw [L.lower_access i ops s P hl, Ne, L.exec_none_iff hl]; rfl
+  rw [Ne, L.exec_none_iff hl]
+  by_cases hf : (L.runAt i ops s).1.toOption = none
+  · simp [hf]
+  · unfold runAt at hf ⊢; rw [L.lower_access i ops s P hl hf]
 
 end IsaLowering
 
