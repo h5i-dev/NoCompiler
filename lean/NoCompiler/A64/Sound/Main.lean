@@ -1,4 +1,5 @@
 import NoCompiler.A64.Sound.Svc
+import NoCompiler.Core.Driver
 
 /-
 **Soundness of the AArch64 checker**: a function the checker accepts meets its signature on the
@@ -366,8 +367,7 @@ theorem Fn.check_soundIn (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
   obtain ⟨hk0, h1, -, -⟩ := edgeOk_sound hs hE h0 hok
   have hat : At f (f.env T ιp F s0) (0, IExpr.upd (f.entryVal ιp s0) θ) s0 :=
     ⟨hk0, by simp [Fn.pcOf, he.pc], S0, hS0, h1⟩
-  exact Core.Reach.wf (InvImage.wf f.rk Core.rankLt_wf)
-    (fun a s => At f (f.env T ιp F s0) a s)
+  exact Core.Reach.points f.rk (fun a s => At f (f.env T ιp F s0) a s)
     (point_sound hp hst hD hinstr he hcall hpre hmap hprot) _ s0 hat
 
 /-- **Soundness of the AArch64 checker** for a function checked as `partial` (its loops need no
@@ -387,8 +387,8 @@ theorem Fn.check_soundP (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
   have hat : At f (f.env T ιp F s0) (0, IExpr.upd (f.entryVal ιp s0) θ) s0 :=
     ⟨hk0, by simp [Fn.pcOf, he.pc], S0, hS0, h1⟩
   intro n
-  exact Core.ReachP.cycle (fun s => ∃ a, At f (f.env T ιp F s0) a s)
-    (fun s ⟨a, ha⟩ => pointP_sound hst hD hinstr he hcall hpre hmap hprot a s ha) n s0 ⟨_, hat⟩
+  exact Core.ReachP.points (fun a s => At f (f.env T ιp F s0) a s)
+    (pointP_sound hst hD hinstr he hcall hpre hmap hprot) n _ s0 hat
 
 /-- **Soundness of the AArch64 checker**: an accepted function meets what its signature
     promises (`MeetsFA`: `MeetsFP` for a `partial` one, `MeetsF` otherwise). -/
