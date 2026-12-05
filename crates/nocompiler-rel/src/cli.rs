@@ -481,6 +481,70 @@ pub enum EquivCommand {
     Sig { source: String },
     /// Request a kernel proof of RV64 replacement.
     Verify(prove::VerifyArgs),
+    /// Generate the chunked unchanged-code tables (`Rel/WalkChunks.lean`) of a synthetic program.
+    WalkGen(WalkGenArgs),
+}
+
+#[derive(clap::Args)]
+pub struct WalkGenArgs {
+    /// Words of synthetic unchanged code (filler).
+    #[arg(long)]
+    synth: usize,
+    /// Words per chunk (one kernel `decide` each).
+    #[arg(long, default_value_t = 1024)]
+    chunk: usize,
+    /// A call of the changed function every this many words (0: none).
+    #[arg(long, default_value_t = 200)]
+    call_every: usize,
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    /// Lean namespace of the generated file.
+    #[arg(long, default_value = "WalkScale")]
+    name: String,
+    /// Output Lean file.
+    #[arg(long)]
+    out: String,
+}
+
+impl WalkGenArgs {
+    fn run(self) -> ExitCode {
+        use crate::walkgen::*;
+        let (segs, cfg) = synth(self.synth, self.call_every, self.seed);
+        let img = Image::new(rechunk(segs, self.chunk));
+        let t = match infer(&img, &cfg) {
+            Ok(t) => t,
+            Err(e) => return input_error(e),
+        };
+        let tail = synth_tail(cfg.start);
+        let e = Emit {
+            namespace: &self.name,
+            imports: &["RelTests.E2EWalk"],
+            opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.Agree NoCompiler.Rel.Walk RelTests.SumTotal",
+            d: "DL",
+            e: "eL",
+            ein: "RelTests.E2EWalk.E",
+            eret: "RelTests.E2EWalk.Eret",
+            d_seg: 1,
+            right_words: "codeR.words",
+            tail: &tail,
+        };
+        let text = emit(&img, &cfg, &t, &e);
+        if let Err(err) = std::fs::write(&self.out, text) {
+            return input_error(format!("{}: {err}", self.out));
+        }
+        let ctx_words: usize = img
+            .segs
+            .iter()
+            .filter(|s| s.ctx)
+            .map(|s| s.words.len())
+            .sum();
+        let chunks = img.segs.iter().filter(|s| s.ctx).count();
+        println!(
+            "{} context words, {chunks} chunks, Vind {:#x}, Kind {:?}",
+            ctx_words, t.vind, t.kind
+        );
+        ExitCode::SUCCESS
+    }
 }
 
 #[derive(Parser)]
@@ -529,6 +593,7 @@ impl EquivCommand {
                 Err(e) => input_error(format!("{source}: {e}")),
             },
             Self::Verify(args) => args.run(),
+            Self::WalkGen(args) => args.run(),
         }
     }
 }
