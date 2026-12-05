@@ -65,6 +65,7 @@ import NoCompiler.Rel.Compose
 import NoCompiler.Rel.LinkedBranch
 import NoCompiler.Rel.LinkedRegion
 import NoCompiler.Rel.Agree
+import NoCompiler.Rel.Walk
 import NoCompiler.Rel.LinkedData
 import NoCompiler.Rel.Runtime.Memcpy
 import NoCompiler.Rel.ImageStep

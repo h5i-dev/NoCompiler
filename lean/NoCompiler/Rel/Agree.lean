@@ -334,3 +334,23 @@ theorem run_transport {c : Code} {D : Dom} {V : Word → Reg → Bool} {Vexit : 
     exact ⟨t', .step (h.pc ▸ inD) stR run', ha'⟩
 
 end NoCompiler.Rel.Agree
+
+namespace NoCompiler.Rel.Agree
+
+theorem Agree.emit {V : Reg → Bool} {s t : State} (h : Agree V s t) (e : Event) :
+    Agree V (s.emit e) (t.emit e) :=
+  ⟨by simpa using h.pc, by simpa using h.mem, by simp [h.trace], by simpa using h.exit,
+    fun r hr => by simpa using h.reg r hr⟩
+
+theorem Agree.halt {V : Reg → Bool} {s t : State} (h : Agree V s t) (c : Word) :
+    Agree V (s.halt c) (t.halt c) :=
+  ⟨by simpa using h.pc, by simpa using h.mem, by simpa using h.trace, by simp,
+    fun r hr => by simpa using h.reg r hr⟩
+
+theorem Agree.symm {V : Reg → Bool} {s t : State} (h : Agree V s t) : Agree V t s :=
+  ⟨h.pc.symm, h.mem.symm, h.trace.symm, h.exit.symm, fun r hr => (h.reg r hr).symm⟩
+
+theorem Agree.refl (V : Reg → Bool) (s : State) : Agree V s s :=
+  ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+
+end NoCompiler.Rel.Agree

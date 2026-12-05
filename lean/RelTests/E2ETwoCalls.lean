@@ -74,11 +74,7 @@ theorem VR_ret : ∀ q, sub Eret (VR q) = true := by
 
 theorem entries_in : codeR.entries.all (fun e => decide (DR.mem e.1)) = true := by decide +kernel
 
-theorem Agree.symm {V : Reg → Bool} {s t : State} (h : Agree V s t) : Agree V t s :=
-  ⟨h.pc.symm, h.mem.symm, h.trace.symm, h.exit.symm, fun r hr => (h.reg r hr).symm⟩
 
-theorem Agree.refl (V : Reg → Bool) (s : State) : Agree V s s :=
-  ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
 
 theorem ret_mask (x : Word) (h : aligned x 4) : (x + (0 : BitVec 12).signExtend 64) &&& ~~~1 = x := by
   have h0 : x.getLsbD 0 = false := by
