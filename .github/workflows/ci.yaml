@@ -56,6 +56,26 @@ jobs:
         id: lake
         working-directory: lean
         run: lake build
+      # Saved as soon as `lake build` passes, before the tests below: a failing test
+      # does not lose it.
+      # Only this job saves the Lean caches; the other jobs build a subset of its
+      # targets. CI runs on pull requests and by hand, never on push, so a save is
+      # scoped to its pull request and speeds up that pull request's later pushes.
+      # A run started by hand on main (workflow_dispatch) saves to main, which every
+      # new pull request can restore: run it once after a toolchain or lakefile change.
+      # The toolchain (~750 MB) is saved only by such runs, to spare the 10 GB quota.
+      - name: Save the Lean build
+        if: ${{ !cancelled() && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: lean/.lake/build
+          key: ${{ steps.lean.outputs.build-key }}
+      - name: Save the Lean toolchain
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && steps.lake.outcome == 'success' && steps.lean.outputs.elan-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain') }}
       - name: RV64 and AArch64 safety proof oracles
         run: |
           cargo test --locked --release -p nocompiler-typed --lib partial_leaf_audit
@@ -88,24 +108,6 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: "false"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
           REL_MEM: 4G
-      # Only this job saves the Lean caches; the other jobs build a subset of its
-      # targets. CI runs on pull requests and by hand, never on push, so a save is
-      # scoped to its pull request and speeds up that pull request's later pushes.
-      # A run started by hand on main (workflow_dispatch) saves to main, which every
-      # new pull request can restore: run it once after a toolchain or lakefile change.
-      # The toolchain (~750 MB) is saved only by such runs, to spare the 10 GB quota.
-      - name: Save the Lean build
-        if: ${{ !cancelled() && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: lean/.lake/build
-          key: ${{ steps.lean.outputs.build-key }}
-      - name: Save the Lean toolchain
-        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && steps.lake.outcome == 'success' && steps.lean.outputs.elan-hit != 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.elan
-          key: elan-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain') }}
 
   # Tests and lints build the release profile, with overflow checks and debug assertions
   # switched on (CONTRIBUTING.md): an overflowing `-` panics here instead of wrapping quietly.
