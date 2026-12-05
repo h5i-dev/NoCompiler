@@ -176,4 +176,19 @@ theorem crc32b_eq (acc : BitVec 32) (v : BitVec 64) :
   rw [evalCrc32_eq_crcLE]
   rfl
 
+/-- `crc32{c}b` of a zero byte: entry `x` of the instruction's table (`x` below 256). -/
+theorem evalCrc32_b8_zero (c : Bool) (x : BitVec 32) :
+    evalCrc32 c .B8 x 0 = step8P (polyOf c) x := by
+  rw [evalCrc32_eq_crcLE]
+  show crcByteP _ x _ = _
+  rw [crcByteP, show (BitVec.setWidth 8 (0 : BitVec 64)).setWidth 32 = 0#32 from rfl, BitVec.xor_zero]
+  cases c <;> rfl
+
+/-- `crc32{c}` of any size, as byte steps over the low bytes of the value. -/
+theorem evalCrc32_fold (c : Bool) (sz : MemWidth) (acc : BitVec 32) (v : BitVec 64) :
+    evalCrc32 c sz acc v =
+      (List.range sz.bytes).foldl (fun a i => crcByteP (polyOf c) a ((v >>> (8 * i)).setWidth 8)) acc := by
+  rw [evalCrc32_eq_crcLE, ← crcLE_fold]
+  cases c <;> rfl
+
 end NoCompiler.Crc
