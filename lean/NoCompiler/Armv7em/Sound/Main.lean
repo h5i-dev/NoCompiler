@@ -1,4 +1,5 @@
 import NoCompiler.Armv7em.Sound.Step
+import NoCompiler.Core.Driver
 
 /-!
 Soundness of the ARMv7E-M typed assembly checker (`Fn.check_sound`, `Prog.check_sound`)
@@ -3679,8 +3680,7 @@ theorem Fn.check_soundIn {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D 
         simp [he.pc]
     have hat : At f ⟨T, ιp, F, s0⟩ (0, IExpr.upd (entryVal f ιp s0) (f.inferSubst f.entryTy S0)) s0 :=
       ⟨hk0, hpc0, S0, hty0, h1⟩
-    exact Core.Reach.wf (InvImage.wf f.rk Core.rankLt_wf)
-      (fun a s => At f ⟨T, ιp, F, s0⟩ a s)
+    exact Core.Reach.points f.rk (fun a s => At f ⟨T, ιp, F, s0⟩ a s)
       (point_sound sf hD hinstr he hcall hpre hprot (itTypesWf_spec sf.itWf))
       _ s0 hat
 
