@@ -882,4 +882,4 @@ fi
 #   benchmarks/reverse-engineering/toolkit/decbench-fixtures.sh zlib bzip2 gzip   # or --all, or --list
 #   scripts/toolkit/boundary-gate.sh                       # G4, both corpora
 #
-# See docs/toolkit/results.md.
+# See benchmarks/reverse-engineering/toolkit/results.md.

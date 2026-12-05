@@ -3,7 +3,7 @@
 #
 # Not a test: it needs a JVM, a Ghidra installation and about twenty seconds
 # per binary. It is the comparison the roadmap claims to beat, so it is run by
-# hand and its numbers are recorded in docs/toolkit/results.md.
+# hand and its numbers are recorded in benchmarks/reverse-engineering/toolkit/results.md.
 #
 # Usage: benchmarks/reverse-engineering/toolkit/compare-ghidra.sh <binary> [more binaries...]
 set -euo pipefail

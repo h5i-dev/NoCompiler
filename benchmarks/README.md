@@ -29,4 +29,4 @@ These benchmarks compare the binary analysis toolkit with other tools.
 
 | Directory | What it measures |
 | --- | --- |
-| [reverse-engineering/toolkit](reverse-engineering/toolkit) | recall and timing against other tools, the decompiler benchmark, and the CI budget ([results](../docs/toolkit/results.md)) |
+| [reverse-engineering/toolkit](reverse-engineering/toolkit) | recall and timing against other tools, the decompiler benchmark, and the CI budget ([results](reverse-engineering/toolkit/results.md)) |
