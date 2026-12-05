@@ -1,5 +1,6 @@
 import NoCompiler.Env
 import NoCompiler.Shared.Mem
+import NoCompiler.Core.Reach
 
 /-
 Two step relations and the predicate proofs are stated with.
@@ -129,11 +130,11 @@ theorem Step.mono {c P Q s s'} (hle : P.le Q) (h : Step c P s s') : Step c Q s s
     so `D pc` for a concrete pc is settled by `decide`. -/
 abbrev Dom := Shared.Dom 64
 
-inductive Reach (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) : State → Prop
-  | done {s : State} : Q s → Reach c P D Q s
-  | step {s : State} :
-      D.mem s.pc → (∃ s', Step c P s s') → (∀ s', Step c P s s' → Reach c P D Q s') →
-      Reach c P D Q s
+/-- Every run from `s` stays in `D` (by pc), takes steps allowed by `P`, never gets stuck there,
+    terminates, and stops where `Q` holds: the shared `Core.Reach` over `Step c P` with the
+    region `D.mem s.pc`. Its constructors are `Core.Reach.done` and `Core.Reach.step`. -/
+abbrev Reach (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) : State → Prop :=
+  Core.Reach (Step c P) (fun s => D.mem s.pc) Q
 
 /-- Left the region, or ended the process. -/
 def Final (D : Dom) (s : State) : Prop := ¬ D.mem s.pc ∨ s.exit ≠ none
@@ -146,25 +147,22 @@ namespace Reach
 variable {c : Code} {P : Perm} {D : Dom}
 
 theorem mono {Q Q' : State → Prop} (hq : ∀ s, Q s → Q' s) {s} (h : Reach c P D Q s) :
-    Reach c P D Q' s := by
-  induction h with
-  | done hq' => exact .done (hq _ hq')
-  | step hd hex _ ih => exact .step hd hex ih
+    Reach c P D Q' s :=
+  Core.Reach.mono hq h
 
 /-- Sequential composition, possibly into a larger region and permission:
     the rule for calls as well as for straight-line code. -/
 theorem bind {P₁ P₂ : Perm} {D₁ D₂ : Dom} {Q₁ Q₂ : State → Prop} {s}
     (h : Reach c P₁ D₁ Q₁ s) (hP : P₁.le P₂) (hD : D₁.sub D₂)
-    (k : ∀ s', Q₁ s' → Reach c P₂ D₂ Q₂ s') : Reach c P₂ D₂ Q₂ s := by
-  induction h with
-  | done hq => exact k _ hq
-  | step hd hex _ ih =>
-    obtain ⟨s₁, h₁⟩ := hex
-    exact .step (hD _ hd) ⟨s₁, h₁.mono hP⟩ (fun s' h' => ih s' (h₁.restrict h'))
+    (k : ∀ s', Q₁ s' → Reach c P₂ D₂ Q₂ s') : Reach c P₂ D₂ Q₂ s :=
+  Core.Reach.trans
+    (Core.Reach.lift h (fun _ hd => hD _ hd) (fun _ _ h' => h'.mono hP)
+      (fun _ _ _ ⟨_, h₁⟩ h' => h₁.restrict h'))
+    k
 
 theorem trans {Q₁ Q₂ : State → Prop} {s} (h : Reach c P D Q₁ s)
     (k : ∀ s', Q₁ s' → Reach c P D Q₂ s') : Reach c P D Q₂ s :=
-  bind h (Shared.Perm.le_refl P) (fun _ h => h) k
+  Core.Reach.trans h k
 
 /-- Carry an invariant of every step into the goal. -/
 theorem inv {Q I : State → Prop} (hI : ∀ u u', I u → Step c P u u' → I u') {s}
