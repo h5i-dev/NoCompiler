@@ -1,5 +1,5 @@
 import NoCompiler.A64.Rel.VecExec
-import NoCompiler.Crc.Basic
+import NoCompiler.Crc.Table
 
 /-
 Symbolic execution of one AArch64 instruction (docs/typed/relational.md, "AArch64"): the instruction-set
@@ -534,22 +534,14 @@ def fp1Op (opc : Nat) : Bool := opc = 1 || opc = 2 || opc = 3
 `crc32{c}{b,h,w,x} wd, wn, xm` feeds the low 1, 2, 4 or 8 bytes of `xm` into the accumulator
 `wn`, least significant first (`Crc.evalCrc32_fold`). Each byte `b` is one step in the form
 table-driven code computes it, `crcU ((acc ^ b) & 0xff) ^ (acc >> 8)` on the low words
-(`Crc.crcByteP_table`), where `crcU c i` is entry `i` of the instruction's 256-entry table:
-`crc32{c}b` of `i` and a zero byte, an uninterpreted function (`fpU`'s tag 9), evaluated when
-`i` is a literal. The bytes of a 64-bit load are byte loads. So the instruction and the table
+(`Crc.crcByteP_table`), where `crcU c i` is entry `i` of the instruction's 256-entry table
+(`Crc.crcTable`, a constant-table term). The bytes of a 64-bit load are byte loads. So the instruction and the table
 loop it replaces reach the same terms once the loop's table reads are table lookups
 (the constant-table rule). -/
 
-def crcSzIdx : MemWidth → Nat | .B8 => 0 | .H16 => 1 | .W32 => 2 | .X64 => 3
-def crcSzOf : Nat → MemWidth | 0 => .B8 | 1 => .H16 | 2 => .W32 | _ => .X64
-
-/-- The uninterpreted function of `crc32{c}` at size `sz`. -/
-def crcK (c : Bool) (sz : MemWidth) : Nat := fpK 9 false ((if c then 1 else 0) + 2 * crcSzIdx sz)
-
-/-- Entry `i` (a byte) of the `crc32{c}` table, zero-extended. -/
-def crcU (c : Bool) : Tm → Tm
-  | .lit x => .lit ((Crc.step8P (Crc.polyOf c) (x.setWidth 32)).setWidth 64)
-  | i => .uf (crcK c .B8) i (.lit 0) (.lit 0)
+/-- Entry `i` (a byte) of the `crc32{c}` table: a constant-table term (`Tm.tab`, folded when `i`
+    is a literal), the same term a table read of the loop it replaces becomes. -/
+def crcU (c : Bool) (i : Tm) : Tm := nf (.tab (Crc.crcTable c) i)
 
 /-- Byte `i` of a word (its low 8 bits are what counts): a byte load when the word is a 64-bit
     load. -/

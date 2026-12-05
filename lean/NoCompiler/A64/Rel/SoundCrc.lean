@@ -1,5 +1,6 @@
 import NoCompiler.A64.Rel.SoundFp
 import NoCompiler.Crc.Arm64
+import NoCompiler.Crc.Table
 import NoCompiler.Typed.Bytes
 
 /-!
@@ -10,35 +11,35 @@ The facts used are the instruction's, as a byte-wise CRC (`Crc.evalCrc32_fold`,
 namespace NoCompiler.A64.Rel
 open NoCompiler.Rel Arm64 NoCompiler.Crc
 
-theorem crcSzOf_idx (sz : MemWidth) : crcSzOf (crcSzIdx sz) = sz := by cases sz <;> rfl
-
 section
 variable {ld : LdOp → Tm → Tm → Tm} {ρ : Env} {σ : Side} {s : Arm64.State} {p : Word}
 
-/-- The table entry term: `step8P` of the low word of the index. -/
-theorem crcU_W (C : Ctx ld ρ σ s p) (c : Bool) (x : Tm) :
+theorem crcTable_getD (c : Bool) {n : Nat} (hn : n < 256) :
+    (crcTable c).getD n 0 = (step8P (polyOf c) (BitVec.ofNat 32 n)).setWidth 64 := by
+  rw [table_eq, tableOf]
+  simp [hn]
+
+/-- The table entry term: `step8P` of the index, which is below 256. -/
+theorem crcU_W (c : Bool) (x : Tm) (hx : (x.W ρ).toNat < 256) :
     (crcU c x).W ρ = (step8P (polyOf c) ((x.W ρ).setWidth 32)).setWidth 64 := by
   unfold crcU
-  split
-  · rfl
-  · rw [uf_W C]
-    have hk : crcK c .B8 % 16 = 9 := by unfold crcK; exact fpK_tag (by decide) _ _
-    have hf : crcK c .B8 / 32 = (if c then 1 else 0) + 2 * crcSzIdx .B8 := by
-      unfold crcK; exact fpK_f 9 (by decide) _ _
-    simp only [fpU, hk, hf]
-    have h1 : (((if c then 1 else 0) + 2 * crcSzIdx .B8) % 2 == 1) = c := by
-      cases c <;> simp [crcSzIdx]
-    have h2 : ((if c then 1 else 0) + 2 * crcSzIdx .B8) / 2 = crcSzIdx .B8 := by
-      cases c <;> simp [crcSzIdx]
-    rw [h1, h2, crcSzOf_idx, Tm.W_lit, BitVec.truncate_eq_setWidth, evalCrc32_b8_zero]
+  rw [nf_W]
+  show (crcTable c).getD (x.W ρ).toNat 0 = _
+  rw [crcTable_getD c hx]
+  congr 2
 
 /-- One byte step's low word is `crcByteP` of the accumulator's low word and the byte's low 8
     bits; the result is a zero-extended word. -/
-theorem crcStep_W (C : Ctx ld ρ σ s p) (c : Bool) (acc b : Tm) :
+theorem crcStep_W (c : Bool) (acc b : Tm) :
     (crcStep c acc b).W ρ =
       (crcByteP (polyOf c) ((acc.W ρ).setWidth 32) ((b.W ρ).setWidth 8)).setWidth 64 := by
   unfold crcStep
-  simp only [zx32T_W, nf_W, Tm.W_rop, evalR, W_nfSh, evalSh, crcU_W C, Tm.W_lit]
+  have hx : ((nf (.rop .and (zx32T (nf (.rop .xor b acc))) (.lit 0xff))).W ρ).toNat < 256 := by
+    rw [nf_W, Tm.W_rop, evalR, Tm.W_lit, BitVec.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  simp only [zx32T_W, nf_W, Tm.W_rop, evalR, W_nfSh, evalSh, Tm.W_lit] at hx ⊢
+  rw [crcU_W c _ (by simpa only [nf_W, Tm.W_rop, evalR, zx32T_W, Tm.W_lit] using hx)]
+  simp only [zx32T_W, nf_W, Tm.W_rop, evalR, Tm.W_lit]
   rw [crcByteP_table]
   have m32 : ∀ i, i < 32 → (0xFF#32).getLsbD i = decide (i < 8) := by decide
   have m64 : ∀ i, i < 64 → (0xff : Word).getLsbD i = decide (i < 8) := by decide
@@ -87,7 +88,7 @@ theorem crcRes_fold (C : Ctx ld ρ σ s p) (c : Bool) (v : Tm) :
   | [], _, _ => rfl
   | i :: l, hl, acc => by
     simp only [List.foldl_cons]
-    rw [crcRes_fold C c v l (fun j hj => hl j (List.mem_cons_of_mem _ hj)), crcStep_W C,
+    rw [crcRes_fold C c v l (fun j hj => hl j (List.mem_cons_of_mem _ hj)), crcStep_W c,
       crcByteOf_W C v (hl i List.mem_cons_self)]
     congr 1
     apply BitVec.eq_of_getLsbD_eq; intro j hj
