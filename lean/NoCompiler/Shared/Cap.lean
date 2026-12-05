@@ -50,6 +50,14 @@ end NoCompiler.Typed
 namespace NoCompiler.Shared
 open NoCompiler.Typed
 
+/-- The region does not wrap around the address space (review item 7): required of allocations,
+    stack frames and ELF segments; `Region.mem` itself stays modular. -/
+def Region.NoWrap {w : Nat} (r : Region w) : Prop := r.base.toNat + r.size ≤ 2 ^ w
+
+theorem Region.mem_iff_of_noWrap {w : Nat} {r : Region w} (h : r.NoWrap) (x : BitVec w) :
+    r.mem x ↔ r.base.toNat ≤ x.toNat ∧ x.toNat < r.base.toNat + r.size :=
+  sub_lt_iff x r.base r.size h
+
 /-- What an unsafe module says a token means: an invariant of the memory in its footprint,
     which depends only on the bytes of the footprint (U1); for the allocator's token, its live
     units. -/
@@ -115,6 +123,20 @@ def Separated (ι : Val) (F : TokFpW w) (cs : List Cap) : Prop :=
     ∀ x, fp ι F cs[i] x → ¬ fp ι F cs[j] x
 
 /-! ### Lemmas that do not look at an instruction -/
+
+/-- A valid byte capability's region does not wrap. -/
+theorem bytesRegion_noWrap {ι : Val} {b : BytesCap} (h0 : 0 ≤ b.base.eval ι) (h1 : 0 ≤ b.len.eval ι)
+    (h2 : b.base.eval ι + b.len.eval ι ≤ 2 ^ w) : (bytesRegion w ι b).NoWrap := by
+  have e := natCast_two_pow w
+  unfold bytesRegion Region.ofInt Region.NoWrap
+  simp only
+  have := Int.toNat_of_nonneg h1
+  have hlt := (BitVec.ofInt w (b.base.eval ι)).isLt
+  by_cases hb : b.base.eval ι < 2 ^ w
+  · have hA := toNat_ofInt_of (w := w) (a := b.base.eval ι) h0 hb
+    omega
+  · omega
+
 
 /-- A field's bytes are in the region, so it depends on memory only there. -/
 theorem fieldHolds_congr {k : Nat} {ι : Val} {b : BytesCap} {fd : Field} {m m' : BitVec w → Byte}
