@@ -77,3 +77,9 @@ root = "A64Exec"
 name = "A64ExecTools"
 srcDir = "tools"
 globs = ["A64Exec.+"]
+
+# Independent ARMv7E-M audit driver (not part of the trusted base or default targets).
+[[lean_exe]]
+name = "armv7emaudit"
+srcDir = "tools"
+root = "Armv7emAudit"
