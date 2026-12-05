@@ -476,7 +476,7 @@ def exec (prof : Profile) (i : Instr) (s : State) : Option State :=
             else some ((s.setPc v).advanceIT)
           else
             let s1 := s.setReg rd v
-            let s2 := if sf && !inIT then s1.setNZC v.msb (v == 0#32) s.flagC else s1
+            let s2 := if sf then s1.setNZC v.msb (v == 0#32) s.flagC else s1
             some (finish s2)
         | .mvnImm rd imm sf c? =>
           if rd == Reg4.pc then none

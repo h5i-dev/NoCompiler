@@ -254,7 +254,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       if sf then .dead else .stuck
     else
       let σ1 := wr32Raw σ rd v
-      let σ2 := if sf && !inIT then nzcFlags32 σ1 v none else σ1
+      let σ2 := if sf then nzcFlags32 σ1 v none else σ1
       finish σ2
   | .mvnImm rd imm sf c? =>
     if rd == Reg4.pc then .dead

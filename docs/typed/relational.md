@@ -403,5 +403,7 @@ clang/lld Cortex-M4 and Cortex-M7 ELFs in `fixtures/armv7em`:
 Floating-point and system instructions decode to `fpUnsupported`/`sysUnsupported` and are
 refused; DSP instructions need `Profile.withDsp`. Open: the typed checker treats `movt` as
 producing an unknown word, so `reset`, which builds the global buffer addresses with
-`movw`/`movt`, is covered by the call proof above and not by `Prog.check`; there is no
-Thumb-2 relational (loop) equivalence checker, so `Armv7emEquiv` is straight-line only.
+`movw`/`movt`, is covered by the call proof above and not by `Prog.check`. Equivalence goes
+through the shared relational checker (`Armv7em.Rel.check`, `check_sound`), loops included
+(`sum_words` and `fill_words` in `Armv7emEquiv`). The back end is experimental (Lean only; no
+`safe prove`/`safe verify`, Rust checker or FPU): see [docs/isa/armv7em.md](../isa/armv7em.md).

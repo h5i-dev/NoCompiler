@@ -229,7 +229,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       subst hex
       have hrm := rd32_W hrep hp rm
       have h1 := rep_wr32Raw hrep rd hrm
-      by_cases hf : (sf && !inIT) = true
+      by_cases hf : sf = true
       · simp only [hinIT_eq, hf, ↓reduceIte]
         have h2 : Rep prof ρ (nzcFlags32 (wr32Raw σ rd (rd32 p σ rm)) (rd32 p σ rm) none)
             ((s.setReg rd (s.reg rm)).setNZC (s.reg rm).msb (s.reg rm == 0#32) s.flagC) := by

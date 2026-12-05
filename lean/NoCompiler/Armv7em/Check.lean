@@ -539,10 +539,10 @@ def stepExecuted (f : Fn) (k : Nat) (S : Ty) (i : Instr) : Bool :=
     else match S.reg rm with
     | some e =>
       let S1 := S.setReg rd e
-      goNext (if sf && !inIT then { S1 with flags := none } else S1)
+      goNext (if sf then { S1 with flags := none } else S1)
     | none =>
       let S1 := writeFresh S rd x0 (2 ^ 32)
-      goNext (if sf && !inIT then { S1 with flags := none } else S1)
+      goNext (if sf then { S1 with flags := none } else S1)
   | .mvnImm rd imm sf _ =>
     if rd == Reg4.pc then false
     else
