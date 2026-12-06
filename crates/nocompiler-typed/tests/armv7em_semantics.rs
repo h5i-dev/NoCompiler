@@ -779,8 +779,23 @@ fn armv7em_lean_semantics_agree_with_qemu_cortex_m() {
     let lld = tool("LLD", &["ld.lld", "ld.lld-20", "ld.lld-19", "ld.lld-18"]);
     let qemu = tool("QEMU_ARM", &["qemu-arm", "qemu-arm-static"]);
     let lake = tool("LAKE", &["lake"]);
-    let (Some(clang), Some(lld), Some(qemu), Some(lake)) = (clang, lld, qemu, lake) else {
-        let message = "Thumb differential test needs clang, ld.lld, qemu-arm and lake";
+    let (Some(clang), Some(lld), Some(qemu), Some(lake)) =
+        (clang.clone(), lld.clone(), qemu.clone(), lake.clone())
+    else {
+        let missing: Vec<&str> = [
+            ("clang", &clang),
+            ("ld.lld", &lld),
+            ("qemu-arm", &qemu),
+            ("lake", &lake),
+        ]
+        .into_iter()
+        .filter(|(_, t)| t.is_none())
+        .map(|(n, _)| n)
+        .collect();
+        let message = format!(
+            "Thumb differential test needs clang, ld.lld, qemu-arm and lake; not runnable with --version: {}",
+            missing.join(", ")
+        );
         assert!(!require_oracles, "{message}");
         eprintln!("SKIPPED: {message}");
         return;

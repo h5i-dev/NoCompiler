@@ -127,6 +127,10 @@ jobs:
         run: |
           lake env lean --version
           lake build NoCompiler.Armv7em.Machine
+      # elan is installed with --default-toolchain none: `lake` outside lean/ (the test runs in the
+      # crate directory) has no toolchain until a default is set.
+      - name: Default Lean toolchain for lake outside lean/
+        run: elan default "$(cat lean/lean-toolchain)"
       - name: Compare Thumb semantics with QEMU
         env:
           NOCOMPILER_REQUIRE_THUMB_ORACLES: "1"
