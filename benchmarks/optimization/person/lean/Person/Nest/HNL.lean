@@ -40,4 +40,19 @@ theorem hNL : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach)
   rw [Nat.mod_eq_of_lt q1, Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- The packing's `D8` (`D / 8`) fits the 256-byte lane bound. -/
+def D8 (w0 : Nat → Word) : Nat := (w0 31).toNat / 8
+
+theorem hD8 : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+    8 * D8 w0 ≤ 256 := by
+  intro w0 N u0 h
+  have h' : SL.Inv Lowered.mach Lowered.isa w0 N 0 u0 := h
+  obtain ⟨hwf, hretL, -⟩ := SL_wf
+  obtain ⟨ρ, -, hP0, -, hw, -, -⟩ := inv_start hwf hretL h'
+  have a := fact_of hP0 (memL (.bnot (.br .bltu (.lit 0x100#64) (.var 31))))
+  simp [Tm.B, Tm.eval, evalBr, BitVec.ult] at a
+  have e : (startEnv (M := Lowered.mach) ρ u0 u0).w 31 = w0 31 := hw 31 (by omega)
+  rw [e] at a
+  unfold D8; omega
+
 end Person.ConvNest
