@@ -149,7 +149,8 @@ def MapSpec.hd : Word := S.C.pcL
 def MapSpec.start : Rel.Side := cutSide false (some S.hd) S.C.regsL S.C.slotsL S.C.mem
 
 def MapSpec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, [(S.hd, 1), (S.E.pcL, 1)], dec, resolveP dec⟩
+  { c := c, D := D, inDom := I.inDom, cuts := [(S.hd, 1), (S.E.pcL, 1)], dec := dec,
+    ldf := resolveP dec }
 
 /-- Iteration `k`'s address: word `k - k0` of the buffer. -/
 def MapSpec.addrT : Tm := .rop .add S.base (.rop .mul (.lit 8) (.rop .sub (.var S.k) S.k0))
