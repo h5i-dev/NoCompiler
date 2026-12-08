@@ -161,6 +161,9 @@ pub struct VerifyArgs {
     /// Hot-patch mode: keep original body in place, jump to free space, emit fallback trampoline.
     #[arg(long)]
     pub(crate) hot_patch: bool,
+    /// Only find the out-of-place placement for a candidate of BYTES bytes, print it, no proof.
+    #[arg(long, hide = true, value_name = "BYTES")]
+    pub(crate) find_place: Option<u64>,
     /// Region stack zone bytes below entry `sp` (forwarded to `l4gen`).
     #[arg(long, default_value_t = 0)]
     pub(crate) stack_zone: u64,
@@ -290,6 +293,7 @@ impl VerifyArgs {
             kernel_scans: self.kernel_scans,
             place: self.place.first().cloned(),
             hot_patch: self.hot_patch,
+            find_place: self.find_place,
             stack_zone: self.stack_zone,
             region_proof: None,
             ..Default::default()
@@ -307,6 +311,9 @@ impl VerifyArgs {
                 res.insert("assumptions".into(), json!(l4_assumptions(&dir)));
                 if verified {
                     res.insert("status".into(), json!("verified-l4"));
+                    (res, 0)
+                } else if self.find_place.is_some() {
+                    res.insert("status".into(), json!("placement-found"));
                     (res, 0)
                 } else if self.no_build {
                     res.insert("status".into(), json!("generated"));
