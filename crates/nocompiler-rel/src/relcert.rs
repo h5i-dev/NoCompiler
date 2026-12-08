@@ -1242,6 +1242,9 @@ struct Reorder {
     zone_hi: u64,
     /// `link sum L <i> == sum R <j>`: the two jumps' results are equal
     links: Vec<(u64, u64)>,
+    /// `buf L|R index <name> base <b> count <n> word <h>`: a buffer invariant at the head (Lean
+    /// `Reorder.BufInv`): the words at `b + 8·name`, `name < n`, are `h`
+    bufs: [Vec<(T, T, T)>; 2],
 }
 
 /// A declared summary of a unit's jump (Lean `Reorder.SumDecl`).
@@ -1257,6 +1260,10 @@ struct Decl {
 /// The counter variable of declared summaries (Lean `SumDecl.cv`): above the jumps' fresh
 /// variables (`fb d = 2^20·(d+1)`, `d` below 1).
 const DECL_CV: u64 = 1 << 22;
+
+/// The index variable of buffer invariants (Lean `BufInv.cv`): above the jumps' fresh variables
+/// (`fb d`, `d` below 7) and `DECL_CV`.
+const BUF_CV: u64 = 1 << 23;
 
 /// The fresh variable holding the result of a unit's `d`-th jump (Lean `Reorder.fb`).
 fn jump_res(d: u64) -> u64 {
@@ -1878,6 +1885,30 @@ pub fn text_to_cert_all(
                             term: expr(&parts(" term ", "")?, &nm)?,
                         });
                     }
+                    "buf" => {
+                        let usage = "buf L|R index <name> base <b> count <n> word <h>";
+                        let s = side(w.get(1))?;
+                        if w.get(2) != Some(&"index") || w.len() < 4 {
+                            return Err(usage.into());
+                        }
+                        let body = rest[1..].trim_start();
+                        let parts = |a: &str, b: &str| -> Result<String, String> {
+                            let x = body.split_once(a).ok_or(usage)?.1;
+                            Ok(match b {
+                                "" => x,
+                                _ => x.split_once(b).ok_or(usage)?.0,
+                            }
+                            .trim()
+                            .to_string())
+                        };
+                        let mut nm = names.clone();
+                        nm.insert(w[3].to_string(), BUF_CV);
+                        ro.bufs[s].push((
+                            expr(&parts(" base ", " count ")?, &names)?,
+                            expr(&parts(" count ", " word ")?, &names)?,
+                            expr(&parts(" word ", "")?, &nm)?,
+                        ));
+                    }
                     "link" => {
                         let usage = "link sum L <i> == sum R <j>";
                         if w.len() != 8
@@ -2150,6 +2181,20 @@ pub fn text_to_cert_all(
             }
             if !js.is_empty() || !ms.is_empty() {
                 jumps += &format!(", jdepth := {}", js.len() + ms.len());
+            }
+            if !ro.bufs[s].is_empty() {
+                let bs: Vec<String> = ro.bufs[s]
+                    .iter()
+                    .map(|(b, n, h)| {
+                        format!(
+                            "{{ base := ({} : Tm), N := ({} : Tm), cv := {BUF_CV}, h := ({} : Tm) }}",
+                            lean(b),
+                            lean(n),
+                            lean(h)
+                        )
+                    })
+                    .collect();
+                jumps += &format!(", bufs := {}", lst(bs));
             }
             let zh = if ro.zone_hi == 0 {
                 String::new()
@@ -2899,6 +2944,25 @@ map L 0xe020 exit 0xe038
   bound a3
   fuel 16
 ";
+
+    /// `RB` in `RelTests/ReorderBuf.lean`: `REORDER_MAP_SRC` with the buffer the map fills as a
+    /// head invariant of L.
+    fn reorder_buf_src() -> String {
+        REORDER_MAP_SRC.replace(
+            "  zone-hi 16384\n",
+            "  zone-hi 16384\n  buf L index j base sp count a3 word lbu(M1, a1 + j)\n",
+        )
+    }
+
+    #[test]
+    fn reorder_buf_block() {
+        let (_, ros) = text_to_cert_full(&reorder_buf_src(), None, None, None, None).unwrap();
+        println!("{}", ros[0]);
+        assert!(ros[0].contains(
+            "bufs := [{ base := ((.var 2) : Tm), N := ((.var 13) : Tm), cv := 8388608, \
+             h := ((.ld .lbu (.mvar 1) (.rop .add (.var 11) (.var 8388608))) : Tm) }]"
+        ));
+    }
 
     #[test]
     fn reorder_map_block() {
