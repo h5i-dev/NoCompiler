@@ -41,6 +41,8 @@ def blockSegOk (checks : SegmentChecks) (extend : Rel.Side → Rel.Side → Path
 def checkWithBlocks (checks : SegmentChecks) (extend : Rel.Side → Rel.Side → Path → Path)
     (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) (X : Cert) (left right : Rel.Side)
     (blocks : List Block) : Bool :=
+  -- no exit addresses (`Cert.exits`): a block's exits are its exit cuts
+  X.exits.isEmpty && (
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
     checkSegWith I dec checks extend X cL DL cR DR true true [] left right (factsPath X.pre) &&
     X.cuts.all fun C =>
@@ -49,7 +51,7 @@ def checkWithBlocks (checks : SegmentChecks) (extend : Rel.Side → Rel.Side →
       | none =>
         checkSegWith I dec checks extend X cL DL cR DR C.stepL C.stepR C.carry
           (cutSide false C.pcLo C.regsL C.slotsL C.mem)
-          (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts)
+          (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts))
 
 end
 
@@ -122,8 +124,8 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
         have hck' := hck
         unfold checkWithBlocks at hck'
         simp only [Bool.and_eq_true, List.all_eq_true] at hck'
-        have ⟨hwf, keepMem⟩ := hck'.1.1 C hCm
-        have hsegC := hck'.2 C hCm
+        have ⟨hwf, keepMem⟩ := hck'.2.1.1 C hCm
+        have hsegC := hck'.2.2 C hCm
         have hctx' := hctx.cut hI hwf keepMem cr oL.1 oR.1 u'L u'R
         have hnra : I.ra ∉ C.vars := fun hm => by
           simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
@@ -195,7 +197,12 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
           exact next C (List.mem_of_find?_eq_some hC)
             (by rw [hpl]; unfold Cut.pcLo; simp [hCe.1.1, hCe.1.2]) (by rw [hpr, hCe.2])
             (Bool.and_eq_true_iff.mp hpair).1 (Bool.and_eq_true_iff.mp hpair).2
-        · cases hpair
+        · -- an exit address: none (`checkWithBlocks` requires `X.exits = []`)
+          have he : X.exits.isEmpty = true := by
+            have h := hck; unfold checkWithBlocks at h
+            simp only [Bool.and_eq_true] at h; exact h.1
+          rw [List.isEmpty_iff] at he
+          simp [he] at hpair
       · rename_i pR hpl hpr
         split at hpair
         · rename_i C hC
@@ -233,7 +240,7 @@ theorem checkWithBlocks_sound {checks : SegmentChecks} {Observation : M.S → M.
       (factsPath X.pre) = true := by
     unfold checkWithBlocks at hck
     simp only [Bool.and_eq_true] at hck
-    exact hck.1.2
+    exact hck.2.1.2
   exact seg_sound_blocks hI hdec hck hlk extendSound s t l r (M.mem t) observe (nL + nR) true true []
     initialL initialR (factsPath X.pre) ρ s t nL nR rfl rfl segment
     (fun _ => leftPc) (fun _ => rightPc) ctx left right pre stepsL stepsR (.refl s) (.refl t)

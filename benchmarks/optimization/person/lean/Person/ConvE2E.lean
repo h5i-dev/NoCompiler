@@ -1,6 +1,7 @@
 import Person.ConvCodes
 import Person.ConvCompose
 import Person.ConvFast
+import Person.ConvBlock
 
 /-!
 # ConvPerChannel: the end-to-end assembly (hand route)
@@ -76,6 +77,54 @@ theorem regionEq_chain {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower
     (Qc Pr) W (ObsC Pr V N) hexR hheads hepi s ⟨Z, l, he, hp, ag⟩ s' run
   exact ⟨r', hr, ho Z l he hp ag⟩
 
+/-! ## The heads and the epilogue on the block route
+
+One run of the general checker over the whole region, with the reorder block `BCI` at the heads
+cut (`checkWithBlocks`): the outer certificate `X` takes both sides from the entry to the block's
+start, the block runs the loops to its exit cuts, and `X` goes on to the returns, where the
+default final check compares the kept registers and the memory (`final_obs`). This replaces
+`same_of_reorder`'s `hheads`/`hepi`. Named: the outer check `hckX`, the block's links (`hlkB`),
+the entry link `hentryX` (an entry state gives the checker's start: `Ctx`, `Rep`, `X.pre`) and
+`hobs` (the final check's agreement is the region statement's). -/
+
+open NoCompiler.Rel.Gen in
+/-- **The region statement from one block-route checker run.** -/
+theorem regionEq_blocks {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.Reg → Bool} {N : Nat}
+    {T : Typed.TokEnv} {σL σR : Typed.Sig} {dec : Path → Tm → Option Bool}
+    (X : Cert) (keep : List Reg)
+    -- tool-checked: the bodies' typing
+    (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
+    (hpreL : ∀ Z l, Entry Drc ec l → Pr Z l →
+      ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
+    (hpreR : ∀ s, Qc Pr s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
+    (hdec : DecSound dec)
+    (hckX : checkWithBlocks Lowered.isa dec (defaultChecks Lowered.isa dec keep X) (fun _ _ p => p)
+      cLc Drc cRc Drc X (entrySide ec) (entrySide ec) [Person.ConvReorder.BCI] = true)
+    (hlkB : Person.ConvReorder.BCI.R.LinksOk Lowered.isa)
+    (hentryX : ∀ Z l s, Entry Drc ec l → Pr Z l → AgZ Z l s →
+      ∃ ρ, Ctx (M := Lowered.mach) Lowered.isa ρ s Drc Drc X.entryMemR s.mem ∧
+        Rep Lowered.mach Lowered.isa.ra ρ (entrySide ec) s ∧ (factsPath X.pre).Holds ρ)
+    (hobs : ∀ Z l s s' r', Entry Drc ec l → Pr Z l → AgZ Z l s →
+      FinalFrom (M := Lowered.mach) keep Lowered.isa X.outs X.zone s s' r' s.mem →
+      MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
+        (RV64.Lower.view s') (RV64.Lower.view r')) :
+    RegionEqVZ cLc cRc Drc ec Pr V N := by
+  refine regionEqVZ_of_same Person.ConvCodes.hneL
+    (fun Z l he hp => hexL_of_meets hmL he (hpreL Z l he hp)) ?_
+  intro Z l s he hp ag s' run
+  have hq : Qc Pr s := ⟨Z, l, he, hp, ag⟩
+  obtain ⟨r', runR, -⟩ := Core.Exec.run (hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2)
+  obtain ⟨ρ, ctx, rep, pre⟩ := hentryX Z l s he hp ag
+  have fin : FinalFrom (M := Lowered.mach) keep Lowered.isa X.outs X.zone s s' r' s.mem :=
+    checkWithBlocks_sound Lowered.sym hdec hckX
+      (fun B hB => by simp only [List.mem_singleton] at hB; subst hB; exact hlkB)
+      (fun _ _ _ _ h => h) ctx rep rep rfl rfl pre
+      (fun _ _ _ _ _ _ path checked ctx left right pcL pcR => by
+        obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp checked
+        exact final_obs Lowered.sym hdec path rfl regs memory ctx left right (pcL.trans pcR.symm))
+      run runR
+  exact ⟨r', runR, hobs Z l s s' r' he hp ag fin⟩
+
 /-! ## `hot_patch`'s fast path -/
 
 section
@@ -113,6 +162,7 @@ open Person.ConvHotGen.HotScans (K S Xd Xr Xj)
 open Person.ConvHotTrans (elfB imgB elfC imgC Zq)
 open Person.RqFastL4 (fnL obsV)
 
+open NoCompiler.Rel.Gen in
 /-- **ConvPerChannel and requant replaced, end to end**: every run of person-orig is matched by
     the file with both patches (`hot_patch`, then `rq_on_conv`, composed by `conv_rq_trans`), with
     `hot_patch`'s fast path from the chain (`regionEq_chain`, `hfast_chain`). Hypotheses: the
@@ -126,7 +176,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
     (V : RV64.Lower.Reg → Bool) (N : Nat)
     (T : Typed.TokEnv) (σL σR : Typed.Sig) (dec : Path → Tm → Option Bool)
-    (W : State → (Nat → Word) → Prop)
+    (X : Cert) (keep : List Reg)
     (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
     -- tool-checked: the bodies' typing and the scans
     (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
@@ -135,26 +185,24 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (hno : ∀ pc, Dc.mem pc → noEcall imgL.fetch pc = true)
     (hdeadq : deadOkXE imgB.fetch (ReplaceCtxRV64.regionDL fnL []) Kq Jq = true)
     (hinq : regionInOk imgC.fetch (ReplaceCtxRV64.regionDL fnL []) Kq obsV = true)
-    -- the reorder certificate (item 1) and its decision procedure (item 9)
+    -- the decision procedure (item 9)
     (hdec : DecSound dec)
-    (hck : Person.ConvReorder.RCI.check Lowered.isa dec Person.ConvReorder.cL
-      Person.ConvReorder.DL Person.ConvReorder.cRI Person.ConvReorder.DRI = true)
     -- the typing's preconditions at the entry (items 2, 3)
     (hpreL : ∀ Z l, Entry Drc ec l → (Prc Z l ∧ G l) →
       ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
     (hpreR : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
-    -- the preludes to the loop heads (item 4) and the exits to the returns (item 5)
-    (hheads : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → ∃ w0 NL NR u0 v0, W s w0 ∧ 0 < NL ∧ 0 < NR ∧
-      Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRc) (inDom Drc) s v0 ∧
-      Person.ConvReorder.RCI.left.Inv Lowered.mach Lowered.isa w0 NL 0 u0 ∧
-      Person.ConvReorder.RCI.right.Inv Lowered.mach Lowered.isa w0 NR 0 v0 ∧
-      ∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x)
-    (hepi : ∀ s w0 uE vE, Qc (fun Z s => Prc Z s ∧ G s) s → W s w0 →
-      Person.ConvReorder.RCI.left.Exit Lowered.mach Lowered.isa w0 uE →
-      Person.ConvReorder.RCI.right.Exit Lowered.mach Lowered.isa w0 vE →
-      (∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) →
-      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
-        ObsC (fun Z s => Prc Z s ∧ G s) V N s l' r')
+    -- the block route (V's BCI at the heads cut of the outer certificate X): one checker run
+    -- (items 1, 4, 5), the block's links, the entry link and the final observation
+    (hckX : checkWithBlocks Lowered.isa dec (defaultChecks Lowered.isa dec keep X)
+      (fun _ _ p => p) cLc Drc cRc Drc X (entrySide ec) (entrySide ec) [Person.ConvReorder.BCI] = true)
+    (hlkB : Person.ConvReorder.BCI.R.LinksOk Lowered.isa)
+    (hentryX : ∀ Z l s, Entry Drc ec l → (Prc Z l ∧ G l) → AgZ Z l s →
+      ∃ ρ, Ctx (M := Lowered.mach) Lowered.isa ρ s Drc Drc X.entryMemR s.mem ∧
+        Rep Lowered.mach Lowered.isa.ra ρ (entrySide ec) s ∧ (factsPath X.pre).Holds ρ)
+    (hobs : ∀ Z l s s' r', Entry Drc ec l → (Prc Z l ∧ G l) → AgZ Z l s →
+      FinalFrom (M := Lowered.mach) keep Lowered.isa X.outs X.zone s s' r' s.mem →
+      MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
+        (RV64.Lower.view s') (RV64.Lower.view r'))
     -- the region's exits (item 7)
     (hret : ∀ s, Entry Dc ec s → Prc Z s → ¬ Drc.mem (s.reg Reg.ra))
     (hexit : ExitHyp E imgL fullDom (initM elfL inL chL fp) Drc K V)
@@ -194,7 +242,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
         (fun a c => ∃ b, (∃ l, AgM Zp a l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l b) ∧
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
-  have hreg := regionEq_chain (V := V) (N := N) W hmL hmR hpreL hpreR hdec hck hheads hepi
+  have hreg := regionEq_blocks (V := V) (N := N) X keep hmL hmR hpreL hpreR hdec hckX hlkB hentryX hobs
   have hfast := hfast_chain E hreg hret hexit hexs
   obtain ⟨-, -, -, gs, hr⟩ := Person.ConvHotGen.Elf.hot_patch E h1 aux1 fp Prc (fun l => G l.integer)
     foot regs hdead hstack hno hfast hfalse hphdr hsafe hterm hcfi hentry hmiss hjump hrd hjs hloc

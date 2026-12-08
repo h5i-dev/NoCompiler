@@ -50,7 +50,8 @@ theorem fwd_bwd_whole (tr : List Event) {s t l r : (M tr).S} {ρ : Env}
     ctx left right rfl rfl pre
     (fun _ _ _ _ _ _ path checked ctx left right pcL pcR => by
       obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp checked
-      exact final_obs (traceSym tr) decArith_sound path rfl regs memory ctx left right pcL pcR)
+      exact final_obs (traceSym tr) decArith_sound path rfl regs memory ctx left right
+        (pcL.trans pcR.symm))
     runL runR
 
 /-- The same block as the certificate tool writes it (relcert.rs `REORDER_GEN_SRC`, the `reorder`
