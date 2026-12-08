@@ -1,0 +1,124 @@
+# R's entry segment (hand route, Person/ConvPreR.lean): the patch from the entry 0x8d3e8 (j to
+# nc_conv_patch), nc_conv_guard (inline; its condition is entry facts: certAl's Hyp and Guard terms,
+# renamed in Person/ConvPreR.lean), nc_conv_body's prologue, to its prelude start 0x10e31c (block.lines
+# `prelude R at`). Start cut as pre-l.cert's (the same names, so the numbering matches), plus BSH
+# (bias_shape, a7). sp is the block's sp, the entry sp is sp + 2384.
+zone 0
+
+reorder L 0x8d3e8 exit 0x10e31c R 0x8d3e8 exit 0x10e31c
+  vars b y x oc FS IS OS j p P D8 PR BSH
+  param IN a4
+  param FL a6
+  param MU a1
+  param SH a2
+  param BI a7
+  param OO a3
+  param AMIN a5
+  param AMAX a0
+  param O t4
+  param OD t5
+  param D t6
+  param H gp
+  param W tp
+  zone-hi 2384
+  fuel 400
+  out O
+  len 1
+  rank L 0
+  count L 1
+  rank R 0
+  count R 1
+  cell L O
+  cell R O
+  L sp = sp + 2384
+  L a0 = PR
+  L a1 = MU
+  L a2 = SH
+  L a3 = IS
+  L a4 = IN
+  L a5 = FS
+  L a6 = FL
+  L a7 = BSH
+  L free t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 gp tp
+  R free ra a0 a1 a2 a3 a4 a5 a6 a7 t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 gp tp
+  # the stack arguments, as facts on the entry memory (slots would be start stores, which must lie
+  # in the zone [sp, sp + 2384); the arguments are just above it)
+  fact L ld(M1, sp + 2384) == BI
+  fact L ld(M1, sp + 2392) == OS
+  fact L ld(M1, sp + 2400) == O
+  # shapes (Guard): batch 1, 1x1 filter, depths
+  fact L lw(M1, IS + 4) == 1
+  fact L lw(M1, IS + 8) == H
+  fact L lw(M1, IS + 12) == W
+  fact L lw(M1, IS + 16) == D
+  fact L lwu(M1, FS + 8) == 1
+  fact L lwu(M1, FS + 12) == 1
+  fact L lw(M1, FS + 16) == D
+  fact L lw(M1, ld(M1, sp + 2392) + 8) == H
+  fact L lw(M1, ld(M1, sp + 2392) + 12) == W
+  fact L lw(M1, ld(M1, sp + 2392) + 16) == OD
+  fact L 0 <s H
+  fact L 0 <s W
+  fact L 0 <s D
+  fact L 0 <s OD
+  fact L H <s 129
+  fact L W <s 129
+  fact L D <s 257
+  fact L OD <s 257
+  # params (Guard): pad 0, stride 1, input_offset 128
+  fact L lh(M1, PR + 2) == 0
+  fact L lh(M1, PR + 4) == 0
+  fact L lh(M1, PR + 10) == 1
+  fact L lh(M1, PR + 12) == 1
+  fact L lw(M1, PR + 20) == 128
+  fact L lw(M1, PR + 28) == OO
+  fact L lw(M1, PR + 40) == AMIN
+  fact L lw(M1, PR + 44) == AMAX
+  # what the prologue computes from them, in the code's own form (dec does not carry a decided
+  # comparison through b2w/or or a sign extension): batches = min(in, out) at 0x8d44c, the output
+  # dims' slti/or test at 0x8d488, the filter dims' sext/lw tests at 0x8d4fc/0x8d508/0x8d510
+  fact L lw(M1, ld(M1, sp + 2392) + 4) == 1
+  fact L b2w(lw(M1, ld(M1, sp + 2392) + 8) <s 1) | b2w(lw(M1, ld(M1, sp + 2392) + 12) <s 1) | b2w(ite(lw(M1, ld(M1, sp + 2392) + 16) <s lw(M1, FS + 4), lw(M1, ld(M1, sp + 2392) + 16), lw(M1, FS + 4)) <s 1) == 0
+  fact L 0 <s addw(lwu(M1, FS + 8), 0)
+  fact L 0 <s addw(lwu(M1, FS + 12), 0)
+  fact L 0 <s lw(M1, FS + 16)
+  fact L divw(lw(M1, ld(M1, sp + 2392) + 16), divw(lw(M1, IS + 16), lw(M1, FS + 16))) == OD
+  fact L 0 <u lw(M1, ld(M1, sp + 2392) + 8) * lw(M1, ld(M1, sp + 2392) + 12) * lw(M1, ld(M1, sp + 2392) + 16)
+  # layout (Hyp): the structures lie above the entry sp and its 24 bytes of stack arguments, without wrapping
+  fact L sp + 2408 <=u PR
+  fact L PR <=u PR + 48
+  fact L sp + 2408 <=u IS
+  fact L IS <=u IS + 24
+  fact L sp + 2408 <=u FS
+  fact L FS <=u FS + 24
+  fact L sp + 2408 <=u ld(M1, sp + 2392)
+  fact L ld(M1, sp + 2392) <=u ld(M1, sp + 2392) + 24
+  fact L sp <=u sp + 2408
+  # the head facts (reorder.cert), as entry facts: the same Hyp facts as R's head
+  fact L 1 <=u H
+  fact L H <=u 128
+  fact L 1 <=u W
+  fact L W <=u 128
+  fact L 2 <=u OD
+  fact L OD <=u 256
+  fact L 8 <=u D
+  fact L D <=u 256
+  fact L O + H * W * OD <=u sp
+  fact L sp <u 0x1000000000000000
+  fact L IN + H * W * D <=u O
+  fact L FL + OD * D <=u O
+  fact L MU + 4 * OD <=u O
+  fact L SH + 4 * OD <=u O
+  fact L BI + 4 * OD <=u O
+  # hints: the 32-bit products of the shapes are exact, and the products are bounded
+  use mulwExact H, W, 128, 128
+  use mulwExact W, H, 128, 128
+  use mulwExact H * W, OD, 16384, 256
+  use mulwExact H * W, D, 16384, 256
+  use mulwExact OD, D, 256, 256
+  use mulwExact D, OD, 256, 256
+  use mulBound H, W, 128, 128
+  use mulBound H * W, OD, 16384, 256
+  use mulBound H * W, D, 16384, 256
+  use mulBound OD, D, 256, 256
+  use mulBound 4, OD, 4, 256
