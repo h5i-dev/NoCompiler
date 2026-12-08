@@ -686,6 +686,27 @@ impl<'a> FnCheck<'a> {
         false
     }
 
+    /// `divw` of `a ∈ [0, 2^31)` by `b ∈ [1, 2^31)` (Lean `divwSmall`): `a < b` gives 0,
+    /// `a = b` gives 1, `b = 1` gives `a`.
+    fn divw_small(&mut self, st: &State, a: &Lin, b: &Lin) -> Option<Lin> {
+        let ra = Formula::bounds(a, 0, 1 << 31)?;
+        let rb = Formula::bounds(b, 1, 1 << 31)?;
+        if !self.prove(st, &Formula::and(ra.into()), "divw dividend")
+            || !self.prove(st, &Formula::and(rb.into()), "divw divisor")
+        {
+            return None;
+        }
+        if self.prove(st, &Formula::lt(a, b)?, "divw quotient 0") {
+            Some(Lin::konst(0))
+        } else if self.prove(st, &Formula::eq(a, b)?, "divw quotient 1") {
+            Some(Lin::konst(1))
+        } else if self.prove(st, &Formula::eq(b, &Lin::konst(1))?, "divw by 1") {
+            Some(a.clone())
+        } else {
+            None
+        }
+    }
+
     /// A product fact's `z` for the operands `a·b` (either order), Lean `prodFor`.
     fn prod_for(&mut self, st: &State, a: &Lin, b: &Lin) -> Option<Lin> {
         for (z, x, y) in Self::prod_facts(st) {
@@ -2396,6 +2417,10 @@ impl<'a> FnCheck<'a> {
                         let z = self.zext32(&mut st, &a)?;
                         self.divq(&mut st, &z, 1i128 << c)?
                     }
+                    RWOp::Divw => match self.divw_small(&st, &a, &b) {
+                        Some(v) => v,
+                        None => self.unknown_word(&mut st, "x"),
+                    },
                     RWOp::Mulw => {
                         match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
                             Some(value) => self.word32(&mut st, &value)?,

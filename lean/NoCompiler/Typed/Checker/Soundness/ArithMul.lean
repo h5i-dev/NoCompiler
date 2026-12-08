@@ -157,6 +157,36 @@ theorem Fn.mulCorners_holds {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds
     · simp at hp
   · simp at hp
 
+/-- `divw` of a nonnegative `i32` by a positive one: the integer quotient. -/
+theorem divw_small {x y : Word} {a b : Int} (hx : (x.toNat : Int) % 2 ^ 64 = a % 2 ^ 64)
+    (hy : (y.toNat : Int) % 2 ^ 64 = b % 2 ^ 64) (ha0 : 0 ≤ a) (ha1 : a < 2 ^ 31)
+    (hb0 : 1 ≤ b) (hb1 : b < 2 ^ 31) :
+    ((evalRW .divw x y).toNat : Int) = a / b := by
+  have hxl := x.isLt; have hyl := y.isLt
+  have hxa : (x.toNat : Int) = a := by omega
+  have hyb : (y.toNat : Int) = b := by omega
+  have hX : (x.setWidth 32).toNat = x.toNat := by
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have hY : (y.setWidth 32).toNat = y.toNat := by
+    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (by omega)
+  have mx : (x.setWidth 32).msb = false := by
+    rw [BitVec.msb_eq_false_iff_two_mul_lt, hX]; omega
+  have my : (y.setWidth 32).msb = false := by
+    rw [BitVec.msb_eq_false_iff_two_mul_lt, hY]; omega
+  have hY0 : y.setWidth 32 ≠ 0 := by
+    intro h; have := congrArg BitVec.toNat h; rw [hY] at this; simp at this; omega
+  have hq : (x.setWidth 32).sdiv (y.setWidth 32) = x.setWidth 32 / y.setWidth 32 := by
+    rw [BitVec.sdiv_eq, mx, my]; rfl
+  have hqn : (x.setWidth 32 / y.setWidth 32).toNat = x.toNat / y.toNat := by
+    rw [BitVec.toNat_udiv, hX, hY]
+  have mq : (x.setWidth 32 / y.setWidth 32).msb = false := by
+    rw [BitVec.msb_eq_false_iff_two_mul_lt, hqn]
+    have := Nat.div_le_self x.toNat y.toNat; omega
+  simp only [evalRW, w32, rvDiv, hY0, ite_false, hq]
+  rw [BitVec.signExtend_eq_setWidth_of_msb_false mq, BitVec.toNat_setWidth, hqn,
+    Nat.mod_eq_of_lt (by have := Nat.div_le_self x.toNat y.toNat; omega)]
+  rw [Int.natCast_ediv, hxa, hyb]
+
 theorem hasInt_mul_of {ι : Val} {a b : Word} {e1 e2 z : IExpr} (h1 : HasInt ι a e1)
     (h2 : HasInt ι b e2) (hz : z.eval ι = e1.eval ι * e2.eval ι) : HasInt ι (a * b) z := by
   unfold HasInt at *
@@ -273,6 +303,54 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
     simp only [writesReg, Option.some.injEq] at hw; subst hw
     simp only [exec, Option.some.injEq] at hx; subst hx
     cases op
+    case divw =>
+      simp only [Fn.arith2Mul] at ha
+      cases h1 : S.reg a with
+      | none => simp [h1] at ha
+      | some e1 =>
+      cases h2 : S.reg b with
+      | none => simp [h1, h2] at ha
+      | some e2 =>
+        simp only [h1, h2] at ha
+        have k1 := STy.reg_hasInt hI.regs h1
+        have k2 := STy.reg_hasInt hI.regs h2
+        unfold HasInt at k1 k2
+        unfold Fn.divwSmall at ha
+        split at ha
+        · rename_i hb
+          simp only [Bool.and_eq_true] at hb
+          have b1 := hI.ent hb.1
+          have b2 := hI.ent hb.2
+          simp only [Constr.holds, Constr.eval, Constr.lt, Bool.and_eq_true, decide_eq_true_eq,
+            IExpr.eval_lit, IExpr.eval_add] at b1 b2
+          have hq := divw_small k1 k2 b1.1 (by omega) b2.1 (by omega)
+          split at ha
+          · rename_i hl
+            simp only [Option.some.injEq] at ha; subst ha
+            have c := hI.ent hl
+            simp only [Constr.holds, Constr.lt, Constr.eval, decide_eq_true_eq, IExpr.eval_add,
+              IExpr.eval_lit] at c
+            refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
+            unfold HasInt; simp only [IExpr.eval_lit]
+            rw [hq, Int.ediv_eq_zero_of_lt b1.1 (by omega)]
+          · split at ha
+            · rename_i _ he
+              simp only [Option.some.injEq] at ha; subst ha
+              have c := hI.ent he
+              simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at c
+              refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
+              unfold HasInt; simp only [IExpr.eval_lit]
+              rw [hq, c, Int.ediv_self (by omega)]
+            · split at ha
+              · rename_i _ _ he
+                simp only [Option.some.injEq] at ha; subst ha
+                have c := hI.ent he
+                simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c
+                refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
+                unfold HasInt
+                rw [hq, c, Int.ediv_one]
+              · cases ha
+        · cases ha
     case mulw =>
       simp only [Fn.arith2Mul] at ha
       cases h1 : S.reg a with

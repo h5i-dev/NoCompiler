@@ -269,6 +269,17 @@ def prodFor (S : STy) (e1 e2 : IExpr) : Option IExpr :=
   let eq (a b : IExpr) := a.same b || S.entC (.eq a b)
   (S.prodHyps.find? fun p => (eq e1 p.2.1 && eq e2 p.2.2) || (eq e1 p.2.2 && eq e2 p.2.1)).map (·.1)
 
+/-- `divw` of `e1 ∈ [0, 2^31)` by `e2 ∈ [1, 2^31)` in the cases TFLite's group arithmetic
+    takes: `e1 < e2` gives 0, `e1 = e2` gives 1, `e2 = 1` gives `e1`. -/
+def divwSmall (S : STy) (rd : Reg) (e1 e2 : IExpr) : Option STy :=
+  if S.ent (.and (.le (.lit 0) e1) (.lt e1 (.lit (2 ^ 31)))) &&
+      S.ent (.and (.le (.lit 1) e2) (.lt e2 (.lit (2 ^ 31)))) then
+    if S.ent (.lt e1 e2) then some (S.setReg rd (some (.lit 0)))
+    else if S.ent (.eq e1 e2) then some (S.setReg rd (some (.lit 1)))
+    else if S.ent (.eq e2 (.lit 1)) then some (S.setReg rd (some e1))
+    else none
+  else none
+
 /-- The corner bounds of a product `x = e1·e2` of bounded operands (as `mulBound`), and
     `x ≥ 0` for a square; none without bounds. -/
 def mulCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
@@ -320,6 +331,10 @@ def arith2Mul (S : STy) (i : Instr) : Option STy :=
       match prodFor S e1 e2 with
       | some z => some (Fn.word32 S rd x z)
       | none => mulwBound S rd x e1 e2
+    | _, _ => none
+  | .rwop .divw rd a b =>
+    match S.reg a, S.reg b with
+    | some e1, some e2 => divwSmall S rd e1 e2
     | _, _ => none
   | .rop .or rd a b =>
     match S.reg a, S.reg b with
