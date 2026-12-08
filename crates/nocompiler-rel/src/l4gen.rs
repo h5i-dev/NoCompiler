@@ -120,7 +120,9 @@ pub struct L4Args {
     pub(crate) place: Option<String>,
     /// Hot-patch mode: keep the original body in place, overwrite only the first `k` bytes with a
     /// jump to free space, and emit a fallback trampoline replaying the displaced `k` bytes.
-    #[arg(long)]
+    /// Unnecessary: a candidate that jumps to `nc_fallback` (undefined in it) is a hot patch, the
+    /// symbol bound to the trampoline. Kept for compatibility; to be removed.
+    #[arg(long, hide = true)]
     pub(crate) hot_patch: bool,
     /// Extra `.text` ranges `[lo, hi)` reserved by the caller (e.g., `l4multi` other regions).
     #[arg(skip)]
@@ -606,6 +608,12 @@ impl L4Args {
             _ => (self.cand.clone(), None),
         };
         let cand_src = fs::read_to_string(&cand_path).map_err(|e| format!("{cand_path}: {e}"))?;
+        // A candidate that jumps back into the original (`nc_fallback`, undefined in it) is a hot
+        // patch: the tool binds the symbol to the trampoline replaying the displaced prologue.
+        let hot_patch = self.hot_patch || uses_fallback(&cand_src);
+        if hot_patch && !self.hot_patch {
+            eprintln!("l4: the candidate jumps to `{FALLBACK}`: hot patch");
+        }
         let header: Vec<&str> = cand_src.lines().filter(|l| l.starts_with("#:")).collect();
         let fname = match cand_fn {
             Some(f) => f,
@@ -688,7 +696,7 @@ impl L4Args {
         // The region proof (with automatic out-of-place fallback if candidate does not fit in slot).
         let explicit_place = self.place.as_deref().map(parse_hex).transpose()?;
         let mut dead = dead;
-        if (explicit_place.is_some() || self.hot_patch) && !hand_route && self.stack_zone == 0 {
+        if (explicit_place.is_some() || hot_patch) && !hand_route && self.stack_zone == 0 {
             dead = None;
         }
         let keep = match &self.keep {
@@ -706,10 +714,12 @@ impl L4Args {
         let wrapper = keep.join("ld-at.sh");
         let pdir = keep.join("prove");
         let hand = self.region_proof.clone();
+        // Where `nc_fallback` is bound in the next link (hot patch only).
+        let fallback_at: std::cell::Cell<Option<u64>> = std::cell::Cell::new(None);
         let run_prove = |right_va: u64,
                          use_dead: bool|
          -> Result<(serde_json::Value, String, Option<String>), String> {
-            write_ld_wrapper(&wrapper, &ld, lo, right_va)?;
+            write_ld_wrapper(&wrapper, &ld, lo, right_va, fallback_at.get())?;
             if right_va == lo {
                 eprintln!("l4: proving the region pair ({} bytes at {})", len, hex(lo));
             } else {
@@ -800,6 +810,10 @@ impl L4Args {
         };
 
         let pass1_right_va = explicit_place.unwrap_or(lo);
+        if hot_patch {
+            // a placeholder past the slot: the candidate's size does not depend on it
+            fallback_at.set(Some(hi));
+        }
         let (mut report, mut stage1, mut cert) = run_prove(pass1_right_va, dead.is_some())?;
         let left = region_words(&stage1, "L", lo, len)?;
         if left.iter().copied().ne((lo..hi)
@@ -819,15 +833,14 @@ impl L4Args {
             /// No unused text was large enough: the candidate is in a new segment.
             new_seg: Option<place::NewSegment>,
         }
-        let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || self.hot_patch
-        {
+        let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || hot_patch {
             if !hand_route && self.stack_zone > 0 {
                 return Err(
                     "--stack-zone with out-of-place placement currently requires --region-proof"
                         .into(),
                 );
             }
-            let tramp_extra = if self.hot_patch {
+            let tramp_extra = if hot_patch {
                 let (k, _) = isa.displaced_prefix(&text, lo, hi, 4)?;
                 k + 4
             } else {
@@ -870,7 +883,11 @@ impl L4Args {
                     .as_deref()
                     .unwrap_or("padding/explicit")
             );
-            if pass1_right_va != placement.start || (dead.is_some() && !hand_route) {
+            if hot_patch {
+                // the trampoline follows the candidate's code
+                fallback_at.set(Some(placement.start + cand_len));
+            }
+            if pass1_right_va != placement.start || hot_patch || (dead.is_some() && !hand_route) {
                 dead = None;
                 let (r2, s2, c2) = run_prove(placement.start, false)?;
                 report = r2;
@@ -888,7 +905,7 @@ impl L4Args {
                 }
             }
             placement.end = placement.start + cand_len + tramp_extra;
-            let (entry_patch, trampoline) = if self.hot_patch {
+            let (entry_patch, trampoline) = if hot_patch {
                 let tramp = place::build_hot_patch_trampoline(
                     &text,
                     isa,
@@ -1830,18 +1847,47 @@ fn linked_candidate_words(
 }
 
 /// Write an `LD_LLD` wrapper that links `left.elf` at `left_va` and `right.elf` at `right_va`.
-fn write_ld_wrapper(wrapper: &Path, ld: &str, left_va: u64, right_va: u64) -> Result<(), String> {
-    let body = if left_va == right_va {
+fn write_ld_wrapper(
+    wrapper: &Path,
+    ld: &str,
+    left_va: u64,
+    right_va: u64,
+    fallback: Option<u64>,
+) -> Result<(), String> {
+    let defsym = fallback.map_or(String::new(), |a| {
+        format!(" --defsym={FALLBACK}={}", hex(a))
+    });
+    let body = if left_va == right_va && fallback.is_none() {
         format!("#!/bin/sh\nexec {ld} -Ttext={} \"$@\"\n", hex(left_va))
     } else {
         format!(
-            "#!/bin/sh\ncase \"$*\" in\n  *right.elf*) exec {ld} -Ttext={} \"$@\" ;;\n  *)           exec {ld} -Ttext={} \"$@\" ;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  *right.elf*) exec {ld} -Ttext={}{defsym} \"$@\" ;;\n  *)           exec {ld} -Ttext={} \"$@\" ;;\nesac\n",
             hex(right_va),
             hex(left_va)
         )
     };
     fs::write(wrapper, body).map_err(|e| e.to_string())?;
     set_exec(wrapper)
+}
+
+/// The symbol a hot-patch candidate jumps to for the original's behaviour; the tool binds it to
+/// the trampoline (the displaced prologue, then a jump back into the original).
+const FALLBACK: &str = "nc_fallback";
+
+/// Whether the candidate's assembly jumps to `nc_fallback` without defining it.
+fn uses_fallback(src: &str) -> bool {
+    let word = |l: &str| {
+        l.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+            .any(|w| w == FALLBACK)
+    };
+    let code = |l: &str| l.split('#').next().unwrap_or("").trim().to_string();
+    let lines: Vec<String> = src.lines().map(code).collect();
+    let defined = lines.iter().any(|l| {
+        l.starts_with(&format!("{FALLBACK}:"))
+            || l.starts_with(&format!(".set {FALLBACK},"))
+            || l.starts_with(&format!(".equ {FALLBACK},"))
+    });
+    !defined && lines.iter().any(|l| word(l))
 }
 
 /// The template variables of the new-segment binding (`ElfNewSeg.lean.in`, `MainNewSeg.lean.in`).
@@ -2198,6 +2244,27 @@ pub(crate) fn sha256_hex(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hot_patch_is_detected_by_the_fallback_symbol() {
+        assert!(uses_fallback(
+            "f:\n    beqz a0, 1f\n    ret\n1:  tail  nc_fallback\n"
+        ));
+        assert!(uses_fallback("    j nc_fallback # back to the original\n"));
+        // defined in the file (the guard harness): not a hot patch
+        assert!(!uses_fallback(
+            "nc_fallback:\n    ebreak\n    tail nc_fallback\n"
+        ));
+        assert!(!uses_fallback(
+            "    .set nc_fallback, 0x1000\n    tail nc_fallback\n"
+        ));
+        // a comment, a longer name or no mention at all
+        assert!(!uses_fallback("    ret # never nc_fallback\n"));
+        assert!(!uses_fallback(
+            "    tail nc_fallback2\n    tail my_nc_fallback\n"
+        ));
+        assert!(!uses_fallback("    ret\n"));
+    }
 
     const CAND: &str = "#: fn identity [n]
 #:   in a0: int(n)
