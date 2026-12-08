@@ -1004,6 +1004,9 @@ structure Fn where
   /-- The order τ of the points (word indices) from the export; not used by
       the checker yet. -/
   tau : List Nat := []
+  /-- Instantiations per edge `(source or none for the entry, target, θ)`, e.g. the record's
+      (untrusted: `edgeOk` checks whatever θ it gets); else `STy.instantiate` finds one. -/
+  hints : List (Option Nat × Nat × List (Var × IExpr)) := []
   /-- Bit counts `k` for which an `xor` result also gets `2^k ∣ x ⇔ 2^k ∣ a − b` (the
       xor-then-mask idiom). A hint from the record; sound for any list (U). -/
   xorBits : List Nat := []
@@ -1120,7 +1123,9 @@ def edgeCore (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
          | none => true) || !K.meas.vars.contains x
     let nv := (if back then ((f.loopAt k').map (·.vars)).getD [] else []) ++
       (S'.vars.filter (fun x => !sv.contains x)).eraseDups ++ (changed.filter bindable).eraseDups
-    f.edgeOk k S S' k' (S.instantiate S' nv)
+    f.edgeOk k S S' k' (match f.hints.find? (fun h => h.1 == k && h.2.1 == k') with
+      | some h => h.2.2
+      | none => S.instantiate S' nv)
 
 /-- An edge: by the target's type, or one no run takes (contradictory facts, e.g. a branch
     direction the record found infeasible into a point other edges reach). -/
