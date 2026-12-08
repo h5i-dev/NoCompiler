@@ -113,4 +113,85 @@ theorem runUnits_agree {μ : Type} {effL : κ → (A → B) → (A → B)} {effR
   · rw [runUnits_other hwL ksL m x (fun k _ h => ho (houtL k x h)) hz,
       runUnits_other hwR ksR m x (fun k _ h => ho (houtR k x h)) hz]
 
+/-! ## Traces of memories
+
+The form the machine-level bridge uses: one side runs its units in order, unit `i` (key
+`ks[i]`) taking memory `ms[i]` to `ms[i+1]`. No effect function: what a unit computes is related
+to the other side's unit by the per-cell hypothesis, which sees the memories at both units' starts
+(equal to the initial memory outside the out region and the zone, and at the cell). -/
+
+section Trace
+variable {cells : κ → A → Prop} {Out Z : A → Prop}
+
+/-- Unit `i` changes only its own cells and the zone. -/
+def TraceWrites (cells : κ → A → Prop) (Z : A → Prop) (ks : List κ) (ms : Nat → A → B) : Prop :=
+  ∀ i (h : i < ks.length) x, ¬ cells (ks[i]'h) x → ¬ Z x → ms (i + 1) x = ms i x
+
+theorem trace_other (hw : TraceWrites cells Z ks ms) (x : A) (hz : ¬ Z x) :
+    ∀ n, n ≤ ks.length → (∀ i (h : i < ks.length), i < n → ¬ cells (ks[i]'h) x) → ms n x = ms 0 x
+  | 0, _, _ => rfl
+  | n + 1, hn, hx => by
+    rw [hw n (by omega) x (hx n (by omega) (by omega)) hz]
+    exact trace_other hw x hz n (by omega) (fun i h hi => hx i h (by omega))
+
+/-- Before its unit, a cell holds its initial byte; after it, the unit's byte stays. -/
+theorem trace_cell (hw : TraceWrites cells Z ks ms) (hd : Disjoint cells) (hnd : ks.Nodup)
+    (hzc : ∀ k x, cells k x → ¬ Z x) (i : Nat) (hi : i < ks.length) (x : A)
+    (hx : cells (ks[i]'hi) x) :
+    ms i x = ms 0 x ∧ ms ks.length x = ms (i + 1) x := by
+  have hne : ∀ j (hj : j < ks.length), j ≠ i → ¬ cells (ks[j]'hj) x := fun j hj hji hc =>
+    hd _ _ (fun h => hji ((List.Nodup.getElem_inj hnd).mp h)) x hc hx
+  refine ⟨trace_other hw x (hzc _ x hx) i (by omega) fun j hj hji => hne j hj (by omega), ?_⟩
+  -- after unit `i`, the later units leave the cell
+  have : ∀ n, i + 1 ≤ n → n ≤ ks.length → ms n x = ms (i + 1) x := by
+    intro n h1 h2
+    induction n with
+    | zero => omega
+    | succ n ih =>
+      rcases Nat.lt_or_ge (i + 1) (n + 1) with h | h
+      · rw [hw n (by omega) x (hne n (by omega) (by omega)) (hzc _ x hx), ih (by omega) (by omega)]
+      · have : n = i := by omega
+        subst this; rfl
+  exact this _ (by omega) (Nat.le_refl _)
+
+/-- At a unit's start, the memory is the initial one outside the cells (and the zone). -/
+theorem trace_start (hw : TraceWrites cells Z ks ms) (hout : ∀ k x, cells k x → Out x)
+    (i : Nat) (hi : i ≤ ks.length) (x : A) (ho : ¬ Out x) (hz : ¬ Z x) : ms i x = ms 0 x :=
+  trace_other hw x hz i hi fun _ _ _ hc => ho (hout _ x hc)
+
+/-- **Two traces.** Both start from `m`; every out byte is the cell of one left unit and one right
+    unit; the units write only their cells and the zone, cells are disjoint and inside the out
+    region. If the two units of a cell leave the same byte there whenever their start memories are
+    the initial one outside out ∪ zone and at the cell (`hcell`), the two final memories agree
+    outside the zone. -/
+theorem trace_agree {μ : Type} {cellsL : κ → A → Prop} {cellsR : μ → A → Prop}
+    {ksL : List κ} {ksR : List μ} {mL mR : Nat → A → B}
+    (hwL : TraceWrites cellsL Z ksL mL) (hwR : TraceWrites cellsR Z ksR mR)
+    (hdL : Disjoint cellsL) (hdR : Disjoint cellsR) (hndL : ksL.Nodup) (hndR : ksR.Nodup)
+    (houtL : ∀ k x, cellsL k x → Out x) (houtR : ∀ k x, cellsR k x → Out x)
+    (hzL : ∀ k x, cellsL k x → ¬ Z x) (hzR : ∀ k x, cellsR k x → ¬ Z x)
+    (h0 : mL 0 = mR 0)
+    (hcovL : ∀ x, Out x → ∃ i, ∃ h : i < ksL.length, cellsL (ksL[i]'h) x)
+    (hcovR : ∀ x, Out x → ∃ j, ∃ h : j < ksR.length, cellsR (ksR[j]'h) x)
+    (hcell : ∀ i (hi : i < ksL.length) j (hj : j < ksR.length) x,
+      cellsL (ksL[i]'hi) x → cellsR (ksR[j]'hj) x →
+      (∀ y, ¬ Out y → ¬ Z y → mL i y = mL 0 y ∧ mR j y = mL 0 y) →
+      mL i x = mL 0 x → mR j x = mL 0 x →
+      mL (i + 1) x = mR (j + 1) x) :
+    ∀ x, ¬ Z x → mL ksL.length x = mR ksR.length x := by
+  intro x hz
+  by_cases ho : Out x
+  · obtain ⟨i, hi, hxi⟩ := hcovL x ho
+    obtain ⟨j, hj, hxj⟩ := hcovR x ho
+    obtain ⟨hL0, hLf⟩ := trace_cell hwL hdL hndL hzL i hi x hxi
+    obtain ⟨hR0, hRf⟩ := trace_cell hwR hdR hndR hzR j hj x hxj
+    rw [hLf, hRf]
+    refine hcell i hi j hj x hxi hxj (fun y hy hzy => ⟨?_, ?_⟩) hL0 (h0 ▸ hR0)
+    · exact trace_start hwL houtL i (by omega) y hy hzy
+    · rw [trace_start hwR houtR j (by omega) y hy hzy, h0]
+  · rw [trace_start hwL houtL _ (Nat.le_refl _) x ho hz,
+      trace_start hwR houtR _ (Nat.le_refl _) x ho hz, h0]
+
+end Trace
+
 end NoCompiler.Rel.Reorder
