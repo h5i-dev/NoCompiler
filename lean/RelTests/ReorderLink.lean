@@ -49,7 +49,7 @@ def dK : SumDecl :=
 /-- **The link, by hand**: both declared folds read `x[i] = lbu(a4 + i)`, `i < a3`, below `out`
     (`a4 + a3 ≤ a0`), where the two start memories agree. -/
 theorem rk_links : RK.LinksOk I := by
-  intro ρa ρb hu hw hFa hFb hm hDa hDb l hl
+  intro ρa ρb hu hw hFa hFb hm hDa hDb _ _ l hl
   have hl' : l = .br .beq (.var 2097152) (.var 2097153) := List.mem_singleton.1 hl
   subst hl'
   have fa := facts_of hFa

@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Reorder.Rule
 import NoCompiler.Rel.Reorder.Unit
-import NoCompiler.Rel.Reorder.Jmp
+import NoCompiler.Rel.Reorder.Buf
 
 /-!
 One side of the reorder rule from a checker run (any ISA of the generic checker).
@@ -127,6 +127,8 @@ structure Spec where
   jdepth : Nat := 0
   /-- Inner map loops passed the same way (Rel/Reorder/MapJump.lean). -/
   maps : List MapSpec := []
+  /-- Buffer invariants at the head (Rel/Reorder/Buf.lean). -/
+  bufs : List BufInv := []
 
 
 /-- All the lists, if each is there. -/
@@ -226,16 +228,24 @@ def Spec.writesOk (o : Rel.Side × Path × List JRec) : Bool :=
           S.bufZone I dec J oA o.2.1
       | _ => false)
 
+/-- The buffer invariants read the cut's variables (below the jumps'), a fresh index and the cut's
+    memory. -/
+def Spec.bufsOk : Bool :=
+  S.bufs.all fun B => decide (fb 0 ≤ B.cv) && !S.C.vars.contains B.cv &&
+    Tm.within S.C.vars S.C.mem B.base && Tm.within S.C.vars S.C.mem B.N &&
+    Tm.within (B.cv :: S.C.vars) S.C.mem B.h && S.C.vars.all (· < fb 0) && decide (S.C.mem < fb 0)
+
 /-- One path end of the unit's exploration. -/
 def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
-  S.writesOk I dec o &&
+  S.writesOk I dec o && S.bufsOk &&
     match o.1.pc with
     | some p =>
       if p == S.h then
         checkCut I dec S.C [] o.1 o.1 o.2.1 &&
           dec o.2.1 (eqT (S.eT o.1 S.rank) (.rop .add (S.sT dec S.rank) (.lit 1))) == some true &&
           dec o.2.1 (.br .bltu (S.eT o.1 S.rank) (S.sT dec S.N)) == some true &&
-          dec o.2.1 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true
+          dec o.2.1 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true &&
+          S.bufs.all (fun B => B.endOk dec S.C 3 o)
       else if p == S.exit then
         dec o.2.1 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true
       else false
@@ -271,7 +281,7 @@ def Spec.Inv (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (N : Nat) (k : Na
     (u : M.S) : Prop :=
   ∃ ρ : Env, CutHolds (M := M) I.ra S.C ρ (ρ.w I.ra) u u ∧ M.retOk (ρ.w I.ra) ∧ ρ.u = M.uf ∧
     (∀ i, i < 32 → ρ.w i = w0 i) ∧ (S.rank.eval (M.reg u) (M.mem u) ρ.w).toNat = k ∧
-    (S.N.eval (M.reg u) (M.mem u) ρ.w).toNat = N
+    (S.N.eval (M.reg u) (M.mem u) ρ.w).toNat = N ∧ ∀ B ∈ S.bufs, B.Holds S.C.mem ρ
 
 def Spec.Exit (S : Spec) (u : M.S) : Prop := M.pc u = S.exit ∧ M.live u
 
@@ -288,7 +298,7 @@ def Spec.SegEnd (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec
   ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧ Rep M I.ra ρ S.start u ∧
     (factsPath S.C.facts).Holds ρ ∧
     ∃ e ∈ S.endsJ I dec c D, e.2.1.Holds ρ ∧ Rep M I.ra ρ e.1 u' ∧
-      ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ
+      (∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ) ∧ ∀ B ∈ S.bufs, B.Holds S.C.mem ρ
 
 end
 
@@ -522,7 +532,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   rename_i hstat
   simp only [Spec.static, Bool.and_eq_true] at hstat
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hrLB⟩, hrRB⟩, hmLB⟩, hmRB⟩, hfB⟩, hrkB⟩, hNB⟩, _⟩, _⟩ := hstat
-  obtain ⟨ρ, hc, hret, huf, hw, hk, hN⟩ := hinv
+  obtain ⟨ρ, hc, hret, huf, hw, hk, hN, hB⟩ := hinv
   have hpcLo : S.C.pcLo = some S.h := by simp [Cut.pcLo, hretL, Spec.h]
   have hrep : Rep M I.ra (startEnv (M := M) ρ u u) S.start u := by
     have := (cutSide_rep (M := M) hwf hc rfl).1
@@ -567,9 +577,25 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   have hend := List.all_eq_true.1 hex e he
   unfold Spec.endOk at hend
   simp only [Bool.and_eq_true] at hend
-  obtain ⟨hwr, hcase⟩ := hend
+  obtain ⟨⟨hwr, hbs⟩, hcase⟩ := hend
   have hends : S.endsJ I dec c D = outs := by simp [Spec.endsJ, hruns0]
-  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ⟨ρx, hwx, hux, hrepx, hfactsx, e, hends ▸ he, hpo, hr2, hF⟩, ?_⟩
+  have hbs' : ∀ B ∈ S.bufs, (fb 0 ≤ B.cv ∧ B.cv ∉ S.C.vars) ∧
+      Tm.within S.C.vars S.C.mem B.base = true ∧ Tm.within S.C.vars S.C.mem B.N = true ∧
+      Tm.within (B.cv :: S.C.vars) S.C.mem B.h = true ∧ (∀ v ∈ S.C.vars, v < fb 0) ∧
+      S.C.mem < fb 0 := fun B hBm => by
+    have := List.all_eq_true.1 hbs B hBm
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.all_eq_true] at this
+    obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := this
+    exact ⟨⟨h1, fun hm' => absurd ((List.contains_iff_mem.2 hm').symm.trans h2) (by decide)⟩,
+      h3, h4, h5, h6, h7⟩
+  have hBx : ∀ B ∈ S.bufs, B.Holds S.C.mem ρx := fun B hBm => by
+    obtain ⟨-, hb, hNb, hh, hvs, hmv⟩ := hbs' B hBm
+    exact BufInv.holds_agree hb hNb hh (fun i hi => hag''.w i (by
+        rcases hi with hi | hi
+        · exact h32 i hi
+        · exact hvs i hi)) (hag''.m _ hmv) hag''.u (hB B hBm)
+  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ⟨ρx, hwx, hux, hrepx, hfactsx, e, hends ▸ he, hpo, hr2, hF,
+    hBx⟩, ?_⟩
   · -- writes
     intro x hx hz
     have hsp : ρx.w I.sp = w0 I.sp := hwx I.sp hI.sp_lt
@@ -609,7 +635,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       simp only [beq_iff_eq] at hph
       subst hph
       simp only [Bool.and_eq_true, beq_iff_eq] at hcase
-      obtain ⟨⟨⟨hcut, hr1⟩, hlt1⟩, hNe⟩ := hcase
+      obtain ⟨⟨⟨⟨hcut, hr1⟩, hlt1⟩, hNe⟩, hbE⟩ := hcase
       -- rank' = k + 1 < N, N' = N
       let ρ' := ρx.cutUsing (pin S.C [] e.1 e.1) (S.C.memories e.1 e.1)
       have hw' : ρ'.w = fun v => (S.cvE e.1 v).W ρx := funext fun v => cutUsing_w ρx e.1 _ v
@@ -640,7 +666,12 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
         simp only [ρ', Env.cutUsing, pin_none (hvars i hi)]
         exact hag.w i (h32 i hi)
       have era := ew I.ra hI.ra_lt
-      refine ⟨ρ', ?_, ?_, ?_, ?_, hrank, hNn⟩
+      refine ⟨ρ', ?_, ?_, ?_, ?_, hrank, hNn, fun B hBm => ?_⟩
+      rotate_left 4
+      · obtain ⟨⟨h0, hnv⟩, hb, hNb, -, -, -⟩ := hbs' B hBm
+        refine BufInv.endOk_sound hdec (List.all_eq_true.1 hbE B hBm) hmemR
+          (Nat.le_trans (by unfold fb; omega) h0) hnv hb hNb hpo (hBx B hBm) fun r hr => ?_
+        exact hF _ (mem_mapRecs hr)
       · rw [era, ← hrax]; exact hch
       · rw [era]; exact hret
       · show ρx.u = _; exact hux

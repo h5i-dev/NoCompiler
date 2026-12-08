@@ -62,7 +62,7 @@ theorem inv_start (hwf : S.C.wf = true) (hretL : S.C.retL = false) {w0 : Nat →
       (factsPath S.C.facts).Holds (startEnv (M := M) ρ u u) ∧ (∀ f ∈ S.C.facts, f.B ρ = true) ∧
       (∀ i, i < 32 → ρ.w i = w0 i) ∧ (S.rank.eval (M.reg u) (M.mem u) ρ.w).toNat = k ∧
       (S.N.eval (M.reg u) (M.mem u) ρ.w).toNat = N := by
-  obtain ⟨ρ, hc, _, _, hw, hk, hN⟩ := h
+  obtain ⟨ρ, hc, _, _, hw, hk, hN, _⟩ := h
   have hpcLo : S.C.pcLo = some S.h := by simp [Cut.pcLo, hretL, Spec.h]
   have hrep : Rep M I.ra (startEnv (M := M) ρ u u) S.start u := by
     have := (cutSide_rep (M := M) hwf hc rfl).1

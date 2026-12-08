@@ -64,11 +64,12 @@ def ReorderCert.LinksOk {Img DomT : Type} (I : Isa Img DomT) (R : ReorderCert) :
     (∀ y, ¬ (y - R.out.W ρa).toNat < (R.len.W ρa).toNat →
       ¬ (zoneR (ρa.w I.sp) R.left.zone R.left.zoneHi).mem y → ρa.m R.left.C.mem y = ρb.m R.right.C.mem y) →
     (∀ d ∈ R.declL, d.Fact ρa) → (∀ d ∈ R.declR, d.Fact ρb) →
+    (∀ B ∈ R.left.bufs, B.Holds R.left.C.mem ρa) → (∀ B ∈ R.right.bufs, B.Holds R.right.C.mem ρb) →
     ∀ l ∈ R.links, l.B (joint ρa ρb) = true
 
 theorem ReorderCert.linksOk_nil {Img DomT : Type} {I : Isa Img DomT} {R : ReorderCert}
     (h : R.links = []) : R.LinksOk I := by
-  intro _ _ _ _ _ _ _ _ _ l hl; rw [h] at hl; cases hl
+  intro _ _ _ _ _ _ _ _ _ _ _ l hl; rw [h] at hl; cases hl
 
 theorem declsOk_facts {Img DomT : Type} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
     (hdec : DecSound dec) {S : Spec} {decls : List SumDecl} {c : Img} {D : DomT}
@@ -95,8 +96,8 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hzh⟩, hdL⟩, hdR⟩, hp⟩ := hck
   have hd := decLem_sound (ls := R.hints) hdec
   refine reorder_full hI hd hcL hvL hcR hvR hz hzh hp ?_ w0 hNL hNR hiL hiR runL runR h0
-  intro ρa ρb eL heL eR heR hu hw hFa hFb hPL hPR hJL hJR hm l hl
+  intro ρa ρb eL heL eR heR hu hw hFa hFb hPL hPR hJL hJR hBL hBR hm l hl
   exact hlk ρa ρb hu hw hFa hFb hm (declsOk_facts hd hdL heL hPL hJL)
-    (declsOk_facts hd hdR heR hPR hJR) l hl
+    (declsOk_facts hd hdR heR hPR hJR) hBL hBR l hl
 
 end NoCompiler.Rel.Reorder

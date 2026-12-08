@@ -46,13 +46,14 @@ def LinksHold (SL SR : Spec) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) (outT
     (factsPath SL.C.facts).Holds ρa → (factsPath SR.C.facts).Holds ρb →
     eL.2.1.Holds ρa → eR.2.1.Holds ρb →
     (∀ r ∈ eL.2.2, r.1.Fact r.2.1 r.2.2 ρa) → (∀ r ∈ eR.2.2, r.1.Fact r.2.1 r.2.2 ρb) →
+    (∀ B ∈ SL.bufs, B.Holds SL.C.mem ρa) → (∀ B ∈ SR.bufs, B.Holds SR.C.mem ρb) →
     (∀ y, ¬ (y - outT.W ρa).toNat < (lenT.W ρa).toNat → ¬ (zoneR (ρa.w I.sp) SL.zone SL.zoneHi).mem y →
       ρa.m SL.C.mem y = ρb.m SR.C.mem y) →
     ∀ l ∈ links, l.B (joint ρa ρb) = true
 
 theorem linksHold_nil {SL SR : Spec} {cL : Img} {DL : DomT} {cR : Img} {DR : DomT} {outT lenT : Tm} :
     LinksHold I dec SL SR cL DL cR DR outT lenT [] := by
-  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l hl; cases hl
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l hl; cases hl
 
 end
 
@@ -113,8 +114,8 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x := by
   intro i j u u' v v' x _ _ su sv hxu hxv hag _
-  obtain ⟨_, _, ρas, hwa, hua, hrepa, hFa, eL, heL, hPL, hrL, hJL⟩ := su
-  obtain ⟨_, _, ρbs, hwb, hub, hrepb, hFb, eR, heR, hPR, hrR, hJR⟩ := sv
+  obtain ⟨_, _, ρas, hwa, hua, hrepa, hFa, eL, heL, hPL, hrL, hJL, hBL⟩ := su
+  obtain ⟨_, _, ρbs, hwb, hub, hrepb, hFb, eR, heR, hPR, hrR, hJR, hBR⟩ := sv
   let oL : Rel.Side × Path := (eL.1, eL.2.1)
   let oR : Rel.Side × Path := (eR.1, eR.2.1)
   have hoL : oL ∈ SL.ends I dec cL DL := List.mem_map.2 ⟨eL, heL, rfl⟩
@@ -142,7 +143,7 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
     · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' hww t) hPR
     · intro q hq
       obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hq
-      exact hlk ρas ρbs eL heL eR heR hu' hww hFa hFb hPL hPR hJL hJR hmem l hl
+      exact hlk ρas ρbs eL heL eR heR hu' hww hFa hFb hPL hPR hJL hJR hBL hBR hmem l hl
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hxu
   obtain ⟨b, hb, hx⟩ := List.mem_map.1 hxv
   have hta : (Tm.relabel labL (SL.sT dec a)).W ρj = a.eval (M.reg u) (M.mem u) fun _ => 0 := by

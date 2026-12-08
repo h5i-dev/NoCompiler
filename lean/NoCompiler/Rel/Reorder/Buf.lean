@@ -444,6 +444,29 @@ end
 section
 variable {dec : Path → Tm → Option Bool}
 
+/-- The invariant reads the cut's variables, `cv` and the cut's memory only. -/
+theorem BufInv.holds_agree {B : BufInv} {vs : List Nat} {mv : Nat}
+    (hb : Tm.within vs mv B.base = true) (hN : Tm.within vs mv B.N = true)
+    (hh : Tm.within (B.cv :: vs) mv B.h = true) {ρ ρ' : Env}
+    (hw : ∀ i, (i < 32 ∨ i ∈ vs) → ρ'.w i = ρ.w i) (hm : ρ'.m mv = ρ.m mv) (hu : ρ'.u = ρ.u)
+    (hH : B.Holds mv ρ) : B.Holds mv ρ' := by
+  have hW : ∀ t, Tm.within vs mv t = true → t.W ρ' = t.W ρ := fun t ht =>
+    congrArg V.W (Tm.eval_within (ρ := ρ') (ρ' := ρ) hw hm hu t ht)
+  intro i hi
+  rw [hW _ hN] at hi
+  rw [hW _ hb, hm, hH i hi]
+  refine congrArg V.W (Tm.eval_within (ρ := ρ.setW B.cv i) (ρ' := ρ'.setW B.cv i) (fun j hj => ?_)
+    hm.symm hu.symm B.h hh)
+  show (if j = B.cv then i else ρ.w j) = (if j = B.cv then i else ρ'.w j)
+  by_cases hj' : j = B.cv
+  · rw [if_pos hj', if_pos hj']
+  · rw [if_neg hj', if_neg hj']
+    rcases hj with hj | hj
+    · exact (hw j (Or.inl hj)).symm
+    · rcases List.mem_cons.1 hj with hj | hj
+      · exact absurd hj hj'
+      · exact (hw j (Or.inr hj)).symm
+
 theorem memories_some {C : Cut} {o : Rel.Side} (hmr : C.memRight = none) {j : Nat} {t : Tm}
     (h : C.memories o o j = some t) : j = C.mem ∧ memE o C = t := by
   have hj : j = C.mem := by
