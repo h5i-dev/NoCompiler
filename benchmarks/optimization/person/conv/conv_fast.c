@@ -1,0 +1,84 @@
+// The fast path of TFLM's int8 ConvPerChannel (reference/integer_ops/conv.h) for pointwise
+// convolutions, from A's pair-dot candidate (pair-pointwise.inc): two output channels per
+// 64-bit multiply, weights packed `w0 + 2^24 w1`, lanes split after the dot product.
+// Compiled to conv_fast.s (build.sh); the hot patch is conv_patch.s.
+#include <stdint.h>
+#include <stddef.h>
+
+// tflite::ConvParams and tflite::RuntimeShape, as laid out in the original binary.
+struct Params {
+  int32_t padding_type;
+  int16_t pad_width, pad_height, pad_width_offset, pad_height_offset;
+  int16_t stride_width, stride_height, dilation_width, dilation_height;
+  int32_t input_offset, weights_offset, output_offset, output_multiplier;
+  int32_t output_shift, act_min, act_max;
+};
+struct Shape {
+  int32_t size;
+  int32_t pad_;
+  int32_t dims[6];
+};
+
+int32_t _ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii(int32_t x, int32_t m, int32_t s);
+int64_t nc_pair_dot(const int8_t* src, const int64_t* packed, int n);
+
+static int disjoint(uintptr_t out, size_t out_len, const void* p, size_t len) {
+  uintptr_t a = (uintptr_t)p;
+  return a < out ? out - a >= len : a - out >= out_len;
+}
+
+// 1 when the original's loop nest computes exactly what nc_conv_body computes. Loads only.
+// The original's values: batches = min(in0, out0), output_depth = min(f0, out3) (MatchingDim),
+// and it stores output cell (y, x, oc) at ((y * out2) + x) * out3 + oc.
+int nc_conv_guard(const struct Params* p, const int32_t* mult, const int32_t* shift,
+                  const struct Shape* is, const int8_t* in, const struct Shape* fs,
+                  const int8_t* f, const struct Shape* bs, const int32_t* bias,
+                  const struct Shape* os, int8_t* out) {
+  (void)bs;
+  int32_t depth = is->dims[3], out_depth = fs->dims[0];
+  int32_t h = is->dims[1], w = is->dims[2];
+  if (!(fs->dims[1] == 1 && fs->dims[2] == 1 && fs->dims[3] == depth && p->stride_width == 1 &&
+        p->stride_height == 1 && p->pad_width == 0 && p->pad_height == 0 && is->dims[0] == 1 &&
+        os->dims[0] == 1 && os->dims[1] == h && os->dims[2] == w && os->dims[3] == out_depth &&
+        h > 0 && h <= 128 && w > 0 && w <= 128 && depth > 0 && depth <= 256 && depth % 8 == 0 &&
+        out_depth > 0 && out_depth <= 256 && out_depth % 2 == 0 && p->input_offset == 128))
+    return 0;
+  size_t pixels = (size_t)(h * w), out_len = pixels * out_depth;
+  uintptr_t o = (uintptr_t)out;
+  return disjoint(o, out_len, in, pixels * depth) && disjoint(o, out_len, f, depth * out_depth) &&
+         (!bias || disjoint(o, out_len, bias, out_depth * 4)) &&
+         disjoint(o, out_len, mult, out_depth * 4) && disjoint(o, out_len, shift, out_depth * 4);
+}
+
+// The fast path, when nc_conv_guard holds.
+void nc_conv_body(const struct Params* p, const int32_t* mult, const int32_t* shift,
+                  const struct Shape* is, const int8_t* in, const struct Shape* fs,
+                  const int8_t* f, const struct Shape* bs, const int32_t* bias,
+                  const struct Shape* os, int8_t* out) {
+  (void)bs; (void)os;
+  const int depth = is->dims[3], out_depth = fs->dims[0];
+  const size_t pixels = (size_t)(is->dims[1] * is->dims[2]);
+  const int32_t off = p->output_offset, lo_act = p->act_min, hi_act = p->act_max;
+  for (int ch = 0; ch < out_depth; ch += 2) {
+    const int8_t* w0 = f + ch * depth;
+    const int8_t* w1 = w0 + depth;
+    int64_t weights[256];
+    for (int c = 0; c < depth; ++c) weights[c] = (int64_t)w0[c] + ((int64_t)w1[c] << 24);
+    for (size_t px = 0; px < pixels; ++px) {
+      const int64_t packed = nc_pair_dot(in + px * depth, weights, depth / 8);
+      const int32_t lo = (int32_t)(((int64_t)((uint64_t)packed << 40)) >> 40);
+      const int32_t hi = (int32_t)((uint64_t)(packed - lo) >> 24);
+      int8_t* o = out + px * out_depth + ch;
+      for (int lane = 0; lane < 2; ++lane) {
+        const int oc = ch + lane;
+        int32_t acc = lane ? hi : lo;
+        if (bias) acc += bias[oc];
+        acc = _ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii(acc, mult[oc], shift[oc]);
+        acc += off;
+        acc = acc < lo_act ? lo_act : acc;
+        acc = acc > hi_act ? hi_act : acc;
+        o[lane] = (int8_t)acc;
+      }
+    }
+  }
+}
