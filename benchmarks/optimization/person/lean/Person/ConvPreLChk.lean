@@ -7,7 +7,7 @@ namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- L's prelude as a one-sided spec: pre-l.cert's start, the block's head (rank 0) as its exit. -/
-def preLB : Spec := BCI.R.left.asPre XL.left
+def preLB : Spec := { BCI.R.left.asPre XL.left with hints := RC.hints ++ XL.hints }
 
 
 end Person.ConvReorder
