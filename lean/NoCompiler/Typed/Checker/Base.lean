@@ -100,6 +100,7 @@ def subst (θ : Subst) : Constr → Constr
   | and p q => and (p.subst θ) (q.subst θ)
   | or p q => or (p.subst θ) (q.subst θ)
   | not p => not (p.subst θ)
+  | mul z x y => mul (z.subst θ) (x.subst θ) (y.subst θ)
 
 @[simp] theorem eval_subst (ι : Val) (θ : Subst) (p : Constr) :
     (p.subst θ).eval ι = p.eval (IExpr.upd ι θ) := by
@@ -111,6 +112,7 @@ def maxVar : Constr → Nat
   | dvd _ e => e.maxVar
   | and p q | or p q => max p.maxVar q.maxVar
   | not p => p.maxVar
+  | mul z x y => max z.maxVar (max x.maxVar y.maxVar)
 
 def vars : Constr → List Var
   | tt | ff => []
@@ -118,6 +120,7 @@ def vars : Constr → List Var
   | dvd _ e => e.vars
   | and p q | or p q => p.vars ++ q.vars
   | not p => p.vars
+  | mul z x y => z.vars ++ x.vars ++ y.vars
 
 /-- `a ≡ b (mod 2^64)`. -/
 def eqMod (a b : IExpr) : Constr := dvd (2 ^ 64) (a.sub b)
@@ -233,6 +236,7 @@ def disjuncts : Constr → List Constr
   | .dvd c e => [.dvd c e]
   | .and p q => [.and p q]
   | .not p => [.not p]
+  | .mul z x y => [.mul z x y]
 
 /-- No case analysis in the normal form: no `∨`, and `¬` only of `≤` or `∣`. -/
 def isConj : Constr → Bool
@@ -253,6 +257,7 @@ def conjuncts : Constr → List Constr
   | .dvd c e => [.dvd c e]
   | .or p q => [.or p q]
   | .not p => [.not p]
+  | .mul z x y => [.mul z x y]
 
 /-- A variable the constraint pins to a constant (a conjunct `x = c`). -/
 def pinOf : Constr → Option (Var × Int)
@@ -689,8 +694,81 @@ def hasHyp (S : STy) (h : Constr) : Bool :=
 def byLemma (S : STy) (ψ : Constr) : Bool :=
   S.lemmas.any fun l => coversS 8 l.query.goal ψ && l.query.hyps.all S.hasHyp
 
-/-- `Ψ ⊢ ψ`: by a lemma of the point, or under the point's certificate mode (`entC`). -/
-def ent (S : STy) (ψ : Constr) : Bool := S.byLemma ψ || S.entC ψ
+/-- The product facts among Ψ: `(z, x, y)` for `z = x·y`. -/
+def prodHyps (S : STy) : List (IExpr × IExpr × IExpr) :=
+  S.hyps.filterMap fun p => match p with
+    | .mul z x y => some (z, x, y)
+    | _ => none
+
+/-- `z = x·y` from a product fact `(z0, x0, y0)`: `y = y0`, `x − x0` a constant `c` and
+    `z = z0 + c·y0` (`c = 0`: the same product). -/
+def prodStep (S : STy) (z x y : IExpr) (h : IExpr × IExpr × IExpr) : Bool :=
+  let l := (x.sub h.2.1).toLin
+  l.t.isEmpty && S.entC (.eq y h.2.2) && S.entC (.eq z (h.1.add (h.2.2.smul l.c)))
+
+/-- A product goal `z = x·y`: a constant factor (`z = c·y`), or a step from a product fact, the
+    factors in either order. -/
+def byProd (S : STy) (ψ : Constr) : Bool :=
+  match ψ with
+  | .mul z x y =>
+    (x.toLin.t.isEmpty && S.entC (.eq z (y.smul x.toLin.c))) ||
+    (y.toLin.t.isEmpty && S.entC (.eq z (x.smul y.toLin.c))) ||
+    S.prodHyps.any fun h => S.prodStep z x y h || S.prodStep z y x h
+  | _ => false
+
+/-- The `z` of a product fact for the monomial `v·w` (`x`, `y` the variables, either order). -/
+def prodOf (ps : List (IExpr × IExpr × IExpr)) (v w : Var) : Option IExpr :=
+  (ps.find? fun p => (p.2.1 == .var v && p.2.2 == .var w) ||
+    (p.2.1 == .var w && p.2.2 == .var v)).map (·.1)
+
+/-- `a·v · Σ b·w`, each monomial `v·w` by its product fact. -/
+def mulRow (ps : List (IExpr × IExpr × IExpr)) (a : Int) (v : Var) :
+    List (Int × Var) → Option IExpr
+  | [] => some (.lit 0)
+  | (b, w) :: us =>
+    match prodOf ps v w, mulRow ps a v us with
+    | some z, some r => some ((z.smul (a * b)).add r)
+    | _, _ => none
+
+/-- `Σ a·v · Σ b·w`. -/
+def mulTerms (ps : List (IExpr × IExpr × IExpr)) (us : List (Int × Var)) :
+    List (Int × Var) → Option IExpr
+  | [] => some (.lit 0)
+  | (a, v) :: ts =>
+    match mulRow ps a v us, mulTerms ps us ts with
+    | some r, some s => some (r.add s)
+    | _, _ => none
+
+/-- The product `a·b` as a linear expression over the product facts' `z`s. -/
+def linMul (ps : List (IExpr × IExpr × IExpr)) (a b : IExpr) : Option IExpr :=
+  (mulTerms ps b.terms a.terms).map fun s =>
+    (((IExpr.lit (a.const * b.const)).add ((IExpr.mk 0 b.terms).smul a.const)).add
+      ((IExpr.mk 0 a.terms).smul b.const)).add s
+
+/-- A linear expression in normal form (`toLin`, back as an `IExpr`). -/
+def normE (e : IExpr) : IExpr := ⟨e.toLin.c, e.toLin.t.map fun t => (t.2, t.1)⟩
+
+/-- The nonnegative `b − a` of the `≤` facts that mention a factor of a product fact. -/
+def rltBase (S : STy) : List IExpr :=
+  let fs := S.prodHyps.flatMap fun p => p.2.1.vars ++ p.2.2.vars
+  (S.hyps.flatMap Constr.conjuncts).filterMap fun p => match p with
+    | .le a b => let d := normE (b.sub a); if d.vars.any fs.contains then some d else none
+    | _ => none
+
+/-- `0 ≤ d₁·d₂` for two such differences whose product is linear over the product facts. -/
+def rltFacts (S : STy) : List Constr :=
+  let ds := S.rltBase
+  let ps := S.prodHyps
+  ds.flatMap fun d1 => ds.filterMap fun d2 => (linMul ps d1 d2).map fun e => .le (.lit 0) e
+
+/-- `Ψ ⊢ ψ` with the products of `≤` facts added (only when Ψ has product facts). -/
+def entRlt (S : STy) (ψ : Constr) : Bool :=
+  !S.prodHyps.isEmpty && (S.addFacts S.rltFacts).entC ψ
+
+/-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
+    product rules (`byProd`), or with products of `≤` facts (`entRlt`). -/
+def ent (S : STy) (ψ : Constr) : Bool :=
+  S.byLemma ψ || S.entC ψ || S.byProd ψ || S.entRlt ψ
 
 /-- `a ≡ b (mod 2^64)` under Ψ. -/
 def entEqMod (S : STy) (a b : IExpr) : Bool := a.same b || S.ent (Constr.eqMod a b)

@@ -73,6 +73,8 @@ inductive Constr
   | and (p q : Constr)
   | or (p q : Constr)
   | not (p : Constr)
+  /-- A product: `z = x · y` (outside Presburger; the checker's own rules for it). -/
+  | mul (z x y : IExpr)
   deriving DecidableEq, Repr
 
 namespace Constr
@@ -86,6 +88,7 @@ def eval (ι : Val) : Constr → Bool
   | and p q => p.eval ι && q.eval ι
   | or p q => p.eval ι || q.eval ι
   | not p => !p.eval ι
+  | mul z x y => decide (z.eval ι = x.eval ι * y.eval ι)
 
 def holds (ι : Val) (p : Constr) : Prop := p.eval ι = true
 

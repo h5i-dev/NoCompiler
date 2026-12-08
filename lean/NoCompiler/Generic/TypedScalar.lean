@@ -36,6 +36,11 @@ theorem Constr.eval_congr {ι ι' : Val} : ∀ (p : Constr), (∀ x ∈ p.vars, 
     simp only [eval, Constr.eval_congr p (fun x hx => h x (.inl hx)),
       Constr.eval_congr q (fun x hx => h x (.inr hx))]
   | .not p, h => by simp only [vars] at h; simp only [eval, Constr.eval_congr p h]
+  | .mul z x y, h => by
+    simp only [vars, List.mem_append] at h
+    simp only [eval, IExpr.eval_congr z (fun v hv => h v (.inl (.inl hv))),
+      IExpr.eval_congr x (fun v hv => h v (.inl (.inr hv))),
+      IExpr.eval_congr y (fun v hv => h v (.inr hv))]
 
 theorem Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.maxVar
   | .tt, _, h | .ff, _, h => by simp [vars] at h
@@ -45,6 +50,12 @@ theorem Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.
     · have := IExpr.le_maxVar h; omega
     · have := IExpr.le_maxVar h; omega
   | .dvd _ e, _, h => IExpr.le_maxVar h
+  | .mul z x y, _, h => by
+    simp only [vars, List.mem_append] at h; simp only [maxVar]
+    rcases h with (h | h) | h
+    · have := IExpr.le_maxVar h; omega
+    · have := IExpr.le_maxVar h; omega
+    · have := IExpr.le_maxVar h; omega
   | .and p q, _, h | .or p q, _, h => by
     simp only [vars, List.mem_append] at h; simp only [maxVar]
     rcases h with h | h

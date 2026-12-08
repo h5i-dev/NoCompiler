@@ -65,6 +65,7 @@ theorem eval_fold (ι : Val) (p : Constr) : p.fold.eval ι = p.eval ι := by
   | not p ih => simp only [fold, eval_mkNot, ih, eval]
   | tt => rfl
   | ff => rfl
+  | mul z x y => rfl
 
 theorem disjuncts_holds {ι : Val} {p : Constr} (h : p.eval ι = true) :
     ∃ d ∈ p.disjuncts, d.eval ι = true := by
@@ -521,12 +522,167 @@ theorem byLemma_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.byLemma ψ = tru
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   exact coversS_sound _ hc (Constr.eval_of_conjunct hcm (hh' p hp))
 
+theorem prodHyps_holds {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι)
+    {h : IExpr × IExpr × IExpr} (hm : h ∈ S.prodHyps) :
+    h.1.eval ι = h.2.1.eval ι * h.2.2.eval ι := by
+  unfold prodHyps at hm
+  obtain ⟨p, hp, hpe⟩ := List.mem_filterMap.1 hm
+  cases p <;> simp only [reduceCtorEq, Option.some.injEq] at hpe
+  subst hpe
+  simpa [Constr.holds, Constr.eval] using hh' _ hp
+
+theorem const_of_toLin {ι : Val} {e : IExpr} (h : e.toLin.t.isEmpty = true) :
+    e.eval ι = e.toLin.c := by
+  rw [← IExpr.eval_toLin]
+  unfold Lin.eval
+  rw [List.isEmpty_iff.1 h]
+  simp [Lin.evalT]
+
+theorem prodStep_sound {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) {z x y : IExpr}
+    {hp : IExpr × IExpr × IExpr} (h : S.prodStep z x y hp = true) (hm : hp ∈ S.prodHyps) :
+    z.eval ι = x.eval ι * y.eval ι := by
+  unfold prodStep at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  have e2 := entC_sound h2 hh'
+  have e3 := entC_sound h3 hh'
+  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add, IExpr.eval_smul] at e2 e3
+  have hc := const_of_toLin (ι := ι) h1
+  rw [IExpr.eval_sub] at hc
+  have hf := prodHyps_holds hh' hm
+  have hx : x.eval ι = hp.2.1.eval ι + (x.sub hp.2.1).toLin.c := by omega
+  rw [e3, e2, hx, hf, Int.add_mul]
+
+theorem byProd_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.byProd ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold byProd at h
+  split at h
+  · rename_i z x y
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq]
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with (⟨h1, h2⟩ | ⟨h1, h2⟩) | h
+    · have e := entC_sound h2 hh'
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_smul] at e
+      rw [e, const_of_toLin h1, Int.mul_comm]
+    · have e := entC_sound h2 hh'
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_smul] at e
+      rw [e, const_of_toLin h1, Int.mul_comm]
+    · obtain ⟨hp, hm, hs⟩ := List.any_eq_true.1 h
+      rcases Bool.or_eq_true _ _ ▸ hs with hs | hs
+      · exact prodStep_sound hh' hs hm
+      · rw [Int.mul_comm]; exact prodStep_sound hh' hs hm
+  · cases h
+
+theorem prodOf_sound {ι : Val} {ps : List (IExpr × IExpr × IExpr)}
+    (hps : ∀ p ∈ ps, p.1.eval ι = p.2.1.eval ι * p.2.2.eval ι) {v w : Var} {z : IExpr}
+    (h : prodOf ps v w = some z) : z.eval ι = ι v * ι w := by
+  unfold prodOf at h
+  obtain ⟨p, hf, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hm := List.mem_of_find?_eq_some hf
+  have hp := List.find?_some hf
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hp
+  rw [hps p hm]
+  rcases hp with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1, h2] <;> simp [Int.mul_comm]
+
+theorem mulRow_sound {ι : Val} {ps : List (IExpr × IExpr × IExpr)}
+    (hps : ∀ p ∈ ps, p.1.eval ι = p.2.1.eval ι * p.2.2.eval ι) (a : Int) (v : Var) :
+    ∀ (us : List (Int × Var)) (r : IExpr), mulRow ps a v us = some r →
+      r.eval ι = a * ι v * (us.map fun t => t.1 * ι t.2).sum
+  | [], r, h => by
+    simp only [mulRow, Option.some.injEq] at h; subst h; simp [IExpr.lit, IExpr.eval]
+  | (b, w) :: us, r, h => by
+    simp only [mulRow] at h
+    split at h
+    · rename_i z r' hz hr
+      simp only [Option.some.injEq] at h; subst h
+      simp only [IExpr.eval_add, IExpr.eval_smul, prodOf_sound hps hz,
+        mulRow_sound hps a v us r' hr, List.map_cons, List.sum_cons]
+      simp only [Int.mul_add, Int.mul_assoc, Int.mul_left_comm]
+    · cases h
+
+theorem mulTerms_sound {ι : Val} {ps : List (IExpr × IExpr × IExpr)}
+    (hps : ∀ p ∈ ps, p.1.eval ι = p.2.1.eval ι * p.2.2.eval ι) (us : List (Int × Var)) :
+    ∀ (ts : List (Int × Var)) (s : IExpr), mulTerms ps us ts = some s →
+      s.eval ι = (ts.map fun t => t.1 * ι t.2).sum * (us.map fun t => t.1 * ι t.2).sum
+  | [], s, h => by
+    simp only [mulTerms, Option.some.injEq] at h; subst h; simp [IExpr.lit, IExpr.eval]
+  | (a, v) :: ts, s, h => by
+    simp only [mulTerms] at h
+    split at h
+    · rename_i r s' hr hs
+      simp only [Option.some.injEq] at h; subst h
+      simp only [IExpr.eval_add, mulRow_sound hps a v us r hr, mulTerms_sound hps us ts s' hs,
+        List.map_cons, List.sum_cons, Int.add_mul]
+    · cases h
+
+theorem linMul_sound {ι : Val} {ps : List (IExpr × IExpr × IExpr)}
+    (hps : ∀ p ∈ ps, p.1.eval ι = p.2.1.eval ι * p.2.2.eval ι) {a b e : IExpr}
+    (h : linMul ps a b = some e) : e.eval ι = a.eval ι * b.eval ι := by
+  unfold linMul at h
+  obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.1 h
+  have := mulTerms_sound hps b.terms a.terms s hs
+  simp only [IExpr.eval_add, IExpr.eval_smul, this]
+  simp only [IExpr.eval, IExpr.lit, List.map_nil, List.sum_nil, Int.add_zero, Int.zero_add]
+  simp only [Int.add_mul, Int.mul_add, Int.mul_comm]
+  omega
+
+theorem evalT_eq_sum (ι : Val) :
+    ∀ ts : List (Var × Int), Lin.evalT ι ts = (ts.map fun t => t.2 * ι t.1).sum
+  | [] => rfl
+  | t :: r => by simp [Lin.evalT, evalT_eq_sum ι r]
+
+theorem eval_normE (ι : Val) (e : IExpr) : (normE e).eval ι = e.eval ι := by
+  have h := IExpr.eval_toLin ι e
+  unfold Lin.eval at h
+  rw [← h, evalT_eq_sum]
+  unfold normE IExpr.eval
+  simp [List.map_map, Function.comp_def]
+
+theorem rltFacts_holds {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) :
+    ∀ p ∈ S.rltFacts, p.holds ι := by
+  intro p hp
+  unfold rltFacts at hp
+  obtain ⟨d1, hd1, hp⟩ := List.mem_flatMap.1 hp
+  obtain ⟨d2, hd2, hp⟩ := List.mem_filterMap.1 hp
+  obtain ⟨e, he, rfl⟩ := Option.map_eq_some_iff.1 hp
+  have hnn : ∀ d ∈ S.rltBase, 0 ≤ d.eval ι := by
+    intro d hd
+    unfold rltBase at hd
+    obtain ⟨q, hq, hqd⟩ := List.mem_filterMap.1 hd
+    obtain ⟨h0, hh0, hq⟩ := List.mem_flatMap.1 hq
+    have hqh : q.holds ι := Constr.eval_of_conjunct hq (hh' h0 hh0)
+    cases q <;> simp only [reduceCtorEq] at hqd
+    rename_i a b
+    split at hqd
+    · simp only [Option.some.injEq] at hqd; subst hqd
+      have := hqh
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at this
+      rw [eval_normE, IExpr.eval_sub]; omega
+    · cases hqd
+  have := linMul_sound (fun q hq => prodHyps_holds hh' hq) he
+  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit, this]
+  exact Int.mul_nonneg (hnn d1 hd1) (hnn d2 hd2)
+
+theorem entRlt_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entRlt ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold entRlt at h
+  simp only [Bool.and_eq_true] at h
+  refine entC_sound h.2 fun p hp => ?_
+  simp only [hyps, addFacts, List.mem_append] at hp
+  rcases hp with (hp | hp) | hp
+  · exact rltFacts_holds hh' p hp
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inl hp)
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inr hp)
+
 theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold ent at h
-  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  simp only [Bool.or_eq_true] at h
+  rcases h with ((h | h) | h) | h
   · exact byLemma_sound h hh'
   · exact entC_sound h hh'
+  · exact byProd_sound h hh'
+  · exact entRlt_sound h hh'
 
 theorem entEqMod_sound {ι : Val} {S : STy} {a b : IExpr} (h : S.entEqMod a b = true)
     (hh : ∀ p ∈ S.hyps, p.holds ι) : (a.eval ι - b.eval ι) % 2 ^ 64 = 0 := by

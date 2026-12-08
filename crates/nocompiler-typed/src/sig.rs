@@ -195,6 +195,7 @@ pub fn formula(f: &SFormula, scope: &Scope) -> Result<Formula, String> {
             Formula::negate(formula(a, scope)?),
             formula(b, scope)?,
         ]),
+        SFormula::Mul(z, x, y) => Formula::Mul(lin(z, scope)?, lin(x, scope)?, lin(y, scope)?),
     })
 }
 

@@ -1309,6 +1309,7 @@ fn j_formula(f: &Formula) -> Value {
         Formula::And(v) => json!({"and": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Or(v) => json!({"or": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Not(g) => json!({"not": j_formula(g)}),
+        Formula::Mul(z, x, y) => json!({"mul": [j_lin(z), j_lin(x), j_lin(y)]}),
     }
 }
 

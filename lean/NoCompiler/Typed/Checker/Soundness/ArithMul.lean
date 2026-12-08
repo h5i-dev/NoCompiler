@@ -87,6 +87,82 @@ theorem Fn.orHigh_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' :
     omega
   · cases ha
 
+theorem Fn.prodFor_sound {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds ι) {e1 e2 z : IExpr}
+    (h : Fn.prodFor S e1 e2 = some z) : z.eval ι = e1.eval ι * e2.eval ι := by
+  unfold Fn.prodFor at h
+  obtain ⟨p, hf, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hm := List.mem_of_find?_eq_some hf
+  have hp := List.find?_some hf
+  have hz := STy.prodHyps_holds hh hm
+  have eqv : ∀ a b : IExpr, a.same b = true ∨ S.entC (.eq a b) = true → a.eval ι = b.eval ι := by
+    intro a b hab
+    rcases hab with hab | hab
+    · exact IExpr.eval_of_same hab ι
+    · simpa [Constr.holds, Constr.eval] using STy.entC_sound hab hh
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hp
+  rw [hz]
+  rcases hp with ⟨ha, hb⟩ | ⟨ha, hb⟩
+  · rw [eqv _ _ ha, eqv _ _ hb]
+  · rw [eqv _ _ ha, eqv _ _ hb, Int.mul_comm]
+
+theorem Fn.prodFor_maxVar {S : STy} {e1 e2 z : IExpr} (h : Fn.prodFor S e1 e2 = some z) :
+    z.maxVar ≤ S.maxVar := by
+  unfold Fn.prodFor at h
+  obtain ⟨p, hf, rfl⟩ := Option.map_eq_some_iff.1 h
+  have hm := List.mem_of_find?_eq_some hf
+  unfold STy.prodHyps at hm
+  obtain ⟨q, hq, hqe⟩ := List.mem_filterMap.1 hm
+  cases q <;> simp only [reduceCtorEq, Option.some.injEq] at hqe
+  subst hqe
+  unfold STy.hyps at hq
+  rcases List.mem_append.1 hq with hq | hq
+  · have := STy.le_maxVar_fact hq
+    dsimp only
+    simp only [Constr.maxVar] at this; omega
+  · obtain ⟨c, -, hc⟩ := List.mem_filterMap.1 hq
+    split at hc <;> simp [Constr.imp] at hc
+
+/-- The corner facts of a product hold for the fresh valuation with `x` the product. -/
+theorem Fn.mulCorners_holds {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds ι) {e1 e2 : IExpr}
+    (hm1 : e1.maxVar ≤ S.maxVar) (hm2 : e2.maxVar ≤ S.maxVar) {vs : List Int}
+    (hx : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι) :
+    ∀ p ∈ Fn.mulCorners S (f.freshAt S) e1 e2, p.holds (setFrom ι (f.freshAt S) vs) := by
+  intro p hp
+  unfold Fn.mulCorners at hp
+  split at hp
+  · rename_i l1 u1 l2 u2 _ _ _ _
+    split at hp
+    · rename_i hent
+      simp only [Bool.and_eq_true] at hent
+      obtain ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩ := hent
+      have c1 := STy.ent_sound g1 hh
+      have c2 := STy.ent_sound g2 hh
+      have c3 := STy.ent_sound g3 hh
+      have c4 := STy.ent_sound g4 hh
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c1 c2 c3 c4
+      have hb := corners ⟨c1, c2⟩ ⟨c3, c4⟩
+      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with (rfl | rfl) | hp
+      · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+          IExpr.eval_lit, hx]; omega
+      · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+          IExpr.eval_lit, hx]; omega
+      · split at hp
+        · rename_i heq; subst heq
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp
+          simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+            IExpr.eval_lit, hx]
+          exact mul_self_nonneg' _
+        · simp at hp
+    · simp at hp
+  · simp at hp
+
+theorem hasInt_mul_of {ι : Val} {a b : Word} {e1 e2 z : IExpr} (h1 : HasInt ι a e1)
+    (h2 : HasInt ι b e2) (hz : z.eval ι = e1.eval ι * e2.eval ι) : HasInt ι (a * b) z := by
+  unfold HasInt at *
+  rw [BitVec.toNat_mul, Int.natCast_emod, Int.natCast_mul, c64,
+    Int.emod_emod_of_dvd _ (Int.dvd_refl _), hz, Int.mul_emod, h1, h2, ← Int.mul_emod]
+
 theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : STy} {s s' : State}
     {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F) {i : Instr} {rd : Reg}
     (hw : writesReg i = some rd) (hrd : rd ≠ 2) (ha : f.arith2Mul S i = some S')
@@ -106,42 +182,53 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
       | none => simp [h1, h2] at ha
       | some e2 =>
         simp only [h1, h2] at ha
-        unfold Fn.mulBound at ha
+        have k1' := STy.reg_hasInt hI.regs h1
+        have k2' := STy.reg_hasInt hI.regs h2
         split at ha
-        · rename_i l1 u1 l2 u2 _ _ _ _
+        · rename_i z hpf
+          simp only [Option.some.injEq] at ha; subst ha
+          exact ⟨ι, fun _ _ => rfl,
+            hI.exact hrd (hasInt_mul_of k1' k2' (Fn.prodFor_sound hI.hyps hpf)) _, rfl⟩
+        · rename_i hpf
+          unfold Fn.mulBound at ha
           split at ha
-          · rename_i hent
-            simp only [Option.some.injEq] at ha; subst ha
-            simp only [Bool.and_eq_true] at hent
-            obtain ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩ := hent
-            have c1 := hI.ent g1
-            have c2 := hI.ent g2
-            have c3 := hI.ent g3
-            have c4 := hI.ent g4
-            simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c1 c2 c3 c4
-            have hb := corners ⟨c1, c2⟩ ⟨c3, c4⟩
-            have k1 := STy.reg_hasInt hI.regs h1
-            have k2 := STy.reg_hasInt hI.regs h2
-            let vs : List Int := [e1.eval ι * e2.eval ι]
-            have hv : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι := by
-              simp [vs, setFrom_x]
-            refine hI.fresh4 hprot hrd vs (.var (f.freshAt S)) _ (evalR .mul (s.reg a) (s.reg b))
-              (hasInt_mulVal k1 k2 hv) (fun p hp => ?_)
-            simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
-            rcases hp with (rfl | rfl) | hp
-            · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                IExpr.eval_lit, hv]; omega
-            · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                IExpr.eval_lit, hv]; omega
-            · split at hp
-              · rename_i heq; subst heq
-                simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp
-                simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                  IExpr.eval_lit, hv]
-                exact mul_self_nonneg' _
-              · simp at hp
+          · rename_i l1 u1 l2 u2 _ _ _ _
+            split at ha
+            · rename_i hent
+              simp only [Option.some.injEq] at ha; subst ha
+              simp only [Bool.and_eq_true] at hent
+              obtain ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩ := hent
+              have c1 := hI.ent g1
+              have c2 := hI.ent g2
+              have c3 := hI.ent g3
+              have c4 := hI.ent g4
+              simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c1 c2 c3 c4
+              have hb := corners ⟨c1, c2⟩ ⟨c3, c4⟩
+              have k1 := STy.reg_hasInt hI.regs h1
+              have k2 := STy.reg_hasInt hI.regs h2
+              let vs : List Int := [e1.eval ι * e2.eval ι]
+              have hv : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι := by
+                simp [vs, setFrom_x]
+              refine hI.fresh4 hprot hrd vs (.var (f.freshAt S)) _ (evalR .mul (s.reg a) (s.reg b))
+                (hasInt_mulVal k1 k2 hv) (fun p hp => ?_)
+              simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
+              rcases hp with ((rfl | rfl) | hp) | rfl
+              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+                  IExpr.eval_lit, hv]; omega
+              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+                  IExpr.eval_lit, hv]; omega
+              · split at hp
+                · rename_i heq; subst heq
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp
+                  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+                    IExpr.eval_lit, hv]
+                  exact mul_self_nonneg' _
+                · simp at hp
+              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, hv,
+                  Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h1) ι,
+                  Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h2) ι]
+            · cases ha
           · cases ha
-        · cases ha
     case or =>
       simp only [Fn.arith2Mul] at ha
       cases h1 : S.reg a with
@@ -194,72 +281,99 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
       cases h2 : S.reg b with
       | none => obtain ⟨c, _ | _⟩ := e1 <;> simp [h1, h2] at ha
       | some e2 =>
-        have hmb : Fn.mulwBound S rd' (f.freshAt S) e1 e2 = some S' := by
+        have k1' := STy.reg_hasInt hI.regs h1
+        have k2' := STy.reg_hasInt hI.regs h2
+        have hmb : (match Fn.prodFor S e1 e2 with
+            | some z => some (Fn.word32 S rd' (f.freshAt S) z)
+            | none => Fn.mulwBound S rd' (f.freshAt S) e1 e2) = some S' := by
           obtain ⟨c1, ts1⟩ := e1
           obtain ⟨c2, ts2⟩ := e2
           cases ts1 <;> cases ts2 <;> simp only [h1, h2] at ha <;> first | cases ha | exact ha
-        unfold Fn.mulwBound at hmb
         split at hmb
-        · rename_i l1 u1 l2 u2 _ _ _ _
-          split at hmb
-          · rename_i hent
-            simp only [Option.some.injEq] at hmb; subst hmb
-            simp only [Bool.and_eq_true] at hent
-            obtain ⟨⟨⟨g1, g2⟩, g3⟩, g4⟩ := hent
-            have c1 := hI.ent g1
-            have c2 := hI.ent g2
-            have c3 := hI.ent g3
-            have c4 := hI.ent g4
-            simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c1 c2 c3 c4
-            have hb := corners ⟨c1, c2⟩ ⟨c3, c4⟩
-            have k1 := STy.reg_hasInt hI.regs h1
-            have k2 := STy.reg_hasInt hI.regs h2
-            unfold HasInt at k1 k2
-            have hm := w32_mul_mod k1 k2
-            generalize hz : (s.reg a).setWidth 32 * (s.reg b).setWidth 32 = z at hm
-            have hc := BitVec.toInt_eq_toNat_cond z
-            have hl := z.isLt
-            have hse : (z.signExtend 64).toInt = z.toInt := BitVec.toInt_signExtend_of_le (by omega)
-            let vs : List Int := [e1.eval ι * e2.eval ι, z.toInt]
-            have hv0 : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι := by
-              simp [vs, setFrom_x]
-            have hv1 : setFrom ι (f.freshAt S) vs (f.freshAt S + 1) = z.toInt := by
-              simp [vs, setFrom_x1]
-            have hval : evalRW .mulw (s.reg a) (s.reg b) = z.signExtend 64 := by
-              simp only [evalRW, w32, hz]
-            rw [hval]
-            refine hI.fresh4 hprot hrd vs (.var (f.freshAt S + 1)) _ (z.signExtend 64) ?_
-              (fun p hp => ?_)
-            · unfold HasInt
-              simp only [IExpr.eval_var, hv1]
-              have hc' := BitVec.toInt_eq_toNat_cond (z.signExtend 64)
-              have hl' := (z.signExtend 64).isLt
-              rw [hse] at hc'
-              split at hc <;> split at hc' <;> omega
-            · simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
-              rcases hp with ((rfl | rfl) | hp) | (rfl | rfl | rfl)
-              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                  IExpr.eval_lit, hv0]; omega
-              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                  IExpr.eval_lit, hv0]; omega
-              · split at hp
-                · rename_i heq; subst heq
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp
-                  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                    IExpr.eval_lit, hv0]
-                  exact mul_self_nonneg' _
-                · simp at hp
-              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                  IExpr.eval_lit, IExpr.eval_sub, hv0, hv1]
-                split at hc <;> omega
-              · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
-                  IExpr.eval_lit, hv1]
-                split at hc <;> omega
-              · simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq,
-                  IExpr.eval_var, IExpr.eval_lit, IExpr.eval_add, hv1]
-                split at hc <;> omega
-          · cases hmb
-        · cases hmb
+        · rename_i z hpf
+          simp only [Option.some.injEq] at hmb; subst hmb
+          have hz := Fn.prodFor_sound hI.hyps hpf
+          unfold HasInt at k1' k2'
+          have hm := w32_mul_mod k1' k2'
+          simp only [evalRW, w32]
+          refine hI.word32' hprot hrd (Fn.prodFor_maxVar hpf) _ ?_
+          rw [hz]; exact hm
+        · rename_i hpf
+          unfold Fn.mulwBound at hmb
+          simp only [Option.some.injEq] at hmb; subst hmb
+          have k1 := STy.reg_hasInt hI.regs h1
+          have k2 := STy.reg_hasInt hI.regs h2
+          unfold HasInt at k1 k2
+          have hm := w32_mul_mod k1 k2
+          generalize hz : (s.reg a).setWidth 32 * (s.reg b).setWidth 32 = z at hm
+          have hc := BitVec.toInt_eq_toNat_cond z
+          have hl := z.isLt
+          have hse : (z.signExtend 64).toInt = z.toInt := BitVec.toInt_signExtend_of_le (by omega)
+          let vs : List Int := [e1.eval ι * e2.eval ι, z.toInt]
+          have hv0 : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι := by
+            simp [vs, setFrom_x]
+          have hv1 : setFrom ι (f.freshAt S) vs (f.freshAt S + 1) = z.toInt := by
+            simp [vs, setFrom_x1]
+          have hval : evalRW .mulw (s.reg a) (s.reg b) = z.signExtend 64 := by
+            simp only [evalRW, w32, hz]
+          rw [hval]
+          have hvP : HasInt (setFrom ι (f.freshAt S) vs) (z.signExtend 64)
+              (.var (f.freshAt S + 1)) := by
+            unfold HasInt
+            simp only [IExpr.eval_var, hv1]
+            have hc' := BitVec.toInt_eq_toNat_cond (z.signExtend 64)
+            have hl' := (z.signExtend 64).isLt
+            rw [hse] at hc'
+            split at hc <;> split at hc' <;> omega
+          have hpsP : ∀ p ∈ (Fn.mulCorners S (f.freshAt S) e1 e2 ++
+              [.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))),
+                .le (.lit (-2 ^ 31)) (.var (f.freshAt S + 1)),
+                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2]),
+              p.holds (setFrom ι (f.freshAt S) vs) := by
+            intro p hp
+            simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
+            rcases hp with hp | (rfl | rfl | rfl | rfl)
+            · exact Fn.mulCorners_holds (f := f) hI.hyps (STy.reg_maxVar' h1) (STy.reg_maxVar' h2)
+                hv0 p hp
+            · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+                IExpr.eval_sub, hv0, hv1]
+              split at hc <;> omega
+            · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
+                IExpr.eval_lit, hv1]
+              split at hc <;> omega
+            · simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq,
+                IExpr.eval_var, IExpr.eval_lit, IExpr.eval_add, hv1]
+              split at hc <;> omega
+            · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, hv0,
+                Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h1) ι,
+                Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h2) ι]
+          obtain ⟨ι', g, hinv, hpc⟩ := hI.fresh4 hprot hrd vs (.var (f.freshAt S + 1))
+            (Fn.mulCorners S (f.freshAt S) e1 e2 ++
+              [.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))),
+                .le (.lit (-2 ^ 31)) (.var (f.freshAt S + 1)),
+                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2]) (z.signExtend 64) hvP hpsP
+          refine ⟨ι', g, ?_, hpc⟩
+          split
+          · rename_i hr
+            refine ⟨?_, hinv.regs, hinv.prot, hinv.valid, hinv.sep, hinv.stack, hinv.perm,
+              hinv.ids, hinv.sp, hinv.live, hinv.depth, hinv.slots, hinv.stackW, hinv.spAl,
+              hinv.stackLe⟩
+            intro p hp
+            rcases List.mem_append.1 hp with hp | hp
+            · simp only [List.mem_singleton] at hp; subst hp
+              have r := STy.ent_sound hr hinv.hyps
+              have fd := hinv.facts
+                (.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))))
+                (by simp [STy.addFacts])
+              have fl := hinv.facts (.le (.lit (-2 ^ 31)) (.var (f.freshAt S + 1)))
+                (by simp [STy.addFacts])
+              have fu := hinv.facts (.lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)))
+                (by simp [STy.addFacts])
+              simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq, Bool.and_eq_true,
+                IExpr.eval_var, IExpr.eval_lit, IExpr.eval_add, IExpr.eval_sub] at r fd fl fu ⊢
+              omega
+            · exact hinv.facts p hp
+          · exact hinv
     all_goals simp [Fn.arith2Mul] at ha
   | _ => simp [Fn.arith2Mul] at ha
 

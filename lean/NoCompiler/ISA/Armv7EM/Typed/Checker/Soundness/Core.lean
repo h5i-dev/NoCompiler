@@ -359,6 +359,12 @@ theorem Constr.eval_congr_vars (p : Constr) {ι₁ ι₂ : Val} (h : ∀ x ∈ p
     simp only [Constr.eval, ihp (fun x hx => h x (.inl hx)), ihq (fun x hx => h x (.inr hx))]
   | not p ih =>
     simp only [Constr.eval, ih h]
+  | mul z x y =>
+    simp only [Constr.vars, List.mem_append] at h
+    simp only [Constr.eval,
+      IExpr.eval_congr_vars z (fun v hv => h v (.inl (.inl hv))),
+      IExpr.eval_congr_vars x (fun v hv => h v (.inl (.inr hv))),
+      IExpr.eval_congr_vars y (fun v hv => h v (.inr hv))]
 
 /-- A field fact carries over to another valuation that agrees on the borrows' variables and
     gives the (other) value the same meaning. -/

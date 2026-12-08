@@ -637,8 +637,101 @@ impl<'a> FnCheck<'a> {
         h
     }
 
-    /// Ψ ⊢ goal.
+    /// Ψ ⊢ goal: a product goal by the product rules (Lean `byProd`); otherwise the decision
+    /// procedure, then with the products of `≤` facts added (Lean `entRlt`).
     fn prove(&mut self, st: &State, goal: &Formula, why: &str) -> bool {
+        if let Formula::Mul(z, x, y) = goal {
+            return self.by_prod(st, z, x, y, why);
+        }
+        if self.prove_with(st, goal, why, Vec::new()) {
+            return true;
+        }
+        let rlt = self.rlt_facts(st);
+        !rlt.is_empty() && self.prove_with(st, goal, why, rlt)
+    }
+
+    /// The product facts `(z, x, y)` (`z = x·y`) among Ψ.
+    fn prod_facts(st: &State) -> Vec<(Lin, Lin, Lin)> {
+        st.facts
+            .iter()
+            .filter_map(|(_, f)| match f {
+                Formula::Mul(z, x, y) => Some((z.clone(), x.clone(), y.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `z = x·y`: a constant factor, or a step `x = x0 + c`, `y = y0`, `z = z0 + c·y0` from a
+    /// product fact, the factors in either order (Lean `byProd`).
+    fn by_prod(&mut self, st: &State, z: &Lin, x: &Lin, y: &Lin, why: &str) -> bool {
+        for (u, v) in [(x, y), (y, x)] {
+            if let Some(c) = u.as_const()
+                && let Some(cv) = v.scale(c)
+                && self.prove_eq(st, z, &cv, why)
+            {
+                return true;
+            }
+        }
+        for (z0, x0, y0) in Self::prod_facts(st) {
+            for (u, v) in [(x, y), (y, x)] {
+                if let Some(c) = u.sub(&x0).and_then(|d| d.as_const())
+                    && self.prove_eq(st, v, &y0, why)
+                    && let Some(t) = y0.scale(c).and_then(|t| z0.add(&t))
+                    && self.prove_eq(st, z, &t, why)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// A product fact's `z` for the operands `a·b` (either order), Lean `prodFor`.
+    fn prod_for(&mut self, st: &State, a: &Lin, b: &Lin) -> Option<Lin> {
+        for (z, x, y) in Self::prod_facts(st) {
+            if (self.prove_eq(st, a, &x, "product operand")
+                && self.prove_eq(st, b, &y, "product operand"))
+                || (self.prove_eq(st, a, &y, "product operand")
+                    && self.prove_eq(st, b, &x, "product operand"))
+            {
+                return Some(z);
+            }
+        }
+        None
+    }
+
+    /// `0 ≤ d₁·d₂` for `≤` facts `d ≥ 0` that mention a product factor, when the product is
+    /// linear over the product facts (Lean `rltFacts`).
+    fn rlt_facts(&self, st: &State) -> Vec<Formula> {
+        let ps = Self::prod_facts(st);
+        if ps.is_empty() {
+            return Vec::new();
+        }
+        let factors: BTreeSet<Var> = ps
+            .iter()
+            .flat_map(|(_, x, y)| x.vars().chain(y.vars()).collect::<Vec<_>>())
+            .collect();
+        let ds: Vec<Lin> = self
+            .hyps(st)
+            .into_iter()
+            .flat_map(Formula::conjuncts)
+            .filter_map(|f| match f {
+                Formula::Ge(d) if d.vars().any(|v| factors.contains(&v)) => Some(d),
+                _ => None,
+            })
+            .collect();
+        let mut out = Vec::new();
+        for d1 in &ds {
+            for d2 in &ds {
+                if let Some(e) = lin_mul(&ps, d1, d2) {
+                    out.push(Formula::Ge(e));
+                }
+            }
+        }
+        out
+    }
+
+    fn prove_with(&mut self, st: &State, goal: &Formula, why: &str, extra: Vec<Formula>) -> bool {
         // reachability pruning only sharpens: a small budget suffices
         let budget = if why == "edge reachable?" {
             presburger::Budget {
@@ -650,7 +743,9 @@ impl<'a> FnCheck<'a> {
         };
         let (proved, trace) =
             presburger::query(presburger::QueryPolicy::Projected(budget), goal, || {
-                self.hyps(st)
+                let mut h = self.hyps(st);
+                h.extend(extra);
+                h
             });
         if let Some(trace) = trace {
             self.nqueries += 1;
@@ -1904,13 +1999,14 @@ impl<'a> FnCheck<'a> {
             if a == b {
                 self.add_fact(st, Formula::Ge(x.clone()));
             }
+            self.add_fact(st, Formula::Mul(x.clone(), a.clone(), b.clone()));
             return Ok(x);
         }
         Ok(self.unknown_word(st, "x"))
     }
 
-    /// `mulw` of bounded operands (the Lean `mulwBound`): the product `p` within the corner
-    /// bounds, and the result `w`, its sign-extended low word: `2^32 | p − w`,
+    /// `mulw` (the Lean `mulwBound`): the product `p = a·b` (within the corner bounds when the
+    /// operands are bounded), and the result `w`, its sign-extended low word: `2^32 | p − w`,
     /// `−2^31 ≤ w < 2^31`.
     fn mulw_bounded(&mut self, st: &mut State, a: &Lin, b: &Lin) -> F<Lin> {
         let bounds = (
@@ -1919,16 +2015,15 @@ impl<'a> FnCheck<'a> {
             self.int_bound(st, b, false),
             self.int_bound(st, b, true),
         );
-        let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds else {
-            return Ok(self.unknown_word(st, "x"));
-        };
-        let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
-        let (lo, hi) = (*cs.iter().min().unwrap(), *cs.iter().max().unwrap());
         let p = Lin::var(self.fresh("p"));
-        self.add_fact(st, Formula::le(&Lin::konst(lo), &p).unwrap());
-        self.add_fact(st, Formula::le(&p, &Lin::konst(hi)).unwrap());
-        if a == b {
-            self.add_fact(st, Formula::Ge(p.clone()));
+        if let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds {
+            let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
+            let (lo, hi) = (*cs.iter().min().unwrap(), *cs.iter().max().unwrap());
+            self.add_fact(st, Formula::le(&Lin::konst(lo), &p).unwrap());
+            self.add_fact(st, Formula::le(&p, &Lin::konst(hi)).unwrap());
+            if a == b {
+                self.add_fact(st, Formula::Ge(p.clone()));
+            }
         }
         let w = Lin::var(self.fresh("w"));
         self.add_fact(
@@ -1937,6 +2032,13 @@ impl<'a> FnCheck<'a> {
         );
         self.add_fact(st, Formula::le(&Lin::konst(-(1 << 31)), &w).unwrap());
         self.add_fact(st, Formula::lt(&w, &Lin::konst(1 << 31)).unwrap());
+        self.add_fact(st, Formula::Mul(p.clone(), a.clone(), b.clone()));
+        // the product in the signed 32-bit range: the result is the product
+        if let Some([lo, hi]) = Formula::bounds(&p, -(1 << 31), 1 << 31)
+            && self.prove(st, &Formula::and(vec![lo, hi]), "mulw product in i32")
+        {
+            self.add_fact(st, Formula::eq(&w, &p).unwrap());
+        }
         Ok(w)
     }
 
@@ -2170,7 +2272,10 @@ impl<'a> FnCheck<'a> {
                     ROp::Mul => {
                         match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
                             Some(value) => value,
-                            None => self.mul_bounded(&mut st, &a, &b)?,
+                            None => match self.prod_for(&st, &a, &b) {
+                                Some(z) => z,
+                                None => self.mul_bounded(&mut st, &a, &b)?,
+                            },
                         }
                     }
                     ROp::And => match (a.as_const(), b.as_const()) {
@@ -2276,7 +2381,10 @@ impl<'a> FnCheck<'a> {
                     RWOp::Mulw => {
                         match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
                             Some(value) => self.word32(&mut st, &value)?,
-                            None => self.mulw_bounded(&mut st, &a, &b)?,
+                            None => match self.prod_for(&st, &a, &b) {
+                                Some(z) => self.word32(&mut st, &z)?,
+                                None => self.mulw_bounded(&mut st, &a, &b)?,
+                            },
                         }
                     }
                     RWOp::AddUw | RWOp::Sh1addUw | RWOp::Sh2addUw | RWOp::Sh3addUw => {
@@ -3930,4 +4038,26 @@ fn comp_operands(i: &Instr) -> Option<(Reg, Reg, Reg)> {
         Instr::ROp { rd, rs1, rs2, .. } | Instr::RWOp { rd, rs1, rs2, .. } => (*rd, *rs1, *rs2),
         _ => return None,
     })
+}
+
+/// `a·b` as a linear expression over the product facts' `z`s (each monomial `v·w` by a fact
+/// `z = v·w`, either order); `None` if a monomial has none (Lean `linMul`).
+fn lin_mul(ps: &[(Lin, Lin, Lin)], a: &Lin, b: &Lin) -> Option<Lin> {
+    let mut r = Lin::konst(a.konst.checked_mul(b.konst)?);
+    for (&w, &bj) in &b.terms {
+        r.add_term(w, a.konst.checked_mul(bj)?)?;
+    }
+    for (&v, &ai) in &a.terms {
+        r.add_term(v, b.konst.checked_mul(ai)?)?;
+    }
+    for (&v, &ai) in &a.terms {
+        for (&w, &bj) in &b.terms {
+            let (z, _, _) = ps.iter().find(|(_, x, y)| {
+                (x.as_var() == Some(v) && y.as_var() == Some(w))
+                    || (x.as_var() == Some(w) && y.as_var() == Some(v))
+            })?;
+            r = r.add(&z.scale(ai.checked_mul(bj)?)?)?;
+        }
+    }
+    Some(r)
 }

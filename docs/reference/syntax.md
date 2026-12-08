@@ -103,6 +103,7 @@ TOKEN
 
 - Expressions are linear: `8n`, `ρ + 8(n − m)`, `2^64`. Numbers are decimal or `0x…`, with `_` allowed as a separator.
 - Comparisons chain: `1 ≤ m ≤ n`. `k ∣ e` means `k` divides `e`.
+- A product fact `z = x * y` (names `x`, `y`) states `z = x·y`. It is checked by product steps (`x + c`, `y`) and by multiplying `≤` facts, not by the linear procedure.
 - Connectives: `∧` (or `,` in `where`), `∨`, `¬`, `⇒`, `true`, `false`, brackets.
 - Names may use any script (`ρ`, `β`), digits, `_` and `'`.
 
