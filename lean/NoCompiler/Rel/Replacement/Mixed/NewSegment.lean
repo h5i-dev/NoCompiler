@@ -18,6 +18,7 @@ on the machine, where those pages are not executable.
 
 namespace NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixed
+open NoCompiler.Rel.ReplaceCtxRV64 (SysEnv)
 
 /-- The byte filling the gap: `0xffff` is no instruction. -/
 def gapByte : Byte := 0xff#8
@@ -72,5 +73,130 @@ theorem joinImage_loaded {elf : Elf} {s : RV64Mixed.State} {base vaddr : Word} {
     (hs : ImageLoaded (textImage elf.bytes vaddr soff sn) s) :
     ImageLoaded (textImage elf.bytes base off n) s ∧ ImageLoaded (textImage elf.bytes vaddr soff sn) s :=
   ⟨ht, hs⟩
+
+
+/-! ## The file with a new segment -/
+
+/-- `elf` with `code` appended at file offset `soff` (zero padding before it) and the segment `seg`
+    mapped after the others (`segmentAt` finds it first). Entry, phdr and phnum stay: the file's
+    `PT_NOTE` header becomes `seg`'s `PT_LOAD` (`l4gen/place.rs`, `write_new_segment`), which the
+    header bytes patch (`patchElf`) records. -/
+def addSegment (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment) : Elf :=
+  { elf with
+    bytes := ⟨(elf.bytes.data.toList ++ List.replicate (soff - elf.bytes.size) 0 ++ code).toArray⟩
+    segments := elf.segments ++ [seg] }
+
+theorem addSegment_get (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment)
+    (hs : elf.bytes.size ≤ soff) (i : Nat) :
+    (addSegment elf soff code seg).bytes.data[i]? =
+      if i < elf.bytes.size then elf.bytes.data[i]?
+      else if i < soff then some 0 else code[i - soff]? := by
+  have hl : elf.bytes.data.toList.length = elf.bytes.size :=
+    (by simp : elf.bytes.data.toList.length = elf.bytes.data.size).trans rfl
+  show (elf.bytes.data.toList ++ List.replicate (soff - elf.bytes.size) 0 ++ code).toArray[i]? = _
+  rw [List.getElem?_toArray, List.getElem?_append, List.length_append, List.length_replicate, hl,
+    List.getElem?_append, hl]
+  by_cases h1 : i < elf.bytes.size
+  · rw [if_pos (by omega), if_pos h1, if_pos h1, Array.getElem?_toList]
+  · rw [if_neg h1]
+    by_cases h2 : i < soff
+    · rw [if_pos (by omega), if_neg h1, List.getElem?_replicate, if_pos (by omega), if_pos h2]
+    · rw [if_neg (by omega), show elf.bytes.size + (soff - elf.bytes.size) = soff by omega]
+      simp only [h1, h2, if_false]
+
+/-- Outside the new segment's pages the old mapping is found. -/
+theorem addSegment_segmentAt_old (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment)
+    (x : Word) (hx : seg.pagesContain elf.page x.toNat = false) :
+    (addSegment elf soff code seg).segmentAt x = elf.segmentAt x := by
+  simp only [Elf.segmentAt, addSegment, List.reverse_append, List.reverse_cons, List.reverse_nil,
+    List.nil_append, List.singleton_append, List.find?_cons, hx]
+
+/-- Inside the new segment's pages the new segment is found. -/
+theorem addSegment_segmentAt_new (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment)
+    (x : Word) (hx : seg.pagesContain elf.page x.toNat = true) :
+    (addSegment elf soff code seg).segmentAt x = some seg := by
+  simp only [Elf.segmentAt, addSegment, List.reverse_append, List.reverse_cons, List.reverse_nil,
+    List.nil_append, List.singleton_append, List.find?_cons, hx]
+
+/-- Every old segment's pages lie in the old file: appended bytes are read by none of them. -/
+def oldInFile (elf : Elf) : Bool :=
+  elf.segments.all fun s =>
+    decide (s.fileOffset - s.address % elf.page.size + (s.pageEnd elf.page - s.pageStart elf.page)
+      ≤ elf.bytes.size)
+
+/-- **The old bytes stay**: outside the new segment's pages the file with the new segment maps
+    what the old one did. -/
+theorem addSegment_byte_old {elf : Elf} {soff : Nat} {code : List UInt8} {seg : Segment}
+    (hs : elf.bytes.size ≤ soff) (hin : oldInFile elf = true) (x : Word)
+    (hx : seg.pagesContain elf.page x.toNat = false) :
+    (addSegment elf soff code seg).byte x = elf.byte x := by
+  unfold Elf.byte
+  rw [addSegment_segmentAt_old elf soff code seg x hx]
+  cases hsx : elf.segmentAt x with
+  | none => rfl
+  | some t =>
+    have hmem : t ∈ elf.segments := List.mem_reverse.mp (List.mem_of_find?_eq_some hsx)
+    have hc := List.find?_some hsx
+    simp only [Segment.pagesContain, decide_eq_true_eq] at hc
+    have h1 := List.all_eq_true.mp hin t hmem
+    simp only [decide_eq_true_eq] at h1
+    have hpg : (addSegment elf soff code seg).page = elf.page := rfl
+    simp only [hpg]
+    have hoff : t.fileOffset - t.address % elf.page.size + (x.toNat - t.pageStart elf.page) <
+        elf.bytes.size := by
+      have := hc.1; have := hc.2; omega
+    rw [addSegment_get elf soff code seg hs, if_pos hoff]
+
+/-- **The new segment maps the appended code**: a page-aligned segment `⟨vaddr, soff, n, n, f⟩`
+    with `n` the code's length maps byte `k < n` of the code at `vaddr + k`. -/
+theorem addSegment_byte_new {elf : Elf} {soff vaddr : Nat} {code : List UInt8} {f : Nat}
+    (hs : elf.bytes.size ≤ soff) (hal : vaddr % elf.page.size = 0) (hn : code.length ≠ 0)
+    {k : Nat} (hk : k < code.length) (hw : vaddr + code.length ≤ 2 ^ 64) :
+    (addSegment elf soff code ⟨vaddr, soff, code.length, code.length, f⟩).byte
+        (BitVec.ofNat 64 (vaddr + k)) = (code[k]?).map toByte := by
+  have hx : (BitVec.ofNat 64 (vaddr + k)).toNat = vaddr + k := by
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have hpc : Segment.pagesContain ⟨vaddr, soff, code.length, code.length, f⟩ elf.page
+      (BitVec.ofNat 64 (vaddr + k)).toNat = true := by
+    simp only [Segment.pagesContain, Segment.pageStart, Segment.pageEnd, Segment.endAddress, hx,
+      hal, decide_eq_true_eq]
+    omega
+  unfold Elf.byte
+  rw [addSegment_segmentAt_new elf soff code _ _ hpc]
+  have hpg : (addSegment elf soff code ⟨vaddr, soff, code.length, code.length, f⟩).page =
+    elf.page := rfl
+  simp only [hpg, Segment.pageStart, hal, hx, Nat.sub_zero, bne_iff_ne, ne_eq, beq_self_eq_true,
+    or_true, and_true, hn, not_false_eq_true, if_true]
+  have hne : (code.length != 0) = true := by simpa using hn
+  rw [if_pos (by rw [hne]; rfl), show soff + (vaddr + k - vaddr) = soff + k by omega,
+    addSegment_get elf soff code _ hs, if_neg (by omega), if_neg (by omega),
+    show soff + k - soff = k by omega, List.getElem?_eq_getElem hk]
+  rfl
+
+
+/-! ## The program header the original reads -/
+
+/-- **Refinement composes**: the original against the original with its program header entry
+    rewritten (`PhdrHyp`), then that against the candidate. -/
+theorem totalRefine_trans {σ : Type} {stepA stepB stepC : σ → σ → Prop} {inA inB inC : σ → Prop}
+    {o1 o2 : σ → σ → Prop} {a0 b0 c0 : σ}
+    (h1 : Core.TotalRefine stepA stepB inA inB o1 a0 b0)
+    (h2 : Core.TotalRefine stepB stepC inB inC o2 b0 c0) :
+    Core.TotalRefine stepA stepC inA inC (fun a c => ∃ b, o1 a b ∧ o2 b c) a0 c0 :=
+  ⟨fun c rc => by
+    obtain ⟨b, rb, ob⟩ := h2.1 c rc
+    obtain ⟨a, ra, oa⟩ := h1.1 b rb
+    exact ⟨a, ra, b, oa, ob⟩,
+   fun ea => h2.2 (h1.2 ea)⟩
+
+/-- **H-phdr** (an environment hypothesis): the original's process started from `elfL` with its
+    program header entry rewritten (`elfP`: the `PT_NOTE` that became the new segment's `PT_LOAD`)
+    runs as from `elfL`. Static glibc reads every entry's `p_type` (`__libc_setup_tls`,
+    `_dl_non_dynamic_init`) and compares it with types other than `PT_NOTE` and `PT_LOAD`; no scan
+    of the image checks this (the loop reads through `AT_PHDR`). The final states agree but for
+    memory in `Zp`, the rewritten entry. -/
+def PhdrHyp (E : SysEnv) (img : RV64Mixed.Image) (Zp : Word → Prop) (l0 p0 : RV64Mixed.State) :
+    Prop :=
+  Core.TotalRefine (stepM E img) (stepM E img) (inP fullDom) (inP fullDom) (AgM Zp) l0 p0
 
 end NoCompiler.Rel.ReplaceMixedElf
