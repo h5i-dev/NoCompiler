@@ -194,6 +194,44 @@ theorem loadVal_ld_same_nat (m : Word → Byte) (a : Word) (v : Nat) (h : v < 2 
   simp only [loadVal, read64]
   rw [Shared.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by simpa using h)]
 
+/-! ## Memory outside a frame -/
+
+/-- `m` agrees with `Mo` at least `N` bytes past `B` (outside the frame `[B, B + N)`). -/
+def Keep (B : Word) (N : Nat) (Mo m : Word → Byte) : Prop :=
+  ∀ x, N ≤ (x - B).toNat → m x = Mo x
+
+theorem Keep.refl (B : Word) (N : Nat) (Mo : Word → Byte) : Keep B N Mo Mo := fun _ _ => rfl
+
+/-- A store inside the frame keeps what is outside. -/
+theorem Keep.write {B : Word} {N : Nat} {Mo m : Word → Byte} {o n v : Nat} (h : o + n ≤ N)
+    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Shared.writeLE m (B + BitVec.ofNat 64 o) v n) := by
+  intro x hx
+  rw [Shared.writeLE_other]
+  · exact hk x hx
+  · have : (x - (B + BitVec.ofNat 64 o)).toNat = (x - B).toNat - o := by
+      rw [show x - (B + BitVec.ofNat 64 o) = (x - B) - BitVec.ofNat 64 o by
+        rw [BitVec.sub_sub]]
+      rw [BitVec.toNat_sub_of_le]
+      · rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      · rw [BitVec.le_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega
+    omega
+theorem Keep.write0 {B : Word} {N : Nat} {Mo m : Word → Byte} {n v : Nat} (h : n ≤ N)
+    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Shared.writeLE m B v n) := by
+  have := Keep.write (o := 0) (n := n) (v := v) (by omega) hN hk
+  simpa using this
+
+/-- A load outside the frame reads the outside memory. -/
+theorem loadVal_keep {B x : Word} {N L : Nat} {Mo m : Word → Byte} (op : LdOp) (k : Nat)
+    (hk : Keep B N Mo m) (hx : ∀ i < L, N ≤ (x + BitVec.ofNat 64 i - B).toNat)
+    (hl : k + op.width ≤ L) :
+    loadVal op m (x + BitVec.ofNat 64 k) = loadVal op Mo (x + BitVec.ofNat 64 k) := by
+  have hr : ∀ n, n ≤ op.width →
+      Shared.readLE m (x + BitVec.ofNat 64 k) n = Shared.readLE Mo (x + BitVec.ofNat 64 k) n :=
+    fun n hn => Shared.readLE_congr fun i hi => by
+      rw [add_ofNat]; exact hk _ (hx _ (by omega))
+  cases op <;> simp only [loadVal, read8, read16, read32, read64] <;>
+    rw [hr _ (by simp [LdOp.width])]
+
 /-! ## A flat state
 
 `St s R p m`: `s` with registers `R`, pc `p` and memory `m`. The setters of `exec` fold into it,

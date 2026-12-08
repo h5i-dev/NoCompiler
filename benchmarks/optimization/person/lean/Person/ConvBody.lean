@@ -278,10 +278,13 @@ structure Hyp (c : Code) (P : Perm) (Dm : Dom) (T B : Word) (h1 : BitVec 20) (l1
   sP : Sep prm 48 B 2384
   sI : Sep ish 24 B 2384
   sF : Sep fsh 24 B 2384
+  -- the filter, read in place
+  rFl : P.canRead flt (D * OD)
+  sFl : ∀ i < D * OD, 2384 ≤ (flt + BitVec.ofNat 64 i - B).toNat
 
 /-- Every loop head of the body: the frame, the registers the loops keep, and the stack slots the
 prologue wrote, after `j` channel pairs. -/
-structure Fr (B : Word) (R0 : Reg → Word) (mlt shf inp flt bias out oo mn mx : Word)
+structure Fr (B : Word) (R0 : Reg → Word) (Mo : Word → Byte) (mlt shf inp flt bias out oo mn mx : Word)
     (D OD H W j : Nat) (s : State) : Prop where
   live : s.exit = none
   sp : s.reg 2 = B
@@ -316,22 +319,31 @@ structure Fr (B : Word) (R0 : Reg → Word) (mlt shf inp flt bias out oo mn mx :
   r25 : loadVal .ld s.mem (B + 2200#64) = R0 25
   r26 : loadVal .ld s.mem (B + 2192#64) = R0 26
   r27 : loadVal .ld s.mem (B + 2184#64) = R0 27
+  keep : Keep B 2384 Mo s.mem
 
 /-- The packed weights of pair `j`, entry `i`: `w0[i] + (w1[i] << 24)` as the loop forms it. -/
-def packed (M0 : Word → Byte) (flt : Word) (D j i : Nat) : Word :=
-  (loadVal .lb M0 (flt + BitVec.ofNat 64 ((2 * j + 1) * D + i)) <<< 24) +
-    loadVal .lb M0 (flt + BitVec.ofNat 64 (2 * j * D + i))
+def packed (Mo : Word → Byte) (flt : Word) (D j i : Nat) : Word :=
+  (loadVal .lb Mo (flt + BitVec.ofNat 64 (2 * j * D + i + D)) <<< 24) +
+    loadVal .lb Mo (flt + BitVec.ofNat 64 (2 * j * D + i))
 
 /-- The packing loop's head (instruction 68): pair `j`, `c` weights packed. -/
-structure Pk (T B : Word) (R0 : Reg → Word) (M0 : Word → Byte)
+structure Pk (T B : Word) (R0 : Reg → Word) (Mo : Word → Byte)
     (mlt shf inp flt bias out oo mn mx : Word) (D OD H W j c : Nat) (s : State) : Prop where
-  fr : Fr B R0 mlt shf inp flt bias out oo mn mx D OD H W j s
+  fr : Fr B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j s
   pc : s.pc = T + BitVec.ofNat 64 (4 * 68)
   a0 : s.reg 10 = B + BitVec.ofNat 64 (136 + 8 * c)
   a1 : s.reg 11 = BitVec.ofNat 64 (D - c)
   a2 : s.reg 12 = flt + BitVec.ofNat 64 (2 * j * D + c)
   a6 : s.reg 16 = flt + BitVec.ofNat 64 (2 * j * D)
-  buf : ∀ i < c, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) = packed M0 flt D j i
+  buf : ∀ i < c, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i
+
+/-- After the packing loop of pair `j` (instruction 78): all `D` packed weights in the buffer. -/
+structure PkDone (T B : Word) (R0 : Reg → Word) (Mo : Word → Byte)
+    (mlt shf inp flt bias out oo mn mx : Word) (D OD H W j : Nat) (s : State) : Prop where
+  fr : Fr B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j s
+  pc : s.pc = T + BitVec.ofNat 64 (4 * 78)
+  a6 : s.reg 16 = flt + BitVec.ofNat 64 (2 * j * D)
+  buf : ∀ i < D, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i
 
 set_option maxHeartbeats 4000000 in
 /-- The prologue: from the entry to the packing loop of the first pair. -/
@@ -344,7 +356,7 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
     (r14 : s.reg 14 = inp) (r15 : s.reg 15 = fsh) (r16 : s.reg 16 = flt) :
     Reach c P Dm (Pk T B s.regs M0 mlt shf inp flt bias out oo mn mx D OD H W 0 0) s := by
   obtain ⟨hI, hD, ⟨hD8, hD256, hDm⟩, ⟨hO2, hO256, hOm⟩, ⟨hH1, hH128⟩, ⟨hW1, hW128⟩, mOD, mD, mW, mH,
-    mO, mMn, mMx, mBias, mOut, aB, aP, aI, aF, aM, aS, aBias, wZ, rZ, rP, rI, rF, sP, sI, sF⟩ := hy
+    mO, mMn, mMx, mBias, mOut, aB, aP, aI, aF, aM, aS, aBias, wZ, rZ, rP, rI, rF, sP, sI, sF, rFl, sFl⟩ := hy
   have hI := hI.prefix
   have hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
     hD x (by
@@ -416,7 +428,7 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
   refine .done ?_
   clear hI hD
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
       ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.mul_zero, Nat.add_zero, Nat.sub_zero,
       BitVec.add_zero, Nat.reduceMul, Nat.reduceAdd, ite_false, live, r16, Nat.not_lt_zero, Nat.zero_mul,
@@ -425,5 +437,118 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
     simp -failIfUnchanged (disch := sep_tac) only [loadVal_write, loadVal_ld_same] <;>
     simp -failIfUnchanged (disch := decide) only [loadVal_ld_same_nat] <;>
     simp -failIfUnchanged only [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.reduceOfNat]
+  -- what is outside the frame
+  repeat (refine Keep.write ?_ (by decide) ?_; omega)
+  exact Keep.refl _ _ _
+
+theorem add_ofNat_congr {x : Word} {a b : Nat} (h : a = b) :
+    x + BitVec.ofNat 64 a = x + BitVec.ofNat 64 b := by rw [h]
+
+/-- The buffer after storing packed weight `k`. -/
+theorem buf_step {m Mo : Word → Byte} {B flt : Word} {q D j k L : Nat} (hq : 2 * j * D = q)
+    (hkeep : Keep B 2384 Mo m) (sFl : ∀ i < L, 2384 ≤ (flt + BitVec.ofNat 64 i - B).toNat)
+    (hL : q + k + D + 1 ≤ L) (hk : k < 256)
+    (buf : ∀ i < k, loadVal .ld m (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i) :
+    ∀ i < k + 1, loadVal .ld (Shared.writeLE m (B + BitVec.ofNat 64 (136 + 8 * k))
+      (BitVec.toNat (loadVal .lb m (flt + BitVec.ofNat 64 (q + k + D)) <<< 24 +
+        loadVal .lb m (flt + BitVec.ofNat 64 (q + k)))) 8)
+      (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i := by
+  intro i hi
+  by_cases hik : i < k
+  · rw [loadVal_write (Sep.same (by simp only [LdOp.width]; omega) (by simp only [LdOp.width]; omega))]
+    exact buf i hik
+  · obtain rfl : i = k := by omega
+    rw [loadVal_ld_same, packed, hq,
+      loadVal_keep .lb (q + i + D) hkeep sFl (by simp only [LdOp.width]; omega),
+      loadVal_keep .lb (q + i) hkeep sFl (by simp only [LdOp.width]; omega)]
+
+set_option maxHeartbeats 4000000 in
+/-- One iteration of the packing loop: weight `c` of pair `j` packed into the buffer. -/
+theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0 : Word → Byte}
+    {prm mlt shf ish inp fsh flt bias out oo mn mx : Word} {D OD H W : Nat}
+    {R0 : Reg → Word} {Mo : Word → Byte} {j k : Nat} {s : State}
+    (hy : Hyp c P Dm T B h1 l1 h2 l2 M0 prm mlt shf ish inp fsh flt bias out oo mn mx D OD H W)
+    (aT : aligned T 4)
+    (hj : 2 * j * D + 2 * D ≤ D * OD) (hk : k < D)
+    (h : Pk T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j k s) :
+    Reach c P Dm (fun t => (k + 1 < D ∧ Pk T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j (k + 1) t) ∨
+      (k + 1 = D ∧ PkDone T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j t)) s := by
+  obtain ⟨hI, hD, ⟨hD8, hD256, hDm⟩, -, -, -, -, -, -, -, -, -, -, -, -, aB, -, -, -, -, -, -, wZ, rZ,
+    -, -, -, -, -, -, rFl, sFl⟩ := hy
+  have hI := hI.prefix
+  have hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
+    hD x (by
+      simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+        List.length_append, length_instrs] at hx ⊢
+      simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
+  obtain ⟨⟨live, sp, f1, f8, f9, s10, f11, gp, tp, m16, m24, m32, m40, m48, m56, m64, m80, m88, m112,
+    m128, sra, s8r, s9r, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, hkeep⟩,
+    pc, a0, a1, a2, a6, buf⟩ := h
+  have hdec := ConvPairDot.dec D k hk
+  generalize hq : 2 * j * D = q at *
+  rw [st_eta s]
+  simp only [State.reg, Fin.reduceEq, ite_false] at a0 a1 a2 a6 s10 sp f1 f8 f9 f11 gp tp
+  rb 68
+  rb 69
+  rb 70
+  rb 71
+  rb 72
+  rb 73
+  rb 74
+  rb 75
+  rb 76
+  by_cases hm : k + 1 < D
+  · have hne : BitVec.ofNat 64 (D - (k + 1)) ≠ 0#64 := ConvPairDot.ofNat_ne_zero _ (by omega) (by omega)
+    rb 77
+    simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, decide_true, decide_false, ite_true,
+      bne_self_eq_false, Bool.false_eq_true, ite_false, Reach.opt_some, true_and, false_and,
+      false_or, BitVec.ofNat_eq_ofNat]
+    refine .done ?_
+    refine Or.inl ?_
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
+        ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.add_zero, BitVec.add_zero,
+        ite_false, *] <;>
+      simp -failIfUnchanged (disch := sep_tac) only [loadVal_write] <;>
+      simp -failIfUnchanged only [*]
+    all_goals try exact add_ofNat_congr (by omega)
+    all_goals try (intro i hi; exact buf_step hq hkeep sFl (by omega) (by omega) buf i (by omega))
+    all_goals try exact Keep.write (by omega) (by decide) hkeep
+  · have hne : D - (k + 1) = 0 := by omega
+    rb 77
+    simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, decide_true, decide_false, ite_true,
+      bne_self_eq_false, Bool.false_eq_true, ite_false, Reach.opt_some, true_and, false_and,
+      false_or, BitVec.ofNat_eq_ofNat]
+    refine .done ?_
+    refine ⟨by omega, ?_⟩
+    refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
+      simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
+        ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.add_zero, BitVec.add_zero,
+        ite_false, *] <;>
+      simp -failIfUnchanged (disch := sep_tac) only [loadVal_write] <;>
+      simp -failIfUnchanged only [*]
+    all_goals try exact add_ofNat_congr (by omega)
+    all_goals try (intro i hi; exact buf_step hq hkeep sFl (by omega) (by omega) buf i (by omega))
+    all_goals try exact Keep.write (by omega) (by decide) hkeep
+
+/-- The packing loop of pair `j`: from its head with nothing packed to instruction 78 with the
+whole buffer. -/
+theorem pack_loop {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0 : Word → Byte}
+    {prm mlt shf ish inp fsh flt bias out oo mn mx : Word} {D OD H W : Nat}
+    {R0 : Reg → Word} {Mo : Word → Byte} {j : Nat} {s : State}
+    (hy : Hyp c P Dm T B h1 l1 h2 l2 M0 prm mlt shf ish inp fsh flt bias out oo mn mx D OD H W)
+    (aT : aligned T 4) (hj : 2 * j * D + 2 * D ≤ D * OD)
+    (h : Pk T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j 0 s) :
+    Reach c P Dm (PkDone T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j) s := by
+  have hD0 : 0 < D := by have := hy.hD; omega
+  refine Core.Reach.wf (measure (fun k => D - k)).wf
+    (fun k t => k < D ∧ Pk T B R0 Mo mlt shf inp flt bias out oo mn mx D OD H W j k t) ?_ 0 s ⟨hD0, h⟩
+  rintro k t ⟨hk, inv⟩
+  refine Core.Reach.mono ?_ (pack_step hy aT hj hk inv)
+  rintro t' (⟨hm, inv'⟩ | ⟨_, done⟩)
+  · exact Or.inr ⟨k + 1, ⟨hm, inv'⟩, show D - (k + 1) < D - k by omega⟩
+  · exact Or.inl done
 
 end Person.ConvBody
