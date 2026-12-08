@@ -62,3 +62,29 @@ theorem accR_fold (W : Nat → Nat → Word) (b : Nat → Nat → BitVec 8) (D8 
   apply bsum_congr; intro t _
   apply bsum_congr; intro u hu
   rw [hW t u hu, hx t u hu, BitVec.ofInt_add (n := 64) (b t u).toInt, sext_ofInt64]; rfl
+
+namespace Person.NestVal
+
+/-- L's cell index: `p·OD + oc` with `oc < OD`. -/
+theorem idxL {p oc OD : Nat} (h : oc < OD) : (p * OD + oc) % OD = oc ∧ (p * OD + oc) / OD = p := by
+  constructor
+  · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt h]
+  · rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt h, Nat.zero_add]
+
+/-- R's two cells: `p·OD + 2j + e` (`e ≤ 1`, `2j + 1 < OD`): channel `2j + e`, pair `2j`, lane `e`. -/
+theorem idxR {p j e OD : Nat} (he : e ≤ 1) (h : 2 * j + 1 < OD) :
+    (p * OD + (2 * j + e)) % OD = 2 * j + e ∧ (p * OD + (2 * j + e)) / OD = p ∧
+      2 * ((2 * j + e) / 2) = 2 * j ∧ (2 * j + e) % 2 = e := by
+  obtain ⟨a, b⟩ := idxL (p := p) (by omega : 2 * j + e < OD)
+  refine ⟨a, b, by omega, by omega⟩
+
+/-- An address below the output (which lies below the zone) is outside both. -/
+theorem outside (y O b : Word) (len zh : Nat) (hy : y.toNat < O.toNat) (hO : O.toNat + len ≤ b.toNat)
+    (hb : b.toNat + zh < 2 ^ 64) : ¬ (y - O).toNat < len ∧ ¬ (y - b).toNat < zh := by
+  have h1 := BitVec.toNat_sub y O
+  have h2 := BitVec.toNat_sub y b
+  have hl := y.isLt
+  rw [Nat.mod_eq_of_lt (by omega)] at h1 h2
+  omega
+
+end Person.NestVal

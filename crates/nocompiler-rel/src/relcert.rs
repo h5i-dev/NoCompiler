@@ -1232,71 +1232,73 @@ struct Cut {
 /// head and exit, the head's registers and facts (a one-sided cut), the iteration's rank and
 /// count and its cells, as expressions over the registers at the head visit.
 #[derive(Default)]
-struct Reorder {
-    head: [u64; 2],
-    exit: [u64; 2],
-    vars: Vec<u64>,
-    regs: [Vec<(u64, T)>; 2],
-    free: [Vec<u64>; 2],
-    slots: [Vec<(T, u64, T)>; 2],
-    facts: [Vec<T>; 2],
-    rank: [Option<T>; 2],
-    count: [Option<T>; 2],
-    cells: [Vec<T>; 2],
-    out: Option<T>,
-    len: Option<T>,
-    fuel: u64,
+pub(crate) struct Reorder {
+    /// the block's names (vars, params), for the explorer's report
+    pub(crate) names: BTreeMap<String, u64>,
+    pub(crate) head: [u64; 2],
+    pub(crate) exit: [u64; 2],
+    pub(crate) vars: Vec<u64>,
+    pub(crate) regs: [Vec<(u64, T)>; 2],
+    pub(crate) free: [Vec<u64>; 2],
+    pub(crate) slots: [Vec<(T, u64, T)>; 2],
+    pub(crate) facts: [Vec<T>; 2],
+    pub(crate) rank: [Option<T>; 2],
+    pub(crate) count: [Option<T>; 2],
+    pub(crate) cells: [Vec<T>; 2],
+    pub(crate) out: Option<T>,
+    pub(crate) len: Option<T>,
+    pub(crate) fuel: u64,
     /// `declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term>`
-    decls: [Vec<Decl>; 2],
+    pub(crate) decls: [Vec<Decl>; 2],
     /// `zone-hi N`: the zone also covers `[sp, sp + N)` (frame slots the units write)
-    zone_hi: u64,
+    pub(crate) zone_hi: u64,
     /// `link sum L <i> == sum R <j>`: the two jumps' results are equal;
     /// `link if L <c> == R <d> then R <a> == L <b>`: `¬(c = d) ∨ a = b` (Lean `ite (bnot (c = d))
     /// true (a = b)`). Both in the joint valuation (Lean `labL`/`labR`).
-    links: Vec<T>,
+    pub(crate) links: Vec<T>,
     /// `buf L|R index <name> base <b> count <n> word <h>`: a buffer invariant at the head (Lean
     /// `Reorder.BufInv`): the words at `b + 8·name`, `name < n`, are `h`
-    bufs: [Vec<(T, T, T)>; 2],
+    pub(crate) bufs: [Vec<(T, T, T)>; 2],
     /// `block`: emit a Lean `Reorder.Block` (the block as one cut step of the general checker,
     /// `checkWithBlocks`) instead of the bare `ReorderCert`
-    block: bool,
+    pub(crate) block: bool,
     /// `bind <reg|param> = <expr>`: the block variable as a term over the general checker's
     /// entry registers (Lean `Block.bind`)
-    bind: Vec<(u64, T)>,
+    pub(crate) bind: Vec<(u64, T)>,
     /// `keep L|R <addr> = <value>`: an 8-byte frame word the side keeps through the block (both
     /// over the entry registers; Lean `Block.keepL`/`keepR`)
-    keep: [Vec<(T, T)>; 2],
+    pub(crate) keep: [Vec<(T, T)>; 2],
     /// `wzone L|R <below> <above>`: the side's write zone (Lean `Spec.wzone`)
-    wzone: [Option<(u64, u64)>; 2],
+    pub(crate) wzone: [Option<(u64, u64)>; 2],
     /// `prelude L|R …`: the code from the block's start to the first head visit
-    pre: [Option<SubCut>; 2],
+    pub(crate) pre: [Option<SubCut>; 2],
     /// `exit L|R …`: what holds at the nest's exit (Lean `Spec.exitC`)
-    exitc: [Option<SubCut>; 2],
+    pub(crate) exitc: [Option<SubCut>; 2],
     /// `exit vars …`: the exit cuts' own variables (numbered from 64)
-    exit_vars: Vec<u64>,
+    pub(crate) exit_vars: Vec<u64>,
 }
 
 /// A one-sided cut of a reorder block besides its head: a prelude's start or the exit.
 #[derive(Default, Clone)]
-struct SubCut {
-    pc: u64,
-    regs: Vec<(u64, T)>,
-    free: Vec<u64>,
-    slots: Vec<(T, u64, T)>,
-    facts: Vec<T>,
-    fuel: u64,
+pub(crate) struct SubCut {
+    pub(crate) pc: u64,
+    pub(crate) regs: Vec<(u64, T)>,
+    pub(crate) free: Vec<u64>,
+    pub(crate) slots: Vec<(T, u64, T)>,
+    pub(crate) facts: Vec<T>,
+    pub(crate) fuel: u64,
 }
 
 /// A declared summary of a unit's jump (Lean `Reorder.SumDecl`).
 #[derive(Clone, Debug)]
-struct Decl {
-    idx: u64,
-    a0: T,
-    k0: T,
-    cnt: T,
-    term: T,
+pub(crate) struct Decl {
+    pub(crate) idx: u64,
+    pub(crate) a0: T,
+    pub(crate) k0: T,
+    pub(crate) cnt: T,
+    pub(crate) term: T,
     /// a trailing `w32`: the loop's update is `addw`
-    w32: bool,
+    pub(crate) w32: bool,
 }
 
 /// The counter variable of declared summaries (Lean `SumDecl.cv`): above the jumps' fresh
@@ -1385,30 +1387,31 @@ fn aexp(t: &T, cv: bool) -> Result<String, String> {
 /// and facts of each (one-sided cuts), the counter, accumulator and result variables, the kept
 /// variables, the term and the bound.
 #[derive(Default)]
-struct SumBlock {
-    side: usize,
-    head: u64,
-    exit: u64,
-    vars: Vec<u64>,
-    regs: [Vec<(u64, T)>; 2],
-    free: [Vec<u64>; 2],
-    facts: Vec<T>,
-    counter: Option<u64>,
-    acc: Option<u64>,
-    result: Option<u64>,
-    fixed: Vec<u64>,
-    term: Option<T>,
-    bound: Option<T>,
-    w32: bool,
-    fuel: u64,
+pub(crate) struct SumBlock {
+    pub(crate) names: BTreeMap<String, u64>,
+    pub(crate) side: usize,
+    pub(crate) head: u64,
+    pub(crate) exit: u64,
+    pub(crate) vars: Vec<u64>,
+    pub(crate) regs: [Vec<(u64, T)>; 2],
+    pub(crate) free: [Vec<u64>; 2],
+    pub(crate) facts: Vec<T>,
+    pub(crate) counter: Option<u64>,
+    pub(crate) acc: Option<u64>,
+    pub(crate) result: Option<u64>,
+    pub(crate) fixed: Vec<u64>,
+    pub(crate) term: Option<T>,
+    pub(crate) bound: Option<T>,
+    pub(crate) w32: bool,
+    pub(crate) fuel: u64,
     /// A `map` block (Lean `Reorder.MapSpec`): iteration `k` stores `store` at `base + 8k`.
-    map: bool,
-    start: Option<T>,
-    base: Option<T>,
-    store: Option<T>,
+    pub(crate) map: bool,
+    pub(crate) start: Option<T>,
+    pub(crate) base: Option<T>,
+    pub(crate) store: Option<T>,
     /// `others free`: the registers not mentioned are free at the head and the exit (instead of
     /// holding their entry values).
-    others_free: bool,
+    pub(crate) others_free: bool,
 }
 
 /// The cut variables (`≥ 32`) a term mentions.
@@ -1501,6 +1504,34 @@ pub struct CertText {
     pub cert: String,
     pub reorders: Vec<String>,
     pub sums: Vec<(usize, String)>,
+    /// The blocks as read (for the Rust explorer, `reorder_explore`).
+    pub(crate) raw: Raw,
+}
+
+/// A certificate's reorder and sum blocks as read, its call summaries and its names.
+#[derive(Default)]
+pub(crate) struct Raw {
+    pub(crate) reorders: Vec<Reorder>,
+    pub(crate) sums: Vec<SumBlock>,
+    pub(crate) calls: Vec<u64>,
+}
+
+fn save_names(
+    ros: &mut [Reorder],
+    sums: &mut [SumBlock],
+    names: &BTreeMap<String, u64>,
+    in_reorder: bool,
+    in_sum: bool,
+) {
+    if in_reorder {
+        if let Some(r) = ros.last_mut() {
+            r.names = names.clone();
+        }
+    } else if in_sum {
+        if let Some(sb) = sums.last_mut() {
+            sb.names = names.clone();
+        }
+    }
 }
 
 fn side_ix(h: &str) -> usize {
@@ -1758,6 +1789,7 @@ pub fn text_to_cert_all(
                     {
                         return Err(usage.into());
                     }
+                    save_names(&mut reorders, &mut sums, &names, in_reorder, in_sum);
                     names.clear();
                     in_reorder = true;
                     in_sum = false;
@@ -1783,6 +1815,7 @@ pub fn text_to_cert_all(
                     }
                     let side = side_ix(p[0]);
                     let labels = if side == 0 { labels_l } else { labels_r };
+                    save_names(&mut reorders, &mut sums, &names, in_reorder, in_sum);
                     names.clear();
                     in_reorder = false;
                     in_sum = true;
@@ -1820,6 +1853,7 @@ pub fn text_to_cert_all(
                     if p.len() != 4 || p[0] != "L" || p[2] != "R" {
                         return Err("cut L <pc|ret> R <pc>".into());
                     }
+                    save_names(&mut reorders, &mut sums, &names, in_reorder, in_sum);
                     names.clear();
                     in_reorder = false;
                     in_sum = false;
@@ -2666,7 +2700,8 @@ pub fn text_to_cert_all(
         }
         ros.push(blk + " }");
     }
-    let sums = sums
+    save_names(&mut reorders, &mut sums, &names, in_reorder, in_sum);
+    let sums_l = sums
         .iter()
         .map(|sb| Ok((sb.side, sum_lean(sb, &pre)?)))
         .collect::<Result<Vec<_>, String>>()?;
@@ -2678,7 +2713,12 @@ pub fn text_to_cert_all(
             lst(cuts.iter().map(cut_lean).collect())
         ),
         reorders: ros,
-        sums,
+        sums: sums_l,
+        raw: Raw {
+            reorders,
+            sums,
+            calls,
+        },
     })
 }
 
@@ -2725,6 +2765,9 @@ enum CertMode {
     ToText,
     ToLean,
     Explain,
+    /// explore one side of a `reorder` block (`--elf`, `--side`, `--block`): its paths, with
+    /// the branches decided by SMT and the pc a looping path revisits
+    Explore,
 }
 
 #[derive(clap::Args)]
@@ -2735,6 +2778,18 @@ pub struct CertArgs {
     labels_left: Option<String>,
     #[arg(long)]
     labels_right: Option<String>,
+    /// `explore`: the ELF holding the side's code
+    #[arg(long)]
+    elf: Option<String>,
+    /// `explore`: L or R
+    #[arg(long, default_value = "L")]
+    side: String,
+    /// `explore`: which reorder block (0-based)
+    #[arg(long, default_value_t = 0)]
+    block: usize,
+    /// `explore`: the instruction budget over all paths
+    #[arg(long, default_value_t = 20000)]
+    budget: usize,
 }
 
 impl CertArgs {
@@ -2765,6 +2820,23 @@ impl CertArgs {
                 }
                 CertMode::Explain => {
                     Ok(src.lines().map(explain_text).collect::<Vec<_>>().join("\n") + "\n")
+                }
+                CertMode::Explore => {
+                    let ct = text_to_cert_all(&src, None, None, left.as_ref(), right.as_ref())?;
+                    let elf = self.elf.as_deref().ok_or("explore: --elf FILE")?;
+                    let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
+                    let t = nocompiler_rv::Text::of_elf_words(&bytes)
+                        .map_err(|e| format!("{elf}: {e}"))?;
+                    let hi = t.text_addr + t.text.len() as u64 * 4;
+                    let code = crate::emu::Code {
+                        base: t.text_addr,
+                        words: t.text,
+                        lo: t.text_addr,
+                        hi,
+                        extra: Vec::new(),
+                    };
+                    let side = usize::from(self.side == "R");
+                    crate::reorder_explore::explore(&ct.raw, self.block, side, &code, self.budget)
                 }
             }
         };
