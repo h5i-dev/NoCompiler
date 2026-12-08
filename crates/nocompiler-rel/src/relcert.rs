@@ -1217,6 +1217,44 @@ struct Cut {
     carry: Vec<(u64, T)>,
 }
 
+/// A `reorder` block: two loop nests whose iterations each write their own cells of the region
+/// `[out, out + len)` (Lean `Reorder.ReorderCert`, `Rel/Reorder/Cert.lean`). Per side: the loop
+/// head and exit, the head's registers and facts (a one-sided cut), the iteration's rank and
+/// count and its cells, as expressions over the registers at the head visit.
+#[derive(Default)]
+struct Reorder {
+    head: [u64; 2],
+    exit: [u64; 2],
+    vars: Vec<u64>,
+    regs: [Vec<(u64, T)>; 2],
+    free: [Vec<u64>; 2],
+    facts: [Vec<T>; 2],
+    rank: [Option<T>; 2],
+    count: [Option<T>; 2],
+    cells: [Vec<T>; 2],
+    out: Option<T>,
+    len: Option<T>,
+    fuel: u64,
+}
+
+/// A rank, count or cell (Lean `Reorder.AExp`): literals, registers at the head visit, `+`, `-`
+/// and `*`.
+fn aexp(t: &T) -> Result<String, String> {
+    Ok(match t {
+        T::Var(r) if *r < 32 => format!("(.reg {r})"),
+        T::Lit(w) => format!("(.lit 0x{w:x}#64)"),
+        T::Rop(o, x, y) if o == "add" => format!("(.add {} {})", aexp(x)?, aexp(y)?),
+        T::Rop(o, x, y) if o == "mul" => format!("(.mul {} {})", aexp(x)?, aexp(y)?),
+        T::Rop(o, x, y) if o == "sub" => format!(
+            "(.add {} (.mul (.lit 0x{:x}#64) {}))",
+            aexp(x)?,
+            u64::MAX,
+            aexp(y)?
+        ),
+        _ => return Err("rank, count and cells use registers, literals, +, - and * only".into()),
+    })
+}
+
 fn side_ix(h: &str) -> usize {
     usize::from(h == "R")
 }
@@ -1333,6 +1371,17 @@ pub fn text_to_cert(
     labels_l: Option<&Labels>,
     labels_r: Option<&Labels>,
 ) -> Result<String, String> {
+    text_to_cert_full(src, outs, zone, labels_l, labels_r).map(|x| x.0)
+}
+
+/// The certificate and its `reorder` blocks (Lean `Reorder.ReorderCert` values).
+pub fn text_to_cert_full(
+    src: &str,
+    outs: Option<Vec<u64>>,
+    zone: Option<u64>,
+    labels_l: Option<&Labels>,
+    labels_r: Option<&Labels>,
+) -> Result<(String, Vec<String>), String> {
     let mut c_outs = outs;
     let mut c_zone = zone;
     let mut entry_mem_r = 0u64;
@@ -1340,6 +1389,8 @@ pub fn text_to_cert(
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
+    let mut reorders: Vec<Reorder> = Vec::new();
+    let mut in_reorder = false;
     let mut names: BTreeMap<String, u64> = BTreeMap::new();
     let mut nxt = 200u64;
     for (ln, raw) in src.lines().enumerate() {
@@ -1390,12 +1441,40 @@ pub fn text_to_cert(
                     lemmas.push(use_hint(rest, &names)?);
                     return Ok(());
                 }
+                "reorder" => {
+                    let p: Vec<&str> = rest.split_whitespace().collect();
+                    let usage = "reorder L <head> exit <pc> R <head> exit <pc>";
+                    if p.len() != 8
+                        || p[0] != "L"
+                        || p[2] != "exit"
+                        || p[4] != "R"
+                        || p[6] != "exit"
+                    {
+                        return Err(usage.into());
+                    }
+                    names.clear();
+                    in_reorder = true;
+                    reorders.push(Reorder {
+                        head: [
+                            resolve_point(p[1], labels_l)?,
+                            resolve_point(p[5], labels_r)?,
+                        ],
+                        exit: [
+                            resolve_point(p[3], labels_l)?,
+                            resolve_point(p[7], labels_r)?,
+                        ],
+                        fuel: 64,
+                        ..Default::default()
+                    });
+                    return Ok(());
+                }
                 "cut" => {
                     let p: Vec<&str> = rest.split_whitespace().collect();
                     if p.len() != 4 || p[0] != "L" || p[2] != "R" {
                         return Err("cut L <pc|ret> R <pc>".into());
                     }
                     names.clear();
+                    in_reorder = false;
                     let ret_l = p[1] == "ret";
                     cuts.push(Cut {
                         pc_l: if ret_l {
@@ -1415,6 +1494,57 @@ pub fn text_to_cert(
                     return Ok(());
                 }
                 _ => {}
+            }
+            if in_reorder {
+                let ro = reorders.last_mut().ok_or("no reorder block")?;
+                let side = |x: Option<&&str>| match x {
+                    Some(&"L") => Ok(0usize),
+                    Some(&"R") => Ok(1usize),
+                    _ => Err(format!("{head} L|R …")),
+                };
+                match head {
+                    "vars" => {
+                        for v in &w[1..] {
+                            if regidx(v).is_some() {
+                                return Err(format!("{v} is a register name"));
+                            }
+                            // numbered from 32: the visit check copies the facts over
+                            // variables below its bound (`lim`, 64)
+                            let i = 32 + ro.vars.len() as u64;
+                            if i >= 64 {
+                                return Err("at most 32 reorder variables".into());
+                            }
+                            names.insert(v.to_string(), i);
+                            ro.vars.push(i);
+                        }
+                    }
+                    "fuel" => ro.fuel = num(w.get(1).ok_or("fuel N")?)? as u64,
+                    "out" => ro.out = Some(expr(rest, &names)?),
+                    "len" => ro.len = Some(expr(rest, &names)?),
+                    "L" | "R" if w.get(1) == Some(&"free") => {
+                        for r in &w[2..] {
+                            ro.free[side_ix(head)]
+                                .push(regidx(r).ok_or(format!("unknown register {r}"))?);
+                        }
+                    }
+                    "L" | "R" => {
+                        let (r, e) = rest.split_once('=').ok_or("REG = EXPR")?;
+                        let r = regidx(r.trim()).ok_or(format!("unknown register {}", r.trim()))?;
+                        ro.regs[side_ix(head)].push((r, expr(e, &names)?));
+                    }
+                    "fact" | "rank" | "count" | "cell" => {
+                        let s = side(w.get(1))?;
+                        let e = expr(rest[1..].trim(), &names)?;
+                        match head {
+                            "fact" => ro.facts[s].push(e),
+                            "rank" => ro.rank[s] = Some(e),
+                            "count" => ro.count[s] = Some(e),
+                            _ => ro.cells[s].push(e),
+                        }
+                    }
+                    _ => return Err(format!("unknown line `{head}` in a reorder block")),
+                }
+                return Ok(());
             }
             let cut = cuts.last_mut().ok_or(format!("`{head}` outside a cut"))?;
             match head {
@@ -1616,11 +1746,61 @@ pub fn text_to_cert(
             .collect();
         format!("{entry}lemmas := {}, ", lst(hs))
     };
-    Ok(format!(
-        "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",
-        lst(outs.iter().map(|o| o.to_string()).collect()),
-        lst(pre.iter().map(|t| format!("({} : Tm)", lean(t))).collect()),
-        lst(cuts.iter().map(cut_lean).collect())
+    let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
+    let mut ros = Vec::new();
+    for ro in &reorders {
+        let side = |s: usize| -> Result<String, String> {
+            let mut regs = ro.regs[s].clone();
+            for r in 1..32 {
+                if !regs.iter().any(|x| x.0 == r) && !ro.free[s].contains(&r) {
+                    regs.push((r, T::Var(r)));
+                }
+            }
+            let regs = lst(regs
+                .iter()
+                .map(|(r, e)| format!("(({r} : Reg), ({} : Tm))", lean(e)))
+                .collect());
+            let mut fs = pre.clone();
+            fs.extend(ro.facts[s].iter().filter(|f| !pre.contains(f)).cloned());
+            let need = |x: &Option<T>, what: &str| {
+                x.as_ref()
+                    .ok_or(format!("reorder: no {what} {}", ["L", "R"][s]))
+                    .and_then(aexp)
+            };
+            if ro.cells[s].is_empty() {
+                return Err(format!("reorder: no cell {}", ["L", "R"][s]));
+            }
+            Ok(format!(
+                "{{ C := {{ pcL := 0x{h:x}#64, pcR := 0x{h:x}#64, vars := {}, regsL := {regs}, regsR := {regs}, \
+                 facts := {} }}, exit := 0x{:x}#64, rank := {}, N := {}, cells := {}, zone := {zone}, fuel := {} }}",
+                lst(ro.vars.iter().map(|v| v.to_string()).collect()),
+                tms(&fs),
+                ro.exit[s],
+                need(&ro.rank[s], "rank")?,
+                need(&ro.count[s], "count")?,
+                lst(ro.cells[s].iter().map(aexp).collect::<Result<_, _>>()?),
+                ro.fuel,
+                h = ro.head[s],
+            ))
+        };
+        let out = ro.out.as_ref().ok_or("reorder: no out")?;
+        let len = ro.len.as_ref().ok_or("reorder: no len")?;
+        ros.push(format!(
+            "{{ left := {}, right := {}, out := ({} : Tm), len := ({} : Tm) }}",
+            side(0)?,
+            side(1)?,
+            lean(out),
+            lean(len)
+        ));
+    }
+    Ok((
+        format!(
+            "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",
+            lst(outs.iter().map(|o| o.to_string()).collect()),
+            tms(&pre),
+            lst(cuts.iter().map(cut_lean).collect())
+        ),
+        ros,
     ))
 }
 
@@ -1846,4 +2026,60 @@ mod tests {
             "bad a1 <u 4 here"
         );
     }
+
+    /// The `reorder` block of `RelTests/Reorder.lean` (forward vs backward `out[i] = in[i] + 1`):
+    /// the Lean test checks this literal (`RC`), so the two stay in sync.
+    pub(crate) const REORDER_SRC: &str = "\
+pre a0 + a2 <=u a1
+pre a1 <u 0x1000000000000000
+pre a0 <u 0x1000000000000000
+pre a2 <u 0x100000000
+reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
+  vars c
+  L t0 = c
+  L free t1 t2
+  R t0 = c
+  R free t1 t2
+  fact L c <u a2
+  fact R 1 <=u c
+  fact R c <=u a2
+  rank L t0
+  rank R a2 - t0
+  count L a2
+  count R a2
+  cell L a0 + t0
+  cell R a0 + t0 - 1
+  out a0
+  len a2
+";
+
+    #[test]
+    fn reorder_block() {
+        let (_, ros) = text_to_cert_full(REORDER_SRC, None, None, None, None).unwrap();
+        assert_eq!(ros.len(), 1);
+        println!("{}", ros[0]);
+        assert_eq!(ros[0], REORDER_LEAN);
+    }
+
+    #[test]
+    fn reorder_rejects() {
+        for bad in [
+            // a cell that is not affine in the registers
+            "reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020\n  rank L t0\n  rank R t0\n  count L a2\n  count R a2\n  cell L a0 & t0\n  cell R a0\n  out a0\n  len a2\n",
+            // no cells on one side
+            "reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020\n  rank L t0\n  rank R t0\n  count L a2\n  count R a2\n  cell L a0\n  out a0\n  len a2\n",
+            // a cut variable in a rank
+            "reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020\n  vars c\n  rank L c\n  rank R t0\n  count L a2\n  count R a2\n  cell L a0\n  cell R a0\n  out a0\n  len a2\n",
+            // missing exit
+            "reorder L 0x1004 R 0x2004\n",
+        ] {
+            assert!(
+                text_to_cert_full(bad, None, None, None, None).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    /// `RC` in `RelTests/Reorder.lean`.
+    const REORDER_LEAN: &str = r#"{ left := { C := { pcL := 0x1004#64, pcR := 0x1004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x1020#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;
 }

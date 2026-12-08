@@ -59,6 +59,41 @@ bounds). Example: `lean/RelTests/CertNonlinear.lean`, a loop whose bounds check 
 row-major bound, rejected without the hint, with a wrong instantiation, a missing premise and
 overflowing or unproved bounds.
 
+### Reordering loop iterations (`reorder`)
+
+Two loop nests that compute the same cells in a different order (forward against backward, a
+different tiling) have no common cut: at a head visit the two sides have done different
+iterations. A `reorder` block (`Rel/Reorder/`, `ReorderCert`) proves them equal per cell instead.
+Each side is a loop head with a one-sided invariant, a rank (which iteration this is), a count and
+the cells the iteration writes, as expressions over the registers at the head:
+
+```
+reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
+  vars c
+  L t0 = c                  # head registers, as in a cut (others kept, `free` ones dropped)
+  R t0 = c
+  fact L c <u a2            # head facts; `pre` facts hold on both sides
+  fact R 1 <=u c
+  rank L t0                 # rank R a2 - t0: the backward loop counts down
+  count L a2
+  cell L a0 + t0            # cell R a0 + t0 - 1
+  out a0                    # the iterations write [out, out + len)
+  len a2
+```
+
+The checks (`ReorderCert.check`), per side: every path of one iteration ends at the head with the
+rank one higher and below the count, or at the exit after the last one, and stores only to its
+cells or the stack zone (`Spec.check`); the cells lie in `[out, out + len)`, count · cells = len,
+and two iterations of different rank have disjoint cells (`visitOk`). Across the sides, for each
+pair of explored iterations and each pair of cells, the path proves the cells different or the
+byte written equal (`pairCheck`): both sides' terms in one valuation, right-side loads outside
+out ∪ zone redirected to the left start memory. `ReorderCert.sound` (`reorder_full`): two nests
+started at their first head visits on the same memory reach their exits with memory equal
+outside the zone. Each iteration must be loop-free from head to head (an inner loop needs a
+summary first). Example: `lean/RelTests/Reorder.lean` (forward against backward copy) with
+rejections for a read after write across iterations, an overlapping cell, a missing cell, a wrong
+mapping and a wrong rank; relcert.rs `reorder_block` pins the Lean literal the test checks.
+
 The checker runs every left path from the entry or a cut to a return or a cut, then the right
 side under that path's conditions. Paired ends must both return with equal results and memory, or
 both reach one cut and establish its invariant. Symbolic terms are compared after normalisation
