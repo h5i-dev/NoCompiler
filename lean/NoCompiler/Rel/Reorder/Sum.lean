@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Reorder.GenSide
+import NoCompiler.Rel.Reorder.Unit
 
 /-!
 The sum summary of a counter loop (any ISA of the generic checker).
@@ -130,8 +130,9 @@ def SumSpec.endOk (o : Rel.Side × Path) : Bool :=
         pinEq dec S.C o.1 o.2 S.a (S.updT (.var S.a)) &&
         dec o.2 (.br .bltu (.rop .add (.var S.k) (.lit 1)) S.N) == some true
     else if p == S.E.pcL then
-      checkCut I dec S.E [] o.1 o.1 o.2 &&
+      o.1.mem == S.start.mem && checkCut I dec S.E [] o.1 o.1 o.2 &&
         pinEq dec S.E o.1 o.2 S.s (S.updT (.var S.a)) &&
+        S.fixed.all (fun v => !S.E.vars.contains v || pinEq dec S.E o.1 o.2 v (.var v)) &&
         dec o.2 (eqT (.rop .add (.var S.k) (.lit 1)) S.N) == some true
     else false
   | none => false
@@ -163,10 +164,12 @@ def SumSpec.Inv (w0 : Nat → Word) (ρb : Env) (k A : Word) (u : M.S) : Prop :=
     (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.w S.k = k ∧ ρ.w S.a = A ∧
     (∀ v ∈ S.fixed, ρ.w v = ρb.w v) ∧ ρ.m S.C.mem = ρb.m S.C.mem
 
-/-- At the exit: `E` holds with result `x`. -/
-def SumSpec.Exit (w0 : Nat → Word) (x : Word) (u : M.S) : Prop :=
+/-- At the exit: `E` holds with result `x`, its fixed variables those of `ρb`, and the memory
+    that of the head (`ρb`'s). -/
+def SumSpec.Exit (w0 : Nat → Word) (ρb : Env) (x : Word) (u : M.S) : Prop :=
   ∃ ρ : Env, CutHolds (M := M) I.ra S.E ρ (ρ.w I.ra) u u ∧ M.retOk (ρ.w I.ra) ∧ ρ.u = M.uf ∧
-    (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.w S.s = x
+    (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.w S.s = x ∧
+    (∀ v ∈ S.fixed, v ∈ S.E.vars → ρ.w v = ρb.w v) ∧ M.mem u = ρb.m S.C.mem
 
 /-- The term `g` at counter value `c`, with `ρb`'s fixed variables and memory. -/
 def SumSpec.G (ρb : Env) (c : Word) : Word :=
@@ -217,7 +220,7 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
         ((k + 1 < S.N.W ρb ∧ S.Inv M I w0 ρb (k + 1) (S.op A (S.G ρb k)) u') ∨
-          (k + 1 = S.N.W ρb ∧ S.Exit M I w0 (S.op A (S.G ρb k)) u')) := by
+          (k + 1 = S.N.W ρb ∧ S.Exit M I w0 ρb (S.op A (S.G ρb k)) u')) := by
   intro k A u n sf hinv hrun
   unfold SumSpec.check at hck
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
@@ -322,8 +325,8 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       · -- at the exit
         rename_i hph hpe
         simp only [beq_iff_eq] at hpe
-        simp only [Bool.and_eq_true, beq_iff_eq] at hend
-        obtain ⟨⟨hcut, hps⟩, heq⟩ := hend
+        simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hend
+        obtain ⟨⟨⟨⟨hmem, hcut⟩, hps⟩, hpfixE⟩, heq⟩ := hend
         refine Or.inr ⟨?_, ?_⟩
         · have := dB _ heq
           rw [eqT_B, beq_iff_eq, hNb] at this
@@ -337,13 +340,24 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
           simp [ρ1, Env.cutUsing, pin_none (hvars32 _ hEwf i hi), ρs, startEnv]
         have era := ew I.ra hI.ra_lt
         obtain ⟨es, hes, hesW⟩ := pinEq_sound hdec hps hpo
-        refine ⟨ρ1, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨ρ1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · rw [era]; have : ρs.w I.ra = ρ.w I.ra := rfl; rw [← this]; exact hch
         · rw [era]; exact hret
         · simp [ρ1, Env.cutUsing, ρs, startEnv, huf]
         · intro i hi; rw [ew i hi]; exact hw i hi
         · rw [cutUsing_pin hes, hesW, SumSpec.updT_W]
           show S.op (ρ.w S.a) _ = _; rw [hA, hgG]
+        · intro v hv hvE
+          have hpv := hpfixE v hv
+          simp only [Bool.or_eq_true, Bool.not_eq_true', List.contains_iff_mem] at hpv
+          rcases hpv with hn | hpv
+          · simp [hvE] at hn
+          obtain ⟨ev, hev, hevW⟩ := pinEq_sound hdec hpv hpo
+          rw [cutUsing_pin hev, hevW]; exact hfix v hv
+        · rw [hr2.2.2.2.2.1, hmem]
+          show (S.start.mem).M ρs = _
+          simp only [SumSpec.start, cutSide, cutMem, hslL, List.foldr_nil]
+          exact hm
       · cases hend
   · cases hend
 
@@ -391,7 +405,7 @@ theorem sum_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
-        S.Exit M I w0 (wfold S.op A (fun i => S.G ρb (k + BitVec.ofNat 64 i)) r) u' := by
+        S.Exit M I w0 ρb (wfold S.op A (fun i => S.G ρb (k + BitVec.ofNat 64 i)) r) u' := by
   intro r
   induction r with
   | zero =>
