@@ -1236,6 +1236,29 @@ struct Reorder {
     out: Option<T>,
     len: Option<T>,
     fuel: u64,
+    /// `declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term>`
+    decls: [Vec<Decl>; 2],
+    /// `link sum L <i> == sum R <j>`: the two jumps' results are equal
+    links: Vec<(u64, u64)>,
+}
+
+/// A declared summary of a unit's jump (Lean `Reorder.SumDecl`).
+#[derive(Clone, Debug)]
+struct Decl {
+    idx: u64,
+    a0: T,
+    k0: T,
+    cnt: T,
+    term: T,
+}
+
+/// The counter variable of declared summaries (Lean `SumDecl.cv`): above the jumps' fresh
+/// variables (`fb d = 2^20·(d+1)`, `d` below 1).
+const DECL_CV: u64 = 1 << 22;
+
+/// The fresh variable holding the result of a unit's `d`-th jump (Lean `Reorder.fb`).
+fn jump_res(d: u64) -> u64 {
+    (1 << 20) * (d + 1)
 }
 
 /// A rank, count or cell (Lean `Reorder.AExp`): literals, registers at the head visit, the
@@ -1797,6 +1820,51 @@ pub fn text_to_cert_all(
                             _ => ro.cells[s].push(e),
                         }
                     }
+                    "declare" => {
+                        let usage = "declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term>";
+                        let s = side(w.get(1))?;
+                        let idx: u64 = w
+                            .get(2)
+                            .ok_or(usage)?
+                            .parse()
+                            .map_err(|_| usage.to_string())?;
+                        if w.get(3) != Some(&"counter") || w.len() < 5 {
+                            return Err(usage.into());
+                        }
+                        let body = rest[1..].trim_start();
+                        let parts = |a: &str, b: &str| -> Result<String, String> {
+                            let x = body.split_once(a).ok_or(usage)?.1;
+                            Ok(match b {
+                                "" => x,
+                                _ => x.split_once(b).ok_or(usage)?.0,
+                            }
+                            .trim()
+                            .to_string())
+                        };
+                        let mut nm = names.clone();
+                        nm.insert(w[4].to_string(), DECL_CV);
+                        ro.decls[s].push(Decl {
+                            idx,
+                            a0: expr(&parts(" from ", " at ")?, &names)?,
+                            k0: expr(&parts(" at ", " count ")?, &names)?,
+                            cnt: expr(&parts(" count ", " term ")?, &names)?,
+                            term: expr(&parts(" term ", "")?, &nm)?,
+                        });
+                    }
+                    "link" => {
+                        let usage = "link sum L <i> == sum R <j>";
+                        if w.len() != 8
+                            || w[1] != "sum"
+                            || w[2] != "L"
+                            || w[4] != "=="
+                            || w[5] != "sum"
+                            || w[6] != "R"
+                        {
+                            return Err(usage.into());
+                        }
+                        let n = |x: &str| x.parse::<u64>().map_err(|_| usage.to_string());
+                        ro.links.push((n(w[3])?, n(w[7])?));
+                    }
                     _ => return Err(format!("unknown line `{head}` in a reorder block")),
                 }
                 return Ok(());
@@ -2077,6 +2145,40 @@ pub fn text_to_cert_all(
                 .collect();
             format!(", lemmas := {}", lst(hs))
         };
+        let mut lems = lems;
+        for (s, f) in [(0, "declL"), (1, "declR")] {
+            if !ro.decls[s].is_empty() {
+                let ds: Vec<String> = ro.decls[s]
+                    .iter()
+                    .map(|d| {
+                        format!(
+                            "{{ idx := {}, A0 := ({} : Tm), k0 := ({} : Tm), cnt := ({} : Tm), cv := {DECL_CV}, term := ({} : Tm) }}",
+                            d.idx,
+                            lean(&d.a0),
+                            lean(&d.k0),
+                            lean(&d.cnt),
+                            lean(&d.term)
+                        )
+                    })
+                    .collect();
+                lems += &format!(", {f} := {}", lst(ds));
+            }
+        }
+        if !ro.links.is_empty() {
+            // the two results in the joint valuation (Lean `labL`, `labR`: 2v, 2v + 1)
+            let ls: Vec<String> = ro
+                .links
+                .iter()
+                .map(|(i, j)| {
+                    format!(
+                        "((.br .beq (.var {}) (.var {})) : Tm)",
+                        2 * jump_res(*i),
+                        2 * jump_res(*j) + 1
+                    )
+                })
+                .collect();
+            lems += &format!(", links := {}", lst(ls));
+        }
         ros.push(format!(
             "{{ left := {}, right := {}, out := ({} : Tm), len := ({} : Tm){lems} }}",
             side(0)?,
@@ -2563,6 +2665,84 @@ sum L 0x800c exit 0x8020
         println!("{}", ros[0]);
         assert_eq!(ros[0], REORDER_JUMP_LEAN);
     }
+
+    /// Both sides' units sum `a3` bytes at `a4` and add the sum to the copied byte
+    /// (`RelTests/ReorderLink.lean`, `RK`): each side's jump has a declared summary over the
+    /// unit's start, and the link equates the two results.
+    pub(crate) const REORDER_LINK_SRC: &str = "\
+pre a0 + a2 <=u a1
+pre a1 <u 0x1000000000000000
+pre a0 <u 0x1000000000000000
+pre a2 <u 0x100000000
+pre 0 <u a3
+pre a3 <u 0x100000000
+pre a4 + a3 <=u a0
+pre a4 <u 0x1000000000000000
+reorder L 0x9004 exit 0x903c R 0xa004 exit 0xa03c
+  vars c
+  L t0 = c
+  L free t1 t2 t4 t5 t6
+  R t0 = c
+  R free t1 t2 t4 t5 t6
+  fact L c <u a2
+  fact R 1 <=u c
+  fact R c <=u a2
+  rank L t0
+  rank R a2 - t0
+  count L a2
+  count R a2
+  cell L a0 + t0
+  cell R a0 + t0 - 1
+  out a0
+  len a2
+  declare L 0 counter i from 0 at 0 count a3 term lbu(M1, a4 + i)
+  declare R 0 counter i from 0 at 0 count a3 term lbu(M1, a4 + i)
+  link sum L 0 == sum R 0
+sum L 0x900c exit 0x9020
+  vars k a f s
+  head t4 = k
+  head t5 = a
+  head t0 = f
+  head free t1 t2 t6
+  exit t0 = f
+  exit t5 = s
+  exit free t1 t2 t4 t6
+  fact k <u a3
+  counter k
+  acc a
+  result s
+  fixed f
+  term lbu(M1, a4 + k)
+  bound a3
+  fuel 16
+sum R 0xa010 exit 0xa024
+  vars k a f s
+  head t4 = k
+  head t5 = a
+  head t0 = f
+  head free t1 t2 t6
+  exit t0 = f
+  exit t5 = s
+  exit free t1 t2 t4 t6
+  fact k <u a3
+  counter k
+  acc a
+  result s
+  fixed f
+  term lbu(M1, a4 + k)
+  bound a3
+  fuel 16
+";
+
+    #[test]
+    fn reorder_link_block() {
+        let (_, ros) = text_to_cert_full(REORDER_LINK_SRC, None, None, None, None).unwrap();
+        println!("{}", ros[0]);
+        assert_eq!(ros[0], REORDER_LINK_LEAN);
+    }
+
+    /// `RK` in `RelTests/ReorderLink.lean`.
+    const REORDER_LINK_LEAN: &str = r#"{ left := { C := { pcL := 0x9004#64, pcR := 0x9004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 10) (.rop .add (.var 14) (.var 13)))) : Tm), ((.br .bltu (.var 14) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x903c#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64, jumps := [{ C := { pcL := 0x900c#64, pcR := 0x900c#64, vars := [32, 33, 34], regsL := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 10) (.rop .add (.var 14) (.var 13)))) : Tm), ((.br .bltu (.var 14) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 32) (.var 13)) : Tm)] }, E := { pcL := 0x9020#64, pcR := 0x9020#64, vars := [34, 35], regsL := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [] }, k := 32, a := 33, s := 35, fixed := [34], g := ((.ld .lbu (.mvar 1) (.rop .add (.var 14) (.var 32))) : Tm), N := ((.var 13) : Tm), fuel := 16, w32 := false }], jdepth := 1 }, right := { C := { pcL := 0xa004#64, pcR := 0xa004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 10) (.rop .add (.var 14) (.var 13)))) : Tm), ((.br .bltu (.var 14) (.lit 0x1000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0xa03c#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64, jumps := [{ C := { pcL := 0xa010#64, pcR := 0xa010#64, vars := [32, 33, 34], regsL := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 10) (.rop .add (.var 14) (.var 13)))) : Tm), ((.br .bltu (.var 14) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 32) (.var 13)) : Tm)] }, E := { pcL := 0xa024#64, pcR := 0xa024#64, vars := [34, 35], regsL := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [] }, k := 32, a := 33, s := 35, fixed := [34], g := ((.ld .lbu (.mvar 1) (.rop .add (.var 14) (.var 32))) : Tm), N := ((.var 13) : Tm), fuel := 16, w32 := false }], jdepth := 1 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm), declL := [{ idx := 0, A0 := ((.lit 0x0#64) : Tm), k0 := ((.lit 0x0#64) : Tm), cnt := ((.var 13) : Tm), cv := 4194304, term := ((.ld .lbu (.mvar 1) (.rop .add (.var 14) (.var 4194304))) : Tm) }], declR := [{ idx := 0, A0 := ((.lit 0x0#64) : Tm), k0 := ((.lit 0x0#64) : Tm), cnt := ((.var 13) : Tm), cv := 4194304, term := ((.ld .lbu (.mvar 1) (.rop .add (.var 14) (.var 4194304))) : Tm) }], links := [((.br .beq (.var 2097152) (.var 2097153)) : Tm)] }"#;
 
     /// `RJ` in `RelTests/ReorderJump.lean`.
     const REORDER_JUMP_LEAN: &str = r#"{ left := { C := { pcL := 0x8004#64, pcR := 0x8004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x803c#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64, jumps := [{ C := { pcL := 0x800c#64, pcR := 0x800c#64, vars := [32, 33, 34], regsL := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((29 : Reg), ((.var 32) : Tm)), ((30 : Reg), ((.var 33) : Tm)), ((5 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 13)) : Tm)] }, E := { pcL := 0x8020#64, pcR := 0x8020#64, vars := [34, 35], regsL := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], regsR := [((5 : Reg), ((.var 34) : Tm)), ((30 : Reg), ((.var 35) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm))], facts := [] }, k := 32, a := 33, s := 35, fixed := [34], g := ((.ld .lbu (.mvar 1) (.rop .add (.var 11) (.var 32))) : Tm), N := ((.var 13) : Tm), fuel := 16, w32 := false }], jdepth := 1 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.lit 0x0#64) (.var 13)) : Tm), ((.br .bltu (.var 13) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;

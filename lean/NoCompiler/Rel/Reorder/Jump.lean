@@ -116,7 +116,9 @@ def SumSpec.stable (d : Nat) (oA : Rel.Side) : Bool :=
     | some t => t.varsBelow (fb d) | none => false) &&
     (J.C.base oA oA).varsBelow (fb d) && !J.C.keepMemL && J.C.memRight == none &&
     Tm.within (J.k :: J.fixed) J.C.mem J.g && Tm.within J.fixed J.C.mem J.N &&
-    J.C.vars.contains J.k && J.C.vars.contains J.a && J.fixed.all J.C.vars.contains
+    J.C.vars.contains J.k && J.C.vars.contains J.a && J.fixed.all J.C.vars.contains &&
+    J.C.vars.all (fun v => match pin J.C [] oA oA v with | some t => isWT t | none => false) &&
+    (J.C.base oA oA).isM
 
 /-- The jump at an explored state `oA` (at the loop's head) with path `P`, as the `d`-th jump. -/
 def SumSpec.jumpOk (c : Img) (D : DomT) (d : Nat) (oA : Rel.Side) (P : Path) : Bool :=
@@ -140,7 +142,7 @@ theorem SumSpec.rhs_congr {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true) 
   unfold SumSpec.stable at hs
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, List.all_eq_true,
     List.contains_iff_mem] at hs
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hpins, hbase⟩, hkeep⟩, hmr⟩, hgw⟩, hNw⟩, hkC⟩, haC⟩, hfixC⟩ := hs
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpins, hbase⟩, hkeep⟩, hmr⟩, hgw⟩, hNw⟩, hkC⟩, haC⟩, hfixC⟩, -⟩, -⟩ := hs
   have hw32 : ∀ i, i < 32 → i ∉ J.C.vars → (J.bEnv oA ρ').w i = (J.bEnv oA ρ).w i := fun i hi hn => by
     simp only [SumSpec.bEnv, Env.cutUsing, pin_none hn]
     exact h.w i (by unfold fb; omega)
@@ -302,7 +304,7 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
           have hsb := hst
           unfold SumSpec.stable at hsb
           simp only [Bool.and_eq_true, List.all_eq_true] at hsb
-          have hb := hsb.1.1.1.1.1.1.1.1 i hiC
+          have hb := hsb.1.1.1.1.1.1.1.1.1.1 i hiC
           rw [ht] at hb
           rw [hag.W t hb]
           simp only [ρb, SumSpec.bEnv, Env.cutUsing, ht]

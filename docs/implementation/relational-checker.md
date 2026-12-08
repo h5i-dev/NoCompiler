@@ -124,6 +124,18 @@ variables and has the result equal to the fold (`SumSpec.Fact`); the unit's ends
 facts (`Spec.SegEnd`). Example: `lean/RelTests/ReorderJump.lean` (a unit with an inner summing
 loop; rejected without the jump or with a wrong exit).
 
+When a stored value depends on a jump's result, the two sides' results must be related. Each side
+may **declare** a jump's summary over the unit's start valuation (`declare L|R <jump> counter i
+from <A0> at <k0> count <cnt> term <term>`, `SumDecl`, `Rel/Reorder/Decl.lean`). The checker
+checks the declaration on every end: the head's accumulator and counter equal `A0` and `k0` under
+the end's path, the count is `N − k0`, and the loop's term at a symbolic counter in range equals
+`term`. **Links** (`link sum L i == sum R j`) are literals over the joint valuation that the
+per-cell comparison assumes. `ReorderCert.sound` takes one hypothesis, `LinksOk`: given the
+declared facts, start memories that agree outside out ∪ zone, and the heads' facts, the links
+hold. It is a statement about the declared terms only (no code), proved by hand (trivial without
+links, `linksOk_nil`). Example: `lean/RelTests/ReorderLink.lean` (both sides add the same inner
+sum; `rk_links` proves the link; rejected without it or with a wrong declaration).
+
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
 `Rel/Reorder/Sum.lean`, `SumSpec`):
 

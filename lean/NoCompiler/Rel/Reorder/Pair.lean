@@ -18,9 +18,12 @@ def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
 
-def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT : Tm) : Bool :=
+/-- `links`: literals over the joint valuation that hold on every pair of ends (`LinksHold`),
+    e.g. that the two sides' inner sums are equal. -/
+def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT : Tm)
+    (links : List Tm := []) : Bool :=
   endsL.all fun oL => endsR.all fun oR =>
-    let P := relPath labL oL.2 ++ relPath labR oR.2
+    let P := relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true)
     SL.cells.all fun a => SR.cells.all fun b =>
       let ta := Tm.relabel labL (SL.sT dec a)
       let tb := Tm.relabel labR (SR.sT dec b)
@@ -31,6 +34,24 @@ def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT 
           (agreeR (decN dec) Q (Tm.relabel labL outT) (Tm.relabel labL lenT) (.var (2 * I.sp)) SL.zone
             (2 * SR.C.mem + 1) (2 * SL.C.mem)
             (canon (decN dec) Q (ta :: ldAddrs l) (byteAt (Tm.relabel labR oR.1.mem) ta 0)))
+
+/-- What the links must satisfy: they hold in the joint valuation of any two segment ends (the
+    two start valuations agree on the entry registers, their start memories outside out ∪ zone,
+    their paths hold and their jumps have their folds). -/
+def LinksHold (SL SR : Spec) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) (outT lenT : Tm)
+    (links : List Tm) : Prop :=
+  ∀ ρa ρb : Env, ∀ eL ∈ SL.endsJ I dec cL DL, ∀ eR ∈ SR.endsJ I dec cR DR,
+    ρb.u = ρa.u → (∀ i, i < 32 → ρb.w i = ρa.w i) →
+    (factsPath SL.C.facts).Holds ρa → (factsPath SR.C.facts).Holds ρb →
+    eL.2.1.Holds ρa → eR.2.1.Holds ρb →
+    (∀ r ∈ eL.2.2, r.1.Fact r.2.1 r.2.2 ρa) → (∀ r ∈ eR.2.2, r.1.Fact r.2.1 r.2.2 ρb) →
+    (∀ y, ¬ (y - outT.W ρa).toNat < (lenT.W ρa).toNat → ¬ (zoneRegion (ρa.w I.sp) SL.zone).mem y →
+      ρa.m SL.C.mem y = ρb.m SR.C.mem y) →
+    ∀ l ∈ links, l.B (joint ρa ρb) = true
+
+theorem linksHold_nil {SL SR : Spec} {cL : Img} {DL : DomT} {cR : Img} {DR : DomT} {outT lenT : Tm} :
+    LinksHold I dec SL SR cL DL cR DR outT lenT [] := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l hl; cases hl
 
 end
 
@@ -78,10 +99,11 @@ theorem visit_parts {S : Spec} {outT lenT : Tm} {lim : Nat}
 
 /-- **The per-cell comparison, sound**: `pairCheck` gives `reorder_check`'s `hcell`. -/
 theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT} {SL SR : Spec}
-    {outT lenT : Tm} {lim : Nat}
+    {outT lenT : Tm} {lim : Nat} {links : List Tm}
     (hckL : SL.check I dec cL DL = true) (hckR : SR.check I dec cR DR = true)
     (hvL : SL.visitOk I dec outT lenT lim = true) (hzone : SR.zone = SL.zone)
-    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT = true)
+    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT links = true)
+    (hlk : LinksHold I dec SL SR cL DL cR DR outT lenT links)
     (w0 : Nat → Word) (NL NR : Nat) :
     ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
       (SL.toSide M I dec cL DL w0 NL).Seg i u u' → (SR.toSide M I dec cR DR w0 NR).Seg j v v' →
@@ -90,8 +112,8 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x := by
   intro i j u u' v v' x _ _ su sv hxu hxv hag _
-  obtain ⟨_, _, ρas, hwa, hua, hrepa, hFa, eL, heL, hPL, hrL, -⟩ := su
-  obtain ⟨_, _, ρbs, hwb, hub, hrepb, hFb, eR, heR, hPR, hrR, -⟩ := sv
+  obtain ⟨_, _, ρas, hwa, hua, hrepa, hFa, eL, heL, hPL, hrL, hJL⟩ := su
+  obtain ⟨_, _, ρbs, hwb, hub, hrepb, hFb, eR, heR, hPR, hrR, hJR⟩ := sv
   let oL : Rel.Side × Path := (eL.1, eL.2.1)
   let oR : Rel.Side × Path := (eR.1, eR.2.1)
   have hoL : oL ∈ SL.ends I dec cL DL := List.mem_map.2 ⟨eL, heL, rfl⟩
@@ -102,10 +124,24 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
   have hu' : ρbs.u = ρas.u := hub.trans hua.symm
   let ρj := joint ρas ρbs
   have hww : ∀ i < 32, ρbs.w i = ρas.w i := fun i hi => by rw [hwa i hi, hwb i hi]
-  have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2) := by
-    refine Path.holds_append ?_ ?_
+  have hspa : ρas.w I.sp = w0 I.sp := hwa _ hI.sp_lt
+  have hspb : ρbs.w I.sp = w0 I.sp := hwb _ hI.sp_lt
+  have hmem : ∀ y, ¬ (y - outT.W ρas).toNat < (lenT.W ρas).toNat →
+      ¬ (zoneRegion (ρas.w I.sp) SL.zone).mem y → ρas.m SL.C.mem y = ρbs.m SR.C.mem y := by
+    intro y h1 h2
+    rw [pure_W (ρ' := env0 w0) (fun k hk => hwa k hk) hpo,
+      pure_W (ρ' := env0 w0) (fun k hk => hwa k hk) hpl] at h1
+    rw [hspa] at h2
+    have hm := hag y h1 h2
+    rwa [start_mem hzL hrepa y (by rw [hspa]; exact h2),
+      start_mem hzR hrepb y (by rw [hspb, hzone]; exact h2)] at hm
+  have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true)) := by
+    refine Path.holds_append (Path.holds_append ?_ ?_) ?_
     · exact relPath_holds labL (fun t => relabelL_B ρas ρbs t) hPL
     · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' hww t) hPR
+    · intro q hq
+      obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hq
+      exact hlk ρas ρbs eL heL eR heR hu' hww hFa hFb hPL hPR hJL hJR hmem l hl
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hxu
   obtain ⟨b, hb, hx⟩ := List.mem_map.1 hxv
   have hta : (Tm.relabel labL (SL.sT dec a)).W ρj = a.eval (M.reg u) (M.mem u) fun _ => 0 := by
@@ -119,7 +155,7 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
   · have := decN_sound hdec ρj _ _ false hne hP
     rw [eqT_B, hta, htb, hx] at this; simp at this
   · have hQ : Path.Holds ρj ((eqT (Tm.relabel labL (SL.sT dec a)) (Tm.relabel labR (SR.sT dec b)), true) ::
-        (relPath labL oL.2 ++ relPath labR oR.2)) := by
+        (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true))) := by
       intro q hq
       rcases List.mem_cons.1 hq with rfl | hq
       · show (eqT _ _).B ρj = true
@@ -144,8 +180,6 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       have nz : ¬ (zoneRegion (w0 I.sp) SL.zone).mem y := by
         unfold zoneRegion Shared.Region.mem; simp only; omega
       have hm := hag y (by omega) nz
-      have hspa : ρas.w I.sp = w0 I.sp := hwa _ hI.sp_lt
-      have hspb : ρbs.w I.sp = w0 I.sp := hwb _ hI.sp_lt
       rw [start_mem hzL hrepa y (by rw [hspa]; exact nz),
         start_mem hzR hrepb y (by rw [hspb, hzone]; exact nz)] at hm
       have o1 : (2 * SR.C.mem + 1) % 2 = 0 ↔ False := by simp [Nat.add_mod]
@@ -160,7 +194,7 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
       (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0)
     have hr := agreeR_eval (decN_sound hdec) hQ hz64 hag' (canon (decN dec) ((eqT (Tm.relabel labL (SL.sT dec a))
-        (Tm.relabel labR (SR.sT dec b)), true) :: (relPath labL oL.2 ++ relPath labR oR.2))
+        (Tm.relabel labR (SR.sT dec b)), true) :: (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true)))
       (Tm.relabel labL (SL.sT dec a) ::
         ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
       (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
@@ -180,11 +214,12 @@ variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path �
     and the per-cell comparison (`pairCheck`). Two nests started at their first head visits on
     the same memory reach their exits with memories equal outside the zone. -/
 theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT}
-    {SL SR : Spec} {outT lenT : Tm} {lim : Nat}
+    {SL SR : Spec} {outT lenT : Tm} {lim : Nat} {links : List Tm}
     (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
     (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
     (hzone : SR.zone = SL.zone)
-    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT = true)
+    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT links = true)
+    (hlk : LinksHold I dec SL SR cL DL cR DR outT lenT links)
     (w0 : Nat → Word) {NL NR : Nat} (hNL : 0 < NL) (hNR : 0 < NR)
     {u0 v0 sfL sfR : M.S} {nL nR : Nat}
     (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
@@ -194,7 +229,7 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
     ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x :=
   reorder_check hI hdec hckL hvL hckR hvR hzone w0 hNL hNR hiL hiR runL runR h0
-    (pair_sound hI hdec hckL hckR hvL hzone hpair w0 NL NR)
+    (pair_sound hI hdec hckL hckR hvL hzone hpair hlk w0 NL NR)
 
 end
 
