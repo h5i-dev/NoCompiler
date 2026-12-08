@@ -100,6 +100,9 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   prelude R fact H == lw(M1, ISP + 8)
   prelude R fact W == lw(M1, ISP + 12)
   prelude R fact D == lwu(M1, ISP + 16)
+  # P = H·W as the code computes it (mulw of the two shape words), nonzero
+  prelude R fact mulw(lw(M1, ISP + 12), lw(M1, ISP + 8)) == H * W
+  prelude R fact 0 <u mulw(lw(M1, ISP + 12), lw(M1, ISP + 8))
   prelude R fact 1 <=u H
   prelude R fact H <=u 128
   prelude R fact 1 <=u W
@@ -109,6 +112,7 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   prelude R fact 8 <=u D
   prelude R fact D <=u 256
   prelude R fact O + H * W * OD <=u sp
+  prelude R fact O <=u sp
   prelude R fact sp <u 0x1000000000000000
   prelude R fact IN + H * W * D <=u O
   prelude R fact FL + OD * D <=u O
@@ -262,17 +266,6 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   cell R s7
   out O
   len H * W * OD
-  # the inner sums over the unit start (Person.ConvReorder.links_ok): L's ic loop folds the
-  # pixel's input row against filter row oc; R's nc_pair_dot folds 8-term chunks of the packed pair
-  declare L 0 counter i from 0 at 0 count D term mulw(addw(128, lb(M1, IN + mulw(divw(oc, OD), D) + mulw(lw(M1, IS + 16), x + mulw(lw(M1, IS + 12), y + mulw(b, lw(M1, IS + 8)))) + i)), lb(M1, FL + lw(M1, FS + 12) * lw(M1, FS + 16) * mulw(lw(M1, FS + 8), oc) + i)) w32
-  declare R 0 counter i from 0 at 0 count D8 term ld(M1, sp + 136 + 64 * i) * (lb(M1, IN + p * D + 8 * i) + 128) + ld(M1, sp + 144 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 1) + 128) + ld(M1, sp + 152 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 2) + 128) + ld(M1, sp + 160 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 3) + 128) + ld(M1, sp + 168 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 4) + 128) + ld(M1, sp + 176 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 5) + 128) + ld(M1, sp + 184 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 6) + 128) + ld(M1, sp + 192 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 7) + 128)
-  # links, when the compared cells are the same: the channel (requant's mult/shift/bias loads),
-  # and the lane of R's sum is L's sum (requant's accumulator; with and without bias)
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j then R 2 * j == L oc
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R 2 * j + 1 == L oc
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j then R srai(slli(sum0, 40), 40) == L sum0
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R addw(srli(sum0 - srai(slli(sum0, 40), 40), 24), 0) == L sum0
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R addw(lw(M1, BI + 8 * j + 4), srli(sum0 - srai(slli(sum0, 40), 40), 24)) == L addw(lw(M1, BI + 4 * oc), sum0)
 
 # L's ic loop: acc += (128 + x[c]) · f[c], 32-bit, D steps. Kept: what the unit needs after it.
 sum L 0x8d794 exit 0x8d7b8

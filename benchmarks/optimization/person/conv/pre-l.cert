@@ -111,3 +111,15 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L MU + 4 * OD <=u O
   fact L SH + 4 * OD <=u O
   fact L BI + 4 * OD <=u O
+  # hints: the 32-bit products of the shapes are exact, and the products are bounded
+  use mulwExact H, W, 128, 128
+  use mulwExact W, H, 128, 128
+  use mulwExact H * W, OD, 16384, 256
+  use mulwExact H * W, D, 16384, 256
+  use mulwExact OD, D, 256, 256
+  use mulwExact D, OD, 256, 256
+  use mulBound H, W, 128, 128
+  use mulBound H * W, OD, 16384, 256
+  use mulBound H * W, D, 16384, 256
+  use mulBound OD, D, 256, 256
+  use mulBound 4, OD, 4, 256

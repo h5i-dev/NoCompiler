@@ -2234,6 +2234,19 @@ theorem decArithWith_sound {ref : List (Tm × Bool) → Bool} (href : RefSound r
 
 theorem decFast_sound : DecSound decFast := decArith1_sound refutes_sound'
 
+/-- Two tiers: `decFast` first, `dec` only where it is undecided. -/
+def decTwo (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool := fun P c =>
+  match decFast P c with
+  | some b => some b
+  | none => dec P c
+
+theorem decTwo_sound {dec : Path → Tm → Option Bool} (h : DecSound dec) : DecSound (decTwo dec) := by
+  intro ρ P c b hd hP
+  unfold decTwo at hd
+  split at hd
+  · rename_i b' hb; cases hd; exact decFast_sound ρ P c _ hb hP
+  · exact h ρ P c b hd hP
+
 theorem decArith_sound : DecSound decArith := decArithWith_sound refutes_sound'
 
 /-! ## Hand-supplied lemmas and goals

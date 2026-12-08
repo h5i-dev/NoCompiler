@@ -63,6 +63,9 @@
   prelude R fact H == lw(M1, ISP + 8)
   prelude R fact W == lw(M1, ISP + 12)
   prelude R fact D == lwu(M1, ISP + 16)
+  # P = H·W as the code computes it (mulw of the two shape words), nonzero
+  prelude R fact mulw(lw(M1, ISP + 12), lw(M1, ISP + 8)) == H * W
+  prelude R fact 0 <u mulw(lw(M1, ISP + 12), lw(M1, ISP + 8))
   prelude R fact 1 <=u H
   prelude R fact H <=u 128
   prelude R fact 1 <=u W
@@ -72,6 +75,7 @@
   prelude R fact 8 <=u D
   prelude R fact D <=u 256
   prelude R fact O + H * W * OD <=u sp
+  prelude R fact O <=u sp
   prelude R fact sp <u 0x1000000000000000
   prelude R fact IN + H * W * D <=u O
   prelude R fact FL + OD * D <=u O
