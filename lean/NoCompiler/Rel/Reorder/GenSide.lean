@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Symbolic.Arith
 import NoCompiler.Rel.Reorder.Rule
 import NoCompiler.Rel.Reorder.Unit
 import NoCompiler.Rel.Reorder.Buf
@@ -170,7 +171,7 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
-    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec, S.calls, []⟩
+    S.maps.map (fun J => (J.hd, 1)), decFast, resolveP decFast, S.calls, []⟩
 
 /-- The jump whose loop head is `p`. -/
 def Spec.findJ (p : Word) : Option Jmp :=
@@ -185,7 +186,7 @@ def Spec.go (c : Img) (D : DomT) : Nat → Nat → List JRec → Rel.Side → Pa
     Option (List (Rel.Side × Path × List JRec))
   | 0, _, _, _, _ => none
   | n + 1, d, rs, σ, P =>
-    match explore I (S.cfg I dec c D) S.fuel [] σ P with
+    match explore I (S.cfg I c D) S.fuel [] σ P with
     | none => none
     | some outs => optJoin (outs.map fun o =>
         match o.1.pc.bind S.findJ with
@@ -474,7 +475,7 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
     · cases h
     rename_i outs0 hexp
     obtain ⟨o, ho, hpo, u, m, hr, hru, hm, hst⟩ :=
-      explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) hret hu S.fuel [] σ P outs0
+      explore_sound hI (S.cfg I c D) rfl decFast_sound (resolveP_ld decFast_sound) hret hu S.fuel [] σ P outs0
         hexp s m0 hrep hP hsome hrun
     obtain ⟨a, ha, hsub⟩ := optJoin_sub h _ (List.mem_map_of_mem ho)
     split at ha

@@ -1839,6 +1839,20 @@ theorem decLin_sound : DecSound decLin := by
       · cases h
   · cases h
 
+/-- The cheap tier: the path's literal, else the path's equalities (`decLin`); no refutation,
+    no case split. For an explorer's forks and alias checks, where `none` only costs a path. -/
+def decFast (P : Path) (c : Tm) : Option Bool :=
+  match Path.lookup P c with
+  | some b => some b
+  | none => decLin P c
+
+theorem decFast_sound : DecSound decFast := by
+  intro ρ P c b h hP
+  unfold decFast at h
+  cases hlk : Path.lookup P c with
+  | some bb => rw [hlk] at h; exact lookup_sound ρ P c b (hlk.trans h) hP
+  | none => rw [hlk] at h; exact decLin_sound ρ P c b h hP
+
 theorem decArith1_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
     DecSound (decArith1 ref) := by
   intro ρ P c b h hP
