@@ -41,10 +41,11 @@ def linkEq : Tm → Option (Tm × Tm)
   | .ite _ (.blit true) (.br .beq a b) => some (a, b)
   | _ => none
 
-/-- The link equations the path proves (word terms): `a ↦ b` rewrites. -/
+/-- The link equations the path proves (word terms): `a ↦ b` rewrites, `a` in normal form (as
+    the symbolic execution builds its terms). -/
 def linkRws (Q : Path) (links : List Tm) : List (Tm × Tm) :=
-  (links.filterMap linkEq).filter fun e =>
-    isWT e.1 && isWT e.2 && decN dec Q (eqT e.1 e.2) == some true
+  ((links.filterMap linkEq).filter fun e =>
+    isWT e.1 && isWT e.2 && decN dec Q (eqT e.1 e.2) == some true).map fun e => (norm e.1, e.2)
 
 /-- `links`: literals over the joint valuation that hold on every pair of ends (`LinksHold`),
     e.g. that the two sides' inner sums are equal, or, conditional on the compared cells being the
@@ -115,11 +116,11 @@ theorem linkRws_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {
     ((linkRws dec Q links).foldl (fun t e => rwTm e.1 e.2 t) t).eval ρ = t.eval ρ := by
   have hall : ∀ e ∈ linkRws dec Q links, e.1.eval ρ = e.2.eval ρ := by
     intro e he
-    simp only [linkRws, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at he
-    obtain ⟨-, ⟨h1, h2⟩, h3⟩ := he
+    simp only [linkRws, List.mem_map, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at he
+    obtain ⟨e, ⟨-, ⟨h1, h2⟩, h3⟩, rfl⟩ := he
     have := decN_sound hdec ρ Q _ true h3 hQ
     rw [eqT_B] at this
-    rw [eval_of_isWT h1, eval_of_isWT h2, (by simpa using this : e.1.W ρ = e.2.W ρ)]
+    rw [norm_eval, eval_of_isWT h1, eval_of_isWT h2, (by simpa using this : e.1.W ρ = e.2.W ρ)]
   generalize linkRws dec Q links = L at hall
   induction L generalizing t with
   | nil => rfl
