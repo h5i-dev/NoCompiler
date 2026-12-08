@@ -491,7 +491,12 @@ mod tests {
         assert_eq!((s.off, s.filesz, s.memsz, s.flags), (seg.offset, 4, 4, 5));
         // every byte but the repurposed header and the appended ones is unchanged
         let p = (64 + 56 * 9) as usize;
-        assert!(elf.bytes.iter().enumerate().all(|(i, b)| (p..p + 56).contains(&i) || out[i] == *b));
+        assert!(
+            elf.bytes
+                .iter()
+                .enumerate()
+                .all(|(i, b)| (p..p + 56).contains(&i) || out[i] == *b)
+        );
         // out of jump range of a slot far below
         assert!(new_segment(&elf, isa, 0x10000, 16).is_err());
     }

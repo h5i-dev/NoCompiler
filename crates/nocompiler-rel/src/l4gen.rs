@@ -1551,7 +1551,16 @@ impl L4Args {
         }
         if let Some(seg) = oop.as_ref().and_then(|o| o.new_seg.as_ref()) {
             let o = oop.as_ref().unwrap();
-            g.vars.extend(new_seg_vars(&elf, seg, o.code_len, lo, len, base, isa, lean.init_l));
+            g.vars.extend(new_seg_vars(
+                &elf,
+                seg,
+                o.code_len,
+                lo,
+                len,
+                base,
+                isa,
+                lean.init_l,
+            ));
             write("Elf", g.fill(include_str!("l4gen/ElfNewSeg.lean.in")))?;
             write("Main", g.fill(include_str!("l4gen/MainNewSeg.lean.in")))?;
         } else if oop.is_some() {
@@ -1880,7 +1889,10 @@ fn new_seg_vars(
         ("VADDR", hex(seg.vaddr)),
         ("VOFF", hex(seg.vaddr - base)),
         ("SOFF", hex(seg.offset)),
-        ("SEGPAGEEND", hex((seg.vaddr + code_len).div_ceil(0x1000) * 0x1000)),
+        (
+            "SEGPAGEEND",
+            hex((seg.vaddr + code_len).div_ceil(0x1000) * 0x1000),
+        ),
         ("PHOFF", hex(phoff)),
         ("PHLO", hex(phlo)),
         ("PHDRBYTES", bytes),
