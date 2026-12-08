@@ -178,6 +178,18 @@ pub(super) fn dead_map_x(
     lo: u64,
     hi: u64,
 ) -> Option<DeadMapX> {
+    let seeds: Vec<(u64, BTreeSet<u8>)> = rets.iter().map(|&q| (q, k0.clone())).collect();
+    dead_map_xs(text, funcs, &seeds, &[(lo, hi)])
+}
+
+/// `dead_map_x` from seeds with their own dead sets, around several regions `[lo, hi)`: the walk
+/// stops at a region's entry and gives up strictly inside one.
+pub(super) fn dead_map_xs(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    seeds: &[(u64, BTreeSet<u8>)],
+    regions: &[(u64, u64)],
+) -> Option<DeadMapX> {
     let (a, b) = (text.base, text.base + text.size);
     let mut map: BTreeMap<u64, BTreeSet<u8>> = BTreeMap::new();
     let mut xs: BTreeSet<u64> = BTreeSet::new();
@@ -190,8 +202,8 @@ pub(super) fn dead_map_x(
                 work.push(q);
             }
         };
-    for &q in rets {
-        join(&mut map, &mut work, q, k0);
+    for (q, k) in seeds {
+        join(&mut map, &mut work, *q, k);
     }
     let mut fuel = 100_000;
     while let Some(pc) = work.pop() {
@@ -199,11 +211,11 @@ pub(super) fn dead_map_x(
         if fuel == 0 {
             return None;
         }
-        if pc == lo {
-            // the region entered again: its run is the candidate's (`region_map`)
+        if regions.iter().any(|&(lo, _)| pc == lo) {
+            // a region entered again: its run is the candidate's (`region_map`)
             continue;
         }
-        if lo < pc && pc < hi {
+        if regions.iter().any(|&(lo, hi)| lo < pc && pc < hi) {
             return None;
         }
         let k = map[&pc].clone();

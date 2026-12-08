@@ -111,7 +111,7 @@ def SumSpec.updT (x : Tm) : Tm :=
 def SumSpec.start : Rel.Side := cutSide false (some S.h) S.C.regsL S.C.slotsL S.C.mem
 
 def SumSpec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, [(S.h, 1), (S.E.pcL, 1)], dec, resolveP dec, []⟩
+  ⟨c, D, I.inDom, [(S.h, 1), (S.E.pcL, 1)], dec, resolveP dec, [], []⟩
 
 /-- At a path end, the variable `v` of `C` is pinned to a value equal to `t` (decided on the
     normal form: the explored value and the declared update are built differently). -/

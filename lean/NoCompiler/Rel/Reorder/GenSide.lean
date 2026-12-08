@@ -170,7 +170,7 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
-    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec, S.calls⟩
+    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec, S.calls, []⟩
 
 /-- The jump whose loop head is `p`. -/
 def Spec.findJ (p : Word) : Option Jmp :=

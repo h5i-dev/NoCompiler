@@ -51,6 +51,17 @@ pub(crate) struct IsaLean {
 /// Dead-register map entries `(pc, dead_regs)`.
 pub(crate) type DeadMap = Vec<(u64, Vec<u8>)>;
 
+/// A hot patch's scans (`L4Isa::hot_scans`).
+pub(crate) struct HotScans {
+    /// The dead map and its jump-contract pcs (`deadOkX`).
+    pub dead: (DeadMap, Vec<u64>),
+    /// The stack map (`stackOk`).
+    pub stack: deadstack::StackMapX,
+    /// The resume pc's seeds: dead registers and window.
+    pub resume_dead: Vec<u8>,
+    pub resume_win: deadstack::Window,
+}
+
 /// Per-ISA operations for single- and multi-region L4 generation.
 pub(crate) trait L4Isa: Sync {
     /// `--target` value passed to `nocompiler-rel prove`.
@@ -124,6 +135,26 @@ pub(crate) trait L4Isa: Sync {
         lo: u64,
         hi: u64,
     ) -> Result<deadstack::StackMapX, String>;
+    /// The scans a hot patch's composed theorem takes (`Person.ConvHot`): the dead map and the stack
+    /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
+    /// in place), seeded at the return sites `rets` (dead `k0`, window `[-zone, 0)`), at the
+    /// callees' return sites `callee_rets` (dead `k0` but the results) and at the resume pc
+    /// `lo + k` (dead `k0` but the arguments; the window carried through the displaced bytes).
+    #[allow(clippy::too_many_arguments)]
+    fn hot_scans(
+        &self,
+        _text: &Text,
+        _elf_bytes: &[u8],
+        _rets: &[u64],
+        _callee_rets: &[u64],
+        _k0: &BTreeSet<u8>,
+        _callees: &[(u64, u64)],
+        _lo: u64,
+        _k: u64,
+        _zone: u64,
+    ) -> Result<HotScans, String> {
+        Err("the hot patch's scans are not yet supported for this ISA".into())
+    }
     /// Extract the left/right typed export namespaces from `Stage1.lean` into `{p}.Left`/`{p}.Right`.
     fn stage1_exports(&self, stage1: &str, p: &str) -> Result<String, String>;
     /// Emit `Region.lean` for a single-region instance.

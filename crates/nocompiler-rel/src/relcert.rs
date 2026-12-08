@@ -1062,6 +1062,11 @@ pub fn cert_to_text(
             out.push(format!("call {:#x}", a.int()?));
         }
     }
+    if let Some(es) = c.get("exits") {
+        for e in es.list() {
+            out.push(format!("exit {}", point_text(e.int()? as u64, labels_l)));
+        }
+    }
     let cuts = c.get("cuts").map(|x| x.list().to_vec()).unwrap_or_default();
     for (k, cut) in cuts.iter().enumerate() {
         let names = BTreeMap::new();
@@ -1613,6 +1618,7 @@ pub fn text_to_cert_all(
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
     let mut calls: Vec<u64> = Vec::new();
+    let mut exits: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut reorders: Vec<Reorder> = Vec::new();
     let mut in_reorder = false;
@@ -1732,6 +1738,24 @@ pub fn text_to_cert_all(
                         map: head == "map",
                         ..Default::default()
                     });
+                    return Ok(());
+                }
+                "exit" => {
+                    // an exit address outside both regions (a tail call, a hot patch's
+                    // fallback): two path ends there are compared like two returns
+                    if w.len() != 2 {
+                        return Err("exit <addr|label>".into());
+                    }
+                    let a = match resolve_point(w[1], labels_l) {
+                        Ok(a) => a,
+                        Err(e) => resolve_point(w[1], labels_r).map_err(|_| e)?,
+                    };
+                    if a % 2 != 0 {
+                        return Err(format!("exit {a:#x}: not an instruction address"));
+                    }
+                    if !exits.contains(&a) {
+                        exits.push(a);
+                    }
                     return Ok(());
                 }
                 "cut" => {
@@ -2187,6 +2211,12 @@ pub fn text_to_cert_all(
             lst(calls.iter().map(|a| a.to_string()).collect())
         )
     };
+    let entry = if exits.is_empty() {
+        entry
+    } else {
+        let es: Vec<String> = exits.iter().map(|a| format!("0x{a:x}#64")).collect();
+        format!("{entry}exits := {}, ", lst(es))
+    };
     let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
     let mut ros = Vec::new();
     for ro in &reorders {
@@ -2578,6 +2608,30 @@ mod tests {
             text_to_cert(&decoded, None, None, None, None).unwrap(),
             encoded
         );
+    }
+
+    #[test]
+    fn exit_addresses_round_trip() {
+        let encoded = text_to_cert("exit 0x11120\nexit 0x2000\n", None, None, None, None).unwrap();
+        assert!(
+            encoded.contains("exits := [0x11120#64, 0x2000#64]"),
+            "{encoded}"
+        );
+        let decoded = cert_to_text(&encoded, None, None).unwrap();
+        assert!(decoded.contains("exit 0x11120\nexit 0x2000\n"), "{decoded}");
+        assert_eq!(
+            text_to_cert(&decoded, None, None, None, None).unwrap(),
+            encoded
+        );
+        // an odd address, a missing or extra operand, an unknown label
+        for bad in [
+            "exit 0x11121\n",
+            "exit\n",
+            "exit 0x10 0x20\n",
+            "exit nowhere\n",
+        ] {
+            assert!(text_to_cert(bad, None, None, None, None).is_err(), "{bad}");
+        }
     }
 
     #[test]
