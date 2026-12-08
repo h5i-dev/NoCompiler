@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Reorder.Cert
-import NoCompiler.Rel.Main
+import NoCompiler.Rel.Checker.Soundness
 
 /-! # The reorder rule (docs/implementation/relational-checker.md, "Reordering loop iterations")
 

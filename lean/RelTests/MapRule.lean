@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Reorder.Map
-import NoCompiler.Rel.Main
+import NoCompiler.Rel.Checker.Soundness
 
 /-! # The map summary of a buffer-filling loop (Rel/Reorder/Map.lean)
 

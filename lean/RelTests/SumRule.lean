@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Reorder.Sum
-import NoCompiler.Rel.Main
+import NoCompiler.Rel.Checker.Soundness
 
 /-! # The sum summary of a counter loop (Rel/Reorder/Sum.lean)
 
