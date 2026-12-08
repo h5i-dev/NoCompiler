@@ -79,6 +79,39 @@ def DisjR (Pr : (Word → Prop) → State → Prop) : Prop :=
   ∀ s, Qc Pr s → ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
     ¬ InOut Person.ConvReorder.BCI.R (Person.ConvReorder.wB s) x ∧ ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa (Person.ConvReorder.wB s) x
 
+open Person.ConvSummary in
+/-- The kept words lie outside the output (from the entry facts). -/
+def OutL (Pr : (Word → Prop) → State → Prop) : Prop :=
+  ∀ s, Qc Pr s → ∀ k ∈ Person.ConvReorder.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
+    ¬ InOut Person.ConvReorder.BCI.R (Person.ConvReorder.wB s) x
+
+open Person.ConvSummary in
+def OutR (Pr : (Word → Prop) → State → Prop) : Prop :=
+  ∀ s, Qc Pr s → ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
+    ¬ InOut Person.ConvReorder.BCI.R (Person.ConvReorder.wB s) x
+
+/-- The block's `sp` is its `bind` term over the entry registers. -/
+theorem wB_sp (s : State) : Person.ConvReorder.wB s Lowered.isa.sp =
+    (bindT Person.ConvReorder.BCI.bind 2).W (Gen.entryEnv (M := Lowered.mach) s) := by
+  unfold Person.ConvReorder.wB blockW; rfl
+
+/-- **The kept words avoid each side's write zone** (`outZoneT` on the block's numbers). -/
+theorem disjL_of {Pr : (Word → Prop) → State → Prop} (h : OutL Pr) : DisjL Pr := by
+  have hc : (Person.ConvReorder.BCI.keepL.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.left.wz Person.ConvReorder.BCI.R.left.wzh k.1 8) = true := by
+    native_decide
+  intro s hq k hk x hx
+  refine ⟨h s hq k hk x hx, fun hw => ?_⟩
+  have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := Lowered.mach) s) hx
+  unfold Spec.WZ at hw; rw [wB_sp] at hw; exact this hw
+
+theorem disjR_of {Pr : (Word → Prop) → State → Prop} (h : OutR Pr) : DisjR Pr := by
+  have hc : (Person.ConvReorder.BCI.keepR.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.right.wz Person.ConvReorder.BCI.R.right.wzh k.1 8) = true := by
+    native_decide
+  intro s hq k hk x hx
+  refine ⟨h s hq k hk x hx, fun hw => ?_⟩
+  have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := Lowered.mach) s) hx
+  unfold Spec.WZ at hw; rw [wB_sp] at hw; exact this hw
+
 /-- Words read their values while memory outside a region they avoid is unchanged. -/
 theorem kept_stable {ks : List (Tm × Tm)} {ρ : Env} {Out : Word → Prop} {a b : State}
     (hd : ∀ k ∈ ks, ∀ x, (x - k.1.W ρ).toNat < 8 → ¬ Out x)
@@ -379,7 +412,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     -- (Person.ConvReorder.epiCheck), the return address, the kept words
     (hepiC : Person.ConvReorder.epiCheck = true)
     (hraA : ∀ Z s, Pt Z s → aligned (s.reg Reg.ra) 4)
-    (hdL : DisjL (fun Z s => PrcW Pt Z s ∧ GW s)) (hdR : DisjR (fun Z s => PrcW Pt Z s ∧ GW s))
+    (hoL : OutL (fun Z s => PrcW Pt Z s ∧ GW s)) (hoR : OutR (fun Z s => PrcW Pt Z s ∧ GW s))
     -- the region's exits (R's ConvHotExit): H-ret and H-retsp of the original program
     (hrets : Person.ConvHotExit.ExitRetHyp E imgL fullDom (initM elfL inL chL fp) Person.ConvHot.Drc
       Person.ConvHotGen.HotScans.rets)
@@ -423,7 +456,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpR hsL hsR hdL hdR (hepi_of hepiC (hra_of hraA))
+    cmp hwL_bci hwR_bci hdec hpR hsL hsR (disjL_of hoL) (disjR_of hoR) (hepi_of hepiC (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs
