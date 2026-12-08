@@ -75,6 +75,9 @@
   prelude R fact sp <u 0x1000000000000000
   prelude R fact IN + H * W * D <=u O
   prelude R fact FL + OD * D <=u O
+  # the first filter pair's bytes (the packing's reads, OD >= 2), linear, without wrap-around
+  prelude R fact FL + 2 * D <=u O
+  prelude R fact FL <=u FL + 2 * D
   prelude R fact MU + 4 * OD <=u O
   prelude R fact SH + 4 * OD <=u O
   prelude R fact BI + 4 * OD <=u O

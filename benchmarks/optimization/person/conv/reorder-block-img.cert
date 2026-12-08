@@ -109,6 +109,9 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   prelude R fact sp <u 0x1000000000000000
   prelude R fact IN + H * W * D <=u O
   prelude R fact FL + OD * D <=u O
+  # the first filter pair's bytes (the packing's reads, OD >= 2), linear, without wrap-around
+  prelude R fact FL + 2 * D <=u O
+  prelude R fact FL <=u FL + 2 * D
   prelude R fact MU + 4 * OD <=u O
   prelude R fact SH + 4 * OD <=u O
   prelude R fact BI + 4 * OD <=u O
@@ -335,6 +338,10 @@ map R 0x10e3f0 exit 0x10e418
   keep ra s1 s2 s3 s4 s5 s6 s7 s8 s9 s11
   others free
   fact k <u n
+  fact n <=u 256
+  fact Sp <u 0x1000000000000000
+  fact F + 2 * n <=u Sp
+  fact F <=u F + 2 * n
   counter k
   start 0
   fixed Sp F n
