@@ -30,7 +30,8 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   param W tp
   zone-hi 2384
   fuel 400
-  # L: the loop variables in frame slots, the pointers in slots 88.. (stack arguments at 352..)
+  # L: the loop variables in frame slots, the pointers in slots 88.. (stack arguments at 352..);
+  # slot addresses are over the entry sp (R's), so L's slot k is at sp + 2032 + k
   L sp = sp + 2032
   L s1 = oc
   L t3 = oc
@@ -44,33 +45,33 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   L t2 = b
   L a5 = FS
   L free ra a0 a1 a2 a3 a4 a6 a7 t0 t1 t4 t5 t6 s2 s5 s7 s11 gp tp
-  slot L sp + 8 8 = 1
-  slot L sp + 16 8 = 0
-  slot L sp + 24 8 = 0
-  slot L sp + 32 8 = 1
-  slot L sp + 40 8 = H
-  slot L sp + 48 8 = 0
-  slot L sp + 56 8 = 1
-  slot L sp + 64 8 = W
-  slot L sp + 72 8 = OD
-  slot L sp + 80 8 = FS
-  slot L sp + 88 8 = IN
-  slot L sp + 96 8 = FL
-  slot L sp + 104 8 = IS
-  slot L sp + 112 8 = b
-  slot L sp + 120 8 = O
-  slot L sp + 128 8 = OD
-  slot L sp + 136 8 = OS
-  slot L sp + 144 8 = y
-  slot L sp + 152 8 = x
-  slot L sp + 160 8 = MU
-  slot L sp + 168 8 = SH
-  slot L sp + 176 8 = BI
-  slot L sp + 184 8 = OO
-  slot L sp + 208 8 = AMAX
-  slot L sp + 216 8 = AMIN
-  slot L sp + 224 8 = x
-  slot L sp + 240 8 = 1
+  slot L sp + 2040 8 = 1
+  slot L sp + 2048 8 = 0
+  slot L sp + 2056 8 = 0
+  slot L sp + 2064 8 = 1
+  slot L sp + 2072 8 = H
+  slot L sp + 2080 8 = 0
+  slot L sp + 2088 8 = 1
+  slot L sp + 2096 8 = W
+  slot L sp + 2104 8 = OD
+  slot L sp + 2112 8 = FS
+  slot L sp + 2120 8 = IN
+  slot L sp + 2128 8 = FL
+  slot L sp + 2136 8 = IS
+  slot L sp + 2144 8 = b
+  slot L sp + 2152 8 = O
+  slot L sp + 2160 8 = OD
+  slot L sp + 2168 8 = OS
+  slot L sp + 2176 8 = y
+  slot L sp + 2184 8 = x
+  slot L sp + 2192 8 = MU
+  slot L sp + 2200 8 = SH
+  slot L sp + 2208 8 = BI
+  slot L sp + 2216 8 = OO
+  slot L sp + 2240 8 = AMAX
+  slot L sp + 2248 8 = AMIN
+  slot L sp + 2256 8 = x
+  slot L sp + 2272 8 = 1
   fact L b == 0
   fact L y <u H
   fact L x <u W
@@ -119,6 +120,8 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact R 2 * j + 1 <u OD
   fact R P == H * W
   fact R D == 8 * D8
+  fact R 1 <=u D8
+  fact R D8 <=u 32
   buf R index i base sp + 136 count D word slli(lb(M1, FL + 2 * j * D + D + i), 24) + lb(M1, FL + 2 * j * D + i)
   # both: sizes and layout
   fact L 1 <=u H
@@ -163,56 +166,70 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   out O
   len H * W * OD
 
-# L's ic loop: acc += (128 + x[c]) · f[c], 32-bit, D steps
+# L's ic loop: acc += (128 + x[c]) · f[c], 32-bit, D steps. Kept: what the unit needs after it.
 sum L 0x8d794 exit 0x8d7b8
-  vars k a s
-  head ra = t0 + t5 + k
-  head t6 = a7 + k
-  head s5 = s6 - k
+  vars k a A B n o s
+  head ra = A + k
+  head t6 = B + k
+  head s5 = n - k
+  head s6 = n
+  head s10 = o
   head a0 = a
-  head free s1 a4
   exit a0 = s
-  exit free ra t6 s5 s1 a4
-  fact k <u s6
+  exit s6 = n
+  exit s10 = o
+  keep sp t3 a1 s0 s4 s3 s8 s9
+  others free
+  fact k <u n
   counter k
   acc a
   result s
-  term mulw(addw(s10, lb(M1, t0 + t5 + k)), lb(M1, a7 + k))
-  bound s6
+  fixed A B n o
+  term mulw(addw(o, lb(M1, A + k)), lb(M1, B + k))
+  bound n
   w32
   fuel 16
 
 # nc_pair_dot's loop: eight packed words times eight input bytes per step, D/8 steps
 sum R 0x8e148 exit 0x8e1f8
-  vars k a c s
-  head a0 = s5 + 8 * k
-  head a1 = sp + 136 + 64 * k
-  head a2 = c - k
+  vars k a X Sp s
+  head sp = Sp
+  head a0 = X + 8 * k
+  head a1 = Sp + 136 + 64 * k
+  head a2 = ld(M1, Sp + 112) - k
   head a3 = a
-  head free a4 a5
+  exit sp = Sp
   exit a3 = s
-  exit free a0 a1 a2 a4 a5
-  fact k <u c
+  keep ra s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11
+  others free
+  fact k <u ld(M1, Sp + 112)
   counter k
   acc a
   result s
-  fixed c
-  term ld(M1, sp + 136 + 64 * k) * (lb(M1, s5 + 8 * k) + 128) + ld(M1, sp + 144 + 64 * k) * (lb(M1, s5 + 8 * k + 1) + 128) + ld(M1, sp + 152 + 64 * k) * (lb(M1, s5 + 8 * k + 2) + 128) + ld(M1, sp + 160 + 64 * k) * (lb(M1, s5 + 8 * k + 3) + 128) + ld(M1, sp + 168 + 64 * k) * (lb(M1, s5 + 8 * k + 4) + 128) + ld(M1, sp + 176 + 64 * k) * (lb(M1, s5 + 8 * k + 5) + 128) + ld(M1, sp + 184 + 64 * k) * (lb(M1, s5 + 8 * k + 6) + 128) + ld(M1, sp + 192 + 64 * k) * (lb(M1, s5 + 8 * k + 7) + 128)
-  bound c
+  fixed X Sp
+  term ld(M1, Sp + 136 + 64 * k) * (lb(M1, X + 8 * k) + 128) + ld(M1, Sp + 144 + 64 * k) * (lb(M1, X + 8 * k + 1) + 128) + ld(M1, Sp + 152 + 64 * k) * (lb(M1, X + 8 * k + 2) + 128) + ld(M1, Sp + 160 + 64 * k) * (lb(M1, X + 8 * k + 3) + 128) + ld(M1, Sp + 168 + 64 * k) * (lb(M1, X + 8 * k + 4) + 128) + ld(M1, Sp + 176 + 64 * k) * (lb(M1, X + 8 * k + 5) + 128) + ld(M1, Sp + 184 + 64 * k) * (lb(M1, X + 8 * k + 6) + 128) + ld(M1, Sp + 192 + 64 * k) * (lb(M1, X + 8 * k + 7) + 128)
+  bound ld(M1, Sp + 112)
   fuel 64
 
 # R's packing loop: word k of the pair = f[2j+1][k] · 2^24 + f[2j][k]
 map R 0x8dfdc exit 0x8e004
-  vars k
-  head a0 = sp + 136 + 8 * k
-  head a1 = s10 - k
-  head a2 = a6 + k
-  head free a3 a4
-  exit free a0 a1 a2 a3 a4
-  fact k <u s10
+  vars k Sp F n
+  head sp = Sp
+  head a0 = Sp + 136 + 8 * k
+  head a1 = n - k
+  head s10 = n
+  head a2 = F + k
+  head a6 = F
+  exit sp = Sp
+  exit s10 = n
+  exit a6 = F
+  keep ra s1 s2 s3 s4 s5 s6 s7 s8 s9 s11
+  others free
+  fact k <u n
   counter k
   start 0
-  base sp + 136
-  store slli(lb(M1, a6 + s10 + k), 24) + lb(M1, a6 + k)
-  bound s10
+  fixed Sp F n
+  base Sp + 136
+  store slli(lb(M1, F + n + k), 24) + lb(M1, F + k)
+  bound n
   fuel 16

@@ -113,10 +113,11 @@ def SumSpec.start : Rel.Side := cutSide false (some S.h) S.C.regsL S.C.slotsL S.
 def SumSpec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.E.pcL, 1)], dec, resolveP dec⟩
 
-/-- At a path end, the variable `v` of `C` is pinned to a value equal to `t`. -/
+/-- At a path end, the variable `v` of `C` is pinned to a value equal to `t` (decided on the
+    normal form: the explored value and the declared update are built differently). -/
 def pinEq (C : Cut) (σ : Rel.Side) (P : Path) (v : Nat) (t : Tm) : Bool :=
   match pin C [] σ σ v with
-  | some e => dec P (eqT e t) == some true
+  | some e => dec P (norm (eqT e t)) == some true
   | none => false
 
 /-- One path end of an iteration. -/
@@ -204,7 +205,7 @@ theorem pinEq_sound (hdec : DecSound dec) {C : Cut} {σ : Rel.Side} {P : Path} {
   · rename_i e he
     refine ⟨e, he, ?_⟩
     have := hdec ρ P _ true (by simpa using h) hP
-    rw [eqT_B, beq_iff_eq] at this
+    rw [norm_B, eqT_B, beq_iff_eq] at this
     exact this
   · cases h
 

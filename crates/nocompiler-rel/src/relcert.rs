@@ -1366,6 +1366,9 @@ struct SumBlock {
     start: Option<T>,
     base: Option<T>,
     store: Option<T>,
+    /// `others free`: the registers not mentioned are free at the head and the exit (instead of
+    /// holding their entry values).
+    others_free: bool,
 }
 
 /// The cut variables (`≥ 32`) a term mentions.
@@ -1399,7 +1402,7 @@ fn sum_lean(sb: &SumBlock, pre: &[T]) -> Result<String, String> {
     let cut = |i: usize, pc: u64, facts: &[T]| {
         let mut regs = sb.regs[i].clone();
         for r in 1..32 {
-            if !regs.iter().any(|x| x.0 == r) && !sb.free[i].contains(&r) {
+            if !sb.others_free && !regs.iter().any(|x| x.0 == r) && !sb.free[i].contains(&r) {
                 regs.push((r, T::Var(r)));
             }
         }
@@ -1796,6 +1799,20 @@ pub fn text_to_cert_all(
                         }
                     }
                     "fact" => sb.facts.push(expr(rest, &names)?),
+                    // registers the loop does not change: each a fixed variable, the same at
+                    // the head and the exit
+                    "keep" => {
+                        for r in &w[1..] {
+                            let r = regidx(r).ok_or(format!("unknown register {r}"))?;
+                            let i = 32 + sb.vars.len() as u64;
+                            names.insert(format!("keep.{r}"), i);
+                            sb.vars.push(i);
+                            sb.regs[0].push((r, T::Var(i)));
+                            sb.regs[1].push((r, T::Var(i)));
+                            sb.fixed.push(i);
+                        }
+                    }
+                    "others" if rest == "free" => sb.others_free = true,
                     "counter" => sb.counter = Some(one(&names)?),
                     "acc" => sb.acc = Some(one(&names)?),
                     "result" => sb.result = Some(one(&names)?),
@@ -2209,6 +2226,24 @@ pub fn text_to_cert_all(
                     regs.push((r, T::Var(r)));
                 }
             }
+            // this side's cut variables: the declared ones its registers, slots and facts mention
+            let mut used = Vec::new();
+            for (_, e) in &regs {
+                cut_vars(e, &mut used);
+            }
+            for (a, _, v) in &ro.slots[s] {
+                cut_vars(a, &mut used);
+                cut_vars(v, &mut used);
+            }
+            for f in &ro.facts[s] {
+                cut_vars(f, &mut used);
+            }
+            let side_vars: Vec<u64> = ro
+                .vars
+                .iter()
+                .copied()
+                .filter(|v| used.contains(v))
+                .collect();
             let regs = lst(regs
                 .iter()
                 .map(|(r, e)| format!("(({r} : Reg), ({} : Tm))", lean(e)))
@@ -2276,7 +2311,7 @@ pub fn text_to_cert_all(
             Ok(format!(
                 "{{ C := {{ pcL := 0x{h:x}#64, pcR := 0x{h:x}#64, vars := {}, regsL := {regs}, regsR := {regs}, \
                  {slots}facts := {} }}, exit := 0x{:x}#64, rank := {}, N := {}, cells := {}, zone := {zone}, {zh}fuel := {}{jumps} }}",
-                lst(ro.vars.iter().map(|v| v.to_string()).collect()),
+                lst(side_vars.iter().map(|v| v.to_string()).collect()),
                 tms(&fs),
                 ro.exit[s],
                 need(&ro.rank[s], "rank")?,
