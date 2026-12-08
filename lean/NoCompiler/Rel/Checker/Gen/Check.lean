@@ -251,7 +251,7 @@ def checkCut (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Boo
     C.regsR.all (fun q => eqUnder dec 4 P (substUsing θ μ q.2) (get σR q.1)) &&
     memEq I (eqUnder dec 4 P) none (substUsing θ μ C.memL) σL.mem &&
     memEq I (eqUnder dec 4 P) none (substUsing θ μ C.memR) σR.mem &&
-    C.facts.all (fun f => dec P (norm (substUsing θ μ f)) == some true)
+    C.facts.all (fun f => dec P (norm (simpP dec P (substUsing θ μ f))) == some true)
 
 /-- Split-entry runs frame each initial memory separately at return. -/
 def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=

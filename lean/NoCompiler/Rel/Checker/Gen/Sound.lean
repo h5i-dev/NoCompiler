@@ -600,7 +600,7 @@ theorem checkCut_sound {I : Isa Img DomT} (hI : Sym M I) {dec : Path → Tm → 
     funext x; exact (hmR x (fun _ h => by cases h)).symm
   · intro f hf
     have := hdec ρ P _ true (hfacts f hf) hP
-    rw [norm_B, Tm.B, hsub, ← Tm.B] at this
+    rw [norm_B, Tm.B, simpP_eval hdec hP, hsub, ← Tm.B] at this
     exact this
 
 /-! ## Segments -/
