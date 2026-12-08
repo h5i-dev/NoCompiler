@@ -122,10 +122,6 @@ pub struct L4Args {
     /// jump to free space, and emit a fallback trampoline replaying the displaced `k` bytes.
     #[arg(long)]
     pub(crate) hot_patch: bool,
-    /// Only find the out-of-place placement for a candidate of this many bytes (the trampoline's
-    /// bytes added with `--hot-patch`), print it and stop: no proof (`verify --find-place`).
-    #[arg(long, hide = true, value_name = "BYTES")]
-    pub(crate) find_place: Option<u64>,
     /// Extra `.text` ranges `[lo, hi)` reserved by the caller (e.g., `l4multi` other regions).
     #[arg(skip)]
     pub(crate) reserved: Vec<(u64, u64)>,
@@ -584,38 +580,6 @@ impl L4Args {
             size: ts.filesz,
         };
         let fo = ts.off + lo - ts.vaddr;
-        if let Some(bytes) = self.find_place {
-            let (k, _) = if self.hot_patch {
-                isa.displaced_prefix(&text, lo, hi, 4)?
-            } else {
-                (0, Vec::new())
-            };
-            let tramp = if self.hot_patch { k + 4 } else { 0 };
-            let mut reserved = self.reserved.clone();
-            reserved.push((lo, hi));
-            let explicit = self.place.as_deref().map(parse_hex).transpose()?;
-            let pl = place::find_free_space(
-                &elf,
-                &text,
-                isa,
-                lo,
-                hi,
-                bytes + tramp,
-                &reserved,
-                explicit,
-            )?;
-            return Ok(serde_json::json!({
-                "slot": [hex(lo), hex(hi)],
-                "placement": {
-                    "start": hex(pl.start),
-                    "end": hex(pl.end),
-                    "code_end": hex(pl.start + bytes.div_ceil(4) * 4),
-                    "trampoline_pc": if self.hot_patch { Some(hex(pl.start + bytes.div_ceil(4) * 4)) } else { None },
-                    "displaced_bytes": k,
-                    "source_symbol": pl.source_symbol,
-                },
-            }));
-        }
         // Segment coverage of the text (segmentAt_of_covers): no other segment's pages meet it.
         let page = |a: u64| a - a % 4096;
         let page_end = |a: u64| a.div_ceil(4096) * 4096;
