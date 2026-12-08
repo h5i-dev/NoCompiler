@@ -146,6 +146,8 @@ theorem seg_to_pre {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P0
 theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
     (hN : NestSem R cL cR D)
     (Q : State → Prop) (W : State → (Nat → Word) → Prop) (KL KR : State → State → Prop)
+    (F : (Nat → Word) → Prop)
+    (hF : ∀ w0 N u, R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u → F w0)
     (Obs : State → State → State → Prop)
     (hexR : ∀ s, Q s → Core.Exec (stepOf cR) (inDom D) (fun _ => True) s)
     (hheads : ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' →
@@ -156,9 +158,9 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
         R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
         R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
         (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0)
-    (hKL : ∀ s w0 a b, W s w0 → KL s a →
+    (hKL : ∀ s w0 a b, W s w0 → F w0 → KL s a →
       (∀ x, ¬ InOut R w0 x → ¬ R.left.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KL s b)
-    (hKR : ∀ s w0 a b, W s w0 → KR s a →
+    (hKR : ∀ s w0 a b, W s w0 → F w0 → KR s a →
       (∀ x, ¬ InOut R w0 x → ¬ R.right.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KR s b)
     (hepi : ∀ s w0 uE vE, Q s → W s w0 →
       R.left.Exit (M := Lowered.mach) Lowered.isa w0 uE →
@@ -175,7 +177,7 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
     hheads s hq s' rr runL runR
   obtain ⟨uE, vE, suE, svE, ruE, rvE, heL, heR, hm, fL, fR⟩ :=
     hN w0 NL NR u0 v0 s' rr hiL hiR h0 rL rR
-  exact ⟨rr, runR, hepi s w0 uE vE hq hw heL heR hm (hKL s w0 u0 uE hw k0L fL)
-    (hKR s w0 v0 vE hw k0R fR) (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
+  exact ⟨rr, runR, hepi s w0 uE vE hq hw heL heR hm (hKL s w0 u0 uE hw (hF w0 NL u0 hiL) k0L fL)
+    (hKR s w0 v0 vE hw (hF w0 NL u0 hiL) k0R fR) (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
 
 end Person.ConvSummary

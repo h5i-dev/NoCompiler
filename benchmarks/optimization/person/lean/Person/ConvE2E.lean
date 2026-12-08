@@ -68,47 +68,106 @@ def KeptL (s u : State) : Prop := ∀ k ∈ Person.ConvReorder.BCI.keepL,
 def KeptR (s v : State) : Prop := ∀ k ∈ Person.ConvReorder.BCI.keepR,
   readLE v.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s)) 8 = (k.2.W (Gen.entryEnv (M := Lowered.mach) s)).toNat
 
-open Person.ConvSummary in
-/-- The kept words lie outside the output and the side's write zone. -/
-def DisjL (Pr : (Word → Prop) → State → Prop) : Prop :=
-  ∀ s w0, Qc Pr s → Person.ConvReorder.WB s w0 → ∀ k ∈ Person.ConvReorder.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
-    ¬ InOut Person.ConvReorder.BCI.R w0 x ∧ ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x
-
-open Person.ConvSummary in
-def DisjR (Pr : (Word → Prop) → State → Prop) : Prop :=
-  ∀ s w0, Qc Pr s → Person.ConvReorder.WB s w0 → ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
-    ¬ InOut Person.ConvReorder.BCI.R w0 x ∧ ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x
-
-open Person.ConvSummary in
-/-- The kept words lie outside the output (from the entry facts). -/
-def OutL (Pr : (Word → Prop) → State → Prop) : Prop :=
-  ∀ s w0, Qc Pr s → Person.ConvReorder.WB s w0 → ∀ k ∈ Person.ConvReorder.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
-    ¬ InOut Person.ConvReorder.BCI.R w0 x
-
-open Person.ConvSummary in
-def OutR (Pr : (Word → Prop) → State → Prop) : Prop :=
-  ∀ s w0, Qc Pr s → Person.ConvReorder.WB s w0 → ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
-    ¬ InOut Person.ConvReorder.BCI.R w0 x
-
 /-- The block's `sp` is its `bind` term over the entry registers. -/
 theorem sp_of_WB {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
     w0 Lowered.isa.sp = (bindT Person.ConvReorder.BCI.bind 2).W (Gen.entryEnv (M := Lowered.mach) s) := by
   rw [hW.1, Person.ConvReorder.bindT_sp]; simp [Gen.entryEnv, Gen.regN]; rfl
 
+/-- The left head's register-only facts at a block valuation. -/
+def HeadF (w0 : Nat → Word) : Prop :=
+  ∀ f ∈ Person.ConvReorder.BCI.R.left.C.facts, Tm.pure 32 f = true → f.B (env0 w0) = true
+
+theorem headF_of_inv : ∀ w0 N u, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u → HeadF w0 := by
+  rintro w0 N u ⟨ρ, hch, -, -, hw, -⟩ f hf hp
+  have h := hch.2.2.2.2.2.2.2.2.2.2 f hf
+  unfold Tm.B at h ⊢
+  rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (hw i hi).symm) f hp]; exact h
+
+/-- The facts the output's place needs: H, W ≤ 128, OD ≤ 256, the output below the block `sp`, and
+    `sp < 2^60`. -/
+theorem out_facts {w0 : Nat → Word} (h : HeadF w0) :
+    ¬ (0x80#64 < w0 3) ∧ ¬ (0x80#64 < w0 4) ∧ ¬ (0x100#64 < w0 30) ∧
+      ¬ (w0 2 < w0 29 + w0 3 * w0 4 * w0 30) ∧ w0 2 < 0x1000000000000000#64 := by
+  have g := fun (t : Tm) (hm : t ∈ Person.ConvReorder.BCI.R.left.C.facts) (hp : Tm.pure 32 t = true) => h t hm hp
+  have f20 := g (.bnot (.br .bltu (.lit 0x80#64) (.var 3))) (by native_decide) (by decide)
+  have f22 := g (.bnot (.br .bltu (.lit 0x80#64) (.var 4))) (by native_decide) (by decide)
+  have f24 := g (.bnot (.br .bltu (.lit 0x100#64) (.var 30))) (by native_decide) (by decide)
+  have f27 := g (.bnot (.br .bltu (.var 2) (.rop .add (.var 29)
+    (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30))))) (by native_decide) (by decide)
+  have f28 := g (.br .bltu (.var 2) (.lit 0x1000000000000000#64)) (by native_decide) (by decide)
+  simp [Tm.B, Tm.eval, V.B, V.W, evalBr, evalR, env0] at f20 f22 f24 f27 f28
+  have nf : ∀ a b : Word, a.ult b = false → ¬ a < b := fun a b h hl => by
+    rw [← BitVec.ult_iff_lt, h] at hl; cases hl
+  exact ⟨nf _ _ f20, nf _ _ f22, nf _ _ f24, nf _ _ f27, (BitVec.ult_iff_lt).1 f28⟩
+
+/-- A kept word `entry sp − c` (8 ≤ c ≤ 208) lies outside the output. -/
+theorem kept_out {s : State} {w0 : Nat → Word} {x c : Word} (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0)
+    (hc1 : 8 ≤ c.toNat) (hc2 : c.toNat ≤ 208)
+    (hx : (x - (Lowered.mach.reg s Lowered.isa.sp - c)).toNat < 8) :
+    ¬ (x - w0 29).toNat < (w0 3 * w0 4 * w0 30).toNat := by
+  obtain ⟨h3, h4, h30, hO, hsp⟩ := out_facts hF
+  have hL : (w0 3 * w0 4 * w0 30).toNat ≤ 2 ^ 22 := by
+    have a3 : (w0 3).toNat ≤ 128 := by bv_omega
+    have a4 : (w0 4).toNat ≤ 128 := by bv_omega
+    have a30 : (w0 30).toNat ≤ 256 := by bv_omega
+    have e1 : (w0 3 * w0 4).toNat = (w0 3).toNat * (w0 4).toNat := by
+      rw [BitVec.toNat_mul, Nat.mod_eq_of_lt]
+      exact Nat.lt_of_le_of_lt (Nat.mul_le_mul a3 a4) (by decide)
+    rw [BitVec.toNat_mul, e1, Nat.mod_eq_of_lt]
+    · calc (w0 3).toNat * (w0 4).toNat * (w0 30).toNat ≤ 128 * 128 * 256 :=
+            Nat.mul_le_mul (Nat.mul_le_mul a3 a4) a30
+        _ = 2 ^ 22 := by decide
+    · exact Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.mul_le_mul a3 a4) a30) (by decide)
+  have hs2 : w0 2 = Lowered.mach.reg s Lowered.isa.sp - 0x950#64 := hW.1
+  generalize w0 3 * w0 4 * w0 30 = L at *
+  generalize w0 29 = O at *
+  generalize Lowered.mach.reg s Lowered.isa.sp = sp0 at *
+  generalize w0 2 = b at *
+  bv_omega
+
+/-- The kept words of `ks`: each `entry sp − c` with 8 ≤ c ≤ 208. -/
+def keptShape (ks : List (Tm × Tm)) : Bool :=
+  ks.all fun k => match k.1 with
+    | .rop .sub (.var 2) (.lit c) => decide (8 ≤ c.toNat ∧ c.toNat ≤ 208)
+    | _ => false
+
+open Person.ConvSummary in
+theorem kept_out_all {ks : List (Tm × Tm)} (hk : keptShape ks = true) {s : State} {w0 : Nat → Word}
+    (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0) :
+    ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
+      ¬ InOut Person.ConvReorder.BCI.R w0 x := by
+  intro k hk' x hx
+  have := List.all_eq_true.1 hk k hk'
+  split at this
+  · rename_i c heq
+    simp only [decide_eq_true_eq] at this
+    rw [heq] at hx
+    have e : (Tm.rop .sub (.var 2) (.lit c)).W (Gen.entryEnv (M := Lowered.mach) s) =
+        Lowered.mach.reg s Lowered.isa.sp - c := by
+      simp [Tm.W, Tm.eval, V.W, evalR, Gen.entryEnv, Gen.regN]; rfl
+    rw [e] at hx
+    exact kept_out hW hF this.1 this.2 hx
+  · cases this
+
+theorem keptShape_L : keptShape Person.ConvReorder.BCI.keepL = true := by native_decide
+theorem keptShape_R : keptShape Person.ConvReorder.BCI.keepR = true := by native_decide
+
 /-- **The kept words avoid each side's write zone** (`outZoneT` on the block's numbers). -/
-theorem disjL_of {Pr : (Word → Prop) → State → Prop} (h : OutL Pr) : DisjL Pr := by
+theorem wz_L {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
+    ∀ k ∈ Person.ConvReorder.BCI.keepL, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
+      ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x := by
   have hc : (Person.ConvReorder.BCI.keepL.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.left.wz Person.ConvReorder.BCI.R.left.wzh k.1 8) = true := by
     native_decide
-  intro s w0 hq hW k hk x hx
-  refine ⟨h s w0 hq hW k hk x hx, fun hw => ?_⟩
+  intro k hk x hx hw
   have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := Lowered.mach) s) hx
   unfold Spec.WZ at hw; rw [sp_of_WB hW] at hw; exact this hw
 
-theorem disjR_of {Pr : (Word → Prop) → State → Prop} (h : OutR Pr) : DisjR Pr := by
+theorem wz_R {s : State} {w0 : Nat → Word} (hW : Person.ConvReorder.WB s w0) :
+    ∀ k ∈ Person.ConvReorder.BCI.keepR, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
+      ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x := by
   have hc : (Person.ConvReorder.BCI.keepR.all fun k => outZoneT (bindT Person.ConvReorder.BCI.bind 2) Person.ConvReorder.BCI.R.right.wz Person.ConvReorder.BCI.R.right.wzh k.1 8) = true := by
     native_decide
-  intro s w0 hq hW k hk x hx
-  refine ⟨h s w0 hq hW k hk x hx, fun hw => ?_⟩
+  intro k hk x hx hw
   have := outZoneT_sound (List.all_eq_true.1 hc k hk) (Gen.entryEnv (M := Lowered.mach) s) hx
   unfold Spec.WZ at hw; rw [sp_of_WB hW] at hw; exact this hw
 
@@ -150,7 +209,6 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
         Core.Steps (stepOf cRc) (inDom Drc) s v ∧ Core.Run (stepOf cRc) (inDom Drc) v r' ∧
         Person.ConvReorder.BCI.R.right.Start Lowered.mach Lowered.isa w0 v preR0 ∧ KeptR s v ∧
         ∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x → v.mem x = s.mem x)
-    (hdL : DisjL Pr) (hdR : DisjR Pr)
     (hepi : ∀ s w0 uE vE, Qc Pr s → Person.ConvReorder.WB s w0 →
       Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa w0 uE →
       Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa w0 vE →
@@ -164,27 +222,34 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
   intro Z l s he hp ag s' run
   let KL : State → State → Prop := fun s u => Qc Pr s → KeptL s u
   let KR : State → State → Prop := fun s v => Qc Pr s → KeptR s v
-  have hKL : ∀ s w0 a b, Person.ConvReorder.WB s w0 → KL s a → (∀ x, ¬ InOut Person.ConvReorder.BCI.R w0 x →
+  have hKL : ∀ s w0 a b, Person.ConvReorder.WB s w0 → HeadF w0 → KL s a → (∀ x, ¬ InOut Person.ConvReorder.BCI.R w0 x →
       ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KL s b :=
-    fun s w0 a b hw ka hf hq => kept_stable (Out := fun x => InOut Person.ConvReorder.BCI.R w0 x ∨
+    fun s w0 a b hw hF ka hf hq => kept_stable (Out := fun x => InOut Person.ConvReorder.BCI.R w0 x ∨
         Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x)
-      (fun k hk x hx h => (h.elim (hdL s w0 hq hw k hk x hx).1 (hdL s w0 hq hw k hk x hx).2)) (ka hq)
+      (fun k hk x hx h => h.elim (kept_out_all keptShape_L hw hF k hk x hx) (wz_L hw k hk x hx)) (ka hq)
       (fun x hx => hf x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have hKR : ∀ s w0 a b, Person.ConvReorder.WB s w0 → KR s a → (∀ x, ¬ InOut Person.ConvReorder.BCI.R w0 x →
+  have hKR : ∀ s w0 a b, Person.ConvReorder.WB s w0 → HeadF w0 → KR s a → (∀ x, ¬ InOut Person.ConvReorder.BCI.R w0 x →
       ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KR s b :=
-    fun s w0 a b hw ka hf hq => kept_stable (Out := fun x => InOut Person.ConvReorder.BCI.R w0 x ∨
+    fun s w0 a b hw hF ka hf hq => kept_stable (Out := fun x => InOut Person.ConvReorder.BCI.R w0 x ∨
         Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x)
-      (fun k hk x hx h => (h.elim (hdR s w0 hq hw k hk x hx).1 (hdR s w0 hq hw k hk x hx).2)) (ka hq)
+      (fun k hk x hx h => h.elim (kept_out_all keptShape_R hw hF k hk x hx) (wz_R hw k hk x hx)) (ka hq)
       (fun x hx => hf x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
+  have hKLz : ∀ s w0 a b, Person.ConvReorder.WB s w0 → KL s a →
+      (∀ x, ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KL s b :=
+    fun s w0 a b hw ka hf hq => kept_stable (Out := fun x => Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x)
+      (fun k hk x hx => wz_L hw k hk x hx) (ka hq) hf
+  have hKRz : ∀ s w0 a b, Person.ConvReorder.WB s w0 → KR s a →
+      (∀ x, ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KR s b :=
+    fun s w0 a b hw ka hf hq => kept_stable (Out := fun x => Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x)
+      (fun k hk x hx => wz_R hw k hk x hx) (ka hq) hf
   obtain ⟨r', hr, ho⟩ := same_of_nestSem (nest_of_sums _ sumL sumR cmp hwL hwR) (Qc Pr)
-    Person.ConvReorder.WB KL KR (ObsC Pr V N)
+    Person.ConvReorder.WB KL KR HeadF headF_of_inv (ObsC Pr V N)
     (fun s hq => hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2)
     (heads_of_preludes (Qc Pr) Person.ConvReorder.WB KL KR hdec (preL := preL0) trivial hpR
       (fun s hq s' r' rL rR =>
         let ⟨w0, u, v, hw, a, b, c, d, e, f, g, h, i, j⟩ := hs s hq s' r' rL rR
         ⟨w0, u, v, hw, a, b, c, fun _ => d, e, f, g, h, fun _ => i, j⟩)
-      (fun s w0 a b hw ka hf => hKL s w0 a b hw ka (fun x _ h => hf x h))
-      (fun s w0 a b hw ka hf => hKR s w0 a b hw ka (fun x _ h => hf x h)))
+      hKLz hKRz)
     hKL hKR (fun s w0 uE vE hq hw a b c kl kr => hepi s w0 uE vE hq hw a b c (kl hq) (kr hq))
     s ⟨Z, l, he, hp, ag⟩ s' run
   exact ⟨r', hr, ho Z l he hp ag⟩
@@ -464,7 +529,6 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     -- the exits to the returns (item 5): the epilogue segment from the block's exit cut
     -- (Person.ConvReorder.epiCheck), the return address, the kept words
     (hraA : ∀ Z s, Pt Z s → aligned (s.reg Reg.ra) 4)
-    (hoL : OutL (fun Z s => PrcW Pt Z s ∧ GW s)) (hoR : OutR (fun Z s => PrcW Pt Z s ∧ GW s))
     -- the region's exits (R's ConvHotExit): H-ret and H-retsp of the original program
     (hrets : Person.ConvHotExit.ExitRetHyp E imgL fullDom (initM elfL inL chL fp) Person.ConvHot.Drc
       Person.ConvHotGen.HotScans.rets)
@@ -508,7 +572,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpR hs (disjL_of hoL) (disjR_of hoR) (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
+    cmp hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs
