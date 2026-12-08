@@ -79,4 +79,39 @@ theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {ou
 
 end
 
+section
+variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)
+
+/-- `Spec.check`'s static part (everything before the exploration). -/
+def Spec.pre : Bool :=
+  S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
+    S.C.slotsR == S.C.slotsL && S.C.memRight == none && !S.C.baseC && !S.C.baseR &&
+    S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
+    (stores S.start.mem).all (fun p => inZoneH I S.wz S.wzh p.1 p.2)
+
+/-- **`Spec.check` from its parts**: the static part, the number of explored ends, and each end's
+    `endOk` (one theorem per end, so they are checked separately). -/
+theorem Spec.check_of_ends {c : Img} {D : DomT} {n : Nat} (hpre : S.pre I = true)
+    (hn : (S.runs I dec c D).map List.length = some n)
+    (he : ∀ i, i < n → (S.runs I dec c D).bind (fun l => l[i]?.map (S.endOk I dec)) = some true) :
+    S.check I dec c D = true := by
+  have e : S.check I dec c D = (S.pre I && match S.runs I dec c D with
+      | some outs => outs.all fun e => S.endOk I dec e
+      | none => false) := rfl
+  rw [e, hpre, Bool.true_and]
+  cases hr : S.runs I dec c D with
+  | none => rw [hr] at hn; cases hn
+  | some l =>
+    rw [hr] at hn he
+    simp only [Option.map_some, Option.some.injEq] at hn
+    simp only [List.all_eq_true]
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have := he i (hn ▸ hi)
+    simp only [Option.bind_some, List.getElem?_eq_getElem hi, Option.map_some,
+      Option.some.injEq] at this
+    exact this
+
+end
+
 end NoCompiler.Rel.Reorder
