@@ -3,16 +3,16 @@
 # a6 filter_data, a7 bias_shape; on the stack bias_data, output_shape, output_data.
 # If nc_conv_guard holds, nc_conv_body computes the output and the patch returns; otherwise every
 # register but t0..t6 (the declared scratch set), sp and memory outside [sp - 96, sp) are as on
-# entry, and it jumps to the fallback, the original body (nc_conv_fallback, placed by the tool).
+# entry, and it jumps to the fallback, the original body (`nc_fallback`: the tool binds it to the trampoline that replays the displaced prologue and jumps back).
 # Stack below the entry sp: 96 here, 2288 in nc_conv_body (zone 2400).
     .text
-    .globl nc_conv_fallback
+    .globl nc_fallback
     .p2align 2
 # The fallback stands for the trampoline (the displaced prologue replay and the jump back into the
 # original); placed first so it has the same address in both files (the checker's `exit`).
-nc_conv_fallback:
+nc_fallback:
     ebreak
-    .size nc_conv_fallback, .-nc_conv_fallback
+    .size nc_fallback, .-nc_fallback
     .globl nc_conv_patch
     .p2align 2
 nc_conv_patch:
@@ -50,7 +50,7 @@ nc_conv_patch:
 .Lfallback:
     ld    ra, 24(sp)
     addi  sp, sp, 96
-    tail  nc_conv_fallback
+    tail  nc_fallback
     .size nc_conv_patch, .-nc_conv_patch
 
 	.globl	nc_conv_guard
