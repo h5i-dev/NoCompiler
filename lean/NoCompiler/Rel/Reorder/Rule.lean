@@ -106,10 +106,12 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
       (∀ y, ¬ (y - out).toNat < len → ¬ Z y → L.mem u y = R.mem v y) →
       L.mem u x = R.mem v x → L.mem u' x = R.mem v' x) :
     ∃ uE vE, L.Exit uE ∧ R.Exit vE ∧ Core.Steps L.step L.inD u0 uE ∧
-      Core.Steps R.step R.inD v0 vE ∧ ∀ x, ¬ Z x → L.mem uE x = R.mem vE x := by
-  obtain ⟨usL, hu0, hEL, hallL⟩ := nest_trace (N := L.N) (Inv := L.Inv) (Seg := L.Seg)
+      Core.Steps R.step R.inD v0 vE ∧ (∀ x, ¬ Z x → L.mem uE x = R.mem vE x) ∧
+      (∃ m, m ≤ nL ∧ Core.Run.N L.step L.inD m uE sfL) ∧
+      (∃ m, m ≤ nR ∧ Core.Run.N R.step R.inD m vE sfR) := by
+  obtain ⟨usL, hu0, hEL, hallL, mEL, hmEL, hrunEL⟩ := nest_trace (N := L.N) (Inv := L.Inv) (Seg := L.Seg)
     (Exit := L.Exit) (fun k u n => hL.seg_step k u n sfL) _ 0 u0 nL rfl hiL hNL runL
-  obtain ⟨usR, hv0, hER, hallR⟩ := nest_trace (N := R.N) (Inv := R.Inv) (Seg := R.Seg)
+  obtain ⟨usR, hv0, hER, hallR, mER, hmER, hrunER⟩ := nest_trace (N := R.N) (Inv := R.Inv) (Seg := R.Seg)
     (Exit := R.Exit) (fun k u n => hR.seg_step k u n sfR) _ 0 v0 nR rfl hiR hNR runR
   have stepsL : ∀ n, n ≤ L.N → Core.Steps L.step L.inD (usL 0) (usL n) := by
     intro n hn
@@ -122,7 +124,7 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     | zero => exact .refl _
     | succ n ih => exact (ih (by omega)).trans (hallR n (by omega) (by omega)).2.2
   refine ⟨usL L.N, usR R.N, hEL, hER, hu0 ▸ stepsL _ (Nat.le_refl _),
-    hv0 ▸ stepsR _ (Nat.le_refl _), ?_⟩
+    hv0 ▸ stepsR _ (Nat.le_refl _), ?_, ⟨mEL, hmEL, hrunEL⟩, ⟨mER, hmER, hrunER⟩⟩
   have invL : ∀ i, i < L.N → L.Inv i (usL i) := fun i hi => (hallL i (Nat.zero_le _) hi).1
   have invR : ∀ i, i < R.N → R.Inv i (usR i) := fun i hi => (hallR i (Nat.zero_le _) hi).1
   let cL : Nat → BitVec 64 → Prop := fun i x => i < L.N ∧ x ∈ L.addrs (usL i)

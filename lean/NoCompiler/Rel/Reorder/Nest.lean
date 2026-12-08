@@ -22,26 +22,29 @@ theorem nest_trace
     ∀ d k u n, d = N - k → Inv k u → k < N → Core.Run.N step inD n u sf →
       ∃ us : Nat → σ, us k = u ∧ Exit (us N) ∧
         (∀ i, k ≤ i → i < N → Inv i (us i) ∧ Seg i (us i) (us (i + 1)) ∧
-          Core.Steps step inD (us i) (us (i + 1))) := by
+          Core.Steps step inD (us i) (us (i + 1))) ∧
+        ∃ m, m ≤ n ∧ Core.Run.N step inD m (us N) sf := by
   intro d
   induction d with
   | zero => intro k _ _ hd _ hk _; omega
   | succ d ih =>
     intro k u n hd hinv hk hrun
-    obtain ⟨u', m, _, hrun', hst, hseg, hnext, hexit⟩ := seg_step k u n hinv hk hrun
+    obtain ⟨u', m, hmn, hrun', hst, hseg, hnext, hexit⟩ := seg_step k u n hinv hk hrun
     by_cases hlast : k + 1 = N
-    · refine ⟨fun i => if i = k then u else u', by simp, ?_, ?_⟩
-      · have : N ≠ k := by omega
-        simp only [this, ite_false]; exact hexit hlast
+    · have hNk : N ≠ k := by omega
+      refine ⟨fun i => if i = k then u else u', by simp, ?_, ?_, m, by omega, ?_⟩
+      · simp only [hNk, ite_false]; exact hexit hlast
       · intro i h1 h2
         have hi : i = k := by omega
         subst hi
         simp only [ite_true, show i + 1 ≠ i by omega, ite_false]
         exact ⟨hinv, hseg, hst⟩
-    · obtain ⟨us, h0, hE, hall⟩ := ih (k + 1) u' m (by omega) (hnext (by omega)) (by omega) hrun'
-      refine ⟨fun i => if i = k then u else us i, by simp, ?_, ?_⟩
-      · have : N ≠ k := by omega
-        simp only [this, ite_false]; exact hE
+      · simp only [hNk, ite_false]; exact hrun'
+    · obtain ⟨us, h0, hE, hall, m', hm', hrunE⟩ :=
+        ih (k + 1) u' m (by omega) (hnext (by omega)) (by omega) hrun'
+      have hNk : N ≠ k := by omega
+      refine ⟨fun i => if i = k then u else us i, by simp, ?_, ?_, m', by omega, ?_⟩
+      · simp only [hNk, ite_false]; exact hE
       · intro i h1 h2
         by_cases hi : i = k
         · subst hi
@@ -50,5 +53,6 @@ theorem nest_trace
         · have := hall i (by omega) h2
           simp only [hi, ite_false, show i + 1 ≠ k by omega]
           exact this
+      · simp only [hNk, ite_false]; exact hrunE
 
 end NoCompiler.Rel.Reorder

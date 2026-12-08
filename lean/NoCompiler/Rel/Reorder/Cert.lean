@@ -90,7 +90,9 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
     (h0 : ∀ x, ¬ R.left.Z I w0 x → M.mem u0 x = M.mem v0 x) :
     ∃ uE vE, R.left.Exit M I w0 uE ∧ R.right.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧
-      ∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x := by
+      (∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x) ∧
+      (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) := by
   unfold ReorderCert.check ReorderCert.checkWith at hck
   simp only [Bool.and_eq_true, beq_iff_eq] at hck
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hzh⟩, hdL⟩, hdR⟩, hp⟩ := hck

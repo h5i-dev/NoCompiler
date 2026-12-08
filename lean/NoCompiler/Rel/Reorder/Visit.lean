@@ -305,7 +305,9 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x) :
     ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
-      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x := by
+      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ (∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x) ∧
+      (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) := by
   have hL := spec_ok hI hdec hckL hvL w0 NL hiL
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
   have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone, hzh]
