@@ -100,16 +100,18 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     {u0 : σL} {v0 : σR} {sfL : σL} {sfR : σR} {nL nR : Nat}
     (hiL : L.Inv 0 u0) (hiR : R.Inv 0 v0)
     (runL : Core.Run.N L.step L.inD nL u0 sfL) (runR : Core.Run.N R.step R.inD nR v0 sfR)
-    (h0 : L.mem u0 = R.mem v0)
+    (h0 : ∀ x, ¬ Z x → L.mem u0 x = R.mem v0 x)
     (hcell : ∀ i j u u' v v' x, L.Inv i u → R.Inv j v → L.Seg i u u' → R.Seg j v v' →
       x ∈ L.addrs u → x ∈ R.addrs v →
       (∀ y, ¬ (y - out).toNat < len → ¬ Z y → L.mem u y = R.mem v y) →
       L.mem u x = R.mem v x → L.mem u' x = R.mem v' x) :
     ∃ uE vE, L.Exit uE ∧ R.Exit vE ∧ Core.Steps L.step L.inD u0 uE ∧
-      Core.Steps R.step R.inD v0 vE ∧ ∀ x, ¬ Z x → L.mem uE x = R.mem vE x := by
-  obtain ⟨usL, hu0, hEL, hallL⟩ := nest_trace (N := L.N) (Inv := L.Inv) (Seg := L.Seg)
+      Core.Steps R.step R.inD v0 vE ∧ (∀ x, ¬ Z x → L.mem uE x = R.mem vE x) ∧
+      (∃ m, m ≤ nL ∧ Core.Run.N L.step L.inD m uE sfL) ∧
+      (∃ m, m ≤ nR ∧ Core.Run.N R.step R.inD m vE sfR) := by
+  obtain ⟨usL, hu0, hEL, hallL, mEL, hmEL, hrunEL⟩ := nest_trace (N := L.N) (Inv := L.Inv) (Seg := L.Seg)
     (Exit := L.Exit) (fun k u n => hL.seg_step k u n sfL) _ 0 u0 nL rfl hiL hNL runL
-  obtain ⟨usR, hv0, hER, hallR⟩ := nest_trace (N := R.N) (Inv := R.Inv) (Seg := R.Seg)
+  obtain ⟨usR, hv0, hER, hallR, mER, hmER, hrunER⟩ := nest_trace (N := R.N) (Inv := R.Inv) (Seg := R.Seg)
     (Exit := R.Exit) (fun k u n => hR.seg_step k u n sfR) _ 0 v0 nR rfl hiR hNR runR
   have stepsL : ∀ n, n ≤ L.N → Core.Steps L.step L.inD (usL 0) (usL n) := by
     intro n hn
@@ -122,7 +124,7 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     | zero => exact .refl _
     | succ n ih => exact (ih (by omega)).trans (hallR n (by omega) (by omega)).2.2
   refine ⟨usL L.N, usR R.N, hEL, hER, hu0 ▸ stepsL _ (Nat.le_refl _),
-    hv0 ▸ stepsR _ (Nat.le_refl _), ?_⟩
+    hv0 ▸ stepsR _ (Nat.le_refl _), ?_, ⟨mEL, hmEL, hrunEL⟩, ⟨mER, hmER, hrunER⟩⟩
   have invL : ∀ i, i < L.N → L.Inv i (usL i) := fun i hi => (hallL i (Nat.zero_le _) hi).1
   have invR : ∀ i, i < R.N → R.Inv i (usR i) := fun i hi => (hallR i (Nat.zero_le _) hi).1
   let cL : Nat → BitVec 64 → Prop := fun i x => i < L.N ∧ x ∈ L.addrs (usL i)
@@ -147,7 +149,7 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     List.nodup_range List.nodup_range
     (fun i x h => hL.inside i _ (invL i h.1) x h.2) (fun i x h => hR.inside i _ (invR i h.1) x h.2)
     (fun i x h => hL.notZ i _ (invL i h.1) x h.2) (fun i x h => hR.notZ i _ (invR i h.1) x h.2)
-    (by simp only [hu0, hv0, h0])
+    (fun y hy => by simp only [hu0, hv0]; exact h0 y hy)
     (fun x hx => by
       obtain ⟨i, hi, hxi⟩ := side_cover L hL usL invL x hx
       exact ⟨i, by simpa using hi, by simp only [List.getElem_range, cL]; exact ⟨hi, hxi⟩⟩)

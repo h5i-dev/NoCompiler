@@ -129,6 +129,12 @@ structure Spec where
   maps : List MapSpec := []
   /-- Buffer invariants at the head (Rel/Reorder/Buf.lean). -/
   bufs : List BufInv := []
+  /-- What holds at the exit, over the entry registers (`var i`, `i < 32`) and the cut's own
+      variables: the registers and frame slots the code after the nest reads. -/
+  exitC : Option Cut := none
+  /-- Buffer invariants at the exit cut, from the map jumps on the way alone (a prelude's: the
+      buffer the nest's head reads, filled before the first head visit). -/
+  exitBufs : List BufInv := []
 
 
 /-- All the lists, if each is there. -/
@@ -247,7 +253,13 @@ def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
           dec o.2.1 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true &&
           S.bufs.all (fun B => B.endOk dec S.C 3 o)
       else if p == S.exit then
-        dec o.2.1 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true
+        dec o.2.1 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true &&
+          match S.exitC with
+          | some C => C.wf && checkCut I dec C [] o.1 o.1 o.2.1 && C.pcLo == some S.exit &&
+              C.pcR == S.exit && C.memRight == none &&
+              S.exitBufs.all (fun B => decide (32 ≤ B.cv) && !C.vars.contains B.cv &&
+                Tm.within C.vars C.mem B.base && Tm.within C.vars C.mem B.N && B.preOk dec C 3 o)
+          | none => true
       else false
     | none => false
 
@@ -283,7 +295,11 @@ def Spec.Inv (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (N : Nat) (k : Na
     (∀ i, i < 32 → ρ.w i = w0 i) ∧ (S.rank.eval (M.reg u) (M.mem u) ρ.w).toNat = k ∧
     (S.N.eval (M.reg u) (M.mem u) ρ.w).toNat = N ∧ ∀ B ∈ S.bufs, B.Holds S.C.mem ρ
 
-def Spec.Exit (S : Spec) (u : M.S) : Prop := M.pc u = S.exit ∧ M.live u
+/-- At the exit: the pc, live, and the exit cut (if any) with the entry registers `w0`. -/
+def Spec.Exit (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (u : M.S) : Prop :=
+  M.pc u = S.exit ∧ M.live u ∧ ∀ C, S.exitC = some C → ∃ ρ : Env,
+    CutHolds (M := M) I.ra C ρ (ρ.w I.ra) u u ∧ ρ.u = M.uf ∧ (∀ i, i < 32 → ρ.w i = w0 i) ∧
+      ∀ B ∈ S.exitBufs, B.Holds C.mem ρ
 
 def Spec.addrs (S : Spec) (u : M.S) : List Word := S.cells.map (·.eval (M.reg u) (M.mem u) fun _ => 0)
 
@@ -515,7 +531,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
         Core.Steps (M.step c) (M.inD D) u u' ∧
         (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
         S.SegEnd M I dec c D w0 u u' ∧
-        (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M u') := by
+        (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M I w0 u') := by
   intro k u n sf hinv hkN hrun
   unfold Spec.check at hck
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
@@ -680,10 +696,30 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       · rename_i hpe
         simp only [beq_iff_eq] at hpe
         subst hpe
-        simp only [beq_iff_eq] at hcase
+        simp only [Bool.and_eq_true, beq_iff_eq] at hcase
+        obtain ⟨hcase, hxc⟩ := hcase
         have hkN' := plusOne hcase
-        refine ⟨fun h => absurd hkN' (by omega), fun _ => ⟨?_, hr2.2.1⟩⟩
-        have := hr2.1; rw [hp] at this; exact this
+        refine ⟨fun h => absurd hkN' (by omega), fun _ => ⟨?_, hr2.2.1, ?_⟩⟩
+        · have := hr2.1; rw [hp] at this; exact this
+        · intro C hC
+          simp only [hC, Bool.and_eq_true, beq_iff_eq] at hxc
+          obtain ⟨⟨⟨⟨⟨hwfC, hcutC⟩, hpLo⟩, hpRC⟩, hmrC⟩, hbufsC⟩ := hxc
+          have hvarsC : ∀ i, i < 32 → i ∉ C.vars := fun i hi hm => by
+            simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwfC
+            have := hwfC.1.1.1.1.1.1.1 i hm; omega
+          have hch := checkCut_sound hI hdec hcutC hr2 hr2 (by rw [hp, hpLo]) (by rw [hp, hpRC]) hpo
+          have ew : ∀ i, i < 32 → (ρx.cutUsing (pin C [] e.1 e.1) (C.memories e.1 e.1)).w i =
+              ρx.w i := fun i hi => by
+            simp only [Env.cutUsing, pin_none (hvarsC i hi)]
+          refine ⟨ρx.cutUsing (pin C [] e.1 e.1) (C.memories e.1 e.1), ?_, hux,
+            fun i hi => (ew i hi).trans (hwx i hi), fun B hBm => ?_⟩
+          · rw [ew _ hI.ra_lt]; exact hch
+          · have hB1 := List.all_eq_true.1 hbufsC B hBm
+            simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hB1
+            obtain ⟨⟨⟨⟨hcv, hnv⟩, hb⟩, hN⟩, hpre⟩ := hB1
+            exact BufInv.preOk_sound hdec hpre hmrC hcv
+              (fun hm => by simp at hnv; exact hnv hm) hb hN hpo
+              fun r hr => hF _ (mem_mapRecs hr)
       · cases hcase
   · cases hcase
 

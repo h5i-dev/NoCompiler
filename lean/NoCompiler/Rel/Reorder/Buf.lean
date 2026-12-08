@@ -423,11 +423,11 @@ def memE (o : Rel.Side) (C : Cut) : Tm := (C.memories o o C.mem).getD (.mvar C.m
 /-- **The buffer at an end back at the head**: at a fresh index `cv` below the end's bound, the
     end memory's word is the end's `h`, under the path, the start's invariant and the map jumps'
     stored words at `cv`. -/
-def BufInv.endOk (B : BufInv) (o : Rel.Side × Path × List JRec) : Bool :=
+def BufInv.endOkX (B : BufInv) (st : Bool) (o : Rel.Side × Path × List JRec) : Bool :=
   let θ := pin C [] o.1 o.1
   let μ := C.memories o.1 o.1
   let rs := mapRecs o.2.2
-  let xs := B.inst C.mem :: rs.map fun r => r.1.inst r.2.1 r.2.2 B.cv
+  let xs := (if st then [B.inst C.mem] else []) ++ rs.map fun r => r.1.inst r.2.1 r.2.2 B.cv
   let Q := (NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1
   let rwT := fun t => redir dec Q B.cv xs rs (simpP dec Q t)
   C.vars.all (fun v => match θ v with | some t => t.under B.cv && isWT t | none => true) &&
@@ -438,6 +438,12 @@ def BufInv.endOk (B : BufInv) (o : Rel.Side × Path × List JRec) : Bool :=
     eqUnder dec n Q
       (rwT (.ld .ld (memE o.1 C) (.rop .add (substUsing θ μ B.base) (.rop .mul (.lit 8) (.var B.cv)))))
       (rwT (substUsing θ μ B.h))
+
+/-- At an end back at the head, with the start's invariant. -/
+def BufInv.endOk (B : BufInv) (o : Rel.Side × Path × List JRec) : Bool := B.endOkX dec C n true o
+
+/-- At the end of a prelude: the buffer from the map jumps alone (no invariant at the start). -/
+def BufInv.preOk (B : BufInv) (o : Rel.Side × Path × List JRec) : Bool := B.endOkX dec C n false o
 
 end
 
@@ -485,14 +491,14 @@ theorem memE_M {C : Cut} {o : Rel.Side} {θ : Nat → Option Tm} (ρ : Env) :
   | some t => rfl
 
 /-- **The check, sound**: the invariant holds at the next head valuation. -/
-theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv}
-    {o : Rel.Side × Path × List JRec} (h : B.endOk dec C n o = true) (hmr : C.memRight = none)
+theorem BufInv.endOkX_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv} {st : Bool}
+    {o : Rel.Side × Path × List JRec} (h : B.endOkX dec C n st o = true) (hmr : C.memRight = none)
     (hcv : 32 ≤ B.cv) (hnv : B.cv ∉ C.vars) (hb : Tm.within C.vars C.mem B.base = true)
     (hN : Tm.within C.vars C.mem B.N = true) {ρ : Env} (hP : o.2.1.Holds ρ)
-    (hH : B.Holds C.mem ρ)
+    (hH : st = true → B.Holds C.mem ρ)
     (hJ : ∀ r ∈ mapRecs o.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) :
     B.Holds C.mem (ρ.cutUsing (pin C [] o.1 o.1) (C.memories o.1 o.1)) := by
-  unfold BufInv.endOk at h
+  unfold BufInv.endOkX at h
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨hpins, hmU⟩, hmM⟩, hPU⟩, hNU⟩, hbU⟩, hrs⟩, hcmp⟩ := h
@@ -533,11 +539,15 @@ theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv
     fun r hr => by
       have := hrs r hr
       exact ⟨this.1.1, fun hm => absurd ((List.contains_iff_mem.2 hm).symm.trans this.1.2) (by decide), fun e => this.2 e.symm⟩
-  have hxs : ∀ x ∈ B.inst C.mem :: (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv),
-      x.Ok B.cv ρi := by
+  have hxs : ∀ x ∈ (if st then [B.inst C.mem] else []) ++
+      (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv), x.Ok B.cv ρi := by
     intro x hx
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact BufInv.inst_ok hcv hnv hb hN hH i
+    rcases List.mem_append.1 hx with hx | hx
+    · cases hst : st
+      · simp [hst] at hx
+      · simp only [hst, if_true, List.mem_singleton] at hx
+        subst hx
+        exact BufInv.inst_ok hcv hnv hb hN (hH hst) i
     · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hx
       obtain ⟨a, b, c⟩ := hrs' r hr
       exact MapSpec.inst_ok (hJ r hr).1 a b c (hJ r hr).2 i
@@ -546,7 +556,8 @@ theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv
       obtain ⟨a, b, c⟩ := hrs' r hr
       exact ⟨(hJ r hr).1, MapSpec.fact_setW (hJ r hr).1 a b c (hJ r hr).2 i⟩
   have hrw : ∀ t, (redir dec ((NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1) B.cv
-      (B.inst C.mem :: (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv)) (mapRecs o.2.2)
+      ((if st then [B.inst C.mem] else []) ++
+        (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv)) (mapRecs o.2.2)
       (simpP dec ((NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1) t)).W ρi =
       t.W ρi := fun t => by
     unfold Tm.W; rw [redir_eval hdec hQ hxs hF]; exact congrArg V.W (simpP_eval hdec hQ t)
@@ -565,6 +576,23 @@ theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv
     rfl
   rw [hl, hr] at e
   exact e
+
+theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv}
+    {o : Rel.Side × Path × List JRec} (h : B.endOk dec C n o = true) (hmr : C.memRight = none)
+    (hcv : 32 ≤ B.cv) (hnv : B.cv ∉ C.vars) (hb : Tm.within C.vars C.mem B.base = true)
+    (hN : Tm.within C.vars C.mem B.N = true) {ρ : Env} (hP : o.2.1.Holds ρ)
+    (hH : B.Holds C.mem ρ)
+    (hJ : ∀ r ∈ mapRecs o.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) :
+    B.Holds C.mem (ρ.cutUsing (pin C [] o.1 o.1) (C.memories o.1 o.1)) :=
+  BufInv.endOkX_sound hdec h hmr hcv hnv hb hN hP (fun _ => hH) hJ
+
+theorem BufInv.preOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv}
+    {o : Rel.Side × Path × List JRec} (h : B.preOk dec C n o = true) (hmr : C.memRight = none)
+    (hcv : 32 ≤ B.cv) (hnv : B.cv ∉ C.vars) (hb : Tm.within C.vars C.mem B.base = true)
+    (hN : Tm.within C.vars C.mem B.N = true) {ρ : Env} (hP : o.2.1.Holds ρ)
+    (hJ : ∀ r ∈ mapRecs o.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) :
+    B.Holds C.mem (ρ.cutUsing (pin C [] o.1 o.1) (C.memories o.1 o.1)) :=
+  BufInv.endOkX_sound hdec h hmr hcv hnv hb hN hP (fun h => by cases h) hJ
 
 end
 

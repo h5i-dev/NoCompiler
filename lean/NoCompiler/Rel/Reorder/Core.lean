@@ -170,7 +170,7 @@ theorem trace_agree {μ : Type} {cellsL : κ → A → Prop} {cellsR : μ → A 
     (hdL : Disjoint cellsL) (hdR : Disjoint cellsR) (hndL : ksL.Nodup) (hndR : ksR.Nodup)
     (houtL : ∀ k x, cellsL k x → Out x) (houtR : ∀ k x, cellsR k x → Out x)
     (hzL : ∀ k x, cellsL k x → ¬ Z x) (hzR : ∀ k x, cellsR k x → ¬ Z x)
-    (h0 : mL 0 = mR 0)
+    (h0 : ∀ y, ¬ Z y → mL 0 y = mR 0 y)
     (hcovL : ∀ x, Out x → ∃ i, ∃ h : i < ksL.length, cellsL (ksL[i]'h) x)
     (hcovR : ∀ x, Out x → ∃ j, ∃ h : j < ksR.length, cellsR (ksR[j]'h) x)
     (hcell : ∀ i (hi : i < ksL.length) j (hj : j < ksR.length) x,
@@ -186,11 +186,11 @@ theorem trace_agree {μ : Type} {cellsL : κ → A → Prop} {cellsR : μ → A 
     obtain ⟨hL0, hLf⟩ := trace_cell hwL hdL hndL hzL i hi x hxi
     obtain ⟨hR0, hRf⟩ := trace_cell hwR hdR hndR hzR j hj x hxj
     rw [hLf, hRf]
-    refine hcell i hi j hj x hxi hxj (fun y hy hzy => ⟨?_, ?_⟩) hL0 (h0 ▸ hR0)
+    refine hcell i hi j hj x hxi hxj (fun y hy hzy => ⟨?_, ?_⟩) hL0 (by rw [hR0, h0 x hz])
     · exact trace_start hwL houtL i (by omega) y hy hzy
-    · rw [trace_start hwR houtR j (by omega) y hy hzy, h0]
+    · rw [trace_start hwR houtR j (by omega) y hy hzy, h0 y hzy]
   · rw [trace_start hwL houtL _ (Nat.le_refl _) x ho hz,
-      trace_start hwR houtR _ (Nat.le_refl _) x ho hz, h0]
+      trace_start hwR houtR _ (Nat.le_refl _) x ho hz, h0 x hz]
 
 end Trace
 

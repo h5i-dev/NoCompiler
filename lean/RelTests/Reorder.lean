@@ -96,10 +96,10 @@ theorem fwd_bwd (tr : List Event) (w0 : Nat → Word) {N : Nat} (hN : 0 < N)
     (runL : Core.Run.N ((M tr).step fwd) ((M tr).inD Df) nL u0 sfL)
     (runR : Core.Run.N ((M tr).step bwd) ((M tr).inD Db) nR v0 sfR)
     (h0 : (M tr).mem u0 = (M tr).mem v0) :
-    ∃ uE vE, SL.Exit (M tr) uE ∧ SR.Exit (M tr) vE ∧
+    ∃ uE vE, SL.Exit (M tr) I w0 uE ∧ SR.Exit (M tr) I w0 vE ∧
       (∀ x, ¬ SL.Z I w0 x → (M tr).mem uE x = (M tr).mem vE x) := by
-  obtain ⟨uE, vE, h1, h2, _, _, h5⟩ := reorder_full (traceSym tr) decArith_sound left_ok
-    left_visit right_ok right_visit rfl rfl pair_ok (linksHold_nil _ _) w0 hN hN hiL hiR runL runR h0
+  obtain ⟨uE, vE, h1, h2, _, _, h5, -, -⟩ := reorder_full (traceSym tr) decArith_sound left_ok
+    left_visit right_ok right_visit rfl rfl pair_ok (linksHold_nil _ _) w0 hN hN hiL hiR runL runR (fun x _ => congrFun h0 x)
   exact ⟨uE, vE, h1, h2, h5⟩
 
 /-- The `reorder` block of the same proof as the certificate tool writes it (relcert.rs

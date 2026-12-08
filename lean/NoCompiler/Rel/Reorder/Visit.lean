@@ -99,7 +99,7 @@ def Spec.toSide (dec : Path → Tm → Option Bool) (c : Img) (D : DomT) (w0 : N
   Seg := fun _ u u' => Core.Steps (M.step c) (M.inD D) u u' ∧
     (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
     S.SegEnd M I dec c D w0 u u'
-  Exit := S.Exit M
+  Exit := S.Exit M I w0
   N := N
   k := S.cells.length
   addrs := S.addrs M
@@ -297,15 +297,17 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
     (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
     (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
-    (h0 : M.mem u0 = M.mem v0)
+    (h0 : ∀ x, ¬ SL.Z I w0 x → M.mem u0 x = M.mem v0 x)
     (hcell : ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
       (SL.toSide M I dec cL DL w0 NL).Seg i u u' → (SR.toSide M I dec cR DR w0 NR).Seg j v v' →
       x ∈ SL.addrs M u → x ∈ SR.addrs M v →
       (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.Z I w0 y →
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x) :
-    ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
-      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x := by
+    ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
+      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ (∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x) ∧
+      (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) := by
   have hL := spec_ok hI hdec hckL hvL w0 NL hiL
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
   have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone, hzh]
