@@ -1740,7 +1740,8 @@ pub fn text_to_cert_all(
                     });
                     return Ok(());
                 }
-                "exit" => {
+                // (an indented `exit` line belongs to a block: a sum/map block's exit registers)
+                "exit" if !raw.starts_with(char::is_whitespace) => {
                     // an exit address outside both regions (a tail call, a hot patch's
                     // fallback): two path ends there are compared like two returns
                     if w.len() != 2 {
