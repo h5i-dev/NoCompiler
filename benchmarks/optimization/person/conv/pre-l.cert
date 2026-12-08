@@ -42,9 +42,11 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   L a6 = FL
   L free a7 t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 gp tp
   R free ra a0 a1 a2 a3 a4 a5 a6 a7 t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 gp tp
-  slot L sp + 2384 8 = BI
-  slot L sp + 2392 8 = OS
-  slot L sp + 2400 8 = O
+  # the stack arguments, as facts on the entry memory (slots would be start stores, which must lie
+  # in the zone [sp, sp + 2384); the arguments are just above it)
+  fact L ld(M1, sp + 2384) == BI
+  fact L ld(M1, sp + 2392) == OS
+  fact L ld(M1, sp + 2400) == O
   # shapes (Guard): batch 1, 1x1 filter, depths
   fact L lw(M1, IS + 4) == 1
   fact L lw(M1, IS + 8) == H
