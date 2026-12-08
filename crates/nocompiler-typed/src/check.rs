@@ -2773,6 +2773,16 @@ impl<'a> FnCheck<'a> {
             if cu == 0 {
                 return Ok(x);
             }
+            // a 0/1 value flipped: 1 − x, linearly (Lean `arith2I` xori 1)
+            if op == BitOp::Xor && cu == 1 {
+                let bit = Formula::and(vec![
+                    Formula::Ge(x.clone()),
+                    Formula::le(&x, &Lin::konst(1)).ok_or_else(ovf_)?,
+                ]);
+                if self.prove(st, &bit, "0/1 operand") {
+                    return Ok(Lin::konst(1).sub(&x).ok_or_else(ovf_)?);
+                }
+            }
             // or with −2^k (all bits from k up): the low k bits of x, minus 2^k
             let neg = TWO64 - cu;
             if op == BitOp::Or && neg.count_ones() == 1 && neg < TWO64 / 2 && neg > 1 {

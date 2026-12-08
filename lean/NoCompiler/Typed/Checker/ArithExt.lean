@@ -19,6 +19,10 @@ def arith2I (S : STy) (i : Instr) : Option STy :=
   match i with
   | .iop .xori rd rs imm =>
     if imm.toInt = -1 then (S.reg rs).map fun e => S.setReg rd (some ((IExpr.lit (-1)).sub e))
+    -- a 0/1 value flipped: `1 − e`, linearly (no table)
+    else if imm.toInt = 1 then (S.reg rs).bind fun e =>
+      if isBitE S e then some (S.setReg rd (some ((IExpr.lit 1).sub e)))
+      else disjConst S rd e (imm.signExtend 64).toNat
     else (S.reg rs).bind fun e => disjConst S rd e (imm.signExtend 64).toNat
   | .iop .ori rd rs imm =>
     (S.reg rs).bind fun e => disjConst S rd e (imm.signExtend 64).toNat

@@ -38,11 +38,30 @@ theorem Fn.arith2I_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' 
           simp only [IExpr.eval_sub, IExpr.eval_lit]
           have := (s.reg rs).isLt
           omega
-      · cases hr : S.reg rs with
-        | none => simp [hr] at ha
-        | some e =>
-          simp only [hr, Option.bind_some] at ha
-          exact Fn.disjConst_sound hI hrd (STy.reg_hasInt hI.regs hr) rfl ha (Or.inr rfl)
+      · rename_i h1'
+        split at ha
+        · rename_i h1
+          have him : imm.signExtend 64 = 1#64 := by
+            apply BitVec.eq_of_toInt_eq
+            rw [BitVec.toInt_signExtend_of_le (by omega), h1]; decide
+          cases hr : S.reg rs with
+          | none => simp [hr] at ha
+          | some e =>
+            simp only [hr, Option.bind_some] at ha
+            split at ha
+            · rename_i hb
+              simp only [Option.some.injEq] at ha; subst ha
+              refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, by simp⟩
+              have hre := STy.reg_hasInt hI.regs hr
+              rcases bit_of_isBit hre (isBitE_holds hI.facts (fun h => hI.ent h) hb) with
+                ⟨ea, va⟩ | ⟨ea, va⟩ <;>
+                simp [evalI, him, ea, HasInt, IExpr.eval_sub, IExpr.eval_lit, va]
+            · exact Fn.disjConst_sound hI hrd (STy.reg_hasInt hI.regs hr) rfl ha (Or.inr rfl)
+        · cases hr : S.reg rs with
+          | none => simp [hr] at ha
+          | some e =>
+            simp only [hr, Option.bind_some] at ha
+            exact Fn.disjConst_sound hI hrd (STy.reg_hasInt hI.regs hr) rfl ha (Or.inr rfl)
     case ori =>
       simp only [Fn.arith2I] at ha
       cases hr : S.reg rs with
