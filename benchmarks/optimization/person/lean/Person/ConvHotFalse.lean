@@ -1,5 +1,6 @@
 import Person.ConvHot
 import Person.ConvGuardImg
+import Person.ConvGuardRead
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 
 /-! # ConvHot: the guard false (`GuardFalseM`)
@@ -14,10 +15,10 @@ stack map's window covers the 104 bytes below the entry `sp` (the frames the pat
 left). `hnore`: the original's body, from `0x8d3ec`, never runs the patch's bytes again (no
 recursion into ConvPerChannel), so the images agree wherever it runs but requant.
 
-`GuardReadsMissZ` (a named hypothesis): the guard's facts (`Hyp`, `Guard`) are the same for two
-entry states with the same registers and memory equal outside `Z` (the changed code bytes). The
-guard reads only the argument structures and the stack arguments, which lie above `sp`, not in
-code.
+The guard's facts (`Hyp`, `Guard`) are the same on the image's state
+(`Person.ConvGuard.guard_reads`): the guard reads only the argument structures and the stack
+arguments, at most 24 bytes above `sp`-bounded bases, so with `sp ≥ 0x10f000` (`hspPt`, an entry
+fact) and every changed byte below `0x10f000` (`hZ`) it reads none of them.
 -/
 
 namespace Person.ConvHot
@@ -62,15 +63,12 @@ theorem ec_dc : Dc.mem ec := by decide
 
 theorem dq_out : ¬ Dq.mem 0x8d3ec#64 := by native_decide
 
-/-- The guard's facts read no changed byte. -/
-def GuardReadsMissZ (Z : Word → Prop) : Prop :=
-  ∀ a b : NoCompiler.State, (∀ x, a.reg x = b.reg x) → (∀ y, ¬ Z y → a.mem y = b.mem y) →
-    Person.ConvGuard.Hyp a → Person.ConvGuard.Hyp b ∧ (¬ Person.ConvGuard.Guard a → ¬ Person.ConvGuard.Guard b)
-
 /-- **The guard false**, from the checks at the image. -/
 theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixed.State)
     (Z : Word → Prop) (K : DeadMap) (S : StackMap)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop) (hgz : GuardReadsMissZ Z)
+    (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
+    (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
     (hbI : bindB imgR codeI = true) (hbA : bindB imgL codeA = true)
     (hjmp : bindJumpB imgR ec eI = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
@@ -100,7 +98,10 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixe
   have hrlive : r.integer.exit = none := hexr ▸ hent.live
   have hra : r.integer.reg Reg.ra = l.integer.reg Reg.ra := (hreg _).symm
   have hsp : r.integer.reg Reg.sp = l.integer.reg Reg.sp := (hreg _).symm
-  obtain ⟨hhr, hgr⟩ := hgz _ _ hreg hmemZ hpr.1
+  obtain ⟨hhr, hgiff⟩ := Person.ConvGuard.guard_reads hreg
+    (fun y hy => hmemZ y fun hz => absurd (hZ y hz) (by omega)) (hspPt _ hpr.2) hpr.1
+  have hgr : ¬ Person.ConvGuard.Guard l.integer → ¬ Person.ConvGuard.Guard r.integer :=
+    fun h g => h (hgiff.mpr g)
   -- the integer runs, from the image's state
   have hrel : RelEntry DI DA (r.integer.setPc eI) :=
     ⟨hrlive, fun h => hent.ret (di_dc _ (hra ▸ h)), fun h => hent.ret (da_dc _ (hra ▸ h)),

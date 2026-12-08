@@ -14,8 +14,7 @@ The hypotheses, by kind:
   (`deadOkX`) and the stack map (`stackOk`) outside the changed code `Dc ++ Dq`, the candidate
   requant's words against the dead map (`regionInOk`), no `ecall` in the changed code, and the
   two maps at the patch's entry and resume pcs (`hK0`, `hS0`, `hK1`, `hS1`);
-- **named** (the region's behaviour): `FastEquiv` (P/V's `fast_equiv`), `GuardReadsMissZ` (the
-  guard's facts read no changed byte), `hnore` (the body does not re-enter the patch);
+- **named** (the region's behaviour): `FastEquiv` (P/V's `fast_equiv`), `hnore` (the body does not re-enter the patch);
 - **the original program's** (as in `Person.L4Fast`): fault-freedom, termination, H-cfi, H-entry
   (with `Hyp` in the hot region's precondition), H-miss, H-exit, the H-deadjump and H-deadstack
   obligations, H-sys from register locality.
@@ -61,7 +60,9 @@ theorem conv_hot_image (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Prop
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
     -- named: the hot region
     (hfast : FastEquiv E imgL imgR fullDom s0 Z K S (Prc Pt))
-    (hgz : GuardReadsMissZ Z)
+    -- entry facts: the changed bytes below 0x10f000, the stack above (guard_reads)
+    (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
+    (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
     (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
     -- the original program's
@@ -88,7 +89,7 @@ theorem conv_hot_image (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Prop
   have hmissch : MissHypM E imgL fullDom s0 Dch Z := fun l hr hl hD => hmiss l hr hl
     (fun h => hD (NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mpr (.inr h)))
   exact conv_hot E imgL imgR s0 r0 Z K S T Pt bindRqL bindRqR hinq entry_dq hSq hexitq hfast
-    (guardFalseM_of E imgL imgR s0 Z K S Pt hgz bindI bindA bindJump hK0 hS0 hK1 hS1 hnore hfetch)
+    (guardFalseM_of E imgL imgR s0 Z K S Pt hZ hspPt bindI bindA bindJump hK0 hS0 hK1 hS1 hnore hfetch)
     dc_dq_disj (fun pc h1 h2 => hfetch pc h1 h2) ag0 hsafe hterm hcfiq hcfic hentryq hentryc hmiss
     (deadWStepHyp_of_scan hdead hjump hstack hmissch hrd hjs)
     (sysHypW_of_regs hloc hsm hsd hss hdead hno fetch_out)
