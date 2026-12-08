@@ -15,9 +15,8 @@ For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry 
   the dead map keeps only `V`'s registers (checked: `retOk'`, decided on the tool's `K` and
   `rets`).
 * `hexs` — `ExitStackHyp … Drc ec N S`: `exitStackHyp_of_ret` from H-retsp and the return sites'
-  windows (`retWinOk`, decided). The tool's stack scan (`--stack-zone 104`) gives windows of 104
-  bytes there (`hexs_104`); a zone of the candidate's size (2400) makes the scan give up (the
-  window is still live when the caller next enters ConvPerChannel).
+  windows (`retWinOk`, decided), for the tool's stack scan with `--stack-zone 2400` (the
+  candidate's 96 + 2288 bytes; the walk goes through the callees, the same code in both images).
 -/
 
 namespace Person.ConvHotExit
@@ -74,12 +73,12 @@ theorem hexit {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.St
     ExitHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.K Vret :=
   exitHyp_of_rets h (by native_decide)
 
-/-- **`hexs`** for the tool's stack map, a zone of 104 bytes. -/
-theorem hexs_104 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+/-- **`hexs`** for the tool's stack map, a zone of 2400 bytes (the candidate's 2384). -/
+theorem hexs_2400 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
     (h : RetSpHyp E imgL P s0 Drc ec Person.ConvHotGen.HotScans.rets) :
-    ExitStackHyp E imgL P s0 Drc ec 104 Person.ConvHotGen.HotScans.S :=
+    ExitStackHyp E imgL P s0 Drc ec 2400 Person.ConvHotGen.HotScans.S :=
   exitStackHyp_of_ret h (by native_decide)
 
 end Person.ConvHotExit
 
-#print axioms Person.ConvHotExit.hexs_104
+#print axioms Person.ConvHotExit.hexs_2400

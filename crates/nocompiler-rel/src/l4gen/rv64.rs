@@ -618,7 +618,10 @@ impl L4Isa for Rv64Isa {
         let mut sseeds: Vec<(u64, deadstack::Window)> =
             rets.iter().map(|&q| (q, w0.clone())).collect();
         sseeds.push((lo + k, resume_win.clone()));
-        let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions)
+        // The stack walk stops only at the displaced entry: the callees are the same code in both
+        // images, so the window goes through them (a zone deeper than the function's frame stays
+        // live across its calls).
+        let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1])
             .ok_or("the hot patch's stack map gave up")?;
         Ok(super::isa::HotScans {
             dead,
