@@ -513,27 +513,29 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
       ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
     (hpreR : ∀ s, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
     -- the nest: each side's summary (V) and the comparison of the closed forms (V, item 1)
+    {dcL : Path → Tm → Option Bool} (hdcL : DecSound dcL)
     (hckL : ({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).check
-      Lowered.isa Person.LevelDec.decV cLc Drc = true)
+      Lowered.isa dcL cLc Drc = true)
     {dvL : Path → Tm → Option Bool} (hdvL : DecSound dvL)
     (hvL : ({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
       Lowered.isa dvL Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
     (hvalL : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
       (({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).toSide
-        Lowered.mach Lowered.isa Person.LevelDec.decV cLc Drc w0 N).Seg k u u' →
+        Lowered.mach Lowered.isa dcL cLc Drc w0 N).Seg k u u' →
       (∀ y, ¬ (y - Person.ConvReorder.RC.out.W (env0 w0)).toNat < (Person.ConvReorder.RC.len.W (env0 w0)).toNat →
         ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 y → u.mem y = u0.mem y) →
       ∀ x ∈ Person.ConvReorder.BCI.R.left.addrs Lowered.mach u, u'.mem x = Person.ConvPlug.FAL fin D8 w0 u0.mem x)
+    {dcR : Path → Tm → Option Bool} (hdcR : DecSound dcR)
     (hckR : ({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).check
-      Lowered.isa Person.LevelDec.decV cRc Drc = true)
+      Lowered.isa dcR cRc Drc = true)
     {dvR : Path → Tm → Option Bool} (hdvR : DecSound dvR)
     (hvR : ({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
       Lowered.isa dvR Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
     (hvalR : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
       (({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).toSide
-        Lowered.mach Lowered.isa Person.LevelDec.decV cRc Drc w0 N).Seg k u u' →
+        Lowered.mach Lowered.isa dcR cRc Drc w0 N).Seg k u u' →
       (∀ y, ¬ (y - Person.ConvReorder.RC.out.W (env0 w0)).toNat < (Person.ConvReorder.RC.len.W (env0 w0)).toNat →
         ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 y → u.mem y = u0.mem y) →
       ∀ x ∈ Person.ConvReorder.BCI.R.right.addrs Lowered.mach u, u'.mem x = Person.ConvPlug.FAR fin D8 w0 u0.mem x)
@@ -602,8 +604,8 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR
-    (Person.ConvPlug.sum_of_side _ cLc Drc hckL hdvL hvL _ hvalL)
-    (Person.ConvPlug.sum_of_side _ cRc Drc hckR hdvR hvR _ hvalR)
+    (Person.ConvPlug.sum_of_side _ cLc Drc hdcL hckL hdvL hvL _ hvalL)
+    (Person.ConvPlug.sum_of_side _ cRc Drc hdcR hckR hdvR hvR _ hvalR)
     (Person.ConvPlug.cmp_plug fin D8 hD8 hread) hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp

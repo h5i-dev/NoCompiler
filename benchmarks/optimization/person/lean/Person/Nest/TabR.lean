@@ -1,0 +1,28 @@
+import Person.ConvPlug
+import Person.ConvCodes
+import NoCompiler.Rel.Symbolic.Tab
+import Person.Nest.TabL
+
+/-! R's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
+namespace Person.ConvNest
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+
+abbrev SR : Spec := { Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints }
+
+
+
+def P0R : Path := factsPath SR.C.facts
+def csR : List Tm := SR.cells.map (SR.sT Person.LevelDec.decV)
+def rAR : Tm := SR.sT Person.LevelDec.decV SR.rank
+def pfR : List Tm := SR.C.facts.filter (Tm.pure limT)
+def P2R : Path := factsPath pfR ++ factsPath (pfR.map (Tm.shift limT)) ++ [(eqT rAR (Tm.shift limT rAR), false)]
+
+def tabR : List (Path × Tm × Bool) :=
+  csR.map (fun c => (P0R, norm (NLemma.ltT (.rop .sub c oT) lT), true)) ++
+  csR.map (fun c => (P0R, norm (NLemma.leT (.lit (BitVec.ofNat 64 (SR.zone + SR.zoneHi)))
+      (.rop .sub c (.rop .sub (.var Lowered.isa.sp) (.lit (BitVec.ofNat 64 SR.zone))))), true)) ++
+  [(P0R, norm (eqT (.rop .mul (SR.sT Person.LevelDec.decV SR.N) (.lit (BitVec.ofNat 64 SR.cells.length))) lT), true)] ++
+  [(P0R, norm (NLemma.leT (SR.sT Person.LevelDec.decV SR.N) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / SR.cells.length)))), true)] ++
+  csR.flatMap (fun a => csR.map fun b => (P2R, norm (eqT a (Tm.shift limT b)), false))
+
+end Person.ConvNest

@@ -127,7 +127,9 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   slot R sp + 120 8 = MU + 8 * j
   slot R sp + 128 8 = OD
   fact R p <u P
+  fact R j <u 128
   fact R 2 * j + 1 <u OD
+  fact R OD & 1 == 0
   fact R P == H * W
   fact R D == 8 * D8
   fact R 1 <=u D8
@@ -168,7 +170,7 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   rank L ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
   rank R j * P + P - s4
   count L ld(M0, sp + 40) * ld(M0, sp + 64) * ld(M0, sp + 128)
-  count R ld(M0, sp + 128) * P
+  count R srlw(ld(M0, sp + 128), 1) * P
   # cells: L one byte, R the two lanes (`sb -1(s7)`, `sb 0(s7)`)
   cell L ld(M0, sp + 120) + ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
   cell R s7 - 1

@@ -29,13 +29,14 @@ theorem off_eq (o : Word) {i : Nat} (L : Word) (hi : i < L.toNat) :
 
 /-- **A side's summary** from V's `sumSide` (the side `S` with RC's hints for its checks). -/
 theorem sum_of_side (S : Spec) (c : Code) (D : Dom)
-    (hck : ({ S with hints := RC.hints } : Spec).check I decV c D = true)
+    {dc : Path → Tm → Option Bool} (hdc : DecSound dc)
+    (hck : ({ S with hints := RC.hints } : Spec).check I dc c D = true)
     {dv : Path → Tm → Option Bool} (hdv : DecSound dv)
     (hv : ({ S with hints := RC.hints } : Spec).visitOk I dv RC.out RC.len RC.lim = true)
     (FA : (Nat → Word) → (Word → NoCompiler.Byte) → Word → NoCompiler.Byte)
     (hval : ∀ w0 N u0 k u u', S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       S.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
-      (({ S with hints := RC.hints } : Spec).toSide Lowered.mach I decV c D w0 N).Seg k u u' →
+      (({ S with hints := RC.hints } : Spec).toSide Lowered.mach I dc c D w0 N).Seg k u u' →
       (∀ y, ¬ (y - RC.out.W (env0 w0)).toNat < (RC.len.W (env0 w0)).toNat →
         ¬ S.WZ Lowered.isa w0 y → u.mem y = u0.mem y) →
       ∀ x ∈ S.addrs Lowered.mach u, u'.mem x = FA w0 u0.mem x) :
@@ -44,7 +45,7 @@ theorem sum_of_side (S : Spec) (c : Code) (D : Dom)
   intro w0 N u0 sf hN0 h0 hrun
   obtain ⟨n, hn⟩ := hrun.toN
   obtain ⟨uE, hE, hst', ⟨m, _, hm⟩, hfr, hout⟩ :=
-    spec_level2 (hI := Lowered.sym) decV_sound hdv hck hv w0 hN0 h0 (FA w0 u0.mem)
+    spec_level2 (hI := Lowered.sym) hdc hdv hck hv w0 hN0 h0 (FA w0 u0.mem)
       (fun k u u' hk hs hag => hval w0 N u0 k u u' h0 hk hs hag) hn
   have hst := hst'
   have hr := Core.Run.ofN hm
