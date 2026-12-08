@@ -6,7 +6,7 @@ import NoCompiler.Rel.Reorder.BlockExit
 
 One general-checker segment from `BCI`'s exit cut (both sides) to the returns, as a certificate
 with no cuts (`XE`): the exit cut's facts are its entry facts. It compares the registers `Vret`
-observes at the return site (`keepE`: ra, sp, gp, tp, s0–s11) and memory outside the 2400-byte
+observes at the return site (`keepE`: ra, sp, s0–s11; gp/tp neither side writes) and memory outside the 2400-byte
 zone below the entry `sp`.
 -/
 
@@ -15,9 +15,10 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvCodes (cLc cRc)
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open NoCompiler.Rel.Replace
+open NoCompiler.Rel.Reorder
 
 /-- The registers compared at the returns: those `Vret` observes (a0 is dead there). -/
-def keepE : List Reg := [1, 2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+def keepE : List Reg := [1, 2, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 
 /-- Each side's exit cut. -/
 def EL0 : Cut := BCI.R.left.exitC.getD (BCI.entryC Lowered.isa.ra)
@@ -44,19 +45,59 @@ def epiCheck : Bool :=
 /-- The epilogue segment, checked. -/
 theorem epi_check : epiCheck = true := by native_decide
 
-/-- The block valuation of an entry state: `BCI`'s `bind` over its registers. -/
-def wB (s : State) : Nat → Word := blockW Lowered.isa.ra BCI.bind (Gen.entryEnv (M := Lowered.mach) s)
+/-- A block valuation for an entry state: `BCI`'s `bind` (`sp` = entry `sp` − 2384) and `ra`; the
+    block's other variables are the values the entry segments leave (fresh). -/
+def WB (s : State) (w0 : Nat → Word) : Prop :=
+  w0 Lowered.isa.sp = Lowered.mach.reg s Lowered.isa.sp - 0x950#64 ∧
+    w0 Lowered.isa.ra = Lowered.mach.reg s Lowered.isa.ra
+
+/-- The entry valuation with the block variables (`blockVar + i`) set to `w0`. -/
+def envB (s : State) (w0 : Nat → Word) : Env :=
+  { Gen.entryEnv (M := Lowered.mach) s with
+    w := fun i => if i < 32 then Gen.regN (M := Lowered.mach) s i
+      else if blockVar ≤ i then w0 (i - blockVar) else 0 }
+
+theorem BCI_bind : BCI.bind = [((2 : Nat), ((.rop .sub (.var 2) (.lit 0x950#64)) : Tm))] := rfl
+
+theorem bindT_sp (ρ : Env) : (bindT BCI.bind 2).W ρ = ρ.w 2 - 0x950#64 := by
+  rw [BCI_bind]; rfl
+
+theorem envB_lt {s : State} {w0 : Nat → Word} {i : Nat} (hi : i < 32) :
+    (envB s w0).w i = Lowered.mach.reg s i := by
+  simp [envB, hi, Gen.regN]
+
+theorem blockW_envB {s : State} {w0 : Nat → Word} (hW : WB s w0) :
+    ∀ i, i < 32 → blockW Lowered.isa.ra BCI.bind (envB s w0) i = w0 i := by
+  intro i hi
+  unfold blockW
+  by_cases hra : i = Lowered.isa.ra
+  · rw [if_pos hra, envB_lt hi, hra]; exact hW.2.symm
+  · rw [if_neg hra]
+    by_cases h2 : i = 2
+    · subst h2; rw [bindT_sp, envB_lt (by decide)]; exact hW.1.symm
+    · have e : bindT BCI.bind i = .var (blockVar + i) := by
+        have hb : (i == 2) = false := by simp [h2]
+        rw [BCI_bind]; simp only [bindT, List.lookup, hb]
+      rw [e]
+      show (envB s w0).w (blockVar + i) = w0 i
+      simp [envB, blockVar]; omega
+
+theorem envB_pure {s : State} {w0 : Nat → Word} {t : Tm} (ht : Tm.pure 32 t = true) :
+    t.W (envB s w0) = t.W (Gen.entryEnv (M := Lowered.mach) s) := by
+  unfold Tm.W
+  rw [pure_eval (lim := 32) (ρ' := Gen.entryEnv (M := Lowered.mach) s)
+    (fun i hi => by rw [envB_lt hi]; simp [Gen.entryEnv, Gen.regN, hi]) t ht]
 
 /-- **The epilogue**: from both exits of the block (over the entry state `s`'s valuation), memories
     equal outside the zone and the kept words in place, every pair of finished runs ends equal
     (`keepE`, memory outside 2400 bytes below the entry `sp`). The segment is `epiCheck`. -/
-theorem epi_final (hck : epiCheck = true) {s uE vE l r : State}
+theorem epi_final (hck : epiCheck = true) {s uE vE l r : State} {w0 : Nat → Word} (hW : WB s w0)
     (hretL : ¬ Lowered.mach.inDom Person.ConvHotGen.Elf.Drc
       (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)))
     (hretOk : Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra))
-    (hEL : BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (wB s) uE)
-    (hER : BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (wB s) vE)
-    (hrel : ∀ x, ¬ BCI.R.left.Z Lowered.isa (wB s) x → uE.mem x = vE.mem x)
+    (hEL : BCI.R.left.Exit (M := Lowered.mach) Lowered.isa w0 uE)
+    (hER : BCI.R.right.Exit (M := Lowered.mach) Lowered.isa w0 vE)
+    (hrel : ∀ x, ¬ BCI.R.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x)
     (hkL : ∀ k ∈ BCI.keepL, writeLE uE.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s))
       (k.2.W (Gen.entryEnv (M := Lowered.mach) s)).toNat 8 = uE.mem)
     (hkR : ∀ k ∈ BCI.keepR, writeLE vE.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s))
@@ -79,14 +120,26 @@ theorem epi_final (hck : epiCheck = true) {s uE vE l r : State}
     (fun k hk => by
       have := List.all_eq_true.1 hkp k hk
       simp only [Bool.and_eq_true] at this; exact this)
-    (ρ4 := Gen.entryEnv (M := Lowered.mach) s) rfl ⟨ρL, hcL, huL, hwL⟩ ⟨ρR, hcR, huR, hwR⟩ hrel hkL hkR
+    (ρ4 := envB s w0) rfl
+    ⟨ρL, hcL, huL, fun i hi => (hwL i hi).trans (blockW_envB hW i hi).symm⟩
+    ⟨ρR, hcR, huR, fun i hi => (hwR i hi).trans (blockW_envB hW i hi).symm⟩
+    (fun x hx => hrel x (by
+      unfold Spec.Z; rw [← blockW_envB hW _ Lowered.sym.sp_lt]; exact hx))
+    (fun k hk => by
+      have hp := List.all_eq_true.1 hkp k (List.mem_append_left _ hk)
+      simp only [Bool.and_eq_true] at hp
+      rw [envB_pure hp.1, envB_pure hp.2]; exact hkL k hk)
+    (fun k hk => by
+      have hp := List.all_eq_true.1 hkp k (List.mem_append_right _ hk)
+      simp only [Bool.and_eq_true] at hp
+      rw [envB_pure hp.1, envB_pure hp.2]; exact hkR k hk)
   obtain ⟨repL, repR⟩ := cutSide_rep (M := Lowered.mach) hwf hc5 rfl
   have hpre : (factsPath XE.pre).Holds (startEnv (M := Lowered.mach) ρ5 uE vE) :=
     cut_facts (I := Lowered.isa) hwf hc5
   have hw : ∀ i, i < 32 → (startEnv (M := Lowered.mach) ρ5 uE vE).w i = Lowered.mach.reg s i := by
     intro i hi
     show ρ5.w i = _
-    rw [h5w i hi]; simp [Gen.entryEnv, Gen.regN, hi]
+    rw [h5w i hi, envB_lt hi]
   have hctx : Ctx (M := Lowered.mach) Lowered.isa (startEnv (M := Lowered.mach) ρ5 uE vE) s
       Person.ConvHotGen.Elf.Drc Person.ConvHotGen.Elf.Drc XE.entryMemR s.mem :=
     ⟨by rw [hw _ Lowered.sym.ra_lt]; exact hretL, by rw [hw _ Lowered.sym.ra_lt]; exact hretL,

@@ -121,11 +121,6 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   # the exits: L at its epilogue (sp = its frame), R at .LBB1_13 (sp = the block's)
   exit L sp = sp + 2032
   exit R sp = sp
-  # gp/tp are observed at the return site (Vret); neither side writes them
-  exit L gp = gp
-  exit L tp = tp
-  exit R gp = gp
-  exit R tp = tp
   # L: the loop variables in frame slots, the pointers in slots 88.. (stack arguments at 352..);
   # slot addresses are over the entry sp (R's), so L's slot k is at sp + 2032 + k
   L sp = sp + 2032

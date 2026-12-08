@@ -84,8 +84,3 @@
   # the exits: L at its epilogue (sp = its frame), R at .LBB1_13 (sp = the block's)
   exit L sp = sp + 2032
   exit R sp = sp
-  # gp/tp are observed at the return site (Vret); neither side writes them
-  exit L gp = gp
-  exit L tp = tp
-  exit R gp = gp
-  exit R tp = tp

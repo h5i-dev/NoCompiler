@@ -75,45 +75,43 @@ end
 
 /-! ## The heads from the preludes
 
-Each side reaches its head from its start (`Spec.start_head`): L's prelude starts at the region's
-entry (`hsL`, the entry link), R's after its entry segment (`hsR`: the wrapper, the guard true and
-`nc_conv_body`'s prologue, writing only in the zone). The valuation is the entry state's
-valuation `wOf s` of the start state (the block's `bind` over its registers), the same on both
-sides. -/
-
+Each side reaches its block start by its entry segment (`hs`: from the region's entry, writing only
+in the zone), then its head from there (`Spec.start_head`, through its prelude if any). The block
+valuation `w0` comes with the runs (the block's fresh variables are the values the entry segments
+leave), one for both sides, related to the entry state by `W`. -/
 
 theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path → Tm → Option Bool}
-    {preL preR : Option Spec} (Q : State → Prop) (wOf : State → Nat → Word)
+    {preL preR : Option Spec} (Q : State → Prop) (W : State → (Nat → Word) → Prop)
     (KL KR : State → State → Prop) (hdec : DecSound dec)
     (hpL : R.left.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cL D preL)
     (hpR : R.right.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cR D preR)
-    (hsL : ∀ s, Q s → ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
-      ∃ u, Core.Steps (stepOf cL) (inDom D) s u ∧ Core.Run (stepOf cL) (inDom D) u s' ∧
-        R.left.Start Lowered.mach Lowered.isa (wOf s) u preL ∧ KL s u ∧
-        ∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → u.mem x = s.mem x)
-    (hsR : ∀ s, Q s → ∀ r', Core.Run (stepOf cR) (inDom D) s r' →
-      ∃ v, Core.Steps (stepOf cR) (inDom D) s v ∧ Core.Run (stepOf cR) (inDom D) v r' ∧
-        R.right.Start Lowered.mach Lowered.isa (wOf s) v preR ∧ KR s v ∧
-        ∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → v.mem x = s.mem x)
-    (hKL : ∀ s a b, KL s a → (∀ x, ¬ R.left.WZ Lowered.isa (wOf s) x → b.mem x = a.mem x) → KL s b)
-    (hKR : ∀ s a b, KR s a → (∀ x, ¬ R.right.WZ Lowered.isa (wOf s) x → b.mem x = a.mem x) → KR s b) :
+    (hs : ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' → Core.Run (stepOf cR) (inDom D) s r' →
+      ∃ w0 u v, W s w0 ∧
+        Core.Steps (stepOf cL) (inDom D) s u ∧ Core.Run (stepOf cL) (inDom D) u s' ∧
+        R.left.Start Lowered.mach Lowered.isa w0 u preL ∧ KL s u ∧
+        (∀ x, ¬ R.left.Z Lowered.isa w0 x → u.mem x = s.mem x) ∧
+        Core.Steps (stepOf cR) (inDom D) s v ∧ Core.Run (stepOf cR) (inDom D) v r' ∧
+        R.right.Start Lowered.mach Lowered.isa w0 v preR ∧ KR s v ∧
+        ∀ x, ¬ R.left.Z Lowered.isa w0 x → v.mem x = s.mem x)
+    (hKL : ∀ s w0 a b, W s w0 → KL s a → (∀ x, ¬ R.left.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KL s b)
+    (hKR : ∀ s w0 a b, W s w0 → KR s a → (∀ x, ¬ R.right.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KR s b) :
     ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' → Core.Run (stepOf cR) (inDom D) s r' →
-      ∃ NL NR u0 v0, Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
+      ∃ w0 NL NR u0 v0, W s w0 ∧
+        Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
         Core.Run (stepOf cL) (inDom D) u0 s' ∧ Core.Run (stepOf cR) (inDom D) v0 r' ∧
-        R.left.Inv (M := Lowered.mach) Lowered.isa (wOf s) NL 0 u0 ∧
-        R.right.Inv (M := Lowered.mach) Lowered.isa (wOf s) NR 0 v0 ∧
-        (∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0 := by
+        R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+        R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
+        (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0 := by
   intro s hq s' r' runL runR
-  obtain ⟨u, su, ru, hsu, kLu, fru⟩ := hsL s hq s' runL
+  obtain ⟨w0, u, v, hw, su, ru, hsu, kLu, fru, sv, rv, hsv, kRv, frv⟩ := hs s hq s' r' runL runR
   obtain ⟨nL, rL⟩ := ru.toN
   obtain ⟨u0, mL, NL, -, rL', suL, frL, wzL, -, hiL⟩ :=
-    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL (wOf s) hsu rL
-  obtain ⟨v, sv, rv, hsv, kRv, frv⟩ := hsR s hq r' runR
+    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL w0 hsu rL
   obtain ⟨nR, rR⟩ := rv.toN
   obtain ⟨v0, mR, NR, -, rR', svR, frR, wzR, -, hiR⟩ :=
-    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR (wOf s) hsv rR
-  refine ⟨NL, NR, u0, v0, su.trans suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR', hiL, hiR,
-    fun x hx => ?_, hKL s u u0 kLu wzL, hKR s v v0 kRv wzR⟩
+    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR w0 hsv rR
+  refine ⟨w0, NL, NR, u0, v0, hw, su.trans suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR',
+    hiL, hiR, fun x hx => ?_, hKL s w0 u u0 hw kLu wzL, hKR s w0 v v0 hw kRv wzR⟩
   show Lowered.mach.mem u0 x = Lowered.mach.mem v0 x
   rw [frL x hx, frR x hx]
   exact (fru x hx).trans (frv x hx).symm
@@ -147,24 +145,25 @@ theorem seg_to_pre {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P0
     valuation the start state's registers. -/
 theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
     (hN : NestSem R cL cR D)
-    (Q : State → Prop) (wOf : State → Nat → Word) (KL KR : State → State → Prop)
+    (Q : State → Prop) (W : State → (Nat → Word) → Prop) (KL KR : State → State → Prop)
     (Obs : State → State → State → Prop)
     (hexR : ∀ s, Q s → Core.Exec (stepOf cR) (inDom D) (fun _ => True) s)
     (hheads : ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' →
       Core.Run (stepOf cR) (inDom D) s r' →
-      ∃ NL NR u0 v0, Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
+      ∃ w0 NL NR u0 v0, W s w0 ∧
+        Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
         Core.Run (stepOf cL) (inDom D) u0 s' ∧ Core.Run (stepOf cR) (inDom D) v0 r' ∧
-        R.left.Inv (M := Lowered.mach) Lowered.isa (wOf s) NL 0 u0 ∧
-        R.right.Inv (M := Lowered.mach) Lowered.isa (wOf s) NR 0 v0 ∧
-        (∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0)
-    (hKL : ∀ s a b, KL s a →
-      (∀ x, ¬ InOut R (wOf s) x → ¬ R.left.WZ Lowered.isa (wOf s) x → b.mem x = a.mem x) → KL s b)
-    (hKR : ∀ s a b, KR s a →
-      (∀ x, ¬ InOut R (wOf s) x → ¬ R.right.WZ Lowered.isa (wOf s) x → b.mem x = a.mem x) → KR s b)
-    (hepi : ∀ s uE vE, Q s →
-      R.left.Exit (M := Lowered.mach) Lowered.isa (wOf s) uE →
-      R.right.Exit (M := Lowered.mach) Lowered.isa (wOf s) vE →
-      (∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → uE.mem x = vE.mem x) → KL s uE → KR s vE →
+        R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+        R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
+        (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0)
+    (hKL : ∀ s w0 a b, W s w0 → KL s a →
+      (∀ x, ¬ InOut R w0 x → ¬ R.left.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KL s b)
+    (hKR : ∀ s w0 a b, W s w0 → KR s a →
+      (∀ x, ¬ InOut R w0 x → ¬ R.right.WZ Lowered.isa w0 x → b.mem x = a.mem x) → KR s b)
+    (hepi : ∀ s w0 uE vE, Q s → W s w0 →
+      R.left.Exit (M := Lowered.mach) Lowered.isa w0 uE →
+      R.right.Exit (M := Lowered.mach) Lowered.isa w0 vE →
+      (∀ x, ¬ R.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) → KL s uE → KR s vE →
       Core.Steps (stepOf cL) (inDom D) s uE → Core.Steps (stepOf cR) (inDom D) s vE →
       ∀ l' r', Core.Run (stepOf cL) (inDom D) uE l' → Core.Run (stepOf cR) (inDom D) vE r' →
         Obs s l' r') :
@@ -172,10 +171,11 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
       ∃ r', Core.Run (stepOf cR) (inDom D) s r' ∧ Obs s s' r' := by
   intro s hq s' runL
   obtain ⟨rr, runR, -⟩ := Core.Exec.run (hexR s hq)
-  obtain ⟨NL, NR, u0, v0, su0, sv0, rL, rR, hiL, hiR, h0, k0L, k0R⟩ := hheads s hq s' rr runL runR
+  obtain ⟨w0, NL, NR, u0, v0, hw, su0, sv0, rL, rR, hiL, hiR, h0, k0L, k0R⟩ :=
+    hheads s hq s' rr runL runR
   obtain ⟨uE, vE, suE, svE, ruE, rvE, heL, heR, hm, fL, fR⟩ :=
-    hN (wOf s) NL NR u0 v0 s' rr hiL hiR h0 rL rR
-  exact ⟨rr, runR, hepi s uE vE hq heL heR hm (hKL s u0 uE k0L fL) (hKR s v0 vE k0R fR)
-    (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
+    hN w0 NL NR u0 v0 s' rr hiL hiR h0 rL rR
+  exact ⟨rr, runR, hepi s w0 uE vE hq hw heL heR hm (hKL s w0 u0 uE hw k0L fL)
+    (hKR s w0 v0 vE hw k0R fR) (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
 
 end Person.ConvSummary
