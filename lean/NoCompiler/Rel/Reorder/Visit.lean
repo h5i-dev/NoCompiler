@@ -27,12 +27,13 @@ def Spec.visitOk (outT lenT : Tm) (lim : Nat) : Bool :=
   let rA := S.sT dec S.rank
   let pf := S.C.facts.filter (Tm.pure lim)
   let P2 := factsPath pf ++ factsPath (pf.map (Tm.shift lim)) ++ [(eqT rA (Tm.shift lim rA), false)]
-  decide (32 ≤ lim) && Tm.pure 32 outT && Tm.pure 32 lenT && decide (S.zone < 2 ^ 64) &&
+  decide (32 ≤ lim) && Tm.pure 32 outT && Tm.pure 32 lenT && decide (S.zone + S.zoneHi < 2 ^ 64) &&
     decide (0 < k) && decide (k < 2 ^ 64) && Tm.pure lim rA && cs.all (Tm.pure lim) &&
     (pairs k).all (fun p => (cs[p.1]?.bind fun a => cs[p.2]?.map fun b =>
       decN dec P0 (eqT a b) == some false).getD false) &&
     cs.all (fun c => decN dec P0 (NLemma.ltT (.rop .sub c outT) lenT) == some true) &&
-    cs.all (fun c => S.zone == 0 || decN dec P0 (NLemma.leT (.lit (BitVec.ofNat 64 S.zone))
+    cs.all (fun c => S.zone + S.zoneHi == 0 ||
+      decN dec P0 (NLemma.leT (.lit (BitVec.ofNat 64 (S.zone + S.zoneHi)))
       (.rop .sub c (.rop .sub (.var I.sp) (.lit (BitVec.ofNat 64 S.zone))))) == some true) &&
     decN dec P0 (eqT (.rop .mul (S.sT dec S.N) (.lit (BitVec.ofNat 64 k))) lenT) == some true &&
     (k == 1 || decN dec P0 (NLemma.leT (S.sT dec S.N) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / k)))) == some true) &&
@@ -242,14 +243,16 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
     have hz0 := hnz _ (List.mem_map.2 ⟨a, ha, rfl⟩)
     simp only [Bool.or_eq_true, beq_iff_eq] at hz0
     rcases hz0 with hz0 | hz0
-    · unfold Spec.Z zoneRegion Shared.Region.mem at hz; rw [hz0] at hz; simp at hz
+    · unfold Spec.Z zoneR Shared.Region.mem at hz; rw [hz0] at hz; simp at hz
     have := dT _ hz0
     rw [NLemma.leT_B] at this
-    change decide ((BitVec.ofNat 64 S.zone).toNat ≤ (evalR .sub ((S.sT dec a).W _)
+    change decide ((BitVec.ofNat 64 (S.zone + S.zoneHi)).toNat ≤ (evalR .sub ((S.sT dec a).W _)
       (evalR .sub ((Tm.var I.sp).W _) (BitVec.ofNat 64 S.zone))).toNat) = true at this
     rw [hcv a ha, hsp] at this
-    simp only [evalR, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hz64] at this
-    unfold Spec.Z zoneRegion Shared.Region.mem at hz
+    have hz64' : S.zone < 2 ^ 64 := by omega
+    simp only [evalR, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hz64,
+      Nat.mod_eq_of_lt hz64'] at this
+    unfold Spec.Z zoneR Shared.Region.mem at hz
     simp only at hz
     omega
   · -- the count, from the first visit
@@ -290,7 +293,8 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     {SL SR : Spec} {outT lenT : Tm} {lim : Nat}
     (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
     (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
-    (hzone : SR.zone = SL.zone) (w0 : Nat → Word) {NL NR : Nat} (hNL : 0 < NL) (hNR : 0 < NR)
+    (hzone : SR.zone = SL.zone) (hzh : SR.zoneHi = SL.zoneHi) (w0 : Nat → Word) {NL NR : Nat}
+    (hNL : 0 < NL) (hNR : 0 < NR)
     {u0 v0 sfL sfR : M.S} {nL nR : Nat}
     (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
     (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
@@ -306,7 +310,7 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x := by
   have hL := spec_ok hI hdec hckL hvL w0 NL hiL
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
-  have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone]
+  have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone, hzh]
   rw [hZ] at hR
   exact reorder_sound (SL.toSide M I dec cL DL w0 NL) (SR.toSide M I dec cR DR w0 NR) hL hR hNL hNR
     hiL hiR runL runR h0

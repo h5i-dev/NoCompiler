@@ -34,7 +34,7 @@ variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool
 def ReorderCert.checkWith (R : ReorderCert) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) : Bool :=
   R.left.check I dec cL DL && R.left.visitOk I dec R.out R.len R.lim &&
     R.right.check I dec cR DR && R.right.visitOk I dec R.out R.len R.lim &&
-    R.right.zone == R.left.zone &&
+    R.right.zone == R.left.zone && R.right.zoneHi == R.left.zoneHi &&
     Spec.declsOk I dec R.left R.declL cL DL && Spec.declsOk I dec R.right R.declR cR DR &&
     pairCheck I dec R.left R.right (R.left.ends I dec cL DL) (R.right.ends I dec cR DR) R.out R.len
       R.links
@@ -62,7 +62,7 @@ def ReorderCert.LinksOk {Img DomT : Type} (I : Isa Img DomT) (R : ReorderCert) :
   ∀ ρa ρb : Env, ρb.u = ρa.u → (∀ i, i < 32 → ρb.w i = ρa.w i) →
     (factsPath R.left.C.facts).Holds ρa → (factsPath R.right.C.facts).Holds ρb →
     (∀ y, ¬ (y - R.out.W ρa).toNat < (R.len.W ρa).toNat →
-      ¬ (zoneRegion (ρa.w I.sp) R.left.zone).mem y → ρa.m R.left.C.mem y = ρb.m R.right.C.mem y) →
+      ¬ (zoneR (ρa.w I.sp) R.left.zone R.left.zoneHi).mem y → ρa.m R.left.C.mem y = ρb.m R.right.C.mem y) →
     (∀ d ∈ R.declL, d.Fact ρa) → (∀ d ∈ R.declR, d.Fact ρb) →
     ∀ l ∈ R.links, l.B (joint ρa ρb) = true
 
@@ -92,9 +92,9 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
       ∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x := by
   unfold ReorderCert.check ReorderCert.checkWith at hck
   simp only [Bool.and_eq_true, beq_iff_eq] at hck
-  obtain ⟨⟨⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hdL⟩, hdR⟩, hp⟩ := hck
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hzh⟩, hdL⟩, hdR⟩, hp⟩ := hck
   have hd := decLem_sound (ls := R.hints) hdec
-  refine reorder_full hI hd hcL hvL hcR hvR hz hp ?_ w0 hNL hNR hiL hiR runL runR h0
+  refine reorder_full hI hd hcL hvL hcR hvR hz hzh hp ?_ w0 hNL hNR hiL hiR runL runR h0
   intro ρa ρb eL heL eR heR hu hw hFa hFb hPL hPR hJL hJR hm l hl
   exact hlk ρa ρb hu hw hFa hFb hm (declsOk_facts hd hdL heL hPL hJL)
     (declsOk_facts hd hdR heR hPR hJR) l hl

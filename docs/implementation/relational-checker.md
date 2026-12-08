@@ -136,6 +136,12 @@ hold. It is a statement about the declared terms only (no code), proved by hand 
 links, `linksOk_nil`). Example: `lean/RelTests/ReorderLink.lean` (both sides add the same inner
 sum; `rk_links` proves the link; rejected without it or with a wrong declaration).
 
+The zone may also cover `[sp, sp + N)` (`zone-hi N`, `Spec.zoneHi`, region `zoneR`): frame slots
+that the units write above `sp`. Both sides must declare the same zone. Cells must lie outside
+it; right loads are redirected to the left start memory only outside it. Example:
+`lean/RelTests/ReorderZoneHi.lean` (a unit stores its counter to `8(sp)`; rejected without
+`zone-hi`).
+
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
 `Rel/Reorder/Sum.lean`, `SumSpec`):
 

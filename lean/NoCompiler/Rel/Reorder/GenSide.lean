@@ -117,6 +117,8 @@ structure Spec where
   N : AExp
   cells : List AExp
   zone : Nat
+  /-- The zone's part from `sp` up (frame slots the units write; `zoneR`). -/
+  zoneHi : Nat := 0
   fuel : Nat
   /-- Inner counter loops the unit's exploration passes by their summaries
       (Rel/Reorder/Jump.lean), at most `jdepth` of them along a path. -/
@@ -199,7 +201,7 @@ def Spec.runs (c : Img) (D : DomT) : Option (List (Rel.Side × Path × List JRec
 /-- One path end of the unit's exploration. -/
 def Spec.endOk (o : Rel.Side × Path) : Bool :=
   let σh := S.start
-  unitWrites I dec S.zone (S.cells.map (S.sT dec)) (Rel.base σh.mem) [o] &&
+  unitWrites I dec S.zone S.zoneHi (S.cells.map (S.sT dec)) (Rel.base σh.mem) [o] &&
     match o.1.pc with
     | some p =>
       if p == S.h then
@@ -226,7 +228,7 @@ def Spec.check (c : Img) (D : DomT) : Bool :=
   S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
     S.C.slotsR == S.C.slotsL && S.C.memRight == none && !S.C.baseC && !S.C.baseR &&
     S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
-    (stores S.start.mem).all (fun p => Gen.inZone I S.zone p.1 p.2) &&
+    (stores S.start.mem).all (fun p => inZoneH I S.zone S.zoneHi p.1 p.2) &&
     match S.runs I dec c D with
     | some outs => outs.all fun e => S.endOk I dec (e.1, e.2.1)
     | none => false
@@ -249,7 +251,7 @@ def Spec.Exit (S : Spec) (u : M.S) : Prop := M.pc u = S.exit ∧ M.live u
 def Spec.addrs (S : Spec) (u : M.S) : List Word := S.cells.map (·.eval (M.reg u) (M.mem u) fun _ => 0)
 
 def Spec.Z (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (x : Word) : Prop :=
-  (zoneRegion (w0 I.sp) S.zone).mem x
+  (zoneR (w0 I.sp) S.zone S.zoneHi).mem x
 
 /-- What a segment from `u` to `u'` is, symbolically: a valuation that represents the head's
     cut at `u`, under which an explored end's path holds, the end represents `u'`, and its jumps'
@@ -445,8 +447,8 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     rw [unitWrites_sound I hdec hwr (List.mem_singleton_self (e.1, e.2.1)) hpo x
       (by rw [hsp]; exact hz) (fun ct hct e' => ?_)]
     · refine (M_of_not_stores ρx x _ fun p hp => Nat.le_of_not_lt fun hlt => hz ?_).symm
-      show (zoneRegion (w0 I.sp) S.zone).mem x
-      rw [← hsp]; exact Gen.inZone_sound I ρx (hzst p hp) hlt
+      show (zoneR (w0 I.sp) S.zone S.zoneHi).mem x
+      rw [← hsp]; exact inZoneH_sound I ρx (hzst p hp) hlt
     · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hct
       apply hx
       rw [sT_W hdec hfactsx, regs_of_rep hrepx _ a (hcells a ha), cell_cv a (hcells a ha)] at e'

@@ -62,7 +62,7 @@ theorem rk_links : RK.LinksOk I := by
   have f5 := fa (.br .bltu (.var 10) (.lit 0x1000000000000000#64)) (by simp [RK])
   simp only [Tm.B, Tm.eval, V.B, V.W, evalBr, evalR, Bool.not_eq_true'] at f1 f2 f3 f4 f5
   have hm' : ∀ y, ¬ (y - ρa.w 10).toNat < (ρa.w 12).toNat → ρa.m 1 y = ρb.m 1 y := fun y h =>
-    hm y h (by simp [RK, zoneRegion, Shared.Region.mem])
+    hm y h (by simp [RK, zoneR, Shared.Region.mem])
   have key : ρa.w 1048576 = ρb.w 1048576 := by
     unfold SumDecl.Fact at da db
     rw [show fb dK.idx = 1048576 from rfl] at da db
