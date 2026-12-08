@@ -75,10 +75,10 @@ def instFind (j : Nat) (a : Tm) : Option Tm :=
   (xs.find? fun x => x.j == j && isWT x.val && dec P (eqT a x.addr) == some true &&
     dec P (NLemma.ltT (.var cv) x.bound) == some true).map (·.val)
 
-/-- The head memory a load of the fresh memory `j` at `a` reads, if it misses that jump's
-    buffer. -/
-def redirMem (j : Nat) (a : Tm) : Option Tm :=
-  rs.findSome? fun r => if j == fb r.2.1 && r.1.missOk dec r.2.2 P a 8 then some r.2.2.mem else none
+/-- The head memory a `w`-byte load of the fresh memory `j` at `a` reads, if it misses that
+    jump's buffer. -/
+def redirMem (j w : Nat) (a : Tm) : Option Tm :=
+  rs.findSome? fun r => if j == fb r.2.1 && r.1.missOk dec r.2.2 P a w then some r.2.2.mem else none
 
 /-- **The rewrite**: 64-bit loads an instance gives, and loads of map jumps' fresh memories
     outside their buffers from their head memories. -/
@@ -88,7 +88,7 @@ def redir : Tm → Tm
     match op, instFind dec P cv xs j a' with
     | .ld, some v => v
     | _, _ =>
-      match redirMem dec P rs j a' with
+      match redirMem dec P rs j op.width a' with
       | some m => .ld op m a'
       | none => .ld op (.mvar j) a'
   | .ld op m a => .ld op (redir m) (redir a)
@@ -208,7 +208,7 @@ theorem redir_eval (hdec : DecSound dec) {P : Path} {ρ : Env} (hP : P.Holds ρ)
           obtain ⟨-, hCm⟩ := r.1.stable_parts hst ρ
           simp only [Tm.eval, Tm.eval_W, Tm.eval_M]
           rw [ha']
-          refine congrArg _ (loadVal_congr _ _ fun i hi => ?_)
+          refine congrArg _ (NoCompiler.Rel.loadVal_congr _ (readLE_congr _ _ fun i hi => ?_))
           have hout := r.1.missOk_out hdec hst hP hB hmiss i hi
           rw [ha'] at hout
           show r.2.2.mem.M ρ _ = (Tm.mvar j).M ρ _
