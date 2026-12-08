@@ -1,13 +1,13 @@
 import Person.ConvReorder
 import NoCompiler.Rel.Reorder.Value
 
-/-! The decision for the level checks' obligations: `decFast` first, `Person.ConvReorder.dec`
-    (with its hard-query filter) only where it is undecided. -/
+/-! The decision for the level checks (compiled: `NoCompiler.Rel.Reorder.ConvDec.decV`):
+    `decFast` first, `Person.ConvReorder.dec` only where it is undecided. -/
 namespace Person.LevelDec
 open NoCompiler NoCompiler.Rel
 
-def decV := decTwo Person.ConvReorder.dec
+abbrev decV := NoCompiler.Rel.Reorder.ConvDec.decV
 
-theorem decV_sound : DecSound decV := decTwo_sound Person.ConvReorder.dec_sound
+theorem decV_sound : DecSound decV := NoCompiler.Rel.Reorder.ConvDec.decV_sound
 
 end Person.LevelDec
