@@ -70,6 +70,30 @@ theorem stM_cov {ρ : Env} (m m' : Mem) {x : Word} :
       · exact writeLE_pt (stM_cov m m' ss ⟨s', hm, hl⟩) _ _ _
 
 /-- Storing the slots again changes nothing. -/
+theorem stM_append (ρ : Env) (a b : List (Tm × Nat × Tm)) (m : Mem) :
+    stM ρ (a ++ b) m = stM ρ a (stM ρ b m) := by
+  unfold stM; rw [List.foldr_append]
+
+/-- Stores each of which writes what the memory holds change nothing. -/
+theorem stM_same {ρ : Env} {m : Mem} :
+    ∀ ss : List (Tm × Nat × Tm), (∀ s ∈ ss, writeLE m (s.1.W ρ) (s.2.2.W ρ).toNat s.2.1 = m) →
+      stM ρ ss m = m
+  | [], _ => rfl
+  | s :: ss, h => by
+    show writeLE (stM ρ ss m) _ _ _ = _
+    rw [stM_same ss fun s' hs => h s' (List.mem_cons_of_mem _ hs)]
+    exact h s (List.mem_cons_self ..)
+
+/-- Slots with the same addresses, widths and values under two valuations store the same. -/
+theorem stM_map {ρ ρ' : Env} {f : Tm × Nat × Tm → Tm × Nat × Tm} {m : Mem} :
+    ∀ ss : List (Tm × Nat × Tm), (∀ s ∈ ss, (f s).1.W ρ' = s.1.W ρ ∧ (f s).2.1 = s.2.1 ∧
+      (f s).2.2.W ρ' = s.2.2.W ρ) → stM ρ' (ss.map f) m = stM ρ ss m
+  | [], _ => rfl
+  | s :: ss, h => by
+    show writeLE (stM ρ' (ss.map f) m) _ _ _ = writeLE (stM ρ ss m) _ _ _
+    obtain ⟨h1, h2, h3⟩ := h s (List.mem_cons_self ..)
+    rw [stM_map ss fun s' hs => h s' (List.mem_cons_of_mem _ hs), h1, h2, h3]
+
 theorem stM_idem (ρ : Env) (ss : List (Tm × Nat × Tm)) (m : Mem) :
     stM ρ ss (stM ρ ss m) = stM ρ ss m := by
   funext x
@@ -83,17 +107,18 @@ def zW (lo : Tm) (zv : Nat) : Nat → List (Tm × Nat × Tm)
   | n + 1 => (.rop .add lo (.lit (BitVec.ofNat 64 (8 * n))), 8, .var (zv + n)) :: zW lo zv n
 
 /-- The zone's words holding `tm`'s rebuild `tm` in the zone. -/
-theorem zW_stM {lo : Tm} {zv : Nat} {ρ : Env} {tm : Mem}
-    (hw : ∀ i, ρ.w (zv + i) = BitVec.ofNat 64 (readLE tm (lo.W ρ + BitVec.ofNat 64 (8 * i)) 8)) :
-    ∀ n, 8 * n < 2 ^ 64 → ∀ (m : Mem) (x : Word), stM ρ (zW lo zv n) m x =
+theorem zW_stM {lo : Tm} {zv n0 : Nat} {ρ : Env} {tm : Mem}
+    (hw : ∀ i, i < n0 →
+      ρ.w (zv + i) = BitVec.ofNat 64 (readLE tm (lo.W ρ + BitVec.ofNat 64 (8 * i)) 8)) :
+    ∀ n, n ≤ n0 → 8 * n < 2 ^ 64 → ∀ (m : Mem) (x : Word), stM ρ (zW lo zv n) m x =
       if (x - lo.W ρ).toNat < 8 * n then tm x else m x
-  | 0, _, m, x => by simp [zW, stM]
-  | n + 1, hn, m, x => by
-    have ih := zW_stM hw n (by omega) m x
+  | 0, _, _, m, x => by simp [zW, stM]
+  | n + 1, hn0, hn, m, x => by
+    have ih := zW_stM hw n (by omega) (by omega) m x
     have ha : (Tm.rop .add lo (.lit (BitVec.ofNat 64 (8 * n)))).W ρ =
         lo.W ρ + BitVec.ofNat 64 (8 * n) := rfl
     have hv : ((Tm.var (zv + n)).W ρ).toNat = readLE tm (lo.W ρ + BitVec.ofNat 64 (8 * n)) 8 := by
-      rw [Tm.W_var, hw, BitVec.toNat_ofNat]
+      rw [Tm.W_var, hw n (by omega), BitVec.toNat_ofNat]
       exact Nat.mod_eq_of_lt (readLE_lt _ _ 8)
     show writeLE (stM ρ (zW lo zv n) m) _ _ 8 x = _
     rw [ha, hv]
