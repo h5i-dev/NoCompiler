@@ -42,6 +42,11 @@ def fold (S : STy) (i : Instr) : Option STy :=
 def lessFact (x : Var) (a b : IExpr) : Constr :=
   .or (.and (.eq (.var x) (.lit 1)) (.lt a b)) (.and (.eq (.var x) (.lit 0)) (.le b a))
 
+/-- `lessFact` with the bit's bounds linearly (`0 ≤ x ≤ 1`): a later test of the bit (an
+    `or` of in-range tests) needs no case split. -/
+def lessFacts (x : Var) (a b : IExpr) : List Constr :=
+  [lessFact x a b, .le (.lit 0) (.var x), .le (.var x) (.lit 1)]
+
 /-- `x` is the larger (`isMax`) or the smaller of `a` and `b`, and one of them. -/
 def minMaxFact (isMax : Bool) (x : Var) (a b : IExpr) : Constr :=
   let le (p q : IExpr) : Constr := .le p q
@@ -157,6 +162,11 @@ def isBitE (S : STy) (e : IExpr) : Bool :=
   (match e.asVar with
    | some x => S.facts.any (pinsBit x)
    | none => false) || S.ent (isBit e)
+
+/-- `x = a or b` on 0/1 operands, linearly (`a ≤ x`, `b ≤ x`, `x ≤ a + b`): a zero result
+    gives zero operands without a case split on the table. -/
+def orLin (x : Var) (a b : IExpr) : List Constr :=
+  [.le a (.var x), .le b (.var x), .le (.var x) (a.add b)]
 
 /-- The table of a bitwise operation on 0/1 operands `a`, `b`, result `x`. -/
 def bitTable (g : Nat → Nat → Nat) (x : Var) (a b : IExpr) : Constr :=

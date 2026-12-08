@@ -776,8 +776,8 @@ def entCorner (S : STy) (ψ : Constr) : Bool :=
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
     product rules (`byProd`), with products of `≤` facts (`entRlt`), or with corners of products
     (`entCorner`). -/
-def entNS (S : STy) (ψ : Constr) : Bool :=
-  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
+def entNS (S : STy) (ψ : Constr) (corner : Bool := true) : Bool :=
+  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || (corner && S.entCorner ψ)
 
 /-- `entNS`, then the case split (`splitQ`) only after the rest fails. Speculative tests of a
     rule (a failure only weakens the result) use `entNS`. -/
@@ -1004,6 +1004,9 @@ structure Fn where
   /-- The order τ of the points (word indices) from the export; not used by
       the checker yet. -/
   tau : List Nat := []
+  /-- Instantiations per edge `(source or none for the entry, target, θ)`, e.g. the record's
+      (untrusted: `edgeOk` checks whatever θ it gets); else `STy.instantiate` finds one. -/
+  hints : List (Option Nat × Nat × List (Var × IExpr)) := []
   /-- Bit counts `k` for which an `xor` result also gets `2^k ∣ x ⇔ 2^k ∣ a − b` (the
       xor-then-mask idiom). A hint from the record; sound for any list (U). -/
   xorBits : List Nat := []
@@ -1120,7 +1123,9 @@ def edgeCore (k : Option Nat) (S : STy) (k' : Nat) : Bool :=
          | none => true) || !K.meas.vars.contains x
     let nv := (if back then ((f.loopAt k').map (·.vars)).getD [] else []) ++
       (S'.vars.filter (fun x => !sv.contains x)).eraseDups ++ (changed.filter bindable).eraseDups
-    f.edgeOk k S S' k' (S.instantiate S' nv)
+    f.edgeOk k S S' k' (match f.hints.find? (fun h => h.1 == k && h.2.1 == k') with
+      | some h => h.2.2
+      | none => S.instantiate S' nv)
 
 /-- An edge: by the target's type, or one no run takes (contradictory facts, e.g. a branch
     direction the record found infeasible into a point other edges reach). -/
@@ -1154,7 +1159,7 @@ def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
 /-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
     32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) false then S.setReg rd (some e)
   else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 

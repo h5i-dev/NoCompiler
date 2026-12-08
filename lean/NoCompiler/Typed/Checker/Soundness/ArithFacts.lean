@@ -18,6 +18,17 @@ theorem lessFact_holds {ι : Val} {x : Var} {a b : IExpr} {p : Prop} [Decidable 
   · simp only [h, ite_true]; left; exact ⟨trivial, by have := hp.1 h; omega⟩
   · simp only [h, ite_false]; right; exact ⟨trivial, by have := mt hp.2 h; omega⟩
 
+theorem lessFacts_holds {ι : Val} {x : Var} {a b : IExpr} {p : Prop} [Decidable p]
+    (hx : ι x = if p then 1 else 0) (hp : p ↔ a.eval ι < b.eval ι) :
+    ∀ c ∈ Fn.lessFacts x a b, c.holds ι := by
+  intro c hc
+  simp only [Fn.lessFacts, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl | rfl
+  · exact lessFact_holds hx hp
+  all_goals
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, IExpr.eval_lit, hx]
+    split <;> omega
+
 theorem minMaxFact_holds {ι : Val} {isMax : Bool} {x : Var} {a b : IExpr} {v : Int}
     (hx : ι x = v) (hor : v = a.eval ι ∨ v = b.eval ι)
     (hord : if isMax then a.eval ι ≤ v ∧ b.eval ι ≤ v else v ≤ a.eval ι ∧ v ≤ b.eval ι) :

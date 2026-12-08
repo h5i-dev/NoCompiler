@@ -998,10 +998,6 @@ pub fn to_lean_text(
         }
         let mut defs = String::new();
         let refs = crate::certificate::point_table(&mut defs, &n, "STy", types, |_, term| term);
-        o.insert_str(fn_start, &defs);
-        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
-        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
-        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
         // θ per edge into an annotated point: (source word or none for the entry, target
         // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/checker.md)
         let th: Vec<String> = ex
@@ -1020,11 +1016,16 @@ pub fn to_lean_text(
                 format!("({src}, {}, [{}])", wi[*t], b.join(", "))
             })
             .collect();
-        let _ = writeln!(
-            o,
-            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n",
+        // before the record, which uses it (`hints`: Lean's instantiation tries it first)
+        defs.push_str(&format!(
+            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n\n",
             th.join(",\n  ")
-        );
+        ));
+        o.insert_str(fn_start, &defs);
+        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
+        let _ = writeln!(o, "  hints := theta_{n}");
+        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
+        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
     }
     // theorem D (T's ask 8): the exported functions, each after the ones it calls (S5); none
     // when nothing was checked (an empty program is trivially well-typed and says nothing)

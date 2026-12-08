@@ -788,7 +788,7 @@ theorem entCorner_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entCorner ψ =
   · exact hh' p (by simp only [hyps, List.mem_append]; exact .inl hp)
   · exact hh' p (by simp only [hyps, List.mem_append]; exact .inr hp)
 
-theorem entNS_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entNS ψ = true)
+theorem entNS_sound {ι : Val} {S : STy} {ψ : Constr} {c : Bool} (h : S.entNS ψ c = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entNS at h
   simp only [Bool.or_eq_true] at h
@@ -797,7 +797,7 @@ theorem entNS_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entNS ψ = true)
   · exact entC_sound h hh'
   · exact byProd_sound h hh'
   · exact entRlt_sound h hh'
-  · exact entCorner_sound h hh'
+  · exact entCorner_sound (Bool.and_eq_true _ _ ▸ h).2 hh'
 
 theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by

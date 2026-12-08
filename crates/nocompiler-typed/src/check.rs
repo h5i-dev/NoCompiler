@@ -643,6 +643,15 @@ impl<'a> FnCheck<'a> {
 
     /// Ψ ⊢ goal: a product goal by the product rules (Lean `byProd`); otherwise the decision
     /// procedure, then with the products of `≤` facts added (Lean `entRlt`).
+    /// `prove` without the corners at query time (Lean `entNS … false`).
+    fn prove_rlt(&mut self, st: &State, goal: &Formula, why: &str) -> bool {
+        if self.prove_with(st, goal, why, Vec::new()) {
+            return true;
+        }
+        let rlt = self.rlt_facts(st, goal);
+        !rlt.is_empty() && self.prove_with(st, goal, why, rlt)
+    }
+
     fn prove(&mut self, st: &State, goal: &Formula, why: &str) -> bool {
         if let Formula::Mul(z, x, y) = goal {
             return self.by_prod(st, z, x, y, why);
@@ -2230,7 +2239,7 @@ impl<'a> FnCheck<'a> {
         self.add_sym_corners(st, &p, cs)?;
         // the product in the signed 32-bit range: the result is the product
         if let Some([lo, hi]) = Formula::bounds(&p, -(1 << 31), 1 << 31)
-            && self.prove(st, &Formula::and(vec![lo, hi]), "mulw product in i32")
+            && self.prove_rlt(st, &Formula::and(vec![lo, hi]), "mulw product in i32")
         {
             self.add_fact(st, Formula::eq(&w, &p).unwrap());
         }
@@ -2245,7 +2254,7 @@ impl<'a> FnCheck<'a> {
         // Already a signed 32-bit value: sign extension keeps it.
         let lo = Formula::le(&Lin::konst(-(1 << 31)), e).ok_or_else(|| ovf(self.line))?;
         let hi = Formula::lt(e, &Lin::konst(1 << 31)).ok_or_else(|| ovf(self.line))?;
-        if self.prove(st, &Formula::and(vec![lo, hi]), "32-bit range") {
+        if self.prove_rlt(st, &Formula::and(vec![lo, hi]), "32-bit range") {
             return Ok(e.clone());
         }
         let x = Lin::var(self.fresh("w"));
@@ -2277,6 +2286,9 @@ impl<'a> FnCheck<'a> {
         let lt = Formula::lt(a, b).ok_or_else(|| ovf(self.line))?;
         let ge = Formula::le(b, a).ok_or_else(|| ovf(self.line))?;
         self.add_fact(st, crate::transfer::cases((one, lt), (zero, ge)));
+        // the bounds linearly too (Lean `Fn.sltLin`): a later test of the bit needs no case split
+        self.add_fact(st, Formula::Ge(x.clone()));
+        self.add_fact(st, Formula::le(&x, &Lin::konst(1)).unwrap());
         Ok(x)
     }
 
@@ -2761,6 +2773,16 @@ impl<'a> FnCheck<'a> {
             if cu == 0 {
                 return Ok(x);
             }
+            // a 0/1 value flipped: 1 − x, linearly (Lean `arith2I` xori 1)
+            if op == BitOp::Xor && cu == 1 {
+                let bit = Formula::and(vec![
+                    Formula::Ge(x.clone()),
+                    Formula::le(&x, &Lin::konst(1)).ok_or_else(ovf_)?,
+                ]);
+                if self.prove(st, &bit, "0/1 operand") {
+                    return Ok(Lin::konst(1).sub(&x).ok_or_else(ovf_)?);
+                }
+            }
             // or with −2^k (all bits from k up): the low k bits of x, minus 2^k
             let neg = TWO64 - cu;
             if op == BitOp::Or && neg.count_ones() == 1 && neg < TWO64 / 2 && neg > 1 {
@@ -2816,6 +2838,13 @@ impl<'a> FnCheck<'a> {
                     cases.push(Formula::and(vec![eqc(a, p), eqc(b, q), eqc(&x, r)]));
                 }
                 self.add_fact(st, Formula::or(cases));
+                if op == BitOp::Or {
+                    // linearly too (Lean `Fn.orLin`): a zero `or` gives zero bits without a split
+                    let s = a.add(b).ok_or_else(ovf_)?;
+                    for f in [Formula::le(a, &x), Formula::le(b, &x), Formula::le(&x, &s)] {
+                        self.add_fact(st, f.ok_or_else(ovf_)?);
+                    }
+                }
                 return Ok(x);
             }
         }

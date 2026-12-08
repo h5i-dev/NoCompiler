@@ -36,11 +36,11 @@ theorem Fn.arith2Cmp_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
           (hag vs).1 (by simp [vs, setFrom_x1])
         have u2 := Fn.urep_spec (x := f.freshAt S + 2) hI (STy.reg_hasInt hI.regs h2) (STy.reg_maxVar' h2)
           (hag vs).1 (by simp [vs, setFrom_x2])
-        simp only [List.mem_append, List.mem_singleton] at hp
-        rcases hp with (hp | hp) | rfl
+        simp only [List.mem_append] at hp
+        rcases hp with (hp | hp) | hp
         · exact u1.2 p hp
         · exact u2.2 p hp
-        · refine lessFact_holds (p := (s.reg a).toNat < (s.reg b).toNat) ?_ ?_
+        · refine lessFacts_holds (p := (s.reg a).toNat < (s.reg b).toNat) ?_ ?_ p hp
           · simp only [vs, setFrom_x, evalR, bool64_toNat, BitVec.ult, decide_eq_true_eq]
           · simp [u1.1, u2.1]
     case slt =>
@@ -61,11 +61,11 @@ theorem Fn.arith2Cmp_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
           (hag vs).1 (by simp [vs, setFrom_x1])
         have u2 := Fn.srep_spec (x := f.freshAt S + 2) hI (STy.reg_hasInt hI.regs h2) (STy.reg_maxVar' h2)
           (hag vs).1 (by simp [vs, setFrom_x2])
-        simp only [List.mem_append, List.mem_singleton] at hp
-        rcases hp with (hp | hp) | rfl
+        simp only [List.mem_append] at hp
+        rcases hp with (hp | hp) | hp
         · exact u1.2 p hp
         · exact u2.2 p hp
-        · refine lessFact_holds (p := (s.reg a).toInt < (s.reg b).toInt) ?_ ?_
+        · refine lessFacts_holds (p := (s.reg a).toInt < (s.reg b).toInt) ?_ ?_ p hp
           · simp only [vs, setFrom_x, evalR, bool64_toNat, BitVec.slt, decide_eq_true_eq]
           · simp [u1.1, u2.1]
     case max =>

@@ -19,6 +19,10 @@ def arith2I (S : STy) (i : Instr) : Option STy :=
   match i with
   | .iop .xori rd rs imm =>
     if imm.toInt = -1 then (S.reg rs).map fun e => S.setReg rd (some ((IExpr.lit (-1)).sub e))
+    -- a 0/1 value flipped: `1 − e`, linearly (no table)
+    else if imm.toInt = 1 then (S.reg rs).bind fun e =>
+      if isBitE S e then some (S.setReg rd (some ((IExpr.lit 1).sub e)))
+      else disjConst S rd e (imm.signExtend 64).toNat
     else (S.reg rs).bind fun e => disjConst S rd e (imm.signExtend 64).toNat
   | .iop .ori rd rs imm =>
     (S.reg rs).bind fun e => disjConst S rd e (imm.signExtend 64).toNat
@@ -43,11 +47,11 @@ def arith2I (S : STy) (i : Instr) : Option STy :=
   | .iop .sltiu rd rs imm =>
     (S.reg rs).map fun e =>
       (S.setReg rd (some (.var x))).addFacts
-        ((Fn.urep S (x + 1) e).2 ++ [lessFact x (Fn.urep S (x + 1) e).1 (.lit (imm.signExtend 64).toNat)])
+        ((Fn.urep S (x + 1) e).2 ++ lessFacts x (Fn.urep S (x + 1) e).1 (.lit (imm.signExtend 64).toNat))
   | .iop .slti rd rs imm =>
     (S.reg rs).map fun e =>
       (S.setReg rd (some (.var x))).addFacts
-        ((Fn.srep S (x + 1) e).2 ++ [lessFact x (Fn.srep S (x + 1) e).1 (.lit imm.toInt)])
+        ((Fn.srep S (x + 1) e).2 ++ lessFacts x (Fn.srep S (x + 1) e).1 (.lit imm.toInt))
   | _ => none
 
 /-- Comparisons and min/max of two registers. -/
@@ -59,14 +63,14 @@ def arith2Cmp (S : STy) (i : Instr) : Option STy :=
     | some e1, some e2 =>
       some ((S.setReg rd (some (.var x))).addFacts
         ((Fn.urep S (x + 1) e1).2 ++ (Fn.urep S (x + 2) e2).2 ++
-          [lessFact x (Fn.urep S (x + 1) e1).1 (Fn.urep S (x + 2) e2).1]))
+          lessFacts x (Fn.urep S (x + 1) e1).1 (Fn.urep S (x + 2) e2).1))
     | _, _ => none
   | .rop .slt rd a b =>
     match S.reg a, S.reg b with
     | some e1, some e2 =>
       some ((S.setReg rd (some (.var x))).addFacts
         ((Fn.srep S (x + 1) e1).2 ++ (Fn.srep S (x + 2) e2).2 ++
-          [lessFact x (Fn.srep S (x + 1) e1).1 (Fn.srep S (x + 2) e2).1]))
+          lessFacts x (Fn.srep S (x + 1) e1).1 (Fn.srep S (x + 2) e2).1))
     | _, _ => none
   | .rop .max rd a b | .rop .min rd a b | .rop .maxu rd a b | .rop .minu rd a b =>
     let uns := match i with | .rop .maxu .. | .rop .minu .. => true | _ => false
@@ -149,7 +153,7 @@ def arith2Div (S : STy) (i : Instr) : Option STy :=
     match S.reg a, S.reg b with
     | some e1, some e2 =>
       if isBitE S e1 && isBitE S e2 then
-        some ((S.setReg rd (some (.var x))).addFacts [bitTable (· ||| ·) x e1 e2])
+        some ((S.setReg rd (some (.var x))).addFacts (bitTable (· ||| ·) x e1 e2 :: orLin x e1 e2))
       -- operands with disjoint bits, `2^k ∣ a` and `0 ≤ b < 2^k`: the or is the sum
       else if (f.orAddBits.filter (· ≤ 64)).any (fun k =>
           S.ent (disjLow k e1 e2) || S.ent (disjLow k e2 e1)) then
@@ -257,14 +261,16 @@ def exprBound (S : STy) (lower : Bool) (e : IExpr) : Option Int :=
 def symCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
   S.prodHyps.flatMap fun p => [(e1, e2), (e2, e1)].flatMap fun ab =>
     if decide (p.1.maxVar ≤ S.maxVar) && decide (p.2.2.maxVar ≤ S.maxVar) &&
-        S.entC (.le (.lit 0) ab.1) && S.entC (.le (ab.1.add (.lit 1)) p.2.1) &&
-        S.entC (.le (.lit 0) ab.2) && S.entC (.le ab.2 p.2.2) then
+        -- `b`'s conditions first, linear only (they pick the product fact); then `a`'s, which
+        -- may need a case split (an index checked by combined `slt`/`or` tests)
+        S.entC (.le (.lit 0) ab.2) false && S.entC (.le ab.2 p.2.2) false &&
+        S.entC (.le (.lit 0) ab.1) && S.entC (.le (ab.1.add (.lit 1)) p.2.1) then
       [.le (.lit 0) (.var x), .le ((IExpr.var x).add p.2.2) p.1]
     else []
 
 /-- A product fact's `z` for the operands `e1·e2` (either order; equal by normal form or Ψ). -/
 def prodFor (S : STy) (e1 e2 : IExpr) : Option IExpr :=
-  let eq (a b : IExpr) := a.same b || S.entC (.eq a b)
+  let eq (a b : IExpr) := a.same b || S.entC (.eq a b) false
   (S.prodHyps.find? fun p => (eq e1 p.2.1 && eq e2 p.2.2) || (eq e1 p.2.2 && eq e2 p.2.1)).map (·.1)
 
 /-- `divw` of `e1 ∈ [0, 2^31)` by `e2 ∈ [1, 2^31)` in the cases TFLite's group arithmetic
@@ -283,8 +289,8 @@ def divwSmall (S : STy) (rd : Reg) (e1 e2 : IExpr) : Option STy :=
 def mulCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
   match exprBound S true e1, exprBound S false e1, exprBound S true e2, exprBound S false e2 with
   | some l1, some u1, some l2, some u2 =>
-    if S.entC (.le (.lit l1) e1) && S.entC (.le e1 (.lit u1)) && S.entC (.le (.lit l2) e2) &&
-        S.entC (.le e2 (.lit u2)) then
+    if S.entC (.le (.lit l1) e1) false && S.entC (.le e1 (.lit u1)) false && S.entC (.le (.lit l2) e2) false &&
+        S.entC (.le e2 (.lit u2)) false then
       [.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
         .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
         (if e1 = e2 then [.le (.lit 0) (.var x)] else [])
@@ -306,7 +312,7 @@ def mulwBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
       [.dvd (2 ^ 32) ((IExpr.var x).sub (.var (x + 1))), .le (.lit (-2 ^ 31)) (.var (x + 1)),
         .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2] ++ symCorners S x e1 e2)
   -- the product in the signed 32-bit range: the result is the product
-  some (if S1.entNS (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
+  some (if S1.entNS (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) false then
     S1.addFacts [.eq (.var (x + 1)) (.var x)] else S1)
 
 /-- `or` with a constant `cu = 2^64 − 2^k` (all bits from `k` up): the low `k` bits, minus

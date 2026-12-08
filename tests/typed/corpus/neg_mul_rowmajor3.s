@@ -1,5 +1,5 @@
 # Three-level row-major index with x <= W: (y*W + x)*D + c may reach H*W*D.
-#! expect f: reject
+#! expect f: reject mem-bounds
 #: fn f [p, H, W, D, HW, N, y, x, c]
 #:   in a0: int(p), a1: int(y), a2: int(x), a3: int(c), a4: int(W), a5: int(D)
 #:   borrow p |-> bytes[N] rw
