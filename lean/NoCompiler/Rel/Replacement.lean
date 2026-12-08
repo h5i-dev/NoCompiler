@@ -22,6 +22,7 @@ import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead
 import NoCompiler.Rel.Replacement.Mixed.DeadStack
+import NoCompiler.Rel.Replacement.Mixed.DeadStackStart
 import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlaceZone
 import NoCompiler.Rel.Replacement.Mixed.DeadX
