@@ -587,6 +587,47 @@ impl L4Isa for Rv64Isa {
         })
     }
 
+    fn hot_scans(
+        &self,
+        text: &Text,
+        elf_bytes: &[u8],
+        rets: &[u64],
+        callee_rets: &[u64],
+        k0: &BTreeSet<u8>,
+        callees: &[(u64, u64)],
+        lo: u64,
+        k: u64,
+        zone: u64,
+    ) -> Result<super::isa::HotScans, String> {
+        let funcs = deadx::functions(elf_bytes);
+        let mut regions = vec![(lo, lo + k)];
+        regions.extend_from_slice(callees);
+        // results a0, a1; arguments a0..a7
+        let but = |rs: std::ops::RangeInclusive<u8>| -> BTreeSet<u8> {
+            k0.iter().copied().filter(|r| !rs.contains(r)).collect()
+        };
+        let resume_dead = but(10..=17);
+        let mut seeds: Vec<(u64, BTreeSet<u8>)> = rets.iter().map(|&q| (q, k0.clone())).collect();
+        seeds.extend(callee_rets.iter().map(|&q| (q, but(10..=11))));
+        seeds.push((lo + k, resume_dead.clone()));
+        let dead = deadx::dead_map_xs(text, &funcs, &seeds, &regions)
+            .ok_or("the hot patch's dead map gave up (the walk entered a region or met an unmodelled instruction)")?;
+        let w0: deadstack::Window = vec![(-(zone as i64), 0)];
+        let resume_win = deadstack::through(text, lo, lo + k, &w0)
+            .ok_or("the displaced bytes: an instruction the stack walk does not model")?;
+        let mut sseeds: Vec<(u64, deadstack::Window)> =
+            rets.iter().map(|&q| (q, w0.clone())).collect();
+        sseeds.push((lo + k, resume_win.clone()));
+        let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions)
+            .ok_or("the hot patch's stack map gave up")?;
+        Ok(super::isa::HotScans {
+            dead,
+            stack,
+            resume_dead: resume_dead.into_iter().collect(),
+            resume_win,
+        })
+    }
+
     fn stage1_exports(&self, stage1: &str, p: &str) -> Result<String, String> {
         let a = stage1
             .find("namespace NoCompiler.Typed.Export.left")
