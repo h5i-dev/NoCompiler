@@ -43,11 +43,13 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   L s6 = D
   L s10 = 128
   L s3 = 1
+  L s7 = 1
+  L s11 = 1
   L s8 = H
   L s9 = W
   L t2 = b
   L a5 = FS
-  L free ra a0 a1 a2 a3 a4 a6 a7 t0 t1 t4 t5 t6 s2 s5 s7 s11 gp tp
+  L free ra a0 a1 a2 a3 a4 a6 a7 t0 t1 t4 t5 t6 s2 s5 gp tp
   slot L sp + 2040 8 = 1
   slot L sp + 2048 8 = 0
   slot L sp + 2056 8 = 0
