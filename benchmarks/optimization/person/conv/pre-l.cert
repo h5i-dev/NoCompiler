@@ -73,7 +73,14 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L lw(M1, PR + 28) == OO
   fact L lw(M1, PR + 40) == AMIN
   fact L lw(M1, PR + 44) == AMAX
-  # what the prologue computes from them
+  # what the prologue computes from them, in the code's own form (dec does not carry a decided
+  # comparison through b2w/or or a sign extension): batches = min(in, out) at 0x8d44c, the output
+  # dims' slti/or test at 0x8d488, the filter dims' sext/lw tests at 0x8d4fc/0x8d508/0x8d510
+  fact L lw(M1, OS + 4) == 1
+  fact L b2w(lw(M1, OS + 8) <s 1) | b2w(lw(M1, OS + 12) <s 1) | b2w(lw(M1, OS + 16) <s 1) == 0
+  fact L 0 <s addw(lwu(M1, FS + 8), 0)
+  fact L 0 <s addw(lwu(M1, FS + 12), 0)
+  fact L 0 <s lw(M1, FS + 16)
   fact L divw(lw(M1, OS + 16), divw(lw(M1, IS + 16), lw(M1, FS + 16))) == OD
   fact L 0 <u lw(M1, OS + 8) * lw(M1, OS + 12) * lw(M1, OS + 16)
   # layout (Hyp): the structures lie above the entry sp and its 24 bytes of stack arguments, without wrapping
