@@ -2,6 +2,7 @@ import Person.ConvCodes
 import Person.ConvCompose
 import Person.ConvFast
 import Person.ConvBlock
+import Person.ConvSummary
 
 /-!
 # ConvPerChannel: the end-to-end assembly (hand route)
@@ -75,6 +76,50 @@ theorem regionEq_chain {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower
   obtain ⟨r', hr, ho⟩ := same_of_reorder hdec hck Person.ConvReorder.links_okI
     Person.ConvCodes.hagL Person.ConvCodes.hagR Person.ConvCodes.hneL Person.ConvCodes.hneR
     (Qc Pr) W (ObsC Pr V N) hexR hheads hepi s ⟨Z, l, he, hp, ag⟩ s' run
+  exact ⟨r', hr, ho Z l he hp ag⟩
+
+/-! ## The nest by per-side summaries
+
+`hck` replaced by the two sides' summaries and the comparison of their closed forms
+(`Person.ConvSummary`): `nest_of_sums` gives the nest's meaning, `same_of_nestSem` composes it at
+the heads. -/
+
+open Person.ConvSummary in
+/-- **The region statement from the summaries.** -/
+theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.Reg → Bool} {N : Nat}
+    {T : Typed.TokEnv} {σL σR : Typed.Sig} {FL FR : (Nat → Word) → Nat → NoCompiler.Byte}
+    (W : State → (Nat → Word) → Prop)
+    (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
+    (hpreL : ∀ Z l, Entry Drc ec l → Pr Z l →
+      ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
+    (hpreR : ∀ s, Qc Pr s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
+    (sumL : SideSum Person.ConvReorder.RCI Person.ConvReorder.RCI.left cLc Drc FL)
+    (sumR : SideSum Person.ConvReorder.RCI Person.ConvReorder.RCI.right cRc Drc FR)
+    (cmp : ∀ w0 N u0, Person.ConvReorder.RCI.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      ∀ i, i < (Person.ConvReorder.RCI.len.W (env0 w0)).toNat → FL w0 i = FR w0 i)
+    (hwL : ∀ w0 x, Person.ConvReorder.RCI.left.WZ Lowered.isa w0 x →
+      Person.ConvReorder.RCI.left.Z Lowered.isa w0 x)
+    (hwR : ∀ w0 x, Person.ConvReorder.RCI.right.WZ Lowered.isa w0 x →
+      Person.ConvReorder.RCI.left.Z Lowered.isa w0 x)
+    (hheads : ∀ s, Qc Pr s → ∃ w0 NL NR u0 v0, W s w0 ∧ 0 < NL ∧ 0 < NR ∧
+      Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRc) (inDom Drc) s v0 ∧
+      Person.ConvReorder.RCI.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+      Person.ConvReorder.RCI.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
+      ∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x)
+    (hepi : ∀ s w0 uE vE, Qc Pr s → W s w0 →
+      Person.ConvReorder.RCI.left.Exit (M := Lowered.mach) Lowered.isa w0 uE →
+      Person.ConvReorder.RCI.right.Exit (M := Lowered.mach) Lowered.isa w0 vE →
+      (∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) →
+      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
+        ObsC Pr V N s l' r') :
+    RegionEqVZ cLc cRc Drc ec Pr V N := by
+  refine regionEqVZ_of_same Person.ConvCodes.hneL
+    (fun Z l he hp => hexL_of_meets hmL he (hpreL Z l he hp)) ?_
+  intro Z l s he hp ag s' run
+  obtain ⟨r', hr, ho⟩ := same_of_nestSem (nest_of_sums _ sumL sumR cmp hwL hwR)
+    Person.ConvCodes.hneL Person.ConvCodes.hneR (Qc Pr) W (ObsC Pr V N)
+    (fun s hq => hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2) hheads hepi s
+    ⟨Z, l, he, hp, ag⟩ s' run
   exact ⟨r', hr, ho Z l he hp ag⟩
 
 /-! ## The heads and the epilogue on the block route
@@ -175,8 +220,8 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → State → Prop) (G : State → Prop)
     (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
     (V : RV64.Lower.Reg → Bool) (N : Nat)
-    (T : Typed.TokEnv) (σL σR : Typed.Sig) (dec : Path → Tm → Option Bool)
-    (X : Cert) (keep : List Reg)
+    (T : Typed.TokEnv) (σL σR : Typed.Sig) (FL FR : (Nat → Word) → Nat → NoCompiler.Byte)
+    (W : State → (Nat → Word) → Prop)
     (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
     -- tool-checked: the bodies' typing and the scans
     (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
@@ -185,24 +230,31 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (hno : ∀ pc, Dc.mem pc → noEcall imgL.fetch pc = true)
     (hdeadq : deadOkXE imgB.fetch (ReplaceCtxRV64.regionDL fnL []) Kq Jq = true)
     (hinq : regionInOk imgC.fetch (ReplaceCtxRV64.regionDL fnL []) Kq obsV = true)
-    -- the decision procedure (item 9)
-    (hdec : DecSound dec)
     -- the typing's preconditions at the entry (items 2, 3)
     (hpreL : ∀ Z l, Entry Drc ec l → (Prc Z l ∧ G l) →
       ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
     (hpreR : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
-    -- the block route (V's BCI at the heads cut of the outer certificate X): one checker run
-    -- (items 1, 4, 5), the block's links, the entry link and the final observation
-    (hckX : checkWithBlocks Lowered.isa dec (defaultChecks Lowered.isa dec keep X)
-      (fun _ _ p => p) cLc Drc cRc Drc X (entrySide ec) (entrySide ec) [Person.ConvReorder.BCI] = true)
-    (hlkB : Person.ConvReorder.BCI.R.LinksOk Lowered.isa)
-    (hentryX : ∀ Z l s, Entry Drc ec l → (Prc Z l ∧ G l) → AgZ Z l s →
-      ∃ ρ, Ctx (M := Lowered.mach) Lowered.isa ρ s Drc Drc X.entryMemR s.mem ∧
-        Rep Lowered.mach Lowered.isa.ra ρ (entrySide ec) s ∧ (factsPath X.pre).Holds ρ)
-    (hobs : ∀ Z l s s' r', Entry Drc ec l → (Prc Z l ∧ G l) → AgZ Z l s →
-      FinalFrom (M := Lowered.mach) keep Lowered.isa X.outs X.zone s s' r' s.mem →
-      MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
-        (RV64.Lower.view s') (RV64.Lower.view r'))
+    -- the nest: each side's summary (V) and the comparison of the closed forms (V, item 1)
+    (sumL : Person.ConvSummary.SideSum Person.ConvReorder.RCI Person.ConvReorder.RCI.left cLc Drc FL)
+    (sumR : Person.ConvSummary.SideSum Person.ConvReorder.RCI Person.ConvReorder.RCI.right cRc Drc FR)
+    (cmp : ∀ w0 N u0, Person.ConvReorder.RCI.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      ∀ i, i < (Person.ConvReorder.RCI.len.W (env0 w0)).toNat → FL w0 i = FR w0 i)
+    (hwL : ∀ w0 x, Person.ConvReorder.RCI.left.WZ Lowered.isa w0 x →
+      Person.ConvReorder.RCI.left.Z Lowered.isa w0 x)
+    (hwR : ∀ w0 x, Person.ConvReorder.RCI.right.WZ Lowered.isa w0 x →
+      Person.ConvReorder.RCI.left.Z Lowered.isa w0 x)
+    -- the preludes to the loop heads (item 4) and the exits to the returns (item 5)
+    (hheads : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → ∃ w0 NL NR u0 v0, W s w0 ∧ 0 < NL ∧ 0 < NR ∧
+      Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRc) (inDom Drc) s v0 ∧
+      Person.ConvReorder.RCI.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+      Person.ConvReorder.RCI.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
+      ∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x)
+    (hepi : ∀ s w0 uE vE, Qc (fun Z s => Prc Z s ∧ G s) s → W s w0 →
+      Person.ConvReorder.RCI.left.Exit (M := Lowered.mach) Lowered.isa w0 uE →
+      Person.ConvReorder.RCI.right.Exit (M := Lowered.mach) Lowered.isa w0 vE →
+      (∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) →
+      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
+        ObsC (fun Z s => Prc Z s ∧ G s) V N s l' r')
     -- the region's exits (item 7)
     (hret : ∀ s, Entry Dc ec s → Prc Z s → ¬ Drc.mem (s.reg Reg.ra))
     (hexit : ExitHyp E imgL fullDom (initM elfL inL chL fp) Drc K V)
@@ -242,7 +294,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
         (fun a c => ∃ b, (∃ l, AgM Zp a l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l b) ∧
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
-  have hreg := regionEq_blocks (V := V) (N := N) X keep hmL hmR hpreL hpreR hdec hckX hlkB hentryX hobs
+  have hreg := regionEq_sums (V := V) (N := N) W hmL hmR hpreL hpreR sumL sumR cmp hwL hwR hheads hepi
   have hfast := hfast_chain E hreg hret hexit hexs
   obtain ⟨-, -, -, gs, hr⟩ := Person.ConvHotGen.Elf.hot_patch E h1 aux1 fp Prc (fun l => G l.integer)
     foot regs hdead hstack hno hfast hfalse hphdr hsafe hterm hcfi hentry hmiss hjump hrd hjs hloc
