@@ -1,0 +1,198 @@
+import NoCompiler.Rel.Reorder.Visit
+import NoCompiler.Rel.Reorder.Agree
+
+/-!
+The per-cell comparison of the reorder rule (`pairCheck`): for every explored end of a left unit
+and of a right unit, relabelled into one valuation, and every left cell `a` and right cell `b`,
+either the path proves `a ≠ b`, or the byte the two ends hold at `a` is equal; the right side's
+loads from its start memory are first redirected to the left start memory where the path proves
+them outside out ∪ zone (`agreeR`). This discharges `reorder_check`'s per-cell hypothesis
+(`pair_sound`), giving the rule from checker runs alone (`reorder_full`).
+-/
+namespace NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+
+def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2)
+
+/-- The entry registers agree on both sides. -/
+def entryEq : Path := (List.range 32).map fun i => (eqT (.var (2 * i)) (.var (2 * i + 1)), true)
+
+section
+variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
+
+def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT : Tm) : Bool :=
+  endsL.all fun oL => endsR.all fun oR =>
+    let P := relPath labL oL.2 ++ relPath labR oR.2 ++ entryEq
+    SL.cells.all fun a => SR.cells.all fun b =>
+      let ta := Tm.relabel labL (a.toTm SL.start)
+      let tb := Tm.relabel labR (b.toTm SR.start)
+      dec P (eqT ta tb) == some false ||
+        eqUnder dec 4 P (byteAt (Tm.relabel labL oL.1.mem) ta 0)
+          (agreeR dec P (Tm.relabel labL outT) (Tm.relabel labL lenT) (.var (2 * I.sp)) SL.zone
+            (2 * SR.C.mem + 1) (2 * SL.C.mem) (byteAt (Tm.relabel labR oR.1.mem) ta 0))
+
+end
+
+theorem relPath_holds (L : Lab) {ρ ρ' : Env} (h : ∀ t, (Tm.relabel L t).B ρ' = t.B ρ) {P : Path}
+    (hP : P.Holds ρ) : (relPath L P).Holds ρ' := by
+  intro q hq
+  obtain ⟨q', hq', rfl⟩ := List.mem_map.1 hq
+  rw [h]; exact hP q' hq'
+
+section
+variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+
+theorem base_cutMem (mv : Nat) : ∀ slots : List (Tm × Nat × Tm), Rel.base (cutMem slots mv) = .mvar mv
+  | [] => rfl
+  | s :: l => by simp only [cutMem, List.foldr_cons, Rel.base]; exact base_cutMem mv l
+
+/-- The start memory outside the zone is the cut's memory variable. -/
+theorem start_mem {S : Spec} (hzst : ∀ p ∈ stores S.start.mem, Gen.inZone I S.zone p.1 p.2 = true)
+    {ρ : Env} {u : M.S} (hrep : Rep M I.ra ρ S.start u) (y : Word)
+    (hz : ¬ (zoneRegion (ρ.w I.sp) S.zone).mem y) : M.mem u y = ρ.m S.C.mem y := by
+  rw [hrep.2.2.2.2.1, M_of_not_stores ρ y _ fun p hp => Nat.le_of_not_lt fun hlt =>
+    hz (Gen.inZone_sound I ρ (hzst p hp) hlt)]
+  show (Rel.base (cutMem S.C.slotsL S.C.mem)).M ρ y = _
+  rw [base_cutMem]; rfl
+
+end
+
+section
+variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+
+theorem check_parts {S : Spec} {c : Img} {D : DomT} (hck : S.check I dec c D = true) :
+    (∀ a ∈ S.cells, a.regsOk = true) ∧
+      (∀ p ∈ stores S.start.mem, Gen.inZone I S.zone p.1 p.2 = true) := by
+  unfold Spec.check at hck
+  simp only [Bool.and_eq_true, List.all_eq_true] at hck
+  exact ⟨hck.1.1.1.2, hck.1.2⟩
+
+theorem visit_parts {S : Spec} {outT lenT : Tm} {lim : Nat}
+    (hv : S.visitOk I dec outT lenT lim = true) :
+    Tm.pure 32 outT = true ∧ Tm.pure 32 lenT = true ∧ S.zone < 2 ^ 64 := by
+  unfold Spec.visitOk at hv
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
+  exact ⟨hv.1.1.1.1.1.1.1.1.1.1.1.1.2, hv.1.1.1.1.1.1.1.1.1.1.1.2,
+    hv.1.1.1.1.1.1.1.1.1.1.2⟩
+
+/-- **The per-cell comparison, sound**: `pairCheck` gives `reorder_check`'s `hcell`. -/
+theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT} {SL SR : Spec}
+    {outT lenT : Tm} {lim : Nat}
+    (hckL : SL.check I dec cL DL = true) (hckR : SR.check I dec cR DR = true)
+    (hvL : SL.visitOk I dec outT lenT lim = true) (hzone : SR.zone = SL.zone)
+    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT = true)
+    (w0 : Nat → Word) (NL NR : Nat) :
+    ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
+      (SL.toSide M I dec cL DL w0 NL).Seg i u u' → (SR.toSide M I dec cR DR w0 NR).Seg j v v' →
+      x ∈ SL.addrs M u → x ∈ SR.addrs M v →
+      (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.Z I w0 y →
+        M.mem u y = M.mem v y) →
+      M.mem u x = M.mem v x → M.mem u' x = M.mem v' x := by
+  intro i j u u' v v' x _ _ su sv hxu hxv hag _
+  obtain ⟨_, _, ρa, hwa, hua, hrepa, oL, hoL, hPL, hrL⟩ := su
+  obtain ⟨_, _, ρb, hwb, hub, hrepb, oR, hoR, hPR, hrR⟩ := sv
+  obtain ⟨hcL, hzL⟩ := check_parts hckL
+  obtain ⟨hcR, hzR⟩ := check_parts hckR
+  obtain ⟨hpo, hpl, hz64⟩ := visit_parts hvL
+  let ρas := startEnv (M := M) ρa u u
+  let ρbs := startEnv (M := M) ρb v v
+  have hu' : ρbs.u = ρas.u := by simp [ρas, ρbs, startEnv, hua, hub]
+  let ρj := joint ρas ρbs
+  have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2 ++ entryEq) := by
+    refine Path.holds_append (Path.holds_append ?_ ?_) ?_
+    · exact relPath_holds labL (fun t => relabelL_B ρas ρbs t) hPL
+    · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' t) hPR
+    · intro q hq
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hq
+      have hk' := List.mem_range.1 hk
+      show (eqT _ _).B ρj = true
+      rw [eqT_B]
+      have e1 : (Tm.var (2 * k)).W ρj = ρa.w k := by
+        show (if 2 * k % 2 = 0 then ρas.w (2 * k / 2) else ρbs.w (2 * k / 2)) = _
+        simp [ρas, startEnv]
+      have e2 : (Tm.var (2 * k + 1)).W ρj = ρb.w k := by
+        show (if (2 * k + 1) % 2 = 0 then ρas.w ((2 * k + 1) / 2) else ρbs.w ((2 * k + 1) / 2)) = _
+        have o1 : (2 * k + 1) % 2 = 0 ↔ False := by simp [Nat.add_mod]
+        have o2 : (2 * k + 1) / 2 = k := by simp [Nat.add_div]
+        simp only [o1, o2, ite_false]; rfl
+      rw [e1, e2, hwa k hk', hwb k hk']; simp
+  obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hxu
+  obtain ⟨b, hb, hx⟩ := List.mem_map.1 hxv
+  have hta : (Tm.relabel labL (a.toTm SL.start)).W ρj = a.eval (M.reg u) := by
+    rw [relabelL_W, AExp.toTm_W]; exact regs_of_rep hrepa a (hcL a ha)
+  have htb : (Tm.relabel labR (b.toTm SR.start)).W ρj = b.eval (M.reg v) := by
+    rw [relabelR_W _ _ hu', AExp.toTm_W]; exact regs_of_rep hrepb b (hcR b hb)
+  have hpc := List.all_eq_true.1 (List.all_eq_true.1 (List.all_eq_true.1
+    (List.all_eq_true.1 hpair oL hoL) oR hoR) a ha) b hb
+  simp only [Bool.or_eq_true, beq_iff_eq] at hpc
+  rcases hpc with hne | heq
+  · have := hdec ρj _ _ false hne hP
+    rw [eqT_B, hta, htb, hx] at this; simp at this
+  · have e := eqUnder_sound hdec 4 _ _ _ heq hP
+    -- the agreement of the two start memories outside out ∪ zone
+    have hout : (Tm.relabel labL outT).W ρj = outT.W (env0 w0) := by
+      rw [relabelL_W]; exact pure_W (fun k hk => hwa k hk) hpo
+    have hlen : (Tm.relabel labL lenT).W ρj = lenT.W (env0 w0) := by
+      rw [relabelL_W]; exact pure_W (fun k hk => hwa k hk) hpl
+    have hsp : (Tm.var (2 * I.sp)).W ρj = w0 I.sp := by
+      show (if 2 * I.sp % 2 = 0 then ρas.w (2 * I.sp / 2) else ρbs.w (2 * I.sp / 2)) = _
+      simp only [Nat.mul_mod_right, ite_true, Nat.mul_div_cancel_left _ (show 0 < 2 by decide)]
+      exact hwa _ hI.sp_lt
+    have hag' : ∀ y : Word, ((Tm.relabel labL lenT).W ρj).toNat ≤ (y - (Tm.relabel labL outT).W ρj).toNat →
+        SL.zone ≤ (y - ((Tm.var (2 * I.sp)).W ρj - BitVec.ofNat 64 SL.zone)).toNat →
+        ρj.m (2 * SR.C.mem + 1) y = ρj.m (2 * SL.C.mem) y := by
+      intro y h1 h2
+      rw [hout, hlen] at h1
+      rw [hsp] at h2
+      have nz : ¬ (zoneRegion (w0 I.sp) SL.zone).mem y := by
+        unfold zoneRegion Shared.Region.mem; simp only; omega
+      have hm := hag y (by omega) nz
+      have hspa : ρas.w I.sp = w0 I.sp := hwa _ hI.sp_lt
+      have hspb : ρbs.w I.sp = w0 I.sp := hwb _ hI.sp_lt
+      rw [start_mem hzL hrepa y (by rw [hspa]; exact nz),
+        start_mem hzR hrepb y (by rw [hspb, hzone]; exact nz)] at hm
+      have o1 : (2 * SR.C.mem + 1) % 2 = 0 ↔ False := by simp [Nat.add_mod]
+      have o2 : (2 * SR.C.mem + 1) / 2 = SR.C.mem := by simp [Nat.add_div]
+      show (if (2 * SR.C.mem + 1) % 2 = 0 then ρas.m ((2 * SR.C.mem + 1) / 2)
+          else ρbs.m ((2 * SR.C.mem + 1) / 2)) y =
+        (if 2 * SL.C.mem % 2 = 0 then ρas.m (2 * SL.C.mem / 2) else ρbs.m (2 * SL.C.mem / 2)) y
+      simp only [o1, o2, ite_false, Nat.mul_mod_right, ite_true,
+        Nat.mul_div_cancel_left _ (show 0 < 2 by decide)]
+      exact hm.symm
+    have hr := agreeR_eval hdec hP hz64 hag' (byteAt (Tm.relabel labR oR.1.mem)
+      (Tm.relabel labL (a.toTm SL.start)) 0)
+    rw [show (agreeR dec _ _ _ _ _ _ _ (byteAt (Tm.relabel labR oR.1.mem)
+      (Tm.relabel labL (a.toTm SL.start)) 0)).W ρj = _ from congrArg V.W hr] at e
+    rw [Tm.eval_W, byteAt_W, byteAt_W, relabelL_M, relabelR_M _ _ hu', hta] at e
+    rw [hrL.2.2.2.2.1, hrR.2.2.2.2.1]
+    have := eq_of_read8 e
+    simpa using this
+
+end
+
+section
+variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+
+/-- **The reorder rule from checker runs alone**: both sides checked (`Spec.check`, `visitOk`)
+    and the per-cell comparison (`pairCheck`). Two nests started at their first head visits on
+    the same memory reach their exits with memories equal outside the zone. -/
+theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT}
+    {SL SR : Spec} {outT lenT : Tm} {lim : Nat}
+    (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
+    (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
+    (hzone : SR.zone = SL.zone)
+    (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT = true)
+    (w0 : Nat → Word) {NL NR : Nat} (hNL : 0 < NL) (hNR : 0 < NR)
+    {u0 v0 sfL sfR : M.S} {nL nR : Nat}
+    (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
+    (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
+    (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
+    (h0 : M.mem u0 = M.mem v0) :
+    ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
+      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x :=
+  reorder_check hI hdec hckL hvL hckR hvR hzone w0 hNL hNR hiL hiR runL runR h0
+    (pair_sound hI hdec hckL hckR hvL hzone hpair w0 NL NR)
+
+end
+
+end NoCompiler.Rel.Reorder
