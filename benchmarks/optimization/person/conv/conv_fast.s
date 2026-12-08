@@ -2,6 +2,17 @@
 	.attribute	4, 16
 	.attribute	5, "rv64i2p0_m2p0_a2p0_f2p0_d2p0_zbb1p0"
 	.file	"conv_fast.c"
+# Typed: reads fields of params (48 B) and the shapes of input, filter and output (28 B each);
+# compares the other pointers only. Stack arguments: bias, output_shape, output_data.
+#: fn nc_conv_guard [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o]
+#:   in a0: int(π), a1: int(μ), a2: int(σ), a3: int(ι), a4: int(x), a5: int(φ), a6: int(f), a7: int(β)
+#:   in sp: int(sa)
+#:   borrow π ↦ bytes[48] ro, ι ↦ bytes[28] ro, φ ↦ bytes[28] ro, ω ↦ bytes[28] ro,
+#:          sa ↦ bytes[24] ro {0: int(b), 8: int(ω), 16: int(o)}
+#:   where 4 ∣ π, 4 ∣ ι, 4 ∣ φ, 4 ∣ ω, sa ≤ 18446744073709551592
+#:   out a0: int
+#:   stack 16
+#:   frame 16 slots 8
 	.globl	nc_conv_guard
 	.p2align	2
 	.type	nc_conv_guard,@function
