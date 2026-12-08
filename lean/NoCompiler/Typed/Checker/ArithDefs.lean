@@ -97,6 +97,11 @@ def orBitFact (k : Nat) (x : Var) (a b : IExpr) : Constr :=
   .or (.and (.dvd (2 ^ k) (.var x)) (.and (.dvd (2 ^ k) a) (.dvd (2 ^ k) b)))
     (.and (.not (.dvd (2 ^ k) (.var x))) (.not (.and (.dvd (2 ^ k) a) (.dvd (2 ^ k) b))))
 
+/-- `x = a and b`: `x ≡ 0`, or neither operand is `≡ 0` (mod 2^64): a nonzero and has nonzero
+    operands (the and of two in-range tests). -/
+def andZeroFact (x : Var) (a b : IExpr) : Constr :=
+  .or (.dvd (2 ^ 64) (.var x)) (.and (.not (.dvd (2 ^ 64) a)) (.not (.dvd (2 ^ 64) b)))
+
 /-- `2^k ∣ a` and `0 ≤ b < 2^k`: the bits of `a` and `b` are disjoint, so `a or b = a + b`.
 -/
 def disjLow (k : Nat) (a b : IExpr) : Constr :=

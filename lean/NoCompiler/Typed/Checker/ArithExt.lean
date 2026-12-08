@@ -139,7 +139,9 @@ def arith2Div (S : STy) (i : Instr) : Option STy :=
       else if S.ent (isMask e2) then
         some ((S.setReg rd (some (.var x))).addFacts
           [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64)), selFact x e2 e1])
-      else none
+      else
+        some ((S.setReg rd (some (.var x))).addFacts
+          [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64)), andZeroFact x e1 e2])
     | _, _ => none
   -- or: exact for {0, 1} operands; otherwise a fresh word whose low bits are zero exactly
   -- when both operands' are, for the widths of the function's masks
@@ -155,7 +157,7 @@ def arith2Div (S : STy) (i : Instr) : Option STy :=
       else
         some ((S.setReg rd (some (.var x))).addFacts
           ([.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64))] ++
-            ((f.xorBits.filter (· ≤ 64)).map fun k => orBitFact k x e1 e2)))
+            (((64 :: f.xorBits).filter (· ≤ 64)).map fun k => orBitFact k x e1 e2)))
     | _, _ => none
   | _ => none
 
@@ -255,26 +257,10 @@ def exprBound (S : STy) (lower : Bool) (e : IExpr) : Option Int :=
 def symCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
   S.prodHyps.flatMap fun p => [(e1, e2), (e2, e1)].flatMap fun ab =>
     if decide (p.1.maxVar ≤ S.maxVar) && decide (p.2.2.maxVar ≤ S.maxVar) &&
-        S.ent (.le (.lit 0) ab.1) && S.ent (.le (ab.1.add (.lit 1)) p.2.1) &&
-        S.ent (.le (.lit 0) ab.2) && S.ent (.le ab.2 p.2.2) then
+        S.entC (.le (.lit 0) ab.1) && S.entC (.le (ab.1.add (.lit 1)) p.2.1) &&
+        S.entC (.le (.lit 0) ab.2) && S.entC (.le ab.2 p.2.2) then
       [.le (.lit 0) (.var x), .le ((IExpr.var x).add p.2.2) p.1]
     else []
-
-/-- `mul` of two operands with entailed ranges `[l1, u1]`, `[l2, u2]` (read off the facts, then
-    checked): a fresh `x`, the integer product (congruent to the word mod 2^64), between the
-    corner products, and `x ≥ 0` for a square. -/
-def mulBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
-  match exprBound S true e1, exprBound S false e1, exprBound S true e2, exprBound S false e2 with
-  | some l1, some u1, some l2, some u2 =>
-    if S.ent (.le (.lit l1) e1) && S.ent (.le e1 (.lit u1)) && S.ent (.le (.lit l2) e2) &&
-        S.ent (.le e2 (.lit u2)) then
-      some ((S.setReg rd (some (.var x))).addFacts
-        ([.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
-          .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
-          (if e1 = e2 then [.le (.lit 0) (.var x)] else []) ++ [.mul (.var x) e1 e2] ++
-          symCorners S x e1 e2))
-    else none
-  | _, _, _, _ => none
 
 /-- A product fact's `z` for the operands `e1·e2` (either order; equal by normal form or Ψ). -/
 def prodFor (S : STy) (e1 e2 : IExpr) : Option IExpr :=
@@ -297,13 +283,20 @@ def divwSmall (S : STy) (rd : Reg) (e1 e2 : IExpr) : Option STy :=
 def mulCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
   match exprBound S true e1, exprBound S false e1, exprBound S true e2, exprBound S false e2 with
   | some l1, some u1, some l2, some u2 =>
-    if S.ent (.le (.lit l1) e1) && S.ent (.le e1 (.lit u1)) && S.ent (.le (.lit l2) e2) &&
-        S.ent (.le e2 (.lit u2)) then
+    if S.entC (.le (.lit l1) e1) && S.entC (.le e1 (.lit u1)) && S.entC (.le (.lit l2) e2) &&
+        S.entC (.le e2 (.lit u2)) then
       [.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
         .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
         (if e1 = e2 then [.le (.lit 0) (.var x)] else [])
     else []
   | _, _, _, _ => []
+
+/-- `mul`: a fresh `x`, the integer product (congruent to the word mod 2^64) as a product
+    fact, with its corners (numeric when the operands' ranges are entailed, symbolic from the
+    product facts). -/
+def mulBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
+  some ((S.setReg rd (some (.var x))).addFacts
+    (mulCorners S x e1 e2 ++ [.mul (.var x) e1 e2] ++ symCorners S x e1 e2))
 
 /-- `mulw`: the product `p = x = e1·e2` (with its corner bounds when the operands are bounded)
     and the result `w = x + 1`, its sign-extended low word: `2^32 ∣ p − w`, `−2^31 ≤ w < 2^31`. -/

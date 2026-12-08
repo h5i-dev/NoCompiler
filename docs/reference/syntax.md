@@ -97,7 +97,7 @@ TOKEN
 
 - A **loop head** is a label that dominates a jump to it. Each needs an `inv`. A jump back to a label without an `inv` is accepted only when no run takes it (the facts there are contradictory, e.g. a loop that runs once). Without back edges, the control-flow graph must be acyclic. `--loops interval` instead requires loops to be nested address intervals.
 - Registers the loop writes and the `inv` omits become `int`; the others keep their values.
-- `[m, …]` are new variables. On each incoming edge they are found from registers typed `int(m)`, by solving the register equations, or from a `with`.
+- `[m, …]` are new variables. On each incoming edge they are found from registers or frame slots (`[sp + c]: int(m)`) typed `int(m)`, by solving their equations, or from a `with` (which may use the target's own variables: at a back edge, their values on this iteration).
 - **Without a `join`**, registers that differ between incoming edges become `int` and facts not shared by all edges are dropped. An `inv` on a label that heads no loop acts as a `join`.
 
 ## Expressions and formulas

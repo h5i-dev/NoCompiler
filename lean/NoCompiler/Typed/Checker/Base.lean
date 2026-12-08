@@ -827,10 +827,8 @@ def vars (S : STy) : List Var :=
     expression (in the source's variables, so `θ` applies to `rest` only: at a backward edge
     a loop variable is a variable of both). -/
 def solveFrom (S S' : STy) (θ : Subst) (y : Var) (known : List Var) : Option IExpr :=
-  let registers := S'.regs.findSome? fun (r, e') =>
-    match S.reg r with
-    | none => none
-    | some e =>
+  -- `e' = e` (target, source) for `y`
+  let solve (e e' : IExpr) : Option IExpr :=
       match e'.terms.find? (·.2 == y) with
       | none => none
       | some (a, _) =>
@@ -844,8 +842,17 @@ def solveFrom (S S' : STy) (θ : Subst) (y : Var) (known : List Var) : Option IE
               some ⟨l.c / a, l.t.map fun t => (t.2 / a, t.1)⟩
             else none
         else none
+  let registers := S'.regs.findSome? fun (r, e') =>
+    match S.reg r with
+    | none => none
+    | some e => solve e e'
+  -- frame slots at the same offset (the edge's ends have the same depth)
+  let slots := S'.slots.findSome? fun (k, e') =>
+    match S.slots.lookup k with
+    | none => none
+    | some e => solve e e'
 
-  registers.orElse fun _ => S'.caps.findSome? fun target =>
+  (registers.orElse fun _ => slots).orElse fun _ => S'.caps.findSome? fun target =>
     match target.cap.kind, S.caps.find? (·.id == target.id) with
     | .bytes expected, some source =>
       match source.cap.kind with
