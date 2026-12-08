@@ -48,9 +48,9 @@ theorem fwd_bwd_whole (tr : List Event) {s t l r : (M tr).S} {ρ : Env}
   checkWithBlocks_sound (traceSym tr) decArith_sound blocks_ok
     (fun B hB => ReorderCert.linksOk_nil (by simp at hB; subst hB; rfl)) (fun _ _ _ _ h => h)
     ctx left right rfl rfl pre
-    (fun _ _ _ _ _ _ path checked ctx left right pcL pcR => by
+    (fun _ _ _ _ _ _ path checked ctx left right pc _ => by
       obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp checked
-      exact final_obs (traceSym tr) decArith_sound path rfl regs memory ctx left right pcL pcR)
+      exact final_obs (traceSym tr) decArith_sound path rfl regs memory ctx left right pc)
     runL runR
 
 /-- The same block as the certificate tool writes it (relcert.rs `REORDER_GEN_SRC`, the `reorder`

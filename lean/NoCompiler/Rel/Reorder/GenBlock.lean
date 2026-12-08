@@ -43,13 +43,14 @@ def checkWithBlocks (checks : SegmentChecks) (extend : Rel.Side → Rel.Side →
     (blocks : List Block) : Bool :=
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
     checkSegWith I dec checks extend X cL DL cR DR true true [] left right (factsPath X.pre) &&
-    X.cuts.all fun C =>
+    (X.cuts.all fun C =>
       match blockAt blocks C with
       | some B => blockSegOk I dec checks extend X cL DL cR DR C B
       | none =>
         checkSegWith I dec checks extend X cL DL cR DR C.stepL C.stepR C.carry
           (cutSide false C.pcLo C.regsL C.slotsL C.mem)
-          (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts)
+          (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath C.facts)) &&
+    X.exits.all (fun p => !I.inDom DL p && !I.inDom DR p)
 
 end
 
@@ -83,7 +84,8 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
     (observe : ∀ (ρ : Env) (a b : Rel.Side) (path : Path) (l r : M.S),
       path.Holds ρ → checks.final a b path = true →
       Ctx I ρ s0 DL DR X.entryMemR rightMem →
-      Rep M I.ra ρ a l → Rep M I.ra ρ b r → a.pc = none → b.pc = none → Observation l r) :
+      Rep M I.ra ρ a l → Rep M I.ra ρ b r → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation l r) :
     ∀ n (stL stR : Bool) (cr : List (Nat × Tm)) (σL σR : Rel.Side) (P : Path) (ρ : Env)
       (uL uR : M.S) (nL nR : Nat), nL + nR = n → (stL || stR) = true →
       checkSegWith I dec checks extend X cL DL cR DR stL stR cr σL σR P = true →
@@ -122,8 +124,8 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
         have hck' := hck
         unfold checkWithBlocks at hck'
         simp only [Bool.and_eq_true, List.all_eq_true] at hck'
-        have ⟨hwf, keepMem⟩ := hck'.1.1 C hCm
-        have hsegC := hck'.2 C hCm
+        have ⟨hwf, keepMem⟩ := hck'.1.1.1 C hCm
+        have hsegC := hck'.1.2 C hCm
         have hctx' := hctx.cut hI hwf keepMem cr oL.1 oR.1 u'L u'R
         have hnra : I.ra ∉ C.vars := fun hm => by
           simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
@@ -186,7 +188,8 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
         have eL := hrunL.final fL
         have eR := hrunR.final fR
         subst eL; subst eR
-        exact observe _ _ _ _ _ _ derived hpair hctx hrepL hrepR hpl hpr
+        exact observe _ _ _ _ _ _ derived hpair hctx hrepL hrepR (by rw [hpl, hpr])
+          (fun p h => by rw [hpl] at h; cases h)
       · rename_i pL pR hpl hpr
         split at hpair
         · rename_i C hC
@@ -195,7 +198,25 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
           exact next C (List.mem_of_find?_eq_some hC)
             (by rw [hpl]; unfold Cut.pcLo; simp [hCe.1.1, hCe.1.2]) (by rw [hpr, hCe.2])
             (Bool.and_eq_true_iff.mp hpair).1 (Bool.and_eq_true_iff.mp hpair).2
-        · cases hpair
+        · simp only [Bool.and_eq_true, beq_iff_eq] at hpair
+          obtain ⟨⟨heq, hex⟩, hfin⟩ := hpair
+          subst heq
+          have hout : (!I.inDom DL pL) = true ∧ (!I.inDom DR pL) = true := by
+            unfold checkWithBlocks at hck
+            simp only [Bool.and_eq_true, List.all_eq_true] at hck
+            exact hck.2 pL (List.contains_iff_mem.mp hex)
+          simp only [Bool.not_eq_true'] at hout
+          have fL : ¬ M.inD DL u'L := by
+            unfold Mach.inD; have := hrepL.1; rw [hpl] at this; rw [this]
+            exact fun h => by rw [(hI.inDom_iff DL pL).2 h.1] at hout; cases hout.1
+          have fR : ¬ M.inD DR u'R := by
+            unfold Mach.inD; have := hrepR.1; rw [hpr] at this; rw [this]
+            exact fun h => by rw [(hI.inDom_iff DR pL).2 h.1] at hout; cases hout.2
+          have eL := hrunL.final fL
+          have eR := hrunR.final fR
+          subst eL; subst eR
+          exact observe _ _ _ _ _ _ derived hfin hctx hrepL hrepR (by rw [hpl, hpr])
+            (fun p h => by rw [hpl] at h; cases h; exact hex)
       · rename_i pR hpl hpr
         split at hpair
         · rename_i C hC
@@ -223,7 +244,8 @@ theorem checkWithBlocks_sound {checks : SegmentChecks} {Observation : M.S → M.
     (observe : ∀ (env : Env) (a b : Rel.Side) (path : Path) (u v : M.S),
       path.Holds env → checks.final a b path = true →
       Ctx I env s DL DR X.entryMemR (M.mem t) →
-      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = none → b.pc = none → Observation u v)
+      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation u v)
     (runL : Core.Run (M.step cL) (M.inD DL) s l)
     (runR : Core.Run (M.step cR) (M.inD DR) t r) :
     Observation l r := by
@@ -233,7 +255,7 @@ theorem checkWithBlocks_sound {checks : SegmentChecks} {Observation : M.S → M.
       (factsPath X.pre) = true := by
     unfold checkWithBlocks at hck
     simp only [Bool.and_eq_true] at hck
-    exact hck.1.2
+    exact hck.1.1.2
   exact seg_sound_blocks hI hdec hck hlk extendSound s t l r (M.mem t) observe (nL + nR) true true []
     initialL initialR (factsPath X.pre) ρ s t nL nR rfl rfl segment
     (fun _ => leftPc) (fun _ => rightPc) ctx left right pre stepsL stepsR (.refl s) (.refl t)
