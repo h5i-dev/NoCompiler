@@ -1872,7 +1872,7 @@ fn write_ld_wrapper(
 
 /// The symbol a hot-patch candidate jumps to for the original's behaviour; the tool binds it to
 /// the trampoline (the displaced prologue, then a jump back into the original).
-const FALLBACK: &str = "nc_fallback";
+pub(crate) const FALLBACK: &str = "nc_fallback";
 
 /// Whether the candidate's assembly jumps to `nc_fallback` without defining it.
 fn uses_fallback(src: &str) -> bool {
