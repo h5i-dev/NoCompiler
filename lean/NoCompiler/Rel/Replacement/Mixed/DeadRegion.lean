@@ -238,49 +238,50 @@ A region `g` is entered only at `g.e` in its *entry domain* `g.D`; its run stays
 domain* `g.Dr ⊇ g.D`, which may contain other regions' entry domains: a function whose
 equivalence covers the calls it makes to another replaced function (the conv patch's run, its
 requant calls included). The run ends where it leaves `g.Dr`; every other region's entry domain
-lies inside `g.Dr` or outside it (`NestedOk`), so the end is at every region's entry. -/
+lies inside `g.Dr` or outside it (`NestedOk`), so the end is at every region's entry.
 
-/-- A region with dead registers: entry domain `D`, run domain `Dr`, entry `e`, entry condition
-    `Pr`, observed registers `V` at its end, and its step (`matchV`, `RegionMatchV`'s form over
-    `Dr`). -/
-structure SegV (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State)
-    (Z : Word → Prop) (K : DeadMap) where
+The relation at the boundaries is `DeadStack`'s (`InvW`): dead registers (`K`) and a dead stack
+window (`S`). A region's step (`SegW.matchW`) goes from the relation at its entry to the
+relation at its end; how a region gets it (its certificate's observed registers and H-exit, a
+stack zone and H-exit-stack, a hot patch's fallback) is the region's own business. -/
+
+/-- A region with dead registers and a dead stack: entry domain `D`, run domain `Dr`, entry `e`,
+    entry condition `Pr`, and its step. -/
+structure SegW (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State)
+    (Z : Word → Prop) (K : DeadMap) (S : StackMap) where
   D : Dom
   Dr : Dom
   e : Word
   Pr : (Word → Prop) → NoCompiler.State → Prop
-  V : RV64MixedLower.Reg → Bool
   sub : ∀ pc, D.mem pc → Dr.mem pc
-  matchV : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer →
-    AgV (vAt K l.integer.pc) Z l r →
+  matchW : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer →
+    AgV (vAt K l.integer.pc) (zW Z S l) l r →
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom Dr u.integer) l l' →
-      ∃ r', Core.Run (stepM E imgR) (fun u => inDom Dr u.integer) r r' ∧ AgV V Z l' r'
+      ∃ r', Core.Run (stepM E imgR) (fun u => inDom Dr u.integer) r r' ∧
+        AgV (vSt K l') (zW Z S l') l' r'
+
+section
+variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
+  {K : DeadMap} {S : StackMap}
 
 /-- The union of the regions' entry domains. -/
-def unionDV {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
-    {K : DeadMap} (gs : List (SegV E imgL imgR P s0 Z K)) : Dom :=
+def unionDW (gs : List (SegW E imgL imgR P s0 Z K S)) : Dom :=
   gs.flatMap (·.D)
 
-theorem mem_unionDV {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
-    {Z : Word → Prop} {K : DeadMap} {gs : List (SegV E imgL imgR P s0 Z K)} {pc : Word} :
-    (unionDV gs).mem pc ↔ ∃ g ∈ gs, g.D.mem pc := by
-  simp [unionDV, Dom.mem, List.any_flatMap]
+theorem mem_unionDW {gs : List (SegW E imgL imgR P s0 Z K S)} {pc : Word} :
+    (unionDW gs).mem pc ↔ ∃ g ∈ gs, g.D.mem pc := by
+  simp [unionDW, Dom.mem, List.any_flatMap]
 
 /-- The regions' entry domains are pairwise disjoint (or the same region), and each region's run
     domain contains another's entry domain or misses it. -/
-def NestedOk {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
-    {K : DeadMap} (gs : List (SegV E imgL imgR P s0 Z K)) : Prop :=
+def NestedOk (gs : List (SegW E imgL imgR P s0 Z K S)) : Prop :=
   (∀ g ∈ gs, ∀ h ∈ gs, h.D = g.D ∨ ∀ pc, g.D.mem pc → ¬ h.D.mem pc) ∧
   (∀ g ∈ gs, ∀ h ∈ gs, (∀ pc, h.D.mem pc → g.Dr.mem pc) ∨ ∀ pc, g.Dr.mem pc → ¬ h.D.mem pc)
 
+variable (E imgL P s0 Z K S) in
 /-- The relation at segment boundaries with several regions. -/
-abbrev InvMV (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State) {imgR : Image}
-    (Z : Word → Prop) (K : DeadMap) (gs : List (SegV E imgL imgR P s0 Z K))
-    (l r : RV64Mixed.State) : Prop :=
-  ReachedM E imgL P s0 l ∧ AgV (vSt K l) Z l r ∧ ∀ g ∈ gs, AtEntry g.D g.e l
-
-section
-variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+abbrev InvMW (gs : List (SegW E imgL imgR P s0 Z K S)) (l r : RV64Mixed.State) : Prop :=
+  ReachedM E imgL P s0 l ∧ AgV (vSt K l) (zW Z S l) l r ∧ ∀ g ∈ gs, AtEntry g.D g.e l
 
 /-- **The end of a run in `Dr` is at a region's entry** when `Dr` contains or misses the
     region's entry domain. -/
@@ -306,25 +307,23 @@ theorem atEntry_endR {Dr D : Dom} {e : Word}
       · exact .inl h1
       · exact .inr (hcfi.2 u u1 reach hu (hout _ hi.1) st)
 
-/-- **Relational simulation with several dead-register regions.** -/
-theorem simMV {Z : Word → Prop} {K : DeadMap} {gs : List (SegV E imgL imgR P s0 Z K)}
-    (hok : NestedOk gs)
-    (hfetch : ∀ pc, ¬ (unionDV gs).mem pc → imgL.fetch pc = imgR.fetch pc)
+/-- **Relational simulation with several regions**, dead registers and a dead stack. -/
+theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
+    (hfetch : ∀ pc, ¬ (unionDW gs).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → P.mem pc)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
-    (hmiss : MissHypM E imgL P s0 (unionDV gs) Z)
-    (hstep : DeadStepHypOut E imgL P s0 (unionDV gs) Z K)
-    (hexit : ∀ g ∈ gs, ExitHyp E imgL P s0 g.Dr K g.V) (hsys : SysHypV E imgL imgR P s0 Z K) :
+    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
     Core.RelSim (stepM E imgL) (stepM E imgR) (inP P) (inP P)
-      (InvMV E imgL P s0 Z K gs) (InvMV E imgL P s0 Z K gs) where
+      (InvMW E imgL P s0 Z K S gs) (InvMW E imgL P s0 Z K S gs) where
   dom l r h := by unfold inP inDom; rw [(agV_parts h.2.1).2.2.1, agV_pc h.2.1]
   final _ _ h _ := h
   seg l r hi hl := by
     obtain ⟨reach, ag, hat⟩ := hi
     rw [vSt_live hl.2] at ag
-    by_cases hU : (unionDV gs).mem l.integer.pc
-    · obtain ⟨g, hg, hD⟩ := mem_unionDV.mp hU
+    by_cases hU : (unionDW gs).mem l.integer.pc
+    · obtain ⟨g, hg, hD⟩ := mem_unionDW.mp hU
       have hpc := hat g hg hl.2 hD
       obtain ⟨hsp, hral, hrout, hp⟩ := hentry g hg l reach hl hpc
       have heL : Entry g.D g.e l.integer := ⟨hpc, hl.2, hrout, hral, hsp⟩
@@ -332,61 +331,60 @@ theorem simMV {Z : Word → Prop} {K : DeadMap} {gs : List (SegV E imgL imgR P s
       have hDr : inDom g.Dr l.integer := ⟨g.sub _ hD, hl.2⟩
       refine ⟨fun u => inDom g.Dr u.integer, fun u => inDom g.Dr u.integer,
         hDr, hsubL, hsubL, fun l' run => ?_⟩
-      obtain ⟨r', hr', ag'⟩ := g.matchV l r reach heL hp ag l' run
-      have hend := run_last run
-      refine ⟨r', hr', reach.trans (run_steps hsubL run), agV_mono ?_ ag',
+      obtain ⟨r', hr', ag'⟩ := g.matchW l r reach heL hp ag l' run
+      exact ⟨r', hr', reach.trans (run_steps hsubL run), ag',
         fun h hh => atEntry_endR (hok.2 g hg h hh) (hcfi h hh) (hsub g hg) run reach (.inl hDr)⟩
-      intro x hx
-      unfold vSt at hx
-      split at hx
-      · next hlv =>
-        obtain ⟨u, _, su, hu, stu⟩ := run_lastStep run hDr
-        have hnD : ¬ g.Dr.mem l'.integer.pc := fun h => hend ⟨h, hlv⟩
-        exact vLe_sound
-          (hexit g hg u l' (reach.trans (steps_mono hsubL su)) hu.2 hu.1 stu hlv hnD) x hx
-      · cases hx
-    · refine ⟨(· = l), fun u => u = r ∧ ¬ stepM E imgR r r, rfl, fun _ h => h ▸ hl,
+    · have hD : ∀ h ∈ gs, ¬ h.D.mem l.integer.pc := fun h hh hm =>
+        hU (mem_unionDW.mpr ⟨h, hh, hm⟩)
+      refine ⟨(· = l), fun u => u = r ∧ ¬ stepM E imgR r r, rfl, fun _ h => h ▸ hl,
         fun _ h => ?_, fun l' run => ?_⟩
       · rw [h.1]; unfold inP inDom; rw [← (agV_parts ag).2.2.1, ← agV_pc ag]; exact hl
       obtain ⟨st, _⟩ := ReplaceUntypedRV64.run_eq_single run rfl
       have reach' : ReachedM E imgL P s0 l' := reach.trans (.step hl st (.refl _))
-      have hr : ∃ r', stepM E imgR r r' ∧ AgV (vSt K l') Z l' r' := by
+      have hr : ∃ r', stepM E imgR r r' ∧ AgV (vSt K l') (zW Z S l') l' r' := by
         by_cases hs : imgL.fetch l.integer.pc = some (.ordinary, 0x00000073)
         · exact hsys l r l' reach hl hs ag st
         · rcases st with sm | ⟨f, _, _⟩
-          · cases hk : K.lookup l.integer.pc with
-            | none =>
+          · have hf : imgL.fetch r.integer.pc = imgR.fetch r.integer.pc := by
+              rw [← agV_pc ag]; exact hfetch _ hU
+            by_cases hm : ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true
+            · obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hm hs ag sm
+              have sr' : RV64Mixed.Step imgR Perm.top r r' := by
+                cases sr with
+                | exec f d lv al run => exact .exec (hf ▸ f) d lv al run
+              exact ⟨r', stepM_of_step sr', agV_mono (vSt_le K l') ag'⟩
+            · have hk : K.lookup l.integer.pc = none := by
+                cases h1 : K.lookup l.integer.pc
+                · rfl
+                · simp [h1] at hm
+              have hsn : S.lookup l.integer.pc = none := by
+                cases h1 : S.lookup l.integer.pc
+                · rfl
+                · simp [h1] at hm
               rw [vAt_none hk] at ag
-              obtain ⟨r', sr, ag'⟩ := step_congrM sm (hfetch _ hU) (hmiss l reach hl hU) ag
-              exact ⟨r', stepM_of_step sr, agV_mono (fun _ _ => rfl) ag'⟩
-            | some ks =>
-              obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hU (by rw [hk]; rfl) hs ag sm
-              have hf : imgL.fetch r.integer.pc = imgR.fetch r.integer.pc := by
-                rw [← agV_pc ag]; exact hfetch _ hU
-              exact ⟨r', stepM_of_step (step_transfer sr hf), agV_mono (vSt_le K l') ag'⟩
+              obtain ⟨r', sr, ag'⟩ :=
+                step_congrM sm (hfetch _ hU) (hmiss l reach hl hU) (agV_zW_none hsn ag)
+              exact ⟨r', stepM_of_step sr, agV_zW_of (agV_mono (fun _ _ => rfl) ag')⟩
           · exact absurd f hs
       obtain ⟨r', sr, ag'⟩ := hr
-      have hD : ∀ h ∈ gs, ¬ h.D.mem l.integer.pc := fun h hh hm =>
-        hU (mem_unionDV.mpr ⟨h, hh, hm⟩)
       exact ⟨r', single_right (stepM_det E imgR _) sr, reach', ag',
         fun h hh => (hcfi h hh).2 l l' reach hl (hD h hh) st⟩
 
-/-- **Whole-program refinement with several dead-register regions.** -/
-theorem refineMV {Z : Word → Prop} {K : DeadMap} {gs : List (SegV E imgL imgR P s0 Z K)}
-    (hok : NestedOk gs)
-    (hfetch : ∀ pc, ¬ (unionDV gs).mem pc → imgL.fetch pc = imgR.fetch pc)
+/-- **Whole-program refinement with several regions**, dead registers and a dead stack. -/
+theorem refineMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
+    (hfetch : ∀ pc, ¬ (unionDW gs).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → P.mem pc)
     {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
-    (hmiss : MissHypM E imgL P s0 (unionDV gs) Z)
-    (hstep : DeadStepHypOut E imgL P s0 (unionDV gs) Z K)
-    (hexit : ∀ g ∈ gs, ExitHyp E imgL P s0 g.Dr K g.V) (hsys : SysHypV E imgL imgR P s0 Z K) :
+    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
     Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
-      (InvMV E imgL P s0 Z K gs) s0 r0 :=
-  (simMV hok hfetch hsub hcfi hentry hmiss hstep hexit hsys).totalRefine
-    (stepM_det E imgR _) ⟨.refl _, agV_mono (fun _ _ => rfl) ag0, fun g hg => (hcfi g hg).1⟩
+      (InvMW E imgL P s0 Z K S gs) s0 r0 :=
+  (simMW hok hfetch hsub hcfi hentry hmiss hstep hsys).totalRefine
+    (stepM_det E imgR _) ⟨.refl _, agV_zW_of (agV_mono (fun _ _ => rfl) ag0),
+      fun g hg => (hcfi g hg).1⟩
     (exec_iff_safe_term.mpr ⟨hsafe, hterm⟩)
 
 end
