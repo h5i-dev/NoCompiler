@@ -5,6 +5,7 @@ import NoCompiler.Rel.Certificate.Refine
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Checker.Gen.InferPoints
 import NoCompiler.Rel.Checker.Gen.Sound
+import NoCompiler.Rel.Checker.Gen.Progress
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Checker.SoundExplore

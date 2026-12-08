@@ -132,10 +132,11 @@ theorem checkWith_of_parts {dec : Path → Tm → Option Bool} {cL : Code} {DL :
       (Gen.defaultChecks Lowered.isa (decLem X.lemmas dec) [] X) (fun _ _ path => path) X cL DL cR DR C.stepL
       C.stepR C.carry (cutSide false C.pcLo C.regsL C.slotsL C.mem)
       (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory)
-      (factsPath (C.facts ++ Cut.uniFacts C))) = true) :
+      (factsPath (C.facts ++ Cut.uniFacts C))) = true)
+    (hx : X.exits.all (fun p => !Lowered.isa.inDom DL p && !Lowered.isa.inDom DR p) = true) :
     checkWith dec cL DL eL cR DR eR X = true := by
   unfold checkWith Gen.checkWithZoneChecks Gen.checkWithChecks
-  rw [hz, hw, he, hc]
+  rw [hz, hw, he, hc, hx]
   rfl
 
 /-- `checkVH` from its parts (`checkWith_of_parts`). -/

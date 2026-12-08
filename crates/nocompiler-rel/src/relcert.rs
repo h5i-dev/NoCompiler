@@ -1057,6 +1057,11 @@ pub fn cert_to_text(
             out.push(format!("use {name} {}", args.join(", ")));
         }
     }
+    if let Some(es) = c.get("exits") {
+        for e in es.list() {
+            out.push(format!("exit {}", point_text(e.int()? as u64, labels_l)));
+        }
+    }
     let cuts = c.get("cuts").map(|x| x.list().to_vec()).unwrap_or_default();
     for (k, cut) in cuts.iter().enumerate() {
         let names = BTreeMap::new();
@@ -1339,6 +1344,7 @@ pub fn text_to_cert(
     let mut entry_zone = 0u64;
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
+    let mut exits: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut names: BTreeMap<String, u64> = BTreeMap::new();
     let mut nxt = 200u64;
@@ -1388,6 +1394,24 @@ pub fn text_to_cert(
                     // a lemma hint: global (sound wherever its premises are proved), with the
                     // names of the cut it is written in
                     lemmas.push(use_hint(rest, &names)?);
+                    return Ok(());
+                }
+                "exit" => {
+                    // an exit address outside both regions (a tail call, a hot patch's
+                    // fallback): two path ends there are compared like two returns
+                    if w.len() != 2 {
+                        return Err("exit <addr|label>".into());
+                    }
+                    let a = match resolve_point(w[1], labels_l) {
+                        Ok(a) => a,
+                        Err(e) => resolve_point(w[1], labels_r).map_err(|_| e)?,
+                    };
+                    if a % 2 != 0 {
+                        return Err(format!("exit {a:#x}: not an instruction address"));
+                    }
+                    if !exits.contains(&a) {
+                        exits.push(a);
+                    }
                     return Ok(());
                 }
                 "cut" => {
@@ -1615,6 +1639,12 @@ pub fn text_to_cert(
             })
             .collect();
         format!("{entry}lemmas := {}, ", lst(hs))
+    };
+    let entry = if exits.is_empty() {
+        entry
+    } else {
+        let es: Vec<String> = exits.iter().map(|a| format!("0x{a:x}#64")).collect();
+        format!("{entry}exits := {}, ", lst(es))
     };
     Ok(format!(
         "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",

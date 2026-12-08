@@ -117,6 +117,7 @@ import NoCompiler.Core.Refine
 import NoCompiler.Core.RelComposition
 import NoCompiler.Core.RelCall
 import NoCompiler.Rel.Checker.Gen.Sound
+import NoCompiler.Rel.Checker.Gen.Progress
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.DagRun
