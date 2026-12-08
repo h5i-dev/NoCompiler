@@ -205,6 +205,10 @@ cuts renamed, the kept words, and the right side's zone as fresh words over the 
 (`exit_holds`). Example: `lean/RelTests/ReorderBlock.lean` (`fwd`/`bwd` as whole functions;
 rejected without the block or with a wrong cell); relcert.rs `reorder_gen_block` pins its `BT`.
 
+`exit ADDR` (an address or label outside both regions) makes a jump there a path end: a tail call, or a hot patch's fallback. Two ends at the same exit are compared like two returns (registers in `outs`, memory outside the zone); ends at different exits do not pair, and an exit inside either region is rejected (`Cert.exits`, `checkWith_sound_with`).
+
+The path checker proves partial equivalence: if both sides finish, they agree. For loop-free code, `runsV` (Rel/Checker/Total.lean) adds that a run exists: `Gen.exploreP` explores with each instruction's progress conditions (`Lowered.need`: aligned load/store addresses and jump targets, no `ecall`/`unimp`) and checks that every path's conditions imply them. `total_of_checkV` combines `checkV` with `runsV` on both sides: both runs exist and are observably equal. Write the facts the conditions need as `pre` lines, in the code's own form (`ra & 3 == 0` for a `ret`).
+
 Non-linear facts are decided without leaving the kernel-checkable route by an extended query that adds proved facts for atoms the linear encoding leaves opaque: shifts as quotients by powers of two, the range of 32-bit operations and of products of 32-bit values, masks as remainders, case splits on `ite`, zero tests of `or`/`xor`. A shift by a variable amount the path bounds to few values is split into one case per value (`decSplit_sound`).
 
 ## Certificate inference

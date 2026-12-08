@@ -234,7 +234,7 @@ theorem checkWithU_sound (hI : Sym M I) (hdec : DecSound dec)
       (fun _ _ _ _ _ _ _ path checked ctx left right pcL pcR => by
         obtain ⟨cutOk, rest⟩ := Bool.and_eq_true_iff.mp checked
         obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp rest
-        exact final_obs hI (decLem_sound hdec) path cutOk regs memory ctx left right pcL pcR)
+        exact final_obs hI (decLem_sound hdec) path cutOk regs memory ctx left right pcL)
       (cutFactsSound_of_uniFrom huni) hrL hrR
   exact ⟨pc, liveL, liveR, regs, fun x hx => mem x hx (congrFun (M.setPc_mem s eR).symm x), xiL, xiR⟩
 

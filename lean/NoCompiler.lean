@@ -54,6 +54,7 @@ import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Rel.Symbolic.Arith
 import NoCompiler.Rel.Symbolic.HandGoal
 import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.Rel.Checker.Total
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Certificate.Infer
@@ -117,6 +118,7 @@ import NoCompiler.Core.Refine
 import NoCompiler.Core.RelComposition
 import NoCompiler.Core.RelCall
 import NoCompiler.Rel.Checker.Gen.Sound
+import NoCompiler.Rel.Checker.Gen.Progress
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.DagRun

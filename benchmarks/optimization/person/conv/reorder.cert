@@ -13,6 +13,9 @@
 # 2 ∣ OD ≤ 256, H, W ≤ 128) and the layout (every array below out, out below the zone).
 zone 0
 
+# requant (shared, 0x8dbf4): each call is one step (Gen summ), its 4 branches merged as ite
+call 0x8dbf4
+
 reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   vars b y x oc FS IS OS j p P D8
   param IN a4
@@ -85,22 +88,15 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L lw(M1, OS + 8) == H
   fact L lw(M1, OS + 12) == W
   fact L lw(M1, OS + 16) == OD
-  fact L IS + 20 <=u O
-  fact L FS + 20 <=u O
-  fact L OS + 20 <=u O
-  # no wrap below out (the shape loads miss L's frame slots)
-  fact L IS <u O
-  fact L FS <u O
-  fact L OS <u O
-  fact L O <=u sp
-  fact L MU <u O
-  fact L SH <u O
-  fact L BI <u O
-  fact L IN <u O
-  fact L FL <u O
-  fact R MU <u O
-  fact R SH <u O
-  fact R BI <u O
+  # the shapes are the caller's locals, above the entry sp (= sp + 2384) and its 24 bytes of
+  # stack arguments, without wrapping
+  # (the guard's Hyp: entry sp <=u a3 / a5 / ld(sp + 8), each <=u itself + 24)
+  fact L sp + 2408 <=u IS
+  fact L IS <=u IS + 24
+  fact L sp + 2408 <=u FS
+  fact L FS <=u FS + 24
+  fact L sp + 2408 <=u OS
+  fact L OS <=u OS + 24
   # R: lanes 2j, 2j+1 of pixel p; the packed pair j at sp + 136
   R s4 = P - p
   R s5 = IN + p * D
@@ -178,17 +174,6 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   cell R s7
   out O
   len H * W * OD
-  # the inner sums over the unit start (Person.ConvReorder.links_ok): L's ic loop folds the
-  # pixel's input row against filter row oc; R's nc_pair_dot folds 8-term chunks of the packed pair
-  declare L 0 counter i from 0 at 0 count D term mulw(addw(128, lb(M1, IN + mulw(divw(oc, OD), D) + mulw(lw(M1, IS + 16), x + mulw(lw(M1, IS + 12), y + mulw(b, lw(M1, IS + 8)))) + i)), lb(M1, FL + lw(M1, FS + 12) * lw(M1, FS + 16) * mulw(lw(M1, FS + 8), oc) + i)) w32
-  declare R 0 counter i from 0 at 0 count D8 term ld(M1, sp + 136 + 64 * i) * (lb(M1, IN + p * D + 8 * i) + 128) + ld(M1, sp + 144 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 1) + 128) + ld(M1, sp + 152 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 2) + 128) + ld(M1, sp + 160 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 3) + 128) + ld(M1, sp + 168 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 4) + 128) + ld(M1, sp + 176 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 5) + 128) + ld(M1, sp + 184 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 6) + 128) + ld(M1, sp + 192 + 64 * i) * (lb(M1, IN + p * D + 8 * i + 7) + 128)
-  # links, when the compared cells are the same: the channel (requant's mult/shift/bias loads),
-  # and the lane of R's sum is L's sum (requant's accumulator; with and without bias)
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j then R 2 * j == L oc
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R 2 * j + 1 == L oc
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j then R srai(slli(sum0, 40), 40) == L sum0
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R addw(srli(sum0 - srai(slli(sum0, 40), 40), 24), 0) == L sum0
-  link if L O + ((b * H + y) * W + x) * OD + oc == R O + p * OD + 2 * j + 1 then R addw(lw(M1, BI + 8 * j + 4), srli(sum0 - srai(slli(sum0, 40), 40), 24)) == L addw(lw(M1, BI + 4 * oc), sum0)
 
 # L's ic loop: acc += (128 + x[c]) · f[c], 32-bit, D steps. Kept: what the unit needs after it.
 sum L 0x8d794 exit 0x8d7b8

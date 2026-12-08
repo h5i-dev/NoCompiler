@@ -95,6 +95,9 @@ structure Sym (I : Isa Img DomT) : Prop where
     (∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) → Rep M I.ra ρ σ s →
     σ.pc = some p → M.retOk (ρ.w I.ra) → ρ.u = M.uf → M.step c s s' →
     Covers M I.ra ρ s' (I.sym c ld p σ)
+  /-- Calls are summarized (`Isa.calls`) only where the state is the registers below 32 and
+      memory: no boolean slots, and the further state says nothing about the slots. -/
+  calls_ok : I.calls = true → M.nB = 0 ∧ ∀ ρ regs regs' s, M.xrep ρ regs s → M.xrep ρ regs' s
 
 variable {M}
 
@@ -127,10 +130,141 @@ theorem arrive_sound {ra : Nat} {K : Cfg Img DomT} {ρ : Env} {sf : M.S}
   · cases h; exact ⟨_, List.mem_singleton_self _, hP, s, n, hr, hrun, by omega, .refl s⟩
   · rename_i p hp
     split at h
+    · cases h; exact ⟨_, List.mem_singleton_self _, hP, s, n, hr, hrun, by omega, .refl s⟩
+    split at h
     · simp only at h; split at h
       · cases h; exact ⟨_, List.mem_singleton_self _, hP, s, n, hr, hrun, by omega, .refl s⟩
       · exact (hk _ _ _ _ h s n hr hP (by simp [hp]) hrun).mono (fun _ h => h) (by omega)
     · exact (hk _ _ _ _ h s n hr hP (by simp [hp]) hrun).mono (fun _ h => h) (by omega)
+
+/-! ## Calls as one step -/
+
+theorem ite_eval (ρ : Env) (c a b : Tm) :
+    (Tm.ite c a b).eval ρ = if c.B ρ then a.eval ρ else b.eval ρ := rfl
+
+theorem mergeSide_rep {ra : Nat} {ρ : Env} {c : Tm} {a b m : Side} {u : M.S}
+    (hx : M.nB = 0 ∧ ∀ ρ regs regs' s, M.xrep ρ regs s → M.xrep ρ regs' s)
+    (h : mergeSide c a b = some m) :
+    (c.B ρ = true → Rep M ra ρ a u → Rep M ra ρ m u) ∧
+      (c.B ρ = false → Rep M ra ρ b u → Rep M ra ρ m u) := by
+  unfold mergeSide at h
+  split at h
+  · rename_i hpc
+    cases h
+    have hpc : a.pc = b.pc := by simpa using hpc
+    constructor
+    · intro hc hr
+      obtain ⟨p, l, rg, _, mm, xr⟩ := hr
+      refine ⟨p, l, fun r hr => ?_, fun k hk => absurd hk (by omega), ?_, hx.2 _ _ _ _ xr⟩
+      · rw [rg r hr]; simp only [get]
+        split
+        · rfl
+        · simp only [Tm.W, ite_eval, hc, if_true]
+      · rw [mm]; split
+        · rfl
+        · simp only [Tm.M, ite_eval, hc, if_true]
+    · intro hc hr
+      obtain ⟨p, l, rg, _, mm, xr⟩ := hr
+      refine ⟨by rw [hpc]; exact p, l, fun r hr => ?_, fun k hk => absurd hk (by omega), ?_,
+        hx.2 _ _ _ _ xr⟩
+      · rw [rg r hr]; simp only [get]
+        split
+        · rename_i he; rw [eq_of_beq he]
+        · simp only [Tm.W, ite_eval, hc, Bool.false_eq_true, if_false]
+      · rw [mm]; split
+        · rename_i he; rw [eq_of_beq he]
+        · simp only [Tm.M, ite_eval, hc, Bool.false_eq_true, if_false]
+  · cases h
+
+theorem summ_sound {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true) {c : Img} {D : DomT}
+    {ld : LdOp → Tm → Tm → Tm} {ret : Word} {ρ : Env}
+    (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
+    (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S} :
+    ∀ fuel σ σ', summ I c D ld ret fuel σ = some σ' → ∀ (s : M.S) n, Rep M I.ra ρ σ s →
+      RunN (M := M) c D n s sf → ∃ u m, Rep M I.ra ρ σ' u ∧ RunN (M := M) c D m u sf ∧ m < n ∧
+        Core.Steps (M.step c) (M.inD D) s u := by
+  intro fuel
+  induction fuel with
+  | zero => intro _ _ h; simp [summ] at h
+  | succ fuel ih =>
+    intro σ σ' h s n hr hrun
+    -- the rest of the callee from a successor `τ` of `s`
+    have cont : ∀ (τ τ' : Side) (u : M.S) n', Rep M I.ra ρ τ u → RunN (M := M) c D n' u sf →
+        (if τ.pc == some ret then some τ else summ I c D ld ret fuel τ) = some τ' →
+        ∃ u' m, Rep M I.ra ρ τ' u' ∧ RunN (M := M) c D m u' sf ∧ m ≤ n' ∧
+          Core.Steps (M.step c) (M.inD D) u u' := by
+      intro τ τ' u n' hτ hrun' h
+      split at h
+      · cases h; exact ⟨u, n', hτ, hrun', Nat.le_refl _, .refl u⟩
+      · obtain ⟨u', m, h1, h2, h3, h4⟩ := ih τ τ' h u n' hτ hrun'
+        exact ⟨u', m, h1, h2, by omega, h4⟩
+    unfold summ at h
+    split at h
+    · cases h
+    rename_i pc hpc
+    split at h
+    case isFalse => cases h
+    rename_i hD
+    have hspc : M.pc s = pc := by have := hr.1; rw [hpc] at this; exact this
+    cases hrun with
+    | done hf =>
+      exact absurd (by unfold Mach.inD; rw [hspc]; exact ⟨(hI.inDom_iff D pc).1 hD, hr.2.1⟩) hf
+    | @step n s u sf hdm hst hrun' =>
+      have done : ∀ {u' : M.S} {m : Nat}, Rep M I.ra ρ σ' u' → RunN (M := M) c D m u' sf →
+          m ≤ n → Core.Steps (M.step c) (M.inD D) u u' →
+          ∃ u' m, Rep M I.ra ρ σ' u' ∧ RunN (M := M) c D m u' sf ∧ m < n + 1 ∧
+            Core.Steps (M.step c) (M.inD D) s u' :=
+        fun h1 h2 h3 h4 => ⟨_, _, h1, h2, by omega, .step hdm hst h4⟩
+      have hcov := hI.sound c ld ρ σ s u pc hld hr hpc hra hu hst
+      revert hcov h
+      generalize I.sym c ld pc σ = R
+      intro h hcov
+      cases R with
+      | next τ =>
+        obtain ⟨u', m, h1, h2, h3, h4⟩ := cont τ _ u n hcov hrun' h
+        exact done h1 h2 h3 h4
+      | fork cnd t f =>
+        simp only at h
+        have hn := norm_B ρ cnd
+        split at h
+        · rename_i he
+          rw [he] at hn
+          rcases hcov with ⟨_, hc'⟩ | ⟨hb, _⟩
+          · obtain ⟨u', m, h1, h2, h3, h4⟩ := cont t _ u n hc' hrun' h
+            exact done h1 h2 h3 h4
+          · rw [hb] at hn; cases hn
+        · rename_i he
+          rw [he] at hn
+          rcases hcov with ⟨hb, _⟩ | ⟨_, hc'⟩
+          · rw [hb] at hn; cases hn
+          · obtain ⟨u', m, h1, h2, h3, h4⟩ := cont f _ u n hc' hrun' h
+            exact done h1 h2 h3 h4
+        · split at h
+          · rename_i a b ha hb
+            rcases hcov with ⟨hb', hc'⟩ | ⟨hb', hc'⟩
+            · obtain ⟨u', m, h1, h2, h3, h4⟩ := cont t _ u n hc' hrun' ha
+              exact done ((mergeSide_rep (u := u') (hI.calls_ok hc) h).1 hb' h1) h2 h3 h4
+            · obtain ⟨u', m, h1, h2, h3, h4⟩ := cont f _ u n hc' hrun' hb
+              exact done ((mergeSide_rep (u := u') (hI.calls_ok hc) h).2 hb' h1) h2 h3 h4
+          · cases h
+      | stuck => cases h
+      | dead => cases h
+
+theorem callAt_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
+    (hld : LdSound K.ldf) {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S}
+    {fuel : Nat} {pc : Word} {σ σ' : Side} {P : Path} (h : callAt I K fuel pc σ P = some σ')
+    {s : M.S} {n : Nat} (hr : Rep M I.ra ρ σ s) (hP : P.Holds ρ)
+    (hrun : RunN (M := M) K.c K.D n s sf) :
+    ∃ u m, Rep M I.ra ρ σ' u ∧ RunN (M := M) K.c K.D m u sf ∧ m < n ∧
+      Core.Steps (M.step K.c) (M.inD K.D) s u := by
+  unfold callAt at h
+  split at h
+  · rename_i hc
+    have hc : I.calls = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
+    split at h
+    · exact summ_sound hI hc (fun op m a => hld ρ P op m a hP) hra hu _ _ _ h s n hr hrun
+    · cases h
+  · cases h
 
 theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
     (hK : K.inDom = I.inDom) (hdec : DecSound K.dec)
@@ -158,6 +292,12 @@ theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
           exact ⟨o, ho, hp, u, m, hr, hrun, hm, .step hdm hst pathToEnd⟩
         have hk := fun cnt σ P outs h s n hr hP hs hrun =>
           ih cnt σ P outs h s n hr hP hs hrun
+        split at h
+        · rename_i σ' hcall
+          obtain ⟨u', m, h1, h2, h3, h4⟩ := callAt_sound hI K hld hra hu hcall hr hP
+            (.step hdm hst hrun')
+          obtain ⟨o, ho, hp, v, k, hv, hrunv, hk', pathToEnd⟩ := arrive_sound hk h h1 hP h2
+          exact ⟨o, ho, hp, v, k, hv, hrunv, by omega, h4.trans pathToEnd⟩
         have hcov := hI.sound K.c (K.ldf P) ρ σ s _ pc (fun op m a => hld ρ P op m a hP) hr hpc
           hra hu hst
         revert hcov h
@@ -518,12 +658,13 @@ theorem final_obs {I : Isa Img DomT} (hI : Sym M I) {keep : List Reg} {dec : Pat
     (hpair : (X.outs ++ keep).all (fun r => eqUnder dec 4 P (get σL r) (get σR r)) = true)
     (hmem : checkFinalMemory I dec X σL.mem σR.mem P = true)
     (hctx : Ctx I ρ s0 DL DR X.entryMemR rightMem)
-    (hL : Rep M I.ra ρ σL uL) (hR : Rep M I.ra ρ σR uR) (hpL : σL.pc = none) (hpR : σR.pc = none) :
+    (hL : Rep M I.ra ρ σL uL) (hR : Rep M I.ra ρ σR uR) (hpc : σL.pc = σR.pc) :
     FinalFrom keep I X.outs X.zone s0 uL uR rightMem := by
-  have pL : M.pc uL = M.retPc (ρ.w I.ra) := by have := hL.1; rw [hpL] at this; exact this
-  have pR : M.pc uR = M.retPc (ρ.w I.ra) := by have := hR.1; rw [hpR] at this; exact this
+  have pc : M.pc uL = M.pc uR := by
+    have a := hL.1; have b := hR.1; rw [hpc] at a
+    revert a b; cases σR.pc <;> intro a b <;> simp only at a b <;> rw [a, b]
   obtain ⟨hxiL, hxiR⟩ := hI.cutOk_sound ρ σL σR uL uR hcutOk hL hR
-  refine ⟨by rw [pL, pR], hL.2.1, hR.2.1, ?_, ?_, hxiL, hxiR⟩
+  refine ⟨pc, hL.2.1, hR.2.1, ?_, ?_, hxiL, hxiR⟩
   · intro r hr
     have e := eqUnder_sound hdec _ _ _ _ (List.all_eq_true.1 hpair r hr) hP
     rw [← hL.get r.isLt, ← hR.get r.isLt, e]
@@ -589,7 +730,8 @@ private theorem seg_sound_with {cutFacts : Cut → List Tm} {Inv : Env → Prop}
     (observe : ∀ (ρ : Env) (a b : Side) (path : Path) (l r : M.S),
       Inv ρ → path.Holds ρ → checks.final a b path = true →
       Ctx I ρ s0 DL DR X.entryMemR rightMem →
-      Rep M I.ra ρ a l → Rep M I.ra ρ b r → a.pc = none → b.pc = none → Observation l r) :
+      Rep M I.ra ρ a l → Rep M I.ra ρ b r → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation l r) :
     ∀ n (stL stR : Bool) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) (ρ : Env)
       (uL uR : M.S) (nL nR : Nat), nL + nR = n → (stL || stR) = true →
       checkSegWith I dec checks extend X cL DL cR DR stL stR cr σL σR P = true →
@@ -627,8 +769,8 @@ private theorem seg_sound_with {cutFacts : Cut → List Tm} {Inv : Env → Prop}
         have hcut := checkCut_sound hI hdec hcc hrepL hrepR hpl hpr derived
         unfold checkWithChecks at hck
         simp only [Bool.and_eq_true, List.all_eq_true] at hck
-        have ⟨hwf, keepMem⟩ := hck.1.1 C hCm
-        have hsegC := hck.2 C hCm
+        have ⟨hwf, keepMem⟩ := hck.1.1.1 C hCm
+        have hsegC := hck.1.2 C hCm
         have hwf' := hwf
         simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
           Bool.not_eq_true'] at hwf'
@@ -663,7 +805,8 @@ private theorem seg_sound_with {cutFacts : Cut → List Tm} {Inv : Env → Prop}
         have eL := hrunL.final fL
         have eR := hrunR.final fR
         subst eL; subst eR
-        exact observe _ _ _ _ _ _ invariant derived hpair hctx hrepL hrepR hpl hpr
+        exact observe _ _ _ _ _ _ invariant derived hpair hctx hrepL hrepR (by rw [hpl, hpr])
+          (fun p h => by rw [hpl] at h; cases h)
       · -- both at a cut
         rename_i pL pR hpl hpr
         split at hpair
@@ -672,7 +815,26 @@ private theorem seg_sound_with {cutFacts : Cut → List Tm} {Inv : Env → Prop}
           simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hCe
           exact next C (List.mem_of_find?_eq_some hC)
             (by rw [hpl]; unfold Cut.pcLo; simp [hCe.1.1, hCe.1.2]) (by rw [hpr, hCe.2]) (Bool.and_eq_true_iff.mp hpair).1 (Bool.and_eq_true_iff.mp hpair).2
-        · cases hpair
+        · -- both at one exit address, outside both regions: the runs have ended there
+          simp only [Bool.and_eq_true, beq_iff_eq] at hpair
+          obtain ⟨⟨heq, hex⟩, hfin⟩ := hpair
+          subst heq
+          have hout : (!I.inDom DL pL) = true ∧ (!I.inDom DR pL) = true := by
+            unfold checkWithChecks at hck
+            simp only [Bool.and_eq_true, List.all_eq_true] at hck
+            exact hck.2 pL (List.contains_iff_mem.mp hex)
+          simp only [Bool.not_eq_true'] at hout
+          have fL : ¬ M.inD DL u'L := by
+            unfold Mach.inD; have := hrepL.1; rw [hpl] at this; rw [this]
+            exact fun h => by rw [(hI.inDom_iff DL pL).2 h.1] at hout; cases hout.1
+          have fR : ¬ M.inD DR u'R := by
+            unfold Mach.inD; have := hrepR.1; rw [hpr] at this; rw [this]
+            exact fun h => by rw [(hI.inDom_iff DR pL).2 h.1] at hout; cases hout.2
+          have eL := hrunL.final fL
+          have eR := hrunR.final fR
+          subst eL; subst eR
+          exact observe _ _ _ _ _ _ invariant derived hfin hctx hrepL hrepR (by rw [hpl, hpr])
+            (fun p h => by rw [hpl] at h; cases h; exact hex)
       · -- the left side has returned, the right one at a cut
         rename_i pR hpl hpr
         split at hpair
@@ -722,7 +884,8 @@ theorem checkWith_sound_withCutFacts {cutFacts : Cut → List Tm} {Inv : Env →
     (observe : ∀ (env : Env) (a b : Side) (path : Path) (u v : M.S),
       Inv env → path.Holds env → checks.final a b path = true →
       Ctx I env s DL DR X.entryMemR (M.mem t) →
-      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = none → b.pc = none → Observation u v)
+      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation u v)
     (cutFactsSound : ∀ C ∈ X.cuts, ∀ env u v,
       Ctx I env s DL DR X.entryMemR (M.mem t) →
       Core.Steps (M.step cL) (M.inD DL) s u →
@@ -740,7 +903,7 @@ theorem checkWith_sound_withCutFacts {cutFacts : Cut → List Tm} {Inv : Env →
       (factsPath X.pre) = true := by
     unfold checkWithChecks at hck
     simp only [Bool.and_eq_true] at hck
-    exact hck.1.2
+    exact hck.1.1.2
   exact seg_sound_with hI hdec hck extendSound preserve s t l r (M.mem t) cutFactsSound observe (nL + nR) true true [] initialL initialR
     (factsPath X.pre) ρ s t nL nR rfl rfl segment
     (fun _ => leftPc) (fun _ => rightPc) ctx left right pre invariant stepsL stepsR (.refl s) (.refl t)
@@ -763,7 +926,8 @@ theorem checkWith_sound_with {Inv : Env → Prop} {checks : SegmentChecks} {Obse
     (observe : ∀ (env : Env) (a b : Side) (path : Path) (u v : M.S),
       Inv env → path.Holds env → checks.final a b path = true →
       Ctx I env s DL DR X.entryMemR (M.mem t) →
-      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = none → b.pc = none → Observation u v)
+      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation u v)
     (runL : Core.Run (M.step cL) (M.inD DL) s l)
     (runR : Core.Run (M.step cR) (M.inD DR) t r) :
     Observation l r :=
@@ -794,7 +958,7 @@ theorem checkWith_sound_using {Inv : Env → Prop} {extend : Side → Side → P
     (fun _ _ _ _ _ _ _ path checked ctx left right pcL pcR => by
       obtain ⟨cutOk, rest⟩ := Bool.and_eq_true_iff.mp checked
       obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp rest
-      exact final_obs hI hdec path cutOk regs memory ctx left right pcL pcR)
+      exact final_obs hI hdec path cutOk regs memory ctx left right pcL)
     runL runR
 
 theorem checkWith_sound_fromEntries (hI : Sym M I) (hdec : DecSound dec)

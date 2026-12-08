@@ -221,7 +221,9 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
     }
     // Calls and tail calls to functions the source defines (not the link's stubs), transitively:
     // AArch64 `bl`/`b`, RV64 `jal` (any link register). Their code runs as part of the function
-    // (the checker follows a `jal`/`bl` and the return to its constant link address).
+    // (the checker follows a `jal`/`bl` and the return to its constant link address). Not
+    // `nc_fallback`: a hot patch's way back into the original, outside the function (a stub
+    // standing for it is a certificate exit).
     let mut callees: Vec<(u64, u64, String)> = Vec::new();
     let is_a64 = target_of(&text) == Some(nocompiler_typed::target::Target::Aarch64);
     {
@@ -281,6 +283,7 @@ pub fn side(spec: &str, tag: &str, tmp: &Path) -> Result<Side, String> {
                         && !s.name.is_empty()
                         && !s.name.starts_with("__rl_")
                         && !s.name.starts_with('$')
+                        && s.name != crate::l4gen::FALLBACK
                         && defined(&s.name)
                 }) {
                     let cn = size_of(cs.value, cs.size);

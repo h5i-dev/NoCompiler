@@ -15,11 +15,15 @@ import NoCompiler.Rel.Replacement.Mixed.AArch64
 import NoCompiler.Rel.Replacement.Mixed.AArch64Elf
 import NoCompiler.Rel.Replacement.Mixed.AArch64Scan
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.HotPatchDead
+import NoCompiler.Rel.Replacement.Mixed.NewSegment
+import NoCompiler.Rel.Replacement.Mixed.DeadRegion
 import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead
 import NoCompiler.Rel.Replacement.Mixed.DeadStack
 import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+import NoCompiler.Rel.Replacement.Mixed.OutOfPlaceZone
 import NoCompiler.Rel.Replacement.Mixed.DeadX
 import NoCompiler.Rel.Replacement.Mixed.DeadEntry
 import NoCompiler.Rel.Replacement.Mixed.DeadHand

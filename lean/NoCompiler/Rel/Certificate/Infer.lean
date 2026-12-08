@@ -803,17 +803,21 @@ def explain (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
         | some outsR =>
           for oR in outsR do
             if !Gen.checkPair Lowered.isa decArith [] X cr oL.1 oR.1 oR.2 then
-              let what := match oL.1.pc, oR.1.pc with
-                | none, none =>
+              let path := listLean (fun (q : Tm × Bool) => s!"{tmLean q.1}={q.2}") oR.2
+              let final (how : String) :=
                   let bad := X.outs.filter fun (r : Reg) =>
                     !eqUnder decArith 4 oR.2 (oL.1.get r) (oR.1.get r)
                   let mem := memEq (eqUnder decArith 4 oR.2) (some X.zone) oL.1.mem oR.1.mem
                   let terms := bad.map fun (r : Reg) =>
                     s!"x{r.val}: left {tmLean (norm (simpP decArith oR.2 (oL.1.get r)))} right {tmLean (norm (simpP decArith oR.2 (oR.1.get r)))}"
-                  s!"both return; differing result registers {bad.map (fun (r : Reg) => r.val)}; memory equal: {mem}; {"; ".intercalate terms}; path {listLean (fun (q : Tm × Bool) => s!"{tmLean q.1}={q.2}") oR.2}"
-                | some _, some _ =>
+                  s!"{how}; differing result registers {bad.map (fun (r : Reg) => r.val)}; memory equal: {mem}; {"; ".intercalate terms}; path {path}"
+              let what := match oL.1.pc, oR.1.pc with
+                | none, none => final "both return"
+                | some pL, some pR =>
                   match X.cuts.find? (fun (C : Cut) => some C.pcL == oL.1.pc && some C.pcR == oR.1.pc) with
-                  | none => "the two sides stop at points that are not a cut pair"
+                  | none =>
+                    if pL == pR && X.exits.contains pL then final s!"both exit to {showPc (some pL)}"
+                    else s!"the two sides stop at points that are neither a cut pair nor one exit address; path {path}"
                   | some C =>
                     let θ := Gen.pin C cr oL.1 oR.1
                     let bl := C.regsL.filter fun (q : Reg × Tm) => !eqUnder decArith 4 oR.2 (substUsing θ (C.memories oL.1 oR.1) q.2) (oL.1.get q.1)
