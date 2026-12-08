@@ -2,6 +2,7 @@ import Person.ConvReorderImg
 import Person.ConvHotTrans
 import Person.ConvGuardImgCode
 import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 
 /-!
 # ConvPerChannel's hot region: the two codes over `Drc`, bound in the images
@@ -156,5 +157,14 @@ theorem hagR : ∀ u, inDom Person.ConvReorder.DRI u →
 theorem hneL : ∀ u, inDom Drc u → cLc.instr u.pc ≠ some .ecall := noEcall_bindB bindL Drc
 
 theorem hneR : ∀ u, inDom Drc u → cRc.instr u.pc ≠ some .ecall := noEcall_bindB bindR Drc
+
+/-! ## The guard-false path's bindings (`guardFalseM_of`) in the hot patch's images -/
+
+theorem bindA : bindB imgL Person.ConvGuard.codeA = true := by
+  rw [bindB_eq, fetchL]; decide +kernel
+
+theorem bindJump : NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB imgR 0x8d3e8#64
+    Person.ConvGuard.eI = true := by
+  rw [NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB_eq, fetchR]; decide +kernel
 
 end Person.ConvCodes
