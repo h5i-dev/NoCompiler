@@ -94,6 +94,33 @@ summary first). Example: `lean/RelTests/Reorder.lean` (forward against backward 
 rejections for a read after write across iterations, an overlapping cell, a missing cell, a wrong
 mapping and a wrong rank; relcert.rs `reorder_block` pins the Lean literal the test checks.
 
+An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
+`Rel/Reorder/Sum.lean`, `SumSpec`):
+
+```
+sum L 0x1008 exit 0x101c
+  vars k a s
+  head t0 = k               # the head's registers (one-sided cut), `head free …` dropped
+  head a3 = a
+  exit a3 = s               # the exit's registers
+  fact k <u a2
+  counter k                 # the counter, the accumulator, the exit's result
+  acc a
+  result s
+  fixed …                   # head variables every iteration keeps
+  term lbu(M1, a1 + k)      # what one iteration adds (fixed variables, k, entry registers, memory)
+  bound a2
+  w32                       # an `addw` accumulator
+```
+
+`SumSpec.check` explores one iteration: no store, and either the head again with `k + 1 < N`, the
+fixed variables kept and `a' = a + term` (`addw`), or the exit with `s = a + term` and
+`k + 1 = N`. `sum_sound`: from a head visit with `k < N` the run reaches the exit with `s` the
+fold of the update over `term[k := k + i]`, `i < N − k` (`wfold_add`: `a + Σ`; `wfold_addw`: the
+sign extension of the 32-bit sum). Example: `lean/RelTests/SumRule.lean` (byte sums, `add` and
+`addw`) with rejections for the wrong width, summand and bound; relcert.rs `sum_block` pins the
+literal it checks.
+
 The checker runs every left path from the entry or a cut to a return or a cut, then the right
 side under that path's conditions. Paired ends must both return with equal results and memory, or
 both reach one cut and establish its invariant. Symbolic terms are compared after normalisation

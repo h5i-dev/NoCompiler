@@ -1255,6 +1255,106 @@ fn aexp(t: &T) -> Result<String, String> {
     })
 }
 
+/// A `sum` block: a counter loop whose only effect is `acc ← acc ⊕ term(k)` (Lean
+/// `Reorder.SumSpec`, `Rel/Reorder/Sum.lean`). One side's loop head and exit, with the registers
+/// and facts of each (one-sided cuts), the counter, accumulator and result variables, the kept
+/// variables, the term and the bound.
+#[derive(Default)]
+struct SumBlock {
+    side: usize,
+    head: u64,
+    exit: u64,
+    vars: Vec<u64>,
+    regs: [Vec<(u64, T)>; 2],
+    free: [Vec<u64>; 2],
+    facts: Vec<T>,
+    counter: Option<u64>,
+    acc: Option<u64>,
+    result: Option<u64>,
+    fixed: Vec<u64>,
+    term: Option<T>,
+    bound: Option<T>,
+    w32: bool,
+    fuel: u64,
+}
+
+/// The cut variables (`≥ 32`) a term mentions.
+fn cut_vars(t: &T, out: &mut Vec<u64>) {
+    match t {
+        T::Var(v) if *v >= 32 => {
+            if !out.contains(v) {
+                out.push(*v)
+            }
+        }
+        T::Rop(_, x, y) | T::Rwop(_, x, y) | T::Br(_, x, y) | T::Ld(_, x, y) => {
+            cut_vars(x, out);
+            cut_vars(y, out)
+        }
+        T::Uop(_, x) | T::Sh(_, x, _) | T::Shw(_, x, _) | T::B2w(x) | T::Bnot(x) => {
+            cut_vars(x, out)
+        }
+        T::Ite(x, y, z) | T::St(_, x, y, z) => {
+            cut_vars(x, out);
+            cut_vars(y, out);
+            cut_vars(z, out)
+        }
+        _ => {}
+    }
+}
+
+/// The Lean `SumSpec` of a `sum` block.
+fn sum_lean(sb: &SumBlock, pre: &[T]) -> Result<String, String> {
+    let lst = |v: Vec<String>| format!("[{}]", v.join(", "));
+    let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
+    let cut = |i: usize, pc: u64, facts: &[T]| {
+        let mut regs = sb.regs[i].clone();
+        for r in 1..32 {
+            if !regs.iter().any(|x| x.0 == r) && !sb.free[i].contains(&r) {
+                regs.push((r, T::Var(r)));
+            }
+        }
+        let mut vars = Vec::new();
+        for (_, e) in &regs {
+            cut_vars(e, &mut vars);
+        }
+        let regs = lst(regs
+            .iter()
+            .map(|(r, e)| format!("(({r} : Reg), ({} : Tm))", lean(e)))
+            .collect());
+        format!(
+            "{{ pcL := 0x{pc:x}#64, pcR := 0x{pc:x}#64, vars := {}, regsL := {regs}, regsR := {regs}, \
+             facts := {} }}",
+            lst(vars.iter().map(|v| v.to_string()).collect()),
+            tms(facts)
+        )
+    };
+    let var = |x: Option<u64>, what: &str| x.ok_or(format!("sum: no {what}"));
+    let mut fs = pre.to_vec();
+    fs.extend(sb.facts.iter().filter(|f| !pre.contains(f)).cloned());
+    Ok(format!(
+        "{{ C := {}, E := {}, k := {}, a := {}, s := {}, fixed := {}, g := ({} : Tm), N := ({} : Tm), \
+         fuel := {}, w32 := {} }}",
+        cut(0, sb.head, &fs),
+        cut(1, sb.exit, &[]),
+        var(sb.counter, "counter")?,
+        var(sb.acc, "acc")?,
+        var(sb.result, "result")?,
+        lst(sb.fixed.iter().map(|v| v.to_string()).collect()),
+        lean(sb.term.as_ref().ok_or("sum: no term")?),
+        lean(sb.bound.as_ref().ok_or("sum: no bound")?),
+        sb.fuel,
+        sb.w32
+    ))
+}
+
+/// A certificate text, read: the certificate, its `reorder` blocks (Lean `ReorderCert` values)
+/// and its `sum` blocks (`(side, SumSpec)`, side 0 = L).
+pub struct CertText {
+    pub cert: String,
+    pub reorders: Vec<String>,
+    pub sums: Vec<(usize, String)>,
+}
+
 fn side_ix(h: &str) -> usize {
     usize::from(h == "R")
 }
@@ -1382,6 +1482,17 @@ pub fn text_to_cert_full(
     labels_l: Option<&Labels>,
     labels_r: Option<&Labels>,
 ) -> Result<(String, Vec<String>), String> {
+    text_to_cert_all(src, outs, zone, labels_l, labels_r).map(|x| (x.cert, x.reorders))
+}
+
+/// The certificate, its `reorder` blocks and its `sum` blocks.
+pub fn text_to_cert_all(
+    src: &str,
+    outs: Option<Vec<u64>>,
+    zone: Option<u64>,
+    labels_l: Option<&Labels>,
+    labels_r: Option<&Labels>,
+) -> Result<CertText, String> {
     let mut c_outs = outs;
     let mut c_zone = zone;
     let mut entry_mem_r = 0u64;
@@ -1391,6 +1502,8 @@ pub fn text_to_cert_full(
     let mut cuts: Vec<Cut> = Vec::new();
     let mut reorders: Vec<Reorder> = Vec::new();
     let mut in_reorder = false;
+    let mut sums: Vec<SumBlock> = Vec::new();
+    let mut in_sum = false;
     let mut names: BTreeMap<String, u64> = BTreeMap::new();
     let mut nxt = 200u64;
     for (ln, raw) in src.lines().enumerate() {
@@ -1454,6 +1567,7 @@ pub fn text_to_cert_full(
                     }
                     names.clear();
                     in_reorder = true;
+                    in_sum = false;
                     reorders.push(Reorder {
                         head: [
                             resolve_point(p[1], labels_l)?,
@@ -1468,6 +1582,26 @@ pub fn text_to_cert_full(
                     });
                     return Ok(());
                 }
+                "sum" => {
+                    let p: Vec<&str> = rest.split_whitespace().collect();
+                    let usage = "sum L|R <head> exit <pc>";
+                    if p.len() != 4 || !(p[0] == "L" || p[0] == "R") || p[2] != "exit" {
+                        return Err(usage.into());
+                    }
+                    let side = side_ix(p[0]);
+                    let labels = if side == 0 { labels_l } else { labels_r };
+                    names.clear();
+                    in_reorder = false;
+                    in_sum = true;
+                    sums.push(SumBlock {
+                        side,
+                        head: resolve_point(p[1], labels)?,
+                        exit: resolve_point(p[3], labels)?,
+                        fuel: 64,
+                        ..Default::default()
+                    });
+                    return Ok(());
+                }
                 "cut" => {
                     let p: Vec<&str> = rest.split_whitespace().collect();
                     if p.len() != 4 || p[0] != "L" || p[2] != "R" {
@@ -1475,6 +1609,7 @@ pub fn text_to_cert_full(
                     }
                     names.clear();
                     in_reorder = false;
+                    in_sum = false;
                     let ret_l = p[1] == "ret";
                     cuts.push(Cut {
                         pc_l: if ret_l {
@@ -1494,6 +1629,57 @@ pub fn text_to_cert_full(
                     return Ok(());
                 }
                 _ => {}
+            }
+            if in_sum {
+                let sb = sums.last_mut().ok_or("no sum block")?;
+                let one = |names: &BTreeMap<String, u64>| -> Result<u64, String> {
+                    let v = w.get(1).ok_or(format!("{head} VAR"))?;
+                    names
+                        .get(*v)
+                        .copied()
+                        .ok_or(format!("{v} is not a sum variable"))
+                };
+                match head {
+                    "vars" => {
+                        for v in &w[1..] {
+                            if regidx(v).is_some() {
+                                return Err(format!("{v} is a register name"));
+                            }
+                            let i = 32 + sb.vars.len() as u64;
+                            names.insert(v.to_string(), i);
+                            sb.vars.push(i);
+                        }
+                    }
+                    "head" | "exit" => {
+                        let i = usize::from(head == "exit");
+                        if w.get(1) == Some(&"free") {
+                            for r in &w[2..] {
+                                sb.free[i].push(regidx(r).ok_or(format!("unknown register {r}"))?);
+                            }
+                        } else {
+                            let (r, e) = rest.split_once('=').ok_or("REG = EXPR")?;
+                            let r =
+                                regidx(r.trim()).ok_or(format!("unknown register {}", r.trim()))?;
+                            sb.regs[i].push((r, expr(e, &names)?));
+                        }
+                    }
+                    "fact" => sb.facts.push(expr(rest, &names)?),
+                    "counter" => sb.counter = Some(one(&names)?),
+                    "acc" => sb.acc = Some(one(&names)?),
+                    "result" => sb.result = Some(one(&names)?),
+                    "fixed" => {
+                        for v in &w[1..] {
+                            sb.fixed
+                                .push(*names.get(*v).ok_or(format!("{v} is not a sum variable"))?);
+                        }
+                    }
+                    "term" => sb.term = Some(expr(rest, &names)?),
+                    "bound" => sb.bound = Some(expr(rest, &names)?),
+                    "w32" => sb.w32 = true,
+                    "fuel" => sb.fuel = num(w.get(1).ok_or("fuel N")?)? as u64,
+                    _ => return Err(format!("unknown line `{head}` in a sum block")),
+                }
+                return Ok(());
             }
             if in_reorder {
                 let ro = reorders.last_mut().ok_or("no reorder block")?;
@@ -1793,15 +1979,20 @@ pub fn text_to_cert_full(
             lean(len)
         ));
     }
-    Ok((
-        format!(
+    let sums = sums
+        .iter()
+        .map(|sb| Ok((sb.side, sum_lean(sb, &pre)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(CertText {
+        cert: format!(
             "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",
             lst(outs.iter().map(|o| o.to_string()).collect()),
             tms(&pre),
             lst(cuts.iter().map(cut_lean).collect())
         ),
-        ros,
-    ))
+        reorders: ros,
+        sums,
+    })
 }
 
 /// A rejection reason with its Lean terms written as text.
@@ -2079,6 +2270,56 @@ reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
             );
         }
     }
+
+    /// The `sum` block of `RelTests/SumRule.lean` (`f`: a byte sum with a 64-bit accumulator);
+    /// the Lean test checks the literal this writes (`SC`).
+    pub(crate) const SUM_SRC: &str = "\
+sum L 0x1008 exit 0x101c
+  vars k a s
+  head t0 = k
+  head a3 = a
+  head free t1 t2
+  exit a3 = s
+  exit free t0 t1 t2
+  fact k <u a2
+  fact a2 <u 0x100000000
+  counter k
+  acc a
+  result s
+  term lbu(M1, a1 + k)
+  bound a2
+  fuel 16
+";
+
+    #[test]
+    fn sum_block() {
+        let ct = text_to_cert_all(SUM_SRC, None, None, None, None).unwrap();
+        assert_eq!(ct.sums.len(), 1);
+        println!("{}", ct.sums[0].1);
+        assert_eq!(ct.sums[0], (0, SUM_LEAN.to_string()));
+    }
+
+    #[test]
+    fn sum_rejects() {
+        for bad in [
+            // no exit
+            "sum L 0x1008\n",
+            // a counter that is not a declared variable
+            "sum L 0x1008 exit 0x101c\n  vars a s\n  counter k\n",
+            // no term
+            "sum L 0x1008 exit 0x101c\n  vars k a s\n  counter k\n  acc a\n  result s\n  bound a2\n",
+            // an unknown line
+            "sum L 0x1008 exit 0x101c\n  rank L t0\n",
+        ] {
+            assert!(
+                text_to_cert_all(bad, None, None, None, None).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    /// `SC` in `RelTests/SumRule.lean`.
+    const SUM_LEAN: &str = r#"{ C := { pcL := 0x1008#64, pcR := 0x1008#64, vars := [32, 33], regsL := [((5 : Reg), ((.var 32) : Tm)), ((13 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((13 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.br .bltu (.var 32) (.var 12)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm)] }, E := { pcL := 0x101c#64, pcR := 0x101c#64, vars := [34], regsL := [((13 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((13 : Reg), ((.var 34) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [] }, k := 32, a := 33, s := 34, fixed := [], g := ((.ld .lbu (.mvar 1) (.rop .add (.var 11) (.var 32))) : Tm), N := ((.var 12) : Tm), fuel := 16, w32 := false }"#;
 
     /// `RC` in `RelTests/Reorder.lean`.
     const REORDER_LEAN: &str = r#"{ left := { C := { pcL := 0x1004#64, pcR := 0x1004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x1020#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;
