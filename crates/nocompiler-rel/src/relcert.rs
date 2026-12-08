@@ -1328,6 +1328,11 @@ struct SumBlock {
     bound: Option<T>,
     w32: bool,
     fuel: u64,
+    /// A `map` block (Lean `Reorder.MapSpec`): iteration `k` stores `store` at `base + 8k`.
+    map: bool,
+    start: Option<T>,
+    base: Option<T>,
+    store: Option<T>,
 }
 
 /// The cut variables (`≥ 32`) a term mentions.
@@ -1383,6 +1388,21 @@ fn sum_lean(sb: &SumBlock, pre: &[T]) -> Result<String, String> {
     let var = |x: Option<u64>, what: &str| x.ok_or(format!("sum: no {what}"));
     let mut fs = pre.to_vec();
     fs.extend(sb.facts.iter().filter(|f| !pre.contains(f)).cloned());
+    if sb.map {
+        return Ok(format!(
+            "{{ C := {}, E := {}, k := {}, k0 := ({} : Tm), fixed := {}, base := ({} : Tm), \
+             h := ({} : Tm), N := ({} : Tm), fuel := {} }}",
+            cut(0, sb.head, &fs),
+            cut(1, sb.exit, &[]),
+            var(sb.counter, "counter")?,
+            lean(sb.start.as_ref().ok_or("map: no start")?),
+            lst(sb.fixed.iter().map(|v| v.to_string()).collect()),
+            lean(sb.base.as_ref().ok_or("map: no base")?),
+            lean(sb.store.as_ref().ok_or("map: no store")?),
+            lean(sb.bound.as_ref().ok_or("map: no bound")?),
+            sb.fuel
+        ));
+    }
     Ok(format!(
         "{{ C := {}, E := {}, k := {}, a := {}, s := {}, fixed := {}, g := ({} : Tm), N := ({} : Tm), \
          fuel := {}, w32 := {} }}",
@@ -1660,9 +1680,9 @@ pub fn text_to_cert_all(
                     });
                     return Ok(());
                 }
-                "sum" => {
+                "sum" | "map" => {
                     let p: Vec<&str> = rest.split_whitespace().collect();
-                    let usage = "sum L|R <head> exit <pc>";
+                    let usage = "sum|map L|R <head> exit <pc>";
                     if p.len() != 4 || !(p[0] == "L" || p[0] == "R") || p[2] != "exit" {
                         return Err(usage.into());
                     }
@@ -1676,6 +1696,7 @@ pub fn text_to_cert_all(
                         head: resolve_point(p[1], labels)?,
                         exit: resolve_point(p[3], labels)?,
                         fuel: 64,
+                        map: head == "map",
                         ..Default::default()
                     });
                     return Ok(());
@@ -1754,6 +1775,9 @@ pub fn text_to_cert_all(
                     "term" => sb.term = Some(expr(rest, &names)?),
                     "bound" => sb.bound = Some(expr(rest, &names)?),
                     "w32" => sb.w32 = true,
+                    "start" if sb.map => sb.start = Some(expr(rest, &names)?),
+                    "base" if sb.map => sb.base = Some(expr(rest, &names)?),
+                    "store" if sb.map => sb.store = Some(expr(rest, &names)?),
                     "fuel" => sb.fuel = num(w.get(1).ok_or("fuel N")?)? as u64,
                     _ => return Err(format!("unknown line `{head}` in a sum block")),
                 }
@@ -2108,7 +2132,7 @@ pub fn text_to_cert_all(
             // this side's `sum` blocks: the inner loops its units pass by their summaries
             let js: Vec<String> = sums
                 .iter()
-                .filter(|sb| sb.side == s)
+                .filter(|sb| sb.side == s && !sb.map)
                 .map(|sb| sum_lean(sb, &pre))
                 .collect::<Result<_, _>>()?;
             let jumps = if js.is_empty() {
@@ -2561,6 +2585,41 @@ sum L 0x1008 exit 0x101c
         println!("{}", ct.sums[0].1);
         assert_eq!(ct.sums[0], (0, SUM_LEAN.to_string()));
     }
+
+    /// The packing loop of the conv candidate (`RelTests/MapRule.lean`, `MK`): with the counter
+    /// `k = a2` from `w = a6`, iteration `k` stores `(lb[k + D] << 24) + lb[k]` at
+    /// `buf + 8(k - w)`.
+    pub(crate) const MAP_SRC: &str = "\
+pre s10 <u 0x100000000
+pre a6 + s10 + s10 <=u a5
+pre a5 <u 0x1000000000000000
+pre a6 <u 0x1000000000000000
+map L 0xc00c exit 0xc034
+  vars k
+  head a0 = a5 + 8 * (k - a6)
+  head a1 = s10 - (k - a6)
+  head a2 = k
+  head free a3 a4
+  exit free a0 a1 a2 a3 a4
+  fact a6 <=u k
+  fact k <u a6 + s10
+  counter k
+  start a6
+  base a5
+  store slli(lb(M1, k + s10), 24) + lb(M1, k)
+  bound a6 + s10
+  fuel 16
+";
+
+    #[test]
+    fn map_block() {
+        let ct = text_to_cert_all(MAP_SRC, None, None, None, None).unwrap();
+        println!("{}", ct.sums[0].1);
+        assert_eq!(ct.sums[0], (0, MAP_LEAN.to_string()));
+    }
+
+    /// `MK` in `RelTests/MapRule.lean`.
+    const MAP_LEAN: &str = r#"{ C := { pcL := 0xc00c#64, pcR := 0xc00c#64, vars := [32], regsL := [((10 : Reg), ((.rop .add (.var 15) (.rop .mul (.lit 0x8#64) (.rop .sub (.var 32) (.var 16)))) : Tm)), ((11 : Reg), ((.rop .sub (.var 26) (.rop .sub (.var 32) (.var 16))) : Tm)), ((12 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((5 : Reg), ((.var 5) : Tm)), ((6 : Reg), ((.var 6) : Tm)), ((7 : Reg), ((.var 7) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((10 : Reg), ((.rop .add (.var 15) (.rop .mul (.lit 0x8#64) (.rop .sub (.var 32) (.var 16)))) : Tm)), ((11 : Reg), ((.rop .sub (.var 26) (.rop .sub (.var 32) (.var 16))) : Tm)), ((12 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((5 : Reg), ((.var 5) : Tm)), ((6 : Reg), ((.var 6) : Tm)), ((7 : Reg), ((.var 7) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.br .bltu (.var 26) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 15) (.rop .add (.rop .add (.var 16) (.var 26)) (.var 26)))) : Tm), ((.br .bltu (.var 15) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 16) (.lit 0x1000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.var 16))) : Tm), ((.br .bltu (.var 32) (.rop .add (.var 16) (.var 26))) : Tm)] }, E := { pcL := 0xc034#64, pcR := 0xc034#64, vars := [], regsL := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((5 : Reg), ((.var 5) : Tm)), ((6 : Reg), ((.var 6) : Tm)), ((7 : Reg), ((.var 7) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((5 : Reg), ((.var 5) : Tm)), ((6 : Reg), ((.var 6) : Tm)), ((7 : Reg), ((.var 7) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [] }, k := 32, k0 := ((.var 16) : Tm), fixed := [], base := ((.var 15) : Tm), h := ((.rop .add (.sh .slli (.ld .lb (.mvar 1) (.rop .add (.var 32) (.var 26))) 24) (.ld .lb (.mvar 1) (.var 32))) : Tm), N := ((.rop .add (.var 16) (.var 26)) : Tm), fuel := 16 }"#;
 
     #[test]
     fn sum_rejects() {
