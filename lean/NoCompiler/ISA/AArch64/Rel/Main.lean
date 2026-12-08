@@ -32,6 +32,7 @@ theorem sym_sound : Rel.Gen.Sym mach isa where
   sp_lt := by decide
   inDom_iff := fun _ _ => decide_eq_true_iff
   cutOk_sound := fun _ _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
+  calls_ok h := by simp [isa] at h
   sound := by
     intro c ld ρ σ s s' p hld hr hp _ hu step
     have hpc : s.pc = p := Rep.pcEq hr hp

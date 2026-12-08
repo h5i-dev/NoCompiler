@@ -1057,6 +1057,11 @@ pub fn cert_to_text(
             out.push(format!("use {name} {}", args.join(", ")));
         }
     }
+    if let Some(cs) = c.get("calls") {
+        for a in cs.list() {
+            out.push(format!("call {:#x}", a.int()?));
+        }
+    }
     let cuts = c.get("cuts").map(|x| x.list().to_vec()).unwrap_or_default();
     for (k, cut) in cuts.iter().enumerate() {
         let names = BTreeMap::new();
@@ -1607,6 +1612,7 @@ pub fn text_to_cert_all(
     let mut entry_zone = 0u64;
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
+    let mut calls: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut reorders: Vec<Reorder> = Vec::new();
     let mut in_reorder = false;
@@ -1660,6 +1666,23 @@ pub fn text_to_cert_all(
                     // a lemma hint: global (sound wherever its premises are proved), with the
                     // names of the cut it is written in
                     lemmas.push(use_hint(rest, &names)?);
+                    return Ok(());
+                }
+                "call" => {
+                    // a callee whose calls are one step (Gen `summ`): `call L <pc>`, `call R <pc>`,
+                    // or `call <pc>` for both sides
+                    let p: Vec<&str> = rest.split_whitespace().collect();
+                    match p.as_slice() {
+                        ["L", x] => calls.push(resolve_point(x, labels_l)?),
+                        ["R", x] => calls.push(resolve_point(x, labels_r)?),
+                        [x] => {
+                            calls.push(resolve_point(x, labels_l)?);
+                            calls.push(resolve_point(x, labels_r)?);
+                        }
+                        _ => return Err("call [L|R] <pc>".into()),
+                    }
+                    calls.sort_unstable();
+                    calls.dedup();
                     return Ok(());
                 }
                 "reorder" => {
@@ -2155,6 +2178,14 @@ pub fn text_to_cert_all(
             })
             .collect();
         format!("{entry}lemmas := {}, ", lst(hs))
+    };
+    let entry = if calls.is_empty() {
+        entry
+    } else {
+        format!(
+            "{entry}calls := {}, ",
+            lst(calls.iter().map(|a| a.to_string()).collect())
+        )
     };
     let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
     let mut ros = Vec::new();

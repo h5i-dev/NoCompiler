@@ -41,6 +41,9 @@ structure Isa (Img : Type := Code) (DomT : Type := Dom) where
   sp : Nat
   /-- Extra per-ISA well-formedness check at cuts and returns (e.g. `itState = 0` on Thumb-2). -/
   cutOk : Side → Side → Bool := fun _ _ => true
+  /-- Calls may be summarized (`summ`): the instruction set keeps no state beyond the registers
+      below 32 and memory (`Sym.calls_ok`). -/
+  calls : Bool := false
 
 /-- Per-side exploration configuration generalized over the ISA's code image and domain types. -/
 structure Cfg (Img DomT : Type) where
@@ -50,6 +53,8 @@ structure Cfg (Img DomT : Type) where
   cuts : List (Word × Nat)
   dec : Path → Tm → Option Bool
   ldf : Path → LdOp → Tm → Tm → Tm := fun _ op m a => nf (.ld op m a)
+  /-- Callee entries whose calls are one step (`summ`). -/
+  calls : List Word := []
 
 /-- After a step: stop at a return or at the visit of a cut point that ends the segment;
     otherwise continue with `k`. -/
@@ -72,10 +77,52 @@ section
 variable {Img DomT : Type} (I : Isa Img DomT)
 
 def cfgL (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec⟩
+  ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec,
+    X.calls⟩
 
 def cfgR (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec⟩
+  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec, X.calls⟩
+
+/-- The two ends of a fork on `c` as one side: a register or the memory the ends disagree on is
+    `ite c a b`. -/
+def mergeSide (c : Tm) (a b : Side) : Option Side :=
+  if a.pc == b.pc then
+    some ⟨a.pc, fun r => if a.regs r == b.regs r then a.regs r else .ite c (a.regs r) (b.regs r),
+      if a.mem == b.mem then a.mem else .ite c a.mem b.mem⟩
+  else none
+
+/-- A call as one step: the callee's code from `σ` until the pc is `ret` (at least one step),
+    deciding nothing. A fork whose condition does not normalize to a literal continues both ways,
+    and the two ends are merged (`mergeSide`). `none`: a path leaves the domain, needs an
+    unsupported instruction or runs out of fuel. -/
+def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Word) : Nat → Side → Option Side
+  | 0, _ => none
+  | fuel + 1, σ =>
+    match σ.pc with
+    | none => none
+    | some pc =>
+      if I.inDom D pc then
+        match I.sym c ld pc σ with
+        | .next σ' => if σ'.pc == some ret then some σ' else summ c D ld ret fuel σ'
+        | .fork cnd t f =>
+          match norm cnd with
+          | .blit true => if t.pc == some ret then some t else summ c D ld ret fuel t
+          | .blit false => if f.pc == some ret then some f else summ c D ld ret fuel f
+          | _ =>
+            match (if t.pc == some ret then some t else summ c D ld ret fuel t),
+                (if f.pc == some ret then some f else summ c D ld ret fuel f) with
+            | some a, some b => mergeSide cnd a b
+            | _, _ => none
+        | _ => none
+      else none
+
+/-- At a listed callee entry with a literal return address: the side after the call. -/
+def callAt (K : Cfg Img DomT) (fuel : Nat) (pc : Word) (σ : Side) (P : Path) : Option Side :=
+  if I.calls && K.calls.contains pc then
+    match get σ I.ra with
+    | .lit r => summ I K.c K.D (K.ldf P) r fuel σ
+    | _ => none
+  else none
 
 /-- Every path from `σ` to a return or a cut point, with the conditions it took; `none` if a
     path leaves the code region elsewhere, needs an unsupported instruction or runs out of fuel. -/
@@ -86,6 +133,9 @@ def explore (K : Cfg Img DomT) : Nat → List (Word × Nat) → Side → Path �
     | none => some [(σ, P)]
     | some pc =>
       if K.inDom K.D pc then
+        match callAt I K fuel pc σ P with
+        | some σ' => arrive K (explore K fuel) cnt σ' P
+        | none =>
         match I.sym K.c (K.ldf P) pc σ with
         | .stuck => none
         | .dead => some []

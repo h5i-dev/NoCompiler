@@ -233,5 +233,6 @@ def isa : Gen.Isa where
   sym := symL
   ra := 1
   sp := 2
+  calls := true
 
 end NoCompiler.Rel.Lowered

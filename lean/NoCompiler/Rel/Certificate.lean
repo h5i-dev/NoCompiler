@@ -88,6 +88,8 @@ structure Cert where
   /-- Nonlinear lemmas to use (Rel/Symbolic/Lemma.lean): when a condition is undecided, each
       hint whose premises the path proves adds its conclusions. -/
   lemmas : List Hint := []
+  /-- Callee entries whose calls are one step each (Gen `summ`, on instruction sets that allow it). -/
+  calls : List Word := []
   deriving Repr
 
 def entrySide (e : Word) : Side := ⟨some e, fun r => .var r, .mvar 0⟩
