@@ -2019,6 +2019,38 @@ impl<'a> FnCheck<'a> {
         self.prove(st, &goal, "operand bound").then_some(bound)
     }
 
+    /// Symbolic corners of `x = a·b` (Lean `symCorners`): for a product fact `z = X·Y` with
+    /// `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b ≤ Y` (either operand order), `0 ≤ x` and `x + Y ≤ z`.
+    fn sym_corners(&mut self, st: &State, a: &Lin, b: &Lin) -> Vec<(Lin, Lin)> {
+        let mut out = vec![];
+        for (z, xx, yy) in Self::prod_facts(st) {
+            for (u, v) in [(a, b), (b, a)] {
+                let (Some(u1), Some(g)) = (u.add(&Lin::konst(1)), Formula::le(&Lin::konst(0), u))
+                else {
+                    continue;
+                };
+                if self.prove(st, &g, "product corner")
+                    && Formula::le(&u1, &xx).is_some_and(|f| self.prove(st, &f, "product corner"))
+                    && Formula::le(&Lin::konst(0), v)
+                        .is_some_and(|f| self.prove(st, &f, "product corner"))
+                    && Formula::le(v, &yy).is_some_and(|f| self.prove(st, &f, "product corner"))
+                {
+                    out.push((yy.clone(), z.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    fn add_sym_corners(&mut self, st: &mut State, x: &Lin, cs: Vec<(Lin, Lin)>) -> F<()> {
+        for (y, z) in cs {
+            let xy = x.add(&y).ok_or_else(|| ovf(self.line))?;
+            self.add_fact(st, Formula::Ge(x.clone()));
+            self.add_fact(st, Formula::le(&xy, &z).ok_or_else(|| ovf(self.line))?);
+        }
+        Ok(())
+    }
+
     /// `mul` of two non-constant operands of known ranges: a fresh `x` (the integer product,
     /// congruent to the word mod 2^64) between the corner products, and `x ≥ 0` for a square.
     /// Otherwise an unknown word.
@@ -2038,7 +2070,9 @@ impl<'a> FnCheck<'a> {
             if a == b {
                 self.add_fact(st, Formula::Ge(x.clone()));
             }
+            let cs = self.sym_corners(st, a, b);
             self.add_fact(st, Formula::Mul(x.clone(), a.clone(), b.clone()));
+            self.add_sym_corners(st, &x, cs)?;
             return Ok(x);
         }
         Ok(self.unknown_word(st, "x"))
@@ -2054,6 +2088,7 @@ impl<'a> FnCheck<'a> {
             self.int_bound(st, b, false),
             self.int_bound(st, b, true),
         );
+        let cs = self.sym_corners(st, a, b);
         let p = Lin::var(self.fresh("p"));
         if let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds {
             let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
@@ -2072,6 +2107,7 @@ impl<'a> FnCheck<'a> {
         self.add_fact(st, Formula::le(&Lin::konst(-(1 << 31)), &w).unwrap());
         self.add_fact(st, Formula::lt(&w, &Lin::konst(1 << 31)).unwrap());
         self.add_fact(st, Formula::Mul(p.clone(), a.clone(), b.clone()));
+        self.add_sym_corners(st, &p, cs)?;
         // the product in the signed 32-bit range: the result is the product
         if let Some([lo, hi]) = Formula::bounds(&p, -(1 << 31), 1 << 31)
             && self.prove(st, &Formula::and(vec![lo, hi]), "mulw product in i32")

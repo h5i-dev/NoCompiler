@@ -193,6 +193,47 @@ theorem hasInt_mul_of {ι : Val} {a b : Word} {e1 e2 z : IExpr} (h1 : HasInt ι 
   rw [BitVec.toNat_mul, Int.natCast_emod, Int.natCast_mul, c64,
     Int.emod_emod_of_dvd _ (Int.dvd_refl _), hz, Int.mul_emod, h1, h2, ← Int.mul_emod]
 
+theorem Fn.symCorners_holds {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds ι) {e1 e2 : IExpr}
+    (hm1 : e1.maxVar ≤ S.maxVar) (hm2 : e2.maxVar ≤ S.maxVar) {vs : List Int}
+    (hx : setFrom ι (f.freshAt S) vs (f.freshAt S) = e1.eval ι * e2.eval ι) :
+    ∀ p ∈ Fn.symCorners S (f.freshAt S) e1 e2, p.holds (setFrom ι (f.freshAt S) vs) := by
+  intro c hc
+  unfold Fn.symCorners at hc
+  obtain ⟨q, hq, hc⟩ := List.mem_flatMap.1 hc
+  have hz := STy.prodHyps_holds hh hq
+  obtain ⟨ab, hab, hc⟩ := List.mem_flatMap.1 hc
+  split at hc
+  · rename_i hent
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hent
+    obtain ⟨⟨⟨⟨⟨q1, q2⟩, g1⟩, g2⟩, g3⟩, g4⟩ := hent
+    have c1 := STy.ent_sound g1 hh
+    have c2 := STy.ent_sound g2 hh
+    have c3 := STy.ent_sound g3 hh
+    have c4 := STy.ent_sound g4 hh
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit, IExpr.eval_add]
+      at c1 c2 c3 c4
+    have key : ab.1.eval ι * ab.2.eval ι = e1.eval ι * e2.eval ι := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hab
+      rcases hab with rfl | rfl
+      · rfl
+      · exact Int.mul_comm _ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, IExpr.eval_lit, hx]
+      rw [← key]; exact Int.mul_nonneg c1 c3
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, IExpr.eval_add,
+      hx, Fn.eval_setFrom_old (f := f) q1 ι, Fn.eval_setFrom_old (f := f) q2 ι]
+    rw [← key, hz]
+    generalize ab.1.eval ι = a at c1 c2
+    generalize ab.2.eval ι = b at c3 c4
+    generalize q.2.1.eval ι = X at c2
+    generalize q.2.2.eval ι = Y at c4
+    have h1 : a * b ≤ (X - 1) * b := Int.mul_le_mul_of_nonneg_right (by omega) c3
+    have h2 : (X - 1) * b ≤ (X - 1) * Y := Int.mul_le_mul_of_nonneg_left c4 (by omega)
+    have h3 : (X - 1) * Y = X * Y - Y := by rw [Int.sub_mul, Int.one_mul]
+    omega
+  · cases hc
+
 theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : STy} {s s' : State}
     {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F) {i : Instr} {rd : Reg}
     (hw : writesReg i = some rd) (hrd : rd ≠ 2) (ha : f.arith2Mul S i = some S')
@@ -242,7 +283,7 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
               refine hI.fresh4 hprot hrd vs (.var (f.freshAt S)) _ (evalR .mul (s.reg a) (s.reg b))
                 (hasInt_mulVal k1 k2 hv) (fun p hp => ?_)
               simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
-              rcases hp with ((rfl | rfl) | hp) | rfl
+              rcases hp with (((rfl | rfl) | hp) | rfl) | hp
               · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
                   IExpr.eval_lit, hv]; omega
               · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
@@ -257,6 +298,8 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
               · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, hv,
                   Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h1) ι,
                   Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h2) ι]
+              · exact Fn.symCorners_holds (f := f) hI.hyps (STy.reg_maxVar' h1)
+                  (STy.reg_maxVar' h2) hv p hp
             · cases ha
           · cases ha
     case or =>
@@ -406,11 +449,12 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
           have hpsP : ∀ p ∈ (Fn.mulCorners S (f.freshAt S) e1 e2 ++
               [.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))),
                 .le (.lit (-2 ^ 31)) (.var (f.freshAt S + 1)),
-                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2]),
+                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2] ++
+                Fn.symCorners S (f.freshAt S) e1 e2),
               p.holds (setFrom ι (f.freshAt S) vs) := by
             intro p hp
             simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hp
-            rcases hp with hp | (rfl | rfl | rfl | rfl)
+            rcases hp with (hp | (rfl | rfl | rfl | rfl)) | hp
             · exact Fn.mulCorners_holds (f := f) hI.hyps (STy.reg_maxVar' h1) (STy.reg_maxVar' h2)
                 hv0 p hp
             · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var,
@@ -425,11 +469,14 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
             · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_var, hv0,
                 Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h1) ι,
                 Fn.eval_setFrom_old (f := f) (STy.reg_maxVar' h2) ι]
+            · exact Fn.symCorners_holds (f := f) hI.hyps (STy.reg_maxVar' h1) (STy.reg_maxVar' h2)
+                hv0 p hp
           obtain ⟨ι', g, hinv, hpc⟩ := hI.fresh4 hprot hrd vs (.var (f.freshAt S + 1))
             (Fn.mulCorners S (f.freshAt S) e1 e2 ++
               [.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))),
                 .le (.lit (-2 ^ 31)) (.var (f.freshAt S + 1)),
-                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2]) (z.signExtend 64) hvP hpsP
+                .lt (.var (f.freshAt S + 1)) (.lit (2 ^ 31)), .mul (.var (f.freshAt S)) e1 e2] ++
+                Fn.symCorners S (f.freshAt S) e1 e2) (z.signExtend 64) hvP hpsP
           refine ⟨ι', g, ?_, hpc⟩
           split
           · rename_i hr

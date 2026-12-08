@@ -249,6 +249,17 @@ def exprBound (S : STy) (lower : Bool) (e : IExpr) : Option Int :=
   e.terms.foldl (fun acc t => acc.bind fun a =>
     (varBound S (if 0 ≤ t.1 then lower else !lower) t.2).map fun b => a + t.1 * b) (some e.const)
 
+/-- Symbolic corners of a product `x = a·b`: for a product fact `z = X·Y` with `0 ≤ a`,
+    `a + 1 ≤ X`, `0 ≤ b ≤ Y`, `0 ≤ x` and the row-major bound `x + Y ≤ z` (either operand order). Kept in
+    the type, so a later product of `x + c` gets its own corner (multi-level row-major). -/
+def symCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
+  S.prodHyps.flatMap fun p => [(e1, e2), (e2, e1)].flatMap fun ab =>
+    if decide (p.1.maxVar ≤ S.maxVar) && decide (p.2.2.maxVar ≤ S.maxVar) &&
+        S.ent (.le (.lit 0) ab.1) && S.ent (.le (ab.1.add (.lit 1)) p.2.1) &&
+        S.ent (.le (.lit 0) ab.2) && S.ent (.le ab.2 p.2.2) then
+      [.le (.lit 0) (.var x), .le ((IExpr.var x).add p.2.2) p.1]
+    else []
+
 /-- `mul` of two operands with entailed ranges `[l1, u1]`, `[l2, u2]` (read off the facts, then
     checked): a fresh `x`, the integer product (congruent to the word mod 2^64), between the
     corner products, and `x ≥ 0` for a square. -/
@@ -260,7 +271,8 @@ def mulBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
       some ((S.setReg rd (some (.var x))).addFacts
         ([.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
           .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
-          (if e1 = e2 then [.le (.lit 0) (.var x)] else []) ++ [.mul (.var x) e1 e2]))
+          (if e1 = e2 then [.le (.lit 0) (.var x)] else []) ++ [.mul (.var x) e1 e2] ++
+          symCorners S x e1 e2))
     else none
   | _, _, _, _ => none
 
@@ -299,7 +311,7 @@ def mulwBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
   let S1 := (S.setReg rd (some (.var (x + 1)))).addFacts
     (mulCorners S x e1 e2 ++
       [.dvd (2 ^ 32) ((IExpr.var x).sub (.var (x + 1))), .le (.lit (-2 ^ 31)) (.var (x + 1)),
-        .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2])
+        .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2] ++ symCorners S x e1 e2)
   -- the product in the signed 32-bit range: the result is the product
   some (if S1.ent (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
     S1.addFacts [.eq (.var (x + 1)) (.var x)] else S1)
