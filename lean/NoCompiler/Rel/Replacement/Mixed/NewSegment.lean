@@ -104,6 +104,14 @@ theorem addSegment_get (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segme
     · rw [if_neg (by omega), show elf.bytes.size + (soff - elf.bytes.size) = soff by omega]
       simp only [h1, h2, if_false]
 
+theorem addSegment_size (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment)
+    (hs : elf.bytes.size ≤ soff) : (addSegment elf soff code seg).bytes.size = soff + code.length := by
+  show (elf.bytes.data.toList ++ List.replicate (soff - elf.bytes.size) 0 ++ code).toArray.size = _
+  have hl : elf.bytes.data.toList.length = elf.bytes.size :=
+    (by simp : elf.bytes.data.toList.length = elf.bytes.data.size).trans rfl
+  simp only [List.size_toArray, List.length_append, List.length_replicate, hl]
+  omega
+
 /-- Outside the new segment's pages the old mapping is found. -/
 theorem addSegment_segmentAt_old (elf : Elf) (soff : Nat) (code : List UInt8) (seg : Segment)
     (x : Word) (hx : seg.pagesContain elf.page x.toNat = false) :
@@ -175,6 +183,20 @@ theorem addSegment_byte_new {elf : Elf} {soff vaddr : Nat} {code : List UInt8} {
 
 
 
+
+/-- The new segment's bytes, cut from the file, are what it maps (`imageLoaded_of`). -/
+theorem addSegment_image_byte {elf : Elf} {soff vaddr : Nat} {code : List UInt8} {f : Nat}
+    (hs : elf.bytes.size ≤ soff) (hal : vaddr % elf.page.size = 0) (hn : code.length ≠ 0)
+    (hw : vaddr + code.length ≤ 2 ^ 64) {i : Nat} (hi : i < code.length) :
+    (addSegment elf soff code ⟨vaddr, soff, code.length, code.length, f⟩).byte
+        (BitVec.ofNat 64 vaddr + BitVec.ofNat 64 i) =
+      (textImage (addSegment elf soff code ⟨vaddr, soff, code.length, code.length, f⟩).bytes
+        (BitVec.ofNat 64 vaddr) soff code.length).bytes[i]? := by
+  rw [show BitVec.ofNat 64 vaddr + BitVec.ofNat 64 i = BitVec.ofNat 64 (vaddr + i) by
+      apply BitVec.eq_of_toNat_eq; simp only [BitVec.toNat_add, BitVec.toNat_ofNat]; omega,
+    addSegment_byte_new hs hal hn hi hw, textImage_get, if_pos hi, addSegment_get _ _ _ _ hs,
+    if_neg (by omega), if_neg (by omega), show soff + i - soff = i by omega]
+
 /-! ## Fetching outside the domain -/
 
 /-- **The two images fetch the same outside the new segment's part**: `g` (the original's text
@@ -236,9 +258,10 @@ theorem totalRefine_trans {σ : Type} {stepA stepB stepC : σ → σ → Prop} {
     runs as from `elfL`. Static glibc reads every entry's `p_type` (`__libc_setup_tls`,
     `_dl_non_dynamic_init`) and compares it with types other than `PT_NOTE` and `PT_LOAD`; no scan
     of the image checks this (the loop reads through `AT_PHDR`). The final states agree but for
-    memory in `Zp`, the rewritten entry. -/
-def PhdrHyp (E : SysEnv) (img : RV64Mixed.Image) (Zp : Word → Prop) (l0 p0 : RV64Mixed.State) :
-    Prop :=
-  Core.TotalRefine (stepM E img) (stepM E img) (inP fullDom) (inP fullDom) (AgM Zp) l0 p0
+    memory in `Zp`, the rewritten entry. The code images may differ there too (`img` from the
+    rewritten file: a file whose program headers lie in its executable segment). -/
+def PhdrHyp (E : SysEnv) (imgO img : RV64Mixed.Image) (Zp : Word → Prop)
+    (o0 p0 : RV64Mixed.State) : Prop :=
+  Core.TotalRefine (stepM E imgO) (stepM E img) (inP fullDom) (inP fullDom) (AgM Zp) o0 p0
 
 end NoCompiler.Rel.ReplaceMixedElf

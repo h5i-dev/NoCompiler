@@ -17,3 +17,6 @@ clang --target=riscv64-unknown-elf -march=rv64im -mabi=lp64 -mno-relax -c caller
 ld.lld --build-id=none -z max-page-size=4096 -T ../deploy/layout.ld -e _start "$scratch/caller_oop.o" -o caller_oop.elf
 clang --target=aarch64-unknown-elf -c caller_oop_a64.s -o "$scratch/caller_oop_a64.o"
 ld.lld --build-id=none -z max-page-size=4096 -T ../deploy/layout.ld -e _start "$scratch/caller_oop_a64.o" -o caller_oop_a64.elf
+# caller_note.elf: caller.s with a PT_NOTE (build id) and no unused text: a large candidate goes to a
+# new segment (nocompiler verify caller_note.elf:inc3 inc3_huge.s).
+ld.lld --build-id=sha1 -z max-page-size=4096 -T layout_note.ld -e _start "$scratch/caller.o" -o caller_note.elf
