@@ -82,7 +82,7 @@ Every remaining hypothesis is reported with its Lean statement and one of six ki
 |---|---|---|
 | `input-precondition` | entry states, return address, the signature precondition (deployment routes) | what the caller of the code guarantees |
 | `deployment` | `Linux.Coupled`, equal auxiliary vector; for deployment routes, mapped memory and code protection | how the two processes are launched and loaded |
-| `environment` | `EnvRegs E linuxFoot linuxRegs` (implies `EnvLocal`) | the kernel's answer to a system call depends only on its argument registers, the trace and the memory the call reads |
+| `environment` | `EnvRegs E linuxFoot linuxRegs` (implies `EnvLocal`); with a new segment H-phdr `hphdr` | the kernel's answer to a system call depends only on its argument registers, the trace and the memory the call reads; H-phdr: the original runs the same with the rewritten program header |
 | `original-program-obligation` | H-safe `FaultFreeS`, H-term `TermS`, H-dyn `DynHyp`, H-call `CallHyp`, H-callsp `CallSpHyp`, H-pre `PreHyp`, H-sp `SpHypM`, H-miss-rest `MissRestM`, H-sysmiss `SysMissHyp`, H-sysdead `SysDeadHyp`; with a stack zone also `RetSpHyp`, `SysStackHyp`, `DeadStackReadHyp`, `DeadStackJumpHyp` | properties of the original program's own run |
 | `candidate-obligation` | H-rdz `RdHyp`; a missing hand region proof | properties of the candidate not proved here |
 | `checked-by-tool` | `hscan_cfi`, `hscan_reg`, `hscan_calls`, `hscan_nosys`, and with dead or stack maps `hscan_exits`, `hscan_ret`, `hscan_dead`, `hscan_deadx`, `hscan_stack` | image scans the Rust tool checked; re-checked in Lean with `--kernel-scans` |
@@ -96,6 +96,18 @@ The original-program obligations in words:
 - With a stack zone: the region returns to a return site with `sp` restored, and no system call, non-`sp` read or jump observes a stack byte the map still lets differ.
 
 H-rdz says the bytes the candidate may read miss `Z`; it is discharged when the candidate reads no memory.
+
+## Placement
+
+The tool places the candidate itself and reports where in the JSON (`placement.kind`): in place when it fits the region; else in unused text (dead functions, padding), with a jump at the region's entry; else in a **new segment**. No flag chooses this.
+
+A candidate may fall back to the original: it jumps to `nc_fallback`, a symbol it does not define. That makes it a **hot patch**. Only the first instructions of the original are overwritten, by a jump to the candidate. The tool binds `nc_fallback` to a trampoline after the candidate's code; the trampoline replays the overwritten instructions and jumps back into the original's body.
+
+A candidate may also call functions of the original by name (`call NAME`, with `NAME` undefined in the candidate and defined in the ELF). The tool binds each such name to its address in the original.
+
+A hot patch with a stack frame (`--stack-zone N`) has no generated theorem yet. With `--no-build` the tool still places it: the report gives the placed ELF, the placement, the trampoline, the bound callees and the stack map, and the theorem is written by hand (`Person.ConvHot`).
+
+A new segment takes the file's `PT_NOTE` program header (a note is never needed to run) and makes it an executable `PT_LOAD` at the next free page past every segment, its bytes appended to the file. The rest of the file is unchanged. The region `Z` then covers the entry jump and the new segment's pages. The program header table is readable memory: static glibc reads `p_type` through `AT_PHDR`. So the original and the original with only that header rewritten must run the same. That is H-phdr (`PhdrHyp`, kind `environment`): a refinement between the two, composed with the rest by `totalRefine_trans` (`Rel/Replacement/Mixed/NewSegment.lean`).
 
 ## Supported cases
 
@@ -120,7 +132,7 @@ The report's `scope` (`region`, `program`, `deployment`), `property` (`equivalen
 
 Limits:
 
-- Layout-preserving only; the candidate has the region's size.
+- Out-of-place candidates (unused text or a new segment) are generated for one region per run.
 - RV64 whole-program theorems need a static executable without dynamic linking or relocation sections.
 - The strict CFI scan reads every 2-aligned pc, including the middle of 4-byte instructions; a function whose bytes there decode to a compressed jump into the region is rejected.
 - Trace refinement of infinite runs is not covered; only the prefix form.

@@ -120,7 +120,9 @@ pub struct L4Args {
     pub(crate) place: Option<String>,
     /// Hot-patch mode: keep the original body in place, overwrite only the first `k` bytes with a
     /// jump to free space, and emit a fallback trampoline replaying the displaced `k` bytes.
-    #[arg(long)]
+    /// Unnecessary: a candidate that jumps to `nc_fallback` (undefined in it) is a hot patch, the
+    /// symbol bound to the trampoline. Kept for compatibility; to be removed.
+    #[arg(long, hide = true)]
     pub(crate) hot_patch: bool,
     /// Extra `.text` ranges `[lo, hi)` reserved by the caller (e.g., `l4multi` other regions).
     #[arg(skip)]
@@ -143,6 +145,8 @@ pub(crate) fn l4_hypothesis_kind(name: &str) -> nocompiler_proof::report::Assump
         "h" | "aux" => K::Deployment,
         // the kernel's answers depend only on what the call reads
         "hloc" => K::Environment,
+        // H-phdr (a new segment): static libc's reads of the rewritten program header entry
+        "hphdr" => K::Environment,
         // the candidate's readable footprint misses the replaced bytes
         "hrd" => K::CandidateObligation,
         // H-safe, H-term, H-dyn, H-call, H-callsp, H-pre, H-sp, H-miss-rest, H-sysmiss,
@@ -604,6 +608,20 @@ impl L4Args {
             _ => (self.cand.clone(), None),
         };
         let cand_src = fs::read_to_string(&cand_path).map_err(|e| format!("{cand_path}: {e}"))?;
+        // A candidate that jumps back into the original (`nc_fallback`, undefined in it) is a hot
+        // patch: the tool binds the symbol to the trampoline replaying the displaced prologue.
+        let hot_patch = self.hot_patch || uses_fallback(&cand_src);
+        if hot_patch && !self.hot_patch {
+            eprintln!("l4: the candidate jumps to `{FALLBACK}`: hot patch");
+        }
+        // Functions of the original the candidate calls by name: bound to their addresses.
+        let callees = original_callees(&cand_src, &elf.bytes);
+        for (n, a) in &callees {
+            eprintln!(
+                "l4: the candidate calls `{n}` of the original, at {}",
+                hex(*a)
+            );
+        }
         let header: Vec<&str> = cand_src.lines().filter(|l| l.starts_with("#:")).collect();
         let fname = match cand_fn {
             Some(f) => f,
@@ -656,6 +674,14 @@ impl L4Args {
         } else {
             None
         };
+        // Placement only: a hot patch with a stack zone, not built. Its theorem is composed by
+        // hand (no generated template covers it, e.g. `Person.ConvHot`); the tool places the
+        // candidate, binds its symbols and reports the placement and the stack map.
+        let place_only = !self.build
+            && hot_patch
+            && self.stack_zone > 0
+            && self.region_proof.is_none()
+            && !self.export_only;
         let abi_outs = isa.abi_outs(outs_r.as_deref());
         // Where the plain scan gives up: the dead map with exceptions (`deadx`), whose jumps
         // the input contract H-deadjump covers (reported only; `Rel/ReplaceMixedDeadX`).
@@ -686,7 +712,7 @@ impl L4Args {
         // The region proof (with automatic out-of-place fallback if candidate does not fit in slot).
         let explicit_place = self.place.as_deref().map(parse_hex).transpose()?;
         let mut dead = dead;
-        if (explicit_place.is_some() || self.hot_patch) && !hand_route && self.stack_zone == 0 {
+        if (explicit_place.is_some() || hot_patch) && !hand_route && self.stack_zone == 0 {
             dead = None;
         }
         let keep = match &self.keep {
@@ -704,10 +730,12 @@ impl L4Args {
         let wrapper = keep.join("ld-at.sh");
         let pdir = keep.join("prove");
         let hand = self.region_proof.clone();
+        // Where `nc_fallback` is bound in the next link (hot patch only).
+        let fallback_at: std::cell::Cell<Option<u64>> = std::cell::Cell::new(None);
         let run_prove = |right_va: u64,
                          use_dead: bool|
          -> Result<(serde_json::Value, String, Option<String>), String> {
-            write_ld_wrapper(&wrapper, &ld, lo, right_va)?;
+            write_ld_wrapper(&wrapper, &ld, lo, right_va, fallback_at.get(), &callees)?;
             if right_va == lo {
                 eprintln!("l4: proving the region pair ({} bytes at {})", len, hex(lo));
             } else {
@@ -732,7 +760,6 @@ impl L4Args {
                     "--infer",
                     self.infer(),
                     "--kernel",
-                    "--require-typed",
                     "--no-dag",
                     "--keep",
                 ])
@@ -742,7 +769,13 @@ impl L4Args {
             if let Some(cert) = &self.cert {
                 prove.arg("--cert").arg(cert);
             }
-            if hand_route {
+            if place_only {
+                // placement only: the two linked sides, no checker, no typed definitions
+                prove.arg("--sides");
+            } else {
+                prove.arg("--require-typed");
+            }
+            if hand_route || place_only {
                 prove.env("REL_EXPORT_REJECTED", "1");
             }
             let out = prove.output().map_err(|e| e.to_string())?;
@@ -756,7 +789,7 @@ impl L4Args {
                 )
             })?;
             let accepted = report["status"] == "checker-accepted" && report["typed"] == true;
-            if !accepted && !(hand_route && report["typed"] == true) {
+            if !accepted && !(hand_route && report["typed"] == true) && !place_only {
                 let why: Vec<String> = report["error"]
                     .as_str()
                     .into_iter()
@@ -788,8 +821,28 @@ impl L4Args {
                     why.join("\n")
                 ));
             }
+            if place_only {
+                // the code lines `code_words`/`region_words` read, from the linked sides
+                let code = |k: &str| -> Result<String, String> {
+                    let sd = &report["sides"][k];
+                    let base = sd["base"].as_u64().ok_or("prove --sides: no base")?;
+                    let ws: Vec<String> = sd["words"]
+                        .as_array()
+                        .ok_or("prove --sides: no words")?
+                        .iter()
+                        .map(|w| format!("0x{:08x}#32", w.as_u64().unwrap_or(0)))
+                        .collect();
+                    Ok(format!(
+                        "def code{k} : Code := ⟨{}#64, #[{}]⟩",
+                        hex(base),
+                        ws.join(", ")
+                    ))
+                };
+                let stage1 = format!("{}\n{}\n", code("L")?, code("R")?);
+                return Ok((report, stage1, None));
+            }
             let stage1 = fs::read_to_string(pdir.join("Stage1.lean")).map_err(|e| e.to_string())?;
-            let cert = if !hand_route {
+            let cert = if !hand_route && !place_only {
                 Some(fs::read_to_string(pdir.join("cert.lean")).map_err(|e| e.to_string())?)
             } else {
                 None
@@ -798,6 +851,10 @@ impl L4Args {
         };
 
         let pass1_right_va = explicit_place.unwrap_or(lo);
+        if hot_patch {
+            // a placeholder past the slot: the candidate's size does not depend on it
+            fallback_at.set(Some(hi));
+        }
         let (mut report, mut stage1, mut cert) = run_prove(pass1_right_va, dead.is_some())?;
         let left = region_words(&stage1, "L", lo, len)?;
         if left.iter().copied().ne((lo..hi)
@@ -814,16 +871,17 @@ impl L4Args {
             code_len: u64,
             entry_patch: Vec<u8>,
             trampoline: Option<place::HotPatchTrampoline>,
+            /// No unused text was large enough: the candidate is in a new segment.
+            new_seg: Option<place::NewSegment>,
         }
-        let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || self.hot_patch
-        {
-            if !hand_route && self.stack_zone > 0 {
+        let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || hot_patch {
+            if !hand_route && !place_only && self.stack_zone > 0 {
                 return Err(
                     "--stack-zone with out-of-place placement currently requires --region-proof"
                         .into(),
                 );
             }
-            let tramp_extra = if self.hot_patch {
+            let tramp_extra = if hot_patch {
                 let (k, _) = isa.displaced_prefix(&text, lo, hi, 4)?;
                 k + 4
             } else {
@@ -832,7 +890,8 @@ impl L4Args {
             let need = cand_len + tramp_extra;
             let mut reserved_all = self.reserved.clone();
             reserved_all.push((lo, hi));
-            let mut placement = place::find_free_space(
+            // Unused text first; else (no `--place`) a new segment.
+            let (mut placement, new_seg) = match place::find_free_space(
                 &elf,
                 &text,
                 isa,
@@ -841,7 +900,20 @@ impl L4Args {
                 need,
                 &reserved_all,
                 explicit_place,
-            )?;
+            ) {
+                Ok(pl) => (pl, None),
+                Err(e) if explicit_place.is_none() => {
+                    let (pl, seg) = place::new_segment(&elf, isa, lo, need)
+                        .map_err(|e2| format!("{e}; {e2}"))?;
+                    eprintln!(
+                        "l4: no unused text of {need} bytes: new segment at {} (program header {})",
+                        hex(seg.vaddr),
+                        seg.phdr_index
+                    );
+                    (pl, Some(seg))
+                }
+                Err(e) => return Err(e),
+            };
             eprintln!(
                 "l4: out-of-place placement: [{}, {}) ({} bytes, source={})",
                 hex(placement.start),
@@ -852,7 +924,11 @@ impl L4Args {
                     .as_deref()
                     .unwrap_or("padding/explicit")
             );
-            if pass1_right_va != placement.start || (dead.is_some() && !hand_route) {
+            if hot_patch {
+                // the trampoline follows the candidate's code
+                fallback_at.set(Some(placement.start + cand_len));
+            }
+            if pass1_right_va != placement.start || hot_patch || (dead.is_some() && !hand_route) {
                 dead = None;
                 let (r2, s2, c2) = run_prove(placement.start, false)?;
                 report = r2;
@@ -870,7 +946,7 @@ impl L4Args {
                 }
             }
             placement.end = placement.start + cand_len + tramp_extra;
-            let (entry_patch, trampoline) = if self.hot_patch {
+            let (entry_patch, trampoline) = if hot_patch {
                 let tramp = place::build_hot_patch_trampoline(
                     &text,
                     isa,
@@ -888,9 +964,37 @@ impl L4Args {
                 code_len: cand_len,
                 entry_patch,
                 trampoline,
+                new_seg,
             })
         } else {
             None
+        };
+
+        let placement_of = |o: &OopInfo| {
+            let mut m = serde_json::json!({
+                "mode": if o.trampoline.is_some() { "hot-patch" } else { "out-of-place" },
+                "start": hex(o.placement.start),
+                "end": hex(o.placement.end),
+                "code_end": hex(o.placement.start + o.code_len),
+                "code_bytes": o.code_len,
+                "jump_bytes": o.entry_patch.len(),
+                "source_symbol": o.placement.source_symbol,
+                "kind": if o.new_seg.is_some() { "new-segment" } else { "unused-text" },
+            });
+            if let Some(ref seg) = o.new_seg {
+                m["segment"] = serde_json::json!({
+                    "vaddr": hex(seg.vaddr),
+                    "file_offset": hex(seg.offset),
+                    "program_header": seg.phdr_index,
+                    "replaces": "PT_NOTE",
+                });
+            }
+            if let Some(ref tramp) = o.trampoline {
+                m["displaced_bytes"] = serde_json::json!(tramp.displaced_len);
+                m["trampoline_pc"] = serde_json::json!(hex(o.placement.start + o.code_len));
+                m["trampoline_bytes"] = serde_json::json!(tramp.trampoline_bytes.len());
+            }
+            m
         };
 
         // The candidate's region entered with the registers the dead map lists at its entry.
@@ -913,7 +1017,17 @@ impl L4Args {
             return Err("linked candidate words differ from the checked assembly".into());
         }
         let mut cand_elf = elf.bytes.clone();
-        if let Some(ref o) = oop {
+        if let Some(ref o) = oop
+            && let Some(ref seg) = o.new_seg
+        {
+            let fo_jump = (ts.off + lo - ts.vaddr) as usize;
+            cand_elf[fo_jump..fo_jump + o.entry_patch.len()].copy_from_slice(&o.entry_patch);
+            let mut code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            if let Some(ref tramp) = o.trampoline {
+                code.extend_from_slice(&tramp.trampoline_bytes);
+            }
+            place::write_new_segment(&mut cand_elf, seg, &code);
+        } else if let Some(ref o) = oop {
             let fo_jump = (ts.off + lo - ts.vaddr) as usize;
             cand_elf[fo_jump..fo_jump + o.entry_patch.len()].copy_from_slice(&o.entry_patch);
             let fo_place = (ts.off + o.placement.start - ts.vaddr) as usize;
@@ -933,6 +1047,32 @@ impl L4Args {
             }
         }
         fs::write(keep.join("cand.elf"), &cand_elf).map_err(|e| e.to_string())?;
+        if place_only {
+            return Ok(serde_json::json!({
+                "status": "placed",
+                "keep": keep.display().to_string(),
+                "candidate_elf": keep.join("cand.elf").display().to_string(),
+                "candidate_sha256": sha256_hex(&cand_elf),
+                "original_elf": {"path": elf_path.display().to_string(), "sha256": sha256_hex(&elf.bytes)},
+                "region": [hex(lo), hex(hi)],
+                "placement": oop.as_ref().map(placement_of),
+                "fallback": fallback_at.get().map(hex),
+                "callees": callees.iter().map(|(n, a)| serde_json::json!({"name": n, "pc": hex(*a)})).collect::<Vec<_>>(),
+                "dead_stack": stack.as_ref().map(|s| serde_json::json!({
+                    "zone": self.stack_zone,
+                    "pcs": s.map.len(),
+                    "read_contract": s.xr.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                    "jump_contract": s.xj.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                })),
+                "checker": {"status": report["status"], "typed": report["typed"]},
+                "theorem": serde_json::Value::Null,
+                "remaining_obligations": [{
+                    "name": "hot_patch_refinement",
+                    "kind": "composed-by-hand",
+                    "statement": "no generated template covers a hot patch with a stack zone: the whole-program theorem is composed by hand from the region's proofs",
+                }],
+            }));
+        }
 
         if let (true, Some(out)) = (self.export_only, &self.export_file) {
             let ns = &self.export_ns;
@@ -1198,7 +1338,11 @@ impl L4Args {
             let j_hi = lo + j_len;
             let fo_jump = ts.off + lo - ts.vaddr;
             let fo_place = ts.off + p_start - ts.vaddr;
-            let himax = j_hi.max(p_code_end);
+            let himax = match &o.new_seg {
+                // the new segment's pages are in `Z`
+                Some(_) => j_hi.max((p_code_end).div_ceil(0x1000) * 0x1000),
+                None => j_hi.max(p_code_end),
+            };
             let in_any = |x: u64| (lo <= x && x < hi) || (p_start <= x && x < p_code_end);
             let mut prevs = Vec::new();
             for start in [lo, p_start] {
@@ -1270,7 +1414,7 @@ impl L4Args {
             "hcall",
             "hcallsp",
         );
-        let g = Gen {
+        let mut g = Gen {
             vars: vec![
                 ("P", p.clone()),
                 ("PSCAN", pscan.clone()),
@@ -1516,7 +1660,21 @@ impl L4Args {
             )?,
             None => write("RegionOk", g.fill(include_str!("l4gen/RegionOk.lean.in")))?,
         }
-        if oop.is_some() {
+        if let Some(seg) = oop.as_ref().and_then(|o| o.new_seg.as_ref()) {
+            let o = oop.as_ref().unwrap();
+            g.vars.extend(new_seg_vars(
+                &elf,
+                seg,
+                o.code_len,
+                lo,
+                len,
+                base,
+                isa,
+                lean.init_l,
+            ));
+            write("Elf", g.fill(include_str!("l4gen/ElfNewSeg.lean.in")))?;
+            write("Main", g.fill(include_str!("l4gen/MainNewSeg.lean.in")))?;
+        } else if oop.is_some() {
             write("Elf", g.fill(include_str!("l4gen/ElfOop.lean.in")))?;
             write("Main", g.fill(include_str!("l4gen/MainOop.lean.in")))?;
         } else {
@@ -1634,23 +1792,7 @@ impl L4Args {
                 ),
             )?;
         }
-        let placement_json = oop.as_ref().map(|o| {
-            let mut m = serde_json::json!({
-                "mode": if o.trampoline.is_some() { "hot-patch" } else { "out-of-place" },
-                "start": hex(o.placement.start),
-                "end": hex(o.placement.end),
-                "code_end": hex(o.placement.start + o.code_len),
-                "code_bytes": o.code_len,
-                "jump_bytes": o.entry_patch.len(),
-                "source_symbol": o.placement.source_symbol,
-            });
-            if let Some(ref tramp) = o.trampoline {
-                m["displaced_bytes"] = serde_json::json!(tramp.displaced_len);
-                m["trampoline_pc"] = serde_json::json!(hex(o.placement.start + o.code_len));
-                m["trampoline_bytes"] = serde_json::json!(tramp.trampoline_bytes.len());
-            }
-            m
-        });
+        let placement_json = oop.as_ref().map(placement_of);
         let mut report = serde_json::json!({
             "modules": format!("{p}.Main"),
             "dir": dir.display().to_string(),
@@ -1774,18 +1916,139 @@ fn linked_candidate_words(
 }
 
 /// Write an `LD_LLD` wrapper that links `left.elf` at `left_va` and `right.elf` at `right_va`.
-fn write_ld_wrapper(wrapper: &Path, ld: &str, left_va: u64, right_va: u64) -> Result<(), String> {
-    let body = if left_va == right_va {
+fn write_ld_wrapper(
+    wrapper: &Path,
+    ld: &str,
+    left_va: u64,
+    right_va: u64,
+    fallback: Option<u64>,
+    callees: &[(String, u64)],
+) -> Result<(), String> {
+    let mut defsym = fallback.map_or(String::new(), |a| {
+        format!(" --defsym={FALLBACK}={}", hex(a))
+    });
+    for (n, a) in callees {
+        let _ = write!(defsym, " --defsym={n}={}", hex(*a));
+    }
+    let body = if left_va == right_va && defsym.is_empty() {
         format!("#!/bin/sh\nexec {ld} -Ttext={} \"$@\"\n", hex(left_va))
     } else {
         format!(
-            "#!/bin/sh\ncase \"$*\" in\n  *right.elf*) exec {ld} -Ttext={} \"$@\" ;;\n  *)           exec {ld} -Ttext={} \"$@\" ;;\nesac\n",
+            "#!/bin/sh\ncase \"$*\" in\n  *right.elf*) exec {ld} -Ttext={}{defsym} \"$@\" ;;\n  *)           exec {ld} -Ttext={} \"$@\" ;;\nesac\n",
             hex(right_va),
             hex(left_va)
         )
     };
     fs::write(wrapper, body).map_err(|e| e.to_string())?;
     set_exec(wrapper)
+}
+
+/// The symbol a hot-patch candidate jumps to for the original's behaviour; the tool binds it to
+/// the trampoline (the displaced prologue, then a jump back into the original).
+pub(crate) const FALLBACK: &str = "nc_fallback";
+
+/// Whether the candidate's assembly jumps to `nc_fallback` without defining it.
+fn uses_fallback(src: &str) -> bool {
+    let word = |l: &str| {
+        l.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+            .any(|w| w == FALLBACK)
+    };
+    let code = |l: &str| l.split('#').next().unwrap_or("").trim().to_string();
+    let lines: Vec<String> = src.lines().map(code).collect();
+    let defined = lines.iter().any(|l| {
+        l.starts_with(&format!("{FALLBACK}:"))
+            || l.starts_with(&format!(".set {FALLBACK},"))
+            || l.starts_with(&format!(".equ {FALLBACK},"))
+    });
+    !defined && lines.iter().any(|l| word(l))
+}
+
+/// The original's functions the candidate calls by name (`call`/`tail` operands it does not
+/// define, `nc_fallback` aside) and their addresses in the original ELF.
+fn original_callees(src: &str, elf: &[u8]) -> Vec<(String, u64)> {
+    let code = |l: &str| l.split('#').next().unwrap_or("").trim().to_string();
+    let lines: Vec<String> = src.lines().map(code).collect();
+    let defined = |n: &str| {
+        lines.iter().any(|l| {
+            l.starts_with(&format!("{n}:"))
+                || l.starts_with(&format!(".set {n},"))
+                || l.starts_with(&format!(".equ {n},"))
+        })
+    };
+    let mut out: Vec<(String, u64)> = Vec::new();
+    for l in &lines {
+        let mut it = l.split_whitespace();
+        let (Some(m), Some(op)) = (it.next(), it.next()) else {
+            continue;
+        };
+        if (m == "call" || m == "tail")
+            && op != FALLBACK
+            && !defined(op)
+            && !out.iter().any(|(n, _)| n == op)
+        {
+            if let Ok((a, _)) = find_symbol(elf, op) {
+                out.push((op.to_owned(), a));
+            }
+        }
+    }
+    out
+}
+
+/// The template variables of the new-segment binding (`ElfNewSeg.lean.in`, `MainNewSeg.lean.in`).
+#[allow(clippy::too_many_arguments)]
+fn new_seg_vars(
+    elf: &ElfFile,
+    seg: &place::NewSegment,
+    code_len: u64,
+    lo: u64,
+    len: u64,
+    base: u64,
+    isa: &dyn isa::L4Isa,
+    init_l: &str,
+) -> Vec<(&'static str, String)> {
+    let phoff = u64::from_le_bytes(elf.bytes[32..40].try_into().unwrap()) + 56 * seg.phdr_index;
+    // the header's address where a LOAD maps it (else nowhere: any address will do)
+    let phlo = elf
+        .segs
+        .iter()
+        .find(|s| s.off <= phoff && phoff + 56 <= s.off + s.filesz)
+        .map_or(0, |s| s.vaddr + phoff - s.off);
+    let hdr = place::new_segment_header(seg, code_len);
+    let bytes = hdr
+        .iter()
+        .map(|b| format!("0x{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rs = [(lo, lo + len), (seg.vaddr, seg.vaddr + code_len)];
+    let prevs: Vec<String> = rs
+        .iter()
+        .filter_map(|(start, _)| isa.straddle_prev(*start))
+        .filter(|p| !rs.iter().any(|(a, b)| a <= p && p < b))
+        .map(hex)
+        .collect();
+    let win = rs
+        .iter()
+        .map(|(a, b)| format!("({}, {})", hex(a - base), b - a))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let hfetch = format!(
+        "    refine fetchG_eq_outside_list (ps := [{}]) (by decide) (by decide) (by decide)\n      (win := [{win}]) (by decide) (fun j hj => ?_) ?_ pc h\n    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hj\n      apply getL_getT; omega\n    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,\n        implies_true, and_true]\n      all_goals decide +kernel",
+        prevs.join(", ")
+    );
+    vec![
+        ("VADDR", hex(seg.vaddr)),
+        ("VOFF", hex(seg.vaddr - base)),
+        ("SOFF", hex(seg.offset)),
+        (
+            "SEGPAGEEND",
+            hex((seg.vaddr + code_len).div_ceil(0x1000) * 0x1000),
+        ),
+        ("PHOFF", hex(phoff)),
+        ("PHLO", hex(phlo)),
+        ("PHDRBYTES", bytes),
+        ("NEWSEG_HFETCH", hfetch),
+        ("INITO", init_l.replace("elfL", "elfO")),
+    ]
 }
 
 /// Recover linked code words from the relational checker's Lean export without asserting size.
@@ -2085,6 +2348,45 @@ pub(crate) fn sha256_hex(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hot_patch_is_detected_by_the_fallback_symbol() {
+        assert!(uses_fallback(
+            "f:\n    beqz a0, 1f\n    ret\n1:  tail  nc_fallback\n"
+        ));
+        assert!(uses_fallback("    j nc_fallback # back to the original\n"));
+        // defined in the file (the guard harness): not a hot patch
+        assert!(!uses_fallback(
+            "nc_fallback:\n    ebreak\n    tail nc_fallback\n"
+        ));
+        assert!(!uses_fallback(
+            "    .set nc_fallback, 0x1000\n    tail nc_fallback\n"
+        ));
+        // a comment, a longer name or no mention at all
+        assert!(!uses_fallback("    ret # never nc_fallback\n"));
+        assert!(!uses_fallback(
+            "    tail nc_fallback2\n    tail my_nc_fallback\n"
+        ));
+        assert!(!uses_fallback("    ret\n"));
+    }
+
+    #[test]
+    fn calls_into_the_original_are_bound_by_name() {
+        let elf = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/deploy/person-orig.elf"
+        ))
+        .unwrap();
+        let rq = "_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii";
+        let src = format!(
+            "f:\n    call g\n    call\t{rq}\n    call {rq} # again\n    tail nc_fallback\n\
+             g:\n    call no_such_function\n    ret\n"
+        );
+        // the original's function, once; not the candidate's own `g`, not `nc_fallback`, not
+        // a name the ELF lacks
+        assert_eq!(original_callees(&src, &elf), vec![(rq.to_owned(), 0x8dbf4)]);
+        assert!(original_callees(&format!("{rq}:\n    ret\n    tail {rq}\n"), &elf).is_empty());
+    }
 
     const CAND: &str = "#: fn identity [n]
 #:   in a0: int(n)

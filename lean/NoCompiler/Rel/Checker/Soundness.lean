@@ -232,7 +232,7 @@ theorem checkWith_sound_env {dec : Path → Tm → Option Bool} (hdec : DecSound
     ctx left right rfl rfl pre trivial
     (fun _ _ _ _ _ _ _ path checked ctx left right pcL pcR => by
       obtain ⟨pair, mem⟩ := Bool.and_eq_true_iff.mp checked
-      exact Gen.final_obs (traceSym s.trace) hdec path rfl pair mem ctx left right pcL pcR)
+      exact Gen.final_obs (traceSym s.trace) hdec path rfl pair mem ctx left right pcL)
     (uniFacts_sound uni) (run_gen runL) (run_gen runR)
   obtain ⟨pc, liveL, liveR, regs, mem, ⟨_, trL⟩, ⟨_, trR⟩⟩ := fin
   refine ⟨pc, ?_, trL.trans trR.symm, fun q hq => ?_, fun x hx => mem x hx⟩

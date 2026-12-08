@@ -1,0 +1,21 @@
+; Products of 32-bit fields the guard shifts into the high word (slli 32) before a mulhu: the
+; high word of (2^32·x)·(2^32·y) is the product of the low 32 bits, and shifting back down keeps
+; the low 32 bits. Proofs in guard_mul32.lean.
+
+(lemma mulhu_shl32
+  (vars x y)
+  (lhs (mulhu (* 4294967296 x) (* 4294967296 y)))
+  (rhs (mul (and x 0xffffffff) (and y 0xffffffff)))
+  (proof lean guard_mul32.lean mulhu_shl32))
+
+(lemma srl_shl32_32
+  (vars x)
+  (lhs (srl (* 4294967296 x) 32))
+  (rhs (and x 0xffffffff))
+  (proof lean guard_mul32.lean srl_shl32_32))
+
+(lemma srl_shl32_30
+  (vars x)
+  (lhs (srl (* 4294967296 x) 30))
+  (rhs (* 4 (and x 0xffffffff)))
+  (proof lean guard_mul32.lean srl_shl32_30))

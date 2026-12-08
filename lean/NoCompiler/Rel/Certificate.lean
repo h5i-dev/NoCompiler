@@ -88,6 +88,11 @@ structure Cert where
   /-- Nonlinear lemmas to use (Rel/Symbolic/Lemma.lean): when a condition is undecided, each
       hint whose premises the path proves adds its conclusions. -/
   lemmas : List Hint := []
+  /-- Exit addresses outside both code regions (a tail call to a fixed function, a hot patch's
+      fallback). A path that jumps to one ends there; two path ends at the same exit are
+      compared like two returns (results, kept registers, memory outside the zone). The checker
+      rejects an exit inside either region. -/
+  exits : List Word := []
   deriving Repr
 
 def entrySide (e : Word) : Side := ⟨some e, fun r => .var r, .mvar 0⟩

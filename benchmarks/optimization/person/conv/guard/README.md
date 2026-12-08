@@ -1,21 +1,31 @@
-# The guard's false branch (handed to Q)
+# The guard's false branch
 
-`guard_left.s`: `conv_patch.s` + `nc_conv_guard` from `conv_fast.s` (body and fallback as absolute
-symbols). `guard_right.s`: a jump to the fallback. `guard.cert`: outs = every register but t0..t6,
-zone 96, `sep` facts so the guard's loads pass the wrapper's stack stores.
+`guard_left.s`: `conv_patch.s` + `nc_conv_guard` from `conv_fast.s`, entered at `nc_conv_patch`.
+`guard_right.s`: a jump to the fallback. In both, a stub `nc_fallback` comes first, at the linked
+base `0x11120`. That address is the certificates' `exit`; the tool never counts `nc_fallback` as a
+callee.
+
+`nc_conv_guard` is branchless after its alignment check: every condition is a 0/1 value combined
+with `&`. So patch + guard has three ends: misaligned → fallback, ok = 0 → fallback, ok ≠ 0 → body.
+
+Not Guard is checked as two certificates with the same entry facts. Those facts: the four
+structures the guard reads (params and the input, filter and output shapes) lie above the 112-byte
+frame, without wrapping. That is the call site's layout, since they are the caller's locals.
+
+- `guard_misaligned.cert`: some pointer misaligned (~1.5 s);
+- `guard_aligned.cert`: every pointer aligned and the guard's result 0 (~5 min, nearly all of it
+  the Lean stage).
 
 ```
-nocompiler equiv prove guard_left.s:nc_conv_patch guard_right.s:nc_conv_patch --outs a0 --cert guard.cert
+nocompiler equiv prove guard_left.s:nc_conv_patch guard_right.s:nc_conv_patch --outs a0 --cert guard_aligned.cert
 ```
 
-`nc_conv_guard` is branchless after its alignment check (Q's draft): every condition is a 0/1 value
-combined with `&`, so patch + guard has three ends (misaligned → fallback, ok = 0 → fallback,
-ok ≠ 0 → body).
+`Person.ConvGuard.guard_false` (`../../lean/Person/ConvGuard*.lean`) puts the two together by
+cases on the alignment.
 
-Without a precondition the one failing pair is the guard-true path (left to the body, right to the
-fallback). Conditions of that path found so far, in the checker's syntax (the rest follow
-`nc_conv_guard` in `conv_fast.c` / `conv_fast.s`):
+`guard.cert` is the one-certificate form: a disjunction as `pre`, and the structures only disjoint
+from the frame. Each of the guard's ~30 loads then splits four ways in every alias query (17–29 s
+per load), and the run takes over 15 minutes. It is not used.
 
-- `lw(M0, a5 + 8) == 1`, `lw(M0, a5 + 12) == 1` (dims_ is at offset 4)
-- `addw(lwu(M0, a3 + 16), 0) == lw(M0, a5 + 16)`
-- `lhu(M0, a0 + 10) == 1`, `lhu(M0, a0 + 12) == 1` (stride_width, stride_height)
+`guard_mul32.lem` / `.lean`: proved rewrite lemmas for 2^32-shifted products (`mulhu`, `srl`). Not
+needed by the two certificates; kept for goals over the guard's size products.

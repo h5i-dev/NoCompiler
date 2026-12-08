@@ -1,0 +1,20 @@
+outs a0 a1 a2 a3 a4 a5 a6 a7 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 ra sp gp tp
+zone 112
+# the structures the guard reads lie above the patch and guard frames [sp - 112, sp) (the
+# caller's locals: ConvParams and the RuntimeShapes); single-disjunct facts, since a disjunction
+# per structure makes every alias query split four ways (17-29 s per load instead of 3 s)
+pre sp - 112 <=u sp
+pre sp <=u a0
+pre a0 <=u a0 + 24
+pre sp <=u a3
+pre a3 <=u a3 + 24
+pre sp <=u a5
+pre a5 <=u a5 + 24
+pre sp <=u ld(M0, sp + 8)
+pre ld(M0, sp + 8) <=u ld(M0, sp + 8) + 24
+# nc_fallback: first in both files, at the linked base
+exit 0x11120
+# not Guard: misaligned, or ok = 0 (the guard's terms as the code computes them)
+
+# case A: misaligned (the guard returns 0 before any load)
+pre !(3 & (a5 | (a3 | (a2 | (a0 | a1))) | ld(M0, sp) | ld(M0, sp + 8)) == 0)

@@ -50,15 +50,18 @@ structure Cfg (Img DomT : Type) where
   cuts : List (Word × Nat)
   dec : Path → Tm → Option Bool
   ldf : Path → LdOp → Tm → Tm → Tm := fun _ op m a => nf (.ld op m a)
+  /-- Exit addresses (`Cert.exits`): a path reaching one outside the domain ends there. -/
+  exits : List Word := []
 
-/-- After a step: stop at a return or at the visit of a cut point that ends the segment;
-    otherwise continue with `k`. -/
+/-- After a step: stop at a return, at an exit address or at the visit of a cut point that ends
+    the segment; otherwise continue with `k`. -/
 def arrive {Img DomT : Type} (K : Cfg Img DomT)
     (k : List (Word × Nat) → Side → Path → Option (List (Side × Path)))
     (cnt : List (Word × Nat)) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
   match σ.pc with
   | none => some [(σ, P)]
   | some p =>
+    if K.exits.contains p then some [(σ, P)] else
     match K.cuts.lookup p with
     | some n =>
       let m := (cnt.lookup p).getD 0 + 1
@@ -72,13 +75,15 @@ section
 variable {Img DomT : Type} (I : Isa Img DomT)
 
 def cfgL (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec⟩
+  ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec,
+    X.exits⟩
 
 def cfgR (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec⟩
+  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec, X.exits⟩
 
-/-- Every path from `σ` to a return or a cut point, with the conditions it took; `none` if a
-    path leaves the code region elsewhere, needs an unsupported instruction or runs out of fuel. -/
+/-- Every path from `σ` to a return, a cut point or an exit address, with the conditions it took;
+    `none` if a path leaves the code region elsewhere, needs an unsupported instruction or runs
+    out of fuel. -/
 def explore (K : Cfg Img DomT) : Nat → List (Word × Nat) → Side → Path → Option (List (Side × Path))
   | 0, _, _, _ => none
   | fuel + 1, cnt, σ, P =>
@@ -208,14 +213,15 @@ def checkFinalMemory (X : Cert) (L R : Tm) (P : Path) : Bool :=
     memEq I (eqUnder dec 4 P) (some X.zone) R (.mvar X.entryMemR)
 
 /-- Two path ends. `keep`: registers compared at a return besides the certificate's results
-    (the instruction set's callee-saved ones). -/
+    (the instruction set's callee-saved ones). Two ends at the same exit address (`Cert.exits`)
+    are compared like two returns (`checks.final`). -/
 def checkPairUsing (checks : SegmentChecks) (X : Cert) (cr : List (Nat × Tm)) (σL σR : Side) (P : Path) : Bool :=
   match σL.pc, σR.pc with
   | none, none => checks.final σL σR P
   | some pL, some pR =>
     match X.cuts.find? (fun C => !C.retL && C.pcL == pL && C.pcR == pR) with
     | some C => checkCut I dec C cr σL σR P && checks.cut C cr σL σR P
-    | none => false
+    | none => pL == pR && X.exits.contains pL && checks.final σL σR P
   | none, some pR =>
     match X.cuts.find? (fun C => C.retL && C.pcR == pR) with
     | some C => checkCut I dec C cr σL σR P && checks.cut C cr σL σR P
@@ -253,10 +259,11 @@ def checkWithChecks (checks : SegmentChecks) (extend : Side → Side → Path �
   X.cuts.all (fun C => C.wf && C.keepsEntryMemories X) &&
     checkSegWith I dec checks extend X cL DL cR DR true true [] left right
       (factsPath X.pre) &&
-    X.cuts.all fun C =>
+    (X.cuts.all fun C =>
       checkSegWith I dec checks extend X cL DL cR DR C.stepL C.stepR C.carry
         (cutSide false C.pcLo C.regsL C.slotsL C.mem)
-        (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath (C.facts ++ cutFacts C))
+        (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) (factsPath (C.facts ++ cutFacts C))) &&
+    X.exits.all (fun p => !I.inDom DL p && !I.inDom DR p)
 
 /-- Check from the certificate's right entry, with its permitted stack zone. The legacy
 zone encoding uses register slot 2; a zero-sized zone needs no slot convention. -/
