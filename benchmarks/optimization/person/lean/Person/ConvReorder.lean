@@ -30,12 +30,22 @@ def isInc : Tm → Bool
   | .rop .add a b => isLitT a || isLitT b || isInc a || isInc b
   | _ => false
 
+/-- `var v` occurs. -/
+def hasVar (v : Nat) : Tm → Bool
+  | .var i => i == v
+  | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => hasVar v a || hasVar v b
+  | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => hasVar v a
+  | .uf _ a b c | .ite a b c | .st _ a b c => hasVar v a || hasVar v b || hasVar v c
+  | _ => false
+
 /-- L's loop-exit tests (`oc + 1 == OD`, `addw(x, 1) >=s W`, `addw(y, 1) >=s H`,
     `addw(b, 1) >=s batches`): undecided at a head, and the arithmetic procedure takes 18–66 s to
     say so. -/
 def exitTest : Tm → Bool
   | .bnot c => exitTest c
-  | .br .beq a b | .br .blt a b | .br .bge a b => isInc a || isInc b
+  | .br .blt a b | .br .bge a b => isInc a || isInc b
+  -- not the summed loops' own `k + 1 == N` (their counter is `var 32`)
+  | .br .beq a b => (isInc a || isInc b) && !(hasVar 32 a || hasVar 32 b)
   | _ => false
 
 /-- requant's two branches on its arguments, which the arithmetic procedure cannot decide and
