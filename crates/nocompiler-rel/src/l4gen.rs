@@ -614,6 +614,14 @@ impl L4Args {
         if hot_patch && !self.hot_patch {
             eprintln!("l4: the candidate jumps to `{FALLBACK}`: hot patch");
         }
+        // Functions of the original the candidate calls by name: bound to their addresses.
+        let callees = original_callees(&cand_src, &elf.bytes);
+        for (n, a) in &callees {
+            eprintln!(
+                "l4: the candidate calls `{n}` of the original, at {}",
+                hex(*a)
+            );
+        }
         let header: Vec<&str> = cand_src.lines().filter(|l| l.starts_with("#:")).collect();
         let fname = match cand_fn {
             Some(f) => f,
@@ -666,6 +674,14 @@ impl L4Args {
         } else {
             None
         };
+        // Placement only: a hot patch with a stack zone, not built. Its theorem is composed by
+        // hand (no generated template covers it, e.g. `Person.ConvHot`); the tool places the
+        // candidate, binds its symbols and reports the placement and the stack map.
+        let place_only = !self.build
+            && hot_patch
+            && self.stack_zone > 0
+            && self.region_proof.is_none()
+            && !self.export_only;
         let abi_outs = isa.abi_outs(outs_r.as_deref());
         // Where the plain scan gives up: the dead map with exceptions (`deadx`), whose jumps
         // the input contract H-deadjump covers (reported only; `Rel/ReplaceMixedDeadX`).
@@ -719,7 +735,7 @@ impl L4Args {
         let run_prove = |right_va: u64,
                          use_dead: bool|
          -> Result<(serde_json::Value, String, Option<String>), String> {
-            write_ld_wrapper(&wrapper, &ld, lo, right_va, fallback_at.get())?;
+            write_ld_wrapper(&wrapper, &ld, lo, right_va, fallback_at.get(), &callees)?;
             if right_va == lo {
                 eprintln!("l4: proving the region pair ({} bytes at {})", len, hex(lo));
             } else {
@@ -744,7 +760,6 @@ impl L4Args {
                     "--infer",
                     self.infer(),
                     "--kernel",
-                    "--require-typed",
                     "--no-dag",
                     "--keep",
                 ])
@@ -754,7 +769,13 @@ impl L4Args {
             if let Some(cert) = &self.cert {
                 prove.arg("--cert").arg(cert);
             }
-            if hand_route {
+            if place_only {
+                // placement only: the two linked sides, no checker, no typed definitions
+                prove.arg("--sides");
+            } else {
+                prove.arg("--require-typed");
+            }
+            if hand_route || place_only {
                 prove.env("REL_EXPORT_REJECTED", "1");
             }
             let out = prove.output().map_err(|e| e.to_string())?;
@@ -768,7 +789,7 @@ impl L4Args {
                 )
             })?;
             let accepted = report["status"] == "checker-accepted" && report["typed"] == true;
-            if !accepted && !(hand_route && report["typed"] == true) {
+            if !accepted && !(hand_route && report["typed"] == true) && !place_only {
                 let why: Vec<String> = report["error"]
                     .as_str()
                     .into_iter()
@@ -800,8 +821,28 @@ impl L4Args {
                     why.join("\n")
                 ));
             }
+            if place_only {
+                // the code lines `code_words`/`region_words` read, from the linked sides
+                let code = |k: &str| -> Result<String, String> {
+                    let sd = &report["sides"][k];
+                    let base = sd["base"].as_u64().ok_or("prove --sides: no base")?;
+                    let ws: Vec<String> = sd["words"]
+                        .as_array()
+                        .ok_or("prove --sides: no words")?
+                        .iter()
+                        .map(|w| format!("0x{:08x}#32", w.as_u64().unwrap_or(0)))
+                        .collect();
+                    Ok(format!(
+                        "def code{k} : Code := ⟨{}#64, #[{}]⟩",
+                        hex(base),
+                        ws.join(", ")
+                    ))
+                };
+                let stage1 = format!("{}\n{}\n", code("L")?, code("R")?);
+                return Ok((report, stage1, None));
+            }
             let stage1 = fs::read_to_string(pdir.join("Stage1.lean")).map_err(|e| e.to_string())?;
-            let cert = if !hand_route {
+            let cert = if !hand_route && !place_only {
                 Some(fs::read_to_string(pdir.join("cert.lean")).map_err(|e| e.to_string())?)
             } else {
                 None
@@ -834,7 +875,7 @@ impl L4Args {
             new_seg: Option<place::NewSegment>,
         }
         let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || hot_patch {
-            if !hand_route && self.stack_zone > 0 {
+            if !hand_route && !place_only && self.stack_zone > 0 {
                 return Err(
                     "--stack-zone with out-of-place placement currently requires --region-proof"
                         .into(),
@@ -929,6 +970,33 @@ impl L4Args {
             None
         };
 
+        let placement_of = |o: &OopInfo| {
+            let mut m = serde_json::json!({
+                "mode": if o.trampoline.is_some() { "hot-patch" } else { "out-of-place" },
+                "start": hex(o.placement.start),
+                "end": hex(o.placement.end),
+                "code_end": hex(o.placement.start + o.code_len),
+                "code_bytes": o.code_len,
+                "jump_bytes": o.entry_patch.len(),
+                "source_symbol": o.placement.source_symbol,
+                "kind": if o.new_seg.is_some() { "new-segment" } else { "unused-text" },
+            });
+            if let Some(ref seg) = o.new_seg {
+                m["segment"] = serde_json::json!({
+                    "vaddr": hex(seg.vaddr),
+                    "file_offset": hex(seg.offset),
+                    "program_header": seg.phdr_index,
+                    "replaces": "PT_NOTE",
+                });
+            }
+            if let Some(ref tramp) = o.trampoline {
+                m["displaced_bytes"] = serde_json::json!(tramp.displaced_len);
+                m["trampoline_pc"] = serde_json::json!(hex(o.placement.start + o.code_len));
+                m["trampoline_bytes"] = serde_json::json!(tramp.trampoline_bytes.len());
+            }
+            m
+        };
+
         // The candidate's region entered with the registers the dead map lists at its entry.
         let dead_map_x = dead_xmap.as_ref().map(|(map, xs)| {
             let kin: BTreeSet<u8> = map
@@ -979,6 +1047,32 @@ impl L4Args {
             }
         }
         fs::write(keep.join("cand.elf"), &cand_elf).map_err(|e| e.to_string())?;
+        if place_only {
+            return Ok(serde_json::json!({
+                "status": "placed",
+                "keep": keep.display().to_string(),
+                "candidate_elf": keep.join("cand.elf").display().to_string(),
+                "candidate_sha256": sha256_hex(&cand_elf),
+                "original_elf": {"path": elf_path.display().to_string(), "sha256": sha256_hex(&elf.bytes)},
+                "region": [hex(lo), hex(hi)],
+                "placement": oop.as_ref().map(placement_of),
+                "fallback": fallback_at.get().map(hex),
+                "callees": callees.iter().map(|(n, a)| serde_json::json!({"name": n, "pc": hex(*a)})).collect::<Vec<_>>(),
+                "dead_stack": stack.as_ref().map(|s| serde_json::json!({
+                    "zone": self.stack_zone,
+                    "pcs": s.map.len(),
+                    "read_contract": s.xr.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                    "jump_contract": s.xj.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                })),
+                "checker": {"status": report["status"], "typed": report["typed"]},
+                "theorem": serde_json::Value::Null,
+                "remaining_obligations": [{
+                    "name": "hot_patch_refinement",
+                    "kind": "composed-by-hand",
+                    "statement": "no generated template covers a hot patch with a stack zone: the whole-program theorem is composed by hand from the region's proofs",
+                }],
+            }));
+        }
 
         if let (true, Some(out)) = (self.export_only, &self.export_file) {
             let ns = &self.export_ns;
@@ -1698,32 +1792,7 @@ impl L4Args {
                 ),
             )?;
         }
-        let placement_json = oop.as_ref().map(|o| {
-            let mut m = serde_json::json!({
-                "mode": if o.trampoline.is_some() { "hot-patch" } else { "out-of-place" },
-                "start": hex(o.placement.start),
-                "end": hex(o.placement.end),
-                "code_end": hex(o.placement.start + o.code_len),
-                "code_bytes": o.code_len,
-                "jump_bytes": o.entry_patch.len(),
-                "source_symbol": o.placement.source_symbol,
-                "kind": if o.new_seg.is_some() { "new-segment" } else { "unused-text" },
-            });
-            if let Some(ref seg) = o.new_seg {
-                m["segment"] = serde_json::json!({
-                    "vaddr": hex(seg.vaddr),
-                    "file_offset": hex(seg.offset),
-                    "program_header": seg.phdr_index,
-                    "replaces": "PT_NOTE",
-                });
-            }
-            if let Some(ref tramp) = o.trampoline {
-                m["displaced_bytes"] = serde_json::json!(tramp.displaced_len);
-                m["trampoline_pc"] = serde_json::json!(hex(o.placement.start + o.code_len));
-                m["trampoline_bytes"] = serde_json::json!(tramp.trampoline_bytes.len());
-            }
-            m
-        });
+        let placement_json = oop.as_ref().map(placement_of);
         let mut report = serde_json::json!({
             "modules": format!("{p}.Main"),
             "dir": dir.display().to_string(),
@@ -1853,11 +1922,15 @@ fn write_ld_wrapper(
     left_va: u64,
     right_va: u64,
     fallback: Option<u64>,
+    callees: &[(String, u64)],
 ) -> Result<(), String> {
-    let defsym = fallback.map_or(String::new(), |a| {
+    let mut defsym = fallback.map_or(String::new(), |a| {
         format!(" --defsym={FALLBACK}={}", hex(a))
     });
-    let body = if left_va == right_va && fallback.is_none() {
+    for (n, a) in callees {
+        let _ = write!(defsym, " --defsym={n}={}", hex(*a));
+    }
+    let body = if left_va == right_va && defsym.is_empty() {
         format!("#!/bin/sh\nexec {ld} -Ttext={} \"$@\"\n", hex(left_va))
     } else {
         format!(
@@ -1888,6 +1961,37 @@ fn uses_fallback(src: &str) -> bool {
             || l.starts_with(&format!(".equ {FALLBACK},"))
     });
     !defined && lines.iter().any(|l| word(l))
+}
+
+/// The original's functions the candidate calls by name (`call`/`tail` operands it does not
+/// define, `nc_fallback` aside) and their addresses in the original ELF.
+fn original_callees(src: &str, elf: &[u8]) -> Vec<(String, u64)> {
+    let code = |l: &str| l.split('#').next().unwrap_or("").trim().to_string();
+    let lines: Vec<String> = src.lines().map(code).collect();
+    let defined = |n: &str| {
+        lines.iter().any(|l| {
+            l.starts_with(&format!("{n}:"))
+                || l.starts_with(&format!(".set {n},"))
+                || l.starts_with(&format!(".equ {n},"))
+        })
+    };
+    let mut out: Vec<(String, u64)> = Vec::new();
+    for l in &lines {
+        let mut it = l.split_whitespace();
+        let (Some(m), Some(op)) = (it.next(), it.next()) else {
+            continue;
+        };
+        if (m == "call" || m == "tail")
+            && op != FALLBACK
+            && !defined(op)
+            && !out.iter().any(|(n, _)| n == op)
+        {
+            if let Ok((a, _)) = find_symbol(elf, op) {
+                out.push((op.to_owned(), a));
+            }
+        }
+    }
+    out
 }
 
 /// The template variables of the new-segment binding (`ElfNewSeg.lean.in`, `MainNewSeg.lean.in`).
@@ -2264,6 +2368,24 @@ mod tests {
             "    tail nc_fallback2\n    tail my_nc_fallback\n"
         ));
         assert!(!uses_fallback("    ret\n"));
+    }
+
+    #[test]
+    fn calls_into_the_original_are_bound_by_name() {
+        let elf = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/deploy/person-orig.elf"
+        ))
+        .unwrap();
+        let rq = "_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii";
+        let src = format!(
+            "f:\n    call g\n    call\t{rq}\n    call {rq} # again\n    tail nc_fallback\n\
+             g:\n    call no_such_function\n    ret\n"
+        );
+        // the original's function, once; not the candidate's own `g`, not `nc_fallback`, not
+        // a name the ELF lacks
+        assert_eq!(original_callees(&src, &elf), vec![(rq.to_owned(), 0x8dbf4)]);
+        assert!(original_callees(&format!("{rq}:\n    ret\n    tail {rq}\n"), &elf).is_empty());
     }
 
     const CAND: &str = "#: fn identity [n]
