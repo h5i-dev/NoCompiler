@@ -302,6 +302,7 @@ theorem map_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     ∀ j u n sf, S.Inv M I w0 ρb j u → Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
+        (S.base.W ρb).toNat + 8 * (S.NN ρb).toNat < 2 ^ 64 ∧
         ((j + 1 < S.NN ρb ∧ S.Inv M I w0 ρb (j + 1) u') ∨
           (j + 1 = S.NN ρb ∧ S.Exit M I w0 ρb u')) := by
   intro j u n sf hinv hrun
@@ -388,6 +389,7 @@ theorem map_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     rw [BitVec.toNat_add, h8N] at h
     have := (S.base.W ρb).isLt
     omega
+  refine ⟨hEndB, ?_⟩
   -- the stored word
   have hH : S.h.W ρs = S.H ρb (S.k0.W ρb + j) := by
     let ρ0 : Env := { ρs with m := ρb.m }
@@ -546,7 +548,8 @@ theorem map_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     ∀ r k u n sf, r = (S.NN ρb).toNat - k.toNat → k < S.NN ρb → S.Inv M I w0 ρb k u →
       Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
-        Core.Steps (M.step c) (M.inD D) u u' ∧ S.Exit M I w0 ρb u' := by
+        Core.Steps (M.step c) (M.inD D) u u' ∧ S.Exit M I w0 ρb u' ∧
+        (S.base.W ρb).toNat + 8 * (S.NN ρb).toNat < 2 ^ 64 := by
   intro r
   induction r with
   | zero =>
@@ -554,7 +557,7 @@ theorem map_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     rw [BitVec.lt_def] at hk; omega
   | succ r ih =>
     intro k u n sf hr hk hinv hrun
-    obtain ⟨u1, m1, hm1, hrun1, hst1, hcase⟩ := map_step hI hdec hck w0 ρb hbu hbw k u n sf hinv hrun
+    obtain ⟨u1, m1, hm1, hrun1, hst1, hB, hcase⟩ := map_step hI hdec hck w0 ρb hbu hbw k u n sf hinv hrun
     have hkN := hk
     rw [BitVec.lt_def] at hkN
     have hk1 : (k + 1).toNat = k.toNat + 1 := by
@@ -563,7 +566,7 @@ theorem map_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     · have hr' : r = (S.NN ρb).toNat - (k + 1).toNat := by rw [hk1]; omega
       obtain ⟨u', m, hm, hrun', hst', hex'⟩ := ih (k + 1) u1 m1 sf hr' hlt hinv1 hrun1
       exact ⟨u', m, by omega, hrun', hst1.trans hst', hex'⟩
-    · exact ⟨u1, m1, hm1, hrun1, hst1, hex⟩
+    · exact ⟨u1, m1, hm1, hrun1, hst1, hex, hB⟩
 
 end
 
