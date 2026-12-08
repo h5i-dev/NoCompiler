@@ -95,7 +95,7 @@ TOKEN
 | `join [m, …] regs where φ` | a forward join point | the same, without a measure |
 | `with x := e, …` | before an instruction | instantiates a callee's or an `inv`'s variable when it cannot be inferred |
 
-- A **loop head** is a label that dominates a jump to it. Each needs an `inv`. Without back edges, the control-flow graph must be acyclic. `--loops interval` instead requires loops to be nested address intervals.
+- A **loop head** is a label that dominates a jump to it. Each needs an `inv`. A jump back to a label without an `inv` is accepted only when no run takes it (the facts there are contradictory, e.g. a loop that runs once). Without back edges, the control-flow graph must be acyclic. `--loops interval` instead requires loops to be nested address intervals.
 - Registers the loop writes and the `inv` omits become `int`; the others keep their values.
 - `[m, …]` are new variables. On each incoming edge they are found from registers typed `int(m)`, by solving the register equations, or from a `with`.
 - **Without a `join`**, registers that differ between incoming edges become `int` and facts not shared by all edges are dropped. An `inv` on a label that heads no loop acts as a `join`.
@@ -104,7 +104,7 @@ TOKEN
 
 - Expressions are linear: `8n`, `ρ + 8(n − m)`, `2^64`. Numbers are decimal or `0x…`, with `_` allowed as a separator.
 - Comparisons chain: `1 ≤ m ≤ n`. `k ∣ e` means `k` divides `e`.
-- A product fact `z = x * y` (names `x`, `y`) states `z = x·y`. It is checked by product steps (`x + c`, `y`) and by multiplying `≤` facts, not by the linear procedure.
+- A product fact `z = x * y` (names `x`, `y`) states `z = x·y`. It is checked by product steps (`x + c`, `y`) and by multiplying `≤` facts, not by the linear procedure. A `mul`/`mulw` of `a·b` with `0 ≤ a < X`, `0 ≤ b ≤ Y` for a product fact `z = X * Y` also records `0 ≤ a·b` and `a·b + Y ≤ z` (row-major indices). `lwu` of an `i32(e)` field is `e` modulo 2^32; `divw` of `a ∈ [0, 2^31)` by `b ∈ [1, 2^31)` is 0 when `a < b`, 1 when `a = b`, `a` when `b = 1`.
 - Connectives: `∧` (or `,` in `where`), `∨`, `¬`, `⇒`, `true`, `false`, brackets.
 - Names may use any script (`ρ`, `β`), digits, `_` and `'`.
 

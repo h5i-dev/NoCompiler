@@ -416,6 +416,9 @@ struct FnCheck<'a> {
     /// The order points are checked in, the back edges, and each loop head's body.
     order: Vec<usize>,
     back: BTreeSet<(usize, usize)>,
+    /// Back edges to a label without a loop `inv`: no run takes them (the state at the edge must
+    /// be contradictory; Lean `edge`'s `S.ent .ff` case), so they are left out of the layout.
+    dead: BTreeSet<(usize, usize)>,
     loop_bodies: Vec<(usize, BTreeSet<usize>)>,
     line: usize,
 }
@@ -495,6 +498,7 @@ impl<'a> FnCheck<'a> {
             or_add_bits: Default::default(),
             order: vec![],
             back: BTreeSet::new(),
+            dead: BTreeSet::new(),
             loop_bodies: vec![],
             line: f.line,
         }
@@ -1029,7 +1033,7 @@ impl<'a> FnCheck<'a> {
             .map(|(i, p)| {
                 crate::cfg::static_successors(&p.instr, i)
                     .into_iter()
-                    .filter(|&t| t < n)
+                    .filter(|&t| t < n && !self.dead.contains(&(i, t)))
                     .collect()
             })
             .collect()
@@ -1076,6 +1080,16 @@ impl<'a> FnCheck<'a> {
     /// topological order of the acyclic graph.
     fn structure_natural(&mut self) -> F<()> {
         let n = self.f.instrs.len();
+        // back edges to a label without a loop `inv`: dead edges (checked contradictory)
+        let mut dead = BTreeSet::new();
+        let invs = &self.f.invs;
+        let _ = crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
+            if !invs.get(&to).is_some_and(|(inv, _)| inv.is_loop) {
+                dead.insert((from, to));
+            }
+            Ok::<(), ()>(())
+        });
+        self.dead = dead;
         let Some(layout) =
             crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
                 self.require_loop(
@@ -1260,12 +1274,21 @@ impl<'a> FnCheck<'a> {
                     if matches!(&ck.f.instrs[ix].instr, Instr::Jalr { .. }) {
                         return Ok(Step::Return(st));
                     }
-                    Ok(Step::Edges(
-                        ck.step(ix, st)?
-                            .into_iter()
-                            .map(|(to, st)| (to, (ix, st)))
-                            .collect(),
-                    ))
+                    let mut edges = vec![];
+                    for (to, st) in ck.step(ix, st)? {
+                        if ck.dead.contains(&(ix, to)) {
+                            ck.line = ck.f.instrs[ix].line;
+                            if !ck.prove(&st, &Formula::False, "dead back edge") {
+                                return ck.err(
+                                    Rule::Cfg,
+                                    "back edge (to a dominating label) without an 'inv' annotation",
+                                );
+                            }
+                            continue;
+                        }
+                        edges.push((to, (ix, st)));
+                    }
+                    Ok(Step::Edges(edges))
                 },
                 check_return: &mut |ck, ix, state| ck.ret(&state, None, ix),
                 falls_off: &mut |ck, ix| {
