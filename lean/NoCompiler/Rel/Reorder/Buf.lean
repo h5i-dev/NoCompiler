@@ -350,6 +350,199 @@ theorem MapSpec.inst_ok {J : MapSpec} {d : Nat} {oA : Rel.Side} (hs : J.stable d
   show BitVec.ofNat 64 (readLE (ρ.m (fb d)) (J.base.W ρb + 8 * i) 8) = _
   rw [e, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
+/-- The jump's head valuation with `cv` set: `cv` is not pinned, and the pins and memory read
+    below `fb d ≤ cv`. -/
+theorem MapSpec.bEnv_setW {J : MapSpec} {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true)
+    {cv : Nat} (hcv : fb d ≤ cv) (hnv : cv ∉ J.C.vars) (ρ : Env) (i : Word) :
+    J.bEnv oA (ρ.setW cv i) = (J.bEnv oA ρ).setW cv i := by
+  have hs' := hs
+  unfold MapSpec.stable at hs'
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, List.all_eq_true] at hs'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpins, hbU⟩, -⟩, hkeep⟩, hmr⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hs'
+  have hag := setW_agree (ρ := ρ) (x := i) hcv
+  refine cutUsing_setW (pin_none hnv) (fun v t ht => ?_) (fun j t ht => ?_)
+  · have hv : v ∈ J.C.vars := by
+      refine Decidable.byContradiction fun hv => ?_
+      rw [pin_none hv] at ht; cases ht
+    have := hpins v hv; rw [ht] at this
+    simp only [Bool.and_eq_true] at this
+    exact hag.W t this.1
+  · simp only [Cut.memories, hmr] at ht
+    simp only [reduceCtorEq, if_false, beq_iff_eq, hkeep] at ht
+    split at ht
+    · cases ht; exact hag.M _ hbU
+    · cases ht
+
+/-- A map jump's fact does not read `cv`. -/
+theorem MapSpec.fact_setW {J : MapSpec} {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true)
+    {cv : Nat} (hcv : fb d ≤ cv) (hnv : cv ∉ J.C.vars) (hk : cv ≠ J.k) {ρ : Env}
+    (hF : J.Fact d oA ρ) (i : Word) : J.Fact d oA (ρ.setW cv i) := by
+  have hs' := hs
+  unfold MapSpec.stable at hs'
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, List.all_eq_true] at hs'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, hwh⟩, hwb⟩, hwN⟩, hwk0⟩, hfix⟩ := hs'
+  have h32 : 32 ≤ cv := Nat.le_trans (by unfold fb; omega) hcv
+  have hfixv : ∀ v ∈ J.fixed, v ≠ cv := fun v hv e => hnv (e ▸ List.contains_iff_mem.1 (hfix v hv))
+  let ρb := J.bEnv oA ρ
+  have hfixW : ∀ t, Tm.within J.fixed J.C.mem t = true → t.W (ρb.setW cv i) = t.W ρb :=
+    fun t ht => congrArg V.W (Tm.eval_within (ρ := ρb.setW cv i) (ρ' := ρb) (fun j hj => by
+      show (if j = cv then i else ρb.w j) = ρb.w j
+      rw [if_neg]; rintro rfl
+      rcases hj with hj | hj
+      · omega
+      · exact hfixv _ hj rfl) rfl rfl t ht)
+  have hH : ∀ x, J.H (ρb.setW cv i) x = J.H ρb x := fun x =>
+    congrArg V.W (Tm.eval_within (ρ := (ρb.setW cv i).setW J.k x) (ρ' := ρb.setW J.k x)
+      (fun j hj => by
+        show (if j = J.k then x else if j = cv then i else ρb.w j) = (if j = J.k then x else ρb.w j)
+        by_cases hjk : j = J.k
+        · rw [if_pos hjk, if_pos hjk]
+        · rw [if_neg hjk, if_neg hjk, if_neg]; rintro rfl
+          rcases hj with hj | hj
+          · omega
+          · rcases List.mem_cons.1 hj with hj | hj
+            · exact hjk hj
+            · exact hfixv _ hj rfl) rfl rfl J.h hwh)
+  have hNN : J.NN (ρb.setW cv i) = J.NN ρb := by
+    unfold MapSpec.NN; rw [hfixW _ hwN, hfixW _ hwk0]
+  obtain ⟨⟨hM1, hM2⟩, hB⟩ := hF
+  unfold MapSpec.Fact MapSpec.Mem
+  rw [MapSpec.bEnv_setW hs hcv hnv, hNN, hfixW _ hwb, hfixW _ hwk0]
+  refine ⟨⟨fun y hy => hM1 y hy, fun x hx => by rw [hH]; exact hM2 x hx⟩, hB⟩
+
+end
+
+/-! ### The check at an end back at the head -/
+
+section
+variable (dec : Path → Tm → Option Bool) (C : Cut) (n : Nat)
+
+/-- The head's memory at the end. -/
+def memE (o : Rel.Side) (C : Cut) : Tm := (C.memories o o C.mem).getD (.mvar C.mem)
+
+/-- **The buffer at an end back at the head**: at a fresh index `cv` below the end's bound, the
+    end memory's word is the end's `h`, under the path, the start's invariant and the map jumps'
+    stored words at `cv`. -/
+def BufInv.endOk (B : BufInv) (o : Rel.Side × Path × List JRec) : Bool :=
+  let θ := pin C [] o.1 o.1
+  let μ := C.memories o.1 o.1
+  let rs := mapRecs o.2.2
+  let xs := B.inst C.mem :: rs.map fun r => r.1.inst r.2.1 r.2.2 B.cv
+  let Q := (NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1
+  let rwT := fun t => redir dec Q B.cv xs rs (simpP dec Q t)
+  C.vars.all (fun v => match θ v with | some t => t.under B.cv && isWT t | none => true) &&
+    (memE o.1 C).under B.cv && (memE o.1 C).isM &&
+    o.2.1.all (fun q => q.1.under B.cv) &&
+    (substUsing θ μ B.N).under B.cv && (substUsing θ μ B.base).under B.cv &&
+    rs.all (fun r => decide (fb r.2.1 ≤ B.cv) && !r.1.C.vars.contains B.cv && r.1.k != B.cv) &&
+    eqUnder dec n Q
+      (rwT (.ld .ld (memE o.1 C) (.rop .add (substUsing θ μ B.base) (.rop .mul (.lit 8) (.var B.cv)))))
+      (rwT (substUsing θ μ B.h))
+
+end
+
+section
+variable {dec : Path → Tm → Option Bool}
+
+theorem memories_some {C : Cut} {o : Rel.Side} (hmr : C.memRight = none) {j : Nat} {t : Tm}
+    (h : C.memories o o j = some t) : j = C.mem ∧ memE o C = t := by
+  have hj : j = C.mem := by
+    simp only [Cut.memories, hmr, reduceCtorEq, if_false, beq_iff_eq] at h
+    split at h
+    · assumption
+    · cases h
+  subst hj
+  exact ⟨rfl, by simp [memE, h]⟩
+
+theorem memE_M {C : Cut} {o : Rel.Side} (hmr : C.memRight = none) {θ : Nat → Option Tm} (ρ : Env) :
+    (ρ.cutUsing θ (C.memories o o)).m C.mem = (memE o C).M ρ := by
+  simp only [Env.cutUsing, memE]
+  cases h : C.memories o o C.mem with
+  | none => rfl
+  | some t => rfl
+
+/-- **The check, sound**: the invariant holds at the next head valuation. -/
+theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv}
+    {o : Rel.Side × Path × List JRec} (h : B.endOk dec C n o = true) (hmr : C.memRight = none)
+    (hcv : 32 ≤ B.cv) (hnv : B.cv ∉ C.vars) (hb : Tm.within C.vars C.mem B.base = true)
+    (hN : Tm.within C.vars C.mem B.N = true) {ρ : Env} (hP : o.2.1.Holds ρ)
+    (hH : B.Holds C.mem ρ)
+    (hJ : ∀ r ∈ mapRecs o.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) :
+    B.Holds C.mem (ρ.cutUsing (pin C [] o.1 o.1) (C.memories o.1 o.1)) := by
+  unfold BufInv.endOk at h
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
+    bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpins, hmU⟩, hmM⟩, hPU⟩, hNU⟩, hbU⟩, hrs⟩, hcmp⟩ := h
+  let θ := pin C [] o.1 o.1
+  let μ := C.memories o.1 o.1
+  have hθ : ∀ v t, θ v = some t → isWT t = true ∧ t.under B.cv = true := fun v t ht => by
+    have hv : v ∈ C.vars := by
+      refine Decidable.byContradiction fun hv => ?_
+      rw [show θ v = none from pin_none hv] at ht; cases ht
+    have := hpins v hv
+    rw [show pin C [] o.1 o.1 v = some t from ht] at this
+    simp only [Bool.and_eq_true] at this
+    exact ⟨this.2, this.1⟩
+  have hμ : ∀ j t, μ j = some t → t.isM = true ∧ t.under B.cv = true := fun j t ht => by
+    obtain ⟨-, e⟩ := memories_some hmr ht
+    rw [← e]; exact ⟨hmM, hmU⟩
+  intro i hi
+  let ρi := ρ.setW B.cv i
+  have hag := setW_agree (ρ := ρ) (x := i) (Nat.le_refl B.cv)
+  have hsub : ∀ t, (substUsing θ μ t).W ρ = t.W (ρ.cutUsing θ μ) := fun t => by
+    unfold Tm.W; rw [substUsing_eval' ρ (fun v t h => (hθ v t h).1) (fun j t h => (hμ j t h).1)]
+  have hcut : ρi.cutUsing θ μ = (ρ.cutUsing θ μ).setW B.cv i :=
+    cutUsing_setW (pin_none hnv) (fun v t ht => hag.W t (hθ v t ht).2)
+      (fun j t ht => hag.M t (hμ j t ht).2)
+  -- the path at `ρi`
+  have hQ : Path.Holds ρi ((NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1) := by
+    intro q hq
+    rcases List.mem_cons.1 hq with rfl | hq
+    · show (NLemma.ltT (.var B.cv) (substUsing θ μ B.N)).B ρi = true
+      rw [NLemma.ltT_B, hag.W _ hNU, hsub]
+      simp only [decide_eq_true_eq]
+      show (ρi.w B.cv).toNat < _
+      simp only [ρi, Env.setW, if_true]
+      exact BitVec.lt_def.1 hi
+    · exact hag.holds (List.all_eq_true.2 hPU) hP q hq
+  -- the instances and the jumps' facts at `ρi`
+  have hrs' : ∀ r ∈ mapRecs o.2.2, fb r.2.1 ≤ B.cv ∧ B.cv ∉ r.1.C.vars ∧ B.cv ≠ r.1.k :=
+    fun r hr => by
+      have := hrs r hr
+      exact ⟨this.1.1, fun hm => absurd ((List.contains_iff_mem.2 hm).symm.trans this.1.2) (by decide), fun e => this.2 e.symm⟩
+  have hxs : ∀ x ∈ B.inst C.mem :: (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv),
+      x.Ok B.cv ρi := by
+    intro x hx
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact BufInv.inst_ok hcv hnv hb hN hH i
+    · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hx
+      obtain ⟨a, b, c⟩ := hrs' r hr
+      exact MapSpec.inst_ok (hJ r hr).1 a b c (hJ r hr).2 i
+  have hF : ∀ r ∈ mapRecs o.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρi :=
+    fun r hr => by
+      obtain ⟨a, b, c⟩ := hrs' r hr
+      exact ⟨(hJ r hr).1, MapSpec.fact_setW (hJ r hr).1 a b c (hJ r hr).2 i⟩
+  have hrw : ∀ t, (redir dec ((NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1) B.cv
+      (B.inst C.mem :: (mapRecs o.2.2).map (fun r => r.1.inst r.2.1 r.2.2 B.cv)) (mapRecs o.2.2)
+      (simpP dec ((NLemma.ltT (.var B.cv) (substUsing θ μ B.N), true) :: o.2.1) t)).W ρi =
+      t.W ρi := fun t => by
+    unfold Tm.W; rw [redir_eval hdec hQ hxs hF]; exact congrArg V.W (simpP_eval hdec hQ t)
+  have e := eqUnder_sound hdec _ _ _ _ hcmp hQ
+  rw [hrw, hrw] at e
+  -- the two sides
+  have hl : (Tm.ld .ld (memE o.1 C) (.rop .add (substUsing θ μ B.base)
+      (.rop .mul (.lit 8) (.var B.cv)))).W ρi =
+      loadVal .ld ((ρ.cutUsing θ μ).m C.mem) (B.base.W (ρ.cutUsing θ μ) + 8 * i) := by
+    show loadVal .ld ((memE o.1 C).M ρi) ((substUsing θ μ B.base).W ρi + 8 * ρi.w B.cv) = _
+    rw [hag.M _ hmU, hag.W _ hbU, hsub, memE_M hmr]
+    simp [ρi, Env.setW]
+  have hr : (substUsing θ μ B.h).W ρi = B.Hv (ρ.cutUsing θ μ) i := by
+    unfold Tm.W
+    rw [substUsing_eval' ρi (fun v t h => (hθ v t h).1) (fun j t h => (hμ j t h).1), hcut]
+    rfl
+  rw [hl, hr] at e
+  exact e
+
 end
 
 end NoCompiler.Rel.Reorder
