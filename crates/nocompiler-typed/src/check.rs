@@ -743,11 +743,11 @@ impl<'a> FnCheck<'a> {
         {
             return None;
         }
-        if self.prove(st, &Formula::lt(a, b)?, "divw quotient 0") {
+        if self.prove_plain(st, &Formula::lt(a, b)?, "divw quotient 0") {
             Some(Lin::konst(0))
-        } else if self.prove(st, &Formula::eq(a, b)?, "divw quotient 1") {
+        } else if self.prove_plain(st, &Formula::eq(a, b)?, "divw quotient 1") {
             Some(Lin::konst(1))
-        } else if self.prove(st, &Formula::eq(b, &Lin::konst(1))?, "divw by 1") {
+        } else if self.prove_plain(st, &Formula::eq(b, &Lin::konst(1))?, "divw by 1") {
             Some(a.clone())
         } else {
             None

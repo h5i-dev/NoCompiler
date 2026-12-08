@@ -281,6 +281,7 @@ theorem entCaseN_sound : ∀ (n : Nat) {ι : Val} {S : STy} {ψ : Constr}, entCa
     simp only [entCaseN] at h
     obtain ⟨h0, hm, hc⟩ := List.any_eq_true.1 h
     have hm' : h0 ∈ S.facts := by
+      unfold splitCands at hm
       split at hm
       · exact hm
       · exact (List.mem_filter.1 hm).1
@@ -787,9 +788,9 @@ theorem entCorner_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entCorner ψ =
   · exact hh' p (by simp only [hyps, List.mem_append]; exact .inl hp)
   · exact hh' p (by simp only [hyps, List.mem_append]; exact .inr hp)
 
-theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
+theorem entNS_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entNS ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
-  unfold ent at h
+  unfold entNS at h
   simp only [Bool.or_eq_true] at h
   rcases h with (((h | h) | h) | h) | h
   · exact byLemma_sound h hh'
@@ -797,6 +798,13 @@ theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
   · exact byProd_sound h hh'
   · exact entRlt_sound h hh'
   · exact entCorner_sound h hh'
+
+theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold ent at h
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact entNS_sound h hh'
+  · exact entC_sound h hh'
 
 theorem entEqMod_sound {ι : Val} {S : STy} {a b : IExpr} (h : S.entEqMod a b = true)
     (hh : ∀ p ∈ S.hyps, p.holds ι) : (a.eval ι - b.eval ι) % 2 ^ 64 = 0 := by

@@ -270,11 +270,11 @@ def prodFor (S : STy) (e1 e2 : IExpr) : Option IExpr :=
 /-- `divw` of `e1 ∈ [0, 2^31)` by `e2 ∈ [1, 2^31)` in the cases TFLite's group arithmetic
     takes: `e1 < e2` gives 0, `e1 = e2` gives 1, `e2 = 1` gives `e1`. -/
 def divwSmall (S : STy) (rd : Reg) (e1 e2 : IExpr) : Option STy :=
-  if S.ent (.and (.le (.lit 0) e1) (.lt e1 (.lit (2 ^ 31)))) &&
-      S.ent (.and (.le (.lit 1) e2) (.lt e2 (.lit (2 ^ 31)))) then
-    if S.ent (.lt e1 e2) then some (S.setReg rd (some (.lit 0)))
-    else if S.ent (.eq e1 e2) then some (S.setReg rd (some (.lit 1)))
-    else if S.ent (.eq e2 (.lit 1)) then some (S.setReg rd (some e1))
+  if S.entNS (.and (.le (.lit 0) e1) (.lt e1 (.lit (2 ^ 31)))) &&
+      S.entNS (.and (.le (.lit 1) e2) (.lt e2 (.lit (2 ^ 31)))) then
+    if S.entC (.lt e1 e2) false then some (S.setReg rd (some (.lit 0)))
+    else if S.entC (.eq e1 e2) false then some (S.setReg rd (some (.lit 1)))
+    else if S.entC (.eq e2 (.lit 1)) false then some (S.setReg rd (some e1))
     else none
   else none
 
@@ -306,7 +306,7 @@ def mulwBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
       [.dvd (2 ^ 32) ((IExpr.var x).sub (.var (x + 1))), .le (.lit (-2 ^ 31)) (.var (x + 1)),
         .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2] ++ symCorners S x e1 e2)
   -- the product in the signed 32-bit range: the result is the product
-  some (if S1.ent (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
+  some (if S1.entNS (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
     S1.addFacts [.eq (.var (x + 1)) (.var x)] else S1)
 
 /-- `or` with a constant `cu = 2^64 − 2^k` (all bits from `k` up): the low `k` bits, minus

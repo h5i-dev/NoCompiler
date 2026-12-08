@@ -517,6 +517,11 @@ def entIn (S : STy) (d ψ : Constr) : Bool :=
 def pinFacts (S : STy) (θ : Subst) (d : Constr) : STy :=
   { S with facts := (d :: S.facts).map fun p => (p.subst θ).fold }
 
+/-- The facts `entCaseN` splits on, in its order. -/
+def splitCands (S : STy) (ψ : Constr) : List Constr :=
+  -- lazily: only the disjunctions that mention a variable of the (remaining) goal
+  if ψ.vars.isEmpty then S.facts else S.facts.filter fun h => h.vars.any ψ.vars.contains
+
 /-- By cases on a fact that is a disjunction whose every disjunct pins a variable to a
     constant (`x = c ∧ …`, an invariant's or a bit table's rows): in each case the constants
     go into the goal and the facts, which fold to (usually) one case; up to `n` nested splits.
@@ -525,7 +530,7 @@ def entCaseN : Nat → STy → Constr → Bool
   | 0, _, _ => false
   -- only the disjunctions relevant to the goal (it runs on every failed entailment)
   -- (a goal without variables, e.g. `ff` for an infeasible edge, has no relevant facts: all)
-  | n + 1, S, ψ => (if ψ.vars.isEmpty then S.facts else relevant S.facts ψ).any fun h => match h with
+  | n + 1, S, ψ => S.splitCands ψ |>.any fun h => match h with
     | .or _ _ => h.disjuncts.all fun d =>
       -- every variable the disjunct pins (a bit table's row pins several), in the goal and
       -- the facts; then one more split if needed (several tables)
@@ -537,10 +542,6 @@ def entCaseN : Nat → STy → Constr → Bool
       -- (a disjunct that pins nothing is just a hypothesis of its case)
       S'.entIn d' ψ' || entCaseN n S' ψ'
     | _ => false
-
-/-- The facts `entCaseN` splits on, in its order. -/
-def splitCands (S : STy) (ψ : Constr) : List Constr :=
-  if ψ.vars.isEmpty then S.facts else relevant S.facts ψ
 
 /-- `entCaseN 1` on one fact `h`: by cases on its disjuncts, each case by `entIn` (no further
     split). -/
@@ -775,8 +776,12 @@ def entCorner (S : STy) (ψ : Constr) : Bool :=
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
     product rules (`byProd`), with products of `≤` facts (`entRlt`), or with corners of products
     (`entCorner`). -/
-def ent (S : STy) (ψ : Constr) : Bool :=
-  S.byLemma ψ || S.entC ψ || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
+def entNS (S : STy) (ψ : Constr) : Bool :=
+  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
+
+/-- `entNS`, then the case split (`splitQ`) only after the rest fails. Speculative tests of a
+    rule (a failure only weakens the result) use `entNS`. -/
+def ent (S : STy) (ψ : Constr) : Bool := S.entNS ψ || S.entC ψ
 
 /-- `a ≡ b (mod 2^64)` under Ψ. -/
 def entEqMod (S : STy) (a b : IExpr) : Bool := a.same b || S.ent (Constr.eqMod a b)
@@ -1149,7 +1154,7 @@ def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
 /-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
     32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  if S.ent (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
   else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 

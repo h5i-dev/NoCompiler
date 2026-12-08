@@ -339,15 +339,15 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
         split at ha
         · rename_i hb
           simp only [Bool.and_eq_true] at hb
-          have b1 := hI.ent hb.1
-          have b2 := hI.ent hb.2
+          have b1 := STy.entNS_sound hb.1 hI.hyps
+          have b2 := STy.entNS_sound hb.2 hI.hyps
           simp only [Constr.holds, Constr.eval, Constr.lt, Bool.and_eq_true, decide_eq_true_eq,
             IExpr.eval_lit, IExpr.eval_add] at b1 b2
           have hq := divw_small k1 k2 b1.1 (by omega) b2.1 (by omega)
           split at ha
           · rename_i hl
             simp only [Option.some.injEq] at ha; subst ha
-            have c := hI.ent hl
+            have c := STy.entC_sound hl hI.hyps
             simp only [Constr.holds, Constr.lt, Constr.eval, decide_eq_true_eq, IExpr.eval_add,
               IExpr.eval_lit] at c
             refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
@@ -356,7 +356,7 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
           · split at ha
             · rename_i _ he
               simp only [Option.some.injEq] at ha; subst ha
-              have c := hI.ent he
+              have c := STy.entC_sound he hI.hyps
               simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at c
               refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
               unfold HasInt; simp only [IExpr.eval_lit]
@@ -364,7 +364,7 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
             · split at ha
               · rename_i _ _ he
                 simp only [Option.some.injEq] at ha; subst ha
-                have c := hI.ent he
+                have c := STy.entC_sound he hI.hyps
                 simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit] at c
                 refine ⟨ι, fun _ _ => rfl, hI.exact hrd ?_ _, rfl⟩
                 unfold HasInt
@@ -463,7 +463,7 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
             intro p hp
             rcases List.mem_append.1 hp with hp | hp
             · simp only [List.mem_singleton] at hp; subst hp
-              have r := STy.ent_sound hr hinv.hyps
+              have r := STy.entNS_sound hr hinv.hyps
               have fd := hinv.facts
                 (.dvd (2 ^ 32) ((IExpr.var (f.freshAt S)).sub (.var (f.freshAt S + 1))))
                 (by simp [STy.addFacts])
