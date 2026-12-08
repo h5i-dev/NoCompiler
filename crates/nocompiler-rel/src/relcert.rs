@@ -2135,11 +2135,22 @@ pub fn text_to_cert_all(
                 .filter(|sb| sb.side == s && !sb.map)
                 .map(|sb| sum_lean(sb, &pre))
                 .collect::<Result<_, _>>()?;
-            let jumps = if js.is_empty() {
-                String::new()
-            } else {
-                format!(", jumps := {}, jdepth := {}", lst(js.clone()), js.len())
-            };
+            // and its `map` blocks: the buffer-filling loops they pass the same way
+            let ms: Vec<String> = sums
+                .iter()
+                .filter(|sb| sb.side == s && sb.map)
+                .map(|sb| sum_lean(sb, &pre))
+                .collect::<Result<_, _>>()?;
+            let mut jumps = String::new();
+            if !js.is_empty() {
+                jumps += &format!(", jumps := {}", lst(js.clone()));
+            }
+            if !ms.is_empty() {
+                jumps += &format!(", maps := {}", lst(ms.clone()));
+            }
+            if !js.is_empty() || !ms.is_empty() {
+                jumps += &format!(", jdepth := {}", js.len() + ms.len());
+            }
             let zh = if ro.zone_hi == 0 {
                 String::new()
             } else {
@@ -2839,6 +2850,65 @@ reorder L 0xb004 exit 0xb024 R 0x2004 exit 0x2020
   len a2
   zone-hi 16
 ";
+
+    /// A unit with a map loop inside (`RelTests/ReorderMap.lean`, `RM`): after each cell the
+    /// forward copy fills `[sp, sp + 8·a3)` (`a3 ≤ 2048`) with input bytes; the buffer is in the
+    /// zone.
+    pub(crate) const REORDER_MAP_SRC: &str = "\
+pre a0 + a2 <=u a1
+pre a1 <u 0x1000000000000000
+pre a0 <u 0x1000000000000000
+pre a2 <u 0x100000000
+pre a1 + a2 + 8 <=u sp
+pre sp <u 0x1000000000000000
+pre a1 + 2048 <=u sp
+pre 1 <=u a3
+pre a3 <=u 2048
+reorder L 0xe004 exit 0xe040 R 0x2004 exit 0x2020
+  vars c
+  L t0 = c
+  L free t1 t2 t3 t4 t5
+  R t0 = c
+  R free t1 t2
+  fact L c <u a2
+  fact R 1 <=u c
+  fact R c <=u a2
+  rank L t0
+  rank R a2 - t0
+  count L a2
+  count R a2
+  cell L a0 + t0
+  cell R a0 + t0 - 1
+  out a0
+  len a2
+  zone-hi 16384
+map L 0xe020 exit 0xe038
+  vars k i
+  head t4 = k
+  head t3 = sp + 8 * k
+  head t0 = i
+  head free t1 t2 t5
+  exit t0 = i
+  exit free t1 t2 t3 t4 t5
+  fact k <u a3
+  counter k
+  start 0
+  fixed i
+  base sp
+  store lbu(M1, a1 + k)
+  bound a3
+  fuel 16
+";
+
+    #[test]
+    fn reorder_map_block() {
+        let (_, ros) = text_to_cert_full(REORDER_MAP_SRC, None, None, None, None).unwrap();
+        println!("{}", ros[0]);
+        assert_eq!(ros[0], REORDER_MAP_LEAN);
+    }
+
+    /// `RM` in `RelTests/ReorderMap.lean`.
+    const REORDER_MAP_LEAN: &str = r#"{ left := { C := { pcL := 0xe004#64, pcR := 0xe004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.br .bltu (.var 2) (.lit 0x1000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.var 11) (.lit 0x800#64)))) : Tm), ((.bnot (.br .bltu (.var 13) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.lit 0x800#64) (.var 13))) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0xe040#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, zoneHi := 16384, fuel := 64, maps := [{ C := { pcL := 0xe020#64, pcR := 0xe020#64, vars := [32, 33], regsL := [((29 : Reg), ((.var 32) : Tm)), ((28 : Reg), ((.rop .add (.var 2) (.rop .mul (.lit 0x8#64) (.var 32))) : Tm)), ((5 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((29 : Reg), ((.var 32) : Tm)), ((28 : Reg), ((.rop .add (.var 2) (.rop .mul (.lit 0x8#64) (.var 32))) : Tm)), ((5 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.br .bltu (.var 2) (.lit 0x1000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.var 11) (.lit 0x800#64)))) : Tm), ((.bnot (.br .bltu (.var 13) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.lit 0x800#64) (.var 13))) : Tm), ((.br .bltu (.var 32) (.var 13)) : Tm)] }, E := { pcL := 0xe038#64, pcR := 0xe038#64, vars := [33], regsL := [((5 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 33) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [] }, k := 32, k0 := ((.lit 0x0#64) : Tm), fixed := [33], base := ((.var 2) : Tm), h := ((.ld .lbu (.mvar 1) (.rop .add (.var 11) (.var 32))) : Tm), N := ((.var 13) : Tm), fuel := 16 }], jdepth := 1 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.br .bltu (.var 2) (.lit 0x1000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 2) (.rop .add (.var 11) (.lit 0x800#64)))) : Tm), ((.bnot (.br .bltu (.var 13) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.lit 0x800#64) (.var 13))) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, zoneHi := 16384, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;
 
     #[test]
     fn reorder_zonehi_block() {

@@ -288,8 +288,8 @@ def Spec.runs (c : Img) (D : DomT) : Option (List (Rel.Side × Path × List JRec
 def Spec.bufZone (J : MapSpec) (oA : Rel.Side) (P : Path) : Bool :=
   match ((lin (J.subT oA J.base)).sub (lin (.var I.sp))).const? with
   | some k => decide (k.toNat ≤ S.zoneHi ∧ S.zone + S.zoneHi < 2 ^ 64) &&
-      dec P (NLemma.leT (.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0)))
-        (.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat)))) == some true
+      dec P (.bnot (.br .bltu (.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat)))
+        (.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0))))) == some true
   | none => false
 
 /-- The writes at a path end: its stores `storeOk`, over the start memory or over a map jump's
@@ -495,18 +495,19 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
       simp only [LinW.eval_sub, lin_eval, Tm.W_var] at hk'
       rw [hsub] at hk'
       have h8 := hdec ρ o.2.1 _ true hd hP
-      rw [NLemma.leT_B] at h8
-      have h8' := of_decide_eq_true h8
       have hm8 : (Tm.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0))).W ρ = 8 * J.NN ρb := by
         show evalR .mul 8 ((J.subT oA (.rop .sub J.N J.k0)).W ρ) = _
         rw [hsub]; rfl
-      rw [hm8] at h8'
       have hBd' : (J.base.W ρb).toNat + 8 * (J.NN ρb).toNat < 2 ^ 64 := hBd
       have h8N : (8 * J.NN ρb).toNat = 8 * (J.NN ρb).toNat := by
         rw [BitVec.toNat_mul]; simp; omega
       have hl : (Tm.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat))).W ρ =
           BitVec.ofNat 64 (S.zoneHi - k.toNat) := rfl
-      rw [hl, h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
+      rw [Tm.B_bnot, show ∀ A B : Tm, Tm.br .bltu A B = NLemma.ltT A B from fun _ _ => rfl,
+        NLemma.ltT_B, hm8, hl] at h8
+      simp only [Bool.not_eq_true', decide_eq_false_iff_not, BitVec.lt_def, Nat.not_lt] at h8
+      have h8' := h8
+      rw [h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
       unfold zoneR Shared.Region.mem
       simp only
       have hz64 : (BitVec.ofNat 64 S.zone).toNat = S.zone := by simp; omega
