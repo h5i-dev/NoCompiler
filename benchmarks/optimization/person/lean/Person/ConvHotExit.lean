@@ -1,0 +1,81 @@
+import Person.ConvHot
+import Person.ConvHotGen.HotScans
+import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+
+/-!
+# The hot region's exit facts (W's list, item 7)
+
+For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry `ec`:
+
+* `hret` — the entry's `ra` is outside `Drc`: a conjunct of the typed entry facts (`PtRa Pt`), so
+  H-entry (`hentryc`) carries it; `hret_of` reads it back.
+* `hexit` — `ExitHyp … Drc K V`: the original leaves `Drc` only at a return site of the function's
+  callers (`ExitRetHyp`, an obligation of the original program like H-retsp: ConvPerChannel's one
+  exit is its `ret` at `0x8d4c4`, the requant calls return inside `Drc`), and at those return sites
+  the dead map keeps only `V`'s registers (checked: `retOk'`, decided on the tool's `K` and
+  `rets`).
+* `hexs` — `ExitStackHyp … Drc ec N S`: `exitStackHyp_of_ret` from H-retsp and the return sites'
+  windows (`retWinOk`, decided). The tool's stack scan (`--stack-zone 104`) gives windows of 104
+  bytes there (`hexs_104`); a zone of the candidate's size (2400) makes the scan give up (the
+  window is still live when the caller next enters ConvPerChannel).
+-/
+
+namespace Person.ConvHotExit
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler.Rel.ReplaceMixed
+open Person.ConvHot
+
+/-- The typed entry facts with the entry `ra` outside the hot region. -/
+def PtRa (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+  fun Z s => Pt Z s ∧ ¬ Drc.mem (s.reg Reg.ra)
+
+/-- **`hret`** from the entry facts. -/
+theorem hret_of {Pt : (Word → Prop) → NoCompiler.State → Prop} {Z : Word → Prop}
+    (s : NoCompiler.State) (h : Prc (PtRa Pt) Z s) : ¬ Drc.mem (s.reg Reg.ra) :=
+  h.2.2
+
+/-- `Pt`'s other uses read through `PtRa`. -/
+theorem pt_of {Pt : (Word → Prop) → NoCompiler.State → Prop} {Z : Word → Prop}
+    {s : NoCompiler.State} (h : PtRa Pt Z s) : Pt Z s := h.1
+
+section
+variable (E : SysEnv) (imgL : RV64Mixed.Image) (P : Dom) (s0 : RV64Mixed.State)
+
+/-- **H-ret** (an obligation of the original program, as H-retsp): a step of the original that
+    leaves `D` lands at a return site of the function's callers. -/
+def ExitRetHyp (D : Dom) (rets : List Word) : Prop :=
+  ∀ u l', ReachedM E imgL P s0 u → live u → D.mem u.integer.pc → stepM E imgL u l' → live l' →
+    ¬ D.mem l'.integer.pc → l'.integer.pc ∈ rets
+
+end
+
+/-- At the return sites the dead map keeps only `V`'s registers (checked). -/
+def retOk' (K : DeadMap) (V : RV64MixedLower.Reg → Bool) (rets : List Word) : Bool :=
+  rets.all fun q => vLe (vAt K q) V
+
+/-- **`hexit`** from H-ret and the return sites' check. -/
+theorem exitHyp_of_rets {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+    {D : Dom} {K : DeadMap} {V : RV64MixedLower.Reg → Bool} {rets : List Word}
+    (h : ExitRetHyp E imgL P s0 D rets) (hok : retOk' K V rets = true) :
+    ExitHyp E imgL P s0 D K V := by
+  intro u l' ru hu hD st hl hnD
+  exact List.all_eq_true.mp hok _ (h u l' ru hu hD st hl hnD)
+
+/-- The tool's return sites: the one caller's. -/
+theorem rets_eq : Person.ConvHotGen.HotScans.rets = [0x8be18] := rfl
+
+/-- **`hexit`** for the tool's maps, observing every register. -/
+theorem hexit {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+    (h : ExitRetHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.rets) :
+    ExitHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.K (fun _ => true) :=
+  exitHyp_of_rets h (by decide)
+
+/-- **`hexs`** for the tool's stack map, a zone of 104 bytes. -/
+theorem hexs_104 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+    (h : RetSpHyp E imgL P s0 Drc ec Person.ConvHotGen.HotScans.rets) :
+    ExitStackHyp E imgL P s0 Drc ec 104 Person.ConvHotGen.HotScans.S :=
+  exitStackHyp_of_ret h (by native_decide)
+
+end Person.ConvHotExit
+
+#print axioms Person.ConvHotExit.hexs_104
