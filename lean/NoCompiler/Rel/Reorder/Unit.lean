@@ -23,6 +23,18 @@ def inZoneH {Img DomT : Type} (I : Isa Img DomT) (z zh : Nat) (a : Tm) (w : Nat)
     | some k => decide (k.toNat + w ≤ zh ∧ z + zh < 2 ^ 64)
     | none => false
 
+theorem zoneR_mono {sp x : Word} {z zh z' zh' : Nat} (h1 : z' ≤ z) (h2 : zh' ≤ zh)
+    (h3 : z + zh < 2 ^ 64) (hx : (zoneR sp z' zh').mem x) : (zoneR sp z zh).mem x := by
+  unfold zoneR Shared.Region.mem at *
+  simp only at *
+  have e : x - (sp - BitVec.ofNat 64 z) = (x - (sp - BitVec.ofNat 64 z')) + BitVec.ofNat 64 (z - z') := by
+    have : BitVec.ofNat 64 z = BitVec.ofNat 64 z' + BitVec.ofNat 64 (z - z') := by
+      rw [← BitVec.ofNat_add]; congr 1; omega
+    rw [this]; bv_omega
+  rw [e, BitVec.toNat_add, BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (a := z - z') (by omega), Nat.mod_eq_of_lt (by omega)]
+  omega
+
 theorem inZoneH_sound {Img DomT : Type} (I : Isa Img DomT) (ρ : Env) {z zh : Nat} {a : Tm} {w : Nat}
     (h : inZoneH I z zh a w = true) {x : Word} (hx : (x - a.W ρ).toNat < w) :
     (zoneR (ρ.w I.sp) z zh).mem x := by

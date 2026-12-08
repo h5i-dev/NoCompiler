@@ -1252,6 +1252,34 @@ struct Reorder {
     /// `buf L|R index <name> base <b> count <n> word <h>`: a buffer invariant at the head (Lean
     /// `Reorder.BufInv`): the words at `b + 8·name`, `name < n`, are `h`
     bufs: [Vec<(T, T, T)>; 2],
+    /// `block`: emit a Lean `Reorder.Block` (the block as one cut step of the general checker,
+    /// `checkWithBlocks`) instead of the bare `ReorderCert`
+    block: bool,
+    /// `bind <reg|param> = <expr>`: the block variable as a term over the general checker's
+    /// entry registers (Lean `Block.bind`)
+    bind: Vec<(u64, T)>,
+    /// `keep L|R <addr> = <value>`: an 8-byte frame word the side keeps through the block (both
+    /// over the entry registers; Lean `Block.keepL`/`keepR`)
+    keep: [Vec<(T, T)>; 2],
+    /// `wzone L|R <below> <above>`: the side's write zone (Lean `Spec.wzone`)
+    wzone: [Option<(u64, u64)>; 2],
+    /// `prelude L|R …`: the code from the block's start to the first head visit
+    pre: [Option<SubCut>; 2],
+    /// `exit L|R …`: what holds at the nest's exit (Lean `Spec.exitC`)
+    exitc: [Option<SubCut>; 2],
+    /// `exit vars …`: the exit cuts' own variables (numbered from 64)
+    exit_vars: Vec<u64>,
+}
+
+/// A one-sided cut of a reorder block besides its head: a prelude's start or the exit.
+#[derive(Default, Clone)]
+struct SubCut {
+    pc: u64,
+    regs: Vec<(u64, T)>,
+    free: Vec<u64>,
+    slots: Vec<(T, u64, T)>,
+    facts: Vec<T>,
+    fuel: u64,
 }
 
 /// A declared summary of a unit's jump (Lean `Reorder.SumDecl`).
@@ -1894,6 +1922,90 @@ pub fn text_to_cert_all(
                         let r = regidx(r).ok_or(format!("unknown register {r}"))?;
                         names.insert(v.to_string(), r);
                     }
+                    "block" => ro.block = true,
+                    "bind" => {
+                        let (r, e) = rest.split_once('=').ok_or("bind REG = EXPR")?;
+                        let i = *names
+                            .get(r.trim())
+                            .filter(|i| **i < 32)
+                            .or(regidx(r.trim()).as_ref())
+                            .ok_or(format!("bind: unknown register {}", r.trim()))?;
+                        ro.bind.push((i, expr(e, &names)?));
+                    }
+                    "keep" => {
+                        let s = side(w.get(1))?;
+                        let (a, v) = rest[1..].split_once('=').ok_or("keep L|R ADDR = VALUE")?;
+                        ro.keep[s].push((expr(a.trim(), &names)?, expr(v.trim(), &names)?));
+                    }
+                    "wzone" => {
+                        let s = side(w.get(1))?;
+                        let (Some(lo), Some(hi)) = (w.get(2), w.get(3)) else {
+                            return Err("wzone L|R BELOW ABOVE".into());
+                        };
+                        ro.wzone[s] = Some((num(lo)? as u64, num(hi)? as u64));
+                    }
+                    "exit" if w.get(1) == Some(&"vars") => {
+                        for v in &w[2..] {
+                            if regidx(v).is_some() || names.contains_key(*v) {
+                                return Err(format!("{v} is already a name"));
+                            }
+                            let i = 64 + ro.exit_vars.len() as u64;
+                            names.insert(v.to_string(), i);
+                            ro.exit_vars.push(i);
+                        }
+                    }
+                    "prelude" | "exit" => {
+                        let s = side(w.get(1))?;
+                        let usage = "prelude|exit L|R at PC | fuel N | free REGS | slot ADDR W = V | fact E | REG = E";
+                        let body = rest[1..].trim_start();
+                        let exit_pc = ro.exit[s];
+                        let fuel = ro.fuel;
+                        let sc = if head == "prelude" {
+                            &mut ro.pre[s]
+                        } else {
+                            &mut ro.exitc[s]
+                        };
+                        let sc = sc.get_or_insert_with(|| SubCut {
+                            pc: exit_pc,
+                            fuel,
+                            ..Default::default()
+                        });
+                        let kw = w.get(2).copied().ok_or(usage)?;
+                        let arg = body[kw.len()..].trim();
+                        match kw {
+                            "at" if head == "prelude" => {
+                                let labels = if s == 0 { labels_l } else { labels_r };
+                                sc.pc = resolve_point(arg, labels)?;
+                            }
+                            "fuel" => sc.fuel = num(arg)? as u64,
+                            "free" => {
+                                for r in arg.split_whitespace() {
+                                    sc.free
+                                        .push(regidx(r).ok_or(format!("unknown register {r}"))?);
+                                }
+                            }
+                            "fact" => sc.facts.push(expr(arg, &names)?),
+                            "slot" => {
+                                let (lhs, val) = arg.split_once('=').ok_or(usage)?;
+                                let (addr, width) = lhs
+                                    .trim_end()
+                                    .rsplit_once(char::is_whitespace)
+                                    .ok_or(usage)?;
+                                let width: u64 = width.parse().map_err(|_| usage.to_string())?;
+                                sc.slots.push((
+                                    expr(addr.trim(), &names)?,
+                                    width,
+                                    expr(val.trim(), &names)?,
+                                ));
+                            }
+                            _ => {
+                                let (r, e) = body.split_once('=').ok_or(usage)?;
+                                let r = regidx(r.trim())
+                                    .ok_or(format!("unknown register {}", r.trim()))?;
+                                sc.regs.push((r, expr(e, &names)?));
+                            }
+                        }
+                    }
                     "fuel" => ro.fuel = num(w.get(1).ok_or("fuel N")?)? as u64,
                     "zone-hi" => ro.zone_hi = num(w.get(1).ok_or("zone-hi N")?)? as u64,
                     "out" => ro.out = Some(expr(rest, &names)?),
@@ -2249,8 +2361,42 @@ pub fn text_to_cert_all(
     };
     let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
     let mut ros = Vec::new();
+    // a one-sided cut at `pc` (its variables: those it mentions)
+    let sub_cut = |pc: u64, regs: &[(u64, T)], slots: &[(T, u64, T)], facts: &[T]| -> String {
+        let mut used = Vec::new();
+        for (_, e) in regs {
+            cut_vars(e, &mut used);
+        }
+        for (a, _, v) in slots {
+            cut_vars(a, &mut used);
+            cut_vars(v, &mut used);
+        }
+        for f in facts {
+            cut_vars(f, &mut used);
+        }
+        used.sort();
+        let regs = lst(regs
+            .iter()
+            .map(|(r, e)| format!("(({r} : Reg), ({} : Tm))", lean(e)))
+            .collect());
+        let slots = if slots.is_empty() {
+            String::new()
+        } else {
+            let sl = lst(slots
+                .iter()
+                .map(|(a, w, v)| format!("(({} : Tm), {w}, ({} : Tm))", lean(a), lean(v)))
+                .collect());
+            format!("slotsL := {sl}, slotsR := {sl}, ")
+        };
+        format!(
+            "{{ pcL := 0x{pc:x}#64, pcR := 0x{pc:x}#64, vars := {}, regsL := {regs}, regsR := {regs}, {slots}facts := {} }}",
+            lst(used.iter().map(|v| v.to_string()).collect()),
+            tms(facts)
+        )
+    };
     for ro in &reorders {
-        let side = |s: usize| -> Result<String, String> {
+        let mut pres: [Option<String>; 2] = [None, None];
+        let mut side = |s: usize| -> Result<String, String> {
             let mut regs = ro.regs[s].clone();
             for r in 1..32 {
                 if !regs.iter().any(|x| x.0 == r) && !ro.free[s].contains(&r) {
@@ -2339,6 +2485,40 @@ pub fn text_to_cert_all(
             } else {
                 format!("zoneHi := {}, ", ro.zone_hi)
             };
+            let wz = match ro.wzone[s] {
+                Some((lo, hi)) => format!(", wzone := some ({lo}, {hi})"),
+                None => String::new(),
+            };
+            jumps += &wz;
+            if let Some(p) = &ro.pre[s] {
+                // the prelude: rank 0 of 1, no cells; registers as at the head (unlisted: kept)
+                let mut regs = p.regs.clone();
+                for r in 1..32 {
+                    if !regs.iter().any(|x| x.0 == r) && !p.free.contains(&r) {
+                        regs.push((r, T::Var(r)));
+                    }
+                }
+                let mut fs = pre.clone();
+                fs.extend(p.facts.iter().filter(|f| !pre.contains(f)).cloned());
+                pres[s] = Some(format!(
+                    "{{ C := {}, exit := 0x{:x}#64, rank := (.lit 0x0#64), N := (.lit 0x1#64), cells := [], zone := {zone}, {zh}fuel := {}{jumps} }}",
+                    sub_cut(p.pc, &regs, &p.slots, &fs),
+                    ro.head[s],
+                    p.fuel
+                ));
+            }
+            if let Some(e) = &ro.exitc[s] {
+                let regs: Vec<(u64, T)> = e
+                    .regs
+                    .iter()
+                    .filter(|x| !e.free.contains(&x.0))
+                    .cloned()
+                    .collect();
+                jumps += &format!(
+                    ", exitC := some {}",
+                    sub_cut(ro.exit[s], &regs, &e.slots, &e.facts)
+                );
+            }
             Ok(format!(
                 "{{ C := {{ pcL := 0x{h:x}#64, pcR := 0x{h:x}#64, vars := {}, regsL := {regs}, regsR := {regs}, \
                  {slots}facts := {} }}, exit := 0x{:x}#64, rank := {}, N := {}, cells := {}, zone := {zone}, {zh}fuel := {}{jumps} }}",
@@ -2400,13 +2580,47 @@ pub fn text_to_cert_all(
                 .collect();
             lems += &format!(", links := {}", lst(ls));
         }
-        ros.push(format!(
-            "{{ left := {}, right := {}, out := ({} : Tm), len := ({} : Tm){lems} }}",
-            side(0)?,
-            side(1)?,
+        let (sl, sr) = (side(0)?, side(1)?);
+        let rc = format!(
+            "{{ left := {sl}, right := {sr}, out := ({} : Tm), len := ({} : Tm){lems} }}",
             lean(out),
             lean(len)
-        ));
+        );
+        if !ro.block {
+            ros.push(rc);
+            continue;
+        }
+        if ro.exitc.iter().any(Option::is_none) {
+            return Err("reorder block: `exit L|R …` on both sides".into());
+        }
+        let mut blk = format!("{{ R := {rc}");
+        for (s, f) in [(0, "preL"), (1, "preR")] {
+            if let Some(p) = &pres[s] {
+                blk += &format!(", {f} := some {p}");
+            }
+        }
+        if !ro.bind.is_empty() {
+            blk += &format!(
+                ", bind := {}",
+                lst(ro
+                    .bind
+                    .iter()
+                    .map(|(i, t)| format!("(({i} : Nat), ({} : Tm))", lean(t)))
+                    .collect())
+            );
+        }
+        for (s, f) in [(0, "keepL"), (1, "keepR")] {
+            if !ro.keep[s].is_empty() {
+                blk += &format!(
+                    ", {f} := {}",
+                    lst(ro.keep[s]
+                        .iter()
+                        .map(|(a, v)| format!("(({} : Tm), ({} : Tm))", lean(a), lean(v)))
+                        .collect())
+                );
+            }
+        }
+        ros.push(blk + " }");
     }
     let sums = sums
         .iter()
@@ -2714,6 +2928,53 @@ reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
         assert_eq!(ros.len(), 1);
         println!("{}", ros[0]);
         assert_eq!(ros[0], REORDER_LEAN);
+    }
+
+    /// `REORDER_SRC` as a block of the general checker (`RelTests/ReorderBlock.lean`, `BT`):
+    /// `block`, a bound variable and the registers the code after the nests reads.
+    fn reorder_gen_src() -> String {
+        let mut t = REORDER_SRC.to_string() + "  block\n  bind a0 = a0\n";
+        for s in ["L", "R"] {
+            for r in [
+                "ra", "sp", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9",
+            ] {
+                t += &format!("  exit {s} {r} = {r}\n");
+            }
+            t += &format!("  exit {s} s10 = s10\n  exit {s} s11 = s11\n");
+        }
+        t
+    }
+
+    #[test]
+    fn reorder_gen_block() {
+        let (_, ros) = text_to_cert_full(&reorder_gen_src(), None, None, None, None).unwrap();
+        assert_eq!(ros.len(), 1);
+        assert_eq!(ros[0], REORDER_GEN_LEAN);
+    }
+
+    /// Preludes, kept words, write zones and exit variables, as Lean fields.
+    #[test]
+    fn reorder_block_parts() {
+        let src = REORDER_SRC.to_string()
+            + "  block\n  bind sp = sp - 32\n  keep L sp + 24 = s0\n  wzone R 16 0\n\
+               \x20 prelude L at 0x1000\n  prelude L free t0\n  prelude L fact a2 <u 9\n\
+               \x20 exit vars e\n  exit L t0 = e\n  exit L fact e == a2\n  exit R sp = sp\n";
+        let (_, ros) = text_to_cert_full(&src, None, None, None, None).unwrap();
+        let b = &ros[0];
+        for part in [
+            "bind := [((2 : Nat), ((.rop .sub (.var 2) (.lit 0x20#64)) : Tm))]",
+            "keepL := [(((.rop .add (.var 2) (.lit 0x18#64)) : Tm), ((.var 8) : Tm))]",
+            "wzone := some (16, 0)",
+            "preL := some { C := { pcL := 0x1000#64",
+            "rank := (.lit 0x0#64), N := (.lit 0x1#64), cells := []",
+            "exitC := some { pcL := 0x1020#64, pcR := 0x1020#64, vars := [64], regsL := [((5 : Reg), ((.var 64) : Tm))]",
+        ] {
+            assert!(b.contains(part), "{part} not in {b}");
+        }
+        assert!(!b.contains("preR"));
+        // `block` needs both exits
+        let bad = REORDER_SRC.to_string() + "  block\n  exit L sp = sp\n";
+        assert!(text_to_cert_full(&bad, None, None, None, None).is_err());
     }
 
     /// The slot and cut-variable block of `RelTests/Reorder.lean` (`RC2`): `out` kept at
@@ -3190,5 +3451,6 @@ map L 0xe020 exit 0xe038
     const REORDER2_LEAN: &str = r#"{ left := { C := { pcL := 0x5008#64, pcR := 0x5008#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], slotsL := [(((.rop .sub (.var 2) (.lit 0x8#64)) : Tm), 8, ((.var 10) : Tm))], slotsR := [(((.rop .sub (.var 2) (.lit 0x8#64)) : Tm), 8, ((.var 10) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.var 10) (.var 12)))) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.bnot (.br .bltu (.var 2) (.lit 0x8#64))) : Tm), ((.br .bltu (.var 2) (.lit 0x4000000000000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x5028#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.slot 2 0xfffffffffffffff8#64) (.reg 5))], zone := 8, fuel := 64 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.var 10) (.var 12)))) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.bnot (.br .bltu (.var 2) (.lit 0x8#64))) : Tm), ((.br .bltu (.var 2) (.lit 0x4000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.cvar 32))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 8, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;
 
     /// `RC` in `RelTests/Reorder.lean`.
+    const REORDER_GEN_LEAN: &str = r#"{ R := { left := { C := { pcL := 0x1004#64, pcR := 0x1004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x1020#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64, exitC := some { pcL := 0x1020#64, pcR := 0x1020#64, vars := [], regsL := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm))], regsR := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm))], facts := [] } }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64, exitC := some { pcL := 0x2020#64, pcR := 0x2020#64, vars := [], regsL := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm))], regsR := [((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm))], facts := [] } }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }, bind := [((10 : Nat), ((.var 10) : Tm))] }"#;
     const REORDER_LEAN: &str = r#"{ left := { C := { pcL := 0x1004#64, pcR := 0x1004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x1020#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.reg 10) (.reg 5))], zone := 0, fuel := 64 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.reg 5))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 0, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }"#;
 }
