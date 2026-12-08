@@ -58,6 +58,7 @@ sum:
 | `where φ, …` | constraints; before the first `out`/`give` on entry, after it on exit |
 | `stack K` | bytes below the entry `sp` the function and its callees may use (default 0) |
 | `frame F slots k, … addr [o, o+l), …` | the prologue `addi sp, sp, -F` (F a multiple of 16, F ≤ K), its 8-byte save slots, and stack ranges whose address is taken |
+| `frame F split P …` | a split prologue (frames past the 12-bit immediate): `addi sp, sp, -P`, then `addi sp, sp, -(F−P)`; the epilogue in reverse. Slots are offsets in the full frame; at depth `P` they are reached `F−P` lower |
 | `partial` | loops need no `decreases`; termination is not proved |
 | `exits` | the function may end the process (`exit`/`exit_group`) instead of returning. Without it every run returns, and an exit system call is rejected (rule `syscall`); a function that calls an `exits` function must itself be `exits` (rule `call-exits`) |
 

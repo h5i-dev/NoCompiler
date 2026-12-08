@@ -26,36 +26,40 @@ theorem Fn.framePushNew_get {k : Nat} {S : STy} {Fr : Frame} {e : IExpr} {j : Na
   simp [Fn.framePushNew]
 
 set_option maxHeartbeats 2000000 in
-/-- Lemma 7 (a): the prologue. -/
+/-- Lemma 7 (a): the prologue's (last) step, from depth `d` (`0`, or the split's `pre`); `e`
+    is the entry `sp`. -/
 theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft : TokFp}
-    (hI : Inv f T P s0 ι0 S s ι Ft) {Fr : Frame} (hfr : f.frame = some Fr) (hd0 : S.depth = 0)
-    (hF0 : Fr.size ≠ 0) {e : IExpr} (he : S.reg 2 = some e) {imm : BitVec 12}
-    (himm : imm.toInt = -(Fr.size : Int)) (h1 : S.ent (.le (.lit Fr.size) e) = true)
+    (hI : Inv f T P s0 ι0 S s ι Ft) {Fr : Frame} (hfr : f.frame = some Fr) {d : Nat}
+    (hd0 : S.depth = d) (hdk : d = 0 ∨ (Fr.pre ≠ 0 ∧ d = Fr.pre))
+    (hF0 : Fr.size ≠ 0) {e : IExpr} (hre : HasInt ι (s0.reg Reg.sp) e) {imm : BitVec 12}
+    (himm : imm.toInt = -((Fr.size - d : Nat) : Int)) (h1 : S.ent (.le (.lit Fr.size) e) = true)
     (h2 : S.ent (.lt e (.lit (2 ^ 64))) = true) {k : Nat}
-    (hids : ((f.framePush k S Fr e).caps.map (·.id)).Nodup) :
+    (hids : ((f.framePush k S Fr e d).caps.map (·.id)).Nodup) :
     ∃ s', exec (.iop .addi 2 2 imm) s = some s' ∧
-      Inv f T P s0 ι0 (f.framePush k S Fr e) s' ι Ft ∧ s'.pc = s.pc + 4 := by
+      Inv f T P s0 ι0 (f.framePush k S Fr e d) s' ι Ft ∧ s'.pc = s.pc + 4 := by
   have hg := f.frame_geom hst.frameDecl hfr
+  have hdlt : d < Fr.size := by have := hg.pre; omega
   have hsp := hI.sp
-  rw [hd0] at hsp; simp only [BitVec.ofNat_eq_ofNat, BitVec.sub_zero] at hsp
+  rw [hd0] at hsp
   have hK := hI.stackLe
   have hle := hg.sizeLe
   have hspl := (s0.reg Reg.sp).isLt
-  -- the value of `e`: the entry sp
-  have hre := STy.reg_hasInt hI.regs he
+  have hD : (s0.reg Reg.sp - BitVec.ofNat 64 d).toNat = (s0.reg Reg.sp).toNat - d := by
+    have := below_sp_toNat (s0.reg Reg.sp) d 0 (by omega) (by omega)
+    simpa using this
   have h1 := hI.ent h1
   have h2 := hI.ent h2
   simp only [Constr.holds, Constr.lt, Constr.eval, decide_eq_true_eq, IExpr.eval_lit,
     IExpr.eval_add] at h1 h2
   have hev := hre.toNat_eq (by omega) (by omega)
-  rw [show (2 : Reg) = Reg.sp from rfl, hsp] at hev
   -- the new sp
   have hse := hasInt_signExtend (by omega) ι imm
   rw [himm] at hse
-  have hnew : s0.reg Reg.sp + imm.signExtend 64 = s0.reg Reg.sp - BitVec.ofNat 64 Fr.size := by
+  have hnew : s0.reg Reg.sp - BitVec.ofNat 64 d + imm.signExtend 64 =
+      s0.reg Reg.sp - BitVec.ofNat 64 Fr.size := by
     apply BitVec.eq_of_toNat_eq
     unfold HasInt at hse; simp only [IExpr.eval_lit] at hse
-    rw [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := Fr.size) (by omega)]
+    rw [BitVec.toNat_add, hD, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := Fr.size) (by omega)]
     have := (imm.signExtend 64).isLt
     omega
   simp only [exec, evalI, Option.some.injEq, exists_eq_left']
@@ -76,8 +80,8 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     omega
   have hold : ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (Spec.stackRegion s0 f.sig.stack).mem x := by
     intro c hc x hx hm
-    obtain ⟨-, -, -, hne, -⟩ := hI.stack c hc x hx hm
-    exact hne hd0
+    have := (f.inFrame_full hfr (hI.stack c hc x hx hm)).1
+    omega
   -- a new capability: its footprint is its range, in the stack region and in the frame
   have hnew_fp : ∀ c ∈ f.framePushNew k S Fr e, ∃ r ∈ Fr.addr, c.origin = none ∧
       c.cap.exclusive = true ∧ (∀ x, c.cap.fp ι Ft x ↔
@@ -96,10 +100,10 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     have := hg.addr r hr
     refine ⟨(stack_mem_iff s0 _ hK x).2 ⟨by omega, by omega⟩, ?_⟩
     exact (inFrame_iff hfr hF0 s0 (by omega) hg.addr x).2 ⟨by omega, r, hr, by omega, by omega⟩
-  have hcaps : ∀ c ∈ (f.framePush k S Fr e).caps, c ∈ S.caps ∨ c ∈ f.framePushNew k S Fr e := by
+  have hcaps : ∀ c ∈ (f.framePush k S Fr e d).caps, c ∈ S.caps ∨ c ∈ f.framePushNew k S Fr e := by
     intro c hc; simpa [Fn.framePush] using hc
   refine ⟨by simpa [Fn.framePush] using hI.facts, ?_, hI.prot, ?_, ?_, ?_, ?_, hids, ?_,
-    by simpa using hI.live, .inr ⟨Fr, hfr, by simp [Fn.framePush], hF0⟩, by simp [Fn.framePush],
+    by simpa using hI.live, .inr (.inl ⟨Fr, hfr, by simp [Fn.framePush], hF0⟩), ?_,
     hI.stackW, hI.spAl, hI.stackLe⟩
   · -- registers
     dsimp only [Fn.framePush]
@@ -147,6 +151,23 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
       exact ⟨Shared.Perm.readable_of_writable hw, fun _ => hw⟩
   · simp only [State.setPc_reg, Fn.framePush]
     rw [State.reg_setReg_same _ _ _ (by decide)]
+  · -- the slots written at depth `d`: the same bytes, `size - d` higher from the new `sp`
+    intro p hp
+    simp only [Fn.framePush] at hp ⊢
+    split at hp
+    · simp at hp
+    · rename_i hdz
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
+      obtain ⟨⟨Fr', hFr', hok⟩, -, h2⟩ := hI.slots q hq
+      rw [hfr] at hFr'; cases hFr'
+      rw [hd0] at hok h2
+      obtain ⟨-, -, -, hj, hj8⟩ := Frame.slotOk_spec hg hok
+      obtain ⟨-, hb⟩ := slot_bytes (f := f) s0 hg hF0 hI.spAl hI.stackLe hfr hj
+      refine ⟨⟨Fr, hfr, ?_⟩, hb, ?_⟩
+      · simp [Frame.slotOk, hF0, hj]
+      · simp only [State.setPc_mem]
+        rw [← slot_addr_full (s0.reg Reg.sp) (by omega) (by omega) (by omega)]
+        exact h2
 
 end NoCompiler.Typed
 

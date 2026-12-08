@@ -338,9 +338,9 @@ theorem Fn.afterCall_inv (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
       refine hframe _ fun hzw => ?_
       rcases f.callee_writes hst hI hok hstk hls hregs _ hzw with ⟨j, hj, -, hfp, hm, -, -⟩ | ⟨hlt, -⟩
       · exact (hb i hi).2 (hI.stack _ hm _ hfp (hb i hi).1)
-      · obtain ⟨Fr, hfr, hd, hj'⟩ := h1
+      · obtain ⟨Fr, hfr, hok⟩ := h1
         have hg := f.frame_geom hst.frameDecl hfr
-        have hsl := hg.slot _ hj'
+        obtain ⟨-, -, hdle, -, hp8⟩ := Frame.slotOk_spec hg hok
         have hle := hg.sizeLe
         have e : s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 i =
             s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 (p.1 + i) := by

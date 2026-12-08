@@ -956,7 +956,15 @@ structure Frame where
   size : Nat
   slots : List Nat := []
   addr : List (Nat × Nat) := []
+  /-- A split prologue (clang's for frames past the 12-bit immediate): `addi sp, sp, -pre`,
+      then `addi sp, sp, -(size - pre)`; the epilogue in reverse. `0`: one step. -/
+  pre : Nat := 0
   deriving DecidableEq, Repr
+
+/-- `k` (from the current `sp`, at depth `d`) is a save slot: at the full depth, or at the
+    split prologue's first depth, where the slots sit `size - pre` higher. -/
+def Frame.slotOk (F : Frame) (d k : Nat) : Bool :=
+  F.size != 0 && (d == F.size || (F.pre != 0 && d == F.pre)) && F.slots.contains (k + (F.size - d))
 
 /-- What the checker needs about one function. -/
 structure Fn where

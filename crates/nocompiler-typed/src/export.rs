@@ -780,9 +780,14 @@ pub fn to_lean_text(
         if let Some(fr) = ck.sigs.get(&f.name).and_then(|g| g.frame.as_ref()) {
             let slots: Vec<String> = fr.slots.iter().map(|k| k.to_string()).collect();
             let addr: Vec<String> = fr.addr.iter().map(|(o, l)| format!("({o}, {l})")).collect();
+            let pre = if fr.pre != 0 {
+                format!(", pre := {}", fr.pre)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 o,
-                "  frame := some {{ size := {}, slots := [{}], addr := [{}] }}",
+                "  frame := some {{ size := {}, slots := [{}], addr := [{}]{pre} }}",
                 fr.size,
                 slots.join(", "),
                 addr.join(", ")
@@ -1356,7 +1361,7 @@ fn j_sig(s: &Sig) -> Value {
         "give": s.give.iter().map(cap).collect::<Vec<_>>(),
         "post": j_formula(&conj(&s.post)),
         "stack": s.stack.to_string(),
-        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
+        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "pre": f.pre.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
     })
 }
 

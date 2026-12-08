@@ -711,7 +711,8 @@ def Fn.inFrame (f : Fn) (s0 : State) (d : Nat) (x : Word) : Prop :=
       (x - (s0.reg Reg.sp - BitVec.ofNat 64 d)).toNat < r.1 + r.2
 
 /-- The frame is allocated at depth `d`, or not at all (S3). -/
-def Fn.depthOk (f : Fn) (d : Nat) : Prop := d = 0 ∨ ∃ F, f.frame = some F ∧ d = F.size ∧ F.size ≠ 0
+def Fn.depthOk (f : Fn) (d : Nat) : Prop := d = 0 ∨ (∃ F, f.frame = some F ∧ d = F.size ∧ F.size ≠ 0) ∨
+  ∃ F, f.frame = some F ∧ d = F.pre ∧ F.pre ≠ 0 ∧ F.size ≠ 0
 
 /-- The invariant at a point of type `S` (D6), relative to the entry state `s0`, the
     entry valuation `ι0` and the function's permission `P`. -/
@@ -729,7 +730,7 @@ structure Inv (f : Fn) (T : TokEnv) (P : Perm) (s0 : State) (ι0 : Val)
   sp : s.reg Reg.sp = s0.reg Reg.sp - BitVec.ofNat 64 S.depth
   live : s.exit = none
   depth : f.depthOk S.depth
-  slots : ∀ p ∈ S.slots, (∃ Fr, f.frame = some Fr ∧ S.depth = Fr.size ∧ p.1 ∈ Fr.slots) ∧
+  slots : ∀ p ∈ S.slots, (∃ Fr, f.frame = some Fr ∧ Fr.slotOk S.depth p.1 = true) ∧
     (∀ i, i < 8 → (Spec.stackRegion s0 f.sig.stack).mem
         (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 i) ∧
       ¬ f.inFrame s0 S.depth

@@ -2749,10 +2749,50 @@ impl<'a> FnCheck<'a> {
         // the frame is placed from the entry `sp` as the types name it (the Lean `framePush`
         // takes the current binding of `sp`)
         let s0 = self.sp_entry.clone();
-        if imm as i128 == -fr.size && st.extra.depth == 0 {
+        let (imm, d) = (imm as i128, st.extra.depth);
+        let split = fr.pre != 0;
+        // the split frame's first prologue step and last epilogue step (the Lean `frameMid`)
+        if split && d == 0 && imm == -fr.pre {
+            st.extra.depth = fr.pre;
+            st.regs[SP.0 as usize] = s0.add_const(-fr.pre).unwrap();
+            st.slots.wide.clear();
+            return Ok(());
+        }
+        if split && d == fr.pre && imm == fr.pre {
+            st.extra.depth = 0;
+            st.regs[SP.0 as usize] = s0;
+            st.slots.wide.clear();
+            return Ok(());
+        }
+        // from depth `from` (0, or the split's `pre`) to the full frame: the slots written at
+        // `from` move `size - from` up (the Lean `framePush … from`)
+        let push_from = if d == 0 && imm == -fr.size {
+            Some(0)
+        } else if split && d == fr.pre && imm == -(fr.size - fr.pre) {
+            Some(fr.pre)
+        } else {
+            None
+        };
+        // from the full frame to depth `to` (the Lean `framePop … to`)
+        let pop_to = if d == fr.size && imm == fr.size {
+            Some(0)
+        } else if split && d == fr.size && imm == fr.size - fr.pre {
+            Some(fr.pre)
+        } else {
+            None
+        };
+        if let Some(from) = push_from {
             st.extra.depth = fr.size;
             st.regs[SP.0 as usize] = s0.add_const(-fr.size).unwrap();
-            st.slots.wide.clear();
+            let shift = fr.size - from;
+            st.slots.wide = if from == 0 {
+                BTreeMap::new()
+            } else {
+                std::mem::take(&mut st.slots.wide)
+                    .into_iter()
+                    .map(|(k, v)| (k + shift, v))
+                    .collect()
+            };
             self.frame_ids.clear();
             for (o, l) in &fr.addr {
                 let c = self.new_cap(
@@ -2771,7 +2811,7 @@ impl<'a> FnCheck<'a> {
                 st.caps.push(c);
             }
             Ok(())
-        } else if imm as i128 == fr.size && st.extra.depth == fr.size {
+        } else if let Some(to) = pop_to {
             for id in self.frame_ids.clone() {
                 match st.caps.iter().find(|c| c.id == id) {
                     Some(c) if c.guard == Formula::True => {}
@@ -2779,21 +2819,32 @@ impl<'a> FnCheck<'a> {
                 }
             }
             st.caps.retain(|c| !self.frame_ids.contains(&c.id));
-            st.slots.wide.clear();
-            st.extra.depth = 0;
-            st.regs[SP.0 as usize] = s0;
+            let shift = fr.size - to;
+            st.slots.wide = if to == 0 {
+                BTreeMap::new()
+            } else {
+                std::mem::take(&mut st.slots.wide)
+                    .into_iter()
+                    .filter(|(k, _)| *k >= shift)
+                    .map(|(k, v)| (k - shift, v))
+                    .collect()
+            };
+            st.extra.depth = to;
+            st.regs[SP.0 as usize] = s0.add_const(-to).unwrap();
             Ok(())
+        } else if split {
+            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {d}: the split frame moves by -{}, -{}, then {}, {} (S3)", fr.pre, fr.size - fr.pre, fr.size - fr.pre, fr.pre))
         } else {
-            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {}: only -{} (prologue) and {} (epilogue) are allowed (S3)", st.extra.depth, fr.size, fr.size))
+            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {}: only -{} (prologue) and {} (epilogue) are allowed (S3)", d, fr.size, fr.size))
         }
     }
 
     fn slot_of(&self, st: &State, rs1: Reg, off: i128) -> Option<i128> {
-        if rs1 != SP || st.extra.depth == 0 {
+        if rs1 != SP || st.extra.depth == 0 || off < 0 {
             return None;
         }
         let fr = self.me.frame.as_ref()?;
-        fr.slots.contains(&off).then_some(off)
+        fr.slot_ok(st.extra.depth, off).then_some(off)
     }
 
     // ------------------------------------------------------------------ memory
