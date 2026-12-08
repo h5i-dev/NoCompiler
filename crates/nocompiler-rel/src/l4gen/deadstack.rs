@@ -292,6 +292,44 @@ pub(super) fn stack_map(
     lo: u64,
     hi: u64,
 ) -> Option<StackMapX> {
+    let w0: Window = vec![(-(n as i64), 0)];
+    let seeds: Vec<(u64, Window)> = rets.iter().map(|&q| (q, w0.clone())).collect();
+    stack_map_s(text, funcs, &seeds, dead, &[(lo, hi)])
+}
+
+/// The window `w` (offsets from `sp` at `from`) carried through the straight-line instructions
+/// `[from, to)`: their stores cut it, their `sp` adjustments shift it. `None` at an instruction
+/// the walk does not model or a jump.
+pub(super) fn through(text: &Text, from: u64, to: u64, w: &Window) -> Option<Window> {
+    let mut w = w.clone();
+    let mut pc = from;
+    while pc < to {
+        let (len, o) = match fetch(text, pc)? {
+            (4, x) => (4, op32(x)??),
+            (_, h) => (2, op16(h)?),
+        };
+        if o.succ != Succ::Next {
+            return None;
+        }
+        let d = o.d?;
+        if let Some((c, m, _)) = o.wr {
+            w = cut(&w, c, m as i64);
+        }
+        w = w.iter().map(|&(s, e)| (s - d, e - d)).collect();
+        pc += len;
+    }
+    Some(w)
+}
+
+/// `stack_map` from seeds with their own windows, around several regions `[lo, hi)` (the walk
+/// gives up inside one with the window nonempty).
+pub(super) fn stack_map_s(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    seeds: &[(u64, Window)],
+    dead: &[(u64, Vec<u8>)],
+    regions: &[(u64, u64)],
+) -> Option<StackMapX> {
     const BOUND: i64 = 1 << 40;
     let (a, b) = (text.base, text.base + text.size);
     let dead: BTreeMap<u64, &Vec<u8>> = dead.iter().map(|(pc, k)| (*pc, k)).collect();
@@ -306,14 +344,13 @@ pub(super) fn stack_map(
             work.push(q);
         }
     };
-    let w0: Window = vec![(-(n as i64), 0)];
-    for &q in rets {
-        join(&mut map, &mut work, q, &w0);
+    for (q, w) in seeds {
+        join(&mut map, &mut work, *q, w);
     }
     let mut fuel = 100_000;
     while let Some(pc) = work.pop() {
         fuel -= 1;
-        if fuel == 0 || (lo <= pc && pc < hi) {
+        if fuel == 0 || regions.iter().any(|&(lo, hi)| lo <= pc && pc < hi) {
             return None;
         }
         let w = map[&pc].clone();
@@ -473,6 +510,32 @@ mod tests {
         0x0005b503, // ld a0, 0(a1)
         0x00000073, // ecall
     ];
+
+    #[test]
+    fn through_displaced() {
+        let b = text(&PROG);
+        let t = Text {
+            bytes: &b,
+            base: 0x1000,
+            off: 0,
+            size: b.len() as u64,
+        };
+        // the window below the entry sp, after `addi sp, -16; sd ra, 8(sp)`
+        assert_eq!(
+            through(&t, 0x1000, 0x1008, &vec![(-16, 0)]),
+            Some(vec![(0, 8)])
+        );
+        // a resume seed beside the return sites, two regions
+        let s = stack_map_s(
+            &t,
+            &[],
+            &[(0x1008, vec![(0, 8)])],
+            &[],
+            &[(0x8000, 0x8010), (0x9000, 0x9004)],
+        )
+        .unwrap();
+        assert_eq!(s.map, vec![(0x1008, vec![(0, 8)])]);
+    }
 
     #[test]
     fn walk_overwritten() {

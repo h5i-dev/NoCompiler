@@ -1048,7 +1048,84 @@ impl L4Args {
         }
         fs::write(keep.join("cand.elf"), &cand_elf).map_err(|e| e.to_string())?;
         if place_only {
+            // The composed theorem's scans: around the displaced entry and the callees (composed
+            // in place), seeded also at the resume pc; K and S as a Lean module.
+            // Without a signature: caller-saved but the possible results (a0, a1).
+            let hot_k0 = match &dead_regs {
+                Some(k) => Some(k.clone()),
+                None => isa.dead_regs(None, Some(&[10, 11]))?,
+            };
+            let hot = match (&oop, &hot_k0) {
+                (
+                    Some(OopInfo {
+                        trampoline: Some(t),
+                        ..
+                    }),
+                    Some(k0),
+                ) => {
+                    let funcs = deadx::functions(&elf.bytes);
+                    let callee_regions: Vec<(u64, u64)> = callees
+                        .iter()
+                        .filter_map(|(_, a)| {
+                            funcs.iter().find(|(f, _)| f == a).map(|&(f, n)| (f, f + n))
+                        })
+                        .collect();
+                    let callee_rets: Vec<u64> = callee_regions
+                        .iter()
+                        .flat_map(|&(f, _)| {
+                            isa.return_sites(&isa.call_sites(
+                                &text,
+                                ts.vaddr,
+                                ts.vaddr + ts.filesz,
+                                f,
+                            ))
+                        })
+                        .collect();
+                    let h = isa.hot_scans(
+                        &text,
+                        &elf.bytes,
+                        &rets,
+                        &callee_rets,
+                        k0,
+                        &callee_regions,
+                        lo,
+                        t.displaced_len,
+                        self.stack_zone,
+                    )?;
+                    let lean = format!(
+                        "import NoCompiler.Rel.Replacement.Mixed.DeadStack\n\n/-! The hot patch's scan maps (`nocompiler-rel l4`, place only): the dead map `K` and the\n    stack map `S` around the displaced entry and the callees, seeded at the return sites and\n    the resume pc {}. -/\n\nnamespace HotScans\nopen NoCompiler.Rel.ReplaceMixed\n\ndef K : DeadMap := [{}]\n\ndef S : StackMap := {}\n\nend HotScans\n",
+                        hex(lo + t.displaced_len),
+                        h.dead
+                            .0
+                            .iter()
+                            .map(|(pc, k)| format!("({pc:#x}, {k:?})"))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        deadstack::lean_map(&h.stack)
+                    );
+                    fs::write(keep.join("HotScans.lean"), lean).map_err(|e| e.to_string())?;
+                    eprintln!(
+                        "l4: hot patch scans: dead map {} pcs, stack map {} pcs (regions: entry + {} callees)",
+                        h.dead.0.len(),
+                        h.stack.map.len(),
+                        callee_regions.len()
+                    );
+                    Some(serde_json::json!({
+                        "lean": keep.join("HotScans.lean").display().to_string(),
+                        "regions": std::iter::once((lo, lo + t.displaced_len)).chain(callee_regions.iter().copied())
+                            .map(|(a, b)| [hex(a), hex(b)]).collect::<Vec<_>>(),
+                        "resume": {"pc": hex(lo + t.displaced_len), "dead": h.resume_dead, "window": deadstack::lean_win(&h.resume_win)},
+                        "dead_pcs": h.dead.0.len(),
+                        "dead_jump_contract": h.dead.1.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                        "stack_pcs": h.stack.map.len(),
+                        "stack_read_contract": h.stack.xr.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                        "stack_jump_contract": h.stack.xj.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
+                    }))
+                }
+                _ => None,
+            };
             return Ok(serde_json::json!({
+                "hot_scans": hot,
                 "status": "placed",
                 "keep": keep.display().to_string(),
                 "candidate_elf": keep.join("cand.elf").display().to_string(),

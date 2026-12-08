@@ -676,4 +676,76 @@ theorem refine_inPlace_hotPatch
 
 end
 
+/-! ## A hot-patched region alone
+
+The tool's hot patch with a stack zone (`nocompiler-rel l4 --stack-zone N`, a candidate jumping to
+`nc_fallback`): one hot-patched region `c`; the functions its body calls are the original's in both
+images (a region they contain is composed afterwards, by `totalRefine_trans`, from its own
+theorem on the patched file). -/
+
+section
+variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
+  {K : DeadMap} {S : StackMap}
+
+/-- **Whole-program refinement with one hot-patched region.** `hfastc`: the patch's fast path (on
+    `Guard`). `hfalsec`: on `¬ Guard`, the pair the guard's false branch reaches, the images
+    fetching the same along the original's body from there. H-miss everywhere (`[]`): the
+    fallback runs the original's body. -/
+theorem refine_hotPatch
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    (Guard : RV64Mixed.State → Prop)
+    (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hsubc : ∀ pc, Drc.mem pc → P.mem pc)
+    (hfastc : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer → Guard l →
+      AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ r', Core.Run (stepM E imgR) (fun u => inDom Drc u.integer) r r' ∧
+          AgV (vSt K l') (zW Z S l') l' r')
+    (hfalsec : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer →
+      ¬ Guard l → AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ lk rk, Core.Run (stepM E imgL) (inP Drc) lk l' ∧
+          Core.Steps (stepM E imgR) (fun u => inDom Drc u.integer) r rk ∧
+          AgV (vSt K lk) (zW Z S lk) lk rk ∧ ReachedM E imgL P s0 lk ∧
+          (∀ u, ReachedM E imgL Drc lk u → inP Drc u →
+            imgL.fetch u.integer.pc = imgR.fetch u.integer.pc))
+    (hfetch : ∀ pc, ¬ Dc.mem pc → imgL.fetch pc = imgR.fetch pc)
+    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
+    (hcfic : CfiHyp E imgL P s0 Dc ec) (hentryc : EntryHypE E imgL P s0 Dc ec Prc Z)
+    (hmiss : MissHypM E imgL P s0 [] Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    ∃ gs : List (SegW E imgL imgR P s0 Z K S),
+      Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
+        (InvMW E imgL P s0 Z K S gs) s0 r0 := by
+  let gc : SegW E imgL imgR P s0 Z K S :=
+    SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
+      obtain ⟨lk, rk, runK, stR, agk, reachk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
+      refine ⟨lk, rk, runK, stR, agk, [], ⟨by simp, by simp⟩, fun u ru hu _ => hfk u ru hu,
+        by simp, by simp, by simp, ?_, deadWStepHyp_sub reachk hsubc hstep,
+        sysHypW_sub reachk hsubc hsys⟩
+      exact missHypM_sub reachk hsubc hmiss)
+  refine ⟨[gc], refineMW ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_ hstep hsys⟩
+  · constructor
+    · intro g hg h hh
+      simp only [List.mem_singleton] at hg hh
+      subst hg hh; exact .inl rfl
+    · intro g hg h hh
+      simp only [List.mem_singleton] at hg hh
+      subst hg hh; exact .inl hDc
+  · intro pc hU
+    exact hfetch pc (fun h => hU (mem_unionDW.mpr ⟨gc, by simp, h⟩))
+  · intro g hg pc h
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hsubc pc h
+  · intro g hg
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hcfic
+  · intro g hg
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hentryc
+  · intro l reach hl _
+    exact hmiss l reach hl (by simp [Shared.Dom.mem])
+
+end
+
 end NoCompiler.Rel.ReplaceMixed
