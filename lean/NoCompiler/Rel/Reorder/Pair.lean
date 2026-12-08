@@ -90,17 +90,18 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x := by
   intro i j u u' v v' x _ _ su sv hxu hxv hag _
-  obtain ⟨_, _, ρa, hwa, hua, hrepa, hFa, oL, hoL, hPL, hrL⟩ := su
-  obtain ⟨_, _, ρb, hwb, hub, hrepb, hFb, oR, hoR, hPR, hrR⟩ := sv
+  obtain ⟨_, _, ρas, hwa, hua, hrepa, hFa, eL, heL, hPL, hrL, -⟩ := su
+  obtain ⟨_, _, ρbs, hwb, hub, hrepb, hFb, eR, heR, hPR, hrR, -⟩ := sv
+  let oL : Rel.Side × Path := (eL.1, eL.2.1)
+  let oR : Rel.Side × Path := (eR.1, eR.2.1)
+  have hoL : oL ∈ SL.ends I dec cL DL := List.mem_map.2 ⟨eL, heL, rfl⟩
+  have hoR : oR ∈ SR.ends I dec cR DR := List.mem_map.2 ⟨eR, heR, rfl⟩
   obtain ⟨hcL, hzL⟩ := check_parts hckL
   obtain ⟨hcR, hzR⟩ := check_parts hckR
   obtain ⟨hpo, hpl, hz64⟩ := visit_parts hvL
-  let ρas := startEnv (M := M) ρa u u
-  let ρbs := startEnv (M := M) ρb v v
-  have hu' : ρbs.u = ρas.u := by simp [ρas, ρbs, startEnv, hua, hub]
+  have hu' : ρbs.u = ρas.u := hub.trans hua.symm
   let ρj := joint ρas ρbs
-  have hww : ∀ i < 32, ρbs.w i = ρas.w i := fun i hi => by
-    show ρb.w i = ρa.w i; rw [hwa i hi, hwb i hi]
+  have hww : ∀ i < 32, ρbs.w i = ρas.w i := fun i hi => by rw [hwa i hi, hwb i hi]
   have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2) := by
     refine Path.holds_append ?_ ?_
     · exact relPath_holds labL (fun t => relabelL_B ρas ρbs t) hPL

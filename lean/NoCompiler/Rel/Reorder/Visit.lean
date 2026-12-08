@@ -98,11 +98,7 @@ def Spec.toSide (dec : Path → Tm → Option Bool) (c : Img) (D : DomT) (w0 : N
   Inv := S.Inv M I w0 N
   Seg := fun _ u u' => Core.Steps (M.step c) (M.inD D) u u' ∧
     (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
-    ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧
-      Rep M I.ra (startEnv (M := M) ρ u u) S.start u ∧
-      (factsPath S.C.facts).Holds (startEnv (M := M) ρ u u) ∧
-      ∃ o ∈ S.ends I dec c D, o.2.Holds (startEnv (M := M) ρ u u) ∧
-        Rep M I.ra (startEnv (M := M) ρ u u) o.1 u'
+    S.SegEnd M I dec c D w0 u u'
   Exit := S.Exit M
   N := N
   k := S.cells.length
