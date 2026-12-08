@@ -313,8 +313,8 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
     (h0 : ∀ x, ¬ SL.Z I w0 x → M.mem u0 x = M.mem v0 x) :
     ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ (∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x) ∧
-      (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) ∧
+      (∃ m, m < nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
+      (∃ m, m < nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) ∧
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.WZ I w0 x →
         M.mem uE x = M.mem u0 x) ∧
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SR.WZ I w0 x →

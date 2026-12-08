@@ -107,8 +107,8 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
       L.mem u x = R.mem v x → L.mem u' x = R.mem v' x) :
     ∃ uE vE, L.Exit uE ∧ R.Exit vE ∧ Core.Steps L.step L.inD u0 uE ∧
       Core.Steps R.step R.inD v0 vE ∧ (∀ x, ¬ Z x → L.mem uE x = R.mem vE x) ∧
-      (∃ m, m ≤ nL ∧ Core.Run.N L.step L.inD m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N R.step R.inD m vE sfR) ∧
+      (∃ m, m < nL ∧ Core.Run.N L.step L.inD m uE sfL) ∧
+      (∃ m, m < nR ∧ Core.Run.N R.step R.inD m vE sfR) ∧
       (∀ F : σL → σL → Prop, (∀ a, F a a) → (∀ a b c, F a b → F b c → F a c) →
         (∀ k u u', L.Inv k u → L.Seg k u u' → F u u') → F u0 uE) ∧
       (∀ F : σR → σR → Prop, (∀ a, F a a) → (∀ a b c, F a b → F b c → F a c) →

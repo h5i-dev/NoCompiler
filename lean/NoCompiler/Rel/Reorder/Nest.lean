@@ -23,7 +23,7 @@ theorem nest_trace
       ∃ us : Nat → σ, us k = u ∧ Exit (us N) ∧
         (∀ i, k ≤ i → i < N → Inv i (us i) ∧ Seg i (us i) (us (i + 1)) ∧
           Core.Steps step inD (us i) (us (i + 1))) ∧
-        ∃ m, m ≤ n ∧ Core.Run.N step inD m (us N) sf := by
+        ∃ m, m < n ∧ Core.Run.N step inD m (us N) sf := by
   intro d
   induction d with
   | zero => intro k _ _ hd _ hk _; omega
