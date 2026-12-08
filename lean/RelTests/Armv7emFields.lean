@@ -1,8 +1,8 @@
 import RelTests.Elf.CortexM4Kernels
-import NoCompiler.Armv7em.Sound.Main
+import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
 /-!
-Thumb-2 struct fields (M1 of `docs/implementation/isa/armv7em-capabilities.md`) on the linked Cortex-M4 `copy_pair`
+Thumb-2 struct fields (M1 of `docs/implementation/isa.md`) on the linked Cortex-M4 `copy_pair`
 (`ldrd r2, r1, [r1]`; `strd r2, r1, [r0]`; `bx lr`, 0x800000c).
 
 The read-only borrow at `r1` carries a word field `x` at offset 0; the writable borrow at
@@ -30,9 +30,9 @@ def aligned2 : Constr := .and (.dvd 4 (v 0)) (.dvd 4 (v 1))
 def sigCopy (srcOff outOff : Nat) (srcFields : Bool := true) : Sig :=
   { params := [0, 1, 12], inRegs := [(0, v 0), (1, v 1)],
     borrow :=
-      [⟨⟨.tt, .bytes ⟨v 0, ⟨8, []⟩, .rw, false, []⟩⟩, [⟨outOff, v 12, false⟩]⟩,
+      [⟨⟨.tt, .bytes ⟨v 0, ⟨8, []⟩, .rw, false, []⟩⟩, [⟨outOff, v 12, false, false⟩]⟩,
        ⟨⟨.tt, .bytes ⟨v 1, ⟨8, []⟩, .ro, false,
-          if srcFields then [⟨srcOff, v 12, false⟩] else []⟩⟩, []⟩],
+          if srcFields then [⟨srcOff, v 12, false, false⟩] else []⟩⟩, []⟩],
     pre := aligned2 }
 
 def fnCopy (σ : Sig) : Fn where

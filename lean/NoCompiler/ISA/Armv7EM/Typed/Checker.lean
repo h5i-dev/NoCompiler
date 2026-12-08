@@ -1,3 +1,5 @@
+import NoCompiler.Generic.TypedBindings
+import NoCompiler.Generic.TypedAccess
 import NoCompiler.Generic.TypedMemory
 import NoCompiler.Generic.Typed
 import NoCompiler.ISA.Armv7EM.Typed.Sem
@@ -59,10 +61,10 @@ namespace Ty
 def reg (S : Ty) (r : Reg4) : Option IExpr := S.regs.lookup r
 
 def setReg (S : Ty) (r : Reg4) (e : IExpr) : Ty :=
-  { S with regs := (r, e) :: S.regs.filter (fun p => p.1 != r) }
+  { S with regs := Generic.Typed.setBinding S.regs r e }
 
 def dropReg (S : Ty) (r : Reg4) : Ty :=
-  { S with regs := S.regs.filter (fun p => p.1 != r) }
+  { S with regs := Generic.Typed.dropBinding S.regs r }
 
 def addFacts (S : Ty) (ps : List Constr) : Ty :=
   { S with facts := ps ++ S.facts }
@@ -210,7 +212,7 @@ def hypsOf (f : Fn) (S : Ty) : List Constr := S.facts ++ f.baseFacts
 
 /-- Signature restrictions: `borrow` of unguarded `.bytes` capabilities, no `take`/`give`/tokens/
     heap (all checked explicitly, fail-closed). With `fields` (the checked function's own
-    signature), borrows may carry `fields` and `outFields` (docs/implementation/isa/armv7em-capabilities.md, M1);
+    signature), borrows may carry `fields` and `outFields` (docs/implementation/isa.md, M1);
     a callee's may not. -/
 def sigOkWith (fields : Bool) (σ : Typed.Sig) : Bool :=
   !σ.isPartial &&
@@ -286,7 +288,9 @@ def entryFields (f : Fn) : List FieldFact :=
   f.sig.borrow.zipIdx.flatMap fun (b, i) =>
     match b.cap.kind with
     | .bytes bc =>
-      if b.cap.guard == .tt then bc.fields.map fun g => ⟨i, Int.ofNat g.off, g.ty, g.byte⟩ else []
+      if b.cap.guard == .tt then
+        (bc.fields.filter fun g => !g.w4).map fun g => ⟨i, Int.ofNat g.off, g.ty, g.byte⟩
+      else []
     | .token _ => []
 
 /-- Entry abstract state built directly from `f.sig`. -/
@@ -411,8 +415,7 @@ def guardOk (H : List Constr) (b : Typed.Borrow) : Bool :=
     and naturally aligned to `align`. -/
 def capCovers (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) (needWrite : Bool) : Bool :=
   let H := f.hypsOf S
-  let alignedOk := align ≤ 1 || ent H (.dvd align ea)
-  if !alignedOk then false
+  if !Generic.Typed.alignCheck (ent H) align ea then false
   else f.sig.borrow.any fun b =>
     match b.cap.kind with
     | .bytes bc =>
@@ -425,8 +428,7 @@ def stackCovers (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) : Bool :=
   | none => false
   | some sp =>
     let H := f.hypsOf S
-    let alignedOk := align ≤ 1 || ent H (.dvd align ea)
-    alignedOk &&
+    Generic.Typed.alignCheck (ent H) align ea &&
     ent H (.le (sp.sub (.lit (Int.ofNat f.sig.stack))) ea) &&
     ent H (.le (ea.add (.lit (Int.ofNat width))) sp)
 
@@ -555,7 +557,7 @@ def retOk (f : Fn) (S : Ty) : Bool :=
       | some e => ent H (eqMod32 e (e'.subst θout))
       | none => false
     let outFieldsOk := f.sig.borrow.zipIdx.all fun (b, i) =>
-      b.outFields.all fun g => S.fld.any fun h =>
+      b.outFields.all fun g => !g.w4 && S.fld.any fun h =>
         h.cap == i && h.off == Int.ofNat g.off && h.byte == g.byte &&
         ent H (if g.byte then .eq h.val (g.ty.subst θout) else eqMod32 h.val (g.ty.subst θout))
     outRegsOk && ent H (f.sig.post.subst θout) && outFieldsOk

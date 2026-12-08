@@ -1,8 +1,8 @@
 import RelTests.ReplaceMain
-import NoCompiler.Rel.ReplaceMixedSafe
+import NoCompiler.Rel.Replacement.Mixed.Safe
 
 /-!
-H-safe and H-term **derived from the typed check** (docs/implementation/replacement-notes.md §14, option (b)) on a
+H-safe and H-term **derived from the typed check** (docs/specification/replacement.md, option (b)) on a
 small typed program: the original of `RelTests/ReplaceMain` (`examples/rel/replace_main_l.s`,
 `main` calling `f` and `g`), placed in a mixed image (`codeImage`). Its closed typed program
 `Left.prog` is checked on the image, and `main`'s environment domain covers the three functions.

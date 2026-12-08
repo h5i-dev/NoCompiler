@@ -17,7 +17,7 @@ theorem Inv.addField {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T 
   let upd : HCap → HCap := fun d => if d.id == c.id then
     { d with cap := { d.cap with kind := .bytes { b with fields := fd :: b.fields } } } else d
   have hupd : ∀ d ∈ S.caps, (upd d).id = d.id ∧ (upd d).cap.exclusive = d.cap.exclusive ∧
-      (∀ x, (upd d).cap.fp ι F x ↔ d.cap.fp ι F x) := by
+      (∀ x, (upd d).cap.fp ι F x → d.cap.fp ι F x) := by
     intro d hd
     by_cases hdc : d.id = c.id
     · have : d = c := eq_of_id_eq hI.ids hd hc hdc
@@ -26,40 +26,25 @@ theorem Inv.addField {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T 
       refine ⟨by simp, by simp [Cap.exclusive, hk], fun x => ?_⟩
       simp [Cap.fp, Cap.regions, hk, BytesCap.region]
     · simp [upd, hdc]
-  refine ⟨hI.facts, hI.regs, hI.prot, ?_, ?_, ?_, ?_, ?_, hI.sp, hI.live, hI.depth, hI.slots,
-    hI.stackW, hI.spAl, hI.stackLe⟩
-  · intro d' hd'
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'
-    by_cases hdc : d.id = c.id
-    · have : d = c := eq_of_id_eq hI.ids hd hc hdc
-      subst this
-      simp only [hdc, beq_self_eq_true, ite_true]
-      have hv := hI.valid d hd
-      unfold Cap.valid at hv ⊢
-      intro hg
-      have hv := hv hg
-      rw [hk] at hv
-      obtain ⟨h0, h1, h2, hf, hu⟩ := hv
-      exact ⟨h0, h1, h2, List.forall_mem_cons.2 ⟨hfd hg, hf⟩, by simpa [BytesCap.region] using hu⟩
-    · simp only [hdc, beq_iff_eq, ite_false]
-      exact hI.valid d hd
-  · intro c1 hc1 d1 hd1 hne hex1 x hx hy
-    obtain ⟨c0, hc0, rfl⟩ := List.mem_map.1 hc1
-    obtain ⟨d0, hd0, rfl⟩ := List.mem_map.1 hd1
-    obtain ⟨i1, e1, f1⟩ := hupd c0 hc0
-    obtain ⟨i2, -, f2⟩ := hupd d0 hd0
-    exact hI.sep c0 hc0 d0 hd0 (by rw [← i1, ← i2]; exact hne) (e1 ▸ hex1) x ((f1 x).1 hx) ((f2 x).1 hy)
-  · intro c1 hc1 x hx
-    obtain ⟨c0, hc0, rfl⟩ := List.mem_map.1 hc1
-    exact hI.stack c0 hc0 x (((hupd c0 hc0).2.2 x).1 hx)
-  · intro c1 hc1 x hx
-    obtain ⟨c0, hc0, rfl⟩ := List.mem_map.1 hc1
-    obtain ⟨-, e1, f1⟩ := hupd c0 hc0
-    obtain ⟨r1, r2⟩ := hI.perm c0 hc0 x ((f1 x).1 hx)
-    exact ⟨r1, fun h => r2 (e1 ▸ h)⟩
-  · have : (S.caps.map upd).map (·.id) = S.caps.map (·.id) := by
-      rw [List.map_map]; exact List.map_congr_left (fun d hd => (hupd d hd).1)
-    simp only; rw [this]; exact hI.ids
+  have hr := Generic.Typed.FpRefines.map hupd
+  refine ⟨hI.facts, hI.regs, hI.prot, ?_, hI.sep.refine hr, hI.stack.refine hr, hI.perm.refine hr,
+    Generic.Typed.nodup_map_ids (fun d hd => (hupd d hd).1) hI.ids, hI.sp, hI.live, hI.depth,
+    hI.slots, hI.stackW, hI.spAl, hI.stackLe⟩
+  intro d' hd'
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'
+  by_cases hdc : d.id = c.id
+  · have : d = c := eq_of_id_eq hI.ids hd hc hdc
+    subst this
+    simp only [upd, hdc, beq_self_eq_true, ite_true]
+    have hv := hI.valid d hd
+    unfold Cap.valid at hv ⊢
+    intro hg
+    have hv := hv hg
+    rw [hk] at hv
+    obtain ⟨h0, h1, h2, hf, hu⟩ := hv
+    exact ⟨h0, h1, h2, List.forall_mem_cons.2 ⟨hfd hg, hf⟩, by simpa [BytesCap.region] using hu⟩
+  · simp only [upd, hdc, beq_iff_eq, ite_false]
+    exact hI.valid d hd
 
 /-- `addByte` keeps the invariant when the new byte field holds. -/
 theorem Fn.addByte_inv {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F)
@@ -288,7 +273,7 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
           have hco := constOff_sound hko ι1
           have hfh := hf fd hfm
           unfold Cap.Field.holds at hfh
-          rw [if_neg (by simp [hfo.2])] at hfh
+          rw [if_neg (by simp [hfo.1.2]), if_neg (by simp [hfo.2])] at hfh
           obtain ⟨-, -, k3⟩ := hfh
           have hw : BitVec.ofInt 64 (b.base.eval ι1 + fd.off) = A := by
             apply BitVec.eq_of_toNat_eq
@@ -296,9 +281,40 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
             omega
           rw [hw] at k3
           simpa [loadVal] using k3
+      · -- `lw`: a 4-byte field, or constant bytes
+        rename_i b' hk'
+        rw [hk] at hk'; cases hk'
+        cases hfd4 : ((Fn.constOff a b.base).bind fun k =>
+            (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty)) with
+        | some t' =>
+          rw [hfd4] at ht
+          simp only [HOrElse.hOrElse, OrElse.orElse, Option.orElse, Option.some.injEq] at ht; subst ht
+          cases hko : Fn.constOff a b.base with
+          | none => simp [hko] at hfd4
+          | some k =>
+            simp only [hko, Option.bind_some, Option.map_eq_some_iff] at hfd4
+            obtain ⟨fd, hfd, rfl⟩ := hfd4
+            have hfm := List.mem_of_find?_eq_some hfd
+            have hfo := List.find?_some hfd
+            simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hfo
+            have hco := constOff_sound hko ι1
+            have hw : A = BitVec.ofInt 64 (b.base.eval ι1 + fd.off) := by
+              apply BitVec.eq_of_toNat_eq
+              have := toNat_ofInt_of (a := b.base.eval ι1 + fd.off) (by omega) (by omega)
+              omega
+            have hl := Generic.Typed.fieldHolds_load (k := 8) (w := 64) (acc := { bytes := 4, align := 4, signed := true })
+              (by decide) rfl (hf fd hfm) hw
+              (by simp [Generic.Typed.fieldWidth, hfo.1.2, hfo.2]) (Or.inr hfo.1.2) (fun _ => ⟨rfl, by decide⟩)
+            exact hl
+        | none =>
+          rw [hfd4] at ht
+          simp only [HOrElse.hOrElse, OrElse.orElse, Option.orElse] at ht
+          obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 ht
+          have hread := constLoad_sound hI1 LdOp.lw.width (A) hv hAt (by omega)
+          exact constLoad_hasInt ι1 .lw s.mem (A) v (by decide) (by decide) hread
       · simpa [loadVal] using byteAt_sound hI1 ht hAt
       · cases ht
-      · rename_i op' _ _ hlbu hld _
+      · rename_i op' _ _ hlbu hld _ _
         obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 ht
         have hread := constLoad_sound hI1 op'.width (A) hv hAt (by omega)
         exact constLoad_hasInt ι1 op' s.mem (A) v hlbu hld hread

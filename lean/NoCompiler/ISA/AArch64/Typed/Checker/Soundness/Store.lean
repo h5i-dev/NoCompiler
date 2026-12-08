@@ -82,6 +82,69 @@ theorem MemOk.store {f : Fn} {E : Env} {m m' : Memory} (h : MemOk f E m) (hf : f
   · rename_i b hk; rw [hk]; exact this
   · cases this
 
+/-- An accepted store address into a held writable capability is the access's number, with
+    room for the `n` bytes below `2^64`. -/
+theorem capForW_bounds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
+    (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {e : IExpr} {n : Nat} {w : Word}
+    (hn : 0 < n) (hw : HasInt ι w e) (hc : f.capForW S e n = true) :
+    (w.toNat : Int) = e.eval ι ∧ (w.toNat : Int) + n ≤ 2 ^ 64 := by
+  unfold Fn.capForW at hc
+  obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨-, hc⟩ := hc
+  split at hc
+  · rename_i b hk
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Generic.Typed.byteAccessCheck_spec.mp hc
+    have hg' := h.ent C.sigOk C.caps hg
+    have hlo' := h.ent C.sigOk C.caps hlo
+    have hhi' := h.ent C.sigOk C.caps hhi
+    obtain ⟨Fo, ho⟩ := h.own
+    have hb : 0 ≤ b.base.eval ι ∧ 0 ≤ b.len.eval ι ∧ b.base.eval ι + b.len.eval ι ≤ 2 ^ 64 := by
+      rcases List.mem_append.1 hcm with hcm | hcm
+      · have hv := h.caps C.sigOk C.caps c hcm
+        simp only [Cap.valid, hk] at hv
+        obtain ⟨h0, hl0, hend, -⟩ := hv hg'
+        exact ⟨h0, hl0, hend⟩
+      · have hv := ho.valid c hcm
+        simp only [Cap.valid, hk] at hv
+        obtain ⟨h0, hl0, hend, -⟩ := hv hg'
+        exact ⟨h0, hl0, hend⟩
+    obtain ⟨h0, hl0, hend⟩ := hb
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add, IExpr.eval_lit] at hlo' hhi'
+    have he : (w.toNat : Int) = e.eval ι := hw.toNat_eq (by omega) (by omega)
+    exact ⟨he, by omega⟩
+  · cases hc
+
+/-- 3c (M6): a store the static capabilities' fields keep (`Fn.storeKeeps`) keeps the memory
+    invariant; the fields are the shared rule's (`Generic.Typed.fieldsStoreOk_valid`). -/
+theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
+    (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι)
+    {sz : MemWidth} {a v : Word} {e : IExpr} {val : Option IExpr}
+    (hk : f.storeKeeps S e sz.bytes val = true)
+    (ha : (a.toNat : Int) = e.eval ι) (hAn : (a.toNat : Int) + sz.bytes ≤ 2 ^ 64)
+    (hV : ∀ x, val = some x → HasInt ι v x)
+    (hfr : ∀ x, ¬ E.P0.writable x → (s.mem.writeSized sz a v).read8 x = s.mem.read8 x) :
+    MemOk f E (s.mem.writeSized sz a v) := by
+  have hm := memMono_writeSized s.mem sz a v
+  refine ⟨fun x hx => hm.canRead1 (h.mem.rd x hx), fun x hx => hm.canWrite1 (h.mem.wr x hx),
+    fun c hc => ?_, h.mem.mono.trans hm, fun x hx => (hfr x hx).trans (h.mem.frame x hx)⟩
+  have hcv : ∀ y ∈ capVars c.cap, ι y = E.ι0 y := fun y hy =>
+    h.prot y (param_protected (capVars_params hs c hc y hy))
+  have hv := h.caps hs hE c hc
+  have hk' := List.all_eq_true.1 hk c hc
+  split at hk'
+  · rename_i b hkind
+    have hnew : Shared.CapW.valid 8 E.T ι E.F
+        (Shared.writeLE (A64.mem s) a v.toNat sz.bytes) c.cap :=
+      Generic.Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
+        (fun p hp => h.ent hs hE hp) hkind ha hAn hV hk' hv
+    have hview : (fun x => (s.mem.writeSized sz a v).read8 x) =
+        Shared.writeLE (A64.mem s) a v.toNat sz.bytes :=
+      Rel.view_writeSized s.mem sz a v
+    rw [← hview] at hnew
+    exact ((cap_congr hcv).2 _).1 hnew
+  · cases hk'
+
 /-- A store's bytes are writable: the others read as before. -/
 theorem frame_writeSized {P : Perm} (m : Memory) (sz : MemWidth) (ea v : Word)
     (hw : ∀ j < sz.bytes, P.writable (ea + BitVec.ofNat 64 j)) :
@@ -183,13 +246,55 @@ theorem wbTy_slots (S : Ty) (base : Arm64.Reg) (wb : Option IExpr) (sl sl4 : Lis
 /-- The memory changed and the slots replaced, each slot holding in the new memory. -/
 theorem Holds.setMemSlots {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {m : Memory} (hm : MemOk f E m) {sl sl4 : List (Int × IExpr)}
-    (hsl : ∀ p ∈ sl, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
-      HasInt ι (m.read64 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2)
-    (hsl4 : ∀ p ∈ sl4, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 4 ≤ 0 ∧
-      ((m.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
-        p.2.eval ι % 2 ^ 32) (hown : ∃ F, OwnOk f E S.own m ι F) :
+    (hsl : SlotsOk f E ι m sl) (hsl4 : Slots4Ok f E ι m sl4) (hown : ∃ F, OwnOk f E S.own m ι F) :
     Holds f E { S with slots := sl, slots4 := sl4 } (s.setMem m) ι :=
   ⟨fun p hp => h.regs p hp, h.facts, h.flags.of_pstate rfl, h.prot, hm, h.vregs, hsl, hsl4, h.run, hown⟩
+
+/-- M6: a store of `sz` bytes at `w` in the frame, as `Slots.after` says (the shared
+    `Generic.Typed.SlotsHold.after`, through `view_writeSized`). -/
+theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
+    (C : RuleCtx f E P s ι) {m : Memory} {sl : List (Int × IExpr)} {k : Nat} (hk : 8 * k ≤ 64)
+    (h : Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    {sz : MemWidth} {w : Word} {e : IExpr} (hw : (w.toNat : Int) = e.eval ι)
+    (hlo : (reg E.s0 Reg.sp).toNat - f.sig.stack ≤ w.toNat)
+    (hhi : w.toNat + sz.bytes ≤ (reg E.s0 Reg.sp).toNat)
+    {vopt : Option IExpr} {val : Word} (hv : ∀ v, vopt = some v → HasInt ι val v) :
+    Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+      (fun a => (m.writeSized sz w val).read8 a)
+      (Generic.Typed.Slots.after sl k (f.offOf e) sz.bytes vopt) ι := by
+  cases hoff : f.offOf e with
+  | none => intro p hp; simp [Generic.Typed.Slots.after] at hp
+  | some c =>
+    obtain ⟨x, hx, hev⟩ := offOf_sound hoff ι
+    have haddr := slot_addr C hx (w := w) (c := c) (by rw [hw, hev])
+    have hspx := C.spv x hx
+    have hb := C.spBound
+    have hwc : (w.toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hw, hev, hspx]
+    rw [show (fun a => (m.writeSized sz w val).read8 a) =
+      Shared.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val,
+      haddr]
+    refine h.after (by omega) hb (fun c' e' => by cases e'; rfl)
+      (by simp only [Int.ofNat_eq_natCast]; omega) (by omega) (fun _ => Int.emod_one _)
+      (fun v hv' _ => ?_)
+    have h64 := hv v hv'
+    unfold HasInt at h64
+    have hd0 : ((2 ^ (8 * k) : Nat) : Int) ∣ ((2 ^ 64 : Nat) : Int) :=
+      Int.natCast_dvd_natCast.mpr (Nat.pow_dvd_pow 2 hk)
+    have hd : (2 : Int) ^ (8 * k) ∣ 2 ^ 64 := by
+      rwa [Int.natCast_pow, Int.natCast_pow] at hd0
+    rw [← Int.emod_emod_of_dvd _ hd, h64, Int.emod_emod_of_dvd _ hd]
+
+/-- M6: a store outside the frame keeps every slot (`Generic.Typed.SlotsHold.write_far`). -/
+theorem slots_store_far {f : Fn} {E : Env} {ι : Val} {m : Memory} {sl : List (Int × IExpr)}
+    {k : Nat} (hb : f.sig.stack ≤ (reg E.s0 Reg.sp).toNat)
+    (h : Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    {sz : MemWidth} {w val : Word}
+    (hfar : ∀ j < sz.bytes, ¬ (Spec.stackRegion E.s0 f.sig.stack).mem (w + BitVec.ofNat 64 j)) :
+    Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+      (fun a => (m.writeSized sz w val).read8 a) sl ι := by
+  rw [show (fun a => (m.writeSized sz w val).read8 a) =
+    Shared.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val]
+  exact h.write_far hb hfar
 
 /-- The `i`-th byte of a 4-byte slot is in the stack, below 2^64. -/
 theorem slot4_byte {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
@@ -272,177 +377,42 @@ theorem strSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   refine lands_next hpc hpc' ?_ (setVal_low (S := S) ι (idxVal s addr))
   apply Holds.advancePC
   have hmono := memMono_writeSized s.mem sz (evalAddrMode s addr).1 (s.readReg64 rt)
-  have hmem := h1.mem.store hf hmono
+  have hbnd : ((ea s addr).toNat : Int) = e.eval (setVal ι (f.freshAt S) (idxVal s addr)) ∧
+      ((ea s addr).toNat : Int) + sz.bytes ≤ 2 ^ 64 := by
+    rcases hcap with hcap | hcap
+    · exact capForW_bounds C0 h1 hn hea hcap
+    · obtain ⟨-, h2, h3, -⟩ := stackFor_sound C0 h1 hea hcap
+      have := (reg E.s0 Reg.sp).isLt
+      exact ⟨h3, by omega⟩
+  have hmem := MemOk.storeKeeps C0.sigOk C0.caps h1 hf hbnd.1 hbnd.2
+    (fun x hx => readTy_sound h1 hx)
     (frame_writeSized _ _ _ _ (fun j hj => C.hP0 _ (hP j hj)))
   -- the bytes written and the slots
   have hwb0 := ldrAddr_wb h1.dropFacts ha
   -- the slots after the store, then the write-back
-  have key : ∀ sl sl4, (∀ p ∈ sl, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
-      HasInt (setVal ι (f.freshAt S) (idxVal s addr)) ((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read64
-        (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2) →
-      (∀ p ∈ sl4, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 4 ≤ 0 ∧
-        (((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read32
-          (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
-          p.2.eval (setVal ι (f.freshAt S) (idxVal s addr)) % 2 ^ 32) →
-      Holds f E (Fn.wbTy { S.addFacts ds with slots := sl, slots4 := sl4 } base wb)
-        (wbState (s.setMem (s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)))
-          (evalAddrMode s addr).2) (setVal ι (f.freshAt S) (idxVal s addr)) := by
-    intro sl sl4 hsl hsl4
-    have hown := h1.ownStore (m' := s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt))
-      (w := ea s addr) (n := sz.bytes) (fun i hi => by
-        rcases hcap with hcap | hcap
-        · exact .inl (capForW_caps C0 h1 hn hea hcap i hi)
-        · exact .inr ((stackFor_sound C0 h1 hea hcap).2.2.2 i hi))
-      (fun x hx => read8_writeSized _ _ _ _ _ hx)
-    have h2 := h1.setMemSlots hmem hsl hsl4 hown
-    exact h2.wb hq hwb0
-  have keep4 : ∀ p ∈ (S.addFacts ds).slots4,
-      (∀ i < 4, ∀ j < sz.bytes, reg E.s0 Reg.sp + BitVec.ofInt 64 p.1 + BitVec.ofNat 64 i ≠
-        (evalAddrMode s addr).1 + BitVec.ofNat 64 j) →
-      -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 4 ≤ 0 ∧
-      (((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read32
-          (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
-        p.2.eval (setVal ι (f.freshAt S) (idxVal s addr)) % 2 ^ 32 := by
-    intro p hp hne
-    obtain ⟨a1, a2, a3⟩ := h1.slots4 p hp
-    refine ⟨a1, a2, ?_⟩
-    rw [read32_congr (fun i hi => read8_writeSized _ _ _ _ _ (fun j hj => hne i hi j hj))]
-    exact a3
-  -- the slots that the store misses
-  have keep : ∀ p ∈ (S.addFacts ds).slots,
-      (∀ i < 8, ∀ j < sz.bytes, reg E.s0 Reg.sp + BitVec.ofInt 64 p.1 + BitVec.ofNat 64 i ≠
-        (evalAddrMode s addr).1 + BitVec.ofNat 64 j) →
-      -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
-      HasInt (setVal ι (f.freshAt S) (idxVal s addr)) ((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read64
-        (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2 := by
-    intro p hp hne
-    obtain ⟨a1, a2, a3⟩ := h1.slots p hp
-    refine ⟨a1, a2, ?_⟩
-    rw [read64_congr (fun i hi => read8_writeSized _ _ _ _ _ (fun j hj => hne i hi j hj))]
-    exact a3
+  have hown := h1.ownStore (m' := s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt))
+    (w := ea s addr) (n := sz.bytes) (fun i hi => by
+      rcases hcap with hcap | hcap
+      · exact .inl (capForW_caps C0 h1 hn hea hcap i hi)
+      · exact .inr ((stackFor_sound C0 h1 hea hcap).2.2.2 i hi))
+    (fun x hx => read8_writeSized _ _ _ _ _ hx)
+  have hwb0 := ldrAddr_wb h1.dropFacts ha
   split
-  · -- the stack
+  · -- the stack: the slots as `Slots.after` says
     rename_i hst
-    rw [← wbTy_slots]
-    rw [wbTy_slots]
-    apply key
-    rotate_left
-    · -- the 4-byte slots
-      unfold Fn.slots4After Generic.Typed.Slots.after Generic.Typed.Slots.keep
-      cases hoff : f.offOf e with
-      | none => simp
-      | some c =>
-        obtain ⟨x, hx, hev⟩ := offOf_sound hoff (setVal ι (f.freshAt S) (idxVal s addr))
-        obtain ⟨hlo, hhi, hwe, -⟩ := stackFor_sound C0 h1 hea hst
-        have haddr := slot_addr C0 hx (w := ea s addr) (c := c) (by rw [hwe, hev])
-        have hspx := C0.spv x hx
-        have hea2 : ((ea s addr).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hwe, hev, hspx]
-        have hc1 : -(f.sig.stack : Int) ≤ c := by omega
-        have hc2 : c + sz.bytes ≤ 0 := by omega
-        have hkept : ∀ p ∈ (S.addFacts ds).slots4.filter
-            (fun p => decide (p.1 + 4 ≤ c) || decide (c + sz.bytes ≤ p.1)),
-            -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 4 ≤ 0 ∧
-            (((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read32
-              (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
-              p.2.eval (setVal ι (f.freshAt S) (idxVal s addr)) % 2 ^ 32 := by
-          intro p hp
-          simp only [List.mem_filter, Bool.or_eq_true, decide_eq_true_eq] at hp
-          obtain ⟨hp, hd⟩ := hp
-          obtain ⟨a1, a2, -⟩ := h1.slots4 p hp
-          refine keep4 p hp (fun i hi j hj => ?_)
-          obtain ⟨b1, b2, -⟩ := slot4_byte C0 a1 a2
-          have hea' : (evalAddrMode s addr).1 = ea s addr := rfl
-          rw [hea']
-          exact ne_of_apart hi hj (by omega) (by omega) (by omega)
-        simp only
-        cases hv : readTy S rt with
-        | none => exact hkept
-        | some v =>
-          simp only
-          split
-          · rename_i h4
-            intro p hp
-            simp only [List.mem_cons] at hp
-            rcases hp with rfl | hp
-            · refine ⟨hc1, by omega, ?_⟩
-              have hsz : sz = .W32 := by revert h4; cases sz <;> decide
-              subst hsz
-              rw [← haddr]
-              show (((s.mem.write32 (ea s addr) ((s.readReg64 rt).truncate 32)).read32
-                (ea s addr)).toNat : Int) % 2 ^ 32 = _
-              rw [read32_write32]
-              have := readTy_sound h0 hv
-              unfold HasInt at this
-              simp only [BitVec.truncate_eq_setWidth, BitVec.toNat_setWidth]
-              omega
-            · exact hkept p hp
-          · exact hkept
-    unfold Fn.slotsAfter Generic.Typed.Slots.after Generic.Typed.Slots.keep
-    cases hoff : f.offOf e with
-    | none => simp
-    | some c =>
-      obtain ⟨x, hx, hev⟩ := offOf_sound hoff (setVal ι (f.freshAt S) (idxVal s addr))
-      obtain ⟨hlo, hhi, hwe, -⟩ := stackFor_sound C0 h1 hea hst
-      have haddr := slot_addr C0 hx (w := ea s addr) (c := c) (by rw [hwe, hev])
-      have hspx := C0.spv x hx
-      have hc1 : -(f.sig.stack : Int) ≤ c := by
-        have : ((ea s addr).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hwe, hev, hspx]
-        omega
-      have hc2 : c + sz.bytes ≤ 0 := by
-        have : ((ea s addr).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hwe, hev, hspx]
-        omega
-      have hkept : ∀ p ∈ (S.addFacts ds).slots.filter
-          (fun p => decide (p.1 + 8 ≤ c) || decide (c + sz.bytes ≤ p.1)),
-          -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
-          HasInt (setVal ι (f.freshAt S) (idxVal s addr)) ((s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)).read64
-            (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)) p.2 := by
-        intro p hp
-        simp only [List.mem_filter, Bool.or_eq_true, decide_eq_true_eq] at hp
-        obtain ⟨hp, hd⟩ := hp
-        obtain ⟨a1, a2, -⟩ := h1.slots p hp
-        refine keep p hp (fun i hi j hj => ?_)
-        obtain ⟨b1, b2, -⟩ := slot_byte C0 a1 a2
-        have hea' : (evalAddrMode s addr).1 = ea s addr := rfl
-        rw [hea']
-        refine ne_of_apart hi hj (by omega) (by omega) ?_
-        have : ((ea s addr).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hwe, hev, hspx]
-        omega
-      simp only
-      cases hv : readTy S rt with
-      | none => exact hkept
-      | some v =>
-        simp only
-        split
-        · rename_i h8
-          intro p hp
-          simp only [List.mem_cons] at hp
-          rcases hp with rfl | hp
-          · refine ⟨hc1, by omega, ?_⟩
-            have hsz : sz = .X64 := by revert h8; cases sz <;> decide
-            subst hsz
-            rw [← haddr]
-            show HasInt (setVal ι (f.freshAt S) (idxVal s addr)) ((s.mem.write64 (ea s addr) ((s.readReg64 rt).truncate 64)).read64 (ea s addr)) v
-            rw [read64_write64]
-            simpa using readTy_sound h0 hv
-          · exact hkept p hp
-        · exact hkept
+    obtain ⟨hlo, hhi, hwe, -⟩ := stackFor_sound C0 h1 hea hst
+    have hv : ∀ v, readTy S rt = some v →
+        HasInt (setVal ι (f.freshAt S) (idxVal s addr)) (s.readReg64 rt) v :=
+      fun v hv => readTy_sound h0 hv
+    rw [← wbTy_slots]; rw [wbTy_slots]
+    exact (h1.setMemSlots hmem (slots_store C0 (by decide) h1.slots hwe hlo hhi hv)
+      (slots_store C0 (by decide) h1.slots4 hwe hlo hhi hv) hown).wb hq hwb0
   · -- a capability: the stack is untouched
     rename_i hst
     rcases hcap with hcap | hcap
     · obtain ⟨-, -, hout⟩ := capForW_sound C0 h1 hn hea hcap
-      rw [show Fn.wbTy (S.addFacts ds) base wb = Fn.wbTy { S.addFacts ds with
-        slots := (S.addFacts ds).slots, slots4 := (S.addFacts ds).slots4 } base wb from rfl]
-      apply key
-      · intro p hp
-        refine keep p hp (fun i hi j hj e => ?_)
-        obtain ⟨a1, a2, -⟩ := h1.slots p hp
-        obtain ⟨-, -, b3⟩ := slot_byte C0 a1 a2
-        exact hout j hj (e ▸ b3 i hi)
-      · intro p hp
-        refine keep4 p hp (fun i hi j hj e => ?_)
-        obtain ⟨a1, a2, -⟩ := h1.slots4 p hp
-        obtain ⟨-, -, b3⟩ := slot4_byte C0 a1 a2
-        exact hout j hj (e ▸ b3 i hi)
+      exact (h1.setMemSlots hmem (slots_store_far C0.spBound h1.slots hout)
+        (slots_store_far C0.spBound h1.slots4 hout) hown).wb hq hwb0
     · exact absurd hcap hst
 
 end NoCompiler.A64

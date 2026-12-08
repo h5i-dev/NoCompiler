@@ -22,13 +22,13 @@ NoCompiler is a typed assembly framework for formally verifying memory safety an
 
 **Architecture Support** ([matrix](docs/reference/support-matrix.md))
 
-| Feature | RISC-V (RV64) | AArch64 | Thumb-2 (ARMv7E-M, experimental) |
+| Feature | RISC-V (RV64) | AArch64 | Thumb-2 (ARMv7E-M) |
 |---|:---:|:---:|:---:|
 | Typed assembly | ✅ | ✅ | ✅ |
 | Memory safety verification | ✅ | ✅ | ✅ |
 | Functional equivalence verification | ✅ | ✅ | ✅ (partial: finished runs) |
-| Compilation from C/C++ | ✅ | — | — |
-| Compilation from Rust | ✅ | — | — |
+| Compilation from C/C++ | ✅ | ✅ | ✅ |
+| Compilation from Rust | ✅ | ✅ | ✅ |
 
 Below is an example of a typed RV64 function (grammar: [docs/reference/syntax.md](docs/reference/syntax.md)):
 
@@ -129,10 +129,10 @@ nocompiler compile --manifest-path examples/rust-typed/fixtures/word_ops/Cargo.t
 # --kernel-only on any command: kernel checking, standard axioms only; docs/trust.md).
 nocompiler safe check examples/typed/sum.s
 nocompiler safe prove examples/typed/sum.s
-nocompiler safe link A.s B.s
+nocompiler safe check A.s B.s
 # A compiled function as checkable text, tied to the object's bytes (docs/reference/cli.md)
-nocompiler safe skeleton foo.o --function foo -o foo.s    # then add #: lines (safe annotate)
-nocompiler safe verify-text foo.s foo.o
+nocompiler typed skeleton foo.o --function foo -o foo.s    # then add #: lines (typed annotate)
+nocompiler typed verify-text foo.s foo.o
 
 ########## Functional Equivalence Verification ##########
 # Request a Lean equivalence proof for two functions.
