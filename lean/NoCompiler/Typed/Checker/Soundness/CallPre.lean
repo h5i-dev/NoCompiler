@@ -90,8 +90,7 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
       obtain ⟨hlen8, hany⟩ := hfl'
       obtain ⟨fh, hfh, hadr⟩ := List.any_eq_true.1 hany
       simp only [Bool.and_eq_true, beq_iff_eq] at hadr
-      obtain ⟨⟨⟨⟨hby, hh4⟩, hl4⟩, hadr⟩, hty⟩ := hadr
-      simp only [Bool.not_eq_true'] at hh4 hl4
+      obtain ⟨⟨⟨hby, h4⟩, hadr⟩, hty⟩ := hadr
       have hv := hI.valid _ hm
       have hg := STy.ent_sound (Fn.lendFrom_spec hlf).2.1 hh
       unfold Cap.valid at hv
@@ -106,21 +105,27 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
       have haddr : xb.base.eval (IExpr.upd ι θ) + fl.off = hb.base.eval ι + fh.off := by omega
       unfold Cap.Field.holds at hfhh ⊢
       unfold Field.width at e2
-      simp only [hh4, hl4, Bool.false_eq_true, if_false] at hfhh e2 ⊢
-      cases hfb : fl.byte
-      · simp only [hfb, Bool.false_eq_true, if_false] at hby hty e2 ⊢
-        simp only [hby, Bool.false_eq_true, if_false] at hfhh
+      rw [hby, h4] at hfhh
+      cases hfb : fl.byte <;> cases hf4 : fl.w4 <;>
+        simp only [hfb, hf4, Bool.false_or, Bool.or_false, Bool.or_true, Bool.false_eq_true,
+          ↓reduceIte] at hty e2 hfhh ⊢
+      · -- a word: equal modulo 2^64
         obtain ⟨-, hal, hread⟩ := hfhh
         refine ⟨by omega, by rw [haddr]; exact hal, ?_⟩
         rw [haddr]
         have h3 := hread.congr (STy.entEqMod_sound hty hh)
         unfold HasInt at h3 ⊢
         rwa [IExpr.eval_subst] at h3
-      · simp only [hfb, ite_true] at hby hty e2 ⊢
-        simp only [hby, ite_true] at hfhh
-        obtain ⟨-, hread⟩ := hfhh
+      all_goals
         have h3 := STy.ent_sound hty hh
         simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_subst] at h3
+      · -- an `i32`: the same aligned word at the same address, the same integer
+        obtain ⟨-, hal, hlo, hhi, hread⟩ := hfhh
+        refine ⟨by omega, by rw [haddr]; exact hal, by rw [← h3]; exact hlo,
+          by rw [← h3]; exact hhi, ?_⟩
+        rw [haddr, hread, h3]
+      all_goals
+        obtain ⟨-, hread⟩ := hfhh
         refine ⟨by omega, ?_⟩
         rw [haddr, hread, h3]
     refine ⟨hl, fun x hx => hfp x ((clause_fp hok hls hi hl hk x).1 hx), hm, ?_, ?_⟩

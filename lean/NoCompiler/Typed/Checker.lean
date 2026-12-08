@@ -469,10 +469,11 @@ def fieldsLent (S : STy) (θ : Subst) (b : BytesCap) (c : HCap) : Bool :=
     S.ent (.le (.lit ((fl.off : Int) + fl.width)) b.len) &&
     match c.cap.kind with
     | .bytes h => h.fields.any fun fh =>
-        fh.byte == fl.byte && !fh.w4 && !fl.w4 &&
+        fh.byte == fl.byte && fh.w4 == fl.w4 &&
         S.ent (.eq (h.base.add (.lit (fh.off : Int))) (b.base.add (.lit (fl.off : Int)))) &&
-        -- a byte field is an exact integer
-        (if fl.byte then S.ent (.eq fh.ty (fl.ty.subst θ)) else S.entEqMod fh.ty (fl.ty.subst θ))
+        -- a byte or `i32` field is an exact integer
+        (if fl.byte || fl.w4 then S.ent (.eq fh.ty (fl.ty.subst θ))
+         else S.entEqMod fh.ty (fl.ty.subst θ))
     | .token _ => false
 
 /-- The held token a token clause is lent from: one of the same name, without a guard. -/

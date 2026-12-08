@@ -3478,7 +3478,9 @@ impl<'a> FnCheck<'a> {
             .map(|v| (sg.src_names[v].clone(), *v))
             .collect();
         let hints = self.f.instrs[ix].hints.clone();
-        self.solve_vars(&mut th, &sg.params, &eqs, &[], &hint_scope, &st)?;
+        // the hints fill only what the registers leave unknown; applied here too so that a
+        // hinted base can give a clause's length below
+        self.solve_vars(&mut th, &sg.params, &eqs, &hints, &hint_scope, &st)?;
         // from byte fields: a clause whose base is known and whose byte field is a
         // bare unknown variable takes the value of a held byte field at the same address
         for c in &sg.borrow {
@@ -3725,12 +3727,6 @@ impl<'a> FnCheck<'a> {
                     u8s,
                     i32s,
                 } => {
-                    if !i32s.is_empty() {
-                        return self.err(
-                            Rule::CallCap,
-                            format!("{what}: 'i32' fields in a callee's clause are not supported"),
-                        );
-                    }
                     let Some(b) = base.subst_all(th) else {
                         return Err(ovf(self.line).into());
                     };
@@ -3769,7 +3765,7 @@ impl<'a> FnCheck<'a> {
                             heap: hh,
                             fields: hf,
                             u8s: hu8,
-                            ..
+                            i32s: hi32,
                         } = &c.kind
                         else {
                             continue;
@@ -3845,6 +3841,24 @@ impl<'a> FnCheck<'a> {
                                 }
                             }
                         }
+                        // and 4-byte (`i32`) fields
+                        if ok && !i32s.is_empty() {
+                            let Some(d) = d.as_const() else {
+                                continue;
+                            };
+                            for (k, e) in i32s {
+                                let Some(have) = hi32.get(&(d + k)).cloned() else {
+                                    ok = false;
+                                    break;
+                                };
+                                if let Some(v) = e.as_var()
+                                    && sg.params.contains(&v)
+                                    && !th.contains_key(&v)
+                                {
+                                    th.insert(v, have.clone());
+                                }
+                            }
+                        }
                         if !ok {
                             continue;
                         }
@@ -3899,12 +3913,6 @@ impl<'a> FnCheck<'a> {
         else {
             return Ok(());
         };
-        if !i32s.is_empty() {
-            return self.err(
-                Rule::CallCap,
-                format!("{what}: 'i32' fields in a callee's clause are not supported"),
-            );
-        }
         let line_ = self.line;
         let ovf_ = move || ovf(line_);
         let n = len.subst_all(th).ok_or_else(ovf_)?;
@@ -3922,6 +3930,7 @@ impl<'a> FnCheck<'a> {
         let mut offs: BTreeSet<(i128, i128)> = fields.keys().map(|&k| (k, 8)).collect();
         offs.extend(clause.exit_fields().keys().map(|&k| (k, 8)));
         offs.extend(u8s.keys().map(|&k| (k, 1)));
+        offs.extend(i32s.keys().map(|&k| (k, 4)));
         for (k, w) in offs {
             let g = Formula::le(&Lin::konst(k + w), &n).ok_or_else(ovf_)?;
             if !self.prove(st, &g, "field inside the lent range") {
@@ -3934,7 +3943,7 @@ impl<'a> FnCheck<'a> {
                 );
             }
         }
-        if fields.is_empty() && u8s.is_empty() {
+        if fields.is_empty() && u8s.is_empty() && i32s.is_empty() {
             return Ok(());
         }
         let b = base.subst_all(th).ok_or_else(ovf_)?;
@@ -3943,6 +3952,7 @@ impl<'a> FnCheck<'a> {
             base: hb,
             fields: hf,
             u8s: hu8,
+            i32s: hi32,
             ..
         } = &c.kind
         else {
@@ -3963,6 +3973,26 @@ impl<'a> FnCheck<'a> {
                     Rule::CallCap,
                     format!(
                         "{what}: u8 field {k} is {} but the signature needs {}",
+                        self.show(&have),
+                        self.show(&want)
+                    ),
+                );
+            }
+        }
+        // An `i32` field is an exact integer in [-2^31, 2^31): the values are equal.
+        for (k, e) in i32s {
+            let want = e.subst_all(th).ok_or_else(ovf_)?;
+            let Some(have) = hi32.get(&(d + k)).cloned() else {
+                return self.err(
+                    Rule::CallCap,
+                    format!("{what}: no i32 field at {k} of the lent capability"),
+                );
+            };
+            if !self.prove_eq(st, &have, &want, "i32 field of a lent capability") {
+                return self.err(
+                    Rule::CallCap,
+                    format!(
+                        "{what}: i32 field {k} is {} but the signature needs {}",
                         self.show(&have),
                         self.show(&want)
                     ),
