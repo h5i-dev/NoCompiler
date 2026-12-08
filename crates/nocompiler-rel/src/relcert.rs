@@ -1257,6 +1257,8 @@ struct Decl {
     k0: T,
     cnt: T,
     term: T,
+    /// a trailing `w32`: the loop's update is `addw`
+    w32: bool,
 }
 
 /// The counter variable of declared summaries (Lean `SumDecl.cv`): above the jumps' fresh
@@ -1910,7 +1912,7 @@ pub fn text_to_cert_all(
                         }
                     }
                     "declare" => {
-                        let usage = "declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term>";
+                        let usage = "declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term> [w32]";
                         let s = side(w.get(1))?;
                         let idx: u64 = w
                             .get(2)
@@ -1921,6 +1923,10 @@ pub fn text_to_cert_all(
                             return Err(usage.into());
                         }
                         let body = rest[1..].trim_start();
+                        let (body, w32) = match body.strip_suffix(" w32") {
+                            Some(b) => (b, true),
+                            None => (body, false),
+                        };
                         let parts = |a: &str, b: &str| -> Result<String, String> {
                             let x = body.split_once(a).ok_or(usage)?.1;
                             Ok(match b {
@@ -1938,6 +1944,7 @@ pub fn text_to_cert_all(
                             k0: expr(&parts(" at ", " count ")?, &names)?,
                             cnt: expr(&parts(" count ", " term ")?, &names)?,
                             term: expr(&parts(" term ", "")?, &nm)?,
+                            w32,
                         });
                     }
                     "buf" => {
@@ -2347,12 +2354,13 @@ pub fn text_to_cert_all(
                     .iter()
                     .map(|d| {
                         format!(
-                            "{{ idx := {}, A0 := ({} : Tm), k0 := ({} : Tm), cnt := ({} : Tm), cv := {DECL_CV}, term := ({} : Tm) }}",
+                            "{{ idx := {}, A0 := ({} : Tm), k0 := ({} : Tm), cnt := ({} : Tm), cv := {DECL_CV}, term := ({} : Tm){} }}",
                             d.idx,
                             lean(&d.a0),
                             lean(&d.k0),
                             lean(&d.cnt),
-                            lean(&d.term)
+                            lean(&d.term),
+                            if d.w32 { ", w32 := true" } else { "" }
                         )
                     })
                     .collect();
