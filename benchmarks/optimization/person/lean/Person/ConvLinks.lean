@@ -229,36 +229,121 @@ theorem addr_flt (FL D oc : Word) (hoc : oc.toNat < 256) :
     ConvAddr.mulw_ofNat _ _ (by omega), Nat.one_mul, BitVec.one_mul]
 
 /-- **Equal cells**: the original's cell `(y·W + x, oc)` (batch 0) and the candidate's
-    `(p, 2j + c)` at the same address have the same pixel and channel. -/
-theorem cell_match (O b H y W x OD oc p j c : Word) (hb : b = 0) (hy : y.toNat < H.toNat)
+    `(p, k)` at the same address have the same pixel and channel. -/
+theorem cell_match (O b H y W x OD oc p k : Word) (hb : b = 0) (hy : y.toNat < H.toNat)
     (hx : x.toNat < W.toNat) (hoc : oc.toNat < OD.toNat) (hp : p.toNat < H.toNat * W.toNat)
-    (hj : 2 * j.toNat + c.toNat < OD.toNat) (hH : H.toNat ≤ 128) (hW : W.toNat ≤ 128)
-    (hOD : OD.toNat ≤ 256)
-    (h : O + ((b * H + y) * W + x) * OD + oc = O + p * OD + 2#64 * j + c) :
-    oc = 2#64 * j + c ∧ y.toNat * W.toNat + x.toNat = p.toNat := by
+    (hk : k.toNat < OD.toNat) (hH : H.toNat ≤ 128) (hW : W.toNat ≤ 128) (hOD : OD.toNat ≤ 256)
+    (h : O + ((b * H + y) * W + x) * OD + oc = O + p * OD + k) :
+    oc = k ∧ y.toNat * W.toNat + x.toNat = p.toNat := by
   subst hb
   have e := congrArg (· - O) h
-  rw [BitVec.add_assoc O, BitVec.add_assoc O, BitVec.add_assoc O, BitVec.add_comm O,
-    BitVec.add_sub_cancel, BitVec.add_comm O, BitVec.add_sub_cancel] at e
-  rw [w_ofNat y, w_ofNat W, w_ofNat x, w_ofNat OD, w_ofNat oc, w_ofNat p, w_ofNat j, w_ofNat c,
-    show (2#64 : Word) = BitVec.ofNat 64 2 from rfl, zmul, zadd,
+  rw [BitVec.add_assoc O, BitVec.add_assoc O, BitVec.add_comm O, BitVec.add_sub_cancel,
+    BitVec.add_comm O, BitVec.add_sub_cancel] at e
+  rw [w_ofNat y, w_ofNat W, w_ofNat x, w_ofNat OD, w_ofNat oc, w_ofNat p, w_ofNat k, zmul, zadd,
     ← BitVec.ofNat_mul, ← BitVec.ofNat_add, ← BitVec.ofNat_mul, ← BitVec.ofNat_add,
-    ← BitVec.ofNat_mul, ← BitVec.ofNat_mul, ← BitVec.ofNat_add, ← BitVec.ofNat_add] at e
+    ← BitVec.ofNat_mul, ← BitVec.ofNat_add] at e
   have hq : y.toNat * W.toNat + x.toNat < H.toNat * W.toNat := by
     have := Nat.mul_le_mul_right W.toNat (show y.toNat + 1 ≤ H.toNat by omega)
     rw [Nat.add_mul, Nat.one_mul] at this; omega
   have hHW : H.toNat * W.toNat ≤ 128 * 128 := Nat.mul_le_mul hH hW
   have b1 : (y.toNat * W.toNat + x.toNat) * OD.toNat + oc.toNat < 2 ^ 64 := by
     have := Nat.mul_le_mul (show y.toNat * W.toNat + x.toNat ≤ 16384 by omega) hOD; omega
-  have b2 : p.toNat * OD.toNat + (2 * j.toNat + c.toNat) < 2 ^ 64 := by
+  have b2 : p.toNat * OD.toNat + k.toNat < 2 ^ 64 := by
     have := Nat.mul_le_mul (show p.toNat ≤ 16384 by omega) hOD; omega
   have e' := congrArg BitVec.toNat e
   simp only [BitVec.toNat_ofNat] at e'
-  rw [Nat.mod_eq_of_lt b1, Nat.mod_eq_of_lt (by rw [← Nat.add_assoc] at b2; exact b2)] at e'
-  rw [Nat.add_assoc] at e'
-  obtain ⟨h1, h2⟩ := cell_inj hoc hj e'
-  refine ⟨?_, h1⟩
-  rw [w_ofNat oc, w_ofNat j, w_ofNat c, h2, show (2#64 : Word) = BitVec.ofNat 64 2 from rfl,
-    ← BitVec.ofNat_mul, ← BitVec.ofNat_add]
+  rw [Nat.mod_eq_of_lt b1, Nat.mod_eq_of_lt b2] at e'
+  obtain ⟨h1, h2⟩ := cell_inj hoc hk e'
+  exact ⟨BitVec.eq_of_toNat_eq h2, h1⟩
+
+theorem ofNat_mul_toNat (a b : Word) : BitVec.ofNat 64 (a.toNat * b.toNat) = a * b := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_mul]
+
+theorem ult_t {a b : Word} (h : BitVec.ult a b = true) : a.toNat < b.toNat := by
+  simpa [BitVec.ult] using h
+
+theorem ult_f {a b : Word} (h : BitVec.ult a b = false) : b.toNat ≤ a.toNat := by
+  simpa [BitVec.ult] using h
+
+theorem toNat_mul_lt (a b : Word) (h : a.toNat * b.toNat < 2 ^ 64) : (a * b).toNat = a.toNat * b.toNat := by
+  rw [BitVec.toNat_mul, Nat.mod_eq_of_lt h]
+
+theorem toNat_add_lt (a b : Word) (h : a.toNat + b.toNat < 2 ^ 64) : (a + b).toNat = a.toNat + b.toNat := by
+  rw [BitVec.toNat_add, Nat.mod_eq_of_lt h]
+
+/-! ## R's chunk: the eight addresses of the unrolled body are `pd8`'s -/
+
+theorem aw (s : Word) (k c d : Nat) (h : d = 136 + c) :
+    s + BitVec.ofNat 64 d + 64#64 * BitVec.ofNat 64 k = s + 136#64 + BitVec.ofNat 64 (64 * k + c) := by
+  subst h; apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add, BitVec.toNat_mul]; omega
+
+theorem aw0 (s : Word) (k : Nat) :
+    s + 136#64 + 64#64 * BitVec.ofNat 64 k = s + 136#64 + BitVec.ofNat 64 (64 * k) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add, BitVec.toNat_mul]
+
+theorem ax (x : Word) (k q : Nat) :
+    x + 8#64 * BitVec.ofNat 64 k + BitVec.ofNat 64 q = x + BitVec.ofNat 64 (8 * k + q) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add, BitVec.toNat_mul]; omega
+
+theorem ax0 (x : Word) (k : Nat) : x + 8#64 * BitVec.ofNat 64 k = x + BitVec.ofNat 64 (8 * k) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_add, BitVec.toNat_mul]
+
+theorem add_sub_left (P A : Word) : P + A - P = A := by
+  rw [BitVec.add_comm, BitVec.add_sub_cancel]
+
+/-- **R's declared term at chunk `k`** (as the explored body forms it) is eight more terms of
+    `pd` (`ConvPairDot.pd8`). -/
+theorem chunk_eq (M : Word → Byte) (s x : Word) (k : Nat) :
+    loadVal .ld M (s + 136#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k) + 128#64) +
+          loadVal .ld M (s + 144#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 1#64) + 128#64) +
+          loadVal .ld M (s + 152#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 2#64) + 128#64) +
+          loadVal .ld M (s + 160#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 3#64) + 128#64) +
+          loadVal .ld M (s + 168#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 4#64) + 128#64) +
+          loadVal .ld M (s + 176#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 5#64) + 128#64) +
+          loadVal .ld M (s + 184#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 6#64) + 128#64) +
+          loadVal .ld M (s + 192#64 + 64#64 * BitVec.ofNat 64 k) *
+            (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 7#64) + 128#64) =
+      ConvPairDot.pd M x (s + 136#64) (8 * (k + 1)) - ConvPairDot.pd M x (s + 136#64) (8 * k) := by
+  rw [ConvPairDot.pd8, aw0, aw s k 8 144 rfl, aw s k 16 152 rfl, aw s k 24 160 rfl,
+    aw s k 32 168 rfl, aw s k 40 176 rfl, aw s k 48 184 rfl, aw s k 56 192 rfl, ax x k 1, ax x k 2,
+    ax x k 3, ax x k 4, ax x k 5, ax x k 6, ax x k 7, ax0]
+  simp only [BitVec.add_assoc]
+  rw [add_sub_left]
+
+/-! ## Memory agreement below `out` -/
+
+/-- An address below `out` (with `out + len ≤ sp < 2^60`) is outside out ∪ zone. -/
+theorem outside (y O sp len : Word) (hy : y.toNat < O.toNat) (hO : O.toNat + len.toNat ≤ sp.toNat)
+    (hsp : sp.toNat < 2 ^ 60) :
+    ¬ (y - O).toNat < len.toNat ∧ ¬ (y - (sp - 0#64)).toNat < 0 + 2384 := by
+  have h0 : sp - 0#64 = sp := by simp
+  rw [h0, BitVec.toNat_sub, BitVec.toNat_sub]
+  constructor <;> omega
+
+theorem lw_congr (MA MB : Word → Byte) (a : Word)
+    (h : ∀ t, t < 4 → MB (a + BitVec.ofNat 64 t) = MA (a + BitVec.ofNat 64 t)) :
+    loadVal .lw MB a = loadVal .lw MA a := by
+  have h0 := h 0 (by omega)
+  have h1 := h 1 (by omega)
+  have h2 := h 2 (by omega)
+  have h3 := h 3 (by omega)
+  have e0 : a + BitVec.ofNat 64 0 = a := by simp
+  have e2 : a + 1 + 1 = a + BitVec.ofNat 64 2 := by bv_omega
+  have e3 : a + 1 + 1 + 1 = a + BitVec.ofNat 64 3 := by bv_omega
+  have h1' : MB (a + 1) = MA (a + 1) := h1
+  rw [e0] at h0
+  simp only [loadVal, readLE]
+  rw [e3, e2, h0, h1', h2, h3]
+
+theorem addw_congr (a X : Word) : evalRW .addw a X = evalRW .addw a (evalRW .addw X 0#64) := by
+  simp only [evalRW, NoCompiler.w32]
+  bv_decide
 
 end Person.ConvLinks
