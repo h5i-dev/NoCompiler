@@ -55,9 +55,9 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L lwu(M1, FS + 8) == 1
   fact L lwu(M1, FS + 12) == 1
   fact L lw(M1, FS + 16) == D
-  fact L lw(M1, OS + 8) == H
-  fact L lw(M1, OS + 12) == W
-  fact L lw(M1, OS + 16) == OD
+  fact L lw(M1, ld(M1, sp + 2392) + 8) == H
+  fact L lw(M1, ld(M1, sp + 2392) + 12) == W
+  fact L lw(M1, ld(M1, sp + 2392) + 16) == OD
   fact L 0 <s H
   fact L 0 <s W
   fact L 0 <s D
@@ -78,13 +78,13 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   # what the prologue computes from them, in the code's own form (dec does not carry a decided
   # comparison through b2w/or or a sign extension): batches = min(in, out) at 0x8d44c, the output
   # dims' slti/or test at 0x8d488, the filter dims' sext/lw tests at 0x8d4fc/0x8d508/0x8d510
-  fact L lw(M1, OS + 4) == 1
-  fact L b2w(lw(M1, OS + 8) <s 1) | b2w(lw(M1, OS + 12) <s 1) | b2w(lw(M1, OS + 16) <s 1) == 0
+  fact L lw(M1, ld(M1, sp + 2392) + 4) == 1
+  fact L b2w(lw(M1, ld(M1, sp + 2392) + 8) <s 1) | b2w(lw(M1, ld(M1, sp + 2392) + 12) <s 1) | b2w(ite(lw(M1, ld(M1, sp + 2392) + 16) <s lw(M1, FS + 4), lw(M1, ld(M1, sp + 2392) + 16), lw(M1, FS + 4)) <s 1) == 0
   fact L 0 <s addw(lwu(M1, FS + 8), 0)
   fact L 0 <s addw(lwu(M1, FS + 12), 0)
   fact L 0 <s lw(M1, FS + 16)
-  fact L divw(lw(M1, OS + 16), divw(lw(M1, IS + 16), lw(M1, FS + 16))) == OD
-  fact L 0 <u lw(M1, OS + 8) * lw(M1, OS + 12) * lw(M1, OS + 16)
+  fact L divw(lw(M1, ld(M1, sp + 2392) + 16), divw(lw(M1, IS + 16), lw(M1, FS + 16))) == OD
+  fact L 0 <u lw(M1, ld(M1, sp + 2392) + 8) * lw(M1, ld(M1, sp + 2392) + 12) * lw(M1, ld(M1, sp + 2392) + 16)
   # layout (Hyp): the structures lie above the entry sp and its 24 bytes of stack arguments, without wrapping
   fact L sp + 2408 <=u PR
   fact L PR <=u PR + 48
@@ -92,6 +92,22 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L IS <=u IS + 24
   fact L sp + 2408 <=u FS
   fact L FS <=u FS + 24
-  fact L sp + 2408 <=u OS
-  fact L OS <=u OS + 24
+  fact L sp + 2408 <=u ld(M1, sp + 2392)
+  fact L ld(M1, sp + 2392) <=u ld(M1, sp + 2392) + 24
   fact L sp <=u sp + 2408
+  # the head facts (reorder.cert), as entry facts: the same Hyp facts as R's head
+  fact L 1 <=u H
+  fact L H <=u 128
+  fact L 1 <=u W
+  fact L W <=u 128
+  fact L 2 <=u OD
+  fact L OD <=u 256
+  fact L 8 <=u D
+  fact L D <=u 256
+  fact L O + H * W * OD <=u sp
+  fact L sp <u 0x1000000000000000
+  fact L IN + H * W * D <=u O
+  fact L FL + OD * D <=u O
+  fact L MU + 4 * OD <=u O
+  fact L SH + 4 * OD <=u O
+  fact L BI + 4 * OD <=u O
