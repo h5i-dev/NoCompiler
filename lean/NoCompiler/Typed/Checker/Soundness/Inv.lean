@@ -377,14 +377,15 @@ theorem splitOn_sound {ι : Val} {S : STy} {ψ h0 : Constr} (hm : h0 ∈ S.facts
     simpa only [Constr.holds, Constr.eval_fold, Constr.eval_subst, hθ] using hψ
   · cases hc
 
-theorem entQ_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entQ ψ = true)
+theorem entQ_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entQ ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entQ at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
   · have := Constr.conjuncts_holds (ι := ι) (p := ψ.fold) fun c hc =>
       entQ'_sound (List.all_eq_true.1 h c hc) hh'
     simpa only [Constr.holds, Constr.eval_fold] using this
-  · unfold splitQ at h
+  · have h := (Bool.and_eq_true _ _ ▸ h).2
+    unfold splitQ at h
     split at h
     · exact entCase_sound h hh'
     · split at h
@@ -474,7 +475,7 @@ theorem coversS_sound {ι : Val} : ∀ (n : Nat) {p ψ : Constr}, coversS n p ψ
           rw [this] at hp; exact absurd hp (by decide)
       · exact absurd h (by decide)
 
-theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent0 ψ = true)
+theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.ent0 ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold ent0 at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
@@ -491,7 +492,7 @@ theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent0 ψ = true)
       cases hf
   · exact entQ_sound h hh'
 
-theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entFull ψ = true)
+theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entFull ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entFull at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
@@ -502,7 +503,7 @@ theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entFull ψ = tru
     · exact Constr.conjuncts_holds fun c hc => ent0_sound (List.all_eq_true.1 h c hc) hh'
     · simp at h
 
-theorem entC_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entC ψ = true)
+theorem entC_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entC ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entC at h
   split at h

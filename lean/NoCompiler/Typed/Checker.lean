@@ -103,15 +103,28 @@ def constOff (a base : IExpr) : Option Nat :=
   | ⟨c, []⟩ => if 0 ≤ c then some c.toNat else none
   | _ => none
 
+/-- The capabilities in search order: first those whose base shares a variable with the
+    address `a` (a failed `inCap` is the expensive case of `ent`), then the rest. -/
+def prefCaps (cs : List HCap) (a : IExpr) : List HCap :=
+  let p (c : HCap) : Bool := match c.cap.kind with
+    | .bytes b => b.base.vars.any a.vars.contains
+    | .token _ => false
+  cs.filter p ++ cs.filter (fun c => !p c)
+
+theorem mem_prefCaps {cs : List HCap} {a : IExpr} {c : HCap} (h : c ∈ prefCaps cs a) :
+    c ∈ cs := by
+  unfold prefCaps at h
+  rcases List.mem_append.1 h with h | h <;> exact (List.mem_filter.1 h).1
+
 /-- The capability an access of `w` bytes at address `a0` lies in: first as `a0`; failing
     that, as its unsigned representative `u(a0)`, whose facts are added to the type. -/
 def addrE (S : STy) (a0 : IExpr) (w : Nat) (needRw : Bool) : Option (STy × IExpr × HCap) :=
-  match S.caps.find? (fun c => inCap S a0 w c needRw) with
+  match (prefCaps S.caps a0).find? (fun c => inCap S a0 w c needRw) with
   | some c => some (S, a0, c)
   | none =>
     let (u, fs) := urep S (f.freshAt S) a0
     let S1 := S.addFacts fs
-    (S1.caps.find? (fun c => inCap S1 u w c needRw)).map fun c => (S1, u, c)
+    ((prefCaps S1.caps u).find? (fun c => inCap S1 u w c needRw)).map fun c => (S1, u, c)
 
 /-- The address of an access `off(rs)` of `w` bytes and the capability it lies in. -/
 def addr (S : STy) (rs : Reg) (off : BitVec 12) (w : Nat) (needRw : Bool) :

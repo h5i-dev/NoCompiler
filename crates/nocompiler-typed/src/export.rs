@@ -209,12 +209,17 @@ fn pin_state(st: &State, m: &BTreeMap<crate::lin::Var, Lin>) -> State {
             len,
             fields,
             u8s,
+            i32s,
             ..
         } = &mut c.kind
         {
             *base = l(base);
             *len = l(len);
-            for v in fields.values_mut().chain(u8s.values_mut()) {
+            for v in fields
+                .values_mut()
+                .chain(u8s.values_mut())
+                .chain(i32s.values_mut())
+            {
                 *v = l(v);
             }
         }
@@ -300,12 +305,17 @@ pub fn used_syms(
                 len,
                 fields,
                 u8s,
+                i32s,
                 ..
             } = &c.kind
             {
                 lin_vars(base);
                 lin_vars(len);
-                fields.values().chain(u8s.values()).for_each(&mut lin_vars);
+                fields
+                    .values()
+                    .chain(u8s.values())
+                    .chain(i32s.values())
+                    .for_each(&mut lin_vars);
             }
         }
         let mut fv = BTreeSet::new();

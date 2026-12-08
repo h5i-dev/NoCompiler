@@ -94,19 +94,21 @@ theorem Fn.addrE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S1 : 
       HasInt ι1 A a ∧ c ∈ S1.caps ∧ Fn.inCap S1 a w c needRw = true ∧
       S1.caps = S.caps ∧ S1.regs = S.regs := by
   unfold Fn.addrE at h
-  cases hc : S.caps.find? (fun c => Fn.inCap S a0 w c needRw) with
+  cases hc : (Fn.prefCaps S.caps a0).find? (fun c => Fn.inCap S a0 w c needRw) with
   | some c' =>
     simp only [hc, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     have h2 := List.find?_some hc
-    exact ⟨ι, fun _ _ => rfl, hI, hA, List.mem_of_find?_eq_some hc, h2, rfl, rfl⟩
+    exact ⟨ι, fun _ _ => rfl, hI, hA, Fn.mem_prefCaps (List.mem_of_find?_eq_some hc), h2, rfl,
+      rfl⟩
   | none =>
     simp only [hc] at h
     obtain ⟨g1, g2, g3⟩ := setFrom_fresh hprot S ι [(A.toNat : Int)]
     have hx := setFrom_at (ι := ι) (x := f.freshAt S) (vs := [(A.toNat : Int)]) 0 (by simp)
     simp only [Nat.add_zero, List.getElem?_cons_zero, Option.getD_some] at hx
     have hu := urep_sound (x := f.freshAt S) hI.hyps hA (fun y hy => g1 y (by omega)) hx
-    cases hc1 : (S.addFacts (Fn.urep S (f.freshAt S) a0).2).caps.find?
+    cases hc1 : (Fn.prefCaps (S.addFacts (Fn.urep S (f.freshAt S) a0).2).caps
+        (Fn.urep S (f.freshAt S) a0).1).find?
         (fun c => Fn.inCap (S.addFacts (Fn.urep S (f.freshAt S) a0).2)
           (Fn.urep S (f.freshAt S) a0).1 w c needRw) with
     | none => simp [hc1] at h
@@ -114,7 +116,8 @@ theorem Fn.addrE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S1 : 
       simp only [hc1, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       have h2 := List.find?_some hc1
-      refine ⟨_, g3, (hI.congr g1 g2).addFacts hu.2, ?_, List.mem_of_find?_eq_some hc1,
+      refine ⟨_, g3, (hI.congr g1 g2).addFacts hu.2, ?_,
+        Fn.mem_prefCaps (List.mem_of_find?_eq_some hc1),
         h2, rfl, rfl⟩
       exact hasInt_toNat' hu.1
 
