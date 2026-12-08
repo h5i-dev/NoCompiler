@@ -267,10 +267,13 @@ theorem Block.entry_sound (hI : Sym M I) (hdec : DecSound dec) {B : Block} {σL 
     {P : Path} (h : B.entryOk I dec σL σR P = true) {ρ : Env} {uL uR : M.S}
     (hL : Rep M I.ra ρ σL uL) (hR : Rep M I.ra ρ σR uR) (hP : P.Holds ρ)
     (hret : M.retOk (ρ.w I.ra)) (huf : ρ.u = M.uf) :
-    ∃ w0 : Nat → Word, w0 I.ra = ρ.w I.ra ∧
-      B.R.left.Start M I w0 uL (B.preL.map B.R.left.asPre) ∧
-      B.R.right.Start M I w0 uR (B.preR.map B.R.right.asPre) ∧
-      ∀ x, ¬ B.R.left.Z I w0 x → M.mem uL x = M.mem uR x := by
+    ∃ ρ4 : Env, (∀ i, i < 32 → ρ4.w i = ρ.w i) ∧ ρ4.u = ρ.u ∧
+      (∀ j, j ≠ (B.entryC I.ra).mem → ρ4.m j = ρ.m j) ∧
+      B.R.left.Start M I (blockW I.ra B.bind ρ4) uL (B.preL.map B.R.left.asPre) ∧
+      B.R.right.Start M I (blockW I.ra B.bind ρ4) uR (B.preR.map B.R.right.asPre) ∧
+      (∀ x, ¬ B.R.left.Z I (blockW I.ra B.bind ρ4) x → M.mem uL x = M.mem uR x) ∧
+      M.mem uL = (B.entryC I.ra).memL.M ρ4 ∧ M.mem uR = (B.entryC I.ra).memR.M ρ4 ∧
+      ∀ f ∈ (B.entryC I.ra).facts, f.B ρ4 = true := by
   unfold Block.entryOk at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hokL, hokR⟩, hmem⟩, hwfE⟩, hpL⟩, hpR⟩, -⟩, -⟩, -⟩, -⟩, -⟩, hcc⟩ := h
@@ -300,8 +303,21 @@ theorem Block.entry_sound (hI : Sym M I) (hdec : DecSound dec) {B : Block} {σL 
     (hCR ▸ hpcR) hxR hxiR (hCR ▸ hrR) (hCR ▸ hmR')
     (fun f hf => hfs f (List.mem_append_left _ (List.mem_append_right _ (hCR ▸ hf)))) (by rw [hraL]; exact hret) huf4
     (blockW I.ra B.bind ρ4) (hwL _ _)
-  refine ⟨blockW I.ra B.bind ρ4, by rw [blockW, if_pos (rfl : I.ra = I.ra), hra4], sL, sR, fun x hx => ?_⟩
-  rw [oL x hx, oR x hx, hCL, hCR, hmem]
+  have hwf' := hwfE
+  simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf'
+  rw [← hCL, ← hCR] at hmL hmR hfs
+  refine ⟨ρ4, fun i hi => ?_, by rw [← hρ4]; rfl, fun j hj => ?_, sL, sR, fun x hx => ?_,
+    hmL, hmR, hfs⟩
+  · have hn : i ∉ (entryCut I.ra B.bind B.off CL CR (B.keepFacts I.ra CL CR)).vars := fun hm => by
+      have := hwf'.1.1.1.1.1.1.1 i hm; omega
+    rw [← hρ4]; simp [Env.cutUsing, pin_none hn]
+  · rw [← hρ4]
+    have hj' : j ≠ (entryCut I.ra B.bind B.off CL CR (B.keepFacts I.ra CL CR)).mem := by
+      rw [← hCL, ← hCR]; exact hj
+    simp only [Env.cutUsing, Cut.memories]
+    simp [entryCut] at hj' ⊢
+    simp [hj']
+  · rw [oL x hx, oR x hx, hCL, hCR, hmem]
 
 end
 
