@@ -22,14 +22,19 @@ struct Shape {
 int32_t _ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii(int32_t x, int32_t m, int32_t s);
 int64_t nc_pair_dot(const int8_t* src, const int64_t* packed, int n);
 
-static int disjoint(uintptr_t out, size_t out_len, const void* p, size_t len) {
+// 1 when [p, p + len) misses [out, out + out_len), as a 0/1 value (no branch).
+static uint64_t disjoint(uintptr_t out, uint64_t out_len, const void* p, uint64_t len) {
   uintptr_t a = (uintptr_t)p;
-  return a < out ? out - a >= len : a - out >= out_len;
+  return ((uint64_t)(a < out) & (uint64_t)(out - a >= len)) |
+         ((uint64_t)(a >= out) & (uint64_t)(a - out >= out_len));
 }
 
 // 1 when the original's loop nest computes exactly what nc_conv_body computes. Loads only.
 // The original's values: batches = min(in0, out0), output_depth = min(f0, out3) (MatchingDim),
 // and it stores output cell (y, x, oc) at ((y * out2) + x) * out3 + oc.
+// Nearly branchless (one path to the checker): after the alignment check every condition is a
+// 0/1 value and they are combined with & and | (no short-circuit), sizes in 64-bit unsigned
+// arithmetic (no overflow whatever the dimensions; they only matter when the result is 1).
 int nc_conv_guard(const struct Params* p, const int32_t* mult, const int32_t* shift,
                   const struct Shape* is, const int8_t* in, const struct Shape* fs,
                   const int8_t* f, const struct Shape* bs, const int32_t* bias,
@@ -43,17 +48,26 @@ int nc_conv_guard(const struct Params* p, const int32_t* mult, const int32_t* sh
   __asm__ volatile("" ::: "memory");
   int32_t depth = is->dims[3], out_depth = fs->dims[0];
   int32_t h = is->dims[1], w = is->dims[2];
-  if (!(fs->dims[1] == 1 && fs->dims[2] == 1 && fs->dims[3] == depth && p->stride_width == 1 &&
-        p->stride_height == 1 && p->pad_width == 0 && p->pad_height == 0 && is->dims[0] == 1 &&
-        os->dims[0] == 1 && os->dims[1] == h && os->dims[2] == w && os->dims[3] == out_depth &&
-        h > 0 && h <= 128 && w > 0 && w <= 128 && depth > 0 && depth <= 256 && depth % 8 == 0 &&
-        out_depth > 0 && out_depth <= 256 && out_depth % 2 == 0 && p->input_offset == 128))
-    return 0;
-  size_t pixels = (size_t)(h * w), out_len = pixels * out_depth;
+  uint64_t ok = (uint64_t)(fs->dims[1] == 1) & (uint64_t)(fs->dims[2] == 1) &
+                (uint64_t)(fs->dims[3] == depth) & (uint64_t)(p->stride_width == 1) &
+                (uint64_t)(p->stride_height == 1) & (uint64_t)(p->pad_width == 0) &
+                (uint64_t)(p->pad_height == 0) & (uint64_t)(is->dims[0] == 1) &
+                (uint64_t)(os->dims[0] == 1) & (uint64_t)(os->dims[1] == h) &
+                (uint64_t)(os->dims[2] == w) & (uint64_t)(os->dims[3] == out_depth) &
+                (uint64_t)(h > 0) & (uint64_t)(h <= 128) & (uint64_t)(w > 0) &
+                (uint64_t)(w <= 128) & (uint64_t)(depth > 0) & (uint64_t)(depth <= 256) &
+                (uint64_t)(depth % 8 == 0) & (uint64_t)(out_depth > 0) &
+                (uint64_t)(out_depth <= 256) & (uint64_t)(out_depth % 2 == 0) &
+                (uint64_t)(p->input_offset == 128);
+  uint64_t pixels = (uint64_t)(uint32_t)h * (uint32_t)w;
+  uint64_t out_len = pixels * (uint32_t)out_depth;
   uintptr_t o = (uintptr_t)out;
-  return disjoint(o, out_len, in, pixels * depth) && disjoint(o, out_len, f, depth * out_depth) &&
-         (!bias || disjoint(o, out_len, bias, out_depth * 4)) &&
-         disjoint(o, out_len, mult, out_depth * 4) && disjoint(o, out_len, shift, out_depth * 4);
+  ok &= disjoint(o, out_len, in, pixels * (uint32_t)depth) &
+        disjoint(o, out_len, f, (uint64_t)(uint32_t)depth * (uint32_t)out_depth) &
+        ((uint64_t)(bias == 0) | disjoint(o, out_len, bias, (uint64_t)(uint32_t)out_depth * 4)) &
+        disjoint(o, out_len, mult, (uint64_t)(uint32_t)out_depth * 4) &
+        disjoint(o, out_len, shift, (uint64_t)(uint32_t)out_depth * 4);
+  return (int)ok;
 }
 
 // The fast path, when nc_conv_guard holds.

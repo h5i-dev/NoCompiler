@@ -8,6 +8,10 @@ zone 96, `sep` facts so the guard's loads pass the wrapper's stack stores.
 nocompiler equiv prove guard_left.s:nc_conv_patch guard_right.s:nc_conv_patch --outs a0 --cert guard.cert
 ```
 
+`nc_conv_guard` is branchless after its alignment check (Q's draft): every condition is a 0/1 value
+combined with `&`, so patch + guard has three ends (misaligned → fallback, ok = 0 → fallback,
+ok ≠ 0 → body).
+
 Without a precondition the one failing pair is the guard-true path (left to the body, right to the
 fallback). Conditions of that path found so far, in the checker's syntax (the rest follow
 `nc_conv_guard` in `conv_fast.c` / `conv_fast.s`):

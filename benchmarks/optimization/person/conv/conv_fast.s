@@ -6,153 +6,155 @@
 	.p2align	2
 	.type	nc_conv_guard,@function
 nc_conv_guard:
-	ld	t3, 8(sp)
-	ld	t0, 0(sp)
+	addi	sp, sp, -16
+	sd	s0, 8(sp)
+	ld	t3, 24(sp)
+	ld	t1, 16(sp)
 	or	a7, a1, a0
 	or	a7, a7, a2
 	or	a7, a7, a3
 	or	a7, a7, a5
-	or	a7, a7, t0
+	or	a7, a7, t1
 	or	a7, a7, t3
-	andi	t1, a7, 3
+	andi	t0, a7, 3
 	li	a7, 0
-	beqz	t1, .LBB0_2
-.LBB0_1:
-	mv	a0, a7
-	ret
-.LBB0_2:
+	bnez	t0, .LBB0_2
+	ld	t0, 32(sp)
 	#APP
 	#NO_APP
-	lw	t1, 8(a5)
-	li	a7, 1
-	bne	t1, a7, .LBB0_18
-	lw	t1, 12(a5)
-	bne	t1, a7, .LBB0_18
 	lwu	t2, 16(a3)
-	lw	a7, 16(a5)
-	sext.w	t1, t2
-	bne	a7, t1, .LBB0_18
-	lhu	t4, 10(a0)
-	li	a7, 1
-	bne	t4, a7, .LBB0_18
+	lw	a7, 4(a5)
+	lw	t4, 8(a5)
+	lw	t5, 12(a5)
+	lw	t6, 8(a3)
+	lw	a5, 16(a5)
+	xori	t4, t4, 1
+	xori	t5, t5, 1
+	or	t4, t4, t5
+	xor	a5, a5, t2
+	lhu	t5, 10(a0)
+	or	a5, t4, a5
 	lhu	t4, 12(a0)
-	bne	t4, a7, .LBB0_18
-	lhu	t4, 2(a0)
-	li	a7, 0
-	bnez	t4, .LBB0_1
-	lhu	t4, 4(a0)
-	li	a7, 0
-	bnez	t4, .LBB0_1
-	lw	t4, 4(a3)
-	li	a7, 1
-	bne	t4, a7, .LBB0_18
-	lw	t4, 4(t3)
-	bne	t4, a7, .LBB0_18
-	lw	t4, 8(a3)
-	lw	a7, 8(t3)
-	bne	a7, t4, .LBB0_18
-	lw	a3, 12(a3)
-	lw	a7, 12(t3)
-	bne	a7, a3, .LBB0_18
-	lwu	t5, 4(a5)
-	lw	a7, 16(t3)
-	sext.w	a5, t5
-	xor	a7, a7, a5
-	seqz	a7, a7
-	sgtz	t3, t4
-	and	a7, a7, t3
-	slti	t3, t4, 129
-	and	a7, a7, t3
-	sgtz	t3, a3
-	and	a7, a7, t3
-	slti	t3, a3, 129
-	and	a7, a7, t3
-	sgtz	t3, t1
-	and	a7, a7, t3
-	slti	t3, t1, 257
-	and	t3, a7, t3
-	li	a7, 0
-	beqz	t3, .LBB0_1
-	andi	a7, t1, 7
-	seqz	a7, a7
-	sgtz	t3, a5
-	and	a7, a7, t3
-	slti	t3, a5, 257
-	and	a7, a7, t3
-	andi	t3, a5, 1
-	seqz	t3, t3
-	and	t3, a7, t3
-	li	a7, 0
-	beqz	t3, .LBB0_1
-	lw	a0, 20(a0)
-	li	a7, 128
-	bne	a0, a7, .LBB0_18
-	ld	a0, 16(sp)
-	mulw	a3, a3, t4
-	slli	a3, a3, 32
-	srli	a7, a3, 32
-	mul	a3, a7, t5
-	bltu	a4, a0, .LBB0_19
-	sub	a4, a4, a0
-	sltu	a4, a4, a3
-	j	.LBB0_20
-.LBB0_18:
-	li	a0, 0
-	ret
-.LBB0_19:
-	mul	a7, a7, t2
-	sub	a4, a0, a4
-	sltu	a4, a4, a7
-.LBB0_20:
-	li	a7, 0
-	bnez	a4, .LBB0_1
-	bltu	a6, a0, .LBB0_23
-	sub	a4, a6, a0
-	sltu	a4, a4, a3
-	j	.LBB0_24
-.LBB0_23:
-	mulw	a4, a5, t1
-	slli	a4, a4, 32
-	srli	a4, a4, 32
-	sub	a6, a0, a6
-	sltu	a4, a6, a4
-.LBB0_24:
-	li	a7, 0
-	bnez	a4, .LBB0_1
-	slli	a4, a5, 34
-	srli	a4, a4, 32
-	beqz	t0, .LBB0_30
-	bltu	t0, a0, .LBB0_28
-	sub	a5, t0, a0
-	sltu	a5, a5, a3
-	j	.LBB0_29
-.LBB0_28:
-	sub	a5, a0, t0
-	sltu	a5, a5, a4
-.LBB0_29:
-	li	a7, 0
-	bnez	a5, .LBB0_1
-.LBB0_30:
-	bltu	a1, a0, .LBB0_32
-	sub	a1, a1, a0
-	sltu	a1, a1, a3
-	j	.LBB0_33
-.LBB0_32:
-	sub	a1, a0, a1
-	sltu	a1, a1, a4
-.LBB0_33:
-	li	a7, 0
-	bnez	a1, .LBB0_1
-	bltu	a2, a0, .LBB0_36
-	sub	a0, a2, a0
-	sltu	a0, a0, a3
-	j	.LBB0_37
-.LBB0_36:
-	sub	a0, a0, a2
-	sltu	a0, a0, a4
-.LBB0_37:
-	xori	a7, a0, 1
+	sext.w	a5, a5
+	xori	t5, t5, 1
+	or	a5, a5, t5
+	xori	t4, t4, 1
+	lhu	t5, 2(a0)
+	lhu	s0, 4(a0)
+	or	a5, a5, t4
+	lw	t4, 12(a3)
+	lw	a3, 4(a3)
+	or	t5, s0, t5
+	or	a5, a5, t5
+	lw	t5, 4(t3)
+	xori	a3, a3, 1
+	or	a3, a3, a5
+	lw	a5, 8(t3)
+	xori	t5, t5, 1
+	or	a3, t5, a3
+	lw	t5, 12(t3)
+	xor	a5, a5, t6
+	lw	t3, 16(t3)
+	or	a3, a5, a3
+	xor	a5, t5, t4
+	or	a3, a5, a3
+	xor	a5, t3, a7
+	or	a3, a5, a3
+	seqz	a3, a3
+	addiw	a5, t6, -1
+	addiw	t3, t4, -1
+	or	a5, t3, a5
+	sltiu	a5, a5, 128
+	and	a3, a5, a3
+	addiw	a5, t2, -1
+	sltiu	a5, a5, 256
+	and	a3, a5, a3
+	andi	a5, t2, 7
+	seqz	a5, a5
+	and	a3, a5, a3
+	lw	a5, 20(a0)
+	addiw	a0, a7, -1
+	sltiu	a0, a0, 256
+	and	a0, a0, a3
+	addi	a3, a5, -128
+	seqz	a3, a3
+	slli	a5, t6, 32
+	slli	t3, t4, 32
+	mulhu	t3, t3, a5
+	slli	t4, a7, 32
+	srli	t5, t4, 32
+	mul	a5, t3, t5
+	mul	t3, t3, t2
+	sltu	t6, a4, t0
+	sub	s0, t0, a4
+	sltu	t3, s0, t3
+	xori	t3, t3, 1
+	and	t3, t6, t3
+	xori	t6, t6, 1
+	sub	a4, a4, t0
+	sltu	a4, a4, a5
+	xori	a4, a4, 1
+	and	a4, t6, a4
+	or	a4, t3, a4
+	mul	t2, t5, t2
+	sltu	t3, a6, t0
+	sub	t5, t0, a6
+	sltu	t2, t5, t2
+	xori	t2, t2, 1
+	and	t2, t3, t2
+	xori	t3, t3, 1
+	sub	a6, a6, t0
+	sltu	a6, a6, a5
+	xori	a6, a6, 1
+	and	a6, t3, a6
+	or	a6, t2, a6
+	and	a4, a4, a6
+	seqz	a6, t1
+	srli	t2, t4, 30
+	sltu	t3, t1, t0
+	sub	t4, t0, t1
+	sltu	t4, t4, t2
+	xori	t4, t4, 1
+	and	t4, t3, t4
+	xori	t3, t3, 1
+	sub	t1, t1, t0
+	sltu	t1, t1, a5
+	xori	t1, t1, 1
+	and	t1, t3, t1
+	or	t1, t4, t1
+	or	a6, a6, t1
+	and	a4, a4, a6
+	sltu	a6, a1, t0
+	sub	t1, t0, a1
+	sltu	t1, t1, t2
+	xori	t1, t1, 1
+	and	t1, a6, t1
+	xori	a6, a6, 1
+	sub	a1, a1, t0
+	sltu	a1, a1, a5
+	xori	a1, a1, 1
+	and	a1, a6, a1
+	or	a1, t1, a1
+	and	a1, a1, a4
+	sltu	a4, a2, t0
+	sub	a6, t0, a2
+	sltu	a6, a6, t2
+	xori	a6, a6, 1
+	and	a6, a4, a6
+	xori	a4, a4, 1
+	sub	a2, a2, t0
+	sltu	a2, a2, a5
+	xori	a2, a2, 1
+	and	a2, a4, a2
+	or	a2, a6, a2
+	and	a1, a2, a1
+	andn	a1, a1, a7
+	and	a1, a1, a3
+	and	a7, a0, a1
+.LBB0_2:
 	mv	a0, a7
+	ld	s0, 8(sp)
+	addi	sp, sp, 16
 	ret
 .Lfunc_end0:
 	.size	nc_conv_guard, .Lfunc_end0-nc_conv_guard
