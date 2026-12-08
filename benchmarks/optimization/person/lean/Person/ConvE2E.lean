@@ -8,6 +8,7 @@ import Person.ConvHotExit
 import Person.ConvHotFalseGen
 import Person.ConvHotFalse
 import Person.ConvEpi
+import Person.ConvPlug
 
 /-!
 # ConvPerChannel: the end-to-end assembly (hand route)
@@ -496,7 +497,8 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (h2 : Deployment.Linux.Coupled inR inC chR chC) (aux2 : chR.auxiliary = chC.auxiliary)
     (fp : NoCompiler.Reg → Word) (Pt : (Word → Prop) → State → Prop)
     (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
-    (T : Typed.TokEnv) (σL σR : Typed.Sig) (FL FR : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte)
+    (T : Typed.TokEnv) (σL σR : Typed.Sig)
+    (fin : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → BitVec 32 → BitVec 8) (D8 : (Nat → Word) → Nat)
     (dec : Path → Tm → Option Bool)
     (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
     -- tool-checked: the bodies' typing and the scans
@@ -511,11 +513,37 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
       ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
     (hpreR : ∀ s, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
     -- the nest: each side's summary (V) and the comparison of the closed forms (V, item 1)
-    (sumL : Person.ConvSummary.SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.left cLc Drc FL)
-    (sumR : Person.ConvSummary.SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.right cRc Drc FR)
-    (cmp : ∀ w0 N u0 (v0 : State), Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+    (hckL : ({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).check
+      Lowered.isa Person.LevelDec.decV cLc Drc = true)
+    (hvL : ({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
+      Lowered.isa Person.LevelDec.decV Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
+    (hNL : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 0 < N)
+    (hvalL : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
+      (({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).toSide
+        Lowered.mach Lowered.isa Person.LevelDec.decV cLc Drc w0 N).Seg k u u' →
+      (∀ y, ¬ (y - Person.ConvReorder.RC.out.W (env0 w0)).toNat < (Person.ConvReorder.RC.len.W (env0 w0)).toNat →
+        ¬ Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 y → u.mem y = u0.mem y) →
+      ∀ x ∈ Person.ConvReorder.BCI.R.left.addrs Lowered.mach u, u'.mem x = Person.ConvPlug.FAL fin D8 w0 u0.mem x)
+    (hckR : ({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).check
+      Lowered.isa Person.LevelDec.decV cRc Drc = true)
+    (hvR : ({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
+      Lowered.isa Person.LevelDec.decV Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
+    (hNR : ∀ w0 N u0, Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 0 < N)
+    (hvalR : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
+      (({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).toSide
+        Lowered.mach Lowered.isa Person.LevelDec.decV cRc Drc w0 N).Seg k u u' →
+      (∀ y, ¬ (y - Person.ConvReorder.RC.out.W (env0 w0)).toNat < (Person.ConvReorder.RC.len.W (env0 w0)).toNat →
+        ¬ Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 y → u.mem y = u0.mem y) →
+      ∀ x ∈ Person.ConvReorder.BCI.R.right.addrs Lowered.mach u, u'.mem x = Person.ConvPlug.FAR fin D8 w0 u0.mem x)
+    -- the comparison (ConvCmp.cmp): D = 8·D8 ≤ 256, and R's closed form reads only outside the zone
+    (hD8 : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 8 * D8 w0 ≤ 256)
+    (hread : ∀ w0 N u0 (v0 : State), Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
-      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat → FL w0 u0.mem i = FR w0 v0.mem i)
+      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat →
+        Person.ConvCmp.FR (fin w0 u0.mem) u0.mem (w0 14) (w0 16) (D8 w0) (w0 30).toNat i =
+          Person.ConvCmp.FR (fin w0 v0.mem) v0.mem (w0 14) (w0 16) (D8 w0) (w0 30).toNat i)
     -- the preludes (item 4): both checked (L: pre-l.cert, W; R: BCI.preR, V), L's start at the
     -- entry (the entry link), R's entry segment (wrapper, guard true, nc_conv_body's prologue)
     (hdec : DecSound dec)
@@ -573,8 +601,10 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
         (fun a c => ∃ b, (∃ l, AgM Zp a l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l b) ∧
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
-  have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
+  have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR
+    (Person.ConvPlug.sum_of_side _ cLc Drc hckL hvL _ hNL hvalL)
+    (Person.ConvPlug.sum_of_side _ cRc Drc hckR hvR _ hNR hvalR)
+    (Person.ConvPlug.cmp_plug fin D8 hD8 hread) hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs
