@@ -3,10 +3,10 @@
 -- (place only), namespace `L4Gen.ConvHotGen` renamed `Person.ConvHotGen`, the ELF path made relative
 -- to this directory.
 import Person.ConvHotGen.HotScans
-import NoCompiler.Rel.ReplaceMixedMultiElf
+import NoCompiler.Rel.Replacement.Mixed.MultiElf
 import NoCompiler.Rel.Replacement.Mixed.Instance
-import NoCompiler.Rel.ReplaceMixedSys
-import NoCompiler.Rel.ReplaceMixedMiss
+import NoCompiler.Rel.Replacement.Mixed.Sys
+import NoCompiler.Rel.Replacement.Mixed.Miss
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 import NoCompiler.Rel.Replacement.Mixed.NewSegment
 import NoCompiler.Rel.Replacement.Mixed.DeadStackScan

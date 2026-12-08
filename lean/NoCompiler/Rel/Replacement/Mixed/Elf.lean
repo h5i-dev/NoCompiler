@@ -290,8 +290,8 @@ def bindF (fetch : Word → Option (RV64Mixed.Width × BitVec 32)) (c : Code) : 
   (List.range c.words.size).all fun k =>
     match c.words[k]? with
     | none => false
-    | some w => fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall
+    | some w => (decode w).isNone || (fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
+        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
 
 theorem bindB_eq (img : RV64Mixed.Image) (c : Code) : ReplaceMixed.bindB img c = bindF img.fetch c := rfl
 

@@ -1,4 +1,4 @@
-import NoCompiler.Rel.InferTyped
+import NoCompiler.Rel.Certificate.InferTyped
 import NoCompiler.Tactic
 
 /-! # The guard harness: code and certificates
