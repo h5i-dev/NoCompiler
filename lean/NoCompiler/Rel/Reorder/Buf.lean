@@ -235,8 +235,8 @@ theorem cutUsing_setW {ρ : Env} {θ μ : Nat → Option Tm} {v : Nat} {x : Word
   · by_cases hi : i = v
     · subst hi; simp [hv]
     · cases h : θ i with
-      | none => simp [h, hi]
-      | some t => have := hθ i t h; simp only [Env.setW] at this; simp [h, hi, this]
+      | none => simp [hi]
+      | some t => have := hθ i t h; simp only [Env.setW] at this; simp [hi, this]
   · cases h : μ j with
     | none => rfl
     | some t => have := hμ j t h; simp only [Env.setW] at this; simpa using this
@@ -477,7 +477,7 @@ theorem memories_some {C : Cut} {o : Rel.Side} (hmr : C.memRight = none) {j : Na
   subst hj
   exact ⟨rfl, by simp [memE, h]⟩
 
-theorem memE_M {C : Cut} {o : Rel.Side} (hmr : C.memRight = none) {θ : Nat → Option Tm} (ρ : Env) :
+theorem memE_M {C : Cut} {o : Rel.Side} {θ : Nat → Option Tm} (ρ : Env) :
     (ρ.cutUsing θ (C.memories o o)).m C.mem = (memE o C).M ρ := by
   simp only [Env.cutUsing, memE]
   cases h : C.memories o o C.mem with
@@ -557,7 +557,7 @@ theorem BufInv.endOk_sound (hdec : DecSound dec) {C : Cut} {n : Nat} {B : BufInv
       (.rop .mul (.lit 8) (.var B.cv)))).W ρi =
       loadVal .ld ((ρ.cutUsing θ μ).m C.mem) (B.base.W (ρ.cutUsing θ μ) + 8 * i) := by
     show loadVal .ld ((memE o.1 C).M ρi) ((substUsing θ μ B.base).W ρi + 8 * ρi.w B.cv) = _
-    rw [hag.M _ hmU, hag.W _ hbU, hsub, memE_M hmr]
+    rw [hag.M _ hmU, hag.W _ hbU, hsub, memE_M]
     simp [ρi, Env.setW]
   have hr : (substUsing θ μ B.h).W ρi = B.Hv (ρ.cutUsing θ μ) i := by
     unfold Tm.W

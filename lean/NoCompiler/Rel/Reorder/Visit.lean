@@ -20,7 +20,6 @@ def pairs (n : Nat) : List (Nat × Nat) :=
   (List.range n).flatMap fun j => (List.range j).map fun i => (i, j)
 
 def Spec.visitOk (outT lenT : Tm) (lim : Nat) : Bool :=
-  let σh := S.start
   let P0 := factsPath S.C.facts
   let cs := S.cells.map (S.sT dec)
   let k := S.cells.length
@@ -181,7 +180,7 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
       simp [ρst, show ¬ lim ≤ n by omega]
     have hB : ∀ n, n < lim → (Env.unshift lim ρst).w n = (startEnv (M := M) ρb v v).w n := fun n hn => by
       by_cases h32 : 32 ≤ n
-      · simp [Env.unshift, ρst, startEnv, h32, show lim ≤ n + lim by omega]
+      · simp [Env.unshift, ρst, startEnv, h32]
       · simp [Env.unshift, ρst, startEnv, h32, show ¬ lim ≤ n by omega, hwa n (by omega),
           hwb n (by omega)]
     have hB' : ∀ n, n < lim → (Env.unshift lim ρst).w n = ρb.w n := fun n hn => by
@@ -250,8 +249,7 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
       (evalR .sub ((Tm.var I.sp).W _) (BitVec.ofNat 64 S.zone))).toNat) = true at this
     rw [hcv a ha, hsp] at this
     have hz64' : S.zone < 2 ^ 64 := by omega
-    simp only [evalR, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hz64,
-      Nat.mod_eq_of_lt hz64'] at this
+    simp only [evalR, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hz64] at this
     unfold Spec.Z zoneR Shared.Region.mem at hz
     simp only at hz
     omega

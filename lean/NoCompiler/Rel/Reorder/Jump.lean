@@ -56,7 +56,7 @@ theorem eval_below {k : Nat} {ρ ρ' : Env} (hw : ∀ i, i < k → ρ.w i = ρ'.
   | hv => simp [Tm.eval, hh]
   | mvar j => simp only [Tm.under, decide_eq_true_eq] at ht; simp [Tm.eval, hm j ht]
   | lit | blit => rfl
-  | uf => simp_all [Tm.under, Tm.eval, ← Tm.eval_W]
+  | uf => simp_all [Tm.under, Tm.eval]
   | _ => simp_all [Tm.under, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
 
 /-- Agreement below `k`. -/
@@ -172,7 +172,7 @@ theorem SumSpec.rhs_congr {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true) 
     · rename_i ht; rw [ht] at this; cases this
   have hmem : (J.bEnv oA ρ').m J.C.mem = (J.bEnv oA ρ).m J.C.mem := by
     simp only [SumSpec.bEnv, Env.cutUsing, Cut.memories, hmr, hkeep]
-    simp only [reduceCtorEq, ite_false, beq_self_eq_true, ite_true, Bool.false_eq_true]
+    simp only [ite_false, beq_self_eq_true, ite_true, Bool.false_eq_true]
     exact h.M _ hbase
   have hu : (J.bEnv oA ρ').u = (J.bEnv oA ρ).u := by simp [SumSpec.bEnv, Env.cutUsing, h.u]
   -- the vars < 32 are not cut variables (`J.check` makes the cut well formed; here: from `fb`)

@@ -224,7 +224,7 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   intro k A u n sf hinv hrun
   unfold SumSpec.check at hck
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
-    List.all_eq_true, List.contains_iff_mem, Bool.not_eq_false'] at hck
+    List.all_eq_true, List.contains_iff_mem] at hck
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hwf, hretL⟩, hpcR⟩, hregsR⟩, hslL⟩, hslR⟩, hmemR⟩, hbC⟩, hbR⟩,
     hkeep⟩, hEwf⟩, hEret⟩, hEpcR⟩, hEregsR⟩, hEslR⟩, hEmemR⟩, hEh⟩, hkC⟩, haC⟩, hfixC⟩, hsE⟩,
     hkfix⟩, hafix⟩, hak⟩, hgw⟩, hNw⟩, hex⟩ := hck
@@ -349,7 +349,7 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
           show S.op (ρ.w S.a) _ = _; rw [hA, hgG]
         · intro v hv hvE
           have hpv := hpfixE v hv
-          simp only [Bool.or_eq_true, Bool.not_eq_true', List.contains_iff_mem] at hpv
+          simp only [Bool.or_eq_true, Bool.not_eq_true'] at hpv
           rcases hpv with hn | hpv
           · simp [hvE] at hn
           obtain ⟨ev, hev, hevW⟩ := pinEq_sound hdec hpv hpo

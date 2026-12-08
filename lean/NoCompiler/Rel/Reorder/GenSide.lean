@@ -436,7 +436,7 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
           BitVec.ofNat 64 (S.zoneHi - k.toNat) := rfl
       rw [Tm.B_bnot, show ∀ A B : Tm, Tm.br .bltu A B = NLemma.ltT A B from fun _ _ => rfl,
         NLemma.ltT_B, hm8, hl] at h8
-      simp only [Bool.not_eq_true', decide_eq_false_iff_not, BitVec.lt_def, Nat.not_lt] at h8
+      simp only [Bool.not_eq_true', decide_eq_false_iff_not, Nat.not_lt] at h8
       have h8' := h8
       rw [h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
       unfold zoneR Shared.Region.mem
