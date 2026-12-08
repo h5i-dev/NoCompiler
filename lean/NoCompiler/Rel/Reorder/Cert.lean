@@ -87,7 +87,7 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
     (hiL : R.left.Inv M I w0 NL 0 u0) (hiR : R.right.Inv M I w0 NR 0 v0)
     (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
     (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
-    (h0 : M.mem u0 = M.mem v0) :
+    (h0 : ∀ x, ¬ R.left.Z I w0 x → M.mem u0 x = M.mem v0 x) :
     ∃ uE vE, R.left.Exit M uE ∧ R.right.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧
       ∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x := by

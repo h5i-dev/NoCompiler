@@ -297,7 +297,7 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
     (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
     (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
-    (h0 : M.mem u0 = M.mem v0)
+    (h0 : ∀ x, ¬ SL.Z I w0 x → M.mem u0 x = M.mem v0 x)
     (hcell : ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
       (SL.toSide M I dec cL DL w0 NL).Seg i u u' → (SR.toSide M I dec cR DR w0 NR).Seg j v v' →
       x ∈ SL.addrs M u → x ∈ SR.addrs M v →

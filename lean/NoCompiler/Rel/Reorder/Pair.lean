@@ -300,7 +300,7 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
     (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
     (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
     (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
-    (h0 : M.mem u0 = M.mem v0) :
+    (h0 : ∀ x, ¬ SL.Z I w0 x → M.mem u0 x = M.mem v0 x) :
     ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x :=
   reorder_check hI hdec hckL hvL hckR hvR hzone hzh w0 hNL hNR hiL hiR runL runR h0

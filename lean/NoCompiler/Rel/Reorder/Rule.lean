@@ -100,7 +100,7 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     {u0 : σL} {v0 : σR} {sfL : σL} {sfR : σR} {nL nR : Nat}
     (hiL : L.Inv 0 u0) (hiR : R.Inv 0 v0)
     (runL : Core.Run.N L.step L.inD nL u0 sfL) (runR : Core.Run.N R.step R.inD nR v0 sfR)
-    (h0 : L.mem u0 = R.mem v0)
+    (h0 : ∀ x, ¬ Z x → L.mem u0 x = R.mem v0 x)
     (hcell : ∀ i j u u' v v' x, L.Inv i u → R.Inv j v → L.Seg i u u' → R.Seg j v v' →
       x ∈ L.addrs u → x ∈ R.addrs v →
       (∀ y, ¬ (y - out).toNat < len → ¬ Z y → L.mem u y = R.mem v y) →
@@ -147,7 +147,7 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     List.nodup_range List.nodup_range
     (fun i x h => hL.inside i _ (invL i h.1) x h.2) (fun i x h => hR.inside i _ (invR i h.1) x h.2)
     (fun i x h => hL.notZ i _ (invL i h.1) x h.2) (fun i x h => hR.notZ i _ (invR i h.1) x h.2)
-    (by simp only [hu0, hv0, h0])
+    (fun y hy => by simp only [hu0, hv0]; exact h0 y hy)
     (fun x hx => by
       obtain ⟨i, hi, hxi⟩ := side_cover L hL usL invL x hx
       exact ⟨i, by simpa using hi, by simp only [List.getElem_range, cL]; exact ⟨hi, hxi⟩⟩)
