@@ -422,14 +422,18 @@ pub(crate) fn write_new_segment(bytes: &mut Vec<u8>, seg: &NewSegment, code: &[u
     bytes.resize(seg.offset as usize, 0);
     bytes.extend_from_slice(code);
     let p = (phoff + 56 * seg.phdr_index) as usize;
-    let len = code.len() as u64;
+    bytes[p..p + 56].copy_from_slice(&new_segment_header(seg, code.len() as u64));
+}
+
+/// The new segment's program header: `PT_LOAD`, R E, `len` bytes at `seg.offset` / `seg.vaddr`.
+pub(crate) fn new_segment_header(seg: &NewSegment, len: u64) -> Vec<u8> {
     let mut h = Vec::with_capacity(56);
     h.extend_from_slice(&1u32.to_le_bytes()); // PT_LOAD
     h.extend_from_slice(&5u32.to_le_bytes()); // R E
     for v in [seg.offset, seg.vaddr, seg.vaddr, len, len, PAGE] {
         h.extend_from_slice(&v.to_le_bytes());
     }
-    bytes[p..p + 56].copy_from_slice(&h);
+    h
 }
 
 /// Build the entry jump + fallback trampoline for `--hot-patch` mode:

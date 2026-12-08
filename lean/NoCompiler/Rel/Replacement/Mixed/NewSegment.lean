@@ -126,16 +126,20 @@ theorem addSegment_segmentAt_new (elf : Elf) (soff : Nat) (code : List UInt8) (s
   simp only [Elf.segmentAt, addSegment, List.reverse_append, List.reverse_cons, List.reverse_nil,
     List.nil_append, List.singleton_append, List.find?_cons, hx]
 
-/-- Every old segment's pages lie in the old file: appended bytes are read by none of them. -/
-def oldInFile (elf : Elf) : Bool :=
+/-- No old segment reads an appended byte: a segment whose file bytes cover its memory reads
+    its pages' bytes, which end before `soff` (past the old file's end they are the zero padding,
+    as the loader reads zeros there); one with a bss reads only its file bytes, in the old file. -/
+def oldInFile (elf : Elf) (soff : Nat) : Bool :=
   elf.segments.all fun s =>
-    decide (s.fileOffset - s.address % elf.page.size + (s.pageEnd elf.page - s.pageStart elf.page)
-      ≤ elf.bytes.size)
+    if s.fileSize == s.memorySize then
+      decide (s.fileOffset - s.address % elf.page.size + (s.pageEnd elf.page - s.pageStart elf.page)
+        ≤ soff)
+    else decide (s.fileOffset + s.fileSize ≤ elf.bytes.size)
 
 /-- **The old bytes stay**: outside the new segment's pages the file with the new segment maps
     what the old one did. -/
 theorem addSegment_byte_old {elf : Elf} {soff : Nat} {code : List UInt8} {seg : Segment}
-    (hs : elf.bytes.size ≤ soff) (hin : oldInFile elf = true) (x : Word)
+    (hs : elf.bytes.size ≤ soff) (hin : oldInFile elf soff = true) (x : Word)
     (hx : seg.pagesContain elf.page x.toNat = false) :
     (addSegment elf soff code seg).byte x = elf.byte x := by
   unfold Elf.byte
@@ -147,13 +151,31 @@ theorem addSegment_byte_old {elf : Elf} {soff : Nat} {code : List UInt8} {seg : 
     have hc := List.find?_some hsx
     simp only [Segment.pagesContain, decide_eq_true_eq] at hc
     have h1 := List.all_eq_true.mp hin t hmem
-    simp only [decide_eq_true_eq] at h1
     have hpg : (addSegment elf soff code seg).page = elf.page := rfl
     simp only [hpg]
-    have hoff : t.fileOffset - t.address % elf.page.size + (x.toNat - t.pageStart elf.page) <
-        elf.bytes.size := by
-      have := hc.1; have := hc.2; omega
-    rw [addSegment_get elf soff code seg hs, if_pos hoff]
+    split
+    · rename_i hrd
+      congr 2
+      rw [addSegment_get elf soff code seg hs]
+      split
+      · rfl
+      · split
+        · rename_i hge _
+          rw [Array.getElem?_eq_none (by show elf.bytes.size ≤ _; omega)]
+          rfl
+        · exfalso
+          rename_i hge hge2
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, beq_iff_eq,
+            decide_eq_true_eq] at hrd
+          by_cases hfm : t.fileSize = t.memorySize
+          · simp only [hfm, beq_self_eq_true, if_true, decide_eq_true_eq] at h1
+            have := hc.1; have := hc.2; omega
+          · simp only [show (t.fileSize == t.memorySize) = false by simpa using hfm,
+              Bool.false_eq_true, if_false, decide_eq_true_eq] at h1
+            rcases hrd.2 with h | h
+            · exact hfm h
+            · omega
+    · rfl
 
 /-- **The new segment maps the appended code**: a page-aligned segment `⟨vaddr, soff, n, n, f⟩`
     with `n` the code's length maps byte `k < n` of the code at `vaddr + k`. -/

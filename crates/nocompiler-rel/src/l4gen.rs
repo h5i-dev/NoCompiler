@@ -143,6 +143,8 @@ pub(crate) fn l4_hypothesis_kind(name: &str) -> nocompiler_proof::report::Assump
         "h" | "aux" => K::Deployment,
         // the kernel's answers depend only on what the call reads
         "hloc" => K::Environment,
+        // H-phdr (a new segment): static libc's reads of the rewritten program header entry
+        "hphdr" => K::Environment,
         // the candidate's readable footprint misses the replaced bytes
         "hrd" => K::CandidateObligation,
         // H-safe, H-term, H-dyn, H-call, H-callsp, H-pre, H-sp, H-miss-rest, H-sysmiss,
@@ -960,14 +962,6 @@ impl L4Args {
             }
         }
         fs::write(keep.join("cand.elf"), &cand_elf).map_err(|e| e.to_string())?;
-        if oop.as_ref().is_some_and(|o| o.new_seg.is_some()) {
-            // TODO(R): bind the new segment in Lean (elfR's segment list and image).
-            return Err(format!(
-                "the candidate was placed in a new segment ({}); its Lean binding is not \
-                 generated yet",
-                keep.join("cand.elf").display()
-            ));
-        }
 
         if let (true, Some(out)) = (self.export_only, &self.export_file) {
             let ns = &self.export_ns;
@@ -1233,7 +1227,11 @@ impl L4Args {
             let j_hi = lo + j_len;
             let fo_jump = ts.off + lo - ts.vaddr;
             let fo_place = ts.off + p_start - ts.vaddr;
-            let himax = j_hi.max(p_code_end);
+            let himax = match &o.new_seg {
+                // the new segment's pages are in `Z`
+                Some(_) => j_hi.max((p_code_end).div_ceil(0x1000) * 0x1000),
+                None => j_hi.max(p_code_end),
+            };
             let in_any = |x: u64| (lo <= x && x < hi) || (p_start <= x && x < p_code_end);
             let mut prevs = Vec::new();
             for start in [lo, p_start] {
@@ -1305,7 +1303,7 @@ impl L4Args {
             "hcall",
             "hcallsp",
         );
-        let g = Gen {
+        let mut g = Gen {
             vars: vec![
                 ("P", p.clone()),
                 ("PSCAN", pscan.clone()),
@@ -1551,7 +1549,12 @@ impl L4Args {
             )?,
             None => write("RegionOk", g.fill(include_str!("l4gen/RegionOk.lean.in")))?,
         }
-        if oop.is_some() {
+        if let Some(seg) = oop.as_ref().and_then(|o| o.new_seg.as_ref()) {
+            let o = oop.as_ref().unwrap();
+            g.vars.extend(new_seg_vars(&elf, seg, o.code_len, lo, len, base, isa, lean.init_l));
+            write("Elf", g.fill(include_str!("l4gen/ElfNewSeg.lean.in")))?;
+            write("Main", g.fill(include_str!("l4gen/MainNewSeg.lean.in")))?;
+        } else if oop.is_some() {
             write("Elf", g.fill(include_str!("l4gen/ElfOop.lean.in")))?;
             write("Main", g.fill(include_str!("l4gen/MainOop.lean.in")))?;
         } else {
@@ -1830,6 +1833,60 @@ fn write_ld_wrapper(wrapper: &Path, ld: &str, left_va: u64, right_va: u64) -> Re
     };
     fs::write(wrapper, body).map_err(|e| e.to_string())?;
     set_exec(wrapper)
+}
+
+/// The template variables of the new-segment binding (`ElfNewSeg.lean.in`, `MainNewSeg.lean.in`).
+#[allow(clippy::too_many_arguments)]
+fn new_seg_vars(
+    elf: &ElfFile,
+    seg: &place::NewSegment,
+    code_len: u64,
+    lo: u64,
+    len: u64,
+    base: u64,
+    isa: &dyn isa::L4Isa,
+    init_l: &str,
+) -> Vec<(&'static str, String)> {
+    let phoff = u64::from_le_bytes(elf.bytes[32..40].try_into().unwrap()) + 56 * seg.phdr_index;
+    // the header's address where a LOAD maps it (else nowhere: any address will do)
+    let phlo = elf
+        .segs
+        .iter()
+        .find(|s| s.off <= phoff && phoff + 56 <= s.off + s.filesz)
+        .map_or(0, |s| s.vaddr + phoff - s.off);
+    let hdr = place::new_segment_header(seg, code_len);
+    let bytes = hdr
+        .iter()
+        .map(|b| format!("0x{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rs = [(lo, lo + len), (seg.vaddr, seg.vaddr + code_len)];
+    let prevs: Vec<String> = rs
+        .iter()
+        .filter_map(|(start, _)| isa.straddle_prev(*start))
+        .filter(|p| !rs.iter().any(|(a, b)| a <= p && p < b))
+        .map(hex)
+        .collect();
+    let win = rs
+        .iter()
+        .map(|(a, b)| format!("({}, {})", hex(a - base), b - a))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let hfetch = format!(
+        "    refine fetchG_eq_outside_list (ps := [{}]) (by decide) (by decide) (by decide)\n      (win := [{win}]) (by decide) (fun j hj => ?_) ?_ pc h\n    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hj\n      apply getL_getT; omega\n    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,\n        implies_true, and_true]\n      all_goals decide +kernel",
+        prevs.join(", ")
+    );
+    vec![
+        ("VADDR", hex(seg.vaddr)),
+        ("VOFF", hex(seg.vaddr - base)),
+        ("SOFF", hex(seg.offset)),
+        ("SEGPAGEEND", hex((seg.vaddr + code_len).div_ceil(0x1000) * 0x1000)),
+        ("PHOFF", hex(phoff)),
+        ("PHLO", hex(phlo)),
+        ("PHDRBYTES", bytes),
+        ("NEWSEG_HFETCH", hfetch),
+        ("INITO", init_l.replace("elfL", "elfO")),
+    ]
 }
 
 /// Recover linked code words from the relational checker's Lean export without asserting size.
