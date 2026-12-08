@@ -103,6 +103,10 @@ The tool places the candidate itself and reports where in the JSON (`placement.k
 
 A candidate may fall back to the original: it jumps to `nc_fallback`, a symbol it does not define. That makes it a **hot patch**. Only the first instructions of the original are overwritten, by a jump to the candidate. The tool binds `nc_fallback` to a trampoline after the candidate's code; the trampoline replays the overwritten instructions and jumps back into the original's body.
 
+A candidate may also call functions of the original by name (`call NAME`, with `NAME` undefined in the candidate and defined in the ELF). The tool binds each such name to its address in the original.
+
+A hot patch with a stack frame (`--stack-zone N`) has no generated theorem yet. With `--no-build` the tool still places it: the report gives the placed ELF, the placement, the trampoline, the bound callees and the stack map, and the theorem is written by hand (`Person.ConvHot`).
+
 A new segment takes the file's `PT_NOTE` program header (a note is never needed to run) and makes it an executable `PT_LOAD` at the next free page past every segment, its bytes appended to the file. The rest of the file is unchanged. The region `Z` then covers the entry jump and the new segment's pages. The program header table is readable memory: static glibc reads `p_type` through `AT_PHDR`. So the original and the original with only that header rewritten must run the same. That is H-phdr (`PhdrHyp`, kind `environment`): a refinement between the two, composed with the rest by `totalRefine_trans` (`Rel/Replacement/Mixed/NewSegment.lean`).
 
 ## Supported cases
