@@ -174,6 +174,48 @@ theorem addSegment_byte_new {elf : Elf} {soff vaddr : Nat} {code : List UInt8} {
   rfl
 
 
+
+/-! ## Fetching outside the domain -/
+
+/-- **The two images fetch the same outside the new segment's part**: `g` (the original's text
+    reader, `h`'s bytes below `TS`, nothing above) and `h` (`.text`, then `0xff` up to `V`, then
+    the segment, nothing past `V + SL`) fetch the same at every pc outside `[V, V + SL)` (offsets
+    from `base`); the text's last halfword, where a fetch could cross into the gap, is checked. -/
+theorem fetchG_join {g h : Nat → Option Byte} {base : Word} {TS V SL : Nat}
+    (hbase : base.toNat % 2 = 0) (hTS : TS % 2 = 0) (hV : V % 2 = 0) (hTV : TS ≤ V) (hTS2 : 2 ≤ TS)
+    (hgL : ∀ j, TS ≤ j → g j = none)
+    (hgap : ∀ j, TS ≤ j → j < V → h j = some gapByte)
+    (hend : ∀ j, V + SL ≤ j → h j = none)
+    (hin : ∀ j, j < TS → g j = h j)
+    (hlast : ∀ pc : Word, (pc - base).toNat = TS - 2 → fetchG g base pc = fetchG h base pc)
+    (pc : Word) (hpc : ¬ (V ≤ (pc - base).toNat ∧ (pc - base).toNat < V + SL)) :
+    fetchG g base pc = fetchG h base pc := by
+  by_cases hl : (pc - base).toNat = TS - 2
+  · exact hlast pc hl
+  unfold fetchG
+  split
+  · rfl
+  rename_i hc
+  have hc' : aligned pc 2 ∧ ¬ pc < base := by simpa [Bool.or_eq_true] using hc
+  have hal : (pc - base).toNat % 2 = 0 := by
+    have h1 : pc.toNat % 2 = 0 := hc'.1
+    have h2 := hc'.2
+    rw [BitVec.lt_def] at h2
+    rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def]; omega)]
+    omega
+  dsimp only
+  generalize (pc - base).toNat = i at hl hal hpc ⊢
+  by_cases hlow : i + 4 ≤ TS
+  · rw [hin i (by omega), hin (i + 1) (by omega), hin (i + 2) (by omega), hin (i + 3) (by omega)]
+  · have hi : TS ≤ i := by omega
+    rw [hgL i hi]
+    by_cases hg : i < V
+    · rw [hgap i hi hg, hgap (i + 1) (by omega) (by omega)]
+      simp only [Option.bind_eq_bind, Option.bind_some, Option.bind_none, gapByte]
+      rw [if_neg (by decide), if_pos (by decide)]
+    · rw [hend i (by omega)]
+      rfl
+
 /-! ## The program header the original reads -/
 
 /-- **Refinement composes**: the original against the original with its program header entry
