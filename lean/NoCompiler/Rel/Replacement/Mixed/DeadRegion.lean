@@ -307,9 +307,12 @@ theorem atEntry_endR {Dr D : Dom} {e : Word}
       · exact .inl h1
       · exact .inr (hcfi.2 u u1 reach hu (hout _ hi.1) st)
 
-/-- **Relational simulation with several regions**, dead registers and a dead stack. -/
+/-- **Relational simulation with several regions**, dead registers and a dead stack. The two
+    images fetch the same at the original's reached states outside the regions (`hfetch`; a
+    static fact, all pcs outside the regions, gives it: `refineMW`). -/
 theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
-    (hfetch : ∀ pc, ¬ (unionDW gs).mem pc → imgL.fetch pc = imgR.fetch pc)
+    (hfetch : ∀ l, ReachedM E imgL P s0 l → inP P l → ¬ (unionDW gs).mem l.integer.pc →
+      imgL.fetch l.integer.pc = imgR.fetch l.integer.pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → P.mem pc)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
@@ -346,7 +349,7 @@ theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
         · exact hsys l r l' reach hl hs ag st
         · rcases st with sm | ⟨f, _, _⟩
           · have hf : imgL.fetch r.integer.pc = imgR.fetch r.integer.pc := by
-              rw [← agV_pc ag]; exact hfetch _ hU
+              rw [← agV_pc ag]; exact hfetch l reach hl hU
             by_cases hm : ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true
             · obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hm hs ag sm
               have sr' : RV64Mixed.Step imgR Perm.top r r' := by
@@ -363,7 +366,7 @@ theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
                 · simp [h1] at hm
               rw [vAt_none hk] at ag
               obtain ⟨r', sr, ag'⟩ :=
-                step_congrM sm (hfetch _ hU) (hmiss l reach hl hU) (agV_zW_none hsn ag)
+                step_congrM sm (hfetch l reach hl hU) (hmiss l reach hl hU) (agV_zW_none hsn ag)
               exact ⟨r', stepM_of_step sr, agV_zW_of (agV_mono (fun _ _ => rfl) ag')⟩
           · exact absurd f hs
       obtain ⟨r', sr, ag'⟩ := hr
@@ -382,10 +385,80 @@ theorem refineMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
     (hsys : SysHypW E imgL imgR P s0 Z K S) :
     Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
       (InvMW E imgL P s0 Z K S gs) s0 r0 :=
-  (simMW hok hfetch hsub hcfi hentry hmiss hstep hsys).totalRefine
+  (simMW hok (fun _ _ _ h => hfetch _ h) hsub hcfi hentry hmiss hstep hsys).totalRefine
     (stepM_det E imgR _) ⟨.refl _, agV_zW_of (agV_mono (fun _ _ => rfl) ag0),
       fun g hg => (hcfi g hg).1⟩
     (exec_iff_safe_term.mpr ⟨hsafe, hterm⟩)
+
+end
+
+/-! ## Nested runs: the facts from a reached state inside a run domain
+
+A region's run (in its run domain `Dr`) from a reached state `lk` is itself a process: the
+states it reaches from `lk` inside `Dr` are reached from `s0` inside `P` (`Dr ⊆ P`). Every fact
+about the original's reached states, stated for `(P, s0)`, holds for `(Dr, lk)`. So the regions a
+run domain contains are handled by `simMW` over `(Dr, lk)` (`nested_match`): a hot patch's
+fallback runs the original's body, its calls into another replaced region included. -/
+
+section
+variable {E : SysEnv} {imgL imgR : Image} {P Dr : Dom} {s0 lk : RV64Mixed.State}
+
+theorem reached_sub (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    {u : RV64Mixed.State} (h : ReachedM E imgL Dr lk u) : ReachedM E imgL P s0 u :=
+  hk.trans (steps_mono (fun _ hu => ⟨hsub _ hu.1, hu.2⟩) h)
+
+theorem inP_sub (hsub : ∀ pc, Dr.mem pc → P.mem pc) {u : RV64Mixed.State} (h : inP Dr u) :
+    inP P u := ⟨hsub _ h.1, h.2⟩
+
+theorem cfiHyp_sub {D : Dom} {e : Word} (hk : ReachedM E imgL P s0 lk)
+    (hsub : ∀ pc, Dr.mem pc → P.mem pc) (h : CfiHyp E imgL P s0 D e) (h0 : AtEntry D e lk) :
+    CfiHyp E imgL Dr lk D e :=
+  ⟨h0, fun l l' r hl hD st => h.2 l l' (reached_sub hk hsub r) (inP_sub hsub hl) hD st⟩
+
+theorem entryHypE_sub {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {Z : Word → Prop} (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : EntryHypE E imgL P s0 D e Pr Z) : EntryHypE E imgL Dr lk D e Pr Z :=
+  fun l r hl hpc => h l (reached_sub hk hsub r) (inP_sub hsub hl) hpc
+
+theorem missHypM_sub {D : Dom} {Z : Word → Prop} (hk : ReachedM E imgL P s0 lk)
+    (hsub : ∀ pc, Dr.mem pc → P.mem pc) (h : MissHypM E imgL P s0 D Z) :
+    MissHypM E imgL Dr lk D Z :=
+  fun l r hl hD => h l (reached_sub hk hsub r) (inP_sub hsub hl) hD
+
+theorem exitHyp_sub {D : Dom} {K : DeadMap} {V : RV64MixedLower.Reg → Bool}
+    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : ExitHyp E imgL P s0 D K V) : ExitHyp E imgL Dr lk D K V :=
+  fun u l' r hu hD st hl' hD' => h u l' (reached_sub hk hsub r) hu hD st hl' hD'
+
+theorem deadWStepHyp_sub {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : DeadWStepHyp E imgL P s0 Z K S) : DeadWStepHyp E imgL Dr lk Z K S :=
+  fun l t l' r hl hm hs ag st => h l t l' (reached_sub hk hsub r) (inP_sub hsub hl) hm hs ag st
+
+theorem sysHypW_sub {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : SysHypW E imgL imgR P s0 Z K S) : SysHypW E imgL imgR Dr lk Z K S :=
+  fun l r l' rr hl hs ag st => h l r l' (reached_sub hk hsub rr) (inP_sub hsub hl) hs ag st
+
+/-- **A nested run**: from a pair related at `lk` (a reached state in the run domain `Dr`, at
+    every nested region's entry), every finished run of the original inside `Dr` is matched by
+    one of the candidate inside `Dr`, related at the end; the regions `gs` (for the process
+    `(Dr, lk)`) are the replaced regions the run calls. -/
+theorem nested_match {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    {gs : List (SegW E imgL imgR Dr lk Z K S)} (hok : NestedOk gs)
+    (hfetch : ∀ l, ReachedM E imgL Dr lk l → inP Dr l → ¬ (unionDW gs).mem l.integer.pc →
+      imgL.fetch l.integer.pc = imgR.fetch l.integer.pc)
+    (hsubg : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → Dr.mem pc)
+    (hcfi : ∀ g ∈ gs, CfiHyp E imgL Dr lk g.D g.e)
+    (hentry : ∀ g ∈ gs, EntryHypE E imgL Dr lk g.D g.e g.Pr Z)
+    (hmiss : MissHypM E imgL Dr lk (unionDW gs) Z) (hstep : DeadWStepHyp E imgL Dr lk Z K S)
+    (hsys : SysHypW E imgL imgR Dr lk Z K S)
+    {rk : RV64Mixed.State} (ag : AgV (vSt K lk) (zW Z S lk) lk rk) {l' : RV64Mixed.State}
+    (run : Core.Run (stepM E imgL) (inP Dr) lk l') :
+    ∃ r', Core.Run (stepM E imgR) (inP Dr) rk r' ∧ AgV (vSt K l') (zW Z S l') l' r' := by
+  obtain ⟨r', run', inv⟩ := (simMW hok hfetch hsubg hcfi hentry hmiss hstep hsys).match_finished_run
+    ⟨.refl _, ag, fun g hg => (hcfi g hg).1⟩ run
+  exact ⟨r', run', inv.2.1⟩
 
 end
 
