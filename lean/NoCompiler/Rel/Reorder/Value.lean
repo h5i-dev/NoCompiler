@@ -77,6 +77,27 @@ theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {ou
   exact (S.toSide M I dec c D w0 N).level_sound hS hN (fun _ _ _ _ hs => hs.2.1)
     (fun k u hi x hx hw => hS.notZ k u hi x hx (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 hw)) V h0 hval hrun
 
+
+/-- `spec_level` with `visitOk` decided by its own (sound) decider. -/
+theorem spec_level2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm → Option Bool} (hdec2 : DecSound dec2) {c : Img} {D : DomT} {outT lenT : Tm}
+    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec2 outT lenT lim = true)
+    (w0 : Nat → Word) {N : Nat} (hN : 0 < N) {u0 sf : M.S} {n : Nat} (h0 : S.Inv M I w0 N 0 u0)
+    (V : Word → Byte)
+    (hval : ∀ k u u', S.Inv M I w0 N k u → (S.toSide M I dec c D w0 N).Seg k u u' →
+      (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 y →
+        M.mem u y = M.mem u0 y) →
+      ∀ x ∈ S.addrs M u, M.mem u' x = V x)
+    (hrun : Core.Run.N (M.step c) (M.inD D) n u0 sf) :
+    ∃ uE, S.Exit M I w0 uE ∧ Core.Steps (M.step c) (M.inD D) u0 uE ∧
+      (∃ m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 x →
+        M.mem uE x = M.mem u0 x) ∧
+      ∀ x, (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → M.mem uE x = V x := by
+  have hS := spec_ok2 hI hdec hdec2 hck hv w0 N h0
+  have hwz := visit_wz hv
+  exact (S.toSide M I dec c D w0 N).level_sound hS hN (fun _ _ _ _ hs => hs.2.1)
+    (fun k u hi x hx hw => hS.notZ k u hi x hx (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 hw)) V h0 hval hrun
+
 end
 
 section
