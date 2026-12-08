@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed.DeadStack
 import NoCompiler.Rel.Reorder.Cert
 import NoCompiler.ISA.RV64.Rel.LoweredSound
+import NoCompiler.Rel.Composition.CallProof
 
 /-! # ConvPerChannel's region equivalence, composed at the loop heads (hand route)
 
@@ -113,6 +114,38 @@ theorem regionEqVZ_of_same {cL cR : Code} {D : Dom} {e : Word}
   · obtain ⟨t', runT, agT⟩ := run_congrZ hP hne run hx ag
     obtain ⟨r', runR, obs⟩ := hsame Z l r he hp ag t' runT
     exact ⟨r', runR, agZ_trans_mAgree agT obs⟩
+
+/-! ## The bodies' typing, as tool-checked hypotheses
+
+Route ① takes each body's typing as a tool-checked hypothesis (the Rust typed checker accepted
+it), stated as `Typed.Meets c D e T σ`, and lists it among the assumptions like the image scans.
+`exec_of_meets` turns it into what the composition uses: from an entry state satisfying the
+signature's precondition, the run in `D` under the signature's permission exists (`Exec`); with
+that permission's readable bytes outside `Z`, it is `hexL`'s form. -/
+
+/-- **A typed body's run**: `Typed.Meets` gives `Exec` in the domain under the signature's
+    permission, from any entry satisfying its precondition. -/
+theorem exec_of_meets {c : Code} {D : Dom} {e : Word} {T : Typed.TokEnv} {σ : Typed.Sig}
+    (hm : Typed.Meets c D e T σ) {a} {s : State} (he : Entry D e s) (hp : (σ.spec T).pre a s) :
+    Core.Exec (Step c ((σ.spec T).perm a s)) (inDom D) (fun _ => True) s :=
+  Core.Reach.mono (fun _ h => ⟨h.1, trivial⟩) (exec_iff_core_live.mp (hm a s he hp))
+
+/-- `hexL`'s form from the original's typing: a precondition witness whose permission reads
+    nothing in `Z` (`sigPreRdV`'s second half). -/
+theorem hexL_of_meets {c : Code} {D : Dom} {e : Word} {T : Typed.TokEnv} {σ : Typed.Sig}
+    (hm : Typed.Meets c D e T σ) {Z : Word → Prop} {s : State} (he : Entry D e s)
+    (hpre : ∃ a, (σ.spec T).pre a s ∧ ∀ y, ((σ.spec T).perm a s).readable y → ¬ Z y) :
+    ∃ P : Perm, (∀ x, P.readable x → ¬ Z x) ∧ Core.Exec (Step c P) (inDom D) (fun _ => True) s := by
+  obtain ⟨a, hp, hrd⟩ := hpre
+  exact ⟨_, hrd, exec_of_meets hm he hp⟩
+
+/-- `hexR`'s form from the candidate's typing (any permission: the run under it is a run). -/
+theorem hexR_of_meets {c : Code} {D : Dom} {e : Word} {T : Typed.TokEnv} {σ : Typed.Sig}
+    (hm : Typed.Meets c D e T σ) {s : State} (he : Entry D e s) (hpre : ∃ a, (σ.spec T).pre a s) :
+    Core.Exec (stepOf c) (inDom D) (fun _ => True) s := by
+  obtain ⟨a, hp⟩ := hpre
+  exact (exec_of_meets hm he hp).lift (fun _ h => h) (fun _ _ h => h.mono (Shared.Perm.le_top _))
+    (fun _ _ _ ⟨_, h1⟩ h' => h1.restrict h')
 
 /-! ## 2. The same-start equivalence from the reorder certificate -/
 
