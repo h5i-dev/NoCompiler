@@ -716,34 +716,14 @@ def byProd (S : STy) (ψ : Constr) : Bool :=
     S.prodHyps.any fun h => S.prodStep z x y h || S.prodStep z y x h
   | _ => false
 
-/-- The `z` of a product fact for the monomial `v·w` (`x`, `y` the variables, either order). -/
-def prodOf (ps : List (IExpr × IExpr × IExpr)) (v w : Var) : Option IExpr :=
-  (ps.find? fun p => (p.2.1 == .var v && p.2.2 == .var w) ||
-    (p.2.1 == .var w && p.2.2 == .var v)).map (·.1)
+/-- The variable standing for the monomial `v·w` (either order), above every variable `< M`. -/
+def monoVar (M v w : Var) : Var := M + min v w * M + max v w
 
-/-- `a·v · Σ b·w`, each monomial `v·w` by its product fact. -/
-def mulRow (ps : List (IExpr × IExpr × IExpr)) (a : Int) (v : Var) :
-    List (Int × Var) → Option IExpr
-  | [] => some (.lit 0)
-  | (b, w) :: us =>
-    match prodOf ps v w, mulRow ps a v us with
-    | some z, some r => some ((z.smul (a * b)).add r)
-    | _, _ => none
-
-/-- `Σ a·v · Σ b·w`. -/
-def mulTerms (ps : List (IExpr × IExpr × IExpr)) (us : List (Int × Var)) :
-    List (Int × Var) → Option IExpr
-  | [] => some (.lit 0)
-  | (a, v) :: ts =>
-    match mulRow ps a v us, mulTerms ps us ts with
-    | some r, some s => some (r.add s)
-    | _, _ => none
-
-/-- The product `a·b` as a linear expression over the product facts' `z`s. -/
-def linMul (ps : List (IExpr × IExpr × IExpr)) (a b : IExpr) : Option IExpr :=
-  (mulTerms ps b.terms a.terms).map fun s =>
-    (((IExpr.lit (a.const * b.const)).add ((IExpr.mk 0 b.terms).smul a.const)).add
-      ((IExpr.mk 0 a.terms).smul b.const)).add s
+/-- The product `a·b`, each monomial `v·w` as its variable `monoVar M v w`. -/
+def mulM (M : Var) (a b : IExpr) : IExpr :=
+  ⟨a.const * b.const,
+    b.terms.map (fun t => (a.const * t.1, t.2)) ++ a.terms.map (fun t => (b.const * t.1, t.2)) ++
+      a.terms.flatMap fun s => b.terms.map fun t => (s.1 * t.1, monoVar M s.2 t.2)⟩
 
 /-- A linear expression in normal form (`toLin`, back as an `IExpr`). -/
 def normE (e : IExpr) : IExpr := ⟨e.toLin.c, e.toLin.t.map fun t => (t.2, t.1)⟩
@@ -755,15 +735,26 @@ def rltBase (S : STy) : List IExpr :=
     | .le a b => let d := normE (b.sub a); if d.vars.any fs.contains then some d else none
     | _ => none
 
-/-- `0 ≤ d₁·d₂` for two such differences whose product is linear over the product facts. -/
-def rltFacts (S : STy) : List Constr :=
+/-- The linearization (RLT): each product fact `z = x·y` as `z = x·y` over the monomial
+    variables, and `0 ≤ d₁·d₂` for every two `≤` differences. -/
+def rltFacts (S : STy) (M : Var) : List Constr :=
   let ds := S.rltBase
-  let ps := S.prodHyps
-  ds.flatMap fun d1 => ds.filterMap fun d2 => (linMul ps d1 d2).map fun e => .le (.lit 0) e
+  let es := S.prodHyps.map fun p => (p.1, mulM M p.2.1 p.2.2)
+  -- the monomials of the product facts: a product of `≤` facts is kept only over these (the
+  -- rest cannot meet a product fact, and each one slows the decision procedure)
+  let ks := es.flatMap fun e => e.2.terms.map (·.2)
+  (es.map fun e => .eq e.1 e.2) ++
+    ds.flatMap fun d1 => ((ds.map fun d2 => mulM M d1 d2).filter fun e =>
+      e.terms.all fun t => decide (t.2 < M) || ks.contains t.2).map fun e => .le (.lit 0) e
 
-/-- `Ψ ⊢ ψ` with the products of `≤` facts added (only when Ψ has product facts). -/
+/-- Above every variable of the hypotheses, the goal and the products (the monomials' base). -/
+def rltBound (S : STy) (ψ : Constr) : Var :=
+  ((ψ.maxVar :: S.hyps.map Constr.maxVar ++ S.rltBase.map IExpr.maxVar ++
+    S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar).foldr max 0) + 1
+
+/-- `Ψ ⊢ ψ` with the linearized products added (only when Ψ has product facts). -/
 def entRlt (S : STy) (ψ : Constr) : Bool :=
-  !S.prodHyps.isEmpty && (S.addFacts S.rltFacts).entC ψ
+  !S.prodHyps.isEmpty && (S.addFacts (S.rltFacts (S.rltBound ψ))).entC ψ
 
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
     product rules (`byProd`), or with products of `≤` facts (`entRlt`). -/

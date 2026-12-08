@@ -646,7 +646,7 @@ impl<'a> FnCheck<'a> {
         if self.prove_with(st, goal, why, Vec::new()) {
             return true;
         }
-        let rlt = self.rlt_facts(st);
+        let rlt = self.rlt_facts(st, goal);
         !rlt.is_empty() && self.prove_with(st, goal, why, rlt)
     }
 
@@ -700,9 +700,10 @@ impl<'a> FnCheck<'a> {
         None
     }
 
-    /// `0 ≤ d₁·d₂` for `≤` facts `d ≥ 0` that mention a product factor, when the product is
-    /// linear over the product facts (Lean `rltFacts`).
-    fn rlt_facts(&self, st: &State) -> Vec<Formula> {
+    /// The linearization (Lean `rltFacts`): each monomial `v·w` a variable above every variable
+    /// in play, each product fact `z = x·y` over them, and `0 ≤ d₁·d₂` for every two `≤` facts
+    /// `d ≥ 0` that mention a product factor.
+    fn rlt_facts(&self, st: &State, goal: &Formula) -> Vec<Formula> {
         let ps = Self::prod_facts(st);
         if ps.is_empty() {
             return Vec::new();
@@ -711,19 +712,36 @@ impl<'a> FnCheck<'a> {
             .iter()
             .flat_map(|(_, x, y)| x.vars().chain(y.vars()).collect::<Vec<_>>())
             .collect();
-        let ds: Vec<Lin> = self
-            .hyps(st)
-            .into_iter()
+        let hyps = self.hyps(st);
+        let ds: Vec<Lin> = hyps
+            .iter()
+            .cloned()
             .flat_map(Formula::conjuncts)
             .filter_map(|f| match f {
                 Formula::Ge(d) if d.vars().any(|v| factors.contains(&v)) => Some(d),
                 _ => None,
             })
             .collect();
+        let mut vs = BTreeSet::new();
+        goal.vars(&mut vs);
+        hyps.iter().for_each(|h| h.vars(&mut vs));
+        let m = vs.iter().map(|v| v.0 as u64).max().unwrap_or(0) + 1;
         let mut out = Vec::new();
+        // the product facts' monomials: a product of `≤` facts is kept only over these
+        let mut known = BTreeSet::new();
+        for (z, x, y) in &ps {
+            if let Some(e) = lin_mul(m, x, y) {
+                known.extend(e.vars().filter(|v| v.0 as u64 >= m));
+                if let Some(d) = z.sub(&e) {
+                    out.push(Formula::Eq(d));
+                }
+            }
+        }
         for d1 in &ds {
             for d2 in &ds {
-                if let Some(e) = lin_mul(&ps, d1, d2) {
+                if let Some(e) = lin_mul(m, d1, d2)
+                    && e.vars().all(|v| (v.0 as u64) < m || known.contains(&v))
+                {
                     out.push(Formula::Ge(e));
                 }
             }
@@ -4091,9 +4109,9 @@ fn comp_operands(i: &Instr) -> Option<(Reg, Reg, Reg)> {
     })
 }
 
-/// `a·b` as a linear expression over the product facts' `z`s (each monomial `v·w` by a fact
-/// `z = v·w`, either order); `None` if a monomial has none (Lean `linMul`).
-fn lin_mul(ps: &[(Lin, Lin, Lin)], a: &Lin, b: &Lin) -> Option<Lin> {
+/// `a·b` with each monomial `v·w` as the variable `m + min·m + max` (Lean `mulM`); `None` past
+/// the variable range or on overflow.
+fn lin_mul(m: u64, a: &Lin, b: &Lin) -> Option<Lin> {
     let mut r = Lin::konst(a.konst.checked_mul(b.konst)?);
     for (&w, &bj) in &b.terms {
         r.add_term(w, a.konst.checked_mul(bj)?)?;
@@ -4103,11 +4121,9 @@ fn lin_mul(ps: &[(Lin, Lin, Lin)], a: &Lin, b: &Lin) -> Option<Lin> {
     }
     for (&v, &ai) in &a.terms {
         for (&w, &bj) in &b.terms {
-            let (z, _, _) = ps.iter().find(|(_, x, y)| {
-                (x.as_var() == Some(v) && y.as_var() == Some(w))
-                    || (x.as_var() == Some(w) && y.as_var() == Some(v))
-            })?;
-            r = r.add(&z.scale(ai.checked_mul(bj)?)?)?;
+            let (lo, hi) = (v.0.min(w.0) as u64, v.0.max(w.0) as u64);
+            let mono = u32::try_from(m.checked_add(lo.checked_mul(m)?)?.checked_add(hi)?).ok()?;
+            r.add_term(Var(mono), ai.checked_mul(bj)?)?;
         }
     }
     Some(r)
