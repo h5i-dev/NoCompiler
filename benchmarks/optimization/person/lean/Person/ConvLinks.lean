@@ -87,4 +87,77 @@ theorem lane_hi_eq (M : Word → Byte) (x f0 f1 : Word) (n : Nat) (hn : n ≤ 25
       (dot M x f1 n).signExtend 64 := by
   rw [fuse_hi M x f0 f1 n hn]
 
+/-! ## The links, semantically
+
+The two units' start memories `ML`, `MR`; the pixel's input row `x`, the channel pair's filter
+rows `f0`, `f1`, the packed buffer `w` (in R's zone). The declared folds are `sL` (the original's
+`ic` loop, `addw`) and `sR` (`nc_pair_dot`'s chunks). -/
+
+/-- The original's iteration term (`addw s1, s10, s1; mulw a4, s1, a4`, `s10 = 128`). -/
+def oterm (M : Word → Byte) (x f : Word) (i : Nat) : Word :=
+  evalRW .mulw (evalRW .addw 128#64 (loadVal .lb M (x + BitVec.ofNat 64 i)))
+    (loadVal .lb M (f + BitVec.ofNat 64 i))
+
+theorem oterm_low (M : Word → Byte) (x f : Word) (i : Nat) :
+    (oterm M x f i).setWidth 32 =
+      s8 M (f + BitVec.ofNat 64 i) * (s8 M (x + BitVec.ofNat 64 i) + 128) := by
+  simp only [oterm, evalRW, NoCompiler.w32, ConvSum.lb_eq, s8]
+  exact ConvSum.orig_term _ _
+
+theorem dot_congr {M M' : Word → Byte} {x f : Word} :
+    ∀ n, (∀ i, i < n → M (x + BitVec.ofNat 64 i) = M' (x + BitVec.ofNat 64 i) ∧
+      M (f + BitVec.ofNat 64 i) = M' (f + BitVec.ofNat 64 i)) → dot M x f n = dot M' x f n
+  | 0, _ => rfl
+  | n + 1, h => by
+    rw [dot, dot, dot_congr n (fun i hi => h i (by omega))]
+    obtain ⟨h1, h2⟩ := h n (by omega)
+    simp only [s8, h1, h2]
+
+/-- The original's declared fold is channel `f`'s sum, sign-extended. -/
+theorem orig_val (M : Word → Byte) (x f : Word) (D : Nat) (hD : 0 < D) :
+    wfold (evalRW .addw) 0 (oterm M x f) D = (dot M x f D).signExtend 64 := by
+  rw [orig_fold _ D hD, ConvSum.orig_sum M x f _ D (fun i _ => oterm_low M x f i)]
+
+/-- The candidate's declared fold, over a buffer holding the packed pair, is `pdot`. -/
+theorem cand_val (M : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (chunk : Nat → Word)
+    (hchunk : ∀ k, k < D8 → chunk k =
+      ConvPairDot.pd M x w (8 * (k + 1)) - ConvPairDot.pd M x w (8 * k))
+    (hbuf : ∀ i, i < 8 * D8 →
+      loadVal .ld M (w + BitVec.ofNat 64 (8 * i)) = wpk M f0 f1 i) :
+    wfold (· + ·) 0 chunk D8 = pdot M x f0 f1 (8 * D8) := by
+  rw [pd_fold M x w D8 chunk hchunk, ConvSum.pd_pdot M x w f0 f1 _ hbuf]
+
+/-- The memories agree on the pixel's input row and the two filter rows. -/
+def Agree (ML MR : Word → Byte) (x f0 f1 : Word) (D : Nat) : Prop :=
+  ∀ i, i < D → MR (x + BitVec.ofNat 64 i) = ML (x + BitVec.ofNat 64 i) ∧
+    MR (f0 + BitVec.ofNat 64 i) = ML (f0 + BitVec.ofNat 64 i) ∧
+    MR (f1 + BitVec.ofNat 64 i) = ML (f1 + BitVec.ofNat 64 i)
+
+/-- **The low link**: the candidate's low lane of its fold is the original's fold of row `f0`. -/
+theorem lo_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 < D8) (h32 : D8 ≤ 32)
+    (chunk : Nat → Word)
+    (hchunk : ∀ k, k < D8 → chunk k =
+      ConvPairDot.pd MR x w (8 * (k + 1)) - ConvPairDot.pd MR x w (8 * k))
+    (hbuf : ∀ i, i < 8 * D8 → loadVal .ld MR (w + BitVec.ofNat 64 (8 * i)) = wpk MR f0 f1 i)
+    (hag : Agree ML MR x f0 f1 (8 * D8)) :
+    ((wfold (· + ·) 0 chunk D8) <<< 40).sshiftRight 40 =
+      wfold (evalRW .addw) 0 (oterm ML x f0) (8 * D8) := by
+  rw [cand_val MR x w f0 f1 D8 chunk hchunk hbuf, lane_lo_eq MR x f0 f1 _ (by omega),
+    orig_val ML x f0 _ (by omega), dot_congr _ (fun i hi => ⟨(hag i hi).1, (hag i hi).2.1⟩)]
+
+/-- **The high link**: `sext.w ((P − lo) >>> 24)` of the candidate's fold is the original's fold
+    of row `f1`. -/
+theorem hi_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 < D8) (h32 : D8 ≤ 32)
+    (chunk : Nat → Word)
+    (hchunk : ∀ k, k < D8 → chunk k =
+      ConvPairDot.pd MR x w (8 * (k + 1)) - ConvPairDot.pd MR x w (8 * k))
+    (hbuf : ∀ i, i < 8 * D8 → loadVal .ld MR (w + BitVec.ofNat 64 (8 * i)) = wpk MR f0 f1 i)
+    (hag : Agree ML MR x f0 f1 (8 * D8)) :
+    evalRW .addw ((wfold (· + ·) 0 chunk D8 - ((wfold (· + ·) 0 chunk D8) <<< 40).sshiftRight 40) >>> 24)
+        0 =
+      wfold (evalRW .addw) 0 (oterm ML x f1) (8 * D8) := by
+  rw [cand_val MR x w f0 f1 D8 chunk hchunk hbuf, orig_val ML x f1 _ (by omega),
+    ← dot_congr _ (fun i hi => ⟨(hag i hi).1, (hag i hi).2.2⟩), ← lane_hi_eq MR x f0 f1 _ (by omega)]
+  simp only [evalRW, NoCompiler.w32]; congr 1; exact BitVec.add_zero _
+
 end Person.ConvLinks
