@@ -113,6 +113,17 @@ each side's variable names (a hint holds at every instance, so a copy is sound a
 `lean/RelTests/ReorderHint.lean` (a `mulw` index against a 64-bit one, rejected without the hint
 or with an unproved bound).
 
+A unit may contain inner counter loops: a side's `sum` blocks are its **jumps** (`Spec.jumps`,
+`Rel/Reorder/Jump.lean`). The unit's exploration stops at a jump's loop head, checks the loop's
+head cut there (`jumpOk`: the summary itself is checked as for a `sum` block, the counter below
+the bound, the exit cut's registers over its fixed variables and result) and goes on from the
+loop's exit: the fixed variables as pinned at the head, the result and the other registers as
+fresh variables (from `2^20·(d+1)` for the `d`-th jump on a path), the head's memory (the loop
+stores nothing). `jump_sound` gives a valuation for the continuation that agrees below the fresh
+variables and has the result equal to the fold (`SumSpec.Fact`); the unit's ends carry these
+facts (`Spec.SegEnd`). Example: `lean/RelTests/ReorderJump.lean` (a unit with an inner summing
+loop; rejected without the jump or with a wrong exit).
+
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
 `Rel/Reorder/Sum.lean`, `SumSpec`):
 
