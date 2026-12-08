@@ -285,6 +285,234 @@ theorem MapSpec.mem_step {ρb : Env} {k N : Word} {m : Word → Byte} (hm : S.Me
         simp only [BitVec.toNat_ofNat]
         omega
 
+
+theorem map_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (hck : S.check I dec c D = true) (w0 : Nat → Word) (ρb : Env) (hbu : ρb.u = M.uf)
+    (hbw : ∀ i, i < 32 → ρb.w i = w0 i) :
+    ∀ k u n sf, S.Inv M I w0 ρb k u → Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+        Core.Steps (M.step c) (M.inD D) u u' ∧
+        ((k + 1 < S.N.W ρb ∧ S.Inv M I w0 ρb (k + 1) u') ∨
+          (k + 1 = S.N.W ρb ∧ S.Exit M I w0 ρb u')) := by
+  intro k u n sf hinv hrun
+  unfold MapSpec.check at hck
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
+    List.all_eq_true, List.contains_iff_mem, Bool.not_eq_false', List.isEmpty_iff] at hck
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hwf, hretL⟩, hpcR⟩, hregsR⟩, hslL⟩, hslR⟩, hmemR⟩, hbC⟩, hbR⟩, hkeep⟩, hEwf⟩, hEret⟩, hEpcR⟩, hEregsR⟩, hEslR⟩, hEmemR⟩, hEh⟩, hkC⟩, hfixC⟩, hkfix⟩, hhw⟩, hhl⟩, hbw'⟩, hNw⟩, hbl⟩, hbls⟩, hNl⟩, hNls⟩, hkN⟩, hNbd⟩, hout⟩, hex⟩ := hck
+  split at hex
+  case h_2 => cases hex
+  rename_i outs hexp
+  obtain ⟨ρ, hc, hret, huf, hw, hk, hfix, hm⟩ := hinv
+  unfold MapSpec.hOut at hout
+  simp only [List.all_eq_true, List.mem_range, beq_iff_eq] at hout
+  have hpcLo : S.C.pcLo = some S.hd := by simp [Cut.pcLo, hretL, MapSpec.hd]
+  have hrep : Rep M I.ra (startEnv (M := M) ρ u u) S.start u := by
+    have := (cutSide_rep (M := M) hwf hc rfl).1
+    rw [hpcLo] at this; exact this
+  let ρs := startEnv (M := M) ρ u u
+  have hfacts : (factsPath S.C.facts).Holds ρs := by
+    refine factsPath_holds fun f hf => ?_
+    have hn : noHv f = true := by
+      simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true] at hwf
+      exact hwf.1.1.1.1.2 f hf
+    have := hc.2.2.2.2.2.2.2.2.2.2 f hf
+    show (f.eval ρs).B = true
+    rw [show ρs = { ρ with h := fun side r => if side then Gen.regN (M := M) u r else Gen.regN (M := M) u r } from rfl,
+      noHv_eval _ f hn]
+    exact this
+  obtain ⟨o, ho, hpo, u2, m, hr2, hrun2, hlt, hsteps⟩ :=
+    explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) (ρ := ρs) hret huf S.fuel [] _ _ outs
+      hexp u n hrep hfacts (by simp [MapSpec.start, cutSide]) hrun
+  have hend := List.all_eq_true.1 hex o ho
+  refine ⟨u2, m, hlt, hrun2, hsteps, ?_⟩
+  have dB : ∀ t, dec o.2 t = some true → t.B ρs = true := fun t h => hdec ρs o.2 t true h hpo
+  have d0 : ∀ t, dec (factsPath S.C.facts) t = some true → t.B ρs = true :=
+    fun t h => hdec ρs _ t true h hfacts
+  have hvars32 : ∀ (C : Cut), C.wf = true → ∀ i, i < 32 → i ∉ C.vars := fun C hwf i hi hm => by
+    simp only [Cut.wf, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hwf
+    have := hwf.1.1.1.1.1.1.1 i hm; omega
+  have hρb : ∀ i, (i < 32 ∨ i ∈ S.fixed) → ρs.w i = ρb.w i := fun i hi => by
+    rcases hi with hi | hi
+    · show ρ.w i = _; rw [hw i hi, hbw i hi]
+    · exact hfix i hi
+  have hus : ρs.u = ρb.u := by simp [ρs, startEnv, huf, hbu]
+  have hNs : S.N.W ρs = S.N.W ρb := W_noMem hNw hNl hNls hρb hus
+  have hBs : S.base.W ρs = S.base.W ρb := W_noMem hbw' hbl hbls hρb hus
+  have hkN' : k < S.N.W ρb := by
+    have := d0 _ hkN
+    rw [show Tm.br .bltu (.var S.k) S.N = NLemma.ltT (.var S.k) S.N from rfl, NLemma.ltT_B, hNs] at this
+    have hks : (Tm.var S.k).W ρs = k := hk
+    rw [hks] at this
+    simpa [BitVec.lt_def] using this
+  have hNb : (S.N.W ρb).toNat ≤ (2 ^ 64 - 1) / 8 - 1 := by
+    have := d0 _ hNbd
+    rw [NLemma.leT_B, hNs] at this
+    simpa using this
+  -- the stored word
+  have hH : S.h.W ρs = S.H ρb k := by
+    let ρ0 : Env := { ρs with m := ρb.m }
+    have e1 : S.h.eval ρ0 = S.h.eval ρs := by
+      apply eval_agree (ρ := ρs) (ρ' := ρ0) rfl rfl rfl S.h hhl
+      intro p hp i hi
+      have := d0 _ (hout p hp i hi)
+      rw [NLemma.leT_B] at this
+      have h8 : (Tm.rop .mul (.lit 8) S.N).W ρs = 8 * S.N.W ρb := by
+        show evalR .mul 8 (S.N.W ρs) = _; rw [hNs]; rfl
+      have hy : (Tm.rop .sub (.rop .add p.2 (.lit (BitVec.ofNat 64 i))) S.base).W ρs =
+          p.2.W ρs + BitVec.ofNat 64 i - S.base.W ρb := by
+        show evalR .sub (evalR .add (p.2.W ρs) (BitVec.ofNat 64 i)) (S.base.W ρs) = _
+        rw [hBs]; rfl
+      rw [h8, hy] at this
+      have hle := of_decide_eq_true this
+      have h8N : (8 * S.N.W ρb).toNat = 8 * (S.N.W ρb).toNat := by
+        rw [BitVec.toNat_mul]; simp; omega
+      show ρb.m S.C.mem _ = ρ.m S.C.mem _
+      refine (hm.1 _ ?_).symm
+      have : k.toNat < (S.N.W ρb).toNat := hkN'
+      rw [h8N] at hle
+      omega
+    rw [Tm.W, ← e1, ← Tm.W]
+    unfold MapSpec.H
+    apply Tm.W_within (vs := S.k :: S.fixed) (mv := S.C.mem) (ρ := ρ0)
+      (ρ' := { ρb with w := fun j => if j = S.k then k else ρb.w j }) _ rfl (by simp [ρ0, hus]) _ hhw
+    intro i hi
+    by_cases hik : i = S.k
+    · subst hik; simp [ρ0, ρs, startEnv, hk]
+    · simp only [hik, ite_false]
+      rcases hi with hi | hi
+      · exact hρb i (Or.inl hi)
+      · exact hρb i (Or.inr (by simpa [hik] using hi))
+  -- the memory at the end
+  have hmo := hend
+  unfold MapSpec.endOk at hmo
+  rw [Bool.and_eq_true] at hmo
+  obtain ⟨hmo, hpc⟩ := hmo
+  unfold MapSpec.memOk at hmo
+  split at hmo
+  case h_2 => cases hmo
+  rename_i w mm a v hmeq
+  simp only [Bool.and_eq_true, beq_iff_eq] at hmo
+  obtain ⟨⟨⟨hw8, hmm⟩, ha⟩, hv⟩ := hmo
+  subst hw8; subst hmm
+  have haW : a.W ρs = S.base.W ρb + 8 * k := by
+    have := dB _ ha
+    rw [eqT_B, beq_iff_eq] at this
+    rw [this]; show evalR .add (S.base.W ρs) (evalR .mul 8 (ρ.w S.k)) = _
+    rw [hBs, hk]; rfl
+  have hvW : v.W ρs = S.H ρb k := by
+    have := dB _ hv
+    rw [eqT_B, beq_iff_eq] at this
+    rw [this, hH]
+  have hmemE : o.1.mem.M ρs = writeLE (ρ.m S.C.mem) (S.base.W ρb + 8 * k) (S.H ρb k).toNat 8 := by
+    rw [hmeq]
+    show writeLE (S.start.mem.M ρs) (a.W ρs) (v.W ρs).toNat 8 = _
+    rw [haW, hvW]
+    simp only [MapSpec.start, cutSide, cutMem, hslL, List.foldr_nil]
+    rfl
+  have hMem := MapSpec.mem_step hm hkN' hNb
+  rw [← hmemE] at hMem
+  split at hpc
+  · rename_i p hp
+    split at hpc
+    · -- back at the head
+      rename_i hph
+      simp only [beq_iff_eq] at hph
+      subst hph
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hpc
+      obtain ⟨⟨⟨hcut, hpk⟩, hpfix⟩, hlt1⟩ := hpc
+      refine Or.inl ⟨?_, ?_⟩
+      · have := dB _ hlt1
+        rw [show Tm.br .bltu (.rop .add (.var S.k) (.lit 1)) S.N =
+          NLemma.ltT (.rop .add (.var S.k) (.lit 1)) S.N from rfl, NLemma.ltT_B, hNs] at this
+        have hk1 : (Tm.rop .add (.var S.k) (.lit 1)).W ρs = k + 1 := by
+          show evalR .add (ρ.w S.k) 1 = _; simp [evalR, hk]
+        rw [hk1] at this
+        simpa [BitVec.lt_def] using this
+      have hpL : o.1.pc = S.C.pcLo := by rw [hp, hpcLo]
+      have hpR : o.1.pc = some S.C.pcR := by rw [hp, hpcR]; rfl
+      have hch := checkCut_sound hI hdec hcut hr2 hr2 hpL hpR hpo
+      let ρ1 := ρs.cutUsing (pin S.C [] o.1 o.1) (S.C.memories o.1 o.1)
+      have ew : ∀ i, i < 32 → ρ1.w i = ρ.w i := fun i hi => by
+        simp [ρ1, Env.cutUsing, pin_none (hvars32 _ hwf i hi), ρs, startEnv]
+      have era := ew I.ra hI.ra_lt
+      obtain ⟨ek, hek, hekW⟩ := pinEq_sound hdec hpk hpo
+      refine ⟨ρ1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [era]; have : ρs.w I.ra = ρ.w I.ra := rfl; rw [← this]; exact hch
+      · rw [era]; exact hret
+      · simp [ρ1, Env.cutUsing, ρs, startEnv, huf]
+      · intro i hi; rw [ew i hi]; exact hw i hi
+      · rw [cutUsing_pin hek, hekW]; show evalR .add (ρ.w S.k) 1 = _; simp [evalR, hk]
+      · intro v hv
+        obtain ⟨ev, hev, hevW⟩ := pinEq_sound hdec (hpfix v hv) hpo
+        rw [cutUsing_pin hev, hevW]; exact hfix v hv
+      · have hμ : S.C.memories o.1 o.1 S.C.mem = some o.1.mem := by
+          simp [Cut.memories, hmemR, hkeep, Cut.base, hbC, hbR]
+        simp only [ρ1, Env.cutUsing, hμ]
+        exact hMem
+    · split at hpc
+      · -- at the exit
+        rename_i hph hpe
+        simp only [beq_iff_eq] at hpe
+        simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hpc
+        obtain ⟨⟨hcut, hpfixE⟩, heq⟩ := hpc
+        have hkN1 : k + 1 = S.N.W ρb := by
+          have := dB _ heq
+          rw [eqT_B, beq_iff_eq, hNs] at this
+          rw [← this]; show _ = evalR .add (ρ.w S.k) 1; simp [evalR, hk]
+        refine Or.inr ⟨hkN1, ?_⟩
+        have hpLo : S.E.pcLo = some S.E.pcL := by simp [Cut.pcLo, hEret]
+        have hpL : o.1.pc = S.E.pcLo := by rw [hp, hpLo, hpe]
+        have hpR : o.1.pc = some S.E.pcR := by rw [hp, hEpcR, hpe]
+        have hch := checkCut_sound hI hdec hcut hr2 hr2 hpL hpR hpo
+        let ρ1 := ρs.cutUsing (pin S.E [] o.1 o.1) (S.E.memories o.1 o.1)
+        have ew : ∀ i, i < 32 → ρ1.w i = ρ.w i := fun i hi => by
+          simp [ρ1, Env.cutUsing, pin_none (hvars32 _ hEwf i hi), ρs, startEnv]
+        have era := ew I.ra hI.ra_lt
+        refine ⟨ρ1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · rw [era]; have : ρs.w I.ra = ρ.w I.ra := rfl; rw [← this]; exact hch
+        · rw [era]; exact hret
+        · simp [ρ1, Env.cutUsing, ρs, startEnv, huf]
+        · intro i hi; rw [ew i hi]; exact hw i hi
+        · intro v hv hvE
+          have hpv := hpfixE v hv
+          simp only [Bool.or_eq_true, Bool.not_eq_true', List.contains_iff_mem] at hpv
+          rcases hpv with hn | hpv
+          · simp [hvE] at hn
+          obtain ⟨ev, hev, hevW⟩ := pinEq_sound hdec hpv hpo
+          rw [cutUsing_pin hev, hevW]; exact hfix v hv
+        · rw [hr2.2.2.2.2.1, ← hkN1]
+          exact hMem
+      · cases hpc
+  · cases hpc
+
+
+/-- **The map summary.** From a head visit with counter `k < N`, the run reaches the exit, with
+    the memory after `N` iterations. -/
+theorem map_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (hck : S.check I dec c D = true) (w0 : Nat → Word) (ρb : Env) (hbu : ρb.u = M.uf)
+    (hbw : ∀ i, i < 32 → ρb.w i = w0 i) :
+    ∀ r k u n sf, r = (S.N.W ρb).toNat - k.toNat → k < S.N.W ρb → S.Inv M I w0 ρb k u →
+      Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+        Core.Steps (M.step c) (M.inD D) u u' ∧ S.Exit M I w0 ρb u' := by
+  intro r
+  induction r with
+  | zero =>
+    intro k u n sf hr hk _ _
+    rw [BitVec.lt_def] at hk; omega
+  | succ r ih =>
+    intro k u n sf hr hk hinv hrun
+    obtain ⟨u1, m1, hm1, hrun1, hst1, hcase⟩ := map_step hI hdec hck w0 ρb hbu hbw k u n sf hinv hrun
+    have hkN := hk
+    rw [BitVec.lt_def] at hkN
+    have hk1 : (k + 1).toNat = k.toNat + 1 := by
+      rw [BitVec.toNat_add]; have := (S.N.W ρb).isLt; simp; omega
+    rcases hcase with ⟨hlt, hinv1⟩ | ⟨_, hex⟩
+    · have hr' : r = (S.N.W ρb).toNat - (k + 1).toNat := by rw [hk1]; omega
+      obtain ⟨u', m, hm, hrun', hst', hex'⟩ := ih (k + 1) u1 m1 sf hr' hlt hinv1 hrun1
+      exact ⟨u', m, by omega, hrun', hst1.trans hst', hex'⟩
+    · exact ⟨u1, m1, hm1, hrun1, hst1, hex⟩
+
 end
 
 end NoCompiler.Rel.Reorder
