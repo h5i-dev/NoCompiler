@@ -187,7 +187,7 @@ open Person.ConvSummary in
 /-- **The region statement from the summaries** (the block's certificate `BCI.R`: `RCI` with exit
     cuts and write zones). -/
 theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.Reg → Bool} {N : Nat}
-    {T : Typed.TokEnv} {σL σR : Typed.Sig} {FL FR : (Nat → Word) → Nat → NoCompiler.Byte}
+    {T : Typed.TokEnv} {σL σR : Typed.Sig} {FL FR : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte}
     {dec : Path → Tm → Option Bool}
     (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
     (hpreL : ∀ Z l, Entry Drc ec l → Pr Z l →
@@ -195,8 +195,9 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
     (hpreR : ∀ s, Qc Pr s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
     (sumL : SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.left cLc Drc FL)
     (sumR : SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.right cRc Drc FR)
-    (cmp : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
-      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat → FL w0 i = FR w0 i)
+    (cmp : ∀ w0 N u0 (v0 : State), Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
+      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat → FL w0 u0.mem i = FR w0 v0.mem i)
     (hwL : ∀ w0 x, Person.ConvReorder.BCI.R.left.WZ Lowered.isa w0 x → Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x)
     (hwR : ∀ w0 x, Person.ConvReorder.BCI.R.right.WZ Lowered.isa w0 x → Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x)
     (hdec : DecSound dec)
@@ -421,9 +422,9 @@ theorem regionEq_blocks {Pr : (Word → Prop) → State → Prop} {V : RV64.Lowe
     checkWithBlocks_sound Lowered.sym hdec hckX
       (fun B hB => by simp only [List.mem_singleton] at hB; subst hB; exact hlkB)
       (fun _ _ _ _ h => h) ctx rep rep rfl rfl pre
-      (fun _ _ _ _ _ _ path checked ctx left right pcL pcR => by
+      (fun _ _ _ _ _ _ path checked ctx left right hpc _ => by
         obtain ⟨regs, memory⟩ := Bool.and_eq_true_iff.mp checked
-        exact final_obs Lowered.sym hdec path rfl regs memory ctx left right (pcL.trans pcR.symm))
+        exact final_obs Lowered.sym hdec path rfl regs memory ctx left right hpc)
       run runR
   exact ⟨r', runR, hobs Z l s s' r' he hp ag fin⟩
 
@@ -495,7 +496,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (h2 : Deployment.Linux.Coupled inR inC chR chC) (aux2 : chR.auxiliary = chC.auxiliary)
     (fp : NoCompiler.Reg → Word) (Pt : (Word → Prop) → State → Prop)
     (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
-    (T : Typed.TokEnv) (σL σR : Typed.Sig) (FL FR : (Nat → Word) → Nat → NoCompiler.Byte)
+    (T : Typed.TokEnv) (σL σR : Typed.Sig) (FL FR : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte)
     (dec : Path → Tm → Option Bool)
     (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
     -- tool-checked: the bodies' typing and the scans
@@ -512,8 +513,9 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     -- the nest: each side's summary (V) and the comparison of the closed forms (V, item 1)
     (sumL : Person.ConvSummary.SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.left cLc Drc FL)
     (sumR : Person.ConvSummary.SideSum Person.ConvReorder.BCI.R Person.ConvReorder.BCI.R.right cRc Drc FR)
-    (cmp : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
-      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat → FL w0 i = FR w0 i)
+    (cmp : ∀ w0 N u0 (v0 : State), Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
+      ∀ i, i < (Person.ConvReorder.BCI.R.len.W (env0 w0)).toNat → FL w0 u0.mem i = FR w0 v0.mem i)
     -- the preludes (item 4): both checked (L: pre-l.cert, W; R: BCI.preR, V), L's start at the
     -- entry (the entry link), R's entry segment (wrapper, guard true, nc_conv_body's prologue)
     (hdec : DecSound dec)

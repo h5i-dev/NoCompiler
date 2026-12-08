@@ -26,15 +26,15 @@ def InOut (w0 : Nat → Word) (x : Word) : Prop :=
 
 /-- **A side's summary**: from the head at rank 0, a finished run passes the exit (`uE`, before the
     end), memory outside the output and the side's write zone unchanged, output byte `i` is
-    `F w0 i`. -/
-def SideSum (S : Spec) (c : Code) (D : Dom) (F : (Nat → Word) → Nat → NoCompiler.Byte) : Prop :=
+    `F w0 m i` over the entry memory `m`. -/
+def SideSum (S : Spec) (c : Code) (D : Dom) (F : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte) : Prop :=
   ∀ w0 N u0 sf, S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
     Core.Run (stepOf c) (inDom D) u0 sf →
     ∃ uE, Core.Steps (stepOf c) (inDom D) u0 uE ∧ Core.Run (stepOf c) (inDom D) uE sf ∧
       S.Exit (M := Lowered.mach) Lowered.isa w0 uE ∧
       (∀ x, ¬ InOut R w0 x → ¬ S.WZ Lowered.isa w0 x → uE.mem x = u0.mem x) ∧
       ∀ i, i < (R.len.W (env0 w0)).toNat →
-        uE.mem (R.out.W (env0 w0) + BitVec.ofNat 64 i) = F w0 i
+        uE.mem (R.out.W (env0 w0) + BitVec.ofNat 64 i) = F w0 u0.mem i
 
 /-- **The nest's meaning** (what `ReorderCert.sound` gives): from both heads at rank 0 over one
     valuation, memories equal outside the zone, both runs pass their exits, memories equal outside
@@ -54,10 +54,11 @@ def NestSem (cL cR : Code) (D : Dom) : Prop :=
 
 /-- **The two summaries and the comparison give the nest's meaning.** The write zones lie in the
     zone (`hwL`, `hwR`); the closed forms agree under the head invariant (`cmp`). -/
-theorem nest_of_sums {cL cR : Code} {D : Dom} {FL FR : (Nat → Word) → Nat → NoCompiler.Byte}
+theorem nest_of_sums {cL cR : Code} {D : Dom} {FL FR : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte}
     (sumL : SideSum R R.left cL D FL) (sumR : SideSum R R.right cR D FR)
-    (cmp : ∀ w0 N u0, R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
-      ∀ i, i < (R.len.W (env0 w0)).toNat → FL w0 i = FR w0 i)
+    (cmp : ∀ w0 N u0 (v0 : State), R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+      (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
+      ∀ i, i < (R.len.W (env0 w0)).toNat → FL w0 u0.mem i = FR w0 v0.mem i)
     (hwL : ∀ w0 x, R.left.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x)
     (hwR : ∀ w0 x, R.right.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x) :
     NestSem R cL cR D := by
@@ -68,7 +69,7 @@ theorem nest_of_sums {cL cR : Code} {D : Dom} {FL FR : (Nat → Word) → Nat �
   by_cases ho : InOut R w0 x
   · have hx' : x = R.out.W (env0 w0) + BitVec.ofNat 64 (x - R.out.W (env0 w0)).toNat := by
       rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]; bv_omega
-    rw [hx', outL _ ho, outR _ ho, cmp w0 NL u0 hiL _ ho]
+    rw [hx', outL _ ho, outR _ ho, cmp w0 NL u0 v0 hiL h0 _ ho]
   · rw [frL x ho (fun h => hx (hwL w0 x h)), frR x ho (fun h => hx (hwR w0 x h)), h0 x hx]
 
 end
