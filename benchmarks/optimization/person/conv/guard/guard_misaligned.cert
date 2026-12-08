@@ -1,0 +1,13 @@
+outs a0 a1 a2 a3 a4 a5 a6 a7 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 ra sp gp tp
+zone 112
+# the structures the guard reads miss the patch and guard frames [sp - 112, sp)
+sep a0, 24, sp - 112, 112
+sep a3, 24, sp - 112, 112
+sep a5, 24, sp - 112, 112
+sep ld(M0, sp + 8), 24, sp - 112, 112
+# nc_fallback: first in both files, at the linked base
+exit 0x11120
+# not Guard: misaligned, or ok = 0 (the guard's terms as the code computes them)
+
+# case A: misaligned (the guard returns 0 before any load)
+pre !(3 & (a5 | (a3 | (a2 | (a0 | a1))) | ld(M0, sp) | ld(M0, sp + 8)) == 0)
