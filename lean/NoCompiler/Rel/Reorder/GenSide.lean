@@ -135,7 +135,14 @@ structure Spec where
   /-- Buffer invariants at the exit cut, from the map jumps on the way alone (a prelude's: the
       buffer the nest's head reads, filled before the first head visit). -/
   exitBufs : List BufInv := []
+  /-- Where the side writes (below and above `sp`), within the zone; none: the zone. The memory
+      outside it and the out region is the side's own at the start (`ReorderCert.sound`). -/
+  wzone : Option (Nat × Nat) := none
 
+/-- The write zone's part below `sp`. -/
+def Spec.wz (S : Spec) : Nat := (S.wzone.getD (S.zone, S.zoneHi)).1
+/-- The write zone's part from `sp` up. -/
+def Spec.wzh (S : Spec) : Nat := (S.wzone.getD (S.zone, S.zoneHi)).2
 
 /-- All the lists, if each is there. -/
 def optJoin {α : Type} : List (Option (List α)) → Option (List α)
@@ -216,8 +223,8 @@ def Spec.runs (c : Img) (D : DomT) : Option (List (Rel.Side × Path × List JRec
     zone's part from `sp` up. -/
 def Spec.bufZone (J : MapSpec) (oA : Rel.Side) (P : Path) : Bool :=
   match ((lin (J.subT oA J.base)).sub (lin (.var I.sp))).const? with
-  | some k => decide (k.toNat ≤ S.zoneHi ∧ S.zone + S.zoneHi < 2 ^ 64) &&
-      dec P (.bnot (.br .bltu (.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat)))
+  | some k => decide (k.toNat ≤ S.wzh ∧ S.wz + S.wzh < 2 ^ 64) &&
+      dec P (.bnot (.br .bltu (.lit (BitVec.ofNat 64 (S.wzh - k.toNat)))
         (.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0))))) == some true
   | none => false
 
@@ -227,10 +234,10 @@ def Spec.bufZone (J : MapSpec) (oA : Rel.Side) (P : Path) : Bool :=
 def Spec.writesOk (o : Rel.Side × Path × List JRec) : Bool :=
   let cells := S.cells.map (S.sT dec)
   let Mv := Rel.base S.start.mem
-  (stores o.1.mem).all (fun p => storeOk I dec S.zone S.zoneHi cells o.2.1 p.1 p.2) &&
+  (stores o.1.mem).all (fun p => storeOk I dec S.wz S.wzh cells o.2.1 p.1 p.2) &&
     (Rel.base o.1.mem == Mv || o.2.2.any fun r => match r with
       | (.map J, d, oA) => Rel.base o.1.mem == .mvar (fb d) && Rel.base oA.mem == Mv &&
-          (stores oA.mem).all (fun p => storeOk I dec S.zone S.zoneHi cells o.2.1 p.1 p.2) &&
+          (stores oA.mem).all (fun p => storeOk I dec S.wz S.wzh cells o.2.1 p.1 p.2) &&
           S.bufZone I dec J oA o.2.1
       | _ => false)
 
@@ -277,7 +284,7 @@ def Spec.check (c : Img) (D : DomT) : Bool :=
   S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
     S.C.slotsR == S.C.slotsL && S.C.memRight == none && !S.C.baseC && !S.C.baseR &&
     S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
-    (stores S.start.mem).all (fun p => inZoneH I S.zone S.zoneHi p.1 p.2) &&
+    (stores S.start.mem).all (fun p => inZoneH I S.wz S.wzh p.1 p.2) &&
     match S.runs I dec c D with
     | some outs => outs.all fun e => S.endOk I dec e
     | none => false
@@ -305,6 +312,10 @@ def Spec.addrs (S : Spec) (u : M.S) : List Word := S.cells.map (·.eval (M.reg u
 
 def Spec.Z (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (x : Word) : Prop :=
   (zoneR (w0 I.sp) S.zone S.zoneHi).mem x
+
+/-- The write zone. -/
+def Spec.WZ (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (x : Word) : Prop :=
+  (zoneR (w0 I.sp) S.wz S.wzh).mem x
 
 /-- What a segment from `u` to `u'` is, symbolically: a valuation that represents the head's
     cut at `u`, under which an explored end's path holds, the end represents `u'`, and its jumps'
@@ -399,7 +410,7 @@ theorem storeOk_M (hdec : DecSound dec) {z zh : Nat} {cells : List Tm} {P : Path
 theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List JRec}
     (hw : S.writesOk I dec o = true) {ρ : Env} (hP : o.2.1.Holds ρ)
     (hF : ∀ r ∈ o.2.2, r.1.Fact r.2.1 r.2.2 ρ) {x : Word}
-    (hz : ¬ (zoneR (ρ.w I.sp) S.zone S.zoneHi).mem x)
+    (hz : ¬ (zoneR (ρ.w I.sp) S.wz S.wzh).mem x)
     (hc : ∀ c ∈ S.cells.map (S.sT dec), c.W ρ ≠ x) :
     o.1.mem.M ρ x = (Rel.base S.start.mem).M ρ x := by
   unfold Spec.writesOk at hw
@@ -448,8 +459,8 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
       have hBd' : (J.base.W ρb).toNat + 8 * (J.NN ρb).toNat < 2 ^ 64 := hBd
       have h8N : (8 * J.NN ρb).toNat = 8 * (J.NN ρb).toNat := by
         rw [BitVec.toNat_mul]; simp; omega
-      have hl : (Tm.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat))).W ρ =
-          BitVec.ofNat 64 (S.zoneHi - k.toNat) := rfl
+      have hl : (Tm.lit (BitVec.ofNat 64 (S.wzh - k.toNat))).W ρ =
+          BitVec.ofNat 64 (S.wzh - k.toNat) := rfl
       rw [Tm.B_bnot, show ∀ A B : Tm, Tm.br .bltu A B = NLemma.ltT A B from fun _ _ => rfl,
         NLemma.ltT_B, hm8, hl] at h8
       simp only [Bool.not_eq_true', decide_eq_false_iff_not, Nat.not_lt] at h8
@@ -457,7 +468,7 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
       rw [h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
       unfold zoneR Shared.Region.mem
       simp only
-      have hz64 : (BitVec.ofNat 64 S.zone).toNat = S.zone := by simp; omega
+      have hz64 : (BitVec.ofNat 64 S.wz).toNat = S.wz := by simp; omega
       generalize J.base.W ρb = b at hk' hlt
       generalize (J.NN ρb).toNat = nn at hlt h8'
       bv_omega
@@ -529,7 +540,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     ∀ k u n sf, S.Inv M I w0 N k u → k < N → Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
-        (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
+        (∀ x, x ∉ S.addrs M u → ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
         S.SegEnd M I dec c D w0 u u' ∧
         (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M I w0 u') := by
   intro k u n sf hinv hkN hrun
@@ -618,7 +629,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     rw [hr2.2.2.2.2.1, hrepx.2.2.2.2.1]
     rw [S.writesOk_sound hdec hwr hpo hF (by rw [hsp]; exact hz) (fun ct hct e' => ?_)]
     · refine (M_of_not_stores ρx x _ fun p hp => Nat.le_of_not_lt fun hlt => hz ?_).symm
-      show (zoneR (w0 I.sp) S.zone S.zoneHi).mem x
+      show (zoneR (w0 I.sp) S.wz S.wzh).mem x
       rw [← hsp]; exact inZoneH_sound I ρx (hzst p hp) hlt
     · obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hct
       apply hx

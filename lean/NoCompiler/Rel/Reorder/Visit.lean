@@ -36,7 +36,8 @@ def Spec.visitOk (outT lenT : Tm) (lim : Nat) : Bool :=
       (.rop .sub c (.rop .sub (.var I.sp) (.lit (BitVec.ofNat 64 S.zone))))) == some true) &&
     decN dec P0 (eqT (.rop .mul (S.sT dec S.N) (.lit (BitVec.ofNat 64 k))) lenT) == some true &&
     (k == 1 || decN dec P0 (NLemma.leT (S.sT dec S.N) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / k)))) == some true) &&
-    cs.all (fun a => cs.all fun b => decN dec P2 (eqT a (Tm.shift lim b)) == some false)
+    cs.all (fun a => cs.all fun b => decN dec P2 (eqT a (Tm.shift lim b)) == some false) &&
+    decide (S.wz ≤ S.zone ∧ S.wzh ≤ S.zoneHi)
 
 end
 
@@ -97,7 +98,7 @@ def Spec.toSide (dec : Path → Tm → Option Bool) (c : Img) (D : DomT) (w0 : N
   mem := M.mem
   Inv := S.Inv M I w0 N
   Seg := fun _ u u' => Core.Steps (M.step c) (M.inD D) u u' ∧
-    (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
+    (∀ x, x ∉ S.addrs M u → ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
     S.SegEnd M I dec c D w0 u u'
   Exit := S.Exit M I w0
   N := N
@@ -125,8 +126,8 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
   have hNk : S.N.regsOk true = true := hck'.1.1.1.1.2
   unfold Spec.visitOk at hv
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hv
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hlim, hpo⟩, hpl⟩, hz64⟩, hk0⟩, hk64⟩, hprA⟩, hpcs⟩, hpairs⟩, hin⟩,
-    hnz⟩, hcnt⟩, hNb⟩, hinj⟩ := hv
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hlim, hpo⟩, hpl⟩, hz64⟩, hk0⟩, hk64⟩, hprA⟩, hpcs⟩, hpairs⟩, hin⟩,
+    hnz⟩, hcnt⟩, hNb⟩, hinj⟩, hwz1, hwz2⟩ := hv
   -- what one visit gives
   have visit : ∀ {N' k : Nat} {u : M.S}, S.Inv M I w0 N' k u → ∃ ρ : Env,
       (∀ t, decN dec (factsPath S.C.facts) t = some true → t.B (startEnv (M := M) ρ u u) = true) ∧
@@ -152,7 +153,8 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
     obtain ⟨u', m, hm, hrun', hst, hw, hend, hnx, hex⟩ :=
       spec_seg hI hdec hck w0 N k u n sf hinv hkN hrun
     exact ⟨u', m, hm, hrun', hst, ⟨hst, hw, hend⟩, hnx, hex⟩
-  · intro k u u' _ hseg; exact hseg.2.1
+  · intro k u u' _ hseg x hx hz
+    exact hseg.2.1 x hx fun hw => hz (zoneR_mono hwz1 hwz2 hz64 hw)
   · -- the cells of a visit are pairwise different
     intro k u hinv
     obtain ⟨ρ, _, dF, hcv, _⟩ := visit hinv
@@ -307,14 +309,31 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ (∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x) ∧
       (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) := by
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.WZ I w0 x →
+        M.mem uE x = M.mem u0 x) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SR.WZ I w0 x →
+        M.mem vE x = M.mem v0 x) := by
   have hL := spec_ok hI hdec hckL hvL w0 NL hiL
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
   have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone, hzh]
+  have hR' := hR
   rw [hZ] at hR
-  exact reorder_sound (SL.toSide M I dec cL DL w0 NL) (SR.toSide M I dec cR DR w0 NR) hL hR hNL hNR
-    hiL hiR runL runR h0
-    (fun i j u u' v v' x hu hv su sv hxu hxv hag hx => hcell i j u u' v v' x hu hv su sv hxu hxv hag hx)
+  obtain ⟨uE, vE, h1, h2, h3, h4, h5, h6, h7, fL, fR⟩ :=
+    reorder_sound (SL.toSide M I dec cL DL w0 NL) (SR.toSide M I dec cR DR w0 NR) hL hR hNL hNR
+      hiL hiR runL runR h0
+      (fun i j u u' v v' x hu hv su sv hxu hxv hag hx => hcell i j u u' v v' x hu hv su sv hxu hxv hag hx)
+  refine ⟨uE, vE, h1, h2, h3, h4, h5, h6, h7, ?_, ?_⟩
+  · refine fL (fun a b => ∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat →
+      ¬ SL.WZ I w0 x → M.mem b x = M.mem a x) (fun _ _ _ _ => rfl)
+      (fun a b c hab hbc x h1 h2 => (hbc x h1 h2).trans (hab x h1 h2)) ?_
+    intro k u u' hi hs x hx hw
+    exact hs.2.1 x (fun hm => hx (hL.inside k u hi x hm)) hw
+  · refine fR (fun a b => ∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat →
+      ¬ SR.WZ I w0 x → M.mem b x = M.mem a x) (fun _ _ _ _ => rfl)
+      (fun a b c hab hbc x h1 h2 => (hbc x h1 h2).trans (hab x h1 h2)) ?_
+    intro k u u' hi hs x hx hw
+    exact hs.2.1 x (fun hm => hx (hR'.inside k u hi x hm)) hw
 
 end
 

@@ -108,7 +108,11 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     ∃ uE vE, L.Exit uE ∧ R.Exit vE ∧ Core.Steps L.step L.inD u0 uE ∧
       Core.Steps R.step R.inD v0 vE ∧ (∀ x, ¬ Z x → L.mem uE x = R.mem vE x) ∧
       (∃ m, m ≤ nL ∧ Core.Run.N L.step L.inD m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N R.step R.inD m vE sfR) := by
+      (∃ m, m ≤ nR ∧ Core.Run.N R.step R.inD m vE sfR) ∧
+      (∀ F : σL → σL → Prop, (∀ a, F a a) → (∀ a b c, F a b → F b c → F a c) →
+        (∀ k u u', L.Inv k u → L.Seg k u u' → F u u') → F u0 uE) ∧
+      (∀ F : σR → σR → Prop, (∀ a, F a a) → (∀ a b c, F a b → F b c → F a c) →
+        (∀ k u u', R.Inv k u → R.Seg k u u' → F u u') → F v0 vE) := by
   obtain ⟨usL, hu0, hEL, hallL, mEL, hmEL, hrunEL⟩ := nest_trace (N := L.N) (Inv := L.Inv) (Seg := L.Seg)
     (Exit := L.Exit) (fun k u n => hL.seg_step k u n sfL) _ 0 u0 nL rfl hiL hNL runL
   obtain ⟨usR, hv0, hER, hallR, mER, hmER, hrunER⟩ := nest_trace (N := R.N) (Inv := R.Inv) (Seg := R.Seg)
@@ -124,7 +128,26 @@ theorem reorder_sound {σL σR B : Type} (L : Side σL B) (R : Side σR B) {out 
     | zero => exact .refl _
     | succ n ih => exact (ih (by omega)).trans (hallR n (by omega) (by omega)).2.2
   refine ⟨usL L.N, usR R.N, hEL, hER, hu0 ▸ stepsL _ (Nat.le_refl _),
-    hv0 ▸ stepsR _ (Nat.le_refl _), ?_, ⟨mEL, hmEL, hrunEL⟩, ⟨mER, hmER, hrunER⟩⟩
+    hv0 ▸ stepsR _ (Nat.le_refl _), ?_, ⟨mEL, hmEL, hrunEL⟩, ⟨mER, hmER, hrunER⟩, ?_, ?_⟩
+  rotate_left
+  · intro F hr ht hs
+    have : ∀ n, n ≤ L.N → F (usL 0) (usL n) := by
+      intro n hn
+      induction n with
+      | zero => exact hr _
+      | succ n ih =>
+        have h := hallL n (by omega) (by omega)
+        exact ht _ _ _ (ih (by omega)) (hs n _ _ h.1 h.2.1)
+    exact hu0 ▸ this _ (Nat.le_refl _)
+  · intro F hr ht hs
+    have : ∀ n, n ≤ R.N → F (usR 0) (usR n) := by
+      intro n hn
+      induction n with
+      | zero => exact hr _
+      | succ n ih =>
+        have h := hallR n (by omega) (by omega)
+        exact ht _ _ _ (ih (by omega)) (hs n _ _ h.1 h.2.1)
+    exact hv0 ▸ this _ (Nat.le_refl _)
   have invL : ∀ i, i < L.N → L.Inv i (usL i) := fun i hi => (hallL i (Nat.zero_le _) hi).1
   have invR : ∀ i, i < R.N → R.Inv i (usR i) := fun i hi => (hallR i (Nat.zero_le _) hi).1
   let cL : Nat → BitVec 64 → Prop := fun i x => i < L.N ∧ x ∈ L.addrs (usL i)

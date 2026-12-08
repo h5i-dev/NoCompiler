@@ -104,7 +104,7 @@ theorem prelude_head (hI : Sym M I) (hdec : DecSound dec) {P S : Spec} {c : Img}
     (w0 : Nat → Word) {u sf : M.S} {n : Nat} (hinv : P.Inv M I w0 1 0 u)
     (hrun : Core.Run.N (M.step c) (M.inD D) n u sf) :
     ∃ u' m NS, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
-      Core.Steps (M.step c) (M.inD D) u u' ∧ (∀ x, ¬ P.Z I w0 x → M.mem u' x = M.mem u x) ∧
+      Core.Steps (M.step c) (M.inD D) u u' ∧ (∀ x, ¬ P.WZ I w0 x → M.mem u' x = M.mem u x) ∧
       0 < NS ∧ S.Inv M I w0 NS 0 u' := by
   obtain ⟨u', m, hm, hrun', hst, hwr, -, -, hex⟩ :=
     spec_seg hI hdec hck w0 1 0 u n sf hinv (by decide) hrun
@@ -125,25 +125,14 @@ def Spec.PreOk (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)
   | none => True
   | some P => P.check I dec c D = true ∧ P.exitC = some S.headC0 ∧ P.exitBufs = S.bufs ∧
       P.cells = [] ∧ S.headC0.wf = true ∧ S.C.pcLo = some S.h ∧ S.rank.regsOk true = true ∧
-      S.N.regsOk true = true ∧ P.zone ≤ z ∧ P.zoneHi ≤ zh ∧ z + zh < 2 ^ 64
+      S.N.regsOk true = true ∧ P.wz ≤ z ∧ P.wzh ≤ zh ∧ z + zh < 2 ^ 64 ∧
+      P.wz ≤ S.wz ∧ P.wzh ≤ S.wzh ∧ S.wz + S.wzh < 2 ^ 64
 
 /-- Where a side starts: at the prelude cut, or (none) at the nest's first head visit. -/
 def Spec.Start (M : Mach Img DomT) (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (u : M.S) :
     Option Spec → Prop
   | none => ∃ N, 0 < N ∧ S.Inv M I w0 N 0 u
   | some P => P.Inv M I w0 1 0 u
-
-theorem zoneR_mono {sp x : Word} {z zh z' zh' : Nat} (h1 : z' ≤ z) (h2 : zh' ≤ zh)
-    (h3 : z + zh < 2 ^ 64) (hx : (zoneR sp z' zh').mem x) : (zoneR sp z zh).mem x := by
-  unfold zoneR Shared.Region.mem at *
-  simp only at *
-  have e : x - (sp - BitVec.ofNat 64 z) = (x - (sp - BitVec.ofNat 64 z')) + BitVec.ofNat 64 (z - z') := by
-    have : BitVec.ofNat 64 z = BitVec.ofNat 64 z' + BitVec.ofNat 64 (z - z') := by
-      rw [← BitVec.ofNat_add]; congr 1; omega
-    rw [this]; bv_omega
-  rw [e, BitVec.toNat_add, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (a := z - z') (by omega), Nat.mod_eq_of_lt (by omega)]
-  omega
 
 /-- From a side's start, the run reaches the nest's first head visit, writing only inside the
     zone. -/
@@ -154,17 +143,19 @@ theorem Spec.start_head (hI : Sym M I) (hdec : DecSound dec) {S : Spec} {pre : O
     ∃ u' m N, m ≤ n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
       Core.Steps (M.step c) (M.inD D) u u' ∧
       (∀ x, ¬ (zoneR (w0 I.sp) z zh).mem x → M.mem u' x = M.mem u x) ∧
+      (∀ x, ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
       0 < N ∧ S.Inv M I w0 N 0 u' := by
   cases pre with
   | none =>
     obtain ⟨N, hN, hi⟩ := hs
-    exact ⟨u, n, N, Nat.le_refl _, hrun, .refl _, fun _ _ => rfl, hN, hi⟩
+    exact ⟨u, n, N, Nat.le_refl _, hrun, .refl _, fun _ _ => rfl, fun _ _ => rfl, hN, hi⟩
   | some P =>
-    obtain ⟨hck, hC, hB, hcl, hwf, hpc, hrk, hNk, hz, hzh, hzz⟩ := hp
+    obtain ⟨hck, hC, hB, hcl, hwf, hpc, hrk, hNk, hz, hzh, hzz, hw1, hw2, hw3⟩ := hp
     obtain ⟨u', m, NS, hm, hrun', hst, hwr, hN, hi⟩ :=
       prelude_head hI hdec hck hC hB hcl hwf hpc hrk hNk w0 hs hrun
     exact ⟨u', m, NS, Nat.le_of_lt hm, hrun', hst,
-      fun x hx => hwr x fun hz' => hx (zoneR_mono hz hzh hzz hz'), hN, hi⟩
+      fun x hx => hwr x fun hz' => hx (zoneR_mono hz hzh hzz hz'),
+      fun x hx => hwr x fun hz' => hx (zoneR_mono hw1 hw2 hw3 hz'), hN, hi⟩
 
 /-- **The certificate with preludes, sound**: two sides started at their prelude cuts (or first
     head visits) on memories equal outside the zone reach the nests' exits with memories equal
@@ -183,14 +174,19 @@ theorem ReorderCert.soundPre (hI : Sym M I) (hdec : DecSound dec) {R : ReorderCe
       Core.Steps (M.step cL) (M.inD DL) u0 uE ∧ Core.Steps (M.step cR) (M.inD DR) v0 vE ∧
       (∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x) ∧
       (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) := by
-  obtain ⟨u1, mL, NL, hmL, runL', stL, wrL, hNL, hiL⟩ := Spec.start_head hI hdec hpL w0 hsL runL
-  obtain ⟨v1, mR, NR, hmR, runR', stR, wrR, hNR, hiR⟩ := Spec.start_head hI hdec hpR w0 hsR runR
-  obtain ⟨uE, vE, hEL, hER, sL, sR, hmem, ⟨kL, hkL, rL⟩, ⟨kR, hkR, rR⟩⟩ :=
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) ∧
+      (∀ x, ¬ (x - R.out.W (env0 w0)).toNat < (R.len.W (env0 w0)).toNat → ¬ R.left.WZ I w0 x →
+        M.mem uE x = M.mem u0 x) ∧
+      (∀ x, ¬ (x - R.out.W (env0 w0)).toNat < (R.len.W (env0 w0)).toNat → ¬ R.right.WZ I w0 x →
+        M.mem vE x = M.mem v0 x) := by
+  obtain ⟨u1, mL, NL, hmL, runL', stL, wrL, fL, hNL, hiL⟩ := Spec.start_head hI hdec hpL w0 hsL runL
+  obtain ⟨v1, mR, NR, hmR, runR', stR, wrR, fR, hNR, hiR⟩ := Spec.start_head hI hdec hpR w0 hsR runR
+  obtain ⟨uE, vE, hEL, hER, sL, sR, hmem, ⟨kL, hkL, rL⟩, ⟨kR, hkR, rR⟩, gL, gR⟩ :=
     ReorderCert.sound hI hdec hck hlk w0 hNL hNR hiL hiR runL' runR'
       (fun x hx => by rw [wrL x hx, wrR x hx]; exact h0 x hx)
   exact ⟨uE, vE, hEL, hER, stL.trans sL, stR.trans sR, hmem, ⟨kL, by omega, rL⟩,
-    ⟨kR, by omega, rR⟩⟩
+    ⟨kR, by omega, rR⟩, fun x h1 h2 => (gL x h1 h2).trans (fL x h2),
+    fun x h1 h2 => (gR x h1 h2).trans (fR x h2)⟩
 
 end
 

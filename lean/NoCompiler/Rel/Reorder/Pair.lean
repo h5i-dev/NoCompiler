@@ -133,11 +133,12 @@ theorem base_cutMem (mv : Nat) : ∀ slots : List (Tm × Nat × Tm), Rel.base (c
   | s :: l => by simp only [cutMem, List.foldr_cons, Rel.base]; exact base_cutMem mv l
 
 /-- The start memory outside the zone is the cut's memory variable. -/
-theorem start_mem {S : Spec} (hzst : ∀ p ∈ stores S.start.mem, inZoneH I S.zone S.zoneHi p.1 p.2 = true)
+theorem start_mem {S : Spec} (hzst : ∀ p ∈ stores S.start.mem, inZoneH I S.wz S.wzh p.1 p.2 = true)
+    (hwz : S.wz ≤ S.zone ∧ S.wzh ≤ S.zoneHi ∧ S.zone + S.zoneHi < 2 ^ 64)
     {ρ : Env} {u : M.S} (hrep : Rep M I.ra ρ S.start u) (y : Word)
     (hz : ¬ (zoneR (ρ.w I.sp) S.zone S.zoneHi).mem y) : M.mem u y = ρ.m S.C.mem y := by
   rw [hrep.2.2.2.2.1, M_of_not_stores ρ y _ fun p hp => Nat.le_of_not_lt fun hlt =>
-    hz (inZoneH_sound I ρ (hzst p hp) hlt)]
+    hz (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 (inZoneH_sound I ρ (hzst p hp) hlt))]
   show (Rel.base (cutMem S.C.slotsL S.C.mem)).M ρ y = _
   rw [base_cutMem]; rfl
 
@@ -148,7 +149,7 @@ variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path �
 
 theorem check_parts {S : Spec} {c : Img} {D : DomT} (hck : S.check I dec c D = true) :
     (∀ a ∈ S.cells, a.regsOk false = true) ∧
-      (∀ p ∈ stores S.start.mem, inZoneH I S.zone S.zoneHi p.1 p.2 = true) := by
+      (∀ p ∈ stores S.start.mem, inZoneH I S.wz S.wzh p.1 p.2 = true) := by
   unfold Spec.check at hck
   simp only [Bool.and_eq_true, List.all_eq_true] at hck
   exact ⟨hck.1.1.1.2, hck.1.2⟩
@@ -158,14 +159,23 @@ theorem visit_parts {S : Spec} {outT lenT : Tm} {lim : Nat}
     Tm.pure 32 outT = true ∧ Tm.pure 32 lenT = true ∧ S.zone + S.zoneHi < 2 ^ 64 := by
   unfold Spec.visitOk at hv
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
-  exact ⟨hv.1.1.1.1.1.1.1.1.1.1.1.1.2, hv.1.1.1.1.1.1.1.1.1.1.1.2,
-    hv.1.1.1.1.1.1.1.1.1.1.2⟩
+  exact ⟨hv.1.1.1.1.1.1.1.1.1.1.1.1.1.2, hv.1.1.1.1.1.1.1.1.1.1.1.1.2,
+    hv.1.1.1.1.1.1.1.1.1.1.1.2⟩
+
+theorem visit_wz {S : Spec} {outT lenT : Tm} {lim : Nat}
+    (hv : S.visitOk I dec outT lenT lim = true) :
+    S.wz ≤ S.zone ∧ S.wzh ≤ S.zoneHi ∧ S.zone + S.zoneHi < 2 ^ 64 := by
+  unfold Spec.visitOk at hv
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hv
+  exact ⟨hv.2.1, hv.2.2, hv.1.1.1.1.1.1.1.1.1.1.1.2⟩
 
 /-- **The per-cell comparison, sound**: `pairCheck` gives `reorder_check`'s `hcell`. -/
 theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT} {SL SR : Spec}
     {outT lenT : Tm} {lim : Nat} {links : List Tm}
     (hckL : SL.check I dec cL DL = true) (hckR : SR.check I dec cR DR = true)
-    (hvL : SL.visitOk I dec outT lenT lim = true) (hzone : SR.zone = SL.zone) (hzh : SR.zoneHi = SL.zoneHi)
+    (hvL : SL.visitOk I dec outT lenT lim = true)
+    (hwzR : SR.wz ≤ SR.zone ∧ SR.wzh ≤ SR.zoneHi ∧ SR.zone + SR.zoneHi < 2 ^ 64)
+    (hzone : SR.zone = SL.zone) (hzh : SR.zoneHi = SL.zoneHi)
     (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT links = true)
     (hlk : LinksHold I dec SL SR cL DL cR DR outT lenT links)
     (w0 : Nat → Word) (NL NR : Nat) :
@@ -197,8 +207,8 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       pure_W (ρ' := env0 w0) (fun k hk => hwa k hk) hpl] at h1
     rw [hspa] at h2
     have hm := hag y h1 h2
-    rwa [start_mem hzL hrepa y (by rw [hspa]; exact h2),
-      start_mem hzR hrepb y (by rw [hspb, hzone, hzh]; exact h2)] at hm
+    rwa [start_mem hzL (visit_wz hvL) hrepa y (by rw [hspa]; exact h2),
+      start_mem hzR hwzR hrepb y (by rw [hspb, hzone, hzh]; exact h2)] at hm
   have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true)) := by
     refine Path.holds_append (Path.holds_append ?_ ?_) ?_
     · exact relPath_holds labL (fun t => relabelL_B ρas ρbs t) hPL
@@ -250,8 +260,8 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
         rw [e] at h2
         unfold zoneR Shared.Region.mem; simp only; omega
       have hm := hag y (by omega) nz
-      rw [start_mem hzL hrepa y (by rw [hspa]; exact nz),
-        start_mem hzR hrepb y (by rw [hspb, hzone, hzh]; exact nz)] at hm
+      rw [start_mem hzL (visit_wz hvL) hrepa y (by rw [hspa]; exact nz),
+        start_mem hzR hwzR hrepb y (by rw [hspb, hzone, hzh]; exact nz)] at hm
       have o1 : (2 * SR.C.mem + 1) % 2 = 0 ↔ False := by simp [Nat.add_mod]
       have o2 : (2 * SR.C.mem + 1) / 2 = SR.C.mem := by simp [Nat.add_div]
       show (if (2 * SR.C.mem + 1) % 2 = 0 then ρas.m ((2 * SR.C.mem + 1) / 2)
@@ -304,9 +314,13 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
     ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ (∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x) ∧
       (∃ m, m ≤ nL ∧ Core.Run.N (M.step cL) (M.inD DL) m uE sfL) ∧
-      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) :=
+      (∃ m, m ≤ nR ∧ Core.Run.N (M.step cR) (M.inD DR) m vE sfR) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.WZ I w0 x →
+        M.mem uE x = M.mem u0 x) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SR.WZ I w0 x →
+        M.mem vE x = M.mem v0 x) :=
   reorder_check hI hdec hckL hvL hckR hvR hzone hzh w0 hNL hNR hiL hiR runL runR h0
-    (pair_sound hI hdec hckL hckR hvL hzone hzh hpair hlk w0 NL NR)
+    (pair_sound hI hdec hckL hckR hvL (visit_wz hvR) hzone hzh hpair hlk w0 NL NR)
 
 end
 
