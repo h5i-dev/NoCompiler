@@ -177,6 +177,16 @@ def constExt (op : LdOp) (v : Nat) : Int :=
   | .lb | .lh | .lw => if 2 ^ (8 * op.width - 1) ≤ v then (v : Int) - 2 ^ (8 * op.width) else v
   | _ => v
 
+/-- `lwu` of a 4-byte field `i32(e)` at a constant offset: the loaded `x` is `e` modulo 2^32. -/
+def lwuField (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : List Constr :=
+  match op, c.cap.kind with
+  | .lwu, .bytes b =>
+    match (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty) with
+    | some e => [.dvd (2 ^ 32) ((IExpr.var x).sub e)]
+    | none => []
+  | _, _ => []
+
 /-- A load of `op` into `rd` from address `a0`. -/
 def loadE (S : STy) (op : LdOp) (rd : Reg) (a0 : IExpr) : Option STy := do
   let (S1, a, c) ← f.addrE S a0 op.width false
@@ -197,7 +207,9 @@ def loadE (S : STy) (op : LdOp) (rd : Reg) (a0 : IExpr) : Option STy := do
     | _, _ => (constLoad S1 a op.width).map fun v => .lit (constExt op v)
   match fieldTy with
   | some t => pure (S1.setReg rd (some t))
-  | none => pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op)) op c a x)
+  | none =>
+    pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op ++ lwuField op c a x))
+      op c a x)
 
 /-- Fields of `b` that the store to `[a, a + w)` may change are dropped; an 8-byte store at
     a constant offset replaces the field there. -/

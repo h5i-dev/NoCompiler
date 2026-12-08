@@ -3065,6 +3065,17 @@ impl<'a> FnCheck<'a> {
         for fact in Formula::bounds(&x, lo, hi).unwrap() {
             self.add_fact(st, fact);
         }
+        // `lwu` of a 4-byte field `i32(e)` (Lean `lwuField`): `x` is `e` modulo 2^32
+        if op == LdOp::Lwu
+            && let CapKind::Bytes { base, i32s, .. } = &st.caps[i].kind
+            && let Some(e) = a
+                .sub(base)
+                .and_then(|d| d.as_const())
+                .and_then(|k| i32s.get(&k).cloned())
+        {
+            let d = x.sub(&e).ok_or_else(|| ovf(self.line))?;
+            self.add_fact(st, Formula::Dvd(1 << 32, d));
+        }
         if op == LdOp::Lbu
             && let CapKind::Bytes {
                 base,
