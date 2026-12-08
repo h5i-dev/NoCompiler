@@ -1857,7 +1857,10 @@ mod tests {
     #[test]
     fn exit_addresses_round_trip() {
         let encoded = text_to_cert("exit 0x11120\nexit 0x2000\n", None, None, None, None).unwrap();
-        assert!(encoded.contains("exits := [0x11120#64, 0x2000#64]"), "{encoded}");
+        assert!(
+            encoded.contains("exits := [0x11120#64, 0x2000#64]"),
+            "{encoded}"
+        );
         let decoded = cert_to_text(&encoded, None, None).unwrap();
         assert!(decoded.contains("exit 0x11120\nexit 0x2000\n"), "{decoded}");
         assert_eq!(
@@ -1865,7 +1868,12 @@ mod tests {
             encoded
         );
         // an odd address, a missing or extra operand, an unknown label
-        for bad in ["exit 0x11121\n", "exit\n", "exit 0x10 0x20\n", "exit nowhere\n"] {
+        for bad in [
+            "exit 0x11121\n",
+            "exit\n",
+            "exit 0x10 0x20\n",
+            "exit nowhere\n",
+        ] {
             assert!(text_to_cert(bad, None, None, None, None).is_err(), "{bad}");
         }
     }
