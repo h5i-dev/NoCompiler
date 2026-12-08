@@ -1172,6 +1172,7 @@ mod tests {
                         Formula::And(g) => g.iter().all(|h| ev(h, a, vars)),
                         Formula::Or(g) => g.iter().any(|h| ev(h, a, vars)),
                         Formula::Not(g) => !ev(g, a, vars),
+                        Formula::Mul(z, x, y) => val(z) == val(x) * val(y),
                     }
                 }
                 ev(f, a, &vars)

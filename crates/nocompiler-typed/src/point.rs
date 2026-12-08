@@ -278,6 +278,7 @@ pub(crate) fn check_values<'a, K: Copy>(
 
 /// Check instantiated facts in certificate order. Failure retains the exact
 /// query for the ISA's diagnostic; None denotes substitution overflow.
+#[allow(clippy::result_large_err)] // the failed goal, for the diagnostic
 pub(crate) fn check_facts<'a>(
     facts: impl IntoIterator<Item = &'a Formula>,
     subst: &BTreeMap<Var, Lin>,
@@ -291,6 +292,7 @@ pub(crate) fn check_facts<'a>(
     )
 }
 
+#[allow(clippy::result_large_err)] // the failed goal, for the diagnostic
 pub(crate) fn check_goals(
     goals: impl IntoIterator<Item = Option<Formula>>,
     mut entails: impl FnMut(&Formula) -> bool,

@@ -47,6 +47,7 @@ fn eval_f(f: &Formula, v: &BTreeMap<Var, i128>) -> Option<bool> {
         Formula::Ge(e) => eval_lin(e, v)? >= 0,
         Formula::Eq(e) => eval_lin(e, v)? == 0,
         Formula::Dvd(c, e) => eval_lin(e, v)?.rem_euclid(*c) == 0,
+        Formula::Mul(z, x, y) => eval_lin(z, v)? == eval_lin(x, v)?.checked_mul(eval_lin(y, v)?)?,
         Formula::And(g) => {
             for h in g {
                 if !eval_f(h, v)? {

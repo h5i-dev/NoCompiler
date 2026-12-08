@@ -227,6 +227,7 @@ impl ContractFailure<'_> {
 }
 
 /// Check register bindings and then the corresponding signature conditions.
+#[allow(clippy::result_large_err)] // the failed goal, for the diagnostic
 pub(crate) fn check_register_contract<'a>(
     registers: &'a [(Reg, Lin)],
     conditions: &[Formula],
