@@ -124,8 +124,9 @@ def memEq (eq : Tm → Tm → Bool) (z : Option Nat) (ML MR : Tm) : Bool :=
           wordEq eq ML MR p.1 p.2 ||
           (List.range p.2).all fun i => eq (byteAt ML p.1 i) (byteAt MR p.1 i))
 
-/-- The value of variable `v` at the end of a segment: the register that pins it. -/
-def pin (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (v : Nat) : Option Tm :=
+/-- The value of variable `v` at the end of a segment: a register or slot that holds it, or the
+    carried value. -/
+def pinBase (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (v : Nat) : Option Tm :=
   if v ∈ C.vars then
     match C.regsL.find? (fun p => p.2 == .var v) with
     | some p => some (get σL p.1)
@@ -140,6 +141,49 @@ def pin (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (v : Nat) : Option Tm
           | some s => some (nf (.ld (ldOfWidth s.2.1) σR.mem s.1))
           | none => cr.lookup v
   else none
+
+/-- Every variable of `t` in `vs` has a value under `θ`. -/
+def pinnedIn (vs : List Nat) (θ : Nat → Option Tm) : Tm → Bool
+  | .var i => !vs.contains i || (θ i).isSome
+  | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => pinnedIn vs θ a && pinnedIn vs θ b
+  | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => pinnedIn vs θ a
+  | .uf _ a b c | .ite a b c | .st _ a b c => pinnedIn vs θ a && pinnedIn vs θ b && pinnedIn vs θ c
+  | _ => true
+
+/-- `x / k` for a linear form all of whose coefficients `k` divides (`k = ±1`: always). -/
+def _root_.NoCompiler.Rel.LinW.divBy (k : Word) (x : LinW) : Option LinW :=
+  let d : Word → Option Word := fun c =>
+    if k * k == 1 then some (k * c) else if k != 0 && k * (c / k) == c then some (c / k) else none
+  match d x.c, x.ts.mapM (fun t => (d t.1).map (·, t.2)) with
+  | some c, some ts => some ⟨c, ts⟩
+  | _, _ => none
+
+/-- `v` from a left register equation `r = t` with `t = k·v + rest` (`k ≠ 0`) whose other cut
+    variables `θ` pins: `v = (r - rest) / k`, when `k` divides every coefficient of `r - rest` (a
+    down-counter `s5 = n - k`, a pointer `ra = A + k`, an even index `slot = 2j`). Only a candidate:
+    `checkCut` checks every equation with it. -/
+def pinLin (C : Cut) (θ : Nat → Option Tm) (σL σR : Side) (v : Nat) : Option Tm :=
+  C.regsL.findSome? fun q =>
+    let l := lin q.2
+    match l.ts.find? (fun a => a.2 == .var v) with
+    | some (k, _) =>
+      let rest : LinW := ⟨l.c, l.ts.filter (fun a => a.2 != .var v)⟩
+      if pinnedIn C.vars θ rest.toTm then
+        ((lin (get σL q.1)).sub (lin (substUsing θ (C.memories σL σR) rest.toTm))).divBy k
+          |>.map LinW.toTm
+      else none
+    | none => none
+
+/-- Rounds of `pinLin` over what the previous rounds pin. -/
+def pinIt (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) : Nat → Nat → Option Tm
+  | 0 => pinBase C cr σL σR
+  | n + 1 => fun v =>
+    match pinIt C cr σL σR n v with
+    | some t => some t
+    | none => if v ∈ C.vars then pinLin C (pinIt C cr σL σR n) σL σR v else none
+
+def pin (C : Cut) (cr : List (Nat × Tm)) (σL σR : Side) (v : Nat) : Option Tm :=
+  if v ∈ C.vars then pinIt C cr σL σR C.vars.length v else none
 
 variable (dec : Path → Tm → Option Bool)
 
