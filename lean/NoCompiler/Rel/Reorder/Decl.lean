@@ -44,7 +44,7 @@ variable (dec : Path → Tm → Option Bool)
 /-- The declaration on one explored end. -/
 def SumDecl.ok (D : SumDecl) (e : Rel.Side × Path × List JRec) : Bool :=
   match e.2.2[D.idx]? with
-  | some (J, d, oA) =>
+  | some (.sum J, d, oA) =>
     let θ := pin J.C [] oA oA
     let μ := J.C.memories oA oA
     let P := e.2.1
@@ -59,7 +59,7 @@ def SumDecl.ok (D : SumDecl) (e : Rel.Side × Path × List JRec) : Bool :=
       (J.C.base oA oA).under D.cv &&
       eqUnder dec 4 ((.br .bltu (.rop .sub (.var D.cv) D.k0) D.cnt, true) :: P)
         (substUsing θ' μ J.g) D.term
-  | none => false
+  | _ => false
 
 end
 

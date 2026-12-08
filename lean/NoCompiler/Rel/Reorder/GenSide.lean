@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Reorder.Rule
 import NoCompiler.Rel.Reorder.Unit
 import NoCompiler.Rel.Reorder.Jump
+import NoCompiler.Rel.Reorder.MapJump
 
 /-!
 One side of the reorder rule from a checker run (any ISA of the generic checker).
@@ -10,7 +11,8 @@ The unit head `h` carries a cut `C` (both of its sides the same: one machine sta
 cells are a function of the state. One exploration from the head (cuts at `h` and at the nest's
 exit `e`, one visit each) must end, on every path:
 
-* with `unitWrites` (stores in the zone or at the visit's cells);
+* with `writesOk` (stores in the zone or at the visit's cells; after a map jump, over its fresh
+  memory when the buffer is in the zone);
 * back at `h` with the cut re-established, `rank' = rank + 1 < N`, `N' = N`; or
 * at `e` with `rank + 1 = N`.
 
@@ -109,6 +111,82 @@ theorem eval_cvBelow {g : Nat → Word} {m : Word → Byte} {cv cv' : Nat → Wo
     simp only [eval, eval_cvBelow h a he.1, eval_cvBelow h b he.2]
 end AExp
 
+/-- A jump: past a sum loop (Rel/Reorder/Jump.lean) or a map loop (Rel/Reorder/MapJump.lean). -/
+inductive Jmp where
+  | sum (J : SumSpec)
+  | map (J : MapSpec)
+
+namespace Jmp
+variable {Img DomT : Type}
+
+def h : Jmp → Word
+  | .sum J => J.h
+  | .map J => J.hd
+
+def jumpOk (J : Jmp) (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (c : Img) (D : DomT)
+    (d : Nat) (oA : Rel.Side) (P : Path) : Bool :=
+  match J with
+  | .sum J => J.jumpOk I dec c D d oA P
+  | .map J => J.jumpOk I dec c D d oA P
+
+def cont (J : Jmp) (d : Nat) (oA : Rel.Side) : Rel.Side :=
+  match J with
+  | .sum J => J.cont d oA
+  | .map J => J.cont d oA
+
+def contPath (J : Jmp) (d : Nat) (oA : Rel.Side) (P : Path) : Path :=
+  match J with
+  | .sum J => J.contPath d oA P
+  | .map J => J.contPath d oA P
+
+def stable (J : Jmp) (d : Nat) (oA : Rel.Side) : Bool :=
+  match J with
+  | .sum J => J.stable d oA
+  | .map J => J.stable d oA
+
+/-- What the jump leaves; for a map jump also `stable` (the writes check reads the head through
+    it). -/
+def Fact (J : Jmp) (d : Nat) (oA : Rel.Side) (ρ : Env) : Prop :=
+  match J with
+  | .sum J => J.Fact d oA ρ
+  | .map J => J.stable d oA = true ∧ J.Fact d oA ρ
+
+theorem cont_pc (J : Jmp) (d : Nat) (oA : Rel.Side) : (J.cont d oA).pc.isSome = true := by
+  cases J <;> rfl
+
+theorem fact_congr {J : Jmp} {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true) {ρ ρ' : Env}
+    (h : Agree (fb d + 1) ρ ρ') (hf : J.Fact d oA ρ) : J.Fact d oA ρ' := by
+  cases J with
+  | sum J => exact J.fact_congr hs h hf
+  | map J => exact ⟨hf.1, J.fact_congr hs h hf.2⟩
+
+theorem jumpOk_stable {J : Jmp} {I : Isa Img DomT} {dec : Path → Tm → Option Bool} {c : Img}
+    {D : DomT} {d : Nat} {oA : Rel.Side} {P : Path} (h : J.jumpOk I dec c D d oA P = true) :
+    J.stable d oA = true := by
+  cases J with
+  | sum J =>
+    simp only [jumpOk, SumSpec.jumpOk, Bool.and_eq_true] at h; exact h.2
+  | map J =>
+    simp only [jumpOk, MapSpec.jumpOk, Bool.and_eq_true] at h; exact h.1.2
+
+theorem jump_sound {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+    (hI : Sym M I) (hdec : DecSound dec) {J : Jmp} {c : Img} {D : DomT} {d : Nat}
+    {oA : Rel.Side} {P : Path} (hj : J.jumpOk I dec c D d oA P = true) (hpc : oA.pc = some J.h)
+    (w0 : Nat → Word) {ρ : Env} (hw : ∀ i, i < 32 → ρ.w i = w0 i) (hu : ρ.u = M.uf)
+    (hret : M.retOk (ρ.w I.ra)) {uJ : M.S} (hrep : Rep M I.ra ρ oA uJ) (hP : P.Holds ρ)
+    {n : Nat} {sf : M.S} (hrun : Core.Run.N (M.step c) (M.inD D) n uJ sf) :
+    ∃ uE m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf ∧
+      Core.Steps (M.step c) (M.inD D) uJ uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
+        Rep M I.ra ρ' (J.cont d oA) uE ∧ (J.contPath d oA P).Holds ρ' ∧ J.Fact d oA ρ' := by
+  cases J with
+  | sum J => exact Reorder.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun
+  | map J =>
+    obtain ⟨uE, m, hm, hr, hs, ρ', hag, hrep', hP', hF⟩ :=
+      J.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun
+    exact ⟨uE, m, hm, hr, hs, ρ', hag, hrep', hP', jumpOk_stable (J := .map J) hj, hF⟩
+
+end Jmp
+
 /-- What the certificate gives for one side. -/
 structure Spec where
   C : Cut
@@ -124,9 +202,11 @@ structure Spec where
       (Rel/Reorder/Jump.lean), at most `jdepth` of them along a path. -/
   jumps : List SumSpec := []
   jdepth : Nat := 0
+  /-- Inner map loops passed the same way (Rel/Reorder/MapJump.lean). -/
+  maps : List MapSpec := []
 
 /-- A jump on a path: the loop, its depth, and the explored state at its head. -/
-abbrev JRec := SumSpec × Nat × Rel.Side
+abbrev JRec := Jmp × Nat × Rel.Side
 
 /-- All the lists, if each is there. -/
 def optJoin {α : Type} : List (Option (List α)) → Option (List α)
@@ -164,10 +244,14 @@ def Spec.cvE (o : Rel.Side) (v : Nat) : Tm := (pin S.C [] o o v).getD (.var v)
 def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)), dec, resolveP dec⟩
+  ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
+    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec⟩
 
 /-- The jump whose loop head is `p`. -/
-def Spec.findJ (p : Word) : Option SumSpec := S.jumps.find? (fun J => J.h == p)
+def Spec.findJ (p : Word) : Option Jmp :=
+  match S.jumps.find? (fun J => J.h == p) with
+  | some J => some (.sum J)
+  | none => (S.maps.find? (fun J => J.hd == p)).map .map
 
 /-- The unit's exploration from `σ` under `P`, at jump depth `d` with jumps `rs` behind: the
     path ends at the unit's head or exit, each with the jumps on its way; at a loop head, the
@@ -192,25 +276,47 @@ def Spec.static : Bool :=
     S.C.regsR.all (fun q => q.2.under (fb 0)) && S.C.memL.under (fb 0) &&
     S.C.memR.under (fb 0) && S.C.facts.all (·.under (fb 0)) &&
     S.rank.cvBelow (fb 0) && S.N.cvBelow (fb 0) &&
-    S.jumps.all (fun J => J.h != S.h && J.h != S.exit)
+    S.jumps.all (fun J => J.h != S.h && J.h != S.exit) &&
+    S.maps.all (fun J => J.hd != S.h && J.hd != S.exit)
 
 /-- The explored ends with their jumps. -/
 def Spec.runs (c : Img) (D : DomT) : Option (List (Rel.Side × Path × List JRec)) :=
   if S.static then S.go I dec c D (S.jdepth + 1) 0 [] S.start (factsPath S.C.facts) else none
 
+/-- A map jump's buffer lies in the zone: `sp` plus a constant, its `8·(N - k0)` bytes within the
+    zone's part from `sp` up. -/
+def Spec.bufZone (J : MapSpec) (oA : Rel.Side) (P : Path) : Bool :=
+  match ((lin (J.subT oA J.base)).sub (lin (.var I.sp))).const? with
+  | some k => decide (k.toNat ≤ S.zoneHi ∧ S.zone + S.zoneHi < 2 ^ 64) &&
+      dec P (NLemma.leT (.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0)))
+        (.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat)))) == some true
+  | none => false
+
+/-- The writes at a path end: its stores `storeOk`, over the start memory or over a map jump's
+    fresh memory whose buffer is in the zone (that jump's head memory: stores `storeOk` over the
+    start memory). -/
+def Spec.writesOk (o : Rel.Side × Path × List JRec) : Bool :=
+  let cells := S.cells.map (S.sT dec)
+  let Mv := Rel.base S.start.mem
+  (stores o.1.mem).all (fun p => storeOk I dec S.zone S.zoneHi cells o.2.1 p.1 p.2) &&
+    (Rel.base o.1.mem == Mv || o.2.2.any fun r => match r with
+      | (.map J, d, oA) => Rel.base o.1.mem == .mvar (fb d) && Rel.base oA.mem == Mv &&
+          (stores oA.mem).all (fun p => storeOk I dec S.zone S.zoneHi cells o.2.1 p.1 p.2) &&
+          S.bufZone I dec J oA o.2.1
+      | _ => false)
+
 /-- One path end of the unit's exploration. -/
-def Spec.endOk (o : Rel.Side × Path) : Bool :=
-  let σh := S.start
-  unitWrites I dec S.zone S.zoneHi (S.cells.map (S.sT dec)) (Rel.base σh.mem) [o] &&
+def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
+  S.writesOk I dec o &&
     match o.1.pc with
     | some p =>
       if p == S.h then
-        checkCut I dec S.C [] o.1 o.1 o.2 &&
-          dec o.2 (eqT (S.eT o.1 S.rank) (.rop .add (S.sT dec S.rank) (.lit 1))) == some true &&
-          dec o.2 (.br .bltu (S.eT o.1 S.rank) (S.sT dec S.N)) == some true &&
-          dec o.2 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true
+        checkCut I dec S.C [] o.1 o.1 o.2.1 &&
+          dec o.2.1 (eqT (S.eT o.1 S.rank) (.rop .add (S.sT dec S.rank) (.lit 1))) == some true &&
+          dec o.2.1 (.br .bltu (S.eT o.1 S.rank) (S.sT dec S.N)) == some true &&
+          dec o.2.1 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true
       else if p == S.exit then
-        dec o.2 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true
+        dec o.2.1 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true
       else false
     | none => false
 
@@ -230,7 +336,7 @@ def Spec.check (c : Img) (D : DomT) : Bool :=
     S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
     (stores S.start.mem).all (fun p => inZoneH I S.zone S.zoneHi p.1 p.2) &&
     match S.runs I dec c D with
-    | some outs => outs.all fun e => S.endOk I dec (e.1, e.2.1)
+    | some outs => outs.all fun e => S.endOk I dec e
     | none => false
 
 end
@@ -304,9 +410,113 @@ theorem cutHolds_agree {ra : Nat} {C : Cut} {ρ ρ' : Env} {raw : Word} {uL uR :
   · rw [hag.M _ hmR]; exact h10
   · rw [hag.B _ (List.all_eq_true.1 hf f hf')]; exact h11 f hf'
 
-theorem jumpOk_stable {J : SumSpec} {c : Img} {D : DomT} {d : Nat} {oA : Rel.Side} {P : Path}
-    (h : J.jumpOk I dec c D d oA P = true) : J.stable d oA = true := by
-  unfold SumSpec.jumpOk at h; simp only [Bool.and_eq_true] at h; exact h.2
+theorem findJ_h {p : Word} {J : Jmp} (h : S.findJ p = some J) : J.h = p := by
+  unfold Spec.findJ at h
+  split at h
+  · rename_i J' hJ'
+    cases h
+    have := List.find?_some hJ'
+    simp only [beq_iff_eq] at this
+    exact this
+  · obtain ⟨J', hJ', rfl⟩ := Option.map_eq_some_iff.1 h
+    have := List.find?_some hJ'
+    simp only [beq_iff_eq] at this
+    exact this
+
+/-- Stores that are `storeOk`, at a byte outside the zone and the cells: the memory below them. -/
+theorem storeOk_M (hdec : DecSound dec) {z zh : Nat} {cells : List Tm} {P : Path} {ρ : Env}
+    {t : Tm} (hs : (stores t).all (fun p => storeOk I dec z zh cells P p.1 p.2) = true)
+    (hP : P.Holds ρ) {x : Word} (hz : ¬ (zoneR (ρ.w I.sp) z zh).mem x)
+    (hc : ∀ c ∈ cells, c.W ρ ≠ x) : t.M ρ x = (Rel.base t).M ρ x := by
+  rw [M_of_not_stores ρ x _ ?_]
+  intro p hp
+  have hok := List.all_eq_true.1 hs p hp
+  refine Nat.le_of_not_lt fun hlt => ?_
+  unfold storeOk at hok
+  rcases Bool.or_eq_true_iff.1 hok with hzn | hall
+  · exact hz (inZoneH_sound I ρ hzn hlt)
+  · have hi := List.all_eq_true.1 hall _ (List.mem_range.2 hlt)
+    obtain ⟨c, hcm, hd⟩ := List.any_eq_true.1 hi
+    have hb := hdec ρ P _ true (by simpa using hd) hP
+    rw [eqT_B] at hb
+    have hcx : c.W ρ = x := by
+      have e := (beq_iff_eq.1 hb).symm
+      rw [e]
+      show evalR .add (p.1.W ρ) (BitVec.ofNat 64 (x - p.1.W ρ).toNat) = x
+      simp only [evalR, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+      bv_omega
+    exact hc c hcm hcx
+
+/-- **Writes, sound.** At an end whose path holds and whose jumps' facts hold, a byte outside the
+    zone and the cells holds what the start memory below its stores holds. -/
+theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List JRec}
+    (hw : S.writesOk I dec o = true) {ρ : Env} (hP : o.2.1.Holds ρ)
+    (hF : ∀ r ∈ o.2.2, r.1.Fact r.2.1 r.2.2 ρ) {x : Word}
+    (hz : ¬ (zoneR (ρ.w I.sp) S.zone S.zoneHi).mem x)
+    (hc : ∀ c ∈ S.cells.map (S.sT dec), c.W ρ ≠ x) :
+    o.1.mem.M ρ x = (Rel.base S.start.mem).M ρ x := by
+  unfold Spec.writesOk at hw
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.any_eq_true] at hw
+  obtain ⟨hs, hb⟩ := hw
+  rw [storeOk_M hdec hs hP hz hc]
+  rcases hb with hb | ⟨⟨J, d, oA⟩, hr, hm⟩
+  · rw [hb]
+  cases J with
+  | sum _ => simp at hm
+  | map J =>
+  simp only [Bool.and_eq_true, beq_iff_eq] at hm
+  obtain ⟨⟨⟨hbm, hbA⟩, hsA⟩, hbz⟩ := hm
+  obtain ⟨hst, ⟨hM1, -⟩, hBd⟩ := hF _ hr
+  have hst' := hst
+  unfold MapSpec.stable at hst'
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, List.all_eq_true] at hst'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpins, -⟩, hbM⟩, hkeep⟩, hmr⟩, hbC⟩, hbR⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hst'
+  have hθ : ∀ i t, pin J.C [] oA oA i = some t → isWT t = true := fun i t h => by
+    by_cases hi : i ∈ J.C.vars
+    · have := hpins i hi; rw [h] at this; simp only [Bool.and_eq_true] at this; exact this.2
+    · rw [pin_none hi] at h; cases h
+  have hμ := cutMemories_isM (C := J.C) (σL := oA) (σR := oA) hbM (by simp [hmr])
+  let ρb := J.bEnv oA ρ
+  have hsub : ∀ t, (J.subT oA t).W ρ = t.W ρb := fun t => by
+    show ((substUsing _ _ t).eval ρ).W = _
+    rw [substUsing_eval' ρ hθ hμ]; rfl
+  have hCm : ρb.m J.C.mem = oA.mem.M ρ := by
+    simp only [ρb, MapSpec.bEnv, Env.cutUsing, Cut.memories, hmr, hkeep, Cut.base, hbC, hbR]
+    simp
+  -- the buffer is in the zone, so `x` is outside it
+  have hout : 8 * (J.NN ρb).toNat ≤ (x - J.base.W ρb).toNat := by
+    refine Nat.le_of_not_lt fun hlt => hz ?_
+    unfold Spec.bufZone at hbz
+    split at hbz
+    · rename_i k hk
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hbz
+      obtain ⟨⟨hkz, hzz⟩, hd⟩ := hbz
+      have hk' := LinW.const?_eval ρ hk
+      simp only [LinW.eval_sub, lin_eval, Tm.W_var] at hk'
+      rw [hsub] at hk'
+      have h8 := hdec ρ o.2.1 _ true hd hP
+      rw [NLemma.leT_B] at h8
+      have h8' := of_decide_eq_true h8
+      have hm8 : (Tm.rop .mul (.lit 8) (J.subT oA (.rop .sub J.N J.k0))).W ρ = 8 * J.NN ρb := by
+        show evalR .mul 8 ((J.subT oA (.rop .sub J.N J.k0)).W ρ) = _
+        rw [hsub]; rfl
+      rw [hm8] at h8'
+      have hBd' : (J.base.W ρb).toNat + 8 * (J.NN ρb).toNat < 2 ^ 64 := hBd
+      have h8N : (8 * J.NN ρb).toNat = 8 * (J.NN ρb).toNat := by
+        rw [BitVec.toNat_mul]; simp; omega
+      have hl : (Tm.lit (BitVec.ofNat 64 (S.zoneHi - k.toNat))).W ρ =
+          BitVec.ofNat 64 (S.zoneHi - k.toNat) := rfl
+      rw [hl, h8N, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at h8'
+      unfold zoneR Shared.Region.mem
+      simp only
+      have hz64 : (BitVec.ofNat 64 S.zone).toNat = S.zone := by simp; omega
+      generalize J.base.W ρb = b at hk' hlt
+      generalize (J.NN ρb).toNat = nn at hlt h8'
+      bv_omega
+    · cases hbz
+  rw [hbm]
+  show ρ.m (fb d) x = _
+  rw [hM1 x hout, hCm, storeOk_M hdec hsA hP hz hc, hbA]
 
 /-- **The exploration with jumps, sound.** From a state the start represents, under a valuation
     where the path holds and the jumps behind have their folds, the run reaches a state an end
@@ -339,11 +549,9 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
       · rename_i hjok
         have hpc : o.1.pc = some J.h := by
           obtain ⟨p, hp, hf⟩ := Option.bind_eq_some_iff.1 hJ
-          have := List.find?_some hf
-          simp only [beq_iff_eq] at this
-          rw [hp, this]
+          rw [hp, findJ_h hf]
         obtain ⟨uE, m', hm', hrunE, hstE, ρ1, hag1, hrep1, hpath1, hfact1⟩ :=
-          jump_sound hI hdec hjok hpc w0 hw hu hret hr hpo hru
+          Jmp.jump_sound hI hdec hjok hpc w0 hw hu hret hr hpo hru
         have h32 : ∀ i, i < 32 → i < fb d := fun i hi => by unfold fb; omega
         have hw1 : ∀ i, i < 32 → ρ1.w i = w0 i := fun i hi => by rw [hag1.w i (h32 i hi)]; exact hw i hi
         have hret1 : M.retOk (ρ1.w I.ra) := by rw [hag1.w _ (h32 _ hI.ra_lt)]; exact hret
@@ -354,10 +562,10 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
           · obtain ⟨hd, hs, hf⟩ := hrs r hr'
             exact ⟨by omega, hs, r.1.fact_congr hs (hag1.mono (Nat.le_of_lt (fb_mono hd))) hf⟩
           · simp only [List.mem_singleton] at hr'; subst hr'
-            exact ⟨by simp, jumpOk_stable hjok, hfact1⟩
+            exact ⟨by simp, Jmp.jumpOk_stable hjok, hfact1⟩
         obtain ⟨e, he, u2, m2, ρ2, hm2, hrun2, hst2, hag2, hP2, hrep2, hF2⟩ :=
           ih (d + 1) _ _ _ a ha ρ1 uE m' hw1 (hag1.u.trans hu) hret1 hrep1 hpath1
-            (by simp [SumSpec.cont]) hrs1 hrunE
+            (Jmp.cont_pc J d o.1) hrs1 hrunE
         have hdd : fb d ≤ fb (d + 1) := Nat.le_of_lt (Nat.lt_of_succ_lt (fb_mono (Nat.lt_succ_self d)))
         exact ⟨e, hsub e he, u2, m2, ρ2, by omega, hrun2, hst.trans (hstE.trans hst2),
           hag1.trans hag2 hdd, hP2, hrep2, hF2⟩
@@ -391,7 +599,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   case isFalse => cases hruns
   rename_i hstat
   simp only [Spec.static, Bool.and_eq_true] at hstat
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨_, hrLB⟩, hrRB⟩, hmLB⟩, hmRB⟩, hfB⟩, hrkB⟩, hNB⟩, _⟩ := hstat
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hrLB⟩, hrRB⟩, hmLB⟩, hmRB⟩, hfB⟩, hrkB⟩, hNB⟩, _⟩, _⟩ := hstat
   obtain ⟨ρ, hc, hret, huf, hw, hk, hN⟩ := hinv
   have hpcLo : S.C.pcLo = some S.h := by simp [Cut.pcLo, hretL, Spec.h]
   have hrep : Rep M I.ra (startEnv (M := M) ρ u u) S.start u := by
@@ -444,8 +652,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     intro x hx hz
     have hsp : ρx.w I.sp = w0 I.sp := hwx I.sp hI.sp_lt
     rw [hr2.2.2.2.2.1, hrepx.2.2.2.2.1]
-    rw [unitWrites_sound I hdec hwr (List.mem_singleton_self (e.1, e.2.1)) hpo x
-      (by rw [hsp]; exact hz) (fun ct hct e' => ?_)]
+    rw [S.writesOk_sound hdec hwr hpo hF (by rw [hsp]; exact hz) (fun ct hct e' => ?_)]
     · refine (M_of_not_stores ρx x _ fun p hp => Nat.le_of_not_lt fun hlt => hz ?_).symm
       show (zoneR (w0 I.sp) S.zone S.zoneHi).mem x
       rw [← hsp]; exact inZoneH_sound I ρx (hzst p hp) hlt
