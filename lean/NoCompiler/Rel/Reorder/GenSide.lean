@@ -188,9 +188,9 @@ def Spec.go (c : Img) (D : DomT) : Nat → Nat → List JRec → Rel.Side → Pa
 
 /-- What keeps the head's terms apart from the jumps' fresh variables (below `fb 0`). -/
 def Spec.static : Bool :=
-  S.C.vars.all (· < fb 0) && S.C.regsL.all (fun q => q.2.varsBelow (fb 0)) &&
-    S.C.regsR.all (fun q => q.2.varsBelow (fb 0)) && S.C.memL.varsBelow (fb 0) &&
-    S.C.memR.varsBelow (fb 0) && S.C.facts.all (·.varsBelow (fb 0)) &&
+  S.C.vars.all (· < fb 0) && S.C.regsL.all (fun q => q.2.under (fb 0)) &&
+    S.C.regsR.all (fun q => q.2.under (fb 0)) && S.C.memL.under (fb 0) &&
+    S.C.memR.under (fb 0) && S.C.facts.all (·.under (fb 0)) &&
     S.rank.cvBelow (fb 0) && S.N.cvBelow (fb 0) &&
     S.jumps.all (fun J => J.h != S.h && J.h != S.exit)
 
@@ -292,10 +292,10 @@ theorem cutUsing_w (ρ : Env) (o : Rel.Side) (μ : Nat → Option Tm) (v : Nat) 
 
 theorem cutHolds_agree {ra : Nat} {C : Cut} {ρ ρ' : Env} {raw : Word} {uL uR : M.S} {k : Nat}
     (h : CutHolds (M := M) ra C ρ raw uL uR) (hag : Agree k ρ ρ')
-    (hrL : C.regsL.all (fun q => q.2.varsBelow k) = true)
-    (hrR : C.regsR.all (fun q => q.2.varsBelow k) = true)
-    (hmL : C.memL.varsBelow k = true) (hmR : C.memR.varsBelow k = true)
-    (hf : C.facts.all (·.varsBelow k) = true) : CutHolds (M := M) ra C ρ' raw uL uR := by
+    (hrL : C.regsL.all (fun q => q.2.under k) = true)
+    (hrR : C.regsR.all (fun q => q.2.under k) = true)
+    (hmL : C.memL.under k = true) (hmR : C.memR.under k = true)
+    (hf : C.facts.all (·.under k) = true) : CutHolds (M := M) ra C ρ' raw uL uR := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := h
   refine ⟨h1, h2, h3, h4, h5, h6, fun q hq => ?_, fun q hq => ?_, ?_, ?_, fun f hf' => ?_⟩
   · rw [hag.W _ (List.all_eq_true.1 hrL q hq)]; exact h7 q hq

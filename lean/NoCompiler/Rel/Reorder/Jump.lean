@@ -27,52 +27,70 @@ theorem fb_mono {d d' : Nat} (h : d < d') : fb d + 1 < fb d' := by
     rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ (by omega)
   omega
 
-/-- Two valuations that agree on the word variables below `k` (and on the rest but `w`) agree
-    on the terms whose variables are below `k`. -/
+/-- The word and memory variables of a term are below `k`. -/
+def _root_.NoCompiler.Rel.Tm.under (k : Nat) : Tm → Bool
+  | .var i => decide (i < k)
+  | .mvar j => decide (j < k)
+  | .rop _ a b => a.under k && b.under k
+  | .rwop _ a b => a.under k && b.under k
+  | .br _ a b => a.under k && b.under k
+  | .uop _ a => a.under k
+  | .sh _ a _ => a.under k
+  | .shw _ a _ => a.under k
+  | .b2w a => a.under k
+  | .bnot a => a.under k
+  | .ld _ m a => m.under k && a.under k
+  | .uf _ a b c => a.under k && b.under k && c.under k
+  | .ite c a b => c.under k && a.under k && b.under k
+  | .st _ m a v => m.under k && a.under k && v.under k
+  | _ => true
+
+/-- Two valuations that agree on the word and memory variables below `k` (and on the rest but
+    `w`, `m`) agree on the terms whose variables are below `k`. -/
 theorem eval_below {k : Nat} {ρ ρ' : Env} (hw : ∀ i, i < k → ρ.w i = ρ'.w i)
-    (hh : ρ.h = ρ'.h) (hm : ρ.m = ρ'.m) (hu : ρ.u = ρ'.u) :
-    ∀ t : Tm, t.varsBelow k = true → t.eval ρ = t.eval ρ' := by
+    (hh : ρ.h = ρ'.h) (hm : ∀ j, j < k → ρ.m j = ρ'.m j) (hu : ρ.u = ρ'.u) :
+    ∀ t : Tm, t.under k = true → t.eval ρ = t.eval ρ' := by
   intro t ht
   induction t with
-  | var i => simp only [Tm.varsBelow, decide_eq_true_eq] at ht; simp [Tm.eval, hw i ht]
+  | var i => simp only [Tm.under, decide_eq_true_eq] at ht; simp [Tm.eval, hw i ht]
   | hv => simp [Tm.eval, hh]
-  | mvar => simp [Tm.eval, hm]
+  | mvar j => simp only [Tm.under, decide_eq_true_eq] at ht; simp [Tm.eval, hm j ht]
   | lit | blit => rfl
-  | uf => simp_all [Tm.varsBelow, Tm.eval, ← Tm.eval_W]
-  | _ => simp_all [Tm.varsBelow, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
+  | uf => simp_all [Tm.under, Tm.eval, ← Tm.eval_W]
+  | _ => simp_all [Tm.under, Tm.eval, ← Tm.eval_W, ← Tm.eval_B, ← Tm.eval_M]
 
 /-- Agreement below `k`. -/
 structure Agree (k : Nat) (ρ ρ' : Env) : Prop where
   w : ∀ i, i < k → ρ'.w i = ρ.w i
   h : ρ'.h = ρ.h
-  m : ρ'.m = ρ.m
+  m : ∀ j, j < k → ρ'.m j = ρ.m j
   u : ρ'.u = ρ.u
 
-theorem Agree.refl (k : Nat) (ρ : Env) : Agree k ρ ρ := ⟨fun _ _ => rfl, rfl, rfl, rfl⟩
+theorem Agree.refl (k : Nat) (ρ : Env) : Agree k ρ ρ := ⟨fun _ _ => rfl, rfl, fun _ _ => rfl, rfl⟩
 
 theorem Agree.trans {k k' : Nat} {ρ ρ' ρ'' : Env} (h1 : Agree k ρ ρ') (h2 : Agree k' ρ' ρ'')
     (hk : k ≤ k') : Agree k ρ ρ'' :=
-  ⟨fun i hi => (h2.w i (by omega)).trans (h1.w i hi), h2.h.trans h1.h, h2.m.trans h1.m,
-    h2.u.trans h1.u⟩
+  ⟨fun i hi => (h2.w i (by omega)).trans (h1.w i hi), h2.h.trans h1.h,
+    fun j hj => (h2.m j (by omega)).trans (h1.m j hj), h2.u.trans h1.u⟩
 
 theorem Agree.mono {k k' : Nat} {ρ ρ' : Env} (h : Agree k' ρ ρ') (hk : k ≤ k') : Agree k ρ ρ' :=
-  ⟨fun i hi => h.w i (by omega), h.h, h.m, h.u⟩
+  ⟨fun i hi => h.w i (by omega), h.h, fun j hj => h.m j (by omega), h.u⟩
 
-theorem Agree.eval {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.varsBelow k = true) :
+theorem Agree.eval {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.under k = true) :
     t.eval ρ' = t.eval ρ :=
   eval_below h.w h.h h.m h.u t ht
 
-theorem Agree.W {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.varsBelow k = true) :
+theorem Agree.W {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.under k = true) :
     t.W ρ' = t.W ρ := by simp only [Tm.W, h.eval t ht]
 
-theorem Agree.B {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.varsBelow k = true) :
+theorem Agree.B {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.under k = true) :
     t.B ρ' = t.B ρ := by simp only [Tm.B, h.eval t ht]
 
-theorem Agree.M {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.varsBelow k = true) :
+theorem Agree.M {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') (t : Tm) (ht : t.under k = true) :
     t.M ρ' = t.M ρ := by simp only [Tm.M, h.eval t ht]
 
 theorem Agree.holds {k : Nat} {ρ ρ' : Env} (h : Agree k ρ ρ') {P : Path}
-    (hb : P.all (fun q => q.1.varsBelow k) = true) (hP : P.Holds ρ) : P.Holds ρ' := by
+    (hb : P.all (fun q => q.1.under k) = true) (hP : P.Holds ρ) : P.Holds ρ' := by
   intro q hq
   rw [h.B q.1 (List.all_eq_true.1 hb q hq)]; exact hP q hq
 
@@ -113,8 +131,8 @@ def SumSpec.contPath (d : Nat) (oA : Rel.Side) (P : Path) : Path :=
 /-- What the fold's value needs to stay the same when variables from `fb d` on change. -/
 def SumSpec.stable (d : Nat) (oA : Rel.Side) : Bool :=
   J.C.vars.all (fun v => match pin J.C [] oA oA v with
-    | some t => t.varsBelow (fb d) | none => false) &&
-    (J.C.base oA oA).varsBelow (fb d) && !J.C.keepMemL && J.C.memRight == none &&
+    | some t => t.under (fb d) | none => false) &&
+    (J.C.base oA oA).under (fb d) && !J.C.keepMemL && J.C.memRight == none &&
     Tm.within (J.k :: J.fixed) J.C.mem J.g && Tm.within J.fixed J.C.mem J.N &&
     J.C.vars.contains J.k && J.C.vars.contains J.a && J.fixed.all J.C.vars.contains &&
     J.C.vars.all (fun v => match pin J.C [] oA oA v with | some t => isWT t | none => false) &&
@@ -127,7 +145,7 @@ def SumSpec.jumpOk (c : Img) (D : DomT) (d : Nat) (oA : Rel.Side) (P : Path) : B
     J.E.facts.all (Tm.within J.E.vars J.E.mem) &&
     checkCut I dec J.C [] oA oA P &&
     dec P (substUsing (pin J.C [] oA oA) (J.C.memories oA oA) (.br .bltu (.var J.k) J.N)) == some true &&
-    P.all (fun q => q.1.varsBelow (fb d)) && oA.mem.varsBelow (fb d) && oA.mem.isM &&
+    P.all (fun q => q.1.under (fb d)) && oA.mem.under (fb d) && oA.mem.isM &&
     J.stable d oA
 
 end
@@ -260,7 +278,7 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
   let ρ' := jumpEnv M d ρ (J.rhs oA ρ) uE
   have hag : Agree (fb d) ρ ρ' :=
     ⟨fun i hi => by simp [ρ', jumpEnv, show i ≠ fb d by omega, show ¬ fb d < i by omega],
-      rfl, rfl, rfl⟩
+      rfl, fun _ _ => rfl, rfl⟩
   -- the memory at the exit is the head's
   have hmemJ : M.mem uJ = ρb.m J.C.mem := by
     rw [hCmem]; simp only [Cut.memL, cutMem, hslL, List.foldr_nil]; rfl

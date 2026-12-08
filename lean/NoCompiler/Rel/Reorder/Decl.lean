@@ -54,9 +54,9 @@ def SumDecl.ok (D : SumDecl) (e : Rel.Side × Path × List JRec) : Bool :=
       eqUnder dec 4 P ((θ J.k).getD (.var J.k)) D.k0 && eqUnder dec 4 P ((θ J.a).getD (.var J.a)) D.A0 &&
       dec P (.br .bltu D.k0 Nt) == some true &&
       eqUnder dec 4 P (.rop .sub Nt D.k0) D.cnt &&
-      P.all (fun q => q.1.varsBelow D.cv) && D.k0.varsBelow D.cv && D.cnt.varsBelow D.cv &&
-      J.C.vars.all (fun v => match θ v with | some t => t.varsBelow D.cv | none => false) &&
-      (J.C.base oA oA).varsBelow D.cv &&
+      P.all (fun q => q.1.under D.cv) && D.k0.under D.cv && D.cnt.under D.cv &&
+      J.C.vars.all (fun v => match θ v with | some t => t.under D.cv | none => false) &&
+      (J.C.base oA oA).under D.cv &&
       eqUnder dec 4 ((.br .bltu (.rop .sub (.var D.cv) D.k0) D.cnt, true) :: P)
         (substUsing θ' μ J.g) D.term
   | none => false
@@ -141,7 +141,7 @@ theorem SumDecl.ok_sound (hdec : DecSound dec) {D : SumDecl} {e : Rel.Side × Pa
     let c := D.k0.W ρ + BitVec.ofNat 64 i
     let ρ'' := D.at ρ c
     have hag : Agree D.cv ρ ρ'' :=
-      ⟨fun j hj => by simp [ρ'', SumDecl.at, show j ≠ D.cv by omega], rfl, rfl, rfl⟩
+      ⟨fun j hj => by simp [ρ'', SumDecl.at, show j ≠ D.cv by omega], rfl, fun _ _ => rfl, rfl⟩
     have hP'' : Path.Holds ρ'' ((Tm.br .bltu (.rop .sub (.var D.cv) D.k0) D.cnt, true) :: e.2.1) := by
       intro q hq
       rcases List.mem_cons.1 hq with rfl | hq
