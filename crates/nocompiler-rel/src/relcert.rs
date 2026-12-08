@@ -2790,6 +2790,11 @@ pub struct CertArgs {
     /// `explore`: the instruction budget over all paths
     #[arg(long, default_value_t = 20000)]
     budget: usize,
+    /// `explore`: check the ends at this certificate's (first reorder block's) head instead
+    #[arg(long)]
+    exit_cert: Option<String>,
+    #[arg(long)]
+    exit_labels_right: Option<String>,
 }
 
 impl CertArgs {
@@ -2836,7 +2841,25 @@ impl CertArgs {
                         extra: Vec::new(),
                     };
                     let side = usize::from(self.side == "R");
-                    crate::reorder_explore::explore(&ct.raw, self.block, side, &code, self.budget)
+                    let exit_cut = match &self.exit_cert {
+                        Some(f) => {
+                            let src2 =
+                                std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
+                            let r2 = read_labels(self.exit_labels_right.as_deref())?;
+                            let c2 =
+                                text_to_cert_all(&src2, None, None, left.as_ref(), r2.as_ref())?;
+                            Some(crate::reorder_explore::head_as_exit(&c2.raw, 0, side)?)
+                        }
+                        None => None,
+                    };
+                    crate::reorder_explore::explore(
+                        &ct.raw,
+                        self.block,
+                        side,
+                        &code,
+                        self.budget,
+                        exit_cut,
+                    )
                 }
             }
         };

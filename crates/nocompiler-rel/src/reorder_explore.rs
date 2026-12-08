@@ -6,6 +6,7 @@
 //! instead of unrolling it. A diagnosis tool: Lean's check is what proves.
 
 use crate::emu::Code;
+use crate::relcert::SubCut;
 use crate::relcert::{Raw, SumBlock, T, text};
 use nocompiler_rv::isa::{IOp, Instr, LdOp, ShOp, ShWOp, StOp};
 use std::collections::{BTreeMap, BTreeSet};
@@ -252,7 +253,7 @@ fn sat(facts: &[T], c: &T) -> Option<bool> {
         s += &format!("(assert {f})\n");
     }
     s += &format!("(assert {g})\n(check-sat)\n");
-    match crate::smt::solve(&s, 5).as_str() {
+    match crate::smt::solve(&s, 30).as_str() {
         "sat" => Some(true),
         "unsat" => Some(false),
         _ => None,
@@ -272,6 +273,8 @@ pub struct PathEnd {
     pub end: String,
     pub pc: u64,
     pub branches: Vec<String>,
+    /// at a stop: the state and the path's facts
+    state: Option<(St8, Vec<T>)>,
 }
 
 struct Ctx<'a> {
@@ -330,6 +333,7 @@ impl Ctx<'_> {
                     end: "stop".into(),
                     pc,
                     branches: br,
+                    state: Some((s, facts)),
                 });
                 return;
             }
@@ -342,6 +346,7 @@ impl Ctx<'_> {
                         end: "call without a literal return address".into(),
                         pc,
                         branches: br,
+                        state: None,
                     });
                     return;
                 };
@@ -356,6 +361,7 @@ impl Ctx<'_> {
                     end: "LOOP (pc revisited within the segment)".into(),
                     pc,
                     branches: br,
+                    state: None,
                 });
                 return;
             }
@@ -365,6 +371,7 @@ impl Ctx<'_> {
                     end: "out of budget".into(),
                     pc,
                     branches: br,
+                    state: None,
                 });
                 return;
             }
@@ -374,6 +381,7 @@ impl Ctx<'_> {
                     end: "no instruction (left the code)".into(),
                     pc,
                     branches: br,
+                    state: None,
                 });
                 return;
             };
@@ -401,6 +409,7 @@ impl Ctx<'_> {
                             end: format!("indirect jump to {}", show(&t, &self.names)),
                             pc,
                             branches: br,
+                            state: None,
                         });
                         return;
                     };
@@ -519,6 +528,7 @@ impl Ctx<'_> {
                         end: "ecall/unimp".into(),
                         pc,
                         branches: br,
+                        state: None,
                     });
                     return;
                 }
@@ -658,6 +668,56 @@ fn load(op: &str, m: &T, a: &T) -> T {
     T::Ld(op.into(), b(cur.clone()), b(a.clone()))
 }
 
+/// `t` with its cut variables and the cut memory `M1` replaced.
+fn inst(t: &T, val: &BTreeMap<u64, T>, mem: &T) -> T {
+    match t {
+        T::Var(v) if *v >= 32 => val.get(v).cloned().unwrap_or_else(|| t.clone()),
+        T::Mvar(1) => mem.clone(),
+        T::Rop(o, a, c) => T::Rop(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
+        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
+        T::Br(o, a, c) => T::Br(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
+        T::Ld(o, m, a) => T::Ld(o.clone(), b(inst(m, val, mem)), b(inst(a, val, mem))),
+        T::Sh(o, a, n) => T::Sh(o.clone(), b(inst(a, val, mem)), *n),
+        T::Shw(o, a, n) => T::Shw(o.clone(), b(inst(a, val, mem)), *n),
+        T::Uop(o, a) => T::Uop(o.clone(), b(inst(a, val, mem))),
+        T::B2w(c) => T::B2w(b(inst(c, val, mem))),
+        T::Bnot(c) => T::Bnot(b(inst(c, val, mem))),
+        T::Ite(c, x, y) => T::Ite(
+            b(inst(c, val, mem)),
+            b(inst(x, val, mem)),
+            b(inst(y, val, mem)),
+        ),
+        T::St(w, m, a, v) => T::St(
+            *w,
+            b(inst(m, val, mem)),
+            b(inst(a, val, mem)),
+            b(inst(v, val, mem)),
+        ),
+        t => t.clone(),
+    }
+}
+
+/// A cell's address (over the head's registers and memory `M0`) at the head state.
+fn cell_at(t: &T, h: &St8) -> T {
+    match t {
+        T::Var(r) if *r < 32 => h.regs[*r as usize].clone(),
+        T::Mvar(_) => h.mem.clone(),
+        T::Rop(o, a, c) => T::Rop(o.clone(), b(cell_at(a, h)), b(cell_at(c, h))),
+        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(cell_at(a, h)), b(cell_at(c, h))),
+        T::Ld(o, m, a) => {
+            let a2 = cell_at(a, h);
+            load(o, &cell_at(m, h), &a2)
+        }
+        T::Sh(o, a, n) => T::Sh(o.clone(), b(cell_at(a, h)), *n),
+        t => t.clone(),
+    }
+}
+
+/// Whether `c` holds under `facts` (`facts ∧ ¬c` unsat).
+fn valid(facts: &[T], c: &T) -> Option<bool> {
+    sat(facts, &T::Bnot(b(c.clone()))).map(|x| !x)
+}
+
 fn subst(t: &T, val: &BTreeMap<u64, T>) -> Option<T> {
     Some(match t {
         T::Var(v) if *v >= 32 => val.get(v)?.clone(),
@@ -676,6 +736,7 @@ pub(crate) fn explore(
     side: usize,
     code: &Code,
     budget: usize,
+    exit_cut: Option<SubCut>,
 ) -> Result<String, String> {
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
     let mut names: BTreeMap<u64, String> = ro.names.iter().map(|(n, i)| (*i, n.clone())).collect();
@@ -705,6 +766,9 @@ pub(crate) fn explore(
     }
     let sums: Vec<&SumBlock> = raw.sums.iter().filter(|sb| sb.side == side).collect();
     let mut stops = vec![ro.head[side], ro.exit[side]];
+    if let Some(e) = &exit_cut {
+        stops.push(e.pc);
+    }
     stops.extend(sums.iter().map(|sb| sb.head));
     let mut cx = Ctx {
         code,
@@ -718,6 +782,7 @@ pub(crate) fn explore(
         depth: 0,
     };
     let start = St8 { regs, mem };
+    let start0 = start.clone();
     cx.run(start, ro.head[side], facts, Vec::new(), Vec::new(), true);
     let mut s = format!(
         "reorder block {ix}, side {}: {} path(s) from {:#x}\n",
@@ -725,11 +790,193 @@ pub(crate) fn explore(
         cx.out.len(),
         ro.head[side]
     );
+    let head0 = start0;
     for (k, p) in cx.out.iter().enumerate() {
         s += &format!("path {k}: {} at {:#x}\n", p.end, p.pc);
         for x in &p.branches {
             s += &format!("    {x}\n");
         }
+        let Some((st, pf)) = &p.state else { continue };
+        if p.pc == ro.exit[side] || exit_cut.as_ref().is_some_and(|e| e.pc == p.pc) {
+            // at the exit: the last iteration (rank + 1 = count) and the exit cut
+            let mut bad: Vec<String> = Vec::new();
+            let chk = |what: String, c: T, bad: &mut Vec<String>| match valid(pf, &c) {
+                Some(true) => {}
+                r => bad.push(format!("{what}: {r:?}")),
+            };
+            if let (Some(rk), Some(n)) = (&ro.rank[side], &ro.count[side]) {
+                let r0 = add(inst(rk, &BTreeMap::new(), &head0.mem), 1);
+                let n0 = inst(n, &BTreeMap::new(), &head0.mem);
+                chk(
+                    "rank + 1 = count".into(),
+                    T::Br("beq".into(), b(r0), b(n0)),
+                    &mut bad,
+                );
+            }
+            if let Some(ec) = exit_cut.as_ref().or(ro.exitc[side].as_ref()) {
+                let mut val: BTreeMap<u64, T> = BTreeMap::new();
+                for (r, e) in &ec.regs {
+                    if let T::Var(v) = e {
+                        if *v >= 32 {
+                            val.entry(*v)
+                                .or_insert_with(|| st.regs[*r as usize].clone());
+                        }
+                    }
+                }
+                for (a, w, v) in &ec.slots {
+                    if let T::Var(v) = v {
+                        if *v >= 32 && !val.contains_key(v) {
+                            let op = if *w == 8 { "ld" } else { "lwu" };
+                            let a2 = inst(a, &val, &st.mem);
+                            val.insert(*v, load(op, &st.mem, &a2));
+                        }
+                    }
+                }
+                for (r, e) in &ec.regs {
+                    let c = T::Br(
+                        "beq".into(),
+                        b(st.regs[*r as usize].clone()),
+                        b(inst(e, &val, &st.mem)),
+                    );
+                    chk(
+                        format!("exit reg x{r} = {}", show(e, &cx.names)),
+                        c,
+                        &mut bad,
+                    );
+                }
+                for (a, w, v) in &ec.slots {
+                    let op = if *w == 8 { "ld" } else { "lwu" };
+                    let a2 = inst(a, &val, &st.mem);
+                    let c = T::Br(
+                        "beq".into(),
+                        b(load(op, &st.mem, &a2)),
+                        b(inst(v, &val, &st.mem)),
+                    );
+                    chk(
+                        format!("exit slot {} = {}", show(a, &cx.names), show(v, &cx.names)),
+                        c,
+                        &mut bad,
+                    );
+                }
+                for f in &ec.facts {
+                    chk(
+                        format!("exit fact {}", show(f, &cx.names)),
+                        inst(f, &val, &st.mem),
+                        &mut bad,
+                    );
+                }
+            }
+            if bad.is_empty() {
+                s += "    exit: ok\n";
+            }
+            for x in bad {
+                s += &format!("    FAILS {x}\n");
+            }
+            continue;
+        }
+        if p.pc != ro.head[side] {
+            continue;
+        }
+        // back at the head: the cut's variables pinned by the registers (`r = v`) and the slots
+        // (`slot a w = v`), then every register, slot, fact and the rank checked
+        let mut val: BTreeMap<u64, T> = BTreeMap::new();
+        for (r, e) in &ro.regs[side] {
+            if let T::Var(v) = e {
+                if *v >= 32 {
+                    val.entry(*v)
+                        .or_insert_with(|| st.regs[*r as usize].clone());
+                }
+            }
+        }
+        for (a, w, v) in &ro.slots[side] {
+            if let T::Var(v) = v {
+                if *v >= 32 && !val.contains_key(v) {
+                    let op = if *w == 8 { "ld" } else { "lwu" };
+                    let a2 = inst(a, &val, &st.mem);
+                    val.insert(*v, load(op, &st.mem, &a2));
+                }
+            }
+        }
+        let mut bad: Vec<String> = Vec::new();
+        let chk = |what: String, c: T, bad: &mut Vec<String>| match valid(pf, &c) {
+            Some(true) => {}
+            r => bad.push(format!("{what}: {r:?}")),
+        };
+        for (r, e) in &ro.regs[side] {
+            let c = T::Br(
+                "beq".into(),
+                b(st.regs[*r as usize].clone()),
+                b(inst(e, &val, &st.mem)),
+            );
+            chk(format!("reg x{r} = {}", show(e, &cx.names)), c, &mut bad);
+        }
+        for (a, w, v) in &ro.slots[side] {
+            let op = if *w == 8 { "ld" } else { "lwu" };
+            let a2 = inst(a, &val, &st.mem);
+            let c = T::Br(
+                "beq".into(),
+                b(load(op, &st.mem, &a2)),
+                b(inst(v, &val, &st.mem)),
+            );
+            chk(
+                format!("slot {} = {}", show(a, &cx.names), show(v, &cx.names)),
+                c,
+                &mut bad,
+            );
+        }
+        for f in &ro.facts[side] {
+            chk(
+                format!("fact {}", show(f, &cx.names)),
+                inst(f, &val, &st.mem),
+                &mut bad,
+            );
+        }
+        if let Some(rk) = &ro.rank[side] {
+            let r1 = inst(rk, &val, &st.mem);
+            let r0 = add(inst(rk, &BTreeMap::new(), &head0.mem), 1);
+            chk(
+                "rank + 1".into(),
+                T::Br("beq".into(), b(r1), b(r0)),
+                &mut bad,
+            );
+        }
+        if let Some(n) = &ro.count[side] {
+            let n1 = inst(n, &val, &st.mem);
+            let n0 = inst(n, &BTreeMap::new(), &head0.mem);
+            chk(
+                "count kept".into(),
+                T::Br("beq".into(), b(n1), b(n0)),
+                &mut bad,
+            );
+        }
+        for (ci, c) in ro.cells[side].iter().enumerate() {
+            let a = cell_at(c, &head0);
+            let v = load("lbu", &st.mem, &a);
+            s += &format!("    cell {ci} := {}\n", text(&v, &cx.names, 0));
+        }
+        if bad.is_empty() {
+            s += "    head cut: ok\n";
+        }
+        for x in bad {
+            s += &format!("    FAILS {x}\n");
+        }
     }
     Ok(s)
+}
+
+/// The head cut of side `side` of `raw`'s reorder block `ix`, as an exit cut.
+pub(crate) fn head_as_exit(raw: &Raw, ix: usize, side: usize) -> Result<SubCut, String> {
+    let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
+    let mut regs = ro.regs[side].clone();
+    for r in &ro.free[side] {
+        regs.retain(|q| q.0 != *r);
+    }
+    Ok(SubCut {
+        pc: ro.head[side],
+        regs,
+        free: ro.free[side].clone(),
+        slots: ro.slots[side].clone(),
+        facts: ro.facts[side].clone(),
+        fuel: 0,
+    })
 }
