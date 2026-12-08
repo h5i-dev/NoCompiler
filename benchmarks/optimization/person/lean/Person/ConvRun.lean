@@ -80,4 +80,32 @@ theorem and_not_one {a : Word} (h : aligned a 4) : a &&& ~~~(1 : Word) = a := by
     obtain ⟨k, rfl⟩ : ∃ k, i = k + 1 := ⟨i - 1, by omega⟩
     simp [Nat.testBit_succ]
 
+/-- The tail of the instructions, `4·|l₁|` bytes on. -/
+theorem HasI.append {c : Code} {T : Word} {l₁ l₂ : List Instr} (h : HasI c T (l₁ ++ l₂)) :
+    HasI c (T + BitVec.ofNat 64 (4 * l₁.length)) l₂ := by
+  intro k hk
+  have := h (l₁.length + k) (by simp; omega)
+  rw [add_ofNat, show 4 * l₁.length + 4 * k = 4 * (l₁.length + k) by omega, this,
+    List.getElem_append_right (by omega)]
+  simp
+
+/-- The head of the instructions. -/
+theorem HasI.prefix {c : Code} {T : Word} {l₁ l₂ : List Instr} (h : HasI c T (l₁ ++ l₂)) :
+    HasI c T l₁ := by
+  intro k hk
+  rw [h k (by simp; omega), List.getElem_append_left hk]
+
+/-- A load after a store that misses it. -/
+theorem read_write {m : Word → Byte} {a b : Word} {v n k : Nat}
+    (h : ∀ i < k, ∀ j < n, b + BitVec.ofNat 64 i ≠ a + BitVec.ofNat 64 j) :
+    Shared.readLE (Shared.writeLE m a v n) b k = Shared.readLE m b k := by
+  apply Shared.readLE_congr
+  intro i hi
+  apply Shared.writeLE_other
+  apply Nat.le_of_not_lt
+  intro hlt
+  apply h i hi _ hlt
+  rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  bv_omega
+
 end Person.ConvRun
