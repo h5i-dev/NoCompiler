@@ -28,7 +28,7 @@ def InOut (w0 : Nat → Word) (x : Word) : Prop :=
     end), memory outside the output and the side's write zone unchanged, output byte `i` is
     `F w0 m i` over the entry memory `m`. -/
 def SideSum (S : Spec) (c : Code) (D : Dom) (F : (Nat → Word) → (Word → NoCompiler.Byte) → Nat → NoCompiler.Byte) : Prop :=
-  ∀ w0 N u0 sf, S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+  ∀ w0 N u0 sf, 0 < N → S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
     Core.Run (stepOf c) (inDom D) u0 sf →
     ∃ uE, Core.Steps (stepOf c) (inDom D) u0 uE ∧ Core.Run (stepOf c) (inDom D) uE sf ∧
       S.Exit (M := Lowered.mach) Lowered.isa w0 uE ∧
@@ -40,7 +40,7 @@ def SideSum (S : Spec) (c : Code) (D : Dom) (F : (Nat → Word) → (Word → No
     valuation, memories equal outside the zone, both runs pass their exits, memories equal outside
     the zone there. -/
 def NestSem (cL cR : Code) (D : Dom) : Prop :=
-  ∀ w0 NL NR u0 v0 sfL sfR, R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 →
+  ∀ w0 NL NR u0 v0 sfL sfR, 0 < NL → 0 < NR → R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 →
     R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 →
     (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
     Core.Run (stepOf cL) (inDom D) u0 sfL → Core.Run (stepOf cR) (inDom D) v0 sfR →
@@ -62,9 +62,9 @@ theorem nest_of_sums {cL cR : Code} {D : Dom} {FL FR : (Nat → Word) → (Word 
     (hwL : ∀ w0 x, R.left.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x)
     (hwR : ∀ w0 x, R.right.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x) :
     NestSem R cL cR D := by
-  intro w0 NL NR u0 v0 sfL sfR hiL hiR h0 rL rR
-  obtain ⟨uE, suE, ruE, heL, frL, outL⟩ := sumL w0 NL u0 sfL hiL rL
-  obtain ⟨vE, svE, rvE, heR, frR, outR⟩ := sumR w0 NR v0 sfR hiR rR
+  intro w0 NL NR u0 v0 sfL sfR pL pR hiL hiR h0 rL rR
+  obtain ⟨uE, suE, ruE, heL, frL, outL⟩ := sumL w0 NL u0 sfL pL hiL rL
+  obtain ⟨vE, svE, rvE, heR, frR, outR⟩ := sumR w0 NR v0 sfR pR hiR rR
   refine ⟨uE, vE, suE, svE, ruE, rvE, heL, heR, fun x hx => ?_, frL, frR⟩
   by_cases ho : InOut R w0 x
   · have hx' : x = R.out.W (env0 w0) + BitVec.ofNat 64 (x - R.out.W (env0 w0)).toNat := by
@@ -100,19 +100,19 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
       ∃ w0 NL NR u0 v0, W s w0 ∧
         Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
         Core.Run (stepOf cL) (inDom D) u0 s' ∧ Core.Run (stepOf cR) (inDom D) v0 r' ∧
-        R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+        0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
         R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
         (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0 := by
   intro s hq s' r' runL runR
   obtain ⟨w0, u, v, hw, su, ru, hsu, kLu, fru, sv, rv, hsv, kRv, frv⟩ := hs s hq s' r' runL runR
   obtain ⟨nL, rL⟩ := ru.toN
-  obtain ⟨u0, mL, NL, -, rL', suL, frL, wzL, -, hiL⟩ :=
+  obtain ⟨u0, mL, NL, -, rL', suL, frL, wzL, pL, hiL⟩ :=
     Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL w0 hsu rL
   obtain ⟨nR, rR⟩ := rv.toN
-  obtain ⟨v0, mR, NR, -, rR', svR, frR, wzR, -, hiR⟩ :=
+  obtain ⟨v0, mR, NR, -, rR', svR, frR, wzR, pR, hiR⟩ :=
     Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR w0 hsv rR
   refine ⟨w0, NL, NR, u0, v0, hw, su.trans suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR',
-    hiL, hiR, fun x hx => ?_, hKL s w0 u u0 hw kLu wzL, hKR s w0 v v0 hw kRv wzR⟩
+    pL, pR, hiL, hiR, fun x hx => ?_, hKL s w0 u u0 hw kLu wzL, hKR s w0 v v0 hw kRv wzR⟩
   show Lowered.mach.mem u0 x = Lowered.mach.mem v0 x
   rw [frL x hx, frR x hx]
   exact (fru x hx).trans (frv x hx).symm
@@ -156,7 +156,7 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
       ∃ w0 NL NR u0 v0, W s w0 ∧
         Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
         Core.Run (stepOf cL) (inDom D) u0 s' ∧ Core.Run (stepOf cR) (inDom D) v0 r' ∧
-        R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
+        0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.mach) Lowered.isa w0 NL 0 u0 ∧
         R.right.Inv (M := Lowered.mach) Lowered.isa w0 NR 0 v0 ∧
         (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ KL s u0 ∧ KR s v0)
     (hKL : ∀ s w0 a b, W s w0 → F w0 → KL s a →
@@ -174,10 +174,10 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
       ∃ r', Core.Run (stepOf cR) (inDom D) s r' ∧ Obs s s' r' := by
   intro s hq s' runL
   obtain ⟨rr, runR, -⟩ := Core.Exec.run (hexR s hq)
-  obtain ⟨w0, NL, NR, u0, v0, hw, su0, sv0, rL, rR, hiL, hiR, h0, k0L, k0R⟩ :=
+  obtain ⟨w0, NL, NR, u0, v0, hw, su0, sv0, rL, rR, pL, pR, hiL, hiR, h0, k0L, k0R⟩ :=
     hheads s hq s' rr runL runR
   obtain ⟨uE, vE, suE, svE, ruE, rvE, heL, heR, hm, fL, fR⟩ :=
-    hN w0 NL NR u0 v0 s' rr hiL hiR h0 rL rR
+    hN w0 NL NR u0 v0 s' rr pL pR hiL hiR h0 rL rR
   exact ⟨rr, runR, hepi s w0 uE vE hq hw heL heR hm (hKL s w0 u0 uE hw (hF w0 NL u0 hiL) k0L fL)
     (hKR s w0 v0 vE hw (hF w0 NL u0 hiL) k0R fR) (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
 

@@ -32,7 +32,6 @@ theorem sum_of_side (S : Spec) (c : Code) (D : Dom)
     (hck : ({ S with hints := RC.hints } : Spec).check I decV c D = true)
     (hv : ({ S with hints := RC.hints } : Spec).visitOk I decV RC.out RC.len RC.lim = true)
     (FA : (Nat → Word) → (Word → NoCompiler.Byte) → Word → NoCompiler.Byte)
-    (hN : ∀ w0 N u0, S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 0 < N)
     (hval : ∀ w0 N u0 k u u', S.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       S.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
       (({ S with hints := RC.hints } : Spec).toSide Lowered.mach I decV c D w0 N).Seg k u u' →
@@ -41,9 +40,13 @@ theorem sum_of_side (S : Spec) (c : Code) (D : Dom)
       ∀ x ∈ S.addrs Lowered.mach u, u'.mem x = FA w0 u0.mem x) :
     Person.ConvSummary.SideSum BCI.R S c D
       (fun w0 m i => FA w0 m (BCI.R.out.W (env0 w0) + BitVec.ofNat 64 i)) := by
-  intro w0 N u0 sf h0 hrun
-  obtain ⟨uE, hst, hr, hE, hfr, hout⟩ :=
-    Person.ConvSides.sumSide { S with hints := RC.hints } c D hck hv FA hN hval w0 N u0 sf h0 hrun
+  intro w0 N u0 sf hN0 h0 hrun
+  obtain ⟨n, hn⟩ := hrun.toN
+  obtain ⟨uE, hE, hst', ⟨m, _, hm⟩, hfr, hout⟩ :=
+    spec_level (hI := Lowered.sym) decV_sound hck hv w0 hN0 h0 (FA w0 u0.mem)
+      (fun k u u' hk hs hag => hval w0 N u0 k u u' h0 hk hs hag) hn
+  have hst := hst'
+  have hr := Core.Run.ofN hm
   refine ⟨uE, hst, hr, hE, fun x hx hw => hfr x (by rw [← out_eq, ← len_eq]; exact hx) hw, ?_⟩
   intro i hi
   apply hout

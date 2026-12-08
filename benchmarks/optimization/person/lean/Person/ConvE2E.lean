@@ -517,7 +517,6 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
       Lowered.isa Person.LevelDec.decV cLc Drc = true)
     (hvL : ({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
       Lowered.isa Person.LevelDec.decV Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
-    (hNL : ∀ w0 N u0, Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 0 < N)
     (hvalL : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       Person.ConvReorder.BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
       (({ Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints } : Spec).toSide
@@ -529,7 +528,6 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
       Lowered.isa Person.LevelDec.decV cRc Drc = true)
     (hvR : ({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).visitOk
       Lowered.isa Person.LevelDec.decV Person.ConvReorder.RC.out Person.ConvReorder.RC.len Person.ConvReorder.RC.lim = true)
-    (hNR : ∀ w0 N u0, Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → 0 < N)
     (hvalR : ∀ w0 N u0 k u u', Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
       Person.ConvReorder.BCI.R.right.Inv (M := Lowered.mach) Lowered.isa w0 N k u →
       (({ Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints } : Spec).toSide
@@ -602,8 +600,8 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR
-    (Person.ConvPlug.sum_of_side _ cLc Drc hckL hvL _ hNL hvalL)
-    (Person.ConvPlug.sum_of_side _ cRc Drc hckR hvR _ hNR hvalR)
+    (Person.ConvPlug.sum_of_side _ cLc Drc hckL hvL _ hvalL)
+    (Person.ConvPlug.sum_of_side _ cRc Drc hckR hvR _ hvalR)
     (Person.ConvPlug.cmp_plug fin D8 hD8 hread) hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
