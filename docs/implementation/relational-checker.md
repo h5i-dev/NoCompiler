@@ -106,9 +106,10 @@ rejections for a read after write across iterations, an overlapping cell, a miss
 mapping and a wrong rank; relcert.rs `reorder_block` pins the Lean literal the test checks.
 
 Ranks, counts and cells may use the 32-bit operations (`addw(a, b)`, `mulw(a, b)`, … : `AExp.rw`),
-so a cell can be the address exactly as the code computes it. `use` lines inside a `reorder`
-block are its hints (`ReorderCert.lemmas`): all three checks decide with `decLem`, over the
-hints and their copies for the second visit's and each side's variable names. Example:
+so a cell can be the address exactly as the code computes it. The certificate's `use` lines are
+also the `reorder` blocks' hints (`ReorderCert.lemmas`, in the block's cut-variable names): all
+three checks decide with `decLem`, over the hints and their copies for the second visit's and
+each side's variable names (a hint holds at every instance, so a copy is sound anywhere). Example:
 `lean/RelTests/ReorderHint.lean` (a `mulw` index against a 64-bit one, rejected without the hint
 or with an unproved bound).
 
