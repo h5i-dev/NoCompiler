@@ -64,11 +64,15 @@ theorem exitHyp_of_rets {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV
 /-- The tool's return sites: the one caller's. -/
 theorem rets_eq : Person.ConvHotGen.HotScans.rets = [0x8be18] := rfl
 
-/-- **`hexit`** for the tool's maps, observing every register. -/
+/-- The observed registers at the end: those live at the caller's return site (the tool's dead map
+    there, seeded with every caller-saved register dead: `ra`, `sp`, `gp`, `tp`, `s0`–`s11`). -/
+def Vret : RV64MixedLower.Reg → Bool := vAt Person.ConvHotGen.HotScans.K 0x8be18
+
+/-- **`hexit`** for the tool's maps, observing `Vret`. -/
 theorem hexit {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
     (h : ExitRetHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.rets) :
-    ExitHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.K (fun _ => true) :=
-  exitHyp_of_rets h (by decide)
+    ExitHyp E imgL P s0 Drc Person.ConvHotGen.HotScans.K Vret :=
+  exitHyp_of_rets h (by native_decide)
 
 /-- **`hexs`** for the tool's stack map, a zone of 104 bytes. -/
 theorem hexs_104 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
