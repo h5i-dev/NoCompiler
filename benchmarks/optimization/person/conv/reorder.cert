@@ -163,6 +163,13 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact R MU + 4 * OD <=u O
   fact R SH + 4 * OD <=u O
   fact R BI + 4 * OD <=u O
+  # nonlinear facts for the store/load aliasing (decLem): sizes, then row-major indices in range
+  use mulBound H, W, 128, 128
+  use rowMajor p, P, 2 * j + 1, OD, 16384, 256
+  use rowMajor p, P, D - 1, D, 16384, 256
+  use rowMajor y, H, x, W, 128, 128
+  use rowMajor y * W + x, H * W, oc, OD, 16384, 256
+  use rowMajor y * W + x, H * W, D - 1, D, 16384, 256
   # ranks: L visits (b, y, x, oc) row-major; R visits j outer, p inner
   rank L ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
   rank R j * P + P - s4

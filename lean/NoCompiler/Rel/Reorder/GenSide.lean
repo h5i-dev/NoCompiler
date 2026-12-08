@@ -2,6 +2,7 @@ import NoCompiler.Rel.Symbolic.Arith
 import NoCompiler.Rel.Reorder.Rule
 import NoCompiler.Rel.Reorder.Unit
 import NoCompiler.Rel.Reorder.Buf
+import NoCompiler.Rel.Symbolic.LemmaSound
 
 /-!
 One side of the reorder rule from a checker run (any ISA of the generic checker).
@@ -141,6 +142,8 @@ structure Spec where
   /-- Where the side writes (below and above `sp`), within the zone; none: the zone. The memory
       outside it and the out region is the side's own at the start (`ReorderCert.sound`). -/
   wzone : Option (Nat × Nat) := none
+  /-- Nonlinear lemma instances (`decLem`) for the exploration's forks and load resolution. -/
+  hints : List Hint := []
 
 /-- The write zone's part below `sp`. -/
 def Spec.wz (S : Spec) : Nat := (S.wzone.getD (S.zone, S.zoneHi)).1
@@ -184,7 +187,7 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
-    S.maps.map (fun J => (J.hd, 1)), decFast, resolveP decFast, S.calls, []⟩
+    S.maps.map (fun J => (J.hd, 1)), decLem S.hints decFast, resolveP (decLem S.hints decFast), S.calls, []⟩
 
 /-- The jump whose loop head is `p`. -/
 def Spec.findJ (p : Word) : Option Jmp :=
@@ -502,7 +505,7 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
     · cases h
     rename_i outs0 hexp
     obtain ⟨o, ho, hpo, u, m, hr, hru, hm, hst⟩ :=
-      explore_sound hI (S.cfg I c D) rfl decFast_sound (resolveP_ld decFast_sound) hret hu S.fuel [] σ P outs0
+      explore_sound hI (S.cfg I c D) rfl (decLem_sound decFast_sound) (resolveP_ld (decLem_sound decFast_sound)) hret hu S.fuel [] σ P outs0
         hexp s m0 hrep hP hsome hrun
     obtain ⟨a, ha, hsub⟩ := optJoin_sub h _ (List.mem_map_of_mem ho)
     split at ha
