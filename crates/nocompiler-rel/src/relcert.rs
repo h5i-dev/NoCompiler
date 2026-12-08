@@ -1813,6 +1813,18 @@ pub fn text_to_cert_all(
                             ro.vars.push(i);
                         }
                     }
+                    // a name for the entry variable of a register, shared by both sides (the
+                    // register itself is then usually `free`)
+                    "param" => {
+                        let (Some(v), Some(r), None) = (w.get(1), w.get(2), w.get(3)) else {
+                            return Err("param NAME REG".into());
+                        };
+                        if regidx(v).is_some() || names.contains_key(*v) {
+                            return Err(format!("{v} is already a name"));
+                        }
+                        let r = regidx(r).ok_or(format!("unknown register {r}"))?;
+                        names.insert(v.to_string(), r);
+                    }
                     "fuel" => ro.fuel = num(w.get(1).ok_or("fuel N")?)? as u64,
                     "zone-hi" => ro.zone_hi = num(w.get(1).ok_or("zone-hi N")?)? as u64,
                     "out" => ro.out = Some(expr(rest, &names)?),
@@ -2364,8 +2376,13 @@ impl CertArgs {
             let right = read_labels(self.labels_right.as_deref())?;
             match self.mode {
                 CertMode::ToText => cert_to_text(&src, left.as_ref(), right.as_ref()),
+                // the certificate, then each `reorder` block's `ReorderCert` on its own line
                 CertMode::ToLean => {
-                    text_to_cert(&src, None, None, left.as_ref(), right.as_ref()).map(|s| s + "\n")
+                    text_to_cert_full(&src, None, None, left.as_ref(), right.as_ref()).map(
+                        |(c, ros)| {
+                            std::iter::once(c).chain(ros).collect::<Vec<_>>().join("\n") + "\n"
+                        },
+                    )
                 }
                 CertMode::Explain => {
                     Ok(src.lines().map(explain_text).collect::<Vec<_>>().join("\n") + "\n")
