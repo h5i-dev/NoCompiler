@@ -24,6 +24,20 @@ def hasSllw : Tm → Bool
   | .ite c a b => hasSllw c || hasSllw a || hasSllw b
   | _ => false
 
+/-- A loop counter's increment: `x + 1` or `addw(x, 1)` (and their normal forms). -/
+def isInc : Tm → Bool
+  | .rwop .addw _ _ => true
+  | .rop .add a b => isLitT a || isLitT b || isInc a || isInc b
+  | _ => false
+
+/-- L's loop-exit tests (`oc + 1 == OD`, `addw(x, 1) >=s W`, `addw(y, 1) >=s H`,
+    `addw(b, 1) >=s batches`): undecided at a head, and the arithmetic procedure takes 18–66 s to
+    say so. -/
+def exitTest : Tm → Bool
+  | .bnot c => exitTest c
+  | .br .beq a b | .br .blt a b | .br .bge a b => isInc a || isInc b
+  | _ => false
+
 /-- requant's two branches on its arguments, which the arithmetic procedure cannot decide and
     spends seconds on: `(a ^ INT_MIN) | (b ^ INT_MIN) == 0` (an `xor` of a value that is not a 0/1
     condition) and the sign of `(a << s) · b` (a product with a variable shift inside). -/
@@ -35,9 +49,10 @@ def hard : Tm → Bool
   | .ite c a b => hard c || hard a || hard b
   | _ => false
 
-/-- `dec` that gives up at once on a `hard` goal (sound: it only answers less). -/
+/-- `dec` that gives up at once on a `hard` goal or a loop-exit test (sound: it only answers
+    less). -/
 def decQuick (d : Path → Tm → Option Bool) (P : Path) (c : Tm) : Option Bool :=
-  if hard (norm c) then none else d P c
+  if hard (norm c) || exitTest (norm c) then none else d P c
 
 theorem decQuick_sound {d : Path → Tm → Option Bool} (hd : DecSound d) : DecSound (decQuick d) := by
   intro ρ P c b h hP
