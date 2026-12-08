@@ -169,6 +169,25 @@ sign extension of the 32-bit sum). Example: `lean/RelTests/SumRule.lean` (byte s
 `addw`) with rejections for the wrong width, summand and bound; relcert.rs `sum_block` pins the
 literal it checks.
 
+An inner loop that fills a buffer gets a **map summary** (`map` blocks, `Rel/Reorder/Map.lean`,
+`MapSpec`): iteration `j` has counter `k0 + j` and stores `h` (a word over the fixed variables, the
+counter and the head's memory) at `base + 8j`. The block is written like a `sum` block, with
+`start <k0>`, `base <b>` and `store <h>` in place of `acc`/`result`/`term`. `MapSpec.check`
+explores one iteration (one 8-byte store at `base + 8(k − k0)`; `h`'s loads miss the buffer).
+`map_sound`: the exit's memory is the head's outside the buffer, and the stored words inside it. A
+unit passes the loop as a jump (`Rel/Reorder/MapJump.lean`). The continuation's memory is the
+head's stores over a fresh memory variable, which the jump's fact describes. The buffer must lie in
+the zone (`writesOk`, `bufZone`). Example: `lean/RelTests/ReorderMap.lean`.
+
+A head may carry **buffer invariants** (`buf L|R index j base <b> count <n> word <h>`,
+`Spec.bufs`, `Rel/Reorder/Buf.lean`): the words at `b + 8j`, `j < n`, are `h`. They are part of
+the head invariant and premises of `LinksOk`, so a hand-proved link can read a buffer in the zone.
+At every end back at the head the checker shows the end memory's word at a fresh index `j < n'`
+equals the end's `h`. Two instances are known at that index: the start's invariant, and each map
+jump's stored word. Loads of a jump's fresh memory outside its buffer read the head's memory.
+Example: `lean/RelTests/ReorderBuf.lean` (rejected with a wrong word or a bound past the filled
+part).
+
 The checker runs every left path from the entry or a cut to a return or a cut, then the right
 side under that path's conditions. Paired ends must both return with equal results and memory, or
 both reach one cut and establish its invariant. Symbolic terms are compared after normalisation
