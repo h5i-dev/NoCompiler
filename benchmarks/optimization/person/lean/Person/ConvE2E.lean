@@ -410,7 +410,6 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
         ∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa (wB s) x → v.mem x = s.mem x)
     -- the exits to the returns (item 5): the epilogue segment from the block's exit cut
     -- (Person.ConvReorder.epiCheck), the return address, the kept words
-    (hepiC : Person.ConvReorder.epiCheck = true)
     (hraA : ∀ Z s, Pt Z s → aligned (s.reg Reg.ra) 4)
     (hoL : OutL (fun Z s => PrcW Pt Z s ∧ GW s)) (hoR : OutR (fun Z s => PrcW Pt Z s ∧ GW s))
     -- the region's exits (R's ConvHotExit): H-ret and H-retsp of the original program
@@ -456,7 +455,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpR hsL hsR (disjL_of hoL) (disjR_of hoR) (hepi_of hepiC (hra_of hraA))
+    cmp hwL_bci hwR_bci hdec hpR hsL hsR (disjL_of hoL) (disjR_of hoR) (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs

@@ -41,6 +41,9 @@ def epiCheck : Bool :=
   checkWithChecks Lowered.isa decE (defaultChecks Lowered.isa decE keepE XE) (fun _ _ p => p)
     cLc Person.ConvHotGen.Elf.Drc cRc Person.ConvHotGen.Elf.Drc XE sideEL sideER
 
+/-- The epilogue segment, checked. -/
+theorem epi_check : epiCheck = true := by native_decide
+
 /-- The block valuation of an entry state: `BCI`'s `bind` over its registers. -/
 def wB (s : State) : Nat → Word := blockW Lowered.isa.ra BCI.bind (Gen.entryEnv (M := Lowered.mach) s)
 
