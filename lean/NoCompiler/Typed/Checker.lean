@@ -140,6 +140,16 @@ def byteAt (S : STy) (a : IExpr) : Option IExpr :=
       (constOff a b.base).bind fun k => (b.fields.find? (fun g => g.off == k && g.byte)).map (·.ty)
     | _, _ => none
 
+/-- The type of a field of the same kind as `fl` (byte, 4-byte or word) at address `a` in any
+    unguarded held capability, `a` a constant offset from its start. -/
+def fieldAt (S : STy) (a : IExpr) (fl : Field) : Option IExpr :=
+  S.caps.findSome? fun c =>
+    match c.cap.guard, c.cap.kind with
+    | .tt, .bytes b =>
+      (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && g.byte == fl.byte && g.w4 == fl.w4)).map (·.ty)
+    | _, _ => none
+
 /-- After `lbu` from a read-only capability at a constant offset `k`, the byte there is the
     loaded value: the capability gains the byte field `k: u8(x)`. -/
 def addByte (S : STy) (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : STy :=
@@ -419,16 +429,17 @@ def callInst0 (S : STy) (g : Sig) (y : Var) : Option IExpr :=
   | some (r, _) => S.reg r
   | none => (pinned y g.pre).map IExpr.lit
 
-/-- A parameter that is a byte field's bare value in a `borrow` clause takes the value of the
-    held byte field at the same address, the clause's base instantiated from the registers.
+/-- A parameter that is a field's bare value in a `borrow` clause takes the value of the held
+    field of the same kind at the same address, the clause's base instantiated from the
+    registers (stack arguments: `in sp: int(sa)`, `borrow sa ↦ bytes[8k] ro {0: int(b), …}`).
     (Untrusted, as `callInst0`.) -/
 def fieldInst (S : STy) (g : Sig) (y : Var) : Option IExpr :=
   let θ0 : Subst := g.params.filterMap fun z => (callInst0 S g z).map (z, ·)
   g.borrow.findSome? fun bc =>
     match bc.cap.kind with
     | .bytes b => b.fields.findSome? fun fl =>
-        if fl.byte && fl.ty.asVar == some y then
-          byteAt S ((b.base.subst θ0).add (.lit (fl.off : Int)))
+        if fl.ty.asVar == some y then
+          fieldAt S ((b.base.subst θ0).add (.lit (fl.off : Int))) fl
         else none
     | .token _ => none
 

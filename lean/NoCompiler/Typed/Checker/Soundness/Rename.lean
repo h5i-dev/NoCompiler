@@ -63,6 +63,24 @@ theorem Fn.byteAt_maxVar {S : STy} {a t : IExpr} (h : Fn.byteAt S a = some t) :
       omega
   · cases hct
 
+/-- A field `fieldAt` finds is a held capability's field. -/
+theorem Fn.fieldAt_maxVar {S : STy} {a t : IExpr} {fl : Field} (h : Fn.fieldAt S a fl = some t) :
+    t.maxVar ≤ S.maxVar := by
+  unfold Fn.fieldAt at h
+  obtain ⟨c, hc, hct⟩ := List.exists_of_findSome?_eq_some h
+  split at hct
+  · rename_i b _ hk
+    cases hko : Fn.constOff a b.base with
+    | none => simp [hko] at hct
+    | some k =>
+      simp only [hko, Option.bind_some, Option.map_eq_some_iff] at hct
+      obtain ⟨g, hgf, rfl⟩ := hct
+      have h1 := foldr_max_le (fun f : Field => f.ty.maxVar) _ g (List.mem_of_find?_eq_some hgf)
+      have h2 := STy.le_maxVar_cap hc
+      rw [STy.capMaxVar_bytes hk] at h2
+      omega
+  · cases hct
+
 theorem Fn.callInst_spec {S : STy} {g : Sig} {θ : Subst} (h : Fn.callInst S g = some θ) :
     (∀ p ∈ θ, p.1 ∈ g.params ∧ p.2.maxVar ≤ S.maxVar) ∧ (∀ y ∈ g.params, ∃ e, θ.lookup y = some e) := by
   unfold Fn.callInst at h
@@ -90,7 +108,7 @@ theorem Fn.callInst_spec {S : STy} {g : Sig} {θ : Subst} (h : Fn.callInst S g =
       split at hbc
       · obtain ⟨fl, -, hfl⟩ := List.exists_of_findSome?_eq_some hbc
         split at hfl
-        · exact Fn.byteAt_maxVar hfl
+        · exact Fn.fieldAt_maxVar hfl
         · cases hfl
       · cases hbc
   constructor

@@ -318,6 +318,7 @@ fn prove(o: &Opts, head: &str, args: &str, name: &str, tmp: &Path) -> Map<String
     let ax = evidence.report(&job);
     let err = out.lines().find(|l| l.contains("error"));
     if let Some(d) = &o.log_dir {
+        let _ = std::fs::copy(&f, Path::new(d).join(format!("{id}.lean")));
         let _ = std::fs::write(
             Path::new(d).join(format!("{id}.log")),
             format!("returncode {rc}\n{out}"),
