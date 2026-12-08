@@ -9,13 +9,25 @@
 #:   out a0: int
 #:   stack 0
 
-#: fn nc_conv_guard [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o]
+# Declared (defined in nc_pair_dot.s).
+#: fn nc_pair_dot [s, w, n]
+#:   in a0: int(s), a1: int(w), a2: int(n)
+#:   borrow s ↦ bytes[8n] ro, w ↦ bytes[64n] ro
+#:   where 1 ≤ n ≤ 32, 8 ∣ w
+#:   out a0: int
+#:   stack 0
+
+# The guard's contract (assumed here, body not typed): a nonzero result means D (the input depth)
+# is a multiple of 8 and OD (the output depth) is even. Discharged in Lean by the guard's path
+# proof and Person.ConvGuardSpec.spec_of_guard (Spec.bounds: D % 8 = 0, OD % 2 = 0).
+#: unsafe fn nc_conv_guard [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o, D, OD]
 #:   in a0: int(π), a1: int(μ), a2: int(σ), a3: int(ι), a4: int(x), a5: int(φ), a6: int(f), a7: int(β)
 #:   in sp: int(sa)
-#:   borrow π ↦ bytes[48] ro, ι ↦ bytes[28] ro, φ ↦ bytes[28] ro, ω ↦ bytes[28] ro,
-#:          sa ↦ bytes[24] ro {0: int(b), 8: int(ω), 16: int(o)}
+#:   borrow π ↦ bytes[48] ro, ι ↦ bytes[24] ro {16: i32(D)}, φ ↦ bytes[24] ro {4: i32(OD)},
+#:          ω ↦ bytes[24] ro, sa ↦ bytes[24] ro {0: int(b), 8: int(ω), 16: int(o)}
 #:   where 4 ∣ π, 4 ∣ ι, 4 ∣ φ, 4 ∣ ω, sa ≤ 18446744073709551592
-#:   out a0: int
+#:   out a0: int(r)
+#:   where r = 0 ∨ (8 ∣ D ∧ 2 ∣ OD)
 #:   stack 16
 #:   frame 16 slots 8
 	.globl	nc_conv_guard
@@ -175,7 +187,7 @@ nc_conv_guard:
 .Lfunc_end0:
 	.size	nc_conv_guard, .Lfunc_end0-nc_conv_guard
 
-#: fn nc_conv_body [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o, H, W, D, OD, P, NI, NF, NO, nb, OD2, D2]
+#: fn nc_conv_body [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o, H, W, D, OD, P, NI, NF, NO, nb]
 #:   in a0: int(π), a1: int(μ), a2: int(σ), a3: int(ι), a4: int(x), a5: int(φ), a6: int(f),
 #:      a7: int(β), sp: int(sa)
 #:   borrow π |-> bytes[48] ro,
@@ -187,7 +199,6 @@ nc_conv_guard:
 #:   where 4 | π, 4 | μ, 4 | σ, 4 | ι, 4 | φ, 4 | b,
 #:         1 <= H <= 128, 1 <= W <= 128, 1 <= D <= 256, 8 | D, 1 <= OD <= 256, 2 | OD,
 #:         P = H * W, NI = P * D, NF = OD * D, NO = P * OD,
-#:         OD = 2 * OD2, D2 = 2 * D, NF = OD2 * D2,
 #:         P <= 16384, NI <= 4194304, NF <= 65536, NO <= 4194304,
 #:         b = 0 || nb = 4 * OD,
 #:         sa <= 18446744073709551592
@@ -249,6 +260,7 @@ nc_conv_body:
 	sd	a0, 56(sp)
 	addi	a0, a1, 1
 	sd	a0, 80(sp)
+#: with ch1 := 1, cd1 := D
 	j	.LBB1_3
 .LBB1_2:
 	ld	a1, 88(sp)
@@ -261,13 +273,15 @@ nc_conv_body:
 	sd	a0, 80(sp)
 	ld	a0, 128(sp)
 	sd	a1, 88(sp)
+#: with ch1 := ch1 + 2, cd1 := cd1 + 2 * D
 	bge	a1, a0, .LBB1_13
 .LBB1_3:
-#: inv [j, q, cd] a6: int(f + cd), [sp + 88]: int(2 * j), [sp + 80]: int(o + 1 + 2 * j),
+#: inv [j, q, cd, ch1, cd1] a6: int(f + cd), [sp + 88]: int(2 * j), [sp + 80]: int(o + 1 + 2 * j),
 #:   [sp + 16]: int(P), [sp + 24]: int(D), [sp + 32]: int(μ), [sp + 40]: int(σ), [sp + 48]: int(x),
 #:   [sp + 56]: int(2 * D), [sp + 64]: int(P), [sp + 112]: int(q), [sp + 128]: int(OD),
 #:   s8: int(b), s10: int(D)
-#:   where 8 * q = D, cd = j * D2, 0 <= j < OD2 decreases OD2 - j
+#:   where 8 * q = D, 0 <= cd, ch1 = 2 * j + 1, cd1 = cd + D, cd1 = ch1 * D, 0 <= j, ch1 < OD
+#:   decreases OD - 2 * j
 	blez	s10, .LBB1_6
 	addi	a0, sp, 136
 	ld	a1, 24(sp)
