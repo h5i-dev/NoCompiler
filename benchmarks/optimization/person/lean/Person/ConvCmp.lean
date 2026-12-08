@@ -84,4 +84,57 @@ theorem cmp_lanes (D8 : Nat) (hD : 8 * D8 ≤ 256) (f0 f1 x : Nat → Int)
   rw [accR_eq, l0, accL_eq, accL_eq, ofInt_setWidth]
   exact ⟨rfl, by rw [l1, ofInt_setWidth]⟩
 
+/-! ## The closed forms and their comparison
+
+The params (entry registers, RC's `param`s): input `IN`, filter `FL`, depth `D = 8·D8`, out depth
+`OD`. Output byte `i` is pixel `p = i / OD`, channel `oc = i % OD`. Its finish `fin` (bias if any,
+requant `rq` — the shared callee, never unfolded —, offset, clamp, low byte) is the same on both
+sides; only the accumulator differs: L's ic sum of channel `oc`, R's lane `oc % 2` of channel pair
+`oc / 2`. -/
+
+/-- A byte of memory as a signed value. -/
+def sb (m : BitVec 64 → BitVec 8) (a : BitVec 64) : Int := (m a).toInt
+
+/-- Input value `k` of pixel `p` (offset by 128) and filter value `k` of channel `oc`. -/
+def xIn (m : BitVec 64 → BitVec 8) (IN : BitVec 64) (D p : Nat) (k : Nat) : Int :=
+  sb m (IN + BitVec.ofNat 64 (p * D + k)) + 128
+def fW (m : BitVec 64 → BitVec 8) (FL : BitVec 64) (D oc : Nat) (k : Nat) : Int :=
+  sb m (FL + BitVec.ofNat 64 (oc * D + k))
+
+/-- L's closed form of out byte `i`, given the finish. -/
+def FL (fin : Nat → BitVec 32 → BitVec 8) (m : BitVec 64 → BitVec 8) (IN FLb : BitVec 64)
+    (D8 OD i : Nat) : BitVec 8 :=
+  fin (i % OD) (accL (8 * D8) (fW m FLb (8 * D8) (i % OD)) (xIn m IN (8 * D8) (i / OD)))
+
+/-- R's lane `l` of a 64-bit pair sum. -/
+def lane (S : BitVec 64) : Nat → BitVec 32
+  | 0 => ((S <<< 40).sshiftRight 40).setWidth 32
+  | _ => ((S - (S <<< 40).sshiftRight 40) >>> 24).setWidth 32
+
+/-- R's closed form of out byte `i`, given the finish. -/
+def FR (fin : Nat → BitVec 32 → BitVec 8) (m : BitVec 64 → BitVec 8) (IN FLb : BitVec 64)
+    (D8 OD i : Nat) : BitVec 8 :=
+  fin (i % OD) (lane (accR D8 (fW m FLb (8 * D8) (2 * (i % OD / 2)))
+    (fW m FLb (8 * D8) (2 * (i % OD / 2) + 1)) (xIn m IN (8 * D8) (i / OD))) (i % OD % 2))
+
+theorem sb_range (m : BitVec 64 → BitVec 8) (a : BitVec 64) : -128 ≤ sb m a ∧ sb m a ≤ 127 := by
+  unfold sb; have := BitVec.toInt_lt (x := m a); have := BitVec.le_toInt (x := m a)
+  simp at *; omega
+
+/-- **cmp**: the two closed forms agree on every out byte (`D = 8·D8 ≤ 256`). -/
+theorem cmp (fin : Nat → BitVec 32 → BitVec 8) (m : BitVec 64 → BitVec 8) (IN FLb : BitVec 64)
+    (D8 OD i : Nat) (hD : 8 * D8 ≤ 256) :
+    FL fin m IN FLb D8 OD i = FR fin m IN FLb D8 OD i := by
+  unfold FL FR
+  congr 1
+  have hf : ∀ c, ∀ k < 8 * D8, -128 ≤ fW m FLb (8 * D8) c k ∧ fW m FLb (8 * D8) c k ≤ 127 :=
+    fun c k _ => sb_range m _
+  have hx : ∀ k < 8 * D8, 0 ≤ xIn m IN (8 * D8) (i / OD) k ∧ xIn m IN (8 * D8) (i / OD) k ≤ 255 := by
+    intro k _; have := sb_range m (IN + BitVec.ofNat 64 (i / OD * (8 * D8) + k)); unfold xIn; omega
+  obtain ⟨l0, l1⟩ := cmp_lanes D8 hD _ (fW m FLb (8 * D8) (2 * (i % OD / 2) + 1)) _ (hf _) hx
+  have hoc : i % OD = 2 * (i % OD / 2) + i % OD % 2 := by omega
+  rcases Nat.mod_two_eq_zero_or_one (i % OD) with h | h
+  · rw [h]; simp only [lane]; rw [l0]; congr 2; omega
+  · rw [h]; simp only [lane]; rw [l1]; congr 2; omega
+
 end Person.ConvCmp
