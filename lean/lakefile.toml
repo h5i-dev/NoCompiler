@@ -1,6 +1,6 @@
 name = "nocompiler"
 version = "0.1.0"
-defaultTargets = ["NoCompiler", "NoCompilerCompat", "TypedTests", "RelTests", "GuideExamples", "LeanExamples"]
+defaultTargets = ["NoCompiler", "TypedTests", "RelTests", "GuideExamples", "LeanExamples"]
 
 # No dependencies on purpose: the trusted base of a nocompiler proof is the Lean
 # kernel plus the definitions docs/trust.md lists.
@@ -22,7 +22,7 @@ name = "NoCompiler"
 # never runs it, so the trusted base is unchanged (no native_decide anywhere).
 precompileModules = true
 
-# Layer 1 of docs/implementation/layered-soundness.md: definitions and lemmas shared by every ISA
+# Layer 1 of docs/implementation/soundness.md: definitions and lemmas shared by every ISA
 # (memory, permissions, code domains). The ISA models import it, so it is a library of its own.
 [[lean_lib]]
 name = "SharedModel"
@@ -50,14 +50,6 @@ srcDir = "isa/aarch64"
 roots = ["NoCompiler.ISA.AArch64.Ext.Dot", "NoCompiler.ISA.AArch64.Ext.Instr"]
 precompileModules = true
 
-# The old module names of the Lean layout before the move to NoCompiler/ISA/<target>,
-# Rel/{Symbolic,Certificate,Checker,Composition}, Typed/Checker and Replacement: one-line
-# shims (lean/NoCompiler/...) that import the moved modules. Built by default so generated
-# proofs and tests that still import the old names find them.
-[[lean_lib]]
-name = "NoCompilerCompat"
-roots = ["NoCompilerCompat"]
-
 # Tests of the core library; not part of it.
 [[lean_lib]]
 name = "TypedTests"
@@ -69,7 +61,7 @@ globs = ["TypedTests.+"]
 name = "deploymentFixtures"
 path = "RelTests/deployment-fixtures"
 
-# The linked pairs of `nocompiler verify` at level 2 (RelTests.VerifyL2*, via `elf_file`) and
+# The linked pairs of `nocompiler equiv verify` at level 2 (RelTests.VerifyL2*, via `elf_file`) and
 # person-orig.elf (PersonProof, via `file_tree`).
 [[input_dir]]
 name = "deployExamples"
@@ -86,6 +78,12 @@ globs = ["RelTests.+"]
 [[lean_lib]]
 name = "L4Gen"
 globs = ["L4Gen.+"]
+
+# Opt-in kernel image scans (CFI, address-taken, entry, sys, dead map) for `L4Gen` instances;
+# not imported by `L4Gen.<NAME>.Main`: build with `lake build L4GenScan.<NAME>.Scan` (`--kernel-scans`).
+[[lean_lib]]
+name = "L4GenScan"
+globs = ["L4GenScan.+"]
 
 # Functional proofs on top of the type check (not part of the core library).
 [[lean_lib]]
@@ -137,10 +135,19 @@ globs = ["UnzipBind.+"]
 
 # The person detection proofs (benchmarks/optimization/person/README.md): person-orig with requant
 # replaced in place by the fast candidate, `Person.L4FastFull.person_l4_fast_full`. Not a default
-# target (it reads the 1 MB ELF; the image scans take minutes): `lake build PersonProof`, or one module,
+# target (it reads the 1 MB ELF; the image scans are in PersonScan): `lake build PersonProof`, or one module,
 # e.g. `lake build Person.L4FastFull`. Reads examples/deploy/person-orig.elf (`file_tree`).
 [[lean_lib]]
 name = "PersonProof"
 srcDir = "../benchmarks/optimization/person/lean"
 needs = ["@/deployExamples"]
 globs = ["Person.+"]
+
+# The kernel's scans of person-orig's image (CFI, call sites, region, exits, the dead map; ~10 min)
+# that discharge PersonProof's tool-checked hypotheses. Opt-in, not imported by PersonProof:
+# `lake build PersonScan`.
+[[lean_lib]]
+name = "PersonScan"
+srcDir = "../benchmarks/optimization/person/lean"
+needs = ["@/deployExamples"]
+globs = ["PersonScan.+"]

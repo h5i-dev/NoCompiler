@@ -1,12 +1,12 @@
-import NoCompiler.Rel.InferTyped
-import NoCompiler.Typed.Sound.Main
-import NoCompiler.Rel.ReplaceMixedMulti
+import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.Rel.Replacement.Mixed.Multi
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 /-!
 A replaced region whose **candidate reads memory**, as a segment certificate of the multi-region
-replacement (`typedSegRd`, docs/implementation/multi-region.md). The pair is `examples/rel/memread_{l,r}.s`:
+replacement (`typedSegRd`, docs/specification/replacement.md). The pair is `examples/rel/memread_{l,r}.s`:
 two loads from a borrowed 16-byte buffer, swapped on the right. The candidate's signature borrows
 the buffer, so it is not memory-free in `noFpR`'s sense (`typedSeg` does not apply), but its entry
 capabilities carry no field constraints (`memFree`), so `regionChecks` accepts it.

@@ -12,6 +12,9 @@ import NoCompiler.Rel.Replacement.Context.RV64
 import NoCompiler.Rel.Replacement.Context.Seg
 import NoCompiler.Rel.Replacement.Mixed
 import NoCompiler.Rel.Replacement.Mixed.AArch64
+import NoCompiler.Rel.Replacement.Mixed.AArch64Elf
+import NoCompiler.Rel.Replacement.Mixed.AArch64Scan
+import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead
@@ -30,6 +33,7 @@ import NoCompiler.Rel.Replacement.Mixed.Miss
 import NoCompiler.Rel.Replacement.Mixed.Multi
 import NoCompiler.Rel.Replacement.Mixed.MultiElf
 import NoCompiler.Rel.Replacement.Mixed.Safe
+import NoCompiler.Rel.Replacement.Mixed.Scan
 import NoCompiler.Rel.Replacement.Mixed.Sites
 import NoCompiler.Rel.Replacement.Mixed.Sys
 import NoCompiler.Rel.Replacement.Mixed.Thumb
@@ -40,7 +44,5 @@ import NoCompiler.Rel.Replacement.Spec
 /-!
 `NoCompiler.Rel.Replacement`: replacement of code regions (docs/specification/replacement.md): the
 meaning (`Rel.Replacement.Spec`), composition (L3), the context checker, the mixed-machine
-whole-program results and their checker adapters. Formerly `NoCompiler/Replacement/`; the old
-module names are shims. (This module name was a shim for `Replacement.Spec`; it now imports the
-whole family, which includes it.)
+whole-program results and their checker adapters.
 -/

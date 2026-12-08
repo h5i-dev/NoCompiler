@@ -18,6 +18,8 @@
 //!
 //! Needs clang, ld.lld, llvm-mc and lake; prints SKIPPED without them.
 
+mod oracle;
+
 use nocompiler_arch::aarch64;
 use nocompiler_arch::insn::Operand;
 use nocompiler_core::Addr;
@@ -31,6 +33,25 @@ fn have(tool: &str) -> bool {
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
+}
+
+/// Builds `lean/.lake/build/bin/a64exec` once per test binary: the tests run in parallel, and
+/// two `lake build`s of one workspace at once fail.
+fn build_a64exec(lean: &Path) {
+    static BUILT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    BUILT.get_or_init(|| {
+        let built = Command::new("lake")
+            .args(["build", "a64exec"])
+            .current_dir(lean)
+            .output()
+            .expect("lake runs");
+        assert!(
+            built.status.success(),
+            "lake build a64exec failed:\n{}\n{}",
+            String::from_utf8_lossy(&built.stdout),
+            String::from_utf8_lossy(&built.stderr)
+        );
+    });
 }
 
 fn root() -> PathBuf {
@@ -194,17 +215,10 @@ fn a64_decoders_agree_on_the_corpus() {
         || !have("lake")
         || !lean.join(".lake/build").exists()
     {
-        println!("SKIPPED: needs clang, ld.lld, llvm-mc, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, llvm-mc, lake and a built lean/ project");
         return;
     }
-    assert!(
-        Command::new("lake")
-            .args(["build", "a64exec"])
-            .current_dir(&lean)
-            .output()
-            .is_ok_and(|o| o.status.success()),
-        "lake build a64exec failed"
-    );
+    build_a64exec(&lean);
     let tmp = tempfile::tempdir().unwrap();
     let words = corpus_words(tmp.path());
     assert!(words.len() > 300, "few words: {}", words.len());
@@ -395,16 +409,10 @@ fn a64_decoders_agree_on_field_variants() {
         || !have("lake")
         || !lean.join(".lake/build").exists()
     {
-        println!("SKIPPED: needs clang, ld.lld, llvm-mc, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, llvm-mc, lake and a built lean/ project");
         return;
     }
-    assert!(
-        Command::new("lake")
-            .args(["build", "a64exec"])
-            .current_dir(&lean)
-            .output()
-            .is_ok_and(|o| o.status.success())
-    );
+    build_a64exec(&lean);
     let tmp = tempfile::tempdir().unwrap();
     let base = corpus_words(tmp.path());
     let mut seed: u64 = 0x5eed_0fa6_4dec_0d0d;

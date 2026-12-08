@@ -25,7 +25,7 @@ fn offsets(text: &[u16], start: u64, count: usize) -> Option<Vec<u64>> {
 
 pub(crate) fn check_file(file: &str, source: &str, args: &CheckArgs) -> ExitCode {
     if args.certs {
-        return crate::cli::input_error("Thumb --certs is available through safe link");
+        return crate::cli::input_error("Thumb --certs is available through safe prove");
     }
     check_sources(file, [(file, source)], args)
 }
@@ -114,7 +114,7 @@ pub(crate) fn check_sources<'a>(
         None => None,
     };
     let mut out = String::from(
-        "import NoCompiler.Armv7em.Sound.Main\n\nopen NoCompiler NoCompiler.Armv7em\n",
+        "import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness\n\nopen NoCompiler NoCompiler.Armv7em\n",
     );
     let safe: Vec<_> = signatures
         .values()
@@ -223,6 +223,7 @@ pub(crate) fn check_sources<'a>(
                 };
                 callees.push(format!("(0x{address:x}#32, sig_{target})"));
             }
+            let it_states = super::parse::it_states(&func.instrs);
             let points = point_table(
                 &mut out,
                 id,
@@ -231,9 +232,14 @@ pub(crate) fn check_sources<'a>(
                     .points
                     .iter()
                     .enumerate()
-                    .filter_map(|(index, point)| point.as_ref().map(|point| (index, point))),
-                |_, point| {
+                    .filter_map(|(index, point)| {
+                        point.as_ref().map(|point| (index, (index, point)))
+                    }),
+                |_, (index, point)| {
                     let registers = lean_bindings(&point.regs);
+                    let it = it_states
+                        .get(&index)
+                        .map_or_else(String::new, |state| format!(", it := 0x{state:02x}#8"));
                     let facts = point
                         .facts
                         .iter()
@@ -252,7 +258,7 @@ pub(crate) fn check_sources<'a>(
                         },
                     );
                     format!(
-                        "{{ regs := {registers}, facts := [{facts}], slots4 := {slots}, flags := {flags} }}"
+                        "{{ regs := {registers}, facts := [{facts}], slots4 := {slots}, flags := {flags}{it} }}"
                     )
                 },
             );

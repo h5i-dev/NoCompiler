@@ -70,7 +70,7 @@ reason in the message.
   the same way.
 
 A rejection in `musl*/` or `note-trial/` is a finding about the rules, not a bug in the case.
-Open rejections are listed in docs/ROADMAP.md.
+Open rejections are the corpus files whose expected verdict is a rejection.
 
 ## Building and checking the compiled cases
 
@@ -82,4 +82,4 @@ Open rejections are listed in docs/ROADMAP.md.
 
 The build scripts pin the musl source (`musl-tree.sha256`) and the compiler flags. Annotated
 sources are `examples/musl/ann/*.ann`, `musl-a64/ann/*.ann` and `examples/typed/ann/*.ann`,
-merged into the compiled skeletons with `nocompiler safe annotate` (docs/reference/cli.md).
+merged into the compiled skeletons with `nocompiler typed annotate` (docs/reference/cli.md).

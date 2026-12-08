@@ -20,6 +20,8 @@
 //!
 //! Needs clang, ld.lld and lake with the Lean project built; prints SKIPPED without them.
 
+mod oracle;
+
 use nocompiler_typed::a64;
 use nocompiler_typed::formula::Formula;
 use nocompiler_typed::lin::{Lin, TWO64, Var};
@@ -329,17 +331,28 @@ fn root() -> PathBuf {
 }
 
 /// `lean/.lake/build/bin/a64exec`, built if needed; `None` without lake or a built project.
+/// Built once per test binary: two `lake build`s of one workspace at once fail.
 fn driver_bin() -> Option<PathBuf> {
+    static BIN: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    BIN.get_or_init(build_driver).clone()
+}
+
+fn build_driver() -> Option<PathBuf> {
     let lean = root().join("lean");
     if !have("clang") || !have("ld.lld") || !have("lake") || !lean.join(".lake/build").exists() {
         return None;
     }
-    let ok = Command::new("lake")
+    let built = Command::new("lake")
         .args(["build", "a64exec"])
         .current_dir(&lean)
         .output()
-        .is_ok_and(|o| o.status.success());
-    assert!(ok, "lake build a64exec failed");
+        .expect("lake runs");
+    assert!(
+        built.status.success(),
+        "lake build a64exec failed:\n{}\n{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
     Some(lean.join(".lake/build/bin/a64exec"))
 }
 
@@ -1149,7 +1162,7 @@ fn exercise(
 #[test]
 fn a64_accepted_functions_do_not_get_stuck() {
     let Some(bin) = driver_bin() else {
-        println!("SKIPPED: needs clang, ld.lld, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, lake and a built lean/ project");
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
@@ -1233,7 +1246,7 @@ fn send_code(d: &mut Driver, img: &Image) {
 #[ignore]
 fn a64_rejected_functions_survey() {
     let Some(bin) = driver_bin() else {
-        println!("SKIPPED");
+        oracle::skipped("see the module comment");
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
@@ -1278,7 +1291,7 @@ fn a64_rejected_functions_survey() {
 #[test]
 fn a64_tester_finds_the_known_holes() {
     let Some(bin) = driver_bin() else {
-        println!("SKIPPED");
+        oracle::skipped("see the module comment");
         return;
     };
     let cases = [
@@ -1335,7 +1348,7 @@ fn a64_tester_finds_the_known_holes() {
 #[test]
 fn a64_tester_catches_broken_rules() {
     let Some(bin) = driver_bin() else {
-        println!("SKIPPED");
+        oracle::skipped("see the module comment");
         return;
     };
     type Mutation = fn(&Sig) -> Option<Sig>;
@@ -1467,7 +1480,7 @@ fn a64_tester_catches_broken_rules() {
 #[test]
 fn a64_extern_bodies_meet_their_declarations() {
     let Some(bin) = driver_bin() else {
-        println!("SKIPPED");
+        oracle::skipped("see the module comment");
         return;
     };
     // declarations the linked code is known not to meet (none since the musl-a64 strncpy fix)

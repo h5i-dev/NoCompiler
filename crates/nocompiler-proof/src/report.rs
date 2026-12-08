@@ -1,5 +1,6 @@
 //! The unified proof report (schema version 2), one shape for every proof path: `safe prove`,
-//! `equiv prove`, `replace prove` (L4, multi-region, certificate), deployment, `proof check`.
+//! `equiv prove` (two functions; program scope: L4, multi-region, certificate), deployment,
+//! `proof check`.
 //!
 //! ```json
 //! { "schema_version": 2,
@@ -153,6 +154,13 @@ impl Trust {
             Self::Native
         }
     }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Kernel => "kernel",
+            Self::Native => "native",
+        }
+    }
 }
 
 /// The kind of a hypothesis the theorem keeps (docs: residual assumptions).
@@ -169,6 +177,9 @@ pub enum AssumptionKind {
     OriginalProgramObligation,
     /// A property of the candidate not proved here.
     CandidateObligation,
+    /// A static whole-binary image scan checked by the Rust tool (`l4gen` precheck) rather than
+    /// re-run in the Lean kernel (opt-in via `--kernel-scans`).
+    ToolChecked,
 }
 
 impl AssumptionKind {
@@ -179,6 +190,7 @@ impl AssumptionKind {
             Self::Environment => "environment",
             Self::OriginalProgramObligation => "original-program-obligation",
             Self::CandidateObligation => "candidate-obligation",
+            Self::ToolChecked => "checked-by-tool",
         }
     }
 
@@ -189,6 +201,7 @@ impl AssumptionKind {
             "environment" => Self::Environment,
             "original-program-obligation" => Self::OriginalProgramObligation,
             "candidate-obligation" => Self::CandidateObligation,
+            "checked-by-tool" | "tool-checked" => Self::ToolChecked,
             _ => return None,
         })
     }

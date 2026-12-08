@@ -264,8 +264,8 @@ pub fn parse(src: &str, dir: &std::path::Path) -> Result<Vec<Lemma>, String> {
     Ok(out)
 }
 
-/// A goal of the path checker proved by hand (docs/implementation/relational-checker.md, "Goals proved by
-/// hand"): literals no environment satisfies, as a Lean term of type `List (Tm × Bool)`.
+/// A goal of the path checker proved by hand (docs/implementation/relational-checker.md, "Hand-supplied lemmas and
+/// goals"): literals no environment satisfies, as a Lean term of type `List (Tm × Bool)`.
 ///
 /// ```text
 /// (goal rq_sat
@@ -585,7 +585,7 @@ pub fn lean_check_file(lemmas: &[Lemma]) -> Result<Option<String>, String> {
     if files.is_empty() {
         return Ok(None);
     }
-    let mut imports = vec!["import NoCompiler.Machine".to_string()];
+    let mut imports = vec!["import NoCompiler.ISA.RV64.Machine".to_string()];
     let mut bodies = String::new();
     for (i, f) in files.iter().enumerate() {
         let src = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
