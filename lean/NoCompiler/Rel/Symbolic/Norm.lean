@@ -358,8 +358,14 @@ def nfRw (op : RWOp) (a b : Tm) : Tm :=
       match b with
       | .lit k => sext32T (strip32 (lin (.rop .mul a (.lit (BitVec.twoPow 64 (k.toNat % 32)))))).toTm
       | b => .rwop op (strip32 (lin a)).toTm (strip32 (lin b)).toTm
+    -- a 32-bit product with a constant is linear (by 0: zero)
+    | .mulw =>
+      match a, b with
+      | a, .lit k => sext32T (strip32 (lin (.rop .mul a (.lit k)))).toTm
+      | .lit k, b => sext32T (strip32 (lin (.rop .mul (.lit k) b))).toTm
+      | a, b => .rwop op (strip32 (lin a)).toTm (strip32 (lin b)).toTm
     -- the other 32-bit operations read the low words of their operands only
-    | .srlw | .sraw | .mulw | .divw | .divuw | .remw | .remuw | .rolw | .rorw =>
+    | .srlw | .sraw | .divw | .divuw | .remw | .remuw | .rolw | .rorw =>
       .rwop op (strip32 (lin a)).toTm (strip32 (lin b)).toTm
     | op => .rwop op a b
 

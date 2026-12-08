@@ -753,6 +753,18 @@ theorem nfRw_eval (ρ : Env) (op : RWOp) (a b : Tm) :
         rw [lin_eval, ← LinW.W_toTm] at ha hb
         simp only [Tm.eval, evalRW, w32, Tm.W] at ha hb ⊢
         rw [ha, hb]
+    · split
+      · rw [sext32T_eval ρ (LinW.toTm_isW _), LinW.W_toTm,
+          addw_low32 (strip32_eval ρ _), lin_eval]
+        simp only [Tm.eval, Tm.W, evalR, evalRW, w32, V.W_w, sw32_mul]; simp
+      · rw [sext32T_eval ρ (LinW.toTm_isW _), LinW.W_toTm,
+          addw_low32 (strip32_eval ρ _), lin_eval]
+        simp only [Tm.eval, Tm.W, evalR, evalRW, w32, V.W_w, sw32_mul]; simp
+      · have ha := strip32_eval ρ (lin a)
+        have hb := strip32_eval ρ (lin b)
+        rw [lin_eval, ← LinW.W_toTm] at ha hb
+        simp only [Tm.eval, evalRW, w32, Tm.W] at ha hb ⊢
+        rw [ha, hb]
     all_goals first
       | rfl
       | (have ha := strip32_eval ρ (lin a)
