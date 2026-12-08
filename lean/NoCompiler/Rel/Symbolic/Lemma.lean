@@ -23,6 +23,12 @@ inductive NLemma
   | rowMajor
   /-- `a ≤ A`, `b ≤ B` ⊢ `a·b ≤ A·B` (a product bound). Terms `a b A B`. -/
   | mulBound
+  /-- `a ≤ A`, `b ≤ B` ⊢ `addw a b = a + b` (the 32-bit sum is exact). Terms `a b A B`,
+      `A + B < 2^31`. -/
+  | addwExact
+  /-- `a ≤ A`, `b ≤ B` ⊢ `mulw a b = a·b` (the 32-bit product is exact). Terms `a b A B`,
+      `A·B < 2^31`. -/
+  | mulwExact
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -43,6 +49,13 @@ def bounds : Tm → Tm → Option (Word × Word)
   | .lit x, .lit y => if x.toNat * y.toNat < 2 ^ 64 then some (x, y) else none
   | _, _ => none
 
+/-- Two constant bounds whose combination `f` is below `2^31`. -/
+def bounds31 (f : Nat → Nat → Nat) : Tm → Tm → Option (Word × Word)
+  | .lit x, .lit y => if f x.toNat y.toNat < 2 ^ 31 then some (x, y) else none
+  | _, _ => none
+
+def eqT (a b : Tm) : Tm := .br .beq a b
+
 /-- The premises and the conclusions of a lemma at the given terms; `none` if the terms do not
     fit (wrong number, bounds not constants or their product overflows). -/
 def inst : NLemma → List Tm → Option (List Tm × List Tm)
@@ -55,18 +68,24 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
        [ltT (addT (mulT a d) c) (mulT b d), leT (mulT a d) (addT (mulT a d) c)])
   | .mulBound, [a, b, A, B] =>
     (bounds A B).map fun (x, y) => ([leT a A, leT b B], [leT (mulT a b) (.lit (x * y))])
+  | .addwExact, [a, b, A, B] =>
+    (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
+  | .mulwExact, [a, b, A, B] =>
+    (bounds31 (· * ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .mulw a b) (mulT a b)])
   | _, _ => none
 
 end NLemma
 
 def Hint.inst (h : Hint) : Option (List Tm × List Tm) := h.lem.inst h.args
 
-/-- The products of two non-constants in a term. -/
+/-- The products of two non-constants and the 32-bit operations (`addw`, `mulw`, …) in a term:
+    the atoms a lemma can speak of. -/
 def mulAtoms : Tm → List Tm
   | .rop .mul a b =>
     (match a, b with | .lit _, _ | _, .lit _ => [] | _, _ => [.rop .mul a b]) ++
       mulAtoms a ++ mulAtoms b
-  | .rop _ a b | .rwop _ a b | .br _ a b | .ld _ a b => mulAtoms a ++ mulAtoms b
+  | .rwop op a b => .rwop op a b :: (mulAtoms a ++ mulAtoms b)
+  | .rop _ a b | .br _ a b | .ld _ a b => mulAtoms a ++ mulAtoms b
   | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => mulAtoms a
   | .ite c a b => mulAtoms c ++ mulAtoms a ++ mulAtoms b
   | .st _ m a v => mulAtoms m ++ mulAtoms a ++ mulAtoms v

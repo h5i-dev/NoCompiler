@@ -28,6 +28,8 @@ inductive AExp where
   | cvar (v : Nat)
   | add (a b : AExp)
   | mul (a b : AExp)
+  /-- A 32-bit operation, sign-extended (`addw`, `mulw`, …: a compiler's `int` arithmetic). -/
+  | rw (op : RWOp) (a b : AExp)
   deriving DecidableEq, Repr
 
 namespace AExp
@@ -39,6 +41,7 @@ def eval (g : Nat → Word) (m : Word → Byte) (cv : Nat → Word) : AExp → W
   | cvar v => cv v
   | add a b => a.eval g m cv + b.eval g m cv
   | mul a b => a.eval g m cv * b.eval g m cv
+  | rw op a b => evalRW op (a.eval g m cv) (b.eval g m cv)
 
 /-- As a term of a symbolic side; `cvT` the cut variables' terms. -/
 def toTm (σ : Rel.Side) (cvT : Nat → Tm) : AExp → Tm
@@ -48,13 +51,14 @@ def toTm (σ : Rel.Side) (cvT : Nat → Tm) : AExp → Tm
   | cvar v => cvT v
   | add a b => .rop .add (a.toTm σ cvT) (b.toTm σ cvT)
   | mul a b => .rop .mul (a.toTm σ cvT) (b.toTm σ cvT)
+  | rw op a b => .rwop op (a.toTm σ cvT) (b.toTm σ cvT)
 
 /-- Registers below 32; cut variables only if `cv`. -/
 def regsOk (cv : Bool) : AExp → Bool
   | lit _ => true
   | reg r | slot r _ => decide (r < 32)
   | cvar _ => cv
-  | add a b | mul a b => a.regsOk cv && b.regsOk cv
+  | add a b | mul a b | rw _ a b => a.regsOk cv && b.regsOk cv
 
 theorem toTm_W (ρ : Env) (σ : Rel.Side) (cvT : Nat → Tm) : ∀ e : AExp,
     (e.toTm σ cvT).W ρ = e.eval (fun r => (Gen.get σ r).W ρ) (σ.mem.M ρ) (fun v => (cvT v).W ρ)
@@ -68,6 +72,9 @@ theorem toTm_W (ρ : Env) (σ : Rel.Side) (cvT : Nat → Tm) : ∀ e : AExp,
   | mul a b => by
     show evalR .mul ((a.toTm σ cvT).W ρ) ((b.toTm σ cvT).W ρ) = _
     rw [toTm_W ρ σ cvT a, toTm_W ρ σ cvT b]; simp [evalR, eval]
+  | rw op a b => by
+    show evalRW op ((a.toTm σ cvT).W ρ) ((b.toTm σ cvT).W ρ) = _
+    rw [toTm_W ρ σ cvT a, toTm_W ρ σ cvT b]; rfl
 
 theorem eval_congr {g g' : Nat → Word} {m : Word → Byte} {cv cv' : Nat → Word} {b : Bool} :
     ∀ e : AExp, e.regsOk b = true → (∀ r, r < 32 → g r = g' r) → (b = true → cv = cv') →
@@ -80,6 +87,9 @@ theorem eval_congr {g g' : Nat → Word} {m : Word → Byte} {cv cv' : Nat → W
     simp only [regsOk, Bool.and_eq_true] at h
     simp only [eval, eval_congr a h.1 hg hc, eval_congr b h.2 hg hc]
   | mul a b, h, hg, hc => by
+    simp only [regsOk, Bool.and_eq_true] at h
+    simp only [eval, eval_congr a h.1 hg hc, eval_congr b h.2 hg hc]
+  | rw _ a b, h, hg, hc => by
     simp only [regsOk, Bool.and_eq_true] at h
     simp only [eval, eval_congr a h.1 hg hc, eval_congr b h.2 hg hc]
 end AExp

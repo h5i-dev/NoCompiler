@@ -1,4 +1,6 @@
 import NoCompiler.Rel.Reorder.Pair
+import NoCompiler.Rel.Reorder.Copy
+import NoCompiler.Rel.Symbolic.LemmaSound
 
 /-!
 The certificate of the reorder rule (`reorder` blocks in the certificate text, written by
@@ -15,15 +17,31 @@ structure ReorderCert where
   out : Tm
   len : Tm
   lim : Nat := 64
+  /-- Lemma hints (`use` lines): the checks decide with `decLem lemmas dec`. -/
+  lemmas : List Hint := []
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
 
-def ReorderCert.check (R : ReorderCert) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) : Bool :=
+/-- The checks with a decision `dec`. -/
+def ReorderCert.checkWith (R : ReorderCert) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) : Bool :=
   R.left.check I dec cL DL && R.left.visitOk I dec R.out R.len R.lim &&
     R.right.check I dec cR DR && R.right.visitOk I dec R.out R.len R.lim &&
     R.right.zone == R.left.zone &&
     pairCheck I dec R.left R.right (R.left.ends I dec cL DL) (R.right.ends I dec cR DR) R.out R.len
+
+/-- The hints, and their copies over the other variable namings the checks use: the second
+    visit's (`Tm.shift lim`, `visitOk`) and each side's in the per-cell comparison's joint
+    valuation (`labL`/`labR`, `pairCheck`). A lemma holds at every instance, so every copy is
+    sound anywhere; the copies only make it apply where the terms are named differently. -/
+def ReorderCert.hints (R : ReorderCert) : List Hint :=
+  let cp (f : Tm → Tm) (h : Hint) : Hint := { h with args := h.args.map f }
+  R.lemmas ++ R.lemmas.map (cp (Tm.shift R.lim)) ++ R.lemmas.map (cp (Tm.relabel labL)) ++
+    R.lemmas.map (cp (Tm.relabel labR))
+
+/-- The certificate's check: the checks decide with its hints. -/
+def ReorderCert.check (R : ReorderCert) (cL : Img) (DL : DomT) (cR : Img) (DR : DomT) : Bool :=
+  R.checkWith I (decLem R.hints dec) cL DL cR DR
 
 end
 
@@ -41,10 +59,10 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
     ∃ uE vE, R.left.Exit M uE ∧ R.right.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧
       ∀ x, ¬ R.left.Z I w0 x → M.mem uE x = M.mem vE x := by
-  unfold ReorderCert.check at hck
+  unfold ReorderCert.check ReorderCert.checkWith at hck
   rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true,
     beq_iff_eq] at hck
   obtain ⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hp⟩ := hck
-  exact reorder_full hI hdec hcL hvL hcR hvR hz hp w0 hNL hNR hiL hiR runL runR h0
+  exact reorder_full hI (decLem_sound hdec) hcL hvL hcR hvR hz hp w0 hNL hNR hiL hiR runL runR h0
 
 end NoCompiler.Rel.Reorder

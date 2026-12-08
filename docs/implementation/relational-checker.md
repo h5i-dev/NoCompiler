@@ -45,9 +45,13 @@ a row-major index bound such as `p·D + oc < P·D` from `p < P` and `oc < D` is 
 | `use mulLe a, b, c, d, B, D` | `a ≤ b`, `c ≤ d`, `b ≤ B`, `d ≤ D` | `a·c ≤ b·d` |
 | `use rowMajor a, b, c, d, B, D` | `a < b`, `c < d`, `b ≤ B`, `d ≤ D` | `a·d + c < b·d`, `a·d ≤ a·d + c` |
 | `use mulBound a, b, A, B` | `a ≤ A`, `b ≤ B` | `a·b ≤ A·B` |
+| `use addwExact a, b, A, B` | `a ≤ A`, `b ≤ B` | `addw(a, b) = a + b` |
+| `use mulwExact a, b, A, B` | `a ≤ A`, `b ≤ B` | `mulw(a, b) = a·b` |
 
 All comparisons are unsigned. `B`, `D` (`A`, `B`) are constants whose product is below `2^64`
-(checked when the line is read and again by Lean), so no product overflows. When the decision
+(checked when the line is read and again by Lean), so no product overflows; for `addwExact`
+(`mulwExact`) their sum (product) is below `2^31`, so the 32-bit result is exact (a compiler's
+`int` index arithmetic). When the decision
 leaves a condition open and a hint's conclusions mention one of its products, the checker proves
 the hint's premises with the same decision under the path and retries with the conclusions as
 facts (`decLem`). Each lemma is proved once (`Rel/Symbolic/LemmaSound.lean`), and `decLem`
@@ -100,6 +104,13 @@ outside the zone. Each iteration must be loop-free from head to head (an inner l
 summary first). Example: `lean/RelTests/Reorder.lean` (forward against backward copy) with
 rejections for a read after write across iterations, an overlapping cell, a missing cell, a wrong
 mapping and a wrong rank; relcert.rs `reorder_block` pins the Lean literal the test checks.
+
+Ranks, counts and cells may use the 32-bit operations (`addw(a, b)`, `mulw(a, b)`, … : `AExp.rw`),
+so a cell can be the address exactly as the code computes it. `use` lines inside a `reorder`
+block are its hints (`ReorderCert.lemmas`): all three checks decide with `decLem`, over the
+hints and their copies for the second visit's and each side's variable names. Example:
+`lean/RelTests/ReorderHint.lean` (a `mulw` index against a 64-bit one, rejected without the hint
+or with an unproved bound).
 
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
 `Rel/Reorder/Sum.lean`, `SumSpec`):

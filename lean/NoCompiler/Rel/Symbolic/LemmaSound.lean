@@ -38,6 +38,37 @@ theorem bounds_spec {B D : Tm} {x y : Word} (h : bounds B D = some (x, y)) :
     · cases h
   · cases h
 
+theorem bounds31_spec {f : Nat → Nat → Nat} {B D : Tm} {x y : Word} (h : bounds31 f B D = some (x, y)) :
+    B = .lit x ∧ D = .lit y ∧ f x.toNat y.toNat < 2 ^ 31 := by
+  unfold bounds31 at h
+  split at h
+  · split at h
+    · cases h; exact ⟨rfl, rfl, by assumption⟩
+    · cases h
+  · cases h
+
+/-- A word below `2^31`: its low 32 bits, sign-extended, are itself. -/
+theorem sext_low {v : Word} (h : v.toNat < 2 ^ 31) : (v.setWidth 32).signExtend 64 = v := by
+  apply BitVec.eq_of_toNat_eq
+  have hmsb : (v.setWidth 32).msb = false := by
+    simp only [BitVec.msb_eq_decide, BitVec.toNat_setWidth]
+    rw [Nat.mod_eq_of_lt (by omega)]; simp; omega
+  rw [BitVec.signExtend_eq_setWidth_of_msb_false hmsb]
+  simp only [BitVec.toNat_setWidth]
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+
+theorem addw_exact (x y : Word) (h : x.toNat + y.toNat < 2 ^ 31) : evalRW .addw x y = x + y := by
+  have hs : (x + y).toNat < 2 ^ 31 := by rw [BitVec.toNat_add, Nat.mod_eq_of_lt (by omega)]; omega
+  simp only [evalRW, w32]
+  rw [← BitVec.setWidth_add _ _ (by decide), sext_low hs]
+
+theorem mulw_exact (x y : Word) (h : x.toNat * y.toNat < 2 ^ 31) : evalRW .mulw x y = x * y := by
+  have hs : (x * y).toNat < 2 ^ 31 := by rw [BitVec.toNat_mul, Nat.mod_eq_of_lt (by omega)]; omega
+  simp only [evalRW, w32]
+  rw [← BitVec.setWidth_mul _ _ (by decide), sext_low hs]
+
+theorem eqT_B (ρ : Env) (a b : Tm) : (eqT a b).B ρ = (a.W ρ == b.W ρ) := rfl
+
 /-- **Each lemma.** When the premises hold, so do the conclusions. -/
 theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst args = some (ps, cs))
     (ρ : Env) (hp : ∀ p ∈ ps, p.B ρ = true) : ∀ c ∈ cs, c.B ρ = true := by
@@ -85,6 +116,26 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [mulT_W, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt hab hxy), BitVec.toNat_mul,
       Nat.mod_eq_of_lt hxy]
     exact hab
+  | .addwExact, [a, b, A, B], h =>
+    simp only [inst, Option.map_eq_some_iff] at h
+    obtain ⟨⟨x, y⟩, hb, he⟩ := h
+    cases he
+    obtain ⟨rfl, rfl, hxy⟩ := bounds31_spec hb
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨hax, hby⟩ := hp
+    rw [eqT_B, beq_iff_eq]
+    exact addw_exact (a.W ρ) (b.W ρ) (by omega)
+  | .mulwExact, [a, b, A, B], h =>
+    simp only [inst, Option.map_eq_some_iff] at h
+    obtain ⟨⟨x, y⟩, hb, he⟩ := h
+    cases he
+    obtain ⟨rfl, rfl, hxy⟩ := bounds31_spec hb
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨hax, hby⟩ := hp
+    rw [eqT_B, beq_iff_eq]
+    exact mulw_exact (a.W ρ) (b.W ρ) (Nat.lt_of_le_of_lt (Nat.mul_le_mul hax hby) hxy)
 
 end NLemma
 
