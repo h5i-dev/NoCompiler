@@ -501,4 +501,60 @@ theorem nested_match {Z : Word → Prop} {K : DeadMap} {S : StackMap}
 
 end
 
+/-! ## A hot patch whose fallback runs the original's body, nested regions included -/
+
+theorem steps_run {σ : Type} {R : σ → σ → Prop} {D : σ → Prop} {a b c : σ}
+    (st : Core.Steps R D a b) (run : Core.Run R D b c) : Core.Run R D a c := by
+  induction st with
+  | refl => exact run
+  | step hin s _ ih => exact .step hin s (ih run)
+
+section
+variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
+  {K : DeadMap} {S : StackMap}
+
+/-- **A hot-patched region.** The candidate's entry jumps to a patch that tests a guard. On
+    `Guard`, the patch's fast path matches the original's run (`hfast`: the fast path's
+    equivalence). On `¬ Guard`, the two runs reach a pair `(lk, rk)` related at the original's
+    `lk` (`hfalse`: the guard's false branch and the displaced instructions, from the checker),
+    and from there both run the original's body: `nested_match`, with the regions the body calls
+    (`gsN lk`, for the process `(Dr, lk)`) and the facts they need. -/
+def SegW.ofHotPatch (D Dr : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop)
+    (Guard : RV64Mixed.State → Prop) (hDr : ∀ pc, D.mem pc → Dr.mem pc)
+    (hfast : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer → Guard l →
+      AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Dr u.integer) l l' →
+        ∃ r', Core.Run (stepM E imgR) (fun u => inDom Dr u.integer) r r' ∧
+          AgV (vSt K l') (zW Z S l') l' r')
+    (hfalse : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer → ¬ Guard l →
+      AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Dr u.integer) l l' →
+        ∃ lk rk, Core.Run (stepM E imgL) (inP Dr) lk l' ∧
+          Core.Steps (stepM E imgR) (fun u => inDom Dr u.integer) r rk ∧
+          AgV (vSt K lk) (zW Z S lk) lk rk ∧
+          ∃ gs : List (SegW E imgL imgR Dr lk Z K S), NestedOk gs ∧
+            (∀ u, ReachedM E imgL Dr lk u → inP Dr u → ¬ (unionDW gs).mem u.integer.pc →
+              imgL.fetch u.integer.pc = imgR.fetch u.integer.pc) ∧
+            (∀ g ∈ gs, ∀ pc, g.Dr.mem pc → Dr.mem pc) ∧
+            (∀ g ∈ gs, CfiHyp E imgL Dr lk g.D g.e) ∧
+            (∀ g ∈ gs, EntryHypE E imgL Dr lk g.D g.e g.Pr Z) ∧
+            MissHypM E imgL Dr lk (unionDW gs) Z ∧ DeadWStepHyp E imgL Dr lk Z K S ∧
+            SysHypW E imgL imgR Dr lk Z K S) :
+    SegW E imgL imgR P s0 Z K S where
+  D := D
+  Dr := Dr
+  e := e
+  Pr := Pr
+  sub := hDr
+  matchW l r reach heL hp ag l' run := by
+    by_cases hg : Guard l
+    · exact hfast l r reach heL hp hg ag l' run
+    · obtain ⟨lk, rk, runK, stR, agk, gs, hok, hf, hsubg, hcfi, hentry, hmiss, hstep, hsys⟩ :=
+        hfalse l r reach heL hp hg ag l' run
+      obtain ⟨r', runR, ag'⟩ :=
+        nested_match hok hf hsubg hcfi hentry hmiss hstep hsys agk runK
+      exact ⟨r', steps_run stR runR, ag'⟩
+
+end
+
 end NoCompiler.Rel.ReplaceMixed
