@@ -279,6 +279,17 @@ abbrev PrcW (Pt : (Word → Prop) → State → Prop) : (Word → Prop) → Stat
 abbrev GW : State → Prop := Person.ConvGuard.Guard
 
 open NoCompiler.Rel.Gen in
+/-- The return address at the region's entry: outside the region (`PtRa`), 4-aligned (`hraA`). -/
+theorem hra_of {Pt : (Word → Prop) → State → Prop} (hraA : ∀ Z s, Pt Z s → aligned (s.reg Reg.ra) 4) :
+    ∀ s, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
+      ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) ∧
+      Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra) := by
+  rintro s ⟨Z, l, -, ⟨⟨-, hpt, hd⟩, -⟩, ag⟩
+  have e : Lowered.mach.reg s Lowered.isa.ra = l.reg Reg.ra := (ag.reg (some Reg.ra) rfl).symm
+  rw [e]
+  rw [Person.ConvHotFalseGen.drc_eq] at hd
+  exact ⟨hd, hraA Z l hpt⟩
+
 open NoCompiler.Rel.Gen (FinalFrom) in
 open Person.ConvReorder (wB) in
 /-- **ConvPerChannel and requant replaced, end to end**: every run of person-orig is matched by
@@ -324,9 +335,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     -- the exits to the returns (item 5): the epilogue segment from the block's exit cut
     -- (Person.ConvReorder.epiCheck), the return address, the kept words
     (hepiC : Person.ConvReorder.epiCheck = true)
-    (hraE : ∀ s, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
-      ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) ∧
-      Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra))
+    (hraA : ∀ Z s, Pt Z s → aligned (s.reg Reg.ra) 4)
     (hkeep : ∀ s uE vE, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
       Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (wB s) uE →
       Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (wB s) vE →
@@ -375,7 +384,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) wB hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpL hpR hsL hsR (hepi_of hepiC hraE hkeep)
+    cmp hwL_bci hwR_bci hdec hpL hpR hsL hsR (hepi_of hepiC (hra_of hraA) hkeep)
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs
