@@ -3,7 +3,7 @@ import NoCompiler.Core.RelComposition
 
 /-!
 The ISA-generic relational checker (`Rel.Gen`) as a region theorem between two *different* entry
-states (docs/implementation/replacement-notes.md §4, §6): the adapter the replacement composition consumes for
+states (docs/specification/replacement.md): the adapter the replacement composition consumes for
 RV64Mixed, AArch64 and ARMv7E-M.
 
 `checkWith_sound` (Rel/Gen/Sound.lean) starts the right side at the left entry state moved to the
@@ -104,7 +104,7 @@ theorem checkWith_sound_split (hI : Sym M I) (hdec : DecSound dec)
     ⟨by rw [era]; exact hretL, by rw [era]; exact hretR, by rw [era]; exact hretOk,
       fun i hi => by simp [splitEnv, regN, hi], rfl,
       fun _ => ⟨splitEnv_m0 X s t, splitEnv_mR X s t ht⟩⟩
-  exact checkWith_sound_fromEntries hI hdec hck ctx
+  exact checkWith_sound_fromEntries hI (decLem_sound hdec) hck ctx
     (splitLeft_rep I.ra X s t eL hpc hlive hxinit) (splitRight_rep I.ra X s t eR ht)
     rfl rfl (factsPath_holds hpre) runL runR
 

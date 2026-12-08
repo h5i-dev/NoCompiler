@@ -137,7 +137,7 @@ pub struct VerifyArgs {
     pub(crate) a64_l4: Option<String>,
     /// Several functions of one RV64 ELF (`ORIG.elf:F1,F2 C1.s,C2.s`): a hand-written region
     /// equivalence `FUNC=Module.theorem` used for FUNC in place of the checks (repeatable;
-    /// docs/implementation/multi-region.md).
+    /// docs/specification/replacement.md).
     #[arg(long, value_name = "FUNC=THEOREM")]
     pub(crate) region_proof: Vec<String>,
     /// Several functions: the Lean module name of the generated instance (`L4Gen.<NAME>`).
@@ -152,6 +152,18 @@ pub struct VerifyArgs {
     /// Several functions: replace existing generated modules.
     #[arg(long)]
     pub(crate) overwrite: bool,
+    /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan.<NAME>*`.
+    #[arg(long)]
+    pub(crate) kernel_scans: bool,
+    /// Out-of-place placement address inside `.text` (`HEX`, or `FUNC=HEX` repeatable for multi-region).
+    #[arg(long, value_name = "HEX | FUNC=HEX")]
+    pub(crate) place: Vec<String>,
+    /// Hot-patch mode: keep original body in place, jump to free space, emit fallback trampoline.
+    #[arg(long)]
+    pub(crate) hot_patch: bool,
+    /// Region stack zone bytes below entry `sp` (forwarded to `l4gen`).
+    #[arg(long, default_value_t = 0)]
+    pub(crate) stack_zone: u64,
     /// What the theorem must cover at least (default: what the inputs give).
     #[arg(long, value_enum)]
     pub(crate) scope: Option<Scope>,
@@ -248,7 +260,9 @@ pub(crate) fn l4_assumptions(dir: &str) -> Vec<Value> {
 /// hand-written region proof, which the multi-region instance takes).
 pub(crate) fn multi_functions(left: &str, region_proof: bool) -> Option<(&str, Vec<&str>)> {
     let (elf, fs) = left.rsplit_once(':')?;
-    if !fs.contains(',') && !(region_proof && elf_machine(elf) == Some(EM_RISCV)) {
+    if !fs.contains(',')
+        && !(region_proof && matches!(elf_machine(elf), Some(EM_RISCV | EM_AARCH64)))
+    {
         return None;
     }
     Some((elf, fs.split(',').collect()))
@@ -273,6 +287,10 @@ impl VerifyArgs {
             build: !self.no_build,
             force: false,
             overwrite: self.overwrite,
+            kernel_scans: self.kernel_scans,
+            place: self.place.first().cloned(),
+            hot_patch: self.hot_patch,
+            stack_zone: self.stack_zone,
             region_proof: None,
             ..Default::default()
         };
@@ -365,6 +383,9 @@ impl VerifyArgs {
             build: !self.no_build,
             force: false,
             overwrite: self.overwrite,
+            kernel_scans: self.kernel_scans,
+            place: self.place.clone(),
+            hot_patch: self.hot_patch,
         };
         match spec.generate() {
             Ok(v) => {
@@ -522,7 +543,10 @@ impl VerifyArgs {
             || (certificate.is_some() && machine == Some(EM_AARCH64))
         {
             Route::Certificate
-        } else if machine == Some(EM_RISCV) && right_elf.is_none() && !self.in_place {
+        } else if matches!(machine, Some(EM_RISCV | EM_AARCH64))
+            && right_elf.is_none()
+            && !self.in_place
+        {
             Route::RegionReplacement
         } else if crate::deploy::is_elf_pair(&self.left, &self.right) {
             if self.in_place {

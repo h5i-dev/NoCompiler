@@ -374,7 +374,7 @@ pub struct ProveArgs {
     #[arg(long)]
     keep: Option<String>,
     /// RV64 normalization rules and their proof provenance; its `(goal …)` items are goals of
-    /// the path checker proved by hand (docs/implementation/relational-checker.md, "Goals proved by hand").
+    /// the path checker proved by hand (docs/implementation/relational-checker.md, "Hand-supplied lemmas and goals").
     #[arg(long, alias = "hand")]
     lemmas: Option<String>,
     /// Report each path-checker goal still undecided after N seconds as a goal to prove by hand
@@ -864,8 +864,8 @@ impl ProveArgs {
 }
 
 fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> {
-    if o.require_typed && target != Target::Riscv64 {
-        return Err("--require-typed is only supported for RV64".into());
+    if o.require_typed && !matches!(target, Target::Riscv64 | Target::Aarch64) {
+        return Err("--require-typed is only supported for RV64 and AArch64".into());
     }
     if target == Target::Aarch64 {
         let unsupported = [

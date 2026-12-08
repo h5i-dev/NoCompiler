@@ -1,4 +1,5 @@
 import NoCompiler.Typed.Checker.Soundness.Rank
+import NoCompiler.Typed.CapFacts
 import NoCompiler.Generic.TypedScalar
 
 /-
@@ -34,15 +35,6 @@ theorem le_maxVar_cap {S : STy} {c : HCap} (hc : c ∈ S.caps) : capMaxVar c ≤
 
 end STy
 
-
-/-- A field depends on the valuation only through its range's base and length and its value. -/
-theorem field_holds_congr {ι ι' : Val} {m : Word → Byte} {b : BytesCap} {fd : Field}
-    (hb : b.base.eval ι' = b.base.eval ι) (hl : b.len.eval ι' = b.len.eval ι)
-    (ht : fd.ty.eval ι' = fd.ty.eval ι) (h : Cap.Field.holds ι' m b fd) :
-    Cap.Field.holds ι m b fd := by
-  unfold Cap.Field.holds at h ⊢
-  simp only [HasInt] at h ⊢
-  rw [← hb, ← hl, ← ht]; exact h
 
 /-- A capability's meaning depends only on the variables it mentions. -/
 theorem Cap.congr {T : TokEnv} {ι ι' : Val} {F : TokFp} {c : HCap}
@@ -92,6 +84,8 @@ theorem Inv.congr {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S :
   have hcap : ∀ c ∈ S.caps, (∀ x, c.cap.fp ι F x ↔ c.cap.fp ι' F x) ∧
       (∀ m, c.cap.valid T ι F m ↔ c.cap.valid T ι' F m) := fun c hc =>
     Cap.congr (fun x hx => (h x (Nat.le_trans hx (STy.le_maxVar_cap hc))).symm)
+  have hr : Generic.Typed.Refines T F ι ι' S.caps S.caps := Generic.Typed.Refines.congr fun c hc =>
+    ⟨fun x hx => ((hcap c hc).1 x).2 hx, fun m hv => ((hcap c hc).2 m).1 hv⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hI.ids, hI.sp, hI.live, hI.depth, ?_, hI.stackW, hI.spAl,
     hI.stackLe⟩
   · exact Generic.Typed.FactsHold.congr (S := S.toTy) hI.facts
@@ -99,11 +93,10 @@ theorem Inv.congr {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S :
   · exact Generic.Typed.RegsHold.congr (S := S.toTy) hI.regs
       (fun x hx => (h x (Nat.le_trans hx S.regsMaxVar_le)).symm)
   · intro x hx; rw [hp x hx]; exact hI.prot x hx
-  · intro c hc; exact ((hcap c hc).2 _).1 (hI.valid c hc)
-  · intro c hc d hd hne hex x hx hy
-    exact hI.sep c hc d hd hne hex x (((hcap c hc).1 x).2 hx) (((hcap d hd).1 x).2 hy)
-  · intro c hc x hx; exact hI.stack c hc x (((hcap c hc).1 x).2 hx)
-  · intro c hc x hx; exact hI.perm c hc x (((hcap c hc).1 x).2 hx)
+  · exact hI.valid.refine hr
+  · exact hI.sep.refine hr.fp
+  · exact hI.stack.refine hr.fp
+  · exact hI.perm.refine hr.fp
   · intro p hp'
     obtain ⟨h1, h3, h2⟩ := hI.slots p hp'
     exact ⟨h1, h3, h2.of_eq (IExpr.eval_congr_max

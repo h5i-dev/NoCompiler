@@ -4,6 +4,8 @@
 //!
 //! Needs clang, ld.lld and lake (with the Lean project built); prints SKIPPED without them.
 
+mod oracle;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,7 +21,7 @@ fn a64_corpus_proves() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lean = root.join("lean");
     if !have("clang") || !have("ld.lld") || !have("lake") || !lean.join(".lake/build").exists() {
-        println!("SKIPPED: needs clang, ld.lld, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, lake and a built lean/ project");
         return;
     }
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_nocompiler-typed"));
@@ -45,6 +47,39 @@ fn a64_corpus_proves() {
         let obj = tmp.path().join(format!("{stem}.o"));
         let elf = tmp.path().join(format!("{stem}.elf"));
         let ok = |c: &mut Command| c.output().is_ok_and(|o| o.status.success());
+        // a `#: extern fn` callee (e.g. o2_crc32's get_crc_table) is not in the file: link a
+        // one-instruction stub so the callee is present in the image with a known size
+        let externs: Vec<&str> = src
+            .lines()
+            .filter_map(|l| l.strip_prefix("#: extern fn "))
+            .filter_map(|l| l.split_whitespace().next())
+            // one the file defines itself (pos_tail_panic's panic stub) needs no stub
+            .filter(|e| !src.lines().any(|l| l.trim() == format!("{e}:")))
+            .collect();
+        let mut objs = vec![obj.clone()];
+        if !externs.is_empty() {
+            let stub = tmp.path().join(format!("{stem}_stubs.s"));
+            let stub_obj = tmp.path().join(format!("{stem}_stubs.o"));
+            let text: String = externs
+                .iter()
+                .map(|e| {
+                    format!(
+                        "\t.text\n\t.globl {e}\n\t.p2align 2\n\t.type {e},@function\n{e}:\n\tret\n\t.size {e}, .-{e}\n"
+                    )
+                })
+                .collect();
+            std::fs::write(&stub, text).unwrap();
+            if !ok(Command::new("clang")
+                .args(["--target=aarch64-unknown-elf", "-c"])
+                .arg(&stub)
+                .arg("-o")
+                .arg(&stub_obj))
+            {
+                failures.push(format!("{stem}: assembling extern stubs failed"));
+                continue;
+            }
+            objs.push(stub_obj);
+        }
         if !ok(Command::new("clang")
             .args([
                 "--target=aarch64-unknown-elf",
@@ -62,7 +97,7 @@ fn a64_corpus_proves() {
                     "-o",
                 ])
                 .arg(&elf)
-                .arg(&obj))
+                .args(&objs))
         {
             failures.push(format!("{stem}: assemble or link failed"));
             continue;
@@ -108,7 +143,7 @@ fn a64_corpus_certs() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lean = root.join("lean");
     if !have("clang") || !have("ld.lld") || !have("lake") || !lean.join(".lake/build").exists() {
-        println!("SKIPPED: needs clang, ld.lld, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, lake and a built lean/ project");
         return;
     }
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_nocompiler-typed"));
@@ -177,7 +212,7 @@ fn a64_corpus_certs() {
 fn a64_object_compare() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     if !have("clang") {
-        println!("SKIPPED: needs clang");
+        oracle::skipped("needs clang");
         return;
     }
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_nocompiler-typed"));
@@ -232,7 +267,7 @@ fn a64_generated_agree() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lean = root.join("lean");
     if !have("clang") || !have("ld.lld") || !have("lake") || !lean.join(".lake/build").exists() {
-        println!("SKIPPED: needs clang, ld.lld, lake and a built lean/ project");
+        oracle::skipped("needs clang, ld.lld, lake and a built lean/ project");
         return;
     }
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_nocompiler-typed"));
