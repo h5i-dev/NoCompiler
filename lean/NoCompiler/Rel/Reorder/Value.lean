@@ -112,6 +112,37 @@ theorem Spec.check_of_ends {c : Img} {D : DomT} {n : Nat} (hpre : S.pre I = true
       Option.some.injEq] at this
     exact this
 
+/-- **`Spec.check` from chunks**: the static part, at most `K·m` ends, and each chunk of `m`
+    ends passing `endOk` (one theorem per chunk, checked separately). -/
+theorem Spec.check_of_chunks {c : Img} {D : DomT} (K m : Nat) (hm : 0 < m) (hpre : S.pre I = true)
+    (hn : (S.runs I dec c D).map (fun l => decide (l.length ≤ K * m)) = some true)
+    (he : ∀ j, j < K → (S.runs I dec c D).map (fun l => ((l.drop (j * m)).take m).all
+      (S.endOk I dec)) = some true) :
+    S.check I dec c D = true := by
+  have e : S.check I dec c D = (S.pre I && match S.runs I dec c D with
+      | some outs => outs.all fun e => S.endOk I dec e
+      | none => false) := rfl
+  rw [e, hpre, Bool.true_and]
+  cases hr : S.runs I dec c D with
+  | none => rw [hr] at hn; cases hn
+  | some l =>
+    rw [hr] at hn he
+    simp only [Option.map_some, Option.some.injEq, decide_eq_true_eq] at hn he
+    simp only [List.all_eq_true]
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have hj : i / m < K := (Nat.div_lt_iff_lt_mul hm).2 (by have := Nat.mul_comm K m; omega)
+    have hc := he (i / m) hj
+    rw [List.all_eq_true] at hc
+    apply hc
+    have h1 : i / m * m ≤ i := Nat.div_mul_le_self i m
+    have h2 : i - i / m * m < m := by
+      have := Nat.mod_lt i hm; have := Nat.div_add_mod i m; rw [Nat.mul_comm] at this; omega
+    rw [List.mem_iff_getElem]
+    refine ⟨i - i / m * m, ?_, ?_⟩
+    · simp only [List.length_take, List.length_drop]; omega
+    · simp only [List.getElem_take, List.getElem_drop]; congr 1; omega
+
 end
 
 end NoCompiler.Rel.Reorder
