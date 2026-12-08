@@ -84,7 +84,10 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
     {preL preR : Option Spec} (Q : State → Prop) (wOf : State → Nat → Word) (hdec : DecSound dec)
     (hpL : R.left.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cL D preL)
     (hpR : R.right.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cR D preR)
-    (hsL : ∀ s, Q s → R.left.Start Lowered.mach Lowered.isa (wOf s) s preL)
+    (hsL : ∀ s, Q s → ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
+      ∃ u, Core.Steps (stepOf cL) (inDom D) s u ∧ Core.Run (stepOf cL) (inDom D) u s' ∧
+        R.left.Start Lowered.mach Lowered.isa (wOf s) u preL ∧
+        ∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → u.mem x = s.mem x)
     (hsR : ∀ s, Q s → ∀ r', Core.Run (stepOf cR) (inDom D) s r' →
       ∃ v, Core.Steps (stepOf cR) (inDom D) s v ∧ Core.Run (stepOf cR) (inDom D) v r' ∧
         R.right.Start Lowered.mach Lowered.isa (wOf s) v preR ∧
@@ -96,18 +99,19 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
         R.right.Inv (M := Lowered.mach) Lowered.isa (wOf s) NR 0 v0 ∧
         ∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → u0.mem x = v0.mem x := by
   intro s hq s' r' runL runR
-  obtain ⟨nL, rL⟩ := runL.toN
+  obtain ⟨u, su, ru, hsu, fru⟩ := hsL s hq s' runL
+  obtain ⟨nL, rL⟩ := ru.toN
   obtain ⟨u0, mL, NL, -, rL', suL, frL, -, -, hiL⟩ :=
-    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL (wOf s) (hsL s hq) rL
+    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL (wOf s) hsu rL
   obtain ⟨v, sv, rv, hsv, frv⟩ := hsR s hq r' runR
   obtain ⟨nR, rR⟩ := rv.toN
   obtain ⟨v0, mR, NR, -, rR', svR, frR, -, -, hiR⟩ :=
     Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR (wOf s) hsv rR
-  refine ⟨NL, NR, u0, v0, suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR', hiL, hiR,
+  refine ⟨NL, NR, u0, v0, su.trans suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR', hiL, hiR,
     fun x hx => ?_⟩
   show Lowered.mach.mem u0 x = Lowered.mach.mem v0 x
   rw [frL x hx, frR x hx]
-  exact (frv x hx).symm
+  exact (fru x hx).trans (frv x hx).symm
 
 /-- **An entry segment into a prelude**: a checked spec `P0` from its start cut (rank 0 of 1) whose
     exit cut is the prelude `Pr`'s start cut takes a run to `Pr`'s start (`Pr.Inv` at rank 0 of 1),
