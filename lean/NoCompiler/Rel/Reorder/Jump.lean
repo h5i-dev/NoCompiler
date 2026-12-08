@@ -144,7 +144,7 @@ def SumSpec.jumpOk (c : Img) (D : DomT) (d : Nat) (oA : Rel.Side) (P : Path) : B
     J.E.regsL.all (fun q => Tm.within J.E.vars J.E.mem q.2) &&
     J.E.facts.all (Tm.within J.E.vars J.E.mem) &&
     checkCut I dec J.C [] oA oA P &&
-    dec P (substUsing (pin J.C [] oA oA) (J.C.memories oA oA) (.br .bltu (.var J.k) J.N)) == some true &&
+    dec P (norm (substUsing (pin J.C [] oA oA) (J.C.memories oA oA) (.br .bltu (.var J.k) J.N))) == some true &&
     P.all (fun q => q.1.under (fb d)) && oA.mem.under (fb d) && oA.mem.isM &&
     J.stable d oA
 
@@ -266,7 +266,7 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
     ⟨ρb, by rw [hbra]; exact hch, by rw [hbra]; exact hret, hbu, hbw, rfl, rfl, fun _ _ => rfl, rfl⟩
   have hkN : ρb.w J.k < J.N.W ρb := by
     have e1 := hdec ρ P _ true hlt hP
-    rw [Tm.B, substUsing_eval' ρ hθ hμ, ← Tm.B,
+    rw [norm_B, Tm.B, substUsing_eval' ρ hθ hμ, ← Tm.B,
       show Tm.br .bltu (.var J.k) J.N = NLemma.ltT (.var J.k) J.N from rfl, NLemma.ltT_B] at e1
     rw [BitVec.lt_def]; exact of_decide_eq_true e1
   obtain ⟨uE, m, hm, hrunE, hstE, hex⟩ :=
