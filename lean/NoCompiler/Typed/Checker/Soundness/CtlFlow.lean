@@ -242,6 +242,10 @@ theorem frameStep_sound (hst : f.StructSpec) {k : Nat} {S S' : STy} {s : State} 
   unfold Fn.frameStep at h
   split at h
   · rename_i Fr e hfr he
+    have hre0 : S.depth = 0 → HasInt ι (s0.reg Reg.sp) e := fun hd0 => by
+      have := STy.reg_hasInt hI.regs he
+      rw [show (2 : Reg) = Reg.sp from rfl, hI.sp, hd0] at this
+      simpa using this
     split at h
     · rename_i hc
       simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hc
@@ -250,7 +254,8 @@ theorem frameStep_sound (hst : f.StructSpec) {k : Nat} {S S' : STy} {s : State} 
       · rename_i hc2
         obtain ⟨hids, h1, h2⟩ := hc2
         cases h
-        obtain ⟨s', hx, hI', -⟩ := f.framePush_sound (k := k) hst hI hfr hd0 hF0 he himm h1 h2 hids
+        obtain ⟨s', hx, hI', -⟩ := f.framePush_sound (k := k) (d := 0) hst hI hfr hd0 (.inl rfl) hF0
+          (hre0 hd0) (by simpa using himm) h1 h2 hids
         exact ⟨s', hx, hI'⟩
       · cases h
     · split at h
@@ -261,11 +266,75 @@ theorem frameStep_sound (hst : f.StructSpec) {k : Nat} {S S' : STy} {s : State} 
         · rename_i cs hcs
           split at h
           · cases h
-            obtain ⟨s', hx, hI', -⟩ := f.framePop_sound hst hI hfr hd1 hF0 he himm hcs
+            obtain ⟨s', hx, hI', -⟩ := f.framePop_sound hst hI hfr hd1 (d := 0) (.inl rfl) hF0 he
+              (by simpa using himm) hcs
             exact ⟨s', hx, hI'⟩
           · cases h
         · cases h
-      · cases h
+      · split at h
+        · rename_i _ _ hc
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
+          obtain ⟨hp0, hF0⟩ := hc
+          split at h
+          · -- the split prologue's first step
+            rename_i hc
+            simp only [Bool.and_eq_true, beq_iff_eq] at hc
+            obtain ⟨hd0, himm⟩ := hc
+            cases h
+            obtain ⟨s', hx, hI', -⟩ := f.frameMid_core hst hI hfr hp0 hF0 hd0 (.inl ⟨rfl, rfl⟩) he
+              (by rw [himm]; simp)
+            exact ⟨s', hx, by simpa [Fn.frameMid] using hI'⟩
+          · split at h
+            · -- its second step
+              rename_i hc
+              simp only [Bool.and_eq_true, beq_iff_eq] at hc
+              obtain ⟨hdp, himm⟩ := hc
+              dsimp only at h
+              split at h
+              · rename_i hc2
+                obtain ⟨hids, h1, h2⟩ := hc2
+                cases h
+                have hre : HasInt ι (s0.reg Reg.sp) (e.add (.lit Fr.pre)) := by
+                  have hr := STy.reg_hasInt hI.regs he
+                  rw [show (2 : Reg) = Reg.sp from rfl, hI.sp, hdp] at hr
+                  have hg := f.frame_geom hst.frameDecl hfr
+                  have := hI.stackLe; have := hg.sizeLe; have := hg.pre
+                  have hspl := (s0.reg Reg.sp).isLt
+                  have hD := below_sp_toNat (s0.reg Reg.sp) Fr.pre 0 (by omega) (by omega)
+                  simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero, Nat.add_zero] at hD
+                  unfold HasInt at hr ⊢
+                  simp only [IExpr.eval_add, IExpr.eval_lit]
+                  rw [hD] at hr
+                  omega
+                obtain ⟨s', hx, hI', -⟩ := f.framePush_sound (k := k) (d := Fr.pre) hst hI hfr hdp
+                  (.inr ⟨hp0, rfl⟩) hF0 hre himm h1 h2 hids
+                exact ⟨s', hx, hI'⟩
+              · cases h
+            · split at h
+              · -- the split epilogue's first step
+                rename_i hc
+                simp only [Bool.and_eq_true, beq_iff_eq] at hc
+                obtain ⟨hd1, himm⟩ := hc
+                split at h
+                · rename_i cs hcs
+                  split at h
+                  · cases h
+                    obtain ⟨s', hx, hI', -⟩ := f.framePop_sound hst hI hfr hd1 (d := Fr.pre)
+                      (.inr ⟨hp0, rfl⟩) hF0 he himm hcs
+                    exact ⟨s', hx, hI'⟩
+                  · cases h
+                · cases h
+              · split at h
+                · -- its last step
+                  rename_i hc
+                  simp only [Bool.and_eq_true, beq_iff_eq] at hc
+                  obtain ⟨hdp, himm⟩ := hc
+                  cases h
+                  obtain ⟨s', hx, hI', -⟩ := f.frameMid_core hst hI hfr hp0 hF0 hdp
+                    (.inr ⟨rfl, rfl⟩) he (by rw [himm]; simp)
+                  exact ⟨s', hx, by simpa [Fn.frameMid] using hI'⟩
+                · cases h
+        · cases h
   · cases h
 
 theorem step0_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {op : RV64.Lower.Op}

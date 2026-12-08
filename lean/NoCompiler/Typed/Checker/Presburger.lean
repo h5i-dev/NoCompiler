@@ -101,6 +101,8 @@ def dnf : Bool → Constr → List (List Lit)
   | true, or p q => dnf true p ++ dnf true q
   | false, or p q => (dnf false p).flatMap fun b => (dnf false q).map (b ++ ·)
   | pos, not p => dnf (!pos) p
+  -- a product is outside Presburger: no constraint either way (sound: the branch is weaker)
+  | _, mul _ _ _ => [[]]
 
 /-- The number of branches `dnf` builds, saturating at 1000, without building them (the
     search gives up past 256 branches; building 2^17 of them first ran out of memory). -/
@@ -120,6 +122,7 @@ def dnfSize : Bool → Constr → Nat
   | true, or p q => min 1000 (dnfSize true p + dnfSize true q)
   | false, or p q => min 1000 (dnfSize false p * dnfSize false q)
   | pos, not p => dnfSize (!pos) p
+  | _, mul _ _ _ => 1
 
 theorem dnf_complete (ι : Val) : ∀ (pos : Bool) (p : Constr),
     p.eval ι = pos → ∃ b ∈ dnf pos p, ∀ l ∈ b, l.holds ι
@@ -183,6 +186,7 @@ theorem dnf_complete (ι : Val) : ∀ (pos : Bool) (p : Constr),
     simp only [eval] at h
     simp only [dnf]
     exact dnf_complete ι (!pos) p (by cases pos <;> simp_all)
+  | _, mul _ _ _, _ => ⟨[], by simp [dnf], by simp⟩
 
 end Constr
 

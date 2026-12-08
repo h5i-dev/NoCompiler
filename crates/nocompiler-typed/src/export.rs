@@ -125,6 +125,7 @@ fn ren_cap(c: &SigCap, m: &BTreeMap<crate::lin::Var, Lin>) -> SigCap {
             heap,
             fields,
             u8s,
+            i32s,
         } => CapKind::Bytes {
             base: ren_lin(base, m),
             len: ren_lin(len, m),
@@ -132,6 +133,7 @@ fn ren_cap(c: &SigCap, m: &BTreeMap<crate::lin::Var, Lin>) -> SigCap {
             heap: *heap,
             fields: fields.iter().map(|(k, e)| (*k, ren_lin(e, m))).collect(),
             u8s: u8s.iter().map(|(k, e)| (*k, ren_lin(e, m))).collect(),
+            i32s: i32s.iter().map(|(k, e)| (*k, ren_lin(e, m))).collect(),
         },
         k => k.clone(),
     };
@@ -207,12 +209,17 @@ fn pin_state(st: &State, m: &BTreeMap<crate::lin::Var, Lin>) -> State {
             len,
             fields,
             u8s,
+            i32s,
             ..
         } = &mut c.kind
         {
             *base = l(base);
             *len = l(len);
-            for v in fields.values_mut().chain(u8s.values_mut()) {
+            for v in fields
+                .values_mut()
+                .chain(u8s.values_mut())
+                .chain(i32s.values_mut())
+            {
                 *v = l(v);
             }
         }
@@ -265,6 +272,7 @@ pub fn exported_sig_used(
                 heap: false,
                 fields: sd.fields.clone(),
                 u8s: BTreeMap::new(),
+                i32s: BTreeMap::new(),
             },
             out_fields: None,
         });
@@ -297,12 +305,17 @@ pub fn used_syms(
                 len,
                 fields,
                 u8s,
+                i32s,
                 ..
             } = &c.kind
             {
                 lin_vars(base);
                 lin_vars(len);
-                fields.values().chain(u8s.values()).for_each(&mut lin_vars);
+                fields
+                    .values()
+                    .chain(u8s.values())
+                    .chain(i32s.values())
+                    .for_each(&mut lin_vars);
             }
         }
         let mut fv = BTreeSet::new();
@@ -777,9 +790,14 @@ pub fn to_lean_text(
         if let Some(fr) = ck.sigs.get(&f.name).and_then(|g| g.frame.as_ref()) {
             let slots: Vec<String> = fr.slots.iter().map(|k| k.to_string()).collect();
             let addr: Vec<String> = fr.addr.iter().map(|(o, l)| format!("({o}, {l})")).collect();
+            let pre = if fr.pre != 0 {
+                format!(", pre := {}", fr.pre)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 o,
-                "  frame := some {{ size := {}, slots := [{}], addr := [{}] }}",
+                "  frame := some {{ size := {}, slots := [{}], addr := [{}]{pre} }}",
                 fr.size,
                 slots.join(", "),
                 addr.join(", ")
@@ -980,10 +998,6 @@ pub fn to_lean_text(
         }
         let mut defs = String::new();
         let refs = crate::certificate::point_table(&mut defs, &n, "STy", types, |_, term| term);
-        o.insert_str(fn_start, &defs);
-        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
-        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
-        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
         // θ per edge into an annotated point: (source word or none for the entry, target
         // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/checker.md)
         let th: Vec<String> = ex
@@ -1002,11 +1016,16 @@ pub fn to_lean_text(
                 format!("({src}, {}, [{}])", wi[*t], b.join(", "))
             })
             .collect();
-        let _ = writeln!(
-            o,
-            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n",
+        // before the record, which uses it (`hints`: Lean's instantiation tries it first)
+        defs.push_str(&format!(
+            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n\n",
             th.join(",\n  ")
-        );
+        ));
+        o.insert_str(fn_start, &defs);
+        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
+        let _ = writeln!(o, "  hints := theta_{n}");
+        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
+        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
     }
     // theorem D (T's ask 8): the exported functions, each after the ones it calls (S5); none
     // when nothing was checked (an empty program is trivially well-typed and says nothing)
@@ -1306,6 +1325,7 @@ fn j_formula(f: &Formula) -> Value {
         Formula::And(v) => json!({"and": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Or(v) => json!({"or": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Not(g) => json!({"not": j_formula(g)}),
+        Formula::Mul(z, x, y) => json!({"mul": [j_lin(z), j_lin(x), j_lin(y)]}),
     }
 }
 
@@ -1319,10 +1339,12 @@ fn j_kind(k: &CapKind) -> Value {
             heap,
             fields,
             u8s,
+            i32s,
         } => json!({"bytes": {
             "base": j_lin(base), "len": j_lin(len), "mode": if *mode == Mode::Rw { "rw" } else { "ro" }, "heap": heap,
             "fields": fields.iter().map(|(k, e)| json!({"off": k.to_string(), "ty": j_lin(e)})).collect::<Vec<_>>(),
             "u8": u8s.iter().map(|(k, e)| json!({"off": k.to_string(), "ty": j_lin(e)})).collect::<Vec<_>>(),
+            "i32": i32s.iter().map(|(k, e)| json!({"off": k.to_string(), "ty": j_lin(e)})).collect::<Vec<_>>(),
         }}),
     }
 }
@@ -1350,7 +1372,7 @@ fn j_sig(s: &Sig) -> Value {
         "give": s.give.iter().map(cap).collect::<Vec<_>>(),
         "post": j_formula(&conj(&s.post)),
         "stack": s.stack.to_string(),
-        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
+        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "pre": f.pre.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
     })
 }
 

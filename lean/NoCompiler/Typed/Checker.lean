@@ -103,15 +103,28 @@ def constOff (a base : IExpr) : Option Nat :=
   | ⟨c, []⟩ => if 0 ≤ c then some c.toNat else none
   | _ => none
 
+/-- The capabilities in search order: first those whose base shares a variable with the
+    address `a` (a failed `inCap` is the expensive case of `ent`), then the rest. -/
+def prefCaps (cs : List HCap) (a : IExpr) : List HCap :=
+  let p (c : HCap) : Bool := match c.cap.kind with
+    | .bytes b => b.base.vars.any a.vars.contains
+    | .token _ => false
+  cs.filter p ++ cs.filter (fun c => !p c)
+
+theorem mem_prefCaps {cs : List HCap} {a : IExpr} {c : HCap} (h : c ∈ prefCaps cs a) :
+    c ∈ cs := by
+  unfold prefCaps at h
+  rcases List.mem_append.1 h with h | h <;> exact (List.mem_filter.1 h).1
+
 /-- The capability an access of `w` bytes at address `a0` lies in: first as `a0`; failing
     that, as its unsigned representative `u(a0)`, whose facts are added to the type. -/
 def addrE (S : STy) (a0 : IExpr) (w : Nat) (needRw : Bool) : Option (STy × IExpr × HCap) :=
-  match S.caps.find? (fun c => inCap S a0 w c needRw) with
+  match (prefCaps S.caps a0).find? (fun c => inCap S a0 w c needRw) with
   | some c => some (S, a0, c)
   | none =>
     let (u, fs) := urep S (f.freshAt S) a0
     let S1 := S.addFacts fs
-    (S1.caps.find? (fun c => inCap S1 u w c needRw)).map fun c => (S1, u, c)
+    ((prefCaps S1.caps u).find? (fun c => inCap S1 u w c needRw)).map fun c => (S1, u, c)
 
 /-- The address of an access `off(rs)` of `w` bytes and the capability it lies in. -/
 def addr (S : STy) (rs : Reg) (off : BitVec 12) (w : Nat) (needRw : Bool) :
@@ -177,6 +190,16 @@ def constExt (op : LdOp) (v : Nat) : Int :=
   | .lb | .lh | .lw => if 2 ^ (8 * op.width - 1) ≤ v then (v : Int) - 2 ^ (8 * op.width) else v
   | _ => v
 
+/-- `lwu` of a 4-byte field `i32(e)` at a constant offset: the loaded `x` is `e` modulo 2^32. -/
+def lwuField (op : LdOp) (c : HCap) (a : IExpr) (x : Var) : List Constr :=
+  match op, c.cap.kind with
+  | .lwu, .bytes b =>
+    match (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty) with
+    | some e => [.dvd (2 ^ 32) ((IExpr.var x).sub e)]
+    | none => []
+  | _, _ => []
+
 /-- A load of `op` into `rd` from address `a0`. -/
 def loadE (S : STy) (op : LdOp) (rd : Reg) (a0 : IExpr) : Option STy := do
   let (S1, a, c) ← f.addrE S a0 op.width false
@@ -184,14 +207,22 @@ def loadE (S : STy) (op : LdOp) (rd : Reg) (a0 : IExpr) : Option STy := do
   let fieldTy : Option IExpr :=
     match op, c.cap.kind with
     | .ld, .bytes b =>
-      (constOff a b.base).bind fun k => (b.fields.find? (fun g => g.off == k && !g.byte)).map (·.ty)
+      (constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && !g.w4)).map (·.ty)
+    -- a 4-byte field (`i32(e)`): the sign-extended word is `e`; else as below
+    | .lw, .bytes b =>
+      ((constOff a b.base).bind fun k =>
+        (b.fields.find? (fun g => g.off == k && !g.byte && g.w4)).map (·.ty)) <|>
+      (constLoad S1 a op.width).map fun v => .lit (constExt op v)
     | .lbu, _ => byteAt S1 a
     | .ld, _ => none
     -- a narrower load of constant byte fields: the constant
     | _, _ => (constLoad S1 a op.width).map fun v => .lit (constExt op v)
   match fieldTy with
   | some t => pure (S1.setReg rd (some t))
-  | none => pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op)) op c a x)
+  | none =>
+    pure (addByte ((S1.setReg rd (some (.var x))).addFacts (ldRange x op ++ lwuField op c a x))
+      op c a x)
 
 /-- Fields of `b` that the store to `[a, a + w)` may change are dropped; an 8-byte store at
     a constant offset replaces the field there. -/
@@ -275,7 +306,7 @@ def ret (S : STy) : Bool :=
 def slotAt (S : STy) (rs : Reg) (off : BitVec 12) : Option Nat :=
   match f.frame with
   | some F =>
-    if rs == 2 && S.depth == F.size && F.size != 0 && 0 ≤ off.toInt && F.slots.contains off.toInt.toNat
+    if rs == 2 && 0 ≤ off.toInt && F.slotOk S.depth off.toInt.toNat
     then some off.toInt.toNat else none
   | none => none
 
@@ -292,11 +323,13 @@ def framePushNew (k : Nat) (S : STy) (F : Frame) (e : IExpr) : List HCap :=
       cap := { kind := .bytes { base := e.add (.lit ((r.1 : Int) - F.size)), len := .lit r.2,
                                 mode := .rw } } }
 
-def framePush (k : Nat) (S : STy) (F : Frame) (e : IExpr) : STy :=
+/-- The prologue's (last) step from depth `d` (`0`, or the split's `pre`), `e` the entry `sp`:
+    the slots written at depth `d` move `size - d` up. -/
+def framePush (k : Nat) (S : STy) (F : Frame) (e : IExpr) (d : Nat := 0) : STy :=
   { S with
     regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
     depth := F.size
-    slots := []
+    slots := if d = 0 then [] else S.slots.map fun p => (p.1 + (F.size - d), p.2)
     caps := S.caps ++ f.framePushNew k S F e }
 
 /-- The capabilities the epilogue needs back: one per address-taken range, exactly. -/
@@ -308,12 +341,22 @@ def framePopCaps (S : STy) (F : Frame) (e : IExpr) : Option (List HCap) :=
     | .token _ => false
 
 /-- The epilogue (Lemma 7 b): the frame's capabilities and slots are dropped, `sp` back. -/
-def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) : STy :=
+def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit F.size))
-    depth := 0
-    slots := []
+    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
+    depth := d
+    slots := if d = 0 then [] else S.slots.filterMap fun p =>
+      if F.size - d ≤ p.1 then some (p.1 - (F.size - d), p.2) else none
     caps := S.caps.filter fun c => !cs.any (·.id == c.id) }
+
+/-- The split prologue's first step (`down`) or the split epilogue's last: between depth 0 and
+    `pre`; no slots kept, no capabilities placed. -/
+def frameMid (S : STy) (F : Frame) (e : IExpr) (down : Bool) : STy :=
+  { S with
+    regs := Generic.Typed.setBinding S.regs 2
+      (e.add (.lit (if down then -(F.pre : Int) else (F.pre : Int))))
+    depth := if down then F.pre else 0
+    slots := [] }
 
 /-- The prologue or the epilogue, `addi sp, sp, imm` (Lemma 7): the type after it. -/
 def frameStep (k : Nat) (S : STy) (imm : BitVec 12) : Option STy :=
@@ -326,6 +369,20 @@ def frameStep (k : Nat) (S : STy) (imm : BitVec 12) : Option STy :=
       match framePopCaps S F e with
       | some cs => if (cs.map (·.id)).Nodup then some (framePop S F e cs) else none
       | none => none
+    else if F.pre != 0 && F.size != 0 then
+      -- the split frame (`pre < size` by `frameDeclOk`)
+      if S.depth == 0 && imm.toInt == -(F.pre : Int) then some (frameMid S F e true)
+      else if S.depth == F.pre && imm.toInt == -((F.size - F.pre : Nat) : Int) then
+        let e0 := e.add (.lit F.pre)
+        if ((f.framePush k S F e0 F.pre).caps.map (·.id)).Nodup ∧
+            S.ent (.le (.lit F.size) e0) = true ∧ S.ent (.lt e0 (.lit (2 ^ 64))) = true then
+          some (f.framePush k S F e0 F.pre) else none
+      else if S.depth == F.size && imm.toInt == ((F.size - F.pre : Nat) : Int) then
+        match framePopCaps S F e with
+        | some cs => if (cs.map (·.id)).Nodup then some (framePop S F e cs F.pre) else none
+        | none => none
+      else if S.depth == F.pre && imm.toInt == (F.pre : Int) then some (frameMid S F e false)
+      else none
     else none
   | _, _ => none
 
@@ -401,7 +458,7 @@ def fieldsLent (S : STy) (θ : Subst) (b : BytesCap) (c : HCap) : Bool :=
     S.ent (.le (.lit ((fl.off : Int) + fl.width)) b.len) &&
     match c.cap.kind with
     | .bytes h => h.fields.any fun fh =>
-        fh.byte == fl.byte &&
+        fh.byte == fl.byte && !fh.w4 && !fl.w4 &&
         S.ent (.eq (h.base.add (.lit (fh.off : Int))) (b.base.add (.lit (fl.off : Int)))) &&
         -- a byte field is an exact integer
         (if fl.byte then S.ent (.eq fh.ty (fl.ty.subst θ)) else S.entEqMod fh.ty (fl.ty.subst θ))
@@ -686,9 +743,10 @@ def frameDeclOk : Bool :=
     F.size % 16 == 0 && F.size ≤ f.sig.stack && F.slots.Nodup &&
     F.slots.all (fun j => j % 8 == 0 && j + 8 ≤ F.size) &&
     F.addr.all (fun r => r.1 + r.2 ≤ F.size) &&
-    (F.slots.map (fun j => (j, 8)) ++ F.addr).zipIdx.all fun (r, i) =>
+    ((F.slots.map (fun j => (j, 8)) ++ F.addr).zipIdx.all fun (r, i) =>
       (F.slots.map (fun j => (j, 8)) ++ F.addr).zipIdx.all fun (q, j) =>
-        i == j || r.1 + r.2 ≤ q.1 || q.1 + q.2 ≤ r.1
+        i == j || r.1 + r.2 ≤ q.1 || q.1 + q.2 ≤ r.1) &&
+    (F.pre == 0 || (F.pre < F.size && F.pre % 16 == 0))
 
 /-- A signature mentions parameters on entry and parameters and `out` variables on exit. -/
 def Sig.scoped (σ : Sig) : Bool :=
