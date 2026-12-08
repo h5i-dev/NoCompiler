@@ -1,0 +1,82 @@
+import NoCompiler.Rel.Reorder.Pair
+import NoCompiler.Rel.Reorder.Level
+
+/-!
+# The value a unit leaves at its cells
+
+`Spec.valOk vals`: at every explored end of a unit, the byte at the `i`-th cell (its address at
+the head) is the term `vals[i]` under the end's path. The terms range over the head's valuation:
+the cut's variables, the entry registers, the head memory, and the jumps' results (`fb d`, their
+folds). `val_sound`: after a segment from `u` to `u'`, the byte at a cell of `u` is its term under
+a valuation that represents the head at `u` and gives the jumps on the way their folds.
+`spec_level`: one side's `level_sound` from `Spec.check`, `visitOk` and a closed form of each
+out byte (`hval`, over the start memory; the hand part).
+-/
+
+namespace NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+
+section
+variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)
+
+/-- The cells' values at every explored end. -/
+def Spec.valOk (vals : List Tm) (c : Img) (D : DomT) : Bool :=
+  vals.length == S.cells.length &&
+    (S.ends I dec c D).all fun o => (S.cells.zip vals).all fun p =>
+      eqUnder dec 4 o.2 (byteAt o.1.mem (S.sT dec p.1) 0) p.2
+
+end
+
+section
+variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+  {S : Spec}
+
+/-- **A cell's value after a segment.** -/
+theorem Spec.val_sound (hdec : DecSound dec) {c : Img} {D : DomT} {vals : List Tm}
+    (hck : S.check I dec c D = true) (hv : S.valOk I dec vals c D = true) {w0 : Nat → Word}
+    {u u' : M.S} (hseg : S.SegEnd M I dec c D w0 u u') {a : AExp} {v : Tm}
+    (hav : (a, v) ∈ S.cells.zip vals) :
+    ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧ Rep M I.ra ρ S.start u ∧
+      (factsPath S.C.facts).Holds ρ ∧
+      (∃ e ∈ S.endsJ I dec c D, e.2.1.Holds ρ ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ) ∧
+      (∀ B ∈ S.bufs, B.Holds S.C.mem ρ) ∧
+      read8 (M.mem u') (a.eval (M.reg u) (M.mem u) fun _ => 0) = v.W ρ := by
+  obtain ⟨ρ, hw, hu, hrep, hF, e, he, hP, hr, hJ, hB⟩ := hseg
+  refine ⟨ρ, hw, hu, hrep, hF, ⟨e, he, hP, hJ⟩, hB, ?_⟩
+  have ha : a ∈ S.cells := (List.of_mem_zip hav).1
+  have hcl := (check_parts hck).1 a ha
+  have hta : (S.sT dec a).W ρ = a.eval (M.reg u) (M.mem u) fun _ => 0 := by
+    rw [sT_W hdec hF, regs_of_rep hrep _ a hcl]; exact cell_cv a hcl
+  unfold Spec.valOk at hv
+  simp only [Bool.and_eq_true, List.all_eq_true] at hv
+  have hoe : (e.1, e.2.1) ∈ S.ends I dec c D := List.mem_map.2 ⟨e, he, rfl⟩
+  have hq := eqUnder_sound hdec 4 _ _ _ (hv.2 _ hoe _ hav) hP
+  rw [byteAt_W, hta] at hq
+  rw [hr.2.2.2.2.1, ← hq]
+  simp
+
+/-- **One side's level summary from its checks**: `Spec.check` and `visitOk` with a closed form
+    `V` of each out byte (`hval`: a visit writes `V` at its cells when its head memory is the
+    start's outside out ∪ the write zone). -/
+theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT lenT : Tm}
+    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec outT lenT lim = true)
+    (w0 : Nat → Word) {N : Nat} (hN : 0 < N) {u0 sf : M.S} {n : Nat} (h0 : S.Inv M I w0 N 0 u0)
+    (V : Word → Byte)
+    (hval : ∀ k u u', S.Inv M I w0 N k u → (S.toSide M I dec c D w0 N).Seg k u u' →
+      (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 y →
+        M.mem u y = M.mem u0 y) →
+      ∀ x ∈ S.addrs M u, M.mem u' x = V x)
+    (hrun : Core.Run.N (M.step c) (M.inD D) n u0 sf) :
+    ∃ uE, S.Exit M I w0 uE ∧ Core.Steps (M.step c) (M.inD D) u0 uE ∧
+      (∃ m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf) ∧
+      (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 x →
+        M.mem uE x = M.mem u0 x) ∧
+      ∀ x, (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → M.mem uE x = V x := by
+  have hS := spec_ok hI hdec hck hv w0 N h0
+  have hwz := visit_wz hv
+  exact (S.toSide M I dec c D w0 N).level_sound hS hN (fun _ _ _ _ hs => hs.2.1)
+    (fun k u hi x hx hw => hS.notZ k u hi x hx (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 hw)) V h0 hval hrun
+
+end
+
+end NoCompiler.Rel.Reorder
