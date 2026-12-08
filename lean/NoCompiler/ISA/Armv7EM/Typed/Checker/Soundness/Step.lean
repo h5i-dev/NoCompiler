@@ -257,6 +257,15 @@ theorem Constr.var_le_maxVar (p : Constr) {v : Var} (hv : v ∈ p.vars) : v ≤ 
     · exact Nat.le_trans (IExpr.var_le_maxVar a h1) (Nat.le_max_left ..)
     · exact Nat.le_trans (IExpr.var_le_maxVar b h2) (Nat.le_max_right ..)
   | dvd _ e => exact IExpr.var_le_maxVar e hv
+  | mul z x y =>
+    simp only [Constr.vars, List.mem_append] at hv
+    simp only [Constr.maxVar]
+    rcases hv with (h | h) | h
+    · exact Nat.le_trans (IExpr.var_le_maxVar z h) (Nat.le_max_left ..)
+    · exact Nat.le_trans (IExpr.var_le_maxVar x h)
+        (Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..))
+    · exact Nat.le_trans (IExpr.var_le_maxVar y h)
+        (Nat.le_trans (Nat.le_max_right ..) (Nat.le_max_right ..))
   | and a b iha ihb | or a b iha ihb =>
     simp only [Constr.vars, List.mem_append] at hv
     simp only [Constr.maxVar]
@@ -587,7 +596,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
       refine ⟨b, bc, hb, hk, hgd, show 0 ≤ c by omega, ?_⟩
       have hoff : ((c.toNat : Nat) : Int) = c := Int.toNat_of_nonneg (by omega)
       have hw := Generic.Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
-        (f := ⟨c.toNat, e, false⟩) (m := s.mem) (V := word) hb0 hsum
+        (f := ⟨c.toNat, e, false, false⟩) (m := s.mem) (V := word) hb0 hsum rfl
         (by simp [Generic.Typed.fieldWidth]; omega) (fun _ => by simp only [hoff]; omega)
         (fun _ => hv e rfl) (by simp)
       simp only [Generic.Typed.fieldWidth, Bool.false_eq_true, ↓reduceIte, hoff] at hw
@@ -600,7 +609,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
         refine ⟨b, bc, hb, hk, hgd, show 0 ≤ c by omega, ?_⟩
         have hoff : ((c.toNat : Nat) : Int) = c := Int.toNat_of_nonneg (by omega)
         have hw := Generic.Typed.fieldHolds_write (w := 32) (k := 4) (by decide)
-          (f := ⟨c.toNat, .lit (bv % 256), true⟩) (m := s.mem) (V := word) hb0 hsum
+          (f := ⟨c.toNat, .lit (bv % 256), true, false⟩) (m := s.mem) (V := word) hb0 hsum rfl
           (by simp [Generic.Typed.fieldWidth]; omega) (by simp) (by simp) (fun _ => by
             rw [Generic.Typed.lowByte_of_hasInt (by decide) (hv e rfl), constOf_eval hbv ι]; simp)
         simp only [Generic.Typed.fieldWidth, ↓reduceIte, hoff] at hw

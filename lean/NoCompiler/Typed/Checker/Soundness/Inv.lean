@@ -65,6 +65,7 @@ theorem eval_fold (ι : Val) (p : Constr) : p.fold.eval ι = p.eval ι := by
   | not p ih => simp only [fold, eval_mkNot, ih, eval]
   | tt => rfl
   | ff => rfl
+  | mul z x y => rfl
 
 theorem disjuncts_holds {ι : Val} {p : Constr} (h : p.eval ι = true) :
     ∃ d ∈ p.disjuncts, d.eval ι = true := by
@@ -280,6 +281,7 @@ theorem entCaseN_sound : ∀ (n : Nat) {ι : Val} {S : STy} {ψ : Constr}, entCa
     simp only [entCaseN] at h
     obtain ⟨h0, hm, hc⟩ := List.any_eq_true.1 h
     have hm' : h0 ∈ S.facts := by
+      unfold splitCands at hm
       split at hm
       · exact hm
       · exact (List.mem_filter.1 hm).1
@@ -376,14 +378,15 @@ theorem splitOn_sound {ι : Val} {S : STy} {ψ h0 : Constr} (hm : h0 ∈ S.facts
     simpa only [Constr.holds, Constr.eval_fold, Constr.eval_subst, hθ] using hψ
   · cases hc
 
-theorem entQ_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entQ ψ = true)
+theorem entQ_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entQ ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entQ at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
   · have := Constr.conjuncts_holds (ι := ι) (p := ψ.fold) fun c hc =>
       entQ'_sound (List.all_eq_true.1 h c hc) hh'
     simpa only [Constr.holds, Constr.eval_fold] using this
-  · unfold splitQ at h
+  · have h := (Bool.and_eq_true _ _ ▸ h).2
+    unfold splitQ at h
     split at h
     · exact entCase_sound h hh'
     · split at h
@@ -473,7 +476,7 @@ theorem coversS_sound {ι : Val} : ∀ (n : Nat) {p ψ : Constr}, coversS n p ψ
           rw [this] at hp; exact absurd hp (by decide)
       · exact absurd h (by decide)
 
-theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent0 ψ = true)
+theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.ent0 ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold ent0 at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
@@ -490,7 +493,7 @@ theorem ent0_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent0 ψ = true)
       cases hf
   · exact entQ_sound h hh'
 
-theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entFull ψ = true)
+theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entFull ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entFull at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
@@ -501,7 +504,7 @@ theorem entFull_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entFull ψ = tru
     · exact Constr.conjuncts_holds fun c hc => ent0_sound (List.all_eq_true.1 h c hc) hh'
     · simp at h
 
-theorem entC_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entC ψ = true)
+theorem entC_sound {ι : Val} {S : STy} {ψ : Constr} {sp : Bool} (h : S.entC ψ sp = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold entC at h
   split at h
@@ -521,11 +524,286 @@ theorem byLemma_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.byLemma ψ = tru
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   exact coversS_sound _ hc (Constr.eval_of_conjunct hcm (hh' p hp))
 
+theorem prodHyps_holds {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι)
+    {h : IExpr × IExpr × IExpr} (hm : h ∈ S.prodHyps) :
+    h.1.eval ι = h.2.1.eval ι * h.2.2.eval ι := by
+  unfold prodHyps at hm
+  obtain ⟨p, hp, hpe⟩ := List.mem_filterMap.1 hm
+  cases p <;> simp only [reduceCtorEq, Option.some.injEq] at hpe
+  subst hpe
+  simpa [Constr.holds, Constr.eval] using hh' _ hp
+
+theorem const_of_toLin {ι : Val} {e : IExpr} (h : e.toLin.t.isEmpty = true) :
+    e.eval ι = e.toLin.c := by
+  rw [← IExpr.eval_toLin]
+  unfold Lin.eval
+  rw [List.isEmpty_iff.1 h]
+  simp [Lin.evalT]
+
+theorem prodStep_sound {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) {z x y : IExpr}
+    {hp : IExpr × IExpr × IExpr} (h : S.prodStep z x y hp = true) (hm : hp ∈ S.prodHyps) :
+    z.eval ι = x.eval ι * y.eval ι := by
+  unfold prodStep at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  have e2 := entC_sound h2 hh'
+  have e3 := entC_sound h3 hh'
+  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add, IExpr.eval_smul] at e2 e3
+  have hc := const_of_toLin (ι := ι) h1
+  rw [IExpr.eval_sub] at hc
+  have hf := prodHyps_holds hh' hm
+  have hx : x.eval ι = hp.2.1.eval ι + (x.sub hp.2.1).toLin.c := by omega
+  rw [e3, e2, hx, hf, Int.add_mul]
+
+theorem byProd_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.byProd ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold byProd at h
+  split at h
+  · rename_i z x y
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq]
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with (⟨h1, h2⟩ | ⟨h1, h2⟩) | h
+    · have e := entC_sound h2 hh'
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_smul] at e
+      rw [e, const_of_toLin h1, Int.mul_comm]
+    · have e := entC_sound h2 hh'
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_smul] at e
+      rw [e, const_of_toLin h1, Int.mul_comm]
+    · obtain ⟨hp, hm, hs⟩ := List.any_eq_true.1 h
+      rcases Bool.or_eq_true _ _ ▸ hs with hs | hs
+      · exact prodStep_sound hh' hs hm
+      · rw [Int.mul_comm]; exact prodStep_sound hh' hs hm
+  · cases h
+
+/-- The valuation with each monomial variable above `M` the product of its two variables. -/
+def monoVal (ι : Val) (M : Nat) : Val := fun v =>
+  if v < M then ι v else ι ((v - M) / M) * ι ((v - M) % M)
+
+theorem monoVal_lt {ι : Val} {M v : Nat} (h : v < M) : monoVal ι M v = ι v := by
+  simp [monoVal, h]
+
+theorem monoVal_mono {ι : Val} {M v w : Nat} (hv : v < M) (hw : w < M) :
+    monoVal ι M (monoVar M v w) = ι v * ι w := by
+  have hM : 0 < M := by omega
+  have hmx : max v w < M := by omega
+  have e : monoVar M v w - M = max v w + min v w * M := by
+    show M + min v w * M + max v w - M = _
+    rw [Nat.add_assoc, Nat.add_sub_cancel_left, Nat.add_comm]
+  have hd : (monoVar M v w - M) / M = min v w := by
+    rw [e, Nat.add_mul_div_right _ _ hM, Nat.div_eq_of_lt hmx, Nat.zero_add]
+  have hm : (monoVar M v w - M) % M = max v w := by
+    rw [e, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hmx]
+  have hn : ¬ monoVar M v w < M :=
+    Nat.not_lt.2 (Nat.le_trans (Nat.le_add_right M _) (Nat.le_add_right _ _))
+  simp only [monoVal, hn, ite_false, hd, hm]
+  rcases Nat.le_total v w with h | h
+  · rw [Nat.min_eq_left h, Nat.max_eq_right h]
+  · rw [Nat.min_eq_right h, Nat.max_eq_left h, Int.mul_comm]
+
+theorem sum_scale {ι : Val} {M : Nat} (c : Int) :
+    ∀ ts : List (Int × Var), (∀ t ∈ ts, t.2 < M) →
+      ((ts.map fun t => (c * t.1, t.2)).map fun t => t.1 * monoVal ι M t.2).sum =
+        c * (ts.map fun t => t.1 * ι t.2).sum
+  | [], _ => by simp
+  | t :: ts, h => by
+    simp only [List.map_cons, List.sum_cons, monoVal_lt (h t (by simp)),
+      sum_scale c ts (fun u hu => h u (by simp [hu])), Int.mul_add, Int.mul_assoc]
+
+theorem sum_row {ι : Val} {M : Nat} (a : Int) (v : Nat) (hv : v < M) :
+    ∀ ts : List (Int × Var), (∀ t ∈ ts, t.2 < M) →
+      ((ts.map fun t => (a * t.1, monoVar M v t.2)).map fun t => t.1 * monoVal ι M t.2).sum =
+        a * ι v * (ts.map fun t => t.1 * ι t.2).sum
+  | [], _ => by simp
+  | t :: ts, h => by
+    simp only [List.map_cons, List.sum_cons, monoVal_mono hv (h t (by simp)),
+      sum_row a v hv ts (fun u hu => h u (by simp [hu]))]
+    simp only [Int.mul_add, Int.mul_assoc, Int.mul_left_comm]
+
+theorem sum_prod {ι : Val} {M : Nat} (bs : List (Int × Var)) (hb : ∀ t ∈ bs, t.2 < M) :
+    ∀ as : List (Int × Var), (∀ t ∈ as, t.2 < M) →
+      ((as.flatMap fun s => bs.map fun t => (s.1 * t.1, monoVar M s.2 t.2)).map
+          fun t => t.1 * monoVal ι M t.2).sum =
+        (as.map fun t => t.1 * ι t.2).sum * (bs.map fun t => t.1 * ι t.2).sum
+  | [], _ => by simp
+  | s :: as, h => by
+    simp only [List.flatMap_cons, List.map_append, List.sum_append, List.map_cons, List.sum_cons,
+      sum_row s.1 s.2 (h s (by simp)) bs hb, sum_prod bs hb as (fun u hu => h u (by simp [hu])),
+      Int.add_mul]
+
+theorem terms_lt {M : Nat} {e : IExpr} (h : e.maxVar < M) : ∀ t ∈ e.terms, t.2 < M := by
+  intro t ht
+  exact Nat.lt_of_le_of_lt
+    (IExpr.le_maxVar (e := e) (x := t.2) (by unfold IExpr.vars; exact List.mem_map_of_mem ht)) h
+
+theorem mulM_eval {ι : Val} {M : Nat} {a b : IExpr} (ha : a.maxVar < M) (hb : b.maxVar < M) :
+    (mulM M a b).eval (monoVal ι M) = a.eval ι * b.eval ι := by
+  unfold mulM IExpr.eval
+  simp only [List.map_append, List.sum_append, sum_scale _ _ (terms_lt ha),
+    sum_scale _ _ (terms_lt hb), sum_prod _ (terms_lt hb) _ (terms_lt ha)]
+  simp only [Int.add_mul, Int.mul_add]
+  simp only [Int.mul_comm]
+  omega
+
+theorem evalT_eq_sum (ι : Val) :
+    ∀ ts : List (Var × Int), Lin.evalT ι ts = (ts.map fun t => t.2 * ι t.1).sum
+  | [] => rfl
+  | t :: r => by simp [Lin.evalT, evalT_eq_sum ι r]
+
+theorem eval_normE (ι : Val) (e : IExpr) : (normE e).eval ι = e.eval ι := by
+  have h := IExpr.eval_toLin ι e
+  unfold Lin.eval at h
+  rw [← h, evalT_eq_sum]
+  unfold normE IExpr.eval
+  simp [List.map_map, Function.comp_def]
+
+theorem rltBase_nonneg {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) :
+    ∀ d ∈ S.rltBase, 0 ≤ d.eval ι := by
+  intro d hd
+  unfold rltBase at hd
+  obtain ⟨q, hq, hqd⟩ := List.mem_filterMap.1 hd
+  obtain ⟨h0, hh0, hq⟩ := List.mem_flatMap.1 hq
+  have hqh : q.holds ι := Constr.eval_of_conjunct hq (hh' h0 hh0)
+  cases q <;> simp only [reduceCtorEq] at hqd
+  rename_i a b
+  split at hqd
+  · simp only [Option.some.injEq] at hqd; subst hqd
+    have := hqh
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq] at this
+    rw [eval_normE, IExpr.eval_sub]; omega
+  · cases hqd
+
+theorem le_foldr_max {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ l.foldr max 0 := by
+  induction l with
+  | nil => cases h
+  | cons y l ih =>
+    simp only [List.foldr_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · exact Nat.le_max_left _ _
+    · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
+
+theorem entRlt_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entRlt ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold entRlt at h
+  simp only [Bool.and_eq_true] at h
+  generalize hM : S.rltBound ψ = M at h
+  have hbd : ∀ x, x ∈ (ψ.maxVar :: S.hyps.map Constr.maxVar ++ S.rltBase.map IExpr.maxVar ++
+      S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar) → x < M := by
+    intro x hx; rw [← hM]; unfold rltBound; exact Nat.lt_succ_of_le (le_foldr_max hx)
+  have hagree : ∀ (p : Constr), p.maxVar < M → (p.holds ι ↔ p.holds (monoVal ι M)) :=
+    fun p hp => Constr.holds_congr fun x hx => (monoVal_lt (by omega)).symm
+  have hψ := hbd ψ.maxVar List.mem_cons_self
+  have mH : ∀ {p}, p ∈ S.hyps → p.maxVar ∈ (ψ.maxVar :: S.hyps.map Constr.maxVar ++
+      S.rltBase.map IExpr.maxVar ++ S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar) :=
+    fun hp => List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_map.2 ⟨_, hp, rfl⟩)))
+  have mD : ∀ {d}, d ∈ S.rltBase → d.maxVar ∈ (ψ.maxVar :: S.hyps.map Constr.maxVar ++
+      S.rltBase.map IExpr.maxVar ++ S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar) :=
+    fun hd => List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_map.2 ⟨_, hd, rfl⟩)))
+  have mP : ∀ {q : IExpr × IExpr × IExpr}, q ∈ S.prodHyps → max q.2.1.maxVar q.2.2.maxVar ∈
+      (ψ.maxVar :: S.hyps.map Constr.maxVar ++
+      S.rltBase.map IExpr.maxVar ++ S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar) :=
+    fun hq => List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.2 ⟨_, hq, rfl⟩))
+  refine (hagree ψ hψ).2 (entC_sound h.2 fun p hp => ?_)
+  simp only [hyps, addFacts, List.mem_append] at hp
+  have hold : ∀ p ∈ S.hyps, p.holds (monoVal ι M) := fun p hp =>
+    (hagree p (hbd _ (mH hp))).1 (hh' p hp)
+  rcases hp with (hp | hp) | hp
+  · unfold rltFacts at hp
+    rcases List.mem_append.1 hp with hp | hp
+    · obtain ⟨e, he, rfl⟩ := List.mem_map.1 hp
+      obtain ⟨q, hq, rfl⟩ := List.mem_map.1 he
+      have hqm := hbd _ (mP hq)
+      have hz := prodHyps_holds hh' hq
+      have hz' : q.1.maxVar < M := by
+        unfold prodHyps at hq
+        obtain ⟨r, hr, hrq⟩ := List.mem_filterMap.1 hq
+        cases r <;> simp only [reduceCtorEq, Option.some.injEq] at hrq
+        subst hrq
+        have := hbd _ (mH hr); simp only [Constr.maxVar] at this; simp; omega
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq,
+        mulM_eval (ι := ι) (by omega : q.2.1.maxVar < M) (by omega : q.2.2.maxVar < M)]
+      rw [IExpr.eval_congr_max (ι' := ι) fun x hx => monoVal_lt (by omega), hz]
+    · obtain ⟨d1, hd1, hp⟩ := List.mem_flatMap.1 hp
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hp
+      obtain ⟨d2, hd2, rfl⟩ := List.mem_map.1 (List.mem_filter.1 he).1
+      simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit,
+        mulM_eval (ι := ι) (hbd _ (mD hd1)) (hbd _ (mD hd2))]
+      exact Int.mul_nonneg (rltBase_nonneg hh' d1 hd1) (rltBase_nonneg hh' d2 hd2)
+  · exact hold p (by simp only [hyps, List.mem_append]; exact .inl hp)
+  · exact hold p (by simp only [hyps, List.mem_append]; exact .inr hp)
+
+theorem cornerFacts_holds {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) :
+    ∀ c ∈ S.cornerFacts, c.holds ι := by
+  intro c hc
+  unfold cornerFacts at hc
+  obtain ⟨p, hp, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨q, hq, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨ab, hab, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨xy, hxy, hc⟩ := List.mem_flatMap.1 hc
+  split at hc
+  · rename_i hent
+    simp only [Bool.and_eq_true] at hent
+    obtain ⟨⟨⟨hs, g1⟩, g2⟩, g3⟩ := hent
+    have c1 := entC_sound g1 hh'
+    have c2 := entC_sound g2 hh'
+    have c3 := entC_sound g3 hh'
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit, IExpr.eval_add]
+      at c1 c2 c3
+    have hz := prodHyps_holds hh' hp
+    have hZ := prodHyps_holds hh' hq
+    have hsame := IExpr.eval_of_same hs ι
+    have key : p.1.eval ι = ab.1.eval ι * ab.2.eval ι := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hab
+      rcases hab with rfl | rfl
+      · exact hz
+      · rw [hz]; exact Int.mul_comm _ _
+    have keyZ : q.1.eval ι = xy.1.eval ι * xy.2.eval ι := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hxy
+      rcases hxy with rfl | rfl
+      · exact hZ
+      · rw [hZ]; exact Int.mul_comm _ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit]
+      rw [key]; exact Int.mul_nonneg c1 c3
+    · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add]
+      rw [key, keyZ, ← hsame]
+      generalize ab.1.eval ι = a at c1 c2
+      generalize ab.2.eval ι = b at c3
+      generalize xy.1.eval ι = X at c2
+      have h1 : (a + 1) * b ≤ X * b := Int.mul_le_mul_of_nonneg_right c2 c3
+      have h2 : (a + 1) * b = a * b + b := by rw [Int.add_mul, Int.one_mul]
+      omega
+  · cases hc
+
+theorem entCorner_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entCorner ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold entCorner at h
+  simp only [Bool.and_eq_true] at h
+  refine entC_sound h.2 fun p hp => ?_
+  simp only [hyps, addFacts, List.mem_append] at hp
+  rcases hp with (hp | hp) | hp
+  · exact cornerFacts_holds hh' p hp
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inl hp)
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inr hp)
+
+theorem entNS_sound {ι : Val} {S : STy} {ψ : Constr} {c : Bool} (h : S.entNS ψ c = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold entNS at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with (((h | h) | h) | h) | h
+  · exact byLemma_sound h hh'
+  · exact entC_sound h hh'
+  · exact byProd_sound h hh'
+  · exact entRlt_sound h hh'
+  · exact entCorner_sound (Bool.and_eq_true _ _ ▸ h).2 hh'
+
 theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold ent at h
   rcases Bool.or_eq_true _ _ ▸ h with h | h
-  · exact byLemma_sound h hh'
+  · exact entNS_sound h hh'
   · exact entC_sound h hh'
 
 theorem entEqMod_sound {ι : Val} {S : STy} {a b : IExpr} (h : S.entEqMod a b = true)
@@ -555,7 +833,8 @@ def Fn.inFrame (f : Fn) (s0 : State) (d : Nat) (x : Word) : Prop :=
       (x - (s0.reg Reg.sp - BitVec.ofNat 64 d)).toNat < r.1 + r.2
 
 /-- The frame is allocated at depth `d`, or not at all (S3). -/
-def Fn.depthOk (f : Fn) (d : Nat) : Prop := d = 0 ∨ ∃ F, f.frame = some F ∧ d = F.size ∧ F.size ≠ 0
+def Fn.depthOk (f : Fn) (d : Nat) : Prop := d = 0 ∨ (∃ F, f.frame = some F ∧ d = F.size ∧ F.size ≠ 0) ∨
+  ∃ F, f.frame = some F ∧ d = F.pre ∧ F.pre ≠ 0 ∧ F.size ≠ 0
 
 /-- The invariant at a point of type `S` (D6), relative to the entry state `s0`, the
     entry valuation `ι0` and the function's permission `P`. -/
@@ -573,7 +852,7 @@ structure Inv (f : Fn) (T : TokEnv) (P : Perm) (s0 : State) (ι0 : Val)
   sp : s.reg Reg.sp = s0.reg Reg.sp - BitVec.ofNat 64 S.depth
   live : s.exit = none
   depth : f.depthOk S.depth
-  slots : ∀ p ∈ S.slots, (∃ Fr, f.frame = some Fr ∧ S.depth = Fr.size ∧ p.1 ∈ Fr.slots) ∧
+  slots : ∀ p ∈ S.slots, (∃ Fr, f.frame = some Fr ∧ Fr.slotOk S.depth p.1 = true) ∧
     (∀ i, i < 8 → (Spec.stackRegion s0 f.sig.stack).mem
         (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 i) ∧
       ¬ f.inFrame s0 S.depth
@@ -673,18 +952,27 @@ theorem capSub_sound {T : TokEnv} {ι : Val} {F : TokFp} {S : STy} {θ : Subst} 
       refine ⟨by omega, by omega, by omega, ?_, hU⟩
       intro fd hfd
       obtain ⟨g, hg, hgo⟩ := hfs fd hfd
-      obtain ⟨⟨ho, hby⟩, heq⟩ := hgo
+      obtain ⟨⟨⟨ho, hby⟩, hw4⟩, heq⟩ := hgo
       have hgf := hf g hg
       unfold Cap.Field.holds at hgf ⊢
       cases hfb : fd.byte
-      · simp only [hfb, Bool.false_eq_true, if_false] at hby heq ⊢
-        simp only [hby, Bool.false_eq_true, if_false] at hgf
-        have := entEqMod_sound heq hh
-        obtain ⟨k1, k2, k3⟩ := hgf
-        refine ⟨by rw [← ho]; omega, by rw [← ho, ← e1]; exact k2, ?_⟩
-        rw [← ho, ← e1]
-        exact (k3.congr' (by simpa using this))
-      · simp only [hfb, if_true] at hby heq ⊢
+      · cases hf4 : fd.w4
+        · simp only [hfb, hf4, Bool.false_eq_true, Bool.or_false, if_false] at hby hw4 heq ⊢
+          simp only [hby, hw4, Bool.false_eq_true, if_false] at hgf
+          have := entEqMod_sound heq hh
+          obtain ⟨k1, k2, k3⟩ := hgf
+          refine ⟨by rw [← ho]; omega, by rw [← ho, ← e1]; exact k2, ?_⟩
+          rw [← ho, ← e1]
+          exact (k3.congr' (by simpa using this))
+        · simp only [hfb, hf4, Bool.false_eq_true, Bool.or_true, if_true, if_false] at hby hw4 heq ⊢
+          simp only [hby, hw4, Bool.false_eq_true, if_true, if_false] at hgf
+          have := ent_sound heq hh
+          simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_subst] at this
+          obtain ⟨k1, k2, k3, k4, k5⟩ := hgf
+          refine ⟨by rw [← ho]; omega, by rw [← ho, ← e1]; exact k2, by rw [← this]; exact k3,
+            by rw [← this]; exact k4, ?_⟩
+          rw [← ho, ← e1, ← this]; exact k5
+      · simp only [hfb, Bool.true_or, if_true] at hby heq ⊢
         simp only [hby, if_true] at hgf
         have := ent_sound heq hh
         simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_subst] at this

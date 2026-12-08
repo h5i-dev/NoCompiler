@@ -27,6 +27,7 @@ def Constr.shift (k : Nat) : Constr → Constr
   | .and p q => .and (Constr.shift k p) (Constr.shift k q)
   | .or p q => .or (Constr.shift k p) (Constr.shift k q)
   | .not p => .not (Constr.shift k p)
+  | .mul z x y => .mul (IExpr.shift k z) (IExpr.shift k x) (IExpr.shift k y)
 
 theorem IExpr.eval_shift (ι : Val) (k : Nat) (e : IExpr) :
     (IExpr.shift k e).eval ι = e.eval (fun v => ι (v + k)) := by
@@ -40,6 +41,7 @@ theorem Constr.eval_shift (ι : Val) (k : Nat) :
   | .and p q | .or p q => by
     simp [Constr.shift, Constr.eval, Constr.eval_shift ι k p, Constr.eval_shift ι k q]
   | .not p => by simp [Constr.shift, Constr.eval, Constr.eval_shift ι k p]
+  | .mul z x y => by simp [Constr.shift, Constr.eval, IExpr.eval_shift]
 
 /-- An unguarded byte capability misses the stack (the `stack` bytes below the entry `sp`, the
     integer variable `j`): it is empty, ends below the stack, or starts at or above `sp`. -/

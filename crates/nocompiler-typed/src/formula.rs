@@ -17,6 +17,8 @@ pub enum Formula {
     And(Vec<Formula>),
     Or(Vec<Formula>),
     Not(Box<Formula>),
+    /// A product `z = x · y` (outside Presburger: the checker's product rules).
+    Mul(Lin, Lin, Lin),
 }
 
 impl Formula {
@@ -86,7 +88,7 @@ impl Formula {
             Formula::And(fs) => Formula::and(fs.iter().map(Formula::fold).collect()),
             Formula::Or(fs) => Formula::or(fs.iter().map(Formula::fold).collect()),
             Formula::Not(g) => Formula::negate(g.fold()),
-            Formula::True | Formula::False => self.clone(),
+            Formula::True | Formula::False | Formula::Mul(..) => self.clone(),
         }
     }
     /// The two bounds, in certificate order, for an unsigned word representative.
@@ -121,6 +123,11 @@ impl Formula {
             Formula::Ge(e) | Formula::Eq(e) | Formula::Dvd(_, e) => out.extend(e.vars()),
             Formula::And(fs) | Formula::Or(fs) => fs.iter().for_each(|f| f.vars(out)),
             Formula::Not(f) => f.vars(out),
+            Formula::Mul(z, x, y) => {
+                out.extend(z.vars());
+                out.extend(x.vars());
+                out.extend(y.vars());
+            }
         }
     }
     /// Applies `f` to every expression.
@@ -136,6 +143,7 @@ impl Formula {
             }
             Formula::Or(fs) => Formula::Or(fs.iter().map(|g| g.map_lin(f)).collect::<Option<_>>()?),
             Formula::Not(g) => Formula::Not(Box::new(g.map_lin(f)?)),
+            Formula::Mul(z, x, y) => Formula::Mul(f(z)?, f(x)?, f(y)?),
         })
     }
     /// The conjuncts of a top-level conjunction.
@@ -181,6 +189,13 @@ impl fmt::Display for FormulaDisplay<'_> {
                 write!(f, ")")
             }
             Formula::Not(g) => write!(f, "!({})", g.display(n)),
+            Formula::Mul(z, x, y) => write!(
+                f,
+                "{} = ({}) * ({})",
+                z.display(n),
+                x.display(n),
+                y.display(n)
+            ),
         }
     }
 }

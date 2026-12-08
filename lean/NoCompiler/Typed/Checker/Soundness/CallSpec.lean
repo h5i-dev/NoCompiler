@@ -176,10 +176,13 @@ theorem Inv.sp_toNat (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft :
       S.depth % 16 = 0 := by
   have hK := hI.stackLe
   have hdep : S.depth ≤ f.sig.stack ∧ S.depth % 16 = 0 := by
-    rcases hI.depth with h | ⟨Fr, hfr, hd, -⟩
+    rcases hI.depth with h | ⟨Fr, hfr, hd, -⟩ | ⟨Fr, hfr, hd, hp0, -⟩
     · rw [h]; omega
     · have hg := f.frame_geom hst.frameDecl hfr
       rw [hd]; exact ⟨hg.sizeLe, hg.size16⟩
+    · have hg := f.frame_geom hst.frameDecl hfr
+      have := hg.pre; have := hg.sizeLe
+      rw [hd]; omega
   refine ⟨?_, hdep⟩
   rw [hI.sp]
   have := below_sp_toNat (s0.reg Reg.sp) S.depth 0 (by omega) (by have := (s0.reg Reg.sp).isLt; omega)
