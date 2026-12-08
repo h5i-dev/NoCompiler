@@ -102,6 +102,109 @@ theorem hfast_chain (E : SysEnv) {inL : Deployment.Linux.Input} {chL : Deploymen
 
 end
 
-#check @hfast_chain
+/-! ## End to end: person-orig refined by the file with both patches -/
+
+section
+open NoCompiler.Rel.RV64Mixed (Image)
+open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open Person.ConvHotGen.Elf (elfO elfL imgO Z Zp)
+open Person.ConvHotGen.HotScans (K S Xd Xr Xj)
+open Person.ConvHotTrans (elfB imgB elfC imgC Zq)
+open Person.RqFastL4 (fnL obsV)
+
+/-- **ConvPerChannel and requant replaced, end to end**: every run of person-orig is matched by
+    the file with both patches (`hot_patch`, then `rq_on_conv`, composed by `conv_rq_trans`), with
+    `hot_patch`'s fast path from the chain (`regionEq_chain`, `hfast_chain`). Hypotheses: the
+    bodies' typing (`hmL`, `hmR`) and the scans are tool-checked; the others are named, each to be
+    discharged by its own proof. -/
+theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
+    {chL chR chC : Deployment.LinuxRV64.Choice}
+    (h1 : Deployment.Linux.Coupled inL inR chL chR) (aux1 : chL.auxiliary = chR.auxiliary)
+    (h2 : Deployment.Linux.Coupled inR inC chR chC) (aux2 : chR.auxiliary = chC.auxiliary)
+    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → State → Prop) (G : State → Prop)
+    (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
+    (V : RV64.Lower.Reg → Bool) (N : Nat)
+    (T : Typed.TokEnv) (σL σR : Typed.Sig) (dec : Path → Tm → Option Bool)
+    (W : State → (Nat → Word) → Prop)
+    (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
+    -- tool-checked: the bodies' typing and the scans
+    (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
+    (hdead : deadOkX imgL.fetch Dc K Xd = true)
+    (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
+    (hno : ∀ pc, Dc.mem pc → noEcall imgL.fetch pc = true)
+    (hdeadq : deadOkXE imgB.fetch (ReplaceCtxRV64.regionDL fnL []) Kq Jq = true)
+    (hinq : regionInOk imgC.fetch (ReplaceCtxRV64.regionDL fnL []) Kq obsV = true)
+    -- the reorder certificate (item 1) and its decision procedure (item 9)
+    (hdec : DecSound dec)
+    (hck : Person.ConvReorder.RCI.check Lowered.isa dec Person.ConvReorder.cL
+      Person.ConvReorder.DL Person.ConvReorder.cRI Person.ConvReorder.DRI = true)
+    -- the typing's preconditions at the entry (items 2, 3)
+    (hpreL : ∀ Z l, Entry Drc ec l → (Prc Z l ∧ G l) →
+      ∃ a, (σL.spec T).pre a l ∧ ∀ y, ((σL.spec T).perm a l).readable y → ¬ Z y)
+    (hpreR : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → Entry Drc ec s ∧ ∃ a, (σR.spec T).pre a s)
+    -- the preludes to the loop heads (item 4) and the exits to the returns (item 5)
+    (hheads : ∀ s, Qc (fun Z s => Prc Z s ∧ G s) s → ∃ w0 NL NR u0 v0, W s w0 ∧ 0 < NL ∧ 0 < NR ∧
+      Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRc) (inDom Drc) s v0 ∧
+      Person.ConvReorder.RCI.left.Inv Lowered.mach Lowered.isa w0 NL 0 u0 ∧
+      Person.ConvReorder.RCI.right.Inv Lowered.mach Lowered.isa w0 NR 0 v0 ∧
+      ∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x)
+    (hepi : ∀ s w0 uE vE, Qc (fun Z s => Prc Z s ∧ G s) s → W s w0 →
+      Person.ConvReorder.RCI.left.Exit Lowered.mach Lowered.isa w0 uE →
+      Person.ConvReorder.RCI.right.Exit Lowered.mach Lowered.isa w0 vE →
+      (∀ x, ¬ Person.ConvReorder.RCI.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) →
+      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
+        ObsC (fun Z s => Prc Z s ∧ G s) V N s l' r')
+    -- the region's exits (item 7)
+    (hret : ∀ s, Entry Dc ec s → Prc Z s → ¬ Drc.mem (s.reg Reg.ra))
+    (hexit : ExitHyp E imgL fullDom (initM elfL inL chL fp) Drc K V)
+    (hexs : ExitStackHyp E imgL fullDom (initM elfL inL chL fp) Drc ec N S)
+    -- the guard false (R)
+    (hfalse : ∀ l r, ReachedM E imgL fullDom (initM elfL inL chL fp) l → Entry Dc ec l.integer →
+      Prc Z l.integer → ¬ G l.integer → AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ lk rk, Core.Run (stepM E imgL) (inP Drc) lk l' ∧
+          Core.Steps (stepM E imgR) (fun u => inDom Drc u.integer) r rk ∧
+          AgV (vSt K lk) (zW Z S lk) lk rk ∧ ReachedM E imgL fullDom (initM elfL inL chL fp) lk ∧
+          ∀ u, ReachedM E imgL Drc lk u → inP Drc u → imgL.fetch u.integer.pc = imgR.fetch u.integer.pc)
+    -- the original program's (hot_patch)
+    (hphdr : PhdrHyp E imgO imgL Zp (initM elfO inL chL fp) (initM elfL inL chL fp))
+    (hsafe : FaultFreeS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))
+    (hterm : TermS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))
+    (hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) Dc ec)
+    (hentry : EntryHypE E imgL fullDom (initM elfL inL chL fp) Dc ec Prc Z)
+    (hmiss : MissHypM E imgL fullDom (initM elfL inL chL fp) [] Z)
+    (hjump : DeadJumpHyp E imgL fullDom (initM elfL inL chL fp) K Xd)
+    (hrd : DeadStackReadHyp E imgL fullDom (initM elfL inL chL fp) S Xr)
+    (hjs : DeadStackJumpHyp E imgL fullDom (initM elfL inL chL fp) S Xj)
+    (hloc : EnvRegs E foot regs) (hsm : SysMissHyp E imgL fullDom (initM elfL inL chL fp) foot Z)
+    (hsd : SysDeadHyp E imgL fullDom (initM elfL inL chL fp) regs K)
+    (hss : SysStackHyp E imgL fullDom (initM elfL inL chL fp) foot S)
+    -- the conv-patched program's (rq_on_conv)
+    (qsafe : FaultFreeS (stepM E imgB) (inP fullDom) (initM elfB inR chR fp))
+    (qterm : TermS (stepM E imgB) (inP fullDom) (initM elfB inR chR fp))
+    (qcfi : CfiHyp E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry)
+    (qentry : EntryHypM E imgB fullDom (initM elfB inR chR fp) fnL Tq)
+    (qmiss : MissHypM E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) Zq)
+    (qjump : DeadJumpHyp E imgB fullDom (initM elfB inR chR fp) Kq Jq)
+    (qexit : ExitHyp E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) Kq obsV)
+    (qsys : SysHypV E imgB imgC fullDom (initM elfB inR chR fp) Zq Kq) :
+    ∃ gs : List (SegW E imgL imgR fullDom (initM elfL inL chL fp) Z K S),
+      Core.TotalRefine (stepM E imgO) (stepM E imgC) (inP fullDom) (inP fullDom)
+        (fun a c => ∃ b, (∃ l, AgM Zp a l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l b) ∧
+          InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
+        (initM elfO inL chL fp) (initM elfC inC chC fp) := by
+  have hreg := regionEq_chain (V := V) (N := N) W hmL hmR hpreL hpreR hdec hck hheads hepi
+  have hfast := hfast_chain E hreg hret hexit hexs
+  obtain ⟨-, -, -, gs, hr⟩ := Person.ConvHotGen.Elf.hot_patch E h1 aux1 fp Prc (fun l => G l.integer)
+    foot regs hdead hstack hno hfast hfalse hphdr hsafe hterm hcfi hentry hmiss hjump hrd hjs hloc
+    hsm hsd hss
+  exact ⟨gs, Person.ConvHotTrans.conv_rq_trans E hr
+    (Person.ConvHotTrans.rq_on_conv E h2 aux2 fp Tq Kq Jq hdeadq hinq qsafe qterm qcfi qentry qmiss
+      qjump qexit qsys)⟩
+
+end
+
+#print axioms conv_e2e
 
 end Person.ConvE2E
