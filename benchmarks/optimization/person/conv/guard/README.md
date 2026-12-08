@@ -12,6 +12,6 @@ Without a precondition the one failing pair is the guard-true path (left to the 
 fallback). Conditions of that path found so far, in the checker's syntax (the rest follow
 `nc_conv_guard` in `conv_fast.c` / `conv_fast.s`):
 
-- `lw(M0, a5 + 12) == 1`, `lw(M0, a5 + 16) == 1`
-- `addw(lwu(M0, a3 + 20), 0) == lw(M0, a5 + 20)`
-- `lhu(M0, a0 + 12) == 1`, `lhu(M0, a0 + 14) == 1`
+- `lw(M0, a5 + 8) == 1`, `lw(M0, a5 + 12) == 1` (dims_ is at offset 4)
+- `addw(lwu(M0, a3 + 16), 0) == lw(M0, a5 + 16)`
+- `lhu(M0, a0 + 10) == 1`, `lhu(M0, a0 + 12) == 1` (stride_width, stride_height)

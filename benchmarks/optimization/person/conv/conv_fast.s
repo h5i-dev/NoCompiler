@@ -6,44 +6,44 @@
 	.p2align	2
 	.type	nc_conv_guard,@function
 nc_conv_guard:
-	lw	t0, 12(a5)
+	lw	t0, 8(a5)
 	li	a7, 1
 	bne	t0, a7, .LBB0_17
-	lw	t0, 16(a5)
+	lw	t0, 12(a5)
 	bne	t0, a7, .LBB0_17
-	lwu	t1, 20(a3)
-	lw	a7, 20(a5)
+	lwu	t1, 16(a3)
+	lw	a7, 16(a5)
 	sext.w	t0, t1
 	bne	a7, t0, .LBB0_17
-	lhu	t2, 12(a0)
+	lhu	t2, 10(a0)
 	li	a7, 1
 	bne	t2, a7, .LBB0_17
-	lhu	t2, 14(a0)
+	lhu	t2, 12(a0)
 	bne	t2, a7, .LBB0_17
-	lhu	t2, 4(a0)
+	lhu	t2, 2(a0)
 	li	a7, 0
 	bnez	t2, .LBB0_7
-	lhu	t2, 6(a0)
+	lhu	t2, 4(a0)
 	li	a7, 0
 	beqz	t2, .LBB0_8
 .LBB0_7:
 	mv	a0, a7
 	ret
 .LBB0_8:
-	lw	a7, 8(a3)
+	lw	a7, 4(a3)
 	li	t2, 1
 	bne	a7, t2, .LBB0_17
 	ld	a7, 8(sp)
+	lw	t3, 4(a7)
+	bne	t3, t2, .LBB0_17
+	lw	t2, 8(a3)
 	lw	t3, 8(a7)
 	bne	t3, t2, .LBB0_17
-	lw	t2, 12(a3)
+	lw	a3, 12(a3)
 	lw	t3, 12(a7)
-	bne	t3, t2, .LBB0_17
-	lw	a3, 16(a3)
-	lw	t3, 16(a7)
 	bne	t3, a3, .LBB0_17
-	lwu	t3, 8(a5)
-	lw	a7, 20(a7)
+	lwu	t3, 4(a5)
+	lw	a7, 16(a7)
 	sext.w	a5, t3
 	xor	a7, a7, a5
 	seqz	a7, a7
@@ -165,7 +165,7 @@ nc_conv_body:
 	sd	s10, 1936(sp)
 	sd	s11, 1928(sp)
 	addi	sp, sp, -256
-	lw	a5, 8(a5)
+	lw	a5, 4(a5)
 	sd	a4, 48(sp)
 	sd	a2, 40(sp)
 	sd	a1, 32(sp)
@@ -181,9 +181,9 @@ nc_conv_body:
 	add	a2, sp, a2
 	ld	s8, 0(a2)
 	lw	s9, 28(a0)
-	lwu	a4, 20(a3)
-	lw	a2, 16(a3)
-	lw	a3, 12(a3)
+	lwu	a4, 16(a3)
+	lw	a2, 12(a3)
+	lw	a3, 8(a3)
 	lw	s11, 40(a0)
 	lw	s1, 44(a0)
 	sext.w	s10, a4

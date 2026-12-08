@@ -4,13 +4,13 @@
 #include <stdint.h>
 #include <stddef.h>
 struct Params {
-  int32_t padding_type;
+  uint8_t padding_type; /* TFLM: enum class PaddingType : uint8_t */
   int16_t pad_width, pad_height, pad_width_offset, pad_height_offset;
   int16_t stride_width, stride_height, dilation_width, dilation_height;
   int32_t input_offset, weights_offset, output_offset, output_multiplier;
   int32_t output_shift, act_min, act_max;
 };
-struct Shape { int32_t size; int32_t pad_; int32_t dims[6]; };
+struct Shape { int32_t size; int32_t dims[6]; };
 int nc_conv_guard(const struct Params*, const int32_t*, const int32_t*, const struct Shape*,
                   const int8_t*, const struct Shape*, const int8_t*, const struct Shape*,
                   const int32_t*, const struct Shape*, int8_t*);
@@ -90,7 +90,7 @@ static int rin(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 
 static int8_t IN[16 * 16 * 256], F[256 * 256], O1[16 * 16 * 256 + 64], O2[16 * 16 * 256 + 64];
 static int32_t B[256], M[256], SH[256];
 
-static struct Shape sh(int a, int b, int c, int d) { struct Shape s = {4, 0, {a, b, c, d, 0, 0}}; return s; }
+static struct Shape sh(int a, int b, int c, int d) { struct Shape s = {4, {a, b, c, d, 0, 0}}; return s; }
 
 int main(void) {
   int ok = 0, rejected = 0, bad = 0;

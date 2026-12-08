@@ -7,15 +7,15 @@
 
 // tflite::ConvParams and tflite::RuntimeShape, as laid out in the original binary.
 struct Params {
-  int32_t padding_type;
+  uint8_t padding_type; /* TFLM: enum class PaddingType : uint8_t */
   int16_t pad_width, pad_height, pad_width_offset, pad_height_offset;
   int16_t stride_width, stride_height, dilation_width, dilation_height;
   int32_t input_offset, weights_offset, output_offset, output_multiplier;
   int32_t output_shift, act_min, act_max;
 };
+/* TFLM micro RuntimeShape: int32_t size_; int32_t dims_[6] (dims_ at offset 4). */
 struct Shape {
   int32_t size;
-  int32_t pad_;
   int32_t dims[6];
 };
 
@@ -82,3 +82,14 @@ void nc_conv_body(const struct Params* p, const int32_t* mult, const int32_t* sh
     }
   }
 }
+
+/* The layout the original (person-orig.elf, ConvPerChannel at 0x8d3e8) reads. */
+_Static_assert(__builtin_offsetof(struct Params, pad_width) == 2, "pad_width");
+_Static_assert(__builtin_offsetof(struct Params, pad_height) == 4, "pad_height");
+_Static_assert(__builtin_offsetof(struct Params, stride_width) == 10, "stride_width");
+_Static_assert(__builtin_offsetof(struct Params, stride_height) == 12, "stride_height");
+_Static_assert(__builtin_offsetof(struct Params, input_offset) == 20, "input_offset");
+_Static_assert(__builtin_offsetof(struct Params, output_offset) == 28, "output_offset");
+_Static_assert(__builtin_offsetof(struct Params, act_min) == 40, "act_min");
+_Static_assert(__builtin_offsetof(struct Params, act_max) == 44, "act_max");
+_Static_assert(__builtin_offsetof(struct Shape, dims) == 4, "dims");
