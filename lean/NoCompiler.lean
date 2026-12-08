@@ -54,6 +54,7 @@ import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Rel.Symbolic.Arith
 import NoCompiler.Rel.Symbolic.HandGoal
 import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.Rel.Checker.Total
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Certificate.Infer
