@@ -1,6 +1,8 @@
 import Person.ConvPairDot
 import Person.ConvCall
 import Person.ConvCell
+import Person.ConvArith
+import Person.ConvSwap
 
 /-! # `nc_conv_body`, run on its own
 
@@ -10,7 +12,7 @@ as parameters, since they depend on where the patch is placed.
 -/
 
 namespace Person.ConvBody
-open NoCompiler Person.ConvRun Person.ConvCall
+open NoCompiler Person.ConvRun Person.ConvCall Person.ConvArith
 
 set_option maxRecDepth 8000
 
@@ -183,23 +185,31 @@ theorem length_instrs (h1 l1 h2 l2) : (instrs h1 l1 h2 l2).length = 158 := rfl
 /-- The simp set of one symbolic step. -/
 macro "bsimp" : tactic => `(tactic| simp -failIfUnchanged only [exec, ea, evalI, evalR, evalRW,
   evalSh, evalShW, w32, sext32, LdOp.width, StOp.width, aligned_one, ite_true, Reach.opt_some,
-  St_setReg, St_setReg0, St_setPc, St_setMem, St_pc, St_mem, St_exit, St_reg, upd_same,
+  St_setReg, St_setReg0, St_setPc, St_setMem, St_pc, St_regs, St_mem, St_exit, St_reg, upd_same,
   upd_other, State.reg_zero, ne_eq,
   Fin.reduceEq, not_false_eq_true, BitVec.reduceSignExtend, BitVec.reduceSetWidth,
-  BitVec.reduceShiftLeft, BitVec.reduceAdd, BitVec.reduceOfNat, upd_upd, add_ofNat, add_lit, add_lit0,
-  Nat.reduceAdd, Nat.reduceMul, Nat.reduceMod, Nat.add_zero, BitVec.add_zero])
+  BitVec.reduceShiftLeft, BitVec.reduceHShiftLeft, BitVec.reduceHShiftRight,
+  BitVec.reduceSShiftRight, BitVec.reduceMul, BitVec.reduceSub, BitVec.reduceAnd, BitVec.reduceNot,
+  BitVec.reduceSLT, BitVec.reduceULT, BitVec.reduceAdd, BitVec.reduceOfNat, upd_upd, add_ofNat, add_lit, add_lit0,
+  Nat.reduceAdd, Nat.reduceMul, Nat.reduceMod, Nat.add_zero, BitVec.add_zero, evalBr, jumpTo,
+  BitVec.reduceToNat,
+  Bool.not_true, Bool.not_false, Bool.false_eq_true, ite_false])
 
 /-- Two ranges miss: off one base, or parts of ranges known (by a hypothesis) to miss. -/
 macro "sep_tac" : tactic => `(tactic| (
   simp only [LdOp.width]
   first
-  | (apply Sep.same <;> omega) | (apply Sep.same_l <;> omega) | (apply Sep.same_r <;> omega)
-  | (apply Sep.sub (by assumption) <;> omega) | (apply Sep.sub_l (by assumption) <;> omega)
-  | (apply Sep.sub_r (by assumption) <;> omega) | (apply Sep.sub_0 (by assumption) <;> omega)
-  | (apply Sep.sub (Sep.symm (by assumption)) <;> omega)
-  | (apply Sep.sub_l (Sep.symm (by assumption)) <;> omega)
-  | (apply Sep.sub_r (Sep.symm (by assumption)) <;> omega)
-  | (apply Sep.sub_0 (Sep.symm (by assumption)) <;> omega)))
+  | (apply Sep.same <;> omega) | (apply Sep.same_l <;> omega)
+  | (apply Sep.same_r <;> omega)
+  | (apply Sep.sub <;> first | assumption | omega)
+  | (apply Sep.sub_l <;> first | assumption | omega)
+  | (apply Sep.sub_r <;> first | assumption | omega)
+  | (apply Sep.sub_0 <;> first | assumption | omega)
+  | (apply Sep.symm; apply Sep.sub <;> first | assumption | omega)
+  | (apply Sep.symm; apply Sep.sub_l <;> first | assumption | omega)
+  | (apply Sep.symm; apply Sep.sub_r <;> first | assumption | omega)
+  | (apply Sep.symm; apply Sep.sub_0 <;> first | assumption | omega)
+  | fail "sep_tac"))
 
 set_option hygiene false in
 /-- Step over instruction `k` (`hI`, `hD` in scope). -/
@@ -211,32 +221,138 @@ macro "rb " k:num : tactic => `(tactic| (
     try trivial
     try (bsimp <;> simp -failIfUnchanged only [*, add_ofNat, add_lit, add_lit0] <;>
       first
-      | (apply canWrite_sub (by assumption); omega)
-      | (apply canRead_sub (by assumption); omega)
-      | (apply canWrite_sub0 (by assumption); omega)
-      | (apply canRead_sub0 (by assumption); omega))
+      | (apply canWrite_sub <;> first | assumption | omega)
+      | (apply canRead_sub <;> first | assumption | omega)
+      | (apply canWrite_sub0 <;> first | assumption | omega)
+      | (apply canRead_sub0 <;> first | assumption | omega)
+      | fail "perm")
   simp only [instrs, List.getElem_cons_succ, List.getElem_cons_zero]
   bsimp
   try simp -failIfUnchanged only [*, add_ofNat, add_lit, add_lit0]
+  try simp only [loadVal_ld_same]
   try simp (disch := sep_tac) only [loadVal_write]
+  try simp only [loadVal_ld_same]
   try simp -failIfUnchanged only [*]
-  try simp (disch := first | assumption | decide | omega) only [aligned_add, ite_true,
-    Reach.opt_some]))
+  try simp (disch := first | assumption | bv_omega | fail "arith") only [sx, mulw, ofNat_mul]
+  try simp (disch := first | assumption | decide | omega | fail "al") only [aligned_add, ite_true,
+    Reach.opt_some, zero_slt, Bool.not_true, Bool.false_eq_true, ite_false, ite_true,
+    St_setPc]))
 
-example {c : Code} {T B prm mlt shf ish inp fsh flt : Word} {h1 l1 h2 l2} {P : Perm} {D : Dom}
-    {Q : State → Prop} {s : State} {M0 : Word → Byte}
-    (hI : HasI c T (instrs h1 l1 h2 l2))
-    (hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) D)
-    (pc : s.pc = T) (live : s.exit = none) (mem : s.mem = M0)
-    (wrF : P.canWrite B 2400) (rdF : P.canRead B 2400)
-    (rdFS : P.canRead fsh 24) (rdIS : P.canRead ish 24) (rdPS : P.canRead prm 48)
-    (alB : aligned B 8) (alF : aligned fsh 4) (alI : aligned ish 4) (alP : aligned prm 4)
-    (sF : Sep fsh 24 B 2400) (sI : Sep ish 24 B 2400) (sP : Sep prm 48 B 2400)
-    (sp : s.reg 2 = B + 2288#64) (r10 : s.reg 10 = prm) (r11 : s.reg 11 = mlt)
-    (r12 : s.reg 12 = shf) (r13 : s.reg 13 = ish) (r14 : s.reg 14 = inp) (r15 : s.reg 15 = fsh)
-    (r16 : s.reg 16 = flt) : Reach c P D Q s := by
+/-- What the body is run with: the code, the frame base `B` (the entry `sp` is `B + 2288`), the
+arguments, the dimensions read at entry, and what the guard and the entry precondition give. -/
+structure Hyp (c : Code) (P : Perm) (Dm : Dom) (T B : Word) (h1 : BitVec 20) (l1 : BitVec 12)
+    (h2 : BitVec 20) (l2 : BitVec 12) (M0 : Word → Byte)
+    (prm mlt shf ish inp fsh flt bias out oo mn mx : Word) (D OD H W : Nat) : Prop where
+  code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs)
+  dom : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs).length)] : Dom) Dm
+  -- the dimensions (guard)
+  hD : 8 ≤ D ∧ D ≤ 256 ∧ D % 8 = 0
+  hOD : 2 ≤ OD ∧ OD ≤ 256 ∧ OD % 2 = 0
+  hH : 1 ≤ H ∧ H ≤ 128
+  hW : 1 ≤ W ∧ W ≤ 128
+  -- what the prologue loads
+  mOD : loadVal .lw M0 (fsh + 4#64) = BitVec.ofNat 64 OD
+  mD : loadVal .lwu M0 (ish + 16#64) = BitVec.ofNat 64 D
+  mW : loadVal .lw M0 (ish + 12#64) = BitVec.ofNat 64 W
+  mH : loadVal .lw M0 (ish + 8#64) = BitVec.ofNat 64 H
+  mO : loadVal .lw M0 (prm + 28#64) = oo
+  mMn : loadVal .lw M0 (prm + 40#64) = mn
+  mMx : loadVal .lw M0 (prm + 44#64) = mx
+  mBias : loadVal .ld M0 (B + 2288#64) = bias
+  mOut : loadVal .ld M0 (B + 2304#64) = out
+  -- alignment
+  aB : aligned B 8
+  aP : aligned prm 4
+  aI : aligned ish 4
+  aF : aligned fsh 4
+  aM : aligned mlt 4
+  aS : aligned shf 4
+  aBias : aligned bias 4
+  -- permissions
+  wZ : P.canWrite B 2384
+  rZ : P.canRead B 2384
+  rP : P.canRead prm 48
+  rI : P.canRead ish 24
+  rF : P.canRead fsh 24
+  -- the frame misses every argument structure
+  sP : Sep prm 48 B 2384
+  sI : Sep ish 24 B 2384
+  sF : Sep fsh 24 B 2384
+
+/-- Every loop head of the body: the frame, the registers the loops keep, and the stack slots the
+prologue wrote, after `j` channel pairs. -/
+structure Fr (B : Word) (R0 : Reg → Word) (mlt shf inp flt bias out oo mn mx : Word)
+    (D OD H W j : Nat) (s : State) : Prop where
+  live : s.exit = none
+  sp : s.reg 2 = B
+  s1 : s.reg 9 = mx
+  s8 : s.reg 24 = bias
+  s9 : s.reg 25 = oo
+  s10 : s.reg 26 = BitVec.ofNat 64 D
+  s11 : s.reg 27 = mn
+  gp : s.reg 3 = R0 3
+  tp : s.reg 4 = R0 4
+  m16 : loadVal .ld s.mem (B + 16#64) = BitVec.ofNat 64 (W * H)
+  m24 : loadVal .ld s.mem (B + 24#64) = BitVec.ofNat 64 D
+  m32 : loadVal .ld s.mem (B + 32#64) = mlt
+  m40 : loadVal .ld s.mem (B + 40#64) = shf
+  m48 : loadVal .ld s.mem (B + 48#64) = inp
+  m56 : loadVal .ld s.mem (B + 56#64) = BitVec.ofNat 64 (2 * D)
+  m64 : loadVal .ld s.mem (B + 64#64) = BitVec.ofNat 64 (W * H)
+  m80 : loadVal .ld s.mem (B + 80#64) = out + BitVec.ofNat 64 (2 * j + 1)
+  m88 : loadVal .ld s.mem (B + 88#64) = BitVec.ofNat 64 (2 * j)
+  m112 : loadVal .ld s.mem (B + 112#64) = BitVec.ofNat 64 (D / 8)
+  m128 : loadVal .ld s.mem (B + 128#64) = BitVec.ofNat 64 OD
+  ra : loadVal .ld s.mem (B + 2280#64) = R0 1
+  r8 : loadVal .ld s.mem (B + 2272#64) = R0 8
+  r9 : loadVal .ld s.mem (B + 2264#64) = R0 9
+  r18 : loadVal .ld s.mem (B + 2256#64) = R0 18
+  r19 : loadVal .ld s.mem (B + 2248#64) = R0 19
+  r20 : loadVal .ld s.mem (B + 2240#64) = R0 20
+  r21 : loadVal .ld s.mem (B + 2232#64) = R0 21
+  r22 : loadVal .ld s.mem (B + 2224#64) = R0 22
+  r23 : loadVal .ld s.mem (B + 2216#64) = R0 23
+  r24 : loadVal .ld s.mem (B + 2208#64) = R0 24
+  r25 : loadVal .ld s.mem (B + 2200#64) = R0 25
+  r26 : loadVal .ld s.mem (B + 2192#64) = R0 26
+  r27 : loadVal .ld s.mem (B + 2184#64) = R0 27
+
+/-- The packed weights of pair `j`, entry `i`: `w0[i] + (w1[i] << 24)` as the loop forms it. -/
+def packed (M0 : Word → Byte) (flt : Word) (D j i : Nat) : Word :=
+  (loadVal .lb M0 (flt + BitVec.ofNat 64 ((2 * j + 1) * D + i)) <<< 24) +
+    loadVal .lb M0 (flt + BitVec.ofNat 64 (2 * j * D + i))
+
+/-- The packing loop's head (instruction 68): pair `j`, `c` weights packed. -/
+structure Pk (T B : Word) (R0 : Reg → Word) (M0 : Word → Byte)
+    (mlt shf inp flt bias out oo mn mx : Word) (D OD H W j c : Nat) (s : State) : Prop where
+  fr : Fr B R0 mlt shf inp flt bias out oo mn mx D OD H W j s
+  pc : s.pc = T + BitVec.ofNat 64 (4 * 68)
+  a0 : s.reg 10 = B + BitVec.ofNat 64 (136 + 8 * c)
+  a1 : s.reg 11 = BitVec.ofNat 64 (D - c)
+  a2 : s.reg 12 = flt + BitVec.ofNat 64 (2 * j * D + c)
+  a6 : s.reg 16 = flt + BitVec.ofNat 64 (2 * j * D)
+  buf : ∀ i < c, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) = packed M0 flt D j i
+
+set_option maxHeartbeats 4000000 in
+/-- The prologue: from the entry to the packing loop of the first pair. -/
+theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0 : Word → Byte}
+    {prm mlt shf ish inp fsh flt bias out oo mn mx : Word} {D OD H W : Nat} {s : State}
+    (hy : Hyp c P Dm T B h1 l1 h2 l2 M0 prm mlt shf ish inp fsh flt bias out oo mn mx D OD H W)
+    (aT : aligned T 4)
+    (pc : s.pc = T) (live : s.exit = none) (mem : s.mem = M0) (sp : s.reg 2 = B + 2288#64)
+    (r10 : s.reg 10 = prm) (r11 : s.reg 11 = mlt) (r12 : s.reg 12 = shf) (r13 : s.reg 13 = ish)
+    (r14 : s.reg 14 = inp) (r15 : s.reg 15 = fsh) (r16 : s.reg 16 = flt) :
+    Reach c P Dm (Pk T B s.regs M0 mlt shf inp flt bias out oo mn mx D OD H W 0 0) s := by
+  obtain ⟨hI, hD, ⟨hD8, hD256, hDm⟩, ⟨hO2, hO256, hOm⟩, ⟨hH1, hH128⟩, ⟨hW1, hW128⟩, mOD, mD, mW, mH,
+    mO, mMn, mMx, mBias, mOut, aB, aP, aI, aF, aM, aS, aBias, wZ, rZ, rP, rI, rF, sP, sI, sF⟩ := hy
+  have hI := hI.prefix
+  have hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
+    hD x (by
+      simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+        List.length_append, length_instrs] at hx ⊢
+      simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
   rw [st_eta s]
-  simp only [State.reg, Fin.reduceEq, ite_false, reduceIte] at r10 r11 r12 r13 r14 r15 r16 sp
+  simp only [State.reg, Fin.reduceEq, ite_false] at r10 r11 r12 r13 r14 r15 r16 sp
   rb 0
   rb 1
   rb 2
@@ -257,7 +373,57 @@ example {c : Code} {T B prm mlt shf ish inp fsh flt : Word} {h1 l1 h2 l2} {P : P
   rb 17
   rb 18
   rb 19
-  trace_state
-  sorry
+  rb 20
+  rb 21
+  rb 22
+  rb 23
+  rb 24
+  rb 25
+  rb 26
+  rb 27
+  rb 28
+  rb 29
+  rb 30
+  rb 31
+  rb 32
+  rb 33
+  rb 34
+  rb 35
+  rb 36
+  rb 37
+  rb 38
+  rb 39
+  rb 40
+  rb 41
+  rb 42
+  rb 43
+  rb 44
+  rb 45
+  rb 46
+  rb 47
+  rb 48
+  rb 49
+  rb 50
+  rb 51
+  rb 52
+  rb 64
+  rb 65
+  rb 66
+  rb 67
+  have hWH : 1 ≤ W * H := Nat.mul_pos hW1 hH1
+  have hWH' : W * H < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.mul_le_mul hW128 hH128) (by decide)
+  simp only [max1 (W * H) hWH hWH', shl1' D (by omega), div8' D (by omega)]
+  refine .done ?_
+  clear hI hD
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
+      ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.mul_zero, Nat.add_zero, Nat.sub_zero,
+      BitVec.add_zero, Nat.reduceMul, Nat.reduceAdd, ite_false, live, r16, Nat.not_lt_zero, Nat.zero_mul,
+      BitVec.ofNat_eq_ofNat,
+      false_imp_iff, implies_true, forall_const] <;>
+    simp -failIfUnchanged (disch := sep_tac) only [loadVal_write, loadVal_ld_same] <;>
+    simp -failIfUnchanged (disch := decide) only [loadVal_ld_same_nat] <;>
+    simp -failIfUnchanged only [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.reduceOfNat]
 
 end Person.ConvBody

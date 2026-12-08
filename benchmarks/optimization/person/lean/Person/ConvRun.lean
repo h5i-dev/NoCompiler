@@ -181,6 +181,19 @@ theorem loadVal_write {op : LdOp} {m : Word → Byte} {a b : Word} {v n : Nat}
   cases op <;> simp only [loadVal, read8, read16, read32, read64, LdOp.width] at h ⊢ <;>
     rw [read_write h]
 
+/-- A doubleword load of the doubleword just stored. -/
+theorem loadVal_ld_same (m : Word → Byte) (a x : Word) :
+    loadVal .ld (Shared.writeLE m a x.toNat 8) a = x := by
+  simp only [loadVal, read64]
+  rw [Shared.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by have := x.isLt; simpa using this)]
+  simp
+
+/-- A doubleword load of a small constant just stored. -/
+theorem loadVal_ld_same_nat (m : Word → Byte) (a : Word) (v : Nat) (h : v < 2 ^ 64) :
+    loadVal .ld (Shared.writeLE m a v 8) a = BitVec.ofNat 64 v := by
+  simp only [loadVal, read64]
+  rw [Shared.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by simpa using h)]
+
 /-! ## A flat state
 
 `St s R p m`: `s` with registers `R`, pc `p` and memory `m`. The setters of `exec` fold into it,
@@ -205,6 +218,7 @@ def upd (R : Reg → Word) (r : Reg) (v : Word) : Reg → Word := fun q => if q 
 @[simp] theorem St_setMem (s : State) (R p m) (m' : Word → Byte) :
     (St s R p m).setMem m' = St s R p m' := rfl
 @[simp] theorem St_pc (s : State) (R p m) : (St s R p m).pc = p := rfl
+@[simp] theorem St_regs (s : State) (R p m) : (St s R p m).regs = R := rfl
 @[simp] theorem St_mem (s : State) (R p m) : (St s R p m).mem = m := rfl
 @[simp] theorem St_exit (s : State) (R p m) : (St s R p m).exit = s.exit := rfl
 @[simp] theorem St_reg (s : State) (R p m) (r : Reg) (h : r ≠ 0) : (St s R p m).reg r = R r := by

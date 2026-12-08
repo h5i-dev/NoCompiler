@@ -58,4 +58,35 @@ theorem ofNat_ult (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
     (BitVec.ofNat 64 a).ult (BitVec.ofNat 64 b) = decide (a < b) := by
   simp only [BitVec.ult, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
 
+theorem zero_slt (b : Nat) (h0 : 0 < b) (hb : b < 2 ^ 63) :
+    (0 : Word).slt (BitVec.ofNat 64 b) = true := by
+  have := ofNat_lt 0 b (by omega) hb
+  simpa [h0] using this
+
+theorem ofNat_mul (a b : Nat) : BitVec.ofNat 64 a * BitVec.ofNat 64 b = BitVec.ofNat 64 (a * b) := by
+  apply BitVec.eq_of_toNat_eq; simp [BitVec.toNat_mul, Nat.mul_mod]
+
+/-- The prologue's `max(1, W*H)` (`sltu`/`seqz` select) when `W*H ≥ 1`. -/
+theorem max1 (n : Nat) (h1 : 1 ≤ n) (h : n < 2 ^ 64) :
+    (if (BitVec.ofNat 64 n).ult 1#64 = true then 1#64 else BitVec.ofNat 64 n) = BitVec.ofNat 64 n := by
+  have : (BitVec.ofNat 64 n).ult 1#64 = false := by
+    simp only [BitVec.ult, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]; simp; omega
+  simp [this]
+
+theorem shl1' (n : Nat) (h : 2 * n < 2 ^ 64) :
+    BitVec.ofNat 64 n <<< 1 = BitVec.ofNat 64 (2 * n) := shl1 n h
+
+/-- `D / 8` as the prologue computes it, for `D < 2^31` (the step simp set's form). -/
+theorem div8' (n : Nat) (h : n < 2 ^ 31) :
+    BitVec.signExtend 64 ((BitVec.setWidth 32 (BitVec.signExtend 64
+      (BitVec.setWidth 32 (BitVec.ofNat 64 n) + BitVec.setWidth 32 (BitVec.signExtend 64
+        (BitVec.setWidth 32 (BitVec.signExtend 64
+          ((BitVec.setWidth 32 (BitVec.ofNat 64 n)).sshiftRight 31)) >>> 29))))).sshiftRight 3)
+      = BitVec.ofNat 64 (n / 8) := by
+  rw [← shr3 n (by omega)]
+  have hx : BitVec.ofNat 64 n < 0x80000000#64 := by
+    rw [BitVec.lt_def]; simp only [BitVec.toNat_ofNat]; omega
+  generalize BitVec.ofNat 64 n = x at hx ⊢
+  bv_decide
+
 end Person.ConvArith
