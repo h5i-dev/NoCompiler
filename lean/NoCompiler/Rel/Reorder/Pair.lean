@@ -22,8 +22,8 @@ def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT 
   endsL.all fun oL => endsR.all fun oR =>
     let P := relPath labL oL.2 ++ relPath labR oR.2
     SL.cells.all fun a => SR.cells.all fun b =>
-      let ta := Tm.relabel labL (a.toTm SL.start)
-      let tb := Tm.relabel labR (b.toTm SR.start)
+      let ta := Tm.relabel labL (SL.sT dec a)
+      let tb := Tm.relabel labR (SR.sT dec b)
       let Q := (eqT ta tb, true) :: P
       decN dec P (eqT ta tb) == some false ||
         let l := byteAt (Tm.relabel labL oL.1.mem) ta 0
@@ -62,7 +62,7 @@ section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
 
 theorem check_parts {S : Spec} {c : Img} {D : DomT} (hck : S.check I dec c D = true) :
-    (∀ a ∈ S.cells, a.regsOk = true) ∧
+    (∀ a ∈ S.cells, a.regsOk false = true) ∧
       (∀ p ∈ stores S.start.mem, Gen.inZone I S.zone p.1 p.2 = true) := by
   unfold Spec.check at hck
   simp only [Bool.and_eq_true, List.all_eq_true] at hck
@@ -90,8 +90,8 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x := by
   intro i j u u' v v' x _ _ su sv hxu hxv hag _
-  obtain ⟨_, _, ρa, hwa, hua, hrepa, oL, hoL, hPL, hrL⟩ := su
-  obtain ⟨_, _, ρb, hwb, hub, hrepb, oR, hoR, hPR, hrR⟩ := sv
+  obtain ⟨_, _, ρa, hwa, hua, hrepa, hFa, oL, hoL, hPL, hrL⟩ := su
+  obtain ⟨_, _, ρb, hwb, hub, hrepb, hFb, oR, hoR, hPR, hrR⟩ := sv
   obtain ⟨hcL, hzL⟩ := check_parts hckL
   obtain ⟨hcR, hzR⟩ := check_parts hckR
   obtain ⟨hpo, hpl, hz64⟩ := visit_parts hvL
@@ -107,17 +107,17 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
     · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' hww t) hPR
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hxu
   obtain ⟨b, hb, hx⟩ := List.mem_map.1 hxv
-  have hta : (Tm.relabel labL (a.toTm SL.start)).W ρj = a.eval (M.reg u) := by
-    rw [relabelL_W, AExp.toTm_W]; exact regs_of_rep hrepa a (hcL a ha)
-  have htb : (Tm.relabel labR (b.toTm SR.start)).W ρj = b.eval (M.reg v) := by
-    rw [relabelR_W _ _ hu' hww, AExp.toTm_W]; exact regs_of_rep hrepb b (hcR b hb)
+  have hta : (Tm.relabel labL (SL.sT dec a)).W ρj = a.eval (M.reg u) (M.mem u) fun _ => 0 := by
+    rw [relabelL_W, sT_W hdec hFa, regs_of_rep hrepa _ a (hcL a ha)]; exact cell_cv a (hcL a ha)
+  have htb : (Tm.relabel labR (SR.sT dec b)).W ρj = b.eval (M.reg v) (M.mem v) fun _ => 0 := by
+    rw [relabelR_W _ _ hu' hww, sT_W hdec hFb, regs_of_rep hrepb _ b (hcR b hb)]; exact cell_cv b (hcR b hb)
   have hpc := List.all_eq_true.1 (List.all_eq_true.1 (List.all_eq_true.1
     (List.all_eq_true.1 hpair oL hoL) oR hoR) a ha) b hb
   simp only [Bool.or_eq_true, beq_iff_eq] at hpc
   rcases hpc with hne | heq
   · have := decN_sound hdec ρj _ _ false hne hP
     rw [eqT_B, hta, htb, hx] at this; simp at this
-  · have hQ : Path.Holds ρj ((eqT (Tm.relabel labL (a.toTm SL.start)) (Tm.relabel labR (b.toTm SR.start)), true) ::
+  · have hQ : Path.Holds ρj ((eqT (Tm.relabel labL (SL.sT dec a)) (Tm.relabel labR (SR.sT dec b)), true) ::
         (relPath labL oL.2 ++ relPath labR oR.2)) := by
       intro q hq
       rcases List.mem_cons.1 hq with rfl | hq
@@ -155,16 +155,16 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       simp only [o1, o2, ite_false, Nat.mul_mod_right, ite_true,
         Nat.mul_div_cancel_left _ (show 0 < 2 by decide)]
       exact hm.symm
-    have hc := canon_eval (decN_sound hdec) hQ (Tm.relabel labL (a.toTm SL.start) ::
-      ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
-      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0)
-    have hr := agreeR_eval (decN_sound hdec) hQ hz64 hag' (canon (decN dec) ((eqT (Tm.relabel labL (a.toTm SL.start))
-        (Tm.relabel labR (b.toTm SR.start)), true) :: (relPath labL oL.2 ++ relPath labR oR.2))
-      (Tm.relabel labL (a.toTm SL.start) ::
-        ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
-      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
+    have hc := canon_eval (decN_sound hdec) hQ (Tm.relabel labL (SL.sT dec a) ::
+      ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
+      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0)
+    have hr := agreeR_eval (decN_sound hdec) hQ hz64 hag' (canon (decN dec) ((eqT (Tm.relabel labL (SL.sT dec a))
+        (Tm.relabel labR (SR.sT dec b)), true) :: (relPath labL oL.2 ++ relPath labR oR.2))
+      (Tm.relabel labL (SL.sT dec a) ::
+        ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
+      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
     rw [show (agreeR (decN dec) _ _ _ _ _ _ _ (canon (decN dec) _ _ (byteAt (Tm.relabel labR oR.1.mem)
-      (Tm.relabel labL (a.toTm SL.start)) 0))).W ρj = _ from congrArg V.W (hr.trans hc)] at e
+      (Tm.relabel labL (SL.sT dec a)) 0))).W ρj = _ from congrArg V.W (hr.trans hc)] at e
     rw [Tm.eval_W, byteAt_W, byteAt_W, relabelL_M, relabelR_M _ _ hu' hww, hta] at e
     rw [hrL.2.2.2.2.1, hrR.2.2.2.2.1]
     have := eq_of_read8 e

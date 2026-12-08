@@ -81,6 +81,13 @@ reorder L 0x1004 exit 0x1020 R 0x2004 exit 0x2020
   len a2
 ```
 
+Rank, count and cells are built from registers, literals, `+`, `-`, `*` and frame words
+`ld(M0, sp + 120)` (`AExp.slot`: the 8-byte word at a register plus a constant at the visit; a slot
+the head declares with `slot L|R <address> <width> = <value>` resolves to its value). Ranks and
+counts may also use the block's `vars` (`AExp.cvar`: the cut variable at this visit; at the next
+visit, the value the path pins it to), cells may not: a visit's cells are a function of the
+machine state.
+
 The checks (`ReorderCert.check`), per side: every path of one iteration ends at the head with the
 rank one higher and below the count, or at the exit after the last one, and stores only to its
 cells or the stack zone (`Spec.check`); the cells lie in `[out, out + len)`, count · cells = len,

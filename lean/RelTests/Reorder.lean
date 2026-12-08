@@ -109,6 +109,63 @@ def RC : ReorderCert :=
 
 theorem rc_ok : RC.check I dec fwd Df bwd Db = true := by native_decide
 
+/-! ### Slots and cut variables (`AExp.slot`, `AExp.cvar`)
+
+The forward loop keeps `out` in a stack slot (`sd a0, -8(sp)`; the cell is `[sp − 8] + t0`,
+the zone the 8 bytes below `sp`); the backward loop's rank is `N − c` with the cut variable `c`. -/
+
+/-- ```
+  sd a0, -8(sp); li t0, 0
+head: add t2, a1, t0; lbu t1, 0(t2); addi t1, t1, 1
+  ld t3, -8(sp); add t2, t3, t0; sb t1, 0(t2); addi t0, t0, 1; bltu t0, a2, head
+  ret
+``` -/
+def fwd2 : Code := ⟨0x5000#64, #[0xfea13c23#32, 0x00000293#32, 0x005583b3#32, 0x0003c303#32,
+  0x00130313#32, 0xff813e03#32, 0x005e03b3#32, 0x00638023#32, 0x00128293#32, 0xfec2e2e3#32,
+  0x00008067#32]⟩
+def Df2 : Dom := [(0x5000, 44)]
+
+/-- `out` and `in` end below the zone `[sp − 8, sp)`. -/
+def stackFacts : List Tm :=
+  [le (add (.var 10) (.var 12)) (.rop .sub (.var 2) (.lit 8)),
+   le (add (add (.var 11) (.var 12)) (.lit 8)) (.rop .sub (.var 2) (.lit 8)),
+   le (.lit 8) (.var 2), lt (.var 2) (.lit 0x4000000000000000)]
+
+/-- The slot: `[sp − 8] = out`. -/
+def slot8 : List (Tm × Nat × Tm) := [(.rop .add (.var 2) (.lit (-8)), 8, .var 10)]
+
+def kept2 : List Reg := kept.filter (· != 28)
+
+def headCut2 (pc : Word) (facts : List Tm) : Cut :=
+  let regs : List (Reg × Tm) := (5, .var 32) :: kept2.map fun r => (r, .var r.val)
+  { pcL := pc, pcR := pc, vars := [32], regsL := regs, regsR := regs, slotsL := slot8,
+    slotsR := slot8, facts := facts }
+
+def SL2 : Spec :=
+  { C := headCut2 0x5008 (lt (.var 32) (.var 12) :: sepFacts ++ stackFacts), exit := 0x5028,
+    rank := .reg 5, N := .reg 12, cells := [.add (.slot 2 (-8)) (.reg 5)], zone := 8, fuel := 64 }
+
+def SR2 : Spec :=
+  { C := headCut 0x2004 (le (.lit 1) (.var 32) :: le (.var 32) (.var 12) :: sepFacts ++ stackFacts),
+    exit := 0x2020, rank := .add (.reg 12) (.mul (.lit (-1)) (.cvar 32)), N := .reg 12,
+    cells := [.add (.add (.reg 10) (.reg 5)) (.lit (-1))], zone := 8, fuel := 64 }
+
+/-- The same proof as the certificate tool writes it (relcert.rs `REORDER2_SRC`; its test
+    `reorder_slot_cvar` pins this literal). -/
+def RC2 : ReorderCert :=
+  { left := { C := { pcL := 0x5008#64, pcR := 0x5008#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], slotsL := [(((.rop .sub (.var 2) (.lit 0x8#64)) : Tm), 8, ((.var 10) : Tm))], slotsR := [(((.rop .sub (.var 2) (.lit 0x8#64)) : Tm), 8, ((.var 10) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.var 10) (.var 12)))) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.bnot (.br .bltu (.var 2) (.lit 0x8#64))) : Tm), ((.br .bltu (.var 2) (.lit 0x4000000000000000#64)) : Tm), ((.br .bltu (.var 32) (.var 12)) : Tm)] }, exit := 0x5028#64, rank := (.reg 5), N := (.reg 12), cells := [(.add (.slot 2 0xfffffffffffffff8#64) (.reg 5))], zone := 8, fuel := 64 }, right := { C := { pcL := 0x2004#64, pcR := 0x2004#64, vars := [32], regsL := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], regsR := [((5 : Reg), ((.var 32) : Tm)), ((1 : Reg), ((.var 1) : Tm)), ((2 : Reg), ((.var 2) : Tm)), ((3 : Reg), ((.var 3) : Tm)), ((4 : Reg), ((.var 4) : Tm)), ((8 : Reg), ((.var 8) : Tm)), ((9 : Reg), ((.var 9) : Tm)), ((10 : Reg), ((.var 10) : Tm)), ((11 : Reg), ((.var 11) : Tm)), ((12 : Reg), ((.var 12) : Tm)), ((13 : Reg), ((.var 13) : Tm)), ((14 : Reg), ((.var 14) : Tm)), ((15 : Reg), ((.var 15) : Tm)), ((16 : Reg), ((.var 16) : Tm)), ((17 : Reg), ((.var 17) : Tm)), ((18 : Reg), ((.var 18) : Tm)), ((19 : Reg), ((.var 19) : Tm)), ((20 : Reg), ((.var 20) : Tm)), ((21 : Reg), ((.var 21) : Tm)), ((22 : Reg), ((.var 22) : Tm)), ((23 : Reg), ((.var 23) : Tm)), ((24 : Reg), ((.var 24) : Tm)), ((25 : Reg), ((.var 25) : Tm)), ((26 : Reg), ((.var 26) : Tm)), ((27 : Reg), ((.var 27) : Tm)), ((28 : Reg), ((.var 28) : Tm)), ((29 : Reg), ((.var 29) : Tm)), ((30 : Reg), ((.var 30) : Tm)), ((31 : Reg), ((.var 31) : Tm))], facts := [((.bnot (.br .bltu (.var 11) (.rop .add (.var 10) (.var 12)))) : Tm), ((.br .bltu (.var 11) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 10) (.lit 0x1000000000000000#64)) : Tm), ((.br .bltu (.var 12) (.lit 0x100000000#64)) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.var 10) (.var 12)))) : Tm), ((.bnot (.br .bltu (.rop .sub (.var 2) (.lit 0x8#64)) (.rop .add (.rop .add (.var 11) (.var 12)) (.lit 0x8#64)))) : Tm), ((.bnot (.br .bltu (.var 2) (.lit 0x8#64))) : Tm), ((.br .bltu (.var 2) (.lit 0x4000000000000000#64)) : Tm), ((.bnot (.br .bltu (.var 32) (.lit 0x1#64))) : Tm), ((.bnot (.br .bltu (.var 12) (.var 32))) : Tm)] }, exit := 0x2020#64, rank := (.add (.reg 12) (.mul (.lit 0xffffffffffffffff#64) (.cvar 32))), N := (.reg 12), cells := [(.add (.add (.reg 10) (.reg 5)) (.mul (.lit 0xffffffffffffffff#64) (.lit 0x1#64)))], zone := 8, fuel := 64 }, out := ((.var 10) : Tm), len := ((.var 12) : Tm) }
+
+/-- The hand-built specs above give the same check. -/
+theorem rc2_specs : ({ left := SL2, right := SR2, out := outT, len := lenT } : ReorderCert).check
+    I dec fwd2 Df2 bwd Db = true := by native_decide
+
+theorem rc2_ok : RC2.check I dec fwd2 Df2 bwd Db = true := by native_decide
+
+/- A cut variable in a cell is refused (cells are a function of the machine state). -/
+#guard ({ SR2 with cells := [.add (.add (.reg 10) (.cvar 32)) (.lit (-1))] } : Spec).check I dec bwd Db = false
+/- A slot the cut does not declare: the cell's start term keeps its load, not pure. -/
+#guard ({ SL2 with cells := [.add (.slot 2 (-16)) (.reg 5)] } : Spec).visitOk I dec outT lenT 64 = false
+
 -- Rejections, evaluated (`#guard`).
 /- Read after write across iterations: `out[i] = out[i+1] + 1` forward against backward (they
    differ: forward reads the old `out[i+1]`, backward the new one). Each side passes its own check;

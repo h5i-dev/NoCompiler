@@ -59,4 +59,11 @@ theorem unitWrites_sound {Img DomT : Type} (I : Isa Img DomT) {dec : Path → Tm
       bv_omega
     exact hc c hcm hcx
 
+/-- The decision procedure on the normal form of the query. -/
+def decN (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool := fun P t => dec P (norm t)
+
+theorem decN_sound {dec : Path → Tm → Option Bool} (h : DecSound dec) : DecSound (decN dec) := by
+  intro ρ P t b hd hP
+  rw [← norm_B]; exact h ρ P _ b hd hP
+
 end NoCompiler.Rel.Reorder

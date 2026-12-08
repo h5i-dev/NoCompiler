@@ -215,13 +215,6 @@ theorem agreeR_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P
   | ite c a b ihc iha ihb => simp only [agreeR, Tm.eval, ihc, iha, ihb]
   | _ => simp_all [agreeR, Tm.eval]
 
-/-- The decision procedure on the normal form of the query. -/
-def decN (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool := fun P t => dec P (norm t)
-
-theorem decN_sound {dec : Path → Tm → Option Bool} (h : DecSound dec) : DecSound (decN dec) := by
-  intro ρ P t b hd hP
-  rw [← norm_B]; exact h ρ P _ b hd hP
-
 /-! ### Address canonicalization
 
 Loads whose address the path proves equal to a candidate address are rewritten to load at the
