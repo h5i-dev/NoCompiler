@@ -283,6 +283,45 @@ variable (E imgL P s0 Z K S) in
 abbrev InvMW (gs : List (SegW E imgL imgR P s0 Z K S)) (l r : RV64Mixed.State) : Prop :=
   ReachedM E imgL P s0 l ∧ AgV (vSt K l) (zW Z S l) l r ∧ ∀ g ∈ gs, AtEntry g.D g.e l
 
+/-- **An in-place region with dead registers at its entry** (`simVSE`'s region): the
+    region equivalence of the two codes, the images binding them, the candidate's words scanned
+    from the entry (`regionInOk`), no stack window at the entry, and H-exit. Its run domain is its
+    entry domain. -/
+def SegW.ofVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {V : RV64MixedLower.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
+    (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
+    (hin : regionInOk imgR.fetch D K V = true) (he : D.mem e) (hSe : S.lookup e = none)
+    (hsub : ∀ pc, D.mem pc → P.mem pc) (hexit : ExitHyp E imgL P s0 D K V) :
+    SegW E imgL imgR P s0 Z K S where
+  D := D
+  Dr := D
+  e := e
+  Pr := Pr
+  sub := fun _ h => h
+  matchW l r reach heL hp ag l' run := by
+    have hpc : l.integer.pc = e := heL.pc
+    have hD : D.mem l.integer.pc := hpc ▸ he
+    have hl2 : l.integer.exit = none := heL.live
+    have ag1 : AgV (vAt K l.integer.pc) Z l r := agV_zW_none (by rw [hpc]; exact hSe) ag
+    have hsubL : ∀ u, inDom D u.integer → inP P u := fun _ h => ⟨hsub _ h.1, h.2⟩
+    obtain ⟨r0', hr0', ag0'⟩ := regionSegEq (E := E) h hbL hbR heL hp (agM_withRegs ag1) l' run
+    have hpc0 : (withRegs r l).integer.pc = l.integer.pc := (agV_pc ag1).symm
+    have hin0 : inDom D (withRegs r l).integer := (inDom_of_agV (agM_withRegs ag1)).mp ⟨hD, hl2⟩
+    have ag0 : AgV (vAt K (withRegs r l).integer.pc) (fun _ => False) (withRegs r l) r := by
+      rw [hpc0]; exact agV_withRegs ag1
+    obtain ⟨r', hr', ag''⟩ := run_congrIn hin hr0' hin0 ag0
+    have ag' := agV_trans_none ag0' ag''
+    have hend := run_last run
+    refine ⟨r', hr', agV_zW_of (agV_mono ?_ ag')⟩
+    intro x hx
+    unfold vSt at hx
+    split at hx
+    · next hlv =>
+      obtain ⟨u, _, su, hu, stu⟩ := run_lastStep run ⟨hD, hl2⟩
+      have hnD : ¬ D.mem l'.integer.pc := fun h => hend ⟨h, hlv⟩
+      exact vLe_sound (hexit u l' (reach.trans (steps_mono hsubL su)) hu.2 hu.1 stu hlv hnD) x hx
+    · cases hx
+
 /-- **The end of a run in `Dr` is at a region's entry** when `Dr` contains or misses the
     region's entry domain. -/
 theorem atEntry_endR {Dr D : Dom} {e : Word}
