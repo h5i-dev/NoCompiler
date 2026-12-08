@@ -3435,12 +3435,6 @@ impl<'a> FnCheck<'a> {
             format!("call of '{}'", sg.name)
         };
         crate::program::check_partial_call(me, sg, self.line, &what)?;
-        if sg.ins.iter().any(|(r, _)| *r == SP) {
-            return self.err(
-                Rule::Sig,
-                format!("{what}: a callee typing 'in sp' is not supported"),
-            );
-        }
         let mut st = st.clone();
         // 1. instantiation
         let mut th: BTreeMap<Var, Lin> = BTreeMap::new();

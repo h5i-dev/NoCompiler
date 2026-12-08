@@ -157,7 +157,7 @@ factor   ::= NUM ['^' NUM] | NAME | '@' SYMBOL | '(' expr ')' | '-' factor
 - **Pseudo-instructions:** `nop`, `li` (32-bit constants), `mv`, `not`, `neg`, `negw`, `sext.w`, `zext.w`, `zext.b`, `seqz`, `snez`, `sltz`, `sgtz`, the `b*z` and swapped branches, `j`, `jal f`, `jr`, `ret`, `call f`, `tail f`. `call`/`tail` are typed as calls. Assemble with `-mno-relax`.
 - **Static data:** `auipc rd, %pcrel_hi(sym)` with `%pcrel_lo` in the next `addi`, load or store. Read-only symbols are readable everywhere; writable ones need `@sym` in the signature. Other relocations are rejected (`static-data`).
 - **Directives:** `.text`, `.section` (names starting with `.text` are code), alignment directives (padding `nop`s are checked), `.type`. Others are ignored. Data directives in code are rejected.
-- **Stack arguments:** `in sp: int(s)` names the entry `sp`, so `borrow s ↦ bytes[8k] ro {0: int(a), 8: int(b), …}` gives the arguments passed on the stack (tests/typed/corpus/stack_args.s). `in` may not type `zero` or `ra`. A function typing `sp` is checked on its own; a call of it is rejected.
+- **Stack arguments:** `in sp: int(s)` names the entry `sp`, so `borrow s ↦ bytes[8k] ro {0: int(a), 8: int(b), …}` gives the arguments passed on the stack (tests/typed/corpus/stack_args.s). `in` may not type `zero` or `ra`. At a call of such a function the caller's `sp` instantiates `s`, and the borrow is lent like any other: from an address-taken range of the caller's frame (`frame … addr [o, o+l)`), whose stored words give the fields (tests/typed/corpus/stack_args_call.s).
 
 ### AArch64
 

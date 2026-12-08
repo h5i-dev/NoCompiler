@@ -1,5 +1,6 @@
-# A function typing 'in sp' is checked on its own; a call of it is not supported.
-#! expect f: reject sig
+# A call of a function typing 'in sp' whose argument area is a plain frame slot, not an
+# address-taken range: nothing to lend the borrow from.
+#! expect f: reject call-cap
 #: extern fn h [sa] in sp: int(sa) borrow sa |-> bytes[8] ro stack 0
 
 #: fn f
