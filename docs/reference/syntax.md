@@ -104,7 +104,7 @@ TOKEN
 
 - Expressions are linear: `8n`, `ρ + 8(n − m)`, `2^64`. Numbers are decimal or `0x…`, with `_` allowed as a separator.
 - Comparisons chain: `1 ≤ m ≤ n`. `k ∣ e` means `k` divides `e`.
-- A product fact `z = x * y` (names `x`, `y`) states `z = x·y`. It is checked by product steps (`x + c`, `y`) and by multiplying `≤` facts, not by the linear procedure. A `mul`/`mulw` of `a·b` with `0 ≤ a < X`, `0 ≤ b ≤ Y` for a product fact `z = X * Y` also records `0 ≤ a·b` and `a·b + Y ≤ z` (row-major indices). `lwu` of an `i32(e)` field is `e` modulo 2^32; `divw` of `a ∈ [0, 2^31)` by `b ∈ [1, 2^31)` is 0 when `a < b`, 1 when `a = b`, `a` when `b = 1`.
+- A product fact `z = x * y` (names `x`, `y`) states `z = x·y`. It is checked by product steps (`x + c`, `y`) and by multiplying `≤` facts, not by the linear procedure. A `mul`/`mulw` of `a·b` with `0 ≤ a < X`, `0 ≤ b ≤ Y` for a product fact `z = X * Y` also records `0 ≤ a·b` and `a·b + Y ≤ z` (row-major indices). A query may also use these corners of product facts sharing a factor, when `0 ≤ a < X` holds at the query (a product taken before its index was checked). `lwu` of an `i32(e)` field is `e` modulo 2^32; `divw` of `a ∈ [0, 2^31)` by `b ∈ [1, 2^31)` is 0 when `a < b`, 1 when `a = b`, `a` when `b = 1`.
 - Connectives: `∧` (or `,` in `where`), `∨`, `¬`, `⇒`, `true`, `false`, brackets.
 - Names may use any script (`ρ`, `β`), digits, `_` and `'`.
 

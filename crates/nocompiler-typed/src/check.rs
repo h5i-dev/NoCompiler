@@ -651,7 +651,50 @@ impl<'a> FnCheck<'a> {
             return true;
         }
         let rlt = self.rlt_facts(st, goal);
-        !rlt.is_empty() && self.prove_with(st, goal, why, rlt)
+        if !rlt.is_empty() && self.prove_with(st, goal, why, rlt) {
+            return true;
+        }
+        let cs = self.corner_facts(st);
+        !cs.is_empty() && self.prove_with(st, goal, why, cs)
+    }
+
+    /// Corners at query time (Lean `cornerFacts`): product facts `z = a·b`, `Z = X·Y` sharing
+    /// the factor `b` = `Y` (either factor of each), with `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b`
+    /// (linear): `0 ≤ z`, `z + b ≤ Z`.
+    fn corner_facts(&mut self, st: &State) -> Vec<Formula> {
+        let ps = Self::prod_facts(st);
+        let mut out = vec![];
+        for (z, x, y) in &ps {
+            for (zz, xx, yy) in &ps {
+                for (a, b) in [(x, y), (y, x)] {
+                    for (cx, cy) in [(xx, yy), (yy, xx)] {
+                        if b != cy {
+                            continue;
+                        }
+                        let (Some(g1), Some(a1), Some(g3)) = (
+                            Formula::le(&Lin::konst(0), a),
+                            a.add(&Lin::konst(1)),
+                            Formula::le(&Lin::konst(0), b),
+                        ) else {
+                            continue;
+                        };
+                        let Some(g2) = Formula::le(&a1, cx) else {
+                            continue;
+                        };
+                        if self.prove_with(st, &g1, "product corner", Vec::new())
+                            && self.prove_with(st, &g2, "product corner", Vec::new())
+                            && self.prove_with(st, &g3, "product corner", Vec::new())
+                            && let Some(zb) = z.add(b)
+                            && let Some(f) = Formula::le(&zb, zz)
+                        {
+                            out.push(Formula::Ge(z.clone()));
+                            out.push(f);
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The product facts `(z, x, y)` (`z = x·y`) among Ψ.

@@ -756,10 +756,26 @@ def rltBound (S : STy) (ψ : Constr) : Var :=
 def entRlt (S : STy) (ψ : Constr) : Bool :=
   !S.prodHyps.isEmpty && (S.addFacts (S.rltFacts (S.rltBound ψ))).entC ψ
 
+/-- Corners at query time: product facts `z = a·b`, `Z = X·Y` sharing the factor `b` = `Y`
+    (either factor of each), with `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b` (linear): `0 ≤ z`, `z + b ≤ Z`.
+    For a product taken before its factor's bound was checked (row-major index, then check). -/
+def cornerFacts (S : STy) : List Constr :=
+  S.prodHyps.flatMap fun p => S.prodHyps.flatMap fun q =>
+    [(p.2.1, p.2.2), (p.2.2, p.2.1)].flatMap fun ab => [(q.2.1, q.2.2), (q.2.2, q.2.1)].flatMap fun xy =>
+      if ab.2.same xy.2 && S.entC (.le (.lit 0) ab.1) && S.entC (.le (ab.1.add (.lit 1)) xy.1) &&
+          S.entC (.le (.lit 0) ab.2) then
+        [.le (.lit 0) p.1, .le (p.1.add ab.2) q.1]
+      else []
+
+def entCorner (S : STy) (ψ : Constr) : Bool :=
+  let cs := S.cornerFacts
+  !cs.isEmpty && (S.addFacts cs).entC ψ
+
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
-    product rules (`byProd`), or with products of `≤` facts (`entRlt`). -/
+    product rules (`byProd`), with products of `≤` facts (`entRlt`), or with corners of products
+    (`entCorner`). -/
 def ent (S : STy) (ψ : Constr) : Bool :=
-  S.byLemma ψ || S.entC ψ || S.byProd ψ || S.entRlt ψ
+  S.byLemma ψ || S.entC ψ || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
 
 /-- `a ≡ b (mod 2^64)` under Ψ. -/
 def entEqMod (S : STy) (a b : IExpr) : Bool := a.same b || S.ent (Constr.eqMod a b)

@@ -731,15 +731,71 @@ theorem entRlt_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entRlt ψ = true)
   · exact hold p (by simp only [hyps, List.mem_append]; exact .inl hp)
   · exact hold p (by simp only [hyps, List.mem_append]; exact .inr hp)
 
+theorem cornerFacts_holds {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι) :
+    ∀ c ∈ S.cornerFacts, c.holds ι := by
+  intro c hc
+  unfold cornerFacts at hc
+  obtain ⟨p, hp, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨q, hq, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨ab, hab, hc⟩ := List.mem_flatMap.1 hc
+  obtain ⟨xy, hxy, hc⟩ := List.mem_flatMap.1 hc
+  split at hc
+  · rename_i hent
+    simp only [Bool.and_eq_true] at hent
+    obtain ⟨⟨⟨hs, g1⟩, g2⟩, g3⟩ := hent
+    have c1 := entC_sound g1 hh'
+    have c2 := entC_sound g2 hh'
+    have c3 := entC_sound g3 hh'
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit, IExpr.eval_add]
+      at c1 c2 c3
+    have hz := prodHyps_holds hh' hp
+    have hZ := prodHyps_holds hh' hq
+    have hsame := IExpr.eval_of_same hs ι
+    have key : p.1.eval ι = ab.1.eval ι * ab.2.eval ι := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hab
+      rcases hab with rfl | rfl
+      · exact hz
+      · rw [hz]; exact Int.mul_comm _ _
+    have keyZ : q.1.eval ι = xy.1.eval ι * xy.2.eval ι := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hxy
+      rcases hxy with rfl | rfl
+      · exact hZ
+      · rw [hZ]; exact Int.mul_comm _ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_lit]
+      rw [key]; exact Int.mul_nonneg c1 c3
+    · simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add]
+      rw [key, keyZ, ← hsame]
+      generalize ab.1.eval ι = a at c1 c2
+      generalize ab.2.eval ι = b at c3
+      generalize xy.1.eval ι = X at c2
+      have h1 : (a + 1) * b ≤ X * b := Int.mul_le_mul_of_nonneg_right c2 c3
+      have h2 : (a + 1) * b = a * b + b := by rw [Int.add_mul, Int.one_mul]
+      omega
+  · cases hc
+
+theorem entCorner_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.entCorner ψ = true)
+    (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
+  unfold entCorner at h
+  simp only [Bool.and_eq_true] at h
+  refine entC_sound h.2 fun p hp => ?_
+  simp only [hyps, addFacts, List.mem_append] at hp
+  rcases hp with (hp | hp) | hp
+  · exact cornerFacts_holds hh' p hp
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inl hp)
+  · exact hh' p (by simp only [hyps, List.mem_append]; exact .inr hp)
+
 theorem ent_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.ent ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by
   unfold ent at h
   simp only [Bool.or_eq_true] at h
-  rcases h with ((h | h) | h) | h
+  rcases h with (((h | h) | h) | h) | h
   · exact byLemma_sound h hh'
   · exact entC_sound h hh'
   · exact byProd_sound h hh'
   · exact entRlt_sound h hh'
+  · exact entCorner_sound h hh'
 
 theorem entEqMod_sound {ι : Val} {S : STy} {a b : IExpr} (h : S.entEqMod a b = true)
     (hh : ∀ p ∈ S.hyps, p.holds ι) : (a.eval ι - b.eval ι) % 2 ^ 64 = 0 := by
