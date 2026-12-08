@@ -178,6 +178,33 @@ jump's stored word. Loads of a jump's fresh memory outside its buffer read the h
 Example: `lean/RelTests/ReorderBuf.lean` (rejected with a wrong word or a bound past the filled
 part).
 
+**A reorder block as one cut step of the general checker** (`Rel/Reorder/GenBlock.lean`,
+`checkWithBlocks`). At a cut whose pcs are a block's start points the general checker checks the
+block instead of a segment, then goes on from the block's exit cut; `checkWithBlocks_sound` has
+the general checker's conclusion, given each block's `LinksOk`. A `reorder` block with `block`
+becomes a `Reorder.Block` (`Rel/Reorder/Block.lean`):
+
+```
+  block
+  bind sp = sp - 2384       # a block variable as a term over the entry registers (else fresh)
+  keep R sp - 8 = s0        # an 8-byte frame word R keeps (saved register), over entry registers
+  wzone R 0 2296            # where the side writes, within the zone (below sp, above sp)
+  prelude R at 0x10e2f0     # code from the block's start to the first head visit:
+  prelude R free t0 t1      #   its start cut (registers, `slot`, `fact`, `fuel`), rank 0 of 1
+  exit vars n               # the exit cuts' own variables
+  exit L sp = sp + 2032     # each side's exit cut (`Spec.exitC`): registers, `slot`, `fact`
+  exit R ra = ra
+```
+
+The block's variables (`var i`, `i < 32`) are the registers at the start, not the entry
+registers: the entry link renames them (`bind`, else fresh variables pinned at the cut,
+`Block.entryOk`) and checks both start cuts and the kept words against the general cut's sides.
+Each side leaves its memory unchanged outside its write zone and the out region, so a kept word
+outside the write zone still holds at the exit. The exit cut (`Block.exitCut`) carries the exit
+cuts renamed, the kept words, and the right side's zone as fresh words over the left memory
+(`exit_holds`). Example: `lean/RelTests/ReorderBlock.lean` (`fwd`/`bwd` as whole functions;
+rejected without the block or with a wrong cell); relcert.rs `reorder_gen_block` pins its `BT`.
+
 Non-linear facts are decided without leaving the kernel-checkable route by an extended query that adds proved facts for atoms the linear encoding leaves opaque: shifts as quotients by powers of two, the range of 32-bit operations and of products of 32-bit values, masks as remainders, case splits on `ite`, zero tests of `or`/`xor`. A shift by a variable amount the path bounds to few values is split into one case per value (`decSplit_sound`).
 
 ## Certificate inference
