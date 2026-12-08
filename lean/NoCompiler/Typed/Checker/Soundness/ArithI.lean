@@ -147,10 +147,10 @@ theorem Fn.arith2I_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' 
           (evalI .sltiu (s.reg rs) (imm.signExtend 64))
           (hasInt_toNat _ _ _ (by simp [vs, setFrom_x])) (fun p hp => ?_)
         have hu := Fn.urep_spec (x := f.freshAt S + 1) hI hre hem (hag vs).1 (by simp [vs, setFrom_x1])
-        simp only [List.mem_append, List.mem_singleton] at hp
-        rcases hp with hp | rfl
+        simp only [List.mem_append] at hp
+        rcases hp with hp | hp
         · exact hu.2 p hp
-        · refine lessFact_holds (p := (s.reg rs).toNat < (imm.signExtend 64).toNat) ?_ ?_
+        · refine lessFacts_holds (p := (s.reg rs).toNat < (imm.signExtend 64).toNat) ?_ ?_ p hp
           · simp only [vs, setFrom_x, evalI, bool64_toNat, BitVec.ult, decide_eq_true_eq]
           · simp [hu.1]
     case slti =>
@@ -166,10 +166,10 @@ theorem Fn.arith2I_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' 
           (evalI .slti (s.reg rs) (imm.signExtend 64))
           (hasInt_toNat _ _ _ (by simp [vs, setFrom_x])) (fun p hp => ?_)
         have hu := Fn.srep_spec (x := f.freshAt S + 1) hI hre hem (hag vs).1 (by simp [vs, setFrom_x1])
-        simp only [List.mem_append, List.mem_singleton] at hp
-        rcases hp with hp | rfl
+        simp only [List.mem_append] at hp
+        rcases hp with hp | hp
         · exact hu.2 p hp
-        · refine lessFact_holds (p := (s.reg rs).toInt < imm.toInt) ?_ ?_
+        · refine lessFacts_holds (p := (s.reg rs).toInt < imm.toInt) ?_ ?_ p hp
           · simp only [vs, setFrom_x, evalI, bool64_toNat, BitVec.slt, decide_eq_true_eq,
               BitVec.toInt_signExtend_of_le (show 12 ≤ 64 by omega)]
           · simp [hu.1]

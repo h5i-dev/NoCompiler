@@ -776,8 +776,8 @@ def entCorner (S : STy) (ψ : Constr) : Bool :=
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
     product rules (`byProd`), with products of `≤` facts (`entRlt`), or with corners of products
     (`entCorner`). -/
-def entNS (S : STy) (ψ : Constr) : Bool :=
-  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
+def entNS (S : STy) (ψ : Constr) (corner : Bool := true) : Bool :=
+  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || (corner && S.entCorner ψ)
 
 /-- `entNS`, then the case split (`splitQ`) only after the rest fails. Speculative tests of a
     rule (a failure only weakens the result) use `entNS`. -/
@@ -1159,7 +1159,7 @@ def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
 /-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
     32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) false then S.setReg rd (some e)
   else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 

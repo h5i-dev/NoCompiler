@@ -94,7 +94,7 @@ theorem Fn.prodFor_sound {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds ι
   have hm := List.mem_of_find?_eq_some hf
   have hp := List.find?_some hf
   have hz := STy.prodHyps_holds hh hm
-  have eqv : ∀ a b : IExpr, a.same b = true ∨ S.entC (.eq a b) = true → a.eval ι = b.eval ι := by
+  have eqv : ∀ a b : IExpr, a.same b = true ∨ S.entC (.eq a b) false = true → a.eval ι = b.eval ι := by
     intro a b hab
     rcases hab with hab | hab
     · exact IExpr.eval_of_same hab ι
@@ -205,7 +205,7 @@ theorem Fn.symCorners_holds {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds
   split at hc
   · rename_i hent
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hent
-    obtain ⟨⟨⟨⟨⟨q1, q2⟩, g1⟩, g2⟩, g3⟩, g4⟩ := hent
+    obtain ⟨⟨⟨⟨⟨q1, q2⟩, g3⟩, g4⟩, g1⟩, g2⟩ := hent
     have c1 := STy.entC_sound g1 hh
     have c2 := STy.entC_sound g2 hh
     have c3 := STy.entC_sound g3 hh
