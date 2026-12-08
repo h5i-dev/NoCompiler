@@ -91,13 +91,17 @@ section
 variable {Img DomT : Type} (M : Mach Img DomT) (I : Isa Img DomT) (S : Spec)
 
 /-- The rule's side for a checked spec. -/
-def Spec.toSide (c : Img) (D : DomT) (w0 : Nat → Word) (N : Nat) : Side M.S Byte where
+def Spec.toSide (dec : Path → Tm → Option Bool) (c : Img) (D : DomT) (w0 : Nat → Word) (N : Nat) : Side M.S Byte where
   step := M.step c
   inD := M.inD D
   mem := M.mem
   Inv := S.Inv M I w0 N
   Seg := fun _ u u' => Core.Steps (M.step c) (M.inD D) u u' ∧
-    ∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x
+    (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
+    ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧
+      Rep M I.ra (startEnv (M := M) ρ u u) S.start u ∧
+      ∃ o ∈ S.ends I dec c D, o.2.Holds (startEnv (M := M) ρ u u) ∧
+        Rep M I.ra (startEnv (M := M) ρ u u) o.1 u'
   Exit := S.Exit M
   N := N
   k := S.cells.length
@@ -113,7 +117,7 @@ variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path �
 theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT lenT : Tm}
     {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec outT lenT lim = true)
     (w0 : Nat → Word) (N : Nat) {u0 : M.S} (h0 : S.Inv M I w0 N 0 u0) :
-    (S.toSide M I c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
+    (S.toSide M I dec c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
   have hck' := hck
   unfold Spec.check at hck'
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hck'
@@ -145,9 +149,10 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- seg_step
     intro k u n sf hinv hkN hrun
-    obtain ⟨u', m, hm, hrun', hst, hw, hnx, hex⟩ := spec_seg hI hdec hck w0 N k u n sf hinv hkN hrun
-    exact ⟨u', m, hm, hrun', hst, ⟨hst, hw⟩, hnx, hex⟩
-  · intro k u u' _ hseg; exact hseg.2
+    obtain ⟨u', m, hm, hrun', hst, hw, hend, hnx, hex⟩ :=
+      spec_seg hI hdec hck w0 N k u n sf hinv hkN hrun
+    exact ⟨u', m, hm, hrun', hst, ⟨hst, hw, hend⟩, hnx, hex⟩
+  · intro k u u' _ hseg; exact hseg.2.1
   · -- the cells of a visit are pairwise different
     intro k u hinv
     obtain ⟨ρ, _, dF, hcv, _⟩ := visit hinv
@@ -282,7 +287,7 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
     (h0 : M.mem u0 = M.mem v0)
     (hcell : ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
-      Core.Steps (M.step cL) (M.inD DL) u u' → Core.Steps (M.step cR) (M.inD DR) v v' →
+      (SL.toSide M I dec cL DL w0 NL).Seg i u u' → (SR.toSide M I dec cR DR w0 NR).Seg j v v' →
       x ∈ SL.addrs M u → x ∈ SR.addrs M v →
       (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.Z I w0 y →
         M.mem u y = M.mem v y) →
@@ -293,9 +298,9 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
   have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone]
   rw [hZ] at hR
-  exact reorder_sound (SL.toSide M I cL DL w0 NL) (SR.toSide M I cR DR w0 NR) hL hR hNL hNR
+  exact reorder_sound (SL.toSide M I dec cL DL w0 NL) (SR.toSide M I dec cR DR w0 NR) hL hR hNL hNR
     hiL hiR runL runR h0
-    (fun i j u u' v v' x hu hv su sv hxu hxv hag hx => hcell i j u u' v v' x hu hv su.1 sv.1 hxu hxv hag hx)
+    (fun i j u u' v v' x hu hv su sv hxu hxv hag hx => hcell i j u u' v v' x hu hv su sv hxu hxv hag hx)
 
 end
 

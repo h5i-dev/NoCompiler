@@ -102,6 +102,10 @@ def Spec.endOk (o : Rel.Side × Path) : Bool :=
       else false
     | none => false
 
+/-- The explored ends of one unit (empty if the exploration fails; `check` rejects that). -/
+def Spec.ends (c : Img) (D : DomT) : List (Rel.Side × Path) :=
+  (explore I (S.cfg I dec c D) S.fuel [] S.start (factsPath S.C.facts)).getD []
+
 /-- The side's check. -/
 def Spec.check (c : Img) (D : DomT) : Bool :=
   S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
@@ -149,6 +153,10 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
         (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
+        (∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧
+          Rep M I.ra (startEnv (M := M) ρ u u) S.start u ∧
+          ∃ o ∈ S.ends I dec c D, o.2.Holds (startEnv (M := M) ρ u u) ∧
+            Rep M I.ra (startEnv (M := M) ρ u u) o.1 u') ∧
         (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M u') := by
   intro k u n sf hinv hkN hrun
   unfold Spec.check at hck
@@ -182,7 +190,8 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   unfold Spec.endOk at hend
   simp only [Bool.and_eq_true] at hend
   obtain ⟨hwr, hcase⟩ := hend
-  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ?_⟩
+  have hends : S.ends I dec c D = outs := by simp [Spec.ends, hexp]
+  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ⟨ρ, hw, huf, hrep, o, hends ▸ ho, hpo, hr2⟩, ?_⟩
   · -- writes
     intro x hx hz
     have hsp : ρs.w I.sp = w0 I.sp := hw I.sp hI.sp_lt
