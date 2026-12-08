@@ -17,6 +17,7 @@ import NoCompiler.Rel.Replacement.Mixed.AArch64Scan
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 import NoCompiler.Rel.Replacement.Mixed.HotPatchDead
 import NoCompiler.Rel.Replacement.Mixed.NewSegment
+import NoCompiler.Rel.Replacement.Mixed.DeadRegion
 import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead
