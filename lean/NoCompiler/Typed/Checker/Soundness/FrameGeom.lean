@@ -18,13 +18,14 @@ structure FrameGeom (F : Frame) (K : Nat) : Prop where
   apart : ∀ j ∈ F.slots, ∀ r ∈ F.addr, j + 8 ≤ r.1 ∨ r.1 + r.2 ≤ j
   addrApart : ∀ i j (hi : i < F.addr.length) (hj : j < F.addr.length), i ≠ j →
     F.addr[i].1 + F.addr[i].2 ≤ F.addr[j].1 ∨ F.addr[j].1 + F.addr[j].2 ≤ F.addr[i].1
+  pre : F.pre = 0 ∨ (F.pre < F.size ∧ F.pre % 16 = 0)
 
 theorem Fn.frame_geom (h : f.frameDeclOk = true) {F : Frame} (hF : f.frame = some F) :
     FrameGeom F f.sig.stack := by
   unfold Fn.frameDeclOk at h
   rw [hF] at h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨h16, hle⟩, hnd⟩, hsl⟩, had⟩, hap⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨h16, hle⟩, hnd⟩, hsl⟩, had⟩, hap⟩, hpre⟩ := h
   -- the list of intervals: slots first, then the ranges
   let L := F.slots.map (fun j => (j, 8)) ++ F.addr
   have hL : ∀ i j (hi : i < L.length) (hj : j < L.length), i ≠ j →
@@ -37,7 +38,7 @@ theorem Fn.frame_geom (h : f.frameDeclOk = true) {F : Frame} (hF : f.frame = som
     · exact .inl h
     · exact .inr h
   refine ⟨h16, hle, hnd, fun j hj => by simpa using hsl j hj, fun r hr => by simpa using had r hr,
-    ?_, ?_⟩
+    ?_, ?_, by simpa [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] using hpre⟩
   · intro j hj r hr
     obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hj
     obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hr
@@ -89,6 +90,39 @@ theorem slot_bytes (s0 : State) {F : Frame} {K : Nat} (hg : FrameGeom F K) (hF0 
     rw [hfr] at hF'; cases hF'
     rw [diff_toNat _ _ (by rw [hx, hD]; omega), hx, hD] at h1 h2
     rcases hg.apart j hj r hr with h | h <;> omega
+
+/-- `inFrame` only at the full depth. -/
+theorem Fn.inFrame_full {Fr : Frame} (hfr : f.frame = some Fr) {d : Nat} {x : Word}
+    (h : f.inFrame s0 d x) : d = Fr.size ∧ f.inFrame s0 Fr.size x := by
+  obtain ⟨F', hF', hd, rest⟩ := h
+  rw [hfr] at hF'; cases hF'
+  subst hd
+  exact ⟨rfl, Fr, hfr, rfl, rest⟩
+
+/-- What `slotOk` says, with the slot's offset from the full frame's `sp`. -/
+theorem Frame.slotOk_spec {Fr : Frame} {K : Nat} (hg : FrameGeom Fr K) {d k : Nat}
+    (h : Fr.slotOk d k = true) :
+    Fr.size ≠ 0 ∧ (d = Fr.size ∨ (Fr.pre ≠ 0 ∧ d = Fr.pre)) ∧ d ≤ Fr.size ∧
+      k + (Fr.size - d) ∈ Fr.slots ∧ k + 8 ≤ d := by
+  unfold Frame.slotOk at h
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, beq_iff_eq,
+    List.contains_iff_mem] at h
+  obtain ⟨⟨h0, hd⟩, hm⟩ := h
+  have hs := hg.slot _ hm
+  have hp := hg.pre
+  have hdle : d ≤ Fr.size := by rcases hd with h | ⟨-, h⟩ <;> omega
+  exact ⟨h0, hd.imp_right id, hdle, hm, by omega⟩
+
+/-- A slot's address at depth `d`, as at the full depth. -/
+theorem slot_addr_full (sp : Word) {size d k : Nat} (hd : d ≤ size) (hs : size ≤ sp.toNat)
+    (hk : k ≤ d) :
+    sp - BitVec.ofNat 64 d + BitVec.ofNat 64 k =
+      sp - BitVec.ofNat 64 size + BitVec.ofNat 64 (k + (size - d)) := by
+  have := sp.isLt
+  apply BitVec.eq_of_toNat_eq
+  rw [below_sp_toNat sp d k (by omega) (by omega),
+    below_sp_toNat sp size (k + (size - d)) (by omega) (by omega)]
+  omega
 
 /-- `inFrame` by numbers. -/
 theorem inFrame_iff {Fr : Frame} (hfr : f.frame = some Fr) (hF0 : Fr.size ≠ 0) (s0 : State)

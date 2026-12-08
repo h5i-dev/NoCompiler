@@ -517,6 +517,11 @@ def entIn (S : STy) (d ψ : Constr) : Bool :=
 def pinFacts (S : STy) (θ : Subst) (d : Constr) : STy :=
   { S with facts := (d :: S.facts).map fun p => (p.subst θ).fold }
 
+/-- The facts `entCaseN` splits on, in its order. -/
+def splitCands (S : STy) (ψ : Constr) : List Constr :=
+  -- lazily: only the disjunctions that mention a variable of the (remaining) goal
+  if ψ.vars.isEmpty then S.facts else S.facts.filter fun h => h.vars.any ψ.vars.contains
+
 /-- By cases on a fact that is a disjunction whose every disjunct pins a variable to a
     constant (`x = c ∧ …`, an invariant's or a bit table's rows): in each case the constants
     go into the goal and the facts, which fold to (usually) one case; up to `n` nested splits.
@@ -525,7 +530,7 @@ def entCaseN : Nat → STy → Constr → Bool
   | 0, _, _ => false
   -- only the disjunctions relevant to the goal (it runs on every failed entailment)
   -- (a goal without variables, e.g. `ff` for an infeasible edge, has no relevant facts: all)
-  | n + 1, S, ψ => (if ψ.vars.isEmpty then S.facts else relevant S.facts ψ).any fun h => match h with
+  | n + 1, S, ψ => S.splitCands ψ |>.any fun h => match h with
     | .or _ _ => h.disjuncts.all fun d =>
       -- every variable the disjunct pins (a bit table's row pins several), in the goal and
       -- the facts; then one more split if needed (several tables)
@@ -537,10 +542,6 @@ def entCaseN : Nat → STy → Constr → Bool
       -- (a disjunct that pins nothing is just a hypothesis of its case)
       S'.entIn d' ψ' || entCaseN n S' ψ'
     | _ => false
-
-/-- The facts `entCaseN` splits on, in its order. -/
-def splitCands (S : STy) (ψ : Constr) : List Constr :=
-  if ψ.vars.isEmpty then S.facts else relevant S.facts ψ
 
 /-- `entCaseN 1` on one fact `h`: by cases on its disjuncts, each case by `entIn` (no further
     split). -/
@@ -621,9 +622,10 @@ def splitQ (S : STy) (ψ : Constr) : Bool :=
 /-- `Ψ ⊢ ψ` by the decision procedure, after folding the goal's constant atoms (a goal like
     an invariant `k = 0 ∨ (k = 1 ∧ …) ∨ …` at `k := 0` is `tt`; unfolded, its negation's
     normal form has thousands of branches). -/
-def entQ (S : STy) (ψ : Constr) : Bool :=
+def entQ (S : STy) (ψ : Constr) (sp : Bool := true) : Bool :=
   -- a conjunction one conjunct at a time: its negation would double every branch
-  (ψ.fold.conjuncts.all fun c => S.entQ' c) || S.splitQ ψ
+  -- (`sp := false`: no case split, for the retries after a failed `entC`, which already split)
+  (ψ.fold.conjuncts.all fun c => S.entQ' c) || (sp && S.splitQ ψ)
 
 /-- A linear form that is a constant (no variables) satisfying `ok`. -/
 def constLin (l : Lin) (ok : Int → Bool) : Bool := l.t.isEmpty && ok l.c
@@ -657,31 +659,31 @@ def coversS : Nat → Constr → Constr → Bool
 /-- `Ψ ⊢ ψ`: a fact of `Ψ` as it is or up to linear normal form (most facts of an edge's
     target type are), or by the decision procedure. -/
 -- also a conjunct of a fact up to normal form (an invariant's `1 ≤ m ∧ m ≤ n` gives `0 ≤ m`)
-def ent0 (S : STy) (ψ : Constr) : Bool :=
+def ent0 (S : STy) (ψ : Constr) (sp : Bool := true) : Bool :=
   S.facts.contains ψ || S.facts.any (fun p => p.conjuncts.any (coversS 8 · ψ)) ||
-    (ψ == .ff && S.facts.any (fun p => p.fold == .ff)) || S.entQ ψ
+    (ψ == .ff && S.facts.any (fun p => p.fold == .ff)) || S.entQ ψ sp
 
 /-- `Ψ ⊢ ψ`; a disjunctive goal also one disjunct at a time (a case table whose live row is
     entailed conjunct by conjunct, while the whole table's negation is too large to refute). -/
-def entFull (S : STy) (ψ : Constr) : Bool :=
-  S.ent0 ψ || (match ψ with
-    | .or _ _ => ψ.disjuncts.any S.ent0
+def entFull (S : STy) (ψ : Constr) (sp : Bool := true) : Bool :=
+  S.ent0 ψ sp || (match ψ with
+    | .or _ _ => ψ.disjuncts.any (S.ent0 · sp)
     -- and a conjunction conjunct by conjunct, each through the fast path first (a bound
     -- `0 ≤ x ∧ x ≤ 2^64 − 1` against the facts `0 ≤ x`, `x < 2^64`)
-    | .and _ _ => ψ.conjuncts.all S.ent0
+    | .and _ _ => ψ.conjuncts.all (S.ent0 · sp)
     | _ => false)
 
 /-- `Ψ ⊢ ψ` under the point's certificate mode: in `table` mode only for a goal proved when
     the certificates were recorded (`oks`). The checker asks many entailments that fail (its
     heuristics try them), and each one scans and normalizes every fact: cheap compiled, the
     bulk of a kernel check. -/
-def entC (S : STy) (ψ : Constr) : Bool :=
+def entC (S : STy) (ψ : Constr) (sp : Bool := true) : Bool :=
   match S.certs with
-  | .search => S.entFull ψ
+  | .search => S.entFull ψ sp
   | .log tag =>
-    if S.entFull ψ then dbgTrace s!"ENT {tag} {(repr ψ).pretty 1000000000}" fun _ => true
+    if S.entFull ψ sp then dbgTrace s!"ENT {tag} {(repr ψ).pretty 1000000000}" fun _ => true
     else false
-  | .table _ _ oks => oks.contains ψ && S.entFull ψ
+  | .table _ _ oks => oks.contains ψ && S.entFull ψ sp
 
 /-- A conjunct of a hypothesis of Ψ gives `h` up to linear normal form (`coversS`). -/
 def hasHyp (S : STy) (h : Constr) : Bool :=
@@ -716,34 +718,14 @@ def byProd (S : STy) (ψ : Constr) : Bool :=
     S.prodHyps.any fun h => S.prodStep z x y h || S.prodStep z y x h
   | _ => false
 
-/-- The `z` of a product fact for the monomial `v·w` (`x`, `y` the variables, either order). -/
-def prodOf (ps : List (IExpr × IExpr × IExpr)) (v w : Var) : Option IExpr :=
-  (ps.find? fun p => (p.2.1 == .var v && p.2.2 == .var w) ||
-    (p.2.1 == .var w && p.2.2 == .var v)).map (·.1)
+/-- The variable standing for the monomial `v·w` (either order), above every variable `< M`. -/
+def monoVar (M v w : Var) : Var := M + min v w * M + max v w
 
-/-- `a·v · Σ b·w`, each monomial `v·w` by its product fact. -/
-def mulRow (ps : List (IExpr × IExpr × IExpr)) (a : Int) (v : Var) :
-    List (Int × Var) → Option IExpr
-  | [] => some (.lit 0)
-  | (b, w) :: us =>
-    match prodOf ps v w, mulRow ps a v us with
-    | some z, some r => some ((z.smul (a * b)).add r)
-    | _, _ => none
-
-/-- `Σ a·v · Σ b·w`. -/
-def mulTerms (ps : List (IExpr × IExpr × IExpr)) (us : List (Int × Var)) :
-    List (Int × Var) → Option IExpr
-  | [] => some (.lit 0)
-  | (a, v) :: ts =>
-    match mulRow ps a v us, mulTerms ps us ts with
-    | some r, some s => some (r.add s)
-    | _, _ => none
-
-/-- The product `a·b` as a linear expression over the product facts' `z`s. -/
-def linMul (ps : List (IExpr × IExpr × IExpr)) (a b : IExpr) : Option IExpr :=
-  (mulTerms ps b.terms a.terms).map fun s =>
-    (((IExpr.lit (a.const * b.const)).add ((IExpr.mk 0 b.terms).smul a.const)).add
-      ((IExpr.mk 0 a.terms).smul b.const)).add s
+/-- The product `a·b`, each monomial `v·w` as its variable `monoVar M v w`. -/
+def mulM (M : Var) (a b : IExpr) : IExpr :=
+  ⟨a.const * b.const,
+    b.terms.map (fun t => (a.const * t.1, t.2)) ++ a.terms.map (fun t => (b.const * t.1, t.2)) ++
+      a.terms.flatMap fun s => b.terms.map fun t => (s.1 * t.1, monoVar M s.2 t.2)⟩
 
 /-- A linear expression in normal form (`toLin`, back as an `IExpr`). -/
 def normE (e : IExpr) : IExpr := ⟨e.toLin.c, e.toLin.t.map fun t => (t.2, t.1)⟩
@@ -755,20 +737,51 @@ def rltBase (S : STy) : List IExpr :=
     | .le a b => let d := normE (b.sub a); if d.vars.any fs.contains then some d else none
     | _ => none
 
-/-- `0 ≤ d₁·d₂` for two such differences whose product is linear over the product facts. -/
-def rltFacts (S : STy) : List Constr :=
+/-- The linearization (RLT): each product fact `z = x·y` as `z = x·y` over the monomial
+    variables, and `0 ≤ d₁·d₂` for every two `≤` differences. -/
+def rltFacts (S : STy) (M : Var) : List Constr :=
   let ds := S.rltBase
-  let ps := S.prodHyps
-  ds.flatMap fun d1 => ds.filterMap fun d2 => (linMul ps d1 d2).map fun e => .le (.lit 0) e
+  let es := S.prodHyps.map fun p => (p.1, mulM M p.2.1 p.2.2)
+  -- the monomials of the product facts: a product of `≤` facts is kept only over these (the
+  -- rest cannot meet a product fact, and each one slows the decision procedure)
+  let ks := es.flatMap fun e => e.2.terms.map (·.2)
+  (es.map fun e => .eq e.1 e.2) ++
+    ds.flatMap fun d1 => ((ds.map fun d2 => mulM M d1 d2).filter fun e =>
+      e.terms.all fun t => decide (t.2 < M) || ks.contains t.2).map fun e => .le (.lit 0) e
 
-/-- `Ψ ⊢ ψ` with the products of `≤` facts added (only when Ψ has product facts). -/
+/-- Above every variable of the hypotheses, the goal and the products (the monomials' base). -/
+def rltBound (S : STy) (ψ : Constr) : Var :=
+  ((ψ.maxVar :: S.hyps.map Constr.maxVar ++ S.rltBase.map IExpr.maxVar ++
+    S.prodHyps.map fun p => max p.2.1.maxVar p.2.2.maxVar).foldr max 0) + 1
+
+/-- `Ψ ⊢ ψ` with the linearized products added (only when Ψ has product facts). -/
 def entRlt (S : STy) (ψ : Constr) : Bool :=
-  !S.prodHyps.isEmpty && (S.addFacts S.rltFacts).entC ψ
+  !S.prodHyps.isEmpty && (S.addFacts (S.rltFacts (S.rltBound ψ))).entC ψ false
+
+/-- Corners at query time: product facts `z = a·b`, `Z = X·Y` sharing the factor `b` = `Y`
+    (either factor of each), with `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b` (linear): `0 ≤ z`, `z + b ≤ Z`.
+    For a product taken before its factor's bound was checked (row-major index, then check). -/
+def cornerFacts (S : STy) : List Constr :=
+  S.prodHyps.flatMap fun p => S.prodHyps.flatMap fun q =>
+    [(p.2.1, p.2.2), (p.2.2, p.2.1)].flatMap fun ab => [(q.2.1, q.2.2), (q.2.2, q.2.1)].flatMap fun xy =>
+      if ab.2.same xy.2 && S.entC (.le (.lit 0) ab.1) false &&
+          S.entC (.le (ab.1.add (.lit 1)) xy.1) false && S.entC (.le (.lit 0) ab.2) false then
+        [.le (.lit 0) p.1, .le (p.1.add ab.2) q.1]
+      else []
+
+def entCorner (S : STy) (ψ : Constr) : Bool :=
+  let cs := S.cornerFacts
+  !cs.isEmpty && (S.addFacts cs).entC ψ false
 
 /-- `Ψ ⊢ ψ`: by a lemma of the point, under the point's certificate mode (`entC`), by the
-    product rules (`byProd`), or with products of `≤` facts (`entRlt`). -/
-def ent (S : STy) (ψ : Constr) : Bool :=
-  S.byLemma ψ || S.entC ψ || S.byProd ψ || S.entRlt ψ
+    product rules (`byProd`), with products of `≤` facts (`entRlt`), or with corners of products
+    (`entCorner`). -/
+def entNS (S : STy) (ψ : Constr) : Bool :=
+  S.byLemma ψ || S.entC ψ false || S.byProd ψ || S.entRlt ψ || S.entCorner ψ
+
+/-- `entNS`, then the case split (`splitQ`) only after the rest fails. Speculative tests of a
+    rule (a failure only weakens the result) use `entNS`. -/
+def ent (S : STy) (ψ : Constr) : Bool := S.entNS ψ || S.entC ψ
 
 /-- `a ≡ b (mod 2^64)` under Ψ. -/
 def entEqMod (S : STy) (a b : IExpr) : Bool := a.same b || S.ent (Constr.eqMod a b)
@@ -820,10 +833,8 @@ def vars (S : STy) : List Var :=
     expression (in the source's variables, so `θ` applies to `rest` only: at a backward edge
     a loop variable is a variable of both). -/
 def solveFrom (S S' : STy) (θ : Subst) (y : Var) (known : List Var) : Option IExpr :=
-  let registers := S'.regs.findSome? fun (r, e') =>
-    match S.reg r with
-    | none => none
-    | some e =>
+  -- `e' = e` (target, source) for `y`
+  let solve (e e' : IExpr) : Option IExpr :=
       match e'.terms.find? (·.2 == y) with
       | none => none
       | some (a, _) =>
@@ -837,8 +848,17 @@ def solveFrom (S S' : STy) (θ : Subst) (y : Var) (known : List Var) : Option IE
               some ⟨l.c / a, l.t.map fun t => (t.2 / a, t.1)⟩
             else none
         else none
+  let registers := S'.regs.findSome? fun (r, e') =>
+    match S.reg r with
+    | none => none
+    | some e => solve e e'
+  -- frame slots at the same offset (the edge's ends have the same depth)
+  let slots := S'.slots.findSome? fun (k, e') =>
+    match S.slots.lookup k with
+    | none => none
+    | some e => solve e e'
 
-  registers.orElse fun _ => S'.caps.findSome? fun target =>
+  (registers.orElse fun _ => slots).orElse fun _ => S'.caps.findSome? fun target =>
     match target.cap.kind, S.caps.find? (·.id == target.id) with
     | .bytes expected, some source =>
       match source.cap.kind with
@@ -956,7 +976,15 @@ structure Frame where
   size : Nat
   slots : List Nat := []
   addr : List (Nat × Nat) := []
+  /-- A split prologue (clang's for frames past the 12-bit immediate): `addi sp, sp, -pre`,
+      then `addi sp, sp, -(size - pre)`; the epilogue in reverse. `0`: one step. -/
+  pre : Nat := 0
   deriving DecidableEq, Repr
+
+/-- `k` (from the current `sp`, at depth `d`) is a save slot: at the full depth, or at the
+    split prologue's first depth, where the slots sit `size - pre` higher. -/
+def Frame.slotOk (F : Frame) (d k : Nat) : Bool :=
+  F.size != 0 && (d == F.size || (F.pre != 0 && d == F.pre)) && F.slots.contains (k + (F.size - d))
 
 /-- What the checker needs about one function. -/
 structure Fn where
@@ -1126,7 +1154,7 @@ def anyWord (S : STy) (rd : Reg) (x : Var) : STy :=
 /-- `rd` is the sign-extended low 32 bits of `e`: `e` itself when Ψ puts it in the signed
     32-bit range, else `x ≡ e (mod 2^32)`, `−2^31 ≤ x < 2^31`. -/
 def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
-  if S.ent (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
+  if S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) then S.setReg rd (some e)
   else (S.setReg rd (some (.var x))).addFacts
     [.dvd (2 ^ 32) (e.sub (.var x)), .le (.lit (-2 ^ 31)) (.var x), .lt (.var x) (.lit (2 ^ 31))]
 

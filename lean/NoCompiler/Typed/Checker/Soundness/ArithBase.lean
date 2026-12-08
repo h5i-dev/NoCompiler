@@ -169,10 +169,10 @@ theorem IExpr.maxVar_smul' (k : Int) (a : IExpr) : (a.smul k).maxVar = a.maxVar 
 /-- When Ψ puts `e` in the signed 32-bit range, a word with signed value `≡ e (mod 2^32)` in
     that range has exactly the value `e`. -/
 theorem word32_inRange {S : STy} {ι : Val} (hh : ∀ p ∈ S.hyps, p.holds ι) {e : IExpr}
-    (hr : S.ent (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) = true)
+    (hr : S.entNS (.and (.le (.lit (-2 ^ 31)) e) (.lt e (.lit (2 ^ 31)))) = true)
     (v : Word) (hv : (v.toInt - e.eval ι) % 2 ^ 32 = 0)
     (hlo : -2 ^ 31 ≤ v.toInt) (hhi : v.toInt < 2 ^ 31) : HasInt ι v e := by
-  have hr := STy.ent_sound hr hh
+  have hr := STy.entNS_sound hr hh
   simp only [Constr.holds, Constr.eval, Constr.lt, IExpr.eval_add, IExpr.eval_lit, Bool.and_eq_true,
     decide_eq_true_eq] at hr
   unfold HasInt

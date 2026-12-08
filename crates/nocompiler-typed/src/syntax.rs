@@ -293,6 +293,8 @@ pub struct SFrame {
     pub size: i128,
     pub slots: Vec<i128>,
     pub addr: Vec<(i128, i128)>,
+    /// `split P`: the prologue is `addi sp, sp, -P` then `addi sp, sp, -(size - P)`.
+    pub pre: i128,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -882,6 +884,8 @@ impl<'a> P<'a> {
                 loop {
                     if self.eat_kw("slots") {
                         fr.slots = self.list(|p| p.num())?;
+                    } else if self.eat_kw("split") {
+                        fr.pre = self.num()?;
                     } else if self.eat_kw("addr") {
                         fr.addr = self.list(|p| {
                             p.expect_p("[")?;
@@ -1116,7 +1120,8 @@ mod tests {
             Some(SFrame {
                 size: 80,
                 slots: vec![72],
-                addr: vec![(0, 64)]
+                addr: vec![(0, 64)],
+                pre: 0
             })
         );
     }

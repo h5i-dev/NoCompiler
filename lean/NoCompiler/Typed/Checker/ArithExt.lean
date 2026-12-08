@@ -139,7 +139,9 @@ def arith2Div (S : STy) (i : Instr) : Option STy :=
       else if S.ent (isMask e2) then
         some ((S.setReg rd (some (.var x))).addFacts
           [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64)), selFact x e2 e1])
-      else none
+      else
+        some ((S.setReg rd (some (.var x))).addFacts
+          [.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64)), andZeroFact x e1 e2])
     | _, _ => none
   -- or: exact for {0, 1} operands; otherwise a fresh word whose low bits are zero exactly
   -- when both operands' are, for the widths of the function's masks
@@ -155,7 +157,7 @@ def arith2Div (S : STy) (i : Instr) : Option STy :=
       else
         some ((S.setReg rd (some (.var x))).addFacts
           ([.le (.lit 0) (.var x), .lt (.var x) (.lit (2 ^ 64))] ++
-            ((f.xorBits.filter (· ≤ 64)).map fun k => orBitFact k x e1 e2)))
+            (((64 :: f.xorBits).filter (· ≤ 64)).map fun k => orBitFact k x e1 e2)))
     | _, _ => none
   | _ => none
 
@@ -249,38 +251,52 @@ def exprBound (S : STy) (lower : Bool) (e : IExpr) : Option Int :=
   e.terms.foldl (fun acc t => acc.bind fun a =>
     (varBound S (if 0 ≤ t.1 then lower else !lower) t.2).map fun b => a + t.1 * b) (some e.const)
 
-/-- `mul` of two operands with entailed ranges `[l1, u1]`, `[l2, u2]` (read off the facts, then
-    checked): a fresh `x`, the integer product (congruent to the word mod 2^64), between the
-    corner products, and `x ≥ 0` for a square. -/
-def mulBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
-  match exprBound S true e1, exprBound S false e1, exprBound S true e2, exprBound S false e2 with
-  | some l1, some u1, some l2, some u2 =>
-    if S.ent (.le (.lit l1) e1) && S.ent (.le e1 (.lit u1)) && S.ent (.le (.lit l2) e2) &&
-        S.ent (.le e2 (.lit u2)) then
-      some ((S.setReg rd (some (.var x))).addFacts
-        ([.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
-          .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
-          (if e1 = e2 then [.le (.lit 0) (.var x)] else []) ++ [.mul (.var x) e1 e2]))
-    else none
-  | _, _, _, _ => none
+/-- Symbolic corners of a product `x = a·b`: for a product fact `z = X·Y` with `0 ≤ a`,
+    `a + 1 ≤ X`, `0 ≤ b ≤ Y`, `0 ≤ x` and the row-major bound `x + Y ≤ z` (either operand order). Kept in
+    the type, so a later product of `x + c` gets its own corner (multi-level row-major). -/
+def symCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
+  S.prodHyps.flatMap fun p => [(e1, e2), (e2, e1)].flatMap fun ab =>
+    if decide (p.1.maxVar ≤ S.maxVar) && decide (p.2.2.maxVar ≤ S.maxVar) &&
+        S.entC (.le (.lit 0) ab.1) && S.entC (.le (ab.1.add (.lit 1)) p.2.1) &&
+        S.entC (.le (.lit 0) ab.2) && S.entC (.le ab.2 p.2.2) then
+      [.le (.lit 0) (.var x), .le ((IExpr.var x).add p.2.2) p.1]
+    else []
 
 /-- A product fact's `z` for the operands `e1·e2` (either order; equal by normal form or Ψ). -/
 def prodFor (S : STy) (e1 e2 : IExpr) : Option IExpr :=
   let eq (a b : IExpr) := a.same b || S.entC (.eq a b)
   (S.prodHyps.find? fun p => (eq e1 p.2.1 && eq e2 p.2.2) || (eq e1 p.2.2 && eq e2 p.2.1)).map (·.1)
 
+/-- `divw` of `e1 ∈ [0, 2^31)` by `e2 ∈ [1, 2^31)` in the cases TFLite's group arithmetic
+    takes: `e1 < e2` gives 0, `e1 = e2` gives 1, `e2 = 1` gives `e1`. -/
+def divwSmall (S : STy) (rd : Reg) (e1 e2 : IExpr) : Option STy :=
+  if S.entNS (.and (.le (.lit 0) e1) (.lt e1 (.lit (2 ^ 31)))) &&
+      S.entNS (.and (.le (.lit 1) e2) (.lt e2 (.lit (2 ^ 31)))) then
+    if S.entC (.lt e1 e2) false then some (S.setReg rd (some (.lit 0)))
+    else if S.entC (.eq e1 e2) false then some (S.setReg rd (some (.lit 1)))
+    else if S.entC (.eq e2 (.lit 1)) false then some (S.setReg rd (some e1))
+    else none
+  else none
+
 /-- The corner bounds of a product `x = e1·e2` of bounded operands (as `mulBound`), and
     `x ≥ 0` for a square; none without bounds. -/
 def mulCorners (S : STy) (x : Var) (e1 e2 : IExpr) : List Constr :=
   match exprBound S true e1, exprBound S false e1, exprBound S true e2, exprBound S false e2 with
   | some l1, some u1, some l2, some u2 =>
-    if S.ent (.le (.lit l1) e1) && S.ent (.le e1 (.lit u1)) && S.ent (.le (.lit l2) e2) &&
-        S.ent (.le e2 (.lit u2)) then
+    if S.entC (.le (.lit l1) e1) && S.entC (.le e1 (.lit u1)) && S.entC (.le (.lit l2) e2) &&
+        S.entC (.le e2 (.lit u2)) then
       [.le (.lit (min (min (l1 * l2) (l1 * u2)) (min (u1 * l2) (u1 * u2)))) (.var x),
         .le (.var x) (.lit (max (max (l1 * l2) (l1 * u2)) (max (u1 * l2) (u1 * u2))))] ++
         (if e1 = e2 then [.le (.lit 0) (.var x)] else [])
     else []
   | _, _, _, _ => []
+
+/-- `mul`: a fresh `x`, the integer product (congruent to the word mod 2^64) as a product
+    fact, with its corners (numeric when the operands' ranges are entailed, symbolic from the
+    product facts). -/
+def mulBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
+  some ((S.setReg rd (some (.var x))).addFacts
+    (mulCorners S x e1 e2 ++ [.mul (.var x) e1 e2] ++ symCorners S x e1 e2))
 
 /-- `mulw`: the product `p = x = e1·e2` (with its corner bounds when the operands are bounded)
     and the result `w = x + 1`, its sign-extended low word: `2^32 ∣ p − w`, `−2^31 ≤ w < 2^31`. -/
@@ -288,9 +304,9 @@ def mulwBound (S : STy) (rd : Reg) (x : Var) (e1 e2 : IExpr) : Option STy :=
   let S1 := (S.setReg rd (some (.var (x + 1)))).addFacts
     (mulCorners S x e1 e2 ++
       [.dvd (2 ^ 32) ((IExpr.var x).sub (.var (x + 1))), .le (.lit (-2 ^ 31)) (.var (x + 1)),
-        .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2])
+        .lt (.var (x + 1)) (.lit (2 ^ 31)), .mul (.var x) e1 e2] ++ symCorners S x e1 e2)
   -- the product in the signed 32-bit range: the result is the product
-  some (if S1.ent (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
+  some (if S1.entNS (.and (.le (.lit (-2 ^ 31)) (.var x)) (.lt (.var x) (.lit (2 ^ 31)))) then
     S1.addFacts [.eq (.var (x + 1)) (.var x)] else S1)
 
 /-- `or` with a constant `cu = 2^64 − 2^k` (all bits from `k` up): the low `k` bits, minus
@@ -320,6 +336,10 @@ def arith2Mul (S : STy) (i : Instr) : Option STy :=
       match prodFor S e1 e2 with
       | some z => some (Fn.word32 S rd x z)
       | none => mulwBound S rd x e1 e2
+    | _, _ => none
+  | .rwop .divw rd a b =>
+    match S.reg a, S.reg b with
+    | some e1, some e2 => divwSmall S rd e1 e2
     | _, _ => none
   | .rop .or rd a b =>
     match S.reg a, S.reg b with

@@ -416,6 +416,9 @@ struct FnCheck<'a> {
     /// The order points are checked in, the back edges, and each loop head's body.
     order: Vec<usize>,
     back: BTreeSet<(usize, usize)>,
+    /// Back edges to a label without a loop `inv`: no run takes them (the state at the edge must
+    /// be contradictory; Lean `edge`'s `S.ent .ff` case), so they are left out of the layout.
+    dead: BTreeSet<(usize, usize)>,
     loop_bodies: Vec<(usize, BTreeSet<usize>)>,
     line: usize,
 }
@@ -495,6 +498,7 @@ impl<'a> FnCheck<'a> {
             or_add_bits: Default::default(),
             order: vec![],
             back: BTreeSet::new(),
+            dead: BTreeSet::new(),
             loop_bodies: vec![],
             line: f.line,
         }
@@ -646,8 +650,51 @@ impl<'a> FnCheck<'a> {
         if self.prove_with(st, goal, why, Vec::new()) {
             return true;
         }
-        let rlt = self.rlt_facts(st);
-        !rlt.is_empty() && self.prove_with(st, goal, why, rlt)
+        let rlt = self.rlt_facts(st, goal);
+        if !rlt.is_empty() && self.prove_with(st, goal, why, rlt) {
+            return true;
+        }
+        let cs = self.corner_facts(st);
+        !cs.is_empty() && self.prove_with(st, goal, why, cs)
+    }
+
+    /// Corners at query time (Lean `cornerFacts`): product facts `z = a·b`, `Z = X·Y` sharing
+    /// the factor `b` = `Y` (either factor of each), with `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b`
+    /// (linear): `0 ≤ z`, `z + b ≤ Z`.
+    fn corner_facts(&mut self, st: &State) -> Vec<Formula> {
+        let ps = Self::prod_facts(st);
+        let mut out = vec![];
+        for (z, x, y) in &ps {
+            for (zz, xx, yy) in &ps {
+                for (a, b) in [(x, y), (y, x)] {
+                    for (cx, cy) in [(xx, yy), (yy, xx)] {
+                        if b != cy {
+                            continue;
+                        }
+                        let (Some(g1), Some(a1), Some(g3)) = (
+                            Formula::le(&Lin::konst(0), a),
+                            a.add(&Lin::konst(1)),
+                            Formula::le(&Lin::konst(0), b),
+                        ) else {
+                            continue;
+                        };
+                        let Some(g2) = Formula::le(&a1, cx) else {
+                            continue;
+                        };
+                        if self.prove_with(st, &g1, "product corner", Vec::new())
+                            && self.prove_with(st, &g2, "product corner", Vec::new())
+                            && self.prove_with(st, &g3, "product corner", Vec::new())
+                            && let Some(zb) = z.add(b)
+                            && let Some(f) = Formula::le(&zb, zz)
+                        {
+                            out.push(Formula::Ge(z.clone()));
+                            out.push(f);
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The product facts `(z, x, y)` (`z = x·y`) among Ψ.
@@ -686,13 +733,34 @@ impl<'a> FnCheck<'a> {
         false
     }
 
+    /// `divw` of `a ∈ [0, 2^31)` by `b ∈ [1, 2^31)` (Lean `divwSmall`): `a < b` gives 0,
+    /// `a = b` gives 1, `b = 1` gives `a`.
+    fn divw_small(&mut self, st: &State, a: &Lin, b: &Lin) -> Option<Lin> {
+        let ra = Formula::bounds(a, 0, 1 << 31)?;
+        let rb = Formula::bounds(b, 1, 1 << 31)?;
+        if !self.prove(st, &Formula::and(ra.into()), "divw dividend")
+            || !self.prove(st, &Formula::and(rb.into()), "divw divisor")
+        {
+            return None;
+        }
+        if self.prove_plain(st, &Formula::lt(a, b)?, "divw quotient 0") {
+            Some(Lin::konst(0))
+        } else if self.prove_plain(st, &Formula::eq(a, b)?, "divw quotient 1") {
+            Some(Lin::konst(1))
+        } else if self.prove_plain(st, &Formula::eq(b, &Lin::konst(1))?, "divw by 1") {
+            Some(a.clone())
+        } else {
+            None
+        }
+    }
+
     /// A product fact's `z` for the operands `a·b` (either order), Lean `prodFor`.
     fn prod_for(&mut self, st: &State, a: &Lin, b: &Lin) -> Option<Lin> {
         for (z, x, y) in Self::prod_facts(st) {
-            if (self.prove_eq(st, a, &x, "product operand")
-                && self.prove_eq(st, b, &y, "product operand"))
-                || (self.prove_eq(st, a, &y, "product operand")
-                    && self.prove_eq(st, b, &x, "product operand"))
+            if (self.prove_eq_plain(st, a, &x, "product operand")
+                && self.prove_eq_plain(st, b, &y, "product operand"))
+                || (self.prove_eq_plain(st, a, &y, "product operand")
+                    && self.prove_eq_plain(st, b, &x, "product operand"))
             {
                 return Some(z);
             }
@@ -700,9 +768,10 @@ impl<'a> FnCheck<'a> {
         None
     }
 
-    /// `0 ≤ d₁·d₂` for `≤` facts `d ≥ 0` that mention a product factor, when the product is
-    /// linear over the product facts (Lean `rltFacts`).
-    fn rlt_facts(&self, st: &State) -> Vec<Formula> {
+    /// The linearization (Lean `rltFacts`): each monomial `v·w` a variable above every variable
+    /// in play, each product fact `z = x·y` over them, and `0 ≤ d₁·d₂` for every two `≤` facts
+    /// `d ≥ 0` that mention a product factor.
+    fn rlt_facts(&self, st: &State, goal: &Formula) -> Vec<Formula> {
         let ps = Self::prod_facts(st);
         if ps.is_empty() {
             return Vec::new();
@@ -711,19 +780,36 @@ impl<'a> FnCheck<'a> {
             .iter()
             .flat_map(|(_, x, y)| x.vars().chain(y.vars()).collect::<Vec<_>>())
             .collect();
-        let ds: Vec<Lin> = self
-            .hyps(st)
-            .into_iter()
+        let hyps = self.hyps(st);
+        let ds: Vec<Lin> = hyps
+            .iter()
+            .cloned()
             .flat_map(Formula::conjuncts)
             .filter_map(|f| match f {
                 Formula::Ge(d) if d.vars().any(|v| factors.contains(&v)) => Some(d),
                 _ => None,
             })
             .collect();
+        let mut vs = BTreeSet::new();
+        goal.vars(&mut vs);
+        hyps.iter().for_each(|h| h.vars(&mut vs));
+        let m = vs.iter().map(|v| v.0 as u64).max().unwrap_or(0) + 1;
         let mut out = Vec::new();
+        // the product facts' monomials: a product of `≤` facts is kept only over these
+        let mut known = BTreeSet::new();
+        for (z, x, y) in &ps {
+            if let Some(e) = lin_mul(m, x, y) {
+                known.extend(e.vars().filter(|v| v.0 as u64 >= m));
+                if let Some(d) = z.sub(&e) {
+                    out.push(Formula::Eq(d));
+                }
+            }
+        }
         for d1 in &ds {
             for d2 in &ds {
-                if let Some(e) = lin_mul(&ps, d1, d2) {
+                if let Some(e) = lin_mul(m, d1, d2)
+                    && e.vars().all(|v| (v.0 as u64) < m || known.contains(&v))
+                {
                     out.push(Formula::Ge(e));
                 }
             }
@@ -764,6 +850,16 @@ impl<'a> FnCheck<'a> {
     /// `a ≡ b (mod 2^64)`.
     fn prove_eq64(&mut self, st: &State, a: &Lin, b: &Lin, why: &str) -> bool {
         crate::transfer::equal_modulo(a, b, TWO64, |g| self.prove(st, g, why))
+    }
+
+    /// The linear procedure only (Lean `entC`): for speculative side conditions, which
+    /// mostly fail and are not worth the product retries.
+    fn prove_plain(&mut self, st: &State, goal: &Formula, why: &str) -> bool {
+        self.prove_with(st, goal, why, Vec::new())
+    }
+
+    fn prove_eq_plain(&mut self, st: &State, a: &Lin, b: &Lin, why: &str) -> bool {
+        a == b || Formula::eq(a, b).is_some_and(|g| self.prove_plain(st, &g, why))
     }
 
     fn prove_eq(&mut self, st: &State, a: &Lin, b: &Lin, why: &str) -> bool {
@@ -990,7 +1086,7 @@ impl<'a> FnCheck<'a> {
             .map(|(i, p)| {
                 crate::cfg::static_successors(&p.instr, i)
                     .into_iter()
-                    .filter(|&t| t < n)
+                    .filter(|&t| t < n && !self.dead.contains(&(i, t)))
                     .collect()
             })
             .collect()
@@ -1037,6 +1133,16 @@ impl<'a> FnCheck<'a> {
     /// topological order of the acyclic graph.
     fn structure_natural(&mut self) -> F<()> {
         let n = self.f.instrs.len();
+        // back edges to a label without a loop `inv`: dead edges (checked contradictory)
+        let mut dead = BTreeSet::new();
+        let invs = &self.f.invs;
+        let _ = crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
+            if !invs.get(&to).is_some_and(|(inv, _)| inv.is_loop) {
+                dead.insert((from, to));
+            }
+            Ok::<(), ()>(())
+        });
+        self.dead = dead;
         let Some(layout) =
             crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
                 self.require_loop(
@@ -1221,12 +1327,21 @@ impl<'a> FnCheck<'a> {
                     if matches!(&ck.f.instrs[ix].instr, Instr::Jalr { .. }) {
                         return Ok(Step::Return(st));
                     }
-                    Ok(Step::Edges(
-                        ck.step(ix, st)?
-                            .into_iter()
-                            .map(|(to, st)| (to, (ix, st)))
-                            .collect(),
-                    ))
+                    let mut edges = vec![];
+                    for (to, st) in ck.step(ix, st)? {
+                        if ck.dead.contains(&(ix, to)) {
+                            ck.line = ck.f.instrs[ix].line;
+                            if !ck.prove(&st, &Formula::False, "dead back edge") {
+                                return ck.err(
+                                    Rule::Cfg,
+                                    "back edge (to a dominating label) without an 'inv' annotation",
+                                );
+                            }
+                            continue;
+                        }
+                        edges.push((to, (ix, st)));
+                    }
+                    Ok(Step::Edges(edges))
                 },
                 check_return: &mut |ck, ix, state| ck.ret(&state, None, ix),
                 falls_off: &mut |ck, ix| {
@@ -1464,6 +1579,38 @@ impl<'a> FnCheck<'a> {
             edges[1..].iter().map(|(_, state)| &state.slots.wide),
             |key| !self.drops.slots.contains(&(ix, key)),
         );
+        // `[sp + c]: τ`: an 8-byte frame slot at the point's depth, typed like a register
+        for (c, w, rt) in &inv.slots {
+            let ok = *w == 8
+                && self
+                    .me
+                    .frame
+                    .as_ref()
+                    .is_some_and(|fr| st.extra.depth != 0 && fr.slot_ok(st.extra.depth, *c));
+            if !ok {
+                return self.err(
+                    Rule::Syntax,
+                    format!("[sp + {c}] is not an 8-byte frame slot at this point"),
+                );
+            }
+            let e = match &rt.expr {
+                Some(e) => sig::lin(e, &scope).map_err(|m| CheckError {
+                    callee: None,
+                    rule: Rule::Syntax,
+                    line,
+                    msg: m,
+                })?,
+                None => {
+                    let v = self.fresh("slot");
+                    bound.push(v);
+                    Lin::var(v)
+                }
+            };
+            if let Some(k) = rt.range {
+                where_facts.push(sig::range_fact(k, &e));
+            }
+            st.slots.wide.insert(*c, e);
+        }
         st.caps
             .retain(|c| edges.iter().all(|e| e.1.caps.iter().any(|d| d.id == c.id)));
         for c in st.caps.iter_mut() {
@@ -1575,7 +1722,7 @@ impl<'a> FnCheck<'a> {
                 th.entry(v).or_insert_with(|| e.regs[r.0 as usize].clone());
             }
         }
-        let eqs: Vec<(Lin, Lin)> = Reg::all()
+        let mut eqs: Vec<(Lin, Lin)> = Reg::all()
             .skip(1)
             .map(|r| {
                 (
@@ -1584,6 +1731,12 @@ impl<'a> FnCheck<'a> {
                 )
             })
             .collect();
+        // frame slots at the same offset (Lean `solveFrom`: after the registers)
+        for (k, want) in &h.state.slots.wide {
+            if let Some(have) = e.slots.wide.get(k) {
+                eqs.push((want.clone(), have.clone()));
+            }
+        }
         let hints = if src == usize::MAX {
             vec![]
         } else {
@@ -1644,6 +1797,10 @@ impl<'a> FnCheck<'a> {
                         sc.insert(n.clone(), *v);
                     }
                 }
+            }
+            // the target's own variables: at a back edge, their values on this iteration
+            for (n, v) in hint_scope {
+                sc.entry(n.clone()).or_insert(*v);
             }
             for (n, e) in hints {
                 let Some(v) = hint_scope.get(n) else { continue };
@@ -1977,12 +2134,47 @@ impl<'a> FnCheck<'a> {
     fn int_bound(&mut self, st: &State, e: &Lin, upper: bool) -> Option<i128> {
         let (bound, goal) =
             presburger::affine_bound(st.facts.iter().map(|(_, fact)| fact), e, upper)?;
-        self.prove(st, &goal, "operand bound").then_some(bound)
+        self.prove_plain(st, &goal, "operand bound")
+            .then_some(bound)
     }
 
-    /// `mul` of two non-constant operands of known ranges: a fresh `x` (the integer product,
-    /// congruent to the word mod 2^64) between the corner products, and `x ≥ 0` for a square.
-    /// Otherwise an unknown word.
+    /// Symbolic corners of `x = a·b` (Lean `symCorners`): for a product fact `z = X·Y` with
+    /// `0 ≤ a`, `a + 1 ≤ X`, `0 ≤ b ≤ Y` (either operand order), `0 ≤ x` and `x + Y ≤ z`.
+    fn sym_corners(&mut self, st: &State, a: &Lin, b: &Lin) -> Vec<(Lin, Lin)> {
+        let mut out = vec![];
+        for (z, xx, yy) in Self::prod_facts(st) {
+            for (u, v) in [(a, b), (b, a)] {
+                let (Some(u1), Some(g)) = (u.add(&Lin::konst(1)), Formula::le(&Lin::konst(0), u))
+                else {
+                    continue;
+                };
+                if self.prove_plain(st, &g, "product corner")
+                    && Formula::le(&u1, &xx)
+                        .is_some_and(|f| self.prove_plain(st, &f, "product corner"))
+                    && Formula::le(&Lin::konst(0), v)
+                        .is_some_and(|f| self.prove_plain(st, &f, "product corner"))
+                    && Formula::le(v, &yy)
+                        .is_some_and(|f| self.prove_plain(st, &f, "product corner"))
+                {
+                    out.push((yy.clone(), z.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    fn add_sym_corners(&mut self, st: &mut State, x: &Lin, cs: Vec<(Lin, Lin)>) -> F<()> {
+        for (y, z) in cs {
+            let xy = x.add(&y).ok_or_else(|| ovf(self.line))?;
+            self.add_fact(st, Formula::Ge(x.clone()));
+            self.add_fact(st, Formula::le(&xy, &z).ok_or_else(|| ovf(self.line))?);
+        }
+        Ok(())
+    }
+
+    /// `mul` of two non-constant operands (Lean `mulBound`): a fresh `x`, the integer product
+    /// (congruent to the word mod 2^64) as a product fact; between the corner products and
+    /// `x ≥ 0` for a square when the ranges are known; symbolic corners.
     fn mul_bounded(&mut self, st: &mut State, a: &Lin, b: &Lin) -> F<Lin> {
         let bounds = (
             self.int_bound(st, a, false),
@@ -1990,19 +2182,20 @@ impl<'a> FnCheck<'a> {
             self.int_bound(st, b, false),
             self.int_bound(st, b, true),
         );
+        let sym = self.sym_corners(st, a, b);
+        let x = Lin::var(self.fresh("p"));
         if let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds {
             let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
             let (lo, hi) = (*cs.iter().min().unwrap(), *cs.iter().max().unwrap());
-            let x = Lin::var(self.fresh("p"));
             self.add_fact(st, Formula::le(&Lin::konst(lo), &x).unwrap());
             self.add_fact(st, Formula::le(&x, &Lin::konst(hi)).unwrap());
             if a == b {
                 self.add_fact(st, Formula::Ge(x.clone()));
             }
-            self.add_fact(st, Formula::Mul(x.clone(), a.clone(), b.clone()));
-            return Ok(x);
         }
-        Ok(self.unknown_word(st, "x"))
+        self.add_fact(st, Formula::Mul(x.clone(), a.clone(), b.clone()));
+        self.add_sym_corners(st, &x, sym)?;
+        Ok(x)
     }
 
     /// `mulw` (the Lean `mulwBound`): the product `p = a·b` (within the corner bounds when the
@@ -2015,6 +2208,7 @@ impl<'a> FnCheck<'a> {
             self.int_bound(st, b, false),
             self.int_bound(st, b, true),
         );
+        let cs = self.sym_corners(st, a, b);
         let p = Lin::var(self.fresh("p"));
         if let (Some(l1), Some(u1), Some(l2), Some(u2)) = bounds {
             let cs = [l1 * l2, l1 * u2, u1 * l2, u1 * u2];
@@ -2033,6 +2227,7 @@ impl<'a> FnCheck<'a> {
         self.add_fact(st, Formula::le(&Lin::konst(-(1 << 31)), &w).unwrap());
         self.add_fact(st, Formula::lt(&w, &Lin::konst(1 << 31)).unwrap());
         self.add_fact(st, Formula::Mul(p.clone(), a.clone(), b.clone()));
+        self.add_sym_corners(st, &p, cs)?;
         // the product in the signed 32-bit range: the result is the product
         if let Some([lo, hi]) = Formula::bounds(&p, -(1 << 31), 1 << 31)
             && self.prove(st, &Formula::and(vec![lo, hi]), "mulw product in i32")
@@ -2378,6 +2573,10 @@ impl<'a> FnCheck<'a> {
                         let z = self.zext32(&mut st, &a)?;
                         self.divq(&mut st, &z, 1i128 << c)?
                     }
+                    RWOp::Divw => match self.divw_small(&st, &a, &b) {
+                        Some(v) => v,
+                        None => self.unknown_word(&mut st, "x"),
+                    },
                     RWOp::Mulw => {
                         match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
                             Some(value) => self.word32(&mut st, &value)?,
@@ -2465,7 +2664,7 @@ impl<'a> FnCheck<'a> {
                         let f = facts.pop().expect("RV64 branch supplies one guard");
                         // An edge whose condition the facts refute is never taken. Ask
                         // Ψ ⊢ ¬f, so unrelated facts are left out.
-                        if self.prove(st, &Formula::negate(f.clone()), "edge reachable?") {
+                        if self.prove_plain(st, &Formula::negate(f.clone()), "edge reachable?") {
                             return None;
                         }
                         let mut point = st.clone();
@@ -2685,6 +2884,24 @@ impl<'a> FnCheck<'a> {
             // written into the record by the export
             self.or_defs.insert(v, (a.clone(), b.clone()));
             self.xor_bits.extend(self.mask_ks.iter().copied());
+            // k = 64 always (Lean's or rule): x = 0 ⇔ a ≡ 0 ∧ b ≡ 0
+            let both = Formula::and(vec![
+                Formula::Dvd(TWO64, a.clone()),
+                Formula::Dvd(TWO64, b.clone()),
+            ]);
+            let f = crate::transfer::iff(Formula::Dvd(TWO64, x.clone()), both);
+            self.add_fact(st, f);
+        }
+        if op == BitOp::And {
+            // Lean `andZeroFact`: x ≡ 0, or neither operand is ≡ 0
+            let f = Formula::or(vec![
+                Formula::Dvd(TWO64, x.clone()),
+                Formula::and(vec![
+                    Formula::Not(Box::new(Formula::Dvd(TWO64, a.clone()))),
+                    Formula::Not(Box::new(Formula::Dvd(TWO64, b.clone()))),
+                ]),
+            ]);
+            self.add_fact(st, f);
         }
         Ok(x)
     }
@@ -2749,10 +2966,50 @@ impl<'a> FnCheck<'a> {
         // the frame is placed from the entry `sp` as the types name it (the Lean `framePush`
         // takes the current binding of `sp`)
         let s0 = self.sp_entry.clone();
-        if imm as i128 == -fr.size && st.extra.depth == 0 {
+        let (imm, d) = (imm as i128, st.extra.depth);
+        let split = fr.pre != 0;
+        // the split frame's first prologue step and last epilogue step (the Lean `frameMid`)
+        if split && d == 0 && imm == -fr.pre {
+            st.extra.depth = fr.pre;
+            st.regs[SP.0 as usize] = s0.add_const(-fr.pre).unwrap();
+            st.slots.wide.clear();
+            return Ok(());
+        }
+        if split && d == fr.pre && imm == fr.pre {
+            st.extra.depth = 0;
+            st.regs[SP.0 as usize] = s0;
+            st.slots.wide.clear();
+            return Ok(());
+        }
+        // from depth `from` (0, or the split's `pre`) to the full frame: the slots written at
+        // `from` move `size - from` up (the Lean `framePush … from`)
+        let push_from = if d == 0 && imm == -fr.size {
+            Some(0)
+        } else if split && d == fr.pre && imm == -(fr.size - fr.pre) {
+            Some(fr.pre)
+        } else {
+            None
+        };
+        // from the full frame to depth `to` (the Lean `framePop … to`)
+        let pop_to = if d == fr.size && imm == fr.size {
+            Some(0)
+        } else if split && d == fr.size && imm == fr.size - fr.pre {
+            Some(fr.pre)
+        } else {
+            None
+        };
+        if let Some(from) = push_from {
             st.extra.depth = fr.size;
             st.regs[SP.0 as usize] = s0.add_const(-fr.size).unwrap();
-            st.slots.wide.clear();
+            let shift = fr.size - from;
+            st.slots.wide = if from == 0 {
+                BTreeMap::new()
+            } else {
+                std::mem::take(&mut st.slots.wide)
+                    .into_iter()
+                    .map(|(k, v)| (k + shift, v))
+                    .collect()
+            };
             self.frame_ids.clear();
             for (o, l) in &fr.addr {
                 let c = self.new_cap(
@@ -2771,7 +3028,7 @@ impl<'a> FnCheck<'a> {
                 st.caps.push(c);
             }
             Ok(())
-        } else if imm as i128 == fr.size && st.extra.depth == fr.size {
+        } else if let Some(to) = pop_to {
             for id in self.frame_ids.clone() {
                 match st.caps.iter().find(|c| c.id == id) {
                     Some(c) if c.guard == Formula::True => {}
@@ -2779,21 +3036,32 @@ impl<'a> FnCheck<'a> {
                 }
             }
             st.caps.retain(|c| !self.frame_ids.contains(&c.id));
-            st.slots.wide.clear();
-            st.extra.depth = 0;
-            st.regs[SP.0 as usize] = s0;
+            let shift = fr.size - to;
+            st.slots.wide = if to == 0 {
+                BTreeMap::new()
+            } else {
+                std::mem::take(&mut st.slots.wide)
+                    .into_iter()
+                    .filter(|(k, _)| *k >= shift)
+                    .map(|(k, v)| (k - shift, v))
+                    .collect()
+            };
+            st.extra.depth = to;
+            st.regs[SP.0 as usize] = s0.add_const(-to).unwrap();
             Ok(())
+        } else if split {
+            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {d}: the split frame moves by -{}, -{}, then {}, {} (S3)", fr.pre, fr.size - fr.pre, fr.size - fr.pre, fr.pre))
         } else {
-            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {}: only -{} (prologue) and {} (epilogue) are allowed (S3)", st.extra.depth, fr.size, fr.size))
+            self.err(Rule::StackShape, format!("'addi sp, sp, {imm}' at depth {}: only -{} (prologue) and {} (epilogue) are allowed (S3)", d, fr.size, fr.size))
         }
     }
 
     fn slot_of(&self, st: &State, rs1: Reg, off: i128) -> Option<i128> {
-        if rs1 != SP || st.extra.depth == 0 {
+        if rs1 != SP || st.extra.depth == 0 || off < 0 {
             return None;
         }
         let fr = self.me.frame.as_ref()?;
-        fr.slots.contains(&off).then_some(off)
+        fr.slot_ok(st.extra.depth, off).then_some(off)
     }
 
     // ------------------------------------------------------------------ memory
@@ -2970,6 +3238,17 @@ impl<'a> FnCheck<'a> {
         let (lo, hi) = load_limits(8, w, extension);
         for fact in Formula::bounds(&x, lo, hi).unwrap() {
             self.add_fact(st, fact);
+        }
+        // `lwu` of a 4-byte field `i32(e)` (Lean `lwuField`): `x` is `e` modulo 2^32
+        if op == LdOp::Lwu
+            && let CapKind::Bytes { base, i32s, .. } = &st.caps[i].kind
+            && let Some(e) = a
+                .sub(base)
+                .and_then(|d| d.as_const())
+                .and_then(|k| i32s.get(&k).cloned())
+        {
+            let d = x.sub(&e).ok_or_else(|| ovf(self.line))?;
+            self.add_fact(st, Formula::Dvd(1 << 32, d));
         }
         if op == LdOp::Lbu
             && let CapKind::Bytes {
@@ -4040,9 +4319,9 @@ fn comp_operands(i: &Instr) -> Option<(Reg, Reg, Reg)> {
     })
 }
 
-/// `a·b` as a linear expression over the product facts' `z`s (each monomial `v·w` by a fact
-/// `z = v·w`, either order); `None` if a monomial has none (Lean `linMul`).
-fn lin_mul(ps: &[(Lin, Lin, Lin)], a: &Lin, b: &Lin) -> Option<Lin> {
+/// `a·b` with each monomial `v·w` as the variable `m + min·m + max` (Lean `mulM`); `None` past
+/// the variable range or on overflow.
+fn lin_mul(m: u64, a: &Lin, b: &Lin) -> Option<Lin> {
     let mut r = Lin::konst(a.konst.checked_mul(b.konst)?);
     for (&w, &bj) in &b.terms {
         r.add_term(w, a.konst.checked_mul(bj)?)?;
@@ -4052,11 +4331,9 @@ fn lin_mul(ps: &[(Lin, Lin, Lin)], a: &Lin, b: &Lin) -> Option<Lin> {
     }
     for (&v, &ai) in &a.terms {
         for (&w, &bj) in &b.terms {
-            let (z, _, _) = ps.iter().find(|(_, x, y)| {
-                (x.as_var() == Some(v) && y.as_var() == Some(w))
-                    || (x.as_var() == Some(w) && y.as_var() == Some(v))
-            })?;
-            r = r.add(&z.scale(ai.checked_mul(bj)?)?)?;
+            let (lo, hi) = (v.0.min(w.0) as u64, v.0.max(w.0) as u64);
+            let mono = u32::try_from(m.checked_add(lo.checked_mul(m)?)?.checked_add(hi)?).ok()?;
+            r.add_term(Var(mono), ai.checked_mul(bj)?)?;
         }
     }
     Some(r)
