@@ -35,6 +35,12 @@ int nc_conv_guard(const struct Params* p, const int32_t* mult, const int32_t* sh
                   const int8_t* f, const struct Shape* bs, const int32_t* bias,
                   const struct Shape* os, int8_t* out) {
   (void)bs;
+  // Every pointer read with lw (here or in nc_conv_body) is 4-aligned; checked before any load
+  // (the barrier keeps the loads below it), so a misaligned argument takes the fallback.
+  if (((uintptr_t)p | (uintptr_t)mult | (uintptr_t)shift | (uintptr_t)is | (uintptr_t)fs |
+       (uintptr_t)os | (uintptr_t)bias) & 3)
+    return 0;
+  __asm__ volatile("" ::: "memory");
   int32_t depth = is->dims[3], out_depth = fs->dims[0];
   int32_t h = is->dims[1], w = is->dims[2];
   if (!(fs->dims[1] == 1 && fs->dims[2] == 1 && fs->dims[3] == depth && p->stride_width == 1 &&
