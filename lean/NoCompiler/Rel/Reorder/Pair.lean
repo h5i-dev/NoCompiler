@@ -18,8 +18,40 @@ def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
 
+/-- `a ↦ b` wherever `a` occurs (syntactically). -/
+def rwTm (a b : Tm) (t : Tm) : Tm :=
+  if t = a then b else
+    match t with
+    | .rop op x y => .rop op (rwTm a b x) (rwTm a b y)
+    | .rwop op x y => .rwop op (rwTm a b x) (rwTm a b y)
+    | .uop op x => .uop op (rwTm a b x)
+    | .sh op x n => .sh op (rwTm a b x) n
+    | .shw op x n => .shw op (rwTm a b x) n
+    | .ld op m x => .ld op (rwTm a b m) (rwTm a b x)
+    | .uf k x y z => .uf k (rwTm a b x) (rwTm a b y) (rwTm a b z)
+    | .b2w c => .b2w (rwTm a b c)
+    | .br op x y => .br op (rwTm a b x) (rwTm a b y)
+    | .bnot c => .bnot (rwTm a b c)
+    | .ite c x y => .ite (rwTm a b c) (rwTm a b x) (rwTm a b y)
+    | .st w m x v => .st w (rwTm a b m) (rwTm a b x) (rwTm a b v)
+    | t => t
+
+/-- The equation of a conditional link `¬c ∨ a = b` (`ite c' true (a = b)`). -/
+def linkEq : Tm → Option (Tm × Tm)
+  | .ite _ (.blit true) (.br .beq a b) => some (a, b)
+  | _ => none
+
+/-- The link equations the path proves (word terms): `a ↦ b` rewrites. -/
+def linkRws (Q : Path) (links : List Tm) : List (Tm × Tm) :=
+  (links.filterMap linkEq).filter fun e =>
+    isWT e.1 && isWT e.2 && decN dec Q (eqT e.1 e.2) == some true
+
 /-- `links`: literals over the joint valuation that hold on every pair of ends (`LinksHold`),
-    e.g. that the two sides' inner sums are equal. -/
+    e.g. that the two sides' inner sums are equal, or, conditional on the compared cells being the
+    same (`¬(ta = tb) ∨ a = b`), that two inner sums are. Under the compared cells' equality, the
+    equations the path then proves rewrite the right side's byte (`linkRws`): the arithmetic
+    decision sees no equality under an uninterpreted operation, so the two sides' arguments of a
+    shared callee must become the same terms. -/
 def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT : Tm)
     (links : List Tm := []) : Bool :=
   endsL.all fun oL => endsR.all fun oR =>
@@ -34,7 +66,9 @@ def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT 
           (agreeR (decN dec) Q (Tm.relabel labL outT) (Tm.relabel labL lenT)
             (.rop .add (.var (2 * I.sp)) (.lit (BitVec.ofNat 64 SL.zoneHi))) (SL.zone + SL.zoneHi)
             (2 * SR.C.mem + 1) (2 * SL.C.mem)
-            (canon (decN dec) Q (ta :: ldAddrs l) (byteAt (Tm.relabel labR oR.1.mem) ta 0)))
+            (canon (decN dec) Q (ta :: ldAddrs l)
+              ((linkRws dec Q links).foldl (fun t e => rwTm e.1 e.2 t)
+                (byteAt (Tm.relabel labR oR.1.mem) ta 0))))
 
 /-- What the links must satisfy: they hold in the joint valuation of any two segment ends (the
     two start valuations agree on the entry registers, their start memories outside out ∪ zone,
@@ -65,6 +99,33 @@ theorem relPath_holds (L : Lab) {ρ ρ' : Env} (h : ∀ t, (Tm.relabel L t).B ρ
 
 section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+
+theorem rwTm_eval {a b : Tm} {ρ : Env} (h : a.eval ρ = b.eval ρ) :
+    ∀ t, (rwTm a b t).eval ρ = t.eval ρ := by
+  intro t
+  induction t with
+  | _ =>
+    unfold rwTm
+    split
+    · rename_i ht; subst ht; exact h.symm
+    · (try simp_all [Tm.eval]) <;> rfl
+
+theorem linkRws_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {Q : Path} {ρ : Env}
+    (hQ : Q.Holds ρ) (links : List Tm) (t : Tm) :
+    ((linkRws dec Q links).foldl (fun t e => rwTm e.1 e.2 t) t).eval ρ = t.eval ρ := by
+  have hall : ∀ e ∈ linkRws dec Q links, e.1.eval ρ = e.2.eval ρ := by
+    intro e he
+    simp only [linkRws, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at he
+    obtain ⟨-, ⟨h1, h2⟩, h3⟩ := he
+    have := decN_sound hdec ρ Q _ true h3 hQ
+    rw [eqT_B] at this
+    rw [eval_of_isWT h1, eval_of_isWT h2, (by simpa using this : e.1.W ρ = e.2.W ρ)]
+  generalize linkRws dec Q links = L at hall
+  induction L generalizing t with
+  | nil => rfl
+  | cons e L ih =>
+    simp only [List.foldl_cons]
+    rw [ih _ (fun e' he' => hall e' (List.mem_cons_of_mem _ he')), rwTm_eval (hall e (List.mem_cons_self ..))]
 
 theorem base_cutMem (mv : Nat) : ∀ slots : List (Tm × Nat × Tm), Rel.base (cutMem slots mv) = .mvar mv
   | [] => rfl
@@ -198,16 +259,21 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       simp only [o1, o2, ite_false, Nat.mul_mod_right, ite_true,
         Nat.mul_div_cancel_left _ (show 0 < 2 by decide)]
       exact hm.symm
-    have hc := canon_eval (decN_sound hdec) hQ (Tm.relabel labL (SL.sT dec a) ::
+    have hc := (canon_eval (decN_sound hdec) hQ (Tm.relabel labL (SL.sT dec a) ::
       ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
-      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0)
+      ((linkRws dec _ links).foldl (fun t e => rwTm e.1 e.2 t)
+        (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))).trans
+      (linkRws_eval hdec hQ links _)
     have hr := agreeR_eval (decN_sound hdec) hQ hz64 hag' (canon (decN dec) ((eqT (Tm.relabel labL (SL.sT dec a))
         (Tm.relabel labR (SR.sT dec b)), true) :: (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true)))
       (Tm.relabel labL (SL.sT dec a) ::
         ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
-      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0))
-    rw [show (agreeR (decN dec) _ _ _ _ _ _ _ (canon (decN dec) _ _ (byteAt (Tm.relabel labR oR.1.mem)
-      (Tm.relabel labL (SL.sT dec a)) 0))).W ρj = _ from congrArg V.W (hr.trans hc)] at e
+      ((linkRws dec ((eqT (Tm.relabel labL (SL.sT dec a)) (Tm.relabel labR (SR.sT dec b)), true) ::
+          (relPath labL oL.2 ++ relPath labR oR.2 ++ links.map (·, true))) links).foldl
+        (fun t e => rwTm e.1 e.2 t) (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (SL.sT dec a)) 0)))
+    rw [show (agreeR (decN dec) _ _ _ _ _ _ _ (canon (decN dec) _ _ ((linkRws dec _ links).foldl
+      (fun t e => rwTm e.1 e.2 t) (byteAt (Tm.relabel labR oR.1.mem)
+      (Tm.relabel labL (SL.sT dec a)) 0)))).W ρj = _ from congrArg V.W (hr.trans hc)] at e
     rw [Tm.eval_W, byteAt_W, byteAt_W, relabelL_M, relabelR_M _ _ hu' hww, hta] at e
     rw [hrL.2.2.2.2.1, hrR.2.2.2.2.1]
     have := eq_of_read8 e
