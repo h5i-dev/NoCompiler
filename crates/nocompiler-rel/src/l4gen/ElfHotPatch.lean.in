@@ -153,11 +153,13 @@ theorem fetchR : imgR.fetch = fetchG getR @BASE@ := by
 /-- The hot region: the entry jump and the new segment. -/
 abbrev Dc : Dom := [(@LO@, @JUMPLEN@), (@VADDR@, @PLACELEN@)]
 
-/-- Its run domain: the hot region and the original function's rest. -/
-abbrev Drc : Dom := Dc ++ [(@RESUME@, @RESTLEN@)]
+/-- Its run domain: the hot region, the original function's rest and the functions it calls (the
+    same code in both images). -/
+abbrev Drc : Dom := Dc ++ [(@RESUME@, @RESTLEN@)] ++ @CALLEEDOM@
 
 theorem dc_drc (pc : Word) (h : Dc.mem pc) : Drc.mem pc :=
-  NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mpr (.inl h)
+  NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mpr
+    (.inl (NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mpr (.inl h)))
 
 /-- Below the text's end the two readers differ only at the jump. -/
 noncomputable def getT (j : Nat) : Option Byte := if j < @TS@ then getR j else getL j

@@ -1133,6 +1133,7 @@ impl L4Args {
                             k: t.displaced_len,
                             lo,
                             hi,
+                            callees: &callee_regions,
                             ts,
                             isa,
                         })?;
@@ -2125,6 +2126,8 @@ struct HotElf<'a> {
     k: u64,
     lo: u64,
     hi: u64,
+    /// The callees' regions `[a, b)`: in the run domain, the same code in both images.
+    callees: &'a [(u64, u64)],
     ts: &'a Seg,
     isa: &'a dyn isa::L4Isa,
 }
@@ -2193,6 +2196,17 @@ fn hot_patch_elf(h: &HotElf) -> Result<String, String> {
         ("LO", hex(h.lo)),
         ("RESUME", hex(h.lo + h.k)),
         ("RESTLEN", hex(h.hi - h.lo - h.k)),
+        (
+            "CALLEEDOM",
+            format!(
+                "[{}]",
+                h.callees
+                    .iter()
+                    .map(|(a, b)| format!("({}, {})", hex(*a), hex(b - a)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
         ("BASE", hex(base)),
         ("T0", hex(t0)),
         ("TS", hex(tsz)),
