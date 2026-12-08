@@ -7,6 +7,7 @@ import Person.ConvPreL
 import Person.ConvHotExit
 import Person.ConvHotFalseGen
 import Person.ConvHotFalse
+import Person.ConvEpi
 
 /-!
 # ConvPerChannel: the end-to-end assembly (hand route)
@@ -88,6 +89,7 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
       Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (wB s) uE →
       Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (wB s) vE →
       (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa (wB s) x → uE.mem x = vE.mem x) →
+      Core.Steps (stepOf cLc) (inDom Drc) s uE → Core.Steps (stepOf cRc) (inDom Drc) s vE →
       ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
         ObsC Pr V N s l' r') :
     RegionEqVZ cLc cRc Drc ec Pr V N := by
@@ -98,6 +100,43 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
     (fun s hq => hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2)
     (heads_of_preludes (Qc Pr) wB hdec hpL hpR hsL hsR) hepi s ⟨Z, l, he, hp, ag⟩ s' run
   exact ⟨r', hr, ho Z l he hp ag⟩
+
+open NoCompiler.Rel.Gen (FinalFrom) in
+/-- The kept frame words (`BCI.keepL`/`keepR`, the callee-saved registers a side saved) still in
+    place at the exits. -/
+def KeptAt (s uE vE : State) : Prop :=
+  (∀ k ∈ Person.ConvReorder.BCI.keepL, writeLE uE.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s))
+      (k.2.W (Gen.entryEnv (M := Lowered.mach) s)).toNat 8 = uE.mem) ∧
+  (∀ k ∈ Person.ConvReorder.BCI.keepR, writeLE vE.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s))
+      (k.2.W (Gen.entryEnv (M := Lowered.mach) s)).toNat 8 = vE.mem)
+
+open NoCompiler.Rel.Gen (FinalFrom) in
+/-- **`hepi` from the epilogue segment** (`Person.ConvReorder.epi_final`): the segment's check, the
+    return address outside the region (`hra`), the kept words at the exits (`hkeep`), and the
+    returns' `FinalFrom` read as the region's observation (`hobs`). -/
+theorem hepi_of {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.Reg → Bool} {N : Nat}
+    (hC : Person.ConvReorder.epiCheck = true)
+    (hra : ∀ s, Qc Pr s → ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) ∧
+      Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra))
+    (hkeep : ∀ s uE vE, Qc Pr s →
+      Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (Person.ConvReorder.wB s) uE →
+      Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (Person.ConvReorder.wB s) vE →
+      Core.Steps (stepOf cLc) (inDom Drc) s uE → Core.Steps (stepOf cRc) (inDom Drc) s vE →
+      KeptAt s uE vE)
+    (hobs : ∀ s l' r', Qc Pr s →
+      FinalFrom (M := Lowered.mach) Person.ConvReorder.keepE Lowered.isa [] 2400 s l' r' s.mem →
+      ObsC Pr V N s l' r') :
+    ∀ s uE vE, Qc Pr s →
+      Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (Person.ConvReorder.wB s) uE →
+      Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (Person.ConvReorder.wB s) vE →
+      (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa (Person.ConvReorder.wB s) x → uE.mem x = vE.mem x) →
+      Core.Steps (stepOf cLc) (inDom Drc) s uE → Core.Steps (stepOf cRc) (inDom Drc) s vE →
+      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
+        ObsC Pr V N s l' r' := by
+  intro s uE vE hq hEL hER hrel pL pR l' r' rL rR
+  obtain ⟨hk1, hk2⟩ := hkeep s uE vE hq hEL hER pL pR
+  exact hobs s l' r' hq (Person.ConvReorder.epi_final hC (hra s hq).1 (hra s hq).2 hEL hER hrel
+    hk1 hk2 pL pR rL rR)
 
 /-! ## The heads and the epilogue on the block route
 
@@ -192,6 +231,8 @@ abbrev PrcW (Pt : (Word → Prop) → State → Prop) : (Word → Prop) → Stat
 abbrev GW : State → Prop := Person.ConvGuard.Guard
 
 open NoCompiler.Rel.Gen in
+open NoCompiler.Rel.Gen (FinalFrom) in
+open Person.ConvReorder (wB) in
 /-- **ConvPerChannel and requant replaced, end to end**: every run of person-orig is matched by
     the file with both patches (`hot_patch`, then `rq_on_conv`, composed by `conv_rq_trans`), with
     `hot_patch`'s fast path from the chain (`regionEq_chain`, `hfast_chain`). Hypotheses: the
@@ -205,8 +246,6 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     (foot : State → Word → Prop) (regs : State → List NoCompiler.Reg)
     (T : Typed.TokEnv) (σL σR : Typed.Sig) (FL FR : (Nat → Word) → Nat → NoCompiler.Byte)
     (dec : Path → Tm → Option Bool)
-    -- the block valuation of the region's start state (BCI's `bind` over its registers)
-    (wB : State → Nat → Word)
     (Tq : Typed.TokEnv) (Kq : DeadMap) (Jq : List Word)
     -- tool-checked: the bodies' typing and the scans
     (hmL : Typed.Meets cLc Drc ec T σL) (hmR : Typed.Meets cRc Drc ec T σR)
@@ -234,13 +273,20 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
       ∃ v, Core.Steps (stepOf cRc) (inDom Drc) s v ∧ Core.Run (stepOf cRc) (inDom Drc) v r' ∧
         Person.ConvReorder.BCI.R.right.Start Lowered.mach Lowered.isa (wB s) v preR0 ∧
         ∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa (wB s) x → v.mem x = s.mem x)
-    -- the exits to the returns (item 5), from the block's exit cuts
-    (hepi : ∀ s uE vE, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
+    -- the exits to the returns (item 5): the epilogue segment from the block's exit cut
+    -- (Person.ConvReorder.epiCheck), the return address, the kept words, the observation
+    (hepiC : Person.ConvReorder.epiCheck = true)
+    (hraE : ∀ s, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
+      ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) ∧
+      Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra))
+    (hkeep : ∀ s uE vE, Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
       Person.ConvReorder.BCI.R.left.Exit (M := Lowered.mach) Lowered.isa (wB s) uE →
       Person.ConvReorder.BCI.R.right.Exit (M := Lowered.mach) Lowered.isa (wB s) vE →
-      (∀ x, ¬ Person.ConvReorder.BCI.R.left.Z Lowered.isa (wB s) x → uE.mem x = vE.mem x) →
-      ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' → Core.Run (stepOf cRc) (inDom Drc) vE r' →
-        ObsC (fun Z s => PrcW Pt Z s ∧ GW s) Person.ConvHotExit.Vret 2400 s l' r')
+      Core.Steps (stepOf cLc) (inDom Drc) s uE → Core.Steps (stepOf cRc) (inDom Drc) s vE →
+      KeptAt s uE vE)
+    (hobsE : ∀ s l' r', Qc (fun Z s => PrcW Pt Z s ∧ GW s) s →
+      FinalFrom (M := Lowered.mach) Person.ConvReorder.keepE Lowered.isa [] 2400 s l' r' s.mem →
+      ObsC (fun Z s => PrcW Pt Z s ∧ GW s) Person.ConvHotExit.Vret 2400 s l' r')
     -- the region's exits (R's ConvHotExit): H-ret and H-retsp of the original program
     (hrets : Person.ConvHotExit.ExitRetHyp E imgL fullDom (initM elfL inL chL fp) Person.ConvHot.Drc
       Person.ConvHotGen.HotScans.rets)
@@ -284,7 +330,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) wB hmL hmR hpreL hpreR sumL sumR
-    cmp hwL_bci hwR_bci hdec hpL hpR hsL hsR hepi
+    cmp hwL_bci hwR_bci hdec hpL hpR hsL hsR (hepi_of hepiC hraE hkeep hobsE)
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp
   rw [Person.ConvHotFalseGen.drc_eq] at hexit hexs

@@ -151,14 +151,15 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
       R.left.Exit (M := Lowered.mach) Lowered.isa (wOf s) uE →
       R.right.Exit (M := Lowered.mach) Lowered.isa (wOf s) vE →
       (∀ x, ¬ R.left.Z Lowered.isa (wOf s) x → uE.mem x = vE.mem x) →
+      Core.Steps (stepOf cL) (inDom D) s uE → Core.Steps (stepOf cR) (inDom D) s vE →
       ∀ l' r', Core.Run (stepOf cL) (inDom D) uE l' → Core.Run (stepOf cR) (inDom D) vE r' →
         Obs s l' r') :
     ∀ s, Q s → ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
       ∃ r', Core.Run (stepOf cR) (inDom D) s r' ∧ Obs s s' r' := by
   intro s hq s' runL
   obtain ⟨rr, runR, -⟩ := Core.Exec.run (hexR s hq)
-  obtain ⟨NL, NR, u0, v0, -, -, rL, rR, hiL, hiR, h0⟩ := hheads s hq s' rr runL runR
-  obtain ⟨uE, vE, -, -, ruE, rvE, heL, heR, hm⟩ := hN (wOf s) NL NR u0 v0 s' rr hiL hiR h0 rL rR
-  exact ⟨rr, runR, hepi s uE vE hq heL heR hm s' rr ruE rvE⟩
+  obtain ⟨NL, NR, u0, v0, su0, sv0, rL, rR, hiL, hiR, h0⟩ := hheads s hq s' rr runL runR
+  obtain ⟨uE, vE, suE, svE, ruE, rvE, heL, heR, hm⟩ := hN (wOf s) NL NR u0 v0 s' rr hiL hiR h0 rL rR
+  exact ⟨rr, runR, hepi s uE vE hq heL heR hm (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
 
 end Person.ConvSummary

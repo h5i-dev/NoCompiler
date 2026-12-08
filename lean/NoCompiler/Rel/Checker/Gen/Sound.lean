@@ -908,6 +908,54 @@ theorem checkWith_sound_withCutFacts {cutFacts : Cut → List Tm} {Inv : Env →
     (factsPath X.pre) ρ s t nL nR rfl rfl segment
     (fun _ => leftPc) (fun _ => rightPc) ctx left right pre invariant stepsL stepsR (.refl s) (.refl t)
 
+/-- The checker from a segment that starts mid-run: the context is an earlier state `s0` (`t0`)
+    whose runs reach the segment's start states `u` (`v`). With no cuts this checks one segment,
+    e.g. from a block's exit cut to the returns. -/
+theorem checkWith_sound_at {cutFacts : Cut → List Tm} {Inv : Env → Prop} {checks : SegmentChecks}
+    {Observation : M.S → M.S → Prop} {extend : Side → Side → Path → Path} (hI : Sym M I)
+    (hdec : DecSound dec) {initialL initialR : Side}
+    (hck : checkWithChecks I dec checks extend cL DL cR DR X initialL initialR cutFacts = true)
+    (extendSound : ∀ (ρ : Env) (a b : Side) (path : Path), Inv ρ → path.Holds ρ →
+      (extend a b path).Holds ρ)
+    (preserve : ∀ (C : Cut) (cr : List (Nat × Tm)) (a b : Side) (path : Path) (ρ : Env) (uL uR : M.S),
+      C ∈ X.cuts → Inv ρ → path.Holds ρ →
+      checkCut I dec C cr a b path = true → checks.cut C cr a b path = true →
+      Inv (startEnv (M := M) (ρ.cutUsing (pin C cr a b) (C.memories a b)) uL uR))
+    {s0 t0 u v l r : M.S} {rightMem : Mem} {ρ : Env}
+    (ctx : Ctx I ρ s0 DL DR X.entryMemR rightMem)
+    (left : Rep M I.ra ρ initialL u)
+    (right : Rep M I.ra ρ initialR v)
+    (leftPc : initialL.pc.isSome) (rightPc : initialR.pc.isSome)
+    (pre : (factsPath X.pre).Holds ρ) (invariant : Inv ρ)
+    (observe : ∀ (env : Env) (a b : Side) (path : Path) (u v : M.S),
+      Inv env → path.Holds env → checks.final a b path = true →
+      Ctx I env s0 DL DR X.entryMemR rightMem →
+      Rep M I.ra env a u → Rep M I.ra env b v → a.pc = b.pc →
+      (∀ p, a.pc = some p → X.exits.contains p = true) → Observation u v)
+    (cutFactsSound : ∀ C ∈ X.cuts, ∀ env u v,
+      Ctx I env s0 DL DR X.entryMemR rightMem →
+      Core.Steps (M.step cL) (M.inD DL) s0 u →
+      Core.Steps (M.step cR) (M.inD DR) t0 v →
+      Rep M I.ra env (cutSide false C.pcLo C.regsL C.slotsL C.mem) u →
+      Rep M I.ra env (cutSide true (some C.pcR) C.regsR C.slotsR C.rightMemory) v →
+      (∀ r, env.h false r = regN u r) → (∀ r, env.h true r = regN v r) →
+      ∀ f ∈ cutFacts C, f.B env = true)
+    (prefixL : Core.Steps (M.step cL) (M.inD DL) s0 u)
+    (prefixR : Core.Steps (M.step cR) (M.inD DR) t0 v)
+    (runL : Core.Run (M.step cL) (M.inD DL) u l)
+    (runR : Core.Run (M.step cR) (M.inD DR) v r) :
+    Observation l r := by
+  obtain ⟨nL, stepsL⟩ := runL.toN
+  obtain ⟨nR, stepsR⟩ := runR.toN
+  have segment : checkSegWith I dec checks extend X cL DL cR DR true true [] initialL initialR
+      (factsPath X.pre) = true := by
+    unfold checkWithChecks at hck
+    simp only [Bool.and_eq_true] at hck
+    exact hck.1.1.2
+  exact seg_sound_with hI hdec hck extendSound preserve s0 t0 l r rightMem cutFactsSound observe
+    (nL + nR) true true [] initialL initialR (factsPath X.pre) ρ u v nL nR rfl rfl segment
+    (fun _ => leftPc) (fun _ => rightPc) ctx left right pre invariant stepsL stepsR prefixL prefixR
+
 theorem checkWith_sound_with {Inv : Env → Prop} {checks : SegmentChecks} {Observation : M.S → M.S → Prop} {extend : Side → Side → Path → Path} (hI : Sym M I) (hdec : DecSound dec)
     {initialL initialR : Side}
     (hck : checkWithChecks I dec checks extend cL DL cR DR X initialL initialR = true)
