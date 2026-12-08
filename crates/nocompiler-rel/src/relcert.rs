@@ -1240,8 +1240,10 @@ struct Reorder {
     decls: [Vec<Decl>; 2],
     /// `zone-hi N`: the zone also covers `[sp, sp + N)` (frame slots the units write)
     zone_hi: u64,
-    /// `link sum L <i> == sum R <j>`: the two jumps' results are equal
-    links: Vec<(u64, u64)>,
+    /// `link sum L <i> == sum R <j>`: the two jumps' results are equal;
+    /// `link if L <c> == R <d> then R <a> == L <b>`: `¬(c = d) ∨ a = b` (Lean `ite (bnot (c = d))
+    /// true (a = b)`). Both in the joint valuation (Lean `labL`/`labR`).
+    links: Vec<T>,
     /// `buf L|R index <name> base <b> count <n> word <h>`: a buffer invariant at the head (Lean
     /// `Reorder.BufInv`): the words at `b + 8·name`, `name < n`, are `h`
     bufs: [Vec<(T, T, T)>; 2],
@@ -1264,6 +1266,30 @@ const DECL_CV: u64 = 1 << 22;
 /// The index variable of buffer invariants (Lean `BufInv.cv`): above the jumps' fresh variables
 /// (`fb d`, `d` below 7) and `DECL_CV`.
 const BUF_CV: u64 = 1 << 23;
+
+/// A side's term in the joint valuation (Lean `Tm.relabel labL`/`labR`): word variables `2v`
+/// (`2v + 1` on the right, except the shared entry variables below 32), memories `2m`/`2m + 1`.
+fn relabel(t: &T, right: bool) -> T {
+    let r = |x: &T| b(relabel(x, right));
+    let o = u64::from(right);
+    match t {
+        T::Var(i) => T::Var(if right && *i >= 32 { 2 * i + 1 } else { 2 * i }),
+        T::Hv(s, x) => T::Hv(*s, 2 * x + o),
+        T::Mvar(j) => T::Mvar(2 * j + o),
+        T::Lit(_) | T::Blit(_) => t.clone(),
+        T::Rop(op, x, y) => T::Rop(op.clone(), r(x), r(y)),
+        T::Rwop(op, x, y) => T::Rwop(op.clone(), r(x), r(y)),
+        T::Br(op, x, y) => T::Br(op.clone(), r(x), r(y)),
+        T::Uop(op, x) => T::Uop(op.clone(), r(x)),
+        T::Sh(op, x, n) => T::Sh(op.clone(), r(x), *n),
+        T::Shw(op, x, n) => T::Shw(op.clone(), r(x), *n),
+        T::Ld(op, m, a) => T::Ld(op.clone(), r(m), r(a)),
+        T::B2w(c) => T::B2w(r(c)),
+        T::Bnot(c) => T::Bnot(r(c)),
+        T::Ite(c, x, y) => T::Ite(r(c), r(x), r(y)),
+        T::St(w, m, a, v) => T::St(*w, r(m), r(a), r(v)),
+    }
+}
 
 /// The fresh variable holding the result of a unit's `d`-th jump (Lean `Reorder.fb`).
 fn jump_res(d: u64) -> u64 {
@@ -1921,6 +1947,36 @@ pub fn text_to_cert_all(
                             expr(&parts(" word ", "")?, &nm)?,
                         ));
                     }
+                    "link" if w.get(1) == Some(&"if") => {
+                        let usage = "link if L <c> == R <d> then R <a> == L <b>";
+                        let body = rest.strip_prefix("if").ok_or(usage)?;
+                        let (cond, concl) = body.split_once(" then ").ok_or(usage)?;
+                        let mut nm = names.clone();
+                        for d in 0..7 {
+                            nm.insert(format!("sum{d}"), jump_res(d));
+                        }
+                        let two = |x: &str, l: &str, r: &str| -> Result<(T, T), String> {
+                            let (a, bb) = x.split_once("==").ok_or(usage)?;
+                            let a = a.trim().strip_prefix(l).ok_or(usage)?;
+                            let bb = bb.trim().strip_prefix(r).ok_or(usage)?;
+                            Ok((expr(a.trim(), &nm)?, expr(bb.trim(), &nm)?))
+                        };
+                        let (c, d) = two(cond, "L ", "R ")?;
+                        let (a, bt) = two(concl, "R ", "L ")?;
+                        ro.links.push(T::Ite(
+                            b(T::Bnot(b(T::Br(
+                                "beq".into(),
+                                b(relabel(&c, false)),
+                                b(relabel(&d, true)),
+                            )))),
+                            b(T::Blit(true)),
+                            b(T::Br(
+                                "beq".into(),
+                                b(relabel(&a, true)),
+                                b(relabel(&bt, false)),
+                            )),
+                        ));
+                    }
                     "link" => {
                         let usage = "link sum L <i> == sum R <j>";
                         if w.len() != 8
@@ -1933,7 +1989,11 @@ pub fn text_to_cert_all(
                             return Err(usage.into());
                         }
                         let n = |x: &str| x.parse::<u64>().map_err(|_| usage.to_string());
-                        ro.links.push((n(w[3])?, n(w[7])?));
+                        ro.links.push(T::Br(
+                            "beq".into(),
+                            b(T::Var(2 * jump_res(n(w[3])?))),
+                            b(T::Var(2 * jump_res(n(w[7])?) + 1)),
+                        ));
                     }
                     _ => return Err(format!("unknown line `{head}` in a reorder block")),
                 }
@@ -2269,13 +2329,7 @@ pub fn text_to_cert_all(
             let ls: Vec<String> = ro
                 .links
                 .iter()
-                .map(|(i, j)| {
-                    format!(
-                        "((.br .beq (.var {}) (.var {})) : Tm)",
-                        2 * jump_res(*i),
-                        2 * jump_res(*j) + 1
-                    )
-                })
+                .map(|t| format!("({} : Tm)", lean(t)))
                 .collect();
             lems += &format!(", links := {}", lst(ls));
         }
@@ -2879,6 +2933,34 @@ sum R 0xa010 exit 0xa024
         let (_, ros) = text_to_cert_full(REORDER_LINK_SRC, None, None, None, None).unwrap();
         println!("{}", ros[0]);
         assert_eq!(ros[0], REORDER_LINK_LEAN);
+    }
+
+    /// A link conditional on the compared cells: `¬(cL = cR) ∨ sumR = sumL`, both relabelled
+    /// into the joint valuation (entry variables shared, cut variables `2v` / `2v + 1`).
+    #[test]
+    fn reorder_link_if() {
+        let src = REORDER_LINK_SRC.replace(
+            "link sum L 0 == sum R 0",
+            "link if L a0 + c == R a0 + c - 1 then R sum0 == L sum0",
+        );
+        let (_, ros) = text_to_cert_full(&src, None, None, None, None).unwrap();
+        let want = "links := [((.ite (.bnot (.br .beq (.rop .add (.var 20) (.var 64)) \
+            (.rop .sub (.rop .add (.var 20) (.var 65)) (.lit 0x1#64)))) (.blit true) \
+            (.br .beq (.var 2097153) (.var 2097152))) : Tm)]";
+        assert!(ros[0].contains(want), "{}", ros[0]);
+        assert!(
+            text_to_cert_full(
+                &REORDER_LINK_SRC.replace(
+                    "link sum L 0 == sum R 0",
+                    "link if L c == R c then L sum0 == R sum0"
+                ),
+                None,
+                None,
+                None,
+                None
+            )
+            .is_err()
+        );
     }
 
     /// `RK` in `RelTests/ReorderLink.lean`.
