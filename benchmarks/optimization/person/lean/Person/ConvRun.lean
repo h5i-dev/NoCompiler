@@ -59,6 +59,18 @@ theorem add_lit (x : Word) (a b : Nat) :
 /-- Writes to `x0` are discarded. -/
 theorem setReg_zero (s : State) (v : Word) : s.setReg 0 v = s := by simp [State.setReg]
 
+/-- A literal offset as `BitVec.ofNat` (the normal form of the step simp set). -/
+theorem add_lit0 (x : Word) (b : Nat) :
+    x + (no_index (OfNat.ofNat b : Word)) = x + BitVec.ofNat 64 b := rfl
+
+/-- An aligned base plus a multiple of the width. -/
+theorem aligned_add {x : Word} {o n : Nat} (ha : aligned x n) (ho : o % n = 0)
+    (hn : 2 ^ 64 % n = 0) : aligned (x + BitVec.ofNat 64 o) n := by
+  unfold aligned at *
+  rw [BitVec.toNat_add, BitVec.toNat_ofNat]
+  have h1 : ∀ m, m % 2 ^ 64 % n = m % n := fun m => Nat.mod_mod_of_dvd m (Nat.dvd_of_mod_eq_zero hn)
+  rw [h1, Nat.add_mod, ha, h1, ho]; simp
+
 /-- Every byte access is aligned. -/
 theorem aligned_one (a : Word) : aligned a 1 := Nat.mod_one _
 
@@ -107,5 +119,116 @@ theorem read_write {m : Word → Byte} {a b : Word} {v n k : Nat}
   apply h i hi _ hlt
   rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
   bv_omega
+
+/-- A write inside a writable range. -/
+theorem canWrite_off {P : Perm} {B : Word} {N o n : Nat}
+    (h : ∀ i < N, P.writable (B + BitVec.ofNat 64 i)) (ho : o + n ≤ N) :
+    P.canWrite (B + BitVec.ofNat 64 o) n := by
+  intro i hi
+  rw [add_ofNat]; exact h _ (by omega)
+
+/-- A read inside a readable range. -/
+theorem canRead_off {P : Perm} {B : Word} {N o n : Nat}
+    (h : ∀ i < N, P.readable (B + BitVec.ofNat 64 i)) (ho : o + n ≤ N) :
+    P.canRead (B + BitVec.ofNat 64 o) n := by
+  intro i hi
+  rw [add_ofNat]; exact h _ (by omega)
+
+/-! ## Ranges that miss each other -/
+
+/-- The `n` bytes from `x` and the `k` bytes from `y` are different bytes. -/
+def Sep (x : Word) (n : Nat) (y : Word) (k : Nat) : Prop :=
+  ∀ i < n, ∀ j < k, x + BitVec.ofNat 64 i ≠ y + BitVec.ofNat 64 j
+
+theorem Sep.symm {x y : Word} {n k : Nat} (h : Sep x n y k) : Sep y k x n :=
+  fun i hi j hj e => h j hj i hi e.symm
+
+/-- Parts of separate ranges. -/
+theorem Sep.sub {x y : Word} {n k o o' n' k' : Nat} (h : Sep x n y k) (ho : o + n' ≤ n)
+    (ho' : o' + k' ≤ k) : Sep (x + BitVec.ofNat 64 o) n' (y + BitVec.ofNat 64 o') k' := by
+  intro i hi j hj; rw [add_ofNat, add_ofNat]; exact h _ (by omega) _ (by omega)
+theorem Sep.sub_l {x y : Word} {n k o n' k' : Nat} (h : Sep x n y k) (ho : o + n' ≤ n)
+    (hk : k' ≤ k) : Sep (x + BitVec.ofNat 64 o) n' y k' := by
+  intro i hi j hj; rw [add_ofNat]; exact h _ (by omega) _ (by omega)
+theorem Sep.sub_r {x y : Word} {n k o' n' k' : Nat} (h : Sep x n y k) (hn : n' ≤ n)
+    (ho' : o' + k' ≤ k) : Sep x n' (y + BitVec.ofNat 64 o') k' := by
+  intro i hi j hj; rw [add_ofNat]; exact h _ (by omega) _ (by omega)
+theorem Sep.sub_0 {x y : Word} {n k n' k' : Nat} (h : Sep x n y k) (hn : n' ≤ n)
+    (hk : k' ≤ k) : Sep x n' y k' :=
+  fun i hi j hj => h _ (by omega) _ (by omega)
+
+/-- Two ranges off one base that do not overlap (and do not wrap). -/
+theorem Sep.same {B : Word} {o n o' k : Nat} (h : o + n ≤ o' ∨ o' + k ≤ o)
+    (hb : o + n ≤ 2 ^ 64 ∧ o' + k ≤ 2 ^ 64) :
+    Sep (B + BitVec.ofNat 64 o) n (B + BitVec.ofNat 64 o') k := by
+  intro i hi j hj e
+  rw [add_ofNat, add_ofNat] at e
+  have := congrArg BitVec.toNat ((BitVec.add_right_inj B).mp e)
+  simp only [BitVec.toNat_ofNat] at this
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
+  omega
+theorem Sep.same_l {B : Word} {n o' k : Nat} (h : n ≤ o') (hb : n ≤ 2 ^ 64 ∧ o' + k ≤ 2 ^ 64) :
+    Sep B n (B + BitVec.ofNat 64 o') k := by
+  have := Sep.same (B := B) (o := 0) (n := n) (o' := o') (k := k) (Or.inl (by omega)) (by omega)
+  simpa using this
+theorem Sep.same_r {B : Word} {o n k : Nat} (h : k ≤ o) (hb : o + n ≤ 2 ^ 64 ∧ k ≤ 2 ^ 64) :
+    Sep (B + BitVec.ofNat 64 o) n B k := (Sep.same_l (B := B) h ⟨hb.2, hb.1⟩).symm
+
+/-- A load after a store that misses it, as `exec` writes it. -/
+theorem loadVal_write {op : LdOp} {m : Word → Byte} {a b : Word} {v n : Nat}
+    (h : Sep b op.width a n) :
+    loadVal op (Shared.writeLE m a v n) b = loadVal op m b := by
+  cases op <;> simp only [loadVal, read8, read16, read32, read64, LdOp.width] at h ⊢ <;>
+    rw [read_write h]
+
+/-! ## A flat state
+
+`St s R p m`: `s` with registers `R`, pc `p` and memory `m`. The setters of `exec` fold into it,
+so a run of straight code stays one `St` with a chain of register updates and one chain of
+stores, instead of nested setters that each hold the whole store chain. -/
+
+def St (s : State) (R : Reg → Word) (p : Word) (m : Word → Byte) : State :=
+  { s with regs := R, pc := p, mem := m }
+
+theorem st_eta (s : State) : s = St s s.regs s.pc s.mem := rfl
+
+/-- One register update. -/
+def upd (R : Reg → Word) (r : Reg) (v : Word) : Reg → Word := fun q => if q = r then v else R q
+
+@[simp] theorem St_setReg (s : State) (R p m) (r : Reg) (v : Word) (h : r ≠ 0) :
+    (St s R p m).setReg r v = St s (upd R r v) p m := by
+  simp only [State.setReg, h, ite_false, St]
+  rfl
+@[simp] theorem St_setReg0 (s : State) (R p m) (v : Word) : (St s R p m).setReg 0 v = St s R p m := by
+  simp [State.setReg]
+@[simp] theorem St_setPc (s : State) (R p m) (q : Word) : (St s R p m).setPc q = St s R q m := rfl
+@[simp] theorem St_setMem (s : State) (R p m) (m' : Word → Byte) :
+    (St s R p m).setMem m' = St s R p m' := rfl
+@[simp] theorem St_pc (s : State) (R p m) : (St s R p m).pc = p := rfl
+@[simp] theorem St_mem (s : State) (R p m) : (St s R p m).mem = m := rfl
+@[simp] theorem St_exit (s : State) (R p m) : (St s R p m).exit = s.exit := rfl
+@[simp] theorem St_reg (s : State) (R p m) (r : Reg) (h : r ≠ 0) : (St s R p m).reg r = R r := by
+  simp [State.reg, h, St]
+@[simp] theorem upd_same (R : Reg → Word) (r : Reg) (v : Word) : upd R r v r = v := by simp [upd]
+@[simp] theorem upd_other (R : Reg → Word) (r q : Reg) (v : Word) (h : q ≠ r) :
+    upd R r v q = R q := by simp [upd, h]
+@[simp] theorem upd_upd (R : Reg → Word) (r : Reg) (v v' : Word) :
+    upd (upd R r v) r v' = upd R r v' := by
+  funext q; simp only [upd]; split <;> rfl
+
+/-- Part of a readable range. -/
+theorem canRead_sub {P : Perm} {x : Word} {N o n : Nat} (h : P.canRead x N) (ho : o + n ≤ N) :
+    P.canRead (x + BitVec.ofNat 64 o) n := by
+  intro i hi; rw [add_ofNat]; exact h _ (by omega)
+theorem canRead_sub0 {P : Perm} {x : Word} {N n : Nat} (h : P.canRead x N) (ho : n ≤ N) :
+    P.canRead x n := fun i hi => h i (by omega)
+/-- Part of a writable range. -/
+theorem canWrite_sub {P : Perm} {x : Word} {N o n : Nat} (h : P.canWrite x N) (ho : o + n ≤ N) :
+    P.canWrite (x + BitVec.ofNat 64 o) n := by
+  intro i hi; rw [add_ofNat]; exact h _ (by omega)
+theorem canWrite_sub0 {P : Perm} {x : Word} {N n : Nat} (h : P.canWrite x N) (ho : n ≤ N) :
+    P.canWrite x n := fun i hi => h i (by omega)
+
+theorem regs_eq (s : State) (r : Reg) (h : r ≠ 0) : s.regs r = s.reg r := by simp [State.reg, h]
 
 end Person.ConvRun
