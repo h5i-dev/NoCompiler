@@ -355,6 +355,83 @@ pub(crate) fn find_free_space(
     ))
 }
 
+/// A new executable segment for a candidate no unused text holds: the program header of the
+/// file's `PT_NOTE` becomes a `PT_LOAD` (R E) whose bytes are appended to the file. The phdr count
+/// and table address (`AT_PHNUM`, `AT_PHDR`) stay as they are; only that entry's 56 bytes change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct NewSegment {
+    /// Index of the repurposed `PT_NOTE` program header.
+    pub phdr_index: u64,
+    /// File offset of the segment's bytes (the end of the file, congruent to `vaddr` mod page).
+    pub offset: u64,
+    /// Virtual address: the page after the highest segment's end, plus one guard page.
+    pub vaddr: u64,
+}
+
+const PAGE: u64 = 0x1000;
+
+/// Place `need` bytes in a new executable segment within jump range of `slot_lo`: above every
+/// `PT_LOAD` (and its bss) with a guard page, the program header of a `PT_NOTE` repurposed.
+pub(crate) fn new_segment(
+    elf: &ElfFile,
+    isa: &dyn L4Isa,
+    slot_lo: u64,
+    need: u64,
+) -> Result<(Placement, NewSegment), String> {
+    let need = need.div_ceil(4) * 4;
+    let rd = |at: usize, n: usize| -> Result<u64, String> {
+        let s = elf.bytes.get(at..at + n).ok_or("truncated ELF")?;
+        Ok(s.iter().rev().fold(0u64, |a, &x| (a << 8) | x as u64))
+    };
+    let phoff = rd(32, 8)?;
+    let phdr_index = (0..elf.phnum)
+        .find(|i| rd((phoff + 56 * i) as usize, 4) == Ok(4))
+        .ok_or("no unused text space and no PT_NOTE program header to turn into a new segment")?;
+    let top = elf
+        .segs
+        .iter()
+        .map(|s| s.vaddr + s.memsz)
+        .max()
+        .ok_or("no LOAD segment")?;
+    let vaddr = top.div_ceil(PAGE) * PAGE + PAGE;
+    let end = elf.bytes.len() as u64;
+    let offset = end.div_ceil(PAGE) * PAGE + vaddr % PAGE;
+    let jump_len = isa
+        .encode_jump(slot_lo, vaddr)
+        .map_err(|e| format!("new segment at {}: {e}", hex(vaddr)))?
+        .len() as u64;
+    Ok((
+        Placement {
+            start: vaddr,
+            end: vaddr + need,
+            jump_len,
+            source_symbol: None,
+        },
+        NewSegment {
+            phdr_index,
+            offset,
+            vaddr,
+        },
+    ))
+}
+
+/// The file with the new segment: `code` appended at `seg.offset` (zero padding before it) and the
+/// `PT_NOTE` header turned into its `PT_LOAD` (R E, page-aligned).
+pub(crate) fn write_new_segment(bytes: &mut Vec<u8>, seg: &NewSegment, code: &[u8]) {
+    let phoff = u64::from_le_bytes(bytes[32..40].try_into().unwrap());
+    bytes.resize(seg.offset as usize, 0);
+    bytes.extend_from_slice(code);
+    let p = (phoff + 56 * seg.phdr_index) as usize;
+    let len = code.len() as u64;
+    let mut h = Vec::with_capacity(56);
+    h.extend_from_slice(&1u32.to_le_bytes()); // PT_LOAD
+    h.extend_from_slice(&5u32.to_le_bytes()); // R E
+    for v in [seg.offset, seg.vaddr, seg.vaddr, len, len, PAGE] {
+        h.extend_from_slice(&v.to_le_bytes());
+    }
+    bytes[p..p + 56].copy_from_slice(&h);
+}
+
 /// Build the entry jump + fallback trampoline for `--hot-patch` mode:
 /// - `entry_patch` overwrites `[slot_lo, slot_lo + k)` with a jump to `place_lo` (+ NOP pad);
 /// - `trampoline_bytes` lives at `trampoline_pc` and replays the `k` displaced prologue bytes
@@ -389,6 +466,31 @@ mod tests {
     use super::*;
     use crate::l4gen::a64::A64_ISA;
     use crate::l4gen::rv64::RV64_ISA;
+
+    #[test]
+    fn new_segment_repurposes_note() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = root.join("examples/deploy/person-orig.elf");
+        let Ok(bytes) = std::fs::read(&path) else {
+            return;
+        };
+        let elf = crate::l4gen::parse_elf(bytes).unwrap();
+        let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
+        let (pl, seg) = new_segment(&elf, isa, 0x8d3e8, 1562).unwrap();
+        assert_eq!((pl.start, pl.end, seg.phdr_index), (0x10e000, 0x10e61c, 9));
+        assert_eq!(seg.offset % PAGE, seg.vaddr % PAGE);
+        let mut out = elf.bytes.clone();
+        write_new_segment(&mut out, &seg, &[0x13, 0, 0, 0]);
+        let e2 = crate::l4gen::parse_elf(out.clone()).unwrap();
+        assert_eq!(e2.segs.len(), elf.segs.len() + 1);
+        let s = e2.segs.iter().find(|s| s.vaddr == seg.vaddr).unwrap();
+        assert_eq!((s.off, s.filesz, s.memsz, s.flags), (seg.offset, 4, 4, 5));
+        // every byte but the repurposed header and the appended ones is unchanged
+        let p = (64 + 56 * 9) as usize;
+        assert!(elf.bytes.iter().enumerate().all(|(i, b)| (p..p + 56).contains(&i) || out[i] == *b));
+        // out of jump range of a slot far below
+        assert!(new_segment(&elf, isa, 0x10000, 16).is_err());
+    }
 
     #[test]
     fn encode_jump_round_trips_rv64_and_a64() {

@@ -814,6 +814,8 @@ impl L4Args {
             code_len: u64,
             entry_patch: Vec<u8>,
             trampoline: Option<place::HotPatchTrampoline>,
+            /// No unused text was large enough: the candidate is in a new segment.
+            new_seg: Option<place::NewSegment>,
         }
         let oop: Option<OopInfo> = if cand_len != len || explicit_place.is_some() || self.hot_patch
         {
@@ -832,7 +834,8 @@ impl L4Args {
             let need = cand_len + tramp_extra;
             let mut reserved_all = self.reserved.clone();
             reserved_all.push((lo, hi));
-            let mut placement = place::find_free_space(
+            // Unused text first; else (no `--place`) a new segment.
+            let (mut placement, new_seg) = match place::find_free_space(
                 &elf,
                 &text,
                 isa,
@@ -841,7 +844,20 @@ impl L4Args {
                 need,
                 &reserved_all,
                 explicit_place,
-            )?;
+            ) {
+                Ok(pl) => (pl, None),
+                Err(e) if explicit_place.is_none() => {
+                    let (pl, seg) = place::new_segment(&elf, isa, lo, need)
+                        .map_err(|e2| format!("{e}; {e2}"))?;
+                    eprintln!(
+                        "l4: no unused text of {need} bytes: new segment at {} (program header {})",
+                        hex(seg.vaddr),
+                        seg.phdr_index
+                    );
+                    (pl, Some(seg))
+                }
+                Err(e) => return Err(e),
+            };
             eprintln!(
                 "l4: out-of-place placement: [{}, {}) ({} bytes, source={})",
                 hex(placement.start),
@@ -888,6 +904,7 @@ impl L4Args {
                 code_len: cand_len,
                 entry_patch,
                 trampoline,
+                new_seg,
             })
         } else {
             None
@@ -913,7 +930,17 @@ impl L4Args {
             return Err("linked candidate words differ from the checked assembly".into());
         }
         let mut cand_elf = elf.bytes.clone();
-        if let Some(ref o) = oop {
+        if let Some(ref o) = oop
+            && let Some(ref seg) = o.new_seg
+        {
+            let fo_jump = (ts.off + lo - ts.vaddr) as usize;
+            cand_elf[fo_jump..fo_jump + o.entry_patch.len()].copy_from_slice(&o.entry_patch);
+            let mut code: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            if let Some(ref tramp) = o.trampoline {
+                code.extend_from_slice(&tramp.trampoline_bytes);
+            }
+            place::write_new_segment(&mut cand_elf, seg, &code);
+        } else if let Some(ref o) = oop {
             let fo_jump = (ts.off + lo - ts.vaddr) as usize;
             cand_elf[fo_jump..fo_jump + o.entry_patch.len()].copy_from_slice(&o.entry_patch);
             let fo_place = (ts.off + o.placement.start - ts.vaddr) as usize;
@@ -933,6 +960,14 @@ impl L4Args {
             }
         }
         fs::write(keep.join("cand.elf"), &cand_elf).map_err(|e| e.to_string())?;
+        if oop.as_ref().is_some_and(|o| o.new_seg.is_some()) {
+            // TODO(R): bind the new segment in Lean (elfR's segment list and image).
+            return Err(format!(
+                "the candidate was placed in a new segment ({}); its Lean binding is not \
+                 generated yet",
+                keep.join("cand.elf").display()
+            ));
+        }
 
         if let (true, Some(out)) = (self.export_only, &self.export_file) {
             let ns = &self.export_ns;
@@ -1643,7 +1678,16 @@ impl L4Args {
                 "code_bytes": o.code_len,
                 "jump_bytes": o.entry_patch.len(),
                 "source_symbol": o.placement.source_symbol,
+                "kind": if o.new_seg.is_some() { "new-segment" } else { "unused-text" },
             });
+            if let Some(ref seg) = o.new_seg {
+                m["segment"] = serde_json::json!({
+                    "vaddr": hex(seg.vaddr),
+                    "file_offset": hex(seg.offset),
+                    "program_header": seg.phdr_index,
+                    "replaces": "PT_NOTE",
+                });
+            }
             if let Some(ref tramp) = o.trampoline {
                 m["displaced_bytes"] = serde_json::json!(tramp.displaced_len);
                 m["trampoline_pc"] = serde_json::json!(hex(o.placement.start + o.code_len));
