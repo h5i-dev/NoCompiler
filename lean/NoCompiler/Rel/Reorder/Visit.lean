@@ -99,7 +99,7 @@ def Spec.toSide (dec : Path → Tm → Option Bool) (c : Img) (D : DomT) (w0 : N
   Seg := fun _ u u' => Core.Steps (M.step c) (M.inD D) u u' ∧
     (∀ x, x ∉ S.addrs M u → ¬ S.Z I w0 x → M.mem u' x = M.mem u x) ∧
     S.SegEnd M I dec c D w0 u u'
-  Exit := S.Exit M
+  Exit := S.Exit M I w0
   N := N
   k := S.cells.length
   addrs := S.addrs M
@@ -304,7 +304,7 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
       (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.Z I w0 y →
         M.mem u y = M.mem v y) →
       M.mem u x = M.mem v x → M.mem u' x = M.mem v' x) :
-    ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
+    ∃ uE vE, SL.Exit M I w0 uE ∧ SR.Exit M I w0 vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
       Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x := by
   have hL := spec_ok hI hdec hckL hvL w0 NL hiL
   have hR := spec_ok hI hdec hckR hvR w0 NR hiR
