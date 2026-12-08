@@ -96,6 +96,8 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L MU <u O
   fact L SH <u O
   fact L BI <u O
+  fact L IN <u O
+  fact L FL <u O
   fact R MU <u O
   fact R SH <u O
   fact R BI <u O

@@ -160,4 +160,105 @@ theorem hi_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 <
     ← dot_congr _ (fun i hi => ⟨(hag i hi).1, (hag i hi).2.2⟩), ← lane_hi_eq MR x f0 f1 _ (by omega)]
   simp only [evalRW, NoCompiler.w32]; congr 1; exact BitVec.add_zero _
 
+/-! ## Addresses and cells, from the head facts -/
+
+theorem w_ofNat (v : Word) : v = BitVec.ofNat 64 v.toNat := by simp
+
+theorem mulw_eq (a b : Word) : evalRW .mulw a b = ConvAddr.mulw a b := rfl
+
+theorem mulw_zero_left (b : Word) : evalRW .mulw 0 b = 0 := by
+  simp [evalRW, NoCompiler.w32]
+
+theorem add0 (z : Word) : z + 0 = z := by simp
+theorem zmul (z : Word) : 0 * z = 0 := by simp
+theorem zadd (z : Word) : 0 + z = z := by simp
+
+theorem msb_small (n : Nat) (h : n < 2 ^ 31) : (BitVec.ofNat 32 n).msb = false := by
+  simp only [BitVec.msb_eq_decide, BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (by omega)]; simp; omega
+
+theorem divw_zero_nat (A B : Nat) (hab : A < B) (hb : B < 2 ^ 31) :
+    evalRW .divw (BitVec.ofNat 64 A) (BitVec.ofNat 64 B) = 0 := by
+  simp only [evalRW, NoCompiler.w32, ConvAddr.low_ofNat, rvDiv]
+  have hb0 : BitVec.ofNat 32 B ≠ 0 := by
+    intro h
+    have := congrArg BitVec.toNat h
+    simp at this
+    rw [Nat.mod_eq_of_lt (by omega)] at this
+    omega
+  rw [if_neg hb0, BitVec.sdiv_eq, msb_small A (by omega), msb_small B hb]
+  have : BitVec.ofNat 32 A / BitVec.ofNat 32 B = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_udiv, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+    simp [Nat.div_eq_of_lt hab]
+  simp only [BitVec.udiv_eq, this]
+  rfl
+
+/-- `divw a b = 0` for `0 ≤ a < b < 2^31`. -/
+theorem divw_zero (a b : Word) (hab : a.toNat < b.toNat) (hb : b.toNat < 2 ^ 31) :
+    evalRW .divw a b = 0 := by
+  have := divw_zero_nat a.toNat b.toNat hab hb
+  simpa using this
+
+/-- **The original's input address** (its 32-bit chain, the shape dims as the head facts give
+    them): the pixel's row at `IN + (y·W + x)·D`. -/
+theorem addr_in (IN b H y W x OD oc D : Word) (hb : b = 0) (hy : y.toNat < H.toNat)
+    (hH : H.toNat ≤ 128) (hx : x.toNat < W.toNat) (hW : W.toNat ≤ 128) (hoc : oc.toNat < OD.toNat)
+    (hOD : OD.toNat ≤ 256) (hD : D.toNat ≤ 256) :
+    IN + evalRW .mulw (evalRW .divw oc OD) D +
+        evalRW .mulw D (x + evalRW .mulw W (y + evalRW .mulw b H)) =
+      IN + BitVec.ofNat 64 ((y.toNat * W.toNat + x.toNat) * D.toNat) := by
+  subst hb
+  rw [divw_zero oc OD hoc (by omega), mulw_zero_left, mulw_zero_left, add0, add0, mulw_eq, mulw_eq, w_ofNat W, w_ofNat y, ConvAddr.mulw_ofNat _ _ (by
+      have := Nat.mul_le_mul (show W.toNat ≤ 128 by omega) (show y.toNat ≤ 128 by omega); omega),
+    w_ofNat x, ← BitVec.ofNat_add, w_ofNat D, ConvAddr.mulw_ofNat _ _ (by
+      have h1 := Nat.mul_le_mul (show W.toNat ≤ 128 by omega) (show y.toNat ≤ 128 by omega)
+      have h2 := Nat.mul_le_mul (show D.toNat ≤ 256 by omega) (show x.toNat + W.toNat * y.toNat ≤ 128 + 16384 by omega)
+      omega)]
+  simp only [BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (show W.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (show y.toNat < 2 ^ 64 by omega),
+    Nat.mod_eq_of_lt (show x.toNat < 2 ^ 64 by omega), Nat.mod_eq_of_lt (show D.toNat < 2 ^ 64 by omega)]
+  congr 2
+  rw [Nat.mul_comm D.toNat, Nat.mul_comm W.toNat, Nat.add_comm x.toNat]
+
+/-- **The original's filter address** (`dims[1..2] = 1`): row `oc` at `FL + D·oc`. -/
+theorem addr_flt (FL D oc : Word) (hoc : oc.toNat < 256) :
+    FL + 1#64 * D * evalRW .mulw 1#64 oc = FL + D * oc := by
+  rw [mulw_eq, w_ofNat oc, show (1#64 : Word) = BitVec.ofNat 64 1 from rfl,
+    ConvAddr.mulw_ofNat _ _ (by omega), Nat.one_mul, BitVec.one_mul]
+
+/-- **Equal cells**: the original's cell `(y·W + x, oc)` (batch 0) and the candidate's
+    `(p, 2j + c)` at the same address have the same pixel and channel. -/
+theorem cell_match (O b H y W x OD oc p j c : Word) (hb : b = 0) (hy : y.toNat < H.toNat)
+    (hx : x.toNat < W.toNat) (hoc : oc.toNat < OD.toNat) (hp : p.toNat < H.toNat * W.toNat)
+    (hj : 2 * j.toNat + c.toNat < OD.toNat) (hH : H.toNat ≤ 128) (hW : W.toNat ≤ 128)
+    (hOD : OD.toNat ≤ 256)
+    (h : O + ((b * H + y) * W + x) * OD + oc = O + p * OD + 2#64 * j + c) :
+    oc = 2#64 * j + c ∧ y.toNat * W.toNat + x.toNat = p.toNat := by
+  subst hb
+  have e := congrArg (· - O) h
+  rw [BitVec.add_assoc O, BitVec.add_assoc O, BitVec.add_assoc O, BitVec.add_comm O,
+    BitVec.add_sub_cancel, BitVec.add_comm O, BitVec.add_sub_cancel] at e
+  rw [w_ofNat y, w_ofNat W, w_ofNat x, w_ofNat OD, w_ofNat oc, w_ofNat p, w_ofNat j, w_ofNat c,
+    show (2#64 : Word) = BitVec.ofNat 64 2 from rfl, zmul, zadd,
+    ← BitVec.ofNat_mul, ← BitVec.ofNat_add, ← BitVec.ofNat_mul, ← BitVec.ofNat_add,
+    ← BitVec.ofNat_mul, ← BitVec.ofNat_mul, ← BitVec.ofNat_add, ← BitVec.ofNat_add] at e
+  have hq : y.toNat * W.toNat + x.toNat < H.toNat * W.toNat := by
+    have := Nat.mul_le_mul_right W.toNat (show y.toNat + 1 ≤ H.toNat by omega)
+    rw [Nat.add_mul, Nat.one_mul] at this; omega
+  have hHW : H.toNat * W.toNat ≤ 128 * 128 := Nat.mul_le_mul hH hW
+  have b1 : (y.toNat * W.toNat + x.toNat) * OD.toNat + oc.toNat < 2 ^ 64 := by
+    have := Nat.mul_le_mul (show y.toNat * W.toNat + x.toNat ≤ 16384 by omega) hOD; omega
+  have b2 : p.toNat * OD.toNat + (2 * j.toNat + c.toNat) < 2 ^ 64 := by
+    have := Nat.mul_le_mul (show p.toNat ≤ 16384 by omega) hOD; omega
+  have e' := congrArg BitVec.toNat e
+  simp only [BitVec.toNat_ofNat] at e'
+  rw [Nat.mod_eq_of_lt b1, Nat.mod_eq_of_lt (by rw [← Nat.add_assoc] at b2; exact b2)] at e'
+  rw [Nat.add_assoc] at e'
+  obtain ⟨h1, h2⟩ := cell_inj hoc hj e'
+  refine ⟨?_, h1⟩
+  rw [w_ofNat oc, w_ofNat j, w_ofNat c, h2, show (2#64 : Word) = BitVec.ofNat 64 2 from rfl,
+    ← BitVec.ofNat_mul, ← BitVec.ofNat_add]
+
 end Person.ConvLinks
