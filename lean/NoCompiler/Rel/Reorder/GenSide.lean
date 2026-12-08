@@ -125,6 +125,8 @@ structure Spec where
       (Rel/Reorder/Jump.lean), at most `jdepth` of them along a path. -/
   jumps : List SumSpec := []
   jdepth : Nat := 0
+  /-- Callee entries whose calls are one step (Gen `summ`). -/
+  calls : List Word := []
   /-- Inner map loops passed the same way (Rel/Reorder/MapJump.lean). -/
   maps : List MapSpec := []
   /-- Buffer invariants at the head (Rel/Reorder/Buf.lean). -/
@@ -168,7 +170,7 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
-    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec⟩
+    S.maps.map (fun J => (J.hd, 1)), dec, resolveP dec, S.calls⟩
 
 /-- The jump whose loop head is `p`. -/
 def Spec.findJ (p : Word) : Option Jmp :=

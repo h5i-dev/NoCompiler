@@ -2260,6 +2260,12 @@ pub fn text_to_cert_all(
             if !js.is_empty() || !ms.is_empty() {
                 jumps += &format!(", jdepth := {}", js.len() + ms.len());
             }
+            if !calls.is_empty() {
+                jumps += &format!(
+                    ", calls := {}",
+                    lst(calls.iter().map(|a| a.to_string()).collect())
+                );
+            }
             if !ro.bufs[s].is_empty() {
                 let bs: Vec<String> = ro.bufs[s]
                     .iter()
