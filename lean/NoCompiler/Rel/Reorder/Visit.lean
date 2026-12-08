@@ -32,10 +32,10 @@ def Spec.visitOk (outT lenT : Tm) (lim : Nat) : Bool :=
     (pairs k).all (fun p => (cs[p.1]?.bind fun a => cs[p.2]?.map fun b =>
       dec P0 (eqT a b) == some false).getD false) &&
     cs.all (fun c => dec P0 (NLemma.ltT (.rop .sub c outT) lenT) == some true) &&
-    cs.all (fun c => dec P0 (NLemma.leT (.lit (BitVec.ofNat 64 S.zone))
+    cs.all (fun c => S.zone == 0 || dec P0 (NLemma.leT (.lit (BitVec.ofNat 64 S.zone))
       (.rop .sub c (.rop .sub (.var I.sp) (.lit (BitVec.ofNat 64 S.zone))))) == some true) &&
     dec P0 (eqT (.rop .mul (S.N.toTm σh) (.lit (BitVec.ofNat 64 k))) lenT) == some true &&
-    dec P0 (NLemma.leT (S.N.toTm σh) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / k)))) == some true &&
+    (k == 1 || dec P0 (NLemma.leT (S.N.toTm σh) (.lit (BitVec.ofNat 64 ((2 ^ 64 - 1) / k)))) == some true) &&
     cs.all (fun a => cs.all fun b => dec P2 (eqT a (Tm.shift lim b)) == some false)
 
 end
@@ -237,7 +237,11 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
     intro k u hinv x hx hz
     obtain ⟨ρ, dT, _, hcv, _, _, _, hsp⟩ := visit hinv
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
-    have := dT _ (hnz _ (List.mem_map.2 ⟨a, ha, rfl⟩))
+    have hz0 := hnz _ (List.mem_map.2 ⟨a, ha, rfl⟩)
+    simp only [Bool.or_eq_true, beq_iff_eq] at hz0
+    rcases hz0 with hz0 | hz0
+    · unfold Spec.Z zoneRegion Shared.Region.mem at hz; rw [hz0] at hz; simp at hz
+    have := dT _ hz0
     rw [NLemma.leT_B] at this
     change decide ((BitVec.ofNat 64 S.zone).toNat ≤ (evalR .sub ((a.toTm S.start).W _)
       (evalR .sub ((Tm.var I.sp).W _) (BitVec.ofNat 64 S.zone))).toNat) = true at this
@@ -252,6 +256,11 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
     have e := dT _ hcnt
     rw [eqT_B, beq_iff_eq] at e
     change evalR .mul ((S.N.toTm S.start).W _) (BitVec.ofNat 64 S.cells.length) = _ at e
+    rcases (by simpa only [Bool.or_eq_true, beq_iff_eq] using hNb :
+        S.cells.length = 1 ∨ _) with hk1 | hNb
+    · show N * S.cells.length = _
+      rw [hNv, hlen] at e
+      rw [← e, ← hN, hk1]; simp [evalR]
     have b := dT _ hNb
     rw [NLemma.leT_B] at b
     change decide (((S.N.toTm S.start).W _).toNat ≤ (BitVec.ofNat 64 ((2 ^ 64 - 1) / S.cells.length)).toNat) = true at b

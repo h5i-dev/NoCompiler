@@ -14,22 +14,23 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2)
 
-/-- The entry registers agree on both sides. -/
-def entryEq : Path := (List.range 32).map fun i => (eqT (.var (2 * i)) (.var (2 * i + 1)), true)
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
 
 def pairCheck (SL SR : Spec) (endsL endsR : List (Rel.Side × Path)) (outT lenT : Tm) : Bool :=
   endsL.all fun oL => endsR.all fun oR =>
-    let P := relPath labL oL.2 ++ relPath labR oR.2 ++ entryEq
+    let P := relPath labL oL.2 ++ relPath labR oR.2
     SL.cells.all fun a => SR.cells.all fun b =>
       let ta := Tm.relabel labL (a.toTm SL.start)
       let tb := Tm.relabel labR (b.toTm SR.start)
-      dec P (eqT ta tb) == some false ||
-        eqUnder dec 4 P (byteAt (Tm.relabel labL oL.1.mem) ta 0)
-          (agreeR dec P (Tm.relabel labL outT) (Tm.relabel labL lenT) (.var (2 * I.sp)) SL.zone
-            (2 * SR.C.mem + 1) (2 * SL.C.mem) (byteAt (Tm.relabel labR oR.1.mem) ta 0))
+      let Q := (eqT ta tb, true) :: P
+      decN dec P (eqT ta tb) == some false ||
+        let l := byteAt (Tm.relabel labL oL.1.mem) ta 0
+        eqUnder dec 4 Q l
+          (agreeR (decN dec) Q (Tm.relabel labL outT) (Tm.relabel labL lenT) (.var (2 * I.sp)) SL.zone
+            (2 * SR.C.mem + 1) (2 * SL.C.mem)
+            (canon (decN dec) Q (ta :: ldAddrs l) (byteAt (Tm.relabel labR oR.1.mem) ta 0)))
 
 end
 
@@ -98,37 +99,32 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
   let ρbs := startEnv (M := M) ρb v v
   have hu' : ρbs.u = ρas.u := by simp [ρas, ρbs, startEnv, hua, hub]
   let ρj := joint ρas ρbs
-  have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2 ++ entryEq) := by
-    refine Path.holds_append (Path.holds_append ?_ ?_) ?_
+  have hww : ∀ i < 32, ρbs.w i = ρas.w i := fun i hi => by
+    show ρb.w i = ρa.w i; rw [hwa i hi, hwb i hi]
+  have hP : Path.Holds ρj (relPath labL oL.2 ++ relPath labR oR.2) := by
+    refine Path.holds_append ?_ ?_
     · exact relPath_holds labL (fun t => relabelL_B ρas ρbs t) hPL
-    · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' t) hPR
-    · intro q hq
-      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hq
-      have hk' := List.mem_range.1 hk
-      show (eqT _ _).B ρj = true
-      rw [eqT_B]
-      have e1 : (Tm.var (2 * k)).W ρj = ρa.w k := by
-        show (if 2 * k % 2 = 0 then ρas.w (2 * k / 2) else ρbs.w (2 * k / 2)) = _
-        simp [ρas, startEnv]
-      have e2 : (Tm.var (2 * k + 1)).W ρj = ρb.w k := by
-        show (if (2 * k + 1) % 2 = 0 then ρas.w ((2 * k + 1) / 2) else ρbs.w ((2 * k + 1) / 2)) = _
-        have o1 : (2 * k + 1) % 2 = 0 ↔ False := by simp [Nat.add_mod]
-        have o2 : (2 * k + 1) / 2 = k := by simp [Nat.add_div]
-        simp only [o1, o2, ite_false]; rfl
-      rw [e1, e2, hwa k hk', hwb k hk']; simp
+    · exact relPath_holds labR (fun t => relabelR_B ρas ρbs hu' hww t) hPR
   obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hxu
   obtain ⟨b, hb, hx⟩ := List.mem_map.1 hxv
   have hta : (Tm.relabel labL (a.toTm SL.start)).W ρj = a.eval (M.reg u) := by
     rw [relabelL_W, AExp.toTm_W]; exact regs_of_rep hrepa a (hcL a ha)
   have htb : (Tm.relabel labR (b.toTm SR.start)).W ρj = b.eval (M.reg v) := by
-    rw [relabelR_W _ _ hu', AExp.toTm_W]; exact regs_of_rep hrepb b (hcR b hb)
+    rw [relabelR_W _ _ hu' hww, AExp.toTm_W]; exact regs_of_rep hrepb b (hcR b hb)
   have hpc := List.all_eq_true.1 (List.all_eq_true.1 (List.all_eq_true.1
     (List.all_eq_true.1 hpair oL hoL) oR hoR) a ha) b hb
   simp only [Bool.or_eq_true, beq_iff_eq] at hpc
   rcases hpc with hne | heq
-  · have := hdec ρj _ _ false hne hP
+  · have := decN_sound hdec ρj _ _ false hne hP
     rw [eqT_B, hta, htb, hx] at this; simp at this
-  · have e := eqUnder_sound hdec 4 _ _ _ heq hP
+  · have hQ : Path.Holds ρj ((eqT (Tm.relabel labL (a.toTm SL.start)) (Tm.relabel labR (b.toTm SR.start)), true) ::
+        (relPath labL oL.2 ++ relPath labR oR.2)) := by
+      intro q hq
+      rcases List.mem_cons.1 hq with rfl | hq
+      · show (eqT _ _).B ρj = true
+        rw [eqT_B, hta, htb, hx]; simp
+      · exact hP q hq
+    have e := eqUnder_sound hdec 4 _ _ _ heq hQ
     -- the agreement of the two start memories outside out ∪ zone
     have hout : (Tm.relabel labL outT).W ρj = outT.W (env0 w0) := by
       rw [relabelL_W]; exact pure_W (fun k hk => hwa k hk) hpo
@@ -159,11 +155,17 @@ theorem pair_sound (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : D
       simp only [o1, o2, ite_false, Nat.mul_mod_right, ite_true,
         Nat.mul_div_cancel_left _ (show 0 < 2 by decide)]
       exact hm.symm
-    have hr := agreeR_eval hdec hP hz64 hag' (byteAt (Tm.relabel labR oR.1.mem)
-      (Tm.relabel labL (a.toTm SL.start)) 0)
-    rw [show (agreeR dec _ _ _ _ _ _ _ (byteAt (Tm.relabel labR oR.1.mem)
-      (Tm.relabel labL (a.toTm SL.start)) 0)).W ρj = _ from congrArg V.W hr] at e
-    rw [Tm.eval_W, byteAt_W, byteAt_W, relabelL_M, relabelR_M _ _ hu', hta] at e
+    have hc := canon_eval (decN_sound hdec) hQ (Tm.relabel labL (a.toTm SL.start) ::
+      ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
+      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0)
+    have hr := agreeR_eval (decN_sound hdec) hQ hz64 hag' (canon (decN dec) ((eqT (Tm.relabel labL (a.toTm SL.start))
+        (Tm.relabel labR (b.toTm SR.start)), true) :: (relPath labL oL.2 ++ relPath labR oR.2))
+      (Tm.relabel labL (a.toTm SL.start) ::
+        ldAddrs (byteAt (Tm.relabel labL oL.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
+      (byteAt (Tm.relabel labR oR.1.mem) (Tm.relabel labL (a.toTm SL.start)) 0))
+    rw [show (agreeR (decN dec) _ _ _ _ _ _ _ (canon (decN dec) _ _ (byteAt (Tm.relabel labR oR.1.mem)
+      (Tm.relabel labL (a.toTm SL.start)) 0))).W ρj = _ from congrArg V.W (hr.trans hc)] at e
+    rw [Tm.eval_W, byteAt_W, byteAt_W, relabelL_M, relabelR_M _ _ hu' hww, hta] at e
     rw [hrL.2.2.2.2.1, hrR.2.2.2.2.1]
     have := eq_of_read8 e
     simpa using this
