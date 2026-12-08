@@ -95,11 +95,16 @@ structure SumSpec where
   /-- The bound (over `fixed`, the entry registers, `mvar C.mem`). -/
   N : Tm
   fuel : Nat
+  /-- The accumulator is updated with `addw` (32-bit, sign-extended) instead of `add`. -/
+  w32 : Bool := false
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : SumSpec)
 
 def SumSpec.h : Word := S.C.pcL
+
+/-- The accumulator's update term. -/
+def SumSpec.updT (x : Tm) : Tm := if S.w32 then .rwop .addw x S.g else .rop .add x S.g
 
 def SumSpec.start : Rel.Side := cutSide false (some S.h) S.C.regsL S.C.slotsL S.C.mem
 
@@ -120,11 +125,11 @@ def SumSpec.endOk (o : Rel.Side × Path) : Bool :=
       o.1.mem == S.start.mem && checkCut I dec S.C [] o.1 o.1 o.2 &&
         pinEq dec S.C o.1 o.2 S.k (.rop .add (.var S.k) (.lit 1)) &&
         S.fixed.all (fun v => pinEq dec S.C o.1 o.2 v (.var v)) &&
-        pinEq dec S.C o.1 o.2 S.a (.rop .add (.var S.a) S.g) &&
+        pinEq dec S.C o.1 o.2 S.a (S.updT (.var S.a)) &&
         dec o.2 (.br .bltu (.rop .add (.var S.k) (.lit 1)) S.N) == some true
     else if p == S.E.pcL then
       checkCut I dec S.E [] o.1 o.1 o.2 &&
-        pinEq dec S.E o.1 o.2 S.s (.rop .add (.var S.a) S.g) &&
+        pinEq dec S.E o.1 o.2 S.s (S.updT (.var S.a)) &&
         dec o.2 (eqT (.rop .add (.var S.k) (.lit 1)) S.N) == some true
     else false
   | none => false
@@ -165,6 +170,13 @@ def SumSpec.Exit (w0 : Nat → Word) (x : Word) (u : M.S) : Prop :=
 def SumSpec.G (ρb : Env) (c : Word) : Word :=
   S.g.W { ρb with w := fun i => if i = S.k then c else ρb.w i }
 
+/-- The accumulator's update on values. -/
+def SumSpec.op (x y : Word) : Word := if S.w32 then evalRW .addw x y else x + y
+
+theorem SumSpec.updT_W (ρ : Env) (a : Nat) : (S.updT (.var a)).W ρ = S.op (ρ.w a) (S.g.W ρ) := by
+  unfold SumSpec.updT SumSpec.op
+  cases S.w32 <;> rfl
+
 end
 
 section
@@ -194,8 +206,8 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     ∀ k A u n sf, S.Inv M I w0 ρb k A u → Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
-        ((k + 1 < S.N.W ρb ∧ S.Inv M I w0 ρb (k + 1) (A + S.G ρb k) u') ∨
-          (k + 1 = S.N.W ρb ∧ S.Exit M I w0 (A + S.G ρb k) u')) := by
+        ((k + 1 < S.N.W ρb ∧ S.Inv M I w0 ρb (k + 1) (S.op A (S.G ρb k)) u') ∨
+          (k + 1 = S.N.W ρb ∧ S.Exit M I w0 (S.op A (S.G ρb k)) u')) := by
   intro k A u n sf hinv hrun
   unfold SumSpec.check at hck
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
@@ -285,8 +297,8 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       · simp [ρ1, Env.cutUsing, ρs, startEnv, huf]
       · intro i hi; rw [ew i hi]; exact hw i hi
       · rw [cutUsing_pin hek, hekW]; show evalR .add (ρ.w S.k) 1 = _; simp [evalR, hk]
-      · rw [cutUsing_pin hea, heaW]
-        show evalR .add (ρ.w S.a) (S.g.W ρs) = _; simp [evalR, hA, hgG]
+      · rw [cutUsing_pin hea, heaW, SumSpec.updT_W]
+        show S.op (ρ.w S.a) _ = _; rw [hA, hgG]
       · intro v hv
         obtain ⟨ev, hev, hevW⟩ := pinEq_sound hdec (hpfix v hv) hpo
         rw [cutUsing_pin hev, hevW]; exact hfix v hv
@@ -320,8 +332,8 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
         · rw [era]; exact hret
         · simp [ρ1, Env.cutUsing, ρs, startEnv, huf]
         · intro i hi; rw [ew i hi]; exact hw i hi
-        · rw [cutUsing_pin hes, hesW]
-          show evalR .add (ρ.w S.a) (S.g.W ρs) = _; simp [evalR, hA, hgG]
+        · rw [cutUsing_pin hes, hesW, SumSpec.updT_W]
+          show S.op (ρ.w S.a) _ = _; rw [hA, hgG]
       · cases hend
   · cases hend
 
@@ -329,6 +341,36 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
 def wsum (f : Nat → Word) : Nat → Word
   | 0 => 0
   | n + 1 => f 0 + wsum (fun i => f (i + 1)) n
+
+/-- `A` updated with `f 0`, …, `f (n − 1)` by `op`. -/
+def wfold (op : Word → Word → Word) (A : Word) (f : Nat → Word) : Nat → Word
+  | 0 => A
+  | n + 1 => wfold op (op A (f 0)) (fun i => f (i + 1)) n
+
+/-- With `add`: `A + Σ`. -/
+theorem wfold_add : ∀ (n : Nat) (A : Word) (f : Nat → Word), wfold (· + ·) A f n = A + wsum f n
+  | 0, A, f => by simp [wfold, wsum]
+  | n + 1, A, f => by
+    simp only [wfold, wsum, wfold_add n, BitVec.add_assoc]
+
+theorem setWidth_signExtend32 (z : BitVec 32) : (z.signExtend 64).setWidth 32 = z := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_signExtend]
+  simp [hi, show i < 64 by omega]
+
+/-- `Σ_{i<n}` of the low 32 bits. -/
+def wsum32 (f : Nat → Word) : Nat → BitVec 32
+  | 0 => 0
+  | n + 1 => (f 0).setWidth 32 + wsum32 (fun i => f (i + 1)) n
+
+/-- With `addw` (at least one step): the sign extension of the 32-bit sum. -/
+theorem wfold_addw : ∀ (n : Nat) (A : Word) (f : Nat → Word),
+    wfold (evalRW .addw) A f (n + 1) = (A.setWidth 32 + wsum32 f (n + 1)).signExtend 64
+  | 0, A, f => by simp [wfold, wsum32, evalRW, w32]
+  | n + 1, A, f => by
+    rw [wfold, wfold_addw n]
+    simp only [evalRW, w32, setWidth_signExtend32, wsum32, BitVec.add_assoc]
 
 /-- **The sum summary.** From a head visit with counter `k < N`, the run reaches the exit with
     `E`'s variable `s` equal to `A + Σ_{i < N − k} g[k := k + i]`. -/
@@ -339,7 +381,7 @@ theorem sum_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
-        S.Exit M I w0 (A + wsum (fun i => S.G ρb (k + BitVec.ofNat 64 i)) r) u' := by
+        S.Exit M I w0 (wfold S.op A (fun i => S.G ρb (k + BitVec.ofNat 64 i)) r) u' := by
   intro r
   induction r with
   | zero =>
@@ -356,10 +398,9 @@ theorem sum_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     · have hr' : r = (S.N.W ρb).toNat - (k + 1).toNat := by rw [hk1]; omega
       obtain ⟨u', m, hm, hrun', hst', hex'⟩ := ih (k + 1) _ u1 m1 sf hr' hlt hinv1 hrun1
       refine ⟨u', m, by omega, hrun', hst1.trans hst', ?_⟩
-      have : A + S.G ρb k + wsum (fun i => S.G ρb (k + 1 + BitVec.ofNat 64 i)) r =
-          A + wsum (fun i => S.G ρb (k + BitVec.ofNat 64 i)) (r + 1) := by
-        simp only [wsum, BitVec.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
-        congr 2
+      have : wfold S.op (S.op A (S.G ρb k)) (fun i => S.G ρb (k + 1 + BitVec.ofNat 64 i)) r =
+          wfold S.op A (fun i => S.G ρb (k + BitVec.ofNat 64 i)) (r + 1) := by
+        simp only [wfold, BitVec.add_zero, BitVec.ofNat_add, BitVec.add_assoc]
         congr 1
         funext i
         rw [BitVec.add_comm 1]; rfl
@@ -368,7 +409,7 @@ theorem sum_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
         have := congrArg BitVec.toNat heq; rw [hk1] at this; omega
       subst hr0
       refine ⟨u1, m1, hm1, hrun1, hst1, ?_⟩
-      simpa [wsum] using hex
+      simpa [wfold] using hex
 
 end
 
