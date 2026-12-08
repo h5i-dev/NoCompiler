@@ -4,6 +4,11 @@
 	.file	"conv_fast.c"
 # Typed: reads fields of params (48 B) and the shapes of input, filter and output (28 B each);
 # compares the other pointers only. Stack arguments: bias, output_shape, output_data.
+#: extern fn _ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii
+#:   in a0: int, a1: int, a2: int
+#:   out a0: int
+#:   stack 0
+
 #: fn nc_conv_guard [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o]
 #:   in a0: int(π), a1: int(μ), a2: int(σ), a3: int(ι), a4: int(x), a5: int(φ), a6: int(f), a7: int(β)
 #:   in sp: int(sa)
@@ -170,6 +175,24 @@ nc_conv_guard:
 .Lfunc_end0:
 	.size	nc_conv_guard, .Lfunc_end0-nc_conv_guard
 
+#: fn nc_conv_body [π, μ, σ, ι, x, φ, f, β, sa, b, ω, o, H, W, D, OD, P, NI, NF, NO, nb, OD2, D2]
+#:   in a0: int(π), a1: int(μ), a2: int(σ), a3: int(ι), a4: int(x), a5: int(φ), a6: int(f),
+#:      a7: int(β), sp: int(sa)
+#:   borrow π |-> bytes[48] ro,
+#:          ι |-> bytes[24] ro {8: i32(H), 12: i32(W), 16: i32(D)},
+#:          φ |-> bytes[24] ro {4: i32(OD)},
+#:          μ |-> bytes[4OD] ro, σ |-> bytes[4OD] ro, x |-> bytes[NI] ro, f |-> bytes[NF] ro,
+#:          b |-> bytes[nb] ro, o |-> bytes[NO] rw,
+#:          sa |-> bytes[24] ro {0: int(b), 8: int(ω), 16: int(o)}
+#:   where 4 | π, 4 | μ, 4 | σ, 4 | ι, 4 | φ, 4 | b,
+#:         1 <= H <= 128, 1 <= W <= 128, 1 <= D <= 256, 8 | D, 1 <= OD <= 256, 2 | OD,
+#:         P = H * W, NI = P * D, NF = OD * D, NO = P * OD,
+#:         OD = 2 * OD2, D2 = 2 * D, NF = OD2 * D2,
+#:         P <= 16384, NI <= 4194304, NF <= 65536, NO <= 4194304,
+#:         (b = 0 && nb = 0) || (b != 0 && nb = 4 * OD),
+#:         sa <= 18446744073709551592
+#:   stack 2288
+#:   frame 2288 split 2032 slots 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 2184, 2192, 2200, 2208, 2216, 2224, 2232, 2240, 2248, 2256, 2264, 2272, 2280 addr [136, 2184)
 	.globl	nc_conv_body
 	.p2align	2
 	.type	nc_conv_body,@function
@@ -240,11 +263,22 @@ nc_conv_body:
 	sd	a1, 88(sp)
 	bge	a1, a0, .LBB1_13
 .LBB1_3:
+#: inv [j, q, cd] a6: int(f + cd), [sp + 88]: int(2 * j), [sp + 80]: int(o + 1 + 2 * j),
+#:   [sp + 16]: int(P), [sp + 24]: int(D), [sp + 32]: int(μ), [sp + 40]: int(σ), [sp + 48]: int(x),
+#:   [sp + 56]: int(2 * D), [sp + 64]: int(P), [sp + 112]: int(q), [sp + 128]: int(OD),
+#:   s8: int(b), s10: int(D)
+#:   where 8 * q = D, cd = j * D2, 0 <= j < OD2 decreases OD2 - j
 	blez	s10, .LBB1_6
 	addi	a0, sp, 136
 	ld	a1, 24(sp)
 	mv	a2, a6
 .LBB1_5:
+#: inv [c] a0: int(sa - 2152 + 8 * c), a1: int(D - c), a2: int(f + cd + c), a6: int(f + cd),
+#:   [sp + 88]: int(2 * j), [sp + 80]: int(o + 1 + 2 * j),
+#:   [sp + 16]: int(P), [sp + 24]: int(D), [sp + 32]: int(μ), [sp + 40]: int(σ), [sp + 48]: int(x),
+#:   [sp + 56]: int(2 * D), [sp + 64]: int(P), [sp + 112]: int(q), [sp + 128]: int(OD),
+#:   s8: int(b), s10: int(D)
+#:   where 0 <= c < D decreases D - c
 	add	a3, a2, s10
 	lb	a3, 0(a3)
 	lb	a4, 0(a2)
@@ -292,6 +326,14 @@ nc_conv_body:
 	add	s5, s5, s10
 	beqz	s4, .LBB1_2
 .LBB1_9:
+#: inv [px, pd, po] s5: int(x + pd), s7: int(o + 1 + 2 * j + po), s4: int(P - px),
+#:   s2: int(σ + 8 * j), s3: int(σ + 8 * j + 4), s6: int(μ + 8 * j + 4),
+#:   [sp + 104]: int(b + 8 * j), [sp + 120]: int(μ + 8 * j), [sp + 96]: int(b + 8 * j + 4),
+#:   [sp + 72]: int(f + cd), [sp + 88]: int(2 * j), [sp + 80]: int(o + 1 + 2 * j),
+#:   [sp + 16]: int(P), [sp + 24]: int(D), [sp + 32]: int(μ), [sp + 40]: int(σ), [sp + 48]: int(x),
+#:   [sp + 56]: int(2 * D), [sp + 64]: int(P), [sp + 112]: int(q), [sp + 128]: int(OD),
+#:   s8: int(b), s10: int(D)
+#:   where pd = px * D, po = px * OD, 0 <= px < P decreases P - px
 	addi	a1, sp, 136
 	mv	a0, s5
 	ld	a2, 112(sp)
