@@ -6,6 +6,13 @@
 # entry, and it jumps to the fallback, the original body (nc_conv_fallback, placed by the tool).
 # Stack below the entry sp: 96 here, 2288 in nc_conv_body (zone 2400).
     .text
+    .globl nc_conv_fallback
+    .p2align 2
+# The fallback stands for the trampoline (the displaced prologue replay and the jump back into the
+# original); placed first so it has the same address in both files (the checker's `exit`).
+nc_conv_fallback:
+    ebreak
+    .size nc_conv_fallback, .-nc_conv_fallback
     .globl nc_conv_patch
     .p2align 2
 nc_conv_patch:
@@ -206,5 +213,3 @@ nc_conv_guard:
 
     .globl nc_conv_body
     .set nc_conv_body, 0x700000
-    .globl nc_conv_fallback
-    .set nc_conv_fallback, 0x710000

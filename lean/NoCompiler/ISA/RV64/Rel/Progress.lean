@@ -1,3 +1,4 @@
+import Std.Tactic.BVDecide
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Rel.Checker.Gen.Progress
 
@@ -25,8 +26,7 @@ def needI (i : Instr) (pc : Word) (σ : Side) : List Tm :=
   | .store op rs1 _ off =>
     [alignT (.rop .add (Gen.get σ rs1.val) (.lit (off.signExtend 64))) op.width]
   | .jal _ off => [.blit (decide (aligned (pc + off.signExtend 64) 4))]
-  | .jalr _ rs1 off =>
-    [alignT (.rop .and (.rop .add (Gen.get σ rs1.val) (.lit (off.signExtend 64))) (.lit (~~~1))) 4]
+  | .jalr _ rs1 off => [alignT (.rop .add (Gen.get σ rs1.val) (.lit (off.signExtend 64))) 4]
   | .branch _ _ _ off => [.blit (decide (aligned (pc + off.signExtend 64) 4))]
   | .ecall | .unimp => [.blit false]
   | _ => []
@@ -52,6 +52,17 @@ theorem alignT_B {ρ : Env} {a : Tm} {n : Nat} (hn : n = 1 ∨ n = 2 ∨ n = 4 �
     (h : (alignT a n).B ρ = true) : aligned (a.W ρ) n := by
   apply aligned_of_and hn
   simpa [alignT, evalBr, evalR] using h
+
+/-- `jalr` clears bit 0 of an aligned target: the same target. -/
+theorem aligned_and_not1 {x : Word} (h : aligned x 4) : aligned (x &&& ~~~1#64) 4 := by
+  have h3 : x &&& 3#64 = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    unfold aligned at h
+    rw [BitVec.toNat_and]
+    have := Nat.and_two_pow_sub_one_eq_mod x.toNat 2
+    simp_all
+  have : x &&& ~~~1#64 = x := by bv_decide
+  rw [this]; exact h
 
 theorem LdOp.width_cases (op : LdOp) : op.width = 1 ∨ op.width = 2 ∨ op.width = 4 ∨ op.width = 8 := by
   cases op <;> simp [LdOp.width]
@@ -87,7 +98,8 @@ theorem exec_some {ρ : Env} {σ : Side} {s : State} {i : Instr} {p : Word} (hpc
   | jalr rd rs1 off =>
     have h := alignT_B (by decide) (hneed _ (List.mem_singleton_self _))
     simp only [Tm.W_rop, Tm.W_lit, evalR, ← hreg] at h
-    simp [exec, jumpTo]; simpa using h
+    have h' := aligned_and_not1 h
+    simp [exec, jumpTo]; simpa using h'
   | branch op rs1 rs2 off =>
     have ha := of_decide_eq_true (hneed _ (List.mem_singleton_self _))
     by_cases hb : evalBr op (s.reg rs1) (s.reg rs2) = true

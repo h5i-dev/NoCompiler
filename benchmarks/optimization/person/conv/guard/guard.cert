@@ -5,3 +5,5 @@ sep a0, 24, sp - 96, 96
 sep a3, 24, sp - 96, 96
 sep a5, 24, sp - 96, 96
 sep ld(M0, sp + 8), 24, sp - 96, 96
+# nc_conv_fallback: first in both files, at the linked base
+exit 0x11120
