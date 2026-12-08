@@ -103,8 +103,10 @@ variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool
 
 def SumSpec.h : Word := S.C.pcL
 
-/-- The accumulator's update term. -/
-def SumSpec.updT (x : Tm) : Tm := if S.w32 then .rwop .addw x S.g else .rop .add x S.g
+/-- The accumulator's update term (`addw x g` in the symbolic executor's normal form
+    `addw (x + g) 0`). -/
+def SumSpec.updT (x : Tm) : Tm :=
+  if S.w32 then .rwop .addw (.rop .add x S.g) (.lit 0) else .rop .add x S.g
 
 def SumSpec.start : Rel.Side := cutSide false (some S.h) S.C.regsL S.C.slotsL S.C.mem
 
@@ -173,9 +175,17 @@ def SumSpec.G (ρb : Env) (c : Word) : Word :=
 /-- The accumulator's update on values. -/
 def SumSpec.op (x y : Word) : Word := if S.w32 then evalRW .addw x y else x + y
 
+theorem addw_norm (x y : Word) : evalRW .addw (x + y) 0 = evalRW .addw x y := by
+  simp only [evalRW, w32]
+  rw [BitVec.setWidth_add _ _ (by decide)]
+  simp
+
 theorem SumSpec.updT_W (ρ : Env) (a : Nat) : (S.updT (.var a)).W ρ = S.op (ρ.w a) (S.g.W ρ) := by
   unfold SumSpec.updT SumSpec.op
-  cases S.w32 <;> rfl
+  cases S.w32
+  · rfl
+  · show evalRW .addw (evalR .add (ρ.w a) (S.g.W ρ)) 0 = _
+    rw [show evalR .add (ρ.w a) (S.g.W ρ) = ρ.w a + S.g.W ρ from rfl, addw_norm]; rfl
 
 end
 
