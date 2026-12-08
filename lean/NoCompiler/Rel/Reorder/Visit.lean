@@ -264,4 +264,39 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
 
 end
 
+section
+variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
+
+/-- **The reorder rule from checker runs.** Two nests (images `cL`, `cR`), each checked
+    (`Spec.check`, `Spec.visitOk` with the same out region and zone), started at their first head
+    visits on the same memory: they reach their exits with memories equal outside the zone, given
+    the per-cell comparison (`hcell`, the per-cell certificate). -/
+theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR : DomT}
+    {SL SR : Spec} {outT lenT : Tm} {lim : Nat}
+    (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
+    (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
+    (hzone : SR.zone = SL.zone) (w0 : Nat → Word) {NL NR : Nat} (hNL : 0 < NL) (hNR : 0 < NR)
+    {u0 v0 sfL sfR : M.S} {nL nR : Nat}
+    (hiL : SL.Inv M I w0 NL 0 u0) (hiR : SR.Inv M I w0 NR 0 v0)
+    (runL : Core.Run.N (M.step cL) (M.inD DL) nL u0 sfL)
+    (runR : Core.Run.N (M.step cR) (M.inD DR) nR v0 sfR)
+    (h0 : M.mem u0 = M.mem v0)
+    (hcell : ∀ i j u u' v v' x, SL.Inv M I w0 NL i u → SR.Inv M I w0 NR j v →
+      Core.Steps (M.step cL) (M.inD DL) u u' → Core.Steps (M.step cR) (M.inD DR) v v' →
+      x ∈ SL.addrs M u → x ∈ SR.addrs M v →
+      (∀ y, ¬ (y - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SL.Z I w0 y →
+        M.mem u y = M.mem v y) →
+      M.mem u x = M.mem v x → M.mem u' x = M.mem v' x) :
+    ∃ uE vE, SL.Exit M uE ∧ SR.Exit M vE ∧ Core.Steps (M.step cL) (M.inD DL) u0 uE ∧
+      Core.Steps (M.step cR) (M.inD DR) v0 vE ∧ ∀ x, ¬ SL.Z I w0 x → M.mem uE x = M.mem vE x := by
+  have hL := spec_ok hI hdec hckL hvL w0 NL hiL
+  have hR := spec_ok hI hdec hckR hvR w0 NR hiR
+  have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone]
+  rw [hZ] at hR
+  exact reorder_sound (SL.toSide M I cL DL w0 NL) (SR.toSide M I cR DR w0 NR) hL hR hNL hNR
+    hiL hiR runL runR h0
+    (fun i j u u' v v' x hu hv su sv hxu hxv hag hx => hcell i j u u' v v' x hu hv su.1 sv.1 hxu hxv hag hx)
+
+end
+
 end NoCompiler.Rel.Reorder
