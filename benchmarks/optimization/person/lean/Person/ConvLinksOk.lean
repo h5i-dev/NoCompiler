@@ -1,4 +1,4 @@
-import Person.ConvReorder
+import Person.ConvReorderImg
 import Person.ConvLinks
 
 /-! # ConvPerChannel's reorder links, proved (`ReorderCert.LinksOk` for `Person.ConvReorder.RC`)
@@ -245,5 +245,17 @@ theorem links_ok : RC.LinksOk I := by
       rw [BitVec.toNat_add, BitVec.toNat_add, h4, BitVec.toNat_ofNat]; omega))]
     rw [cm.1, cm.2, ofNat_mul_toNat, hDD8, fl_hi] at dL
     rw [dL]; exact (addw_congr _ _).trans (congrArg _ hi)
+
+/-- **The image's links**: `RC`'s (only the pcs differ). -/
+theorem links_okI : RCI.LinksOk I := by
+  intro ρa ρb hu hreg hfa hfb hmem hdl hdr hbl hbr
+  rw [RCI_links]
+  rw [RCI_factsL] at hfa
+  rw [RCI_factsR] at hfb
+  rw [RCI_declL] at hdl
+  rw [RCI_declR] at hdr
+  rw [RCI_bufsL] at hbl
+  rw [RCI_bufsR] at hbr
+  exact links_ok ρa ρb hu hreg hfa hfb hmem hdl hdr hbl hbr
 
 end Person.ConvReorder

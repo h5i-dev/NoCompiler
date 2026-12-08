@@ -18,7 +18,7 @@ namespace NoCompiler.Rel
 
 /-- The explorer's configuration for one side with no cut points. -/
 def cfgRun (dec : Path → Tm → Option Bool) (X : Cert) (c : Code) (D : Dom) : Gen.Cfg Code Dom :=
-  ⟨c, D, Lowered.isa.inDom, [], dec, resolveP dec, X.exits⟩
+  ⟨c, D, Lowered.isa.inDom, [], dec, resolveP dec, [], X.exits⟩
 
 /-- The side's run from `e` exists, under the certificate's entry facts: exits outside `D`, and
     the exploration with progress conditions and no cut points succeeds. -/

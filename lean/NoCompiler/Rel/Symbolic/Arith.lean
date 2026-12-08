@@ -775,6 +775,11 @@ def decArithWith (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option
   | some (P', c') => plain P' c'
   | none => plain P c
 
+/-- The cheap tier: the path's literal, its equalities (`decLin`), then one refutation of the
+    goal's negation, but no case split (`decSplit`) and no `ite` preparation. For an explorer's
+    forks and alias checks, where `none` only costs a path. -/
+def decFast : Path → Tm → Option Bool := decArith1 refutes
+
 def decArith : Path → Tm → Option Bool := decArithWith refutes
 
 /-! ## Soundness -/
@@ -2225,6 +2230,9 @@ theorem decArithWith_sound {ref : List (Tm × Bool) → Bool} (href : RefSound r
       rw [← hc]
       exact hplain ρ P' c' b h hP'
     · exact hplain ρ P c b h hP
+
+
+theorem decFast_sound : DecSound decFast := decArith1_sound refutes_sound'
 
 theorem decArith_sound : DecSound decArith := decArithWith_sound refutes_sound'
 

@@ -76,13 +76,12 @@ end
 Each side reaches its head from its start (`Spec.start_head`): L's prelude starts at the region's
 entry (`hsL`, the entry link), R's after its entry segment (`hsR`: the wrapper, the guard true and
 `nc_conv_body`'s prologue, writing only in the zone). The valuation is the entry state's
-registers (`wOf`), the same on both sides. -/
+valuation `wOf s` of the start state (the block's `bind` over its registers), the same on both
+sides. -/
 
-/-- The block valuation of a start state: its registers. -/
-def wOf (s : State) : Nat → Word := fun i => Lowered.mach.reg s i
 
 theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path → Tm → Option Bool}
-    {preL preR : Option Spec} (Q : State → Prop) (hdec : DecSound dec)
+    {preL preR : Option Spec} (Q : State → Prop) (wOf : State → Nat → Word) (hdec : DecSound dec)
     (hpL : R.left.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cL D preL)
     (hpR : R.right.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cR D preR)
     (hsL : ∀ s, Q s → R.left.Start Lowered.mach Lowered.isa (wOf s) s preL)
@@ -110,12 +109,36 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
   rw [frL x hx, frR x hx]
   exact (frv x hx).symm
 
+/-- **An entry segment into a prelude**: a checked spec `P0` from its start cut (rank 0 of 1) whose
+    exit cut is the prelude `Pr`'s start cut takes a run to `Pr`'s start (`Pr.Inv` at rank 0 of 1),
+    writing only in `P0`'s write zone (`prelude_head` with `inv_of_preC` for `inv_of_headC0`). -/
+theorem seg_to_pre {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P0 Pr : Spec} {c : Code}
+    {D : Dom} (hck : P0.check Lowered.isa dec c D = true) (hC : P0.exitC = some Pr.preC)
+    (hB : P0.exitBufs = Pr.bufs) (hcells : P0.cells = []) (hwf : Pr.preC.wf = true) (hpc : Pr.C.pcLo = some Pr.h)
+    (hrk : Pr.rank.regsOk true = true) (hNk : Pr.N.regsOk true = true)
+    (w0 : Nat → Word) {u sf : State} {n : Nat}
+    (hinv : P0.Inv (M := Lowered.mach) Lowered.isa w0 1 0 u)
+    (hrun : Core.Run.N (stepOf c) (inDom D) n u sf) :
+    ∃ u' m, m < n ∧ Core.Run.N (stepOf c) (inDom D) m u' sf ∧
+      Core.Steps (stepOf c) (inDom D) u u' ∧
+      (∀ x, ¬ P0.WZ Lowered.isa w0 x → u'.mem x = u.mem x) ∧
+      Pr.Inv (M := Lowered.mach) Lowered.isa w0 1 0 u' := by
+  obtain ⟨u', m, hm, hrun', hst, hwr, -, -, hex⟩ :=
+    spec_seg (M := Lowered.mach) Lowered.sym hdec hck w0 1 0 u n sf hinv (by decide) hrun
+  obtain ⟨-, -, hX⟩ := hex rfl
+  obtain ⟨ρ, hch, huf, hw, hbufs⟩ := hX _ hC
+  have hret : Lowered.mach.retOk (ρ.w Lowered.isa.ra) := by
+    obtain ⟨ρp, -, hr, -, hwp, -⟩ := hinv
+    rw [hw _ Lowered.sym.ra_lt, ← hwp _ Lowered.sym.ra_lt]; exact hr
+  exact ⟨u', m, hm, hrun', hst, fun x hx => hwr x (by simp [Spec.addrs, hcells]) hx,
+    Spec.inv_of_preC hwf hpc hrk hNk hch hret huf hw (by rw [← hB]; exact hbufs)⟩
+
 /-- **Composition at the heads, by the nest's meaning**: `same_of_reorder` with `NestSem` in
     place of the reorder certificate's check, the heads reached from the runs (`hheads`), the
     valuation the start state's registers. -/
 theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
     (hN : NestSem R cL cR D)
-    (Q : State → Prop) (Obs : State → State → State → Prop)
+    (Q : State → Prop) (wOf : State → Nat → Word) (Obs : State → State → State → Prop)
     (hexR : ∀ s, Q s → Core.Exec (stepOf cR) (inDom D) (fun _ => True) s)
     (hheads : ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' →
       Core.Run (stepOf cR) (inDom D) s r' →

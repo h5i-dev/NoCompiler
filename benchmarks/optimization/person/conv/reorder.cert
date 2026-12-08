@@ -13,6 +13,9 @@
 # 2 ∣ OD ≤ 256, H, W ≤ 128) and the layout (every array below out, out below the zone).
 zone 0
 
+# requant (shared, 0x8dbf4): each call is one step (Gen summ), its 4 branches merged as ite
+call 0x8dbf4
+
 reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   vars b y x oc FS IS OS j p P D8
   param IN a4
@@ -85,22 +88,15 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L lw(M1, OS + 8) == H
   fact L lw(M1, OS + 12) == W
   fact L lw(M1, OS + 16) == OD
-  fact L IS + 20 <=u O
-  fact L FS + 20 <=u O
-  fact L OS + 20 <=u O
-  # no wrap below out (the shape loads miss L's frame slots)
-  fact L IS <u O
-  fact L FS <u O
-  fact L OS <u O
-  fact L O <=u sp
-  fact L MU <u O
-  fact L SH <u O
-  fact L BI <u O
-  fact L IN <u O
-  fact L FL <u O
-  fact R MU <u O
-  fact R SH <u O
-  fact R BI <u O
+  # the shapes are the caller's locals, above the entry sp (= sp + 2384) and its 24 bytes of
+  # stack arguments, without wrapping
+  # (the guard's Hyp: entry sp <=u a3 / a5 / ld(sp + 8), each <=u itself + 24)
+  fact L sp + 2408 <=u IS
+  fact L IS <=u IS + 24
+  fact L sp + 2408 <=u FS
+  fact L FS <=u FS + 24
+  fact L sp + 2408 <=u OS
+  fact L OS <=u OS + 24
   # R: lanes 2j, 2j+1 of pixel p; the packed pair j at sp + 136
   R s4 = P - p
   R s5 = IN + p * D

@@ -1057,6 +1057,11 @@ pub fn cert_to_text(
             out.push(format!("use {name} {}", args.join(", ")));
         }
     }
+    if let Some(cs) = c.get("calls") {
+        for a in cs.list() {
+            out.push(format!("call {:#x}", a.int()?));
+        }
+    }
     if let Some(es) = c.get("exits") {
         for e in es.list() {
             out.push(format!("exit {}", point_text(e.int()? as u64, labels_l)));
@@ -1668,6 +1673,7 @@ pub fn text_to_cert_all(
     let mut entry_zone = 0u64;
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
+    let mut calls: Vec<u64> = Vec::new();
     let mut exits: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut reorders: Vec<Reorder> = Vec::new();
@@ -1724,6 +1730,23 @@ pub fn text_to_cert_all(
                     lemmas.push(use_hint(rest, &names)?);
                     return Ok(());
                 }
+                "call" => {
+                    // a callee whose calls are one step (Gen `summ`): `call L <pc>`, `call R <pc>`,
+                    // or `call <pc>` for both sides
+                    let p: Vec<&str> = rest.split_whitespace().collect();
+                    match p.as_slice() {
+                        ["L", x] => calls.push(resolve_point(x, labels_l)?),
+                        ["R", x] => calls.push(resolve_point(x, labels_r)?),
+                        [x] => {
+                            calls.push(resolve_point(x, labels_l)?);
+                            calls.push(resolve_point(x, labels_r)?);
+                        }
+                        _ => return Err("call [L|R] <pc>".into()),
+                    }
+                    calls.sort_unstable();
+                    calls.dedup();
+                    return Ok(());
+                }
                 "reorder" => {
                     let p: Vec<&str> = rest.split_whitespace().collect();
                     let usage = "reorder L <head> exit <pc> R <head> exit <pc>";
@@ -1773,7 +1796,8 @@ pub fn text_to_cert_all(
                     });
                     return Ok(());
                 }
-                "exit" => {
+                // (an indented `exit` line belongs to a block: a sum/map block's exit registers)
+                "exit" if !raw.starts_with(char::is_whitespace) => {
                     // an exit address outside both regions (a tail call, a hot patch's
                     // fallback): two path ends there are compared like two returns
                     if w.len() != 2 {
@@ -2359,6 +2383,20 @@ pub fn text_to_cert_all(
             .collect();
         format!("{entry}lemmas := {}, ", lst(hs))
     };
+    let entry = if calls.is_empty() {
+        entry
+    } else {
+        format!(
+            "{entry}calls := {}, ",
+            lst(calls.iter().map(|a| a.to_string()).collect())
+        )
+    };
+    let entry = if exits.is_empty() {
+        entry
+    } else {
+        let es: Vec<String> = exits.iter().map(|a| format!("0x{a:x}#64")).collect();
+        format!("{entry}exits := {}, ", lst(es))
+    };
     let tms = |ts: &[T]| lst(ts.iter().map(|t| format!("({} : Tm)", lean(t))).collect());
     let mut ros = Vec::new();
     // a one-sided cut at `pc` (its variables: those it mentions)
@@ -2465,6 +2503,12 @@ pub fn text_to_cert_all(
             }
             if !js.is_empty() || !ms.is_empty() {
                 jumps += &format!(", jdepth := {}", js.len() + ms.len());
+            }
+            if !calls.is_empty() {
+                jumps += &format!(
+                    ", calls := {}",
+                    lst(calls.iter().map(|a| a.to_string()).collect())
+                );
             }
             if !ro.bufs[s].is_empty() {
                 let bs: Vec<String> = ro.bufs[s]
@@ -2626,12 +2670,6 @@ pub fn text_to_cert_all(
         .iter()
         .map(|sb| Ok((sb.side, sum_lean(sb, &pre)?)))
         .collect::<Result<Vec<_>, String>>()?;
-    let entry = if exits.is_empty() {
-        entry
-    } else {
-        let es: Vec<String> = exits.iter().map(|a| format!("0x{a:x}#64")).collect();
-        format!("{entry}exits := {}, ", lst(es))
-    };
     Ok(CertText {
         cert: format!(
             "{{ outs := {}, zone := {zone}, {entry}pre := {}, cuts := {} }}",
