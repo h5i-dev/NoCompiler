@@ -29,7 +29,7 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   slot L sp + 128 8 = OD
   slot L sp + 120 8 = o
   slot L sp + 240 8 = 1
-  fact L b = 0
+  fact L b == 0
   fact L y <u H
   fact L x <u W
   fact L oc <u OD
@@ -43,8 +43,8 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   R free ra a0 a1 a2 a3 a4 a5 a6 a7 t0 t1 t2 s0
   fact R p <u P
   fact R j <u J
-  fact R P = H * W
-  fact R OD = 2 * J
+  fact R P == H * W
+  fact R OD == 2 * J
   fact R P <=u 16384
   fact R J <=u 128
   # ranks: L visits (b, y, x, oc) row-major; R visits j outer, p inner
