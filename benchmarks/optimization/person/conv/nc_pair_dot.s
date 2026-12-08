@@ -1,10 +1,17 @@
 # nc_pair_dot from A (pair-dot-optimized.s, gen-pair-dot.py): sum of (int8 src[i] + 128) * packed[i] over 8n bytes.
+# Typed: reads 8n bytes of src and 8n words of packed (n ≥ 1 chunks of 8), stores nothing.
+#: fn nc_pair_dot [s, w, n]
+#:   in a0: int(s), a1: int(w), a2: int(n)
+#:   borrow s ↦ bytes[8n] ro, w ↦ bytes[64n] ro
+#:   where 1 ≤ n ≤ 32, 8 ∣ w
+#:   out a0: int
+#:   stack 0
 .text
 .globl nc_pair_dot
 .type nc_pair_dot,@function
 nc_pair_dot:
 li a3, 0
-.Lchunk:
+.Lchunk: #: inv [m] a0: int(s + 8n − 8m), a1: int(w + 64n − 64m), a2: int(m), a3: int where 1 ≤ m ≤ n decreases m
 lb a4, 0(a0)
 ld a5, 0(a1)
 addi a4, a4, 128
