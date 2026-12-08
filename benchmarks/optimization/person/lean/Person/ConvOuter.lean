@@ -38,6 +38,6 @@ def keepX : List Reg := [1, 2, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 
 /-- The outer certificate: the entry facts and the block's entry cut. Zone: both frames below the
     entry `sp` (L's `0x950`, R's wrapper and body frames). -/
-def X : Cert := { outs := [10], zone := 0x1000, pre := preX, cuts := [BCI.entryC Lowered.isa.ra] }
+def X : Cert := { outs := [], zone := 0x1000, pre := preX, cuts := [BCI.entryC Lowered.isa.ra] }
 
 end Person.ConvReorder
