@@ -40,6 +40,63 @@ theorem sum_of_side {S : Spec} {c : Img} {D : DomT} {out len : Tm} {lim : Nat}
       (fun k a b inv seg agree => value w0 N u k a b initial inv seg agree) counted
   exact ⟨v, exit, steps, Core.Run.ofN tail, frame, result⟩
 
+/-- Reuse a certified list of ends for the side and value checks. Both checks
+    can run on the supplied list without replaying symbolic exploration. -/
+theorem Spec.checks_of_runs {S : Spec} {c : Img} {D : DomT}
+    {dec : Path → Tm → Option Bool} {vals : List Tm}
+    {ends : List (Rel.Side × Path × List JRec)}
+    (runs : S.runs I dec c D = some ends) (pre : S.pre I = true)
+    (endsOk : ends.all (S.endOk I dec) = true)
+    (lengthOk : (vals.length == S.cells.length) = true)
+    (valuesOk : ends.all (fun e => (S.cells.zip vals).all fun p =>
+      eqUnder dec 4 e.2.1 (byteAt e.1.mem (S.sT dec p.1) 0) p.2) = true) :
+    S.check I dec c D = true ∧ S.valOk I dec vals c D = true := by
+  constructor
+  · change (S.pre I && (match S.runs I dec c D with
+      | some outs => outs.all (S.endOk I dec)
+      | none => false)) = true
+    simp [runs, pre, endsOk]
+  · simpa [Spec.valOk, Spec.ends, Spec.endsJ, runs, lengthOk, List.all_map, Function.comp_def]
+      using valuesOk
+
+/-- Checked symbolic cell values give the side summary. The formula proof concerns
+    the interpretation of the terms in the certificate's environment. The
+    checker establishes that the implementation writes those terms. -/
+theorem sum_of_checked_values {S : Spec} {c : Img} {D : DomT} {out len : Tm} {lim : Nat}
+    {dec visitDec : Path → Tm → Option Bool} {vals : List Tm}
+    (sym : Sym M I) (decSound : DecSound dec) (visitSound : DecSound visitDec)
+    (check : S.check I dec c D = true) (calls : CallsOk M I.ra (S.cfg I c D))
+    (visit : S.visitOk I visitDec out len lim = true) (values : S.valOk I dec vals c D = true)
+    (F : (Nat → Word) → (Word → Byte) → Word → Byte)
+    (formula : ∀ w0 N u k a ρ addr v, S.Inv M I w0 N 0 u → S.Inv M I w0 N k a →
+      (∀ x, ¬ (x - out.W (env0 w0)).toNat < (len.W (env0 w0)).toNat →
+        ¬ S.WZ I w0 x → M.mem a x = M.mem u x) →
+      (addr, v) ∈ S.cells.zip vals →
+      (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → Rep M I.ra ρ S.start a →
+      (factsPath S.C.facts).Holds ρ →
+      (∃ e ∈ S.endsJ I dec c D, e.2.1.Holds ρ ∧ ∀ j ∈ e.2.2, j.1.Fact j.2.1 j.2.2 ρ) →
+      (∀ B ∈ S.bufs, B.Holds S.C.mem ρ) →
+      (v.W ρ).setWidth 8 = F w0 (M.mem u) (addr.eval (M.reg a) (M.mem a) fun _ => 0)) :
+    SideSum M I S c D out len F := by
+  apply sum_of_side sym decSound visitSound check calls visit F
+  intro w0 N u k a b h0 hk seg frame x hx
+  obtain ⟨addr, member, rfl⟩ := List.mem_map.mp hx
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem member
+  have lenEq : vals.length = S.cells.length := by
+    have h := values
+    simp only [Spec.valOk, Bool.and_eq_true, beq_iff_eq] at h
+    exact h.1
+  have hZip : (S.cells[i], vals[i]'(lenEq ▸ hi)) ∈ S.cells.zip vals := by
+    rw [List.mem_iff_getElem]
+    refine ⟨i, by simp [List.length_zip, lenEq, hi], ?_⟩
+    rw [List.getElem_zip]
+  obtain ⟨ρ, hw, hu, rep, facts, path, bufs, written⟩ :=
+    Spec.val_sound decSound check values seg.2.2 hZip
+  have close := formula w0 N u k a ρ _ _ h0 hk frame hZip hw hu rep facts path bufs
+  rw [← close, ← written]
+  apply BitVec.eq_of_toNat_eq
+  simp [read8, Shared.readLE]
+
 namespace Side
 
 /-- Execution of one visit, including the final visit. A checked progress
@@ -79,19 +136,19 @@ theorem Progress.reach_exit {σ B : Type} {S : Side σ B} (progress : S.Progress
 
 end Side
 
-/-- Match a finished left run with the right execution supplied by its entry,
-    ranked visits, and exit. The epilogue proof transfers observable agreement
+/-- Match a finished left run using the right execution from its loop head.
+    The right execution can come from a typed guarantee or from ranked visits.
+    The epilogue proof transfers observable agreement
     at the cuts to the final states. -/
 theorem fastEquiv_of_sums {L R : Spec} {cL cR : Img} {DL DR : DomT} {out len : Tm}
     {FL FR : (Nat → Word) → (Word → Byte) → Word → Byte}
-    {dec : Path → Tm → Option Bool} {w0 : Nat → Word} {NL NR : Nat} {l r r0 l' : M.S}
+    {w0 : Nat → Word} {NL NR : Nat} {l r r0 l' : M.S}
     {Z : Word → Prop} {Obs : M.S → M.S → Prop}
     (sumL : SideSum M I L cL DL out len FL) (sumR : SideSum M I R cR DR out len FR)
     (positiveL : 0 < NL) (positiveR : 0 < NR)
     (invL : L.Inv M I w0 NL 0 l) (invR : R.Inv M I w0 NR 0 r)
-    (progressR : (R.toSide M I dec cR DR w0 NR).Progress)
     (enterR : Core.Reach (M.step cR) (M.inD DR) (· = r) r0)
-    (finishR : ∀ t, R.Exit M I w0 t → Core.Exec (M.step cR) (M.inD DR) (fun _ => True) t)
+    (execR : Core.Exec (M.step cR) (M.inD DR) (fun _ => True) r)
     (frameL : ∀ x, L.WZ I w0 x → Z x) (frameR : ∀ x, R.WZ I w0 x → Z x)
     (agree : ∀ x, ¬ Z x → M.mem l x = M.mem r x)
     (compare : ∀ x, (x - out.W (env0 w0)).toNat < (len.W (env0 w0)).toNat →
@@ -102,9 +159,6 @@ theorem fastEquiv_of_sums {L R : Spec} {cL cR : Img} {DL DR : DomT} {out len : T
       Core.Run (M.step cL) (M.inD DL) a f → Core.Run (M.step cR) (M.inD DR) b g → Obs f g)
     (runL : Core.Run (M.step cL) (M.inD DL) l l') :
     ∃ r', Core.Run (M.step cR) (M.inD DR) r0 r' ∧ Obs l' r' := by
-  have visitR := progressR.reach_exit invR positiveR
-  have execR : Core.Exec (M.step cR) (M.inD DR) (fun _ => True) r :=
-    visitR.trans finishR
   obtain ⟨r', runR, _⟩ := execR.run
   obtain ⟨a, ea, sa, ta, fa, va⟩ := sumL w0 NL l l' positiveL invL runL
   obtain ⟨b, eb, sb, tb, fb, vb⟩ := sumR w0 NR r r' positiveR invR runR
