@@ -509,18 +509,27 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
   show ρ.m (fb d) x = _
   rw [hM1 x hout, hCm, storeOk_M hdec hsA hP hz hc, hbA]
 
-/-- **The exploration with jumps, sound.** From a state the start represents, under a valuation
-    where the path holds and the jumps behind have their folds, the run reaches a state an end
-    represents, under a valuation that agrees below `fb d` and gives the jumps on the way. -/
-theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
-    (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S} : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
+/-- Replay the checker with a semantic fact supplied at each checked jump. -/
+theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
+    (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S}
+    (fact : JRec → Env → Prop)
+    (transport : ∀ (r : JRec) {ρ ρ'}, r.1.stable r.2.1 r.2.2 = true →
+      Agree (fb r.2.1 + 1) ρ ρ' → fact r ρ → fact r ρ')
+    (jump : ∀ {J : Jmp} {d o P ρ u m} {rs : List JRec},
+      J.jumpOk I dec c D d o P = true → o.pc = some J.h →
+      (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → M.retOk (ρ.w I.ra) →
+      Rep M I.ra ρ o u → P.Holds ρ → (∀ r ∈ rs, fact r ρ) →
+      Core.Run.N (M.step c) (M.inD D) m u sf →
+      ∃ uE n, n < m ∧ Core.Run.N (M.step c) (M.inD D) n uE sf ∧
+        Core.Steps (M.step c) (M.inD D) u uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
+        Rep M I.ra ρ' (J.cont d o) uE ∧ (J.contPath d o P).Holds ρ' ∧ fact (J, d, o) ρ') : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
     ∀ (ρ : Env) (s : M.S) (m0 : Nat), (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf →
       M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome →
-      (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) →
+      (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ fact r ρ) →
       Core.Run.N (M.step c) (M.inD D) m0 s sf →
       ∃ e ∈ outs, ∃ u2 m ρ', m < m0 ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
         Core.Steps (M.step c) (M.inD D) s u2 ∧ Agree (fb d) ρ ρ' ∧ e.2.1.Holds ρ' ∧
-        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' := by
+        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, fact r ρ' := by
   intro n
   induction n with
   | zero => intro d rs σ P outs h; simp [Spec.go] at h
@@ -542,16 +551,16 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
           obtain ⟨p, hp, hf⟩ := Option.bind_eq_some_iff.1 hJ
           rw [hp, findJ_h hf]
         obtain ⟨uE, m', hm', hrunE, hstE, ρ1, hag1, hrep1, hpath1, hfact1⟩ :=
-          Jmp.jump_sound hI hdec hjok hpc w0 hw hu hret hr hpo hru
+          jump hjok hpc hw hu hret hr hpo (fun r hmem => (hrs r hmem).2.2) hru
         have h32 : ∀ i, i < 32 → i < fb d := fun i hi => by unfold fb; omega
         have hw1 : ∀ i, i < 32 → ρ1.w i = w0 i := fun i hi => by rw [hag1.w i (h32 i hi)]; exact hw i hi
         have hret1 : M.retOk (ρ1.w I.ra) := by rw [hag1.w _ (h32 _ hI.ra_lt)]; exact hret
         have hrs1 : ∀ r ∈ rs ++ [(J, d, o.1)], r.2.1 < d + 1 ∧ r.1.stable r.2.1 r.2.2 = true ∧
-            r.1.Fact r.2.1 r.2.2 ρ1 := by
+            fact r ρ1 := by
           intro r hr'
           rcases List.mem_append.1 hr' with hr' | hr'
           · obtain ⟨hd, hs, hf⟩ := hrs r hr'
-            exact ⟨by omega, hs, r.1.fact_congr hs (hag1.mono (Nat.le_of_lt (fb_mono hd))) hf⟩
+            exact ⟨by omega, hs, transport r hs (hag1.mono (Nat.le_of_lt (fb_mono hd))) hf⟩
           · simp only [List.mem_singleton] at hr'; subst hr'
             exact ⟨by simp, Jmp.jumpOk_stable hjok, hfact1⟩
         obtain ⟨e, he, u2, m2, ρ2, hm2, hrun2, hst2, hag2, hP2, hrep2, hF2⟩ :=
@@ -565,6 +574,23 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
       subst ha
       exact ⟨(o.1, o.2, rs), hsub _ (List.mem_singleton_self _), u, m, ρ, hm, hru, hst,
         Agree.refl _ _, hpo, hr, fun r hr' => (hrs r hr').2.2⟩
+
+/-- **The exploration with jumps, sound.** From a state the start represents, under a valuation
+    where the path holds and the jumps behind have their folds, the run reaches a state an end
+    represents, under a valuation that agrees below `fb d` and gives the jumps on the way. -/
+theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
+    (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S} : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
+    ∀ (ρ : Env) (s : M.S) (m0 : Nat), (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf →
+      M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome →
+      (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) →
+      Core.Run.N (M.step c) (M.inD D) m0 s sf →
+      ∃ e ∈ outs, ∃ u2 m ρ', m < m0 ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
+        Core.Steps (M.step c) (M.inD D) s u2 ∧ Agree (fb d) ρ ρ' ∧ e.2.1.Holds ρ' ∧
+        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' :=
+  go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2)
+    (fun r {_ _} hs hag hf => r.1.fact_congr hs hag hf)
+    (fun hj hpc hw hu hret hrep hP _ hrun =>
+      Jmp.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun)
 
 /-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
 theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
