@@ -227,6 +227,13 @@ def MapSpec.Mem (ρb : Env) (j : Word) (m : Word → Byte) : Prop :=
   (∀ y, 8 * j.toNat ≤ (y - S.base.W ρb).toNat → m y = ρb.m S.C.mem y) ∧
   (∀ i : Word, i < j → readLE m (S.base.W ρb + 8 * i) 8 = (S.H ρb (S.k0.W ρb + i)).toNat)
 
+/-- Read a word produced by a checked map loop. -/
+theorem MapSpec.Mem.loadWord {ρb : Env} {j i : Word} {m : Word → Byte}
+    (contents : S.Mem ρb j m) (hi : i < j) :
+    loadVal .ld m (S.base.W ρb + 8 * i) = S.H ρb (S.k0.W ρb + i) := by
+  change BitVec.ofNat 64 (readLE m (S.base.W ρb + 8 * i) 8) = _
+  rw [contents.2 i hi, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
 /-- The number of iterations. -/
 def MapSpec.NN (ρb : Env) : Word := S.N.W ρb - S.k0.W ρb
 
