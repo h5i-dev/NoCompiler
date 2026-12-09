@@ -6,9 +6,15 @@
 //! instead of unrolling it. A diagnosis tool: Lean's check is what proves.
 
 use crate::relcert::SubCut;
-use crate::relcert::{Raw, SumBlock, T, text};
+use crate::relcert::{Raw, Reorder, SumBlock, T, text};
 use nocompiler_rv::isa::{IOp, Instr, LdOp, ShOp, ShWOp, StOp};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) enum Output {
+    Diagnostics,
+    Values,
+    Replay,
+}
 
 fn b(t: T) -> Box<T> {
     Box::new(t)
@@ -316,6 +322,7 @@ struct Ctx<'a> {
     depth: usize,
     emit_values: bool,
     unproved_contract_pre: bool,
+    replay_facts: BTreeSet<String>,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -403,7 +410,10 @@ impl Ctx<'_> {
                         continue;
                     };
                     let status = match sat(&facts, &T::Bnot(b(goal.clone()))) {
-                        Some(false) => "entailed",
+                        Some(false) => {
+                            self.replay_facts.insert(replay_fact(&facts, &goal));
+                            "entailed"
+                        }
                         Some(true) => {
                             self.unproved_contract_pre = true;
                             "counterexample"
@@ -527,6 +537,13 @@ impl Ctx<'_> {
                     let rf = relevant(&facts, &cond);
                     let ct = sat(&rf, &cond);
                     let cf = sat(&rf, &neg);
+                    if self.emit_values {
+                        if ct == Some(false) {
+                            self.replay_facts.insert(replay_fact(&rf, &neg));
+                        } else if cf == Some(false) {
+                            self.replay_facts.insert(replay_fact(&rf, &cond));
+                        }
+                    }
                     let txt = show(&cond, &self.names);
                     eprintln!("{pc:#x} {ct:?}/{cf:?} {}", &txt[..txt.len().min(160)]);
                     if sound() {
@@ -908,6 +925,33 @@ fn oblige(kind: &str, c: &T) {
         crate::relcert::lean(c)
     );
     OBLS.with(|o| *o.borrow_mut().entry(k).or_insert(0) += 1);
+}
+
+fn replay_fact(premises: &[T], goal: &T) -> String {
+    let path = premises
+        .iter()
+        .map(|p| format!("({}, true)", crate::relcert::lean(p)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("([{path}], {}, true)", crate::relcert::lean(goal))
+}
+
+fn head_obligations(ro: &Reorder, side: usize, state: &St8, pins: &BTreeMap<u64, T>) -> Vec<T> {
+    let eq = |a, c| T::Br("beq".into(), b(a), b(c));
+    let registers = ro.regs[side]
+        .iter()
+        .map(|(r, e)| eq(state.regs[*r as usize].clone(), atc(e, state, pins)));
+    let slots = ro.slots[side].iter().map(|(addr, width, value)| {
+        let op = if *width == 8 { "ld" } else { "lwu" };
+        eq(
+            load(op, &state.mem, &atc(addr, state, pins)),
+            atc(value, state, pins),
+        )
+    });
+    registers
+        .chain(slots)
+        .chain(ro.facts[side].iter().map(|f| atc(f, state, pins)))
+        .collect()
 }
 
 /// Whether a term multiplies two non-constants (nonlinear: left to a lemma, not to the solver).
@@ -1784,8 +1828,9 @@ pub(crate) fn explore(
     fetch: &dyn Fn(u64) -> Option<Instr>,
     budget: usize,
     exit_cut: Option<SubCut>,
-    emit_values: bool,
+    output: Output,
 ) -> Result<String, String> {
+    let emit_values = !matches!(output, Output::Diagnostics);
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
     if let Some(o) = &ro.out {
         let (ob, _) = split(o);
@@ -1856,6 +1901,7 @@ pub(crate) fn explore(
         depth: 0,
         emit_values,
         unproved_contract_pre: false,
+        replay_facts: BTreeSet::new(),
     };
     let start = St8 { regs, mem };
     let start0 = start.clone();
@@ -1891,7 +1937,60 @@ pub(crate) fn explore(
                 .ok_or("cannot express a single value term for all visit ends")?;
             values.push(crate::relcert::lean(&rw_facts(&fold_k(&value), &facts0)));
         }
-        return Ok(format!("[{}]\n", values.join(", ")));
+        let values = format!("[{}]", values.join(", "));
+        if !matches!(output, Output::Replay) {
+            return Ok(format!("{values}\n"));
+        }
+        let mut entries = cx.replay_facts;
+        let rank = ro.rank[side].as_ref().ok_or("missing rank")?;
+        let count = ro.count[side].as_ref().ok_or("missing count")?;
+        let empty = BTreeMap::new();
+        let next_rank = add(at(rank, &start0, &empty), 1);
+        let initial_count = at(count, &start0, &empty);
+        for (end, (state, path)) in cx.out.iter().zip(&ends) {
+            let obligations = if end.pc == ro.exit[side] {
+                vec![T::Br(
+                    "beq".into(),
+                    b(next_rank.clone()),
+                    b(initial_count.clone()),
+                )]
+            } else {
+                let pins = pin(&ro.regs[side], &ro.slots[side], state, path);
+                let new_rank = at(rank, state, &pins);
+                let mut obligations = head_obligations(ro, side, state, &pins);
+                obligations.extend([
+                    T::Br("beq".into(), b(new_rank.clone()), b(next_rank.clone())),
+                    T::Br("bltu".into(), b(new_rank), b(initial_count.clone())),
+                    T::Br(
+                        "beq".into(),
+                        b(at(count, state, &pins)),
+                        b(initial_count.clone()),
+                    ),
+                ]);
+                obligations
+            };
+            for goal in obligations {
+                let premises = relevant(path, &goal);
+                if sat(&premises, &T::Bnot(b(goal.clone()))) != Some(false) {
+                    return Err(format!(
+                        "unproved replay fact at {:#x}: {}",
+                        end.pc,
+                        show(&goal, &cx.names)
+                    ));
+                }
+                entries.insert(replay_fact(&premises, &goal));
+            }
+        }
+        let exits = cx
+            .out
+            .iter()
+            .map(|end| format!("{:#x}#64", end.pc))
+            .collect::<Vec<_>>();
+        return Ok(format!(
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayValues : List Tm := {values}\n",
+            exits.join(", "),
+            entries.into_iter().collect::<Vec<_>>().join(", ")
+        ));
     }
     let mut s = format!(
         "reorder block {ix}, side {}: {} path(s) from {:#x}\n",

@@ -2861,6 +2861,9 @@ pub struct CertArgs {
     /// `explore`: emit candidate Lean terms for Spec.valOk, including loop exits
     #[arg(long, conflicts_with = "exit_cert")]
     emit_values: bool,
+    /// `explore`: emit a Lean replay file fragment with the spec, exits, facts, and values
+    #[arg(long, conflicts_with_all = ["emit_values", "exit_cert"])]
+    emit_replay: bool,
     /// `explore`: check the ends at this certificate's (first reorder block's) head instead
     #[arg(long)]
     exit_cert: Option<String>,
@@ -2939,15 +2942,42 @@ impl CertArgs {
                         }
                         None => None,
                     };
-                    crate::reorder_explore::explore(
+                    use crate::reorder_explore::Output;
+                    let mode = if self.emit_replay {
+                        Output::Replay
+                    } else if self.emit_values {
+                        Output::Values
+                    } else {
+                        Output::Diagnostics
+                    };
+                    let output = crate::reorder_explore::explore(
                         &ct.raw,
                         self.block,
                         side,
                         &fetch,
                         self.budget,
                         exit_cut,
-                        self.emit_values,
-                    )
+                        mode,
+                    )?;
+                    if self.emit_replay {
+                        let spec = ct.reorders.get(self.block).ok_or("no such reorder block")?;
+                        let kind = if ct.raw.reorders[self.block].block {
+                            "Block"
+                        } else {
+                            "ReorderCert"
+                        };
+                        let field = if side == 0 { "left" } else { "right" };
+                        let cert = if kind == "Block" {
+                            "replayCert.R"
+                        } else {
+                            "replayCert"
+                        };
+                        Ok(format!(
+                            "def replayCert : {kind} := {spec}\ndef replaySpec : Reorder.Spec := {{ {cert}.{field} with search := false }}\n{output}"
+                        ))
+                    } else {
+                        Ok(output)
+                    }
                 }
             }
         };

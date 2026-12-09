@@ -10,7 +10,7 @@ trap 'rm -rf -- "$work"' EXIT
 cargo build --release -p nocompiler-rel
 cli="$repo/target/release/nocompiler-rel"
 cat > "$work/unit.cert" <<'CERT'
-reorder L 0x1000 exit 0x1008 R 0x2000 exit 0x2008
+reorder L 0x1000 exit 0x100c R 0x2000 exit 0x200c
   L free t1
   R free t2
   rank L 0
@@ -23,8 +23,8 @@ reorder L 0x1000 exit 0x1008 R 0x2000 exit 0x2008
   len 1
 CERT
 
-left='0x00700313, 0x00650023, 0x00008067'
-right='0x00700393, 0x00750023, 0x00008067'
+left='0x00700313, 0x00030463, 0x00650023, 0x00008067'
+right='0x00700393, 0x00038463, 0x00750023, 0x00008067'
 cat > "$work/unit.s" <<ASM
 .text
 .globl _start
@@ -36,42 +36,49 @@ ASM
 clang --target=riscv64-unknown-elf -c "$work/unit.s" -o "$work/unit.o"
 ld.lld -static -e _start -Ttext=0x1000 -o "$work/unit.elf" "$work/unit.o"
 
-"$cli" cert to-lean "$work/unit.cert" > "$work/unit.out"
 for side in L R; do
     /usr/bin/time -f "Rust $side %e s" "$cli" cert explore "$work/unit.cert" \
-        --elf "$work/unit.elf" --side "$side" --emit-values > "$work/$side.values"
+        --elf "$work/unit.elf" --side "$side" --emit-replay > "$work/$side.lean"
 done
 
 {
     cat <<'LEAN'
 import NoCompiler.Rel.Reorder.Cert
 import NoCompiler.Rel.Reorder.Value
+import NoCompiler.Rel.Symbolic.TabLin
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Tactic
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 LEAN
-    printf 'def R : ReorderCert := '
-    sed -n '2p' "$work/unit.out"
     for side in L R; do
-        printf 'def value%s : List Tm := ' "$side"
-        cat "$work/$side.values"
+        printf 'namespace %s\n' "$side"
+        cat "$work/$side.lean"
+        printf 'end %s\n' "$side"
     done
     printf 'def codeL : Code := ⟨0x1000, #[%s]⟩\n' "$left"
     printf 'def codeR : Code := ⟨0x2000, #[%s]⟩\n' "$right"
     cat <<'LEAN'
-def DL : Dom := [(0x1000, 12)]
-def DR : Dom := [(0x2000, 12)]
+def DL : Dom := [(0x1000, 16)]
+def DR : Dom := [(0x2000, 16)]
 abbrev I := Lowered.isa
-abbrev d := decN Path.lookup
-def SL := { R.left with search := false }
-def SR := { R.right with search := false }
+abbrev valueL := L.replayValues
+abbrev valueR := R.replayValues
+abbrev d (table : TabN) := decN (decTabN table Path.lookup)
 
-theorem leftSide : SL.check I d codeL DL = true := by native_decide
-theorem rightSide : SR.check I d codeR DR = true := by native_decide
-theorem leftValues : SL.valOk I d valueL codeL DL = true := by native_decide
-theorem rightValues : SR.valOk I d valueR codeR DR = true := by native_decide
-theorem wrongValue : SR.valOk I d [.lit 8] codeR DR = false := by native_decide
+theorem factsL : TabNOk L.replayFacts := decOk_sound lookup_sound (by decide)
+theorem factsR : TabNOk R.replayFacts := decOk_sound lookup_sound (by decide)
+def SL : Reorder.Spec := { L.replaySpec with tab := L.replayFacts, tabOk := factsL }
+def SR : Reorder.Spec := { R.replaySpec with tab := R.replayFacts, tabOk := factsR }
+theorem exitsL : (SL.runs I (d L.replayFacts) codeL DL).map
+    (fun ends => ends.filterMap fun e => e.1.pc) = some L.replayExits := by native_decide
+theorem exitsR : (SR.runs I (d R.replayFacts) codeR DR).map
+    (fun ends => ends.filterMap fun e => e.1.pc) = some R.replayExits := by native_decide
+theorem leftSide : SL.check I (d L.replayFacts) codeL DL = true := by native_decide
+theorem rightSide : SR.check I (d R.replayFacts) codeR DR = true := by native_decide
+theorem leftValues : SL.valOk I (d L.replayFacts) valueL codeL DL = true := by native_decide
+theorem rightValues : SR.valOk I (d R.replayFacts) valueR codeR DR = true := by native_decide
+theorem wrongValue : SR.valOk I (d R.replayFacts) [.lit 8] codeR DR = false := by native_decide
 
 def WritesSeven (S : Reorder.Spec) (code : Code) (D : Dom) : Prop :=
   ∀ {tr : List Event} {w0 : Nat → Word} {a finish : (traceMach tr).S} {n : Nat},
@@ -80,25 +87,27 @@ def WritesSeven (S : Reorder.Spec) (code : Code) (D : Dom) : Prop :=
     ∃ b, S.Exit (traceMach tr) I w0 b ∧
       read8 ((traceMach tr).mem b) ((traceMach tr).reg a 10) = 7
 
-theorem writesSeven {S : Reorder.Spec} {code : Code} {D : Dom} {vals : List Tm}
-    (ok : S.check I d code D = true) (values : S.valOk I d vals code D = true)
+theorem writesSeven {S : Reorder.Spec} {code : Code} {D : Dom} {vals : List Tm} {facts : TabN}
+    (valid : TabNOk facts)
+    (ok : S.check I (d facts) code D = true) (values : S.valOk I (d facts) vals code D = true)
     (noCalls : S.ccs = []) (member : (.reg 10, vals.head!) ∈ S.cells.zip vals)
     (value : ∀ ρ, vals.head!.W ρ = 7) : WritesSeven S code D := by
   intro tr w0 a finish n inv run
+  have sound := decN_sound (decTabN_sound valid lookup_sound)
   obtain ⟨b, m, _, _, _, _, seg, _, exit⟩ :=
-    spec_seg (traceSym tr) (decN_sound lookup_sound) ok
+    spec_seg (traceSym tr) sound ok
       (callsOk_nil noCalls) w0 1 0 a n finish inv (by decide) run
   obtain ⟨ρ, _, _, _, _, _, _, result⟩ :=
-    Spec.val_sound (decN_sound lookup_sound) ok values seg member
+    Spec.val_sound sound ok values seg member
   exact ⟨b, exit rfl, result.trans (value ρ)⟩
 
 theorem writtenL : WritesSeven SL codeL DL :=
-  writesSeven leftSide leftValues rfl (by decide) (fun _ => by
+  writesSeven factsL leftSide leftValues rfl (by decide) (fun _ => by
     change ((7 : Word) &&& 255) = 7
     decide)
 
 theorem writtenR : WritesSeven SR codeR DR :=
-  writesSeven rightSide rightValues rfl (by decide) (fun _ => by
+  writesSeven factsR rightSide rightValues rfl (by decide) (fun _ => by
     change ((7 : Word) &&& 255) = 7
     decide)
 
