@@ -730,7 +730,9 @@ impl<'a> FnCheck<'a> {
         }
         for (z0, x0, y0) in Self::prod_facts(st) {
             for (u, v) in [(x, y), (y, x)] {
-                if let Some(c) = u.sub(&x0).and_then(|d| d.as_const())
+                let offset = u.sub(&x0).and_then(|d| d.as_const());
+                let offset = offset.or_else(|| self.prove_eq(st, u, &x0, why).then_some(0));
+                if let Some(c) = offset
                     && self.prove_eq(st, v, &y0, why)
                     && let Some(t) = y0.scale(c).and_then(|t| z0.add(&t))
                     && self.prove_eq(st, z, &t, why)

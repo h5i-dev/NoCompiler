@@ -544,16 +544,28 @@ theorem prodStep_sound {ι : Val} {S : STy} (hh' : ∀ p ∈ S.hyps, p.holds ι)
     {hp : IExpr × IExpr × IExpr} (h : S.prodStep z x y hp = true) (hm : hp ∈ S.prodHyps) :
     z.eval ι = x.eval ι * y.eval ι := by
   unfold prodStep at h
-  simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
-  have e2 := entC_sound h2 hh'
-  have e3 := entC_sound h3 hh'
-  simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add, IExpr.eval_smul] at e2 e3
-  have hc := const_of_toLin (ι := ι) h1
-  rw [IExpr.eval_sub] at hc
   have hf := prodHyps_holds hh' hm
-  have hx : x.eval ι = hp.2.1.eval ι + (x.sub hp.2.1).toLin.c := by omega
-  rw [e3, e2, hx, hf, Int.add_mul]
+  have lift (c : Int) (hx : x.eval ι = hp.2.1.eval ι + c)
+      (check : (S.entC (.eq y hp.2.2) && S.entC (.eq z (hp.1.add (hp.2.2.smul c)))) = true) :
+      z.eval ι = x.eval ι * y.eval ι := by
+    simp only [Bool.and_eq_true] at check
+    obtain ⟨hy, hz⟩ := check
+    have e2 := entC_sound hy hh'
+    have e3 := entC_sound hz hh'
+    simp only [Constr.holds, Constr.eval, decide_eq_true_eq, IExpr.eval_add, IExpr.eval_smul] at e2 e3
+    rw [e3, e2, hx, hf, Int.add_mul]
+  by_cases constant : (x.sub hp.2.1).toLin.t.isEmpty = true
+  · simp only [constant, if_true] at h
+    apply lift _ _ h
+    have eq := const_of_toLin (ι := ι) constant
+    rw [IExpr.eval_sub] at eq
+    omega
+  · by_cases same : S.entC (.eq x hp.2.1) = true
+    · simp only [constant, same, if_false, if_true] at h
+      apply lift 0 _ h
+      have eq := entC_sound same hh'
+      simpa [Constr.holds, Constr.eval] using eq
+    · simp [constant, same] at h
 
 theorem byProd_sound {ι : Val} {S : STy} {ψ : Constr} (h : S.byProd ψ = true)
     (hh' : ∀ p ∈ S.hyps, p.holds ι) : ψ.holds ι := by

@@ -706,7 +706,11 @@ def prodHyps (S : STy) : List (IExpr × IExpr × IExpr) :=
     `z = z0 + c·y0` (`c = 0`: the same product). -/
 def prodStep (S : STy) (z x y : IExpr) (h : IExpr × IExpr × IExpr) : Bool :=
   let l := (x.sub h.2.1).toLin
-  l.t.isEmpty && S.entC (.eq y h.2.2) && S.entC (.eq z (h.1.add (h.2.2.smul l.c)))
+  let offset := if l.t.isEmpty then some l.c
+    else if S.entC (.eq x h.2.1) then some 0 else none
+  match offset with
+  | some c => S.entC (.eq y h.2.2) && S.entC (.eq z (h.1.add (h.2.2.smul c)))
+  | none => false
 
 /-- A product goal `z = x·y`: a constant factor (`z = c·y`), or a step from a product fact, the
     factors in either order. -/
