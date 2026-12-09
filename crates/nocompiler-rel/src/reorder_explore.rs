@@ -295,8 +295,16 @@ fn sat(facts: &[T], c: &T) -> Option<bool> {
 struct St8 {
     regs: Vec<T>,
     mem: T,
+    map_frames: Vec<MapFrame>,
 }
 
+#[derive(Clone)]
+struct MapFrame {
+    fresh: u64,
+    before: T,
+    base: T,
+    size: T,
+}
 /// One explored path.
 pub struct PathEnd {
     pub end: String,
@@ -735,12 +743,30 @@ impl Ctx<'_> {
                     T::Var(r)
                 };
             }
+            let mut map_frames = s.map_frames.clone();
             let mem = if sb.map {
+                let base = subst(sb.base.as_ref()?, &val)?;
+                let bound = subst(sb.bound.as_ref()?, &val)?;
+                let start = subst(sb.start.as_ref()?, &val)?;
+                let iterations = T::Rop("sub".into(), b(bound), b(start));
+                map_frames.push(MapFrame {
+                    fresh,
+                    before: s.mem.clone(),
+                    base,
+                    size: T::Rop("mul".into(), b(lit(8)), b(iterations)),
+                });
                 rebase_mem(&s.mem, fresh)
             } else {
                 s.mem.clone()
             };
-            return Some((St8 { regs, mem }, sb.exit));
+            return Some((
+                St8 {
+                    regs,
+                    mem,
+                    map_frames,
+                },
+                sb.exit,
+            ));
         }
         let mut regs = s.regs.clone();
         let listed: Vec<u64> = sb.regs[1].iter().map(|q| q.0).collect();
@@ -765,6 +791,7 @@ impl Ctx<'_> {
             St8 {
                 regs,
                 mem: s.mem.clone(),
+                map_frames: s.map_frames.clone(),
             },
             sb.exit,
         ))
@@ -1055,6 +1082,258 @@ fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bo
     }
     entries.insert(replay_fact(&rewrites, goal));
     true
+}
+
+/// Compare row-major indices by checking digit bounds and the product's
+/// no-wrap bounds separately, instead of bit-blasting the whole comparison.
+fn replay_rank_bound(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    let T::Br(op, a, n) = goal else {
+        return false;
+    };
+    if op != "bltu" {
+        return false;
+    }
+    let rewrites: Vec<T> = path
+        .iter()
+        .filter(|f| {
+            matches!(f, T::Br(op, l, r) if op == "beq" &&
+            matches!(**l, T::Var(_)) &&
+            (matches!(**r, T::Lit(_)) || matches!(&**r, T::Rop(product, _, _) if product == "mul")))
+        })
+        .cloned()
+        .collect();
+    let index = simplify_rank(rw_facts_n(a, &rewrites, 6, false));
+    let count = simplify_rank(rw_facts_n(n, &rewrites, 6, false));
+    let simplified = T::Br("bltu".into(), b(index), b(count));
+    let linear: Vec<T> = path
+        .iter()
+        .filter(|f| {
+            let mut reads = Vec::new();
+            collect_addrs(f, &mut reads);
+            reads.is_empty() && !nonlinear(f)
+        })
+        .cloned()
+        .collect();
+    if !row_major_bound(&linear, &rewrites, &simplified, entries) {
+        return false;
+    }
+    let mut rewrite = rewrites;
+    rewrite.push(simplified);
+    entries.insert(replay_fact(&rewrite, goal));
+    true
+}
+
+fn simplify_rank(term: T) -> T {
+    let T::Rop(op, a, c) = term else { return term };
+    let (a, c) = (simplify_rank(*a), simplify_rank(*c));
+    match (op.as_str(), &a, &c) {
+        ("mul", T::Lit(0), _) | ("mul", _, T::Lit(0)) => lit(0),
+        ("add", T::Lit(0), _) => c,
+        ("add" | "sub", _, T::Lit(0)) => a,
+        ("sub", T::Rop(add, x, y), z) if add == "add" => {
+            let delta = T::Rop("sub".into(), y.clone(), b(z.clone()));
+            let digit = unpoly(&poly_with(&delta, false));
+            if digit == lit(0) {
+                (**x).clone()
+            } else {
+                T::Rop("add".into(), x.clone(), b(digit))
+            }
+        }
+        _ => T::Rop(op, b(a), b(c)),
+    }
+}
+
+fn row_major_bound(path: &[T], aliases: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    let T::Br(_, index, count) = goal else {
+        return false;
+    };
+    if let T::Rop(mul, major_count, radix) = &**count
+        && mul == "mul"
+    {
+        let zero = lit(0);
+        let (product, digit) = match &**index {
+            T::Rop(op, product, digit) if op == "add" => (&**product, &**digit),
+            product => (product, &zero),
+        };
+        if let T::Rop(op, major, width) = product
+            && op == "mul"
+            && width == radix
+        {
+            let major_lt = T::Br("bltu".into(), major.clone(), major_count.clone());
+            let digit_lt = T::Br("bltu".into(), b(digit.clone()), radix.clone());
+            let Some(major_cap) = rank_cap(path, major_count, entries) else {
+                return false;
+            };
+            let Some(radix_cap) = rank_cap(path, radix, entries) else {
+                return false;
+            };
+            if major_cap.checked_mul(radix_cap).is_none()
+                || !row_major_bound(path, aliases, &major_lt, entries)
+                || !rank_bound_fact(path, aliases, &digit_lt, entries)
+            {
+                return false;
+            }
+            let major_bound = T::Br("bgeu".into(), b(lit(major_cap)), major_count.clone());
+            let radix_bound = T::Br("bgeu".into(), b(lit(radix_cap)), radix.clone());
+            entries.insert(replay_fact(
+                &[major_lt, digit_lt, major_bound, radix_bound],
+                goal,
+            ));
+            return true;
+        }
+    }
+    rank_bound_fact(path, aliases, goal, entries)
+}
+
+fn rank_bound_fact(path: &[T], aliases: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    let reverse: Vec<T> = aliases
+        .iter()
+        .filter_map(|alias| match alias {
+            T::Br(op, a, c) if !matches!(**c, T::Lit(_)) => {
+                Some(T::Br(op.clone(), c.clone(), a.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let simplified = rw_facts_n(goal, &reverse, 6, false);
+    if !smt_replay_fact(path, &simplified, entries) {
+        eprintln!(
+            "rank comparison after boundary normalization: {}",
+            text(&simplified, &BTreeMap::new(), 0)
+        );
+        return false;
+    }
+    if simplified != *goal {
+        let mut premises = aliases.to_vec();
+        premises.push(simplified);
+        entries.insert(replay_fact(&premises, goal));
+    }
+    true
+}
+
+fn rank_cap(path: &[T], term: &T, entries: &mut BTreeSet<String>) -> Option<u64> {
+    let (cap, premises) = match term {
+        T::Rop(op, a, c) if op == "mul" => {
+            let a_cap = rank_cap(path, a, entries)?;
+            let c_cap = rank_cap(path, c, entries)?;
+            (
+                a_cap.checked_mul(c_cap)?,
+                vec![
+                    T::Br("bgeu".into(), b(lit(a_cap)), a.clone()),
+                    T::Br("bgeu".into(), b(lit(c_cap)), c.clone()),
+                ],
+            )
+        }
+        T::Lit(value) => (*value, Vec::new()),
+        _ => {
+            let cap = 65536;
+            let goal = T::Br("bgeu".into(), b(lit(cap)), b(term.clone()));
+            return smt_replay_fact(path, &goal, entries).then_some(cap);
+        }
+    };
+    let goal = T::Br("bgeu".into(), b(lit(cap)), b(term.clone()));
+    entries.insert(replay_fact(&premises, &goal));
+    Some(cap)
+}
+
+fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    if !holds(path, goal) {
+        return false;
+    }
+    entries.insert(replay_fact(&relevant(path, goal), goal));
+    true
+}
+
+/// Match a signed-array invariant instance and check the footprint of every
+/// intervening store and packing map. Array preservation is reported separately
+/// from TabN, since it requires the quantified entry invariant.
+fn replay_array_use(
+    ranges: &[[T; 4]],
+    state: &St8,
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+) -> Option<String> {
+    let T::Bnot(compare) = goal else { return None };
+    let T::Br(op, l, r) = &**compare else {
+        return None;
+    };
+    if op != "blt" {
+        return None;
+    }
+    let (read, bound, is_lower) = if matches!(**l, T::Ld(..)) {
+        (l.as_ref(), r.as_ref(), true)
+    } else {
+        (r.as_ref(), l.as_ref(), false)
+    };
+    let T::Ld(op, mem, address) = read else {
+        return None;
+    };
+    if op != "lw" {
+        return None;
+    }
+    let ge = |a: T, c: T| T::Br("bgeu".into(), b(a), b(c));
+    for [base, count, lower, upper] in ranges {
+        if (is_lower && bound != lower) || (!is_lower && bound != upper) {
+            continue;
+        }
+        let size = T::Rop("mul".into(), b(lit(4)), b(count.clone()));
+        let end = T::Rop("add".into(), b(base.clone()), b(size));
+        let read_end = add((**address).clone(), 4);
+        let offset = T::Rop("sub".into(), address.clone(), b(base.clone()));
+        let aligned = T::Rop("and".into(), b(offset), b(lit(3)));
+        let checks = [
+            ge((**address).clone(), base.clone()),
+            ge(read_end.clone(), (**address).clone()),
+            ge(end.clone(), read_end),
+            ge(end.clone(), base.clone()),
+            ge(lit(u64::MAX / 4), count.clone()),
+            T::Br("beq".into(), b(aligned), b(lit(0))),
+        ];
+        if !checks.iter().all(|c| smt_replay_fact(path, c, entries)) {
+            continue;
+        }
+        // A conservative whole-array frame is sufficient for all its indices.
+        let mut current = mem.as_ref();
+        loop {
+            let outside = match current {
+                T::Mvar(1) => {
+                    return Some(format!(
+                        "({}, {}, {}, {})",
+                        crate::relcert::lean(base),
+                        crate::relcert::lean(count),
+                        crate::relcert::lean(address),
+                        crate::relcert::lean(goal),
+                    ));
+                }
+                T::Mvar(id) => {
+                    let frame = state
+                        .map_frames
+                        .iter()
+                        .rev()
+                        .find(|frame| frame.fresh == *id)?;
+                    current = &frame.before;
+                    (frame.base.clone(), frame.size.clone())
+                }
+                T::St(width, before, a, _) => {
+                    current = before;
+                    ((**a).clone(), lit(*width))
+                }
+                _ => break,
+            };
+            let before = ge(outside.0.clone(), end.clone());
+            let write_end = T::Rop("add".into(), b(outside.0.clone()), b(outside.1));
+            let after = ge(base.clone(), write_end.clone());
+            let no_wrap = ge(write_end, outside.0);
+            if !smt_replay_fact(path, &no_wrap, entries)
+                || !(smt_replay_fact(path, &before, entries)
+                    || smt_replay_fact(path, &after, entries))
+            {
+                break;
+            }
+        }
+    }
+    None
 }
 
 fn head_obligations(ro: &Reorder, side: usize, state: &St8, pins: &BTreeMap<u64, T>) -> Vec<T> {
@@ -2035,7 +2314,11 @@ pub(crate) fn explore(
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
     };
-    let start = St8 { regs, mem };
+    let start = St8 {
+        regs,
+        mem,
+        map_frames: Vec::new(),
+    };
     let start0 = start.clone();
     let nstart = facts.len();
     let facts0 = facts.clone();
@@ -2074,6 +2357,7 @@ pub(crate) fn explore(
             return Ok(format!("{values}\n"));
         }
         let mut entries = cx.replay_facts;
+        let mut array_uses = BTreeSet::new();
         let rank = ro.rank[side].as_ref().ok_or("missing rank")?;
         let count = ro.count[side].as_ref().ok_or("missing count")?;
         let empty = BTreeMap::new();
@@ -2104,7 +2388,20 @@ pub(crate) fn explore(
             for goal in obligations {
                 let premises = relevant(path, &goal);
                 if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
-                    if result.is_none() && replay_rank_facts(&premises, &goal, &mut entries) {
+                    if let Some(array_use) = replay_array_use(
+                        &ro.signed_word_ranges[side],
+                        state,
+                        path,
+                        &goal,
+                        &mut entries,
+                    ) {
+                        array_uses.insert(array_use);
+                        continue;
+                    }
+                    if result.is_none()
+                        && (replay_rank_facts(&premises, &goal, &mut entries)
+                            || replay_rank_bound(&premises, &goal, &mut entries))
+                    {
                         continue;
                     }
                     let reason = if result == Some(true) {
@@ -2127,9 +2424,10 @@ pub(crate) fn explore(
             .map(|end| format!("{:#x}#64", end.pc))
             .collect::<Vec<_>>();
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
-            entries.into_iter().collect::<Vec<_>>().join(", ")
+            entries.into_iter().collect::<Vec<_>>().join(", "),
+            array_uses.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
     let mut s = format!(

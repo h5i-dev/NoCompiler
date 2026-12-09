@@ -1248,6 +1248,8 @@ pub(crate) struct Reorder {
     pub(crate) free: [Vec<u64>; 2],
     pub(crate) slots: [Vec<(T, u64, T)>; 2],
     pub(crate) facts: [Vec<T>; 2],
+    /// Array bounds supplied by the entry invariant, as (base, count, lower, upper).
+    pub(crate) signed_word_ranges: [Vec<[T; 4]>; 2],
     pub(crate) rank: [Option<T>; 2],
     pub(crate) count: [Option<T>; 2],
     pub(crate) cells: [Vec<T>; 2],
@@ -2162,6 +2164,17 @@ pub fn text_to_cert_all(
                             "count" => ro.count[s] = Some(e),
                             _ => ro.cells[s].push(e),
                         }
+                    }
+                    "signed-word-range" => {
+                        let s = side(w.get(1))?;
+                        let terms = rest[1..]
+                            .split(',')
+                            .map(|t| expr(t.trim(), &names))
+                            .collect::<Result<Vec<_>, _>>()?;
+                        let range = terms.try_into().map_err(
+                            |_| "signed-word-range L|R <base>, <count>, <lower>, <upper>",
+                        )?;
+                        ro.signed_word_ranges[s].push(range);
                     }
                     "declare" => {
                         let usage = "declare L|R <jump> counter <name> from <A0> at <k0> count <cnt> term <term> [w32]";
