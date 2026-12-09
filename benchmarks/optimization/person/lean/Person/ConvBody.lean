@@ -590,4 +590,53 @@ theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
       BitVec.shiftLeft_eq_mul_twoPow]
     rfl
 
+set_option maxHeartbeats 800000 in
+/-- The cell sets the three arguments, calls pair-dot and resumes at instruction 118. -/
+theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
+    {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
+    (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
+    (hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm)
+    (dotDom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
+    (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
+    (frame : P.canRead B 2384)
+    (pc : s.pc = T + BitVec.ofNat 64 (4 * 113)) (live : s.exit = none)
+    (sp : s.reg 2 = B) (pixel : s.reg 21 = input)
+    (depth : loadVal .ld s.mem (B + 112#64) = BitVec.ofNat 64 n)
+    (buf : ∀ i < 8 * n, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) =
+        packed Mo flt (8 * n) j i) :
+    Reach c P Dm (fun t =>
+      t.pc = T + 472#64 ∧ t.exit = none ∧ t.mem = s.mem ∧
+      t.reg 10 = Person.ConvCmp.accR n
+        (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i))).toInt)
+        (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i + 8 * n))).toInt)
+        (fun i => (s.mem (input + BitVec.ofNat 64 i)).toInt + 128) ∧
+      ∀ r : Reg, r ≠ 1 → r ≠ 10 → r ≠ 11 → r ≠ 12 → r ≠ 13 → r ≠ 14 → r ≠ 15 →
+        t.reg r = s.reg r) s := by
+  have hI := code.prefix
+  have readDepth : P.canRead (B + 112#64) 8 := canRead_off frame (by decide)
+  have depthAligned : aligned (B + 112#64) 8 := aligned_add (o := 112) aB (by decide) (by decide)
+  have callAligned : aligned (T + 632#64) 4 := aligned_add (o := 632) aT (by decide) (by decide)
+  have callTarget : T + 632#64 &&& 0xfffffffffffffffe#64 = T + 632#64 :=
+    and_not_one callAligned
+  have returnAligned : aligned (T + 472#64) 4 := aligned_add (o := 472) aT (by decide) (by decide)
+  rw [st_eta s]
+  simp only [State.reg, Fin.reduceEq, ite_false] at sp pixel
+  rb 113
+  rb 114
+  rb 115
+  rb 116
+  rb 117
+  let called := St s
+    (upd (upd (upd (upd s.regs 11 (B + 136#64)) 10 input) 12 (BitVec.ofNat 64 n)) 1 (T + 472#64))
+    (T + 632#64) s.mem
+  have hcall := packed_call (s := called) code dotDom hn hn32 aT aB rdx frame
+    rfl live returnAligned rfl rfl rfl buf
+  refine Core.Reach.mono ?_ hcall
+  rintro t ⟨ret, tlive, tmem, sum, regs⟩
+  refine ⟨ret, tlive, tmem, sum, ?_⟩
+  intro r h1 h10 h11 h12 h13 h14 h15
+  rw [regs r h10 h11 h12 h13 h14 h15]
+  simp only [called, State.reg, St_regs, upd, h1, h10, h11, h12, if_false]
+
 end Person.ConvBody

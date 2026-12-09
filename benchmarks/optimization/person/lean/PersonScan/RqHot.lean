@@ -2,6 +2,7 @@ import PersonScan.Final
 import Person.ConvHotGen.HotScansQ
 import NoCompiler.Rel.Replacement.Mixed.RetIn
 import Person.ConvHotImg
+import Person.RqEq
 
 /-!
 # requant under the hot patch's dead map
@@ -61,17 +62,53 @@ theorem reg_scan : scan4 (regionOk (fetchG Person.ConvHot.getR 0x8341c) [(0x8dbf
     0x8dbf4 35 = true := by
   decide +kernel
 
-/-- A fast requant call satisfying its entry contract finishes in the final image. -/
+open Person.RqContract in
+/-- A fast requant call in the final image returns the original's result,
+    preserving memory. Its argument bounds are the original signature's precondition. -/
 theorem requant_exec {E : SysEnv} {s : RV64Mixed.State} (T : Typed.TokEnv)
     (entry : Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry s.integer)
-    (pre : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) s.integer) :
+    (pre : PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
     Core.Exec (stepM E Person.ConvHot.imgR)
-      (fun u => inDom (regionDL Person.RqFastL4.fnL []) u.integer) (fun _ => True) s := by
-  obtain ⟨total, matchRun⟩ := Person.RqFastL4.region_equiv T _ _ _ entry pre
+      (fun t => inDom (regionDL Person.RqFastL4.fnL []) t.integer)
+      (fun t => t.integer.pc = s.integer.reg 1 ∧ t.integer.exit = none ∧
+        t.integer.mem = s.integer.mem ∧
+        t.integer.reg 10 = uL 0 (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12) ∧
+        ∀ q : NoCompiler.Reg, q.val ∉ [10, 12, 13, 14, 15, 16, 17] →
+          t.integer.reg q = s.integer.reg q) s := by
+  have typed : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) s.integer :=
+    ⟨(_, _), pre_at T s.integer pre, fun _ _ h => h⟩
+  obtain ⟨total, matchRun⟩ := Person.RqFastL4.region_equiv T _ _ _ entry typed
     (agm_iff.mp (agm_refl (fun _ => False) s)).1
   obtain ⟨l, runL, _⟩ := total.run
   obtain ⟨r, runR, _⟩ := matchRun l runL
+  obtain ⟨Pr, preR, _, semR⟩ := rqR0_sem
+  let env : Env := ⟨fun i => Rel.regN s.integer i, fun _ _ => 0, fun _ _ => 0, u⟩
+  have retOk : (Lowered.machU u).retOk ((Lowered.machU u).reg s.integer 1) := entry.retAligned
+  obtain ⟨nr, hnr⟩ := Core.Run.toN runR
+  rw [regionD] at hnr
+  obtain ⟨v, _, suffix, _, _, pc, live, regs, _, mem, _⟩ :=
+    semR s.integer r nr entry.pc entry.live retOk (preR env (.var 10) (.var 11) (.var 12) rfl) hnr
+  have hend : r = v := runN_out suffix (by
+    rw [show v.pc = s.integer.reg 1 from pc, ← regionD]
+    exact entry.ret)
+  have result : v.reg 10 = uR 110 (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12) := by
+    have h := regs 10 (by decide)
+    change v.reg 10 = u 110 (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12) at h
+    simpa only [u, show ¬ (110 < 6) by decide, if_false] using h
+  have frame (q : NoCompiler.Reg) (keep : q.val ∉ [10, 12, 13, 14, 15, 16, 17]) :
+      v.reg q = s.integer.reg q := by
+    have h := regs q.val q.isLt
+    simp only [List.mem_cons, List.mem_nil_iff, or_false, not_or] at keep
+    obtain ⟨h10, h12, h13, h14, h15, h16, h17⟩ := keep
+    change Rel.regN v q.val = (match callR0.outs.lookup q.val with
+      | some k => u k (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)
+      | none => Rel.regN s.integer q.val) at h
+    simpa [callR0, List.lookup, Rel.regN, q.isLt,
+      beq_eq_false_iff_ne.mpr h10, beq_eq_false_iff_ne.mpr h12, beq_eq_false_iff_ne.mpr h13,
+      beq_eq_false_iff_ne.mpr h14, beq_eq_false_iff_ne.mpr h15, beq_eq_false_iff_ne.mpr h16,
+      beq_eq_false_iff_ne.mpr h17] using h
+  subst r
   have h := run_lift (E := E) Person.ConvHot.bindRqR s runR
-  exact h.exec (stepM_det E Person.ConvHot.imgR _) trivial
+  exact h.exec (stepM_det E Person.ConvHot.imgR _) ⟨pc, live, mem, result.trans (rq_eq T pre), frame⟩
 
 end PersonScan.RqHot

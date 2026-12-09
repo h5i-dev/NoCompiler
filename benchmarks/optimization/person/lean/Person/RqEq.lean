@@ -32,17 +32,17 @@ theorem st0_reg (a b x : Word) (r : NoCompiler.Reg) :
 theorem toInt_mod (a : Word) : ((a.toNat : Int)) % 18446744073709551616 = a.toInt % 18446744073709551616 := by
   rw [BitVec.toInt_eq_toNat_bmod]; unfold Int.bmod; simp only []; split <;> omega
 
-theorem pre_st0 (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) :
+theorem pre_at (T : Typed.TokEnv) (s : State) (h : PreW (s.reg 10) (s.reg 11) (s.reg 12)) :
     Person.RqFastL4.fnL.sig.Pre T
-      (fun v => if v = 0 then a.toInt else if v = 1 then b.toInt else x.toInt) (fun _ => [])
-      (st0 a b x) := by
+      (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
+        else (s.reg 12).toInt) (fun _ => []) s := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp
     simp only [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       List.mem_cons, List.mem_nil_iff, or_false] at hp
     rcases hp with rfl | rfl | rfl <;>
-      simp (config := {decide := true}) [Typed.HasInt, Typed.IExpr.eval, st0_reg, toInt_mod]
+      simp (config := {decide := true}) [Typed.HasInt, Typed.IExpr.eval, toInt_mod]
   · show Typed.Constr.eval _ _ = true
     simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Constr.eval, Typed.IExpr.eval]
@@ -57,6 +57,13 @@ theorem pre_st0 (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) :
     simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Sig.entryCaps] at hc
   · simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq]
+
+theorem pre_st0 (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) :
+    Person.RqFastL4.fnL.sig.Pre T
+      (fun v => if v = 0 then a.toInt else if v = 1 then b.toInt else x.toInt) (fun _ => [])
+      (st0 a b x) := by
+  simpa (config := {decide := true}) only [st0_reg, ite_true, ite_false] using
+    pre_at T (st0 a b x) (by simpa (config := {decide := true}) only [st0_reg, ite_true, ite_false] using h)
 
 theorem st0_args (a b x : Word) : Rel.regN (st0 a b x) 10 = a ∧ Rel.regN (st0 a b x) 11 = b ∧
     Rel.regN (st0 a b x) 12 = x ∧ Rel.regN (st0 a b x) 1 = 0 := by
