@@ -1584,6 +1584,73 @@ fn inner_effect(
     Ok(vec![eq(actual.clone(), expected)])
 }
 
+fn map_read_checks(spec: &SumBlock) -> Result<Vec<String>, String> {
+    let start = spec.start.clone().ok_or("missing map start")?;
+    let base = spec.base.clone().ok_or("missing map base")?;
+    let bound = spec.bound.clone().ok_or("missing map bound")?;
+    let index = T::Var(spec.counter.ok_or("missing map counter")?);
+    let term = spec.store.as_ref().ok_or("missing map value")?;
+    let sub = |a, c| T::Rop("sub".into(), b(a), b(c));
+    let lt = |a, c| T::Br("bltu".into(), b(a), b(c));
+    let size = sub(bound.clone(), start.clone());
+    let bytes = T::Rop("mul".into(), b(lit(8)), b(size.clone()));
+    let end = T::Rop("add".into(), b(base.clone()), b(bytes));
+    let mut facts = BTreeSet::new();
+    let static_goals = [
+        T::Bnot(b(lt(index.clone(), start))),
+        lt(index, bound),
+        lt(size, lit(u64::MAX / 8)),
+        lt(base.clone(), end.clone()),
+    ];
+    for goal in static_goals {
+        if !smt_replay_fact(&spec.facts, &goal, &mut facts) {
+            return Err(format!(
+                "unproved map bound: {}",
+                text(&goal, &BTreeMap::new(), 0)
+            ));
+        }
+    }
+    let mut bytes_read = Vec::new();
+    load_bytes(term, &mut bytes_read);
+    for byte in bytes_read {
+        let before = lt(byte.clone(), base.clone());
+        let after = T::Br("bgeu".into(), b(byte.clone()), b(end.clone()));
+        if !smt_replay_fact(&spec.facts, &before, &mut facts)
+            && !smt_replay_fact(&spec.facts, &after, &mut facts)
+        {
+            return Err(format!(
+                "unproved map read footprint: {}",
+                text(&byte, &BTreeMap::new(), 0)
+            ));
+        }
+    }
+    Ok(facts.into_iter().collect())
+}
+
+fn load_bytes(term: &T, bytes: &mut Vec<T>) {
+    match term {
+        T::Ld(op, mem, address) => {
+            let (width, _) = ld_width(op);
+            bytes.extend((0..width).map(|i| add((**address).clone(), i)));
+            load_bytes(mem, bytes);
+            load_bytes(address, bytes);
+        }
+        T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) => {
+            load_bytes(a, bytes);
+            load_bytes(c, bytes);
+        }
+        T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::Bnot(a) | T::B2w(a) => {
+            load_bytes(a, bytes)
+        }
+        T::Ite(a, c, d) | T::Uf(_, a, c, d) | T::St(_, a, c, d) => {
+            load_bytes(a, bytes);
+            load_bytes(c, bytes);
+            load_bytes(d, bytes);
+        }
+        _ => {}
+    }
+}
+
 /// Whether a term multiplies two non-constants (nonlinear: left to a lemma, not to the solver).
 fn nonlinear(t: &T) -> bool {
     match t {
@@ -2657,22 +2724,29 @@ pub(crate) fn explore(
             .collect::<Vec<_>>();
         let mut sums = Vec::new();
         let mut maps = Vec::new();
+        let mut map_checks = Vec::new();
         let mut transitions = Vec::new();
         for sum in &cx.sums {
             let (facts, step) = loop_update_facts(fetch, sum)
                 .map_err(|reason| format!("inner loop at {:#x}: {reason}", sum.head))?;
             let updates = if sum.map { &mut maps } else { &mut sums };
             updates.push(format!("({:#x}#64, [{}])", sum.head, facts.join(", ")));
+            if sum.map {
+                let reads = map_read_checks(sum)
+                    .map_err(|reason| format!("map at {:#x}: {reason}", sum.head))?;
+                map_checks.push(format!("({:#x}#64, [{}])", sum.head, reads.join(", ")));
+            }
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
             rank_checks.into_iter().collect::<Vec<_>>().join(", "),
             sums.join(", "),
             maps.join(", "),
+            map_checks.join(", "),
             transitions.join(", ")
         ));
     }
