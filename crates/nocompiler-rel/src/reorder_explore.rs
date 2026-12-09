@@ -23,6 +23,10 @@ fn add(a: T, c: u64) -> T {
     }
     match a {
         T::Lit(x) => T::Lit(x.wrapping_add(c)),
+        T::Rop(o, x, y) if o == "add" && matches!(*y, T::Lit(_)) => {
+            let T::Lit(k) = *y else { unreachable!() };
+            add(*x, k.wrapping_add(c))
+        }
         a => T::Rop("add".into(), b(a), b(lit(c))),
     }
 }
@@ -253,6 +257,14 @@ fn sat(facts: &[T], c: &T) -> Option<bool> {
         s += &format!("(assert {f})\n");
     }
     s += &format!("(assert {g})\n(check-sat)\n");
+    if let Ok(d) = std::env::var("NC_EXPLORE_DUMP") {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let _ = std::fs::write(
+            format!("{d}/q{}.smt2", N.fetch_add(1, Ordering::Relaxed)),
+            &s,
+        );
+    }
     match crate::smt::solve(&s, 30).as_str() {
         "sat" => Some(true),
         "unsat" => Some(false),
@@ -610,10 +622,11 @@ impl Ctx<'_> {
 /// `(base, offset)` of an address term `base + k` (`k` a literal), else `(t, 0)`.
 fn split(t: &T) -> (T, u64) {
     match t {
-        T::Rop(o, a, c) if o == "add" => match &**c {
+        T::Rop(o, a, c) if o == "add" || o == "sub" => match &**c {
             T::Lit(k) => {
                 let (b0, k0) = split(a);
-                (b0, k0.wrapping_add(*k))
+                let k = if o == "add" { *k } else { k.wrapping_neg() };
+                (b0, k0.wrapping_add(k))
             }
             _ => (t.clone(), 0),
         },
@@ -634,6 +647,28 @@ fn ld_width(op: &str) -> (u64, bool) {
     }
 }
 
+thread_local! {
+    static OUT: std::cell::RefCell<Option<T>> = const { std::cell::RefCell::new(None) };
+}
+
+fn mentions(t: &T, x: &T) -> bool {
+    t == x
+        || match t {
+            T::Rop(_, a, c) | T::Rwop(_, a, c) => mentions(a, x) || mentions(c, x),
+            T::Sh(_, a, _) | T::Shw(_, a, _) | T::Uop(_, a) => mentions(a, x),
+            _ => false,
+        }
+}
+
+fn mentions_sp(t: &T) -> bool {
+    match t {
+        T::Var(2) => true,
+        T::Rop(_, a, c) | T::Rwop(_, a, c) => mentions_sp(a) || mentions_sp(c),
+        T::Sh(_, a, _) | T::Shw(_, a, _) | T::Uop(_, a) => mentions_sp(a),
+        _ => false,
+    }
+}
+
 /// A load through the stores whose addresses are the same base at known offsets: skipped when
 /// disjoint, the stored value (extended) when it is the same place and width.
 fn load(op: &str, m: &T, a: &T) -> T {
@@ -643,6 +678,20 @@ fn load(op: &str, m: &T, a: &T) -> T {
     while let T::St(sw, m2, sa, sv) = cur {
         let (sb, sk) = split(sa);
         if sb != ab {
+            // exploration only (the Lean check has the frame facts): the stack frame is apart
+            // from every address not on the stack
+            if sb == T::Var(2) && !mentions_sp(&ab) {
+                cur = m2;
+                continue;
+            }
+            // likewise the output buffer is apart from every address not in it
+            let out = OUT.with(|o| o.borrow().clone());
+            if let Some(o) = out {
+                if mentions(sa, &o) && !mentions(&ab, &o) {
+                    cur = m2;
+                    continue;
+                }
+            }
             break;
         }
         let d = ak.wrapping_sub(sk);
@@ -668,35 +717,6 @@ fn load(op: &str, m: &T, a: &T) -> T {
     T::Ld(op.into(), b(cur.clone()), b(a.clone()))
 }
 
-/// `t` with its cut variables and the cut memory `M1` replaced.
-fn inst(t: &T, val: &BTreeMap<u64, T>, mem: &T) -> T {
-    match t {
-        T::Var(v) if *v >= 32 => val.get(v).cloned().unwrap_or_else(|| t.clone()),
-        T::Mvar(1) => mem.clone(),
-        T::Rop(o, a, c) => T::Rop(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
-        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
-        T::Br(o, a, c) => T::Br(o.clone(), b(inst(a, val, mem)), b(inst(c, val, mem))),
-        T::Ld(o, m, a) => T::Ld(o.clone(), b(inst(m, val, mem)), b(inst(a, val, mem))),
-        T::Sh(o, a, n) => T::Sh(o.clone(), b(inst(a, val, mem)), *n),
-        T::Shw(o, a, n) => T::Shw(o.clone(), b(inst(a, val, mem)), *n),
-        T::Uop(o, a) => T::Uop(o.clone(), b(inst(a, val, mem))),
-        T::B2w(c) => T::B2w(b(inst(c, val, mem))),
-        T::Bnot(c) => T::Bnot(b(inst(c, val, mem))),
-        T::Ite(c, x, y) => T::Ite(
-            b(inst(c, val, mem)),
-            b(inst(x, val, mem)),
-            b(inst(y, val, mem)),
-        ),
-        T::St(w, m, a, v) => T::St(
-            *w,
-            b(inst(m, val, mem)),
-            b(inst(a, val, mem)),
-            b(inst(v, val, mem)),
-        ),
-        t => t.clone(),
-    }
-}
-
 /// A cell's address (over the head's registers and memory `M0`) at the head state.
 fn cell_at(t: &T, h: &St8) -> T {
     match t {
@@ -713,9 +733,347 @@ fn cell_at(t: &T, h: &St8) -> T {
     }
 }
 
+/// `t` at state `h`: registers and memory from `h`, cut variables from `val`.
+fn at(t: &T, h: &St8, val: &BTreeMap<u64, T>) -> T {
+    at_(t, h, val, false)
+}
+
+/// A cut term (registers name the entry values) at state `h`.
+fn atc(t: &T, h: &St8, val: &BTreeMap<u64, T>) -> T {
+    at_(t, h, val, true)
+}
+
+fn at_(t: &T, h: &St8, val: &BTreeMap<u64, T>, entry: bool) -> T {
+    let at = |t: &T, h: &St8, val: &BTreeMap<u64, T>| at_(t, h, val, entry);
+    match t {
+        T::Var(r) if *r < 32 && entry => t.clone(),
+        T::Var(r) if *r < 32 => h.regs[*r as usize].clone(),
+        T::Var(v) => val.get(v).cloned().unwrap_or_else(|| t.clone()),
+        T::Mvar(_) => h.mem.clone(),
+        T::Rop(o, a, c) => T::Rop(o.clone(), b(at(a, h, val)), b(at(c, h, val))),
+        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(at(a, h, val)), b(at(c, h, val))),
+        T::Br(o, a, c) => T::Br(o.clone(), b(at(a, h, val)), b(at(c, h, val))),
+        T::Ld(o, m, a) => {
+            let a2 = at(a, h, val);
+            load(o, &at(m, h, val), &a2)
+        }
+        T::Sh(o, a, n) => T::Sh(o.clone(), b(at(a, h, val)), *n),
+        T::Shw(o, a, n) => T::Shw(o.clone(), b(at(a, h, val)), *n),
+        T::Uop(o, a) => T::Uop(o.clone(), b(at(a, h, val))),
+        T::B2w(c) => T::B2w(b(at(c, h, val))),
+        T::Bnot(c) => T::Bnot(b(at(c, h, val))),
+        T::Ite(c, x, y) => T::Ite(b(at(c, h, val)), b(at(x, h, val)), b(at(y, h, val))),
+        t => t.clone(),
+    }
+}
+
+fn unpinned(t: &T, val: &BTreeMap<u64, T>, out: &mut Vec<u64>) {
+    match t {
+        T::Var(v) if *v >= 32 && !val.contains_key(v) => {
+            if !out.contains(v) {
+                out.push(*v)
+            }
+        }
+        T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) | T::Ld(_, a, c) => {
+            unpinned(a, val, out);
+            unpinned(c, val, out)
+        }
+        T::Sh(_, a, _) | T::Shw(_, a, _) | T::Uop(_, a) | T::B2w(a) | T::Bnot(a) => {
+            unpinned(a, val, out)
+        }
+        _ => {}
+    }
+}
+
+/// Solve `e = k` for its one unpinned variable `v` (sums, differences, power-of-two scalings).
+fn solve_for(e: &T, v: u64, k: T, val: &BTreeMap<u64, T>, h: &St8) -> Option<T> {
+    let has = |t: &T| {
+        let mut o = Vec::new();
+        unpinned(t, val, &mut o);
+        o.contains(&v)
+    };
+    match e {
+        T::Var(w) if *w == v => Some(k),
+        T::Rop(o, x, y) if o == "add" => {
+            if has(x) {
+                solve_for(x, v, T::Rop("sub".into(), b(k), b(atc(y, h, val))), val, h)
+            } else {
+                solve_for(y, v, T::Rop("sub".into(), b(k), b(atc(x, h, val))), val, h)
+            }
+        }
+        T::Rop(o, x, y) if o == "sub" => {
+            if has(x) {
+                solve_for(x, v, T::Rop("add".into(), b(k), b(atc(y, h, val))), val, h)
+            } else {
+                solve_for(y, v, T::Rop("sub".into(), b(atc(x, h, val)), b(k)), val, h)
+            }
+        }
+        T::Rop(o, x, y) if o == "mul" => {
+            let (c, z) = match (&**x, &**y) {
+                (T::Lit(c), z) | (z, T::Lit(c)) => (*c, z),
+                _ => return None,
+            };
+            if !c.is_power_of_two() {
+                return None;
+            }
+            // exact division when every coefficient is a multiple of `c`
+            let pk = poly(&k);
+            let k2 = if pk.values().all(|x| x % c == 0) {
+                unpoly(&pk.iter().map(|(m, x)| (m.clone(), x / c)).collect())
+            } else {
+                T::Sh("srli".into(), b(k), c.trailing_zeros() as u64)
+            };
+            solve_for(z, v, k2, val, h)
+        }
+        _ => None,
+    }
+}
+
+/// The cut variables at a head-end state `st`, solved from the registers and slots.
+fn pin(ro_regs: &[(u64, T)], ro_slots: &[(T, u64, T)], st: &St8, pf: &[T]) -> BTreeMap<u64, T> {
+    let mut val: BTreeMap<u64, T> = BTreeMap::new();
+    for _ in 0..4 {
+        for (r, e) in ro_regs {
+            let mut o = Vec::new();
+            unpinned(e, &val, &mut o);
+            if o.len() == 1 {
+                if let Some(x) = solve_for(e, o[0], rw_facts(&st.regs[*r as usize], pf), &val, st) {
+                    val.insert(o[0], x);
+                }
+            }
+        }
+        for (a, w, e) in ro_slots {
+            let mut oa = Vec::new();
+            unpinned(a, &val, &mut oa);
+            if !oa.is_empty() {
+                continue;
+            }
+            let mut o = Vec::new();
+            unpinned(e, &val, &mut o);
+            if o.len() == 1 {
+                let op = if *w == 8 { "ld" } else { "lwu" };
+                let k = rw_facts(&load(op, &st.mem, &atc(a, st, &val)), pf);
+                if let Some(x) = solve_for(e, o[0], k, &val, st) {
+                    val.insert(o[0], x);
+                }
+            }
+        }
+    }
+    val
+}
+
+type Poly = BTreeMap<Vec<String>, u64>;
+
+/// `t` as a polynomial over its non-arithmetic subterms (mod 2^64).
+fn poly(t: &T) -> Poly {
+    let mut p = Poly::new();
+    match t {
+        T::Lit(k) => {
+            if *k != 0 {
+                p.insert(Vec::new(), *k);
+            }
+        }
+        T::Rop(o, x, y) if o == "add" || o == "sub" || o == "mul" => {
+            let (a, c) = (poly(x), poly(y));
+            if o == "mul" {
+                for (ma, ka) in &a {
+                    for (mc, kc) in &c {
+                        let mut m = ma.clone();
+                        m.extend(mc.iter().cloned());
+                        m.sort();
+                        let e = p.entry(m).or_insert(0);
+                        *e = e.wrapping_add(ka.wrapping_mul(*kc));
+                    }
+                }
+            } else {
+                p = a;
+                for (mc, kc) in c {
+                    let k = if o == "add" { kc } else { kc.wrapping_neg() };
+                    let e = p.entry(mc).or_insert(0);
+                    *e = e.wrapping_add(k);
+                }
+            }
+        }
+        T::Sh(o, x, n) if o == "slli" => {
+            for (m, k) in poly(x) {
+                p.insert(m, k.wrapping_shl(*n as u32));
+            }
+        }
+        // exploration heuristics (no wrap): an exact right shift, an `or` into zero low bits
+        T::Sh(o, x, n)
+            if o == "srli" && poly(x).values().all(|k| k.trailing_zeros() >= *n as u32) =>
+        {
+            for (m, k) in poly(x) {
+                p.insert(m, k >> n);
+            }
+        }
+        T::Rop(o, x, y)
+            if o == "or"
+                && matches!(**y, T::Lit(c) if c.is_power_of_two()
+                    && poly(x).values().all(|k| k.trailing_zeros() > c.trailing_zeros())) =>
+        {
+            p = poly(&T::Rop("add".into(), x.clone(), y.clone()));
+        }
+        t => {
+            let k = format!("{t:?}");
+            ATOMS.with(|a| {
+                a.borrow_mut()
+                    .entry(k.clone())
+                    .or_insert_with(|| t.clone())
+                    .clone()
+            });
+            p.insert(vec![k], 1);
+        }
+    }
+    p.retain(|_, k| *k != 0);
+    p
+}
+
+thread_local! {
+    static ATOMS: std::cell::RefCell<BTreeMap<String, T>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// A polynomial back as a term.
+fn unpoly(p: &Poly) -> T {
+    let mut acc: Option<T> = None;
+    for (m, k) in p {
+        let mut t: Option<T> = None;
+        for a in m {
+            let x = ATOMS.with(|s| s.borrow().get(a).cloned()).expect("atom");
+            t = Some(match t {
+                None => x,
+                Some(y) => T::Rop("mul".into(), b(y), b(x)),
+            });
+        }
+        let t = match t {
+            None => lit(*k),
+            Some(t) if *k == 1 => t,
+            Some(t) => T::Rop("mul".into(), b(lit(*k)), b(t)),
+        };
+        acc = Some(match acc {
+            None => t,
+            Some(a) => T::Rop("add".into(), b(a), b(t)),
+        });
+    }
+    acc.unwrap_or(lit(0))
+}
+
+/// The stores of a path end outside the zone `[sp, sp + zh)` (`sp` the head's) and not onto cells.
+fn bad_writes(st: &St8, head0: &St8, cells: &[T], zh: u64, pf: &[T]) -> Vec<String> {
+    // the zone is over the cut's `sp` (the entry variable), as in Lean's `inZoneH`
+    let _ = head0;
+    let (spb, spk) = split(&T::Var(2));
+    let mut bad = Vec::new();
+    let mut cur = &st.mem;
+    while let T::St(w, m, a, _) = cur {
+        let (ab, ak) = split(a);
+        let d = ak.wrapping_sub(spk);
+        let in_zone = ab == spb && d.checked_add(*w).is_some_and(|e| e <= zh);
+        if !in_zone {
+            let ok = (0..*w).all(|i| {
+                let ai = add(a.as_ref().clone(), i);
+                cells.iter().any(|c| {
+                    poly(&ai) == poly(c)
+                        || valid(pf, &T::Br("beq".into(), b(ai.clone()), b(c.clone())))
+                            == Some(true)
+                })
+            });
+            if !ok {
+                bad.push(format!("store {w} at {}", text(a, &BTreeMap::new(), 0)));
+            }
+        }
+        cur = m;
+    }
+    bad
+}
+
+/// `t` with every fact `l == r` (`l` not a literal) used as a rewrite `l → r`, bottom-up.
+fn rw_facts(t: &T, facts: &[T]) -> T {
+    rw_facts_n(t, facts, 6)
+}
+
+fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
+    let r = |x: &T| b(rw_facts_n(x, facts, n));
+    let t2 = match t {
+        T::Rop(o, x, y) => T::Rop(o.clone(), r(x), r(y)),
+        T::Rwop(o, x, y) => T::Rwop(o.clone(), r(x), r(y)),
+        T::Br(o, x, y) => T::Br(o.clone(), r(x), r(y)),
+        T::Ld(o, m, a) => T::Ld(o.clone(), m.clone(), r(a)),
+        T::Uop(o, x) => T::Uop(o.clone(), r(x)),
+        T::Ite(c, x, y) => T::Ite(r(c), r(x), r(y)),
+        T::Sh(o, x, k) => T::Sh(o.clone(), r(x), *k),
+        T::Shw(o, x, k) => T::Shw(o.clone(), r(x), *k),
+        T::B2w(x) => T::B2w(r(x)),
+        T::Bnot(x) => T::Bnot(r(x)),
+        t => t.clone(),
+    };
+    for f in facts {
+        if let T::Br(o, l, rr) = f {
+            if o == "beq" && **l == t2 && !matches!(**l, T::Lit(_)) && **rr != t2 {
+                return if n == 0 {
+                    (**rr).clone()
+                } else {
+                    rw_facts_n(rr, facts, n - 1)
+                };
+            }
+        }
+    }
+    // folds: ite(c, a, a) = a; divw(a, 1) = a
+    match &t2 {
+        T::Ite(_, x, y) if x == y => (**x).clone(),
+        T::Rwop(o, x, y) if o == "divw" && **y == T::Lit(1) => {
+            T::Rwop("addw".into(), x.clone(), b(lit(0)))
+        }
+        T::Rwop(o, x, y) if o == "divw" && x == y => lit(1),
+        T::Rop(o, x, y) if o == "sub" && **y == T::Lit(0) => (**x).clone(),
+        _ => t2,
+    }
+}
+
 /// Whether `c` holds under `facts` (`facts ∧ ¬c` unsat).
 fn valid(facts: &[T], c: &T) -> Option<bool> {
-    sat(facts, &T::Bnot(b(c.clone()))).map(|x| !x)
+    if let T::Br(o, x, y) = c {
+        if o == "beq" && x == y {
+            return Some(true);
+        }
+    }
+    if facts.contains(c) {
+        return Some(true);
+    }
+    if let T::Br(o, x, y) = c {
+        if o == "beq" && poly(x) == poly(y) {
+            return Some(true);
+        }
+    }
+    if let T::Br(o, x, y) = c {
+        if o == "beq" {
+            let (x2, y2) = (rw_facts(x, facts), rw_facts(y, facts));
+            if poly(&x2) == poly(&y2) {
+                return Some(true);
+            }
+            let c2 = T::Br("beq".into(), b(x2.clone()), b(y2.clone()));
+            let c3 = T::Br("beq".into(), b(y2.clone()), b(x2.clone()));
+            if facts
+                .iter()
+                .any(|f| rw_facts(f, facts) == c2 || *f == c2 || *f == c3)
+            {
+                return Some(true);
+            }
+            if std::env::var_os("NC_EXPLORE_NOSMT").is_some() {
+                eprintln!(
+                    "  open: {} == {}",
+                    text(&x2, &BTreeMap::new(), 0),
+                    text(&y2, &BTreeMap::new(), 0)
+                );
+            }
+        }
+    }
+    if std::env::var_os("NC_EXPLORE_NOSMT").is_some() {
+        return None;
+    }
+    let r = sat(facts, &T::Bnot(b(c.clone()))).map(|x| !x);
+    eprintln!("  check {r:?}");
+    r
 }
 
 fn subst(t: &T, val: &BTreeMap<u64, T>) -> Option<T> {
@@ -739,6 +1097,10 @@ pub(crate) fn explore(
     exit_cut: Option<SubCut>,
 ) -> Result<String, String> {
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
+    if let Some(o) = &ro.out {
+        let (ob, _) = split(o);
+        OUT.with(|x| *x.borrow_mut() = Some(ob));
+    }
     let mut names: BTreeMap<u64, String> = ro.names.iter().map(|(n, i)| (*i, n.clone())).collect();
     names.insert(1, "M1".into());
     let mem = T::Mvar(1);
@@ -791,6 +1153,7 @@ pub(crate) fn explore(
         ro.head[side]
     );
     let head0 = start0;
+    let mut flushed = 0usize;
     for (k, p) in cx.out.iter().enumerate() {
         s += &format!("path {k}: {} at {:#x}\n", p.end, p.pc);
         for x in &p.branches {
@@ -805,38 +1168,25 @@ pub(crate) fn explore(
                 r => bad.push(format!("{what}: {r:?}")),
             };
             if let (Some(rk), Some(n)) = (&ro.rank[side], &ro.count[side]) {
-                let r0 = add(inst(rk, &BTreeMap::new(), &head0.mem), 1);
-                let n0 = inst(n, &BTreeMap::new(), &head0.mem);
+                let r0 = add(at(rk, &head0, &BTreeMap::new()), 1);
+                let n0 = at(n, &head0, &BTreeMap::new());
                 chk(
                     "rank + 1 = count".into(),
                     T::Br("beq".into(), b(r0), b(n0)),
                     &mut bad,
                 );
             }
+            let cells: Vec<T> = ro.cells[side].iter().map(|c| cell_at(c, &head0)).collect();
+            for w in bad_writes(st, &head0, &cells, ro.zone_hi, pf) {
+                bad.push(w);
+            }
             if let Some(ec) = exit_cut.as_ref().or(ro.exitc[side].as_ref()) {
-                let mut val: BTreeMap<u64, T> = BTreeMap::new();
-                for (r, e) in &ec.regs {
-                    if let T::Var(v) = e {
-                        if *v >= 32 {
-                            val.entry(*v)
-                                .or_insert_with(|| st.regs[*r as usize].clone());
-                        }
-                    }
-                }
-                for (a, w, v) in &ec.slots {
-                    if let T::Var(v) = v {
-                        if *v >= 32 && !val.contains_key(v) {
-                            let op = if *w == 8 { "ld" } else { "lwu" };
-                            let a2 = inst(a, &val, &st.mem);
-                            val.insert(*v, load(op, &st.mem, &a2));
-                        }
-                    }
-                }
+                let val = pin(&ec.regs, &ec.slots, st, pf);
                 for (r, e) in &ec.regs {
                     let c = T::Br(
                         "beq".into(),
                         b(st.regs[*r as usize].clone()),
-                        b(inst(e, &val, &st.mem)),
+                        b(atc(e, st, &val)),
                     );
                     chk(
                         format!("exit reg x{r} = {}", show(e, &cx.names)),
@@ -846,14 +1196,15 @@ pub(crate) fn explore(
                 }
                 for (a, w, v) in &ec.slots {
                     let op = if *w == 8 { "ld" } else { "lwu" };
-                    let a2 = inst(a, &val, &st.mem);
-                    let c = T::Br(
-                        "beq".into(),
-                        b(load(op, &st.mem, &a2)),
-                        b(inst(v, &val, &st.mem)),
-                    );
+                    let a2 = atc(a, st, &val);
+                    let c = T::Br("beq".into(), b(load(op, &st.mem, &a2)), b(atc(v, st, &val)));
                     chk(
-                        format!("exit slot {} = {}", show(a, &cx.names), show(v, &cx.names)),
+                        format!(
+                            "exit slot {} = {} (holds {})",
+                            show(a, &cx.names),
+                            show(v, &cx.names),
+                            show(&load(op, &st.mem, &a2), &cx.names)
+                        ),
                         c,
                         &mut bad,
                     );
@@ -861,7 +1212,7 @@ pub(crate) fn explore(
                 for f in &ec.facts {
                     chk(
                         format!("exit fact {}", show(f, &cx.names)),
-                        inst(f, &val, &st.mem),
+                        atc(f, st, &val),
                         &mut bad,
                     );
                 }
@@ -872,6 +1223,8 @@ pub(crate) fn explore(
             for x in bad {
                 s += &format!("    FAILS {x}\n");
             }
+            print!("{}", &s[flushed..]);
+            flushed = s.len();
             continue;
         }
         if p.pc != ro.head[side] {
@@ -879,45 +1232,27 @@ pub(crate) fn explore(
         }
         // back at the head: the cut's variables pinned by the registers (`r = v`) and the slots
         // (`slot a w = v`), then every register, slot, fact and the rank checked
-        let mut val: BTreeMap<u64, T> = BTreeMap::new();
-        for (r, e) in &ro.regs[side] {
-            if let T::Var(v) = e {
-                if *v >= 32 {
-                    val.entry(*v)
-                        .or_insert_with(|| st.regs[*r as usize].clone());
-                }
-            }
-        }
-        for (a, w, v) in &ro.slots[side] {
-            if let T::Var(v) = v {
-                if *v >= 32 && !val.contains_key(v) {
-                    let op = if *w == 8 { "ld" } else { "lwu" };
-                    let a2 = inst(a, &val, &st.mem);
-                    val.insert(*v, load(op, &st.mem, &a2));
-                }
-            }
-        }
+        let val = pin(&ro.regs[side], &ro.slots[side], st, pf);
         let mut bad: Vec<String> = Vec::new();
         let chk = |what: String, c: T, bad: &mut Vec<String>| match valid(pf, &c) {
             Some(true) => {}
-            r => bad.push(format!("{what}: {r:?}")),
+            r => {
+                eprintln!("  FAILS {what}: {r:?}");
+                bad.push(format!("{what}: {r:?}"))
+            }
         };
         for (r, e) in &ro.regs[side] {
             let c = T::Br(
                 "beq".into(),
                 b(st.regs[*r as usize].clone()),
-                b(inst(e, &val, &st.mem)),
+                b(atc(e, st, &val)),
             );
             chk(format!("reg x{r} = {}", show(e, &cx.names)), c, &mut bad);
         }
         for (a, w, v) in &ro.slots[side] {
             let op = if *w == 8 { "ld" } else { "lwu" };
-            let a2 = inst(a, &val, &st.mem);
-            let c = T::Br(
-                "beq".into(),
-                b(load(op, &st.mem, &a2)),
-                b(inst(v, &val, &st.mem)),
-            );
+            let a2 = atc(a, st, &val);
+            let c = T::Br("beq".into(), b(load(op, &st.mem, &a2)), b(atc(v, st, &val)));
             chk(
                 format!("slot {} = {}", show(a, &cx.names), show(v, &cx.names)),
                 c,
@@ -927,22 +1262,34 @@ pub(crate) fn explore(
         for f in &ro.facts[side] {
             chk(
                 format!("fact {}", show(f, &cx.names)),
-                inst(f, &val, &st.mem),
+                atc(f, st, &val),
                 &mut bad,
             );
         }
         if let Some(rk) = &ro.rank[side] {
-            let r1 = inst(rk, &val, &st.mem);
-            let r0 = add(inst(rk, &BTreeMap::new(), &head0.mem), 1);
+            let r1 = at(rk, st, &val);
+            let r0 = add(at(rk, &head0, &BTreeMap::new()), 1);
             chk(
                 "rank + 1".into(),
                 T::Br("beq".into(), b(r1), b(r0)),
                 &mut bad,
             );
         }
+        if let (Some(rk), Some(n)) = (&ro.rank[side], &ro.count[side]) {
+            let c = T::Br(
+                "bltu".into(),
+                b(at(rk, st, &val)),
+                b(at(n, &head0, &BTreeMap::new())),
+            );
+            chk("rank < count".into(), c, &mut bad);
+        }
+        let cells: Vec<T> = ro.cells[side].iter().map(|c| cell_at(c, &head0)).collect();
+        for w in bad_writes(st, &head0, &cells, ro.zone_hi, pf) {
+            bad.push(w);
+        }
         if let Some(n) = &ro.count[side] {
-            let n1 = inst(n, &val, &st.mem);
-            let n0 = inst(n, &BTreeMap::new(), &head0.mem);
+            let n1 = at(n, st, &val);
+            let n0 = at(n, &head0, &BTreeMap::new());
             chk(
                 "count kept".into(),
                 T::Br("beq".into(), b(n1), b(n0)),
@@ -960,8 +1307,10 @@ pub(crate) fn explore(
         for x in bad {
             s += &format!("    FAILS {x}\n");
         }
+        print!("{}", &s[flushed..]);
+        flushed = s.len();
     }
-    Ok(s)
+    Ok(s[flushed..].to_string())
 }
 
 /// The head cut of side `side` of `raw`'s reorder block `ix`, as an exit cut.
