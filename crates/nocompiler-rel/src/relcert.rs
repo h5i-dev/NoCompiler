@@ -2795,6 +2795,9 @@ pub struct CertArgs {
     exit_cert: Option<String>,
     #[arg(long)]
     exit_labels_right: Option<String>,
+    /// `explore`: the side of `--exit-cert` whose head is the exit (default: `--side`)
+    #[arg(long)]
+    exit_side: Option<String>,
 }
 
 impl CertArgs {
@@ -2848,7 +2851,11 @@ impl CertArgs {
                             let r2 = read_labels(self.exit_labels_right.as_deref())?;
                             let c2 =
                                 text_to_cert_all(&src2, None, None, left.as_ref(), r2.as_ref())?;
-                            Some(crate::reorder_explore::head_as_exit(&c2.raw, 0, side)?)
+                            let es = match self.exit_side.as_deref() {
+                                Some(x) => usize::from(x == "R"),
+                                None => side,
+                            };
+                            Some(crate::reorder_explore::head_as_exit(&c2.raw, 0, es)?)
                         }
                         None => None,
                     };

@@ -296,6 +296,7 @@ struct Ctx<'a> {
     sums: Vec<&'a SumBlock>,
     names: BTreeMap<u64, String>,
     fresh: u64,
+    tags: BTreeMap<String, u64>,
     budget: usize,
     out: Vec<PathEnd>,
     depth: usize,
@@ -311,10 +312,17 @@ fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
 }
 
 impl Ctx<'_> {
+    /// A fresh variable named by its tag and the jump depth (as Lean's `fb d`), so that paths
+    /// that jump alike share it.
     fn fresh(&mut self, tag: &str) -> T {
+        let key = format!("{tag}@{}", self.depth);
+        if let Some(i) = self.tags.get(&key) {
+            return T::Var(*i);
+        }
         self.fresh += 1;
         let i = 1000 + self.fresh;
-        self.names.insert(i, format!("{tag}#{}", self.fresh));
+        self.names.insert(i, key.clone());
+        self.tags.insert(key, i);
         T::Var(i)
     }
 
@@ -350,7 +358,10 @@ impl Ctx<'_> {
                 return;
             }
             first = false;
-            if self.calls.contains(&pc) {
+            if self.calls.contains(&pc) && std::env::var_os("NC_EXPLORE_INLINE").is_some() {
+                // explored into (as Lean's exploration does): its own pcs counted afresh
+                seen.clear();
+            } else if self.calls.contains(&pc) {
                 // a summarized call: the caller-saved registers become unknown, back at `ra`
                 let ra = s.regs[1].clone();
                 let T::Lit(r) = ra else {
@@ -363,7 +374,7 @@ impl Ctx<'_> {
                     return;
                 };
                 for rr in [5usize, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31] {
-                    s.regs[rr] = self.fresh(&format!("call{pc:x}.x{rr}"));
+                    s.regs[rr] = self.fresh(&format!("call{pc:x}.r{r:x}.x{rr}"));
                 }
                 pc = r;
                 continue;
@@ -680,7 +691,7 @@ fn load(op: &str, m: &T, a: &T) -> T {
         if sb != ab {
             // exploration only (the Lean check has the frame facts): the stack frame is apart
             // from every address not on the stack
-            if sb == T::Var(2) && !mentions_sp(&ab) {
+            if (sb == T::Var(2) && !mentions_sp(&ab)) || (ab == T::Var(2) && !mentions_sp(&sb)) {
                 cur = m2;
                 continue;
             }
@@ -1030,6 +1041,45 @@ fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
     }
 }
 
+/// One term for values reached on paths with their fork literals: `ite` on a fork that tells
+/// them apart (a path without that fork goes to both sides).
+fn merge(ps: &[(T, Vec<T>)]) -> T {
+    if ps.is_empty() {
+        return lit(0);
+    }
+    if ps.iter().all(|p| p.0 == ps[0].0) {
+        return ps[0].0.clone();
+    }
+    // the first fork literal of any path whose two outcomes both occur
+    for (_, fs) in ps {
+        for f in fs {
+            let c = match f {
+                T::Bnot(c) => (**c).clone(),
+                c => c.clone(),
+            };
+            let neg = T::Bnot(b(c.clone()));
+            let pos: Vec<_> = ps.iter().filter(|p| !p.1.contains(&neg)).cloned().collect();
+            let ngs: Vec<_> = ps.iter().filter(|p| !p.1.contains(&c)).cloned().collect();
+            if pos.len() < ps.len() && ngs.len() < ps.len() {
+                // only a fork the values depend on (the same set of values on its two sides
+                // means another fork tells them apart)
+                let set = |q: &[(T, Vec<T>)]| {
+                    let mut v: Vec<String> = q.iter().map(|x| format!("{:?}", x.0)).collect();
+                    v.sort();
+                    v.dedup();
+                    v
+                };
+                if set(&pos) != set(&ngs) {
+                    return T::Ite(b(c), b(merge(&pos)), b(merge(&ngs)));
+                }
+            }
+        }
+    }
+    // not told apart by any fork: left as the first (reported)
+    eprintln!("merge: {} values not told apart", ps.len());
+    ps[0].0.clone()
+}
+
 /// Whether `c` holds under `facts` (`facts ∧ ¬c` unsat).
 fn valid(facts: &[T], c: &T) -> Option<bool> {
     if let T::Br(o, x, y) = c {
@@ -1139,12 +1189,14 @@ pub(crate) fn explore(
         sums,
         names,
         fresh: 0,
+        tags: BTreeMap::new(),
         budget,
         out: Vec::new(),
         depth: 0,
     };
     let start = St8 { regs, mem };
     let start0 = start.clone();
+    let nstart = facts.len();
     cx.run(start, ro.head[side], facts, Vec::new(), Vec::new(), true);
     let mut s = format!(
         "reorder block {ix}, side {}: {} path(s) from {:#x}\n",
@@ -1309,6 +1361,29 @@ pub(crate) fn explore(
         }
         print!("{}", &s[flushed..]);
         flushed = s.len();
+    }
+    // each cell's value over the head-end paths, merged into one term by the paths' forks
+    let ends: Vec<(Vec<T>, Vec<T>)> = cx
+        .out
+        .iter()
+        .filter(|p| p.pc == ro.head[side])
+        .filter_map(|p| p.state.as_ref())
+        .map(|(st, pf)| {
+            let vals = ro.cells[side]
+                .iter()
+                .map(|c| load("lbu", &st.mem, &cell_at(c, &head0)))
+                .collect();
+            (vals, pf[nstart.min(pf.len())..].to_vec())
+        })
+        .collect();
+    for ci in 0..ro.cells[side].len() {
+        let ps: Vec<(T, Vec<T>)> = ends
+            .iter()
+            .map(|(v, f)| (v[ci].clone(), f.clone()))
+            .collect();
+        let m = merge(&ps);
+        s += &format!("cell {ci} merged: {}\n", text(&m, &cx.names, 0));
+        s += &format!("cell {ci} lean: {}\n", crate::relcert::lean(&m));
     }
     Ok(s[flushed..].to_string())
 }
