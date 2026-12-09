@@ -313,6 +313,7 @@ struct Ctx<'a> {
     budget: usize,
     out: Vec<PathEnd>,
     depth: usize,
+    emit_values: bool,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -356,8 +357,16 @@ impl Ctx<'_> {
                     if self.depth < 4 {
                         self.depth += 1;
                         br.push(format!("jump sum@{pc:#x}"));
-                        let (s2, p2) = self.jump(sb, &s);
-                        self.run(s2, p2, facts, br, Vec::new(), true);
+                        if let Some((s2, p2)) = self.jump(sb, &s) {
+                            self.run(s2, p2, facts, br, Vec::new(), true);
+                        } else {
+                            self.out.push(PathEnd {
+                                end: "cannot bind jump exit variables".into(),
+                                pc,
+                                branches: br,
+                                state: None,
+                            });
+                        }
                         self.depth -= 1;
                         return;
                     }
@@ -399,6 +408,15 @@ impl Ctx<'_> {
                 // explored into (as Lean's exploration does): its own pcs counted afresh
                 seen.clear();
             } else if self.calls.contains(&pc) {
+                if self.emit_values {
+                    self.out.push(PathEnd {
+                        end: "callee has no symbolic result contract".into(),
+                        pc,
+                        branches: br,
+                        state: None,
+                    });
+                    return;
+                }
                 // a summarized call: the caller-saved registers become unknown, back at `ra`
                 let ra = s.regs[1].clone();
                 let T::Lit(r) = ra else {
@@ -615,7 +633,7 @@ impl Ctx<'_> {
     }
 
     /// A sum jump at its head: the sum's variables from the head equations, the exit state.
-    fn jump(&mut self, sb: &SumBlock, s: &St8) -> (St8, u64) {
+    fn jump(&mut self, sb: &SumBlock, s: &St8) -> Option<(St8, u64)> {
         let mut val: BTreeMap<u64, T> = BTreeMap::new();
         for _ in 0..4 {
             for (r, e) in &sb.regs[0] {
@@ -656,6 +674,31 @@ impl Ctx<'_> {
             }
             eprintln!("pin {:#x} mem = {}", sb.head, show(&s.mem, &self.names));
         }
+        if self.emit_values {
+            // The result and memory slots are numbered as in Lean's Jmp.cont.
+            let fresh = (1 << 20) * self.depth as u64;
+            val.retain(|v, _| sb.fixed.contains(v));
+            if let Some(result) = sb.result {
+                val.insert(result, T::Var(fresh));
+            }
+            let mut regs = vec![lit(0); 32];
+            for (r, reg) in regs.iter_mut().enumerate().skip(1) {
+                let r = r as u64;
+                *reg = if let Some((_, term)) = sb.regs[1].iter().find(|(dst, _)| *dst == r) {
+                    subst(term, &val)?
+                } else if sb.others_free || sb.free[1].contains(&r) {
+                    T::Var(fresh + 1 + r)
+                } else {
+                    T::Var(r)
+                };
+            }
+            let mem = if sb.map {
+                rebase_mem(&s.mem, fresh)
+            } else {
+                s.mem.clone()
+            };
+            return Some((St8 { regs, mem }, sb.exit));
+        }
         let mut regs = s.regs.clone();
         let listed: Vec<u64> = sb.regs[1].iter().map(|q| q.0).collect();
         for (r, e) in &sb.regs[1] {
@@ -675,13 +718,26 @@ impl Ctx<'_> {
                 }
             }
         }
-        (
+        Some((
             St8 {
                 regs,
                 mem: s.mem.clone(),
             },
             sb.exit,
-        )
+        ))
+    }
+}
+
+/// A map jump keeps pending stores above the memory supplied by its contract.
+fn rebase_mem(mem: &T, fresh: u64) -> T {
+    match mem {
+        T::St(width, old, addr, value) => T::St(
+            *width,
+            b(rebase_mem(old, fresh)),
+            addr.clone(),
+            value.clone(),
+        ),
+        _ => T::Mvar(fresh),
     }
 }
 
@@ -1553,12 +1609,12 @@ fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
 
 /// One term for values reached on paths with their fork literals: `ite` on a fork that tells
 /// them apart (a path without that fork goes to both sides).
-fn merge(ps: &[(T, Vec<T>)]) -> T {
+fn merge(ps: &[(T, Vec<T>)], strict: bool) -> Option<T> {
     if ps.is_empty() {
-        return lit(0);
+        return (!strict).then(|| lit(0));
     }
     if ps.iter().all(|p| p.0 == ps[0].0) {
-        return ps[0].0.clone();
+        return Some(ps[0].0.clone());
     }
     // a fork literal of some path whose two outcomes both occur: first one the values depend on
     // (different sets of values on its two sides), else any
@@ -1568,7 +1624,7 @@ fn merge(ps: &[(T, Vec<T>)]) -> T {
         v.dedup();
         v
     };
-    for strict in [true, false] {
+    for prefer_distinct in [true, false] {
         for (_, fs) in ps {
             for f in fs {
                 let c = match f {
@@ -1580,16 +1636,20 @@ fn merge(ps: &[(T, Vec<T>)]) -> T {
                 let ngs: Vec<_> = ps.iter().filter(|p| !p.1.contains(&c)).cloned().collect();
                 if pos.len() < ps.len()
                     && ngs.len() < ps.len()
-                    && (!strict || set(&pos) != set(&ngs))
+                    && (!prefer_distinct || set(&pos) != set(&ngs))
                 {
-                    return T::Ite(b(c), b(merge(&pos)), b(merge(&ngs)));
+                    return Some(T::Ite(
+                        b(c),
+                        b(merge(&pos, strict)?),
+                        b(merge(&ngs, strict)?),
+                    ));
                 }
             }
         }
     }
     // not told apart by any fork: left as the first (reported)
     eprintln!("merge: {} values not told apart", ps.len());
-    ps[0].0.clone()
+    (!strict).then(|| ps[0].0.clone())
 }
 
 /// Whether `c` holds under `facts` (`facts ∧ ¬c` unsat).
@@ -1687,6 +1747,7 @@ pub(crate) fn explore(
     fetch: &dyn Fn(u64) -> Option<Instr>,
     budget: usize,
     exit_cut: Option<SubCut>,
+    emit_values: bool,
 ) -> Result<String, String> {
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
     if let Some(o) = &ro.out {
@@ -1707,14 +1768,14 @@ pub(crate) fn explore(
     let mut facts: Vec<T> = ro.facts[side].clone();
     // sound mode: the slots as Lean's cut has them (`cutMem`: stored over `M1`, the first slot
     // outermost), so a slot read is the cut's variable, spelled as Lean's exploration spells it
-    let mem = if sound() {
+    let mem = if sound() || emit_values {
         ro.slots[side].iter().rev().fold(mem, |m, (a, w, v)| {
             T::St(*w, b(m), b(a.clone()), b(v.clone()))
         })
     } else {
         mem
     };
-    for (a, w, v) in ro.slots[side].iter().filter(|_| !sound()) {
+    for (a, w, v) in ro.slots[side].iter().filter(|_| !sound() && !emit_values) {
         let op = match w {
             1 => "lbu",
             2 => "lhu",
@@ -1750,12 +1811,41 @@ pub(crate) fn explore(
         budget,
         out: Vec::new(),
         depth: 0,
+        emit_values,
     };
     let start = St8 { regs, mem };
     let start0 = start.clone();
     let nstart = facts.len();
     let facts0 = facts.clone();
     cx.run(start, ro.head[side], facts, Vec::new(), Vec::new(), true);
+    if emit_values {
+        if cx.out.is_empty() {
+            return Err("no explored visits".into());
+        }
+        let mut ends = Vec::new();
+        for end in &cx.out {
+            let (state, facts) = end
+                .state
+                .as_ref()
+                .filter(|_| [ro.head[side], ro.exit[side]].contains(&end.pc))
+                .ok_or_else(|| format!("incomplete visit at {:#x}: {}", end.pc, end.end))?;
+            ends.push((state, facts));
+        }
+        let mut values = Vec::new();
+        for cell in &ro.cells[side] {
+            let addr = cell_at(cell, &start0);
+            let paths: Vec<_> = ends
+                .iter()
+                .map(|(state, facts)| {
+                    (cell_val(&state.mem, &addr, facts), facts[nstart..].to_vec())
+                })
+                .collect();
+            let value = merge(&paths, true)
+                .ok_or("cannot express a single value term for all visit ends")?;
+            values.push(crate::relcert::lean(&rw_facts(&fold_k(&value), &facts0)));
+        }
+        return Ok(format!("[{}]\n", values.join(", ")));
+    }
     let mut s = format!(
         "reorder block {ix}, side {}: {} path(s) from {:#x}\n",
         ["L", "R"][side],
@@ -1964,7 +2054,10 @@ pub(crate) fn explore(
             .iter()
             .map(|(v, f)| (v[ci].clone(), f.clone()))
             .collect();
-        let m = rw_facts(&fold_k(&merge(&ps)), &facts0);
+        let m = rw_facts(
+            &fold_k(&merge(&ps, false).unwrap_or_else(|| lit(0))),
+            &facts0,
+        );
         s += &format!("cell {ci} merged: {}\n", text(&m, &cx.names, 0));
         s += &format!("cell {ci} lean: {}\n", crate::relcert::lean(&m));
     }

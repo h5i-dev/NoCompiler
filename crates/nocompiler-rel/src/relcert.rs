@@ -2839,6 +2839,9 @@ pub struct CertArgs {
     /// `explore`: the instruction budget over all paths
     #[arg(long, default_value_t = 20000)]
     budget: usize,
+    /// `explore`: emit candidate Lean terms for Spec.valOk, including loop exits
+    #[arg(long, conflicts_with = "exit_cert")]
+    emit_values: bool,
     /// `explore`: check the ends at this certificate's (first reorder block's) head instead
     #[arg(long)]
     exit_cert: Option<String>,
@@ -2924,6 +2927,7 @@ impl CertArgs {
                         &fetch,
                         self.budget,
                         exit_cut,
+                        self.emit_values,
                     )
                 }
             }
