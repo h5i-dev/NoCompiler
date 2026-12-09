@@ -28,6 +28,22 @@ theorem term_lo (a b : BitVec 8) :
   have hb : BitVec.ofInt 32 b.toInt = b.signExtend 32 := sext_ofInt b
   rw [ha, hb]; simp only [evalRW, w32]; bv_decide
 
+/-- A single checked dot-product term preserves the signed 32-bit partial sum. -/
+theorem accL_step (f x : Nat → Int) (k : Nat) (g : Word)
+    (term : g.setWidth 32 = BitVec.ofInt 32 (x k) * BitVec.ofInt 32 (f k)) :
+    evalRW .addw ((accL k f x).signExtend 64) g =
+      (accL (k + 1) f x).signExtend 64 := by
+  simp only [evalRW, w32, setWidth_signExtend32, term, accL, bsum]
+
+/-- A single checked packed term preserves the partial sum in groups of eight. -/
+theorem accR_step (f0 f1 x : Nat → Int) (k : Nat) (g : Word)
+    (term : g = bsum 8 (fun u =>
+      BitVec.ofInt 64 (f1 (8 * k + u) * 2 ^ 24 + f0 (8 * k + u)) *
+        BitVec.ofInt 64 (x (8 * k + u)))) :
+    accR k f0 f1 x + g = accR (k + 1) f0 f1 x := by
+  rw [term]
+  rfl
+
 /-- **L's accumulator**: the fold of `mulw(addw(128, in), f)` over `D` steps from 0. -/
 theorem accL_fold (m : Word → Byte) (IN FLb : Word) (D p oc : Nat) :
     (wfold (evalRW .addw) 0 (fun i =>

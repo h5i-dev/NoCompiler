@@ -1446,7 +1446,7 @@ fn head_obligations(ro: &Reorder, side: usize, state: &St8, pins: &BTreeMap<u64,
 fn sum_update_facts(
     fetch: &dyn Fn(u64) -> Option<Instr>,
     sum: &SumBlock,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Vec<String>), String> {
     let mut regs: Vec<T> = (0..32)
         .map(|r| if r == 0 { lit(0) } else { T::Hv(false, r) })
         .collect();
@@ -1473,7 +1473,7 @@ fn sum_update_facts(
         names,
         fresh: 0,
         tags: BTreeMap::new(),
-        budget: sum.fuel as usize * 8,
+        budget: (sum.fuel as usize).saturating_mul(8),
         out: Vec::new(),
         depth: 0,
         emit_values: true,
@@ -1490,6 +1490,8 @@ fn sum_update_facts(
         true,
     );
     let acc = sum.acc.ok_or("missing sum accumulator")?;
+    let counter = sum.counter.ok_or("missing sum counter")?;
+    let bound = sum.bound.clone().ok_or("missing sum bound")?;
     let step = sum.term.clone().ok_or("missing sum term")?;
     let projected = T::Rop("add".into(), b(T::Var(acc)), b(step));
     let expected = if sum.w32 {
@@ -1501,6 +1503,7 @@ fn sum_update_facts(
         return Err("no completed sum visit".into());
     }
     let mut facts = Vec::new();
+    let mut transitions = Vec::new();
     for end in explore.out {
         let (state, path) = end.state.ok_or(end.end)?;
         if state.mem != initial.mem {
@@ -1518,8 +1521,31 @@ fn sum_update_facts(
             return Err(format!("accumulator update at {:#x} is unproved", end.pc));
         }
         facts.push(replay_smt_fact(&relevant(&path, &goal), &goal));
+        let next = add(T::Var(counter), 1);
+        let mut obligations = Vec::new();
+        if end.pc == sum.head {
+            let pinned = pins.get(&counter).ok_or("cannot pin the counter")?;
+            obligations.push(T::Br("beq".into(), b(pinned.clone()), b(next.clone())));
+            obligations.push(T::Br("bltu".into(), b(next), b(bound.clone())));
+            for &fixed in &sum.fixed {
+                let pinned = pins.get(&fixed).ok_or("cannot pin a fixed variable")?;
+                obligations.push(T::Br("beq".into(), b(pinned.clone()), b(T::Var(fixed))));
+            }
+        } else {
+            obligations.push(T::Br("beq".into(), b(next), b(bound.clone())));
+        }
+        for goal in obligations {
+            if !holds(&path, &goal) {
+                return Err(format!(
+                    "unproved transition at {:#x}: {}",
+                    end.pc,
+                    show(&goal, &explore.names)
+                ));
+            }
+            transitions.push(replay_smt_fact(&relevant(&path, &goal), &goal));
+        }
     }
-    Ok(facts)
+    Ok((facts, transitions))
 }
 
 /// Whether a term multiplies two non-constants (nonlinear: left to a lemma, not to the solver).
@@ -2594,21 +2620,24 @@ pub(crate) fn explore(
             .map(|end| format!("{:#x}#64", end.pc))
             .collect::<Vec<_>>();
         let mut sums = Vec::new();
+        let mut transitions = Vec::new();
         for sum in &cx.sums {
             if sum.map {
                 continue;
             }
-            let facts = sum_update_facts(fetch, sum)
+            let (facts, step) = sum_update_facts(fetch, sum)
                 .map_err(|reason| format!("sum at {:#x}: {reason}", sum.head))?;
             sums.push(format!("({:#x}#64, [{}])", sum.head, facts.join(", ")));
+            transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
             rank_checks.into_iter().collect::<Vec<_>>().join(", "),
-            sums.join(", ")
+            sums.join(", "),
+            transitions.join(", ")
         ));
     }
     let mut s = format!(
