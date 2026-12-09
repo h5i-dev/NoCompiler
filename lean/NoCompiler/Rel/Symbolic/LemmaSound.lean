@@ -116,6 +116,27 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [mulT_W, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt hab hxy), BitVec.toNat_mul,
       Nat.mod_eq_of_lt hxy]
     exact hab
+  | .prefixEnd, [addr, base, i, n, stride, limit, N, S], h =>
+    simp only [inst, Option.map_eq_some_iff] at h
+    obtain ⟨⟨x, y⟩, hb, he⟩ := h
+    cases he
+    obtain ⟨rfl, rfl, hxy⟩ := bounds_spec hb
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eqT_B, beq_iff_eq, leT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨addrEq, index, count, width, noWrap, before⟩ := hp
+    have size := Nat.lt_of_le_of_lt (Nat.mul_le_mul count width) hxy
+    have prefixLe := Nat.mul_le_mul_right (stride.W ρ).toNat index
+    have prefixSize := Nat.lt_of_le_of_lt prefixLe size
+    rw [addT_W, mulT_W, Nat.mod_eq_of_lt size] at noWrap before
+    have baseLt := (base.W ρ).isLt
+    have finishFits : (base.W ρ).toNat + (n.W ρ).toNat * (stride.W ρ).toNat < 2 ^ 64 := by
+      apply Classical.byContradiction
+      intro h
+      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at noWrap
+      omega
+    rw [Nat.mod_eq_of_lt finishFits] at before
+    rw [addrEq, addT_W, mulT_W, Nat.mod_eq_of_lt prefixSize, Nat.mod_eq_of_lt (by omega)]
+    omega
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

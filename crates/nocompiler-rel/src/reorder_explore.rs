@@ -348,6 +348,7 @@ struct Ctx<'a> {
     emit_replay: bool,
     unproved_contract_pre: bool,
     replay_facts: BTreeSet<String>,
+    replay_hints: BTreeSet<String>,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -767,7 +768,15 @@ impl Ctx<'_> {
                 let mut missing = Vec::new();
                 unpinned(&goal, &val, &mut missing);
                 let goal = atc(&goal, s, &val);
-                if !missing.is_empty() || !smt_replay_fact(facts, &goal, &mut self.replay_facts) {
+                if !missing.is_empty()
+                    || !(smt_replay_fact(facts, &goal, &mut self.replay_facts)
+                        || replay_prefix_end(
+                            facts,
+                            &goal,
+                            &mut self.replay_facts,
+                            &mut self.replay_hints,
+                        ))
+                {
                     eprintln!(
                         "{:#x}: unresolved jump entry: {}",
                         sb.head,
@@ -1364,6 +1373,97 @@ fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool
     true
 }
 
+/// Split a bound on an array prefix into a counter bound and a nonwrapping
+/// enclosing interval. Factoring the prefix is exact modulo the word size.
+fn replay_prefix_end(
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let T::Bnot(compare) = goal else { return false };
+    let T::Br(op, limit, addr) = &**compare else {
+        return false;
+    };
+    if op != "bltu" {
+        return false;
+    }
+    let le = |a: &T, c: &T| T::Br("bgeu".into(), b(c.clone()), b(a.clone()));
+    for (base, length) in regions(path) {
+        let T::Rop(mul, n, stride) = &length else {
+            continue;
+        };
+        let T::Var(_) = &**stride else { continue };
+        if mul != "mul" {
+            continue;
+        }
+        let delta = T::Rop("sub".into(), addr.clone(), b(base.clone()));
+        let stride_poly = poly_with(stride, false);
+        let Some((stride_key, _)) = stride_poly.first_key_value() else {
+            continue;
+        };
+        let Some(key) = stride_key.first() else {
+            continue;
+        };
+        let mut quotient = Poly::new();
+        let remainder = poly_with(&delta, false)
+            .into_iter()
+            .any(|(mut factors, coeff)| {
+                let Some(pos) = factors.iter().position(|factor| factor == key) else {
+                    return true;
+                };
+                factors.remove(pos);
+                quotient.insert(factors, coeff);
+                false
+            });
+        if remainder || quotient.is_empty() {
+            continue;
+        }
+        let i = unpoly(&quotient);
+        let Some(n_cap) = rank_cap(path, n, entries, hints) else {
+            continue;
+        };
+        let Some(s_cap) = rank_cap(path, stride, entries, hints) else {
+            continue;
+        };
+        if n_cap.checked_mul(s_cap).is_none() {
+            continue;
+        }
+        let n_cap = lit(n_cap);
+        let s_cap = lit(s_cap);
+        let finish = T::Rop("add".into(), b(base.clone()), b(length.clone()));
+        let prefix = T::Rop(
+            "add".into(),
+            b(base.clone()),
+            b(T::Rop("mul".into(), b(i.clone()), stride.clone())),
+        );
+        let equal = T::Br("beq".into(), addr.clone(), b(prefix));
+        let premises = [
+            equal.clone(),
+            le(&i, n),
+            le(n, &n_cap),
+            le(stride, &s_cap),
+            le(&base, &finish),
+            le(&finish, limit),
+        ];
+        if !premises[1..]
+            .iter()
+            .all(|p| smt_replay_fact(path, p, entries))
+        {
+            continue;
+        }
+        entries.insert(replay_fact(&[], &equal));
+        let entry = replay_fact(&premises, &le(addr, limit));
+        hints.insert(replay_hint(
+            "prefixEnd",
+            &[addr, &base, &i, n, stride, limit, &n_cap, &s_cap],
+            &entry,
+        ));
+        return true;
+    }
+    false
+}
+
 /// Match a signed-array invariant instance and check the footprint of every
 /// intervening store and packing map. Array preservation is reported separately
 /// from TabN, since it requires the quantified entry invariant.
@@ -1512,6 +1612,7 @@ fn loop_update_facts(
         emit_replay: false,
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
+        replay_hints: BTreeSet::new(),
     };
     explore.run(
         initial.clone(),
@@ -2643,6 +2744,7 @@ pub(crate) fn explore(
         emit_replay: matches!(output, Output::Replay),
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
+        replay_hints: BTreeSet::new(),
     };
     let start = St8 {
         regs,
@@ -2688,7 +2790,7 @@ pub(crate) fn explore(
         }
         let mut entries = cx.replay_facts;
         let mut array_uses = BTreeSet::new();
-        let mut rank_checks = BTreeSet::new();
+        let mut rank_checks = cx.replay_hints;
         let rank = ro.rank[side].as_ref().ok_or("missing rank")?;
         let count = ro.count[side].as_ref().ok_or("missing count")?;
         let empty = BTreeMap::new();

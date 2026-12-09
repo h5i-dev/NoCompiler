@@ -23,6 +23,8 @@ inductive NLemma
   | rowMajor
   /-- `a ≤ A`, `b ≤ B` ⊢ `a·b ≤ A·B` (a product bound). Terms `a b A B`. -/
   | mulBound
+  /-- The end of a prefix is below the bound of a nonwrapping array. -/
+  | prefixEnd
   /-- `a ≤ A`, `b ≤ B` ⊢ `addw a b = a + b` (the 32-bit sum is exact). Terms `a b A B`,
       `A + B < 2^31`. -/
   | addwExact
@@ -68,6 +70,11 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
        [ltT (addT (mulT a d) c) (mulT b d), leT (mulT a d) (addT (mulT a d) c)])
   | .mulBound, [a, b, A, B] =>
     (bounds A B).map fun (x, y) => ([leT a A, leT b B], [leT (mulT a b) (.lit (x * y))])
+  | .prefixEnd, [addr, base, i, n, stride, limit, N, S] =>
+    (bounds N S).map fun _ =>
+      let finish := addT base (mulT n stride)
+      ([eqT addr (addT base (mulT i stride)), leT i n, leT n N, leT stride S,
+        leT base finish, leT finish limit], [leT addr limit])
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
   | .mulwExact, [a, b, A, B] =>
