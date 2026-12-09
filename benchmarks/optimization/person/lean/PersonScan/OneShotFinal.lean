@@ -2,7 +2,7 @@ import PersonScan.OneShotDead
 import PersonScan.OneShotScans
 import PersonScan.OneShotNo
 import PersonScan.OneShotS1
-import PersonScan.OneShotConvCfi
+import PersonScan.OneShotTargets
 
 /-!
 # conv + requant from the files, with the patch's scans discharged
@@ -13,8 +13,8 @@ entry predicate strengthened by `SpHigh` (`PtS`), which closes `hspPt`: the stac
 the new segment at conv's entry is part of conv's entry contract (`hentryc`). The empty stack-read
 exception list gives `hrd`, and the absence of `ecall` at the maps' keys gives `hsd` and `hss`.
 The original-image scans and `EnvRegs` handle syscall returns to the two patched regions.
-Conv's static entries use the exception scan; its dynamic entries and avoidance of those
-exceptions remain obligations of the original program.
+Conv's static entries use the exception scan. The indirect transfers into the protected
+addresses require the original-run provenance contract `OriginHyp`.
 -/
 namespace PersonScan.OneShotFinal
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
@@ -37,14 +37,9 @@ theorem conv_rq_final (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.
     (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
     (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S
       (Prc (PtS Pt)))
-    (hdyn : JumpEntryHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry)
-    (hcall : JumpCallHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry
-      PersonScan.Hyps.callSites)
+    (horigin : PersonScan.OneShotTargets.OriginHyp E inp chP fp)
     (hcallsp : CallSpHyp E imgL fullDom (initM elfP inp chP fp) PersonScan.Hyps.callSites)
     (hpre : PreHyp E imgL fullDom (initM elfP inp chP fp) fnL T)
-    (hjumpc : JumpEntryHyp E imgL fullDom (initM elfP inp chP fp) Dc ec)
-    (hxc : DynXHyp E imgL fullDom (initM elfP inp chP fp) PersonScan.OneShotConvCfi.exceptions)
-    (hcallc : JumpCallHyp E imgL fullDom (initM elfP inp chP fp) Dc ec PersonScan.NoReenter.convCalls)
     (hentryc : EntryHypE E imgL fullDom (initM elfP inp chP fp) Dc ec (Prc (PtS Pt)) Zall)
     (hmiss : MissHypM E imgL fullDom (initM elfP inp chP fp) [] Zall)
     (hjump : DeadJumpHyp E imgL fullDom (initM elfP inp chP fp) K Xd)
@@ -57,8 +52,11 @@ theorem conv_rq_final (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.
         (inP fullDom)
         (fun o r => ∃ l, AgM Zp o l ∧
           InvMW E imgL fullDom (initM elfP inp chP fp) Zall K S gs l r)
-        (initM elfO inp chP fp) (initM elfR inr chR fp) :=
-  conv_rq_elf E h aux fp T (PtS Pt) foot regs PersonScan.OneShotDead.hdead
+        (initM elfO inp chP fp) (initM elfR inr chR fp) := by
+  obtain ⟨hdyn, hcall⟩ := PersonScan.OneShotTargets.rq horigin
+  obtain ⟨hjumpc, hcallc⟩ := PersonScan.OneShotTargets.conv horigin
+  have hxc := PersonScan.OneShotTargets.avoids horigin hloc
+  exact conv_rq_elf E h aux fp T (PtS Pt) foot regs PersonScan.OneShotDead.hdead
     PersonScan.OneShotScans.hstack PersonScan.OneShotNo.hno PersonScan.OneShotScans.hK0
     PersonScan.OneShotScans.hS0 PersonScan.OneShotScans.hK1 PersonScan.OneShotS1.hS1 hfast
     (fun _ hs => hs.2)
