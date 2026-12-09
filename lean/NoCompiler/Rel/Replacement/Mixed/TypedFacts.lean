@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Entry
+import NoCompiler.Rel.Replacement.Mixed.DeadX
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
 namespace NoCompiler.Rel.ReplaceMixed
@@ -32,5 +32,34 @@ theorem typed_sp_aligned {f : Typed.Fn} {T : TokEnv} {P : Perm} {entry s : State
   have h := inv.spAl
   simp only [aligned, BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
+
+/-- The typed target invariant also suffices for register agreement when the dead map accepts
+each target the checker supplies. -/
+theorem typed_call_dead_edge {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
+    {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : RV64Mixed.Image}
+    {s t : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32}
+    {rs : Reg} {off : BitVec 12} {targets : List Word} {K : DeadMap}
+    (inv : Inv f T P entry ι₀ S s.integer ι F)
+    (hTarget : f.regTgt k S rs off = some (.words targets))
+    (hf : img.fetch s.integer.pc = some raw)
+    (hd : RV64Mixed.decodeFetched raw = some (.integer (.jalr 1 rs off)))
+    (step : RV64Mixed.Step img Q s t)
+    (safe : targets.all (fun pc => vLe (vAt K pc) (postV img.fetch K s.integer.pc)) = true) :
+    vLe (vAt K t.integer.pc) (postV img.fetch K s.integer.pc) = true :=
+  List.all_eq_true.mp safe _ (typed_call_target inv hTarget hf hd step)
+
+/-- A finished live hardware run of a typed function returns to the entry link and keeps a
+caller's saved link word intact when all eight bytes are outside the callee's writable grant. -/
+theorem typed_finished_call_link {c : Code} {D : Dom} {e : Word} {T : TokEnv} {signature : Sig}
+    {a : Val × TokFp} {s t : State} {slot : Word}
+    (meets : Typed.Meets c D e T signature) (entry : Entry D e s)
+    (pre : (signature.spec T).pre a s) (loaded : c.Loaded s.mem)
+    (protectedCode : Protected c ((signature.spec T).perm a s))
+    (run : HwRun D s t) (finished : Final D t) (liveReturn : t.exit = none)
+    (savedLink : ∀ i < 8, ¬ ((signature.spec T).perm a s).writable (slot + BitVec.ofNat 64 i)) :
+    t.pc = s.reg Reg.ra ∧ read64 t.mem slot = read64 s.mem slot := by
+  obtain ⟨done, frame⟩ := (VerifiedImg.frame meets a s entry pre).hw_final loaded protectedCode run finished
+  have ret := done.resolve_right (fun h => h.1 liveReturn)
+  exact ⟨ret.2.1, read64_congr fun i hi => frame _ (savedLink i hi)⟩
 
 end NoCompiler.Rel.ReplaceMixed

@@ -7,7 +7,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.Replac
 open NoCompiler.Rel.ReplaceCtxRV64
 open Person.Orig (getL imgL)
 open PersonScan.OneShotTargets (pairs)
-open Person.ConvHotGen.HotScansQ (K S Xj)
+open Person.ConvHotGen.HotScansQ (K S Xd Xj)
 
 private theorem register_pairs :
     pairs.all (fun (_, q, t) => vLe (vAt K t) (postV imgL.fetch K q)) = true := by
@@ -87,8 +87,25 @@ theorem hjs_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
   rw [ht, wAt_none indirect_caller_missing] at hout
   exact inWin_nil hout
 
+theorem indirect_return_registers_rejected :
+    vLe (vAt K 0x89f44) (postV imgL.fetch K 0x8be48) = false := by
+  rw [Person.Orig.fetchL]
+  decide +kernel
+
+/-- The register map also rejects the observed indirect continuation. -/
+theorem hjump_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
+    (hjump : DeadJumpHyp E imgL fullDom start K Xd)
+    (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
+    (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x89f44)
+    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+  have check := hjump b c hr hp (by rw [hs]; decide) step
+  rw [hs, ht, indirect_return_registers_rejected] at check
+  cases check
+
 end PersonScan.OneShotDeadEdges
 
 #print axioms PersonScan.OneShotDeadEdges.hjs_excludes_return
 
 #print axioms PersonScan.OneShotDeadEdges.hjs_excludes_indirect_return
+
+#print axioms PersonScan.OneShotDeadEdges.hjump_excludes_indirect_return
