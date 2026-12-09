@@ -61,4 +61,17 @@ theorem reg_scan : scan4 (regionOk (fetchG Person.ConvHot.getR 0x8341c) [(0x8dbf
     0x8dbf4 35 = true := by
   decide +kernel
 
+/-- A fast requant call satisfying its entry contract finishes in the final image. -/
+theorem requant_exec {E : SysEnv} {s : RV64Mixed.State} (T : Typed.TokEnv)
+    (entry : Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry s.integer)
+    (pre : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) s.integer) :
+    Core.Exec (stepM E Person.ConvHot.imgR)
+      (fun u => inDom (regionDL Person.RqFastL4.fnL []) u.integer) (fun _ => True) s := by
+  obtain ⟨total, matchRun⟩ := Person.RqFastL4.region_equiv T _ _ _ entry pre
+    (agm_iff.mp (agm_refl (fun _ => False) s)).1
+  obtain ⟨l, runL, _⟩ := total.run
+  obtain ⟨r, runR, _⟩ := matchRun l runL
+  have h := run_lift (E := E) Person.ConvHot.bindRqR s runR
+  exact h.exec (stepM_det E Person.ConvHot.imgR _) trivial
+
 end PersonScan.RqHot

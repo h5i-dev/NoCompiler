@@ -1,5 +1,6 @@
 import Person.ConvCmp
 import Person.ConvSum
+import Person.ConvGuardImgCode
 import NoCompiler.Rel.Reorder.Sum
 
 /-! The original and candidate machine folds as `accL` and `accR`. -/
@@ -110,6 +111,16 @@ theorem pair_dot_accR {c : Code} {entry input weights : Word} {n : Nat}
   have hpd := pd_congr agree (8 * n) rdx (fun i hi => rdw (8 * i) (by omega) (by omega))
   simpa only [hpd, pd_accR m input weights n f0 f1 pack] using
     ConvPairDot.pair_dot hn0 hn rdx rdw al alEntry code dom pc live rfl a0 a1 a2 ra
+
+/-- The pair-dot instruction sequence starts at its entry in the hot-patch code. -/
+theorem pair_dot_codeI :
+    Person.ConvRun.HasI Person.ConvGuard.codeI 0x10e558#64 ConvPairDot.instrs := by
+  apply Person.ConvRun.HasI.of _ ConvPairDot.decodes
+  have words : ∀ k : Fin ConvPairDot.words.length,
+      Person.ConvGuard.codeI.fetch (0x10e558#64 + BitVec.ofNat 64 (4 * k.val)) =
+        some ConvPairDot.words[k.val] := by decide +kernel
+  intro k hk
+  exact words ⟨k, hk⟩
 
 theorem BitVec.zero_add' (y : Word) : 0 + y = y := BitVec.zero_add y
 

@@ -1,4 +1,4 @@
-import Person.ConvPairDot
+import Person.Nest.ValL
 import Person.ConvCall
 import Person.ConvCell
 import Person.ConvArith
@@ -550,5 +550,44 @@ theorem pack_loop {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   rintro t' (⟨hm, inv'⟩ | ⟨_, done⟩)
   · exact Or.inr ⟨k + 1, ⟨hm, inv'⟩, show D - (k + 1) < D - k by omega⟩
   · exact Or.inl done
+
+/-- At the pair-dot entry the packed buffer produced by the packing loop gives
+    the two rows of the accumulator. The input bytes are read in the call state. -/
+theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
+    {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
+    (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
+    (dom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
+    (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
+    (frame : P.canRead B 2384)
+    (pc : s.pc = T + 632#64) (live : s.exit = none) (ra : aligned (s.reg 1) 4)
+    (a0 : s.reg 10 = input) (a1 : s.reg 11 = B + 136#64) (a2 : s.reg 12 = BitVec.ofNat 64 n)
+    (buf : ∀ i < 8 * n, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) =
+        packed Mo flt (8 * n) j i) :
+    Reach c P Dm (fun t =>
+      t.pc = s.reg 1 ∧ t.exit = none ∧ t.mem = s.mem ∧
+      t.reg 10 = Person.ConvCmp.accR n
+        (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i))).toInt)
+        (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i + 8 * n))).toInt)
+        (fun i => (s.mem (input + BitVec.ofNat 64 i)).toInt + 128) ∧
+      ∀ r : Reg, r ≠ 10 → r ≠ 11 → r ≠ 12 → r ≠ 13 → r ≠ 14 → r ≠ 15 →
+        t.reg r = s.reg r) s := by
+  have hc : HasI c (T + 632#64) ConvPairDot.instrs := by
+    simpa only [length_instrs] using code.append
+  refine Person.NestVal.pair_dot_accR hn (by omega) rdx ?_ ?_ ?_ hc dom pc live a0 a1 a2 ra
+    (fun _ _ => rfl) ?_
+  · intro i hi _
+    rw [add_ofNat]
+    exact canRead_off frame (by omega)
+  · intro i hi
+    rw [add_ofNat]
+    exact aligned_add (o := 136 + i) aB (by omega) (by decide)
+  · rw [BitVec.add_assoc]
+    exact aligned_add (o := 636) aT (by decide) (by decide)
+  · intro i hi
+    rw [add_ofNat, buf i hi, packed, ConvSum.lb_eq, ConvSum.lb_eq, BitVec.ofInt_add,
+      BitVec.ofInt_mul, Person.NestVal.sext_ofInt64, Person.NestVal.sext_ofInt64,
+      BitVec.shiftLeft_eq_mul_twoPow]
+    rfl
 
 end Person.ConvBody
