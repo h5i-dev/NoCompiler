@@ -20,6 +20,9 @@ import NoCompiler.Rel.Replacement.Mixed.NewSegment
 import NoCompiler.Rel.Replacement.Mixed.DeadRegion
 import NoCompiler.Rel.Replacement.Mixed.DeadRegionW
 import NoCompiler.Rel.Replacement.Mixed.WinScan
+import NoCompiler.Rel.Replacement.Mixed.SysE
+import NoCompiler.Rel.Replacement.Mixed.RetIn
+import NoCompiler.Rel.Replacement.Mixed.RegionMono
 import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead

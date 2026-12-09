@@ -115,6 +115,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.Core.Equiv
 import NoCompiler.Core.Refine
+import NoCompiler.Core.RefineTrans
 import NoCompiler.Core.RelComposition
 import NoCompiler.Core.RelCall
 import NoCompiler.Rel.Checker.Gen.Sound

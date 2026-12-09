@@ -1,6 +1,7 @@
 import Person.ConvHotMain
 import NoCompiler.Rel.Replacement.Mixed.DeadRegionW
 import NoCompiler.Rel.Replacement.Mixed.SysE
+import NoCompiler.Rel.Replacement.Mixed.RegionMono
 
 /-! # conv + requant in one step
 
@@ -10,9 +11,9 @@ both regions, so no intermediate image and no obligation about it (unlike the se
 `ConvHotTrans`). The conclusion is `CondTotalRefine` (the original's normal termination is
 preserved), so the original's own safety and termination are not hypotheses.
 
-The tool's maps (`HotScans`) scan requant as ordinary code (`Dc`, not `Dc ++ Dq`): requant is
-entered from conv with conv's stack window, which differs between the images; the window condition
-at its entry is the hypothesis `hwq` (`PersonScan.RqWin.rq_winOk` discharges it from scans).
+The tool's maps scan requant as ordinary code (`Dc`, not `Dc ++ Dq`). When the stack map has a
+window at requant's entry (conv's frame, which differs between the images), the window condition
+`hwq` needs `winHyp_of_scan`; with `HotScansQ` it has none (`WinOkQ.inl`).
 -/
 
 namespace Person.ConvHot
@@ -23,10 +24,12 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (S : StackMap) (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (Xd Xr Xj : List Word) (foot : NoCompiler.State → Word → Prop)
     (regs : NoCompiler.State → List NoCompiler.Reg)
+    -- requant's observed registers: at most the region proof's (`obsV`)
+    (Vq : RV64MixedLower.Reg → Bool) (hVq : ∀ r, Vq r = true → obsV r = true)
     -- checked by the tool: the scans (requant scanned as ordinary code)
     (hdead : deadOkX imgL.fetch Dc K Xd = true)
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
-    (hinq : regionInOk imgR.fetch Dq K obsV = true)
+    (hinq : InCongrE E imgR Dq fnL.entry K Vq)
     (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
     (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true →
@@ -49,7 +52,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (hmiss : MissHypM E imgL fullDom s0 [] Z)
     (hjump : DeadJumpHyp E imgL fullDom s0 K Xd)
     (hrd : DeadStackReadHyp E imgL fullDom s0 S Xr) (hjs : DeadStackJumpHyp E imgL fullDom s0 S Xj)
-    (hexitq : ExitHyp E imgL fullDom s0 Dq K obsV)
+    (hexitq : ExitHyp E imgL fullDom s0 Dq K Vq)
     (hloc : EnvRegs E foot regs) (hsm : SysMissHyp E imgL fullDom s0 foot Z)
     (hsd : SysDeadHyp E imgL fullDom s0 regs K) (hss : SysStackHyp E imgL fullDom s0 foot S) :
     ∃ gs : List (SegW E imgL imgR fullDom s0 Z K S),
@@ -60,7 +63,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
   have hecall : ∀ pc, imgL.fetch pc = some (.ordinary, 0x00000073) →
       imgL.fetch pc = imgR.fetch pc := fun pc hf =>
     fetch_out pc fun hD => by have := hno pc hD; simp [noEcall, hf] at this
-  exact refine_inPlace_hotPatch_condW (Person.RqFastL4.region_equiv T) bindRqL bindRqR hinq
+  exact refine_inPlace_hotPatch_condW ((Person.RqFastL4.region_equiv T).mono hVq) bindRqL bindRqR hinq
     entry_dq hwq hexitq GuardM dc_drc dq_drc dc_dq_disj (fun _ _ => fullDom_mem _) hfast
     (guardFalseM_of E imgL imgR s0 Z K S Pt hZ hspPt bindI bindA bindJump hK0 hS0 hK1 hS1 hnore
       hfetch)

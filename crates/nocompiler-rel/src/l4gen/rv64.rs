@@ -610,10 +610,20 @@ impl L4Isa for Rv64Isa {
             k0.iter().copied().filter(|r| !rs.contains(r)).collect()
         };
         let resume_dead = but(10..=17);
-        let mut seeds: Vec<(u64, BTreeSet<u8>)> = rets.iter().map(|&q| (q, k0.clone())).collect();
-        seeds.extend(callee_rets.iter().map(|&q| (q, but(10..=11))));
-        seeds.push((lo + k, resume_dead.clone()));
-        let dead = deadx::dead_map_xs(text, &funcs, &seeds, &regions)
+        // After a callee (a region of its own, possibly replaced in place) every argument
+        // register but the result `a0` may differ: a candidate callee may clobber them. When the
+        // caller reads `a1` after a call (a two-register result), the walk gives up and the seed
+        // keeps `a1` too.
+        let wide: BTreeSet<u8> = but(10..=10).into_iter().chain(11..=17).collect();
+        let walk = |callee_dead: &BTreeSet<u8>| {
+            let mut seeds: Vec<(u64, BTreeSet<u8>)> =
+                rets.iter().map(|&q| (q, k0.clone())).collect();
+            seeds.extend(callee_rets.iter().map(|&q| (q, callee_dead.clone())));
+            seeds.push((lo + k, resume_dead.clone()));
+            deadx::dead_map_xs(text, &funcs, &seeds, &regions)
+        };
+        let dead = walk(&wide)
+            .or_else(|| walk(&but(10..=11)))
             .ok_or("the hot patch's dead map gave up (the walk entered a region or met an unmodelled instruction)")?;
         let w0: deadstack::Window = vec![(-(zone as i64), 0)];
         let resume_win = deadstack::through(text, lo, lo + k, &w0)

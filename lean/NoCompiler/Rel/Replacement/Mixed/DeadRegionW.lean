@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.DeadRegion
+import NoCompiler.Rel.Replacement.Mixed.RetIn
 
 /-!
 # An in-place region entered with a live stack window
@@ -46,12 +47,63 @@ theorem winOkQ_sub {Dr : Dom} {lk : RV64Mixed.State} {D : Dom} {e : Word}
   · exact .inl h
   · exact .inr ⟨hp, fun l l' r he run x hx => hw l l' (reached_sub hk hsub r) he run x hx⟩
 
+variable (E imgL P s0) in
+/-- At a reached entry of the region, `ra` is 4-aligned and outside it (from H-entry). -/
+def RaEntry (D : Dom) (e : Word) : Prop :=
+  ∀ l, ReachedM E imgL P s0 l → Entry D e l.integer →
+    aligned (l.integer.reg Reg.ra) 4 ∧ ¬ D.mem (l.integer.reg Reg.ra)
+
+theorem raEntry_of_entryHypE {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    (h : EntryHypE E imgL P s0 D e Pr Z) (hsub : ∀ pc, D.mem pc → P.mem pc) (he : D.mem e) :
+    RaEntry E imgL P s0 D e := fun l reach heL => by
+  obtain ⟨_, h2, h3, _⟩ := h l reach ⟨hsub _ (heL.pc ▸ he), heL.live⟩ heL.pc
+  exact ⟨h2, h3⟩
+
+/-- `SegW.ofVSE` with the candidate's run given as `InCongrE` (`inCongrE_of_regionInOk`, or
+    `inCongrE_of_ret` for registers dead through its `ret`). -/
+def SegW.ofVSEI {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {V : RV64MixedLower.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
+    (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
+    (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
+    (hSe : S.lookup e = none)
+    (hsub : ∀ pc, D.mem pc → P.mem pc) (hexit : ExitHyp E imgL P s0 D K V) :
+    SegW E imgL imgR P s0 Z K S where
+  D := D
+  Dr := D
+  e := e
+  Pr := Pr
+  sub := fun _ h => h
+  matchW l r reach heL hp ag l' run := by
+    have hpc : l.integer.pc = e := heL.pc
+    have hD : D.mem l.integer.pc := hpc ▸ he
+    have hl2 : l.integer.exit = none := heL.live
+    have ag1 : AgV (vAt K l.integer.pc) Z l r := agV_zW_none (by rw [hpc]; exact hSe) ag
+    have hsubL : ∀ u, inDom D u.integer → inP P u := fun _ h => ⟨hsub _ h.1, h.2⟩
+    obtain ⟨r0', hr0', ag0'⟩ := regionSegEq (E := E) h hbL hbR heL hp (agM_withRegs ag1) l' run
+    have hpc0 : (withRegs r l).integer.pc = l.integer.pc := (agV_pc ag1).symm
+    have hin0 : inDom D (withRegs r l).integer := (inDom_of_agV (agM_withRegs ag1)).mp ⟨hD, hl2⟩
+    have ag0 : AgV (vAt K (withRegs r l).integer.pc) (fun _ => False) (withRegs r l) r := by
+      rw [hpc0]; exact agV_withRegs ag1
+    obtain ⟨hra4, hraD⟩ := hra l reach heL
+    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (by rw [hpc0, hpc]; simp) hra4 hraD ag0
+    have ag' := agV_trans_none ag0' ag''
+    have hend := run_last run
+    refine ⟨r', hr', agV_zW_of (agV_mono ?_ ag')⟩
+    intro x hx
+    unfold vSt at hx
+    split at hx
+    · next hlv =>
+      obtain ⟨u, _, su, hu, stu⟩ := run_lastStep run ⟨hD, hl2⟩
+      have hnD : ¬ D.mem l'.integer.pc := fun h => hend ⟨h, hlv⟩
+      exact vLe_sound (hexit u l' (reach.trans (steps_mono hsubL su)) hu.2 hu.1 stu hlv hnD) x hx
+    · cases hx
+
 /-- **An in-place region entered with a live stack window**: the region equivalence at the zone
     with the entry's window, which stays a window at the run's end (H-window). -/
 def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
     {V : RV64MixedLower.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    (hin : regionInOk imgR.fetch D K V = true) (he : D.mem e)
+    (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
     (hPr : ∀ Z Z' s, Pr Z s → Pr Z' s) (hwin : WinHyp E imgL P s0 S D e)
     (hsub : ∀ pc, D.mem pc → P.mem pc) (hexit : ExitHyp E imgL P s0 D K V) :
     SegW E imgL imgR P s0 Z K S where
@@ -71,7 +123,8 @@ def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
     have hin0 : inDom D (withRegs r l).integer := (inDom_of_agV (agM_withRegs ag)).mp ⟨hD, hl2⟩
     have ag0 : AgV (vAt K (withRegs r l).integer.pc) (fun _ => False) (withRegs r l) r := by
       rw [hpc0]; exact agV_withRegs ag
-    obtain ⟨r', hr', ag''⟩ := run_congrIn hin hr0' hin0 ag0
+    obtain ⟨hra4, hraD⟩ := hra l reach heL
+    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (by rw [hpc0, hpc]; simp) hra4 hraD ag0
     have ag' := agV_trans_none ag0' ag''
     have hend := run_last run
     refine ⟨r', hr', agV_monoZ ?incl (agV_mono ?vle ag')⟩
@@ -95,7 +148,8 @@ def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
 def SegW.ofVSE' {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
     {V : RV64MixedLower.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    (hin : regionInOk imgR.fetch D K V = true) (he : D.mem e) (hw : WinOkQ E imgL P s0 S D e Pr)
+    (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
+    (hw : WinOkQ E imgL P s0 S D e Pr)
     (hsub : ∀ pc, D.mem pc → P.mem pc) (hexit : ExitHyp E imgL P s0 D K V) :
     SegW E imgL imgR P s0 Z K S where
   D := D
@@ -105,16 +159,17 @@ def SegW.ofVSE' {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
   sub := fun _ h => h
   matchW l r reach heL hp ag l' run := by
     rcases hw with hSe | ⟨hPr, hwin⟩
-    · exact (SegW.ofVSE (Z := Z) h hbL hbR hin he hSe hsub hexit).matchW l r reach heL hp ag l' run
-    · exact (SegW.ofVSEW (Z := Z) h hbL hbR hin he hPr hwin hsub hexit).matchW l r reach heL hp ag
+    · exact (SegW.ofVSEI (Z := Z) h hbL hbR hin hra he hSe hsub hexit).matchW l r reach heL hp ag
         l' run
+    · exact (SegW.ofVSEW (Z := Z) h hbL hbR hin hra he hPr hwin hsub hexit).matchW l r reach heL hp
+        ag l' run
 
 /-- **`refine_inPlace_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
 theorem refine_inPlace_hotPatch_condW
     {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.State → Prop}
     {Vq : RV64MixedLower.Reg → Bool} (hq : RegionEqV cL cR Dq eq Prq Vq)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    (hinq : regionInOk imgR.fetch Dq K Vq = true) (heq : Dq.mem eq) (hwq : WinOkQ E imgL P s0 S Dq eq Prq)
+    (hinq : InCongrE E imgR Dq eq K Vq) (heq : Dq.mem eq) (hwq : WinOkQ E imgL P s0 S Dq eq Prq)
     (hexitq : ExitHyp E imgL P s0 Dq K Vq)
     {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
     (Guard : RV64Mixed.State → Prop)
@@ -144,12 +199,15 @@ theorem refine_inPlace_hotPatch_condW
       Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
         (InvMW E imgL P s0 Z K S gs) s0 r0 := by
   have hsubq : ∀ pc, Dq.mem pc → P.mem pc := fun pc h => hsubc pc (hDq pc h)
-  let gq : SegW E imgL imgR P s0 Z K S := SegW.ofVSE' hq hbL hbR hinq heq hwq hsubq hexitq
+  let gq : SegW E imgL imgR P s0 Z K S :=
+    SegW.ofVSE' hq hbL hbR hinq (raEntry_of_entryHypE hentryq hsubq heq) heq hwq hsubq hexitq
   let gc : SegW E imgL imgR P s0 Z K S :=
     SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
       obtain ⟨lk, rk, runK, stR, agk, reachk, hatk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
       let gq' : SegW E imgL imgR Drc lk Z K S :=
-        SegW.ofVSE' hq hbL hbR hinq heq (winOkQ_sub reachk hsubc hwq) hDq (exitHyp_sub reachk hsubc hexitq)
+        SegW.ofVSE' hq hbL hbR hinq
+          (raEntry_of_entryHypE (entryHypE_sub reachk hsubc hentryq) hDq heq) heq
+          (winOkQ_sub reachk hsubc hwq) hDq (exitHyp_sub reachk hsubc hexitq)
       refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, deadWStepHyp_sub reachk hsubc hstep,
         sysHypW_sub reachk hsubc hsys⟩
       · constructor
