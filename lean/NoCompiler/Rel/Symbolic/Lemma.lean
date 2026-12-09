@@ -25,6 +25,11 @@ inductive NLemma
   | mulBound
   /-- The end of a prefix is below the bound of a nonwrapping array. -/
   | prefixEnd
+  /-- Two adjacent lanes fit when the next even index is below the even count. -/
+  | pairEnd
+  | leTrans
+  /-- Ordered constant offsets of the same base in a nonwrapping range. -/
+  | offsetLt
   /-- `a ≤ A`, `b ≤ B` ⊢ `addw a b = a + b` (the 32-bit sum is exact). Terms `a b A B`,
       `A + B < 2^31`. -/
   | addwExact
@@ -75,6 +80,17 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
       let finish := addT base (mulT n stride)
       ([eqT addr (addT base (mulT i stride)), leT i n, leT n N, leT stride S,
         leT base finish, leT finish limit], [leT addr limit])
+  | .pairEnd, [i, n, .lit I, .lit N] =>
+    if 2 * I.toNat + 4 < 2 ^ 63 && N.toNat < 2 ^ 63 then
+      let twice := mulT (.lit 2) i
+      some ([ltT i (.lit I), leT n (.lit N), eqT (.rop .and n (.lit 1)) (.lit 0),
+        .br .blt (addT twice (.lit 2)) n], [leT (addT twice (.lit 4)) n])
+    else none
+  | .leTrans, [a, b, c] => some ([leT a b, leT b c], [leT a c])
+  | .offsetLt, [base, .lit a, .lit b, .lit cap] =>
+    if a.toNat < b.toNat && cap.toNat + b.toNat < 2 ^ 64 then
+      some ([ltT base (.lit cap)], [ltT (addT base (.lit a)) (addT base (.lit b))])
+    else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
   | .mulwExact, [a, b, A, B] =>

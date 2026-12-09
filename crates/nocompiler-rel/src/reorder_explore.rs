@@ -784,6 +784,26 @@ impl Ctx<'_> {
                     );
                 }
             }
+            if sb.map {
+                let base = atc(sb.base.as_ref()?, s, &val);
+                let start = atc(sb.start.as_ref()?, s, &val);
+                let count = T::Rop("sub".into(), b(atc(bound, s, &val)), b(start));
+                let end = T::Rop(
+                    "add".into(),
+                    b(base.clone()),
+                    b(T::Rop("mul".into(), b(lit(8)), b(count))),
+                );
+                if !replay_map_misses(
+                    facts,
+                    &s.mem,
+                    &base,
+                    &end,
+                    &mut self.replay_facts,
+                    &mut self.replay_hints,
+                ) {
+                    eprintln!("{:#x}: unresolved map entry store frame", sb.head);
+                }
+            }
         }
         if self.emit_values {
             // The result and memory slots are numbered as in Lean's Jmp.cont.
@@ -1373,6 +1393,145 @@ fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool
     true
 }
 
+fn unsigned_le(a: &T, c: &T) -> T {
+    T::Br("bgeu".into(), b(c.clone()), b(a.clone()))
+}
+
+fn replay_map_misses(
+    path: &[T],
+    mut memory: &T,
+    base: &T,
+    end: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let (anchor, bound) = split(base);
+    let cap = path
+        .iter()
+        .filter_map(|fact| match fact {
+            T::Br(op, a, c) if op == "bltu" && a.as_ref() == &anchor => match **c {
+                T::Lit(cap) => Some(cap),
+                _ => None,
+            },
+            _ => None,
+        })
+        .min();
+    while let T::St(width, previous, address, _) = memory {
+        if *width > 8 {
+            return false;
+        }
+        let (store_anchor, offset) = split(address);
+        for byte in 0..*width {
+            let cell = add((**address).clone(), byte);
+            let below = T::Br("bltu".into(), b(cell.clone()), b(base.clone()));
+            let pos = offset.wrapping_add(byte);
+            if store_anchor == anchor
+                && pos < bound
+                && let Some(cap) = cap.filter(|cap| cap.checked_add(bound).is_some())
+            {
+                let (pos, bound, cap) = (lit(pos), lit(bound), lit(cap));
+                let premise = T::Br("bltu".into(), b(anchor.clone()), b(cap.clone()));
+                let entry = replay_fact(&[premise], &below);
+                hints.insert(replay_hint(
+                    "offsetLt",
+                    &[&anchor, &pos, &bound, &cap],
+                    &entry,
+                ));
+            } else if !smt_replay_fact(path, &below, entries)
+                && !smt_replay_fact(path, &unsigned_le(end, &cell), entries)
+            {
+                return false;
+            }
+        }
+        memory = previous;
+    }
+    true
+}
+
+fn replay_pair_end(
+    path: &[T],
+    index: &T,
+    count: &T,
+    count_cap: u64,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let T::Rop(add_op, offset, doubled) = index else {
+        return;
+    };
+    let T::Rop(mul_op, two, pair) = &**doubled else {
+        return;
+    };
+    if add_op != "add" || **offset != lit(4) || mul_op != "mul" || **two != lit(2) {
+        return;
+    }
+    let next = add((**doubled).clone(), 2);
+    let branch = T::Br("blt".into(), b(next), b(count.clone()));
+    let even = T::Br(
+        "beq".into(),
+        b(T::Rop("and".into(), b(count.clone()), b(lit(1)))),
+        b(lit(0)),
+    );
+    for fact in path {
+        let T::Br(op, term, cap) = fact else { continue };
+        let T::Lit(cap) = **cap else { continue };
+        if op != "bltu" || term != pair || cap >= (1 << 62) - 2 || count_cap >= 1 << 63 {
+            continue;
+        }
+        let cap = lit(cap);
+        let count_cap = lit(count_cap);
+        let premises = [
+            fact.clone(),
+            unsigned_le(count, &count_cap),
+            even.clone(),
+            branch.clone(),
+        ];
+        if premises.iter().all(|p| smt_replay_fact(path, p, entries)) {
+            let entry = replay_fact(&premises, &unsigned_le(index, count));
+            hints.insert(replay_hint(
+                "pairEnd",
+                &[pair, count, &cap, &count_cap],
+                &entry,
+            ));
+            return;
+        }
+    }
+}
+
+/// The enclosing array end lies below the limit through a known boundary.
+fn replay_le_chain(path: &[T], start: &T, limit: &T, hints: &mut BTreeSet<String>) {
+    let as_le = |fact: &T| match fact {
+        T::Bnot(t) => match &**t {
+            T::Br(op, upper, lower) if op == "bltu" => Some(((**lower).clone(), (**upper).clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let same = |a: &T, b: &T| a == b || poly_with(a, false) == poly_with(b, false);
+    let edges: Vec<_> = path.iter().filter_map(as_le).collect();
+    let mut reachable = vec![(start.clone(), Vec::new())];
+    let mut head = 0;
+    while let Some((middle, witness)) = reachable.get(head).cloned() {
+        for (a, c) in &edges {
+            if !same(a, &middle) || reachable.iter().any(|(t, _)| same(t, c)) {
+                continue;
+            }
+            let mut witness = witness.clone();
+            if head != 0 {
+                let premises = [unsigned_le(start, &middle), unsigned_le(&middle, c)];
+                let entry = replay_fact(&premises, &unsigned_le(start, c));
+                witness.push(replay_hint("leTrans", &[start, &middle, c], &entry));
+            }
+            if same(c, limit) {
+                hints.extend(witness);
+                return;
+            }
+            reachable.push((c.clone(), witness));
+        }
+        head += 1;
+    }
+}
+
 /// Split a bound on an array prefix into a counter bound and a nonwrapping
 /// enclosing interval. Factoring the prefix is exact modulo the word size.
 fn replay_prefix_end(
@@ -1388,7 +1547,7 @@ fn replay_prefix_end(
     if op != "bltu" {
         return false;
     }
-    let le = |a: &T, c: &T| T::Br("bgeu".into(), b(c.clone()), b(a.clone()));
+    let le = unsigned_le;
     for (base, length) in regions(path) {
         let T::Rop(mul, n, stride) = &length else {
             continue;
@@ -1429,6 +1588,7 @@ fn replay_prefix_end(
         if n_cap.checked_mul(s_cap).is_none() {
             continue;
         }
+        let count_cap = n_cap;
         let n_cap = lit(n_cap);
         let s_cap = lit(s_cap);
         let finish = T::Rop("add".into(), b(base.clone()), b(length.clone()));
@@ -1453,6 +1613,8 @@ fn replay_prefix_end(
             continue;
         }
         entries.insert(replay_fact(&[], &equal));
+        replay_pair_end(path, &i, n, count_cap, entries, hints);
+        replay_le_chain(path, &finish, limit, hints);
         let entry = replay_fact(&premises, &le(addr, limit));
         hints.insert(replay_hint(
             "prefixEnd",

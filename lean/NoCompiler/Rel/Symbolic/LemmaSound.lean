@@ -137,6 +137,49 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [Nat.mod_eq_of_lt finishFits] at before
     rw [addrEq, addT_W, mulT_W, Nat.mod_eq_of_lt prefixSize, Nat.mod_eq_of_lt (by omega)]
     omega
+  | .pairEnd, [i, n, .lit I, .lit N], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · rename_i caps
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        leT_B, ltT_B, eqT_B, beq_iff_eq, lit, decide_eq_true_eq] at hp ⊢
+      obtain ⟨index, count, even, branch⟩ := hp
+      have parity := congrArg BitVec.toNat even
+      change ((n.W ρ) &&& 1#64).toNat = 0 at parity
+      rw [BitVec.toNat_and, show (1#64).toNat = 2 ^ 1 - 1 from rfl,
+        Nat.and_two_pow_sub_one_eq_mod] at parity
+      have fit : 2 * (i.W ρ).toNat + 4 < 2 ^ 63 := by omega
+      change ((addT (mulT (.lit 2) i) (.lit 2)).W ρ).slt (n.W ρ) = true at branch
+      have twice : ((mulT (.lit 2) i).W ρ).toNat = 2 * (i.W ρ).toNat := by
+        rw [mulT_W]
+        change (2 * (i.W ρ).toNat) % 2 ^ 64 = _
+        exact Nat.mod_eq_of_lt (by omega)
+      have next : ((addT (mulT (.lit 2) i) (.lit 2)).W ρ).toNat = 2 * (i.W ρ).toNat + 2 := by
+        rw [addT_W, twice]
+        change (2 * (i.W ρ).toNat + 2) % 2 ^ 64 = _
+        exact Nat.mod_eq_of_lt (by omega)
+      rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond,
+        next, if_pos (by omega), if_pos (by omega)] at branch
+      rw [addT_W, twice]
+      change (2 * (i.W ρ).toNat + 4) % 2 ^ 64 ≤ _
+      rw [Nat.mod_eq_of_lt (by omega)]
+      omega
+    · cases h
+  | .leTrans, [a, b, c], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, decide_eq_true_eq] at hp ⊢
+    exact Nat.le_trans hp.1 hp.2
+  | .offsetLt, [base, .lit a, .lit b, .lit cap], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        leT_B, ltT_B, lit, decide_eq_true_eq] at hp ⊢
+      rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      omega
+    · cases h
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
