@@ -429,10 +429,8 @@ pub(super) fn stack_map_s(
                     .iter()
                     .find(|(s, n)| *s <= pc && pc < s + n)
                     .ok_or(StackWalkError::UnknownJump(pc))?;
-                let returns = super::deadx::returns_to(text, a, b, entry);
-                if returns.is_empty() {
-                    return Err(StackWalkError::NoReturnSite { pc, entry });
-                }
+                let returns = super::deadx::returns_to(text, a, b, entry)
+                    .ok_or(StackWalkError::NoReturnSite { pc, entry })?;
                 xj.insert(pc);
                 returns.into_iter().collect()
             }

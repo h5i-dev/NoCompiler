@@ -47,8 +47,8 @@ pub(super) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
 }
 
 /// The return sites of the calls to `f` in `[a, b)`: each `jal ra, f` and each
-/// `auipc ra; jalr ra` pair targeting `f`, plus 4.
-pub(super) fn returns_to(text: &Text, a: u64, b: u64, f: u64) -> BTreeSet<u64> {
+/// `auipc ra; jalr ra` pair targeting `f`, plus 4. An empty result leaves the return unresolved.
+pub(super) fn returns_to(text: &Text, a: u64, b: u64, f: u64) -> Option<BTreeSet<u64>> {
     let mut out = BTreeSet::new();
     for pc in (a..b).step_by(2) {
         let Some(w1) = text.get(pc, 4).filter(|w| w & 3 == 3) else {
@@ -73,7 +73,7 @@ pub(super) fn returns_to(text: &Text, a: u64, b: u64, f: u64) -> BTreeSet<u64> {
             _ => {}
         }
     }
-    out
+    (!out.is_empty()).then_some(out)
 }
 
 /// What the walk needs of a compressed instruction: the registers it reads, the one it writes,
@@ -241,7 +241,7 @@ pub(super) fn dead_map_xs(
                     RvcSucc::Ret => {
                         let &(f, _) = funcs.iter().find(|(s, n)| *s <= pc && pc < s + n)?;
                         xs.insert(pc);
-                        returns_to(text, a, b, f).into_iter().collect()
+                        returns_to(text, a, b, f)?.into_iter().collect()
                     }
                     RvcSucc::Stop => return None,
                 };
@@ -286,7 +286,7 @@ pub(super) fn dead_map_xs(
             Instr::Jalr(Reg(0), Reg(1), o) if o.signed() == 0 => {
                 let &(f, _) = funcs.iter().find(|(s, n)| *s <= pc && pc < s + n)?;
                 xs.insert(pc);
-                returns_to(text, a, b, f).into_iter().collect()
+                returns_to(text, a, b, f)?.into_iter().collect()
             }
             // The `jalr ra` of an `auipc ra` call: the pair's target.
             Instr::Jalr(Reg(1), Reg(1), o) => {
@@ -464,6 +464,19 @@ mod tests {
     const ADD_A0_A3: u32 = 0x0006_8533; // add a0, a3, zero
     const RET: u32 = 0x0000_8067; // jalr zero, 0(ra)
     const JAL_8: u32 = 0x0080_006f; // jal zero, +8
+
+    #[test]
+    fn return_with_dead_register_needs_a_continuation() {
+        let bytes = RET.to_le_bytes();
+        let text = Text {
+            bytes: &bytes,
+            base: 0x1000,
+            off: 0,
+            size: 4,
+        };
+        let result = dead_map_xs(&text, &[(0x1000, 4)], &[(0x1000, set(&[13]))], &[]);
+        assert!(result.is_none());
+    }
 
     #[test]
     fn region_map_writes_before_ret() {
