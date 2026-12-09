@@ -571,7 +571,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     -- return, no re-entry of the hot region
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
     (hspPt : ∀ s, Person.ConvHotExit.PtRa Pt Z s → Person.ConvGuard.SpHigh s)
-    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true → x ∈ Person.ConvGuard.certAlI.outs)
+    (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true → x ∈ Person.ConvGuard.certAlI.outs)
     (hS1 : ∀ (s : State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
     (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →

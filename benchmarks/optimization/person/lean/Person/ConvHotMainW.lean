@@ -34,7 +34,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (hinq : InCongrE E imgR Dq fnL.entry K Vq)
     (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
-    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true →
+    (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true →
       x ∈ Person.ConvGuard.certAlI.outs)
     (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
@@ -42,7 +42,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (hfast : FastEquiv E imgL imgR fullDom s0 Z K S (Prc Pt))
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
     (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
+    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
     -- requant's entry window
     (hwq : WinOkQ E imgL fullDom s0 S Dq fnL.entry (sigPreRdV fnL Person.RqFastL4.fnR T))

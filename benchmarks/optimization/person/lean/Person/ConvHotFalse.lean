@@ -72,10 +72,10 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixe
     (hbI : bindB imgR codeI = true) (hbA : bindB imgL codeA = true)
     (hjmp : bindJumpB imgR ec eI = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
-    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true → x ∈ certAlI.outs)
+    (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true → x ∈ certAlI.outs)
     (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((stepA s).reg Reg.sp) x)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
+    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
     (hfetch : ∀ pc, ¬ Dc.mem pc → ¬ Dq.mem pc → imgL.fetch pc = imgR.fetch pc) :
     GuardFalseM E imgL imgR fullDom s0 Z K S (Prc Pt) := by
@@ -144,7 +144,7 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixe
     .step ⟨dc_drc _ (hrpc ▸ ec_dc), hrlive⟩ hr1
       (steps_of_run (fun u h => ⟨dc_drc _ (di_dc _ h.1), h.2⟩) runI), ?_, hreach,
     fun _ hD => absurd hD (by rw [show (stepA l.integer).pc = 0x8d3ec#64 from stepA_pc _]; exact dq_out),
-    fun u ru hu hq => hfetch _ (hnore _ (stepA_pc _) u ru hu) hq⟩
+    fun u ru hu hq => hfetch _ (hnore _ (stepA_pc _) hreach u ru hu) hq⟩
   -- the ends agree as the maps allow at `0x8d3ec`
   obtain ⟨hpc, hex, htr, hregO, hmem⟩ := hob
   have h2 : l.integer.regs 2 = r.integer.regs 2 := by simpa [State.reg] using hreg 2
@@ -166,7 +166,9 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixe
     | some x =>
       have hx' : vAt K 0x8d3ec#64 (some x) = true := by
         simpa [vSt, hlive, stepA_pc] using hx
-      exact (hstepReg x).trans (hregO x (hK1 x hx')).symm
+      by_cases hz : x = 0
+      · subst hz; simp [State.reg]
+      exact (hstepReg x).trans (hregO x (hK1 x hz hx')).symm
   · have hnz : ¬ Z a := fun h => ha (Or.inl h)
     have hns : ¬ (Spec.stackRegion (r.integer.setPc eI) 104).mem a := by
       intro hs

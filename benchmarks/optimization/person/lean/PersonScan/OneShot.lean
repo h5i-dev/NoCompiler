@@ -1,5 +1,6 @@
 import PersonScan.RqHot
 import Person.ConvHotMainW
+import PersonScan.NoReenter
 
 /-!
 # conv + requant in one step, requant's side from scans
@@ -47,7 +48,7 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.p
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
     (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
-    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true →
+    (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true →
       x ∈ Person.ConvGuard.certAlI.outs)
     (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
@@ -55,9 +56,7 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.p
     (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom s0 Z K S (Prc Pt))
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
     (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
-      ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
-    (ag0 : AgM Z s0 r0)
+        (ag0 : AgM Z s0 r0)
     -- requant: the original program's
     (hdyn : DynHyp E imgL fullDom s0 (regionDL fnL []) fnL.entry)
     (hcall : CallHyp E imgL fullDom s0 (regionDL fnL []) fnL.entry
@@ -66,6 +65,7 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.p
     (hpre : PreHyp E imgL fullDom s0 fnL T)
     -- conv: the original program's
     (hcfic : CfiHyp E imgL fullDom s0 Dc ec)
+    (hcallc : CallHyp E imgL fullDom s0 Dc ec PersonScan.NoReenter.convCalls)
     (hentryc : EntryHypE E imgL fullDom s0 Dc ec (Prc Pt) Z)
     (hmiss : MissHypM E imgL fullDom s0 [] Z)
     (hjump : DeadJumpHyp E imgL fullDom s0 K Xd)
@@ -105,7 +105,7 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.p
   have hexitq := exitHyp_of_scan hcfiq hscan hzero hreg hcalls (h0S hpc0) (h0rS hpc0 _) hcall hcallsp
     (exits_all hexitsH) PersonScan.RqHot.ret_ok
   exact Person.ConvHot.conv_hot_imageW E _ r0 Z K S T Pt Xd Xr Xj foot regs obsVq obsVq_le hdead hstack hinq hno
-    hK0 hS0 hK1 hS1 hfast hZ hspPt hnore
+    hK0 hS0 hK1 hS1 hfast hZ hspPt (PersonScan.NoReenter.hnore_of hcfic hcallc)
     (.inl hSq)
     ag0 hcfiq hcfic hentryq hentryc hmiss hjump hrd hjs hexitq hloc hsm hsd hss
 

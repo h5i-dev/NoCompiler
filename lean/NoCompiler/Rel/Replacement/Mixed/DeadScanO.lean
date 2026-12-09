@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.SysE
+import NoCompiler.Rel.Replacement.Mixed.DeadEntry
 
 /-!
 # The dead-map scan skipping a replaced region's entries
@@ -7,7 +8,8 @@ The one-shot theorems take the step and `ecall` facts outside the replaced regio
 (`DeadWStepHypO`, `SysHypWO`): inside an in-place region the run is the segment's. The dead map
 may then hold entries inside such a region `Dq` for the candidate's run (its entry, which the
 calls into it need) that the original's words there need not respect: `deadOkXO` is `deadOkX`
-skipping them, and `deadWStepHypO_of_scan`, `sysHypWO_of_regsE` are the scan lemmas over it
+skipping them (and its steps checked with the operations' arities, `deadStepOkA`: an opaque
+operation's result agrees when its sources do), and `deadWStepHypO_of_scan`, `sysHypWO_of_regsE` are the scan lemmas over it
 (copies of `deadWStepHyp_of_scan`, `sysHypW_of_regsE` with the pc outside `Dq`).
 -/
 namespace NoCompiler.Rel.ReplaceMixed
@@ -20,14 +22,34 @@ def deadOkXO (fetch : Word → Option (Width × BitVec 32)) (D Dq : Dom) (K : De
     (Xs : List Word) : Bool :=
   K.all fun p => decide (Dq.mem p.1) || (!decide (D.mem p.1) &&
     if fetch p.1 = some (.ordinary, 0x00000073) then deadSysOk K p.1
-    else if Xs.contains p.1 then deadJumpOk fetch K p.1 else deadStepOk fetch K p.1)
+    else if Xs.contains p.1 then deadJumpOk fetch K p.1 else deadStepOkA fetch K p.1)
+
+/-- `deadOkXO` at one entry of the map (to split the scan of a long map). -/
+def deadOkXOAt (fetch : Word → Option (Width × BitVec 32)) (D Dq : Dom) (K : DeadMap)
+    (Xs : List Word) (p : Word × List NoCompiler.Reg) : Bool :=
+  decide (Dq.mem p.1) || (!decide (D.mem p.1) &&
+    if fetch p.1 = some (.ordinary, 0x00000073) then deadSysOk K p.1
+    else if Xs.contains p.1 then deadJumpOk fetch K p.1 else deadStepOkA fetch K p.1)
+
+theorem deadOkXO_eq (fetch : Word → Option (Width × BitVec 32)) (D Dq : Dom) (K : DeadMap)
+    (Xs : List Word) : deadOkXO fetch D Dq K Xs = K.all (deadOkXOAt fetch D Dq K Xs) := rfl
+
+/-- `stackOk` at one entry of the stack map. -/
+def stackOkAt (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (K : DeadMap) (S : StackMap)
+    (Xr Xj : List Word) (p : Word × Win) : Bool :=
+  !decide (D.mem p.1) &&
+    (decide (fetch p.1 = some (.ordinary, 0x00000073)) || stackStepOk fetch K S Xr Xj p.1)
+
+theorem stackOk_eq (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (K : DeadMap)
+    (S : StackMap) (Xr Xj : List Word) :
+    stackOk fetch D K S Xr Xj = S.all (stackOkAt fetch D K S Xr Xj) := rfl
 
 theorem deadOkXO_mem {fetch : Word → Option (Width × BitVec 32)} {D Dq : Dom} {K : DeadMap}
     {Xs : List Word} (h : deadOkXO fetch D Dq K Xs = true) {pc : Word} {ks : List NoCompiler.Reg}
     (hk : K.lookup pc = some ks) (hn : ¬ Dq.mem pc) :
     ¬ D.mem pc ∧ (fetch pc = some (.ordinary, 0x00000073) → deadSysOk K pc = true) ∧
       (fetch pc ≠ some (.ordinary, 0x00000073) → Xs.contains pc = true → deadJumpOk fetch K pc = true) ∧
-      (fetch pc ≠ some (.ordinary, 0x00000073) → Xs.contains pc = false → deadStepOk fetch K pc = true) := by
+      (fetch pc ≠ some (.ordinary, 0x00000073) → Xs.contains pc = false → deadStepOkA fetch K pc = true) := by
   have := List.all_eq_true.mp h _ (lookup_mem hk)
   simp only [hn, decide_false, Bool.false_or, Bool.and_eq_true] at this
   obtain ⟨hD, hc⟩ := this
@@ -52,7 +74,12 @@ theorem deadRegStepO {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State
   | some ks =>
     have ⟨_, _, hj, hstep⟩ := deadOkXO_mem hdead hks hn
     cases hx : Xd.contains l.integer.pc with
-    | false => exact step_congrV (imgR := imgL) st (hstep hs hx) rfl miss ag
+    | false =>
+      cases st with
+      | @exec raw op f d live allowed run =>
+        obtain ⟨a, L, hp, hL, hF, hcov⟩ := deadStepA_post (hstep hs hx) f d
+        exact step_congr_postW (.exec f d live allowed run) hp (flagBit_all _ hF)
+          (fun r hr => vLe_sound (hcov _ (step_succ (.exec f d live allowed run) f d hL)) r hr) miss ag
     | true =>
       have hjo := hj hs hx
       unfold deadJumpOk at hjo

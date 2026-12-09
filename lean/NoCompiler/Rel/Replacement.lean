@@ -24,6 +24,7 @@ import NoCompiler.Rel.Replacement.Mixed.SysE
 import NoCompiler.Rel.Replacement.Mixed.RetIn
 import NoCompiler.Rel.Replacement.Mixed.RegionMono
 import NoCompiler.Rel.Replacement.Mixed.DeadScanO
+import NoCompiler.Rel.Replacement.Mixed.NoReenter
 import NoCompiler.Rel.Replacement.Mixed.Addr
 import NoCompiler.Rel.Replacement.Mixed.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Dead

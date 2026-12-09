@@ -84,21 +84,20 @@ theorem conv_rq_elf (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Ch
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
     (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
-    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true →
+    (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true →
       x ∈ Person.ConvGuard.certAlI.outs)
     (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
     (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S
       (Prc Pt))
     (hspPt : ∀ s, Pt Zall s → Person.ConvGuard.SpHigh s)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
-      ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
-    (hdyn : DynHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry)
+        (hdyn : DynHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry)
     (hcall : CallHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry
       PersonScan.Hyps.callSites)
     (hcallsp : CallSpHyp E imgL fullDom (initM elfP inp chP fp) PersonScan.Hyps.callSites)
     (hpre : PreHyp E imgL fullDom (initM elfP inp chP fp) fnL T)
     (hcfic : CfiHyp E imgL fullDom (initM elfP inp chP fp) Dc ec)
+    (hcallc : CallHyp E imgL fullDom (initM elfP inp chP fp) Dc ec PersonScan.NoReenter.convCalls)
     (hentryc : EntryHypE E imgL fullDom (initM elfP inp chP fp) Dc ec (Prc Pt) Zall)
     (hmiss : MissHypM E imgL fullDom (initM elfP inp chP fp) [] Zall)
     (hjump : DeadJumpHyp E imgL fullDom (initM elfP inp chP fp) K Xd)
@@ -122,7 +121,7 @@ theorem conv_rq_elf (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Ch
     rw [hadd, patchElf_entry, patchElf_entry]
   obtain ⟨gs, hr⟩ := PersonScan.OneShot.conv_rq_oneshot E (initM elfP inp chP fp) rfl
     (initM elfR inr chR fp) Zall T Pt foot regs hdead hstack hno hK0 hS0 hK1 hS1 hfast
-    zall_below hspPt hnore (agm_initial h aux hent same_bytes fp) hdyn hcall hcallsp hpre hcfic
+    zall_below hspPt (agm_initial h aux hent same_bytes fp) hdyn hcall hcallsp hpre hcfic hcallc
     hentryc hmiss hjump hrd hjs hloc hsm hsd hss
   unfold PhdrHypC at hphdr
   exact ⟨gs, Core.CondTotalRefine.trans (o1 := AgM Zp) hphdr hr⟩
