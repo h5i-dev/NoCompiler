@@ -69,6 +69,7 @@ impl AddrOriginsArgs {
                 .any(|&(lo, hi)| lo <= address && address < hi)
         };
         let mut uppers = Vec::new();
+        let mut consumed_uppers = Vec::new();
         let mut pairs = Vec::new();
         let mut links = Vec::new();
         let mut pointers = Vec::new();
@@ -120,10 +121,11 @@ impl AddrOriginsArgs {
                 let Some((reg, upper)) = upper_of(&text, pc).filter(|&(reg, _)| reg != 0) else {
                     continue;
                 };
-                if selected(upper & !1) {
+                let upper_selected = selected(upper & !1);
+                if upper_selected {
                     uppers.push(json!([pc, upper]));
                 }
-                if let Some((base, offset, _, jump)) = low_of(&text, next)
+                if let Some((base, offset, dest, jump)) = low_of(&text, next)
                     && reg == base
                     && let Some((low_width, low_raw)) = fetch(&text, next)
                 {
@@ -132,12 +134,23 @@ impl AddrOriginsArgs {
                     if selected(target & !1) {
                         pairs.push(json!([pc, next, target, kind]));
                     }
+                    if jump && dest == reg && (upper_selected || selected(target)) {
+                        consumed_uppers.push(json!({
+                            "upper_pc": pc,
+                            "jump_pc": next,
+                            "register": reg,
+                            "upper_value": upper,
+                            "target": target,
+                            "link": next + low_width,
+                        }));
+                    }
                 }
             }
         }
         Ok(json!({
             "targets": targets,
             "upper_immediates": uppers,
+            "consumed_upper_immediates": consumed_uppers,
             "immediate_pairs": pairs,
             "ra_links": links,
             "file_pointer_candidates": pointers,

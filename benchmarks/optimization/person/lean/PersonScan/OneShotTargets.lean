@@ -1,6 +1,7 @@
 import PersonScan.OneShotConvCfi
 import PersonScan.NoReenter
-import NoCompiler.Rel.Replacement.Mixed.JumpCoverage
+import NoCompiler.Rel.Replacement.Mixed.Addr.Residual
+import NoCompiler.Rel.Replacement.Mixed.Addr.Flow
 
 namespace PersonScan.OneShotTargets
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
@@ -35,8 +36,12 @@ def pairs : List (Word × Word × Word) :=
 def protectedAddress (pc : Word) : Prop :=
   (regionDL fnL []).mem pc ∨ Dc.mem pc ∨ pc ∈ exceptions
 
+def allowedEdge (src dst : Word) : Prop :=
+  ((regionDL fnL []).mem dst → dst = fnL.entry ∧ src ∈ PersonScan.Hyps.callSites) ∧
+  (Dc.mem dst → dst = ec ∧ src ∈ PersonScan.NoReenter.convCalls) ∧ dst ∉ exceptions
+
 abbrev OriginHyp (E : SysEnv) (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : Reg → Word) :=
-  PairJumpCoverage E imgL fullDom (initM elfP inp ch fp) protectedAddress pairs
+  ResidualJumpHyp E imgL fullDom (initM elfP inp ch fp) protectedAddress pairs allowedEdge
 
 private theorem pair_scan :
     pairs.all (fun (p, q, t) => pairJump (fetchG getL 0x8341c) p == some (q, t)) = true := by
@@ -67,25 +72,46 @@ private theorem exception_scan :
 variable {E : SysEnv} {inp : Linux.Input} {ch : LinuxRV64.Choice} {fp : Reg → Word}
 local notation "start" => initM elfP inp ch fp
 
+private theorem allowedPair (p q t : Word) (hm : (p, q, t) ∈ pairs) : allowedEdge q t :=
+  ⟨of_decide_eq_true (List.all_eq_true.mp rq_table (p, q, t) hm),
+   of_decide_eq_true (List.all_eq_true.mp conv_table (p, q, t) hm),
+   of_decide_eq_true (List.all_eq_true.mp exception_table (p, q, t) hm)⟩
+
 theorem rq (h : OriginHyp E inp ch fp) :
     JumpEntryHyp E imgL fullDom start (regionDL fnL []) fnL.entry ∧
-    JumpCallHyp E imgL fullDom start (regionDL fnL []) fnL.entry PersonScan.Hyps.callSites :=
-  jumpHyp_of_edge h checked (fun _ hm => .inl hm)
-    (by rw [PersonScan.Cfi.regD, PersonScan.Cfi.entryL]; decide)
-    (fun p q t hm => of_decide_eq_true (List.all_eq_true.mp rq_table (p, q, t) hm))
+    JumpCallHyp E imgL fullDom start (regionDL fnL []) fnL.entry PersonScan.Hyps.callSites := by
+  constructor
+  · intro b c hr hp _ hs hd hl ht
+    exact ((h.allowed checked allowedPair hr hp hs hd hl (.inl ht)).1 ht).1
+  · intro b c hr hp _ hs hd hl ht
+    have hm : (regionDL fnL []).mem c.integer.pc := by
+      rw [ht, PersonScan.Cfi.regD, PersonScan.Cfi.entryL]
+      decide
+    exact ((h.allowed checked allowedPair hr hp hs hd hl (.inl hm)).1 hm).2
 
 theorem conv (h : OriginHyp E inp ch fp) :
     JumpEntryHyp E imgL fullDom start Dc ec ∧
-    JumpCallHyp E imgL fullDom start Dc ec PersonScan.NoReenter.convCalls :=
-  jumpHyp_of_edge h checked (fun _ hm => .inr (.inl hm)) (by decide)
-    (fun p q t hm => of_decide_eq_true (List.all_eq_true.mp conv_table (p, q, t) hm))
+    JumpCallHyp E imgL fullDom start Dc ec PersonScan.NoReenter.convCalls := by
+  constructor
+  · intro b c hr hp _ hs hd hl ht
+    exact ((h.allowed checked allowedPair hr hp hs hd hl (.inr (.inl ht))).2.1 ht).1
+  · intro b c hr hp _ hs hd hl ht
+    have hm : Dc.mem c.integer.pc := ht.symm ▸ (by decide : Dc.mem ec)
+    exact ((h.allowed checked allowedPair hr hp hs hd hl (.inr (.inl hm))).2.1 hm).2
 
 theorem avoids {foot : State → Word → Prop} {regs : State → List Reg}
     (h : OriginHyp E inp ch fp) (hloc : EnvRegs E foot regs) :
-    DynXHyp E imgL fullDom start exceptions :=
-  dynXHyp_of_edge h checked (fun _ hm => .inr (.inr hm))
-    (fun p q t hm => of_decide_eq_true (List.all_eq_true.mp exception_table (p, q, t) hm))
-    hloc (by rw [Person.Orig.fetchL]; exact List.all_eq_true.mp exception_scan)
+    DynXHyp E imgL fullDom start exceptions := by
+  intro b c hr hp hs hd hl ht
+  rcases hs with hw | ⟨hf, _, rfl⟩
+  · exact (h.allowed checked allowedPair hr hp hw hd hl (.inr (.inr ht))).2.2 ht
+  · have hn := List.all_eq_true.mp exception_scan _ ht
+    have hpc := hloc.2 b.integer hl
+    change noEcall (fetchG getL 0x8341c) ((E.next b.integer).pc - 4) = true at hn
+    rw [hpc, BitVec.add_sub_cancel] at hn
+    rw [Person.Orig.fetchL] at hf
+    simp [noEcall] at hn
+    exact hn hf
 
 /-- The raw 32-bit matches identified by the file-window scan. -/
 def fileMatches : List (Nat × Nat) :=
@@ -113,5 +139,14 @@ theorem conv_link_candidates :
 
 theorem segment_link_candidates :
     scan2 (fun p => !raLinkTo (fetchG getL 0x8341c) p) 0x10e000 0x312 = true := by decide +kernel
+
+/-- Upper immediates that themselves point into a protected interval. -/
+def upperFlows : List UpperJumpFlow :=
+  [⟨0x8bbf4, 0x8bbf8, 0x1, 0x8dbf4, 0x8dd8c, 0x8bbfc⟩,
+   ⟨0x8cc38, 0x8cc3c, 0x1, 0x8dc38, 0x8dbf4, 0x8cc40⟩]
+
+theorem upperFlows_checked : upperFlows.all (fun f => f.check imgL.fetch) = true := by
+  rw [Person.Orig.fetchL]
+  decide +kernel
 
 end PersonScan.OneShotTargets
