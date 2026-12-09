@@ -1,6 +1,7 @@
 import Person.ConvSides
 import Person.ConvCmp
 import Person.ConvSummary
+import NoCompiler.Rel.Reorder.Summary
 import Person.ConvBlock
 
 /-!
@@ -44,13 +45,9 @@ theorem sum_of_side (S : Spec) (c : Code) (D : Dom)
     Person.ConvSummary.SideSum BCI.R S c D
       (fun w0 m i => FA w0 m (BCI.R.out.W (env0 w0) + BitVec.ofNat 64 i)) := by
   intro w0 N u0 sf hN0 h0 hrun
-  obtain ⟨n, hn⟩ := hrun.toN
-  obtain ⟨uE, hE, hst', ⟨m, _, hm⟩, hfr, hout⟩ :=
-    spec_level2 (hI := Lowered.sym) hdc hdv hck hcc hv w0 hN0 h0 (FA w0 u0.mem)
-      (fun k u u' hk hs hag => hval w0 N u0 k u u' h0 hk hs hag) hn
-  have hst := hst'
-  have hr := Core.Run.ofN hm
-  refine ⟨uE, hst, hr, hE, fun x hx hw => hfr x (by rw [← out_eq, ← len_eq]; exact hx) hw, ?_⟩
+  have summary := Reorder.sum_of_side Lowered.sym hdc hdv hck hcc hv FA hval
+  obtain ⟨uE, hE, hs, hr, hfr, hout⟩ := summary w0 N u0 sf hN0 h0 hrun
+  refine ⟨uE, hs, hr, hE, fun x hx hw => hfr x (by rw [← out_eq, ← len_eq]; exact hx) hw, ?_⟩
   intro i hi
   apply hout
   rw [← out_eq, ← len_eq, off_eq _ _ hi]; exact hi
