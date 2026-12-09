@@ -48,4 +48,30 @@ theorem decTabSub_sound {tab : List (Path × Tm × Bool)} {dec : Path → Tm →
     exact ht e hm ρ (fun q hq => hP q (hsub q hq))
   · exact hd ρ P c b h hP
 
+/-- The table's entries whose literals the path has, added to the path as facts before `d` is
+    asked: a hand-proved nonlinear fact (a cell inside its buffer) then serves the linear
+    procedure on every query of a path that carries the entry's premises. -/
+def tabExtra (tab : List (Path × Tm × Bool)) (P : Path) : Path :=
+  (tab.filter (fun e => e.1.all (fun q => P.contains q))).map (fun e => (e.2.1, e.2.2))
+
+def decAug (tab : List (Path × Tm × Bool)) (d : Path → Tm → Option Bool) :
+    Path → Tm → Option Bool :=
+  fun P t => d (P ++ tabExtra tab P) t
+
+theorem tabExtra_holds {tab : List (Path × Tm × Bool)} (ht : TabOk tab) {ρ : Env} {P : Path}
+    (hP : P.Holds ρ) : (P ++ tabExtra tab P).Holds ρ := by
+  intro q hq
+  rcases List.mem_append.1 hq with hq | hq
+  · exact hP q hq
+  · unfold tabExtra at hq
+    obtain ⟨e, he, rfl⟩ := List.mem_map.1 hq
+    obtain ⟨hm, hs⟩ := List.mem_filter.1 he
+    simp only [List.all_eq_true, List.contains_iff_mem] at hs
+    exact ht e hm ρ (fun q hq => hP q (hs q hq))
+
+theorem decAug_sound {tab : List (Path × Tm × Bool)} {d : Path → Tm → Option Bool}
+    (ht : TabOk tab) (hd : DecSound d) : DecSound (decAug tab d) := by
+  intro ρ P c b h hP
+  exact hd ρ _ c b h (tabExtra_holds ht hP)
+
 end NoCompiler.Rel

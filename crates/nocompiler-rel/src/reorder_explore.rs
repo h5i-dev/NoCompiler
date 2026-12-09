@@ -729,6 +729,71 @@ fn load(op: &str, m: &T, a: &T) -> T {
 }
 
 /// A cell's address (over the head's registers and memory `M0`) at the head state.
+/// `t` with the 32-bit `addw`/`mulw` read as exact (exploration only: the Lean check proves
+/// them exact from the path's bounds, `decWx`).
+fn w_exact(t: &T) -> T {
+    match t {
+        T::Rwop(o, a, c) if o == "addw" => T::Rop("add".into(), b(w_exact(a)), b(w_exact(c))),
+        T::Rwop(o, a, c) if o == "mulw" => T::Rop("mul".into(), b(w_exact(a)), b(w_exact(c))),
+        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(w_exact(a)), b(w_exact(c))),
+        T::Rop(o, a, c) => T::Rop(o.clone(), b(w_exact(a)), b(w_exact(c))),
+        t => t.clone(),
+    }
+}
+
+/// `t` with `(x + k1) + k2` folded to `x + (k1 + k2)` everywhere (addresses as the facts state
+/// them).
+fn fold_k(t: &T) -> T {
+    match t {
+        T::Rop(o, a, c) if o == "add" => {
+            let a = fold_k(a);
+            let c = fold_k(c);
+            if let (T::Rop(o2, x, y), T::Lit(k2)) = (&a, &c) {
+                if o2 == "add" {
+                    if let T::Lit(k1) = &**y {
+                        return T::Rop("add".into(), x.clone(), b(lit(k1.wrapping_add(*k2))));
+                    }
+                }
+            }
+            T::Rop("add".into(), b(a), b(c))
+        }
+        T::Rop(o, a, c) => T::Rop(o.clone(), b(fold_k(a)), b(fold_k(c))),
+        T::Rwop(o, a, c) => T::Rwop(o.clone(), b(fold_k(a)), b(fold_k(c))),
+        T::Br(o, a, c) => T::Br(o.clone(), b(fold_k(a)), b(fold_k(c))),
+        T::Uop(o, a) => T::Uop(o.clone(), b(fold_k(a))),
+        T::Sh(o, a, n) => T::Sh(o.clone(), b(fold_k(a)), *n),
+        T::Shw(o, a, n) => T::Shw(o.clone(), b(fold_k(a)), *n),
+        T::Ld(o, m, a) => T::Ld(o.clone(), b(fold_k(m)), b(fold_k(a))),
+        T::B2w(a) => T::B2w(b(fold_k(a))),
+        T::Bnot(a) => T::Bnot(b(fold_k(a))),
+        T::Ite(c, x, y) => T::Ite(b(fold_k(c)), b(fold_k(x)), b(fold_k(y))),
+        T::St(w, m, a, v) => T::St(*w, b(fold_k(m)), b(fold_k(a)), b(fold_k(v))),
+        t => t.clone(),
+    }
+}
+
+/// The byte at cell `a` of `mem` under the path facts `pf`: a byte store whose address equals
+/// `a` (after the facts and exact 32-bit operations) gives its value; stack stores are passed.
+fn cell_val(mem: &T, a: &T, pf: &[T]) -> T {
+    let mut cur = mem;
+    while let T::St(sw, m2, sa, sv) = cur {
+        if *sw == 1 {
+            let x = w_exact(&rw_facts(&fold_k(sa), pf));
+            let y = w_exact(&rw_facts(&fold_k(a), pf));
+            if x == y || poly(&x) == poly(&y) {
+                return T::Rop("and".into(), b(rw_facts(&fold_k(sv), pf)), b(lit(0xff)));
+            }
+        }
+        let (sb, _) = split(sa);
+        if sb == T::Var(2) && !mentions_sp(&split(a).0) {
+            cur = m2;
+            continue;
+        }
+        break;
+    }
+    load("lbu", mem, a)
+}
+
 fn cell_at(t: &T, h: &St8) -> T {
     match t {
         T::Var(r) if *r < 32 => h.regs[*r as usize].clone(),
@@ -1050,26 +1115,28 @@ fn merge(ps: &[(T, Vec<T>)]) -> T {
     if ps.iter().all(|p| p.0 == ps[0].0) {
         return ps[0].0.clone();
     }
-    // the first fork literal of any path whose two outcomes both occur
-    for (_, fs) in ps {
-        for f in fs {
-            let c = match f {
-                T::Bnot(c) => (**c).clone(),
-                c => c.clone(),
-            };
-            let neg = T::Bnot(b(c.clone()));
-            let pos: Vec<_> = ps.iter().filter(|p| !p.1.contains(&neg)).cloned().collect();
-            let ngs: Vec<_> = ps.iter().filter(|p| !p.1.contains(&c)).cloned().collect();
-            if pos.len() < ps.len() && ngs.len() < ps.len() {
-                // only a fork the values depend on (the same set of values on its two sides
-                // means another fork tells them apart)
-                let set = |q: &[(T, Vec<T>)]| {
-                    let mut v: Vec<String> = q.iter().map(|x| format!("{:?}", x.0)).collect();
-                    v.sort();
-                    v.dedup();
-                    v
+    // a fork literal of some path whose two outcomes both occur: first one the values depend on
+    // (different sets of values on its two sides), else any
+    let set = |q: &[(T, Vec<T>)]| {
+        let mut v: Vec<String> = q.iter().map(|x| format!("{:?}", x.0)).collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    for strict in [true, false] {
+        for (_, fs) in ps {
+            for f in fs {
+                let c = match f {
+                    T::Bnot(c) => (**c).clone(),
+                    c => c.clone(),
                 };
-                if set(&pos) != set(&ngs) {
+                let neg = T::Bnot(b(c.clone()));
+                let pos: Vec<_> = ps.iter().filter(|p| !p.1.contains(&neg)).cloned().collect();
+                let ngs: Vec<_> = ps.iter().filter(|p| !p.1.contains(&c)).cloned().collect();
+                if pos.len() < ps.len()
+                    && ngs.len() < ps.len()
+                    && (!strict || set(&pos) != set(&ngs))
+                {
                     return T::Ite(b(c), b(merge(&pos)), b(merge(&ngs)));
                 }
             }
@@ -1197,6 +1264,7 @@ pub(crate) fn explore(
     let start = St8 { regs, mem };
     let start0 = start.clone();
     let nstart = facts.len();
+    let facts0 = facts.clone();
     cx.run(start, ro.head[side], facts, Vec::new(), Vec::new(), true);
     let mut s = format!(
         "reorder block {ix}, side {}: {} path(s) from {:#x}\n",
@@ -1350,7 +1418,7 @@ pub(crate) fn explore(
         }
         for (ci, c) in ro.cells[side].iter().enumerate() {
             let a = cell_at(c, &head0);
-            let v = load("lbu", &st.mem, &a);
+            let v = cell_val(&st.mem, &a, pf);
             s += &format!("    cell {ci} := {}\n", text(&v, &cx.names, 0));
         }
         if bad.is_empty() {
@@ -1371,7 +1439,7 @@ pub(crate) fn explore(
         .map(|(st, pf)| {
             let vals = ro.cells[side]
                 .iter()
-                .map(|c| load("lbu", &st.mem, &cell_at(c, &head0)))
+                .map(|c| cell_val(&st.mem, &cell_at(c, &head0), pf))
                 .collect();
             (vals, pf[nstart.min(pf.len())..].to_vec())
         })
@@ -1381,7 +1449,7 @@ pub(crate) fn explore(
             .iter()
             .map(|(v, f)| (v[ci].clone(), f.clone()))
             .collect();
-        let m = merge(&ps);
+        let m = rw_facts(&fold_k(&merge(&ps)), &facts0);
         s += &format!("cell {ci} merged: {}\n", text(&m, &cx.names, 0));
         s += &format!("cell {ci} lean: {}\n", crate::relcert::lean(&m));
     }
