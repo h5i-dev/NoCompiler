@@ -59,8 +59,9 @@ theorem tL_pure : (List.range 6).all (fun k => (tL.regs (10 + k)).pure' &&
     (tL.regs (10 + k)).vars.all (fun i => i == 10 || i == 11 || i == 12)) = true := by
   native_decide
 
-theorem rqL_sem : CallC.Sem (Lowered.machU uL) Lowered.isa.ra Person.RqFastL4.codeL DL callL := by
-  refine CallC.sem_of_summ (Lowered.symU uL) rfl (fun _ => rfl) (fun _ _ _ => trivial)
+theorem rqL_sem (u : Nat → Word → Word → Word → Word) (hu : ∀ k, k < 6 → u k = uL k) :
+    CallC.Sem (Lowered.machU u) Lowered.isa.ra Person.RqFastL4.codeL DL callL := by
+  refine CallC.sem_of_summ (Lowered.symU u) rfl (fun _ => rfl) (fun _ _ _ => trivial)
     (fuel := 200) runL_eq (fun _ _ _ => True) (fun _ _ _ _ _ => trivial)
     (fun w h => by simp only [callL, decide_eq_true_eq] at h; exact h) tL_pc tL_mem tL_keep ?_
   intro r k hr hk ρ _ _
@@ -73,6 +74,8 @@ theorem rqL_sem : CallC.Sem (Lowered.machU uL) Lowered.isa.ra Person.RqFastL4.co
   subst hrk
   have hp := List.all_eq_true.1 tL_pure k (List.mem_range.2 hk6)
   simp only [Bool.and_eq_true, List.all_eq_true] at hp
+  show (tL.regs (10 + k)).W ρ = u k (ρ.w 10) (ρ.w 11) (ρ.w 12)
+  rw [hu k hk6]
   show (tL.regs (10 + k)).W ρ = (tL.regs (10 + k)).W (envA (ρ.w 10) (ρ.w 11) (ρ.w 12))
   unfold Tm.W
   rw [Tm.eval_congr_pure _ hp.1 (fun i hi => ?_)]
