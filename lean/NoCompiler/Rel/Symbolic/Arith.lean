@@ -535,11 +535,12 @@ def hypLists (P : Path) (l : Tm × Bool) : List Path :=
   if needX [l] && R.length < P.length then [R, P] else [R]
 
 /-- Arithmetic decision: the syntactic lookup first, then refutation. -/
-def decArith1 (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option Bool :=
+def decArith1Using (linSearch : Bool) (ref : List (Tm × Bool) → Bool)
+    (P : Path) (c : Tm) : Option Bool :=
   match Path.lookup P c with
   | some b => some b
   | none =>
-  match decLin P c with
+  match (if linSearch then decLin P c else none) with
   | some b => some b
   | none =>
     let l := litOf c
@@ -550,6 +551,8 @@ def decArith1 (ref : List (Tm × Bool) → Bool) (P : Path) (c : Tm) : Option Bo
     if Rs.any (fun R => ref ((l.1, !l.2) :: R)) then some true
     else if Rs.any (fun R => ref ((l.1, l.2) :: R)) then some false
     else none
+
+abbrev decArith1 := decArith1Using true
 
 /-! ## Case split on a shift amount
 
@@ -1844,16 +1847,19 @@ theorem decLin_sound : DecSound decLin := by
       · cases h
   · cases h
 
-theorem decArith1_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
-    DecSound (decArith1 ref) := by
+theorem decArith1Using_sound (linSearch : Bool) {ref : List (Tm × Bool) → Bool}
+    (href : RefSound ref) : DecSound (decArith1Using linSearch ref) := by
   intro ρ P c b h hP
-  unfold decArith1 at h
+  unfold decArith1Using at h
   cases hlk : Path.lookup P c with
   | some bb => rw [hlk] at h; exact lookup_sound ρ P c b (hlk.trans h) hP
   | none =>
   rw [hlk] at h; simp only at h
-  cases hdl : decLin P c with
-  | some bb => rw [hdl] at h; exact decLin_sound ρ P c b (hdl.trans h) hP
+  cases hdl : (if linSearch then decLin P c else none) with
+  | some bb =>
+    rw [hdl] at h
+    cases linSearch <;> simp at hdl
+    exact decLin_sound ρ P c b (hdl.trans h) hP
   | none =>
     rw [hdl] at h; simp only at h
     split at h
@@ -1880,6 +1886,10 @@ theorem decArith1_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref)
           · simp only; revert hl hc; cases c.B ρ <;> cases (litOf c).1.B ρ <;> cases (litOf c).2 <;> simp
           · exact hR R' hR' q hq
         · cases h
+
+theorem decArith1_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) :
+    DecSound (decArith1 ref) :=
+  decArith1Using_sound true href
 
 theorem substVar_eval (ρ : Env) (v : Nat) (k : Word) (hv : ρ.w v = k) :
     ∀ t, (substVar v k t).eval ρ = t.eval ρ := by
