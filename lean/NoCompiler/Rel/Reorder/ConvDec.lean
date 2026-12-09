@@ -74,4 +74,18 @@ def decV := decTwo dec
 
 theorem decV_sound : DecSound decV := decTwo_sound dec_sound
 
+/-- `decV` with the refutations by `ref` (e.g. `refutesT` with certificates found beforehand)
+    instead of the search. -/
+def decVR (ref : List (Tm × Bool) → Bool) : Path → Tm → Option Bool := fun P c =>
+  match decArith1 ref P c with
+  | some b => some b
+  | none => decQuick (decArithWith ref) P c
+
+theorem decVR_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) : DecSound (decVR ref) := by
+  intro ρ P c b h hP
+  unfold decVR at h
+  split at h
+  · rename_i h1; cases h; exact decArith1_sound href ρ P c _ h1 hP
+  · exact decQuick_sound (decArithWith_sound href) ρ P c b h hP
+
 end NoCompiler.Rel.Reorder.ConvDec

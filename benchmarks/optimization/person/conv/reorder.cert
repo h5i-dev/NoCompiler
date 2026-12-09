@@ -144,6 +144,7 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L 8 <=u D
   fact L D <=u 256
   fact L D & 7 == 0
+  fact L OD & 1 == 0
   fact L O + H * W * OD <=u sp
   fact L sp <u 0x1000000000000000
   fact L IN + H * W * D <=u O

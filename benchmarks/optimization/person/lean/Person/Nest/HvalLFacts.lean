@@ -5,6 +5,9 @@ import NoCompiler.Rel.Reorder.JumpVal
 namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvReorder
 
+/-- `D / 8`: the number of eight-byte groups of a pixel. -/
+def D8L (w0 : Nat → Word) : Nat := (w0 31).toNat / 8
+
 theorem hstL : stackSt 2384 SL.start.mem = some 1 := by native_decide
 theorem hzL : SL.wz = 0 ∧ SL.wzh ≤ 2384 := by native_decide
 theorem hclL : SL.cells.length = 1 := by native_decide

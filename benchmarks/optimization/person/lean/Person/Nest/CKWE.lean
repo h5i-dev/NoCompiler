@@ -1,0 +1,14 @@
+import Person.Nest.TabL
+import Person.Nest.DecS
+import NoCompiler.Rel.Symbolic.WExact
+/-! L's loop check (`hckL_w`) by part: the exploration once, then each obligation. -/
+namespace Person.ConvNest
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.LevelDec
+abbrev dL := Person.NestDec.decS (decAug tabL (decWx decFast)) (decAug tabL (decWx decV))
+def runsL := SL.runs Lowered.isa dL Person.ConvCodes.cLc Person.ConvHotGen.Elf.Drc
+def endsL : List (Rel.Side × Path × List JRec) := runsL.getD []
+def headsL := endsL.filter (fun o => o.1.pc == some SL.h)
+def exitsL := endsL.filter (fun o => o.1.pc == some SL.exit)
+def thL (o : Rel.Side × Path × List JRec) := pin SL.C [] o.1 o.1
+def muL (o : Rel.Side × Path × List JRec) := SL.C.memories o.1 o.1
+end Person.ConvNest

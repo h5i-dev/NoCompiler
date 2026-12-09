@@ -1285,6 +1285,28 @@ pub(crate) fn explore(
         for x in &p.branches {
             s += &format!("    {x}\n");
         }
+        // the path's forks as `pc:dir` (T/F: one way only, t/f: both ways, this one taken),
+        // for Lean's replay (tools/GenObl*.lean)
+        let tr: Vec<String> = p
+            .branches
+            .iter()
+            .filter_map(|x| {
+                let pc = x.split_whitespace().next()?;
+                let d = if x.ends_with("true (SMT)") {
+                    "T"
+                } else if x.ends_with("false (SMT)") {
+                    "F"
+                } else if x.ends_with("→ taken") {
+                    "t"
+                } else if x.ends_with("→ not taken") {
+                    "f"
+                } else {
+                    return None;
+                };
+                Some(format!("{pc}:{d}"))
+            })
+            .collect();
+        s += &format!("trace {k} {:#x} {}\n", p.pc, tr.join(" "));
         let Some((st, pf)) = &p.state else { continue };
         if p.pc == ro.exit[side] || exit_cut.as_ref().is_some_and(|e| e.pc == p.pc) {
             // at the exit: the last iteration (rank + 1 = count) and the exit cut
