@@ -124,4 +124,95 @@ theorem countdownFacts_sound (k n : Tm) : TabNOk (countdownFacts k n) := by
     change _ = 0 at zero
     omega
 
+/-- Nonwrapping input reads for a map that packs two adjacent byte rows. -/
+theorem pack_read_bounds (src dst count k : Word) (capacity offset : Nat)
+    (small : count.toNat ≤ capacity)
+    (index : k.toNat < count.toNat)
+    (space : dst.toNat + offset + 8 * capacity < 2 ^ 64)
+    (offsetPos : 0 < offset)
+    (srcNoWrap : src.toNat ≤ (src + 2 * count).toNat)
+    (before : (src + 2 * count).toNat ≤ dst.toNat) :
+    (src + k).toNat < (dst + BitVec.ofNat 64 offset).toNat ∧
+    (src + count + k).toNat < (dst + BitVec.ofNat 64 offset).toNat ∧
+    (dst + BitVec.ofNat 64 offset).toNat <
+      (dst + BitVec.ofNat 64 offset + 8 * count).toNat := by
+  have count2 : (2 * count : Word).toNat = 2 * count.toNat := by
+    rw [BitVec.toNat_mul]
+    change (2 * count.toNat) % 2 ^ 64 = _
+    exact Nat.mod_eq_of_lt (by omega)
+  have count8 : (8 * count : Word).toNat = 8 * count.toNat := by
+    rw [BitVec.toNat_mul]
+    change (8 * count.toNat) % 2 ^ 64 = _
+    exact Nat.mod_eq_of_lt (by omega)
+  have whole : src.toNat + 2 * count.toNat < 2 ^ 64 := by
+    rw [BitVec.toNat_add, count2] at srcNoWrap
+    have hs := src.isLt
+    apply Classical.byContradiction
+    intro outside
+    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at srcNoWrap
+    omega
+  rw [BitVec.toNat_add, count2, Nat.mod_eq_of_lt whole] at before
+  have start : (dst + BitVec.ofNat 64 offset).toNat = dst.toNat + offset := by
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : offset < 2 ^ 64),
+      Nat.mod_eq_of_lt (by omega)]
+  have first : (src + k).toNat = src.toNat + k.toNat := by
+    rw [BitVec.toNat_add, Nat.mod_eq_of_lt (by omega)]
+  have row : (src + count).toNat = src.toNat + count.toNat := by
+    rw [BitVec.toNat_add, Nat.mod_eq_of_lt (by omega)]
+  have second : (src + count + k).toNat = src.toNat + count.toNat + k.toNat := by
+    rw [BitVec.toNat_add, row, Nat.mod_eq_of_lt (by omega)]
+  have endNat : (dst + BitVec.ofNat 64 offset + 8 * count).toNat = dst.toNat + offset + 8 * count.toNat := by
+    rw [BitVec.toNat_add, start, count8, Nat.mod_eq_of_lt (by omega)]
+  rw [first, second, start, endNat]
+  omega
+
+def packBoundsFacts (src dst k count : Tm) (offset capacity ceiling : Nat) : TabN :=
+  let lit := fun n => Tm.lit (BitVec.ofNat 64 n)
+  let twice := NLemma.addT src (NLemma.mulT (lit 2) count)
+  let base := NLemma.addT dst (lit offset)
+  let finish := NLemma.addT base (NLemma.mulT (lit 8) count)
+  let bound := (NLemma.leT count (lit capacity), true)
+  let path := [(NLemma.ltT k count, true), bound, (NLemma.ltT dst (lit ceiling), true),
+    (NLemma.leT twice dst, true), (NLemma.leT src twice, true)]
+  [(path, NLemma.ltT (NLemma.addT src k) base, true),
+   (path, NLemma.ltT (NLemma.addT (NLemma.addT src count) k) base, true),
+   (path, NLemma.ltT base finish, true),
+   ([bound], NLemma.ltT count (lit ((2 ^ 64 - 1) / 8)), true),
+   ([], NLemma.ltT k (lit 0), false)]
+
+theorem packBoundsFacts_sound (src dst k count : Tm) {offset capacity ceiling : Nat}
+    (positive : 0 < offset) (size : capacity < (2 ^ 64 - 1) / 8)
+    (space : ceiling + offset + 8 * capacity < 2 ^ 64) :
+    TabNOk (packBoundsFacts src dst k count offset capacity ceiling) := by
+  intro e member ρ holds
+  have ns : capacity < 2 ^ 64 := by omega
+  have nd : ceiling < 2 ^ 64 := by omega
+  have facts (conditions : ∀ p ∈
+      [(NLemma.ltT k count, true),
+       (NLemma.leT count (.lit (BitVec.ofNat 64 capacity)), true),
+       (NLemma.ltT dst (.lit (BitVec.ofNat 64 ceiling)), true),
+       (NLemma.leT (NLemma.addT src (NLemma.mulT (.lit 2) count)) dst, true),
+       (NLemma.leT src (NLemma.addT src (NLemma.mulT (.lit 2) count)), true)], p.1.B ρ = p.2) := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      NLemma.leT_B, NLemma.ltT_B, Tm.W_lit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ns,
+      Nat.mod_eq_of_lt nd, decide_eq_true_eq] at conditions
+    obtain ⟨index, small, d, before, forward⟩ := conditions
+    exact pack_read_bounds (src.W ρ) (dst.W ρ) (count.W ρ) (k.W ρ) capacity offset
+      small index (by omega) positive forward before
+  simp only [packBoundsFacts, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl
+  · rw [NLemma.ltT_B, decide_eq_true_eq]
+    exact (facts holds).1
+  · rw [NLemma.ltT_B, decide_eq_true_eq]
+    exact (facts holds).2.1
+  · rw [NLemma.ltT_B, decide_eq_true_eq]
+    exact (facts holds).2.2
+  · have h := holds _ List.mem_cons_self
+    simp only [NLemma.leT_B, Tm.W_lit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ns,
+      decide_eq_true_eq] at h
+    simp only [NLemma.ltT_B, Tm.W_lit, BitVec.toNat_ofNat, decide_eq_true_eq]
+    omega
+  · simp only [NLemma.ltT_B, Tm.W_lit, BitVec.toNat_ofNat, Nat.zero_mod]
+    exact decide_eq_false (Nat.not_lt_zero _)
+
 end NoCompiler.Rel
