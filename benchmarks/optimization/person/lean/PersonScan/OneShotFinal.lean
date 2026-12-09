@@ -4,14 +4,15 @@ import PersonScan.OneShotNo
 import PersonScan.OneShotS1
 import Person.ConvGuardSpec
 import NoCompiler.Rel.Reorder.Agree
+import NoCompiler.Rel.Reorder.MapJump
 
 /-!
 # conv + requant from the files, with the patch's scans discharged
 
 `conv_rq_elf` with its tool-checked scan hypotheses closed by kernel checks of the original image
 (`hdead`, `hstack`, `hno`, `hK0`, `hS0`, `hK1`), the stack-window fact `hS1` by hand, and conv's
-entry predicate strengthened by `SpHigh` (`PtS`), which closes `hspPt`: the stack's being above
-the new segment at conv's entry is part of conv's entry contract (`hentryc`). The empty stack-read
+entry predicate `PtS` that includes the stack location and valid channel shifts. The stack
+condition closes `hspPt`. The empty stack-read
 exception list gives `hrd`, and the absence of `ecall` at the maps' keys gives `hsd` and `hss`.
 -/
 namespace PersonScan.OneShotFinal
@@ -39,6 +40,33 @@ theorem ShiftData.of_frame {m m' : Word → Byte} {base : Word} {channels : Nat}
   intro i hi
   have same := Reorder.readLE_congr 4 _ (agree i hi)
   simpa only [Person.ConvGuard.r32, ← same] using data i hi
+
+/-- A packing jump preserves all shifts if its buffer starts after the shift array. -/
+theorem ShiftData.of_map {J : Reorder.MapSpec} {d : Nat} {head : Rel.Side} {ρ : Rel.Env}
+    {base : Word} {channels : Nat}
+    (data : ShiftData ((J.bEnv head ρ).m J.C.mem) base channels)
+    (map : J.Fact d head ρ)
+    (apart : base.toNat + 4 * channels ≤ (J.base.W (J.bEnv head ρ)).toNat) :
+    ShiftData (ρ.m (Reorder.fb d)) base channels := by
+  apply data.of_frame
+  intro i hi j hj
+  let a := base + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
+  let b := J.base.W (J.bEnv head ρ)
+  change base.toNat + 4 * channels ≤ b.toNat at apart
+  have bLt : b.toNat < 2 ^ 64 := b.isLt
+  have aNat : a.toNat = base.toNat + 4 * i + j := by
+    simp only [a, BitVec.toNat_add, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (by omega : 4 * i < 2 ^ 64),
+      Nat.mod_eq_of_lt (by omega : base.toNat + 4 * i < 2 ^ 64),
+      Nat.mod_eq_of_lt (by omega : j < 2 ^ 64),
+      Nat.mod_eq_of_lt (by omega : base.toNat + 4 * i + j < 2 ^ 64)]
+  have outside : 8 * (J.NN (J.bEnv head ρ)).toNat ≤ (a - b).toNat := by
+    have before : a.toNat < b.toNat := by rw [aNat]; omega
+    have finish := map.2
+    change b.toNat + 8 * (J.NN (J.bEnv head ρ)).toNat < 2 ^ 64 at finish
+    rw [BitVec.toNat_sub, aNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  exact (map.1.1 a outside).symm
 
 /-- The conv entry predicate includes the stack location and valid requant shifts. -/
 def PtS (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
