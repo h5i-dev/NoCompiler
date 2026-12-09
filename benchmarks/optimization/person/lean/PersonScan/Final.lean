@@ -60,6 +60,15 @@ theorem person_l4_fast_full_kernel :
   Person.L4FastFull.person_l4_fast_full deadK jumpsX callSites
     hscan hreg hcalls hnoEcall hexits PersonScan.Checks.ret_ok hdeadEc dead_ok in_ok
 
+/-- `person_l4_fast_target` (no H-safe, H-term; H-miss stated as itself) for person's dead map,
+    jumps and call sites, its tool-checked scans checked by the kernel. -/
+theorem person_l4_fast_target_kernel :
+    type_of% (Person.L4FastFull.person_l4_fast_target deadK jumpsX callSites
+      hscan hreg hcalls hnoEcall hexits PersonScan.Checks.ret_ok hdeadEc dead_ok in_ok) :=
+  Person.L4FastFull.person_l4_fast_target deadK jumpsX callSites
+    hscan hreg hcalls hnoEcall hexits PersonScan.Checks.ret_ok hdeadEc dead_ok in_ok
+
 end PersonScan.Final
 
 #print axioms PersonScan.Final.person_l4_fast_full_kernel
+#print axioms PersonScan.Final.person_l4_fast_target_kernel
