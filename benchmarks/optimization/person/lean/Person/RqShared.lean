@@ -27,22 +27,20 @@ def preT (a b x : Tm) : Tm :=
 
 theorem preT_sound (ρ : Env) (a b x : Tm) (h : (preT a b x).B ρ = true) :
     PreW (a.W ρ) (b.W ρ) (x.W ρ) := by
-  simp only [preT, andT, int32T, Tm.B, Tm.W, Tm.eval, V.B, V.W, evalBr] at h
+  have both (p q : Tm) : (andT p q).B ρ = true ↔ p.B ρ = true ∧ q.B ρ = true := by
+    change (if p.B ρ then q.eval ρ else V.b false).B = true ↔ _
+    cases p.B ρ <;> simp
+  simp only [preT, int32T, both] at h
+  simp only [Tm.B, Tm.eval, V.B, evalBr, BitVec.slt_eq_decide,
+    decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
+  obtain ⟨⟨ha₁, ha₂⟩, ⟨hb₁, hb₂⟩, hx₁, hx₂⟩ := h
+  have imin : (BitVec.ofInt 64 (-2147483648)).toInt = -2147483648 := by decide
+  have imax : (2147483648 : Word).toInt = 2147483648 := by decide
+  have xmin : (BitVec.ofInt 64 (-31)).toInt = -31 := by decide
+  have xmax : (31 : Word).toInt = 31 := by decide
+  simp only [V.W, Tm.eval_W, Int.not_lt, imin, imax, xmin, xmax] at ha₁ ha₂ hb₁ hb₂ hx₁ hx₂
   unfold PreW
-  split at h <;> rename_i h1 <;> simp only [V.B] at h h1
-  · split at h <;> rename_i h2 <;> simp only [V.B] at h h2
-    · split at h <;> rename_i h3 <;> simp only [V.B] at h h3
-      · split at h1 <;> rename_i h4 <;> simp only [V.B] at h1 h4
-        · split at h2 <;> rename_i h5 <;> simp only [V.B] at h2 h5
-          · simp only [Tm.W]
-            simp only [Bool.not_eq_true', BitVec.slt, decide_eq_false_iff_not, decide_eq_true_eq,
-              Bool.not_eq_eq_eq_not, Bool.not_true] at h h1 h2 h3 h4 h5
-            refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp_all <;> omega
-          · cases h2
-        · cases h1
-      · cases h
-    · cases h
-  · cases h
+  exact ⟨ha₁, ha₂, hb₁, hb₂, hx₁, hx₂⟩
 
 /-- The fast requant's contract on the original's function for a0. -/
 def callR : CallC where
@@ -72,8 +70,8 @@ theorem rqR_sem : CallC.Sem (Lowered.machU u) Lowered.isa.ra Person.RqFastL4.cod
     rcases this with ⟨⟨rfl, rfl⟩, h110⟩ | h'
     · refine ⟨110, h110, fun a b x hp => ?_⟩
       show u 110 a b x = u 0 a b x
-      simp only [u, show ¬ (110 < 6) by decide, show 0 < 6 by decide, if_true, if_false]
-      exact rq_eq (fun _ => none) hp
+      simp only [u, show ¬ (110 < 6) by decide, show 0 < 6 by decide, ite_true, ite_false]
+      exact rq_eq (fun _ => ⟨fun _ _ => True, fun _ _ _ _ _ => trivial, fun _ _ => False⟩) hp
     · exact ⟨k', h', fun _ _ _ _ => rfl⟩
 
 end Person.RqContract
