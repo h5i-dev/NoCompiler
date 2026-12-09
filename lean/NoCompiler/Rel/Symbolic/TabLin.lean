@@ -64,4 +64,64 @@ theorem hintChecks_sound {entries : List (Hint × (Path × Tm × Bool))}
   have valid := List.all_eq_true.mp ok checked hm
   exact decOk_sound (decLem_sound lookup_sound) valid _ (by simp) ρ path
 
+private def countMore (k n : Tm) : Tm :=
+  .br .bne (.rop .sub (.rop .sub n k) (.lit 1)) (.lit 0)
+
+/-- The two branches of a loop whose machine counter holds the remaining count. -/
+def countdownFacts (k n : Tm) : TabN :=
+  let next := NLemma.addT k (.lit 1)
+  let bound := (NLemma.ltT k n, true)
+  [([bound, (countMore k n, true)], NLemma.ltT next n, true),
+   ([bound, (countMore k n, false)], NLemma.eqT next n, true)]
+
+theorem countdownFacts_sound (k n : Tm) : TabNOk (countdownFacts k n) := by
+  have numbers (ρ : Env) (lt : (k.W ρ).toNat < (n.W ρ).toNat) :
+      ((NLemma.addT k (.lit 1)).W ρ).toNat = (k.W ρ).toNat + 1 ∧
+      ((n.W ρ - k.W ρ - 1 : Word).toNat = (n.W ρ).toNat - (k.W ρ).toNat - 1) := by
+    have hn := (n.W ρ).isLt
+    constructor
+    · rw [NLemma.addT_W]
+      change ((k.W ρ).toNat + 1) % 2 ^ 64 = _
+      exact Nat.mod_eq_of_lt (by omega)
+    · have hk : k.W ρ ≤ n.W ρ := by rw [BitVec.le_def]; omega
+      have one : (1 : Word) ≤ n.W ρ - k.W ρ := by
+        rw [BitVec.le_def, BitVec.toNat_sub_of_le hk]
+        change 1 ≤ _
+        omega
+      rw [BitVec.toNat_sub_of_le one, BitVec.toNat_sub_of_le hk]
+      rfl
+  have guard (ρ : Env) : (countMore k n).B ρ =
+      ((n.W ρ - k.W ρ - 1 : Word) != 0) := rfl
+  intro e member ρ holds
+  simp only [countdownFacts, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl
+  · have lt := holds (NLemma.ltT k n, true) (List.mem_cons_self)
+    have more := holds (countMore k n, true) (List.mem_cons_of_mem _ List.mem_cons_self)
+    change (NLemma.ltT k n).B ρ = true at lt
+    change (countMore k n).B ρ = true at more
+    change (NLemma.ltT (NLemma.addT k (.lit 1)) n).B ρ = true
+    rw [NLemma.ltT_B, decide_eq_true_eq] at lt
+    obtain ⟨step, left⟩ := numbers ρ lt
+    rw [guard, bne_iff_ne] at more
+    have positive : ((n.W ρ - k.W ρ - 1 : Word).toNat) ≠ 0 :=
+      fun h => more (BitVec.eq_of_toNat_eq h)
+    rw [left] at positive
+    rw [NLemma.ltT_B, decide_eq_true_eq, step]
+    omega
+  · have lt := holds (NLemma.ltT k n, true) (List.mem_cons_self)
+    have last := holds (countMore k n, false) (List.mem_cons_of_mem _ List.mem_cons_self)
+    change (NLemma.ltT k n).B ρ = true at lt
+    change (countMore k n).B ρ = false at last
+    change (NLemma.eqT (NLemma.addT k (.lit 1)) n).B ρ = true
+    rw [NLemma.ltT_B, decide_eq_true_eq] at lt
+    obtain ⟨step, left⟩ := numbers ρ lt
+    rw [guard, bne_eq_false_iff_eq] at last
+    have zero := congrArg BitVec.toNat last
+    rw [left] at zero
+    rw [NLemma.eqT_B, beq_iff_eq]
+    apply BitVec.eq_of_toNat_eq
+    rw [step]
+    change _ = 0 at zero
+    omega
+
 end NoCompiler.Rel
