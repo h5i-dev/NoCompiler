@@ -40,6 +40,35 @@ pub(crate) struct StackMapX {
     pub xj: Vec<u64>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum StackWalkError {
+    Limit,
+    Protected(u64),
+    Unmodeled(u64),
+    UnknownJump(u64),
+    NoReturnSite { pc: u64, entry: u64 },
+}
+
+impl std::fmt::Display for StackWalkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Limit => write!(
+                f,
+                "the stack-window walk did not converge within its limits"
+            ),
+            Self::Protected(pc) => {
+                write!(f, "a nonempty stack window reaches protected pc {pc:#x}")
+            }
+            Self::Unmodeled(pc) => write!(f, "unsupported instruction or stack change at {pc:#x}"),
+            Self::UnknownJump(pc) => write!(f, "no stack-window successors are known at {pc:#x}"),
+            Self::NoReturnSite { pc, entry } => write!(
+                f,
+                "nonempty stack window at return {pc:#x} in function {entry:#x}, but no continuation was found (indirect callers are not inferred)"
+            ),
+        }
+    }
+}
+
 /// Where an instruction goes.
 #[derive(Debug, PartialEq)]
 enum Succ {
@@ -282,7 +311,7 @@ fn misses(w: &Window, o: i64, m: i64) -> bool {
 
 /// The stack map from the return sites `rets` with the zone of `n` bytes, the dead map `dead`
 /// (pc, the registers that may differ), and the function symbols `funcs` (for `ret`).
-/// `None` when the walk gives up (see the module) or enters the region `[lo, hi)`.
+/// Reports where a nonempty window cannot be propagated.
 pub(super) fn stack_map(
     text: &Text,
     funcs: &[(u64, u64)],
@@ -291,7 +320,7 @@ pub(super) fn stack_map(
     n: u64,
     lo: u64,
     hi: u64,
-) -> Option<StackMapX> {
+) -> Result<StackMapX, StackWalkError> {
     let w0: Window = vec![(-(n as i64), 0)];
     let seeds: Vec<(u64, Window)> = rets.iter().map(|&q| (q, w0.clone())).collect();
     stack_map_s(text, funcs, &seeds, dead, &[(lo, hi)])
@@ -329,7 +358,7 @@ pub(super) fn stack_map_s(
     seeds: &[(u64, Window)],
     dead: &[(u64, Vec<u8>)],
     regions: &[(u64, u64)],
-) -> Option<StackMapX> {
+) -> Result<StackMapX, StackWalkError> {
     const BOUND: i64 = 1 << 40;
     let (a, b) = (text.base, text.base + text.size);
     let dead: BTreeMap<u64, &Vec<u8>> = dead.iter().map(|(pc, k)| (*pc, k)).collect();
@@ -350,16 +379,19 @@ pub(super) fn stack_map_s(
     let mut fuel = 100_000;
     while let Some(pc) = work.pop() {
         fuel -= 1;
-        if fuel == 0 || regions.iter().any(|&(lo, hi)| lo <= pc && pc < hi) {
-            return None;
+        if fuel == 0 {
+            return Err(StackWalkError::Limit);
+        }
+        if regions.iter().any(|&(lo, hi)| lo <= pc && pc < hi) {
+            return Err(StackWalkError::Protected(pc));
         }
         let w = map[&pc].clone();
         if w.iter().any(|&(s, e)| s < -BOUND || e > BOUND) {
-            return None;
+            return Err(StackWalkError::Limit);
         }
         let (len, o) = match fetch(text, pc) {
             None => continue,
-            Some((4, x)) => match op32(x)? {
+            Some((4, x)) => match op32(x).ok_or(StackWalkError::Unmodeled(pc))? {
                 Some(o) => (4, o),
                 None => continue,
             },
@@ -372,7 +404,7 @@ pub(super) fn stack_map_s(
             join(&mut map, &mut work, pc + 4, &w);
             continue;
         }
-        let d = o.d?;
+        let d = o.d.ok_or(StackWalkError::Unmodeled(pc))?;
         match &o.reads {
             Some(l) if l.iter().all(|&(c, m)| misses(&w, c, m as i64)) => {}
             _ => {
@@ -385,21 +417,32 @@ pub(super) fn stack_map_s(
             _ => w,
         };
         let w2: Window = w1.iter().map(|&(s, e)| (s - d, e - d)).collect();
+        if w2.is_empty() {
+            continue;
+        }
         let succs: Vec<u64> = match o.succ {
             Succ::Next => vec![pc + len],
             Succ::Jump(t) => vec![pc.wrapping_add(t as u64)],
             Succ::Branch(t) => vec![pc + len, pc.wrapping_add(t as u64)],
             Succ::Ret => {
-                let &(f, _) = funcs.iter().find(|(s, n)| *s <= pc && pc < s + n)?;
+                let &(entry, _) = funcs
+                    .iter()
+                    .find(|(s, n)| *s <= pc && pc < s + n)
+                    .ok_or(StackWalkError::UnknownJump(pc))?;
+                let returns = super::deadx::returns_to(text, a, b, entry);
+                if returns.is_empty() {
+                    return Err(StackWalkError::NoReturnSite { pc, entry });
+                }
                 xj.insert(pc);
-                super::deadx::returns_to(text, a, b, f)
-                    .into_iter()
-                    .collect()
+                returns.into_iter().collect()
             }
             Succ::CallPair(off) => {
-                let w0 = text.get(pc.wrapping_sub(4), 4).filter(|w| w & 3 == 3)?;
+                let w0 = text
+                    .get(pc.wrapping_sub(4), 4)
+                    .filter(|w| w & 3 == 3)
+                    .ok_or(StackWalkError::UnknownJump(pc))?;
                 let Some(Instr::Auipc(Reg(1), u)) = decode(w0) else {
-                    return None;
+                    return Err(StackWalkError::UnknownJump(pc));
                 };
                 xj.insert(pc);
                 vec![
@@ -409,16 +452,13 @@ pub(super) fn stack_map_s(
                         & !1,
                 ]
             }
-            Succ::Ecall | Succ::Stop => return None,
+            Succ::Ecall | Succ::Stop => return Err(StackWalkError::UnknownJump(pc)),
         };
-        if w2.is_empty() {
-            continue;
-        }
         for q in succs {
             join(&mut map, &mut work, q, &w2);
         }
     }
-    Some(StackMapX {
+    Ok(StackMapX {
         map: map.into_iter().filter(|(_, w)| !w.is_empty()).collect(),
         xr: xr.into_iter().collect(),
         xj: xj.into_iter().collect(),
@@ -512,6 +552,26 @@ mod tests {
     ];
 
     #[test]
+    fn return_with_window_requires_a_continuation() {
+        // The call at 0x1000 is indirect, so it provides no inferred return edge for 0x1008.
+        let bytes = text(&[0x000600e7, 0x00000013, 0x00008067]);
+        let text = Text {
+            bytes: &bytes,
+            base: 0x1000,
+            off: 0,
+            size: bytes.len() as u64,
+        };
+        let result = stack_map(&text, &[(0x1008, 4)], &[0x1008], &[], 16, 0x2000, 0x2004);
+        assert_eq!(
+            result,
+            Err(StackWalkError::NoReturnSite {
+                pc: 0x1008,
+                entry: 0x1008
+            })
+        );
+    }
+
+    #[test]
     fn through_displaced() {
         let b = text(&PROG);
         let t = Text {
@@ -578,6 +638,6 @@ mod tests {
         assert_eq!(s.map[2], (0x1008, vec![(0, 16)]));
         assert_eq!(s.map[3], (0x100c, vec![(8, 16)]));
         // Entering the region gives up.
-        assert!(stack_map(&t, &[], &[0x1000], &[], 32, 0x1008, 0x100c).is_none());
+        assert!(stack_map(&t, &[], &[0x1000], &[], 32, 0x1008, 0x100c).is_err());
     }
 }

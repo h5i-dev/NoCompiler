@@ -576,18 +576,8 @@ impl L4Isa for Rv64Isa {
         lo: u64,
         hi: u64,
     ) -> Result<deadstack::StackMapX, String> {
-        deadstack::stack_map(
-            text,
-            &deadx::functions(elf_bytes),
-            rets,
-            dead,
-            zone,
-            lo,
-            hi,
-        )
-        .ok_or_else(|| {
-            "the stack map (--stack-zone) gave up: an instruction writes sp other than by `addi sp, sp, imm`, an unmodelled instruction, a dynamic jump other than a `ret` or an `auipc ra` call, or the region, is met with the window nonempty".into()
-        })
+        deadstack::stack_map(text, &deadx::functions(elf_bytes), rets, dead, zone, lo, hi)
+            .map_err(|error| format!("the stack map (--stack-zone): {error}"))
     }
 
     fn hot_scans(
@@ -635,7 +625,7 @@ impl L4Isa for Rv64Isa {
         // images, so the window goes through them (a zone deeper than the function's frame stays
         // live across its calls).
         let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1])
-            .ok_or("the hot patch's stack map gave up")?;
+            .map_err(|error| format!("the hot patch's stack map: {error}"))?;
         Ok(super::isa::HotScans {
             dead,
             stack,
