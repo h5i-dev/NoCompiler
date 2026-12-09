@@ -23,8 +23,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nocompiler_rv::isa::{IOp, Instr, Reg, decode};
 
-use super::Text;
-use super::rv64::{cjump, fetch, upper};
+use super::rv64::{cjump, fetch};
+use super::{Text, continuations::IndirectCalls};
 
 /// A window: sorted, disjoint, nonempty half-open `sp`-relative ranges `[s, e)`.
 pub(super) type Window = Vec<(i64, i64)>;
@@ -77,8 +77,8 @@ enum Succ {
     Branch(i64),
     /// `ret` (`jalr zero, 0(ra)` or `c.jr ra`).
     Ret,
-    /// The `jalr ra` of an `auipc ra; jalr ra` call (4-byte only).
-    CallPair(i64),
+    /// A word-width `jalr ra` with candidates supplied by the shared call resolver.
+    Call,
     Ecall,
     /// Any other dynamic jump.
     Stop,
@@ -147,7 +147,7 @@ fn op32(w: u32) -> Option<Option<Op>> {
             Instr::Jal(_, o) => Succ::Jump(o.signed()),
             Instr::Branch(_, _, _, o) => Succ::Branch(o.signed()),
             Instr::Jalr(Reg(0), Reg(1), o) if o.signed() == 0 => Succ::Ret,
-            Instr::Jalr(Reg(1), Reg(1), o) => Succ::CallPair(o.signed()),
+            Instr::Jalr(Reg(1), _, _) => Succ::Call,
             Instr::Jalr(..) | Instr::Unimp => Succ::Stop,
             Instr::Ecall => Succ::Ecall,
             _ => Succ::Next,
@@ -312,6 +312,7 @@ fn misses(w: &Window, o: i64, m: i64) -> bool {
 /// The stack map from the return sites `rets` with the zone of `n` bytes, the dead map `dead`
 /// (pc, the registers that may differ), and the function symbols `funcs` (for `ret`).
 /// Reports where a nonempty window cannot be propagated.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stack_map(
     text: &Text,
     funcs: &[(u64, u64)],
@@ -320,10 +321,11 @@ pub(super) fn stack_map(
     n: u64,
     lo: u64,
     hi: u64,
+    calls: &IndirectCalls,
 ) -> Result<StackMapX, StackWalkError> {
     let w0: Window = vec![(-(n as i64), 0)];
     let seeds: Vec<(u64, Window)> = rets.iter().map(|&q| (q, w0.clone())).collect();
-    stack_map_s(text, funcs, &seeds, dead, &[(lo, hi)])
+    stack_map_s(text, funcs, &seeds, dead, &[(lo, hi)], calls)
 }
 
 /// The window `w` (offsets from `sp` at `from`) carried through the straight-line instructions
@@ -358,9 +360,9 @@ pub(super) fn stack_map_s(
     seeds: &[(u64, Window)],
     dead: &[(u64, Vec<u8>)],
     regions: &[(u64, u64)],
+    calls: &IndirectCalls,
 ) -> Result<StackMapX, StackWalkError> {
     const BOUND: i64 = 1 << 40;
-    let (a, b) = (text.base, text.base + text.size);
     let dead: BTreeMap<u64, &Vec<u8>> = dead.iter().map(|(pc, k)| (*pc, k)).collect();
     let mut map: BTreeMap<u64, Window> = BTreeMap::new();
     let (mut xr, mut xj) = (BTreeSet::new(), BTreeSet::new());
@@ -429,26 +431,19 @@ pub(super) fn stack_map_s(
                     .iter()
                     .find(|(s, n)| *s <= pc && pc < s + n)
                     .ok_or(StackWalkError::UnknownJump(pc))?;
-                let returns = super::deadx::returns_to(text, a, b, entry)
+                let returns = calls
+                    .successors(text, funcs, pc)
                     .ok_or(StackWalkError::NoReturnSite { pc, entry })?;
                 xj.insert(pc);
                 returns.into_iter().collect()
             }
-            Succ::CallPair(off) => {
-                let w0 = text
-                    .get(pc.wrapping_sub(4), 4)
-                    .filter(|w| w & 3 == 3)
-                    .ok_or(StackWalkError::UnknownJump(pc))?;
-                let Some(Instr::Auipc(Reg(1), u)) = decode(w0) else {
-                    return Err(StackWalkError::UnknownJump(pc));
-                };
+            Succ::Call => {
                 xj.insert(pc);
-                vec![
-                    pc.wrapping_sub(4)
-                        .wrapping_add(upper(u.value) as u64)
-                        .wrapping_add(off as u64)
-                        & !1,
-                ]
+                calls
+                    .targets(text, pc)
+                    .ok_or(StackWalkError::UnknownJump(pc))?
+                    .into_iter()
+                    .collect()
             }
             Succ::Ecall | Succ::Stop => return Err(StackWalkError::UnknownJump(pc)),
         };
@@ -559,7 +554,16 @@ mod tests {
             off: 0,
             size: bytes.len() as u64,
         };
-        let result = stack_map(&text, &[(0x1008, 4)], &[0x1008], &[], 16, 0x2000, 0x2004);
+        let result = stack_map(
+            &text,
+            &[(0x1008, 4)],
+            &[0x1008],
+            &[],
+            16,
+            0x2000,
+            0x2004,
+            &IndirectCalls::default(),
+        );
         assert_eq!(
             result,
             Err(StackWalkError::NoReturnSite {
@@ -590,6 +594,7 @@ mod tests {
             &[(0x1008, vec![(0, 8)])],
             &[],
             &[(0x8000, 0x8010), (0x9000, 0x9004)],
+            &IndirectCalls::default(),
         )
         .unwrap();
         assert_eq!(s.map, vec![(0x1008, vec![(0, 8)])]);
@@ -604,7 +609,17 @@ mod tests {
             off: 0,
             size: b.len() as u64,
         };
-        let s = stack_map(&t, &[], &[0x1000], &[], 16, 0x8000, 0x8010).unwrap();
+        let s = stack_map(
+            &t,
+            &[],
+            &[0x1000],
+            &[],
+            16,
+            0x8000,
+            0x8010,
+            &IndirectCalls::default(),
+        )
+        .unwrap();
         assert_eq!(
             s.map,
             vec![
@@ -625,17 +640,49 @@ mod tests {
             off: 0,
             size: b.len() as u64,
         };
-        let s = stack_map(&t, &[], &[0x1000], &[], 32, 0x8000, 0x8010).unwrap();
+        let s = stack_map(
+            &t,
+            &[],
+            &[0x1000],
+            &[],
+            32,
+            0x8000,
+            0x8010,
+            &IndirectCalls::default(),
+        )
+        .unwrap();
         assert_eq!(s.map[3], (0x100c, vec![(-16, 0)]));
         assert_eq!(s.map[4], (0x1010, vec![(-32, -16)]));
         // The ecall passes the window on.
         assert_eq!(s.map.last(), Some(&(0x1018, vec![(-32, -16)])));
         assert_eq!(s.xr, vec![0x1010]);
         // A store of a dead register leaves its bytes in the window.
-        let s = stack_map(&t, &[], &[0x1000], &[(0x1004, vec![1])], 16, 0x8000, 0x8010).unwrap();
+        let s = stack_map(
+            &t,
+            &[],
+            &[0x1000],
+            &[(0x1004, vec![1])],
+            16,
+            0x8000,
+            0x8010,
+            &IndirectCalls::default(),
+        )
+        .unwrap();
         assert_eq!(s.map[2], (0x1008, vec![(0, 16)]));
         assert_eq!(s.map[3], (0x100c, vec![(8, 16)]));
         // Entering the region gives up.
-        assert!(stack_map(&t, &[], &[0x1000], &[], 32, 0x1008, 0x100c).is_err());
+        assert!(
+            stack_map(
+                &t,
+                &[],
+                &[0x1000],
+                &[],
+                32,
+                0x1008,
+                0x100c,
+                &IndirectCalls::default()
+            )
+            .is_err()
+        );
     }
 }

@@ -53,6 +53,7 @@ pub(crate) type DeadMap = Vec<(u64, Vec<u8>)>;
 
 /// A hot patch's scans (`L4Isa::hot_scans`).
 pub(crate) struct HotScans {
+    pub jumps: Vec<(u64, u64)>,
     /// The dead map and its jump-contract pcs (`deadOkX`).
     pub dead: (DeadMap, Vec<u64>),
     /// The stack map (`stackOk`).
@@ -134,6 +135,7 @@ pub(crate) trait L4Isa: Sync {
         zone: u64,
         lo: u64,
         hi: u64,
+        calls: &super::continuations::IndirectCalls,
     ) -> Result<deadstack::StackMapX, String>;
     /// The scans a hot patch's composed theorem takes (`Person.ConvHot`): the dead map and the stack
     /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
@@ -152,6 +154,7 @@ pub(crate) trait L4Isa: Sync {
         _lo: u64,
         _k: u64,
         _zone: u64,
+        _calls: &super::continuations::IndirectCalls,
     ) -> Result<HotScans, String> {
         Err("the hot patch's scans are not yet supported for this ISA".into())
     }

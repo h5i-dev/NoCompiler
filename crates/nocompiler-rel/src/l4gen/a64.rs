@@ -419,6 +419,7 @@ impl L4Isa for A64Isa {
         _zone: u64,
         _lo: u64,
         _hi: u64,
+        _calls: &super::continuations::IndirectCalls,
     ) -> Result<deadstack::StackMapX, String> {
         Err("--stack-zone > 0 is not yet supported for AArch64".into())
     }

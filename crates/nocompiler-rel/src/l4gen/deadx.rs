@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::rv64::{cjump, fetch, upper};
-use super::{Text, rd};
+use super::{Text, continuations::IndirectCalls, rd};
 
 /// A dead map (pc, the registers that may differ) and the exception pcs.
 pub(super) type DeadMapX = (Vec<(u64, Vec<u8>)>, Vec<u64>);
@@ -48,8 +48,14 @@ pub(super) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
 
 /// The return sites of the calls to `f` in `[a, b)`: each `jal ra, f` and each
 /// `auipc ra; jalr ra` pair targeting `f`, plus 4. An empty result leaves the return unresolved.
-pub(super) fn returns_to(text: &Text, a: u64, b: u64, f: u64) -> Option<BTreeSet<u64>> {
-    let mut out = BTreeSet::new();
+pub(super) fn returns_to(
+    text: &Text,
+    a: u64,
+    b: u64,
+    f: u64,
+    calls: &IndirectCalls,
+) -> Option<BTreeSet<u64>> {
+    let mut out: BTreeSet<u64> = calls.return_sites(f).collect();
     for pc in (a..b).step_by(2) {
         let Some(w1) = text.get(pc, 4).filter(|w| w & 3 == 3) else {
             continue;
@@ -179,7 +185,7 @@ pub(super) fn dead_map_x(
     hi: u64,
 ) -> Option<DeadMapX> {
     let seeds: Vec<(u64, BTreeSet<u8>)> = rets.iter().map(|&q| (q, k0.clone())).collect();
-    dead_map_xs(text, funcs, &seeds, &[(lo, hi)])
+    dead_map_xs(text, funcs, &seeds, &[(lo, hi)], &IndirectCalls::default())
 }
 
 /// `dead_map_x` from seeds with their own dead sets, around several regions `[lo, hi)`: the walk
@@ -189,8 +195,8 @@ pub(super) fn dead_map_xs(
     funcs: &[(u64, u64)],
     seeds: &[(u64, BTreeSet<u8>)],
     regions: &[(u64, u64)],
+    calls: &IndirectCalls,
 ) -> Option<DeadMapX> {
-    let (a, b) = (text.base, text.base + text.size);
     let mut map: BTreeMap<u64, BTreeSet<u8>> = BTreeMap::new();
     let mut xs: BTreeSet<u64> = BTreeSet::new();
     let mut work: Vec<u64> = Vec::new();
@@ -239,9 +245,8 @@ pub(super) fn dead_map_xs(
                     RvcSucc::Jump(t) => vec![t],
                     RvcSucc::Branch(t) => vec![pc + 2, t],
                     RvcSucc::Ret => {
-                        let &(f, _) = funcs.iter().find(|(s, n)| *s <= pc && pc < s + n)?;
                         xs.insert(pc);
-                        returns_to(text, a, b, f)?.into_iter().collect()
+                        calls.successors(text, funcs, pc)?.into_iter().collect()
                     }
                     RvcSucc::Stop => return None,
                 };
@@ -284,23 +289,12 @@ pub(super) fn dead_map_xs(
             Instr::Branch(_, _, _, o) => vec![pc + 4, pc.wrapping_add(o.signed() as u64)],
             // `ret`: the return sites of the calls to the enclosing function.
             Instr::Jalr(Reg(0), Reg(1), o) if o.signed() == 0 => {
-                let &(f, _) = funcs.iter().find(|(s, n)| *s <= pc && pc < s + n)?;
                 xs.insert(pc);
-                returns_to(text, a, b, f)?.into_iter().collect()
+                calls.successors(text, funcs, pc)?.into_iter().collect()
             }
-            // The `jalr ra` of an `auipc ra` call: the pair's target.
-            Instr::Jalr(Reg(1), Reg(1), o) => {
-                let w0 = text.get(pc.wrapping_sub(4), 4).filter(|w| w & 3 == 3)?;
-                let Some(Instr::Auipc(Reg(1), u)) = decode(w0) else {
-                    return None;
-                };
+            Instr::Jalr(Reg(1), _, _) => {
                 xs.insert(pc);
-                vec![
-                    pc.wrapping_sub(4)
-                        .wrapping_add(upper(u.value) as u64)
-                        .wrapping_add(o.signed() as u64)
-                        & !1,
-                ]
+                calls.targets(text, pc)?.into_iter().collect()
             }
             Instr::Jalr(..) | Instr::Unimp | Instr::Ecall => return None,
             _ => vec![pc + 4],
@@ -474,7 +468,13 @@ mod tests {
             off: 0,
             size: 4,
         };
-        let result = dead_map_xs(&text, &[(0x1000, 4)], &[(0x1000, set(&[13]))], &[]);
+        let result = dead_map_xs(
+            &text,
+            &[(0x1000, 4)],
+            &[(0x1000, set(&[13]))],
+            &[],
+            &IndirectCalls::default(),
+        );
         assert!(result.is_none());
     }
 

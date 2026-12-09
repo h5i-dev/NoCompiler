@@ -36,4 +36,26 @@ theorem stackEdgeOk_sound {img : Image} {P : Perm} {S : StackMap} {b c : RV64Mix
     rw [spStep_sound run hsp]
     exact winLe_sound (by simpa [hsp] using ok) (inWin_shift d hx)
 
+/-- The runtime part of a generated edge certificate: every reached hardware step at a listed
+exception PC takes an edge in the table. The table itself is only a list of candidates. -/
+def JumpEdgesCover (E : SysEnv) (img : Image) (P : Dom) (initial : RV64Mixed.State)
+    (exceptions : List Word) (edges : List (Word × Word)) : Prop :=
+  ∀ b c, ReachedM E img P initial b → inP P b → exceptions.contains b.integer.pc = true →
+    RV64Mixed.Step img Perm.top b c → (b.integer.pc, c.integer.pc) ∈ edges
+
+theorem deadJump_of_edges {E : SysEnv} {img : Image} {P : Dom}
+    {initial : RV64Mixed.State} {exceptions : List Word} {edges : List (Word × Word)} {K : DeadMap}
+    (check : edges.all (fun (p, q) => vLe (vAt K q) (postV img.fetch K p)) = true)
+    (covers : JumpEdgesCover E img P initial exceptions edges) :
+    DeadJumpHyp E img P initial K exceptions :=
+  fun b c hr hv hm step => List.all_eq_true.mp check _ (covers b c hr hv hm step)
+
+theorem deadStackJump_of_edges {E : SysEnv} {img : Image} {P : Dom}
+    {initial : RV64Mixed.State} {exceptions : List Word} {edges : List (Word × Word)} {S : StackMap}
+    (check : edges.all (fun (p, q) => stackEdgeOk img.fetch S p q) = true)
+    (covers : JumpEdgesCover E img P initial exceptions edges) :
+    DeadStackJumpHyp E img P initial S exceptions :=
+  fun b c hr hv hm step _ hx =>
+    stackEdgeOk_sound (List.all_eq_true.mp check _ (covers b c hr hv hm step)) step hx
+
 end NoCompiler.Rel.ReplaceMixed
