@@ -46,12 +46,21 @@ theorem decTabN_sound {tab : TabN} {dec : Path → Tm → Option Bool} (ht : Tab
     (hd : DecSound dec) : DecSound (decTabN tab dec) :=
   decTabSub_sound (TabN.norm_ok ht) hd
 
-/-- The entries as facts added to every path that carries their premises (`decAug`). -/
+private def TabN.asLiterals (tab : TabN) : TabN :=
+  tab.map fun e => (e.1.map normLit, normLit e.2)
+
+private theorem TabN.asLiterals_ok {tab : TabN} (ht : TabNOk tab) : TabOk tab.asLiterals := by
+  intro e he ρ hP
+  obtain ⟨original, member, rfl⟩ := List.mem_map.1 he
+  exact normLit_B ρ original.2 (ht original member ρ
+    (fun q hq => normLit_B' ρ q (hP _ (List.mem_map.2 ⟨q, hq, rfl⟩))))
+
+/-- Add the proved conclusions in the same literal form as the path premises. -/
 def decAugN (tab : TabN) (d : Path → Tm → Option Bool) : Path → Tm → Option Bool :=
-  decAug tab.norm d
+  decAug tab.asLiterals d
 
 theorem decAugN_sound {tab : TabN} {d : Path → Tm → Option Bool} (ht : TabNOk tab)
     (hd : DecSound d) : DecSound (decAugN tab d) :=
-  decAug_sound (TabN.norm_ok ht) hd
+  decAug_sound (TabN.asLiterals_ok ht) hd
 
 end NoCompiler.Rel

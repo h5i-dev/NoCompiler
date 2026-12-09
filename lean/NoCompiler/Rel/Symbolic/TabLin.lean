@@ -53,16 +53,27 @@ theorem decOk_sound {d : Path → Tm → Option Bool} (hd : DecSound d) {tab : T
     exact normLit_B ρ q0 (hP q0 hq0))
   rwa [norm_B] at this
 
+private def decHint (h : Hint) (P : Path) (t : Tm) : Option Bool :=
+  Path.lookup (P ++ lemmaFacts [h] Path.lookup P) t
+
+private theorem decHint_sound (h : Hint) : DecSound (decHint h) := by
+  intro ρ P t b result path
+  apply lookup_sound ρ _ t b result
+  intro q member
+  rcases List.mem_append.1 member with hp | hh
+  · exact path q hp
+  · exact lemmaFacts_holds lookup_sound path q hh
+
 /-- Check each arithmetic fact with its supplied lemma instance and path lookup. -/
 def hintChecksOk (entries : List (Hint × (Path × Tm × Bool))) : Bool :=
-  entries.all fun e => decOk (decLem [e.1] Path.lookup) [e.2]
+  entries.all fun e => decOk (decHint e.1) [e.2]
 
 theorem hintChecks_sound {entries : List (Hint × (Path × Tm × Bool))}
     (ok : hintChecksOk entries = true) : TabNOk (entries.map Prod.snd) := by
   intro e member ρ path
   obtain ⟨checked, hm, rfl⟩ := List.mem_map.mp member
   have valid := List.all_eq_true.mp ok checked hm
-  exact decOk_sound (decLem_sound lookup_sound) valid _ (by simp) ρ path
+  exact decOk_sound (decHint_sound checked.1) valid _ (by simp) ρ path
 
 private def countMore (k n : Tm) : Tm :=
   .br .bne (.rop .sub (.rop .sub n k) (.lit 1)) (.lit 0)
