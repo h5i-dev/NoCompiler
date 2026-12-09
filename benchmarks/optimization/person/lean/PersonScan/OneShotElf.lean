@@ -1,5 +1,6 @@
 import PersonScan.OneShot
 import NoCompiler.Core.RefineTrans
+import NoCompiler.Rel.Replacement.Mixed.Miss
 
 /-!
 # conv + requant in one step, from the files
@@ -79,15 +80,8 @@ theorem phdr_aux {policy : Linux.Policy} {inp : Linux.Input} {ch : LinuxRV64.Cho
   · apply List.mem_append_left _ (h.hasRequiredAux _ ?_)
     exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
 
-/-- The TLS search's header-type loads agree up to and including the TLS entry. -/
-theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi : i ≤ 5) :
-    NoCompiler.read32 s.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) =
-      NoCompiler.read32 t.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) := by
-  unfold NoCompiler.read32
-  congr 1
-  apply Shared.readLE_congr
-  intro j hj
-  apply agm_mem ag
+private theorem tls_type_miss {i j : Nat} (hi : i ≤ 5) (hj : j < 4) :
+    ¬ Zp (0x10040#64 + BitVec.ofNat 64 (56 * i) + BitVec.ofNat 64 j) := by
   have addr : (0x10040#64 + BitVec.ofNat 64 (56 * i) + BitVec.ofNat 64 j).toNat =
       0x10040 + 56 * i + j := by
     rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
@@ -98,6 +92,83 @@ theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi :
       Nat.mod_eq_of_lt (show 65600 + 56 * i + j < 2^64 by omega)]
   simp only [Zp, inRegion, decide_eq_true_eq, addr]
   omega
+
+/-- The TLS search's header-type loads agree up to and including the TLS entry. -/
+theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi : i ≤ 5) :
+    NoCompiler.read32 s.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) =
+      NoCompiler.read32 t.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) := by
+  unfold NoCompiler.read32
+  congr 1
+  exact Shared.readLE_congr fun _ hj => agm_mem ag _ (tls_type_miss hi hj)
+
+open RV64Mixed (decodeFetched) in
+open Replace (MissesRd) in
+/-- The four instructions of the TLS search preserve agreement at a header up to
+    the TLS entry. The index premise is needed at the load instruction. -/
+theorem tls_scan_step {s t s' : RV64Mixed.State}
+    (pc : s.integer.pc = 0xa0fd4#64 ∨ s.integer.pc = 0xa0fd8#64 ∨
+      s.integer.pc = 0xa0fdc#64 ∨ s.integer.pc = 0xa0fde#64)
+    (index : s.integer.pc = 0xa0fdc#64 → ∃ i ≤ 5,
+      s.integer.reg 15 = 0x10040#64 + BitVec.ofNat 64 (56 * i))
+    (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
+    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
+  have f0 : imgL.fetch 0xa0fd4#64 = some (.ordinary, 0x03878793#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f1 : imgL.fetch 0xa0fd8#64 = some (.ordinary, 0x12d7ff63#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f2 : imgL.fetch 0xa0fdc#64 = some (.compressed, 0x4398#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f3 : imgL.fetch 0xa0fde#64 = some (.ordinary, 0xfec71be3#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  refine step_congrM step rfl ?_ ag
+  intro raw op fetch decoded event member
+  cases event with
+  | wr => trivial
+  | rd a n =>
+    obtain ⟨base, off, load, rfl⟩ := evs_rd member
+    rcases pc with pc | pc | pc | pc
+    all_goals rw [pc] at fetch
+    all_goals first | rw [f0] at fetch | rw [f1] at fetch | rw [f2] at fetch | rw [f3] at fetch
+    all_goals cases fetch
+    all_goals
+      first
+      | (have effect := congrArg (Option.map loadBase) decoded
+         change some none = some (loadBase op) at effect
+         rw [load] at effect
+         cases effect)
+      | skip
+    case rd.inr.inr.inl.refl =>
+      have d : decodeFetched (.compressed, 0x4398#32) =
+          some (.integer (.load .lw 14 15 0)) := by decide
+      rw [d] at decoded
+      cases decoded
+      simp only [loadBase, LdOp.width, Option.some.injEq, Prod.mk.injEq] at load
+      obtain ⟨rfl, rfl, rfl⟩ := load
+      obtain ⟨i, hi, ri⟩ := index pc
+      intro j hj
+      simpa only [ea, ri, BitVec.reduceSignExtend, BitVec.add_zero] using tls_type_miss hi hj
+
+/-- States within the TLS header search whose type load reads at or before the TLS entry. -/
+def InTlsScan (s : RV64Mixed.State) : Prop :=
+  (s.integer.pc = 0xa0fd4#64 ∨ s.integer.pc = 0xa0fd8#64 ∨
+    s.integer.pc = 0xa0fdc#64 ∨ s.integer.pc = 0xa0fde#64) ∧
+  (s.integer.pc = 0xa0fdc#64 → ∃ i ≤ 5,
+    s.integer.reg 15 = 0x10040#64 + BitVec.ofNat 64 (56 * i))
+
+/-- An original run through the bounded header search is matched through its exit. -/
+theorem tls_scan_run {s t s' : RV64Mixed.State}
+    (run : Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan s s') (ag : AgM Zp s t) :
+    ∃ t', Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan t t' ∧ AgM Zp s' t' := by
+  have sameDomain {a b : RV64Mixed.State} (h : AgM Zp a b) :
+      InTlsScan a ↔ InTlsScan b := by
+    unfold InTlsScan
+    rw [agm_pc h, agm_reg h 15]
+  induction run generalizing t with
+  | done outside => exact ⟨t, .done (fun hd => outside ((sameDomain ag).mpr hd)), ag⟩
+  | step inside st _ ih =>
+    obtain ⟨u, su, ag'⟩ := tls_scan_step inside.1 inside.2 st ag
+    obtain ⟨t', rt, he⟩ := ih ag'
+    exact ⟨t', .step ((sameDomain ag).mp inside) su rt, he⟩
 
 /-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
     (the rewritten program header entry), each result agreeing but for that entry. Weaker than
