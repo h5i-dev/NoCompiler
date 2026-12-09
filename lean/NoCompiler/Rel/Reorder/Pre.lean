@@ -98,7 +98,7 @@ theorem Spec.inv_of_preC {S : Spec} (hwf : S.preC.wf = true) (hpc : S.C.pcLo = s
 /-- **The prelude, sound**: from the prelude cut, the run reaches the nest's head with the head
     invariant at rank 0 (and some `N > 0`), writing only the prelude's zone. -/
 theorem prelude_head (hI : Sym M I) (hdec : DecSound dec) {P S : Spec} {c : Img} {D : DomT}
-    (hck : P.check I dec c D = true) (hC : P.exitC = some S.headC0) (hB : P.exitBufs = S.bufs)
+    (hck : P.check I dec c D = true) (hcc : CallsOk M I.ra (P.cfg I c D)) (hC : P.exitC = some S.headC0) (hB : P.exitBufs = S.bufs)
     (hcells : P.cells = []) (hwf : S.headC0.wf = true) (hpc : S.C.pcLo = some S.h)
     (hrk : S.rank.regsOk true = true) (hNk : S.N.regsOk true = true)
     (w0 : Nat → Word) {u sf : M.S} {n : Nat} (hinv : P.Inv M I w0 1 0 u)
@@ -107,7 +107,7 @@ theorem prelude_head (hI : Sym M I) (hdec : DecSound dec) {P S : Spec} {c : Img}
       Core.Steps (M.step c) (M.inD D) u u' ∧ (∀ x, ¬ P.WZ I w0 x → M.mem u' x = M.mem u x) ∧
       0 < NS ∧ S.Inv M I w0 NS 0 u' := by
   obtain ⟨u', m, hm, hrun', hst, hwr, -, -, hex⟩ :=
-    spec_seg hI hdec hck w0 1 0 u n sf hinv (by decide) hrun
+    spec_seg hI hdec hck hcc w0 1 0 u n sf hinv (by decide) hrun
   obtain ⟨-, -, hX⟩ := hex rfl
   obtain ⟨ρ, hch, huf, hw, hbufs⟩ := hX _ hC
   have hret : M.retOk (ρ.w I.ra) := by
@@ -137,7 +137,8 @@ def Spec.Start (M : Mach Img DomT) (I : Isa Img DomT) (S : Spec) (w0 : Nat → W
 /-- From a side's start, the run reaches the nest's first head visit, writing only inside the
     zone. -/
 theorem Spec.start_head (hI : Sym M I) (hdec : DecSound dec) {S : Spec} {pre : Option Spec}
-    {z zh : Nat} {c : Img} {D : DomT} (hp : S.PreOk I dec z zh c D pre) (w0 : Nat → Word)
+    {z zh : Nat} {c : Img} {D : DomT} (hp : S.PreOk I dec z zh c D pre)
+    (hpcc : ∀ P, pre = some P → CallsOk M I.ra (P.cfg I c D)) (w0 : Nat → Word)
     {u sf : M.S} {n : Nat} (hs : S.Start M I w0 u pre)
     (hrun : Core.Run.N (M.step c) (M.inD D) n u sf) :
     ∃ u' m N, m ≤ n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
@@ -152,7 +153,7 @@ theorem Spec.start_head (hI : Sym M I) (hdec : DecSound dec) {S : Spec} {pre : O
   | some P =>
     obtain ⟨hck, hC, hB, hcl, hwf, hpc, hrk, hNk, hz, hzh, hzz, hw1, hw2, hw3⟩ := hp
     obtain ⟨u', m, NS, hm, hrun', hst, hwr, hN, hi⟩ :=
-      prelude_head hI hdec hck hC hB hcl hwf hpc hrk hNk w0 hs hrun
+      prelude_head hI hdec hck (hpcc P rfl) hC hB hcl hwf hpc hrk hNk w0 hs hrun
     exact ⟨u', m, NS, Nat.le_of_lt hm, hrun', hst,
       fun x hx => hwr x fun hz' => hx (zoneR_mono hz hzh hzz hz'),
       fun x hx => hwr x fun hz' => hx (zoneR_mono hw1 hw2 hw3 hz'), hN, hi⟩
@@ -162,7 +163,10 @@ theorem Spec.start_head (hI : Sym M I) (hdec : DecSound dec) {S : Spec} {pre : O
     outside the zone. -/
 theorem ReorderCert.soundPre (hI : Sym M I) (hdec : DecSound dec) {R : ReorderCert}
     {cL cR : Img} {DL DR : DomT} (hck : R.check I dec cL DL cR DR = true) (hlk : R.LinksOk I)
+    (hcc : CallsOk M I.ra (R.left.cfg I cL DL) ∧ CallsOk M I.ra (R.right.cfg I cR DR))
     {pL pR : Option Spec}
+    (hpccL : ∀ P, pL = some P → CallsOk M I.ra (P.cfg I cL DL))
+    (hpccR : ∀ P, pR = some P → CallsOk M I.ra (P.cfg I cR DR))
     (hpL : R.left.PreOk I dec R.left.zone R.left.zoneHi cL DL pL)
     (hpR : R.right.PreOk I dec R.left.zone R.left.zoneHi cR DR pR)
     (w0 : Nat → Word) {u0 v0 sfL sfR : M.S} {nL nR : Nat}
@@ -179,10 +183,10 @@ theorem ReorderCert.soundPre (hI : Sym M I) (hdec : DecSound dec) {R : ReorderCe
         M.mem uE x = M.mem u0 x) ∧
       (∀ x, ¬ (x - R.out.W (env0 w0)).toNat < (R.len.W (env0 w0)).toNat → ¬ R.right.WZ I w0 x →
         M.mem vE x = M.mem v0 x) := by
-  obtain ⟨u1, mL, NL, hmL, runL', stL, wrL, fL, hNL, hiL⟩ := Spec.start_head hI hdec hpL w0 hsL runL
-  obtain ⟨v1, mR, NR, hmR, runR', stR, wrR, fR, hNR, hiR⟩ := Spec.start_head hI hdec hpR w0 hsR runR
+  obtain ⟨u1, mL, NL, hmL, runL', stL, wrL, fL, hNL, hiL⟩ := Spec.start_head hI hdec hpL hpccL w0 hsL runL
+  obtain ⟨v1, mR, NR, hmR, runR', stR, wrR, fR, hNR, hiR⟩ := Spec.start_head hI hdec hpR hpccR w0 hsR runR
   obtain ⟨uE, vE, hEL, hER, sL, sR, hmem, ⟨kL, hkL, rL⟩, ⟨kR, hkR, rR⟩, gL, gR⟩ :=
-    ReorderCert.sound hI hdec hck hlk w0 hNL hNR hiL hiR runL' runR'
+    ReorderCert.sound hI hdec hck hlk hcc w0 hNL hNR hiL hiR runL' runR'
       (fun x hx => by rw [wrL x hx, wrR x hx]; exact h0 x hx)
   exact ⟨uE, vE, hEL, hER, stL.trans sL, stR.trans sR, hmem, ⟨kL, by omega, rL⟩,
     ⟨kR, by omega, rR⟩, fun x h1 h2 => (gL x h1 h2).trans (fL x h2),

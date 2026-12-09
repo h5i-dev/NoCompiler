@@ -158,6 +158,7 @@ variable {cL cR cLr cRr : Code} {D DL DR : Dom} {R : ReorderCert}
     memories equal outside the zone); the reorder certificate takes them to their exits; from the
     exits both finish related by `Obs` (`hepi`). The candidate's run exists by `hexR`. -/
 theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr DL cRr DR = true)
+    (hcc : Gen.CallsOk Lowered.mach Lowered.isa.ra (R.left.cfg Lowered.isa cLr DL) ∧ Gen.CallsOk Lowered.mach Lowered.isa.ra (R.right.cfg Lowered.isa cRr DR))
     (hlk : R.LinksOk Lowered.isa)
     (hagL : ∀ u, inDom DL u → inDom D u ∧ cLr.instr u.pc = cL.instr u.pc)
     (hagR : ∀ u, inDom DR u → inDom D u ∧ cRr.instr u.pc = cR.instr u.pc)
@@ -187,7 +188,7 @@ theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr
   obtain ⟨nL, sfL, nrL, -⟩ := run_restrict hagL rL
   obtain ⟨nR, sfR, nrR, -⟩ := run_restrict hagR rR
   obtain ⟨uE, vE, heL, heR, suE, svE, hm, -, -⟩ :=
-    ReorderCert.sound (M := Lowered.mach) Lowered.sym hdec hck hlk w0 hNL hNR hiL hiR nrL nrR h0
+    ReorderCert.sound (M := Lowered.mach) Lowered.sym hdec hck hlk hcc w0 hNL hNR hiL hiR nrL nrR h0
   have suE' : Core.Steps (stepOf cL) (inDom D) u0 uE :=
     steps_congr (fun u _ h st => ⟨(hagL u h).1, step_code (hagL u h).2 st⟩) suE
   have svE' : Core.Steps (stepOf cR) (inDom D) v0 vE :=

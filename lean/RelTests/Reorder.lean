@@ -99,7 +99,7 @@ theorem fwd_bwd (tr : List Event) (w0 : Nat → Word) {N : Nat} (hN : 0 < N)
     ∃ uE vE, SL.Exit (M tr) I w0 uE ∧ SR.Exit (M tr) I w0 vE ∧
       (∀ x, ¬ SL.Z I w0 x → (M tr).mem uE x = (M tr).mem vE x) := by
   obtain ⟨uE, vE, h1, h2, _, _, h5, -, -⟩ := reorder_full (traceSym tr) decArith_sound left_ok
-    left_visit right_ok right_visit rfl rfl pair_ok (linksHold_nil _ _) w0 hN hN hiL hiR runL runR (fun x _ => congrFun h0 x)
+    left_visit right_ok right_visit (Gen.callsOk_nil rfl) (Gen.callsOk_nil rfl) rfl rfl pair_ok (linksHold_nil _ _) w0 hN hN hiL hiR runL runR (fun x _ => congrFun h0 x)
   exact ⟨uE, vE, h1, h2, h5⟩
 
 /-- The `reorder` block of the same proof as the certificate tool writes it (relcert.rs

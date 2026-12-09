@@ -131,6 +131,8 @@ structure Spec where
   jdepth : Nat := 0
   /-- Callee entries whose calls are one step (Gen `summ`). -/
   calls : List Word := []
+  /-- Proved callees: their calls are applied as contracts (Gen `CallC`), not re-executed. -/
+  ccs : List CallC := []
   /-- Inner map loops passed the same way (Rel/Reorder/MapJump.lean). -/
   maps : List MapSpec := []
   /-- Buffer invariants at the head (Rel/Reorder/Buf.lean). -/
@@ -205,7 +207,7 @@ theorem Spec.decX_sound (S : Spec) : DecSound S.decX :=
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
-    S.maps.map (fun J => (J.hd, 1)), decBits (decLem S.hints S.decX), resolveP (decLem S.hints S.decX), S.calls, [], []⟩
+    S.maps.map (fun J => (J.hd, 1)), decBits (decLem S.hints S.decX), resolveP (decLem S.hints S.decX), S.calls, [], S.ccs⟩
 
 /-- The jump whose loop head is `p`. -/
 def Spec.findJ (p : Word) : Option Jmp :=
@@ -505,7 +507,7 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
     where the path holds and the jumps behind have their folds, the run reaches a state an end
     represents, under a valuation that agrees below `fb d` and gives the jumps on the way. -/
 theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
-    {sf : M.S} : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
+    (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S} : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
     ∀ (ρ : Env) (s : M.S) (m0 : Nat), (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf →
       M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome →
       (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) →
@@ -523,7 +525,7 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
     · cases h
     rename_i outs0 hexp
     obtain ⟨o, ho, hpo, u, m, hr, hru, hm, hst⟩ :=
-      explore_sound hI (S.cfg I c D) rfl (decBits_sound (decLem_sound S.decX_sound)) (resolveP_ld (decLem_sound S.decX_sound)) (Gen.callsOk_nil rfl) hret hu S.fuel [] σ P outs0
+      explore_sound hI (S.cfg I c D) rfl (decBits_sound (decLem_sound S.decX_sound)) (resolveP_ld (decLem_sound S.decX_sound)) hcc hret hu S.fuel [] σ P outs0
         hexp s m0 hrep hP hsome hrun
     obtain ⟨a, ha, hsub⟩ := optJoin_sub h _ (List.mem_map_of_mem ho)
     split at ha
@@ -560,7 +562,7 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
 
 /-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
 theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
-    (hck : S.check I dec c D = true) (w0 : Nat → Word) (N : Nat) :
+    (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D)) (w0 : Nat → Word) (N : Nat) :
     ∀ k u n sf, S.Inv M I w0 N k u → k < N → Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
@@ -604,7 +606,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   have hfacts : (factsPath S.C.facts).Holds ρs := hfactsOf ρ hc
   have h32 : ∀ i, i < 32 → i < fb 0 := fun i hi => by unfold fb; omega
   obtain ⟨e, he, u2, m, ⟨xw, xh, xm, xu⟩, hm, hrun2, hsteps, hag, hpo, hr2, hF⟩ :=
-    go_sound hI hdec w0 _ _ _ _ _ outs hruns ρs u n (fun i hi => hw i hi) huf hret hrep hfacts
+    go_sound hI hdec w0 hcc _ _ _ _ _ outs hruns ρs u n (fun i hi => hw i hi) huf hret hrep hfacts
       (by simp [Spec.start, cutSide]) (by simp) hrun
   let ρx : Env := ⟨xw, xh, xm, xu⟩
   -- the end valuation also represents the head's cut at `u`

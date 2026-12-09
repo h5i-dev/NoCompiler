@@ -302,6 +302,7 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
     {SL SR : Spec} {outT lenT : Tm} {lim : Nat} {links : List Tm}
     (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
     (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
+    (hccL : CallsOk M I.ra (SL.cfg I cL DL)) (hccR : CallsOk M I.ra (SR.cfg I cR DR))
     (hzone : SR.zone = SL.zone) (hzh : SR.zoneHi = SL.zoneHi)
     (hpair : pairCheck I dec SL SR (SL.ends I dec cL DL) (SR.ends I dec cR DR) outT lenT links = true)
     (hlk : LinksHold I dec SL SR cL DL cR DR outT lenT links)
@@ -319,7 +320,7 @@ theorem reorder_full (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR :
         M.mem uE x = M.mem u0 x) ∧
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SR.WZ I w0 x →
         M.mem vE x = M.mem v0 x) :=
-  reorder_check hI hdec hckL hvL hckR hvR hzone hzh w0 hNL hNR hiL hiR runL runR h0
+  reorder_check hI hdec hckL hvL hckR hvR hccL hccR hzone hzh w0 hNL hNR hiL hiR runL runR h0
     (pair_sound hI hdec hckL hckR hvL (visit_wz hvR) hzone hzh hpair hlk w0 NL NR)
 
 end

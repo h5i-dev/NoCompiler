@@ -166,6 +166,14 @@ impl Enc {
                     _ => self.uf2(op, x, bv(n)),
                 }
             }
+            T::Uf(k, a, c, d) => {
+                let (x, y, z) = (self.w(a), self.w(c), self.w(d));
+                let n = format!("uf{k}");
+                self.decls.insert(format!(
+                    "(declare-fun {n} ((_ BitVec 64) (_ BitVec 64) (_ BitVec 64)) (_ BitVec 64))"
+                ));
+                format!("({n} {x} {y} {z})")
+            }
             T::Ld(op, m, a) => {
                 let (m, x) = (self.m(m), self.w(a));
                 let (n, signed) = match op.as_str() {
@@ -296,6 +304,8 @@ pub struct PathEnd {
 struct Ctx<'a> {
     code: &'a Code,
     calls: &'a [u64],
+    /// this side's contracts: entry, result registers and their function numbers
+    ccs: Vec<(u64, Vec<(u8, u64)>)>,
     stops: Vec<u64>,
     sums: Vec<&'a SumBlock>,
     names: BTreeMap<u64, String>,
@@ -362,6 +372,30 @@ impl Ctx<'_> {
                 return;
             }
             first = false;
+            if let Some((_, outs)) = self.ccs.iter().find(|c| c.0 == pc).cloned() {
+                // a contract (Gen `CallC.post`): results as functions of a0..a2, the rest kept
+                let T::Lit(r) = s.regs[1].clone() else {
+                    self.out.push(PathEnd {
+                        end: "contract call without a literal return address".into(),
+                        pc,
+                        branches: br,
+                        state: None,
+                    });
+                    return;
+                };
+                let (a0, a1, a2) = (s.regs[10].clone(), s.regs[11].clone(), s.regs[12].clone());
+                eprintln!(
+                    "{pc:#x} contract args {} / {} / {}",
+                    show(&a0, &self.names),
+                    show(&a1, &self.names),
+                    show(&a2, &self.names)
+                );
+                for (rr, k) in &outs {
+                    s.regs[*rr as usize] = T::Uf(*k, b(a0.clone()), b(a1.clone()), b(a2.clone()));
+                }
+                pc = r;
+                continue;
+            }
             if self.calls.contains(&pc) && std::env::var_os("NC_EXPLORE_INLINE").is_some() {
                 // explored into (as Lean's exploration does): its own pcs counted afresh
                 seen.clear();
@@ -716,7 +750,7 @@ fn atoms_of(t: &T, out: &mut Vec<String>) {
         T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => {
             atoms_of(a, out)
         }
-        T::Ite(c, a, d) => {
+        T::Ite(c, a, d) | T::Uf(_, c, a, d) => {
             atoms_of(c, out);
             atoms_of(a, out);
             atoms_of(d, out)
@@ -806,7 +840,7 @@ fn nonlinear(t: &T) -> bool {
         }
         T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) => nonlinear(a) || nonlinear(c),
         T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => nonlinear(a),
-        T::Ite(c, a, d) => nonlinear(c) || nonlinear(a) || nonlinear(d),
+        T::Ite(c, a, d) | T::Uf(_, c, a, d) => nonlinear(c) || nonlinear(a) || nonlinear(d),
         _ => false,
     }
 }
@@ -860,7 +894,7 @@ fn collect_addrs(t: &T, out: &mut Vec<T>) {
         T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => {
             collect_addrs(a, out)
         }
-        T::Ite(c, a, d) => {
+        T::Ite(c, a, d) | T::Uf(_, c, a, d) => {
             collect_addrs(c, out);
             collect_addrs(a, out);
             collect_addrs(d, out)
@@ -1150,6 +1184,7 @@ fn fold_k(t: &T) -> T {
         T::B2w(a) => T::B2w(b(fold_k(a))),
         T::Bnot(a) => T::Bnot(b(fold_k(a))),
         T::Ite(c, x, y) => T::Ite(b(fold_k(c)), b(fold_k(x)), b(fold_k(y))),
+        T::Uf(k, c, x, y) => T::Uf(*k, b(fold_k(c)), b(fold_k(x)), b(fold_k(y))),
         T::St(w, m, a, v) => T::St(*w, b(fold_k(m)), b(fold_k(a)), b(fold_k(v))),
         t => t.clone(),
     }
@@ -1188,6 +1223,7 @@ fn cell_at(t: &T, h: &St8) -> T {
             load(o, &cell_at(m, h), &a2)
         }
         T::Sh(o, a, n) => T::Sh(o.clone(), b(cell_at(a, h)), *n),
+        T::Uf(k, a, c, d) => T::Uf(*k, b(cell_at(a, h)), b(cell_at(c, h)), b(cell_at(d, h))),
         t => t.clone(),
     }
 }
@@ -1222,6 +1258,7 @@ fn at_(t: &T, h: &St8, val: &BTreeMap<u64, T>, entry: bool) -> T {
         T::B2w(c) => T::B2w(b(at(c, h, val))),
         T::Bnot(c) => T::Bnot(b(at(c, h, val))),
         T::Ite(c, x, y) => T::Ite(b(at(c, h, val)), b(at(x, h, val)), b(at(y, h, val))),
+        T::Uf(k, c, x, y) => T::Uf(*k, b(at(c, h, val)), b(at(x, h, val)), b(at(y, h, val))),
         t => t.clone(),
     }
 }
@@ -1239,6 +1276,11 @@ fn unpinned(t: &T, val: &BTreeMap<u64, T>, out: &mut Vec<u64>) {
         }
         T::Sh(_, a, _) | T::Shw(_, a, _) | T::Uop(_, a) | T::B2w(a) | T::Bnot(a) => {
             unpinned(a, val, out)
+        }
+        T::Uf(_, a, c, d) => {
+            unpinned(a, val, out);
+            unpinned(c, val, out);
+            unpinned(d, val, out)
         }
         _ => {}
     }
@@ -1480,6 +1522,7 @@ fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
         T::Ld(o, m, a) => T::Ld(o.clone(), m.clone(), r(a)),
         T::Uop(o, x) => T::Uop(o.clone(), r(x)),
         T::Ite(c, x, y) => T::Ite(r(c), r(x), r(y)),
+        T::Uf(k, c, x, y) => T::Uf(*k, r(c), r(x), r(y)),
         T::Sh(o, x, k) => T::Sh(o.clone(), r(x), *k),
         T::Shw(o, x, k) => T::Shw(o.clone(), r(x), *k),
         T::B2w(x) => T::B2w(r(x)),
@@ -1632,6 +1675,7 @@ fn subst(t: &T, val: &BTreeMap<u64, T>) -> Option<T> {
         T::Rwop(o, a, c) => T::Rwop(o.clone(), b(subst(a, val)?), b(subst(c, val)?)),
         T::Ld(o, m, a) => T::Ld(o.clone(), b(subst(m, val)?), b(subst(a, val)?)),
         T::Sh(o, a, n) => T::Sh(o.clone(), b(subst(a, val)?), *n),
+        T::Uf(k, a, c, d) => T::Uf(*k, b(subst(a, val)?), b(subst(c, val)?), b(subst(d, val)?)),
         t => t.clone(),
     })
 }
@@ -1693,6 +1737,12 @@ pub(crate) fn explore(
     let mut cx = Ctx {
         code,
         calls: &raw.calls,
+        ccs: raw
+            .contracts
+            .iter()
+            .filter(|c| c.0 == side)
+            .map(|c| (c.1, c.2.clone()))
+            .collect(),
         stops,
         sums,
         names,

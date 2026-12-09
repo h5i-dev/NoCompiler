@@ -59,7 +59,8 @@ theorem Spec.val_sound (hdec : DecSound dec) {c : Img} {D : DomT} {vals : List T
     `V` of each out byte (`hval`: a visit writes `V` at its cells when its head memory is the
     start's outside out ∪ the write zone). -/
 theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT lenT : Tm}
-    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec outT lenT lim = true)
+    {lim : Nat} (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D))
+    (hv : S.visitOk I dec outT lenT lim = true)
     (w0 : Nat → Word) {N : Nat} (hN : 0 < N) {u0 sf : M.S} {n : Nat} (h0 : S.Inv M I w0 N 0 u0)
     (V : Word → Byte)
     (hval : ∀ k u u', S.Inv M I w0 N k u → (S.toSide M I dec c D w0 N).Seg k u u' →
@@ -72,7 +73,7 @@ theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {ou
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 x →
         M.mem uE x = M.mem u0 x) ∧
       ∀ x, (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → M.mem uE x = V x := by
-  have hS := spec_ok hI hdec hck hv w0 N h0
+  have hS := spec_ok hI hdec hck hcc hv w0 N h0
   have hwz := visit_wz hv
   exact (S.toSide M I dec c D w0 N).level_sound hS hN (fun _ _ _ _ hs => hs.2.1)
     (fun k u hi x hx hw => hS.notZ k u hi x hx (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 hw)) V h0 hval hrun
@@ -80,7 +81,8 @@ theorem spec_level (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {ou
 
 /-- `spec_level` with `visitOk` decided by its own (sound) decider. -/
 theorem spec_level2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm → Option Bool} (hdec2 : DecSound dec2) {c : Img} {D : DomT} {outT lenT : Tm}
-    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec2 outT lenT lim = true)
+    {lim : Nat} (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D))
+    (hv : S.visitOk I dec2 outT lenT lim = true)
     (w0 : Nat → Word) {N : Nat} (hN : 0 < N) {u0 sf : M.S} {n : Nat} (h0 : S.Inv M I w0 N 0 u0)
     (V : Word → Byte)
     (hval : ∀ k u u', S.Inv M I w0 N k u → (S.toSide M I dec c D w0 N).Seg k u u' →
@@ -93,7 +95,7 @@ theorem spec_level2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm →
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ S.WZ I w0 x →
         M.mem uE x = M.mem u0 x) ∧
       ∀ x, (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → M.mem uE x = V x := by
-  have hS := spec_ok2 hI hdec hdec2 hck hv w0 N h0
+  have hS := spec_ok2 hI hdec hdec2 hck hcc hv w0 N h0
   have hwz := visit_wz hv
   exact (S.toSide M I dec c D w0 N).level_sound hS hN (fun _ _ _ _ hs => hs.2.1)
     (fun k u hi x hx hw => hS.notZ k u hi x hx (zoneR_mono hwz.1 hwz.2.1 hwz.2.2 hw)) V h0 hval hrun

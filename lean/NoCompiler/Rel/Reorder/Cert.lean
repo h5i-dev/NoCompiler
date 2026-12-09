@@ -82,6 +82,7 @@ theorem declsOk_facts {Img DomT : Type} {I : Isa Img DomT} {dec : Path → Tm �
 theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT}
     {dec : Path → Tm → Option Bool} (hI : Sym M I) (hdec : DecSound dec) {R : ReorderCert}
     {cL cR : Img} {DL DR : DomT} (hck : R.check I dec cL DL cR DR = true) (hlk : R.LinksOk I)
+    (hcc : CallsOk M I.ra (R.left.cfg I cL DL) ∧ CallsOk M I.ra (R.right.cfg I cR DR))
     (w0 : Nat → Word) {NL NR : Nat} (hNL : 0 < NL) (hNR : 0 < NR)
     {u0 v0 sfL sfR : M.S} {nL nR : Nat}
     (hiL : R.left.Inv M I w0 NL 0 u0) (hiR : R.right.Inv M I w0 NR 0 v0)
@@ -101,7 +102,7 @@ theorem ReorderCert.sound {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img Dom
   simp only [Bool.and_eq_true, beq_iff_eq] at hck
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hcL, hvL⟩, hcR⟩, hvR⟩, hz⟩, hzh⟩, hdL⟩, hdR⟩, hp⟩ := hck
   have hd := decLem_sound (ls := R.hints) hdec
-  refine reorder_full hI hd hcL hvL hcR hvR hz hzh hp ?_ w0 hNL hNR hiL hiR runL runR h0
+  refine reorder_full hI hd hcL hvL hcR hvR hcc.1 hcc.2 hz hzh hp ?_ w0 hNL hNR hiL hiR runL runR h0
   intro ρa ρb eL heL eR heR hu hw hFa hFb hPL hPR hJL hJR hBL hBR hm l hl
   exact hlk ρa ρb hu hw hFa hFb hm (declsOk_facts hd hdL heL hPL hJL)
     (declsOk_facts hd hdR heR hPR hJR) hBL hBR l hl

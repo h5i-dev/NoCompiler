@@ -161,6 +161,8 @@ pub enum T {
     Bnot(Box<T>),
     Ite(Box<T>, Box<T>, Box<T>),
     St(u64, Box<T>, Box<T>, Box<T>),
+    /// An uninterpreted function `k` of three words (Lean `Tm.uf`): a proved callee's result.
+    Uf(u64, Box<T>, Box<T>, Box<T>),
 }
 
 fn b(t: T) -> Box<T> {
@@ -408,6 +410,7 @@ fn tm_raw(v: &LVal) -> Result<T, String> {
         "bnot" => T::Bnot(sub(0)?),
         "ite" => T::Ite(sub(0)?, sub(1)?, sub(2)?),
         "st" => T::St(arg(0)?.int()? as u64, sub(1)?, sub(2)?, sub(3)?),
+        "uf" => T::Uf(arg(0)?.int()? as u64, sub(1)?, sub(2)?, sub(3)?),
         _ => return Err(format!("unknown term constructor {name}")),
     })
 }
@@ -426,6 +429,7 @@ fn tidy(t: T) -> T {
         T::Bnot(c) => T::Bnot(b(tidy(*c))),
         T::Ite(c, x, y) => T::Ite(b(tidy(*c)), b(tidy(*x)), b(tidy(*y))),
         T::St(w, m, a, v) => T::St(w, b(tidy(*m)), b(tidy(*a)), b(tidy(*v))),
+        T::Uf(k, x, y, z) => T::Uf(k, b(tidy(*x)), b(tidy(*y)), b(tidy(*z))),
         t => t,
     };
     match t {
@@ -564,6 +568,7 @@ pub fn text(t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
         T::Sh(op, x, n) | T::Shw(op, x, n) => format!("{op}({}, {n})", tx(x, 0)),
         T::Ld(op, m, a) => format!("{op}({}, {})", tx(m, 0), tx(a, 0)),
         T::St(w, m, a, v) => format!("st{w}({}, {}, {})", tx(m, 0), tx(a, 0), tx(v, 0)),
+        T::Uf(k, x, y, z) => format!("uf{k}({}, {}, {})", tx(x, 0), tx(y, 0), tx(z, 0)),
         T::B2w(c) => format!("b2w({})", tx(c, 0)),
         T::Br(op, x, y) => {
             let p = prec_of("cmp");
@@ -938,6 +943,7 @@ pub fn lean(t: &T) -> String {
         T::Shw(o, x, n) => format!("(.shw .{o} {} {n})", lean(x)),
         T::Ld(o, m, a) => format!("(.ld .{o} {} {})", lean(m), lean(a)),
         T::St(w, m, a, v) => format!("(.st {w} {} {} {})", lean(m), lean(a), lean(v)),
+        T::Uf(k, x, y, z) => format!("(.uf {k} {} {} {})", lean(x), lean(y), lean(z)),
         T::B2w(c) => format!("(.b2w {})", lean(c)),
         T::Bnot(c) => format!("(.bnot {})", lean(c)),
         T::Ite(c, x, y) => format!("(.ite {} {} {})", lean(c), lean(x), lean(y)),
@@ -1330,6 +1336,7 @@ fn relabel(t: &T, right: bool) -> T {
         T::Bnot(c) => T::Bnot(r(c)),
         T::Ite(c, x, y) => T::Ite(r(c), r(x), r(y)),
         T::St(w, m, a, v) => T::St(*w, r(m), r(a), r(v)),
+        T::Uf(k, x, y, z) => T::Uf(*k, r(x), r(y), r(z)),
     }
 }
 
@@ -1429,7 +1436,7 @@ fn cut_vars(t: &T, out: &mut Vec<u64>) {
         T::Uop(_, x) | T::Sh(_, x, _) | T::Shw(_, x, _) | T::B2w(x) | T::Bnot(x) => {
             cut_vars(x, out)
         }
-        T::Ite(x, y, z) | T::St(_, x, y, z) => {
+        T::Ite(x, y, z) | T::St(_, x, y, z) | T::Uf(_, x, y, z) => {
             cut_vars(x, out);
             cut_vars(y, out);
             cut_vars(z, out)
@@ -1508,12 +1515,18 @@ pub struct CertText {
     pub(crate) raw: Raw,
 }
 
+/// A contract directive: side, callee entry, result registers with their function numbers.
+pub(crate) type Contract = (usize, u64, Vec<(u8, u64)>);
+
 /// A certificate's reorder and sum blocks as read, its call summaries and its names.
 #[derive(Default)]
 pub(crate) struct Raw {
     pub(crate) reorders: Vec<Reorder>,
     pub(crate) sums: Vec<SumBlock>,
     pub(crate) calls: Vec<u64>,
+    /// Proved callees applied as contracts (Gen `CallC`): side, entry, result registers with
+    /// their function numbers. The arguments are a0, a1, a2.
+    pub(crate) contracts: Vec<Contract>,
 }
 
 fn save_names(
@@ -1705,6 +1718,8 @@ pub fn text_to_cert_all(
     let mut pre: Vec<T> = Vec::new();
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
     let mut calls: Vec<u64> = Vec::new();
+    let mut contracts: Vec<Contract> = Vec::new();
+    let mut contract_names: Vec<(usize, String)> = Vec::new();
     let mut exits: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
     let mut reorders: Vec<Reorder> = Vec::new();
@@ -1759,6 +1774,31 @@ pub fn text_to_cert_all(
                     // a lemma hint: global (sound wherever its premises are proved), with the
                     // names of the cut it is written in
                     lemmas.push(use_hint(rest, &names)?);
+                    return Ok(());
+                }
+                "contract" => {
+                    // `contract L|R <pc> <LeanName> r:k ...`: a call of the proved callee at `pc`
+                    // sets each `r` to `uf k (a0, a1, a2)` and keeps the other registers; the
+                    // Lean `CallC` named goes into the side's `ccs`
+                    let p: Vec<&str> = rest.split_whitespace().collect();
+                    let (Some(sd), Some(x)) = (p.first(), p.get(1)) else {
+                        return Err(format!("contract: {rest}"));
+                    };
+                    let side = side_ix(sd);
+                    let pc = resolve_point(x, if side == 0 { labels_l } else { labels_r })?;
+                    let Some(nm) = p.get(2).filter(|n| !n.contains(':')) else {
+                        return Err(format!("contract without a Lean name: {rest}"));
+                    };
+                    contract_names.push((side, nm.to_string()));
+                    let mut outs = Vec::new();
+                    for o in &p[3..] {
+                        let (r, k) = o.split_once(':').ok_or(format!("contract out: {o}"))?;
+                        outs.push((
+                            r.parse::<u8>().map_err(|e| e.to_string())?,
+                            k.parse::<u64>().map_err(|e| e.to_string())?,
+                        ));
+                    }
+                    contracts.push((side, pc, outs));
                     return Ok(());
                 }
                 "call" => {
@@ -2544,6 +2584,14 @@ pub fn text_to_cert_all(
                     lst(calls.iter().map(|a| a.to_string()).collect())
                 );
             }
+            let ccs: Vec<String> = contract_names
+                .iter()
+                .filter(|c| c.0 == s)
+                .map(|c| c.1.clone())
+                .collect();
+            if !ccs.is_empty() {
+                jumps += &format!(", ccs := {}", lst(ccs));
+            }
             if !ro.bufs[s].is_empty() {
                 let bs: Vec<String> = ro.bufs[s]
                     .iter()
@@ -2718,6 +2766,7 @@ pub fn text_to_cert_all(
             reorders,
             sums,
             calls,
+            contracts,
         },
     })
 }

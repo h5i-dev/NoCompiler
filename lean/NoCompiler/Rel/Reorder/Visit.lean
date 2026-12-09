@@ -113,7 +113,7 @@ variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path �
 
 /-- **One side's `Side.Ok`, from its two checks.** -/
 theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT lenT : Tm}
-    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec outT lenT lim = true)
+    {lim : Nat} (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D)) (hv : S.visitOk I dec outT lenT lim = true)
     (w0 : Nat → Word) (N : Nat) {u0 : M.S} (h0 : S.Inv M I w0 N 0 u0) :
     (S.toSide M I dec c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
   have hck' := hck
@@ -151,7 +151,7 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
   · -- seg_step
     intro k u n sf hinv hkN hrun
     obtain ⟨u', m, hm, hrun', hst, hw, hend, hnx, hex⟩ :=
-      spec_seg hI hdec hck w0 N k u n sf hinv hkN hrun
+      spec_seg hI hdec hck hcc w0 N k u n sf hinv hkN hrun
     exact ⟨u', m, hm, hrun', hst, ⟨hst, hw, hend⟩, hnx, hex⟩
   · intro k u u' _ hseg x hx hz
     exact hseg.2.1 x hx fun hw => hz (zoneR_mono hwz1 hwz2 hz64 hw)
@@ -283,7 +283,7 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
 
 /-- `spec_ok` with `visitOk` decided by its own (sound) decider. -/
 theorem spec_ok2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm → Option Bool} (hdec2 : DecSound dec2) {c : Img} {D : DomT} {outT lenT : Tm}
-    {lim : Nat} (hck : S.check I dec c D = true) (hv : S.visitOk I dec2 outT lenT lim = true)
+    {lim : Nat} (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D)) (hv : S.visitOk I dec2 outT lenT lim = true)
     (w0 : Nat → Word) (N : Nat) {u0 : M.S} (h0 : S.Inv M I w0 N 0 u0) :
     (S.toSide M I dec c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
   have hck' := hck
@@ -321,7 +321,7 @@ theorem spec_ok2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm → Op
   · -- seg_step
     intro k u n sf hinv hkN hrun
     obtain ⟨u', m, hm, hrun', hst, hw, hend, hnx, hex⟩ :=
-      spec_seg hI hdec hck w0 N k u n sf hinv hkN hrun
+      spec_seg hI hdec hck hcc w0 N k u n sf hinv hkN hrun
     exact ⟨u', m, hm, hrun', hst, ⟨hst, hw, hend⟩, hnx, hex⟩
   · intro k u u' _ hseg x hx hz
     exact hseg.2.1 x hx fun hw => hz (zoneR_mono hwz1 hwz2 hz64 hw)
@@ -463,6 +463,7 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
     {SL SR : Spec} {outT lenT : Tm} {lim : Nat}
     (hckL : SL.check I dec cL DL = true) (hvL : SL.visitOk I dec outT lenT lim = true)
     (hckR : SR.check I dec cR DR = true) (hvR : SR.visitOk I dec outT lenT lim = true)
+    (hccL : CallsOk M I.ra (SL.cfg I cL DL)) (hccR : CallsOk M I.ra (SR.cfg I cR DR))
     (hzone : SR.zone = SL.zone) (hzh : SR.zoneHi = SL.zoneHi) (w0 : Nat → Word) {NL NR : Nat}
     (hNL : 0 < NL) (hNR : 0 < NR)
     {u0 v0 sfL sfR : M.S} {nL nR : Nat}
@@ -484,8 +485,8 @@ theorem reorder_check (hI : Sym M I) (hdec : DecSound dec) {cL cR : Img} {DL DR 
         M.mem uE x = M.mem u0 x) ∧
       (∀ x, ¬ (x - outT.W (env0 w0)).toNat < (lenT.W (env0 w0)).toNat → ¬ SR.WZ I w0 x →
         M.mem vE x = M.mem v0 x) := by
-  have hL := spec_ok hI hdec hckL hvL w0 NL hiL
-  have hR := spec_ok hI hdec hckR hvR w0 NR hiR
+  have hL := spec_ok hI hdec hckL hccL hvL w0 NL hiL
+  have hR := spec_ok hI hdec hckR hccR hvR w0 NR hiR
   have hZ : SR.Z I w0 = SL.Z I w0 := by funext x; simp [Spec.Z, hzone, hzh]
   have hR' := hR
   rw [hZ] at hR

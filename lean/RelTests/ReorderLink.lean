@@ -82,6 +82,6 @@ theorem rk_links : RK.LinksOk I := by
   simp [Tm.B, Tm.eval, joint, evalBr, key]
 
 /-- The certificate's theorem for these two programs: checked, and the link proved. -/
-example (tr : List Event) := @ReorderCert.sound _ _ (M tr) I _ (traceSym tr) decArith_sound RK fk bk Dfk Dbk rk_ok rk_links
+example (tr : List Event) := @ReorderCert.sound _ _ (M tr) I _ (traceSym tr) decArith_sound RK fk bk Dfk Dbk rk_ok rk_links ⟨Gen.callsOk_nil rfl, Gen.callsOk_nil rfl⟩
 
 end RelTests.ReorderLink

@@ -248,6 +248,7 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
     Person.ConvReorder.WB KL KR HeadF headF_of_inv (ObsC Pr V N)
     (fun s hq => hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2)
     (heads_of_preludes (Qc Pr) Person.ConvReorder.WB KL KR hdec (preL := preL0) trivial hpR
+      (fun _ h => Gen.callsOk_nil (by cases h; rfl)) (fun _ h => Gen.callsOk_nil (by cases h; rfl))
       (fun s hq s' r' rL rR =>
         let ⟨w0, u, v, hw, a, b, c, d, e, f, g, h, i, j⟩ := hs s hq s' r' rL rR
         ⟨w0, u, v, hw, a, b, c, fun _ => d, e, f, g, h, fun _ => i, j⟩)
@@ -604,8 +605,8 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
           InvV E imgB fullDom (initM elfB inR chR fp) (ReplaceCtxRV64.regionDL fnL []) fnL.entry Zq Kq b c)
         (initM elfO inL chL fp) (initM elfC inC chC fp) := by
   have hreg := regionEq_sums (V := Person.ConvHotExit.Vret) (N := 2400) hmL hmR hpreL hpreR
-    (Person.ConvPlug.sum_of_side _ cLc Drc hdcL hckL hdvL hvL _ hvalL)
-    (Person.ConvPlug.sum_of_side _ cRc Drc hdcR hckR hdvR hvR _ hvalR)
+    (Person.ConvPlug.sum_of_side _ cLc Drc hdcL hckL (Gen.callsOk_nil rfl) hdvL hvL _ hvalL)
+    (Person.ConvPlug.sum_of_side _ cRc Drc hdcR hckR (Gen.callsOk_nil rfl) hdvR hvR _ hvalR)
     (Person.ConvPlug.cmp_plug fin D8 hD8 hread) hwL_bci hwR_bci hdec hpR hs (hepi_of Person.ConvReorder.epi_check (hra_of hraA))
   have hexit := Person.ConvHotExit.hexit hrets
   have hexs := Person.ConvHotExit.hexs_2400 hretsp

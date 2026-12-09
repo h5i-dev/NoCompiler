@@ -17,6 +17,7 @@ abbrev M := Lowered.mach
 
 /-- A side's summary (`sumSide RC.left cL DL`, `sumSide RC.right cR DR`). -/
 theorem sumSide (S : Spec) (c : Code) (D : Dom) (hck : S.check I decV c D = true)
+    (hcc : Gen.CallsOk M I.ra (S.cfg I c D))
     (hv : S.visitOk I decV RC.out RC.len RC.lim = true)
     (FL : (Nat → Word) → (Word → NoCompiler.Byte) → Word → NoCompiler.Byte)
     (hN : ∀ w0 N u0, S.Inv M I w0 N 0 u0 → 0 < N)
@@ -35,7 +36,7 @@ theorem sumSide (S : Spec) (c : Code) (D : Dom) (hck : S.check I decV c D = true
   intro w0 N u0 sf h0 hrun
   obtain ⟨n, hn⟩ := hrun.toN
   obtain ⟨uE, hE, hst, ⟨m, _, hm⟩, hfr, hout⟩ :=
-    spec_level (hI := Lowered.sym) decV_sound hck hv w0 (hN w0 N u0 h0) h0 (FL w0 (M.mem u0))
+    spec_level (hI := Lowered.sym) decV_sound hck hcc hv w0 (hN w0 N u0 h0) h0 (FL w0 (M.mem u0))
       (fun k u u' hk hs hag => hval w0 N u0 k u u' h0 hk hs hag) hn
   exact ⟨uE, hst, Core.Run.ofN hm, hE, hfr, hout⟩
 

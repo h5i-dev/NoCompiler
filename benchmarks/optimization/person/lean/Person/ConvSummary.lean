@@ -86,6 +86,8 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
     (KL KR : State → State → Prop) (hdec : DecSound dec)
     (hpL : R.left.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cL D preL)
     (hpR : R.right.PreOk Lowered.isa dec R.left.zone R.left.zoneHi cR D preR)
+    (hpccL : ∀ P, preL = some P → Gen.CallsOk Lowered.mach Lowered.isa.ra (P.cfg Lowered.isa cL D))
+    (hpccR : ∀ P, preR = some P → Gen.CallsOk Lowered.mach Lowered.isa.ra (P.cfg Lowered.isa cR D))
     (hs : ∀ s, Q s → ∀ s' r', Core.Run (stepOf cL) (inDom D) s s' → Core.Run (stepOf cR) (inDom D) s r' →
       ∃ w0 u v, W s w0 ∧
         Core.Steps (stepOf cL) (inDom D) s u ∧ Core.Run (stepOf cL) (inDom D) u s' ∧
@@ -107,10 +109,10 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
   obtain ⟨w0, u, v, hw, su, ru, hsu, kLu, fru, sv, rv, hsv, kRv, frv⟩ := hs s hq s' r' runL runR
   obtain ⟨nL, rL⟩ := ru.toN
   obtain ⟨u0, mL, NL, -, rL', suL, frL, wzL, pL, hiL⟩ :=
-    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL w0 hsu rL
+    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpL hpccL w0 hsu rL
   obtain ⟨nR, rR⟩ := rv.toN
   obtain ⟨v0, mR, NR, -, rR', svR, frR, wzR, pR, hiR⟩ :=
-    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR w0 hsv rR
+    Spec.start_head (M := Lowered.mach) Lowered.sym hdec hpR hpccR w0 hsv rR
   refine ⟨w0, NL, NR, u0, v0, hw, su.trans suL, sv.trans svR, Core.Run.ofN rL', Core.Run.ofN rR',
     pL, pR, hiL, hiR, fun x hx => ?_, hKL s w0 u u0 hw kLu wzL, hKR s w0 v v0 hw kRv wzR⟩
   show Lowered.mach.mem u0 x = Lowered.mach.mem v0 x
@@ -121,7 +123,8 @@ theorem heads_of_preludes {cL cR : Code} {D : Dom} {R : ReorderCert} {dec : Path
     exit cut is the prelude `Pr`'s start cut takes a run to `Pr`'s start (`Pr.Inv` at rank 0 of 1),
     writing only in `P0`'s write zone (`prelude_head` with `inv_of_preC` for `inv_of_headC0`). -/
 theorem seg_to_pre {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P0 Pr : Spec} {c : Code}
-    {D : Dom} (hck : P0.check Lowered.isa dec c D = true) (hC : P0.exitC = some Pr.preC)
+    {D : Dom} (hck : P0.check Lowered.isa dec c D = true) (hcc : Gen.CallsOk Lowered.mach Lowered.isa.ra (P0.cfg Lowered.isa c D))
+    (hC : P0.exitC = some Pr.preC)
     (hB : P0.exitBufs = Pr.bufs) (hcells : P0.cells = []) (hwf : Pr.preC.wf = true) (hpc : Pr.C.pcLo = some Pr.h)
     (hrk : Pr.rank.regsOk true = true) (hNk : Pr.N.regsOk true = true)
     (w0 : Nat → Word) {u sf : State} {n : Nat}
@@ -132,7 +135,7 @@ theorem seg_to_pre {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {P0
       (∀ x, ¬ P0.WZ Lowered.isa w0 x → u'.mem x = u.mem x) ∧
       Pr.Inv (M := Lowered.mach) Lowered.isa w0 1 0 u' := by
   obtain ⟨u', m, hm, hrun', hst, hwr, -, -, hex⟩ :=
-    spec_seg (M := Lowered.mach) Lowered.sym hdec hck w0 1 0 u n sf hinv (by decide) hrun
+    spec_seg (M := Lowered.mach) Lowered.sym hdec hck hcc w0 1 0 u n sf hinv (by decide) hrun
   obtain ⟨-, -, hX⟩ := hex rfl
   obtain ⟨ρ, hch, huf, hw, hbufs⟩ := hX _ hC
   have hret : Lowered.mach.retOk (ρ.w Lowered.isa.ra) := by
