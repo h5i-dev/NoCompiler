@@ -1971,9 +1971,14 @@ pub(crate) fn explore(
             };
             for goal in obligations {
                 let premises = relevant(path, &goal);
-                if sat(&premises, &T::Bnot(b(goal.clone()))) != Some(false) {
+                if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
+                    let reason = if result == Some(true) {
+                        "satisfiable negation"
+                    } else {
+                        "SMT returned unknown"
+                    };
                     return Err(format!(
-                        "unproved replay fact at {:#x}: {}",
+                        "unproved replay fact at {:#x} ({reason}): {}",
                         end.pc,
                         show(&goal, &cx.names)
                     ));
