@@ -601,6 +601,12 @@ impl Ctx<'_> {
                 }
             }
         }
+        if std::env::var("NC_EXPLORE_PINS").is_ok() {
+            for (v, t) in &val {
+                eprintln!("pin {:#x} v{v} = {}", sb.head, show(t, &self.names));
+            }
+            eprintln!("pin {:#x} mem = {}", sb.head, show(&s.mem, &self.names));
+        }
         let mut regs = s.regs.clone();
         let listed: Vec<u64> = sb.regs[1].iter().map(|q| q.0).collect();
         for (r, e) in &sb.regs[1] {

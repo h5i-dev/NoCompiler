@@ -122,6 +122,13 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   prelude R fact MU + 4 * OD <=u O
   prelude R fact SH + 4 * OD <=u O
   prelude R fact BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  prelude R fact O <=u O + H * W * OD
+  prelude R fact IN <=u IN + H * W * D
+  prelude R fact FL <=u FL + OD * D
+  prelude R fact MU <=u MU + 4 * OD
+  prelude R fact SH <=u SH + 4 * OD
+  prelude R fact BI <=u BI + 4 * OD
   # the exits: L at its epilogue (sp = its frame), R at .LBB1_13 (sp = the block's)
   exit L sp = sp + 2032
   exit R sp = sp
@@ -235,6 +242,7 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L OD <=u 256
   fact L 8 <=u D
   fact L D <=u 256
+  fact L D & 7 == 0
   fact L O + H * W * OD <=u sp
   fact L sp <u 0x1000000000000000
   fact L IN + H * W * D <=u O
@@ -242,6 +250,13 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact L MU + 4 * OD <=u O
   fact L SH + 4 * OD <=u O
   fact L BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  fact L O <=u O + H * W * OD
+  fact L IN <=u IN + H * W * D
+  fact L FL <=u FL + OD * D
+  fact L MU <=u MU + 4 * OD
+  fact L SH <=u SH + 4 * OD
+  fact L BI <=u BI + 4 * OD
   fact R 1 <=u H
   fact R H <=u 128
   fact R 1 <=u W
@@ -257,6 +272,13 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact R MU + 4 * OD <=u O
   fact R SH + 4 * OD <=u O
   fact R BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  fact R O <=u O + H * W * OD
+  fact R IN <=u IN + H * W * D
+  fact R FL <=u FL + OD * D
+  fact R MU <=u MU + 4 * OD
+  fact R SH <=u SH + 4 * OD
+  fact R BI <=u BI + 4 * OD
   # ranks: L visits (b, y, x, oc) row-major; R visits j outer, p inner
   rank L ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
   rank R j * P + P - s4

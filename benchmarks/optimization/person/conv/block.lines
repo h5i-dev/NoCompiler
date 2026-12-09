@@ -85,6 +85,13 @@
   prelude R fact MU + 4 * OD <=u O
   prelude R fact SH + 4 * OD <=u O
   prelude R fact BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  prelude R fact O <=u O + H * W * OD
+  prelude R fact IN <=u IN + H * W * D
+  prelude R fact FL <=u FL + OD * D
+  prelude R fact MU <=u MU + 4 * OD
+  prelude R fact SH <=u SH + 4 * OD
+  prelude R fact BI <=u BI + 4 * OD
   # the exits: L at its epilogue (sp = its frame), R at .LBB1_13 (sp = the block's)
   exit L sp = sp + 2032
   exit R sp = sp

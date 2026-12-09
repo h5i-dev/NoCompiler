@@ -94,6 +94,7 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L min(lw(M1, ld(M1, sp + 2392) + 16), lw(M1, FS + 4)) == OD
   fact L divw(min(lw(M1, ld(M1, sp + 2392) + 16), lw(M1, FS + 4)), divw(lw(M1, IS + 16), lw(M1, FS + 16))) == OD
   fact L 0 <u lw(M1, ld(M1, sp + 2392) + 8) * lw(M1, ld(M1, sp + 2392) + 12) * lw(M1, ld(M1, sp + 2392) + 16)
+  fact L 0 <u H * W * OD
   # layout (Hyp): the structures lie above the entry sp and its 24 bytes of stack arguments, without wrapping
   fact L sp + 2408 <=u PR
   fact L PR <=u PR + 48
@@ -113,6 +114,7 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L OD <=u 256
   fact L 8 <=u D
   fact L D <=u 256
+  fact L D & 7 == 0
   fact L O + H * W * OD <=u sp
   fact L sp <u 0x1000000000000000
   fact L IN + H * W * D <=u O
@@ -120,6 +122,13 @@ reorder L 0x8d3e8 exit 0x8d69c R 0x8d3e8 exit 0x8d69c
   fact L MU + 4 * OD <=u O
   fact L SH + 4 * OD <=u O
   fact L BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  fact L O <=u O + H * W * OD
+  fact L IN <=u IN + H * W * D
+  fact L FL <=u FL + OD * D
+  fact L MU <=u MU + 4 * OD
+  fact L SH <=u SH + 4 * OD
+  fact L BI <=u BI + 4 * OD
   # the batch test as the code computes it (min of the two batch sizes, both 1)
   fact L 0 <s ite(lw(M1, ld(M1, sp + 2392) + 4) <s lw(M1, IS + 4), lw(M1, ld(M1, sp + 2392) + 4), lw(M1, IS + 4))
   # hints: the 32-bit products of the shapes are exact, and the products are bounded
