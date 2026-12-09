@@ -687,6 +687,17 @@ thread_local! {
     static OBLS: std::cell::RefCell<BTreeMap<String, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
+thread_local! {
+    static LEMS: std::cell::RefCell<Vec<T>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn with_lems<R>(l: &[T], f: impl FnOnce() -> R) -> R {
+    LEMS.with(|x| *x.borrow_mut() = l.to_vec());
+    let r = f();
+    LEMS.with(|x| x.borrow_mut().clear());
+    r
+}
+
 fn sound() -> bool {
     std::env::var_os("NC_EXPLORE_SOUND").is_some()
 }
@@ -769,7 +780,10 @@ fn holds(facts: &[T], c: &T) -> bool {
 fn oblige(kind: &str, c: &T) {
     // with its premises: the relevant facts of the path (a Lean table entry `(P, c, true)`)
     let facts = FACTS.with(|f| f.borrow().clone());
-    let ps: Vec<String> = relevant(&facts, c)
+    let mut fs = relevant(&facts, c);
+    // the region lemmas the decision used: premises too (entries of their own table)
+    fs.extend(LEMS.with(|l| l.borrow().clone()));
+    let ps: Vec<String> = fs
         .iter()
         .map(|f| format!("({}, true)", crate::relcert::lean(f)))
         .collect();
@@ -876,7 +890,14 @@ fn regions(facts: &[T]) -> Vec<(T, T)> {
 
 /// For an address `B + X` with `X` nonlinear and a region `B + L <= C`: the lemma `X < L` (a cell
 /// of the region; proved by hand in Lean, logged as an obligation).
-fn bounds(addr: &T, regs: &[(T, T)]) -> Vec<T> {
+fn bounds(addr: &T, regs: &[(T, T)], facts: &[T]) -> Vec<T> {
+    // a summand that is the base, or equal to it by a fact (the base reloaded from its slot)
+    let is_base = |x: &T, rb: &T| {
+        x == rb
+            || facts.iter().any(|f| {
+                matches!(f, T::Br(o, l, r) if o == "beq" && ((**l == *x && **r == *rb) || (**l == *rb && **r == *x)))
+            })
+    };
     fn summands(t: &T, out: &mut Vec<T>) {
         match t {
             T::Rop(o, a, c) if o == "add" => {
@@ -890,7 +911,7 @@ fn bounds(addr: &T, regs: &[(T, T)]) -> Vec<T> {
     let mut xs = Vec::new();
     summands(addr, &mut xs);
     for (rb, l) in regs {
-        if let Some(i) = xs.iter().position(|x| x == rb) {
+        if let Some(i) = xs.iter().position(|x| is_base(x, rb)) {
             let rest: Vec<T> = xs
                 .iter()
                 .enumerate()
@@ -939,14 +960,11 @@ fn disj_lits(a: &T, ow: u64, sb: &T, w: u64, fs: &[T], map: &mut BTreeMap<String
 fn apart(sa: &T, sw: u64, a: &T, w: u64) -> bool {
     let facts = FACTS.with(|f| f.borrow().clone());
     if nonlinear(sa) || nonlinear(a) {
-        // over the facts' names (a base reloaded from its slot is the base)
-        let sa = &rw_facts(sa, &facts);
-        let a = &rw_facts(a, &facts);
         // the nonlinear offsets as opaque values inside their regions (a lemma each), the rest
         // linear for the solver
         let regs = regions(&facts);
-        let mut lem = bounds(sa, &regs);
-        lem.extend(bounds(a, &regs));
+        let mut lem = bounds(sa, &regs, &facts);
+        lem.extend(bounds(a, &regs, &facts));
         let o1 = T::Br("bltu".into(), b(sa.clone()), b(add(a.clone(), w)));
         let o2 = T::Br("bltu".into(), b(a.clone()), b(add(sa.clone(), sw)));
         let c = T::Bnot(b(T::Ite(b(o1), b(o2), b(T::Blit(false)))));
@@ -958,14 +976,19 @@ fn apart(sa: &T, sw: u64, a: &T, w: u64) -> bool {
             .collect();
         fs.retain(|f| !matches!(f, T::Var(_)));
         let co = opaque(&c, &mut map);
+        if std::env::var("NC_EXPLORE_STUCK").is_ok() {
+            eprintln!("apart regs {regs:?}\n  lem {lem:?}");
+        }
         if holds(&fs, &co) {
             for l in &lem {
                 oblige("bound", l);
             }
-            oblige("apart", &c);
-            for l in disj_lits(a, w, sa, sw, &fs, &mut map) {
-                oblige("lit", &l);
-            }
+            with_lems(&lem, || {
+                oblige("apart", &c);
+                for l in disj_lits(a, w, sa, sw, &fs, &mut map) {
+                    oblige("lit", &l);
+                }
+            });
             return true;
         }
         return false;
@@ -1043,6 +1066,9 @@ fn load(op: &str, m: &T, a: &T) -> T {
                 continue;
             }
             oblige("stuck", &T::Br("beq".into(), b(a.clone()), sa.clone()));
+            if std::env::var("NC_EXPLORE_STUCK").is_ok() {
+                eprintln!("stuck load {a:?} w{w} past store {sa:?} w{sw}");
+            }
             break;
         }
         if sb != ab {
@@ -1566,14 +1592,13 @@ fn valid(facts: &[T], c: &T) -> Option<bool> {
         return None;
     }
     if sound() {
-        let c = &rw_facts(c, facts);
         // relevant facts; nonlinear subterms opaque, bounded by their region lemmas
         let regs = regions(facts);
         let mut lem = Vec::new();
         let mut addrs = Vec::new();
         collect_addrs(c, &mut addrs);
         for a in &addrs {
-            lem.extend(bounds(a, &regs));
+            lem.extend(bounds(a, &regs, facts));
         }
         let mut map = BTreeMap::new();
         let mut fs: Vec<T> = facts
@@ -1588,7 +1613,7 @@ fn valid(facts: &[T], c: &T) -> Option<bool> {
             for l in &lem {
                 oblige("bound", l);
             }
-            oblige("check", c);
+            with_lems(&lem, || oblige("check", c));
         } else {
             oblige("open", c);
         }
@@ -1637,7 +1662,16 @@ pub(crate) fn explore(
         regs[*r as usize] = e.clone();
     }
     let mut facts: Vec<T> = ro.facts[side].clone();
-    for (a, w, v) in &ro.slots[side] {
+    // sound mode: the slots as Lean's cut has them (`cutMem`: stored over `M1`, the first slot
+    // outermost), so a slot read is the cut's variable, spelled as Lean's exploration spells it
+    let mem = if sound() {
+        ro.slots[side].iter().rev().fold(mem, |m, (a, w, v)| {
+            T::St(*w, b(m), b(a.clone()), b(v.clone()))
+        })
+    } else {
+        mem
+    };
+    for (a, w, v) in ro.slots[side].iter().filter(|_| !sound()) {
         let op = match w {
             1 => "lbu",
             2 => "lhu",

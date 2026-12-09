@@ -4,6 +4,7 @@ import NoCompiler.Rel.Reorder.Unit
 import NoCompiler.Rel.Reorder.Buf
 import NoCompiler.Rel.Symbolic.LemmaSound
 import NoCompiler.Rel.Symbolic.Bits
+import NoCompiler.Rel.Symbolic.TabN
 
 /-!
 One side of the reorder rule from a checker run (any ISA of the generic checker).
@@ -148,6 +149,12 @@ structure Spec where
   /-- Refutation certificates found beforehand (untrusted, each checked where it is used,
       `refutesT`): the exploration's linear queries take them instead of searching. -/
   refs : RefTable := []
+  /-- Decisions made outside (the Rust exploration, by SMT), each proved (`tabOk`): taken before
+      any arithmetic, by the normalised terms (`decTabN`). -/
+  tab : TabN := []
+  tabOk : TabNOk tab := by intro e he; simp at he
+  /-- Whether the arithmetic may search (false: only the table and the certificates). -/
+  search : Bool := true
 
 /-- The write zone's part below `sp`. -/
 def Spec.wz (S : Spec) : Nat := (S.wzone.getD (S.zone, S.zoneHi)).1
@@ -190,9 +197,11 @@ def Spec.cvE (o : Rel.Side) (v : Nat) : Tm := (pin S.C [] o o v).getD (.var v)
 def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 /-- The exploration's linear decider: `decFast`, with the certificates of `refs` first. -/
-def Spec.decX (S : Spec) : Path → Tm → Option Bool := decArith1 (refutesT S.refs true)
+def Spec.decX (S : Spec) : Path → Tm → Option Bool :=
+  decTabN S.tab (decArith1 (refutesT S.refs S.search))
 
-theorem Spec.decX_sound (S : Spec) : DecSound S.decX := decArith1_sound (refutesT_sound S.refs true)
+theorem Spec.decX_sound (S : Spec) : DecSound S.decX :=
+  decTabN_sound S.tabOk (decArith1_sound (refutesT_sound S.refs S.search))
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++
