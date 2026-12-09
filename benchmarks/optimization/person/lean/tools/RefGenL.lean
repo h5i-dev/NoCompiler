@@ -14,8 +14,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.
 @[noinline] unsafe def recRef (r : IO.Ref (Std.HashMap (List (Tm × Bool)) Bool))
     (L : List (Tm × Bool)) : Bool := unsafeBaseIO do
   if let some b := (← r.get)[L]? then return b
-  -- decided by the SMT solver (REL_SMT), not by Lean's search
-  let b := refutesSMT L
+  -- decided by the SMT solver only (unknown: not refuted), never by Lean's search
+  let b ← (do pure ((← smtRefute L).getD false) : IO Bool).catchExceptions (fun _ => pure false)
   r.modify (·.insert L b)
   pure b
 

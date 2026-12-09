@@ -265,7 +265,11 @@ fn sat(facts: &[T], c: &T) -> Option<bool> {
             &s,
         );
     }
-    match crate::smt::solve(&s, 30).as_str() {
+    let t = std::env::var("NC_EXPLORE_T")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30);
+    match crate::smt::solve(&s, t).as_str() {
         "sat" => Some(true),
         "unsat" => Some(false),
         _ => None,
@@ -443,10 +447,19 @@ impl Ctx<'_> {
                     let target = pc.wrapping_add(imm.signed() as u64);
                     let cond = T::Br(op.mnemonic().into(), b(g(&s, a)), b(g(&s, c)));
                     let neg = T::Bnot(b(cond.clone()));
-                    let ct = sat(&facts, &cond);
-                    let cf = sat(&facts, &neg);
+                    let rf = relevant(&facts, &cond);
+                    let ct = sat(&rf, &cond);
+                    let cf = sat(&rf, &neg);
                     let txt = show(&cond, &self.names);
                     eprintln!("{pc:#x} {ct:?}/{cf:?} {}", &txt[..txt.len().min(160)]);
+                    if sound() {
+                        FACTS.with(|f| *f.borrow_mut() = facts.clone());
+                        match (ct, cf) {
+                            (Some(false), _) => oblige("branch", &neg),
+                            (_, Some(false)) => oblige("branch", &cond),
+                            _ => {}
+                        }
+                    }
                     match (ct, cf) {
                         (Some(false), _) => {
                             br.push(format!("{pc:#x} {txt}: false (SMT)"));
@@ -478,6 +491,9 @@ impl Ctx<'_> {
                         LdOp::Lhu => "lhu",
                         LdOp::Lwu => "lwu",
                     };
+                    if sound() {
+                        FACTS.with(|f| *f.borrow_mut() = facts.clone());
+                    }
                     set = Some((rd.0, load(n, &s.mem, &a)));
                 }
                 Instr::Store(op, rs1, rs2, imm) => {
@@ -665,6 +681,321 @@ fn ld_width(op: &str) -> (u64, bool) {
 }
 
 thread_local! {
+    /// the current path's facts (sound mode: loads past stores decided by SMT under them)
+    static FACTS: std::cell::RefCell<Vec<T>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// the decisions the Lean check must accept: claim (Lean syntax) -> uses
+    static OBLS: std::cell::RefCell<BTreeMap<String, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+fn sound() -> bool {
+    std::env::var_os("NC_EXPLORE_SOUND").is_some()
+}
+
+/// The atoms (variables, memories, loads) of a term.
+fn atoms_of(t: &T, out: &mut Vec<String>) {
+    match t {
+        T::Var(_) | T::Mvar(_) | T::Hv(..) => out.push(format!("{t:?}")),
+        T::Ld(..) => {
+            out.push(format!("{t:?}"));
+        }
+        T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) => {
+            atoms_of(a, out);
+            atoms_of(c, out)
+        }
+        T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => {
+            atoms_of(a, out)
+        }
+        T::Ite(c, a, d) => {
+            atoms_of(c, out);
+            atoms_of(a, out);
+            atoms_of(d, out)
+        }
+        _ => {}
+    }
+}
+
+/// The facts connected to `c` through shared atoms.
+fn relevant(facts: &[T], c: &T) -> Vec<T> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut v = Vec::new();
+    atoms_of(c, &mut v);
+    seen.extend(v);
+    let fa: Vec<BTreeSet<String>> = facts
+        .iter()
+        .map(|f| {
+            let mut v = Vec::new();
+            atoms_of(f, &mut v);
+            v.into_iter().collect()
+        })
+        .collect();
+    let mut used = vec![false; facts.len()];
+    loop {
+        let mut grew = false;
+        for (i, a) in fa.iter().enumerate() {
+            if !used[i] && a.iter().any(|x| seen.contains(x)) {
+                used[i] = true;
+                grew = true;
+                seen.extend(a.iter().cloned());
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    facts
+        .iter()
+        .zip(used)
+        .filter(|(_, u)| *u)
+        .map(|(f, _)| f.clone())
+        .collect()
+}
+
+thread_local! {
+    static MEMO: std::cell::RefCell<BTreeMap<String, bool>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// `facts ⊢ c`, by SMT over the relevant facts, memoised.
+fn holds(facts: &[T], c: &T) -> bool {
+    let fs = relevant(facts, c);
+    let key = format!("{c:?}|{fs:?}");
+    if let Some(r) = MEMO.with(|m| m.borrow().get(&key).copied()) {
+        return r;
+    }
+    let r = sat(&fs, &T::Bnot(b(c.clone()))) == Some(false);
+    MEMO.with(|m| m.borrow_mut().insert(key, r));
+    r
+}
+
+fn oblige(kind: &str, c: &T) {
+    // with its premises: the relevant facts of the path (a Lean table entry `(P, c, true)`)
+    let facts = FACTS.with(|f| f.borrow().clone());
+    let ps: Vec<String> = relevant(&facts, c)
+        .iter()
+        .map(|f| format!("({}, true)", crate::relcert::lean(f)))
+        .collect();
+    let k = format!(
+        "{kind} ([{}], {}, true)",
+        ps.join(", "),
+        crate::relcert::lean(c)
+    );
+    OBLS.with(|o| *o.borrow_mut().entry(k).or_insert(0) += 1);
+}
+
+/// Whether a term multiplies two non-constants (nonlinear: left to a lemma, not to the solver).
+fn nonlinear(t: &T) -> bool {
+    match t {
+        T::Rwop(o, a, c) if o == "mulw" => {
+            !matches!(**a, T::Lit(_)) && !matches!(**c, T::Lit(_)) || nonlinear(a) || nonlinear(c)
+        }
+        T::Rop(o, a, c) if o == "mul" => {
+            !matches!(**a, T::Lit(_)) && !matches!(**c, T::Lit(_)) || nonlinear(a) || nonlinear(c)
+        }
+        T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) => nonlinear(a) || nonlinear(c),
+        T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => nonlinear(a),
+        T::Ite(c, a, d) => nonlinear(c) || nonlinear(a) || nonlinear(d),
+        _ => false,
+    }
+}
+
+/// `t` with each maximal nonlinear subterm replaced by an opaque variable (the same for equal
+/// subterms).
+fn opaque(t: &T, map: &mut BTreeMap<String, u64>) -> T {
+    if nonlinear(t) {
+        let ok = match t {
+            T::Rop(o, a, c) if o == "add" => Some((a, c)),
+            T::Rwop(o, a, c) if o == "addw" => None.or(Some((a, c))).filter(|_| false),
+            _ => None,
+        };
+        if let Some((a, c)) = ok {
+            return T::Rop("add".into(), b(opaque(a, map)), b(opaque(c, map)));
+        }
+        if let T::Br(o, a, c) = t {
+            return T::Br(o.clone(), b(opaque(a, map)), b(opaque(c, map)));
+        }
+        if let T::Bnot(a) = t {
+            return T::Bnot(b(opaque(a, map)));
+        }
+        if let T::Ite(c, a, d) = t {
+            return T::Ite(b(opaque(c, map)), b(opaque(a, map)), b(opaque(d, map)));
+        }
+        let k = format!("{t:?}");
+        let n = map.len() as u64;
+        let id = *map.entry(k).or_insert(2_000_000 + n);
+        return T::Var(id);
+    }
+    t.clone()
+}
+
+/// The load addresses inside a term.
+fn collect_addrs(t: &T, out: &mut Vec<T>) {
+    match t {
+        T::Ld(_, m, a) => {
+            out.push((**a).clone());
+            collect_addrs(m, out);
+            collect_addrs(a, out)
+        }
+        T::St(_, m, a, v) => {
+            collect_addrs(m, out);
+            collect_addrs(a, out);
+            collect_addrs(v, out)
+        }
+        T::Rop(_, a, c) | T::Rwop(_, a, c) | T::Br(_, a, c) => {
+            collect_addrs(a, out);
+            collect_addrs(c, out)
+        }
+        T::Uop(_, a) | T::Sh(_, a, _) | T::Shw(_, a, _) | T::B2w(a) | T::Bnot(a) => {
+            collect_addrs(a, out)
+        }
+        T::Ite(c, a, d) => {
+            collect_addrs(c, out);
+            collect_addrs(a, out);
+            collect_addrs(d, out)
+        }
+        _ => {}
+    }
+}
+
+/// The region facts `B + L <= C` among the facts: `(B, L)`.
+fn regions(facts: &[T]) -> Vec<(T, T)> {
+    let mut v = Vec::new();
+    for f in facts {
+        if let T::Bnot(x) = f {
+            if let T::Br(o, _, r) = &**x {
+                if o == "bltu" {
+                    if let T::Rop(o2, bb, l) = &**r {
+                        if o2 == "add" {
+                            v.push(((**bb).clone(), (**l).clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
+/// For an address `B + X` with `X` nonlinear and a region `B + L <= C`: the lemma `X < L` (a cell
+/// of the region; proved by hand in Lean, logged as an obligation).
+fn bounds(addr: &T, regs: &[(T, T)]) -> Vec<T> {
+    fn summands(t: &T, out: &mut Vec<T>) {
+        match t {
+            T::Rop(o, a, c) if o == "add" => {
+                summands(a, out);
+                summands(c, out)
+            }
+            t => out.push(t.clone()),
+        }
+    }
+    let mut v = Vec::new();
+    let mut xs = Vec::new();
+    summands(addr, &mut xs);
+    for (rb, l) in regs {
+        if let Some(i) = xs.iter().position(|x| x == rb) {
+            let rest: Vec<T> = xs
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, x)| x.clone())
+                .collect();
+            if rest.iter().any(nonlinear) {
+                let mut it = rest.into_iter();
+                let first = it.next().unwrap();
+                let x = it.fold(first, |acc, y| T::Rop("add".into(), b(acc), b(y)));
+                v.push(T::Br("bltu".into(), b(x), b(l.clone())));
+            }
+        }
+    }
+    v
+}
+
+/// Lean's `disjLits a b ow w` (load `a`, `ow` bytes; store `b`, `w` bytes): the conjunction that
+/// holds (store wholly below the load, or above), as Lean's `disjP` asks it literal by literal.
+fn disj_lits(a: &T, ow: u64, sb: &T, w: u64, fs: &[T], map: &mut BTreeMap<String, u64>) -> Vec<T> {
+    let nb = |x: T| T::Bnot(b(x));
+    let lt = |x: T, y: T| T::Br("bltu".into(), b(x), b(y));
+    let aw = add(a.clone(), ow);
+    let bw = add(sb.clone(), w);
+    let al = add(a.clone(), ow - 1);
+    let bl = add(sb.clone(), w - 1);
+    let c1 = vec![
+        nb(lt(bw.clone(), sb.clone())),
+        nb(lt(a.clone(), bw)),
+        nb(lt(al, a.clone())),
+    ];
+    let c2 = vec![
+        nb(lt(aw.clone(), a.clone())),
+        nb(lt(sb.clone(), aw)),
+        nb(lt(bl, sb.clone())),
+    ];
+    for c in [c1, c2] {
+        if c.iter().all(|l| holds(fs, &opaque(l, map))) {
+            return c;
+        }
+    }
+    Vec::new()
+}
+
+/// Sound mode: a store at `sa` (`sw` bytes) and a load at `a` (`w` bytes) apart under the facts.
+fn apart(sa: &T, sw: u64, a: &T, w: u64) -> bool {
+    let facts = FACTS.with(|f| f.borrow().clone());
+    if nonlinear(sa) || nonlinear(a) {
+        // over the facts' names (a base reloaded from its slot is the base)
+        let sa = &rw_facts(sa, &facts);
+        let a = &rw_facts(a, &facts);
+        // the nonlinear offsets as opaque values inside their regions (a lemma each), the rest
+        // linear for the solver
+        let regs = regions(&facts);
+        let mut lem = bounds(sa, &regs);
+        lem.extend(bounds(a, &regs));
+        let o1 = T::Br("bltu".into(), b(sa.clone()), b(add(a.clone(), w)));
+        let o2 = T::Br("bltu".into(), b(a.clone()), b(add(sa.clone(), sw)));
+        let c = T::Bnot(b(T::Ite(b(o1), b(o2), b(T::Blit(false)))));
+        let mut map = BTreeMap::new();
+        let mut fs: Vec<T> = facts
+            .iter()
+            .chain(lem.iter())
+            .map(|f| opaque(f, &mut map))
+            .collect();
+        fs.retain(|f| !matches!(f, T::Var(_)));
+        let co = opaque(&c, &mut map);
+        if holds(&fs, &co) {
+            for l in &lem {
+                oblige("bound", l);
+            }
+            oblige("apart", &c);
+            for l in disj_lits(a, w, sa, sw, &fs, &mut map) {
+                oblige("lit", &l);
+            }
+            return true;
+        }
+        return false;
+    }
+    // overlap: sa < a + w  and  a < sa + sw
+    let o1 = T::Br("bltu".into(), b(sa.clone()), b(add(a.clone(), w)));
+    let o2 = T::Br("bltu".into(), b(a.clone()), b(add(sa.clone(), sw)));
+    let c = T::Bnot(b(T::Ite(b(o1.clone()), b(o2.clone()), b(T::Blit(false)))));
+    if holds(&facts, &c) {
+        oblige(
+            "apart",
+            &T::Bnot(b(T::Ite(b(o1), b(o2), b(T::Blit(false))))),
+        );
+        return true;
+    }
+    false
+}
+
+/// Sound mode: the load's address is the store's under the facts.
+fn same(sa: &T, a: &T) -> bool {
+    let facts = FACTS.with(|f| f.borrow().clone());
+    let c = T::Br("beq".into(), b(a.clone()), b(sa.clone()));
+    if holds(&facts, &c) {
+        oblige("same", &c);
+        return true;
+    }
+    false
+}
+
+thread_local! {
     static OUT: std::cell::RefCell<Option<T>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -694,6 +1025,26 @@ fn load(op: &str, m: &T, a: &T) -> T {
     let mut cur = m;
     while let T::St(sw, m2, sa, sv) = cur {
         let (sb, sk) = split(sa);
+        if sb != ab && sound() {
+            if *sw == w && same(sa, a) {
+                let v = (**sv).clone();
+                return match (w, signed) {
+                    (8, _) => v,
+                    (4, true) => T::Rwop("addw".into(), b(v), b(lit(0))),
+                    (4, false) => T::Rop("and".into(), b(v), b(lit(0xffff_ffff))),
+                    (2, true) => T::Uop("sexth".into(), b(v)),
+                    (2, false) => T::Uop("zexth".into(), b(v)),
+                    (1, true) => T::Uop("sextb".into(), b(v)),
+                    _ => T::Rop("and".into(), b(v), b(lit(0xff))),
+                };
+            }
+            if apart(sa, *sw, a, w) {
+                cur = m2;
+                continue;
+            }
+            oblige("stuck", &T::Br("beq".into(), b(a.clone()), sa.clone()));
+            break;
+        }
         if sb != ab {
             // exploration only (the Lean check has the frame facts): the stack frame is apart
             // from every address not on the stack
@@ -1056,6 +1407,26 @@ fn bad_writes(st: &St8, head0: &St8, cells: &[T], zh: u64, pf: &[T]) -> Vec<Stri
                 let ai = add(a.as_ref().clone(), i);
                 cells.iter().any(|c| {
                     poly(&ai) == poly(c)
+                        || (sound() && {
+                            // the 32-bit index arithmetic exact (a lemma: no wrap under the
+                            // bounds), then the same polynomial as the cell
+                            let a2 = rw_facts(a, pf);
+                            let ok = poly(&add(w_exact(&a2), i)) == poly(&rw_facts(&fold_k(c), pf));
+                            if !ok {
+                                eprintln!(
+                                    "  write {} vs cell {}",
+                                    text(&add(w_exact(&a2), i), &BTreeMap::new(), 0),
+                                    text(&rw_facts(&fold_k(c), pf), &BTreeMap::new(), 0)
+                                );
+                            }
+                            if ok {
+                                oblige(
+                                    "exact",
+                                    &T::Br("beq".into(), b(a2.clone()), b(w_exact(&a2))),
+                                );
+                            }
+                            ok
+                        })
                         || valid(pf, &T::Br("beq".into(), b(ai.clone()), b(c.clone())))
                             == Some(true)
                 })
@@ -1194,6 +1565,36 @@ fn valid(facts: &[T], c: &T) -> Option<bool> {
     if std::env::var_os("NC_EXPLORE_NOSMT").is_some() {
         return None;
     }
+    if sound() {
+        let c = &rw_facts(c, facts);
+        // relevant facts; nonlinear subterms opaque, bounded by their region lemmas
+        let regs = regions(facts);
+        let mut lem = Vec::new();
+        let mut addrs = Vec::new();
+        collect_addrs(c, &mut addrs);
+        for a in &addrs {
+            lem.extend(bounds(a, &regs));
+        }
+        let mut map = BTreeMap::new();
+        let mut fs: Vec<T> = facts
+            .iter()
+            .chain(lem.iter())
+            .map(|f| opaque(f, &mut map))
+            .collect();
+        fs.retain(|f| !matches!(f, T::Var(_)));
+        let co = opaque(c, &mut map);
+        let r = holds(&fs, &co);
+        if r {
+            for l in &lem {
+                oblige("bound", l);
+            }
+            oblige("check", c);
+        } else {
+            oblige("open", c);
+        }
+        eprintln!("  check {r:?}");
+        return if r { Some(true) } else { None };
+    }
     let r = sat(facts, &T::Bnot(b(c.clone()))).map(|x| !x);
     eprintln!("  check {r:?}");
     r
@@ -1308,6 +1709,9 @@ pub(crate) fn explore(
             .collect();
         s += &format!("trace {k} {:#x} {}\n", p.pc, tr.join(" "));
         let Some((st, pf)) = &p.state else { continue };
+        if sound() {
+            FACTS.with(|f| *f.borrow_mut() = pf.clone());
+        }
         if p.pc == ro.exit[side] || exit_cut.as_ref().is_some_and(|e| e.pc == p.pc) {
             // at the exit: the last iteration (rank + 1 = count) and the exit cut
             let mut bad: Vec<String> = Vec::new();
@@ -1480,6 +1884,13 @@ pub(crate) fn explore(
         let m = rw_facts(&fold_k(&merge(&ps)), &facts0);
         s += &format!("cell {ci} merged: {}\n", text(&m, &cx.names, 0));
         s += &format!("cell {ci} lean: {}\n", crate::relcert::lean(&m));
+    }
+    if sound() {
+        OBLS.with(|o| {
+            for (k, n) in o.borrow().iter() {
+                s += &format!("obl {n} {k}\n");
+            }
+        });
     }
     Ok(s[flushed..].to_string())
 }
