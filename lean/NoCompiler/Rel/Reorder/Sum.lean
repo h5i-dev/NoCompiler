@@ -362,6 +362,56 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       · cases hend
   · cases hend
 
+/-- Lift the checked machine update to a specified accumulator at each counter.
+    Only the one-iteration equation is supplied by the model. -/
+theorem sum_step_model (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (hck : S.check I dec c D = true) (w0 : Nat → Word) (ρb : Env) (hbu : ρb.u = M.uf)
+    (hbw : ∀ i, i < 32 → ρb.w i = w0 i) (acc : Nat → Word)
+    (update : ∀ k : Word, k < S.N.W ρb →
+      S.op (acc k.toNat) (S.G ρb k) = acc (k.toNat + 1))
+    {k : Word} (within : k < S.N.W ρb) {u sf : M.S} {n : Nat}
+    (inv : S.Inv M I w0 ρb k (acc k.toNat) u)
+    (run : Core.Run.N (M.step c) (M.inD D) n u sf) :
+    ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+      Core.Steps (M.step c) (M.inD D) u u' ∧
+      ((k + 1 < S.N.W ρb ∧ S.Inv M I w0 ρb (k + 1) (acc (k + 1).toNat) u') ∨
+        (k + 1 = S.N.W ρb ∧ S.Exit M I w0 ρb (acc (S.N.W ρb).toNat) u')) := by
+  obtain ⟨u', m, hm, rest, steps, next⟩ :=
+    sum_step hI hdec hck w0 ρb hbu hbw k (acc k.toNat) u n sf inv run
+  have noWrap : (k + 1).toNat = k.toNat + 1 := by
+    rw [BitVec.lt_def] at within
+    rw [BitVec.toNat_add]
+    have bound := (S.N.W ρb).isLt
+    change (k.toNat + 1) % (2 ^ 64) = k.toNat + 1
+    omega
+  rw [update k within, ← noWrap] at next
+  refine ⟨u', m, hm, rest, steps, next.imp id ?_⟩
+  rintro ⟨last, exit⟩
+  exact ⟨last, last ▸ exit⟩
+
+/-- A finished machine run establishes the model at the exit, by preserving
+    the model at every visit. -/
+theorem sum_model_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (hck : S.check I dec c D = true) (w0 : Nat → Word) (ρb : Env) (hbu : ρb.u = M.uf)
+    (hbw : ∀ i, i < 32 → ρb.w i = w0 i) (acc : Nat → Word)
+    (update : ∀ k : Word, k < S.N.W ρb →
+      S.op (acc k.toNat) (S.G ρb k) = acc (k.toNat + 1)) :
+    ∀ n k u sf, k < S.N.W ρb → S.Inv M I w0 ρb k (acc k.toNat) u →
+      Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+        Core.Steps (M.step c) (M.inD D) u u' ∧
+        S.Exit M I w0 ρb (acc (S.N.W ρb).toNat) u' := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro k u sf hk inv run
+    obtain ⟨u', m, hm, rest, steps, next⟩ :=
+      sum_step_model hI hdec hck w0 ρb hbu hbw acc update hk inv run
+    rcases next with ⟨lt, inv'⟩ | ⟨_, exit⟩
+    · obtain ⟨v, j, hj, rest', steps', exit⟩ := ih m hm _ _ _ lt inv' rest
+      exact ⟨v, j, Nat.lt_trans hj hm, rest', steps.trans steps', exit⟩
+    · exact ⟨u', m, hm, rest, steps, exit⟩
+
 /-- `Σ_{i<n} f i` over words. -/
 def wsum (f : Nat → Word) : Nat → Word
   | 0 => 0
