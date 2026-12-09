@@ -120,7 +120,7 @@ pub(super) fn upper(imm: u32) -> i64 {
 }
 
 /// `auipc`/`lui rd` (ordinary, or compressed `c.lui`): destination and value.
-fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
+pub(super) fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
     let (w, x) = fetch(t, pc)?;
     if w == 4 {
         match decode(x)? {
@@ -140,7 +140,7 @@ fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
 }
 
 /// An instruction adding an immediate to a base register: base, immediate, destination, `jalr`.
-fn low_of(t: &Text, pc: u64) -> Option<(u8, i64, u8, bool)> {
+pub(super) fn low_of(t: &Text, pc: u64) -> Option<(u8, i64, u8, bool)> {
     let (w, x) = fetch(t, pc)?;
     if w == 4 {
         return match decode(x)? {

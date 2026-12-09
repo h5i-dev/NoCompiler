@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.Entry
 
 /-!
 # The address-taken scan (supporting H-call, docs/specification/replacement.md)
@@ -251,5 +251,95 @@ theorem addrOk_of_walks {d : Nat} {t : PTree d} {base T0 TS FS : Nat} {e : Word}
         rw [BitVec.toNat_sub, BitVec.toNat_add, hbase]; omega
       rw [e2, Nat.add_assoc]
       exact (hagree _ (by omega)).symm
+
+end NoCompiler.Rel.ReplaceMixed
+
+namespace NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel
+open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+
+/-- The link address written to `ra` by an instruction decoded at `pc`. -/
+def raLinkAt (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Option Word :=
+  match fetch pc with
+  | some raw =>
+    match decodeFetched raw with
+    | some (.integer (.jal rd _)) | some (.integer (.jalr rd _ _)) =>
+      if rd == Reg.ra then some (pc + raw.1.bytes) else none
+    | _ => none
+  | none => none
+
+/-- Only a two-byte or four-byte instruction can write this link address. -/
+def raLinkTo (fetch : Word → Option (Width × BitVec 32)) (link : Word) : Bool :=
+  raLinkAt fetch (link - 2) == some link || raLinkAt fetch (link - 4) == some link
+
+/-- Decode an adjacent upper-immediate instruction and indirect jump. The result is the address
+of the jump and its target when both instructions execute consecutively. -/
+def pairJump (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Option (Word × Word) :=
+  match fetch pc with
+  | some raw =>
+    match decodeFetched raw with
+    | some (.integer i) =>
+      match upperOf pc i with
+      | some (r, upper) =>
+        let next := pc + raw.1.bytes
+        match (fetch next).bind decodeFetched with
+        | some (.integer (.jalr _ base off)) =>
+          if r != 0 && r == base then some (next, (upper + off.signExtend 64) &&& ~~~1) else none
+        | _ => none
+      | none => none
+    | _ => none
+  | none => none
+
+private theorem upperOf_step {i : Instr} {w : Width} {s t : State} {r : Reg} {upper : Word}
+    (hb : upperOf s.pc i = some (r, upper)) (hr : r ≠ 0)
+    (run : RV64Mixed.execInteger w i s = some t) : t.pc = s.pc + w.bytes ∧ t.reg r = upper := by
+  cases i <;> simp [upperOf] at hb
+  all_goals
+    obtain ⟨rfl, rfl⟩ := hb
+    simp [RV64Mixed.execInteger, NoCompiler.exec] at run
+    subst t
+    exact ⟨rfl, by simp only [setPc_reg, State.reg_setReg_same _ _ _ hr]⟩
+
+/-- A checked pair gives the target of two consecutive hardware steps at its addresses. -/
+theorem pairJump_sound {img : Image} {P : Perm} {a b c : RV64Mixed.State} {pc target : Word}
+    (hpair : pairJump img.fetch a.integer.pc = some (pc, target))
+    (first : RV64Mixed.Step img P a b)
+    (second : RV64Mixed.Step img P b c) : b.integer.pc = pc ∧ c.integer.pc = target := by
+  obtain ⟨raw, op, hf, hd, allowed, he⟩ := step_inv first
+  obtain ⟨raw', op', hf', hd', allowed', he'⟩ := step_inv second
+  simp only [pairJump, hf, hd] at hpair
+  cases op <;> simp at hpair
+  rename_i i
+  cases hu : upperOf a.integer.pc i with
+  | none => simp [hu] at hpair
+  | some upper =>
+    obtain ⟨r, value⟩ := upper
+    try simp only [hu] at hpair
+    cases hnext : img.fetch (a.integer.pc + raw.1.bytes) with
+    | none => simp [hnext] at hpair
+    | some low =>
+      cases hdec : decodeFetched low with
+      | none => simp [hnext, hdec] at hpair
+      | some op =>
+        cases op <;> simp [hnext, hdec] at hpair
+        rename_i j
+        cases j <;> simp at hpair
+        rename_i rd base off
+        obtain ⟨⟨hr, rfl⟩, heq, ht⟩ := hpair
+        obtain ⟨u, huExec, hb⟩ := Option.map_eq_some_iff.mp he
+        obtain ⟨hpc, hreg⟩ := upperOf_step hu hr huExec
+        have hmid : b.integer.pc = a.integer.pc + raw.1.bytes := by
+          rw [← hb]
+          exact hpc
+        rw [hmid, hnext] at hf'
+        cases hf'
+        rw [hdec] at hd'
+        cases hd'
+        obtain ⟨v, hvExec, hc⟩ := Option.map_eq_some_iff.mp he'
+        refine ⟨hmid.trans heq, ?_⟩
+        rw [← hc]
+        change v.pc = target
+        rw [(execInteger_jalr hvExec).1, ← hb]
+        rw [hreg]; exact ht
 
 end NoCompiler.Rel.ReplaceMixed

@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 mod a64;
+pub(crate) mod addr_origins;
 mod deadstack;
 mod deadx;
 pub(crate) mod export;
@@ -414,10 +415,10 @@ pub(crate) struct Text<'a> {
 
 impl Text<'_> {
     fn get(&self, va: u64, n: u64) -> Option<u32> {
-        if va < self.base || va + n > self.base + self.size {
+        if va < self.base || va.checked_add(n)? > self.base.checked_add(self.size)? {
             return None;
         }
-        let at = (self.off + va - self.base) as usize;
+        let at = usize::try_from(self.off.checked_add(va - self.base)?).ok()?;
         rd(self.bytes, at, n as usize).ok().map(|v| v as u32)
     }
 }

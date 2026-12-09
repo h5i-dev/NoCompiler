@@ -481,6 +481,8 @@ pub enum EquivCommand {
     },
     /// Print the active SMT solvers.
     Solvers,
+    /// Enumerate candidate RV64 code address origins from a static ELF.
+    AddrOrigins(crate::l4gen::addr_origins::AddrOriginsArgs),
     /// Check lemmas and report their provenance.
     Lemmas(LemmaArgs),
     /// Print the regions and input ranges of an RV64 signature as JSON.
@@ -542,6 +544,7 @@ impl EquivCommand {
                 Err(e) => input_error(format!("{source}: {e}")),
             },
             Self::Verify(args) => args.run(),
+            Self::AddrOrigins(args) => args.run(),
             Self::L4(args) => {
                 eprintln!(
                     "nocompiler-rel: `l4` is deprecated; use `verify ORIG.elf:FUNC CANDIDATE`"
