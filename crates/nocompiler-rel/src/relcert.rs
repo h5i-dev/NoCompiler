@@ -1527,6 +1527,8 @@ pub(crate) struct Raw {
     /// Proved callees applied as contracts (Gen `CallC`): side, entry, result registers with
     /// their function numbers. The arguments are a0, a1, a2.
     pub(crate) contracts: Vec<Contract>,
+    /// SMT diagnostic queries on a contract's argument registers, grouped by side and entry.
+    pub(crate) contract_pre: Vec<(usize, u64, T)>,
 }
 
 fn save_names(
@@ -1719,6 +1721,7 @@ pub fn text_to_cert_all(
     let mut lemmas: Vec<(String, Vec<T>)> = Vec::new();
     let mut calls: Vec<u64> = Vec::new();
     let mut contracts: Vec<Contract> = Vec::new();
+    let mut contract_pre = Vec::new();
     let mut contract_names: Vec<(usize, String)> = Vec::new();
     let mut exits: Vec<u64> = Vec::new();
     let mut cuts: Vec<Cut> = Vec::new();
@@ -1774,6 +1777,21 @@ pub fn text_to_cert_all(
                     // a lemma hint: global (sound wherever its premises are proved), with the
                     // names of the cut it is written in
                     lemmas.push(use_hint(rest, &names)?);
+                    return Ok(());
+                }
+                "contract-pre" => {
+                    let Some((sd @ ("L" | "R"), tail)) =
+                        rest.trim().split_once(char::is_whitespace)
+                    else {
+                        return Err("contract-pre L|R <pc> <condition>".into());
+                    };
+                    let (entry, condition) = tail
+                        .trim_start()
+                        .split_once(char::is_whitespace)
+                        .ok_or("contract-pre L|R <pc> <condition>")?;
+                    let side = side_ix(sd);
+                    let pc = resolve_point(entry, if side == 0 { labels_l } else { labels_r })?;
+                    contract_pre.push((side, pc, expr(condition, &BTreeMap::new())?));
                     return Ok(());
                 }
                 "contract" => {
@@ -2767,6 +2785,7 @@ pub fn text_to_cert_all(
             sums,
             calls,
             contracts,
+            contract_pre,
         },
     })
 }

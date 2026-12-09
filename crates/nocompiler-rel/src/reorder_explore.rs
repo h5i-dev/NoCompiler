@@ -305,6 +305,7 @@ struct Ctx<'a> {
     calls: &'a [u64],
     /// this side's contracts: entry, result registers and their function numbers
     ccs: Vec<(u64, Vec<(u8, u64)>)>,
+    contract_pre: Vec<(u64, T)>,
     stops: Vec<u64>,
     sums: Vec<&'a SumBlock>,
     names: BTreeMap<u64, String>,
@@ -314,6 +315,7 @@ struct Ctx<'a> {
     out: Vec<PathEnd>,
     depth: usize,
     emit_values: bool,
+    unproved_contract_pre: bool,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -392,6 +394,30 @@ impl Ctx<'_> {
                     return;
                 };
                 let (a0, a1, a2) = (s.regs[10].clone(), s.regs[11].clone(), s.regs[12].clone());
+                for (_, condition) in self.contract_pre.iter().filter(|(entry, _)| *entry == pc) {
+                    let args =
+                        BTreeMap::from([(10, a0.clone()), (11, a1.clone()), (12, a2.clone())]);
+                    let Some(goal) = subst(condition, &args) else {
+                        eprintln!("{pc:#x}: cannot instantiate contract precondition");
+                        self.unproved_contract_pre = true;
+                        continue;
+                    };
+                    let status = match sat(&facts, &T::Bnot(b(goal.clone()))) {
+                        Some(false) => "entailed",
+                        Some(true) => {
+                            self.unproved_contract_pre = true;
+                            "counterexample"
+                        }
+                        None => {
+                            self.unproved_contract_pre = true;
+                            "unknown"
+                        }
+                    };
+                    eprintln!(
+                        "{pc:#x} (return {r:#x}): contract precondition {status}: {}",
+                        show(&goal, &self.names)
+                    );
+                }
                 eprintln!(
                     "{pc:#x} contract args {} / {} / {}",
                     show(&a0, &self.names),
@@ -1729,11 +1755,22 @@ fn valid(facts: &[T], c: &T) -> Option<bool> {
 
 fn subst(t: &T, val: &BTreeMap<u64, T>) -> Option<T> {
     Some(match t {
-        T::Var(v) if *v >= 32 => val.get(v)?.clone(),
+        T::Var(v) => match val.get(v) {
+            Some(value) => value.clone(),
+            None if *v < 32 => t.clone(),
+            None => return None,
+        },
         T::Rop(o, a, c) => T::Rop(o.clone(), b(subst(a, val)?), b(subst(c, val)?)),
         T::Rwop(o, a, c) => T::Rwop(o.clone(), b(subst(a, val)?), b(subst(c, val)?)),
         T::Ld(o, m, a) => T::Ld(o.clone(), b(subst(m, val)?), b(subst(a, val)?)),
         T::Sh(o, a, n) => T::Sh(o.clone(), b(subst(a, val)?), *n),
+        T::Shw(o, a, n) => T::Shw(o.clone(), b(subst(a, val)?), *n),
+        T::Uop(o, a) => T::Uop(o.clone(), b(subst(a, val)?)),
+        T::Br(o, a, c) => T::Br(o.clone(), b(subst(a, val)?), b(subst(c, val)?)),
+        T::B2w(a) => T::B2w(b(subst(a, val)?)),
+        T::Bnot(a) => T::Bnot(b(subst(a, val)?)),
+        T::Ite(a, c, d) => T::Ite(b(subst(a, val)?), b(subst(c, val)?), b(subst(d, val)?)),
+        T::St(w, a, c, d) => T::St(*w, b(subst(a, val)?), b(subst(c, val)?), b(subst(d, val)?)),
         T::Uf(k, a, c, d) => T::Uf(*k, b(subst(a, val)?), b(subst(c, val)?), b(subst(d, val)?)),
         t => t.clone(),
     })
@@ -1803,6 +1840,12 @@ pub(crate) fn explore(
             .filter(|c| c.0 == side)
             .map(|c| (c.1, c.2.clone()))
             .collect(),
+        contract_pre: raw
+            .contract_pre
+            .iter()
+            .filter(|(s, _, _)| *s == side)
+            .map(|(_, entry, condition)| (*entry, condition.clone()))
+            .collect(),
         stops,
         sums,
         names,
@@ -1812,6 +1855,7 @@ pub(crate) fn explore(
         out: Vec::new(),
         depth: 0,
         emit_values,
+        unproved_contract_pre: false,
     };
     let start = St8 { regs, mem };
     let start0 = start.clone();
@@ -1819,6 +1863,9 @@ pub(crate) fn explore(
     let facts0 = facts.clone();
     cx.run(start, ro.head[side], facts, Vec::new(), Vec::new(), true);
     if emit_values {
+        if cx.unproved_contract_pre {
+            return Err("cannot emit values with unproved contract preconditions".into());
+        }
         if cx.out.is_empty() {
             return Err("no explored visits".into());
         }
