@@ -104,13 +104,13 @@ private theorem seg_sound_blocks {checks : SegmentChecks} {Observation : M.S →
   · cases hseg
   · rename_i outsL hexL
     obtain ⟨oL, hoL, hPL, u'L, mL, hrepL, hrunL, hmL, segmentL⟩ :=
-      sideRun_sound hI (cfgL I dec X cL DL) rfl hdec (resolveP_ld hdec) hctx.retOk hctx.uf hexL hL hP hsL hrL
+      sideRun_sound hI (cfgL I dec X cL DL) rfl hdec (resolveP_ld hdec) (callsOk_nil rfl) hctx.retOk hctx.uf hexL hL hP hsL hrL
     have hseg' := List.all_eq_true.1 hseg oL hoL
     split at hseg'
     · cases hseg'
     · rename_i outsR hexR
       obtain ⟨oR, hoR, hPR, u'R, mR, hrepR, hrunR, hmR, segmentR⟩ :=
-        sideRun_sound hI (cfgR I dec X cR DR) rfl hdec (resolveP_ld hdec) hctx.retOk hctx.uf hexR hR hPL hsR hrR
+        sideRun_sound hI (cfgR I dec X cR DR) rfl hdec (resolveP_ld hdec) (callsOk_nil rfl) hctx.retOk hctx.uf hexR hR hPL hsR hrR
       have hlt : mL + mR < n := by
         subst hn
         cases stL <;> cases stR <;> simp at hst hmL hmR <;> omega

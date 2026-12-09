@@ -75,7 +75,7 @@ theorem reached {c : Code} {D : Dom} {e : Word} {fuel : Nat} {outs : List Reg}
     exact nf_eval ρ (.ld op m a)
   have hrep : Gen.Rep (traceMach s.trace) Lowered.isa.ra (entryEnv s) (entrySide e) s :=
     ⟨hpc, hlive, fun _ _ => rfl, fun _ hk => absurd hk (Nat.not_lt_zero _), rfl, trivial, rfl⟩
-  have r := Gen.explore_sound (traceSym s.trace) (cfgOf c D) rfl lookup_sound hLoad
+  have r := Gen.explore_sound (traceSym s.trace) (cfgOf c D) rfl lookup_sound hLoad (Gen.callsOk_nil rfl)
     (show aligned ((entryEnv s).w 1) 4 from hal) rfl
     _ _ _ _ _ hl s n hrep (by simp [Path.Holds]) rfl hn
   obtain ⟨o, ho, hP, u, m, hRep', hRest, _, _⟩ := r

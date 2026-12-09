@@ -149,7 +149,7 @@ def MapSpec.hd : Word := S.C.pcL
 def MapSpec.start : Rel.Side := cutSide false (some S.hd) S.C.regsL S.C.slotsL S.C.mem
 
 def MapSpec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, [(S.hd, 1), (S.E.pcL, 1)], dec, resolveP dec, [], []⟩
+  ⟨c, D, I.inDom, [(S.hd, 1), (S.E.pcL, 1)], dec, resolveP dec, [], [], []⟩
 
 /-- Iteration `k`'s address: word `k - k0` of the buffer. -/
 def MapSpec.addrT : Tm := .rop .add S.base (.rop .mul (.lit 8) (.rop .sub (.var S.k) S.k0))
@@ -332,7 +332,7 @@ theorem map_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       noHv_eval _ f hn]
     exact this
   obtain ⟨o, ho, hpo, u2, m, hr2, hrun2, hlt, hsteps⟩ :=
-    explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) (ρ := ρs) hret huf S.fuel [] _ _ outs
+    explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) (Gen.callsOk_nil rfl) (ρ := ρs) hret huf S.fuel [] _ _ outs
       hexp u n hrep hfacts (by simp [MapSpec.start, cutSide]) hrun
   have hend := List.all_eq_true.1 hex o ho
   refine ⟨u2, m, hlt, hrun2, hsteps, ?_⟩

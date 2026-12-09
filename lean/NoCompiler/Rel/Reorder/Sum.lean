@@ -111,7 +111,7 @@ def SumSpec.updT (x : Tm) : Tm :=
 def SumSpec.start : Rel.Side := cutSide false (some S.h) S.C.regsL S.C.slotsL S.C.mem
 
 def SumSpec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, [(S.h, 1), (S.E.pcL, 1)], dec, resolveP dec, [], []⟩
+  ⟨c, D, I.inDom, [(S.h, 1), (S.E.pcL, 1)], dec, resolveP dec, [], [], []⟩
 
 /-- At a path end, the variable `v` of `C` is pinned to a value equal to `t` (decided on the
     normal form: the explored value and the declared update are built differently). -/
@@ -249,7 +249,7 @@ theorem sum_step (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       noHv_eval _ f hn]
     exact this
   obtain ⟨o, ho, hpo, u2, m, hr2, hrun2, hlt, hsteps⟩ :=
-    explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) (ρ := ρs) hret huf S.fuel [] _ _ outs
+    explore_sound hI (S.cfg I dec c D) rfl hdec (resolveP_ld hdec) (Gen.callsOk_nil rfl) (ρ := ρs) hret huf S.fuel [] _ _ outs
       hexp u n hrep hfacts (by simp [SumSpec.start, cutSide]) hrun
   have hend := List.all_eq_true.1 hex o ho
   refine ⟨u2, m, hlt, hrun2, hsteps, ?_⟩

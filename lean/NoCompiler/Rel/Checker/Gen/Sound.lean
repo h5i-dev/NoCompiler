@@ -177,7 +177,7 @@ theorem mergeSide_rep {ra : Nat} {ρ : Env} {c : Tm} {a b m : Side} {u : M.S}
   · cases h
 
 theorem summ_sound {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true) {c : Img} {D : DomT}
-    {ld : LdOp → Tm → Tm → Tm} {ret : Word} {ρ : Env}
+    {ld : LdOp → Tm → Tm → Tm} {ret : Option Word} {ρ : Env}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
     (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S} :
     ∀ fuel σ σ', summ I c D ld ret fuel σ = some σ' → ∀ (s : M.S) n, Rep M I.ra ρ σ s →
@@ -190,7 +190,7 @@ theorem summ_sound {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true) {c : 
     intro σ σ' h s n hr hrun
     -- the rest of the callee from a successor `τ` of `s`
     have cont : ∀ (τ τ' : Side) (u : M.S) n', Rep M I.ra ρ τ u → RunN (M := M) c D n' u sf →
-        (if τ.pc == some ret then some τ else summ I c D ld ret fuel τ) = some τ' →
+        (if τ.pc == ret then some τ else summ I c D ld ret fuel τ) = some τ' →
         ∃ u' m, Rep M I.ra ρ τ' u' ∧ RunN (M := M) c D m u' sf ∧ m ≤ n' ∧
           Core.Steps (M.step c) (M.inD D) u u' := by
       intro τ τ' u n' hτ hrun' h
@@ -250,25 +250,141 @@ theorem summ_sound {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true) {c : 
       | stuck => cases h
       | dead => cases h
 
+variable (M) in
+/-- **A call contract holds for the callee's code** (`CallC`): from a live state at the entry
+    whose arguments satisfy `Pre`, every run in the domain reaches the return address (the
+    entry's `ra`), live, with the registers `outs` set by the machine's functions of the
+    arguments (`M.uf k`), every other register, flag and further state, and the memory unchanged.
+    `pre` (the checker's condition of the argument terms) implies `Pre`. -/
+def CallC.Sem (ra : Nat) (c : Img) (D : DomT) (C : CallC) : Prop :=
+  ∃ Pre : Word → Word → Word → Prop,
+    (∀ ρ a b x, (C.pre a b x).B ρ = true → Pre (a.W ρ) (b.W ρ) (x.W ρ)) ∧
+    (∀ w, C.retB w = true → M.retOk w) ∧
+    ∀ (s sf : M.S) n, M.pc s = C.e → M.live s → M.retOk (M.reg s ra) →
+      Pre (M.reg s C.args.1) (M.reg s C.args.2.1) (M.reg s C.args.2.2) →
+      RunN (M := M) c D n s sf →
+      ∃ u m, RunN (M := M) c D m u sf ∧ m < n ∧ Core.Steps (M.step c) (M.inD D) s u ∧
+        M.pc u = M.reg s ra ∧ M.live u ∧
+        (∀ r, r < 32 → M.reg u r = match C.outs.lookup r with
+          | some k => M.uf k (M.reg s C.args.1) (M.reg s C.args.2.1) (M.reg s C.args.2.2)
+          | none => M.reg s r) ∧
+        (∀ k, k < M.nB → M.flag u k = M.flag s k) ∧ M.mem u = M.mem s ∧
+        (∀ ρ regs, M.xrep ρ regs s → M.xrep ρ regs u)
+
+variable (M) in
+/-- Every call contract of `K` holds for its code. -/
+def CallsOk (ra : Nat) (K : Cfg Img DomT) : Prop := ∀ C ∈ K.ccs, CallC.Sem M ra K.c K.D C
+
+theorem callsOk_nil {ra : Nat} {K : Cfg Img DomT} (h : K.ccs = []) : CallsOk M ra K := by
+  intro C hC; rw [h] at hC; cases hC
+
+theorem contract_sound {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true)
+    {c : Img} {D : DomT} {C : CallC} (hC : CallC.Sem M I.ra c D C)
+    (ha : C.args.1 < 32 ∧ C.args.2.1 < 32 ∧ C.args.2.2 < 32)
+    {ρ : Env} (hu : ρ.u = M.uf) {σ : Side} {s sf : M.S} {n : Nat} {pc ret : Word}
+    (hr : Rep M I.ra ρ σ s) (hpc : σ.pc = some pc) (he : C.e = pc)
+    (hret : get σ I.ra = .lit ret) (hrb : C.retB ret = true)
+    (hpre : (C.pre (C.argT σ).1 (C.argT σ).2.1 (C.argT σ).2.2).B ρ = true)
+    (hrun : RunN (M := M) c D n s sf) :
+    ∃ u m, Rep M I.ra ρ (C.post σ ret) u ∧ RunN (M := M) c D m u sf ∧ m < n ∧
+      Core.Steps (M.step c) (M.inD D) s u := by
+  obtain ⟨Pre, hPre, hretB, hsem⟩ := hC
+  have hps : M.pc s = C.e := by have := hr.1; rw [hpc] at this; rw [he]; exact this
+  have hA : ∀ r, r < 32 → M.reg s r = (get σ r).W ρ := hr.2.2.1
+  have hP := hPre ρ _ _ _ hpre
+  simp only [CallC.argT] at hP
+  rw [← hA _ ha.1, ← hA _ ha.2.1, ← hA _ ha.2.2] at hP
+  obtain ⟨u, m, hrun', hm, hst, hupc, hul, hureg, hufl, humem, hux⟩ :=
+    hsem s sf n hps hr.2.1 (by rw [hA _ hI.ra_lt, hret]; exact hretB ret hrb) hP hrun
+  refine ⟨u, m, ⟨?_, hul, ?_, ?_, ?_, ?_⟩, hrun', hm, hst⟩
+  · show M.pc u = ret
+    rw [hupc, hA _ hI.ra_lt, hret]; rfl
+  · intro r hr32
+    rw [hureg r hr32]
+    simp only [get, CallC.post, hr32, if_true]
+    cases hk : C.outs.lookup r with
+    | some k =>
+      simp only [Tm.W, Tm.eval, hu, CallC.argT]
+      rw [hA _ ha.1, hA _ ha.2.1, hA _ ha.2.2]
+      rfl
+    | none => exact hA r hr32
+  · intro k hk; have := (hI.calls_ok hc).1; omega
+  · rw [humem]; exact hr.2.2.2.2.1
+  · exact (hI.calls_ok hc).2 ρ σ.regs _ u (hux ρ σ.regs hr.2.2.2.2.2)
+
+/-- **A contract from one symbolic run of the callee** (`summ` from its entry to the return):
+    the registers outside `outs` end as their entry values, the memory unchanged, and each
+    register of `outs` is the contract's function of the arguments where `Pre` holds. The
+    callee's code is executed symbolically once, not at each call. -/
+theorem CallC.sem_of_summ {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true)
+    (hretPc : ∀ w, M.retPc w = w) (hx : ∀ ρ regs s, M.xrep ρ regs s)
+    {c : Img} {D : DomT} {C : CallC} {fuel : Nat} {σ' : Side}
+    (hσ : summ I c D (fun op m a => .ld op m a) none fuel (CallC.entry C.e) = some σ')
+    (Pre : Word → Word → Word → Prop)
+    (hpre : ∀ ρ a b x, (C.pre a b x).B ρ = true → Pre (a.W ρ) (b.W ρ) (x.W ρ))
+    (hretB : ∀ w, C.retB w = true → M.retOk w)
+    (hpc : σ'.pc = none) (hmem : σ'.mem = .mvar 0)
+    (hkeep : ∀ r, r < 32 → C.outs.lookup r = none → σ'.regs r = .var r)
+    (hout : ∀ r k, r < 32 → C.outs.lookup r = some k → ∀ ρ : Env, ρ.u = M.uf →
+      Pre (ρ.w C.args.1) (ρ.w C.args.2.1) (ρ.w C.args.2.2) →
+      (σ'.regs r).W ρ = M.uf k (ρ.w C.args.1) (ρ.w C.args.2.1) (ρ.w C.args.2.2)) :
+    CallC.Sem M I.ra c D C := by
+  refine ⟨Pre, hpre, hretB, fun s sf n hs hl hra hP hrun => ?_⟩
+  let ρ : Env := ⟨fun r => M.reg s r, fun _ _ => 0, fun _ => M.mem s, M.uf⟩
+  have hr0 : Rep M I.ra ρ (CallC.entry C.e) s := by
+    refine ⟨hs, hl, fun r _ => rfl, fun k hk => absurd hk (by rw [(hI.calls_ok hc).1]; omega),
+      rfl, hx _ _ _⟩
+  obtain ⟨u, m, hru, hrun', hm, hst⟩ :=
+    summ_sound hI hc (ρ := ρ) (fun _ _ _ => rfl) hra rfl fuel _ _ hσ s n hr0 hrun
+  refine ⟨u, m, hrun', hm, hst, ?_, hru.2.1, fun r hr => ?_, fun k hk => ?_, ?_, fun _ _ _ => hx _ _ _⟩
+  · have := hru.1; rw [hpc] at this; rw [this, hretPc]
+  · rw [hru.2.2.1 r hr]
+    cases hk : C.outs.lookup r with
+    | none => simp only [get, hkeep r hr hk]; rfl
+    | some k => exact hout r k hr hk ρ rfl hP
+  · exact absurd hk (by rw [(hI.calls_ok hc).1]; omega)
+  · rw [hru.2.2.2.2.1, hmem]; rfl
+
 theorem callAt_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
-    (hld : LdSound K.ldf) {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S}
+    (hld : LdSound K.ldf) (hdec : DecSound K.dec) (hcc : CallsOk M I.ra K)
+    {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S}
     {fuel : Nat} {pc : Word} {σ σ' : Side} {P : Path} (h : callAt I K fuel pc σ P = some σ')
-    {s : M.S} {n : Nat} (hr : Rep M I.ra ρ σ s) (hP : P.Holds ρ)
+    {s : M.S} {n : Nat} (hr : Rep M I.ra ρ σ s) (hpc : σ.pc = some pc) (hP : P.Holds ρ)
     (hrun : RunN (M := M) K.c K.D n s sf) :
     ∃ u m, Rep M I.ra ρ σ' u ∧ RunN (M := M) K.c K.D m u sf ∧ m < n ∧
       Core.Steps (M.step K.c) (M.inD K.D) s u := by
   unfold callAt at h
   split at h
-  · rename_i hc
-    have hc : I.calls = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
+  · rename_i C hf
+    have hmem := List.mem_of_find?_eq_some hf
+    have he : C.e = pc := by have := List.find?_some hf; simpa using this
     split at h
-    · exact summ_sound hI hc (fun op m a => hld ρ P op m a hP) hra hu _ _ _ h s n hr hrun
+    · rename_i hc
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      split at h
+      · rename_i ret hret
+        split at h
+        · rename_i hd
+          cases h
+          simp only [Bool.and_eq_true, beq_iff_eq] at hd
+          obtain ⟨hrb, hd'⟩ := hd
+          exact contract_sound hI hc.1.1.1 (hcc C hmem) ⟨hc.1.1.2, hc.1.2, hc.2⟩ hu hr hpc he hret
+            hrb (hdec ρ P _ true hd' hP) hrun
+        · cases h
+      · cases h
     · cases h
-  · cases h
+  · split at h
+    · rename_i hc
+      have hc : I.calls = true := by simp only [Bool.and_eq_true] at hc; exact hc.1
+      split at h
+      · exact summ_sound hI hc (fun op m a => hld ρ P op m a hP) hra hu _ _ _ h s n hr hrun
+      · cases h
+    · cases h
 
 theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
     (hK : K.inDom = I.inDom) (hdec : DecSound K.dec)
-    (hld : LdSound K.ldf) {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S} :
+    (hld : LdSound K.ldf) (hcc : CallsOk M I.ra K) {ρ : Env} (hra : M.retOk (ρ.w I.ra))
+    (hu : ρ.u = M.uf) {sf : M.S} :
     ∀ fuel cnt σ P outs, explore I K fuel cnt σ P = some outs → ∀ (s : M.S) n, Rep M I.ra ρ σ s →
       P.Holds ρ → σ.pc.isSome → RunN (M := M) K.c K.D n s sf → Reached I.ra K ρ outs n s sf := by
   intro fuel
@@ -294,7 +410,7 @@ theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
           ih cnt σ P outs h s n hr hP hs hrun
         split at h
         · rename_i σ' hcall
-          obtain ⟨u', m, h1, h2, h3, h4⟩ := callAt_sound hI K hld hra hu hcall hr hP
+          obtain ⟨u', m, h1, h2, h3, h4⟩ := callAt_sound hI K hld hdec hcc hra hu hcall hr hpc hP
             (.step hdm hst hrun')
           obtain ⟨o, ho, hp, v, k, hv, hrunv, hk', pathToEnd⟩ := arrive_sound hk h h1 hP h2
           exact ⟨o, ho, hp, v, k, hv, hrunv, by omega, h4.trans pathToEnd⟩
@@ -690,7 +806,8 @@ theorem final_obs {I : Isa Img DomT} (hI : Sym M I) {keep : List Reg} {dec : Pat
 
 theorem sideRun_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
     (hK : K.inDom = I.inDom) (hdec : DecSound K.dec)
-    (hld : LdSound K.ldf) {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {fuel : Nat} {step : Bool}
+    (hld : LdSound K.ldf) (hcc : CallsOk M I.ra K) {ρ : Env} (hra : M.retOk (ρ.w I.ra))
+    (hu : ρ.u = M.uf) {fuel : Nat} {step : Bool}
     {σ : Side} {P : Path} {outs : List (Side × Path)} (h : sideRun I K fuel step σ P = some outs)
     {s sf : M.S} {n : Nat} (hr : Rep M I.ra ρ σ s) (hP : P.Holds ρ)
     (hs : step = true → σ.pc.isSome) (hrun : RunN (M := M) K.c K.D n s sf) :
@@ -700,7 +817,7 @@ theorem sideRun_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
   split at h
   · rename_i hst
     obtain ⟨o, ho, hPo, u, m, hru, hrun', hm, pathToEnd⟩ :=
-      explore_sound hI K hK hdec hld hra hu _ _ _ _ _ h _ _ hr hP (hs hst) hrun
+      explore_sound hI K hK hdec hld hcc hra hu _ _ _ _ _ h _ _ hr hP (hs hst) hrun
     exact ⟨o, ho, hPo, u, m, hru, hrun', by simp [hst, hm], pathToEnd⟩
   · rename_i hst
     cases h
@@ -749,13 +866,13 @@ private theorem seg_sound_with {cutFacts : Cut → List Tm} {Inv : Env → Prop}
   · cases hseg
   · rename_i outsL hexL
     obtain ⟨oL, hoL, hPL, u'L, mL, hrepL, hrunL, hmL, segmentL⟩ :=
-      sideRun_sound hI (cfgL I dec X cL DL) rfl hdec (resolveP_ld hdec) hctx.retOk hctx.uf hexL hL hP hsL hrL
+      sideRun_sound hI (cfgL I dec X cL DL) rfl hdec (resolveP_ld hdec) (callsOk_nil rfl) hctx.retOk hctx.uf hexL hL hP hsL hrL
     have hseg' := List.all_eq_true.1 hseg oL hoL
     split at hseg'
     · cases hseg'
     · rename_i outsR hexR
       obtain ⟨oR, hoR, hPR, u'R, mR, hrepR, hrunR, hmR, segmentR⟩ :=
-        sideRun_sound hI (cfgR I dec X cR DR) rfl hdec (resolveP_ld hdec) hctx.retOk hctx.uf hexR hR hPL hsR hrR
+        sideRun_sound hI (cfgR I dec X cR DR) rfl hdec (resolveP_ld hdec) (callsOk_nil rfl) hctx.retOk hctx.uf hexR hR hPL hsR hrR
       have hlt : mL + mR < n := by
         subst hn
         cases stL <;> cases stR <;> simp at hst hmL hmR <;> omega

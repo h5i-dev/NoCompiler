@@ -45,6 +45,36 @@ structure Isa (Img : Type := Code) (DomT : Type := Dom) where
       below 32 and memory (`Sym.calls_ok`). -/
   calls : Bool := false
 
+/-- **A call contract**: a callee entered at `e` returns to its return address with the
+    registers `outs` set to `uf k` of its three argument registers `args` (each `(r, k)`), every
+    other register and the memory unchanged, provided the condition `pre` of the arguments holds.
+    The contract is proved once for the callee (`CallC.Sem`, Gen/Sound.lean) and applied at every
+    call: the checker does not execute the callee's code again. -/
+structure CallC where
+  e : Word
+  args : Nat × Nat × Nat
+  pre : Tm → Tm → Tm → Tm
+  outs : List (Nat × Nat)
+  /-- Return addresses the contract accepts (the machine's `retOk`, decided). -/
+  retB : Word → Bool
+
+/-- The argument terms of a call from `σ`. -/
+def CallC.argT (C : CallC) (σ : Side) : Tm × Tm × Tm :=
+  (get σ C.args.1, get σ C.args.2.1, get σ C.args.2.2)
+
+/-- A callee's entry as a side: every register its entry variable, the entry memory. -/
+def CallC.entry (e : Word) : Side := ⟨some e, fun r => .var r, .mvar 0⟩
+
+/-- The side after a contracted call returning to `ret`. -/
+def CallC.post (C : CallC) (σ : Side) (ret : Word) : Side :=
+  { pc := some ret
+    regs := fun r => if r < 32 then
+        match C.outs.lookup r with
+        | some k => .uf k (C.argT σ).1 (C.argT σ).2.1 (C.argT σ).2.2
+        | none => σ.regs r
+      else σ.regs r
+    mem := σ.mem }
+
 /-- Per-side exploration configuration generalized over the ISA's code image and domain types. -/
 structure Cfg (Img DomT : Type) where
   c : Img
@@ -57,6 +87,8 @@ structure Cfg (Img DomT : Type) where
   calls : List Word := []
   /-- Exit addresses (`Cert.exits`): a path reaching one outside the domain ends there. -/
   exits : List Word := []
+  /-- Call contracts (`CallC`): a call of a listed entry is one step by its contract. -/
+  ccs : List CallC := []
 
 /-- After a step: stop at a return, at an exit address or at the visit of a cut point that ends
     the segment; otherwise continue with `k`. -/
@@ -81,10 +113,10 @@ variable {Img DomT : Type} (I : Isa Img DomT)
 
 def cfgL (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, (X.cuts.filter (!·.retL)).map (fun C => (C.pcL, C.kL)), dec, resolveP dec,
-    X.calls, X.exits⟩
+    X.calls, X.exits, []⟩
 
 def cfgR (dec : Path → Tm → Option Bool) (X : Cert) (c : Img) (D : DomT) : Cfg Img DomT :=
-  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec, X.calls, X.exits⟩
+  ⟨c, D, I.inDom, X.cuts.map (fun C => (C.pcR, C.kR)), dec, resolveP dec, X.calls, X.exits, []⟩
 
 /-- The two ends of a fork on `c` as one side: a register or the memory the ends disagree on is
     `ite c a b`. -/
@@ -94,11 +126,12 @@ def mergeSide (c : Tm) (a b : Side) : Option Side :=
       if a.mem == b.mem then a.mem else .ite c a.mem b.mem⟩
   else none
 
-/-- A call as one step: the callee's code from `σ` until the pc is `ret` (at least one step),
+/-- A call as one step: the callee's code from `σ` until the pc is `ret` (at least one step;
+    `ret = none`: until it returns to the entry's `ra`),
     deciding nothing. A fork whose condition does not normalize to a literal continues both ways,
     and the two ends are merged (`mergeSide`). `none`: a path leaves the domain, needs an
     unsupported instruction or runs out of fuel. -/
-def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Word) : Nat → Side → Option Side
+def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Option Word) : Nat → Side → Option Side
   | 0, _ => none
   | fuel + 1, σ =>
     match σ.pc with
@@ -106,14 +139,14 @@ def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Word) : Na
     | some pc =>
       if I.inDom D pc then
         match I.sym c ld pc σ with
-        | .next σ' => if σ'.pc == some ret then some σ' else summ c D ld ret fuel σ'
+        | .next σ' => if σ'.pc == ret then some σ' else summ c D ld ret fuel σ'
         | .fork cnd t f =>
           match norm cnd with
-          | .blit true => if t.pc == some ret then some t else summ c D ld ret fuel t
-          | .blit false => if f.pc == some ret then some f else summ c D ld ret fuel f
+          | .blit true => if t.pc == ret then some t else summ c D ld ret fuel t
+          | .blit false => if f.pc == ret then some f else summ c D ld ret fuel f
           | _ =>
-            match (if t.pc == some ret then some t else summ c D ld ret fuel t),
-                (if f.pc == some ret then some f else summ c D ld ret fuel f) with
+            match (if t.pc == ret then some t else summ c D ld ret fuel t),
+                (if f.pc == ret then some f else summ c D ld ret fuel f) with
             | some a, some b => mergeSide cnd a b
             | _, _ => none
         | _ => none
@@ -121,9 +154,20 @@ def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Word) : Na
 
 /-- At a listed callee entry with a literal return address: the side after the call. -/
 def callAt (K : Cfg Img DomT) (fuel : Nat) (pc : Word) (σ : Side) (P : Path) : Option Side :=
+  match K.ccs.find? (fun C => C.e == pc) with
+  | some C =>
+    if I.calls && C.args.1 < 32 && C.args.2.1 < 32 && C.args.2.2 < 32 then
+      match get σ I.ra with
+      | .lit r =>
+        if C.retB r && K.dec P (C.pre (C.argT σ).1 (C.argT σ).2.1 (C.argT σ).2.2) == some true then
+          some (C.post σ r)
+        else none
+      | _ => none
+    else none
+  | none =>
   if I.calls && K.calls.contains pc then
     match get σ I.ra with
-    | .lit r => summ I K.c K.D (K.ldf P) r fuel σ
+    | .lit r => summ I K.c K.D (K.ldf P) (some r) fuel σ
     | _ => none
   else none
 
