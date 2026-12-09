@@ -47,7 +47,7 @@ private theorem pair_scan :
     pairs.all (fun (p, q, t) => pairJump (fetchG getL 0x8341c) p == some (q, t)) = true := by
   decide +kernel
 
-private theorem checked :
+theorem checked :
     pairs.all (fun (p, q, t) => pairJump imgL.fetch p == some (q, t)) = true := by
   rw [Person.Orig.fetchL]
   exact pair_scan

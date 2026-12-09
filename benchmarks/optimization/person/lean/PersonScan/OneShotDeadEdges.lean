@@ -1,0 +1,72 @@
+import PersonScan.OneShotElf
+import PersonScan.OneShotTargets
+import NoCompiler.Rel.Replacement.Mixed.DeadEdges
+
+namespace PersonScan.OneShotDeadEdges
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler.Rel.ReplaceCtxRV64
+open Person.Orig (getL imgL)
+open PersonScan.OneShotTargets (pairs)
+open Person.ConvHotGen.HotScansQ (K S Xj)
+
+private theorem register_pairs :
+    pairs.all (fun (_, q, t) => vLe (vAt K t) (postV imgL.fetch K q)) = true := by
+  rw [Person.Orig.fetchL]
+  decide +kernel
+
+theorem regs {E : SysEnv} {initial b c : RV64Mixed.State}
+    (prev : HasPairPredecessor E imgL fullDom initial pairs b)
+    (step : RV64Mixed.Step imgL Perm.top b c) :
+    vLe (vAt K c.integer.pc) (postV imgL.fetch K b.integer.pc) = true :=
+  dead_regs_of_pair PersonScan.OneShotTargets.checked register_pairs prev step
+
+theorem return_window_rejected : stackEdgeOk imgL.fetch S 0x8be48 0x8be18 = false := by
+  rw [Person.Orig.fetchL]
+  decide +kernel
+
+private theorem return_sp :
+    ((imgL.fetch 0x8be48).bind RV64Mixed.decodeFetched).bind spStep = some 0 := by
+  rw [Person.Orig.fetchL]
+  decide +kernel
+
+private theorem source_window : wAt S 0x8be48 = [(0xfffffffffffffe58, 104)] := by decide +kernel
+private theorem target_window : wAt S 0x8be18 = [(0xffffffffffffff98, 104)] := by decide +kernel
+
+/-- The normal return edge is incompatible with the current two recorded windows. -/
+theorem return_stack_conflict {b c : RV64Mixed.State} (hs : b.integer.pc = 0x8be48)
+    (ht : c.integer.pc = 0x8be18) (step : RV64Mixed.Step imgL Perm.top b c) :
+    ∃ x, inWin (wAt S b.integer.pc) (b.integer.reg Reg.sp) x ∧
+      ¬ inWin (wAt S c.integer.pc) (c.integer.reg Reg.sp) x := by
+  obtain ⟨raw, op, hf, hd, _, run⟩ := step_inv step
+  have hsp := return_sp
+  rw [← hs] at hsp
+  simp only [hf, hd, Option.bind_some] at hsp
+  have hsame := spStep_sound run hsp
+  change c.integer.reg Reg.sp = b.integer.reg Reg.sp + 0#64 at hsame
+  rw [BitVec.add_zero] at hsame
+  rw [hs, ht, source_window, target_window, hsame]
+  let sp := b.integer.reg Reg.sp
+  refine ⟨sp + 0xfffffffffffffe58, ⟨_, List.mem_singleton_self _, ?_⟩, ?_⟩
+  · change ((sp + 0xfffffffffffffe58) - (sp + 0xfffffffffffffe58)).toNat < 104
+    simp
+  · rintro ⟨p, hp, hx⟩
+    have hp' : p = (0xffffffffffffff98, 104) := List.mem_singleton.mp hp
+    subst p
+    change ((sp + 0xfffffffffffffe58) - (sp + 0xffffffffffffff98)).toNat < 104 at hx
+    have hdiff : (sp + 0xfffffffffffffe58) - (sp + 0xffffffffffffff98) = 0xfffffffffffffec0 := by
+      bv_omega
+    rw [hdiff] at hx
+    exact (by decide : ¬ (0xfffffffffffffec0 : Word).toNat < 104) hx
+
+/-- The existing whole-process jump premise excludes this return whenever the source is reached. -/
+theorem hjs_excludes_return {E : SysEnv} {start b c : RV64Mixed.State}
+    (hjs : DeadStackJumpHyp E imgL fullDom start S Xj)
+    (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
+    (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x8be18)
+    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+  obtain ⟨x, hin, hout⟩ := return_stack_conflict hs ht step
+  exact hout (hjs b c hr hp (by rw [hs]; decide) step x hin)
+
+end PersonScan.OneShotDeadEdges
+
+#print axioms PersonScan.OneShotDeadEdges.hjs_excludes_return
