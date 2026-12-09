@@ -256,20 +256,36 @@ impl Enc {
     }
 }
 
-/// Whether `facts ∧ c` is satisfiable: `Some(false)` unsat, `Some(true)` sat, `None` unknown.
-fn sat(facts: &[T], c: &T) -> Option<bool> {
+fn smt_script(facts: &[T], c: &T, named: bool) -> String {
     let mut e = Enc::default();
     let fs: Vec<String> = facts.iter().map(|f| e.bo(f)).collect();
     let g = e.bo(c);
-    let mut s = String::from("(set-logic QF_ABV)\n");
+    let mut s = String::new();
+    if named {
+        s += "(set-option :produce-unsat-cores true)\n";
+    }
+    s += "(set-logic QF_ABV)\n";
     for d in &e.decls {
         s += d;
         s += "\n";
     }
-    for f in fs {
-        s += &format!("(assert {f})\n");
+    for (i, f) in fs.into_iter().enumerate() {
+        if named {
+            s += &format!("(assert (! {f} :named premise{i}))\n");
+        } else {
+            s += &format!("(assert {f})\n");
+        }
     }
     s += &format!("(assert {g})\n(check-sat)\n");
+    if named {
+        s += "(get-unsat-core)\n";
+    }
+    s
+}
+
+/// Whether `facts ∧ c` is satisfiable: `Some(false)` unsat, `Some(true)` sat, `None` unknown.
+fn sat(facts: &[T], c: &T) -> Option<bool> {
+    let s = smt_script(facts, c, false);
     if let Ok(d) = std::env::var("NC_EXPLORE_DUMP") {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static N: AtomicUsize = AtomicUsize::new(0);
@@ -329,6 +345,7 @@ struct Ctx<'a> {
     out: Vec<PathEnd>,
     depth: usize,
     emit_values: bool,
+    emit_replay: bool,
     unproved_contract_pre: bool,
     replay_facts: BTreeSet<String>,
 }
@@ -419,7 +436,9 @@ impl Ctx<'_> {
                     };
                     let status = match sat(&facts, &T::Bnot(b(goal.clone()))) {
                         Some(false) => {
-                            self.replay_facts.insert(replay_fact(&facts, &goal));
+                            if self.emit_replay {
+                                self.replay_facts.insert(replay_smt_fact(&facts, &goal));
+                            }
                             "entailed"
                         }
                         Some(true) => {
@@ -545,11 +564,11 @@ impl Ctx<'_> {
                     let rf = relevant(&facts, &cond);
                     let ct = sat(&rf, &cond);
                     let cf = sat(&rf, &neg);
-                    if self.emit_values {
+                    if self.emit_replay {
                         if ct == Some(false) {
-                            self.replay_facts.insert(replay_fact(&rf, &neg));
+                            self.replay_facts.insert(replay_smt_fact(&rf, &neg));
                         } else if cf == Some(false) {
-                            self.replay_facts.insert(replay_fact(&rf, &cond));
+                            self.replay_facts.insert(replay_smt_fact(&rf, &cond));
                         }
                     }
                     let txt = show(&cond, &self.names);
@@ -963,6 +982,18 @@ fn replay_fact(premises: &[T], goal: &T) -> String {
     format!("([{path}], {}, true)", crate::relcert::lean(goal))
 }
 
+fn replay_smt_fact(premises: &[T], goal: &T) -> String {
+    let script = smt_script(premises, &T::Bnot(b(goal.clone())), true);
+    let core = crate::smt::unsat_core(&script, 1);
+    let minimized = core.and_then(|indices| {
+        indices
+            .into_iter()
+            .map(|i| premises.get(i).cloned())
+            .collect::<Option<Vec<_>>>()
+    });
+    replay_fact(minimized.as_deref().unwrap_or(premises), goal)
+}
+
 fn word_additions(term: &T, out: &mut Vec<T>) {
     match term {
         T::Rwop(op, x, y) if op == "addw" => {
@@ -1066,7 +1097,7 @@ fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bo
     for claim in candidates {
         let premises = relevant(&linear, &claim);
         if sat(&premises, &T::Bnot(b(claim.clone()))) == Some(false) {
-            entries.insert(replay_fact(&premises, &claim));
+            entries.insert(replay_smt_fact(&premises, &claim));
             rewrites.push(claim);
         }
     }
@@ -1258,7 +1289,24 @@ fn rank_cap(
             Some(*value)
         }
         _ => {
-            let cap = 65536;
+            let cap = path
+                .iter()
+                .filter_map(|fact| match fact {
+                    T::Bnot(t) => match t.as_ref() {
+                        T::Br(op, a, c) if op == "bltu" && c.as_ref() == term => match a.as_ref() {
+                            T::Lit(n) => Some(*n),
+                            _ => None,
+                        },
+                        _ => None,
+                    },
+                    T::Br(op, a, c) if op == "bgeu" && c.as_ref() == term => match a.as_ref() {
+                        T::Lit(n) => Some(*n),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .min()
+                .unwrap_or(65536);
             let goal = T::Br("bgeu".into(), b(lit(cap)), b(term.clone()));
             smt_replay_fact(path, &goal, entries).then_some(cap)
         }
@@ -1280,7 +1328,7 @@ fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool
     if !holds(path, goal) {
         return false;
     }
-    entries.insert(replay_fact(&relevant(path, goal), goal));
+    entries.insert(replay_smt_fact(&relevant(path, goal), goal));
     true
 }
 
@@ -2351,6 +2399,7 @@ pub(crate) fn explore(
         out: Vec::new(),
         depth: 0,
         emit_values,
+        emit_replay: matches!(output, Output::Replay),
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
     };
@@ -2456,7 +2505,7 @@ pub(crate) fn explore(
                         show(&goal, &cx.names)
                     ));
                 }
-                entries.insert(replay_fact(&premises, &goal));
+                entries.insert(replay_smt_fact(&premises, &goal));
             }
         }
         let exits = cx

@@ -141,6 +141,37 @@ pub fn solve(script: &str, secs: u32) -> String {
     "unknown".to_string()
 }
 
+/// Read named premises from a Z3 unsat core. A missing core leaves the
+/// caller's original premises intact.
+pub(crate) fn unsat_core(script: &str, secs: u32) -> Option<Vec<usize>> {
+    let solver = solvers().iter().find(|s| matches!(s, Solver::Z3Style(_)))?;
+    let mut child = spawn(solver, secs, script)?;
+    let until = Instant::now() + Duration::from_secs(u64::from(secs) + 2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(2)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let output = child.wait_with_output().ok()?;
+    let answer = std::str::from_utf8(&output.stdout).ok()?;
+    let (status, core) = answer.trim().split_once('\n')?;
+    if status.trim() != "unsat" {
+        return None;
+    }
+    core.trim()
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .split_whitespace()
+        .map(|name| name.strip_prefix("premise")?.parse().ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
