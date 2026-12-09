@@ -391,7 +391,7 @@ impl Ctx<'_> {
                     if self.depth < 4 {
                         self.depth += 1;
                         br.push(format!("jump sum@{pc:#x}"));
-                        if let Some((s2, p2)) = self.jump(sb, &s) {
+                        if let Some((s2, p2)) = self.jump(sb, &s, &facts) {
                             self.run(s2, p2, facts, br, Vec::new(), true);
                         } else {
                             self.out.push(PathEnd {
@@ -703,7 +703,10 @@ impl Ctx<'_> {
     }
 
     /// A sum jump at its head: the sum's variables from the head equations, the exit state.
-    fn jump(&mut self, sb: &SumBlock, s: &St8) -> Option<(St8, u64)> {
+    fn jump(&mut self, sb: &SumBlock, s: &St8, facts: &[T]) -> Option<(St8, u64)> {
+        if sound() {
+            FACTS.with(|current| *current.borrow_mut() = facts.to_vec());
+        }
         let mut val: BTreeMap<u64, T> = BTreeMap::new();
         for _ in 0..4 {
             for (r, e) in &sb.regs[0] {
@@ -713,7 +716,11 @@ impl Ctx<'_> {
                         val.insert(*v, x);
                     }
                     T::Rop(op, a, c) if op == "add" || op == "sub" => {
-                        let known = |t: &T, val: &BTreeMap<u64, T>| subst(t, val);
+                        let known = |t: &T, val: &BTreeMap<u64, T>| {
+                            let mut missing = Vec::new();
+                            unpinned(t, val, &mut missing);
+                            missing.is_empty().then(|| atc(t, s, val))
+                        };
                         match (&**a, &**c) {
                             (T::Var(v), k) if !val.contains_key(v) => {
                                 if let Some(k) = known(k, &val) {
@@ -743,6 +750,31 @@ impl Ctx<'_> {
                 eprintln!("pin {:#x} v{v} = {}", sb.head, show(t, &self.names));
             }
             eprintln!("pin {:#x} mem = {}", sb.head, show(&s.mem, &self.names));
+        }
+        if self.emit_replay {
+            let counter = T::Var(sb.counter?);
+            let bound = sb.bound.as_ref()?;
+            let mut goals = sb.facts.clone();
+            let start = sb.start.as_ref().unwrap_or(&counter);
+            let nonempty = T::Br("bltu".into(), b(start.clone()), b(bound.clone()));
+            if !goals.contains(&nonempty) {
+                goals.push(nonempty);
+            }
+            if sb.map {
+                goals.push(T::Br("beq".into(), b(counter.clone()), b(start.clone())));
+            }
+            for goal in goals {
+                let mut missing = Vec::new();
+                unpinned(&goal, &val, &mut missing);
+                let goal = atc(&goal, s, &val);
+                if !missing.is_empty() || !smt_replay_fact(facts, &goal, &mut self.replay_facts) {
+                    eprintln!(
+                        "{:#x}: unresolved jump entry: {}",
+                        sb.head,
+                        show(&goal, &self.names)
+                    );
+                }
+            }
         }
         if self.emit_values {
             // The result and memory slots are numbered as in Lean's Jmp.cont.
