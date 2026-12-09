@@ -27,4 +27,22 @@ theorem hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = tr
     x ∈ Person.ConvGuard.certAlI.outs := by
   native_decide
 
+private theorem stack_noEcall :
+    S.all (fun p => noEcall (fetchG getL 0x8341c) p.1) = true := by
+  decide +kernel
+
+theorem hss {E : SysEnv} {s0 : RV64Mixed.State} {foot : NoCompiler.State → Word → Prop} :
+    SysStackHyp E imgL fullDom s0 foot S := by
+  intro l _ _ hecall
+  have hs : S.lookup l.integer.pc = none := by
+    cases h : S.lookup l.integer.pc with
+    | none => rfl
+    | some win =>
+      have hno := List.all_eq_true.mp stack_noEcall _ (lookup_memS h)
+      rw [Person.Orig.fetchL] at hecall
+      simp only [noEcall, bne_iff_ne] at hno
+      exact (hno hecall).elim
+  rw [wAt_none hs]
+  exact ⟨fun _ _ => inWin_nil, fun _ hw => (inWin_nil hw).elim⟩
+
 end PersonScan.OneShotScans

@@ -43,12 +43,33 @@ theorem scan10 : k10.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K X
 theorem scan11 : k11.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
 theorem scan12 : k12.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
 
+private theorem all_chunks : ∀ g : Word × List NoCompiler.Reg → Bool, K.all g = (k0 ++ k1 ++ k2 ++ k3 ++ k4 ++ k5 ++ k6 ++ k7 ++ k8 ++ k9 ++ k10 ++ k11 ++ k12).all g := fun _ => rfl
+
 theorem dead_scan : deadOkXO (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd = true := by
-  have h : ∀ g : Word × List NoCompiler.Reg → Bool, K.all g = (k0 ++ k1 ++ k2 ++ k3 ++ k4 ++ k5 ++ k6 ++ k7 ++ k8 ++ k9 ++ k10 ++ k11 ++ k12).all g := fun _ => rfl
-  rw [deadOkXO_eq, h]
+  rw [deadOkXO_eq, all_chunks]
   simp only [List.all_append, scan0, scan1, scan2, scan3, scan4, scan5, scan6, scan7, scan8, scan9, scan10, scan11, scan12, Bool.and_self]
 
 theorem hdead : deadOkXO Person.Orig.imgL.fetch Dc Dq K Xd = true := by
   rw [Person.Orig.fetchL]; exact dead_scan
+
+private theorem noEcall_scan :
+    K.all (fun p => noEcall (fetchG Person.Orig.getL 0x8341c) p.1) = true := by
+  rw [all_chunks]
+  simp only [List.all_append, Bool.and_eq_true]
+  repeat' apply And.intro
+  all_goals decide +kernel
+
+theorem hsd {E : SysEnv} {s0 : RV64Mixed.State} {regs : NoCompiler.State → List NoCompiler.Reg} :
+    SysDeadHyp E Person.Orig.imgL fullDom s0 regs K := by
+  intro l _ _ hecall r _
+  have hk : K.lookup l.integer.pc = none := by
+    cases h : K.lookup l.integer.pc with
+    | none => rfl
+    | some rs =>
+      have hno := List.all_eq_true.mp noEcall_scan _ (lookup_mem h)
+      rw [Person.Orig.fetchL] at hecall
+      simp only [noEcall, bne_iff_ne] at hno
+      exact (hno hecall).elim
+  rw [vAt_none hk]
 
 end PersonScan.OneShotDead

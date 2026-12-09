@@ -57,6 +57,17 @@ theorem same_bytes (x : Word) (hx : ¬ Zall x) : elfP.byte x = elfR.byte x := by
     addSegment_byte_old hsoff old_in_file x (newSeg_pages x (by omega))
   exact e1.trans (e2.trans e3.symm)
 
+/-- Rewriting the program header changes the Linux handoff's memory only in `Zp`. -/
+theorem phdr_initial (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : NoCompiler.Reg → Word) :
+    AgM Zp (initM elfO inp ch fp) (initM elfP inp ch fp) := by
+  have hok : patchOkB elfO 0x238 Person.ConvHot.phdrBytes.length 0x10238 = true := by
+    rw [Person.ConvHot.phdrBytes_length]; decide +kernel
+  refine agm_initial ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ h => (h rfl).elim⟩,
+    rfl⟩ rfl (patchElf_entry _ _ _).symm ?_ fp
+  intro x hx
+  apply byte_patch hok Person.ConvHot.hs0 x
+  simpa only [Zp, inRegion, decide_eq_true_eq, Person.ConvHot.phdrBytes_length] using hx
+
 /-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
     (the rewritten program header entry), each result agreeing but for that entry. Weaker than
     `PhdrHyp` (no termination or safety of the original is implied). -/
@@ -72,12 +83,12 @@ open Person.RqFastL4 (fnL)
 
 /-- **conv + requant, from the files**: for coupled Linux handoffs of the file with the rewritten
     program header (`elfP`) and the final file (`elfR`), and under the conditional H-phdr from the
-    original's start `o0`: when the original terminates from `o0`, the final file terminates, each
+    original's Linux handoff: when the original terminates from that handoff, the final file terminates, each
     result agreeing with an original result but for the program header entry (`Zp`) and, by the
     simulation's invariant, the changed bytes. Hypotheses as `conv_rq_oneshot`, at `elfP`'s start. -/
 theorem conv_rq_elf (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Choice}
     (h : Linux.Coupled inp inr chP chR) (aux : chP.auxiliary = chR.auxiliary)
-    (fp : NoCompiler.Reg → Word) (o0 : RV64Mixed.State) (T : Typed.TokEnv)
+    (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
     (hdead : deadOkXO imgL.fetch Dc Dq K Xd = true)
@@ -107,13 +118,13 @@ theorem conv_rq_elf (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Ch
     (hsm : SysMissHyp E imgL fullDom (initM elfP inp chP fp) foot Zall)
     (hsd : SysDeadHyp E imgL fullDom (initM elfP inp chP fp) regs K)
     (hss : SysStackHyp E imgL fullDom (initM elfP inp chP fp) foot S)
-    (hphdr : PhdrHypC E o0 (initM elfP inp chP fp)) :
+    (hphdr : PhdrHypC E (initM elfO inp chP fp) (initM elfP inp chP fp)) :
     ∃ gs : List (SegW E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S),
       Core.CondTotalRefine (stepM E imgL) (stepM E Person.ConvHot.imgR) (inP fullDom)
         (inP fullDom)
         (fun o r => ∃ l, AgM Zp o l ∧
           InvMW E imgL fullDom (initM elfP inp chP fp) Zall K S gs l r)
-        o0 (initM elfR inr chR fp) := by
+        (initM elfO inp chP fp) (initM elfR inr chR fp) := by
   have hadd : ∀ (e : Elf) (so : Nat) (c : List UInt8) (g : Segment),
       (addSegment e so c g).entry = e.entry := fun _ _ _ _ => rfl
   have hent : elfP.entry = elfR.entry := by
