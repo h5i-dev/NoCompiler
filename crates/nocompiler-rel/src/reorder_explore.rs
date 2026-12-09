@@ -1442,8 +1442,8 @@ fn head_obligations(ro: &Reorder, side: usize, state: &St8, pins: &BTreeMap<u64,
         .collect()
 }
 
-/// Check the accumulator recurrence in the actual instructions of one visit.
-fn sum_update_facts(
+/// Check the data update and counter transition in one visit to an inner loop.
+fn loop_update_facts(
     fetch: &dyn Fn(u64) -> Option<Instr>,
     sum: &SumBlock,
 ) -> Result<(Vec<String>, Vec<String>), String> {
@@ -1489,16 +1489,8 @@ fn sum_update_facts(
         Vec::new(),
         true,
     );
-    let acc = sum.acc.ok_or("missing sum accumulator")?;
     let counter = sum.counter.ok_or("missing sum counter")?;
     let bound = sum.bound.clone().ok_or("missing sum bound")?;
-    let step = sum.term.clone().ok_or("missing sum term")?;
-    let projected = T::Rop("add".into(), b(T::Var(acc)), b(step));
-    let expected = if sum.w32 {
-        T::Rwop("addw".into(), b(projected), b(lit(0)))
-    } else {
-        projected
-    };
     if explore.out.is_empty() {
         return Err("no completed sum visit".into());
     }
@@ -1506,21 +1498,18 @@ fn sum_update_facts(
     let mut transitions = Vec::new();
     for end in explore.out {
         let (state, path) = end.state.ok_or(end.end)?;
-        if state.mem != initial.mem {
-            return Err("sum visit has a write".into());
-        }
-        let (cut, result) = if end.pc == sum.head {
-            (&sum.regs[0], acc)
-        } else {
-            (&sum.regs[1], sum.result.ok_or("missing sum result")?)
-        };
+        let cut = &sum.regs[usize::from(end.pc != sum.head)];
         let pins = pin(cut, &[], &state, &path);
-        let actual = pins.get(&result).ok_or("cannot pin the accumulator")?;
-        let goal = T::Br("beq".into(), b(actual.clone()), b(expected.clone()));
-        if !holds(&path, &goal) {
-            return Err(format!("accumulator update at {:#x} is unproved", end.pc));
+        for goal in inner_effect(sum, counter, &initial, &state, &pins, end.pc)? {
+            if !holds(&path, &goal) {
+                return Err(format!(
+                    "unproved update at {:#x}: {}",
+                    end.pc,
+                    show(&goal, &explore.names)
+                ));
+            }
+            facts.push(replay_smt_fact(&relevant(&path, &goal), &goal));
         }
-        facts.push(replay_smt_fact(&relevant(&path, &goal), &goal));
         let next = add(T::Var(counter), 1);
         let mut obligations = Vec::new();
         if end.pc == sum.head {
@@ -1546,6 +1535,53 @@ fn sum_update_facts(
         }
     }
     Ok((facts, transitions))
+}
+
+fn inner_effect(
+    spec: &SumBlock,
+    counter: u64,
+    initial: &St8,
+    end: &St8,
+    pins: &BTreeMap<u64, T>,
+    pc: u64,
+) -> Result<Vec<T>, String> {
+    let eq = |x, y| T::Br("beq".into(), b(x), b(y));
+    if spec.map {
+        let T::St(8, old, address, value) = &end.mem else {
+            return Err("map visit must store one eight-byte word".into());
+        };
+        if **old != initial.mem {
+            return Err("map visit has another write".into());
+        }
+        let base = spec.base.clone().ok_or("missing map base")?;
+        let start = spec.start.clone().ok_or("missing map start")?;
+        let offset = T::Rop("sub".into(), b(T::Var(counter)), b(start));
+        let distance = T::Rop("mul".into(), b(lit(8)), b(offset));
+        let expected = T::Rop("add".into(), b(base), b(distance));
+        let store = spec.store.clone().ok_or("missing map value")?;
+        return Ok(vec![
+            eq((**address).clone(), expected),
+            eq((**value).clone(), store),
+        ]);
+    }
+    if end.mem != initial.mem {
+        return Err("sum visit has a write".into());
+    }
+    let acc = spec.acc.ok_or("missing sum accumulator")?;
+    let result = if pc == spec.head {
+        acc
+    } else {
+        spec.result.ok_or("missing sum result")?
+    };
+    let step = spec.term.clone().ok_or("missing sum term")?;
+    let sum = T::Rop("add".into(), b(T::Var(acc)), b(step));
+    let expected = if spec.w32 {
+        T::Rwop("addw".into(), b(sum), b(lit(0)))
+    } else {
+        sum
+    };
+    let actual = pins.get(&result).ok_or("cannot pin the accumulator")?;
+    Ok(vec![eq(actual.clone(), expected)])
 }
 
 /// Whether a term multiplies two non-constants (nonlinear: left to a lemma, not to the solver).
@@ -2620,23 +2656,23 @@ pub(crate) fn explore(
             .map(|end| format!("{:#x}#64", end.pc))
             .collect::<Vec<_>>();
         let mut sums = Vec::new();
+        let mut maps = Vec::new();
         let mut transitions = Vec::new();
         for sum in &cx.sums {
-            if sum.map {
-                continue;
-            }
-            let (facts, step) = sum_update_facts(fetch, sum)
-                .map_err(|reason| format!("sum at {:#x}: {reason}", sum.head))?;
-            sums.push(format!("({:#x}#64, [{}])", sum.head, facts.join(", ")));
+            let (facts, step) = loop_update_facts(fetch, sum)
+                .map_err(|reason| format!("inner loop at {:#x}: {reason}", sum.head))?;
+            let updates = if sum.map { &mut maps } else { &mut sums };
+            updates.push(format!("({:#x}#64, [{}])", sum.head, facts.join(", ")));
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
             rank_checks.into_iter().collect::<Vec<_>>().join(", "),
             sums.join(", "),
+            maps.join(", "),
             transitions.join(", ")
         ));
     }
