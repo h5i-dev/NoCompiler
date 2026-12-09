@@ -68,6 +68,37 @@ theorem phdr_initial (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : NoCompile
   apply byte_patch hok Person.ConvHot.hs0 x
   simpa only [Zp, inRegion, decide_eq_true_eq, Person.ConvHot.phdrBytes_length] using hx
 
+/-- The ELF's program-header pointer and count occur in the legal handoff's auxiliary vector. -/
+theorem phdr_aux {policy : Linux.Policy} {inp : Linux.Input} {ch : LinuxRV64.Choice}
+    (h : Linux.Legal policy elfO inp ch.toLayout) :
+    (3#64, 0x10040#64) ∈ Linux.auxEntries ch.toLayout ∧
+      (5#64, 10#64) ∈ Linux.auxEntries ch.toLayout := by
+  constructor
+  · apply List.mem_append_left _ (h.hasRequiredAux _ ?_)
+    exact List.mem_cons_self ..
+  · apply List.mem_append_left _ (h.hasRequiredAux _ ?_)
+    exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+
+/-- The TLS search's header-type loads agree up to and including the TLS entry. -/
+theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi : i ≤ 5) :
+    NoCompiler.read32 s.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) =
+      NoCompiler.read32 t.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) := by
+  unfold NoCompiler.read32
+  congr 1
+  apply Shared.readLE_congr
+  intro j hj
+  apply agm_mem ag
+  have addr : (0x10040#64 + BitVec.ofNat 64 (56 * i) + BitVec.ofNat 64 j).toNat =
+      0x10040 + 56 * i + j := by
+    rw [BitVec.toNat_add, BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+    change (((65600 + (56 * i) % 2^64) % 2^64) + j % 2^64) % 2^64 = _
+    rw [Nat.mod_eq_of_lt (show 56 * i < 2^64 by omega),
+      Nat.mod_eq_of_lt (show 65600 + 56 * i < 2^64 by omega),
+      Nat.mod_eq_of_lt (show j < 2^64 by omega),
+      Nat.mod_eq_of_lt (show 65600 + 56 * i + j < 2^64 by omega)]
+  simp only [Zp, inRegion, decide_eq_true_eq, addr]
+  omega
+
 /-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
     (the rewritten program header entry), each result agreeing but for that entry. Weaker than
     `PhdrHyp` (no termination or safety of the original is implied). -/
