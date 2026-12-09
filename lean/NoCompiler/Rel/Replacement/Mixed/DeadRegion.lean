@@ -429,6 +429,22 @@ theorem refineMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
       fun g hg => (hcfi g hg).1⟩
     (exec_iff_safe_term.mpr ⟨hsafe, hterm⟩)
 
+
+/-- **`refineMW` conditional on the original finishing** (no H-safe, no H-term). -/
+theorem refineMW_cond {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
+    (hfetch : ∀ pc, ¬ (unionDW gs).mem pc → imgL.fetch pc = imgR.fetch pc)
+    (hsub : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → P.mem pc)
+    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
+    (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
+    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
+      (InvMW E imgL P s0 Z K S gs) s0 r0 :=
+  (simMW hok (fun _ _ _ h => hfetch _ h) hsub hcfi hentry hmiss hstep hsys).condTotalRefine
+    (stepM_det E imgR _) ⟨.refl _, agV_zW_of (agV_mono (fun _ _ => rfl) ag0),
+      fun g hg => (hcfi g hg).1⟩
+
 end
 
 /-! ## Nested runs: the facts from a reached state inside a run domain
@@ -674,6 +690,108 @@ theorem refine_inPlace_hotPatch
   · intro l reach hl hU
     exact hmiss l reach hl (fun h => hU (mem_unionDW.mpr ⟨gq, by simp, h⟩))
 
+
+/-- **`refine_inPlace_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
+theorem refine_inPlace_hotPatch_cond
+    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.State → Prop}
+    {Vq : RV64MixedLower.Reg → Bool} (hq : RegionEqV cL cR Dq eq Prq Vq)
+    (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
+    (hinq : regionInOk imgR.fetch Dq K Vq = true) (heq : Dq.mem eq) (hSq : S.lookup eq = none)
+    (hexitq : ExitHyp E imgL P s0 Dq K Vq)
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    (Guard : RV64Mixed.State → Prop)
+    (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hDq : ∀ pc, Dq.mem pc → Drc.mem pc)
+    (hdisj : ∀ pc, Dc.mem pc → ¬ Dq.mem pc)
+    (hsubc : ∀ pc, Drc.mem pc → P.mem pc)
+    (hfastc : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer → Guard l →
+      AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ r', Core.Run (stepM E imgR) (fun u => inDom Drc u.integer) r r' ∧
+          AgV (vSt K l') (zW Z S l') l' r')
+    (hfalsec : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer →
+      ¬ Guard l → AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ lk rk, Core.Run (stepM E imgL) (inP Drc) lk l' ∧
+          Core.Steps (stepM E imgR) (fun u => inDom Drc u.integer) r rk ∧
+          AgV (vSt K lk) (zW Z S lk) lk rk ∧ ReachedM E imgL P s0 lk ∧ AtEntry Dq eq lk ∧
+          (∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dq.mem u.integer.pc →
+            imgL.fetch u.integer.pc = imgR.fetch u.integer.pc))
+    (hfetch : ∀ pc, ¬ Dc.mem pc → ¬ Dq.mem pc → imgL.fetch pc = imgR.fetch pc)
+    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    (hcfiq : CfiHyp E imgL P s0 Dq eq) (hcfic : CfiHyp E imgL P s0 Dc ec)
+    (hentryq : EntryHypE E imgL P s0 Dq eq Prq Z) (hentryc : EntryHypE E imgL P s0 Dc ec Prc Z)
+    (hmiss : MissHypM E imgL P s0 Dq Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    ∃ gs : List (SegW E imgL imgR P s0 Z K S),
+      Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
+        (InvMW E imgL P s0 Z K S gs) s0 r0 := by
+  have hsubq : ∀ pc, Dq.mem pc → P.mem pc := fun pc h => hsubc pc (hDq pc h)
+  let gq : SegW E imgL imgR P s0 Z K S := SegW.ofVSE hq hbL hbR hinq heq hSq hsubq hexitq
+  let gc : SegW E imgL imgR P s0 Z K S :=
+    SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
+      obtain ⟨lk, rk, runK, stR, agk, reachk, hatk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
+      let gq' : SegW E imgL imgR Drc lk Z K S :=
+        SegW.ofVSE hq hbL hbR hinq heq hSq hDq (exitHyp_sub reachk hsubc hexitq)
+      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, deadWStepHyp_sub reachk hsubc hstep,
+        sysHypW_sub reachk hsubc hsys⟩
+      · constructor
+        · intro g hg h hh
+          simp only [List.mem_singleton] at hg hh
+          subst hg hh; exact .inl rfl
+        · intro g hg h hh
+          simp only [List.mem_singleton] at hg hh
+          subst hg hh; exact .inl fun _ h => h
+      · intro u ru hu hU
+        exact hfk u ru hu (fun h => hU (mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩))
+      · intro g hg pc h
+        simp only [List.mem_singleton] at hg
+        subst hg; exact hDq pc h
+      · intro g hg
+        simp only [List.mem_singleton] at hg
+        subst hg; exact cfiHyp_sub reachk hsubc hcfiq hatk
+      · intro g hg
+        simp only [List.mem_singleton] at hg
+        subst hg; exact entryHypE_sub reachk hsubc hentryq
+      · have hm := missHypM_sub reachk hsubc hmiss
+        intro u ru hu hU
+        exact hm u ru hu (fun h => hU (mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩)))
+  refine ⟨[gq, gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep hsys⟩
+  · constructor
+    · intro g hg h hh
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg hh
+      rcases hg with rfl | rfl <;> rcases hh with rfl | rfl
+      · exact .inl rfl
+      · exact .inr fun pc h1 h2 => hdisj pc h2 h1
+      · exact .inr fun pc h1 h2 => hdisj pc h1 h2
+      · exact .inl rfl
+    · intro g hg h hh
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hg hh
+      rcases hg with rfl | rfl <;> rcases hh with rfl | rfl
+      · exact .inl fun _ h => h
+      · exact .inr fun pc h1 h2 => hdisj pc h2 h1
+      · exact .inl hDq
+      · exact .inl hDc
+  · intro pc hU
+    refine hfetch pc (fun h => hU (mem_unionDW.mpr ⟨gc, by simp, h⟩))
+      (fun h => hU (mem_unionDW.mpr ⟨gq, by simp, h⟩))
+  · intro g hg pc h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl
+    · exact hsubq pc h
+    · exact hsubc pc h
+  · intro g hg
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl
+    · exact hcfiq
+    · exact hcfic
+  · intro g hg
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl
+    · exact hentryq
+    · exact hentryc
+  · intro l reach hl hU
+    exact hmiss l reach hl (fun h => hU (mem_unionDW.mpr ⟨gq, by simp, h⟩))
+
 end
 
 /-! ## A hot-patched region alone
@@ -725,6 +843,62 @@ theorem refine_hotPatch
         sysHypW_sub reachk hsubc hsys⟩
       exact missHypM_sub reachk hsubc hmiss)
   refine ⟨[gc], refineMW ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_ hstep hsys⟩
+  · constructor
+    · intro g hg h hh
+      simp only [List.mem_singleton] at hg hh
+      subst hg hh; exact .inl rfl
+    · intro g hg h hh
+      simp only [List.mem_singleton] at hg hh
+      subst hg hh; exact .inl hDc
+  · intro pc hU
+    exact hfetch pc (fun h => hU (mem_unionDW.mpr ⟨gc, by simp, h⟩))
+  · intro g hg pc h
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hsubc pc h
+  · intro g hg
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hcfic
+  · intro g hg
+    simp only [List.mem_singleton] at hg
+    subst hg; exact hentryc
+  · intro l reach hl _
+    exact hmiss l reach hl (by simp [Shared.Dom.mem])
+
+
+/-- **`refine_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
+theorem refine_hotPatch_cond
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    (Guard : RV64Mixed.State → Prop)
+    (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hsubc : ∀ pc, Drc.mem pc → P.mem pc)
+    (hfastc : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer → Guard l →
+      AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ r', Core.Run (stepM E imgR) (fun u => inDom Drc u.integer) r r' ∧
+          AgV (vSt K l') (zW Z S l') l' r')
+    (hfalsec : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer →
+      ¬ Guard l → AgV (vAt K l.integer.pc) (zW Z S l) l r →
+      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
+        ∃ lk rk, Core.Run (stepM E imgL) (inP Drc) lk l' ∧
+          Core.Steps (stepM E imgR) (fun u => inDom Drc u.integer) r rk ∧
+          AgV (vSt K lk) (zW Z S lk) lk rk ∧ ReachedM E imgL P s0 lk ∧
+          (∀ u, ReachedM E imgL Drc lk u → inP Drc u →
+            imgL.fetch u.integer.pc = imgR.fetch u.integer.pc))
+    (hfetch : ∀ pc, ¬ Dc.mem pc → imgL.fetch pc = imgR.fetch pc)
+    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    (hcfic : CfiHyp E imgL P s0 Dc ec) (hentryc : EntryHypE E imgL P s0 Dc ec Prc Z)
+    (hmiss : MissHypM E imgL P s0 [] Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
+    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    ∃ gs : List (SegW E imgL imgR P s0 Z K S),
+      Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
+        (InvMW E imgL P s0 Z K S gs) s0 r0 := by
+  let gc : SegW E imgL imgR P s0 Z K S :=
+    SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
+      obtain ⟨lk, rk, runK, stR, agk, reachk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
+      refine ⟨lk, rk, runK, stR, agk, [], ⟨by simp, by simp⟩, fun u ru hu _ => hfk u ru hu,
+        by simp, by simp, by simp, ?_, deadWStepHyp_sub reachk hsubc hstep,
+        sysHypW_sub reachk hsubc hsys⟩
+      exact missHypM_sub reachk hsubc hmiss)
+  refine ⟨[gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep hsys⟩
   · constructor
     · intro g hg h hh
       simp only [List.mem_singleton] at hg hh
