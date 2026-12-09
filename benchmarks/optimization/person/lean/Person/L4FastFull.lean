@@ -195,6 +195,70 @@ theorem person_l4_fast_full (K : DeadMap) (J C : List Word)
     (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
       (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
 
+/-- **person L4, fast candidate, the scans tool-checked, preserving the original's behaviour**:
+    `person_l4_fast_full` without H-safe and H-term (the original's own safety and termination):
+    whenever the original finishes without a fault, so does the candidate, with a related result. -/
+theorem person_l4_fast_full_cond (K : DeadMap) (J C : List Word)
+    -- checked by the tool: no static successor of any 2-aligned pc of the original's text
+    -- (0x5974c bytes at 0x8341c) lies in the region
+    (hscan : scan2 (cfiOk imgL.fetch (regionDL fnL []) 0) 0x8341c 0x2cba6 = true)
+    -- checked by the tool: requant's 35 words
+    (hreg : scan4 (regionOk imgL.fetch (regionDL fnL []) fnL.entry) fnL.entry 35 = true)
+    -- checked by the tool: the call sites `C`
+    (hcalls : C.all (callOk imgL.fetch (regionDL fnL [])) = true)
+    -- checked by the tool: no `ecall` in the region
+    (hnoEcall : scan2 (noEcall imgL.fetch) fnL.entry 70 = true)
+    -- checked by the tool: the region's static exits keep the observed registers
+    (hexits : scan4 (exitOk imgL.fetch (regionDL fnL []) K obsV) fnL.entry 35 = true)
+    -- checked by the tool: the return sites of `C` keep them
+    (hret : retOk K obsV C = true)
+    -- checked by the tool: no pc of the dead map is an `ecall`
+    (hdeadEc : K.all (fun p => noEcall imgL.fetch p.1) = true)
+    -- checked by the tool: the dead map's scans (original outside the region, candidate's region)
+    (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
+    (hin : regionInOk imgR.fetch (regionDL fnL []) K obsV = true)
+    (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
+    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+    (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
+    -- environment: the environment's answer depends only on the call's footprint
+    (hloc : EnvLocal E linuxFoot)
+    -- original-program obligation: the original never enters requant partway (after a jalr or
+    -- an ecall)
+    (hdyn : DynHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry)
+    -- original-program obligation: the original enters requant dynamically only from `C`
+    (hcall : CallHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry C)
+    -- original-program obligation: `sp` is 16-aligned at those call sites
+    (hcallsp : CallSpHyp E imgL fullDom (initM elfL inL chL fp) C)
+    -- input precondition (H-pre): at every entry of requant, `x`, `m` in int32, `s` in [−31, 31]
+    (hpre : PreHyp E imgL fullDom (initM elfL inL chL fp) fnL T)
+    -- original-program obligation: the original's stack stays above requant's code
+    (hsp : SpHypM E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) 0x8dc80)
+    -- original-program obligation: the original never reads requant's code as data (bases
+    -- other than `sp`)
+    (hrest : MissRestM E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) Z)
+    -- original-program obligation: no system call of the original reads requant's code
+    (hsysmiss : SysMissHyp E imgL fullDom (initM elfL inL chL fp) linuxFoot Z)
+    -- original-program obligation: at the pcs of `J`, the jump's target keeps the registers dead
+    (hjump : DeadJumpHyp E imgL fullDom (initM elfL inL chL fp) K J) :
+    ImageLoaded imgL (initM elfL inL chL fp) ∧ ImageLoaded imgR (initM elfR inR chR fp) ∧
+    Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
+      (InvV E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry Z K)
+      (initM elfL inL chL fp) (initM elfR inR chR fp) :=
+  have hscan := cfi_all hscan
+  have hreg := reg_all hreg
+  have hcalls : ∀ pc ∈ C, callOk imgL.fetch (regionDL fnL []) pc = true :=
+    List.all_eq_true.mp hcalls
+  have hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry :=
+    cfiHyp_of_scan (fun pc => cfiOk_strict _ hzero (hscan pc)) (atEntry0 inL chL fp) hdyn
+  Person.L4Fast.person_l4_fast_cond E h aux fp T K J hdead hin hcfi
+    (entryHyp_of_scanP T hcfi hscan hzero hreg hcalls hpre hent (h0 fp) hcall hcallsp)
+    (missHypM_of_sp zone_below hsp hrest) hjump
+    (exitHyp_of_scan hcfi hscan hzero hreg hcalls (h0 fp) (h0r fp C) hcall hcallsp
+      (exits_all hexits) hret)
+    (sysHypV_of_sysHypM (noEcall_of_all hdeadEc)
+      (sysHyp_of_local hloc hsysmiss (noEcall_all hnoEcall) Person.L4Fast.hfetch))
+
 end Person.L4FastFull
 
 #print axioms Person.L4FastFull.person_l4_fast_full
+#print axioms Person.L4FastFull.person_l4_fast_full_cond

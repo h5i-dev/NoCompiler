@@ -86,6 +86,34 @@ theorem person_l4_fast (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64
       (entryHypE_typed hentry (rdHyp_of_noFp _ _ _ _ noFp_ok)) hmiss
       (deadStepHypOut_of_scanXE hdead hmiss hjump) hexit hsys⟩
 
+/-- **person L4, the fast requant candidate, preserving the original's behaviour**: as
+    `person_l4_fast`, without H-safe and H-term. Whenever the original finishes without a fault,
+    the candidate finishes, each result related to an original one. -/
+theorem person_l4_fast_cond (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
+    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
+    (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv) (K : DeadMap) (J : List Word)
+    -- checked by the tool: the dead map's scan of the original outside the region
+    (hdead : deadOkXE imgL.fetch (regionDL fnL []) K J = true)
+    -- checked by the tool: the dead map's scan of the candidate's region from its entry
+    (hin : regionInOk imgR.fetch (regionDL fnL []) K obsV = true)
+    (hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry)
+    (hentry : EntryHypM E imgL fullDom (initM elfL inL chL fp) fnL T)
+    (hmiss : MissHypM E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) Z)
+    (hjump : DeadJumpHyp E imgL fullDom (initM elfL inL chL fp) K J)
+    (hexit : ExitHyp E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) K obsV)
+    (hsys : SysHypV E imgL imgR fullDom (initM elfL inL chL fp) Z K) :
+    ImageLoaded imgL (initM elfL inL chL fp) ∧ ImageLoaded imgR (initM elfR inR chR fp) ∧
+    Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
+      (InvV E imgL fullDom (initM elfL inL chL fp) (regionDL fnL []) fnL.entry Z K)
+      (initM elfL inL chL fp) (initM elfR inR chR fp) :=
+  ⟨imageLoaded_of (img := imgL) fun i hi => byteL i (imgL_size ▸ hi),
+    imageLoaded_of (img := imgR) fun i hi => byteR i (imgR_size ▸ hi),
+    refineVSE_cond (region_equiv T) bindL bindR hfetch (fun _ _ => fullDom_mem _) hin
+      (agm_initial h aux entry_eq same_bytes fp) hcfi
+      (entryHypE_typed hentry (rdHyp_of_noFp _ _ _ _ noFp_ok)) hmiss
+      (deadStepHypOut_of_scanXE hdead hmiss hjump) hexit hsys⟩
+
 end Person.L4Fast
 
 #print axioms Person.L4Fast.person_l4_fast
+#print axioms Person.L4Fast.person_l4_fast_cond

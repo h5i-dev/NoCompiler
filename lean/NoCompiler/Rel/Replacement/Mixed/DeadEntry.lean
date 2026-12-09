@@ -487,6 +487,27 @@ theorem refineVSE {cL cR : Code} {D : Dom} {e : Word}
     (stepM_det E imgR _) ⟨.refl _, agV_mono (fun _ _ => rfl) ag0, hcfi.1⟩
     (exec_iff_safe_term.mpr ⟨hsafe, hterm⟩)
 
+/-- **Whole-program refinement in place, conditional on the original finishing** (no H-safe,
+    no H-term): `refineVSE` without the original's totality. Whenever the original run from `s0`
+    finishes without a fault, the candidate's from `r0` finishes too, each of its results related
+    to an original one by `InvV`. From an original that faults or diverges it says nothing: the
+    original's behaviour is preserved, not established. -/
+theorem refineVSE_cond {cL cR : Code} {D : Dom} {e : Word}
+    {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
+    (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
+    (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
+    (hsub : ∀ pc, D.mem pc → P.mem pc)
+    (hin : regionInOk imgR.fetch D K V = true)
+    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    (hcfi : CfiHyp E imgL P s0 D e) (hentry : EntryHypE E imgL P s0 D e Pr Z)
+    (hmiss : MissHypM E imgL P s0 D Z) (hstep : DeadStepHypOut E imgL P s0 D Z K)
+    (hexit : ExitHyp E imgL P s0 D K V) (hsys : SysHypV E imgL imgR P s0 Z K) :
+    Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
+      (InvV E imgL P s0 D e Z K) s0 r0 :=
+  (simVSE h hbL hbR hfetch hsub hin hcfi hentry hmiss hstep hexit hsys).condTotalRefine
+    (stepM_det E imgR _) ⟨.refl _, agV_mono (fun _ _ => rfl) ag0, hcfi.1⟩
+
 /-- **H-sys with dead registers from H-sys**, when no pc of the dead map fetches as `ecall`: at a
     reached `ecall` every register agrees (`vAt` is everything), so `SysHypM`'s answer, equal but
     for memory in `Z`, agrees as the dead map allows after it. -/
