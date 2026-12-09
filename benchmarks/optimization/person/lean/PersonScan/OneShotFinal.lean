@@ -2,6 +2,8 @@ import PersonScan.OneShotDead
 import PersonScan.OneShotScans
 import PersonScan.OneShotNo
 import PersonScan.OneShotS1
+import Person.ConvGuardSpec
+import NoCompiler.Rel.Reorder.Agree
 
 /-!
 # conv + requant from the files, with the patch's scans discharged
@@ -22,9 +24,26 @@ open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
 open Person.ConvHotGen.HotScansQ (K S Xd Xj)
 open Person.RqFastL4 (fnL)
 
-/-- conv's entry predicate, with the stack above the new segment. -/
+/-- The signed 32-bit requant shifts at the conv entry. -/
+def ShiftData (m : Word → Byte) (base : Word) (channels : Nat) : Prop :=
+  ∀ i, i < channels →
+    let shift := Person.ConvGuard.r32 m (base + BitVec.ofNat 64 (4 * i))
+    (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31
+
+theorem ShiftData.of_frame {m m' : Word → Byte} {base : Word} {channels : Nat}
+    (data : ShiftData m base channels)
+    (agree : ∀ i, i < channels → ∀ j, j < 4 →
+      m (base + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
+        m' (base + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j)) :
+    ShiftData m' base channels := by
+  intro i hi
+  have same := Reorder.readLE_congr 4 _ (agree i hi)
+  simpa only [Person.ConvGuard.r32, ← same] using data i hi
+
+/-- The conv entry predicate includes the stack location and valid requant shifts. -/
 def PtS (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
-  fun Z s => Pt Z s ∧ Person.ConvGuard.SpHigh s
+  fun Z s => (Pt Z s ∧ ShiftData s.mem (Rel.regN s 12) (Person.ConvGuard.OD s)) ∧
+    Person.ConvGuard.SpHigh s
 
 theorem conv_rq_final (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Choice}
     (h : Linux.Coupled inp inr chP chR) (aux : chP.auxiliary = chR.auxiliary)
