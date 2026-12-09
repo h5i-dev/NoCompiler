@@ -936,6 +936,127 @@ fn replay_fact(premises: &[T], goal: &T) -> String {
     format!("([{path}], {}, true)", crate::relcert::lean(goal))
 }
 
+fn word_additions(term: &T, out: &mut Vec<T>) {
+    match term {
+        T::Rwop(op, x, y) if op == "addw" => {
+            let claim = T::Br(
+                "beq".into(),
+                b(term.clone()),
+                b(T::Rop("add".into(), x.clone(), y.clone())),
+            );
+            if !out.contains(&claim) {
+                out.push(claim);
+            }
+        }
+        T::Rop(_, a, c) | T::Br(_, a, c) => {
+            word_additions(a, out);
+            word_additions(c, out);
+        }
+        _ => {}
+    }
+}
+
+/// Prove the counter boundary equalities before expanding a mixed-radix rank.
+/// The resulting table still needs an independent Lean check for each entry.
+fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    let T::Br(eq, lhs, rhs) = goal else {
+        return false;
+    };
+    if eq != "beq" {
+        return false;
+    }
+    let linear: Vec<T> = path
+        .iter()
+        .filter(|term| {
+            let mut loads = Vec::new();
+            collect_addrs(term, &mut loads);
+            loads.is_empty() && !nonlinear(term)
+        })
+        .cloned()
+        .collect();
+    let mut candidates = Vec::new();
+    word_additions(goal, &mut candidates);
+    let mut rhs_atoms = Vec::new();
+    atoms_of(rhs, &mut rhs_atoms);
+    for fact in &linear {
+        let (sum, bound) = match fact {
+            T::Br(op, sum, bound) if matches!(op.as_str(), "beq" | "bge" | "bgeu") => (sum, bound),
+            T::Bnot(t) => match &**t {
+                T::Br(op, sum, bound) if op == "blt" || op == "bltu" => (sum, bound),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let ring = poly_with(sum, false);
+        for (atom, coeff) in &ring {
+            let [key] = atom.as_slice() else {
+                continue;
+            };
+            let Some(var @ T::Var(_)) = ATOMS.with(|a| a.borrow().get(key).cloned()) else {
+                continue;
+            };
+            if rhs_atoms.contains(key) {
+                continue;
+            }
+            let target = match (fact, *coeff) {
+                (T::Br(op, _, _), 1 | u64::MAX) if op == "beq" => {
+                    let mut rest = ring.clone();
+                    rest.remove(atom);
+                    let other = b(unpoly(&rest));
+                    let (a, c) = if *coeff == 1 {
+                        (bound.clone(), other)
+                    } else {
+                        (other, bound.clone())
+                    };
+                    T::Rop("sub".into(), a, c)
+                }
+                (_, 2) if ring.len() == 2 && ring.get(&Vec::new()) == Some(&2) => {
+                    let half = T::Rwop("srlw".into(), bound.clone(), b(lit(1)));
+                    T::Rop("sub".into(), b(half), b(lit(1)))
+                }
+                _ => continue,
+            };
+            candidates.push(T::Br("beq".into(), b(var), b(target)));
+        }
+        let (counter, step) = match &**sum {
+            T::Rop(op, counter, step) if op == "add" => (counter, step),
+            T::Rwop(op, counter, step) if op == "addw" => (counter, step),
+            _ => continue,
+        };
+        if !matches!(**counter, T::Var(_)) || **step != lit(1) {
+            continue;
+        }
+        let claim = T::Br(
+            "beq".into(),
+            counter.clone(),
+            b(T::Rop("sub".into(), bound.clone(), step.clone())),
+        );
+        if !candidates.contains(&claim) {
+            candidates.push(claim);
+        }
+    }
+    let mut rewrites = Vec::new();
+    for claim in candidates {
+        let premises = relevant(&linear, &claim);
+        if sat(&premises, &T::Bnot(b(claim.clone()))) == Some(false) {
+            entries.insert(replay_fact(&premises, &claim));
+            rewrites.push(claim);
+        }
+    }
+    // Constant bindings and the checked boundary equations suffice for the
+    // ring identity, with every other operation treated as an opaque word.
+    rewrites.extend(linear.into_iter().filter(
+        |t| matches!(t, T::Br(op, l, r) if op == "beq" && matches!(**l,T::Var(_)) && matches!(**r,T::Lit(_))),
+    ));
+    if poly_with(&rw_facts_n(lhs, &rewrites, 6, false), false)
+        != poly_with(&rw_facts_n(rhs, &rewrites, 6, false), false)
+    {
+        return false;
+    }
+    entries.insert(replay_fact(&rewrites, goal));
+    true
+}
+
 fn head_obligations(ro: &Reorder, side: usize, state: &St8, pins: &BTreeMap<u64, T>) -> Vec<T> {
     let eq = |a, c| T::Br("beq".into(), b(a), b(c));
     let registers = ro.regs[side]
@@ -1492,6 +1613,11 @@ type Poly = BTreeMap<Vec<String>, u64>;
 
 /// `t` as a polynomial over its non-arithmetic subterms (mod 2^64).
 fn poly(t: &T) -> Poly {
+    poly_with(t, true)
+}
+
+fn poly_with(t: &T, heuristics: bool) -> Poly {
+    let poly = |u| poly_with(u, heuristics);
     let mut p = Poly::new();
     match t {
         T::Lit(k) => {
@@ -1527,14 +1653,17 @@ fn poly(t: &T) -> Poly {
         }
         // exploration heuristics (no wrap): an exact right shift, an `or` into zero low bits
         T::Sh(o, x, n)
-            if o == "srli" && poly(x).values().all(|k| k.trailing_zeros() >= *n as u32) =>
+            if heuristics
+                && o == "srli"
+                && poly(x).values().all(|k| k.trailing_zeros() >= *n as u32) =>
         {
             for (m, k) in poly(x) {
                 p.insert(m, k >> n);
             }
         }
         T::Rop(o, x, y)
-            if o == "or"
+            if heuristics
+                && o == "or"
                 && matches!(**y, T::Lit(c) if c.is_power_of_two()
                     && poly(x).values().all(|k| k.trailing_zeros() > c.trailing_zeros())) =>
         {
@@ -1635,11 +1764,11 @@ fn bad_writes(st: &St8, head0: &St8, cells: &[T], zh: u64, pf: &[T]) -> Vec<Stri
 
 /// `t` with every fact `l == r` (`l` not a literal) used as a rewrite `l → r`, bottom-up.
 fn rw_facts(t: &T, facts: &[T]) -> T {
-    rw_facts_n(t, facts, 6)
+    rw_facts_n(t, facts, 6, true)
 }
 
-fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
-    let r = |x: &T| b(rw_facts_n(x, facts, n));
+fn rw_facts_n(t: &T, facts: &[T], n: u32, heuristics: bool) -> T {
+    let r = |x: &T| b(rw_facts_n(x, facts, n, heuristics));
     let t2 = match t {
         T::Rop(o, x, y) => T::Rop(o.clone(), r(x), r(y)),
         T::Rwop(o, x, y) => T::Rwop(o.clone(), r(x), r(y)),
@@ -1660,10 +1789,13 @@ fn rw_facts_n(t: &T, facts: &[T], n: u32) -> T {
                 return if n == 0 {
                     (**rr).clone()
                 } else {
-                    rw_facts_n(rr, facts, n - 1)
+                    rw_facts_n(rr, facts, n - 1, heuristics)
                 };
             }
         }
+    }
+    if !heuristics {
+        return t2;
     }
     // folds: ite(c, a, a) = a; divw(a, 1) = a
     match &t2 {
@@ -1972,6 +2104,9 @@ pub(crate) fn explore(
             for goal in obligations {
                 let premises = relevant(path, &goal);
                 if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
+                    if result.is_none() && replay_rank_facts(&premises, &goal, &mut entries) {
+                        continue;
+                    }
                     let reason = if result == Some(true) {
                         "satisfiable negation"
                     } else {
