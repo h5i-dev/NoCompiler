@@ -32,7 +32,7 @@ private theorem return_sp :
 private theorem source_window : wAt S 0x8be48 = [(0xfffffffffffffe58, 104)] := by decide +kernel
 private theorem target_window : wAt S 0x8be18 = [(0xffffffffffffff98, 104)] := by decide +kernel
 
-/-- The normal return edge is incompatible with the current two recorded windows. -/
+/-- The proposed inner-call continuation is incompatible with the current return window. -/
 theorem return_stack_conflict {b c : RV64Mixed.State} (hs : b.integer.pc = 0x8be48)
     (ht : c.integer.pc = 0x8be18) (step : RV64Mixed.Step imgL Perm.top b c) :
     ∃ x, inWin (wAt S b.integer.pc) (b.integer.reg Reg.sp) x ∧
@@ -67,6 +67,28 @@ theorem hjs_excludes_return {E : SysEnv} {start b c : RV64Mixed.State}
   obtain ⟨x, hin, hout⟩ := return_stack_conflict hs ht step
   exact hout (hjs b c hr hp (by rw [hs]; decide) step x hin)
 
+/-- The indirect caller's continuation is absent from the generated stack map. -/
+theorem indirect_caller_missing : S.lookup (0x89f44 : Word) = none := by decide +kernel
+
+/-- If the return observed by the Linux execution is a reached step of the mixed model,
+the current stack-jump premise also excludes it. -/
+theorem hjs_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
+    (hjs : DeadStackJumpHyp E imgL fullDom start S Xj)
+    (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
+    (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x89f44)
+    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+  let x := b.integer.reg Reg.sp + 0xfffffffffffffe58
+  have hin : inWin (wAt S b.integer.pc) (b.integer.reg Reg.sp) x := by
+    rw [hs, source_window]
+    refine ⟨_, List.mem_singleton_self _, ?_⟩
+    change (x - x).toNat < 104
+    simp
+  have hout := hjs b c hr hp (by rw [hs]; decide) step x hin
+  rw [ht, wAt_none indirect_caller_missing] at hout
+  exact inWin_nil hout
+
 end PersonScan.OneShotDeadEdges
 
 #print axioms PersonScan.OneShotDeadEdges.hjs_excludes_return
+
+#print axioms PersonScan.OneShotDeadEdges.hjs_excludes_indirect_return
