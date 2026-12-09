@@ -129,6 +129,11 @@ reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
   fact R p <u P
   fact R j <u 128
   fact R 2 * j + 1 <u OD
+  # Two instances of the conv entry data condition, over the head's unchanged shift array.
+  fact R -31 <=s lw(M1, SH + 8 * j)
+  fact R lw(M1, SH + 8 * j) <=s 31
+  fact R -31 <=s lw(M1, SH + 8 * j + 4)
+  fact R lw(M1, SH + 8 * j + 4) <=s 31
   fact R OD & 1 == 0
   fact R P == H * W
   fact R D == 8 * D8
