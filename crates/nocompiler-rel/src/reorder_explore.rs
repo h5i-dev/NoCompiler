@@ -756,6 +756,23 @@ impl Ctx<'_> {
             let counter = T::Var(sb.counter?);
             let bound = sb.bound.as_ref()?;
             let mut goals = sb.facts.clone();
+            for (reg, expected) in &sb.regs[0] {
+                let mut missing = Vec::new();
+                unpinned(expected, &val, &mut missing);
+                let expected = atc(expected, s, &val);
+                let actual = &s.regs[*reg as usize];
+                if missing.is_empty() && *actual == expected {
+                    continue;
+                }
+                let equal = T::Br("beq".into(), b(actual.clone()), b(expected));
+                if !missing.is_empty() || !smt_replay_fact(facts, &equal, &mut self.replay_facts) {
+                    eprintln!(
+                        "{:#x}: unresolved jump register x{reg}: {}",
+                        sb.head,
+                        show(&equal, &self.names)
+                    );
+                }
+            }
             let start = sb.start.as_ref().unwrap_or(&counter);
             let nonempty = T::Br("bltu".into(), b(start.clone()), b(bound.clone()));
             if !goals.contains(&nonempty) {
