@@ -184,6 +184,21 @@ def SysHypW (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :=
     AgV (vAt K l.integer.pc) (zW Z S l) l r → stepM E imgL l l' →
     ∃ r', stepM E imgR r r' ∧ AgV (vSt K l') (zW Z S l') l' r'
 
+/-- `DeadWStepHyp` at pcs outside `D` only (the replaced regions: their runs are the segments'). -/
+def DeadWStepHypO (D : Dom) (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :=
+  ∀ l t l', ReachedM E imgL P s0 l → inP P l → ¬ D.mem l.integer.pc →
+    ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true →
+    imgL.fetch l.integer.pc ≠ some (.ordinary, 0x00000073) →
+    AgV (vAt K l.integer.pc) (zW Z S l) l t → RV64Mixed.Step imgL Perm.top l l' →
+    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) (zW Z S l') l' t'
+
+/-- `SysHypW` at pcs outside `D` only. -/
+def SysHypWO (D : Dom) (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :=
+  ∀ l r l', ReachedM E imgL P s0 l → inP P l → ¬ D.mem l.integer.pc →
+    imgL.fetch l.integer.pc = some (.ordinary, 0x00000073) →
+    AgV (vAt K l.integer.pc) (zW Z S l) l r → stepM E imgL l l' →
+    ∃ r', stepM E imgR r r' ∧ AgV (vSt K l') (zW Z S l') l' r'
+
 /-- **H-exit for the stack**: a run of the region from a reached entry ends where the window
     covers the region's stack zone (the `N` bytes below the entry `sp`). From the scan: `sp` is
     restored at the exit, and the return sites' window holds `[-N, 0)`. -/
@@ -194,6 +209,24 @@ def ExitStackHyp (D : Dom) (e : Word) (N : Nat) (S : StackMap) : Prop :=
       inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x
 
 variable {E imgL imgR P s0}
+
+theorem DeadWStepHyp.out {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (h : DeadWStepHyp E imgL P s0 Z K S) : DeadWStepHypO E imgL P s0 D Z K S :=
+  fun l t l' r hl _ => h l t l' r hl
+
+theorem SysHypW.out {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (h : SysHypW E imgL imgR P s0 Z K S) : SysHypWO E imgL imgR P s0 D Z K S :=
+  fun l r l' rr hl _ => h l r l' rr hl
+
+theorem DeadWStepHypO.mono {D D' : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (h : DeadWStepHypO E imgL P s0 D Z K S) (hD : ∀ pc, D.mem pc → D'.mem pc) :
+    DeadWStepHypO E imgL P s0 D' Z K S :=
+  fun l t l' r hl hn => h l t l' r hl (fun m => hn (hD _ m))
+
+theorem SysHypWO.mono {D D' : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (h : SysHypWO E imgL imgR P s0 D Z K S) (hD : ∀ pc, D.mem pc → D'.mem pc) :
+    SysHypWO E imgL imgR P s0 D' Z K S :=
+  fun l r l' rr hl hn => h l r l' rr hl (fun m => hn (hD _ m))
 
 /-- With an empty stack map the step fact is `Dead`'s. -/
 theorem deadWStepHyp_nil {Z : Word → Prop} {K : DeadMap} (h : DeadStepHyp E imgL P s0 Z K) :

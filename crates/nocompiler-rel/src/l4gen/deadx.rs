@@ -350,6 +350,26 @@ pub(super) fn region_map(
     lo: u64,
     kin: &BTreeSet<u8>,
 ) -> Option<Vec<(u64, Vec<u8>)>> {
+    region_map_with(words, lo, kin, false)
+}
+
+/// `region_map` for `regionInOkR` (`Rel/Replacement/Mixed/RetIn`): a dynamic jump may leave
+/// registers dead (it reads none). Sound when the candidate's words keep `ra` (`regionOk`): its
+/// `ret` goes to the entry's `ra`, outside the region.
+pub(super) fn region_map_ret(
+    words: &[u32],
+    lo: u64,
+    kin: &BTreeSet<u8>,
+) -> Option<Vec<(u64, Vec<u8>)>> {
+    region_map_with(words, lo, kin, true)
+}
+
+fn region_map_with(
+    words: &[u32],
+    lo: u64,
+    kin: &BTreeSet<u8>,
+    ret_leaves: bool,
+) -> Option<Vec<(u64, Vec<u8>)>> {
     let hi = lo + 4 * words.len() as u64;
     let mut map: BTreeMap<u64, BTreeSet<u8>> = BTreeMap::new();
     let mut work = vec![lo];
@@ -381,7 +401,7 @@ pub(super) fn region_map(
                     if let Some(d) = d {
                         k2.remove(&d);
                     }
-                    if s.iter().any(|r| k.contains(r)) || !k2.is_empty() {
+                    if s.iter().any(|r| k.contains(r)) || (!ret_leaves && !k2.is_empty()) {
                         return None;
                     }
                     continue;
@@ -449,6 +469,13 @@ mod tests {
     fn region_map_writes_before_ret() {
         let m = region_map(&[ADDI_A3, RET], 0x1000, &set(&[13]));
         assert_eq!(m, Some(vec![(0x1000, vec![13])]));
+    }
+
+    #[test]
+    fn region_map_ret_leaves_dead() {
+        assert_eq!(region_map(&[RET], 0x1000, &set(&[14])), None);
+        let m = region_map_ret(&[ADDI_A3, RET], 0x1000, &set(&[13, 14])).unwrap();
+        assert_eq!(m, vec![(0x1000, vec![13, 14]), (0x1004, vec![14])]);
     }
 
     #[test]

@@ -355,8 +355,8 @@ theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
     (hsub : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → P.mem pc)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
-    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
-    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHypO E imgL P s0 (unionDW gs) Z K S)
+    (hsys : SysHypWO E imgL imgR P s0 (unionDW gs) Z K S) :
     Core.RelSim (stepM E imgL) (stepM E imgR) (inP P) (inP P)
       (InvMW E imgL P s0 Z K S gs) (InvMW E imgL P s0 Z K S gs) where
   dom l r h := by unfold inP inDom; rw [(agV_parts h.2.1).2.2.1, agV_pc h.2.1]
@@ -385,12 +385,12 @@ theorem simMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
       have reach' : ReachedM E imgL P s0 l' := reach.trans (.step hl st (.refl _))
       have hr : ∃ r', stepM E imgR r r' ∧ AgV (vSt K l') (zW Z S l') l' r' := by
         by_cases hs : imgL.fetch l.integer.pc = some (.ordinary, 0x00000073)
-        · exact hsys l r l' reach hl hs ag st
+        · exact hsys l r l' reach hl hU hs ag st
         · rcases st with sm | ⟨f, _, _⟩
           · have hf : imgL.fetch r.integer.pc = imgR.fetch r.integer.pc := by
               rw [← agV_pc ag]; exact hfetch l reach hl hU
             by_cases hm : ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true
-            · obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hm hs ag sm
+            · obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hU hm hs ag sm
               have sr' : RV64Mixed.Step imgR Perm.top r r' := by
                 cases sr with
                 | exec f d lv al run => exact .exec (hf ▸ f) d lv al run
@@ -424,7 +424,7 @@ theorem refineMW {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk gs)
     (hsys : SysHypW E imgL imgR P s0 Z K S) :
     Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
       (InvMW E imgL P s0 Z K S gs) s0 r0 :=
-  (simMW hok (fun _ _ _ h => hfetch _ h) hsub hcfi hentry hmiss hstep hsys).totalRefine
+  (simMW hok (fun _ _ _ h => hfetch _ h) hsub hcfi hentry hmiss hstep.out hsys.out).totalRefine
     (stepM_det E imgR _) ⟨.refl _, agV_zW_of (agV_mono (fun _ _ => rfl) ag0),
       fun g hg => (hcfi g hg).1⟩
     (exec_iff_safe_term.mpr ⟨hsafe, hterm⟩)
@@ -437,8 +437,8 @@ theorem refineMW_cond {gs : List (SegW E imgL imgR P s0 Z K S)} (hok : NestedOk 
     {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL P s0 g.D g.e g.Pr Z)
-    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
-    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    (hmiss : MissHypM E imgL P s0 (unionDW gs) Z) (hstep : DeadWStepHypO E imgL P s0 (unionDW gs) Z K S)
+    (hsys : SysHypWO E imgL imgR P s0 (unionDW gs) Z K S) :
     Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
       (InvMW E imgL P s0 Z K S gs) s0 r0 :=
   (simMW hok (fun _ _ _ h => hfetch _ h) hsub hcfi hentry hmiss hstep hsys).condTotalRefine
@@ -495,6 +495,17 @@ theorem sysHypW_sub {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (h : SysHypW E imgL imgR P s0 Z K S) : SysHypW E imgL imgR Dr lk Z K S :=
   fun l r l' rr hl hs ag st => h l r l' (reached_sub hk hsub rr) (inP_sub hsub hl) hs ag st
 
+theorem deadWStepHypO_sub {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : DeadWStepHypO E imgL P s0 D Z K S) : DeadWStepHypO E imgL Dr lk D Z K S :=
+  fun l t l' r hl hn hm hs ag st =>
+    h l t l' (reached_sub hk hsub r) (inP_sub hsub hl) hn hm hs ag st
+
+theorem sysHypWO_sub {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
+    (h : SysHypWO E imgL imgR P s0 D Z K S) : SysHypWO E imgL imgR Dr lk D Z K S :=
+  fun l r l' rr hl hn hs ag st => h l r l' (reached_sub hk hsub rr) (inP_sub hsub hl) hn hs ag st
+
 /-- **A nested run**: from a pair related at `lk` (a reached state in the run domain `Dr`, at
     every nested region's entry), every finished run of the original inside `Dr` is matched by
     one of the candidate inside `Dr`, related at the end; the regions `gs` (for the process
@@ -506,8 +517,8 @@ theorem nested_match {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (hsubg : ∀ g ∈ gs, ∀ pc, g.Dr.mem pc → Dr.mem pc)
     (hcfi : ∀ g ∈ gs, CfiHyp E imgL Dr lk g.D g.e)
     (hentry : ∀ g ∈ gs, EntryHypE E imgL Dr lk g.D g.e g.Pr Z)
-    (hmiss : MissHypM E imgL Dr lk (unionDW gs) Z) (hstep : DeadWStepHyp E imgL Dr lk Z K S)
-    (hsys : SysHypW E imgL imgR Dr lk Z K S)
+    (hmiss : MissHypM E imgL Dr lk (unionDW gs) Z) (hstep : DeadWStepHypO E imgL Dr lk (unionDW gs) Z K S)
+    (hsys : SysHypWO E imgL imgR Dr lk (unionDW gs) Z K S)
     {rk : RV64Mixed.State} (ag : AgV (vSt K lk) (zW Z S lk) lk rk) {l' : RV64Mixed.State}
     (run : Core.Run (stepM E imgL) (inP Dr) lk l') :
     ∃ r', Core.Run (stepM E imgR) (inP Dr) rk r' ∧ AgV (vSt K l') (zW Z S l') l' r' := by
@@ -554,8 +565,8 @@ def SegW.ofHotPatch (D Dr : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler
             (∀ g ∈ gs, ∀ pc, g.Dr.mem pc → Dr.mem pc) ∧
             (∀ g ∈ gs, CfiHyp E imgL Dr lk g.D g.e) ∧
             (∀ g ∈ gs, EntryHypE E imgL Dr lk g.D g.e g.Pr Z) ∧
-            MissHypM E imgL Dr lk (unionDW gs) Z ∧ DeadWStepHyp E imgL Dr lk Z K S ∧
-            SysHypW E imgL imgR Dr lk Z K S) :
+            MissHypM E imgL Dr lk (unionDW gs) Z ∧ DeadWStepHypO E imgL Dr lk (unionDW gs) Z K S ∧
+            SysHypWO E imgL imgR Dr lk (unionDW gs) Z K S) :
     SegW E imgL imgR P s0 Z K S where
   D := D
   Dr := Dr
@@ -630,8 +641,8 @@ theorem refine_inPlace_hotPatch
       obtain ⟨lk, rk, runK, stR, agk, reachk, hatk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
       let gq' : SegW E imgL imgR Drc lk Z K S :=
         SegW.ofVSE hq hbL hbR hinq heq hSq hDq (exitHyp_sub reachk hsubc hexitq)
-      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, deadWStepHyp_sub reachk hsubc hstep,
-        sysHypW_sub reachk hsubc hsys⟩
+      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, (deadWStepHyp_sub reachk hsubc hstep).out,
+        (sysHypW_sub reachk hsubc hsys).out⟩
       · constructor
         · intro g hg h hh
           simp only [List.mem_singleton] at hg hh
@@ -732,8 +743,8 @@ theorem refine_inPlace_hotPatch_cond
       obtain ⟨lk, rk, runK, stR, agk, reachk, hatk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
       let gq' : SegW E imgL imgR Drc lk Z K S :=
         SegW.ofVSE hq hbL hbR hinq heq hSq hDq (exitHyp_sub reachk hsubc hexitq)
-      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, deadWStepHyp_sub reachk hsubc hstep,
-        sysHypW_sub reachk hsubc hsys⟩
+      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, (deadWStepHyp_sub reachk hsubc hstep).out,
+        (sysHypW_sub reachk hsubc hsys).out⟩
       · constructor
         · intro g hg h hh
           simp only [List.mem_singleton] at hg hh
@@ -755,7 +766,7 @@ theorem refine_inPlace_hotPatch_cond
       · have hm := missHypM_sub reachk hsubc hmiss
         intro u ru hu hU
         exact hm u ru hu (fun h => hU (mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩)))
-  refine ⟨[gq, gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep hsys⟩
+  refine ⟨[gq, gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep.out hsys.out⟩
   · constructor
     · intro g hg h hh
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hg hh
@@ -839,8 +850,8 @@ theorem refine_hotPatch
     SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
       obtain ⟨lk, rk, runK, stR, agk, reachk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
       refine ⟨lk, rk, runK, stR, agk, [], ⟨by simp, by simp⟩, fun u ru hu _ => hfk u ru hu,
-        by simp, by simp, by simp, ?_, deadWStepHyp_sub reachk hsubc hstep,
-        sysHypW_sub reachk hsubc hsys⟩
+        by simp, by simp, by simp, ?_, (deadWStepHyp_sub reachk hsubc hstep).out,
+        (sysHypW_sub reachk hsubc hsys).out⟩
       exact missHypM_sub reachk hsubc hmiss)
   refine ⟨[gc], refineMW ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_ hstep hsys⟩
   · constructor
@@ -895,10 +906,10 @@ theorem refine_hotPatch_cond
     SegW.ofHotPatch Dc Drc ec Prc Guard hDc hfastc (fun l r reach heL hp hg ag l' run => by
       obtain ⟨lk, rk, runK, stR, agk, reachk, hfk⟩ := hfalsec l r reach heL hp hg ag l' run
       refine ⟨lk, rk, runK, stR, agk, [], ⟨by simp, by simp⟩, fun u ru hu _ => hfk u ru hu,
-        by simp, by simp, by simp, ?_, deadWStepHyp_sub reachk hsubc hstep,
-        sysHypW_sub reachk hsubc hsys⟩
+        by simp, by simp, by simp, ?_, (deadWStepHyp_sub reachk hsubc hstep).out,
+        (sysHypW_sub reachk hsubc hsys).out⟩
       exact missHypM_sub reachk hsubc hmiss)
-  refine ⟨[gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep hsys⟩
+  refine ⟨[gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep.out hsys.out⟩
   · constructor
     · intro g hg h hh
       simp only [List.mem_singleton] at hg hh

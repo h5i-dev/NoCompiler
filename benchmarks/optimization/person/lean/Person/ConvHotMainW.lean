@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Replacement.Mixed.DeadScanO
 import Person.ConvHotMain
 import NoCompiler.Rel.Replacement.Mixed.DeadRegionW
 import NoCompiler.Rel.Replacement.Mixed.SysE
@@ -26,8 +27,9 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (regs : NoCompiler.State → List NoCompiler.Reg)
     -- requant's observed registers: at most the region proof's (`obsV`)
     (Vq : RV64MixedLower.Reg → Bool) (hVq : ∀ r, Vq r = true → obsV r = true)
-    -- checked by the tool: the scans (requant scanned as ordinary code)
-    (hdead : deadOkX imgL.fetch Dc K Xd = true)
+    -- checked by the tool: the scans (the dead map's entries inside requant skipped: they are the
+    -- candidate's)
+    (hdead : deadOkXO imgL.fetch Dc Dq K Xd = true)
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
     (hinq : InCongrE E imgR Dq fnL.entry K Vq)
     (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
@@ -68,7 +70,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (guardFalseM_of E imgL imgR s0 Z K S Pt hZ hspPt bindI bindA bindJump hK0 hS0 hK1 hS1 hnore
       hfetch)
     (fun pc h1 h2 => hfetch pc h1 h2) ag0 hcfiq hcfic hentryq hentryc (hmissD _)
-    (deadWStepHyp_of_scan hdead hjump hstack (hmissD _) hrd hjs)
-    (sysHypW_of_regsE hloc hsm hsd hss hdead hecall)
+    (deadWStepHypO_of_scan hdead hjump hstack (hmissD _) hrd hjs)
+    (sysHypWO_of_regsE hloc hsm hsd hss hdead hecall)
 
 end Person.ConvHot

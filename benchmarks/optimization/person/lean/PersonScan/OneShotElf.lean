@@ -1,0 +1,130 @@
+import PersonScan.OneShot
+import NoCompiler.Core.RefineTrans
+
+/-!
+# conv + requant in one step, from the files
+
+`conv_rq_elf`: the original file (`elfO`) to the file with both changes (`Person.ConvHot.elfR`:
+the rewritten program header, requant in place, the entry jump, the new segment). Two steps:
+- H-phdr, conditional (`PhdrHypC`): the original runs from the file with only the program header
+  entry rewritten (`elfP`) as from `elfO`, agreeing but for that entry (`Zp`);
+- from `elfP` to `elfR`, `conv_rq_oneshot` (one simulation for conv and requant): the two files
+  agree but for the changed bytes `Zall` (requant's 140 bytes, the jump's 4, the new segment's
+  page).
+Both are `CondTotalRefine`, which compose (`Core.CondTotalRefine.trans`).
+-/
+
+set_option maxRecDepth 200000
+
+namespace PersonScan.OneShotElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open Person.Orig (imgL)
+open Person.ConvHot (elfO elfP elf1 elf2 elfR rqBytes jumpBytes newSeg hs1 hs2 hsoff size2
+  rqBytes_length jumpBytes_length)
+
+/-- The changed bytes: requant's, the jump's, the new segment's page. -/
+abbrev Zall (x : Word) : Prop :=
+  inRegion 0x8dbf4 (0x8dbf4 + 140) x.toNat = true ∨ inRegion 0x8d3e8 0x8d3ec x.toNat = true ∨
+    inRegion 0x10e000 0x10f000 x.toNat = true
+
+/-- The rewritten program header entry. -/
+abbrev Zp (x : Word) : Prop := inRegion 0x10238 (0x10238 + 56) x.toNat = true
+
+theorem patch_okQ : patchOkB elfP Person.Orig.fo rqBytes.length 0x8dbf4 = true := by
+  rw [rqBytes_length]; decide +kernel
+
+theorem patch_okJ : patchOkB elf1 0x7c3e8 jumpBytes.length 0x8d3e8 = true := by
+  rw [jumpBytes_length]; decide +kernel
+
+theorem old_in_file : oldInFile elf2 0xf5000 = true := by
+  unfold oldInFile; rw [size2]; decide +kernel
+
+theorem newSeg_pages (x : Word) (h : x.toNat < 0x10e000 ∨ 0x10f000 ≤ x.toNat) :
+    newSeg.pagesContain linux4K x.toNat = false := by
+  have hp : (linux4K).size = 4096 := rfl
+  simp only [newSeg, Segment.pagesContain, Segment.pageStart, Segment.pageEnd, Segment.endAddress,
+    hp, decide_eq_false_iff_not]
+  omega
+
+theorem same_bytes (x : Word) (hx : ¬ Zall x) : elfP.byte x = elfR.byte x := by
+  simp only [Zall, not_or, inRegion, decide_eq_true_eq] at hx
+  have e1 : elfP.byte x = elf1.byte x :=
+    byte_patch patch_okQ hs1 x (by rw [rqBytes_length]; omega)
+  have e2 : elf1.byte x = elf2.byte x :=
+    byte_patch patch_okJ hs2 x (by rw [jumpBytes_length]; omega)
+  have e3 : elfR.byte x = elf2.byte x :=
+    addSegment_byte_old hsoff old_in_file x (newSeg_pages x (by omega))
+  exact e1.trans (e2.trans e3.symm)
+
+/-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
+    (the rewritten program header entry), each result agreeing but for that entry. Weaker than
+    `PhdrHyp` (no termination or safety of the original is implied). -/
+def PhdrHypC (E : SysEnv) (o0 p0 : RV64Mixed.State) : Prop :=
+  Core.CondTotalRefine (stepM E imgL) (stepM E imgL) (inP fullDom) (inP fullDom) (AgM Zp) o0 p0
+
+theorem zall_below (y : Word) (h : Zall y) : y.toNat < 0x10f000 := by
+  simp only [Zall, inRegion, decide_eq_true_eq] at h; omega
+
+open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
+open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.RqFastL4 (fnL)
+
+/-- **conv + requant, from the files**: for coupled Linux handoffs of the file with the rewritten
+    program header (`elfP`) and the final file (`elfR`), and under the conditional H-phdr from the
+    original's start `o0`: when the original terminates from `o0`, the final file terminates, each
+    result agreeing with an original result but for the program header entry (`Zp`) and, by the
+    simulation's invariant, the changed bytes. Hypotheses as `conv_rq_oneshot`, at `elfP`'s start. -/
+theorem conv_rq_elf (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Choice}
+    (h : Linux.Coupled inp inr chP chR) (aux : chP.auxiliary = chR.auxiliary)
+    (fp : NoCompiler.Reg → Word) (o0 : RV64Mixed.State) (T : Typed.TokEnv)
+    (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
+    (hdead : deadOkXO imgL.fetch Dc Dq K Xd = true)
+    (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
+    (hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true)
+    (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
+    (hK1 : ∀ x : NoCompiler.Reg, vAt K 0x8d3ec#64 (some x) = true →
+      x ∈ Person.ConvGuard.certAlI.outs)
+    (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
+      inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
+    (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S
+      (Prc Pt))
+    (hspPt : ∀ s, Pt Zall s → Person.ConvGuard.SpHigh s)
+    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 →
+      ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
+    (hdyn : DynHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry)
+    (hcall : CallHyp E imgL fullDom (initM elfP inp chP fp) (regionDL fnL []) fnL.entry
+      PersonScan.Hyps.callSites)
+    (hcallsp : CallSpHyp E imgL fullDom (initM elfP inp chP fp) PersonScan.Hyps.callSites)
+    (hpre : PreHyp E imgL fullDom (initM elfP inp chP fp) fnL T)
+    (hcfic : CfiHyp E imgL fullDom (initM elfP inp chP fp) Dc ec)
+    (hentryc : EntryHypE E imgL fullDom (initM elfP inp chP fp) Dc ec (Prc Pt) Zall)
+    (hmiss : MissHypM E imgL fullDom (initM elfP inp chP fp) [] Zall)
+    (hjump : DeadJumpHyp E imgL fullDom (initM elfP inp chP fp) K Xd)
+    (hrd : DeadStackReadHyp E imgL fullDom (initM elfP inp chP fp) S Xr)
+    (hjs : DeadStackJumpHyp E imgL fullDom (initM elfP inp chP fp) S Xj)
+    (hloc : EnvRegs E foot regs)
+    (hsm : SysMissHyp E imgL fullDom (initM elfP inp chP fp) foot Zall)
+    (hsd : SysDeadHyp E imgL fullDom (initM elfP inp chP fp) regs K)
+    (hss : SysStackHyp E imgL fullDom (initM elfP inp chP fp) foot S)
+    (hphdr : PhdrHypC E o0 (initM elfP inp chP fp)) :
+    ∃ gs : List (SegW E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S),
+      Core.CondTotalRefine (stepM E imgL) (stepM E Person.ConvHot.imgR) (inP fullDom)
+        (inP fullDom)
+        (fun o r => ∃ l, AgM Zp o l ∧
+          InvMW E imgL fullDom (initM elfP inp chP fp) Zall K S gs l r)
+        o0 (initM elfR inr chR fp) := by
+  have hadd : ∀ (e : Elf) (so : Nat) (c : List UInt8) (g : Segment),
+      (addSegment e so c g).entry = e.entry := fun _ _ _ _ => rfl
+  have hent : elfP.entry = elfR.entry := by
+    unfold elfR elf2 elf1
+    rw [hadd, patchElf_entry, patchElf_entry]
+  obtain ⟨gs, hr⟩ := PersonScan.OneShot.conv_rq_oneshot E (initM elfP inp chP fp) rfl
+    (initM elfR inr chR fp) Zall T Pt foot regs hdead hstack hno hK0 hS0 hK1 hS1 hfast
+    zall_below hspPt hnore (agm_initial h aux hent same_bytes fp) hdyn hcall hcallsp hpre hcfic
+    hentryc hmiss hjump hrd hjs hloc hsm hsd hss
+  unfold PhdrHypC at hphdr
+  exact ⟨gs, Core.CondTotalRefine.trans (o1 := AgM Zp) hphdr hr⟩
+
+end PersonScan.OneShotElf

@@ -85,7 +85,7 @@ def SegW.ofVSEI {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
     have ag0 : AgV (vAt K (withRegs r l).integer.pc) (fun _ => False) (withRegs r l) r := by
       rw [hpc0]; exact agV_withRegs ag1
     obtain ⟨hra4, hraD⟩ := hra l reach heL
-    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (by rw [hpc0, hpc]; simp) hra4 hraD ag0
+    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (hpc0.trans hpc) hra4 hraD ag0
     have ag' := agV_trans_none ag0' ag''
     have hend := run_last run
     refine ⟨r', hr', agV_zW_of (agV_mono ?_ ag')⟩
@@ -124,7 +124,7 @@ def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
     have ag0 : AgV (vAt K (withRegs r l).integer.pc) (fun _ => False) (withRegs r l) r := by
       rw [hpc0]; exact agV_withRegs ag
     obtain ⟨hra4, hraD⟩ := hra l reach heL
-    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (by rw [hpc0, hpc]; simp) hra4 hraD ag0
+    obtain ⟨r', hr', ag''⟩ := hin hr0' hin0 (hpc0.trans hpc) hra4 hraD ag0
     have ag' := agV_trans_none ag0' ag''
     have hend := run_last run
     refine ⟨r', hr', agV_monoZ ?incl (agV_mono ?vle ag')⟩
@@ -193,8 +193,8 @@ theorem refine_inPlace_hotPatch_condW
     {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
     (hcfiq : CfiHyp E imgL P s0 Dq eq) (hcfic : CfiHyp E imgL P s0 Dc ec)
     (hentryq : EntryHypE E imgL P s0 Dq eq Prq Z) (hentryc : EntryHypE E imgL P s0 Dc ec Prc Z)
-    (hmiss : MissHypM E imgL P s0 Dq Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)
-    (hsys : SysHypW E imgL imgR P s0 Z K S) :
+    (hmiss : MissHypM E imgL P s0 Dq Z) (hstep : DeadWStepHypO E imgL P s0 Dq Z K S)
+    (hsys : SysHypWO E imgL imgR P s0 Dq Z K S) :
     ∃ gs : List (SegW E imgL imgR P s0 Z K S),
       Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP P) (inP P)
         (InvMW E imgL P s0 Z K S gs) s0 r0 := by
@@ -208,8 +208,10 @@ theorem refine_inPlace_hotPatch_condW
         SegW.ofVSE' hq hbL hbR hinq
           (raEntry_of_entryHypE (entryHypE_sub reachk hsubc hentryq) hDq heq) heq
           (winOkQ_sub reachk hsubc hwq) hDq (exitHyp_sub reachk hsubc hexitq)
-      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, deadWStepHyp_sub reachk hsubc hstep,
-        sysHypW_sub reachk hsubc hsys⟩
+      refine ⟨lk, rk, runK, stR, agk, [gq'], ?_, ?_, ?_, ?_, ?_, ?_, (deadWStepHypO_sub reachk hsubc hstep).mono
+          (fun _ h => mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩),
+        (sysHypWO_sub reachk hsubc hsys).mono
+          (fun _ h => mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩)⟩
       · constructor
         · intro g hg h hh
           simp only [List.mem_singleton] at hg hh
@@ -231,7 +233,9 @@ theorem refine_inPlace_hotPatch_condW
       · have hm := missHypM_sub reachk hsubc hmiss
         intro u ru hu hU
         exact hm u ru hu (fun h => hU (mem_unionDW.mpr ⟨gq', List.mem_singleton_self _, h⟩)))
-  refine ⟨[gq, gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ hstep hsys⟩
+  have hU : ∀ pc, Dq.mem pc → (unionDW [gq, gc]).mem pc :=
+    fun _ h => mem_unionDW.mpr ⟨gq, List.mem_cons_self .., h⟩
+  refine ⟨[gq, gc], refineMW_cond ?_ ?_ ?_ ag0 ?_ ?_ ?_ (hstep.mono hU) (hsys.mono hU)⟩
   · constructor
     · intro g hg h hh
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hg hh

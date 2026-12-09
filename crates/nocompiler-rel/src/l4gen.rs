@@ -1005,12 +1005,14 @@ impl L4Args {
                 .map(|(_, k)| k.iter().copied().collect())
                 .unwrap_or_default();
             let inner = deadx::region_map(&words, lo, &kin);
+            let inner_ret = deadx::region_map_ret(&words, lo, &kin);
             let regs = |k: &[u8]| k.iter().map(|r| format!("x{r}")).collect::<Vec<_>>();
             serde_json::json!({
                 "map": map.iter().map(|(pc, k)| (hex(*pc), regs(k))).collect::<Vec<_>>(),
                 "jumps": xs.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
                 "entry": regs(&kin.iter().copied().collect::<Vec<_>>()),
                 "region": inner.map(|m| m.iter().map(|(pc, k)| (hex(*pc), regs(k))).collect::<Vec<_>>()),
+                "region_ret": inner_ret.map(|m| m.iter().map(|(pc, k)| (hex(*pc), regs(k))).collect::<Vec<_>>()),
             })
         });
         if linked_words.is_some_and(|linked| linked != words) {

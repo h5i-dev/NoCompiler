@@ -9,10 +9,11 @@ in the region). A candidate whose words keep `ra` and `sp` and reach in-region t
 region: registers dead at its entry and left untouched may stay dead through the `ret`.
 
 - `inStepOkR`, `regionInOkR`: `inStepOk` without the condition at a dynamic jump.
-- `InCongrE`: the candidate's run from a state agreeing with another as `K` allows, from an entry
-  whose `ra` is 4-aligned and outside the region, is matched, the ends agreeing on `V`.
+- `InCongrE`: the candidate's run from its entry, in a state agreeing with another as `K` allows
+  there, whose `ra` is 4-aligned and outside the region, is matched, the ends agreeing on `V`.
 - `inCongrE_of_regionInOk` (the plain scan) and `inCongrE_of_ret` (the scan without the jump
-  condition, and `regionOk` over the candidate's words).
+  condition over the candidate's own map `Kc`, which may differ from `K` inside the region, and
+  `regionOk` over the candidate's words).
 -/
 
 namespace NoCompiler.Rel.ReplaceMixed
@@ -93,10 +94,10 @@ theorem regionOk_succ_al {fetch : Word → Option (Width × BitVec 32)} {D : Dom
     | _ => simp at hr
 
 variable (E : SysEnv) (img : Image) in
-/-- **The candidate's run with dead registers, from an entry whose `ra` leaves the region**. -/
+/-- **The candidate's run with dead registers, from its entry, whose `ra` leaves the region**. -/
 def InCongrE (D : Dom) (e : Word) (K : DeadMap) (V : RV64MixedLower.Reg → Bool) : Prop :=
   ∀ {s s' t : RV64Mixed.State}, Core.Run (stepM E img) (fun u => inDom D u.integer) s s' →
-    inDom D s.integer → (s.integer.pc - e).toNat % 4 = 0 → aligned (s.integer.reg Reg.ra) 4 →
+    inDom D s.integer → s.integer.pc = e → aligned (s.integer.reg Reg.ra) 4 →
     ¬ D.mem (s.integer.reg Reg.ra) → AgV (vAt K s.integer.pc) (fun _ => False) s t →
     ∃ t', Core.Run (stepM E img) (fun u => inDom D u.integer) t t' ∧
       AgV V (fun _ => False) s' t'
@@ -106,12 +107,15 @@ theorem inCongrE_of_regionInOk {E : SysEnv} {img : Image} {D : Dom} {e : Word} {
     InCongrE E img D e K V :=
   fun run hin _ _ _ ag => run_congrIn hscan run hin ag
 
-/-- **The scan without the jump condition**, with `regionOk` over the candidate's words. -/
-theorem inCongrE_of_ret {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMap}
+/-- The candidate's run under the scan without the jump condition, from any 4-aligned pc. -/
+theorem run_congrInR {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMap}
     {V : RV64MixedLower.Reg → Bool} (hscan : regionInOkR img.fetch D K V = true)
-    (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk img.fetch D e pc = true) :
-    InCongrE E img D e K V := by
-  intro s s' t run
+    (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk img.fetch D e pc = true)
+    {s s' t : RV64Mixed.State} (run : Core.Run (stepM E img) (fun u => inDom D u.integer) s s') :
+    inDom D s.integer → (s.integer.pc - e).toNat % 4 = 0 → aligned (s.integer.reg Reg.ra) 4 →
+    ¬ D.mem (s.integer.reg Reg.ra) → AgV (vAt K s.integer.pc) (fun _ => False) s t →
+    ∃ t', Core.Run (stepM E img) (fun u => inDom D u.integer) t t' ∧
+      AgV V (fun _ => False) s' t' := by
   induction run generalizing t with
   | done hn => intro hin; exact absurd hin hn
   | @step x x1 y hin st rest ih =>
@@ -150,5 +154,15 @@ theorem inCongrE_of_ret {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : Dea
               (.done fun h => h1 ((inDom_of_agV ag1).mpr h)), ag1⟩
           | step h _ _ => exact absurd h h1
     · exact absurd hf (inStepR_noEcall hok)
+
+/-- **The scan without the jump condition** over the candidate's own map `Kc` (no fewer dead
+    registers at the entry than `K`), with `regionOk` over the candidate's words. -/
+theorem inCongrE_of_ret {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K Kc : DeadMap}
+    {V : RV64MixedLower.Reg → Bool} (hscan : regionInOkR img.fetch D Kc V = true)
+    (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk img.fetch D e pc = true)
+    (hle : ∀ r, vAt Kc e r = true → vAt K e r = true) :
+    InCongrE E img D e K V := fun run hin hpc hra4 hraD ag =>
+  run_congrInR hscan hreg run hin (by rw [hpc]; simp) hra4 hraD
+    (agV_mono (fun r h => by rw [hpc] at h ⊢; exact hle r h) ag)
 
 end NoCompiler.Rel.ReplaceMixed
