@@ -221,17 +221,20 @@ theorem jumpEnv_res (M : Mach Img DomT) (d : Nat) (ρ : Env) (x : Word) (uE : M.
     (jumpEnv M d ρ x uE).w (fb d) = x := by
   simp [jumpEnv]
 
-/-- **A jump, sound.** From the explored state at the loop's head (whose path holds), the run
-    reaches the loop's exit; a valuation that agrees with the head's below `fb d` represents the
-    continuation there, its path holds, and the result is the fold. -/
-theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d : Nat}
+private theorem jump_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d : Nat}
     {oA : Rel.Side} {P : Path} (hj : J.jumpOk I dec c D d oA P = true) (hpc : oA.pc = some J.h)
     (w0 : Nat → Word) {ρ : Env} (hw : ∀ i, i < 32 → ρ.w i = w0 i) (hu : ρ.u = M.uf)
     (hret : M.retOk (ρ.w I.ra)) {uJ : M.S} (hrep : Rep M I.ra ρ oA uJ) (hP : P.Holds ρ)
-    {n : Nat} {sf : M.S} (hrun : Core.Run.N (M.step c) (M.inD D) n uJ sf) :
+    {n : Nat} {sf : M.S} (hrun : Core.Run.N (M.step c) (M.inD D) n uJ sf)
+    (result : Word)
+    (finish : let ρb := J.bEnv oA ρ
+      J.check I dec c D = true → ρb.u = M.uf → (∀ i, i < 32 → ρb.w i = w0 i) →
+      ρb.w J.k < J.N.W ρb → J.Inv M I w0 ρb (ρb.w J.k) (ρb.w J.a) uJ →
+      ∃ uE m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf ∧
+        Core.Steps (M.step c) (M.inD D) uJ uE ∧ J.Exit M I w0 ρb result uE) :
     ∃ uE m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf ∧
       Core.Steps (M.step c) (M.inD D) uJ uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
-        Rep M I.ra ρ' (J.cont d oA) uE ∧ (J.contPath d oA P).Holds ρ' ∧ J.Fact d oA ρ' := by
+        Rep M I.ra ρ' (J.cont d oA) uE ∧ (J.contPath d oA P).Holds ρ' ∧ ρ'.w (fb d) = result := by
   unfold SumSpec.jumpOk at hj
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.isEmpty_iff, Bool.or_eq_true,
     List.contains_iff_mem] at hj
@@ -269,13 +272,12 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
     rw [norm_B, Tm.B, substUsing_eval' ρ hθ hμ, ← Tm.B,
       show Tm.br .bltu (.var J.k) J.N = NLemma.ltT (.var J.k) J.N from rfl, NLemma.ltT_B] at e1
     rw [BitVec.lt_def]; exact of_decide_eq_true e1
-  obtain ⟨uE, m, hm, hrunE, hstE, hex⟩ :=
-    sum_sound hI hdec hck w0 ρb hbu hbw _ (ρb.w J.k) (ρb.w J.a) uJ n sf rfl hkN hinv hrun
+  obtain ⟨uE, m, hm, hrunE, hstE, hex⟩ := finish hck hbu hbw hkN hinv
   obtain ⟨ρE, hcE, -, huE, hwE, hsE, hfixE, hmemE⟩ := hex
   obtain ⟨hEpc, -, hElive, -, hExi, -, hEregL, -, hEmemL, -, hEfactsH⟩ := hcE
   obtain ⟨-, -, -, -, -, -, -, -, hCmem, -, -⟩ := hch
   refine ⟨uE, m, hm, hrunE, hstE, ?_⟩
-  let ρ' := jumpEnv M d ρ (J.rhs oA ρ) uE
+  let ρ' := jumpEnv M d ρ result uE
   have hag : Agree (fb d) ρ ρ' :=
     ⟨fun i hi => by simp [ρ', jumpEnv, show i ≠ fb d by omega, show ¬ fb d < i by omega],
       rfl, fun _ _ => rfl, rfl⟩
@@ -306,7 +308,7 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
       rw [hwE i hi, hag.w i (by unfold fb; omega), hw i hi]
     · by_cases hs : i = J.s
       · subst hs
-        have e : (ρ'.cutUsing (J.θE d oA) (J.μE oA)).w J.s = J.rhs oA ρ := by
+        have e : (ρ'.cutUsing (J.θE d oA) (J.μE oA)).w J.s = result := by
           simp only [Env.cutUsing, SumSpec.θE, ite_true]
           exact jumpEnv_res M d ρ _ uE
         rw [e]; exact hsE
@@ -375,9 +377,46 @@ theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d 
       obtain ⟨f0, hf0, rfl⟩ := List.mem_map.1 hf
       rw [Tm.B, hsubW f0 (hEfacts f0 hf0), ← Tm.B]
       exact hEfactsH f0 hf0
-  · show ρ'.w (fb d) = J.rhs oA ρ'
-    rw [J.rhs_congr hst hag]
-    exact jumpEnv_res M d ρ _ uE
+  · exact jumpEnv_res M d ρ _ uE
+
+/-- **A jump, sound.** From the explored state at the loop's head (whose path holds), the run
+    reaches the loop's exit; a valuation that agrees with the head's below `fb d` represents the
+    continuation there, its path holds, and the result is the fold. -/
+theorem jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d : Nat}
+    {oA : Rel.Side} {P : Path} (hj : J.jumpOk I dec c D d oA P = true) (hpc : oA.pc = some J.h)
+    (w0 : Nat → Word) {ρ : Env} (hw : ∀ i, i < 32 → ρ.w i = w0 i) (hu : ρ.u = M.uf)
+    (hret : M.retOk (ρ.w I.ra)) {uJ : M.S} (hrep : Rep M I.ra ρ oA uJ) (hP : P.Holds ρ)
+    {n : Nat} {sf : M.S} (hrun : Core.Run.N (M.step c) (M.inD D) n uJ sf) :
+    ∃ uE m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf ∧
+      Core.Steps (M.step c) (M.inD D) uJ uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
+        Rep M I.ra ρ' (J.cont d oA) uE ∧ (J.contPath d oA P).Holds ρ' ∧ J.Fact d oA ρ' := by
+  obtain ⟨uE, m, hm, rest, steps, ρ', agree, rep, path, value⟩ :=
+    jump_sound_with hI hdec hj hpc w0 hw hu hret hrep hP hrun (J.rhs oA ρ)
+      (fun hck hbu hbw hkN hinv =>
+        sum_sound hI hdec hck w0 _ hbu hbw _ _ _ _ n sf rfl hkN hinv hrun)
+  have stable : J.stable d oA = true := by
+    simp only [SumSpec.jumpOk, Bool.and_eq_true] at hj
+    exact hj.2
+  exact ⟨uE, m, hm, rest, steps, ρ', agree, rep, path, value.trans (J.rhs_congr stable agree).symm⟩
+
+/-- Interpret the result of a checked sum jump using a model preserved at each visit. -/
+theorem jump_model_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {d : Nat}
+    {oA : Rel.Side} {P : Path} (hj : J.jumpOk I dec c D d oA P = true) (hpc : oA.pc = some J.h)
+    (w0 : Nat → Word) {ρ : Env} (hw : ∀ i, i < 32 → ρ.w i = w0 i) (hu : ρ.u = M.uf)
+    (hret : M.retOk (ρ.w I.ra)) {uJ : M.S} (hrep : Rep M I.ra ρ oA uJ) (hP : P.Holds ρ)
+    {n : Nat} {sf : M.S} (hrun : Core.Run.N (M.step c) (M.inD D) n uJ sf)
+    (acc : Nat → Word)
+    (initial : acc ((J.bEnv oA ρ).w J.k).toNat = (J.bEnv oA ρ).w J.a)
+    (update : ∀ k : Word, k < J.N.W (J.bEnv oA ρ) →
+      J.op (acc k.toNat) (J.G (J.bEnv oA ρ) k) = acc (k.toNat + 1)) :
+    ∃ uE m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m uE sf ∧
+      Core.Steps (M.step c) (M.inD D) uJ uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
+        Rep M I.ra ρ' (J.cont d oA) uE ∧ (J.contPath d oA P).Holds ρ' ∧ ρ'.w (fb d) = acc (J.N.W (J.bEnv oA ρ)).toNat := by
+  apply jump_sound_with hI hdec hj hpc w0 hw hu hret hrep hP hrun
+  intro ρb hck hbu hbw hkN hinv
+  change acc (ρb.w J.k).toNat = ρb.w J.a at initial
+  rw [← initial] at hinv
+  exact sum_model_sound hI hdec hck w0 _ hbu hbw acc update n _ _ _ hkN hinv hrun
 
 end
 
