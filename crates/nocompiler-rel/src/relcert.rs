@@ -2884,13 +2884,22 @@ impl CertArgs {
                     let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
                     let t = nocompiler_rv::Text::of_elf_words(&bytes)
                         .map_err(|e| format!("{elf}: {e}"))?;
-                    let hi = t.text_addr + t.text.len() as u64 * 4;
-                    let code = crate::emu::Code {
-                        base: t.text_addr,
-                        words: t.text,
-                        lo: t.text_addr,
-                        hi,
-                        extra: Vec::new(),
+                    let image = nocompiler_rv::elf::Elf::parse(&bytes)
+                        .map_err(|e| format!("{elf}: {e}"))?;
+                    let fetch = |pc: u64| {
+                        if pc % 4 != 0 {
+                            return None;
+                        }
+                        let word = pc
+                            .checked_sub(t.text_addr)
+                            .and_then(|offset| usize::try_from(offset / 4).ok())
+                            .and_then(|i| t.text.get(i).copied())
+                            .or_else(|| {
+                                // Hot-patch code can occupy an executable load outside .text.
+                                let bytes = image.executable_load_bytes(pc, 4)?;
+                                Some(u32::from_le_bytes(bytes.try_into().ok()?))
+                            })?;
+                        nocompiler_rv::isa::decode(word)
                     };
                     let side = usize::from(self.side == "R");
                     let exit_cut = match &self.exit_cert {
@@ -2912,7 +2921,7 @@ impl CertArgs {
                         &ct.raw,
                         self.block,
                         side,
-                        &code,
+                        &fetch,
                         self.budget,
                         exit_cut,
                     )

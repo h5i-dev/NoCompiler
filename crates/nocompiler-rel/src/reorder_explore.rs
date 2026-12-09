@@ -5,7 +5,6 @@
 //! a path at once at a pc it revisits within a segment (a loop the certificate does not summarize)
 //! instead of unrolling it. A diagnosis tool: Lean's check is what proves.
 
-use crate::emu::Code;
 use crate::relcert::SubCut;
 use crate::relcert::{Raw, SumBlock, T, text};
 use nocompiler_rv::isa::{IOp, Instr, LdOp, ShOp, ShWOp, StOp};
@@ -302,7 +301,7 @@ pub struct PathEnd {
 }
 
 struct Ctx<'a> {
-    code: &'a Code,
+    fetch: &'a dyn Fn(u64) -> Option<Instr>,
     calls: &'a [u64],
     /// this side's contracts: entry, result registers and their function numbers
     ccs: Vec<(u64, Vec<(u8, u64)>)>,
@@ -437,7 +436,7 @@ impl Ctx<'_> {
                 return;
             }
             self.budget -= 1;
-            let Some(i) = self.code.instr(pc) else {
+            let Some(i) = (self.fetch)(pc) else {
                 self.out.push(PathEnd {
                     end: "no instruction (left the code)".into(),
                     pc,
@@ -1685,7 +1684,7 @@ pub(crate) fn explore(
     raw: &Raw,
     ix: usize,
     side: usize,
-    code: &Code,
+    fetch: &dyn Fn(u64) -> Option<Instr>,
     budget: usize,
     exit_cut: Option<SubCut>,
 ) -> Result<String, String> {
@@ -1735,7 +1734,7 @@ pub(crate) fn explore(
     }
     stops.extend(sums.iter().map(|sb| sb.head));
     let mut cx = Ctx {
-        code,
+        fetch,
         calls: &raw.calls,
         ccs: raw
             .contracts
