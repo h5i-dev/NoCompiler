@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Symbolic.TabN
 import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.LemmaSound
 
 /-! The linear entries of a decision table, each refuted once (`ref`, e.g. `refutes`) with its
 claim negated: the table is then `TabNOk`. Each query is the entry's few literals, not a path. -/
@@ -51,5 +52,16 @@ theorem decOk_sound {d : Path → Tm → Option Bool} (hd : DecSound d) {tab : T
     obtain ⟨q0, hq0, rfl⟩ := List.mem_map.1 hq'
     exact normLit_B ρ q0 (hP q0 hq0))
   rwa [norm_B] at this
+
+/-- Check each arithmetic fact with its supplied lemma instance and path lookup. -/
+def hintChecksOk (entries : List (Hint × (Path × Tm × Bool))) : Bool :=
+  entries.all fun e => decOk (decLem [e.1] Path.lookup) [e.2]
+
+theorem hintChecks_sound {entries : List (Hint × (Path × Tm × Bool))}
+    (ok : hintChecksOk entries = true) : TabNOk (entries.map Prod.snd) := by
+  intro e member ρ path
+  obtain ⟨checked, hm, rfl⟩ := List.mem_map.mp member
+  have valid := List.all_eq_true.mp ok checked hm
+  exact decOk_sound (decLem_sound lookup_sound) valid _ (by simp) ρ path
 
 end NoCompiler.Rel
