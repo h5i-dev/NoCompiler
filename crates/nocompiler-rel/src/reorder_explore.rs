@@ -1020,6 +1020,11 @@ thread_local! {
 }
 
 thread_local! {
+    /// replay output: a load passes a store only with certificate rows (`load_with`)
+    static REPLAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
     static LEMS: std::cell::RefCell<Vec<T>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -2126,8 +2131,12 @@ fn replay_indexed_span(
     let Some(stack) = replay_stack_slot(path, slot, slot_width, hints) else {
         return false;
     };
+    let dbg = std::env::var("NC_EXPLORE_STUCK").is_ok() && width == 1;
     let mut address_terms = Vec::new();
     summands(addr, &mut address_terms);
+    if dbg {
+        eprintln!("span: addr {addr:?} regions {:?}", regions(path));
+    }
     for (base, size) in regions(path) {
         let T::Rop(op, a, c) = &size else {
             continue;
@@ -2141,6 +2150,8 @@ fn replay_indexed_span(
             {
                 (*stride, count)
             }
+            // a byte array: the whole size counts its cells
+            _ if width == 1 => (1, &size),
             _ => continue,
         };
         let offset = T::Rop("sub".into(), b(addr.clone()), b(base.clone()));
@@ -2156,6 +2167,9 @@ fn replay_indexed_span(
         }
         let index = unpoly(&index_poly);
         let Some(cap) = rank_cap(path, count, entries, hints) else {
+            if dbg {
+                eprintln!("span: no cap for {count:?}");
+            }
             continue;
         };
         if cap.checked_mul(stride).is_none() {
@@ -2170,6 +2184,9 @@ fn replay_indexed_span(
             || !(replay_doubled_bound(path, &index, count, hints)
                 || row_major_bound(path, &[], &inside, entries, hints))
         {
+            if dbg {
+                eprintln!("span: bound failed index {index:?} count {count:?}");
+            }
             continue;
         }
         replay_le_chain(path, &finish, &stack, hints);
@@ -3519,21 +3536,21 @@ fn load_with(op: &str, m: &T, a: &T, mut replay_apart: impl FnMut(&T, u64) -> bo
             break;
         }
         if sb != ab {
-            // exploration only (the Lean check has the frame facts): the stack frame is apart
-            // from every address not on the stack
-            if (sb == T::Var(2) && !mentions_sp(&ab)) || (ab == T::Var(2) && !mentions_sp(&sb)) {
-                replay_apart(sa, *sw);
-                cur = m2;
-                continue;
-            }
-            // likewise the output buffer is apart from every address not in it
+            // the stack frame is apart from every address not on the stack, and the output
+            // buffer from every address not in it: a guess that steers a diagnostic exploration;
+            // when replaying, the load passes the store only with the certificate rows that let
+            // the Lean check pass it too (else it stays a load over the store)
             let out = OUT.with(|o| o.borrow().clone());
-            if let Some(o) = out {
-                if mentions(sa, &o) && !mentions(&ab, &o) {
-                    replay_apart(sa, *sw);
+            let guess = (sb == T::Var(2) && !mentions_sp(&ab))
+                || (ab == T::Var(2) && !mentions_sp(&sb))
+                || out.is_some_and(|o| mentions(sa, &o) && !mentions(&ab, &o));
+            if guess {
+                let certified = replay_apart(sa, *sw);
+                if certified || !REPLAYING.with(|r| r.get()) {
                     cur = m2;
                     continue;
                 }
+                eprintln!("uncertified guess: load {a:?} w{w} past store {sa:?} w{sw}");
             }
             break;
         }
@@ -4133,6 +4150,7 @@ pub(crate) fn explore(
     output: Output,
 ) -> Result<String, String> {
     REPLAY_READS.with(|replay| replay.take());
+    REPLAYING.with(|r| r.set(matches!(output, Output::Replay)));
     let emit_values = !matches!(output, Output::Diagnostics);
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
     if let Some(o) = &ro.out {
