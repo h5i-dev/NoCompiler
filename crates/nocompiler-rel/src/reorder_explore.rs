@@ -1268,6 +1268,12 @@ fn replay_rank_facts(
     }
     let mut rewrites = Vec::new();
     for claim in candidates {
+        if let T::Br(_, word, _) = &claim
+            && matches!(word.as_ref(), T::Rwop(..))
+            && replay_widen_index(path, word, entries, hints, &mut rewrites, 12).is_some()
+        {
+            continue;
+        }
         let premises = relevant(&linear, &claim);
         if sat(&premises, &T::Bnot(b(claim.clone()))) == Some(false) {
             entries.insert(replay_smt_fact(&premises, &claim));
@@ -1869,7 +1875,15 @@ fn replay_indexed_span(
         let cap = lit(cap);
         let facts = [equality, inside, unsigned_le(count, &cap), no_wrap, limit];
         let next = add(addr.clone(), width);
-        for goal in [unsigned_le(addr, &next), unsigned_le(&next, slot)] {
+        let mut goals = vec![unsigned_le(addr, &next), unsigned_le(&next, slot)];
+        if slot_width == 1 {
+            let last = add(addr.clone(), width - 1);
+            goals.extend([
+                unsigned_le(addr, &last),
+                T::Br("bltu".into(), b(last), b(slot.clone())),
+            ]);
+        }
+        for goal in goals {
             let entry = replay_fact(&facts, &goal);
             hints.insert(replay_hint(
                 "indexedSpan",
@@ -2513,6 +2527,51 @@ fn replay_prefix_end(
     false
 }
 
+/// The stack interval reserved for a map includes every produced byte.
+fn replay_map_zone(
+    path: &[T],
+    frame: &MapFrame,
+    above: u64,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> Option<T> {
+    let (stack, offset) = split(&frame.base);
+    if stack != T::Var(2) {
+        return None;
+    }
+    let limit = lit(above.checked_sub(offset)?);
+    let goal = unsigned_le(&frame.size, &limit);
+    if !smt_replay_fact(path, &goal, entries) {
+        return None;
+    }
+    let simplify = |t: &T| unpoly(&poly_with(t, false));
+    let size = match &frame.size {
+        T::Rop(op, stride, count) if op == "mul" => {
+            T::Rop(op.clone(), b(simplify(stride)), b(simplify(count)))
+        }
+        _ => return Some(goal),
+    };
+    if let Some(cap) = rank_cap(path, &size, entries, hints)
+        && matches!(limit, T::Lit(n) if cap <= n)
+    {
+        let cap = lit(cap);
+        let bound = unsigned_le(&size, &limit);
+        let slack = unsigned_le(&cap, &limit);
+        entries.insert(replay_fact(&[], &slack));
+        let entry = replay_fact(&[unsigned_le(&size, &cap), slack], &bound);
+        hints.insert(replay_hint("leTrans", &[&size, &cap, &limit], &entry));
+        let equality = T::Br("beq".into(), b(frame.size.clone()), b(size.clone()));
+        entries.insert(replay_fact(&[], &equality));
+        let entry = replay_fact(&[equality, bound], &goal);
+        hints.insert(replay_hint(
+            "leLeftEq",
+            &[&frame.size, &size, &limit],
+            &entry,
+        ));
+    }
+    Some(goal)
+}
+
 /// Match a signed-array invariant instance and check the footprint of every
 /// intervening store and packing map. Array preservation is reported separately
 /// from TabN, since it requires the quantified entry invariant.
@@ -2522,6 +2581,7 @@ fn replay_array_use(
     path: &[T],
     goal: &T,
     entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
 ) -> Option<String> {
     let T::Bnot(compare) = goal else { return None };
     let T::Br(op, l, r) = &**compare else {
@@ -2602,6 +2662,7 @@ fn replay_array_use(
                         .iter()
                         .rev()
                         .find(|frame| frame.fresh == *id)?;
+                    replay_indexed_span(path, (address, 4), (&frame.base, 1), entries, hints);
                     current = &frame.before;
                     (frame.base.clone(), frame.size.clone())
                 }
@@ -3910,36 +3971,44 @@ pub(crate) fn explore(
             if sound() {
                 FACTS.with(|current| current.replace(path.to_vec()));
             }
-            let obligations = if end.pc == ro.exit[side] {
-                vec![T::Br(
-                    "beq".into(),
-                    b(next_rank.clone()),
-                    b(initial_count.clone()),
-                )]
+            let (rank_goals, cut_goals) = if end.pc == ro.exit[side] {
+                (
+                    vec![T::Br(
+                        "beq".into(),
+                        b(next_rank.clone()),
+                        b(initial_count.clone()),
+                    )],
+                    Vec::new(),
+                )
             } else {
                 let pins = pin(&ro.regs[side], &ro.slots[side], state, path);
                 let new_rank = at(rank, state, &pins);
-                let mut obligations = head_obligations(ro, side, state, &pins);
-                obligations.extend([
-                    T::Br("beq".into(), b(new_rank.clone()), b(next_rank.clone())),
-                    T::Br("bltu".into(), b(new_rank), b(initial_count.clone())),
-                    T::Br(
-                        "beq".into(),
-                        b(at(count, state, &pins)),
-                        b(initial_count.clone()),
-                    ),
-                ]);
-                obligations
+                (
+                    vec![
+                        T::Br("beq".into(), b(new_rank.clone()), b(next_rank.clone())),
+                        T::Br("bltu".into(), b(new_rank), b(initial_count.clone())),
+                        T::Br(
+                            "beq".into(),
+                            b(at(count, state, &pins)),
+                            b(initial_count.clone()),
+                        ),
+                    ],
+                    head_obligations(ro, side, state, &pins),
+                )
             };
+            let (below, above) = ro.wzone[side].unwrap_or((0, ro.zone_hi));
             let mut stores = Vec::new();
             let mut mem = &state.mem;
             while let T::St(width, previous, addr, _) = mem {
                 let (base, offset) = split(addr);
-                if base != T::Var(2)
-                    || !offset
-                        .checked_add(*width)
-                        .is_some_and(|end| end <= ro.zone_hi)
-                {
+                let in_zone = base == T::Var(2)
+                    && below.checked_add(above).is_some_and(|size| {
+                        offset
+                            .wrapping_add(below)
+                            .checked_add(*width)
+                            .is_some_and(|end| end <= size)
+                    });
+                if !in_zone {
                     for byte in 0..*width {
                         let address = add(addr.as_ref().clone(), byte);
                         let mut equalities = cells
@@ -3961,18 +4030,32 @@ pub(crate) fn explore(
                 }
                 mem = previous;
             }
+            for frame in &state.map_frames {
+                if let Some(bound) =
+                    replay_map_zone(path, frame, above, &mut entries, &mut rank_checks)
+                {
+                    stores.push(bound);
+                } else {
+                    eprintln!("{:#x}: unresolved terminal map zone", end.pc);
+                }
+            }
             end_checks.push(format!(
                 "({:#x}#64, {}, [{}])",
                 end.pc,
                 replay_path(path),
-                obligations
+                rank_goals
                     .iter()
+                    .chain(&cut_goals)
                     .chain(&stores)
                     .map(crate::relcert::lean)
                     .collect::<Vec<_>>()
                     .join(", ")
             ));
-            for goal in obligations {
+            for (is_rank, goal) in rank_goals
+                .into_iter()
+                .map(|g| (true, g))
+                .chain(cut_goals.into_iter().map(|g| (false, g)))
+            {
                 let premises = relevant(path, &goal);
                 if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
                     if let Some(array_use) = replay_array_use(
@@ -3981,6 +4064,7 @@ pub(crate) fn explore(
                         path,
                         &goal,
                         &mut entries,
+                        &mut rank_checks,
                     ) {
                         array_uses.insert(array_use);
                         continue;
@@ -4004,6 +4088,19 @@ pub(crate) fn explore(
                 }
                 replay_difference(&premises, &goal, &mut rank_checks);
                 entries.insert(replay_smt_fact(&premises, &goal));
+                if is_rank {
+                    match &goal {
+                        T::Br(op, a, c)
+                            if op == "beq" && poly_with(a, false) != poly_with(c, false) =>
+                        {
+                            replay_rank_facts(&premises, &goal, &mut entries, &mut rank_checks);
+                        }
+                        T::Br(op, _, _) if op == "bltu" => {
+                            replay_rank_bound(&premises, &goal, &mut entries, &mut rank_checks);
+                        }
+                        _ => {}
+                    }
+                }
             }
         }
         let exits = cx

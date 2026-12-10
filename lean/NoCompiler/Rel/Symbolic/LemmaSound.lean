@@ -358,7 +358,7 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ capBound) limits.2
     have offsetNext : (index.W ρ).toNat * stride.toNat + width.toNat ≤
         (count.W ρ).toNat * stride.toNat := by
-      apply Nat.le_trans (Nat.add_le_add_left limits.1 _)
+      apply Nat.le_trans (Nat.add_le_add_left limits.1.2 _)
       rw [← Nat.succ_mul]
       exact Nat.mul_le_mul_right _ inside
     have offsetFits : (index.W ρ).toNat * stride.toNat < 2 ^ 64 := by omega
@@ -368,7 +368,14 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     have addrNat : (addr.W ρ).toNat = (base.W ρ).toNat + (index.W ρ).toNat * stride.toNat := by
       rw [address, addT_W, mulT_W, lit, Nat.mod_eq_of_lt offsetFits,
         Nat.mod_eq_of_lt (by omega)]
-    rw [addT_W, lit, addrNat, Nat.mod_eq_of_lt (by omega)]
+    have nextNat : ((addT addr (.lit width)).W ρ).toNat = (addr.W ρ).toNat + width.toNat := by
+      rw [addT_W, lit, Nat.mod_eq_of_lt (by omega)]
+    have lastNat :
+        ((addT addr (.lit (BitVec.ofNat 64 (width.toNat - 1)))).W ρ).toNat =
+          (addr.W ρ).toNat + (width.toNat - 1) := by
+      rw [addT_W, lit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := width.isLt; omega),
+        Nat.mod_eq_of_lt (by omega)]
+    rw [nextNat, lastNat, addrNat]
     omega
   | .ltOfConstLower, [.lit a, .lit b, c], h =>
     simp only [inst] at h

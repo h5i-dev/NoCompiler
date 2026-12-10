@@ -149,12 +149,13 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
         [eqT (.rop .slt a b) (.lit (bool64 less))])
     else none
   | .indexedSpan, [addr, base, index, count, .lit width, .lit stride, limit, .lit cap] =>
-    if width.toNat ≤ stride.toNat && cap.toNat * stride.toNat < 2 ^ 64 then
+    if 0 < width.toNat && width.toNat ≤ stride.toNat && cap.toNat * stride.toNat < 2 ^ 64 then
       let finish := addT base (mulT count (.lit stride))
       let next := addT addr (.lit width)
+      let last := addT addr (.lit (BitVec.ofNat 64 (width.toNat - 1)))
       some ([eqT addr (addT base (mulT index (.lit stride))), ltT index count,
         leT count (.lit cap), leT base finish, leT finish limit],
-        [leT addr next, leT next limit])
+        [leT addr next, leT next limit, leT addr last, ltT last limit])
     else none
   | .ltOfConstLower, [.lit a, .lit b, c] =>
     if a.toNat < b.toNat then some ([leT (.lit b) c], [ltT (.lit a) c]) else none
