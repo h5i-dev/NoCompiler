@@ -348,6 +348,7 @@ struct Ctx<'a> {
     emit_replay: bool,
     unproved_contract_pre: bool,
     replay_facts: BTreeSet<String>,
+    replay_branches: BTreeSet<String>,
     replay_hints: BTreeSet<String>,
     replay_word32: BTreeSet<String>,
     replay_calls: BTreeSet<String>,
@@ -596,6 +597,11 @@ impl Ctx<'_> {
                             None
                         };
                         if let Some(goal) = proved {
+                            self.replay_branches.insert(format!(
+                                "({pc:#x}#64, {}, {})",
+                                replay_path(&facts),
+                                crate::relcert::lean(goal)
+                            ));
                             replay_control_fact(
                                 &facts,
                                 goal,
@@ -2998,6 +3004,7 @@ fn loop_update_facts(
         emit_replay: false,
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
+        replay_branches: BTreeSet::new(),
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
@@ -4149,6 +4156,7 @@ pub(crate) fn explore(
         emit_replay: matches!(output, Output::Replay),
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
+        replay_branches: BTreeSet::new(),
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
@@ -4390,9 +4398,13 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayEndGroups : List (Word × Path × List Tm × List Tm × List Tm) := [{}]\ndef replayEndChecks : List (Word × Path × List Tm) := replayEndGroups.map fun (pc, path, ranks, cut, stores) => (pc, path, ranks ++ cut ++ stores)\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayEndGroups : List (Word × Path × List Tm × List Tm × List Tm) := [{}]\ndef replayEndChecks : List (Word × Path × List Tm) := replayEndGroups.map fun (pc, path, ranks, cut, stores) => (pc, path, ranks ++ cut ++ stores)\ndef replayBranchChecks : List (Word × Path × Tm) := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             end_checks.join(", "),
+            cx.replay_branches
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
             rank_checks.into_iter().collect::<Vec<_>>().join(", "),
