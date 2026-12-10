@@ -77,10 +77,10 @@ The hypotheses are exactly those of `VerifiedImg`; the conclusion strengthens it
 ## 3. Reuse the checker's result, add an invariant
 
 Use the `Exec` from `sum_safe` and obtain `PointsHold` from the same accepted type annotations.
-`Exec.refine_of_run` keeps the original exit guarantee and lets the functional proof work with a
-concrete finished run. `segment_refine` applies `Gen.explore_sound` to that run. Its Lean
-postcondition can use the entry and exit representations and the path condition. Each accepted
-segment returns a concrete prefix and a strictly shorter suffix leading to the same final state.
+`Exec.refine_cutpoints` keeps the original exit guarantee and supplies a concrete finished
+run. Use `consume_segment` and `segment_vcs` to prove each path's Lean postcondition.
+Each accepted segment returns a concrete prefix and a strictly shorter suffix leading to
+the same final state.
 
 - The entry segment initializes the accumulator. Its zero-length path goes straight to the
   epilogue, and its other path establishes the loop-head predicate at `k = 0`.
@@ -119,8 +119,8 @@ The report lists the axioms the theorem uses; `sorry`, a user `axiom` or `native
 1. Get the `Meets` theorem from the tool (`safe prove … --export-lean`), not by hand.
 2. State the property as `Exec … (fun s => Done ∧ P s) s0` under the same hypotheses as
    `VerifiedImg`.
-3. Write an invariant over the pcs of the code region, with an explicit disjunct for the state after
-   the return; prove it step-preserved; read `P` off the final disjunct.
+3. Write a Lean invariant at the cutpoints and use the generated entry, loop, and
+   return path obligations to establish the invariant and the final property.
 4. Keep the program as it is. A functional specification next to the code is fine; replacing the
    original by a specification in an original-vs-optimized comparison is not.
 
@@ -137,34 +137,77 @@ maps the command-line features to the library form. Other places a hand proof pl
   ([implementation/relational-checker.md](../implementation/relational-checker.md#goals-proved-by-hand-goal--in---lemmas)).
 
 
-## Reusing the interface across memory, calls, and loops
+## Generating segment obligations
 
-`SegmentObservation.project` selects the registers a proof needs and retains the path
-condition and symbolic memory. `segment_paths` checks the projected list and supplies its
-concrete interpretation to each Lean proof. The checker supplies the symbolic terms.
-The example supplies the Lean postcondition and proves it for feasible paths.
+Supply the cut addresses with their visit counts, the registers to observe, and
+an ordinary Lean postcondition to `consume_segment`. In the resulting
+`SegmentVC` goal, use `segment_vcs`. It computes the actual explored paths
+and checks the projected list in Lean. Each path gets its own goal with the
+concrete endpoint `u`, its control and memory facts, register facts `r0`,
+`r1`, … in the requested order, and branch facts `b0`, `b1`, … in path order
+(most recent branch first). The tactic does not need an expected symbolic state
+from the proof author.
 
-- In `Examples.PackCorrect`, two stores pack the input words into the first 16 bytes
-  of a stack frame. A later store uses scratch at offset 16 in that same frame.
-  The packed predicate holds at the cut before that store. `step_segment_frame`
-  computes the store's complete write range from its decoded instruction and
-  concrete source address. `WriteFrame.transport` preserves the packed predicate
-  because it reads only the first 16 bytes. All three stores are within the same
-  writable permission.
-- `VerifiedImg.refine_return` packages the packed-word predicate in the callee's
-  ordinary return contract. The tail caller uses `VerifiedImg.call_with_write_frame`
-  with that strengthened contract and the entire callee write permission, including
-  the stack. The caller proof gets the packed words from the contract.
-- In `Examples.AsyncLoop`, the input is a positive even counter. The left
-  explorer stops after two visits to its loop head and the right after one.
-  Each pair advances the accumulator by two and subtracts two from the counter.
-  `Core.pairedLoop` composes their exact prefixes. The equivalence compares the
-  accumulator, memory, trace, exit status, and fallthrough address. The separate
-  `loop_total` theorem supplies safety and termination for both regions.
+`Exec.refine_cutpoints` generates the entry invariant and the obligation to
+advance from a cut or establish the final postcondition. It reuses the checked
+execution's safety, termination, and original postcondition.
+`translatePointSeed_of_point` accepts a list of ordinary terms checked by
+`uniCheck`, a partial translator into segment terms, and a proof that each
+successful translation preserves truth between the two valuations. If any
+translation fails, the entire seed is rejected. `pointSeed_of_point` provides
+a register-rebasing instance for the unary fragment. Each referenced
+function-entry register needs an expression equal to its original value,
+and current registers come from the reached state. Untyped segments can
+supply a sound path directly, including an empty one.
 
-`segment_refine_frame` combines the symbolic segment result with a concrete write
-cover. Its coverage obligation applies to each reachable step, including any
-store whose bytes are overwritten before the endpoint. An unknown instruction,
-environment step, or fault opcode has no ordinary instruction footprint. A
-summarized call instead uses the verified call frame and a proved upper bound
-on the entire callee write permission.
+Sum's preservation VC uses the checked unsigned bound on its loop count.
+Pack uses checked address facts to discharge `disjP` and obtains concrete
+region disjointness from `disjointFootprints_sound`.
+`consume_seededWith` also accepts an existing path decider and load resolver
+with their soundness proofs.
+
+`consume_pair` gives two independently explored segments to a Lean
+relation, with the right obligations allowed to use the concrete left
+endpoint. AsyncLoop composes those obligations with `Core.pairedLoop`.
+UnrollTwo uses the same VC generation for either update width, including
+the zero entry and the odd tail.
+
+## Framing endpoints and calls
+
+The generated endpoint frame describes agreement with the memory underneath
+the explored stores. `endpointMemoryFrame` identifies that memory using an
+equality supplied by the preceding cut. This can be the segment entry
+or a fresh memory produced by a checked summary. The frame describes the
+prefix to the chosen cut, including a cut reached again at the starting PC.
+The store terms may omit writes whose effects were overwritten.
+`CoveredPrefix` is the separate evidence for all ordinary writes, counting
+even overwritten stores. It requires a supported instruction footprint and
+coverage proof at every step in the supplied prefix.
+
+PackCorrect first establishes the packed words, then transports their
+predicate across the scratch segment using `WriteFrame.after_cut`. The
+packing segment stops before scratch and its footprint excludes that later
+store. The epilogue is checked separately. `reach_after_cut` lifts the same
+rule to two certified executions with a suffix footprint depending on the
+intermediate state.
+
+`reach_effect_bind` works over any existing `Core.Reach` step relation with
+a memory projection. The certified prefix and suffix each select an outcome
+and supply that outcome's endpoint frame. The normal continuation receives
+the union of the two footprints and can transport a predicate using the
+suffix frame. An unsupported outcome from either phase needs its own
+checked continuation. The rule supplies no frame for that outcome's
+unsupported phase.
+
+The callee exports its narrow endpoint frame through `Spec.refineReturn`.
+`VerifiedImg.call_with_return_frame` uses this frame in the normal-return
+continuation and retains the checked permission frame on early exit.
+PackCorrect's caller receives the 24-byte frame even though the stack
+permission covers 32 bytes.
+
+`VerifiedImg.call_then_frame` applies the cut rule after a summarized call.
+Use the callee's postcondition to establish the fresh memory predicate at
+normal return. Supply a certified suffix with its endpoint frame and a
+disjointness proof for the predicate's read regions. The suffix can use
+a footprint selected at the return state. Early exit runs its own
+continuation with the checked permission frame.

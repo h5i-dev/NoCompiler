@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.Refinement
+import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Rel.Composition.CallObs
 import NoCompiler.Core.Composition
 import NoCompiler.Rel.Replacement.Context.RV64
@@ -18,28 +18,6 @@ abbrev D : Dom := [(head, 12)]
 
 private def cuts (visits : Nat) : List (Word × Nat) := [(head, visits), (exit, 1)]
 
-private def paths (c : Code) (visits : Nat) :=
-  (exploreSegment c D (cuts visits) 6 head).getD []
-
-private def observed : List Reg := [1, 10, 11]
-private def counter (k : Word) : Tm := .rop .add (.var 11) (.lit k)
-private def test (k : Word) : Tm := .br .beq (counter k) (.lit 0)
-private def minusOne : Word := 0xffffffffffffffff
-private def minusTwo : Word := 0xfffffffffffffffe
-
-private def observation (pc delta dec : Word) (path : Path) : SegmentObservation :=
-  ⟨some pc, [(1, .var 1), (10, .rop .add (.var 10) (.lit delta)), (11, counter dec)], .mvar 0, path⟩
-
-private def two (pc : Word) (stop : Bool) (more : Path) : SegmentObservation :=
-  observation pc 2 minusTwo ((test minusTwo, stop) :: more)
-
-private theorem left_paths : (paths left 2).map (SegmentObservation.project observed) =
-    [two head false [(test minusOne, false)], two exit true [(test minusOne, false)],
-      observation exit 1 minusOne [(test minusOne, true)]] := rfl
-
-private theorem right_paths : (paths right 1).map (SegmentObservation.project observed) =
-    [two head false [], two exit true []] := rfl
-
 private def position (n : Nat) : Word := if n = 0 then exit else head
 
 private structure Boundary (n : Nat) (s : State) : Prop where
@@ -55,8 +33,7 @@ private structure Advance (n : Nat) (s u : State) : Prop where
   mem : u.mem = s.mem
   trace : u.trace = s.trace
 
-private theorem test_eval (s : State) (k : Word) :
-    (test k).B (entryEnv s) = ((s.reg 11 + k) == 0) := rfl
+private def minusTwo : Word := 0xfffffffffffffffe
 
 private theorem next_count {s : State} {n : Nat} (b : Boundary (n + 1) s) :
     s.reg 11 + minusTwo = BitVec.ofNat 64 (2 * n) := by
@@ -64,68 +41,29 @@ private theorem next_count {s : State} {n : Nat} (b : Boundary (n + 1) s) :
   unfold minusTwo
   bv_omega
 
-private theorem impossible_early_exit {s : State} {n : Nat} (b : Boundary (n + 1) s)
-    (h : (test minusOne).B (entryEnv s) = true) : False := by
-  rw [test_eval] at h
-  have add := beq_iff_eq.mp h
-  have eq : s.reg 11 = 1 := by unfold minusOne at add; bv_omega
-  have count := congrArg BitVec.toNat (b.count.symm.trans eq)
-  change (2 * (n + 1)) % (2 ^ 64) = 1 at count
-  rw [Nat.mod_eq_of_lt b.bound] at count
-  omega
-
-private theorem advance {s u : State} {n : Nat} {pc : Word} {stop : Bool} {more : Path}
-    (b : Boundary (n + 1) s) (rep : (two pc stop more).Holds s u)
-    (nextPC : pc = if stop then exit else head) : Advance n s u := by
-  have count : u.reg 11 = s.reg 11 + minusTwo := rep.reg 11 (counter minusTwo) (by simp [two, observation])
-  have acc : u.reg 10 = s.reg 10 + 2 := rep.reg 10 (.rop .add (.var 10) (.lit 2)) (by simp [two, observation])
-  have ra : u.reg 1 = s.reg 1 := rep.reg 1 (.var 1) (by simp [two, observation])
-  have cond : (test minusTwo).B (entryEnv s) = stop :=
-    rep.path (test minusTwo, stop) (List.mem_cons_self)
-  rw [test_eval, next_count b] at cond
+private theorem advance {s u : State} {n : Nat}
+    (b : Boundary (n + 1) s) (live : u.exit = none) (ra : u.reg 1 = s.reg 1)
+    (count : u.reg 11 = s.reg 11 + minusTwo) (acc : u.reg 10 = s.reg 10 + 2)
+    (mem : u.mem = s.mem) (trace : u.trace = s.trace)
+    (pc : u.pc = if u.reg 11 = 0 then exit else head) : Advance n s u := by
   have bound : 2 * n < 2 ^ 64 := by have := b.bound; omega
-  have isZero : stop = decide (n = 0) := by
-    have eq : ((BitVec.ofNat 64 (2 * n)) == 0) = decide (n = 0) := by
-      apply Bool.eq_iff_iff.mpr
-      rw [beq_iff_eq, decide_eq_true_eq]
-      constructor
-      · intro hz
-        have h := congrArg BitVec.toNat hz
-        change (2 * n) % (2 ^ 64) = 0 at h
-        rw [Nat.mod_eq_of_lt bound] at h
-        omega
-      · rintro rfl
-        rfl
-    exact cond.symm.trans eq
-  have pc' : u.pc = pc := rep.pc
-  have position' : u.pc = position n := by
-    rw [pc', nextPC, isZero]
-    simp [position]
-  exact ⟨⟨position', count.trans (next_count b), bound, rep.live, ra.symm ▸ b.alignedRA⟩, acc, rep.mem, rep.trace⟩
-
-private theorem left_post {s : State} {n : Nat} (b : Boundary (n + 1) s) :
-    ∀ o ∈ paths left 2, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → Advance n s u := by
-  refine segment_paths (regs := observed) left_paths ?_
-  intro o ho u rep
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl
-  · exact advance (pc := head) (stop := false) (more := [(test minusOne, false)]) b rep rfl
-  · exact advance (pc := exit) (stop := true) (more := [(test minusOne, false)]) b rep rfl
-  · have bad : (test minusOne).B (entryEnv s) = true :=
-      rep.path (test minusOne, true) (List.mem_singleton_self _)
-    exact (impossible_early_exit b bad).elim
-
-private theorem right_post {s : State} {n : Nat} (b : Boundary (n + 1) s) :
-    ∀ o ∈ paths right 1, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → Advance n s u := by
-  refine segment_paths (regs := observed) right_paths ?_
-  intro o ho u rep
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl
-  · exact advance (pc := head) (stop := false) (more := []) b rep rfl
-  · exact advance (pc := exit) (stop := true) (more := []) b rep rfl
-
+  have count := count.trans (next_count b)
+  have empty : u.reg 11 = 0 ↔ n = 0 := by
+    rw [count]
+    constructor
+    · intro hz
+      have h := congrArg BitVec.toNat hz
+      change (2 * n) % (2 ^ 64) = 0 at h
+      rw [Nat.mod_eq_of_lt bound] at h
+      omega
+    · rintro rfl
+      rfl
+  have nextPC : u.pc = position n := by
+    by_cases hz : n = 0
+    · exact (pc.trans (ite_eq_left (empty.mpr hz))).trans (ite_eq_left hz).symm
+    · exact (pc.trans (ite_eq_right (fun h => hz (empty.mp h)))).trans (ite_eq_right hz).symm
+  exact ⟨⟨nextPC, count, bound, live, ra.symm ▸ b.alignedRA⟩,
+    acc, mem, trace⟩
 
 private abbrev Inside (s : State) := D.mem s.pc
 
@@ -148,6 +86,31 @@ private structure Related (lf rf : State) (n : Nat) (l r : State) : Prop where
   leftRun : Suffix left l lf
   rightRun : Suffix right r rf
 
+private theorem no_early_exit {n : Nat} {s : State} (boundary : Boundary (n + 1) s)
+    (ended : s.reg 11 + 0xffffffffffffffff#64 = 0) : False := by
+  have one : s.reg 11 = 1 := by bv_omega
+  have eq := congrArg BitVec.toNat (boundary.count.symm.trans one)
+  change (2 * (n + 1)) % (2 ^ 64) = 1 at eq
+  rw [Nat.mod_eq_of_lt boundary.bound] at eq
+  omega
+
+private theorem left_vcs {n : Nat} {s : State} (boundary : Boundary (n + 1) s) :
+    SegmentVC [1, 10, 11] ((exploreSegment left D (cuts 2) 6 head).getD []) s (Advance n s) := by
+  segment_vcs
+  · have nz : u.reg 11 ≠ 0 := fun h => b0 (r2.symm.trans h)
+    exact advance boundary live r0 r2 r1 mem trace (pc.trans (ite_eq_right nz).symm)
+  · have z : u.reg 11 = 0 := r2.trans b0
+    exact advance boundary live r0 r2 r1 mem trace (pc.trans (ite_eq_left z).symm)
+  · exact (no_early_exit boundary b0).elim
+
+private theorem right_vcs {n : Nat} {s : State} (boundary : Boundary (n + 1) s) :
+    SegmentVC [1, 10, 11] ((exploreSegment right D (cuts 1) 6 head).getD []) s (Advance n s) := by
+  segment_vcs
+  · have nz : u.reg 11 ≠ 0 := fun h => b0 (r2.symm.trans h)
+    exact advance boundary live r0 r2 r1 mem trace (pc.trans (ite_eq_right nz).symm)
+  · have z : u.reg 11 = 0 := r2.trans b0
+    exact advance boundary live r0 r2 r1 mem trace (pc.trans (ite_eq_left z).symm)
+
 private theorem iteration {lf rf : State} (n : Nat) (l r : State)
     (h : Related lf rf (n + 1) l r) :
     ∃ l' r', Reach left Perm.top D (· = l') l ∧
@@ -156,14 +119,14 @@ private theorem iteration {lf rf : State} (n : Nat) (l r : State)
   obtain ⟨_, rrun⟩ := h.rightRun
   have lpc : l.pc = head := by simpa [position] using h.leftBoundary.pc
   have rpc : r.pc = head := by simpa [position] using h.rightBoundary.pc
-  obtain ⟨l', _, la, lp, _, lr⟩ :=
-    segment_refine (cuts := cuts 2) (fuel := 6) (exploreSegment_eq_some (pc := head) (by decide))
-      lpc h.leftBoundary.live h.leftBoundary.alignedRA lrun
-      (fun o ho cond u _ rep => left_post h.leftBoundary o ho cond u rep)
-  obtain ⟨r', _, ra, rp, _, rr⟩ :=
-    segment_refine (cuts := cuts 1) (fuel := 6) (exploreSegment_eq_some (pc := head) (by decide))
-      rpc h.rightBoundary.live h.rightBoundary.alignedRA rrun
-      (fun o ho cond u _ rep => right_post h.rightBoundary o ho cond u rep)
+  obtain ⟨l', r', _, _, ⟨la, ra⟩, lp, rp, _, _, lr, rr⟩ :=
+    consume_pair (LeftPost := Advance n l) (Relation := fun l' r' => Advance n l l' ∧ Advance n r r')
+      (cutsL := cuts 2) (cutsR := cuts 1) (fuelL := 6) (fuelR := 6)
+      [1, 10, 11] [1, 10, 11] (by decide) (by decide)
+      lpc rpc h.leftBoundary.live h.rightBoundary.live
+      h.leftBoundary.alignedRA h.rightBoundary.alignedRA lrun rrun
+      (left_vcs h.leftBoundary)
+      (fun l' la => SegmentVC.mono (right_vcs h.rightBoundary) (fun _ ra => ⟨la, ra⟩))
   exact ⟨l', r', lp.reach_eq (deterministic (by decide)), rp.reach_eq (deterministic (by decide)),
     la.boundary, ra.boundary, la.acc.trans (by rw [h.acc, ← ra.acc]),
     la.mem.trans (h.mem.trans ra.mem.symm), la.trace.trans (h.trace.trans ra.trace.symm), ⟨_, lr⟩, ⟨_, rr⟩⟩

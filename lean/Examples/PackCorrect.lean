@@ -1,5 +1,5 @@
 import NoCompiler.Typed.Checker.Soundness
-import NoCompiler.Rel.Composition.WriteFootprint
+import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Mem
 
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
@@ -65,31 +65,29 @@ private theorem packed_reads_only (s : State) : ReadsOnly (buffer s) (packedMem 
   exact ⟨first.trans packed.1,
     (word 8 (by decide)).trans packed.2⟩
 
-private theorem buffer_misses_scratch (s : State) : Footprint.Disjoint (buffer s) (scratch s) := by
-  intro x hr hw
-  obtain ⟨r, hr, hrx⟩ := hr
-  obtain ⟨w, hw, hwx⟩ := hw
-  have er := List.mem_singleton.mp hr
-  have ew := List.mem_singleton.mp hw
-  subst r
-  subst w
-  change (x - base s).toNat < 16 at hrx
-  change (x - (base s + 16)).toNat < 8 at hwx
-  rw [← BitVec.sub_sub, BitVec.toNat_sub] at hwx
-  change (2 ^ 64 - 16 + (x - base s).toNat) % (2 ^ 64) < 8 at hwx
-  rw [Nat.mod_eq_of_lt (by omega)] at hwx
-  omega
+private def scratchAddress (sp : Tm) : Tm := .rop .add sp (.lit 16)
+
+-- The second case of the checker's region-separation query orders the packed
+-- range before scratch, and requires both relevant address additions not to wrap.
+private def scratchFacts : List Tm :=
+  let savedSP := Tm.rop .sub (.var 2) (.lit 16)
+  (disjLits (.hv false 2) savedSP 16 8)[1]!
+
+private def beforeAllocation (r : Nat) : Tm :=
+  if r = 2 then .rop .add (.var 2) (.lit 32) else .var r
 
 private abbrev scratchPC : Word := 0x200c
 private abbrev epiloguePC : Word := 0x2010
 
-private def packPaths := (exploreSegment code D [(scratchPC, 1)] 3 fn.entry).getD []
-private def exitPaths := (exploreSegment code D [] 2 epiloguePC).getD []
+set_option maxRecDepth 3000 in
+private theorem scratchFacts_checked : uniCheck false fn scratchPC scratchFacts = true := by decide
 
-private def packOutput : SegmentObservation :=
-  let a : Tm := .rop .add (.var 2) (.lit 0xffffffffffffffe0)
-  let b : Tm := .rop .add (.var 2) (.lit 0xffffffffffffffe8)
-  ⟨some scratchPC, [(1, .var 1), (2, a)], .st 8 (.st 8 (.mvar 0) a (.var 10)) b (.var 11), []⟩
+private theorem scratch_separated :
+    disjointFootprints Path.lookup (pointSeed beforeAllocation scratchFacts)
+      [(.var 2, 16)] [(scratchAddress (.var 2), 8)] = true := by decide
+
+private def pairWrites (s : State) : Footprint := [⟨base s + 8, 8⟩, ⟨base s, 8⟩]
+def packWrites (s : State) : Footprint := scratch s ++ pairWrites s
 
 private theorem packed_after_stores (s u : State) (hm :
     u.mem = writeLE (writeLE s.mem (base s) (s.reg 10).toNat 8)
@@ -104,73 +102,72 @@ private theorem packed_after_stores (s u : State) (hm :
       (separate.trans (read64_writeLE_same s.mem a (s.reg 10))),
     (congrArg (fun m => read64 m (a + 8)) hm).trans (read64_writeLE_same first (a + 8) (s.reg 11))⟩
 
-private theorem pack_paths (s : State) :
-    ∀ o ∈ packPaths, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u →
-      u.pc = scratchPC ∧ u.exit = none ∧ u.reg 1 = s.reg 1 ∧
-      u.reg 2 = base s ∧ Packed s u := by
-  refine segment_paths (regs := [1, 2]) (expected := [packOutput]) (by decide) ?_
-  intro o ho u rep
-  have eq := List.mem_singleton.mp ho
-  subst o
-  have mem := rep.mem
-  change u.mem = writeLE (writeLE s.mem (s.reg 2 + 0xffffffffffffffe0#64)
-    (s.reg 10).toNat 8) (s.reg 2 + 0xffffffffffffffe8#64) (s.reg 11).toNat 8 at mem
-  have a : s.reg 2 + 0xffffffffffffffe0#64 = base s := by unfold base; change _ = s.reg 2 - 32; bv_omega
-  have b : s.reg 2 + 0xffffffffffffffe8#64 = base s + 8 := by unfold base; change _ = s.reg 2 - 32 + 8; bv_omega
-  have sp : u.reg 2 = s.reg 2 + 0xffffffffffffffe0#64 :=
-    rep.reg 2 (.rop .add (.var 2) (.lit 0xffffffffffffffe0)) (by decide)
-  rw [a, b] at mem
-  exact ⟨rep.pc, rep.live, rep.reg 1 (.var 1) (by decide), sp.trans a, packed_after_stores s u mem⟩
-
-private theorem exit_paths (s : State) :
-    ∀ o ∈ exitPaths, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → u.pc = s.reg Reg.ra ∧ u.mem = s.mem := by
-  refine segment_paths (regs := []) (expected := [⟨none, [], .mvar 0, []⟩]) (by decide) ?_
-  intro o ho u rep
-  have eq := List.mem_singleton.mp ho
-  subst o
-  exact ⟨rep.pc, rep.mem⟩
+private theorem pack_effects (T : TokEnv) (a : Val × TokFp) (s : State) (he : Entry D fn.entry s)
+    (pre : (sig.spec T).pre a s) :
+    Exec code ((sig.spec T).perm a s) D
+      (fun u => (sig.spec T).Done a s u ∧ Packed s u ∧ WriteFrame (packWrites s) s u) s := by
+  have points := pointsHold_of_check checked rfl rfl
+    (fun k hk => fn.pcOf_mem (check_struct checked) hk) he pre
+  apply (Fn.check_sound_leaf fn code T checked rfl rfl a s he pre).refine_of_run
+  intro final run
+  obtain ⟨n, counted⟩ := (run_gen (tr := s.trace) run).toN
+  obtain ⟨v, _, ⟨vpc, vlive, vra, vsp, packed, written⟩, path, _, rest⟩ :=
+    consume_segment (Post := fun v => v.pc = scratchPC ∧ v.exit = none ∧ v.reg 1 = s.reg 1 ∧
+        v.reg 2 = base s ∧ Packed s v ∧ WriteFrame (pairWrites s) s v)
+      (cuts := [(scratchPC, 1)]) (fuel := 3)
+      [1, 2] (by decide) he.pc he.live he.retAligned counted (by
+        segment_vcs
+        have a : s.reg 2 + 0xffffffffffffffe0#64 = base s := by unfold base; change _ = s.reg 2 - 32; bv_omega
+        have b : s.reg 2 + 0xffffffffffffffe8#64 = base s + 8 := by unfold base; change _ = s.reg 2 - 32 + 8; bv_omega
+        change u.mem = writeLE (writeLE s.mem (s.reg 2 + 0xffffffffffffffe0#64)
+          (s.reg 10).toNat 8) (s.reg 2 + 0xffffffffffffffe8#64) (s.reg 11).toNat 8 at mem
+        rw [a, b] at mem
+        change WriteFrame [⟨s.reg 2 + 0xffffffffffffffe8#64, 8⟩,
+          ⟨s.reg 2 + 0xffffffffffffffe0#64, 8⟩] s u at frame
+        rw [a, b] at frame
+        exact ⟨pc, live, r0, r1.trans a, packed_after_stores s u mem, frame⟩)
+  have facts := pointSeed_of_point points path (check_struct checked) vpc vlive
+    (side := false) (entry := beforeAllocation) (facts := scratchFacts) scratchFacts_checked (by decide)
+    (by
+      intro t ht r hr
+      have reg : r = 2 := by
+        simp only [scratchFacts, disjLits, List.getElem!_cons_succ, List.getElem!_cons_zero,
+          List.mem_cons, List.not_mem_nil, or_false] at ht
+        rcases ht with rfl | rfl | rfl <;> simp [tmVars] at hr <;> exact hr
+      subst r
+      refine ⟨rfl, ?_⟩
+      change v.reg 2 + 32 = s.reg 2
+      rw [vsp]
+      unfold base
+      change s.reg 2 - 32 + 32 = s.reg 2
+      bv_omega)
+  have disjoint : Footprint.Disjoint (buffer s) (scratch s) := by
+    have separated := disjointFootprints_sound lookup_sound facts scratch_separated
+    change Footprint.Disjoint [⟨v.reg 2, 16⟩] [⟨v.reg 2 + 16, 8⟩] at separated
+    simpa only [vsp, buffer, scratch] using separated
+  obtain ⟨w, _, ⟨wpc, wlive, wra, saved, totalFrame⟩, _, _, suffix⟩ :=
+    consume_segment (Post := fun w => w.pc = epiloguePC ∧ w.exit = none ∧
+        w.reg 1 = s.reg 1 ∧ Packed s w ∧ WriteFrame (packWrites s) s w)
+      (cuts := [(epiloguePC, 1)]) (fuel := 1)
+      [1] (by decide) vpc vlive (vra ▸ he.retAligned) rest (by
+        segment_vcs
+        change WriteFrame [⟨v.reg 2 + 16, 8⟩] v u at frame
+        rw [vsp] at frame
+        exact ⟨pc, live, r0.trans vra, written.after_cut frame (packed_reads_only s) disjoint packed⟩)
+  obtain ⟨z, _, ⟨ret, same⟩, _, _, finalRun⟩ :=
+    consume_segment (Post := fun z => z.pc = w.reg 1 ∧ z.mem = w.mem)
+      (cuts := []) (fuel := 2) [] (by decide) wpc wlive (wra ▸ he.retAligned) suffix (by
+        segment_vcs
+        exact ⟨pc, mem⟩)
+  have eq : final = z := finalRun.final (fun h => he.ret (ret.trans wra ▸ h.1))
+  subst final
+  exact ⟨(show packedMem s z.mem from same.symm ▸ saved),
+    fun x outside => (congrFun same x).trans (totalFrame x outside)⟩
 
 theorem pack_correct (T : TokEnv) (a : Val × TokFp) (s : State) (he : Entry D fn.entry s)
     (pre : (sig.spec T).pre a s) :
-    Exec code ((sig.spec T).perm a s) D (fun u => (sig.spec T).Done a s u ∧ Packed s u) s := by
-  apply (Fn.check_sound_leaf fn code T checked rfl rfl a s he pre).refine_of_run
-  intro u run
-  obtain ⟨n, run⟩ := (run_gen (tr := s.trace) run).toN
-  obtain ⟨v, _, ⟨pc, live, ra, sp, packed⟩, _, _, rest⟩ :=
-    segment_refine (cuts := [(scratchPC, 1)]) (fuel := 3)
-      (exploreSegment_eq_some (pc := fn.entry) (by decide)) he.pc he.live he.retAligned run
-      (fun o ho cond v _ rep => pack_paths s o ho cond v rep)
-  have inside : (traceMach v.trace).inD D v := by
-    change D.mem v.pc ∧ v.exit = none
-    exact ⟨pc ▸ (by decide : D.mem scratchPC), live⟩
-  have instr : code.instr v.pc = some (.store .sd 2 0 16) := by rw [pc]; decide
-  have footprint : instructionWrites code v = some (scratch s) := by
-    simp [instructionWrites, instr, scratch, ea, sp] <;> rfl
-  obtain ⟨w, _, step, frame, _, suffix⟩ := step_segment_frame inside footprint rest
-  have saved : Packed s w :=
-    frame.transport (packed_reads_only s) (buffer_misses_scratch s) packed
-  have control : w.pc = epiloguePC ∧ w.exit = none ∧ w.reg 1 = s.reg 1 := by
-    cases step with
-    | exec _ hi _ hex =>
-      rw [instr] at hi
-      cases hi
-      simp only [NoCompiler.exec] at hex
-      split at hex
-      · cases hex
-        exact ⟨by rw [State.setPc_pc, pc]; rfl, live, ra⟩
-      · cases hex
-    | sys _ hi _ _ => rw [instr] at hi; cases hi
-  obtain ⟨epc, elive, era⟩ := control
-  obtain ⟨z, _, ⟨ret, mem⟩, _, _, finalRun⟩ :=
-    segment_refine (cuts := []) (fuel := 2) (exploreSegment_eq_some (pc := epiloguePC) (by decide))
-      epc elive (era ▸ he.retAligned) suffix (fun o ho cond z _ rep => exit_paths w o ho cond z rep)
-  have eq : u = z := finalRun.final (fun h => he.ret (ret.trans era ▸ h.1))
-  subst u
-  change packedMem s z.mem
-  rw [mem]
-  exact saved
+    Exec code ((sig.spec T).perm a s) D (fun u => (sig.spec T).Done a s u ∧ Packed s u) s :=
+  (pack_effects T a s he pre).mono (fun _ h => ⟨h.1, h.2.1⟩)
 
 def packSpec (T : TokEnv) : Spec (Val × TokFp) :=
   (sig.spec T).refineReturn (fun _ => Packed)
@@ -183,7 +180,14 @@ abbrev callerEntry : Word := 0x2018
 abbrev callerDom : Dom := [(callerEntry, 4), (0x2000, 24)]
 
 /-- The tail caller receives the packed words through the strengthened callee contract. -/
-theorem caller_verified (T : TokEnv) : VerifiedImg code callerDom callerEntry (packSpec T) := by
+def effectSpec (T : TokEnv) : Spec (Val × TokFp) :=
+  (sig.spec T).refineReturn (fun _ s u => Packed s u ∧ WriteFrame (packWrites s) s u)
+
+theorem effects_verified (T : TokEnv) : VerifiedImg code D fn.entry (effectSpec T) :=
+  VerifiedImg.refine_return fun a s he pre =>
+    (pack_effects T a s he pre).mono (fun _ h => ⟨h.1, fun _ => h.2⟩)
+
+theorem caller_effects (T : TokEnv) : VerifiedImg code callerDom callerEntry (effectSpec T) := by
   intro a s he pre
   let t := s.setPc fn.entry
   have sub : D.sub callerDom := Shared.Dom.sub_of_ranges (by decide)
@@ -195,12 +199,19 @@ theorem caller_verified (T : TokEnv) : VerifiedImg code callerDom callerEntry (p
     rw [NoCompiler.exec, target]
     rfl
   rw [jump, Reach.opt_some]
-  refine (pack_verified T).call_with_write_frame a ent pre sub (Shared.Perm.le_refl _)
-    (writes := ((packSpec T).perm a t).wr) (fun _ h => h) ?_
-  intro u done _
-  rcases done with ⟨live, pc, kept, old, packed⟩ | ⟨exited, policy⟩
-  · exact .done ⟨Or.inl (fun h => he.ret (pc ▸ h)), Or.inl ⟨live, pc, kept, old, packed⟩⟩
-  · exact .done ⟨Or.inr exited, Or.inr ⟨exited, policy⟩⟩
+  refine VerifiedImg.call_with_return_frame (sp := sig.spec T) (Post := fun _ => Packed)
+    (writes := packWrites) (effects_verified T) a ent pre sub (Shared.Perm.le_refl _) ?_ ?_
+  · intro u live pc kept old packed narrow
+    exact .done ⟨Or.inl (fun h => he.ret (pc ▸ h)), Or.inl ⟨live, pc, kept, old, packed, narrow⟩⟩
+  · intro u exited policy _
+    exact .done ⟨Or.inr exited, Or.inr ⟨exited, policy⟩⟩
+
+theorem caller_verified (T : TokEnv) : VerifiedImg code callerDom callerEntry (packSpec T) := by
+  intro a s entry pre
+  exact (caller_effects T a s entry pre).mono fun _ done => by
+    rcases done with ⟨live, pc, kept, old, packed, _⟩ | exited
+    · exact Or.inl ⟨live, pc, kept, old, packed⟩
+    · exact Or.inr exited
 
 theorem caller_correct (T : TokEnv) (a : Val × TokFp) (s : State)
     (entry : Entry callerDom callerEntry s) (pre : (sig.spec T).pre a s) :

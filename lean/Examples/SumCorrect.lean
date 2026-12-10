@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.Refinement
+import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
 import NoCompiler.Rel.Composition.Point
@@ -118,57 +118,15 @@ end
 
 open Rel
 
-/-- The loop-head type implies that there is a word left to consume. -/
-private theorem head_nonzero {T : TokEnv} {a : Val × TokFp} {s0 u : State}
-    (point : Rel.PtInv fn T a s0 u) (pc : u.pc = 0x1008#64) (live : u.exit = none) :
-    u.reg 11 ≠ 0 := by
-  let nonzero : Rel.Tm := .bnot (.br .beq (.hv false 11) (.lit 0))
-  have checked : Rel.uniCheck false fn 0x1008#64 [nonzero] = true := by decide
-  have fact := Rel.uniCheck_sound checked (Rel.check_struct fn_checked) point pc live
-    nonzero (List.mem_singleton_self _)
-  simpa [nonzero, Rel.Tm.B, Rel.Tm.eval, Rel.uniEnv, Rel.regN, Rel.V.B, Rel.V.W, evalBr] using fact
-
-
 private def cuts : List (Word × Nat) := [(0x1008, 1), (0x101c, 1)]
-
-private def paths (pc : Word) : List (Side × Path) :=
-  (exploreSegment code D cuts 5 pc).getD []
 
 private def Result (s0 u : State) : Prop :=
   u.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat
 
-/-- The two internal cutpoints: the next iteration, or the epilogue with the completed sum. -/
 private def Cut (s0 u : State) : Prop :=
   u.exit = none ∧ u.reg 1 = s0.reg 1 ∧ u.mem = s0.mem ∧
     ((u.pc = 0x1008#64 ∧ ∃ k, k ≤ (s0.reg 11).toNat ∧ At s0 k u) ∨
-     (u.pc = 0x101c#64 ∧ ∃ k, k = (s0.reg 11).toNat ∧
-       u.reg 12 = sumTo s0.mem (s0.reg 10) k))
-
-private def observedRegs : List Reg := [1, 10, 11, 12]
-
-private def zeroTest (t : Tm) : Tm := .br .beq t (.lit 0)
-
-private theorem entry_paths (s : State) :
-    ∀ o ∈ paths 0x1000, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → Cut s u := by
-  let out (pc : Word) (zero : Bool) : SegmentObservation :=
-    ⟨some pc, [(1, .var 1), (10, .var 10), (11, .var 11), (12, .lit 0)], .mvar 0, [(zeroTest (.var 11), zero)]⟩
-  refine segment_paths (outs := paths 0x1000) (regs := observedRegs) (s := s) (Post := Cut s)
-    (expected := [out 0x101c true, out 0x1008 false]) (by decide) ?_
-  intro o ho u rep
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl
-  all_goals
-    have ra : u.reg 1 = s.reg 1 := rep.reg 1 (.var 1) (by decide)
-    have acc : u.reg 12 = 0 := rep.reg 12 (.lit 0) (by decide)
-  · have hz := rep.path (zeroTest (.var 11), true) (List.mem_singleton_self _)
-    change (s.reg 11 == 0) = true at hz
-    have eq : 0 = (s.reg 11).toNat := by simp [beq_iff_eq.mp hz]
-    exact ⟨rep.live, ra, rep.mem, Or.inr ⟨rep.pc, 0, eq, acc⟩⟩
-  · have ptr : u.reg 10 = s.reg 10 := rep.reg 10 (.var 10) (by decide)
-    have count : u.reg 11 = s.reg 11 := rep.reg 11 (.var 11) (by decide)
-    exact ⟨rep.live, ra, rep.mem, Or.inl ⟨rep.pc, 0, Nat.zero_le _,
-      by simp [At, sumTo, ptr, count, acc]⟩⟩
+     (u.pc = 0x101c#64 ∧ u.reg 12 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat))
 
 private theorem loop_values {s0 s u : State} {k : Nat}
     (atHead : At s0 k s) (mem : s.mem = s0.mem)
@@ -188,71 +146,6 @@ private theorem count_exhausted {num : Word} {k : Nat} (hk : k < num.toNat)
   have bound : k + 1 < 2 ^ 64 := Nat.lt_of_le_of_lt hk num.isLt
   simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] using congrArg BitVec.toNat eq
 
-private def loopCount : Tm := .rop .add (.var 11) (.lit 0xffffffffffffffff#64)
-
-private def loopOut (pc : Word) (zero : Bool) : SegmentObservation :=
-  ⟨some pc, [(1, .var 1), (10, .rop .add (.var 10) (.lit 8)), (11, loopCount),
-    (12, .rop .add (.var 12) (.ld .ld (.mvar 0) (.var 10)))], .mvar 0, [(zeroTest loopCount, zero)]⟩
-
-private theorem loop_checked :
-    (paths 0x1008).map (SegmentObservation.project observedRegs) = [loopOut 0x1008 false, loopOut 0x101c true] := rfl
-
-private theorem loop_post {s0 u : State} {k : Nat} (hk : k < (s0.reg 11).toNat)
-    (next : At s0 (k + 1) u) (live : u.exit = none)
-    (ra : u.reg 1 = s0.reg 1) (mem : u.mem = s0.mem)
-    (branch : u.pc = 0x1008#64 ∨ (u.pc = 0x101c#64 ∧ u.reg 11 = 0)) : Cut s0 u := by
-  refine ⟨live, ra, mem, ?_⟩
-  rcases branch with pc | ⟨pc, zero⟩
-  · exact Or.inl ⟨pc, k + 1, hk, next⟩
-  · have complete := count_exhausted (num := s0.reg 11) (k := k) hk (next.2.1.symm.trans zero)
-    exact Or.inr ⟨pc, k + 1, complete, next.2.2⟩
-
-private theorem zeroTest_eval (env : Rel.Env) (t : Tm) :
-    (zeroTest t).B env = (t.W env == 0) := rfl
-
-private theorem loopCount_eval (s : State) :
-    loopCount.W (entryEnv s) = s.reg 11 + 0xffffffffffffffff#64 := rfl
-
-private theorem loop_paths {s0 s : State} {k : Nat} (hk : k < (s0.reg 11).toNat)
-    (atHead : At s0 k s) (ra : s.reg 1 = s0.reg 1) (mem : s.mem = s0.mem) :
-    ∀ o ∈ paths 0x1008, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → Cut s0 u := by
-  refine segment_paths (outs := paths 0x1008) (regs := observedRegs) (s := s) (Post := Cut s0)
-    (expected := [loopOut 0x1008 false, loopOut 0x101c true]) loop_checked ?_
-  intro o ho u rep
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl
-  all_goals
-    have ra' : u.reg 1 = s.reg 1 := rep.reg 1 (.var 1) (by decide)
-    have ptr : u.reg 10 = s.reg 10 + 8 := rep.reg 10 (.rop .add (.var 10) (.lit 8)) (by decide)
-    have count : u.reg 11 = s.reg 11 + 0xffffffffffffffff#64 := rep.reg 11 loopCount (by decide)
-    have acc : u.reg 12 = s.reg 12 + read64 s.mem (s.reg 10) :=
-      rep.reg 12 (.rop .add (.var 12) (.ld .ld (.mvar 0) (.var 10))) (by decide)
-    have mem' : u.mem = s.mem := rep.mem
-    have next := loop_values (s0 := s0) (s := s) (u := u) (k := k) atHead mem ptr count acc
-    refine loop_post (s0 := s0) (u := u) (k := k) hk next rep.live (ra'.trans ra) (mem'.trans mem) ?_
-  · have pc : u.pc = 0x1008#64 := rep.pc
-    exact Or.inl pc
-  · have pc : u.pc = 0x101c#64 := rep.pc
-    have cond : Path.Holds (entryEnv s) [(zeroTest loopCount, true)] := rep.path
-    have hz : (zeroTest loopCount).B (entryEnv s) = true :=
-      cond (zeroTest loopCount, true) (List.mem_singleton_self _)
-    rw [zeroTest_eval, loopCount_eval] at hz
-    have countZero : u.reg 11 = 0 := count.trans (beq_iff_eq.mp hz)
-    exact Or.inr ⟨pc, countZero⟩
-
-private theorem return_path {s0 s : State}
-    (acc : s.reg 12 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) :
-    ∀ o ∈ paths 0x101c, o.2.Holds (entryEnv s) → ∀ u,
-      o.1.Rep (entryEnv s) s.trace u → u.pc = s.reg 1 ∧ Result s0 u := by
-  refine segment_paths (outs := paths 0x101c) (regs := observedRegs) (s := s) (Post := fun u => u.pc = s.reg 1 ∧ Result s0 u)
-    (expected := [⟨none, [(1, .var 1), (10, .var 12), (11, .var 11), (12, .var 12)], .mvar 0, []⟩]) (by decide) ?_
-  intro o ho u rep
-  have eq := List.mem_singleton.mp ho
-  subst o
-  have value : u.reg 10 = s.reg 12 := rep.reg 10 (.var 12) (by decide)
-  exact ⟨rep.pc, value.trans acc⟩
-
 /-- **`sum` returns the sum of its `n` words, modulo 2^64**, on every run from an entry its
     signature admits; safety, termination and the rest of `Done` come from `sum_safe`. -/
 theorem sum_correct (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry D fn.entry s0)
@@ -260,37 +153,53 @@ theorem sum_correct (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry D f
     Exec code ((sig.spec T).perm a s0) D
       (fun s => (sig.spec T).Done a s0 s ∧
         s.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) s0 := by
-  apply (sum_safe T a s0 he hpre).refine_of_run
-  intro sf run
-  obtain ⟨len, run⟩ := (run_gen (tr := s0.trace) run).toN
   have points := pointsHold_of_check fn_checked rfl rfl
     (fun k hk => fn.pcOf_mem (check_struct fn_checked) hk) he hpre
-  have finish : ∀ len u, Steps code D s0 u → Cut s0 u →
-      Gen.RunN (M := traceMach u.trace) code D len u sf → Result s0 sf := by
-    intro len
-    induction len using Nat.strongRecOn with
-    | ind len ih =>
-      intro u history cut rest
-      obtain ⟨live, ra, mem, next⟩ := cut
-      have alignedRA : aligned (u.reg 1) 4 := ra ▸ he.retAligned
-      rcases next with ⟨pc, k, hk, atHead⟩ | ⟨pc, k, complete, acc⟩
-      · have lt : k < (s0.reg 11).toNat := by
-          refine Nat.lt_of_le_of_ne hk (fun eq => head_nonzero (points u history) pc live ?_)
-          simp [atHead.2.1, eq, BitVec.ofNat_toNat]
-        obtain ⟨v, remaining, post, path, smaller, suffix⟩ :=
-          segment_refine (cuts := cuts) (fuel := 5) (exploreSegment_eq_some (pc := 0x1008) (by decide)) pc live alignedRA rest
-            (fun o ho cond v _ rep => loop_paths (s0 := s0) (s := u) (k := k) lt atHead ra mem o ho cond v rep)
-        exact ih remaining smaller v (history.trans path) post suffix
-      · subst k
-        obtain ⟨v, _, ⟨ret, result⟩, _, _, suffix⟩ :=
-          segment_refine (cuts := cuts) (fuel := 5) (exploreSegment_eq_some (pc := 0x101c) (by decide)) pc live alignedRA rest
-            (fun o ho cond v _ rep => return_path (s0 := s0) (s := u) acc o ho cond v rep)
-        have endOfRun : sf = v := suffix.final (fun inside => he.ret (ret.trans ra ▸ inside.1))
-        exact endOfRun.symm ▸ result
-  obtain ⟨u, remaining, post, path, _, suffix⟩ :=
-    segment_refine (cuts := cuts) (fuel := 5) (exploreSegment_eq_some (pc := 0x1000) (by decide)) he.pc he.live he.retAligned run
-      (fun o ho cond _ _ rep => entry_paths s0 o ho cond _ rep)
-  exact finish remaining u path post suffix
+  apply (sum_safe T a s0 he hpre).refine_cutpoints (Inv := fun u => u = s0 ∨ Cut s0 u)
+    (Or.inl rfl)
+  intro s sf len history atCut run
+  rcases atCut with rfl | ⟨slive, sra, smem, head | finish⟩
+  · obtain ⟨v, remaining, post, path, smaller, suffix⟩ :=
+      consume_segment (Post := Cut s) (cuts := cuts) (fuel := 5)
+        [1, 10, 11, 12] (by decide) he.pc he.live he.retAligned run (by
+          segment_vcs
+          · refine ⟨live, r0, mem, Or.inr ⟨pc, ?_⟩⟩
+            have zero : s.reg 11 = 0 := b0
+            rw [zero]
+            exact r3
+          · exact ⟨live, r0, mem, Or.inl ⟨pc, 0, Nat.zero_le _,
+              by simp [At, sumTo, r1, r2, r3]⟩⟩)
+    exact Or.inr ⟨v, remaining, path, Or.inr post, smaller, suffix⟩
+  · obtain ⟨spc, k, hk, atHead⟩ := head
+    have seed := pointSeed_of_point points history (check_struct fn_checked) spc slive
+      (side := false) (entry := Tm.var)
+      (facts := [.br .bltu (.lit 0) (.hv false 11)]) (by decide) (by decide)
+      (by simp [tmVars])
+    obtain ⟨v, remaining, post, path, smaller, suffix⟩ :=
+      consume_seeded (Post := Cut s0) (cuts := cuts) (fuel := 5)
+        [1, 10, 11, 12] (by decide) spc slive (sra ▸ he.retAligned) seed run (by
+          segment_vcs
+          all_goals
+            have lt : k < (s0.reg 11).toNat := by
+              refine Nat.lt_of_le_of_ne hk (fun eq => b1 ?_)
+              simp [atHead.2.1, eq, BitVec.ofNat_toNat]
+            have updated := loop_values atHead smem r1 r2 r3
+            refine ⟨live, r0.trans sra, mem.trans smem, ?_⟩
+          · exact Or.inl ⟨pc, k + 1, lt, updated⟩
+          · have done := count_exhausted lt (updated.2.1.symm.trans (r2.trans b0))
+            have value := updated.2.2
+            rw [done] at value
+            exact Or.inr ⟨pc, value⟩)
+    exact Or.inr ⟨v, remaining, path, Or.inr post, smaller, suffix⟩
+  · obtain ⟨spc, acc⟩ := finish
+    obtain ⟨v, _, ⟨ret, result⟩, _, _, suffix⟩ :=
+      consume_segment (Post := fun u => u.pc = s.reg 1 ∧ Result s0 u)
+        (cuts := cuts) (fuel := 5) [10] (by decide)
+        spc slive (sra ▸ he.retAligned) run (by
+          segment_vcs
+          exact ⟨pc, r0.trans acc⟩)
+    have eq : sf = v := suffix.final (fun inside => he.ret (ret.trans sra ▸ inside.1))
+    exact Or.inl (eq.symm ▸ result)
 
 /-- The same as a statement about numbers: `a0` is `Σ_{i<n} mem[ρ + 8i]` modulo 2^64. -/
 theorem sum_correct_nat (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry D fn.entry s0)

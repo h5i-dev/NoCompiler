@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.Refinement
+import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Typed.Checker.Soundness
 
 /-!
@@ -35,100 +35,27 @@ def code (wide : Bool) : Code :=
 def D (wide : Bool) : Dom := [(entry, if wide then 36 else 24)]
 
 private def cuts (wide : Bool) : List (Word × Nat) := [(headPC, 1), (retPC wide, 1)]
-private def explore (wide : Bool) (pc : Word) :=
-  exploreSegment (code wide) (D wide) (cuts wide) 7 pc
-private def paths (wide : Bool) (pc : Word) : List (Side × Path) :=
-  (explore wide pc).getD []
-
 private abbrev Suffix (wide : Bool) (n : Nat) (s f : State) :=
   Gen.RunN (M := traceMach s.trace) (code wide) (D wide) n s f
-
-private structure View where
-  pc : Option Word
-  ra : Tm
-  count : Tm
-  acc : Tm
-  path : Path
-  deriving DecidableEq
-
-private def view (o : Side × Path) : View :=
-  ⟨o.1.pc, o.1.get 1, o.1.get 11, o.1.get 10, o.2⟩
-
-private structure View.Holds (o : View) (s u : State) : Prop where
-  pc : match o.pc with | some pc => u.pc = pc | none => u.pc = s.reg 1
-  live : u.exit = none
-  ra : u.reg 1 = o.ra.W (entryEnv s)
-  count : u.reg 11 = o.count.W (entryEnv s)
-  acc : u.reg 10 = o.acc.W (entryEnv s)
-  path : o.path.Holds (entryEnv s)
-
-private theorem consume {wide : Bool} {pc : Word} {s f : State} {n : Nat}
-    {Post : State → Prop} {expected : List View}
-    (ok : (explore wide pc).isSome) (checked : (paths wide pc).map view = expected)
-    (atPC : s.pc = pc) (live : s.exit = none) (ra : aligned (s.reg 1) 4)
-    (run : Suffix wide n s f)
-    (post : ∀ o ∈ expected, ∀ u, o.Holds s u → Post u) :
-    ∃ u m, Post u ∧ m < n ∧ Suffix wide m u f := by
-  have found : explore wide pc = some (paths wide pc) := by
-    unfold paths
-    cases h : explore wide pc with
-    | none => simp [h] at ok
-    | some => rfl
-  obtain ⟨u, m, hu, _, smaller, rest⟩ := segment_refine found atPC live ra run
-    (fun o ho cond u _ rep =>
-      post (view o) (checked ▸ List.mem_map_of_mem ho) u
-        ⟨rep.1, rep.2.1, rep.2.2.2.1 1, rep.2.2.2.1 11, rep.2.2.2.1 10, cond⟩)
-  exact ⟨u, m, hu, smaller, rest⟩
 
 private def AtCut (wide : Bool) (s : State) : Prop :=
   s.exit = none ∧ s.pc = (if s.reg 11 = 0 then retPC wide else headPC)
 
-private def zero (x : Tm) : Tm := .br .beq x (.lit 0)
-private def plus (x : Tm) (k : Word) : Tm := .rop .add x (.lit k)
-private def count1 : Tm := plus (.var 11) (-1)
-private def count2 : Tm := plus (.var 11) (-2)
-private def acc1 : Tm := plus (.var 10) 3
-private def acc2 : Tm := plus (.var 10) 6
-
-private def branch (count : Tm) (exhausted : Bool) : Tm × Bool := (zero count, exhausted)
-
-private def cutView (wide : Bool) (count acc : Tm) (exhausted : Bool)
-    (earlier : Path := []) : View :=
-  ⟨some (if exhausted then retPC wide else headPC), .var 1, count, acc,
-    branch count exhausted :: earlier⟩
-
-private theorem branch_fact {s : State} {count : Tm} {exhausted : Bool} {path : Path}
-    (holds : path.Holds (entryEnv s)) (mem : branch count exhausted ∈ path) :
-    (count.W (entryEnv s) == 0) = exhausted :=
-  holds _ mem
-
-private theorem cutView_sound {wide count acc exhausted earlier s u}
-    (h : (cutView wide count acc exhausted earlier).Holds s u) :
-    AtCut wide u ∧ u.reg 1 = s.reg 1 ∧
-      u.reg 11 = count.W (entryEnv s) ∧ u.reg 10 = acc.W (entryEnv s) := by
-  have b := branch_fact h.path List.mem_cons_self
-  have countEq : u.reg 11 = count.W (entryEnv s) := h.count
-  rw [← countEq] at b
-  have pc : u.pc = (if exhausted then retPC wide else headPC) := h.pc
-  refine ⟨⟨h.live, ?_⟩, h.ra, h.count, h.acc⟩
-  cases exhausted
-  · have ne : u.reg 11 ≠ 0 := by intro e; rw [e] at b; contradiction
-    rw [ite_eq_right ne]
-    exact pc
-  · have eq := beq_iff_eq.mp b
-    rw [ite_eq_left eq]
-    exact pc
-
 private theorem init {wide s f n} (he : Entry (D wide) entry s) (run : Suffix wide n s f) :
     ∃ u m, (AtCut wide u ∧ u.reg 1 = s.reg 1 ∧ u.reg 11 = s.reg 11 ∧ u.reg 10 = 0) ∧
       m < n ∧ Suffix wide m u f := by
-  let out (b : Bool) := cutView wide (.var 11) (.lit 0) b
-  refine consume (expected := [out true, out false]) ?_ ?_ he.pc he.live he.retAligned run ?_
-  · cases wide <;> decide
-  · cases wide <;> decide
-  · intro o ho u h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl <;> exact cutView_sound h
+  obtain ⟨u, m, post, _, progress, rest⟩ :=
+    consume_segment
+      (Post := fun u => AtCut wide u ∧ u.reg 1 = s.reg 1 ∧ u.reg 11 = s.reg 11 ∧ u.reg 10 = 0)
+      (cuts := cuts wide) (fuel := 7) [1, 11, 10] (by cases wide <;> decide)
+      he.pc he.live he.retAligned run (by
+        cases wide <;> segment_vcs
+        all_goals
+          refine ⟨⟨live, ?_⟩, r0, r1, r2⟩
+          first
+          | exact pc.trans (ite_eq_left (show u.reg 11 = 0 from r1.trans b0)).symm
+          | exact pc.trans (ite_eq_right (show u.reg 11 ≠ 0 from fun h => b0 (r1.symm.trans h))).symm)
+  exact ⟨u, m, post, progress, rest⟩
 
 private def pairUpdate (wide : Bool) (count : Word) : Bool := wide && (count != 1)
 
@@ -137,68 +64,62 @@ private def Update (wide : Bool) (s u : State) : Prop :=
     u.reg 11 = s.reg 11 + (if pairUpdate wide (s.reg 11) then -2 else -1) ∧
     u.reg 10 = s.reg 10 + (if pairUpdate wide (s.reg 11) then 6 else 3)
 
+private theorem active {wide : Bool} {s : State}
+    (pc : s.pc = headPC) (live : s.exit = none) (count : s.reg 11 ≠ 0) : AtCut wide s :=
+  ⟨live, pc.trans (ite_eq_right count).symm⟩
+
+private theorem exhausted {wide : Bool} {s : State}
+    (pc : s.pc = retPC wide) (live : s.exit = none) (count : s.reg 11 = 0) : AtCut wide s :=
+  ⟨live, pc.trans (ite_eq_left count).symm⟩
+
 private theorem advance {wide s f n} (cut : AtCut wide s) (nonzero : s.reg 11 ≠ 0)
     (ra : aligned (s.reg 1) 4) (run : Suffix wide n s f) :
     ∃ u m, Update wide s u ∧ m < n ∧ Suffix wide m u f := by
   have pc : s.pc = headPC := cut.2.trans (ite_eq_right nonzero)
   cases wide
-  · let out (b : Bool) := cutView false count1 acc1 b
-    refine consume (expected := [out false, out true]) (by decide) (by decide)
-      pc cut.1 ra run ?_
-    intro o ho u h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl
-    · have hv := cutView_sound (wide := false) (count := count1) (acc := acc1)
-        (exhausted := false) (earlier := []) h
-      exact hv
-    · have hv := cutView_sound (wide := false) (count := count1) (acc := acc1)
-        (exhausted := true) (earlier := []) h
-      exact hv
-  · let single := cutView true count1 acc1 true
-    let pair (b : Bool) := cutView true count2 acc2 b [branch count1 false]
-    refine consume (expected := [single, pair false, pair true]) (by decide) (by decide)
-      pc cut.1 ra run ?_
-    intro o ho u h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl | rfl
-    · have b := branch_fact h.path (List.mem_singleton_self (branch count1 true))
-      change (s.reg 11 + (-1 : Word) == 0) = true at b
-      have one : s.reg 11 = 1 := by have := beq_iff_eq.mp b; bv_omega
-      have flag : pairUpdate true (s.reg 11) = false := by rw [one]; rfl
-      unfold Update
-      rw [flag]
-      have hv := cutView_sound (wide := true) (count := count1) (acc := acc1)
-        (exhausted := true) (earlier := []) h
-      exact hv
-    all_goals
-      have b := branch_fact h.path
-        (List.mem_cons_of_mem _ (List.mem_singleton_self (branch count1 false)))
-      change (s.reg 11 + (-1 : Word) == 0) = false at b
-      have notOne : s.reg 11 ≠ 1#64 := by intro eq; rw [eq] at b; contradiction
-      have flag : pairUpdate true (s.reg 11) = true := by simp [pairUpdate, bne, notOne]
-      unfold Update
-      rw [flag]
-    · have hv := cutView_sound (wide := true) (count := count2) (acc := acc2)
-        (exhausted := false) (earlier := [branch count1 false]) h
-      exact hv
-    · have hv := cutView_sound (wide := true) (count := count2) (acc := acc2)
-        (exhausted := true) (earlier := [branch count1 false]) h
-      exact hv
+  · obtain ⟨u, m, post, _, progress, rest⟩ :=
+      consume_segment (Post := Update false s) (cuts := cuts false) (fuel := 7)
+        [1, 11, 10] (by decide) pc cut.1 ra run (by
+          segment_vcs
+          all_goals
+            have cut : AtCut false u := by
+              first
+              | exact active pc live (fun h => b0 (r1.symm.trans h))
+              | exact exhausted pc live (r1.trans b0)
+            refine ⟨cut, r0, ?_, ?_⟩
+            · simpa [pairUpdate] using r1
+            · simpa [pairUpdate] using r2)
+    exact ⟨u, m, post, progress, rest⟩
+  · obtain ⟨u, m, post, _, progress, rest⟩ :=
+      consume_segment (Post := Update true s) (cuts := cuts true) (fuel := 7)
+        [1, 11, 10] (by decide) pc cut.1 ra run (by
+          segment_vcs
+          · change s.reg 11 + 0xffffffffffffffff#64 = 0 at b0
+            have one : s.reg 11 = 1 := by bv_omega
+            refine ⟨exhausted pc live (r1.trans b0), r0, ?_, ?_⟩
+            · simpa [pairUpdate, one] using r1
+            · simpa [pairUpdate, one] using r2
+          all_goals
+            change s.reg 11 + 0xffffffffffffffff#64 ≠ 0 at b1
+            have notOne : s.reg 11 ≠ 1#64 := by intro eq; exact b1 (by rw [eq]; decide)
+            have cut : AtCut true u := by
+              first
+              | exact active pc live (fun h => b0 (r1.symm.trans h))
+              | exact exhausted pc live (r1.trans b0)
+            refine ⟨cut, r0, ?_, ?_⟩
+            · simpa [pairUpdate, bne, notOne] using r1
+            · simpa [pairUpdate, bne, notOne] using r2)
+    exact ⟨u, m, post, progress, rest⟩
 
 private theorem finish {wide s f n} (cut : AtCut wide s) (empty : s.reg 11 = 0)
     (ra : aligned (s.reg 1) 4) (outside : ¬ (D wide).mem (s.reg 1))
     (run : Suffix wide n s f) :
     f.pc = s.reg 1 ∧ f.exit = none ∧ f.reg 10 = s.reg 10 := by
   have pc : s.pc = retPC wide := cut.2.trans (ite_eq_left empty)
-  obtain ⟨u, _, ⟨returned, live, acc⟩, _, rest⟩ :=
-    consume (Post := fun u => u.pc = s.reg 1 ∧ u.exit = none ∧ u.reg 10 = s.reg 10)
-      (expected := [⟨none, .var 1, .var 11, .var 10, []⟩])
-      (by cases wide <;> decide) (by cases wide <;> decide) pc cut.1 ra run
-      (by
-        intro o ho u h
-        rw [List.mem_singleton] at ho
-        subst o
-        exact ⟨h.pc, h.live, h.acc⟩)
+  obtain ⟨u, _, ⟨returned, live, acc⟩, _, _, rest⟩ :=
+    consume_segment (Post := fun u => u.pc = s.reg 1 ∧ u.exit = none ∧ u.reg 10 = s.reg 10)
+      (cuts := cuts wide) (fuel := 7) [10] (by cases wide <;> decide) pc cut.1 ra run (by
+        cases wide <;> segment_vcs <;> exact ⟨pc, live, r0⟩)
   have final : f = u := rest.final (fun inside => outside (returned ▸ inside.1))
   exact final.symm ▸ ⟨returned, live, acc⟩
 
