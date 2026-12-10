@@ -248,7 +248,7 @@ theorem regionEq_sums {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.
     Person.ConvReorder.WB KL KR HeadF headF_of_inv (ObsC Pr V N)
     (fun s hq => hexR_of_meets hmR (hpreR s hq).1 (hpreR s hq).2)
     (heads_of_preludes (Qc Pr) Person.ConvReorder.WB KL KR hdec (preL := preL0) trivial hpR
-      (fun _ h => Gen.callsOk_nil (by cases h; rfl)) (fun _ h => Gen.callsOk_nil (by cases h; rfl))
+      (fun _ h => Gen.callsOk_nil (by cases h)) (fun _ h => Gen.callsOk_nil (by cases h; rfl))
       (fun s hq s' r' rL rR =>
         let ⟨w0, u, v, hw, a, b, c, d, e, f, g, h, i, j⟩ := hs s hq s' r' rL rR
         ⟨w0, u, v, hw, a, b, c, fun _ => d, e, f, g, h, fun _ => i, j⟩)
@@ -616,7 +616,7 @@ theorem conv_e2e (E : SysEnv) {inL inR inC : Deployment.Linux.Input}
     hexit hexs
   have hgf := Person.ConvHot.guardFalseM_of E imgL imgR (initM elfL inL chL fp) Z K S
     (Person.ConvHotExit.PtRa Pt) hZ hspPt Person.ConvCodes.bindI Person.ConvCodes.bindA
-    Person.ConvCodes.bindJump (by native_decide) (by native_decide) hK1 hS1 hnore
+    Person.ConvCodes.bindJump (by native_decide) (by native_decide) hK1 hS1 (fun lk h _ => hnore lk h)
     (fun pc h1 h2 => Person.ConvHotGen.Elf.hfetch pc (by rwa [Person.ConvHotFalseGen.dc_eq] at h1))
   have hfalse := Person.ConvHotFalseGen.hfalse_of E (initM elfL inL chL fp) Z K S
     (Person.ConvHotExit.PtRa Pt) hgf
