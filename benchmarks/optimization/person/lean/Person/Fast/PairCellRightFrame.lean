@@ -113,8 +113,9 @@ theorem rows_sound : TabNOk rows := by
 
 private def rankSlot : Tm := .rop .add (.var 2) (.lit 16)
 
-theorem storeAddr_below_sp {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
-    ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
+theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+    (ρ.w 29).toNat ≤ ((storeAddr lane).W ρ).toNat ∧
+      ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
   have hf : P0R.Holds ρ := by
     have sub : P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
@@ -145,8 +146,11 @@ theorem storeAddr_below_sp {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
       Nat.mod_eq_of_lt (by omega : (ρ.w 29).toNat + 2 * (ρ.w 39).toNat +
         (ρ.w 40).toNat * (ρ.w 30).toNat < 2 ^ 64),
       Nat.mod_eq_of_lt (a := lane.val) (by omega), Nat.mod_eq_of_lt (by omega)]
-  change a.toNat < _
+  change _ ≤ a.toNat ∧ a.toNat < _
   omega
+
+theorem storeAddr_below_sp {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+    ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := (storeAddr_bounds hp lane).2
 
 private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by

@@ -2,6 +2,7 @@ import Person.Fast.PairCell
 import Person.Fast.PairCellLeftPins
 import Person.Fast.CoreLU
 import Person.Fast.PairCellFinish
+import Person.Fast.PairCellRightSegment
 import Person.ConvCert
 import Person.ConvSummaryU
 import Person.Nest.TabLOk
@@ -586,6 +587,26 @@ def PackedResult (rightDec : Path → Tm → Option Bool) : Prop :=
         (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat + 1))
         (xIn v.mem (w0 14) (w0 31).toNat (r.env.w 40).toNat)
 
+abbrev sharedRightDec := decN cert.right.decX
+
+set_option maxHeartbeats 0 in
+private theorem shared_dot_entries :
+    (cert.right.endsJ Lowered.isa sharedRightDec cRcF Drc).all
+      Person.Fast.PairCellRightSegment.dotEntryOk = true := by
+  native_decide
+
+theorem packed_result : PackedResult w0 sharedRightDec := by
+  intro v v' x r
+  obtain ⟨e, member, path, jumps⟩ := r.jumps
+  have checked := List.all_eq_true.mp shared_dot_entries e member
+  have head : Person.Fast.PairCellRightFrame.path.Holds r.env := by
+    have sub : Person.Fast.PairCellRightFrame.path.all
+        ((factsPath cert.right.C.facts).contains ·) = true := by native_decide
+    intro q hq
+    exact r.facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
+  exact Person.Fast.PairCellRightSegment.packed_at_state
+    checked r.regs r.start head path jumps r.buffers
+
 theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
     (sound : DecSound rightDec)
     (values : cert.right.valAt rightDec Person.Fast.R.replayValues
@@ -610,6 +631,13 @@ theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
     (by rw [l.regs 31 (by decide)]; exact packed r)
   exact l.written.trans ((cell_of_lane w0 l r e addr channel params laneEq).trans r.written.symm)
 
+set_option maxHeartbeats 0 in
+theorem shared_hcell :
+    CellAgreement Person.Fast.PairCellLeft.checkedSegmentDec w0 NL NR sharedRightDec := by
+  apply hcell_of_packed w0 NL NR (decN_sound cert.right.decX_sound)
+  · native_decide
+  · exact packed_result w0
+
 /-- The existing sound visit table also checks the current left cut. -/
 theorem left_visit :
     cert.left.visitOk Lowered.isa (decTab Person.ConvNest.tabL Person.LevelDec.decV)
@@ -628,6 +656,62 @@ theorem right_visit :
 
 theorem right_visit_sound : DecSound (decTabSub Person.ConvNest.tabR Person.LevelDec.decV) :=
   decTabSub_sound Person.ConvNest.tabR_ok Person.LevelDec.decV_sound
+
+open Person.Fast.PairCellRightSegment in
+theorem right_frame_ok {v : State}
+    (inv : spec.Inv mach Lowered.isa w0 NR 0 v) :
+    (spec.toSide mach Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 NR).Ok
+      (cert.out.W (env0 w0)) (cert.len.W (env0 w0)).toNat (spec.Z Lowered.isa w0) := by
+  have visit : spec.visitOk Lowered.isa
+      (decTabSub Person.ConvNest.tabR Person.LevelDec.decV) cert.out cert.len cert.lim = true := by
+    native_decide
+  apply spec_ok_at (Lowered.symU Person.RqContract.u) right_visit_sound
+    (by native_decide) visit w0 NR inv
+  intro k u n sf head rank run
+  obtain ⟨v, m, hm, tail, steps, frame, model, next, done⟩ :=
+    segment_of_frame w0 NR k head rank run
+  exact ⟨v, m, hm, tail, steps, ⟨steps, frame, model⟩, next, done⟩
+
+open Person.Fast.PairCellRightSegment in
+/-- Carry the entry shift bytes through the candidate's visits. -/
+def rightSide (v0 : State) : Reorder.Side State Byte :=
+  let base := spec.toSide mach Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 NR
+  { base with Inv := fun k v => base.Inv k v ∧
+      (∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
+        v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
+          v0.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j)) }
+
+open Person.Fast.PairCellRightSegment in
+theorem right_side_ok {v0 : State} (inv : spec.Inv mach Lowered.isa w0 NR 0 v0) :
+    (rightSide w0 NR v0).Ok
+      (cert.out.W (env0 w0)) (cert.len.W (env0 w0)).toNat (spec.Z Lowered.isa w0) := by
+  have ok := right_frame_ok w0 NR inv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ok.count⟩
+  · intro k u n sf hu hk run
+    obtain ⟨v, m, hm, tail, steps, seg, next, done⟩ := ok.seg_step k u n sf hu.1 hk run
+    refine ⟨v, m, hm, tail, steps, seg, ?_, done⟩
+    intro rank
+    exact ⟨next rank, fun i hi j hj => (shift_frame seg i hi j hj).trans (hu.2 i hi j hj)⟩
+  · exact fun k u v hu => ok.writes k u v hu.1
+  · exact fun k u hu => ok.nodup k u hu.1
+  · exact fun k u hu => ok.length k u hu.1
+  · exact fun i j u v hij hu hv => ok.inj i j u v hij hu.1 hv.1
+  · exact fun k u hu => ok.inside k u hu.1
+  · exact fun k u hu => ok.notZ k u hu.1
+
+open Person.Fast.PairCellRightSegment in
+theorem candidate_cell {v v' : State} {x : Word}
+    (seg : spec.SegEnd mach Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 v v')
+    (member : x ∈ spec.addrs mach v) :
+    ∃ r : CheckedCell spec cRcF Person.Fast.PairCellRightSegment.dec values w0 v v' x,
+      r.env.w (fb 0) = accR (r.env.w 42).toNat
+        (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat))
+        (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat + 1))
+        (xIn v.mem (w0 14) (w0 31).toNat (r.env.w 40).toNat) := by
+  obtain ⟨r⟩ := checked_cell Person.Fast.PairCellRightSegment.dec w0 dec_sound
+    (by native_decide) values_checked seg member
+  obtain ⟨e, he, path, jumps⟩ := r.jumps
+  exact ⟨r, packed_at_state (dotEntry_checked he) r.regs r.start r.facts path jumps r.buffers⟩
 
 /-- The nest statement consumed by `HFast`, from the actual reorder rule.
 The checked segment obligations supply the next cut and write frames. -/

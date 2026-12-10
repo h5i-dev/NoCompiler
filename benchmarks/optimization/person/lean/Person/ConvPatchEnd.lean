@@ -22,7 +22,7 @@ def spE : Tm := .rop .add (.var 2) (.lit (0#64 - 96#64))
 
 /-- The 8 bytes at `spE + k` resolve to the term `v`. -/
 def readsAs (o : NoCompiler.Rel.Side × Path) (k : Nat) (v : Tm) : Bool :=
-  resolveP decTr o.2 .ld o.1.mem (.rop .add spE (.lit (BitVec.ofNat 64 k))) == v
+  norm (resolveP decTr o.2 .ld o.1.mem (.rop .add spE (.lit (BitVec.ofNat 64 k)))) == norm v
 
 /-- The entry's 8 bytes at `sp + k`. -/
 def entryAt (k : Nat) : Tm := .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit (BitVec.ofNat 64 k)))
@@ -31,7 +31,8 @@ def endFull (o : NoCompiler.Rel.Side × Path) : Bool :=
   endOk o && base o.1.mem == .mvar 0 && (stores o.1.mem).all (fun p => inZone 112 p.1 p.2) &&
     [0, 8, 16].all (fun k => readsAs o k (entryAt k)) && readsAs o 24 (.var 1)
 
-theorem ends_ok : patchOuts.map (·.all endFull) = some true := by sorry -- TEMP: endFull false, under diagnosis (tools/PatchEndWhy)
+set_option maxHeartbeats 0 in
+theorem ends_ok : patchOuts.map (·.all endFull) = some true := by native_decide
 
 
 /-- The facts of the hand-over state. -/
@@ -65,8 +66,13 @@ theorem endFull_sound {s u : State} {o : NoCompiler.Rel.Side × Path} (h : endFu
     intro k v hk
     simp only [readsAs, beq_iff_eq] at hk
     have := resolveP_eval hd hp .ld o.1.mem (.rop .add spE (.lit (BitVec.ofNat 64 k)))
-    rw [hk] at this
-    rw [show v.W (entryEnv s) = (v.eval (entryEnv s)).W from rfl, this]
+    have same := calc
+      v.W (entryEnv s) = (norm v).W (entryEnv s) := (norm_W _ _).symm
+      _ = (norm (resolveP decTr o.2 .ld o.1.mem (.rop .add spE (.lit (BitVec.ofNat 64 k))))).W
+        (entryEnv s) := congrArg (fun t : Tm => t.W (entryEnv s)) hk.symm
+      _ = (resolveP decTr o.2 .ld o.1.mem (.rop .add spE (.lit (BitVec.ofNat 64 k)))).W
+        (entryEnv s) := norm_W _ _
+    rw [same, show ∀ t : Tm, t.W (entryEnv s) = (t.eval (entryEnv s)).W from fun _ => rfl, this]
     rw [hm]
     simp [Tm.eval, spE, evalR, entryEnv]
   refine ⟨?_, rlive, ?_, ?_, ?_, ?_, ?_, ?_⟩
