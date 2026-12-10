@@ -19,6 +19,31 @@ def SideSum (M : Mach Img DomT) (I : Isa Img DomT) (S : Spec) (c : Img) (D : Dom
       ∀ x, (x - out.W (env0 w0)).toNat < (len.W (env0 w0)).toNat →
         M.mem v x = F w0 (M.mem u) x
 
+/-- Lift a checked visit model to the entire outer loop. -/
+theorem sum_of_modeled_side {S : Spec} {c : Img} {D : DomT} {out len : Tm} {lim : Nat}
+    {visitDec : Path → Tm → Option Bool} {model : (Nat → Word) → M.S → M.S → Prop}
+    (visit : S.visitOk I visitDec out len lim = true)
+    (sideOk : ∀ w0 N u, S.Inv M I w0 N 0 u →
+      (S.toSideAt M I c D w0 N (model w0)).Ok
+        (out.W (env0 w0)) (len.W (env0 w0)).toNat (S.Z I w0))
+    (F : (Nat → Word) → (Word → Byte) → Word → Byte)
+    (value : ∀ w0 N u k a b, S.Inv M I w0 N 0 u → S.Inv M I w0 N k a →
+      (S.toSideAt M I c D w0 N (model w0)).Seg k a b →
+      (∀ x, ¬ (x - out.W (env0 w0)).toNat < (len.W (env0 w0)).toNat →
+        ¬ S.WZ I w0 x → M.mem a x = M.mem u x) →
+      ∀ x ∈ S.addrs M a, M.mem b x = F w0 (M.mem u) x) :
+    SideSum M I S c D out len F := by
+  intro w0 N u sf positive initial run
+  obtain ⟨_, counted⟩ := run.toN
+  have ok := sideOk w0 N u initial
+  have wz := visit_wz visit
+  obtain ⟨v, exit, steps, ⟨_, _, tail⟩, frame, result⟩ :=
+    (S.toSideAt M I c D w0 N (model w0)).level_sound ok positive (fun _ _ _ _ h => h.2.1)
+      (fun k a inv x hx hw => ok.notZ k a inv x hx (zoneR_mono wz.1 wz.2.1 wz.2.2 hw))
+      (F w0 (M.mem u)) initial (fun k a b inv seg agree => value w0 N u k a b initial inv seg agree)
+      counted
+  exact ⟨v, exit, steps, Core.Run.ofN tail, frame, result⟩
+
 /-- Inspect the existing per-side path and visit certificates, then interpret
     the value written by each visit as a function of the initial memory. -/
 theorem sum_of_side {S : Spec} {c : Img} {D : DomT} {out len : Tm} {lim : Nat}
@@ -33,12 +58,8 @@ theorem sum_of_side {S : Spec} {c : Img} {D : DomT} {out len : Tm} {lim : Nat}
         ¬ S.WZ I w0 x → M.mem a x = M.mem u x) →
       ∀ x ∈ S.addrs M a, M.mem b x = F w0 (M.mem u) x) :
     SideSum M I S c D out len F := by
-  intro w0 N u sf positive initial run
-  obtain ⟨_, counted⟩ := run.toN
-  obtain ⟨v, exit, steps, ⟨_, _, tail⟩, frame, result⟩ :=
-    spec_level2 sym decSound visitSound check calls visit w0 positive initial (F w0 (M.mem u))
-      (fun k a b inv seg agree => value w0 N u k a b initial inv seg agree) counted
-  exact ⟨v, exit, steps, Core.Run.ofN tail, frame, result⟩
+  exact sum_of_modeled_side (model := fun w0 => S.SegEnd M I dec c D w0) visit
+    (fun w0 N _ initial => spec_ok2 sym decSound visitSound check calls visit w0 N initial) F value
 
 /-- Reuse a certified list of ends for the side and value checks. Both checks
     can run on the supplied list without replaying symbolic exploration. -/
