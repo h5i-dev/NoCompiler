@@ -96,7 +96,7 @@ globs = ["Examples.+"]
 # it (docs: handwritten proofs). Declared after `Examples` so these modules resolve here.
 [[lean_lib]]
 name = "GuideExamples"
-roots = ["Examples.SumCorrect"]
+roots = ["Examples.SumCorrect", "Examples.PackCorrect", "Examples.AsyncLoop"]
 
 # The library examples (examples/lean/, Addendum 2 "Lean-library-first"): proofs written in Lean
 # with the tactics (`NoCompiler.Tactic`) from certificates the CLI exports; each file states what

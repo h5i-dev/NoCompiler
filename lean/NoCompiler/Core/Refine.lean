@@ -57,6 +57,16 @@ end
 def Det (step : σ → σ → Prop) (inD : σ → Prop) : Prop :=
   ∀ s a b, inD s → step s a → step s b → a = b
 
+/-- A concrete prefix is a total reachability proof of its exact endpoint
+    when each step in the domain is deterministic. -/
+theorem Steps.reach_eq {step : σ → σ → Prop} {inD : σ → Prop} {s t : σ}
+    (path : Steps step inD s t) (det : Det step inD) :
+    Reach step inD (· = t) s := by
+  induction path with
+  | refl => exact .done rfl
+  | step hd hs _ ih =>
+    exact .step hd ⟨_, hs⟩ (fun _ next => det _ _ _ hd hs next ▸ ih)
+
 namespace Run
 variable {step : σ → σ → Prop} {inD : σ → Prop}
 

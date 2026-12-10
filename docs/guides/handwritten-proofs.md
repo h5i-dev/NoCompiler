@@ -135,3 +135,36 @@ maps the command-line features to the library form. Other places a hand proof pl
   MODULE:THEOREM` with `MODULE` importing `L4Gen.NAME.Region`;
 - goals the relational checker cannot decide
   ([implementation/relational-checker.md](../implementation/relational-checker.md#goals-proved-by-hand-goal--in---lemmas)).
+
+
+## Reusing the interface across memory, calls, and loops
+
+`SegmentObservation.project` selects the registers a proof needs and retains the path
+condition and symbolic memory. `segment_paths` checks the projected list and supplies its
+concrete interpretation to each Lean proof. The checker supplies the symbolic terms.
+The example supplies the Lean postcondition and proves it for feasible paths.
+
+- In `Examples.PackCorrect`, two stores pack the input words into the first 16 bytes
+  of a stack frame. A later store uses scratch at offset 16 in that same frame.
+  The packed predicate holds at the cut before that store. `step_segment_frame`
+  computes the store's complete write range from its decoded instruction and
+  concrete source address. `WriteFrame.transport` preserves the packed predicate
+  because it reads only the first 16 bytes. All three stores are within the same
+  writable permission.
+- `VerifiedImg.refine_return` packages the packed-word predicate in the callee's
+  ordinary return contract. The tail caller uses `VerifiedImg.call_with_write_frame`
+  with that strengthened contract and the entire callee write permission, including
+  the stack. The caller proof gets the packed words from the contract.
+- In `Examples.AsyncLoop`, the input is a positive even counter. The left
+  explorer stops after two visits to its loop head and the right after one.
+  Each pair advances the accumulator by two and subtracts two from the counter.
+  `Core.pairedLoop` composes their exact prefixes. The equivalence compares the
+  accumulator, memory, trace, exit status, and fallthrough address. The separate
+  `loop_total` theorem supplies safety and termination for both regions.
+
+`segment_refine_frame` combines the symbolic segment result with a concrete write
+cover. Its coverage obligation applies to each reachable step, including any
+store whose bytes are overwritten before the endpoint. An unknown instruction,
+environment step, or fault opcode has no ordinary instruction footprint. A
+summarized call instead uses the verified call frame and a proved upper bound
+on the entire callee write permission.

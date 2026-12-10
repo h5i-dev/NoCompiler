@@ -39,6 +39,53 @@ theorem segment_refine {c : Code} {D : Dom} {cuts : List (Word × Nat)} {fuel : 
   have exitRep := sideRep_of_rep repr
   exact ⟨u, m, provePath o ho path u entry exitRep, steps_of_gen pathToEnd, progress, exitRep.2.2.1 ▸ rest⟩
 
+/-- A projection of an explored path onto the registers used by the Lean proof. -/
+structure SegmentObservation where
+  pc : Option Word
+  regs : List (Reg × Tm)
+  mem : Tm
+  path : Path
+  deriving DecidableEq
+
+def SegmentObservation.project (regs : List Reg) (o : Side × Path) : SegmentObservation :=
+  ⟨o.1.pc, regs.map (fun r => (r, o.1.get r)), o.1.mem, o.2⟩
+
+/-- Concrete facts obtained by interpreting a projection in the segment's entry state. -/
+structure SegmentObservation.Holds (o : SegmentObservation) (s u : State) : Prop where
+  pc : match o.pc with | some pc => u.pc = pc | none => u.pc = s.reg 1
+  live : u.exit = none
+  trace : u.trace = s.trace
+  reg : ∀ r t, (r, t) ∈ o.regs → u.reg r = t.W (entryEnv s)
+  mem : u.mem = o.mem.M (entryEnv s)
+  path : o.path.Holds (entryEnv s)
+
+theorem SegmentObservation.of_rep {s u : State} {o : Side × Path} {regs : List Reg}
+    (cond : o.2.Holds (entryEnv s)) (rep : o.1.Rep (entryEnv s) s.trace u) :
+    (project regs o).Holds s u := by
+  obtain ⟨pc, live, trace, vals, mem⟩ := rep
+  refine ⟨pc, live, trace, ?_, mem, cond⟩
+  intro r t h
+  obtain ⟨q, _, eq⟩ := List.mem_map.mp h
+  cases eq
+  exact vals r
+
+/-- Prove a segment postcondition by computing just the path data it needs. -/
+theorem segment_paths {outs : List (Side × Path)} {regs : List Reg}
+    {expected : List SegmentObservation} {s : State} {Post : State → Prop}
+    (checked : outs.map (SegmentObservation.project regs) = expected)
+    (prove : ∀ o ∈ expected, ∀ u, o.Holds s u → Post u)
+    (o : Side × Path) (ho : o ∈ outs) (cond : o.2.Holds (entryEnv s))
+    (u : State) (rep : o.1.Rep (entryEnv s) s.trace u) : Post u :=
+  prove _ (checked ▸ List.mem_map_of_mem ho) u (SegmentObservation.of_rep cond rep)
+
+/-- The explored paths when success is checked separately, without equality on symbolic states. -/
+theorem exploreSegment_eq_some {c : Code} {D : Dom} {cuts : List (Word × Nat)} {fuel : Nat}
+    {pc : Word} (ok : (exploreSegment c D cuts fuel pc).isSome) :
+    exploreSegment c D cuts fuel pc = some ((exploreSegment c D cuts fuel pc).getD []) := by
+  cases h : exploreSegment c D cuts fuel pc with
+  | none => simp [h] at ok
+  | some => rfl
+
 end NoCompiler.Rel
 
 namespace NoCompiler.Exec
@@ -55,3 +102,23 @@ theorem refine_of_run {c : Code} {P : Perm} {D : Dom} {Q Post : State → Prop} 
       ih u step (fun t tail => post t (.step inside (step.mono (Shared.Perm.le_top _)) tail))
 
 end NoCompiler.Exec
+
+namespace NoCompiler
+
+/-- Add a Lean predicate to normal returns while retaining the callee's exit
+    contract and permissions. The result can be passed directly to `VerifiedImg.call`. -/
+def Spec.refineReturn {α : Type} (sp : Spec α) (Post : α → State → State → Prop) : Spec α :=
+  { sp with post := fun a s u => sp.post a s u ∧ Post a s u }
+
+theorem VerifiedImg.refine_return {α : Type} {c : Code} {D : Dom} {entry : Word}
+    {sp : Spec α} {Post : α → State → State → Prop}
+    (h : ∀ a s, Entry D entry s → sp.pre a s →
+      Exec c (sp.perm a s) D (fun u => sp.Done a s u ∧ (u.exit = none → Post a s u)) s) :
+    VerifiedImg c D entry (sp.refineReturn Post) := by
+  intro a s he pre
+  exact (h a s he pre).mono fun u ⟨done, post⟩ => by
+    rcases done with ⟨live, pc, preserved, old⟩ | exit
+    · exact Or.inl ⟨live, pc, preserved, old, post live⟩
+    · exact Or.inr exit
+
+end NoCompiler
