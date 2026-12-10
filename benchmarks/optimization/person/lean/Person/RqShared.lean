@@ -25,22 +25,23 @@ def preT (a b x : Tm) : Tm :=
   andT (int32T a) (andT (int32T b)
     (andT (.br .bge x (.lit (BitVec.ofInt 64 (-31)))) (.br .bge (.lit 31) x)))
 
-theorem preT_sound (ρ : Env) (a b x : Tm) (h : (preT a b x).B ρ = true) :
-    PreW (a.W ρ) (b.W ρ) (x.W ρ) := by
+theorem preT_iff (ρ : Env) (a b x : Tm) :
+    (preT a b x).B ρ = true ↔ PreW (a.W ρ) (b.W ρ) (x.W ρ) := by
   have both (p q : Tm) : (andT p q).B ρ = true ↔ p.B ρ = true ∧ q.B ρ = true := by
     change (if p.B ρ then q.eval ρ else V.b false).B = true ↔ _
     cases p.B ρ <;> simp
-  simp only [preT, int32T, both] at h
-  simp only [Tm.B, Tm.eval, V.B, evalBr, BitVec.slt_eq_decide,
-    decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not] at h
-  obtain ⟨⟨ha₁, ha₂⟩, ⟨hb₁, hb₂⟩, hx₁, hx₂⟩ := h
-  have imin : (BitVec.ofInt 64 (-2147483648)).toInt = -2147483648 := by decide
-  have imax : (2147483648 : Word).toInt = 2147483648 := by decide
-  have xmin : (BitVec.ofInt 64 (-31)).toInt = -31 := by decide
-  have xmax : (31 : Word).toInt = 31 := by decide
-  simp only [V.W, Tm.eval_W, Int.not_lt, imin, imax, xmin, xmax] at ha₁ ha₂ hb₁ hb₂ hx₁ hx₂
-  unfold PreW
-  exact ⟨ha₁, ha₂, hb₁, hb₂, hx₁, hx₂⟩
+  simp only [preT, int32T, both]
+  simp only [Tm.B, Tm.eval, V.B, evalBr, BitVec.slt_eq_decide, decide_eq_true_eq,
+    Bool.not_eq_true', decide_eq_false_iff_not, V.W, Tm.eval_W, Int.not_lt]
+  constructor
+  · rintro ⟨⟨ha₁, ha₂⟩, ⟨hb₁, hb₂⟩, hx₁, hx₂⟩
+    exact ⟨ha₁, ha₂, hb₁, hb₂, hx₁, hx₂⟩
+  · rintro ⟨ha₁, ha₂, hb₁, hb₂, hx₁, hx₂⟩
+    exact ⟨⟨ha₁, ha₂⟩, ⟨hb₁, hb₂⟩, hx₁, hx₂⟩
+
+theorem preT_sound (ρ : Env) (a b x : Tm) (h : (preT a b x).B ρ = true) :
+    PreW (a.W ρ) (b.W ρ) (x.W ρ) :=
+  (preT_iff ρ a b x).mp h
 
 /-- The fast requant's contract on the original's function for a0. -/
 def callR : CallC where
@@ -73,5 +74,41 @@ theorem rqR_sem : CallC.Sem (Lowered.machU u) Lowered.isa.ra Person.RqFastL4.cod
       simp only [u, show ¬ (110 < 6) by decide, show 0 < 6 by decide, ite_true, ite_false]
       exact rq_eq (fun _ => ⟨fun _ _ => True, fun _ _ _ _ _ => trivial, fun _ _ => False⟩) hp
     · exact ⟨k', h', fun _ _ _ _ => rfl⟩
+
+open Person.RqFastL4 (fnL fnR codeR) in
+/-- The accepted typed signature supplies a terminating run for the fast requant,
+    and the call contract identifies its live return state. -/
+theorem rqR_returns (T : Typed.TokEnv) {s : State}
+    (entry : Entry DL callR.e s) (args : PreW (s.reg 10) (s.reg 11) (s.reg 12)) :
+    ∃ t, Core.Steps ((Lowered.machU u).step codeR) ((Lowered.machU u).inD DL) s t ∧
+      t.pc = s.reg 1 ∧ t.exit = none := by
+  have domain : [(fnR.entry, 4 * fnR.size)] = DL := by decide
+  have sameSignature : fnR.sig = fnL.sig := by decide
+  have hm : Typed.Meets codeR DL fnR.entry T fnR.sig := by
+    rw [← domain]
+    exact Typed.Fn.check_sound_leaf fnR codeR T Person.RqFastL4.chkR Person.RqFastL4.calleesR
+  let a : Typed.Val × Typed.TokFp :=
+    (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
+      else (s.reg 12).toInt, fun _ => [])
+  have pre : (fnR.sig.spec T).pre a s := by
+    change fnR.sig.Pre T a.1 a.2 s
+    rw [sameSignature]
+    exact pre_at T s args
+  have hentry : Entry DL fnR.entry s := entry
+  have typedRun := exec_iff_core_live.mp (hm a s hentry pre)
+  have top : Core.Exec ((Lowered.machU u).step codeR) ((Lowered.machU u).inD DL)
+      (fun _ => True) s :=
+    (Core.Exec.mono (fun _ _ => trivial) typedRun).lift (fun _ h => h)
+      (fun _ _ h => h.mono (Shared.Perm.le_top _))
+      (fun _ _ _ ⟨_, witness⟩ h => witness.restrict h)
+  obtain ⟨f, run, _⟩ := Core.Exec.run top
+  obtain ⟨n, runN⟩ := run.toN
+  obtain ⟨P, hP, _, contract⟩ := rqR_sem
+  let ρ : Env := ⟨fun r => Rel.regN s r, fun _ _ => 0, fun _ _ => 0, u⟩
+  have checked : (callR.pre (.var 10) (.var 11) (.var 12)).B ρ = true :=
+    (preT_iff ρ (.var 10) (.var 11) (.var 12)).mpr args
+  obtain ⟨t, _, _, _, steps, pc, live, _⟩ :=
+    contract s f n entry.pc entry.live entry.retAligned (hP ρ _ _ _ checked) runN
+  exact ⟨t, steps, pc, live⟩
 
 end Person.RqContract
