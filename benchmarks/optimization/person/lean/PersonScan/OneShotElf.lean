@@ -101,6 +101,43 @@ theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi :
   congr 1
   exact Shared.readLE_congr fun _ hj => agm_mem ag _ (tls_type_miss hi hj)
 
+private theorem phdr_byte (a : Word)
+    (h : elfO.segmentAt a = some ⟨0x10000, 0, 0x7241c, 0x7241c, 4⟩) :
+    elfO.byte a = some (BitVec.ofNat 8
+      ((if a.toNat - 0x10000 < 1000336
+        then getP 17 Person.Orig.origTree (a.toNat - 0x10000) else none).getD 0).toNat) := by
+  unfold Elf.byte
+  rw [h]
+  have hb : elfO.bytes = treeBytes 17 1000336 Person.Orig.origTree := rfl
+  have hg : elfO.page = linux4K := rfl
+  rw [hb, hg]
+  simp only [Segment.pageStart, linux4K, Nat.reduceMod, Nat.reduceSub, Nat.zero_add,
+    Nat.reduceBEq, bne, Bool.not_false, Bool.true_and, Bool.true_or, ite_true, treeBytes_get]
+
+private theorem init_type (inp : Linux.Input) (ch : LinuxRV64.Choice)
+    (fp : NoCompiler.Reg → Word) (a : Word) (k : Byte)
+    (h0 : elfO.byte a = some k)
+    (h1 : elfO.byte (a + 1#64) = some 0)
+    (h2 : elfO.byte (a + 2#64) = some 0)
+    (h3 : elfO.byte (a + 3#64) = some 0) :
+    NoCompiler.read32 (initM elfO inp ch fp).integer.mem a = BitVec.ofNat 64 k.toNat := by
+  change NoCompiler.read32 (Linux.memory elfO inp ch.toLayout) a = _
+  simp only [NoCompiler.read32, Shared.readLE, Linux.memory, Elf.overlay, BitVec.ofNat_eq_ofNat,
+    BitVec.add_assoc, BitVec.reduceAdd, h0, h1, h2, h3, Option.getD_some,
+    BitVec.toNat_zero, Nat.mul_zero, Nat.add_zero]
+
+/-- The sixth program header at both Linux handoffs has type `PT_TLS`. -/
+theorem phdr_tls_initial (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : NoCompiler.Reg → Word) :
+    NoCompiler.read32 (initM elfO inp ch fp).integer.mem 0x10158#64 = 7#64 ∧
+    NoCompiler.read32 (initM elfP inp ch fp).integer.mem 0x10158#64 = 7#64 := by
+  have original : NoCompiler.read32 (initM elfO inp ch fp).integer.mem 0x10158#64 = 7#64 := by
+    apply init_type inp ch fp 0x10158#64 7#8
+    all_goals rw [phdr_byte _ (by rfl)]; decide +kernel
+  have same := tls_type_agree (phdr_initial inp ch fp) (i := 5) (by decide)
+  change NoCompiler.read32 (initM elfO inp ch fp).integer.mem 0x10158#64 =
+    NoCompiler.read32 (initM elfP inp ch fp).integer.mem 0x10158#64 at same
+  exact ⟨original, same.symm.trans original⟩
+
 open RV64Mixed (decodeFetched) in
 open Replace (MissesRd) in
 /-- The four instructions of the TLS search preserve agreement at a header up to
