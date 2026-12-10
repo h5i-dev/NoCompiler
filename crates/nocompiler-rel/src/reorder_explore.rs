@@ -351,6 +351,7 @@ struct Ctx<'a> {
     replay_hints: BTreeSet<String>,
     replay_word32: BTreeSet<String>,
     replay_calls: BTreeSet<String>,
+    replay_jump_entries: BTreeSet<String>,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -392,6 +393,10 @@ impl Ctx<'_> {
             if !first && self.stops.contains(&pc) {
                 if let Some(sb) = self.sums.iter().find(|sb| sb.head == pc).copied() {
                     if self.depth < 4 {
+                        if self.emit_replay {
+                            self.replay_jump_entries
+                                .insert(replay_jump_entry(self.depth, pc, &s, &facts));
+                        }
                         self.depth += 1;
                         br.push(format!("jump sum@{pc:#x}"));
                         if let Some((s2, p2)) = self.jump(sb, &s, &facts) {
@@ -635,24 +640,14 @@ impl Ctx<'_> {
                         FACTS.with(|f| *f.borrow_mut() = facts.clone());
                     }
                     let value = load_with(n, &s.mem, &a, |store, width| {
-                        if !self.emit_replay {
-                            return false;
-                        }
-                        let read_width = ld_width(n).0;
-                        let (cell, stack, stack_width) = match (mentions_sp(store), mentions_sp(&a))
-                        {
-                            (false, true) if width == 1 => (store, &a, read_width),
-                            (true, false) if read_width == 1 => (&a, store, width),
-                            _ => return false,
-                        };
-                        replay_cell_before(
-                            &facts,
-                            cell,
-                            stack,
-                            stack_width,
-                            &mut self.replay_facts,
-                            &mut self.replay_hints,
-                        )
+                        self.emit_replay
+                            && replay_stack_access(
+                                &facts,
+                                (store, width),
+                                (&a, ld_width(n).0),
+                                &mut self.replay_facts,
+                                &mut self.replay_hints,
+                            )
                     });
                     set = Some((rd.0, value));
                 }
@@ -974,6 +969,12 @@ fn ld_width(op: &str) -> (u64, bool) {
     }
 }
 
+#[derive(Default)]
+struct ReadReplay {
+    facts: BTreeSet<String>,
+    hints: BTreeSet<String>,
+}
+
 thread_local! {
     /// the current path's facts (sound mode: loads past stores decided by SMT under them)
     static FACTS: std::cell::RefCell<Vec<T>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -1058,6 +1059,8 @@ fn relevant(facts: &[T], c: &T) -> Vec<T> {
 thread_local! {
     static MEMO: std::cell::RefCell<BTreeMap<String, bool>> = const { std::cell::RefCell::new(BTreeMap::new()) };
     static REPLAY_MEMO: std::cell::RefCell<BTreeMap<String, String>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    static REPLAY_READS: std::cell::RefCell<Option<ReadReplay>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// `facts ⊢ c`, by SMT over the relevant facts, memoised.
@@ -1091,12 +1094,34 @@ fn oblige(kind: &str, c: &T) {
 }
 
 fn replay_fact(premises: &[T], goal: &T) -> String {
-    let path = premises
+    format!(
+        "({}, {}, true)",
+        replay_path(premises),
+        crate::relcert::lean(goal)
+    )
+}
+
+fn replay_path(facts: &[T]) -> String {
+    let literals = facts
         .iter()
         .map(|p| format!("({}, true)", crate::relcert::lean(p)))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("([{path}], {}, true)", crate::relcert::lean(goal))
+    format!("[{literals}]")
+}
+
+fn replay_jump_entry(depth: usize, pc: u64, state: &St8, facts: &[T]) -> String {
+    let regs = state
+        .regs
+        .iter()
+        .map(crate::relcert::lean)
+        .collect::<Vec<_>>();
+    format!(
+        "({depth}, {{ pc := some {pc:#x}#64, regs := fun r => (#[{}] : Array Tm)[r]?.getD (.var r), mem := {} }}, ({} : Path).map normLit)",
+        regs.join(", "),
+        crate::relcert::lean(&state.mem),
+        replay_path(facts)
+    )
 }
 
 fn replay_smt_fact(premises: &[T], goal: &T) -> String {
@@ -1522,6 +1547,24 @@ fn summands(t: &T, out: &mut Vec<T>) {
     }
 }
 
+fn replay_stack_access(
+    path: &[T],
+    (store, store_width): (&T, u64),
+    (read, read_width): (&T, u64),
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    match (mentions_sp(store), mentions_sp(read)) {
+        (false, true) if store_width == 1 => {
+            replay_cell_before(path, store, read, read_width, entries, hints)
+        }
+        (true, false) if read_width == 1 => {
+            replay_cell_before(path, read, store, store_width, entries, hints)
+        }
+        _ => false,
+    }
+}
+
 /// Separate a ranked byte cell and any bytes in a nonwrapping stack slot.
 fn replay_cell_before(
     path: &[T],
@@ -1575,10 +1618,19 @@ fn replay_cell_before(
         let finish = T::Rop("add".into(), b(base.clone()), b(size.clone()));
         let before = unsigned_le(&finish, &stack);
         let no_wrap = unsigned_le(&base, &finish);
-        if !smt_replay_fact(path, &before, entries)
-            || !smt_replay_fact(path, &no_wrap, entries)
-            || !row_major_bound(path, &[], &index_lt, entries, hints)
-        {
+        let reason = if !smt_replay_fact(path, &before, entries) {
+            Some("region end before stack")
+        } else if !smt_replay_fact(path, &no_wrap, entries) {
+            Some("region does not wrap")
+        } else if !row_major_bound(path, &[], &index_lt, entries, hints) {
+            Some("ranked cell inside region")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            if std::env::var_os("NC_EXPLORE_STUCK").is_some() {
+                eprintln!("ranked cell separation: unresolved {reason}");
+            }
             continue;
         }
         let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
@@ -2061,6 +2113,7 @@ fn loop_update_facts(
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
+        replay_jump_entries: BTreeSet::new(),
     };
     explore.run(
         initial.clone(),
@@ -2471,7 +2524,23 @@ fn mentions_sp(t: &T) -> bool {
 /// A load through the stores whose addresses are the same base at known offsets: skipped when
 /// disjoint, the stored value (extended) when it is the same place and width.
 fn load(op: &str, m: &T, a: &T) -> T {
-    load_with(op, m, a, |_, _| false)
+    load_with(op, m, a, |store, width| {
+        REPLAY_READS.with(|replay| {
+            let mut replay = replay.borrow_mut();
+            let Some(ReadReplay { facts, hints }) = replay.as_mut() else {
+                return false;
+            };
+            FACTS.with(|path| {
+                replay_stack_access(
+                    &path.borrow(),
+                    (store, width),
+                    (a, ld_width(op).0),
+                    facts,
+                    hints,
+                )
+            })
+        })
+    })
 }
 
 fn load_with(op: &str, m: &T, a: &T, mut replay_apart: impl FnMut(&T, u64) -> bool) -> T {
@@ -3117,6 +3186,7 @@ pub(crate) fn explore(
     exit_cut: Option<SubCut>,
     output: Output,
 ) -> Result<String, String> {
+    REPLAY_READS.with(|replay| replay.take());
     let emit_values = !matches!(output, Output::Diagnostics);
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
     if let Some(o) = &ro.out {
@@ -3193,6 +3263,7 @@ pub(crate) fn explore(
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
+        replay_jump_entries: BTreeSet::new(),
     };
     let start = St8 {
         regs,
@@ -3219,12 +3290,21 @@ pub(crate) fn explore(
                 .ok_or_else(|| format!("incomplete visit at {:#x}: {}", end.pc, end.end))?;
             ends.push((state, facts));
         }
+        REPLAY_READS.with(|replay| {
+            replay.replace((sound() && matches!(output, Output::Replay)).then(ReadReplay::default));
+        });
         let mut values = Vec::new();
         for cell in &ro.cells[side] {
+            if sound() {
+                FACTS.with(|current| current.replace(facts0.clone()));
+            }
             let addr = cell_at(cell, &start0);
             let paths: Vec<_> = ends
                 .iter()
                 .map(|(state, facts)| {
+                    if sound() {
+                        FACTS.with(|current| current.replace(facts.to_vec()));
+                    }
                     (cell_val(&state.mem, &addr, facts), facts[nstart..].to_vec())
                 })
                 .collect();
@@ -3242,9 +3322,15 @@ pub(crate) fn explore(
         let rank = ro.rank[side].as_ref().ok_or("missing rank")?;
         let count = ro.count[side].as_ref().ok_or("missing count")?;
         let empty = BTreeMap::new();
+        if sound() {
+            FACTS.with(|current| current.replace(facts0.clone()));
+        }
         let next_rank = add(at(rank, &start0, &empty), 1);
         let initial_count = at(count, &start0, &empty);
         for (end, (state, path)) in cx.out.iter().zip(&ends) {
+            if sound() {
+                FACTS.with(|current| current.replace(path.to_vec()));
+            }
             let obligations = if end.pc == ro.exit[side] {
                 vec![T::Br(
                     "beq".into(),
@@ -3304,6 +3390,10 @@ pub(crate) fn explore(
             .iter()
             .map(|end| format!("{:#x}#64", end.pc))
             .collect::<Vec<_>>();
+        if let Some(reads) = REPLAY_READS.with(|replay| replay.take()) {
+            entries.extend(reads.facts);
+            rank_checks.extend(reads.hints);
+        }
         let mut sums = Vec::new();
         let mut maps = Vec::new();
         let mut map_checks = Vec::new();
@@ -3321,7 +3411,7 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
@@ -3331,7 +3421,11 @@ pub(crate) fn explore(
             map_checks.join(", "),
             transitions.join(", "),
             cx.replay_word32.into_iter().collect::<Vec<_>>().join(", "),
-            cx.replay_calls.into_iter().collect::<Vec<_>>().join(", ")
+            cx.replay_calls.into_iter().collect::<Vec<_>>().join(", "),
+            cx.replay_jump_entries
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     let mut s = format!(
