@@ -149,14 +149,14 @@ theorem wsum_bsum : ∀ (n : Nat) (f : Nat → Word), wsum f n = bsum n f
 /-- **R's accumulator**: the 64-bit fold of eight packed words times eight offset inputs per step,
     given what the packed words and the input bytes are. -/
 theorem accR_fold (W : Nat → Nat → Word) (b : Nat → Nat → BitVec 8) (D8 : Nat) (f0 f1 x : Nat → Int)
-    (hW : ∀ t u, u < 8 → W t u = BitVec.ofInt 64 (f1 (8 * t + u) * 2 ^ 24 + f0 (8 * t + u)))
-    (hx : ∀ t u, u < 8 → x (8 * t + u) = (b t u).toInt + 128) :
+    (hW : ∀ t < D8, ∀ u < 8, W t u = BitVec.ofInt 64 (f1 (8 * t + u) * 2 ^ 24 + f0 (8 * t + u)))
+    (hx : ∀ t < D8, ∀ u < 8, x (8 * t + u) = (b t u).toInt + 128) :
     wfold (· + ·) 0 (fun t => bsum 8 (fun u => W t u * ((b t u).signExtend 64 + 128#64))) D8 =
       accR D8 f0 f1 x := by
   rw [wfold_add, wsum_bsum, accR, BitVec.zero_add']
-  apply bsum_congr; intro t _
+  apply bsum_congr; intro t ht
   apply bsum_congr; intro u hu
-  rw [hW t u hu, hx t u hu, BitVec.ofInt_add (n := 64) (b t u).toInt, sext_ofInt64]; rfl
+  rw [hW t ht u hu, hx t ht u hu, BitVec.ofInt_add (n := 64) (b t u).toInt, sext_ofInt64]; rfl
 
 namespace Person.NestVal
 

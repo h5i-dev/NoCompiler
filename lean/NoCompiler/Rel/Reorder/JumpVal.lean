@@ -36,7 +36,9 @@ def stackSt (zh : Nat) : Tm → Option Nat
   | .st w m (.rop .add (.var 2) (.lit k)) _ => if k.toNat + w ≤ zh then stackSt zh m else none
   | _ => none
 
-theorem stackSt_M {zh : Nat} {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNat)
+/-- A checked stack prefix leaves both lower memory and higher stack slots intact. -/
+theorem stackSt_M_outside {zh : Nat} {ρ : Env} {x : Word}
+    (hx : x.toNat < (ρ.w 2).toNat ∨ (ρ.w 2).toNat + zh ≤ x.toNat)
     (hz : (ρ.w 2).toNat + zh < 2 ^ 64) : ∀ {t : Tm} {j : Nat}, stackSt zh t = some j → t.M ρ x = ρ.m j x := by
   intro t
   induction t with
@@ -56,10 +58,21 @@ theorem stackSt_M {zh : Nat} {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNa
           have := x.isLt; have := k.isLt
           have e1 : ((ρ.w 2).toNat + k.toNat) % 2 ^ 64 = (ρ.w 2).toNat + k.toNat := Nat.mod_eq_of_lt (by omega)
           rw [e1]
-          rw [Nat.mod_eq_of_lt (by omega)]
-          omega
+          rcases hx with hx | hx
+          · rw [Nat.mod_eq_of_lt (by omega)]
+            omega
+          · have e : 2 ^ 64 - ((ρ.w 2).toNat + k.toNat) + x.toNat =
+                2 ^ 64 + (x.toNat - ((ρ.w 2).toNat + k.toNat)) := by omega
+            rw [e, Nat.add_mod, Nat.mod_self, Nat.zero_add, Nat.mod_mod,
+              Nat.mod_eq_of_lt (by omega)]
+            omega
       · cases h
   | _ => intro j h; simp [stackSt] at h
+
+theorem stackSt_M {zh : Nat} {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNat)
+    (hz : (ρ.w 2).toNat + zh < 2 ^ 64) {t : Tm} {j : Nat}
+    (checked : stackSt zh t = some j) : t.M ρ x = ρ.m j x :=
+  stackSt_M_outside (Or.inl hx) hz checked
 
 /-- The jump's memory `j` is the head's memory `j` with stores into `[sp, sp + zh)` only. -/
 def SumSpec.memOk (J : SumSpec) (oA : Rel.Side) (zh j : Nat) : Bool :=
@@ -67,13 +80,18 @@ def SumSpec.memOk (J : SumSpec) (oA : Rel.Side) (zh j : Nat) : Bool :=
   | some t => stackSt zh t == some j
   | none => true
 
-theorem SumSpec.memOk_m {J : SumSpec} {oA : Rel.Side} {zh j : Nat} (h : J.memOk oA zh j = true)
-    {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNat) (hz : (ρ.w 2).toNat + zh < 2 ^ 64) :
+theorem SumSpec.memOk_m_outside {J : SumSpec} {oA : Rel.Side} {zh j : Nat} (h : J.memOk oA zh j = true)
+    {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNat ∨ (ρ.w 2).toNat + zh ≤ x.toNat) (hz : (ρ.w 2).toNat + zh < 2 ^ 64) :
     (J.bEnv oA ρ).m j x = ρ.m j x := by
   simp only [SumSpec.bEnv, Env.cutUsing]
   unfold SumSpec.memOk at h
   split at h
-  · rename_i t ht; rw [ht]; exact stackSt_M hx hz (by simpa using h)
+  · rename_i t ht; rw [ht]; exact stackSt_M_outside hx hz (by simpa using h)
   · rename_i ht; rw [ht]
+
+theorem SumSpec.memOk_m {J : SumSpec} {oA : Rel.Side} {zh j : Nat} (h : J.memOk oA zh j = true)
+    {ρ : Env} {x : Word} (hx : x.toNat < (ρ.w 2).toNat) (hz : (ρ.w 2).toNat + zh < 2 ^ 64) :
+    (J.bEnv oA ρ).m j x = ρ.m j x :=
+  SumSpec.memOk_m_outside h (Or.inl hx) hz
 
 end NoCompiler.Rel.Reorder

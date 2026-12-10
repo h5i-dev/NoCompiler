@@ -37,6 +37,24 @@ def BufInv.Hv (B : BufInv) (ρ : Env) (i : Word) : Word := B.h.W (ρ.setW B.cv i
 def BufInv.Holds (B : BufInv) (mv : Nat) (ρ : Env) : Prop :=
   ∀ i : Word, i < B.N.W ρ → loadVal .ld (ρ.m mv) (B.base.W ρ + 8 * i) = B.Hv ρ i
 
+/-- Transport a buffer invariant across a frame, given agreement on its coordinates
+and the words it is expected to hold. -/
+theorem BufInv.holds_of_frame {B : BufInv} {mv : Nat} {before after : Env}
+    (old : B.Holds mv before)
+    (base : B.base.W after = B.base.W before)
+    (count : B.N.W after = B.N.W before)
+    (contents : ∀ i, i < B.N.W after → B.Hv after i = B.Hv before i)
+    (frame : ∀ i, i < B.N.W after → ∀ j : Nat, j < 8 →
+      after.m mv (B.base.W after + 8 * i + BitVec.ofNat 64 j) =
+      before.m mv (B.base.W after + 8 * i + BitVec.ofNat 64 j)) :
+    B.Holds mv after := by
+  intro i hi
+  have preserved : loadVal .ld (after.m mv) (B.base.W after + 8 * i) =
+      loadVal .ld (before.m mv) (B.base.W after + 8 * i) :=
+    NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr (frame i hi))
+  rw [preserved, base, contents i hi]
+  exact old i (count ▸ hi)
+
 /-- A path's map jumps. -/
 def mapRecs : List JRec → List (MapSpec × Nat × Rel.Side)
   | [] => []

@@ -113,8 +113,8 @@ theorem rows_sound : TabNOk rows := by
 
 private def rankSlot : Tm := .rop .add (.var 2) (.lit 16)
 
-private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
-    (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by
+theorem storeAddr_below_sp {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+    ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
   have hf : P0R.Holds ρ := by
     have sub : P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
@@ -132,7 +132,6 @@ private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2
   rw [hSize] at nowrap
   rw [Nat.mod_eq_of_lt nowrap] at below
   let a := (storeAddr lane).W ρ
-  let b := rankSlot.W ρ
   have il := lane.isLt
   have an : a.toNat = (ρ.w 29).toNat + 2 * (ρ.w 39).toNat +
       (ρ.w 40).toNat * (ρ.w 30).toNat + lane.val := by
@@ -146,6 +145,19 @@ private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2
       Nat.mod_eq_of_lt (by omega : (ρ.w 29).toNat + 2 * (ρ.w 39).toNat +
         (ρ.w 40).toNat * (ρ.w 30).toNat < 2 ^ 64),
       Nat.mod_eq_of_lt (a := lane.val) (by omega), Nat.mod_eq_of_lt (by omega)]
+  change a.toNat < _
+  omega
+
+private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+    (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by
+  have hf : P0R.Holds ρ := by
+    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+    intro q hq
+    exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
+  have sp := (headR hf).2.2.2.2.2.2.2.2.2
+  let a := (storeAddr lane).W ρ
+  let b := rankSlot.W ρ
+  have below : a.toNat < (ρ.w 2).toNat := storeAddr_below_sp hp lane
   have bn : b.toNat = (ρ.w 2).toNat + 16 := by
     simp only [b, rankSlot, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR, BitVec.toNat_add]
     exact Nat.mod_eq_of_lt (by change (ρ.w 2).toNat + 16 < 2 ^ 64; omega)
@@ -165,7 +177,7 @@ private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2
     rw [BitVec.ult, aNext]
     simp
   · change b.ult (a + 1#64) = false
-    rw [BitVec.ult, bn, aNext, an]
+    rw [BitVec.ult, bn, aNext]
     exact decide_eq_false (by omega)
   · change (b + 7#64).ult b = false
     rw [BitVec.ult, bLast]

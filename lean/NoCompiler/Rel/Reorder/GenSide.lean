@@ -310,7 +310,8 @@ def Spec.bufsOk : Bool :=
     Tm.within (B.cv :: S.C.vars) S.C.mem B.h && S.C.vars.all (· < fb 0) && decide (S.C.mem < fb 0)
 
 /-- One path end of the unit's exploration. -/
-def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
+def Spec.endOkWith (bufCheck : BufInv → Rel.Side × Path × List JRec → Bool)
+    (o : Rel.Side × Path × List JRec) : Bool :=
   S.writesOk I dec o && S.bufsOk &&
     match o.1.pc with
     | some p =>
@@ -319,7 +320,7 @@ def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
           dec o.2.1 (eqT (S.eT o.1 S.rank) (.rop .add (S.sT dec S.rank) (.lit 1))) == some true &&
           dec o.2.1 (.br .bltu (S.eT o.1 S.rank) (S.sT dec S.N)) == some true &&
           dec o.2.1 (eqT (S.eT o.1 S.N) (S.sT dec S.N)) == some true &&
-          S.bufs.all (fun B => B.endOk dec S.C 3 o)
+          S.bufs.all (fun B => bufCheck B o)
       else if p == S.exit then
         dec o.2.1 (eqT (.rop .add (S.sT dec S.rank) (.lit 1)) (S.sT dec S.N)) == some true &&
           match S.exitC with
@@ -330,6 +331,9 @@ def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
           | none => true
       else false
     | none => false
+
+def Spec.endOk (o : Rel.Side × Path × List JRec) : Bool :=
+  S.endOkWith I dec (fun B e => B.endOk dec S.C 3 e) o
 
 /-- The explored ends of one unit with their jumps (empty if the exploration fails; `check`
     rejects that). -/
@@ -657,12 +661,19 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
     n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome trivial hrs hrun
 
 /-- Form a checked segment from the explored ends and the locally checked loop invariants. -/
-theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+theorem spec_seg_at_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     (w0 : Nat → Word) (N : Nat) {outs : List (Rel.Side × Path × List JRec)}
     {fact : JRec → Env → Prop}
     (mapFact : ∀ J d head ρ, fact (.map J, d, head) ρ → J.stable d head = true ∧ J.Fact d head ρ)
     (hpre : S.pre I = true) (hstat : S.static = true)
-    (hex : outs.all (S.endOk I dec) = true)
+    {bufCheck : BufInv → Rel.Side × Path × List JRec → Bool}
+    (hex : outs.all (S.endOkWith I dec bufCheck) = true)
+    (bufSound : ∀ e ∈ outs, ∀ B ∈ S.bufs, bufCheck B e = true →
+      S.C.memRight = none → 32 ≤ B.cv → B.cv ∉ S.C.vars →
+      Tm.within S.C.vars S.C.mem B.base = true → Tm.within S.C.vars S.C.mem B.N = true →
+      ∀ ρ : Env, e.2.1.Holds ρ → B.Holds S.C.mem ρ →
+      (∀ r ∈ mapRecs e.2.2, r.1.stable r.2.1 r.2.2 = true ∧ r.1.Fact r.2.1 r.2.2 ρ) →
+      B.Holds S.C.mem (ρ.cutUsing (pin S.C [] e.1 e.1) (S.C.memories e.1 e.1)))
     (walk : ∀ k u n sf (ρ : Env), S.Inv M I w0 N k u →
       (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → M.retOk (ρ.w I.ra) →
       Rep M I.ra ρ S.start u → (factsPath S.C.facts).Holds ρ →
@@ -729,7 +740,7 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   have hux : ρx.u = M.uf := hag.u.trans huf
   have hrax : ρx.w I.ra = ρ.w I.ra := hag.w _ (h32 _ hI.ra_lt)
   have hend := List.all_eq_true.1 hex e he
-  unfold Spec.endOk at hend
+  unfold Spec.endOkWith at hend
   simp only [Bool.and_eq_true] at hend
   obtain ⟨⟨hwr, hbs⟩, hcase⟩ := hend
   have hbs' : ∀ B ∈ S.bufs, (fb 0 ≤ B.cv ∧ B.cv ∉ S.C.vars) ∧
@@ -822,8 +833,8 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       refine ⟨ρ', ?_, ?_, ?_, ?_, hrank, hNn, fun B hBm => ?_⟩
       rotate_left 4
       · obtain ⟨⟨h0, hnv⟩, hb, hNb, -, -, -⟩ := hbs' B hBm
-        refine BufInv.endOk_sound hdec (List.all_eq_true.1 hbE B hBm) hmemR
-          (Nat.le_trans (by unfold fb; omega) h0) hnv hb hNb hpo (hBx B hBm) fun r hr => ?_
+        refine bufSound e he B hBm (List.all_eq_true.1 hbE B hBm) hmemR
+          (Nat.le_trans (by unfold fb; omega) h0) hnv hb hNb ρx hpo (hBx B hBm) fun r hr => ?_
         exact hF _ _ _ (mem_mapRecs hr)
       · rw [era, ← hrax]; exact hch
       · rw [era]; exact hret
@@ -859,6 +870,30 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
               fun r hr => hF _ _ _ (mem_mapRecs hr)
       · cases hcase
   · cases hcase
+
+/-- Use the default symbolic buffer end check to form a segment. -/
+theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (w0 : Nat → Word) (N : Nat) {outs : List (Rel.Side × Path × List JRec)}
+    {fact : JRec → Env → Prop}
+    (mapFact : ∀ J d head ρ, fact (.map J, d, head) ρ → J.stable d head = true ∧ J.Fact d head ρ)
+    (hpre : S.pre I = true) (hstat : S.static = true)
+    (hex : outs.all (S.endOk I dec) = true)
+    (walk : ∀ k u n sf (ρ : Env), S.Inv M I w0 N k u →
+      (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → M.retOk (ρ.w I.ra) →
+      Rep M I.ra ρ S.start u → (factsPath S.C.facts).Holds ρ →
+      Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ e ∈ outs, ∃ u2 m ρ', m < n ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
+        Core.Steps (M.step c) (M.inD D) u u2 ∧ Agree (fb 0) ρ ρ' ∧ e.2.1.Holds ρ' ∧
+        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, fact r ρ') :
+    ∀ k u n sf, S.Inv M I w0 N k u → k < N → Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+        Core.Steps (M.step c) (M.inD D) u u' ∧
+        (∀ x, x ∉ S.addrs M u → ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
+        S.SegEndAt M I outs fact w0 u u' ∧
+        (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M I w0 u') := by
+  refine spec_seg_at_with hI hdec w0 N mapFact hpre hstat hex ?_ walk
+  intro e _ B _ checked hmr hcv hnv hb hN ρ path holds maps
+  exact BufInv.endOk_sound hdec checked hmr hcv hnv hb hN path holds maps
 
 /-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
 theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
