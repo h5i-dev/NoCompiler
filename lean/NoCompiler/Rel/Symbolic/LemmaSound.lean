@@ -144,6 +144,25 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [Nat.mod_eq_of_lt finishFits] at before
     rw [addrEq, addT_W, mulT_W, Nat.mod_eq_of_lt prefixSize, Nat.mod_eq_of_lt (by omega)]
     omega
+  | .prefixMono, [lo, hi, base, i, j, n, stride, N, S], h =>
+    simp only [inst, Option.map_eq_some_iff] at h
+    obtain ⟨⟨x, y⟩, hb, he⟩ := h
+    cases he
+    obtain ⟨rfl, rfl, hxy⟩ := bounds_spec hb
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eqT_B, beq_iff_eq, leT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨loEq, hiEq, indices, index, count, width, noWrap⟩ := hp
+    have size := Nat.lt_of_le_of_lt (Nat.mul_le_mul count width) hxy
+    have lowLe := Nat.mul_le_mul_right (stride.W ρ).toNat indices
+    have highLe := Nat.mul_le_mul_right (stride.W ρ).toNat index
+    rw [addT_W, mulT_W, Nat.mod_eq_of_lt size] at noWrap
+    have finishFits := sumFits (base.W ρ).isLt size noWrap
+    rw [loEq, hiEq, addT_W, addT_W, mulT_W, mulT_W,
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt highLe size),
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt lowLe (Nat.lt_of_le_of_lt highLe size)),
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.add_le_add_left highLe _) finishFits),
+      Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.le_trans lowLe highLe) _) finishFits)]
+    exact Nat.add_le_add_left lowLe _
   | .pairEnd, [i, n, .lit I, .lit N], h =>
     simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
     split at h

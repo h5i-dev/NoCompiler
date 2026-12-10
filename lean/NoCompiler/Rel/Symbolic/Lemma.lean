@@ -25,6 +25,8 @@ inductive NLemma
   | mulBound
   /-- The end of a prefix is below the bound of a nonwrapping array. -/
   | prefixEnd
+  /-- Ordered prefixes of the same nonwrapping array have ordered addresses. -/
+  | prefixMono
   /-- Two adjacent lanes fit when the next even index is below the even count. -/
   | pairEnd
   | leTrans
@@ -94,6 +96,11 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
       let finish := addT base (mulT n stride)
       ([eqT addr (addT base (mulT i stride)), leT i n, leT n N, leT stride S,
         leT base finish, leT finish limit], [leT addr limit])
+  | .prefixMono, [lo, hi, base, i, j, n, stride, N, S] =>
+    (bounds N S).map fun _ =>
+      ([eqT lo (addT base (mulT i stride)), eqT hi (addT base (mulT j stride)),
+        leT i j, leT j n, leT n N, leT stride S, leT base (addT base (mulT n stride))],
+        [leT lo hi])
   | .pairEnd, [i, n, .lit I, .lit N] =>
     if 2 * I.toNat + 4 < 2 ^ 63 && N.toNat < 2 ^ 63 then
       let twice := mulT (.lit 2) i

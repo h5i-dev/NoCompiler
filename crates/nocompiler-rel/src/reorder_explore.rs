@@ -850,6 +850,14 @@ impl Ctx<'_> {
                     );
                 } else {
                     replay_constant_lower(facts, &goal, &mut self.replay_hints);
+                    if sb.map {
+                        replay_prefix_mono(
+                            facts,
+                            &goal,
+                            &mut self.replay_facts,
+                            &mut self.replay_hints,
+                        );
+                    }
                 }
             }
             if sb.map {
@@ -1716,6 +1724,35 @@ fn replay_widen_index(
     rank_cap(path, term, entries, hints).map(|cap| (term.clone(), cap))
 }
 
+/// Express an address equality using separately checked word-width facts.
+fn replay_address_eq(
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let T::Br(_, left, right) = goal else {
+        return false;
+    };
+    let mut terms = Vec::new();
+    summands(left, &mut terms);
+    summands(right, &mut terms);
+    let mut rewrites = Vec::new();
+    for term in terms.iter().filter(|term| matches!(term, T::Rwop(..))) {
+        if replay_widen_index(path, term, entries, hints, &mut rewrites, 12).is_none() {
+            return false;
+        }
+    }
+    if rewrites.is_empty()
+        || poly_with(&rw_facts_n(left, &rewrites, 12, false), false)
+            != poly_with(&rw_facts_n(right, &rewrites, 12, false), false)
+    {
+        return false;
+    }
+    entries.insert(replay_fact(&rewrites, goal));
+    true
+}
+
 /// The stack slot and its last byte do not wrap.
 fn replay_stack_slot(path: &[T], slot: &T, width: u64, hints: &mut BTreeSet<String>) -> Option<T> {
     let (stack, offset) = split(slot);
@@ -2281,8 +2318,115 @@ fn replay_le_chain(path: &[T], start: &T, limit: &T, hints: &mut BTreeSet<String
     }
 }
 
+/// Factor an address as the start of an array plus a whole number of strides.
+fn prefix_index(addr: &T, base: &T, stride: &T) -> Option<T> {
+    let delta = T::Rop("sub".into(), b(addr.clone()), b(base.clone()));
+    let stride_poly = poly_with(stride, false);
+    let key = stride_poly.first_key_value()?.0.first()?;
+    let mut quotient = Poly::new();
+    for (mut factors, coeff) in poly_with(&delta, false) {
+        let pos = factors.iter().position(|factor| factor == key)?;
+        factors.remove(pos);
+        quotient.insert(factors, coeff);
+    }
+    Some(unpoly(&quotient))
+}
+
+fn replay_prefix_mono(
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let T::Bnot(compare) = goal else { return };
+    let T::Br(op, hi, lo) = compare.as_ref() else {
+        return;
+    };
+    if op != "bltu" {
+        return;
+    }
+    let prefix = |base: &T, i: &T, stride: &T| {
+        T::Rop(
+            "add".into(),
+            b(base.clone()),
+            b(T::Rop("mul".into(), b(i.clone()), b(stride.clone()))),
+        )
+    };
+    let eq = |a: &T, c| T::Br("beq".into(), b(a.clone()), b(c));
+    for (base, length) in regions(path) {
+        let T::Rop(mul, n, stride) = &length else {
+            continue;
+        };
+        if mul != "mul" || !matches!(**stride, T::Var(_)) {
+            continue;
+        }
+        let (Some(i), Some(j)) = (
+            prefix_index(lo, &base, stride),
+            prefix_index(hi, &base, stride),
+        ) else {
+            continue;
+        };
+        if i == j {
+            continue;
+        }
+        let Some(n_cap) = rank_cap(path, n, entries, hints) else {
+            continue;
+        };
+        let Some(s_cap) = rank_cap(path, stride, entries, hints) else {
+            continue;
+        };
+        if n_cap.checked_mul(s_cap).is_none() {
+            continue;
+        }
+        let n_bound = lit(n_cap);
+        let s_bound = lit(s_cap);
+        let premises = [
+            eq(lo, prefix(&base, &i, stride)),
+            eq(hi, prefix(&base, &j, stride)),
+            unsigned_le(&i, &j),
+            unsigned_le(&j, n),
+            unsigned_le(n, &n_bound),
+            unsigned_le(stride, &s_bound),
+            unsigned_le(&base, &prefix(&base, n, stride)),
+        ];
+        if !premises[2..]
+            .iter()
+            .all(|p| smt_replay_fact(path, p, entries))
+        {
+            continue;
+        }
+        entries.extend(premises[..2].iter().map(|p| replay_fact(&[], p)));
+        replay_pair_end(path, &j, n, n_cap, entries, hints);
+        let (index, offset) = split(&i);
+        let (other, next) = split(&j);
+        if index == other
+            && offset < next
+            && let Some(cap) = rank_cap(path, &index, entries, hints)
+            && let Some(cap) = cap.checked_add(1)
+            && cap.checked_add(next).is_some()
+        {
+            let bound = T::Br("bltu".into(), b(index.clone()), b(lit(cap)));
+            if smt_replay_fact(path, &bound, entries) {
+                let entry = replay_fact(&[bound], &premises[2]);
+                hints.insert(replay_hint(
+                    "offsetLt",
+                    &[&index, &lit(offset), &lit(next), &lit(cap)],
+                    &entry,
+                ));
+            }
+        }
+        let entry = replay_fact(&premises, goal);
+        hints.insert(replay_hint(
+            "prefixMono",
+            &[lo, hi, &base, &i, &j, n, stride, &n_bound, &s_bound],
+            &entry,
+        ));
+        return;
+    }
+}
+
 /// Split a bound on an array prefix into a counter bound and a nonwrapping
-/// enclosing interval. Factoring the prefix is exact modulo the word size.
+/// enclosing interval.
 fn replay_prefix_end(
     path: &[T],
     goal: &T,
@@ -2305,29 +2449,9 @@ fn replay_prefix_end(
         if mul != "mul" {
             continue;
         }
-        let delta = T::Rop("sub".into(), addr.clone(), b(base.clone()));
-        let stride_poly = poly_with(stride, false);
-        let Some((stride_key, _)) = stride_poly.first_key_value() else {
+        let Some(i) = prefix_index(addr, &base, stride) else {
             continue;
         };
-        let Some(key) = stride_key.first() else {
-            continue;
-        };
-        let mut quotient = Poly::new();
-        let remainder = poly_with(&delta, false)
-            .into_iter()
-            .any(|(mut factors, coeff)| {
-                let Some(pos) = factors.iter().position(|factor| factor == key) else {
-                    return true;
-                };
-                factors.remove(pos);
-                quotient.insert(factors, coeff);
-                false
-            });
-        if remainder || quotient.is_empty() {
-            continue;
-        }
-        let i = unpoly(&quotient);
         let Some(n_cap) = rank_cap(path, n, entries, hints) else {
             continue;
         };
@@ -3763,6 +3887,11 @@ pub(crate) fn explore(
         }
         let next_rank = add(at(rank, &start0, &empty), 1);
         let initial_count = at(count, &start0, &empty);
+        let cells: Vec<T> = ro.cells[side]
+            .iter()
+            .map(|cell| cell_at(cell, &start0))
+            .collect();
+        let mut end_checks = Vec::with_capacity(ends.len());
         for (end, (state, path)) in cx.out.iter().zip(&ends) {
             if sound() {
                 FACTS.with(|current| current.replace(path.to_vec()));
@@ -3788,6 +3917,47 @@ pub(crate) fn explore(
                 ]);
                 obligations
             };
+            let mut stores = Vec::new();
+            let mut mem = &state.mem;
+            while let T::St(width, previous, addr, _) = mem {
+                let (base, offset) = split(addr);
+                if base != T::Var(2)
+                    || !offset
+                        .checked_add(*width)
+                        .is_some_and(|end| end <= ro.zone_hi)
+                {
+                    for byte in 0..*width {
+                        let address = add(addr.as_ref().clone(), byte);
+                        let mut equalities = cells
+                            .iter()
+                            .map(|cell| T::Br("beq".into(), b(address.clone()), b(cell.clone())));
+                        if let Some(equality) = equalities.find(|goal| {
+                            replay_address_eq(path, goal, &mut entries, &mut rank_checks)
+                                || smt_replay_fact(path, goal, &mut entries)
+                        }) {
+                            stores.push(equality);
+                        } else {
+                            eprintln!(
+                                "{:#x}: unresolved terminal store: {}",
+                                end.pc,
+                                show(&address, &cx.names)
+                            );
+                        }
+                    }
+                }
+                mem = previous;
+            }
+            end_checks.push(format!(
+                "({:#x}#64, {}, [{}])",
+                end.pc,
+                replay_path(path),
+                obligations
+                    .iter()
+                    .chain(&stores)
+                    .map(crate::relcert::lean)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
             for goal in obligations {
                 let premises = relevant(path, &goal);
                 if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
@@ -3848,8 +4018,9 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayEndChecks : List (Word × Path × List Tm) := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
+            end_checks.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
             rank_checks.into_iter().collect::<Vec<_>>().join(", "),
