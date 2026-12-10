@@ -1902,10 +1902,15 @@ fn replay_address_eq(
             return false;
         }
     }
-    if rewrites.is_empty()
-        || poly_with(&rw_facts_n(left, &rewrites, 12, false), false)
-            != poly_with(&rw_facts_n(right, &rewrites, 12, false), false)
-    {
+    // Apply each width rewrite before rewriting its operands. Applying all
+    // substitutions bottom-up can change an operand of an as-yet unmatched
+    // addw or mulw, losing the exact instruction-width rewrite.
+    let replay = |term: &T| {
+        rewrites.iter().fold(term.clone(), |value, fact| {
+            rw_facts_n(&value, std::slice::from_ref(fact), 0, false)
+        })
+    };
+    if rewrites.is_empty() || poly_with(&replay(left), false) != poly_with(&replay(right), false) {
         return false;
     }
     entries.insert(replay_fact(&rewrites, goal));
