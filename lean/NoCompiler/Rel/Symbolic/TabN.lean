@@ -63,6 +63,24 @@ theorem decAugN_sound {tab : TabN} {d : Path → Tm → Option Bool} (ht : TabNO
     (hd : DecSound d) : DecSound (decAugN tab d) :=
   decAug_sound (TabN.asLiterals_ok ht) hd
 
+/-- Extend a path with the new conclusions of each dependency layer, once per segment. -/
+def extendLayers (layers : List TabN) (P : Path) : Path :=
+  layers.foldl (fun path layer =>
+    path ++ (tabExtra layer.asLiterals path).filter (fun q => !path.contains q)) P
+
+theorem extendLayers_holds {layers : List TabN} {ρ : Env} {P : Path}
+    (facts : ∀ layer ∈ layers, TabNOk layer) (hp : P.Holds ρ) :
+    (extendLayers layers P).Holds ρ := by
+  induction layers generalizing P with
+  | nil => exact hp
+  | cons layer rest ih =>
+    apply ih (fun t h => facts t (List.mem_cons_of_mem _ h))
+    intro q hq
+    rcases List.mem_append.mp hq with old | new
+    · exact hp q old
+    · exact tabExtra_holds (TabN.asLiterals_ok (facts layer List.mem_cons_self)) hp q
+        (List.mem_append_right _ (List.mem_filter.mp new).1)
+
 /-- Apply the dependency layers in the order supplied by the replay. -/
 def decAugLayers (layers : List TabN) (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool :=
   match layers with

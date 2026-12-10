@@ -351,6 +351,7 @@ struct Ctx<'a> {
     replay_hints: BTreeSet<String>,
     replay_word32: BTreeSet<String>,
     replay_calls: BTreeSet<String>,
+    replay_call_entries: BTreeSet<String>,
     replay_jump_entries: BTreeSet<String>,
 }
 
@@ -395,7 +396,7 @@ impl Ctx<'_> {
                     if self.depth < 4 {
                         if self.emit_replay {
                             self.replay_jump_entries
-                                .insert(replay_jump_entry(self.depth, pc, &s, &facts));
+                                .insert(replay_entry(self.depth, pc, &s, &facts));
                         }
                         self.depth += 1;
                         br.push(format!("jump sum@{pc:#x}"));
@@ -435,17 +436,15 @@ impl Ctx<'_> {
                 };
                 let (a0, a1, a2) = (s.regs[10].clone(), s.regs[11].clone(), s.regs[12].clone());
                 if self.emit_replay {
-                    let path = facts
-                        .iter()
-                        .map(|fact| format!("({}, true)", crate::relcert::lean(fact)))
-                        .collect::<Vec<_>>()
-                        .join(", ");
                     self.replay_calls.insert(format!(
-                        "({pc:#x}#64, [{path}], {}, {}, {})",
+                        "({pc:#x}#64, {}, {}, {}, {})",
+                        replay_path(&facts),
                         crate::relcert::lean(&a0),
                         crate::relcert::lean(&a1),
                         crate::relcert::lean(&a2)
                     ));
+                    self.replay_call_entries
+                        .insert(replay_entry(self.depth, pc, &s, &facts));
                 }
                 for (_, condition) in self.contract_pre.iter().filter(|(entry, _)| *entry == pc) {
                     let args =
@@ -1127,7 +1126,7 @@ fn replay_path(facts: &[T]) -> String {
     format!("[{literals}]")
 }
 
-fn replay_jump_entry(depth: usize, pc: u64, state: &St8, facts: &[T]) -> String {
+fn replay_entry(depth: usize, pc: u64, state: &St8, facts: &[T]) -> String {
     let regs = state
         .regs
         .iter()
@@ -2517,6 +2516,7 @@ fn loop_update_facts(
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
+        replay_call_entries: BTreeSet::new(),
         replay_jump_entries: BTreeSet::new(),
     };
     explore.run(
@@ -3667,6 +3667,7 @@ pub(crate) fn explore(
         replay_hints: BTreeSet::new(),
         replay_word32: BTreeSet::new(),
         replay_calls: BTreeSet::new(),
+        replay_call_entries: BTreeSet::new(),
         replay_jump_entries: BTreeSet::new(),
     };
     let start = St8 {
@@ -3816,7 +3817,7 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
@@ -3827,6 +3828,10 @@ pub(crate) fn explore(
             transitions.join(", "),
             cx.replay_word32.into_iter().collect::<Vec<_>>().join(", "),
             cx.replay_calls.into_iter().collect::<Vec<_>>().join(", "),
+            cx.replay_call_entries
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", "),
             cx.replay_jump_entries
                 .into_iter()
                 .collect::<Vec<_>>()

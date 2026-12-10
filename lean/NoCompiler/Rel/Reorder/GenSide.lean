@@ -225,6 +225,22 @@ def Spec.findJ (p : Word) : Option Jmp :=
   | some J => some (.sum J)
   | none => (S.maps.find? (fun J => J.hd == p)).map .map
 
+/-- Load dependency facts available at the current segment's variable scope. -/
+def Spec.seedPath (S : Spec) (d : Nat) (P : Path) : Path :=
+  if !S.search && S.refs.isEmpty then
+    extendLayers (S.layers.map (fun layer => layer.filter (fun row => row.2.1.under (fb d)))) P
+  else P
+
+theorem Spec.seedPath_holds (S : Spec) {d : Nat} {P : Path} {ρ : Env} (hP : P.Holds ρ) :
+    (S.seedPath d P).Holds ρ := by
+  unfold Spec.seedPath
+  split
+  · refine extendLayers_holds ?_ hP
+    intro t ht e he
+    obtain ⟨layer, member, rfl⟩ := List.mem_map.mp ht
+    exact S.layersOk layer member e (List.mem_filter.mp he).1
+  · exact hP
+
 /-- The unit's exploration from `σ` under `P`, at jump depth `d` with jumps `rs` behind: the
     path ends at the unit's head or exit, each with the jumps on its way; at a loop head, the
     jump (`jumpOk`) and on from its exit. -/
@@ -232,7 +248,7 @@ def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path) : Nat → Nat → L
     Option (List (Rel.Side × Path × List JRec))
   | 0, _, _, _, _ => none
   | n + 1, d, rs, σ, P =>
-    match explore I (S.cfg I c D) S.fuel [] σ P with
+    match explore I (S.cfg I c D) S.fuel [] σ (S.seedPath d P) with
     | none => none
     | some outs => optJoin (outs.map fun o =>
         match o.1.pc.bind S.findJ with
@@ -555,8 +571,9 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
     · cases h
     rename_i outs0 hexp
     obtain ⟨o, ho, hpo, u, m, hr, hru, hm, hst⟩ :=
-      explore_sound hI (S.cfg I c D) rfl (decBits_sound (decLem_sound S.decX_sound)) (resolveP_ld (decLem_sound S.decX_sound)) hcc hret hu S.fuel [] σ P outs0
-        hexp s m0 hrep hP hsome hrun
+      explore_sound hI (S.cfg I c D) rfl (decBits_sound (decLem_sound S.decX_sound))
+        (resolveP_ld (decLem_sound S.decX_sound)) hcc hret hu S.fuel [] σ (S.seedPath d P) outs0
+        hexp s m0 hrep (S.seedPath_holds hP) hsome hrun
     obtain ⟨a, ha, hsub⟩ := optJoin_sub h _ (List.mem_map_of_mem ho)
     split at ha
     · rename_i J hJ
