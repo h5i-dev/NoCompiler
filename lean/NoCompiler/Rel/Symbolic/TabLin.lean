@@ -70,6 +70,119 @@ theorem rewriteChecks_sound {tab : TabN} (h : tab.all rewriteCheck = true) : Tab
   rw [norm_B] at value
   simpa only [Tm.B, rwP_eval hP] using value
 
+private def factors : Tm → List Tm
+  | .rop .mul a b => factors a ++ factors b
+  | .lit w => if w = 1 then [] else [.lit w]
+  | t => [t]
+
+private def product (ρ : Env) (xs : List Tm) : Word :=
+  xs.foldr (fun a z => a.W ρ * z) 1
+
+private theorem product_append (ρ : Env) (xs ys : List Tm) :
+    product ρ (xs ++ ys) = product ρ xs * product ρ ys := by
+  induction xs with
+  | nil => simp [product]
+  | cons a xs ih =>
+    simp only [List.cons_append, product, List.foldr_cons] at ih ⊢
+    rw [ih, BitVec.mul_assoc]
+
+private theorem factors_eval (ρ : Env) (t : Tm) : product ρ (factors t) = t.W ρ := by
+  induction t with
+  | rop op a b ha hb =>
+    cases op
+    case mul =>
+      change product ρ (factors a ++ factors b) = _
+      rw [product_append, ha, hb, Tm.W_rop]
+      rfl
+    all_goals simp [factors, product]
+  | lit w =>
+    unfold factors
+    split <;> simp_all [product]
+  | _ => simp [factors, product]
+
+private def orderProduct (t : Tm) : Tm :=
+  ((factors t).mergeSort (fun a b => Tm.cmp a b != .gt)).foldr (.rop .mul) (.lit 1)
+
+private theorem orderProduct_eval (ρ : Env) (t : Tm) : (orderProduct t).W ρ = t.W ρ := by
+  have fold (xs : List Tm) :
+      (xs.foldr (Tm.rop .mul) (Tm.lit 1)).W ρ = product ρ xs := by
+    induction xs with
+    | nil => rfl
+    | cons a xs ih =>
+      simp only [List.foldr_cons, Tm.W_rop, evalR, ih]
+      rfl
+  unfold orderProduct
+  rw [fold, ← factors_eval ρ t]
+  unfold product
+  apply (List.mergeSort_perm _ _).foldr_eq'
+  intro a _ b _ z
+  calc
+    b.W ρ * (a.W ρ * z) = (b.W ρ * a.W ρ) * z := (BitVec.mul_assoc _ _ _).symm
+    _ = (a.W ρ * b.W ρ) * z := congrArg (· * z) (BitVec.mul_comm _ _)
+    _ = a.W ρ * (b.W ρ * z) := BitVec.mul_assoc _ _ _
+
+private def LinW.orderProducts (p : LinW) : LinW :=
+  ⟨p.c, p.ts.foldr (fun item rest => LinW.ins item.1 (orderProduct item.2) rest) []⟩
+
+private theorem LinW.orderProducts_eval (ρ : Env) (p : LinW) :
+    p.orderProducts.eval ρ = p.eval ρ := by
+  have step (xs : List (Word × Tm)) :
+      LinW.evalT ρ (xs.foldr (fun item rest => LinW.ins item.1 (orderProduct item.2) rest) []) =
+        LinW.evalT ρ xs := by
+    induction xs with
+    | nil => rfl
+    | cons item xs ih => simp [LinW.evalT, LinW.evalT_ins, orderProduct_eval, ih]
+  simp [LinW.orderProducts, LinW.eval, step]
+
+-- Arithmetic inside a supplied equality is normalized only up to this product size.
+private def polynomial : Tm → LinW
+  | .rop .add a b => (polynomial a).add (polynomial b)
+  | .rop .sub a b => (polynomial a).sub (polynomial b)
+  | .rop .mul a b =>
+    let p := polynomial a
+    let q := polynomial b
+    if p.ts.length * q.ts.length ≤ 32 then (p.mulL q).orderProducts
+    else .atom (.rop .mul a b)
+  | t => lin t
+
+private theorem polynomial_eval (ρ : Env) (t : Tm) : (polynomial t).eval ρ = t.W ρ := by
+  induction t with
+  | rop op a b ha hb =>
+    cases op <;> simp only [polynomial, lin_eval]
+    · rw [LinW.eval_add, ha, hb]; rfl
+    · rw [LinW.eval_sub, ha, hb]; rfl
+    · split
+      · rw [LinW.orderProducts_eval, LinW.eval_mulL, ha, hb]; rfl
+      · exact LinW.eval_atom _ _
+  | _ => simp [polynomial, lin_eval]
+
+/-- Check an equality after the supplied rewrites, including association and distribution of products. -/
+def polyRewriteCheck (e : Path × Tm × Bool) : Bool :=
+  match e.2.1 with
+  | .br .beq a b =>
+    let rewrite := rwP e.1
+    e.2.2 && ((polynomial (rewrite a)).sub (polynomial (rewrite b))).const? == some 0
+  | _ => false
+
+theorem polyRewriteChecks_sound {tab : TabN} (h : tab.all polyRewriteCheck = true) : TabNOk tab := by
+  intro e he ρ hP
+  have valid := List.all_eq_true.mp h e he
+  unfold polyRewriteCheck at valid
+  split at valid
+  · rename_i a b eq
+    obtain ⟨truth, zero⟩ := Bool.and_eq_true_iff.mp valid
+    have same := LinW.const?_eval ρ (beq_iff_eq.mp zero)
+    rw [LinW.eval_sub, polynomial_eval, polynomial_eval] at same
+    simp only [Tm.W, rwP_eval hP] at same
+    rw [eq, truth, Tm.B_br]
+    change a.W ρ - b.W ρ = 0 at same
+    have eqWords : a.W ρ = b.W ρ := by
+      calc
+        a.W ρ = (a.W ρ - b.W ρ) + b.W ρ := (BitVec.sub_add_cancel _ _).symm
+        _ = b.W ρ := by rw [same, BitVec.add_comm]; simp
+    simp [evalBr, eqWords]
+  · cases valid
+
 private def decHint (h : Hint) (P : Path) (t : Tm) : Option Bool :=
   Path.lookup (P ++ lemmaFacts [h] Path.lookup P) t
 

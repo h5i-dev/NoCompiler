@@ -1278,6 +1278,7 @@ fn replay_rank_facts(
         if sat(&premises, &T::Bnot(b(claim.clone()))) == Some(false) {
             entries.insert(replay_smt_fact(&premises, &claim));
             replay_difference(&premises, &claim, hints);
+            replay_last_word_index(path, &claim, entries, hints);
             rewrites.push(claim);
         }
     }
@@ -1293,6 +1294,36 @@ fn replay_rank_facts(
     }
     entries.insert(replay_fact(&rewrites, goal));
     true
+}
+
+fn replay_last_word_index(
+    path: &[T],
+    claim: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let T::Br(eq, index, right) = claim else {
+        return;
+    };
+    let T::Rop(sub, count, one) = right.as_ref() else {
+        return;
+    };
+    if eq != "beq" || sub != "sub" || **one != lit(1) {
+        return;
+    }
+    let inside = T::Br("bltu".into(), index.clone(), count.clone());
+    let step = T::Rwop("addw".into(), index.clone(), one.clone());
+    let ended = T::Br("bge".into(), b(step), count.clone());
+    if !path.contains(&inside) || !path.contains(&ended) {
+        return;
+    }
+    if let Some(cap) = rank_cap(path, count, entries, hints)
+        && cap < 1 << 31
+    {
+        let cap = lit(cap);
+        let entry = replay_fact(&[inside, unsigned_le(count, &cap), ended], claim);
+        hints.insert(replay_hint("lastWordIndex", &[index, count, &cap], &entry));
+    }
 }
 
 fn replay_difference(path: &[T], claim: &T, hints: &mut BTreeSet<String>) {

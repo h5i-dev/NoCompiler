@@ -53,6 +53,8 @@ inductive NLemma
   /-- A fixed-width read of one element ends before the region's limit. -/
   | indexedSpan
   | ltOfConstLower
+  /-- A bounded word counter is at its last index when incrementing reaches the limit. -/
+  | lastWordIndex
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -159,6 +161,12 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     else none
   | .ltOfConstLower, [.lit a, .lit b, c] =>
     if a.toNat < b.toNat then some ([leT (.lit b) c], [ltT (.lit a) c]) else none
+  | .lastWordIndex, [index, count, .lit cap] =>
+    if cap.toNat < 2 ^ 31 then
+      some ([ltT index count, leT count (.lit cap),
+        .br .bge (.rwop .addw index (.lit 1)) count],
+        [eqT index (.rop .sub count (.lit 1))])
+    else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun (x, y) =>
       let word := Tm.rwop .addw a b

@@ -385,6 +385,33 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, ltT_B, leT_B, lit,
       decide_eq_true_eq] at hp ⊢
     exact Nat.lt_of_lt_of_le less hp
+  | .lastWordIndex, [index, count, .lit cap], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i capFits
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      ltT_B, leT_B, lit, decide_eq_true_eq, eqT_B, beq_iff_eq] at hp ⊢
+    obtain ⟨inside, extent, branch⟩ := hp
+    have small : (index.W ρ).toNat + 1 < 2 ^ 31 := by omega
+    have exactStep := addw_exact (index.W ρ) (1#64) (by simpa using small)
+    have nextNat : (index.W ρ + 1#64).toNat = (index.W ρ).toNat + 1 := by
+      rw [BitVec.toNat_add]
+      change ((index.W ρ).toNat + 1) % 2 ^ 64 = (index.W ρ).toNat + 1
+      exact Nat.mod_eq_of_lt (by omega)
+    change (!((evalRW .addw (index.W ρ) 1#64).slt (count.W ρ))) = true at branch
+    rw [exactStep] at branch
+    have ended : (count.W ρ).toInt ≤ (index.W ρ + 1#64).toInt := by
+      apply Int.le_of_not_gt
+      intro earlier
+      rw [BitVec.slt_iff_toInt_lt.mpr earlier] at branch
+      cases branch
+    rw [BitVec.toInt_eq_toNat_of_lt (by omega : 2 * (count.W ρ).toNat < 2 ^ 64),
+      BitVec.toInt_eq_toNat_of_lt (by rw [nextNat]; omega :
+        2 * (index.W ρ + 1#64).toNat < 2 ^ 64), nextNat] at ended
+    have equal : index.W ρ + 1#64 = count.W ρ := BitVec.eq_of_toNat_eq (by rw [nextNat]; omega)
+    change index.W ρ = count.W ρ - 1#64
+    rw [← equal, BitVec.add_sub_cancel]
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
