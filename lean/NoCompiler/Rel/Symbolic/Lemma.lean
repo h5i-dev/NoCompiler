@@ -37,6 +37,8 @@ inductive NLemma
   /-- Ordered constant offsets of the same base in a nonwrapping range. -/
   | offsetLt
   | offsetLe
+  /-- `base ≤ base + c` (no wrap), `a ≤ b ≤ c` ⊢ `base + a ≤ base + b`. -/
+  | offsetLeSpan
   /-- A byte inside a nonwrapping region ends before a later address. -/
   | cellBefore
   | ltRightEq
@@ -145,6 +147,11 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
   | .offsetLe, [base, .lit a, .lit b, .lit cap] =>
     if a.toNat ≤ b.toNat && cap.toNat + b.toNat < 2 ^ 64 then
       some ([leT base (.lit cap)],
+        [leT (addT base (.lit a)) (addT base (.lit b))])
+    else none
+  | .offsetLeSpan, [base, .lit a, .lit b, .lit c] =>
+    if a.toNat ≤ b.toNat && b.toNat ≤ c.toNat then
+      some ([leT base (addT base (.lit c))],
         [leT (addT base (.lit a)) (addT base (.lit b))])
     else none
   | .cellBefore, [addr, base, offset, size, limit] =>

@@ -477,8 +477,8 @@ def decideQ (m : CertMode) (q : Query) : Bool :=
           else (List.range q.hyps.length, selectHyps q (List.range q.hyps.length), cs)
         dbgTrace s!"CERT {tag} {q.hyps.length} {(repr q.goal).pretty 1000000000} ::: {keep} ::: {certsStr (pruneCerts q' cs')}"
           fun _ => true
-      else false
-    | none => false
+      else dbgTrace s!"FAIL {tag} {q.hyps.length} {(repr q.goal).pretty 1000000000} ::: {(repr q.hyps).pretty 1000000000}" fun _ => false
+    | none => dbgTrace s!"FAIL {tag} {q.hyps.length} {(repr q.goal).pretty 1000000000} ::: {(repr q.hyps).pretty 1000000000}" fun _ => false
   -- an entry is replayed only on the query it was found for (same goal, same number of
   -- hypotheses): replaying it against another query's hypotheses can be very costly
   -- and on the hypotheses it records (`keep`, found by `minimizeHyps`)

@@ -2,6 +2,7 @@ import Person.Nest.CoreL
 import Person.Nest.HeadW
 import Person.Nest.HvalLFacts
 import Person.Nest.ValL
+import NoCompiler.ISA.RV64.Rel.LoweredU
 
 /-! **hread** (by hand): R's closed form with L's finish reads the input, filter, multiplier,
 shift and bias arrays only, all below `out`, which lies below `sp`; the zone is `[sp, sp + 2384)`.
@@ -10,6 +11,8 @@ channels in pairs, so it needs `OD` even (`hev`). -/
 namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvReorder
   Person.ConvCmp
+
+variable (uq : Nat → Word → Word → Word → Word)
 
 theorem bsum_congr {w : Nat} : ∀ (n : Nat) {g g' : Nat → BitVec w}, (∀ t, t < n → g t = g' t) →
     bsum n g = bsum n g'
@@ -51,15 +54,24 @@ theorem idx_lt {j k A B : Nat} (hj : j < A) (hk : k < B) : j * B + k < A * B := 
   omega
 
 set_option maxHeartbeats 1000000 in
-theorem hreadL
-    (hev : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 → (w0 30).toNat % 2 = 0)
+/-- A finish that reads the memory only through channel `oc`'s multiplier, shift and bias words. -/
+def FinCongr (fin : (Nat → Word) → (Word → Byte) → Nat → BitVec 32 → BitVec 8) : Prop :=
+  ∀ (w0 : Nat → Word) (m m' : Word → Byte) (oc : Nat) (a : BitVec 32),
+    (opT oc (w0 11)).W (mEnv m) = (opT oc (w0 11)).W (mEnv m') →
+    (opT oc (w0 12)).W (mEnv m) = (opT oc (w0 12)).W (mEnv m') →
+    (opT oc (w0 17)).W (mEnv m) = (opT oc (w0 17)).W (mEnv m') → fin w0 m oc a = fin w0 m' oc a
+
+theorem finL_congr' : FinCongr finL := fun _ _ _ oc a h11 h12 h17 => finL_congr oc a h11 h12 h17
+
+theorem hreadL (fin : (Nat → Word) → (Word → Byte) → Nat → BitVec 32 → BitVec 8) (hfin : FinCongr fin)
+    (hev : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 → (w0 30).toNat % 2 = 0)
     (hlen : ∀ w0, BCI.R.len.W (env0 w0) = w0 3 * w0 4 * w0 30)
     (hzone : BCI.R.left.zone = 0 ∧ BCI.R.left.zoneHi = 2384) :
-    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
       (∀ x, ¬ BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
       ∀ i, i < (BCI.R.len.W (env0 w0)).toNat →
-        FR (finL w0 u0.mem) u0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i =
-          FR (finL w0 v0.mem) v0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i := by
+        FR (fin w0 u0.mem) u0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i =
+          FR (fin w0 v0.mem) v0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i := by
   intro w0 N u0 v0 hinv hm i hi
   have hevn := hev w0 N u0 hinv
   obtain ⟨ρ, hc, -, -, hw, -⟩ := hinv
@@ -138,7 +150,7 @@ theorem hreadL
     exact hlow _ (by rw [g1]; exact g2)
   unfold FR
   rw [hDn]
-  rw [finL_congr (i % (w0 30).toNat) _ (hop 11 MU1 MU2) (hop 12 SH1 SH2) (hop 17 BI1 BI2)]
+  rw [hfin w0 u0.mem v0.mem (i % (w0 30).toNat) _ (hop 11 MU1 MU2) (hop 12 SH1 SH2) (hop 17 BI1 BI2)]
   congr 2
   apply accR_congr
   · intro k hk; rw [hDn] at hk; exact hfW _ (by omega) k hk
@@ -150,12 +162,14 @@ end Person.ConvNest
 namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvReorder
 
+variable (uq : Nat → Word → Word → Word → Word)
+
 theorem hzoneL : BCI.R.left.zone = 0 ∧ BCI.R.left.zoneHi = 2384 := by native_decide
 
 theorem hlenBL (w0 : Nat → Word) : BCI.R.len.W (env0 w0) = w0 3 * w0 4 * w0 30 := hlenL w0
 
 /-- `OD` is even at L's head (a fact of its cut, from the candidate's guard). -/
-theorem hevL : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+theorem hevL : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
     (w0 30).toNat % 2 = 0 := by
   intro w0 N u0 hinv
   obtain ⟨ρ, hc, -, -, hw, -⟩ := hinv
@@ -171,15 +185,15 @@ theorem hevL : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 
 
 /-- **hread** with L's finish (no hypothesis left). -/
 theorem hreadL_closed :
-    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
       (∀ x, ¬ BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
       ∀ i, i < (BCI.R.len.W (env0 w0)).toNat →
         Person.ConvCmp.FR (finL w0 u0.mem) u0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i =
           Person.ConvCmp.FR (finL w0 v0.mem) v0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i :=
-  hreadL hevL hlenBL hzoneL
+  hreadL uq finL finL_congr' (hevL uq) hlenBL hzoneL
 
 /-- **hD8**: `D = 8·D8 ≤ 256` at L's head. -/
-theorem hD8L : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+theorem hD8L : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
     8 * D8L w0 ≤ 256 := by
   intro w0 N u0 hinv
   obtain ⟨ρ, hc, -, -, hw, -⟩ := hinv
@@ -192,13 +206,13 @@ theorem hD8L : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 
   unfold D8L; omega
 
 /-- **hread** with L's finish, given `OD` even at L's head. -/
-theorem hreadL' (hev : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+theorem hreadL' (hev : ∀ w0 N u0, BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
     (w0 30).toNat % 2 = 0) :
-    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.mach) Lowered.isa w0 N 0 u0 →
+    ∀ w0 N u0 (v0 : State), BCI.R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
       (∀ x, ¬ BCI.R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
       ∀ i, i < (BCI.R.len.W (env0 w0)).toNat →
         Person.ConvCmp.FR (finL w0 u0.mem) u0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i =
           Person.ConvCmp.FR (finL w0 v0.mem) v0.mem (w0 14) (w0 16) (D8L w0) (w0 30).toNat i :=
-  hreadL hev hlenBL hzoneL
+  hreadL uq finL finL_congr' hev hlenBL hzoneL
 
 end Person.ConvNest

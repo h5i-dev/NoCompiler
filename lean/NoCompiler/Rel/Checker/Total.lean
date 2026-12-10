@@ -61,6 +61,30 @@ theorem runsWith_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
       (by simp [cfgRun]) hexits (by rw [e1]; exact hret) hx rep (factsPath_holds hpre) rfl
   exact ⟨u, run_of_gen run⟩
 
+/-- `runsWith_sound` with the end: one of the exploration's ends (its side and path) represents
+    the run's last state. -/
+theorem runsWith_end {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {c : Code} {D : Dom}
+    {e : Word} {X : Cert} {outs : List (Side × Path)}
+    (hx : Gen.exploreP Lowered.isa Lowered.need (cfgRun (decLem X.lemmas dec) X c D) X.fuel []
+      (entrySide e) (factsPath X.pre) = some outs)
+    (hexits : X.exits.all (fun p => !Lowered.isa.inDom D p) = true) {s : State} (hpc : s.pc = e)
+    (hlive : s.exit = none) (hret : ¬ D.mem (s.reg Reg.ra)) (hra : aligned (s.reg Reg.ra) 4)
+    (hpre : X.Pre s) :
+    ∃ o ∈ outs, o.2.Holds (entryEnv s) ∧ ∃ l, Gen.Rep (traceMach s.trace) Lowered.isa.ra
+      (entryEnv s) o.1 l ∧ Run c D s l := by
+  let M := traceMach s.trace
+  have hd := decLem_sound (ls := X.lemmas) hdec
+  have rep : Gen.Rep M Lowered.isa.ra (entryEnv s) (entrySide e) s :=
+    ⟨hpc, hlive, fun r hr => by simp [M, traceMach, Generic.Rel.withInvariant, Lowered.mach,
+        entryEnv, entrySide, Gen.get],
+      fun _ hk => absurd hk (Nat.not_lt_zero _), rfl, trivial, rfl⟩
+  have e1 : (entryEnv s).w Lowered.isa.ra = s.reg Reg.ra := rfl
+  obtain ⟨o, ho, hp, u, hru, run⟩ :=
+    Gen.exploreP_run (M := M) (traceSym s.trace) (progressTrace s.trace)
+      (cfgRun (decLem X.lemmas dec) X c D) rfl hd (resolveP_ld hd) (by rw [e1]; exact hra) rfl
+      (by simp [cfgRun]) hexits (by rw [e1]; exact hret) hx rep (factsPath_holds hpre) rfl
+  exact ⟨o, ho, hp, u, hru, run_of_gen run⟩
+
 theorem runsV_sound {c : Code} {D : Dom} {e : Word} {X : Cert} (h : runsV c D e X = true)
     (ht : TableOk X.table) {s : State} (hpc : s.pc = e) (hlive : s.exit = none)
     (hret : ¬ D.mem (s.reg Reg.ra)) (hra : aligned (s.reg Reg.ra) 4) (hpre : X.Pre s) :

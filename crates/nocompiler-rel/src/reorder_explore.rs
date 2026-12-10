@@ -1965,8 +1965,164 @@ fn replay_stack_access(
                     hints,
                 )
         }
+        (false, false) => {
+            replay_indexed_span(
+                path,
+                (store, store_width),
+                (read, read_width),
+                entries,
+                hints,
+            ) || replay_indexed_span(
+                path,
+                (read, read_width),
+                (store, store_width),
+                entries,
+                hints,
+            ) || replay_array_before(
+                path,
+                (read, read_width),
+                (store, store_width),
+                entries,
+                hints,
+            ) || replay_array_before(
+                path,
+                (store, store_width),
+                (read, read_width),
+                entries,
+                hints,
+            )
+        }
         _ => false,
     }
+}
+
+/// Two indexed accesses in separate arrays, `lo`'s array ending at or before the base of `hi`'s
+/// (a one-byte `hi`): `lo`'s span ends at that base (`indexedSpan`, the base as the limit), the
+/// base is at or below `hi` (`prefixMono` from index 0), and the two chain (`leTrans`).
+fn replay_array_before(
+    path: &[T],
+    (lo, lo_width): (&T, u64),
+    (hi, hi_width): (&T, u64),
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    if hi_width != 1 {
+        return false;
+    }
+    let mut hi_terms = Vec::new();
+    summands(hi, &mut hi_terms);
+    let mut rewrites = Vec::new();
+    if hi_terms.iter().any(|t| matches!(t, T::Rwop(..))) {
+        let mut widened = Vec::new();
+        for term in hi_terms {
+            if matches!(term, T::Rwop(..)) {
+                let Some((term, _)) =
+                    replay_widen_index(path, &term, entries, hints, &mut rewrites, 12)
+                else {
+                    return false;
+                };
+                summands(&term, &mut widened);
+            } else {
+                widened.push(term);
+            }
+        }
+        hi_terms = widened;
+    }
+    let wide = hi_terms
+        .iter()
+        .cloned()
+        .reduce(|a, c| T::Rop("add".into(), b(a), b(c)))
+        .unwrap_or(lit(0));
+    for (base, size) in regions(path) {
+        if !hi_terms.contains(&base) || mentions(lo, &base) {
+            continue;
+        }
+        let T::Rop(op, a, c) = &size else {
+            continue;
+        };
+        if op != "mul" {
+            continue;
+        }
+        let (stride, count) = match (a.as_ref(), c.as_ref()) {
+            (T::Lit(stride), count) | (count, T::Lit(stride)) if *stride != 0 => {
+                (*stride, count.clone())
+            }
+            _ => (1, size.clone()),
+        };
+        let mut index_poly = poly_with(
+            &T::Rop("sub".into(), b(wide.clone()), b(base.clone())),
+            false,
+        );
+        if index_poly.values().any(|k| k % stride != 0) {
+            continue;
+        }
+        for k in index_poly.values_mut() {
+            *k /= stride;
+        }
+        let index = row_major_form(&index_poly, &count);
+        let Some(cap) = rank_cap(path, &count, entries, hints) else {
+            continue;
+        };
+        if cap.checked_mul(stride).is_none() {
+            continue;
+        }
+        let inside = T::Br("bltu".into(), b(index.clone()), b(count.clone()));
+        let stride_t = lit(stride);
+        let finish = T::Rop(
+            "add".into(),
+            b(base.clone()),
+            b(T::Rop("mul".into(), b(count.clone()), b(stride_t.clone()))),
+        );
+        let le_count = unsigned_le(&index, &count);
+        if !(replay_doubled_bound(path, &index, &count, hints)
+            || row_major_bound(path, &[], &inside, entries, hints))
+            || !smt_replay_fact(path, &unsigned_le(&base, &finish), entries)
+            || !replay_indexed_span(path, (lo, lo_width), (&base, 1), entries, hints)
+        {
+            continue;
+        }
+        entries.insert(replay_fact(std::slice::from_ref(&inside), &le_count));
+        let zero = lit(0);
+        let at = |i: &T| {
+            T::Rop(
+                "add".into(),
+                b(base.clone()),
+                b(T::Rop("mul".into(), b(i.clone()), b(stride_t.clone()))),
+            )
+        };
+        let eq_base = T::Br("beq".into(), b(base.clone()), b(at(&zero)));
+        let eq_hi = T::Br("beq".into(), b(hi.clone()), b(at(&index)));
+        entries.insert(replay_fact(&[], &eq_base));
+        entries.insert(replay_fact(&rewrites, &eq_hi));
+        entries.insert(replay_fact(&[], &unsigned_le(&zero, &index)));
+        entries.insert(replay_fact(&[], &unsigned_le(&stride_t, &stride_t)));
+        let cap_t = lit(cap);
+        let premises = [
+            eq_base,
+            eq_hi,
+            unsigned_le(&zero, &index),
+            le_count,
+            unsigned_le(&count, &cap_t),
+            unsigned_le(&stride_t, &stride_t),
+            unsigned_le(&base, &finish),
+        ];
+        let mono = replay_fact(&premises, &unsigned_le(&base, hi));
+        hints.insert(replay_hint(
+            "prefixMono",
+            &[
+                &base, hi, &base, &zero, &index, &count, &stride_t, &cap_t, &stride_t,
+            ],
+            &mono,
+        ));
+        let next = add(lo.clone(), lo_width);
+        let chain = replay_fact(
+            &[unsigned_le(&next, &base), unsigned_le(&base, hi)],
+            &unsigned_le(&next, hi),
+        );
+        hints.insert(replay_hint("leTrans", &[&next, &base, hi], &chain));
+        return true;
+    }
+    false
 }
 
 /// Widen a bounded index while recording the exact word operations and their bounds.
@@ -2110,6 +2266,50 @@ fn replay_stack_slot(path: &[T], slot: &T, width: u64, hints: &mut BTreeSet<Stri
     Some(stack)
 }
 
+/// A field of a non-stack base (a shape pointer): the path's `base <=u base + c` (no wrap) covers
+/// the field's bytes; the field's start and last byte are ordered after the base (`offsetLeSpan`).
+fn replay_base_slot(path: &[T], slot: &T, width: u64, hints: &mut BTreeSet<String>) -> Option<T> {
+    let (base, offset) = split(slot);
+    if mentions_sp(&base) || matches!(base, T::Lit(_)) {
+        return None;
+    }
+    let end = offset.checked_add(width.checked_sub(1)?)?;
+    if end == 0 {
+        // the base's own first byte: nothing to order
+        return Some(base);
+    }
+    let cap = path.iter().find_map(|fact| {
+        let (upper, lower) = match fact {
+            T::Bnot(t) => match &**t {
+                T::Br(op, upper, lower) if op == "bltu" => (upper, lower),
+                _ => return None,
+            },
+            T::Br(op, upper, lower) if op == "bgeu" => (upper, lower),
+            _ => return None,
+        };
+        if **lower != base {
+            return None;
+        }
+        let (b0, c) = split(upper);
+        (b0 == base && c >= end && c < 1 << 32).then_some(c)
+    })?;
+    let premise = unsigned_le(&base, &add(base.clone(), cap));
+    for (from, to) in [(0, offset), (offset, end)] {
+        if from < to {
+            let entry = replay_fact(
+                std::slice::from_ref(&premise),
+                &unsigned_le(&add(base.clone(), from), &add(base.clone(), to)),
+            );
+            hints.insert(replay_hint(
+                "offsetLeSpan",
+                &[&base, &lit(from), &lit(to), &lit(cap)],
+                &entry,
+            ));
+        }
+    }
+    Some(base)
+}
+
 fn replay_slot_limit(finish: &T, stack: &T, slot: &T, hints: &mut BTreeSet<String>) -> T {
     let limit = unsigned_le(finish, slot);
     if stack != slot {
@@ -2128,7 +2328,9 @@ fn replay_indexed_span(
     entries: &mut BTreeSet<String>,
     hints: &mut BTreeSet<String>,
 ) -> bool {
-    let Some(stack) = replay_stack_slot(path, slot, slot_width, hints) else {
+    let Some(stack) = replay_stack_slot(path, slot, slot_width, hints)
+        .or_else(|| replay_base_slot(path, slot, slot_width, hints))
+    else {
         return false;
     };
     let dbg = std::env::var("NC_EXPLORE_STUCK").is_ok() && width == 1;
@@ -2137,6 +2339,30 @@ fn replay_indexed_span(
     if dbg {
         eprintln!("span: addr {addr:?} regions {:?}", regions(path));
     }
+    // 32-bit index arithmetic (`addw`/`mulw` of loaded dimensions): widened to exact `add`/`mul`
+    // of the path's variables, each step a checked width fact (`rewrites`)
+    let mut rewrites = Vec::new();
+    if address_terms.iter().any(|t| matches!(t, T::Rwop(..))) {
+        let mut widened = Vec::new();
+        for term in address_terms {
+            if matches!(term, T::Rwop(..)) {
+                let Some((term, _)) =
+                    replay_widen_index(path, &term, entries, hints, &mut rewrites, 12)
+                else {
+                    return false;
+                };
+                summands(&term, &mut widened);
+            } else {
+                widened.push(term);
+            }
+        }
+        address_terms = widened;
+    }
+    let wide_addr = address_terms
+        .iter()
+        .cloned()
+        .reduce(|a, c| T::Rop("add".into(), b(a), b(c)))
+        .unwrap_or(lit(0));
     for (base, size) in regions(path) {
         let T::Rop(op, a, c) = &size else {
             continue;
@@ -2154,7 +2380,7 @@ fn replay_indexed_span(
             _ if width == 1 => (1, &size),
             _ => continue,
         };
-        let offset = T::Rop("sub".into(), b(addr.clone()), b(base.clone()));
+        let offset = T::Rop("sub".into(), b(wide_addr.clone()), b(base.clone()));
         let mut index_poly = poly_with(&offset, false);
         if index_poly
             .values()
@@ -2165,7 +2391,7 @@ fn replay_indexed_span(
         for coefficient in index_poly.values_mut() {
             *coefficient /= stride;
         }
-        let index = unpoly(&index_poly);
+        let index = row_major_form(&index_poly, count);
         let Some(cap) = rank_cap(path, count, entries, hints) else {
             if dbg {
                 eprintln!("span: no cap for {count:?}");
@@ -2198,7 +2424,7 @@ fn replay_indexed_span(
             b(T::Rop("mul".into(), b(index.clone()), b(stride.clone()))),
         );
         let equality = T::Br("beq".into(), b(addr.clone()), b(position));
-        entries.insert(replay_fact(&[], &equality));
+        entries.insert(replay_fact(&rewrites, &equality));
         let cap = lit(cap);
         let facts = [equality, inside, unsigned_le(count, &cap), no_wrap, limit];
         let next = add(addr.clone(), width);
@@ -3494,13 +3720,12 @@ fn load(op: &str, m: &T, a: &T) -> T {
                 return false;
             };
             FACTS.with(|path| {
-                replay_stack_access(
-                    &path.borrow(),
-                    (store, width),
-                    (a, ld_width(op).0),
-                    facts,
-                    hints,
-                )
+                let path = path.borrow();
+                replay_stack_access(&path, (store, width), (a, ld_width(op).0), facts, hints)
+                    // linear addresses: the case of `disjLits` that holds, as solver rows
+                    || (!nonlinear(store)
+                        && !nonlinear(a)
+                        && replay_disjoint(&path, (store, width), (a, ld_width(op).0), facts))
             })
         })
     })
@@ -3525,7 +3750,15 @@ fn load_with(op: &str, m: &T, a: &T, mut replay_apart: impl FnMut(&T, u64) -> bo
                     _ => T::Rop("and".into(), b(v), b(lit(0xff))),
                 };
             }
-            if replay_apart(sa, *sw) || apart(sa, *sw, a, w) {
+            if replay_apart(sa, *sw) {
+                cur = m2;
+                continue;
+            }
+            if apart(sa, *sw, a, w) {
+                // apart for the solver but without the rows the Lean check needs
+                if REPLAYING.with(|r| r.get()) {
+                    eprintln!("uncertified apart: load {a:?} w{w} past store {sa:?} w{sw}");
+                }
                 cur = m2;
                 continue;
             }
@@ -3875,6 +4108,41 @@ thread_local! {
     static ATOMS: std::cell::RefCell<BTreeMap<String, T>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
+/// An index polynomial in the nested row-major shape of `count` = `mul(mul(n0, n1), n2)`: the
+/// monomials with the last radix `n2` divided by it form the major index (factored in turn by
+/// `mul(n0, n1)`), the rest the digit; `major * n2 + digit` (equal as polynomials, so the replay's
+/// facts about it hold by normalization).
+fn row_major_form(index: &Poly, count: &T) -> T {
+    let T::Rop(op, major_count, radix) = count else {
+        return unpoly(index);
+    };
+    let radix_key = format!("{:?}", radix.as_ref());
+    if op != "mul" || !matches!(radix.as_ref(), T::Var(_) | T::Ld(..)) {
+        return unpoly(index);
+    }
+    let mut major = Poly::new();
+    let mut digit = Poly::new();
+    for (monomial, k) in index {
+        if let Some(i) = monomial.iter().position(|a| *a == radix_key) {
+            let mut rest = monomial.clone();
+            rest.remove(i);
+            major.insert(rest, *k);
+        } else {
+            digit.insert(monomial.clone(), *k);
+        }
+    }
+    if major.is_empty() {
+        return unpoly(index);
+    }
+    let major = row_major_form(&major, major_count);
+    let product = T::Rop("mul".into(), b(major), radix.clone());
+    if digit.is_empty() {
+        product
+    } else {
+        T::Rop("add".into(), b(product), b(unpoly(&digit)))
+    }
+}
+
 /// A polynomial back as a term.
 fn unpoly(p: &Poly) -> T {
     let mut acc: Option<T> = None;
@@ -4149,7 +4417,11 @@ pub(crate) fn explore(
     exit_cut: Option<SubCut>,
     output: Output,
 ) -> Result<String, String> {
-    REPLAY_READS.with(|replay| replay.take());
+    // collect the certificate rows of the loads passed by a disjointness from the start: the
+    // exploration (the cuts' memories included) passes loads over stores the Lean check must pass too
+    REPLAY_READS.with(|replay| {
+        replay.replace(matches!(output, Output::Replay).then(ReadReplay::default));
+    });
     REPLAYING.with(|r| r.set(matches!(output, Output::Replay)));
     let emit_values = !matches!(output, Output::Diagnostics);
     let ro = raw.reorders.get(ix).ok_or("no such reorder block")?;
@@ -4257,7 +4529,10 @@ pub(crate) fn explore(
             ends.push((state, facts));
         }
         REPLAY_READS.with(|replay| {
-            replay.replace((sound() && matches!(output, Output::Replay)).then(ReadReplay::default));
+            let mut replay = replay.borrow_mut();
+            if replay.is_none() && matches!(output, Output::Replay) {
+                *replay = Some(ReadReplay::default());
+            }
         });
         let mut values = Vec::new();
         for cell in &ro.cells[side] {

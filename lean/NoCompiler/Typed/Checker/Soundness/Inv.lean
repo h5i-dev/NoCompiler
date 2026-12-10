@@ -211,8 +211,8 @@ theorem decideQ_sound {ι : Val} {m : CertMode} {q : Query} (h : decideQ m q = t
   · split at h
     · split at h
       · rename_i cs _ hc; exact Query.check_sound hc ι hh
-      · cases h
-    · cases h
+      · simp [dbgTrace] at h
+    · simp [dbgTrace] at h
   · obtain ⟨⟨g, n, keep, cs⟩, -, hgc⟩ := List.any_eq_true.1 h
     simp only [Bool.and_eq_true] at hgc
     exact Query.check_sound hgc.2 ι fun p hp => by

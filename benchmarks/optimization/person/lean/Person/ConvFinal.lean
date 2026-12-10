@@ -3,7 +3,7 @@ import Person.ConvHotImg
 import Person.RqShared
 import Person.Nest.FinL
 import Person.Nest.HvalLFacts
-import Person.ConvOrigTyped
+import Person.ConvOrigRqTyped
 
 /-! # The conv fast path's concrete objects, for the one-shot image
 
@@ -104,7 +104,7 @@ theorem callL :
       | sys live fetch perm effect =>
         exact .sys live ((bound s h).trans fetch) perm effect
 
-abbrev σL : Typed.Sig := NoCompiler.Typed.Export.conv_orig_typed.sig_conv_orig
+abbrev σL : Typed.Sig := NoCompiler.Typed.Export.conv_orig_rq_typed.sig_conv_orig
 
 abbrev fin := Person.ConvNest.finL
 abbrev D8 := Person.ConvNest.D8L

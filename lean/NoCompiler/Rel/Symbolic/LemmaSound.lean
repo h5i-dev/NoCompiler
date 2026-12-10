@@ -324,6 +324,24 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
       exact Nat.add_le_add_left bounds.1 _
     · cases h
+  | .offsetLeSpan, [base, .lit a, .lit b, .lit c], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · rename_i bounds
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, leT_B, lit,
+        decide_eq_true_eq] at hp ⊢
+      have hb := (base.W ρ).isLt
+      have hc := c.isLt
+      rw [addT_W, lit] at hp
+      have fits : (base.W ρ).toNat + c.toNat < 2 ^ 64 := by
+        rcases Nat.lt_or_ge ((base.W ρ).toNat + c.toNat) (2 ^ 64) with h1 | h1
+        · exact h1
+        · rw [Nat.mod_eq_sub_mod h1, Nat.mod_eq_of_lt (by omega)] at hp
+          omega
+      rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      exact Nat.add_le_add_left bounds.1 _
+    · cases h
   | .cellBefore, [addr, base, offset, size, limit], h =>
     cases h
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
