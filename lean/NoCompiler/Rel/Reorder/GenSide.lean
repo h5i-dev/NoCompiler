@@ -243,8 +243,10 @@ theorem Spec.seedPath_holds (S : Spec) {d : Nat} {P : Path} {ρ : Env} (hP : P.H
 
 /-- The unit's exploration from `σ` under `P`, at jump depth `d` with jumps `rs` behind: the
     path ends at the unit's head or exit, each with the jumps on its way; at a loop head, the
-    jump (`jumpOk`) and on from its exit. -/
-def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path → Path) : Nat → Nat → List JRec → Rel.Side → Path →
+    jump (`jumpOk`) and on from its exit. The `before` check supplies premises for the loop
+    invariant, and `after` can add facts justified by the invariant and the continuation path. -/
+def Spec.goWith (c : Img) (D : DomT) (before : List JRec → JRec → Path → Bool)
+    (after : JRec → Path → Path) : Nat → Nat → List JRec → Rel.Side → Path →
     Option (List (Rel.Side × Path × List JRec))
   | 0, _, _, _, _ => none
   | n + 1, d, rs, σ, P =>
@@ -253,17 +255,17 @@ def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path → Path) : Nat → 
     | some outs => optJoin (outs.map fun o =>
         match o.1.pc.bind S.findJ with
         | some J =>
-          if J.jumpOk I dec c D d o.1 o.2 then
+          if J.jumpOk I dec c D d o.1 o.2 && before rs (J, d, o.1) o.2 then
             let r : JRec := (J, d, o.1)
             let P' := J.contPath d o.1 o.2
             let extra := after r P'
-            Spec.goWith c D after n (d + 1) (rs ++ [r]) (J.cont d o.1)
+            Spec.goWith c D before after n (d + 1) (rs ++ [r]) (J.cont d o.1)
               (if extra.isEmpty then P' else P' ++ extra)
           else none
         | none => some [(o.1, o.2, rs)])
 
 def Spec.go (c : Img) (D : DomT) :=
-  S.goWith I dec c D (fun _ _ => [])
+  S.goWith I dec c D (fun _ _ _ => true) (fun _ _ => [])
 
 /-- What keeps the head's terms apart from the jumps' fresh variables (below `fb 0`). -/
 def Spec.static : Bool :=
@@ -476,7 +478,8 @@ theorem storeOk_M (hdec : DecSound dec) {z zh : Nat} {cells : List Tm} {P : Path
     zone and the cells holds what the start memory below its stores holds. -/
 theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List JRec}
     (hw : S.writesOk I dec o = true) {ρ : Env} (hP : o.2.1.Holds ρ)
-    (hF : ∀ r ∈ o.2.2, r.1.Fact r.2.1 r.2.2 ρ) {x : Word}
+    (hF : ∀ J d head, (.map J, d, head) ∈ o.2.2 → J.stable d head = true ∧ J.Fact d head ρ)
+    {x : Word}
     (hz : ¬ (zoneR (ρ.w I.sp) S.wz S.wzh).mem x)
     (hc : ∀ c ∈ S.cells.map (S.sT dec), c.W ρ ≠ x) :
     o.1.mem.M ρ x = (Rel.base S.start.mem).M ρ x := by
@@ -491,7 +494,7 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
   | map J =>
   simp only [Bool.and_eq_true, beq_iff_eq] at hm
   obtain ⟨⟨⟨hbm, hbA⟩, hsA⟩, hbz⟩ := hm
-  obtain ⟨hst, ⟨hM1, -⟩, hBd⟩ := hF _ hr
+  obtain ⟨hst, ⟨hM1, -⟩, hBd⟩ := hF J d oA hr
   have hst' := hst
   unfold MapSpec.stable at hst'
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, List.all_eq_true] at hst'
@@ -548,20 +551,23 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
 theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
     (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S}
     (fact : JRec → Env → Prop)
-    (scope : Env → Prop) (after : JRec → Path → Path)
+    (scope : Env → Prop) (before : List JRec → JRec → Path → Bool)
+    (after : JRec → Path → Path)
     (keepScope : ∀ d {ρ ρ'}, Agree (fb d) ρ ρ' → scope ρ → scope ρ')
     (after_sound : ∀ (r : JRec) {P ρ}, scope ρ → fact r ρ →
       P.Holds ρ → (after r P).Holds ρ)
     (transport : ∀ (r : JRec) {ρ ρ'}, r.1.stable r.2.1 r.2.2 = true →
       Agree (fb r.2.1 + 1) ρ ρ' → fact r ρ → fact r ρ')
     (jump : ∀ {J : Jmp} {d o P ρ u m} {rs : List JRec},
-      J.jumpOk I dec c D d o P = true → o.pc = some J.h →
+      S.findJ J.h = some J → J.jumpOk I dec c D d o P = true →
+      before rs (J, d, o) P = true → o.pc = some J.h →
       (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → M.retOk (ρ.w I.ra) →
       Rep M I.ra ρ o u → P.Holds ρ → (∀ r ∈ rs, fact r ρ) →
       Core.Run.N (M.step c) (M.inD D) m u sf →
       ∃ uE n, n < m ∧ Core.Run.N (M.step c) (M.inD D) n uE sf ∧
         Core.Steps (M.step c) (M.inD D) u uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
-        Rep M I.ra ρ' (J.cont d o) uE ∧ (J.contPath d o P).Holds ρ' ∧ fact (J, d, o) ρ') : ∀ n d rs σ P outs, S.goWith I dec c D after n d rs σ P = some outs →
+        Rep M I.ra ρ' (J.cont d o) uE ∧ (J.contPath d o P).Holds ρ' ∧ fact (J, d, o) ρ') :
+    ∀ n d rs σ P outs, S.goWith I dec c D before after n d rs σ P = some outs →
     ∀ (ρ : Env) (s : M.S) (m0 : Nat), (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf →
       M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome → scope ρ →
       (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ fact r ρ) →
@@ -587,11 +593,15 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
     · rename_i J hJ
       split at ha
       · rename_i hjok
+        obtain ⟨checkedJump, checkedModel⟩ := Bool.and_eq_true_iff.mp hjok
         have hpc : o.1.pc = some J.h := by
           obtain ⟨p, hp, hf⟩ := Option.bind_eq_some_iff.1 hJ
           rw [hp, findJ_h hf]
+        have declared : S.findJ J.h = some J := by
+          simpa only [hpc, Option.bind_some] using hJ
         obtain ⟨uE, m', hm', hrunE, hstE, ρ1, hag1, hrep1, hpath1, hfact1⟩ :=
-          jump hjok hpc hw hu hret hr hpo (fun r hmem => (hrs r hmem).2.2) hru
+          jump declared checkedJump checkedModel hpc hw hu hret hr hpo
+            (fun r hmem => (hrs r hmem).2.2) hru
         have h32 : ∀ i, i < 32 → i < fb d := fun i hi => by unfold fb; omega
         have hw1 : ∀ i, i < 32 → ρ1.w i = w0 i := fun i hi => by rw [hag1.w i (h32 i hi)]; exact hw i hi
         have hret1 : M.retOk (ρ1.w I.ra) := by rw [hag1.w _ (h32 _ hI.ra_lt)]; exact hret
@@ -602,7 +612,7 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
           · obtain ⟨hd, hs, hf⟩ := hrs r hr'
             exact ⟨by omega, hs, transport r hs (hag1.mono (Nat.le_of_lt (fb_mono hd))) hf⟩
           · simp only [List.mem_singleton] at hr'; subst hr'
-            exact ⟨by simp, Jmp.jumpOk_stable hjok, hfact1⟩
+            exact ⟨by simp, Jmp.jumpOk_stable checkedJump, hfact1⟩
         have scope1 := keepScope d hag1 hscope
         let extra := after (J, d, o.1) (J.contPath d o.1 o.2)
         have path1 : (if extra.isEmpty then J.contPath d o.1 o.2
@@ -638,17 +648,19 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
         Core.Steps (M.step c) (M.inD D) s u2 ∧ Agree (fb d) ρ ρ' ∧ e.2.1.Holds ρ' ∧
         Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' := by
   intro n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome hrs hrun
-  exact go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2) (fun _ => True) (fun _ _ => [])
+  exact go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2) (fun _ => True)
+    (fun _ _ _ => true) (fun _ _ => [])
     (fun _ {_ _} _ _ => trivial) (fun _ {_ _} _ _ _ _ h => nomatch h)
     (fun r {_ _} hs hag hf => r.1.fact_congr hs hag hf)
-    (fun hj hpc hw hu hret hrep hP _ hrun =>
+    (fun _ hj _ hpc hw hu hret hrep hP _ hrun =>
       Jmp.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun)
     n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome trivial hrs hrun
 
 /-- Form a checked segment from the explored ends and the locally checked loop invariants. -/
 theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     (w0 : Nat → Word) (N : Nat) {outs : List (Rel.Side × Path × List JRec)}
-    {fact : JRec → Env → Prop} (baseFact : ∀ r ρ, fact r ρ → r.1.Fact r.2.1 r.2.2 ρ)
+    {fact : JRec → Env → Prop}
+    (mapFact : ∀ J d head ρ, fact (.map J, d, head) ρ → J.stable d head = true ∧ J.Fact d head ρ)
     (hpre : S.pre I = true) (hstat : S.static = true)
     (hex : outs.all (S.endOk I dec) = true)
     (walk : ∀ k u n sf (ρ : Env), S.Inv M I w0 N k u →
@@ -696,8 +708,8 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   obtain ⟨e, he, u2, m, ⟨xw, xh, xm, xu⟩, hm, hrun2, hsteps, hag, hpo, hr2, hModel⟩ :=
     walk k u n sf ρs savedInv hw huf hret hrep hfacts hrun
   let ρx : Env := ⟨xw, xh, xm, xu⟩
-  have hF : ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρx :=
-    fun r hr => baseFact r ρx (hModel r hr)
+  have hF : ∀ J d head, (.map J, d, head) ∈ e.2.2 → J.stable d head = true ∧ J.Fact d head ρx :=
+    fun J d head hr => mapFact J d head ρx (hModel _ hr)
   -- the end valuation also represents the head's cut at `u`
   let ρ'' : Env := ⟨xw, ρ.h, xm, xu⟩
   have hag'' : Agree (fb 0) ρ ρ'' := ⟨fun i hi => hag.w i hi, rfl, hag.m, hag.u⟩
@@ -812,7 +824,7 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
       · obtain ⟨⟨h0, hnv⟩, hb, hNb, -, -, -⟩ := hbs' B hBm
         refine BufInv.endOk_sound hdec (List.all_eq_true.1 hbE B hBm) hmemR
           (Nat.le_trans (by unfold fb; omega) h0) hnv hb hNb hpo (hBx B hBm) fun r hr => ?_
-        exact hF _ (mem_mapRecs hr)
+        exact hF _ _ _ (mem_mapRecs hr)
       · rw [era, ← hrax]; exact hch
       · rw [era]; exact hret
       · show ρx.u = _; exact hux
@@ -844,7 +856,7 @@ theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
             obtain ⟨⟨⟨⟨hcv, hnv⟩, hb⟩, hN⟩, hpre⟩ := hB1
             exact BufInv.preOk_sound hdec hpre hmrC hcv
               (fun hm => by simp at hnv; exact hnv hm) hb hN hpo
-              fun r hr => hF _ (mem_mapRecs hr)
+              fun r hr => hF _ _ _ (mem_mapRecs hr)
       · cases hcase
   · cases hcase
 
@@ -872,7 +884,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     intro k u n sf inv lt run
     obtain ⟨u', m, hm, hrun, hsteps, hframe, hseg, hnext⟩ :=
       spec_seg_at hI hdec w0 N (fact := fun r => r.1.Fact r.2.1 r.2.2)
-        (fun _ _ h => h) hpre hstat he
+        (fun _ _ _ _ h => h) hpre hstat he
         (fun _ u n sf ρ _ hw hu hr hrep hp hrun =>
           go_sound hI hdec w0 hcc _ _ _ _ _ outs accepted ρ u n hw hu hr hrep hp
             (by simp [Spec.start, cutSide]) (by simp) hrun)

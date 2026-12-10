@@ -101,6 +101,22 @@ variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool
 def SumSpec.bEnv (oA : Rel.Side) (ρ : Env) : Env :=
   ρ.cutUsing (pin J.C [] oA oA) (J.C.memories oA oA)
 
+/-- Check a binding used to initialize a model of a sum loop. -/
+def SumSpec.headWordOk (oA : Rel.Side) (P : Path) (v : Nat) (t : Tm) : Bool :=
+  match pin J.C [] oA oA v with
+  | some bound => eqUnder dec 1 P bound t
+  | none => false
+
+theorem SumSpec.headWordOk_sound {oA : Rel.Side} {P : Path} {v : Nat} {t : Tm}
+    (hdec : DecSound dec) (checked : J.headWordOk (dec := dec) oA P v t = true)
+    {ρ : Env} (path : P.Holds ρ) : (J.bEnv oA ρ).w v = t.W ρ := by
+  unfold SumSpec.headWordOk at checked
+  split at checked
+  · rename_i pinned binding
+    simp only [SumSpec.bEnv, Env.cutUsing, binding, Option.getD_some]
+    exact eqUnder_sound hdec 1 _ _ _ checked path
+  · cases checked
+
 /-- The fold the loop computes, from the head the explored state `oA` reaches. -/
 def SumSpec.rhs (oA : Rel.Side) (ρ : Env) : Word :=
   let ρb := J.bEnv oA ρ
