@@ -146,21 +146,17 @@ theorem MapSpec.missOk_out (hdec : DecSound dec) {J : MapSpec} {d : Nat} {oA : R
     rw [BitVec.toNat_mul]; simp; omega
   have hB' : (J.base.W (J.bEnv oA ρ)).toNat + 8 * (J.NN (J.bEnv oA ρ)).toNat < 2 ^ 64 := hB
   have hbl := (J.base.W (J.bEnv oA ρ)).isLt
-  have hm := List.all_eq_true.1 h i (List.mem_range.2 hi)
+  have hm := J.missOk_byte dec hdec h hP hi
   generalize hy : a.W ρ + BitVec.ofNat 64 i = y
   rw [hy] at hyW
-  rcases Bool.or_eq_true_iff.1 hm with hb | he
-  · have := hdec ρ P _ true (beq_iff_eq.1 hb) hP
-    rw [show Tm.br .bltu (Tm.rop .add a (.lit (BitVec.ofNat 64 i))) (J.subT oA J.base) =
-      NLemma.ltT (Tm.rop .add a (.lit (BitVec.ofNat 64 i))) (J.subT oA J.base) from rfl,
-      NLemma.ltT_B, hyW, hsub] at this
-    have hyb := of_decide_eq_true this
+  dsimp only [NLemma.addT] at hm
+  rw [hyW] at hm
+  rcases hm with hyb | hey
+  · rw [hsub] at hyb
     show 8 * (J.NN (J.bEnv oA ρ)).toNat ≤ (y - J.base.W (J.bEnv oA ρ)).toNat
     rw [BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
     omega
-  · have := hdec ρ P _ true (beq_iff_eq.1 he) hP
-    rw [NLemma.leT_B, hyW, hEndW] at this
-    have hey := of_decide_eq_true this
+  · rw [hEndW] at hey
     rw [BitVec.toNat_add, h8N, Nat.mod_eq_of_lt hB'] at hey
     show 8 * (J.NN (J.bEnv oA ρ)).toNat ≤ (y - J.base.W (J.bEnv oA ρ)).toNat
     rw [BitVec.toNat_sub, show 2 ^ 64 - (J.base.W (J.bEnv oA ρ)).toNat + y.toNat =

@@ -118,10 +118,59 @@ def MapSpec.stable (d : Nat) (oA : Rel.Side) : Bool :=
 
 /-- The `w` bytes at `a` miss the buffer, under `P`. -/
 def MapSpec.missOk (oA : Rel.Side) (P : Path) (a : Tm) (w : Nat) : Bool :=
-  (List.range w).all fun i =>
-    let y := Tm.rop .add a (.lit (BitVec.ofNat 64 i))
-    dec P (.br .bltu y (J.subT oA J.base)) == some true ||
-      dec P (NLemma.leT (J.subT oA J.endT) y) == some true
+  let base := J.subT oA J.base
+  let finish := J.subT oA J.endT
+  let last := NLemma.addT a (.lit (BitVec.ofNat 64 (w - 1)))
+  (decide (w ≤ 8) && dec P (NLemma.leT a last) == some true &&
+    (dec P (NLemma.ltT last base) == some true || dec P (NLemma.leT finish a) == some true)) ||
+    (List.range w).all fun i =>
+      let y := NLemma.addT a (.lit (BitVec.ofNat 64 i))
+      dec P (NLemma.ltT y base) == some true || dec P (NLemma.leT finish y) == some true
+
+theorem MapSpec.missOk_byte {oA : Rel.Side} {P : Path} {a : Tm} {w : Nat}
+    (hdec : DecSound dec) (h : J.missOk dec oA P a w = true) {ρ : Env}
+    (hP : P.Holds ρ) {i : Nat} (hi : i < w) :
+    let byte := (NLemma.addT a (.lit (BitVec.ofNat 64 i))).W ρ
+    byte.toNat < ((J.subT oA J.base).W ρ).toNat ∨
+      ((J.subT oA J.endT).W ρ).toNat ≤ byte.toNat := by
+  simp only [MapSpec.missOk, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  rcases h with ⟨⟨hw, noWrap⟩, bounds⟩ | bytes
+  · have ha := (a.W ρ).isLt
+    have noWrap := hdec ρ P _ true noWrap hP
+    rw [NLemma.leT_B, decide_eq_true_eq, NLemma.addT_W] at noWrap
+    change (a.W ρ).toNat ≤ ((a.W ρ).toNat + (w - 1) % 2 ^ 64) % 2 ^ 64 at noWrap
+    rw [Nat.mod_eq_of_lt (by omega : w - 1 < 2 ^ 64)] at noWrap
+    have fits : (a.W ρ).toNat + (w - 1) < 2 ^ 64 := by
+      apply Classical.byContradiction
+      intro outside
+      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at noWrap
+      omega
+    have lastNat : ((NLemma.addT a (.lit (BitVec.ofNat 64 (w - 1)))).W ρ).toNat =
+        (a.W ρ).toNat + (w - 1) := by
+      rw [NLemma.addT_W]
+      change ((a.W ρ).toNat + (w - 1) % 2 ^ 64) % 2 ^ 64 = _
+      rw [Nat.mod_eq_of_lt (by omega : w - 1 < 2 ^ 64), Nat.mod_eq_of_lt fits]
+    have byteNat : ((NLemma.addT a (.lit (BitVec.ofNat 64 i))).W ρ).toNat = (a.W ρ).toNat + i := by
+      rw [NLemma.addT_W]
+      change ((a.W ρ).toNat + i % 2 ^ 64) % 2 ^ 64 = _
+      rw [Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt (by omega)]
+    dsimp only
+    rw [byteNat]
+    rcases bounds with before | after
+    · have before := hdec ρ P _ true before hP
+      rw [NLemma.ltT_B, decide_eq_true_eq, lastNat] at before
+      exact Or.inl (by omega)
+    · have after := hdec ρ P _ true after hP
+      rw [NLemma.leT_B, decide_eq_true_eq] at after
+      exact Or.inr (by omega)
+  · have atByte := List.all_eq_true.1 bytes i (List.mem_range.2 hi)
+    rcases Bool.or_eq_true_iff.1 atByte with before | after
+    · have hb := hdec ρ P _ true (beq_iff_eq.1 before) hP
+      rw [NLemma.ltT_B, decide_eq_true_eq] at hb
+      exact Or.inl hb
+    · have ha := hdec ρ P _ true (beq_iff_eq.1 after) hP
+      rw [NLemma.leT_B, decide_eq_true_eq] at ha
+      exact Or.inr ha
 
 /-- The jump at an explored state `oA` (at the loop's head) with path `P`, as the `d`-th jump. -/
 def MapSpec.jumpOk (c : Img) (D : DomT) (d : Nat) (oA : Rel.Side) (P : Path) : Bool :=
@@ -291,9 +340,8 @@ theorem MapSpec.jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : D
     · intro p hp y hy
       have hpu := stores_under _ hmb p hp
       rw [hag.W _ hpu] at hy
-      have hmiss := (hsto p hp).2
-      unfold MapSpec.missOk at hmiss
-      have hi := List.all_eq_true.1 hmiss _ (List.mem_range.2 (show (y - p.1.W ρ).toNat < p.2 from hy))
+      have hi := J.missOk_byte dec hdec (hsto p hp).2 hP
+        (show (y - p.1.W ρ).toNat < p.2 from hy)
       have hyW : (Tm.rop .add p.1 (.lit (BitVec.ofNat 64 (y - p.1.W ρ).toNat))).W ρ = y := by
         show evalR .add (p.1.W ρ) (BitVec.ofNat 64 (y - p.1.W ρ).toNat) = y
         simp only [evalR, BitVec.ofNat_toNat, BitVec.setWidth_eq]; bv_omega
@@ -302,19 +350,14 @@ theorem MapSpec.jump_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : D
         rw [hsub]; rfl
       have h8N : (8 * J.NN ρb).toNat = 8 * (J.NN ρb).toNat := by
         rw [BitVec.toNat_mul]; simp; omega
-      rcases Bool.or_eq_true_iff.1 hi with hb | ha
-      · have := hdec ρ P _ true (beq_iff_eq.1 hb) hP
-        rw [show Tm.br .bltu (Tm.rop .add p.1 (.lit (BitVec.ofNat 64 (y - p.1.W ρ).toNat)))
-            (J.subT oA J.base) = NLemma.ltT (Tm.rop .add p.1
-            (.lit (BitVec.ofNat 64 (y - p.1.W ρ).toNat))) (J.subT oA J.base) from rfl,
-          NLemma.ltT_B, hyW, hsub] at this
-        have hyb := of_decide_eq_true this
+      dsimp only [NLemma.addT] at hi
+      rw [hyW] at hi
+      rcases hi with hyb | hey
+      · rw [hsub] at hyb
         show 8 * (J.NN ρb).toNat ≤ (y - J.base.W ρb).toNat
         rw [BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
         omega
-      · have := hdec ρ P _ true (beq_iff_eq.1 ha) hP
-        rw [NLemma.leT_B, hyW, hEndW] at this
-        have hey := of_decide_eq_true this
+      · rw [hEndW] at hey
         rw [BitVec.toNat_add, h8N, Nat.mod_eq_of_lt hB] at hey
         show 8 * (J.NN ρb).toNat ≤ (y - J.base.W ρb).toNat
         rw [BitVec.toNat_sub, show 2 ^ 64 - (J.base.W ρb).toNat + y.toNat =

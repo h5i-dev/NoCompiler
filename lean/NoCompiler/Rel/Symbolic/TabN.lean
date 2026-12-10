@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Tab
+import NoCompiler.Rel.Symbolic.Obl
 import NoCompiler.Rel.Symbolic.Sound
 
 /-! A table of decisions made outside (an SMT-driven exploration in Rust), in the exploration's
@@ -92,5 +92,42 @@ theorem decAugLayers_sound {layers : List TabN} {dec : Path → Tm → Option Bo
       cases h
       exact lookup_sound ρ P t b found hP
     · exact foldSound ρ P t b h hP
+
+/-- Consult only rows for the queried literal. Their premises are decided by earlier layers. -/
+private def lookupWith (tab : TabN) (earlier : Path → Tm → Option Bool) :
+    Path → Tm → Option Bool := fun P t =>
+  let q := litOf t
+  (tab.find? (fun e => e.2.1 == q.1 &&
+    e.1.all (fun r => earlier P r.1 == some r.2))).map (fun e => e.2.2 == q.2)
+
+private theorem lookupWith_sound {tab : TabN} {earlier : Path → Tm → Option Bool}
+    (ht : TabOk tab) (he : DecSound earlier) : DecSound (lookupWith tab earlier) := by
+  intro ρ P t b h hP
+  unfold lookupWith at h
+  obtain ⟨entry, found, result⟩ := Option.map_eq_some_iff.mp h
+  have member := List.mem_of_find?_eq_some found
+  have accepts := List.find?_some found
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at accepts
+  have holds := ht entry member ρ (fun r hr => he ρ P r.1 r.2 (accepts.2 r hr) hP)
+  rw [litOf_B, ← accepts.1, holds]
+  exact result
+
+/-- Table-only replay. Earlier layers serve as dependencies for later rows and the final table. -/
+def decLookupLayers (layers : List TabN) (tab : TabN) : Path → Tm → Option Bool :=
+  let earlier := layers.foldl (fun d layer => decOr d (lookupWith layer.asLiterals d)) Path.lookup
+  decOr earlier (lookupWith tab.asLiterals earlier)
+
+theorem decLookupLayers_sound {layers : List TabN} {tab : TabN}
+    (facts : ∀ layer ∈ layers, TabNOk layer) (ht : TabNOk tab) :
+    DecSound (decLookupLayers layers tab) := by
+  have layersSound (base : Path → Tm → Option Bool) (hb : DecSound base) :
+      DecSound (layers.foldl (fun d layer => decOr d (lookupWith layer.asLiterals d)) base) := by
+    induction layers generalizing base with
+    | nil => exact hb
+    | cons layer rest ih =>
+      exact ih (fun t h => facts t (List.mem_cons_of_mem _ h)) _
+        (decOr_sound hb (lookupWith_sound (TabN.asLiterals_ok (facts layer List.mem_cons_self)) hb))
+  have earlier := layersSound Path.lookup lookup_sound
+  exact decOr_sound earlier (lookupWith_sound (TabN.asLiterals_ok ht) earlier)
 
 end NoCompiler.Rel

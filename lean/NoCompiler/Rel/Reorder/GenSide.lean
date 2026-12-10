@@ -203,17 +203,17 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 
 /-- The exploration's linear decider: `decFast`, with the certificates of `refs` first. -/
 def Spec.decX (S : Spec) : Path → Tm → Option Bool :=
-  let base := if !S.search && S.refs.isEmpty then Path.lookup
-    else decArith1Using S.search (refutesT S.refs S.search)
-  decAugLayers S.layers (decTabN S.tab base)
+  if !S.search && S.refs.isEmpty then
+    decLookupLayers S.layers S.tab
+  else
+    decAugLayers S.layers (decTabN S.tab (decArith1Using S.search (refutesT S.refs S.search)))
 
 theorem Spec.decX_sound (S : Spec) : DecSound S.decX := by
   unfold Spec.decX
-  apply decAugLayers_sound S.layersOk
-  apply decTabN_sound S.tabOk
   split
-  · exact lookup_sound
-  · exact decArith1Using_sound S.search (refutesT_sound S.refs S.search)
+  · exact decLookupLayers_sound S.layersOk S.tabOk
+  · exact decAugLayers_sound S.layersOk (decTabN_sound S.tabOk
+      (decArith1Using_sound S.search (refutesT_sound S.refs S.search)))
 
 def Spec.cfg (c : Img) (D : DomT) : Cfg Img DomT :=
   ⟨c, D, I.inDom, [(S.h, 1), (S.exit, 1)] ++ S.jumps.map (fun J => (J.h, 1)) ++

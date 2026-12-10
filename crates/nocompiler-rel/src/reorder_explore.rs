@@ -1762,6 +1762,20 @@ fn replay_map_misses(
             return false;
         }
         let (store_anchor, offset) = split(address);
+        if *width > 1
+            && store_anchor == anchor
+            && let Some(last) = offset.checked_add(width - 1)
+            && let Some(cap) = cap.filter(|cap| cap.checked_add(last).is_some())
+        {
+            let premise = T::Br("bltu".into(), b(anchor.clone()), b(lit(cap)));
+            let end = add((**address).clone(), width - 1);
+            let entry = replay_fact(&[premise], &unsigned_le(address, &end));
+            hints.insert(replay_hint(
+                "offsetLt",
+                &[&anchor, &lit(offset), &lit(last), &lit(cap)],
+                &entry,
+            ));
+        }
         for byte in 0..*width {
             let cell = add((**address).clone(), byte);
             let below = T::Br("bltu".into(), b(cell.clone()), b(base.clone()));
