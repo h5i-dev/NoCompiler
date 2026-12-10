@@ -245,6 +245,60 @@ theorem tls_scan_step {s t s' : RV64Mixed.State}
       intro j hj
       simpa only [ea, ri, BitVec.reduceSignExtend, BitVec.add_zero] using tls_type_miss hi hj
 
+/-- When the pointer is at the sixth header, its four 64-bit field loads preserve
+    agreement, using the original instructions for the addresses and access widths. -/
+theorem tls_field_step {s t s' : RV64Mixed.State}
+    (pc : s.integer.pc = 0xa0fe6#64 ∨ s.integer.pc = 0xa0fe8#64 ∨
+      s.integer.pc = 0xa0ff0#64 ∨ s.integer.pc = 0xa0ff4#64)
+    (header : s.integer.reg 15 = 0x10158#64)
+    (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
+    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
+  have f0 : imgL.fetch 0xa0fe6#64 = some (.compressed, 0x6b90#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f1 : imgL.fetch 0xa0fe8#64 = some (.ordinary, 0x0307bc03#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f2 : imgL.fetch 0xa0ff0#64 = some (.ordinary, 0x0287ba83#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have f3 : imgL.fetch 0xa0ff4#64 = some (.ordinary, 0x0207bb03#32) := by
+    rw [Person.Orig.fetchL]; decide +kernel
+  have miss (a : Word) (lo : 0x10158 ≤ a.toNat) (hi : a.toNat ≤ 0x10188)
+      {j : Nat} (hj : j < 8) : ¬ Zp (a + BitVec.ofNat 64 j) := by
+    simp only [Zp, inRegion, decide_eq_true_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (show j < 2^64 by omega),
+      Nat.mod_eq_of_lt (show a.toNat + j < 2^64 by omega)]
+    omega
+  refine step_congrM step rfl ?_ ag
+  intro raw op fetch decoded event member
+  cases event with
+  | wr => trivial
+  | rd a n =>
+    obtain ⟨base, off, load, rfl⟩ := evs_rd member
+    rcases pc with pc | pc | pc | pc
+    all_goals rw [pc] at fetch
+    all_goals first | rw [f0] at fetch | rw [f1] at fetch | rw [f2] at fetch | rw [f3] at fetch
+    all_goals cases fetch
+    all_goals
+      first
+      | (have d : RV64Mixed.decodeFetched (.compressed, 0x6b90#32) =
+            some (.integer (.load .ld 12 15 16)) := by decide
+         rw [d] at decoded)
+      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0307bc03#32) =
+            some (.integer (.load .ld 24 15 48)) := by decide
+         rw [d] at decoded)
+      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0287ba83#32) =
+            some (.integer (.load .ld 21 15 40)) := by decide
+         rw [d] at decoded)
+      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0207bb03#32) =
+            some (.integer (.load .ld 22 15 32)) := by decide
+         rw [d] at decoded)
+    all_goals cases decoded
+    all_goals
+      simp only [loadBase, LdOp.width, Option.some.injEq, Prod.mk.injEq] at load
+      obtain ⟨rfl, rfl, rfl⟩ := load
+      intro j hj
+      rw [ea, header]
+      exact miss _ (by decide) (by decide) hj
+
 /-- States within the TLS header search whose type load reads at or before the TLS entry. -/
 def InTlsScan (s : RV64Mixed.State) : Prop :=
   (s.integer.pc = 0xa0fd4#64 ∨ s.integer.pc = 0xa0fd8#64 ∨
