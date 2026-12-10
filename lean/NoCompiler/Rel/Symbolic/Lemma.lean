@@ -29,6 +29,8 @@ inductive NLemma
   | prefixMono
   /-- Two adjacent lanes fit when the next even index is below the even count. -/
   | pairEnd
+  /-- The current pair is last when its successor is at or beyond the even count. -/
+  | pairLast
   | leTrans
   /-- Ordered constant offsets of the same base in a nonwrapping range. -/
   | offsetLt
@@ -112,6 +114,14 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
       some ([ltT i (.lit I), leT n (.lit N), eqT (.rop .and n (.lit 1)) (.lit 0),
         .br .blt (addT twice (.lit 2)) n],
         [leT (addT twice (.lit 4)) n, ltT (addT twice (.lit 2)) n, ltT (addT twice (.lit 3)) n])
+    else none
+  | .pairLast, [i, n, .lit I, .lit N] =>
+    if 2 * I.toNat + 2 < 2 ^ 63 && N.toNat < 2 ^ 31 then
+      let twice := mulT (.lit 2) i
+      let half := Tm.rwop .srlw n (.lit 1)
+      some ([ltT i (.lit I), leT n (.lit N), eqT (.rop .and n (.lit 1)) (.lit 0),
+        ltT (addT twice (.lit 1)) n, .br .bge (addT twice (.lit 2)) n],
+        [eqT i (.rop .sub half (.lit 1))])
     else none
   | .leTrans, [a, b, c] => some ([leT a b, leT b c], [leT a c])
   | .offsetLt, [base, .lit a, .lit b, .lit cap] =>

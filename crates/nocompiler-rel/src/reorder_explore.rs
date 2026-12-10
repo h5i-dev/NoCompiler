@@ -1279,6 +1279,7 @@ fn replay_rank_facts(
             entries.insert(replay_smt_fact(&premises, &claim));
             replay_difference(&premises, &claim, hints);
             replay_last_word_index(path, &claim, entries, hints);
+            replay_last_pair(path, &claim, entries, hints);
             rewrites.push(claim);
         }
     }
@@ -1323,6 +1324,60 @@ fn replay_last_word_index(
         let cap = lit(cap);
         let entry = replay_fact(&[inside, unsigned_le(count, &cap), ended], claim);
         hints.insert(replay_hint("lastWordIndex", &[index, count, &cap], &entry));
+    }
+}
+
+fn replay_last_pair(
+    path: &[T],
+    claim: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let T::Br(eq, index, right) = claim else {
+        return;
+    };
+    let T::Rop(sub, half, one) = right.as_ref() else {
+        return;
+    };
+    let T::Rwop(shift, count, amount) = half.as_ref() else {
+        return;
+    };
+    if eq != "beq" || sub != "sub" || shift != "srlw" || **one != lit(1) || **amount != lit(1) {
+        return;
+    }
+    let Some(index_cap) = strict_cap(path, index) else {
+        return;
+    };
+    let Some(count_cap) = rank_cap(path, count, entries, hints) else {
+        return;
+    };
+    if index_cap >= (1 << 62) - 1 || count_cap >= 1 << 31 {
+        return;
+    }
+    let doubled = T::Rop("mul".into(), b(lit(2)), index.clone());
+    let index_cap = lit(index_cap);
+    let count_cap = lit(count_cap);
+    let premises = [
+        T::Br("bltu".into(), index.clone(), b(index_cap.clone())),
+        unsigned_le(count, &count_cap),
+        T::Br(
+            "beq".into(),
+            b(T::Rop("and".into(), count.clone(), b(lit(1)))),
+            b(lit(0)),
+        ),
+        T::Br("bltu".into(), b(add(doubled.clone(), 1)), count.clone()),
+        T::Br("bge".into(), b(add(doubled, 2)), count.clone()),
+    ];
+    if premises
+        .iter()
+        .all(|fact| smt_replay_fact(path, fact, entries))
+    {
+        let entry = replay_fact(&premises, claim);
+        hints.insert(replay_hint(
+            "pairLast",
+            &[index, count, &index_cap, &count_cap],
+            &entry,
+        ));
     }
 }
 

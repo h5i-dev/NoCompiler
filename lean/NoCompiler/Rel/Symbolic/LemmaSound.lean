@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Checker.SoundExplore
 import NoCompiler.Rel.Symbolic.Lemma
+import NoCompiler.Rel.Symbolic.Arith
 
 /-
 Soundness of the nonlinear lemmas (Rel/Symbolic/Lemma.lean): each lemma once, for all
@@ -76,6 +77,7 @@ private theorem sumFits {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64)
   rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at h
   omega
 
+set_option maxHeartbeats 400000 in
 /-- **Each lemma.** When the premises hold, so do the conclusions. -/
 theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst args = some (ps, cs))
     (ρ : Env) (hp : ∀ p ∈ ps, p.B ρ = true) : ∀ c ∈ cs, c.B ρ = true := by
@@ -207,6 +209,54 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
         change ((addT (mulT (.lit 2) i) (.lit 3#64)).W ρ).toNat < _
         rw [offset 3 (by decide)]
         omega
+    · cases h
+  | .pairLast, [i, n, .lit I, .lit N], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · rename_i caps
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        leT_B, ltT_B, eqT_B, beq_iff_eq, lit, decide_eq_true_eq] at hp ⊢
+      obtain ⟨index, count, even, inside, atEnd⟩ := hp
+      have parity := congrArg BitVec.toNat even
+      change ((n.W ρ) &&& 1#64).toNat = 0 at parity
+      rw [BitVec.toNat_and, show (1#64).toNat = 2 ^ 1 - 1 from rfl,
+        Nat.and_two_pow_sub_one_eq_mod] at parity
+      have twice : ((mulT (.lit 2) i).W ρ).toNat = 2 * (i.W ρ).toNat := by
+        rw [mulT_W]
+        change (2 * (i.W ρ).toNat) % 2 ^ 64 = _
+        exact Nat.mod_eq_of_lt (by omega)
+      have offset (k : Nat) (small : k ≤ 2) :
+          ((addT (mulT (.lit 2) i) (.lit (BitVec.ofNat 64 k))).W ρ).toNat =
+            2 * (i.W ρ).toNat + k := by
+        rw [addT_W, twice, lit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : k < 2 ^ 64)]
+        exact Nat.mod_eq_of_lt (by omega)
+      have inside' : 2 * (i.W ρ).toNat + 1 < (n.W ρ).toNat := by
+        rw [← offset 1 (by decide)]
+        exact inside
+      let next := (addT (mulT (.lit 2) i) (.lit 2)).W ρ
+      have nextNat : next.toNat = 2 * (i.W ρ).toNat + 2 := offset 2 (by decide)
+      change (!next.slt (n.W ρ)) = true at atEnd
+      have ended : (n.W ρ).toInt ≤ next.toInt := by
+        apply Int.le_of_not_gt
+        intro earlier
+        rw [BitVec.slt_iff_toInt_lt.mpr earlier] at atEnd
+        cases atEnd
+      rw [BitVec.toInt_eq_toNat_of_lt (by omega : 2 * (n.W ρ).toNat < 2 ^ 64),
+        BitVec.toInt_eq_toNat_of_lt (by rw [nextNat]; omega : 2 * next.toNat < 2 ^ 64),
+        nextNat] at ended
+      have half : evalRW .srlw (n.W ρ) 1#64 = i.W ρ + 1#64 := by
+        apply BitVec.eq_of_toInt_eq
+        change (((n.W ρ).setWidth 32 >>> 1).signExtend 64).toInt = _
+        rw [srliw_toInt _ _ (by decide), Nat.mod_eq_of_lt (by omega)]
+        have nextIndex : (i.W ρ + 1#64).toNat = (i.W ρ).toNat + 1 := by
+          rw [BitVec.toNat_add]
+          change ((i.W ρ).toNat + 1) % 2 ^ 64 = _
+          exact Nat.mod_eq_of_lt (by omega)
+        rw [BitVec.toInt_eq_toNat_of_lt (by rw [nextIndex]; omega), nextIndex]
+        omega
+      change i.W ρ = evalRW .srlw (n.W ρ) 1#64 - 1#64
+      rw [half, BitVec.add_sub_cancel]
     · cases h
   | .leTrans, [a, b, c], h =>
     cases h
