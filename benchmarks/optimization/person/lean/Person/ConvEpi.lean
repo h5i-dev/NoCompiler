@@ -38,9 +38,11 @@ def XE : Cert := { outs := [], zone := 2400, pre := CE.facts, cuts := [] }
 
 def decE := decLem RCI.hints dec
 
-def epiCheck : Bool :=
+def epiCheckFor (cR : Code) : Bool :=
   checkWithChecks Lowered.isa decE (defaultChecks Lowered.isa decE keepE XE) (fun _ _ p => p)
-    cLc Person.ConvHotGen.Elf.Drc cRc Person.ConvHotGen.Elf.Drc XE sideEL sideER
+    cLc Person.ConvHotGen.Elf.Drc cR Person.ConvHotGen.Elf.Drc XE sideEL sideER
+
+abbrev epiCheck := epiCheckFor cRc
 
 /-- The epilogue segment, checked. -/
 theorem epi_check : epiCheck = true := by native_decide
@@ -91,7 +93,7 @@ theorem envB_pure {s : State} {w0 : Nat → Word} {t : Tm} (ht : Tm.pure 32 t = 
 /-- **The epilogue**: from both exits of the block (over the entry state `s`'s valuation), memories
     equal outside the zone and the kept words in place, every pair of finished runs ends equal
     (`keepE`, memory outside 2400 bytes below the entry `sp`). The segment is `epiCheck`. -/
-theorem epi_final (hck : epiCheck = true) {s uE vE l r : State} {w0 : Nat → Word} (hW : WB s w0)
+theorem epi_final {cR : Code} (hck : epiCheckFor cR = true) {s uE vE l r : State} {w0 : Nat → Word} (hW : WB s w0)
     (hretL : ¬ Lowered.mach.inDom Person.ConvHotGen.Elf.Drc
       (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)))
     (hretOk : Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra))
@@ -103,9 +105,9 @@ theorem epi_final (hck : epiCheck = true) {s uE vE l r : State} {w0 : Nat → Wo
     (hkR : ∀ k ∈ BCI.keepR, writeLE vE.mem (k.1.W (Gen.entryEnv (M := Lowered.mach) s))
       (k.2.W (Gen.entryEnv (M := Lowered.mach) s)).toNat 8 = vE.mem)
     (pL : Core.Steps (stepOf cLc) (inDom Person.ConvHotGen.Elf.Drc) s uE)
-    (pR : Core.Steps (stepOf cRc) (inDom Person.ConvHotGen.Elf.Drc) s vE)
+    (pR : Core.Steps (stepOf cR) (inDom Person.ConvHotGen.Elf.Drc) s vE)
     (runL : Core.Run (stepOf cLc) (inDom Person.ConvHotGen.Elf.Drc) uE l)
-    (runR : Core.Run (stepOf cRc) (inDom Person.ConvHotGen.Elf.Drc) vE r) :
+    (runR : Core.Run (stepOf cR) (inDom Person.ConvHotGen.Elf.Drc) vE r) :
     FinalFrom (M := Lowered.mach) keepE Lowered.isa [] 2400 s l r s.mem := by
   have hdec : DecSound decE := decLem_sound dec_sound
   have hx : BCI.exitOk Lowered.isa.ra Lowered.isa.sp EL0 ER0 = true := by native_decide

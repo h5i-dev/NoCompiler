@@ -1086,16 +1086,11 @@ theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
   · simp [biasZero, laneKeep, operandKeep, agree _ acc]
   · simp [biasZero, laneKeep, operandKeep, agree _ bias]
 
-/-- A candidate visit preserves the whole shift array, including the words
-read by later channel pairs. -/
-theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
-    (seg : (spec.toSide (Lowered.machU Person.RqContract.u) Lowered.isa dec replayCode
-      Person.ConvHot.Drc w0 N).Seg k u v) :
-    ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
-      v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
-        u.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) := by
-  obtain ⟨_, frame, ⟨ρ, regs, _, start, facts, _⟩⟩ := seg
-  intro i hi j hj
+private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
+    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ) (regs : ∀ k, k < 32 → ρ.w k = w0 k)
+    {i j : Nat} (hi : i < (w0 30).toNat) (hj : j < 4) :
+    let x := w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
+    x.toNat < (ρ.w 29).toNat ∧ x.toNat < (ρ.w 2).toNat ∧ (ρ.w 2).toNat < 2 ^ 60 := by
   let x := w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
   have lo := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
       (.rop .add (.var 12) (.rop .mul (.lit 4) (.var 30))) (.var 12)) ∈ spec.C.facts by native_decide)
@@ -1119,6 +1114,80 @@ theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
     change (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j).toNat < _
     rw [addr, ← regs 12 (by decide)]
     exact below
+  have cut : Person.ConvNest.P0R.Holds ρ := by
+    have sub : Person.ConvNest.P0R.all
+        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+    intro q hq
+    exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
+  obtain ⟨_, _, _, _, _, _, _, _, outputStack, sp⟩ := Person.ConvNest.headR cut
+  have order := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
+      (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30)))
+      (.var 29)) ∈ spec.C.facts by native_decide)
+  simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, evalBr, evalR,
+    Bool.not_eq_true', BitVec.ult] at order
+  have noReverse := of_decide_eq_false order
+  rw [BitVec.toNat_add, (Person.ConvNest.offR cut).2.2.1] at noReverse
+  have xsp : x.toNat < (ρ.w 2).toNat := by
+    have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false order)))
+    rw [(Person.ConvNest.offR cut).2.2.1] at nowrap
+    rw [Nat.mod_eq_of_lt nowrap] at outputStack
+    omega
+  exact ⟨xBelow, xsp, sp⟩
+
+open Person.Fast.PairCellFinish in
+/-- The shift actually read by this lane equals the corresponding entry word. -/
+theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Word → Byte}
+    (facts : Person.Fast.PairCellRightFrame.path.Holds ρ)
+    (regs : ∀ k, k < 32 → ρ.w k = w0 k)
+    (start : Rep (Lowered.machU Person.RqContract.u) Lowered.isa.ra ρ spec.start v)
+    (saved : ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
+      v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
+        entry (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j))
+    (lane : Fin 2) :
+    let i := 2 * (ρ.w 39).toNat + lane.val
+    i < (w0 30).toNat ∧
+      pairOperand ρ lane.val 12 = loadVal .lw entry (w0 12 + BitVec.ofNat 64 (4 * i)) := by
+  let i := 2 * (ρ.w 39).toNat + lane.val
+  have head : Person.ConvNest.P0R.Holds ρ := by
+    have sub : Person.ConvNest.P0R.all
+        (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
+    intro q hq
+    exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
+  obtain ⟨_, _, channel, _, _, _, _, _, _, stack⟩ := Person.ConvNest.headR head
+  have laneBound := lane.isLt
+  have hi : i < (w0 30).toNat := by rw [← regs 30 (by decide)]; dsimp [i]; omega
+  refine ⟨hi, ?_⟩
+  have addr : w0 12 + BitVec.ofNat 64 (4 * i) =
+      ρ.w 12 + 8#64 * ρ.w 39 + BitVec.ofNat 64 (4 * lane.val) := by
+    rw [← regs 12 (by decide)]
+    simp only [i, Nat.mul_add, ← Nat.mul_assoc, BitVec.ofNat_add, BitVec.ofNat_mul,
+      BitVec.ofNat_toNat, BitVec.setWidth_eq, ← BitVec.add_assoc]
+    rw [show 4#64 * 2#64 = 8#64 by decide]
+  unfold pairOperand
+  rw [← addr]
+  apply NoCompiler.Rel.loadVal_congr .lw
+  apply Shared.readLE_congr
+  intro j hj
+  have below := (shift_address_bounds facts regs hi hj).2.1
+  have stackTerm : stackSt 2384 spec.start.mem = some 1 := by native_decide
+  have startMem : v.mem = spec.start.mem.M ρ := start.2.2.2.2.1
+  have mem := stackSt_M below (by omega : (ρ.w 2).toNat + 2384 < 2 ^ 64) stackTerm
+  rw [← mem, ← startMem]
+  exact saved i hi j hj
+
+/-- A candidate visit preserves the whole shift array, including the words
+read by later channel pairs. -/
+theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
+    (seg : (spec.toSide (Lowered.machU Person.RqContract.u) Lowered.isa dec replayCode
+      Person.ConvHot.Drc w0 N).Seg k u v) :
+    ∀ i, i < (w0 30).toNat → ∀ j, j < 4 →
+      v.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
+        u.mem (w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) := by
+  obtain ⟨_, frame, ⟨ρ, regs, _, start, facts, _⟩⟩ := seg
+  intro i hi j hj
+  let x := w0 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j
+  obtain ⟨xBelow, xsp, sp⟩ := shift_address_bounds facts regs hi hj
+  change x.toNat < (ρ.w 2).toNat at xsp
   obtain ⟨_, apart⟩ := below_output_separated facts xBelow
   apply frame x
   · intro member
@@ -1128,21 +1197,7 @@ theorem shift_frame {w0 : Nat → Word} {N k : Nat} {u v : State}
     apply apart (spec.sT dec a) (List.mem_map.mpr ⟨a, ha, rfl⟩)
     rw [sT_W dec_sound facts, regs_of_rep start .var a ok, cell_cv a ok]
     exact ax
-  · have cut : Person.ConvNest.P0R.Holds ρ := by
-      have sub : Person.ConvNest.P0R.all
-          (fun q => Person.Fast.PairCellRightFrame.path.contains q) = true := by native_decide
-      intro q hq
-      exact facts q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-    obtain ⟨_, _, _, _, _, _, _, _, outputStack, sp⟩ := Person.ConvNest.headR cut
-    have order := Person.ConvNest.fact_of facts (show Tm.bnot (.br .bltu
-        (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30)))
-        (.var 29)) ∈ spec.C.facts by native_decide)
-    simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_rop, evalBr, evalR,
-      Bool.not_eq_true', BitVec.ult] at order
-    have noReverse := of_decide_eq_false order
-    rw [BitVec.toNat_add, (Person.ConvNest.offR cut).2.2.1] at noReverse
-    have xsp : x.toNat < (ρ.w 2).toNat := by omega
-    change ¬ (x - (w0 2 - BitVec.ofNat 64 0)).toNat < 2184
+  · change ¬ (x - (w0 2 - BitVec.ofNat 64 0)).toNat < 2184
     rw [BitVec.sub_zero, ← regs 2 (by decide), BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
     omega
 

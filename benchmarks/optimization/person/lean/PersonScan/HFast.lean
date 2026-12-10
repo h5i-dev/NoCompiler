@@ -2,25 +2,22 @@ import PersonScan.OneShotElf
 import Person.ConvFast
 import Person.ConvFinal
 import Person.ConvCert
-import Person.ConvSummaryU
-import Person.ConvPlug
+import Person.ConvCompose
+import Person.ConvE2E
 import Person.ConvHotExit
-import Person.ConvCertSame
 import Person.ConvOrigExit
 import Person.ConvHotGen.HotScansZ
 import Person.ConvCandExit
+import Person.Fast.PairCellReorder
+import Person.ConvGuardSpec
 
-/-! # `hfast` for the one-shot image, top down (contract route)
+/-! # The convolution fast path for the one-shot image
 
-`FastEquiv` (the conv fast path, `conv_rq_final`'s `hfast`) for the final image, whose requant at
-`0x8dbf4` is the fast one. Every piece refers to `Person.ConvFinal`'s objects (`cLc`, `cRcF`,
-`σL`, `fin`, `D8`) and the reorder block's certificate `Person.ConvCert.replayCert`; requant is a
-call contract (`callL`, `callR`) over `Lowered.machU RqContract.u`.
-
-`FastEquiv` ← `fastEquiv_of_regionEqVZ` (bindings, the scans' exit facts) ← `regionEqVZ_of_same`
-(the original's termination from its typing) ← `ConvSummaryU.same_of_nestSem` (the candidate's
-termination, the heads, the nest from the two side summaries and the closed forms, the
-epilogue). Each `sorry` is one open obligation. -/
+The two loop nests are compared at their checked output cells by
+`Person.Fast.PairCellReorder.nest_of_hcell`. The candidate uses its own
+requant contract, with the entry shift range carried to the matching cells.
+The heads connect the runs to rank zero and the epilogue compares their returns.
+-/
 
 set_option maxRecDepth 100000
 
@@ -67,20 +64,12 @@ def Obs (l : NoCompiler.State) (s' r' : NoCompiler.State) : Prop :=
   MAgree Vret (fun _ => true) (fun x => (Spec.stackRegion l 2400).mem x)
     (RV64.Lower.view s') (RV64.Lower.view r')
 
-/-- The closed forms at output byte `i`. -/
-def FL (w0 : Nat → Word) (m : Word → NoCompiler.Byte) (i : Nat) : NoCompiler.Byte :=
-  Person.ConvCmp.FL (Person.ConvFinal.fin w0 m) m (w0 14) (w0 16) (Person.ConvFinal.D8 w0)
-    (w0 30).toNat i
-
-def FR (w0 : Nat → Word) (m : Word → NoCompiler.Byte) (i : Nat) : NoCompiler.Byte :=
-  Person.ConvCmp.FR (Person.ConvFinal.fin w0 m) m (w0 14) (w0 16) (Person.ConvFinal.D8 w0)
-    (w0 30).toNat i
-
 /-- **The caller's contract at conv's entry** (an assumption on the environment): conv is called
     from its one call site (`ra = 0x8be18`, after `jal` at 0x8be14), with arguments meeting its
     typed signature `σL`, whose readable memory lies outside `Z` (the bytes the patch rewrites). -/
 def PtOk (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.State → Prop) : Prop :=
   ∀ Z s, Pt Z s → s.reg Reg.ra = 0x8be18#64 ∧ Person.ConvGuard.SpHigh s ∧
+    Person.ConvGuard.ShiftData s.mem (Rel.regN s 12) (Person.ConvGuard.OD s) ∧
     ∃ a, (σL.spec T).pre a s ∧ (∀ y, ((σL.spec T).perm a s).readable y → ¬ Z y) ∧
       (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (Spec.stackRegion s 2384).mem x) ∧
       2384 ≤ (s.reg Reg.sp).toNat ∧ (s.reg Reg.sp).toNat ≤ 2 ^ 60
@@ -97,56 +86,125 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
     --     the body by its own typing (`sig_nc_conv_body`)
     have hexR : ∀ s, Q Pt s → Core.Exec (stepOf cRcF) (inDom Drc) (fun _ => True) s := by
       rintro s ⟨Z, l, he, ⟨⟨⟨hh, hpt⟩, rfl⟩, hg⟩, ag⟩
-      obtain ⟨hra, hhigh, ⟨ι, F⟩, hpre, hrd, hlay, hlo, hhi⟩ := hPt Zall l hpt
+      obtain ⟨hra, hhigh, _, ⟨ι, F⟩, hpre, hrd, hlay, hlo, hhi⟩ := hPt Zall l hpt
       exact Person.ConvCandExit.exitR T he hh hg zall_low ag hra hhigh hpre
         (fun c hc x hx => hrd x (Person.ConvCandPre.fp_readable σL T hc hx)) hlay hlo hhi
-    -- (5) the two side summaries (`Reorder.sum_of_checked_values` over `machU uq`, the side
-    --     checks with the requant contracts)
-    have sumL : Person.ConvSummaryU.SideSum uq R R.left cLc Drc FL := sorry
-    have sumR : Person.ConvSummaryU.SideSum uq R R.right cRcF Drc FR := sorry
-    -- (4) the closed forms agree (`ConvCmp.cmp_lanes`)
-    have cmp : ∀ w0 N u0 (v0 : NoCompiler.State),
-        R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 N 0 u0 →
-        (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) →
-        ∀ i, i < (R.len.W (env0 w0)).toNat → FL w0 u0.mem i = FR w0 v0.mem i :=
-      Person.ConvCertSame.cmp uq
-    -- (4) the write zones lie in the zone
-    have hwL : ∀ w0 x, R.left.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x :=
-      fun _ _ h => zoneR_mono (by native_decide) (by native_decide) (by native_decide) h
-    have hwR : ∀ w0 x, R.right.WZ Lowered.isa w0 x → R.left.Z Lowered.isa w0 x :=
-      fun _ _ h => zoneR_mono (by native_decide) (by native_decide) (by native_decide) h
     -- (5) the heads: both preludes from the start reach the loop heads at rank 0
     have heads : ∀ s, Q Pt s → ∀ s' r', Core.Run (stepOf cLc) (inDom Drc) s s' →
         Core.Run (stepOf cRcF) (inDom Drc) s r' →
-        ∃ w0 NL NR u0 v0, (fun _ _ => True : NoCompiler.State → (Nat → Word) → Prop) s w0 ∧
+        ∃ w0 NL NR u0 v0, Person.ConvReorder.WB s w0 ∧
           Core.Steps (stepOf cLc) (inDom Drc) s u0 ∧ Core.Steps (stepOf cRcF) (inDom Drc) s v0 ∧
           Core.Run (stepOf cLc) (inDom Drc) u0 s' ∧ Core.Run (stepOf cRcF) (inDom Drc) v0 r' ∧
           0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 NL 0 u0 ∧
-          R.right.Inv (M := Lowered.machU uq) Lowered.isa w0 NR 0 v0 ∧
-          (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧ True ∧ True := sorry
-    -- (5) the epilogues: from the exits, both return with agreeing ends
-    have hepi : ∀ s w0 uE vE, Q Pt s → True →
-        R.left.Exit (M := Lowered.machU uq) Lowered.isa w0 uE →
-        R.right.Exit (M := Lowered.machU uq) Lowered.isa w0 vE →
-        (∀ x, ¬ R.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) → True → True →
-        Core.Steps (stepOf cLc) (inDom Drc) s uE → Core.Steps (stepOf cRcF) (inDom Drc) s vE →
-        ∀ l' r', Core.Run (stepOf cLc) (inDom Drc) uE l' →
-          Core.Run (stepOf cRcF) (inDom Drc) vE r' →
-          ∀ Z l, Entry Drc Person.ConvHot.ec l → Pr Pt Z l → AgZ Z l s → Obs l l' r' := sorry
+          Person.Fast.PairCellRightSegment.spec.Inv (M := Lowered.machU uq) Lowered.isa w0 NR 0 v0 ∧
+          (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
+          Person.ConvE2E.KeptL s u0 ∧ Person.ConvE2E.KeptR s v0 ∧
+          (∀ i, i < (w0 30).toNat →
+            let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
+            (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31) := sorry
+    have epiChecked : Person.ConvReorder.epiCheckFor cRcF = true := by native_decide
+    have noSysR : ∀ u, inDom Drc u → cRcF.instr u.pc ≠ some .ecall :=
+      noEcallDom_sound (by native_decide)
     intro Z l s he hp ag s' run
-    obtain ⟨r', hr, ho⟩ := Person.ConvSummaryU.same_of_nestSem uq
-      (Person.ConvSummaryU.nest_of_sums uq R sumL sumR cmp hwL hwR) (Q Pt)
-      (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) (fun _ => True) (fun _ _ _ _ => trivial)
-      (fun s l' r' => ∀ Z l, Entry Drc Person.ConvHot.ec l → Pr Pt Z l → AgZ Z l s → Obs l l' r')
-      hexR heads (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial)
-      hepi s ⟨Z, l, he, hp, ag⟩ s' run
-    exact ⟨r', hr, ho Z l he hp ag⟩
+    have hq : Q Pt s := ⟨Z, l, he, hp, ag⟩
+    obtain ⟨r', runR, _⟩ := Core.Exec.run (hexR s hq)
+    obtain ⟨w0, NL, NR, u0, v0, wb, su, sv, tailL, tailR, nL, nR, invL, invR, agree, savedL, savedR, shifts⟩ :=
+      heads s hq s' r' run runR
+    obtain ⟨uE, vE, lu, rv, outL, outR, exitL, exitR, mem, frameL, frameR⟩ :=
+      Person.Fast.PairCellReorder.nest_of_hcell w0 NL NR T nL nR invL invR shifts agree tailL tailR
+    have head : Person.ConvE2E.HeadF w0 := by
+      obtain ⟨ρ, cut, _, _, regs, _⟩ := invL
+      intro f hf pure
+      have h := cut.2.2.2.2.2.2.2.2.2.2 f hf
+      unfold Tm.B at h ⊢
+      rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
+      exact h
+    have keepL : Person.ConvE2E.KeptL s uE :=
+      Person.ConvE2E.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨ R.left.WZ Lowered.isa w0 x)
+        (fun k hk x hx h => h.elim
+          (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_L wb head k hk x hx)
+          (Person.ConvE2E.wz_L wb k hk x hx)) savedL
+        (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
+    have keepR : Person.ConvE2E.KeptR s vE :=
+      Person.ConvE2E.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨
+          Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w0 x)
+        (fun k hk x hx h => h.elim
+          (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_R wb head k hk x hx)
+          (Person.ConvE2E.wz_R wb k hk x hx)) savedR
+        (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
+    have ra : s.reg Reg.ra = 0x8be18#64 :=
+      (ag.reg (some Reg.ra) rfl).symm.trans (hPt Z l hp.1.1.2).1
+    have retOutside : ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) := by
+      change ¬ Drc.mem (s.reg Reg.ra)
+      rw [ra]
+      native_decide
+    have retAligned : Lowered.mach.retOk (Lowered.mach.reg s Lowered.isa.ra) := by
+      change aligned (s.reg Reg.ra) 4
+      rw [ra]
+      decide
+    have toL := su.trans lu
+    have toR := sv.trans rv
+    have final := Person.ConvReorder.epi_final epiChecked wb retOutside retAligned
+      (by
+        refine ⟨exitL.1, exitL.2.1, ?_⟩
+        intro C hc
+        obtain ⟨ρ, cut, _, regs, _⟩ := exitL.2.2 C hc
+        rw [Person.ConvReorder.hEL0] at hc
+        cases Option.some.inj hc
+        refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+        · simpa [Gen.CutHolds, Person.ConvReorder.EL0, Person.ConvReorder.BCI, Cut.memL,
+            Cut.memR, cutMem, Person.Fast.PairCellReorder.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+        · intro B hb
+          change B ∈ [] at hb
+          simp at hb)
+      (by
+        refine ⟨exitR.1, exitR.2.1, ?_⟩
+        intro C hc
+        obtain ⟨ρ, cut, _, regs, _⟩ := exitR.2.2 C hc
+        rw [Person.ConvReorder.hER0] at hc
+        cases Option.some.inj hc
+        refine ⟨{ ρ with u := Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
+        · simpa [Gen.CutHolds, Person.ConvReorder.ER0, Person.ConvReorder.BCI, Cut.memL,
+            Cut.memR, cutMem, Person.Fast.PairCellReorder.mach, Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+        · intro B hb
+          change B ∈ [] at hb
+          simp at hb)
+      mem (fun k hk => keep_exit (keepL k hk) (fun _ _ => rfl))
+      (fun k hk => keep_exit (keepR k hk) (fun _ _ => rfl)) toL toR outL outR
+    have a := Person.ConvE2E.aux_steps Person.ConvCodes.hneL toL
+    have b := Person.ConvE2E.aux_steps noSysR toR
+    have c := Person.ConvE2E.aux_run Person.ConvCodes.hneL outL
+    have d := Person.ConvE2E.aux_run noSysR outR
+    have gp : Person.ConvE2E.noDst cRcF 3 = true := by native_decide
+    have tp : Person.ConvE2E.noDst cRcF 4 = true := by native_decide
+    have gt : ∀ q : Reg, q = 3 ∨ q = 4 → s'.reg q = s.reg q ∧ r'.reg q = s.reg q := by
+      rintro q (rfl | rfl)
+      · exact ⟨(Person.ConvE2E.keep_run Person.ConvE2E.noDst_gp_L Person.ConvCodes.hneL outL).trans
+          (Person.ConvE2E.keep_steps Person.ConvE2E.noDst_gp_L Person.ConvCodes.hneL toL),
+          (Person.ConvE2E.keep_run gp noSysR outR).trans (Person.ConvE2E.keep_steps gp noSysR toR)⟩
+      · exact ⟨(Person.ConvE2E.keep_run Person.ConvE2E.noDst_tp_L Person.ConvCodes.hneL outL).trans
+          (Person.ConvE2E.keep_steps Person.ConvE2E.noDst_tp_L Person.ConvCodes.hneL toL),
+          (Person.ConvE2E.keep_run tp noSysR outR).trans (Person.ConvE2E.keep_steps tp noSysR toR)⟩
+    have obs := Person.ConvE2E.obs_of_final (Pr := Pr Pt)
+      ⟨c.1.trans a.1, c.2.trans a.2⟩ ⟨d.1.trans b.1, d.2.trans b.2⟩ gt final Z l he hp ag
+    -- a1 crosses ConvEval's indirect return and still needs a valid dead-map edge.
+    have returnA1 : s'.reg 11 = r'.reg 11 := by
+      sorry
+    have remaining : vLe (fun r => Vret r && r != some 11)
+        Person.ConvHotExit.Vret = true := by native_decide
+    refine ⟨r', runR, ?_⟩
+    refine ⟨?_, obs.flag, obs.mem, obs.pc, obs.aux⟩
+    intro r liveReg
+    by_cases a1 : r = some 11
+    · subst r
+      exact returnA1
+    exact obs.reg r (vLe_sound remaining r (by simp [liveReg, a1]))
   -- (5) the original terminates: its typing (`σL` against `cLc`, requant by its signature)
   have hexL : ∀ Z l, Entry Drc Person.ConvHot.ec l → Pr Pt Z l →
       ∃ P : Perm, (∀ x, P.readable x → ¬ Z x) ∧
         Core.Exec (Step cLc P) (inDom Drc) (fun _ => True) l := by
     intro Z l he hp
-    obtain ⟨-, -, a, hpre, hrd, -⟩ := hPt Z l hp.1.1.2
+    obtain ⟨-, -, -, a, hpre, hrd, -⟩ := hPt Z l hp.1.1.2
     exact ⟨_, hrd, Core.Reach.mono (fun _ h => ⟨h.1, trivial⟩)
       (Person.ConvOrigExit.execDone T he hpre)⟩
   have region : RegionEqVZ cLc cRcF Drc Person.ConvHot.ec (Pr Pt) Vret 2400 :=
@@ -163,7 +221,7 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
       Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
       l'.integer.pc = 0x8be18#64 ∧ l'.integer.reg Reg.sp = l.integer.reg Reg.sp := by
     intro l l' reach he hp hg run
-    obtain ⟨hra, -, a, hpre, -⟩ := hPt Zall l.integer hp.1.2
+    obtain ⟨hra, -, -, a, hpre, -⟩ := hPt Zall l.integer hp.1.2
     have heL : Entry Drc Person.ConvHot.ec l.integer :=
       ⟨he.pc, he.live, hret l reach he hp hg, he.retAligned, he.sp⟩
     obtain ⟨frun, -⟩ := run_lower Person.ConvFinal.bindL run

@@ -28,6 +28,13 @@ theorem ok_eq : okZeroT = okTm := by native_decide
 theorem al_eq : alignedT = alTm := by native_decide
 
 def r32 (m : Word → Byte) (a : Word) : BitVec 32 := BitVec.ofNat 32 (readLE m a 4)
+
+/-- The signed 32-bit requant shifts at the conv entry. -/
+def ShiftData (m : Word → Byte) (base : Word) (channels : Nat) : Prop :=
+  ∀ i, i < channels →
+    let shift := r32 m (base + BitVec.ofNat 64 (4 * i))
+    (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31
+
 def r16 (m : Word → Byte) (a : Word) : BitVec 16 := BitVec.ofNat 16 (readLE m a 2)
 
 theorem lw_eq (m : Word → Byte) (a : Word) : loadVal .lw m a = (r32 m a).signExtend 64 := rfl

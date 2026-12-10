@@ -25,11 +25,7 @@ open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
 open Person.ConvHotGen.HotScansQ (K S Xd Xj)
 open Person.RqFastL4 (fnL)
 
-/-- The signed 32-bit requant shifts at the conv entry. -/
-def ShiftData (m : Word → Byte) (base : Word) (channels : Nat) : Prop :=
-  ∀ i, i < channels →
-    let shift := Person.ConvGuard.r32 m (base + BitVec.ofNat 64 (4 * i))
-    (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31
+abbrev ShiftData := Person.ConvGuard.ShiftData
 
 theorem ShiftData.of_frame {m m' : Word → Byte} {base : Word} {channels : Nat}
     (data : ShiftData m base channels)
