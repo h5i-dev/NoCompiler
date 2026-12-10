@@ -103,7 +103,7 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     let finish := addT base size
     let next := addT addr (.lit 1)
     some ([eqT addr (addT base offset), ltT offset size, leT base finish, leT finish limit],
-      [leT addr next, leT next limit])
+      [leT addr next, leT next limit, ltT addr limit])
   | .ltRightEq, [a, b, c] => some ([ltT a b, eqT b c], [ltT a c])
   | .doubleLt, [i, n, .lit cap] =>
     if cap.toNat ≤ 2 ^ 63 then

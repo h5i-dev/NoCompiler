@@ -1671,16 +1671,7 @@ fn replay_cell_before(
         let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
         let equal = T::Br("beq".into(), b(cell.clone()), b(normalized));
         entries.insert(replay_fact(&[], &equal));
-        let facts = [equal, index_lt, no_wrap, before];
         let next = add(cell.clone(), 1);
-        for goal in [unsigned_le(cell, &next), unsigned_le(&next, &stack)] {
-            let entry = replay_fact(&facts, &goal);
-            hints.insert(replay_hint(
-                "cellBefore",
-                &[cell, &base, &index, &size, &stack],
-                &entry,
-            ));
-        }
         let cap = lit(cap);
         let stack_cap = T::Br("bltu".into(), b(stack.clone()), b(cap.clone()));
         for (from, to) in [(0, read_offset), (read_offset, end_offset)] {
@@ -1699,9 +1690,19 @@ fn replay_cell_before(
             }
         }
         if read_offset != 0 {
-            let facts = [unsigned_le(&next, &stack), unsigned_le(&stack, slot)];
-            let entry = replay_fact(&facts, &unsigned_le(&next, slot));
-            hints.insert(replay_hint("leTrans", &[&next, &stack, slot], &entry));
+            let facts = [before, unsigned_le(&stack, slot)];
+            let entry = replay_fact(&facts, &unsigned_le(&finish, slot));
+            hints.insert(replay_hint("leTrans", &[&finish, &stack, slot], &entry));
+        }
+        let facts = [equal, index_lt, no_wrap, unsigned_le(&finish, slot)];
+        let strict = T::Br("bltu".into(), b(cell.clone()), b(slot.clone()));
+        for goal in [unsigned_le(cell, &next), unsigned_le(&next, slot), strict] {
+            let entry = replay_fact(&facts, &goal);
+            hints.insert(replay_hint(
+                "cellBefore",
+                &[cell, &base, &index, &size, slot],
+                &entry,
+            ));
         }
         return true;
     }
@@ -1777,7 +1778,10 @@ fn replay_map_misses(
                     &[&anchor, &pos, &bound, &cap],
                     &entry,
                 ));
-            } else if !smt_replay_fact(path, &below, entries)
+            } else if !(store_anchor != anchor
+                && *width == 1
+                && replay_cell_before(path, &cell, base, 1, entries, hints))
+                && !smt_replay_fact(path, &below, entries)
                 && !smt_replay_fact(path, &unsigned_le(end, &cell), entries)
             {
                 return false;
