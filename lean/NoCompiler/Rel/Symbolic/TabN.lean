@@ -65,15 +65,32 @@ theorem decAugN_sound {tab : TabN} {d : Path → Tm → Option Bool} (ht : TabNO
 
 /-- Apply the dependency layers in the order supplied by the replay. -/
 def decAugLayers (layers : List TabN) (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool :=
-  layers.foldr decAugN dec
+  match layers with
+  | [] => dec
+  | _ :: _ =>
+    let augmented := layers.foldr decAugN dec
+    fun P t => match Path.lookup P t with
+      | some b => some b
+      | none => augmented P t
 
 theorem decAugLayers_sound {layers : List TabN} {dec : Path → Tm → Option Bool}
     (facts : ∀ layer ∈ layers, TabNOk layer) (sound : DecSound dec) :
     DecSound (decAugLayers layers dec) := by
-  induction layers with
+  have foldSound : DecSound (layers.foldr decAugN dec) := by
+    induction layers with
+    | nil => exact sound
+    | cons layer rest ih =>
+      exact decAugN_sound (facts layer List.mem_cons_self)
+        (ih (fun t ht => facts t (List.mem_cons_of_mem _ ht)))
+  cases layers with
   | nil => exact sound
-  | cons layer rest ih =>
-    exact decAugN_sound (facts layer List.mem_cons_self)
-      (ih (fun t ht => facts t (List.mem_cons_of_mem _ ht)))
+  | cons layer rest =>
+    intro ρ P t b h hP
+    simp only [decAugLayers] at h
+    split at h
+    · rename_i value found
+      cases h
+      exact lookup_sound ρ P t b found hP
+    · exact foldSound ρ P t b h hP
 
 end NoCompiler.Rel
