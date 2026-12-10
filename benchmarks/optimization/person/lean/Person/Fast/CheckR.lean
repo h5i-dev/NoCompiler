@@ -1,4 +1,5 @@
 import Person.Fast.DataR
+import Person.Fast.PairCellRightFrame
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.R
@@ -59,10 +60,21 @@ def certifiedRows : TabN := certPairs.map Prod.fst
 theorem certifiedValid : TabNOk certifiedRows :=
   certRowsOk_sound (cs := certPairs.map Prod.snd) (by native_decide)
 def certSpec : Reorder.Spec := { verifiedSpec with
-  tab := verifiedSpec.tab ++ certifiedRows
-  tabOk := verifiedSpec.tabOk.append certifiedValid }
-theorem runsOld : (verifiedSpec.runs Lowered.isa (decN verifiedSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
+  tab := verifiedSpec.tab ++ certifiedRows ++ signedWord32Facts replayWord32 ++
+    Person.Fast.PairCellRightFrame.rows ++ Person.Fast.PairCellRightFrame.pointerRows ++
+    Person.Fast.PairCellRightFrame.rankRows
+  tabOk := ((((verifiedSpec.tabOk.append certifiedValid).append
+    (signedWord32Facts_sound replayWord32)).append Person.Fast.PairCellRightFrame.rows_sound).append
+      Person.Fast.PairCellRightFrame.pointerRows_sound).append Person.Fast.PairCellRightFrame.rankRows_sound }
 theorem runsCert : (certSpec.runs Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
+/-- The recorded call sites satisfy the shared requant contract. -/
+theorem requant_entries :
+    replayCallEntries.all (fun (_, s, P) =>
+      let (a, b, x) := Person.RqContract.callR.argT s
+      callPreOk (certSpec.cfg Lowered.isa replayCode Person.ConvHot.Drc).dec P
+        (Person.RqContract.preT a b x)) = true := by
+  native_decide
+
+/-- Opt-in diagnostic for a rejected end. -/
 def whyR := certSpec.checkW Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc
-#eval IO.println (String.intercalate "\n\n" (whyR.map Why.show))
 end Person.Fast.R
