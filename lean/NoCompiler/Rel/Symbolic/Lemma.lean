@@ -33,6 +33,7 @@ inductive NLemma
   /-- A byte inside a nonwrapping region ends before a later address. -/
   | cellBefore
   | ltRightEq
+  | doubleLt
   /-- `a ≤ A`, `b ≤ B` ⊢ `addw a b = a + b` (the 32-bit sum is exact). Terms `a b A B`,
       `A + B < 2^31`. -/
   | addwExact
@@ -102,6 +103,11 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     some ([eqT addr (addT base offset), ltT offset size, leT base finish, leT finish limit],
       [leT addr next, leT next limit])
   | .ltRightEq, [a, b, c] => some ([ltT a b, eqT b c], [ltT a c])
+  | .doubleLt, [i, n, .lit cap] =>
+    if cap.toNat ≤ 2 ^ 63 then
+      let twice := mulT (.lit 2) i
+      some ([ltT i (.lit cap), ltT (addT twice (.lit 1)) n], [ltT twice n])
+    else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
   | .mulwExact, [a, b, A, B] =>

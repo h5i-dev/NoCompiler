@@ -227,6 +227,24 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       ltT_B, eqT_B, beq_iff_eq, decide_eq_true_eq] at hp ⊢
     rw [← hp.2]
     exact hp.1
+  | .doubleLt, [i, n, .lit cap], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i hc
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      ltT_B, lit, decide_eq_true_eq] at hp ⊢
+    have hi : (i.W ρ).toNat < 2 ^ 63 := Nat.lt_of_lt_of_le hp.1 hc
+    have twice : ((mulT (.lit 2) i).W ρ).toNat = 2 * (i.W ρ).toNat := by
+      rw [mulT_W, lit]
+      change (2 * (i.W ρ).toNat) % 2 ^ 64 = _
+      exact Nat.mod_eq_of_lt (by omega)
+    have hn := hp.2
+    rw [addT_W, twice, lit] at hn
+    change (2 * (i.W ρ).toNat + 1) % 2 ^ 64 < _ at hn
+    rw [Nat.mod_eq_of_lt (by omega)] at hn
+    rw [twice]
+    omega
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

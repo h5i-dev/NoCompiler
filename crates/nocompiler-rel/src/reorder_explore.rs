@@ -1321,7 +1321,8 @@ fn row_major_bound(
             };
             if major_cap.checked_mul(radix_cap).is_none()
                 || !row_major_bound(path, aliases, &major_lt, entries, checks)
-                || !rank_bound_fact(path, aliases, &digit_lt, entries)
+                || !(replay_doubled_bound(path, digit, radix, checks)
+                    || rank_bound_fact(path, aliases, &digit_lt, entries))
             {
                 return false;
             }
@@ -1350,7 +1351,10 @@ fn row_major_bound(
                 continue;
             }
             let equal = T::Br("beq".into(), middle.clone(), right.clone());
-            if smt_replay_fact(path, &equal, entries) {
+            if path.iter().any(|e| {
+                matches!(e, T::Br(op, x, y) if op == "beq" &&
+                    ((x == middle && y == right) || (x == right && y == middle)))
+            }) {
                 let entry = replay_fact(&[fact.clone(), equal], goal);
                 checks.insert(replay_hint("ltRightEq", &[left, middle, right], &entry));
                 entries.insert(entry);
@@ -1359,6 +1363,30 @@ fn row_major_bound(
         }
     }
     rank_bound_fact(path, aliases, goal, entries)
+}
+
+fn replay_doubled_bound(path: &[T], digit: &T, limit: &T, checks: &mut BTreeSet<String>) -> bool {
+    let T::Rop(mul, scale, index) = digit else {
+        return false;
+    };
+    if mul != "mul" || **scale != lit(2) {
+        return false;
+    }
+    let Some(cap) = strict_cap(path, index).filter(|cap| *cap <= 1 << 63) else {
+        return false;
+    };
+    let cap = lit(cap);
+    let less = |left: T, right: &T| T::Br("bltu".into(), b(left), b(right.clone()));
+    let odd = less(add(digit.clone(), 1), limit);
+    if !path.contains(&odd) {
+        return false;
+    }
+    let entry = replay_fact(
+        &[less(*index.clone(), &cap), odd],
+        &less(digit.clone(), limit),
+    );
+    checks.insert(replay_hint("doubleLt", &[index, limit, &cap], &entry));
+    true
 }
 
 fn rank_bound_fact(path: &[T], aliases: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
