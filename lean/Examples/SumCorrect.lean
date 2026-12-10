@@ -1,8 +1,10 @@
+import NoCompiler.Rel.Composition.Refinement
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
+import NoCompiler.Rel.Composition.Point
 
 /-!
-# A checked function, then its functional correctness by hand
+# Functional correctness of a checked function
 
 `sum` (clang, RV64) adds the `n` 64-bit words at `ρ`:
 
@@ -22,9 +24,8 @@ done:   mv   a0, a2             # 0x101c
   entry the signature admits is memory safe, terminates, and returns with the callee-saved
   registers. The signature says nothing about the value returned.
 * `sum_correct`: the value returned is the sum of the words, modulo 2^64. Proved by hand on top of
-  `sum_safe`: the checker's result gives safety and termination (`Exec`), and an invariant carried
-  along every step (`Reach.inv`) gives the value. The original program is not replaced by a
-  specification: the theorem is about the machine code itself.
+  `sum_safe`: the checker supplies safety, termination and the point types. Symbolic segments
+  connect the Lean predicates at the loop head and epilogue to the machine code.
 -/
 open NoCompiler NoCompiler.Typed
 
@@ -87,7 +88,7 @@ theorem fn_checked : fn.check code = true := by decide
 theorem sum_safe (T : TokEnv) : Meets code D fn.entry T sig := by
   nocompiler_safe fn
 
-/-! ## The value: by hand -/
+/-! ## Functional refinement at cutpoints -/
 
 /-- The sum of the first `k` words at `p` in memory `mem`, in 64-bit arithmetic (mod 2^64). -/
 def sumTo (mem : Word → Byte) (p : Word) : Nat → Word
@@ -113,188 +114,181 @@ def At (k : Nat) (u : State) : Prop :=
   u.reg 10 = s0.reg 10 + BitVec.ofNat 64 (8 * k) ∧ u.reg 11 = s0.reg 11 - BitVec.ofNat 64 k ∧
     u.reg 12 = sumTo s0.mem (s0.reg 10) k
 
-/-- What holds at each instruction of a run from `s0`, and after the return. -/
-def Inv (u : State) : Prop :=
-  u.mem = s0.mem ∧ u.exit = none ∧ u.reg 1 = s0.reg 1 ∧
-  ((u.pc = 0x1000#64 ∧ u.reg 10 = s0.reg 10 ∧ u.reg 11 = s0.reg 11) ∨
-   (u.pc = 0x1004#64 ∧ At s0 0 u) ∨
-   (∃ k, k < (s0.reg 11).toNat ∧ u.pc = 0x1008#64 ∧ At s0 k u) ∨
-   (∃ k, k < (s0.reg 11).toNat ∧ u.pc = 0x100c#64 ∧ At s0 k u ∧
-      u.reg 13 = read64 s0.mem (s0.reg 10 + BitVec.ofNat 64 (8 * k))) ∨
-   (∃ k, k < (s0.reg 11).toNat ∧ u.pc = 0x1010#64 ∧
-      u.reg 10 = s0.reg 10 + BitVec.ofNat 64 (8 * k) ∧ u.reg 11 = s0.reg 11 - BitVec.ofNat 64 k ∧
-      u.reg 12 = sumTo s0.mem (s0.reg 10) (k + 1)) ∨
-   (∃ k, k < (s0.reg 11).toNat ∧ u.pc = 0x1014#64 ∧
-      u.reg 10 = s0.reg 10 + BitVec.ofNat 64 (8 * k) ∧
-      u.reg 11 = s0.reg 11 - BitVec.ofNat 64 (k + 1) ∧
-      u.reg 12 = sumTo s0.mem (s0.reg 10) (k + 1)) ∨
-   (∃ k, k < (s0.reg 11).toNat ∧ u.pc = 0x1018#64 ∧ At s0 (k + 1) u) ∨
-   (u.pc = 0x101c#64 ∧ u.reg 12 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) ∨
-   (u.pc = 0x1020#64 ∧ u.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) ∨
-   (u.pc = s0.reg 1 ∧ u.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat))
 end
 
-/-- Outside the code region there is no instruction. -/
-theorem instr_none {pc : Word} (h : ¬ D.mem pc) : code.instr pc = none := by
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
-    decide_eq_true_eq] at h
-  have h' : 4 * fn.size ≤ (pc - fn.entry).toNat := Nat.le_of_not_lt h
-  change 36 ≤ (pc - code.base).toNat at h'
-  have hs : code.words.size = 9 := rfl
-  unfold Code.instr Code.fetch
-  by_cases hm : (pc - code.base).toNat % 4 = 0
-  · simp only [hm, ↓reduceIte]
-    rw [Array.getElem?_eq_none (by omega)]; rfl
-  · simp only [hm, ↓reduceIte]; rfl
+open Rel
 
-theorem i0 : code.instr 0x1000#64 = some (.iop .addi 12 0 0) := by decide
-theorem i1 : code.instr 0x1004#64 = some (.branch .beq 11 0 0x0018#13) := by decide
-theorem i2 : code.instr 0x1008#64 = some (.load .ld 13 10 0) := by decide
-theorem i3 : code.instr 0x100c#64 = some (.rop .add 12 13 12) := by decide
-theorem i4 : code.instr 0x1010#64 = some (.iop .addi 11 11 0xfff#12) := by decide
-theorem i5 : code.instr 0x1014#64 = some (.iop .addi 10 10 0x008#12) := by decide
-theorem i6 : code.instr 0x1018#64 = some (.branch .bne 11 0 0x1ff0#13) := by decide
-theorem i7 : code.instr 0x101c#64 = some (.iop .addi 10 12 0) := by decide
-theorem i8 : code.instr 0x1020#64 = some (.jalr 0 1 0) := by decide
+/-- The loop-head type implies that there is a word left to consume. -/
+private theorem head_nonzero {T : TokEnv} {a : Val × TokFp} {s0 u : State}
+    (point : Rel.PtInv fn T a s0 u) (pc : u.pc = 0x1008#64) (live : u.exit = none) :
+    u.reg 11 ≠ 0 := by
+  let nonzero : Rel.Tm := .bnot (.br .beq (.hv false 11) (.lit 0))
+  have checked : Rel.uniCheck false fn 0x1008#64 [nonzero] = true := by decide
+  have fact := Rel.uniCheck_sound checked (Rel.check_struct fn_checked) point pc live
+    nonzero (List.mem_singleton_self _)
+  simpa [nonzero, Rel.Tm.B, Rel.Tm.eval, Rel.uniEnv, Rel.regN, Rel.V.B, Rel.V.W, evalBr] using fact
 
-/-- Every step from a state of the invariant ends in one. -/
-theorem inv_step (s0 : State) (hra : ¬ D.mem (s0.reg 1)) (hal : aligned (s0.reg 1) 4)
-    {P : Perm} {u u' : State} (hI : Inv s0 u) (hs : Step code P u u') : Inv s0 u' := by
-  obtain ⟨hm, hx, hr1, hpc⟩ := hI
-  cases hs with
-  | sys _ hi _ _ =>
-    exfalso
-    rcases hpc with ⟨e, -⟩ | ⟨e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ |
-      ⟨_, -, e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩
-    · rw [e, i0] at hi; cases hi
-    · rw [e, i1] at hi; cases hi
-    · rw [e, i2] at hi; cases hi
-    · rw [e, i3] at hi; cases hi
-    · rw [e, i4] at hi; cases hi
-    · rw [e, i5] at hi; cases hi
-    · rw [e, i6] at hi; cases hi
-    · rw [e, i7] at hi; cases hi
-    · rw [e, i8] at hi; cases hi
-    · rw [e, instr_none hra] at hi; cases hi
-  | exec _ hi _ hex =>
-    rcases hpc with h | h | h | h | h | h | h | h | h | h
-    · -- li a2, 0
-      obtain ⟨e, h10, h11⟩ := h
-      rw [e, i0] at hi; obtain rfl := Option.some.inj hi
-      simp only [exec, Option.some.injEq] at hex; subst hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; left
-      refine ⟨by simp [e], ?_, ?_, ?_⟩ <;> simp [evalI, h10, h11, sumTo]
-    · -- beqz a1, done
-      obtain ⟨e, a10, a11, a12⟩ := h
-      rw [e, i1] at hi; obtain rfl := Option.some.inj hi
-      simp only [Nat.mul_zero, BitVec.add_zero, BitVec.sub_zero] at a10 a11
-      by_cases hz : s0.reg 11 = 0
-      · simp [exec, evalBr, jumpTo, a11, hz, aligned] at hex
-        obtain ⟨-, rfl⟩ := hex
-        refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-        right; right; right; right; right; right; right; left
-        refine ⟨by simp [e], ?_⟩
-        simp [a12, hz, sumTo]
-      · have hz' : ¬ s0.reg 11 = 0#64 := hz
-        simp [exec, evalBr, a11, hz'] at hex
-        subst hex
-        refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-        right; right; left
-        refine ⟨0, ?_, by simp [e], ?_⟩
-        · have : (s0.reg 11).toNat ≠ 0 := fun h0 => hz (BitVec.eq_of_toNat_eq (by simp [h0]))
-          omega
-        · exact ⟨by simp [a10], by simp [a11], by simpa using a12⟩
-    · -- ld a3, 0(a0)
-      obtain ⟨k, hk, e, a10, a11, a12⟩ := h
-      rw [e, i2] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, ea, loadVal] at hex
-      obtain ⟨-, rfl⟩ := hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; left
-      exact ⟨k, hk, by simp [e], ⟨by simp [a10], by simp [a11], by simp [a12]⟩, by simp [a10, hm]⟩
-    · -- add a2, a3, a2
-      obtain ⟨k, hk, e, ⟨a10, a11, a12⟩, a13⟩ := h
-      rw [e, i3] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, evalR] at hex; subst hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; right; left
-      exact ⟨k, hk, by simp [e], by simp [a10], by simp [a11], by simp [a12, a13, sumTo]⟩
-    · -- addi a1, a1, -1
-      obtain ⟨k, hk, e, a10, a11, a12⟩ := h
-      rw [e, i4] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, evalI] at hex; subst hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; right; right; left
-      exact ⟨k, hk, by simp [e], by simp [a10], by simp [a11]; bv_omega, by simp [a12]⟩
-    · -- addi a0, a0, 8
-      obtain ⟨k, hk, e, a10, a11, a12⟩ := h
-      rw [e, i5] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, evalI] at hex; subst hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; right; right; right; left
-      exact ⟨k, hk, by simp [e], by simp [a10]; bv_omega, by simp [a11], by simp [a12]⟩
-    · -- bnez a1, loop
-      obtain ⟨k, hk, e, a10, a11, a12⟩ := h
-      rw [e, i6] at hi; obtain rfl := Option.some.inj hi
-      by_cases hz : s0.reg 11 - BitVec.ofNat 64 (k + 1) = 0#64
-      · have hb : evalBr .bne (u.reg 11) (u.reg 0) = false := by
-          simp only [evalBr, a11, hz, State.reg_zero]; rfl
-        simp only [exec, hb, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex
-        subst hex
-        refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-        right; right; right; right; right; right; right; left
-        have hn : k + 1 = (s0.reg 11).toNat := by
-          have := congrArg BitVec.toNat hz
-          rw [BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat] at this
-          omega
-        refine ⟨by rw [State.setPc_pc, e]; rfl, ?_⟩
-        rw [State.setPc_reg, a12, hn]
-      · have hb : evalBr .bne (u.reg 11) (u.reg 0) = true := by
-          simp only [evalBr, a11, State.reg_zero, bne_iff_ne, ne_eq]; exact hz
-        have ht : u.pc + BitVec.signExtend 64 0x1ff0#13 = 0x1008#64 := by rw [e]; decide
-        simp only [exec, hb, ↓reduceIte, jumpTo, ht] at hex
-        simp only [show aligned 0x1008#64 4 from by decide, ↓reduceIte] at hex
-        cases hex
-        refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-        right; right; left
-        have hk' : k + 1 < (s0.reg 11).toNat := by
-          have hne : (s0.reg 11 - BitVec.ofNat 64 (k + 1)).toNat ≠ 0 :=
-            fun h0 => hz (BitVec.eq_of_toNat_eq (by simpa using h0))
-          rw [BitVec.toNat_sub, BitVec.toNat_ofNat] at hne
-          omega
-        exact ⟨k + 1, hk', rfl, by simp [a10], by simp [a11], by simp [a12]⟩
-    · -- mv a0, a2
-      obtain ⟨e, a12⟩ := h
-      rw [e, i7] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, evalI] at hex; subst hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; right; right; right; right; right; left
-      exact ⟨by simp [e], by simp [a12]⟩
-    · -- ret
-      obtain ⟨e, a10⟩ := h
-      rw [e, i8] at hi; obtain rfl := Option.some.inj hi
-      simp [exec, jumpTo, hr1] at hex
-      obtain ⟨-, rfl⟩ := hex
-      refine ⟨by simp [hm], by simp [hx], by simp [hr1], ?_⟩
-      right; right; right; right; right; right; right; right; right
-      refine ⟨?_, by simp [a10]⟩
-      simp only [State.setPc_pc]
-      rw [show (18446744073709551614#64 : Word) = ~~~1#64 by decide]
-      exact and_not_one_of_aligned _ hal
-    · -- after the return: outside the code, no instruction
-      obtain ⟨e, -⟩ := h
-      rw [e, instr_none hra] at hi; cases hi
 
-/-- Where a run stops, it has returned with the sum in `a0`. -/
-theorem value_of_final {s0 u : State} (hf : Final D u) (hu : Inv s0 u) :
-    u.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat := by
-  obtain ⟨-, hx, -, hpc⟩ := hu
-  rcases hf with hf | hf
-  · rcases hpc with ⟨e, -⟩ | ⟨e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ | ⟨_, -, e, -⟩ |
-      ⟨_, -, e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, h⟩
-    all_goals first | exact h | exact absurd (by rw [e]; decide) hf
-  · exact absurd hx hf
+private def cuts : List (Word × Nat) := [(0x1008, 1), (0x101c, 1)]
+
+private def paths (pc : Word) : List (Side × Path) :=
+  (exploreSegment code D cuts 5 pc).getD []
+
+private theorem paths_checked {pc : Word}
+    (ok : (exploreSegment code D cuts 5 pc).isSome) :
+    exploreSegment code D cuts 5 pc = some (paths pc) := by
+  unfold paths
+  cases h : exploreSegment code D cuts 5 pc with
+  | none => simp [h] at ok
+  | some => rfl
+
+private def Result (s0 u : State) : Prop :=
+  u.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat
+
+/-- The two internal cutpoints: the next iteration, or the epilogue with the completed sum. -/
+private def Cut (s0 u : State) : Prop :=
+  u.exit = none ∧ u.reg 1 = s0.reg 1 ∧ u.mem = s0.mem ∧
+    ((u.pc = 0x1008#64 ∧ ∃ k, k ≤ (s0.reg 11).toNat ∧ At s0 k u) ∨
+     (u.pc = 0x101c#64 ∧ ∃ k, k = (s0.reg 11).toNat ∧
+       u.reg 12 = sumTo s0.mem (s0.reg 10) k))
+
+/-- The components of a symbolic path used by the functional proof. -/
+private structure Observation where
+  pc : Option Word
+  ra : Tm
+  ptr : Tm
+  count : Tm
+  acc : Tm
+  mem : Tm
+  path : Path
+  deriving DecidableEq
+
+private def observe (o : Side × Path) : Observation :=
+  ⟨o.1.pc, o.1.get 1, o.1.get 10, o.1.get 11, o.1.get 12, o.1.mem, o.2⟩
+
+private structure Observation.Holds (o : Observation) (s u : State) : Prop where
+  pc : match o.pc with | some pc => u.pc = pc | none => u.pc = s.reg 1
+  live : u.exit = none
+  ra : u.reg 1 = o.ra.W (entryEnv s)
+  ptr : u.reg 10 = o.ptr.W (entryEnv s)
+  count : u.reg 11 = o.count.W (entryEnv s)
+  acc : u.reg 12 = o.acc.W (entryEnv s)
+  mem : u.mem = o.mem.M (entryEnv s)
+  path : o.path.Holds (entryEnv s)
+
+private theorem check_paths {pc : Word} {expected : List Observation} {s : State}
+    {Post : State → Prop} (checked : (paths pc).map observe = expected)
+    (prove : ∀ o ∈ expected, ∀ u, o.Holds s u → Post u)
+    (o : Side × Path) (ho : o ∈ paths pc) (cond : o.2.Holds (entryEnv s))
+    (u : State) (rep : o.1.Rep (entryEnv s) s.trace u) : Post u := by
+  apply prove (observe o) (checked ▸ List.mem_map_of_mem ho) u
+  exact ⟨rep.1, rep.2.1, rep.2.2.2.1 1, rep.2.2.2.1 10,
+    rep.2.2.2.1 11, rep.2.2.2.1 12, rep.2.2.2.2, cond⟩
+
+private def zeroTest (t : Tm) : Tm := .br .beq t (.lit 0)
+
+private theorem entry_paths (s : State) :
+    ∀ o ∈ paths 0x1000, o.2.Holds (entryEnv s) → ∀ u,
+      o.1.Rep (entryEnv s) s.trace u → Cut s u := by
+  let out (pc : Word) (zero : Bool) : Observation :=
+    ⟨some pc, .var 1, .var 10, .var 11, .lit 0, .mvar 0, [(zeroTest (.var 11), zero)]⟩
+  refine check_paths (pc := 0x1000) (s := s) (Post := Cut s)
+    (expected := [out 0x101c true, out 0x1008 false]) (by decide) ?_
+  intro o ho u rep
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  obtain eq | eq := ho <;> subst o <;> obtain ⟨pc, live, ra, ptr, count, acc, mem, cond⟩ := rep
+  · have hz := cond (zeroTest (.var 11), true) (List.mem_singleton_self _)
+    change (s.reg 11 == 0) = true at hz
+    change u.reg 12 = 0 at acc
+    have eq : 0 = (s.reg 11).toNat := by simp [beq_iff_eq.mp hz]
+    exact ⟨live, ra, mem, Or.inr ⟨pc, 0, eq, acc⟩⟩
+  · change u.reg 10 = s.reg 10 at ptr
+    change u.reg 11 = s.reg 11 at count
+    change u.reg 12 = 0 at acc
+    exact ⟨live, ra, mem, Or.inl ⟨pc, 0, Nat.zero_le _,
+      by simp [At, sumTo, ptr, count, acc]⟩⟩
+
+private theorem loop_values {s0 s u : State} {k : Nat}
+    (atHead : At s0 k s) (mem : s.mem = s0.mem)
+    (ptr : u.reg 10 = s.reg 10 + 8) (count : u.reg 11 = s.reg 11 + 0xffffffffffffffff#64)
+    (acc : u.reg 12 = s.reg 12 + read64 s.mem (s.reg 10)) : At s0 (k + 1) u := by
+  obtain ⟨a10, a11, a12⟩ := atHead
+  refine ⟨?_, ?_, ?_⟩
+  · rw [ptr, a10]
+    bv_omega
+  · rw [count, a11]
+    bv_omega
+  · rw [acc, a12, a10, mem, sumTo, BitVec.add_comm]
+
+private theorem count_exhausted {num : Word} {k : Nat} (hk : k < num.toNat)
+    (zero : num - BitVec.ofNat 64 (k + 1) = 0) : k + 1 = num.toNat := by
+  have eq : BitVec.ofNat 64 (k + 1) = num := by bv_omega
+  have bound : k + 1 < 2 ^ 64 := Nat.lt_of_le_of_lt hk num.isLt
+  simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] using congrArg BitVec.toNat eq
+
+private def loopCount : Tm := .rop .add (.var 11) (.lit 0xffffffffffffffff#64)
+
+private def loopOut (pc : Word) (zero : Bool) : Observation :=
+  ⟨some pc, .var 1, .rop .add (.var 10) (.lit 8), loopCount,
+    .rop .add (.var 12) (.ld .ld (.mvar 0) (.var 10)), .mvar 0, [(zeroTest loopCount, zero)]⟩
+
+private theorem loop_checked :
+    (paths 0x1008).map observe = [loopOut 0x1008 false, loopOut 0x101c true] := rfl
+
+private theorem loop_post {s0 u : State} {k : Nat} (hk : k < (s0.reg 11).toNat)
+    (next : At s0 (k + 1) u) (live : u.exit = none)
+    (ra : u.reg 1 = s0.reg 1) (mem : u.mem = s0.mem)
+    (branch : u.pc = 0x1008#64 ∨ (u.pc = 0x101c#64 ∧ u.reg 11 = 0)) : Cut s0 u := by
+  refine ⟨live, ra, mem, ?_⟩
+  rcases branch with pc | ⟨pc, zero⟩
+  · exact Or.inl ⟨pc, k + 1, hk, next⟩
+  · have complete := count_exhausted (num := s0.reg 11) (k := k) hk (next.2.1.symm.trans zero)
+    exact Or.inr ⟨pc, k + 1, complete, next.2.2⟩
+
+private theorem zeroTest_eval (env : Rel.Env) (t : Tm) :
+    (zeroTest t).B env = (t.W env == 0) := rfl
+
+private theorem loopCount_eval (s : State) :
+    loopCount.W (entryEnv s) = s.reg 11 + 0xffffffffffffffff#64 := rfl
+
+private theorem loop_paths {s0 s : State} {k : Nat} (hk : k < (s0.reg 11).toNat)
+    (atHead : At s0 k s) (ra : s.reg 1 = s0.reg 1) (mem : s.mem = s0.mem) :
+    ∀ o ∈ paths 0x1008, o.2.Holds (entryEnv s) → ∀ u,
+      o.1.Rep (entryEnv s) s.trace u → Cut s0 u := by
+  refine check_paths (pc := 0x1008) (s := s) (Post := Cut s0)
+    (expected := [loopOut 0x1008 false, loopOut 0x101c true]) loop_checked ?_
+  intro o ho u rep
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl
+  all_goals
+    have ra' : u.reg 1 = s.reg 1 := rep.ra
+    have ptr : u.reg 10 = s.reg 10 + 8 := rep.ptr
+    have count : u.reg 11 = s.reg 11 + 0xffffffffffffffff#64 := rep.count
+    have acc : u.reg 12 = s.reg 12 + read64 s.mem (s.reg 10) := rep.acc
+    have mem' : u.mem = s.mem := rep.mem
+    have next := loop_values (s0 := s0) (s := s) (u := u) (k := k) atHead mem ptr count acc
+    refine loop_post (s0 := s0) (u := u) (k := k) hk next rep.live (ra'.trans ra) (mem'.trans mem) ?_
+  · have pc : u.pc = 0x1008#64 := rep.pc
+    exact Or.inl pc
+  · have pc : u.pc = 0x101c#64 := rep.pc
+    have cond : Path.Holds (entryEnv s) [(zeroTest loopCount, true)] := rep.path
+    have hz : (zeroTest loopCount).B (entryEnv s) = true :=
+      cond (zeroTest loopCount, true) (List.mem_singleton_self _)
+    rw [zeroTest_eval, loopCount_eval] at hz
+    have countZero : u.reg 11 = 0 := count.trans (beq_iff_eq.mp hz)
+    exact Or.inr ⟨pc, countZero⟩
+
+private theorem return_path {s0 s : State}
+    (acc : s.reg 12 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) :
+    ∀ o ∈ paths 0x101c, o.2.Holds (entryEnv s) → ∀ u,
+      o.1.Rep (entryEnv s) s.trace u → u.pc = s.reg 1 ∧ Result s0 u := by
+  refine check_paths (pc := 0x101c) (s := s) (Post := fun u => u.pc = s.reg 1 ∧ Result s0 u)
+    (expected := [⟨none, .var 1, .var 12, .var 11, .var 12, .mvar 0, []⟩]) (by decide) ?_
+  intro o ho u rep
+  have eq := List.mem_singleton.mp ho
+  subst o
+  have value : u.reg 10 = s.reg 12 := rep.ptr
+  exact ⟨rep.pc, value.trans acc⟩
 
 /-- **`sum` returns the sum of its `n` words, modulo 2^64**, on every run from an entry its
     signature admits; safety, termination and the rest of `Done` come from `sum_safe`. -/
@@ -303,10 +297,37 @@ theorem sum_correct (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry D f
     Exec code ((sig.spec T).perm a s0) D
       (fun s => (sig.spec T).Done a s0 s ∧
         s.reg 10 = sumTo s0.mem (s0.reg 10) (s0.reg 11).toNat) s0 := by
-  have h := sum_safe T a s0 he hpre
-  have hI0 : Inv s0 s0 := ⟨rfl, he.live, rfl, Or.inl ⟨he.pc, rfl, rfl⟩⟩
-  have h2 := Reach.inv (I := Inv s0) (fun _ _ hu hs => inv_step s0 he.ret he.retAligned hu hs) h hI0
-  exact Reach.mono (fun u ⟨⟨hf, hd⟩, hu⟩ => ⟨hf, hd, value_of_final hf hu⟩) h2
+  apply (sum_safe T a s0 he hpre).refine_of_run
+  intro sf run
+  obtain ⟨len, run⟩ := (run_gen (tr := s0.trace) run).toN
+  have points := pointsHold_of_check fn_checked rfl rfl
+    (fun k hk => fn.pcOf_mem (check_struct fn_checked) hk) he hpre
+  have finish : ∀ len u, Steps code D s0 u → Cut s0 u →
+      Gen.RunN (M := traceMach u.trace) code D len u sf → Result s0 sf := by
+    intro len
+    induction len using Nat.strongRecOn with
+    | ind len ih =>
+      intro u history cut rest
+      obtain ⟨live, ra, mem, next⟩ := cut
+      have alignedRA : aligned (u.reg 1) 4 := ra ▸ he.retAligned
+      rcases next with ⟨pc, k, hk, atHead⟩ | ⟨pc, k, complete, acc⟩
+      · have lt : k < (s0.reg 11).toNat := by
+          refine Nat.lt_of_le_of_ne hk (fun eq => head_nonzero (points u history) pc live ?_)
+          simp [atHead.2.1, eq, BitVec.ofNat_toNat]
+        obtain ⟨v, remaining, post, path, smaller, suffix⟩ :=
+          segment_refine (cuts := cuts) (fuel := 5) (paths_checked (pc := 0x1008) (by decide)) pc live alignedRA rest
+            (fun o ho cond v _ rep => loop_paths (s0 := s0) (s := u) (k := k) lt atHead ra mem o ho cond v rep)
+        exact ih remaining smaller v (history.trans path) post suffix
+      · subst k
+        obtain ⟨v, _, ⟨ret, result⟩, _, _, suffix⟩ :=
+          segment_refine (cuts := cuts) (fuel := 5) (paths_checked (pc := 0x101c) (by decide)) pc live alignedRA rest
+            (fun o ho cond v _ rep => return_path (s0 := s0) (s := u) acc o ho cond v rep)
+        have endOfRun : sf = v := suffix.final (fun inside => he.ret (ret.trans ra ▸ inside.1))
+        exact endOfRun.symm ▸ result
+  obtain ⟨u, remaining, post, path, _, suffix⟩ :=
+    segment_refine (cuts := cuts) (fuel := 5) (paths_checked (pc := 0x1000) (by decide)) he.pc he.live he.retAligned run
+      (fun o ho cond _ _ rep => entry_paths s0 o ho cond _ rep)
+  exact finish remaining u path post suffix
 
 /-- The same as a statement about numbers: `a0` is `Σ_{i<n} mem[ρ + 8i]` modulo 2^64. -/
 theorem sum_correct_nat (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry D fn.entry s0)

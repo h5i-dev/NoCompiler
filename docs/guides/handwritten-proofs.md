@@ -76,39 +76,25 @@ The hypotheses are exactly those of `VerifiedImg`; the conclusion strengthens it
 
 ## 3. Reuse the checker's result, add an invariant
 
-You do not prove termination or safety again. Take the `Exec` from `sum_safe` and carry an
-invariant along every step with `Reach.inv`:
+Use the `Exec` from `sum_safe` and obtain `PointsHold` from the same accepted type annotations.
+`Exec.refine_of_run` keeps the original exit guarantee and lets the functional proof work with a
+concrete finished run. `segment_refine` applies `Gen.explore_sound` to that run. Its Lean
+postcondition can use the entry and exit representations and the path condition. Each accepted
+segment returns a concrete prefix and a strictly shorter suffix leading to the same final state.
 
-```lean
-theorem Reach.inv (hI : ∀ u u', I u → Step c P u u' → I u')
-    (h : Reach c P D Q s) (hs : I s) : Reach c P D (fun u => Q u ∧ I u) s
-```
+- The entry segment initializes the accumulator. Its zero-length path goes straight to the
+  epilogue, and its other path establishes the loop-head predicate at `k = 0`.
+- At the loop head, `At s0 k u` says that `a0 = ρ + 8k`, `a1 = n − k`, and
+  `a2 = sumTo … k`. `uniCheck_sound` derives `a1 ≠ 0` from the checked type, so there is a
+  word left to sum. The symbolic iteration reads the word from the segment's entry memory
+  and keeps that memory unchanged. The taken branch reestablishes `At` at `k + 1`, and the
+  fallthrough branch proves that `k + 1 = n`.
+- The epilogue moves the completed sum to `a0` and returns outside the code region.
+  The proof composes the segments by induction on the number of steps left in the concrete
+  run supplied by the checker.
 
-`I` only has to be preserved by single steps — no measure, no loop rule: the checker's proof
-already established that every run ends. The proof of `sum_correct` is three lines:
-
-```lean
-  have h := sum_safe T a s0 he hpre
-  have hI0 : Inv s0 s0 := ⟨rfl, he.live, rfl, Or.inl ⟨he.pc, rfl, rfl⟩⟩
-  have h2 := Reach.inv (I := Inv s0) (fun _ _ hu hs => inv_step s0 he.ret he.retAligned hu hs) h hI0
-  exact Reach.mono (fun u ⟨⟨hf, hd⟩, hu⟩ => ⟨hf, hd, value_of_final hf hu⟩) h2
-```
-
-The work is in the three lemmas it uses.
-
-**`Inv s0 u`** — what holds at each pc of a run from `s0`: memory unchanged, no exit, `ra`
-unchanged, and per instruction the registers in terms of the iteration count `k`
-(`At s0 k u`: `a0 = ρ + 8k`, `a1 = n − k`, `a2 = sumTo … k`). The last disjunct is the state after
-`ret`: `pc = ra` and `a0` holds the sum.
-
-**`inv_step`** — every machine step from an `Inv` state lands in one. The proof is a case split on
-the disjunct; each case rewrites the decoded instruction (`i0` … `i8`, each `by decide`),
-evaluates `exec`, and closes the arithmetic (`simp`, `omega`, `bv_omega`). Two facts from `Entry`
-rule out the remaining steps: the return address is outside `D` (`instr_none`: no instruction
-there, so no step), and it is aligned (so `ret` lands exactly on it).
-
-**`value_of_final`** — at a `Final` state (pc outside `D`, or exited) the invariant leaves only the
-returned disjunct, so `a0` is the sum.
+`PointsHold.refine` is also available for stepwise preservation proofs. It supplies the checked
+source type and the memory frame outside the entry write permission.
 
 `sum_correct_nat` restates the result over `Nat` (`Σ_{i<n} mem[ρ + 8i] mod 2^64`) through
 `sumTo_toNat`.

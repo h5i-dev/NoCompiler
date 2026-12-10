@@ -59,6 +59,7 @@ import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Certificate.Infer
 import NoCompiler.Rel.Certificate.Refine
 import NoCompiler.Rel.Composition.Point
+import NoCompiler.Rel.Composition.Refinement
 import NoCompiler.Rel.Replacement.Spec
 import NoCompiler.Rel.Replacement.Checker.Adapter
 import NoCompiler.Rel.Replacement.Checker.Gen
