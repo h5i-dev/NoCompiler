@@ -245,4 +245,75 @@ theorem spec_of_guard (s : State) (hg : Guard s) : Spec s := by
   · exact Or.inl hz
   · exact Or.inr (disj_of _ _ _ _ _ _ p4 (by rw [pn, Nat.mul_comm (r32 s.mem (regN s 13 + 12#64)).toNat]) dB)
 
+/-- The guarded dimensions satisfy the candidate prelude’s signed block-count arithmetic. -/
+theorem prelude_dimensions {s : State} (guard : Guard s) :
+    let depth := r32 s.mem (Rel.regN s 13 + 16#64)
+    let channels := r32 s.mem (Rel.regN s 15 + 4#64)
+    let blocks := (depth + ((depth.sshiftRight 31) >>> 29)).sshiftRight 3
+    channels &&& 1 = 0 ∧ depth.signExtend 64 = depth.zeroExtend 64 ∧
+      depth = 8 * blocks ∧ blocks ≠ 0 ∧ blocks ≤ 32 := by
+  dsimp only
+  generalize hd : r32 s.mem (Rel.regN s 13 + 16#64) = depth
+  generalize ho : r32 s.mem (Rel.regN s 15 + 4#64) = channels
+  have bounds := (spec_of_guard s guard).bounds
+  rw [D, OD, hd, ho] at bounds
+  obtain ⟨_, _, _, _, lo, hi, div8, _, _, div2⟩ := bounds
+  have low : 8 ≤ depth := by
+    change 8 ≤ depth.toNat
+    omega
+  have high : depth ≤ 256 := hi
+  have mask (w : BitVec 32) (n : Nat) (hn : n < 32) (hm : w.toNat % 2 ^ n = 0) :
+      w &&& BitVec.ofNat 32 (2 ^ n - 1) = 0 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by
+      have hp := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (i := n) (j := 32) (by omega)
+      omega), Nat.and_two_pow_sub_one_eq_mod]
+    exact hm
+  refine ⟨mask channels 1 (by decide) div2, ?_, ?_⟩
+  · bv_decide
+  have div := mask depth 3 (by decide) div8
+  change depth &&& 7 = 0 at div
+  have sign : depth.msb = false := by bv_decide
+  have top : depth >>> 31 = 0 := by bv_decide
+  simp only [BitVec.sshiftRight_eq_of_msb_false sign, top]
+  bv_decide
+
+/-- The candidate has at least one channel-pair and pixel iteration. -/
+theorem candidate_rank_bound_nonzero (channels height width : Word)
+    (cl : 2 ≤ channels) (ch : channels ≤ 256)
+    (hl : 1 ≤ height) (hh : height ≤ 128) (wl : 1 ≤ width) (wh : width ≤ 128) :
+    evalRW .srlw channels 1 * evalRW .mulw width height ≠ 0 := by
+  let pairs := evalRW .srlw channels 1
+  let pixels := evalRW .mulw width height
+  change pairs * pixels ≠ 0
+  have hPairs : 1 ≤ pairs ∧ pairs ≤ 128 := by
+    dsimp [pairs, evalRW, w32, sext32]
+    bv_decide
+  have hPixels : 1 ≤ pixels ∧ pixels ≤ 16384 := by
+    dsimp [pixels, evalRW, w32, sext32]
+    bv_decide
+  have bound : pairs.toNat * pixels.toNat < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul hPairs.2 hPixels.2) (by decide)
+  intro zero
+  have eq := congrArg BitVec.toNat zero
+  rw [BitVec.toNat_mul, Nat.mod_eq_of_lt bound] at eq
+  exact (Nat.ne_of_gt (Nat.mul_pos hPairs.1 hPixels.1)) eq
+
+/-- Read a requant shift after a segment that preserves the shift array. -/
+theorem ShiftData.load_after_frame {m m' : Word → Byte} {base : Word} {channels : Nat}
+    (data : ShiftData m base channels)
+    (frame : ∀ i, i < channels → ∀ j, j < 4 →
+      m' (base + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) =
+        m (base + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j)) :
+    ∀ i, i < channels →
+      let shift := loadVal .lw m' (base + BitVec.ofNat 64 (4 * i))
+      (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by
+  intro i hi
+  have read : r32 m' (base + BitVec.ofNat 64 (4 * i)) =
+      r32 m (base + BitVec.ofNat 64 (4 * i)) := by
+    unfold r32
+    rw [Shared.readLE_congr (frame i hi)]
+  simp only [lw_eq, read, BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)]
+  exact data i hi
+
 end Person.ConvGuard
