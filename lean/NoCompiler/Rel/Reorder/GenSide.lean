@@ -338,13 +338,16 @@ def Spec.endsJ (c : Img) (D : DomT) : List (Rel.Side × Path × List JRec) :=
 def Spec.ends (c : Img) (D : DomT) : List (Rel.Side × Path) :=
   (S.endsJ I dec c D).map fun e => (e.1, e.2.1)
 
-/-- The side's check. -/
-def Spec.check (c : Img) (D : DomT) : Bool :=
+/-- The checks on a side's input cut, independent of its explored paths. -/
+def Spec.pre : Bool :=
   S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
     S.C.slotsR == S.C.slotsL && S.C.memRight == none && !S.C.baseC && !S.C.baseR &&
     S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
-    (stores S.start.mem).all (fun p => inZoneH I S.wz S.wzh p.1 p.2) &&
-    match S.runs I dec c D with
+    (stores S.start.mem).all (fun p => inZoneH I S.wz S.wzh p.1 p.2)
+
+/-- The side's check. -/
+def Spec.check (c : Img) (D : DomT) : Bool :=
+  S.pre I && match S.runs I dec c D with
     | some outs => outs.all fun e => S.endOk I dec e
     | none => false
 
@@ -379,12 +382,17 @@ def Spec.WZ (I : Isa Img DomT) (S : Spec) (w0 : Nat → Word) (x : Word) : Prop 
 /-- What a segment from `u` to `u'` is, symbolically: a valuation that represents the head's
     cut at `u`, under which an explored end's path holds, the end represents `u'`, and its jumps'
     results are their folds. -/
-def Spec.SegEnd (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec) (c : Img) (D : DomT)
+def Spec.SegEndAt (I : Isa Img DomT) (S : Spec) (ends : List (Rel.Side × Path × List JRec))
+    (fact : JRec → Env → Prop)
     (w0 : Nat → Word) (u u' : M.S) : Prop :=
   ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧ Rep M I.ra ρ S.start u ∧
     (factsPath S.C.facts).Holds ρ ∧
-    ∃ e ∈ S.endsJ I dec c D, e.2.1.Holds ρ ∧ Rep M I.ra ρ e.1 u' ∧
-      (∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ) ∧ ∀ B ∈ S.bufs, B.Holds S.C.mem ρ
+    ∃ e ∈ ends, e.2.1.Holds ρ ∧ Rep M I.ra ρ e.1 u' ∧
+      (∀ r ∈ e.2.2, fact r ρ) ∧ ∀ B ∈ S.bufs, B.Holds S.C.mem ρ
+
+abbrev Spec.SegEnd (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec) (c : Img) (D : DomT)
+    (w0 : Nat → Word) (u u' : M.S) : Prop :=
+  S.SegEndAt M I (S.endsJ I dec c D) (fun r => r.1.Fact r.2.1 r.2.2) w0 u u'
 
 end
 
@@ -637,31 +645,34 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
       Jmp.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun)
     n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome trivial hrs hrun
 
-/-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
-theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
-    (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D)) (w0 : Nat → Word) (N : Nat) :
+/-- Form a checked segment from the explored ends and the locally checked loop invariants. -/
+theorem spec_seg_at (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (w0 : Nat → Word) (N : Nat) {outs : List (Rel.Side × Path × List JRec)}
+    {fact : JRec → Env → Prop} (baseFact : ∀ r ρ, fact r ρ → r.1.Fact r.2.1 r.2.2 ρ)
+    (hpre : S.pre I = true) (hstat : S.static = true)
+    (hex : outs.all (S.endOk I dec) = true)
+    (walk : ∀ k u n sf (ρ : Env), S.Inv M I w0 N k u →
+      (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf → M.retOk (ρ.w I.ra) →
+      Rep M I.ra ρ S.start u → (factsPath S.C.facts).Holds ρ →
+      Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ e ∈ outs, ∃ u2 m ρ', m < n ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
+        Core.Steps (M.step c) (M.inD D) u u2 ∧ Agree (fb 0) ρ ρ' ∧ e.2.1.Holds ρ' ∧
+        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, fact r ρ') :
     ∀ k u n sf, S.Inv M I w0 N k u → k < N → Core.Run.N (M.step c) (M.inD D) n u sf →
       ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
         Core.Steps (M.step c) (M.inD D) u u' ∧
         (∀ x, x ∉ S.addrs M u → ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
-        S.SegEnd M I dec c D w0 u u' ∧
+        S.SegEndAt M I outs fact w0 u u' ∧
         (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M I w0 u') := by
   intro k u n sf hinv hkN hrun
-  unfold Spec.check at hck
+  unfold Spec.pre at hpre
   simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, bne_iff_ne, ne_eq,
-    List.all_eq_true] at hck
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hwf, hretL⟩, hpcR⟩, hregsR⟩, hslotsR⟩, hmemR⟩, hbC⟩, hbR⟩, hrk⟩, hNk⟩,
-    hcells⟩, hexh⟩, hzst⟩, hex⟩ := hck
-  split at hex
-  case h_2 => cases hex
-  rename_i outs hruns0
-  have hruns := hruns0
-  unfold Spec.runs at hruns
-  split at hruns
-  case isFalse => cases hruns
-  rename_i hstat
+    List.all_eq_true] at hpre
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hwf, hretL⟩, hpcR⟩, _⟩, _⟩, hmemR⟩, _⟩, _⟩, hrk⟩, hNk⟩,
+    hcells⟩, _⟩, hzst⟩ := hpre
   simp only [Spec.static, Bool.and_eq_true] at hstat
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hrLB⟩, hrRB⟩, hmLB⟩, hmRB⟩, hfB⟩, hrkB⟩, hNB⟩, _⟩, _⟩ := hstat
+  have savedInv := hinv
   obtain ⟨ρ, hc, hret, huf, hw, hk, hN, hB⟩ := hinv
   have hpcLo : S.C.pcLo = some S.h := by simp [Cut.pcLo, hretL, Spec.h]
   have hrep : Rep M I.ra (startEnv (M := M) ρ u u) S.start u := by
@@ -682,10 +693,11 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
     exact this
   have hfacts : (factsPath S.C.facts).Holds ρs := hfactsOf ρ hc
   have h32 : ∀ i, i < 32 → i < fb 0 := fun i hi => by unfold fb; omega
-  obtain ⟨e, he, u2, m, ⟨xw, xh, xm, xu⟩, hm, hrun2, hsteps, hag, hpo, hr2, hF⟩ :=
-    go_sound hI hdec w0 hcc _ _ _ _ _ outs hruns ρs u n (fun i hi => hw i hi) huf hret hrep hfacts
-      (by simp [Spec.start, cutSide]) (by simp) hrun
+  obtain ⟨e, he, u2, m, ⟨xw, xh, xm, xu⟩, hm, hrun2, hsteps, hag, hpo, hr2, hModel⟩ :=
+    walk k u n sf ρs savedInv hw huf hret hrep hfacts hrun
   let ρx : Env := ⟨xw, xh, xm, xu⟩
+  have hF : ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρx :=
+    fun r hr => baseFact r ρx (hModel r hr)
   -- the end valuation also represents the head's cut at `u`
   let ρ'' : Env := ⟨xw, ρ.h, xm, xu⟩
   have hag'' : Agree (fb 0) ρ ρ'' := ⟨fun i hi => hag.w i hi, rfl, hag.m, hag.u⟩
@@ -708,7 +720,6 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
   unfold Spec.endOk at hend
   simp only [Bool.and_eq_true] at hend
   obtain ⟨⟨hwr, hbs⟩, hcase⟩ := hend
-  have hends : S.endsJ I dec c D = outs := by simp [Spec.endsJ, hruns0]
   have hbs' : ∀ B ∈ S.bufs, (fb 0 ≤ B.cv ∧ B.cv ∉ S.C.vars) ∧
       Tm.within S.C.vars S.C.mem B.base = true ∧ Tm.within S.C.vars S.C.mem B.N = true ∧
       Tm.within (B.cv :: S.C.vars) S.C.mem B.h = true ∧ (∀ v ∈ S.C.vars, v < fb 0) ∧
@@ -724,7 +735,7 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
         rcases hi with hi | hi
         · exact h32 i hi
         · exact hvs i hi)) (hag''.m _ hmv) hag''.u (hB B hBm)
-  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ⟨ρx, hwx, hux, hrepx, hfactsx, e, hends ▸ he, hpo, hr2, hF,
+  refine ⟨u2, m, hm, hrun2, hsteps, ?_, ⟨ρx, hwx, hux, hrepx, hfactsx, e, he, hpo, hr2, hModel,
     hBx⟩, ?_⟩
   · -- writes
     intro x hx hz
@@ -836,6 +847,37 @@ theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
               fun r hr => hF _ (mem_mapRecs hr)
       · cases hcase
   · cases hcase
+
+/-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
+theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
+    (hck : S.check I dec c D = true) (hcc : CallsOk M I.ra (S.cfg I c D))
+    (w0 : Nat → Word) (N : Nat) :
+    ∀ k u n sf, S.Inv M I w0 N k u → k < N → Core.Run.N (M.step c) (M.inD D) n u sf →
+      ∃ u' m, m < n ∧ Core.Run.N (M.step c) (M.inD D) m u' sf ∧
+        Core.Steps (M.step c) (M.inD D) u u' ∧
+        (∀ x, x ∉ S.addrs M u → ¬ S.WZ I w0 x → M.mem u' x = M.mem u x) ∧
+        S.SegEnd M I dec c D w0 u u' ∧
+        (k + 1 < N → S.Inv M I w0 N (k + 1) u') ∧ (k + 1 = N → S.Exit M I w0 u') := by
+  obtain ⟨hpre, he⟩ := Bool.and_eq_true_iff.mp hck
+  cases hr : S.runs I dec c D with
+  | none => simp only [hr] at he; cases he
+  | some outs =>
+    simp only [hr] at he
+    have accepted := hr
+    unfold Spec.runs at accepted
+    split at accepted
+    case isFalse => cases accepted
+    rename_i hstat
+    have ends : S.endsJ I dec c D = outs := by simp [Spec.endsJ, hr]
+    intro k u n sf inv lt run
+    obtain ⟨u', m, hm, hrun, hsteps, hframe, hseg, hnext⟩ :=
+      spec_seg_at hI hdec w0 N (fact := fun r => r.1.Fact r.2.1 r.2.2)
+        (fun _ _ h => h) hpre hstat he
+        (fun _ u n sf ρ _ hw hu hr hrep hp hrun =>
+          go_sound hI hdec w0 hcc _ _ _ _ _ outs accepted ρ u n hw hu hr hrep hp
+            (by simp [Spec.start, cutSide]) (by simp) hrun)
+        k u n sf inv lt run
+    exact ⟨u', m, hm, hrun, hsteps, hframe, by simpa only [Spec.SegEnd, ends] using hseg, hnext⟩
 
 end
 

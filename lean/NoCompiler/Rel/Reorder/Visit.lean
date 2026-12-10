@@ -117,7 +117,7 @@ theorem spec_ok (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} {outT 
     (w0 : Nat → Word) (N : Nat) {u0 : M.S} (h0 : S.Inv M I w0 N 0 u0) :
     (S.toSide M I dec c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
   have hck' := hck
-  unfold Spec.check at hck'
+  unfold Spec.check Spec.pre at hck'
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hck'
   have hwf : S.C.wf = true := hck'.1.1.1.1.1.1.1.1.1.1.1.1.1
   have hretL : S.C.retL = false := hck'.1.1.1.1.1.1.1.1.1.1.1.1.2
@@ -287,7 +287,7 @@ theorem spec_ok2 (hI : Sym M I) (hdec : DecSound dec) {dec2 : Path → Tm → Op
     (w0 : Nat → Word) (N : Nat) {u0 : M.S} (h0 : S.Inv M I w0 N 0 u0) :
     (S.toSide M I dec c D w0 N).Ok (outT.W (env0 w0)) (lenT.W (env0 w0)).toNat (S.Z I w0) := by
   have hck' := hck
-  unfold Spec.check at hck'
+  unfold Spec.check Spec.pre at hck'
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hck'
   have hwf : S.C.wf = true := hck'.1.1.1.1.1.1.1.1.1.1.1.1.1
   have hretL : S.C.retL = false := hck'.1.1.1.1.1.1.1.1.1.1.1.1.2

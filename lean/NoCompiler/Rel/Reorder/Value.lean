@@ -19,6 +19,12 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)
 
+/-- Check cell values on the supplied ends of a checked segment. -/
+def Spec.valAt (vals : List Tm) (ends : List (Rel.Side × Path × List JRec)) : Bool :=
+  vals.length == S.cells.length &&
+    ends.all fun o => (S.cells.zip vals).all fun p =>
+      eqUnder dec 4 o.2.1 (byteAt o.1.mem (S.sT dec p.1) 0) p.2
+
 /-- The cells' values at every explored end. -/
 def Spec.valOk (vals : List Tm) (c : Img) (D : DomT) : Bool :=
   vals.length == S.cells.length &&
@@ -31,6 +37,30 @@ section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}
   {S : Spec}
 
+/-- Interpret the checked cell value while preserving the jump facts of the segment. -/
+theorem Spec.valAt_sound (hdec : DecSound dec) {vals : List Tm}
+    {ends : List (Rel.Side × Path × List JRec)} {fact : JRec → Env → Prop}
+    (hpre : S.pre I = true) (hv : S.valAt dec vals ends = true) {w0 : Nat → Word}
+    {u u' : M.S} (hseg : S.SegEndAt M I ends fact w0 u u') {a : AExp} {v : Tm}
+    (hav : (a, v) ∈ S.cells.zip vals) :
+    ∃ ρ : Env, (∀ i, i < 32 → ρ.w i = w0 i) ∧ ρ.u = M.uf ∧ Rep M I.ra ρ S.start u ∧
+      (factsPath S.C.facts).Holds ρ ∧
+      (∃ e ∈ ends, e.2.1.Holds ρ ∧ ∀ r ∈ e.2.2, fact r ρ) ∧
+      (∀ B ∈ S.bufs, B.Holds S.C.mem ρ) ∧
+      read8 (M.mem u') (a.eval (M.reg u) (M.mem u) fun _ => 0) = v.W ρ := by
+  obtain ⟨ρ, hw, hu, hrep, hF, e, he, hP, hr, hJ, hB⟩ := hseg
+  refine ⟨ρ, hw, hu, hrep, hF, ⟨e, he, hP, hJ⟩, hB, ?_⟩
+  have ha : a ∈ S.cells := (List.of_mem_zip hav).1
+  simp only [Spec.pre, Bool.and_eq_true, List.all_eq_true] at hpre
+  have hcl := hpre.1.1.2 a ha
+  have hta : (S.sT dec a).W ρ = a.eval (M.reg u) (M.mem u) fun _ => 0 := by
+    rw [sT_W hdec hF, regs_of_rep hrep _ a hcl]; exact cell_cv a hcl
+  simp only [Spec.valAt, Bool.and_eq_true, List.all_eq_true] at hv
+  have hq := eqUnder_sound hdec 4 _ _ _ (hv.2 _ he _ hav) hP
+  rw [byteAt_W, hta] at hq
+  rw [hr.2.2.2.2.1, ← hq]
+  simp
+
 /-- **A cell's value after a segment.** -/
 theorem Spec.val_sound (hdec : DecSound dec) {c : Img} {D : DomT} {vals : List Tm}
     (hck : S.check I dec c D = true) (hv : S.valOk I dec vals c D = true) {w0 : Nat → Word}
@@ -41,19 +71,10 @@ theorem Spec.val_sound (hdec : DecSound dec) {c : Img} {D : DomT} {vals : List T
       (∃ e ∈ S.endsJ I dec c D, e.2.1.Holds ρ ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ) ∧
       (∀ B ∈ S.bufs, B.Holds S.C.mem ρ) ∧
       read8 (M.mem u') (a.eval (M.reg u) (M.mem u) fun _ => 0) = v.W ρ := by
-  obtain ⟨ρ, hw, hu, hrep, hF, e, he, hP, hr, hJ, hB⟩ := hseg
-  refine ⟨ρ, hw, hu, hrep, hF, ⟨e, he, hP, hJ⟩, hB, ?_⟩
-  have ha : a ∈ S.cells := (List.of_mem_zip hav).1
-  have hcl := (check_parts hck).1 a ha
-  have hta : (S.sT dec a).W ρ = a.eval (M.reg u) (M.mem u) fun _ => 0 := by
-    rw [sT_W hdec hF, regs_of_rep hrep _ a hcl]; exact cell_cv a hcl
-  unfold Spec.valOk at hv
-  simp only [Bool.and_eq_true, List.all_eq_true] at hv
-  have hoe : (e.1, e.2.1) ∈ S.ends I dec c D := List.mem_map.2 ⟨e, he, rfl⟩
-  have hq := eqUnder_sound hdec 4 _ _ _ (hv.2 _ hoe _ hav) hP
-  rw [byteAt_W, hta] at hq
-  rw [hr.2.2.2.2.1, ← hq]
-  simp
+  have hpre : S.pre I = true := (Bool.and_eq_true_iff.mp hck).1
+  have values : S.valAt dec vals (S.endsJ I dec c D) = true := by
+    simpa [Spec.valOk, Spec.valAt, Spec.ends, List.all_map, Function.comp_def] using hv
+  exact Spec.valAt_sound hdec hpre values hseg hav
 
 /-- **One side's level summary from its checks**: `Spec.check` and `visitOk` with a closed form
     `V` of each out byte (`hval`: a visit writes `V` at its cells when its head memory is the
@@ -104,13 +125,6 @@ end
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool) (S : Spec)
-
-/-- `Spec.check`'s static part (everything before the exploration). -/
-def Spec.pre : Bool :=
-  S.C.wf && !S.C.retL && S.C.pcR == S.C.pcL && S.C.regsR == S.C.regsL &&
-    S.C.slotsR == S.C.slotsL && S.C.memRight == none && !S.C.baseC && !S.C.baseR &&
-    S.rank.regsOk true && S.N.regsOk true && S.cells.all (AExp.regsOk false) && S.exit != S.h &&
-    (stores S.start.mem).all (fun p => inZoneH I S.wz S.wzh p.1 p.2)
 
 /-- **`Spec.check` from its parts**: the static part, the number of explored ends, and each end's
     `endOk` (one theorem per end, so they are checked separately). -/

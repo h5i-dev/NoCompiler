@@ -150,7 +150,7 @@ variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path �
 theorem check_parts {S : Spec} {c : Img} {D : DomT} (hck : S.check I dec c D = true) :
     (∀ a ∈ S.cells, a.regsOk false = true) ∧
       (∀ p ∈ stores S.start.mem, inZoneH I S.wz S.wzh p.1 p.2 = true) := by
-  unfold Spec.check at hck
+  unfold Spec.check Spec.pre at hck
   simp only [Bool.and_eq_true, List.all_eq_true] at hck
   exact ⟨hck.1.1.1.2, hck.1.2⟩
 
