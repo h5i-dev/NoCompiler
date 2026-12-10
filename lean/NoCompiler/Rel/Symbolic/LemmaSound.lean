@@ -341,6 +341,14 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
         Nat.mod_eq_of_lt (by omega)]
     rw [addT_W, lit, addrNat, Nat.mod_eq_of_lt (by omega)]
     omega
+  | .ltOfConstLower, [.lit a, .lit b, c], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i less
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, ltT_B, leT_B, lit,
+      decide_eq_true_eq] at hp ⊢
+    exact Nat.lt_of_lt_of_le less hp
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

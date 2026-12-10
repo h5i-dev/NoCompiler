@@ -848,6 +848,8 @@ impl Ctx<'_> {
                         sb.head,
                         show(&goal, &self.names)
                     );
+                } else {
+                    replay_constant_lower(facts, &goal, &mut self.replay_hints);
                 }
             }
             if sb.map {
@@ -2014,6 +2016,35 @@ fn replay_control_fact(
                 &[right, lower, &upper],
                 &entry,
             ));
+        }
+    }
+}
+
+/// A loop starts below its bound when a stronger constant lower bound is on the path.
+fn replay_constant_lower(path: &[T], claim: &T, hints: &mut BTreeSet<String>) {
+    let T::Br(op, a, c) = claim else { return };
+    if op != "bltu" {
+        return;
+    }
+    let terms = poly_with(a, false);
+    if terms.keys().any(|key| !key.is_empty()) {
+        return;
+    }
+    let start = *terms.get(&Vec::new()).unwrap_or(&0);
+    for fact in path {
+        let T::Bnot(compare) = fact else { continue };
+        if let T::Br(op, value, lower) = compare.as_ref()
+            && op == "bltu"
+            && value == c
+            && matches!(lower.as_ref(), T::Lit(n) if *n > start)
+        {
+            let entry = replay_fact(std::slice::from_ref(fact), claim);
+            hints.insert(replay_hint(
+                "ltOfConstLower",
+                &[&lit(start), lower, c],
+                &entry,
+            ));
+            return;
         }
     }
 }

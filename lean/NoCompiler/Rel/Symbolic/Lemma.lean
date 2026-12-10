@@ -49,6 +49,7 @@ inductive NLemma
   | boundedSlt
   /-- A fixed-width read of one element ends before the region's limit. -/
   | indexedSpan
+  | ltOfConstLower
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -142,6 +143,8 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
         leT count (.lit cap), leT base finish, leT finish limit],
         [leT addr next, leT next limit])
     else none
+  | .ltOfConstLower, [.lit a, .lit b, c] =>
+    if a.toNat < b.toNat then some ([leT (.lit b) c], [ltT (.lit a) c]) else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun (x, y) =>
       let word := Tm.rwop .addw a b
