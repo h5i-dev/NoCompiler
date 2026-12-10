@@ -1,6 +1,7 @@
 import Person.ConvPreLEnd
 import Person.ConvGuard
 import Person.ConvSummary
+import Person.Fast.PairCellRightSegment
 
 /-! # R's entry segment (hand route): the patch from the entry to nc_conv_body's prelude start
 
@@ -46,8 +47,9 @@ def renG : Tm → Tm
 def guardFacts : List Tm :=
   (Person.ConvGuard.hypT ++ [Person.ConvGuard.alignedT, .bnot Person.ConvGuard.okZeroT]).map renG
 
-/-- R's prelude (V's, block.lines) as a spec. -/
-def preRS : Spec := BCI.R.right.asPre (BCI.preR.getD BCI.R.right)
+/-- The candidate prelude establishes its packed buffer on the first visit to the loop. -/
+def preRS : Spec :=
+  Person.Fast.PairCellRightSegment.spec.asPre { (BCI.preR.getD BCI.R.right) with bufs := [] }
 
 /-- R's entry segment: pre-r.cert's start with the guard facts, the prelude's start cut as exit. -/
 def startR : Cut := { XR.left.C with facts := XR.left.C.facts ++ guardFacts }
