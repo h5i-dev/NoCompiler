@@ -663,13 +663,18 @@ impl Ctx<'_> {
                     }
                     let value = load_with(n, &s.mem, &a, |store, width| {
                         self.emit_replay
-                            && replay_stack_access(
+                            && (replay_stack_access(
                                 &facts,
                                 (store, width),
                                 (&a, ld_width(n).0),
                                 &mut self.replay_facts,
                                 &mut self.replay_hints,
-                            )
+                            ) || replay_disjoint(
+                                &facts,
+                                (store, width),
+                                (&a, ld_width(n).0),
+                                &mut self.replay_facts,
+                            ))
                     });
                     set = Some((rd.0, value));
                 }
@@ -1091,6 +1096,8 @@ fn relevant(facts: &[T], c: &T) -> Vec<T> {
 thread_local! {
     static MEMO: std::cell::RefCell<BTreeMap<String, bool>> = const { std::cell::RefCell::new(BTreeMap::new()) };
     static REPLAY_MEMO: std::cell::RefCell<BTreeMap<String, String>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    /// `replay_disjoint`: the disjointness literals found per path facts, store and load
+    static DISJOINT_MEMO: std::cell::RefCell<BTreeMap<String, Vec<T>>> = const { std::cell::RefCell::new(BTreeMap::new()) };
     static REPLAY_READS: std::cell::RefCell<Option<ReadReplay>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -1156,7 +1163,50 @@ fn replay_entry(depth: usize, pc: u64, state: &St8, facts: &[T]) -> String {
     )
 }
 
+/// A load at `a` (`w` bytes) passing a store at `sa` (`sw` bytes): the literals of the case of
+/// Lean's `disjLits` that holds under the path facts, each a table row whose premises are the
+/// facts the solver needed (`replay_smt_fact`), checked in Lean by its cutting-plane certificate
+/// (`certRowsOk`). False when no case holds: the load then has no certificate to pass the store.
+fn replay_disjoint(
+    facts: &[T],
+    (sa, sw): (&T, u64),
+    (a, w): (&T, u64),
+    entries: &mut BTreeSet<String>,
+) -> bool {
+    let key = format!("disjoint {facts:?} {sa:?} {sw} {a:?} {w}");
+    let lits = match DISJOINT_MEMO.with(|m| m.borrow().get(&key).cloned()) {
+        Some(lits) => lits,
+        None => {
+            let mut map = BTreeMap::new();
+            let fs: Vec<T> = facts.iter().map(|f| opaque(f, &mut map)).collect();
+            let lits = disj_lits(a, w, sa, sw, &fs, &mut map);
+            DISJOINT_MEMO.with(|m| m.borrow_mut().insert(key, lits.clone()));
+            lits
+        }
+    };
+    if lits.is_empty() {
+        // the Lean check will reject this load unless another rule certifies it
+        eprintln!("uncertified: load {a:?} w{w} past store {sa:?} w{sw}");
+        return false;
+    }
+    for l in &lits {
+        entries.insert(replay_smt_fact(facts, l));
+    }
+    true
+}
+
 fn replay_smt_fact(premises: &[T], goal: &T) -> String {
+    // the same fact under the same path recurs at every load that passes the same store
+    let key = format!("smt-fact {premises:?} {goal:?}");
+    if let Some(row) = REPLAY_MEMO.with(|memo| memo.borrow().get(&key).cloned()) {
+        return row;
+    }
+    let row = replay_smt_fact_uncached(premises, goal);
+    REPLAY_MEMO.with(|memo| memo.borrow_mut().insert(key, row.clone()));
+    row
+}
+
+fn replay_smt_fact_uncached(premises: &[T], goal: &T) -> String {
     let script = smt_script(premises, &T::Bnot(b(goal.clone())), true);
     let core = crate::smt::unsat_core(&script, 1);
     let minimized = core.and_then(|indices| {

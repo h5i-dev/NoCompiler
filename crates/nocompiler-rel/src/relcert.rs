@@ -2849,6 +2849,9 @@ enum CertMode {
     /// explore one side of a `reorder` block (`--elf`, `--side`, `--block`): its paths, with
     /// the branches decided by SMT and the pc a looping path revisits
     Explore,
+    /// read Lean's `rowQueries` output (FILE) and print a `RowCert` per row: cutting-plane
+    /// certificates found by Fourier–Motzkin, for Lean's `certRowsOk` to check
+    Refute,
 }
 
 #[derive(clap::Args)]
@@ -2915,6 +2918,13 @@ impl CertArgs {
                 }
                 CertMode::Explain => {
                     Ok(src.lines().map(explain_text).collect::<Vec<_>>().join("\n") + "\n")
+                }
+                CertMode::Refute => {
+                    let (lean, failed) = crate::cutplane::certify(&src)?;
+                    if !failed.is_empty() {
+                        eprintln!("refute: no certificate for rows {failed:?}");
+                    }
+                    Ok(lean + "\n")
                 }
                 CertMode::Explore => {
                     let ct = text_to_cert_all(&src, None, None, left.as_ref(), right.as_ref())?;
