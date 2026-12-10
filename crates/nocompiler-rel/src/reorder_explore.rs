@@ -590,6 +590,12 @@ impl Ctx<'_> {
                     let cf = sat(&rf, &neg);
                     if self.emit_replay {
                         if ct == Some(false) {
+                            replay_control_fact(
+                                &facts,
+                                &neg,
+                                &mut self.replay_facts,
+                                &mut self.replay_hints,
+                            );
                             self.replay_facts.insert(replay_smt_fact(&rf, &neg));
                         } else if cf == Some(false) {
                             self.replay_facts.insert(replay_smt_fact(&rf, &cond));
@@ -1600,6 +1606,90 @@ fn replay_stack_access(
     }
 }
 
+/// Widen a bounded index while recording the exact word operations and their bounds.
+fn replay_widen_index(
+    path: &[T],
+    term: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+    rewrites: &mut Vec<T>,
+    fuel: usize,
+) -> Option<(T, u64)> {
+    let remaining = fuel.checked_sub(1)?;
+    if let T::Rwop(op, left, right) = term
+        && matches!(op.as_str(), "addw" | "mulw")
+    {
+        if op == "mulw" && (**left == lit(0) || **right == lit(0)) {
+            let zero = lit(0);
+            let exact = T::Br("beq".into(), b(term.clone()), b(zero.clone()));
+            rewrites.push(exact.clone());
+            entries.insert(replay_fact(&[], &exact));
+            entries.insert(replay_fact(&[], &unsigned_le(term, &zero)));
+            return Some((zero, 0));
+        }
+        let mut inner = Vec::new();
+        let (a, a_cap) = replay_widen_index(path, left, entries, hints, &mut inner, remaining)?;
+        let (c, c_cap) = replay_widen_index(path, right, entries, hints, &mut inner, remaining)?;
+        let (wide, hint, cap) = if op == "addw" {
+            ("add", "addwExact", a_cap.checked_add(c_cap)?)
+        } else {
+            ("mul", "mulwExact", a_cap.checked_mul(c_cap)?)
+        };
+        if cap >= 1 << 31 {
+            return None;
+        }
+        let a_cap = lit(a_cap);
+        let c_cap = lit(c_cap);
+        let exact = T::Br(
+            "beq".into(),
+            b(term.clone()),
+            b(T::Rop(wide.into(), left.clone(), right.clone())),
+        );
+        let premises = [unsigned_le(left, &a_cap), unsigned_le(right, &c_cap)];
+        for claim in [&exact, &unsigned_le(term, &lit(cap))] {
+            let entry = replay_fact(&premises, claim);
+            hints.insert(replay_hint(hint, &[left, right, &a_cap, &c_cap], &entry));
+        }
+        rewrites.push(exact);
+        rewrites.extend(inner);
+        let widened = match (&a, &c, wide) {
+            (T::Lit(0), _, "add") | (T::Lit(1), _, "mul") => c,
+            (_, T::Lit(0), "add") | (_, T::Lit(1), "mul") => a,
+            (T::Lit(0), _, "mul") | (_, T::Lit(0), "mul") => lit(0),
+            _ => T::Rop(wide.into(), b(a), b(c)),
+        };
+        return Some((widened, cap));
+    }
+    for fact in path {
+        let T::Br(op, left, right) = fact else {
+            continue;
+        };
+        if left.as_ref() != term || right.as_ref() == term {
+            continue;
+        }
+        let hint = match (op.as_str(), term, right.as_ref()) {
+            ("beq", T::Ld(..), T::Var(_) | T::Lit(_)) | ("beq", T::Var(_), T::Lit(_)) => "leLeftEq",
+            ("bltu", T::Var(_), T::Var(_) | T::Lit(_)) => "ltLeBound",
+            _ => continue,
+        };
+        let Some(cap) = rank_cap(path, right, entries, hints) else {
+            continue;
+        };
+        let limit = lit(cap);
+        let entry = replay_fact(
+            &[fact.clone(), unsigned_le(right, &limit)],
+            &unsigned_le(term, &limit),
+        );
+        hints.insert(replay_hint(hint, &[term, right, &limit], &entry));
+        if op == "beq" {
+            rewrites.push(fact.clone());
+            return Some((*right.clone(), cap));
+        }
+        return Some((term.clone(), cap));
+    }
+    rank_cap(path, term, entries, hints).map(|cap| (term.clone(), cap))
+}
+
 /// Separate a ranked byte cell and any bytes in a nonwrapping stack slot.
 fn replay_cell_before(
     path: &[T],
@@ -1624,6 +1714,23 @@ fn replay_cell_before(
     summands(&address, &mut address_terms);
     if offset != 0 {
         address_terms.push(lit(offset));
+    }
+    let mut rewrites = Vec::new();
+    if address_terms.iter().any(|t| matches!(t, T::Rwop(..))) {
+        let mut widened = Vec::new();
+        for term in address_terms {
+            if matches!(term, T::Rwop(..)) {
+                let Some((term, _)) =
+                    replay_widen_index(path, &term, entries, hints, &mut rewrites, 12)
+                else {
+                    return false;
+                };
+                summands(&term, &mut widened);
+            } else {
+                widened.push(term);
+            }
+        }
+        address_terms = widened;
     }
     for (base, size) in regions(path) {
         let Some(base_pos) = address_terms.iter().position(|t| t == &base) else {
@@ -1670,7 +1777,7 @@ fn replay_cell_before(
         }
         let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
         let equal = T::Br("beq".into(), b(cell.clone()), b(normalized));
-        entries.insert(replay_fact(&[], &equal));
+        entries.insert(replay_fact(&rewrites, &equal));
         let next = add(cell.clone(), 1);
         let cap = lit(cap);
         let stack_cap = T::Br("bltu".into(), b(stack.clone()), b(cap.clone()));
@@ -1745,6 +1852,58 @@ fn signed_word32_bound(goal: &T) -> Option<&T> {
         _ => false,
     };
     fits.then_some(term)
+}
+
+/// Compile the checked branch decision when it follows from a counter bound.
+fn replay_control_fact(
+    path: &[T],
+    claim: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let T::Bnot(compare) = claim else { return };
+    let T::Br(op, left, right) = compare.as_ref() else {
+        return;
+    };
+    if op == "beq" && **right == lit(0) {
+        for fact in path {
+            if let T::Br(op, lower, upper) = fact
+                && op == "bltu"
+                && upper == left
+            {
+                let entry = replay_fact(std::slice::from_ref(fact), claim);
+                hints.insert(replay_hint("nonzeroUpper", &[lower, upper], &entry));
+                return;
+            }
+        }
+    }
+    if op == "bge" && **left == lit(0) {
+        let lower = path.iter().find_map(|fact| match fact {
+            T::Bnot(t) => match t.as_ref() {
+                T::Br(op, value, lower)
+                    if op == "bltu"
+                        && value == right
+                        && matches!(lower.as_ref(), T::Lit(n) if *n > 0) =>
+                {
+                    Some(lower.as_ref())
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(lower) = lower
+            && let Some(upper) = rank_cap(path, right, entries, hints).filter(|n| *n < 1 << 63)
+        {
+            let upper = lit(upper);
+            let premises = [unsigned_le(lower, right), unsigned_le(right, &upper)];
+            let entry = replay_fact(&premises, claim);
+            hints.insert(replay_hint(
+                "signedPositive",
+                &[right, lower, &upper],
+                &entry,
+            ));
+        }
+    }
 }
 
 fn replay_map_misses(

@@ -42,6 +42,10 @@ inductive NLemma
   | mulwExact
   /-- Word equalities with the same normalized difference. -/
   | diffEq
+  | ltLeBound
+  | leLeftEq
+  | nonzeroUpper
+  | signedPositive
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -114,10 +118,21 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     if norm (.rop .sub a b) == norm (.rop .sub c d) then
       some ([eqT a b], [eqT c d])
     else none
+  | .ltLeBound, [a, b, c] => some ([ltT a b, leT b c], [leT a c])
+  | .leLeftEq, [a, b, c] => some ([eqT a b, leT b c], [leT a c])
+  | .nonzeroUpper, [a, b] => some ([ltT a b], [.bnot (eqT b (.lit 0))])
+  | .signedPositive, [a, .lit lo, .lit hi] =>
+    if 0 < lo.toNat && hi.toNat < 2 ^ 63 then
+      some ([leT (.lit lo) a, leT a (.lit hi)], [.bnot (.br .bge (.lit 0) a)])
+    else none
   | .addwExact, [a, b, A, B] =>
-    (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
+    (bounds31 (· + ·) A B).map fun (x, y) =>
+      let word := Tm.rwop .addw a b
+      ([leT a A, leT b B], [eqT word (addT a b), leT word (.lit (x + y))])
   | .mulwExact, [a, b, A, B] =>
-    (bounds31 (· * ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .mulw a b) (mulT a b)])
+    (bounds31 (· * ·) A B).map fun (x, y) =>
+      let word := Tm.rwop .mulw a b
+      ([leT a A, leT b B], [eqT word (mulT a b), leT word (.lit (x * y))])
   | _, _ => none
 
 end NLemma

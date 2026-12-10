@@ -258,26 +258,70 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     have zero : c.W ρ - d.W ρ = 0#64 := by simpa only [hp, BitVec.sub_self] using eq.symm
     have result := congrArg (· + d.W ρ) zero
     simpa only [BitVec.sub_add_cancel, BitVec.zero_add] using result
+  | .ltLeBound, [a, b, c], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      ltT_B, leT_B, decide_eq_true_eq] at hp ⊢
+    exact Nat.le_trans (Nat.le_of_lt hp.1) hp.2
+  | .leLeftEq, [a, b, c], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eqT_B, beq_iff_eq, leT_B, decide_eq_true_eq] at hp ⊢
+    rw [hp.1]
+    exact hp.2
+  | .nonzeroUpper, [a, b], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, ltT_B, decide_eq_true_eq] at hp ⊢
+    change (!(b.W ρ == 0#64)) = true
+    have nonzero : b.W ρ ≠ 0#64 := by
+      intro zero
+      rw [zero, BitVec.toNat_zero] at hp
+      exact Nat.not_lt_zero _ hp
+    simp [nonzero]
+  | .signedPositive, [a, .lit lo, .lit hi], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i limits
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at limits
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, lit, decide_eq_true_eq] at hp ⊢
+    have positive : 0 < (a.W ρ).toInt := by
+      have small : 2 * (a.W ρ).toNat < 2 ^ 64 := by omega
+      rw [BitVec.toInt_eq_toNat_of_lt small]
+      omega
+    change (!evalBr .bge 0#64 (a.W ρ)) = true
+    simp [evalBr, BitVec.slt, BitVec.toInt_zero, positive]
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
     cases he
     obtain ⟨rfl, rfl, hxy⟩ := bounds31_spec hb
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-      leT_B, lit, decide_eq_true_eq] at hp ⊢
+      eqT_B, beq_iff_eq, leT_B, lit, decide_eq_true_eq] at hp ⊢
     obtain ⟨hax, hby⟩ := hp
-    rw [eqT_B, beq_iff_eq]
-    exact addw_exact (a.W ρ) (b.W ρ) (by omega)
+    have exactWord := addw_exact (a.W ρ) (b.W ρ) (by omega)
+    refine ⟨exactWord, ?_⟩
+    change (evalRW .addw (a.W ρ) (b.W ρ)).toNat ≤ (x + y).toNat
+    rw [exactWord, BitVec.toNat_add, BitVec.toNat_add, Nat.mod_eq_of_lt (by omega),
+      Nat.mod_eq_of_lt (by omega)]
+    omega
   | .mulwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
     cases he
     obtain ⟨rfl, rfl, hxy⟩ := bounds31_spec hb
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-      leT_B, lit, decide_eq_true_eq] at hp ⊢
+      eqT_B, beq_iff_eq, leT_B, lit, decide_eq_true_eq] at hp ⊢
     obtain ⟨hax, hby⟩ := hp
-    rw [eqT_B, beq_iff_eq]
-    exact mulw_exact (a.W ρ) (b.W ρ) (Nat.lt_of_le_of_lt (Nat.mul_le_mul hax hby) hxy)
+    have hab := Nat.mul_le_mul hax hby
+    have exactWord := mulw_exact (a.W ρ) (b.W ρ) (Nat.lt_of_le_of_lt hab hxy)
+    refine ⟨exactWord, ?_⟩
+    change (evalRW .mulw (a.W ρ) (b.W ρ)).toNat ≤ (x * y).toNat
+    rw [exactWord, BitVec.toNat_mul, BitVec.toNat_mul,
+      Nat.mod_eq_of_lt (Nat.lt_trans (Nat.lt_of_le_of_lt hab hxy) (by decide)),
+      Nat.mod_eq_of_lt (Nat.lt_trans hxy (by decide))]
+    exact hab
 
 end NLemma
 
