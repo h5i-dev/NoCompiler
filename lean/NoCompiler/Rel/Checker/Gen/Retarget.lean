@@ -14,6 +14,44 @@ namespace NoCompiler.Rel.Gen
 
 variable {Img DomT : Type} {M : Mach Img DomT}
 
+/-- Use a callee contract inside a larger region whose code agrees on callee steps. -/
+theorem CallC.sem_extend {ra : Nat} {c c' : Img} {D D' : DomT} {C : CallC}
+    (localContract : CallC.Sem M ra c D C)
+    (domain : ∀ s, M.inD D s → M.inD D' s)
+    (steps : ∀ s t, M.inD D s → (M.step c s t ↔ M.step c' s t)) :
+    CallC.Sem M ra c' D' C := by
+  have split : ∀ {n s f}, RunN (M := M) c' D' n s f →
+      ∃ u j k, n = j + k ∧ RunN (M := M) c D j s u ∧ RunN (M := M) c' D' k u f := by
+    intro n s f run
+    induction run with
+    | done outside =>
+      exact ⟨_, 0, 0, rfl, .done (fun inside => outside (domain _ inside)), .done outside⟩
+    | @step n s t f within step rest ih =>
+      by_cases inner : M.inD D s
+      · obtain ⟨u, j, k, size, prefixRun, suffixRun⟩ := ih
+        exact ⟨u, j + 1, k, by omega, .step inner ((steps _ _ inner).mpr step) prefixRun, suffixRun⟩
+      · exact ⟨s, 0, n + 1, by omega, .done inner, .step within step rest⟩
+  have append : ∀ {m k s t f}, RunN (M := M) c D m s t → RunN (M := M) c' D' k t f →
+      RunN (M := M) c' D' (m + k) s f := by
+    intro m k s t f prefixRun suffixRun
+    induction prefixRun with
+    | done _ => simpa using suffixRun
+    | step within step _ ih =>
+      rw [Nat.succ_add]
+      exact .step (domain _ within) ((steps _ _ within).mp step) (ih suffixRun)
+  have lift : ∀ {s t}, Core.Steps (M.step c) (M.inD D) s t →
+      Core.Steps (M.step c') (M.inD D') s t := by
+    intro s t run
+    induction run with
+    | refl => exact .refl _
+    | step within step _ ih => exact .step (domain _ within) ((steps _ _ within).mp step) ih
+  obtain ⟨Pre, pre, ret, run⟩ := localContract
+  refine ⟨Pre, pre, ret, ?_⟩
+  intro s f n atEntry live retOk args fullRun
+  obtain ⟨u, j, k, size, prefixRun, suffixRun⟩ := split fullRun
+  obtain ⟨v, m, rest, shorter, localSteps, post⟩ := run s u j atEntry live retOk args prefixRun
+  exact ⟨v, m + k, append rest suffixRun, by omega, lift localSteps, post⟩
+
 theorem CallC.sem_retarget {ra : Nat} {c : Img} {D : DomT} {C C' : CallC}
     (h : CallC.Sem M ra c D C) (htriv : ∀ ρ a b x, (C.pre a b x).B ρ = true)
     (he : C'.e = C.e) (ha : C'.args = C.args) (hret : ∀ w, C'.retB w = true → C.retB w = true)
