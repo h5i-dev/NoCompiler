@@ -84,7 +84,8 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     if 2 * I.toNat + 4 < 2 ^ 63 && N.toNat < 2 ^ 63 then
       let twice := mulT (.lit 2) i
       some ([ltT i (.lit I), leT n (.lit N), eqT (.rop .and n (.lit 1)) (.lit 0),
-        .br .blt (addT twice (.lit 2)) n], [leT (addT twice (.lit 4)) n])
+        .br .blt (addT twice (.lit 2)) n],
+        [leT (addT twice (.lit 4)) n, ltT (addT twice (.lit 2)) n, ltT (addT twice (.lit 3)) n])
     else none
   | .leTrans, [a, b, c] => some ([leT a b, leT b c], [leT a c])
   | .offsetLt, [base, .lit a, .lit b, .lit cap] =>

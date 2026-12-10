@@ -143,7 +143,7 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     · rename_i caps
       cases h
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-        leT_B, ltT_B, eqT_B, beq_iff_eq, lit, decide_eq_true_eq] at hp ⊢
+        leT_B, ltT_B, eqT_B, beq_iff_eq, lit, decide_eq_true_eq] at hp
       obtain ⟨index, count, even, branch⟩ := hp
       have parity := congrArg BitVec.toNat even
       change ((n.W ρ) &&& 1#64).toNat = 0 at parity
@@ -161,10 +161,26 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
         exact Nat.mod_eq_of_lt (by omega)
       rw [BitVec.slt_iff_toInt_lt, BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond,
         next, if_pos (by omega), if_pos (by omega)] at branch
-      rw [addT_W, twice]
-      change (2 * (i.W ρ).toNat + 4) % 2 ^ 64 ≤ _
-      rw [Nat.mod_eq_of_lt (by omega)]
-      omega
+      have offset (k : Nat) (small : k ≤ 4) :
+          ((addT (mulT (.lit 2) i) (.lit (BitVec.ofNat 64 k))).W ρ).toNat =
+            2 * (i.W ρ).toNat + k := by
+        rw [addT_W, twice, lit, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : k < 2 ^ 64)]
+        exact Nat.mod_eq_of_lt (by omega)
+      intro claim member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl
+      · rw [leT_B, decide_eq_true_eq]
+        change ((addT (mulT (.lit 2) i) (.lit 4#64)).W ρ).toNat ≤ _
+        rw [offset 4 (by decide)]
+        omega
+      · rw [ltT_B, decide_eq_true_eq]
+        change ((addT (mulT (.lit 2) i) (.lit 2#64)).W ρ).toNat < _
+        rw [offset 2 (by decide)]
+        omega
+      · rw [ltT_B, decide_eq_true_eq]
+        change ((addT (mulT (.lit 2) i) (.lit 3#64)).W ρ).toNat < _
+        rw [offset 3 (by decide)]
+        omega
     · cases h
   | .leTrans, [a, b, c], h =>
     cases h

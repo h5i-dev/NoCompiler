@@ -136,6 +136,54 @@ theorem signedWord32Facts_sound (terms : List Tm) : TabNOk (signedWord32Facts te
   · change (a.W ρ).slt (BitVec.ofNat 64 (2 ^ 31)) = true
     exact BitVec.slt_iff_toInt_lt.mpr bounds.2
 
+/-- The signed words of a read-only array are within the indicated interval. -/
+def SignedWordArray (mem : Mem) (base count : Word) (lo hi : Int) : Prop :=
+  ∀ i : Word, i < count →
+    let value := (loadVal .lw mem (base + 4 * i)).toInt
+    lo ≤ value ∧ value ≤ hi
+
+/-- Check the supplied index for a load using the same decision table as the path. -/
+def arrayIndexOk (dec : Path → Tm → Option Bool) (P : Path)
+    (base count addr index : Tm) : Bool :=
+  dec P (norm (NLemma.eqT addr (NLemma.addT base (NLemma.mulT (.lit 4) index)))) == some true &&
+    dec P (norm (NLemma.ltT index count)) == some true
+
+theorem arrayIndexOk_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {P : Path} {ρ : Env} (path : P.Holds ρ) {base count addr index : Tm}
+    (checked : arrayIndexOk dec P base count addr index = true)
+    {mem : Mem} {lo hi : Int} (array : SignedWordArray mem (base.W ρ) (count.W ρ) lo hi) :
+    lo ≤ (loadVal .lw mem (addr.W ρ)).toInt ∧ (loadVal .lw mem (addr.W ρ)).toInt ≤ hi := by
+  simp only [arrayIndexOk, Bool.and_eq_true, beq_iff_eq] at checked
+  have address := sound ρ P _ true checked.1 path
+  have bound := sound ρ P _ true checked.2 path
+  rw [norm_B, NLemma.eqT_B, beq_iff_eq] at address
+  rw [norm_B, NLemma.ltT_B, decide_eq_true_eq] at bound
+  rw [address]
+  exact array (index.W ρ) (BitVec.lt_def.mpr bound)
+
+/-- The two range facts about a signed word loaded from an array. -/
+def arrayWordBounds (mem addr : Tm) (lo hi : Word) : Path :=
+  let read := Tm.ld .lw mem addr
+  [(Tm.br .bge read (.lit lo), true), (Tm.br .bge (.lit hi) read, true)]
+
+theorem arrayWordBounds_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {P : Path} {ρ : Env} (path : P.Holds ρ) {base count addr index mem : Tm}
+    (checked : arrayIndexOk dec P base count addr index = true) {lo hi : Word}
+    (array : SignedWordArray (mem.M ρ) (base.W ρ) (count.W ρ) lo.toInt hi.toInt) :
+    (arrayWordBounds mem addr lo hi).Holds ρ := by
+  obtain ⟨low, high⟩ := arrayIndexOk_sound sound path checked array
+  intro fact member
+  simp only [arrayWordBounds, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl
+  · change !(loadVal .lw (mem.M ρ) (addr.W ρ)).slt lo = true
+    cases h : (loadVal .lw (mem.M ρ) (addr.W ρ)).slt lo
+    · rfl
+    · exact False.elim (Int.not_lt.mpr low (BitVec.slt_iff_toInt_lt.mp h))
+  · change !hi.slt (loadVal .lw (mem.M ρ) (addr.W ρ)) = true
+    cases h : hi.slt (loadVal .lw (mem.M ρ) (addr.W ρ))
+    · rfl
+    · exact False.elim (Int.not_lt.mpr high (BitVec.slt_iff_toInt_lt.mp h))
+
 private def countMore (k n : Tm) : Tm :=
   .br .bne (.rop .sub (.rop .sub n k) (.lit 1)) (.lit 0)
 

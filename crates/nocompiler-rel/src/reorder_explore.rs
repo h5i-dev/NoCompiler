@@ -1554,6 +1554,16 @@ fn replay_pair_end(
                 &[pair, count, &cap, &count_cap],
                 &entry,
             ));
+            for lane in [2, 3] {
+                let lane_index = add((**doubled).clone(), lane);
+                let goal = T::Br("bltu".into(), b(lane_index), b(count.clone()));
+                let entry = replay_fact(&premises, &goal);
+                hints.insert(replay_hint(
+                    "pairEnd",
+                    &[pair, count, &cap, &count_cap],
+                    &entry,
+                ));
+            }
             return;
         }
     }
@@ -1724,7 +1734,7 @@ fn replay_array_use(
         let end = T::Rop("add".into(), b(base.clone()), b(size));
         let read_end = add((**address).clone(), 4);
         let offset = T::Rop("sub".into(), address.clone(), b(base.clone()));
-        let aligned = T::Rop("and".into(), b(offset), b(lit(3)));
+        let aligned = T::Rop("and".into(), b(offset.clone()), b(lit(3)));
         let checks = [
             ge((**address).clone(), base.clone()),
             ge(read_end.clone(), (**address).clone()),
@@ -1736,16 +1746,37 @@ fn replay_array_use(
         if !checks.iter().all(|c| smt_replay_fact(path, c, entries)) {
             continue;
         }
+        let mut quotient = poly_with(&offset, false);
+        let index = if quotient.values().all(|c| c % 4 == 0) {
+            quotient.values_mut().for_each(|c| *c /= 4);
+            unpoly(&quotient)
+        } else {
+            T::Sh("srli".into(), b(offset), 2)
+        };
+        let cell = T::Rop(
+            "add".into(),
+            b(base.clone()),
+            b(T::Rop("mul".into(), b(lit(4)), b(index.clone()))),
+        );
+        let match_address = T::Br("beq".into(), address.clone(), b(cell));
+        let in_range = T::Br("bltu".into(), b(index.clone()), b(count.clone()));
+        if ![match_address, in_range]
+            .iter()
+            .all(|p| smt_replay_fact(path, p, entries))
+        {
+            continue;
+        }
         // A conservative whole-array frame is sufficient for all its indices.
         let mut current = mem.as_ref();
         loop {
             let outside = match current {
                 T::Mvar(1) => {
                     return Some(format!(
-                        "({}, {}, {}, {})",
+                        "({}, {}, {}, {}, {})",
                         crate::relcert::lean(base),
                         crate::relcert::lean(count),
                         crate::relcert::lean(address),
+                        crate::relcert::lean(&index),
                         crate::relcert::lean(goal),
                     ));
                 }
@@ -3100,7 +3131,7 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
