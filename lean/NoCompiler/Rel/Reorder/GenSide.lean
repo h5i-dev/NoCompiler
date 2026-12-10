@@ -224,7 +224,7 @@ def Spec.findJ (p : Word) : Option Jmp :=
 /-- The unit's exploration from `σ` under `P`, at jump depth `d` with jumps `rs` behind: the
     path ends at the unit's head or exit, each with the jumps on its way; at a loop head, the
     jump (`jumpOk`) and on from its exit. -/
-def Spec.go (c : Img) (D : DomT) : Nat → Nat → List JRec → Rel.Side → Path →
+def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path) : Nat → Nat → List JRec → Rel.Side → Path →
     Option (List (Rel.Side × Path × List JRec))
   | 0, _, _, _, _ => none
   | n + 1, d, rs, σ, P =>
@@ -234,9 +234,16 @@ def Spec.go (c : Img) (D : DomT) : Nat → Nat → List JRec → Rel.Side → Pa
         match o.1.pc.bind S.findJ with
         | some J =>
           if J.jumpOk I dec c D d o.1 o.2 then
-            Spec.go c D n (d + 1) (rs ++ [(J, d, o.1)]) (J.cont d o.1) (J.contPath d o.1 o.2)
+            let r : JRec := (J, d, o.1)
+            let P' := J.contPath d o.1 o.2
+            let extra := after r
+            Spec.goWith c D after n (d + 1) (rs ++ [r]) (J.cont d o.1)
+              (if extra.isEmpty then P' else P' ++ extra)
           else none
         | none => some [(o.1, o.2, rs)])
+
+def Spec.go (c : Img) (D : DomT) :=
+  S.goWith I dec c D (fun _ => [])
 
 /-- What keeps the head's terms apart from the jumps' fresh variables (below `fb 0`). -/
 def Spec.static : Bool :=
@@ -513,6 +520,10 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
 theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
     (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S}
     (fact : JRec → Env → Prop)
+    (scope : Env → Prop) (after : JRec → Path)
+    (keepScope : ∀ d {ρ ρ'}, Agree (fb d) ρ ρ' → scope ρ → scope ρ')
+    (after_sound : ∀ (r : JRec) {P ρ}, scope ρ → fact r ρ →
+      (r.1.contPath r.2.1 r.2.2 P).Holds ρ → (after r).Holds ρ)
     (transport : ∀ (r : JRec) {ρ ρ'}, r.1.stable r.2.1 r.2.2 = true →
       Agree (fb r.2.1 + 1) ρ ρ' → fact r ρ → fact r ρ')
     (jump : ∀ {J : Jmp} {d o P ρ u m} {rs : List JRec},
@@ -522,9 +533,9 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
       Core.Run.N (M.step c) (M.inD D) m u sf →
       ∃ uE n, n < m ∧ Core.Run.N (M.step c) (M.inD D) n uE sf ∧
         Core.Steps (M.step c) (M.inD D) u uE ∧ ∃ ρ' : Env, Agree (fb d) ρ ρ' ∧
-        Rep M I.ra ρ' (J.cont d o) uE ∧ (J.contPath d o P).Holds ρ' ∧ fact (J, d, o) ρ') : ∀ n d rs σ P outs, S.go I dec c D n d rs σ P = some outs →
+        Rep M I.ra ρ' (J.cont d o) uE ∧ (J.contPath d o P).Holds ρ' ∧ fact (J, d, o) ρ') : ∀ n d rs σ P outs, S.goWith I dec c D after n d rs σ P = some outs →
     ∀ (ρ : Env) (s : M.S) (m0 : Nat), (∀ i, i < 32 → ρ.w i = w0 i) → ρ.u = M.uf →
-      M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome →
+      M.retOk (ρ.w I.ra) → Rep M I.ra ρ σ s → P.Holds ρ → σ.pc.isSome → scope ρ →
       (∀ r ∈ rs, r.2.1 < d ∧ r.1.stable r.2.1 r.2.2 = true ∧ fact r ρ) →
       Core.Run.N (M.step c) (M.inD D) m0 s sf →
       ∃ e ∈ outs, ∃ u2 m ρ', m < m0 ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
@@ -532,10 +543,10 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
         Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, fact r ρ' := by
   intro n
   induction n with
-  | zero => intro d rs σ P outs h; simp [Spec.go] at h
+  | zero => intro d rs σ P outs h; simp [Spec.goWith] at h
   | succ n ih =>
-    intro d rs σ P outs h ρ s m0 hw hu hret hrep hP hsome hrs hrun
-    unfold Spec.go at h
+    intro d rs σ P outs h ρ s m0 hw hu hret hrep hP hsome hscope hrs hrun
+    unfold Spec.goWith at h
     split at h
     · cases h
     rename_i outs0 hexp
@@ -563,9 +574,19 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
             exact ⟨by omega, hs, transport r hs (hag1.mono (Nat.le_of_lt (fb_mono hd))) hf⟩
           · simp only [List.mem_singleton] at hr'; subst hr'
             exact ⟨by simp, Jmp.jumpOk_stable hjok, hfact1⟩
+        have scope1 := keepScope d hag1 hscope
+        let extra := after (J, d, o.1)
+        have path1 : (if extra.isEmpty then J.contPath d o.1 o.2
+            else J.contPath d o.1 o.2 ++ extra).Holds ρ1 := by
+          split
+          · exact hpath1
+          · intro q member
+            rcases List.mem_append.mp member with old | added
+            · exact hpath1 q old
+            · exact after_sound (J, d, o.1) scope1 hfact1 hpath1 q added
         obtain ⟨e, he, u2, m2, ρ2, hm2, hrun2, hst2, hag2, hP2, hrep2, hF2⟩ :=
-          ih (d + 1) _ _ _ a ha ρ1 uE m' hw1 (hag1.u.trans hu) hret1 hrep1 hpath1
-            (Jmp.cont_pc J d o.1) hrs1 hrunE
+          ih (d + 1) _ _ _ a ha ρ1 uE m' hw1 (hag1.u.trans hu) hret1 hrep1 path1
+            (Jmp.cont_pc J d o.1) scope1 hrs1 hrunE
         have hdd : fb d ≤ fb (d + 1) := Nat.le_of_lt (Nat.lt_of_succ_lt (fb_mono (Nat.lt_succ_self d)))
         exact ⟨e, hsub e he, u2, m2, ρ2, by omega, hrun2, hst.trans (hstE.trans hst2),
           hag1.trans hag2 hdd, hP2, hrep2, hF2⟩
@@ -586,11 +607,14 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
       Core.Run.N (M.step c) (M.inD D) m0 s sf →
       ∃ e ∈ outs, ∃ u2 m ρ', m < m0 ∧ Core.Run.N (M.step c) (M.inD D) m u2 sf ∧
         Core.Steps (M.step c) (M.inD D) s u2 ∧ Agree (fb d) ρ ρ' ∧ e.2.1.Holds ρ' ∧
-        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' :=
-  go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2)
+        Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' := by
+  intro n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome hrs hrun
+  exact go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2) (fun _ => True) (fun _ => [])
+    (fun _ {_ _} _ _ => trivial) (fun _ {_ _} _ _ _ _ h => nomatch h)
     (fun r {_ _} hs hag hf => r.1.fact_congr hs hag hf)
     (fun hj hpc hw hu hret hrep hP _ hrun =>
       Jmp.jump_sound hI hdec hj hpc w0 hw hu hret hrep hP hrun)
+    n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome trivial hrs hrun
 
 /-- **One side from its check**: the segment steps and the writes of `Side.Ok`. -/
 theorem spec_seg (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT}
