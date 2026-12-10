@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Symbolic.TabN
 import NoCompiler.Rel.Symbolic.Arith
 import NoCompiler.Rel.Symbolic.LemmaSound
+import NoCompiler.Rel.Symbolic.RwFacts
 
 /-! The linear entries of a decision table, each refuted once (`ref`, e.g. `refutes`) with its
 claim negated: the table is then `TabNOk`. Each query is the entry's few literals, not a path. -/
@@ -52,6 +53,22 @@ theorem decOk_sound {d : Path → Tm → Option Bool} (hd : DecSound d) {tab : T
     obtain ⟨q0, hq0, rfl⟩ := List.mem_map.1 hq'
     exact normLit_B ρ q0 (hP q0 hq0))
   rwa [norm_B] at this
+
+/-- Check a row using its ordered equality premises, with a final lookup of the rewritten claim. -/
+def rewriteCheck (e : Path × Tm × Bool) : Bool :=
+  let rewrite := rwP e.1
+  Path.lookup (e.1.map (fun q => normLit (rewrite q.1, q.2))) (norm (rewrite e.2.1)) == some e.2.2
+
+theorem rewriteChecks_sound {tab : TabN} (h : tab.all rewriteCheck = true) : TabNOk tab := by
+  intro e he ρ hP
+  have result := beq_iff_eq.1 (List.all_eq_true.1 h e he)
+  have value := lookup_sound ρ _ _ _ result (fun q hq => by
+    obtain ⟨source, member, rfl⟩ := List.mem_map.1 hq
+    apply normLit_B
+    simp only [Tm.B, rwP_eval hP]
+    exact hP source member)
+  rw [norm_B] at value
+  simpa only [Tm.B, rwP_eval hP] using value
 
 private def decHint (h : Hint) (P : Path) (t : Tm) : Option Bool :=
   Path.lookup (P ++ lemmaFacts [h] Path.lookup P) t

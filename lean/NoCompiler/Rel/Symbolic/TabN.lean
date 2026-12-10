@@ -93,24 +93,51 @@ theorem decAugLayers_sound {layers : List TabN} {dec : Path → Tm → Option Bo
       exact lookup_sound ρ P t b found hP
     · exact foldSound ρ P t b h hP
 
+private def lookupKey : Nat → Tm → UInt64
+  | 0, _ => 0
+  | n + 1, t =>
+    match t with
+    | .var i => mixHash 1 i.toUInt64
+    | .hv s i => mixHash (if s then 2 else 3) i.toUInt64
+    | .lit w => mixHash 4 w.toNat.toUInt64
+    | .br _ a b => mixHash 5 (mixHash (lookupKey n a) (lookupKey n b))
+    | .rop _ a b => mixHash 6 (mixHash (lookupKey n a) (lookupKey n b))
+    | .rwop _ a b => mixHash 7 (mixHash (lookupKey n a) (lookupKey n b))
+    | .ld _ m a => mixHash 8 (mixHash (lookupKey n m) (lookupKey n a))
+    | .mvar i => mixHash 9 i.toUInt64
+    | .bnot c => mixHash 10 (lookupKey n c)
+    | _ => 11
+
+private def bucketOf (t : Tm) : Nat := (lookupKey 5 t).toNat % 128
+
 /-- Consult only rows for the queried literal. Their premises are decided by earlier layers. -/
 private def lookupWith (tab : TabN) (earlier : Path → Tm → Option Bool) :
-    Path → Tm → Option Bool := fun P t =>
-  let q := litOf t
-  (tab.find? (fun e => e.2.1 == q.1 &&
-    e.1.all (fun r => earlier P r.1 == some r.2))).map (fun e => e.2.2 == q.2)
+    Path → Tm → Option Bool :=
+  let rows := tab.toArray
+  let buckets := tab.zipIdx.foldr (fun (e, i) acc =>
+    acc.modify (bucketOf e.2.1) (i :: ·)) (Array.replicate 128 ([] : List Nat))
+  fun P t =>
+    let q := litOf t
+    (buckets[bucketOf q.1]?.getD []).findSome? fun i => do
+      let e ← rows[i]?
+      if e.2.1 == q.1 && e.1.all (fun r => earlier P r.1 == some r.2) then
+        some (e.2.2 == q.2)
+      else none
 
 private theorem lookupWith_sound {tab : TabN} {earlier : Path → Tm → Option Bool}
     (ht : TabOk tab) (he : DecSound earlier) : DecSound (lookupWith tab earlier) := by
   intro ρ P t b h hP
   unfold lookupWith at h
-  obtain ⟨entry, found, result⟩ := Option.map_eq_some_iff.mp h
-  have member := List.mem_of_find?_eq_some found
-  have accepts := List.find?_some found
-  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at accepts
-  have holds := ht entry member ρ (fun r hr => he ρ P r.1 r.2 (accepts.2 r hr) hP)
-  rw [litOf_B, ← accepts.1, holds]
-  exact result
+  obtain ⟨i, _, hit⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨entry, get, result⟩ := Option.bind_eq_some_iff.mp hit
+  have member : entry ∈ tab := List.mem_of_getElem? (by simpa using get)
+  split at result
+  · rename_i accepts
+    simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at accepts
+    have holds := ht entry member ρ (fun r hr => he ρ P r.1 r.2 (accepts.2 r hr) hP)
+    rw [litOf_B, ← accepts.1, holds]
+    exact Option.some.inj result
+  · cases result
 
 /-- Table-only replay. Earlier layers serve as dependencies for later rows and the final table. -/
 def decLookupLayers (layers : List TabN) (tab : TabN) : Path → Tm → Option Bool :=
