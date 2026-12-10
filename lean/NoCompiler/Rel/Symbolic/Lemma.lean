@@ -47,6 +47,8 @@ inductive NLemma
   | nonzeroUpper
   | signedPositive
   | boundedSlt
+  /-- A fixed-width read of one element ends before the region's limit. -/
+  | indexedSpan
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -131,6 +133,14 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
       let compare := ltT a b
       some ([leT a (.lit A), leT b (.lit B), if less then compare else .bnot compare],
         [eqT (.rop .slt a b) (.lit (bool64 less))])
+    else none
+  | .indexedSpan, [addr, base, index, count, .lit width, .lit stride, limit, .lit cap] =>
+    if width.toNat ≤ stride.toNat && cap.toNat * stride.toNat < 2 ^ 64 then
+      let finish := addT base (mulT count (.lit stride))
+      let next := addT addr (.lit width)
+      some ([eqT addr (addT base (mulT index (.lit stride))), ltT index count,
+        leT count (.lit cap), leT base finish, leT finish limit],
+        [leT addr next, leT next limit])
     else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun (x, y) =>

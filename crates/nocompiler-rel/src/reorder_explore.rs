@@ -1607,11 +1607,25 @@ fn replay_stack_access(
     hints: &mut BTreeSet<String>,
 ) -> bool {
     match (mentions_sp(store), mentions_sp(read)) {
-        (false, true) if store_width == 1 => {
-            replay_cell_before(path, store, read, read_width, entries, hints)
+        (false, true) => {
+            (store_width == 1 && replay_cell_before(path, store, read, read_width, entries, hints))
+                || replay_indexed_span(
+                    path,
+                    (store, store_width),
+                    (read, read_width),
+                    entries,
+                    hints,
+                )
         }
-        (true, false) if read_width == 1 => {
-            replay_cell_before(path, read, store, store_width, entries, hints)
+        (true, false) => {
+            (read_width == 1 && replay_cell_before(path, read, store, store_width, entries, hints))
+                || replay_indexed_span(
+                    path,
+                    (read, read_width),
+                    (store, store_width),
+                    entries,
+                    hints,
+                )
         }
         _ => false,
     }
@@ -1701,6 +1715,122 @@ fn replay_widen_index(
     rank_cap(path, term, entries, hints).map(|cap| (term.clone(), cap))
 }
 
+/// The stack slot and its last byte do not wrap.
+fn replay_stack_slot(path: &[T], slot: &T, width: u64, hints: &mut BTreeSet<String>) -> Option<T> {
+    let (stack, offset) = split(slot);
+    let end = offset.checked_add(width.checked_sub(1)?)?;
+    let cap = strict_cap(path, &stack)?;
+    cap.checked_add(end)?;
+    let cap = lit(cap);
+    let bound = T::Br("bltu".into(), b(stack.clone()), b(cap.clone()));
+    for (from, to) in [(0, offset), (offset, end)] {
+        if from < to {
+            let lower = add(stack.clone(), from);
+            let upper = add(stack.clone(), to);
+            let entry = replay_fact(std::slice::from_ref(&bound), &unsigned_le(&lower, &upper));
+            hints.insert(replay_hint(
+                "offsetLt",
+                &[&stack, &lit(from), &lit(to), &cap],
+                &entry,
+            ));
+        }
+    }
+    Some(stack)
+}
+
+fn replay_slot_limit(finish: &T, stack: &T, slot: &T, hints: &mut BTreeSet<String>) -> T {
+    let limit = unsigned_le(finish, slot);
+    if stack != slot {
+        let facts = [unsigned_le(finish, stack), unsigned_le(stack, slot)];
+        let entry = replay_fact(&facts, &limit);
+        hints.insert(replay_hint("leTrans", &[finish, stack, slot], &entry));
+    }
+    limit
+}
+
+/// Separate a fixed-width indexed array access from a stack slot.
+fn replay_indexed_span(
+    path: &[T],
+    (addr, width): (&T, u64),
+    (slot, slot_width): (&T, u64),
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let Some(stack) = replay_stack_slot(path, slot, slot_width, hints) else {
+        return false;
+    };
+    let mut address_terms = Vec::new();
+    summands(addr, &mut address_terms);
+    for (base, size) in regions(path) {
+        let T::Rop(op, a, c) = &size else {
+            continue;
+        };
+        if op != "mul" || !address_terms.contains(&base) {
+            continue;
+        }
+        let (stride, count) = match (a.as_ref(), c.as_ref()) {
+            (T::Lit(stride), count) | (count, T::Lit(stride))
+                if *stride >= width && *stride != 0 =>
+            {
+                (*stride, count)
+            }
+            _ => continue,
+        };
+        let offset = T::Rop("sub".into(), b(addr.clone()), b(base.clone()));
+        let mut index_poly = poly_with(&offset, false);
+        if index_poly
+            .values()
+            .any(|coefficient| coefficient % stride != 0)
+        {
+            continue;
+        }
+        for coefficient in index_poly.values_mut() {
+            *coefficient /= stride;
+        }
+        let index = unpoly(&index_poly);
+        let Some(cap) = rank_cap(path, count, entries, hints) else {
+            continue;
+        };
+        if cap.checked_mul(stride).is_none() {
+            continue;
+        }
+        let inside = T::Br("bltu".into(), b(index.clone()), b(count.clone()));
+        let finish = T::Rop("add".into(), b(base.clone()), b(size.clone()));
+        let before = unsigned_le(&finish, &stack);
+        let no_wrap = unsigned_le(&base, &finish);
+        if !smt_replay_fact(path, &before, entries)
+            || !smt_replay_fact(path, &no_wrap, entries)
+            || !(replay_doubled_bound(path, &index, count, hints)
+                || row_major_bound(path, &[], &inside, entries, hints))
+        {
+            continue;
+        }
+        replay_le_chain(path, &finish, &stack, hints);
+        let limit = replay_slot_limit(&finish, &stack, slot, hints);
+        let stride = lit(stride);
+        let position = T::Rop(
+            "add".into(),
+            b(base.clone()),
+            b(T::Rop("mul".into(), b(index.clone()), b(stride.clone()))),
+        );
+        let equality = T::Br("beq".into(), b(addr.clone()), b(position));
+        entries.insert(replay_fact(&[], &equality));
+        let cap = lit(cap);
+        let facts = [equality, inside, unsigned_le(count, &cap), no_wrap, limit];
+        let next = add(addr.clone(), width);
+        for goal in [unsigned_le(addr, &next), unsigned_le(&next, slot)] {
+            let entry = replay_fact(&facts, &goal);
+            hints.insert(replay_hint(
+                "indexedSpan",
+                &[addr, &base, &index, count, &lit(width), &stride, slot, &cap],
+                &entry,
+            ));
+        }
+        return true;
+    }
+    false
+}
+
 /// Separate a ranked byte cell and any bytes in a nonwrapping stack slot.
 fn replay_cell_before(
     path: &[T],
@@ -1710,16 +1840,9 @@ fn replay_cell_before(
     entries: &mut BTreeSet<String>,
     hints: &mut BTreeSet<String>,
 ) -> bool {
-    let (stack, read_offset) = split(slot);
-    let Some(end_offset) = read_offset.checked_add(width - 1) else {
+    let Some(stack) = replay_stack_slot(path, slot, width, hints) else {
         return false;
     };
-    let Some(cap) = strict_cap(path, &stack) else {
-        return false;
-    };
-    if cap.checked_add(end_offset).is_none() {
-        return false;
-    }
     let mut address_terms = Vec::new();
     let (address, offset) = split(cell);
     summands(&address, &mut address_terms);
@@ -1790,29 +1913,8 @@ fn replay_cell_before(
         let equal = T::Br("beq".into(), b(cell.clone()), b(normalized));
         entries.insert(replay_fact(&rewrites, &equal));
         let next = add(cell.clone(), 1);
-        let cap = lit(cap);
-        let stack_cap = T::Br("bltu".into(), b(stack.clone()), b(cap.clone()));
-        for (from, to) in [(0, read_offset), (read_offset, end_offset)] {
-            if from < to {
-                let lower = add(stack.clone(), from);
-                let upper = add(stack.clone(), to);
-                let entry = replay_fact(
-                    std::slice::from_ref(&stack_cap),
-                    &unsigned_le(&lower, &upper),
-                );
-                hints.insert(replay_hint(
-                    "offsetLt",
-                    &[&stack, &lit(from), &lit(to), &cap],
-                    &entry,
-                ));
-            }
-        }
-        if read_offset != 0 {
-            let facts = [before, unsigned_le(&stack, slot)];
-            let entry = replay_fact(&facts, &unsigned_le(&finish, slot));
-            hints.insert(replay_hint("leTrans", &[&finish, &stack, slot], &entry));
-        }
-        let facts = [equal, index_lt, no_wrap, unsigned_le(&finish, slot)];
+        let limit = replay_slot_limit(&finish, &stack, slot, hints);
+        let facts = [equal, index_lt, no_wrap, limit];
         let strict = T::Br("bltu".into(), b(cell.clone()), b(slot.clone()));
         for goal in [unsigned_le(cell, &next), unsigned_le(&next, slot), strict] {
             let entry = replay_fact(&facts, &goal);

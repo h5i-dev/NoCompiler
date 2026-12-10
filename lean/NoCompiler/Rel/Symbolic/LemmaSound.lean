@@ -69,6 +69,13 @@ theorem mulw_exact (x y : Word) (h : x.toNat * y.toNat < 2 ^ 31) : evalRW .mulw 
 
 theorem eqT_B (ρ : Env) (a b : Tm) : (eqT a b).B ρ = (a.W ρ == b.W ρ) := rfl
 
+private theorem sumFits {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64)
+    (h : a ≤ (a + b) % 2 ^ 64) : a + b < 2 ^ 64 := by
+  apply Classical.byContradiction
+  intro outside
+  rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at h
+  omega
+
 /-- **Each lemma.** When the premises hold, so do the conclusions. -/
 theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst args = some (ps, cs))
     (ρ : Env) (hp : ∀ p ∈ ps, p.B ρ = true) : ∀ c ∈ cs, c.B ρ = true := by
@@ -207,11 +214,7 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     have sizeFits := (size.W ρ).isLt
     have limitFits := (limit.W ρ).isLt
     rw [addT_W] at noWrap before
-    have finishFits : (base.W ρ).toNat + (size.W ρ).toNat < 2 ^ 64 := by
-      apply Classical.byContradiction
-      intro outside
-      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at noWrap
-      omega
+    have finishFits := sumFits baseFits sizeFits noWrap
     rw [Nat.mod_eq_of_lt finishFits] at before
     have addressNat : (addr.W ρ).toNat = (base.W ρ).toNat + (offset.W ρ).toNat := by
       rw [position, addT_W, Nat.mod_eq_of_lt (by omega)]
@@ -313,6 +316,31 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [ltT_B] at cmp
     change evalR .slt (a.W ρ) (b.W ρ) = bool64 less
     simp [evalR, BitVec.slt, ha, hb, cmp]
+  | .indexedSpan, [addr, base, index, count, .lit width, .lit stride, limit, .lit cap], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i limits
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at limits
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eqT_B, beq_iff_eq, ltT_B, leT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨address, inside, capBound, noWrap, before⟩ := hp
+    have sizeFits : (count.W ρ).toNat * stride.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ capBound) limits.2
+    have offsetNext : (index.W ρ).toNat * stride.toNat + width.toNat ≤
+        (count.W ρ).toNat * stride.toNat := by
+      apply Nat.le_trans (Nat.add_le_add_left limits.1 _)
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right _ inside
+    have offsetFits : (index.W ρ).toNat * stride.toNat < 2 ^ 64 := by omega
+    rw [addT_W, mulT_W, lit, Nat.mod_eq_of_lt sizeFits] at noWrap before
+    have finishFits := sumFits (base.W ρ).isLt sizeFits noWrap
+    rw [Nat.mod_eq_of_lt finishFits] at before
+    have addrNat : (addr.W ρ).toNat = (base.W ρ).toNat + (index.W ρ).toNat * stride.toNat := by
+      rw [address, addT_W, mulT_W, lit, Nat.mod_eq_of_lt offsetFits,
+        Nat.mod_eq_of_lt (by omega)]
+    rw [addT_W, lit, addrNat, Nat.mod_eq_of_lt (by omega)]
+    omega
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
