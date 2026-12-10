@@ -80,6 +80,19 @@ theorem phdr_aux {policy : Linux.Policy} {inp : Linux.Input} {ch : LinuxRV64.Cho
   · apply List.mem_append_left _ (h.hasRequiredAux _ ?_)
     exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
 
+/-- The AT_PHDR and AT_PHNUM words occur in the startup stack's auxiliary vector. -/
+theorem phdr_aux_bytes {policy : Linux.Policy} {inp : Linux.Input} {ch : LinuxRV64.Choice}
+    (h : Linux.Legal policy elfO inp ch.toLayout) (fp : NoCompiler.Reg → Word)
+    {entry : Word × Word} (which : entry = (3#64, 0x10040#64) ∨ entry = (5#64, 10#64)) :
+    ∃ off, ∀ i (inside : i < (Linux.wordBytes entry.1 ++ Linux.wordBytes entry.2).length),
+      (initM elfO inp ch fp).integer.mem
+        (Linux.auxBase inp ch.toLayout + BitVec.ofNat 64 (off + i)) =
+        (Linux.wordBytes entry.1 ++ Linux.wordBytes entry.2)[i] := by
+  obtain ⟨pointer, count⟩ := phdr_aux h
+  rcases which with rfl | rfl
+  · exact Linux.auxEntryBytes h pointer
+  · exact Linux.auxEntryBytes h count
+
 private theorem tls_type_miss {i j : Nat} (hi : i ≤ 5) (hj : j < 4) :
     ¬ Zp (0x10040#64 + BitVec.ofNat 64 (56 * i) + BitVec.ofNat 64 j) := by
   have addr : (0x10040#64 + BitVec.ofNat 64 (56 * i) + BitVec.ofNat 64 j).toNat =
