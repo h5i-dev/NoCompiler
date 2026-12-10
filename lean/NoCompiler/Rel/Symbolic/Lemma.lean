@@ -30,6 +30,9 @@ inductive NLemma
   | leTrans
   /-- Ordered constant offsets of the same base in a nonwrapping range. -/
   | offsetLt
+  /-- A byte inside a nonwrapping region ends before a later address. -/
+  | cellBefore
+  | ltRightEq
   /-- `a ≤ A`, `b ≤ B` ⊢ `addw a b = a + b` (the 32-bit sum is exact). Terms `a b A B`,
       `A + B < 2^31`. -/
   | addwExact
@@ -90,8 +93,15 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
   | .leTrans, [a, b, c] => some ([leT a b, leT b c], [leT a c])
   | .offsetLt, [base, .lit a, .lit b, .lit cap] =>
     if a.toNat < b.toNat && cap.toNat + b.toNat < 2 ^ 64 then
-      some ([ltT base (.lit cap)], [ltT (addT base (.lit a)) (addT base (.lit b))])
+      some ([ltT base (.lit cap)],
+        [ltT (addT base (.lit a)) (addT base (.lit b)), leT (addT base (.lit a)) (addT base (.lit b))])
     else none
+  | .cellBefore, [addr, base, offset, size, limit] =>
+    let finish := addT base size
+    let next := addT addr (.lit 1)
+    some ([eqT addr (addT base offset), ltT offset size, leT base finish, leT finish limit],
+      [leT addr next, leT next limit])
+  | .ltRightEq, [a, b, c] => some ([ltT a b, eqT b c], [ltT a c])
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])
   | .mulwExact, [a, b, A, B] =>

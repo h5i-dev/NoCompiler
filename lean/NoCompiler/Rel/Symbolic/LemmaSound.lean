@@ -193,9 +193,40 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     · cases h
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
         leT_B, ltT_B, lit, decide_eq_true_eq] at hp ⊢
-      rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
-      omega
+      have lt : ((addT base (.lit a)).W ρ).toNat < ((addT base (.lit b)).W ρ).toNat := by
+        rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+        omega
+      exact ⟨lt, Nat.le_of_lt lt⟩
     · cases h
+  | .cellBefore, [addr, base, offset, size, limit], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eqT_B, beq_iff_eq, leT_B, ltT_B, decide_eq_true_eq] at hp ⊢
+    obtain ⟨position, within, noWrap, before⟩ := hp
+    have baseFits := (base.W ρ).isLt
+    have sizeFits := (size.W ρ).isLt
+    have limitFits := (limit.W ρ).isLt
+    rw [addT_W] at noWrap before
+    have finishFits : (base.W ρ).toNat + (size.W ρ).toNat < 2 ^ 64 := by
+      apply Classical.byContradiction
+      intro outside
+      rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at noWrap
+      omega
+    rw [Nat.mod_eq_of_lt finishFits] at before
+    have addressNat : (addr.W ρ).toNat = (base.W ρ).toNat + (offset.W ρ).toNat := by
+      rw [position, addT_W, Nat.mod_eq_of_lt (by omega)]
+    have nextNat : ((addT addr (.lit 1)).W ρ).toNat = (addr.W ρ).toNat + 1 := by
+      rw [addT_W]
+      change ((addr.W ρ).toNat + 1) % 2 ^ 64 = _
+      exact Nat.mod_eq_of_lt (by omega)
+    rw [nextNat]
+    omega
+  | .ltRightEq, [a, b, c], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      ltT_B, eqT_B, beq_iff_eq, decide_eq_true_eq] at hp ⊢
+    rw [← hp.2]
+    exact hp.1
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

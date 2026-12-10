@@ -155,6 +155,9 @@ structure Spec where
       any arithmetic, by the normalised terms (`decTabN`). -/
   tab : TabN := []
   tabOk : TabNOk tab := by intro e he; simp at he
+  /-- Facts obtained from earlier layers before looking up a query. -/
+  layers : List TabN := []
+  layersOk : ∀ layer ∈ layers, TabNOk layer := by intro layer member; simp at member
   /-- Whether the arithmetic may search (false: only the table and the certificates). -/
   search : Bool := true
 
@@ -202,10 +205,11 @@ def Spec.eT (o : Rel.Side) (e : AExp) : Tm := e.toTm o (S.cvE o)
 def Spec.decX (S : Spec) : Path → Tm → Option Bool :=
   let base := if !S.search && S.refs.isEmpty then Path.lookup
     else decArith1Using S.search (refutesT S.refs S.search)
-  decTabN S.tab base
+  decAugLayers S.layers (decTabN S.tab base)
 
 theorem Spec.decX_sound (S : Spec) : DecSound S.decX := by
   unfold Spec.decX
+  apply decAugLayers_sound S.layersOk
   apply decTabN_sound S.tabOk
   split
   · exact lookup_sound

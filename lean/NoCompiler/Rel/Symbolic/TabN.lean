@@ -63,4 +63,17 @@ theorem decAugN_sound {tab : TabN} {d : Path → Tm → Option Bool} (ht : TabNO
     (hd : DecSound d) : DecSound (decAugN tab d) :=
   decAug_sound (TabN.asLiterals_ok ht) hd
 
+/-- Apply the dependency layers in the order supplied by the replay. -/
+def decAugLayers (layers : List TabN) (dec : Path → Tm → Option Bool) : Path → Tm → Option Bool :=
+  layers.foldr decAugN dec
+
+theorem decAugLayers_sound {layers : List TabN} {dec : Path → Tm → Option Bool}
+    (facts : ∀ layer ∈ layers, TabNOk layer) (sound : DecSound dec) :
+    DecSound (decAugLayers layers dec) := by
+  induction layers with
+  | nil => exact sound
+  | cons layer rest ih =>
+    exact decAugN_sound (facts layer List.mem_cons_self)
+      (ih (fun t ht => facts t (List.mem_cons_of_mem _ ht)))
+
 end NoCompiler.Rel

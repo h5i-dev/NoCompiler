@@ -634,7 +634,20 @@ impl Ctx<'_> {
                     if sound() {
                         FACTS.with(|f| *f.borrow_mut() = facts.clone());
                     }
-                    set = Some((rd.0, load(n, &s.mem, &a)));
+                    let value = load_with(n, &s.mem, &a, |store, width| {
+                        if self.emit_replay && width == 1 && mentions_sp(&a) && !mentions_sp(store)
+                        {
+                            replay_cell_before(
+                                &facts,
+                                store,
+                                &a,
+                                ld_width(n).0,
+                                &mut self.replay_facts,
+                                &mut self.replay_hints,
+                            );
+                        }
+                    });
+                    set = Some((rd.0, value));
                 }
                 Instr::Store(op, rs1, rs2, imm) => {
                     let a = add(g(&s, rs1), imm.signed() as u64);
@@ -1037,6 +1050,7 @@ fn relevant(facts: &[T], c: &T) -> Vec<T> {
 
 thread_local! {
     static MEMO: std::cell::RefCell<BTreeMap<String, bool>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    static REPLAY_MEMO: std::cell::RefCell<BTreeMap<String, String>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
 /// `facts ⊢ c`, by SMT over the relevant facts, memoised.
@@ -1325,6 +1339,25 @@ fn row_major_bound(
             return true;
         }
     }
+    if let T::Br(op, left, right) = goal
+        && op == "bltu"
+    {
+        for fact in path {
+            let T::Br(op, a, middle) = fact else {
+                continue;
+            };
+            if op != "bltu" || a != left || middle == right {
+                continue;
+            }
+            let equal = T::Br("beq".into(), middle.clone(), right.clone());
+            if smt_replay_fact(path, &equal, entries) {
+                let entry = replay_fact(&[fact.clone(), equal], goal);
+                checks.insert(replay_hint("ltRightEq", &[left, middle, right], &entry));
+                entries.insert(entry);
+                return true;
+            }
+        }
+    }
     rank_bound_fact(path, aliases, goal, entries)
 }
 
@@ -1421,15 +1454,139 @@ fn replay_hint(lemma: &str, args: &[&T], entry: &str) -> String {
 }
 
 fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
-    if !holds(path, goal) {
+    let path = relevant(path, goal);
+    let key = format!("{goal:?}|{path:?}");
+    if let Some(proof) = REPLAY_MEMO.with(|memo| memo.borrow().get(&key).cloned()) {
+        entries.insert(proof);
+        return true;
+    }
+    if !holds(&path, goal) {
         return false;
     }
-    entries.insert(replay_smt_fact(&relevant(path, goal), goal));
+    let proof = replay_smt_fact(&path, goal);
+    REPLAY_MEMO.with(|memo| memo.borrow_mut().insert(key, proof.clone()));
+    entries.insert(proof);
     true
 }
 
 fn unsigned_le(a: &T, c: &T) -> T {
     T::Br("bgeu".into(), b(c.clone()), b(a.clone()))
+}
+
+fn summands(t: &T, out: &mut Vec<T>) {
+    match t {
+        T::Rop(op, a, c) if op == "add" => {
+            summands(a, out);
+            summands(c, out);
+        }
+        t => out.push(t.clone()),
+    }
+}
+
+/// Discharge the resolver's byte-store separation using its ranked output cell.
+fn replay_cell_before(
+    path: &[T],
+    store: &T,
+    read: &T,
+    width: u64,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let (stack, read_offset) = split(read);
+    let Some(end_offset) = read_offset.checked_add(width - 1) else {
+        return;
+    };
+    let Some(cap) = strict_cap(path, &stack) else {
+        return;
+    };
+    if cap.checked_add(end_offset).is_none() {
+        return;
+    }
+    let mut address_terms = Vec::new();
+    summands(store, &mut address_terms);
+    for (base, size) in regions(path) {
+        let Some(base_pos) = address_terms.iter().position(|t| t == &base) else {
+            continue;
+        };
+        let T::Rop(mul, _, stride) = &size else {
+            continue;
+        };
+        if mul != "mul" {
+            continue;
+        }
+        let Some(major_pos) = address_terms
+            .iter()
+            .position(|t| matches!(t, T::Rop(op, _, w) if op == "mul" && w == stride))
+        else {
+            continue;
+        };
+        let digit = address_terms
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != base_pos && *i != major_pos)
+            .map(|(_, t)| t.clone())
+            .reduce(|a, c| T::Rop("add".into(), b(a), b(c)))
+            .unwrap_or(lit(0));
+        let index = T::Rop("add".into(), b(address_terms[major_pos].clone()), b(digit));
+        let index_lt = T::Br("bltu".into(), b(index.clone()), b(size.clone()));
+        let finish = T::Rop("add".into(), b(base.clone()), b(size.clone()));
+        let before = unsigned_le(&finish, &stack);
+        let no_wrap = unsigned_le(&base, &finish);
+        if !smt_replay_fact(path, &before, entries)
+            || !smt_replay_fact(path, &no_wrap, entries)
+            || !row_major_bound(path, &[], &index_lt, entries, hints)
+        {
+            continue;
+        }
+        let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
+        let equal = T::Br("beq".into(), b(store.clone()), b(normalized));
+        entries.insert(replay_fact(&[], &equal));
+        let facts = [equal, index_lt, no_wrap, before];
+        let next = add(store.clone(), 1);
+        for goal in [unsigned_le(store, &next), unsigned_le(&next, &stack)] {
+            let entry = replay_fact(&facts, &goal);
+            hints.insert(replay_hint(
+                "cellBefore",
+                &[store, &base, &index, &size, &stack],
+                &entry,
+            ));
+        }
+        let cap = lit(cap);
+        let stack_cap = T::Br("bltu".into(), b(stack.clone()), b(cap.clone()));
+        for (from, to) in [(0, read_offset), (read_offset, end_offset)] {
+            if from < to {
+                let lower = add(stack.clone(), from);
+                let upper = add(stack.clone(), to);
+                let entry = replay_fact(
+                    std::slice::from_ref(&stack_cap),
+                    &unsigned_le(&lower, &upper),
+                );
+                hints.insert(replay_hint(
+                    "offsetLt",
+                    &[&stack, &lit(from), &lit(to), &cap],
+                    &entry,
+                ));
+            }
+        }
+        if read_offset != 0 {
+            let facts = [unsigned_le(&next, &stack), unsigned_le(&stack, read)];
+            let entry = replay_fact(&facts, &unsigned_le(&next, read));
+            hints.insert(replay_hint("leTrans", &[&next, &stack, read], &entry));
+        }
+        return;
+    }
+}
+
+fn strict_cap(path: &[T], term: &T) -> Option<u64> {
+    path.iter()
+        .filter_map(|fact| match fact {
+            T::Br(op, a, c) if op == "bltu" && a.as_ref() == term => match **c {
+                T::Lit(cap) => Some(cap),
+                _ => None,
+            },
+            _ => None,
+        })
+        .min()
 }
 
 fn signed_word32_bound(goal: &T) -> Option<&T> {
@@ -1467,16 +1624,7 @@ fn replay_map_misses(
     hints: &mut BTreeSet<String>,
 ) -> bool {
     let (anchor, bound) = split(base);
-    let cap = path
-        .iter()
-        .filter_map(|fact| match fact {
-            T::Br(op, a, c) if op == "bltu" && a.as_ref() == &anchor => match **c {
-                T::Lit(cap) => Some(cap),
-                _ => None,
-            },
-            _ => None,
-        })
-        .min();
+    let cap = strict_cap(path, &anchor);
     while let T::St(width, previous, address, _) = memory {
         if *width > 8 {
             return false;
@@ -2143,15 +2291,6 @@ fn bounds(addr: &T, regs: &[(T, T)], facts: &[T]) -> Vec<T> {
                 matches!(f, T::Br(o, l, r) if o == "beq" && ((**l == *x && **r == *rb) || (**l == *rb && **r == *x)))
             })
     };
-    fn summands(t: &T, out: &mut Vec<T>) {
-        match t {
-            T::Rop(o, a, c) if o == "add" => {
-                summands(a, out);
-                summands(c, out)
-            }
-            t => out.push(t.clone()),
-        }
-    }
     let mut v = Vec::new();
     let mut xs = Vec::new();
     summands(addr, &mut xs);
@@ -2288,6 +2427,10 @@ fn mentions_sp(t: &T) -> bool {
 /// A load through the stores whose addresses are the same base at known offsets: skipped when
 /// disjoint, the stored value (extended) when it is the same place and width.
 fn load(op: &str, m: &T, a: &T) -> T {
+    load_with(op, m, a, |_, _| {})
+}
+
+fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
     let (ab, ak) = split(a);
     let (w, signed) = ld_width(op);
     let mut cur = m;
@@ -2307,6 +2450,7 @@ fn load(op: &str, m: &T, a: &T) -> T {
                 };
             }
             if apart(sa, *sw, a, w) {
+                passed(sa, *sw);
                 cur = m2;
                 continue;
             }
@@ -2320,6 +2464,7 @@ fn load(op: &str, m: &T, a: &T) -> T {
             // exploration only (the Lean check has the frame facts): the stack frame is apart
             // from every address not on the stack
             if (sb == T::Var(2) && !mentions_sp(&ab)) || (ab == T::Var(2) && !mentions_sp(&sb)) {
+                passed(sa, *sw);
                 cur = m2;
                 continue;
             }
@@ -2327,6 +2472,7 @@ fn load(op: &str, m: &T, a: &T) -> T {
             let out = OUT.with(|o| o.borrow().clone());
             if let Some(o) = out {
                 if mentions(sa, &o) && !mentions(&ab, &o) {
+                    passed(sa, *sw);
                     cur = m2;
                     continue;
                 }
@@ -2351,6 +2497,7 @@ fn load(op: &str, m: &T, a: &T) -> T {
         if !disjoint {
             break;
         }
+        passed(sa, *sw);
         cur = m2;
     }
     T::Ld(op.into(), b(cur.clone()), b(a.clone()))
