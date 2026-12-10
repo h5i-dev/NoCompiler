@@ -1508,7 +1508,7 @@ fn row_major_bound(
                 || !row_major_bound(path, aliases, &major_lt, entries, checks)
                 || !(replay_doubled_bound(path, digit, radix, checks)
                     || replay_digit_lt(path, &digit_lt, entries, checks)
-                    || rank_bound_fact(path, aliases, &digit_lt, entries))
+                    || rank_bound_fact(path, aliases, &digit_lt, entries, checks))
             {
                 return false;
             }
@@ -1548,7 +1548,8 @@ fn row_major_bound(
             }
         }
     }
-    replay_digit_lt(path, goal, entries, checks) || rank_bound_fact(path, aliases, goal, entries)
+    replay_digit_lt(path, goal, entries, checks)
+        || rank_bound_fact(path, aliases, goal, entries, checks)
 }
 
 fn replay_digit_lt(
@@ -1564,13 +1565,52 @@ fn replay_digit_lt(
     if matches!(a.as_ref(), T::Lit(_)) && replay_constant_lower(path, goal, hints) {
         return true;
     }
-    if let T::Rop(add, index, step) = a.as_ref()
-        && add == "add"
-        && **step == lit(1)
+    if **a == lit(0)
+        && let Some((index, inside)) = path.iter().find_map(|fact| match fact {
+            T::Br(op, index, count) if op == "bltu" && count == c => Some((index, fact)),
+            _ => None,
+        })
     {
+        let entry = replay_fact(std::slice::from_ref(inside), goal);
+        hints.insert(replay_hint("zeroLtUpper", &[index, c], &entry));
+        return true;
+    }
+    if let T::Rwop(shift, count, amount) = c.as_ref()
+        && shift == "srlw"
+        && **amount == lit(1)
+        && replay_half_index(path, a, count, goal, entries, hints)
+    {
+        return true;
+    }
+    if let T::Rop(add, x, y) = a.as_ref()
+        && add == "add"
+        && (**x == lit(1) || **y == lit(1))
+    {
+        let index = if **x == lit(1) { y } else { x };
         let inside = T::Br("bltu".into(), index.clone(), c.clone());
         let apart = T::Bnot(b(T::Br("beq".into(), a.clone(), c.clone())));
-        if path.contains(&inside) && path.contains(&apart) {
+        let difference = |lhs: &T, rhs: &T| {
+            poly_with(&T::Rop("sub".into(), b(lhs.clone()), b(rhs.clone())), false)
+        };
+        let forward = difference(a, c);
+        let backward = difference(c, a);
+        let witness = path.iter().find(|fact| {
+            let T::Bnot(test) = fact else { return false };
+            let T::Br(op, lhs, rhs) = test.as_ref() else {
+                return false;
+            };
+            if op != "beq" {
+                return false;
+            }
+            let actual = difference(lhs, rhs);
+            actual == forward || actual == backward
+        });
+        if path.contains(&inside)
+            && let Some(witness) = witness
+        {
+            if witness != &apart {
+                entries.insert(replay_fact(std::slice::from_ref(witness), &apart));
+            }
             let entry = replay_fact(&[inside, apart], goal);
             hints.insert(replay_hint("nextIndexLt", &[index, c], &entry));
             return true;
@@ -1604,6 +1644,54 @@ fn replay_digit_lt(
     true
 }
 
+/// Check the pair index against the logical word shift of its channel count.
+fn replay_half_index(
+    path: &[T],
+    digit: &T,
+    count: &T,
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let (index, step) = match digit {
+        T::Rop(op, a, c) if op == "add" && **a == lit(1) => (c.as_ref(), 1),
+        T::Rop(op, a, c) if op == "add" && **c == lit(1) => (a.as_ref(), 1),
+        _ => (digit, 0),
+    };
+    let Some(index_cap) = strict_cap(path, index).filter(|cap| *cap <= (u64::MAX - 3) / 2) else {
+        return false;
+    };
+    let Some(count_cap) = rank_cap(path, count, entries, hints).filter(|cap| *cap < 1 << 31) else {
+        return false;
+    };
+    let doubled = T::Rop("mul".into(), b(lit(2)), b(index.clone()));
+    let odd = T::Br(
+        "bltu".into(),
+        b(add(doubled.clone(), 2 * step + 1)),
+        b(count.clone()),
+    );
+    if !smt_replay_fact(path, &odd, entries) {
+        return false;
+    }
+    if step == 1 {
+        replay_pair_end(path, &add(doubled, 4), count, count_cap, entries, hints);
+    }
+    let index_cap = lit(index_cap);
+    let count_cap = lit(count_cap);
+    let premises = [
+        T::Br("bltu".into(), b(index.clone()), b(index_cap.clone())),
+        unsigned_le(count, &count_cap),
+        odd,
+    ];
+    let entry = replay_fact(&premises, goal);
+    hints.insert(replay_hint(
+        "halfIndex",
+        &[index, count, &index_cap, &count_cap, &lit(step)],
+        &entry,
+    ));
+    true
+}
+
 fn replay_doubled_bound(path: &[T], digit: &T, limit: &T, checks: &mut BTreeSet<String>) -> bool {
     let T::Rop(mul, scale, index) = digit else {
         return false;
@@ -1628,7 +1716,13 @@ fn replay_doubled_bound(path: &[T], digit: &T, limit: &T, checks: &mut BTreeSet<
     true
 }
 
-fn rank_bound_fact(path: &[T], aliases: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+fn rank_bound_fact(
+    path: &[T],
+    aliases: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    checks: &mut BTreeSet<String>,
+) -> bool {
     let reverse: Vec<T> = aliases
         .iter()
         .filter_map(|alias| match alias {
@@ -1639,7 +1733,9 @@ fn rank_bound_fact(path: &[T], aliases: &[T], goal: &T, entries: &mut BTreeSet<S
         })
         .collect();
     let simplified = rw_facts_n(goal, &reverse, 6, false);
-    if !smt_replay_fact(path, &simplified, entries) {
+    if !replay_digit_lt(path, &simplified, entries, checks)
+        && !smt_replay_fact(path, &simplified, entries)
+    {
         eprintln!(
             "rank comparison after boundary normalization: {}",
             text(&simplified, &BTreeMap::new(), 0)
@@ -1661,6 +1757,19 @@ fn rank_cap(
     checks: &mut BTreeSet<String>,
 ) -> Option<u64> {
     match term {
+        T::Rwop(op, count, shift) if op == "srlw" && **shift == lit(1) => {
+            let bound = rank_cap(path, count, entries, checks)?;
+            if bound >= 1 << 31 {
+                return None;
+            }
+            let cap = lit(bound);
+            let entry = replay_fact(
+                &[unsigned_le(count, &cap)],
+                &unsigned_le(term, &lit(bound / 2)),
+            );
+            checks.insert(replay_hint("halfUpper", &[count, &cap], &entry));
+            Some(bound / 2)
+        }
         T::Rop(op, a, c) if op == "mul" => {
             let a_cap = rank_cap(path, a, entries, checks)?;
             let c_cap = rank_cap(path, c, entries, checks)?;

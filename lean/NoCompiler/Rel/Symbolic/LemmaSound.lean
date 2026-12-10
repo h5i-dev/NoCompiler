@@ -77,6 +77,16 @@ private theorem sumFits {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64)
   rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at h
   omega
 
+private theorem halfWordNat (n : Word) (small : n.toNat < 2 ^ 31) :
+    (evalRW .srlw n 1#64).toNat = n.toNat / 2 := by
+  have exactHalf : evalRW .srlw n 1#64 = BitVec.ofNat 64 (n.toNat / 2) := by
+    apply BitVec.eq_of_toInt_eq
+    change ((n.setWidth 32 >>> 1).signExtend 64).toInt = _
+    rw [srliw_toInt _ _ (by decide), Nat.mod_eq_of_lt (by omega : n.toNat < 2 ^ 32)]
+    rw [BitVec.toInt_eq_toNat_of_lt (by simp; omega)]
+    simp [Nat.mod_eq_of_lt (by omega : n.toNat / 2 < 2 ^ 64)]
+  rw [exactHalf, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+
 set_option maxHeartbeats 400000 in
 /-- **Each lemma.** When the premises hold, so do the conclusions. -/
 theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst args = some (ps, cs))
@@ -258,6 +268,36 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       change i.W ρ = evalRW .srlw (n.W ρ) 1#64 - 1#64
       rw [half, BitVec.add_sub_cancel]
     · cases h
+  | .halfUpper, [n, .lit N], h =>
+    simp only [inst] at h
+    split at h
+    · rename_i cap
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, leT_B, lit,
+        decide_eq_true_eq, Tm.W_rwop] at hp ⊢
+      have fits : (n.W ρ).toNat < 2 ^ 31 := Nat.lt_of_le_of_lt hp cap
+      change (evalRW .srlw (n.W ρ) 1#64).toNat ≤ _
+      rw [halfWordNat _ fits, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      omega
+    · cases h
+  | .halfIndex, [i, n, .lit I, .lit N, .lit k], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · rename_i caps
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        leT_B, ltT_B, lit, decide_eq_true_eq, Tm.W_rwop] at hp ⊢
+      obtain ⟨index, count, odd⟩ := hp
+      rw [addT_W, mulT_W, lit, lit, BitVec.toNat_ofNat] at odd
+      change ((2 * (i.W ρ).toNat) % 2 ^ 64 + (2 * k.toNat + 1) % 2 ^ 64) % 2 ^ 64
+        < (n.W ρ).toNat at odd
+      rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega),
+        Nat.mod_eq_of_lt (by omega)] at odd
+      have fits : (n.W ρ).toNat < 2 ^ 31 := Nat.lt_of_le_of_lt count caps.2
+      change ((addT (.lit k) i).W ρ).toNat < (evalRW .srlw (n.W ρ) 1#64).toNat
+      rw [addT_W, lit, Nat.mod_eq_of_lt (by omega), halfWordNat _ fits]
+      omega
+    · cases h
   | .leTrans, [a, b, c], h =>
     cases h
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
@@ -303,6 +343,11 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       exact Nat.mod_eq_of_lt (by omega)
     rw [nextNat]
     omega
+  | .zeroLtUpper, [a, b], h =>
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq,
+      ltT_B, lit, decide_eq_true_eq] at hp ⊢
+    exact Nat.lt_of_le_of_lt (Nat.zero_le _) hp
   | .ltRightEq, [a, b, c], h =>
     cases h
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,

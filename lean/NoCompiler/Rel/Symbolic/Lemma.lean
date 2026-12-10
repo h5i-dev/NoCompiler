@@ -31,6 +31,8 @@ inductive NLemma
   | pairEnd
   /-- The current pair is last when its successor is at or beyond the even count. -/
   | pairLast
+  | halfUpper
+  | halfIndex
   | leTrans
   /-- Ordered constant offsets of the same base in a nonwrapping range. -/
   | offsetLt
@@ -59,6 +61,7 @@ inductive NLemma
   | lastWordIndex
   | signedLtToUnsigned
   | nextIndexLt
+  | zeroLtUpper
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -123,6 +126,16 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
         ltT (addT twice (.lit 1)) n, .br .bge (addT twice (.lit 2)) n],
         [eqT i (.rop .sub half (.lit 1))])
     else none
+  | .halfUpper, [n, .lit N] =>
+    if N.toNat < 2 ^ 31 then
+      some ([leT n (.lit N)], [leT (.rwop .srlw n (.lit 1)) (.lit (BitVec.ofNat 64 (N.toNat / 2)))])
+    else none
+  | .halfIndex, [i, n, .lit I, .lit N, .lit k] =>
+    if k.toNat ≤ 1 && 2 * I.toNat + 3 < 2 ^ 64 && N.toNat < 2 ^ 31 then
+      let odd := addT (mulT (.lit 2) i) (.lit (BitVec.ofNat 64 (2 * k.toNat + 1)))
+      some ([ltT i (.lit I), leT n (.lit N), ltT odd n],
+        [ltT (addT (.lit k) i) (.rwop .srlw n (.lit 1))])
+    else none
   | .leTrans, [a, b, c] => some ([leT a b, leT b c], [leT a c])
   | .offsetLt, [base, .lit a, .lit b, .lit cap] =>
     if a.toNat < b.toNat && cap.toNat + b.toNat < 2 ^ 64 then
@@ -139,6 +152,7 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     let next := addT addr (.lit 1)
     some ([eqT addr (addT base offset), ltT offset size, leT base finish, leT finish limit],
       [leT addr next, leT next limit, ltT addr limit])
+  | .zeroLtUpper, [a, b] => some ([ltT a b], [ltT (.lit 0) b])
   | .ltRightEq, [a, b, c] => some ([ltT a b, eqT b c], [ltT a c])
   | .doubleLt, [i, n, .lit cap] =>
     if cap.toNat ≤ 2 ^ 63 then
