@@ -220,6 +220,29 @@ theorem tls_scan_run {s t s' : RV64Mixed.State}
     obtain ⟨t', rt, he⟩ := ih ag'
     exact ⟨t', .step ((sameDomain ag).mp inside) su rt, he⟩
 
+/-- The process-level run through the TLS search preserves the same state agreement. -/
+theorem tls_scan_runM {E : SysEnv} {s t s' : RV64Mixed.State}
+    (run : Core.Run (stepM E imgL) InTlsScan s s') (ag : AgM Zp s t) :
+    ∃ t', Core.Run (stepM E imgL) InTlsScan t t' ∧ AgM Zp s' t' := by
+  have noEcall {u : RV64Mixed.State} (inside : InTlsScan u) :
+      imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073#32) := by
+    rcases inside.1 with pc | pc | pc | pc
+    all_goals rw [pc, Person.Orig.fetchL]; decide +kernel
+  have hardware : Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan s s' := by
+    clear ag
+    induction run with
+    | done outside => exact .done outside
+    | step inside st _ ih =>
+      rcases st with hw | sys
+      · exact .step inside hw ih
+      · exact absurd sys.1 (noEcall inside)
+  obtain ⟨t', matched, agreed⟩ := tls_scan_run hardware ag
+  refine ⟨t', ?_, agreed⟩
+  clear agreed ag hardware run
+  induction matched with
+  | done outside => exact .done outside
+  | step inside hw _ ih => exact .step inside (stepM_of_step hw) ih
+
 /-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
     (the rewritten program header entry), each result agreeing but for that entry. Weaker than
     `PhdrHyp` (no termination or safety of the original is implied). -/
