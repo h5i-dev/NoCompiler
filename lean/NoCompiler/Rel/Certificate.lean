@@ -305,7 +305,7 @@ def disjP (dec : Path → Tm → Option Bool) (P : Path) (a : Tm) (ow : Nat) (b 
     -- branch per combination of the cases, and its refutation is what the kernel checks)
     (provesCases dec 3 P (disjLits a b ow w) || dec P (norm (disjT a b ow w)) == some true)
 
-/-- A load through stores the path shows it misses (the address distance need not be constant). -/
+/-- Resolve loads through stores using a constant distance or checked address facts. -/
 def resolveP (dec : Path → Tm → Option Bool) (P : Path) (op : LdOp) : Tm → Tm → Tm
   | .st w m b v, a =>
     match ((lin a).sub (lin b)).const? with
@@ -314,7 +314,10 @@ def resolveP (dec : Path → Tm → Option Bool) (P : Path) (op : LdOp) : Tm →
       -- stack slot read past the buffer stores that follow the slot's own)
       if w ≤ k.toNat ∧ k.toNat + op.width ≤ 2 ^ 64 then resolveP dec P op m a
       else nf (.ld op (.st w m b v) a)
-    | none => if disjP dec P a op.width b w then resolveP dec P op m a else nf (.ld op (.st w m b v) a)
+    | none =>
+      if disjP dec P a op.width b w then resolveP dec P op m a
+      else if dec P (norm (.br .beq a b)) == some true then nf (.ld op (.st w m b v) b)
+      else nf (.ld op (.st w m b v) a)
   | m, a => nf (.ld op m a)
 
 /-- `a & b`, dropped to `a` when the path shows `a` has no bit outside the constant `b` (a mask
