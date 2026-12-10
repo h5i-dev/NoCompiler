@@ -635,17 +635,24 @@ impl Ctx<'_> {
                         FACTS.with(|f| *f.borrow_mut() = facts.clone());
                     }
                     let value = load_with(n, &s.mem, &a, |store, width| {
-                        if self.emit_replay && width == 1 && mentions_sp(&a) && !mentions_sp(store)
-                        {
-                            replay_cell_before(
-                                &facts,
-                                store,
-                                &a,
-                                ld_width(n).0,
-                                &mut self.replay_facts,
-                                &mut self.replay_hints,
-                            );
+                        if !self.emit_replay {
+                            return false;
                         }
+                        let read_width = ld_width(n).0;
+                        let (cell, stack, stack_width) = match (mentions_sp(store), mentions_sp(&a))
+                        {
+                            (false, true) if width == 1 => (store, &a, read_width),
+                            (true, false) if read_width == 1 => (&a, store, width),
+                            _ => return false,
+                        };
+                        replay_cell_before(
+                            &facts,
+                            cell,
+                            stack,
+                            stack_width,
+                            &mut self.replay_facts,
+                            &mut self.replay_hints,
+                        )
                     });
                     set = Some((rd.0, value));
                 }
@@ -1482,6 +1489,10 @@ fn replay_hint(lemma: &str, args: &[&T], entry: &str) -> String {
 }
 
 fn smt_replay_fact(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+    if path.contains(goal) {
+        entries.insert(replay_fact(std::slice::from_ref(goal), goal));
+        return true;
+    }
     let path = relevant(path, goal);
     let key = format!("{goal:?}|{path:?}");
     if let Some(proof) = REPLAY_MEMO.with(|memo| memo.borrow().get(&key).cloned()) {
@@ -1511,27 +1522,31 @@ fn summands(t: &T, out: &mut Vec<T>) {
     }
 }
 
-/// Discharge the resolver's byte-store separation using its ranked output cell.
+/// Separate a ranked byte cell and any bytes in a nonwrapping stack slot.
 fn replay_cell_before(
     path: &[T],
-    store: &T,
-    read: &T,
+    cell: &T,
+    slot: &T,
     width: u64,
     entries: &mut BTreeSet<String>,
     hints: &mut BTreeSet<String>,
-) {
-    let (stack, read_offset) = split(read);
+) -> bool {
+    let (stack, read_offset) = split(slot);
     let Some(end_offset) = read_offset.checked_add(width - 1) else {
-        return;
+        return false;
     };
     let Some(cap) = strict_cap(path, &stack) else {
-        return;
+        return false;
     };
     if cap.checked_add(end_offset).is_none() {
-        return;
+        return false;
     }
     let mut address_terms = Vec::new();
-    summands(store, &mut address_terms);
+    let (address, offset) = split(cell);
+    summands(&address, &mut address_terms);
+    if offset != 0 {
+        address_terms.push(lit(offset));
+    }
     for (base, size) in regions(path) {
         let Some(base_pos) = address_terms.iter().position(|t| t == &base) else {
             continue;
@@ -1567,15 +1582,15 @@ fn replay_cell_before(
             continue;
         }
         let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
-        let equal = T::Br("beq".into(), b(store.clone()), b(normalized));
+        let equal = T::Br("beq".into(), b(cell.clone()), b(normalized));
         entries.insert(replay_fact(&[], &equal));
         let facts = [equal, index_lt, no_wrap, before];
-        let next = add(store.clone(), 1);
-        for goal in [unsigned_le(store, &next), unsigned_le(&next, &stack)] {
+        let next = add(cell.clone(), 1);
+        for goal in [unsigned_le(cell, &next), unsigned_le(&next, &stack)] {
             let entry = replay_fact(&facts, &goal);
             hints.insert(replay_hint(
                 "cellBefore",
-                &[store, &base, &index, &size, &stack],
+                &[cell, &base, &index, &size, &stack],
                 &entry,
             ));
         }
@@ -1597,12 +1612,13 @@ fn replay_cell_before(
             }
         }
         if read_offset != 0 {
-            let facts = [unsigned_le(&next, &stack), unsigned_le(&stack, read)];
-            let entry = replay_fact(&facts, &unsigned_le(&next, read));
-            hints.insert(replay_hint("leTrans", &[&next, &stack, read], &entry));
+            let facts = [unsigned_le(&next, &stack), unsigned_le(&stack, slot)];
+            let entry = replay_fact(&facts, &unsigned_le(&next, slot));
+            hints.insert(replay_hint("leTrans", &[&next, &stack, slot], &entry));
         }
-        return;
+        return true;
     }
+    false
 }
 
 fn strict_cap(path: &[T], term: &T) -> Option<u64> {
@@ -2455,10 +2471,10 @@ fn mentions_sp(t: &T) -> bool {
 /// A load through the stores whose addresses are the same base at known offsets: skipped when
 /// disjoint, the stored value (extended) when it is the same place and width.
 fn load(op: &str, m: &T, a: &T) -> T {
-    load_with(op, m, a, |_, _| {})
+    load_with(op, m, a, |_, _| false)
 }
 
-fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
+fn load_with(op: &str, m: &T, a: &T, mut replay_apart: impl FnMut(&T, u64) -> bool) -> T {
     let (ab, ak) = split(a);
     let (w, signed) = ld_width(op);
     let mut cur = m;
@@ -2477,8 +2493,7 @@ fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
                     _ => T::Rop("and".into(), b(v), b(lit(0xff))),
                 };
             }
-            if apart(sa, *sw, a, w) {
-                passed(sa, *sw);
+            if replay_apart(sa, *sw) || apart(sa, *sw, a, w) {
                 cur = m2;
                 continue;
             }
@@ -2492,7 +2507,7 @@ fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
             // exploration only (the Lean check has the frame facts): the stack frame is apart
             // from every address not on the stack
             if (sb == T::Var(2) && !mentions_sp(&ab)) || (ab == T::Var(2) && !mentions_sp(&sb)) {
-                passed(sa, *sw);
+                replay_apart(sa, *sw);
                 cur = m2;
                 continue;
             }
@@ -2500,7 +2515,7 @@ fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
             let out = OUT.with(|o| o.borrow().clone());
             if let Some(o) = out {
                 if mentions(sa, &o) && !mentions(&ab, &o) {
-                    passed(sa, *sw);
+                    replay_apart(sa, *sw);
                     cur = m2;
                     continue;
                 }
@@ -2525,7 +2540,7 @@ fn load_with(op: &str, m: &T, a: &T, mut passed: impl FnMut(&T, u64)) -> T {
         if !disjoint {
             break;
         }
-        passed(sa, *sw);
+        replay_apart(sa, *sw);
         cur = m2;
     }
     T::Ld(op.into(), b(cur.clone()), b(a.clone()))
