@@ -1553,11 +1553,24 @@ fn rank_cap(
                         T::Lit(n) => Some(*n),
                         _ => None,
                     },
+                    T::Br(op, a, c) if op == "bltu" && a.as_ref() == term => match c.as_ref() {
+                        T::Lit(n) => Some(*n),
+                        _ => None,
+                    },
                     _ => None,
                 })
                 .min()
                 .unwrap_or(65536);
             let goal = T::Br("bgeu".into(), b(lit(cap)), b(term.clone()));
+            let upper = lit(cap);
+            let strict = T::Br("bltu".into(), b(term.clone()), b(upper.clone()));
+            if path.contains(&strict) {
+                let reflexive = unsigned_le(&upper, &upper);
+                entries.insert(replay_fact(&[], &reflexive));
+                let entry = replay_fact(&[strict, reflexive], &goal);
+                checks.insert(replay_hint("ltLeBound", &[term, &upper, &upper], &entry));
+                return Some(cap);
+            }
             smt_replay_fact(path, &goal, entries).then_some(cap)
         }
     }
@@ -2397,23 +2410,24 @@ fn replay_prefix_mono(
         }
         entries.extend(premises[..2].iter().map(|p| replay_fact(&[], p)));
         replay_pair_end(path, &j, n, n_cap, entries, hints);
-        let (index, offset) = split(&i);
-        let (other, next) = split(&j);
+        let constant_part = |term: &T| {
+            let mut terms = poly_with(term, false);
+            let offset = terms.remove(&Vec::new()).unwrap_or(0);
+            (unpoly(&terms), offset)
+        };
+        let (index, offset) = constant_part(&i);
+        let (other, next) = constant_part(&j);
         if index == other
-            && offset < next
+            && offset <= next
             && let Some(cap) = rank_cap(path, &index, entries, hints)
-            && let Some(cap) = cap.checked_add(1)
             && cap.checked_add(next).is_some()
         {
-            let bound = T::Br("bltu".into(), b(index.clone()), b(lit(cap)));
-            if smt_replay_fact(path, &bound, entries) {
-                let entry = replay_fact(&[bound], &premises[2]);
-                hints.insert(replay_hint(
-                    "offsetLt",
-                    &[&index, &lit(offset), &lit(next), &lit(cap)],
-                    &entry,
-                ));
-            }
+            let entry = replay_fact(&[unsigned_le(&index, &lit(cap))], &premises[2]);
+            hints.insert(replay_hint(
+                "offsetLe",
+                &[&index, &lit(offset), &lit(next), &lit(cap)],
+                &entry,
+            ));
         }
         let entry = replay_fact(&premises, goal);
         hints.insert(replay_hint(

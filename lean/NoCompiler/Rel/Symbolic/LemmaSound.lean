@@ -224,6 +224,16 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
         omega
       exact ⟨lt, Nat.le_of_lt lt⟩
     · cases h
+  | .offsetLe, [base, .lit a, .lit b, .lit cap], h =>
+    simp only [inst, Bool.and_eq_true, decide_eq_true_eq] at h
+    split at h
+    · rename_i bounds
+      cases h
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq, leT_B, lit,
+        decide_eq_true_eq] at hp ⊢
+      rw [addT_W, addT_W, lit, lit, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      exact Nat.add_le_add_left bounds.1 _
+    · cases h
   | .cellBefore, [addr, base, offset, size, limit], h =>
     cases h
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
