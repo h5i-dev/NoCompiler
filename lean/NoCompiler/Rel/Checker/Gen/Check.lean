@@ -152,6 +152,13 @@ def summ (c : Img) (D : DomT) (ld : LdOp → Tm → Tm → Tm) (ret : Option Wor
         | _ => none
       else none
 
+/-- Verify a contract precondition by looking up a fact or its conjuncts. -/
+def callPreOk (dec : Path → Tm → Option Bool) (P : Path) : Tm → Bool
+  | .ite p q (.blit false) =>
+    (callPreOk dec P p && callPreOk dec P q) ||
+      dec P (.ite p q (.blit false)) == some true || dec P (norm (.ite p q (.blit false))) == some true
+  | t => dec P t == some true || dec P (norm t) == some true
+
 /-- At a listed callee entry with a literal return address: the side after the call. -/
 def callAt (K : Cfg Img DomT) (fuel : Nat) (pc : Word) (σ : Side) (P : Path) : Option Side :=
   match K.ccs.find? (fun C => C.e == pc) with
@@ -159,7 +166,7 @@ def callAt (K : Cfg Img DomT) (fuel : Nat) (pc : Word) (σ : Side) (P : Path) : 
     if I.calls && C.args.1 < 32 && C.args.2.1 < 32 && C.args.2.2 < 32 then
       match get σ I.ra with
       | .lit r =>
-        if C.retB r && K.dec P (C.pre (C.argT σ).1 (C.argT σ).2.1 (C.argT σ).2.2) == some true then
+        if C.retB r && callPreOk K.dec P (C.pre (C.argT σ).1 (C.argT σ).2.1 (C.argT σ).2.2) then
           some (C.post σ r)
         else none
       | _ => none

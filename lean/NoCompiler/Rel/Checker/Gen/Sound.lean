@@ -345,6 +345,26 @@ theorem CallC.sem_of_summ {I : Isa Img DomT} (hI : Sym M I) (hc : I.calls = true
   · exact absurd hk (by rw [(hI.calls_ok hc).1]; omega)
   · rw [hru.2.2.2.2.1, hmem]; rfl
 
+theorem callPreOk_sound {dec : Path → Tm → Option Bool} (hd : DecSound dec) {P : Path}
+    {ρ : Env} (hP : P.Holds ρ) (t : Tm) (h : callPreOk dec P t = true) : t.B ρ = true := by
+  have direct (t : Tm) (h : (dec P t == some true) = true) : t.B ρ = true :=
+    hd ρ P t true (beq_iff_eq.mp h) hP
+  have normal (t : Tm) (h : (dec P (norm t) == some true) = true) : t.B ρ = true :=
+    (norm_B ρ t) ▸ direct (norm t) h
+  unfold callPreOk at h
+  split at h
+  · rename_i p q
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with (⟨pTrue, qTrue⟩ | hd') | hn
+    · show (if p.B ρ then q.eval ρ else V.b false).B = true
+      simp only [callPreOk_sound hd hP p pTrue, if_pos rfl]
+      exact callPreOk_sound hd hP q qTrue
+    · exact direct _ hd'
+    · exact normal _ hn
+  · simp only [Bool.or_eq_true] at h
+    exact h.elim (direct _) (normal _)
+termination_by t
+
 theorem callAt_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
     (hld : LdSound K.ldf) (hdec : DecSound K.dec) (hcc : CallsOk M I.ra K)
     {ρ : Env} (hra : M.retOk (ρ.w I.ra)) (hu : ρ.u = M.uf) {sf : M.S}
@@ -369,7 +389,7 @@ theorem callAt_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
           simp only [Bool.and_eq_true, beq_iff_eq] at hd
           obtain ⟨hrb, hd'⟩ := hd
           exact contract_sound hI hc.1.1.1 (hcc C hmem) ⟨hc.1.1.2, hc.1.2, hc.2⟩ hu hr hpc he hret
-            hrb (hdec ρ P _ true hd' hP) hrun
+            hrb (callPreOk_sound hdec hP _ hd') hrun
         · cases h
       · cases h
     · cases h
