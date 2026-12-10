@@ -40,6 +40,8 @@ inductive NLemma
   /-- `a ≤ A`, `b ≤ B` ⊢ `mulw a b = a·b` (the 32-bit product is exact). Terms `a b A B`,
       `A·B < 2^31`. -/
   | mulwExact
+  /-- Word equalities with the same normalized difference. -/
+  | diffEq
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -107,6 +109,10 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
     if cap.toNat ≤ 2 ^ 63 then
       let twice := mulT (.lit 2) i
       some ([ltT i (.lit cap), ltT (addT twice (.lit 1)) n], [ltT twice n])
+    else none
+  | .diffEq, [a, b, c, d] =>
+    if norm (.rop .sub a b) == norm (.rop .sub c d) then
+      some ([eqT a b], [eqT c d])
     else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun _ => ([leT a A, leT b B], [eqT (.rwop .addw a b) (addT a b)])

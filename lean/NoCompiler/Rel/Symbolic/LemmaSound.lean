@@ -245,6 +245,19 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     rw [Nat.mod_eq_of_lt (by omega)] at hn
     rw [twice]
     omega
+  | .diffEq, [a, b, c, d], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i same
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq,
+      eqT_B, beq_iff_eq] at hp ⊢
+    have eq := congrArg (·.W ρ) (beq_iff_eq.mp same)
+    rw [norm_W, norm_W] at eq
+    change a.W ρ - b.W ρ = c.W ρ - d.W ρ at eq
+    have zero : c.W ρ - d.W ρ = 0#64 := by simpa only [hp, BitVec.sub_self] using eq.symm
+    have result := congrArg (· + d.W ρ) zero
+    simpa only [BitVec.sub_add_cancel, BitVec.zero_add] using result
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

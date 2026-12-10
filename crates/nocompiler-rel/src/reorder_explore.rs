@@ -1158,7 +1158,12 @@ fn word_additions(term: &T, out: &mut Vec<T>) {
 
 /// Prove the counter boundary equalities before expanding a mixed-radix rank.
 /// The resulting table still needs an independent Lean check for each entry.
-fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bool {
+fn replay_rank_facts(
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
     let T::Br(eq, lhs, rhs) = goal else {
         return false;
     };
@@ -1240,6 +1245,7 @@ fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bo
         let premises = relevant(&linear, &claim);
         if sat(&premises, &T::Bnot(b(claim.clone()))) == Some(false) {
             entries.insert(replay_smt_fact(&premises, &claim));
+            replay_difference(&premises, &claim, hints);
             rewrites.push(claim);
         }
     }
@@ -1255,6 +1261,35 @@ fn replay_rank_facts(path: &[T], goal: &T, entries: &mut BTreeSet<String>) -> bo
     }
     entries.insert(replay_fact(&rewrites, goal));
     true
+}
+
+fn replay_difference(path: &[T], claim: &T, hints: &mut BTreeSet<String>) {
+    let T::Br(op, left, right) = claim else {
+        return;
+    };
+    if op != "beq" {
+        return;
+    }
+    let difference =
+        |a: &T, c: &T| poly_with(&T::Rop("sub".into(), b(a.clone()), b(c.clone())), false);
+    let target = difference(left, right);
+    for premise in path {
+        let T::Br(op, a, c) = premise else { continue };
+        if op != "beq" {
+            continue;
+        }
+        let (a, c) = if difference(a, c) == target {
+            (a, c)
+        } else if difference(c, a) == target {
+            (c, a)
+        } else {
+            continue;
+        };
+        let equality = T::Br("beq".into(), a.clone(), c.clone());
+        let entry = replay_fact(&[equality], claim);
+        hints.insert(replay_hint("diffEq", &[a, c, left, right], &entry));
+        return;
+    }
 }
 
 /// Compare row-major indices by checking digit bounds and the product's
@@ -3366,7 +3401,7 @@ pub(crate) fn explore(
                         continue;
                     }
                     if result.is_none()
-                        && (replay_rank_facts(&premises, &goal, &mut entries)
+                        && (replay_rank_facts(&premises, &goal, &mut entries, &mut rank_checks)
                             || replay_rank_bound(&premises, &goal, &mut entries, &mut rank_checks))
                     {
                         continue;
@@ -3382,6 +3417,7 @@ pub(crate) fn explore(
                         show(&goal, &cx.names)
                     ));
                 }
+                replay_difference(&premises, &goal, &mut rank_checks);
                 entries.insert(replay_smt_fact(&premises, &goal));
             }
         }
