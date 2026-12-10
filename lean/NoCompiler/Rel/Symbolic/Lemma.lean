@@ -55,6 +55,8 @@ inductive NLemma
   | ltOfConstLower
   /-- A bounded word counter is at its last index when incrementing reaches the limit. -/
   | lastWordIndex
+  | signedLtToUnsigned
+  | nextIndexLt
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -167,6 +169,13 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
         .br .bge (.rwop .addw index (.lit 1)) count],
         [eqT index (.rop .sub count (.lit 1))])
     else none
+  | .signedLtToUnsigned, [a, b, .lit A, .lit B] =>
+    if A.toNat < 2 ^ 63 && B.toNat < 2 ^ 63 then
+      some ([leT a (.lit A), leT b (.lit B), .br .blt a b], [ltT a b])
+    else none
+  | .nextIndexLt, [index, count] =>
+    let next := addT index (.lit 1)
+    some ([ltT index count, .bnot (eqT next count)], [ltT next count])
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun (x, y) =>
       let word := Tm.rwop .addw a b

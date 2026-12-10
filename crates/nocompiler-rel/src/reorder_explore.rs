@@ -1452,6 +1452,7 @@ fn row_major_bound(
             if major_cap.checked_mul(radix_cap).is_none()
                 || !row_major_bound(path, aliases, &major_lt, entries, checks)
                 || !(replay_doubled_bound(path, digit, radix, checks)
+                    || replay_digit_lt(path, &digit_lt, entries, checks)
                     || rank_bound_fact(path, aliases, &digit_lt, entries))
             {
                 return false;
@@ -1492,7 +1493,60 @@ fn row_major_bound(
             }
         }
     }
-    rank_bound_fact(path, aliases, goal, entries)
+    replay_digit_lt(path, goal, entries, checks) || rank_bound_fact(path, aliases, goal, entries)
+}
+
+fn replay_digit_lt(
+    path: &[T],
+    goal: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    let T::Br(op, a, c) = goal else { return false };
+    if op != "bltu" {
+        return false;
+    }
+    if matches!(a.as_ref(), T::Lit(_)) && replay_constant_lower(path, goal, hints) {
+        return true;
+    }
+    if let T::Rop(add, index, step) = a.as_ref()
+        && add == "add"
+        && **step == lit(1)
+    {
+        let inside = T::Br("bltu".into(), index.clone(), c.clone());
+        let apart = T::Bnot(b(T::Br("beq".into(), a.clone(), c.clone())));
+        if path.contains(&inside) && path.contains(&apart) {
+            let entry = replay_fact(&[inside, apart], goal);
+            hints.insert(replay_hint("nextIndexLt", &[index, c], &entry));
+            return true;
+        }
+    }
+    let signed = T::Br("blt".into(), a.clone(), c.clone());
+    let negated_ge = T::Bnot(b(T::Br("bge".into(), a.clone(), c.clone())));
+    if !path.contains(&signed) && !path.contains(&negated_ge) {
+        return false;
+    }
+    let Some((_, a_cap)) = replay_widen_index(path, a, entries, hints, &mut Vec::new(), 8) else {
+        return false;
+    };
+    let Some(c_cap) = rank_cap(path, c, entries, hints) else {
+        return false;
+    };
+    if a_cap >= 1 << 63 || c_cap >= 1 << 63 {
+        return false;
+    }
+    let a_cap = lit(a_cap);
+    let c_cap = lit(c_cap);
+    let entry = replay_fact(
+        &[unsigned_le(a, &a_cap), unsigned_le(c, &c_cap), signed],
+        goal,
+    );
+    hints.insert(replay_hint(
+        "signedLtToUnsigned",
+        &[a, c, &a_cap, &c_cap],
+        &entry,
+    ));
+    true
 }
 
 fn replay_doubled_bound(path: &[T], digit: &T, limit: &T, checks: &mut BTreeSet<String>) -> bool {
@@ -2116,14 +2170,14 @@ fn replay_control_fact(
 }
 
 /// A loop starts below its bound when a stronger constant lower bound is on the path.
-fn replay_constant_lower(path: &[T], claim: &T, hints: &mut BTreeSet<String>) {
-    let T::Br(op, a, c) = claim else { return };
+fn replay_constant_lower(path: &[T], claim: &T, hints: &mut BTreeSet<String>) -> bool {
+    let T::Br(op, a, c) = claim else { return false };
     if op != "bltu" {
-        return;
+        return false;
     }
     let terms = poly_with(a, false);
     if terms.keys().any(|key| !key.is_empty()) {
-        return;
+        return false;
     }
     let start = *terms.get(&Vec::new()).unwrap_or(&0);
     for fact in path {
@@ -2139,9 +2193,10 @@ fn replay_constant_lower(path: &[T], claim: &T, hints: &mut BTreeSet<String>) {
                 &[&lit(start), lower, c],
                 &entry,
             ));
-            return;
+            return true;
         }
     }
+    false
 }
 
 fn collect_slt<'a>(term: &'a T, atoms: &mut Vec<&'a T>) {

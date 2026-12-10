@@ -412,6 +412,37 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
     have equal : index.W ρ + 1#64 = count.W ρ := BitVec.eq_of_toNat_eq (by rw [nextNat]; omega)
     change index.W ρ = count.W ρ - 1#64
     rw [← equal, BitVec.add_sub_cancel]
+  | .signedLtToUnsigned, [a, b, .lit A, .lit B], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i limits
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at limits
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, ltT_B, lit, decide_eq_true_eq] at hp ⊢
+    obtain ⟨ha, hb, hc⟩ := hp
+    change (a.W ρ).slt (b.W ρ) = true at hc
+    have lt := BitVec.slt_iff_toInt_lt.mp hc
+    rw [BitVec.toInt_eq_toNat_of_lt (by omega : 2 * (a.W ρ).toNat < 2 ^ 64),
+      BitVec.toInt_eq_toNat_of_lt (by omega : 2 * (b.W ρ).toNat < 2 ^ 64)] at lt
+    exact Int.ofNat_lt.mp lt
+  | .nextIndexLt, [index, count], h =>
+    simp only [inst] at h
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      Tm.B_bnot, ltT_B, eqT_B, Bool.not_eq_true', decide_eq_true_eq] at hp ⊢
+    have below := hp.1
+    have next : ((addT index (.lit 1)).W ρ).toNat = (index.W ρ).toNat + 1 := by
+      rw [addT_W, lit]
+      change ((index.W ρ).toNat + 1) % 2 ^ 64 = (index.W ρ).toNat + 1
+      exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.succ_le_of_lt below) (count.W ρ).isLt)
+    rw [next]
+    apply Nat.lt_of_le_of_ne (Nat.succ_le_of_lt below)
+    intro equal
+    have same := BitVec.eq_of_toNat_eq (next.trans equal)
+    have ne := hp.2
+    rw [same, beq_self_eq_true] at ne
+    cases ne
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h
