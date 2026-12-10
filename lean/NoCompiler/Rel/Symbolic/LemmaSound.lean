@@ -292,6 +292,27 @@ theorem inst_sound {l : NLemma} {args : List Tm} {ps cs : List Tm} (h : l.inst a
       omega
     change (!evalBr .bge 0#64 (a.W ρ)) = true
     simp [evalBr, BitVec.slt, BitVec.toInt_zero, positive]
+  | .boundedSlt, [a, b, .lit A, .lit B, .blit less], h =>
+    simp only [inst] at h
+    split at h <;> try contradiction
+    rename_i limits
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at limits
+    cases h
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      leT_B, lit, eqT_B, beq_iff_eq, decide_eq_true_eq] at hp ⊢
+    have ha : (a.W ρ).toInt = (a.W ρ).toNat :=
+      BitVec.toInt_eq_toNat_of_lt (by have := limits.1; have := hp.1; omega)
+    have hb : (b.W ρ).toInt = (b.W ρ).toNat :=
+      BitVec.toInt_eq_toNat_of_lt (by have := limits.2; have := hp.2.1; omega)
+    have cmp : (ltT a b).B ρ = less := by
+      have hc := hp.2.2
+      cases less
+      · change (!(ltT a b).B ρ) = true at hc
+        simpa using hc
+      · exact hc
+    rw [ltT_B] at cmp
+    change evalR .slt (a.W ρ) (b.W ρ) = bool64 less
+    simp [evalR, BitVec.slt, ha, hb, cmp]
   | .addwExact, [a, b, A, B], h =>
     simp only [inst, Option.map_eq_some_iff] at h
     obtain ⟨⟨x, y⟩, hb, he⟩ := h

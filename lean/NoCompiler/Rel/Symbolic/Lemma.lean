@@ -46,6 +46,7 @@ inductive NLemma
   | leLeftEq
   | nonzeroUpper
   | signedPositive
+  | boundedSlt
   deriving DecidableEq, Repr
 
 /-- A hint: a lemma and its terms. -/
@@ -124,6 +125,12 @@ def inst : NLemma → List Tm → Option (List Tm × List Tm)
   | .signedPositive, [a, .lit lo, .lit hi] =>
     if 0 < lo.toNat && hi.toNat < 2 ^ 63 then
       some ([leT (.lit lo) a, leT a (.lit hi)], [.bnot (.br .bge (.lit 0) a)])
+    else none
+  | .boundedSlt, [a, b, .lit A, .lit B, .blit less] =>
+    if A.toNat < 2 ^ 63 && B.toNat < 2 ^ 63 then
+      let compare := ltT a b
+      some ([leT a (.lit A), leT b (.lit B), if less then compare else .bnot compare],
+        [eqT (.rop .slt a b) (.lit (bool64 less))])
     else none
   | .addwExact, [a, b, A, B] =>
     (bounds31 (· + ·) A B).map fun (x, y) =>

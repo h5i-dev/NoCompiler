@@ -589,16 +589,27 @@ impl Ctx<'_> {
                     let ct = sat(&rf, &cond);
                     let cf = sat(&rf, &neg);
                     if self.emit_replay {
-                        if ct == Some(false) {
+                        let proved = if ct == Some(false) {
+                            Some(&neg)
+                        } else if cf == Some(false) {
+                            Some(&cond)
+                        } else {
+                            None
+                        };
+                        if let Some(goal) = proved {
                             replay_control_fact(
                                 &facts,
-                                &neg,
+                                goal,
                                 &mut self.replay_facts,
                                 &mut self.replay_hints,
                             );
-                            self.replay_facts.insert(replay_smt_fact(&rf, &neg));
-                        } else if cf == Some(false) {
-                            self.replay_facts.insert(replay_smt_fact(&rf, &cond));
+                            replay_set_on_less(
+                                &facts,
+                                goal,
+                                &mut self.replay_facts,
+                                &mut self.replay_hints,
+                            );
+                            self.replay_facts.insert(replay_smt_fact(&rf, goal));
                         }
                     }
                     let txt = show(&cond, &self.names);
@@ -1903,6 +1914,85 @@ fn replay_control_fact(
                 &entry,
             ));
         }
+    }
+}
+
+fn collect_slt<'a>(term: &'a T, atoms: &mut Vec<&'a T>) {
+    match term {
+        T::Rop(op, _, _) if op == "slt" => {
+            if !atoms.contains(&term) {
+                atoms.push(term);
+            }
+        }
+        T::Rop(_, a, c) | T::Br(_, a, c) => {
+            collect_slt(a, atoms);
+            collect_slt(c, atoms);
+        }
+        T::Bnot(c) => collect_slt(c, atoms),
+        _ => {}
+    }
+}
+
+/// Replay a branch assembled from set-on-less-than results.
+fn replay_set_on_less(
+    path: &[T],
+    claim: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) {
+    let mut atoms = Vec::new();
+    collect_slt(claim, &mut atoms);
+    let mut decisions = Vec::new();
+    for atom in atoms {
+        let T::Rop(_, left, right) = atom else {
+            continue;
+        };
+        let mut rewrites = Vec::new();
+        let Some((a, a_cap)) = replay_widen_index(path, left, entries, hints, &mut rewrites, 12)
+        else {
+            continue;
+        };
+        let Some((c, c_cap)) = replay_widen_index(path, right, entries, hints, &mut rewrites, 12)
+        else {
+            continue;
+        };
+        if a_cap >= 1 << 63 || c_cap >= 1 << 63 {
+            continue;
+        }
+        let cmp = T::Br("bltu".into(), b(a), b(c));
+        let raw = T::Br("bltu".into(), left.clone(), right.clone());
+        let (less, cmp, raw) = if smt_replay_fact(path, &cmp, entries) {
+            (true, cmp, raw)
+        } else {
+            let neg = T::Bnot(b(cmp));
+            if !smt_replay_fact(path, &neg, entries) {
+                continue;
+            }
+            (false, neg, T::Bnot(b(raw)))
+        };
+        if cmp != raw {
+            rewrites.push(cmp);
+            entries.insert(replay_fact(&rewrites, &raw));
+        }
+        let left_cap = lit(a_cap);
+        let right_cap = lit(c_cap);
+        let bit = T::Blit(less);
+        let exact = T::Br("beq".into(), b(atom.clone()), b(lit(u64::from(less))));
+        let premises = [
+            unsigned_le(left, &left_cap),
+            unsigned_le(right, &right_cap),
+            raw,
+        ];
+        let entry = replay_fact(&premises, &exact);
+        hints.insert(replay_hint(
+            "boundedSlt",
+            &[left, right, &left_cap, &right_cap, &bit],
+            &entry,
+        ));
+        decisions.push(exact);
+    }
+    if !decisions.is_empty() {
+        entries.insert(replay_fact(&decisions, claim));
     }
 }
 
