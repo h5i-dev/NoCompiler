@@ -244,7 +244,7 @@ theorem Spec.seedPath_holds (S : Spec) {d : Nat} {P : Path} {ρ : Env} (hP : P.H
 /-- The unit's exploration from `σ` under `P`, at jump depth `d` with jumps `rs` behind: the
     path ends at the unit's head or exit, each with the jumps on its way; at a loop head, the
     jump (`jumpOk`) and on from its exit. -/
-def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path) : Nat → Nat → List JRec → Rel.Side → Path →
+def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path → Path) : Nat → Nat → List JRec → Rel.Side → Path →
     Option (List (Rel.Side × Path × List JRec))
   | 0, _, _, _, _ => none
   | n + 1, d, rs, σ, P =>
@@ -256,14 +256,14 @@ def Spec.goWith (c : Img) (D : DomT) (after : JRec → Path) : Nat → Nat → L
           if J.jumpOk I dec c D d o.1 o.2 then
             let r : JRec := (J, d, o.1)
             let P' := J.contPath d o.1 o.2
-            let extra := after r
+            let extra := after r P'
             Spec.goWith c D after n (d + 1) (rs ++ [r]) (J.cont d o.1)
               (if extra.isEmpty then P' else P' ++ extra)
           else none
         | none => some [(o.1, o.2, rs)])
 
 def Spec.go (c : Img) (D : DomT) :=
-  S.goWith I dec c D (fun _ => [])
+  S.goWith I dec c D (fun _ _ => [])
 
 /-- What keeps the head's terms apart from the jumps' fresh variables (below `fb 0`). -/
 def Spec.static : Bool :=
@@ -548,10 +548,10 @@ theorem Spec.writesOk_sound (hdec : DecSound dec) {o : Rel.Side × Path × List 
 theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 : Nat → Word)
     (hcc : CallsOk M I.ra (S.cfg I c D)) {sf : M.S}
     (fact : JRec → Env → Prop)
-    (scope : Env → Prop) (after : JRec → Path)
+    (scope : Env → Prop) (after : JRec → Path → Path)
     (keepScope : ∀ d {ρ ρ'}, Agree (fb d) ρ ρ' → scope ρ → scope ρ')
     (after_sound : ∀ (r : JRec) {P ρ}, scope ρ → fact r ρ →
-      (r.1.contPath r.2.1 r.2.2 P).Holds ρ → (after r).Holds ρ)
+      P.Holds ρ → (after r P).Holds ρ)
     (transport : ∀ (r : JRec) {ρ ρ'}, r.1.stable r.2.1 r.2.2 = true →
       Agree (fb r.2.1 + 1) ρ ρ' → fact r ρ → fact r ρ')
     (jump : ∀ {J : Jmp} {d o P ρ u m} {rs : List JRec},
@@ -604,7 +604,7 @@ theorem go_sound_with (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} 
           · simp only [List.mem_singleton] at hr'; subst hr'
             exact ⟨by simp, Jmp.jumpOk_stable hjok, hfact1⟩
         have scope1 := keepScope d hag1 hscope
-        let extra := after (J, d, o.1)
+        let extra := after (J, d, o.1) (J.contPath d o.1 o.2)
         have path1 : (if extra.isEmpty then J.contPath d o.1 o.2
             else J.contPath d o.1 o.2 ++ extra).Holds ρ1 := by
           split
@@ -638,7 +638,7 @@ theorem go_sound (hI : Sym M I) (hdec : DecSound dec) {c : Img} {D : DomT} (w0 :
         Core.Steps (M.step c) (M.inD D) s u2 ∧ Agree (fb d) ρ ρ' ∧ e.2.1.Holds ρ' ∧
         Rep M I.ra ρ' e.1 u2 ∧ ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ' := by
   intro n d rs σ P outs accept ρ s m0 hw hu hret hrep hP hsome hrs hrun
-  exact go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2) (fun _ => True) (fun _ => [])
+  exact go_sound_with hI hdec w0 hcc (fun r => r.1.Fact r.2.1 r.2.2) (fun _ => True) (fun _ _ => [])
     (fun _ {_ _} _ _ => trivial) (fun _ {_ _} _ _ _ _ h => nomatch h)
     (fun r {_ _} hs hag hf => r.1.fact_congr hs hag hf)
     (fun hj hpc hw hu hret hrep hP _ hrun =>

@@ -183,12 +183,11 @@ def arrayWordBounds (mem addr : Tm) (lo hi : Word) : Path :=
   let read := Tm.ld .lw mem addr
   [(Tm.br .bge read (.lit lo), true), (Tm.br .bge (.lit hi) read, true)]
 
-theorem arrayWordBounds_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
-    {P : Path} {ρ : Env} (path : P.Holds ρ) {base count addr index mem : Tm}
-    (checked : arrayIndexOk dec P base count addr index = true) {lo hi : Word}
-    (array : SignedWordArray (mem.M ρ) (base.W ρ) (count.W ρ) lo.toInt hi.toInt) :
+theorem wordBounds_sound {ρ : Env} {mem addr : Tm} {lo hi : Word}
+    (bounds : lo.toInt ≤ (loadVal .lw (mem.M ρ) (addr.W ρ)).toInt ∧
+      (loadVal .lw (mem.M ρ) (addr.W ρ)).toInt ≤ hi.toInt) :
     (arrayWordBounds mem addr lo hi).Holds ρ := by
-  obtain ⟨low, high⟩ := arrayIndexOk_sound sound path checked array
+  obtain ⟨low, high⟩ := bounds
   intro fact member
   simp only [arrayWordBounds, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl
@@ -200,6 +199,13 @@ theorem arrayWordBounds_sound {dec : Path → Tm → Option Bool} (sound : DecSo
     cases h : hi.slt (loadVal .lw (mem.M ρ) (addr.W ρ))
     · rfl
     · exact False.elim (Int.not_lt.mpr high (BitVec.slt_iff_toInt_lt.mp h))
+
+theorem arrayWordBounds_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
+    {P : Path} {ρ : Env} (path : P.Holds ρ) {base count addr index mem : Tm}
+    (checked : arrayIndexOk dec P base count addr index = true) {lo hi : Word}
+    (array : SignedWordArray (mem.M ρ) (base.W ρ) (count.W ρ) lo.toInt hi.toInt) :
+    (arrayWordBounds mem addr lo hi).Holds ρ :=
+  wordBounds_sound (arrayIndexOk_sound sound path checked array)
 
 private def countMore (k n : Tm) : Tm :=
   .br .bne (.rop .sub (.rop .sub n k) (.lit 1)) (.lit 0)

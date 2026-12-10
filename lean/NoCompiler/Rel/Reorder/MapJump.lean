@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Reorder.Map
 import NoCompiler.Rel.Reorder.Jump
+import NoCompiler.Rel.Symbolic.TabLin
 
 /-!
 # Map jumps: a buffer-filling loop inside a unit, passed by its summary
@@ -214,6 +215,90 @@ theorem MapSpec.bEnv_agree {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true)
   · simp only [MapSpec.bEnv, Env.cutUsing, Cut.memories, hmr, hkeep]
     simp only [ite_false, beq_self_eq_true, ite_true, Bool.false_eq_true]
     exact h.M _ hbase
+
+/-- A map jump whose head bindings are checked preserves substitution semantics. -/
+theorem MapSpec.subT_eval {d : Nat} {oA : Rel.Side} (stable : J.stable d oA = true)
+    (ρ : Env) (t : Tm) : (J.subT oA t).eval ρ = t.eval (J.bEnv oA ρ) := by
+  simp only [MapSpec.stable, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at stable
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨pins, _⟩, mem⟩, _⟩, right⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := stable
+  have pinWords : ∀ i t, pin J.C [] oA oA i = some t → isWT t = true := by
+    apply pin_isW
+    apply List.all_eq_true.2
+    intro i hi
+    have checked := pins i hi
+    cases result : pin J.C [] oA oA i with
+    | none => simp only [result] at checked; cases checked
+    | some t => simp only [result] at checked ⊢; exact (Bool.and_eq_true_iff.mp checked).2
+  exact substUsing_eval' ρ pinWords (cutMemories_isM mem (by simp [right])) t
+
+/-- Read the same bytes on either side of a checked map jump if they miss its buffer. -/
+theorem MapSpec.read_miss {d : Nat} {oA : Rel.Side} {P : Path} {ρ : Env}
+    {a : Tm} {w : Nat} (hdec : DecSound dec) (hP : P.Holds ρ)
+    (stable : J.stable d oA = true) (fact : J.Fact d oA ρ)
+    (miss : J.missOk dec oA P a w = true) :
+    readLE (ρ.m (fb d)) (a.W ρ) w = readLE ((J.bEnv oA ρ).m J.C.mem) (a.W ρ) w := by
+  have value (t : Tm) : (J.subT oA t).W ρ = t.W (J.bEnv oA ρ) := by
+    unfold Tm.W
+    rw [J.subT_eval stable]
+  have endValue : (J.subT oA J.endT).W ρ =
+      J.base.W (J.bEnv oA ρ) + 8 * J.NN (J.bEnv oA ρ) := by
+    rw [value]; rfl
+  let base := (J.base.W (J.bEnv oA ρ)).toNat
+  let size := 8 * (J.NN (J.bEnv oA ρ)).toNat
+  have endFits : base + size < 2 ^ 64 := fact.2
+  have sizeExact : (8 * J.NN (J.bEnv oA ρ)).toNat = size := by
+    rw [BitVec.toNat_mul]; change size % 2 ^ 64 = size
+    exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left size base) endFits)
+  have endNat : ((J.subT oA J.endT).W ρ).toNat = base + size := by
+    rw [endValue, BitVec.toNat_add, sizeExact, Nat.mod_eq_of_lt endFits]
+  apply Shared.readLE_congr
+  intro i hi
+  have bounds := J.missOk_byte dec hdec miss hP hi
+  change (a.W ρ + BitVec.ofNat 64 i).toNat < ((J.subT oA J.base).W ρ).toNat ∨
+    ((J.subT oA J.endT).W ρ).toNat ≤ (a.W ρ + BitVec.ofNat 64 i).toNat at bounds
+  let byte := a.W ρ + BitVec.ofNat 64 i
+  change byte.toNat < ((J.subT oA J.base).W ρ).toNat ∨
+    ((J.subT oA J.endT).W ρ).toNat ≤ byte.toNat at bounds
+  rw [value, endNat] at bounds
+  change byte.toNat < base ∨ base + size ≤ byte.toNat at bounds
+  apply fact.1.1 byte
+  change size ≤ _
+  have byteFits := byte.isLt
+  rcases bounds with earlier | later
+  · rw [BitVec.toNat_sub, Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [BitVec.toNat_sub, show 2 ^ 64 - base + byte.toNat =
+      (byte.toNat - base) + 2 ^ 64 by omega, Nat.add_mod_right,
+      Nat.mod_eq_of_lt (by omega)]
+    omega
+
+/-- A signed array read uses the same bytes before and after a checked map. -/
+def MapSpec.arrayLoadOk (oA : Rel.Side) (P : Path) (mem base count addr index : Tm) : Bool :=
+  arrayIndexOk dec P base count addr index && J.missOk dec oA P addr 4 &&
+    eqUnder dec 1 P (.ld .lw (J.subT oA (.mvar J.C.mem)) addr) (.ld .lw mem addr)
+
+theorem MapSpec.arrayLoadBounds {d : Nat} {oA : Rel.Side} {P : Path} {ρ : Env}
+    {mem base count addr index : Tm} {lo hi : Word} (hdec : DecSound dec) (hP : P.Holds ρ)
+    (stable : J.stable d oA = true) (fact : J.Fact d oA ρ)
+    (checked : J.arrayLoadOk (dec := dec) oA P mem base count addr index = true)
+    (array : SignedWordArray (mem.M ρ) (base.W ρ) (count.W ρ) lo.toInt hi.toInt) :
+    (arrayWordBounds (.mvar (fb d)) addr lo hi).Holds ρ := by
+  simp only [MapSpec.arrayLoadOk, Bool.and_eq_true] at checked
+  obtain ⟨⟨indexOk, miss⟩, sourceOk⟩ := checked
+  have same := NoCompiler.Rel.loadVal_congr .lw (J.read_miss hdec hP stable fact miss)
+  have source := eqUnder_sound hdec 1 _ _ _ sourceOk hP
+  have memory : (J.subT oA (.mvar J.C.mem)).M ρ = (J.bEnv oA ρ).m J.C.mem := by
+    unfold Tm.M
+    rw [J.subT_eval stable]
+    rfl
+  change loadVal .lw ((J.subT oA (.mvar J.C.mem)).M ρ) (addr.W ρ) =
+    loadVal .lw (mem.M ρ) (addr.W ρ) at source
+  rw [memory] at source
+  apply wordBounds_sound
+  change lo.toInt ≤ (loadVal .lw (ρ.m (fb d)) (addr.W ρ)).toInt ∧
+    (loadVal .lw (ρ.m (fb d)) (addr.W ρ)).toInt ≤ hi.toInt
+  rw [same, source]
+  exact arrayIndexOk_sound hdec hP indexOk array
 
 /-- The fact at a valuation that agrees below `fb d`, its fresh memory `m`. -/
 theorem MapSpec.fact_of {d : Nat} {oA : Rel.Side} (hs : J.stable d oA = true) {ρ ρ' : Env}
