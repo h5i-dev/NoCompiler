@@ -151,6 +151,53 @@ theorem phdr_tls_initial (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : NoCom
     NoCompiler.read32 (initM elfP inp ch fp).integer.mem 0x10158#64 at same
   exact ⟨original, same.symm.trans original⟩
 
+/-- The ELF header fields read by the libc fallback when it sets the program-header pointer
+    and count from `__ehdr_start`. -/
+theorem phdr_fallback_initial (inp : Linux.Input) (ch : LinuxRV64.Choice)
+    (fp : NoCompiler.Reg → Word) :
+    ∀ e ∈ [elfO, elfP],
+      Shared.readLE (initM e inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
+      Shared.readLE (initM e inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
+      Shared.readLE (initM e inp ch fp).integer.mem 0x10038#64 2 = 10 := by
+  have loaded (a : Word) (b : Byte) (h : elfO.byte a = some b) :
+      (initM elfO inp ch fp).integer.mem a = b := by
+    change Linux.memory elfO inp ch.toLayout a = b
+    simp [Linux.memory, Elf.overlay, h]
+  have offsets : Shared.readLE (initM elfO inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
+      Shared.readLE (initM elfO inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
+      Shared.readLE (initM elfO inp ch fp).integer.mem 0x10038#64 2 = 10 := by
+    have b20 := loaded 0x10020#64 64#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b21 := loaded 0x10021#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b22 := loaded 0x10022#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b23 := loaded 0x10023#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b24 := loaded 0x10024#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b25 := loaded 0x10025#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b26 := loaded 0x10026#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b27 := loaded 0x10027#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b36 := loaded 0x10036#64 56#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b37 := loaded 0x10037#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b38 := loaded 0x10038#64 10#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    have b39 := loaded 0x10039#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
+    simp [Shared.readLE, BitVec.reduceAdd, b20, b21, b22, b23, b24, b25, b26, b27,
+      b36, b37, b38, b39]
+  have unchanged (a : Word) (n : Nat) (bound : a.toNat + n ≤ 0x10238) :
+      Shared.readLE (initM elfO inp ch fp).integer.mem a n =
+        Shared.readLE (initM elfP inp ch fp).integer.mem a n := by
+    apply Shared.readLE_congr
+    intro i hi
+    apply agm_mem (phdr_initial inp ch fp)
+    simp only [Zp, inRegion, decide_eq_true_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
+    rw [Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega),
+      Nat.mod_eq_of_lt (show a.toNat + i < 2 ^ 64 by omega)]
+    omega
+  intro e he
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl
+  · exact offsets
+  · rw [← unchanged 0x10020#64 8 (by decide), ← unchanged 0x10036#64 2 (by decide),
+        ← unchanged 0x10038#64 2 (by decide)]
+    exact offsets
+
 open RV64Mixed (decodeFetched) in
 open Replace (MissesRd) in
 /-- The four instructions of the TLS search preserve agreement at a header up to
