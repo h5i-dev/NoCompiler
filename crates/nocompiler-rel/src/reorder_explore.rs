@@ -349,6 +349,8 @@ struct Ctx<'a> {
     unproved_contract_pre: bool,
     replay_facts: BTreeSet<String>,
     replay_hints: BTreeSet<String>,
+    replay_word32: BTreeSet<String>,
+    replay_calls: BTreeSet<String>,
 }
 
 fn show(t: &T, names: &BTreeMap<u64, String>) -> String {
@@ -427,6 +429,19 @@ impl Ctx<'_> {
                     return;
                 };
                 let (a0, a1, a2) = (s.regs[10].clone(), s.regs[11].clone(), s.regs[12].clone());
+                if self.emit_replay {
+                    let path = facts
+                        .iter()
+                        .map(|fact| format!("({}, true)", crate::relcert::lean(fact)))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    self.replay_calls.insert(format!(
+                        "({pc:#x}#64, [{path}], {}, {}, {})",
+                        crate::relcert::lean(&a0),
+                        crate::relcert::lean(&a1),
+                        crate::relcert::lean(&a2)
+                    ));
+                }
                 for (_, condition) in self.contract_pre.iter().filter(|(entry, _)| *entry == pc) {
                     let args =
                         BTreeMap::from([(10, a0.clone()), (11, a1.clone()), (12, a2.clone())]);
@@ -439,6 +454,9 @@ impl Ctx<'_> {
                         Some(false) => {
                             if self.emit_replay {
                                 self.replay_facts.insert(replay_smt_fact(&facts, &goal));
+                                if let Some(term) = signed_word32_bound(&goal) {
+                                    self.replay_word32.insert(crate::relcert::lean(term));
+                                }
                             }
                             "entailed"
                         }
@@ -1414,6 +1432,32 @@ fn unsigned_le(a: &T, c: &T) -> T {
     T::Br("bgeu".into(), b(c.clone()), b(a.clone()))
 }
 
+fn signed_word32_bound(goal: &T) -> Option<&T> {
+    let (compare, negative) = match goal {
+        T::Bnot(compare) => (compare.as_ref(), true),
+        term => (term, false),
+    };
+    let T::Br(op, term, bound) = compare else {
+        return None;
+    };
+    if !((op == "blt" && !negative && **bound == lit(1 << 31))
+        || ((op == "bge" && !negative || op == "blt" && negative)
+            && **bound == lit((-2147483648i64) as u64)))
+    {
+        return None;
+    }
+    let fits = match term.as_ref() {
+        T::Rwop(op, _, _) => !matches!(
+            op.as_str(),
+            "add.uw" | "sh1add.uw" | "sh2add.uw" | "sh3add.uw"
+        ),
+        T::Ld(op, _, _) => op == "lw",
+        T::Sh(op, _, n) => op == "srai" && *n >= 32,
+        _ => false,
+    };
+    fits.then_some(term)
+}
+
 fn replay_map_misses(
     path: &[T],
     mut memory: &T,
@@ -1792,6 +1836,8 @@ fn loop_update_facts(
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
         replay_hints: BTreeSet::new(),
+        replay_word32: BTreeSet::new(),
+        replay_calls: BTreeSet::new(),
     };
     explore.run(
         initial.clone(),
@@ -2924,6 +2970,8 @@ pub(crate) fn explore(
         unproved_contract_pre: false,
         replay_facts: BTreeSet::new(),
         replay_hints: BTreeSet::new(),
+        replay_word32: BTreeSet::new(),
+        replay_calls: BTreeSet::new(),
     };
     let start = St8 {
         regs,
@@ -3052,7 +3100,7 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayValues : List Tm := {values}\n",
             exits.join(", "),
             entries.into_iter().collect::<Vec<_>>().join(", "),
             array_uses.into_iter().collect::<Vec<_>>().join(", "),
@@ -3060,7 +3108,9 @@ pub(crate) fn explore(
             sums.join(", "),
             maps.join(", "),
             map_checks.join(", "),
-            transitions.join(", ")
+            transitions.join(", "),
+            cx.replay_word32.into_iter().collect::<Vec<_>>().join(", "),
+            cx.replay_calls.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
     let mut s = format!(

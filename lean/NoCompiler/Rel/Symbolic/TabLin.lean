@@ -75,6 +75,67 @@ theorem hintChecks_sound {entries : List (Hint × (Path × Tm × Bool))}
   have valid := List.all_eq_true.mp ok checked hm
   exact decOk_sound (decHint_sound checked.1) valid _ (by simp) ρ path
 
+/-- An expression whose opcode alone guarantees a signed 32-bit result. -/
+def signedWord32 : Tm → Bool
+  | .rwop op _ _ => w32Op op
+  | .ld .lw _ _ => true
+  | .sh .srai _ n => decide (32 ≤ n)
+  | _ => false
+
+private theorem signedWord32_range (ρ : Env) (a : Tm) (h : signedWord32 a = true) :
+    i32lo ≤ (a.W ρ).toInt ∧ (a.W ρ).toInt < 2 ^ 31 := by
+  match a, h with
+  | .rwop op x y, h =>
+    obtain ⟨z, hz⟩ := w32_sext op h (x.W ρ) (y.W ρ)
+    change i32lo ≤ (evalRW op (x.W ρ) (y.W ρ)).toInt ∧
+      (evalRW op (x.W ρ) (y.W ρ)).toInt < _
+    have bounds := sext32_range z
+    rw [hz]
+    exact ⟨bounds.1, by omega⟩
+  | .ld .lw m addr, _ =>
+    let z := BitVec.ofNat 32 (Shared.readLE (m.M ρ) (addr.W ρ) 4)
+    change i32lo ≤ (z.signExtend 64).toInt ∧ (z.signExtend 64).toInt < _
+    have bounds := sext32_range z
+    exact ⟨bounds.1, by omega⟩
+  | .sh .srai x n, h =>
+    have hn := of_decide_eq_true h
+    have divisor : (2 ^ 32 : Int) ≤ 2 ^ n :=
+      Int.ofNat_le.mpr (Nat.pow_le_pow_right (by decide) hn)
+    have lo := BitVec.le_toInt (x := x.W ρ)
+    have hi := BitVec.toInt_lt (x := x.W ρ)
+    change i32lo ≤ ((x.W ρ).sshiftRight n).toInt ∧
+      ((x.W ρ).sshiftRight n).toInt < _
+    rw [sshift_toInt]
+    have p : (0 : Int) < 2 ^ n := Int.lt_of_lt_of_le (by decide : (0 : Int) < 2 ^ 32) divisor
+    exact ⟨(Int.le_ediv_iff_mul_le p).mpr (by
+      have mul := Int.mul_le_mul_of_nonpos_left (by decide : i32lo ≤ 0) divisor
+      exact Int.le_trans mul lo), (Int.ediv_lt_iff_lt_mul p).mpr (by
+      have mul := Int.mul_le_mul_of_nonneg_left divisor (by decide : (0 : Int) ≤ 2 ^ 31)
+      exact Int.lt_of_lt_of_le hi mul)⟩
+  | .var _, h | .hv .., h | .lit _, h | .rop .., h | .uop .., h
+  | .sh .slli _ _, h | .sh .srli _ _, h | .shw .., h | .ld .ld _ _, h
+  | .ld .lb _ _, h | .ld .lbu _ _, h | .ld .lh _ _, h | .ld .lhu _ _, h | .ld .lwu _ _, h
+  | .br .., h | .bnot _, h | .b2w _, h | .blit _, h | .mvar _, h | .st .., h | .ite .., h | .uf .., h =>
+    cases h
+
+/-- Check the bound for each supplied term and attach the two facts to its replay. -/
+def signedWord32Facts (terms : List Tm) : TabN :=
+  (terms.filter signedWord32).flatMap fun a =>
+    [([], .br .bge a (.lit (BitVec.ofInt 64 i32lo)), true), ([], .br .blt a (.lit (2 ^ 31)), true)]
+
+theorem signedWord32Facts_sound (terms : List Tm) : TabNOk (signedWord32Facts terms) := by
+  intro e member ρ _
+  obtain ⟨a, ha, hm⟩ := List.mem_flatMap.mp member
+  have bounds := signedWord32_range ρ a (List.mem_filter.mp ha).2
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+  rcases hm with rfl | rfl
+  · change !((a.W ρ).slt (BitVec.ofInt 64 i32lo)) = true
+    cases cmp : (a.W ρ).slt (BitVec.ofInt 64 i32lo)
+    · rfl
+    · exact False.elim (Int.not_lt.mpr bounds.1 (BitVec.slt_iff_toInt_lt.mp cmp))
+  · change (a.W ρ).slt (BitVec.ofNat 64 (2 ^ 31)) = true
+    exact BitVec.slt_iff_toInt_lt.mpr bounds.2
+
 private def countMore (k n : Tm) : Tm :=
   .br .bne (.rop .sub (.rop .sub n k) (.lit 1)) (.lit 0)
 
