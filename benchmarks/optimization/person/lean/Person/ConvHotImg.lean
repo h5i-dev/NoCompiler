@@ -1,6 +1,7 @@
 import Person.L4FastImg
 import Person.ConvGuardImgCode
 import Person.ConvHot
+import Person.RqShared
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
 import NoCompiler.Rel.Replacement.Mixed.NewSegment
 import NoCompiler.Rel.Replacement.Mixed.MultiElf
@@ -180,6 +181,24 @@ theorem bindRqL : bindB imgL Person.RqFastL4.codeL = true := Person.L4Fast.bindL
 
 theorem bindRqR : bindB imgR Person.RqFastL4.codeR = true := by
   rw [bindB_eq, fetchR]; decide +kernel
+
+/-- A well-typed requant call in the final image reaches its return address
+    while taking steps inside the conv and requant domain. -/
+theorem rq_returns_final (E : SysEnv) (T : Typed.TokEnv) {s : RV64Mixed.State}
+    (entry : Entry Person.RqContract.DL Person.RqContract.callR.e s.integer)
+    (args : Person.RqContract.PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
+    ∃ t, Core.Steps (stepM E imgR) (inP Drc) s t ∧
+      t.integer.pc = s.integer.reg 1 ∧ t.integer.exit = none := by
+  have included := domSubAll_sub (D' := Person.RqContract.DL) (D := Drc) (by native_decide)
+  have lift {a b : State} (steps : Core.Steps (stepOf Person.RqFastL4.codeR)
+      (inDom Person.RqContract.DL) a b) :
+      Core.Steps (stepM E imgR) (inP Drc) { s with integer := a } { s with integer := b } := by
+    induction steps with
+    | refl => exact .refl _
+    | step inside hw _ ih =>
+      exact .step ⟨included _ inside.1, inside.2⟩ (stepM_of_step (step_lift bindRqR hw s)) ih
+  obtain ⟨t, steps, pc, live⟩ := Person.RqContract.rqR_returns T entry args
+  exact ⟨{ s with integer := t }, lift steps, pc, live⟩
 
 /-! ## The two images fetch the same outside the patch and requant -/
 
