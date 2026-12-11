@@ -229,13 +229,17 @@ private def storeShape : Instr → Option (Reg × BitVec 12 × Nat)
   | .store op base _ off => some (base, off, op.width)
   | _ => none
 
+def memcpySpDelta (pc : Word) : Word :=
+  if pc = 0xc9a28 then -48 else if pc = 0xc9aae then 48 else 0
+
 private noncomputable def checkMemcpy (pc : Word) : Bool :=
   decide (¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc) &&
     match fetchG Person.Orig.getL 0x8341c pc with
     | some raw =>
       match RV64Mixed.decodeFetched raw with
       | some (.integer i) =>
-        i != .ecall && (storeShape i == (memcpyStores.lookup pc))
+        i != .ecall && (storeShape i == (memcpyStores.lookup pc)) &&
+          spStep (.integer i) == some (memcpySpDelta pc)
       | _ => false
     | none => false
 
@@ -247,7 +251,7 @@ compressed stores and both forward word-copy routines. -/
 theorem memcpyStoreOperands {pc : Word} (inside : pc ∈ memcpyPCs) :
     ∃ raw i, Person.Orig.imgL.fetch pc = some raw ∧ Person.ConvHot.imgR.fetch pc = some raw ∧
       RV64Mixed.decodeFetched raw = some (.integer i) ∧ i ≠ .ecall ∧
-      storeShape i = memcpyStores.lookup pc := by
+      storeShape i = memcpyStores.lookup pc ∧ spStep (.integer i) = some (memcpySpDelta pc) := by
   have h := List.all_eq_true.mp memcpyChecked pc inside
   unfold checkMemcpy at h
   obtain ⟨zones, decoded⟩ := Bool.and_eq_true_iff.mp h
@@ -259,7 +263,7 @@ theorem memcpyStoreOperands {pc : Word} (inside : pc ∈ memcpyPCs) :
       have left : Person.Orig.imgL.fetch pc = some raw := by rw [Person.Orig.fetchL, fetch]
       simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at decoded
       exact ⟨raw, i, left, (Person.ConvHot.hfetch _ zs.1 zs.2).symm.trans left,
-        instr, decoded.1, decoded.2⟩
+        instr, decoded.1.1, decoded.1.2, decoded.2⟩
     · contradiction
   · contradiction
 
@@ -286,7 +290,7 @@ theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
   | refl => rfl
   | @step a b _ conditions first rest ih =>
     obtain ⟨inside, effectBound⟩ := conditions
-    obtain ⟨raw, op, left, right, decoded, noCall, shape⟩ := memcpyStoreOperands inside
+    obtain ⟨raw, op, left, right, decoded, noCall, shape, _⟩ := memcpyStoreOperands inside
     have fetch : img.fetch a.cpu.integer.pc = some raw := by
       rcases image with rfl | rfl
       · exact left
@@ -325,6 +329,26 @@ theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
           rwa [e] at addr
     exact ih.trans frame
 
+/-- The prologue and final pop are the only stack-pointer updates in the
+real linked memcpy and its two callees. -/
+theorem memcpy_step_sp {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (inside : MemcpyPC a.integer.pc) (step : RV64Mixed.Step img P a b) :
+    b.integer.reg 2 = a.integer.reg 2 + memcpySpDelta a.integer.pc := by
+  obtain ⟨raw, op, left, right, decoded, _, _, delta⟩ := memcpyStoreOperands inside
+  have fetch : img.fetch a.integer.pc = some raw := by
+    rcases image with rfl | rfl
+    · exact left
+    · exact right
+  cases step with
+  | @exec code instr read decoder _ _ effect =>
+    have rawEq := Option.some.inj (read.symm.trans fetch)
+    subst code
+    have opEq := Option.some.inj (decoder.symm.trans decoded)
+    subst instr
+    exact spStep_sound effect delta
+
+#print axioms memcpy_step_sp
 #print axioms memcpy_frame
 #print axioms memcpyStoreOperands
 
@@ -401,6 +425,47 @@ theorem QuantizedFrame.keepsWindow {s t : State}
 
 #print axioms quantized_frame
 #print axioms QuantizedFrame.keepsWindow
+
+def memcpyWriteFootprint (s : State) (x : Word) : Prop :=
+  (x - (s.reg 2 - 48)).toNat < 48 ∨ (x - s.reg 10).toNat < (s.reg 12).toNat
+
+/-- The actual memcpy path preserves ConvEval's save window if the copied
+payload fits in the caller's record below that window. -/
+theorem shape_memcpy_window {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s : State} {entry done : LinuxProcess.Config OS} {offset : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (prepared : ShapeMemcpyEntry s entry.cpu.integer)
+    (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
+    (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
+    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => MemcpyPC c.cpu.integer.pc ∧
+        MemcpyWriteWithin (memcpyWriteFootprint entry.cpu.integer) c.cpu.integer) entry done) :
+    ∀ i < 16, done.cpu.integer.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
+      s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) := by
+  intro i hi
+  let x := s.reg 2 + 304 + BitVec.ofNat 64 i
+  have index : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+  have off : (BitVec.ofNat 64 offset).toNat = offset := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : offset < 2 ^ 64)]
+  have untouched : ¬ memcpyWriteFootprint entry.cpu.integer x := by
+    unfold memcpyWriteFootprint
+    rw [prepared.sp, prepared.dst, output]
+    unfold x
+    intro footprint
+    rcases footprint with scratch | record
+    · bv_omega
+    · bv_omega
+  refine (memcpy_frame image path x untouched).trans (prepared.mem x ?_ ?_)
+  · unfold x
+    bv_omega
+  · rw [output]
+    unfold x
+    bv_omega
+
+#print axioms shape_memcpy_window
 
 private noncomputable def fastFileL (i : Nat) : Option UInt8 :=
   if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
