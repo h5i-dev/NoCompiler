@@ -377,6 +377,50 @@ structure ShapeEvidence (s : State) where
     u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
     48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat
 
+/-- A readonly libc jump-table mapping and disjoint caller allocation
+describe the entire memcpy table premise at every actual prepared state. -/
+theorem shape_table_of_layout {s u : State}
+    (patched : ShapeMemcpyEntry s u)
+    (rank : EvalTensorRank s.mem (s.reg 11))
+    (pointerSep : ∀ i < 8, 8 ≤ (s.reg 11 + 8 + BitVec.ofNat 64 i - (s.reg 2 - 8)).toNat)
+    (rankSep : ∀ i < 4, let dims := loadVal .ld s.mem (s.reg 11 + 8)
+      8 ≤ (dims + BitVec.ofNat 64 i - (s.reg 2 - 8)).toNat)
+    (readonly : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      s.mem x = (Person.Orig.elfL.byte x).getD 0)
+    (layout : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      64 ≤ (x - (s.reg 2 - 64)).toNat ∧ 20 ≤ (x - s.reg 10).toNat) :
+    ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+    u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat := by
+  let dims := loadVal .ld s.mem (s.reg 11 + 8)
+  let count := loadVal .lw s.mem dims
+  have len : u.reg 12 = 4 * count :=
+    patched.length_of_dims (dims := dims) (count := count) rfl rfl pointerSep rankSep
+  have payload : (u.reg 12).toNat ≤ 16 := by
+    change count.toNat ≤ 4 at rank
+    rw [len, BitVec.toNat_mul]
+    change (4 * count.toNat) % 2^64 ≤ 16
+    exact Nat.le_trans (Nat.mod_le _ _) (by omega)
+  intro j hj
+  let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+  have ⟨scratch, output⟩ := layout j hj
+  change 20 ≤ (x - s.reg 10).toNat at output
+  have closeScratch : 16 ≤ (x - (s.reg 2 - 16)).toNat := by
+    have addr : x - (s.reg 2 - 16) = x - (s.reg 2 - 64) - 48 := by bv_omega
+    rw [addr]
+    change 64 ≤ (x - (s.reg 2 - 64)).toNat at scratch
+    bv_omega
+  refine ⟨(patched.mem x closeScratch (by omega)).trans (readonly j hj), ?_, ?_⟩
+  · rw [patched.sp, BitVec.sub_sub]
+    exact Nat.le_trans (by decide) scratch
+  · rw [patched.dst, ← BitVec.sub_sub]
+    have outside : 16 ≤ (x - s.reg 10 - 4).toNat := by
+      change 20 ≤ (x - s.reg 10).toNat at output
+      bv_omega
+    exact Nat.le_trans payload outside
+
+#print axioms shape_table_of_layout
+
 open Person.Fast.PersonFullUse in
 /-- Register provenance and the checked call setup transport the live tensor
 rank directly to the reached helper boundary. The remaining premises are
@@ -411,6 +455,41 @@ theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
     liveRank, pointerSep, rankSep, table⟩⟩
 
 #print axioms shape_evidence_of_call
+
+open Person.Fast.PersonFullUse in
+/-- Certify the reached shape call from the live tensor rank, checked
+arguments, and memory layout, including the libc table transport. -/
+theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (target : call.target = 0x909c8)
+    (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (rank : EvalTensorRank s.cpu.integer.mem (s.cpu.integer.reg (helperArgumentRegister call)))
+    (pointerSep : ∀ i < 8, 8 ≤ (t.cpu.integer.reg 11 + 8 + BitVec.ofNat 64 i -
+      (t.cpu.integer.reg 2 - 8)).toNat)
+    (rankSep : ∀ i < 4, let dims := loadVal .ld t.cpu.integer.mem (t.cpu.integer.reg 11 + 8)
+      8 ≤ (dims + BitVec.ofNat 64 i - (t.cpu.integer.reg 2 - 8)).toNat)
+    (readonly : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      s.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0)
+    (layout : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      64 ≤ (x - (t.cpu.integer.reg 2 - 64)).toNat ∧ 20 ≤ (x - t.cpu.integer.reg 10).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom call.domain c.cpu.integer) s t) :
+    Nonempty (ShapeEvidence t.cpu.integer) := by
+  obtain ⟨checked, input⟩ := helper_entry_with_arg image site pc live link run
+  have liveRank : EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 11) :=
+    checked.mem.symm ▸ (input.symm ▸ rank)
+  have mapped : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      t.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 := by
+    rw [checked.mem]
+    exact readonly
+  exact shape_evidence_of_call image site target pc live link rank pointerSep rankSep
+    (fun _ pre => shape_table_of_layout pre liveRank pointerSep rankSep mapped layout) run
+
+#print axioms shape_evidence_of_call_layout
 
 private def continuation (c : HelperCall) := c.code.base + BitVec.ofNat 64 (4 * c.code.words.size)
 
@@ -478,6 +557,102 @@ private theorem prefix_steps {σ : Type} {step : σ → σ → Prop} {P Q : σ �
 private theorem quantized_exit_local {s : State} (pc : s.pc = 0x8de44) : localPc s := by
   exact Or.inr ⟨(0x8de44, 1), by decide, 0, by decide, pc⟩
 
+/-- Follow the actual ConvEval prefix through its linked helpers and preserve
+all bytes outside the combined caller and callee scratch window. -/
+theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b900)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => domain c.cpu) s t)
+    (ordinaryTargets : ∀ {u v}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => domain c.cpu) s u →
+      localPc u.cpu.integer → LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v →
+      domain v.cpu → boundary v.cpu.integer)
+    (tensor : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => domain c.cpu) s u →
+      u.cpu.integer.pc = 0x909c8 → Nonempty (ShapeEvidence u.cpu.integer))
+    (quantized : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => domain c.cpu) s u →
+      u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
+      aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192) :
+    KeepsWindow s.cpu.integer t.cpu.integer ∧
+      (∀ x, 368 ≤ (x - (s.cpu.integer.reg 2 - 64)).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x) := by
+  let next := LinuxProcess.Next (LinuxProcess.Step img perm exec syscall)
+  let within := fun c : LinuxProcess.Config OS => domain c.cpu
+  let Post (u v : State) := KeepsWindow u v ∧
+    ∀ x, 368 ≤ (x - (u.reg 2 - 64)).toNat → v.mem x = u.mem x
+  have combine {u v w : State} (first : Post u v) (rest : Post v w) : Post u w := by
+    refine ⟨first.1.trans rest.1, ?_⟩
+    intro x far
+    exact (rest.2 x (by rwa [first.1.1])).trans (first.2 x far)
+  have consume (n : Nat) : ∀ u, Core.Steps next within s u →
+      Core.Run.N next within n u t → (within u → boundary u.cpu.integer) →
+      Post u.cpu.integer t.cpu.integer := by
+    induction n using Nat.strongRecOn with
+    | ind n smaller =>
+      intro u reached path classify
+      by_cases active : within u
+      · rcases classify active with ordinary | shape | params
+        · cases path with
+          | done outside => exact (outside active).elim
+          | @step k u v _ _ one tail =>
+            have reachedV := reached.trans (.step active one (.refl _))
+            have rest := smaller k (by omega) v reachedV tail (ordinaryTargets reached ordinary one)
+            have footprint := process_prefix_footprint image (.step ordinary one (.refl _))
+            refine combine (u := u.cpu.integer) (v := v.cpu.integer)
+              ⟨local_boundary_step image ordinary one, ?_⟩ rest
+            intro x far
+            apply footprint.2
+            have ea : x - u.cpu.integer.reg 2 = x - (u.cpu.integer.reg 2 - 64) - 64 := by bv_omega
+            rw [ea]
+            bv_omega
+        · obtain ⟨facts⟩ := tensor reached shape
+          have sub (c : LinuxProcess.Config OS) (h : ShapeCallPC c.cpu) : within c := Or.inr (Or.inl h)
+          obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
+          have starts : ShapeCallPC u.cpu := Or.inl ⟨by rw [shape]; decide, facts.args.live⟩
+          have old := facts.args
+          have length (v : State) (prep : ShapeMemcpyEntry u.cpu.integer v) :
+              facts.call.outputOffset + 4 + (v.reg 12).toNat ≤ 304 :=
+            shape_length_fits prep rfl rfl facts.pointerSep facts.rankSep
+              (Nat.le_trans facts.rank (by decide)) facts.offset
+          obtain ⟨ret, _, kept, frame⟩ := shape_call_at_site_effect image facts.site facts.target old length facts.table call
+          have reachedV := reached.trans (prefix_steps call sub)
+          have resumed : within v → boundary v.cpu.integer := by
+            intro activeV
+            rcases continuation_prefix facts.site with regular | finished
+            · exact Or.inl (Or.inl ((ret.trans old.link).symm ▸ regular))
+            · exact (finished_at_conv_setup ((ret.trans old.link).trans finished) activeV).elim
+          have rest := smaller m (shrink starts) v reachedV tail resumed
+          exact combine ⟨kept, frame⟩ rest
+        · obtain ⟨live, link, out⟩ := quantized reached params
+          have sub (c : LinuxProcess.Config OS) (h : QuantizedPC c.cpu.integer) : within c :=
+            Or.inr (Or.inr h)
+          obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
+          have starts : QuantizedPC u.cpu.integer := Or.inl ⟨by rw [params]; decide, live⟩
+          have kept := quantized_process_frame image params live link call
+          have reachedV := reached.trans (prefix_steps call sub)
+          have rest := smaller m (shrink starts) v reachedV tail (fun _ =>
+            Or.inl (quantized_exit_local kept.pc))
+          refine combine ⟨kept.keepsWindow out, ?_⟩ rest
+          intro x far
+          apply kept.frame
+          · have address : x - (u.cpu.integer.reg 2 - 32) =
+                x - (u.cpu.integer.reg 2 - 64) - 32 := by bv_omega
+            rw [address]
+            bv_omega
+          · rw [out]
+            have address : x - (u.cpu.integer.reg 2 + 192) =
+                x - (u.cpu.integer.reg 2 - 64) - 256 := by bv_omega
+            rw [address]
+            bv_omega
+      · have endState := path.final active
+        subst t
+        exact ⟨⟨rfl, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+  obtain ⟨n, path⟩ := Core.Run.toN run
+  exact consume n s (.refl _) path (fun _ => Or.inl (Or.inl ⟨0, by decide, entry⟩))
+
 /-- Consume a real ConvEval prefix which enters the linked helpers, rather
 than verifying a hypothetical schedule of their executions. The proof
 splits the actual process run at each helper boundary and transports the
@@ -500,56 +675,10 @@ theorem preserves_saved_caller {OS : Type} {img : RV64Mixed.Image}
         (fun c => domain c.cpu) s u →
       u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
       aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192) :
-    KeepsWindow s.cpu.integer t.cpu.integer := by
-  let next := LinuxProcess.Next (LinuxProcess.Step img perm exec syscall)
-  let within := fun c : LinuxProcess.Config OS => domain c.cpu
-  have consume (n : Nat) : ∀ u, Core.Steps next within s u →
-      Core.Run.N next within n u t → (within u → boundary u.cpu.integer) →
-      KeepsWindow u.cpu.integer t.cpu.integer := by
-    induction n using Nat.strongRecOn with
-    | ind n smaller =>
-      intro u reached path classify
-      by_cases active : within u
-      · rcases classify active with ordinary | shape | params
-        · cases path with
-          | done outside => exact (outside active).elim
-          | @step k u v _ _ one tail =>
-            have reachedV := reached.trans (.step active one (.refl _))
-            have rest := smaller k (by omega) v reachedV tail (ordinaryTargets reached ordinary one)
-            exact (local_boundary_step image ordinary one).trans rest
-        · obtain ⟨facts⟩ := tensor reached shape
-          have sub (c : LinuxProcess.Config OS) (h : ShapeCallPC c.cpu) : within c := Or.inr (Or.inl h)
-          obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
-          have starts : ShapeCallPC u.cpu := Or.inl ⟨by rw [shape]; decide, facts.args.live⟩
-          have old := facts.args
-          have length (v : State) (prep : ShapeMemcpyEntry u.cpu.integer v) :
-              facts.call.outputOffset + 4 + (v.reg 12).toNat ≤ 304 :=
-            shape_length_fits prep rfl rfl facts.pointerSep facts.rankSep
-              (Nat.le_trans facts.rank (by decide)) facts.offset
-          obtain ⟨ret, _, kept⟩ := shape_call_at_site image facts.site facts.target old length facts.table call
-          have reachedV := reached.trans (prefix_steps call sub)
-          have resumed : within v → boundary v.cpu.integer := by
-            intro activeV
-            rcases continuation_prefix facts.site with regular | finished
-            · exact Or.inl (Or.inl ((ret.trans old.link).symm ▸ regular))
-            · exact (finished_at_conv_setup ((ret.trans old.link).trans finished) activeV).elim
-          have rest := smaller m (shrink starts) v reachedV tail resumed
-          exact kept.trans rest
-        · obtain ⟨live, link, out⟩ := quantized reached params
-          have sub (c : LinuxProcess.Config OS) (h : QuantizedPC c.cpu.integer) : within c :=
-            Or.inr (Or.inr h)
-          obtain ⟨v, m, call, tail, _, shrink⟩ := path.split sub
-          have starts : QuantizedPC u.cpu.integer := Or.inl ⟨by rw [params]; decide, live⟩
-          have kept := quantized_process_frame image params live link call
-          have reachedV := reached.trans (prefix_steps call sub)
-          have rest := smaller m (shrink starts) v reachedV tail (fun _ =>
-            Or.inl (quantized_exit_local kept.pc))
-          exact (kept.keepsWindow out).trans rest
-      · have endState := path.final active
-        subst t
-        exact ⟨rfl, fun _ _ => rfl⟩
-  obtain ⟨n, path⟩ := Core.Run.toN run
-  exact consume n s (.refl _) path (fun _ => Or.inl (Or.inl ⟨0, by decide, entry⟩))
+    KeepsWindow s.cpu.integer t.cpu.integer :=
+  (preserves_prefix_frame image entry run ordinaryTargets tensor quantized).1
+
+#print axioms preserves_prefix_frame
 
 #print axioms preserves_saved_caller
 

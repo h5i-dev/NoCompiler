@@ -860,6 +860,45 @@ theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
   exact prefixAtExit plain (conv_restore pc live link) (fun u result active =>
     (by decide : ¬ ConvRestore.domain.mem 0x8be48) (result.pc ▸ active.1))
 
+/-- The checked convolution frame transports the actual hot-entry save
+words into the shared epilogue and its dispatcher return instruction. -/
+theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {hot beforeRet ret : LinuxProcess.Config OS} {object : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (savedLink : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 312) = 0x89f44)
+    (savedObject : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 304) = object)
+    (convolution : KeepsWindow hot.cpu.integer beforeRet.cpu.integer)
+    (pc : beforeRet.cpu.integer.pc = 0x8be18) (live : beforeRet.cpu.integer.exit = none)
+    (link : aligned (beforeRet.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom ConvRestore.domain c.cpu.integer) beforeRet ret) :
+    ret.cpu.integer.pc = 0x8be48 ∧ ret.cpu.integer.exit = none ∧
+      ret.cpu.integer.reg 1 = 0x89f44 ∧ ret.cpu.integer.reg 8 = object ∧
+      ret.cpu.integer.reg 2 = hot.cpu.integer.reg 2 + 320 ∧
+      ret.cpu.integer.reg 11 = beforeRet.cpu.integer.reg 11 := by
+  have popped := conv_restore_process image pc live link run
+  have sameSp := convolution.1
+  have ra : read64 beforeRet.cpu.integer.mem (hot.cpu.integer.reg 2 + 312) =
+      read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 312) := by
+    apply preserves_saved_word
+    intro i hi
+    have bytes := convolution.2 (8+i) (by omega)
+    rw [BitVec.ofNat_add, ← BitVec.add_assoc] at bytes
+    simpa only [BitVec.add_assoc, show (304 : Word) + 8#64 = 312 by decide] using bytes
+  have obj : read64 beforeRet.cpu.integer.mem (hot.cpu.integer.reg 2 + 304) =
+      read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 304) :=
+    preserves_saved_word (fun i hi => convolution.2 i (by omega))
+  refine ⟨popped.pc, popped.live, ?_, ?_, ?_, popped.a1⟩
+  · exact popped.link.trans ((congrArg (fun sp => read64 beforeRet.cpu.integer.mem (sp + 312)) sameSp).trans
+      (ra.trans savedLink))
+  · exact popped.object.trans ((congrArg (fun sp => read64 beforeRet.cpu.integer.mem (sp + 304)) sameSp).trans
+      (obj.trans savedObject))
+  · exact popped.sp.trans (congrArg (fun sp => sp + 320) sameSp)
+
+#print axioms restored_hot_words
+
 /-- Save a dispatcher's actual link, carry it across the verified caller
 prefix and typed convolution, then recover the link for the paired return. -/
 theorem restore_dispatch_link {OS : Type} {img : RV64Mixed.Image}
