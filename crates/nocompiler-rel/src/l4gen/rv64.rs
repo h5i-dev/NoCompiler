@@ -923,6 +923,30 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         )
     }
 
+    fn scan_succs(&self, text: &Text, pc: u64) -> Vec<u64> {
+        match fetch(text, pc) {
+            Some((4, w)) => match decode(w) {
+                Some(Instr::Jal(_, o)) => vec![pc.wrapping_add(o.signed() as u64)],
+                Some(Instr::Branch(_, _, _, o)) => vec![pc.wrapping_add(o.signed() as u64), pc + 4],
+                Some(Instr::Jalr(..) | Instr::Ecall) => vec![],
+                // anything else, including what this decoder does not know, falls through
+                _ => vec![pc + 4],
+            },
+            Some((_, h)) => match (cjump(h, pc), h >> 13) {
+                (Some(t), 5) => vec![t],
+                (Some(t), _) => vec![t, pc + 2],
+                // c.jr / c.jalr: dynamic; c.ebreak kept as a fall-through (superset)
+                (None, _)
+                    if h & 3 == 2 && h >> 13 == 4 && (h >> 2) & 31 == 0 && (h >> 7) & 31 != 0 =>
+                {
+                    vec![]
+                }
+                _ => vec![pc + 2],
+            },
+            None => vec![],
+        }
+    }
+
     fn static_succs(&self, text: &Text, pc: u64) -> Option<(u64, Vec<u64>)> {
         match fetch(text, pc)? {
             (4, w) => {
@@ -1098,6 +1122,10 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         Ok((pc - slot_lo, bytes))
     }
 
+    fn oop_reached_scan(&self) -> bool {
+        true
+    }
+
     fn precheck_placement(&self, text: &Text, place_lo: u64, place_hi: u64) -> Vec<String> {
         let in_place = |x: u64| place_lo <= x && x < place_hi;
         let empty = BTreeSet::new();
@@ -1188,7 +1216,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entInvOOP_reached {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -1208,7 +1236,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entryHypOOP_of_scanP T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 

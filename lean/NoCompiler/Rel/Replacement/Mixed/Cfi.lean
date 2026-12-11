@@ -612,8 +612,9 @@ def DynHyp (D : Dom) (e : Word) : Prop :=
 
 variable {E imgL P s0}
 
-/-- **H-cfi from the image scan and H-dyn.** -/
-theorem cfiHyp_of_scan {D : Dom} {e : Word} (hscan : ∀ pc, cfiOk imgL.fetch D e pc = true)
+/-- **H-cfi from the image scan at reached pcs and H-dyn.** -/
+theorem cfiHyp_of_scanR {D : Dom} {e : Word}
+    (hscan : ∀ l, ReachedM E imgL P s0 l → cfiOk imgL.fetch D e l.integer.pc = true)
     (h0 : AtEntry D e s0) (hdyn : DynHyp E imgL P s0 D e) : CfiHyp E imgL P s0 D e := by
   refine ⟨h0, fun l l' reach hl hD st => ?_⟩
   by_cases hdy : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
@@ -627,7 +628,7 @@ theorem cfiHyp_of_scan {D : Dom} {e : Word} (hscan : ∀ pc, cfiOk imgL.fetch D 
     obtain ⟨L, hL⟩ := Option.ne_none_iff_exists'.mp hL
     rcases st with sm | ⟨f, _, _⟩
     · have hmem := step_succ sm hf hd hL
-      have hc := hscan l.integer.pc
+      have hc := hscan l reach
       simp only [cfiOk, hD, decide_false, Bool.false_or, hf, hd, hL, List.all_eq_true] at hc
       intro _ hD'
       have := hc _ hmem
@@ -639,6 +640,99 @@ theorem cfiHyp_of_scan {D : Dom} {e : Word} (hscan : ∀ pc, cfiOk imgL.fetch D 
       have : decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide +kernel
       rw [this] at hd; cases hd
       simp [staticSuccs, succI] at hL
+
+
+/-- **H-cfi from the image scan and H-dyn.** -/
+theorem cfiHyp_of_scan {D : Dom} {e : Word} (hscan : ∀ pc, cfiOk imgL.fetch D e pc = true)
+    (h0 : AtEntry D e s0) (hdyn : DynHyp E imgL P s0 D e) : CfiHyp E imgL P s0 D e :=
+  cfiHyp_of_scanR (fun l _ => hscan l.integer.pc) h0 hdyn
+
+end
+
+/-! ### Misaligned decodings
+
+The `∀ pc` scan also decodes the halfword in the middle of every 4-byte instruction. Such a
+decoding can look like a jump into `D` though no run executes it (in glibc, `jal` encodings that
+straddle two real instructions). `X` lists those pcs, closed backwards under static successors.
+The scan is then needed only outside `X`, and `reached_avoid` shows that no reached state is at
+a pc of `X`: the entry is not, static successors of pcs outside `X` stay outside, and a dynamic
+jump or system call does not land in `X` (H-dynX, the same kind of input contract as H-dyn). -/
+
+/-- At `pc` outside `X`, no static successor lies in `X`. -/
+def avoidOk (fetch : Word → Option (Width × BitVec 32)) (X : List Word) (pc : Word) : Bool :=
+  X.contains pc ||
+    match fetch pc with
+    | none => true
+    | some raw =>
+      match decodeFetched raw with
+      | none => true
+      | some op =>
+        match staticSuccs pc raw.1 op with
+        | none => true
+        | some L => L.all fun t => !X.contains t
+
+section
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+
+/-- **H-dynX** (input contract): a reached dynamic jump or system call does not land at a pc of
+    `X`, the middle of an instruction. -/
+def DynAvoid (X : List Word) : Prop :=
+  ∀ l l', ReachedM E imgL P s0 l → inP P l → stepM E imgL l l' →
+    (∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
+      staticSuccs l.integer.pc raw.1 op = none) →
+    X.contains l'.integer.pc = false
+
+variable {E imgL P s0}
+
+private theorem avoid_step {X : List Word} (hscan : ∀ pc, avoidOk imgL.fetch X pc = true)
+    (hdyn : DynAvoid E imgL P s0 X) {l l' : RV64Mixed.State} (reach : ReachedM E imgL P s0 l)
+    (hl : inP P l) (st : stepM E imgL l l') (hx : X.contains l.integer.pc = false) :
+    X.contains l'.integer.pc = false := by
+  by_cases hdy : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
+      staticSuccs l.integer.pc raw.1 op = none
+  · exact hdyn l l' reach hl st hdy
+  · have hex : ∃ raw op, imgL.fetch l.integer.pc = some raw ∧ decodeFetched raw = some op ∧
+        staticSuccs l.integer.pc raw.1 op ≠ none := by
+      apply Classical.byContradiction; intro hn; apply hdy; intro raw op hf hd
+      apply Classical.byContradiction; intro hne; exact hn ⟨raw, op, hf, hd, hne⟩
+    obtain ⟨raw, op, hf, hd, hL⟩ := hex
+    obtain ⟨L, hL⟩ := Option.ne_none_iff_exists'.mp hL
+    rcases st with sm | ⟨f, _, _⟩
+    · have hmem := step_succ sm hf hd hL
+      have hc := hscan l.integer.pc
+      simp only [avoidOk, hx, Bool.false_or, hf, hd, hL, List.all_eq_true] at hc
+      simpa using hc _ hmem
+    · rw [f] at hf; cases hf
+      have : decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide +kernel
+      rw [this] at hd; cases hd
+      simp [staticSuccs, succI] at hL
+
+/-- No reached state is at a pc of `X`. -/
+theorem reached_avoid {X : List Word} (hscan : ∀ pc, avoidOk imgL.fetch X pc = true)
+    (h0 : X.contains s0.integer.pc = false) (hdyn : DynAvoid E imgL P s0 X) :
+    ∀ l, ReachedM E imgL P s0 l → X.contains l.integer.pc = false := by
+  have key : ∀ a b, Core.Steps (stepM E imgL) (inP P) a b → ReachedM E imgL P s0 a →
+      X.contains a.integer.pc = false → X.contains b.integer.pc = false := by
+    intro a b run
+    induction run with
+    | refl => exact fun _ h => h
+    | step hin st _ ih =>
+      intro reach hx
+      exact ih (reach.trans (.step hin st (.refl _))) (avoid_step hscan hdyn reach hin st hx)
+  exact fun l reach => key s0 l reach (.refl _) h0
+
+/-- The scan outside `X` holds at every reached pc. -/
+theorem scanR_of_avoid {D : Dom} {e : Word} {X : List Word}
+    (hscan : ∀ pc, (X.contains pc || cfiOk imgL.fetch D e pc) = true)
+    (havoid : ∀ pc, avoidOk imgL.fetch X pc = true) (hx0 : X.contains s0.integer.pc = false)
+    (hdynX : DynAvoid E imgL P s0 X) :
+    ∀ l, ReachedM E imgL P s0 l → cfiOk imgL.fetch D e l.integer.pc = true := by
+  intro l reach
+  have := hscan l.integer.pc
+  rwa [reached_avoid havoid hx0 hdynX l reach, Bool.false_or] at this
+
+/-- With `X = []` the scan outside `X` is the full scan, and H-dynX holds trivially. -/
+theorem dynAvoid_nil : DynAvoid E imgL P s0 [] := fun _ _ _ _ _ _ => rfl
 
 end
 

@@ -440,12 +440,12 @@ def EntInvOOP (DL DR : Dom) (e : Word) (l : RV64Mixed.State) : Prop :=
       aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ (DL ++ DR).mem (l.integer.reg Reg.ra))
 
-theorem entInvOOP_reached {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem entInvOOP_reachedR {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
     {DL DR : Dom} {e : Word} {S : List Word}
     (hdisj : ∀ pc, DL.mem pc → ¬ DR.mem pc)
     (hentL : DL.mem e)
     (hcfi : CfiHyp E imgL P s0 (DL ++ DR) e)
-    (hscan : ∀ pc, cfiOk imgL.fetch (DL ++ DR) 0 pc = true)
+    (hscan : ∀ l, ReachedM E imgL P s0 l → cfiOk imgL.fetch (DL ++ DR) 0 l.integer.pc = true)
     (hzero : ¬ (DL ++ DR).mem 0)
     (hreg : ∀ pc, DL.mem pc → (pc - e).toNat % 4 = 0 → regionOkClosed imgL.fetch DL e pc = true)
     (hcalls : ∀ pc ∈ S, callOk imgL.fetch (DL ++ DR) pc = true)
@@ -557,7 +557,7 @@ theorem entInvOOP_reached {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : 
         obtain ⟨L, hL⟩ := Option.ne_none_iff_exists'.mp hL
         rcases st with sm | ⟨f, _, _⟩
         · have hmem := step_succ sm hf hd hL
-          have hc := hscan l.integer.pc
+          have hc := hscan l rl
           simp only [cfiOk, hnotD, decide_false, Bool.false_or, hf, hd, hL, List.all_eq_true] at hc
           have := hc _ hmem
           simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, beq_iff_eq] at this
@@ -569,6 +569,49 @@ theorem entInvOOP_reached {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : 
           simp [staticSuccs, succI] at hL
     · exact ⟨fun h => hD' (dom_mem_append.mpr (.inr h)),
         fun h => absurd (dom_mem_append.mpr (.inl h)) hD'⟩
+
+theorem entInvOOP_reached {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+    {DL DR : Dom} {e : Word} {S : List Word}
+    (hdisj : ∀ pc, DL.mem pc → ¬ DR.mem pc)
+    (hentL : DL.mem e)
+    (hcfi : CfiHyp E imgL P s0 (DL ++ DR) e)
+    (hscan : ∀ pc, cfiOk imgL.fetch (DL ++ DR) 0 pc = true)
+    (hzero : ¬ (DL ++ DR).mem 0)
+    (hreg : ∀ pc, DL.mem pc → (pc - e).toNat % 4 = 0 → regionOkClosed imgL.fetch DL e pc = true)
+    (hcalls : ∀ pc ∈ S, callOk imgL.fetch (DL ++ DR) pc = true)
+    (hs0 : ¬ (DL ++ DR).mem s0.integer.pc)
+    (hcall : CallHyp E imgL P s0 (DL ++ DR) e S)
+    (hsp : CallSpHyp E imgL P s0 S)
+    {l : RV64Mixed.State} (reach : ReachedM E imgL P s0 l) :
+    EntInvOOP DL DR e l :=
+  entInvOOP_reachedR hdisj hentL hcfi (fun l _ => hscan l.integer.pc) hzero hreg hcalls hs0 hcall
+    hsp reach
+
+/-- RV64 out-of-place H-entry for `typedSegOutOfPlace` (from tool-checked scans; the CFI scan at
+    reached pcs). -/
+theorem entryHypOOP_of_scanPR {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+    {fL fR : Typed.Fn} (T : Typed.TokEnv) {S : List Word}
+    (hdisj : ∀ pc, (regionDL fL []).mem pc → ¬ (regionDR fR []).mem pc)
+    (hentL : (regionDL fL []).mem fL.entry)
+    (hcfi : CfiHyp E imgL P s0 (regionDL fL [] ++ regionDR fR []) fL.entry)
+    (hscan : ∀ l, ReachedM E imgL P s0 l →
+      cfiOk imgL.fetch (regionDL fL [] ++ regionDR fR []) 0 l.integer.pc = true)
+    (hzero : ¬ (regionDL fL [] ++ regionDR fR []).mem 0)
+    (hreg : ∀ pc, (regionDL fL []).mem pc → (pc - fL.entry).toNat % 4 = 0 →
+      regionOkClosed imgL.fetch (regionDL fL []) fL.entry pc = true)
+    (hcalls : ∀ pc ∈ S, callOk imgL.fetch (regionDL fL [] ++ regionDR fR []) pc = true)
+    (hpre : PreHyp E imgL P s0 fL T)
+    (hs0 : ¬ (regionDL fL [] ++ regionDR fR []).mem s0.integer.pc)
+    (hcall : CallHyp E imgL P s0 (regionDL fL [] ++ regionDR fR []) fL.entry S)
+    (hsp : CallSpHyp E imgL P s0 S) :
+    ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
+      aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
+      ¬ (regionDL fL [] ++ regionDR fR []).mem (l.integer.reg Reg.ra) ∧
+      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer := by
+  intro l reach hl hpc
+  have hinv := entInvOOP_reachedR hdisj hentL hcfi hscan hzero hreg hcalls hs0 hcall hsp reach hl.2
+  obtain ⟨_, hsp', hra4, hraOut⟩ := hinv.2 (hpc ▸ hentL)
+  exact ⟨hsp', hra4, hraOut, hpre l reach hl hpc⟩
 
 /-- RV64 out-of-place H-entry for `typedSegOutOfPlace` (from tool-checked scans). -/
 theorem entryHypOOP_of_scanP {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
@@ -588,11 +631,9 @@ theorem entryHypOOP_of_scanP {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0
     ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
       aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ (regionDL fL [] ++ regionDR fR []).mem (l.integer.reg Reg.ra) ∧
-      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer := by
-  intro l reach hl hpc
-  have hinv := entInvOOP_reached hdisj hentL hcfi hscan hzero hreg hcalls hs0 hcall hsp reach hl.2
-  obtain ⟨_, hsp', hra4, hraOut⟩ := hinv.2 (hpc ▸ hentL)
-  exact ⟨hsp', hra4, hraOut, hpre l reach hl hpc⟩
+      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer :=
+  entryHypOOP_of_scanPR T hdisj hentL hcfi (fun l _ => hscan l.integer.pc) hzero hreg hcalls hpre
+    hs0 hcall hsp
 
 /-- RV64 out-of-place `SysHypM` with reachability-scoped no-ecall (so dead placement bytes need no
     `noEcall` scan). -/

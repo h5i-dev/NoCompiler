@@ -248,6 +248,11 @@ pub(crate) trait L4Isa: Sync {
     }
     /// Instruction byte width and static successor PCs at `pc` (for dead-code reachability).
     fn static_succs(&self, text: &Text, pc: u64) -> Option<(u64, Vec<u64>)>;
+    /// The successors the Lean image scan (`staticSuccs`) gives one instruction at `pc`, or a
+    /// superset: a call's target but not its return (a dynamic jump), none for a dynamic jump.
+    fn scan_succs(&self, text: &Text, pc: u64) -> Vec<u64> {
+        self.static_succs(text, pc).map(|x| x.1).unwrap_or_default()
+    }
     /// Maximum signed byte distance of a single-instruction unconditional jump.
     fn max_jump_range(&self) -> u64;
     /// Encode a single-instruction unconditional jump from `from` to `to` (verified by decode).
@@ -266,6 +271,11 @@ pub(crate) trait L4Isa: Sync {
     /// Check that `[place_lo, place_hi)` has no static entries or address materializations from
     /// outside `[place_lo, place_hi)` (ignoring the dead bytes inside `[place_lo, place_hi)`).
     fn precheck_placement(&self, text: &Text, place_lo: u64, place_hi: u64) -> Vec<String>;
+    /// The out-of-place terms take the CFI scan at reached pcs (`hscanR`, which may skip the pcs
+    /// of a misaligned-decoding set `enterX`).
+    fn oop_reached_scan(&self) -> bool {
+        false
+    }
     /// Lean namespace holding `bindJumpB` / `typedSegOutOfPlace` for this ISA.
     fn oop_ns(&self) -> &'static str;
     /// Lean type of the tool-checked CFI scan hypothesis over an out-of-place domain `dom`.

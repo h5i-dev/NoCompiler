@@ -115,42 +115,50 @@ pub(crate) fn text_functions(bytes: &[u8], text: &Text) -> Vec<(String, u64, u64
 
 /// Compute statically reachable instruction PCs in `text` starting from `elf.entry`.
 pub(crate) fn reachable_text(elf: &ElfFile, text: &Text, isa: &dyn L4Isa) -> BTreeSet<u64> {
+    reachable_walk(elf, text, isa).0
+}
+
+/// The static walk from `elf.entry`: every 2-byte offset a reached instruction covers (so a cave
+/// never splits one), and the reached instruction starts alone.
+fn reachable_walk(elf: &ElfFile, text: &Text, isa: &dyn L4Isa) -> (BTreeSet<u64>, BTreeSet<u64>) {
     let text_end = text.base.saturating_add(text.size);
     let in_text = |pc: u64| text.base <= pc && pc < text_end;
-    let mut visited = BTreeSet::new();
+    let mut starts = BTreeSet::new();
     let mut queue = VecDeque::new();
     if in_text(elf.entry) {
-        visited.insert(elf.entry);
+        starts.insert(elf.entry);
         queue.push_back(elf.entry);
     }
+    let mut covered = starts.clone();
     while let Some(pc) = queue.pop_front() {
         let Some((w, succs)) = isa.static_succs(text, pc) else {
             continue;
         };
-        // Mark interior 2-byte offsets covered by this instruction so a cave never splits it.
         let mut off = 2;
         while off < w {
-            visited.insert(pc + off);
+            covered.insert(pc + off);
             off += 2;
         }
         for s in succs {
-            if in_text(s) && visited.insert(s) {
+            if in_text(s) && starts.insert(s) {
+                covered.insert(s);
                 queue.push_back(s);
             }
         }
     }
-    visited
+    (covered, starts)
 }
 
 fn overlaps(a_lo: u64, a_hi: u64, b_lo: u64, b_hi: u64) -> bool {
     a_lo < b_hi && b_lo < a_hi
 }
 
-/// Check that no 4-byte little-endian value in loaded file bytes outside `[place_lo, place_hi)`
-/// equals `place_lo` (`data_free` mirror).
-fn data_has_ref(elf: &ElfFile, place_lo: u64, place_hi: u64) -> bool {
-    let Ok(target32) = u32::try_from(place_lo) else {
-        return false;
+/// Virtual addresses in loaded bytes (outside `[place_lo, place_hi)`) holding `target` as a
+/// 4-byte little-endian literal.
+fn literal_sites(elf: &ElfFile, target: u64, place_lo: u64, place_hi: u64) -> Vec<u64> {
+    let mut out = Vec::new();
+    let Ok(target32) = u32::try_from(target) else {
+        return out;
     };
     let needle = target32.to_le_bytes();
     for seg in &elf.segs {
@@ -165,11 +173,122 @@ fn data_has_ref(elf: &ElfFile, place_lo: u64, place_hi: u64) -> bool {
                 continue;
             }
             if slice[i..i + 4] == needle {
-                return true;
+                out.push(vaddr);
             }
         }
     }
-    false
+    out
+}
+
+/// Allocated sections `[addr, addr + size)` with their names, from the section headers.
+fn alloc_sections(bytes: &[u8]) -> Vec<(String, u64, u64)> {
+    let mut out = Vec::new();
+    let (Some(shoff), Some(shnum), Some(shstrndx)) =
+        (rd(bytes, 40, 8), rd(bytes, 60, 2), rd(bytes, 62, 2))
+    else {
+        return out;
+    };
+    let sh = |i: u64, at: usize, n: usize| rd(bytes, (shoff + 64 * i) as usize + at, n);
+    let Some(stroff) = sh(shstrndx, 24, 8) else {
+        return out;
+    };
+    for i in 0..shnum {
+        let (Some(name), Some(flags), Some(addr), Some(size)) =
+            (sh(i, 0, 4), sh(i, 8, 8), sh(i, 16, 8), sh(i, 32, 8))
+        else {
+            continue;
+        };
+        if flags & 2 == 0 || size == 0 {
+            continue;
+        }
+        let name = bytes
+            .get((stroff + name) as usize..)
+            .and_then(|t| t.split(|&c| c == 0).next())
+            .and_then(|t| std::str::from_utf8(t).ok())
+            .unwrap_or("")
+            .to_owned();
+        out.push((name, addr, addr + size));
+    }
+    out
+}
+
+/// A literal of the placement is harmless when it lies in an ELF set section that nothing walks:
+/// a section named as a C identifier whose `__start_`/`__stop_` symbols are absent from
+/// `.symtab`. GNU ld defines those symbols only when an object references them, and a set (glibc's
+/// `text_set_element`) is read only through them; its elements are local symbols. glibc's
+/// `__libc_subfreeres` is such a set when the binary has no `__libc_freeres` to walk it. A
+/// stripped file (no `.symtab`) gets no exception.
+fn literal_unread(elf: &ElfFile, text: &Text, site: u64) -> Option<String> {
+    let (name, lo, _) = alloc_sections(&elf.bytes)
+        .into_iter()
+        .find(|(_, lo, hi)| *lo <= site && site < *hi)?;
+    if text.base <= lo && lo < text.base + text.size {
+        return None;
+    }
+    let ident = !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !ident {
+        return None;
+    }
+    let syms = symbol_names(&elf.bytes)?;
+    let start = format!("__start_{name}");
+    let stop = format!("__stop_{name}");
+    (!syms.iter().any(|n| *n == start || *n == stop)).then_some(name)
+}
+
+/// Every symbol name of `.symtab`, or `None` for a file without one.
+fn symbol_names(bytes: &[u8]) -> Option<Vec<String>> {
+    let shoff = rd(bytes, 40, 8)?;
+    let shnum = rd(bytes, 60, 2)?;
+    let sh = |i: u64, at: usize, n: usize| rd(bytes, (shoff + 64 * i) as usize + at, n);
+    let symtab = (0..shnum).find(|&i| sh(i, 4, 4) == Some(2))?;
+    let (off, size, link) = (sh(symtab, 24, 8)?, sh(symtab, 32, 8)?, sh(symtab, 40, 4)?);
+    let stroff = sh(link, 24, 8)? as usize;
+    let mut out = Vec::new();
+    for k in 0..size / 24 {
+        let ni = rd(bytes, (off + 24 * k) as usize, 4)? as usize;
+        let name = bytes
+            .get(stroff + ni..)
+            .and_then(|t| t.split(|&c| c == 0).next())
+            .and_then(|t| std::str::from_utf8(t).ok())
+            .unwrap_or("");
+        out.push(name.to_owned());
+    }
+    Some(out)
+}
+
+/// The pcs outside `[place_lo, place_hi)` whose static successors (at every 2-aligned pc, as the
+/// Lean scan decodes them) enter the placement, closed backwards under static successors: `X` of
+/// `cfiHyp_of_scanX`. Each such pc is in the middle of an instruction or in dead code.
+pub(crate) fn entering_closure(
+    text: &Text,
+    isa: &dyn L4Isa,
+    place_lo: u64,
+    place_hi: u64,
+) -> BTreeSet<u64> {
+    let inside = |x: u64| place_lo <= x && x < place_hi;
+    let mut preds: std::collections::BTreeMap<u64, Vec<u64>> = Default::default();
+    let mut work = Vec::new();
+    for pc in (text.base..text.base + text.size).step_by(2) {
+        if inside(pc) {
+            continue;
+        }
+        for t in isa.scan_succs(text, pc) {
+            if inside(t) {
+                work.push(pc);
+            } else {
+                preds.entry(t).or_default().push(pc);
+            }
+        }
+    }
+    let mut x = BTreeSet::new();
+    while let Some(pc) = work.pop() {
+        if x.insert(pc) {
+            work.extend(preds.get(&pc).into_iter().flatten().copied());
+        }
+    }
+    x
 }
 
 /// Validate that `[place_lo, place_hi)` is a safe, dead, unreferenced placement inside `.text`
@@ -233,7 +352,27 @@ pub(crate) fn check_placement_dead(
             hex(elf.entry)
         ));
     }
-    let problems = isa.precheck_placement(text, place_lo, place_hi);
+    // Static entries: only from pcs no run reaches (mid-instruction decodings, dead code).
+    let x = entering_closure(text, isa, place_lo, place_hi);
+    let starts = if x.is_empty() {
+        BTreeSet::new()
+    } else {
+        reachable_walk(elf, text, isa).1
+    };
+    if let Some(pc) = x.iter().find(|pc| **pc == elf.entry || starts.contains(pc)) {
+        return Err(format!(
+            "placement [{}, {}) is entered statically from {} (reachable from entry {})",
+            hex(place_lo),
+            hex(place_hi),
+            hex(*pc),
+            hex(elf.entry)
+        ));
+    }
+    let problems: Vec<String> = isa
+        .precheck_placement(text, place_lo, place_hi)
+        .into_iter()
+        .filter(|p| !p.contains("static jump into") && !p.contains("falls through into"))
+        .collect();
     if !problems.is_empty() {
         return Err(format!(
             "placement [{}, {}) is not isolated: {}",
@@ -242,11 +381,41 @@ pub(crate) fn check_placement_dead(
             problems.join("; ")
         ));
     }
-    if data_has_ref(elf, place_lo, place_hi) {
+    // `X` holds no function start: H-dynX (no indirect jump lands in `X`) then speaks only of
+    // pcs that are no symbol's entry.
+    let funcs = text_functions(&elf.bytes, text);
+    if let Some((name, v, _)) = funcs.iter().find(|f| x.contains(&f.1)) {
         return Err(format!(
-            "placement {} appears as a 4-byte literal in loaded ELF bytes",
-            hex(place_lo)
+            "placement [{}, {}) is entered statically from the start of `{name}` ({})",
+            hex(place_lo),
+            hex(place_hi),
+            hex(*v)
         ));
+    }
+    // Address literals of the placement or of a function start inside it, each in a section
+    // nothing locates.
+    let targets = std::iter::once(place_lo).chain(
+        funcs
+            .iter()
+            .map(|f| f.1)
+            .filter(|v| place_lo < *v && *v < place_hi),
+    );
+    for t in targets {
+        // The placement start at any offset, as before; function starts inside the placement as
+        // stored pointers, 4-byte aligned: unaligned matches in read-only data (model weights)
+        // are coincidences.
+        for site in literal_sites(elf, t, place_lo, place_hi)
+            .into_iter()
+            .filter(|site| t == place_lo || site % 4 == 0)
+        {
+            if literal_unread(elf, text, site).is_none() {
+                return Err(format!(
+                    "placement address {} appears as a 4-byte literal at {} in loaded ELF bytes",
+                    hex(t),
+                    hex(site)
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -627,6 +796,40 @@ mod tests {
                 0x100140,
             )
             .is_err()
+        );
+    }
+
+    /// person's `__libc_freeres_fn` (no `__libc_freeres` walks its set) holds the 0x624-byte
+    /// conv candidate: the two `jal`s into it (0xac13a, 0xac274) straddle real instructions and
+    /// land in `enterX`, its only literal is in the `__libc_subfreeres` set, which has no
+    /// `__start_`/`__stop_` symbol. The live requant at 0x8dbf4 stays rejected.
+    #[test]
+    fn person_freeres_placement_is_dead() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let elf = crate::l4gen::parse_elf(
+            std::fs::read(root.join("examples/deploy/person-orig.elf")).unwrap(),
+        )
+        .unwrap();
+        let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
+        let ts = elf.segs.iter().find(|s| s.flags & 1 != 0).unwrap();
+        let text = Text {
+            bytes: &elf.bytes,
+            base: ts.vaddr,
+            off: ts.off,
+            size: ts.filesz,
+        };
+        let (lo, hi) = (0x8d3e8, 0x8db84);
+        let reserved = [(lo, hi)];
+        let pl =
+            find_free_space(&elf, &text, isa, lo, hi, 0x624, &reserved, Some(0xdc344)).unwrap();
+        let x = entering_closure(&text, isa, pl.start, pl.end);
+        assert!(x.contains(&0xac13a) && x.contains(&0xac274), "{x:x?}");
+        assert_eq!(
+            literal_unread(&elf, &text, 0xe4a88).as_deref(),
+            Some("__libc_subfreeres")
+        );
+        assert!(
+            find_free_space(&elf, &text, isa, lo, hi, 0x624, &reserved, Some(0x8dbf4)).is_err()
         );
     }
 

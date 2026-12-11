@@ -1508,14 +1508,80 @@ impl L4Args {
                 String::new(),
             )
         };
-        let oop_cfi_scan_ty = isa.oop_cfi_scan_ty(oop_dom, "fnL", "callSites");
+        // `enterX`: pcs outside the placement whose static successors (as the Lean scan decodes
+        // every 2-aligned pc) enter it, closed backwards; the placement check showed none is
+        // reachable. Empty for a new segment or an untouched placement.
+        let enter_x: Vec<u64> = match &oop {
+            Some(o) => place::entering_closure(&text, isa, o.placement.start, o.placement.end)
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
+        };
+        let reached_scan = isa.oop_reached_scan();
+        if !enter_x.is_empty() && !reached_scan {
+            return Err(format!(
+                "{} pcs decode as static jumps into the placement; this ISA's proof needs none",
+                enter_x.len()
+            ));
+        }
+        let mut oop_cfi_scan_ty = isa.oop_cfi_scan_ty(oop_dom, "fnL", "callSites");
+        let (oop_xdef, oop_xparams, oop_hscanr, scan_arg) = if !reached_scan {
+            (String::new(), String::new(), String::new(), "hscan_cfi")
+        } else {
+            let reached_ty = format!(
+                "∀ l, ReachedM E imgL fullDom ({}) l → cfiOk imgL.fetch ({oop_dom}) 0 l.integer.pc = true",
+                lean.init_l
+            );
+            if enter_x.is_empty() {
+                (
+                    String::new(),
+                    String::new(),
+                    format!("  have hscanR : {reached_ty} := fun l _ => hscan_cfi l.integer.pc\n"),
+                    "hscanR",
+                )
+            } else {
+                let xs: Vec<String> = enter_x.iter().map(|x| hex(*x)).collect();
+                oop_cfi_scan_ty = format!(
+                    "∀ pc, (enterX.contains pc || cfiOk imgL.fetch ({oop_dom}) 0 pc) = true"
+                );
+                (
+                    format!(
+                        "/-- The pcs outside the placement whose decodings (in the middle of an \
+                         instruction, or dead code) jump into it, closed backwards under static \
+                         successors. -/\ndef enterX : List Word := [{}]\n\n",
+                        xs.join(", ")
+                    ),
+                    format!(
+                        "\n    (hscan_avoid : ∀ pc, avoidOk imgL.fetch enterX pc = true)\n    \
+                         (hdynX : DynAvoid E imgL fullDom ({}) enterX)",
+                        lean.init_l
+                    ),
+                    format!(
+                        "  have hscanR : {reached_ty} :=\n    \
+                         scanR_of_avoid hscan_cfi hscan_avoid\n      \
+                         (show enterX.contains elfL.entry = false by\n        \
+                         rw [show elfL.entry = {} from rfl]; decide) hdynX\n",
+                        hex(elf.entry)
+                    ),
+                    "hscanR",
+                )
+            }
+        };
         let oop_call_scan_ty = isa.oop_call_scan_ty(oop_dom, "fnL", "callSites");
-        let oop_cfi_from_scan = isa.cfi_from_scan("zero_out_D", "hscan_cfi");
+        let oop_cfi_hyp = if reached_scan {
+            "cfiHyp_of_scanR (fun l r => cfiOk_strict _ zero_out_D (hscanR l r)) atEntry0_D hdyn"
+                .to_owned()
+        } else {
+            format!(
+                "cfiHyp_of_scan {} atEntry0_D hdyn",
+                isa.cfi_from_scan("zero_out_D", "hscan_cfi")
+            )
+        };
         let oop_inv_term = isa.oop_inv_term(
             "disj_LR",
             "entry_mem",
             "hcfi",
-            "hscan_cfi",
+            scan_arg,
             "zero_out_D",
             "hscan_reg",
             "hscan_calls",
@@ -1528,7 +1594,7 @@ impl L4Args {
             "disj_LR",
             "entry_mem",
             "hcfi",
-            "hscan_cfi",
+            scan_arg,
             "zero_out_D",
             "hscan_reg",
             "hscan_calls",
@@ -1558,7 +1624,10 @@ impl L4Args {
                 ("OOP_HFETCH", oop_hfetch),
                 ("OOP_CFISCAN_TY", oop_cfi_scan_ty),
                 ("OOP_CALLSCAN_TY", oop_call_scan_ty),
-                ("OOP_CFIFROMSCAN", oop_cfi_from_scan),
+                ("OOP_CFIHYP", oop_cfi_hyp),
+                ("OOP_XDEF", oop_xdef),
+                ("OOP_XPARAMS", oop_xparams),
+                ("OOP_HSCANR", oop_hscanr),
                 ("OOP_PREPARAM", oop_pre_param),
                 ("OOP_INV_TERM", oop_inv_term),
                 ("OOP_ENTRY_TERM", oop_entry_term),
