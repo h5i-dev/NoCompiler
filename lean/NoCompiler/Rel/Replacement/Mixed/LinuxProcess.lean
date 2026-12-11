@@ -68,6 +68,36 @@ theorem Effects.frame (e : Effects) (m : Mem) {p : Word} (outside : ¬ e.touches
   have h : ¬ inRange r p := fun inside => outside (.inl ⟨r, hr, inside⟩)
   exact ite_eq_right h
 
+/-- Identical kernel effects preserve backing agreement outside a zone
+when each copy feeding an observed byte reads outside that zone. Clear
+and literal write effects need no additional restriction. -/
+theorem Effects.apply_congr (e : Effects) {l r : Mem} {Z : Word → Prop}
+    (agree : ∀ x, ¬ Z x → l x = r x)
+    (copies : ∀ c ∈ e.copies, ∀ x, ¬ Z x →
+      (c.1.base.toNat ≤ x.toNat ∧ x.toNat < c.1.base.toNat + c.1.size) →
+      ¬ Z (c.2 + (x - c.1.base))) :
+    ∀ x, ¬ Z x → e.apply l x = e.apply r x := by
+  intro x outside
+  have fold {α : Type} (xs : List α) (f g : Mem → α → Mem) (a b : Mem)
+      (start : a x = b x)
+      (preserve : ∀ y ∈ xs, ∀ p q, p x = q x → f p y x = g q y x) :
+      xs.foldl f a x = xs.foldl g b x := by
+    induction xs generalizing a b with
+    | nil => exact start
+    | cons y ys ih =>
+      exact ih _ _ (preserve y List.mem_cons_self _ _ start)
+        (fun z hz => preserve z (List.mem_cons_of_mem _ hz))
+  unfold apply
+  refine fold e.writes writeByte writeByte _ _ ?_ ?_
+  · refine fold e.copies (copyRange l) (copyRange r) _ _ ?_ ?_
+    · exact fold _ _ _ _ _ (agree _ outside) (fun _ _ _ _ h => by simp [clearRange, h])
+    · intro c member p q equal
+      by_cases hit : inRange c.1 x
+      · simpa only [copyRange, if_pos hit] using agree _ (copies c member x outside hit)
+      · simpa only [copyRange, if_neg hit] using equal
+  · intro w _ _ _ equal
+    simp [writeByte, equal]
+
 def returnState (s : State) (e : Effects) (events : List Event) : State :=
   { (s.sysRet e.result).setMem (e.apply s.mem) with trace := s.trace ++ events }
 
