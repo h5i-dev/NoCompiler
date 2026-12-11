@@ -1,4 +1,5 @@
 import PersonScan.LinuxAllocatorBins
+import NoCompiler.Typed.Checker.Bytes
 
 namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess
@@ -57,6 +58,48 @@ theorem binsMemoryFast_eq (n : Nat) (base : Word) (mem : LinuxProcess.Mem) :
   · rw [binsMemoryFast, ite_eq_left within]
   · rw [binsMemoryFast, ite_eq_right within, binsMemory_frame n base mem p (Nat.le_of_not_lt within)]
 
+/-- Closed form of `binsMemory`: a byte in the initialized range is read
+directly from its bin index and byte offset, without replaying the
+`2 * n` nested stores. Bin `k` holds `base + 16 * k` in both links. -/
+def binsMemoryClosed (n : Nat) (base : Word) (mem : LinuxProcess.Mem) : LinuxProcess.Mem :=
+  fun p =>
+    let d := (p - (base + 16)).toNat
+    if d < 16 * n then BitVec.ofNat 8 ((base + BitVec.ofNat 64 (16 * (d / 16))).toNat / 256 ^ (d % 8))
+    else mem p
+
+theorem binsMemoryClosed_eq (n : Nat) (bound : 16 * n + 16 < 2 ^ 64) (base : Word)
+    (mem : LinuxProcess.Mem) : binsMemoryClosed n base mem = binsMemory n base mem := by
+  induction n generalizing base mem with
+  | zero => funext p; simp [binsMemoryClosed, binsMemory]
+  | succ n ih =>
+    funext p
+    rw [binsMemory, ← ih (by omega)]
+    simp only [binsMemoryClosed]
+    rw [Typed.Bytes.writeLE_apply _ _ _ (by omega), Typed.Bytes.writeLE_apply _ _ _ (by omega)]
+    generalize hd : (p - (base + 16)).toNat = d
+    have hlt : d < 2 ^ 64 := hd ▸ (p - (base + 16)).isLt
+    by_cases low : d < 16
+    · have far : ¬ (p - (base + 16 + 16)).toNat < 16 * n := by
+        have : (p - (base + 16 + 16)).toNat = d + 2 ^ 64 - 16 := by rw [← hd]; bv_omega
+        omega
+      have q : d / 16 = 0 := by omega
+      rw [ite_eq_right far, ite_eq_left (by omega), q, Nat.mul_zero,
+        show BitVec.ofNat 64 0 = (0 : Word) from rfl, show base + (0 : Word) = base from BitVec.add_zero base]
+      by_cases first : d < 8
+      · rw [ite_eq_left first, Nat.mod_eq_of_lt first]
+      · have e : (p - (base + 24)).toNat = d - 8 := by rw [← hd]; bv_omega
+        rw [ite_eq_right first, e, ite_eq_left (by omega)]
+        rw [show d % 8 = d - 8 by omega]
+    · have e : (p - (base + 16 + 16)).toNat = d - 16 := by rw [← hd]; bv_omega
+      have e24 : ¬ (p - (base + 24)).toNat < 8 := by rw [show (p - (base + 24)).toNat = d - 8 by rw [← hd]; bv_omega]; omega
+      rw [e, ite_eq_right (by omega : ¬ d < 8), ite_eq_right e24]
+      by_cases inside : d < 16 * (n + 1)
+      · rw [ite_eq_left inside, ite_eq_left (by omega)]
+        have split : 16 * (d / 16) = 16 + 16 * ((d - 16) / 16) := by omega
+        rw [split, BitVec.ofNat_add, ← BitVec.add_assoc, show (d - 16) % 8 = d % 8 by omega]
+        rfl
+      · rw [ite_eq_right inside, ite_eq_right (by omega)]
+
 def compactBins (n : Nat) (s : RV64Mixed.State) : RV64Mixed.State :=
   match n with
   | 0 => s
@@ -109,6 +152,7 @@ theorem fastCompactBins_eq (n : Nat) (s : RV64Mixed.State) :
   | zero => rfl
   | succ n => rw [fastCompactBins, binsMemoryFast_eq]; rfl
 
+#print axioms binsMemoryClosed_eq
 #print axioms fastCompactBins_eq
 #print axioms compactBins_eq
 
