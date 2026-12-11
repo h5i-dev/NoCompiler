@@ -366,7 +366,7 @@ private theorem memcpy_step_frame {img : RV64Mixed.Image} {P : Perm} {a b : RV64
         bv_omega
       rwa [e] at addr
 
-private theorem memcpy_hardware_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem memcpy_hardware_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     {writes : Word → Prop} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (path : Core.Steps (RV64Mixed.Step img P)
       (fun c => MemcpyPC c.integer.pc ∧ MemcpyWriteWithin writes c.integer) s t) :
