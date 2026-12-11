@@ -15,7 +15,7 @@ version = "0.1.5"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
-repository = "https://github.com/h5i-dev/NoCompiler"
+repository = "https://github.com/nocompiler-dev/NoCompiler"
 authors = ["nocompiler contributors"]
 # Publishing metadata. Here rather than in each crate so a crate that becomes
 # publishable only has to opt in.

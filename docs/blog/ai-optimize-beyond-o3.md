@@ -12,7 +12,7 @@ AI agents change that equation, since an agent can propose instruction sequences
 
 However, there is an obvious problem. A rewrite that passes a million random tests can still be wrong on one input in $`2^{64}`$. How do we trust it?
 
-[NoCompiler](https://github.com/h5i-dev/NoCompiler) is an open-source typed RISC-V assembly framework whose type system is proved sound in Lean 4. On top of its memory-safety checker, it now has a **relational checker**: it proves that two machine-code functions, the compiler's and the agent's, are equivalent.
+[NoCompiler](https://github.com/nocompiler-dev/NoCompiler) is an open-source typed RISC-V assembly framework whose type system is proved sound in Lean 4. On top of its memory-safety checker, it now has a **relational checker**: it proves that two machine-code functions, the compiler's and the agent's, are equivalent.
 
 ```mermaid
 graph TD
@@ -305,6 +305,6 @@ Not only compilers can optimize machine code: a language model can improve on `-
 
 Rather than asking whether we can trust AI-generated machine code, we should build systems that let us prove the properties we require of it.
 
-- GitHub: https://github.com/h5i-dev/NoCompiler
+- GitHub: https://github.com/nocompiler-dev/NoCompiler
 - Website: https://nocompiler.dev/
 - Paper: https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf

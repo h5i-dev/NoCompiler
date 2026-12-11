@@ -223,7 +223,7 @@ def endcard(img, t):
         d.rounded_rectangle([x0 - 34, y0 - 18, x0 + tw + 34, y0 + 60], radius=12,
                             fill=(14, 14, 13, int(235 * ku)), outline=(*RED, int(255 * ku)), width=2)
         d.text((x0, y0), url, font=MONO, fill=(*INK, int(255 * ku)))
-        gh = "github.com/h5i-dev/NoCompiler"
+        gh = "github.com/nocompiler-dev/NoCompiler"
         tw = d.textlength(gh, font=SMALL)
         d.text(((W - tw) / 2, 840), gh, font=SMALL, fill=(128, 124, 116, int(255 * ku)))
     return Image.alpha_composite(base, layer).convert("RGB")

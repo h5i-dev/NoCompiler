@@ -44,14 +44,14 @@ flowchart LR
 
 ```bash
 curl -fsSL https://nocompiler.dev/install.sh | sh
-cargo install --git https://github.com/h5i-dev/NoCompiler nocompiler-cli    # or from source
+cargo install --git https://github.com/nocompiler-dev/NoCompiler nocompiler-cli    # or from source
 ```
 
 `install.sh` installs the binary and the prebuilt Lean project after checking them against `SHA256SUMS` (options `--no-lean`, `--lean-only`, `--build-lean`, `--no-elan`). Release archives carry a Sigstore signature over `SHA256SUMS`:
 
 ```bash
 cosign verify-blob --signature SHA256SUMS.sig --certificate SHA256SUMS.pem \
-  --certificate-identity-regexp '^https://github.com/h5i-dev/NoCompiler/' \
+  --certificate-identity-regexp '^https://github.com/nocompiler-dev/NoCompiler/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
 ```
 

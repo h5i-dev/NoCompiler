@@ -2,7 +2,7 @@
 
 A 66-second 3D film, rendered in Blender (EEVEE), with captions read
 aloud by [Kokoro](https://github.com/hexgrad/kokoro). The story is in [SCRIPT.md](SCRIPT.md). The production method follows the
-[h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): every shot,
+[h5i film](https://github.com/nocompiler-dev/h5i/tree/main/docs/demo/film): every shot,
 caption and sound is driven from one timeline, and the whole build is
 deterministic.
 

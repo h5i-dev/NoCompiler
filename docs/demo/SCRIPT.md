@@ -1,6 +1,6 @@
 # NoCompiler demo film: story script
 
-About 66 seconds, with captions read aloud (Kokoro-82M). The production method follows the [h5i film](https://github.com/h5i-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`.
+About 66 seconds, with captions read aloud (Kokoro-82M). The production method follows the [h5i film](https://github.com/nocompiler-dev/h5i/tree/main/docs/demo/film): rendered in Blender, with shots and captions held in a `timeline.py`.
 
 Status: produced. The film is built by [film/build.sh](film/build.sh); [README.md](README.md) lists what is real on screen and where the film departs from this script.
 

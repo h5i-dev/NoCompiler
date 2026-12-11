@@ -17,7 +17,7 @@ Thank you for your interest in contributing to NoCompiler! We welcome bug report
 Install Rust, Lean 4, and LLVM, then build the project:
 
 ```sh
-git clone https://github.com/h5i-dev/NoCompiler.git
+git clone https://github.com/nocompiler-dev/NoCompiler.git
 cd NoCompiler
 cargo build --release
 (cd lean && lake build)

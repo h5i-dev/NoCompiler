@@ -3,13 +3,13 @@
 # Requires: gh (authenticated), jq, column.
 set -euo pipefail
 
-REPO="h5i-dev/NoCompiler"
+REPO="nocompiler-dev/NoCompiler"
 MIN_VER=""
 
 usage() {
   echo "Usage: $0 [-s|--since <version>] [-r|--repo <owner/repo>]"
   echo "  -s, --since   Only count releases from this version on (e.g. v0.1.2 or 0.1.2)"
-  echo "  -r, --repo    Target repository (default: h5i-dev/NoCompiler)"
+  echo "  -r, --repo    Target repository (default: nocompiler-dev/NoCompiler)"
   exit 1
 }
 
