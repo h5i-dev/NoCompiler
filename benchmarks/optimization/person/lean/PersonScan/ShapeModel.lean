@@ -5,6 +5,10 @@ namespace PersonScan.ShapeModel
 
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler.Deployment
+open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.RV64MixedBlock
+
+set_option maxRecDepth 12000
+set_option maxHeartbeats 400000
 
 private noncomputable def fileL (i : Nat) : Option UInt8 :=
   if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
@@ -84,6 +88,68 @@ theorem ranked {m : Mem}
   simp only [valid, Bool.and_eq_true] at checked
   exact of_decide_eq_true (List.all_eq_true.mp checked.2 _ (List.mem_range.mpr index))
 
+private def shapeReads (m : Mem) (t : Word) : List (Word × Nat) :=
+  let vtable := t - loadVal .lw m t
+  [(t, 4), (vtable, 2), (vtable + 4, 2), (t + field16 m t 4, 4)]
+
+private def safeReads (m : Mem) : Bool :=
+  (List.range 89).all fun k =>
+    (shapeReads m (tensorAt m k)).all fun (a, n) =>
+      decide (0x10000 ≤ a.toNat ∧ a.toNat + n ≤ 0x8241c)
+
+private theorem checkedReadsL : safeReads (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem checkedReadsR : safeReads (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
+
+/-- The actual pointer decoder may read runtime memory, since the
+certificate bounds each byte used by the descriptor lookup in readonly
+ELF pages. This lifts the static tensor shape fact to a live mapping. -/
+theorem shape_at_live {image : Mem} {runtime : Mem} {k : Nat}
+    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (index : k < 89)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :
+    shapeAt runtime (tensorAt image k) = shapeAt image (tensorAt image k) := by
+  let t := tensorAt image k
+  let v := t - loadVal .lw image t
+  have scan : safeReads image = true := by
+    rcases boundImage with rfl | rfl
+    · rw [funext imageMemL]; exact checkedReadsL
+    · rw [funext imageMemR]; exact checkedReadsR
+  have certified := List.all_eq_true.mp scan k (List.mem_range.mpr index)
+  have equal {a : Word} {n : Nat} (atRead : (a, n) ∈ shapeReads image t) :
+      readLE runtime a n = readLE image a n := by
+    have bounds : 0x10000 ≤ a.toNat ∧ a.toNat + n ≤ 0x8241c :=
+      of_decide_eq_true (List.all_eq_true.mp certified _ atRead)
+    apply readLE_congr
+    intro i hi
+    have index : (BitVec.ofNat 64 i).toNat = i := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+    have add : (a + BitVec.ofNat 64 i).toNat = a.toNat + i := by
+      rw [BitVec.toNat_add, index, Nat.mod_eq_of_lt (by omega)]
+    exact readonly _ (by rw [add]; omega) (by rw [add]; omega)
+  have vt : loadVal .lw runtime t = loadVal .lw image t :=
+    loadVal_congr .lw (equal (by simp [shapeReads, LdOp.width]))
+  have len : field16 runtime t 0 = field16 image t 0 := by
+    unfold field16
+    rw [vt]
+    have zero : t - loadVal .lw image t + (0 : Word) = v := BitVec.add_zero _
+    rw [zero]
+    exact loadVal_congr .lhu (equal (by simp [shapeReads, v, LdOp.width]))
+  have slot : field16 runtime t 4 = field16 image t 4 := by
+    unfold field16
+    rw [vt]
+    exact loadVal_congr .lhu (equal (by simp [shapeReads, LdOp.width]))
+  have pointer : offset32 runtime (t + field16 image t 4) =
+      offset32 image (t + field16 image t 4) := by
+    unfold offset32
+    rw [loadVal_congr .lwu (equal (by simp [shapeReads, LdOp.width]))]
+  change shapeAt runtime t = shapeAt image t
+  unfold shapeAt
+  dsimp only
+  rw [len, slot, pointer]
+
+#print axioms shape_at_live
+
 /-- A runtime tensor pointing into either checked model has a bounded copy
 length, provided its dimension header remains byte-for-byte intact. -/
 theorem length_of_model_shape {image : Mem} {s t : State} {k offset : Nat}
@@ -105,6 +171,551 @@ theorem length_of_model_shape {image : Mem} {s t : State} {k offset : Nat}
     loadVal_congr .lw (readLE_congr rankBytes)
   exact MemcpyWordcopy.shape_length_fits prepared pointer exactRank ptrFrame rankFrame
     (Nat.le_trans (ranked boundImage index).2.2 (by decide)) size
+
+private theorem bound_instruction {img : RV64Mixed.Image} {pc : Word} {raw : BitVec 32}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (source : Person.Orig.imgL.fetch pc = some (.ordinary, raw))
+    (conv : ¬ Person.ConvHot.Dc.mem pc) (requant : ¬ Person.ConvHot.Dq.mem pc) :
+    img.fetch pc = some (.ordinary, raw) := by
+  rcases image with rfl | rfl
+  · exact source
+  · exact (Person.ConvHot.hfetch _ conv requant).symm.trans source
+
+/-- The allocator stores the selected dims pointer in the exact linked
+TfLiteEvalTensor field. The other tensor fields and previously allocated
+objects are subject to the eight-byte frame. -/
+theorem publish_dims {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x8748c)
+    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer.pc = 0x87490 ∧
+      loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) = s.cpu.integer.reg 10 ∧
+      (∀ x, 8 ≤ (x - (s.cpu.integer.reg 21 - 8)).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x) := by
+  have fetched : img.fetch s.cpu.integer.pc = some (.ordinary, 0xfeaabc23) := by
+    rw [pc]
+    exact bound_instruction image (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+  have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+    rw [fetched]
+    decide
+  have hardware := (LinuxProcess.hardware_projection safe edge).1
+  have effects := execInteger_of_bound fetched
+    (show RV64Mixed.decodeFetched (.ordinary, 0xfeaabc23) =
+      some (.integer (.store .sd 21 10 (-8))) by decide) hardware
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at effects
+  split at effects
+  · have out := (Option.some.inj effects).symm
+    have storeAt : ea s.cpu.integer 21 (-8) = s.cpu.integer.reg 21 - 8 := by
+      unfold ea
+      rw [BitVec.sub_eq_add_neg]
+      rfl
+    have mem : t.cpu.integer.mem = writeLE s.cpu.integer.mem (s.cpu.integer.reg 21 - 8)
+        (s.cpu.integer.reg 10).toNat 8 := by
+      rw [out, State.setPc_mem, State.setPc_mem, State.setMem_mem, storeAt]
+      rfl
+    refine ⟨by rw [out, State.setPc_pc, pc]; rfl, ?_, ?_⟩
+    · unfold NoCompiler.loadVal NoCompiler.read64
+      rw [mem]
+      have read := readLE_writeLE_in s.cpu.integer.mem (s.cpu.integer.reg 21 - 8)
+        (s.cpu.integer.reg 10).toNat (by decide : 0 + 8 ≤ 8) (by decide)
+      have address : s.cpu.integer.reg 21 - 8 + BitVec.ofNat 64 0 =
+          s.cpu.integer.reg 21 - 8 := BitVec.add_zero _
+      rw [address] at read
+      rw [read]
+      simp only [Nat.pow_zero, Nat.div_one]
+      rw [show (256 : Nat)^8 = 2^64 by decide, Nat.mod_eq_of_lt (s.cpu.integer.reg 10).isLt,
+        BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    · intro x outside
+      rw [mem]
+      exact writeLE_other _ _ _ _ _ outside
+  · cases effects
+
+private def tensorLookup : List Row := [
+  ⟨0x896e0, (.ordinary, 0x03853503)⟩, ⟨0x896e4, (.ordinary, 0x02852603)⟩,
+  ⟨0x896e8, (.ordinary, 0x02053503)⟩, ⟨0x896ec, (.ordinary, 0x00461613)⟩,
+  ⟨0x896f0, (.ordinary, 0x00c50533)⟩, ⟨0x896f4, (.ordinary, 0x00853503)⟩,
+  ⟨0x896f8, (.ordinary, 0x20b5a5b3)⟩, ⟨0x896fc, (.ordinary, 0x20a5e533)⟩]
+
+def lookupContext (s : State) : Word := loadVal .ld s.mem (s.reg 10 + 56)
+
+def lookupTensorBase (s : State) : Word :=
+  let graph := lookupContext s
+  let allocations := loadVal .ld s.mem (graph + 32)
+  let index := loadVal .lw s.mem (graph + 40)
+  loadVal .ld s.mem (16 * index + allocations + 8)
+
+private def lookupTerm : Tm :=
+  let add := Tm.rop .add
+  let mul := Tm.rop .mul
+  let ld := fun a => Tm.ld .ld (.mvar 0) a
+  let graph := ld (add (.var 10) (.lit 56))
+  let alloc := ld (add graph (.lit 32))
+  let index := Tm.ld .lw (.mvar 0) (add graph (.lit 40))
+  add (mul (.lit 24) (.var 11)) (ld (add (add (mul (.lit 16) index) alloc) (.lit 8)))
+
+private theorem tensorLookupBound {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) :
+    checked img.fetch 0x89700 tensorLookup = true := by
+  have source : checked Person.Orig.imgL.fetch 0x89700 tensorLookup = true := by
+    rw [Person.Orig.fetchL]
+    decide +kernel
+  rcases image with rfl | rfl
+  · exact source
+  · rw [checked_congr (g := Person.Orig.imgL.fetch), source]
+    intro row member
+    have all : tensorLookup.all (fun r =>
+      decide (¬ Person.ConvHot.Dc.mem r.pc ∧ ¬ Person.ConvHot.Dq.mem r.pc)) = true := by decide
+    have outside := of_decide_eq_true (List.all_eq_true.mp all row member)
+    exact (Person.ConvHot.hfetch _ outside.1 outside.2).symm
+
+/-- The exact runtime lookup in the checked context vtable uses the
+16-byte subgraph descriptor and 24-byte eval tensor records. -/
+theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
+    {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.integer.pc = 0x896e0) (live : s.integer.exit = none)
+    (run : Core.Run (RV64Mixed.Step img P) (fun u => u.integer.pc ∈ tensorLookup.map Row.pc) s t) :
+    t.integer.pc = 0x89700 ∧ t.integer.reg 10 = 24 * s.integer.reg 11 + lookupTensorBase s.integer ∧
+      t.integer.mem = s.integer.mem := by
+  let post := fun side => Gen.get side 10 == lookupTerm && side.mem == .mvar 0
+  have plan : confirms tensorLookup 200 (first tensorLookup 0x89700) post = true := by decide +kernel
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  obtain ⟨mid, _, side, ended, facts, rep, tail⟩ :=
+    replay (tensorLookupBound image) pc live (fun _ h => h) plan counted
+  have outside : ¬ mid.integer.pc ∈ List.map Row.pc tensorLookup := by
+    rw [ended]
+    decide +kernel
+  have final := tail.final outside
+  subst t
+  simp only [post, Bool.and_eq_true, beq_iff_eq] at facts
+  have value := rep.2.2.1 10 (by decide)
+  rw [facts.1] at value
+  have memory := rep.2.2.2.2.1
+  rw [facts.2] at memory
+  exact ⟨ended, value, memory⟩
+
+namespace SelectDims
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
+
+def code : Code := ⟨0x875e0, #[0x000d2503#32, 0x40ad05b3#32, 0x0005d603#32, 0x00048513#32, 0xe9866ee3#32, 0x0045d583#32, 0x00048513#32, 0xe80588e3#32, 0x00bd0533#32, 0x00056583#32, 0x00b50533#32, 0x00001097#32, 0xbe0080e7#32]⟩
+def domain : Dom := [(0x875e0, 48)]
+def cuts : List (Word × Nat) := [(0x8748c, 1), (0x87610, 1)]
+def entry : Word := 0x875e0
+def fuel : Nat := 13
+def tree : Gen.Replay :=
+  (.next 0x875e0 0x000d2503 (.next 0x875e4 0x40ad05b3 (.next 0x875e8 0x0005d603 (.next 0x875ec 0x00048513 (.fork 0x875f0 0xe9866ee3 (.stop (some 0x8748c)) (.next 0x875f4 0x0045d583 (.next 0x875f8 0x00048513 (.fork 0x875fc 0xe80588e3 (.stop (some 0x8748c)) (.next 0x87600 0x00bd0533 (.next 0x87604 0x00056583 (.next 0x87608 0x00b50533 (.next 0x8760c 0x00001097 (.stop (some 0x87610))))))))))))))
+
+private def outs := (play code domain cuts fuel entry [] tree).getD []
+
+private def tab : Tm := .rop .add (.var 26) (.rop .mul (.lit (-1)) (.ld .lw (.mvar 0) (.var 26)))
+private def len : Tm := .br .bltu (.ld .lhu (.mvar 0) tab) (.var 24)
+private def off : Tm := .ld .lhu (.mvar 0) (.rop .add tab (.lit 4))
+private def absent : Tm := .br .beq off (.lit 0)
+private def addr : Tm := .rop .add (.var 26) off
+private def dims : Tm := .rop .add addr (.ld .lwu (.mvar 0) addr)
+
+private def validOutput (output : Side × Path) : Bool :=
+  let o := output.1
+  let p := output.2
+  o.mem == .mvar 0 && Gen.get o 21 == .var 21 &&
+    ((o.pc == some 0x8748c && Gen.get o 10 == .var 9 &&
+       (p.contains (len, true) || p.contains (absent, true))) ||
+     (o.pc == some 0x87610 && Gen.get o 10 == dims && Gen.get o 1 == .lit 0x8860c &&
+       p.contains (len, false) && p.contains (absent, false)))
+
+private theorem replayChecked : (play code domain cuts fuel entry [] tree).isSome = true := by decide +kernel
+private theorem outputsChecked : outs.all validOutput = true := by decide +kernel
+
+private theorem value {s t : State} {o : Side} {term : Tm} (r : Reg)
+    (rep : Rep (mach code) 1 (Gen.entryEnv (M := mach code) s) o t)
+    (reg : Gen.get o r.val = term) :
+    t.reg r = term.W (Gen.entryEnv (M := mach code) s) := by
+  have h := rep.2.2.1 r.val r.isLt
+  rw [reg] at h
+  change NoCompiler.Rel.regN t r.val = _ at h
+  simpa only [NoCompiler.Rel.regN, r.isLt, dite_true] using h
+
+structure Result (s t : State) : Prop where
+  live : t.exit = none
+  mem : t.mem = s.mem
+  slot : t.reg 21 = s.reg 21
+  dims : t.reg 10 = shapeAt s.mem (s.reg 26)
+  target : t.pc = 0x8748c ∨ (t.pc = 0x87610 ∧ t.reg 1 = 0x8860c)
+
+/-- The linked allocator's dimension-selection block implements FlatBuffers
+shape lookup and the empty-shape fallback. The non-empty branch reaches
+the identity conversion's call instruction. -/
+theorem select {s t : State}
+    (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
+    (empty : s.reg 9 = 0x60b60) (threshold : s.reg 24 = 5)
+    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    Result s t := by
+  let ρ := Gen.entryEnv (M := mach code) s
+  have rep : Rep (mach code) 1 ρ (entrySide entry) s :=
+    Gen.entrySide_rep (M := mach code) 1 s entry pc live trivial
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  obtain ⟨u, _, properties, _, tail, _⟩ := applyPlan
+    (fun _ _ h => h) replayChecked rep link (by simp [Path.Holds]) counted
+    (Post := Result s) (fun o member hp v represented => by
+      have obs := List.all_eq_true.mp outputsChecked o member
+      simp only [validOutput, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
+        List.contains_iff_mem] at obs
+      have read : o.1.mem.M ρ = s.mem := by rw [obs.1.1]; rfl
+      have preserve := represented.2.2.2.2.1.trans read
+      have stack := value 21 represented obs.1.2
+      have baseEq : tab.W ρ = s.reg 26 - loadVal .lw s.mem (s.reg 26) := by
+        change s.reg 26 + (-1 : Word) * loadVal .lw s.mem (s.reg 26) = _
+        change s.reg 26 + (-1#64) * loadVal .lw s.mem (s.reg 26) = _
+        rw [← BitVec.neg_eq_neg_one_mul, BitVec.sub_eq_add_neg]
+      have lenEq : len.B ρ = ((field16 s.mem (s.reg 26) 0).ult 5) := by
+        change (loadVal .lhu s.mem (tab.W ρ)).ult (s.reg 24) = _
+        rw [baseEq, threshold]
+        unfold field16
+        have zero : s.reg 26 - loadVal .lw s.mem (s.reg 26) + (0 : Word) =
+            s.reg 26 - loadVal .lw s.mem (s.reg 26) := BitVec.add_zero _
+        rw [zero]
+      have offEq : off.W ρ = field16 s.mem (s.reg 26) 4 := by
+        change loadVal .lhu s.mem (tab.W ρ + 4) = _
+        rw [baseEq]
+        rfl
+      have absentEq : absent.B ρ = (field16 s.mem (s.reg 26) 4 == (0 : Word)) := by
+        change (off.W ρ == (0 : Word)) = _
+        rw [offEq]
+      have addrEq : addr.W ρ = s.reg 26 + field16 s.mem (s.reg 26) 4 := by
+        change s.reg 26 + off.W ρ = _
+        rw [offEq]
+      refine ⟨represented.2.1, preserve, stack, ?_, ?_⟩
+      · rcases obs.2 with ⟨⟨_, result⟩, reached⟩ | ⟨⟨⟨⟨_, result⟩, _⟩, hlen⟩, hoff⟩
+        · have fallback : field16 s.mem (s.reg 26) 0 < 5 ∨ field16 s.mem (s.reg 26) 4 = 0 := by
+            rcases reached with low | missing
+            · left
+              have cut := hp _ low
+              rw [lenEq] at cut
+              exact BitVec.ult_iff_toNat_lt.mp cut
+            · right
+              have cut := hp _ missing
+              rw [absentEq] at cut
+              exact beq_iff_eq.mp cut
+          rw [shapeAt, ite_eq_left fallback]
+          exact (value 10 represented result).trans empty
+        · have cutLen := hp _ hlen
+          have cutOff := hp _ hoff
+          rw [lenEq] at cutLen
+          rw [absentEq] at cutOff
+          have nonempty : ¬ (field16 s.mem (s.reg 26) 0 < 5 ∨ field16 s.mem (s.reg 26) 4 = 0) := by
+            intro yes
+            rcases yes with low | missing
+            · have hit := BitVec.ult_iff_toNat_lt.mpr low
+              exact Bool.false_ne_true (cutLen.symm.trans hit)
+            · rw [missing] at cutOff
+              contradiction
+          rw [shapeAt, ite_eq_right nonempty]
+          have data := value 10 represented result
+          change v.reg 10 = addr.W ρ + loadVal .lwu s.mem (addr.W ρ) at data
+          rw [addrEq] at data
+          exact data
+      · rcases obs.2 with ⟨⟨here, _⟩, _⟩ | ⟨⟨⟨⟨here, _⟩, base⟩, _⟩, _⟩
+        · exact Or.inl (pc_of_output represented here)
+        · exact Or.inr ⟨pc_of_output represented here, value 1 represented base⟩)
+  have outside : ¬ inDom domain u := by
+    intro active
+    rcases properties.target with here | ⟨here, _⟩
+    · exact (by decide : ¬ domain.mem 0x8748c) (here ▸ active.1)
+    · exact (by decide : ¬ domain.mem 0x87610) (here ▸ active.1)
+  have final := tail.final outside
+  subst t
+  exact properties
+
+private def readyRow (k : Nat) : Bool := Id.run do
+  let pc := entry + BitVec.ofNat 64 (4*k)
+  let some i := code.instr pc | return false
+  let some succ := staticSuccs pc .ordinary (.integer i) | return false
+  return succ.all (fun x => decide (aligned x 4))
+
+private theorem coverage (u : State) (active : inDom domain u) (alignedPc : aligned u.pc 4) :
+    ∃ i successors, code.instr u.pc = some i ∧
+      staticSuccs u.pc .ordinary (.integer i) = some successors ∧
+      ∀ p ∈ successors, aligned p 4 := by
+  let dist := (u.pc - entry).toNat
+  have size : dist < 48 := by
+    simpa [domain, entry, dist, Shared.Dom.mem, Shared.Region.mem] using active.1
+  have multiple : dist % 4 = 0 := by
+    change u.pc.toNat % 4 = 0 at alignedPc
+    unfold dist entry
+    bv_omega
+  have pc : u.pc = entry + BitVec.ofNat 64 (4 * (dist / 4)) := by
+    rw [Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero multiple)]
+    unfold dist
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    bv_omega
+  have ready : (List.range 12).all readyRow = true := by decide +kernel
+  have h := List.all_eq_true.mp ready _ (List.mem_range.mpr (by omega : dist / 4 < 12))
+  unfold readyRow at h
+  simp only [Id.run] at h
+  split at h
+  · rename_i i instruction
+    split at h
+    · rename_i successors branches
+      exact ⟨i, successors, pc.symm ▸ instruction, pc.symm ▸ branches,
+        fun p mem => of_decide_eq_true (List.all_eq_true.mp h p mem)⟩
+    · contradiction
+  · contradiction
+
+private theorem binding {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
+  have hb : bindB Person.Orig.imgL code = true := by
+    rw [ReplaceMixedElf.bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  rcases image with rfl | rfl
+  · exact hb
+  · rw [ReplaceMixedElf.bindB_eq] at hb ⊢
+    rw [bindF_congr (g := Person.Orig.imgL.fetch), hb]
+    intro k hk
+    let addr := code.base + BitVec.ofNat 64 (4*k)
+    have unchanged : (List.range code.words.size).all (fun k =>
+      let p := code.base + BitVec.ofNat 64 (4*k)
+      decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)) = true := by decide
+    have safe := of_decide_eq_true (List.all_eq_true.mp unchanged k (List.mem_range.mpr hk))
+    exact (Person.ConvHot.hfetch addr safe.1 safe.2).symm
+
+theorem process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom domain c.cpu.integer) s t) :
+    Result s.cpu.integer t.cpu.integer :=
+  select pc live link empty threshold
+    (CallerProvenance.bound_aligned_process_run (binding image) coverage run (by rw [pc]; decide))
+
+#print axioms process
+
+end SelectDims
+
+private theorem control_effect {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {raw : BitVec 32} {i : Instr} {result : State}
+    (fetch : img.fetch s.cpu.integer.pc = some (.ordinary, raw))
+    (noSys : raw ≠ 0x00000073)
+    (decode : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
+    (effect : RV64Mixed.execInteger .ordinary i s.cpu.integer = some result)
+    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer = result := by
+  have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+    rw [fetch]
+    exact fun same => noSys (Prod.mk.inj (Option.some.inj same)).2
+  have hardware := (LinuxProcess.hardware_projection safe step).1
+  exact Option.some.inj ((execInteger_of_bound fetch decode hardware).symm.trans effect)
+
+private theorem enter_identity {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x87610) (base : s.cpu.integer.reg 1 = 0x8860c)
+    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer = (s.cpu.integer.setReg 1 0x87614).setPc 0x881ec := by
+  have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0xbe0080e7) := by
+    rw [pc]
+    exact bound_instruction image (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+  refine control_effect fetch (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0xbe0080e7) =
+      some (.integer (.jalr 1 1 (-1056))) by decide) ?_ one
+  simp only [RV64Mixed.execInteger, pc, base]
+  rfl
+
+private theorem return_identity {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x881ec) (link : s.cpu.integer.reg 1 = 0x87614)
+    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer = s.cpu.integer.setPc 0x87614 := by
+  have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0x00008067) := by
+    rw [pc]
+    exact bound_instruction image (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+  refine control_effect fetch (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+      some (.integer (.jalr 0 1 0)) by decide) ?_ one
+  simp only [RV64Mixed.execInteger, link, RV64.Lower.setReg_zero]
+  rfl
+
+private theorem jump_to_dims_store {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x87614)
+    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer = s.cpu.integer.setPc 0x8748c := by
+  have fetch : img.fetch s.cpu.integer.pc = some (.ordinary, 0xe79ff06f) := by
+    rw [pc]
+    exact bound_instruction image (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+  refine control_effect fetch (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0xe79ff06f) =
+      some (.integer (.jal 0 (-392))) by decide) ?_ one
+  simp only [RV64Mixed.execInteger, pc, RV64.Lower.setReg_zero]
+  rfl
+
+/-- The selector, identity conversion, and store can be consumed as one
+actual Linux segment inside an allocation iteration. -/
+def InstallDimsPC (s : State) : Prop :=
+  inDom SelectDims.domain s ∨ s.pc ∈ ([0x87610, 0x881ec, 0x87614, 0x8748c] : List Word)
+
+private theorem take {σ : Type} {step : σ → σ → Prop} {D : σ → Prop} {s t : σ}
+    (run : Core.Run step D s t) (inside : D s) : ∃ u, step s u ∧ Core.Run step D u t := by
+  cases run with
+  | done outside => contradiction
+  | step _ one tail => exact ⟨_, one, tail⟩
+
+private theorem withoutCount {σ : Type} {step : σ → σ → Prop} {D : σ → Prop}
+    {s t : σ} {n : Nat} (run : Core.Run.N step D n s t) : Core.Run step D s t := by
+  induction run with
+  | done outside => exact .done outside
+  | step inside one _ ih => exact .step inside one ih
+
+theorem install_dims {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = SelectDims.entry) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => InstallDimsPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x87490 ∧
+      loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
+        shapeAt s.cpu.integer.mem (s.cpu.integer.reg 26) ∧
+      (∀ x, 8 ≤ (x - (s.cpu.integer.reg 21 - 8)).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x) := by
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  obtain ⟨a, _, select, suffix, _, _⟩ :=
+    counted.split (inner := fun c : LinuxProcess.Config OS => inDom SelectDims.domain c.cpu.integer)
+      (fun _ inside => Or.inl inside)
+  have computed := SelectDims.process image pc live link empty threshold select
+  have finish (u : LinuxProcess.Config OS)
+      (storePC : u.cpu.integer.pc = 0x8748c)
+      (slot : u.cpu.integer.reg 21 = s.cpu.integer.reg 21)
+      (dims : u.cpu.integer.reg 10 = shapeAt s.cpu.integer.mem (s.cpu.integer.reg 26))
+      (mem : u.cpu.integer.mem = s.cpu.integer.mem)
+      (before : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => InstallDimsPC c.cpu.integer) u t) :
+      t.cpu.integer.pc = 0x87490 ∧
+        loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
+          shapeAt s.cpu.integer.mem (s.cpu.integer.reg 26) ∧
+        (∀ x, 8 ≤ (x - (s.cpu.integer.reg 21 - 8)).toNat →
+          t.cpu.integer.mem x = s.cpu.integer.mem x) := by
+    obtain ⟨r, store, rest⟩ := take before (Or.inr (by rw [storePC]; decide))
+    obtain ⟨out, wrote, frame⟩ := publish_dims image storePC store
+    have outside : ¬ InstallDimsPC r.cpu.integer := by
+      intro active
+      rcases active with selected | control
+      · exact (by decide : ¬ SelectDims.domain.mem 0x87490) (out ▸ selected.1)
+      · exact (by decide : ¬ (0x87490 : Word) ∈ [0x87610, 0x881ec, 0x87614, 0x8748c]) (out ▸ control)
+    have final := (Core.Run.toN rest).choose_spec.final outside
+    subst t
+    exact ⟨out, by rw [← slot, wrote, dims], fun x h => (frame x (by rwa [slot])).trans (congrFun mem x)⟩
+  rcases computed.target with storePC | ⟨callPC, linkBase⟩
+  · exact finish a storePC computed.slot computed.dims computed.mem (withoutCount suffix)
+  · obtain ⟨b, enters, rest⟩ := take (withoutCount suffix) (Or.inr (by rw [callPC]; decide))
+    have bEq := enter_identity image callPC linkBase enters
+    have bPc : b.cpu.integer.pc = 0x881ec := congrArg State.pc bEq
+    have bRa : b.cpu.integer.reg 1 = 0x87614 := by
+      rw [bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+    obtain ⟨c, returns, rest⟩ := take rest (Or.inr (by rw [bPc]; decide))
+    have cEq := return_identity image bPc bRa returns
+    have cPc : c.cpu.integer.pc = 0x87614 := congrArg State.pc cEq
+    obtain ⟨d, jumps, rest⟩ := take rest (Or.inr (by rw [cPc]; decide))
+    have dEq := jump_to_dims_store image cPc jumps
+    refine finish d (congrArg State.pc dEq) ?_ ?_ ?_ rest
+    · rw [dEq, State.setPc_reg, cEq, State.setPc_reg, bEq, State.setPc_reg,
+        State.reg_setReg_other _ 1 _ 21 (by decide), computed.slot]
+    · rw [dEq, State.setPc_reg, cEq, State.setPc_reg, bEq, State.setPc_reg,
+        State.reg_setReg_other _ 1 _ 10 (by decide), computed.dims]
+    · rw [dEq, State.setPc_mem, cEq, State.setPc_mem, bEq, State.setPc_mem,
+        State.setReg_mem, computed.mem]
+
+/-- The real allocator iteration installs the checked model pointer in
+the live tensor. The index and tensor address come from its enclosing loop. -/
+theorem install_model_dims {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {elfMem : Mem} {k : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (boundImage : elfMem = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      elfMem = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (pc : s.cpu.integer.pc = SelectDims.entry) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
+    (index : k < 89) (descriptor : s.cpu.integer.reg 26 = tensorAt elfMem k)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → s.cpu.integer.mem a = elfMem a)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => InstallDimsPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x87490 ∧
+      loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) =
+        shapeAt elfMem (tensorAt elfMem k) ∧
+      (∀ x, 8 ≤ (x - (s.cpu.integer.reg 21 - 8)).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x) := by
+  obtain ⟨exit, stored, frame⟩ := install_dims image pc live link empty threshold run
+  refine ⟨exit, stored.trans ?_, frame⟩
+  rw [descriptor]
+  exact shape_at_live boundImage index readonly
+
+#print axioms install_model_dims
+
+#print axioms install_dims
+
+#print axioms eval_tensor_lookup
+#print axioms publish_dims
+
+open CallerProvenance CallerPlans in
+/-- The image-derived rank discharges the live GetTensorShape length
+obligation at every linked ConvEval call, once the runtime tensor lookup
+has established the appropriate model pointer. -/
+theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {caller : State} {entry returned : LinuxProcess.Config OS} {call : HelperCall} {m : Mem} {k : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (boundImage : m = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      m = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (site : call ∈ helperCalls) (target : call.target = 0x909c8)
+    (link : HelperEntry call caller entry.cpu.integer)
+    (offset : call.outputOffset ≤ 192) (index : k < 89)
+    (pointer : loadVal .ld entry.cpu.integer.mem (entry.cpu.integer.reg 11 + 8) = shapeAt m (tensorAt m k))
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → entry.cpu.integer.mem a = m a)
+    (pointerSep : ∀ i < 8, 8 ≤ (entry.cpu.integer.reg 11 + 8 + BitVec.ofNat 64 i -
+      (entry.cpu.integer.reg 2 - 8)).toNat)
+    (rankSep : ∀ i < 4, 8 ≤ (shapeAt m (tensorAt m k) + BitVec.ofNat 64 i -
+      (entry.cpu.integer.reg 2 - 8)).toNat)
+    (table : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
+      ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => MemcpyWordcopy.ShapeCallPC c.cpu) entry returned) :
+    returned.cpu.integer.pc = entry.cpu.integer.reg 1 ∧ returned.cpu.integer.exit = none ∧
+      ConvEvalFrame.KeepsWindow caller returned.cpu.integer := by
+  refine MemcpyWordcopy.shape_call_at_site image site target link ?_ table run
+  intro _ prepared
+  refine length_of_model_shape boundImage index offset prepared pointer ?_ pointerSep rankSep
+  intro i hi
+  let d := shapeAt m (tensorAt m k)
+  obtain ⟨low, high, _⟩ := ranked boundImage index
+  have size : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+  have add : (d + BitVec.ofNat 64 i).toNat = d.toNat + i := by
+    rw [BitVec.toNat_add, size, Nat.mod_eq_of_lt (by change d.toNat + 4 ≤ 0x8241c at high; omega)]
+  change entry.cpu.integer.mem (d + BitVec.ofNat 64 i) = m (d + BitVec.ofNat 64 i)
+  exact readonly _ (by rw [add]; change 0x10000 ≤ d.toNat at low; omega)
+    (by rw [add]; change d.toNat + 4 ≤ 0x8241c at high; omega)
+
+#print axioms shape_call_from_model
 
 #print axioms length_of_model_shape
 
