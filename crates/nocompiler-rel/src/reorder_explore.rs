@@ -1105,6 +1105,11 @@ thread_local! {
     static DISJOINT_MEMO: std::cell::RefCell<BTreeMap<String, Vec<T>>> = const { std::cell::RefCell::new(BTreeMap::new()) };
     static REPLAY_READS: std::cell::RefCell<Option<ReadReplay>> =
         const { std::cell::RefCell::new(None) };
+    /// `replay_gap`: the Lean `GapRow`s of loads separated from stores by modular gaps
+    static REPLAY_GAPS: std::cell::RefCell<BTreeSet<String>> =
+        const { std::cell::RefCell::new(BTreeSet::new()) };
+    /// `replay_gap` per path, store and load: the row with the entries and hints it added
+    static GAP_MEMO: std::cell::RefCell<GapMemo> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
 /// `facts ⊢ c`, by SMT over the relevant facts, memoised.
@@ -1944,7 +1949,7 @@ fn replay_stack_access(
     entries: &mut BTreeSet<String>,
     hints: &mut BTreeSet<String>,
 ) -> bool {
-    match (mentions_sp(store), mentions_sp(read)) {
+    let found = match (mentions_sp(store), mentions_sp(read)) {
         (false, true) => {
             (store_width == 1 && replay_cell_before(path, store, read, read_width, entries, hints))
                 || replay_indexed_span(
@@ -1993,7 +1998,15 @@ fn replay_stack_access(
             )
         }
         _ => false,
-    }
+    };
+    found
+        || replay_gap(
+            path,
+            (store, store_width),
+            (read, read_width),
+            entries,
+            hints,
+        )
 }
 
 /// Two indexed accesses in separate arrays, `lo`'s array ending at or before the base of `hi`'s
@@ -2447,6 +2460,331 @@ fn replay_indexed_span(
         return true;
     }
     false
+}
+
+type GapMemo = BTreeMap<u64, Option<(String, Vec<String>, Vec<String>)>>;
+
+/// One side of a Lean `GapRow` (`NoCompiler.Rel.GapSide`).
+struct GapSide {
+    addr: T,
+    width: u64,
+    base: T,
+    ext: T,
+    idx: String,
+    nw: String,
+    alias: Option<T>,
+}
+
+impl GapSide {
+    fn lean(&self) -> String {
+        let alias = match &self.alias {
+            Some(t) => format!("some ({})", crate::relcert::lean(t)),
+            None => "none".into(),
+        };
+        format!(
+            "{{ addr := {}, width := {}, base := {}, ext := {}, idx := {}, nw := {}, alias := {alias} }}",
+            crate::relcert::lean(&self.addr),
+            self.width,
+            crate::relcert::lean(&self.base),
+            crate::relcert::lean(&self.ext),
+            self.idx,
+            self.nw,
+        )
+    }
+}
+
+/// The path's modular gaps: `ext <=u other - base` (Lean `.bnot (.br .bltu (other - base) ext)`),
+/// keyed by (base, other).
+fn gap_facts(path: &[T]) -> Vec<(T, T, T)> {
+    path.iter()
+        .filter_map(|f| match f {
+            T::Bnot(x) => match &**x {
+                T::Br(op, d, ext) if op == "bltu" => match &**d {
+                    T::Rop(sub, other, base) if sub == "sub" => {
+                        Some(((**base).clone(), (**other).clone(), (**ext).clone()))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Why `width` bytes inside `[base, base + ext)` do not wrap: a one-byte access, the path's
+/// `base <u K`, or the path's `base <=u U` with `U` the range's last byte.
+fn gap_no_wrap(path: &[T], base: &T, ext: &T, width: u64) -> Option<String> {
+    if width == 1 {
+        return Some(".one".into());
+    }
+    if let T::Lit(e) = ext {
+        for f in path {
+            if let T::Br(op, z, k) = f
+                && op == "bltu"
+                && **z == *base
+                && let T::Lit(k) = **k
+                && (k as u128) + (*e as u128) <= 1u128 << 64
+            {
+                return Some(format!(".below {k}"));
+            }
+        }
+    }
+    for f in path {
+        let T::Bnot(x) = f else { continue };
+        let T::Br(op, u, z) = &**x else { continue };
+        if op != "bltu" || **z != *base {
+            continue;
+        }
+        let last = match (&**u, ext) {
+            (u, T::Lit(e)) if *e >= 1 => split(u) == (base.clone(), e - 1),
+            (T::Rop(sub, sum, one), _) if sub == "sub" && **one == lit(1) => {
+                matches!(&**sum, T::Rop(a, b0, e0) if a == "add" && **b0 == *base && **e0 == *ext)
+            }
+            _ => false,
+        };
+        if last {
+            return Some(format!(".span ({})", crate::relcert::lean(u)));
+        }
+    }
+    None
+}
+
+/// Place an access in the range `[base, base + ext)`: a constant offset, `k * j` (`sh2add`) with the
+/// path's `j <u N` (`ext` = `k * N`), or a ranked cell (`base` + a row-major index below `ext`).
+#[allow(clippy::too_many_arguments)]
+fn gap_place(
+    path: &[T],
+    addr: &T,
+    width: u64,
+    base: &T,
+    ext: &T,
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> Option<GapSide> {
+    let nw = gap_no_wrap(path, base, ext, width)?;
+    let side = |idx: String, alias: Option<T>| GapSide {
+        addr: addr.clone(),
+        width,
+        base: base.clone(),
+        ext: ext.clone(),
+        idx,
+        nw: nw.clone(),
+        alias,
+    };
+    let (b0, c) = split(addr);
+    if b0 == *base {
+        if let T::Lit(e) = ext
+            && (c as u128) + (width as u128) <= *e as u128
+        {
+            return Some(side(format!(".const {c}"), None));
+        }
+        return None;
+    }
+    // `sh2add j base`: offset 4 * j, extent 4 * N
+    if let T::Rop(op, j, b1) = addr
+        && op == "sh2add"
+        && **b1 == *base
+        && width <= 4
+        && let T::Rop(mul, four, n) = ext
+        && mul == "mul"
+        && **four == lit(4)
+        && path.contains(&T::Br("bltu".into(), j.clone(), n.clone()))
+    {
+        let cap = path.iter().find_map(|f| match f {
+            T::Bnot(x) => match &**x {
+                T::Br(op, m, n1) if op == "bltu" && n1 == n => match **m {
+                    T::Lit(m) if (m as u128) * 4 < 1u128 << 64 => Some(m),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        })?;
+        return Some(side(
+            format!(
+                ".scaled 4 ({}) ({}) {cap}",
+                crate::relcert::lean(j),
+                crate::relcert::lean(n)
+            ),
+            None,
+        ));
+    }
+    // a ranked byte cell: `base` among the address's summands, the rest a row-major index
+    if width != 1 {
+        return None;
+    }
+    let mut terms = Vec::new();
+    summands(&b0, &mut terms);
+    if !terms.contains(base) {
+        return None;
+    }
+    if c != 0 {
+        terms.push(lit(c));
+    }
+    let mut rewrites = Vec::new();
+    if terms.iter().any(|t| matches!(t, T::Rwop(..))) {
+        let mut widened = Vec::new();
+        for term in terms {
+            if matches!(term, T::Rwop(..)) {
+                let (term, _) = replay_widen_index(path, &term, entries, hints, &mut rewrites, 12)?;
+                summands(&term, &mut widened);
+            } else {
+                widened.push(term);
+            }
+        }
+        terms = widened;
+    }
+    // the path's `load == value` equalities (the cut's shape facts), so the index uses the
+    // extent's own factors; each one used is a premise of the normalized address
+    let equalities: Vec<(T, T)> = path
+        .iter()
+        .filter_map(|f| match f {
+            T::Br(op, l, r) if op == "beq" && matches!(**l, T::Ld(..)) => {
+                Some(((**l).clone(), (**r).clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut used = Vec::new();
+    let terms: Vec<T> = terms
+        .iter()
+        .map(|t| gap_rewrite(t, &equalities, &mut used))
+        .collect();
+    for (l, r) in used {
+        let fact = T::Br("beq".into(), b(l), b(r));
+        if !rewrites.contains(&fact) {
+            rewrites.push(fact);
+        }
+    }
+    let base_pos = terms.iter().position(|t| t == base)?;
+    let T::Rop(mul, _, stride) = ext else {
+        return None;
+    };
+    if mul != "mul" {
+        return None;
+    }
+    let major_pos = terms
+        .iter()
+        .position(|t| matches!(t, T::Rop(op, _, w) if op == "mul" && w == stride))?;
+    let digit = terms
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != base_pos && *i != major_pos)
+        .map(|(_, t)| t.clone())
+        .reduce(|a, c| T::Rop("add".into(), b(a), b(c)))
+        .unwrap_or(lit(0));
+    let index = T::Rop("add".into(), b(terms[major_pos].clone()), b(digit));
+    let index_lt = T::Br("bltu".into(), b(index.clone()), b(ext.clone()));
+    if !row_major_bound(path, &[], &index_lt, entries, hints) {
+        return None;
+    }
+    let normalized = T::Rop("add".into(), b(base.clone()), b(index.clone()));
+    entries.insert(replay_fact(
+        &rewrites,
+        &T::Br("beq".into(), b(addr.clone()), b(normalized.clone())),
+    ));
+    Some(side(
+        format!(
+            ".scaled 1 ({}) ({}) 0",
+            crate::relcert::lean(&index),
+            crate::relcert::lean(ext)
+        ),
+        Some(normalized),
+    ))
+}
+
+/// `t` with each load the path equates to a value replaced by it (the equalities used recorded).
+fn gap_rewrite(t: &T, eqs: &[(T, T)], used: &mut Vec<(T, T)>) -> T {
+    if let Some((l, r)) = eqs.iter().find(|(l, _)| l == t) {
+        if !used.iter().any(|(u, _)| u == l) {
+            used.push((l.clone(), r.clone()));
+        }
+        return r.clone();
+    }
+    match t {
+        T::Rop(o, a, c) => T::Rop(
+            o.clone(),
+            b(gap_rewrite(a, eqs, used)),
+            b(gap_rewrite(c, eqs, used)),
+        ),
+        T::Rwop(o, a, c) => T::Rwop(
+            o.clone(),
+            b(gap_rewrite(a, eqs, used)),
+            b(gap_rewrite(c, eqs, used)),
+        ),
+        t => t.clone(),
+    }
+}
+
+/// A load and a store in two ranges the path separates by modular gaps (`ext <=u other - base`
+/// both ways): a Lean `GapRow` (`NoCompiler.Rel.gapRows_ok`), for the load's query
+/// `disjT load store`.
+fn replay_gap(
+    path: &[T],
+    (store, store_width): (&T, u64),
+    (read, read_width): (&T, u64),
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{path:?}|{store:?}|{store_width}|{read:?}|{read_width}").hash(&mut h);
+    let key = h.finish();
+    let memo = GAP_MEMO.with(|m| m.borrow().get(&key).cloned());
+    let found = match memo {
+        Some(found) => found,
+        None => {
+            let mut new_entries = BTreeSet::new();
+            let mut new_hints = BTreeSet::new();
+            let found = gap_row(
+                path,
+                (store, store_width),
+                (read, read_width),
+                &mut new_entries,
+                &mut new_hints,
+            )
+            .map(|row| {
+                (
+                    row,
+                    new_entries.into_iter().collect(),
+                    new_hints.into_iter().collect(),
+                )
+            });
+            GAP_MEMO.with(|m| m.borrow_mut().insert(key, found.clone()));
+            found
+        }
+    };
+    let Some((row, new_entries, new_hints)) = found else {
+        return false;
+    };
+    entries.extend(new_entries);
+    hints.extend(new_hints);
+    REPLAY_GAPS.with(|g| g.borrow_mut().insert(row));
+    true
+}
+
+fn gap_row(
+    path: &[T],
+    (store, store_width): (&T, u64),
+    (read, read_width): (&T, u64),
+    entries: &mut BTreeSet<String>,
+    hints: &mut BTreeSet<String>,
+) -> Option<String> {
+    let gaps = gap_facts(path);
+    for (x, y, x_ext) in &gaps {
+        let Some((_, _, y_ext)) = gaps.iter().find(|(b0, o, _)| b0 == y && o == x) else {
+            continue;
+        };
+        let Some(a) = gap_place(path, read, read_width, x, x_ext, entries, hints) else {
+            continue;
+        };
+        let Some(bs) = gap_place(path, store, store_width, y, y_ext, entries, hints) else {
+            continue;
+        };
+        return Some(format!("{{ a := {}, b := {} }}", a.lean(), bs.lean()));
+    }
+    None
 }
 
 /// Separate a ranked byte cell and any bytes in a nonwrapping stack slot.
@@ -4535,15 +4873,17 @@ pub(crate) fn explore(
             }
         });
         let mut values = Vec::new();
+        // the replay's load resolution (`load`, `replay_gap`) reads the path from `FACTS`
+        let replaying = matches!(output, Output::Replay);
         for cell in &ro.cells[side] {
-            if sound() {
+            if sound() || replaying {
                 FACTS.with(|current| current.replace(facts0.clone()));
             }
             let addr = cell_at(cell, &start0);
             let paths: Vec<_> = ends
                 .iter()
                 .map(|(state, facts)| {
-                    if sound() {
+                    if sound() || replaying {
                         FACTS.with(|current| current.replace(facts.to_vec()));
                     }
                     (cell_val(&state.mem, &addr, facts), facts[nstart..].to_vec())
@@ -4563,9 +4903,7 @@ pub(crate) fn explore(
         let rank = ro.rank[side].as_ref().ok_or("missing rank")?;
         let count = ro.count[side].as_ref().ok_or("missing count")?;
         let empty = BTreeMap::new();
-        if sound() {
-            FACTS.with(|current| current.replace(facts0.clone()));
-        }
+        FACTS.with(|current| current.replace(facts0.clone()));
         let next_rank = add(at(rank, &start0, &empty), 1);
         let initial_count = at(count, &start0, &empty);
         let cells: Vec<T> = ro.cells[side]
@@ -4574,9 +4912,7 @@ pub(crate) fn explore(
             .collect();
         let mut end_checks = Vec::with_capacity(ends.len());
         for (end, (state, path)) in cx.out.iter().zip(&ends) {
-            if sound() {
-                FACTS.with(|current| current.replace(path.to_vec()));
-            }
+            FACTS.with(|current| current.replace(path.to_vec()));
             let (rank_goals, cut_goals) = if end.pc == ro.exit[side] {
                 (
                     vec![T::Br(
@@ -4692,7 +5028,7 @@ pub(crate) fn explore(
                     return Err(format!(
                         "unproved replay fact at {:#x} ({reason}): {}",
                         end.pc,
-                        show(&goal, &cx.names)
+                        text(&goal, &cx.names, 0)
                     ));
                 }
                 replay_difference(&premises, &goal, &mut rank_checks);
@@ -4741,7 +5077,7 @@ pub(crate) fn explore(
             transitions.push(format!("({:#x}#64, [{}])", sum.head, step.join(", ")));
         }
         return Ok(format!(
-            "def replayExits : List Word := [{}]\ndef replayEndGroups : List (Word × Path × List Tm × List Tm × List Tm) := [{}]\ndef replayEndChecks : List (Word × Path × List Tm) := replayEndGroups.map fun (pc, path, ranks, cut, stores) => (pc, path, ranks ++ cut ++ stores)\ndef replayBranchChecks : List (Word × Path × Tm) := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\n",
+            "def replayExits : List Word := [{}]\ndef replayEndGroups : List (Word × Path × List Tm × List Tm × List Tm) := [{}]\ndef replayEndChecks : List (Word × Path × List Tm) := replayEndGroups.map fun (pc, path, ranks, cut, stores) => (pc, path, ranks ++ cut ++ stores)\ndef replayBranchChecks : List (Word × Path × Tm) := [{}]\ndef replayFacts : TabN := [{}]\ndef replayArrayUses : List (Tm × Tm × Tm × Tm × Tm) := [{}]\ndef replayRankChecks : List (Hint × (Path × Tm × Bool)) := [{}]\ndef replaySumUpdates : List (Word × TabN) := [{}]\ndef replayMapUpdates : List (Word × TabN) := [{}]\ndef replayMapChecks : List (Word × TabN) := [{}]\ndef replaySumTransitions : List (Word × TabN) := [{}]\ndef replayWord32 : List Tm := [{}]\ndef replayCalls : List (Word × Path × Tm × Tm × Tm) := [{}]\ndef replayCallEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayJumpEntries : List (Nat × NoCompiler.Rel.Side × Path) := [{}]\ndef replayValues : List Tm := {values}\ndef replayGapRows : List GapRow := [{}]\n",
             exits.join(", "),
             end_checks.join(", "),
             cx.replay_branches
@@ -4762,6 +5098,11 @@ pub(crate) fn explore(
                 .collect::<Vec<_>>()
                 .join(", "),
             cx.replay_jump_entries
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", "),
+            REPLAY_GAPS
+                .with(|g| g.take())
                 .into_iter()
                 .collect::<Vec<_>>()
                 .join(", ")
