@@ -44,7 +44,8 @@ private theorem plan : (play code domain cuts fuel entry [] tree).isSome = true 
 
 private theorem valid :
     outs.all (fun o => o.1.pc == some 0x8376c && o.1.mem == copied &&
-      Gen.get o.1 2 == .var 2 && Gen.get o.1 11 == .lit 56 && Gen.get o.1 12 == tempOffset 248) = true := by decide +kernel
+      Gen.get o.1 2 == .var 2 && Gen.get o.1 11 == .lit 56 && Gen.get o.1 12 == tempOffset 248 &&
+      Gen.get o.1 1 == .var 1) = true := by decide +kernel
 
 private theorem copiedWord (s : State) (bounded : (s.reg 10).toNat < 5)
     (known : Registered s.mem (s.reg 2)) :
@@ -91,6 +92,8 @@ private theorem copiedWord (s : State) (bounded : (s.reg 10).toNat < 5)
 
 structure Copied (s t : State) : Prop where
   pc : t.pc = 0x8376c
+  live : t.exit = none
+  ra : t.reg 1 = s.reg 1
   sp : t.reg 2 = s.reg 2
   stride : t.reg 11 = 56
   tableBase : t.reg 12 = s.reg 2 + 248
@@ -140,15 +143,17 @@ private theorem copy_replay {s t : State}
       have cert := List.all_eq_true.mp valid o member
       simp only [Bool.and_eq_true, beq_iff_eq] at cert
       have mem := represented.2.2.2.2.1
-      rw [cert.1.1.1.2] at mem
+      rw [cert.1.1.1.1.2] at mem
       have sp := represented.2.2.1 2 (by decide)
-      rw [cert.1.1.2] at sp
+      rw [cert.1.1.1.2] at sp
       have stride := represented.2.2.1 11 (by decide)
-      rw [cert.1.2] at stride
+      rw [cert.1.1.2] at stride
       have base := represented.2.2.1 12 (by decide)
-      rw [cert.2] at base
+      rw [cert.1.2] at base
+      have ra := represented.2.2.1 1 (by decide)
+      rw [cert.2] at ra
       change v.mem = copied.M (Gen.entryEnv (M := mach code) s) at mem
-      refine ⟨pc_of_output represented cert.1.1.1.1, sp, stride, base, ?_, ?_⟩
+      refine ⟨pc_of_output represented cert.1.1.1.1.1, represented.2.1, ra, sp, stride, base, ?_, ?_⟩
       · rw [mem]
         exact copiedWord s bounded known
       · intro x far
@@ -223,6 +228,27 @@ def registeredConv (s : State) : Prop :=
   ∀ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
     let a := resolverSlot (s.reg 10) (BitVec.ofNat 64 k)
     loadVal .lw s.mem (a + 40) = 3 → Registered s.mem a
+
+theorem registeredConv_transport {s t : State}
+    (registered : registeredConv s) (resolver : t.reg 10 = s.reg 10)
+    (count : ∀ i < 4, t.mem (s.reg 10 + 288 + BitVec.ofNat 64 i) =
+      s.mem (s.reg 10 + 288 + BitVec.ofNat 64 i))
+    (tags : ∀ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
+      let a := resolverSlot (s.reg 10) (BitVec.ofNat 64 k)
+      ∀ i < 4, t.mem (a + 40 + BitVec.ofNat 64 i) = s.mem (a + 40 + BitVec.ofNat 64 i))
+    (callbacks : ∀ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
+      let a := resolverSlot (s.reg 10) (BitVec.ofNat 64 k)
+      ∀ i < 8, t.mem (a + 24 + BitVec.ofNat 64 i) = s.mem (a + 24 + BitVec.ofNat 64 i)) :
+    registeredConv t := by
+  have len : loadVal .lwu t.mem (s.reg 10 + 288) = loadVal .lwu s.mem (s.reg 10 + 288) :=
+    loadVal_congr .lwu (readLE_congr count)
+  unfold registeredConv
+  rw [resolver, len]
+  intro k live
+  dsimp only
+  intro matched
+  have tag := loadVal_congr .lw (readLE_congr (tags k live))
+  exact registered_frame (registered k live (tag.symm.trans matched)) (callbacks k live)
 
 private def count : Tm := .ld .lwu (.mvar 0) (.rop .add (.var 10) (.lit 288))
 
@@ -528,5 +554,267 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
   exact registered_frame registered (fun i hi => (frame _ (separate i hi)).trans (congrFun bMem _))
 
 #print axioms populate_conv_node
+
+namespace Stamp
+
+def code : Code := ⟨0x8376c, #[0x21016503, 0x02b505b3, 0x00b605b3, 0x00300613,
+  0x02c5a423, 0x0015051b, 0x20a12823]⟩
+
+def domain : Dom := [(0x8376c, 28)]
+def cuts : List (Word × Nat) := [(0x83788, 1)]
+def entry : Word := 0x8376c
+
+def tree : Gen.Replay :=
+  (List.range code.words.size).foldr (fun k rest =>
+    .next (code.base + BitVec.ofNat 64 (4*k)) (code.words[k]!.setWidth 64) rest)
+    (.stop (some 0x83788))
+
+private def counterAddr : Tm := .rop .add (.var 2) (.lit 528)
+private def count : Tm := .ld .lwu (.mvar 0) counterAddr
+private def flagAddr : Tm := .rop .add (.rop .add (.var 12) (.rop .mul (.var 11) count)) (.lit 40)
+private def newMem : Tm :=
+  .st 4 (.st 4 (.mvar 0) flagAddr (.lit 3)) counterAddr
+    (.rwop .addw (.rop .add count (.lit 1)) (.lit 0))
+
+private def outs := (play code domain cuts 12 entry [] tree).getD []
+
+private theorem checked : (play code domain cuts 12 entry [] tree).isSome = true := by decide +kernel
+
+private theorem exits :
+    outs.all (fun o => o.1.pc == some 0x83788 && o.1.mem == newMem) = true := by decide +kernel
+
+private theorem stamp_replay {s t : State}
+    (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
+    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    t.pc = 0x83788 ∧ t.mem = newMem.M (Gen.entryEnv (M := mach code) s) := by
+  have rep := Gen.entrySide_rep (M := mach code) 1 s entry pc live trivial
+  obtain ⟨_, count⟩ := Core.Run.toN run
+  obtain ⟨mid, _, atExit, _, tail, _⟩ := applyPlan (fun _ _ h => h) checked rep link
+    (by simp [Path.Holds]) count
+    (Post := fun v => v.pc = 0x83788 ∧ v.mem = newMem.M (Gen.entryEnv (M := mach code) s))
+    (fun o member _ v result => by
+      have cert := List.all_eq_true.mp exits o member
+      simp only [Bool.and_eq_true, beq_iff_eq] at cert
+      have mem := result.2.2.2.2.1
+      rw [cert.2] at mem
+      exact ⟨pc_of_output result cert.1, mem⟩)
+  have outside : ¬ inDom domain mid := fun active =>
+    (by decide : ¬ domain.mem 0x83788) (atExit.1 ▸ active.1)
+  have done := tail.final outside
+  subst t
+  exact atExit
+
+private theorem bindStamp {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
+  have source : bindB Person.Orig.imgL code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  rcases image with rfl | rfl
+  · exact source
+  · rw [bindB_eq] at source ⊢
+    rw [bindF_congr (g := Person.Orig.imgL.fetch), source]
+    intro k hk
+    have unchanged : (List.range code.words.size).all (fun k =>
+      let p := code.base + BitVec.ofNat 64 (4*k)
+      decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)) = true := by decide
+    have safe := of_decide_eq_true (List.all_eq_true.mp unchanged k (List.mem_range.mpr hk))
+    exact (Person.ConvHot.hfetch _ safe.1 safe.2).symm
+
+private theorem at_small_offset (base : Word) {i j n : Nat}
+    (hi : i < 1024) (hj : j < 1024) (width : n ≤ 64)
+    (outside : i < j ∨ j + n ≤ i) :
+    n ≤ (base + BitVec.ofNat 64 i - (base + BitVec.ofNat 64 j)).toNat := by
+  have i' : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+  have j' : (BitVec.ofNat 64 j).toNat = j := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : j < 2^64)]
+  have same : base + BitVec.ofNat 64 i - (base + BitVec.ofNat 64 j) =
+      BitVec.ofNat 64 i - BitVec.ofNat 64 j := by bv_omega
+  rw [same]
+  bv_omega
+
+private theorem slots (sp : Word) (k : Nat) :
+    resolverSlot (sp + 240) (BitVec.ofNat 64 k) = sp + BitVec.ofNat 64 (248 + 56*k) := by
+  unfold resolverSlot
+  rw [BitVec.ofNat_add, BitVec.ofNat_mul, ← BitVec.add_assoc]
+  have same : sp + 240 + 8 = sp + BitVec.ofNat 64 248 := by
+    rw [BitVec.add_assoc]
+    rfl
+  rw [same]
+  rfl
+
+private theorem little_count (n : Nat) (bound : n < 5) :
+    (evalRW .addw (BitVec.ofNat 64 (n+1)) 0).toNat = n+1 := by
+  have indices : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 := by omega
+  rcases indices with rfl | rfl | rfl | rfl | rfl <;> decide
+
+private theorem readCounter (m : Mem) (sp : Word) (n : Nat) (bound : n < 5) :
+    (loadVal .lwu (writeLE m (sp+528) (n+1) 4) (sp+528)).toNat = n+1 := by
+  have read := readLE_writeLE_in m (sp+528) (n+1) (by decide : 0+4≤4) (by decide)
+  have address : sp + 528 + BitVec.ofNat 64 0 = sp + 528 := BitVec.add_zero _
+  rw [address] at read
+  change (BitVec.ofNat 64 (readLE (writeLE m (sp+528) (n+1) 4) (sp+528) 4)).toNat = _
+  rw [read]
+  simp only [Nat.pow_zero, Nat.div_one]
+  rw [Nat.mod_eq_of_lt (by omega : n+1 < 256^4), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n+1 < 2^64)]
+
+/-- The exact two writes after insertion mark the new live resolver slot
+as builtin Conv2D and increment the length. Older records are preserved. -/
+theorem finish_insert {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s mid t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (copy : Copied s.cpu.integer mid.cpu.integer)
+    (live : mid.cpu.integer.exit = none) (link : aligned (mid.cpu.integer.reg 1) 4)
+    (bound : n < 5) (index : s.cpu.integer.reg 10 = BitVec.ofNat 64 n)
+    (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
+    (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom domain c.cpu.integer) mid t) :
+    t.cpu.integer.pc = 0x83788 ∧
+      (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
+  let sp := s.cpu.integer.reg 2
+  let off := 248 + 56*n
+  have near (i : Nat) (range : i < 4) :
+      56 ≤ (sp + 528 + BitVec.ofNat 64 i - resolverSlot (sp+240) (s.cpu.integer.reg 10)).toNat := by
+    rw [index, slots]
+    change 56 ≤ (sp + BitVec.ofNat 64 528 + BitVec.ofNat 64 i - (sp + BitVec.ofNat 64 off)).toNat
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact at_small_offset sp (by omega) (by unfold off; omega) (by omega) (Or.inr (by unfold off; omega))
+  have liveCount : loadVal .lwu mid.cpu.integer.mem (mid.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n := by
+    rw [copy.sp, ← count]
+    exact loadVal_congr .lwu (readLE_congr fun i hi => copy.frame _ (near i hi))
+  have base := contiguous_aligned_process_run (n := 7) (bindStamp image) (by decide)
+    (by decide +kernel) run (by rw [copy.pc]; decide)
+  obtain ⟨pc, effect⟩ := stamp_replay copy.pc live link base
+  have mem : t.cpu.integer.mem = writeLE (writeLE mid.cpu.integer.mem (sp + BitVec.ofNat 64 (off+40)) 3 4)
+      (sp + 528) (n+1) 4 := by
+    rw [effect]
+    change writeLE (writeLE mid.cpu.integer.mem
+        (mid.cpu.integer.reg 12 + mid.cpu.integer.reg 11 *
+          loadVal .lwu mid.cpu.integer.mem (mid.cpu.integer.reg 2 + 528) + 40) 3 4)
+      (mid.cpu.integer.reg 2 + 528)
+      (evalRW .addw (loadVal .lwu mid.cpu.integer.mem (mid.cpu.integer.reg 2 + 528) + 1) 0).toNat 4 = _
+    rw [liveCount, copy.stride, copy.tableBase, copy.sp]
+    have add : BitVec.ofNat 64 n + 1 = BitVec.ofNat 64 (n+1) := by
+      rw [BitVec.ofNat_add]
+      rfl
+    rw [add, little_count n bound]
+    unfold off sp
+    rw [BitVec.ofNat_add, BitVec.ofNat_add, BitVec.ofNat_mul]
+    simp only [BitVec.add_assoc]
+    rfl
+  have countAfter : (loadVal .lwu t.cpu.integer.mem (sp + 528)).toNat = n+1 :=
+    (congrArg (fun m : Mem => (loadVal .lwu m (sp+528)).toNat) mem).trans (readCounter _ _ n bound)
+  refine ⟨pc, countAfter, ?_⟩
+  unfold Lookup.registeredConv at previous ⊢
+  rw [State.setReg_mem, State.reg_setReg_same _ _ _ (by decide)] at previous ⊢
+  change (∀ k < (loadVal .lwu s.cpu.integer.mem (sp + 240 + 288)).toNat,
+      _) at previous
+  have countAt : sp + 240 + 288 = sp + 528 := by
+    rw [BitVec.add_assoc]
+    rfl
+  rw [countAt, count] at previous
+  rw [countAt, countAfter]
+  have n' : (BitVec.ofNat 64 n).toNat = n := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
+  rw [n'] at previous
+  intro k belongs
+  dsimp only
+  intro opcode
+  let atK := resolverSlot (sp+240) (BitVec.ofNat 64 k)
+  have bounded : k ≤ n := by omega
+  have atKrep : atK = sp + BitVec.ofNat 64 (248+56*k) := slots _ _
+  have kept (j : Nat) (fit : j < 48)
+      (skipStamp : 248 + 56*k + j < off+40) :
+      t.cpu.integer.mem (atK + BitVec.ofNat 64 j) =
+        mid.cpu.integer.mem (atK + BitVec.ofNat 64 j) := by
+    rw [mem, atKrep, BitVec.add_assoc, ← BitVec.ofNat_add]
+    have outer : 4 ≤ (sp + BitVec.ofNat 64 (248+56*k+j) - (sp+528)).toNat :=
+      at_small_offset sp (i := 248+56*k+j) (j := 528) (by omega) (by decide) (by decide)
+        (Or.inl (by omega))
+    rw [Shared.writeLE_other _ _ _ _ _ outer]
+    exact Shared.writeLE_other _ _ _ _ _
+      (at_small_offset sp (i := 248+56*k+j) (j := off+40) (by omega)
+        (by unfold off; omega) (by decide) (Or.inl skipStamp))
+  by_cases last : k = n
+  · subst k
+    have saved : Registered mid.cpu.integer.mem atK := by
+      unfold atK
+      rw [← index]
+      exact copy.registered
+    exact registered_frame (after := t.cpu.integer.mem) saved (fun i hi => by
+      have hit := kept (24+i) (by omega) (by unfold off; omega)
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc] at hit
+      exact hit)
+  · have earlier : k < n := by omega
+    have originalByte (j : Nat) (width : j < 56) :
+        mid.cpu.integer.mem (atK + BitVec.ofNat 64 j) =
+          s.cpu.integer.mem (atK + BitVec.ofNat 64 j) := by
+      apply copy.frame
+      rw [index, slots, atKrep, BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact at_small_offset sp (i := 248+56*k+j) (j := 248+56*n) (by omega) (by omega)
+        (by decide) (Or.inl (by omega))
+    have tag : loadVal .lw s.cpu.integer.mem (atK + 40) = 3 := by
+      have reads : loadVal .lw t.cpu.integer.mem (atK + 40) = loadVal .lw s.cpu.integer.mem (atK + 40) :=
+        loadVal_congr .lw (readLE_congr fun i hi => by
+          change i < 4 at hi
+          have once := kept (40+i) (by omega) (by unfold off; omega)
+          have twice := originalByte (40+i) (by omega)
+          rw [BitVec.ofNat_add, ← BitVec.add_assoc] at once twice
+          exact once.trans twice)
+      exact reads.symm.trans opcode
+    exact registered_frame (after := t.cpu.integer.mem) (previous k earlier tag) (fun i hi => by
+      have once := kept (24+i) (by omega) (by unfold off; omega)
+      have twice := originalByte (24+i) (by omega)
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc] at once twice
+      exact once.trans twice)
+
+#print axioms finish_insert
+
+end Stamp
+
+/-- The main test's real successful Conv2D insertion creates a live
+resolver entry, by consuming the copy and metadata writes in one run. -/
+theorem add_conv_resolution {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (bound : n < 5) (index : s.cpu.integer.reg 10 = BitVec.ofNat 64 n)
+    (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
+    (temporary : Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
+    (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom domain c.cpu.integer ∨ inDom Stamp.domain c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x83788 ∧
+      (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  obtain ⟨a, _, copy, suffix, _, _⟩ := counted.split
+    (inner := fun c : LinuxProcess.Config OS => inDom domain c.cpu.integer)
+    (fun _ active => Or.inl active)
+  have indexBound : (s.cpu.integer.reg 10).toNat < 5 := by
+    rw [index, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
+    exact bound
+  have pieces := copy_into_resolver image pc live link indexBound temporary copy
+  obtain ⟨b, _, stamp, tail, _, _⟩ := suffix.split
+    (inner := fun c : LinuxProcess.Config OS => inDom Stamp.domain c.cpu.integer)
+    (fun _ active => Or.inr active)
+  have result := Stamp.finish_insert image pieces pieces.live (by rwa [pieces.ra]) bound index count previous stamp
+  have outside : ¬ (inDom domain b.cpu.integer ∨ inDom Stamp.domain b.cpu.integer) := by
+    intro active
+    rcases active with h | h
+    · exact (by decide : ¬ domain.mem 0x83788) (result.1 ▸ h.1)
+    · exact (by decide : ¬ Stamp.domain.mem 0x83788) (result.1 ▸ h.1)
+  have final := tail.final outside
+  subst t
+  exact result
+
+#print axioms add_conv_resolution
 
 end PersonScan.ResolverRegistration
