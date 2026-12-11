@@ -307,6 +307,11 @@ def MemcpyWriteWithin (writes : Word → Prop) (s : State) : Prop :=
 
 def MemcpyPC (pc : Word) : Prop := pc ∈ memcpyPCs
 
+def isMemcpyPC (pc : Word) : Bool := memcpyPCs.contains pc
+
+theorem isMemcpyPC_sound {pc : Word} (checked : isMemcpyPC pc = true) : MemcpyPC pc :=
+  List.contains_iff_mem.mp checked
+
 private theorem memcpy_fetch {img : RV64Mixed.Image} {pc : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (inside : MemcpyPC pc) :
     ∃ raw op, img.fetch pc = some raw ∧ RV64Mixed.decodeFetched raw = some (.integer op) ∧
@@ -389,7 +394,7 @@ theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
     exact ih.trans (memcpy_step_frame image conditions.1 conditions.2
       (memcpy_hardware image conditions.1 one) outside)
 
-private theorem memcpy_process_run {OS : Type} {img : RV64Mixed.Image}
+theorem memcpy_process_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {inside : RV64Mixed.State → Prop}
     {s t : LinuxProcess.Config OS} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)

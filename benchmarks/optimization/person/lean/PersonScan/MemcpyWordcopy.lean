@@ -509,6 +509,256 @@ theorem aligned_body_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.S
         rw [preserved x skip, back, State.setPc_mem, carriedFrame x carryOutside]
         exact after x (by omega)
 
+/-- The first store of a residue path may use a cursor initialized by its
+jump-table fragment. The remaining stores use constant offsets from the
+burst base. These facts are all checked against the symbolic outcome. -/
+structure BurstSpan where
+  rows : List Row
+  stop : Word
+  baseReg : Reg
+  firstReg : Reg
+  start : Nat
+  finish : Nat
+  decrement : Word
+
+private def spanStoreOk (shape : BurstSpan) (p : Tm × Nat) : Bool :=
+  match p.1 with
+  | .var r => (r == shape.firstReg.val) && decide (shape.start + p.2 ≤ shape.finish)
+  | .rop .add (.var r) (.lit off) =>
+    (r == shape.baseReg.val) && decide (shape.start ≤ off.toNat ∧ off.toNat + p.2 ≤ shape.finish)
+  | _ => false
+
+private def spanPost (shape : BurstSpan) (σ : Side) : Bool :=
+  Gen.get σ 10 == plus shape.baseReg.val (BitVec.ofNat 64 shape.finish) &&
+    Gen.get σ shape.baseReg.val == plus shape.baseReg.val (BitVec.ofNat 64 shape.finish) &&
+    Gen.get σ 12 == plus 12 (-shape.decrement) &&
+    base σ.mem == .mvar 0 && (stores σ.mem).all (spanStoreOk shape)
+
+private theorem block_word (s : State) (r : Reg) (nonlink : r ≠ 1) :
+    (blockEnv s).w r.val = s.reg r := by
+  have ne : r.val ≠ 1 := by
+    intro h
+    exact nonlink (Fin.ext h)
+  have small : r.val ≠ 63 := by have := r.isLt; omega
+  simp only [blockEnv, ne, small, ite_false, regN, r.isLt, dite_true]
+
+private theorem spanStoreFits {shape : BurstSpan} {s : State} {x : Word} {p : Tm × Nat}
+    (baseOther : shape.baseReg ≠ 1) (firstOther : shape.firstReg ≠ 1)
+    (_finite : shape.finish < 2 ^ 64)
+    (cursor : s.reg shape.firstReg = s.reg shape.baseReg + BitVec.ofNat 64 shape.start)
+    (outside : shape.finish - shape.start ≤ (x - s.reg shape.firstReg).toNat)
+    (checked : spanStoreOk shape p = true) :
+    p.2 ≤ (x - p.1.W (blockEnv s)).toNat := by
+  obtain ⟨term, size⟩ := p
+  unfold spanStoreOk at checked
+  split at checked
+  · rename_i r eq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at checked
+    obtain ⟨regEq, fit⟩ := checked
+    change term = .var r at eq
+    rw [eq, regEq]
+    change size ≤ (x - (blockEnv s).w shape.firstReg.val).toNat
+    rw [block_word s shape.firstReg firstOther]
+    omega
+  · rename_i r off eq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at checked
+    obtain ⟨regEq, start, finish⟩ := checked
+    change term = .rop .add (.var r) (.lit off) at eq
+    rw [eq, regEq]
+    change size ≤ (x - ((blockEnv s).w shape.baseReg.val + off)).toNat
+    rw [block_word s shape.baseReg baseOther]
+    have offset : s.reg shape.baseReg + off =
+        s.reg shape.firstReg + BitVec.ofNat 64 (off.toNat - shape.start) := by
+      rw [← BitVec.ofNat_sub_ofNat_of_le off.toNat shape.start (by omega) start,
+        BitVec.ofNat_toNat, BitVec.setWidth_eq, cursor]
+      bv_omega
+    rw [offset]
+    exact limitWord (index := off.toNat - shape.start) (by omega) (by omega) outside
+  · contradiction
+
+theorem residue_span {shape : BurstSpan} {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (check : checked img.fetch shape.stop shape.rows = true)
+    (plan : confirms shape.rows 300 (first shape.rows shape.stop) (spanPost shape) = true)
+    (separate : shape.stop ∉ shape.rows.map Row.pc)
+    (baseOther : shape.baseReg ≠ 1) (firstOther : shape.firstReg ≠ 1)
+    (finite : shape.finish < 2 ^ 64)
+    (pc : s.integer.pc = first shape.rows shape.stop) (live : s.integer.exit = none)
+    (cursor : s.integer.reg shape.firstReg = s.integer.reg shape.baseReg + BitVec.ofNat 64 shape.start)
+    (run : RegionRun img P shape.rows s t) :
+    t.integer.reg 10 = s.integer.reg shape.baseReg + BitVec.ofNat 64 shape.finish ∧
+    t.integer.reg shape.baseReg = t.integer.reg 10 ∧
+    t.integer.reg 12 = s.integer.reg 12 - shape.decrement ∧ t.integer.exit = none ∧
+    ∀ x, shape.finish - shape.start ≤ (x - s.integer.reg shape.firstReg).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  obtain ⟨σ, post, rep⟩ := observe check pc live separate plan run
+  simp only [spanPost, Bool.and_eq_true, beq_iff_eq] at post
+  obtain ⟨⟨⟨⟨out, baseOut⟩, count⟩, root⟩, footprint⟩ := post
+  have value := regOut rep 10 out
+  have nextCursor := regOut rep shape.baseReg baseOut
+  have remaining := regOut rep 12 count
+  change t.integer.reg 10 = (blockEnv s.integer).w shape.baseReg.val + BitVec.ofNat 64 shape.finish at value
+  change t.integer.reg shape.baseReg = (blockEnv s.integer).w shape.baseReg.val +
+    BitVec.ofNat 64 shape.finish at nextCursor
+  change t.integer.reg 12 = s.integer.reg 12 + (-shape.decrement) at remaining
+  refine ⟨by rwa [block_word _ _ baseOther] at value, nextCursor.trans value.symm,
+    by bv_omega, rep.2.1, ?_⟩
+  intro x outside
+  exact memOut rep root fun p hp => spanStoreFits baseOther firstOther finite cursor outside
+    (List.all_eq_true.mp footprint p hp)
+
+def alignedResidues : List BurstSpan :=
+  [(0xcaa08, 10, 16), (0xcaa12, 13, 24), (0xcaa1c, 10, 32), (0xcaa26, 13, 40),
+   (0xcaa30, 10, 48), (0xcaa3a, 13, 56)].map fun (pc, firstReg, offset) =>
+    ⟨alignedBurst.dropWhile (fun row => row.pc != pc), 0xcaa4c, 15, firstReg, offset, 64, 8⟩
+
+def unalignedResidues : List BurstSpan :=
+  [(0xcab26, 10, 0), (0xcab3c, 29, 8), (0xcab52, 10, 16), (0xcab6a, 29, 24)].map
+    fun (pc, firstReg, offset) =>
+      ⟨unalignedBurst.dropWhile (fun row => row.pc != pc), 0xcab8a, 11, firstReg, offset, 32, 4⟩
+
+private noncomputable def residueChecks (shape : BurstSpan) : Bool :=
+  checked (fetchG Person.Orig.getL 0x8341c) shape.stop shape.rows &&
+  outsidePatches shape.rows &&
+  confirms shape.rows 300 (first shape.rows shape.stop) (spanPost shape) &&
+  decide (shape.stop ∉ shape.rows.map Row.pc ∧ shape.baseReg ≠ 1 ∧ shape.firstReg ≠ 1 ∧
+    shape.finish < 2 ^ 64)
+
+private theorem residuesChecked : (alignedResidues ++ unalignedResidues).all residueChecks = true := by
+  decide +kernel
+
+/-- Each entry point selected by the residue dispatch executes the
+corresponding suffix of the same burst, with its exact smaller frame. -/
+theorem residue_frame {shape : BurstSpan} {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (site : shape ∈ alignedResidues ++ unalignedResidues)
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.integer.pc = first shape.rows shape.stop) (live : s.integer.exit = none)
+    (cursor : s.integer.reg shape.firstReg = s.integer.reg shape.baseReg + BitVec.ofNat 64 shape.start)
+    (run : RegionRun img P shape.rows s t) :
+    t.integer.reg 10 = s.integer.reg shape.baseReg + BitVec.ofNat 64 shape.finish ∧
+    t.integer.reg shape.baseReg = t.integer.reg 10 ∧
+    t.integer.reg 12 = s.integer.reg 12 - shape.decrement ∧ t.integer.exit = none ∧
+    ∀ x, shape.finish - shape.start ≤ (x - s.integer.reg shape.firstReg).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have h := List.all_eq_true.mp residuesChecked shape site
+  simp only [residueChecks, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨bound, unchanged⟩, plan⟩, ⟨separate, baseOther, firstOther, finite⟩⟩ := h
+  exact residue_span (checks_both image bound unchanged) plan separate baseOther firstOther finite
+    pc live cursor run
+
+def alignedLast : List Row :=
+  [⟨0xcaa64, (.compressed, 0x0000e118)⟩]
+
+def unalignedLast : List Row :=
+  [⟨0xcab8c, (.ordinary, 0x00675733)⟩,
+   ⟨0xcab90, (.ordinary, 0x00f696b3)⟩,
+   ⟨0xcab94, (.compressed, 0x00008f55)⟩,
+   ⟨0xcab96, (.compressed, 0x0000e118)⟩]
+
+def unalignedSingle : List Row :=
+  [⟨0xcab06, (.ordinary, 0x00675733)⟩,
+   ⟨0xcab0a, (.ordinary, 0x00f696b3)⟩,
+   ⟨0xcab0e, (.compressed, 0x00008f55)⟩,
+   ⟨0xcab10, (.compressed, 0x0000e118)⟩]
+
+private def lastWordPost (σ : Side) : Bool :=
+  Gen.get σ 10 == .var 10 && Gen.get σ 1 == .var 63 &&
+    base σ.mem == .mvar 0 && stores σ.mem == [(.var 10, 8)]
+
+private def lastWordSites : List (List Row × Word) :=
+  [(alignedLast, 0xcaa66), (unalignedLast, 0xcab98), (unalignedSingle, 0xcab12)]
+
+private theorem lastWordSitesChecked : lastWordSites.all (fun (rows, stop) =>
+    checked (fetchG Person.Orig.getL 0x8341c) stop rows && outsidePatches rows &&
+      confirms rows 300 (first rows stop) lastWordPost && decide (stop ∉ rows.map Row.pc)) = true := by
+  decide +kernel
+
+/-- All three paths that discharge the pending last word write exactly a
+single destination slot and preserve the real (possibly compressed) link. -/
+theorem last_word_frame {rows : List Row} {stop : Word} {img : RV64Mixed.Image} {P : Perm}
+    {s t : RV64Mixed.State}
+    (site : (rows, stop) ∈ lastWordSites)
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.integer.pc = first rows stop) (live : s.integer.exit = none)
+    (run : RegionRun img P rows s t) :
+    t.integer.reg 10 = s.integer.reg 10 ∧ t.integer.reg 1 = s.integer.reg 1 ∧
+    t.integer.exit = none ∧ ∀ x, 8 ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have h := List.all_eq_true.mp lastWordSitesChecked (rows, stop) site
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨bound, untouched⟩, plan⟩, stopOutside⟩ := h
+  obtain ⟨σ, post, rep⟩ := observe (checks_both image bound untouched) pc live stopOutside plan run
+  simp only [lastWordPost, Bool.and_eq_true, beq_iff_eq] at post
+  obtain ⟨⟨⟨a0, link⟩, root⟩, footprint⟩ := post
+  refine ⟨regOut rep 10 a0, regOut rep 1 link, rep.2.1, ?_⟩
+  intro x outside
+  refine memOut rep root (fun p hp => ?_)
+  rw [footprint] at hp
+  have eq := List.mem_singleton.mp hp
+  subst p
+  exact outside
+
+open ConvEvalFrame (isMemcpyPC isMemcpyPC_sound MemcpyPC memcpy_process_run)
+
+private theorem alignedSupported (s : RV64Mixed.State) (inside : AlignedBody s) : MemcpyPC s.integer.pc := by
+  have a : (alignedBurst.map Row.pc).all isMemcpyPC = true := by decide +kernel
+  have b : (alignedCarry.map Row.pc).all isMemcpyPC = true := by decide +kernel
+  rcases inside with burst | branch | carry | jump
+  · exact isMemcpyPC_sound (List.all_eq_true.mp a _ burst)
+  · rw [branch]
+    exact isMemcpyPC_sound (by decide +kernel)
+  · exact isMemcpyPC_sound (List.all_eq_true.mp b _ carry)
+  · rw [jump]
+    exact isMemcpyPC_sound (by decide +kernel)
+
+private theorem unalignedSupported (s : RV64Mixed.State) (inside : UnalignedBody s) :
+    MemcpyPC s.integer.pc := by
+  have a : (unalignedBurst.map Row.pc).all isMemcpyPC = true := by decide +kernel
+  rcases inside with body | finish
+  · exact isMemcpyPC_sound (List.all_eq_true.mp a _ body)
+  · rw [finish]
+    exact isMemcpyPC_sound (by decide +kernel)
+
+theorem aligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0xcaa08) (live : s.cpu.integer.exit = none)
+    (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 15 + 16)
+    (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
+    (positive : 0 < n) (multiple : 8 ∣ n) (within : 8 * n < 2 ^ 64)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => AlignedBody c.cpu) s t) :
+    t.cpu.integer.pc = 0xcaa64 ∧
+    t.cpu.integer.reg 10 = s.cpu.integer.reg 10 + BitVec.ofNat 64 (8*n - 16) ∧
+    t.cpu.integer.reg 12 = 0 ∧
+    ∀ x, 8*n - 16 ≤ (x - s.cpu.integer.reg 10).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x :=
+  aligned_body_frame image entry live cursor remaining positive multiple within
+    (memcpy_process_run image alignedSupported run)
+
+theorem unaligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0xcab26) (live : s.cpu.integer.exit = none)
+    (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 11)
+    (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
+    (positive : 0 < n) (multiple : 4 ∣ n) (within : 8 * n < 2 ^ 64)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => UnalignedBody c.cpu) s t) :
+    t.cpu.integer.pc = 0xcab8c ∧
+    t.cpu.integer.reg 10 = s.cpu.integer.reg 10 + BitVec.ofNat 64 (8*n) ∧
+    t.cpu.integer.reg 12 = 0 ∧
+    ∀ x, 8*n ≤ (x - s.cpu.integer.reg 10).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x :=
+  unaligned_body_frame image entry live cursor remaining positive multiple within
+    (memcpy_process_run image unalignedSupported run)
+
+#print axioms last_word_frame
+#print axioms aligned_process_body_frame
+#print axioms unaligned_process_body_frame
+#print axioms residue_frame
+
 #print axioms aligned_body_frame
 
 #print axioms unaligned_body_frame
