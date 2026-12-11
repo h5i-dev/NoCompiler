@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NoCompiler: Verify and Optimize Your Machine Code</title>
+  <title>NoCompiler: Let AI Write and Optimize Typed Assembly.</title>
   <meta name="description" content="NoCompiler is a typed assembly framework. Prove memory safety and verify that optimized binaries preserve the behavior of the original code, powered by Lean 4.">
   <meta name="author" content="nocompiler-dev">
   <meta name="theme-color" content="#D21C1C">
@@ -15,17 +15,17 @@
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NoCompiler">
-  <meta property="og:title" content="NoCompiler: Verify and Optimize Your Machine Code">
+  <meta property="og:title" content="NoCompiler: Let AI Write and Optimize Typed Assembly.">
   <meta property="og:description" content="A typed assembly framework: prove memory safety, and prove that optimized binaries preserve the original behavior, in Lean 4.">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://nocompiler.dev/">
   <meta property="og:image" content="https://nocompiler.dev/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="NoCompiler: Verify and Optimize Your Machine Code. Typed assembly for RISC-V and Arm, memory safety, equivalence, Lean 4.">
+  <meta property="og:image:alt" content="NoCompiler: Let AI Write and Optimize Typed Assembly. Typed assembly for RISC-V and Arm, memory safety, equivalence, Lean 4.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://nocompiler.dev/og.png">
-  <meta name="twitter:title" content="NoCompiler: Verify and Optimize Your Machine Code">
+  <meta name="twitter:title" content="NoCompiler: Let AI Write and Optimize Typed Assembly.">
   <meta name="twitter:description" content="A typed assembly framework: prove memory safety, and prove that optimized binaries preserve the original behavior, in Lean 4.">
 
   <script type="application/ld+json">
@@ -372,12 +372,16 @@ body > section { position: relative; padding: 44px var(--gut) 50px; border-botto
 
 /* ── Close ── */
 #cta { padding: 90px var(--gut) 100px; }
-#cta .cta-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+#cta .cta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; align-items: start; }
 /* a long command scrolls inside its box rather than widening the column */
-.cta-title { font-family: var(--disp); font-weight: 700; font-size: clamp(28px, 3.2vw, 42px); letter-spacing: -0.035em; line-height: 1.02; margin-top: 18px; color: var(--ink); }
-.cta-paths { display: grid; gap: 20px; margin-top: 26px; }
-.cta-path { border-top: 1px solid var(--line2); padding-top: 18px; }
-.cta-path h3 { font-family: var(--disp); font-size: 20px; font-weight: 600; color: var(--ink); }
+.cta-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 32px; }
+.cta-head .section-title { margin: 0; }
+.cta-paths { display: grid; }
+.cta-path { padding: 16px 0; }
+.cta-path + .cta-path { border-top: 1px solid var(--line2); }
+.cta-path h4, .paper h3 { font-family: var(--disp); font-size: 20px; font-weight: 600; color: var(--ink); }
+.cta-path h4, .paper h3 { display: flex; align-items: baseline; gap: 8px; }
+.cta-path h4::before, .paper h3::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--spot); align-self: start; margin-top: .55em; }
 .cta-path p { margin-top: 4px; font-size: 14px; color: var(--dim); }
 .cta-path .hero-install { margin-top: 12px; }
 .cta-path .hero-install code { font-size: 12px; }
@@ -401,17 +405,19 @@ body > section { position: relative; padding: 44px var(--gut) 50px; border-botto
 .film-expand { font-size: 13px; }
 .film-screen { position: relative; aspect-ratio: 16 / 9; background: #060608; }
 .film-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
-.papers { display: grid; gap: 0; border: 1px solid var(--line2); }
-.paper { position: relative; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 0 16px; padding: 18px 20px; border-bottom: 1px solid var(--line2); transition: background .15s; }
+.papers { display: grid; }
+.paper { padding: 16px 0; }
+.paper + .paper { border-top: 1px solid var(--line2); }
 .paper:hover, .paper.cited { background: color-mix(in srgb, var(--spot-solid) 5%, transparent); }
-.paper:hover h4 { color: var(--spot); }
-.paper h4 a::after { content: ""; position: absolute; inset: 0; }
-.paper-top { display: flex; align-items: center; gap: 12px; }
+.paper-top { align-items: stretch; margin-top: 12px; color: var(--dim); }
+.paper-top > a:first-child { flex: 1; min-width: 0; padding: 12px 14px; }
+.paper-top a:hover { color: var(--spot); }
+.paper-heading { display: flex; align-items: center; gap: 10px; }
+.paper-pdf { flex: none; padding: 3px 8px; border: 1px solid var(--line2); font: 500 10px var(--mono); }
+.paper-pdf:hover { color: var(--spot); border-color: var(--spot); }
+.paper-top .bib-btn { flex: none; margin: 0; padding: 0 12px; border-width: 0 0 0 1px; background: none; }
 .bib-btn { position: relative; z-index: 1; margin-left: auto; padding: 3px 8px; border: 1px solid var(--line2); background: var(--bg); cursor: pointer; font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); transition: color .15s, border-color .15s; }
 .bib-btn:hover, .bib-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
-.paper .pdf { grid-row: span 2; display: grid; place-items: center; height: 66px; border: 1px solid var(--line2); font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--spot); background: var(--bg); }
-.paper .lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--faint); }
-.paper h4 { font-family: var(--disp); font-size: 17px; font-weight: 600; color: var(--ink); line-height: 1.35; margin-top: 4px; transition: color .15s; }
 .cite { padding: 0; }
 
 /* ── Footer ── */
@@ -466,52 +472,35 @@ code.o3 { font-family: var(--mono); font-size: .82em; letter-spacing: -.04em; co
 .big-lbl { margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--faint); line-height: 1.5; }
 .big-lbl code { color: var(--dim); }
 
-/* vision: two inputs converge into NoCompiler. gray = inputs and arrows,
-   yellow = AI, red = NoCompiler, green = the verified result */
-.vz { margin: 24px 0 0; }
-.vz-svg { display: block; width: 100%; max-width: 1180px; height: auto; font-family: var(--sans); }
-.vz-svg text { text-anchor: middle; font-size: 17px; }
-.vz-svg text.vz-sub { font-family: var(--mono); font-size: 12px; fill: var(--faint); }
-.vz-in rect { fill: var(--panel); stroke: var(--line2); stroke-width: 1.2; }
-.vz-in text { fill: var(--text); }
-.vz-ai rect { fill: color-mix(in srgb, var(--yellow) 12%, var(--bg)); stroke: var(--yellow); stroke-width: 1.2; }
-.vz-ai text { fill: var(--yellow); font-weight: 600; }
-.vz-nc rect { fill: color-mix(in srgb, var(--spot-solid) 16%, var(--bg)); stroke: var(--spot); stroke-width: 2; }
-.vz-nc text.vz-name { fill: var(--ink); font-family: var(--disp); font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
-.vz-nc text.vz-sub { fill: var(--spot); }
-.vz-out rect { fill: color-mix(in srgb, var(--green) 10%, var(--bg)); stroke: color-mix(in srgb, var(--green) 70%, transparent); stroke-width: 1.2; }
-.vz-out text { fill: var(--green); font-size: 16px; font-weight: 600; }
-.vz-line { fill: none; stroke: var(--faint); stroke-width: 1.5; marker-end: url(#vz-arrow); }
-.vz-head { fill: var(--faint); }
-/* light moving along each arrow, in the direction of the flow */
-.vz-flow path { fill: none; stroke: var(--ink); stroke-opacity: .75; stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 5 19; animation: vz-flow 1.2s linear infinite; }
-@keyframes vz-flow { to { stroke-dashoffset: -24; } }
-
-/* the phone version */
-.vzm { display: none; }
+/* vision: two paths converge into verification, beside the demo film */
+.vision-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; margin-top: 32px; }
+.vision-content > * { min-width: 0; }
+.vz { margin: 0; }
+.vzm { display: block; }
 .vzm-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .vzm-col { display: flex; flex-direction: column; }
 .vzm-arr.grow { flex: 1; }
-.vzm-col .vzm-node { min-height: 62px; display: flex; flex-direction: column; justify-content: center; }
-.vzm-node { padding: 12px 10px; border: 1px solid var(--line2); background: var(--panel); text-align: center; font-size: 14px; line-height: 1.35; color: var(--text); }
+.vzm-col .vzm-node { min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
+.vzm-node { padding: 9px 10px; border: 1px solid var(--line2); background: var(--panel); text-align: center; font-size: 14px; line-height: 1.35; color: var(--text); }
 .vzm-node small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
 .vzm-node.ai { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 12%, var(--bg)); color: var(--yellow); font-weight: 600; }
-.vzm-node.nc { padding: 16px 10px; border: 2px solid var(--spot); background: color-mix(in srgb, var(--spot-solid) 16%, var(--bg)); color: var(--ink); font-family: var(--disp); font-size: 20px; font-weight: 700; }
+.vzm-node.nc { padding: 12px 10px; border: 2px solid var(--spot); background: color-mix(in srgb, var(--spot-solid) 16%, var(--bg)); color: var(--ink); font-family: var(--disp); font-size: 20px; font-weight: 700; }
 .vzm-node.nc small { color: var(--spot); font-weight: 400; }
 .vzm-node.ok { border-color: color-mix(in srgb, var(--green) 70%, transparent); background: color-mix(in srgb, var(--green) 10%, var(--bg)); color: var(--green); font-weight: 600; }
-.vzm-arr { position: relative; height: 26px; }
-.vzm-arr::before { content: ''; position: absolute; left: 50%; top: 3px; bottom: 7px; width: 1.5px; background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 75%, transparent) 0 5px, transparent 5px) 0 0 / 100% 24px repeat-y, var(--faint); animation: vzm-flow 1.2s linear infinite; }
+.vzm-arr { position: relative; height: 24px; }
+.vzm-arr::before { content: ''; position: absolute; left: 50%; top: 3px; bottom: 7px; width: 1.5px; transform: translateX(-50%); background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 75%, transparent) 0 5px, transparent 5px) 0 0 / 100% 24px repeat-y, var(--faint); animation: vzm-flow 1.2s linear infinite; }
 @keyframes vzm-flow { to { background-position: 0 24px, 0 0; } }
-.vzm-arr::after { content: ''; position: absolute; left: calc(50% - 4px); bottom: 2px; border: 4.5px solid transparent; border-top: 6px solid var(--faint); border-bottom: 0; }
+.vzm-arr::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); bottom: 2px; border: 4.5px solid transparent; border-top: 6px solid var(--faint); border-bottom: 0; }
 /* two stems meet, then one arrow goes down */
-.vzm-join { position: relative; height: 40px; }
+.vzm-join { position: relative; height: 34px; }
 .vzm-join::before { content: ''; position: absolute; left: 25%; right: 25%; top: 0; height: 16px; border: 1.5px solid var(--faint); border-top: 0; }
-.vzm-join::after { content: ''; position: absolute; left: 50%; top: 16px; bottom: 7px; width: 1.5px; background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 75%, transparent) 0 5px, transparent 5px) 0 0 / 100% 24px repeat-y, var(--faint); animation: vzm-flow 1.2s linear infinite; }
+.vzm-join::after { content: ''; position: absolute; left: 50%; top: 16px; bottom: 7px; width: 1.5px; transform: translateX(-50%); background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 75%, transparent) 0 5px, transparent 5px) 0 0 / 100% 24px repeat-y, var(--faint); animation: vzm-flow 1.2s linear infinite; }
 .vzm-join + .vzm-node { position: relative; }
-.vzm-join + .vzm-node::before { content: ''; position: absolute; left: calc(50% - 4.5px); top: -8px; border: 4.5px solid transparent; border-top: 6px solid var(--faint); border-bottom: 0; }
-@media (max-width: 760px) {
-  .vz-svg { display: none; }
-  .vzm { display: block; }
+.vzm-join + .vzm-node::before { content: ''; position: absolute; left: 50%; transform: translateX(-50%); top: -10px; border: 4.5px solid transparent; border-top: 6px solid var(--faint); border-bottom: 0; }
+@media (max-width: 1000px) {
+  .vision-content { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .vision-content .vz { max-width: 650px; }
+  .vision-content .browser-win { max-width: 650px; }
 }
 
 
@@ -539,11 +528,16 @@ code.o3 { font-family: var(--mono); font-size: .82em; letter-spacing: -.04em; co
 .bib[hidden], .research .bib[hidden], .bib pre[hidden] { display: none; }
 .bib-close { padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--mono); font-size: 14px; line-height: 1; color: var(--faint); }
 .bib-close:hover { color: var(--ink); }
-.research { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; margin-top: 40px; align-items: start; }
-/* the BibTeX panel takes the height of the paper list, never sets it */
-.research .bib { align-self: stretch; display: flex; flex-direction: column; height: 0; min-height: 100%; }
-.research .bib pre { flex: 1; min-height: 0; overflow-y: auto; }
-.paper h4 code { font-size: .9em; }
+.research { display: grid; gap: 16px; }
+@media (min-width: 901px) {
+  #cta .cta-grid { row-gap: 0; }
+  #cta .cta-grid > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-self: stretch; }
+  .cta-paths, .research, .research .papers { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+  .cta-paths { grid-row: span 2; }
+  .research .papers { grid-row: span 2; }
+  .research { grid-row: span 3; margin: 0; }
+  .research .bib { margin-top: 16px; }
+}
 
 @media (max-width: 1100px) {
   .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -552,8 +546,7 @@ code.o3 { font-family: var(--mono); font-size: .82em; letter-spacing: -.04em; co
 }
 @media (max-width: 900px) {
   body > section { padding: 56px var(--gut) 60px; }
-  .research { grid-template-columns: minmax(0, 1fr); }
-  .research .bib { height: auto; min-height: 0; }
+  #cta .cta-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .pair-mid { flex-direction: row; padding: 16px 0; }
   .pair-mid::before { display: none; }
@@ -612,9 +605,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 @media (max-width: 1100px) {
   .hero-top { grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 }
-@media (max-width: 1000px) {
-  #cta .cta-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-}
 @media (max-width: 900px) {
   :root { --gut: 20px; }
   html { background-size: 40px 40px; }
@@ -640,7 +630,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   .footer-legal { margin-left: 0; }
   .copy-btn { display: none; }
   .hero-install code { padding: 12px 14px; font-size: 11.5px; }
-  .paper { grid-template-columns: 44px minmax(0, 1fr); padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -682,7 +671,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   <div class="hero-top">
     <div class="hero-lead">
       <div class="hero-badge">Not only Compiler</div>
-      <h1 class="hero-title"><em>Verify and Optimize</em><br>Your Machine Code.</h1>
+      <h1 class="hero-title">Let AI Write and Optimize<br><em>Typed Assembly.</em></h1>
       <p class="hero-sub">
         NoCompiler is a typed assembly framework. <strong><a class="act-line" data-act="safe" href="#memory-safety">Prove memory safety</a></strong> and <strong><a class="act-line" data-act="equiv" href="#optimization">prove optimizations correct</a></strong>, even for AI-generated binaries. Powered by Lean&nbsp;4.
       </p>
@@ -731,64 +720,46 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 <section id="vision">
   <div class="section-head">
     <span class="section-tag">01 / Our vision</span>
-    <h2 class="section-title">Let AI <em>Directly Write and Optimize</em> Typed Assembly.</h2>
+    <h2 class="section-title">Not Only Compiler</h2>
     <p class="section-sub">Why limit AI to writing source code? AI agents can generate machine code directly or further optimize the output of existing compilers, with formal verification providing safety and correctness guarantees.</p>
   </div>
 
-  <figure class="vz" aria-labelledby="vz-title">
-    <svg class="vz-svg" viewBox="0 44 1100 232" role="img" aria-labelledby="vz-title" xmlns="http://www.w3.org/2000/svg">
-      <title id="vz-title">Prompts go through AI code generation, and source code goes through a compiler and then AI code optimization; both converge into NoCompiler's formal verification in Lean 4, which yields verified machine code.</title>
-      <defs>
-        <marker id="vz-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="vz-head" d="M0 0L10 5L0 10Z"/></marker>
-      </defs>
-      <!-- the two inputs, stacked; both AI steps share a column -->
-      <g class="vz-in"><rect x="0" y="56" width="150" height="68"/><text x="75" y="96">Prompts</text></g>
-      <g class="vz-in"><rect x="0" y="196" width="150" height="68"/><text x="75" y="236">Source code</text></g>
-      <g class="vz-in"><rect x="190" y="196" width="170" height="68"/><text x="275" y="225">Compiler output</text><text class="vz-sub" x="275" y="247">LLVM / GCC</text></g>
-      <g class="vz-ai"><rect x="400" y="56" width="200" height="68"/><text x="500" y="96">AI Code Generation</text></g>
-      <g class="vz-ai"><rect x="400" y="196" width="200" height="68"/><text x="500" y="236">AI Code Optimization</text></g>
-      <path class="vz-line" d="M156 90H392"/>
-      <path class="vz-line" d="M156 230H182"/>
-      <path class="vz-line" d="M366 230H392"/>
-      <!-- both converge -->
-      <path class="vz-line" d="M606 90H620V140H632"/>
-      <path class="vz-line" d="M606 230H620V180H632"/>
-      <g class="vz-nc"><rect x="640" y="104" width="225" height="112"/><text class="vz-name" x="752.5" y="155">NoCompiler</text><text class="vz-sub" x="752.5" y="182">Formal Verification · Lean 4</text></g>
-      <path class="vz-line" d="M871 160H892"/>
-      <!-- the same arrows again, carrying the moving light -->
-      <g class="vz-flow" aria-hidden="true">
-        <path d="M156 90H392"/>
-        <path d="M156 230H182"/>
-        <path d="M366 230H392"/>
-        <path d="M606 90H620V140H632"/>
-        <path d="M606 230H620V180H632"/>
-        <path d="M871 160H892"/>
-      </g>
-      <g class="vz-out"><rect x="900" y="126" width="200" height="68"/><text x="1000" y="166">✓ Verified Machine Code</text></g>
-    </svg>
-
-    <!-- the same picture on a phone: the two inputs side by side, converging downward -->
-    <div class="vzm" aria-hidden="true">
-      <div class="vzm-cols">
-        <div class="vzm-col">
-          <div class="vzm-node">Prompts</div>
-          <div class="vzm-arr grow"></div>
-          <div class="vzm-node ai">AI Code Generation</div>
+  <div class="vision-content">
+    <figure class="vz" role="img" aria-label="Prompts go through AI code generation, and source code goes through a compiler and AI code optimization. Both paths converge into NoCompiler formal verification in Lean 4, producing verified machine code.">
+      <div class="vzm" aria-hidden="true">
+        <div class="vzm-cols">
+          <div class="vzm-col">
+            <div class="vzm-node">Prompts</div>
+            <div class="vzm-arr grow"></div>
+            <div class="vzm-node ai">AI Code Generation</div>
+          </div>
+          <div class="vzm-col">
+            <div class="vzm-node">Source code</div>
+            <div class="vzm-arr"></div>
+            <div class="vzm-node">Compiler output <small>LLVM / GCC</small></div>
+            <div class="vzm-arr"></div>
+            <div class="vzm-node ai">AI Code Optimization</div>
+          </div>
         </div>
-        <div class="vzm-col">
-          <div class="vzm-node">Source code</div>
-          <div class="vzm-arr"></div>
-          <div class="vzm-node">Compiler output <small>LLVM / GCC</small></div>
-          <div class="vzm-arr"></div>
-          <div class="vzm-node ai">AI Code Optimization</div>
-        </div>
+        <div class="vzm-join"></div>
+        <div class="vzm-node nc">NoCompiler <small>Formal Verification · Lean 4</small></div>
+        <div class="vzm-arr"></div>
+        <div class="vzm-node ok">✓ Verified Machine Code</div>
       </div>
-      <div class="vzm-join"></div>
-      <div class="vzm-node nc">NoCompiler <small>Formal Verification · Lean 4</small></div>
-      <div class="vzm-arr"></div>
-      <div class="vzm-node ok">✓ Verified Machine Code</div>
-    </div>
-  </figure>
+    </figure>
+    <!-- The demo film uses YouTube's own thumbnail and player. -->
+    <figure class="vision-film browser-win">
+      <div class="win-bar"><span class="win-tab"><i class="fav"></i>NoCompiler &#183; demo film</span><span class="win-plus">+</span><span class="win-ctl"><i></i><i></i><i></i></span></div>
+      <div class="bw-url">
+        <button class="film-btn film-toggle" type="button" aria-label="Play the demo film">&#9654;</button>
+        <span class="bw-addr"><i class="lock"></i><span class="bw-text">youtu.be/OQHdeDxekFE</span></span>
+        <a class="film-btn film-expand" href="https://youtu.be/OQHdeDxekFE" target="_blank" rel="noopener" aria-label="Open the demo film on YouTube" title="Open on YouTube">&#10530;</a>
+      </div>
+      <div class="film-screen">
+        <iframe src="https://www.youtube-nocookie.com/embed/OQHdeDxekFE?rel=0&amp;playsinline=1&amp;enablejsapi=1" title="NoCompiler demo film" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      </div>
+    </figure>
+  </div>
 
 </section>
 
@@ -911,45 +882,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   </div>
 </section>
 
-<!-- ── 04 Research & documentation ─────────────────────────── -->
-<section id="research">
-  <div class="section-head">
-    <span class="section-tag">04 / Research &amp; documentation</span>
-    <h2 class="section-title">Read the Papers.</h2>
-  </div>
-  <div class="research">
-    <div class="papers">
-      <div class="paper">
-        <span class="pdf">PDF</span>
-        <div class="paper-top"><span class="lbl">memory safety</span><button class="bib-btn" type="button" aria-controls="bib-mem" aria-expanded="false">BibTeX</button></div>
-        <h4><a href="https://nocompiler.dev/paper/nocompiler-memory-paper.pdf">Typed RISC-V Assembly with Memory Safety Proved in Lean&nbsp;4</a></h4>
-      </div>
-      <div class="paper">
-        <span class="pdf">PDF</span>
-        <div class="paper-top"><span class="lbl">binary equivalence</span><button class="bib-btn" type="button" aria-controls="bib-eq" aria-expanded="false">BibTeX</button></div>
-        <h4><a href="https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf">Optimizing Machine Code Beyond <code>-O3</code>, with Equivalence Proved in Lean&nbsp;4</a></h4>
-      </div>
-    </div>
-    <figure class="bib" aria-label="BibTeX citation" hidden>
-      <div class="pair-hd"><b>BIBTEX</b><span class="bib-which"></span><button class="bib-copy" type="button">copy</button><button class="bib-close" type="button" aria-label="Close BibTeX">×</button></div>
-<pre id="bib-mem" hidden>@misc{takahashi2026nocompiler_memory,
-  title  = {Not Only Compilers: Typed {RISC-V} Assembly with Memory Safety Proved in {Lean 4}},
-  author = {Takahashi, Hideaki},
-  year   = {2026},
-  url    = {https://nocompiler.dev/paper/nocompiler-memory-paper.pdf},
-  note   = {Preprint}
-}</pre>
-<pre id="bib-eq" hidden>@misc{takahashi2026nocompiler_equivalence,
-  title  = {Not Only Compilers, But Also {LLMs}: Optimizing Machine Code Beyond {-O3}, with Equivalence Proved in {Lean 4}},
-  author = {Takahashi, Hideaki},
-  year   = {2026},
-  url    = {https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf},
-  note   = {Preprint}
-}</pre>
-    </figure>
-  </div>
-</section>
-
 <!-- ── FAQ ────────────────────────────────────────────────── -->
 <section id="faq">
   <div class="faq-wrap">
@@ -980,21 +912,21 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 
 <!-- ── Close ──────────────────────────────────────────────── -->
 <section id="cta">
-  <div class="cta-grid" id="start">
-    <div class="cta-copy">
-      <span class="section-tag">Get started</span>
-      <h2 class="cta-title">Not Only Compiler</h2>
-      <a href="https://github.com/nocompiler-dev/NoCompiler#1-type-checker" class="btn btn-primary" style="margin-top: 28px">Read the tutorial</a>
+  <div class="cta-head" id="start">
+    <h2 class="section-title">Get started</h2>
+  </div>
+  <div class="cta-grid">
+    <div>
       <div class="cta-paths">
         <div class="cta-path">
-          <h3>Install CLI</h3>
+          <h4>Install CLI</h4>
           <div class="hero-install">
             <code><span class="p">$ </span>curl -fsSL https://nocompiler.dev/install.sh | sh</code>
             <button class="copy-btn" type="button">copy</button>
           </div>
         </div>
         <div class="cta-path">
-          <h3>Install Skill for Agents</h3>
+          <h4>Install Skill for Agents</h4>
           <div class="hero-install">
             <code><span class="p">$ </span>npx skills add nocompiler-dev/NoCompiler</code>
             <button class="copy-btn" type="button">copy</button>
@@ -1002,18 +934,37 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
         </div>
       </div>
     </div>
-    <!-- The demo film, embedded straight from YouTube so the player shows YouTube's own thumbnail. -->
-    <figure class="cta-film browser-win">
-      <div class="win-bar"><span class="win-tab"><i class="fav"></i>NoCompiler &#183; demo film</span><span class="win-plus">+</span><span class="win-ctl"><i></i><i></i><i></i></span></div>
-      <div class="bw-url">
-        <button class="film-btn film-toggle" type="button" aria-label="Play the demo film">&#9654;</button>
-        <span class="bw-addr"><i class="lock"></i><span class="bw-text">youtu.be/OQHdeDxekFE</span></span>
-        <a class="film-btn film-expand" href="https://youtu.be/OQHdeDxekFE" target="_blank" rel="noopener" aria-label="Open the demo film on YouTube" title="Open on YouTube">&#10530;</a>
+    <div id="research">
+      <div class="research">
+        <div class="papers">
+          <div class="paper">
+            <div class="paper-heading"><h3 class="lbl">Research paper on memory safety</h3><a class="paper-pdf" href="https://nocompiler.dev/paper/nocompiler-memory-paper.pdf" aria-label="Open the memory safety paper PDF">PDF</a></div>
+            <div class="paper-top hero-install"><a href="https://nocompiler.dev/paper/nocompiler-memory-paper.pdf">Typed RISC-V Assembly with Memory Safety Proved in Lean&nbsp;4</a><button class="bib-btn" type="button" aria-controls="bib-mem" aria-expanded="false">BibTeX</button></div>
+          </div>
+          <div class="paper">
+            <div class="paper-heading"><h3 class="lbl">Research paper on binary equivalence</h3><a class="paper-pdf" href="https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf" aria-label="Open the binary equivalence paper PDF">PDF</a></div>
+            <div class="paper-top hero-install"><a href="https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf">Optimizing Machine Code Beyond -O3, with Equivalence Proved in Lean&nbsp;4</a><button class="bib-btn" type="button" aria-controls="bib-eq" aria-expanded="false">BibTeX</button></div>
+          </div>
+        </div>
+        <figure class="bib" aria-label="BibTeX citation" hidden>
+          <div class="pair-hd"><b>BIBTEX</b><span class="bib-which"></span><button class="bib-copy" type="button">copy</button><button class="bib-close" type="button" aria-label="Close BibTeX">×</button></div>
+<pre id="bib-mem" hidden>@misc{takahashi2026nocompiler_memory,
+  title  = {Not Only Compilers: Typed {RISC-V} Assembly with Memory Safety Proved in {Lean 4}},
+  author = {Takahashi, Hideaki},
+  year   = {2026},
+  url    = {https://nocompiler.dev/paper/nocompiler-memory-paper.pdf},
+  note   = {Preprint}
+}</pre>
+<pre id="bib-eq" hidden>@misc{takahashi2026nocompiler_equivalence,
+  title  = {Not Only Compilers, But Also {LLMs}: Optimizing Machine Code Beyond {-O3}, with Equivalence Proved in {Lean 4}},
+  author = {Takahashi, Hideaki},
+  year   = {2026},
+  url    = {https://nocompiler.dev/paper/nocompiler-equivalence-paper.pdf},
+  note   = {Preprint}
+}</pre>
+        </figure>
       </div>
-      <div class="film-screen">
-        <iframe src="https://www.youtube-nocookie.com/embed/OQHdeDxekFE?rel=0&amp;playsinline=1&amp;enablejsapi=1" title="NoCompiler demo film" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-      </div>
-    </figure>
+    </div>
   </div>
 </section>
 
@@ -1021,7 +972,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   <div class="footer-inner">
     <div class="footer-brand">
       <span class="mark" aria-hidden="true">#:</span>
-      <span>NoCompiler<span class="red"> / a nocompiler-dev project</span></span>
+      <span>NoCompiler</span>
     </div>
     <nav class="footer-links" aria-label="Footer">
       <a href="https://nocompiler.dev/paper/nocompiler-memory-paper.pdf">Memory safety paper</a>
@@ -1524,7 +1475,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   pauseBtn.addEventListener('click', function () { paused = !paused; setPause(); });
   if (reduce) pauseBtn.style.display = 'none';
 })();
-document.querySelectorAll('.cta-film').forEach(function (fig) {
+document.querySelectorAll('.vision-film').forEach(function (fig) {
   var frame = fig.querySelector('.film-screen iframe'), toggle = fig.querySelector('.film-toggle'), playing = false;
   var YT = 'https://www.youtube-nocookie.com';
   // YouTube's iframe API reports state and takes commands by postMessage when enablejsapi=1
