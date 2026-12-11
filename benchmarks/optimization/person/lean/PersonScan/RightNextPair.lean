@@ -7,8 +7,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
 
 def nextPairEnv (ρ : Env) (u : State) : Env :=
-  {ρ with w := fun i => if i = 39 then ρ.w 39 + 1 else if i = 40 then 0 else ρ.w i,
-    m := fun _ => u.mem}
+  ⟨fun i => if i = 39 then ρ.w 39 + 1#64 else if i = 40 then 0#64 else ρ.w i, ρ.h,
+    fun _ => u.mem, ρ.u⟩
 
 private def remainsPixel : Tm := .br .bltu (.var 40) (.var 41)
 private def pairFits : Tm := .br .bltu (.var 39) (.lit 128)
@@ -67,58 +67,6 @@ theorem next_pair_rank {ρ : Env} {k : Nat} {s u : State}
   rw [show product + ρ.w 41 + ρ.w 41 + -ρ.w 41 = product + ρ.w 41 by bv_omega]
   exact rank
 
-/-- If the original filter is below the scratch frame, the typed filter
-frame and the advancing pair bound supply the existing MapSpec bounds
-for the next two filter rows. -/
-theorem next_pair_filter_bounds {ρ : Env}
-    (below : ρ.w 16 ≤ ρ.w 2)
-    (frame : ∀ a, (RightCellFilter.filterRegion ρ).mem a →
-      ¬ (zoneR (ρ.w 2) 0 2384).mem a)
-    (channels : (ρ.w 30).toNat ≤ 256) (depth : (ρ.w 31).toNat ≤ 256)
-    (pair : (ρ.w 39).toNat < 128)
-    (lane : 2 * ((ρ.w 39).toNat + 1) + 1 < (ρ.w 30).toNat) :
-    let base := ρ.w 16 + 2#64 * (ρ.w 39 + 1#64) * ρ.w 31
-    base + 2#64 * ρ.w 31 ≤ ρ.w 2 ∧ base ≤ base + 2#64 * ρ.w 31 := by
-  intro base
-  have space : (ρ.w 30 * ρ.w 31).toNat ≤ (ρ.w 2 - ρ.w 16).toNat := by
-    apply Nat.le_of_not_gt
-    intro overlap
-    have mem : (RightCellFilter.filterRegion ρ).mem (ρ.w 2) := overlap
-    apply frame (ρ.w 2) mem
-    change (ρ.w 2 - (ρ.w 2 - (0 : Word))).toNat < 2384
-    have zero : ρ.w 2 - (ρ.w 2 - (0 : Word)) = 0#64 := by bv_omega
-    rw [zero]
-    decide
-  have gap : (ρ.w 2 - ρ.w 16).toNat = (ρ.w 2).toNat - (ρ.w 16).toNat := by
-    have start := BitVec.le_def.mp below
-    rw [BitVec.toNat_sub]
-    have small : (ρ.w 2).toNat - (ρ.w 16).toNat < 2 ^ 64 := by omega
-    rw [show 2 ^ 64 - (ρ.w 16).toNat + (ρ.w 2).toNat =
-      2 ^ 64 + ((ρ.w 2).toNat - (ρ.w 16).toNat) by omega,
-      Nat.add_mod, Nat.mod_self, Nat.zero_add, Nat.mod_mod, Nat.mod_eq_of_lt small]
-  have full := Nat.mul_le_mul channels depth
-  rw [BitVec.toNat_mul, Nat.mod_eq_of_lt (by omega), gap] at space
-  have prefix := Nat.mul_le_mul_right (ρ.w 31).toNat (by
-    omega : 2 * ((ρ.w 39).toNat + 1) + 2 ≤ (ρ.w 30).toNat)
-  rw [Nat.add_mul] at prefix
-  have baseNat : base.toNat = (ρ.w 16).toNat +
-      2 * ((ρ.w 39).toNat + 1) * (ρ.w 31).toNat := by
-    unfold base
-    simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
-    change ((ρ.w 16).toNat + (((2 * (((ρ.w 39).toNat + 1) % 2^64)) % 2^64) *
-      (ρ.w 31).toNat) % 2^64) % 2^64 = _
-    rw [Nat.mod_eq_of_lt (by omega : (ρ.w 39).toNat + 1 < 2^64),
-      Nat.mod_eq_of_lt (by omega : 2 * ((ρ.w 39).toNat + 1) < 2^64),
-      Nat.mod_eq_of_lt (by omega : 2 * ((ρ.w 39).toNat + 1) * (ρ.w 31).toNat < 2^64),
-      Nat.mod_eq_of_lt (by omega)]
-  have endNat : (base + 2#64 * ρ.w 31).toNat =
-      base.toNat + 2 * (ρ.w 31).toNat := by
-    rw [BitVec.toNat_add, BitVec.toNat_mul]
-    change (base.toNat + (2 * (ρ.w 31).toNat) % 2^64) % 2^64 = _
-    rw [Nat.mod_eq_of_lt (by omega : 2 * (ρ.w 31).toNat < 2^64)]
-    exact Nat.mod_eq_of_lt (by rw [baseNat]; omega)
-  constructor <;> apply BitVec.le_def.mpr <;> rw [endNat] <;> omega
-
 /-- Rebuild the recurrent cut after packing the next pair. The saved
 register and slot equations refer to the checked post-pack endpoint. -/
 theorem next_pair_inv_of_slots {ρ p : Env} {w : Nat → Word} {N k : Nat}
@@ -171,7 +119,7 @@ theorem next_pair_inv_of_slots {ρ p : Env} {w : Nat → Word} {N k : Nat}
     simpa only [oldChannels] using needed
   refine ⟨next, cut, atCut.link, atCut.uf, ?_, rank, bound, ?_⟩
   · intro i hi
-    change (if i = 39 then ρ.w 39 + 1 else if i = 40 then 0 else ρ.w i) = w i
+    change (if i = 39 then ρ.w 39 + 1#64 else if i = 40 then 0#64 else ρ.w i) = w i
     rw [ite_eq_right (by omega : i ≠ 39), ite_eq_right (by omega : i ≠ 40)]
     exact shared i hi
   · exact RightRankZero.buffers_of_repack (p := p) (r := next) (t := t) (v := v)
