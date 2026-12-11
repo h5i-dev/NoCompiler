@@ -286,6 +286,53 @@ theorem quantized_restore {s : State} (pc : s.pc = 0x8ddec) (live : s.exit = non
   exact coversStore (r := 9) (lo := 0) (size := 48) (List.all_eq_true.mp writes p hp)
     (by simpa using outside)
 
+private def helperFactsOk (call : HelperCall) : Bool :=
+  (play call.code call.domain call.cuts call.code.words.size call.code.base [] call.tree).isSome &&
+    (outs call.code call.domain call.cuts call.code.words.size call.code.base call.tree).all (fun o =>
+      o.1.pc == some call.target && o.1.mem == .mvar 0 && Gen.get o.1 2 == .var 2 &&
+      Gen.get o.1 10 == addr 2 (BitVec.ofNat 64 call.outputOffset) &&
+      Gen.get o.1 1 == .lit (call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)))
+
+private noncomputable def helperCheck (call : HelperCall) : Bool :=
+  bindF (fetchG Person.Orig.getL 0x8341c) call.code && unpatched call.code &&
+    helperFactsOk call && decide (call.outputOffset ≤ 192)
+
+private theorem helperCallsChecked : helperCalls.all helperCheck = true := by decide +kernel
+
+structure HelperEntry (call : HelperCall) (s t : State) : Prop where
+  pc : t.pc = call.target
+  live : t.exit = none
+  sp : t.reg 2 = s.reg 2
+  args : t.reg 10 = s.reg 2 + BitVec.ofNat 64 call.outputOffset
+  link : t.reg 1 = call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)
+  mem : t.mem = s.mem
+
+/-- All actual direct calls to GetTensorShape and ConvParamsQuantized from
+ConvEval establish their output address as one of its local stack slots. -/
+theorem helper_entry {call : HelperCall} {s : State} (atSite : call ∈ helperCalls)
+    (pc : s.pc = call.code.base) (live : s.exit = none) (link : aligned (s.reg 1) 4) :
+    bound call.code ∧ call.outputOffset ≤ 192 ∧
+      Prefix call.code call.domain s (HelperEntry call s) := by
+  have checked := List.all_eq_true.mp helperCallsChecked call atSite
+  simp only [helperCheck, Bool.and_eq_true, decide_eq_true_eq] at checked
+  obtain ⟨⟨⟨binding, same⟩, facts⟩, offset⟩ := checked
+  have hlo : bindB Person.Orig.imgL call.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    exact binding
+  simp only [helperFactsOk, Bool.and_eq_true] at facts
+  refine ⟨⟨hlo, bindFinal hlo same⟩, offset, ?_⟩
+  intro n finish run
+  refine consume (c := call.code) (D := call.domain) (cuts := call.cuts)
+    (fuel := call.code.words.size) (tree := call.tree) facts.1 pc live link ?_ run
+  intro o member t rep
+  have out := List.all_eq_true.mp facts.2 o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at out
+  obtain ⟨⟨⟨⟨atPc, memory⟩, sp⟩, args⟩, ra⟩ := out
+  have mem := rep.2.2.2.2.1
+  rw [memory] at mem
+  exact ⟨pc_of_output rep atPc, rep.2.1, reg_of rep 2 sp, reg_of rep 10 args,
+    reg_of rep 1 ra, mem⟩
+
 private def shapeSavedTerm : Tm := .st 8 (.mvar 0) (addr 2 (-8)) (.var 1)
 private def shapeDimsTerm : Tm := .ld .ld shapeSavedTerm (addr 11 8)
 private def shapeBytesTerm : Tm := .rop .mul (.lit 4) (.ld .lw shapeSavedTerm shapeDimsTerm)
@@ -742,6 +789,7 @@ theorem registered_frame {before after : Mem} {object : Word}
     Registered after object :=
   (preserves_saved_word frame).trans registered
 
+#print axioms helper_entry
 #print axioms shapeEnter_bound
 #print axioms shapeRestore_bound
 #print axioms shape_prepare

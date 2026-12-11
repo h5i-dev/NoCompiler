@@ -125,4 +125,49 @@ def tree : Gen.Replay :=
   (.next 0x909f8 0x00813083 (.next 0x909fc 0x01010113 (.stop (some 0x90a00))))
 end ShapeRestore
 
+/-- Straight-line argument setup immediately before ConvEval invokes either
+shape lookup or quantized parameters. Source bytes are rechecked by Lean. -/
+structure HelperCall where
+  code : Code
+  target : Word
+  outputOffset : Nat
+
+def helperCalls : List HelperCall :=
+  [
+    ⟨⟨0x8b9e0, #[0x0a010513#32, 0x00098593#32, 0x00005097#32, 0xfe0080e7#32]⟩, 0x909c8, 160⟩,
+    ⟨⟨0x8b9f4, #[0x08010513#32, 0x00090593#32, 0x00005097#32, 0xfcc080e7#32]⟩, 0x909c8, 128⟩,
+    ⟨⟨0x8ba08, #[0x06010513#32, 0x00048593#32, 0x00005097#32, 0xfb8080e7#32]⟩, 0x909c8, 96⟩,
+    ⟨⟨0x8ba20, #[0x04010513#32, 0x00040593#32, 0x00005097#32, 0xfa0080e7#32]⟩, 0x909c8, 64⟩,
+    ⟨⟨0x8ba9c, #[0x0c010513#32, 0x00090593#32, 0x00005097#32, 0xf24080e7#32]⟩, 0x909c8, 192⟩,
+    ⟨⟨0x8bb3c, #[0x0c010513#32, 0x000a8593#32, 0x000a0613#32, 0x00002097#32, 0x244080e7#32]⟩, 0x8dd8c, 192⟩,
+    ⟨⟨0x8bb58, #[0x0a010513#32, 0x00098593#32, 0x00005097#32, 0xe68080e7#32]⟩, 0x909c8, 160⟩,
+    ⟨⟨0x8bb6c, #[0x08010513#32, 0x00090593#32, 0x00005097#32, 0xe54080e7#32]⟩, 0x909c8, 128⟩,
+    ⟨⟨0x8bb80, #[0x06010513#32, 0x00048593#32, 0x00005097#32, 0xe40080e7#32]⟩, 0x909c8, 96⟩,
+    ⟨⟨0x8bb98, #[0x04010513#32, 0x04010b13#32, 0x00040593#32, 0x00005097#32, 0xe24080e7#32]⟩, 0x909c8, 64⟩,
+    ⟨⟨0x8bbe8, #[0x0c010513#32, 0x000a8593#32, 0x000a0613#32, 0x00002097#32, 0x198080e7#32]⟩, 0x8dd8c, 192⟩,
+    ⟨⟨0x8bc04, #[0x0a010513#32, 0x00098593#32, 0x00005097#32, 0xdbc080e7#32]⟩, 0x909c8, 160⟩,
+    ⟨⟨0x8bc18, #[0x08010513#32, 0x00090593#32, 0x00005097#32, 0xda8080e7#32]⟩, 0x909c8, 128⟩,
+    ⟨⟨0x8bc2c, #[0x06010513#32, 0x00048593#32, 0x00005097#32, 0xd94080e7#32]⟩, 0x909c8, 96⟩,
+    ⟨⟨0x8bc44, #[0x04010513#32, 0x04010b13#32, 0x00040593#32, 0x00005097#32, 0xd78080e7#32]⟩, 0x909c8, 64⟩,
+    ⟨⟨0x8bc94, #[0x0c010513#32, 0x000a8593#32, 0x000a0613#32, 0x00002097#32, 0x0ec080e7#32]⟩, 0x8dd8c, 192⟩,
+    ⟨⟨0x8bcb0, #[0x0a010513#32, 0x00098593#32, 0x00005097#32, 0xd10080e7#32]⟩, 0x909c8, 160⟩,
+    ⟨⟨0x8bcc4, #[0x08010513#32, 0x00090593#32, 0x00005097#32, 0xcfc080e7#32]⟩, 0x909c8, 128⟩,
+    ⟨⟨0x8bcd8, #[0x06010513#32, 0x00048593#32, 0x00005097#32, 0xce8080e7#32]⟩, 0x909c8, 96⟩,
+    ⟨⟨0x8bcf0, #[0x04010513#32, 0x04010b13#32, 0x00040593#32, 0x00005097#32, 0xccc080e7#32]⟩, 0x909c8, 64⟩,
+    ⟨⟨0x8bd74, #[0x0c010513#32, 0x000a8593#32, 0x000a0613#32, 0x00002097#32, 0x00c080e7#32]⟩, 0x8dd8c, 192⟩,
+    ⟨⟨0x8bd90, #[0x0a010513#32, 0x00098593#32, 0x00005097#32, 0xc30080e7#32]⟩, 0x909c8, 160⟩,
+    ⟨⟨0x8bda4, #[0x08010513#32, 0x00090593#32, 0x00005097#32, 0xc1c080e7#32]⟩, 0x909c8, 128⟩,
+    ⟨⟨0x8bdb4, #[0x06010513#32, 0x00048593#32, 0x00005097#32, 0xc0c080e7#32]⟩, 0x909c8, 96⟩,
+    ⟨⟨0x8bdcc, #[0x04010513#32, 0x04010913#32, 0x00040593#32, 0x00005097#32, 0xbf0080e7#32]⟩, 0x909c8, 64⟩
+  ]
+
+def HelperCall.domain (call : HelperCall) : Dom := [(call.code.base, 4 * call.code.words.size)]
+
+def HelperCall.cuts (call : HelperCall) : List (Word × Nat) := [(call.target, 1)]
+
+def HelperCall.tree (call : HelperCall) : Gen.Replay :=
+  (List.range call.code.words.size).foldr (fun idx rest =>
+    .next (call.code.base + BitVec.ofNat 64 (4 * idx)) (call.code.words[idx]!.setWidth 64) rest)
+      (.stop (some call.target))
+
 end PersonScan.CallerPlans
