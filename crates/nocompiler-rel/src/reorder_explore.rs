@@ -1183,26 +1183,58 @@ fn replay_disjoint(
     (a, w): (&T, u64),
     entries: &mut BTreeSet<String>,
 ) -> bool {
-    let key = format!("disjoint {facts:?} {sa:?} {sw} {a:?} {w}");
-    let lits = match DISJOINT_MEMO.with(|m| m.borrow().get(&key).cloned()) {
-        Some(lits) => lits,
-        None => {
-            let mut map = BTreeMap::new();
-            let fs: Vec<T> = facts.iter().map(|f| opaque(f, &mut map)).collect();
-            let lits = disj_lits(a, w, sa, sw, &fs, &mut map);
-            DISJOINT_MEMO.with(|m| m.borrow_mut().insert(key, lits.clone()));
-            lits
+    // two addresses on one base (constant offsets apart): first only the facts over the base's
+    // own atoms (its range), so the rows and the memo do not depend on the rest of the path
+    let (ab, _) = split(a);
+    let (sb, _) = split(sa);
+    if ab == sb {
+        let mut atoms = Vec::new();
+        atoms_of(&ab, &mut atoms);
+        let narrow: Vec<T> = facts
+            .iter()
+            .filter(|f| {
+                let mut v = Vec::new();
+                atoms_of(f, &mut v);
+                !v.is_empty() && v.iter().all(|x| atoms.contains(x))
+            })
+            .cloned()
+            .collect();
+        if let Some(rows) = disjoint_rows(&narrow, (sa, sw), (a, w)) {
+            entries.extend(rows);
+            return true;
         }
-    };
-    if lits.is_empty() {
+    }
+    let Some(rows) = disjoint_rows(facts, (sa, sw), (a, w)) else {
         // the Lean check will reject this load unless another rule certifies it
         eprintln!("uncertified: load {a:?} w{w} past store {sa:?} w{sw}");
         return false;
-    }
-    for l in &lits {
-        entries.insert(replay_smt_fact(facts, l));
-    }
+    };
+    entries.extend(rows);
     true
+}
+
+/// The rows of the case of `disjLits` that holds under `facts` (memoised), if any.
+fn disjoint_rows(facts: &[T], (sa, sw): (&T, u64), (a, w): (&T, u64)) -> Option<Vec<String>> {
+    let key = format!("disjoint {facts:?} {sa:?} {sw} {a:?} {w}");
+    let what = || format!("store {sa:?} w{sw} read {a:?} w{w}");
+    let lits = prof("disjoint", what, || {
+        match DISJOINT_MEMO.with(|m| m.borrow().get(&key).cloned()) {
+            Some(lits) => lits,
+            None => {
+                let mut map = BTreeMap::new();
+                let fs: Vec<T> = facts.iter().map(|f| opaque(f, &mut map)).collect();
+                let lits = disj_lits(a, w, sa, sw, &fs, &mut map);
+                DISJOINT_MEMO.with(|m| m.borrow_mut().insert(key, lits.clone()));
+                lits
+            }
+        }
+    });
+    if lits.is_empty() {
+        return None;
+    }
+    Some(prof("disjoint-core", what, || {
+        lits.iter().map(|l| replay_smt_fact(facts, l)).collect()
+    }))
 }
 
 fn replay_smt_fact(premises: &[T], goal: &T) -> String {
@@ -1942,6 +1974,29 @@ fn summands(t: &T, out: &mut Vec<T>) {
     }
 }
 
+/// `NC_EXPLORE_PROF`: report each replay rule call slower than 100 ms (label, time, operands).
+fn prof<R>(label: &str, what: impl Fn() -> String, f: impl FnOnce() -> R) -> R {
+    if std::env::var_os("NC_EXPLORE_PROF").is_none() {
+        return f();
+    }
+    if label.starts_with("end-") {
+        let w = what();
+        eprintln!("prof-start {label} {}", &w[..w.len().min(400)]);
+    }
+    let start = std::time::Instant::now();
+    let r = f();
+    let took = start.elapsed();
+    if took.as_millis() >= 100 {
+        let w = what();
+        eprintln!(
+            "prof {label} {:.2}s {}",
+            took.as_secs_f64(),
+            &w[..w.len().min(240)]
+        );
+    }
+    r
+}
+
 fn replay_stack_access(
     path: &[T],
     (store, store_width): (&T, u64),
@@ -1949,64 +2004,79 @@ fn replay_stack_access(
     entries: &mut BTreeSet<String>,
     hints: &mut BTreeSet<String>,
 ) -> bool {
+    let what = || format!("store {store:?} w{store_width} read {read:?} w{read_width}");
     let found = match (mentions_sp(store), mentions_sp(read)) {
         (false, true) => {
-            (store_width == 1 && replay_cell_before(path, store, read, read_width, entries, hints))
-                || replay_indexed_span(
+            prof("cell_before", what, || {
+                store_width == 1
+                    && replay_cell_before(path, store, read, read_width, entries, hints)
+            }) || prof("span", what, || {
+                replay_indexed_span(
                     path,
                     (store, store_width),
                     (read, read_width),
                     entries,
                     hints,
                 )
+            })
         }
         (true, false) => {
-            (read_width == 1 && replay_cell_before(path, read, store, store_width, entries, hints))
-                || replay_indexed_span(
+            prof("cell_before", what, || {
+                read_width == 1
+                    && replay_cell_before(path, read, store, store_width, entries, hints)
+            }) || prof("span", what, || {
+                replay_indexed_span(
                     path,
                     (read, read_width),
                     (store, store_width),
                     entries,
                     hints,
                 )
+            })
         }
         (false, false) => {
-            replay_indexed_span(
-                path,
-                (store, store_width),
-                (read, read_width),
-                entries,
-                hints,
-            ) || replay_indexed_span(
-                path,
-                (read, read_width),
-                (store, store_width),
-                entries,
-                hints,
-            ) || replay_array_before(
-                path,
-                (read, read_width),
-                (store, store_width),
-                entries,
-                hints,
-            ) || replay_array_before(
+            prof("span2", what, || {
+                replay_indexed_span(
+                    path,
+                    (store, store_width),
+                    (read, read_width),
+                    entries,
+                    hints,
+                ) || replay_indexed_span(
+                    path,
+                    (read, read_width),
+                    (store, store_width),
+                    entries,
+                    hints,
+                )
+            }) || prof("array_before", what, || {
+                replay_array_before(
+                    path,
+                    (read, read_width),
+                    (store, store_width),
+                    entries,
+                    hints,
+                ) || replay_array_before(
+                    path,
+                    (store, store_width),
+                    (read, read_width),
+                    entries,
+                    hints,
+                )
+            })
+        }
+        _ => false,
+    };
+    found
+        || prof("gap", what, || {
+            replay_gap(
                 path,
                 (store, store_width),
                 (read, read_width),
                 entries,
                 hints,
             )
-        }
-        _ => false,
-    };
-    found
-        || replay_gap(
-            path,
-            (store, store_width),
-            (read, read_width),
-            entries,
-            hints,
-        )
+        })
 }
 
 /// Two indexed accesses in separate arrays, `lo`'s array ending at or before the base of `hi`'s
@@ -5002,7 +5072,48 @@ pub(crate) fn explore(
                 .chain(cut_goals.into_iter().map(|g| (false, g)))
             {
                 let premises = relevant(path, &goal);
-                if let result @ (Some(true) | None) = sat(&premises, &T::Bnot(b(goal.clone()))) {
+                // a nonlinear rank goal: the structural rules first (the solver times out on
+                // these and they are what certifies them then)
+                if is_rank && nonlinear(&goal) {
+                    if let Some(array_use) = replay_array_use(
+                        &ro.signed_word_ranges[side],
+                        state,
+                        path,
+                        &goal,
+                        &mut entries,
+                        &mut rank_checks,
+                    ) {
+                        array_uses.insert(array_use);
+                        continue;
+                    }
+                    if prof(
+                        "end-rank-rules",
+                        || text(&goal, &cx.names, 0),
+                        || {
+                            replay_rank_facts(&premises, &goal, &mut entries, &mut rank_checks)
+                                || replay_rank_bound(
+                                    &premises,
+                                    &goal,
+                                    &mut entries,
+                                    &mut rank_checks,
+                                )
+                        },
+                    ) {
+                        continue;
+                    }
+                }
+                let result = prof(
+                    if is_rank { "end-rank" } else { "end-cut" },
+                    || {
+                        format!(
+                            "{} | {} premises",
+                            text(&goal, &cx.names, 0),
+                            premises.len()
+                        )
+                    },
+                    || sat(&premises, &T::Bnot(b(goal.clone()))),
+                );
+                if let result @ (Some(true) | None) = result {
                     if let Some(array_use) = replay_array_use(
                         &ro.signed_word_ranges[side],
                         state,
