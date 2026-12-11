@@ -120,7 +120,7 @@ pub(super) fn upper(imm: u32) -> i64 {
 }
 
 /// `auipc`/`lui rd` (ordinary, or compressed `c.lui`): destination and value.
-fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
+pub(super) fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
     let (w, x) = fetch(t, pc)?;
     if w == 4 {
         match decode(x)? {
@@ -140,7 +140,7 @@ fn upper_of(t: &Text, pc: u64) -> Option<(u8, u64)> {
 }
 
 /// An instruction adding an immediate to a base register: base, immediate, destination, `jalr`.
-fn low_of(t: &Text, pc: u64) -> Option<(u8, i64, u8, bool)> {
+pub(super) fn low_of(t: &Text, pc: u64) -> Option<(u8, i64, u8, bool)> {
     let (w, x) = fetch(t, pc)?;
     if w == 4 {
         return match decode(x)? {
@@ -575,6 +575,7 @@ impl L4Isa for Rv64Isa {
         zone: u64,
         lo: u64,
         hi: u64,
+        calls: &super::continuations::IndirectCalls,
     ) -> Result<deadstack::StackMapX, String> {
         deadstack::stack_map(
             text,
@@ -584,10 +585,9 @@ impl L4Isa for Rv64Isa {
             zone,
             lo,
             hi,
+            calls,
         )
-        .ok_or_else(|| {
-            "the stack map (--stack-zone) gave up: an instruction writes sp other than by `addi sp, sp, imm`, an unmodelled instruction, a dynamic jump other than a `ret` or an `auipc ra` call, or the region, is met with the window nonempty".into()
-        })
+        .map_err(|error| format!("the stack map (--stack-zone): {error}"))
     }
 
     fn hot_scans(
@@ -601,6 +601,7 @@ impl L4Isa for Rv64Isa {
         lo: u64,
         k: u64,
         zone: u64,
+        calls: &super::continuations::IndirectCalls,
     ) -> Result<super::isa::HotScans, String> {
         let funcs = deadx::functions(elf_bytes);
         let mut regions = vec![(lo, lo + k)];
@@ -620,7 +621,7 @@ impl L4Isa for Rv64Isa {
                 rets.iter().map(|&q| (q, k0.clone())).collect();
             seeds.extend(callee_rets.iter().map(|&q| (q, callee_dead.clone())));
             seeds.push((lo + k, resume_dead.clone()));
-            deadx::dead_map_xs(text, &funcs, &seeds, &regions)
+            deadx::dead_map_xs(text, &funcs, &seeds, &regions, calls)
         };
         let dead = walk(&wide)
             .or_else(|| walk(&but(10..=11)))
@@ -634,9 +635,23 @@ impl L4Isa for Rv64Isa {
         // The stack walk stops only at the displaced entry: the callees are the same code in both
         // images, so the window goes through them (a zone deeper than the function's frame stays
         // live across its calls).
-        let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1])
-            .ok_or("the hot patch's stack map gave up")?;
+        let stack = deadstack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1], calls)
+            .map_err(|error| format!("the hot patch's stack map: {error}"))?;
+        let mut jumps = Vec::new();
+        for pc in dead
+            .1
+            .iter()
+            .chain(&stack.xj)
+            .copied()
+            .collect::<BTreeSet<_>>()
+        {
+            let targets = calls
+                .successors(text, &funcs, pc)
+                .ok_or_else(|| format!("no continuation for map exception {pc:#x}"))?;
+            jumps.extend(targets.into_iter().map(|target| (pc, target)));
+        }
         Ok(super::isa::HotScans {
+            jumps,
             dead,
             stack,
             resume_dead: resume_dead.into_iter().collect(),

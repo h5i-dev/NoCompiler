@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 mod a64;
+pub(crate) mod addr_origins;
+mod continuations;
 mod deadstack;
 mod deadx;
 pub(crate) mod export;
@@ -105,6 +107,10 @@ pub struct L4Args {
     /// them, under the obligations H-retsp and H-deadstack.
     #[arg(long, default_value_t = 0)]
     pub(crate) stack_zone: u64,
+    /// Candidate indirect call edge SOURCE:ENTRY (hex). The caller must prove coverage in Lean.
+    /// Used for RV64 hot-patch placement with a stack zone.
+    #[arg(long = "indirect-call", value_parser = continuations::parse_edge)]
+    pub(crate) indirect_calls: Vec<(u64, u64)>,
     /// The registers that may differ after the region (comma-separated ABI names), for the dead
     /// maps' walks; default: the caller-saved registers but the candidate's results. A smaller
     /// set needs the region's certificate (or hand proof) to observe the others.
@@ -419,10 +425,10 @@ pub(crate) struct Text<'a> {
 
 impl Text<'_> {
     fn get(&self, va: u64, n: u64) -> Option<u32> {
-        if va < self.base || va + n > self.base + self.size {
+        if va < self.base || va.checked_add(n)? > self.base.checked_add(self.size)? {
             return None;
         }
-        let at = (self.off + va - self.base) as usize;
+        let at = usize::try_from(self.off.checked_add(va - self.base)?).ok()?;
         rd(self.bytes, at, n as usize).ok().map(|v| v as u32)
     }
 }
@@ -643,9 +649,28 @@ impl L4Args {
         // The region, disassembled.
         let mut orig = isa.disassemble_region(&text, &header, &fname, lo, hi)?;
 
+        // Placement only: a hot patch with a stack zone, not built. Its theorem is composed by
+        // hand (no generated template covers it, e.g. `Person.ConvHot`); the tool places the
+        // candidate, binds its symbols and reports the placement and the stack map.
+        let place_only = !self.build
+            && hot_patch
+            && self.stack_zone > 0
+            && self.region_proof.is_none()
+            && !self.export_only;
+        if !self.indirect_calls.is_empty() && (!place_only || elf.machine != 243) {
+            return Err("--indirect-call needs RV64 hot-patch placement with a stack zone".into());
+        }
+        let indirect_calls = continuations::IndirectCalls::new(
+            &text,
+            &deadx::functions(&elf.bytes),
+            &self.indirect_calls,
+        )?;
         // The observed registers: the ABI outputs when the registers they leave out are dead
         // after every return site (`dead_map`), else all.
-        let rets = isa.return_sites(&isa.call_sites(&text, ts.vaddr, ts.vaddr + ts.filesz, lo));
+        let mut rets = isa.return_sites(&isa.call_sites(&text, ts.vaddr, ts.vaddr + ts.filesz, lo));
+        rets.extend(indirect_calls.return_sites(lo));
+        rets.sort_unstable();
+        rets.dedup();
         let outs_r = isa.sig_outs(&cand_src, &fname);
         // The registers that may differ after the region: `--dead-regs`, else the caller-saved
         // ones but the results.
@@ -668,7 +693,16 @@ impl L4Args {
                 return Err("--stack-zone with a hand-written region proof or export".into());
             }
             let k = dead.clone().unwrap_or_default();
-            let s = isa.stack_map(&text, &elf.bytes, &rets, &k, self.stack_zone, lo, hi)?;
+            let s = isa.stack_map(
+                &text,
+                &elf.bytes,
+                &rets,
+                &k,
+                self.stack_zone,
+                lo,
+                hi,
+                &indirect_calls,
+            )?;
             eprintln!(
                 "l4: stack map: {} pcs; H-deadstack reads at {} pcs, jumps at {} pcs",
                 s.map.len(),
@@ -679,14 +713,7 @@ impl L4Args {
         } else {
             None
         };
-        // Placement only: a hot patch with a stack zone, not built. Its theorem is composed by
-        // hand (no generated template covers it, e.g. `Person.ConvHot`); the tool places the
-        // candidate, binds its symbols and reports the placement and the stack map.
-        let place_only = !self.build
-            && hot_patch
-            && self.stack_zone > 0
-            && self.region_proof.is_none()
-            && !self.export_only;
+
         let abi_outs = isa.abi_outs(outs_r.as_deref());
         // Where the plain scan gives up: the dead map with exceptions (`deadx`), whose jumps
         // the input contract H-deadjump covers (reported only; `Rel/ReplaceMixedDeadX`).
@@ -1088,7 +1115,11 @@ impl L4Args {
                                 ts.vaddr + ts.filesz,
                                 f,
                             ))
+                            .into_iter()
+                            .chain(indirect_calls.return_sites(f))
                         })
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .into_iter()
                         .collect();
                     let h = isa.hot_scans(
                         &text,
@@ -1100,6 +1131,7 @@ impl L4Args {
                         lo,
                         t.displaced_len,
                         self.stack_zone,
+                        &indirect_calls,
                     )?;
                     let p = format!("L4Gen.{}", self.name);
                     let words = |xs: &[u64]| {
@@ -1109,7 +1141,7 @@ impl L4Args {
                         )
                     };
                     let scans = format!(
-                        "import NoCompiler.Rel.Replacement.Mixed.DeadStack\n\n/-! Generated by `nocompiler-rel l4` (place only, hot patch): the dead map `K` and the stack\n    map `S` around the displaced entry and the callees, seeded at the return sites and the\n    resume pc {}; `Xd`, `Xr`, `Xj`: the pcs of the H-deadjump, H-deadstack read and jump\n    contracts; `rets`: the return sites of the function's callers. -/\n\nnamespace {p}.HotScans\nopen NoCompiler NoCompiler.Rel.ReplaceMixed\n\ndef K : DeadMap := [{}]\n\ndef S : StackMap := {}\n\ndef Xd : List Word := {}\n\ndef Xr : List Word := {}\n\ndef Xj : List Word := {}\n\ndef rets : List Word := {}\n\nend {p}.HotScans\n",
+                        "import NoCompiler.Rel.Replacement.Mixed.DeadStack\n\n/-! Generated by `nocompiler-rel l4` (place only, hot patch): the dead map `K` and the stack\n    map `S` around the displaced entry and the callees, seeded at the return sites and the\n    resume pc {}; `Xd`, `Xr`, `Xj`: the pcs of the H-deadjump, H-deadstack read and jump\n    contracts; `rets`: the return sites of the function's callers. -/\n\nnamespace {p}.HotScans\nopen NoCompiler NoCompiler.Rel.ReplaceMixed\n\ndef K : DeadMap := [{}]\n\ndef S : StackMap := {}\n\ndef Xd : List Word := {}\n\ndef Xr : List Word := {}\n\ndef Xj : List Word := {}\n\ndef rets : List Word := {}\n\n/-- Candidate edges; coverage by the reached steps is a separate proof obligation. -/\ndef jumpEdges : List (Word × Word) := [{}]\ndef indirectLinks : List (Word × Word × Word) := [{}]\n\nend {p}.HotScans\n",
                         hex(lo + t.displaced_len),
                         h.dead
                             .0
@@ -1122,6 +1154,16 @@ impl L4Args {
                         words(&h.stack.xr),
                         words(&h.stack.xj),
                         words(&rets),
+                        h.jumps
+                            .iter()
+                            .map(|(pc, dst)| format!("({pc:#x}, {dst:#x})"))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        indirect_calls
+                            .links()
+                            .map(|(pc, dst, link)| format!("({pc:#x}, {dst:#x}, {link:#x})"))
+                            .collect::<Vec<_>>()
+                            .join(", "),
                     );
                     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                     fs::write(dir.join("HotScans.lean"), scans).map_err(|e| e.to_string())?;
@@ -1273,7 +1315,12 @@ impl L4Args {
         }
 
         // Call sites, and the prechecks of the kernel scans.
-        let (sites, mut problems) = isa.precheck_text(&text, lo, hi);
+        let (mut sites, mut problems) = isa.precheck_text(&text, lo, hi);
+        sites.extend(
+            indirect_calls
+                .links()
+                .filter_map(|(pc, entry, _)| (entry == lo).then_some(pc)),
+        );
         // Data: the file part of the LOAD segments, merged, without the region.
         let mut ranges: Vec<(u64, u64)> = Vec::new();
         let mut parts: Vec<(u64, u64)> =
