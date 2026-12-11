@@ -366,6 +366,8 @@ theorem candidate_setup_prelude {OS : Type} {model : Model OS} {choose : Selecto
     {r : Config OS} {finish : State} {n : Nat}
     (pc : r.cpu.integer.pc = 0x10e2e0) (live : r.cpu.integer.exit = none)
     (link : aligned (r.cpu.integer.reg 1) 4)
+    (stackLo : (2288 : Word) ≤ r.cpu.integer.reg 2)
+    (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
     (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
@@ -373,21 +375,25 @@ theorem candidate_setup_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (layout : ∀ u, u.pc = 0x10e31c →
       Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
-      PersonInitialMap.BodyLayout u) :
+      Person.Fast.Heads.PackBounds u) :
     ∃ v : Config OS, CandidateHead v.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
       ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
-  obtain ⟨u, m, ⟨uPc, uLive, uLink⟩, setup, tail, shorter⟩ :=
+  obtain ⟨u, m, ⟨uPc, uLive, uLink, uSP⟩, setup, tail, shorter⟩ :=
     Person.Fast.Heads.candidate_setup pc live link run
   let body := {r with cpu := {r.cpu with integer := u}}
   have accessBody : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
       model.permissions model.executable body :=
     fun s t reached inside step => access s t (setup.trans reached) inside step
+  have bodySP : u.reg 2 < 0x1000000000000000 := by
+    rw [uSP]
+    bv_omega
   obtain ⟨v, result, bodyPath, k, shorterBody, rest⟩ :=
     candidate_body_prelude (choose := choose) (r := body) uPc uLive (uLink.symm ▸ link)
-      (layout u uPc setup) tail accessBody
+      (Person.Fast.Heads.body_layout_of_pack_bounds (uLink.symm ▸ link) bodySP (layout u uPc setup))
+      tail accessBody
   have setupPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current body) :=
     lift_bound_steps Person.ConvFinal.bindR setup access
@@ -400,6 +406,8 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
     {r : Config OS} {finish : State} {n : Nat}
     (pc : r.cpu.integer.pc = 0x8d3e8) (live : r.cpu.integer.exit = none)
     (link : aligned (r.cpu.integer.reg 1) 4)
+    (stackLo : (2384 : Word) ≤ r.cpu.integer.reg 2)
+    (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
     (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
@@ -407,7 +415,7 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (layout : ∀ u, u.pc = 0x10e31c →
       Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
-      PersonInitialMap.BodyLayout u) :
+      Person.Fast.Heads.PackBounds u) :
     ∃ v : Config OS, (v.cpu.integer.pc = 0x10e084 ∨ CandidateHead v.cpu.integer) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
@@ -419,7 +427,7 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
   have entryPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current cut) :=
     lift_bound_steps Person.ConvFinal.bindR entry access
-  rcases atCut with fallback | ⟨fast, ra⟩
+  rcases atCut with fallback | ⟨fast, ra, sp⟩
   · exact ⟨cut, .inl fallback, entryPath, m, shorter, tail⟩
   · have cutAccess : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
         model.permissions model.executable cut :=
@@ -428,8 +436,10 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
       change aligned (u.reg 1) 4
       rw [ra]
       decide
+    have lo : (2288 : Word) ≤ u.reg 2 := by rw [sp]; bv_omega
+    have hi : u.reg 2 ≤ 0x1000000000000000 := by rw [sp]; bv_omega
     obtain ⟨v, result, path, k, lt, rest⟩ :=
-      candidate_setup_prelude (choose := choose) (r := cut) fast uLive alignedLink tail cutAccess
+      candidate_setup_prelude (choose := choose) (r := cut) fast uLive alignedLink lo hi tail cutAccess
         (fun x xPc reached => layout x xPc (entry.trans reached))
     exact ⟨v, .inr result, entryPath.trans path, k, Nat.lt_trans lt shorter, rest⟩
 

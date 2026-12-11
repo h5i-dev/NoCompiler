@@ -113,14 +113,17 @@ theorem rows_sound : TabNOk rows := by
 
 private def rankSlot : Tm := .rop .add (.var 2) (.lit 16)
 
-theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+/-- A lane writes one byte of the nonwrapping output range. This
+calculation uses no ordering between output and stack. -/
+theorem storeAddr_output_range {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (ρ.w 29).toNat ≤ ((storeAddr lane).W ρ).toNat ∧
-      ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
+      ((storeAddr lane).W ρ).toNat <
+        (ρ.w 29).toNat + (ρ.w 3).toNat * (ρ.w 4).toNat * (ρ.w 30).toNat := by
   have hf : P0R.Holds ρ := by
     have sub : P0R.all (fun q => path.contains q) = true := by native_decide
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
-  obtain ⟨_, hj, _, _, _, _, _, _, below, sp⟩ := headR hf
+  obtain ⟨_, hj, _, _, _, _, _, _, _, _⟩ := headR hf
   obtain ⟨hPixel, offset, hSize, size⟩ := offR hf
   have ordered := fact_of hp (by native_decide :
     Tm.bnot (.br .bltu
@@ -131,7 +134,6 @@ theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
   have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr
     (Nat.le_of_not_gt (of_decide_eq_false ordered)))
   rw [hSize] at nowrap
-  rw [Nat.mod_eq_of_lt nowrap] at below
   let a := (storeAddr lane).W ρ
   have il := lane.isLt
   have an : a.toNat = (ρ.w 29).toNat + 2 * (ρ.w 39).toNat +
@@ -149,8 +151,84 @@ theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
   change _ ≤ a.toNat ∧ a.toNat < _
   omega
 
+/-- The old certificate's ordered layout implies the more specific
+below-stack corollary used by its existing decision rows. -/
+theorem storeAddr_bounds {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
+    (ρ.w 29).toNat ≤ ((storeAddr lane).W ρ).toNat ∧
+      ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := by
+  have hf : P0R.Holds ρ := by
+    have sub : P0R.all (fun q => path.contains q) = true := by native_decide
+    intro q hq
+    exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
+  obtain ⟨_, _, _, _, _, _, _, _, below, _⟩ := headR hf
+  have ordered := fact_of hp (by native_decide :
+    Tm.bnot (.br .bltu
+      (.rop .add (.var 29) (.rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30)))
+      (.var 29)) ∈ cutFacts)
+  simp only [Tm.B_bnot, Tm.B_br, evalBr, Tm.W_var, Tm.W_rop, evalR,
+    Bool.not_eq_true', BitVec.ult] at ordered
+  have nowrap := Person.NestArith.nowrap (BitVec.le_def.mpr
+    (Nat.le_of_not_gt (of_decide_eq_false ordered)))
+  rw [(offR hf).2.2.1] at nowrap
+  rw [Nat.mod_eq_of_lt nowrap] at below
+  obtain ⟨lower, upper⟩ := storeAddr_output_range hp lane
+  exact ⟨lower, Nat.lt_of_lt_of_le upper below⟩
+
 theorem storeAddr_below_sp {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     ((storeAddr lane).W ρ).toNat < (ρ.w 2).toNat := (storeAddr_bounds hp lane).2
+
+/-- The rank slot and either output lane are disjoint when the actual
+byte intervals are separated. Either relative ordering is allowed. -/
+theorem rankSlot_separated_of_disjoint {ρ : Env} (lane : Fin 2)
+    (sp : (ρ.w 2).toNat < 2 ^ 60)
+    (storeFits : ((storeAddr lane).W ρ).toNat + 1 < 2 ^ 64)
+    (apart : ((storeAddr lane).W ρ).toNat + 1 ≤ (ρ.w 2).toNat + 16 ∨
+      (ρ.w 2).toNat + 24 ≤ ((storeAddr lane).W ρ).toNat) :
+    (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by
+  let a := (storeAddr lane).W ρ
+  let b := rankSlot.W ρ
+  have bn : b.toNat = (ρ.w 2).toNat + 16 := by
+    simp only [b, rankSlot, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR, BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by change (ρ.w 2).toNat + 16 < 2 ^ 64; omega)
+  have aNext : (a + 1#64).toNat = a.toNat + 1 := by
+    rw [BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt storeFits
+  have bLast : (b + 7#64).toNat = b.toNat + 7 := by
+    rw [BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by change b.toNat + 7 < 2 ^ 64; omega)
+  have bNext : (b + 8#64).toNat = b.toNat + 8 := by
+    rw [BitVec.toNat_add]
+    exact Nat.mod_eq_of_lt (by change b.toNat + 8 < 2 ^ 64; omega)
+  simp only [disjT, disjLits, List.foldr_cons, List.foldr_nil, orT_B, Tm.B_blit,
+    Bool.or_false, Bool.or_eq_true]
+  rcases apart with before | after
+  · change a.toNat + 1 ≤ (ρ.w 2).toNat + 16 at before
+    left
+    simp only [andT, Tm.B_bnot, orT_B, Bool.not_or, Bool.not_not, Bool.and_eq_true,
+      Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, Bool.not_eq_true']
+    refine ⟨?_, ?_, ?_⟩
+    · change (a + 1#64).ult a = false
+      rw [BitVec.ult, aNext]
+      simp
+    · change b.ult (a + 1#64) = false
+      rw [BitVec.ult, bn, aNext]
+      exact decide_eq_false (by omega)
+    · change (b + 7#64).ult b = false
+      rw [BitVec.ult, bLast]
+      simp
+  · right
+    simp only [andT, Tm.B_bnot, orT_B, Bool.not_or, Bool.not_not, Bool.and_eq_true,
+      Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, Bool.not_eq_true']
+    refine ⟨?_, ?_, ?_⟩
+    · change (b + 8#64).ult b = false
+      rw [BitVec.ult, bNext]
+      simp
+    · change a.ult (b + 8#64) = false
+      change (ρ.w 2).toNat + 24 ≤ a.toNat at after
+      rw [BitVec.ult, bNext, bn]
+      exact decide_eq_false (by omega)
+    · change (a + 0#64).ult a = false
+      simp [BitVec.ult]
 
 private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2) :
     (disjT rankSlot (storeAddr lane) 8 1).B ρ = true := by
@@ -159,33 +237,8 @@ private theorem rankSlot_separated {ρ : Env} (hp : path.Holds ρ) (lane : Fin 2
     intro q hq
     exact hp q (List.contains_iff_mem.mp (List.all_eq_true.mp sub q hq))
   have sp := (headR hf).2.2.2.2.2.2.2.2.2
-  let a := (storeAddr lane).W ρ
-  let b := rankSlot.W ρ
-  have below : a.toNat < (ρ.w 2).toNat := storeAddr_below_sp hp lane
-  have bn : b.toNat = (ρ.w 2).toNat + 16 := by
-    simp only [b, rankSlot, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR, BitVec.toNat_add]
-    exact Nat.mod_eq_of_lt (by change (ρ.w 2).toNat + 16 < 2 ^ 64; omega)
-  have aNext : (a + 1#64).toNat = a.toNat + 1 := by
-    rw [BitVec.toNat_add]
-    exact Nat.mod_eq_of_lt (by change a.toNat + 1 < 2 ^ 64; omega)
-  have bLast : (b + 7#64).toNat = b.toNat + 7 := by
-    rw [BitVec.toNat_add]
-    exact Nat.mod_eq_of_lt (by change b.toNat + 7 < 2 ^ 64; omega)
-  simp only [disjT, disjLits, List.foldr_cons, List.foldr_nil, orT_B, Tm.B_blit,
-    Bool.or_false, Bool.or_eq_true]
-  left
-  simp only [andT, Tm.B_bnot, orT_B, Bool.not_or, Bool.not_not, Bool.and_eq_true,
-    Tm.B_br, evalBr, Tm.W_rop, evalR, Tm.W_lit, Bool.not_eq_true']
-  refine ⟨?_, ?_, ?_⟩
-  · change (a + 1#64).ult a = false
-    rw [BitVec.ult, aNext]
-    simp
-  · change b.ult (a + 1#64) = false
-    rw [BitVec.ult, bn, aNext]
-    exact decide_eq_false (by omega)
-  · change (b + 7#64).ult b = false
-    rw [BitVec.ult, bLast]
-    simp
+  have below := storeAddr_below_sp hp lane
+  exact rankSlot_separated_of_disjoint lane sp (by omega) (.inl (by omega))
 
 def rankRows : TabN :=
   ([0, 1] : List (Fin 2)).map fun w => (path, norm (disjT rankSlot (storeAddr w) 8 1), true)

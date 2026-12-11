@@ -198,13 +198,14 @@ theorem candidate_body_permissions (T : Typed.TokEnv) {a} {s : State}
 
 private theorem jumpShape :
     ((play RJump.code Drc RJump.cuts RJump.fuel RJump.entry [] RJump.tree).getD []).all
-      (fun o => (o.1.pc == some 0x10e000) && (get o.1 1 == .var 1)) = true := by
+      (fun o => (o.1.pc == some 0x10e000) && (get o.1 1 == .var 1) && (get o.1 2 == .var 2)) = true := by
   decide +kernel
 
 private theorem patchShape :
     ((play RPatch.code Drc RPatch.cuts RPatch.fuel RPatch.entry [] RPatch.tree).getD []).all
       (fun o => (o.1.pc == some 0x10e084) ||
-        ((o.1.pc == some 0x10e2e0) && (get o.1 1 == .lit 0x10e078))) = true := by
+        ((o.1.pc == some 0x10e2e0) && (get o.1 1 == .lit 0x10e078) &&
+          (get o.1 2 == nf (.rop .sub (.var 2) (.lit 96))))) = true := by
   decide +kernel
 
 /-- Replay the candidate entry jump and guard against one counted run.
@@ -212,36 +213,41 @@ The guard's fallback and fast body entry are both represented. -/
 theorem candidate_entry {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
-    ∃ u m, ((u.pc = 0x10e084 ∨ (u.pc = 0x10e2e0 ∧ u.reg 1 = 0x10e078)) ∧ u.exit = none) ∧
+    ∃ u m, ((u.pc = 0x10e084 ∨ (u.pc = 0x10e2e0 ∧ u.reg 1 = 0x10e078 ∧ u.reg 2 = s.reg 2 - 96)) ∧ u.exit = none) ∧
       Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
       Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   have entryRep := Gen.entrySide_rep (M := mach cRcF) 1 s RJump.entry pc live trivial
-  have jump := applyPlan (Post := fun v => v.pc = 0x10e000 ∧ v.exit = none ∧ v.reg 1 = s.reg 1)
+  have jump := applyPlan (Post := fun v => v.pc = 0x10e000 ∧ v.exit = none ∧ v.reg 1 = s.reg 1 ∧ v.reg 2 = s.reg 2)
     PersonFinalMatches.jump jumpPlan entryRep link (by intro f hf; cases hf) run (by
       intro o ho vPath v hv
       have h := List.all_eq_true.mp jumpShape o ho
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       have ra := hv.2.2.1 1 (by decide)
-      rw [h.2] at ra
-      exact ⟨pc_of_output hv h.1, hv.2.1, ra⟩)
-  obtain ⟨v, k, ⟨vPc, vLive, vLink⟩, jumpSteps, tail, shorter⟩ := jump
+      have sp := hv.2.2.1 2 (by decide)
+      rw [h.1.2] at ra
+      rw [h.2] at sp
+      exact ⟨pc_of_output hv h.1.1, hv.2.1, ra, sp⟩)
+  obtain ⟨v, k, ⟨vPc, vLive, vLink, vSP⟩, jumpSteps, tail, shorter⟩ := jump
   have patchRep := Gen.entrySide_rep (M := mach cRcF) 1 v RPatch.entry vPc vLive trivial
   have patchLink : (mach cRcF).retOk ((Gen.entryEnv (M := mach cRcF) v).w 1) := by
     change aligned (v.reg 1) 4
     rw [vLink]
     exact link
-  have patch := applyPlan (Post := fun u => (u.pc = 0x10e084 ∨ (u.pc = 0x10e2e0 ∧ u.reg 1 = 0x10e078)) ∧ u.exit = none)
+  have patch := applyPlan (Post := fun u => (u.pc = 0x10e084 ∨ (u.pc = 0x10e2e0 ∧ u.reg 1 = 0x10e078 ∧ u.reg 2 = s.reg 2 - 96)) ∧ u.exit = none)
     PersonFinalMatches.patch patchPlan patchRep patchLink
     (by intro f hf; cases hf) tail (by
       intro o ho uPath u hu
       have h := List.all_eq_true.mp patchShape o ho
       simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
       refine ⟨?_, hu.2.1⟩
-      rcases h with fallback | ⟨fast, linkTerm⟩
+      rcases h with fallback | ⟨⟨fast, linkTerm⟩, spTerm⟩
       · exact .inl (pc_of_output hu fallback)
       · have ra := hu.2.2.1 1 (by decide)
         rw [linkTerm] at ra
-        exact .inr ⟨pc_of_output hu fast, ra⟩)
+        have sp := hu.2.2.1 2 (by decide)
+        rw [spTerm, nf_W] at sp
+        change u.reg 2 = v.reg 2 - 96 at sp
+        exact .inr ⟨pc_of_output hu fast, ra, sp.trans (congrArg (· - 96) vSP)⟩)
   obtain ⟨u, m, post, patchSteps, rest, lt⟩ := patch
   exact ⟨u, m, post, jumpSteps.trans patchSteps, rest, Nat.lt_trans lt shorter⟩
 
@@ -266,13 +272,14 @@ theorem candidate_typed_body (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokF
 
 private theorem setupShape :
     ((play RSetup.code Drc RSetup.cuts RSetup.fuel RSetup.entry [] RSetup.tree).getD []).all
-      (fun o => (o.1.pc == some 0x10e31c) && (get o.1 1 == .var 1)) = true := by decide +kernel
+      (fun o => (o.1.pc == some 0x10e31c) && (get o.1 1 == .var 1) &&
+        (get o.1 2 == nf (.rop .sub (.var 2) (.lit 2288)))) = true := by decide +kernel
 
 /-- The exact candidate body setup reaches the entry consumed by MapSpec. -/
 theorem candidate_setup {s sf : State} {n : Nat}
     (pc : s.pc = 0x10e2e0) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
-    ∃ u m, (u.pc = 0x10e31c ∧ u.exit = none ∧ u.reg 1 = s.reg 1) ∧
+    ∃ u m, (u.pc = 0x10e31c ∧ u.exit = none ∧ u.reg 1 = s.reg 1 ∧ u.reg 2 = s.reg 2 - 2288) ∧
       Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
       Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s RSetup.entry pc live trivial
@@ -283,8 +290,174 @@ theorem candidate_setup {s sf : State} {n : Nat}
     have check := List.all_eq_true.mp setupShape o ho
     simp only [Bool.and_eq_true, beq_iff_eq] at check
     have ra := hu.2.2.1 1 (by decide)
-    rw [check.2] at ra
-    exact ⟨pc_of_output hu check.1, hu.2.1, ra⟩
+    have sp := hu.2.2.1 2 (by decide)
+    rw [check.1.2] at ra
+    rw [check.2, nf_W] at sp
+    exact ⟨pc_of_output hu check.1.1, hu.2.1, ra, sp⟩
+
+private def packEnv (t : State) : Env :=
+  { Gen.entryEnv (M := PersonInitialMap.IM) t with
+    w := fun i => match i with
+      | 32 => 0 | 33 => t.reg 2 | 34 => t.reg 16 | 35 => t.reg 26 | 36 => t.reg 1
+      | 37 => t.reg 9 | 38 => t.reg 18 | 39 => t.reg 19 | 40 => t.reg 20
+      | 41 => t.reg 21 | 42 => t.reg 22 | 43 => t.reg 23 | 44 => t.reg 24
+      | 45 => t.reg 25 | 46 => t.reg 27
+      | _ => (Gen.entryEnv (M := PersonInitialMap.IM) t).w i
+    m := fun _ => t.mem }
+
+private def packRegs : List (Reg × Tm) :=
+  [(2, .var 33), (10, .rop .add (.rop .add (.var 33) (.lit 136)) (.rop .mul (.lit 8) (.var 32))),
+   (11, .rop .sub (.var 35) (.var 32)), (26, .var 35), (12, .rop .add (.var 34) (.var 32)),
+   (16, .var 34), (1, .var 36), (9, .var 37), (18, .var 38), (19, .var 39),
+   (20, .var 40), (21, .var 41), (22, .var 42), (23, .var 43), (24, .var 44),
+   (25, .var 45), (27, .var 46)]
+
+private def packFacts : List Tm :=
+  [.br .bltu (.var 32) (.var 35), .bnot (.br .bltu (.lit 256) (.var 35)),
+   .br .bltu (.var 33) (.lit 0x1000000000000000),
+   .bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35)))),
+   .bnot (.br .bltu (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35))) (.var 34))]
+
+/-- Initialize the real pack-loop invariant from the concrete setup
+registers and filter bounds. At iteration zero the map memory relation
+uses the current memory directly. -/
+theorem ready_at_pack_head {t : State}
+    (pc : t.pc = 0x10e3f0) (live : t.exit = none)
+    (buffer : t.reg 10 = t.reg 2 + 136)
+    (count : t.reg 11 = t.reg 26) (filter : t.reg 12 = t.reg 16)
+    (positive : (0 : Word) < t.reg 26) (bound : t.reg 26 ≤ 256)
+    (stack : t.reg 2 < 0x1000000000000000)
+    (below : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2)
+    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26)
+    (height : PersonInitialMap.HasHeight (t.reg 2) t.mem)
+    (link : aligned (t.reg 1) 4) :
+    ∃ ρ, PersonInitialMap.Ready ρ t := by
+  let ρ := packEnv t
+  have ret : PersonInitialMap.IM.retOk (ρ.w 1) := link
+  have regs : ∀ q ∈ packRegs, PersonInitialMap.IM.reg t q.1.val = q.2.W ρ := by
+    intro q h
+    simp only [packRegs, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
+      subst q <;> try rfl
+    · change t.reg 10 = t.reg 2 + 136 + 8 * 0
+      simpa using buffer
+    · change t.reg 11 = t.reg 26 - 0
+      simpa using count
+    · change t.reg 12 = t.reg 16 + 0
+      simpa using filter
+  have facts : ∀ f ∈ packFacts, f.B ρ = true := by
+    intro f h
+    simp only [packFacts, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with h | h | h | h | h <;> subst f
+    · exact decide_eq_true positive
+    · change (!decide ((256 : Word) < t.reg 26)) = true
+      simpa using bound
+    · exact decide_eq_true stack
+    · change (!decide (t.reg 2 < t.reg 16 + 2 * t.reg 26)) = true
+      simpa using below
+    · change (!decide (t.reg 16 + 2 * t.reg 26 < t.reg 16)) = true
+      simpa using noWrap
+  have cut : CutHolds (M := PersonInitialMap.IM) PersonInitialMap.II.ra
+      PersonInitialMap.J.C ρ (ρ.w PersonInitialMap.II.ra) t t :=
+    ⟨pc, pc, live, live, trivial, trivial, regs, regs, rfl, rfl, facts⟩
+  have inv : PersonInitialMap.J.Inv PersonInitialMap.IM PersonInitialMap.II ρ.w ρ 0 t :=
+    ⟨ρ, cut, ret, rfl, (fun _ _ => rfl), rfl, (fun _ _ => rfl),
+      (fun _ _ => rfl), (fun _ h => (BitVec.not_lt_zero h).elim)⟩
+  refine ⟨ρ, ⟨⟨rfl, inv, ?_⟩, height, link⟩⟩
+  change (0 : Word) < t.reg 26 - 0
+  simpa using positive
+
+private def unsignedWordLoad : Tm → Bool
+  | .ld .lwu _ _ => true
+  | _ => false
+
+private theorem unsignedWordLoad_value {ρ : Env} {term : Tm}
+    (checked : unsignedWordLoad term = true) :
+    ∃ x : BitVec 32, term.W ρ = x.setWidth 64 := by
+  cases term <;> simp only [unsignedWordLoad, Bool.false_eq_true] at checked
+  case ld op m a =>
+    cases op <;> simp only [unsignedWordLoad, Bool.false_eq_true] at checked
+    case lwu =>
+      exact ⟨_, Person.ConvGuard.lwu_eq _ _⟩
+
+private theorem packStartPins : PersonInitialMap.bodyOuts.all (fun o =>
+    if o.1.pc == some 0x10e3f0 then
+      (get o.1 10 == nf (.rop .add (get o.1 2) (.lit 136))) &&
+      (get o.1 12 == get o.1 16) && (get o.1 1 == .var 1) &&
+      (o.2.lookup (nf (.br .blt (.lit 0) (get o.1 26))) == some true) &&
+      (get o.1 26 == nf (.rwop .addw (get o.1 11) (.lit 0))) &&
+      unsignedWordLoad (get o.1 11) && (get o.1 2 == .var 2)
+    else true) = true := by decide +kernel
+
+/-- The remaining placement, size and saved-height facts at the
+reachable packing endpoint. -/
+def PackBounds (s : State) : Prop :=
+  ∀ o ∈ PersonInitialMap.bodyOuts, o.1.pc = some 0x10e3f0 →
+    o.2.Holds (Gen.entryEnv (M := PersonInitialMap.IM) s) →
+    ∀ t, Rep PersonInitialMap.IM 1 (Gen.entryEnv (M := PersonInitialMap.IM) s) o.1 t →
+      t.reg 26 ≤ 256 ∧
+      t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∧ t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 ∧
+      PersonInitialMap.HasHeight (t.reg 2) t.mem
+
+/-- The body replay checks the initial pack destination, counter, source
+and link. The remaining bounds supply the checked MapSpec invariant. -/
+theorem body_layout_of_pack_bounds {s : State}
+    (entryLink : aligned (s.reg 1) 4) (entrySP : s.reg 2 < 0x1000000000000000)
+    (bounds : PackBounds s) :
+    PersonInitialMap.BodyLayout s := by
+  intro o member pc path t rep
+  have pins := List.all_eq_true.mp packStartPins o member
+  simp only [pc, beq_self_eq_true, ite_true, Bool.and_eq_true, beq_iff_eq] at pins
+  obtain ⟨⟨⟨⟨⟨⟨bufferTerm, filterTerm⟩, linkTerm⟩, positiveTerm⟩, depthTerm⟩, unsignedTerm⟩, spTerm⟩ := pins
+  let ρ := Gen.entryEnv (M := PersonInitialMap.IM) s
+  have regs (r : Nat) (hr : r < 32) : Rel.regN t r = (get o.1 r).W ρ := rep.2.2.1 r hr
+  have buffer : t.reg 10 = t.reg 2 + 136 := by
+    change Rel.regN t 10 = Rel.regN t 2 + 136
+    rw [regs 10 (by decide), regs 2 (by decide), bufferTerm, nf_W]
+    rfl
+  have filter : t.reg 12 = t.reg 16 := by
+    change Rel.regN t 12 = Rel.regN t 16
+    rw [regs 12 (by decide), regs 16 (by decide), filterTerm]
+  have link : aligned (t.reg 1) 4 := by
+    have h := regs 1 (by decide)
+    rw [linkTerm] at h
+    change t.reg 1 = s.reg 1 at h
+    exact h.symm ▸ entryLink
+  have signed := lookup_sound ρ o.2 _ true positiveTerm path
+  rw [nf_B] at signed
+  change (0#64).slt ((get o.1 26).W ρ) = true at signed
+  rw [← regs 26 (by decide)] at signed
+  have posInt := BitVec.slt_iff_toInt_lt.mp signed
+  change 0 < (t.reg 26).toInt at posInt
+  have positive : (0 : Word) < t.reg 26 := by
+    rw [BitVec.toInt_eq_toNat_of_lt (BitVec.toInt_pos_iff.mp (Int.le_of_lt posInt))] at posInt
+    apply BitVec.lt_def.mpr
+    change 0 < (t.reg 26).toNat
+    omega
+  obtain ⟨x, xEq⟩ := unsignedWordLoad_value (ρ := ρ) unsignedTerm
+  have count11 : t.reg 11 = x.setWidth 64 := (regs 11 (by decide)).trans xEq
+  have count26 : t.reg 26 = x.signExtend 64 := by
+    have h := regs 26 (by decide)
+    rw [depthTerm, nf_W] at h
+    change t.reg 26 = evalRW .addw ((get o.1 11).W ρ) 0 at h
+    rw [xEq] at h
+    simpa [evalRW, w32] using h
+  have xPos : 0 < x.toInt := by
+    rw [count26, BitVec.toInt_signExtend_of_le (by decide)] at posInt
+    exact posInt
+  have msb : x.msb = false := by
+    cases h : x.msb
+    · rfl
+    · exact (Int.not_lt_of_ge (Int.le_of_lt xPos) (BitVec.toInt_neg_of_msb_true h)).elim
+  have count : t.reg 11 = t.reg 26 :=
+    count11.trans ((BitVec.signExtend_eq_setWidth_of_msb_false msb).symm.trans count26.symm)
+  have sp := regs 2 (by decide)
+  rw [spTerm] at sp
+  change t.reg 2 = s.reg 2 at sp
+  have high : t.reg 2 < 0x1000000000000000 := sp.symm ▸ entrySP
+  obtain ⟨small, below, nowrap, height⟩ := bounds o member pc path t rep
+  exact ready_at_pack_head (pc_of_output rep pc) rep.2.1 buffer count filter
+    positive small high below nowrap height link
 
 /-- Separately framed prefixes carry entry agreement to their heads. This
 also applies to prefixes from distinct loaded ELF states. -/
@@ -305,6 +478,8 @@ theorem agree_after_heads {s t u v : State} {ZL ZR Z : Word → Prop}
 #print axioms candidate_body_permissions
 #print axioms candidate_entry
 #print axioms candidate_setup
+#print axioms ready_at_pack_head
+#print axioms body_layout_of_pack_bounds
 #print axioms candidate_typed_body
 #print axioms agree_after_heads
 end Person.Fast.Heads

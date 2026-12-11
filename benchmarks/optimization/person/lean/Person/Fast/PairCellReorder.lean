@@ -324,17 +324,40 @@ theorem left_finish {u u' : State} {x : Word}
       h.y h.x h.oc h.H h.W h.OD h.D dLow (by omega)
       h.IN1 h.IN2 h.FL1 h.FL2 h.MU1 h.MU2 h.SH1 h.SH2 h.BI1 h.BI2
 
-theorem right_mem_below_stack {raw : Bool} {dec : Path → Tm → Option Bool} {w0 : Nat → Word}
+theorem right_mem_outside_stack {raw : Bool} {dec : Path → Tm → Option Bool} {w0 : Nat → Word}
     {vals : List Tm} {u u' : State} {x y : Word}
     (r : CheckedCell (comparedRight raw) cRcF dec vals w0 u u' x)
-    (below : y.toNat < (r.env.w 2).toNat) :
+    (outside : y.toNat < (r.env.w 2).toNat ∨ (r.env.w 2).toNat + 2384 ≤ y.toNat) :
     r.env.m 1 y = u.mem y := by
   have hold := compared_head raw r.facts
   have hsp := (Person.ConvNest.headR hold).2.2.2.2.2.2.2.2.2
   have noWrap : (r.env.w 2).toNat + 2384 < 2 ^ 64 := by omega
   have stack : stackSt 2384 (comparedRight raw).start.mem = some 1 := by cases raw <;> native_decide
   have mem : u.mem = (comparedRight raw).start.mem.M r.env := r.start.2.2.2.2.1
-  rw [mem, stackSt_M below noWrap stack]
+  rw [mem, stackSt_M_outside outside noWrap stack]
+theorem right_operand_of_byte_frame {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0 : Nat → Word}
+    {valsL valsR : List Tm} {u u' v v' : State} {x : Word}
+    (l : CheckedCell cert.left cLc decL valsL w0 u u' x)
+    (r : CheckedCell (comparedRight raw) cRcF decR valsR w0 v v' x)
+    (e : Fin 2) (channel : l.env.w 35 = 2#64 * r.env.w 39 + BitVec.ofNat 64 e.val)
+    (k : Nat) (hk : k ∈ [11, 12, 17])
+    (outside : ∀ i < 4,
+      let y := w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat) + BitVec.ofNat 64 i
+      y.toNat < (r.env.w 2).toNat ∨ (r.env.w 2).toNat + 2384 ≤ y.toNat) :
+    Person.Fast.PairCellFinish.pairOperand r.env e.val k =
+      loadVal .lw v.mem (w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat)) := by
+  have hk32 : k < 32 := by simp at hk; omega
+  have addr : w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat) =
+      r.env.w k + 8#64 * r.env.w 39 + BitVec.ofNat 64 (4 * e.val) := by
+    rw [BitVec.ofNat_mul, BitVec.ofNat_toNat, channel, ← r.regs k hk32, BitVec.ofNat_mul]
+    simp only [BitVec.setWidth_eq, BitVec.mul_add, ← BitVec.mul_assoc, BitVec.add_assoc]
+    rfl
+  unfold Person.Fast.PairCellFinish.pairOperand
+  rw [← addr]
+  apply Person.ConvLinks.lw_congr
+  intro i hi
+  exact right_mem_outside_stack (raw := raw) r (outside i hi)
+
 theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0 : Nat → Word}
     {valsL valsR : List Tm} {u u' v v' : State} {x : Word}
     (l : CheckedCell cert.left cLc decL valsL w0 u u' x)
@@ -352,16 +375,9 @@ theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0
     · exact ⟨h.MU1, h.MU2⟩
     · exact ⟨h.SH1, h.SH2⟩
     · exact ⟨h.BI1, h.BI2⟩
-  have addr : w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat) =
-      r.env.w k + 8#64 * r.env.w 39 + BitVec.ofNat 64 (4 * e.val) := by
-    rw [BitVec.ofNat_mul, BitVec.ofNat_toNat, channel, ← r.regs k hk32, BitVec.ofNat_mul]
-    generalize r.env.w k = base, r.env.w 39 = j, BitVec.ofNat 64 e.val = i
-    bv_decide
-  unfold Person.Fast.PairCellFinish.pairOperand
-  rw [← addr]
-  apply Person.ConvLinks.lw_congr
+  apply right_operand_of_byte_frame (raw := raw) l r e channel k hk
   intro i hi
-  apply right_mem_below_stack (raw := raw) r
+  apply Or.inl
   rw [← l.regs k hk32, BitVec.add_assoc, ← BitVec.ofNat_add,
     r.regs 2 (by decide), ← l.regs 2 (by decide)]
   have hoc := BitVec.lt_def.mp h.oc

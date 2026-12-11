@@ -513,14 +513,14 @@ private theorem below_output_separated {ρ : Env}
       simp only [ite_true] at eq
       rw [eq]
       intro h
-      have lower := (Person.Fast.PairCellRightFrame.storeAddr_bounds facts 0).1
+      have lower := (Person.Fast.PairCellRightFrame.storeAddr_output_range facts 0).1
       rw [h] at lower
       omega
     · have eq := cellWord ρ 1
       simp only [show (1 : Fin 2) ≠ 0 by decide, ite_false] at eq
       rw [eq]
       intro h
-      have lower := (Person.Fast.PairCellRightFrame.storeAddr_bounds facts 1).1
+      have lower := (Person.Fast.PairCellRightFrame.storeAddr_output_range facts 1).1
       rw [h] at lower
       omega
 
