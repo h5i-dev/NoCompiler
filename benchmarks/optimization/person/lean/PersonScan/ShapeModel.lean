@@ -343,14 +343,16 @@ private theorem tensorLookupBound {img : RV64Mixed.Image}
 
 /-- The exact runtime lookup in the checked context vtable uses the
 16-byte subgraph descriptor and 24-byte eval tensor records. -/
-theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
+theorem eval_tensor_lookup_effect {img : RV64Mixed.Image} {P : NoCompiler.Perm}
     {s t : RV64Mixed.State}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0x896e0) (live : s.integer.exit = none)
     (run : Core.Run (RV64Mixed.Step img P) (fun u => u.integer.pc ∈ tensorLookup.map Row.pc) s t) :
     t.integer.pc = 0x89700 ∧ t.integer.reg 10 = 24 * s.integer.reg 11 + lookupTensorBase s.integer ∧
-      t.integer.mem = s.integer.mem := by
-  let post := fun side => Gen.get side 10 == lookupTerm && side.mem == .mvar 0
+      t.integer.mem = s.integer.mem ∧ t.integer.reg 1 = s.integer.reg 1 ∧
+      t.integer.reg 2 = s.integer.reg 2 ∧ t.integer.exit = none := by
+  let post := fun side => Gen.get side 10 == lookupTerm && side.mem == .mvar 0 &&
+    Gen.get side 1 == .var 63 && Gen.get side 2 == .var 2
   have plan : confirms tensorLookup 200 (first tensorLookup 0x89700) post = true := by decide +kernel
   obtain ⟨_, counted⟩ := Core.Run.toN run
   obtain ⟨mid, _, side, ended, facts, rep, tail⟩ :=
@@ -362,10 +364,110 @@ theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
   subst t
   simp only [post, Bool.and_eq_true, beq_iff_eq] at facts
   have value := rep.2.2.1 10 (by decide)
-  rw [facts.1] at value
+  rw [facts.1.1.1] at value
   have memory := rep.2.2.2.2.1
-  rw [facts.2] at memory
-  exact ⟨ended, value, memory⟩
+  rw [facts.1.1.2] at memory
+  have link := rep.2.2.1 1 (by decide)
+  have stack := rep.2.2.1 2 (by decide)
+  rw [facts.1.2] at link
+  rw [facts.2] at stack
+  exact ⟨ended, value, memory, link, stack, rep.2.1⟩
+
+theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
+    {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.integer.pc = 0x896e0) (live : s.integer.exit = none)
+    (run : Core.Run (RV64Mixed.Step img P) (fun u => u.integer.pc ∈ tensorLookup.map Row.pc) s t) :
+    t.integer.pc = 0x89700 ∧ t.integer.reg 10 = 24 * s.integer.reg 11 + lookupTensorBase s.integer ∧
+      t.integer.mem = s.integer.mem := by
+  obtain ⟨done, a0, mem, _, _, _⟩ := eval_tensor_lookup_effect image pc live run
+  exact ⟨done, a0, mem⟩
+
+def EvalLookupPC (s : State) : Prop := s.pc ∈ tensorLookup.map Row.pc ∨ s.pc = 0x89700
+
+private theorem tensor_lookup_no_ecall {img : RV64Mixed.Image} {p : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (inside : p ∈ tensorLookup.map Row.pc) : img.fetch p ≠ some (.ordinary, 0x73) := by
+  obtain ⟨row, member, eq⟩ := List.mem_map.mp inside
+  have valid : tensorLookup.all (fun r =>
+    fetchG Person.Orig.getL 0x8341c r.pc != some (.ordinary, 0x00000073)) = true := by decide +kernel
+  have outside : tensorLookup.all (fun r =>
+    decide (¬ Person.ConvHot.Dc.mem r.pc ∧ ¬ Person.ConvHot.Dq.mem r.pc)) = true := by decide
+  have source : Person.Orig.imgL.fetch row.pc ≠ some (.ordinary, 0x73) := by
+    rw [Person.Orig.fetchL]
+    exact bne_iff_ne.mp (List.all_eq_true.mp valid row member)
+  rw [← eq]
+  rcases image with rfl | rfl
+  · exact source
+  · have zone := of_decide_eq_true (List.all_eq_true.mp outside row member)
+    exact fun impossible => source ((Person.ConvHot.hfetch _ zone.1 zone.2).trans impossible)
+
+private theorem tensor_lookup_process_prefix {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => c.cpu.integer.pc ∈ tensorLookup.map Row.pc) s t) :
+    Core.Run (RV64Mixed.Step img Perm.top) (fun c => c.integer.pc ∈ tensorLookup.map Row.pc) s.cpu t.cpu := by
+  induction run with
+  | done stop => exact .done stop
+  | step active one _ ih =>
+    exact .step active (LinuxProcess.hardware_projection (tensor_lookup_no_ecall image active) one).1 ih
+
+/-- The live GetEvalTensor call obtains the rank-bearing runtime record and
+returns it to the actual caller without modifying the memory. -/
+theorem eval_tensor_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x896e0) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (outsideLink : ¬ EvalLookupPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => EvalLookupPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
+      t.cpu.integer.reg 10 = 24 * s.cpu.integer.reg 11 + lookupTensorBase s.cpu.integer ∧
+      t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      t.cpu.integer.exit = none := by
+  obtain ⟨_, n⟩ := Core.Run.toN run
+  obtain ⟨u, _, body, tail, _, _⟩ := n.split
+    (inner := fun c : LinuxProcess.Config OS => c.cpu.integer.pc ∈ tensorLookup.map Row.pc)
+    (fun _ h => Or.inl h)
+  obtain ⟨atReturn, obj, mem, linkReg, sp, alive⟩ :=
+    eval_tensor_lookup_effect image entry live (tensor_lookup_process_prefix image body)
+  cases tail with
+  | done outside => exact (outside (Or.inr atReturn)).elim
+  | @step n _ v _ _ one rest =>
+    have effect := ConvEvalFrame.ordinary_process_effect image atReturn (raw := 0x00008067)
+      (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+      (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+        some (.integer (.jalr 0 1 0)) by decide) (by decide)
+      (endState := u.cpu.integer.setPc (s.cpu.integer.reg 1))
+      (by
+        simp only [RV64Mixed.execInteger, RV64.Lower.setReg_zero, linkReg]
+        change (if aligned ((s.cpu.integer.reg 1 + 0) &&& ~~~1#64) 2 then
+          some (u.cpu.integer.setPc ((s.cpu.integer.reg 1 + 0) &&& ~~~1#64)) else none) = _
+        have zero : s.cpu.integer.reg 1 + (0 : Word) = s.cpu.integer.reg 1 := BitVec.add_zero _
+        have masked : s.cpu.integer.reg 1 &&& ~~~1#64 = s.cpu.integer.reg 1 := and_not_one_of_aligned link
+        rw [zero, masked]
+        have half : aligned (s.cpu.integer.reg 1) 2 := by unfold aligned at link ⊢; omega
+        rw [ite_eq_left half]) one
+    have returns : v.cpu.integer.pc = s.cpu.integer.reg 1 := congrArg State.pc effect
+    have outside : ¬ EvalLookupPC v.cpu.integer := by
+      intro bad
+      apply outsideLink
+      unfold EvalLookupPC at bad ⊢
+      rw [returns] at bad
+      exact bad
+    have finish := rest.final outside
+    subst t
+    refine ⟨returns, ?_, ?_, ?_, ?_⟩
+    · rw [effect, State.setPc_reg, obj]
+    · rw [effect, State.setPc_mem, mem]
+    · rw [effect, State.setPc_reg, sp]
+    · rw [effect, State.setPc_exit, alive]
+
+#print axioms eval_tensor_process
 
 private def vectorReads (m : Mem) (k : Nat) : List (Word × Nat) :=
   let model := offset32 m 0x16e50
@@ -1067,6 +1169,33 @@ theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
 tensors whose dimensions have been copied into writable storage. -/
 def EvalTensorRank (memory : Mem) (tensor : Word) : Prop :=
   (loadVal .lw memory (loadVal .ld memory (tensor + 8))).toNat ≤ 4
+
+/-- A bounded live GetEvalTensor lookup inherits the established rank
+invariant of its array element at the actual return. -/
+theorem eval_tensor_process_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {count : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x896e0) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (outsideLink : ¬ EvalLookupPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
+    (index : (s.cpu.integer.reg 11).toNat < count)
+    (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
+      (24 * BitVec.ofNat 64 i + lookupTensorBase s.cpu.integer))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => EvalLookupPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
+      EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
+      t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
+  obtain ⟨returned, obj, mem, sp, _⟩ := eval_tensor_process image entry live link outsideLink run
+  have rank := ranks (s.cpu.integer.reg 11).toNat index
+  have atWord : BitVec.ofNat 64 (s.cpu.integer.reg 11).toNat = s.cpu.integer.reg 11 := by
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  rw [atWord] at rank
+  exact ⟨returned, mem.symm ▸ (obj.symm ▸ rank), mem, sp⟩
+
+#print axioms eval_tensor_process_rank
 
 theorem EvalTensorRank.transport {initial final : Mem} {tensor : Word}
     (rank : EvalTensorRank initial tensor)
