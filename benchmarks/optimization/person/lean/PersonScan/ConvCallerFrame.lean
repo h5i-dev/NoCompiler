@@ -58,8 +58,7 @@ theorem output_misses_save_window {s : State} {ι : Val}
 the ConvEval slots using its checked permission, for every actual run. -/
 theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : State}
     (entry : Entry Drc ec s) (pre : σL.Pre T ι F s)
-    (below : (output ι).base.toNat + (output ι).size ≤ (s.reg 2).toNat)
-    (top : (s.reg 2).toNat + 320 ≤ 2 ^ 64)
+    (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
     (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s t)
     (live : t.exit = none) :
     t.pc = s.reg 1 ∧ t.reg 2 = s.reg 2 ∧
@@ -81,7 +80,7 @@ theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : Sta
     rcases List.mem_append.mp writable with hr | hr
     · rw [originalWrites] at hr
       obtain rfl := List.mem_singleton.mp hr
-      exact output_misses_save_window below top i hi hit
+      exact outputDisjoint i hi hit
     · obtain rfl := List.mem_singleton.mp hr
       rw [Person.ConvCandPre.stackL] at hit
       change (s.reg 2 + 304 + BitVec.ofNat 64 i - (s.reg 2 - 352)).toNat < 352 at hit
@@ -96,8 +95,7 @@ body's return. The patch saves its own link below, in its separate frame. -/
 theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : State}
     (patch : Person.ConvGuard.EndFacts s u)
     (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
-    (below : (output ι).base.toNat + (output ι).size ≤ (s.reg 2).toNat)
-    (top : (s.reg 2).toNat + 320 ≤ 2 ^ 64)
+    (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
     (run : Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Person.ConvCandBody.DmB) u t)
     (live : t.exit = none) :
     t.pc = 0x10e078 ∧ t.reg 2 = s.reg 2 - 96 ∧
@@ -123,7 +121,7 @@ theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u
       rcases List.mem_append.mp writable with hr | hr
       · rw [bodyWrites] at hr
         obtain rfl := List.mem_singleton.mp hr
-        exact output_misses_save_window below top i hi hit
+        exact outputDisjoint i hi hit
       · obtain rfl := List.mem_singleton.mp hr
         rw [Person.ConvCandPre.stackB] at hit
         change (s.reg 2 + 304 + BitVec.ofNat 64 i - (u.reg 2 - 2288)).toNat < 2288 at hit
@@ -143,8 +141,7 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
     (originalLink : s.reg 1 = 0x8be18)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
     (stackLow : 2384 ≤ (s.reg 2).toNat)
-    (below : (output ι).base.toNat + (output ι).size ≤ (s.reg 2).toNat)
-    (top : (s.reg 2).toNat + 320 ≤ 2 ^ 64)
+    (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
     (run : Core.Run (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) u t)
     (live : t.exit = none) :
     t.pc = 0x8be18 ∧ t.reg 2 = s.reg 2 ∧
@@ -188,7 +185,7 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
       intro inside
       exact (by decide +kernel : ¬ Drc.mem 0x8be18) (hw.1 ▸ inside.1)
     obtain ⟨pc, sp, mem⟩ := Core.Exec.run_all (fun _ _ _ _ a => a) checkedEpi t (Core.Run.ofN tail)
-    obtain ⟨_, vBase, frame⟩ := candidate_body_preserves_window T patch entry pre below top body vLive
+    obtain ⟨_, vBase, frame⟩ := candidate_body_preserves_window T patch entry pre outputDisjoint body vLive
     exact ⟨pc, sp.trans (by rw [vBase]; bv_omega), fun i hi => (congrFun mem _).trans (frame i hi)⟩
   · exact (exited.1 vLive).elim
 
@@ -201,19 +198,12 @@ theorem original_caller_restored (T : TokEnv) {ι : Val} {F : TokFp}
     (prefixFrame : ∀ i < 16, setup.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i) =
       saved.mem (saved.reg 2 + 304 + BitVec.ofNat 64 i))
     (called : HotCall setup s) (entry : Entry Drc ec s) (pre : σL.Pre T ι F s)
-    (below : (output ι).base.toNat + (output ι).size ≤ (s.reg 2).toNat)
-    (frameSize : 320 ≤ (caller.reg 2).toNat)
+    (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
     (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s t)
     (live : t.exit = none) (pop : RestoredConv t restored) :
     restored.reg 1 = caller.reg 1 ∧ restored.reg 8 = caller.reg 8 ∧ restored.reg 2 = caller.reg 2 := by
   have sameSP : s.reg 2 = saved.reg 2 := called.sp.trans prefixSP
-  have top : (s.reg 2).toNat + 320 ≤ 2 ^ 64 := by
-    have noWrap : (320 : Word) ≤ caller.reg 2 := BitVec.le_def.mpr frameSize
-    rw [sameSP, save.sp, BitVec.toNat_sub_of_le noWrap]
-    have := (caller.reg 2).isLt
-    change (caller.reg 2).toNat - 320 + 320 ≤ 2 ^ 64
-    omega
-  obtain ⟨_, sp, frame⟩ := original_preserves_window T entry pre below top run live
+  obtain ⟨_, sp, frame⟩ := original_preserves_window T entry pre outputDisjoint run live
   refine restored_from_saved save (sp.trans sameSP) ?_ pop
   intro i hi
   calc
