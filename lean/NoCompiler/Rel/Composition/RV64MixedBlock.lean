@@ -13,6 +13,7 @@ open NoCompiler.RV64.Lower.Mixed (lowerInt outM lowerInt_run)
 structure Row where
   pc : Word
   raw : RV64Mixed.Width × BitVec 32
+  deriving DecidableEq
 
 def first (rows : List Row) (stop : Word) : Word :=
   (rows.head?.map Row.pc).getD stop

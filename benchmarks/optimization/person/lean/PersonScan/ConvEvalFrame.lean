@@ -1278,10 +1278,10 @@ theorem context_vtable_readOnly :
           elf.readable (a + BitVec.ofNat 64 k) && !elf.writable (a + BitVec.ofNat 64 k)))) = true := by
   decide +kernel
 
-private def wordcopyTarget (mem : Mem) (i : Nat) : Word :=
+def wordcopyTarget (mem : Mem) (i : Nat) : Word :=
   0x7d460 + loadVal .lw mem (0x7d460 + BitVec.ofNat 64 (4*i))
 
-private def wordcopyTargets : List Word :=
+def wordcopyTargets : List Word :=
   [0xcaac0, 0xcaa68, 0xcaa74, 0xcaa86, 0xcaa94, 0xcaaa4, 0xcaab0, 0xca9fe]
 
 /-- The aligned word-copy dispatch table resolves to eight checked starts.
@@ -1320,6 +1320,24 @@ private theorem wordcopy_target_member {m : Mem} {i : Nat} (slot : i < 8)
   rw [same]
   rw [← wordcopy_elf_targets.1]
   exact List.mem_map.mpr ⟨i, List.mem_range.mpr slot, rfl⟩
+
+theorem wordcopy_target_at {m : Mem} {i : Nat} (slot : i < 8)
+    (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
+      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+    wordcopyTargets[i]? = some (wordcopyTarget m i) := by
+  have same : wordcopyTarget m i =
+      wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0) i := by
+    unfold wordcopyTarget
+    congr 1
+    apply loadVal_congr
+    apply Shared.readLE_congr
+    intro j hj
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact bytes (4 * i + j) (by change j < 4 at hj; omega)
+  rw [same, ← wordcopy_elf_targets.1, List.getElem?_map]
+  have inRange : i < (List.range 8).length := by simpa using slot
+  rw [List.getElem?_eq_getElem inRange, List.getElem_range]
+  rfl
 
 theorem wordcopy_dispatch_target {m : Mem} {i : Nat} (slot : i < 8)
     (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
