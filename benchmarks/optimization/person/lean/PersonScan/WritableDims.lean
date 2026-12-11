@@ -263,6 +263,109 @@ theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
   unfold ShapeModel.EvalTensorRank
   rwa [ptr, count]
 
+private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {pc : Word} {word : BitVec 32} {base src : Reg} {offset : BitVec 12}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (atPc : s.cpu.integer.pc = pc)
+    (fetched : Person.Orig.imgL.fetch pc = some (.ordinary, word))
+    (outsideConv : ¬ Person.ConvHot.Dc.mem pc) (outsideRequant : ¬ Person.ConvHot.Dq.mem pc)
+    (notSys : word ≠ 0x00000073)
+    (decoded : RV64Mixed.decodeFetched (.ordinary, word) =
+      some (.integer (.store .sw base src offset)))
+    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer.mem = writeLE s.cpu.integer.mem (ea s.cpu.integer base offset)
+      (s.cpu.integer.reg src).toNat 4 := by
+  have bound : img.fetch s.cpu.integer.pc = some (.ordinary, word) := by
+    rw [atPc]
+    rcases image with rfl | rfl
+    · exact fetched
+    · exact (Person.ConvHot.hfetch _ outsideConv outsideRequant).symm.trans fetched
+  have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+    rw [bound]
+    exact fun bad => notSys (Prod.mk.inj (Option.some.inj bad)).2
+  have hw := (LinuxProcess.hardware_projection safe edge).1
+  have effect := RV64MixedBlock.execInteger_of_bound bound decoded hw
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at effect
+  split at effect
+  · have state := (Option.some.inj effect).symm
+    rw [state, State.setPc_mem, State.setPc_mem, State.setMem_mem]
+    rfl
+  · cases effect
+
+/-- Reshape's inferred-dimension store changes the payload at offset four
+but preserves the live rank header. -/
+theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {tensor dims : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x924d0) (dst : s.cpu.integer.reg 10 = dims)
+    (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
+    (rank : ShapeModel.EvalTensorRank s.cpu.integer.mem tensor)
+    (separate : ∀ i < 8, 4 ≤ (tensor + 8 + BitVec.ofNat 64 i - (dims + 4)).toNat)
+    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    ShapeModel.EvalTensorRank t.cpu.integer.mem tensor := by
+  have writes := reshape_store image pc (word := 0x00b52223)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00b52223) =
+      some (.integer (.store .sw 10 11 4)) by decide) edge
+  have addr : ea s.cpu.integer 10 4 = dims + 4 := by
+    unfold ea
+    rw [dst]
+    rfl
+  rw [addr] at writes
+  apply ShapeModel.EvalTensorRank.transport rank
+  · intro i hi
+    rw [writes]
+    exact Shared.writeLE_other _ _ _ _ _ (separate i hi)
+  · intro i hi
+    dsimp only
+    rw [pointer, writes]
+    apply Shared.writeLE_other
+    have index : (BitVec.ofNat 64 i).toNat = i := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+    bv_omega
+
+/-- Reshape's legacy scalar branch sets the rank to zero. It retains the
+existing eval tensor's dimension pointer when the pointer slot is disjoint. -/
+theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {tensor dims : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x92580) (dst : s.cpu.integer.reg 11 = dims)
+    (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
+    (separate : ∀ i < 8, 4 ≤ (tensor + 8 + BitVec.ofNat 64 i - dims).toNat)
+    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    ShapeModel.EvalTensorRank t.cpu.integer.mem tensor := by
+  have writes := reshape_store image pc (word := 0x0005a023)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x0005a023) =
+      some (.integer (.store .sw 11 0 0)) by decide) edge
+  have addr : ea s.cpu.integer 11 0 = dims := by
+    unfold ea
+    rw [dst, show (0 : BitVec 12).signExtend 64 = 0 by rfl]
+    exact BitVec.add_zero _
+  rw [addr, State.reg_zero] at writes
+  have ref : loadVal .ld t.cpu.integer.mem (tensor + 8) = dims := by
+    apply Eq.trans _ pointer
+    exact loadVal_congr .ld (readLE_congr fun i hi => by
+      rw [writes]
+      exact Shared.writeLE_other _ _ _ _ _ (separate i hi))
+  unfold ShapeModel.EvalTensorRank
+  rw [ref, writes]
+  change ((BitVec.ofNat 32 (readLE (writeLE s.cpu.integer.mem dims 0 4) dims 4)).signExtend 64).toNat ≤ 4
+  have read := readLE_writeLE_in s.cpu.integer.mem dims 0 (by decide : 0 + 4 ≤ 4) (by decide)
+  have address : dims + BitVec.ofNat 64 0 = dims := BitVec.add_zero _
+  rw [address] at read
+  rw [read]
+  decide
+
+#print axioms inferred_dimension_keeps_rank
+#print axioms scalar_dimension_has_rank_zero
+
 #print axioms copy_rank_process
 #print axioms copy_rank
 
