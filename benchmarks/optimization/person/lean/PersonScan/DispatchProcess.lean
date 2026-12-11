@@ -440,6 +440,40 @@ theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms conv_call_setup_process
 
+/-- Feed the runtime tensor facts through the actual ConvEval prefix and
+the outgoing call setup, so the caller's save window reaches ConvPerChannel. -/
+theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s setup hot : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b900)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ConvEvalPrefix.domain c.cpu) s setup)
+    (ordinaryTargets : ∀ {u v}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => ConvEvalPrefix.domain c.cpu) s u →
+      ConvEvalPrefix.localPc u.cpu.integer →
+      LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v →
+      ConvEvalPrefix.domain v.cpu → ConvEvalPrefix.boundary v.cpu.integer)
+    (tensor : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => ConvEvalPrefix.domain c.cpu) s u →
+      u.cpu.integer.pc = 0x909c8 → Nonempty (ConvEvalPrefix.ShapeEvidence u.cpu.integer))
+    (quantized : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+        (fun c => ConvEvalPrefix.domain c.cpu) s u →
+      u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
+      aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192)
+    (setupPc : setup.cpu.integer.pc = 0x8bde0) (setupLive : setup.cpu.integer.exit = none)
+    (setupLink : aligned (setup.cpu.integer.reg 1) 4)
+    (outgoing : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => HotCallPC c.cpu.integer) setup hot) :
+    HotCall s.cpu.integer hot.cpu.integer := by
+  have prefixFrame := ConvEvalPrefix.preserves_saved_caller image entry run ordinaryTargets tensor quantized
+  have call := conv_call_setup_process image setupPc setupLive setupLink outgoing
+  have frame := prefixFrame.trans ⟨call.sp, call.frame⟩
+  exact ⟨call.pc, call.live, call.link, frame.1, frame.2⟩
+
+#print axioms conv_prefix_to_hot_call
+
 /-- Consume the actual ConvEval epilogue, at its final ret instruction. -/
 theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}

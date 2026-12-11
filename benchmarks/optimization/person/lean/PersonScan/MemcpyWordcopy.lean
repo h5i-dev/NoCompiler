@@ -2971,7 +2971,15 @@ private theorem memcpy_word_dispatch {img : RV64Mixed.Image} {P : Perm} {s t : R
 
 private theorem bytes_word_mask (w : Word) :
     w &&& (-8 : Word) = BitVec.ofNat 64 (8 * (w.toNat / 8)) := by
-  have shift : w &&& (-8 : Word) = (w >>> 3) <<< 3 := by bv_decide
+  have shift : w &&& (-8 : Word) = (w >>> 3) <<< 3 := by
+    rw [show (-8 : Word) = BitVec.allOnes 64 <<< 3 by decide]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight,
+      BitVec.getLsbD_allOnes]
+    by_cases h : 3 ≤ i
+    · simp [hi, h, show ¬ i < 3 by omega, show i - 3 < 64 by omega]
+    · simp [hi, show i < 3 by omega]
   apply BitVec.eq_of_toNat_eq
   rw [shift, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
     Nat.shiftLeft_eq, BitVec.toNat_ofNat]
