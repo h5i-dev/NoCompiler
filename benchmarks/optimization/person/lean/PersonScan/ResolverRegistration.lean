@@ -604,6 +604,47 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms populate_conv_node
 
+/-- The actual resolver initializer establishes the empty live table before
+any builtin is inserted. The unused record bytes may have arbitrary contents. -/
+theorem initialize_resolver {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x83588)
+    (alignedCount : aligned (s.cpu.integer.reg 2 + 528) 4)
+    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer.pc = 0x8358c ∧
+      t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      loadVal .lwu t.cpu.integer.mem (t.cpu.integer.reg 2 + 528) = 0 ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (t.cpu.integer.reg 2 + 240)) := by
+  let addr := s.cpu.integer.reg 2 + 528
+  have eq := ordinary_process_effect image pc (raw := 0x20012823)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x20012823) =
+      some (.integer (.store .sw 2 0 528)) by decide) (by decide)
+    (endState := (s.cpu.integer.setMem (writeLE s.cpu.integer.mem addr 0 4)).setPc 0x8358c)
+    (by
+      simp only [RV64Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero]
+      have align : aligned (ea s.cpu.integer 2 528) StOp.sw.width := alignedCount
+      rw [ite_eq_left align]
+      rfl) step
+  have sp : t.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by rw [eq, State.setPc_reg]; rfl
+  have count : loadVal .lwu t.cpu.integer.mem (t.cpu.integer.reg 2 + 528) = 0 := by
+    rw [sp, eq, State.setPc_mem]
+    change (BitVec.ofNat 64 (readLE (writeLE s.cpu.integer.mem addr 0 4) addr 4)) = 0
+    rw [readLE_writeLE_same _ _ _ (by decide)]
+    rfl
+  refine ⟨congrArg State.pc eq, sp, count, ?_⟩
+  unfold Lookup.registeredConv
+  intro i hi
+  rw [State.reg_setReg_same _ _ _ (by decide)] at hi
+  have address : t.cpu.integer.reg 2 + 240 + 288 = t.cpu.integer.reg 2 + 528 := by bv_omega
+  rw [address, State.setReg_mem, count] at hi
+  exact (Nat.not_lt_zero i hi).elim
+
+#print axioms initialize_resolver
+
 namespace Stamp
 
 private def flagInstruction : AddSite → BitVec 32
