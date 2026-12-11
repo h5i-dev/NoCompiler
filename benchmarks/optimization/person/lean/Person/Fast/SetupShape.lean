@@ -1,4 +1,5 @@
 import Person.Fast.PackEntryInputs
+import Person.Fast.FilterClear
 
 /-! Transport the input-shape fields across the checked candidate setup. -/
 namespace Person.Fast.SetupShape
@@ -200,14 +201,13 @@ private theorem pixels_nonzero (height width : BitVec 32)
 
 /-- Discharge the shape and nonzero saved-pixel-count part of the pack
 entry contract from the typed body call and its verified setup frame.
-Filter placement is the separate remaining layout input. -/
+The filter's side of the stack window is `FilterClear` at the body entry. -/
 theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s)
     (shape : u.reg 13 = s.reg 13) (sp : u.reg 2 = s.reg 2 - 2288)
     (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
     (spHigh : u.reg 2 < 0x1000000000000000)
-    (filterBelow : u.reg 16 + 2 * NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) ≤ u.reg 2)
-    (filterNoWrap : u.reg 16 ≤ u.reg 16 + 2 * NoCompiler.loadVal .lw u.mem (u.reg 13 + 16)) :
+    (filterReg : u.reg 16 = s.reg 16) (clear : FilterClear.FilterClear s) :
     Heads.PackBounds u := by
   obtain ⟨h0, h1, w0, w1, _, d1⟩ := shape_dimensions pre
   obtain ⟨hApart, hEq⟩ := shape_after_setup pre shape sp frame 8 (by decide)
@@ -216,7 +216,18 @@ theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp
   change Person.ConvGuard.r32 u.mem (u.reg 13 + 8) = _ at hEq
   change Person.ConvGuard.r32 u.mem (u.reg 13 + 12) = _ at wEq
   change Person.ConvGuard.r32 u.mem (u.reg 13 + 16) = _ at dEq
-  refine PackEntryInputs.bounds_of_body_input spHigh ?_ ?_ ?_ filterBelow filterNoWrap
+  have depthEq : NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) =
+      NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) := by
+    rw [Person.ConvGuard.lw_eq, Person.ConvGuard.lw_eq, dEq]
+    rfl
+  obtain ⟨side, noWrap⟩ := clear
+  have filterSide : u.reg 16 + 2 * NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) ≤ u.reg 2 ∨
+      u.reg 2 + 2384 ≤ u.reg 16 := by
+    rw [depthEq, filterReg, sp]; exact side
+  have filterNoWrap :
+      u.reg 16 ≤ u.reg 16 + 2 * NoCompiler.loadVal .lw u.mem (u.reg 13 + 16) - 1 := by
+    rw [depthEq, filterReg]; exact noWrap
+  refine PackEntryInputs.bounds_of_body_input spHigh ?_ ?_ ?_ filterSide filterNoWrap
   · intro off member i hi
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl

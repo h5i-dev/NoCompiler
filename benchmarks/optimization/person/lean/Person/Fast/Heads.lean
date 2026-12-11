@@ -324,9 +324,11 @@ private def packRegs : List (Reg × Tm) :=
 private def packFacts : List Tm :=
   [.br .bltu (.var 32) (.var 35), .bnot (.br .bltu (.lit 256) (.var 35)),
    .br .bltu (.var 33) (.lit 0x1000000000000000),
-   .bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35)))),
-   .bnot (.br .bltu (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35))) (.var 34))]
+   .ite (.bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35)))))
+     (.blit true) (.bnot (.br .bltu (.var 34) (.rop .add (.var 33) (.lit 2384)))),
+   .bnot (.br .bltu (.rop .sub (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35))) (.lit 1)) (.var 34))]
 
+set_option maxRecDepth 12000 in
 /-- Initialize the real pack-loop invariant from the concrete setup
 registers and filter bounds. At iteration zero the map memory relation
 uses the current memory directly. -/
@@ -336,8 +338,8 @@ theorem map_entry_at_pack_head {t : State}
     (count : t.reg 11 = t.reg 26) (filter : t.reg 12 = t.reg 16)
     (positive : (0 : Word) < t.reg 26) (bound : t.reg 26 ≤ 256)
     (stack : t.reg 2 < 0x1000000000000000)
-    (below : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2)
-    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26)
+    (side : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16)
+    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1)
     (link : aligned (t.reg 1) 4) :
     ∃ ρ, PersonInitialMap.MapEntry ρ t := by
   let ρ := packEnv t
@@ -361,9 +363,17 @@ theorem map_entry_at_pack_head {t : State}
     · change (!decide ((256 : Word) < t.reg 26)) = true
       simpa using bound
     · exact decide_eq_true stack
-    · change (!decide (t.reg 2 < t.reg 16 + 2 * t.reg 26)) = true
-      simpa using below
-    · change (!decide (t.reg 16 + 2 * t.reg 26 < t.reg 16)) = true
+    · change (orT (.bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35)))))
+        (.bnot (.br .bltu (.var 34) (.rop .add (.var 33) (.lit 2384))))).B ρ = true
+      rw [orT_B, Bool.or_eq_true]
+      rcases side with below | above
+      · left
+        change (!decide (t.reg 2 < t.reg 16 + 2 * t.reg 26)) = true
+        simpa using below
+      · right
+        change (!decide (t.reg 16 < t.reg 2 + 2384)) = true
+        simpa using above
+    · change (!decide (t.reg 16 + 2 * t.reg 26 - 1 < t.reg 16)) = true
       simpa using noWrap
   have cut : CutHolds (M := PersonInitialMap.IM) PersonInitialMap.II.ra
       PersonInitialMap.J.C ρ (ρ.w PersonInitialMap.II.ra) t t :=
@@ -381,14 +391,14 @@ theorem ready_at_pack_head {t : State}
     (count : t.reg 11 = t.reg 26) (filter : t.reg 12 = t.reg 16)
     (positive : (0 : Word) < t.reg 26) (bound : t.reg 26 ≤ 256)
     (stack : t.reg 2 < 0x1000000000000000)
-    (below : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2)
-    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26)
+    (side : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16)
+    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1)
     (height : PersonInitialMap.HasHeight (t.reg 2) t.mem)
     (link : aligned (t.reg 1) 4)
     (pairZero : loadVal .ld t.mem (t.reg 2 + 88) = 0#64) :
     ∃ ρ, PersonInitialMap.Ready ρ t := by
   obtain ⟨ρ, entry⟩ := map_entry_at_pack_head pc live buffer count filter
-    positive bound stack below noWrap link
+    positive bound stack side noWrap link
   exact ⟨ρ, entry, height, link, pairZero⟩
 
 private def unsignedWordLoad : Tm → Bool
@@ -427,7 +437,8 @@ def PackBounds (s : State) : Prop :=
     o.2.Holds (Gen.entryEnv (M := PersonInitialMap.IM) s) →
     ∀ t, Rep PersonInitialMap.IM 1 (Gen.entryEnv (M := PersonInitialMap.IM) s) o.1 t →
       t.reg 26 ≤ 256 ∧
-      t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∧ t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 ∧
+      (t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16) ∧
+      t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1 ∧
       PersonInitialMap.HasHeight (t.reg 2) t.mem
 
 /-- The body replay checks the initial pack destination, counter, source
@@ -486,14 +497,14 @@ theorem body_layout_of_pack_bounds {s : State}
   rw [spTerm] at sp
   change t.reg 2 = s.reg 2 at sp
   have high : t.reg 2 < 0x1000000000000000 := sp.symm ▸ entrySP
-  obtain ⟨small, below, nowrap, height⟩ := bounds o member pc path t rep
+  obtain ⟨small, side, nowrap, height⟩ := bounds o member pc path t rep
   have zero := List.all_eq_true.mp packPairZero o member
   simp only [pc, beq_self_eq_true, ite_true, beq_iff_eq] at zero
   have pair : loadVal .ld t.mem (t.reg 2 + 88) = 0#64 := by
     rw [sp, show t.mem = o.1.mem.M ρ from rep.2.2.2.2.1]
     exact (nf_W ρ _).symm.trans (congrArg (Tm.W ρ) zero)
   exact ready_at_pack_head (pc_of_output rep pc) rep.2.1 buffer count filter
-    positive small high below nowrap height link pair
+    positive small high side nowrap height link pair
 
 /-- Separately framed prefixes carry entry agreement to their heads. This
 also applies to prefixes from distinct loaded ELF states. -/

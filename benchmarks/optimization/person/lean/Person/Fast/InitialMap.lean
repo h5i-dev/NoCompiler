@@ -13,7 +13,17 @@ open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
 open Person.Fast.R (replaySpec)
 
-abbrev J : MapSpec := replaySpec.maps[0]'(by decide)
+/-- The pack map as `DataR` records it. Its filter facts (`F + 2 * n <=u Sp`, no wrap to `F + 2 * n`)
+    are a placement order; `J` replaces them (below). -/
+abbrev J0 : MapSpec := replaySpec.maps[0]'(by decide)
+
+/-- The pack map: `J0` with the filter's facts weakened to `factFilter` (the filter's first `2n`
+    bytes wholly below `Sp` or wholly above the 2384-byte stack window) and `factNoWrap` (no wrap up
+    to its last byte), as `conv/reorder-block.py` now emits them. Only the prelude and the repack
+    edge establish these facts; no other check of `DataR` uses them. -/
+abbrev J : MapSpec :=
+  { J0 with C := { J0.C with facts := J0.C.facts.take 3 ++
+    [PersonInitialMapRows.factFilter, PersonInitialMapRows.factNoWrap] } }
 abbrev IM := mach cRcF
 abbrev II := isa RRepackStep.code
 abbrev step := ReplaceCtxRV64.stepOf cRcF
@@ -21,10 +31,81 @@ abbrev inside := inDom Drc
 abbrev Prefix := Core.ReplayPrefixOn step inside inside
 abbrev Summary := Core.ReplaySummaryOn step inside inside
 
-abbrev packDec := decN (decTabN PersonInitialMapRows.rows Path.lookup)
+/-- The map with the filter below the stack window, and above it: `MapSpec.hOut` asks each load
+    on one side of the buffer, so each case is checked separately. -/
+def Jb : MapSpec :=
+  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [PersonInitialMapRows.factBelow,
+    PersonInitialMapRows.factNoWrapB] } }
+def Ja : MapSpec :=
+  { J with C := { J.C with facts := J0.C.facts.take 3 ++ [PersonInitialMapRows.factAbove,
+    PersonInitialMapRows.factNoWrap] } }
 
-theorem mapChecked : J.check II packDec RRepackStep.code Drc = true := by
+abbrev packDecB := decN (decTabN PersonInitialMapRows.rowsBelow Path.lookup)
+abbrev packDecA := decN (decTabN PersonInitialMapRows.rowsAbove Path.lookup)
+
+theorem mapCheckedB : Jb.check II packDecB RRepackStep.code Drc = true := by
   decide +kernel
+
+theorem mapCheckedA : Ja.check II packDecA RRepackStep.code Drc = true := by
+  decide +kernel
+
+/-- `J`'s invariant is one of the two cases'. The filter is above the window, or else below it
+    with its end `F + 2n` not wrapping (a wrapping end would put it above: `Sp < 2^60`, `n ≤ 256`). -/
+theorem inv_cases {w0 : Nat → Word} {ρb : Env} {j : Word} {u : State}
+    (h : J.Inv IM II w0 ρb j u) : Jb.Inv IM II w0 ρb j u ∨ Ja.Inv IM II w0 ρb j u := by
+  obtain ⟨ρ, cut, rest⟩ := h
+  have facts := cut.2.2.2.2.2.2.2.2.2.2
+  have prior : ∀ f ∈ J0.C.facts.take 3, f.B ρ = true := fun f hf => facts f (List.mem_append_left _ hf)
+  have filter := facts PersonInitialMapRows.factFilter (by simp)
+  have noWrap := facts PersonInitialMapRows.factNoWrap (by simp)
+  rw [PersonInitialMapRows.factFilter, orT_B, Bool.or_eq_true] at filter
+  have rebuild (f g : Tm) (hf : f.B ρ = true) (hg : g.B ρ = true)
+      (C' : Cut) (same : C' = { J.C with facts := J0.C.facts.take 3 ++ [f, g] }) :
+      CutHolds (M := IM) II.ra C' ρ (ρ.w II.ra) u u := by
+    subst same
+    refine ⟨cut.1, cut.2.1, cut.2.2.1, cut.2.2.2.1, cut.2.2.2.2.1, cut.2.2.2.2.2.1,
+      cut.2.2.2.2.2.2.1, cut.2.2.2.2.2.2.2.1, cut.2.2.2.2.2.2.2.2.1, cut.2.2.2.2.2.2.2.2.2.1, ?_⟩
+    intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact prior e he
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl
+      · exact hf
+      · exact hg
+  by_cases above : PersonInitialMapRows.factAbove.B ρ = true
+  · exact .inr ⟨ρ, rebuild _ _ above noWrap _ rfl, rest⟩
+  have below : PersonInitialMapRows.factBelow.B ρ = true := by
+    rcases filter with h | h
+    · exact h
+    · exact absurd h above
+  have sp := facts (.br .bltu (.var 33) (.lit 0x1000000000000000)) (by decide +kernel)
+  have small := facts (.bnot (.br .bltu (.lit 256) (.var 35))) (by decide +kernel)
+  change BitVec.ult (ρ.w 33) 0x1000000000000000#64 = true at sp
+  change (!(BitVec.ult (256#64) (ρ.w 35))) = true at small
+  change (!(BitVec.ult (ρ.w 34 + 2#64 * ρ.w 35 - 1#64) (ρ.w 34))) = true at noWrap
+  change ¬ (!(BitVec.ult (ρ.w 34) (ρ.w 33 + 0x950#64))) = true at above
+  have endOk : PersonInitialMapRows.factNoWrapB.B ρ = true := by
+    change (!(BitVec.ult (ρ.w 34 + 2#64 * ρ.w 35) (ρ.w 34))) = true
+    simp only [BitVec.ult] at sp small noWrap above ⊢
+    simp at sp small noWrap above ⊢
+    bv_omega
+  exact .inl ⟨ρ, rebuild _ _ below endOk _ rfl, rest⟩
+
+/-- The whole pack from `J`'s invariant at rank 0: the checked map of the filter's case. -/
+theorem pack_run {w0 : Nat → Word} {ρb : Env} (hbu : ρb.u = IM.uf)
+    (hbw : ∀ i, i < 32 → ρb.w i = w0 i) {u sf : State} {n : Nat}
+    (positive : (0 : Word) < J.NN ρb) (inv : J.Inv IM II w0 ρb 0 u)
+    (run : Core.Run.N (IM.step RRepackStep.code) (IM.inD Drc) n u sf) :
+    ∃ u' m, m < n ∧ Core.Run.N (IM.step RRepackStep.code) (IM.inD Drc) m u' sf ∧
+      Core.Steps (IM.step RRepackStep.code) (IM.inD Drc) u u' ∧ J.Exit IM II w0 ρb u' ∧
+      (J.base.W ρb).toNat + 8 * (J.NN ρb).toNat < 2 ^ 64 := by
+  rcases inv_cases inv with below | above
+  · exact map_sound (PersonFullUse.sound PersonFinalMatches.mapStep)
+      (decN_sound (decTabN_sound PersonInitialMapRows.rowsBelow_ok lookup_sound)) mapCheckedB
+      w0 ρb hbu hbw _ 0 u n sf rfl positive below run
+  · exact map_sound (PersonFullUse.sound PersonFinalMatches.mapStep)
+      (decN_sound (decTabN_sound PersonInitialMapRows.rowsAbove_ok lookup_sound)) mapCheckedA
+      w0 ρb hbu hbw _ 0 u n sf rfl positive above run
 
 def packRegion (ρ : Env) : Footprint := [⟨J.base.W ρ, 8 * (J.NN ρ).toNat⟩]
 
@@ -62,9 +143,8 @@ structure Resume (ρ : Env) (t u : State) : Prop where
 theorem wholePack (ρ : Env) {t : State} (ready : MapEntry ρ t) :
     Summary t (fun u => Resume ρ t u ∧ MemoryFrame (packRegion ρ) t.mem u.mem) := by
   intro n sf run
-  obtain ⟨u, m, lt, tail, took, hex, _⟩ := map_sound
-    (PersonFullUse.sound PersonFinalMatches.mapStep) (decN_sound (decTabN_sound PersonInitialMapRows.rows_ok lookup_sound)) mapChecked
-    ρ.w ρ ready.uf (fun _ _ => rfl) _ 0 t n sf rfl ready.positive ready.inv run
+  obtain ⟨u, m, lt, tail, took, hex, _⟩ :=
+    pack_run ready.uf (fun _ _ => rfl) ready.positive ready.inv run
   obtain ⟨r, head, _, _, _, _, pins', headPacked⟩ := ready.inv
   obtain ⟨_, _, _, _, _, _, headRegs, _, headMem, _, headFacts⟩ := head
   obtain ⟨e, ended, _, _, _, fixed, packed⟩ := hex
@@ -585,7 +665,8 @@ theorem finalImageBodyToRankZero {s : State}
     ReplaceMixed.bindB Person.ConvHot.imgR cRcF = true ∧ Prefix s Result :=
   ⟨Person.ConvFinal.bindR, fun run => bodyToRankZero pc live ra layout run⟩
 
-#print axioms mapChecked
+#print axioms mapCheckedB
+#print axioms mapCheckedA
 #print axioms wholePack
 #print axioms savedHeightSeed
 #print axioms firstRankZero
