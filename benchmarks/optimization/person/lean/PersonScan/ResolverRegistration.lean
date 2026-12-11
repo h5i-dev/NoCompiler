@@ -923,6 +923,84 @@ theorem finish_insert {OS : Type} {img : RV64Mixed.Image}
 
 end Stamp
 
+/-- The actual Conv2D registration preparation initializes the temporary
+record while preserving the count, tags, and callbacks in the live table. -/
+theorem prepare_conv_preserves_resolver {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
+    (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
+    (bounded : (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat ≤ 5)
+    (registry : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => PersonScan.DispatchProcess.ResolverConstructorPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      Registered t.cpu.integer.mem (t.cpu.integer.reg 2) ∧
+      loadVal .lwu t.cpu.integer.mem (t.cpu.integer.reg 2 + 528) =
+        loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (t.cpu.integer.reg 2 + 240)) := by
+  obtain ⟨done, alive, stack, known, frame⟩ :=
+    PersonScan.DispatchProcess.prepare_conv_registration image pc live alignedSave run
+  let sp := s.cpu.integer.reg 2
+  have keep (off : Nat) (low : 56 ≤ off) (high : off ≤ 532) :
+      t.cpu.integer.mem (sp + BitVec.ofNat 64 off) =
+        s.cpu.integer.mem (sp + BitVec.ofNat 64 off) := by
+    apply frame
+    · change 56 ≤ (sp + BitVec.ofNat 64 off - sp).toNat
+      rw [BitVec.add_comm, BitVec.add_sub_cancel,
+        BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2^64)]
+      exact low
+    · change 8 ≤ (sp + BitVec.ofNat 64 off - (sp - 8)).toNat
+      have offset : sp + BitVec.ofNat 64 off - (sp - 8) = BitVec.ofNat 64 (off+8) := by
+        rw [BitVec.ofNat_add]
+        change sp + BitVec.ofNat 64 off - (sp - 8) = BitVec.ofNat 64 off + 8
+        bv_omega
+      rw [offset, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off+8 < 2^64)]
+      omega
+  have count (j : Nat) (hi : j < 4) :
+      t.cpu.integer.mem (sp + 528 + BitVec.ofNat 64 j) =
+        s.cpu.integer.mem (sp + 528 + BitVec.ofNat 64 j) := by
+    have eq : sp + 528 + BitVec.ofNat 64 j = sp + BitVec.ofNat 64 (528+j) := by
+      change sp + BitVec.ofNat 64 528 + BitVec.ofNat 64 j = _
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    rw [eq]
+    exact keep (528+j) (by omega) (by omega)
+  have slot (k j : Nat) (hk : k < 5) (hj : j < 56) :
+      t.cpu.integer.mem (resolverSlot (sp + 240) (BitVec.ofNat 64 k) + BitVec.ofNat 64 j) =
+        s.cpu.integer.mem (resolverSlot (sp + 240) (BitVec.ofNat 64 k) + BitVec.ofNat 64 j) := by
+    have atSlot : resolverSlot (sp + 240) (BitVec.ofNat 64 k) = sp + BitVec.ofNat 64 (248+56*k) := by
+      unfold resolverSlot
+      rw [BitVec.ofNat_add, BitVec.ofNat_mul]
+      change sp + 240 + 8 + 56 * BitVec.ofNat 64 k = sp + (248 + 56 * BitVec.ofNat 64 k)
+      bv_omega
+    rw [atSlot, BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact keep _ (by omega) (by omega)
+  have addr : s.cpu.integer.reg 2 + 240 + 288 = sp + 528 := by unfold sp; bv_omega
+  refine ⟨done, alive, stack, stack.symm ▸ known, ?_, ?_⟩
+  · rw [stack]
+    exact loadVal_congr .lwu (readLE_congr count)
+  · rw [stack]
+    apply Lookup.registeredConv_transport registry
+    · rw [State.reg_setReg_same _ _ _ (by decide), State.reg_setReg_same _ _ _ (by decide)]
+    · simp only [State.setReg_mem, State.reg_setReg_same _ 10 _ (by decide), addr]
+      exact count
+    · simp only [State.setReg_mem, State.reg_setReg_same _ 10 _ (by decide), addr]
+      intro k hk j hj
+      have h := slot k (40+j) (by change k < (loadVal .lwu s.cpu.integer.mem
+        (s.cpu.integer.reg 2 + 528)).toNat at hk; omega) (by omega)
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h
+      exact h
+    · simp only [State.setReg_mem, State.reg_setReg_same _ 10 _ (by decide), addr]
+      intro k hk j hj
+      have h := slot k (24+j) (by change k < (loadVal .lwu s.cpu.integer.mem
+        (s.cpu.integer.reg 2 + 528)).toNat at hk; omega) (by omega)
+      rw [BitVec.ofNat_add, ← BitVec.add_assoc] at h
+      exact h
+
+#print axioms prepare_conv_preserves_resolver
+
 /-- Each of the five inlined builtin insertions preserves the live
 resolver entry, by consuming the copy and metadata writes in one run. -/
 theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}

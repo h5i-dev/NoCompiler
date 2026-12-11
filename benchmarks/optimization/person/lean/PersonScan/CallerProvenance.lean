@@ -1064,39 +1064,54 @@ theorem dispatcher_callback {s : State} (pc : s.pc = 0x89f34) (live : s.exit = n
   exact ⟨pc_of_output rep atPc, rep.2.1, mem, reg_of rep 12 target⟩
 
 /-- Register_CONV_2D supplies ConvEval as the actual RegisterOp argument. -/
-theorem register_conv {s : State} (pc : s.pc = 0x8b8d0) (live : s.exit = none)
+theorem register_conv_effect {s : State} (pc : s.pc = 0x8b8d0) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) :
     Prefix RegisterConv.code RegisterConv.domain s (fun t =>
       t.pc = 0x8b8e4 ∧ t.exit = none ∧ t.reg 1 = 0x908e0 ∧
-      t.reg 10 = s.reg 10 ∧ t.reg 13 = 0x8b8f4) := by
+      t.reg 10 = s.reg 10 ∧ t.reg 13 = 0x8b8f4 ∧ t.reg 2 = s.reg 2 ∧ t.mem = s.mem) := by
   have shape : (outs RegisterConv.code RegisterConv.domain RegisterConv.cuts RegisterConv.fuel
     RegisterConv.entry RegisterConv.tree).all (fun o => o.1.pc == some 0x8b8e4 &&
       Gen.get o.1 1 == .lit 0x908e0 && Gen.get o.1 10 == .var 10 &&
-      Gen.get o.1 13 == .lit 0x8b8f4) = true := by decide +kernel
+      Gen.get o.1 13 == .lit 0x8b8f4 &&
+      Gen.get o.1 2 == .var 2 && o.1.mem == .mvar 0) = true := by decide +kernel
   refine fun _ _ run => consume (c := RegisterConv.code) (D := RegisterConv.domain) (cuts := RegisterConv.cuts) (fuel := RegisterConv.fuel)
     (tree := RegisterConv.tree) (by decide +kernel) pc live link ?_ run
   intro o member t rep
   have checked := List.all_eq_true.mp shape o member
   simp only [Bool.and_eq_true, beq_iff_eq] at checked
-  obtain ⟨⟨⟨atPc, ra⟩, obj⟩, callback⟩ := checked
-  exact ⟨pc_of_output rep atPc, rep.2.1, reg_of rep 1 ra, reg_of rep 10 obj, reg_of rep 13 callback⟩
+  obtain ⟨⟨⟨⟨⟨atPc, ra⟩, obj⟩, callback⟩, sp⟩, mem⟩ := checked
+  have kept := rep.2.2.2.2.1
+  rw [mem] at kept
+  exact ⟨pc_of_output rep atPc, rep.2.1, reg_of rep 1 ra, reg_of rep 10 obj, reg_of rep 13 callback,
+    reg_of rep 2 sp, kept⟩
+
+theorem register_conv {s : State} (pc : s.pc = 0x8b8d0) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix RegisterConv.code RegisterConv.domain s (fun t =>
+      t.pc = 0x8b8e4 ∧ t.exit = none ∧ t.reg 1 = 0x908e0 ∧
+      t.reg 10 = s.reg 10 ∧ t.reg 13 = 0x8b8f4) := by
+  intro n t run
+  obtain ⟨u, m, ⟨entry, done, ra, obj, callback, _, _⟩, steps, progress, rest⟩ :=
+    register_conv_effect pc live link run
+  exact ⟨u, m, ⟨entry, done, ra, obj, callback⟩, steps, progress, rest⟩
 
 def Registered (m : Mem) (object : Word) : Prop :=
   read64 m (object + 24) = 0x8b8f4
 
 /-- RegisterOp reaches its return with ConvEval installed in the registration's offset
 24. The stores after the callback field do not overlap that word. -/
-theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
+theorem store_callback_effect {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) (fn : s.reg 13 = 0x8b8f4) :
     Prefix StoreCallback.code StoreCallback.domain s (fun t =>
-      t.pc = 0x90978 ∧ t.exit = none ∧ t.reg 1 = s.reg 1 ∧ Registered t.mem (s.reg 10)) := by
+      t.pc = 0x90978 ∧ t.exit = none ∧ t.reg 1 = s.reg 1 ∧ Registered t.mem (s.reg 10) ∧
+      t.reg 2 = s.reg 2 ∧ ∀ x, 56 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x) := by
   let stored : Tm := .st 8 (.st 8 (.st 8 (.st 8 (.mvar 0) (.var 10) (.var 11))
       (addr 10 8) (.var 14)) (addr 10 16) (.var 12)) (addr 10 24) (.var 13)
   let mem : Tm := .st 8 (.st 4 (.st 8 stored (addr 10 32) (.var 15))
       (addr 10 40) (.lit 0)) (addr 10 48) (.lit 0)
   have shape : (outs StoreCallback.code StoreCallback.domain StoreCallback.cuts StoreCallback.fuel
     StoreCallback.entry StoreCallback.tree).all (fun o =>
-      o.1.pc == some 0x90978 && Gen.get o.1 1 == .var 1 && o.1.mem == mem) = true := by decide +kernel
+      o.1.pc == some 0x90978 && Gen.get o.1 1 == .var 1 && Gen.get o.1 2 == .var 2 && o.1.mem == mem) = true := by decide +kernel
   refine fun _ _ run => consume (c := StoreCallback.code) (D := StoreCallback.domain) (cuts := StoreCallback.cuts) (fuel := StoreCallback.fuel) (tree := StoreCallback.tree)
     (by decide +kernel) pc live link ?_ run
   intro o member t rep
@@ -1104,30 +1119,64 @@ theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
   simp only [Bool.and_eq_true, beq_iff_eq] at checked
   have eq := rep.2.2.2.2.1
   rw [checked.2] at eq
-  refine ⟨pc_of_output rep checked.1.1, rep.2.1, reg_of rep 1 checked.1.2, ?_⟩
-  unfold Registered
-  change t.mem = mem.M (Gen.entryEnv (M := mach StoreCallback.code) s) at eq
-  rw [eq]
-  let base := s.reg 10
-  change read64 (writeLE (writeLE (writeLE (writeLE _ (base + BitVec.ofNat 64 24)
-    (s.reg 13).toNat 8) (base + BitVec.ofNat 64 32) (s.reg 15).toNat 8)
-    (base + BitVec.ofNat 64 40) 0 4) (base + BitVec.ofNat 64 48) 0 8)
-    (base + BitVec.ofNat 64 24) = _
-  rw [read64_writeLE_other _ _ _ (i := 24) (j := 48) (by decide) (by decide) (by decide)]
-  have outside {m : Mem} :
-      read64 (writeLE m (base + BitVec.ofNat 64 40) 0 4) (base + BitVec.ofNat 64 24) =
-        read64 m (base + BitVec.ofNat 64 24) := by
-    unfold read64
-    rw [readLE_writeLE_out]
-    intro i hi
-    have off : base + BitVec.ofNat 64 24 + BitVec.ofNat 64 i - (base + BitVec.ofNat 64 40) =
-        BitVec.ofNat 64 i - 16#64 := by bv_omega
-    rw [off, BitVec.toNat_sub]
-    have small : i < 2 ^ 64 := by omega
-    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-    omega
-  rw [outside, read64_writeLE_other _ _ _ (i := 24) (j := 32) (by decide) (by decide) (by decide)]
-  exact (read64_writeLE_same _ _ _).trans fn
+  refine ⟨pc_of_output rep checked.1.1.1, rep.2.1, reg_of rep 1 checked.1.1.2, ?_,
+    reg_of rep 2 checked.1.2, ?_⟩
+  · unfold Registered
+    change t.mem = mem.M (Gen.entryEnv (M := mach StoreCallback.code) s) at eq
+    rw [eq]
+    let base := s.reg 10
+    change read64 (writeLE (writeLE (writeLE (writeLE _ (base + BitVec.ofNat 64 24)
+      (s.reg 13).toNat 8) (base + BitVec.ofNat 64 32) (s.reg 15).toNat 8)
+      (base + BitVec.ofNat 64 40) 0 4) (base + BitVec.ofNat 64 48) 0 8)
+      (base + BitVec.ofNat 64 24) = _
+    rw [read64_writeLE_other _ _ _ (i := 24) (j := 48) (by decide) (by decide) (by decide)]
+    have outside {m : Mem} :
+        read64 (writeLE m (base + BitVec.ofNat 64 40) 0 4) (base + BitVec.ofNat 64 24) =
+          read64 m (base + BitVec.ofNat 64 24) := by
+      unfold read64
+      rw [readLE_writeLE_out]
+      intro i hi
+      have off : base + BitVec.ofNat 64 24 + BitVec.ofNat 64 i - (base + BitVec.ofNat 64 40) =
+          BitVec.ofNat 64 i - 16#64 := by bv_omega
+      rw [off, BitVec.toNat_sub]
+      have small : i < 2 ^ 64 := by omega
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+      omega
+    rw [outside, read64_writeLE_other _ _ _ (i := 24) (j := 32) (by decide) (by decide) (by decide)]
+    exact (read64_writeLE_same _ _ _).trans fn
+
+  · intro x away
+    change t.mem = mem.M (Gen.entryEnv (M := mach StoreCallback.code) s) at eq
+    rw [eq]
+    let b := s.reg 10
+    have miss (m : Mem) (value : Nat) {off width : Nat} (bounds : off + width ≤ 56) :
+        writeLE m (b + BitVec.ofNat 64 off) value width x = m x := by
+      apply Shared.writeLE_other
+      have move : x - (b + BitVec.ofNat 64 off) = (x - b) - BitVec.ofNat 64 off := by bv_omega
+      rw [move]
+      have fits : (BitVec.ofNat 64 off).toNat = off := by
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2^64)]
+      rw [BitVec.toNat_sub, fits]
+      change 56 ≤ (x - b).toNat at away
+      omega
+    change (writeLE (writeLE (writeLE (writeLE (writeLE (writeLE (writeLE s.mem
+        b _ 8) (b + BitVec.ofNat 64 8) _ 8)
+        (b + BitVec.ofNat 64 16) _ 8) (b + BitVec.ofNat 64 24) _ 8)
+        (b + BitVec.ofNat 64 32) _ 8) (b + BitVec.ofNat 64 40) _ 4)
+        (b + BitVec.ofNat 64 48) _ 8) x = _
+    simp only [miss _ _ (off := 48) (width := 8) (by decide), miss _ _ (off := 40) (width := 4) (by decide),
+      miss _ _ (off := 32) (width := 8) (by decide), miss _ _ (off := 24) (width := 8) (by decide),
+      miss _ _ (off := 16) (width := 8) (by decide), miss _ _ (off := 8) (width := 8) (by decide)]
+    exact Shared.writeLE_other _ _ _ _ _ (by change 8 ≤ (x - s.reg 10).toNat; omega)
+
+theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) (fn : s.reg 13 = 0x8b8f4) :
+    Prefix StoreCallback.code StoreCallback.domain s (fun t =>
+      t.pc = 0x90978 ∧ t.exit = none ∧ t.reg 1 = s.reg 1 ∧ Registered t.mem (s.reg 10)) := by
+  intro n t run
+  obtain ⟨u, m, ⟨entry, done, ra, registered, _, _⟩, steps, progress, rest⟩ :=
+    store_callback_effect pc live link fn run
+  exact ⟨u, m, ⟨entry, done, ra, registered⟩, steps, progress, rest⟩
 
 theorem dispatcher_link_words :
     Person.Orig.imgL.fetch 0x89f40 = some (.ordinary, 0x000600e7) ∧

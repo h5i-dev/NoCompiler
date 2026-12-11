@@ -2,7 +2,7 @@ import PersonScan.ConvEvalPrefix
 
 namespace PersonScan.DispatchProcess
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open PersonScan.CallerPlans PersonScan.CallerProvenance PersonScan.ConvEvalFrame
 
 set_option maxRecDepth 12000
@@ -32,7 +32,7 @@ def RegistrationPC (s : State) : Prop :=
 
 /-- The real registration setup and linked RegisterOp install ConvEval in
 the concrete object before returning to the setup's continuation. -/
-theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
+theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
@@ -40,13 +40,15 @@ theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
     (alignedLink : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => RegistrationPC c.cpu.integer) s t) :
-    t.cpu.integer.pc = 0x8b8e8 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 10) := by
+    t.cpu.integer.pc = 0x8b8e8 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 10) ∧
+      t.cpu.integer.exit = none ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      ∀ x, 56 ≤ (x - s.cpu.integer.reg 10).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by
   obtain ⟨a, setup, rest⟩ := split_run
     (D := fun c : LinuxProcess.Config OS => inDom RegisterConv.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have base := contiguous_aligned_process_run (n := 5)
     (bound_image image registerConv_bound) (by decide) (by decide +kernel) setup (by rw [entry]; decide)
-  obtain ⟨atCall, aLive, ra, obj, callback⟩ := prefixAtExit base (register_conv entry live alignedLink)
+  obtain ⟨atCall, aLive, ra, obj, callback, aSp, aMem⟩ := prefixAtExit base (register_conv_effect entry live alignedLink)
     (fun u proved active =>
       (by decide : ¬ RegisterConv.domain.mem 0x8b8e4) (proved.1 ▸ active.1))
   obtain ⟨b, enters, rest⟩ := take rest (Or.inr (Or.inl atCall))
@@ -65,13 +67,17 @@ theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
     rw [bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 10 (by decide), obj]
   have bFn : b.cpu.integer.reg 13 = 0x8b8f4 := by
     rw [bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 13 (by decide), callback]
+  have bSp : b.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
+    rw [bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide), aSp]
+  have bMem : b.cpu.integer.mem = s.cpu.integer.mem := by
+    rw [bEq, State.setPc_mem, State.setReg_mem, aMem]
   obtain ⟨c, writes, rest⟩ := split_run
     (D := fun c : LinuxProcess.Config OS => inDom StoreCallback.domain c.cpu.integer)
     (fun _ h => Or.inr (Or.inr (Or.inl h))) rest
   have writeRun := contiguous_aligned_process_run (n := 7)
     (bound_image image storeCallback_bound) (by decide) (by decide +kernel) writes (by rw [bPc]; decide)
-  obtain ⟨cPc, _, cRa, registered⟩ := prefixAtExit writeRun
-    (store_callback bPc bLive (by rw [bLink]; decide) bFn)
+  obtain ⟨cPc, cLive, cRa, registered, cSp, cFrame⟩ := prefixAtExit writeRun
+    (store_callback_effect bPc bLive (by rw [bLink]; decide) bFn)
     (fun u proved active =>
       (by decide : ¬ StoreCallback.domain.mem 0x90978) (proved.1 ▸ active.1))
   obtain ⟨r, returns, rest⟩ := take rest (Or.inr (Or.inr (Or.inr cPc)))
@@ -91,9 +97,374 @@ theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
     · exact (by decide : (0x8b8e8 : Word) ≠ 0x90978) (rPc.symm.trans h)
   have final := (Core.Run.toN rest).choose_spec.final outside
   subst t
-  refine ⟨rPc, ?_⟩
-  rw [rEq, State.setPc_mem, ← bObj]
-  exact registered
+  refine ⟨rPc, ?_, ?_, ?_, ?_⟩
+  · rw [rEq, State.setPc_mem, ← bObj]
+    exact registered
+  · rw [rEq, State.setPc_exit, cLive]
+  · rw [rEq, State.setPc_reg, cSp, bSp]
+  · intro x outside
+    rw [rEq, State.setPc_mem, ← bMem]
+    exact cFrame x (by rwa [bObj])
+
+theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
+    (alignedLink : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => RegistrationPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x8b8e8 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 10) := by
+  obtain ⟨entry, registered, _, _, _⟩ := register_conv_process_effect image entry live alignedLink run
+  exact ⟨entry, registered⟩
+
+#print axioms register_conv_process_effect
+
+def RegistrationReturnPC (s : State) : Prop := s.pc ∈ ([0x8b8e8, 0x8b8ec, 0x8b8f0] : List Word)
+
+/-- Consume the constructor's verified installation and its actual return.
+The callback word lies in the caller's temporary record, away from the saved link. -/
+theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
+    (link : s.cpu.integer.reg 1 = 0x836ac)
+    (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + 16)
+    (saveAligned : aligned (s.cpu.integer.reg 2 + 8) 8)
+    (savedLink : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = 0x836ac)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
+      t.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ Registered t.cpu.integer.mem (t.cpu.integer.reg 2) ∧
+      ∀ x, 56 ≤ (x - t.cpu.integer.reg 2).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by
+  obtain ⟨a, installed, rest⟩ := split_run
+    (D := fun c : LinuxProcess.Config OS => RegistrationPC c.cpu.integer) (fun _ h => Or.inl h) run
+  obtain ⟨aPc, known, aLive, aSp, frame⟩ :=
+    register_conv_process_effect image entry live (by rw [link]; decide) installed
+  have restoreAddress : aligned (a.cpu.integer.reg 2 + 8) 8 := aSp.symm ▸ saveAligned
+  have restoredLink : loadVal .ld a.cpu.integer.mem (a.cpu.integer.reg 2 + 8) = 0x836ac := by
+    rw [aSp, ← savedLink]
+    apply loadVal_congr
+    apply Shared.readLE_congr
+    intro j hj
+    change j < 8 at hj
+    apply frame
+    rw [object]
+    have size : (BitVec.ofNat 64 j).toNat = j := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : j < 2^64)]
+    have offset : s.cpu.integer.reg 2 + 8 + BitVec.ofNat 64 j - (s.cpu.integer.reg 2 + 16) =
+        BitVec.ofNat 64 j - 8 := by bv_omega
+    rw [offset, BitVec.toNat_sub, size]
+    change 56 ≤ (2^64 - 8 + j) % 2^64
+    rw [Nat.mod_eq_of_lt (by omega : 2^64 - 8 + j < 2^64)]
+    omega
+  obtain ⟨b, load, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [aPc]; decide))
+  have bEq := ordinary_process_effect image aPc (raw := 0x00813083)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00813083) =
+      some (.integer (.load .ld 1 2 8)) by decide) (by decide)
+    (endState := (a.cpu.integer.setReg 1 0x836ac).setPc 0x8b8ec)
+    (by
+      simp only [RV64Mixed.execInteger, NoCompiler.exec, aPc]
+      have align : aligned (ea a.cpu.integer 2 8) LdOp.ld.width := restoreAddress
+      rw [ite_eq_left align]
+      change some ((a.cpu.integer.setReg 1
+        (loadVal .ld a.cpu.integer.mem (a.cpu.integer.reg 2 + 8))).setPc 0x8b8ec) = _
+      rw [restoredLink]) load
+  have bPc : b.cpu.integer.pc = 0x8b8ec := congrArg State.pc bEq
+  obtain ⟨c, pop, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [bPc]; decide))
+  have cEq := ordinary_process_effect image bPc (raw := 0x01010113)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x01010113) =
+      some (.integer (.iop .addi 2 2 16)) by decide) (by decide)
+    (endState := (b.cpu.integer.setReg 2 (b.cpu.integer.reg 2 + 16)).setPc 0x8b8f0)
+    (by simp only [RV64Mixed.execInteger, NoCompiler.exec, bPc]; rfl) pop
+  have cPc : c.cpu.integer.pc = 0x8b8f0 := congrArg State.pc cEq
+  have cLink : c.cpu.integer.reg 1 = 0x836ac := by
+    rw [cEq, State.setPc_reg, State.reg_setReg_other _ 2 _ 1 (by decide),
+      bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+  obtain ⟨d, ret, tail⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [cPc]; decide))
+  have dEq := ordinary_process_effect image cPc (raw := 0x00008067)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+      some (.integer (.jalr 0 1 0)) by decide) (by decide)
+    (endState := c.cpu.integer.setPc 0x836ac)
+    (by simp only [RV64Mixed.execInteger, cPc, cLink, RV64.Lower.setReg_zero]; rfl) ret
+  have dPc : d.cpu.integer.pc = 0x836ac := congrArg State.pc dEq
+  have outside : ¬ (RegistrationPC d.cpu.integer ∨ RegistrationReturnPC d.cpu.integer) := by
+    intro h
+    rcases h with interior | done
+    · rcases interior with h | h | h | h
+      · exact (by decide : ¬ RegisterConv.domain.mem 0x836ac) (dPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x8b8e4) (dPc.symm.trans h)
+      · exact (by decide : ¬ StoreCallback.domain.mem 0x836ac) (dPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x90978) (dPc.symm.trans h)
+    · exact (by decide : (0x836ac : Word) ∉ ([0x8b8e8, 0x8b8ec, 0x8b8f0] : List Word)) (dPc ▸ done)
+  have final := (Core.Run.toN tail).choose_spec.final outside
+  subst t
+  have dSp : d.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 := by
+    rw [dEq, State.setPc_reg, cEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide),
+      bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide), aSp]
+  have dMem : d.cpu.integer.mem = a.cpu.integer.mem := by
+    rw [dEq, State.setPc_mem, cEq, State.setPc_mem, State.setReg_mem,
+      bEq, State.setPc_mem, State.setReg_mem]
+  refine ⟨dPc, ?_, dSp, ?_, ?_⟩
+  · rw [dEq, State.setPc_exit, cEq, State.setPc_exit, State.setReg_exit,
+      bEq, State.setPc_exit, State.setReg_exit, aLive]
+  · exact dMem.symm ▸ (object.trans dSp.symm ▸ known)
+  · intro x far
+    exact (congrFun dMem x).trans (frame x ((object.trans dSp.symm).symm ▸ far))
+
+#print axioms register_conv_returns
+
+namespace RegisterTemp
+open NoCompiler.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+
+def code : Code := ⟨0x8b8b8, #[0xff010113#32, 0x00113423#32, 0x0008e5b7#32,
+  0xe4858593#32, 0x0008e637#32, 0x16c60613#32]⟩
+
+def domain : Dom := [(0x8b8b8, 24)]
+
+private def cuts : List (Word × Nat) := [(0x8b8d0, 1)]
+
+private def tree : Gen.Replay :=
+  .next 0x8b8b8 0xff010113 (.next 0x8b8bc 0x00113423 (.next 0x8b8c0 0x0008e5b7
+    (.next 0x8b8c4 0xe4858593 (.next 0x8b8c8 0x0008e637 (.next 0x8b8cc 0x16c60613
+      (.stop (some 0x8b8d0)))))))
+
+private theorem binding : bound code := by
+  have left : bindB Person.Orig.imgL code = true := by rw [bindB_eq, Person.Orig.fetchL]; decide +kernel
+  refine ⟨left, ?_⟩
+  rw [bindB_eq] at left ⊢
+  rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+  intro k hk
+  have valid : (List.range code.words.size).all (fun k =>
+    let pc := code.base + BitVec.ofNat 64 (4*k)
+    decide (¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc)) = true := by decide
+  have facts := of_decide_eq_true (List.all_eq_true.mp valid _ (List.mem_range.mpr hk))
+  exact (Person.ConvHot.hfetch _ facts.1 facts.2).symm
+
+private def stack : Tm := .rop .add (.var 2) (.lit (-16))
+
+private def memory : Tm := .st 8 (.mvar 0) (.rop .add (.var 2) (.lit (-8))) (.var 1)
+
+structure Saved (s t : State) : Prop where
+  pc : t.pc = 0x8b8d0
+  live : t.exit = none
+  link : t.reg 1 = s.reg 1
+  sp : t.reg 2 = s.reg 2 - 16
+  obj : t.reg 10 = s.reg 10
+  mem : t.mem = writeLE s.mem (s.reg 2 - 8) (s.reg 1).toNat 8
+
+theorem process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom domain c.cpu.integer) s t) :
+    Saved s.cpu.integer t.cpu.integer := by
+  have plain := contiguous_aligned_process_run (n := 6)
+    (bound_image image binding) (by decide) (by decide +kernel) run (by rw [entry]; decide)
+  have rep := Gen.entrySide_rep (M := mach code) 1 s.cpu.integer 0x8b8b8 entry live trivial
+  obtain ⟨_, n⟩ := Core.Run.toN plain
+  have output : ((play code domain cuts 6 0x8b8b8 [] tree).getD []).all (fun o =>
+      o.1.pc == some 0x8b8d0 && Gen.get o.1 1 == .var 1 && Gen.get o.1 2 == stack &&
+      Gen.get o.1 10 == .var 10 && o.1.mem == memory) = true := by decide +kernel
+  obtain ⟨u, _, result, _, tail, _⟩ := applyPlan (fun _ _ h => h)
+    (full := code) (slice := code) (D := domain) (cuts := cuts) (entry := 0x8b8b8) (seed := [])
+    (fuel := 6) (tree := tree) (by decide +kernel) rep link (by simp [Path.Holds]) n
+    (Post := Saved s.cpu.integer)
+    (fun o member _ v represented => by
+      have cert := List.all_eq_true.mp output o member
+      simp only [Bool.and_eq_true, beq_iff_eq] at cert
+      obtain ⟨⟨⟨⟨pc, ra⟩, sp⟩, obj⟩, mem⟩ := cert
+      have keepRa := represented.2.2.1 1 (by decide)
+      have keepSp := represented.2.2.1 2 (by decide)
+      have keepObj := represented.2.2.1 10 (by decide)
+      have keepMem := represented.2.2.2.2.1
+      rw [ra] at keepRa
+      rw [sp] at keepSp
+      rw [obj] at keepObj
+      rw [mem] at keepMem
+      change v.reg 2 = s.cpu.integer.reg 2 + (-16 : Word) at keepSp
+      change v.mem = writeLE s.cpu.integer.mem (s.cpu.integer.reg 2 + (-8 : Word))
+        (s.cpu.integer.reg 1).toNat 8 at keepMem
+      rw [← BitVec.sub_eq_add_neg] at keepSp keepMem
+      exact ⟨pc_of_output represented pc, represented.2.1, keepRa, keepSp, keepObj, keepMem⟩)
+  have outside : ¬ inDom domain u := fun h => (by decide : ¬ domain.mem 0x8b8d0) (result.pc ▸ h.1)
+  rw [tail.final outside]
+  exact result
+
+end RegisterTemp
+
+/-- The Conv2D constructor consumes its whole actual invocation, from its
+entry through the linked RegisterOp and back to the test resolver. -/
+theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
+    (link : s.cpu.integer.reg 1 = 0x836ac)
+    (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2)
+    (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom RegisterTemp.domain c.cpu.integer ∨
+        (RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer)) s t) :
+    t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
+      t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 2) ∧
+      ∀ x, 56 ≤ (x - s.cpu.integer.reg 2).toNat → 8 ≤ (x - (s.cpu.integer.reg 2 - 8)).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x := by
+  obtain ⟨a, prep, rest⟩ := split_run
+    (D := fun c : LinuxProcess.Config OS => inDom RegisterTemp.domain c.cpu.integer)
+    (fun _ h => Or.inl h) run
+  have saved := RegisterTemp.process image entry live (by rw [link]; decide) prep
+  have slot : a.cpu.integer.reg 2 + 8 = s.cpu.integer.reg 2 - 8 := by
+    rw [saved.sp]
+    bv_omega
+  have stack : a.cpu.integer.reg 2 + 16 = s.cpu.integer.reg 2 := by
+    rw [saved.sp]
+    exact BitVec.sub_add_cancel _ _
+  have read : loadVal .ld a.cpu.integer.mem (a.cpu.integer.reg 2 + 8) = 0x836ac := by
+    rw [slot, saved.mem, ← link]
+    change read64 (writeLE s.cpu.integer.mem (s.cpu.integer.reg 2 - 8)
+      (s.cpu.integer.reg 1).toNat 8) (s.cpu.integer.reg 2 - 8) = _
+    exact read64_writeLE_same _ _ _
+  obtain ⟨b, call, tail⟩ := split_run
+    (D := fun c : LinuxProcess.Config OS => RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer)
+    (fun _ h => Or.inr h) rest
+  obtain ⟨bPc, bLive, bSp, cb, frame⟩ := register_conv_returns image saved.pc saved.live
+    (saved.link.trans link) (saved.obj.trans (object.trans stack.symm)) (slot.symm ▸ alignedSave) read call
+  have outside : ¬ (inDom RegisterTemp.domain b.cpu.integer ∨
+      (RegistrationPC b.cpu.integer ∨ RegistrationReturnPC b.cpu.integer)) := by
+    intro active
+    rcases active with setup | (inside | returned)
+    · exact (by decide : ¬ RegisterTemp.domain.mem 0x836ac) (bPc ▸ setup.1)
+    · rcases inside with h | h | h | h
+      · exact (by decide : ¬ RegisterConv.domain.mem 0x836ac) (bPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x8b8e4) (bPc.symm.trans h)
+      · exact (by decide : ¬ StoreCallback.domain.mem 0x836ac) (bPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x90978) (bPc.symm.trans h)
+    · exact (by decide : (0x836ac : Word) ∉ ([0x8b8e8, 0x8b8ec, 0x8b8f0] : List Word)) (bPc ▸ returned)
+  have final := (Core.Run.toN tail).choose_spec.final outside
+  subst t
+  have bSp' := bSp.trans stack
+  refine ⟨bPc, bLive, bSp', ?_, ?_⟩
+  · rwa [bSp'] at cb
+  · intro x outsideTemp outsideSave
+    rw [frame x (by rwa [bSp']), saved.mem]
+    exact Shared.writeLE_other _ _ _ _ _ outsideSave
+
+#print axioms register_conv_temp
+
+private def ConstructorCallerPC (s : State) : Prop :=
+  s.pc ∈ ([0x836a0, 0x836a4, 0x836a8] : List Word)
+
+private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ConstructorCallerPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x8b8b8 ∧ t.cpu.integer.exit = none ∧
+      t.cpu.integer.reg 1 = 0x836ac ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      t.cpu.integer.reg 10 = t.cpu.integer.reg 2 ∧ t.cpu.integer.mem = s.cpu.integer.mem := by
+  obtain ⟨a, move, rest⟩ := take run (by unfold ConstructorCallerPC; rw [pc]; decide)
+  have aEq := ordinary_process_effect image pc (raw := 0x00010513)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00010513) =
+      some (.integer (.iop .addi 10 2 0)) by decide) (by decide)
+    (endState := (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2)).setPc 0x836a4)
+    (by
+      simp only [RV64Mixed.execInteger, NoCompiler.exec, pc]
+      rw [show evalI .addi (s.cpu.integer.reg 2) ((0 : BitVec 12).signExtend 64) =
+        s.cpu.integer.reg 2 from BitVec.add_zero _]
+      rfl) move
+  have aPc : a.cpu.integer.pc = 0x836a4 := congrArg State.pc aEq
+  obtain ⟨b, ins, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [aPc]; decide)
+  have bEq := ordinary_process_effect image aPc (raw := 0x00008097)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00008097) =
+      some (.integer (.auipc 1 8)) by decide) (by decide)
+    (endState := (a.cpu.integer.setReg 1 0x8b6a4).setPc 0x836a8)
+    (by simp only [RV64Mixed.execInteger, NoCompiler.exec, aPc]; rfl) ins
+  have bPc : b.cpu.integer.pc = 0x836a8 := congrArg State.pc bEq
+  have bLink : b.cpu.integer.reg 1 = 0x8b6a4 := by
+    rw [bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+  obtain ⟨c, enter, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [bPc]; decide)
+  have cEq := ordinary_process_effect image bPc (raw := 0x214080e7)
+    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x214080e7) =
+      some (.integer (.jalr 1 1 532)) by decide) (by decide)
+    (endState := (b.cpu.integer.setReg 1 0x836ac).setPc 0x8b8b8)
+    (by simp only [RV64Mixed.execInteger, bPc, bLink]; rfl) enter
+  have cPc : c.cpu.integer.pc = 0x8b8b8 := congrArg State.pc cEq
+  have outside : ¬ ConstructorCallerPC c.cpu.integer := by unfold ConstructorCallerPC; rw [cPc]; decide
+  have done := (Core.Run.toN rest).choose_spec.final outside
+  subst t
+  have cSp : c.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
+    rw [cEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide),
+      bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide),
+      aEq, State.setPc_reg, State.reg_setReg_other _ 10 _ 2 (by decide)]
+  refine ⟨cPc, ?_, ?_, cSp, ?_, ?_⟩
+  · rw [cEq, State.setPc_exit, State.setReg_exit, bEq, State.setPc_exit, State.setReg_exit,
+      aEq, State.setPc_exit, State.setReg_exit, live]
+  · rw [cEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+  · rw [cSp, cEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 10 (by decide),
+      bEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 10 (by decide),
+      aEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+  · rw [cEq, State.setPc_mem, State.setReg_mem, bEq, State.setPc_mem,
+      State.setReg_mem, aEq, State.setPc_mem, State.setReg_mem]
+
+def ResolverConstructorPC (s : State) : Prop :=
+  ConstructorCallerPC s ∨ (inDom RegisterTemp.domain s ∨ (RegistrationPC s ∨ RegistrationReturnPC s))
+
+/-- Register_CONV_2D establishes callback provenance in the actual test
+frame, with only the temporary record and its eight-byte call save slot changed. -/
+theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
+    (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ResolverConstructorPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
+      t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 2) ∧
+      ∀ x, 56 ≤ (x - s.cpu.integer.reg 2).toNat → 8 ≤ (x - (s.cpu.integer.reg 2 - 8)).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x := by
+  obtain ⟨a, call, rest⟩ := split_run
+    (D := fun c : LinuxProcess.Config OS => ConstructorCallerPC c.cpu.integer) (fun _ h => Or.inl h) run
+  obtain ⟨aPc, aLive, link, stack, obj, mem⟩ := constructor_call image pc live call
+  obtain ⟨b, body, tail⟩ := split_run
+    (D := fun c : LinuxProcess.Config OS => inDom RegisterTemp.domain c.cpu.integer ∨
+      (RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer))
+    (fun _ h => Or.inr h) rest
+  obtain ⟨bPc, bLive, bSp, registered, frame⟩ := register_conv_temp image aPc aLive link obj
+    (by rwa [stack]) body
+  have outside : ¬ ResolverConstructorPC b.cpu.integer := by
+    intro active
+    rcases active with caller | setup | interior | returned
+    · exact (by decide : (0x836ac : Word) ∉ ([0x836a0, 0x836a4, 0x836a8] : List Word)) (bPc ▸ caller)
+    · exact (by decide : ¬ RegisterTemp.domain.mem 0x836ac) (bPc ▸ setup.1)
+    · rcases interior with h | h | h | h
+      · exact (by decide : ¬ RegisterConv.domain.mem 0x836ac) (bPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x8b8e4) (bPc.symm.trans h)
+      · exact (by decide : ¬ StoreCallback.domain.mem 0x836ac) (bPc ▸ h.1)
+      · exact (by decide : (0x836ac : Word) ≠ 0x90978) (bPc.symm.trans h)
+    · exact (by decide : (0x836ac : Word) ∉ ([0x8b8e8, 0x8b8ec, 0x8b8f0] : List Word)) (bPc ▸ returned)
+  have finish := (Core.Run.toN tail).choose_spec.final outside
+  subst t
+  rw [stack] at registered frame
+  rw [mem] at frame
+  exact ⟨bPc, bLive, bSp.trans stack, registered, frame⟩
+
+#print axioms prepare_conv_registration
 
 /-- The builtin lookup records the resolver's returned live registration
 pointer at the exact node-field address prepared by its caller. -/
