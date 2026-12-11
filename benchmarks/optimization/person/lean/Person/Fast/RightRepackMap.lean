@@ -12,12 +12,13 @@ theorem repeated_map_entry {s t : State} (args : PackArguments s t)
     (depthSlot : loadVal .ld s.mem (s.reg 2 + 24#64) = s.reg 26)
     (positive : (0 : Word) < s.reg 26) (bound : s.reg 26 ≤ 256)
     (stack : s.reg 2 < 0x1000000000000000)
-    (below : (loadVal .ld s.mem (s.reg 2 + 72#64) +
-      loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 ≤ s.reg 2)
+    (side : (loadVal .ld s.mem (s.reg 2 + 72#64) +
+      loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 ≤ s.reg 2 ∨
+      s.reg 2 + 2384 ≤ loadVal .ld s.mem (s.reg 2 + 72#64) + loadVal .ld s.mem (s.reg 2 + 56#64))
     (noWrap : loadVal .ld s.mem (s.reg 2 + 72#64) +
       loadVal .ld s.mem (s.reg 2 + 56#64) ≤
       (loadVal .ld s.mem (s.reg 2 + 72#64) +
-        loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26)
+        loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 - 1)
     (ra : aligned (s.reg 1) 4) : ∃ ρ, MapEntry ρ t := by
   refine Person.Fast.Heads.map_entry_at_pack_head args.pc args.live ?_ ?_ args.filterArg
     ?_ ?_ ?_ ?_ ?_ ?_
@@ -28,7 +29,7 @@ theorem repeated_map_entry {s t : State} (args : PackArguments s t)
   · rw [args.depth]; exact bound
   · rw [args.stack]; exact stack
   · rw [args.filterBase, args.depth, args.stack]
-    exact below
+    exact side
   · rw [args.filterBase, args.depth]
     exact noWrap
   · rw [args.link]; exact ra
@@ -77,18 +78,19 @@ theorem repack_next_visit {s : State} (pc : s.pc = 0x10e3b4) (live : s.exit = no
     (depthSlot : loadVal .ld s.mem (s.reg 2 + 24#64) = s.reg 26)
     (positive : (0 : Word) < s.reg 26) (bound : s.reg 26 ≤ 256)
     (stack : s.reg 2 < 0x1000000000000000)
-    (below : (loadVal .ld s.mem (s.reg 2 + 72#64) +
-      loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 ≤ s.reg 2)
+    (side : (loadVal .ld s.mem (s.reg 2 + 72#64) +
+      loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 ≤ s.reg 2 ∨
+      s.reg 2 + 2384 ≤ loadVal .ld s.mem (s.reg 2 + 72#64) + loadVal .ld s.mem (s.reg 2 + 56#64))
     (noWrap : loadVal .ld s.mem (s.reg 2 + 72#64) +
       loadVal .ld s.mem (s.reg 2 + 56#64) ≤
       (loadVal .ld s.mem (s.reg 2 + 72#64) +
-        loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26)
+        loadVal .ld s.mem (s.reg 2 + 56#64)) + 2#64 * s.reg 26 - 1)
     (height : PersonInitialMap.HasHeight (s.reg 2) s.mem) :
     Prefix s (fun v => ∃ t ρ, PackArguments s t ∧ MapEntry ρ t ∧
       PersonInitialMap.RepackedHead ρ t v) := by
   intro n finish run
   obtain ⟨t, m, args, steps, less, tail⟩ := pack_arguments pc live ra signedDepth more run
-  obtain ⟨ρ, entry⟩ := repeated_map_entry args depthSlot positive bound stack below noWrap ra
+  obtain ⟨ρ, entry⟩ := repeated_map_entry args depthSlot positive bound stack side noWrap ra
   have ra' : aligned (t.reg 1) 4 := args.link.symm ▸ ra
   obtain ⟨v, l, head, pack, shorter, rest⟩ := repack_to_pixel entry (pack_height args height) ra' tail
   exact ⟨v, l, ⟨t, ρ, args, entry, head⟩, steps.trans pack, Nat.lt_trans shorter less, rest⟩

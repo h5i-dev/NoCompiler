@@ -1,4 +1,5 @@
 import Person.ConvCandExit
+import Person.ConvCompose
 
 /-! # The candidate terminates, for any caller
 
@@ -76,6 +77,54 @@ theorem body_reach (T : TokEnv) {ι : Val} {F : TokFp} {u : State} {R : Word}
   · exact .done fun ⟨_, hl⟩ => hexit hl
 
 theorem di_drc : DI.sub Drc := Dom.sub_of_subB (by native_decide)
+
+/-- The entry jump `j 0x10e000` at conv's entry. -/
+theorem jal_at_ec : cRcF.instr ec = some (.jal 0 0x80c18#21) := by
+  have h := Person.ConvCandExit.ec_jump 0 (by decide)
+  simpa using h
+
+/-- The entry jump's step, in any code with that instruction at `ec`. -/
+theorem jump_step {c : Code} (hi : c.instr ec = some (.jal 0 0x80c18#21)) {s : State}
+    (hpc : s.pc = ec) (hlive : s.exit = none) : stepOf c s (s.setPc eI) := by
+  refine .exec hlive (by rw [hpc]; exact hi) (Lowered.instrOk_top _ _ (by decide)) ?_
+  simp only [exec, Person.ConvRun.setReg_zero, jumpTo, hpc]
+  simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
+    ite_true]
+
+theorem det_of_noEcall {c : Code} {D : Dom} (hne : ∀ u, inDom D u → c.instr u.pc ≠ some .ecall) :
+    Core.Det (stepOf c) (inDom D) := by
+  intro s a b hin ha hb
+  cases ha with
+  | exec _ hi _ he =>
+    cases hb with
+    | exec _ hi' _ he' => rw [hi] at hi'; cases hi'; rw [he] at he'; cases he'; rfl
+    | sys _ hi' _ _ => exact absurd hi' (hne s hin)
+  | sys _ hi _ _ => exact absurd hi (hne s hin)
+
+theorem noEcallR : ∀ u, inDom Drc u → cRcF.instr u.pc ≠ some .ecall :=
+  NoCompiler.Rel.ReplaceCtxRV64.noEcallDom_sound (by native_decide)
+
+/-- From conv's entry with the guard true, the candidate passes the jump, the patch and the guard
+    to the body's entry `u` (`EndFacts`). -/
+theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
+    ∃ u, Core.Steps (stepOf cRcF) (inDom Drc) s u ∧ EndFacts s u := by
+  have hRo : ¬ Drc.mem (s.reg Reg.ra) := he.ret
+  obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl he.live
+    (by simp only [State.setPc, State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
+    (by simpa [State.setPc, State.reg] using he.retAligned)
+    (Person.ConvCandExit.runPre hh hg he.sp he.retAligned)
+  have patchSteps : Core.Steps (stepOf cRcF) (inDom Drc) (s.setPc eI) u := by
+    have r := run_iff_core.mp run
+    clear ef run
+    generalize s.setPc eI = s0 at r ⊢
+    induction r with
+    | done _ => exact .refl _
+    | step hin st _ ih =>
+      obtain ⟨hD, hc, _⟩ := Person.ConvCandExit.agI _ hin
+      exact .step ⟨hD, hin.2⟩ (Person.ConvCompose.step_code hc.symm st) ih
+  have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ (by decide), he.live⟩
+  exact ⟨u, .step hin (jump_step jal_at_ec he.pc he.live) patchSteps,
+    ⟨ef.pc, ef.live, ef.ra, ef.sp, ef.args, ef.frame, ef.stackArgs, ef.savedRa⟩⟩
 
 /-- **The candidate terminates** from conv's entry, for any caller: `ConvCandExit.exitR` without
     `ra = 0x8be18` (the entry's return address is outside `Drc` and aligned, `Entry`). -/

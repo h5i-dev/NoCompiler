@@ -93,6 +93,7 @@ private theorem pack_source {p : Env} {t : State} (entry : MapEntry p t) :
   funext x
   exact (preserved.1 x (by simp)).symm
 
+set_option maxRecDepth 12000 in
 private theorem filter_frame {p : Env} {t v : State}
     (entry : MapEntry p t)
     (baseEq : J.base.W p = t.reg 2 + 136) (depthBound : (J.NN p).toNat ≤ 256)
@@ -106,35 +107,23 @@ private theorem filter_frame {p : Env} {t v : State}
   change t.reg 2 = r.w 33 at sp
   rw [pin 33 (by decide +kernel)] at sp
   have top := facts (.br .bltu (.var 33) (.lit 0x1000000000000000)) (by decide +kernel)
-  have below := facts (.bnot (.br .bltu (.var 33)
-    (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35))))) (by decide +kernel)
-  have nowrap := facts (.bnot (.br .bltu
-    (.rop .add (.var 34) (.rop .mul (.lit 2) (.var 35))) (.var 34))) (by decide +kernel)
-  simp only [Tm.B_bnot, Tm.B_br, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR, evalBr,
-    Bool.not_eq_true', BitVec.ult] at top below nowrap
-  have top' : (r.w 33).toNat < 2 ^ 60 := of_decide_eq_true top
-  have below' : r.w 34 + 2#64 * r.w 35 ≤ r.w 33 :=
-    BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false below))
-  have nowrap' : r.w 34 ≤ r.w 34 + 2#64 * r.w 35 :=
-    BitVec.le_def.mpr (Nat.le_of_not_gt (of_decide_eq_false nowrap))
-  rw [pin 33 (by decide +kernel), ← sp] at top' below'
-  rw [pin 34 (by decide +kernel), pin 35 (by decide +kernel)] at below' nowrap'
+  have side := facts PersonInitialMapRows.factFilter (by simp)
+  have nowrap := facts PersonInitialMapRows.factNoWrap (by simp)
+  rw [PersonInitialMapRows.factFilter, orT_B, Bool.or_eq_true] at side
+  change BitVec.ult (r.w 33) 0x1000000000000000#64 = true at top
+  change (!(BitVec.ult (r.w 34 + 2#64 * r.w 35 - 1#64) (r.w 34))) = true at nowrap
+  change (!(BitVec.ult (r.w 33) (r.w 34 + 2#64 * r.w 35))) = true ∨
+    (!(BitVec.ult (r.w 34) (r.w 33 + 0x950#64))) = true at side
+  simp only [BitVec.ult] at top nowrap side
+  simp at top nowrap side
+  have e33 : r.w 33 = t.reg 2 := (pin 33 (by decide +kernel)).trans sp.symm
+  simp only [e33, pin 34 (by decide +kernel), pin 35 (by decide +kernel)] at top nowrap side
   have bound : (p.w 35).toNat ≤ 256 := by
     have h := depthBound
     change (p.w 35 - 0#64).toNat ≤ 256 at h
     simpa only [BitVec.sub_zero] using h
-  have len : (2#64 * p.w 35).toNat = 2 * (p.w 35).toNat := by
-    rw [BitVec.toNat_mul]
-    change (2 * (p.w 35).toNat) % 2 ^ 64 = _
-    exact Nat.mod_eq_of_lt (by omega)
   have hi' := BitVec.lt_def.mp hi
-  obtain ⟨b0, x0⟩ := Person.NestArith.below nowrap' below' (k := i.toNat) (by rw [len]; omega)
-  obtain ⟨b1, x1⟩ := Person.NestArith.below nowrap' below'
-    (k := (p.w 35).toNat + i.toNat) (by rw [len]; omega)
-  rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at b0
-  rw [BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.ofNat_toNat, BitVec.setWidth_eq,
-    BitVec.setWidth_eq, ← BitVec.add_assoc] at b1
-  have outside (x : Word) (hx : x.toNat < (t.reg 2).toNat) :
+  have outside (x : Word) (hx : x.toNat < (t.reg 2).toNat ∨ (t.reg 2).toNat + 2384 ≤ x.toNat) :
       ¬ Footprint.mem (PersonInitialMap.scratch (t.reg 2) ++ PersonInitialMap.packRegion p) x := by
     rintro ⟨region, member, hit⟩
     simp only [List.mem_append, PersonInitialMap.scratch, PersonInitialMap.packRegion,
@@ -146,7 +135,7 @@ private theorem filter_frame {p : Env} {t v : State}
       rw [baseEq] at hit
       have size := depthBound
       bv_omega
-  exact ⟨frame _ (outside _ (by omega)), frame _ (outside _ (by omega))⟩
+  exact ⟨frame _ (outside _ (by bv_omega)), frame _ (outside _ (by bv_omega))⟩
 
 /-- The reorder buffer is the checked MapSpec buffer at the current
 pair's actual source address, regardless of the channel index. -/
@@ -188,8 +177,8 @@ theorem buffers_of_map {p r : Env} {t v : State}
     (mem : r.m spec.C.mem = v.mem) :
     ∀ B ∈ spec.bufs, B.Holds spec.C.mem r := by
   refine buffers_of_pair_map (p := p) (r := r) (t := t) (v := v) ready.toMapEntry rank.packed rank.baseEq rank.bound rank.frame sp ?_ depth mem
-  rw [pair]
-  simpa only [BitVec.mul_zero, BitVec.zero_mul, BitVec.add_zero] using filter
+  rw [pair, ← filter]
+  simp
 
 theorem buffers_of_repack {p r : Env} {t v : State}
     (entry : MapEntry p t) (head : RepackedHead p t v)

@@ -154,15 +154,16 @@ theorem bounds_of_body_input {s : State}
     (depth : NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) ≤ 256)
     (pixels : evalRW .mulw (NoCompiler.loadVal .lw s.mem (s.reg 13 + 12))
       (NoCompiler.loadVal .lw s.mem (s.reg 13 + 8)) ≠ 0)
-    (filterBelow : s.reg 16 + 2 * NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) ≤ s.reg 2)
-    (filterNoWrap : s.reg 16 ≤ s.reg 16 + 2 * NoCompiler.loadVal .lw s.mem (s.reg 13 + 16)) :
+    (filterSide : s.reg 16 + 2 * NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) ≤ s.reg 2 ∨
+      s.reg 2 + 2384 ≤ s.reg 16)
+    (filterNoWrap : s.reg 16 ≤ s.reg 16 + 2 * NoCompiler.loadVal .lw s.mem (s.reg 13 + 16) - 1) :
     Heads.PackBounds s := by
   intro o member pc _ t rep
   obtain ⟨actualSP, actualFilter, depthEq, _, heightEq⟩ :=
     body_scalar_values sp inputFields member pc rep
   refine ⟨depthEq ▸ depth, ?_, ?_, ?_⟩
   · rw [actualFilter, actualSP, depthEq]
-    exact filterBelow
+    exact filterSide
   · rw [actualFilter, depthEq]
     exact filterNoWrap
   · unfold HasHeight

@@ -780,11 +780,7 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     (execL : ∀ u, inDom Person.ConvHot.Drc u →
       (∃ i, Person.ConvFinal.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
     (accessR : LinuxProcess.ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
-      model.permissions model.executable body)
-    (filter : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc) body.cpu.integer u →
-      let endAddress := u.reg 16 + 2 * loadVal .lw u.mem (u.reg 13 + 16)
-      endAddress ≤ u.reg 2 ∧ u.reg 16 ≤ endAddress) :
+      model.permissions model.executable body) :
     let w := Person.Fast.FirstCellInputs.blockWords l.cpu.integer
     ∃ (headL headR : LinuxProcess.Config OS) (virtualL virtualFinish : State) (NL NR : Nat),
       0 < NL ∧ 0 < NR ∧
@@ -806,8 +802,6 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     tookL, physicalL, tailL, physicalFinal⟩ :=
     original_typed_rank_zero_view (choose := chooseL) T entryL preL guardR reads
       data runL mapL execL
-  obtain ⟨aR, pcR, _, origin, frameR, tookR, _, _, tailR⟩ :=
-    candidate_head_of_typed_body (choose := chooseR) T entryB preB bodyHi runR accessR filter
   have sp : l.cpu.integer.reg 2 = r.reg 2 := data.reg (some 2) rfl
   have ra : l.cpu.integer.reg 1 = r.reg 1 := data.reg (some 1) rfl
   have entryR : Entry Person.ConvHot.Drc Person.ConvHot.ec r := by
@@ -824,6 +818,15 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
   have layoutR : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion r 2384).mem x := by
     simpa only [Spec.stackRegion, ← sp] using layout
+  have bodySP : body.cpu.integer.reg 2 = r.reg 2 - 96 := by
+    have h := patch.sp
+    change body.cpu.integer.reg 2 = r.reg 2 + (0#64 - 96#64) at h
+    rw [h]
+    bv_omega
+  have clear := Person.Fast.FilterClear.filter_clear preR guardR layoutR (sp ▸ stackLo)
+    (sp ▸ stackHi) preB (fun _ _ => rfl) bodySP
+  obtain ⟨aR, pcR, _, origin, frameR, tookR, _, _, tailR⟩ :=
+    candidate_head_of_typed_body (choose := chooseR) T entryB preB bodyHi runR accessR clear
   obtain ⟨NL, posL, invL⟩ := left_nest_head entryR preR guardR
     pcL rankL frameL savedL paramsL inputsL shapeL restL layoutR (sp ▸ stackLo) (sp ▸ stackHi)
   obtain ⟨NR, posR, invR⟩ :=

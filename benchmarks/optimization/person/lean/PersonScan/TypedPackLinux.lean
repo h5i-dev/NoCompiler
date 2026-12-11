@@ -37,11 +37,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
     (vm : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc model.permissions model.executable r)
-    (filter : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
-        (inDom Person.ConvHot.Drc) r.cpu.integer u →
-      let endAddress := u.reg 16 + 2 * loadVal .lw u.mem (u.reg 13 + 16)
-      endAddress ≤ u.reg 2 ∧ u.reg 16 ≤ endAddress) :
+    (clear : Person.Fast.FilterClear.FilterClear r.cpu.integer) :
     ∃ v : Config OS, v.cpu.integer.pc = 0x10e4a4 ∧
       CandidateHead v.cpu.integer ∧ CandidateBodyOrigin r.cpu.integer v.cpu.integer ∧
       MemoryFrame [Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
@@ -55,8 +51,8 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
   obtain ⟨u, m, ⟨bodyPC, live, link, shape, _, sp, args, frame⟩, setup, tail, shorter⟩ :=
     Person.Fast.SetupShape.setup_input_frame entry.pc entry.live entry.retAligned run
   have bodySP : u.reg 2 < 0x1000000000000000 := by rw [sp]; bv_omega
-  obtain ⟨below, nowrap⟩ := filter u bodyPC setup
-  have bounds := Person.Fast.SetupShape.pack_bounds_after_setup pre shape sp frame bodySP below nowrap
+  have bounds := Person.Fast.SetupShape.pack_bounds_after_setup pre shape sp frame bodySP
+    (by exact args 6 (by decide)) clear
   let body := {r with cpu := {r.cpu with integer := u}}
   have access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
       model.permissions model.executable body :=

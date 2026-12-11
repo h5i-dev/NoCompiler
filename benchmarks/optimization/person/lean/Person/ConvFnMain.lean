@@ -50,8 +50,7 @@ def bodyD : Dom := [(0x8d3ec, 0x8db84 - 0x8d3ec)]
 def c0 : Code := ⟨0, #[]⟩
 
 theorem c0_none (p : Word) : c0.instr p = none := by
-  unfold Code.instr Code.fetch c0
-  split <;> simp
+  simp [Code.instr, Code.fetch, c0]
 
 theorem drc_split (p : Word) (h : Drc.mem p) : (Dc ++ Dq).mem p ∨ bodyD.mem p := by
   unfold Shared.Dom.mem at h ⊢
@@ -74,17 +73,7 @@ theorem eq_body : instrEqDomB cLc cRF bodyD = true := by native_decide
 theorem eq_I : instrEqDomB codeI cRF DI = true := by native_decide
 theorem eq_A : instrEqDomB codeA cLc DA = true := by native_decide
 theorem noEcallRF : ∀ u, inDom Drc u → cRF.instr u.pc ≠ some .ecall :=
-  noEcallDom_sound (by native_decide)
-
-theorem det_of_noEcall {c : Code} {D : Dom} (hne : ∀ u, inDom D u → c.instr u.pc ≠ some .ecall) :
-    Core.Det (stepOf c) (inDom D) := by
-  intro s a b hin ha hb
-  cases ha with
-  | exec _ hi _ he =>
-    cases hb with
-    | exec _ hi' _ he' => rw [hi] at hi'; cases hi'; rw [he] at he'; cases he'; rfl
-    | sys _ hi' _ _ => exact absurd hi' (hne s hin)
-  | sys _ hi _ _ => exact absurd hi (hne s hin)
+  NoCompiler.Rel.ReplaceCtxRV64.noEcallDom_sound (by native_decide)
 
 /-- A step of `cRcF` in `Drc` is one of `cRF` (it never runs a hole). -/
 theorem step_lift {t t' : State} (hin : inDom Drc t) (st : stepOf cRcF t t') : stepOf cRF t t' := by
@@ -136,16 +125,9 @@ def Fallback : Prop :=
 
 theorem ec_mem : (Dc ++ Dq).mem ec := by native_decide
 
-/-- The entry jump of the candidate program. -/
-theorem jump_step {s : State} (hpc : s.pc = ec) (hlive : s.exit = none) :
-    stepOf cRF s (s.setPc eI) := by
-  have hi : cRF.instr s.pc = some (.jal 0 0x80c18#21) := by
-    rw [hpc, ← instrEqDom_sound eq_dcq (s.setPc ec) ⟨ec_mem, hlive⟩]
-    exact Person.ConvCandBody.hasI_of_check (T := ec) (is := [.jal 0 0x80c18#21]) (by native_decide) 0 (by decide)
-  refine .exec hlive hi (Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [exec, Person.ConvRun.setReg_zero, jumpTo, hpc]
-  simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
-    ite_true]
+theorem jal_at_ecF : cRF.instr ec = some (.jal 0 0x80c18#21) := by
+  have e := instrEqDom_sound eq_dcq (⟨fun _ => 0, ec, fun _ => 0, [], none⟩ : State) ⟨ec_mem, rfl⟩
+  exact e ▸ Person.ConvFnCand.jal_at_ec
 
 /-- **ConvPerChannel, function level.** For every entry state meeting the contract `Pre`, every
     finished run of the original is matched by a finished run of the candidate program from the
@@ -156,8 +138,7 @@ theorem conv_fn (T : Typed.TokEnv) (heads : Heads T) (fallback : Fallback) :
       ∃ r', Core.Run (stepOf cRF) (inDom Drc) s r' ∧ Obs s s' r' := by
   intro s ⟨he, hh, hfast⟩ s' run
   by_cases hg : Guard s
-  · obtain ⟨-, seg⟩ := fast_same T heads s (hfast hg)
-    obtain ⟨r', hr, obs⟩ := seg s' run
+  · obtain ⟨r', hr, obs⟩ := fast_same T heads s (hfast hg) s' run
     exact ⟨r', run_lift hr, obs⟩
   · -- the original's first instruction
     have hjL : Run codeA DA s (stepA s) := by
@@ -170,16 +151,18 @@ theorem conv_fn (T : Typed.TokEnv) (heads : Heads T) (fallback : Fallback) :
       steps_lift eq_A (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h))
         (run_iff_core.mp hjL)
     have rest : Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' :=
-      Person.ConvHot.run_suffix (det_of_noEcall Person.ConvCodes.hneL)
-        (fun u h => ⟨Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h.1), h.2⟩)
-        (run_iff_core.mp hjL) run
+      Person.ConvCompose.run_suffix (Person.ConvFnCand.det_of_noEcall Person.ConvCodes.hneL)
+        stepsA run
     -- the candidate: the jump, the patch and the guard (false), the trampoline
     have hrel : RelEntry DI DA (s.setPc eI) :=
       ⟨he.live, fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h)),
         fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h)), he.retAligned⟩
     obtain ⟨g, j, hgI, hjA, hob⟩ := guard_false_img (s.setPc eI) rfl hrel hh hg he.sp he.retAligned
     have hsA : (s.setPc eI).setPc eA = s := by
-      cases s; simp only [State.setPc] at he ⊢; rw [← he.pc]; rfl
+      have hpc : s.pc = eA := he.pc
+      cases s
+      simp only [State.setPc] at hpc ⊢
+      rw [hpc]
     rw [hsA] at hjA
     have hj : j = stepA s := codeA_run he.pc he.live hjA
     subst hj
@@ -188,7 +171,7 @@ theorem conv_fn (T : Typed.TokEnv) (heads : Heads T) (fallback : Fallback) :
       steps_lift eq_I (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h))
         (run_iff_core.mp hgI)
     have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ Person.ConvHot.ec_dc, he.live⟩
-    exact ⟨g', .step hin (jump_step he.pc he.live) (run_of_steps stepsI hg'), obs⟩
+    exact ⟨g', .step hin (Person.ConvFnCand.jump_step jal_at_ecF he.pc he.live) (run_of_steps stepsI hg'), obs⟩
 
 #print axioms conv_fn
 

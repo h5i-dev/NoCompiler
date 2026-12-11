@@ -9,8 +9,11 @@ cert = (here / "reorder-img.cert").read_text().splitlines()
 block = (here / "block.lines").read_text().splitlines()
 i = next(k for k, l in enumerate(cert) if l.startswith("  fuel "))
 # the packing map's bounds (for P's reorder.cert: hOut and the buffer's no-wrap need them)
-MAP_FACTS = ["  fact n <=u 256", "  fact Sp <u 0x1000000000000000", "  fact F + 2 * n <=u Sp",
-             "  fact F <=u F + 2 * n"]
+# the filter's first 2n bytes lie wholly below or wholly above the 2384-byte stack window
+# [Sp, Sp + 2384) (the candidate's frame), as the typed contract's disjointness gives; the
+# no-wrap bound stops at the last byte (a capability may end at 2^64)
+MAP_FACTS = ["  fact n <=u 256", "  fact Sp <u 0x1000000000000000",
+             "  fact F + 2 * n <=u Sp || Sp + 2384 <=u F", "  fact F <=u F + 2 * n - 1"]
 if not any(l == MAP_FACTS[2] for l in cert):
     j = next(k for k, l in enumerate(cert) if l.startswith("map R"))
     j = next(k for k in range(j, len(cert)) if cert[k] == "  fact k <u n")

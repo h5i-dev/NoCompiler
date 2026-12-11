@@ -100,7 +100,7 @@ cut or exit, and expose the value evidence for the output address. -/
 def leftNestReplay : Reorder.Spec := { L.certSpec with
   C := DisjointLeftVisit.spec.C
   tab := DisjointLeftVisit.descriptorLoadRows ++ DisjointLeftVisit.loadFrameRows ++
-    DisjointLeftVisit.rawLoadFrameRows ++ DisjointLeftVisit.descriptorOutputLoadRows ++ L.certSpec.tab
+    DisjointLeftVisit.rawLoadFrameRows ++ (DisjointLeftVisit.descriptorOutputLoadRows ++ L.certSpec.tab)
   tabOk := ((DisjointLeftVisit.descriptorLoadRows_ok.append DisjointLeftVisit.loadFrameRows_ok).append
     DisjointLeftVisit.rawLoadFrameRows_ok).append
     (DisjointLeftVisit.descriptorOutputLoadRows_ok.append L.certSpec.tabOk) }

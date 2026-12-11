@@ -360,8 +360,8 @@ map R 0x10e3f0 exit 0x10e418
   fact k <u n
   fact n <=u 256
   fact Sp <u 0x1000000000000000
-  fact F + 2 * n <=u Sp
-  fact F <=u F + 2 * n
+  fact F + 2 * n <=u Sp || Sp + 2384 <=u F
+  fact F <=u F + 2 * n - 1
   counter k
   start 0
   fixed Sp F n
