@@ -717,6 +717,41 @@ theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms shape_call_from_model
 
+/-- Runtime predicate shared by readonly model-backed tensors and
+tensors whose dimensions have been copied into writable storage. -/
+def EvalTensorRank (memory : Mem) (tensor : Word) : Prop :=
+  (loadVal .lw memory (loadVal .ld memory (tensor + 8))).toNat ≤ 4
+
+theorem EvalTensorRank.transport {initial final : Mem} {tensor : Word}
+    (rank : EvalTensorRank initial tensor)
+    (pointer : ∀ i < 8, final (tensor + 8 + BitVec.ofNat 64 i) =
+      initial (tensor + 8 + BitVec.ofNat 64 i))
+    (header : ∀ i < 4, let dims := loadVal .ld initial (tensor + 8)
+      final (dims + BitVec.ofNat 64 i) = initial (dims + BitVec.ofNat 64 i)) :
+    EvalTensorRank final tensor := by
+  have retained : loadVal .ld final (tensor + 8) = loadVal .ld initial (tensor + 8) :=
+    loadVal_congr .ld (readLE_congr pointer)
+  have count : loadVal .lw final (loadVal .ld initial (tensor + 8)) =
+      loadVal .lw initial (loadVal .ld initial (tensor + 8)) :=
+    loadVal_congr .lw (readLE_congr header)
+  unfold EvalTensorRank at rank ⊢
+  rwa [retained, count]
+
+theorem rank_of_model {memory image : Mem} {tensor : Word} {k : Nat}
+    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (index : k < 89)
+    (pointer : loadVal .ld memory (tensor + 8) = shapeAt image (tensorAt image k))
+    (header : ∀ i < 4, let dims := shapeAt image (tensorAt image k)
+      memory (dims + BitVec.ofNat 64 i) = image (dims + BitVec.ofNat 64 i)) :
+    EvalTensorRank memory tensor := by
+  have count : loadVal .lw memory (shapeAt image (tensorAt image k)) =
+      loadVal .lw image (shapeAt image (tensorAt image k)) :=
+    loadVal_congr .lw (readLE_congr header)
+  unfold EvalTensorRank
+  rw [pointer, count]
+  exact (ranked boundImage index).2.2
+
 #print axioms length_of_model_shape
 
 #print axioms ranked

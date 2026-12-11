@@ -1046,42 +1046,140 @@ structure QuantizedFrame (s t : State) : Prop where
   frame : ∀ x, 32 ≤ (x - (s.reg 2 - 32)).toNat →
     48 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
 
-/-- The two writable regions of ConvParamsQuantized, including its nested
-padding call and stopping at the final ret. -/
-theorem quantized_frame {s a b t : State}
-    (entry : s.pc = 0x8dd8c) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (setup : Core.Run (ReplaceCtxRV64.stepOf QuantizedSetup.code) (inDom QuantizedSetup.domain) s a)
-    (padding : Core.Run (ReplaceCtxRV64.stepOf RuntimePadding.code) (inDom RuntimePadding.domain) a b)
-    (restore : Core.Run (ReplaceCtxRV64.stepOf QuantizedRestore.code) (inDom QuantizedRestore.domain) b t) :
-    QuantizedFrame s t := by
-  have setupFacts := prefixAtExit setup (quantized_setup entry live link) (fun u post => by
-    have hp := post.pc
+/-- The actual linked execution phases of ConvParamsQuantized, through the
+restore block. Its last ret is an independently checked ordinary helper step. -/
+def QuantizedPC (s : State) : Prop :=
+  inDom QuantizedSetup.domain s ∨ s.pc = 0x8dde8 ∨ inDom RuntimePadding.domain s ∨
+    s.pc = 0x90a2c ∨ inDom QuantizedRestore.domain s
+
+private theorem splitProcessRun {σ : Type} {step : σ → σ → Prop} {D E : σ → Prop}
+    {s t : σ} (sub : ∀ u, D u → E u) (run : Core.Run step E s t) :
+    ∃ mid, Core.Run step D s mid ∧ Core.Run step E mid t := by
+  induction run with
+  | @done u outside => exact ⟨u, .done (fun active => outside (sub u active)), .done outside⟩
+  | @step u v _ active one rest ih =>
+    by_cases localPc : D u
+    · obtain ⟨w, head, tail⟩ := ih
+      exact ⟨w, .step localPc one head, tail⟩
+    · exact ⟨u, .done localPc, .step active one rest⟩
+
+private theorem processTake {σ : Type} {step : σ → σ → Prop} {D : σ → Prop} {s t : σ}
+    (run : Core.Run step D s t) (inside : D s) : ∃ u, step s u ∧ Core.Run step D u t := by
+  cases run with
+  | done outside => contradiction
+  | step _ one tail => exact ⟨_, one, tail⟩
+
+private theorem quantizedStep {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {pc : Word} {raw : BitVec 32} {i : Instr} {endState : State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (here : s.cpu.integer.pc = pc)
+    (fetch : Person.Orig.imgL.fetch pc = some (.ordinary, raw))
+    (conv : ¬ Person.ConvHot.Dc.mem pc) (requant : ¬ Person.ConvHot.Dq.mem pc)
+    (dec : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
+    (safe : raw ≠ 0x00000073)
+    (effect : RV64Mixed.execInteger .ordinary i s.cpu.integer = some endState)
+    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    t.cpu.integer = endState := by
+  have bound : img.fetch s.cpu.integer.pc = some (.ordinary, raw) := by
+    rw [here]
+    rcases image with rfl | rfl
+    · exact fetch
+    · exact (Person.ConvHot.hfetch _ conv requant).symm.trans fetch
+  have regular : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+    rw [bound]
+    exact fun bad => safe (Prod.mk.inj (Option.some.inj bad)).2
+  have hw := (LinuxProcess.hardware_projection regular edge).1
+  exact Option.some.inj ((RV64MixedBlock.execInteger_of_bound bound dec hw).symm.trans effect)
+
+/-- Preserve ConvEval's caller frames using the actual Linux execution
+of the quantized-parameter helper and its linked padding call. -/
+theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.cpu.integer.pc = 0x8dd8c) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => QuantizedPC c.cpu.integer) s t) : QuantizedFrame s.cpu.integer t.cpu.integer := by
+  have binding (c : Code) (bound : CallerProvenance.bound c) : bindB img c = true := by
+    rcases image with rfl | rfl
+    · exact bound.1
+    · exact bound.2
+  obtain ⟨a, setup, tail⟩ := splitProcessRun
+    (D := fun c : LinuxProcess.Config OS => inDom QuantizedSetup.domain c.cpu.integer)
+    (fun _ h => Or.inl h) run
+  have start := contiguous_aligned_process_run (n := 23)
+    (binding _ quantizedSetup_bound) (by decide) (by decide +kernel) setup (by rw [entry]; decide)
+  have setupFacts := prefixAtExit start (quantized_setup entry live link) (fun u post => by
     intro inside
-    have hd := inside.1
-    rw [hp] at hd
-    exact (by decide : ¬ QuantizedSetup.domain.mem _) hd)
-  have paddingFacts := prefixAtExit padding (runtime_padding setupFacts.pc setupFacts.live
-    (by rw [setupFacts.link]; decide)) (fun u post => by
-    have hp := post.pc.trans setupFacts.link
+    exact (by decide : ¬ QuantizedSetup.domain.mem 0x8dde8) (post.pc ▸ inside.1))
+  obtain ⟨b, enter, tail⟩ := processTake tail (Or.inr (Or.inl setupFacts.pc))
+  have atPadding := quantizedStep image setupFacts.pc
+    (raw := 0xc30080e7) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0xc30080e7) =
+      some (.integer (.jalr 1 1 (-976))) by decide) (by decide)
+    (endState := (a.cpu.integer.setReg 1 0x8ddec).setPc 0x90a14)
+    (by simp only [RV64Mixed.execInteger, setupFacts.pc, setupFacts.link]; rfl) enter
+  have bPc : b.cpu.integer.pc = 0x90a14 := congrArg State.pc atPadding
+  have bRa : b.cpu.integer.reg 1 = 0x8ddec := by
+    rw [atPadding, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+  have bLive : b.cpu.integer.exit = none := by
+    rw [atPadding, State.setPc_exit, State.setReg_exit, setupFacts.live]
+  obtain ⟨c, padding, tail⟩ := splitProcessRun
+    (D := fun c : LinuxProcess.Config OS => inDom RuntimePadding.domain c.cpu.integer)
+    (fun _ h => Or.inr (Or.inr (Or.inl h))) tail
+  have paddingRun := contiguous_aligned_process_run (n := 6)
+    (binding _ runtimePadding_bound) (by decide) (by decide +kernel) padding (by rw [bPc]; decide)
+  have paddingFacts := prefixAtExit paddingRun
+    (runtime_padding bPc bLive (by rw [bRa]; decide)) (fun u post => by
+      intro inside
+      exact (by decide : ¬ RuntimePadding.domain.mem 0x90a2c) (post.pc ▸ inside.1))
+  obtain ⟨d, ret, tail⟩ := processTake tail (Or.inr (Or.inr (Or.inr (Or.inl paddingFacts.pc))))
+  have cRa := paddingFacts.link.trans bRa
+  have atRestore := quantizedStep image paddingFacts.pc
+    (raw := 0x00008067) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+      some (.integer (.jalr 0 1 0)) by decide) (by decide)
+    (endState := c.cpu.integer.setPc 0x8ddec)
+    (by simp only [RV64Mixed.execInteger, cRa, RV64.Lower.setReg_zero]; rfl) ret
+  have dPc : d.cpu.integer.pc = 0x8ddec := congrArg State.pc atRestore
+  have dLive : d.cpu.integer.exit = none := by
+    rw [atRestore, State.setPc_exit, paddingFacts.live]
+  have dLink : aligned (d.cpu.integer.reg 1) 4 := by
+    rw [atRestore, State.setPc_reg, cRa]
+    decide
+  obtain ⟨f, restore, tail⟩ := splitProcessRun
+    (D := fun c : LinuxProcess.Config OS => inDom QuantizedRestore.domain c.cpu.integer)
+    (fun _ h => Or.inr (Or.inr (Or.inr (Or.inr h)))) tail
+  have restoreRun := contiguous_aligned_process_run (n := 22)
+    (binding _ quantizedRestore_bound) (by decide) (by decide +kernel) restore (by rw [dPc]; decide)
+  have restored := prefixAtExit restoreRun (quantized_restore dPc dLive dLink) (fun u post => by
     intro inside
-    have hd := inside.1
-    rw [hp] at hd
-    exact (by decide : ¬ RuntimePadding.domain.mem _) hd)
-  have restoreFacts := prefixAtExit restore (quantized_restore (paddingFacts.pc.trans setupFacts.link)
-    paddingFacts.live (by
-      rw [paddingFacts.link, setupFacts.link]
-      decide)) (fun u post => by
-    have hp := post.pc
-    intro inside
-    have hd := inside.1
-    rw [hp] at hd
-    exact (by decide : ¬ QuantizedRestore.domain.mem _) hd)
-  refine ⟨restoreFacts.pc, restoreFacts.live, ?_, ?_⟩
-  · rw [restoreFacts.sp, paddingFacts.sp, setupFacts.sp]
-    bv_omega
-  · intro x stack dest
-    rw [restoreFacts.frame x (by rwa [paddingFacts.out, setupFacts.out]), paddingFacts.mem,
-      setupFacts.frame x stack dest]
+    exact (by decide : ¬ QuantizedRestore.domain.mem 0x8de44) (post.pc ▸ inside.1))
+  have outside : ¬ QuantizedPC f.cpu.integer := by
+    intro active
+    rcases active with h | h | h | h | h
+    · exact (by decide : ¬ QuantizedSetup.domain.mem 0x8de44)
+        (Eq.mp (congrArg QuantizedSetup.domain.mem restored.pc) h.1)
+    · exact (by decide : (0x8de44 : Word) ≠ 0x8dde8) (restored.pc.symm.trans h)
+    · exact (by decide : ¬ RuntimePadding.domain.mem 0x8de44)
+        (Eq.mp (congrArg RuntimePadding.domain.mem restored.pc) h.1)
+    · exact (by decide : (0x8de44 : Word) ≠ 0x90a2c) (restored.pc.symm.trans h)
+    · exact (by decide : ¬ QuantizedRestore.domain.mem 0x8de44)
+        (Eq.mp (congrArg QuantizedRestore.domain.mem restored.pc) h.1)
+  have done := (Core.Run.toN tail).choose_spec.final outside
+  subst t
+  have out : d.cpu.integer.reg 9 = s.cpu.integer.reg 10 := by
+    rw [atRestore, State.setPc_reg, paddingFacts.out, atPadding, State.setPc_reg,
+      State.reg_setReg_other _ 1 _ 9 (by decide), setupFacts.out]
+  refine ⟨restored.pc, restored.live, ?_, ?_⟩
+  · rw [restored.sp, atRestore, State.setPc_reg, paddingFacts.sp, atPadding,
+      State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide), setupFacts.sp, BitVec.sub_add_cancel]
+  · intro x stack record
+    rw [restored.frame x (by rwa [out]), atRestore, State.setPc_mem, paddingFacts.mem,
+      atPadding, State.setPc_mem, State.setReg_mem, setupFacts.frame x stack record]
 
 theorem QuantizedFrame.keepsWindow {s t : State}
     (proof : QuantizedFrame s t) (out : s.reg 10 = s.reg 2 + 192) : KeepsWindow s t := by
@@ -1098,7 +1196,7 @@ theorem QuantizedFrame.keepsWindow {s t : State}
       exact hi
     bv_omega
 
-#print axioms quantized_frame
+#print axioms quantized_process_frame
 #print axioms QuantizedFrame.keepsWindow
 
 def memcpyWriteFootprint (s : State) (x : Word) : Prop :=

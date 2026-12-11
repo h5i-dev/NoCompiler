@@ -204,10 +204,10 @@ private theorem endpointFrame {c : Code} {o : Side × Path} {s t : State} {x : W
   rfl
 
 structure QuantizedSetupFacts (s t : State) : Prop where
-  pc : t.pc = 0x90a14
+  pc : t.pc = 0x8dde8
   live : t.exit = none
   sp : t.reg 2 = s.reg 2 - 32
-  link : t.reg 1 = 0x8ddec
+  link : t.reg 1 = 0x90de4
   out : t.reg 9 = s.reg 10
   frame : ∀ x, 32 ≤ (x - (s.reg 2 - 32)).toNat →
     48 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
@@ -219,8 +219,8 @@ theorem quantized_setup {s : State} (pc : s.pc = 0x8dd8c) (live : s.exit = none)
     Prefix QuantizedSetup.code QuantizedSetup.domain s (QuantizedSetupFacts s) := by
   have shape : (outs QuantizedSetup.code QuantizedSetup.domain QuantizedSetup.cuts
       QuantizedSetup.fuel QuantizedSetup.entry QuantizedSetup.tree).all (fun o =>
-      o.1.pc == some 0x90a14 && Gen.get o.1 2 == addr 2 (-32) &&
-      Gen.get o.1 1 == .lit 0x8ddec && Gen.get o.1 9 == .var 10 &&
+      o.1.pc == some 0x8dde8 && Gen.get o.1 2 == addr 2 (-32) &&
+      Gen.get o.1 1 == .lit 0x90de4 && Gen.get o.1 9 == .var 10 &&
       base o.1.mem == .mvar 0 && (stores o.1.mem).all (fun p =>
         fitsStore 2 (-32) 32 p || fitsStore 10 0 48 p)) = true := by decide +kernel
   refine fun _ _ run => consume (c := QuantizedSetup.code) (D := QuantizedSetup.domain)
@@ -245,7 +245,7 @@ theorem quantized_setup {s : State} (pc : s.pc = 0x8dd8c) (live : s.exit = none)
     · exact coversStore (r := 10) (lo := 0) (size := 48) fit (by simpa using dest)
 
 structure RuntimePaddingFacts (s t : State) : Prop where
-  pc : t.pc = s.reg 1
+  pc : t.pc = 0x90a2c
   live : t.exit = none
   sp : t.reg 2 = s.reg 2
   link : t.reg 1 = s.reg 1
@@ -257,7 +257,7 @@ theorem runtime_padding {s : State} (pc : s.pc = 0x90a14) (live : s.exit = none)
     Prefix RuntimePadding.code RuntimePadding.domain s (RuntimePaddingFacts s) := by
   have shape : (outs RuntimePadding.code RuntimePadding.domain RuntimePadding.cuts
       RuntimePadding.fuel RuntimePadding.entry RuntimePadding.tree).all (fun o =>
-      o.1.pc == none && Gen.get o.1 2 == .var 2 && Gen.get o.1 1 == .var 1 && Gen.get o.1 9 == .var 9 &&
+      o.1.pc == some 0x90a2c && Gen.get o.1 2 == .var 2 && Gen.get o.1 1 == .var 1 && Gen.get o.1 9 == .var 9 &&
       o.1.mem == .mvar 0) = true := by decide +kernel
   refine fun _ _ run => consume (c := RuntimePadding.code) (D := RuntimePadding.domain)
     (cuts := RuntimePadding.cuts) (fuel := RuntimePadding.fuel) (tree := RuntimePadding.tree)
@@ -266,11 +266,9 @@ theorem runtime_padding {s : State} (pc : s.pc = 0x90a14) (live : s.exit = none)
   have h := List.all_eq_true.mp shape o member
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨pc', sp⟩, ra⟩, out⟩, mem⟩ := h
-  have ret := rep.1
-  rw [pc'] at ret
   have saved := rep.2.2.2.2.1
   rw [mem] at saved
-  exact ⟨ret, rep.2.1, reg_of rep 2 sp, reg_of rep 1 ra, reg_of rep 9 out, saved⟩
+  exact ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, reg_of rep 1 ra, reg_of rep 9 out, saved⟩
 
 structure QuantizedRestoreFacts (s t : State) : Prop where
   pc : t.pc = 0x8de44
@@ -569,6 +567,52 @@ theorem bound_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
     obtain ⟨i, successors, codeAt, branches, align⟩ := covered _ inside alignedPc
     obtain ⟨step, next⟩ := boundAlignedProcessStep binding codeAt branches align one
     exact .step inside step (ih next)
+
+def alignedCodeRow (code : Code) (k : Nat) : Bool := Id.run do
+  let pc := code.base + BitVec.ofNat 64 (4*k)
+  let some i := code.instr pc | return false
+  let some pcs := staticSuccs pc .ordinary (.integer i) | return false
+  return pcs.all (fun p => decide (aligned p 4))
+
+/-- Lift a statically covered contiguous replay interval to Linux by
+checking each encoded successor's base-ISA alignment. -/
+theorem contiguous_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {code : Code} {s t : LinuxProcess.Config OS} {n : Nat}
+    (binding : bindB img code = true) (base : aligned code.base 4)
+    (rows : (List.range n).all (alignedCodeRow code) = true)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom [(code.base, 4*n)] c.cpu.integer) s t)
+    (alignedPc : aligned s.cpu.integer.pc 4) :
+    Core.Run (ReplaceCtxRV64.stepOf code) (inDom [(code.base, 4*n)])
+      s.cpu.integer t.cpu.integer := by
+  apply bound_aligned_process_run binding _ run alignedPc
+  intro u active alignedU
+  let d := (u.pc - code.base).toNat
+  have bound : d < 4*n := by
+    simpa [Shared.Dom.mem, Shared.Region.mem, d] using active.1
+  have multiple : d % 4 = 0 := by
+    change code.base.toNat % 4 = 0 at base
+    change u.pc.toNat % 4 = 0 at alignedU
+    unfold d
+    bv_omega
+  have pc : u.pc = code.base + BitVec.ofNat 64 (4 * (d / 4)) := by
+    rw [Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero multiple)]
+    unfold d
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    bv_omega
+  have row := List.all_eq_true.mp rows _ (List.mem_range.mpr (by omega : d / 4 < n))
+  unfold alignedCodeRow at row
+  simp only [Id.run] at row
+  split at row
+  · rename_i i instr
+    split at row
+    · rename_i pcs successors
+      exact ⟨i, pcs, pc.symm ▸ instr, pc.symm ▸ successors,
+        fun p hit => of_decide_eq_true (List.all_eq_true.mp row p hit)⟩
+    · contradiction
+  · contradiction
 
 private theorem shapePrepCovered (s : State) (inside : inDom ShapeEnter.domain s)
     (alignedPc : aligned s.pc 4) :
