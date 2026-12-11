@@ -1288,6 +1288,208 @@ theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms context_eval_tensor_rank
 
+section NodeOutput
+open CallerPlans CallerProvenance ConvEvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen
+
+private def outputCode : Code :=
+  ⟨0x909b4, #[0x0085b583#32, 0x20b645b3#32, 0x0045a583#32, 0xffff7317#32]⟩
+
+private def outputDomain : Dom := [(0x909b4, 16)]
+private def outputCuts : List (Word × Nat) := [(0x909c4, 1)]
+
+private def outputTree : Gen.Replay :=
+  .next 0x909b4 0x0085b583 (.next 0x909b8 0x20b645b3
+    (.next 0x909bc 0x0045a583 (.next 0x909c0 0xffff7317 (.stop (some 0x909c4)))))
+
+/-- GetEvalOutput obtains a tensor number from the node's output int array. -/
+def nodeOutputIndex (s : State) : Word :=
+  let base := loadVal .ld s.mem (s.reg 11 + 8)
+  loadVal .lw s.mem (base + 4 * s.reg 12 + 4)
+
+private def outputIndexTerm : Tm :=
+  let base := Tm.ld .ld (.mvar 0) (.rop .add (.var 11) (.lit 8))
+  .ld .lw (.mvar 0) (.rop .add (.rop .add (.rop .mul (.lit 4) (.var 12)) base) (.lit 4))
+
+private theorem outputBinding {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img outputCode = true := by
+  have left : bindB Person.Orig.imgL outputCode = true := by rw [bindB_eq, Person.Orig.fetchL]; decide +kernel
+  rcases image with rfl | rfl
+  · exact left
+  · rw [bindB_eq] at left ⊢
+    rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+    intro k hk
+    have checked : (List.range outputCode.words.size).all (fun k =>
+      let p := outputCode.base + BitVec.ofNat 64 (4*k)
+      decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)) = true := by decide
+    have zones := of_decide_eq_true (List.all_eq_true.mp checked k (List.mem_range.mpr hk))
+    exact (Person.ConvHot.hfetch _ zones.1 zones.2).symm
+
+private structure OutputSetup (s t : State) : Prop where
+  pc : t.pc = 0x909c4
+  live : t.exit = none
+  mem : t.mem = s.mem
+  handle : t.reg 10 = s.reg 10
+  index : t.reg 11 = nodeOutputIndex s
+  link : t.reg 1 = s.reg 1
+  sp : t.reg 2 = s.reg 2
+  target : t.reg 6 = 0x879c0
+
+private theorem output_setup {s t : State}
+    (pc : s.pc = 0x909b4) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4)
+    (run : Core.Run (ReplaceCtxRV64.stepOf outputCode) (inDom outputDomain) s t) :
+    OutputSetup s t := by
+  have checked : ((play outputCode outputDomain outputCuts 4 0x909b4 [] outputTree).getD []).all
+      (fun o => o.1.pc == some 0x909c4 && o.1.mem == .mvar 0 && Gen.get o.1 10 == .var 10 &&
+        Gen.get o.1 11 == outputIndexTerm && Gen.get o.1 1 == .var 1 && Gen.get o.1 2 == .var 2 &&
+        Gen.get o.1 6 == .lit 0x879c0) = true := by decide +kernel
+  have rep := Gen.entrySide_rep (M := mach outputCode) 1 s 0x909b4 pc live trivial
+  obtain ⟨_, n⟩ := Core.Run.toN run
+  obtain ⟨u, _, result, _, tail, _⟩ := applyPlan (fun _ _ h => h)
+    (full := outputCode) (slice := outputCode) (D := outputDomain) (cuts := outputCuts)
+    (entry := 0x909b4) (seed := []) (fuel := 4) (tree := outputTree)
+    (by decide +kernel) rep link (by simp [Path.Holds]) n (Post := OutputSetup s)
+    (fun o member _ v represented => by
+      have facts := List.all_eq_true.mp checked _ member
+      simp only [Bool.and_eq_true, beq_iff_eq] at facts
+      obtain ⟨⟨⟨⟨⟨⟨atPc, mem⟩, handle⟩, index⟩, ra⟩, sp⟩, target⟩ := facts
+      have m := represented.2.2.2.2.1
+      have r10 := represented.2.2.1 10 (by decide)
+      have r11 := represented.2.2.1 11 (by decide)
+      have r1 := represented.2.2.1 1 (by decide)
+      have r2 := represented.2.2.1 2 (by decide)
+      have r6 := represented.2.2.1 6 (by decide)
+      rw [mem] at m
+      rw [handle] at r10
+      rw [index] at r11
+      rw [ra] at r1
+      rw [sp] at r2
+      rw [target] at r6
+      refine ⟨pc_of_output represented atPc, represented.2.1, m, r10, ?_, r1, r2, r6⟩
+      let base := loadVal .ld s.mem (s.reg 11 + 8)
+      change v.reg 11 = loadVal .lw s.mem (4 * s.reg 12 + base + 4) at r11
+      rw [BitVec.add_comm (4 * s.reg 12) base] at r11
+      exact r11)
+  have outside : ¬ inDom outputDomain u := fun h => (by decide : ¬ outputDomain.mem 0x909c4) (result.pc ▸ h.1)
+  have final := tail.final outside
+  subst t
+  exact result
+
+private def OutputWrapperPC (s : State) : Prop := inDom outputDomain s ∨ s.pc = 0x909c4
+
+private theorem output_wrapper_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x909b4) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => OutputWrapperPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x88080 ∧ t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
+      t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ t.cpu.integer.reg 10 = s.cpu.integer.reg 10 ∧
+      t.cpu.integer.reg 11 = nodeOutputIndex s.cpu.integer ∧ t.cpu.integer.mem = s.cpu.integer.mem := by
+  obtain ⟨_, n⟩ := Core.Run.toN run
+  obtain ⟨a, _, prep, tail, _, _⟩ := n.split
+    (inner := fun c : LinuxProcess.Config OS => inDom outputDomain c.cpu.integer) (fun _ h => Or.inl h)
+  have plain := contiguous_aligned_process_run (n := 4)
+    (outputBinding image) (by decide) (by decide +kernel) prep (by rw [pc]; decide)
+  have ready := output_setup pc live link plain
+  cases tail with
+  | done stop => exact (stop (Or.inr ready.pc)).elim
+  | @step _ _ b _ _ next tail =>
+    have invoke := ordinary_process_effect image ready.pc (raw := 0x6c030067)
+      (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+      (show RV64Mixed.decodeFetched (.ordinary, 0x6c030067) =
+        some (.integer (.jalr 0 6 1728)) by decide) (by decide)
+      (endState := a.cpu.integer.setPc 0x88080)
+      (by simp only [RV64Mixed.execInteger, ready.pc, ready.target, RV64.Lower.setReg_zero]; rfl) next
+    have nextPc : b.cpu.integer.pc = 0x88080 := congrArg State.pc invoke
+    have outside : ¬ OutputWrapperPC b.cpu.integer := by
+      rintro (h | h)
+      · exact (by decide : ¬ outputDomain.mem 0x88080) (nextPc ▸ h.1)
+      · exact (by decide : (0x88080 : Word) ≠ 0x909c4) (nextPc.symm.trans h)
+    have done := tail.final outside
+    subst t
+    exact ⟨nextPc, by rw [invoke, State.setPc_exit, ready.live],
+      by rw [invoke, State.setPc_reg, ready.link], by rw [invoke, State.setPc_reg, ready.sp],
+      by rw [invoke, State.setPc_reg, ready.handle], by rw [invoke, State.setPc_reg, ready.index],
+      by rw [invoke, State.setPc_mem, ready.mem]⟩
+
+#print axioms output_wrapper_process
+
+def EvalOutputPC (s : State) : Prop := OutputWrapperPC s ∨ EvalContextCallPC s
+
+/-- The linked GetEvalOutput path loads the output's tensor index, resolves
+the virtual context method, and returns the corresponding live rank. -/
+theorem node_eval_output_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {obj : Word} {count : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x909b4) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (outsideLink : ¬ EvalOutputPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
+    (context : MicroContextLinked s.cpu.integer (s.cpu.integer.reg 10) obj)
+    (slotBytes : ∀ j < 8, s.cpu.integer.mem (0x60dc0 + BitVec.ofNat 64 j) =
+       (Person.Orig.elfL.byte (0x60dc0 + BitVec.ofNat 64 j)).getD 0)
+    (index : (nodeOutputIndex s.cpu.integer).toNat < count)
+    (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
+      (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => EvalOutputPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
+      t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
+  obtain ⟨_, n⟩ := Core.Run.toN run
+  obtain ⟨a, _, call, suffix, _, _⟩ := n.split
+    (inner := fun c : LinuxProcess.Config OS => OutputWrapperPC c.cpu.integer) (fun _ h => Or.inl h)
+  obtain ⟨aPc, aLive, aLink, aSP, aCtx, aIndex, aMem⟩ := output_wrapper_process image pc live link call
+  obtain ⟨b, _, helper, rest, _, _⟩ := suffix.split
+    (inner := fun c : LinuxProcess.Config OS => EvalContextCallPC c.cpu.integer) (fun _ h => Or.inr h)
+  have aReady : MicroContextLinked a.cpu.integer (a.cpu.integer.reg 10) obj := by
+    unfold MicroContextLinked MicroContextVptr at context ⊢
+    rwa [aMem, aCtx]
+  have method (j : Nat) (hi : j < 8) : a.cpu.integer.mem (0x60dc0 + BitVec.ofNat 64 j) =
+      (Person.Orig.elfL.byte (0x60dc0 + BitVec.ofNat 64 j)).getD 0 :=
+    (congrFun aMem _).trans (slotBytes j hi)
+  have table :
+      lookupTensorBase (a.cpu.integer.setReg 10 obj) = lookupTensorBase (s.cpu.integer.setReg 10 obj) := by
+    unfold lookupTensorBase lookupContext
+    simp only [State.setReg_mem, State.reg_setReg_same _ 10 _ (by decide), aMem]
+  have samePC : (a.cpu.integer.setPc (a.cpu.integer.reg 1)).pc =
+      (s.cpu.integer.setPc (s.cpu.integer.reg 1)).pc := aLink
+  have outsideInner : ¬ EvalContextCallPC (a.cpu.integer.setPc (a.cpu.integer.reg 1)) := by
+    intro h
+    apply outsideLink
+    apply Or.inr
+    rcases h with h | h | h
+    · exact Or.inl ⟨samePC ▸ h.1, live⟩
+    · exact Or.inr (Or.inl (samePC.symm.trans h))
+    · unfold EvalLookupPC at h
+      rw [samePC] at h
+      exact Or.inr (Or.inr h)
+  obtain ⟨bPc, rank, bMem, bSP⟩ := context_eval_tensor_rank image aPc aLive (by rwa [aLink])
+    outsideInner aReady method (by rwa [aIndex]) (fun i hi => aMem.symm ▸ (table.symm ▸ ranks i hi)) helper
+  have bPc' := bPc.trans aLink
+  have outside : ¬ EvalOutputPC b.cpu.integer := by
+    intro h
+    apply outsideLink
+    rcases h with (h | h) | (h | h | h)
+    · exact Or.inl (Or.inl ⟨bPc' ▸ h.1, live⟩)
+    · exact Or.inl (Or.inr (bPc'.symm.trans h))
+    · exact Or.inr (Or.inl ⟨bPc' ▸ h.1, live⟩)
+    · exact Or.inr (Or.inr (Or.inl (bPc'.symm.trans h)))
+    · unfold EvalLookupPC at h
+      rw [bPc'] at h
+      exact Or.inr (Or.inr (Or.inr h))
+  have finish := rest.final outside
+  subst t
+  exact ⟨bPc', rank, bMem.trans aMem, bSP.trans aSP⟩
+
+#print axioms node_eval_output_rank
+
+end NodeOutput
+
 theorem EvalTensorRank.transport {initial final : Mem} {tensor : Word}
     (rank : EvalTensorRank initial tensor)
     (pointer : ∀ i < 8, final (tensor + 8 + BitVec.ofNat 64 i) =
