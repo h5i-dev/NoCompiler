@@ -36,12 +36,7 @@ private theorem pair_offset (p : Word) :
 private theorem odd_offset (p : Word) :
     4#64 ||| (4#64 * (2#64 * p)) = 8#64 * p + 4#64 := by
   rw [pair_offset]
-  have lower : (4#64).toNat < 2 ^ 3 := by decide
-  have higher : (8#64 * p).toNat % 2 ^ 3 = 0 := by
-    rw [BitVec.toNat_mul]
-    change ((8 * p.toNat) % 2 ^ 64) % 8 = 0
-    omega
-  rw [or_eq_add _ _ lower higher, BitVec.add_comm]
+  bv_decide
 
 /-- Project the concrete post-pack register values onto the recurrent
 cut at the first pixel of the new pair. -/
@@ -74,8 +69,11 @@ theorem regs_of_repack {ρ p : Env} {t v : State} (saved : RepackSaved ρ t)
   · exact head.oddOutput.trans saved.output
   · exact head.depth.trans depth
   · rw [head.evenShift, saved.shift, saved.channel, pair_offset]
+    rfl
   · rw [head.oddShift, saved.shift, saved.channel, odd_offset, BitVec.add_assoc]
+    rfl
   · rw [head.oddMultiplier, saved.multiplier, saved.channel, odd_offset, BitVec.add_assoc]
+    rfl
   · exact bias
   · exact param1
   · exact param2
@@ -122,9 +120,12 @@ theorem slots_of_repack {ρ p : Env} {t v : State} (saved : RepackSaved ρ t)
   · exact (head.copied 80 (by decide)).trans saved.output
   · exact (head.copied 88 (by decide)).trans saved.channel
   · rw [head.oddBiasSlot, bias, saved.channel, odd_offset, BitVec.add_assoc]
+    rfl
   · rw [head.evenBiasSlot, bias, saved.channel, pair_offset]
+    rfl
   · exact (head.copied 112 (by decide)).trans saved.chunks
   · rw [head.evenMultiplierSlot, saved.multiplier, saved.channel, pair_offset]
+    rfl
   · exact (head.copied 128 (by decide)).trans saved.channels
 
 private def wordSlot (off : Word) : Tm :=

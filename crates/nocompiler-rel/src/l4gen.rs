@@ -24,6 +24,7 @@ mod a64;
 mod deadstack;
 mod deadx;
 pub(crate) mod export;
+pub(crate) mod fnmask;
 pub(crate) mod isa;
 pub(crate) mod place;
 mod rv64;
