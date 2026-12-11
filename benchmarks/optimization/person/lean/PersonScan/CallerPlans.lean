@@ -170,4 +170,24 @@ def HelperCall.tree (call : HelperCall) : Gen.Replay :=
     .next (call.code.base + BitVec.ofNat 64 (4 * idx)) (call.code.words[idx]!.setWidth 64) rest)
       (.stop (some call.target))
 
+namespace ContextCtor
+def code : Code := ⟨0x895f8, #[0x02053423#32, 0x02053023#32, 0x00053c23#32, 0x00053823#32, 0x00053423#32, 0x00061737#32, 0xd7870713#32, 0x00e53023#32, 0x02b53823#32, 0x02d53c23#32, 0x04c53023#32, 0x04052423#32, 0x04053823#32, 0x04053c23#32, 0x06053023#32, 0x00008067#32]⟩
+def domain : Dom := [(0x895f8, 64)]
+def cuts : List (Word × Nat) := []
+def entry : Word := 0x895f8
+def fuel : Nat := 16
+def tree : Gen.Replay :=
+  (.next 0x895f8 0x02053423 (.next 0x895fc 0x02053023 (.next 0x89600 0x00053c23 (.next 0x89604 0x00053823 (.next 0x89608 0x00053423 (.next 0x8960c 0x00061737 (.next 0x89610 0xd7870713 (.next 0x89614 0x00e53023 (.next 0x89618 0x02b53823 (.next 0x8961c 0x02d53c23 (.next 0x89620 0x04c53023 (.next 0x89624 0x04052423 (.next 0x89628 0x04053823 (.next 0x8962c 0x04053c23 (.next 0x89630 0x06053023 (.next 0x89634 0x00008067 (.stop none)))))))))))))))))
+end ContextCtor
+
+namespace ContextInit
+def code : Code := ⟨0x895f0, #[0x00a5b023#32, 0x00008067#32]⟩
+def domain : Dom := [(0x895f0, 8)]
+def cuts : List (Word × Nat) := []
+def entry : Word := 0x895f0
+def fuel : Nat := 2
+def tree : Gen.Replay :=
+  (.next 0x895f0 0x00a5b023 (.next 0x895f4 0x00008067 (.stop none)))
+end ContextInit
+
 end PersonScan.CallerPlans

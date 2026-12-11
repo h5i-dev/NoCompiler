@@ -104,6 +104,18 @@ theorem shapeRestore_bound : bound ShapeRestore.code := by
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
+theorem contextCtor_bound : bound ContextCtor.code := by
+  have h : bindB Person.Orig.imgL ContextCtor.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
+theorem contextInit_bound : bound ContextInit.code := by
+  have h : bindB Person.Orig.imgL ContextInit.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
 abbrev Prefix (code : Code) (domain : Dom) :=
   Core.ReplayPrefixOn (ReplaceCtxRV64.stepOf code) (inDom domain) (inDom domain)
 
@@ -497,6 +509,79 @@ theorem shape_restore {s : State} (pc : s.pc = 0x909f8) (live : s.exit = none)
   rw [mem] at saved
   exact ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, saved⟩
 
+private theorem read_of_output {c : Code} {o : Side × Path} {s t : State}
+    (rep : Rep (mach c) 1 (Gen.entryEnv (M := mach c) s) o.1 t)
+    (r : Reg) {value : Tm} (computed : nf (.ld .ld o.1.mem (.var r.val)) = value) :
+    read64 t.mem (s.reg r) = value.W (Gen.entryEnv (M := mach c) s) := by
+  have h := congrArg V.W (nf_eval (Gen.entryEnv (M := mach c) s) (.ld .ld o.1.mem (.var r.val)))
+  rw [computed] at h
+  have words : (Gen.entryEnv (M := mach c) s).w r.val = s.reg r := by
+    change Gen.regN (M := mach c) s r.val = s.reg r
+    simp only [Gen.regN, r.isLt, ite_true]
+    change NoCompiler.Rel.regN s r.val = s.reg r
+    simp only [NoCompiler.Rel.regN, r.isLt, dite_true]
+  change value.W (Gen.entryEnv (M := mach c) s) =
+    read64 (o.1.mem.M (Gen.entryEnv (M := mach c) s)) ((Gen.entryEnv (M := mach c) s).w r.val) at h
+  have memory : t.mem = o.1.mem.M (Gen.entryEnv (M := mach c) s) := rep.2.2.2.2.1
+  rw [← memory, words] at h
+  exact h.symm
+
+def MicroContextVptr (s : State) (obj : Word) : Prop :=
+  read64 s.mem obj = 0x60d78
+
+def MicroContextLinked (s : State) (ctx obj : Word) : Prop :=
+  read64 s.mem ctx = obj ∧ MicroContextVptr s obj
+
+/-- The actual runtime constructor writes the read-only vtable address point
+into the first word of the concrete context object. -/
+theorem context_construct {s : State} (pc : s.pc = 0x895f8) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix ContextCtor.code ContextCtor.domain s (fun t =>
+      t.pc = s.reg 1 ∧ t.exit = none ∧ t.reg 10 = s.reg 10 ∧
+      MicroContextVptr t (s.reg 10)) := by
+  have shape : (outs ContextCtor.code ContextCtor.domain ContextCtor.cuts
+      ContextCtor.fuel ContextCtor.entry ContextCtor.tree).all (fun o =>
+      o.1.pc == none && Gen.get o.1 10 == .var 10 &&
+      nf (.ld .ld o.1.mem (.var 10)) == .lit 0x60d78) = true := by decide +kernel
+  refine fun _ _ run => consume (c := ContextCtor.code) (D := ContextCtor.domain)
+    (cuts := ContextCtor.cuts) (fuel := ContextCtor.fuel) (tree := ContextCtor.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member t rep
+  have h := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨pc', obj⟩, table⟩ := h
+  have address := rep.1
+  rw [pc'] at address
+  exact ⟨address, rep.2.1, reg_of rep 10 obj, read_of_output (r := 10) rep table⟩
+
+/-- The helper installs the concrete object in the TfLiteContext handle.
+The object lives outside the word where the handle is written. -/
+theorem context_publish {s : State} (pc : s.pc = 0x895f0) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) (object : MicroContextVptr s (s.reg 10))
+    (separate : ∀ k < 8, 8 ≤ (s.reg 10 + BitVec.ofNat 64 k - s.reg 11).toNat) :
+    Prefix ContextInit.code ContextInit.domain s (fun t =>
+      t.pc = s.reg 1 ∧ t.exit = none ∧ MicroContextLinked t (s.reg 11) (s.reg 10)) := by
+  have shape : (outs ContextInit.code ContextInit.domain ContextInit.cuts
+      ContextInit.fuel ContextInit.entry ContextInit.tree).all (fun o =>
+      o.1.pc == none && o.1.mem == .st 8 (.mvar 0) (.var 11) (.var 10) &&
+      nf (.ld .ld o.1.mem (.var 11)) == .var 10) = true := by decide +kernel
+  refine fun _ _ run => consume (c := ContextInit.code) (D := ContextInit.domain)
+    (cuts := ContextInit.cuts) (fuel := ContextInit.fuel) (tree := ContextInit.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member t rep
+  have h := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨pc', mem⟩, installed⟩ := h
+  have address := rep.1
+  rw [pc'] at address
+  refine ⟨address, rep.2.1, read_of_output (r := 11) rep installed, ?_⟩
+  have changed := rep.2.2.2.2.1
+  rw [mem] at changed
+  change t.mem = writeLE s.mem (s.reg 11) (s.reg 10).toNat 8 at changed
+  unfold MicroContextVptr at object ⊢
+  rw [changed, read64, readLE_writeLE_out _ _ _ _ separate, ← read64]
+  exact object
+
 structure SavedConv (caller u : State) : Prop where
   pc : u.pc = 0x8b900
   live : u.exit = none
@@ -789,6 +874,10 @@ theorem registered_frame {before after : Mem} {object : Word}
     Registered after object :=
   (preserves_saved_word frame).trans registered
 
+#print axioms contextCtor_bound
+#print axioms contextInit_bound
+#print axioms context_construct
+#print axioms context_publish
 #print axioms helper_entry
 #print axioms shapeEnter_bound
 #print axioms shapeRestore_bound
