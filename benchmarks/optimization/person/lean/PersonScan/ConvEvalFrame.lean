@@ -348,7 +348,46 @@ theorem memcpy_step_sp {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State
     subst instr
     exact spStep_sound effect delta
 
-private theorem fixedMemcpyStep {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
+/-- The mixed-width body between the stack allocation and pop keeps sp,
+including through either word-copy callee. -/
+theorem memcpy_body_sp {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (body : Core.Steps (RV64Mixed.Step img P)
+      (fun s => MemcpyPC s.integer.pc ∧ s.integer.pc ≠ 0xc9a28 ∧ s.integer.pc ≠ 0xc9aae)
+      a b) :
+    b.integer.reg 2 = a.integer.reg 2 := by
+  induction body with
+  | refl => rfl
+  | @step first later _ premises step _ ih =>
+    obtain ⟨localPc, noEntry, noPop⟩ := premises
+    have stack := memcpy_step_sp image localPc step
+    simp only [memcpySpDelta, noEntry, noPop, ite_false] at stack
+    have unchanged : later.integer.reg 2 = first.integer.reg 2 := by bv_omega
+    exact ih.trans unchanged
+
+/-- The real memcpy prologue and epilogue cancel. The caller supplies the
+two phase boundaries of the same path. -/
+theorem memcpy_restore_sp {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : a.integer.pc = 0xc9a28) (pop : c.integer.pc = 0xc9aae)
+    (push : RV64Mixed.Step img P a b)
+    (body : Core.Steps (RV64Mixed.Step img P)
+      (fun s => MemcpyPC s.integer.pc ∧ s.integer.pc ≠ 0xc9a28 ∧ s.integer.pc ≠ 0xc9aae)
+      b c)
+    (restore : RV64Mixed.Step img P c d) :
+    d.integer.reg 2 = a.integer.reg 2 := by
+  have start := memcpy_step_sp image (show MemcpyPC a.integer.pc by unfold MemcpyPC; rw [entry]; decide +kernel) push
+  have stop := memcpy_step_sp image (show MemcpyPC c.integer.pc by unfold MemcpyPC; rw [pop]; decide +kernel) restore
+  have middle := memcpy_body_sp image body
+  rw [entry] at start
+  rw [pop] at stop
+  rw [stop, middle, start]
+  change a.integer.reg 2 + (-48#64) + 48 = a.integer.reg 2
+  bv_omega
+
+#print axioms memcpy_restore_sp
+
+private theorem fixedIntegerStep {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
     {atPc : Word} {raw : RV64Mixed.Width × BitVec 32} {i : Instr}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : a.integer.pc = atPc)
@@ -389,7 +428,7 @@ theorem memcpy_tail_store_cursor {img : RV64Mixed.Image} {P : Perm} {a b c d : R
     d.integer.pc = 0xc9a9a ∧ d.integer.reg 13 = dst + BitVec.ofNat 64 i ∧
       d.integer.reg 15 = src + BitVec.ofNat 64 i + 1 ∧
       d.integer.reg 14 = a.integer.reg 14 ∧ d.integer.reg 11 = a.integer.reg 11 := by
-  have load := fixedMemcpyStep (raw := (.ordinary, 0x0007c603)) (i := .load .lbu 12 15 0)
+  have load := fixedIntegerStep (raw := (.ordinary, 0x0007c603)) (i := .load .lbu 12 15 0)
     image enter (by decide +kernel) (by decide) (by decide) loadByte
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
   split at load
@@ -399,7 +438,7 @@ theorem memcpy_tail_store_cursor {img : RV64Mixed.Image} {P : Perm} {a b c d : R
       change a.integer.pc + 4 = 0xc9a94
       rw [enter]
       rfl
-    have inc := fixedMemcpyStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
+    have inc := fixedIntegerStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
       image bpc (by decide +kernel) (by decide) (by decide) advance
     simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at inc
     have cpc : c.integer.pc = 0xc9a96 := by
@@ -407,7 +446,7 @@ theorem memcpy_tail_store_cursor {img : RV64Mixed.Image} {P : Perm} {a b c d : R
       change b.integer.pc + 2 = 0xc9a96
       rw [bpc]
       rfl
-    have addr := fixedMemcpyStep (raw := (.ordinary, 0x00f706b3)) (i := .rop .add 13 14 15)
+    have addr := fixedIntegerStep (raw := (.ordinary, 0x00f706b3)) (i := .rop .add 13 14 15)
       image cpc (by decide +kernel) (by decide) (by decide) address
     simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at addr
     have nextPc : d.integer.pc = 0xc9a9a := by
@@ -463,7 +502,7 @@ theorem memcpy_tail_iteration {img : RV64Mixed.Image} {P : Perm}
     ((f.integer.pc = 0xc9aa2 ∧ i + 1 = n) ∨ MemcpyTailAt dst src n (i + 1) f.integer) := by
   obtain ⟨dpc, dest, current, bias, limit⟩ :=
     memcpy_tail_store_cursor image loop.pc loop.current loop.bias loadByte advance address
-  have expr := fixedMemcpyStep (raw := (.ordinary, 0x00c68023)) (i := .store .sb 13 12 0)
+  have expr := fixedIntegerStep (raw := (.ordinary, 0x00c68023)) (i := .store .sb 13 12 0)
     image dpc (by decide +kernel) (by decide) (by decide) storeByte
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at expr
   split at expr
@@ -473,7 +512,7 @@ theorem memcpy_tail_iteration {img : RV64Mixed.Image} {P : Perm}
       change d.integer.pc + 4 = 0xc9a9e
       rw [dpc]
       rfl
-    have next := fixedMemcpyStep (raw := (.ordinary, 0xfef599e3)) (i := .branch .bne 11 15 (-14))
+    have next := fixedIntegerStep (raw := (.ordinary, 0xfef599e3)) (i := .branch .bne 11 15 (-14))
       image epc (by decide +kernel) (by decide) (by decide) branch
     have notches : (BitVec.ofNat 64 (i + 1)).toNat = i + 1 := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := loop.inside; omega)]
@@ -556,17 +595,17 @@ theorem memcpy_peel_iteration {img : RV64Mixed.Image} {P : Perm}
     (branch : RV64Mixed.Step img P e f) :
     MemcpyWriteWithin (fun x => (x - dst).toNat < n) d.integer ∧
     ((f.integer.pc = 0xc9a62 ∧ i + 1 = n) ∨ MemcpyPeelAt dst n (i + 1) f.integer) := by
-  have load := fixedMemcpyStep (raw := (.ordinary, 0x0007c683)) (i := .load .lbu 13 15 0)
+  have load := fixedIntegerStep (raw := (.ordinary, 0x0007c683)) (i := .load .lbu 13 15 0)
     image loop.pc (by decide +kernel) (by decide) (by decide) loadByte
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
   split at load
   · injection load with loaded
     have bpc : b.integer.pc = 0xc9a56 := by rw [← loaded]; exact congrArg (· + 4) loop.pc
-    have incDst := fixedMemcpyStep (raw := (.compressed, 0x00000705)) (i := .iop .addi 14 14 1)
+    have incDst := fixedIntegerStep (raw := (.compressed, 0x00000705)) (i := .iop .addi 14 14 1)
       image bpc (by decide +kernel) (by decide) (by decide) advanceDst
     simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at incDst
     have cpc : c.integer.pc = 0xc9a58 := by rw [← incDst]; exact congrArg (· + 2) bpc
-    have incSrc := fixedMemcpyStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
+    have incSrc := fixedIntegerStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
       image cpc (by decide +kernel) (by decide) (by decide) advanceSrc
     simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at incSrc
     have dpc : d.integer.pc = 0xc9a5a := by rw [← incSrc]; exact congrArg (· + 2) cpc
@@ -581,13 +620,13 @@ theorem memcpy_peel_iteration {img : RV64Mixed.Image} {P : Perm}
       rw [← incSrc, ← incDst, ← loaded]
       simp only [State.setPc_reg, State.reg_setReg_other _ 15 _ 19 (by decide),
         State.reg_setReg_other _ 14 _ 19 (by decide), State.reg_setReg_other _ 13 _ 19 (by decide), loop.limit]
-    have expr := fixedMemcpyStep (raw := (.ordinary, 0xfed70fa3)) (i := .store .sb 14 13 (-1))
+    have expr := fixedIntegerStep (raw := (.ordinary, 0xfed70fa3)) (i := .store .sb 14 13 (-1))
       image dpc (by decide +kernel) (by decide) (by decide) storeByte
     simp only [RV64Mixed.execInteger, NoCompiler.exec] at expr
     split at expr
     · injection expr with stored
       have epc : e.integer.pc = 0xc9a5e := by rw [← stored]; exact congrArg (· + 4) dpc
-      have next := fixedMemcpyStep (raw := (.ordinary, 0xfee99ae3)) (i := .branch .bne 19 14 (-12))
+      have next := fixedIntegerStep (raw := (.ordinary, 0xfee99ae3)) (i := .branch .bne 19 14 (-12))
         image epc (by decide +kernel) (by decide) (by decide) branch
       have cur' : e.integer.reg 14 = dst + BitVec.ofNat 64 (i + 1) := by
         rw [← stored]
@@ -811,6 +850,61 @@ theorem context_vtable_slots :
     show Person.ConvHot.elfP.byte = fastByte Person.ConvHot.elfP fastFileP from funext byteP]
   decide +kernel
 
+def contextStubTarget (stub : ContextStub) : Word :=
+  if stub.offset = 32 then 0x89670 else 0x896e0
+
+private theorem context_member {stub : ContextStub} (site : stub ∈ contextStubs) :
+    stub = ⟨0x88070, 32, 0x02063303⟩ ∨ stub = ⟨0x88080, 72, 0x04863303⟩ := by
+  simpa only [contextStubs, List.mem_cons, List.not_mem_nil, or_false] using site
+
+/-- The actual tail jump through the linked object's vtable resolves to the
+corresponding read-only helper when the process retains the mapped slot. -/
+theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm}
+    {s : State} {a b : RV64Mixed.State} {obj : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (site : stub ∈ contextStubs) (prepared : ContextStubTarget stub s a.integer obj)
+    (slotBytes : ∀ j < 8, s.mem (0x60d78 + stub.offset + BitVec.ofNat 64 j) =
+       (Person.Orig.elfL.byte (0x60d78 + stub.offset + BitVec.ofNat 64 j)).getD 0)
+    (step : RV64Mixed.Step img P a b) :
+    b.integer.pc = contextStubTarget stub ∧ HelperPC b.integer.pc := by
+  have copied : readLE s.mem (0x60d78 + stub.offset) 8 =
+      readLE (fun a => (Person.Orig.elfL.byte a).getD 0) (0x60d78 + stub.offset) 8 :=
+    Shared.readLE_congr slotBytes
+  have target : a.integer.reg 6 = contextStubTarget stub := by
+    rw [prepared.target]
+    unfold read64
+    rw [copied]
+    rcases context_member site with rfl | rfl
+    · exact congrArg (BitVec.ofNat 64) context_vtable_slots.1
+    · exact congrArg (BitVec.ofNat 64) context_vtable_slots.2.1
+  have fetch : fetchG Person.Orig.getL 0x8341c (stub.entry + 12) =
+      some (.ordinary, 0x00030067) := by
+    rcases context_member site with rfl | rfl <;> decide +kernel
+  have zones : ¬ Person.ConvHot.Dc.mem (stub.entry + 12) ∧ ¬ Person.ConvHot.Dq.mem (stub.entry + 12) := by
+    rcases context_member site with rfl | rfl <;> decide
+  have execJump := fixedIntegerStep (raw := (.ordinary, 0x00030067)) (i := .jalr 0 6 0)
+    image prepared.pc fetch zones (by decide) step
+  have known : (contextStubTarget stub + (0 : Word)) &&& ~~~1 = contextStubTarget stub := by
+    rcases context_member site with rfl | rfl <;> decide
+  have alignedTarget : aligned (contextStubTarget stub) 2 := by
+    rcases context_member site with rfl | rfl <;> decide
+  simp only [RV64Mixed.execInteger] at execJump
+  rw [target] at execJump
+  change (if aligned ((contextStubTarget stub + (0 : Word)) &&& ~~~1) 2
+    then some ((a.integer.setReg 0 (a.integer.pc + 4)).setPc
+      ((contextStubTarget stub + (0 : Word)) &&& ~~~1)) else none) =
+    some b.integer at execJump
+  rw [known, ite_eq_left alignedTarget] at execJump
+  injection execJump with reached
+  have pc : b.integer.pc = contextStubTarget stub := by rw [← reached]; rfl
+  refine ⟨pc, ?_⟩
+  rw [pc]
+  rcases context_member site with rfl | rfl
+  · exact ⟨(0x89670, 4), by decide, 0, by decide, rfl⟩
+  · exact ⟨(0x896e0, 9), by decide, 0, by decide, rfl⟩
+
+#print axioms context_stub_jump
+
 /-- Both linked slots are in a read-only load mapping. The process still
 needs a live MicroInterpreterContext object pointing to this address point. -/
 theorem context_vtable_readOnly :
@@ -883,13 +977,13 @@ theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.St
     (addBase : RV64Mixed.Step img P b c)
     (jump : RV64Mixed.Step img P c d) :
     d.integer.pc = wordcopyTarget a.integer.mem i ∧ MemcpyPC d.integer.pc := by
-  have load := fixedMemcpyStep (raw := (.compressed, 0x0000439c)) (i := .load .lw 15 15 0)
+  have load := fixedIntegerStep (raw := (.compressed, 0x0000439c)) (i := .load .lw 15 15 0)
     image pc (by decide +kernel) (by decide) (by decide) loadWord
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
   split at load
   · injection load with loaded
     have bpc : b.integer.pc = 0xca9fa := by rw [← loaded]; exact congrArg (· + 2) pc
-    have add := fixedMemcpyStep (raw := (.compressed, 0x000097ba)) (i := .rop .add 15 15 14)
+    have add := fixedIntegerStep (raw := (.compressed, 0x000097ba)) (i := .rop .add 15 15 14)
       image bpc (by decide +kernel) (by decide) (by decide) addBase
     simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at add
     have cpc : c.integer.pc = 0xca9fc := by rw [← add]; exact congrArg (· + 2) bpc
@@ -901,7 +995,7 @@ theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.St
         wordcopyTarget a.integer.mem i
       have zero : a.integer.reg 15 + (0 : Word) = a.integer.reg 15 := by bv_omega
       rw [zero, row, base, wordcopyTarget, BitVec.add_comm]
-    have execJump := fixedMemcpyStep (raw := (.compressed, 0x00008782)) (i := .jalr 0 15 0)
+    have execJump := fixedIntegerStep (raw := (.compressed, 0x00008782)) (i := .jalr 0 15 0)
       image cpc (by decide +kernel) (by decide) (by decide) jump
     have known := wordcopy_target_member slot bytes
     have maskCheck : wordcopyTargets.all (fun target => (target &&& ~~~(1#64)) == target) =

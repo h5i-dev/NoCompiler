@@ -190,4 +190,23 @@ def tree : Gen.Replay :=
   (.next 0x895f0 0x00a5b023 (.next 0x895f4 0x00008067 (.stop none)))
 end ContextInit
 
+structure ContextStub where
+  entry : Word
+  offset : Word
+  lookupWord : BitVec 32
+
+def contextStubs : List ContextStub :=
+  [⟨0x88070, 32, 0x02063303⟩, ⟨0x88080, 72, 0x04863303⟩]
+
+def ContextStub.code (stub : ContextStub) : Code :=
+  ⟨stub.entry, #[0x00053503, 0x00053603, stub.lookupWord]⟩
+
+def ContextStub.domain (stub : ContextStub) : Dom := [(stub.entry, 12)]
+
+def ContextStub.cuts (stub : ContextStub) : List (Word × Nat) := [(stub.entry + 12, 1)]
+
+def ContextStub.tree (stub : ContextStub) : Gen.Replay :=
+  .next stub.entry 0x00053503 (.next (stub.entry + 4) 0x00053603
+    (.next (stub.entry + 8) (stub.lookupWord.setWidth 64) (.stop (some (stub.entry + 12)))))
+
 end PersonScan.CallerPlans

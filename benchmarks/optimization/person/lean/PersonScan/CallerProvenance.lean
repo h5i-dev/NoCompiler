@@ -582,6 +582,55 @@ theorem context_publish {s : State} (pc : s.pc = 0x895f0) (live : s.exit = none)
   rw [changed, read64, readLE_writeLE_out _ _ _ _ separate, ← read64]
   exact object
 
+private def contextObjectTerm : Tm := .ld .ld (.mvar 0) (.var 10)
+
+private def contextLoadTerm (stub : ContextStub) : Tm :=
+  .ld .ld (.mvar 0) (.rop .add (.ld .ld (.mvar 0) contextObjectTerm) (.lit stub.offset))
+
+private noncomputable def contextStubCheck (stub : ContextStub) : Bool :=
+  bindF (fetchG Person.Orig.getL 0x8341c) stub.code && unpatched stub.code &&
+    (play stub.code stub.domain stub.cuts 3 stub.entry [] stub.tree).isSome &&
+    (outs stub.code stub.domain stub.cuts 3 stub.entry stub.tree).all (fun o =>
+      o.1.pc == some (stub.entry + 12) && Gen.get o.1 10 == contextObjectTerm &&
+        o.1.mem == .mvar 0 && Gen.get o.1 6 == contextLoadTerm stub)
+
+private theorem contextStubsChecked : contextStubs.all contextStubCheck = true := by decide +kernel
+
+structure ContextStubTarget (stub : ContextStub) (s t : State) (obj : Word) : Prop where
+  pc : t.pc = stub.entry + 12
+  object : t.reg 10 = obj
+  target : t.reg 6 = read64 s.mem (0x60d78 + stub.offset)
+  mem : t.mem = s.mem
+
+/-- Both virtual-call stubs load the object, its vtable, and the slot's
+function pointer. The caller supplies the linked object's invariant. -/
+theorem context_stub {stub : ContextStub} {s : State} {obj : Word}
+    (site : stub ∈ contextStubs) (pc : s.pc = stub.entry) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) (context : MicroContextLinked s (s.reg 10) obj) :
+    bound stub.code ∧ Prefix stub.code stub.domain s (fun t => ContextStubTarget stub s t obj) := by
+  have cert := List.all_eq_true.mp contextStubsChecked stub site
+  simp only [contextStubCheck, Bool.and_eq_true] at cert
+  obtain ⟨⟨⟨binding, same⟩, accepted⟩, checked⟩ := cert
+  have hlo : bindB Person.Orig.imgL stub.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    exact binding
+  refine ⟨⟨hlo, bindFinal hlo same⟩, ?_⟩
+  intro _ _ run
+  refine consume (c := stub.code) (D := stub.domain) (cuts := stub.cuts) (fuel := 3)
+    (tree := stub.tree) accepted pc live link ?_ run
+  intro o member t rep
+  have output := List.all_eq_true.mp checked o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at output
+  obtain ⟨⟨⟨atPc, objReg⟩, unchanged⟩, target⟩ := output
+  have mem := rep.2.2.2.2.1
+  rw [unchanged] at mem
+  have objValue := reg_of rep 10 objReg
+  change t.reg 10 = read64 s.mem (s.reg 10) at objValue
+  have targetValue := reg_of rep 6 target
+  change t.reg 6 = read64 s.mem (read64 s.mem (read64 s.mem (s.reg 10)) + stub.offset) at targetValue
+  rw [context.1, context.2] at targetValue
+  exact ⟨pc_of_output rep atPc, objValue.trans context.1, targetValue, mem⟩
+
 structure SavedConv (caller u : State) : Prop where
   pc : u.pc = 0x8b900
   live : u.exit = none
@@ -874,6 +923,7 @@ theorem registered_frame {before after : Mem} {object : Word}
     Registered after object :=
   (preserves_saved_word frame).trans registered
 
+#print axioms context_stub
 #print axioms contextCtor_bound
 #print axioms contextInit_bound
 #print axioms context_construct
