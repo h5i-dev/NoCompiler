@@ -23,9 +23,12 @@ structure Input where
 def Input.SameInvocation (left right : Input) : Prop :=
   left.argv = right.argv ∧ left.envp = right.envp
 
-/-- Resources guaranteed by the selected deployment, independent of input bytes. -/
+/-- Resources guaranteed by the selected deployment, independent of input bytes.
+    `minAddress` is the kernel's `vm.mmap_min_addr`: execve refuses an ELF with a
+    segment below it (the Linux default is 4096; many distributions set 65536). -/
 structure Policy where
   stackHeadroom : Nat
+  minAddress : Nat
 
 /-- Native Linux execve replaces an empty argument vector with one empty
 argument. Keep the original environment and randomness. -/
@@ -171,6 +174,7 @@ structure Legal (policy : Policy) (elf : Elf) (input : Input) (layout : Layout) 
   randomAfterVectors : layout.sp.toNat + 8 + (vectors input layout).length ≤ layout.random.toNat
   randomBeforeStrings : layout.random.toNat + 16 ≤ layout.strings.toNat
   disjoint : ∀ seg ∈ elf.segments, seg.pageEnd elf.page ≤ layout.stackLo ∨ layout.stackHi ≤ seg.pageStart elf.page
+  aboveMinimum : ∀ seg ∈ elf.segments, policy.minAddress ≤ seg.pageStart elf.page
   extraMappings : mappingsOk elf layout = true
   vdso : vdsoOk layout = true
   argvNonempty : input.argv ≠ []
@@ -187,12 +191,14 @@ theorem Legal.withRandomBytes {policy : Policy} {elf : Elf} {input : Input} {lay
   cases h
   constructor <;> assumption
 
-/-- Reducing the required budget preserves all previously legal layouts. -/
+/-- Reducing the required budget and the minimum address preserves all previously legal layouts. -/
 theorem Legal.weakenStackPolicy {policy smaller : Policy} {elf : Elf}
     {input : Input} {layout : Layout} (h : Legal policy elf input layout)
-    (budget : smaller.stackHeadroom ≤ policy.stackHeadroom) :
+    (budget : smaller.stackHeadroom ≤ policy.stackHeadroom)
+    (floor : smaller.minAddress ≤ policy.minAddress) :
     Legal smaller elf input layout :=
-  { h with stackReserve := Nat.le_trans (Nat.add_le_add_left budget _) h.stackReserve }
+  { h with stackReserve := Nat.le_trans (Nat.add_le_add_left budget _) h.stackReserve
+           aboveMinimum := fun seg m => Nat.le_trans floor (h.aboveMinimum seg m) }
 
 /-- All constructed objects fit on one stack without overlap. The first
 interval includes argc, both pointer vectors and the full auxiliary table. -/

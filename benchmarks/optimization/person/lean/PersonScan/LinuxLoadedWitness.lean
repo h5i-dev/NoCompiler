@@ -16,7 +16,7 @@ private def witnessChoice : LinuxRV64.Choice := ⟨witnessLayout, fun _ => 0⟩
 
 private abbrev witnessInput := PersonScan.HFastStartupEvidence.input
 
-def witnessPolicy : Linux.Policy := ⟨0x10000⟩
+def witnessPolicy : Linux.Policy := ⟨0x10000, 0x1000⟩
 
 private theorem witnessLegal (elf : Elf) (image : elf = Person.ConvHot.elfO ∨ elf = Person.ConvHot.elfR) :
     Linux.Legal witnessPolicy elf witnessInput witnessLayout := by

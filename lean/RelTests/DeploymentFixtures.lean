@@ -62,7 +62,7 @@ example : rvBss.byte 0x100f00 = some (BitVec.ofNat 8 ((rvBssBytes.data[0xf00]?).
 example : (parseElf 243 (ByteArray.mk (rvBssBytes.data.set! 176 6))).isNone = true :=
   by decide +kernel
 
-def testPolicy : Linux.Policy := ⟨128⟩
+def testPolicy : Linux.Policy := ⟨128, 0x1000⟩
 
 def sample : Linux.Input := ⟨[[112],[97]],[],42⟩
 
