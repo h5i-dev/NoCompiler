@@ -172,6 +172,36 @@ theorem final_dispatcher_dead_steps (pc : Word) (inPrefix : pc ∈ dispatcherPre
   obtain ⟨raw, fetch⟩ := Option.isSome_iff_exists.mp present
   exact deadStepOnSlice (final_fetch fetch) fetch valid
 
+/-- Both straight-line portions run under the checked local register map.
+The intermediate return and the next dispatcher call have their own target
+obligations. -/
+theorem paired_caller_prefix_step {Kc : DeadMap} {Z : Word → Prop}
+    {l l' r : RV64Mixed.State}
+    (site : (Kc = Kdead ∧ l.integer.pc ∈ epilogue) ∨
+      (Kc = dispatcherMap ∧ l.integer.pc ∈ dispatcherPrefix))
+    (step : RV64Mixed.Step Person.Orig.imgL Perm.top l l')
+    (reads : ∀ raw op, Person.Orig.imgL.fetch l.integer.pc = some raw →
+      RV64Mixed.decodeFetched raw = some op →
+      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, Replace.MissesRd Z e)
+    (agree : AgV (vAt Kc l.integer.pc) Z l r) :
+    ∃ r', RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' ∧
+      AgV (vAt Kc l'.integer.pc) Z l' r' := by
+  have both : (epilogue ++ dispatcherPrefix).all (fun p => (fetchSlice p).isSome) = true := by
+    decide +kernel
+  have inside : l.integer.pc ∈ epilogue ++ dispatcherPrefix := by
+    rcases site with h | h
+    · exact List.mem_append.mpr (.inl h.2)
+    · exact List.mem_append.mpr (.inr h.2)
+  obtain ⟨raw, word⟩ := Option.isSome_iff_exists.mp (List.all_eq_true.mp both _ inside)
+  have exactFetch := (original_fetch word).trans (final_fetch word).symm
+  have check : deadStepOk Person.ConvHot.imgR.fetch Kc l.integer.pc = true := by
+    rcases site with ⟨rfl, beforeRet⟩ | ⟨rfl, afterRet⟩
+    · exact final_epilogue_dead_steps _ beforeRet
+    · exact final_dispatcher_dead_steps _ afterRet
+  have leftCheck : deadStepOk Person.Orig.imgL.fetch Kc l.integer.pc = true := by
+    simpa only [deadStepOk, original_fetch word, final_fetch word] using check
+  exact step_congrV step leftCheck exactFetch reads agree
+
 theorem final_depthwise_link_words :
     Person.ConvHot.imgR.fetch 0x8f464 = some (.ordinary, 0xffffe097) ∧
     Person.ConvHot.imgR.fetch 0x8f468 = some (.ordinary, 0x790080e7) ∧
@@ -324,6 +354,43 @@ theorem final_return_to_dispatcher {s : RV64Mixed.State}
   exact .exec (op := .integer (.jalr 0 1 0)) fetch rfl live
     (Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide))
 
+/-- The local relational handoff at the indirect return. It uses the link
+established by the caller invariant and transports the checked register view
+to the actual dispatcher instruction. -/
+theorem paired_return_to_dispatcher {Z : Word → Prop} {l r : RV64Mixed.State}
+    (pc : l.integer.pc = 0x8be48#64) (link : l.integer.reg Reg.ra = 0x89f44#64)
+    (live : l.integer.exit = none) (agree : AgV (vAt Kdead 0x8be48) Z l r) :
+    let l' := {l with integer := l.integer.setPc 0x89f44}
+    let r' := {r with integer := r.integer.setPc 0x89f44}
+    RV64Mixed.Step Person.Orig.imgL Perm.top l l' ∧
+      RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' ∧
+      AgV (vAt dispatcherMap 0x89f44) Z l' r' := by
+  let l' := {l with integer := l.integer.setPc 0x89f44}
+  let r' := {r with integer := r.integer.setPc 0x89f44}
+  have same : Person.ConvHot.imgR.fetch l.integer.pc = Person.Orig.imgL.fetch l.integer.pc := by
+    rw [pc]
+    exact (final_fetch (p := 0x8be48) (by rfl)).trans original_ret_word.symm
+  have ret := step_transfer (final_return_to_dispatcher pc link live) same
+  have raObserved : vAt Kdead 0x8be48 (some Reg.ra) = true := by
+    unfold vAt
+    rw [relaxedLookup]
+    decide +kernel
+  have raAgree : l.integer.reg Reg.ra = r.integer.reg Reg.ra := agree.reg (some Reg.ra) raObserved
+  have rStep : RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' :=
+    final_return_to_dispatcher ((agV_pc agree).symm.trans pc) (raAgree.symm.trans link)
+      ((agV_parts agree).2.2.1.symm.trans live)
+  have viewCheck : vLe (vAt dispatcherMap 0x89f44) (vAt Kdead 0x8be48) = true := by
+    have formula : vAt Kdead 0x8be48 =
+        vAt [(0x8be48, relaxedInherited)] 0x8be48 := by
+      unfold vAt
+      rw [relaxedLookup]
+      rfl
+    have check : vLe (vAt dispatcherMap 0x89f44)
+        (vAt [(0x8be48, relaxedInherited)] 0x8be48) = true := by decide +kernel
+    exact (congrArg (vLe (vAt dispatcherMap 0x89f44)) formula).trans check
+  exact ⟨ret, rStep,
+    ⟨fun reg seen => agree.reg reg (vLe_sound viewCheck reg seen), agree.flag, agree.mem, rfl, agree.aux⟩⟩
+
 private theorem loadLD_step {img : RV64Mixed.Image} {s : RV64Mixed.State}
     {raw : BitVec 32} {rd base : Reg} {off : BitVec 12}
     (fetch : img.fetch s.integer.pc = some (.ordinary, raw))
@@ -398,6 +465,44 @@ theorem dispatcher_load_agrees {l r : RV64Mixed.State}
     rw [State.setPc_reg, State.reg_setReg_same _ _ _ (by decide), agree]
     exact word
 
+/-- Two exact caller steps eliminate any preexisting a1 difference. The
+load is justified by agreement on s0 and its eight-byte read footprint. -/
+theorem paired_return_overwrites_a1 {Z : Word → Prop} {l r : RV64Mixed.State}
+    (pc : l.integer.pc = 0x8be48#64) (link : l.integer.reg Reg.ra = 0x89f44#64)
+    (live : l.integer.exit = none) (agree : AgV (vAt Kdead 0x8be48) Z l r)
+    (align : aligned (ea l.integer 8 24) 8)
+    (readable : ∀ i < 8, ¬ Z (ea l.integer 8 24 + BitVec.ofNat 64 i)) :
+    ∃ l' r', Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) l l' ∧
+      Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r r' ∧
+      l'.integer.pc = 0x89f48#64 ∧ r'.integer.pc = 0x89f48#64 ∧
+      l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 := by
+  let ls := {l with integer := l.integer.setPc 0x89f44}
+  let rs := {r with integer := r.integer.setPc 0x89f44}
+  obtain ⟨returnL, returnR, atDispatcher⟩ := paired_return_to_dispatcher pc link live agree
+  have rLive : r.integer.exit = none := (agV_parts agree).2.2.1.symm.trans live
+  have s0Live : vAt dispatcherMap 0x89f44 (some 8) = true := by decide +kernel
+  have base : ls.integer.reg 8 = rs.integer.reg 8 := atDispatcher.reg (some 8) s0Live
+  have address : ea ls.integer 8 24 = ea rs.integer 8 24 := by
+    unfold ea
+    rw [base]
+  have addressL : ea ls.integer 8 24 = ea l.integer 8 24 := rfl
+  have words : read64 ls.integer.mem (ea ls.integer 8 24) =
+      read64 rs.integer.mem (ea rs.integer 8 24) := by
+    rw [← address]
+    unfold read64
+    apply congrArg (BitVec.ofNat 64)
+    apply Shared.readLE_congr
+    intro i range
+    exact atDispatcher.mem _ (by rw [addressL]; exact readable i range)
+  have alignR : aligned (ea rs.integer 8 24) 8 := by
+    rw [← address, addressL]
+    exact align
+  obtain ⟨lt, rt, loadL, loadR, nextL, nextR, same⟩ :=
+    dispatcher_load_agrees (l := ls) (r := rs) rfl rfl live rLive align alignR words
+  exact ⟨lt, rt, .step ⟨fullDom_mem _, live⟩ returnL (.step ⟨fullDom_mem _, live⟩ loadL (.refl _)),
+    .step ⟨fullDom_mem _, rLive⟩ returnR (.step ⟨fullDom_mem _, rLive⟩ loadR (.refl _)),
+    nextL, nextR, same⟩
+
 /-- Under the current unrestricted environment the other target is reachable
 through an actual ConvEval return instruction. The source state is supplied
 by the first unmodeled startup syscall. -/
@@ -421,14 +526,17 @@ theorem other_target_reached_in_model :
 #print axioms strict_contract_excludes_dispatcher
 #print axioms dispatcher_return_coverage
 #print axioms final_dispatcher_dead_steps
+#print axioms paired_caller_prefix_step
 #print axioms final_depthwise_link_words
 #print axioms final_depthwise_call
 #print axioms final_dispatcher_call
 #print axioms final_conv_saves_link
 #print axioms reached_dispatcher_saves_link
 #print axioms final_return_to_dispatcher
+#print axioms paired_return_to_dispatcher
 #print axioms final_restore_ra
 #print axioms final_dispatcher_load
 #print axioms dispatcher_load_agrees
+#print axioms paired_return_overwrites_a1
 #print axioms other_target_reached_in_model
 end PersonScan.HFastCallerEvidence
