@@ -158,10 +158,18 @@ private def prepValue (call : HelperCall) : Tm :=
 
 private def prepLink (call : HelperCall) : Word := call.target - (transferOffset call).signExtend 64
 
+/-- The register supplying the second argument at a linked helper site. -/
+def helperArgumentRegister (call : HelperCall) : Reg :=
+  (call.code.words.toList.findSome? fun word =>
+    match RV64Mixed.decodeFetched (.ordinary, word) with
+    | some (.integer (.iop .addi rd src imm)) => if rd = 11 ∧ imm = 0 then some src else none
+    | _ => none).getD 0
+
 private def prepObservations (call : HelperCall) : Bool :=
   ((prepPaths call).getD []).all fun o =>
     o.1.pc == some (transferPC call) && Gen.get o.1 2 == .var 2 && Gen.get o.1 10 == prepValue call &&
-    Gen.get o.1 1 == .lit (prepLink call) && o.1.mem == .mvar 0
+    Gen.get o.1 1 == .lit (prepLink call) && o.1.mem == .mvar 0 &&
+    Gen.get o.1 11 == .var (helperArgumentRegister call).val
 
 private theorem prepChecked :
     helperCalls.all (fun c => (prepPaths c).isSome && prepObservations c &&
@@ -204,7 +212,7 @@ private theorem transfersChecked : helperCalls.all transferCheck = true := by de
 
 /-- The shared call table drives the process proof through each actual
 argument setup and exact JALR, with a concrete normal Lean postcondition. -/
-theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
+theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
@@ -213,7 +221,8 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
-    HelperEntry call s.cpu.integer t.cpu.integer := by
+    HelperEntry call s.cpu.integer t.cpu.integer ∧
+      t.cpu.integer.reg 11 = s.cpu.integer.reg (helperArgumentRegister call) := by
   have cert := List.all_eq_true.mp prepChecked call site
   simp only [Bool.and_eq_true, decide_eq_true_eq] at cert
   obtain ⟨⟨⟨plan, obs⟩, alignedRows⟩, alignedBase, alignedTarget, leavesPrep⟩ := cert
@@ -231,7 +240,7 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
     (prepBinding image site) alignedBase alignedRows prep (pc.symm ▸ alignedBase)
   let Post := fun u : State => u.pc = transferPC call ∧ u.exit = none ∧ u.reg 2 = s.cpu.integer.reg 2 ∧
     u.reg 10 = s.cpu.integer.reg 2 + BitVec.ofNat 64 call.outputOffset ∧ u.reg 1 = prepLink call ∧
-    u.mem = s.cpu.integer.mem
+    u.mem = s.cpu.integer.mem ∧ u.reg 11 = s.cpu.integer.reg (helperArgumentRegister call)
   have rep := Gen.entrySide_rep (M := mach (prepCode call)) 1 s.cpu.integer call.code.base pc live trivial
   obtain ⟨_, concrete⟩ := Core.Run.toN plain
   have ready : Post a.cpu.integer := by
@@ -242,20 +251,34 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
       (fun o member _ v r => by
         have facts := List.all_eq_true.mp obs _ member
         simp only [Bool.and_eq_true, beq_iff_eq] at facts
-        obtain ⟨⟨⟨⟨pc, sp⟩, args⟩, ra⟩, mem⟩ := facts
+        obtain ⟨⟨⟨⟨⟨pc, sp⟩, args⟩, ra⟩, mem⟩, arg⟩ := facts
         have r2 := r.2.2.1 2 (by decide)
         have r10 := r.2.2.1 10 (by decide)
         have r1 := r.2.2.1 1 (by decide)
         have m := r.2.2.2.2.1
+        have r11 := r.2.2.1 11 (by decide)
+        rw [arg] at r11
+        change NoCompiler.Rel.regN v 11 = _ at r11
+        simp only [NoCompiler.Rel.regN, show 11 < 32 by decide, dite_true] at r11
+        have source : (Tm.var (helperArgumentRegister call).val).W
+            (Gen.entryEnv (M := mach (prepCode call)) s.cpu.integer) =
+            s.cpu.integer.reg (helperArgumentRegister call) := by
+          change Gen.regN (M := mach (prepCode call)) s.cpu.integer (helperArgumentRegister call).val = _
+          unfold Gen.regN
+          rw [ite_eq_left (helperArgumentRegister call).isLt]
+          change NoCompiler.Rel.regN s.cpu.integer (helperArgumentRegister call).val = _
+          simp only [NoCompiler.Rel.regN, (helperArgumentRegister call).isLt, dite_true]
+        have atActual : v.reg 11 = s.cpu.integer.reg (helperArgumentRegister call) :=
+          (congrArg v.reg (Fin.ext rfl)).trans (r11.trans source)
         rw [sp] at r2
         rw [args] at r10
         rw [ra] at r1
         rw [mem] at m
-        exact ⟨pc_of_output r pc, r.2.1, r2, r10, r1, m⟩)
+        exact ⟨pc_of_output r pc, r.2.1, r2, r10, r1, m, atActual⟩)
     have outside : ¬ inDom (prepDom call) u := fun h => leavesPrep (proved.1 ▸ h.1)
     rw [tail.final outside]
     exact proved
-  obtain ⟨aPc, aLive, aSP, aArgs, aLink, aMem⟩ := ready
+  obtain ⟨aPc, aLive, aSP, aArgs, aLink, aMem, aInput⟩ := ready
   have facts := List.all_eq_true.mp transfersChecked call site
   simp only [transferCheck, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at facts
   obtain ⟨⟨⟨word, decode⟩, low, high, linkPC⟩, leaves⟩ := facts
@@ -284,12 +307,27 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
     have outside : ¬ inDom call.domain b.cpu.integer := fun h => leaves (dest ▸ h.1)
     have finish := tail.final outside
     subst t
-    refine ⟨dest, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨⟨dest, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
     · rw [jump, State.setPc_exit, State.setReg_exit, aLive]
     · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide), aSP]
     · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 10 (by decide), aArgs]
     · rw [jump, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
     · rw [jump, State.setPc_mem, State.setReg_mem, aMem]
+    · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 11 (by decide), aInput]
+
+theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom call.domain c.cpu.integer) s t) :
+    HelperEntry call s.cpu.integer t.cpu.integer :=
+  (helper_entry_with_arg image site pc live link run).1
+
+#print axioms helper_entry_with_arg
 
 #print axioms helper_entry_process
 
@@ -338,6 +376,41 @@ structure ShapeEvidence (s : State) where
     ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
     u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
     48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat
+
+open Person.Fast.PersonFullUse in
+/-- Register provenance and the checked call setup transport the live tensor
+rank directly to the reached helper boundary. The remaining premises are
+the caller's memory layout and the readonly table used by libc. -/
+theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (target : call.target = 0x909c8)
+    (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (rank : EvalTensorRank s.cpu.integer.mem (s.cpu.integer.reg (helperArgumentRegister call)))
+    (pointerSep : ∀ i < 8, 8 ≤ (t.cpu.integer.reg 11 + 8 + BitVec.ofNat 64 i -
+      (t.cpu.integer.reg 2 - 8)).toNat)
+    (rankSep : ∀ i < 4, let dims := loadVal .ld t.cpu.integer.mem (t.cpu.integer.reg 11 + 8)
+      8 ≤ (dims + BitVec.ofNat 64 i - (t.cpu.integer.reg 2 - 8)).toNat)
+    (table : ∀ u, ShapeMemcpyEntry t.cpu.integer u →
+      ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom call.domain c.cpu.integer) s t) :
+    Nonempty (ShapeEvidence t.cpu.integer) := by
+  obtain ⟨checked, input⟩ := helper_entry_with_arg image site pc live link run
+  have args : HelperEntry call t.cpu.integer t.cpu.integer := by
+    refine ⟨checked.pc, checked.live, rfl, ?_, checked.link, rfl⟩
+    exact checked.args.trans (congrArg (fun x => x + BitVec.ofNat 64 call.outputOffset) checked.sp.symm)
+  have liveRank : EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 11) :=
+    checked.mem.symm ▸ (input.symm ▸ rank)
+  exact ⟨⟨call, site, target, args, (helper_entry site pc live link).2.1,
+    liveRank, pointerSep, rankSep, table⟩⟩
+
+#print axioms shape_evidence_of_call
 
 private def continuation (c : HelperCall) := c.code.base + BitVec.ofNat 64 (4 * c.code.words.size)
 
