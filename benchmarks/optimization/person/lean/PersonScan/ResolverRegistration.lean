@@ -305,11 +305,25 @@ private def remaining (n : Nat) : Tm :=
   let lhs := if n = 0 then count else .rop .add count (.lit (-(BitVec.ofNat 64 n)))
   .br .beq lhs (.lit 0)
 
-private def found (p : Path) (value : Tm) (i : Nat) : Bool :=
+private def compares (i : Nat) : Tm :=
   let op := .ld .lw (.mvar 0) (.rop .add (.var 10) (.lit (BitVec.ofNat 64 (48+56*i))))
-  let same := Tm.br .beq (.rop .add (.var 11) (.rop .mul (.lit (-1)) op)) (.lit 0)
-  value == .rop .add (.var 10) (.lit (BitVec.ofNat 64 (8+56*i))) && p.contains (same, true) &&
+  .br .beq (.rop .add (.var 11) (.rop .mul (.lit (-1)) op)) (.lit 0)
+
+private def found (p : Path) (value : Tm) (i : Nat) : Bool :=
+  value == .rop .add (.var 10) (.lit (BitVec.ofNat 64 (8+56*i))) && p.contains (compares i, true) &&
     (List.range (i+1)).all (fun n => p.contains (remaining n, false))
+
+private def reserved : Tm :=
+  .br .beq (.rop .add (.var 11) (.lit 0xffffffffffffffe0#64)) (.lit 0)
+
+private def fails (p : Path) : Bool :=
+  p.contains (reserved, true) ||
+    (List.range 6).any (fun n =>
+      p.contains (remaining n, true) && (List.range n).all (fun k => p.contains (compares k, false)))
+
+def NotPresent (s : State) : Prop :=
+  s.reg 11 = 32 ∨ ∀ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
+    loadVal .lw s.mem (resolverSlot (s.reg 10) (BitVec.ofNat 64 k) + 40) ≠ s.reg 11
 
 private def outputs := (play code domain cuts fuel entry [] tree).getD []
 
@@ -319,7 +333,7 @@ private theorem outcomes :
     outputs.all (fun o =>
       let a0 := Gen.get o.1 10
       o.1.mem == .mvar 0 && Gen.get o.1 1 == .var 1 && Gen.get o.1 8 == .var 8 && Gen.get o.1 2 == .var 2 &&
-      ((o.1.pc == some 0x84dbc && a0 == .lit 0) ||
+      ((o.1.pc == some 0x84dbc && a0 == .lit 0 && fails o.2) ||
         (o.1.pc == some 0x84dc4 && (List.range 5).any (found o.2 a0)) ||
         (List.range 6).all (fun n => o.2.contains (remaining n, false)))) = true := by
   decide +kernel
@@ -350,6 +364,84 @@ private theorem scanned {s : State} {p : Path} {n : Nat}
     rw [actual, BitVec.add_neg_eq_sub, BitVec.sub_self] at guard
     contradiction
 
+private theorem tag_address (base : Word) (k : Nat) :
+    resolverSlot base (BitVec.ofNat 64 k) + 40 = base + BitVec.ofNat 64 (48+56*k) := by
+  unfold resolverSlot
+  rw [BitVec.ofNat_add, BitVec.ofNat_mul, ← BitVec.add_assoc]
+  change base + 8 + 56 * BitVec.ofNat 64 k + 40 = base + 48 + 56 * BitVec.ofNat 64 k
+  bv_omega
+
+private theorem eq_of_cancel (x y : Word) (h : x + (-y) = 0) : x = y := by
+  have diff : x - y = 0 := (BitVec.sub_eq_add_neg x y).trans h
+  exact (BitVec.sub_add_cancel x y).symm.trans ((congrArg (fun z => z + y) diff).trans (BitVec.zero_add y))
+
+private theorem reserved_eval (s : State) :
+    reserved.B (Gen.entryEnv (M := mach code) s) =
+      evalBr .beq (evalR .add (s.reg 11) 0xffffffffffffffe0#64) 0 := by
+  have query : (Tm.var 11).W (Gen.entryEnv (M := mach code) s) = s.reg 11 := by
+    change NoCompiler.Rel.regN s 11 = s.reg 11
+    simp only [NoCompiler.Rel.regN, show 11 < 32 by decide, dite_true]
+    exact congrArg s.reg (Fin.ext rfl)
+  unfold reserved
+  rw [Tm.B_br, Tm.W_rop, Tm.W_lit, Tm.W_lit, query]
+
+private theorem reserved_key {s : State}
+    (test : reserved.B (Gen.entryEnv (M := mach code) s) = true) : s.reg 11 = 32 := by
+  have signal := (reserved_eval s).symm.trans test
+  change ((s.reg 11 + 0xffffffffffffffe0#64) == (0 : Word)) = true at signal
+  have probe : s.reg 11 + 0xffffffffffffffe0#64 = (0 : Word) := beq_iff_eq.mp signal
+  have complement : 0xffffffffffffffe0#64 + 32#64 = 0#64 := by decide +kernel
+  have result : s.reg 11 = 32#64 := calc
+    s.reg 11 = s.reg 11 + 0#64 := (BitVec.add_zero (s.reg 11)).symm
+    _ = s.reg 11 + (0xffffffffffffffe0#64 + 32#64) := congrArg (s.reg 11 + ·) complement.symm
+    _ = (s.reg 11 + 0xffffffffffffffe0#64) + 32#64 := (BitVec.add_assoc _ _ _).symm
+    _ = (0 : Word) + 32#64 := congrArg (· + 32#64) probe
+    _ = 32#64 := BitVec.zero_add _
+  exact result
+
+private theorem exact_count {s : State} {n : Nat}
+    (check : (remaining n).B (Gen.entryEnv (M := mach code) s) = true) :
+    loadVal .lwu s.mem (s.reg 10 + 288) = BitVec.ofNat 64 n := by
+  by_cases zero : n = 0
+  · subst n
+    change (loadVal .lwu s.mem (s.reg 10 + 288) == (0 : Word)) = true at check
+    exact beq_iff_eq.mp check
+  · unfold remaining at check
+    rw [ite_eq_right zero] at check
+    change ((loadVal .lwu s.mem (s.reg 10 + 288) +
+      (-BitVec.ofNat 64 n)) == (0 : Word)) = true at check
+    exact eq_of_cancel _ _ (beq_iff_eq.mp check)
+
+private theorem tag_mismatch {s : State} {k : Nat}
+    (different : (compares k).B (Gen.entryEnv (M := mach code) s) = false) :
+    loadVal .lw s.mem (resolverSlot (s.reg 10) (BitVec.ofNat 64 k) + 40) ≠ s.reg 11 := by
+  intro tag
+  change ((s.reg 11 + (-1 : Word) * loadVal .lw s.mem
+    (s.reg 10 + BitVec.ofNat 64 (48+56*k))) == (0 : Word)) = false at different
+  rw [← tag_address, tag] at different
+  have zero : s.reg 11 + (-1 : Word) * s.reg 11 = 0 := by
+    change s.reg 11 + (-1#64) * s.reg 11 = 0#64
+    rw [← BitVec.neg_eq_neg_one_mul, BitVec.add_right_neg]
+  rw [zero] at different
+  exact (by decide : true ≠ false) different
+
+private theorem failed_lookup {s : State} {p : Path} (failed : fails p = true)
+    (holds : p.Holds (Gen.entryEnv (M := mach code) s)) : NotPresent s := by
+  simp only [fails, Bool.or_eq_true] at failed
+  rcases failed with reservedPath | ordinary
+  · have tested := List.contains_iff_mem.mp reservedPath
+    exact Or.inl (reserved_key (holds (reserved, true) tested))
+  · right
+    obtain ⟨n, member, test⟩ := List.any_eq_true.mp ordinary
+    have nBound := List.mem_range.mp member
+    simp only [Bool.and_eq_true] at test
+    have done := holds (remaining n, true) (List.contains_iff_mem.mp test.1)
+    have amount := exact_count done
+    intro k kBound
+    rw [amount, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)] at kBound
+    have checked := List.all_eq_true.mp test.2 k (List.mem_range.mpr kBound)
+    exact tag_mismatch (holds (compares k, false) (List.contains_iff_mem.mp checked))
+
 /-- Lookup is read-only, and every non-null result names an in-bounds
 live slot bearing the queried operation tag. -/
 theorem lookup_tag {s t : State}
@@ -357,7 +449,7 @@ theorem lookup_tag {s t : State}
     (size : (loadVal .lwu s.mem (s.reg 10 + 288)).toNat ≤ 5)
     (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
     t.mem = s.mem ∧ t.reg 1 = s.reg 1 ∧ t.reg 8 = s.reg 8 ∧ t.reg 2 = s.reg 2 ∧ t.exit = none ∧
-      ((t.pc = 0x84dbc ∧ t.reg 10 = 0) ∨ (t.pc = 0x84dc4 ∧
+      ((t.pc = 0x84dbc ∧ t.reg 10 = 0 ∧ NotPresent s) ∨ (t.pc = 0x84dc4 ∧
         ∃ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
           t.reg 10 = resolverSlot (s.reg 10) (BitVec.ofNat 64 k) ∧
           loadVal .lw s.mem (t.reg 10 + 40) = s.reg 11)) := by
@@ -367,7 +459,7 @@ theorem lookup_tag {s t : State}
   obtain ⟨u, _, proof, _, tail, _⟩ := applyPlan (fun _ _ h => h) checked rep link
     (by simp [Path.Holds]) n
     (Post := fun v => v.mem = s.mem ∧ v.reg 1 = s.reg 1 ∧ v.reg 8 = s.reg 8 ∧ v.reg 2 = s.reg 2 ∧
-      v.exit = none ∧ ((v.pc = 0x84dbc ∧ v.reg 10 = 0) ∨ (v.pc = 0x84dc4 ∧
+      v.exit = none ∧ ((v.pc = 0x84dbc ∧ v.reg 10 = 0 ∧ NotPresent s) ∨ (v.pc = 0x84dc4 ∧
         ∃ k < (loadVal .lwu s.mem (s.reg 10 + 288)).toNat,
           v.reg 10 = resolverSlot (s.reg 10) (BitVec.ofNat 64 k) ∧
           loadVal .lw s.mem (v.reg 10 + 40) = s.reg 11)))
@@ -392,10 +484,10 @@ theorem lookup_tag {s t : State}
         rw [sp] at pin
         exact pin
       refine ⟨sameMem, sameRA, sameSlot, sameSp, result.2.1, ?_⟩
-      rcases branch with (⟨out, null⟩ | ⟨out, present⟩) | excess
+      rcases branch with (⟨⟨out, null⟩, failure⟩ | ⟨out, present⟩) | excess
       · have returned := result.2.2.1 10 (by decide)
         rw [null] at returned
-        exact Or.inl ⟨pc_of_output result out, returned⟩
+        exact Or.inl ⟨pc_of_output result out, returned, failed_lookup failure hp⟩
       · obtain ⟨k, included, matchData⟩ := List.any_eq_true.mp present
         simp only [found, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem] at matchData
         have value := result.2.2.1 10 (by decide)
@@ -412,14 +504,7 @@ theorem lookup_tag {s t : State}
           change s.reg 11 + (-1#64) * loadVal .lw s.mem
             (s.reg 10 + BitVec.ofNat 64 (48+56*k)) = 0 at eq
           rw [← BitVec.neg_eq_neg_one_mul, BitVec.add_neg_eq_sub] at eq
-          have address : resolverSlot (s.reg 10) (BitVec.ofNat 64 k) + 40 =
-              s.reg 10 + BitVec.ofNat 64 (48+56*k) := by
-            unfold resolverSlot
-            rw [BitVec.ofNat_add, BitVec.ofNat_mul, ← BitVec.add_assoc]
-            change s.reg 10 + 8 + 56 * BitVec.ofNat 64 k + 40 =
-              s.reg 10 + 48 + 56 * BitVec.ofNat 64 k
-            bv_omega
-          rw [address]
+          rw [tag_address]
           bv_omega
         exact Or.inr ⟨pc_of_output result out, k, scanned matchData.2 hp, ret,
           (congrArg (fun w => loadVal .lw s.mem (w + 40)) ret).trans op⟩
@@ -444,7 +529,7 @@ theorem lookup {s t : State}
     t.mem = s.mem ∧ t.reg 1 = s.reg 1 ∧ t.reg 8 = s.reg 8 ∧
       ((t.pc = 0x84dbc ∧ t.reg 10 = 0) ∨ (t.pc = 0x84dc4 ∧ Registered t.mem (t.reg 10))) := by
   obtain ⟨mem, ra, slot, _, _, result⟩ := lookup_tag pc live link size run
-  refine ⟨mem, ra, slot, result.imp id ?_⟩
+  refine ⟨mem, ra, slot, result.imp (fun h => ⟨h.1, h.2.1⟩) ?_⟩
   rintro ⟨returned, k, kBound, ptr, tag⟩
   refine ⟨returned, ?_⟩
   rw [mem, ptr]
@@ -530,7 +615,7 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
       t.cpu.integer.reg 8 = s.cpu.integer.reg 8 ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
       t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
-      (t.cpu.integer.reg 10 = 0 ∨
+      ((t.cpu.integer.reg 10 = 0 ∧ NotPresent s.cpu.integer) ∨
         ∃ k < (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat,
           t.cpu.integer.reg 10 = resolverSlot (s.cpu.integer.reg 10) (BitVec.ofNat 64 k) ∧
           loadVal .lw s.cpu.integer.mem (t.cpu.integer.reg 10 + 40) = s.cpu.integer.reg 11) := by
@@ -587,7 +672,7 @@ theorem lookup_process {OS : Type} {img : RV64Mixed.Image}
       (t.cpu.integer.reg 10 = 0 ∨ Registered t.cpu.integer.mem (t.cpu.integer.reg 10)) := by
   obtain ⟨retPc, mem, slot, _, _, _, result⟩ := lookup_tag_process image pc live
     (by rw [link]; decide) size run edge
-  refine ⟨retPc.trans link, mem, slot, result.imp id ?_⟩
+  refine ⟨retPc.trans link, mem, slot, result.imp And.left ?_⟩
   rintro ⟨k, kBound, ptr, tag⟩
   rw [mem, ptr]
   exact registry k kBound ((congrArg (fun w => loadVal .lw s.cpu.integer.mem (w + 40)) ptr).symm.trans
@@ -669,6 +754,45 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
   exact registered_frame registered (fun i hi => (frame _ (separate i hi)).trans (congrFun bMem _))
 
 #print axioms populate_conv_node
+
+
+/-- The registered table's concrete Conv2D tag forces a successful lookup;
+the caller can publish its verified callback without assuming a non-null result. -/
+theorem populate_conv_node_present {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s inner found t : LinuxProcess.Config OS} {node : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = Lookup.entry) (live : s.cpu.integer.exit = none)
+    (link : s.cpu.integer.reg 1 = 0x8a844)
+    (key : s.cpu.integer.reg 11 = 3)
+    (size : (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat ≤ 5)
+    (registry : Lookup.registeredConv s.cpu.integer)
+    (slot : s.cpu.integer.reg 8 = node + 56)
+    (lookup : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom Lookup.domain c.cpu.integer) s inner)
+    (returned : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) inner found)
+    (present : ∃ k < (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat,
+      loadVal .lw s.cpu.integer.mem (resolverSlot (s.cpu.integer.reg 10) (BitVec.ofNat 64 k) + 40) = 3)
+    (nonzero : ∀ k < (loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 10 + 288)).toNat,
+      resolverSlot (s.cpu.integer.reg 10) (BitVec.ofNat 64 k) ≠ 0)
+    (separate : ∀ i < 8, 8 ≤ (found.cpu.integer.reg 10 + 24 + BitVec.ofNat 64 i - (node + 56)).toNat)
+    (publish : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => NodePublishPC c.cpu.integer) found t) :
+    t.cpu.integer.pc = 0x8a850 ∧ PersonScan.DispatchProcess.RegisteredNode t.cpu.integer.mem node := by
+  obtain ⟨_, _, _, _, _, _, result⟩ := Lookup.lookup_tag_process image pc live
+    (by rw [link]; decide) size lookup returned
+  have discovered : found.cpu.integer.reg 10 ≠ 0 := by
+    rcases result with ⟨_, failure⟩ | ⟨k, hk, ptr, _⟩
+    · rcases failure with reserved | missing
+      · rw [key] at reserved
+        contradiction
+      · obtain ⟨k, hk, actualTag⟩ := present
+        exact (missing k hk (actualTag.trans key.symm)).elim
+    · exact ptr.symm ▸ nonzero k hk
+  exact populate_conv_node image pc live link key size registry slot lookup returned discovered separate publish
+
+#print axioms populate_conv_node_present
 
 /-- The actual resolver initializer establishes the empty live table before
 any builtin is inserted. The unused record bytes may have arbitrary contents. -/
@@ -829,7 +953,7 @@ private theorem readCounter (m : Mem) (sp : Word) (n : Nat) (bound : n < 5) :
 
 /-- The exact two writes after insertion mark the new live resolver slot
 as builtin Conv2D and increment the length. Older records are preserved. -/
-theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
+theorem finish_insert_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s mid t : LinuxProcess.Config OS} {n : Nat}
@@ -843,7 +967,9 @@ theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
       (fun c => inDom (stampDomain site) c.cpu.integer) mid t) :
     t.cpu.integer.pc = site.finishedPC ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
-      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) ∧
+      loadVal .lw t.cpu.integer.mem (resolverSlot (s.cpu.integer.reg 2 + 240) (BitVec.ofNat 64 n) + 40) =
+        site.tag := by
   let sp := s.cpu.integer.reg 2
   let off := 248 + 56*n
   have near (i : Nat) (range : i < 4) :
@@ -879,7 +1005,30 @@ theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     rfl
   have countAfter : (loadVal .lwu t.cpu.integer.mem (sp + 528)).toNat = n+1 :=
     (congrArg (fun m : Mem => (loadVal .lwu m (sp+528)).toNat) mem).trans (readCounter _ _ n bound)
-  refine ⟨pc, countAfter, ?_⟩
+  have stamped : loadVal .lw t.cpu.integer.mem (resolverSlot (sp + 240) (BitVec.ofNat 64 n) + 40) = site.tag := by
+    let cell := sp + BitVec.ofNat 64 (off+40)
+    have cellAt : resolverSlot (sp + 240) (BitVec.ofNat 64 n) + 40 = cell := by
+      rw [slots]
+      unfold cell
+      change sp + BitVec.ofNat 64 off + BitVec.ofNat 64 40 = sp + BitVec.ofNat 64 (off+40)
+      exact (BitVec.add_assoc _ _ _).trans (congrArg (fun x => sp + x) (BitVec.ofNat_add off 40).symm)
+    rw [cellAt, mem]
+    unfold NoCompiler.loadVal
+    change (BitVec.ofNat 32 (readLE (writeLE (writeLE mid.cpu.integer.mem cell site.tag.toNat 4)
+      (sp+528) (n+1) 4) cell 4)).signExtend 64 = _
+    have separ (i : Nat) (hi : i < 4) :
+        4 ≤ (cell + BitVec.ofNat 64 i - (sp+528)).toNat := by
+      unfold cell
+      rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+      exact at_small_offset sp (i := off+40+i) (j := 528) (by unfold off; omega)
+        (by decide) (by decide) (Or.inl (by unfold off; omega))
+    rw [readLE_writeLE_out _ _ _ _ separ]
+    have read := readLE_writeLE_in mid.cpu.integer.mem cell site.tag.toNat
+      (by decide : 0+4≤4) (by decide)
+    rw [show cell + BitVec.ofNat 64 0 = cell from BitVec.add_zero _] at read
+    rw [read]
+    cases site <;> decide
+  refine ⟨pc, countAfter, ?_, stamped⟩
   unfold Lookup.registeredConv at previous ⊢
   rw [State.setReg_mem, State.reg_setReg_same _ _ _ (by decide)] at previous ⊢
   change (∀ k < (loadVal .lwu s.cpu.integer.mem (sp + 240 + 288)).toNat,
@@ -912,29 +1061,6 @@ theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
         (by unfold off; omega) (by decide) (Or.inl skipStamp))
   by_cases last : k = n
   · subst k
-    have stamped : loadVal .lw t.cpu.integer.mem (atK + 40) = site.tag := by
-      let cell := sp + BitVec.ofNat 64 (off+40)
-      have cellAt : atK + 40 = cell := by
-        rw [atKrep]
-        unfold cell
-        change sp + BitVec.ofNat 64 off + BitVec.ofNat 64 40 = sp + BitVec.ofNat 64 (off+40)
-        exact (BitVec.add_assoc _ _ _).trans (congrArg (fun x => sp + x) (BitVec.ofNat_add off 40).symm)
-      rw [cellAt, mem]
-      unfold NoCompiler.loadVal
-      change (BitVec.ofNat 32 (readLE (writeLE (writeLE mid.cpu.integer.mem cell site.tag.toNat 4)
-        (sp+528) (n+1) 4) cell 4)).signExtend 64 = _
-      have separ (i : Nat) (hi : i < 4) :
-          4 ≤ (cell + BitVec.ofNat 64 i - (sp+528)).toNat := by
-        unfold cell
-        rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-        exact at_small_offset sp (i := off+40+i) (j := 528) (by unfold off; omega)
-          (by decide) (by decide) (Or.inl (by unfold off; omega))
-      rw [readLE_writeLE_out _ _ _ _ separ]
-      have read := readLE_writeLE_in mid.cpu.integer.mem cell site.tag.toNat
-        (by decide : 0+4≤4) (by decide)
-      rw [show cell + BitVec.ofNat 64 0 = cell from BitVec.add_zero _] at read
-      rw [read]
-      cases site <;> decide
     have tagConv : site.tag = 3 := stamped.symm.trans opcode
     have conv : site = .conv2d := by cases site <;> first | rfl | contradiction
     have saved : Registered mid.cpu.integer.mem atK := by
@@ -967,6 +1093,28 @@ theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
       have twice := originalByte (24+i) (by omega)
       rw [BitVec.ofNat_add, ← BitVec.add_assoc] at once twice
       exact once.trans twice)
+
+/-- The exact two writes after insertion mark the new live resolver slot
+as builtin Conv2D and increment the length. Older records are preserved. -/
+theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s mid t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (copy : CopiedAt site s.cpu.integer mid.cpu.integer)
+    (live : mid.cpu.integer.exit = none) (link : aligned (mid.cpu.integer.reg 1) 4)
+    (bound : n < 5) (index : s.cpu.integer.reg 10 = BitVec.ofNat 64 n)
+    (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
+    (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom (stampDomain site) c.cpu.integer) mid t) :
+    t.cpu.integer.pc = site.finishedPC ∧
+      (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
+  obtain ⟨next, length, kept, _⟩ := finish_insert_exact image copy live link bound index count previous run
+  exact ⟨next, length, kept⟩
+
+#print axioms finish_insert_exact
 
 theorem finish_insert {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
@@ -1284,6 +1432,47 @@ theorem conv_insert_guard {OS : Type} {img : RV64Mixed.Image}
 
 /-- Each of the five inlined builtin insertions preserves the live
 resolver entry, by consuming the copy and metadata writes in one run. -/
+theorem add_resolution_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = site.copyPC) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (bound : n < 5) (index : s.cpu.integer.reg 10 = BitVec.ofNat 64 n)
+    (count : loadVal .lwu s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n)
+    (temporary : site = .conv2d → Registered s.cpu.integer.mem (s.cpu.integer.reg 2))
+    (previous : Lookup.registeredConv (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom (copyDomain site) c.cpu.integer ∨ inDom (Stamp.stampDomain site) c.cpu.integer) s t) :
+    t.cpu.integer.pc = site.finishedPC ∧
+      (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) ∧
+      loadVal .lw t.cpu.integer.mem (resolverSlot (s.cpu.integer.reg 2 + 240) (BitVec.ofNat 64 n) + 40) =
+        site.tag := by
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  obtain ⟨a, _, copy, suffix, _, _⟩ := counted.split
+    (inner := fun c : LinuxProcess.Config OS => inDom (copyDomain site) c.cpu.integer)
+    (fun _ active => Or.inl active)
+  have indexBound : (s.cpu.integer.reg 10).toNat < 5 := by
+    rw [index, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
+    exact bound
+  have pieces := copy_at_site image pc live link indexBound temporary copy
+  obtain ⟨b, _, stamp, tail, _, _⟩ := suffix.split
+    (inner := fun c : LinuxProcess.Config OS => inDom (Stamp.stampDomain site) c.cpu.integer)
+    (fun _ active => Or.inr active)
+  have result := Stamp.finish_insert_exact image pieces pieces.live (by rwa [pieces.ra]) bound index count previous stamp
+  have beforeStamp : ¬ (copyDomain site).mem site.finishedPC := by cases site <;> decide
+  have afterStamp : ¬ (Stamp.stampDomain site).mem site.finishedPC := by cases site <;> decide
+  have outside : ¬ (inDom (copyDomain site) b.cpu.integer ∨ inDom (Stamp.stampDomain site) b.cpu.integer) := by
+    intro active
+    rcases active with h | h
+    · exact beforeStamp (result.1 ▸ h.1)
+    · exact afterStamp (result.1 ▸ h.1)
+  have final := tail.final outside
+  subst t
+  exact result
+
 theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
@@ -1300,31 +1489,11 @@ theorem add_resolution {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     t.cpu.integer.pc = site.finishedPC ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
       Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
-  obtain ⟨_, counted⟩ := Core.Run.toN run
-  obtain ⟨a, _, copy, suffix, _, _⟩ := counted.split
-    (inner := fun c : LinuxProcess.Config OS => inDom (copyDomain site) c.cpu.integer)
-    (fun _ active => Or.inl active)
-  have indexBound : (s.cpu.integer.reg 10).toNat < 5 := by
-    rw [index, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
-    exact bound
-  have pieces := copy_at_site image pc live link indexBound temporary copy
-  obtain ⟨b, _, stamp, tail, _, _⟩ := suffix.split
-    (inner := fun c : LinuxProcess.Config OS => inDom (Stamp.stampDomain site) c.cpu.integer)
-    (fun _ active => Or.inr active)
-  have result := Stamp.finish_insert_at image pieces pieces.live (by rwa [pieces.ra]) bound index count previous stamp
-  have beforeStamp : ¬ (copyDomain site).mem site.finishedPC := by cases site <;> decide
-  have afterStamp : ¬ (Stamp.stampDomain site).mem site.finishedPC := by cases site <;> decide
-  have outside : ¬ (inDom (copyDomain site) b.cpu.integer ∨ inDom (Stamp.stampDomain site) b.cpu.integer) := by
-    intro active
-    rcases active with h | h
-    · exact beforeStamp (result.1 ▸ h.1)
-    · exact afterStamp (result.1 ▸ h.1)
-  have final := tail.final outside
-  subst t
-  exact result
+  obtain ⟨next, length, kept, _⟩ := add_resolution_exact image pc live link bound index count temporary previous run
+  exact ⟨next, length, kept⟩
 
-/-- The main test's real successful Conv2D insertion creates a live
-resolver entry, by consuming the copy and metadata writes in one run. -/
+#print axioms add_resolution_exact
+
 theorem add_conv_resolution {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
@@ -1376,7 +1545,9 @@ theorem add_conv_from_temp {OS : Type} {img : RV64Mixed.Image}
         inDom (Stamp.stampDomain .conv2d) c.cpu.integer) insertion t) :
     t.cpu.integer.pc = AddSite.finishedPC .conv2d ∧
       (loadVal .lwu t.cpu.integer.mem (s.cpu.integer.reg 2 + 528)).toNat = n+1 ∧
-      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) := by
+      Lookup.registeredConv (t.cpu.integer.setReg 10 (s.cpu.integer.reg 2 + 240)) ∧
+      loadVal .lw t.cpu.integer.mem (resolverSlot (s.cpu.integer.reg 2 + 240) (BitVec.ofNat 64 n) + 40) =
+        3 := by
   obtain ⟨entryPc, entryLive, entryLink, entrySP, entryMem, resolver, opcode⟩ :=
     ConvLookupCaller.call image pc live link target call
   have countAddress : s.cpu.integer.reg 2 + 240 + 288 = s.cpu.integer.reg 2 + 528 := by bv_omega
@@ -1389,7 +1560,7 @@ theorem add_conv_from_temp {OS : Type} {img : RV64Mixed.Image}
       (by rw [loadedCount]; omega) lookup returned
   have miss : checked.cpu.integer.reg 10 = 0 := by
     rcases result with noMatch | ⟨k, hk, ptr, tag⟩
-    · exact noMatch
+    · exact noMatch.1
     · rw [loadedCount] at hk
       rw [entryMem, ptr, resolver, opcode] at tag
       exact (absent k hk tag).elim
@@ -1415,11 +1586,13 @@ theorem add_conv_from_temp {OS : Type} {img : RV64Mixed.Image}
       exact congrFun insertMem' _
     · intro k _ _ i _
       exact congrFun insertMem' _
-  obtain ⟨finished, total, kept⟩ := add_resolution image insertPC insertLive
+  obtain ⟨finished, total, kept, exactTag⟩ := add_resolution_exact image insertPC insertLive
     (by rw [insertLink, checkLink, entryLink]; decide) bound index stored (fun _ => known) old insert
   have total' := congrArg (fun sp => (loadVal .lwu t.cpu.integer.mem (sp + 528)).toNat) insertSP'
   have kept' := congrArg (fun sp => Lookup.registeredConv (t.cpu.integer.setReg 10 (sp + 240))) insertSP'
-  exact ⟨finished, total'.symm.trans total, kept' ▸ kept⟩
+  have tagAddress := congrArg (fun sp => loadVal .lw t.cpu.integer.mem
+    (resolverSlot (sp + 240) (BitVec.ofNat 64 n) + 40)) insertSP'
+  exact ⟨finished, total'.symm.trans total, kept' ▸ kept, tagAddress.symm.trans exactTag⟩
 
 #print axioms add_conv_from_temp
 
