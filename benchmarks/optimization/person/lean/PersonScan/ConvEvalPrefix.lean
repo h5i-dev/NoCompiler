@@ -126,6 +126,201 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms ordinary_target_of_indirect
 
+section HelperCalls
+open NoCompiler.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+
+private def prepCode (call : HelperCall) : Code :=
+  ⟨call.code.base, call.code.words.extract 0 (call.code.words.size - 1)⟩
+
+private def transferPC (call : HelperCall) : Word :=
+  call.code.base + BitVec.ofNat 64 (4 * (call.code.words.size - 1))
+
+private def transferWord (call : HelperCall) : BitVec 32 := call.code.words.back!
+
+private def transferOffset (call : HelperCall) : BitVec 12 :=
+  (transferWord call >>> 20).setWidth 12
+
+private def prepDom (call : HelperCall) : Dom :=
+  [(call.code.base, 4 * (call.code.words.size - 1))]
+
+private def prepCuts (call : HelperCall) : List (Word × Nat) := [(transferPC call, 1)]
+
+private def prepTree (call : HelperCall) : Gen.Replay :=
+  (List.range (call.code.words.size - 1)).foldr (fun k rest =>
+    .next (call.code.base + BitVec.ofNat 64 (4*k)) (call.code.words[k]!.setWidth 64) rest)
+    (.stop (some (transferPC call)))
+
+private def prepPaths (call : HelperCall) :=
+  play (prepCode call) (prepDom call) (prepCuts call) (call.code.words.size - 1) call.code.base [] (prepTree call)
+
+private def prepValue (call : HelperCall) : Tm :=
+  .rop .add (.var 2) (.lit (BitVec.ofNat 64 call.outputOffset))
+
+private def prepLink (call : HelperCall) : Word := call.target - (transferOffset call).signExtend 64
+
+private def prepObservations (call : HelperCall) : Bool :=
+  ((prepPaths call).getD []).all fun o =>
+    o.1.pc == some (transferPC call) && Gen.get o.1 2 == .var 2 && Gen.get o.1 10 == prepValue call &&
+    Gen.get o.1 1 == .lit (prepLink call) && o.1.mem == .mvar 0
+
+private theorem prepChecked :
+    helperCalls.all (fun c => (prepPaths c).isSome && prepObservations c &&
+      (List.range (c.code.words.size - 1)).all (alignedCodeRow (prepCode c)) &&
+      decide (aligned c.code.base 4 ∧ aligned c.target 4 ∧ ¬ (prepDom c).mem (transferPC c))) = true := by
+  decide +kernel
+
+private noncomputable def linkedPrep (call : HelperCall) : Bool :=
+  bindF (fetchG Person.Orig.getL 0x8341c) (prepCode call) &&
+    (List.range (prepCode call).words.size).all (fun k =>
+      let p := call.code.base + BitVec.ofNat 64 (4*k)
+      decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p))
+
+private theorem prepBinding {img : RV64Mixed.Image} {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls) :
+    bindB img (prepCode call) = true := by
+  have checked : helperCalls.all linkedPrep = true := by decide +kernel
+  have facts := List.all_eq_true.mp checked call site
+  simp only [linkedPrep, Bool.and_eq_true] at facts
+  have left : bindB Person.Orig.imgL (prepCode call) = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    exact facts.1
+  rcases image with rfl | rfl
+  · exact left
+  · rw [bindB_eq] at left ⊢
+    rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+    intro k hk
+    have outside := of_decide_eq_true (List.all_eq_true.mp facts.2 _ (List.mem_range.mpr hk))
+    exact (Person.ConvHot.hfetch _ outside.1 outside.2).symm
+
+private noncomputable def transferCheck (call : HelperCall) : Bool :=
+  (fetchG Person.Orig.getL 0x8341c (transferPC call) == some (.ordinary, transferWord call)) &&
+    (RV64Mixed.decodeFetched (.ordinary, transferWord call) ==
+      some (.integer (.jalr 1 1 (transferOffset call)))) &&
+    decide (¬ Person.ConvHot.Dc.mem (transferPC call) ∧ ¬ Person.ConvHot.Dq.mem (transferPC call) ∧
+      transferPC call + 4 = call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)) &&
+    decide (¬ call.domain.mem call.target)
+
+private theorem transfersChecked : helperCalls.all transferCheck = true := by decide +kernel
+
+/-- The shared call table drives the process proof through each actual
+argument setup and exact JALR, with a concrete normal Lean postcondition. -/
+theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom call.domain c.cpu.integer) s t) :
+    HelperEntry call s.cpu.integer t.cpu.integer := by
+  have cert := List.all_eq_true.mp prepChecked call site
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at cert
+  obtain ⟨⟨⟨plan, obs⟩, alignedRows⟩, alignedBase, alignedTarget, leavesPrep⟩ := cert
+  obtain ⟨_, counted⟩ := Core.Run.toN run
+  have subset (u : LinuxProcess.Config OS) (inside : inDom (prepDom call) u.cpu.integer) :
+      inDom call.domain u.cpu.integer := by
+    refine ⟨?_, inside.2⟩
+    have h := inside.1
+    unfold prepDom Shared.Dom.mem at h
+    unfold HelperCall.domain Shared.Dom.mem
+    simp only [List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at h ⊢
+    omega
+  obtain ⟨a, _, prep, suffix, _, _⟩ := counted.split subset
+  have plain := contiguous_aligned_process_run (n := call.code.words.size - 1)
+    (prepBinding image site) alignedBase alignedRows prep (pc.symm ▸ alignedBase)
+  let Post := fun u : State => u.pc = transferPC call ∧ u.exit = none ∧ u.reg 2 = s.cpu.integer.reg 2 ∧
+    u.reg 10 = s.cpu.integer.reg 2 + BitVec.ofNat 64 call.outputOffset ∧ u.reg 1 = prepLink call ∧
+    u.mem = s.cpu.integer.mem
+  have rep := Gen.entrySide_rep (M := mach (prepCode call)) 1 s.cpu.integer call.code.base pc live trivial
+  obtain ⟨_, concrete⟩ := Core.Run.toN plain
+  have ready : Post a.cpu.integer := by
+    obtain ⟨u, _, proved, _, tail, _⟩ := applyPlan (fun _ _ h => h)
+      (full := prepCode call) (slice := prepCode call) (D := prepDom call) (cuts := prepCuts call)
+      (fuel := call.code.words.size - 1) (entry := call.code.base) (seed := []) (tree := prepTree call)
+      plan rep link (by simp [Path.Holds]) concrete (Post := Post)
+      (fun o member _ v r => by
+        have facts := List.all_eq_true.mp obs _ member
+        simp only [Bool.and_eq_true, beq_iff_eq] at facts
+        obtain ⟨⟨⟨⟨pc, sp⟩, args⟩, ra⟩, mem⟩ := facts
+        have r2 := r.2.2.1 2 (by decide)
+        have r10 := r.2.2.1 10 (by decide)
+        have r1 := r.2.2.1 1 (by decide)
+        have m := r.2.2.2.2.1
+        rw [sp] at r2
+        rw [args] at r10
+        rw [ra] at r1
+        rw [mem] at m
+        exact ⟨pc_of_output r pc, r.2.1, r2, r10, r1, m⟩)
+    have outside : ¬ inDom (prepDom call) u := fun h => leavesPrep (proved.1 ▸ h.1)
+    rw [tail.final outside]
+    exact proved
+  obtain ⟨aPc, aLive, aSP, aArgs, aLink, aMem⟩ := ready
+  have facts := List.all_eq_true.mp transfersChecked call site
+  simp only [transferCheck, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at facts
+  obtain ⟨⟨⟨word, decode⟩, low, high, linkPC⟩, leaves⟩ := facts
+  have transferInside : call.domain.mem (transferPC call) := by
+    have valid : helperCalls.all (fun h => decide (h.domain.mem (transferPC h))) = true := by decide
+    exact of_decide_eq_true (List.all_eq_true.mp valid _ site)
+  cases suffix with
+  | done inactive => exact (inactive ⟨aPc.symm ▸ transferInside, aLive⟩).elim
+  | @step n _ b _ _ edge tail =>
+    have origWord : Person.Orig.imgL.fetch (transferPC call) = some (.ordinary, transferWord call) := by
+      rw [Person.Orig.fetchL]
+      exact word
+    have noEcall : transferWord call ≠ 0x73 := by
+      intro eq
+      rw [eq] at decode
+      cases decode
+    have jump := ordinary_process_effect image aPc origWord low high decode noEcall
+      (endState := (a.cpu.integer.setReg 1
+        (call.code.base + BitVec.ofNat 64 (4 * call.code.words.size))).setPc call.target)
+      (by
+        simp only [RV64Mixed.execInteger, aPc, aLink, prepLink, BitVec.sub_add_cancel, RV64Mixed.Width.bytes]
+        rw [and_not_one_of_aligned alignedTarget, linkPC]
+        have half : aligned call.target 2 := by unfold aligned at alignedTarget ⊢; omega
+        rw [ite_eq_left half]) edge
+    have dest : b.cpu.integer.pc = call.target := congrArg State.pc jump
+    have outside : ¬ inDom call.domain b.cpu.integer := fun h => leaves (dest ▸ h.1)
+    have finish := tail.final outside
+    subst t
+    refine ⟨dest, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [jump, State.setPc_exit, State.setReg_exit, aLive]
+    · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide), aSP]
+    · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 10 (by decide), aArgs]
+    · rw [jump, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+    · rw [jump, State.setPc_mem, State.setReg_mem, aMem]
+
+#print axioms helper_entry_process
+
+
+/-- The quantized helper's local output slot and aligned continuation
+follow from the four linked call sequences. -/
+theorem quantized_call_args {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (target : call.target = 0x8dd8c)
+    (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom call.domain c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x8dd8c ∧ t.cpu.integer.exit = none ∧
+      aligned (t.cpu.integer.reg 1) 4 ∧ t.cpu.integer.reg 10 = t.cpu.integer.reg 2 + 192 := by
+  have checked : helperCalls.all (fun c => decide
+      (aligned (c.code.base + BitVec.ofNat 64 (4 * c.code.words.size)) 4 ∧
+        (c.target = 0x8dd8c → c.outputOffset = 192))) = true := by decide
+  obtain ⟨alignedOut, offset⟩ := of_decide_eq_true (List.all_eq_true.mp checked _ site)
+  have ready := helper_entry_process image site pc live link run
+  refine ⟨ready.pc.trans target, ready.live, ready.link.symm ▸ alignedOut, ?_⟩
+  rw [ready.args, ready.sp, offset target]
+  rfl
+
+#print axioms quantized_call_args
+
+end HelperCalls
+
 /-- Concrete runtime facts feeding the checked GetTensorShape summary. The
 call-site pins come from the actual ConvEval argument setup. The heap and
 readonly mapping facts come from the interpreter's lifecycle invariant. -/
