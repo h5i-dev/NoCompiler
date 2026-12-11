@@ -3572,21 +3572,17 @@ private theorem shape_return_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64
   rw [zero, even, ite_eq_left linkOk] at effect
   exact (Option.some.inj effect).symm
 
-/-- Validate GetTensorShape's own epilogue, including restoration of its
-caller's exact saved link and its caller's stack pointer. -/
-theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
+private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s done returned : LinuxProcess.Config OS} {link : Word}
+    {s done : LinuxProcess.Config OS} {link : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (pc : s.cpu.integer.pc = 0x909f8) (_live : s.cpu.integer.exit = none)
+    (pc : s.cpu.integer.pc = 0x909f8)
     (saved : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = link)
-    (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
-      (fun c => ShapeResumePC c.cpu) s done)
-    (returnStep : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) done returned) :
-    returned.cpu.integer.pc = link ∧ returned.cpu.integer.exit = none ∧
-      returned.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ returned.cpu.integer.mem = s.cpu.integer.mem := by
+      (fun c => ShapeResumePC c.cpu) s done) :
+    done.cpu.integer.pc = 0x90a00 ∧ done.cpu.integer.reg 1 = link ∧
+      done.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ done.cpu.integer.mem = s.cpu.integer.mem := by
   have entry : ShapeResumePC s.cpu := by
     unfold ShapeResumePC
     rw [pc]
@@ -3640,6 +3636,24 @@ theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
       aEq, State.setPc_reg, State.reg_setReg_other _ 1 _ 2 (by decide)]
   have mem : done.cpu.integer.mem = s.cpu.integer.mem := by
     rw [final, bEq, State.setPc_mem, State.setReg_mem, aEq, State.setPc_mem, State.setReg_mem]
+  exact ⟨stop, ra, sp, mem⟩
+
+/-- Validate GetTensorShape's own epilogue, including restoration of its
+caller's exact saved link and its caller's stack pointer. -/
+theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s done returned : LinuxProcess.Config OS} {link : Word}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x909f8) (_live : s.cpu.integer.exit = none)
+    (saved : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = link)
+    (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ShapeResumePC c.cpu) s done)
+    (returnStep : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) done returned) :
+    returned.cpu.integer.pc = link ∧ returned.cpu.integer.exit = none ∧
+      returned.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ returned.cpu.integer.mem = s.cpu.integer.mem := by
+  obtain ⟨stop, ra, sp, mem⟩ := shape_epilogue_endpoint image pc saved run
   have notSys : img.fetch done.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     have original : Person.Orig.imgL.fetch 0x90a00 = some (.ordinary, 0x00008067) := by
       rw [Person.Orig.fetchL]
@@ -3770,6 +3784,153 @@ theorem shape_empty_return_of_run {OS : Type} {img : RV64Mixed.Image}
       bv_omega
 
 #print axioms shape_empty_return_of_run
+
+/-- All internal states of GetTensorShape and its single verified libc call.
+Returning to a caller outside this domain ends the run immediately. -/
+def ShapeCallPC (s : RV64Mixed.State) : Prop :=
+  inDom PersonScan.CallerPlans.ShapeEnter.domain s.integer ∨ s.integer.pc = 0x909f4 ∨
+    MemcpyBodyPC s ∨ s.integer.pc = 0xc9ab0 ∨ ShapeResumePC s ∨
+    s.integer.pc = 0x90a00 ∨ s.integer.pc = 0x90a10
+
+set_option maxHeartbeats 350000 in
+/-- A complete actual GetTensorShape run returns to the linked ConvEval
+continuation, preserving its save slots. The runtime heap facts needed for
+this are the footprint bound on the shape payload and the readonly libc table. -/
+theorem shape_call_of_run {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {offset : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (outside : ∀ u : RV64Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
+    (output : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + BitVec.ofNat 64 offset)
+    (size : offset ≤ 192)
+    (metadata : ∀ u, CallerProvenance.ShapeMemcpyEntry s.cpu.integer u →
+      offset + 4 + (u.reg 12).toNat ≤ 304)
+    (table : ∀ u, CallerProvenance.ShapeMemcpyEntry s.cpu.integer u →
+      ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ShapeCallPC c.cpu) s t) :
+    t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ t.cpu.integer.exit = none ∧
+      ConvEvalFrame.KeepsWindow s.cpu.integer t.cpu.integer := by
+  have half : aligned (s.cpu.integer.reg 1) 2 := by
+    unfold aligned at *
+    omega
+  have unmasked : s.cpu.integer.reg 1 &&& ~~~1 = s.cpu.integer.reg 1 :=
+    NoCompiler.Rel.and_not_one_of_aligned link
+  obtain ⟨a, setup, rest⟩ := split_run (D := fun c : LinuxProcess.Config OS =>
+    inDom PersonScan.CallerPlans.ShapeEnter.domain c.cpu.integer) (fun _ q => Or.inl q) run
+  have ready := CallerProvenance.shape_prepare_process image pc live link setup
+  rcases ready.next with empty | copying
+  · obtain ⟨returned, ending, tail⟩ := take_region_step rest
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr empty.1))))))
+    have facts := shape_empty_return_of_run image ready empty.1 output size ending half unmasked
+    have final := ended_run tail (outside _ facts.1)
+    exact final.symm ▸ facts
+  · obtain ⟨entry, call, beforeCopy⟩ := take_region_step rest (Or.inr (Or.inl copying.pc))
+    have noSys : img.fetch a.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+      have orig : Person.Orig.imgL.fetch 0x909f4 = some (.ordinary, 0x038080e7) := by
+        rw [Person.Orig.fetchL]
+        decide +kernel
+      rw [copying.pc]
+      rcases image with rfl | rfl
+      · rw [orig]
+        decide
+      · rw [← Person.ConvHot.hfetch _ (by decide) (by decide), orig]
+        decide
+    have prepared := CallerProvenance.shape_enter_memcpy image copying ready.frame
+      (LinuxProcess.hardware_projection noSys call).1
+    obtain ⟨done, copy, beforeReturn⟩ := split_run (D := fun c : LinuxProcess.Config OS => MemcpyBodyPC c.cpu)
+      (fun _ q => Or.inr (Or.inr (Or.inl q))) beforeCopy
+    obtain ⟨donePC, _, _⟩ :=
+      libc_memcpy_process_frame image prepared.pc prepared.live (table _ prepared) copy
+    obtain ⟨resumed, returnCopy, beforeRestore⟩ := take_region_step beforeReturn
+      (Or.inr (Or.inr (Or.inr (Or.inl donePC))))
+    obtain ⟨beforeRet, restore, beforeShapeRet⟩ := split_run
+      (D := fun c : LinuxProcess.Config OS => ShapeResumePC c.cpu)
+      (fun _ q => Or.inr (Or.inr (Or.inr (Or.inr (Or.inl q))))) beforeRestore
+    obtain ⟨restorePC, _, restoreSp, saved, _, _⟩ :=
+      shape_memcpy_return_of_run image prepared output (metadata _ prepared) (table _ prepared)
+        copy returnCopy
+    have atLink : loadVal .ld resumed.cpu.integer.mem (resumed.cpu.integer.reg 2 + 8) =
+        s.cpu.integer.reg 1 := by
+      have address : resumed.cpu.integer.reg 2 + 8 = s.cpu.integer.reg 2 - 8 := by
+        rw [restoreSp, BitVec.sub_eq_add_neg, BitVec.add_assoc,
+          show -(16 : Word) + 8 = -(8 : Word) by decide]
+        exact (BitVec.sub_eq_add_neg _ _).symm
+      exact (congrArg (loadVal .ld resumed.cpu.integer.mem) address).trans saved
+    obtain ⟨returnPC, _, _, _⟩ := shape_epilogue_endpoint image restorePC atLink restore
+    obtain ⟨returned, returnShape, tail⟩ := take_region_step beforeShapeRet
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl returnPC))))))
+    obtain ⟨whereTo, alive, window, _⟩ := shape_copy_and_return image prepared output
+      (metadata _ prepared) (table _ prepared) copy returnCopy restore returnShape half unmasked
+    have final := ended_run tail (outside _ whereTo)
+    exact final.symm ▸ ⟨whereTo, alive, window⟩
+
+#print axioms shape_call_of_run
+
+open CallerProvenance CallerPlans in
+private def shapeCallSiteCheck (call : HelperCall) : Bool :=
+  let pc := call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)
+  decide (call.outputOffset ≤ 192 ∧ aligned pc 4 ∧
+    ¬ ShapeEnter.domain.mem pc ∧ pc ≠ 0x909f4 ∧ isMemcpyPC pc = false ∧
+    pc ≠ 0xc9ab0 ∧ pc ∉ shapeResume.map Row.pc ∧ pc ≠ 0x90a00 ∧ pc ≠ 0x90a10)
+
+open CallerProvenance CallerPlans in
+private theorem shapeCallSitesChecked : helperCalls.all shapeCallSiteCheck = true := by decide +kernel
+
+open CallerProvenance CallerPlans in
+/-- Use the checked direct call's record and return link to discharge all
+address constraints on the complete Linux GetTensorShape contract. -/
+theorem shape_call_at_site {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {caller : State} {entry returned : LinuxProcess.Config OS} {call : HelperCall}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (site : call ∈ helperCalls) (target : call.target = 0x909c8)
+    (link : HelperEntry call caller entry.cpu.integer)
+    (metadata : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
+      call.outputOffset + 4 + (u.reg 12).toNat ≤ 304)
+    (table : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
+      ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => ShapeCallPC c.cpu) entry returned) :
+    returned.cpu.integer.pc = entry.cpu.integer.reg 1 ∧ returned.cpu.integer.exit = none ∧
+      ConvEvalFrame.KeepsWindow caller returned.cpu.integer := by
+  have facts := List.all_eq_true.mp shapeCallSitesChecked _ site
+  simp only [shapeCallSiteCheck, decide_eq_true_eq] at facts
+  obtain ⟨size, alignedLink, notPrep, notEntry, notMemcpy, notMemcpyEnd, notRestore, notRet, notNull⟩ := facts
+  have outside (u : RV64Mixed.State) (pc : u.integer.pc = entry.cpu.integer.reg 1) :
+      ¬ ShapeCallPC u := by
+    have actual := pc.trans link.link
+    intro active
+    rcases active with prep | start | copy | copyEnd | resume | ret | empty
+    · exact notPrep (actual ▸ prep.1)
+    · exact notEntry (actual.symm.trans start)
+    · have member : isMemcpyPC u.integer.pc = true := List.contains_iff_mem.mpr copy.1
+      rw [actual, notMemcpy] at member
+      contradiction
+    · exact notMemcpyEnd (actual.symm.trans copyEnd)
+    · unfold ShapeResumePC at resume
+      exact notRestore (actual ▸ resume)
+    · exact notRet (actual.symm.trans ret)
+    · exact notNull (actual.symm.trans empty)
+  have arg := link.args
+  rw [← link.sp] at arg
+  obtain ⟨ret, live, kept⟩ := shape_call_of_run image (link.pc.trans target) link.live
+    (link.link.symm ▸ alignedLink) outside arg size metadata table run
+  refine ⟨ret, live, ?_⟩
+  apply ConvEvalFrame.KeepsWindow.trans _ kept
+  refine ⟨link.sp, ?_⟩
+  intro i hi
+  rw [link.mem]
+
+#print axioms shape_call_at_site
 
 #print axioms wordcopy_keeps_regs
 

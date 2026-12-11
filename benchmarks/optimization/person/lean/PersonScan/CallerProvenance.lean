@@ -2,6 +2,7 @@ import PersonScan.CallerPlans
 import PersonScan.HFastCallerEvidence
 import NoCompiler.Core.ReplaySummary
 import NoCompiler.Rel.Replacement.Mixed.LinuxObservable
+import NoCompiler.Rel.Composition.RV64MixedBlock
 
 /-! The local provenance edges for ConvEval's return link and the registered
 callback. The interpreter's graph invariant connects these checked edges
@@ -461,6 +462,152 @@ theorem shape_prepare {s : State} (pc : s.pc = 0x909c8) (live : s.exit = none)
         have offset : s.reg 2 + (-8#64) = s.reg 2 - 8 := (BitVec.sub_eq_add_neg _ _).symm
         rw [offset]
         exact shape_link_after_header separate
+
+private theorem fixedWidthEffect {s t : State} {i : Instr}
+    (run : RV64Mixed.execInteger .ordinary i s = some t)
+    (a : aligned t.pc 4) : NoCompiler.exec i s = some t := by
+  cases i <;> simp only [RV64Mixed.execInteger, RV64Mixed.Width.bytes, NoCompiler.exec,
+    NoCompiler.jumpTo, Option.map_some, Option.map_none] at run ⊢
+  all_goals repeat' (first | contradiction | split at run)
+  all_goals try simp only [Option.map_some, Option.some.injEq] at run
+  all_goals try (subst t; simp_all [State.setPc])
+  all_goals done
+
+private def shapePrepIndices : List Nat := List.range 11 ++ [15, 16, 17]
+
+private def shapePrepPc (k : Nat) : Word := 0x909c8 + BitVec.ofNat 64 (4*k)
+
+private def shapePrepRow (k : Nat) : Bool := Id.run do
+  let pc := shapePrepPc k
+  let some i := ShapeEnter.code.instr pc | return false
+  let some pcs := staticSuccs pc .ordinary (.integer i) | return false
+  return pcs.all (fun p => decide (aligned p 4))
+
+private theorem shapePrepChecked : shapePrepIndices.all shapePrepRow = true := by decide +kernel
+
+private theorem shapePrepIndex {s : State} (inside : inDom ShapeEnter.domain s)
+    (alignedPc : aligned s.pc 4) :
+    ∃ k ∈ shapePrepIndices, s.pc = shapePrepPc k := by
+  let d := (s.pc - 0x909c8).toNat
+  have regions : d < 44 ∨ (s.pc - 0x90a04).toNat < 12 := by
+    simpa [inDom, Shared.Dom.mem, Shared.Region.mem, ShapeEnter.domain, d] using inside.1
+  have bounds : d < 44 ∨ (60 ≤ d ∧ d < 72) := by
+    rcases regions with h | h
+    · exact .inl h
+    · right
+      have distance : s.pc - 0x909c8 = (s.pc - 0x90a04) + (60 : Word) := by
+        calc
+          _ = (s.pc - 0x909c8 - (60 : Word)) + 60 := (BitVec.sub_add_cancel _ _).symm
+          _ = _ := by rw [BitVec.sub_sub]; rfl
+      unfold d
+      rw [distance, BitVec.toNat_add]
+      change 60 ≤ ((s.pc - 0x90a04).toNat + 60) % 2^64 ∧
+        ((s.pc - 0x90a04).toNat + 60) % 2^64 < 72
+      rw [Nat.mod_eq_of_lt (by omega)]
+      omega
+  have divisible : d % 4 = 0 := by
+    change s.pc.toNat % 4 = 0 at alignedPc
+    unfold d
+    bv_omega
+  refine ⟨d / 4, ?_, ?_⟩
+  · simp only [shapePrepIndices, List.mem_append, List.mem_range, List.mem_cons, List.not_mem_nil, or_false]
+    omega
+  · unfold shapePrepPc
+    rw [Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero divisible)]
+    unfold d
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    bv_omega
+
+private theorem shapePrepTransition {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (inside : inDom ShapeEnter.domain s.cpu.integer)
+    (alignedPc : aligned s.cpu.integer.pc 4)
+    (one : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    ReplaceCtxRV64.stepOf ShapeEnter.code s.cpu.integer t.cpu.integer ∧ aligned t.cpu.integer.pc 4 := by
+  obtain ⟨k, member, pc⟩ := shapePrepIndex inside alignedPc
+  have h := List.all_eq_true.mp shapePrepChecked k member
+  unfold shapePrepRow at h
+  simp only [Id.run] at h
+  split at h
+  · rename_i i instruction
+    split at h
+    · rename_i successors branches
+      have stepCode : ShapeEnter.code.instr s.cpu.integer.pc = some i := pc.symm ▸ instruction
+      have binding : bindB img ShapeEnter.code = true := by
+        rcases image with rfl | rfl
+        · exact shapeEnter_bound.1
+        · exact shapeEnter_bound.2
+      obtain ⟨raw, fetch, decode, neSys⟩ := bind_sound binding stepCode
+      have noSys : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+        rw [fetch]
+        intro bad
+        have eq : raw = 0x00000073 := (Prod.mk.inj (Option.some.inj bad)).2
+        subst raw
+        have ecall : RV64Mixed.decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide
+        cases Option.some.inj (decode.symm.trans ecall)
+        exact neSys rfl
+      have hw := (LinuxProcess.hardware_projection noSys one).1
+      have effect := RV64MixedBlock.execInteger_of_bound fetch decode hw
+      have next := execInteger_pc effect (pc.symm ▸ branches)
+      have align : aligned t.cpu.integer.pc 4 :=
+        of_decide_eq_true (List.all_eq_true.mp h _ next)
+      refine ⟨?_, align⟩
+      cases hw with
+      | @exec raw' op fetched decoded live ok _ =>
+        have same := Option.some.inj (fetched.symm.trans fetch)
+        subst raw'
+        have sameOp := Option.some.inj (decoded.symm.trans decode)
+        subst op
+        exact .exec live stepCode ok (fixedWidthEffect effect align)
+    · contradiction
+  · contradiction
+
+private theorem shapePrepRun {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom ShapeEnter.domain c.cpu.integer) s t)
+    (alignedPc : aligned s.cpu.integer.pc 4) :
+    Core.Run (ReplaceCtxRV64.stepOf ShapeEnter.code) (inDom ShapeEnter.domain)
+      s.cpu.integer t.cpu.integer := by
+  induction run with
+  | done outside => exact .done outside
+  | step inside one _ ih =>
+    obtain ⟨step, next⟩ := shapePrepTransition image inside alignedPc one
+    exact .step inside step (ih next)
+
+/-- Project the actual prefix of GetTensorShape through the already checked
+fixed-width replay. The two exit cutpoints both precede dynamic transfers. -/
+theorem shape_prepare_process {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom ShapeEnter.domain c.cpu.integer) s t) :
+    ShapePrep s.cpu.integer t.cpu.integer := by
+  have base := shapePrepRun image run (by rw [pc]; decide)
+  obtain ⟨_, counted⟩ := Core.Run.toN base
+  obtain ⟨u, _, post, _, _, tail⟩ := shape_prepare pc live link counted
+  have outside : ¬ inDom ShapeEnter.domain u := by
+    intro inside
+    rcases post.next with empty | copy
+    · have bad := inside.1
+      rw [empty.1] at bad
+      exact (by decide : ¬ ShapeEnter.domain.mem 0x90a10) bad
+    · have bad := inside.1
+      rw [copy.pc] at bad
+      exact (by decide : ¬ ShapeEnter.domain.mem 0x909f4) bad
+  cases tail with
+  | done => exact post
+  | step active _ _ => exact (outside active).elim
 
 structure ShapeMemcpyEntry (s t : State) : Prop where
   pc : t.pc = 0xc9a28

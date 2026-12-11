@@ -107,7 +107,7 @@ end QuantizedRestore
 
 namespace ShapeEnter
 def code : Code := ⟨0x909c8, #[0xff010113#32, 0x00113423#32, 0x02058a63#32, 0x0085b583#32, 0x02058663#32, 0x0005a603#32, 0x00458593#32, 0x00c52023#32, 0x00450513#32, 0x00261613#32, 0x00039097#32, 0x038080e7#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0x00052023#32, 0x00813083#32, 0x01010113#32, 0x00008067#32]⟩
-def domain : Dom := [(0x909c8, 76)]
+def domain : Dom := [(0x909c8, 44), (0x90a04, 12)]
 def cuts : List (Word × Nat) := [(0x909f4, 1), (0x90a10, 1)]
 def entry : Word := 0x909c8
 def fuel : Nat := 13
