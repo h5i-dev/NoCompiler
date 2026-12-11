@@ -1,5 +1,5 @@
 import PersonScan.OneShotElf
-import NoCompiler.Rel.Replacement.Mixed.LinuxObservable
+import NoCompiler.Rel.Replacement.Mixed.LinuxExternal
 
 /-! The exact ELF deployment contract, shared by loader proofs and by
 the final relational proof. -/
@@ -103,6 +103,52 @@ def PersonGoal {OS : Type} (model : Model OS) {policy : Linux.Policy}
   ∀ h, PairComplete (admittedL h) (admittedR h) (paired h) ∧
     Goal model (initialLeft h.inp h.chL h.fp h.osL) (initialRight h.inr h.chR h.fp h.osR) (paired h)
 
+/-- Whole-program external equivalence for the exact Person images, with
+a resolved process transition supplied by the deployment profile. -/
+def PersonExternalGoal {OS : Type}
+    (process : RV64Mixed.Image → Selector OS → Config OS → Result OS → Prop)
+    {policy : Linux.Policy} {boot : LinuxRV64.Choice → LinuxRV64.Choice → OS → OS → Prop}
+    (admittedL admittedR : Handoff OS policy boot → Selector OS → Prop)
+    (paired : Handoff OS policy boot → Selector OS → Selector OS → Prop) : Prop :=
+  ∀ h, PairComplete (admittedL h) (admittedR h) (paired h) ∧
+    ∀ l r, paired h l r →
+      Core.ObservableEquiv
+        (Execution.step (process Person.Orig.imgL l))
+        (Execution.step (process Person.ConvHot.imgR r))
+        Execution.running Execution.trace Execution.external
+        (.current (initialLeft h.inp h.chL h.fp h.osL))
+        (.current (initialRight h.inr h.chR h.fp h.osR))
+
+/-- Use the same local boundary rules as the memory-observing proof,
+with a deployment invariant that can relate different heap addresses. -/
+theorem person_external_of_rules {OS : Type}
+    {process : RV64Mixed.Image → Selector OS → Config OS → Result OS → Prop}
+    {policy : Linux.Policy} {boot : LinuxRV64.Choice → LinuxRV64.Choice → OS → OS → Prop}
+    {admittedL admittedR : Handoff OS policy boot → Selector OS → Prop}
+    {paired : Handoff OS policy boot → Selector OS → Selector OS → Prop}
+    (Inv : Handoff OS policy boot → Selector OS → Selector OS →
+      Execution OS → Execution OS → Prop)
+    (complete : ∀ h, PairComplete (admittedL h) (admittedR h) (paired h))
+    (det : ∀ img pick c a b, process img pick c a → process img pick c b → a = b)
+    (mono : ∀ img pick c t, process img pick c (.next t) →
+      Core.TracePrefix c.cpu.integer.trace t.cpu.integer.trace)
+    (localRules : ∀ h l r, paired h l r →
+      let related := Inv h l r
+      related (.current (initialLeft h.inp h.chL h.fp h.osL))
+        (.current (initialRight h.inr h.chR h.fp h.osR)) ∧
+      (∀ a b, related a b → (a.running ↔ b.running)) ∧
+      (∀ a b, related a b → ¬ a.running → Execution.external a b) ∧
+      (∀ a b, related a b → a.trace = b.trace) ∧
+      (∀ a b, related a b → a.running →
+        BoundaryRule (process Person.Orig.imgL l) (process Person.ConvHot.imgR r) related a b)) :
+    PersonExternalGoal process admittedL admittedR paired := by
+  intro h
+  refine ⟨complete h, ?_⟩
+  intro l r together
+  obtain ⟨entry, domain, final, traces, boundaries⟩ := localRules h l r together
+  exact externalEquiv_of_rules domain final traces boundaries (det _ _) (det _ _)
+    (mono _ _) (mono _ _) entry
+
 /-- One admitted original selector with no equivalent admitted candidate
 selector rules out a complete coupling at that handoff. -/
 theorem person_goal_refuted_at {OS : Type} {model : Model OS} {policy : Linux.Policy}
@@ -124,3 +170,5 @@ theorem person_goal_refuted_at {OS : Type} {model : Model OS} {policy : Linux.Po
   exact observed choose pick together
 
 end PersonScan.LinuxFinal
+
+#print axioms PersonScan.LinuxFinal.person_external_of_rules
