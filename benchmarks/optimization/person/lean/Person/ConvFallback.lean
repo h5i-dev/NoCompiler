@@ -64,13 +64,9 @@ theorem stepA_sp (s : State) : (stepA s).reg 2 = s.reg 2 - 352#64 := by
     reg_setReg_self (s := s) (by decide)
   rw [e]; simp only [evalI]; bv_decide
 
-/-- **The fallback with the original's body and requant** (any `Same` code). -/
-theorem fallback_same {d : Code} (hd : Person.ConvFallback.Same d) :
-    ∀ s g, Entry Drc ec s → certAlI.obs.Eq (s.setPc eI) g (stepA s) →
-      g.regs 0 = (stepA s).regs 0 → RetLeaves s →
-      ∀ s', Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' →
-        ∃ g', Core.Run (stepOf d) (inDom Drc) g g' ∧ Obs s s' g' := by
-  intro s g he hob h0 hret s' run
+/-- The two runs' start: the original after its first instruction, the fallback's state. -/
+theorem start_rel {s g : State} (he : Entry Drc ec s) (hob : certAlI.obs.Eq (s.setPc eI) g (stepA s))
+    (h0 : g.regs 0 = (stepA s).regs 0) : Inv (stepA s) ∧ Person.ConvFallback.R (stepA s) g := by
   obtain ⟨hpc, hex, htr, hregs, hmem⟩ := hob
   rw [obs_outs] at hregs
   rw [obs_zone] at hmem
@@ -103,6 +99,16 @@ theorem fallback_same {d : Code} (hd : Person.ConvFallback.Same d) :
       bv_decide
     · show ((stepA s).regs 0, (stepA s).trace, (stepA s).exit) = (g.regs 0, g.trace, g.exit)
       rw [h0, htr, hex]
+  exact ⟨hinv, hr⟩
+
+/-- **The fallback with the original's body and requant** (any `Same` code). -/
+theorem fallback_same {d : Code} (hd : Person.ConvFallback.Same d) :
+    ∀ s g, Entry Drc ec s → certAlI.obs.Eq (s.setPc eI) g (stepA s) →
+      g.regs 0 = (stepA s).regs 0 → RetLeaves s →
+      ∀ s', Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' →
+        ∃ g', Core.Run (stepOf d) (inDom Drc) g g' ∧ Obs s s' g' := by
+  intro s g he hob h0 hret s' run
+  obtain ⟨hinv, hr⟩ := start_rel he hob h0
   have hx : ∀ u u1, Core.Steps (stepOf cLc) (inDom Drc) (stepA s) u → exits.contains u.pc = true →
       stepOf cLc u u1 → ¬ Drc.mem u1.pc := by
     intro u u1 hs hu st

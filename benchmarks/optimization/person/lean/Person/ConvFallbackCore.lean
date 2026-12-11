@@ -42,7 +42,7 @@ def inRQ (p : Word) : Bool := inRD p && decide (0x8dbf4#64 ≤ p)
 def inPro (p : Word) : Bool := inRD p && decide (p < 0x8d420#64)
 def rets : List Word := calls.map (· + 4)
 
-def exitDead : List Reg := [5, 6, 7, 28, 29, 30, 31]
+def exitDead : List Reg := [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]
 def deadAt (p : Word) : List Reg := if inRD p then (K.lookup p).getD [] else exitDead
 
 /-- The registers that agree at `p` (outside the code: all but `t0..t6`). -/
@@ -75,6 +75,11 @@ def succs (p : Word) : Instr → List Word
   | .branch _ _ _ off => [p + off.signExtend 64, p + 4]
   | _ => [p + 4]
 
+def succsAt (p : Word) : List Word :=
+  match cLc.instr p with
+  | some i => succs p i
+  | none => []
+
 def isCall : Instr → Bool
   | .jalr rd rs1 _ => rd == 1 && rs1 == 1
   | _ => false
@@ -96,7 +101,7 @@ def proOk (p : Word) (i : Instr) : Bool := !inPro p || storeOk p i
 
 def raOk (p : Word) (i : Instr) (q : Word) : Bool :=
   (!calls.contains q || (q == p + 4 && i == .auipc 1 0)) &&
-    (!inRQ q || (inRQ p && instrDst i != some 1) || (calls.contains p && isCall i))
+    (!inRQ q || (inRQ p && instrDst i != some 1) || (calls.contains p && isCall i && q == 0x8dbf4#64))
 
 def okAt (p : Word) : Bool :=
   match cLc.instr p with
@@ -358,20 +363,21 @@ theorem exec_store {op : StOp} {rs1 rs2 : Reg} {off : BitVec 12} {s s1 : State}
   · cases h
 
 /-- **One step in lockstep.** -/
-theorem step_rel {d : Code} (hd : Same d) {x y x1 : State} (hi : Inv x) (hr : R x y)
-    (st : stepOf cLc x x1) (hexit : exits.contains x.pc = true → inRD x1.pc = false) :
+theorem step_rel {d : Code} {x y x1 : State} (hd : d.instr x.pc = cLc.instr x.pc) (hi : Inv x)
+    (hr : R x y) (st : stepOf cLc x x1) (hexit : exits.contains x.pc = true → inRD x1.pc = false) :
     ∃ y1, stepOf d y y1 ∧ R x1 y1 ∧ x1.exit = none ∧
-      (exits.contains x.pc = false → Inv x1) := by
+      (exits.contains x.pc = false → Inv x1 ∧ x1.pc ∈ succsAt x.pc ∧ (inRQ x1.pc = true →
+        inRQ x.pc = true ∨ (calls.contains x.pc = true ∧ x1.pc = 0x8dbf4#64))) := by
   obtain ⟨i, ops, a, ok⟩ := atOk hi.rd
   have hpcy : y.pc = x.pc := hr.pc.symm
-  obtain ⟨y1, sty, ag⟩ := step_congrVZ st ok.instr ((hd _ hi.rd).trans ok.instr) ok.ne ok.lower
+  obtain ⟨y1, sty, ag⟩ := step_congrVZ st ok.instr (hd.trans ok.instr) ok.ne ok.lower
     ok.post hr (events_miss ok.lower ok.pro)
   have hx1 : exec i x = some x1 := by
     cases st with
     | exec _ hi' _ he => rw [ok.instr] at hi'; cases hi'; exact he
     | sys _ hi' _ _ => rw [ok.instr] at hi'; cases hi'; exact absurd rfl ok.ne
   have hy1 : exec i y = some y1 := by
-    have hdy : d.instr y.pc = some i := by rw [hpcy]; exact (hd _ hi.rd).trans ok.instr
+    have hdy : d.instr y.pc = some i := by rw [hpcy]; exact hd.trans ok.instr
     cases sty with
     | exec _ hi' _ he => rw [hdy] at hi'; cases hi'; exact he
     | sys _ hi' _ _ => rw [hdy] at hi'; cases hi'; exact absurd rfl ok.ne
@@ -455,13 +461,20 @@ theorem step_rel {d : Code} (hd : Same d) {x y x1 : State} (hi : Inv x) (hr : R 
           rw [hoff]; exact this
       | _ => simp [storeOk] at hs
   refine ⟨y1, sty, ⟨fun r hr' => ag.reg r (vLeR_sound hreg r hr'), fun f _ => rfl, hmem, ag.pc, ag.aux⟩,
-    hlive, fun hne => ⟨(ok.succ _ (hq hne)).1, ?_, hlive⟩⟩
-  -- `ra`
+    hlive, fun hne => ?_⟩
   have hq' := hq hne
   have hra := (ok.succ _ hq').2.2.1
   simp only [raOk, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq,
     bne_iff_ne, ne_eq] at hra
   obtain ⟨hcall, hrq⟩ := hra
+  have hsa : x1.pc ∈ succsAt x.pc := by simp only [succsAt, ok.instr]; exact hq'
+  refine ⟨⟨(ok.succ _ hq').1, ?_, hlive⟩, hsa, fun hq1 => ?_⟩
+  rotate_left
+  · rcases hrq with (h | ⟨hrq0, _⟩) | ⟨⟨hc, _⟩, h0⟩
+    · rw [hq1] at h; cases h
+    · exact .inl hrq0
+    · exact .inr ⟨hc, h0⟩
+  -- `ra`
   constructor
   · intro hc
     rcases hcall with h | ⟨hp4, rfl⟩
@@ -472,7 +485,7 @@ theorem step_rel {d : Code} (hd : Same d) {x y x1 : State} (hi : Inv x) (hr : R 
         reg_setReg_self (s := x) (by decide)
       rw [e]; simp; bv_omega
   · intro hq1
-    rcases hrq with (h | ⟨hrq0, hdst⟩) | ⟨hc, hcall'⟩
+    rcases hrq with (h | ⟨hrq0, hdst⟩) | ⟨⟨hc, hcall'⟩, _⟩
     · rw [hq1] at h; cases h
     · rw [exec_reg_other hx1 hdst]; exact hi.ra.2 hrq0
     · cases i with
@@ -507,14 +520,14 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
       cases h : inRD x1.pc
       · rfl
       · exact absurd (rd_drc h) (hx x x1 (.refl _) hc st)
-    obtain ⟨y1, sty, hr1, hlive1, hinv⟩ := step_rel hd hi hr st hexit
+    obtain ⟨y1, sty, hr1, hlive1, hinv⟩ := step_rel (hd _ hi.rd) hi hr st hexit
     have hiny : inDom Person.ConvHot.Drc y := by
       have hpc : y.pc = x.pc := hr.pc.symm
       have hex : y.exit = x.exit := by
         have := hr.aux; simp only [RV64.Lower.view, Prod.mk.injEq] at this; exact this.2.2.symm
       exact ⟨hpc ▸ hin.1, hex ▸ hin.2⟩
     cases hc : exits.contains x.pc
-    · obtain ⟨y', hy', ag⟩ := ih y1 (hinv hc) hr1
+    · obtain ⟨y', hy', ag⟩ := ih y1 (hinv hc).1 hr1
         (fun u u1 hs hu st' => hx u u1 (.step hin st hs) hu st')
       exact ⟨y', .step hiny sty hy', ag⟩
     · have hout := hexit hc
