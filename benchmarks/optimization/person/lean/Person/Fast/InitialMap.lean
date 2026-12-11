@@ -171,7 +171,9 @@ private def atOff (off : Word) : Tm := .rop .add (.var 2) (.lit off)
 
 private theorem suffixShape : suffixOuts.all (fun o =>
     o.1.pc == some 0x10e4a4 && base o.1.mem == .mvar 0 &&
-    stores o.1.mem == [(atOff 96, 8), (atOff 120, 8), (atOff 104, 8), (atOff 72, 8)]) = true := by
+    stores o.1.mem == [(atOff 96, 8), (atOff 120, 8), (atOff 104, 8), (atOff 72, 8)] &&
+    Gen.get o.1 1 == .var 1 && Gen.get o.1 2 == .var 2 &&
+    Gen.get o.1 21 == .ld .ld (.mvar 0) (atOff 48)) = true := by
   decide +kernel
 
 private theorem savedHeightSeed {ρ : Env} {t u : State}
@@ -190,27 +192,51 @@ private theorem savedHeightSeed {ρ : Env} {t u : State}
   rw [ended.sp]
   exact bne_iff_ne.mpr height
 
-theorem suffixWithFrame {ρ : Env} {t u : State} (ready : Ready ρ t)
+/-- At the first pixel, the packed words and the saved dot arguments originate
+    in the pack loop and its entry frame. -/
+structure RankZero (ρ : Env) (t v : State) : Prop where
+  pc : v.pc = 0x10e4a4
+  live : v.exit = none
+  sp : v.reg 2 = t.reg 2
+  link : v.reg 1 = t.reg 1
+  input : v.reg 21 = loadVal .ld t.mem (t.reg 2 + 48)
+  chunks : loadVal .ld v.mem (v.reg 2 + 112) = loadVal .ld t.mem (t.reg 2 + 112)
+  baseEq : J.base.W ρ = t.reg 2 + 136
+  bound : (J.NN ρ).toNat ≤ 256
+  packed : Packed ρ v.mem
+  frame : MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
+
+private theorem savedDotFrame {ρ : Env} {t u : State} (ended : Resume ρ t u)
+    (frame : MemoryFrame (packRegion ρ) t.mem u.mem) {off : Nat} (window : off + 8 ≤ 136) :
+    loadVal .ld u.mem (t.reg 2 + BitVec.ofNat 64 off) =
+      loadVal .ld t.mem (t.reg 2 + BitVec.ofNat 64 off) :=
+  NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr fun i hi =>
+    frame _ (beforePack ended.baseEq ended.bound window (wordBytes hi)))
+
+theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
     (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
-    Prefix u (fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
-      MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
+    Prefix u (RankZero ρ t) := by
   intro n sf run
   have rep := Gen.entrySide_rep (M := IM) 1 u RPostMapGuarded.entry ended.pc ended.live trivial
   have link : IM.retOk ((Gen.entryEnv (M := IM) u).w 1) := by
     change aligned (u.reg 1) 4
     rw [ended.link]
     exact ready.alignedLink
-  have result := applyPlan (Post := fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
-    MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem)
+  have result := applyPlan (Post := RankZero ρ t)
     PersonFinalMatches.post commitPlan rep link (savedHeightSeed ready ended frame) run ?_
   · obtain ⟨v, m, post, took, tail, lt⟩ := result
     exact ⟨v, m, post, took, lt, tail⟩
   · intro o ho _ v hr
     have hs := List.all_eq_true.mp suffixShape o ho
-    obtain ⟨⟨pcs, bas⟩, storesEq⟩ := by simpa only [Bool.and_eq_true, beq_iff_eq] using hs
+    obtain ⟨⟨⟨⟨⟨pcs, bas⟩, storesEq⟩, linkEq⟩, spEq⟩, inputEq⟩ :=
+      (by simpa only [Bool.and_eq_true, beq_iff_eq] using hs :
+        (((((o.1.pc = some 0x10e4a4 ∧ base o.1.mem = .mvar 0) ∧
+          stores o.1.mem = [(atOff 96, 8), (atOff 120, 8), (atOff 104, 8), (atOff 72, 8)]) ∧
+          Gen.get o.1 1 = .var 1) ∧ Gen.get o.1 2 = .var 2) ∧
+          Gen.get o.1 21 = .ld .ld (.mvar 0) (atOff 48)))
+    have hm : v.mem = o.1.mem.M (Gen.entryEnv (M := IM) u) := hr.2.2.2.2.1
     have frameS : MemoryFrame (scratch (t.reg 2)) u.mem v.mem := by
       intro x outside
-      have hm : v.mem = o.1.mem.M (Gen.entryEnv (M := IM) u) := hr.2.2.2.2.1
       rw [hm, M_of_not_stores, bas]
       · rfl
       · intro p member
@@ -226,8 +252,56 @@ theorem suffixWithFrame {ρ : Env} {t u : State} (ready : Ready ρ t)
       intro x pack ⟨r, hm, hit⟩
       cases List.mem_singleton.mp hm
       exact beforePack ended.baseEq ended.bound (by decide : 72 + 56 ≤ 136) hit pack
-    exact ⟨pc_of_output hr pcs, MemoryFrame.after_cut frame frameS
-      (packedLocal ρ ended.bound) sep ended.packed⟩
+    have spV : v.reg 2 = u.reg 2 := by
+      have h := hr.2.2.1 2 (by decide)
+      rw [spEq] at h
+      exact h
+    have linkV : v.reg 1 = u.reg 1 := by
+      have h := hr.2.2.1 1 (by decide)
+      rw [linkEq] at h
+      exact h
+    have inputV : v.reg 21 = loadVal .ld u.mem (u.reg 2 + 48) := by
+      have h := hr.2.2.1 21 (by decide)
+      rw [inputEq] at h
+      exact h
+    have chunksV : loadVal .ld v.mem (u.reg 2 + 112) = loadVal .ld u.mem (u.reg 2 + 112) := by
+      apply NoCompiler.Rel.loadVal_congr .ld
+      apply Shared.readLE_congr
+      intro i hi
+      rw [hm, M_of_not_stores, bas]
+      · rfl
+      · intro a member
+        rw [storesEq] at member
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        change i < 8 at hi
+        have small : i < 2 ^ 64 := by omega
+        have bound : (BitVec.ofNat 64 i).toNat < 8 := by
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+          exact hi
+        rcases member with rfl | rfl | rfl | rfl
+        · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 96)).toNat
+          bv_omega
+        · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 120)).toNat
+          bv_omega
+        · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 104)).toNat
+          bv_omega
+        · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 72)).toNat
+          bv_omega
+    have packed := MemoryFrame.after_cut frame frameS (packedLocal ρ ended.bound) sep ended.packed
+    refine ⟨pc_of_output hr pcs, hr.2.1, spV.trans ended.sp, linkV.trans ended.link,
+      ?_, ?_, ended.baseEq, ended.bound, packed.1, packed.2⟩
+    · rw [inputV, ended.sp]
+      exact savedDotFrame ended frame (off := 48) (by decide)
+    · rw [spV, chunksV, ended.sp]
+      exact savedDotFrame ended frame (off := 112) (by decide)
+
+theorem suffixWithFrame {ρ : Env} {t u : State} (ready : Ready ρ t)
+    (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    Prefix u (fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
+      MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
+  intro n sf run
+  obtain ⟨v, m, post, took, lt, rest⟩ := suffixAtRankZero ready ended frame run
+  exact ⟨v, m, ⟨post.pc, post.packed, post.frame⟩, took, lt, rest⟩
 
 def bodyOuts :=
   (play RBody.code Drc RBody.cuts RBody.fuel RBody.entry [] RBody.tree).getD []
@@ -285,15 +359,21 @@ theorem bodyToRankZero {s : State} (pc : s.pc = 0x10e31c) (live : s.exit = none)
     obtain ⟨v, m, ⟨pc, packed, composed⟩, took, lt, tail⟩ := suffixWithFrame ready ended frame run
     exact ⟨v, m, .inl ⟨ρ, t, ready, pc, packed, composed⟩, took, lt, tail⟩
 
+theorem firstRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
+    Prefix t (RankZero ρ t) := by
+  intro n sf run
+  obtain ⟨u, m, ⟨ended, frame⟩, took, _, tail⟩ := wholePack ρ ready.toMapEntry run
+  obtain ⟨v, l, post, last, lt, rest⟩ := suffixAtRankZero ready ended frame tail
+  exact ⟨v, l, post, took.trans last, by omega, rest⟩
+
 /-- Once the actual first pack head satisfies its checked entry invariant,
     the full pack and suffix reach the rank-zero PC. -/
 theorem packHeadToRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
     Prefix t (fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
       MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
   intro n sf run
-  obtain ⟨u, m, ⟨ended, frame⟩, took, le, tail⟩ := wholePack ρ ready.toMapEntry run
-  obtain ⟨v, l, post, last, lt, rest⟩ := suffixWithFrame ready ended frame tail
-  exact ⟨v, l, post, took.trans last, by omega, rest⟩
+  obtain ⟨v, l, post, steps, lt, rest⟩ := firstRankZero ready run
+  exact ⟨v, l, ⟨post.pc, post.packed, post.frame⟩, steps, lt, rest⟩
 
 /-- Record the existing final-image binding alongside the composed run
     theorem. All three portions run in the very same full code and domain. -/
@@ -306,6 +386,7 @@ theorem finalImageBodyToRankZero {s : State}
 #print axioms mapChecked
 #print axioms wholePack
 #print axioms savedHeightSeed
+#print axioms firstRankZero
 #print axioms suffixWithFrame
 #print axioms bodyToRankZero
 #print axioms packHeadToRankZero
