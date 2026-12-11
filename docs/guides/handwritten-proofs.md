@@ -211,3 +211,79 @@ normal return. Supply a certified suffix with its endpoint frame and a
 disjointness proof for the predicate's read regions. The suffix can use
 a footprint selected at the return state. Early exit runs its own
 continuation with the checked permission frame.
+
+## Replaying a segment produced by Rust
+
+Run `nocompiler equiv segment --image fn.elf:0x1000:32 --cut 0x101c:1
+--emit-lean Segment.lean` to emit an untrusted derivation for a linked RV64
+range. The standalone `nocompiler-rel segment` command also accepts raw
+instruction words with `--base` and `--words`. Use `--entry` to start at an
+internal cut and `--fuel` to bound instructions per path.
+
+Run `lake env lean Segment.lean` from the Lean workspace. The certificate
+records the PCs and fetched instruction words, branch choices, and stop
+boundaries. Lean replays the supplied tree with the decoded local semantics.
+A branch may supply both sides or one side and a decision checked under its
+path. A cut must match the declared arrival schedule. A missing step,
+unsupported instruction, or exhausted fuel causes replay to fail.
+
+The producer splits branches by default. `--prune-constants` and
+`--choose PC:BOOL` propose a particular branch. The latter can be paired
+with `--seed` using the relational term syntax, for example `x11 != 0`.
+The artifact certifies replay **under** that seed. To apply the result,
+supply evidence that the seed holds at the actual entry state, for example
+from `translatePointSeed_of_point`. `--arithmetic` selects the existing
+arithmetic decider for local branches and `--resolve-loads` selects
+path-aware load resolution. `--hand-witnesses MODULE[:NAMESPACE]` imports
+an existing `hand : HandRefs` and `hand_ok : HandOk hand` and wires them into
+the branch and load checks. Lean users can supply other sound deciders and
+load resolvers to `consume_replayWith`.
+
+Use `consume_replay` with the artifact's `checked` theorem and
+`segment_vcs` to prove an ordinary Lean postcondition of the concrete
+prefix. It returns the remaining concrete run with strictly fewer steps.
+The proof route is parameterized by `Gen.Isa` and `Gen.Sym`. The CLI producer
+currently targets RV64. An unsupported transfer can be an explicit cut
+followed by a separate verified call rule. The replayer has no internal
+call-summary nodes. `exploreSegment` remains available for Lean discovery.
+
+### Replay from mixed-width ELF files and through summaries
+
+Pass `--image FILE:START:SIZE` for an aligned region of ordinary RV64
+instructions in a static little-endian ELF64 executable. Selection uses
+executable file-backed PT_LOAD addresses. Other parts of the image may
+contain compressed code. The emitted `certified` theorem combines the
+replay check with a separate kernel check of the selected bytes and
+instruction widths, using a tree over the original file and the Lean ELF
+header parser. A changed selected encoding or mapping fails this check.
+Use `--namespace` to import multiple independently generated plans.
+
+Use `consume_replaySliceWith` for a larger concrete integer run when its
+fetch agrees with the certified region. In a mixed image, use
+`replayElfBound_bindB` with the image's fetch agreement and
+`consume_bound_mixed_replay` to obtain a prefix in the mixed semantics.
+A deployment proof still supplies any necessary loader and instruction
+memory protection premises.
+
+Pass `--auto-witnesses` to search for per-occurrence branch decisions
+from the current symbolic state and facts. Seeds use the existing `--seed`
+syntax and the Lean translation bridge can obtain their concrete truth
+from checked types (`replayPrefix_of_point`). The producer supports
+common word arithmetic, comparisons, and entry-memory loads as search
+inputs. It uses bounded SMT queries when graph matching does not settle
+a branch. Unknown results leave both branches in the tree. Arithmetic
+proposals must pass the Lean decider at the exact tree occurrence. If
+Lean cannot establish a proposal, the artifact reports unsupported
+replay. Omit `--auto-witnesses` to request the conservative producer.
+External solver answers carry no proof authority.
+
+At a call or block boundary, use `replay_summary_replay`. Feed the
+existing checked `Reach` proof through `ReplaySummary.of_reach`. A
+normal continuation receives the summary postcondition and endpoint
+frame, and can use those to discharge the suffix seed. Alternate prefix
+paths and early summary exits require their own ordinary Lean
+postconditions. The first replay consumes a strict prefix of the actual
+run, the summary consumes its checked portion of that same run, and the
+suffix returns the remaining run with progress. See
+`Examples.PackCorrect.replay_verified_pack_call` and
+`Examples.PackCorrect.replay_pack_block`.

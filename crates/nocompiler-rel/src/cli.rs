@@ -95,6 +95,48 @@ fn side(spec: &LinkedSide) -> Result<Code, String> {
     })
 }
 
+pub(crate) fn replay_image(spec: &str) -> Result<(std::path::PathBuf, Code, usize), String> {
+    let LinkedSide { file, entry, end } = linked_side(spec)?;
+    let path = std::fs::canonicalize(&file).map_err(|e| format!("{file}: {e}"))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("{file}: {e}"))?;
+    let elf = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{file}: {e}"))?;
+    if elf.machine != nocompiler_rv::elf::EM_RISCV || bytes.get(16..18) != Some(&[2, 0]) {
+        return Err(format!("{file}: expected an RV64 static executable"));
+    }
+    let size = usize::try_from(end - entry).map_err(|_| "ELF range is too large")?;
+    let region = elf
+        .executable_load_bytes(entry, size)
+        .ok_or_else(|| format!("{file}: range must be in one executable file-backed PT_LOAD"))?;
+    let words = region
+        .chunks_exact(4)
+        .enumerate()
+        .map(|(i, raw)| {
+            let word = u32::from_le_bytes(raw.try_into().unwrap());
+            let pc = entry + 4 * i as u64;
+            if word & 3 != 3 || word & 31 == 31 {
+                return Err(format!("{file}: unsupported instruction width at {pc:#x}"));
+            }
+            if nocompiler_rv::isa::decode(word).is_none() {
+                return Err(format!(
+                    "{file}: unsupported RV64 encoding at {pc:#x}: {word:#010x}"
+                ));
+            }
+            Ok(word)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((
+        path,
+        Code {
+            base: entry,
+            words,
+            lo: entry,
+            hi: end,
+            extra: Vec::new(),
+        },
+        bytes.len(),
+    ))
+}
+
 /// The precondition of the signature in `FILE.s` or `FILE.s:FUNCTION`.
 fn load_sig(spec: &str) -> Result<sigpre::SigPre, String> {
     let (f, name) = match spec.rsplit_once(':') {
@@ -464,6 +506,8 @@ fn link_tag(tag: &str) -> Result<String, &'static str> {
 
 #[derive(Subcommand)]
 pub enum EquivCommand {
+    /// Produce an untrusted RV64 segment derivation for Lean replay.
+    Segment(crate::segment::SegmentArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges.
     Check(CheckArgs),
     /// Propose RV64 certificates from linked ELF ranges.
@@ -515,6 +559,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
 impl EquivCommand {
     pub fn run(self) -> ExitCode {
         match self {
+            Self::Segment(args) => args.run(),
             Self::Check(args) => args.run(),
             Self::Infer(args) => args.run(),
             Self::Prove(args) => args.run(),

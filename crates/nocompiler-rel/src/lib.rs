@@ -24,6 +24,7 @@ pub mod prove;
 pub mod relcert;
 pub mod replacement;
 pub mod rules;
+pub mod segment;
 pub mod sigpre;
 pub mod smt;
 pub mod thumb;

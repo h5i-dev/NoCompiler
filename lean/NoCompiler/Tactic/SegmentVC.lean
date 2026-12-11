@@ -69,7 +69,7 @@ syntax (name := segmentVcs) "segment_vcs" : tactic
 @[tactic segmentVcs] unsafe def evalSegmentVcs : Tactic := fun _ => withMainContext do
   profileitM Exception "segment VC generation" (← getOptions) do
     let goal ← getMainGoal
-    let ty ← instantiateMVars (← goal.getType)
+    let ty := (← instantiateMVars (← goal.getType)).headBeta.consumeMData
     unless ty.isAppOfArity ``SegmentVC 4 do throwError "expected a SegmentVC goal"
     let args := ty.getAppArgs
     let mapped ← mkAppM ``List.map #[mkApp (mkConst ``SegmentObservation.project) args[0]!, args[1]!]

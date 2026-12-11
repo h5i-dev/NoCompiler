@@ -40,6 +40,8 @@ pub struct ProveArgs {
 
 #[derive(Subcommand)]
 pub enum EquivCommand {
+    /// Produce an untrusted RV64 segment derivation for Lean replay.
+    Segment(nocompiler_rel::segment::SegmentArgs),
     /// Run the equivalence checkers on two functions; reports `checker-accepted`, never a proof.
     ///
     /// `equiv check LEFT.s[:F] RIGHT.s[:F]` (or linked `FILE.elf:F`) runs the checkers without
@@ -106,6 +108,7 @@ impl EquivCommand {
                 }
                 R::Prove(args).run()
             }
+            Self::Segment(args) => R::Segment(args).run(),
             Self::Infer(args) => R::Infer(args).run(),
             Self::Cert(args) => R::Cert(args).run(),
             // Through the relational checker's parser, which validates the tag.

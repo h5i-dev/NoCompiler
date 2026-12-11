@@ -62,6 +62,9 @@ import NoCompiler.Rel.Composition.Point
 import NoCompiler.Rel.Composition.Refinement
 import NoCompiler.Rel.Composition.WriteFootprint
 import NoCompiler.Rel.Composition.SegmentVC
+import NoCompiler.Rel.Composition.SegmentReplay
+import NoCompiler.Rel.Composition.ReplayElf
+import NoCompiler.Rel.Composition.ReplaySummary
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Rel.Replacement.Spec
 import NoCompiler.Rel.Replacement.Checker.Adapter
