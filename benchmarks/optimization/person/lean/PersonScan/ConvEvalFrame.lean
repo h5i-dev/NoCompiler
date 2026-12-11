@@ -69,8 +69,8 @@ private theorem localInstruction {pc : Word} (ker : check pc = true) :
     · contradiction
   · contradiction
 
-private theorem mixedIntegerMem {i : Instr} {s t : State}
-    (run : RV64Mixed.execInteger .ordinary i s = some t) :
+private theorem mixedIntegerMem {w : RV64Mixed.Width} {i : Instr} {s t : State}
+    (run : RV64Mixed.execInteger w i s = some t) :
     t.mem = s.mem ∨ ∃ op base src off, i = .store op base src off ∧
       t.mem = writeLE s.mem (ea s base off) (s.reg src).toNat op.width := by
   cases i <;> simp only [RV64Mixed.execInteger] at run
@@ -184,6 +184,149 @@ theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
       exact noCall (Prod.mk.inj (Option.some.inj eq)).2
     have hardware := (LinuxProcess.hardware_projection ordinary first).1
     exact (prefix_step_frame image inside hardware).trans ih
+
+/-- The actual libc memcpy entry and both forward word-copy callees. -/
+private def memcpyPCs : List Word :=
+  [0xc9a28, 0xc9a2a, 0xc9a2c, 0xc9a2e, 0xc9a30, 0xc9a32, 0xc9a34, 0xc9a36,
+   0xc9a38, 0xc9a3a, 0xc9a3c, 0xc9a40, 0xc9a44, 0xc9a46, 0xc9a4a, 0xc9a4c,
+   0xc9a50, 0xc9a52, 0xc9a56, 0xc9a58, 0xc9a5a, 0xc9a5e, 0xc9a62, 0xc9a66,
+   0xc9a6a, 0xc9a6e, 0xc9a70, 0xc9a72, 0xc9a74, 0xc9a78, 0xc9a7c, 0xc9a7e,
+   0xc9a82, 0xc9a84, 0xc9a86, 0xc9a88, 0xc9a8c, 0xc9a8e, 0xc9a90, 0xc9a94,
+   0xc9a96, 0xc9a9a, 0xc9a9e, 0xc9aa2, 0xc9aa4, 0xc9aa6, 0xc9aa8, 0xc9aaa,
+   0xc9aac, 0xc9aae, 0xc9ab0, 0xc9ab2, 0xc9ab6, 0xc9ab8, 0xc9aba, 0xca9e8,
+   0xca9ec, 0xca9f0, 0xca9f4, 0xca9f6, 0xca9f8, 0xca9fa, 0xca9fc, 0xca9fe,
+   0xcaa00, 0xcaa04, 0xcaa06, 0xcaa08, 0xcaa0c, 0xcaa10, 0xcaa12, 0xcaa14,
+   0xcaa18, 0xcaa1c, 0xcaa20, 0xcaa24, 0xcaa26, 0xcaa28, 0xcaa2c, 0xcaa30,
+   0xcaa34, 0xcaa38, 0xcaa3a, 0xcaa3c, 0xcaa40, 0xcaa44, 0xcaa46, 0xcaa48,
+   0xcaa4c, 0xcaa4e, 0xcaa52, 0xcaa56, 0xcaa58, 0xcaa5a, 0xcaa5e, 0xcaa62,
+   0xcaa64, 0xcaa66, 0xcaa68, 0xcaa6a, 0xcaa6c, 0xcaa6e, 0xcaa70, 0xcaa72,
+   0xcaa74, 0xcaa78, 0xcaa7a, 0xcaa7e, 0xcaa82, 0xcaa84, 0xcaa86, 0xcaa88,
+   0xcaa8c, 0xcaa90, 0xcaa92, 0xcaa94, 0xcaa98, 0xcaa9a, 0xcaa9c, 0xcaaa0,
+   0xcaaa2, 0xcaaa4, 0xcaaa6, 0xcaaaa, 0xcaaac, 0xcaaae, 0xcaab0, 0xcaab4,
+   0xcaab6, 0xcaab8, 0xcaabc, 0xcaabe, 0xcaac0, 0xcaac2, 0xcaac6, 0xcaac8,
+   0xcaacc, 0xcaace, 0xcaad2, 0xcaad6, 0xcaada, 0xcaade, 0xcaae2, 0xcaae4,
+   0xcaae8, 0xcaaea, 0xcaaee, 0xcaaf0, 0xcaaf4, 0xcaaf6, 0xcaafa, 0xcaafc,
+   0xcaafe, 0xcab00, 0xcab02, 0xcab04, 0xcab06, 0xcab0a, 0xcab0e, 0xcab10,
+   0xcab12, 0xcab14, 0xcab18, 0xcab1c, 0xcab1e, 0xcab20, 0xcab24, 0xcab26,
+   0xcab2a, 0xcab2e, 0xcab32, 0xcab36, 0xcab3a, 0xcab3c, 0xcab40, 0xcab44,
+   0xcab46, 0xcab4a, 0xcab4e, 0xcab52, 0xcab56, 0xcab5a, 0xcab5e, 0xcab62,
+   0xcab66, 0xcab6a, 0xcab6e, 0xcab72, 0xcab76, 0xcab7a, 0xcab7e, 0xcab80,
+   0xcab84, 0xcab86, 0xcab8a, 0xcab8c, 0xcab90, 0xcab94, 0xcab96, 0xcab98,
+   0xcab9a, 0xcab9e, 0xcaba0, 0xcaba4, 0xcaba6, 0xcabaa, 0xcabac, 0xcabae,
+   0xcabb2, 0xcabb4, 0xcabb6, 0xcabb8, 0xcabbc, 0xcabc0, 0xcabc2, 0xcabc6]
+
+private def memcpyStores : List (Word × (Reg × BitVec 12 × Nat)) :=
+  [(0xc9a2a, (2, 32, 8)), (0xc9a2c, (2, 16, 8)), (0xc9a2e, (2, 40, 8)),
+   (0xc9a30, (2, 24, 8)), (0xc9a32, (2, 8, 8)), (0xc9a5a, (14, -1, 1)),
+   (0xc9a9a, (13, 0, 1)), (0xcaa10, (10, 0, 8)), (0xcaa18, (13, 0, 8)),
+   (0xcaa24, (10, 0, 8)), (0xcaa2c, (13, 0, 8)), (0xcaa38, (10, 0, 8)),
+   (0xcaa40, (13, 0, 8)), (0xcaa56, (10, 0, 8)), (0xcaa5e, (13, 0, 8)),
+   (0xcaa64, (10, 0, 8)), (0xcab10, (10, 0, 8)), (0xcab3a, (10, 0, 8)),
+   (0xcab4e, (29, 0, 8)), (0xcab66, (10, 0, 8)), (0xcab80, (29, 0, 8)),
+   (0xcab96, (10, 0, 8))]
+
+private def storeShape : Instr → Option (Reg × BitVec 12 × Nat)
+  | .store op base _ off => some (base, off, op.width)
+  | _ => none
+
+private noncomputable def checkMemcpy (pc : Word) : Bool :=
+  decide (¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc) &&
+    match fetchG Person.Orig.getL 0x8341c pc with
+    | some raw =>
+      match RV64Mixed.decodeFetched raw with
+      | some (.integer i) =>
+        i != .ecall && (storeShape i == (memcpyStores.lookup pc))
+      | _ => false
+    | none => false
+
+private theorem memcpyChecked :
+    memcpyPCs.all checkMemcpy = true := by decide +kernel
+
+/-- The store operands recovered from the two final ELF files, including the
+compressed stores and both forward word-copy routines. -/
+theorem memcpyStoreOperands {pc : Word} (inside : pc ∈ memcpyPCs) :
+    ∃ raw i, Person.Orig.imgL.fetch pc = some raw ∧ Person.ConvHot.imgR.fetch pc = some raw ∧
+      RV64Mixed.decodeFetched raw = some (.integer i) ∧ i ≠ .ecall ∧
+      storeShape i = memcpyStores.lookup pc := by
+  have h := List.all_eq_true.mp memcpyChecked pc inside
+  unfold checkMemcpy at h
+  obtain ⟨zones, decoded⟩ := Bool.and_eq_true_iff.mp h
+  have zs := of_decide_eq_true zones
+  split at decoded
+  · rename_i raw fetch
+    split at decoded
+    · rename_i i instr
+      have left : Person.Orig.imgL.fetch pc = some raw := by rw [Person.Orig.fetchL, fetch]
+      simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at decoded
+      exact ⟨raw, i, left, (Person.ConvHot.hfetch _ zs.1 zs.2).symm.trans left,
+        instr, decoded.1, decoded.2⟩
+    · contradiction
+  · contradiction
+
+/-- Local obligation for a memcpy loop invariant. Addresses are checked
+against the actual base register and displacement chosen by the ELF. -/
+def MemcpyWriteWithin (writes : Word → Prop) (s : State) : Prop :=
+  ∀ base off size, memcpyStores.lookup s.pc = some (base, off, size) →
+    ∀ k < size, writes (ea s base off + BitVec.ofNat 64 k)
+
+def MemcpyPC (pc : Word) : Prop := pc ∈ memcpyPCs
+
+/-- Transports the supplied write bound across the real mixed-width memcpy
+region. The bound is required only at store instructions along this run. -/
+theorem memcpy_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {writes : Word → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => MemcpyPC c.cpu.integer.pc ∧ MemcpyWriteWithin writes c.cpu.integer) s t) :
+    ∀ x, ¬ writes x → t.cpu.integer.mem x = s.cpu.integer.mem x := by
+  intro x outside
+  induction path with
+  | refl => rfl
+  | @step a b _ conditions first rest ih =>
+    obtain ⟨inside, effectBound⟩ := conditions
+    obtain ⟨raw, op, left, right, decoded, noCall, shape⟩ := memcpyStoreOperands inside
+    have fetch : img.fetch a.cpu.integer.pc = some raw := by
+      rcases image with rfl | rfl
+      · exact left
+      · exact right
+    have ordinary : img.fetch a.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+      intro ecall
+      have same := Option.some.inj (fetch.symm.trans ecall)
+      rw [same] at decoded
+      exact noCall ((Option.some.inj ((show RV64Mixed.decodeFetched (.ordinary, 0x00000073) =
+        some (.integer .ecall) from rfl).symm.trans decoded)).symm |> RV64Mixed.Operation.integer.inj)
+    have hardware := (LinuxProcess.hardware_projection ordinary first).1
+    have frame : b.cpu.integer.mem x = a.cpu.integer.mem x := by
+      cases hardware with
+      | @exec code instr read decoder _ _ effect =>
+        have rawEq := Option.some.inj (read.symm.trans fetch)
+        subst code
+        have opEq := Option.some.inj (decoder.symm.trans decoded)
+        subst instr
+        have intStep : RV64Mixed.execInteger raw.1 op a.cpu.integer = some b.cpu.integer := by
+          simp only [RV64Mixed.exec, Option.map_eq_some_iff] at effect
+          obtain ⟨u, code, eq⟩ := effect
+          have same := congrArg RV64Mixed.State.integer eq
+          exact same ▸ code
+        rcases mixedIntegerMem intStep with same | ⟨store, base, src, off, rfl, changed⟩
+        · rw [same]
+        · rw [changed]
+          apply Shared.writeLE_other
+          apply Nat.le_of_not_lt
+          intro idx
+          apply outside
+          have addr := effectBound base off store.width shape.symm _ idx
+          have e : ea a.cpu.integer base off +
+              BitVec.ofNat 64 (x - ea a.cpu.integer base off).toNat = x := by
+            rw [BitVec.ofNat_toNat]
+            bv_omega
+          rwa [e] at addr
+    exact ih.trans frame
+
+#print axioms memcpy_frame
+#print axioms memcpyStoreOperands
 
 open CallerProvenance CallerPlans
 
