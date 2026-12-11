@@ -526,7 +526,7 @@ theorem memcpy_tail_iteration {img : RV64Mixed.Image} {P : Perm}
         have go : aligned (e.integer.pc + (-14 : BitVec 13).signExtend 64) 2 := by
           rw [epc]
           decide
-        rw [if_pos go] at next
+        rw [ite_eq_left go] at next
         injection next with reached
         refine ⟨?_, ?_, ?_, ?_, by have := loop.inside; omega⟩
         · rw [← reached]
@@ -539,6 +539,110 @@ theorem memcpy_tail_iteration {img : RV64Mixed.Image} {P : Perm}
           simp only [State.setPc_reg, State.setMem_reg, bias, loop.bias]
   · contradiction
 
+structure MemcpyPeelAt (dst : Word) (count cursor : Nat) (s : State) : Prop where
+  pc : s.pc = 0xc9a52
+  current : s.reg 14 = dst + BitVec.ofNat 64 cursor
+  limit : s.reg 19 = dst + BitVec.ofNat 64 count
+  inside : cursor < count
+
+/-- The alignment peel writes one byte of the initial destination prefix.
+This statement is independent of the source bytes and destination alignment. -/
+theorem memcpy_peel_iteration {img : RV64Mixed.Image} {P : Perm}
+    {a b c d e f : RV64Mixed.State} {dst : Word} {i n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (range : n < 2 ^ 64) (loop : MemcpyPeelAt dst n i a.integer)
+    (loadByte : RV64Mixed.Step img P a b) (advanceDst : RV64Mixed.Step img P b c)
+    (advanceSrc : RV64Mixed.Step img P c d) (storeByte : RV64Mixed.Step img P d e)
+    (branch : RV64Mixed.Step img P e f) :
+    MemcpyWriteWithin (fun x => (x - dst).toNat < n) d.integer ∧
+    ((f.integer.pc = 0xc9a62 ∧ i + 1 = n) ∨ MemcpyPeelAt dst n (i + 1) f.integer) := by
+  have load := fixedMemcpyStep (raw := (.ordinary, 0x0007c683)) (i := .load .lbu 13 15 0)
+    image loop.pc (by decide +kernel) (by decide) (by decide) loadByte
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
+  split at load
+  · injection load with loaded
+    have bpc : b.integer.pc = 0xc9a56 := by rw [← loaded]; exact congrArg (· + 4) loop.pc
+    have incDst := fixedMemcpyStep (raw := (.compressed, 0x00000705)) (i := .iop .addi 14 14 1)
+      image bpc (by decide +kernel) (by decide) (by decide) advanceDst
+    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at incDst
+    have cpc : c.integer.pc = 0xc9a58 := by rw [← incDst]; exact congrArg (· + 2) bpc
+    have incSrc := fixedMemcpyStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
+      image cpc (by decide +kernel) (by decide) (by decide) advanceSrc
+    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at incSrc
+    have dpc : d.integer.pc = 0xc9a5a := by rw [← incSrc]; exact congrArg (· + 2) cpc
+    have cur : d.integer.reg 14 = dst + BitVec.ofNat 64 (i + 1) := by
+      rw [← incSrc, ← incDst, ← loaded]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 15 _ 14 (by decide),
+        State.reg_setReg_same _ 14 _ (by decide), State.reg_setReg_other _ 13 _ 14 (by decide), loop.current]
+      change dst + BitVec.ofNat 64 i + 1 = dst + BitVec.ofNat 64 (i + 1)
+      rw [BitVec.ofNat_add]
+      bv_omega
+    have endPtr : d.integer.reg 19 = dst + BitVec.ofNat 64 n := by
+      rw [← incSrc, ← incDst, ← loaded]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 15 _ 19 (by decide),
+        State.reg_setReg_other _ 14 _ 19 (by decide), State.reg_setReg_other _ 13 _ 19 (by decide), loop.limit]
+    have expr := fixedMemcpyStep (raw := (.ordinary, 0xfed70fa3)) (i := .store .sb 14 13 (-1))
+      image dpc (by decide +kernel) (by decide) (by decide) storeByte
+    simp only [RV64Mixed.execInteger, NoCompiler.exec] at expr
+    split at expr
+    · injection expr with stored
+      have epc : e.integer.pc = 0xc9a5e := by rw [← stored]; exact congrArg (· + 4) dpc
+      have next := fixedMemcpyStep (raw := (.ordinary, 0xfee99ae3)) (i := .branch .bne 19 14 (-12))
+        image epc (by decide +kernel) (by decide) (by decide) branch
+      have cur' : e.integer.reg 14 = dst + BitVec.ofNat 64 (i + 1) := by
+        rw [← stored]
+        simp only [State.setPc_reg, State.setMem_reg, cur]
+      have limit' : e.integer.reg 19 = dst + BitVec.ofNat 64 n := by
+        rw [← stored]
+        simp only [State.setPc_reg, State.setMem_reg, endPtr]
+      refine ⟨?_, ?_⟩
+      · intro base off size chosen k hk
+        rw [dpc] at chosen
+        have row : memcpyStores.lookup 0xc9a5a = some (14, -1, 1) := by decide +kernel
+        rw [row] at chosen
+        cases chosen
+        have k0 : k = 0 := by omega
+        subst k
+        have idx : (BitVec.ofNat 64 i).toNat = i := by
+          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := loop.inside; omega)]
+        have addr : ea d.integer 14 (-1) + BitVec.ofNat 64 0 = dst + BitVec.ofNat 64 i := by
+          change d.integer.reg 14 + (-1#64) + (0 : Word) = dst + BitVec.ofNat 64 i
+          rw [cur, BitVec.ofNat_add]
+          bv_omega
+        rw [addr]
+        have h := loop.inside
+        bv_omega
+      · by_cases done : i + 1 = n
+        · left
+          have same : e.integer.reg 19 = e.integer.reg 14 := by rw [limit', cur', done]
+          simp only [RV64Mixed.execInteger, evalBr, same, bne_self_eq_false, Bool.false_eq_true,
+            ite_false, Option.some.injEq] at next
+          rw [← next]
+          exact ⟨congrArg (· + 4) epc, done⟩
+        · right
+          have different : e.integer.reg 19 ≠ e.integer.reg 14 := by
+            rw [limit', cur']
+            intro eq
+            apply done
+            have stepLt : i + 1 < 2 ^ 64 := by have := loop.inside; omega
+            have canceled : BitVec.ofNat 64 n = BitVec.ofNat 64 (i + 1) := by bv_omega
+            have same := congrArg BitVec.toNat canceled
+            simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt range, Nat.mod_eq_of_lt stepLt] using same.symm
+          simp only [RV64Mixed.execInteger, evalBr, bne_iff_ne.mpr different, ite_true] at next
+          have go : aligned (e.integer.pc + (-12 : BitVec 13).signExtend 64) 2 := by rw [epc]; decide
+          rw [ite_eq_left go] at next
+          injection next with reached
+          refine ⟨?_, ?_, ?_, by have := loop.inside; omega⟩
+          · rw [← reached]
+            change e.integer.pc + (-12 : BitVec 13).signExtend 64 = 0xc9a52
+            rw [epc]
+            rfl
+          · rw [← reached, State.setPc_reg, cur']
+          · rw [← reached, State.setPc_reg, limit']
+    · cases expr
+  · cases load
+
+#print axioms memcpy_peel_iteration
 #print axioms memcpy_tail_iteration
 #print axioms memcpy_tail_store_cursor
 #print axioms memcpy_step_sp
@@ -716,6 +820,115 @@ theorem context_vtable_readOnly :
           elf.readable (a + BitVec.ofNat 64 k) && !elf.writable (a + BitVec.ofNat 64 k)))) = true := by
   decide +kernel
 
+private def wordcopyTarget (mem : Mem) (i : Nat) : Word :=
+  0x7d460 + loadVal .lw mem (0x7d460 + BitVec.ofNat 64 (4*i))
+
+private def wordcopyTargets : List Word :=
+  [0xcaac0, 0xcaa68, 0xcaa74, 0xcaa86, 0xcaa94, 0xcaaa4, 0xcaab0, 0xca9fe]
+
+/-- The aligned word-copy dispatch table resolves to eight checked starts.
+Verification uses the load-mapped bytes of both final ELF files. -/
+theorem wordcopy_elf_targets :
+    (List.range 8).map (wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0)) =
+      wordcopyTargets ∧
+    (List.range 8).map (wordcopyTarget (fun a => (Person.ConvHot.elfP.byte a).getD 0)) =
+      wordcopyTargets := by
+  rw [show Person.Orig.elfL.byte = fastByte Person.Orig.elfL fastFileL from funext byteL,
+    show Person.ConvHot.elfP.byte = fastByte Person.ConvHot.elfP fastFileP from funext byteP]
+  decide +kernel
+
+theorem wordcopy_table_readOnly :
+    (List.range 32).all (fun k =>
+      [Person.Orig.elfL, Person.ConvHot.elfP].all (fun elf =>
+        elf.readable (0x7d460 + BitVec.ofNat 64 k) &&
+          !elf.writable (0x7d460 + BitVec.ofNat 64 k))) = true := by
+  decide +kernel
+
+/-- Immutable runtime table bytes give a valid control target for any
+dispatch index. No claim about source alignment or copied values is needed. -/
+private theorem wordcopy_target_member {m : Mem} {i : Nat} (slot : i < 8)
+    (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
+       (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+    wordcopyTarget m i ∈ wordcopyTargets := by
+  have same : wordcopyTarget m i =
+      wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0) i := by
+    unfold wordcopyTarget
+    congr 1
+    apply loadVal_congr
+    apply Shared.readLE_congr
+    intro j hj
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact bytes (4 * i + j) (by change j < 4 at hj; omega)
+  rw [same]
+  rw [← wordcopy_elf_targets.1]
+  exact List.mem_map.mpr ⟨i, List.mem_range.mpr slot, rfl⟩
+
+theorem wordcopy_dispatch_target {m : Mem} {i : Nat} (slot : i < 8)
+    (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
+      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+    MemcpyPC (wordcopyTarget m i) := by
+  have checked : wordcopyTargets.all (fun x => memcpyPCs.contains x) = true := by decide +kernel
+  exact List.contains_iff_mem.mp (List.all_eq_true.mp checked _ (wordcopy_target_member slot bytes))
+
+/-- The linked aligned-copy indirect jump uses the immutable dispatch table.
+The cursor arithmetic of the branch selected here is verified separately. -/
+theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.State} {i : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : a.integer.pc = 0xca9f8) (slot : i < 8)
+    (row : a.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*i))
+    (base : a.integer.reg 14 = 0x7d460)
+    (bytes : ∀ j < 32, a.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
+      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
+    (loadWord : RV64Mixed.Step img P a b)
+    (addBase : RV64Mixed.Step img P b c)
+    (jump : RV64Mixed.Step img P c d) :
+    d.integer.pc = wordcopyTarget a.integer.mem i ∧ MemcpyPC d.integer.pc := by
+  have load := fixedMemcpyStep (raw := (.compressed, 0x0000439c)) (i := .load .lw 15 15 0)
+    image pc (by decide +kernel) (by decide) (by decide) loadWord
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
+  split at load
+  · injection load with loaded
+    have bpc : b.integer.pc = 0xca9fa := by rw [← loaded]; exact congrArg (· + 2) pc
+    have add := fixedMemcpyStep (raw := (.compressed, 0x000097ba)) (i := .rop .add 15 15 14)
+      image bpc (by decide +kernel) (by decide) (by decide) addBase
+    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at add
+    have cpc : c.integer.pc = 0xca9fc := by rw [← add]; exact congrArg (· + 2) bpc
+    have addr : c.integer.reg 15 = wordcopyTarget a.integer.mem i := by
+      rw [← add, ← loaded]
+      simp only [State.setPc_reg, State.reg_setReg_same _ 15 _ (by decide),
+        State.reg_setReg_other _ 15 _ 14 (by decide)]
+      change loadVal .lw a.integer.mem (a.integer.reg 15 + (0 : Word)) + a.integer.reg 14 =
+        wordcopyTarget a.integer.mem i
+      have zero : a.integer.reg 15 + (0 : Word) = a.integer.reg 15 := by bv_omega
+      rw [zero, row, base, wordcopyTarget, BitVec.add_comm]
+    have execJump := fixedMemcpyStep (raw := (.compressed, 0x00008782)) (i := .jalr 0 15 0)
+      image cpc (by decide +kernel) (by decide) (by decide) jump
+    have known := wordcopy_target_member slot bytes
+    have maskCheck : wordcopyTargets.all (fun target => (target &&& ~~~(1#64)) == target) =
+        true := by decide +kernel
+    have mask := beq_iff_eq.mp (List.all_eq_true.mp maskCheck _ known)
+    have alignCheck : wordcopyTargets.all (fun target => decide (aligned target 2)) =
+        true := by decide +kernel
+    have halfword := of_decide_eq_true (List.all_eq_true.mp alignCheck _ known)
+    simp only [RV64Mixed.execInteger] at execJump
+    rw [addr] at execJump
+    change (if aligned ((wordcopyTarget a.integer.mem i + (0 : Word)) &&& ~~~(1#64)) 2
+      then some ((c.integer.setReg 0 (c.integer.pc + 2)).setPc
+        ((wordcopyTarget a.integer.mem i + (0 : Word)) &&& ~~~(1#64))) else none) =
+      some d.integer at execJump
+    have zero : wordcopyTarget a.integer.mem i + (0 : Word) = wordcopyTarget a.integer.mem i := by bv_omega
+    rw [zero, mask, ite_eq_left halfword] at execJump
+    injection execJump with target
+    refine ⟨?_, ?_⟩
+    · rw [← target]
+      rfl
+    · rw [← target]
+      exact wordcopy_dispatch_target slot bytes
+  · cases load
+
+#print axioms wordcopy_jump
+#print axioms wordcopy_dispatch_target
+#print axioms wordcopy_table_readOnly
 #print axioms context_vtable_readOnly
 #print axioms context_vtable_slots
 #print axioms prefix_step_frame
