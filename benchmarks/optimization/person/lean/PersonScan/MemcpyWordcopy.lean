@@ -1265,6 +1265,173 @@ theorem aligned_dispatch_setup {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mix
   rw [actual, mask, BitVec.ofNat_mul]
   bv_omega
 
+private theorem alignedWithLastSupported (s : RV64Mixed.State)
+    (inside : WithLast AlignedBody alignedLast s) : MemcpyPC s.integer.pc := by
+  rcases inside with body | ending
+  · exact alignedSupported s body
+  · have h : (alignedLast.map Row.pc).all isMemcpyPC = true := by decide +kernel
+    exact isMemcpyPC_sound (List.all_eq_true.mp h _ ending)
+
+private theorem alignedSelectedSupported {route : AlignedEntry} (site : route ∈ alignedEntries)
+    (s : RV64Mixed.State) (inside : AlignedSelected route s) : MemcpyPC s.integer.pc := by
+  have table : alignedEntries.all (fun r =>
+      (r.rows.map Row.pc).all isMemcpyPC && isMemcpyPC r.stop) = true := by decide +kernel
+  have h := List.all_eq_true.mp table route site
+  simp only [Bool.and_eq_true] at h
+  rcases inside with prep | jump | body
+  · exact isMemcpyPC_sound (List.all_eq_true.mp h.1 _ prep)
+  · rw [jump.1]
+    exact isMemcpyPC_sound h.2
+  · exact alignedWithLastSupported s body
+
+/-- The six aligned residue routes as permission-checked Linux runs,
+including all full bursts and the actual final write. -/
+theorem aligned_selected_process_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {route : AlignedEntry} {s t : LinuxProcess.Config OS} {words : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (site : route ∈ alignedEntries)
+    (entry : s.cpu.integer.pc = first route.rows route.stop) (live : s.cpu.integer.exit = none)
+    (count : s.cpu.integer.reg 12 = BitVec.ofNat 64 words)
+    (select : words % 8 = route.residue) (finite : 8*words < 2 ^ 64)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => AlignedSelected route c.cpu) s t) :
+    t.cpu.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.cpu.integer.reg 10).toNat →
+      t.cpu.integer.mem x = s.cpu.integer.mem x :=
+  aligned_selected_frame image site entry live count select finite
+    (memcpy_process_run image (alignedSelectedSupported site) run)
+
+private theorem finish_aligned {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa64)
+    (run : Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8 ≤ (x - s.integer.reg 10).toNat → t.integer.mem x = s.integer.mem x := by
+  have checkedLast : checked img.fetch 0xcaa66 alignedLast = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  obtain ⟨w, atPc, lastRun, endRun⟩ := replay_region checkedLast entry (by decide +kernel)
+    (fun _ => Or.inr) run
+  have last := ended_run endRun (show ¬ WithLast AlignedBody alignedLast w by
+    unfold WithLast AlignedBody
+    rw [atPc]
+    decide +kernel)
+  have live := live_at_start lastRun (by rw [entry]; decide +kernel)
+  have frame := last_word_frame (rows := alignedLast) (stop := 0xcaa66)
+    (by unfold lastWordSites; simp) image entry live lastRun
+  rw [last]
+  exact ⟨atPc, frame.2.2.2⟩
+
+private theorem after_aligned_backedge {img : RV64Mixed.Image} {P : Perm}
+    {s t : RV64Mixed.State} {n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa62)
+    (live : s.integer.exit = none) (cursor : s.integer.reg 10 = s.integer.reg 15 + 16)
+    (count : s.integer.reg 12 = BitVec.ofNat 64 n)
+    (positive : 0 < n) (multiple : 8 ∣ n) (finite : 8*n < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*n - 8 ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  obtain ⟨u, jump, tail⟩ := take_region_step run (.inl (.inr (.inr (.inr entry))))
+  have jumped := aligned_backedge image entry jump
+  obtain ⟨v, body, pending⟩ := split_run (D := AlignedBody) (fun _ => Or.inl) tail
+  obtain ⟨endPc, next, _, bodyFrame⟩ := aligned_body_frame image
+    (by rw [jumped]; rfl) (by rw [jumped, State.setPc_exit]; exact live)
+    (by simp only [jumped, State.setPc_reg, cursor])
+    (by rw [jumped, State.setPc_reg, count]) positive multiple finite body
+  obtain ⟨atReturn, lastFrame⟩ := finish_aligned image endPc pending
+  have minCount : 8 ≤ n := Nat.le_of_dvd positive multiple
+  have atStart : u.integer.reg 10 = s.integer.reg 10 := by rw [jumped, State.setPc_reg]
+  refine ⟨atReturn, ?_⟩
+  intro x outside
+  have lastOutside : 8 ≤ (x - v.integer.reg 10).toNat := by
+    rw [next, atStart]
+    exact limitWord (index := 8*n - 16) (bound := 8*n - 8) (by omega) (by omega) outside
+  have bodyOutside : 8*n - 16 ≤ (x - u.integer.reg 10).toNat := by rw [atStart]; omega
+  rw [lastFrame x lastOutside, bodyFrame x bodyOutside, jumped, State.setPc_mem]
+
+private def alignedCarryOne : List Row := alignedCarry.drop 3
+
+private theorem aligned_carry_one {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xcaa58) (live : s.integer.exit = none)
+    (run : RegionRun img P alignedCarryOne s t) :
+    t.integer.reg 10 = s.integer.reg 15 + 16 ∧ t.integer.reg 15 = s.integer.reg 15 ∧
+    t.integer.reg 12 = s.integer.reg 12 ∧ t.integer.exit = none ∧
+    ∀ x, 8 ≤ (x - s.integer.reg 13).toNat → t.integer.mem x = s.integer.mem x := by
+  have check : checked img.fetch 0xcaa62 alignedCarryOne = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  let post (σ : Side) :=
+    Gen.get σ 10 == plus 15 16 && Gen.get σ 15 == .var 15 && Gen.get σ 12 == .var 12 &&
+    base σ.mem == .mvar 0 && stores σ.mem == [(.var 13, 8)]
+  obtain ⟨σ, h, rep⟩ := observe (post := post) check entry live
+    (by decide +kernel) (by decide +kernel) run
+  simp only [post, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨a0, a5⟩, count⟩, root⟩, footprint⟩ := h
+  refine ⟨regOut rep 10 a0, regOut rep 15 a5, regOut rep 12 count, rep.2.1, ?_⟩
+  intro x outside
+  refine memOut rep root (fun p hp => ?_)
+  rw [footprint] at hp
+  have eq := List.mem_singleton.mp hp
+  subst p
+  exact outside
+
+private theorem carry_subset (s : RV64Mixed.State) (h : s.integer.pc ∈ alignedCarryOne.map Row.pc) :
+    WithLast AlignedBody alignedLast s := by
+  obtain ⟨row, member, eq⟩ := List.mem_map.mp h
+  exact .inl (.inr (.inr (.inl (List.mem_map.mpr ⟨row, List.mem_of_mem_drop member, eq⟩))))
+
+theorem aligned_carry_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xcaa4e) (live : s.integer.exit = none)
+    (cursor : s.integer.reg 10 = s.integer.reg 15)
+    (count : s.integer.reg 12 = BitVec.ofNat 64 n)
+    (positive : 0 < n) (groups : 8 ∣ n) (finite : 8*(n+1) < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*(n+1) ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have check : checked img.fetch 0xcaa62 alignedCarry = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  obtain ⟨u, cut, block, rest⟩ := replay_region check entry (by decide +kernel)
+    (fun _ h => .inl (.inr (.inr (.inl h)))) run
+  obtain ⟨a0, a5, a2, uLive, firstFrame⟩ := aligned_carry image entry live cursor block
+  have inv : u.integer.reg 10 = u.integer.reg 15 + 16 := by rw [a0, a5]
+  obtain ⟨finish, frame⟩ := after_aligned_backedge image cut uLive inv (a2.trans count)
+    positive groups (by omega) rest
+  have minCount := Nat.le_of_dvd positive groups
+  refine ⟨finish, ?_⟩
+  intro x outside
+  have restOutside : 8*n - 8 ≤ (x - u.integer.reg 10).toNat := by
+    rw [a0]
+    exact limitWord (index := 16) (by omega) finite outside
+  rw [frame x restOutside, firstFrame x (by omega)]
+
+theorem aligned_carry_one_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xcaa58) (live : s.integer.exit = none)
+    (cursor : s.integer.reg 13 = s.integer.reg 15 + 8)
+    (count : s.integer.reg 12 = BitVec.ofNat 64 n)
+    (positive : 0 < n) (groups : 8 ∣ n) (finite : 8*n < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*n ≤ (x - s.integer.reg 13).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have check : checked img.fetch 0xcaa62 alignedCarryOne = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  obtain ⟨u, cut, block, rest⟩ := replay_region check entry (by decide +kernel) carry_subset run
+  obtain ⟨a0, a5, a2, uLive, firstFrame⟩ := aligned_carry_one image entry live block
+  have inv : u.integer.reg 10 = u.integer.reg 15 + 16 := by rw [a0, a5]
+  obtain ⟨finish, frame⟩ := after_aligned_backedge image cut uLive inv (a2.trans count)
+    positive groups finite rest
+  have minCount := Nat.le_of_dvd positive groups
+  refine ⟨finish, ?_⟩
+  intro x outside
+  have start : u.integer.reg 10 = s.integer.reg 13 + 8 := by rw [a0, cursor]; bv_omega
+  have restOutside : 8*n - 8 ≤ (x - u.integer.reg 10).toNat := by
+    rw [start]
+    exact limitWord (index := 8) (by omega) finite outside
+  rw [frame x restOutside, firstFrame x (by omega)]
+
+#print axioms aligned_carry_route
+#print axioms aligned_carry_one_route
+#print axioms aligned_selected_process_frame
+#print axioms after_aligned_backedge
 #print axioms aligned_dispatch_setup
 #print axioms aligned_selected_frame
 #print axioms aligned_entry_prep
