@@ -185,6 +185,64 @@ theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
     have hardware := (LinuxProcess.hardware_projection ordinary first).1
     exact (prefix_step_frame image inside hardware).trans ih
 
+private noncomputable def fastFileL (i : Nat) : Option UInt8 :=
+  if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
+
+private noncomputable def fastFileP (i : Nat) : Option UInt8 :=
+  if 0x238 ≤ i ∧ i < 0x238 + 56 then Person.ConvHot.phdrBytes[i - 0x238]?
+  else fastFileL i
+
+private def fastByte (elf : NoCompiler.Deployment.Elf) (file : Nat → Option UInt8)
+    (a : Word) : Option Byte :=
+  match elf.segmentAt a with
+  | none => none
+  | some seg =>
+    let lead := seg.address % elf.page.size
+    let offset := seg.fileOffset - lead + (a.toNat - seg.pageStart elf.page)
+    if seg.fileSize != 0 && (seg.fileSize == seg.memorySize || offset < seg.fileOffset + seg.fileSize)
+    then some (BitVec.ofNat 8 ((file offset).getD 0).toNat)
+    else some 0
+
+private theorem byteL (a : Word) :
+    Person.Orig.elfL.byte a = fastByte Person.Orig.elfL fastFileL a := by
+  have file (i : Nat) : Person.Orig.elfL.bytes.data[i]? = fastFileL i :=
+    treeBytes_get _ _ _ _
+  simp only [NoCompiler.Deployment.Elf.byte, fastByte, file]
+  rfl
+
+private theorem byteP (a : Word) :
+    Person.ConvHot.elfP.byte a = fastByte Person.ConvHot.elfP fastFileP a := by
+  have file (i : Nat) : Person.ConvHot.elfP.bytes.data[i]? = fastFileP i := by
+    rw [Person.ConvHot.getP0]
+    unfold fastFileP
+    split
+    · rfl
+    · exact treeBytes_get _ _ _ _
+  simp only [NoCompiler.Deployment.Elf.byte, fastByte, file]
+  rfl
+
+/-- The linked MicroInterpreterContext vtable address point and its two
+slots used by ConvEval. Each byte is checked in the file-backed load segment. -/
+theorem context_vtable_slots :
+    (NoCompiler.readLE (fun a => (Person.Orig.elfL.byte a).getD 0) 0x60d98 8 = 0x89670) ∧
+    (NoCompiler.readLE (fun a => (Person.Orig.elfL.byte a).getD 0) 0x60dc0 8 = 0x896e0) ∧
+    (NoCompiler.readLE (fun a => (Person.ConvHot.elfP.byte a).getD 0) 0x60d98 8 = 0x89670) ∧
+    (NoCompiler.readLE (fun a => (Person.ConvHot.elfP.byte a).getD 0) 0x60dc0 8 = 0x896e0) := by
+  rw [show Person.Orig.elfL.byte = fastByte Person.Orig.elfL fastFileL from funext byteL,
+    show Person.ConvHot.elfP.byte = fastByte Person.ConvHot.elfP fastFileP from funext byteP]
+  decide +kernel
+
+/-- Both linked slots are in a read-only load mapping. The process still
+needs a live MicroInterpreterContext object pointing to this address point. -/
+theorem context_vtable_readOnly :
+    (List.range 8).all (fun k =>
+      [0x60d98#64, 0x60dc0#64].all (fun a =>
+        [Person.Orig.elfL, Person.ConvHot.elfP].all (fun elf =>
+          elf.readable (a + BitVec.ofNat 64 k) && !elf.writable (a + BitVec.ofNat 64 k)))) = true := by
+  decide +kernel
+
+#print axioms context_vtable_readOnly
+#print axioms context_vtable_slots
 #print axioms prefix_step_frame
 #print axioms process_prefix_frame
 end PersonScan.ConvEvalFrame
