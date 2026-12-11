@@ -21,13 +21,11 @@ j 0x8d3ec` at `0x10e61c`, the original's first instruction then the rest of it),
   `[sp - 2400, sp)` — the output buffer included. The candidate may use the 2400 bytes below the
   entry `sp` and nothing else that the original does not write.
 
-`conv_fn` holds for every input: with the guard true the fast path (`fast_same`), with it false
-the patch and guard leave every register but `t0..t6` and memory outside the 104 bytes below `sp`
-as the original's first instruction does (`Person.ConvGuard.guard_false_img`), and the original's
-body goes on. Two named hypotheses remain: `Heads` (the two preludes to the loop heads, fast path)
-and `Fallback` (the original's body, run from the fallback's state, ends as when run from the
-original's own — it reads none of `t0..t6` or the 104 bytes before writing them — with the fast
-requant in place of the original's). -/
+The theorems are in `Person.ConvFnFinal` (`conv_fn` for this program, `conv_fn_obj` for the `.o`
+linked against the original requant): with the guard true the fast path (`fast_same`), with it
+false the patch and guard leave every register but `t0..t6` and memory outside the 104 bytes
+below `sp` as the original's first instruction does (`Person.ConvGuard.guard_false_img`), and the
+original's body goes on (`Person.ConvFn.fallback_fast` / `fallback_orig`). -/
 
 set_option maxRecDepth 100000
 
@@ -114,65 +112,11 @@ theorem run_of_steps {c : Code} {D : Dom} {a b e : State} (h : Core.Steps (stepO
 def Pre (T : Typed.TokEnv) (s : State) : Prop :=
   Entry Drc ec s ∧ Hyp s ∧ (Guard s → FastPre T s)
 
-/-- **The fallback** (open): from the state the patch hands to `nc_fallback` with the guard
-    false (`g`: equal to the original's state after its first instruction `j = stepA s` but for
-    `t0..t6` and the 104 bytes below the entry `sp`), the candidate's code (the original's body,
-    the fast requant) ends as the original does from `j`. -/
-def Fallback : Prop :=
-  ∀ s g, Entry Drc ec s → Hyp s → ¬ Guard s → certAlI.obs.Eq (s.setPc eI) g (stepA s) →
-    ∀ s', Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' →
-      ∃ g', Core.Run (stepOf cRF) (inDom Drc) g g' ∧ Obs s s' g'
-
 theorem ec_mem : (Dc ++ Dq).mem ec := by native_decide
 
 theorem jal_at_ecF : cRF.instr ec = some (.jal 0 0x80c18#21) := by
   have e := instrEqDom_sound eq_dcq (⟨fun _ => 0, ec, fun _ => 0, [], none⟩ : State) ⟨ec_mem, rfl⟩
   exact e ▸ Person.ConvFnCand.jal_at_ec
 
-/-- **ConvPerChannel, function level.** For every entry state meeting the contract `Pre`, every
-    finished run of the original is matched by a finished run of the candidate program from the
-    same state, ending as the caller observes (`Obs`: LP64 registers, pc, memory outside
-    `[sp - 2400, sp)`). Hypotheses: `Heads` (fast path) and `Fallback` (guard false). -/
-theorem conv_fn (T : Typed.TokEnv) (heads : Heads T) (fallback : Fallback) :
-    ∀ s, Pre T s → ∀ s', Core.Run (stepOf cLc) (inDom Drc) s s' →
-      ∃ r', Core.Run (stepOf cRF) (inDom Drc) s r' ∧ Obs s s' r' := by
-  intro s ⟨he, hh, hfast⟩ s' run
-  by_cases hg : Guard s
-  · obtain ⟨r', hr, obs⟩ := fast_same T heads s (hfast hg) s' run
-    exact ⟨r', run_lift hr, obs⟩
-  · -- the original's first instruction
-    have hjL : Run codeA DA s (stepA s) := by
-      obtain ⟨j', hj'⟩ := runsWith_sound (decArithWith_sound (refutesT_sound
-        Person.ConvGuard.certA.table Person.ConvGuard.certA.search)) Person.ConvGuard.runs_A
-        (s := s) he.pc he.live (fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h)))
-        he.retAligned (fun f hf => by cases hf)
-      exact (codeA_run he.pc he.live hj') ▸ hj'
-    have stepsA : Core.Steps (stepOf cLc) (inDom Drc) s (stepA s) :=
-      steps_lift eq_A (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h))
-        (run_iff_core.mp hjL)
-    have rest : Core.Run (stepOf cLc) (inDom Drc) (stepA s) s' :=
-      Person.ConvCompose.run_suffix (Person.ConvFnCand.det_of_noEcall Person.ConvCodes.hneL)
-        stepsA run
-    -- the candidate: the jump, the patch and the guard (false), the trampoline
-    have hrel : RelEntry DI DA (s.setPc eI) :=
-      ⟨he.live, fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h)),
-        fun h => he.ret (Person.ConvHot.dc_drc _ (Person.ConvHot.da_dc _ h)), he.retAligned⟩
-    obtain ⟨g, j, hgI, hjA, hob⟩ := guard_false_img (s.setPc eI) rfl hrel hh hg he.sp he.retAligned
-    have hsA : (s.setPc eI).setPc eA = s := by
-      have hpc : s.pc = eA := he.pc
-      cases s
-      simp only [State.setPc] at hpc ⊢
-      rw [hpc]
-    rw [hsA] at hjA
-    have hj : j = stepA s := codeA_run he.pc he.live hjA
-    subst hj
-    obtain ⟨g', hg', obs⟩ := fallback s g he hh hg hob s' rest
-    have stepsI : Core.Steps (stepOf cRF) (inDom Drc) (s.setPc eI) g :=
-      steps_lift eq_I (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h))
-        (run_iff_core.mp hgI)
-    have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ Person.ConvHot.ec_dc, he.live⟩
-    exact ⟨g', .step hin (Person.ConvFnCand.jump_step jal_at_ecF he.pc he.live) (run_of_steps stepsI hg'), obs⟩
-
-#print axioms conv_fn
 
 end Person.ConvFn
