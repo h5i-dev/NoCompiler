@@ -32,6 +32,33 @@ private theorem leftKeeps : leftOutputs.all (fun o =>
       nf (.ld .ld o.1.mem k.1) == k.2)) = true := by
   decide +kernel
 
+/-- Saved frame words checked against any represented original prelude result. -/
+theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
+    (memberOut : o ∈ leftOutputs)
+    (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u) :
+    Person.ConvE2E.KeptL s u := by
+  let ρ := Gen.entryEnv (M := mach cLc) s
+  have hm : u.mem = o.1.mem.M ρ := rep.2.2.2.2.1
+  intro k member
+  have checked := beq_iff_eq.mp (List.all_eq_true.mp
+    (List.all_eq_true.mp leftKeeps o memberOut) k member)
+  have loadEq : loadVal .ld u.mem (k.1.W ρ) = k.2.W ρ := by
+    rw [hm]
+    change (Tm.ld .ld o.1.mem k.1).W ρ = _
+    exact (nf_W ρ _).symm.trans (congrArg (Tm.W ρ) checked)
+  have pureTerms := List.all_eq_true.mp keptPure k member
+  simp only [Bool.and_eq_true] at pureTerms
+  let ρ₀ := Gen.entryEnv (M := Lowered.mach) s
+  have sameRegs : ∀ i, i < 32 → ρ.w i = ρ₀.w i := fun _ _ => rfl
+  have sameBase : k.1.W ρ = k.1.W ρ₀ :=
+    congrArg V.W (NoCompiler.Rel.Reorder.pure_eval sameRegs _ pureTerms.1)
+  have sameValue : k.2.W ρ = k.2.W ρ₀ :=
+    congrArg V.W (NoCompiler.Rel.Reorder.pure_eval sameRegs _ pureTerms.2)
+  rw [sameBase, sameValue] at loadEq
+  have words := congrArg BitVec.toNat loadEq
+  simpa only [NoCompiler.loadVal, read64, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (readLE_lt u.mem (k.1.W ρ₀) 8)] using words
+
 /-- The exact original-image replay preserves every byte outside the
 352-byte frame, including on its alternate cuts. -/
 theorem left_prefix {s sf : State} {n : Nat}
@@ -65,25 +92,7 @@ theorem left_prefix {s sf : State} {n : Nat}
         have checkedStore : NoCompiler.Rel.inZone 352 p.1 p.2 = true :=
           List.all_eq_true.mp writes p member
         exact outside (NoCompiler.Rel.inZone_sound ρ checkedStore hit)
-    · intro k member
-      have checked := beq_iff_eq.mp (List.all_eq_true.mp
-        (List.all_eq_true.mp leftKeeps o ho) k member)
-      have loadEq : loadVal .ld u.mem (k.1.W ρ) = k.2.W ρ := by
-        rw [hm]
-        change (Tm.ld .ld o.1.mem k.1).W ρ = _
-        exact (nf_W ρ _).symm.trans (congrArg (Tm.W ρ) checked)
-      have pureTerms := List.all_eq_true.mp keptPure k member
-      simp only [Bool.and_eq_true] at pureTerms
-      let ρ₀ := Gen.entryEnv (M := Lowered.mach) s
-      have sameRegs : ∀ i, i < 32 → ρ.w i = ρ₀.w i := fun _ _ => rfl
-      have sameBase : k.1.W ρ = k.1.W ρ₀ :=
-        congrArg V.W (NoCompiler.Rel.Reorder.pure_eval sameRegs _ pureTerms.1)
-      have sameValue : k.2.W ρ = k.2.W ρ₀ :=
-        congrArg V.W (NoCompiler.Rel.Reorder.pure_eval sameRegs _ pureTerms.2)
-      rw [sameBase, sameValue] at loadEq
-      have words := congrArg BitVec.toNat loadEq
-      simpa only [NoCompiler.loadVal, read64, BitVec.toNat_ofNat,
-        Nat.mod_eq_of_lt (readLE_lt u.mem (k.1.W ρ₀) 8)] using words
+    · exact left_kept_of_output ho hu
 
 /-- Use the actual original's typed execution to transport its run to the
 candidate entry's memory view. All registers, trace, exit and bytes outside
@@ -321,7 +330,7 @@ private def packFacts : List Tm :=
 /-- Initialize the real pack-loop invariant from the concrete setup
 registers and filter bounds. At iteration zero the map memory relation
 uses the current memory directly. -/
-theorem ready_at_pack_head {t : State}
+theorem map_entry_at_pack_head {t : State}
     (pc : t.pc = 0x10e3f0) (live : t.exit = none)
     (buffer : t.reg 10 = t.reg 2 + 136)
     (count : t.reg 11 = t.reg 26) (filter : t.reg 12 = t.reg 16)
@@ -329,9 +338,8 @@ theorem ready_at_pack_head {t : State}
     (stack : t.reg 2 < 0x1000000000000000)
     (below : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2)
     (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26)
-    (height : PersonInitialMap.HasHeight (t.reg 2) t.mem)
     (link : aligned (t.reg 1) 4) :
-    ∃ ρ, PersonInitialMap.Ready ρ t := by
+    ∃ ρ, PersonInitialMap.MapEntry ρ t := by
   let ρ := packEnv t
   have ret : PersonInitialMap.IM.retOk (ρ.w 1) := link
   have regs : ∀ q ∈ packRegs, PersonInitialMap.IM.reg t q.1.val = q.2.W ρ := by
@@ -363,9 +371,25 @@ theorem ready_at_pack_head {t : State}
   have inv : PersonInitialMap.J.Inv PersonInitialMap.IM PersonInitialMap.II ρ.w ρ 0 t :=
     ⟨ρ, cut, ret, rfl, (fun _ _ => rfl), rfl, (fun _ _ => rfl),
       (fun _ _ => rfl), (fun _ h => (BitVec.not_lt_zero h).elim)⟩
-  refine ⟨ρ, ⟨⟨rfl, inv, ?_⟩, height, link⟩⟩
+  refine ⟨ρ, rfl, inv, ?_⟩
   change (0 : Word) < t.reg 26 - 0
   simpa using positive
+
+theorem ready_at_pack_head {t : State}
+    (pc : t.pc = 0x10e3f0) (live : t.exit = none)
+    (buffer : t.reg 10 = t.reg 2 + 136)
+    (count : t.reg 11 = t.reg 26) (filter : t.reg 12 = t.reg 16)
+    (positive : (0 : Word) < t.reg 26) (bound : t.reg 26 ≤ 256)
+    (stack : t.reg 2 < 0x1000000000000000)
+    (below : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2)
+    (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26)
+    (height : PersonInitialMap.HasHeight (t.reg 2) t.mem)
+    (link : aligned (t.reg 1) 4)
+    (pairZero : loadVal .ld t.mem (t.reg 2 + 88) = 0#64) :
+    ∃ ρ, PersonInitialMap.Ready ρ t := by
+  obtain ⟨ρ, entry⟩ := map_entry_at_pack_head pc live buffer count filter
+    positive bound stack below noWrap link
+  exact ⟨ρ, entry, height, link, pairZero⟩
 
 private def unsignedWordLoad : Tm → Bool
   | .ld .lwu _ _ => true
@@ -388,6 +412,13 @@ private theorem packStartPins : PersonInitialMap.bodyOuts.all (fun o =>
       (get o.1 26 == nf (.rwop .addw (get o.1 11) (.lit 0))) &&
       unsignedWordLoad (get o.1 11) && (get o.1 2 == .var 2)
     else true) = true := by decide +kernel
+
+private def packPairSlot (o : Rel.Side) : Tm :=
+  .ld .ld o.mem (.rop .add (.var 2) (.lit 88))
+
+private theorem packPairZero : PersonInitialMap.bodyOuts.all (fun o =>
+    if o.1.pc == some 0x10e3f0 then nf (packPairSlot o.1) == .lit 0 else true) = true := by
+  decide +kernel
 
 /-- The remaining placement, size and saved-height facts at the
 reachable packing endpoint. -/
@@ -456,8 +487,13 @@ theorem body_layout_of_pack_bounds {s : State}
   change t.reg 2 = s.reg 2 at sp
   have high : t.reg 2 < 0x1000000000000000 := sp.symm ▸ entrySP
   obtain ⟨small, below, nowrap, height⟩ := bounds o member pc path t rep
+  have zero := List.all_eq_true.mp packPairZero o member
+  simp only [pc, beq_self_eq_true, ite_true, beq_iff_eq] at zero
+  have pair : loadVal .ld t.mem (t.reg 2 + 88) = 0#64 := by
+    rw [sp, show t.mem = o.1.mem.M ρ from rep.2.2.2.2.1]
+    exact (nf_W ρ _).symm.trans (congrArg (Tm.W ρ) zero)
   exact ready_at_pack_head (pc_of_output rep pc) rep.2.1 buffer count filter
-    positive small high below nowrap height link
+    positive small high below nowrap height link pair
 
 /-- Separately framed prefixes carry entry agreement to their heads. This
 also applies to prefixes from distinct loaded ELF states. -/

@@ -5,7 +5,7 @@ namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess
 set_option maxRecDepth 10000
 
-private theorem hardware_to_random {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem hardware_to_random {candidate : Bool} {pick : Selector LPSStartup.OS}
     {c d : Config LPSStartup.OS} (head : Option Word)
     (step : Next (machine startupModel (image candidate) (fun _ _ => .fault)) c d) :
     Next (randomMachine true allocatorSeed (image candidate) (RobustList.resolver pick))

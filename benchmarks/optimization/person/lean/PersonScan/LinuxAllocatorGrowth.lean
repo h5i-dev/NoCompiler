@@ -92,6 +92,26 @@ theorem allocator_growth_choice (candidate grow : Bool) {s : State}
     rw [← address]
     exact .brk (.grow number nonzero min old order can)
 
+/-- Couple the allocator's grant and refusal decisions while allowing each
+ELF to receive its own break address. -/
+theorem allocator_growth_coupling (candidate : Bool) {s t : State}
+    (sourceNumber : s.reg Reg.a7 = 214)
+    (sourceAddress : s.reg Reg.a0 = allocatorAddress candidate)
+    (targetNumber : t.reg Reg.a7 = 214)
+    (targetAddress : t.reg Reg.a0 = allocatorAddress (!candidate))
+    {out : Outcome LPSStartup.OS}
+    (admitted : LPSStartup.Request (afterGrowth candidate).os s out) :
+    ∃ grow : Bool, ∃ reply : Outcome LPSStartup.OS,
+      LPSStartup.Request (afterGrowth (!candidate)).os t reply ∧
+      out = (if grow then grantReply (afterGrowth candidate).os (allocatorAddress candidate)
+        else queryReply (afterGrowth candidate).os) ∧
+      reply = (if grow then grantReply (afterGrowth (!candidate)).os (allocatorAddress (!candidate))
+        else queryReply (afterGrowth (!candidate)).os) := by
+  rcases allocator_growth_response sourceNumber sourceAddress admitted with granted | refused
+  · exact ⟨true, _, allocator_growth_choice _ true targetNumber targetAddress, granted, rfl⟩
+  · exact ⟨false, _, allocator_growth_choice _ false targetNumber targetAddress, refused, rfl⟩
+
+#print axioms allocator_growth_coupling
 #print axioms allocator_growth_response
 #print axioms allocator_growth_choice
 #print axioms allocator_growth_allowed

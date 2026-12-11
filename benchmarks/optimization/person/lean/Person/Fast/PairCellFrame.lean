@@ -148,24 +148,24 @@ def rawOut : Tm :=
         (.rop .add (.var 33) (.rwop .mulw (dim 8) (.var 32))) (dim 12))) (dim 16)))
     (.lit 0))
 
-theorem rawOut_eq {ρ : Env} (head : P0L.Holds ρ) : rawOut.W ρ = outCell.W ρ := by
-  have h := headW head
-  have dimH := eq_of_fact (fact_of head (memL
-    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 8))) (.var 3))))
-  have dimW := eq_of_fact (fact_of head (memL
-    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 12))) (.var 4))))
-  have dimOD := eq_of_fact (fact_of head (memL
-    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 16))) (.var 30))))
-  simp only [Tm.W_var] at dimH dimW dimOD
+theorem rawOut_eq_of_coordinates {ρ : Env}
+    (batch : ρ.w 32 = 0)
+    (y : ρ.w 33 < ρ.w 3) (x : ρ.w 34 < ρ.w 4) (channel : ρ.w 35 < ρ.w 30)
+    (height : ρ.w 3 ≤ 128#64) (widthBound : ρ.w 4 ≤ 128#64)
+    (depth : ρ.w 30 ≤ 256#64)
+    (dimH : (Tm.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 8))).W ρ = ρ.w 3)
+    (dimW : (Tm.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 12))).W ρ = ρ.w 4)
+    (dimOD : (Tm.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 16))).W ρ = ρ.w 30) :
+    rawOut.W ρ = outCell.W ρ := by
   simp only [rawOut, outCell, csL_eq, List.headD, Tm.W_rop, Tm.W_rwop, Tm.W_var,
     Tm.W_lit, evalR]
-  rw [dimH, dimW, dimOD, h.b0]
-  have yc : (ρ.w 33).toNat < (ρ.w 3).toNat := BitVec.lt_def.mp h.y
-  have xc : (ρ.w 34).toNat < (ρ.w 4).toNat := BitVec.lt_def.mp h.x
-  have oc : (ρ.w 35).toNat < (ρ.w 30).toNat := BitVec.lt_def.mp h.oc
-  have H : (ρ.w 3).toNat ≤ 128 := BitVec.le_def.mp h.H
-  have W : (ρ.w 4).toNat ≤ 128 := BitVec.le_def.mp h.W
-  have OD : (ρ.w 30).toNat ≤ 256 := BitVec.le_def.mp h.OD
+  rw [dimH, dimW, dimOD, batch]
+  have yc := BitVec.lt_def.mp y
+  have xc := BitVec.lt_def.mp x
+  have oc := BitVec.lt_def.mp channel
+  have H : (ρ.w 3).toNat ≤ 128 := BitVec.le_def.mp height
+  have W : (ρ.w 4).toNat ≤ 128 := BitVec.le_def.mp widthBound
+  have OD : (ρ.w 30).toNat ≤ 256 := BitVec.le_def.mp depth
   have width := Nat.mul_le_mul (show (ρ.w 33).toNat ≤ 128 by omega) W
   have size := Nat.mul_le_mul
     (show (ρ.w 34).toNat + (ρ.w 33).toNat * (ρ.w 4).toNat ≤ 16512 by omega) OD
@@ -184,6 +184,17 @@ theorem rawOut_eq {ρ : Env} (head : P0L.Holds ρ) : rawOut.W ρ = outCell.W ρ 
   simp only [Nat.add_zero, ← BitVec.ofNat_add, ← BitVec.ofNat_mul]
   rw [Nat.add_comm _ ((ρ.w 34).toNat), Nat.add_comm (ρ.w 35).toNat,
     BitVec.ofNat_add, BitVec.add_assoc]
+
+theorem rawOut_eq {ρ : Env} (head : P0L.Holds ρ) : rawOut.W ρ = outCell.W ρ := by
+  have h := headW head
+  have dimH := eq_of_fact (fact_of head (memL
+    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 8))) (.var 3))))
+  have dimW := eq_of_fact (fact_of head (memL
+    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 12))) (.var 4))))
+  have dimOD := eq_of_fact (fact_of head (memL
+    (.br .beq (.ld .lw (.mvar 1) (.rop .add (.var 38) (.lit 16))) (.var 30))))
+  simp only [Tm.W_var] at dimH dimW dimOD
+  exact rawOut_eq_of_coordinates h.b0 h.y h.x h.oc h.H h.W h.OD dimH dimW dimOD
 
 /-- Back-edge rank evaluation reads stack slots across the output store. -/
 theorem slot_separated {ρ : Env} (head : P0L.Holds ρ) {off : Nat}

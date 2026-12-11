@@ -20,11 +20,6 @@ abbrev valueDec := decTabSub rows segmentDec
 theorem valueDec_sound : DecSound valueDec :=
   decTabSub_sound rows_sound (decN_sound certSpec.decX_sound)
 
-theorem values :
-    certSpec.valAt valueDec replayValues
-      (certSpec.endsJ Lowered.isa segmentDec replayCode Person.ConvHot.Drc) = true := by
-  native_decide
-
 private abbrev cutDec := decTabSub (shapeRows ++ rankRows ++ rows) segmentDec
 
 abbrev checkedSegmentDec := Person.NestDec.decS cutDec cutDec
@@ -40,12 +35,42 @@ theorem checkedSegmentDec_sound : DecSound checkedSegmentDec := by
   have h := decTabSub_sound tables (decN_sound certSpec.decX_sound)
   exact Person.NestDec.decS_sound h h
 
-theorem check : certSpec.check Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc = true := by
+/-- The transition and value checks inspect the same checked endpoints.
+Compute the symbolic paths once. -/
+private def endsChecked : Bool :=
+  certSpec.pre Lowered.isa &&
+    match certSpec.runs Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc with
+    | some outs =>
+      (outs.all (certSpec.endOk Lowered.isa checkedSegmentDec)) &&
+        certSpec.valAt valueDec replayValues outs
+    | none => false
+
+private theorem ends_checked : endsChecked = true := by
   native_decide
+
+private theorem checked_parts :
+    certSpec.check Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc = true ∧
+      certSpec.valAt valueDec replayValues
+        (certSpec.endsJ Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc) = true := by
+  have combined := ends_checked
+  unfold endsChecked at combined
+  obtain ⟨pre, ends⟩ := Bool.and_eq_true_iff.mp combined
+  cases run : certSpec.runs Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc with
+  | none => simp [run] at ends
+  | some outs =>
+    rw [run] at ends
+    obtain ⟨checked, values⟩ := Bool.and_eq_true_iff.mp ends
+    constructor
+    · simp only [Spec.check, pre, run, Bool.true_and]
+      exact checked
+    · simpa only [Spec.endsJ, run, Option.getD_some] using values
+
+theorem check : certSpec.check Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc = true :=
+  checked_parts.1
 
 theorem checked_values :
     certSpec.valAt valueDec replayValues
-      (certSpec.endsJ Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc) = true := by
-  native_decide
+      (certSpec.endsJ Lowered.isa checkedSegmentDec replayCode Person.ConvHot.Drc) = true :=
+  checked_parts.2
 
 end Person.Fast.PairCellLeft

@@ -1,11 +1,12 @@
 import PersonScan.LinuxFinal
 import Person.Fast.CandidateBodyFrame
+import Person.Fast.LeftTypedHead
 
 /-! Transfer the left nest path in the common data view back to the original
 ELF. The viewed states are used only by the relational checker. -/
 namespace PersonScan.LinuxFinal
 open NoCompiler NoCompiler.Rel LinuxProcess
-open ReplaceCongrRV64 (AgZ agz_inDom step_congrZ)
+open ReplaceCongrRV64 (AgZ agz_inDom agz_pc agz_exit step_congrZ)
 open Person.ConvFinal (cLc)
 open Person.ConvHot (Drc)
 open ReplaceCtxRV64 (stepOf)
@@ -74,6 +75,85 @@ theorem original_nest_on_elf {OS : Type} {model : Model OS} {choose : Selector O
   exact ⟨{l with cpu := {l.cpu with integer := v}},
     lift_bound_steps Person.ConvFinal.bindL path accessAtHead, agree, tail⟩
 
+/-- Replay the left prelude in common data and recover the corresponding
+original process path. At the successful cut the viewed rank is zero.
+The returned suffix starts at exactly the viewed state used by that proof. -/
+theorem original_rank_zero_view {OS : Type} {model : Model OS} {choose : Selector OS}
+    {l : Config OS} {common finish : State} {Z : Word → Prop} {a}
+    (T : Typed.TokEnv)
+    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (pre : (Person.ConvOrigExit.σL.spec T).pre a l.cpu.integer)
+    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
+    (data : AgZ Z l.cpu.integer common)
+    (run : Core.Run (stepOf cLc) (inDom Drc) l.cpu.integer finish)
+    (mapped : ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
+    (executable : ∀ u, inDom Drc u →
+      (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
+    ∃ (u : Config OS) (v viewedFinish : State),
+      (∃ cut ∈ Person.Fast.LPrelude.cuts, v.pc = cut.1) ∧
+      (v.pc = 0x8d69c → ∀ w : Nat → Word,
+        Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
+      Core.Steps (Execution.step (machine model Person.Orig.imgL choose)) Execution.running
+        (.current l) (.current u) ∧
+      AgZ Z u.cpu.integer v ∧
+      Core.Run (stepOf cLc) (inDom Drc) v viewedFinish ∧ AgZ Z finish viewedFinish := by
+  obtain ⟨viewedFinish, viewRun, finalAgree⟩ :=
+    Person.Fast.Heads.original_on_candidate_data T entry pre reads data run
+  obtain ⟨n, counted⟩ := viewRun.toN
+  have pc := (agz_pc data).symm.trans entry.pc
+  have live := (agz_exit data).symm.trans entry.live
+  have ra : l.cpu.integer.reg 1 = common.reg 1 := data.reg (some 1) rfl
+  obtain ⟨v, _, ⟨cut, zero⟩, took, tail, _⟩ :=
+    Person.Fast.LeftRankZero.prefix_rank pc live (ra ▸ entry.retAligned) counted
+  obtain ⟨u, path, agree, _⟩ := original_nest_on_elf (choose := choose)
+    T entry pre reads (.refl _) data took mapped executable
+  exact ⟨u, v, viewedFinish, cut, zero, path, agree, Core.Run.ofN tail, finalAgree⟩
+
+/-- The typed guarded entry selects the successful left cut in the
+common data view and reaches the corresponding physical original state. -/
+theorem original_typed_rank_zero_view {OS : Type} {model : Model OS} {choose : Selector OS}
+    {l : Config OS} {common finish : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
+    (T : Typed.TokEnv)
+    (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
+    (pre : Person.ConvCandPre.σL.Pre T ι F l.cpu.integer)
+    (guard : Person.ConvGuard.Guard common)
+    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
+    (data : AgZ Z l.cpu.integer common)
+    (run : Core.Run (stepOf cLc) (inDom Drc) l.cpu.integer finish)
+    (mapped : ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
+    (executable : ∀ u, inDom Drc u →
+      (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
+    ∃ (u : Config OS) (v viewedFinish : State),
+      v.pc = 0x8d69c ∧
+      (∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
+      (∀ x, ¬ (Spec.stackRegion common 352).mem x → v.mem x = common.mem x) ∧
+      Person.ConvE2E.KeptL common v ∧ Person.Fast.LeftSharedSlots.Holds common v ∧
+      Person.Fast.LeftGuardReplay.SavedParameters common v ∧
+      Person.Fast.LeftGuardReplay.InputShapeRegisters common v ∧
+      Person.Fast.LeftGuardReplay.SavedShape common v ∧
+      Person.Fast.LeftGuardReplay.RemainingPins common v ∧
+      Core.Steps (Execution.step (machine model Person.Orig.imgL choose)) Execution.running
+        (.current l) (.current u) ∧
+      AgZ Z u.cpu.integer v ∧
+      Core.Run (stepOf cLc) (inDom Drc) v viewedFinish ∧ AgZ Z finish viewedFinish := by
+  obtain ⟨viewedFinish, viewRun, finalAgree⟩ :=
+    Person.Fast.Heads.original_on_candidate_data (a := (ι, F)) T entry pre reads data run
+  obtain ⟨n, counted⟩ := viewRun.toN
+  have ra : l.cpu.integer.reg Reg.ra = common.reg Reg.ra := data.reg (some Reg.ra) rfl
+  have sp : l.cpu.integer.reg Reg.sp = common.reg Reg.sp := data.reg (some Reg.sp) rfl
+  have virtualEntry : Entry Drc Person.ConvHot.ec common := by
+    refine ⟨(agz_pc data).symm.trans entry.pc, (agz_exit data).symm.trans entry.live, ?_, ?_, ?_⟩
+    · rw [← ra]; exact entry.ret
+    · rw [← ra]; exact entry.retAligned
+    · rw [← sp]; exact entry.sp
+  have virtualPre := Person.ConvCandPre.pre_agz T pre
+    (fun c hc x hx => reads x (Person.ConvCandPre.fp_readable Person.ConvCandPre.σL T hc hx)) data
+  obtain ⟨v, _, ⟨⟨cut, zero⟩, frame, kept, shared, params, inputs, shape, remaining⟩, took, tail, _⟩ :=
+    Person.Fast.LeftTypedHead.typed_guarded_rank_zero T virtualEntry virtualPre guard counted
+  obtain ⟨u, path, agree, _⟩ := original_nest_on_elf (choose := choose) (a := (ι, F))
+    T entry pre reads (.refl _) data took mapped executable
+  exact ⟨u, v, viewedFinish, cut, zero, frame, kept, shared, params, inputs, shape, remaining, path, agree, Core.Run.ofN tail, finalAgree⟩
+
 /-- Lift the candidate body to the actual Linux mappings and retain its
 frame from body entry, including the pack buffer and scratch writes. -/
 theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector OS}
@@ -86,9 +166,11 @@ theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector 
     (access : ReplayAccess Person.ConvFinal.cRcF Drc model.permissions model.executable r) :
     ∃ v : Config OS,
       ((∃ ρ t, PersonInitialMap.Ready ρ t ∧ PersonInitialMap.RankZero ρ t v.cpu.integer ∧
+        t.reg 2 = r.cpu.integer.reg 2 ∧ Person.Fast.PackSlots.Values r.cpu.integer t ∧
         MemoryFrame (⟨r.cpu.integer.reg 2, 136⟩ :: PersonInitialMap.scratch (t.reg 2) ++
           PersonInitialMap.packRegion ρ) r.cpu.integer.mem v.cpu.integer.mem) ∨
         (PersonInitialMap.Alternate v.cpu.integer ∧
+          ¬ Person.Fast.CandidateBodyFrame.BodySelection r.cpu.integer ∧
           MemoryFrame [⟨r.cpu.integer.reg 2, 136⟩] r.cpu.integer.mem v.cpu.integer.mem)) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
@@ -102,5 +184,7 @@ theorem candidate_body_on_elf {OS : Type} {model : Model OS} {choose : Selector 
     lift_bound_steps Person.ConvFinal.bindR took access, m, smaller, tail⟩
 
 #print axioms original_nest_on_elf
+#print axioms original_rank_zero_view
+#print axioms original_typed_rank_zero_view
 #print axioms candidate_body_on_elf
 end PersonScan.LinuxFinal

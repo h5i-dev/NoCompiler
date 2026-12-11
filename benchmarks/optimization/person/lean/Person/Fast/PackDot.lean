@@ -26,12 +26,17 @@ private theorem callAccepted :
 private theorem callMatches : ∀ pc w, DotCall.code.fetch pc = some w → cRcF.fetch pc = some w :=
   PersonFinalMatches.rightMatched (by decide +kernel) (by decide) (by decide)
 
+/-- Registers read again at the next candidate pixel or channel-pair cut. -/
+def carried : List Reg := [2, 9, 18, 19, 21, 22, 24, 25, 26, 27]
+
 private theorem callShape : callOuts.all (fun o =>
     o.1.pc == some 0x10e558 && o.1.mem == .mvar 0 &&
     Gen.get o.1 1 == .lit 0x10e4b8 && Gen.get o.1 2 == .var 2 &&
     Gen.get o.1 10 == .var 21 &&
     Gen.get o.1 11 == .rop .add (.var 2) (.lit 136) &&
-    Gen.get o.1 12 == .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit 112))) = true := by
+    Gen.get o.1 12 == .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit 112)) &&
+    Gen.get o.1 23 == .var 23 && Gen.get o.1 20 == .var 20 &&
+    carried.all (fun r => Gen.get o.1 r.val == .var r.val)) = true := by
   decide +kernel
 
 structure Call (s u : State) : Prop where
@@ -43,6 +48,9 @@ structure Call (s u : State) : Prop where
   input : u.reg 10 = s.reg 21
   weights : u.reg 11 = s.reg 2 + 136
   chunks : u.reg 12 = loadVal .ld s.mem (s.reg 2 + 112)
+  output : u.reg 23 = s.reg 23
+  pixels : u.reg 20 = s.reg 20
+  registers : ∀ r ∈ carried, u.reg r = s.reg r
 
 /-- The exact five instructions between the rank-zero cut and the dot entry. -/
 theorem reachCall {s : State} (pc : s.pc = 0x10e4a4) (live : s.exit = none)
@@ -54,7 +62,7 @@ theorem reachCall {s : State} (pc : s.pc = 0x10e4a4) (live : s.exit = none)
       intro o ho _ u h
       have shape := List.all_eq_true.mp callShape o ho
       simp only [Bool.and_eq_true, beq_iff_eq] at shape
-      obtain ⟨⟨⟨⟨⟨⟨pc', mem⟩, link⟩, sp⟩, input⟩, weights⟩, chunks⟩ := shape
+      obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨pc', mem⟩, link⟩, sp⟩, input⟩, weights⟩, chunks⟩, output⟩, pixels⟩, registers⟩ := shape
       have word {i : Nat} (lt : i < 32) {a : Tm} (eq : Gen.get o.1 i = a) :
           u.reg ⟨i, lt⟩ = a.W (Gen.entryEnv (M := IM) s) := by
         have hw := h.2.2.1 i lt
@@ -63,9 +71,18 @@ theorem reachCall {s : State} (pc : s.pc = 0x10e4a4) (live : s.exit = none)
         simpa only [NoCompiler.Rel.regN, lt, dite_true] using hw
       have same := h.2.2.2.2.1
       rw [mem] at same
-      exact ⟨pc_of_output h pc', h.2.1, same, word (by decide) link,
+      refine ⟨pc_of_output h pc', h.2.1, same, word (by decide) link,
         word (by decide) sp, word (by decide) input, word (by decide) weights,
-        word (by decide) chunks⟩)
+        word (by decide) chunks, word (by decide) output, word (by decide) pixels, ?_⟩
+      intro r member
+      have pin := beq_iff_eq.mp (List.all_eq_true.mp registers r member)
+      have hlt := r.isLt
+      have eq := word hlt pin
+      change u.reg r = Gen.regN (M := IM) s r.val at eq
+      unfold Gen.regN at eq
+      simp only [if_pos hlt] at eq
+      change u.reg r = NoCompiler.Rel.regN s r.val at eq
+      simpa only [NoCompiler.Rel.regN, hlt, dite_true] using eq)
   exact ⟨u, m, post, steps, lt, tail⟩
 
 private theorem entry {s u : State} (h : Call s u) (sp : aligned (s.reg 2) 16) :
@@ -101,6 +118,44 @@ def high (ρ : Env) (t : State) (i : Nat) : Int :=
 
 /-- Interpret the checked pack invariant using the two filter rows at the
 original pack entry, and the buffer address installed by the checked call. -/
+def DotAtReturn (s f : State) (n : Nat) : Prop :=
+  f.pc = 0x10e4b8 ∧ f.exit = none ∧ f.reg 1 = 0x10e4b8 ∧
+  f.mem = s.mem ∧ f.reg 23 = s.reg 23 ∧
+  f.reg 20 = s.reg 20 ∧
+  (f.reg 10 = Person.ConvPairDot.pd s.mem (s.reg 21) (s.reg 2 + 136) (8 * n)) ∧
+  ∀ r ∈ carried, f.reg r = s.reg r
+
+/-- Advance any repeated pair head through the same linked dot function.
+This does not run the first pack map a second time. -/
+theorem dot_at_return {s : State} {chunks : Nat}
+    (pc : s.pc = 0x10e4a4) (live : s.exit = none) (ra : aligned (s.reg 1) 4)
+    (sp : aligned (s.reg 2) 16) (positive : 0 < chunks) (bound : chunks < 2 ^ 32)
+    (count : loadVal .ld s.mem (s.reg 2 + 112) = BitVec.ofNat 64 chunks) :
+    Prefix s (fun f => DotAtReturn s f chunks) := by
+  intro n sf run
+  obtain ⟨u, m, args, took, shorter, tail⟩ := reachCall pc live ra run
+  have sub : ∀ v, inDom PersonDotReplay.D v → inDom Drc v :=
+    fun v h => ⟨dotSub v.pc h.1, h.2⟩
+  obtain ⟨f, k, dot, afterDot, le, _⟩ := tail.split sub
+  have result := PersonDotReplay.replay_run (entry args sp) positive bound
+    (args.chunks.trans count) dot
+  obtain ⟨ret, alive, mem, accum, kept⟩ := result
+  refine ⟨f, k, ⟨ret.trans args.link, alive, (kept 1 (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide)).trans args.link, mem.trans args.mem,
+    (kept 23 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.output,
+    (kept 20 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans args.pixels,
+    ?_, ?_⟩, took.trans (ReplaceUntypedRV64.steps_of_run sub dot), by omega, afterDot⟩
+  · rw [accum, args.mem, args.input, args.weights]
+  · intro r member
+    have separate : r ≠ 10 ∧ r ≠ 11 ∧ r ≠ 12 ∧ r ≠ 13 ∧ r ≠ 14 ∧ r ≠ 15 := by
+      exact of_decide_eq_true (List.all_eq_true.mp
+        (show carried.all (fun i => decide (i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧
+          i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15)) = true by decide +kernel) r member)
+    exact (kept r separate.1 separate.2.1 separate.2.2.1 separate.2.2.2.1
+      separate.2.2.2.2.1 separate.2.2.2.2.2).trans (args.registers r member)
+
+#print axioms dot_at_return
+
 theorem packedArguments {ρ : Env} {t v u : State} {n : Nat}
     (ready : Ready ρ t) (cut : RankZero ρ t v) (call : Call v u)
     (depth : (J.NN ρ).toNat = 8 * n) :

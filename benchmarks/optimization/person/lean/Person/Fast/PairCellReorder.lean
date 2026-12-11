@@ -1,3 +1,5 @@
+import Person.Fast.DisjointCellFrame
+import Person.Nest.OutputZoneRows
 import Person.Fast.PairCell
 import Person.Fast.PairCellLeftPins
 import Person.Fast.CoreLU
@@ -327,14 +329,14 @@ theorem left_finish {u u' : State} {x : Word}
 theorem right_mem_outside_stack {raw : Bool} {dec : Path → Tm → Option Bool} {w0 : Nat → Word}
     {vals : List Tm} {u u' : State} {x y : Word}
     (r : CheckedCell (comparedRight raw) cRcF dec vals w0 u u' x)
-    (outside : y.toNat < (r.env.w 2).toNat ∨ (r.env.w 2).toNat + 2384 ≤ y.toNat) :
+    (outside : ¬ (⟨r.env.w 2, 2384⟩ : Region).mem y) :
     r.env.m 1 y = u.mem y := by
   have hold := compared_head raw r.facts
   have hsp := (Person.ConvNest.headR hold).2.2.2.2.2.2.2.2.2
   have noWrap : (r.env.w 2).toNat + 2384 < 2 ^ 64 := by omega
   have stack : stackSt 2384 (comparedRight raw).start.mem = some 1 := by cases raw <;> native_decide
   have mem : u.mem = (comparedRight raw).start.mem.M r.env := r.start.2.2.2.2.1
-  rw [mem, stackSt_M_outside outside noWrap stack]
+  rw [mem, Person.Fast.DisjointCellFrame.stackSt_mem_of_disjoint stack noWrap outside]
 theorem right_operand_of_byte_frame {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0 : Nat → Word}
     {valsL valsR : List Tm} {u u' v v' : State} {x : Word}
     (l : CheckedCell cert.left cLc decL valsL w0 u u' x)
@@ -343,7 +345,7 @@ theorem right_operand_of_byte_frame {raw : Bool} {decL decR : Path → Tm → Op
     (k : Nat) (hk : k ∈ [11, 12, 17])
     (outside : ∀ i < 4,
       let y := w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat) + BitVec.ofNat 64 i
-      y.toNat < (r.env.w 2).toNat ∨ (r.env.w 2).toNat + 2384 ≤ y.toNat) :
+      ¬ (⟨r.env.w 2, 2384⟩ : Region).mem y) :
     Person.Fast.PairCellFinish.pairOperand r.env e.val k =
       loadVal .lw v.mem (w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat)) := by
   have hk32 : k < 32 := by simp at hk; omega
@@ -377,7 +379,7 @@ theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0
     · exact ⟨h.BI1, h.BI2⟩
   apply right_operand_of_byte_frame (raw := raw) l r e channel k hk
   intro i hi
-  apply Or.inl
+  change ¬ (w0 k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat) + BitVec.ofNat 64 i - r.env.w 2).toNat < 2384
   rw [← l.regs k hk32, BitVec.add_assoc, ← BitVec.ofNat_add,
     r.regs 2 (by decide), ← l.regs 2 (by decide)]
   have hoc := BitVec.lt_def.mp h.oc
@@ -386,8 +388,12 @@ theorem right_operand {raw : Bool} {decL decR : Path → Tm → Option Bool} {w0
     Person.ConvLinks.toNat_mul_lt _ _ (by change 4 * (l.env.w 30).toNat < 2 ^ 64; omega)
   obtain ⟨atNat, below⟩ := Person.NestArith.below bound.1 bound.2
     (k := 4 * (l.env.w 35).toNat + i) (by rw [scale]; omega)
-  rw [atNat]
-  exact Nat.lt_of_lt_of_le below (BitVec.le_def.mp (BitVec.le_trans h.O1 h.Osp))
+  have lower := Nat.lt_of_lt_of_le below (BitVec.le_def.mp (BitVec.le_trans h.O1 h.Osp))
+  have stack : (l.env.w 2).toNat < 2 ^ 60 := BitVec.lt_def.mp h.sp
+  generalize hs : l.env.w 2 = sp at lower stack ⊢
+  generalize he : l.env.w k + BitVec.ofNat 64 (4 * (l.env.w 35).toNat + i) = x at atNat ⊢
+  rw [← atNat] at lower
+  bv_omega
 
 /-- Every input byte for the pixel and filter byte for an output channel
 agrees between the two visit memories. Bounds are in the cut's coordinates. -/
@@ -692,15 +698,15 @@ theorem left_visit :
 theorem left_visit_sound : DecSound (decTab Person.ConvNest.tabL Person.LevelDec.decV) :=
   decTab_sound Person.ConvNest.tabL_ok Person.LevelDec.decV_sound
 
-/-- The current right cut carries extra path facts. A sound subset lookup
-allows the existing visit rows to apply under the stronger path. -/
+/-- Use the nonoverlap rows for right-cell frame checks and retain the
+existing decision rows for the other visit obligations. -/
 theorem right_visit :
-    cert.right.visitOk Lowered.isa (decTabSub Person.ConvNest.tabR Person.LevelDec.decV)
+    cert.right.visitOk Lowered.isa Person.ConvNest.OutputZoneRows.visitDec
       cert.out cert.len cert.lim = true := by
   native_decide
 
-theorem right_visit_sound : DecSound (decTabSub Person.ConvNest.tabR Person.LevelDec.decV) :=
-  decTabSub_sound Person.ConvNest.tabR_ok Person.LevelDec.decV_sound
+theorem right_visit_sound : DecSound Person.ConvNest.OutputZoneRows.visitDec :=
+  Person.ConvNest.OutputZoneRows.visitDec_sound
 
 open Person.Fast.PairCellRightSegment in
 theorem right_frame_ok {v : State}
@@ -708,7 +714,7 @@ theorem right_frame_ok {v : State}
     (spec.toSide mach Lowered.isa Person.Fast.PairCellRightSegment.dec cRcF Drc w0 NR).Ok
       (cert.out.W (env0 w0)) (cert.len.W (env0 w0)).toNat (spec.Z Lowered.isa w0) := by
   have visit : spec.visitOk Lowered.isa
-      (decTabSub Person.ConvNest.tabR Person.LevelDec.decV) cert.out cert.len cert.lim = true := by
+      Person.ConvNest.OutputZoneRows.visitDec cert.out cert.len cert.lim = true := by
     native_decide
   apply spec_ok_at (Lowered.symU Person.RqContract.u) right_visit_sound
     (by native_decide) visit w0 NR inv

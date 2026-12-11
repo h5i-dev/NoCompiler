@@ -43,6 +43,9 @@ structure MapEntry (ρ : Env) (t : State) : Prop where
 structure Ready (ρ : Env) (t : State) : Prop extends MapEntry ρ t where
   height : HasHeight (t.reg 2) t.mem
   alignedLink : aligned (t.reg 1) 4
+  pairZero : loadVal .ld t.mem (t.reg 2 + 88) = 0#64
+
+def entryArgPins : List (Reg × Nat) := [(9, 37), (24, 44), (25, 45), (27, 46)]
 
 structure Resume (ρ : Env) (t u : State) : Prop where
   pc : u.pc = 0x10e418
@@ -52,6 +55,9 @@ structure Resume (ρ : Env) (t u : State) : Prop where
   baseEq : J.base.W ρ = t.reg 2 + 136
   bound : (J.NN ρ).toNat ≤ 256
   packed : Packed ρ u.mem
+  filter : u.reg 16 = ρ.w 34
+  depth : u.reg 26 = ρ.w 35
+  keptArgs : ∀ q ∈ entryArgPins, u.reg q.1 = t.reg q.1
 
 theorem wholePack (ρ : Env) {t : State} (ready : MapEntry ρ t) :
     Summary t (fun u => Resume ρ t u ∧ MemoryFrame (packRegion ρ) t.mem u.mem) := by
@@ -78,13 +84,33 @@ theorem wholePack (ρ : Env) {t : State} (ready : MapEntry ρ t) :
     rw [h]
     funext x
     exact headPacked.1 x (by simp)
-  refine ⟨u, m, ⟨⟨endPC, live, ?_, ?_, ?_, ?_, packed.2⟩, ?_⟩, took, Nat.le_of_lt lt, tail⟩
+  refine ⟨u, m, ⟨⟨endPC, live, ?_, ?_, ?_, ?_, packed.2, ?_, ?_, ?_⟩, ?_⟩, took, Nat.le_of_lt lt, tail⟩
   · exact spE.trans ((fixed 33 (by decide) (by decide)).trans ((pins' 33 (by decide)).symm.trans spH.symm))
   · exact linkE.trans ((fixed 36 (by decide) (by decide)).trans ((pins' 36 (by decide)).symm.trans linkH.symm))
   · change ρ.w 33 + 136 = t.reg 2 + 136
     rw [spH, pins' 33 (by decide)]
   · change (ρ.w 35 - 0).toNat ≤ 256
     simpa using bound
+  · exact (endRegs (16, .var 34) (by decide)).trans (fixed 34 (by decide) (by decide))
+  · exact (endRegs (26, .var 35) (by decide)).trans (fixed 35 (by decide) (by decide))
+  · intro q hq
+    have slot (reg : Reg) (var : Nat)
+        (atHead : (reg, .var var) ∈ J.C.regsL)
+        (atExit : (reg, .var var) ∈ J.E.regsL)
+        (inFixed : var ∈ J.fixed) (inVars : var ∈ J.E.vars) :
+        u.reg reg = t.reg reg := by
+      have eh := endRegs (reg, .var var) atExit
+      have hh := headRegs (reg, .var var) atHead
+      change Rel.regN u reg.val = e.w var at eh
+      change Rel.regN t reg.val = r.w var at hh
+      simpa only [Rel.regN, dif_pos reg.isLt] using
+        eh.trans ((fixed var inFixed inVars).trans ((pins' var inFixed).symm.trans hh.symm))
+    simp only [entryArgPins, List.mem_cons, List.not_mem_nil, or_false] at hq
+    rcases hq with rfl | rfl | rfl | rfl
+    · exact slot 9 37 (by decide) (by decide) (by decide) (by decide)
+    · exact slot 24 44 (by decide) (by decide) (by decide) (by decide)
+    · exact slot 25 45 (by decide) (by decide) (by decide) (by decide)
+    · exact slot 27 46 (by decide) (by decide) (by decide) (by decide)
   · intro x outside
     apply (packed.1 x ?_).trans (congrFun mem0 x).symm
     exact Nat.le_of_not_gt fun hit => outside ⟨_, List.mem_singleton_self _, hit⟩
@@ -177,20 +203,48 @@ private theorem suffixShape : suffixOuts.all (fun o =>
   decide +kernel
 
 private theorem savedHeightSeed {ρ : Env} {t u : State}
-    (ready : Ready ρ t) (ended : Resume ρ t u)
+    (heightAtEntry : HasHeight (t.reg 2) t.mem) (ended : Resume ρ t u)
     (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
     RPostMapGuarded.seed.Holds (Gen.entryEnv (M := IM) u) := by
   have sep : Footprint.Disjoint (savedHeight (t.reg 2)) (packRegion ρ) := by
     rintro x ⟨r, hm, hit⟩
     cases List.mem_singleton.mp hm
     exact beforePack ended.baseEq ended.bound (by decide : 64 + 8 ≤ 136) hit
-  have height := frame.transport (heightLocal _) sep ready.height
+  have height := frame.transport (heightLocal _) sep heightAtEntry
   apply factsPath_holds
   intro f hf
   cases List.mem_singleton.mp hf
   change (loadVal .ld u.mem (u.reg 2 + 64) != 0) = true
   rw [ended.sp]
   exact bne_iff_ne.mpr height
+
+private def loaded (off : Word) : Tm := .ld .ld (.mvar 0) (atOff off)
+
+def copiedSlots : List Word := [16, 24, 32, 40, 48, 56, 64, 80, 88, 112, 128]
+
+private theorem suffixCellPins : suffixOuts.all (fun o =>
+    (get o.1 20 == loaded 16) && (get o.1 26 == .var 26) &&
+    (nf (.ld .ld o.1.mem (atOff 72)) == .var 16) &&
+    copiedSlots.all (fun off => nf (.ld .ld o.1.mem (atOff off)) == loaded off)) = true := by
+  decide +kernel
+
+private def pairAdvance : Tm := .rop .mul (.lit 4) (loaded 88)
+private def oddAdvance : Tm := .rop .or (.lit 4) pairAdvance
+
+private theorem suffixOperandPins : suffixOuts.all (fun o =>
+    (get o.1 18 == .rop .add (loaded 40) pairAdvance) &&
+    (get o.1 19 == .rop .add oddAdvance (loaded 40)) &&
+    (get o.1 22 == .rop .add oddAdvance (loaded 32)) &&
+    (get o.1 23 == loaded 80) &&
+    (get o.1 24 == .var 24) &&
+    (nf (.ld .ld o.1.mem (atOff 96)) == .rop .add (.var 24) oddAdvance) &&
+    (nf (.ld .ld o.1.mem (atOff 104)) == .rop .add (.var 24) pairAdvance) &&
+    (nf (.ld .ld o.1.mem (atOff 120)) == .rop .add (loaded 32) pairAdvance)) = true := by
+  decide +kernel
+
+private theorem suffixArgPins : suffixOuts.all (fun o =>
+    entryArgPins.all (fun q => get o.1 q.1.val == .var q.1.val)) = true := by
+  decide +kernel
 
 /-- At the first pixel, the packed words and the saved dot arguments originate
     in the pack loop and its entry frame. -/
@@ -205,6 +259,56 @@ structure RankZero (ρ : Env) (t v : State) : Prop where
   bound : (J.NN ρ).toNat ≤ 256
   packed : Packed ρ v.mem
   frame : MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
+  remainingPixels : v.reg 20 = loadVal .ld t.mem (t.reg 2 + 16)
+  depth : v.reg 26 = ρ.w 35
+  filterSlot : loadVal .ld v.mem (v.reg 2 + 72) = ρ.w 34
+  copied : ∀ off ∈ copiedSlots, loadVal .ld v.mem (v.reg 2 + off) =
+    loadVal .ld t.mem (t.reg 2 + off)
+  evenShift : v.reg 18 = loadVal .ld t.mem (t.reg 2 + 40)
+  oddShift : v.reg 19 = loadVal .ld t.mem (t.reg 2 + 40) + 4#64
+  oddMultiplier : v.reg 22 = loadVal .ld t.mem (t.reg 2 + 32) + 4#64
+  oddOutput : v.reg 23 = loadVal .ld t.mem (t.reg 2 + 80)
+  oddBiasSlot : loadVal .ld v.mem (v.reg 2 + 96) = v.reg 24 + 4#64
+  evenBiasSlot : loadVal .ld v.mem (v.reg 2 + 104) = v.reg 24
+  evenMultiplierSlot : loadVal .ld v.mem (v.reg 2 + 120) =
+    loadVal .ld t.mem (t.reg 2 + 32)
+
+  keptArgs : ∀ q ∈ entryArgPins, v.reg q.1 = t.reg q.1
+
+
+/-- The checked suffix at a pair with an arbitrary saved channel index. -/
+structure RepackedHead (ρ : Env) (t v : State) : Prop where
+  pc : v.pc = 0x10e4a4
+  live : v.exit = none
+  sp : v.reg 2 = t.reg 2
+  link : v.reg 1 = t.reg 1
+  input : v.reg 21 = loadVal .ld t.mem (t.reg 2 + 48)
+  chunks : loadVal .ld v.mem (v.reg 2 + 112) = loadVal .ld t.mem (t.reg 2 + 112)
+  baseEq : J.base.W ρ = t.reg 2 + 136
+  bound : (J.NN ρ).toNat ≤ 256
+  packed : Packed ρ v.mem
+  frame : MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
+  remainingPixels : v.reg 20 = loadVal .ld t.mem (t.reg 2 + 16)
+  depth : v.reg 26 = ρ.w 35
+  filterSlot : loadVal .ld v.mem (v.reg 2 + 72) = ρ.w 34
+  copied : ∀ off ∈ copiedSlots, loadVal .ld v.mem (v.reg 2 + off) =
+    loadVal .ld t.mem (t.reg 2 + off)
+  evenShift : v.reg 18 = loadVal .ld t.mem (t.reg 2 + 40) +
+    4#64 * loadVal .ld t.mem (t.reg 2 + 88)
+  oddShift : v.reg 19 = loadVal .ld t.mem (t.reg 2 + 40) +
+    (4#64 ||| 4#64 * loadVal .ld t.mem (t.reg 2 + 88))
+  oddMultiplier : v.reg 22 = loadVal .ld t.mem (t.reg 2 + 32) +
+    (4#64 ||| 4#64 * loadVal .ld t.mem (t.reg 2 + 88))
+  oddOutput : v.reg 23 = loadVal .ld t.mem (t.reg 2 + 80)
+  oddBiasSlot : loadVal .ld v.mem (v.reg 2 + 96) =
+    v.reg 24 + (4#64 ||| 4#64 * loadVal .ld t.mem (t.reg 2 + 88))
+  evenBiasSlot : loadVal .ld v.mem (v.reg 2 + 104) =
+    v.reg 24 + 4#64 * loadVal .ld t.mem (t.reg 2 + 88)
+  evenMultiplierSlot : loadVal .ld v.mem (v.reg 2 + 120) =
+    loadVal .ld t.mem (t.reg 2 + 32) + 4#64 * loadVal .ld t.mem (t.reg 2 + 88)
+
+  keptArgs : ∀ q ∈ entryArgPins, v.reg q.1 = t.reg q.1
+
 
 private theorem savedDotFrame {ρ : Env} {t u : State} (ended : Resume ρ t u)
     (frame : MemoryFrame (packRegion ρ) t.mem u.mem) {off : Nat} (window : off + 8 ≤ 136) :
@@ -213,17 +317,18 @@ private theorem savedDotFrame {ρ : Env} {t u : State} (ended : Resume ρ t u)
   NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr fun i hi =>
     frame _ (beforePack ended.baseEq ended.bound window (wordBytes hi)))
 
-theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
+theorem suffixAfterPack {ρ : Env} {t u : State}
+    (height : HasHeight (t.reg 2) t.mem) (ra : aligned (t.reg 1) 4)
     (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
-    Prefix u (RankZero ρ t) := by
+    Prefix u (RepackedHead ρ t) := by
   intro n sf run
   have rep := Gen.entrySide_rep (M := IM) 1 u RPostMapGuarded.entry ended.pc ended.live trivial
   have link : IM.retOk ((Gen.entryEnv (M := IM) u).w 1) := by
     change aligned (u.reg 1) 4
     rw [ended.link]
-    exact ready.alignedLink
-  have result := applyPlan (Post := RankZero ρ t)
-    PersonFinalMatches.post commitPlan rep link (savedHeightSeed ready ended frame) run ?_
+    exact ra
+  have result := applyPlan (Post := RepackedHead ρ t)
+    PersonFinalMatches.post commitPlan rep link (savedHeightSeed height ended frame) run ?_
   · obtain ⟨v, m, post, took, tail, lt⟩ := result
     exact ⟨v, m, post, took, lt, tail⟩
   · intro o ho _ v hr
@@ -288,12 +393,109 @@ theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
         · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 72)).toNat
           bv_omega
     have packed := MemoryFrame.after_cut frame frameS (packedLocal ρ ended.bound) sep ended.packed
+    have operandPins := List.all_eq_true.mp suffixOperandPins o ho
+    simp only [Bool.and_eq_true, beq_iff_eq] at operandPins
+    obtain ⟨⟨⟨⟨⟨⟨⟨evenShift, oddShift⟩, oddMul⟩, oddOut⟩, biasReg⟩, oddBias⟩, evenBias⟩, evenMul⟩ :=
+      operandPins
+    let env := Gen.entryEnv (M := IM) u
+    have saved (off : Nat) (h : off + 8 ≤ 136) :
+        (loaded (BitVec.ofNat 64 off)).W env = loadVal .ld t.mem (t.reg 2 + BitVec.ofNat 64 off) := by
+      change loadVal .ld u.mem (u.reg 2 + BitVec.ofNat 64 off) = _
+      rw [ended.sp]
+      exact savedDotFrame ended frame h
+    have pair : pairAdvance.W env = 4#64 * loadVal .ld t.mem (t.reg 2 + 88) := by
+      change 4#64 * (loaded 88#64).W env = _
+      rw [saved 88 (by decide)] <;> rfl
+    have odd : oddAdvance.W env = 4#64 ||| 4#64 * loadVal .ld t.mem (t.reg 2 + 88) := by
+      change 4#64 ||| pairAdvance.W env = _
+      rw [pair]
+    have reg (r : Reg) {term : Tm} (pin : get o.1 r.val = term) : v.reg r = term.W env := by
+      have value : Rel.regN v r.val = term.W env :=
+        (hr.2.2.1 r.val r.isLt).trans (congrArg (Tm.W env) pin)
+      simpa only [Rel.regN, dif_pos r.isLt] using value
+    have slot (off : Word) {term : Tm} (pin : nf (.ld .ld o.1.mem (atOff off)) = term) :
+        loadVal .ld v.mem (v.reg 2 + off) = term.W env := by
+      rw [spV, hm]
+      exact (nf_W env _).symm.trans (congrArg (Tm.W env) pin)
     refine ⟨pc_of_output hr pcs, hr.2.1, spV.trans ended.sp, linkV.trans ended.link,
-      ?_, ?_, ended.baseEq, ended.bound, packed.1, packed.2⟩
+      ?_, ?_, ended.baseEq, ended.bound, packed.1, packed.2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [inputV, ended.sp]
       exact savedDotFrame ended frame (off := 48) (by decide)
     · rw [spV, chunksV, ended.sp]
       exact savedDotFrame ended frame (off := 112) (by decide)
+    all_goals
+      have pins := List.all_eq_true.mp suffixCellPins o ho
+      simp only [Bool.and_eq_true, beq_iff_eq] at pins
+    · have pixels := hr.2.2.1 20 (by decide)
+      rw [pins.1.1.1] at pixels
+      change v.reg 20 = loadVal .ld u.mem (u.reg 2 + 16) at pixels
+      rw [pixels, ended.sp]
+      exact savedDotFrame ended frame (off := 16) (by decide)
+    · have depth := hr.2.2.1 26 (by decide)
+      rw [pins.1.1.2] at depth
+      exact depth.trans ended.depth
+    · let env := Gen.entryEnv (M := IM) u
+      have word := (nf_W env _).symm.trans (congrArg (Tm.W env) pins.1.2)
+      rw [spV, hm]
+      exact word.trans ended.filter
+    · intro off member
+      have small : off.toNat + 8 ≤ 136 := by
+        simp only [copiedSlots, List.mem_cons, List.not_mem_nil, or_false] at member
+        rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+      let env := Gen.entryEnv (M := IM) u
+      have literal := beq_iff_eq.mp (List.all_eq_true.mp pins.2 off member)
+      have word := (nf_W env _).symm.trans (congrArg (Tm.W env) literal)
+      rw [spV, hm]
+      exact word.trans (by
+        change loadVal .ld u.mem (u.reg 2 + off) = _
+        rw [ended.sp]
+        simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using
+          savedDotFrame ended frame (off := off.toNat) small)
+    · rw [reg 18 evenShift]
+      change (loaded 40#64).W env + pairAdvance.W env = _
+      rw [pair, saved 40 (by decide)] <;> rfl
+    · rw [reg 19 oddShift]
+      change oddAdvance.W env + (loaded 40#64).W env = _
+      rw [odd, saved 40 (by decide), BitVec.add_comm] <;> rfl
+    · rw [reg 22 oddMul]
+      change oddAdvance.W env + (loaded 32#64).W env = _
+      rw [odd, saved 32 (by decide), BitVec.add_comm] <;> rfl
+    · exact (reg 23 oddOut).trans (saved 80 (by decide))
+    · rw [slot 96 oddBias, reg 24 biasReg]
+      change u.reg 24 + oddAdvance.W env = _
+      rw [odd] <;> rfl
+    · rw [slot 104 evenBias, reg 24 biasReg]
+      change u.reg 24 + pairAdvance.W env = _
+      rw [pair] <;> rfl
+    · rw [slot 120 evenMul]
+      change (loaded 32#64).W env + pairAdvance.W env = _
+      rw [pair, saved 32 (by decide)] <;> rfl
+
+    · intro q hq
+      have saved := beq_iff_eq.mp (List.all_eq_true.mp (List.all_eq_true.mp suffixArgPins o ho) q hq)
+      exact (reg q.1 saved).trans (by
+        change Gen.regN (M := IM) u q.1.val = t.reg q.1
+        change (if q.1.val < 32 then IM.reg u q.1.val else if 64 ≤ q.1.val then IM.xw u q.1.val else 0) = t.reg q.1
+        rw [if_pos q.1.isLt]
+        change Rel.regN u q.1.val = t.reg q.1
+        simpa only [Rel.regN, dif_pos q.1.isLt] using ended.keptArgs q hq)
+
+
+
+theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
+    (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    Prefix u (RankZero ρ t) := by
+  intro n finish run
+  obtain ⟨v, m, h, steps, less, tail⟩ := suffixAfterPack ready.height ready.alignedLink ended frame run
+  refine ⟨v, m, ⟨h.pc, h.live, h.sp, h.link, h.input, h.chunks, h.baseEq, h.bound,
+    h.packed, h.frame, h.remainingPixels, h.depth, h.filterSlot, h.copied,
+    ?_, ?_, ?_, h.oddOutput, ?_, ?_, ?_, h.keptArgs⟩, steps, less, tail⟩
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.add_zero] using h.evenShift
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.or_zero] using h.oddShift
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.or_zero] using h.oddMultiplier
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.or_zero] using h.oddBiasSlot
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.add_zero] using h.evenBiasSlot
+  · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.add_zero] using h.evenMultiplierSlot
 
 theorem suffixWithFrame {ρ : Env} {t u : State} (ready : Ready ρ t)
     (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
