@@ -2,7 +2,7 @@ import PersonScan.ShapeModel
 
 namespace PersonScan.ConvEvalPrefix
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open PersonScan.CallerProvenance PersonScan.CallerPlans PersonScan.ConvEvalFrame
 open PersonScan.MemcpyWordcopy PersonScan.ShapeModel
 
@@ -14,6 +14,117 @@ def localPc (s : State) : Prop := PrefixPC s.pc ∨ HelperPC s.pc
 def boundary (s : State) : Prop := localPc s ∨ s.pc = 0x909c8 ∨ s.pc = 0x8dd8c
 
 def domain (s : RV64Mixed.State) : Prop := localPc s.integer ∨ ShapeCallPC s ∨ QuantizedPC s.integer
+
+private def addresses (base : Word) (n : Nat) : List Word :=
+  (List.range n).map (fun k => base + BitVec.ofNat 64 (4*k))
+
+private def localWords : List Word :=
+  addresses 0x8b900 312 ++ helperSlices.flatMap (fun r => addresses r.1 r.2)
+
+private theorem localWords_correct {s : State} : s.pc ∈ localWords ↔ localPc s := by
+  unfold localWords addresses localPc PrefixPC HelperPC
+  simp only [List.mem_append, List.mem_map, List.mem_flatMap, List.mem_range, eq_comm]
+  rfl
+
+private def nestedWord (pc : Word) : Bool :=
+  decide (ShapeEnter.domain.mem pc ∨ pc = 0x909f4) ||
+    isMemcpyPC pc || decide (pc ∈ ([0xc9ab0, 0x909f8, 0x909fc, 0x90a00, 0x90a10] : List Word)) ||
+    decide (QuantizedSetup.domain.mem pc ∨ pc = 0x8dde8 ∨ RuntimePadding.domain.mem pc ∨
+      pc = 0x90a2c ∨ QuantizedRestore.domain.mem pc)
+
+private theorem nestedWord_shape {s : RV64Mixed.State} (call : ShapeCallPC s) : nestedWord s.integer.pc = true := by
+  unfold nestedWord
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  rcases call with enter | memcpyCall | body | memcpyRet | resumed | normalRet | nullRet
+  · exact Or.inl (Or.inl (Or.inl (Or.inl enter.1)))
+  · exact Or.inl (Or.inl (Or.inl (Or.inr memcpyCall)))
+  · exact Or.inl (Or.inl (Or.inr (List.contains_iff_mem.mpr body.1)))
+  · exact Or.inl (Or.inr (by simp [memcpyRet]))
+  · have wherePc : s.integer.pc ∈ ([0x909f8, 0x909fc] : List Word) := resumed
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at wherePc
+    rcases wherePc with h | h <;> exact Or.inl (Or.inr (by simp [h]))
+  · exact Or.inl (Or.inr (by simp [normalRet]))
+  · exact Or.inl (Or.inr (by simp [nullRet]))
+
+private theorem nestedWord_quantized {s : State} (call : QuantizedPC s) : nestedWord s.pc = true := by
+  unfold nestedWord
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  rcases call with start | padCall | pad | padRet | ready
+  · exact Or.inr (Or.inl start.1)
+  · exact Or.inr (Or.inr (Or.inl padCall))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl pad.1)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl padRet))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ready.1))))
+
+private def landing (pc : Word) : Bool :=
+  localWords.contains pc || pc == 0x909c8 || pc == 0x8dd8c || !nestedWord pc
+
+private theorem landing_correct {s : RV64Mixed.State} (allow : landing s.integer.pc = true)
+    (inside : domain s) : boundary s.integer := by
+  simp only [landing, Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at allow
+  rcases allow with ((within | shape) | quantized) | outside
+  · exact Or.inl (localWords_correct.mp within)
+  · exact Or.inr (Or.inl shape)
+  · exact Or.inr (Or.inr quantized)
+  · rcases inside with within | shape | quantized
+    · exact Or.inl within
+    · rw [nestedWord_shape shape] at outside
+      contradiction
+    · rw [nestedWord_quantized quantized] at outside
+      contradiction
+
+noncomputable def localSuccessors (pc : Word) : Option (List Word) := do
+  let raw ← fetchG Person.Orig.getL 0x8341c pc
+  let op ← RV64Mixed.decodeFetched raw
+  staticSuccs pc raw.1 op
+
+private theorem checkedLandings :
+    localWords.all (fun p => ((localSuccessors p).getD []).all landing) = true := by decide +kernel
+
+/-- Every static ConvEval edge entering the checked domain reaches a valid
+proof boundary. Only actual indirect edges need dynamic target provenance. -/
+theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {u v : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (start : localPc u.cpu.integer)
+    (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v)
+    (inside : domain v.cpu)
+    (indirect : localSuccessors u.cpu.integer.pc = none → boundary v.cpu.integer) :
+    boundary v.cpu.integer := by
+  cases successors : localSuccessors u.cpu.integer.pc with
+  | none => exact indirect successors
+  | some next =>
+    obtain ⟨raw, op, fetched, decoded, targets⟩ :
+        ∃ raw op, Person.Orig.imgL.fetch u.cpu.integer.pc = some raw ∧
+          RV64Mixed.decodeFetched raw = some op ∧ staticSuccs u.cpu.integer.pc raw.1 op = some next := by
+      unfold localSuccessors at successors
+      obtain ⟨raw, f, rest⟩ := Option.bind_eq_some_iff.mp successors
+      obtain ⟨op, d, targets⟩ := Option.bind_eq_some_iff.mp rest
+      exact ⟨raw, op, (congrFun Person.Orig.fetchL _).trans f, d, targets⟩
+    have currentFetch : img.fetch u.cpu.integer.pc = some raw := by
+      rcases image with rfl | rfl
+      · exact fetched
+      · have ⟨low, high⟩ : ¬ Person.ConvHot.Dc.mem u.cpu.integer.pc ∧ ¬ Person.ConvHot.Dq.mem u.cpu.integer.pc := by
+          have all : localWords.all (fun p =>
+            decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)) = true := by decide +kernel
+          exact of_decide_eq_true (List.all_eq_true.mp all _ (localWords_correct.mpr start))
+        exact (Person.ConvHot.hfetch _ low high).symm.trans fetched
+    have ordinary : img.fetch u.cpu.integer.pc ≠ some (.ordinary, 0x73) := by
+      rw [currentFetch]
+      intro eq
+      have rawEq := Option.some.inj eq
+      subst raw
+      have ecall : op = .integer .ecall := Option.some.inj (decoded.symm.trans rfl)
+      subst op
+      simp [staticSuccs, succI] at targets
+    have hw := (LinuxProcess.hardware_projection ordinary step).1
+    have reaches := step_succ hw currentFetch decoded targets
+    have proof := List.all_eq_true.mp checkedLandings _ (localWords_correct.mpr start)
+    rw [successors, Option.getD_some] at proof
+    exact landing_correct (List.all_eq_true.mp proof _ reaches) inside
+
+#print axioms ordinary_target_of_indirect
 
 /-- Concrete runtime facts feeding the checked GetTensorShape summary. The
 call-site pins come from the actual ConvEval argument setup. The heap and
