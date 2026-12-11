@@ -68,6 +68,12 @@ theorem storeCallback_bound : bound StoreCallback.code := by
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
+theorem convCallSetup_bound : bound ConvCallSetup.code := by
+  have h : bindB Person.Orig.imgL ConvCallSetup.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
 abbrev Prefix (code : Code) (domain : Dom) :=
   Core.ReplayPrefixOn (ReplaceCtxRV64.stepOf code) (inDom domain) (inDom domain)
 
@@ -142,6 +148,50 @@ theorem conv_save {s : State} (pc : s.pc = 0x8b8f4) (live : s.exit = none)
     exact read64_writeLE_same _ _ _
   · rw [saved, stack']
     exact read64_writeLE_same _ _ _
+
+structure HotCall (s t : State) : Prop where
+  pc : t.pc = 0x8d3e8
+  live : t.exit = none
+  link : t.reg 1 = 0x8be18
+  sp : t.reg 2 = s.reg 2
+  frame : ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
+    s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i)
+
+/-- The final call setup in ConvEval writes only the outgoing argument
+slots and establishes the return link for conv's typed entry. -/
+theorem conv_call_setup {s : State} (pc : s.pc = 0x8bde0) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix ConvCallSetup.code ConvCallSetup.domain s (HotCall s) := by
+  have shape : (outs ConvCallSetup.code ConvCallSetup.domain ConvCallSetup.cuts ConvCallSetup.fuel
+    ConvCallSetup.entry ConvCallSetup.tree).all (fun o =>
+      o.1.pc == some 0x8d3e8 && Gen.get o.1 1 == .lit 0x8be18 && Gen.get o.1 2 == .var 2 &&
+      base o.1.mem == .mvar 0 && stores o.1.mem == [(.var 2, 8), (addr 2 8, 8), (addr 2 16, 8)]) =
+      true := by decide +kernel
+  refine fun _ _ run => consume (c := ConvCallSetup.code) (D := ConvCallSetup.domain)
+    (cuts := ConvCallSetup.cuts) (fuel := ConvCallSetup.fuel) (tree := ConvCallSetup.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member u rep
+  have checked := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at checked
+  obtain ⟨⟨⟨⟨pc', ra⟩, sp⟩, baseEq⟩, footprint⟩ := checked
+  refine ⟨pc_of_output rep pc', rep.2.1, reg_of rep 1 ra, reg_of rep 2 sp, ?_⟩
+  intro i hi
+  have hm : u.mem = o.1.mem.M (Gen.entryEnv (M := mach ConvCallSetup.code) s) := rep.2.2.2.2.1
+  rw [hm, M_of_not_stores, baseEq]
+  · rfl
+  · intro p hp
+    rw [footprint] at hp
+    have hnat : (BitVec.ofNat 64 i).toNat < 16 := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+      exact hi
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl
+    · change 8 ≤ (s.reg 2 + 304 + BitVec.ofNat 64 i - s.reg 2).toNat
+      bv_omega
+    · change 8 ≤ (s.reg 2 + 304 + BitVec.ofNat 64 i - (s.reg 2 + 8)).toNat
+      bv_omega
+    · change 8 ≤ (s.reg 2 + 304 + BitVec.ofNat 64 i - (s.reg 2 + 16)).toNat
+      bv_omega
 
 structure RestoredConv (s u : State) : Prop where
   pc : u.pc = 0x8be48
@@ -355,6 +405,8 @@ theorem registered_frame {before after : Mem} {object : Word}
 #print axioms dispatcherCallback_bound
 #print axioms registerConv_bound
 #print axioms storeCallback_bound
+#print axioms convCallSetup_bound
+#print axioms conv_call_setup
 #print axioms conv_save
 #print axioms conv_restore
 #print axioms restored_from_saved

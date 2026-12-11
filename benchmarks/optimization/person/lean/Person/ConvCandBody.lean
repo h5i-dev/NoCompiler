@@ -49,12 +49,13 @@ def epi : List Instr := [.load .ld 1 2 24#12, .iop .addi 2 2 96#12, .jalr 0 1 0#
 theorem epi_has : Person.ConvRun.HasI cRcF 0x10e078#64 epi := hasI_of_check (by native_decide)
 theorem epi_sub : Dom.sub ([(0x10e078#64, 4 * epi.length)] : Dom) Drc := Dom.sub_of_subB (by native_decide)
 
-/-- From the return point with the saved `ra` (conv's caller, `0x8be18`) at `sp + 24`, the
-    epilogue leaves the hot region. -/
-theorem epi_reach {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none)
+/-- The patch restores the saved link and its 96-byte frame. Its final
+three instructions preserve every memory byte. -/
+theorem epi_return {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none)
     (hal : aligned (v.reg 2 + 24#64) 8)
     (hra : loadVal .ld v.mem (v.reg 2 + 24#64) = 0x8be18#64) :
-    Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) v := by
+    Reach cRcF Perm.top Drc (fun t => t.pc = 0x8be18 ∧ t.exit = none ∧
+      t.reg 2 = v.reg 2 + 96 ∧ t.mem = v.mem) v := by
   have h := epi_has
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
   refine Person.ConvRun.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
@@ -72,8 +73,18 @@ theorem epi_reach {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none)
   simp (config := { decide := true }) only [State.reg, State.setReg, State.setPc, State.upd, hra',
     ite_false, ite_true]
   simp only [show (0x8be18#64 + (0#12).signExtend 64) &&& ~~~1 = 0x8be18#64 by decide,
-    show aligned 0x8be18#64 4 by decide, ite_true, Reach.opt_some]
-  exact Core.Reach.done (fun ⟨hm, _⟩ => by simp [State.setPc, State.setReg] at hm; revert hm; native_decide)
+    Reach.opt_some]
+  exact Core.Reach.done ⟨rfl, hlive, rfl, rfl⟩
+
+/-- The original termination rule follows from the precise return effect. -/
+theorem epi_reach {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none)
+    (hal : aligned (v.reg 2 + 24#64) 8)
+    (hra : loadVal .ld v.mem (v.reg 2 + 24#64) = 0x8be18#64) :
+    Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) v :=
+  (epi_return hpc hlive hal hra).mono fun t h => by
+    intro inside
+    have outside : ¬ Drc.mem 0x8be18 := by decide +kernel
+    exact outside (h.1 ▸ inside.1)
 
 /-- A top-permission step from a state with a `P`-step is a `P`-step (same instruction; an
     `ecall`'s permission is already checked by the `P`-step). -/
