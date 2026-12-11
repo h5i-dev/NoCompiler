@@ -477,6 +477,30 @@ def PointsHold (f : Fn) (T : TokEnv) (a : Val × TokFp) (s0 : State) (c : Code) 
     Prop :=
   ∀ u, Steps c D s0 u → PtInv f T a s0 u
 
+/-- Add an ordinary Lean invariant to a typed execution. The step obligation can use
+    the source's checked type and its memory outside the entry write permission.
+    The original exit guarantee is retained. -/
+theorem PointsHold.refine {f : Fn} {T : TokEnv} {a : Val × TokFp} {s0 : State} {c : Code}
+    {D : Dom} {Q I Post : State → Prop} (points : PointsHold f T a s0 c D)
+    (run : Exec c ((f.sig.spec T).perm a s0) D Q s0) (initial : I s0)
+    (step : ∀ u v, D.mem u.pc → PtInv f T a s0 u →
+      (∀ x, ¬ ((f.sig.spec T).perm a s0).writable x → u.mem x = s0.mem x) →
+      I u → Step c ((f.sig.spec T).perm a s0) u v → I v)
+    (finish : ∀ u, Final D u → Q u → I u → Post u) :
+    Exec c ((f.sig.spec T).perm a s0) D (fun u => Q u ∧ Post u) s0 := by
+  refine Core.Reach.refine run initial (fun u v history inside inv next => ?_)
+    (fun u _ ⟨exit, post⟩ inv => ⟨exit, post, finish u exit post inv⟩)
+  let P := (f.sig.spec T).perm a s0
+  have facts {s t : State} (path : Core.Steps (Step c P) (fun st => D.mem st.pc) s t) :
+      Steps c D s t ∧ (∀ x, ¬ P.writable x → t.mem x = s.mem x) := by
+    induction path with
+    | refl => exact ⟨.refl _, fun _ _ => rfl⟩
+    | step hd hs _ ih =>
+      exact ⟨.step hd (hs.mono (Shared.Perm.le_top _)) ih.1,
+        fun x hx => (ih.2 x hx).trans (hs.frame x hx)⟩
+  obtain ⟨reach, frame⟩ := facts history
+  exact step u v inside (points u reach) frame inv next
+
 /-- **Adapter.** A function the type checker accepts (no calls, total) has its point invariants
     on every run from an entry its signature admits. -/
 theorem pointsHold_of_check {f : Fn} {T : TokEnv} {a : Val × TokFp} {s0 : State} {c : Code}

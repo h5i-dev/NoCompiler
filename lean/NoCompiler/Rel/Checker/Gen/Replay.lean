@@ -28,21 +28,6 @@ private def continueReplay (go : List (Word × Nat) → Side → Path → Replay
   | .stop _ => none
   | tree => go cnt σ P tree
 
--- Kept local to replay on this branch, where discovery predates arriveWith.
-/-- Cutpoint visit schedule used by replay. The caller handles arrivals
-    that end the segment and arrivals that must still take a step. -/
-private def arriveWith {Img DomT α : Type} (K : Cfg Img DomT)
-    (stop : Side → Path → α) (k : List (Word × Nat) → Side → Path → α)
-    (cnt : List (Word × Nat)) (σ : Side) (P : Path) : α :=
-  match σ.pc with
-  | none => stop σ P
-  | some p =>
-    match K.cuts.lookup p with
-    | some n =>
-      let m := (cnt.lookup p).getD 0 + 1
-      if n ≤ m then stop σ P else k (bump cnt p m) σ P
-    | none => k cnt σ P
-
 private def replayArrival {Img DomT : Type} (K : Cfg Img DomT)
     (go : List (Word × Nat) → Side → Path → Replay → ReplayOut)
     (cnt : List (Word × Nat)) (tree : Replay) (σ : Side) (P : Path) : ReplayOut :=
@@ -86,18 +71,6 @@ theorem replayOut_eq_some {result : ReplayOut} (ok : result.isSome = true) :
   | none => cases ok
   | some => rfl
 
-private theorem forkPath_holds {ρ : Env} {P : Path} (hP : P.Holds ρ)
-    {c : Tm} {b : Bool} (hb : c.B ρ = b) :
-    Path.Holds ρ ((let l := litOf c; (l.1, if b then l.2 else !l.2)) :: P) := by
-  intro q hq
-  rcases List.mem_cons.mp hq with rfl | hq
-  · have hl := litOf_B ρ c
-    rw [hb] at hl
-    change (litOf c).1.B ρ = if b then (litOf c).2 else !(litOf c).2
-    revert hl
-    cases b <;> cases (litOf c).1.B ρ <;> cases (litOf c).2 <;> decide
-  · exact hP q hq
-
 section
 variable {Img DomT : Type} {M : Mach Img DomT}
 
@@ -132,6 +105,8 @@ private theorem replayArrival_sound {ra : Nat} {K : Cfg Img DomT} {ρ : Env} {sf
   split at h
   · exact stopReplay_sound h hr hP hrun
   · rename_i p hp
+    split at h
+    · exact stopReplay_sound h hr hP hrun
     split at h
     · simp only at h
       split at h

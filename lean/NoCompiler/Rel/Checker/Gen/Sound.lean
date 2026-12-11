@@ -125,7 +125,7 @@ theorem arrive_sound {ra : Nat} {K : Cfg Img DomT} {ρ : Env} {sf : M.S}
     {cnt : List (Word × Nat)} {σ : Side} {P : Path} {outs : List (Side × Path)}
     (h : arrive K k cnt σ P = some outs) {s : M.S} {n : Nat} (hr : Rep M ra ρ σ s)
     (hP : P.Holds ρ) (hrun : RunN (M := M) K.c K.D n s sf) : Reached ra K ρ outs (n + 1) s sf := by
-  unfold arrive at h
+  unfold arrive arriveWith at h
   split at h
   · cases h; exact ⟨_, List.mem_singleton_self _, hP, s, n, hr, hrun, by omega, .refl s⟩
   · rename_i p hp
@@ -400,6 +400,17 @@ theorem callAt_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
       · exact summ_sound hI hc (fun op m a => hld ρ P op m a hP) hra hu _ _ _ h s n hr hrun
       · cases h
     · cases h
+theorem forkPath_holds {ρ : Env} {P : Path} (hP : P.Holds ρ)
+    {c : Tm} {b : Bool} (hb : c.B ρ = b) :
+    Path.Holds ρ ((let l := litOf c; (l.1, if b then l.2 else !l.2)) :: P) := by
+  intro q hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · have hl := litOf_B ρ c
+    rw [hb] at hl
+    change (litOf c).1.B ρ = if b then (litOf c).2 else !(litOf c).2
+    revert hl
+    cases b <;> cases (litOf c).1.B ρ <;> cases (litOf c).2 <;> decide
+  · exact hP q hq
 
 theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
     (hK : K.inDom = I.inDom) (hdec : DecSound K.dec)
@@ -461,22 +472,11 @@ theorem explore_sound {I : Isa Img DomT} (hI : Sym M I) (K : Cfg Img DomT)
               split at h
               case isFalse => cases h
               cases h
-              have hl := litOf_B ρ cnd
               rcases hcov with ⟨hc, hrt⟩ | ⟨hc, hrf⟩
-              · refine (prepend (arrive_sound hk ha hrt ?_ hrun')).mono
-                  (fun o ho => List.mem_append_left _ ho) (Nat.le_refl _)
-                intro q hq
-                rcases List.mem_cons.1 hq with e | hq
-                · subst e; rw [hc] at hl; simp only at hl ⊢
-                  revert hl; cases (litOf cnd).1.B ρ <;> cases (litOf cnd).2 <;> simp
-                · exact hP q hq
-              · refine (prepend (arrive_sound hk hb' hrf ?_ hrun')).mono
-                  (fun o ho => List.mem_append_right _ ho) (Nat.le_refl _)
-                intro q hq
-                rcases List.mem_cons.1 hq with e | hq
-                · subst e; rw [hc] at hl; simp only at hl ⊢
-                  revert hl; cases (litOf cnd).1.B ρ <;> cases (litOf cnd).2 <;> simp
-                · exact hP q hq
+              · exact (prepend (arrive_sound hk ha hrt (by simpa using forkPath_holds hP hc) hrun')).mono
+                  (fun _ member => List.mem_append_left _ member) (Nat.le_refl _)
+              · exact (prepend (arrive_sound hk hb' hrf (by simpa using forkPath_holds hP hc) hrun')).mono
+                  (fun _ member => List.mem_append_right _ member) (Nat.le_refl _)
             · cases h
     · cases h
 

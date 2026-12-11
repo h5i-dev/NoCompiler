@@ -90,20 +90,26 @@ structure Cfg (Img DomT : Type) where
   /-- Call contracts (`CallC`): a call of a listed entry is one step by its contract. -/
   ccs : List CallC := []
 
-/-- After a step: stop at a return, at an exit address or at the visit of a cut point that ends
-    the segment; otherwise continue with `k`. -/
-def arrive {Img DomT : Type} (K : Cfg Img DomT)
-    (k : List (Word × Nat) → Side → Path → Option (List (Side × Path)))
-    (cnt : List (Word × Nat)) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
+/-- Shared schedule for discovery and replay. The caller handles arrivals
+    that end the segment and arrivals that must still take a step. -/
+def arriveWith {Img DomT α : Type} (K : Cfg Img DomT)
+    (stop : Side → Path → α) (k : List (Word × Nat) → Side → Path → α)
+    (cnt : List (Word × Nat)) (σ : Side) (P : Path) : α :=
   match σ.pc with
-  | none => some [(σ, P)]
+  | none => stop σ P
   | some p =>
-    if K.exits.contains p then some [(σ, P)] else
+    if K.exits.contains p then stop σ P else
     match K.cuts.lookup p with
     | some n =>
       let m := (cnt.lookup p).getD 0 + 1
-      if n ≤ m then some [(σ, P)] else k (bump cnt p m) σ P
+      if n ≤ m then stop σ P else k (bump cnt p m) σ P
     | none => k cnt σ P
+
+/-- After a step: stop at a return or at the visit of a cut point that ends the segment. -/
+def arrive {Img DomT : Type} (K : Cfg Img DomT)
+    (k : List (Word × Nat) → Side → Path → Option (List (Side × Path)))
+    (cnt : List (Word × Nat)) (σ : Side) (P : Path) : Option (List (Side × Path)) :=
+  arriveWith K (fun s path => some [(s, path)]) k cnt σ P
 
 /-- The most path ends one exploration may return (more: rejected, instead of exponential work). -/
 def pathCap : Nat := 4096

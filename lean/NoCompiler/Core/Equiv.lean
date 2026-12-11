@@ -110,6 +110,25 @@ theorem Steps.trans {step : σ → σ → Prop} {inD : σ → Prop} {s t u : σ}
   | refl => exact h2
   | step hd hs _ ih => exact .step hd hs (ih h2)
 
+/-- Refine a checked execution using local preservation on reachable states.
+    The history lets preservation use independently proved point types or memory facts. -/
+theorem Reach.refine {step : σ → σ → Prop} {inD : σ → Prop} {Q I Post : σ → Prop} {s : σ}
+    (h : Reach step inD Q s) (initial : I s)
+    (preserve : ∀ u v, Steps step inD s u → inD u → I u → step u v → I v)
+    (finish : ∀ u, Steps step inD s u → Q u → I u → Post u) :
+    Reach step inD Post s := by
+  suffices ∀ u, Reach step inD Q u → Steps step inD s u → I u → Reach step inD Post u by
+    exact this s h (.refl s) initial
+  intro u run
+  induction run with
+  | done hq =>
+    intro history inv
+    exact .done (finish _ history hq inv)
+  | step hd hex _ ih =>
+    intro history inv
+    exact .step hd hex (fun v hv =>
+      ih v hv (history.trans (.step hd hv (.refl v))) (preserve _ _ history hd inv hv))
+
 /-! ## With the unary guarantees -/
 
 section
