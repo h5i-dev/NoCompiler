@@ -115,7 +115,8 @@ theorem type_of_model {m : Mem}
 
 private def shapeReads (m : Mem) (t : Word) : List (Word × Nat) :=
   let vtable := t - loadVal .lw m t
-  [(t, 4), (vtable, 2), (vtable + 4, 2), (t + field16 m t 4, 4)]
+  [(t, 4), (vtable, 2), (vtable + 4, 2), (t + field16 m t 4, 4),
+    (vtable + 6, 2), (t + field16 m t 6, 1)]
 
 private def safeReads (m : Mem) : Bool :=
   (List.range 89).all fun k =>
@@ -172,6 +173,50 @@ theorem shape_at_live {image : Mem} {runtime : Mem} {k : Nat}
   unfold shapeAt
   dsimp only
   rw [len, slot, pointer]
+
+/-- Type conversion in the live allocator reads the original model's type
+byte from the same immutable descriptor as its shape. -/
+theorem tensor_type_at_live {image runtime : Mem} {k : Nat}
+    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (index : k < 89)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :
+    tensorType runtime (tensorAt image k) = tensorType image (tensorAt image k) := by
+  let t := tensorAt image k
+  let v := t - loadVal .lw image t
+  have scan : safeReads image = true := by
+    rcases boundImage with rfl | rfl
+    · rw [funext imageMemL]; exact checkedReadsL
+    · rw [funext imageMemR]; exact checkedReadsR
+  have certified := List.all_eq_true.mp scan k (List.mem_range.mpr index)
+  have equal {a : Word} (op : LdOp) (atRead : (a, op.width) ∈ shapeReads image t) :
+      loadVal op runtime a = loadVal op image a := by
+    have bounds : 0x10000 ≤ a.toNat ∧ a.toNat + op.width ≤ 0x8241c :=
+      of_decide_eq_true (List.all_eq_true.mp certified _ atRead)
+    apply loadVal_congr
+    apply readLE_congr
+    intro i hi
+    have offset : (BitVec.ofNat 64 i).toNat = i :=
+      by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+    have add : (a + BitVec.ofNat 64 i).toNat = a.toNat + i := by
+      rw [BitVec.toNat_add, offset, Nat.mod_eq_of_lt (by omega)]
+    exact readonly _ (by rw [add]; omega) (by rw [add]; omega)
+  have vt : loadVal .lw runtime t = loadVal .lw image t :=
+    equal .lw (by simp [shapeReads, LdOp.width])
+  have len : field16 runtime t 0 = field16 image t 0 := by
+    unfold field16
+    rw [vt, show v + (0 : Word) = v from BitVec.add_zero _]
+    exact equal .lhu (by simp [shapeReads, v, LdOp.width])
+  have slot : field16 runtime t 6 = field16 image t 6 := by
+    unfold field16
+    rw [vt]
+    exact equal .lhu (by simp [shapeReads, LdOp.width])
+  change tensorType runtime t = tensorType image t
+  unfold tensorType
+  dsimp only
+  rw [len, slot, equal .lbu (by simp [shapeReads, LdOp.width])]
+
+#print axioms tensor_type_at_live
 
 #print axioms shape_at_live
 
@@ -500,6 +545,103 @@ theorem select_tensor_descriptor {OS : Type} {img : RV64Mixed.Image}
 #print axioms select_tensor_descriptor
 
 end DescriptorSelection
+
+private def conversionRows : List Row := [
+  ⟨0x87510, (.ordinary, 0x000ab023)⟩, ⟨0x87514, (.ordinary, 0xfe0abc23)⟩,
+  ⟨0x87518, (.ordinary, 0xfe0ab823)⟩, ⟨0x8751c, (.ordinary, 0x000d2503)⟩,
+  ⟨0x87520, (.ordinary, 0x40ad05b3)⟩, ⟨0x87524, (.ordinary, 0x0005d603)⟩,
+  ⟨0x87528, (.ordinary, 0x00000513)⟩, ⟨0x8752c, (.ordinary, 0x00700693)⟩,
+  ⟨0x87530, (.ordinary, 0x00d66a63)⟩, ⟨0x87534, (.ordinary, 0x0065d503)⟩,
+  ⟨0x87538, (.ordinary, 0x00050663)⟩, ⟨0x8753c, (.ordinary, 0x00ad0533)⟩,
+  ⟨0x87540, (.ordinary, 0x00054503)⟩, ⟨0x87544, (.ordinary, 0x60451513)⟩,
+  ⟨0x87548, (.ordinary, 0x000a8593)⟩, ⟨0x8754c, (.ordinary, 0xffffe097)⟩,
+  ⟨0x87550, (.ordinary, 0x974080e7)⟩, ⟨0x87554, (.ordinary, 0x0c051263)⟩,
+  ⟨0x87558, (.ordinary, 0x000d2503)⟩, ⟨0x8755c, (.ordinary, 0x40ad0533)⟩,
+  ⟨0x87560, (.ordinary, 0x00055583)⟩, ⟨0x87564, (.ordinary, 0x00900613)⟩,
+  ⟨0x87568, (.ordinary, 0x02c5e063)⟩, ⟨0x8756c, (.ordinary, 0x00855503)⟩,
+  ⟨0x87570, (.ordinary, 0x00050e63)⟩, ⟨0x87574, (.ordinary, 0x00ad0533)⟩,
+  ⟨0x87578, (.ordinary, 0x00052503)⟩, ⟨0x8757c, (.ordinary, 0x02251513)⟩,
+  ⟨0x87580, (.ordinary, 0x02055513)⟩, ⟨0x87584, (.ordinary, 0x0080006f)⟩,
+  ⟨0x87588, (.ordinary, 0x00000513)⟩, ⟨0x8758c, (.ordinary, 0x00a98533)⟩,
+  ⟨0x87590, (.ordinary, 0x00456583)⟩, ⟨0x87594, (.ordinary, 0x00450513)⟩,
+  ⟨0x87598, (.ordinary, 0x00b50533)⟩, ⟨0x8759c, (.ordinary, 0x00052583)⟩,
+  ⟨0x875a0, (.ordinary, 0x40b505b3)⟩, ⟨0x875a4, (.ordinary, 0x0005d603)⟩,
+  ⟨0x875a8, (.ordinary, 0x03866663)⟩, ⟨0x875ac, (.ordinary, 0x0045d583)⟩,
+  ⟨0x875b0, (.ordinary, 0x02058263)⟩, ⟨0x875b4, (.ordinary, 0x00b50533)⟩,
+  ⟨0x875b8, (.ordinary, 0x00056583)⟩, ⟨0x875bc, (.ordinary, 0x00b505b3)⟩,
+  ⟨0x875c0, (.ordinary, 0x0005a603)⟩, ⟨0x875c4, (.ordinary, 0x00000513)⟩,
+  ⟨0x875c8, (.ordinary, 0x00060863)⟩, ⟨0x875cc, (.ordinary, 0x00458513)⟩,
+  ⟨0x875d0, (.ordinary, 0x0080006f)⟩, ⟨0x875d4, (.ordinary, 0x00000513)⟩,
+  ⟨0x875d8, (.ordinary, 0xff0a8593)⟩, ⟨0x875dc, (.ordinary, 0x00a5b023)⟩,
+  ⟨0x84ec0, (.ordinary, 0xff010113)⟩, ⟨0x84ec4, (.ordinary, 0x00113423)⟩,
+  ⟨0x84ec8, (.ordinary, 0x01600693)⟩, ⟨0x84ecc, (.ordinary, 0x00050613)⟩,
+  ⟨0x84ed0, (.ordinary, 0x02a6e863)⟩, ⟨0x84ed4, (.ordinary, 0x00060537)⟩,
+  ⟨0x84ed8, (.ordinary, 0x46850513)⟩, ⟨0x84edc, (.ordinary, 0x20a64533)⟩,
+  ⟨0x84ee0, (.ordinary, 0x00052503)⟩, ⟨0x84ee4, (.ordinary, 0x00050067)⟩,
+  ⟨0x84f40, (.ordinary, 0x00000513)⟩, ⟨0x84f44, (.ordinary, 0x00200613)⟩,
+  ⟨0x84f48, (.ordinary, 0x00c5a023)⟩, ⟨0x84f4c, (.ordinary, 0x00813083)⟩,
+  ⟨0x84f50, (.ordinary, 0x01010113)⟩, ⟨0x84f54, (.ordinary, 0x00008067)⟩,
+  ⟨0x84fe8, (.ordinary, 0x00000513)⟩, ⟨0x84fec, (.ordinary, 0x00900613)⟩,
+  ⟨0x84ff0, (.ordinary, 0x00c5a023)⟩, ⟨0x84ff4, (.ordinary, 0x00813083)⟩,
+  ⟨0x84ff8, (.ordinary, 0x01010113)⟩, ⟨0x84ffc, (.ordinary, 0x00008067)⟩]
+
+def AllocatorTypePC (s : State) : Prop := s.pc ∈ conversionRows.map Row.pc
+
+private def conversionSafe (row : Row) : Bool :=
+  match RV64Mixed.decodeFetched row.raw with
+  | some (.integer instr) => decide (row.raw.1 = .ordinary ∧ row.raw.2 ≠ 0x73 ∧
+      instrDst instr ≠ some 21 ∧ instrDst instr ≠ some 26)
+  | _ => false
+
+private theorem conversionRowsSafe : conversionRows.all conversionSafe = true := by decide +kernel
+
+private theorem conversionRowsBound {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) :
+    conversionRows.all (fun r => img.fetch r.pc == some r.raw) = true := by
+  have source : conversionRows.all (fun r => Person.Orig.imgL.fetch r.pc == some r.raw) = true := by
+    rw [Person.Orig.fetchL]
+    decide +kernel
+  rcases image with rfl | rfl
+  · exact source
+  · apply List.all_eq_true.mpr
+    intro row member
+    have unchanged : conversionRows.all (fun r =>
+      decide (¬ Person.ConvHot.Dc.mem r.pc ∧ ¬ Person.ConvHot.Dq.mem r.pc)) = true := by decide
+    have outside := of_decide_eq_true (List.all_eq_true.mp unchanged row member)
+    rw [← Person.ConvHot.hfetch _ outside.1 outside.2]
+    exact List.all_eq_true.mp source row member
+
+/-- The selected descriptor and live eval record survive the actual
+allocator type-conversion and buffer-selection interval for model types 2 and 9. -/
+theorem descriptor_survives_conversion {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (run : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => AllocatorTypePC c.cpu.integer) s t) :
+    t.cpu.integer.reg 21 = s.cpu.integer.reg 21 ∧ t.cpu.integer.reg 26 = s.cpu.integer.reg 26 := by
+  induction run with
+  | refl => exact ⟨rfl, rfl⟩
+  | @step a b _ active one _ ih =>
+    obtain ⟨row, member, pc⟩ := List.mem_map.mp active
+    have verified := List.all_eq_true.mp conversionRowsSafe row member
+    unfold conversionSafe at verified
+    split at verified
+    case _ instr dec =>
+      have facts := of_decide_eq_true verified
+      have read : img.fetch a.cpu.integer.pc = some row.raw := by
+        rw [← pc]
+        exact beq_iff_eq.mp (List.all_eq_true.mp (conversionRowsBound image) row member)
+      have ordinary : img.fetch a.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
+        rw [read]
+        intro e
+        exact facts.2.1 (congrArg Prod.snd (Option.some.inj e))
+      have integer := execInteger_of_bound read dec (LinuxProcess.hardware_projection ordinary one).1
+      exact ⟨ih.1.trans (execInteger_reg_other integer facts.2.2.1),
+        ih.2.trans (execInteger_reg_other integer facts.2.2.2)⟩
+    · contradiction
+
+#print axioms descriptor_survives_conversion
 
 namespace SelectDims
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
@@ -997,6 +1139,50 @@ theorem install_model_rank {OS : Type} {img : RV64Mixed.Image}
     exact (frame x (separate x lo hi')).trans (readonly x lo hi')
 
 #print axioms install_model_rank
+
+open Person.Fast.PersonFullUse in
+/-- A linked allocator iteration publishes the live eval rank. The input
+index comes from the allocator loop, and the descriptor value itself is
+derived from the runtime selection and carried through conversion. -/
+theorem allocator_iteration_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s selected beforeInstall t : LinuxProcess.Config OS} {elfMem : Mem} {k : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (boundImage : elfMem = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      elfMem = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (index : k < 89)
+    (pc : s.cpu.integer.pc = 0x874fc) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (vector : s.cpu.integer.reg 10 = tensors s.cpu.integer.mem)
+    (offset : s.cpu.integer.reg 25 &&& s.cpu.integer.reg 23 = BitVec.ofNat 64 (4*k))
+    (selection : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom descriptorDomain c.cpu.integer) s selected)
+    (conversion : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => AllocatorTypePC c.cpu.integer) selected beforeInstall)
+    (installPc : beforeInstall.cpu.integer.pc = 0x875e0)
+    (installLive : beforeInstall.cpu.integer.exit = none)
+    (installLink : aligned (beforeInstall.cpu.integer.reg 1) 4)
+    (empty : beforeInstall.cpu.integer.reg 9 = 0x60b60)
+    (threshold : beforeInstall.cpu.integer.reg 24 = 5)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c →
+      s.cpu.integer.mem a = elfMem a ∧ beforeInstall.cpu.integer.mem a = elfMem a)
+    (separate : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c →
+      8 ≤ (a - (beforeInstall.cpu.integer.reg 21 - 8)).toNat)
+    (install : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => InstallDimsPC c.cpu.integer) beforeInstall t) :
+    t.cpu.integer.pc = 0x87490 ∧
+      EvalTensorRank t.cpu.integer.mem (selected.cpu.integer.reg 21 - 16) := by
+  obtain ⟨_, _, chosen, _⟩ := select_tensor_descriptor image pc live link vector offset selection
+  obtain ⟨_, actual⟩ := tensor_at_live boundImage index (fun a lo hi => (readonly a lo hi).1)
+  obtain ⟨slot, carried⟩ := descriptor_survives_conversion image conversion
+  have output := install_model_rank image boundImage installPc installLive installLink empty threshold index
+    (carried.trans (chosen.trans actual)) (fun a lo hi => (readonly a lo hi).2) separate install
+  rw [slot] at output
+  exact output
+
+#print axioms allocator_iteration_rank
+
 
 #print axioms length_of_model_shape
 
