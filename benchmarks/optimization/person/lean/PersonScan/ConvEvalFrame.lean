@@ -185,6 +185,80 @@ theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
     have hardware := (LinuxProcess.hardware_projection ordinary first).1
     exact (prefix_step_frame image inside hardware).trans ih
 
+open CallerProvenance CallerPlans
+
+private theorem prefixAtExit {c : Code} {D : Dom} {s t : State} {Post : State → Prop}
+    (run : Core.Run (ReplaceCtxRV64.stepOf c) (inDom D) s t)
+    (consume : Prefix c D s Post)
+    (exit : ∀ u, Post u → ¬ inDom D u) : Post t := by
+  obtain ⟨n, counted⟩ := Core.Run.toN run
+  obtain ⟨u, m, post, _, _, rest⟩ := consume counted
+  cases rest with
+  | done => exact post
+  | step inside _ _ => exact (exit u post inside).elim
+
+structure QuantizedFrame (s t : State) : Prop where
+  pc : t.pc = 0x8de44
+  live : t.exit = none
+  sp : t.reg 2 = s.reg 2
+  frame : ∀ x, 32 ≤ (x - (s.reg 2 - 32)).toNat →
+    48 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
+
+/-- The two writable regions of ConvParamsQuantized, including its nested
+padding call and stopping at the final ret. -/
+theorem quantized_frame {s a b t : State}
+    (entry : s.pc = 0x8dd8c) (live : s.exit = none) (link : aligned (s.reg 1) 4)
+    (setup : Core.Run (ReplaceCtxRV64.stepOf QuantizedSetup.code) (inDom QuantizedSetup.domain) s a)
+    (padding : Core.Run (ReplaceCtxRV64.stepOf RuntimePadding.code) (inDom RuntimePadding.domain) a b)
+    (restore : Core.Run (ReplaceCtxRV64.stepOf QuantizedRestore.code) (inDom QuantizedRestore.domain) b t) :
+    QuantizedFrame s t := by
+  have setupFacts := prefixAtExit setup (quantized_setup entry live link) (fun u post => by
+    have hp := post.pc
+    intro inside
+    have hd := inside.1
+    rw [hp] at hd
+    exact (by decide : ¬ QuantizedSetup.domain.mem _) hd)
+  have paddingFacts := prefixAtExit padding (runtime_padding setupFacts.pc setupFacts.live
+    (by rw [setupFacts.link]; decide)) (fun u post => by
+    have hp := post.pc.trans setupFacts.link
+    intro inside
+    have hd := inside.1
+    rw [hp] at hd
+    exact (by decide : ¬ RuntimePadding.domain.mem _) hd)
+  have restoreFacts := prefixAtExit restore (quantized_restore (paddingFacts.pc.trans setupFacts.link)
+    paddingFacts.live (by
+      rw [paddingFacts.link, setupFacts.link]
+      decide)) (fun u post => by
+    have hp := post.pc
+    intro inside
+    have hd := inside.1
+    rw [hp] at hd
+    exact (by decide : ¬ QuantizedRestore.domain.mem _) hd)
+  refine ⟨restoreFacts.pc, restoreFacts.live, ?_, ?_⟩
+  · rw [restoreFacts.sp, paddingFacts.sp, setupFacts.sp]
+    bv_omega
+  · intro x stack dest
+    rw [restoreFacts.frame x (by rwa [paddingFacts.out, setupFacts.out]), paddingFacts.mem,
+      setupFacts.frame x stack dest]
+
+theorem QuantizedFrame.keepsWindow {s t : State}
+    (proof : QuantizedFrame s t) (out : s.reg 10 = s.reg 2 + 192) : KeepsWindow s t := by
+  refine ⟨proof.sp, ?_⟩
+  intro i hi
+  apply proof.frame
+  · have idx : (BitVec.ofNat 64 i).toNat < 16 := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+      exact hi
+    bv_omega
+  · rw [out]
+    have idx : (BitVec.ofNat 64 i).toNat < 16 := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+      exact hi
+    bv_omega
+
+#print axioms quantized_frame
+#print axioms QuantizedFrame.keepsWindow
+
 private noncomputable def fastFileL (i : Nat) : Option UInt8 :=
   if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
 

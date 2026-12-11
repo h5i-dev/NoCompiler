@@ -74,6 +74,24 @@ theorem convCallSetup_bound : bound ConvCallSetup.code := by
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
+theorem quantizedSetup_bound : bound QuantizedSetup.code := by
+  have h : bindB Person.Orig.imgL QuantizedSetup.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
+theorem runtimePadding_bound : bound RuntimePadding.code := by
+  have h : bindB Person.Orig.imgL RuntimePadding.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
+theorem quantizedRestore_bound : bound QuantizedRestore.code := by
+  have h : bindB Person.Orig.imgL QuantizedRestore.code = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  exact ⟨h, bindFinal h (by decide +kernel)⟩
+
 abbrev Prefix (code : Code) (domain : Dom) :=
   Core.ReplayPrefixOn (ReplaceCtxRV64.stepOf code) (inDom domain) (inDom domain)
 
@@ -106,6 +124,155 @@ private theorem reg_of {c : Code} {o : Side × Path} {s t : State}
 
 private def addr (reg : Nat) (off : Word) : Tm := .rop .add (.var reg) (.lit off)
 private def ld (reg : Nat) (off : Word) : Tm := .ld .ld (.mvar 0) (addr reg off)
+
+private def fitsStore (r : Nat) (lo : Word) (size : Nat) (p : Tm × Nat) : Bool :=
+  match p.1 with
+  | .var k => k == r && decide ((0 - lo).toNat + p.2 ≤ size)
+  | .rop .add (.var k) (.lit off) => k == r && decide ((off - lo).toNat + p.2 ≤ size)
+  | _ => false
+
+private theorem coversStore {c : Code} {s : State} {r : Reg} {lo x : Word} {size : Nat}
+    {p : Tm × Nat}
+    (inside : fitsStore r.val lo size p = true)
+    (outside : size ≤ (x - (s.reg r + lo)).toNat) :
+    p.2 ≤ (x - p.1.W (Gen.entryEnv (M := mach c) s)).toNat := by
+  obtain ⟨term, width⟩ := p
+  have aux (off : Word) (small : (off - lo).toNat + width ≤ size) :
+      width ≤ (x - (s.reg r + off)).toNat := by
+    have eq : x - (s.reg r + off) = (x - (s.reg r + lo)) - (off - lo) := by bv_omega
+    rw [eq]
+    bv_omega
+  have saved : (Gen.entryEnv (M := mach c) s).w r.val = s.reg r := by
+    change Gen.regN (M := mach c) s r.val = s.reg r
+    simp only [Gen.regN, r.isLt, ite_true]
+    change NoCompiler.Rel.regN s r.val = s.reg r
+    simp only [NoCompiler.Rel.regN, r.isLt, dite_true]
+  unfold fitsStore at inside
+  split at inside
+  · rename_i k termEq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at inside
+    obtain ⟨regEq, small⟩ := inside
+    change term = .var k at termEq
+    rw [termEq, regEq]
+    change width ≤ (x - (Gen.entryEnv (M := mach c) s).w r.val).toNat
+    rw [saved]
+    have fact := aux 0 small
+    have zero : s.reg r + (0 : Word) = s.reg r := by bv_omega
+    rwa [zero] at fact
+  · rename_i k off termEq
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at inside
+    obtain ⟨regEq, small⟩ := inside
+    change term = .rop .add (.var k) (.lit off) at termEq
+    rw [termEq, regEq]
+    change width ≤ (x - ((Gen.entryEnv (M := mach c) s).w r.val + off)).toNat
+    rw [saved]
+    exact aux off small
+  · contradiction
+
+private theorem endpointFrame {c : Code} {o : Side × Path} {s t : State} {x : Word}
+    (rep : Rep (mach c) 1 (Gen.entryEnv (M := mach c) s) o.1 t)
+    (root : base o.1.mem = .mvar 0)
+    (cover : ∀ p ∈ stores o.1.mem, p.2 ≤ (x - p.1.W (Gen.entryEnv (M := mach c) s)).toNat) :
+    t.mem x = s.mem x := by
+  have hm : t.mem = o.1.mem.M (Gen.entryEnv (M := mach c) s) := rep.2.2.2.2.1
+  rw [hm, M_of_not_stores _ _ _ cover, root]
+  rfl
+
+structure QuantizedSetupFacts (s t : State) : Prop where
+  pc : t.pc = 0x90a14
+  live : t.exit = none
+  sp : t.reg 2 = s.reg 2 - 32
+  link : t.reg 1 = 0x8ddec
+  out : t.reg 9 = s.reg 10
+  frame : ∀ x, 32 ≤ (x - (s.reg 2 - 32)).toNat →
+    48 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
+
+/-- ConvParamsQuantized enters the verified padding helper after writing only
+its own stack and the first fields of the outgoing 48-byte record. -/
+theorem quantized_setup {s : State} (pc : s.pc = 0x8dd8c) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix QuantizedSetup.code QuantizedSetup.domain s (QuantizedSetupFacts s) := by
+  have shape : (outs QuantizedSetup.code QuantizedSetup.domain QuantizedSetup.cuts
+      QuantizedSetup.fuel QuantizedSetup.entry QuantizedSetup.tree).all (fun o =>
+      o.1.pc == some 0x90a14 && Gen.get o.1 2 == addr 2 (-32) &&
+      Gen.get o.1 1 == .lit 0x8ddec && Gen.get o.1 9 == .var 10 &&
+      base o.1.mem == .mvar 0 && (stores o.1.mem).all (fun p =>
+        fitsStore 2 (-32) 32 p || fitsStore 10 0 48 p)) = true := by decide +kernel
+  refine fun _ _ run => consume (c := QuantizedSetup.code) (D := QuantizedSetup.domain)
+    (cuts := QuantizedSetup.cuts) (fuel := QuantizedSetup.fuel) (tree := QuantizedSetup.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member u rep
+  have h := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨pc', sp⟩, ra⟩, out⟩, root⟩, writes⟩ := h
+  refine ⟨pc_of_output rep pc', rep.2.1, ?_, reg_of rep 1 ra, reg_of rep 9 out, ?_⟩
+  · have h := reg_of rep 2 sp
+    change u.reg 2 = s.reg 2 + (-32#64) at h
+    bv_omega
+  · intro x stack dest
+    refine endpointFrame rep root fun p hp => ?_
+    rcases Bool.or_eq_true_iff.mp (List.all_eq_true.mp writes p hp) with fit | fit
+    · exact coversStore (r := 2) (lo := -32) (size := 32) fit (by
+        change 32 ≤ (x - (s.reg 2 + (-32#64))).toNat
+        have eq : s.reg 2 + (-32#64) = s.reg 2 - 32 := by bv_omega
+        rw [eq]
+        exact stack)
+    · exact coversStore (r := 10) (lo := 0) (size := 48) fit (by simpa using dest)
+
+structure RuntimePaddingFacts (s t : State) : Prop where
+  pc : t.pc = s.reg 1
+  live : t.exit = none
+  sp : t.reg 2 = s.reg 2
+  link : t.reg 1 = s.reg 1
+  out : t.reg 9 = s.reg 9
+  mem : t.mem = s.mem
+
+theorem runtime_padding {s : State} (pc : s.pc = 0x90a14) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix RuntimePadding.code RuntimePadding.domain s (RuntimePaddingFacts s) := by
+  have shape : (outs RuntimePadding.code RuntimePadding.domain RuntimePadding.cuts
+      RuntimePadding.fuel RuntimePadding.entry RuntimePadding.tree).all (fun o =>
+      o.1.pc == none && Gen.get o.1 2 == .var 2 && Gen.get o.1 1 == .var 1 && Gen.get o.1 9 == .var 9 &&
+      o.1.mem == .mvar 0) = true := by decide +kernel
+  refine fun _ _ run => consume (c := RuntimePadding.code) (D := RuntimePadding.domain)
+    (cuts := RuntimePadding.cuts) (fuel := RuntimePadding.fuel) (tree := RuntimePadding.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member u rep
+  have h := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨pc', sp⟩, ra⟩, out⟩, mem⟩ := h
+  have ret := rep.1
+  rw [pc'] at ret
+  have saved := rep.2.2.2.2.1
+  rw [mem] at saved
+  exact ⟨ret, rep.2.1, reg_of rep 2 sp, reg_of rep 1 ra, reg_of rep 9 out, saved⟩
+
+structure QuantizedRestoreFacts (s t : State) : Prop where
+  pc : t.pc = 0x8de44
+  live : t.exit = none
+  sp : t.reg 2 = s.reg 2 + 32
+  frame : ∀ x, 48 ≤ (x - s.reg 9).toNat → t.mem x = s.mem x
+
+theorem quantized_restore {s : State} (pc : s.pc = 0x8ddec) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) :
+    Prefix QuantizedRestore.code QuantizedRestore.domain s (QuantizedRestoreFacts s) := by
+  have shape : (outs QuantizedRestore.code QuantizedRestore.domain QuantizedRestore.cuts
+      QuantizedRestore.fuel QuantizedRestore.entry QuantizedRestore.tree).all (fun o =>
+      o.1.pc == some 0x8de44 && Gen.get o.1 2 == addr 2 32 &&
+      base o.1.mem == .mvar 0 && (stores o.1.mem).all (fitsStore 9 0 48)) = true := by
+    decide +kernel
+  refine fun _ _ run => consume (c := QuantizedRestore.code) (D := QuantizedRestore.domain)
+    (cuts := QuantizedRestore.cuts) (fuel := QuantizedRestore.fuel) (tree := QuantizedRestore.tree)
+    (by decide +kernel) pc live link ?_ run
+  intro o member u rep
+  have h := List.all_eq_true.mp shape o member
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨pc', sp⟩, root⟩, writes⟩ := h
+  refine ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, ?_⟩
+  intro x outside
+  refine endpointFrame rep root fun p hp => ?_
+  exact coversStore (r := 9) (lo := 0) (size := 48) (List.all_eq_true.mp writes p hp)
+    (by simpa using outside)
 
 structure SavedConv (caller u : State) : Prop where
   pc : u.pc = 0x8b900
@@ -399,6 +566,12 @@ theorem registered_frame {before after : Mem} {object : Word}
     Registered after object :=
   (preserves_saved_word frame).trans registered
 
+#print axioms quantizedSetup_bound
+#print axioms runtimePadding_bound
+#print axioms quantizedRestore_bound
+#print axioms quantized_setup
+#print axioms runtime_padding
+#print axioms quantized_restore
 #print axioms convSave_bound
 #print axioms convRestore_bound
 #print axioms selectRegistration_bound
