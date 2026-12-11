@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Composition.MemoryFrame
 import Person.Fast.PairCellDotFold
 import Person.Fast.PairCellFinish
 import NoCompiler.Rel.Reorder.JumpVal
@@ -216,7 +217,7 @@ def footprints : Bool :=
     scratchStores e && dotEntryOk e && channelBinding e && mapFootprint e
 
 set_option maxRecDepth 200000
-set_option maxHeartbeats 0 in
+set_option maxHeartbeats 6000000 in
 theorem footprints_checked : footprints = true := by native_decide
 
 theorem dec_sound : DecSound dec := decN_sound spec.decX_sound
@@ -676,6 +677,57 @@ theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v 
   have startMem : v.mem = spec.start.mem.M ρ := start.2.2.2.2.1
   rw [startMem, stackSt_M below (by omega) stackTerm]
 
+/-- The checked endpoint theorem covers scratch and the two output cells. -/
+private def suffixWrites (ρ : Env) (x : Word) : Prop :=
+  (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∨ ∃ c ∈ cells, c.W ρ = x
+
+private theorem outsideSuffix {ρ : Env} {x : Word}
+    (safe : ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x) :
+    ¬ suffixWrites ρ x := by
+  rintro (scratch | ⟨c, hc, hit⟩)
+  · exact safe.1 scratch
+  · exact safe.2 c hc hit
+
+private theorem suffixFrame {ρ : Env} {before after : Mem}
+    (checked : ∀ x, ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x →
+      (∀ c ∈ cells, c.W ρ ≠ x) → after x = before x) :
+    MemoryFrameOn (suffixWrites ρ) before after :=
+  fun x outside => checked x (fun hit => outside (.inl hit))
+    (fun c hc hit => outside (.inr ⟨c, hc, hit⟩))
+
+private def packedWordAt (addr lo hi : Word) (mem : Mem) : Prop :=
+  loadVal .ld mem addr = (loadVal .lb mem hi <<< 24) + loadVal .lb mem lo
+
+private theorem transportPackedWord {ρ : Env} {before after : Mem} {addr lo hi : Word}
+    (frame : MemoryFrameOn (suffixWrites ρ) before after)
+    (word : ∀ j < 8, ¬ suffixWrites ρ (addr + BitVec.ofNat 64 j))
+    (low : ¬ suffixWrites ρ lo) (high : ¬ suffixWrites ρ hi)
+    (packed : packedWordAt addr lo hi before) :
+    packedWordAt addr lo hi after := by
+  let reads (x : Word) := (∃ j < 8, x = addr + BitVec.ofNat 64 j) ∨ x = lo ∨ x = hi
+  have locality : ReadsOnlyOn reads (packedWordAt addr lo hi) := by
+    intro m m' agree old
+    have contents : loadVal .ld m' addr = loadVal .ld m addr :=
+      NoCompiler.Rel.loadVal_congr .ld
+        (Shared.readLE_congr (fun j hj => agree _ (.inl ⟨j, hj, rfl⟩)))
+    have loByte := agree lo (.inr (.inl rfl))
+    have hiByte := agree hi (.inr (.inr rfl))
+    unfold packedWordAt at old ⊢
+    simp only [Person.ConvNest.lb_val] at old ⊢
+    rwa [contents, loByte, hiByte]
+  refine MemoryFrameOn.transport (reads := reads) (writes := suffixWrites ρ)
+    (before := before) (after := after) (P := packedWordAt addr lo hi) frame locality ?_ packed
+  intro x hx
+  rcases hx with (⟨j, hj, rfl⟩ | rfl | rfl)
+  · exact word j hj
+  · exact low
+  · exact high
+
+private theorem filterPairHigh (filter pair depth i : Word) :
+    filter + (2#64 * pair) * depth + depth + i =
+      filter + (2#64 * pair + 1#64) * depth + i := by
+  simp [BitVec.add_mul, BitVec.add_assoc]
+
 /-- The actual next cut preserves the packed invariant on a visit which
 does not advance the channel pair. -/
 theorem preserve_same_pair {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = [])
@@ -704,50 +756,35 @@ theorem preserve_same_pair {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = 
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_lit, evalBr,
     Bool.not_eq_true', BitVec.ult] at dim
   have dimBound : (ρ.w 31).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false dim)
-  have memBelow (x : Word) (hx : x.toNat < (ρ.w 29).toNat) : next.m 1 x = ρ.m 1 x := by
-    change next.m spec.C.mem x = _
-    rw [memory]
-    obtain ⟨scratch, outputs⟩ := below_output_separated headFacts hx
-    exact frame_without_map he noMap path scratch outputs
-  refine preserve_without_map he noMap path old memory ?_ ?_ ?_ headFacts ?_ ?_
-  · change next.w 2 + 136#64 = ρ.w 2 + 136#64
-    rw [sp]
-  · exact depth
-  · intro i hi
-    have index : i.toNat < (ρ.w 31).toNat := by
-      change i < next.w 31 at hi
-      rw [depth] at hi
-      exact BitVec.lt_def.mp hi
-    have filterByte (b : Nat) (hb : b ≤ 1) :
-        next.m 1 (ρ.w 16 + (2#64 * ρ.w 39 + BitVec.ofNat 64 b) * ρ.w 31 + i) =
-          ρ.m 1 (ρ.w 16 + (2#64 * ρ.w 39 + BitVec.ofNat 64 b) * ρ.w 31 + i) := by
-      apply memBelow
-      apply filter_address_below headFacts index
-      rw [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
-      change ((2 * (ρ.w 39).toNat) % 2 ^ 64 + b % 2 ^ 64) % 2 ^ 64 < _
-      rw [Nat.mod_eq_of_lt (by omega : 2 * (ρ.w 39).toNat < 2 ^ 64),
-        Nat.mod_eq_of_lt (a := b) (by omega), Nat.mod_eq_of_lt (by omega)]
-      omega
-    have low := filterByte 0 (by decide)
-    have high := filterByte 1 (by decide)
-    change (loadVal .lb (next.m 1) (next.w 16 + (2#64 * next.w 39) * next.w 31 +
-      next.w 31 + i) <<< 24) + loadVal .lb (next.m 1)
-        (next.w 16 + (2#64 * next.w 39) * next.w 31 + i) =
-      (loadVal .lb (ρ.m 1) (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + ρ.w 31 + i) <<< 24) +
-        loadVal .lb (ρ.m 1) (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + i)
-    rw [filter, depth, channel]
-    simp only [Person.ConvNest.lb_val]
-    simp only [BitVec.add_zero] at low
-    rw [low]
-    have address : ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + ρ.w 31 + i =
-        ρ.w 16 + (2#64 * ρ.w 39 + BitVec.ofNat 64 1) * ρ.w 31 + i := by
-      simp [BitVec.add_mul, BitVec.add_assoc]
-    rw [address, high]
-  · change next.w 2 + 136#64 = _
-    rw [sp]
-  · change (next.w 31).toNat ≤ 256
-    rw [depth]
-    exact dimBound
+  have frame : MemoryFrameOn (suffixWrites ρ) (ρ.m 1) (next.m spec.C.mem) :=
+    suffixFrame fun _ scratch outputs => by
+      rw [memory]
+      exact frame_without_map he noMap path scratch outputs
+  intro i hi
+  have index : i.toNat < (ρ.w 31).toNat := by
+    change i < next.w 31 at hi
+    rw [depth] at hi
+    exact BitVec.lt_def.mp hi
+  have safeFilter (b : Nat) (hb : b ≤ 1) :
+      ¬ suffixWrites ρ (ρ.w 16 + (2#64 * ρ.w 39 + BitVec.ofNat 64 b) * ρ.w 31 + i) := by
+    apply outsideSuffix (below_output_separated headFacts (filter_address_below headFacts index ?_))
+    rw [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
+    change ((2 * (ρ.w 39).toNat) % 2 ^ 64 + b % 2 ^ 64) % 2 ^ 64 < _
+    rw [Nat.mod_eq_of_lt (by omega : 2 * (ρ.w 39).toNat < 2 ^ 64),
+      Nat.mod_eq_of_lt (a := b) (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+  have safeLow : ¬ suffixWrites ρ (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + i) := by
+    simpa only [BitVec.add_zero] using safeFilter 0 (by decide)
+  have safeHigh : ¬ suffixWrites ρ (ρ.w 16 + (2#64 * ρ.w 39) * ρ.w 31 + ρ.w 31 + i) := by
+    rw [filterPairHigh]
+    exact safeFilter 1 (by decide)
+  change packedWordAt (next.w 2 + 136#64 + 8 * i)
+    (next.w 16 + (2#64 * next.w 39) * next.w 31 + i)
+    (next.w 16 + (2#64 * next.w 39) * next.w 31 + next.w 31 + i) (next.m spec.C.mem)
+  rw [sp, filter, channel, depth]
+  exact transportPackedWord frame
+    (fun j hj => outsideSuffix (packed_byte_separated headFacts
+      (Nat.lt_of_lt_of_le index dimBound) hj)) safeLow safeHigh (old i (BitVec.lt_def.mpr index))
 
 /-- A repacking path uses the fresh memory produced by the map. The
 ordinary stores after the jump preserve its packed words. -/
@@ -854,14 +891,9 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     rw [BitVec.toNat_add, pairNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := b) (by omega),
       Nat.mod_eq_of_lt (by omega)]
     omega
-  have memBelow (x : Word) (hx : x.toNat < (ρ.w 29).toNat) :
-      next.m 1 x = head.mem.M ρ x := by
-    change next.m spec.C.mem x = _
-    rw [memory]
-    obtain ⟨scratch, outputs⟩ := below_output_separated facts hx
-    have frame := ordinary_frame he path scratch outputs
-    rw [arena, Tm.M_mvar] at frame
-    rw [frame, ← (J.stable_parts stable ρ).2]
+  have mapBelow (x : Word) (hx : x.toNat < (ρ.w 29).toNat) :
+      ρ.m (fb d) x = head.mem.M ρ x := by
+    rw [← (J.stable_parts stable ρ).2]
     apply packed.1.1
     have baseNat : (ρ.w 2 + 136#64).toNat = (ρ.w 2).toNat + 136 := by
       rw [BitVec.toNat_add]
@@ -893,37 +925,12 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
   simp only [repackedAddress, MapSpec.inst, Tm.W_rop,
     Tm.W_lit, Tm.W_var, evalR, evalSh, Env.setW, repackIndex, Nat.reduceEqDiff,
     ite_true, ite_false] at eq
-  have fetch (b : Nat) (hb : b ≤ 1) :
-      next.m 1 (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64) + BitVec.ofNat 64 b) * ρ.w 31 + i) =
-      head.mem.M ρ (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64) + BitVec.ofNat 64 b) * ρ.w 31 + i) := by
-    apply memBelow
-    exact filter_address_below facts index (channelBound b hb)
-  have bufAddr : bufferInv.base.W next = ρ.w 2 + 136#64 := by
-    change next.w 2 + 136#64 = _
-    rw [sp]
-  rw [bufAddr]
-  have frame (j : Nat) (hj : j < 8) :
-      next.m spec.C.mem (ρ.w 2 + 136#64 + 8 * i + BitVec.ofNat 64 j) =
-        ρ.m (fb d) (ρ.w 2 + 136#64 + 8 * i + BitVec.ofNat 64 j) := by
-    rw [memory]
-    obtain ⟨scratch, outputs⟩ := packed_byte_separated facts (by omega : i.toNat < 256) hj
-    have same := ordinary_frame he path scratch outputs
-    rw [arena, Tm.M_mvar] at same
-    exact same
-  rw [NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr frame)]
-  change _ = (loadVal .lb (next.m 1)
-      (next.w 16 + (2#64 * next.w 39) * next.w 31 + next.w 31 + i) <<< 24) +
-    loadVal .lb (next.m 1) (next.w 16 + (2#64 * next.w 39) * next.w 31 + i)
-  rw [filter, depth, channel]
-  simp only [Person.ConvNest.lb_val] at eq ⊢
-  have low := fetch 0 (by decide)
-  have high := fetch 1 (by decide)
-  simp only [BitVec.add_zero] at low
-  rw [low]
-  have hiAddr : ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + ρ.w 31 + i =
-      ρ.w 16 + (2#64 * (ρ.w 39 + 1#64) + BitVec.ofNat 64 1) * ρ.w 31 + i := by
-    simp [BitVec.add_mul, BitVec.add_assoc]
-  rw [hiAddr, high]
+  have frame : MemoryFrameOn (suffixWrites ρ) (ρ.m (fb d)) (next.m spec.C.mem) :=
+    suffixFrame fun _ scratch outputs => by
+      rw [memory]
+      have same := ordinary_frame he path scratch outputs
+      rw [arena, Tm.M_mvar] at same
+      exact same
   have lowAddr :
       ρ.w 16 + 2#64 * ρ.w 31 + 2#64 * ρ.w 39 * ρ.w 31 + i =
         ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + i := by
@@ -936,12 +943,36 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     change _ = ρ.w 16 + (2#64 * ρ.w 39 * ρ.w 31 + 2#64 * ρ.w 31 + 1#64 * ρ.w 31) + i
     rw [BitVec.one_mul]
     ac_rfl
+  simp only [Person.ConvNest.lb_val] at eq
   change _ = (BitVec.signExtend 64
       (head.mem.M ρ (ρ.w 16 + 2#64 * ρ.w 31 + 2#64 * ρ.w 39 * ρ.w 31 + (ρ.w 31 + i))) <<< 24) +
     BitVec.signExtend 64
       (head.mem.M ρ (ρ.w 16 + 2#64 * ρ.w 31 + 2#64 * ρ.w 39 * ρ.w 31 + i)) at eq
   rw [lowAddr, highAddr] at eq
-  exact eq
+  have lowBelow := filter_address_below facts index (channelBound 0 (by decide))
+  have highBelow := filter_address_below facts index (channelBound 1 (by decide))
+  have lowBelow' : (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + i).toNat <
+      (ρ.w 29).toNat := by
+    simpa only [BitVec.add_zero] using lowBelow
+  have highBelow' : (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + ρ.w 31 + i).toNat <
+      (ρ.w 29).toNat := by
+    rw [filterPairHigh]
+    exact highBelow
+  have freshWord : packedWordAt (ρ.w 2 + 136#64 + 8 * i)
+      (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + i)
+      (ρ.w 16 + (2#64 * (ρ.w 39 + 1#64)) * ρ.w 31 + ρ.w 31 + i) (ρ.m (fb d)) := by
+    unfold packedWordAt
+    simp only [Person.ConvNest.lb_val]
+    rw [mapBelow _ lowBelow', mapBelow _ highBelow', filterPairHigh]
+    exact eq
+  change packedWordAt (next.w 2 + 136#64 + 8 * i)
+    (next.w 16 + (2#64 * next.w 39) * next.w 31 + i)
+    (next.w 16 + (2#64 * next.w 39) * next.w 31 + next.w 31 + i) (next.m spec.C.mem)
+  rw [sp, filter, depth, channel]
+  exact transportPackedWord frame
+    (fun j hj => outsideSuffix (packed_byte_separated facts (Nat.lt_of_lt_of_le index dim) hj))
+    (outsideSuffix (below_output_separated facts lowBelow'))
+    (outsideSuffix (below_output_separated facts highBelow')) freshWord
 
 private theorem end_paths :
     ends.all (fun e => Person.Fast.PairCellRightFrame.path.all (e.2.1.contains ·)) = true := by
@@ -975,7 +1006,7 @@ theorem endDec_sound : DecSound endDec :=
   let h := decTabSub_sound Person.Fast.PairCellRightFrame.boundRows_sound dec_sound
   Person.NestDec.decS_sound h h
 
-set_option maxHeartbeats 0 in
+set_option maxHeartbeats 6000000 in
 theorem checked_ends : ends.all (spec.endOkWith Lowered.isa endDec (fun _ _ => true)) = true := by
   native_decide
 
@@ -1031,7 +1062,7 @@ private def candidateRequant : Tm → Tm
 
 def values : List Tm := Person.Fast.R.replayValues.map candidateRequant
 
-set_option maxHeartbeats 0 in
+set_option maxHeartbeats 6000000 in
 theorem values_checked : spec.valAt dec values ends = true := by native_decide
 
 /-- Interpret the unconditional value terms using the existing lane finish. -/
