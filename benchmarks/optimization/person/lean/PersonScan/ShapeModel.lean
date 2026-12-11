@@ -1197,6 +1197,97 @@ theorem eval_tensor_process_rank {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms eval_tensor_process_rank
 
+open CallerPlans CallerProvenance ConvEvalFrame in
+def EvalContextCallPC (s : State) : Prop :=
+  inDom (ContextStub.domain ⟨0x88080, 72, 0x04863303⟩) s ∨ s.pc = 0x8808c ∨ EvalLookupPC s
+
+open CallerPlans CallerProvenance ConvEvalFrame in
+/-- Resolve the live MicroInterpreterContext vtable and carry the rank
+from the selected eval record through the virtual call back to ConvEval. -/
+theorem context_eval_tensor_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {obj : Word} {count : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x88080) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (outsideLink : ¬ EvalContextCallPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
+    (context : MicroContextLinked s.cpu.integer (s.cpu.integer.reg 10) obj)
+    (slotBytes : ∀ j < 8, s.cpu.integer.mem (0x60dc0 + BitVec.ofNat 64 j) =
+       (Person.Orig.elfL.byte (0x60dc0 + BitVec.ofNat 64 j)).getD 0)
+    (index : (s.cpu.integer.reg 11).toNat < count)
+    (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
+      (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => EvalContextCallPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
+      EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
+      t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
+  let stub : ContextStub := ⟨0x88080, 72, 0x04863303⟩
+  have site : stub ∈ contextStubs := by simp [stub, contextStubs]
+  obtain ⟨binding, check⟩ := context_stub_effect site pc live link context
+  obtain ⟨_, n⟩ := Core.Run.toN run
+  obtain ⟨a, _, prepare, tail, _, _⟩ := n.split
+    (inner := fun c : LinuxProcess.Config OS => inDom stub.domain c.cpu.integer) (fun _ h => Or.inl h)
+  have bound : bindB img stub.code = true :=
+    image.elim (fun h => h.symm ▸ binding.1) (fun h => h.symm ▸ binding.2)
+  have plain := contiguous_aligned_process_run (n := 3)
+    bound (by decide) (by decide +kernel) prepare (by rw [pc]; decide)
+  obtain ⟨ready, aLive, aLink, aSP, aIndex⟩ :=
+    prefixAtExit plain check (fun u proved current =>
+      (by decide : ¬ stub.domain.mem (stub.entry + 12)) (proved.1.pc ▸ current.1))
+  have aPc : a.cpu.integer.pc = 0x8808c := ready.pc
+  have method : a.cpu.integer.reg 6 = 0x896e0 := by
+    rw [ready.target]
+    change read64 s.cpu.integer.mem 0x60dc0 = _
+    have bytes : readLE s.cpu.integer.mem 0x60dc0 8 =
+        readLE (fun a => (Person.Orig.elfL.byte a).getD 0) 0x60dc0 8 := readLE_congr slotBytes
+    unfold read64
+    rw [bytes, context_vtable_slots.2.1]
+    rfl
+  cases tail with
+  | done outside => exact (outside (Or.inr (Or.inl aPc))).elim
+  | @step _ _ b _ _ edge tail =>
+    have invoke := ordinary_process_effect image aPc (raw := 0x00030067)
+      (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+      (show RV64Mixed.decodeFetched (.ordinary, 0x00030067) =
+        some (.integer (.jalr 0 6 0)) by decide) (by decide)
+      (endState := a.cpu.integer.setPc 0x896e0)
+      (by simp only [RV64Mixed.execInteger, aPc, method, RV64.Lower.setReg_zero]; rfl) edge
+    have bPc : b.cpu.integer.pc = 0x896e0 := congrArg State.pc invoke
+    have bLive : b.cpu.integer.exit = none := by rw [invoke, State.setPc_exit, aLive]
+    have bLink : b.cpu.integer.reg 1 = s.cpu.integer.reg 1 := by rw [invoke, State.setPc_reg, aLink]
+    have bSP : b.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by rw [invoke, State.setPc_reg, aSP]
+    have bMem : b.cpu.integer.mem = s.cpu.integer.mem := by rw [invoke, State.setPc_mem, ready.mem]
+    have bIndex : b.cpu.integer.reg 11 = s.cpu.integer.reg 11 := by rw [invoke, State.setPc_reg, aIndex]
+    have bObj : b.cpu.integer.reg 10 = obj := by rw [invoke, State.setPc_reg, ready.object]
+    have array : lookupTensorBase b.cpu.integer = lookupTensorBase (s.cpu.integer.setReg 10 obj) := by
+      unfold lookupTensorBase lookupContext
+      rw [bMem, bObj, State.setReg_mem, State.reg_setReg_same _ _ _ (by decide)]
+    obtain ⟨v, _, lookup, rest, _, _⟩ := tail.split
+      (inner := fun c : LinuxProcess.Config OS => EvalLookupPC c.cpu.integer) (fun _ h => Or.inr (Or.inr h))
+    have block := eval_tensor_process_rank image bPc bLive (by rwa [bLink])
+      (by
+        unfold EvalLookupPC
+        rw [State.setPc_pc, bLink]
+        exact fun h => outsideLink (Or.inr (Or.inr h)))
+      (by rwa [bIndex]) (fun i hi => bMem.symm ▸ (array.symm ▸ ranks i hi)) lookup
+    have endPc := block.1.trans bLink
+    have outside : ¬ EvalContextCallPC v.cpu.integer := by
+      intro h
+      apply outsideLink
+      rcases h with entry | call | lookup
+      · exact Or.inl ⟨endPc ▸ entry.1, live⟩
+      · exact Or.inr (Or.inl (endPc.symm.trans call))
+      · unfold EvalLookupPC at lookup
+        rw [endPc] at lookup
+        exact Or.inr (Or.inr lookup)
+    have finish := rest.final outside
+    subst t
+    exact ⟨endPc, block.2.1, block.2.2.1.trans bMem, block.2.2.2.trans bSP⟩
+
+#print axioms context_eval_tensor_rank
+
 theorem EvalTensorRank.transport {initial final : Mem} {tensor : Word}
     (rank : EvalTensorRank initial tensor)
     (pointer : ∀ i < 8, final (tensor + 8 + BitVec.ofNat 64 i) =

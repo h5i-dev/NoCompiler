@@ -838,7 +838,8 @@ private noncomputable def contextStubCheck (stub : ContextStub) : Bool :=
     (play stub.code stub.domain stub.cuts 3 stub.entry [] stub.tree).isSome &&
     (outs stub.code stub.domain stub.cuts 3 stub.entry stub.tree).all (fun o =>
       o.1.pc == some (stub.entry + 12) && Gen.get o.1 10 == contextObjectTerm &&
-        o.1.mem == .mvar 0 && Gen.get o.1 6 == contextLoadTerm stub)
+        o.1.mem == .mvar 0 && Gen.get o.1 6 == contextLoadTerm stub &&
+        Gen.get o.1 1 == .var 1 && Gen.get o.1 2 == .var 2 && Gen.get o.1 11 == .var 11)
 
 private theorem contextStubsChecked : contextStubs.all contextStubCheck = true := by decide +kernel
 
@@ -850,10 +851,11 @@ structure ContextStubTarget (stub : ContextStub) (s t : State) (obj : Word) : Pr
 
 /-- Both virtual-call stubs load the object, its vtable, and the slot's
 function pointer. The caller supplies the linked object's invariant. -/
-theorem context_stub {stub : ContextStub} {s : State} {obj : Word}
+theorem context_stub_effect {stub : ContextStub} {s : State} {obj : Word}
     (site : stub ∈ contextStubs) (pc : s.pc = stub.entry) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) (context : MicroContextLinked s (s.reg 10) obj) :
-    bound stub.code ∧ Prefix stub.code stub.domain s (fun t => ContextStubTarget stub s t obj) := by
+    bound stub.code ∧ Prefix stub.code stub.domain s (fun t => ContextStubTarget stub s t obj ∧ t.exit = none ∧
+      t.reg 1 = s.reg 1 ∧ t.reg 2 = s.reg 2 ∧ t.reg 11 = s.reg 11) := by
   have cert := List.all_eq_true.mp contextStubsChecked stub site
   simp only [contextStubCheck, Bool.and_eq_true] at cert
   obtain ⟨⟨⟨binding, same⟩, accepted⟩, checked⟩ := cert
@@ -867,7 +869,7 @@ theorem context_stub {stub : ContextStub} {s : State} {obj : Word}
   intro o member t rep
   have output := List.all_eq_true.mp checked o member
   simp only [Bool.and_eq_true, beq_iff_eq] at output
-  obtain ⟨⟨⟨atPc, objReg⟩, unchanged⟩, target⟩ := output
+  obtain ⟨⟨⟨⟨⟨⟨atPc, objReg⟩, unchanged⟩, target⟩, ra⟩, sp⟩, a1⟩ := output
   have mem := rep.2.2.2.2.1
   rw [unchanged] at mem
   have objValue := reg_of rep 10 objReg
@@ -875,7 +877,18 @@ theorem context_stub {stub : ContextStub} {s : State} {obj : Word}
   have targetValue := reg_of rep 6 target
   change t.reg 6 = read64 s.mem (read64 s.mem (read64 s.mem (s.reg 10)) + stub.offset) at targetValue
   rw [context.1, context.2] at targetValue
-  exact ⟨pc_of_output rep atPc, objValue.trans context.1, targetValue, mem⟩
+  exact ⟨⟨pc_of_output rep atPc, objValue.trans context.1, targetValue, mem⟩,
+    rep.2.1, reg_of rep 1 ra, reg_of rep 2 sp, reg_of rep 11 a1⟩
+
+theorem context_stub {stub : ContextStub} {s : State} {obj : Word}
+    (site : stub ∈ contextStubs) (pc : s.pc = stub.entry) (live : s.exit = none)
+    (link : aligned (s.reg 1) 4) (context : MicroContextLinked s (s.reg 10) obj) :
+    bound stub.code ∧ Prefix stub.code stub.domain s (fun t => ContextStubTarget stub s t obj) := by
+  obtain ⟨binding, checked⟩ := context_stub_effect site pc live link context
+  refine ⟨binding, ?_⟩
+  intro n t run
+  obtain ⟨u, m, flags, steps, progress, suffix⟩ := checked run
+  exact ⟨u, m, flags.1, steps, progress, suffix⟩
 
 structure SavedConv (caller u : State) : Prop where
   pc : u.pc = 0x8b900
