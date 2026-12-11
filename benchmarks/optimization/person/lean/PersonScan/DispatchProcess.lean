@@ -104,7 +104,8 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8a84c) (field : s.cpu.integer.reg 8 = node + 56)
     (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
-    t.cpu.integer.pc = 0x8a850 ∧ read64 t.cpu.integer.mem (node + 56) = s.cpu.integer.reg 11 := by
+    t.cpu.integer.pc = 0x8a850 ∧ read64 t.cpu.integer.mem (node + 56) = s.cpu.integer.reg 11 ∧
+      (∀ x, 8 ≤ (x - (node + 56)).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x) := by
   have fetched : Person.Orig.imgL.fetch 0x8a84c = some (.ordinary, 0x00b43023) := by
     rw [Person.Orig.fetchL]
     decide +kernel
@@ -127,10 +128,33 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
       unfold ea
       rw [field, show (0 : BitVec 12).signExtend 64 = 0 by rfl]
       exact BitVec.add_zero _
-    refine ⟨by rw [out, State.setPc_pc, pc]; rfl, ?_⟩
-    rw [out, State.setPc_mem, State.setPc_mem, State.setMem_mem, addr]
-    exact read64_writeLE_same _ _ _
+    have mem : t.cpu.integer.mem = writeLE s.cpu.integer.mem (node + 56)
+        (s.cpu.integer.reg 11).toNat 8 := by
+      rw [out, State.setPc_mem, State.setPc_mem, State.setMem_mem, addr]
+      rfl
+    refine ⟨by rw [out, State.setPc_pc, pc]; rfl, ?_, ?_⟩
+    · rw [mem]
+      exact read64_writeLE_same _ _ _
+    · intro x outside
+      rw [mem]
+      exact Shared.writeLE_other _ _ _ _ _ outside
   · cases effects
+
+/-- The dispatcher loads this node field and then dereferences the linked
+callback word. Preserve both read footprints across interpreter work. -/
+def RegisteredNode (m : Mem) (node : Word) : Prop :=
+  Registered m (read64 m (node + 56))
+
+theorem RegisteredNode.transport {initial final : Mem} {node : Word}
+    (linked : RegisteredNode initial node)
+    (lifetime : ∀ i < 8, final (node + 56 + BitVec.ofNat 64 i) =
+      initial (node + 56 + BitVec.ofNat 64 i))
+    (callback : ∀ i < 8, let obj := read64 initial (node + 56)
+      final (obj + 24 + BitVec.ofNat 64 i) = initial (obj + 24 + BitVec.ofNat 64 i)) :
+    RegisteredNode final node := by
+  unfold RegisteredNode at linked ⊢
+  rw [preserves_saved_word lifetime]
+  exact registered_frame linked callback
 
 def DispatchPC (s : State) : Prop := inDom DispatcherCallback.domain s ∨ s.pc = 0x89f40
 
