@@ -1,5 +1,6 @@
 import PersonScan.HFastStartupEvidence
 import NoCompiler.Rel.Replacement.Mixed.Sys
+import NoCompiler.Rel.Replacement.Mixed.ReturningSyscall
 
 /-! A returning zero-address Linux brk query preserves the user state except
 for its result and continuation. Heap growth and mapping state are outside
@@ -14,7 +15,7 @@ instance (s : State) : Decidable (IsQuery s) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 def QueryPreserving (E : SysEnv) : Prop :=
-  ∀ s, IsQuery s → ∃ result, E.next s = s.sysRet result
+  EnvReturnEffect E IsQuery (fun _ _ => False)
 
 theorem no_sys_answer {s t : State} (query : IsQuery s) : ¬ Sys s t := by
   intro step
@@ -36,17 +37,16 @@ def queryEnv (currentBreak : Word) : SysEnv where
 theorem queryEnv_preserving (currentBreak : Word) :
     QueryPreserving (queryEnv currentBreak) := by
   intro s query
-  exact ⟨currentBreak, if_pos query⟩
+  exact returnEffect_empty.mpr ⟨currentBreak, if_pos query⟩
 
 theorem query_step {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.State}
     (preserves : QueryPreserving E) (query : IsQuery s.integer)
     (fetch : img.fetch s.integer.pc = some (.ordinary, 0x00000073))
     (step : stepM E img s t) :
     ∃ result, t = {s with integer := s.integer.sysRet result} := by
-  rcases step with machine | ⟨_, _, effect⟩
-  · exact (machine.notSyscall fetch).elim
-  · obtain ⟨result, answer⟩ := preserves _ query
-    exact ⟨result, by rw [effect, answer]⟩
+  obtain ⟨effect, shape⟩ := returning_syscall_step preserves query fetch step
+  obtain ⟨result, answer⟩ := returnEffect_empty.mp effect
+  exact ⟨result, by simpa only [answer] using shape⟩
 
 theorem query_step_pc {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.State}
     (preserves : QueryPreserving E) (query : IsQuery s.integer)
