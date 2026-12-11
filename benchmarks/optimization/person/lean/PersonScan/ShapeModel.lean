@@ -88,6 +88,31 @@ theorem ranked {m : Mem}
   simp only [valid, Bool.and_eq_true] at checked
   exact of_decide_eq_true (List.all_eq_true.mp checked.2 _ (List.mem_range.mpr index))
 
+/-- The type byte read by the allocator, with the FlatBuffers default. -/
+def tensorType (m : Mem) (tensor : Word) : Word :=
+  let off := field16 m tensor 6
+  if field16 m tensor 0 < 7 ∨ off = 0 then 0 else loadVal .lbu m (tensor + off)
+
+private def typesOk (m : Mem) : Bool :=
+  (List.range 89).all fun k =>
+    let typ := tensorType m (tensorAt m k)
+    decide (typ = 2 ∨ typ = 9)
+
+private theorem typesL : typesOk (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem typesR : typesOk (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
+
+/-- The actual model uses only the two checked conversion paths, int32 and int8. -/
+theorem type_of_model {m : Mem}
+    (image : m = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      m = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    {k : Nat} (index : k < 89) :
+    tensorType m (tensorAt m k) = 2 ∨ tensorType m (tensorAt m k) = 9 := by
+  have checked : typesOk m = true := by
+    rcases image with rfl | rfl
+    · rw [funext imageMemL]; exact typesL
+    · rw [funext imageMemR]; exact typesR
+  exact of_decide_eq_true (List.all_eq_true.mp checked k (List.mem_range.mpr index))
+
 private def shapeReads (m : Mem) (t : Word) : List (Word × Nat) :=
   let vtable := t - loadVal .lw m t
   [(t, 4), (vtable, 2), (vtable + 4, 2), (t + field16 m t 4, 4)]
@@ -296,6 +321,185 @@ theorem eval_tensor_lookup {img : RV64Mixed.Image} {P : NoCompiler.Perm}
   have memory := rep.2.2.2.2.1
   rw [facts.2] at memory
   exact ⟨ended, value, memory⟩
+
+private def vectorReads (m : Mem) (k : Nat) : List (Word × Nat) :=
+  let model := offset32 m 0x16e50
+  let modelTable := model - loadVal .lw m model
+  let graphField := model + field16 m model 8
+  let graphs := offset32 m graphField
+  let graph := offset32 m (graphs + 4)
+  let graphTable := graph - loadVal .lw m graph
+  let tensorField := graph + field16 m graph 4
+  [(0x16e50, 4), (model, 4), (modelTable + 8, 2), (graphField, 4), (graphs + 4, 4),
+    (graph, 4), (graphTable + 4, 2), (tensorField, 4),
+    (tensors m + 4 + BitVec.ofNat 64 (4*k), 4)]
+
+private def vectorReadsOk (m : Mem) : Bool :=
+  (List.range 89).all fun k => (vectorReads m k).all fun (a, n) =>
+    decide (0x10000 ≤ a.toNat ∧ a.toNat + n ≤ 0x8241c)
+
+private theorem vectorReadsL : vectorReadsOk (imageMem Person.Orig.elfL fileL) = true := by decide +kernel
+private theorem vectorReadsR : vectorReadsOk (imageMem Person.ConvHot.elfP fileR) = true := by decide +kernel
+
+/-- FlatBuffers vector lookup for each checked model tensor uses only the
+readonly ELF byte mapping. -/
+theorem tensor_at_live {image runtime : Mem} {k : Nat}
+    (boundImage : image = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      image = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (index : k < 89)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → runtime a = image a) :
+    tensors runtime = tensors image ∧ tensorAt runtime k = tensorAt image k := by
+  have scan : vectorReadsOk image = true := by
+    rcases boundImage with rfl | rfl
+    · rw [funext imageMemL]; exact vectorReadsL
+    · rw [funext imageMemR]; exact vectorReadsR
+  have certified := List.all_eq_true.mp scan k (List.mem_range.mpr index)
+  have equal {a : Word} (op : LdOp) (atRead : (a, op.width) ∈ vectorReads image k) :
+      loadVal op runtime a = loadVal op image a := by
+    have bounds : 0x10000 ≤ a.toNat ∧ a.toNat + op.width ≤ 0x8241c :=
+      of_decide_eq_true (List.all_eq_true.mp certified _ atRead)
+    apply loadVal_congr
+    apply readLE_congr
+    intro i hi
+    have offset : (BitVec.ofNat 64 i).toNat = i :=
+      by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+    have add : (a + BitVec.ofNat 64 i).toNat = a.toNat + i := by
+      rw [BitVec.toNat_add, offset, Nat.mod_eq_of_lt (by omega)]
+    exact readonly _ (by rw [add]; omega) (by rw [add]; omega)
+  let model := offset32 image 0x16e50
+  let graphs := offset32 image (model + field16 image model 8)
+  let graph := offset32 image (graphs + 4)
+  have modelPtr : offset32 runtime 0x16e50 = model := by
+    unfold model offset32
+    rw [equal .lwu (by simp [vectorReads, LdOp.width])]
+  have graphVec : offset32 runtime (model + field16 runtime model 8) = graphs := by
+    have field : field16 runtime model 8 = field16 image model 8 := by
+      unfold field16
+      rw [equal .lw (by simp [vectorReads, model, LdOp.width])]
+      exact equal .lhu (by simp [vectorReads, model, LdOp.width])
+    rw [field]
+    unfold graphs offset32
+    rw [equal .lwu (by simp [vectorReads, model, LdOp.width])]
+  have graphPtr : offset32 runtime (graphs + 4) = graph := by
+    unfold graph offset32
+    rw [equal .lwu (by simp [vectorReads, graphs, model, LdOp.width])]
+  have table : tensors runtime = tensors image := by
+    unfold tensors
+    dsimp only
+    rw [modelPtr, graphVec, graphPtr]
+    change offset32 runtime (graph + field16 runtime graph 4) =
+      offset32 image (graph + field16 image graph 4)
+    have field : field16 runtime graph 4 = field16 image graph 4 := by
+      unfold field16
+      rw [equal .lw (by simp [vectorReads, graph, graphs, model, LdOp.width])]
+      exact equal .lhu (by simp [vectorReads, graph, graphs, model, LdOp.width])
+    rw [field]
+    unfold offset32
+    rw [equal .lwu (by simp [vectorReads, graph, graphs, model, LdOp.width])]
+  refine ⟨table, ?_⟩
+  unfold tensorAt
+  rw [table]
+  unfold offset32
+  rw [equal .lwu (by simp [vectorReads, LdOp.width])]
+
+#print axioms tensor_at_live
+
+section DescriptorSelection
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
+
+private def descriptorCode : Code :=
+  ⟨0x874fc, #[0x017cf5b3#32, 0x00b50533#32, 0x00456583#32, 0x00450513#32, 0x00b50d33#32]⟩
+
+def descriptorDomain : Dom := [(0x874fc, 20)]
+
+private def descriptorCuts : List (Word × Nat) := [(0x87510, 1)]
+
+private def descriptorTree : Gen.Replay :=
+  .next 0x874fc 0x017cf5b3 (.next 0x87500 0x00b50533 (.next 0x87504 0x00456583
+    (.next 0x87508 0x00450513 (.next 0x8750c 0x00b50d33 (.stop (some 0x87510))))))
+
+private def descriptorBase : Tm := .rop .add (.var 10) (.rop .and (.var 23) (.var 25))
+
+private def descriptorResult : Tm :=
+  .rop .add (.rop .add descriptorBase
+    (.ld .lwu (.mvar 0) (.rop .add descriptorBase (.lit 4)))) (.lit 4)
+
+private theorem descriptorBinding {img : RV64Mixed.Image}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) :
+    bindB img descriptorCode = true := by
+  have left : bindB Person.Orig.imgL descriptorCode = true := by
+    rw [bindB_eq, Person.Orig.fetchL]
+    decide +kernel
+  rcases image with rfl | rfl
+  · exact left
+  · rw [bindB_eq] at left ⊢
+    rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+    intro k hk
+    have unchanged : (List.range descriptorCode.words.size).all (fun k =>
+      let p := descriptorCode.base + BitVec.ofNat 64 (4*k)
+      decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)) = true := by decide
+    have safe := of_decide_eq_true (List.all_eq_true.mp unchanged k (List.mem_range.mpr hk))
+    exact (Person.ConvHot.hfetch _ safe.1 safe.2).symm
+
+/-- The linked allocator computes the tensor descriptor from the actual
+vector and bounded byte offset. The only data access is the vector entry. -/
+theorem select_tensor_descriptor {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {k : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.cpu.integer.pc = 0x874fc) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (vector : s.cpu.integer.reg 10 = tensors s.cpu.integer.mem)
+    (index : s.cpu.integer.reg 25 &&& s.cpu.integer.reg 23 = BitVec.ofNat 64 (4*k))
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => inDom descriptorDomain c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x87510 ∧ t.cpu.integer.exit = none ∧
+      t.cpu.integer.reg 26 = tensorAt s.cpu.integer.mem k ∧
+      t.cpu.integer.mem = s.cpu.integer.mem := by
+  have plain := CallerProvenance.contiguous_aligned_process_run (n := 5)
+    (descriptorBinding image) (by decide) (by decide +kernel) run (by rw [pc]; decide)
+  have rep := Gen.entrySide_rep (M := mach descriptorCode) 1 s.cpu.integer 0x874fc pc live trivial
+  obtain ⟨_, counted⟩ := Core.Run.toN plain
+  let outs := (play descriptorCode descriptorDomain descriptorCuts 5 0x874fc [] descriptorTree).getD []
+  have outputs : outs.all (fun o => o.1.pc == some 0x87510 &&
+      Gen.get o.1 26 == descriptorResult && o.1.mem == .mvar 0) = true := by decide +kernel
+  obtain ⟨u, _, result, _, tail, _⟩ := applyPlan (fun _ _ h => h)
+    (full := descriptorCode) (slice := descriptorCode) (D := descriptorDomain)
+    (cuts := descriptorCuts) (entry := 0x874fc) (seed := [])
+    (fuel := 5) (tree := descriptorTree) (by decide +kernel) rep link
+    (by simp [Path.Holds]) counted
+    (Post := fun v => v.pc = 0x87510 ∧ v.exit = none ∧
+      v.reg 26 = tensorAt s.cpu.integer.mem k ∧ v.mem = s.cpu.integer.mem)
+    (fun o member _ v represented => by
+      have cert := List.all_eq_true.mp outputs o member
+      simp only [Bool.and_eq_true, beq_iff_eq] at cert
+      have reg := represented.2.2.1 26 (by decide)
+      rw [cert.1.2] at reg
+      let base := s.cpu.integer.reg 10 + (s.cpu.integer.reg 23 &&& s.cpu.integer.reg 25)
+      change v.reg 26 = base + loadVal .lwu s.cpu.integer.mem (base + 4) + 4 at reg
+      have reorder : base + loadVal .lwu s.cpu.integer.mem (base + 4) + 4 =
+          offset32 s.cpu.integer.mem (base + 4) := by
+        unfold offset32
+        bv_omega
+      rw [reorder] at reg
+      unfold base at reg
+      rw [BitVec.and_comm (s.cpu.integer.reg 23) (s.cpu.integer.reg 25)] at reg
+      have mem := represented.2.2.2.2.1
+      rw [cert.2] at mem
+      have a : tensors s.cpu.integer.mem + BitVec.ofNat 64 (4*k) + 4 =
+          tensors s.cpu.integer.mem + 4 + BitVec.ofNat 64 (4*k) := by bv_omega
+      rw [vector, index, a] at reg
+      exact ⟨pc_of_output represented cert.1.1, represented.2.1, reg, mem⟩)
+  have outside : ¬ inDom descriptorDomain u :=
+    fun h => (by decide : ¬ descriptorDomain.mem 0x87510) (result.1 ▸ h.1)
+  have final := tail.final outside
+  rw [final]
+  exact result
+
+#print axioms select_tensor_descriptor
+
+end DescriptorSelection
 
 namespace SelectDims
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
@@ -751,6 +955,48 @@ theorem rank_of_model {memory image : Mem} {tensor : Word} {k : Nat}
   unfold EvalTensorRank
   rw [pointer, count]
   exact (ranked boundImage index).2.2
+
+/-- Installing the selected dimensions on an actual eval record establishes
+the same live rank invariant used by ConvEval and writable tensor copies. -/
+theorem install_model_rank {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
+    {s t : LinuxProcess.Config OS} {elfMem : Mem} {k : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (boundImage : elfMem = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
+      elfMem = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
+    (pc : s.cpu.integer.pc = 0x875e0) (live : s.cpu.integer.exit = none)
+    (link : aligned (s.cpu.integer.reg 1) 4)
+    (empty : s.cpu.integer.reg 9 = 0x60b60) (threshold : s.cpu.integer.reg 24 = 5)
+    (index : k < 89) (descriptor : s.cpu.integer.reg 26 = tensorAt elfMem k)
+    (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → s.cpu.integer.mem a = elfMem a)
+    (separate : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c →
+      8 ≤ (a - (s.cpu.integer.reg 21 - 8)).toNat)
+    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => InstallDimsPC c.cpu.integer) s t) :
+    t.cpu.integer.pc = 0x87490 ∧
+      EvalTensorRank t.cpu.integer.mem (s.cpu.integer.reg 21 - 16) := by
+  obtain ⟨exit, pointer, frame⟩ :=
+    install_model_dims image boundImage pc live link empty threshold index descriptor readonly run
+  have dimsField : s.cpu.integer.reg 21 - 16 + 8 = s.cpu.integer.reg 21 - 8 := by bv_omega
+  refine ⟨exit, rank_of_model (memory := t.cpu.integer.mem) (tensor := s.cpu.integer.reg 21 - 16)
+    boundImage index ?_ ?_⟩
+  · exact (congrArg (loadVal .ld t.cpu.integer.mem) dimsField).trans pointer
+  · intro i hi
+    let dims := shapeAt elfMem (tensorAt elfMem k)
+    obtain ⟨low, high, _⟩ := ranked boundImage index
+    change 0x10000 ≤ dims.toNat at low
+    change dims.toNat + 4 ≤ 0x8241c at high
+    have small : (BitVec.ofNat 64 i).toNat = i := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64)]
+    have sum : (dims + BitVec.ofNat 64 i).toNat = dims.toNat + i := by
+      rw [BitVec.toNat_add, small, Nat.mod_eq_of_lt (by omega)]
+    let x := dims + BitVec.ofNat 64 i
+    have lo : 0x10000 ≤ x.toNat := by dsimp only [x]; rw [sum]; omega
+    have hi' : x.toNat < 0x8241c := by dsimp only [x]; rw [sum]; omega
+    exact (frame x (separate x lo hi')).trans (readonly x lo hi')
+
+#print axioms install_model_rank
 
 #print axioms length_of_model_shape
 
