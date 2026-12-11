@@ -10,7 +10,7 @@ set -eu
 # Everything lives in main() and main is called on the last line, so a
 # truncated `curl ... | sh` cannot execute a half-downloaded prefix.
 main() {
-  REPO="h5i-dev/NoCompiler"
+  REPO="nocompiler-dev/NoCompiler"
   # elan's installer, pinned as in .github/workflows/ci.yaml.
   ELAN_INIT="https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh"
 

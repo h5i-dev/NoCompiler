@@ -11,7 +11,7 @@ NoCompiler is a typed assembly framework for formally verifying memory safety an
 - **Why formally verify only source code before compilation?**
 	- Source-level guarantees do not automatically extend to executable machine code.
 
-**Our Answer: *Not Only Compilers***
+**Our Answer: *Not Only Compiler***
 
 - **Typed assembly:** Assembly with function signatures, memory permissions, and loop invariants.
 - **Formally verified checker:** Soundness proved in Lean 4 against formal machine semantics.
