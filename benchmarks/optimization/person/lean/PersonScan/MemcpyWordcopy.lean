@@ -1428,6 +1428,410 @@ theorem aligned_carry_one_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mi
     exact limitWord (index := 8) (by omega) finite outside
   rw [frame x restOutside, firstFrame x (by omega)]
 
+private def alignedZeroPrep : List Row :=
+  [⟨0xcaac2, (.ordinary, 0x0005b803)⟩,
+   ⟨0xcaac6, (.compressed, 0x86aa)⟩,
+   ⟨0xcaac8, (.ordinary, 0xff850793)⟩]
+
+private def alignedOneCount : List Row :=
+  [⟨0xcaa68, (.compressed, 0x167d)⟩, ⟨0xcaa6a, (.compressed, 0x6198)⟩]
+
+private def alignedOnePrep : List Row :=
+  [⟨0xcaa6e, (.compressed, 0x05a1)⟩, ⟨0xcaa70, (.compressed, 0x87aa)⟩]
+
+private def preservedRegs (values : List (Reg × Tm)) (σ : Side) : Bool :=
+  (values.all fun (r, e) => Gen.get σ r.val == e) && σ.mem == .mvar 0
+
+private theorem observe_reg_only {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {rows : List Row} {stop : Word} {values : List (Reg × Tm)}
+    (bound : checked img.fetch stop rows = true)
+    (entry : s.integer.pc = first rows stop) (live : s.integer.exit = none)
+    (separate : stop ∉ rows.map Row.pc)
+    (plan : confirms rows 300 (first rows stop) (preservedRegs values) = true)
+    (run : RegionRun img P rows s t) :
+    (∀ r term, (r, term) ∈ values → t.integer.reg r = term.W (blockEnv s.integer)) ∧
+    t.integer.exit = none ∧ t.integer.mem = s.integer.mem := by
+  obtain ⟨σ, post, rep⟩ := observe bound entry live separate plan run
+  simp only [preservedRegs, Bool.and_eq_true, beq_iff_eq] at post
+  have mem := rep.2.2.2.2.1
+  rw [post.2] at mem
+  exact ⟨fun r tm inList => regOut rep r (beq_iff_eq.mp (List.all_eq_true.mp post.1 _ inList)), rep.2.1, mem⟩
+
+private theorem direct_jump {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {pc to : Word} {word : BitVec 32} {off : BitVec 21}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = pc)
+    (fetch : fetchG Person.Orig.getL 0x8341c pc = some (.compressed, word))
+    (zones : ¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc)
+    (decode : RV64Mixed.decodeFetched (.compressed, word) = some (.integer (.jal 0 off)))
+    (target : pc + off.signExtend 64 = to) (alignedPc : aligned to 2)
+    (step : RV64Mixed.Step img P s t) : t.integer = s.integer.setPc to := by
+  have left : Person.Orig.imgL.fetch pc = some (.compressed, word) := by rwa [Person.Orig.fetchL]
+  have fetched : img.fetch s.integer.pc = some (.compressed, word) := by
+    rw [entry]
+    rcases image with rfl | rfl
+    · exact left
+    · exact (Person.ConvHot.hfetch _ zones.1 zones.2).symm.trans left
+  have h := execInteger_of_bound fetched decode step
+  simp only [RV64Mixed.execInteger, entry, RV64.Lower.setReg_zero, target, alignedPc, ite_true] at h
+  exact (Option.some.inj h).symm
+
+private def alignedSmallPCs : List Word :=
+  [0xcaac0, 0xcaacc, 0xcaa6c, 0xcaa72] ++
+    alignedZeroPrep.map Row.pc ++ alignedOneCount.map Row.pc ++ alignedOnePrep.map Row.pc
+
+def AlignedSmall (s : RV64Mixed.State) : Prop :=
+  s.integer.pc ∈ alignedSmallPCs ∨ WithLast AlignedBody alignedLast s
+
+private theorem closeSmall {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {dst : Word} {n : Nat}
+    (continuation : ∀ u, Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s u →
+      u.integer.pc = 0xcaa66 ∧ ∀ x, n ≤ (x - dst).toNat → u.integer.mem x = s.integer.mem x)
+    (run : Core.Run (RV64Mixed.Step img P) AlignedSmall s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, n ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x := by
+  obtain ⟨u, first, rest⟩ := split_run (D := WithLast AlignedBody alignedLast) (fun _ => Or.inr) run
+  have checked := continuation u first
+  have final := ended_run rest (show ¬ AlignedSmall u by
+    unfold AlignedSmall WithLast AlignedBody
+    rw [checked.1]
+    decide +kernel)
+  rwa [final]
+
+/-- The aligned residue-zero entry. A libc memcpy calls the helper with
+positive count, so this case peels one word before the full-burst loop. -/
+theorem aligned_zero_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {words : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xcaac0) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
+    (positive : 0 < words) (groups : 8 ∣ words) (finite : 8*words < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) AlignedSmall s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have enabled : AlignedSmall s := .inl (by rw [entry]; decide +kernel)
+  obtain ⟨u, firstStep, tail⟩ := take_region_step run enabled
+  have branch := branch_step (raw := (.compressed, 0x0000d25d)) (op := .beq) (r := 12) (q := 0)
+    (off := -90) image entry (by decide +kernel) (by decide) (by decide) firstStep
+  have w := BitVec.toNat_ofNat (w := 64) words
+  rw [Nat.mod_eq_of_lt (by omega)] at w
+  have nz : s.integer.reg 12 ≠ 0 := by
+    rw [count]
+    intro eq
+    rw [eq] at w
+    change 0 = words at w
+    omega
+  have prepPc : u.integer.pc = 0xcaac2 := by
+    rw [branch]
+    simp only [State.setPc, evalBr, State.reg_zero, beq_eq_false_iff_ne.mpr nz,
+      Bool.false_eq_true, ite_false]
+    rfl
+  have bound : checked img.fetch 0xcaacc alignedZeroPrep = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  have cover (z : RV64Mixed.State) (h : z.integer.pc ∈ alignedZeroPrep.map Row.pc) : AlignedSmall z :=
+    .inl (by
+      simp only [alignedSmallPCs, List.mem_append]
+      exact .inl (.inl (.inr h)))
+  obtain ⟨v, vPc, block, rest⟩ := replay_region bound prepPc (by decide +kernel) cover tail
+  have uLive := live_at_start block (by rw [prepPc]; decide +kernel)
+  obtain ⟨regs, vLive, memory⟩ := observe_reg_only (values :=
+      [(13, .var 10), (15, plus 10 (-8)), (12, .var 12)]) bound prepPc uLive
+      (by decide +kernel) (by decide +kernel) block
+  have dst := regs 13 (.var 10) (by simp)
+  have a5 := regs 15 (plus 10 (-8)) (by simp)
+  have remain := regs 12 (.var 12) (by simp)
+  change v.integer.reg 13 = u.integer.reg 10 at dst
+  change v.integer.reg 15 = u.integer.reg 10 + (-8#64) at a5
+  change v.integer.reg 12 = u.integer.reg 12 at remain
+  obtain ⟨q, jump, rest⟩ := take_region_step rest (.inl (by rw [vPc]; decide +kernel))
+  have atLoop := direct_jump (word := 0x0000b771) (off := -116) (to := 0xcaa58)
+    image vPc (by decide +kernel) (by decide) (by decide) (by decide) (by decide) jump
+  have qCursor : q.integer.reg 13 = q.integer.reg 15 + 8 := by
+    rw [atLoop, State.setPc_reg, State.setPc_reg, dst, a5]
+    bv_omega
+  have qCount : q.integer.reg 12 = BitVec.ofNat 64 words := by
+    rw [atLoop, State.setPc_reg, remain, branch, State.setPc_reg, count]
+  obtain ⟨ending, frame⟩ := closeSmall (n := 8*words)
+    (fun _ path => aligned_carry_one_route image (by rw [atLoop]; rfl)
+      (by rw [atLoop, State.setPc_exit]; exact vLive) qCursor qCount positive groups finite path) rest
+  refine ⟨ending, ?_⟩
+  intro x outside
+  have enough : 8*words ≤ (x - q.integer.reg 13).toNat := by
+    rwa [atLoop, State.setPc_reg, dst, branch, State.setPc_reg]
+  rw [frame x enough, atLoop, State.setPc_mem, memory, branch, State.setPc_mem]
+
+/-- The aligned residue-one entry either writes the single pending word
+or enters the carrier followed by the complete eight-word loop. -/
+theorem aligned_one_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {words : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xcaa68) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
+    (select : words % 8 = 1) (finite : 8*words < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) AlignedSmall s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have bound : checked img.fetch 0xcaa6c alignedOneCount = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  have cover (z : RV64Mixed.State) (h : z.integer.pc ∈ alignedOneCount.map Row.pc) : AlignedSmall z :=
+    .inl (by
+      simp only [alignedSmallPCs, List.mem_append]
+      exact .inl (.inr h))
+  obtain ⟨u, uPc, block, tail⟩ := replay_region bound entry (by decide +kernel) cover run
+  have live := live_at_start block (by rw [entry]; decide +kernel)
+  obtain ⟨regs, _, mem⟩ := observe_reg_only (values := [(10, .var 10), (12, plus 12 (-1))])
+    bound entry live (by decide +kernel) (by decide +kernel) block
+  have dst := regs 10 (.var 10) (by simp)
+  change u.integer.reg 10 = s.integer.reg 10 at dst
+  have rem := regs 12 (plus 12 (-1)) (by simp)
+  change u.integer.reg 12 = s.integer.reg 12 + (-1#64) at rem
+  have oneLe : 1 ≤ words := select ▸ Nat.mod_le words 8
+  have remaining : u.integer.reg 12 = BitVec.ofNat 64 (words - 1) := by
+    rw [rem, count]
+    have sub : BitVec.ofNat 64 words + (-1#64) = BitVec.ofNat 64 words - 1#64 := by bv_omega
+    rw [sub]
+    exact BitVec.ofNat_sub_ofNat_of_le (w := 64) words 1 (by decide) oneLe
+  obtain ⟨v, step, rest⟩ := take_region_step tail (.inl (by rw [uPc]; decide +kernel))
+  have branch := branch_step (raw := (.compressed, 0x0000de65)) (op := .beq) (r := 12) (q := 0)
+    (off := -8) image uPc (by decide +kernel) (by decide) (by decide) step
+  by_cases only : words = 1
+  · have ready : v.integer.pc = 0xcaa64 := by rw [branch, remaining, only]; rfl
+    obtain ⟨ending, frame⟩ := closeSmall (n := 8) (fun _ path => finish_aligned image ready path) rest
+    refine ⟨ending, ?_⟩
+    intro x away
+    have enough : 8 ≤ (x - v.integer.reg 10).toNat := by
+      rw [branch, State.setPc_reg, dst]
+      simpa only [only] using away
+    rw [frame x enough, branch, State.setPc_mem, mem]
+  · have positive : 0 < words - 1 := by omega
+    have groups : 8 ∣ words - 1 := by
+      refine ⟨words / 8, ?_⟩
+      have div := Nat.mod_add_div words 8
+      omega
+    have i := BitVec.toNat_ofNat (w := 64) (words - 1)
+    rw [Nat.mod_eq_of_lt (by omega)] at i
+    have nonzero : u.integer.reg 12 ≠ 0 := by
+      rw [remaining]
+      intro e
+      rw [e] at i
+      change 0 = words - 1 at i
+      omega
+    have prepPc : v.integer.pc = 0xcaa6e := by
+      rw [branch]
+      simp only [State.setPc, evalBr, State.reg_zero, beq_eq_false_iff_ne.mpr nonzero,
+        Bool.false_eq_true, ite_false]
+      rfl
+    have nextBound : checked img.fetch 0xcaa72 alignedOnePrep = true :=
+      checks_both image (by decide +kernel) (by decide +kernel)
+    have cover (z : RV64Mixed.State) (h : z.integer.pc ∈ alignedOnePrep.map Row.pc) : AlignedSmall z :=
+      .inl (by
+        simp only [alignedSmallPCs, List.mem_append]
+        exact .inr h)
+    obtain ⟨w, wPc, prep, after⟩ := replay_region nextBound prepPc (by decide +kernel) cover rest
+    have vLive := live_at_start prep (by rw [prepPc]; decide +kernel)
+    obtain ⟨out, wLive, wMem⟩ := observe_reg_only (values :=
+        [(10, .var 10), (15, .var 10), (12, .var 12)]) nextBound prepPc vLive
+        (by decide +kernel) (by decide +kernel) prep
+    have w0 : w.integer.reg 10 = v.integer.reg 10 := out 10 (.var 10) (by simp)
+    have w5 : w.integer.reg 15 = v.integer.reg 10 := out 15 (.var 10) (by simp)
+    have w2 : w.integer.reg 12 = v.integer.reg 12 := out 12 (.var 12) (by simp)
+    obtain ⟨q, jump, body⟩ := take_region_step after (.inl (by rw [wPc]; decide +kernel))
+    have jumped := direct_jump (word := 0x0000bff1) (off := -36) (to := 0xcaa4e)
+      image wPc (by decide +kernel) (by decide) (by decide) (by decide) (by decide) jump
+    have q0 : q.integer.reg 10 = s.integer.reg 10 := by rw [jumped, State.setPc_reg, w0, branch, State.setPc_reg, dst]
+    have q5 : q.integer.reg 10 = q.integer.reg 15 := by rw [jumped, State.setPc_reg, State.setPc_reg, w0, w5]
+    have q2 : q.integer.reg 12 = BitVec.ofNat 64 (words - 1) := by
+      rw [jumped, State.setPc_reg, w2, branch, State.setPc_reg, remaining]
+    have total : words - 1 + 1 = words := by omega
+    obtain ⟨ending, frame⟩ := closeSmall (n := 8*(words - 1 + 1))
+      (fun _ path => aligned_carry_route image (by rw [jumped]; rfl)
+        (by rw [jumped, State.setPc_exit]; exact wLive) q5 q2 positive groups (by rwa [total]) path) body
+    refine ⟨ending, ?_⟩
+    intro x away
+    have enough : 8*(words - 1 + 1) ≤ (x - q.integer.reg 10).toNat := by rwa [q0, total]
+    rw [frame x enough, jumped, State.setPc_mem, wMem, branch, State.setPc_mem, mem]
+
+def AlignedDispatched (s : RV64Mixed.State) : Prop :=
+  AlignedSmall s ∨ ∃ route ∈ alignedEntries, AlignedSelected route s
+
+private theorem alignedDispatchedEnd (s : RV64Mixed.State) (pc : s.integer.pc = 0xcaa66) :
+    ¬ AlignedDispatched s := by
+  have bodyEnd : ¬ WithLast AlignedBody alignedLast s := by
+    unfold WithLast AlignedBody
+    rw [pc]
+    decide +kernel
+  intro active
+  rcases active with (small | body) | ⟨route, site, selected⟩
+  · rw [pc] at small
+    exact (by decide +kernel : (0xcaa66 : Word) ∉ alignedSmallPCs) small
+  · exact bodyEnd body
+  · obtain ⟨_, _, _, _, _, _, outside, different⟩ := (aligned_entry_checked site).2.2.2.2.2
+    rcases selected with prep | jump | body
+    · rw [pc] at prep
+      exact outside prep
+    · exact different (jump.1.symm.trans pc)
+    · exact bodyEnd body
+
+private theorem aligned_selected_at {r : Nat} (lo : 2 ≤ r) (hi : r < 8) :
+    ∃ route ∈ alignedEntries, route.residue = r ∧
+      ConvEvalFrame.wordcopyTargets[r]? = some (first route.rows route.stop) := by
+  have cases : r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 := by omega
+  rcases cases with h | h | h | h | h | h <;> subst r
+  · exact ⟨alignedEntries[0], List.getElem_mem (by decide), rfl, rfl⟩
+  · exact ⟨alignedEntries[1], List.getElem_mem (by decide), rfl, rfl⟩
+  · exact ⟨alignedEntries[2], List.getElem_mem (by decide), rfl, rfl⟩
+  · exact ⟨alignedEntries[3], List.getElem_mem (by decide), rfl, rfl⟩
+  · exact ⟨alignedEntries[4], List.getElem_mem (by decide), rfl, rfl⟩
+  · exact ⟨alignedEntries[5], List.getElem_mem (by decide), rfl, rfl⟩
+
+/-- Frame from any actual aligned-helper dispatch target, for all positive
+word counts whose byte length fits in a machine word. -/
+theorem aligned_dispatched_frame {img : RV64Mixed.Image} {P : Perm}
+    {s t : RV64Mixed.State} {words : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (selected : ConvEvalFrame.wordcopyTargets[words % 8]? = some s.integer.pc)
+    (live : s.integer.exit = none) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
+    (positive : 0 < words) (finite : 8*words < 2 ^ 64)
+    (run : Core.Run (RV64Mixed.Step img P) AlignedDispatched s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  by_cases r0 : words % 8 = 0
+  · rw [r0] at selected
+    have pc : s.integer.pc = 0xcaac0 := (Option.some.inj selected).symm
+    obtain ⟨u, body, rest⟩ := split_run (D := AlignedSmall) (fun _ => Or.inl) run
+    have result := aligned_zero_frame image pc count positive (Nat.dvd_of_mod_eq_zero r0) finite body
+    rwa [ended_run rest (alignedDispatchedEnd u result.1)]
+  by_cases r1 : words % 8 = 1
+  · rw [r1] at selected
+    have pc : s.integer.pc = 0xcaa68 := (Option.some.inj selected).symm
+    obtain ⟨u, body, rest⟩ := split_run (D := AlignedSmall) (fun _ => Or.inl) run
+    have result := aligned_one_frame image pc count r1 finite body
+    rwa [ended_run rest (alignedDispatchedEnd u result.1)]
+  obtain ⟨route, site, residue, table⟩ := aligned_selected_at (r := words % 8)
+    (by omega) (Nat.mod_lt words (by decide))
+  have pc := Option.some.inj (selected.symm.trans table)
+  obtain ⟨u, body, rest⟩ := split_run (D := AlignedSelected route)
+    (fun _ h => Or.inr ⟨route, site, h⟩) run
+  have result := aligned_selected_frame image site pc live count residue.symm finite body
+  rwa [ended_run rest (alignedDispatchedEnd u result.1)]
+
+private def alignedLookup : List Row :=
+  [⟨0xca9f8, (.compressed, 0x439c)⟩, ⟨0xca9fa, (.compressed, 0x97ba)⟩]
+
+private theorem read_aligned_target {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {i : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xca9f8) (live : s.integer.exit = none)
+    (row : s.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*i)) (base : s.integer.reg 14 = 0x7d460)
+    (run : RegionRun img P alignedLookup s t) :
+    t.integer.reg 15 = ConvEvalFrame.wordcopyTarget s.integer.mem i ∧
+    t.integer.reg 10 = s.integer.reg 10 ∧ t.integer.reg 12 = s.integer.reg 12 ∧
+    t.integer.mem = s.integer.mem := by
+  have check : checked img.fetch 0xca9fc alignedLookup = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  let expr : Tm := .rop .add (.var 14) (.ld .lw (.mvar 0) (.var 15))
+  obtain ⟨out, _, saved⟩ := observe_reg_only (values := [(15, expr), (10, .var 10), (12, .var 12)])
+    check entry live (by decide +kernel) (by decide +kernel) run
+  have target := out 15 expr (by simp)
+  change t.integer.reg 15 = s.integer.reg 14 + loadVal .lw s.integer.mem (s.integer.reg 15) at target
+  refine ⟨?_, out 10 (.var 10) (by simp), out 12 (.var 12) (by simp), saved⟩
+  rw [target, row, base, ConvEvalFrame.wordcopyTarget]
+
+private theorem aligned_dispatch_jump {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    {target : Word} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xca9fc) (planned : s.integer.reg 15 = target)
+    (valid : target ∈ ConvEvalFrame.wordcopyTargets)
+    (step : RV64Mixed.Step img P s t) :
+    t.integer = s.integer.setPc target := by
+  have old : Person.Orig.imgL.fetch 0xca9fc = some (.compressed, 0x8782) := by
+    rw [Person.Orig.fetchL]
+    decide +kernel
+  have fetch : img.fetch s.integer.pc = some (.compressed, 0x8782) := by
+    rw [entry]
+    rcases image with rfl | rfl
+    · exact old
+    · exact (Person.ConvHot.hfetch _ (by decide) (by decide)).symm.trans old
+  have decode : RV64Mixed.decodeFetched (.compressed, 0x8782) = some (.integer (.jalr 0 15 0)) := by decide
+  have h := execInteger_of_bound fetch decode step
+  have maskOk : ConvEvalFrame.wordcopyTargets.all (fun p => ((p + (0 : Word)) &&& ~~~1) == p) = true := by
+    decide +kernel
+  have mask := beq_iff_eq.mp (List.all_eq_true.mp maskOk _ valid)
+  have alignOk : ConvEvalFrame.wordcopyTargets.all (fun p => decide (aligned p 2)) = true := by decide +kernel
+  have good := of_decide_eq_true (List.all_eq_true.mp alignOk _ valid)
+  simp only [RV64Mixed.execInteger, planned, RV64.Lower.setReg_zero] at h
+  change (if aligned ((target + (0 : Word)) &&& ~~~1) 2
+    then some (s.integer.setPc ((target + (0 : Word)) &&& ~~~1)) else none) =
+    some t.integer at h
+  rw [mask, ite_eq_left good] at h
+  exact (Option.some.inj h).symm
+
+def AlignedWordcopyPC (s : RV64Mixed.State) : Prop :=
+  s.integer.pc ∈ (alignedDispatch ++ alignedLookup).map Row.pc ∨
+    s.integer.pc = 0xca9fc ∨ AlignedDispatched s
+
+/-- Complete aligned helper from its ELF entry through the last store and
+up to the return instruction. The actual jump-table bytes select the
+residue route, and every positive word length is covered. -/
+theorem aligned_wordcopy_frame {img : RV64Mixed.Image} {P : Perm}
+    {s t : RV64Mixed.State} {words : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (entry : s.integer.pc = 0xca9e8) (live : s.integer.exit = none)
+    (count : s.integer.reg 12 = BitVec.ofNat 64 words)
+    (positive : 0 < words) (finite : 8*words < 2 ^ 64)
+    (bytes : ∀ j < 32, s.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
+      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
+    (run : Core.Run (RV64Mixed.Step img P) AlignedWordcopyPC s t) :
+    t.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
+      t.integer.mem x = s.integer.mem x := by
+  have pre : checked img.fetch 0xca9f8 alignedDispatch = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  have coversPre (a : RV64Mixed.State) (h : a.integer.pc ∈ alignedDispatch.map Row.pc) :
+      AlignedWordcopyPC a := by
+    refine Or.inl ?_
+    rw [List.map_append]
+    exact List.mem_append_left _ h
+  obtain ⟨u, cut, prep, rest⟩ := replay_region pre entry (by decide +kernel) coversPre run
+  obtain ⟨u0, u2, uBase, uRow, uMem⟩ := aligned_dispatch_setup image entry live prep
+  have look : checked img.fetch 0xca9fc alignedLookup = true :=
+    checks_both image (by decide +kernel) (by decide +kernel)
+  have coversLookup (a : RV64Mixed.State) (h : a.integer.pc ∈ alignedLookup.map Row.pc) :
+      AlignedWordcopyPC a := by
+    refine Or.inl ?_
+    rw [List.map_append]
+    exact List.mem_append_right _ h
+  obtain ⟨v, vPc, lookup, after⟩ := replay_region look cut (by decide +kernel) coversLookup rest
+  have uLive := live_at_start lookup (by rw [cut]; decide +kernel)
+  have uIndex : u.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*(words % 8)) := by
+    rw [uRow, count, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : words < 2 ^ 64)]
+  obtain ⟨vPtr, v0, v2, vMem⟩ := read_aligned_target image cut uLive uIndex uBase lookup
+  obtain ⟨z, jump, copied⟩ := take_region_step after (.inr (.inl vPc))
+  have table := ConvEvalFrame.wordcopy_target_at (m := u.integer.mem) (i := words % 8) (Nat.mod_lt _ (by decide))
+    (by rw [uMem]; exact bytes)
+  have targetMem : ConvEvalFrame.wordcopyTarget u.integer.mem (words % 8) ∈ ConvEvalFrame.wordcopyTargets :=
+    List.mem_of_getElem? table
+  have jumped := aligned_dispatch_jump image vPc vPtr targetMem jump
+  have zLive : z.integer.exit = none := by
+    rw [jumped, State.setPc_exit]
+    cases jump with
+    | exec _ _ yes _ _ => exact yes
+  obtain ⟨completed, body, last⟩ := split_run (D := AlignedDispatched) (fun _ => Or.inr ∘ Or.inr) copied
+  have z0 : z.integer.reg 10 = s.integer.reg 10 := by rw [jumped, State.setPc_reg, v0, u0]
+  have z2 : z.integer.reg 12 = BitVec.ofNat 64 words := by rw [jumped, State.setPc_reg, v2, u2, count]
+  obtain ⟨done, frame⟩ := aligned_dispatched_frame image (by rw [jumped]; exact table)
+    zLive z2 positive finite body
+  have ends := ended_run last (show ¬ AlignedWordcopyPC completed by
+    intro inside
+    rcases inside with prep | dispatch | bodyAgain
+    · rw [done] at prep
+      exact (by decide +kernel : (0xcaa66 : Word) ∉ (alignedDispatch ++ alignedLookup).map Row.pc) prep
+    · rw [done] at dispatch
+      contradiction
+    · exact alignedDispatchedEnd completed done bodyAgain)
+  rw [ends]
+  refine ⟨done, ?_⟩
+  intro x away
+  have outside : 8*words ≤ (x - z.integer.reg 10).toNat := by rwa [z0]
+  rw [frame x outside, jumped, State.setPc_mem, vMem, uMem]
+
+#print axioms aligned_wordcopy_frame
+#print axioms aligned_dispatched_frame
+#print axioms aligned_one_frame
+#print axioms aligned_zero_frame
 #print axioms aligned_carry_route
 #print axioms aligned_carry_one_route
 #print axioms aligned_selected_process_frame
