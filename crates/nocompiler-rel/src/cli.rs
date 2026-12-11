@@ -538,6 +538,9 @@ pub enum EquivCommand {
     /// Deprecated alias: use `verify ORIG.elf:FUNC CANDIDATE`.
     #[command(hide = true)]
     L4(crate::l4gen::L4Args),
+    /// The dead map of a function and its leaf callees for a lockstep (Lean-checked table).
+    #[command(hide = true)]
+    FnMask(crate::l4gen::fnmask::FnMaskArgs),
 }
 
 #[derive(Parser)]
@@ -590,6 +593,7 @@ impl EquivCommand {
                 Err(e) => input_error(format!("{source}: {e}")),
             },
             Self::Verify(args) => args.run(),
+            Self::FnMask(args) => args.run(),
             Self::L4(args) => {
                 eprintln!(
                     "nocompiler-rel: `l4` is deprecated; use `verify ORIG.elf:FUNC CANDIDATE`"
