@@ -320,7 +320,7 @@ private theorem memcpy_fetch {img : RV64Mixed.Image} {pc : Word}
   exact ⟨raw, op, image.elim (fun h => h.symm ▸ left) (fun h => h.symm ▸ right),
     decoded, noCall, shape⟩
 
-private theorem memcpy_hardware {OS : Type} {img : RV64Mixed.Image}
+theorem memcpy_hardware {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {a b : LinuxProcess.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)

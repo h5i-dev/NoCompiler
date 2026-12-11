@@ -352,6 +352,22 @@ private def shapeBytesTerm : Tm := .rop .mul (.lit 4) (.ld .lw shapeSavedTerm sh
 private def shapeSavedMem (s : State) : Mem :=
   writeLE s.mem (s.reg 2 - 8) (s.reg 1).toNat 8
 
+private def shapeResultTerm (value : Tm) : Tm := .st 4 shapeSavedTerm (.var 10) value
+
+private theorem shape_link_after_header {s : State} {v : Nat}
+    (separate : ∀ i < 8, 4 ≤ (s.reg 2 - 8 + BitVec.ofNat 64 i - s.reg 10).toNat) :
+    loadVal .ld (writeLE (shapeSavedMem s) (s.reg 10) v 4) (s.reg 2 - 8) = s.reg 1 := by
+  unfold loadVal read64 shapeSavedMem
+  rw [readLE_writeLE_out _ _ _ _ separate]
+  have saved := readLE_writeLE_in s.mem (s.reg 2 - 8) (s.reg 1).toNat
+    (by decide : 0 + 8 ≤ 8) (by decide)
+  have address : s.reg 2 - 8 + BitVec.ofNat 64 0 = s.reg 2 - 8 := BitVec.add_zero _
+  rw [address] at saved
+  rw [saved]
+  simp only [Nat.pow_zero, Nat.div_one]
+  rw [show (256 : Nat)^8 = 2^64 by decide, Nat.mod_eq_of_lt (s.reg 1).isLt,
+    BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
 def shapeDimsPointer (s : State) : Word :=
   loadVal .ld (shapeSavedMem s) (s.reg 11 + 8)
 
@@ -366,11 +382,15 @@ structure ShapeBeforeMemcpy (s t : State) : Prop where
   src : t.reg 11 = shapeDimsPointer s + 4
   bytes : t.reg 12 = shapeBytes s
   targetBase : t.reg 1 = 0xc99f0
+  savedLink : (∀ i < 8, 4 ≤ (s.reg 2 - 8 + BitVec.ofNat 64 i - s.reg 10).toNat) →
+    loadVal .ld t.mem (s.reg 2 - 8) = s.reg 1
 
 structure ShapePrep (s t : State) : Prop where
   frame : ∀ x, 16 ≤ (x - (s.reg 2 - 16)).toNat →
     4 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
-  next : (t.pc = 0x90a10 ∧ t.exit = none ∧ t.reg 2 = s.reg 2) ∨ ShapeBeforeMemcpy s t
+  next : (t.pc = 0x90a10 ∧ t.exit = none ∧ t.reg 2 = s.reg 2 ∧
+    ((∀ i < 8, 4 ≤ (s.reg 2 - 8 + BitVec.ofNat 64 i - s.reg 10).toNat) →
+      t.reg 1 = s.reg 1)) ∨ ShapeBeforeMemcpy s t
 
 /-- Shape preparation affects one header word and its stack. The non-null
 path exposes the actual length passed to libc memcpy. -/
@@ -380,11 +400,13 @@ theorem shape_prepare {s : State} (pc : s.pc = 0x909c8) (live : s.exit = none)
       ShapeEnter.entry ShapeEnter.tree).all (fun o =>
       base o.1.mem == .mvar 0 && (stores o.1.mem).all (fun p =>
         fitsStore 2 (-16) 16 p || fitsStore 10 0 4 p) &&
-      ((o.1.pc == some 0x90a10 && Gen.get o.1 2 == .var 2) ||
+      ((o.1.pc == some 0x90a10 && Gen.get o.1 2 == .var 2 &&
+        Gen.get o.1 1 == .ld .ld (shapeResultTerm (.lit 0)) (addr 2 (-8))) ||
        (o.1.pc == some 0x909f4 && Gen.get o.1 2 == addr 2 (-16) &&
         Gen.get o.1 1 == .lit 0xc99f0 && Gen.get o.1 10 == addr 10 4 &&
         Gen.get o.1 11 == .rop .add shapeDimsTerm (.lit 4) &&
-        Gen.get o.1 12 == shapeBytesTerm))) = true := by decide +kernel
+        Gen.get o.1 12 == shapeBytesTerm &&
+        o.1.mem == shapeResultTerm (.ld .lw shapeSavedTerm shapeDimsTerm)))) = true := by decide +kernel
   refine fun _ _ run => consume (c := ShapeEnter.code) (D := ShapeEnter.domain)
     (cuts := ShapeEnter.cuts) (fuel := ShapeEnter.fuel) (tree := ShapeEnter.tree)
     (by decide +kernel) pc live link ?_ run
@@ -402,12 +424,20 @@ theorem shape_prepare {s : State} (pc : s.pc = 0x909c8) (live : s.exit = none)
         rw [e]
         exact scratch)
     · exact coversStore (r := 10) (lo := 0) (size := 4) fit (by simpa using record)
-  · rcases cases with ⟨pc', sp⟩ | ⟨⟨⟨⟨⟨pc', sp⟩, ra⟩, dst⟩, src⟩, bytes⟩
-    · exact .inl ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp⟩
+  · rcases cases with ⟨⟨pc', sp⟩, ra⟩ | ⟨⟨⟨⟨⟨⟨pc', sp⟩, ra⟩, dst⟩, src⟩, bytes⟩, mem⟩
+    · refine .inl ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, ?_⟩
+      intro separate
+      have actual := reg_of rep 1 ra
+      change t.reg 1 = loadVal .ld (writeLE
+        (writeLE s.mem (s.reg 2 + (-8#64)) (s.reg 1).toNat 8) (s.reg 10) 0 4)
+        (s.reg 2 + (-8#64)) at actual
+      have offset : s.reg 2 + (-8#64) = s.reg 2 - 8 := (BitVec.sub_eq_add_neg _ _).symm
+      rw [actual, offset]
+      exact shape_link_after_header separate
     · have top := reg_of rep 2 sp
       change t.reg 2 = s.reg 2 + (-16#64) at top
       refine .inr ⟨pc_of_output rep pc', rep.2.1, by bv_omega, reg_of rep 10 dst, ?_, ?_,
-        reg_of rep 1 ra⟩
+        reg_of rep 1 ra, ?_⟩
       · have result := reg_of rep 11 src
         change t.reg 11 = loadVal .ld (writeLE s.mem (s.reg 2 + (-8#64))
           (s.reg 1).toNat 8) (s.reg 11 + 8) + 4 at result
@@ -421,6 +451,16 @@ theorem shape_prepare {s : State} (pc : s.pc = 0x909c8) (live : s.exit = none)
         have e : s.reg 2 + (-8#64) = s.reg 2 - 8 := by bv_omega
         rw [e] at result
         exact result
+      · intro separate
+        have actual : t.mem = o.1.mem.M (Gen.entryEnv (M := mach ShapeEnter.code) s) :=
+          rep.2.2.2.2.1
+        rw [actual, mem]
+        change loadVal .ld (writeLE
+          (writeLE s.mem (s.reg 2 + (-8#64)) (s.reg 1).toNat 8) (s.reg 10) _ 4)
+          (s.reg 2 - 8) = s.reg 1
+        have offset : s.reg 2 + (-8#64) = s.reg 2 - 8 := (BitVec.sub_eq_add_neg _ _).symm
+        rw [offset]
+        exact shape_link_after_header separate
 
 structure ShapeMemcpyEntry (s t : State) : Prop where
   pc : t.pc = 0xc9a28
@@ -430,6 +470,8 @@ structure ShapeMemcpyEntry (s t : State) : Prop where
   src : t.reg 11 = shapeDimsPointer s + 4
   bytes : t.reg 12 = shapeBytes s
   link : t.reg 1 = 0x909f8
+  savedLink : (∀ i < 8, 4 ≤ (s.reg 2 - 8 + BitVec.ofNat 64 i - s.reg 10).toNat) →
+    loadVal .ld t.mem (s.reg 2 - 8) = s.reg 1
   mem : ∀ x, 16 ≤ (x - (s.reg 2 - 16)).toNat →
     4 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
 
@@ -467,7 +509,8 @@ theorem shape_enter_memcpy {img : RV64Mixed.Image} {P : Perm}
       simp [ne]
     exact ⟨rfl, facts.live, (other 2 (by decide)).trans facts.sp,
       (other 10 (by decide)).trans facts.dst, (other 11 (by decide)).trans facts.src,
-      (other 12 (by decide)).trans facts.bytes, by rw [State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)], frame⟩
+      (other 12 (by decide)).trans facts.bytes,
+      by rw [State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)], facts.savedLink, frame⟩
 
 set_option maxHeartbeats 100000 in
 /-- Read the copy length from the input tensor when the saved return
@@ -493,21 +536,22 @@ theorem ShapeMemcpyEntry.length_of_dims {s t : State} {dims : Word} {count : Wor
 theorem shape_restore {s : State} (pc : s.pc = 0x909f8) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) :
     Prefix ShapeRestore.code ShapeRestore.domain s (fun t =>
-      t.pc = 0x90a00 ∧ t.exit = none ∧ t.reg 2 = s.reg 2 + 16 ∧ t.mem = s.mem) := by
+      t.pc = 0x90a00 ∧ t.exit = none ∧ t.reg 2 = s.reg 2 + 16 ∧ t.mem = s.mem ∧
+      t.reg 1 = loadVal .ld s.mem (s.reg 2 + 8)) := by
   have shape : (outs ShapeRestore.code ShapeRestore.domain ShapeRestore.cuts ShapeRestore.fuel
       ShapeRestore.entry ShapeRestore.tree).all (fun o =>
       o.1.pc == some 0x90a00 && Gen.get o.1 2 == addr 2 16 &&
-      o.1.mem == .mvar 0) = true := by decide +kernel
+      o.1.mem == .mvar 0 && Gen.get o.1 1 == .ld .ld (.mvar 0) (addr 2 8)) = true := by decide +kernel
   refine fun _ _ run => consume (c := ShapeRestore.code) (D := ShapeRestore.domain)
     (cuts := ShapeRestore.cuts) (fuel := ShapeRestore.fuel) (tree := ShapeRestore.tree)
     (by decide +kernel) pc live link ?_ run
   intro o member t rep
   have h := List.all_eq_true.mp shape o member
   simp only [Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨pc', sp⟩, mem⟩ := h
+  obtain ⟨⟨⟨pc', sp⟩, mem⟩, ra⟩ := h
   have saved := rep.2.2.2.2.1
   rw [mem] at saved
-  exact ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, saved⟩
+  exact ⟨pc_of_output rep pc', rep.2.1, reg_of rep 2 sp, saved, reg_of rep 1 ra⟩
 
 private theorem read_of_output {c : Code} {o : Side × Path} {s t : State}
     (rep : Rep (mach c) 1 (Gen.entryEnv (M := mach c) s) o.1 t)

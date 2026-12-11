@@ -2510,11 +2510,48 @@ def memcpyPop : List Row :=
 
 set_option maxHeartbeats 250000
 
+private def pushedMem : Tm :=
+  .st 8 (.st 8 (.st 8 (.st 8 (.st 8 (.mvar 0) (plus 2 (-16)) (.var 8))
+    (plus 2 (-32)) (.var 18)) (plus 2 (-8)) (.var 63))
+    (plus 2 (-24)) (.var 9)) (plus 2 (-40)) (.var 19)
+
+private theorem pushed_link (s : State) :
+    loadVal .ld (pushedMem.M (blockEnv s)) (s.reg 2 - 8) = s.reg 1 := by
+  unfold loadVal read64
+  let base := s.reg 2
+  let m₁ := writeLE s.mem (base + (-16 : Word)) (s.reg 8).toNat 8
+  let m₂ := writeLE m₁ (base + (-32 : Word)) (s.reg 18).toNat 8
+  let m₃ := writeLE m₂ (base + (-8 : Word)) (s.reg 1).toNat 8
+  let m₄ := writeLE m₃ (base + (-24 : Word)) (s.reg 9).toNat 8
+  let m₅ := writeLE m₄ (base + (-40 : Word)) (s.reg 19).toNat 8
+  change BitVec.ofNat 64 (readLE m₅ (base - 8) 8) = s.reg 1
+  have zone40 : ∀ i < 8, 8 ≤ (base - 8 + BitVec.ofNat 64 i - (base + (-40 : Word))).toNat := by
+    intro i hi
+    have sum : base - 8 + BitVec.ofNat 64 i - (base + (-40 : Word)) =
+        BitVec.ofNat 64 (32 + i) := by rw [BitVec.ofNat_add]; bv_omega
+    rw [sum, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have zone24 : ∀ i < 8, 8 ≤ (base - 8 + BitVec.ofNat 64 i - (base + (-24 : Word))).toNat := by
+    intro i hi
+    have sum : base - 8 + BitVec.ofNat 64 i - (base + (-24 : Word)) =
+        BitVec.ofNat 64 (16 + i) := by rw [BitVec.ofNat_add]; bv_omega
+    rw [sum, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  have atSlot : base - 8 = (base + (-8 : Word)) + BitVec.ofNat 64 0 := by
+    rw [BitVec.sub_eq_add_neg, BitVec.add_zero]
+  unfold m₅ m₄ m₃
+  rw [readLE_writeLE_out _ _ _ _ zone40, readLE_writeLE_out _ _ _ _ zone24, atSlot,
+    readLE_writeLE_in _ _ _ (by decide : 0 + 8 ≤ 8) (by decide)]
+  simp only [Nat.pow_zero, Nat.div_one]
+  rw [show (256 : Nat)^8 = 2^64 by decide]
+  rw [Nat.mod_eq_of_lt (s.reg 1).isLt, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+
 private def memcpyPushPost (σ : Side) : Bool :=
   ([(2, plus 2 (-48)), (8, .var 11), (10, .var 10), (11, .var 11), (12, .var 12), (14, .var 10), (15, .lit 15), (18, .var 10)] :
       List (Reg × Tm)).all (fun (r, e) => Gen.get σ r.val == e) &&
   base σ.mem == .mvar 0 &&
-  stores σ.mem == ([-40, -24, -8, -32, -16] : List Word).map (fun o => (plus 2 o, 8))
+  stores σ.mem == ([-40, -24, -8, -32, -16] : List Word).map (fun o => (plus 2 o, 8)) &&
+  σ.mem == pushedMem
 
 private theorem memcpy_push {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
@@ -2525,13 +2562,14 @@ private theorem memcpy_push {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
     t.integer.reg 11 = s.integer.reg 11 ∧ t.integer.reg 12 = s.integer.reg 12 ∧
     t.integer.reg 14 = s.integer.reg 10 ∧ t.integer.reg 15 = 15 ∧
     t.integer.reg 18 = s.integer.reg 10 ∧ t.integer.exit = none ∧
+    (loadVal .ld t.integer.mem (s.integer.reg 2 - 8) = s.integer.reg 1) ∧
     ∀ x, 48 ≤ (x - (s.integer.reg 2 - 48)).toNat → t.integer.mem x = s.integer.mem x := by
   have check : checked img.fetch 0xc9a3c memcpyPush = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
   obtain ⟨σ, valid, rep⟩ := observe (post := memcpyPushPost) check pc live
     (by decide +kernel) (by decide +kernel) run
   simp only [memcpyPushPost, Bool.and_eq_true, beq_iff_eq] at valid
-  obtain ⟨⟨regs, root⟩, frame⟩ := valid
+  obtain ⟨⟨⟨regs, root⟩, frame⟩, memory⟩ := valid
   have get (r : Reg) (term : Tm) (listed :
       (r, term) ∈ [(2, plus 2 (-48)), (8, .var 11), (10, .var 10), (11, .var 11), (12, .var 12), (14, .var 10),
         (15, .lit 15), (18, .var 10)]) : t.integer.reg r = term.W (blockEnv s.integer) :=
@@ -2541,7 +2579,10 @@ private theorem memcpy_push {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
   have sp : t.integer.reg 2 = s.integer.reg 2 - 48 := stack.trans (BitVec.sub_eq_add_neg _ _).symm
   refine ⟨sp, get 8 (.var 11) (by decide), get 10 (.var 10) (by decide),
     get 11 (.var 11) (by decide), get 12 (.var 12) (by decide),
-    get 14 (.var 10) (by decide), get 15 (.lit 15) (by decide), get 18 (.var 10) (by decide), rep.2.1, ?_⟩
+    get 14 (.var 10) (by decide), get 15 (.lit 15) (by decide), get 18 (.var 10) (by decide), rep.2.1, ?_, ?_⟩
+  · have bytes : t.integer.mem = σ.mem.M (blockEnv s.integer) := rep.2.2.2.2.1
+    rw [bytes, memory]
+    exact pushed_link s.integer
   intro x outside
   apply memOut rep root
   intro q active
@@ -2624,16 +2665,16 @@ private theorem inHelperBody {s : RV64Mixed.State} (h : s.integer.pc ∈ helperP
 private theorem helper_return {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     {link : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (here : s.integer.pc = 0xcaa66 ∨ s.integer.pc = 0xcab12)
+    (here : s.integer.pc = 0xcaa66 ∨ s.integer.pc = 0xcab12 ∨ s.integer.pc = 0xc9ab0)
     (ra : s.integer.reg 1 = link)
     (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
     (step : RV64Mixed.Step img P s t) :
     t.integer = s.integer.setPc link := by
   have old : Person.Orig.imgL.fetch s.integer.pc = some (.compressed, 0x8082) := by
     rw [Person.Orig.fetchL]
-    rcases here with eq | eq <;> rw [eq] <;> decide +kernel
+    rcases here with eq | eq | eq <;> rw [eq] <;> decide +kernel
   have zones : ¬ Person.ConvHot.Dc.mem s.integer.pc ∧ ¬ Person.ConvHot.Dq.mem s.integer.pc := by
-    rcases here with eq | eq <;> rw [eq] <;> decide
+    rcases here with eq | eq | eq <;> rw [eq] <;> decide
   have bound : img.fetch s.integer.pc = some (.compressed, 0x8082) := by
     rcases image with rfl | rfl
     · exact old
@@ -2684,7 +2725,7 @@ private theorem copy_words_and_return {img : RV64Mixed.Image} {P : Perm} {s t : 
     · exact bodyAt pc (by decide +kernel) (by decide)
   obtain ⟨u, returned, suffix⟩ := take_region_step rest inside
   have same := wordcopy_keeps_regs image (by decide : (1 : Reg) ∈ retainedRegs) body
-  have ret := helper_return image atRet (same.trans ra) linkOk even returned
+  have ret := helper_return image (atRet.imp id Or.inl) (same.trans ra) linkOk even returned
   refine ⟨u, ?_, ?_, ?_, ?_, suffix⟩
   · rw [ret]; rfl
   · rw [ret, State.setPc_exit]
@@ -2721,6 +2762,7 @@ private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV6
     (count : s.integer.reg 12 = BitVec.ofNat 64 n) (finite : n < 2^64)
     (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 + 48 ∧
+      t.integer.reg 1 = loadVal .ld t.integer.mem (s.integer.reg 2 + 40) ∧
       (∀ x, n ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x) := by
   have pre : checked img.fetch 0xc9a8e memcpyTailPrep = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
@@ -2752,8 +2794,8 @@ private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV6
   have bMem : b.integer.mem = s.integer.mem := by rw [branched, State.setPc_mem, mem]
   by_cases empty : n = 0
   · have bPc : b.integer.pc = 0xc9aa2 := by rw [branched, State.setPc, a12, empty]; rfl
-    obtain ⟨done, sp, _, frame⟩ := memcpy_pop image bPc tail
-    exact ⟨done, by rw [sp, b2], fun x _ => congrFun (frame.trans bMem) x⟩
+    obtain ⟨done, sp, link, frame⟩ := memcpy_pop image bPc tail
+    exact ⟨done, by rw [sp, b2], by rw [link, frame, b2], fun x _ => congrFun (frame.trans bMem) x⟩
   · have np : 0 < n := Nat.pos_of_ne_zero empty
     have nonzero : a.integer.reg 12 ≠ 0 := by
       rw [a12]
@@ -2785,8 +2827,8 @@ private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV6
     have frame := ConvEvalFrame.memcpy_hardware_frame image trace
     have c2 := memcpy_sp_in_run image
       (fun q h => ⟨(localTail q h).1, (localTail q h).2.1, (localTail q h).2.2.1⟩) copy
-    obtain ⟨done, sp, _, epilogueMem⟩ := memcpy_pop image cPc epilogue
-    refine ⟨done, by rw [sp, c2, b2], ?_⟩
+    obtain ⟨done, sp, link, epilogueMem⟩ := memcpy_pop image cPc epilogue
+    refine ⟨done, by rw [sp, c2, b2], by rw [link, epilogueMem, c2, b2], ?_⟩
     intro x outside
     rw [epilogueMem, frame x (by omega), bMem]
 
@@ -2955,6 +2997,7 @@ private theorem memcpy_words_to_tail {img : RV64Mixed.Image} {P : Perm} {s t : R
       (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
     (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 + 48 ∧
+      t.integer.reg 1 = loadVal .ld t.integer.mem (s.integer.reg 2 + 40) ∧
       ∀ x, n ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x := by
   obtain ⟨u, uPc, uLive, usp, uSrc, u9, uDst, copied, after⟩ :=
     memcpy_word_dispatch image entry live dstReg srcReg (by rw [count] : (s.integer.reg 9).toNat / 8 = n / 8)
@@ -2979,8 +3022,8 @@ private theorem memcpy_words_to_tail {img : RV64Mixed.Image} {P : Perm} {s t : R
   have v14 := out 14 (.rop .add (.var 19) full) (by simp)
   change v.integer.reg 14 = u.integer.reg 19 + (u.integer.reg 9 &&& (-8 : Word)) at v14
   rw [uDst, bytes_word_mask, bits] at v14
-  obtain ⟨done, sp, frame⟩ := memcpy_tail_finish image vPc vLive v14 v8 v12 (by omega) rest
-  refine ⟨done, by rw [sp, v2], ?_⟩
+  obtain ⟨done, sp, link, frame⟩ := memcpy_tail_finish image vPc vLive v14 v8 v12 (by omega) rest
+  refine ⟨done, by rw [sp, v2], by rw [link, v2], ?_⟩
   intro x outside
   have tailOutside : n % 8 ≤ (x - (dst + BitVec.ofNat 64 (8*(n/8)))).toNat :=
     limitWord (bound := n) (by omega) finite outside
@@ -3177,7 +3220,7 @@ private theorem memcpy_lead {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
 /-- The linked libc copy preserves the bytes outside its exact requested
 destination and 48-byte scratch frame. The protected table hypothesis
 binds the aligned helper's runtime dispatch to immutable ELF bytes. -/
-theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem libc_memcpy_contract {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a28) (live : s.integer.exit = none)
     (table : ∀ j < 32,
@@ -3187,7 +3230,10 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
       (s.integer.reg 12).toNat ≤ (x - s.integer.reg 10).toNat)
     (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 ∧
-      ∀ x, ¬ ConvEvalFrame.memcpyWriteFootprint s.integer x → t.integer.mem x = s.integer.mem x := by
+      (∀ x, ¬ ConvEvalFrame.memcpyWriteFootprint s.integer x → t.integer.mem x = s.integer.mem x) ∧
+      ((∀ i < 8, (s.integer.reg 12).toNat ≤
+          (s.integer.reg 2 - 8 + BitVec.ofNat 64 i - s.integer.reg 10).toNat) →
+        t.integer.reg 1 = s.integer.reg 1) := by
   let n := (s.integer.reg 12).toNat
   have finite : n < 2^64 := (s.integer.reg 12).isLt
   have view : s.integer.reg 12 = BitVec.ofNat 64 n := by
@@ -3197,7 +3243,7 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
     checks_both image (by decide +kernel) (by decide +kernel)
   obtain ⟨a, aPc, push, rest⟩ := replay_region check pc (by decide +kernel)
     (bodyCoversRows (by decide +kernel)) run
-  obtain ⟨a2, a8, a10, a11, a12, a14, a15, a18, aLive, aMem⟩ := memcpy_push image pc live push
+  obtain ⟨a2, a8, a10, a11, a12, a14, a15, a18, aLive, aLink, aMem⟩ := memcpy_push image pc live push
   obtain ⟨b, choose, tail⟩ := take_region_step rest (bodyAt aPc (by decide +kernel) (by decide))
   have branch := branch_step (raw := (.ordinary, 0x04c7f463)) (op := .bgeu) (r := 15) (q := 12)
     (off := 72) image aPc (by decide +kernel) (by decide) (by decide) choose
@@ -3216,14 +3262,27 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
   have outsideFrame (x : Word) (outside : ¬ ConvEvalFrame.memcpyWriteFootprint s.integer x) :
       48 ≤ (x - (s.integer.reg 2 - 48)).toNat ∧ n ≤ (x - s.integer.reg 10).toNat :=
     ⟨Nat.le_of_not_gt (outside ∘ Or.inl), Nat.le_of_not_gt (outside ∘ Or.inr)⟩
+  have saved : loadVal .ld b.integer.mem (s.integer.reg 2 - 8) = s.integer.reg 1 := by
+    rw [branch, State.setPc_mem]
+    exact aLink
+  have saveAddress : b.integer.reg 2 + 40 = s.integer.reg 2 - 8 := by
+    rw [b2, BitVec.sub_eq_add_neg, BitVec.add_assoc,
+      show -(48 : Word) + 40 = -(8 : Word) by decide]
+    exact (BitVec.sub_eq_add_neg _ _).symm
+  have restoreLink (read : t.integer.reg 1 = loadVal .ld t.integer.mem (s.integer.reg 2 - 8))
+      (preserved : ∀ x, n ≤ (x - s.integer.reg 10).toNat → t.integer.mem x = b.integer.mem x)
+      (separate : ∀ i < 8, n ≤ (s.integer.reg 2 - 8 + BitVec.ofNat 64 i - s.integer.reg 10).toNat) :
+      t.integer.reg 1 = s.integer.reg 1 := by
+    rw [read, ← saved]
+    exact loadVal_congr .ld (readLE_congr fun i hi => preserved _ (separate i hi))
   have needs : (15 : Word).ult (s.integer.reg 12) = decide (15 < n) := rfl
   by_cases small : n ≤ 15
   · have bPc : b.integer.pc = 0xc9a84 := by
       rw [branch, State.setPc, a15, a12]
       simp only [evalBr, needs, decide_eq_false (Nat.not_lt_of_ge small), Bool.not_false, ite_true]
       rfl
-    obtain ⟨done, sp, frame⟩ := memcpy_tail_finish image bPc bLive b14 b8 b12 finite tail
-    refine ⟨done, by rw [sp, b2, BitVec.sub_add_cancel], ?_⟩
+    obtain ⟨done, sp, link, frame⟩ := memcpy_tail_finish image bPc bLive b14 b8 b12 finite tail
+    refine ⟨done, by rw [sp, b2, BitVec.sub_add_cancel], ?_, restoreLink (by rwa [saveAddress] at link) frame⟩
     intro x outside
     obtain ⟨stack, dest⟩ := outsideFrame x outside
     rw [frame x dest, bMem x stack]
@@ -3239,14 +3298,32 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
       intro j bound
       obtain ⟨initial, offStack, offDst⟩ := table j bound
       rw [front _ (by omega), bMem _ offStack, initial]
-    obtain ⟨done, sp, back⟩ := memcpy_words_to_tail image uPc uLive u19 u8 u9
+    obtain ⟨done, sp, link, back⟩ := memcpy_words_to_tail image uPc uLive u19 u8 u9
       (by omega) (by omega) tableAtCall after
-    refine ⟨done, by rw [sp, u2, b2, BitVec.sub_add_cancel], ?_⟩
+    have preserve (x : Word) (dest : n ≤ (x - s.integer.reg 10).toNat) :
+        t.integer.mem x = b.integer.mem x := by
+      have tailOutside : n-lead ≤ (x - (s.integer.reg 10 + BitVec.ofNat 64 lead)).toNat :=
+        limitWord (bound := n) (by omega) finite dest
+      rw [back x tailOutside, front x (by omega)]
+    rw [u2, saveAddress] at link
+    refine ⟨done, by rw [sp, u2, b2, BitVec.sub_add_cancel], ?_, restoreLink link preserve⟩
     intro x outside
     obtain ⟨stack, dest⟩ := outsideFrame x outside
-    have tailOutside : n-lead ≤ (x - (s.integer.reg 10 + BitVec.ofNat 64 lead)).toNat :=
-      limitWord (bound := n) (by omega) finite dest
-    rw [back x tailOutside, front x (by omega), bMem x stack]
+    rw [preserve x dest, bMem x stack]
+
+theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : s.integer.pc = 0xc9a28) (live : s.integer.exit = none)
+    (table : ∀ j < 32,
+      let x := (0x7d460 : Word) + BitVec.ofNat 64 j
+      s.integer.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      48 ≤ (x - (s.integer.reg 2 - 48)).toNat ∧
+      (s.integer.reg 12).toNat ≤ (x - s.integer.reg 10).toNat)
+    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 ∧
+      ∀ x, ¬ ConvEvalFrame.memcpyWriteFootprint s.integer x → t.integer.mem x = s.integer.mem x := by
+  obtain ⟨done, sp, frame, _⟩ := libc_memcpy_contract image pc live table run
+  exact ⟨done, sp, frame⟩
 
 theorem libc_memcpy_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
@@ -3267,6 +3344,7 @@ theorem libc_memcpy_process_frame {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms libc_memcpy_process_frame
 
+#print axioms libc_memcpy_contract
 #print axioms wordcopy_keeps_regs
 
 #print axioms wordcopy_process_frame
