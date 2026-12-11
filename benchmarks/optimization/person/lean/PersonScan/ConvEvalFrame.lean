@@ -33,7 +33,7 @@ private theorem checked :
 /-- Eval tensor lookup, scratch lookup, type names and runtime padding. The
 two virtual-call stubs are included only through their outgoing jump. -/
 def helperSlices : List (Word × Nat) :=
-  [(0x9097c, 19), (0x88070, 8), (0x89670, 4), (0x896e0, 9), (0x87fdc, 10), (0x90a14, 7)]
+  [(0x9097c, 19), (0x88070, 8), (0x89670, 4), (0x896e0, 9), (0x87fdc, 10), (0x90a14, 7), (0x8de44, 1), (0x90a00, 1), (0x90a10, 1)]
 
 def HelperPC (pc : Word) : Prop :=
   ∃ r ∈ helperSlices, ∃ k < r.2, pc = r.1 + BitVec.ofNat 64 (4*k)
@@ -103,12 +103,14 @@ theorem KeepsWindow.trans {s t u : State} (h : KeepsWindow s t) (g : KeepsWindow
   rw [h.1] at frame
   exact frame.trans (h.2 i hi)
 
-/-- Both linked images preserve sp and the whole save window at each local
-instruction, including the instruction entering a helper call. -/
-theorem prefix_step_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+/-- Every local operation stays inside the ConvEval frame below the two
+save slots. The frame theorem applies to every byte outside that range. -/
+theorem prefix_step_footprint {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (inside : PrefixPC s.integer.pc ∨ HelperPC s.integer.pc) (step : RV64Mixed.Step img P s t) :
-    KeepsWindow s.integer t.integer := by
+    t.integer.reg 2 = s.integer.reg 2 ∧
+      ∀ x, 304 ≤ (x - s.integer.reg 2).toNat →
+        t.integer.mem x = s.integer.mem x := by
   obtain ⟨word, instr, left, right, decoder, sp, write⟩ := localInstruction (checkAt inside)
   have fetched : img.fetch s.integer.pc = some (.ordinary, word) := by
     rcases image with rfl | rfl
@@ -126,11 +128,11 @@ theorem prefix_step_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
       obtain ⟨u, code, rfl⟩ := effect
       exact code
     rcases mixedIntegerMem intStep with same | ⟨op, base, src, off, rfl, changed⟩
-    · intro i _
+    · intro x _
       rw [same]
     · simp only [safeWrite, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at write
       obtain ⟨rfl, finish⟩ := write
-      intro i hi
+      intro x outside
       rw [changed]
       apply Shared.writeLE_other
       have positive : off.msb = false := by
@@ -143,26 +145,38 @@ theorem prefix_step_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
         unfold ea
         rw [offset]
       rw [adr]
-      have dist : s.integer.reg 2 + 304 + BitVec.ofNat 64 i -
-          (s.integer.reg 2 + BitVec.ofNat 64 off.toNat) =
-          BitVec.ofNat 64 (304 + i - off.toNat) := by
-        rw [← BitVec.ofNat_sub_ofNat_of_le (304+i) off.toNat (by have := off.isLt; omega)
-          (by omega), BitVec.ofNat_add]
-        bv_omega
-      rw [dist, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-      omega
+      have small : (BitVec.ofNat 64 off.toNat).toNat = off.toNat := by
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := off.isLt; omega)]
+      have dist : x - (s.integer.reg 2 + BitVec.ofNat 64 off.toNat) =
+          (x - s.integer.reg 2) - BitVec.ofNat 64 off.toNat := by bv_omega
+      rw [dist]
+      bv_omega
+
+theorem prefix_step_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (inside : PrefixPC s.integer.pc ∨ HelperPC s.integer.pc) (step : RV64Mixed.Step img P s t) :
+    KeepsWindow s.integer t.integer := by
+  obtain ⟨same, frame⟩ := prefix_step_footprint image inside step
+  refine ⟨same, ?_⟩
+  intro i hi
+  apply frame
+  have index : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+  bv_omega
 
 /-- A concrete process segment confined to the checked code has the frame
 even when it traverses helper calls and returns. A path that goes to a
 different virtual target or to a helper that writes requires its own
 verified summary. -/
-theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
+theorem process_prefix_footprint {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t) :
-    KeepsWindow s.cpu.integer t.cpu.integer := by
+    t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
+      ∀ x, 304 ≤ (x - s.cpu.integer.reg 2).toNat →
+        t.cpu.integer.mem x = s.cpu.integer.mem x := by
   induction path with
   | refl => exact ⟨rfl, fun _ _ => rfl⟩
   | @step a b _ inside first rest ih =>
@@ -183,7 +197,25 @@ theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
       intro eq
       exact noCall (Prod.mk.inj (Option.some.inj eq)).2
     have hardware := (LinuxProcess.hardware_projection ordinary first).1
-    exact (prefix_step_frame image inside hardware).trans ih
+    obtain ⟨same, frame⟩ := prefix_step_footprint image inside hardware
+    refine ⟨ih.1.trans same, ?_⟩
+    intro x outside
+    exact (ih.2 x (by rwa [same])).trans (frame x outside)
+
+theorem process_prefix_frame {OS : Type} {img : RV64Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+      (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t) :
+    KeepsWindow s.cpu.integer t.cpu.integer := by
+  obtain ⟨same, frame⟩ := process_prefix_footprint image path
+  refine ⟨same, ?_⟩
+  intro i hi
+  apply frame
+  have index : (BitVec.ofNat 64 i).toNat = i := by
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
+  bv_omega
 
 /-- The actual libc memcpy entry and both forward word-copy callees. -/
 private def memcpyPCs : List Word :=
@@ -1025,6 +1057,7 @@ theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.St
 #print axioms wordcopy_table_readOnly
 #print axioms context_vtable_readOnly
 #print axioms context_vtable_slots
+#print axioms process_prefix_footprint
 #print axioms prefix_step_frame
 #print axioms process_prefix_frame
 end PersonScan.ConvEvalFrame
