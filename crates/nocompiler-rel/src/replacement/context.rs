@@ -149,6 +149,11 @@ pub struct VerifyArgs {
     /// Hot-patch mode: keep original body in place, jump to free space, emit fallback trampoline.
     #[arg(long)]
     pub(crate) hot_patch: bool,
+    /// A new segment, when no unused text holds the candidate, goes just below the lowest
+    /// `PT_LOAD` and at or above `HEX`, the deployment's `vm.mmap_min_addr`. The program break
+    /// stays, so heap addresses agree. Without it the segment goes above the break.
+    #[arg(long, value_name = "HEX")]
+    pub(crate) low_segment: Option<String>,
     /// Region stack zone bytes below entry `sp` (forwarded to `l4gen`).
     #[arg(long, default_value_t = 0)]
     pub(crate) stack_zone: u64,
@@ -263,6 +268,14 @@ impl VerifyArgs {
         let mut res = serde_json::Map::new();
         let (elf, what) = self.left.split_once(':').unwrap_or((&self.left, ""));
         let func = (!what.contains(':') && !what.is_empty()).then_some(what);
+        let low_segment = match self.low_segment.as_deref().map(crate::l4gen::parse_hex) {
+            None => None,
+            Some(Ok(v)) => Some(v),
+            Some(Err(e)) => {
+                res.insert("error".into(), json!(format!("--low-segment: {e}")));
+                return (res, 2);
+            }
+        };
         let args = crate::l4gen::L4Args {
             region: self.left.clone(),
             cand: self.right.clone(),
@@ -278,6 +291,7 @@ impl VerifyArgs {
             kernel_scans: self.kernel_scans,
             place: self.place.first().cloned(),
             hot_patch: self.hot_patch,
+            low_segment,
             stack_zone: self.stack_zone,
             region_proof: None,
             ..Default::default()

@@ -855,7 +855,7 @@ pub(crate) fn symbolic_step(
             let k = g.konst(imm.signed() as u64);
             let a = g.add(get(s, rs1), k);
             let (w, sg) = ldop(op);
-            set = Some((rd.0, load(g, &s, a, w, sg)));
+            set = Some((rd.0, load(g, s, a, w, sg)));
         }
         Instr::Store(op, rs1, rs2, imm) => {
             let k = g.konst(imm.signed() as u64);

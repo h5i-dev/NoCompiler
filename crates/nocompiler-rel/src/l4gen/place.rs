@@ -364,19 +364,25 @@ pub(crate) struct NewSegment {
     pub phdr_index: u64,
     /// File offset of the segment's bytes (the end of the file, congruent to `vaddr` mod page).
     pub offset: u64,
-    /// Virtual address: the page after the highest segment's end, plus one guard page.
+    /// Virtual address: the page after the highest segment's end, plus one guard page; or, with
+    /// a lower bound, the pages just below the lowest segment (the program break is unchanged).
     pub vaddr: u64,
 }
 
 const PAGE: u64 = 0x1000;
 
-/// Place `need` bytes in a new executable segment within jump range of `slot_lo`: above every
-/// `PT_LOAD` (and its bss) with a guard page, the program header of a `PT_NOTE` repurposed.
+/// Place `need` bytes in a new executable segment within jump range of `slot_lo`, the program
+/// header of a `PT_NOTE` repurposed. With `low = Some(min)` the segment ends at the lowest
+/// `PT_LOAD`'s first page and starts at or above `min` (the deployment's `vm.mmap_min_addr`):
+/// Linux sets the break after the highest segment, so the candidate keeps the original's heap
+/// addresses. Otherwise it goes above every `PT_LOAD` (and its bss) with a guard page, which
+/// moves the break.
 pub(crate) fn new_segment(
     elf: &ElfFile,
     isa: &dyn L4Isa,
     slot_lo: u64,
     need: u64,
+    low: Option<u64>,
 ) -> Result<(Placement, NewSegment), String> {
     let need = need.div_ceil(4) * 4;
     let rd = |at: usize, n: usize| -> Result<u64, String> {
@@ -393,7 +399,28 @@ pub(crate) fn new_segment(
         .map(|s| s.vaddr + s.memsz)
         .max()
         .ok_or("no LOAD segment")?;
-    let vaddr = top.div_ceil(PAGE) * PAGE + PAGE;
+    let vaddr = match low {
+        Some(min) => {
+            let bottom = elf
+                .segs
+                .iter()
+                .map(|s| s.vaddr / PAGE * PAGE)
+                .min()
+                .ok_or("no LOAD segment")?;
+            let pages = need.div_ceil(PAGE) * PAGE;
+            match bottom.checked_sub(pages) {
+                Some(v) if v >= min => v,
+                _ => {
+                    return Err(format!(
+                        "no room for {need} bytes below the lowest segment ({}) at or above {}",
+                        hex(bottom),
+                        hex(min)
+                    ));
+                }
+            }
+        }
+        None => top.div_ceil(PAGE) * PAGE + PAGE,
+    };
     let end = elf.bytes.len() as u64;
     let offset = end.div_ceil(PAGE) * PAGE + vaddr % PAGE;
     let jump_len = isa
@@ -480,7 +507,7 @@ mod tests {
         };
         let elf = crate::l4gen::parse_elf(bytes).unwrap();
         let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();
-        let (pl, seg) = new_segment(&elf, isa, 0x8d3e8, 1562).unwrap();
+        let (pl, seg) = new_segment(&elf, isa, 0x8d3e8, 1562, None).unwrap();
         assert_eq!((pl.start, pl.end, seg.phdr_index), (0x10e000, 0x10e61c, 9));
         assert_eq!(seg.offset % PAGE, seg.vaddr % PAGE);
         let mut out = elf.bytes.clone();
@@ -497,8 +524,11 @@ mod tests {
                 .enumerate()
                 .all(|(i, b)| (p..p + 56).contains(&i) || out[i] == *b)
         );
-        // out of jump range of a slot far below
-        assert!(new_segment(&elf, isa, 0x10000, 16).is_err());
+        // below the lowest segment: the break stays; refused under a higher minimum
+        let (pl, seg) = new_segment(&elf, isa, 0x8d3e8, 1562, Some(0x1000)).unwrap();
+        assert_eq!((pl.start, pl.end, seg.vaddr), (0xf000, 0xf61c, 0xf000));
+        assert_eq!(seg.offset % PAGE, seg.vaddr % PAGE);
+        assert!(new_segment(&elf, isa, 0x8d3e8, 1562, Some(0x10000)).is_err());
     }
 
     #[test]

@@ -127,6 +127,10 @@ pub struct L4Args {
     /// Extra `.text` ranges `[lo, hi)` reserved by the caller (e.g., `l4multi` other regions).
     #[arg(skip)]
     pub(crate) reserved: Vec<(u64, u64)>,
+    /// A new segment (no unused text holds the candidate) goes below the lowest `PT_LOAD`, at or
+    /// above this address (the deployment's `vm.mmap_min_addr`), so the program break stays.
+    #[arg(skip)]
+    pub(crate) low_segment: Option<u64>,
 }
 
 /// The kind of a hypothesis the generated L4 theorem keeps, by its binder name in the templates
@@ -903,7 +907,7 @@ impl L4Args {
             ) {
                 Ok(pl) => (pl, None),
                 Err(e) if explicit_place.is_none() => {
-                    let (pl, seg) = place::new_segment(&elf, isa, lo, need)
+                    let (pl, seg) = place::new_segment(&elf, isa, lo, need, self.low_segment)
                         .map_err(|e2| format!("{e}; {e2}"))?;
                     eprintln!(
                         "l4: no unused text of {need} bytes: new segment at {} (program header {})",
