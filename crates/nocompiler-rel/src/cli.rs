@@ -163,7 +163,7 @@ fn provenance(l: &rules::Lemma) -> String {
 /// The Lean project for `--lean-check`: `REL_LEAN_DIR`, else the one every Lean-backed command
 /// uses (`nocompiler_typed::prove::default_lean_dir`) when it is there, else a `lean/` above the
 /// binary or the working directory.
-fn lean_dir() -> std::path::PathBuf {
+pub(crate) fn lean_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("REL_LEAN_DIR") {
         return d.into();
     }
@@ -508,6 +508,8 @@ fn link_tag(tag: &str) -> Result<String, &'static str> {
 pub enum EquivCommand {
     /// Produce an untrusted RV64 segment derivation for Lean replay.
     Segment(crate::segment::SegmentArgs),
+    /// Generate and verify a relocatable ELF replay bundle in Lean.
+    Replay(crate::replay::ReplayArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges.
     Check(CheckArgs),
     /// Propose RV64 certificates from linked ELF ranges.
@@ -560,6 +562,7 @@ impl EquivCommand {
     pub fn run(self) -> ExitCode {
         match self {
             Self::Segment(args) => args.run(),
+            Self::Replay(args) => args.run(),
             Self::Check(args) => args.run(),
             Self::Infer(args) => args.run(),
             Self::Prove(args) => args.run(),

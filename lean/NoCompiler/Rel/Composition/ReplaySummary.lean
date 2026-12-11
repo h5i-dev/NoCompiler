@@ -1,3 +1,4 @@
+import NoCompiler.Core.ReplaySummary
 import NoCompiler.Rel.Composition.SegmentReplay
 import NoCompiler.Rel.Composition.WriteFootprint
 import NoCompiler.Rel.Composition.CallProof
@@ -93,16 +94,8 @@ theorem replay_summary_replay {c : Code} {D : Dom} {s : State}
       ReplayPrefix c D u Post)
     (alternate : ∀ t, PrefixExit t → Post t)
     (early : ∀ t u, Cut t → Early t u → Post u) :
-    ReplayPrefix c D s Post := by
-  intro n sf run
-  obtain ⟨t, k, ht, first, progress, rest⟩ := prefixPlan run
-  rcases ht with cut | stopped
-  · obtain ⟨u, m, hu, mid, le, rest'⟩ := summary t cut rest
-    rcases hu with ⟨resume, frame⟩ | stopped
-    · obtain ⟨v, l, hv, last, lt, tail⟩ := suffix t u cut resume frame rest'
-      exact ⟨v, l, hv, first.trans (mid.trans last), by omega, tail⟩
-    · exact ⟨u, m, early t u cut stopped, first.trans mid, by omega, rest'⟩
-  · exact ⟨t, k, alternate t stopped, first, progress, rest⟩
+    ReplayPrefix c D s Post :=
+  fun run => Core.replay_summary_replay_on prefixPlan summary suffix alternate early run
 
 /-- The ordinary memory predicate established at a summary return can
     discharge suffix seed facts, using the summary or suffix endpoint frame. -/

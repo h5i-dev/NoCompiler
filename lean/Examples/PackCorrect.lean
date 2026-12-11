@@ -1,7 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Mem
-import NoCompiler.Rel.Composition.ReplaySummary
+import NoCompiler.Rel.Composition.ReplayWorkflow
 import NoCompiler.Rel.Composition.RegionSlice
 
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
@@ -246,6 +246,17 @@ def replayCallTree : Gen.Replay :=
 def replayPackSuffixTree : Gen.Replay :=
   .next 0x2020 0xfe013283 (.pick 0x2024 0x00029463 false (.stop (some 0x2028)))
 
+private def plainLoads (_ : Path) (op : LdOp) (m a : Tm) : Tm := nf (.ld op m a)
+private theorem plainLoads_sound : LdSound plainLoads := fun ρ _ op m a _ => nf_eval ρ (.ld op m a)
+
+def replayCallPlan : ReplayWorkflow.Plan :=
+  ⟨⟨0x201c, #[0xfe5ff0ef]⟩, [(0x201c, 4)], [(0x2000, 1)], 1, 0x201c, [], replayCallTree,
+    Path.lookup, plainLoads⟩
+
+def replayPackSuffixPlan : ReplayWorkflow.Plan :=
+  ⟨⟨0x2020, #[0xfe013283, 0x00029463]⟩, [(0x2020, 8)], [(0x2028, 1)], 2, 0x2020, replayPackedSeed,
+    replayPackSuffixTree, Path.lookup, plainLoads⟩
+
 private def callPackSpec (T : TokEnv) : Spec (Val × TokFp) :=
   (sig.spec T).refineReturn (fun _ t u => (Packed t u ∧ u.reg 1 = t.reg 1) ∧
     WriteFrame (packWrites t) t u)
@@ -261,25 +272,28 @@ private theorem callPackVerified (T : TokEnv) :
 
 /-- The suffix consumes the value packed by the actual checked call. The call
     frame accompanies that fresh memory fact to the final caller cut. -/
-theorem replay_pack_composed (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : State)
+def replay_pack_pipeline (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : State)
     (startPC : s.pc = 0x201c) (live : s.exit = none) (ra : aligned (s.reg 1) 4)
     (setup : ∀ t, t.pc = fn.entry → t.exit = none → t.reg 1 = 0x2020 →
       t.reg 2 = s.reg 2 → (sig.spec T).pre a t)
     (sp : aligned (s.reg 2) 16) (zero : s.reg 10 = 0) :
-    ReplayPrefix replayCaller replayCallerDom s (fun u =>
-      (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none) := by
+    ReplayWorkflow.Pipeline replayCallPlan replayPackSuffixPlan replayCaller replayCallerDom s
+    (fun u => (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none) := by
   have sub : D.sub replayCallerDom := Shared.Dom.sub_of_ranges (by decide)
-  intro n sf run
-  refine replay_summary_replay (c := replayCaller) (D := replayCallerDom) (s := s) (Cut := CallCut T a) (PrefixExit := fun _ => False)
-    (Resume := fun t u => u.exit = none ∧ u.pc = 0x2020 ∧ Preserved t u ∧
-      Packed t u ∧ u.reg 1 = t.reg 1) (Early := fun _ u => u.exit ≠ none)
-    (Post := fun u => (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none)
-    (writes := fun t _ => packWrites t) ?_ ?_ ?_ (fun _ h => h.elim) (fun _ _ _ h => Or.inr h) run
-  · intro n sf run
-    refine consume_replayWith lookup_sound (fun ρ _ op m a _ => nf_eval ρ (.ld op m a))
-      (fuel := 1) (tree := replayCallTree)
-      (cuts := [(0x2000, 1)]) (seed := []) [1, 2, 10] (Gen.replayOut_eq_some (by decide))
-      startPC live ra (by simp [Path.Holds]) run ?_
+  refine {
+    Cut := CallCut T a
+    Alternate := fun _ => False
+    Resume := fun t u => u.exit = none ∧ u.pc = 0x2020 ∧ Preserved t u ∧ Packed t u ∧ u.reg 1 = t.reg 1
+    Early := fun _ u => u.exit ≠ none
+    writes := fun t _ => packWrites t
+    firstUse := ?_
+    summary := ?_
+    suffix := ?_
+    alternate := fun _ h => h.elim
+    early := fun _ _ _ h => Or.inr h }
+  · have binds : replayCaller.Binds replayCallPlan.code.entries := by decide +kernel
+    refine ⟨[1, 2, 10], _, fun _ _ h => binds.fetch (Code.mem_entries_of_fetch h), lookup_sound, plainLoads_sound,
+      Gen.replayOut_eq_some (by decide), startPC, live, ra, by simp [replayCallPlan, Path.Holds], ?_⟩
     segment_vcs
     have r : u.reg 1 = 0x2020 := by simpa [startPC] using r0
     exact Or.inl ⟨⟨pc, live, fun h => (by decide : ¬ D.mem 0x2020) (r ▸ h),
@@ -300,7 +314,7 @@ theorem replay_pack_composed (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s
         exact .done (Or.inl ⟨⟨live, ret.trans cut.2.2.1, keep, packed⟩, frame⟩)
       · intro u exited _ _
         exact .done (Or.inr exited)
-  · intro t u cut ⟨live, ret, keep, packed, link⟩ callFrame n sf run
+  · intro t u cut ⟨live, ret, keep, packed, link⟩ callFrame
     have facts : replayPackedSeed.Holds (entryEnv u) := by
       apply factsPath_holds
       intro f hf
@@ -311,15 +325,23 @@ theorem replay_pack_composed (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s
       change (read64 u.mem (u.reg 2 - 32) == 0) = true
       rw [stack]
       exact beq_iff_eq.mpr word
-    refine consume_replayWith lookup_sound (fun ρ _ op m a _ => nf_eval ρ (.ld op m a))
-      (fuel := 2) (tree := replayPackSuffixTree)
-      (cuts := [(0x2028, 1)]) (seed := replayPackedSeed) [] (Gen.replayOut_eq_some (by decide))
-      ret live (link.symm ▸ cut.1.retAligned) facts run ?_
+    have binds : replayCaller.Binds replayPackSuffixPlan.code.entries := by decide +kernel
+    refine ⟨[], _, fun _ _ h => binds.fetch (Code.mem_entries_of_fetch h), lookup_sound, plainLoads_sound,
+      Gen.replayOut_eq_some (by decide), ret, live, link.symm ▸ cut.1.retAligned, facts, ?_⟩
     segment_vcs
     refine Or.inl ⟨pc, t, ?_, fun x hx => (congrFun mem x).trans (callFrame x hx)⟩
     unfold Packed
     rw [mem]
     exact packed
+
+theorem replay_pack_composed (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : State)
+    (startPC : s.pc = 0x201c) (live : s.exit = none) (ra : aligned (s.reg 1) 4)
+    (setup : ∀ t, t.pc = fn.entry → t.exit = none → t.reg 1 = 0x2020 →
+      t.reg 2 = s.reg 2 → (sig.spec T).pre a t)
+    (sp : aligned (s.reg 2) 16) (zero : s.reg 10 = 0) :
+    ReplayPrefix replayCaller replayCallerDom s (fun u =>
+      (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none) := by
+  exact fun run => (replay_pack_pipeline viaCall T a s startPC live ra setup sp zero).sound run
 
 /-- The verified-call instance of the replay pipeline. -/
 theorem replay_verified_pack_call (T : TokEnv) (a : Val × TokFp) (s : State)

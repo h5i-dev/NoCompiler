@@ -287,3 +287,64 @@ run, the summary consumes its checked portion of that same run, and the
 suffix returns the remaining run with progress. See
 `Examples.PackCorrect.replay_verified_pack_call` and
 `Examples.PackCorrect.replay_pack_block`.
+
+### Generate and verify a replay bundle
+
+`nocompiler equiv replay` (also `nocompiler-rel replay`) produces a Lean
+bundle from the actual linked ELF and checks it in the same command. For
+a single returning segment, run this from the repository root after
+building `NoCompiler.Rel.Composition.ReplayWorkflow` with Lake.
+
+```sh
+nocompiler equiv replay --elf examples/deploy/rv64-add3_l.elf \
+  --range Leaf:0x100078:8 --out leaf-replay
+nocompiler equiv replay --recheck --out leaf-replay
+```
+
+Use one `--range NAME:START:SIZE` per plan. The optional `--entry NAME:PC`
+defaults to its range start. Repeat `--cut NAME:PC:VISITS` for the
+arrival schedule and `--seed NAME:TERM` for existing relational term
+syntax. `--fuel NAME:STEPS`, `--auto-witnesses NAME`,
+`--resolve-loads NAME`, `--arithmetic NAME`, `--prune-constants NAME`,
+`--choose NAME:PC:BOOL`, and
+`--hand-witnesses NAME:MODULE[:NAMESPACE]` select the corresponding
+segment options for that plan. Hand witness modules must be available
+in the Lean project. The audit includes their decision and load
+soundness theorems. A seed is a concrete proof obligation when a caller
+uses the plan.
+
+To verify two plans around a summary, list the prefix range first and
+the suffix range second. Pass `--contract FILE.lean:Namespace.contract`.
+The Lean source imports `ReplayPlans` and defines an ordinary
+`ReplayWorkflow.Contract PrefixName.plan SuffixName.plan`. Each plan
+contains the generated instructions, exact arrival schedule, seed,
+decision/load configuration and replay tree. The contract supplies the
+enclosing `Code`, domain and caller inputs, then a `Pipeline` with
+the two per-path VCs, a `ReplaySummary` obtained from the existing
+verified call or block theorem, and the alternate/early predicates.
+The final theorem quantifies over the caller's input type, which can
+carry the concrete entry facts and other semantic premises. See the
+[Pack bridge](../../crates/nocompiler-rel/tests/pack-workflow.lean) for
+the existing verified packing call. Its continuation uses the packed
+contents to establish the checked seed for the suffix.
+
+The output directory is new on generation. It retains `image.elf`,
+its SHA-256, `ReplayImage.lean`, `ReplayPlans.lean`, the optional
+`ReplayContract.lean`, `ReplayVerified.lean`, and the Lean logs. The
+generated sources refer to the bundle's ELF by relative path. Recheck
+recompiles the sources, checks the saved words and schedules against
+that ELF, and audits the final theorem transitively. It uses existing
+compiled imports in the project selected by `--lean-dir` and checks
+one module at a time. `--timeout` and `--mem` bound each module. A
+failed generation, ELF or schedule check, contract elaboration,
+enclosing-image check, or audit reports its phase and retains the
+available logs.
+
+The bundle supports static little-endian RV64 ELF64 with ordinary
+four-byte instructions in selected executable file-backed ranges.
+The summary bridge currently requires its entire enclosing contiguous
+`Code` to bind to the same ELF. The kernel-only audit accepts
+`propext`, `Classical.choice`, and `Quot.sound`. In contrast to the
+portable Person handoff, sparse enclosing code and proofs depending
+on existing native-check axioms require the lower-level Lean interfaces.
+Independent plans can still cover separate ELF ranges in one bundle.

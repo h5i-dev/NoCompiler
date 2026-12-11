@@ -275,7 +275,7 @@ fn choice(input: &str) -> Result<(u64, bool), String> {
     Ok((pc, taken))
 }
 
-fn lean_name(input: &str) -> Result<String, String> {
+pub(crate) fn lean_name(input: &str) -> Result<String, String> {
     if input.split('.').all(|component| {
         let mut chars = component.chars();
         chars
@@ -366,6 +366,12 @@ impl SegmentArgs {
     }
 
     fn emit(&self) -> Result<(), String> {
+        let lean = self.render(false)?;
+        std::fs::write(&self.emit_lean, lean)
+            .map_err(|err| format!("{}: {err}", self.emit_lean.display()))
+    }
+
+    pub(crate) fn render(&self, shared_image: bool) -> Result<String, String> {
         if !(1..=MAX_FUEL).contains(&self.fuel) {
             return Err(format!("fuel must be between 1 and {MAX_FUEL}"));
         }
@@ -418,7 +424,13 @@ impl SegmentArgs {
         let searched = started.elapsed();
         let exporting = std::time::Instant::now();
         let mut lean = String::from("import NoCompiler.Rel.Composition.SegmentReplay\n");
-        if image.is_some() {
+        if shared_image {
+            lean.push_str(
+                "import ReplayImage
+import NoCompiler.Rel.Composition.ReplayWorkflow
+",
+            );
+        } else if image.is_some() {
             lean.push_str("import NoCompiler.Rel.Composition.ReplayElf\n");
         }
         if let Some((module, _)) = &self.hand_witnesses {
@@ -444,7 +456,10 @@ impl SegmentArgs {
             code.hi - code.lo
         )
         .unwrap();
-        if let Some((path, _, size)) = &image {
+        if shared_image {
+            lean.push_str("noncomputable def imageRead := ReplayImage.read\ndef imageSize := ReplayImage.size\n");
+            lean.push_str("theorem imageBound : replayElfBound imageSize imageRead code = true := by\n  first | decide +kernel | fail \"ELF binding: selected bytes, width, or mapping disagree\"\n");
+        } else if let Some((path, _, size)) = &image {
             let path = path
                 .to_str()
                 .ok_or("ELF path must be UTF-8 for Lean export")?;
@@ -479,7 +494,8 @@ impl SegmentArgs {
                 .join(", ")
         )
         .unwrap();
-        let check = if self.auto_witnesses
+        let check = if shared_image
+            || self.auto_witnesses
             || self.arithmetic
             || self.resolve_loads
             || self.hand_witnesses.is_some()
@@ -527,12 +543,15 @@ impl SegmentArgs {
         writeln!(lean,
             "def outcomes := ({check}).getD []\ntheorem accepted : ({check}).isSome = true := {proof}\ntheorem checked : {check} = some outcomes := Gen.replayOut_eq_some accepted\n",
         ).unwrap();
-        if image.is_some() {
+        if shared_image {
+            lean.push_str("def plan : ReplayWorkflow.Plan := ⟨code, domain, cuts, fuel, entry, seed, tree, decision, loads⟩\n");
+        }
+        if shared_image {
+            lean.push_str("theorem certified : plan.CertifiedAt imageSize imageRead := ⟨imageBound, decision_sound, loads_sound, accepted⟩\n");
+        } else if image.is_some() {
             writeln!(lean, "theorem certified : replayElfBound imageSize imageRead code = true ∧ {check} = some outcomes := ⟨imageBound, checked⟩").unwrap();
         }
         writeln!(lean, "\nend {}", self.namespace).unwrap();
-        std::fs::write(&self.emit_lean, &lean)
-            .map_err(|err| format!("{}: {err}", self.emit_lean.display()))?;
         eprintln!(
             "{} nodes, {} automatic witnesses, {} SMT queries, {} bytes, search {:.3} ms, export {:.3} ms (Lean check pending)",
             producer.nodes,
@@ -542,7 +561,7 @@ impl SegmentArgs {
             searched.as_secs_f64() * 1000.0,
             exporting.elapsed().as_secs_f64() * 1000.0
         );
-        Ok(())
+        Ok(lean)
     }
 
     pub fn run(self) -> ExitCode {

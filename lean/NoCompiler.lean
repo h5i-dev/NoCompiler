@@ -65,6 +65,7 @@ import NoCompiler.Rel.Composition.SegmentVC
 import NoCompiler.Rel.Composition.SegmentReplay
 import NoCompiler.Rel.Composition.ReplayElf
 import NoCompiler.Rel.Composition.ReplaySummary
+import NoCompiler.Rel.Composition.ReplayWorkflow
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Rel.Replacement.Spec
 import NoCompiler.Rel.Replacement.Checker.Adapter
