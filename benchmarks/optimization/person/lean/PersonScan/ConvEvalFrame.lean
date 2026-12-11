@@ -348,6 +348,199 @@ theorem memcpy_step_sp {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State
     subst instr
     exact spStep_sound effect delta
 
+private theorem fixedMemcpyStep {img : RV64Mixed.Image} {P : Perm} {a b : RV64Mixed.State}
+    {atPc : Word} {raw : RV64Mixed.Width × BitVec 32} {i : Instr}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (pc : a.integer.pc = atPc)
+    (fetch : fetchG Person.Orig.getL 0x8341c atPc = some raw)
+    (zones : ¬ Person.ConvHot.Dc.mem atPc ∧ ¬ Person.ConvHot.Dq.mem atPc)
+    (decoded : RV64Mixed.decodeFetched raw = some (.integer i))
+    (step : RV64Mixed.Step img P a b) :
+    RV64Mixed.execInteger raw.1 i a.integer = some b.integer := by
+  have left : Person.Orig.imgL.fetch atPc = some raw := by rw [Person.Orig.fetchL, fetch]
+  have imageFetched : img.fetch a.integer.pc = some raw := by
+    rw [pc]
+    rcases image with rfl | rfl
+    · exact left
+    · exact (Person.ConvHot.hfetch _ zones.1 zones.2).symm.trans left
+  cases step with
+  | @exec code instr read decoder _ _ effect =>
+    have rawEq := Option.some.inj (read.symm.trans imageFetched)
+    subst code
+    have opEq := Option.some.inj (decoder.symm.trans decoded)
+    subst instr
+    simp only [RV64Mixed.exec, Option.map_eq_some_iff] at effect
+    obtain ⟨u, code, eq⟩ := effect
+    have same := congrArg RV64Mixed.State.integer eq
+    exact same ▸ code
+
+/-- At the byte-tail loop's store, the machine computes its destination from
+the affine source cursor. Base, length, alignment and byte values are
+arbitrary. The same loop is used for both short copies and word-copy tails. -/
+theorem memcpy_tail_store_cursor {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.State}
+    {dst src : Word} {i : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (enter : a.integer.pc = 0xc9a90)
+    (cursor : a.integer.reg 15 = src + BitVec.ofNat 64 i)
+    (delta : a.integer.reg 14 = dst - src - 1)
+    (loadByte : RV64Mixed.Step img P a b)
+    (advance : RV64Mixed.Step img P b c)
+    (address : RV64Mixed.Step img P c d) :
+    d.integer.pc = 0xc9a9a ∧ d.integer.reg 13 = dst + BitVec.ofNat 64 i ∧
+      d.integer.reg 15 = src + BitVec.ofNat 64 i + 1 ∧
+      d.integer.reg 14 = a.integer.reg 14 ∧ d.integer.reg 11 = a.integer.reg 11 := by
+  have load := fixedMemcpyStep (raw := (.ordinary, 0x0007c603)) (i := .load .lbu 12 15 0)
+    image enter (by decide +kernel) (by decide) (by decide) loadByte
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
+  split at load
+  · injection load with next
+    have bpc : b.integer.pc = 0xc9a94 := by
+      rw [← next]
+      change a.integer.pc + 4 = 0xc9a94
+      rw [enter]
+      rfl
+    have inc := fixedMemcpyStep (raw := (.compressed, 0x00000785)) (i := .iop .addi 15 15 1)
+      image bpc (by decide +kernel) (by decide) (by decide) advance
+    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at inc
+    have cpc : c.integer.pc = 0xc9a96 := by
+      rw [← inc]
+      change b.integer.pc + 2 = 0xc9a96
+      rw [bpc]
+      rfl
+    have addr := fixedMemcpyStep (raw := (.ordinary, 0x00f706b3)) (i := .rop .add 13 14 15)
+      image cpc (by decide +kernel) (by decide) (by decide) address
+    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at addr
+    have nextPc : d.integer.pc = 0xc9a9a := by
+      rw [← addr]
+      change c.integer.pc + 4 = 0xc9a9a
+      rw [cpc]
+      rfl
+    have c15 : c.integer.reg 15 = a.integer.reg 15 + 1 := by
+      rw [← inc]
+      simp only [State.setPc_reg, State.reg_setReg_same _ 15 _ (by decide)]
+      change b.integer.reg 15 + 1 = a.integer.reg 15 + 1
+      rw [← next]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 12 _ 15 (by decide)]
+    have c14 : c.integer.reg 14 = a.integer.reg 14 := by
+      rw [← inc, ← next]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 15 _ 14 (by decide),
+        State.reg_setReg_other _ 12 _ 14 (by decide)]
+    have c11 : c.integer.reg 11 = a.integer.reg 11 := by
+      rw [← inc, ← next]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 15 _ 11 (by decide),
+        State.reg_setReg_other _ 12 _ 11 (by decide)]
+    refine ⟨nextPc, ?_, ?_, ?_, ?_⟩
+    · rw [← addr]
+      simp only [State.setPc_reg, State.reg_setReg_same _ 13 _ (by decide)]
+      change c.integer.reg 14 + c.integer.reg 15 = dst + BitVec.ofNat 64 i
+      rw [c14, c15, cursor, delta]
+      bv_omega
+    · rw [← addr]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 13 _ 15 (by decide), c15, cursor]
+    · rw [← addr]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 13 _ 14 (by decide), c14]
+    · rw [← addr]
+      simp only [State.setPc_reg, State.reg_setReg_other _ 13 _ 11 (by decide), c11]
+  · contradiction
+
+structure MemcpyTailAt (dst src : Word) (length cursor : Nat) (s : State) : Prop where
+  pc : s.pc = 0xc9a90
+  current : s.reg 15 = src + BitVec.ofNat 64 cursor
+  limit : s.reg 11 = src + BitVec.ofNat 64 length
+  bias : s.reg 14 = dst - src - 1
+  inside : cursor < length
+
+/-- Each actual byte-tail iteration writes within its destination span and
+either advances the same invariant or reaches the memcpy epilogue. -/
+theorem memcpy_tail_iteration {img : RV64Mixed.Image} {P : Perm}
+    {a b c d e f : RV64Mixed.State} {dst src : Word} {i n : Nat}
+    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (range : n < 2 ^ 64) (loop : MemcpyTailAt dst src n i a.integer)
+    (loadByte : RV64Mixed.Step img P a b) (advance : RV64Mixed.Step img P b c)
+    (address : RV64Mixed.Step img P c d) (storeByte : RV64Mixed.Step img P d e)
+    (branch : RV64Mixed.Step img P e f) :
+    MemcpyWriteWithin (fun x => (x - dst).toNat < n) d.integer ∧
+    ((f.integer.pc = 0xc9aa2 ∧ i + 1 = n) ∨ MemcpyTailAt dst src n (i + 1) f.integer) := by
+  obtain ⟨dpc, dest, current, bias, limit⟩ :=
+    memcpy_tail_store_cursor image loop.pc loop.current loop.bias loadByte advance address
+  have expr := fixedMemcpyStep (raw := (.ordinary, 0x00c68023)) (i := .store .sb 13 12 0)
+    image dpc (by decide +kernel) (by decide) (by decide) storeByte
+  simp only [RV64Mixed.execInteger, NoCompiler.exec] at expr
+  split at expr
+  · injection expr with stored
+    have epc : e.integer.pc = 0xc9a9e := by
+      rw [← stored]
+      change d.integer.pc + 4 = 0xc9a9e
+      rw [dpc]
+      rfl
+    have next := fixedMemcpyStep (raw := (.ordinary, 0xfef599e3)) (i := .branch .bne 11 15 (-14))
+      image epc (by decide +kernel) (by decide) (by decide) branch
+    have notches : (BitVec.ofNat 64 (i + 1)).toNat = i + 1 := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := loop.inside; omega)]
+    have boundWord : (BitVec.ofNat 64 n).toNat = n := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt range]
+    have progressed : e.integer.reg 15 = src + BitVec.ofNat 64 (i + 1) := by
+      rw [← stored]
+      simp only [State.setMem_reg, State.setPc_reg, current, BitVec.ofNat_add]
+      bv_omega
+    have stopAt : e.integer.reg 11 = src + BitVec.ofNat 64 n := by
+      rw [← stored]
+      simp only [State.setMem_reg, State.setPc_reg, limit, loop.limit]
+    refine ⟨?_, ?_⟩
+    · intro base off size chosen k hk
+      rw [dpc] at chosen
+      have row : memcpyStores.lookup 0xc9a9a = some (13, 0, 1) := by decide +kernel
+      rw [row] at chosen
+      cases chosen
+      have zero : k = 0 := by omega
+      subst k
+      have idx : (BitVec.ofNat 64 i).toNat = i := by
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := loop.inside; omega)]
+      have addr : ea d.integer 13 0 + BitVec.ofNat 64 0 = dst + BitVec.ofNat 64 i := by
+        change d.integer.reg 13 + (0 : Word) + (0 : Word) = dst + BitVec.ofNat 64 i
+        rw [dest]
+        bv_omega
+      rw [addr]
+      have lt := loop.inside
+      bv_omega
+    · by_cases done : i + 1 = n
+      · left
+        have equal : e.integer.reg 11 = e.integer.reg 15 := by rw [stopAt, progressed, done]
+        simp only [RV64Mixed.execInteger, evalBr, equal, bne_self_eq_false, Bool.false_eq_true,
+          ite_false, Option.some.injEq] at next
+        constructor
+        · rw [← next]
+          change e.integer.pc + 4 = 0xc9aa2
+          rw [epc]
+          rfl
+        · exact done
+      · right
+        have notEqual : e.integer.reg 11 ≠ e.integer.reg 15 := by
+          rw [stopAt, progressed]
+          intro eq
+          apply done
+          have canceled : BitVec.ofNat 64 n = BitVec.ofNat 64 (i + 1) := by bv_omega
+          have same := congrArg BitVec.toNat canceled
+          omega
+        simp only [RV64Mixed.execInteger, evalBr, bne_iff_ne.mpr notEqual, ite_true] at next
+        have go : aligned (e.integer.pc + (-14 : BitVec 13).signExtend 64) 2 := by
+          rw [epc]
+          decide
+        rw [if_pos go] at next
+        injection next with reached
+        refine ⟨?_, ?_, ?_, ?_, by have := loop.inside; omega⟩
+        · rw [← reached]
+          change e.integer.pc + (-14 : BitVec 13).signExtend 64 = 0xc9a90
+          rw [epc]
+          rfl
+        · rw [← reached, State.setPc_reg, progressed]
+        · rw [← reached, State.setPc_reg, stopAt]
+        · rw [← reached, State.setPc_reg, ← stored]
+          simp only [State.setPc_reg, State.setMem_reg, bias, loop.bias]
+  · contradiction
+
+#print axioms memcpy_tail_iteration
+#print axioms memcpy_tail_store_cursor
 #print axioms memcpy_step_sp
 #print axioms memcpy_frame
 #print axioms memcpyStoreOperands
