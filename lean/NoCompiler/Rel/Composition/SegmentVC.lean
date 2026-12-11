@@ -298,7 +298,7 @@ theorem consume_seededWith {c : Code} {D : Dom} {cuts : List (Word × Nat)} {fue
   have rep : Gen.Rep (traceMach s.trace) Lowered.isa.ra (entryEnv s) (entrySide pc) s :=
     ⟨atPC, live, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _), rfl, trivial, rfl⟩
   obtain ⟨o, ho, path, u, m, repr, rest, progress, taken⟩ :=
-    Gen.explore_sound (traceSym s.trace) { segmentCfg c D cuts with dec := dec, ldf := loads } rfl decSound loadSound
+    Gen.explore_sound (traceSym s.trace) { segmentCfg c D cuts with dec := dec, ldf := loads } rfl decSound loadSound (Gen.callsOk_nil rfl)
       (show aligned ((entryEnv s).w 1) 4 from alignedRA) rfl
       _ _ _ _ _ checked s n rep seedSound rfl run
   have exitRep := sideRep_of_rep repr

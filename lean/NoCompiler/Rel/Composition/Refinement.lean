@@ -33,7 +33,7 @@ theorem segment_refine {c : Code} {D : Dom} {cuts : List (Word × Nat)} {fuel : 
   have loads : LdSound (segmentCfg c D cuts).ldf := fun ρ _ op mem addr _ =>
     nf_eval ρ (.ld op mem addr)
   obtain ⟨o, ho, path, u, m, repr, rest, progress, pathToEnd⟩ :=
-    Gen.explore_sound (traceSym s.trace) (segmentCfg c D cuts) rfl lookup_sound loads
+    Gen.explore_sound (traceSym s.trace) (segmentCfg c D cuts) rfl lookup_sound loads (Gen.callsOk_nil rfl)
       (show aligned ((entryEnv s).w 1) 4 from alignedRA) rfl
       _ _ _ _ _ checked s n rep (by simp [Path.Holds]) rfl run
   have exitRep := sideRep_of_rep repr

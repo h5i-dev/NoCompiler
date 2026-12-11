@@ -80,7 +80,7 @@ theorem arrive_reaches {ra : Nat} {K : Cfg Img DomT} {ρ : Env}
     {cnt : List (Word × Nat)} {σ : Side} {P : Path} {outs : List (Side × Path)}
     (h : arrive K k cnt σ P = some outs) {s : M.S} (hr : Rep M ra ρ σ s) (hP : P.Holds ρ) :
     Reaches ra K ρ outs s := by
-  unfold arrive at h
+  unfold arrive arriveWith at h
   split at h
   · rename_i hp
     cases h; exact ⟨_, List.mem_singleton_self _, hP, Or.inl hp, s, hr, .refl s⟩

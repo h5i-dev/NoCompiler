@@ -21,7 +21,8 @@ def replayElfBound (size : Nat) (get : Nat → Option UInt8) (code : Code) : Boo
   | some headers => bindF (replayElfFetch headers get) code
 
 theorem replayElfBound_fetch {size get code pc w}
-    (bound : replayElfBound size get code = true) (word : code.fetch pc = some w) :
+    (bound : replayElfBound size get code = true) (word : code.fetch pc = some w)
+    (decoded : (decode w).isSome) :
     ∃ headers, parseElfHeaders linux4K 243 size (readBytesLEFrom get) = some headers ∧
       replayElfFetch headers get pc = some (.ordinary, w) := by
   unfold replayElfBound at bound
@@ -43,7 +44,9 @@ theorem replayElfBound_fetch {size get code pc w}
       have h := List.all_eq_true.mp bound k (List.mem_range.mpr hk)
       rw [kw] at h
       rw [addr]
-      exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).1
+      obtain none | checked := Bool.or_eq_true_iff.mp h
+      · simp [Option.isNone_iff_eq_none.mp none] at decoded
+      · exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).1).1
     · cases word
 
 /-- The same ELF certificate binds any concrete mixed image whose fetch is
@@ -63,17 +66,20 @@ theorem replayElfBound_bindB {size get code img headers}
   have h := List.all_eq_true.mp bound k hk
   change (match code.words[k]? with
     | none => false
-    | some w => (replayElfFetch headers get (code.base + BitVec.ofNat 64 (4*k)) == some (.ordinary, w)) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall) = true at h
-  unfold bindF at *
+    | some w => (decode w).isNone ||
+        ((replayElfFetch headers get (code.base + BitVec.ofNat 64 (4*k)) == some (.ordinary, w)) &&
+        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)) = true at h
   cases hword : code.words[k]? with
   | none => simp [hword] at h
   | some w =>
     rw [hword] at h
-    obtain ⟨both, noSys⟩ := Bool.and_eq_true_iff.mp h
+    simp only at h ⊢
+    obtain none | checked := Bool.or_eq_true_iff.mp h
+    · exact Bool.or_eq_true_iff.mpr (.inl none)
+    obtain ⟨both, noSys⟩ := Bool.and_eq_true_iff.mp checked
     obtain ⟨found, decoded⟩ := Bool.and_eq_true_iff.mp both
-    exact Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
-      ⟨beq_iff_eq.mpr (image _ _ (beq_iff_eq.mp found)), decoded⟩, noSys⟩
+    exact Bool.or_eq_true_iff.mpr (.inr (Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
+      ⟨beq_iff_eq.mpr (image _ _ (beq_iff_eq.mp found)), decoded⟩, noSys⟩))
 
 /-- The replay prefix executes on a concrete mixed image with the same
     fetched encodings. The supplied integer run identifies the suffix,
@@ -114,7 +120,7 @@ theorem sliceReplaySym {full part : Code} (tr : List Event)
     (agree : ∀ pc w, part.fetch pc = some w → full.fetch pc = some w) :
     Gen.Sym (sliceReplayMach full tr) (sliceReplayIsa part) := by
   let h := traceSym tr
-  refine ⟨h.ra_lt, h.sp_lt, h.inDom_iff, h.cutOk_sound, ?_⟩
+  refine ⟨h.ra_lt, h.sp_lt, h.inDom_iff, h.cutOk_sound, ?_, h.calls_ok⟩
   intro _ ld ρ σ s u pc loads rep here ra uf step
   change Gen.Covers (sliceReplayMach full tr) Lowered.isa.ra ρ u
     (if (part.fetch pc).isSome then Lowered.isa.sym part ld pc σ else .stuck)
