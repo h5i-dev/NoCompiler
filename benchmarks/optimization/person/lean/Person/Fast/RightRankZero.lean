@@ -188,8 +188,8 @@ theorem buffers_of_map {p r : Env} {t v : State}
     (mem : r.m spec.C.mem = v.mem) :
     ∀ B ∈ spec.bufs, B.Holds spec.C.mem r := by
   refine buffers_of_pair_map (p := p) (r := r) (t := t) (v := v) ready.toMapEntry rank.packed rank.baseEq rank.bound rank.frame sp ?_ depth mem
-  rw [pair]
-  simpa only [BitVec.mul_zero, BitVec.zero_mul, BitVec.add_zero] using filter
+  rw [pair, ← filter]
+  simp
 
 theorem buffers_of_repack {p r : Env} {t v : State}
     (entry : MapEntry p t) (head : RepackedHead p t v)

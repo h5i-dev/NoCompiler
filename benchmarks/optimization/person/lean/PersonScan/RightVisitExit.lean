@@ -171,7 +171,7 @@ theorem right_pair_guard_from_cut {ρ : Env} {N k : Nat} {s u : State}
   have area := Nat.mul_le_mul (Nat.le_of_not_gt (of_decide_eq_false h))
     (Nat.le_of_not_gt (of_decide_eq_false w))
   have pixels : (ρ.w 41).toNat ≤ 16384 := by
-    rw [dims, BitVec.toNat_mul, Nat.mod_eq_of_lt (by omega)]
+    rw [dims, BitVec.toNat_mul, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt area (by decide))]
     exact area
   exact right_pair_remaining_of_rank countdown (right_same_pair_rank_at cut atCut.rank visit)
     total savedPair savedChannel (of_decide_eq_true pair)
