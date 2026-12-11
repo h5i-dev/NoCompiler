@@ -1029,7 +1029,7 @@ theorem memcpy_peel_process_frame {OS : Type} {img : RV64Mixed.Image}
 
 open CallerProvenance CallerPlans
 
-private theorem prefixAtExit {c : Code} {D : Dom} {s t : State} {Post : State → Prop}
+theorem prefixAtExit {c : Code} {D : Dom} {s t : State} {Post : State → Prop}
     (run : Core.Run (ReplaceCtxRV64.stepOf c) (inDom D) s t)
     (consume : Prefix c D s Post)
     (exit : ∀ u, Post u → ¬ inDom D u) : Post t := by
@@ -1069,7 +1069,7 @@ private theorem processTake {σ : Type} {step : σ → σ → Prop} {D : σ → 
   | done outside => contradiction
   | step _ one tail => exact ⟨_, one, tail⟩
 
-private theorem quantizedStep {OS : Type} {img : RV64Mixed.Image}
+theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {pc : Word} {raw : BitVec 32} {i : Instr} {endState : State}
@@ -1116,7 +1116,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
     intro inside
     exact (by decide : ¬ QuantizedSetup.domain.mem 0x8dde8) (post.pc ▸ inside.1))
   obtain ⟨b, enter, tail⟩ := processTake tail (Or.inr (Or.inl setupFacts.pc))
-  have atPadding := quantizedStep image setupFacts.pc
+  have atPadding := ordinary_process_effect image setupFacts.pc
     (raw := 0xc30080e7) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0xc30080e7) =
       some (.integer (.jalr 1 1 (-976))) by decide) (by decide)
@@ -1138,7 +1138,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
       exact (by decide : ¬ RuntimePadding.domain.mem 0x90a2c) (post.pc ▸ inside.1))
   obtain ⟨d, ret, tail⟩ := processTake tail (Or.inr (Or.inr (Or.inr (Or.inl paddingFacts.pc))))
   have cRa := paddingFacts.link.trans bRa
-  have atRestore := quantizedStep image paddingFacts.pc
+  have atRestore := ordinary_process_effect image paddingFacts.pc
     (raw := 0x00008067) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)

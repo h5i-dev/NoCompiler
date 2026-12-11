@@ -919,22 +919,24 @@ theorem conv_save {s : State} (pc : s.pc = 0x8b8f4) (live : s.exit = none)
   · rw [saved, stack']
     exact read64_writeLE_same _ _ _
 
-structure HotCall (s t : State) : Prop where
-  pc : t.pc = 0x8d3e8
+structure HotCallFacts (endPc endLink : Word) (s t : State) : Prop where
+  pc : t.pc = endPc
   live : t.exit = none
-  link : t.reg 1 = 0x8be18
+  link : t.reg 1 = endLink
   sp : t.reg 2 = s.reg 2
   frame : ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
     s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i)
+
+abbrev HotCall := HotCallFacts 0x8d3e8 0x8be18
 
 /-- The final call setup in ConvEval writes only the outgoing argument
 slots and establishes the return link for conv's typed entry. -/
 theorem conv_call_setup {s : State} (pc : s.pc = 0x8bde0) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) :
-    Prefix ConvCallSetup.code ConvCallSetup.domain s (HotCall s) := by
+    Prefix ConvCallSetup.code ConvCallSetup.domain s (HotCallFacts 0x8be14 0x8ce10 s) := by
   have shape : (outs ConvCallSetup.code ConvCallSetup.domain ConvCallSetup.cuts ConvCallSetup.fuel
     ConvCallSetup.entry ConvCallSetup.tree).all (fun o =>
-      o.1.pc == some 0x8d3e8 && Gen.get o.1 1 == .lit 0x8be18 && Gen.get o.1 2 == .var 2 &&
+      o.1.pc == some 0x8be14 && Gen.get o.1 1 == .lit 0x8ce10 && Gen.get o.1 2 == .var 2 &&
       base o.1.mem == .mvar 0 && stores o.1.mem == [(.var 2, 8), (addr 2 8, 8), (addr 2 16, 8)]) =
       true := by decide +kernel
   refine fun _ _ run => consume (c := ConvCallSetup.code) (D := ConvCallSetup.domain)
@@ -1065,11 +1067,11 @@ theorem dispatcher_callback {s : State} (pc : s.pc = 0x89f34) (live : s.exit = n
 theorem register_conv {s : State} (pc : s.pc = 0x8b8d0) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) :
     Prefix RegisterConv.code RegisterConv.domain s (fun t =>
-      t.pc = 0x9095c ∧ t.exit = none ∧ t.reg 1 = 0x8b8e8 ∧
+      t.pc = 0x8b8e4 ∧ t.exit = none ∧ t.reg 1 = 0x908e0 ∧
       t.reg 10 = s.reg 10 ∧ t.reg 13 = 0x8b8f4) := by
   have shape : (outs RegisterConv.code RegisterConv.domain RegisterConv.cuts RegisterConv.fuel
-    RegisterConv.entry RegisterConv.tree).all (fun o => o.1.pc == some 0x9095c &&
-      Gen.get o.1 1 == .lit 0x8b8e8 && Gen.get o.1 10 == .var 10 &&
+    RegisterConv.entry RegisterConv.tree).all (fun o => o.1.pc == some 0x8b8e4 &&
+      Gen.get o.1 1 == .lit 0x908e0 && Gen.get o.1 10 == .var 10 &&
       Gen.get o.1 13 == .lit 0x8b8f4) = true := by decide +kernel
   refine fun _ _ run => consume (c := RegisterConv.code) (D := RegisterConv.domain) (cuts := RegisterConv.cuts) (fuel := RegisterConv.fuel)
     (tree := RegisterConv.tree) (by decide +kernel) pc live link ?_ run
@@ -1082,19 +1084,19 @@ theorem register_conv {s : State} (pc : s.pc = 0x8b8d0) (live : s.exit = none)
 def Registered (m : Mem) (object : Word) : Prop :=
   read64 m (object + 24) = 0x8b8f4
 
-/-- RegisterOp returns with ConvEval installed in the registration's offset
+/-- RegisterOp reaches its return with ConvEval installed in the registration's offset
 24. The stores after the callback field do not overlap that word. -/
 theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
     (link : aligned (s.reg 1) 4) (fn : s.reg 13 = 0x8b8f4) :
     Prefix StoreCallback.code StoreCallback.domain s (fun t =>
-      t.pc = s.reg 1 ∧ t.exit = none ∧ Registered t.mem (s.reg 10)) := by
+      t.pc = 0x90978 ∧ t.exit = none ∧ t.reg 1 = s.reg 1 ∧ Registered t.mem (s.reg 10)) := by
   let stored : Tm := .st 8 (.st 8 (.st 8 (.st 8 (.mvar 0) (.var 10) (.var 11))
       (addr 10 8) (.var 14)) (addr 10 16) (.var 12)) (addr 10 24) (.var 13)
   let mem : Tm := .st 8 (.st 4 (.st 8 stored (addr 10 32) (.var 15))
       (addr 10 40) (.lit 0)) (addr 10 48) (.lit 0)
   have shape : (outs StoreCallback.code StoreCallback.domain StoreCallback.cuts StoreCallback.fuel
     StoreCallback.entry StoreCallback.tree).all (fun o =>
-      o.1.pc == none && o.1.mem == mem) = true := by decide +kernel
+      o.1.pc == some 0x90978 && Gen.get o.1 1 == .var 1 && o.1.mem == mem) = true := by decide +kernel
   refine fun _ _ run => consume (c := StoreCallback.code) (D := StoreCallback.domain) (cuts := StoreCallback.cuts) (fuel := StoreCallback.fuel) (tree := StoreCallback.tree)
     (by decide +kernel) pc live link ?_ run
   intro o member t rep
@@ -1102,9 +1104,7 @@ theorem store_callback {s : State} (pc : s.pc = 0x9095c) (live : s.exit = none)
   simp only [Bool.and_eq_true, beq_iff_eq] at checked
   have eq := rep.2.2.2.2.1
   rw [checked.2] at eq
-  have ret := rep.1
-  rw [checked.1] at ret
-  refine ⟨ret, rep.2.1, ?_⟩
+  refine ⟨pc_of_output rep checked.1.1, rep.2.1, reg_of rep 1 checked.1.2, ?_⟩
   unfold Registered
   change t.mem = mem.M (Gen.entryEnv (M := mach StoreCallback.code) s) at eq
   rw [eq]
