@@ -1,6 +1,6 @@
-import NoCompiler.Generic.Rel.Memory
+import NoCompiler.Rel.Symbolic.MicroOp.Memory
 
-open NoCompiler NoCompiler.Rel NoCompiler.Generic.Rel
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp
 
 private def endAddr : Word := 0xffffffffffffffff
 private def mem64 (addr : Word) : Byte :=
@@ -53,11 +53,11 @@ example : alignedOffset 4 (.var 3) (.rop .add (.var 3) (.lit 2)) = false :=
 example : alignedOffset 4 (.var 3) (.rop .add (.var 2) (.lit 4)) = false :=
   by decide +kernel
 
-#print axioms NoCompiler.Generic.Rel.loadTerm_sound
-#print axioms NoCompiler.Generic.Rel.storeTerm_sound
-#print axioms NoCompiler.Generic.Rel.readLE_lowWidth
-#print axioms NoCompiler.Generic.Rel.loadTerm_lowWidth
-#print axioms NoCompiler.Generic.Rel.writeLE_lowWidth
-#print axioms NoCompiler.Generic.Rel.storeTerm_lowWidth
-#print axioms NoCompiler.Generic.Rel.storeTerm_outsideWidth
-#print axioms NoCompiler.Generic.Rel.alignedOffset_mod
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.loadTerm_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.readLE_lowWidth
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.loadTerm_lowWidth
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.writeLE_lowWidth
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.storeTerm_lowWidth
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.storeTerm_outsideWidth
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.alignedOffset_mod

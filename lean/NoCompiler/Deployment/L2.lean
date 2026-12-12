@@ -1,4 +1,5 @@
 import Lean
+import NoCompiler.Deployment.FilePath
 import NoCompiler.Deployment.BindLinux
 import NoCompiler.Deployment.InPlace
 
@@ -21,13 +22,11 @@ that these images are what the ELF files deliver (docs/deployment.md):
 namespace NoCompiler.Deployment.Image
 open Lean Elab Term
 
-/-- The bytes of an ELF file, read during elaboration (the kernel then checks the literal). A
-relative path is relative to the directory of the Lean file (checked-in instances). -/
+/-- The bytes of an ELF file, read during elaboration (the kernel then checks the literal). The path
+resolves as in `NoCompiler.Deployment.resolveFilePath` (absolute; `repo:PATH` from the repository
+root; otherwise relative to the directory of the Lean file). -/
 elab "elf_file " file:str : term => do
-  let given := System.FilePath.mk file.getString
-  let here := System.FilePath.mk (← getFileName)
-  let path := if given.isAbsolute then given else (here.parent.getD ".") / given
-  let bytes ← IO.FS.readBinFile path
+  let bytes ← IO.FS.readBinFile (← NoCompiler.Deployment.elabFilePath file.getString)
   let literals : Array (TSyntax `term) := bytes.data.map fun b =>
     ⟨Syntax.mkNumLit (toString b.toNat)⟩
   elabTerm (← `(ByteArray.mk #[$[$literals],*])) none

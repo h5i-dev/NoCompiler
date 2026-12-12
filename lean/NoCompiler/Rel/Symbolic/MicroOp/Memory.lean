@@ -2,7 +2,7 @@ import NoCompiler.Shared.MOp
 import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 
 /-! Relational load and store terms over the shared 64-bit little-endian memory. -/
-namespace NoCompiler.Generic.Rel
+namespace NoCompiler.Rel.Symbolic.MicroOp
 
 open NoCompiler.Rel (Tm Env nf)
 open Shared (Access)
@@ -202,4 +202,4 @@ theorem alignedOffset_mod {w align : Nat} {base addr : Tm}
   rw [haddr, BitVec.toNat_add, Nat.mod_mod_of_dvd _ wide, Nat.add_mod,
     eq_of_beq hmod, Nat.zero_add, Nat.mod_mod]
 
-end NoCompiler.Generic.Rel
+end NoCompiler.Rel.Symbolic.MicroOp

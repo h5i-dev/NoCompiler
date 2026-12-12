@@ -2,6 +2,7 @@ import Lean
 import NoCompiler.Rel.Replacement.Mixed
 import NoCompiler.Deployment.Coupled
 import NoCompiler.Deployment.InPlace
+import NoCompiler.Deployment.FilePath
 
 /-!
 Large ELF files for the in-place replacement on the mixed machine (`Rel/ReplaceMixed`).
@@ -87,11 +88,9 @@ theorem treeBytes_get (d size : Nat) (t : PTree d) (i : Nat) :
 section
 open Lean Elab Term Meta
 
-/-- The path of a file named relative to the Lean file. -/
-def filePath (file : String) : TermElabM System.FilePath := do
-  let given := System.FilePath.mk file
-  let here := System.FilePath.mk (← getFileName)
-  return if given.isAbsolute then given else (here.parent.getD ".") / given
+/-- The path of a file read during elaboration (`NoCompiler.Deployment.resolveFilePath`: absolute,
+    `repo:PATH` from the repository root, otherwise relative to the Lean file). -/
+def filePath (file : String) : TermElabM System.FilePath := NoCompiler.Deployment.elabFilePath file
 
 /-- `file_tree "PATH" d`: the file's bytes as a `PTree d` of 8-byte leaves (a file of at most
     `8 * 2 ^ d` bytes; the rest of the last leaves is zero). A term of depth `d` whose leaves are

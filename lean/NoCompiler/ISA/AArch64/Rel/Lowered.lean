@@ -2,9 +2,9 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecDot
 import NoCompiler.ISA.AArch64.Rel.SoundFp
 import NoCompiler.ISA.AArch64.Rel.VecMem
 import NoCompiler.ISA.AArch64.Lower.Extension
-import NoCompiler.Generic.Rel
-import NoCompiler.Generic.Rel.Expr
-import NoCompiler.Generic.Rel.Memory
+import NoCompiler.Rel.Checker.Gen.MicroOp
+import NoCompiler.Rel.Symbolic.MicroOp.Expr
+import NoCompiler.Rel.Symbolic.MicroOp.Memory
 
 /-!
 # Symbolic interpretation of AArch64 lowering
@@ -48,10 +48,10 @@ private def flagCondition (condition : Lower.Cond) : Option Arm64.CondCode :=
 private def flowCondition (q : FlowSide) (c : Lower.Cond) : Option Tm :=
   match flagCondition c with
   | some condition => condT q.side condition
-  | none => Generic.Rel.condition (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) c
+  | none => NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) c
 
 private def wordExpr (q : FlowSide) (e : Lower.Exp) : Option Tm :=
-  Generic.Rel.wordUsing (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) e
+  NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) e
 
 private def lowWord (t : Tm) : Tm :=
   match t with
@@ -200,9 +200,9 @@ private def storeWord (q : FlowSide) (acc : Shared.Access) (value : Lower.Exp) (
     if isTemp r && decide (acc.bytes = 8) then
       match q.stores r with
       | some store => store q.side.mem a
-      | none => Generic.Rel.storeTerm acc q.side.mem a v
-    else Generic.Rel.storeTerm acc q.side.mem a v
-  | _ => Generic.Rel.storeTerm acc q.side.mem a v
+      | none => NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc q.side.mem a v
+    else NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc q.side.mem a v
+  | _ => NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc q.side.mem a v
 
 private def writeHalves (q : FlowSide) (vt : BitVec 5) (lo hi : Tm) : FlowSide :=
   { q with side := wrV q.side vt.toNat 64 (fun i => if i = 0 then lo else hi) }
@@ -227,7 +227,7 @@ private def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowSide) : Lower.Op 
   | .setFlags flags => flowFlags q flags
   | .setReg destination e => (flowWord q e).bind (flowWrite q destination)
   | .load destination access addr => (flowWord q addr).bind fun a =>
-    (Generic.Rel.loadTerm ld access q.side.mem a).bind (flowWrite q destination)
+    (NoCompiler.Rel.Symbolic.MicroOp.loadTerm ld access q.side.mem a).bind (flowWrite q destination)
   | .store access addr value => (flowWord q addr).bind fun a =>
     (flowWord q value).map fun v => { q with side := { q.side with mem := storeWord q access value a v } }
   | .opaque (.dot d) [] _ => some { q with side := vDot q.side d }
@@ -243,9 +243,9 @@ private def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowSide) : Lower.Op 
   | .guard _ => some q
   | _ => none
 
-private def flow (ld : LdOp → Tm → Tm → Tm) : Generic.Rel.Symbolic 64 Lower.Slot Lower.Opaque Tm FlowSide where
+private def flow (ld : LdOp → Tm → Tm → Tm) : NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 Lower.Slot Lower.Opaque Tm FlowSide where
   step := flowStep ld
-  cond q c := (flowCondition q c).map Generic.Rel.Cond.term
+  cond q c := (flowCondition q c).map NoCompiler.Rel.Symbolic.MicroOp.Cond.term
 
 /-- Gen's memory representation observes bytes only. Use exactly the bytes
 of the micro-op state even during a store, when its metadata also changes. -/
@@ -315,13 +315,13 @@ private theorem flowCondition_sound {ρ : Env} {q : FlowSide}
     have eq : Lower.condition cc = c := of_decide_eq_true found
     rw [← eq, condT_sound h.1 ht, ← Lower.eval_condition]
     cases cc <;> rfl
-  · exact Generic.Rel.condition_sound (by decide : 64 ≤ 64)
+  · exact NoCompiler.Rel.Symbolic.MicroOp.condition_sound (by decide : 64 ≤ 64)
       (flowReg_sound h) (flowPc_sound h) (flowFlag_sound h) ht
 
 private theorem wordExpr_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
     (h : FlowRep ρ q m) {e : Lower.Exp} {t : Tm} (ht : wordExpr q e = some t) :
     t.W ρ = e.eval m := by
-  simpa using Generic.Rel.wordUsing_sound (by decide : 64 ≤ 64)
+  simpa using NoCompiler.Rel.Symbolic.MicroOp.wordUsing_sound (by decide : 64 ≤ 64)
     (flowReg_sound h) (flowPc_sound h) (flowFlag_sound h) ht
 
 private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
@@ -359,16 +359,16 @@ private theorem storeWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.S
     (ha : flowWord q e = some v) (a : Tm) :
     (storeWord q acc e a v).M ρ =
       Shared.writeLE (q.side.mem.M ρ) (a.W ρ) (e.eval m).toNat acc.bytes := by
-  cases e <;> try (simp only [storeWord, Generic.Rel.storeTerm_sound, flowWord_sound h ha])
+  cases e <;> try (simp only [storeWord, NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound, flowWord_sound h ha])
   case reg r =>
     split
     · rename_i test
       obtain ⟨localSlot, bytes⟩ := Bool.and_eq_true_iff.mp test
       have bytesEq : acc.bytes = 8 := of_decide_eq_true bytes
       cases hs : q.stores r with
-      | none => rw [Generic.Rel.storeTerm_sound, flowWord_sound h ha]
+      | none => rw [NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound, flowWord_sound h ha]
       | some store => exact bytesEq ▸ h.2.2 localSlot hs _ _
-    · rw [Generic.Rel.storeTerm_sound, flowWord_sound h ha]
+    · rw [NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound, flowWord_sound h ha]
 
 private theorem tempRep_setReg {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
     (h : TempRep ρ q m) {d : Lower.Slot} (hd : isTemp d = false) (v : Word) :
@@ -774,10 +774,10 @@ private theorem replicate_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lowe
 
 private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) (hu : ρ.u = fpU) :
-    Generic.Rel.Symbolic.Sound (flow ld) Lower.sem (fun t => t.B ρ) (FlowRep ρ) where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (flow ld) Lower.sem (fun t => t.B ρ) (FlowRep ρ) where
   cond := by
     intro q c v m h hc
-    change (flowCondition q c).map Generic.Rel.Cond.term = some v at hc
+    change (flowCondition q c).map NoCompiler.Rel.Symbolic.MicroOp.Cond.term = some v at hc
     obtain ⟨term, he, rfl⟩ := Option.map_eq_some_iff.mp hc
     exact flowCondition_sound h he
   step := by
@@ -820,7 +820,7 @@ private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
       · simp only [Prod.mk.injEq, Out.ok.injEq] at hstep
         rcases hstep with ⟨rfl, _⟩
         have bytes : q.side.mem.M ρ = s.mem := h.1.memEq
-        have valueEq := Generic.Rel.loadTerm_sound hld hv
+        have valueEq := NoCompiler.Rel.Symbolic.MicroOp.loadTerm_sound hld hv
         rw [bytes, flowWord_sound h ha] at valueEq
         rw [← valueEq]
         exact flowWrite_sound h hwrite
@@ -971,7 +971,7 @@ private def pendingStep (q : VectorSide) : Lower.Op → Option VectorSide
   | _ => none
 
 private def vectorFlow (ld : LdOp → Tm → Tm → Tm) :
-    Generic.Rel.Symbolic 64 Lower.Slot Lower.Opaque Tm VectorSide where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 Lower.Slot Lower.Opaque Tm VectorSide where
   step q op :=
     if q.awaitingGuard then pendingStep q op
     else
@@ -1171,7 +1171,7 @@ private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lo
 
 private theorem vectorFlow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) (hu : ρ.u = fpU) :
-    Generic.Rel.Symbolic.Sound (vectorFlow ld) Lower.sem (fun t => t.B ρ) (VectorRep ρ) where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (vectorFlow ld) Lower.sem (fun t => t.B ρ) (VectorRep ρ) where
   cond := by
     intro q c v m h hc
     change (if q.awaitingGuard then none else (flow ld).cond q.flow c) = some v at hc
@@ -1344,7 +1344,7 @@ private theorem joinConditional_sound {ρ : Env} {s : Arm64.State}
 
 /-- Symbolically run a lowered AArch64 instruction or extension. -/
 def symViaLowering (ld : LdOp → Tm → Tm → Tm) (i : Arm64.Instr ⊕ Ext.Instr) (q : Side) : Res :=
-  joinConditional i ((Generic.Rel.sym Lower.isaAll (vectorFlow ld) 32 i { flow := { side := q } }).finish finish)
+  joinConditional i ((NoCompiler.Rel.Symbolic.MicroOp.sym Lower.isaAll (vectorFlow ld) 32 i { flow := { side := q } }).finish finish)
 
 theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Instr} {s t : Arm64.State}
     {ld : LdOp → Tm → Tm → Tm}
@@ -1354,9 +1354,9 @@ theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Inst
   have initial : VectorRep ρ { flow := { side := q } } (Lower.view s) :=
     ⟨(atView ρ q s).2 h, by
       constructor <;> intro _ _ _ absent <;> cases absent⟩
-  have result := Generic.Rel.sym_sound Lower.isaAll (vectorFlow ld) (vectorFlow_sound ρ ld hld hu) 32 initial hex
+  have result := NoCompiler.Rel.Symbolic.MicroOp.sym_sound Lower.isaAll (vectorFlow ld) (vectorFlow_sound ρ ld hld hu) 32 initial hex
   apply joinConditional_sound
-  apply Generic.Rel.Result.covers_finish mach (finish := finish) _ result
+  apply NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish mach (finish := finish) _ result
   intro q side hq hfinish
   unfold finish at hfinish
   split at hfinish
