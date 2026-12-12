@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.Rel.Symbolic.Lemma
 import NoCompiler.Rel.Symbolic.Arith
 

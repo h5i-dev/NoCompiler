@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Exec
+import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.ISA.RV64.Lemmas
 
 /-! RV64 symbolic sides represent machine states (`Side.Rep`); the step itself is `Rel/Lowered.lean`. -/
@@ -8,9 +8,6 @@ namespace NoCompiler.Rel
 def Side.Rep (ρ : Env) (tr : List Event) (σ : Side) (s : State) : Prop :=
   (match σ.pc with | some p => s.pc = p | none => s.pc = ρ.w 1) ∧ s.exit = none ∧
     s.trace = tr ∧ (∀ r : Reg, s.reg r = (σ.get r).W ρ) ∧ s.mem = σ.mem.M ρ
-
-/-- The conditions of a path hold. -/
-def Path.Holds (ρ : Env) (P : Path) : Prop := ∀ q ∈ P, q.1.B ρ = q.2
 
 theorem Side.get_set (σ : Side) (rd r : Reg) (t : Tm) :
     (σ.set rd t).get r = if r = 0 then .lit 0 else if r = rd then t else σ.get r := by

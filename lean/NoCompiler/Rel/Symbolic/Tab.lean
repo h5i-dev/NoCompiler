@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 
 /-! A table of decided queries in front of a decider: each entry `(P, t, b)` says `t` is `b`
 wherever `P` holds, proved outside the checker (`TabOk`), e.g. by hand for nonlinear facts. -/

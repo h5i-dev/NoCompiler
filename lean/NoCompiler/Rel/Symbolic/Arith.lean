@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.Typed.Checker.Search
 
 /-

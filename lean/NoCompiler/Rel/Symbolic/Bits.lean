@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.BvEquiv
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 
 /-!
 # Branches on combined flags
