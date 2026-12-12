@@ -1,5 +1,5 @@
 import Person.Nest.CKWE
-import NoCompiler.Rel.Reorder.JumpVal
+import NoCompiler.Rel.Summary.JumpValues
 import Person.Nest.AccL
 
 /-! `pinsL`: every explored end of L's loop has one jump, L's sum loop at depth 0, whose head

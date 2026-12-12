@@ -1,6 +1,6 @@
 import PersonScan.OneShotElf
 import PersonScan.OneShotTargets
-import NoCompiler.Rel.Replacement.Mixed.DeadEdges
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEdges
 
 namespace PersonScan.OneShotDeadEdges
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf

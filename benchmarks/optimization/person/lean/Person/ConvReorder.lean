@@ -1,5 +1,5 @@
 import Person.ConvReorderCode
-import NoCompiler.Rel.Reorder.Cert
+import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.Rel.Checker.Soundness
 import Person.Conv.FastPath.Decision
 

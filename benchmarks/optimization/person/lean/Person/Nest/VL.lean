@@ -1,6 +1,6 @@
 import Person.Nest.FinL
 import NoCompiler.Rel.Checker.Gen.Sound
-import NoCompiler.Rel.Reorder.Agree
+import NoCompiler.Rel.Symbolic.Agree
 
 /-! `vL` (L's out byte at a visit) is `finT` at its operands. -/
 namespace Person.ConvNest

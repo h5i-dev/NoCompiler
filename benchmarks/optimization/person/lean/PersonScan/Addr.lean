@@ -1,5 +1,5 @@
 import PersonScan.Hyps
-import NoCompiler.Rel.Replacement.Mixed.Addr
+import NoCompiler.Rel.Replacement.Mixed.Address.Basic
 
 /-!
 # The address-taken scan for person (supporting H-call, docs/specification/replacement.md)

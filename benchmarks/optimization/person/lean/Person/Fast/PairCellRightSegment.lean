@@ -1,7 +1,7 @@
-import NoCompiler.Rel.Composition.MemoryFrame
+import NoCompiler.Shared.MemoryFrame
 import Person.Fast.PairCellDotFold
 import Person.Fast.PairCellFinish
-import NoCompiler.Rel.Reorder.JumpVal
+import NoCompiler.Rel.Summary.JumpValues
 import NoCompiler.Rel.Reorder.Value
 import Person.Nest.CoreL
 import Person.Nest.DecS

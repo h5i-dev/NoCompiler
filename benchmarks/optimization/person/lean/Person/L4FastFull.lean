@@ -1,5 +1,5 @@
 import Person.L4Fast
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Sys
 import NoCompiler.Rel.Replacement.Mixed.Miss
 

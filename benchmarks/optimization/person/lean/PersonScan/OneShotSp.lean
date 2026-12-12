@@ -1,5 +1,5 @@
 import PersonScan.Hyps
-import NoCompiler.Rel.Replacement.Mixed.SpAlign
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.SpAlign
 import NoCompiler.Rel.Replacement.Mixed.Instance
 
 namespace PersonScan.OneShotSp

@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Sound
-import NoCompiler.Rel.Symbolic.NormSound
+import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 
 /-! A decider that first resolves loads through stores (`simpP`) and normalizes, asks `s` on the
 result, and otherwise falls back to `d`: a branch like `a1 + 1 == ld(M, sp + k)` whose slot holds a

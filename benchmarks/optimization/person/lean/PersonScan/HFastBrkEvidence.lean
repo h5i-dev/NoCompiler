@@ -1,6 +1,6 @@
 import PersonScan.HFastStartupEvidence
 import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Rel.Replacement.Mixed.ReturningSyscall
+import NoCompiler.Deployment.Linux.ReturningSyscall
 
 /-! A returning zero-address Linux brk query preserves the user state except
 for its result and continuation. Heap growth and mapping state are outside

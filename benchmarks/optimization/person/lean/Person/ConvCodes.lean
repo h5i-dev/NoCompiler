@@ -3,7 +3,7 @@ import Person.L4Fast
 import Person.ConvHotGen.Elf
 import Person.ConvGuardImgCode
 import NoCompiler.Rel.Replacement.Context.RV64
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-!
 # ConvPerChannel's hot region: the two codes over `Drc`, bound in the images

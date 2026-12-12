@@ -1,5 +1,5 @@
 import PersonScan.HFastReturnEvidence
-import NoCompiler.Rel.Replacement.Mixed.LPSBrk
+import NoCompiler.Deployment.Linux.Brk
 
 /-! The fixed original ELF reaches its first `brk` before any syscall.
 The computation uses the file tree and exact mixed decoder in the kernel. -/

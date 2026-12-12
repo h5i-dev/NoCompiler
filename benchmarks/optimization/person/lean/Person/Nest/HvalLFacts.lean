@@ -1,5 +1,5 @@
 import Person.Nest.TabL
-import NoCompiler.Rel.Reorder.JumpVal
+import NoCompiler.Rel.Summary.JumpValues
 
 /-! The small facts `hvalL_of` reads about L's spec. -/
 namespace Person.ConvNest

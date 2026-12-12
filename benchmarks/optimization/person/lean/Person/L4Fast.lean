@@ -1,6 +1,6 @@
 import Person.L4FastImg
 import Person.RqFastL4Region
-import NoCompiler.Rel.Replacement.Mixed.DeadEntry
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
 
 /-!
 # person L4: requant replaced in place by the fast candidate (mixed-width RV64, Linux handoff)

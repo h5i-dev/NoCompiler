@@ -1,5 +1,5 @@
 import Person.Nest.ValL
-import NoCompiler.Rel.Reorder.JumpVal
+import NoCompiler.Rel.Summary.JumpValues
 
 /-! L's sum jump's result is `accL` (sign-extended), given its pins and its memory on the rows. -/
 namespace Person.ConvNest

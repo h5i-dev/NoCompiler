@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.DeadStack
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
 
 /-! # ConvPerChannel's fast path in the mixed images, from a region equivalence
 

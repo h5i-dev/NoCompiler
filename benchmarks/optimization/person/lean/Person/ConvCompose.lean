@@ -1,5 +1,5 @@
-import NoCompiler.Rel.Replacement.Mixed.DeadStack
-import NoCompiler.Rel.Reorder.Cert
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
+import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Rel.Composition.CallProof
 

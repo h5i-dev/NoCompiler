@@ -1,6 +1,6 @@
 import Person.Nest.TabL
 import Person.Nest.DecS
-import NoCompiler.Rel.Symbolic.WExact
+import NoCompiler.Rel.Symbolic.Arithmetic.WExact
 /-! L's loop check (`hckL_w`) by part: the exploration once, then each obligation. -/
 namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.LevelDec

@@ -1,5 +1,5 @@
 import Person.ConvReorderImg
-import NoCompiler.Rel.Reorder.GenBlock
+import NoCompiler.Rel.Checker.Gen.ReorderBlock
 
 /-!
 # ConvPerChannel's reorder block as one cut step of the general checker

@@ -2,9 +2,9 @@ import Person.L4FastImg
 import Person.ConvGuardImgCode
 import Person.ConvHot
 import Person.RqShared
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
-import NoCompiler.Rel.Replacement.Mixed.NewSegment
-import NoCompiler.Rel.Replacement.Mixed.MultiElf
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Patch.NewSegment
+import NoCompiler.Rel.Replacement.Mixed.Elf.Multi
 
 /-!
 # ConvHot: the patched file and its image

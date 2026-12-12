@@ -1,6 +1,6 @@
 import Person.ConvSum
 import Person.ConvAddr
-import NoCompiler.Rel.Reorder.Sum
+import NoCompiler.Rel.Summary.Sum
 
 /-! # ConvPerChannel's reorder links: the arithmetic
 

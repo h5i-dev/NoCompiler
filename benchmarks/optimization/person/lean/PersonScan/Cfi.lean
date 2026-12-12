@@ -1,6 +1,6 @@
 import Person.Orig
 import Person.RqFastL4Defs
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 
 /-!
 H-cfi's static part for person **discharged by a scan of the original's image**

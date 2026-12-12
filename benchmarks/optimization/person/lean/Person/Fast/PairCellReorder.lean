@@ -14,7 +14,7 @@ import Person.Nest.CoreL
 import Person.Nest.ValL
 import Person.ConvLinks
 import NoCompiler.Rel.Reorder.Value
-import NoCompiler.Rel.Reorder.JumpVal
+import NoCompiler.Rel.Summary.JumpValues
 
 /-! Connect checked end terms to the per-cell premise of the reorder rule.
 The candidate suffix still has a hand-executed proof in `PairCell`; this

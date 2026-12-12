@@ -1,7 +1,7 @@
 import Person.ConvHot
 import Person.ConvGuardImg
 import Person.ConvGuardRead
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-! # ConvHot: the guard false (`GuardFalseM`)
 

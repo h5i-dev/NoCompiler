@@ -1,8 +1,8 @@
 import PersonScan.CallerPlans
 import PersonScan.HFastCallerEvidence
 import NoCompiler.Core.ReplaySummary
-import NoCompiler.Rel.Replacement.Mixed.LinuxObservable
-import NoCompiler.Rel.Composition.RV64MixedBlock
+import NoCompiler.Deployment.Linux.Observable
+import NoCompiler.ISA.RV64.Rel.MixedBlock
 
 /-! The local provenance edges for ConvEval's return link and the registered
 callback. The interpreter's graph invariant connects these checked edges

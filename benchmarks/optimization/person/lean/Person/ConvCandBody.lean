@@ -6,7 +6,7 @@ import Person.ConvCompose
 import NoCompiler.Rel.Composition.CallProof
 import NoCompiler.ISA.RV64.Rel.Progress
 import NoCompiler.Rel.Composition.RegionSlice
-import NoCompiler.Rel.Reorder.Agree
+import NoCompiler.Rel.Symbolic.Agree
 
 /-! # The candidate from the body's call to its return
 

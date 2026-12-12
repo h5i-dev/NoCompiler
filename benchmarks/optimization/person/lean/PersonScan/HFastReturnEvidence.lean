@@ -1,8 +1,8 @@
 import Person.ConvFinal
 import Person.ConvHotGen.HotScansQ
 import Person.ConvHotGen.HotScans
-import NoCompiler.Rel.Replacement.Mixed.DeadScanO
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-!
 # The convolution return observation in the one-shot image

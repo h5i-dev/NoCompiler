@@ -1,6 +1,6 @@
 import Person.Parsed
 import PersonScan.OneShotTargets
-import NoCompiler.Rel.Replacement.Mixed.Addr.FileScan
+import NoCompiler.Rel.Replacement.Mixed.Address.FileScan
 
 namespace PersonScan.OneShotFileTargets
 open NoCompiler.Deployment NoCompiler.Rel.ReplaceMixed

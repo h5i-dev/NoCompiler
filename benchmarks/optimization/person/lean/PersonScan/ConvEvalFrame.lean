@@ -1,5 +1,5 @@
 import PersonScan.CallerProvenance
-import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
 
 /-! Local instructions in ConvEval preserve its caller's save window.
 Helper calls may use their own frames and are composed as separate runs. -/

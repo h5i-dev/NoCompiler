@@ -1,5 +1,5 @@
 import Person.Fast.CheckR
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 
 namespace PersonInitialMapRows
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder

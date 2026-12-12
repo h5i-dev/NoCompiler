@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Reorder.Jump
+import NoCompiler.Rel.Summary.SumJump
 
 /-!
 The out byte's finish (`fin` of `ConvCmp.FL`): bias if any, requant (the shared callee

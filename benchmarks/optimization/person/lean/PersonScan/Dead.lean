@@ -1,6 +1,6 @@
 import Person.L4FastImg
 import Person.RqFastL4Region
-import NoCompiler.Rel.Replacement.Mixed.DeadEntry
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
 
 /-!
 # person L4, fast candidate: the dead map

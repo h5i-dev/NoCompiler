@@ -1,5 +1,5 @@
 import PersonScan.HFastStartupEvidence
-import NoCompiler.Rel.Replacement.Mixed.LPSBrk
+import NoCompiler.Deployment.Linux.Brk
 
 namespace PersonScan.HFastStartupProcess
 open NoCompiler NoCompiler.Rel ReplaceMixed LinuxProcess

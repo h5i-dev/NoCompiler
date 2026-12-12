@@ -1,5 +1,5 @@
 import Person.Orig
-import NoCompiler.Rel.Replacement.Mixed.Addr.LoadCall
+import NoCompiler.Rel.Replacement.Mixed.Address.LoadCall
 
 namespace PersonScan.OneShotDispatch
 open NoCompiler NoCompiler.Rel.ReplaceMixed

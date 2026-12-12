@@ -1,5 +1,5 @@
 import PersonScan.LinuxRobustCoupling
-import NoCompiler.Rel.Replacement.Mixed.LinuxStackLimit
+import NoCompiler.Deployment.Linux.StackLimit
 
 namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess

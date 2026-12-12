@@ -1,5 +1,5 @@
 import PersonScan.LinuxReadlinkEntry
-import NoCompiler.Rel.Replacement.Mixed.LinuxReadlink
+import NoCompiler.Deployment.Linux.Readlink
 
 namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess

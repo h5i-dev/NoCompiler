@@ -1,5 +1,5 @@
 import PersonScan.ConvEvalFrame
-import NoCompiler.Rel.Composition.RV64MixedBlock
+import NoCompiler.ISA.RV64.Rel.MixedBlock
 
 /-! Frame contracts for the forward word-copy helpers in the linked libc.
 The mixed block adapter uses the existing RV64 symbolic semantics to

@@ -1,7 +1,7 @@
 import PersonScan.Hyps
 import Person.ConvHotMain
 import Person.ConvHotFalseGen
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-!
 # No `ecall` in the original's bytes at the patched domains (`hno`)

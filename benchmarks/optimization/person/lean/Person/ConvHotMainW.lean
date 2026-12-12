@@ -1,7 +1,7 @@
-import NoCompiler.Rel.Replacement.Mixed.DeadScanO
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
 import Person.ConvHotMain
-import NoCompiler.Rel.Replacement.Mixed.DeadRegionW
-import NoCompiler.Rel.Replacement.Mixed.SysE
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadRegionW
+import NoCompiler.Deployment.Linux.RV64.SysE
 import NoCompiler.Rel.Replacement.Mixed.RegionMono
 
 /-! # conv + requant in one step

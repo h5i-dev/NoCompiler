@@ -1,5 +1,5 @@
 import PersonScan.LinuxRobustEntry
-import NoCompiler.Rel.Replacement.Mixed.LinuxRobustList
+import NoCompiler.Deployment.Linux.RobustList
 
 namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess

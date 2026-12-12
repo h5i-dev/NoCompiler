@@ -1,6 +1,6 @@
 import Person.ConvPlug
 import Person.ConvCodes
-import NoCompiler.Rel.Symbolic.Tab
+import NoCompiler.Rel.Symbolic.Decision.Table.Basic
 
 /-! L's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
 namespace Person.ConvNest

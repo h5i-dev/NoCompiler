@@ -1,5 +1,5 @@
 import PersonScan.LinuxLaunch
-import NoCompiler.Rel.Composition.RV64MixedBlock
+import NoCompiler.ISA.RV64.Rel.MixedBlock
 
 /-! The shared TLS initialization code can publish an address to
 ordinary observable memory. This is a local observation condition for

@@ -1,5 +1,5 @@
 import PersonScan.HFastStartupProcess
-import NoCompiler.Rel.Replacement.Mixed.LinuxProtect
+import NoCompiler.Deployment.Linux.Protect
 
 namespace PersonScan.HFastRelro
 set_option maxRecDepth 6000

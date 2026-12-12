@@ -1,6 +1,6 @@
 import Person.Fast.ReplayEndpoints
 import Person.Fast.DataR
-import NoCompiler.Rel.Composition.MemoryFrame
+import NoCompiler.Shared.MemoryFrame
 import Person.Fast.InitialMapRows
 import NoCompiler.Core.ReplaySummary
 

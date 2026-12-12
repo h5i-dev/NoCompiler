@@ -1,8 +1,8 @@
 import Person.ConvHot
 import Person.Orig
 import Person.ConvHotFalseGen
-import NoCompiler.Rel.Replacement.Mixed.NoReenter
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.NoReenter
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-!
 # conv's fallback never re-enters the patch: the static part

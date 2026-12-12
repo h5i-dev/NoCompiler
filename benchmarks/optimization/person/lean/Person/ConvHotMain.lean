@@ -1,6 +1,6 @@
 import Person.ConvHotFalse
 import Person.ConvHotImg
-import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
 
 /-! # ConvHot for the patched person image
 

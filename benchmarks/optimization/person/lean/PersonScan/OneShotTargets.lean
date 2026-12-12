@@ -1,7 +1,7 @@
 import PersonScan.OneShotConvCfi
 import PersonScan.NoReenter
-import NoCompiler.Rel.Replacement.Mixed.Addr.Residual
-import NoCompiler.Rel.Replacement.Mixed.Addr.Flow
+import NoCompiler.Rel.Replacement.Mixed.Address.Residual
+import NoCompiler.Rel.Replacement.Mixed.Address.Flow
 
 namespace PersonScan.OneShotTargets
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64

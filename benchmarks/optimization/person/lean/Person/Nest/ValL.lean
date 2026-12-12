@@ -1,7 +1,7 @@
 import Person.ConvCmp
 import Person.ConvSum
 import Person.ConvGuardImgCode
-import NoCompiler.Rel.Reorder.Sum
+import NoCompiler.Rel.Summary.Sum
 
 /-! The original and candidate machine folds as `accL` and `accR`. -/
 namespace Person.NestVal

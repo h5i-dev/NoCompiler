@@ -1,5 +1,5 @@
 import PersonScan.LinuxRandomEntry
-import NoCompiler.Rel.Replacement.Mixed.LinuxGetRandom
+import NoCompiler.Deployment.Linux.GetRandom
 
 namespace PersonScan.LinuxFinal.TLSBoot
 open NoCompiler NoCompiler.Rel LinuxProcess

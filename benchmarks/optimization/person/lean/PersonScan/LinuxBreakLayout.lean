@@ -1,5 +1,5 @@
 import PersonScan.LinuxLaunch
-import NoCompiler.Rel.Replacement.Mixed.LPSBrk
+import NoCompiler.Deployment.Linux.Brk
 
 /-! The extra LOAD affects the loader's program break. A boot relation
 for the nonrandomized ET_EXEC profile cannot couple the first queries

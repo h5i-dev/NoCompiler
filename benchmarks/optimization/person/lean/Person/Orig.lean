@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Elf
+import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
 
 /-!
 # person-orig: the file, its text image, read through the file's tree

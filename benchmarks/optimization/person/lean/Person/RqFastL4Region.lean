@@ -1,7 +1,7 @@
 import Person.RqFastL4Tab
 import Person.RqFastL4Rel
 import Person.RqGoals
-import NoCompiler.Rel.Replacement.Mixed.DeadHand
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadHand
 
 /-!
 # person requant, fast candidate at 0x8dbf4: the region theorem

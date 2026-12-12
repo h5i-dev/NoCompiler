@@ -1,5 +1,5 @@
 import PersonScan.OneShotElf
-import NoCompiler.Rel.Replacement.Mixed.DeadScanO
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
 
 /-!
 # The one-shot theorem's dead-map and stack-map scans

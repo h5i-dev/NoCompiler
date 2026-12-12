@@ -1,7 +1,7 @@
 import Person.ConvFinal
 import Person.ConvFallbackGen.Mask
 import NoCompiler.Rel.Replacement.Composition.CongrRV64V
-import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
 import NoCompiler.Rel.Replacement.Checker.Adapter
 import NoCompiler.Typed.Checker.Bytes
 import Person.ConvHot

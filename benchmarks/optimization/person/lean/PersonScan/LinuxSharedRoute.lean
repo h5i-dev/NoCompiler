@@ -1,5 +1,5 @@
 import PersonScan.LinuxLaunch
-import NoCompiler.Rel.Replacement.Mixed.LinuxOutcomeCoupling
+import NoCompiler.Deployment.Linux.OutcomeCoupling
 
 /-! Checked rules for the shared phase. Paired startup can apply them to
 ordinary code and corresponding OS answers without replaying a

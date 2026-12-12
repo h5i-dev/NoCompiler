@@ -3,8 +3,8 @@ import PersonScan.OneShotScans
 import PersonScan.OneShotNo
 import PersonScan.OneShotS1
 import Person.ConvGuardSpec
-import NoCompiler.Rel.Reorder.Agree
-import NoCompiler.Rel.Reorder.MapJump
+import NoCompiler.Rel.Symbolic.Agree
+import NoCompiler.Rel.Summary.MapJump
 import PersonScan.OneShotTargets
 import PersonScan.OneShotReads
 

@@ -1,6 +1,6 @@
 import Person.RqFastL4Region
 import Person.ConvGuard
-import NoCompiler.Rel.Replacement.Mixed.DeadRegion
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadRegion
 
 /-! # person detection with requant in place and ConvPerChannel hot-patched
 

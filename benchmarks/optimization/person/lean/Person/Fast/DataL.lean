@@ -2,11 +2,11 @@ import Person.ConvBlock
 import Person.ConvCodes
 import Person.ConvHot
 import Person.RqShared
-import NoCompiler.Rel.Symbolic.TabLin
+import NoCompiler.Rel.Symbolic.Decision.Table.Linear
 import NoCompiler.Rel.Reorder.Value
 import NoCompiler.Tactic
-import NoCompiler.Rel.Symbolic.TabCert
-import NoCompiler.Rel.Reorder.Why
+import NoCompiler.Rel.Symbolic.Decision.Table.Certificate
+import NoCompiler.Rel.Diagnostics.Reorder
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0

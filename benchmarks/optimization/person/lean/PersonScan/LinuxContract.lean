@@ -1,5 +1,5 @@
 import PersonScan.OneShotElf
-import NoCompiler.Rel.Replacement.Mixed.LinuxExternal
+import NoCompiler.Deployment.Linux.External
 
 /-! The exact ELF deployment contract, shared by loader proofs and by
 the final relational proof. -/

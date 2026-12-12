@@ -1,6 +1,6 @@
 import Lean
 import NoCompiler.Rel.Symbolic.HandGoal
-import NoCompiler.Rel.Symbolic.BvEquiv
+import NoCompiler.Rel.Symbolic.Arithmetic.BvEquiv
 open NoCompiler NoCompiler.Rel
 
 /-! Toolkit for `Person.RqBv`: the exact product of two sign-extended words with its bounds, and

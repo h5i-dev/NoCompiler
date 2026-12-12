@@ -1,7 +1,7 @@
 import PersonScan.LinuxTLSBootOriginalTermination
 import PersonScan.LinuxTLSBootCandidateTermination
 import PersonScan.LinuxLoadedGrowth
-import NoCompiler.Rel.Replacement.Mixed.LPSAnonymousMmap
+import NoCompiler.Deployment.Linux.AnonymousMmap
 import NoCompiler.Rel.Replacement.Composition.OffsetMemory
 
 namespace PersonScan.LinuxFinal.TLSBoot

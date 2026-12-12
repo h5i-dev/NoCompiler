@@ -1,5 +1,5 @@
 import Person.ConvCompose
-import NoCompiler.Rel.Reorder.Pre
+import NoCompiler.Rel.Reorder.Prelude
 
 /-!
 # The loop nest by per-side summaries (the new route for `hck`)

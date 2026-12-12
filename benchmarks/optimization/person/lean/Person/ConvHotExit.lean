@@ -1,6 +1,6 @@
 import Person.ConvHot
 import Person.ConvHotGen.HotScans
-import NoCompiler.Rel.Replacement.Mixed.DeadStackScan
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
 
 /-!
 # The hot region's exit facts (W's list, item 7)

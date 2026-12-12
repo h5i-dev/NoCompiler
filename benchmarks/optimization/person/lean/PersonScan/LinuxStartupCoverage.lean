@@ -1,5 +1,5 @@
 import PersonScan.LinuxTLSBootCandidateTermination
-import NoCompiler.Rel.Replacement.Mixed.LPSAnonymousMmap
+import NoCompiler.Deployment.Linux.AnonymousMmap
 
 namespace PersonScan.LinuxFinal
 open NoCompiler NoCompiler.Rel.LinuxProcess PersonScan.LinuxFinal.TLSBoot
