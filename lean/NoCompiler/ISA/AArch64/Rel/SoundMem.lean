@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundData
 Loads and stores (single and pair): addresses, write-back, the loaded value as Rel/'s `loadVal`
 over the bytes, the stored memory as `writeLE`.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-! ## Addresses -/
@@ -104,7 +104,7 @@ theorem exec_ldr_ok (w : Width) (sz : MemWidth) (signed : Bool) (rt : Arm64.Reg)
     exec (.ldr w sz signed rt addr) s =
       ((wbS s (evalAddrMode s addr).2).writeReg w rt
         (s.mem.readSized sz signed (evalAddrMode s addr).1)).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execLdr] at hs ⊢
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLdr] at hs ⊢
   split at hs
   · simp [State.setStatus] at hs
   · rename_i ha
@@ -120,7 +120,7 @@ theorem exec_str_ok (sz : MemWidth) (rt : Arm64.Reg) (addr : AddrMode) (s : Arm6
     exec (.str sz rt addr) s =
       (wbS (s.setMem (s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)))
         (evalAddrMode s addr).2).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execStr] at hs ⊢
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execStr] at hs ⊢
   split at hs
   · simp [State.setStatus] at hs
   · rename_i ha
@@ -142,7 +142,7 @@ theorem exec_ldp_ok (w : Width) (signed : Bool) (rt1 rt2 : Arm64.Reg) (addr : Ad
           (if signed then .W64 else w) rt2
         (s.mem.readSized (pairSz w signed) signed ((evalAddrMode s addr).1 + pairStep w signed)))).advancePC := by
   cases signed <;> cases w <;>
-    simp only [A64.exec, execInstWithSvc, execLdp, pairSz, pairStep, ite_true, ite_false,
+    simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLdp, pairSz, pairStep, ite_true, ite_false,
       Bool.false_eq_true] at hs ⊢
   all_goals
     split at hs
@@ -162,7 +162,7 @@ theorem exec_stp_ok (w : Width) (rt1 rt2 : Arm64.Reg) (addr : AddrMode) (s : Arm
           (pairSz w false) ((evalAddrMode s addr).1 + pairStep w false) (s.readReg64 rt2)))
         (evalAddrMode s addr).2).advancePC := by
   cases w <;>
-    simp only [A64.exec, execInstWithSvc, execStp, pairSz, pairStep, ite_true, ite_false,
+    simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execStp, pairSz, pairStep, ite_true, ite_false,
       Bool.false_eq_true] at hs ⊢
   all_goals
     split at hs
@@ -175,4 +175,4 @@ theorem exec_stp_ok (w : Width) (rt1 rt2 : Arm64.Reg) (addr : AddrMode) (s : Arm
         rw [if_neg hr]
         cases (evalAddrMode s addr).2 <;> rfl
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

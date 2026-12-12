@@ -4,14 +4,15 @@ import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.Rel.Certificate.InferBase
 
 /-
-Certificate inference for AArch64 pairs (untrusted: it only proposes; `A64.Rel.check` decides).
+Certificate inference for AArch64 pairs (untrusted: it only proposes; `NoCompiler.ISA.AArch64.Rel.check` decides).
 The procedure is Rel/Infer.lean's (cut points at loop heads, symbolic samples, affine invariants
 solved modulo 2^64, Houdini for the facts, a table of refutations for the kernel), run with the
 AArch64 symbolic step through the generic checker. What differs is ISA data only: the branch
 targets that make loop heads, the registers an invariant ranges over (x0 to x30 and sp: there is
 no zero register), and which entry registers are not arguments (x30, sp).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel Arm64
 
 abbrev keep : List Reg := preservedRegs
@@ -390,9 +391,10 @@ def explain (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
               out := out ++ [s!"{nm}: left end {showPc oL.1.pc}, right end {showPc oR.1.pc}: {what}"]
   return out
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel Arm64
 
 /-- The candidate unary facts at `pc` of side `side`. -/
@@ -476,4 +478,4 @@ def inferT (fL fR : Fn) (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom
     if ok && table && uniCount X > 0 then (withTableU cL DL eL cR DR eR X, ok) else (X, ok)
   else infer cL DL eL cR DR eR outs zone pre table
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

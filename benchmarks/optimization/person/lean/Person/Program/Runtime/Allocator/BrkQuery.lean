@@ -39,7 +39,7 @@ theorem queryEnv_preserving (currentBreak : Word) :
   intro s query
   exact returnEffect_empty.mpr ⟨currentBreak, if_pos query⟩
 
-theorem query_step {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.State}
+theorem query_step {E : SysEnv} {img : NoCompiler.ISA.RV64.Mixed.Image} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (preserves : QueryPreserving E) (query : IsQuery s.integer)
     (fetch : img.fetch s.integer.pc = some (.ordinary, 0x00000073))
     (step : stepM E img s t) :
@@ -48,7 +48,7 @@ theorem query_step {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.State}
   obtain ⟨result, answer⟩ := returnEffect_empty.mp effect
   exact ⟨result, by simpa only [answer] using shape⟩
 
-theorem query_step_pc {E : SysEnv} {img : RV64Mixed.Image} {s t : RV64Mixed.State}
+theorem query_step_pc {E : SysEnv} {img : NoCompiler.ISA.RV64.Mixed.Image} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (preserves : QueryPreserving E) (query : IsQuery s.integer)
     (fetch : img.fetch s.integer.pc = some (.ordinary, 0x00000073))
     (step : stepM E img s t) :
@@ -64,7 +64,7 @@ theorem startup_query_resume {E : SysEnv} (preserves : QueryPreserving E) :
       ∃ result, t = {s with integer := s.integer.sysRet result} := by
   obtain ⟨s, path, fetch, live, pc, number, arg, _⟩ :=
     Person.Program.Startup.Evidence.reaches_brk_query
-  have lift {u v} (walk : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+  have lift {u v} (walk : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top)
       (inP fullDom) u v) : Core.Steps (stepM E Person.Program.Original.imgL) (inP fullDom) u v := by
     induction walk with
     | refl => exact .refl _

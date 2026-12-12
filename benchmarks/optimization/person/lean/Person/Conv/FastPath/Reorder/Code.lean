@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Step
+import NoCompiler.ISA.RV64.Model.Step
 
 /-!
 # ConvPerChannel's reorder: the two codes

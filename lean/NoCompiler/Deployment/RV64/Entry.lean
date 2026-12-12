@@ -28,7 +28,7 @@ induction over the run:
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv regionDL)
 
 /-! ## Register effects of an integer instruction -/
@@ -46,10 +46,10 @@ theorem setMem_reg (s : NoCompiler.State) (m) (r : Reg) : (s.setMem m).reg r = s
 
 /-- **An integer step keeps every register it does not write.** -/
 theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.State}
-    (h : RV64Mixed.execInteger w i u = some u') {r : Reg} (hr : rdOf i ≠ some r) :
+    (h : NoCompiler.ISA.RV64.Mixed.execInteger w i u = some u') {r : Reg} (hr : rdOf i ≠ some r) :
     u'.reg r = u.reg r := by
   have hne : ∀ rd, rdOf i = some rd → r ≠ rd := fun rd h1 h2 => hr (h2 ▸ h1)
-  unfold RV64Mixed.execInteger at h
+  unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   cases i with
   | jal rd off =>
     simp only at h; split at h
@@ -90,9 +90,9 @@ theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.State}
 
 /-- The pc after an integer `jalr`. -/
 theorem execInteger_jalr {w : Width} {rd rs : Reg} {off : BitVec 12} {u u' : NoCompiler.State}
-    (h : RV64Mixed.execInteger w (.jalr rd rs off) u = some u') :
+    (h : NoCompiler.ISA.RV64.Mixed.execInteger w (.jalr rd rs off) u = some u') :
     u'.pc = (u.reg rs + off.signExtend 64) &&& ~~~1 ∧ (rd ≠ 0 → u'.reg rd = u.pc + w.bytes) := by
-  unfold RV64Mixed.execInteger at h
+  unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   simp only at h; split at h
   · cases h
     exact ⟨rfl, fun h0 => by rw [setPc_reg, State.reg_setReg_same _ _ _ h0]⟩
@@ -247,18 +247,18 @@ theorem steps_inv {σ : Type} {step : σ → σ → Prop} {D Q : σ → Prop} {a
       fun x y r hx sxy qx => hs x y (.step hd st r) hx sxy qx
 
 /-- A machine step: the fetched instruction, decoded, executed. -/
-theorem step_inv {img : Image} {P : Perm} {s t : RV64Mixed.State} (st : RV64Mixed.Step img P s t) :
+theorem step_inv {img : Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} (st : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     ∃ raw op, img.fetch s.integer.pc = some raw ∧ decodeFetched raw = some op ∧
-      RV64Mixed.Allowed P op s ∧ RV64Mixed.exec raw.1 op s = some t := by
+      NoCompiler.ISA.RV64.Mixed.Allowed P op s ∧ NoCompiler.ISA.RV64.Mixed.exec raw.1 op s = some t := by
   cases st with
   | exec f d _ a r => exact ⟨_, _, f, d, a, r⟩
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- The invariant: a running state in `D` is at a word of the region (entry `e`), with `sp`
     16-aligned and `ra` 4-aligned and outside `D`. -/
-def EntInv (D : Dom) (e : Word) (l : RV64Mixed.State) : Prop :=
+def EntInv (D : Dom) (e : Word) (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   live l → D.mem l.integer.pc → (l.integer.pc - e).toNat % 4 = 0 ∧
     aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ D.mem (l.integer.reg Reg.ra)
@@ -307,7 +307,7 @@ theorem entInv_reached {D : Dom} {e e' : Word} {S : List Word}
     (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk imgL.fetch D e pc = true)
     (hcalls : ∀ pc ∈ S, callOk imgL.fetch D pc = true)
     (h0 : EntInv D e s0) (hcall : CallHyp E imgL P s0 D e S) (hsp : CallSpHyp E imgL P s0 S)
-    {l : RV64Mixed.State} (reach : ReachedM E imgL P s0 l) : EntInv D e l := by
+    {l : NoCompiler.ISA.RV64.Mixed.State} (reach : ReachedM E imgL P s0 l) : EntInv D e l := by
   refine steps_inv reach h0 fun l l' rl hl st J => ?_
   intro hl' hD'
   by_cases hD : D.mem l.integer.pc
@@ -328,7 +328,7 @@ theorem entInv_reached {D : Dom} {e e' : Word} {S : List Word}
         | integer i =>
           simp only [Bool.and_eq_true] at hr
           obtain ⟨hk, hs⟩ := hr
-          simp only [RV64Mixed.exec] at run
+          simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
           obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp run
           have hkr : ∀ r, (r = Reg.ra ∨ r = Reg.sp) → u.reg r = l.integer.reg r := by
             intro r hr
@@ -388,7 +388,7 @@ theorem entInv_reached {D : Dom} {e e' : Word} {S : List Word}
               simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
                 decide_eq_false_iff_not] at hc
               obtain ⟨⟨rfl, h4⟩, hout⟩ := hc
-              simp only [RV64Mixed.exec] at run
+              simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
               obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp run
               have hra := (execInteger_jalr hu).2 (by decide)
               have hsp2 : u.reg Reg.sp = l.integer.reg Reg.sp :=

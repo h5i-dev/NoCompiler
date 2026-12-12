@@ -22,7 +22,7 @@ private def memcpyCert (out count src dst link : Reg) (preserved : List Reg) : R
        regsL := regs, regsR := regs }] }
 
 private def rvMemcpyCert : Rel.Cert := memcpyCert 10 12 11 13 1 []
-private def armMemcpyCert : Rel.Cert := memcpyCert 0 2 1 3 30 A64.preservedRegs
+private def armMemcpyCert : Rel.Cert := memcpyCert 0 2 1 3 30 NoCompiler.ISA.AArch64.preservedRegs
 
 private def splitMemcpyCert (X : Rel.Cert) (out count src dst link : Nat) : Rel.Cert :=
   let n := Rel.Tm.var count
@@ -88,7 +88,7 @@ private def checkRvMemcpySplit : Bool :=
     rvMemcpySplit (Rel.entrySide leftBase) (splitMemcpyEntry rvMemcpySplit 10 11 12 1)
 
 private def checkArmMemcpySplit : Bool :=
-  NoCompiler.Rel.Gen.checkWithChecks A64.Rel.isa armMemcpyDec (splitMemcpyChecks armMemcpyDec armCopyLoop NoCompiler.Rel.Gen.pin)
+  NoCompiler.Rel.Gen.checkWithChecks NoCompiler.ISA.AArch64.Rel.isa armMemcpyDec (splitMemcpyChecks armMemcpyDec armCopyLoop NoCompiler.Rel.Gen.pin)
     (copyLoadFacts armMemcpyDec armCopyLoop 4 5) armMemcpyL (body armMemcpyL) armMemcpyR (body armMemcpyR)
     armMemcpySplit (Rel.entrySide leftBase) (splitMemcpyEntry armMemcpySplit 0 1 2 30)
 
@@ -156,7 +156,7 @@ example : NoCompiler.Rel.Gen.checkWithChecks NoCompiler.ISA.RV64.Rel.Lowered.isa
     rvMemcpySplit (Rel.entrySide leftBase) (splitMemcpyEntry rvMemcpySplit 10 11 12 1) = false := by decide +kernel
 
 set_option maxHeartbeats 0 in
-example : NoCompiler.Rel.Gen.checkWithChecks A64.Rel.isa Rel.decArith (splitMemcpyChecks Rel.decArith armCopyLoop NoCompiler.Rel.Gen.pin)
+example : NoCompiler.Rel.Gen.checkWithChecks NoCompiler.ISA.AArch64.Rel.isa Rel.decArith (splitMemcpyChecks Rel.decArith armCopyLoop NoCompiler.Rel.Gen.pin)
     (copyLoadFacts Rel.decArith armCopyLoop 4 5) armMemcpyL (body armMemcpyL)
     { armMemcpyR with words := armMemcpyR.words.set! 3 0x39000465 } (body armMemcpyR)
     armMemcpySplit (Rel.entrySide leftBase) (splitMemcpyEntry armMemcpySplit 0 1 2 30) = false := by decide +kernel
@@ -199,23 +199,23 @@ theorem rvMemcpySplitSound {W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows} 
 
 set_option maxHeartbeats 0 in
 theorem armMemcpySplitSound {W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows} {ρ : Rel.Env} {s t l r : Arm64.State}
-    (ctx : NoCompiler.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ s
-      (body armMemcpyL) (body armMemcpyR) 9 (A64.mem t))
-    (left : NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) s)
-    (right : NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (splitMemcpyEntry armMemcpySplit 0 1 2 30) t)
+    (ctx : NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.Rel.isa ρ s
+      (body armMemcpyL) (body armMemcpyR) 9 (NoCompiler.ISA.AArch64.mem t))
+    (left : NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ (Rel.entrySide leftBase) s)
+    (right : NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ (splitMemcpyEntry armMemcpySplit 0 1 2 30) t)
     (pre : (Rel.factsPath armMemcpySplit.pre).Holds ρ)
     (inv : armCopyLoop.Inv W ρ)
-    (runL : A64.Rel.Run armMemcpyL (body armMemcpyL) s l)
-    (runR : A64.Rel.Run armMemcpyR (body armMemcpyR) t r) :
-    memcpyObservation W (A64.mem s) (A64.mem t) (A64.mem l) (A64.mem r) (A64.reg l 0) (A64.reg r 0) := by
-  apply NoCompiler.Rel.Gen.checkWith_sound_with (M := A64.Rel.mach) (Inv := armCopyLoop.Inv W)
-    A64.Rel.sym_sound armMemcpyDecSound armMemcpySplitCertified
+    (runL : NoCompiler.ISA.AArch64.Rel.Run armMemcpyL (body armMemcpyL) s l)
+    (runR : NoCompiler.ISA.AArch64.Rel.Run armMemcpyR (body armMemcpyR) t r) :
+    memcpyObservation W (NoCompiler.ISA.AArch64.mem s) (NoCompiler.ISA.AArch64.mem t) (NoCompiler.ISA.AArch64.mem l) (NoCompiler.ISA.AArch64.mem r) (NoCompiler.ISA.AArch64.reg l 0) (NoCompiler.ISA.AArch64.reg r 0) := by
+  apply NoCompiler.Rel.Gen.checkWith_sound_with (M := NoCompiler.ISA.AArch64.Rel.mach) (Inv := armCopyLoop.Inv W)
+    NoCompiler.ISA.AArch64.Rel.sym_sound armMemcpyDecSound armMemcpySplitCertified
     (fun _ _ _ _ => armCopyLoop.extend_sound armMemcpyDecSound) _ ctx left right rfl rfl pre inv
       _ runL runR
   · intro C cr a b p env u v member ih path _ checked
     simp [armMemcpySplit, splitMemcpyCert, armMemcpyCert, memcpyCert] at member
     subst C
-    apply memcpyAdvance (h := (NoCompiler.Rel.Gen.startEnv (M := A64.Rel.mach) env u v).h) armMemcpyDecSound ih path checked
+    apply memcpyAdvance (h := (NoCompiler.Rel.Gen.startEnv (M := NoCompiler.ISA.AArch64.Rel.mach) env u v).h) armMemcpyDecSound ih path checked
     · intro i hi
       apply NoCompiler.Rel.Gen.pin_none
       simp [armCopyLoop, memcpyLoop] at hi
@@ -229,8 +229,8 @@ theorem armMemcpySplitSound {W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows}
     obtain ⟨entryL, entryR⟩ := cx.entryMemory (by decide)
     rw [show env.m armCopyLoop.entryL = _ from entryL, show env.m armCopyLoop.entryR = _ from entryR,
       ← repL.2.2.2.2.1, ← repR.2.2.2.2.1,
-      show (a.regs armCopyLoop.dstL).W env = A64.reg u 0 from repL.get (by decide),
-      show (b.regs armCopyLoop.dstL).W env = A64.reg v 0 from repR.get (by decide)] at observed
+      show (a.regs armCopyLoop.dstL).W env = NoCompiler.ISA.AArch64.reg u 0 from repL.get (by decide),
+      show (b.regs armCopyLoop.dstL).W env = NoCompiler.ISA.AArch64.reg v 0 from repR.get (by decide)] at observed
     exact observed
 
 theorem rvMemcpyChecked :
@@ -239,9 +239,9 @@ theorem rvMemcpyChecked :
   NoCompiler.ISA.RV64.Rel.check_sound (by decide +kernel)
 
 theorem armMemcpyChecked :
-    A64.Rel.PartialEquiv armMemcpyL (body armMemcpyL) leftBase armMemcpyR (body armMemcpyR) rightBase
-      (A64.Rel.Pre armMemcpyCert) (A64.Rel.obsOf armMemcpyCert) :=
-  A64.Rel.check_sound (by decide +kernel)
+    NoCompiler.ISA.AArch64.Rel.PartialEquiv armMemcpyL (body armMemcpyL) leftBase armMemcpyR (body armMemcpyR) rightBase
+      (NoCompiler.ISA.AArch64.Rel.Pre armMemcpyCert) (NoCompiler.ISA.AArch64.Rel.obsOf armMemcpyCert) :=
+  NoCompiler.ISA.AArch64.Rel.check_sound (by decide +kernel)
 
 -- Semantic negative: the RV64 candidate writes to a different destination.
 example : NoCompiler.ISA.RV64.Rel.check rvMemcpyL (body rvMemcpyL) leftBase
@@ -249,7 +249,7 @@ example : NoCompiler.ISA.RV64.Rel.check rvMemcpyL (body rvMemcpyL) leftBase
     (body rvMemcpyR) rightBase rvMemcpyCert = false := by decide +kernel
 
 -- Semantic negative: the AArch64 candidate writes to a different destination.
-example : A64.Rel.check armMemcpyL (body armMemcpyL) leftBase
+example : NoCompiler.ISA.AArch64.Rel.check armMemcpyL (body armMemcpyL) leftBase
     { armMemcpyR with words := armMemcpyR.words.set! 3 0x39000465 }
     (body armMemcpyR) rightBase armMemcpyCert = false := by decide +kernel
 

@@ -1,5 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
+open NoCompiler.ISA.AArch64.Typed
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -11,7 +12,7 @@ and `Right` (the candidate), and the region certificate `R.cert` (none when a ha
 proof replaces it).
 -/
 namespace L4Gen.Caller2A64R1.Left
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `inc3` (Safe) -/
@@ -45,10 +46,10 @@ end L4Gen.Caller2A64R1.Left
 
 
 /-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:
-    `A64.Fn.check` re-checks it against the decoded image. -/
+    `NoCompiler.ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/
 
 namespace L4Gen.Caller2A64R1.Right
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `inc3` (Safe) -/
@@ -85,9 +86,9 @@ open NoCompiler NoCompiler.Rel
 def codeL : Code := ⟨0x100090#64, #[0x91000400#32, 0x91000800#32, 0xd65f03c0#32]⟩
 def codeR : Code := ⟨0x100090#64, #[0x91000c00#32, 0xd503201f#32, 0xd65f03c0#32]⟩
 open L4Gen.Caller2A64R1.Left in
-def fnL : A64.Fn := fn_inc3
+def fnL : NoCompiler.ISA.AArch64.Typed.Fn := fn_inc3
 open L4Gen.Caller2A64R1.Right in
-def fnR : A64.Fn := fn_inc3
+def fnR : NoCompiler.ISA.AArch64.Typed.Fn := fn_inc3
 def cert : Cert := { outs := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], zone := 0, fuel := 4096, search := false, table := [],   pre := [],   cuts := [] }
 theorem tab_ok : TableOk cert.table := trivial
 end L4Gen.Caller2A64R1.R

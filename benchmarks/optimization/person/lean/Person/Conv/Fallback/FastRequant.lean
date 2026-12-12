@@ -74,17 +74,17 @@ theorem dq_eq : Dq = regionDL fnL [] := rfl
 
 def tDead : List Reg := [5, 6, 7, 28, 29, 30, 31]
 
-def Vt : RV64.Lower.Reg → Bool
+def Vt : NoCompiler.ISA.RV64.Lowering.Reg → Bool
   | none => true
   | some r => !tDead.contains r
 
-def MR (p : Word) : RV64.Lower.Reg → Bool
+def MR (p : Word) : NoCompiler.ISA.RV64.Lowering.Reg → Bool
   | none => true
   | some r => !((Person.Generated.Mask.Requant.K.lookup p).getD []).contains r
 
 def inQ (p : Word) : Bool := (Person.Generated.Mask.Requant.K.map Prod.fst).contains p
 
-def kindOk (p : Word) (i : Instr) (a : Ab RV64.Lower.Reg) : Bool :=
+def kindOk (p : Word) (i : Instr) (a : Ab NoCompiler.ISA.RV64.Lowering.Reg) : Bool :=
   match i with
   | .jalr rd rs1 off => rd == 0 && rs1 == 1 && off == 0 && vLeR Vt a.1
   | .jal .. => false
@@ -95,7 +95,7 @@ def okR (p : Word) : Bool :=
   match codeR.instr p with
   | none => false
   | some i =>
-    match RV64.Lower.lower i with
+    match NoCompiler.ISA.RV64.Lowering.lower i with
     | none => false
     | some ops =>
       match postList (fun _ => 1) true (MR p) (fun _ => true) ops with
@@ -190,9 +190,9 @@ theorem ret_target {r : Word} (h : aligned r 4) : (r + (0 : BitVec 12).signExten
 
 theorem lockR {u u' : State} (run : Core.Run (stepOf codeR) (inDom Dq) u u') :
     ∀ v, inQ u.pc = true → ¬ Dq.mem (u.reg 1) → aligned (u.reg 1) 4 → u.exit = none →
-      MAgree (MR u.pc) (fun _ => true) (fun _ => False) (RV64.Lower.view u) (RV64.Lower.view v) →
+      MAgree (MR u.pc) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view u) (NoCompiler.ISA.RV64.Lowering.view v) →
       ∃ v', Core.Run (stepOf codeR) (inDom Dq) v v' ∧
-        MAgree Vt (fun _ => true) (fun _ => False) (RV64.Lower.view u') (RV64.Lower.view v') := by
+        MAgree Vt (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view u') (NoCompiler.ISA.RV64.Lowering.view v') := by
   induction run with
   | done hn =>
     intro v hq _ _ hl _
@@ -224,7 +224,7 @@ theorem lockR {u u' : State} (run : Core.Run (stepOf codeR) (inDom Dq) u u') :
     have hpv : v.pc = x.pc := ag.pc.symm
     have hinv : inDom Dq v := by
       have hex : v.exit = x.exit := by
-        have := ag.aux; simp only [RV64.Lower.view, Prod.mk.injEq] at this; exact this.2.2.symm
+        have := ag.aux; simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this; exact this.2.2.symm
       exact ⟨hpv ▸ hin.1, hex ▸ hin.2⟩
     by_cases hj : ∃ rd rs1 off, i = .jalr rd rs1 off
     · obtain ⟨rd, rs1, off, rfl⟩ := hj
@@ -243,7 +243,7 @@ theorem lockR {u u' : State} (run : Core.Run (stepOf codeR) (inDom Dq) u u') :
         intro h; apply hn1
         have hp : x'.pc = v1.pc := ag1.pc
         have hx : x'.exit = v1.exit := by
-          have := ag1.aux; simp only [RV64.Lower.view, Prod.mk.injEq] at this; exact this.2.2
+          have := ag1.aux; simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this; exact this.2.2
         exact ⟨hp ▸ h.1, hx ▸ h.2⟩
       exact ⟨v1, .step hinv sv (.done hn1v),
         ⟨fun r hr => ag1.reg r (vLeR_sound hv r hr), fun _ _ => rfl, ag1.mem, ag1.pc, ag1.aux⟩⟩
@@ -354,8 +354,8 @@ theorem segment (T : Typed.TokEnv) {x1 y1 x' : State} (hi : Inv x1) (hq : x1.pc 
     ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
   obtain ⟨r', hr', agR⟩ := seg xr runL
   obtain ⟨hmr, hinq, hpro⟩ := entry_facts
-  have ag1 : MAgree (MR x1.pc) (fun _ => true) (fun _ => False) (RV64.Lower.view x1)
-      (RV64.Lower.view y1) := by
+  have ag1 : MAgree (MR x1.pc) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view x1)
+      (NoCompiler.ISA.RV64.Lowering.view y1) := by
     refine ⟨fun r h => hr.reg r ?_, fun _ _ => rfl, fun p _ => hr.mem p ?_, hr.pc, hr.aux⟩
     · rw [hq] at h ⊢; exact vLeR_sound hmr r h
     · intro hz; have h1 := hz.1; rw [hq, hpro] at h1; cases h1
@@ -381,7 +381,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
       (∀ u, Core.Steps (stepOf cLc) (inDom Drc) x u → u.pc = 0x8dbf4#64 →
         ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u) →
       ∃ y', Core.Run (stepOf cRF) (inDom Drc) y y' ∧
-        MAgree (M 0) (fun _ => true) (fun _ => False) (RV64.Lower.view x') (RV64.Lower.view y') := by
+        MAgree (M 0) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view x') (NoCompiler.ISA.RV64.Lowering.view y') := by
   induction run with
   | done hn =>
     intro y hs _ _
@@ -399,8 +399,8 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
         ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 u :=
       fun u hs hu => hpre u (.step hin st hs) hu
     have norm : NormS x y → ∃ y', Core.Run (stepOf cRF) (inDom Drc) y y' ∧
-        MAgree (M 0) (fun _ => true) (fun _ => False) (RV64.Lower.view x')
-          (RV64.Lower.view y') := by
+        MAgree (M 0) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view x')
+          (NoCompiler.ISA.RV64.Lowering.view y') := by
       intro hn
       have hbody : bodyD.mem x.pc := (rd_facts hn.inv.rd).1 hn.body
       have hd : cRF.instr x.pc = cLc.instr x.pc :=
@@ -414,7 +414,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
       have hiny : inDom Drc y := by
         have hpc : y.pc = x.pc := hn.rel.pc.symm
         have hex : y.exit = x.exit := by
-          have := hn.rel.aux; simp only [RV64.Lower.view, Prod.mk.injEq] at this
+          have := hn.rel.aux; simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this
           exact this.2.2.symm
         exact ⟨hpc ▸ hin.1, hex ▸ hin.2⟩
       cases hc : exits.contains x.pc

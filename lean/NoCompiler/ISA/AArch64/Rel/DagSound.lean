@@ -17,7 +17,8 @@ that side's memory term. The general checker's symbolic step is sound (`sym_soun
 instruction here produces a side that agrees with the one the symbolic step produces
 (`dStep_agree`), so the machine state after the instruction is represented as well.
 -/
-namespace NoCompiler.A64.Rel.Dag
+namespace NoCompiler.ISA.AArch64.Rel.Dag
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler NoCompiler.Rel Arm64
 open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub Lin insT sumT carryW wrOf memOf eval_isConst Lin.eval_congr carry_ult carryW_comm)
 
@@ -659,4 +660,4 @@ theorem readFoot_spec {T : Array Atom} (hT : Prefix T F) (a : Lin) (w : Nat) (hw
 
 end
 
-end NoCompiler.A64.Rel.Dag
+end NoCompiler.ISA.AArch64.Rel.Dag

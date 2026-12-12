@@ -1,5 +1,5 @@
 import NoCompiler.Typed.Point.Basic
-import NoCompiler.ISA.AArch64.Lemmas
+import NoCompiler.ISA.AArch64.Model.Lemmas
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 import NoCompiler.Typed.Point.Slots
 import NoCompiler.Typed.Point.Held
@@ -11,7 +11,7 @@ import NoCompiler.Typed.CapFacts
 The invariant of a checked AArch64 function at a point (`Holds`), and what carries it: the
 entailment procedure, fresh variables, register writes, and subtyping along an edge.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed NoCompiler.Logic
 
 /-- The flags an add or subtract of `wa` and `wb` sets, at the flags' width. -/
@@ -52,51 +52,51 @@ theorem MemMono.trans {m m' m'' : Arm64.Memory} (h : MemMono m m') (h' : MemMono
 structure MemOk (f : Fn) (E : Env) (m : Arm64.Memory) : Prop where
   rd : ∀ a, E.s0.mem.canRead a 1 = true → m.canRead a 1 = true
   wr : ∀ a, E.s0.mem.canWrite a 1 = true → m.canWrite a 1 = true
-  caps : Typed.CapsValid E.T f.caps E.ι0 E.F (fun a => m.read8 a)
+  caps : NoCompiler.Typed.CapsValid E.T f.caps E.ι0 E.F (fun a => m.read8 a)
   /-- No permission changed, no byte became lazily freed. -/
   mono : MemMono E.s0.mem m
   /-- Only bytes the run's permission may write changed. -/
   frame : ∀ x, ¬ E.P0.writable x → m.read8 x = E.s0.mem.read8 x
 
-/-- The capabilities of `Ty.own` under the current token footprints `F` (they change at calls
+/-- The capabilities of `NoCompiler.ISA.AArch64.Typed.Ty.own` under the current token footprints `F` (they change at calls
     that borrow a token): valid in memory `m`, apart from each other and from the static ones
     where either is written, inside the run's permission and outside the stack, inside the
     function's pool (what it may give back or return in a token), byte ranges without fields;
     and the allocator's units of the entry that miss the pool and the stack are still units
     (the signature's Q5). -/
 structure OwnOk (f : Fn) (E : Env) (own : List HCap) (m : Arm64.Memory) (ι : Val) (F : TokFp) : Prop where
-  valid : Typed.CapsValid E.T own ι F (fun a => m.read8 a)
-  sep : Typed.CapsSep own ι F
+  valid : NoCompiler.Typed.CapsValid E.T own ι F (fun a => m.read8 a)
+  sep : NoCompiler.Typed.CapsSep own ι F
   apart : ∀ c ∈ own, ∀ d ∈ f.caps, (c.cap.exclusive = true ∨ d.cap.exclusive = true) →
     ∀ x, c.cap.fp ι F x → ¬ d.cap.fp E.ι0 E.F x
   ids : (own.map (·.id)).Nodup ∧ ∀ c ∈ own, ∀ d ∈ f.caps, c.id ≠ d.id
-  perm : Typed.CapsPerm own ι F E.P0.readable E.P0.writable
-  stack : Typed.CapsIn own ι F fun x => ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x
-  pool : Typed.CapsIn own ι F (f.sig.pool E.ι0 E.F)
+  perm : NoCompiler.Typed.CapsPerm own ι F E.P0.readable E.P0.writable
+  stack : NoCompiler.Typed.CapsIn own ι F fun x => ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x
+  pool : NoCompiler.Typed.CapsIn own ι F (f.sig.pool E.ι0 E.F)
   units : ∀ r, (E.T heapTok).unit (E.F heapTok) r →
     (∀ x, r.mem x → ¬ f.sig.pool E.ι0 E.F x ∧ ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x) →
     (E.T heapTok).unit (F heapTok) r
   nofields : ∀ c ∈ own, ∀ b, c.cap.kind = .bytes b → b.fields = []
   excl : ∀ c ∈ own, c.cap.exclusive = true
 
-/-- The 8-byte stack slots hold in memory `m` (M6: the shared `Typed.SlotsHold`). -/
+/-- The 8-byte stack slots hold in memory `m` (M6: the shared `NoCompiler.Typed.SlotsHold`). -/
 abbrev SlotsOk (f : Fn) (E : Env) (ι : Val) (m : Arm64.Memory) (sl : List (Int × IExpr)) : Prop :=
-  Typed.SlotsHold 64 8 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
+  NoCompiler.Typed.SlotsHold 64 8 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
 
 /-- The 4-byte stack slots hold in memory `m` (their values modulo `2^32`). -/
 abbrev Slots4Ok (f : Fn) (E : Env) (ι : Val) (m : Arm64.Memory) (sl : List (Int × IExpr)) : Prop :=
-  Typed.SlotsHold 64 4 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
+  NoCompiler.Typed.SlotsHold 64 4 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
 
 theorem slotVal8 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
-    Typed.SlotVal 8 (fun x => m.read8 x) a e ι ↔ HasInt ι (m.read64 a) e := by
-  unfold Typed.SlotVal HasInt
-  rw [show Machine.readLE (fun x => m.read8 x) a 8 = (m.read64 a).toNat from Rel.readLE_view8 m a]
+    NoCompiler.Typed.SlotVal 8 (fun x => m.read8 x) a e ι ↔ HasInt ι (m.read64 a) e := by
+  unfold NoCompiler.Typed.SlotVal HasInt
+  rw [show Machine.readLE (fun x => m.read8 x) a 8 = (m.read64 a).toNat from NoCompiler.ISA.AArch64.Rel.readLE_view8 m a]
 
 theorem slotVal4 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
-    Typed.SlotVal 4 (fun x => m.read8 x) a e ι ↔
+    NoCompiler.Typed.SlotVal 4 (fun x => m.read8 x) a e ι ↔
       ((m.read32 a).toNat : Int) % 2 ^ 32 = e.eval ι % 2 ^ 32 := by
-  unfold Typed.SlotVal
-  rw [show Machine.readLE (fun x => m.read8 x) a 4 = (m.read32 a).toNat from Rel.readLE_view4 m a]
+  unfold NoCompiler.Typed.SlotVal
+  rw [show Machine.readLE (fun x => m.read8 x) a 4 = (m.read32 a).toNat from NoCompiler.ISA.AArch64.Rel.readLE_view4 m a]
 
 theorem SlotsOk.of {f : Fn} {E : Env} {ι : Val} {m : Arm64.Memory} {sl : List (Int × IExpr)}
     (h : ∀ p ∈ sl, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧
@@ -111,8 +111,8 @@ theorem Slots4Ok.of {f : Fn} {E : Env} {ι : Val} {m : Arm64.Memory} {sl : List 
 
 /-- The type `S` describes state `s` under valuation `ι`. -/
 structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop where
-  regs : Typed.RegsHold S.regs (reg s) ι
-  facts : Typed.FactsHold S.facts ι
+  regs : NoCompiler.Typed.RegsHold S.regs (reg s) ι
+  facts : NoCompiler.Typed.FactsHold S.facts ι
   flags : FlagsOk ι S.flags s
   prot : ∀ x ∈ f.protectedVars, ι x = E.ι0 x
   mem : MemOk f E s.mem
@@ -129,7 +129,7 @@ structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop 
   own : ∃ F, OwnOk f E S.own s.mem ι F
 
 /-- The capabilities are valid on entry. -/
-def Env.CapsOk (f : Fn) (E : Env) : Prop := Typed.CapsValid E.T f.caps E.ι0 E.F (mem E.s0)
+def Env.CapsOk (f : Fn) (E : Env) : Prop := NoCompiler.Typed.CapsValid E.T f.caps E.ι0 E.F (mem E.s0)
 
 /-! ### Capabilities depend only on the variables they mention -/
 
@@ -234,7 +234,7 @@ theorem sigOk_spec {f : Fn} (h : f.sigOk = true) :
 
 theorem caps_mem {f : Fn} : ∀ c ∈ f.caps, c.cap ∈ f.sig.entryCaps := by
   intro c hc
-  unfold Fn.caps at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.caps at hc
   obtain ⟨⟨c', i⟩, hz, rfl⟩ := List.mem_map.1 hc
   have hz := (List.mem_filter.1 hz).1
   obtain ⟨-, hi, he⟩ := List.mem_zipIdx hz
@@ -242,16 +242,16 @@ theorem caps_mem {f : Fn} : ∀ c ∈ f.caps, c.cap ∈ f.sig.entryCaps := by
 
 
 theorem caps_idx {f : Fn} {c : HCap} (hc : c ∈ f.caps) : ∃ i, ∃ hi : i < f.sig.entryCaps.length,
-    c.id = i ∧ c.cap = f.sig.entryCaps[i] ∧ Fn.isStatic f.sig.entryCaps[i] = true := by
-  unfold Fn.caps at hc
+    c.id = i ∧ c.cap = f.sig.entryCaps[i] ∧ NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.entryCaps[i] = true := by
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.caps at hc
   obtain ⟨⟨c', i⟩, hm, rfl⟩ := List.mem_map.1 hc
   obtain ⟨hm, hs⟩ := List.mem_filter.1 hm
   obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hm)
   exact ⟨i, hi, rfl, he.symm, by rw [he]; exact hs⟩
 
 theorem ownInit_idx {f : Fn} {c : HCap} (hc : c ∈ f.ownInit) : ∃ i, ∃ hi : i < f.sig.entryCaps.length,
-    c.id = i ∧ c.cap = f.sig.entryCaps[i] ∧ Fn.isStatic f.sig.entryCaps[i] = false := by
-  unfold Fn.ownInit at hc
+    c.id = i ∧ c.cap = f.sig.entryCaps[i] ∧ NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.entryCaps[i] = false := by
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.ownInit at hc
   obtain ⟨⟨c', i⟩, hm, rfl⟩ := List.mem_map.1 hc
   obtain ⟨hm, hs⟩ := List.mem_filter.1 hm
   obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hm)
@@ -264,30 +264,30 @@ theorem zipIdx_filter_nodup {α : Type} (l : List α) (p : α × Nat → Bool) :
   exact (List.nodup_range' ..).sublist h
 
 theorem ownInit_ids (f : Fn) : (f.ownInit.map (·.id)).Nodup := by
-  unfold Fn.ownInit
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.ownInit
   rw [List.map_map]
   exact zipIdx_filter_nodup _ _
 
 theorem caps_ids_nodup (f : Fn) : (f.caps.map (·.id)).Nodup := by
-  unfold Fn.caps
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.caps
   rw [List.map_map]
   exact zipIdx_filter_nodup _ _
-theorem caps_static {f : Fn} {c : HCap} (hc : c ∈ f.caps) : Fn.isStatic c.cap = true := by
-  unfold Fn.caps at hc
+theorem caps_static {f : Fn} {c : HCap} (hc : c ∈ f.caps) : NoCompiler.ISA.AArch64.Typed.Fn.isStatic c.cap = true := by
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.caps at hc
   obtain ⟨⟨c', i⟩, hz, rfl⟩ := List.mem_map.1 hc
   exact (List.mem_filter.1 hz).2
 
 /-- A static capability's meaning does not depend on the token footprints. -/
-theorem static_fp {c : Cap} (hc : Fn.isStatic c = true) (ι : Val) (F F' : TokFp) (x : Word) :
+theorem static_fp {c : Cap} (hc : NoCompiler.ISA.AArch64.Typed.Fn.isStatic c = true) (ι : Val) (F F' : TokFp) (x : Word) :
     c.fp ι F x ↔ c.fp ι F' x := by
-  unfold Fn.isStatic at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.isStatic at hc
   split at hc
   · rename_i b hk; simp [Cap.fp, Cap.regions, hk]
   · cases hc
 
-theorem static_valid {c : Cap} (hc : Fn.isStatic c = true) (T : TokEnv) (ι : Val) (F F' : TokFp)
+theorem static_valid {c : Cap} (hc : NoCompiler.ISA.AArch64.Typed.Fn.isStatic c = true) (T : TokEnv) (ι : Val) (F F' : TokFp)
     (m : Word → Byte) : c.valid T ι F m ↔ c.valid T ι F' m := by
-  unfold Fn.isStatic at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.isStatic at hc
   split at hc
   · rename_i b hk
     simp only [Bool.not_eq_true'] at hc
@@ -320,7 +320,7 @@ theorem structOk_spec {f : Fn} (h : f.structOk = true) :
   exact ⟨this.1, this.2.2.1, this.2.2.2.2⟩
 
 /-- A callee that may exit makes the caller one that may (`structOk`'s last conjunct). -/
-theorem structOk_exits {f : Fn} (h : f.structOk = true) {p : Word × Typed.Sig} (hp : p ∈ f.callees)
+theorem structOk_exits {f : Fn} (h : f.structOk = true) {p : Word × NoCompiler.Typed.Sig} (hp : p ∈ f.callees)
     (hg : p.2.exits.Allows) : f.sig.exits.Allows := by
   unfold Fn.structOk at h
   simp only [Bool.and_eq_true] at h
@@ -360,7 +360,7 @@ namespace Holds
 variable {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 
 theorem caps (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) :
-    ∀ c ∈ f.caps, c.cap.valid E.T ι E.F (A64.mem s) := by
+    ∀ c ∈ f.caps, c.cap.valid E.T ι E.F (NoCompiler.ISA.AArch64.mem s) := by
   intro c hc
   exact ((cap_congr (fun y hy => (h.prot y (param_protected (capVars_params hs c hc y hy))).symm)).2 _).1
     (h.mem.caps c hc)
@@ -368,14 +368,14 @@ theorem caps (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) :
 theorem hyps (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) :
     ∀ p ∈ (f.sty S).hyps, p.holds ι := by
   obtain ⟨F, ho⟩ := h.own
-  refine STy.hyps_holds (m := A64.mem s) (T := E.T) (F := F) h.facts (fun c hc => ?_)
+  refine STy.hyps_holds (m := NoCompiler.ISA.AArch64.mem s) (T := E.T) (F := F) h.facts (fun c hc => ?_)
   rcases List.mem_append.1 hc with hc | hc
   · exact (static_valid (caps_static hc) _ _ _ _ _).1 (h.caps hs hE c hc)
   · exact ho.valid c hc
 
 theorem hypsS (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) :
     ∀ p ∈ (f.styS S).hyps, p.holds ι :=
-  STy.hyps_holds (m := A64.mem s) (T := E.T) (F := E.F) h.facts (h.caps hs hE)
+  STy.hyps_holds (m := NoCompiler.ISA.AArch64.mem s) (T := E.T) (F := E.F) h.facts (h.caps hs hE)
 
 theorem entS (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {ψ : Constr}
     (he : (f.styS S).ent ψ = true) : ψ.holds ι :=
@@ -437,7 +437,7 @@ theorem capVars_le {c : HCap} {x : Var} (hx : x ∈ capVars c.cap) : x ≤ STy.c
 theorem OwnOk.congr {f : Fn} {E : Env} {own : List HCap} {m : Arm64.Memory} {ι ι' : Val} {F : TokFp}
     (h : OwnOk f E own m ι F) (ho : ∀ c ∈ own, ∀ x ∈ capVars c.cap, ι x = ι' x) :
     OwnOk f E own m ι' F := by
-  have hr : Typed.Refines E.T F ι ι' own own := Typed.Refines.congr fun c hc =>
+  have hr : NoCompiler.Typed.Refines E.T F ι ι' own own := NoCompiler.Typed.Refines.congr fun c hc =>
     have fo := cap_congr (T := E.T) (F := F) (ho c hc)
     ⟨fun x hx => ((fo.1 x).2 hx), fun m hv => (fo.2 m).1 hv⟩
   exact ⟨h.valid.refine hr, h.sep.refine hr.fp, fun c hc d hd hex x hx => h.apart c hc d hd hex x
@@ -448,7 +448,7 @@ theorem OwnOk.congr {f : Fn} {E : Env} {own : List HCap} {m : Arm64.Memory} {ι 
 theorem OwnOk.mono {f : Fn} {E : Env} {own own' : List HCap} {m : Arm64.Memory} {ι : Val} {F : TokFp}
     (h : OwnOk f E own m ι F) (hs : ∀ c ∈ own', c ∈ own) (hn : (own'.map (·.id)).Nodup) :
     OwnOk f E own' m ι F :=
-  have hr : Typed.Refines E.T F ι ι own own' := Typed.Refines.sub hs
+  have hr : NoCompiler.Typed.Refines E.T F ι ι own own' := NoCompiler.Typed.Refines.sub hs
   ⟨h.valid.refine hr, h.sep.refine hr.fp, fun c hc => h.apart c (hs c hc),
     ⟨hn, fun c hc => h.ids.2 c (hs c hc)⟩, h.perm.refine hr.fp, h.stack.refine hr.fp, h.pool.refine hr.fp,
     h.units, fun c hc => h.nofields c (hs c hc), fun c hc => h.excl c (hs c hc)⟩
@@ -502,14 +502,14 @@ theorem Holds.setReg {f : Fn} {E : Env} {S : Ty} {s s' : Arm64.State} {ι : Val}
     (ho : ∀ r, r ≠ q → reg s' r = reg s r) (hfl : FlagsOk ι S.flags s')
     (hm : s'.mem = s.mem) (hvr : s'.vregs = s.vregs)
     (hrun : s'.status = .Running) : Holds f E (S.setReg q e) s' ι := by
-  exact ⟨Typed.RegsHold.set h.regs ho hv, h.facts, hfl, h.prot, hm ▸ h.mem,
+  exact ⟨NoCompiler.Typed.RegsHold.set h.regs ho hv, h.facts, hfl, h.prot, hm ▸ h.mem,
     by rw [hvr]; exact h.vregs, by rw [hm]; exact h.slots,
     by rw [hm]; exact h.slots4, hrun, hm ▸ h.own⟩
 
 theorem Holds.addFacts {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {ps : List Constr} (hp : ∀ p ∈ ps, p.holds ι) :
     Holds f E (S.addFacts ps) s ι :=
-  ⟨h.regs, Typed.FactsHold.append hp h.facts, h.flags, h.prot, h.mem,
+  ⟨h.regs, NoCompiler.Typed.FactsHold.append hp h.facts, h.flags, h.prot, h.mem,
     h.vregs, h.slots, h.slots4, h.run, h.own⟩
 
 theorem Holds.setFlags {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
@@ -532,7 +532,7 @@ theorem OwnOk.sub {f : Fn} {E : Env} {own own' : List HCap} {m : Arm64.Memory} {
     intro c' hc'
     obtain ⟨c, hcm, hcs⟩ := hs c' hc'
     exact ⟨c, hcm, STy.capSub_sound (T := E.T) (F := F) hcs hh, hcs⟩
-  have hr : Typed.Refines E.T F ι (IExpr.upd ι θ) own own' := fun c' hc' =>
+  have hr : NoCompiler.Typed.Refines E.T F ι (IExpr.upd ι θ) own own' := fun c' hc' =>
     let ⟨c, hcm, hrc, _⟩ := hc c' hc'; ⟨c, hcm, hrc⟩
   refine ⟨h.valid.refine hr, h.sep.refine hr.fp,
     fun c' hc' d hd _ x hx => ?_, ⟨hn, fun c' hc' d hd => ?_⟩, h.perm.refine hr.fp,
@@ -562,7 +562,7 @@ theorem flagsSub_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {θ : Subst} {fl' : Option Flags}
     (hsub : f.flagsSub S θ S.flags fl' = true) : FlagsOk (IExpr.upd ι θ) fl' s := by
   have hfl := h.flags
-  unfold Fn.flagsSub at hsub
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.flagsSub at hsub
   split at hsub
   · trivial
   · rename_i fl fl'' hS
@@ -589,7 +589,7 @@ private theorem factsSub_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι
       have hp' := h.ent hs hE (List.all_eq_true.1 checked p hp)
       simpa [Constr.holds] using hp'
     | cons a as =>
-      simp only [Fn.factsSub, Bool.and_eq_true, Bool.or_eq_true] at checked
+      simp only [NoCompiler.ISA.AArch64.Typed.Fn.factsSub, Bool.and_eq_true, Bool.or_eq_true] at checked
       intro p hp
       rcases List.mem_cons.1 hp with rfl | hp
       · have fact : (p.subst θ).holds ι := by
@@ -679,7 +679,7 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     simp only [Bool.and_eq_true] at he
     have := h.ent hs hE he.2
     simp [Constr.holds, Constr.eval] at this
-  unfold Fn.edgeOk0 at he
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.edgeOk0 at he
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at he
   obtain ⟨⟨⟨hk', hθ⟩, hsub⟩, hback⟩ := he
   have hθp : ∀ p ∈ θ, p.1 ∉ f.protectedVars := fun p hp => by
@@ -697,8 +697,8 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     have := (hθ p hp)
     simp only [Bool.and_eq_true, List.all_eq_true] at this
     have h2 := this.2 L hL
-    have hik : f.inLoop L k₀ = true := by simp [Fn.inLoop]; omega
-    have hik' : f.inLoop L k' = true := by simp [Fn.inLoop]; omega
+    have hik : f.inLoop L k₀ = true := by simp [NoCompiler.ISA.AArch64.Typed.Fn.inLoop]; omega
+    have hik' : f.inLoop L k' = true := by simp [NoCompiler.ISA.AArch64.Typed.Fn.inLoop]; omega
     have hnb : (decide (f.pos k' ≤ f.pos k₀) && L.head == k') = false := by
       rcases hlt with hlt | hlt
       · simp; omega
@@ -721,7 +721,7 @@ theorem edgeOk_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
       have hlt' := h.ent hs hE hlt
       simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq, IExpr.eval_lit,
         IExpr.eval_add, IExpr.eval_subst] at h0' hlt'
-      simp only [Fn.inLoop, Bool.and_eq_true, decide_eq_true_eq] at hin
+      simp only [NoCompiler.ISA.AArch64.Typed.Fn.inLoop, Bool.and_eq_true, decide_eq_true_eq] at hin
       exact ⟨⟨f.pos L.head, f.pos L.last, L.meas.eval⟩, List.mem_map.2 ⟨L, hLm, rfl⟩,
         by rw [hLh], hin, h0', by
         simp only; omega⟩
@@ -744,7 +744,7 @@ theorem edge_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 /-- Marking a vector register only weakens the type. -/
 theorem Holds.markV {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) (j : BitVec 5) : Holds f E (S.markV j) s ι := by
-  unfold Ty.markV
+  unfold NoCompiler.ISA.AArch64.Typed.Ty.markV
   split
   · exact ⟨h.regs, h.facts, h.flags, h.prot, h.mem,
       fun i h1 h2 hi => h.vregs i h1 h2 (fun hm => hi (List.mem_cons_of_mem _ hm)),
@@ -756,7 +756,7 @@ theorem markV_ne {S : Ty} {j : BitVec 5} {i : Nat} (h1 : 8 ≤ i) (h2 : i < 16)
     (hi : i ∉ (S.markV j).vdirty) : BitVec.ofNat 5 i ≠ j := by
   intro e
   have hj : j.toNat = i := by rw [← e]; simp; omega
-  unfold Ty.markV at hi
+  unfold NoCompiler.ISA.AArch64.Typed.Ty.markV at hi
   rw [if_pos (by omega)] at hi
   exact hi (by simp [hj])
 
@@ -794,4 +794,4 @@ theorem nodup_map_inj {α β : Type} {f : α → β} : ∀ {l : List α}, (l.map
     · exact absurd ⟨x, hx', e⟩ h.1
     · exact nodup_map_inj h.2 hx' hy' e
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

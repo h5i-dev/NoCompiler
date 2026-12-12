@@ -3,30 +3,30 @@ import NoCompiler.ISA.AArch64.Ext.Lemmas
 
 /-!
 Dot product (`SDOT`/`UDOT`, the extension layer's `Ext/Dot.lean`): `vDot`'s lanes are
-`Ext.Dot.result`'s.
+`NoCompiler.ISA.AArch64.Ext.Dot.result`'s.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
-theorem laneN_byte (v : BitVec 128) (k : Nat) : laneN v 8 k = (Ext.Dot.byte v k).setWidth 64 := by
+theorem laneN_byte (v : BitVec 128) (k : Nat) : laneN v 8 k = (NoCompiler.ISA.AArch64.Ext.Dot.byte v k).setWidth 64 := by
   apply BitVec.eq_of_toNat_eq
-  simp [laneN, Ext.Dot.byte, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+  simp [laneN, NoCompiler.ISA.AArch64.Ext.Dot.byte, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
 
 theorem laneN_word (v : BitVec 128) (e : Nat) : laneN v 32 e = (v.extractLsb' (32 * e) 32).setWidth 64 := by
   apply BitVec.eq_of_toNat_eq
   simp [laneN, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
 
-/-- The lanes of `Ext.Dot.result`. -/
-theorem laneN_result (d : Ext.Dot.Instr) (n m D : BitVec 128) {e : Nat} (he : e < 4) :
-    laneN (Ext.Dot.result d n m D) 32 e =
-      if e < (if d.q then 4 else 2) then (Ext.Dot.lane d n m D e).setWidth 64 else 0 := by
-  have h0 := (Ext.Dot.lane d n m D 0).isLt
-  have h1 := (Ext.Dot.lane d n m D 1).isLt
-  have h2 := (Ext.Dot.lane d n m D 2).isLt
-  have h3 := (Ext.Dot.lane d n m D 3).isLt
+/-- The lanes of `NoCompiler.ISA.AArch64.Ext.Dot.result`. -/
+theorem laneN_result (d : NoCompiler.ISA.AArch64.Ext.Dot.Instr) (n m D : BitVec 128) {e : Nat} (he : e < 4) :
+    laneN (NoCompiler.ISA.AArch64.Ext.Dot.result d n m D) 32 e =
+      if e < (if d.q then 4 else 2) then (NoCompiler.ISA.AArch64.Ext.Dot.lane d n m D e).setWidth 64 else 0 := by
+  have h0 := (NoCompiler.ISA.AArch64.Ext.Dot.lane d n m D 0).isLt
+  have h1 := (NoCompiler.ISA.AArch64.Ext.Dot.lane d n m D 1).isLt
+  have h2 := (NoCompiler.ISA.AArch64.Ext.Dot.lane d n m D 2).isLt
+  have h3 := (NoCompiler.ISA.AArch64.Ext.Dot.lane d n m D 3).isLt
   have hs : ∀ x : BitVec 32, (x.setWidth 64).toNat = x.toNat := fun x => by
     simp [BitVec.toNat_setWidth]; have := x.isLt; omega
-  unfold Ext.Dot.result
+  unfold NoCompiler.ISA.AArch64.Ext.Dot.result
   apply BitVec.eq_of_toNat_eq
   cases hq : d.q <;> simp only [laneN, toNat_app, hq, if_true, Bool.false_eq_true, if_false,
       hs, BitVec.toNat_ofNat, BitVec.toNat_zero] <;>
@@ -38,9 +38,9 @@ section
 variable {ld : LdOp → Tm → Tm → Tm} {ρ : Env} {σ : Side} {s : Arm64.State} {p : Word}
 
 theorem iarg_byte (C : Ctx ld ρ σ s p) (u : Bool) (r : BitVec 5) {k : Nat} (hk : k < 16) :
-    IArg ρ 32 (dotX u (rdL σ r.toNat 8 k)) (Ext.Dot.int8 u (Ext.Dot.byte (s.readVReg128 r) k)) := by
+    IArg ρ 32 (dotX u (rdL σ r.toNat 8 k)) (NoCompiler.ISA.AArch64.Ext.Dot.int8 u (NoCompiler.ISA.AArch64.Ext.Dot.byte (s.readVReg128 r) k)) := by
   have hl := rdL_V C r (e := 8) (by decide) (by simpa using hk)
-  unfold dotX Ext.Dot.int8
+  unfold dotX NoCompiler.ISA.AArch64.Ext.Dot.int8
   cases u
   · simp only [Bool.false_eq_true, if_false]
     have h := iarg_sx (ρ := ρ) (w := 32) (by decide) (show okE 8 = true by decide) (rdL σ r.toNat 8 k)
@@ -49,11 +49,11 @@ theorem iarg_byte (C : Ctx ld ρ σ s p) (u : Bool) (r : BitVec 5) {k : Nat} (hk
   · simp only [if_true]
     apply iarg_zx
     rw [hl, laneN_byte]; simp [BitVec.toNat_setWidth]
-    have := (Ext.Dot.byte (s.readVReg128 r) k).isLt; omega
+    have := (NoCompiler.ISA.AArch64.Ext.Dot.byte (s.readVReg128 r) k).isLt; omega
 
-theorem cov_dot (C : Ctx ld ρ σ s p) (d : Ext.Dot.Instr) :
-    Cov ρ (Ext.Dot.exec d s) (.next { vDot σ d with pc := some (p + 4) }) := by
-  unfold Ext.Dot.exec
+theorem cov_dot (C : Ctx ld ρ σ s p) (d : NoCompiler.ISA.AArch64.Ext.Dot.Instr) :
+    Cov ρ (NoCompiler.ISA.AArch64.Ext.Dot.exec d s) (.next { vDot σ d with pc := some (p + 4) }) := by
+  unfold NoCompiler.ISA.AArch64.Ext.Dot.exec
   apply cov_wrV C d.rd (by decide)
   intro e he
   have he4 : e < 4 := by simpa using he
@@ -85,7 +85,7 @@ theorem cov_dot (C : Ctx ld ρ σ s p) (d : Ext.Dot.Instr) :
       simp only [BitVec.toNat_ofNat, BitVec.toNat_setWidth, h2]
     refine (key hsum).trans ?_
     congr 1
-    unfold Ext.Dot.lane
+    unfold NoCompiler.ISA.AArch64.Ext.Dot.lane
     dsimp only
     rw [BitVec.ofInt_add, BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
     rfl
@@ -93,4 +93,4 @@ theorem cov_dot (C : Ctx ld ρ σ s p) (d : Ext.Dot.Instr) :
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

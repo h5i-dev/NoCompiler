@@ -119,7 +119,7 @@ def seg (E : SysEnv) (Z : Word → Prop) (T : Typed.TokEnv) :
 
 /-- One memory-reading region: total refinement in place from `refineMM`. -/
 theorem refine_one (E : SysEnv) (Z : Word → Prop) (T : Typed.TokEnv) (P : Dom)
-    {s0 r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {s0 r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hfetch : ∀ pc, ¬ (unionD [seg E Z T]).mem pc →
       (codeImage codeL).fetch pc = (codeImage codeR).fetch pc)
     (hsub : ∀ pc, (regionDL fnL []).mem pc → P.mem pc)

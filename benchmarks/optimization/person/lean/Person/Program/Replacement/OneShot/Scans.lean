@@ -31,7 +31,7 @@ private theorem stack_noEcall :
     S.all (fun p => noEcall (fetchG getL 0x8341c) p.1) = true := by
   decide +kernel
 
-theorem hss {E : SysEnv} {s0 : RV64Mixed.State} {foot : NoCompiler.State → Word → Prop} :
+theorem hss {E : SysEnv} {s0 : NoCompiler.ISA.RV64.Mixed.State} {foot : NoCompiler.State → Word → Prop} :
     SysStackHyp E imgL fullDom s0 foot S := by
   intro l _ _ hecall
   have hs : S.lookup l.integer.pc = none := by

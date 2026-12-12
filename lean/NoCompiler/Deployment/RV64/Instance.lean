@@ -48,15 +48,15 @@ theorem initM_pc {elf : Elf} {input : Linux.Input} {ch : LinuxRV64.Choice}
     {fp : NoCompiler.Reg → Word} : (initM elf input ch fp).integer.pc = elf.entry := rfl
 
 /-- A state outside the region satisfies the region's entry invariant. -/
-theorem entInv_of_out {D : Dom} {e : Word} {s : RV64Mixed.State} (h : ¬ D.mem s.integer.pc) :
+theorem entInv_of_out {D : Dom} {e : Word} {s : NoCompiler.ISA.RV64.Mixed.State} (h : ¬ D.mem s.integer.pc) :
     EntInv D e s := fun _ hD => absurd hD h
 
 /-- A state outside the region satisfies the return-address invariant. -/
-theorem raInv_of_out {D : Dom} {S : List Word} {s : RV64Mixed.State} (h : ¬ D.mem s.integer.pc) :
+theorem raInv_of_out {D : Dom} {S : List Word} {s : NoCompiler.ISA.RV64.Mixed.State} (h : ¬ D.mem s.integer.pc) :
     RaInv D S s := fun _ hD => absurd hD h
 
 /-- A state outside the region is at the entry whenever it is in the region. -/
-theorem atEntry_of_out {D : Dom} {e : Word} {s : RV64Mixed.State} (h : ¬ D.mem s.integer.pc) :
+theorem atEntry_of_out {D : Dom} {e : Word} {s : NoCompiler.ISA.RV64.Mixed.State} (h : ¬ D.mem s.integer.pc) :
     AtEntry D e s := fun _ hD => absurd hD h
 
 /-- **Two text readers that agree outside the replaced window `[JLO, JLO + len)` fetch the same

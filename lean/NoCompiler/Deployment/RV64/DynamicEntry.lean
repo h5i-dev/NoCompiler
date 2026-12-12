@@ -6,17 +6,17 @@ namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 
-variable (E : SysEnv) (img : RV64Mixed.Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (img : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- The indirect hardware steps from outside the region land only at its entry. -/
 def JumpEntryHyp (D : Dom) (e : Word) : Prop :=
   ∀ l l', ReachedM E img P s0 l → inP P l → ¬ D.mem l.integer.pc →
-    RV64Mixed.Step img Perm.top l l' → Dynamic img l → AtEntry D e l'
+    NoCompiler.ISA.RV64.Mixed.Step img Perm.top l l' → Dynamic img l → AtEntry D e l'
 
 /-- The indirect hardware steps from outside the region to its entry originate at listed sites. -/
 def JumpCallHyp (D : Dom) (e : Word) (S : List Word) : Prop :=
   ∀ l l', ReachedM E img P s0 l → inP P l → ¬ D.mem l.integer.pc →
-    RV64Mixed.Step img Perm.top l l' → Dynamic img l →
+    NoCompiler.ISA.RV64.Mixed.Step img Perm.top l l' → Dynamic img l →
     live l' → l'.integer.pc = e → l.integer.pc ∈ S
 
 variable {E img P s0}
@@ -25,7 +25,7 @@ variable {E img P s0}
 theorem syscall_resume_outside {D : Dom} {foot : State → Word → Prop}
     {regs : State → List Reg} (hloc : EnvRegs E foot regs)
     (hscan : ∀ pc, D.mem pc → noEcall img.fetch (pc - 4) = true)
-    {l l' : RV64Mixed.State}
+    {l l' : NoCompiler.ISA.RV64.Mixed.State}
     (hf : img.fetch l.integer.pc = some (.ordinary, 0x00000073))
     (ht : l' = {l with integer := E.next l.integer})
     (hl : live l') : ¬ D.mem l'.integer.pc := by

@@ -15,25 +15,25 @@ private abbrev callerMap := Person.Program.Caller.ReturnEvidence.Kdead
 
 /-- Lift the existing per-instruction dead-register check to the whole
 ConvEval epilogue. The incoming a1 need not agree. -/
-theorem paired_epilogue {Z : Word → Prop} {l r finish : RV64Mixed.State}
-    (path : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+theorem paired_epilogue {Z : Word → Prop} {l r finish : NoCompiler.ISA.RV64.Mixed.State}
+    (path : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top)
       (fun s => s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue ∧
         s.integer.exit = none) l finish)
-    (reads : ∀ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
+    (reads : ∀ s, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
       s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue →
       ∀ raw op, Person.Program.Original.imgL.fetch s.integer.pc = some raw →
-        RV64Mixed.decodeFetched raw = some op →
-        ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, NoCompiler.Rel.Replacement.MissesRd Z e)
+        NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op →
+        ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) s, NoCompiler.Rel.Replacement.MissesRd Z e)
     (agree : AgV (vAt callerMap l.integer.pc) Z l r) :
-    ∃ u, Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r u ∧
+    ∃ u, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r u ∧
       AgV (vAt callerMap finish.integer.pc) Z finish u := by
-  have go {s t : RV64Mixed.State}
-      (steps : Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+  have go {s t : NoCompiler.ISA.RV64.Mixed.State}
+      (steps : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top)
         (fun s => s.integer.pc ∈ Person.Program.Caller.Evidence.epilogue ∧
           s.integer.exit = none) s t) :
-      Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
+      Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l s →
       ∀ v, AgV (vAt callerMap s.integer.pc) Z s v →
-        ∃ u, Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) v u ∧
+        ∃ u, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) v u ∧
           AgV (vAt callerMap t.integer.pc) Z t u := by
     induction steps with
     | refl => exact fun _ _ related => ⟨_, .refl _, related⟩
@@ -127,10 +127,10 @@ theorem dispatcher_load_from_restored {OS : Type} {model : Model OS}
     (frame : ∀ i < 8, ¬ Z (ea caller 8 24 + BitVec.ofNat 64 i))
     (exeL : model.executable l.os l.cpu.integer.pc .ordinary)
     (exeR : model.executable r.os r.cpu.integer.pc .ordinary)
-    (accessL : RV64Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
-    (accessR : RV64Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
-    (post : ∀ l' r', RV64Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
-      RV64Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
+    (accessL : NoCompiler.ISA.RV64.Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
+    (accessR : NoCompiler.ISA.RV64.Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
+    (post : ∀ l' r', NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
+      NoCompiler.ISA.RV64.Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
       l'.integer.pc = 0x89f48 → r'.integer.pc = 0x89f48 →
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 →
       Inv (.current {l with cpu := l'}) (.current {r with cpu := r'})) :

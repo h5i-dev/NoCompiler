@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Adequacy
+import NoCompiler.ISA.AArch64.Model.Adequacy
 import NoCompiler.Deployment.Target
 import NoCompiler.ISA.RV64.Rel.Dag.Signature
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
@@ -34,13 +34,13 @@ theorem dagCoverage {I W : Type} {target : Target I W State}
 
 theorem a64PathCoverage {I W : Type} {target : Target I W Arm64.State}
     {σL σR : Sig} {T : TokEnv} {X : Rel.Cert} {otherEntry : Word}
-    (entry : target.Covers fun _ s => ∃ args resources, A64.Sig.Pre σL T args resources s)
-    (weaker : A64.Rel.sigWeaker σL σR = true)
-    (checked : A64.Rel.sigPreOk2 σL σR X.pre = true) :
-    target.Covers fun _ s => A64.Rel.Pre X s := by
+    (entry : target.Covers fun _ s => ∃ args resources, NoCompiler.ISA.AArch64.Typed.Sig.Pre σL T args resources s)
+    (weaker : NoCompiler.ISA.AArch64.Rel.sigWeaker σL σR = true)
+    (checked : NoCompiler.ISA.AArch64.Rel.sigPreOk2 σL σR X.pre = true) :
+    target.Covers fun _ s => NoCompiler.ISA.AArch64.Rel.Pre X s := by
   intro a w legal
   obtain ⟨_,_,hs⟩ := entry a w legal
-  exact A64.Rel.sigPre2_sound checked hs (A64.Rel.sigWeaker_sound weaker hs otherEntry)
+  exact NoCompiler.ISA.AArch64.Rel.sigPre2_sound checked hs (NoCompiler.ISA.AArch64.Rel.sigWeaker_sound weaker hs otherEntry)
 
 theorem checkedProgramCoverage {I W : Type} {target : Target I W State}
     {c : Code} {D : Dom} {entry : Word} {T : TokEnv} {σ : Sig} {fs : List Fn}
@@ -71,16 +71,16 @@ theorem checkedPathAtEntry {I W : Type} {target : Target I W State} {a : I}
 A separate ELF image on the right needs its own code binding and run correspondence. -/
 theorem checkedA64PathAtEntry {I W : Type} {target : Target I W Arm64.State} {a : I}
     {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
-    (checked : A64.Rel.check cL DL eL cR DR eR X = true)
+    (checked : NoCompiler.ISA.AArch64.Rel.check cL DL eL cR DR eR X = true)
     (starts : target.CoversInput a fun s =>
-      s.pc = eL ∧ A64.Rel.RelEntry DL DR s ∧ A64.Rel.Pre X s) :
+      s.pc = eL ∧ NoCompiler.ISA.AArch64.Rel.RelEntry DL DR s ∧ NoCompiler.ISA.AArch64.Rel.Pre X s) :
     (∃ w, target.legal a w) ∧ ∀ w, target.legal a w →
       let s := target.initial a w
-      ∀ l r, Core.Run (A64.Step cL Perm.top) (A64.InD DL) s l →
-        Core.Run (A64.Step cR Perm.top) (A64.InD DR) (s.setPC eR) r →
-        (A64.Rel.obsOf X).Eq s l r := by
+      ∀ l r, Core.Run (NoCompiler.ISA.AArch64.Step cL Perm.top) (NoCompiler.ISA.AArch64.InD DL) s l →
+        Core.Run (NoCompiler.ISA.AArch64.Step cR Perm.top) (NoCompiler.ISA.AArch64.InD DR) (s.setPC eR) r →
+        (NoCompiler.ISA.AArch64.Rel.obsOf X).Eq s l r := by
   refine ⟨starts.1, fun w legal l r left right => ?_⟩
-  exact A64.Rel.check_sound checked _ _ _ (starts.2 w legal) left right
+  exact NoCompiler.ISA.AArch64.Rel.check_sound checked _ _ _ (starts.2 w legal) left right
 
 /-- A finished hardware run can be used directly with an RV64 relational
 certificate once the loaded image and unary execution proof are available. -/
@@ -105,10 +105,10 @@ theorem rvRunOfHardware {c : Code} {D : Dom} {P : Perm} {Q : State → Prop} {s 
 /-- The corresponding bridge for AArch64, under the existing SVC contract. -/
 theorem armRunOfHardware {c : Code} {D : Dom} {P : Perm}
     {Q : Arm64.State → Prop} {svc : Arm64.State → Arm64.State} {s t : Arm64.State}
-    (handler : A64.Adequacy.HandlerOk svc)
-    (safe : A64.Exec c P D Q s) (loaded : c.LoadedA s.mem) (protect : Protected c P)
-    (run : A64.HwRun svc D s t) (final : ¬ A64.InD D t) :
-    A64.Rel.Run c D s t := by
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc)
+    (safe : NoCompiler.ISA.AArch64.Exec c P D Q s) (loaded : c.LoadedA s.mem) (protect : Protected c P)
+    (run : NoCompiler.ISA.AArch64.HwRun svc D s t) (final : ¬ NoCompiler.ISA.AArch64.InD D t) :
+    NoCompiler.ISA.AArch64.Rel.Run c D s t := by
   induction run with
   | refl => exact .done final
   | step inside hw _ ih =>
@@ -116,8 +116,8 @@ theorem armRunOfHardware {c : Code} {D : Dom} {P : Perm}
     | done hq => exact absurd inside hq.1
     | step _ next rest =>
       obtain ⟨_, witness⟩ := next
-      have step := A64.Adequacy.hwStep_toStep handler loaded witness hw
-      exact .step inside (A64.Rel.step_top step)
-        (ih (rest _ step) (A64.Adequacy.step_loaded step protect loaded) final)
+      have step := NoCompiler.ISA.AArch64.Adequacy.hwStep_toStep handler loaded witness hw
+      exact .step inside (NoCompiler.ISA.AArch64.Rel.step_top step)
+        (ih (rest _ step) (NoCompiler.ISA.AArch64.Adequacy.step_loaded step protect loaded) final)
 
 end NoCompiler.Deployment

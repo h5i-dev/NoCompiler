@@ -10,7 +10,7 @@ may differ at its pc (bit `r`: `x<r>`; bit 31: the flags); everything else agree
 -/
 namespace NoCompiler.Unzip.Prog
 open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement
-open NoCompiler.A64.Lower (Slot)
+open NoCompiler.ISA.AArch64.Lowering (Slot)
 
 abbrev L : IsaLowering 64 := NoCompiler.ISA.AArch64.Rel.Replacement.Context.L
 

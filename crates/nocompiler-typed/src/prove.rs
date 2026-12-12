@@ -223,7 +223,7 @@ pub fn certify_a64(lean_dir: &Path, module_text: &str, module: &str) -> Result<S
         .map(|i| &module_text[..i])
         .ok_or("no end of the record's namespace")?;
     let input = format!(
-        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.A64\nopen NoCompiler.Typed (Sig TokEnv CertMode rangeAll_succ rangeAll_zero)\nopen NoCompiler.Logic (Constr)\n"
+        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed\nopen NoCompiler.Typed (Sig TokEnv CertMode rangeAll_succ rangeAll_zero)\nopen NoCompiler.Logic (Constr)\n"
     );
     crate::certgen::generate_a64(lean_dir, &input)
 }

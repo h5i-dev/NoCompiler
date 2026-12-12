@@ -50,8 +50,8 @@ theorem hotPatch_zone_post_test {w : Nat} (M : MixedMach w)
 /-- On an untouched binary where `imgL = imgR` and `¬ D.mem l.pc`, `run_congr_suffix` matches
     a 0-step done run trivially. -/
 theorem suffix_done_rv64 (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv)
-    (imgL imgR : NoCompiler.Rel.RV64Mixed.Image) (D : Machine.Dom 64) (Z : Word → Prop)
-    (l r : NoCompiler.Rel.RV64Mixed.State) (hout : ¬ inP NoCompiler.Deployment.RV64.rv64Mach D l)
+    (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (D : Machine.Dom 64) (Z : Word → Prop)
+    (l r : NoCompiler.ISA.RV64.Mixed.State) (hout : ¬ inP NoCompiler.Deployment.RV64.rv64Mach D l)
     (ag : AgM NoCompiler.Deployment.RV64.rv64Mach.L Z l r) :
     ∃ r', Core.Run (NoCompiler.Deployment.RV64.rv64Mach.step E imgR) (inP NoCompiler.Deployment.RV64.rv64Mach D) r r' ∧
       AgM NoCompiler.Deployment.RV64.rv64Mach.L Z l r' :=

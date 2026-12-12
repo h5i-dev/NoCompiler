@@ -46,9 +46,9 @@ theorem linuxCheck_execMem {elf : Elf} {cb : CodeBytes} (ok : linuxCheck elf cb 
   exact LinuxA64.canExecByte e
 
 theorem view_linuxA64 (elf : Elf) (input : Linux.Input) (layout : Linux.Layout) :
-    A64.Rel.view (LinuxA64.memory elf input layout) = Linux.memory elf input layout := by
+    NoCompiler.ISA.AArch64.Rel.view (LinuxA64.memory elf input layout) = Linux.memory elf input layout := by
   funext a
-  simp [A64.Rel.view, LinuxA64.memory, Arm64.Memory.ofFn, Arm64.Memory.read8]
+  simp [NoCompiler.ISA.AArch64.Rel.view, LinuxA64.memory, Arm64.Memory.ofFn, Arm64.Memory.read8]
 
 /-- RV64 under the Linux model. -/
 theorem rvLinux_loaded {elf : Elf} {c : Code} (ok : linuxCheck elf (rvBytes c.base.toNat c) = true)

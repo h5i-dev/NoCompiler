@@ -1,4 +1,4 @@
-import NoCompiler.ISA.Armv7EM.Lower
+import NoCompiler.ISA.Armv7EM.Lowering
 import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Expr
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
@@ -9,7 +9,7 @@ import NoCompiler.Rel.Checker.Gen.Check
 
 Registers and state layout in the shared `NoCompiler.Rel.Gen.Side`:
 * Slots `0..14`: core registers `r0..r12`, `sp` (13), `lr` (14), stored as zero-extended 32-bit
-  words (`< 2^32`). Slot 15 (`pc`) is never stored in `regs`; reads of `Reg4.pc` yield `pc + 4`.
+  words (`< 2^32`). Slot 15 (`pc`) is never stored in `regs`; reads of `NoCompiler.ISA.Armv7EM.Reg4.pc` yield `pc + 4`.
 * Slots `32..38`: APSR flag conditions — `N` (32), `Z` (33), `C` (34), `V` (35), and derived
   `LT` (`N ≠ V`, 36), `HI` (`C ∧ ¬Z`, 37), `GT` (`¬Z ∧ N = V`, 38). A non-boolean term marks the
   flag unknown.
@@ -17,12 +17,12 @@ Registers and state layout in the shared `NoCompiler.Rel.Gen.Side`:
   non-literal (e.g. `.var 64` at entry, `.hv side 64` at a cut) represents `itState = 0#8`
   (outside an IT block, enforced by `cutOk` at cuts and returns).
 
-Mixed-width fetch uses `Armv7em.Code.instr (p.truncate 32)` directly. Inside an IT block, `sym`
+Mixed-width fetch uses `NoCompiler.ISA.Armv7EM.Code.instr (p.truncate 32)` directly. Inside an IT block, `sym`
 forks on the block's current condition (`condT`), running the instruction with IT flag suppression
 on the taken branch and skipping with PC/ITSTATE advance on the untaken branch. Soundness is proved
 in `NoCompiler/Armv7em/Rel/Sound.lean`.
 -/
-namespace NoCompiler.Armv7em.Rel
+namespace NoCompiler.ISA.Armv7EM.Rel
 open NoCompiler.Rel
 
 /-! ## Slots and 32-bit term helpers -/
@@ -52,16 +52,16 @@ def lit32 (w : Word32) : Tm := .lit (w.zeroExtend 64)
 
 /-- Read a core register (`r15`/`pc` reads as `pc + 4` mod `2^32`). -/
 def rd32 (p : Word) (σ : Side) (r : Reg4) : Tm :=
-  if r == Reg4.pc then lit32 (p.truncate 32 + 4#32)
+  if r == NoCompiler.ISA.Armv7EM.Reg4.pc then lit32 (p.truncate 32 + 4#32)
   else σ.regs r.val
 
 /-- Write a term already guaranteed to lie in `[0, 2^32)` to a non-PC core register. -/
 def wr32Raw (σ : Side) (r : Reg4) (t : Tm) : Side :=
-  if r == Reg4.pc then σ else Gen.set σ r.val t
+  if r == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else Gen.set σ r.val t
 
 /-- Write the low 32 bits of `t` (zero-extended) to a non-PC core register. -/
 def wr32 (σ : Side) (r : Reg4) (t : Tm) : Side :=
-  if r == Reg4.pc then σ else Gen.set σ r.val (zx32T t)
+  if r == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else Gen.set σ r.val (zx32T t)
 
 /-- Current concrete `itState` represented by `σ` (non-literal slot 64 means `0#8`). -/
 def itOf (σ : Side) : BitVec 8 :=
@@ -206,7 +206,7 @@ def loadRegsT (ld : LdOp → Tm → Tm → Tm) (σ : Side) (m base : Tm) : List 
   | r :: rs =>
     let v := ld .lwu m base
     let base' := zx32T (nf (.rop .add base (.lit 4#64)))
-    if r == Reg4.pc then
+    if r == NoCompiler.ISA.Armv7EM.Reg4.pc then
       let (σ', _) := loadRegsT ld σ m base' rs
       (σ', some v)
     else
@@ -255,44 +255,44 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
   let finish (σ' : Side) : Res := .next (setIT { σ' with pc := some nextPc } nextIT)
   match i with
   | .movImm rd imm sf sup c? _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let v := lit32 imm
       let σ1 := wr32Raw σ rd v
       let σ2 := if effFlags sf sup then nzcFlags32 σ1 v (c?.map Tm.blit) else σ1
       finish σ2
   | .movt rd imm16 =>
-    if rd == Reg4.pc || rd == Reg4.sp then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc || rd == NoCompiler.ISA.Armv7EM.Reg4.sp then .dead
     else
       let lo := nf (.rop .and (rd32 p σ rd) (.lit 0xFFFF#64))
       let hi : Word := (imm16.zeroExtend 32 <<< 16).zeroExtend 64
       finish (wr32 σ rd (nf (.rop .or lo (.lit hi))))
   | .movReg rd rm sf _ =>
     let v := rd32 p σ rm
-    if rd == Reg4.pc then
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then
       if sf then .dead else .stuck
     else
       let σ1 := wr32Raw σ rd v
       let σ2 := if sf then nzcFlags32 σ1 v none else σ1
       finish σ2
   | .mvnImm rd imm sf c? =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let v := lit32 (~~~imm)
       let σ1 := wr32Raw σ rd v
       let σ2 := if sf then nzcFlags32 σ1 v (c?.map Tm.blit) else σ1
       finish σ2
   | .mvnReg rd rm sh amt sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let sv := shiftValT (rd32 p σ rm) sh amt
       let v := zx32T (nf (.rop .xor sv (.lit mask32)))
       let σ1 := wr32Raw σ rd v
       let σ2 := if effFlags sf sup then nzcFlags32 σ1 v (shiftCarryT amt) else σ1
       finish σ2
-  | .adr rd _ _ => if rd == Reg4.pc then .dead else .stuck
+  | .adr rd _ _ => if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead else .stuck
   | .addImm rd rn imm sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := rd32 p σ rn
       let b := lit32 imm
@@ -300,7 +300,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then addFlags32 σ1 a b else σ1
       finish σ2
   | .subImm rd rn imm sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := rd32 p σ rn
       let b := lit32 imm
@@ -308,7 +308,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then subFlags32 σ1 a b else σ1
       finish σ2
   | .rsbImm rd rn imm sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := lit32 imm
       let b := rd32 p σ rn
@@ -316,7 +316,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then subFlags32 σ1 a b else σ1
       finish σ2
   | .addReg rd rn rm sh amt sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := rd32 p σ rn
       let b := shiftValT (rd32 p σ rm) sh amt
@@ -324,7 +324,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then addFlags32 σ1 a b else σ1
       finish σ2
   | .subReg rd rn rm sh amt sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := rd32 p σ rn
       let b := shiftValT (rd32 p σ rm) sh amt
@@ -332,7 +332,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then subFlags32 σ1 a b else σ1
       finish σ2
   | .rsbReg rd rn rm sh amt sf =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let a := shiftValT (rd32 p σ rm) sh amt
       let b := rd32 p σ rn
@@ -340,14 +340,14 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if sf then subFlags32 σ1 a b else σ1
       finish σ2
   | .logImm op rd rn imm sf c? =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let res := logOpT op (rd32 p σ rn) (lit32 imm)
       let σ1 := wr32Raw σ rd res
       let σ2 := if sf then nzcFlags32 σ1 res (c?.map Tm.blit) else σ1
       finish σ2
   | .logReg op rd rn rm sh amt sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let sv := shiftValT (rd32 p σ rm) sh amt
       let res := logOpT op (rd32 p σ rn) sv
@@ -355,26 +355,26 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let σ2 := if effFlags sf sup then nzcFlags32 σ1 res (shiftCarryT amt) else σ1
       finish σ2
   | .shiftImm op rd rm amt sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let res := shiftValT (rd32 p σ rm) op amt
       let σ1 := wr32Raw σ rd res
       let σ2 := if effFlags sf sup then nzcFlags32 σ1 res (shiftCarryT amt) else σ1
       finish σ2
   | .mul rd rn rm sf sup _ =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let res := zx32T (nf (.rop .mul (rd32 p σ rn) (rd32 p σ rm)))
       let σ1 := wr32Raw σ rd res
       let σ2 := if effFlags sf sup then nzcFlags32 σ1 res none else σ1
       finish σ2
   | .mla rd rn rm ra =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let prod := nf (.rop .mul (rd32 p σ rn) (rd32 p σ rm))
       finish (wr32 σ rd (nf (.rop .add prod (rd32 p σ ra))))
   | .mls rd rn rm ra =>
-    if rd == Reg4.pc then .dead
+    if rd == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let prod := nf (.rop .mul (rd32 p σ rn) (rd32 p σ rm))
       finish (wr32 σ rd (nf (.rop .sub (rd32 p σ ra) prod)))
@@ -382,18 +382,18 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
     let (ea, wb) := evalAddrModeT p σ rn mode
     let v := loadValT ld σ.mem ea mw signed
     let σ1 := match wb with
-      | some a => if rn == Reg4.pc then σ else wr32Raw σ rn a
+      | some a => if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else wr32Raw σ rn a
       | none => σ
-    if rt == Reg4.pc then
+    if rt == NoCompiler.ISA.Armv7EM.Reg4.pc then
       if mw != .w then .dead else bxRes σ1 nextIT v
     else finish (wr32Raw σ1 rt v)
   | .str mw rt rn mode _ =>
-    if rt == Reg4.pc then .dead
+    if rt == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let (ea, wb) := evalAddrModeT p σ rn mode
       let σ1 := { σ with mem := .st mw.bytes σ.mem ea (rd32 p σ rt) }
       let σ2 := match wb with
-        | some a => if rn == Reg4.pc then σ1 else wr32Raw σ1 rn a
+        | some a => if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ1 else wr32Raw σ1 rn a
         | none => σ1
       finish σ2
   | .ldrLit mw signed rt imm _ =>
@@ -401,22 +401,22 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
     if !decide (aligned32 ea32 mw.bytes) then .dead
     else
       let v := loadValT ld σ.mem (lit32 ea32) mw signed
-      if rt == Reg4.pc then
+      if rt == NoCompiler.ISA.Armv7EM.Reg4.pc then
         if mw != .w then .dead else bxRes σ nextIT v
       else finish (wr32Raw σ rt v)
   | .ldrd rt rt2 rn mode =>
-    if rt == Reg4.pc || rt2 == Reg4.pc || rt == rt2 then .dead
+    if rt == NoCompiler.ISA.Armv7EM.Reg4.pc || rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc || rt == rt2 then .dead
     else
       let (ea, wb) := evalDualModeT p σ rn mode
       let ea2 := zx32T (nf (.rop .add ea (.lit 4#64)))
       let v1 := ld .lwu σ.mem ea
       let v2 := ld .lwu σ.mem ea2
       let σ1 := match wb with
-        | some a => if rn == Reg4.pc then σ else wr32Raw σ rn a
+        | some a => if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else wr32Raw σ rn a
         | none => σ
       finish (wr32Raw (wr32Raw σ1 rt v1) rt2 v2)
   | .strd rt rt2 rn mode =>
-    if rt == Reg4.pc || rt2 == Reg4.pc then .dead
+    if rt == NoCompiler.ISA.Armv7EM.Reg4.pc || rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let (ea, wb) := evalDualModeT p σ rn mode
       let ea2 := zx32T (nf (.rop .add ea (.lit 4#64)))
@@ -424,29 +424,29 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       let m2 := .st 4 m1 ea2 (rd32 p σ rt2)
       let σ1 := { σ with mem := m2 }
       let σ2 := match wb with
-        | some a => if rn == Reg4.pc then σ1 else wr32Raw σ1 rn a
+        | some a => if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ1 else wr32Raw σ1 rn a
         | none => σ1
       finish σ2
   | .push rl _ =>
     if rl.getLsbD 13 || rl.getLsbD 15 then .dead
     else
       let n := 4 * popcount16 rl
-      let newSp := zx32T (nf (.rop .sub (rd32 p σ Reg4.sp) (lit32 (BitVec.ofNat 32 n))))
+      let newSp := zx32T (nf (.rop .sub (rd32 p σ NoCompiler.ISA.Armv7EM.Reg4.sp) (lit32 (BitVec.ofNat 32 n))))
       let m' := storeRegsT p σ.mem newSp σ (regListIndices rl)
-      finish (wr32Raw { σ with mem := m' } Reg4.sp newSp)
+      finish (wr32Raw { σ with mem := m' } NoCompiler.ISA.Armv7EM.Reg4.sp newSp)
   | .pop rl _ =>
     if rl.getLsbD 13 then .dead
     else
-      let sp0 := rd32 p σ Reg4.sp
+      let sp0 := rd32 p σ NoCompiler.ISA.Armv7EM.Reg4.sp
       let n := 4 * popcount16 rl
       let newSp := zx32T (nf (.rop .add sp0 (lit32 (BitVec.ofNat 32 n))))
       let (σ1, pcv?) := loadRegsT ld σ σ.mem sp0 (regListIndices rl)
-      let σ2 := wr32Raw σ1 Reg4.sp newSp
+      let σ2 := wr32Raw σ1 NoCompiler.ISA.Armv7EM.Reg4.sp newSp
       match pcv? with
       | none => finish σ2
       | some pcv => bxRes σ2 nextIT pcv
   | .ldm rn rl wb _ =>
-    if rn == Reg4.pc then .dead
+    if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then .dead
     else
       let base := rd32 p σ rn
       let n := 4 * popcount16 rl
@@ -458,7 +458,7 @@ def stepExec (ld : LdOp → Tm → Tm → Tm) (p : Word) (inIT : Bool)
       | none => finish σ2
       | some pcv => bxRes σ2 nextIT pcv
   | .stm rn rl wb _ =>
-    if rn == Reg4.pc || rl.getLsbD 15 then .dead
+    if rn == NoCompiler.ISA.Armv7EM.Reg4.pc || rl.getLsbD 15 then .dead
     else
       let base := rd32 p σ rn
       let n := 4 * popcount16 rl
@@ -487,7 +487,7 @@ def itIllegalT (i : Instr) (it : BitVec 8) : Bool :=
   | .bCond .. => inIT
   | _ => inIT && i.isBranch && !lastInIT
 
-def flowReg (σ : Side) (scratch : Option Tm) : Lower.Reg → Option Tm
+def flowReg (σ : Side) (scratch : Option Tm) : Lowering.Reg → Option Tm
   | none => scratch
   | some r => if r.val < 15 then some (σ.regs r.val) else none
 
@@ -498,7 +498,7 @@ def flowFlag (σ : Side) : Machine.FlagBit → Option Tm
   | .v => flagT σ slotV
   | .q => none
 
-def flowWord (σ : Side) (scratch : Option Tm) (e : Machine.VExp 32 Lower.Reg) : Option Tm :=
+def flowWord (σ : Side) (scratch : Option Tm) (e : Machine.VExp 32 Lowering.Reg) : Option Tm :=
   NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) e
 
 /-- A word load already fills the Thumb destination, so the wide term can stay unsigned. -/
@@ -510,12 +510,12 @@ def smallAligned (acc : Machine.Access) : Bool :=
   (acc.align == acc.bytes) && [1, 2, 4].contains acc.bytes
 
 def accessAligned (σ : Side) (scratch : Option Tm) (known : List Tm)
-    (acc : Machine.Access) (ea : Machine.VExp 32 Lower.Reg) : Bool :=
+    (acc : Machine.Access) (ea : Machine.VExp 32 Lowering.Reg) : Bool :=
   smallAligned acc ||
     (acc.bytes == 4 && (flowWord σ scratch ea).any fun a => known.any fun b =>
       NoCompiler.Rel.Symbolic.MicroOp.alignedOffset 4 b a)
 
-def guardAlignment (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lower.Reg → Option Tm
+def guardAlignment (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lowering.Reg → Option Tm
   | .eq (.bin .and address (.lit mask)) (.lit zero) =>
     if mask = 3#32 ∧ zero = 0#32 then flowWord σ scratch address else none
   | _ => none
@@ -525,12 +525,12 @@ def flowJump (σ : Side) : Tm → Option Side
   | .lit target => some { σ with pc := some ((target.truncate 32).zeroExtend 64) }
   | t => if isEntryRetPc32 t then some { σ with pc := none } else none
 
-def flowCarry (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lower.Reg → Option Tm
+def flowCarry (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lowering.Reg → Option Tm
   | .flag .c => none
   | c => some ((NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).getD unk)
 
 def flowLoad (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm)
-    (known : List Tm) (acc : Machine.Access) (ea : Machine.VExp 32 Lower.Reg) : Option Tm :=
+    (known : List Tm) (acc : Machine.Access) (ea : Machine.VExp 32 Lowering.Reg) : Option Tm :=
   if accessAligned σ scratch known acc ea then do
     let a ← flowWord σ scratch ea
     let value ← NoCompiler.Rel.Symbolic.MicroOp.loadTerm ld (loadAccess32 acc) σ.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a)
@@ -551,8 +551,8 @@ def wideMultiplyTerm (signed : Bool) : Bool → List Tm → Option Tm
   | _, _ => none
 
 def flowWideMultiply (σ : Side) (scratch : Option Tm) (signed accumulate : Bool)
-    (lo hi : Reg4) (src : List Lower.Reg) : Option Side :=
-  if lo = Reg4.pc ∨ hi = Reg4.pc then none
+    (lo hi : Reg4) (src : List Lowering.Reg) : Option Side :=
+  if lo = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ hi = NoCompiler.ISA.Armv7EM.Reg4.pc then none
   else do
     let args ← src.mapM (flowReg σ scratch)
     let p ← wideMultiplyTerm signed accumulate args
@@ -575,16 +575,16 @@ def wideDualMultiplyTerm (swap : Bool) : List Tm → Option Tm
   | _ => none
 
 def flowWideHalfMultiply (σ : Side) (scratch : Option Tm) (nTop mTop : Bool)
-    (lo hi : Reg4) (src : List Lower.Reg) : Option Side :=
-  if lo = Reg4.pc ∨ hi = Reg4.pc then none
+    (lo hi : Reg4) (src : List Lowering.Reg) : Option Side :=
+  if lo = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ hi = NoCompiler.ISA.Armv7EM.Reg4.pc then none
   else do
     let args ← src.mapM (flowReg σ scratch)
     let p ← wideHalfMultiplyTerm nTop mTop args
     pure (wr32Raw (wr32Raw σ lo (zx32T p)) hi (zx32T (nfSh .srli p 32)))
 
 def flowWideDualMultiply (σ : Side) (scratch : Option Tm) (swap : Bool)
-    (lo hi : Reg4) (src : List Lower.Reg) : Option Side :=
-  if lo = Reg4.pc ∨ hi = Reg4.pc then none
+    (lo hi : Reg4) (src : List Lowering.Reg) : Option Side :=
+  if lo = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ hi = NoCompiler.ISA.Armv7EM.Reg4.pc then none
   else do
     let args ← src.mapM (flowReg σ scratch)
     let p ← wideDualMultiplyTerm swap args
@@ -592,13 +592,13 @@ def flowWideDualMultiply (σ : Side) (scratch : Option Tm) (swap : Bool)
 
 /-- Interpret the PC and ITSTATE effects shared by Thumb fallthrough paths. -/
 def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) (known : List Tm) :
-    Lower.Op → Option Side
+    Lowering.Op → Option Side
   | .setPc e => (flowWord σ scratch e).bind (flowJump σ)
   | .setReg (some r) e =>
-    if r = Reg4.pc then none
+    if r = NoCompiler.ISA.Armv7EM.Reg4.pc then none
     else (flowWord σ scratch e).map fun t => wr32Raw σ r (NoCompiler.Rel.Symbolic.MicroOp.low 32 t)
   | .load (some d) acc ea =>
-    if d = Reg4.pc then none
+    if d = NoCompiler.ISA.Armv7EM.Reg4.pc then none
     else (flowLoad ld σ scratch known acc ea).map (wr32Raw σ d)
   | .store acc ea e =>
     if accessAligned σ scratch known acc ea then do
@@ -628,10 +628,10 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) 
   | .opaque (.setIT bits) [] [] => some (setIT σ bits)
   | .opaque .advanceIT [] [] =>
     let it := itOf σ
-    some (setIT σ (if (it.toNat &&& 0xF) != 0 then State.itAdvance it else it))
+    some (setIT σ (if (it.toNat &&& 0xF) != 0 then NoCompiler.ISA.Armv7EM.State.itAdvance it else it))
   | _ => none
 
-def flowCond (σ : Side) (scratch : Option Tm) (c : Machine.CExp 32 Lower.Reg) :
+def flowCond (σ : Side) (scratch : Option Tm) (c : Machine.CExp 32 Lowering.Reg) :
     Option (NoCompiler.Rel.Symbolic.MicroOp.Cond Tm) :=
   (NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).map fun
     | .blit b => .known b
@@ -650,13 +650,13 @@ def flowITDecision (σ : Side) (branch : Bool) : Option Tm :=
   else if branch && mask != 8 then some (.lit 2)
   else (condT σ (BitVec.ofNat 4 (it.toNat >>> 4))).map fun t => .b2w (nfNot t)
 
-def recordAlignment (q : FlowState) : Lower.Op → Option Tm
+def recordAlignment (q : FlowState) : Lowering.Op → Option Tm
   | .guard c => guardAlignment q.side q.scratch c
   | .load _ acc ea | .store acc ea _ =>
     if acc.align = 4 then flowWord q.side q.scratch ea else none
   | _ => none
 
-def scratchStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : Lower.Op → Option FlowState
+def scratchStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : Lowering.Op → Option FlowState
   | .setReg none e => (flowWord q.side q.scratch e).map fun t =>
       { q with scratch := some t }
   | .load none acc ea =>
@@ -672,20 +672,20 @@ def scratchStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : Lower.Op → 
     { q with side, aligned := (recordAlignment q op).toList ++ q.aligned }
 
 def symbolicFlow (ld : LdOp → Tm → Tm → Tm) :
-    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 32 Lower.Reg Lower.Opaque Tm FlowState where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 32 Lowering.Reg Lowering.Opaque Tm FlowState where
   step := scratchStep ld
   cond q := flowCond q.side q.scratch
 
 def nopViaLowering (prof : Profile) (width : Nat) (σ : Side) : Res :=
-  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lower.isa prof) (symbolicFlow Tm.ld) 2 (.nop width) { side := σ }).finish fun q => some q.side
+  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lowering.isa prof) (symbolicFlow Tm.ld) 2 (.nop width) { side := σ }).finish fun q => some q.side
 
 def takenViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (allowBranch : Bool) (fuel : Nat)
     (σ : Side) : Res :=
-  match (Lower.isa prof).lower i with
+  match (Lowering.isa prof).lower i with
   | none => .stuck
   | some lowered =>
-    match Lower.takenBody i.width allowBranch lowered with
+    match NoCompiler.ISA.Armv7EM.Lowering.takenBody i.width allowBranch lowered with
     | some ops => ((symbolicFlow ld).run fuel true ops { side := σ }).finish fun q => some q.side
     | none => .stuck
 
@@ -702,15 +702,15 @@ def plainDst : Instr → Option Reg4
   | _ => none
 
 def plainData (i : Instr) : Bool :=
-  (plainDst i).any fun d => d != Reg4.pc && d != Reg4.sp
+  (plainDst i).any fun d => d != NoCompiler.ISA.Armv7EM.Reg4.pc && d != NoCompiler.ISA.Armv7EM.Reg4.sp
 
 def stackData (i : Instr) : Bool :=
-  plainDst i == some Reg4.sp
+  plainDst i == some NoCompiler.ISA.Armv7EM.Reg4.sp
 
 /-- Address forms whose writeback needs no symbolic SP alignment check. -/
 def plainAddress (base : Reg4) : AddrMode → Bool
   | .off _ => true
-  | .pre _ | .post _ => base != Reg4.sp
+  | .pre _ | .post _ => base != NoCompiler.ISA.Armv7EM.Reg4.sp
   | .reg .. => true
 
 /-- Join completed data paths with an identical control position and memory term. -/
@@ -732,25 +732,25 @@ def nestedBudget : Instr → Nat
 
 def nestedViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (σ : Side) : Res :=
-  (NoCompiler.Rel.Symbolic.MicroOp.symWithin (Lower.isa prof) (symbolicFlow ld) joinFlow 64 (nestedBudget i) i { side := σ }).finish finishFlow
+  (NoCompiler.Rel.Symbolic.MicroOp.symWithin (Lowering.isa prof) (symbolicFlow ld) joinFlow 64 (nestedBudget i) i { side := σ }).finish finishFlow
 
 def fullViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (σ : Side) : Res :=
-  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lower.isa prof) (symbolicFlow ld) 64 i { side := σ }).finish finishFlow
+  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lowering.isa prof) (symbolicFlow ld) 64 i { side := σ }).finish finishFlow
 
 /-- Block transfers whose completion does not depend on a loaded control target. -/
 def plainBlock : Instr → Bool
   | .push regs _ => !regs.getLsbD 13 && !regs.getLsbD 15
-  | .stm rn regs _ _ => rn != Reg4.pc && !regs.getLsbD 15
+  | .stm rn regs _ _ => rn != NoCompiler.ISA.Armv7EM.Reg4.pc && !regs.getLsbD 15
   | .pop regs _ => !regs.getLsbD 13 && !regs.getLsbD 15
-  | .ldm rn regs _ _ => rn != Reg4.pc && !regs.getLsbD 15
-  | .ldrd rt rt2 _ _ => rt != Reg4.pc && rt2 != Reg4.pc && rt != rt2
-  | .strd rt rt2 _ _ => rt != Reg4.pc && rt2 != Reg4.pc
+  | .ldm rn regs _ _ => rn != NoCompiler.ISA.Armv7EM.Reg4.pc && !regs.getLsbD 15
+  | .ldrd rt rt2 _ _ => rt != NoCompiler.ISA.Armv7EM.Reg4.pc && rt2 != NoCompiler.ISA.Armv7EM.Reg4.pc && rt != rt2
+  | .strd rt rt2 _ _ => rt != NoCompiler.ISA.Armv7EM.Reg4.pc && rt2 != NoCompiler.ISA.Armv7EM.Reg4.pc
   | _ => false
 
 def loadsBlockPC : Instr → Bool
   | .pop regs _ => !regs.getLsbD 13 && regs.getLsbD 15
-  | .ldm rn regs _ _ => rn != Reg4.pc && regs.getLsbD 15
+  | .ldm rn regs _ _ => rn != NoCompiler.ISA.Armv7EM.Reg4.pc && regs.getLsbD 15
   | _ => false
 
 /-- Keep the existing result for operand forms the lowered symbolic domain cannot represent. -/
@@ -781,7 +781,7 @@ def outsideSym (prof : Profile) (ld : LdOp → Tm → Tm → Tm) (p nextPc : Wor
     | .next _ => takenViaLowering prof ld (.bx rm) true 3 σ
     | result => result
   | .adr rd imm width =>
-    if rd = Reg4.pc then stepExec ld p false nextPc it (.adr rd imm width) σ
+    if rd = NoCompiler.ISA.Armv7EM.Reg4.pc then stepExec ld p false nextPc it (.adr rd imm width) σ
     else takenViaLowering prof ld (.adr rd imm width) false 4 σ
   | .it firstCond mask =>
     if firstCond == 0xF#4 || mask == 0#4 then
@@ -789,18 +789,18 @@ def outsideSym (prof : Profile) (ld : LdOp → Tm → Tm → Tm) (p nextPc : Wor
     else fullViaLowering prof ld (.it firstCond mask) σ
   | .ldrLit mw signed rd imm width =>
     let ea := alignDown4 (p.truncate 32 + 4#32) + BitVec.ofInt 32 imm
-    if rd = Reg4.pc ∨ rd = Reg4.sp ∨ ¬ aligned32 ea mw.bytes then
+    if rd = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ rd = NoCompiler.ISA.Armv7EM.Reg4.sp ∨ ¬ aligned32 ea mw.bytes then
       stepExec ld p false nextPc it (.ldrLit mw signed rd imm width) σ
     else takenViaLowering prof ld (.ldrLit mw signed rd imm width) false 3 σ
   | .ldr mw signed rt rn mode width =>
     let legacy := fun () => stepExec ld p false nextPc it (.ldr mw signed rt rn mode width) σ
-    if rt != Reg4.pc && rt != Reg4.sp then
+    if rt != NoCompiler.ISA.Armv7EM.Reg4.pc && rt != NoCompiler.ISA.Armv7EM.Reg4.sp then
       if plainAddress rn mode then takenViaLowering prof ld (.ldr mw signed rt rn mode width) false 4 σ
       else onStuck (fullViaLowering prof ld (.ldr mw signed rt rn mode width) σ) legacy
     else legacy ()
   | .str mw rt rn mode width =>
     let legacy := fun () => stepExec ld p false nextPc it (.str mw rt rn mode width) σ
-    if rt != Reg4.pc then
+    if rt != NoCompiler.ISA.Armv7EM.Reg4.pc then
       if plainAddress rn mode then takenViaLowering prof ld (.str mw rt rn mode width) false 5 σ
       else onStuck (fullViaLowering prof ld (.str mw rt rn mode width) σ) legacy
     else legacy ()
@@ -833,9 +833,9 @@ def itNested : Instr → Bool
 def itGuarded (i : Instr) : Bool :=
   match i with
   | .b .. | .bx .. => true
-  | .ldr _ _ rt _ _ _ => rt != Reg4.pc && rt != Reg4.sp
-  | .str _ rt _ _ _ => rt != Reg4.pc
-  | .ldrLit _ _ rt _ _ => rt != Reg4.pc && rt != Reg4.sp
+  | .ldr _ _ rt _ _ _ => rt != NoCompiler.ISA.Armv7EM.Reg4.pc && rt != NoCompiler.ISA.Armv7EM.Reg4.sp
+  | .str _ rt _ _ _ => rt != NoCompiler.ISA.Armv7EM.Reg4.pc
+  | .ldrLit _ _ rt _ _ => rt != NoCompiler.ISA.Armv7EM.Reg4.pc && rt != NoCompiler.ISA.Armv7EM.Reg4.sp
   | _ => plainBlock i || loadsBlockPC i || stackData i
 
 def itLegacy (ld : LdOp → Tm → Tm → Tm) (p nextPc : Word) (it nextIT : BitVec 8)
@@ -862,7 +862,7 @@ def sym (prof : Profile) (c : Code) (ld : LdOp → Tm → Tm → Tm) (p : Word) 
       else
         let inIT := (it.toNat &&& 0xF) != 0
         let nextPc : Word := (p.truncate 32 + BitVec.ofNat 32 i.width).zeroExtend 64
-        let nextIT : BitVec 8 := if inIT then State.itAdvance it else it
+        let nextIT : BitVec 8 := if inIT then NoCompiler.ISA.Armv7EM.State.itAdvance it else it
         if inIT then
           if itNested i then nestedViaLowering prof ld i σ else
           if itLowered i then fullViaLowering prof ld i σ else
@@ -888,4 +888,4 @@ def isa (prof : Profile) : NoCompiler.Rel.Gen.Isa Code Dom32 where
   sp := 13
   cutOk := cutOk
 
-end NoCompiler.Armv7em.Rel
+end NoCompiler.ISA.Armv7EM.Rel

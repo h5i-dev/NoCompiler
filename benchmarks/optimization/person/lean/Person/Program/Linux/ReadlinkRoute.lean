@@ -29,7 +29,7 @@ private theorem hardware_to_limit {candidate : Bool} {pick : Selector NoCompiler
       cases eq
 
 theorem boot_to_readlink {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v w : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s u v w : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (tid : tidWalk candidate = some s)
@@ -53,7 +53,7 @@ theorem boot_to_readlink {candidate : Bool} {pick : Selector NoCompiler.Deployme
 a peer response with the same bytes or error and a writable destination. -/
 theorem readlink_response_coupling (candidate : Bool)
     (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
-    {s : RV64Mixed.State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {s : NoCompiler.ISA.RV64.Mixed.State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (reached : readlinkWalk candidate = some s)
     (selected : NoCompiler.Deployment.Linux.Readlink.Call (fun os => os.vm.perm) (fun _ => lookup)
       (afterGrowth candidate).os s.integer out) :

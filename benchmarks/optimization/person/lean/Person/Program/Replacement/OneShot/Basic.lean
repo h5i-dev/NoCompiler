@@ -28,7 +28,7 @@ open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 theorem dq_eq : Dq = regionDL fnL [] := rfl
 
 section
-variable {s0 : RV64Mixed.State} (hpc0 : s0.integer.pc = 0x8341c)
+variable {s0 : NoCompiler.ISA.RV64.Mixed.State} (hpc0 : s0.integer.pc = 0x8341c)
 include hpc0
 
 theorem pc0 : ¬ (regionDL fnL []).mem s0.integer.pc := by
@@ -39,8 +39,8 @@ theorem h0S : EntInv (regionDL fnL []) fnL.entry s0 := fun _ hD => absurd hD (pc
 theorem h0rS (C : List Word) : RaInv (regionDL fnL []) C s0 := fun _ hD => absurd hD (pc0 hpc0)
 end
 
-theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.pc = 0x8341c)
-    (r0 : RV64Mixed.State) (Z : Word → Prop) (T : Typed.TokEnv)
+theorem conv_rq_oneshot (E : SysEnv) (s0 : NoCompiler.ISA.RV64.Mixed.State) (hpc0 : s0.integer.pc = 0x8341c)
+    (r0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (T : Typed.TokEnv)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
     -- checked by the tool: the hot patch's scans

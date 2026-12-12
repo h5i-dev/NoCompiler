@@ -5,7 +5,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
 Lemma 2, instruction by instruction, and `succs_sound`: the rule for any instruction of the
 profile describes its step.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem writeReg64_status (s : Arm64.State) (r : Arm64.Reg) (v : Word) :
@@ -82,11 +82,11 @@ theorem capFor_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {�
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {e : IExpr} {n : Nat} {w : Word}
     (hn : 0 < n) (hw : HasInt ι w e) (hc : f.capFor S e n = true) :
     P.canRead w n ∧ s.mem.canRead w n = true := by
-  unfold Fn.capFor at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.capFor at hc
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := NoCompiler.Typed.byteAccessCheck_spec.mp hc
     obtain ⟨hbyte, -, -, -⟩ := held_range C h hcm hk hn hw hg hlo hhi
     exact ⟨hbyte, canRead_of_bytes _ n w (fun i hi => C.mapped _ (hbyte i hi))⟩
   · cases hc
@@ -188,7 +188,7 @@ theorem cbz_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
   have hv := readTy_sound h he
   have hz := zeroW_iff (w := w) hv
   obtain ⟨htj, -⟩ := target_sound hj
-  obtain ⟨hok, hbranch⟩ := Lower.checked_cbz s h.run P w nz rt off
+  obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_cbz s h.run P w nz rt off
   rw [hbranch]
   refine ⟨hok, by split <;> split <;> exact h.run, ?_⟩
   by_cases h0 : s.readReg w rt = 0#64
@@ -325,4 +325,4 @@ theorem addSub32_lands {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   exact lands_next hpc (addSubState32_pc _ _ _ _ _)
     (addSubState32_sound h' (ha _ h') (hb _ h') (by simp [setVal]) hw') (setVal_low ι _)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

@@ -11,7 +11,7 @@ This statement uses the previously checked hardware-only prefix. A lift
 to a permission-aware process run still needs checked permissions on its
 instruction fetches and data accesses. -/
 theorem first_request (vm : NoCompiler.Deployment.Linux.Brk.VM) :
-    ∃ s : RV64Mixed.State, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+    ∃ s : NoCompiler.ISA.RV64.Mixed.State, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top)
         (inP fullDom) Person.Program.Startup.Evidence.init s ∧
       Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073) ∧
       s.integer.exit = none ∧
@@ -54,7 +54,7 @@ theorem first_query_step {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
     (canFetch := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.canFetch) fetch executable live supported
   simpa only [applyOutcome, effect] using step
 
-private theorem lift_startup {P : Perm} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {u v : RV64Mixed.State}
+private theorem lift_startup {P : Perm} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {u v : NoCompiler.ISA.RV64.Mixed.State}
     (data : P.le os.vm.perm) (text : os.vm.execRegions = Person.Program.Startup.Evidence.execRanges)
     (walk : Core.Steps (Person.Program.Startup.Evidence.StartupStepOn P) (inP fullDom) u v) :
     Core.Steps (Next startupStep) (fun x => x.cpu.integer.exit = none) ⟨u, os⟩ ⟨v, os⟩ := by
@@ -66,7 +66,7 @@ private theorem lift_startup {P : Perm} {os : NoCompiler.Deployment.Linux.LPSSta
       unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
       rw [text]
       exact exe
-    have supported : ∀ encoding, RV64Mixed.Operation.integer i ≠ .unmodeled encoding := by
+    have supported : ∀ encoding, NoCompiler.ISA.RV64.Mixed.Operation.integer i ≠ .unmodeled encoding := by
       intro encoding same
       cases same
     exact .step inside.2 (.hardware fetched executable decoded supported (hw.mono data)) ih
@@ -126,13 +126,13 @@ private theorem followup_fetch :
   rw [Person.Program.Original.fetchL]
   decide +kernel
 
-private def followupCpu (s : RV64Mixed.State) : RV64Mixed.State :=
+private def followupCpu (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   {s with integer := ((s.integer.setReg 15 (s.integer.reg Reg.a0)).setReg Reg.a0
     (s.integer.reg Reg.a0 + s.integer.reg 8)).setPc 0xd0a74}
 
 /-- The two exact instructions after the first return preserve a7 and make
 the next request the returned break plus the startup allocation size in s0. -/
-theorem next_request (P : Perm) {s : RV64Mixed.State}
+theorem next_request (P : Perm) {s : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = 0xd0a70#64) (live : s.integer.exit = none) :
     ∃ u t, Person.Program.Startup.Evidence.StartupStepOn P s u ∧
       Person.Program.Startup.Evidence.StartupStepOn P u t ∧ u.integer.exit = none ∧
@@ -152,13 +152,13 @@ theorem next_request (P : Perm) {s : RV64Mixed.State}
     simp [u, show Reg.a0 ≠ (15 : Reg) by decide]
   have uS0 : u.integer.reg 8 = s.integer.reg 8 := by
     simp [u, show (8 : Reg) ≠ 15 by decide]
-  have first : RV64Mixed.exec .compressed (.integer (.rop .add 15 0 10)) s = some u := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalR, pc,
+  have first : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 15 0 10)) s = some u := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR, pc,
       State.reg_zero, show (10 : Reg) = Reg.a0 from rfl]
     rw [show (0 : Word) + s.integer.reg Reg.a0 = s.integer.reg Reg.a0 by bv_omega]
     rfl
-  have second : RV64Mixed.exec .compressed (.integer (.rop .add 10 10 8)) u = some t := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalR,
+  have second : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 10 10 8)) u = some t := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR,
       show (10 : Reg) = Reg.a0 from rfl, uA0, uS0]
     rfl
   have inText (address : Word)
@@ -322,7 +322,7 @@ theorem fence_needs_extension {c : Config NoCompiler.Deployment.Linux.LPSStartup
   | hardware fetched _ decoded supported _ =>
     have raw := Option.some.inj (fetched.symm.trans word)
     subst raw
-    have known : RV64Mixed.decodeFetched (.ordinary, 0x0ff0000f) =
+    have known : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0ff0000f) =
         some (.unmodeled (.ordinary, 0x0ff0000f)) := rfl
     exact supported _ (Option.some.inj (decoded.symm.trans known))
   | syscall fetch _ _ _ =>
@@ -412,13 +412,13 @@ wrapper loads syscall 226. This checks the call site and wrapper bytes;
 global reachability of that branch needs the loader/data invariant. -/
 theorem relro_request_words :
     Person.Program.Original.imgL.fetch 0xd7db4 = some (.compressed, 0x4605) ∧
-    RV64Mixed.decodeFetched (.compressed, 0x4605) = some (.integer (.iop .addi 12 0 1)) ∧
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0x4605) = some (.integer (.iop .addi 12 0 1)) ∧
     Person.Program.Original.imgL.fetch 0xd7db6 = some (.compressed, 0x8d89) ∧
-    RV64Mixed.decodeFetched (.compressed, 0x8d89) = some (.integer (.rop .sub 11 11 10)) ∧
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0x8d89) = some (.integer (.rop .sub 11 11 10)) ∧
     Person.Program.Original.imgL.fetch 0xd7db8 = some (.ordinary, 0xc38f50ef) ∧
-    RV64Mixed.decodeFetched (.ordinary, 0xc38f50ef) = some (.integer (.jal 1 0x1f5438)) ∧
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0xc38f50ef) = some (.integer (.jal 1 0x1f5438)) ∧
     Person.Program.Original.imgL.fetch 0xcd1f0 = some (.ordinary, 0x0e200893) ∧
-    RV64Mixed.decodeFetched (.ordinary, 0x0e200893) = some (.integer (.iop .addi 17 0 226)) ∧
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0e200893) = some (.integer (.iop .addi 17 0 226)) ∧
     Person.Program.Original.imgL.fetch 0xcd1f4 = some (.ordinary, 0x73) := by
   rw [Person.Program.Original.fetchL]
   decide +kernel

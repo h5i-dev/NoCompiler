@@ -8,7 +8,7 @@ unchanged-image case, not a replacement proof for add3's second ELF. -/
 namespace RelTests.LinuxObservableELF
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64.Elf
 
-def image : RV64Mixed.Image := textImage VerifyL2.bytesL 0x100078 0x78 8
+def image : NoCompiler.ISA.RV64.Mixed.Image := textImage VerifyL2.bytesL 0x100078 0x78 8
 
 theorem entry_word : image.fetch 0x100078 = some (.ordinary, 0x00350513) := by
   decide +kernel
@@ -17,7 +17,7 @@ theorem entry_word : image.fetch 0x100078 = some (.ordinary, 0x00350513) := by
 an ELF other than Person. Stuck and declined outcomes remain observable
 in this test, including starts outside the bounded image. -/
 theorem shared_exact_elf {OS : Type} (perm : OS → Perm)
-    (exec : OS → Word → RV64Mixed.Width → Prop)
+    (exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop)
     (admitted : OS → State → Outcome OS → Prop) (select : OS → State → Outcome OS)
     (visible : Word → Prop) (c : Config OS) :
     let machine := Step image perm exec (Resolved admitted select)

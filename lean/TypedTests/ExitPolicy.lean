@@ -15,12 +15,12 @@ example (f : ISA.RV64.Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = t
     ISA.RV64.Typed.MeetsTotalWith c [(f.entry, 4 * f.size)] f.entry T f.sig .mayExit :=
   ISA.RV64.Typed.MeetsTotal.ends (ISA.RV64.Typed.Fn.check_sound_leaf f c T h hnc hp)
 
-example (f : A64.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
+example (f : NoCompiler.ISA.AArch64.Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
     (hn : f.callees = []) (hp : f.sig.isPartial = false) :
     ISA.AArch64.Typed.MeetsTotalWith c [(f.entry, 4 * f.size)] f.entry T f.sig .mayExit :=
   ISA.AArch64.Typed.MeetsTotal.ends (ISA.AArch64.Typed.Fn.check_soundF f c T h hn hp)
 
-example (prof : Armv7em.Profile) (f : Armv7em.Fn) (c : Armv7em.Code) (T : Armv7em.TokEnv32)
+example (prof : NoCompiler.ISA.Armv7EM.Profile) (f : NoCompiler.ISA.Armv7EM.Typed.Fn) (c : NoCompiler.ISA.Armv7EM.Code) (T : NoCompiler.ISA.Armv7EM.Typed.TokEnv32)
     (h : f.check prof c = true) (hn : f.callees = []) :
     ISA.Armv7EM.Typed.MeetsTotalWith prof c [(f.entry, f.byteSize)] f.entry T f.sig .returns ∧
       ISA.Armv7EM.Typed.MeetsTotalWith prof c [(f.entry, f.byteSize)] f.entry T f.sig .mayExit :=

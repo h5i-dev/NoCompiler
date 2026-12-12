@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 Register pairs through the stack (`stp`/`ldp` of x registers): the frame's save and restore.
 Each word of the pair is a stack slot.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem RuleCtx.setMem {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
@@ -28,7 +28,7 @@ theorem exec_stp_eq {rt1 rt2 : Arm64.Reg} {addr : AddrMode} {s : Arm64.State}
     exec (.stp .W64 rt1 rt2 addr) s =
       (wbState (s.setMem ((s.mem.writeSized .X64 (evalAddrMode s addr).1 (s.readReg64 rt1)).writeSized
         .X64 ((evalAddrMode s addr).1 + 8#64) (s.readReg64 rt2))) (evalAddrMode s addr).2).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execStp, hb, hw, hw2, Bool.not_true, Bool.and_self,
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execStp, hb, hw, hw2, Bool.not_true, Bool.and_self,
     Bool.false_eq_true, ↓reduceIte]
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState, MemWidth.bytes] <;> rfl
 
@@ -39,7 +39,7 @@ theorem exec_ldp_eq {rt1 rt2 : Arm64.Reg} {addr : AddrMode} {s : Arm64.State}
     exec (.ldp .W64 false rt1 rt2 addr) s =
       (((wbState s (evalAddrMode s addr).2).writeReg64 rt1 (s.mem.read64 (evalAddrMode s addr).1)).writeReg64
         rt2 (s.mem.read64 ((evalAddrMode s addr).1 + 8#64))).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execLdp, hb, hr, hr2, Bool.not_true, Bool.and_self,
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLdp, hb, hr, hr2, Bool.not_true, Bool.and_self,
     Bool.false_eq_true, ↓reduceIte]
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState, State.writeReg, MemWidth.bytes, Memory.readSized] <;> rfl
 
@@ -70,7 +70,7 @@ theorem stp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
     (hs : f.pairSuccs k S (.stp .W64 rt1 rt2 addr) = some (some outs)) :
     InstrOk P (.stp .W64 rt1 rt2 addr) s ∧ (exec (.stp .W64 rt1 rt2 addr) s).status = .Running ∧
       Lands f E (exec (.stp .W64 rt1 rt2 addr) s) ι outs := by
-  simp only [Fn.pairSuccs, Option.some.injEq] at hs
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.pairSuccs, Option.some.injEq] at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha] at hs
   · cases hs
   rename_i t
@@ -98,8 +98,8 @@ theorem stp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
     canWrite_of_bytes _ 8 _ (fun i hi => by
       rw [bytes_shift]; exact C0.mappedW _ (hwr (8 + i) (by omega)))
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  obtain ⟨hp1, hp2⟩ := (Lower.range_split P.writable (ea s addr) 8 8).mp hwr
-  obtain ⟨hp, hrun⟩ := Lower.checkStorePair_sound s h.run P hcheck hsp hcw1 hcw2 hp1 hp2
+  obtain ⟨hp1, hp2⟩ := (NoCompiler.ISA.AArch64.Lowering.range_split P.writable (ea s addr) 8 8).mp hwr
+  obtain ⟨hp, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkStorePair_sound s h.run P hcheck hsp hcw1 hcw2 hp1 hp2
   refine ⟨hp, hrun, ?_⟩
   rw [exec_stp_eq hsp hcw1 hcw2]
   refine lands_next hpc (by simp only [State.advancePC]; rw [wbState_pc]; rfl) ?_
@@ -128,12 +128,12 @@ theorem stp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
           (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1)).toNat : Int) % 2 ^ 32 =
         p.2.eval (setVal ι (f.freshAt S) (idxVal s addr)) % 2 ^ 32 := by
     intro p hp
-    unfold Fn.slots4After Typed.Slots.after at hp
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.slots4After NoCompiler.Typed.Slots.after at hp
     cases hoff : f.offOf e with
     | none => rw [hoff] at hp; cases hp
     | some c =>
       rw [hoff] at hp
-      simp only [Typed.Slots.mem_keep] at hp
+      simp only [NoCompiler.Typed.Slots.mem_keep] at hp
       obtain ⟨hp, hd⟩ := hp
       obtain ⟨a1, a2, -, a3⟩ := h1.slots4 p hp
       replace a3 := slotVal4.mp a3
@@ -162,7 +162,7 @@ theorem ldp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
     InstrOk P (.ldp .W64 false rt1 rt2 addr) s ∧
       (exec (.ldp .W64 false rt1 rt2 addr) s).status = .Running ∧
       Lands f E (exec (.ldp .W64 false rt1 rt2 addr) s) ι outs := by
-  simp only [Fn.pairSuccs, Option.some.injEq] at hs
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.pairSuccs, Option.some.injEq] at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha] at hs
   · cases hs
   rename_i t
@@ -199,8 +199,8 @@ theorem ldp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
     canRead_of_bytes _ 8 _ (fun i hi => by
       rw [bytes_shift]; exact C0.mapped _ (hrd (8 + i) (by omega)))
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  obtain ⟨hp1, hp2⟩ := (Lower.range_split P.readable (ea s addr) 8 8).mp hrd
-  obtain ⟨hp, hrun⟩ := Lower.checkLoadPair_sound s h.run P hcheck hsp hcr1 hcr2 hp1 hp2
+  obtain ⟨hp1, hp2⟩ := (NoCompiler.ISA.AArch64.Lowering.range_split P.readable (ea s addr) 8 8).mp hrd
+  obtain ⟨hp, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkLoadPair_sound s h.run P hcheck hsp hcr1 hcr2 hp1 hp2
   refine ⟨hp, hrun, ?_⟩
   rw [exec_ldp_eq hsp hcr1 hcr2]
   -- the two words are the slots'
@@ -217,7 +217,7 @@ theorem ldp_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
   replace hs2 := slotVal8.mp hs2
   rw [← ha1] at hs1
   rw [← ha2] at hs2
-  cases hS2 : write (Fn.wbTy (S.addFacts ds) base wb) rt1 a <;> simp only [hS2, Option.bind_none,
+  cases hS2 : write (NoCompiler.ISA.AArch64.Typed.Fn.wbTy (S.addFacts ds) base wb) rt1 a <;> simp only [hS2, Option.bind_none,
     Option.bind_some] at hs
   · cases hs
   rename_i S2
@@ -235,10 +235,10 @@ theorem pairSuccs_shape {f : Fn} {k : Nat} {S : Ty} {i : Arm64.Instr} {r : Optio
     (h : f.pairSuccs k S i = some r) :
     (∃ rt1 rt2 addr, i = .stp .W64 rt1 rt2 addr) ∨
       (∃ rt1 rt2 addr, i = .ldp .W64 false rt1 rt2 addr) := by
-  unfold Fn.pairSuccs at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.pairSuccs at h
   split at h
   · exact .inl ⟨_, _, _, rfl⟩
   · exact .inr ⟨_, _, _, rfl⟩
   · cases h
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

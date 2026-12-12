@@ -3,33 +3,33 @@ import Person.Program.Runtime.Allocator.Cut
 
 namespace Person.Program.Linux.TLSBoot
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
-open RV64Mixed (Operation Width)
+open NoCompiler.ISA.RV64.Mixed (Operation Width)
 set_option maxRecDepth 100000
 
 private abbrev headPC : Word := 0xc56c2
 
 private def binReg : Reg := 15
 
-private def writeLink (s : RV64Mixed.State) (offset : Word) (pc : Word) : RV64Mixed.State :=
+private def writeLink (s : NoCompiler.ISA.RV64.Mixed.State) (offset : Word) (pc : Word) : NoCompiler.ISA.RV64.Mixed.State :=
   {s with integer := (s.integer.setMem
     (Machine.writeLE s.integer.mem (s.integer.reg binReg + offset) (s.integer.reg binReg).toNat 8)).setPc pc}
 
-private def increment (s : RV64Mixed.State) : RV64Mixed.State :=
+private def increment (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   {s with integer := (s.integer.setReg binReg (s.integer.reg binReg + 16)).setPc 0xc56c8}
 
 /-- A closed-form update for one iteration of glibc's bin-list
 initialization on the actual instruction range. -/
-def binsIteration (s : RV64Mixed.State) (branchPC : Word) : RV64Mixed.State :=
+def binsIteration (s : NoCompiler.ISA.RV64.Mixed.State) (branchPC : Word) : NoCompiler.ISA.RV64.Mixed.State :=
   let a := writeLink s 24 0xc56c4
   let b := writeLink a 16 0xc56c6
   let c := increment b
   {c with integer := c.integer.setPc branchPC}
 
-private theorem write_reg (s : RV64Mixed.State) (offset pc : Word) (r : Reg) :
+private theorem write_reg (s : NoCompiler.ISA.RV64.Mixed.State) (offset pc : Word) (r : Reg) :
     (writeLink s offset pc).integer.reg r = s.integer.reg r := by
   simp [writeLink, State.reg, State.setPc, State.setMem]
 
-theorem binsIteration_counter (s : RV64Mixed.State) (branchPC : Word) :
+theorem binsIteration_counter (s : NoCompiler.ISA.RV64.Mixed.State) (branchPC : Word) :
     (binsIteration s branchPC).integer.pc = branchPC ∧
     (binsIteration s branchPC).integer.reg 15 = s.integer.reg 15 + 16 ∧
     (binsIteration s branchPC).integer.reg 14 = s.integer.reg 14 ∧
@@ -57,7 +57,7 @@ private def binsInstr (i : Fin 4) : Instr :=
 set_option maxRecDepth 100000 in
 theorem bins_code_bound (candidate : Bool) (i : Fin 4) :
     (image candidate).fetch (binsPC i) = some (binsRaw i) ∧
-    RV64Mixed.decodeFetched (binsRaw i) = some (.integer (binsInstr i)) := by
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (binsRaw i) = some (.integer (binsInstr i)) := by
   rw [exact_fetch]
   have choices : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by
     have value := i.isLt
@@ -70,11 +70,11 @@ theorem bins_code_bound (candidate : Bool) (i : Fin 4) :
   rcases choices with h | h | h | h <;> subst i <;> cases candidate <;> decide +kernel
 
 private theorem binsStep {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (i : Fin 4)
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : NoCompiler.ISA.RV64.Mixed.State} (i : Fin 4)
     (pc : s.integer.pc = binsPC i) (live : s.integer.exit = none)
     (fetch : os.vm.canFetch (binsPC i) (binsRaw i).1)
     (access : InstrOk os.vm.perm (binsInstr i) s.integer)
-    (effect : RV64Mixed.exec (binsRaw i).1 (.integer (binsInstr i)) s = some t) :
+    (effect : NoCompiler.ISA.RV64.Mixed.exec (binsRaw i).1 (.integer (binsInstr i)) s = some t) :
     Execution.step (machine startupModel (image candidate) pick) (.current ⟨s, os⟩) (.current ⟨t, os⟩) := by
   obtain ⟨raw, decoded⟩ := bins_code_bound candidate i
   rw [← pc] at raw fetch
@@ -83,7 +83,7 @@ private theorem binsStep {candidate : Bool} {os : NoCompiler.Deployment.Linux.LP
     (.exec raw decoded live access effect)
 
 theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : RV64Mixed.State}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = headPC) (live : s.integer.exit = none)
     (fetch : ∀ i : Fin 4, os.vm.canFetch (binsPC i) (binsRaw i).1)
     (writes : ∀ off ∈ ([16, 24] : List Word), os.vm.perm.canWrite (s.integer.reg 15 + off) 8)
@@ -99,8 +99,8 @@ theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linu
     apply binsStep 0 pc live (fetch 0)
     · exact writes 24 (by simp)
     · have h := alignedLinks 24 (by simp)
-      simp [a, writeLink, binReg, binsRaw, binsInstr, RV64Mixed.exec, RV64Mixed.execInteger,
-        NoCompiler.exec, ea, State.setPc, pc, RV64Mixed.Width.bytes, StOp.width] <;> exact h
+      simp [a, writeLink, binReg, binsRaw, binsInstr, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger,
+        NoCompiler.exec, ea, State.setPc, pc, NoCompiler.ISA.RV64.Mixed.Width.bytes, StOp.width] <;> exact h
   have step1 : Execution.step (machine startupModel (image candidate) pick)
       (.current ⟨a, os⟩) (.current ⟨b, os⟩) := by
     apply binsStep (s := a) 1 rfl live (fetch 1)
@@ -110,14 +110,14 @@ theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linu
     · have h : aligned (a.integer.reg 15 + 16) 8 := by
         rw [show a.integer.reg 15 = s.integer.reg 15 from write_reg _ _ _ _]
         exact alignedLinks 16 (by simp)
-      simp [b, writeLink, binReg, binsRaw, binsInstr, RV64Mixed.exec, RV64Mixed.execInteger,
+      simp [b, writeLink, binReg, binsRaw, binsInstr, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger,
         NoCompiler.exec, ea, State.setPc, show a.integer.pc = 0xc56c4 from rfl,
-        RV64Mixed.Width.bytes, StOp.width] <;> exact h
+        NoCompiler.ISA.RV64.Mixed.Width.bytes, StOp.width] <;> exact h
   have step2 : Execution.step (machine startupModel (image candidate) pick)
       (.current ⟨b, os⟩) (.current ⟨c, os⟩) := by
     apply binsStep (s := b) 2 rfl live (fetch 2) trivial
-    simp [c, increment, binReg, binsRaw, binsInstr, RV64Mixed.exec, RV64Mixed.execInteger,
-      NoCompiler.exec, evalI, State.setPc, show b.integer.pc = 0xc56c6 from rfl, RV64Mixed.Width.bytes]
+    simp [c, increment, binReg, binsRaw, binsInstr, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger,
+      NoCompiler.exec, evalI, State.setPc, show b.integer.pc = 0xc56c6 from rfl, NoCompiler.ISA.RV64.Mixed.Width.bytes]
   have cLive : c.integer.exit = none := by
     simpa [c, increment, b, a, writeLink, State.setReg, State.setPc, State.setMem, binReg] using live
   refine .step live step0 (.step live step1 (.step live step2 (.step cLive ?_ (.refl _))))
@@ -132,9 +132,9 @@ theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linu
   have branch : evalBr .bne (c.integer.reg 15) (c.integer.reg 14) =
       (s.integer.reg 15 + 16 != s.integer.reg 14) := by simp [evalBr, count, last]
   unfold binsRaw binsInstr
-  change ((RV64Mixed.execInteger .ordinary (.branch .bne 15 14 (-6)) c.integer).map
+  change ((NoCompiler.ISA.RV64.Mixed.execInteger .ordinary (.branch .bne 15 14 (-6)) c.integer).map
       (fun t => {c with integer := t})) = _
-  simp only [RV64Mixed.execInteger, branch, bne_iff_ne, RV64Mixed.Width.bytes, advance]
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, branch, bne_iff_ne, NoCompiler.ISA.RV64.Mixed.Width.bytes, advance]
   have sign : BitVec.signExtend 64 (-6 : BitVec 13) = (-6 : Word) := by decide
   rw [sign, back, ite_eq_left alignHead]
   simp [binsIteration, c, b, a]
@@ -142,13 +142,13 @@ theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linu
 
 /-- Iterate the audited update, taking the final fallthrough only at the
 end of the batch. The memory writes remain part of the resulting state. -/
-def binsBatch : Nat → RV64Mixed.State → RV64Mixed.State
+def binsBatch : Nat → NoCompiler.ISA.RV64.Mixed.State → NoCompiler.ISA.RV64.Mixed.State
   | 0, s => s
   | 1, s => binsIteration s 0xc56cc
   | n + 2, s => binsBatch (n + 1) (binsIteration s headPC)
 
 theorem bins_batch_steps {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : RV64Mixed.State} {first : Nat} (n : Nat)
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : NoCompiler.ISA.RV64.Mixed.State} {first : Nat} (n : Nat)
     (bound : first + n ≤ 127)
     (pc : s.integer.pc = headPC) (live : s.integer.exit = none)
     (iter : s.integer.reg 15 = BitVec.ofNat 64 (0xe3b00 + 16 * first))
@@ -216,7 +216,7 @@ private theorem allocator_bins_address (k : Nat) (inside : k < 127) {off : Word}
 
 set_option maxRecDepth 100000 in
 theorem actual_bins_batch {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} (atLoop : binsWalk candidate = some s)
+    {s : NoCompiler.ISA.RV64.Mixed.State} (atLoop : binsWalk candidate = some s)
     (pc : s.integer.pc = binsLoopPC) (live : s.integer.exit = none) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
       (.current ⟨s, allocatorOS candidate⟩) (.current ⟨binsBatch 127 s, allocatorOS candidate⟩) := by
@@ -237,7 +237,7 @@ theorem actual_bins_batch {candidate : Bool} {pick : Selector NoCompiler.Deploym
 /-- Compose the entry replay with the inductive loop proof. This avoids
 kernel reduction across all 508 individual loop instructions. -/
 theorem replay_through_bins {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {r : RV64Mixed.State} (random : randomWalk candidate = some r) :
+    {r : NoCompiler.ISA.RV64.Mixed.State} (random : randomWalk candidate = some r) :
     ∃ s, binsWalk candidate = some s ∧
       let os := allocatorOS candidate
       let post := returnState r.integer (NoCompiler.Deployment.Linux.Readlink.output (r.integer.reg 10) allocatorSeed) []

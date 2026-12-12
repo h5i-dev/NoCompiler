@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecOps
 Three registers of the same arrangement (`simdThreeSame`): the bitwise operations and the
 lane-wise `add`, `sub`, `mul`, `mla` and `mls` are upstream's.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem bv2_cases (x : BitVec 2) : x = 0#2 ∨ x = 1#2 ∨ x = 2#2 ∨ x = 3#2 := by
@@ -200,4 +200,4 @@ theorem cov_simdThreeSame (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) 
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

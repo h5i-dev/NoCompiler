@@ -8,12 +8,12 @@ code, such as requant under conv's maps). -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context
 
 /-- `sysHypW_of_regs` with the images agreeing only at the `ecall` words: the scanned domain `D`
     need not cover every changed word, only those holding an `ecall`. -/
-theorem sysHypW_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem sysHypW_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)

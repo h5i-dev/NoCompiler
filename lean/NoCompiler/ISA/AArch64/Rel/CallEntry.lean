@@ -4,7 +4,8 @@ import NoCompiler.ISA.AArch64.Rel.Link
 The actual transfer remains a `Reach` proof, including the loads for a PLT route.
 Resource checks and call composition delegate directly to the shared `Core.CallProof`
 and `Rel.CallProof` abstractions. -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 
 structure CallEntry where
   target : Word
@@ -53,4 +54,4 @@ theorem CallEntry.call {image : Code} {P : Perm} {caller callee : Dom}
     let holds := sound hu
     a64Target.call (.done holds) inside holds.loans body resume
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

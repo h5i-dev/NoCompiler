@@ -1,12 +1,12 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.CallOwn
 
 /-
-System calls (`svc #0`): the rule `Fn.svcOk` is sound for any
+System calls (`svc #0`): the rule `NoCompiler.ISA.AArch64.Typed.Fn.svcOk` is sound for any
 system-call contract the machine uses; the machine's is `sysEnv` (Env.lean). The call is one of
 the contract's (x8 known), its buffer lies in a held capability, and where it returns the type
 after it holds (x0 the result, the buffer's bytes anything).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem held_rangeE {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
@@ -88,15 +88,15 @@ theorem svc_allowed {K : SysContract} {s s' : Arm64.State} {c : SysCall} (hc : c
   have : c' = c := nodup_map_inj K.nodup hc' hc (hn'.symm.trans hn)
   subst this; exact hal
 
-theorem xr_reg {s : Arm64.State} {i : Nat} (hi : i < 31) : xr s i = reg s (Fn.xReg i) := by
-  unfold xr reg Fn.xReg
+theorem xr_reg {s : Arm64.State} {i : Nat} (hi : i < 31) : xr s i = reg s (NoCompiler.ISA.AArch64.Typed.Fn.xReg i) := by
+  unfold xr reg NoCompiler.ISA.AArch64.Typed.Fn.xReg
   simp [Nat.mod_eq_of_lt (show i < 32 by omega), hi]
 
 /-- A byte of the buffer: `i` bytes after its start, `i` below its length. -/
 theorem inBuf_iff {c : SysCall} {s : Arm64.State} {p n : Nat} {w : Bool}
     (hb : c.buf = some (p, n, w)) (x : Word) :
     c.inBuf s x ↔ ∃ i < (xr s n).toNat, x = xr s p + BitVec.ofNat 64 i := by
-  unfold SysCall.inBuf SysCall.len
+  unfold NoCompiler.ISA.AArch64.SysCall.inBuf NoCompiler.ISA.AArch64.SysCall.len
   rw [hb]
   simp only
   constructor
@@ -115,7 +115,7 @@ theorem inBuf_iff {c : SysCall} {s : Arm64.State} {p n : Nat} {w : Bool}
 theorem svc_buf {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {c : SysCall} {p n : Nat} {w : Bool}
     (hb : c.buf = some (p, n, w)) (hp : p < 31) (hn : n < 31) {eb el : IExpr}
-    (heb : S.reg (Fn.xReg p) = some eb) (hel : S.reg (Fn.xReg n) = some el)
+    (heb : S.reg (NoCompiler.ISA.AArch64.Typed.Fn.xReg p) = some eb) (hel : S.reg (NoCompiler.ISA.AArch64.Typed.Fn.xReg n) = some el)
     (hl : f.ent S (.and (.le (.lit 0) el) (.lt el (.lit (2 ^ 64)))) = true)
     (hcap : f.capForN S eb el w = true) :
     el.eval ι = (c.len s : Int) ∧ c.Ok P s ∧
@@ -130,17 +130,17 @@ theorem svc_buf {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : V
     IExpr.eval_add] at hl'
   have hlen : el.eval ι = ((xr s n).toNat : Int) := (hvl.toNat_eq hl'.1 (by omega)).symm
   have hlenc : (c.len s : Int) = ((xr s n).toNat : Int) := by
-    unfold SysCall.len; rw [hb]
-  have hw : c.writes = w := by unfold SysCall.writes; rw [hb]
+    unfold NoCompiler.ISA.AArch64.SysCall.len; rw [hb]
+  have hw : c.writes = w := by unfold NoCompiler.ISA.AArch64.SysCall.writes; rw [hb]
   refine ⟨by rw [hlen, hlenc], ?_⟩
   -- the capability
-  unfold Fn.capForN at hcap
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.capForN at hcap
   obtain ⟨d, hdm, hd⟩ := List.any_eq_true.1 hcap
   simp only [Bool.and_eq_true] at hd
   obtain ⟨hex, hd⟩ := hd
   split at hd
   · rename_i bc hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hd
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := NoCompiler.Typed.byteAccessCheck_spec.mp hd
     by_cases hz : (xr s n).toNat = 0
     · have hno : ∀ x, ¬ c.inBuf s x := fun x hx => by
         obtain ⟨i, hi, -⟩ := (inBuf_iff hb x).1 hx
@@ -195,7 +195,7 @@ theorem svc_ret {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s' : Arm64.State} {ι 
     (hkeep : ∀ y, (Spec.stackRegion E.s0 f.sig.stack).mem y → s'.mem.read8 y = s.mem.read8 y)
     (hown : ∃ F, OwnOk f E S.own s'.mem ι F) :
     s'.pc = s.pc + 4#64 ∧ ∃ ι', Holds f E (f.svcAfter S sc el) s' ι' ∧ ∀ v < f.fresh, ι' v = ι v := by
-  unfold SysCall.Allowed at hal
+  unfold NoCompiler.ISA.AArch64.SysCall.Allowed at hal
   rw [hx] at hal
   simp only [Bool.false_eq_true, ↓reduceIte] at hal
   obtain ⟨hrun', hpc', hsp', hv', hps', ⟨r, hreg, hres⟩, -, -, -⟩ := hal
@@ -255,7 +255,7 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
         ∀ v < f.fresh, ι' v = ι v := by
   have hs := C.sigOk
   have hE := C.caps
-  unfold Fn.svcOk at hok
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.svcOk at hok
   cases he8 : S.reg 8 with
   | none => rw [he8] at hok; cases hok
   | some e =>
@@ -275,11 +275,11 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
     rw [hpol]; trivial
   obtain ⟨hcm, hn8⟩ := svc_call h he8 ht hfc
   obtain ⟨hhandoff, hauthorize⟩ :=
-    Lower.checkHandoff_sound h.run P (Lower.checkHandoff_svc s.pc)
+    NoCompiler.ISA.AArch64.Lowering.checkHandoff_sound h.run P (NoCompiler.ISA.AArch64.Lowering.checkHandoff_svc s.pc)
   have hrunning : s.status = .Running := by
     by_cases hr : s.status = .Running
     · exact hr
-    · simp [Lower.handoff, Lower.isSvc, Lower.svc, hr] at hhandoff
+    · simp [Lowering.handoff, NoCompiler.ISA.AArch64.Lowering.isSvc, NoCompiler.ISA.AArch64.Lowering.svc, hr] at hhandoff
   -- every step is the call's
   have hsteps : ∀ s', Step c P s s' → sysEnv.step s s' := by
     intro s' hs'
@@ -294,14 +294,14 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
   have hex : ∀ (hOk : sysEnv.Ok P s), ∃ s', Step c P s s' := fun hOk => by
     have hSys : sysEnv.Ok P s := by
       have ho := hauthorize hOk
-      simpa [Lower.instrOkWithSvc, Lower.isSvc, Lower.svc] using ho
+      simpa [NoCompiler.ISA.AArch64.Lowering.instrOkWithSvc, NoCompiler.ISA.AArch64.Lowering.isSvc, NoCompiler.ISA.AArch64.Lowering.svc] using ho
     obtain ⟨s', hst⟩ := sysEnv.total s hrunning ⟨sc, hcm, hn8⟩
     exact ⟨s', .svc hrunning hi hSys hst⟩
   have hnob : sc.buf = none → sc.Ok P s := fun hb x hx => by
-    unfold SysCall.inBuf at hx; rw [hb] at hx; exact hx.elim
+    unfold NoCompiler.ISA.AArch64.SysCall.inBuf at hx; rw [hb] at hx; exact hx.elim
   have hexit : ∀ s', sc.Allowed s s' → sc.exits = true → f.Ended s' ∧ MemOk f E s'.mem := by
     intro s' hal' hxe
-    unfold SysCall.Allowed at hal'
+    unfold NoCompiler.ISA.AArch64.SysCall.Allowed at hal'
     rw [if_pos hxe] at hal'
     subst hal'
     exact ⟨⟨hmay hxe, _, rfl⟩, h.mem⟩
@@ -329,7 +329,7 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
         (∀ x, ¬ (sc.writes = true ∧ sc.inBuf s x) → s'.mem.read8 x = s.mem.read8 x) ∧
         MemMono s.mem s'.mem := by
       intro s' hal' hxe
-      unfold SysCall.Allowed at hal'
+      unfold NoCompiler.ISA.AArch64.SysCall.Allowed at hal'
       rw [hxe] at hal'
       simp only [Bool.false_eq_true, ↓reduceIte] at hal'
       obtain ⟨-, -, -, -, -, -, hm8, hperm, hlazy⟩ := hal'
@@ -337,8 +337,8 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
     cases hb : sc.buf with
     | none =>
       rw [hb] at hok
-      have hw : sc.writes = false := by unfold SysCall.writes; rw [hb]
-      refine ⟨hnob hb, .lit 0, by simp [SysCall.len, hb], by simp [IExpr.lit, IExpr.maxVar], hok,
+      have hw : sc.writes = false := by unfold NoCompiler.ISA.AArch64.SysCall.writes; rw [hb]
+      refine ⟨hnob hb, .lit 0, by simp [NoCompiler.ISA.AArch64.SysCall.len, hb], by simp [IExpr.lit, IExpr.maxVar], hok,
         fun s' hal' hxe => ?_⟩
       obtain ⟨hm8, hmono⟩ := hmemOf s' hal' hxe
       have h8 : ∀ a, s'.mem.read8 a = s.mem.read8 a := fun a => hm8 a (fun ⟨hw', _⟩ => by
@@ -351,17 +351,17 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
       rw [hb] at hok
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
       obtain ⟨⟨hp, hn⟩, hok⟩ := hok
-      cases heb : S.reg (Fn.xReg p) with
+      cases heb : S.reg (NoCompiler.ISA.AArch64.Typed.Fn.xReg p) with
       | none => rw [heb] at hok; cases hok
       | some eb =>
-      cases hel : S.reg (Fn.xReg n) with
+      cases hel : S.reg (NoCompiler.ISA.AArch64.Typed.Fn.xReg n) with
       | none => rw [heb, hel] at hok; cases hok
       | some el =>
       rw [heb, hel] at hok
       simp only [Bool.and_eq_true] at hok
       obtain ⟨⟨⟨hl, hfl⟩, hcap⟩, hedge⟩ := hok
       obtain ⟨hlen, hOk, hnst, hloc⟩ := svc_buf C h hb hp hn heb hel hl hcap
-      have hwe : sc.writes = w := by unfold SysCall.writes; rw [hb]
+      have hwe : sc.writes = w := by unfold NoCompiler.ISA.AArch64.SysCall.writes; rw [hb]
       refine ⟨hOk, el, hlen, Ty.le_maxVar_reg (lookup_mem hel), hedge, fun s' hal' hxe => ?_⟩
       obtain ⟨hm8, hmono⟩ := hmemOf s' hal' hxe
       have hst : ∀ y, (Spec.stackRegion E.s0 f.sig.stack).mem y → s'.mem.read8 y = s.mem.read8 y :=
@@ -389,4 +389,4 @@ theorem svc_sound {f : Fn} {c : Code} {E : Env} {P : Perm} {S : Ty} {s : Arm64.S
     exact .inr ⟨_, ι', hedge, by rw [hpc', hpc, pcOf_succ], hH, hlow⟩
   · exact .inl (hexit s' hal' hxe)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

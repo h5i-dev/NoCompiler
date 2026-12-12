@@ -23,8 +23,8 @@ theorem take {σ : Type} {step : σ → σ → Prop} {D : σ → Prop} {s t : σ
 
 /-- A successful live resolver lookup is installed into the actual node
 field, including the finalized callback provenance consumed by dispatch. -/
-theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem populate_conv_node {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s inner found t : NoCompiler.Deployment.Linux.Config OS} {node : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -48,11 +48,11 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨a, move, tail⟩ := take publish (by unfold NodePublishPC; rw [start]; decide)
   have aEq := ordinary_process_effect image start (raw := 0x00050593)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00050593) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00050593) =
       some (.integer (.iop .addi 11 10 0)) by decide) (by decide)
     (endState := (found.cpu.integer.setReg 11 (found.cpu.integer.reg 10)).setPc 0x8a848)
     (by
-      simp only [RV64Mixed.execInteger, NoCompiler.exec, start]
+      simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, start]
       have register : evalI .addi (found.cpu.integer.reg 10) ((0 : BitVec 12).signExtend 64) = found.cpu.integer.reg 10 :=
         BitVec.add_zero _
       rw [register]
@@ -61,10 +61,10 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, clear, tail⟩ := take tail (by unfold NodePublishPC; rw [aPc]; decide)
   have bEq := ordinary_process_effect image aPc (raw := 0x00000513)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00000513) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00000513) =
       some (.integer (.iop .addi 10 0 0)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 10 0).setPc 0x8a84c)
-    (by simp only [RV64Mixed.execInteger, NoCompiler.exec, aPc, State.reg_zero]; rfl) clear
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, aPc, State.reg_zero]; rfl) clear
   have bPc : b.cpu.integer.pc = 0x8a84c := congrArg State.pc bEq
   have bSlot : b.cpu.integer.reg 8 = node + 56 := by
     rw [bEq, State.setPc_reg, State.reg_setReg_other _ 10 _ 8 (by decide),
@@ -89,8 +89,8 @@ theorem populate_conv_node {OS : Type} {img : RV64Mixed.Image}
 
 /-- The registered table's concrete Conv2D tag forces a successful lookup;
 the caller can publish its verified callback without assuming a non-null result. -/
-theorem populate_conv_node_present {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem populate_conv_node_present {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s inner found t : NoCompiler.Deployment.Linux.Config OS} {node : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -127,8 +127,8 @@ theorem populate_conv_node_present {OS : Type} {img : RV64Mixed.Image}
 
 /-- The actual resolver initializer establishes the empty live table before
 any builtin is inserted. The unused record bytes may have arbitrary contents. -/
-theorem initialize_resolver {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem initialize_resolver {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -142,11 +142,11 @@ theorem initialize_resolver {OS : Type} {img : RV64Mixed.Image}
   let addr := s.cpu.integer.reg 2 + 528
   have eq := ordinary_process_effect image pc (raw := 0x20012823)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x20012823) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x20012823) =
       some (.integer (.store .sw 2 0 528)) by decide) (by decide)
     (endState := (s.cpu.integer.setMem (writeLE s.cpu.integer.mem addr 0 4)).setPc 0x8358c)
     (by
-      simp only [RV64Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero]
+      simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero]
       have align : aligned (ea s.cpu.integer 2 528) StOp.sw.width := alignedCount
       rw [ite_eq_left align]
       rfl) step
@@ -227,7 +227,7 @@ private theorem stamp_replay {site : AddSite} {s t : State}
   subst t
   exact atExit
 
-private theorem bindStamp {img : RV64Mixed.Image} (site : AddSite)
+private theorem bindStamp {img : NoCompiler.ISA.RV64.Mixed.Image} (site : AddSite)
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img (codeAt site) = true := by
   have source : bindB Person.Program.Original.imgL (codeAt site) = true := by
     rw [bindB_eq, Person.Program.Original.fetchL]
@@ -284,8 +284,8 @@ private theorem readCounter (m : Mem) (sp : Word) (n : Nat) (bound : n < 5) :
 
 /-- The exact two writes after insertion mark the new live resolver slot
 as builtin Conv2D and increment the length. Older records are preserved. -/
-theorem finish_insert_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem finish_insert_exact {site : AddSite} {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s mid t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -446,8 +446,8 @@ theorem finish_insert_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
 
 /-- The exact two writes after insertion mark the new live resolver slot
 as builtin Conv2D and increment the length. Older records are preserved. -/
-theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem finish_insert_at {site : AddSite} {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s mid t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -466,8 +466,8 @@ theorem finish_insert_at {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
 
 #print axioms finish_insert_exact
 
-theorem finish_insert {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem finish_insert {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s mid t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -489,8 +489,8 @@ end Stamp
 
 /-- The actual Conv2D registration preparation initializes the temporary
 record while preserving the count, tags, and callbacks in the live table. -/
-theorem prepare_conv_preserves_resolver {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem prepare_conv_preserves_resolver {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)

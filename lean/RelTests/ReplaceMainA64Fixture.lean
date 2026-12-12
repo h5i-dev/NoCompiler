@@ -1,10 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:
-    `A64.Fn.check` re-checks it against the decoded image. -/
+    `NoCompiler.ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/
 
 namespace RelTests.ReplaceMainA64.Left
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `main` (Safe) -/
@@ -93,10 +94,10 @@ end RelTests.ReplaceMainA64.Left
 
 
 /-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:
-    `A64.Fn.check` re-checks it against the decoded image. -/
+    `NoCompiler.ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/
 
 namespace RelTests.ReplaceMainA64.Right
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `main` (Safe) -/

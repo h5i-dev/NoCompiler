@@ -62,8 +62,8 @@ def resolver {OS : Type} (pick : OS → State → Outcome OS)
 def attach {OS : Type} (head : Option Word) (c : Config OS) : Config (Registered OS) :=
   ⟨c.cpu, ⟨c.os, head⟩⟩
 
-theorem lift_next {OS : Type} {img : RV64Mixed.Image} {perm : OS → Perm}
-    {fetch : OS → Word → RV64Mixed.Width → Prop}
+theorem lift_next {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image} {perm : OS → Perm}
+    {fetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {base : OS → State → Outcome OS → Prop} {pick : OS → State → Outcome OS}
     (oldRegistration : ∀ os s o, s.reg Reg.a7 = syscallNumber → base os s o →
       o = .unsupported syscallNumber)

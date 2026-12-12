@@ -112,27 +112,27 @@ theorem l4 (T : Typed.TokEnv) {inL inR : Linux.Input} {l r : LinuxA64.Choice} {p
     let s := LinuxA64.initial (image false) inL l
     let t := LinuxA64.initial (image true) inR r
     (code false).LoadedA s.mem ∧ (code true).LoadedA t.mem ∧
-    TotalRefine (A64.Step (code false) top) (A64.Step (code true) top)
-      (A64.InD D) (A64.InD D) Obs s t ∧
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code true) top)
-      (A64.Step (code true) ((A64.Sig.spec (main true).sig T).perm mainArgs t)) (A64.InD D) t ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) t ∧
-    Core.Exec (A64.Step (code true) top) (A64.InD D)
-      ((A64.Sig.spec (main true).sig T).Done mainArgs t) t :=
+    TotalRefine (NoCompiler.ISA.AArch64.Step (code false) top) (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.InD D) (NoCompiler.ISA.AArch64.InD D) Obs s t ∧
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.Step (code true) ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).perm mainArgs t)) (NoCompiler.ISA.AArch64.InD D) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D) t ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).Done mainArgs t) t :=
   certificate.sound T coupled aux legalL legalR
 
 /-- With a contract-respecting syscall handler, the candidate ELF is memory-safe and
     every hardware execution terminates with the checked postcondition. -/
 theorem candidateHw (T : Typed.TokEnv) (input : Linux.Input) (choice : LinuxA64.Choice)
     {policy : Linux.Policy} (legal : (LinuxA64.target policy (image true)).legal input choice)
-    {svc : Arm64.State → Arm64.State} (handler : A64.Adequacy.HandlerOk svc) :
+    {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let s := LinuxA64.initial (image true) input choice
-    let spec := A64.Sig.spec (main true).sig T
-    (∀ t, A64.HwRun svc D s t → A64.InD D t →
-      (∃ t', A64.HwStep svc t t') ∧
-      ∀ t', A64.HwStep svc t t' → A64.Step (code true) (spec.perm mainArgs s) t t') ∧
-    (∀ t, A64.HwRun svc D s t → ¬ A64.InD D t → spec.Done mainArgs s t) ∧
-    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, A64.InD D (f n) ∧ A64.HwStep svc (f n) (f (n + 1)) := by
+    let spec := NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → NoCompiler.ISA.AArch64.InD D t →
+      (∃ t', NoCompiler.ISA.AArch64.HwStep svc t t') ∧
+      ∀ t', NoCompiler.ISA.AArch64.HwStep svc t t' → NoCompiler.ISA.AArch64.Step (code true) (spec.perm mainArgs s) t t') ∧
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → ¬ NoCompiler.ISA.AArch64.InD D t → spec.Done mainArgs s t) ∧
+    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, NoCompiler.ISA.AArch64.InD D (f n) ∧ NoCompiler.ISA.AArch64.HwStep svc (f n) (f (n + 1)) := by
   let s := LinuxA64.initial (image true) input choice
   have limits := noFootprint (σ := (main true).sig) rfl rfl T mainArgs s (code true)
   exact certificate.hardware T input choice legal handler (mainPre true T s) limits.1 limits.2

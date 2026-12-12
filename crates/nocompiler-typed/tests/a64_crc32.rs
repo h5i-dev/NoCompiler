@@ -1,10 +1,10 @@
 //! The AArch64 CRC32 instructions (`CRC32{B,H,W,X}`, `CRC32C{B,H,W,X}`, FEAT_CRC32) in
-//! nocompiler's profile (`A64.access` gives them no memory access, `dpDest` havocs `Rd`) against
+//! nocompiler's profile (`ISA.AArch64.access` gives them no memory access, `dpDest` havocs `Rd`) against
 //! QEMU:
 //!
 //! * semantics: QEMU user mode (`qemu-aarch64-static -cpu max` and `-cpu cortex-a76`) runs a
 //!   static program that loads x0 to x30 from a table, executes one CRC32 instruction, and writes
-//!   x0 to x30 back. The same word, at a code address, is one step of `A64.Step` in `a64exec`
+//!   x0 to x30 back. The same word, at a code address, is one step of `ISA.AArch64.Step` in `a64exec`
 //!   (decode, `InstrOk`, upstream's `evalCrc32`); the 31 registers must agree, case by case.
 //!   Every variant: both polynomials, the four data sizes, random register numbers with 31
 //!   (`wzr`/`xzr`) and aliased operands forced, and register values that are random, 0, all
@@ -293,7 +293,7 @@ fn qemu_run(tmp: &Path, cpu: &str, words: &[u32], ins: &[Regs]) -> Vec<Regs> {
         .collect()
 }
 
-/// Nocompiler's result for one case: one step of `A64.Step` (`cmd = None`), or a mutant
+/// Nocompiler's result for one case: one step of `ISA.AArch64.Step` (`cmd = None`), or a mutant
 /// (`crcmut K`) applied outside the step relation.
 fn lean_run(d: &mut Driver, cmd: Option<&str>, w: u32, r: &Regs) -> Regs {
     d.send("new");

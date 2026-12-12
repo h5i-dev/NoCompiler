@@ -13,7 +13,7 @@ patch's bytes again.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 /-- The word at `pc`, if it is fetched and decodes, is not an `ecall` and has no static
@@ -30,12 +30,12 @@ def succOutB (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (pc : Word
         | some L => L.all fun q => !decide (D.mem q)
         | none => true
 
-theorem noReenter {E : SysEnv} {imgL : Image} {P Dr D : Dom} {s0 : RV64Mixed.State} {e : Word}
+theorem noReenter {E : SysEnv} {imgL : Image} {P Dr D : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State} {e : Word}
     {C : List Word} (hcfi : CfiHyp E imgL P s0 D e) (hcall : CallHyp E imgL P s0 D e C)
     (hsub : ∀ pc, Dr.mem pc → P.mem pc)
     (hscan : ∀ pc, Dr.mem pc → ¬ D.mem pc → succOutB imgL.fetch D pc = true)
     (hC : ∀ c ∈ C, ¬ Dr.mem c) :
-    ∀ {a u : RV64Mixed.State}, ReachedM E imgL P s0 a → ¬ D.mem a.integer.pc →
+    ∀ {a u : NoCompiler.ISA.RV64.Mixed.State}, ReachedM E imgL P s0 a → ¬ D.mem a.integer.pc →
       ReachedM E imgL Dr a u → inP Dr u → ¬ D.mem u.integer.pc := by
   intro a u reach ha run hu
   induction run with

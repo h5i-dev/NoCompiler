@@ -108,7 +108,7 @@ theorem agree {l r : State} {Z : Word → Prop} {T : TokEnv} {ι : Val} {F : Tok
     blockWords l = blockWords r := by
   have regs (i : Nat) : regN l i = regN r i := by
     by_cases lt : i < 32
-    · simpa only [regN, dite_eq_left lt, RV64.Lower.view, Option.elim] using data.reg (some ⟨i, lt⟩) rfl
+    · simpa only [regN, dite_eq_left lt, NoCompiler.ISA.RV64.Lowering.view, Option.elim] using data.reg (some ⟨i, lt⟩) rfl
     · simp only [regN, dite_eq_right lt]
   have reg10 : regN l 10 = BitVec.ofInt 64 (ι 0) :=
     reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))

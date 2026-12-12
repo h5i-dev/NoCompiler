@@ -66,31 +66,31 @@ private def unalignedEntryPCs : List Word :=
       [0xcaaea, 0xcaaf0, 0xcaaf6, 0xcaafa, 0xcab04, 0xcab24, 0xcabac, 0xcabb4, 0xcabc6] ++
       unalignedSingle.map Row.pc ++ [0xcab98]
 
-def UnalignedWordcopyPC (s : RV64Mixed.State) : Prop :=
+def UnalignedWordcopyPC (s : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   s.integer.pc ∈ unalignedEntryPCs ∨ WithLast UnalignedBody unalignedLast s
 
-private theorem unalignedSetupCovers (s : RV64Mixed.State)
+private theorem unalignedSetupCovers (s : NoCompiler.ISA.RV64.Mixed.State)
     (h : s.integer.pc ∈ unalignedSetup.map Row.pc) : UnalignedWordcopyPC s := by
   exact .inl (by unfold unalignedEntryPCs; simp only [List.map_append, List.mem_append, h, true_or, or_true])
 
-private theorem unalignedR3TestCovers (s : RV64Mixed.State)
+private theorem unalignedR3TestCovers (s : NoCompiler.ISA.RV64.Mixed.State)
     (h : s.integer.pc ∈ unalignedR3Test.map Row.pc) : UnalignedWordcopyPC s := by
   exact .inl (by unfold unalignedEntryPCs; simp only [List.map_append, List.mem_append, h, true_or, or_true])
 
-private theorem unalignedR1TestCovers (s : RV64Mixed.State)
+private theorem unalignedR1TestCovers (s : NoCompiler.ISA.RV64.Mixed.State)
     (h : s.integer.pc ∈ unalignedR1Test.map Row.pc) : UnalignedWordcopyPC s := by
   exact .inl (by unfold unalignedEntryPCs; simp only [List.map_append, List.mem_append, h, true_or, or_true])
 
-theorem unaligned_entry_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem unaligned_entry_route {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {words : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaace) (live : s.integer.exit = none)
     (count : s.integer.reg 12 = BitVec.ofNat 64 words) (positive : 0 < words) (finite : words < 2^64)
-    (run : Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     ∃ u, u.integer.pc = ([0xcabb6, 0xcaafe, 0xcab9a, 0xcab14] : List Word)[words % 4]! ∧
       u.integer.exit = none ∧ u.integer.reg 10 = s.integer.reg 10 ∧
       u.integer.reg 12 = s.integer.reg 12 ∧ u.integer.mem = s.integer.mem ∧
-      Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC u t := by
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC u t := by
   have check : checked img.fetch 0xcaaea unalignedSetup = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
   obtain ⟨a, aPc, prep, tail⟩ := replay_region check entry (by decide +kernel) unalignedSetupCovers run
@@ -234,10 +234,10 @@ theorem unaligned_entry_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixe
   · rw [gEq, State.setPc_reg, fEq, State.setPc_reg]; exact e2
   · rw [gEq, State.setPc_mem, fEq, State.setPc_mem]; exact eM
 
-private theorem unaligned_exit {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem unaligned_exit {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcab98)
-    (run : Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     t.integer.pc = 0xcab12 ∧ t.integer.mem = s.integer.mem := by
   obtain ⟨next, step, rest⟩ := take_region_step run (.inl (by rw [entry]; decide +kernel))
   have taken := direct_jump (word := 0xbfad) (off := -134) (to := 0xcab12)
@@ -250,8 +250,8 @@ private theorem unaligned_exit {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mix
   rw [done]
   exact ⟨pc, by rw [taken, State.setPc_mem]⟩
 
-private theorem unaligned_prepared {shape : BurstSpan} {img : RV64Mixed.Image} {P : Perm}
-    {s t : RV64Mixed.State} {dst : Word} {words block : Nat}
+private theorem unaligned_prepared {shape : BurstSpan} {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm}
+    {s t : NoCompiler.ISA.RV64.Mixed.State} {dst : Word} {words block : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : shape ∈ unalignedResidues) (pc : s.integer.pc = first shape.rows shape.stop)
     (live : s.integer.exit = none)
@@ -259,7 +259,7 @@ private theorem unaligned_prepared {shape : BurstSpan} {img : RV64Mixed.Image} {
     (dstPin : s.integer.reg shape.firstReg = dst) (size : shape.finish - shape.start + 8 = 8*block)
     (count : s.integer.reg 12 = BitVec.ofNat 64 (words - block + 4))
     (groups : 4 ∣ words - block) (fits : block ≤ words) (finite : 8*words < 2^64)
-    (run : Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     t.integer.pc = 0xcab12 ∧ ∀ x, 8*words ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x := by
   obtain ⟨u, body, rest⟩ := split_run (D := WithLast UnalignedBody unalignedLast)
     (fun _ => Or.inr) run
@@ -273,10 +273,10 @@ private theorem unaligned_prepared {shape : BurstSpan} {img : RV64Mixed.Image} {
   apply frame
   rwa [total, dstPin]
 
-private theorem unaligned_one_small {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem unaligned_one_small {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcab06) (live : s.integer.exit = none)
-    (run : Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     t.integer.pc = 0xcab12 ∧ ∀ x, 8 ≤ (x - s.integer.reg 10).toNat → t.integer.mem x = s.integer.mem x := by
   have check : checked img.fetch 0xcab12 unalignedSingle = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
@@ -294,13 +294,13 @@ private theorem unaligned_one_small {img : RV64Mixed.Image} {P : Perm} {s t : RV
 
 /-- All four residue branches of the actual unaligned-source word-copy
 helper end at its return and write only to the requested destination. -/
-theorem unaligned_wordcopy_frame {img : RV64Mixed.Image} {P : Perm}
-    {s t : RV64Mixed.State} {words : Nat}
+theorem unaligned_wordcopy_frame {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm}
+    {s t : NoCompiler.ISA.RV64.Mixed.State} {words : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaace) (live : s.integer.exit = none)
     (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (positive : 0 < words) (finite : 8*words < 2 ^ 64)
-    (run : Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     t.integer.pc = 0xcab12 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
       t.integer.mem x = s.integer.mem x := by
   obtain ⟨u, route, uLive, u0, u2, uMem, rest⟩ :=
@@ -508,7 +508,7 @@ theorem unaligned_wordcopy_frame {img : RV64Mixed.Image} {P : Perm}
     intro x outside
     rw [frame x outside, jumped, State.setPc_mem, vMem, uMem]
 
-private theorem alignedWordcopySupported (s : RV64Mixed.State)
+private theorem alignedWordcopySupported (s : NoCompiler.ISA.RV64.Mixed.State)
     (inside : AlignedWordcopyPC s) : MemcpyPC s.integer.pc := by
   rcases inside with setup | dispatch | (small | body) | ⟨route, site, selected⟩
   · have h : ((alignedDispatch ++ alignedLookup).map Row.pc).all isMemcpyPC = true := by decide +kernel
@@ -520,7 +520,7 @@ private theorem alignedWordcopySupported (s : RV64Mixed.State)
   · exact alignedWithLastSupported s body
   · exact alignedSelectedSupported site s selected
 
-private theorem unalignedWordcopySupported (s : RV64Mixed.State)
+private theorem unalignedWordcopySupported (s : NoCompiler.ISA.RV64.Mixed.State)
     (inside : UnalignedWordcopyPC s) : MemcpyPC s.integer.pc := by
   rcases inside with entry | body | final
   · have h : unalignedEntryPCs.all isMemcpyPC = true := by decide +kernel
@@ -531,8 +531,8 @@ private theorem unalignedWordcopySupported (s : RV64Mixed.State)
 
 /-- Complete forward word-copy bodies in the Linux semantics. The terminal
 PC is the machine's real return instruction for the selected helper. -/
-theorem wordcopy_process_frame {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem wordcopy_process_frame {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {words : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -564,7 +564,7 @@ def helperPCs : List Word :=
   alignedEntries.flatMap (fun r => r.stop :: r.rows.map Row.pc) ++
   unalignedEntryPCs ++ (unalignedBurst ++ unalignedLast).map Row.pc ++ [0xcab8a]
 
-theorem alignedInsideHelper {s : RV64Mixed.State}
+theorem alignedInsideHelper {s : NoCompiler.ISA.RV64.Mixed.State}
     (inside : AlignedWordcopyPC s) : s.integer.pc ∈ helperPCs := by
   have body (h : WithLast AlignedBody alignedLast s) : s.integer.pc ∈ helperPCs := by
     rcases h with (burst | loop | carry | jump) | last
@@ -589,7 +589,7 @@ theorem alignedInsideHelper {s : RV64Mixed.State}
     simp only [helperPCs, List.mem_append, h, or_true, true_or]
   · exact body inBody
 
-theorem unalignedInsideHelper {s : RV64Mixed.State}
+theorem unalignedInsideHelper {s : NoCompiler.ISA.RV64.Mixed.State}
     (inside : UnalignedWordcopyPC s) : s.integer.pc ∈ helperPCs := by
   rcases inside with entry | (burst | loop) | last
   · simp only [helperPCs, List.mem_append, entry, true_or, or_true]
@@ -602,17 +602,17 @@ def retainedRegs : List Reg := [1, 2, 8, 9, 18, 19]
 private noncomputable def checkRetained (pc : Word) : Bool :=
   match fetchG Person.Program.Original.getL 0x8341c pc with
   | some raw =>
-    match RV64Mixed.decodeFetched raw with
+    match NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
     | some (.integer i) => retainedRegs.all (fun r => instrDst i != some r)
     | _ => false
   | none => false
 
 private theorem retainedChecked : helperPCs.all checkRetained = true := by decide +kernel
 
-private theorem helperRetains {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {r : Reg}
+private theorem helperRetains {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} {r : Reg}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (reg : r ∈ retainedRegs)
-    (inside : s.integer.pc ∈ helperPCs) (step : RV64Mixed.Step img P s t) :
+    (inside : s.integer.pc ∈ helperPCs) (step : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     t.integer.reg r = s.integer.reg r := by
   have covered : helperPCs.all isMemcpyPC = true := by decide +kernel
   obtain ⟨raw, i, left, right, decode, _, _, _⟩ := Person.Program.Tensor.EvalFrame.memcpyStoreOperands
@@ -625,11 +625,11 @@ private theorem helperRetains {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixe
   have fetched := image.elim (fun eq => eq.symm ▸ left) (fun eq => eq.symm ▸ right)
   exact execInteger_reg_other (execInteger_of_bound fetched decode step) untouched
 
-theorem wordcopy_keeps_regs {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {r : Reg}
+theorem wordcopy_keeps_regs {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} {r : Reg}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (reg : r ∈ retainedRegs)
-    (run : Core.Run (RV64Mixed.Step img P) AlignedWordcopyPC s t ∨
-      Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) AlignedWordcopyPC s t ∨
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s t) :
     t.integer.reg r = s.integer.reg r := by
   rcases run with aligned | unaligned
   · induction aligned with

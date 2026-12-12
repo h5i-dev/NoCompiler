@@ -1,6 +1,6 @@
-import NoCompiler.ISA.AArch64.Spec
+import NoCompiler.ISA.AArch64.Model.Spec
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
-import NoCompiler.ISA.AArch64.Adequacy
+import NoCompiler.ISA.AArch64.Model.Adequacy
 
 /-!
 Transfer of checked facts across AArch64 proof regions.
@@ -24,7 +24,8 @@ source fact. `transfer` gives the facts that do transfer whatever the report say
 gives all of them when the report is empty. Both checks run in the kernel (`decide`).
 -/
 
-namespace NoCompiler.A64.Rel.Facts
+namespace NoCompiler.ISA.AArch64.Rel.Facts
+open NoCompiler.ISA.AArch64.Typed
 open Arm64
 
 /-- A 64-bit value of a state, read through registers and memory. -/
@@ -464,4 +465,4 @@ theorem MemFrame.writeSized {s t : Arm64.State} {a : Term} {sz : MemWidth} {v : 
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
   exact hj
 
-end NoCompiler.A64.Rel.Facts
+end NoCompiler.ISA.AArch64.Rel.Facts

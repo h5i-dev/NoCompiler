@@ -464,9 +464,9 @@ theorem shape_prepare {s : State} (pc : s.pc = 0x909c8) (live : s.exit = none)
         exact shape_link_after_header separate
 
 private theorem fixedWidthEffect {s t : State} {i : Instr}
-    (run : RV64Mixed.execInteger .ordinary i s = some t)
+    (run : NoCompiler.ISA.RV64.Mixed.execInteger .ordinary i s = some t)
     (a : aligned t.pc 4) : NoCompiler.exec i s = some t := by
-  cases i <;> simp only [RV64Mixed.execInteger, RV64Mixed.Width.bytes, NoCompiler.exec,
+  cases i <;> simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.Mixed.Width.bytes, NoCompiler.exec,
     NoCompiler.jumpTo, Option.map_some, Option.map_none] at run ⊢
   all_goals repeat' (first | contradiction | split at run)
   all_goals try simp only [Option.map_some, Option.some.injEq] at run
@@ -518,8 +518,8 @@ private theorem shapePrepIndex {s : State} (inside : inDom ShapeEnter.domain s)
     rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
     bv_omega
 
-private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem boundAlignedProcessStep {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {code : Code} {s t : NoCompiler.Deployment.Linux.Config OS}
     (binding : bindB img code = true)
@@ -535,7 +535,7 @@ private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
     intro bad
     have eq : raw = 0x00000073 := (Prod.mk.inj (Option.some.inj bad)).2
     subst raw
-    have ecall : RV64Mixed.decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide
+    have ecall : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide
     cases Option.some.inj (decode.symm.trans ecall)
     exact neSys rfl
   have hw := (NoCompiler.Deployment.Linux.hardware_projection noSys one).1
@@ -550,8 +550,8 @@ private theorem boundAlignedProcessStep {OS : Type} {img : RV64Mixed.Image}
     subst op
     exact .exec live stepCode ok (fixedWidthEffect effect align)
 
-theorem bound_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem bound_aligned_process_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {code : Code} {D : Dom} {s t : NoCompiler.Deployment.Linux.Config OS}
     (binding : bindB img code = true)
@@ -578,8 +578,8 @@ def alignedCodeRow (code : Code) (k : Nat) : Bool := Id.run do
 
 /-- Lift a statically covered contiguous replay interval to Linux by
 checking each encoded successor's base-ISA alignment. -/
-theorem contiguous_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem contiguous_aligned_process_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {code : Code} {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
     (binding : bindB img code = true) (base : aligned code.base 4)
@@ -636,8 +636,8 @@ private theorem shapePrepCovered (s : State) (inside : inDom ShapeEnter.domain s
 
 /-- Project the actual prefix of GetTensorShape through the already checked
 fixed-width replay. The two exit cutpoints both precede dynamic transfers. -/
-theorem shape_prepare_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_prepare_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -680,13 +680,13 @@ structure ShapeMemcpyEntry (s t : State) : Prop where
     4 ≤ (x - s.reg 10).toNat → t.mem x = s.mem x
 
 set_option maxHeartbeats 500000 in
-theorem shape_enter_memcpy {img : RV64Mixed.Image} {P : Perm}
-    {s : State} {a t : RV64Mixed.State}
+theorem shape_enter_memcpy {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm}
+    {s : State} {a t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (facts : ShapeBeforeMemcpy s a.integer)
     (frame : ∀ x, 16 ≤ (x - (s.reg 2 - 16)).toNat →
       4 ≤ (x - s.reg 10).toNat → a.integer.mem x = s.mem x)
-    (step : RV64Mixed.Step img P a t) : ShapeMemcpyEntry s t.integer := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step img P a t) : ShapeMemcpyEntry s t.integer := by
   have checked : NoCompiler.Deployment.RV64.bindB img ShapeEnter.code = true := by
     rcases image with rfl | rfl
     · exact shapeEnter_bound.1
@@ -700,9 +700,9 @@ theorem shape_enter_memcpy {img : RV64Mixed.Image} {P : Perm}
     subst code
     have opEq := Option.some.inj (decoder.symm.trans decoded)
     subst op
-    have call : RV64Mixed.exec .ordinary (.integer (.jalr 1 1 56)) a =
+    have call : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.jalr 1 1 56)) a =
         some { a with integer := (a.integer.setReg 1 0x909f8).setPc 0xc9a28 } := by
-      simp only [RV64Mixed.exec, RV64Mixed.execInteger, facts.pc]
+      simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, facts.pc]
       rw [facts.targetBase]
       rfl
     have same := Option.some.inj (effect.symm.trans call)

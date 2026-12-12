@@ -1,10 +1,11 @@
 import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-!
 Typed loops on the linked ARMv7E-M ELFs (`tests/fixtures/armv7em`, `sum_words` and `fill_words`,
-clang -O2 with unrolling disabled), checked by `Fn.check` and lifted to `Meets` (memory safety,
+clang -O2 with unrolling disabled), checked by `NoCompiler.ISA.Armv7EM.Typed.Fn.check` and lifted to `Meets` (memory safety,
 termination, preserved registers) by `Fn.check_sound`.
 
 * `sum_words(p, n)` (M4 0x800004c, 24 bytes; M7 0x800004c, 22 bytes): `cbz r1` to an early
@@ -24,7 +25,7 @@ no loop declaration (the back edge has no measure), a measure that does not decr
 too-weak invariant, and the M4 record against the M7 layout.
 -/
 namespace RelTests.Armv7emLoop
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Typed (Sig)
 open NoCompiler.Logic (IExpr Constr)
 
@@ -126,27 +127,27 @@ def fillM7 : Fn := fnFill 0x8000062#32
 
 /-! ### Accepted, on both linked ELFs -/
 
-theorem sum_m4 : sumM4.check Profile.base CortexM4Kernels.image = true := by decide +kernel
-theorem sum_m7 : sumM7.check Profile.base CortexM7Kernels.image = true := by decide +kernel
-theorem fill_m4 : fillM4.check Profile.base CortexM4Kernels.image = true := by decide +kernel
-theorem fill_m7 : fillM7.check Profile.base CortexM7Kernels.image = true := by decide +kernel
+theorem sum_m4 : sumM4.check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = true := by decide +kernel
+theorem sum_m7 : sumM7.check NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = true := by decide +kernel
+theorem fill_m4 : fillM4.check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = true := by decide +kernel
+theorem fill_m7 : fillM7.check NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = true := by decide +kernel
 
 /-! ### Lifted to `Meets` by `Fn.check_sound` (any token environment `T`) -/
 
 theorem sum_m4_meets (T : TokEnv32) :
-    Meets Profile.base CortexM4Kernels.image [(sumM4.entry, sumM4.byteSize)] sumM4.entry T
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image [(sumM4.entry, sumM4.byteSize)] sumM4.entry T
       sumM4.sig :=
   Fn.check_sound sumM4 _ T sum_m4
 theorem sum_m7_meets (T : TokEnv32) :
-    Meets Profile.base CortexM7Kernels.image [(sumM7.entry, sumM7.byteSize)] sumM7.entry T
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image [(sumM7.entry, sumM7.byteSize)] sumM7.entry T
       sumM7.sig :=
   Fn.check_sound sumM7 _ T sum_m7
 theorem fill_m4_meets (T : TokEnv32) :
-    Meets Profile.base CortexM4Kernels.image [(fillM4.entry, fillM4.byteSize)] fillM4.entry T
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image [(fillM4.entry, fillM4.byteSize)] fillM4.entry T
       fillM4.sig :=
   Fn.check_sound fillM4 _ T fill_m4
 theorem fill_m7_meets (T : TokEnv32) :
-    Meets Profile.base CortexM7Kernels.image [(fillM7.entry, fillM7.byteSize)] fillM7.entry T
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image [(fillM7.entry, fillM7.byteSize)] fillM7.entry T
       fillM7.sig :=
   Fn.check_sound fillM7 _ T fill_m7
 
@@ -157,29 +158,29 @@ theorem fill_m7_meets (T : TokEnv32) :
 
 /-- The borrow is one word short: the last `ldr` reads past it. -/
 example : (fnSum 0x800004c#32 false (sigSum [words ((n.smul 4).add (lit (-4))) .ro])).check
-    Profile.base CortexM7Kernels.image = false := by decide +kernel
+    NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = false := by decide +kernel
 
 /-- `fill_words` with a read-only borrow: the `str` is refused. -/
-example : (fnFill 0x8000064#32 (sigFill [words (mode := .ro)])).check Profile.base
+example : (fnFill 0x8000064#32 (sigFill [words (mode := .ro)])).check NoCompiler.ISA.Armv7EM.Profile.base
     CortexM4Kernels.image = false := by decide +kernel
 
 /-- No alignment precondition: the word accesses need `4 ∣ p`. -/
-example : (fnSum 0x800004c#32 true (sigSum (pre := .tt))).check Profile.base
+example : (fnSum 0x800004c#32 true (sigSum (pre := .tt))).check NoCompiler.ISA.Armv7EM.Profile.base
     CortexM4Kernels.image = false := by decide +kernel
 
 /-- No loop declared: the `bne` back edge has no decreasing measure. -/
-example : (fnSum 0x800004c#32 false (loops := some [])).check Profile.base
+example : (fnSum 0x800004c#32 false (loops := some [])).check NoCompiler.ISA.Armv7EM.Profile.base
     CortexM7Kernels.image = false := by decide +kernel
 
 /-- A measure that does not decrease (the pointer grows). -/
-example : (fnFill 0x8000062#32 (meas := q)).check Profile.base CortexM7Kernels.image = false := by
+example : (fnFill 0x8000062#32 (meas := q)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = false := by
   decide +kernel
 
 /-- A head invariant without `m ≤ n`: too weak to establish the body's facts. -/
-example : (fnSum 0x800004c#32 false (headFacts := inv.filter (· != .le m n))).check Profile.base
+example : (fnSum 0x800004c#32 false (headFacts := inv.filter (· != .le m n))).check NoCompiler.ISA.Armv7EM.Profile.base
     CortexM7Kernels.image = false := by decide +kernel
 
 /-- The M4 record (with the alignment `nop`) against the M7 code. -/
-example : sumM4.check Profile.base CortexM7Kernels.image = false := by decide +kernel
+example : sumM4.check NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = false := by decide +kernel
 
 end RelTests.Armv7emLoop

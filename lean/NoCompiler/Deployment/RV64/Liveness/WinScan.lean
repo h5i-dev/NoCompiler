@@ -14,11 +14,11 @@ each return site (`winLe`). With `execInteger_exit` and `region_step_full` (a re
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 
 theorem execInteger_exit {w : Width} {i : Instr} {u u' : NoCompiler.State}
-    (h : RV64Mixed.execInteger w i u = some u') (hi : i ≠ .ecall) : u'.exit = u.exit := by
-  unfold RV64Mixed.execInteger at h
+    (h : NoCompiler.ISA.RV64.Mixed.execInteger w i u = some u') (hi : i ≠ .ecall) : u'.exit = u.exit := by
+  unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   cases i <;> simp only at h <;> (try split at h) <;> (try split at h) <;>
     first
     | (cases h; simp)
@@ -31,7 +31,7 @@ theorem execInteger_exit {w : Width} {i : Instr} {u u' : NoCompiler.State}
 /-- A region step (`regionOk`): `ra`, `sp` and the exit status kept; the next pc is the return
     address or a static successor. -/
 theorem region_step_full {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {imgL : Image} {D : Dom} {e : Word}
-    {l l' : RV64Mixed.State}
+    {l l' : NoCompiler.ISA.RV64.Mixed.State}
     (hr : regionOk imgL.fetch D e l.integer.pc = true) (hra4 : aligned (l.integer.reg Reg.ra) 4)
     (st : stepM E imgL l l') :
     l'.integer.reg Reg.sp = l.integer.reg Reg.sp ∧ l'.integer.exit = l.integer.exit ∧
@@ -57,7 +57,7 @@ theorem region_step_full {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv
       | integer i =>
         simp only [Bool.and_eq_true] at hr
         obtain ⟨hk, _⟩ := hr
-        simp only [RV64Mixed.exec] at run
+        simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
         obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp run
         first
         | exact execInteger_reg hu (keepsRS_rd hk).2
@@ -77,7 +77,7 @@ def succsIn (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (pc : Word)
   | none => true
 
 section
-variable {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+variable {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
 
 /-- **H-window from scans**: a region that leaves only by `ret` (`succsIn`), whose words keep `sp`
     and `ra` (`regionOk`), entered only from the call sites `S` (H-call), and whose entry window is

@@ -33,7 +33,7 @@ theorem arm_ok : rvBind armImg 0x100078 armLeftCode = true := by decide +kernel
 /-- The binding at load base 0 (ET_EXEC): any memory holding the image holds the code. -/
 example {m : Word → Byte} (h : Holds rvImg 0 m) : rvLeftCode.Loaded m :=
   (rvBind_loaded rv_ok h rfl).1
-example {m : Arm64.Memory} (h : Holds armImg 0 (A64.Rel.view m)) (hx : HoldsExec armImg 0 m) :
+example {m : Arm64.Memory} (h : Holds armImg 0 (NoCompiler.ISA.AArch64.Rel.view m)) (hx : HoldsExec armImg 0 m) :
     armLeftCode.LoadedA m :=
   a64Bind_loaded arm_ok h hx rfl
 
@@ -55,7 +55,7 @@ theorem pie_ok0 : rvBind pieImg 0x1258 (pieCode 0) = true := by decide +kernel
 theorem pie_ok : rvBind pieImg 0x1258 (pieCode 0x5555_5555_0000) = true := by decide +kernel
 
 /-- Loaded at `lb`: the L2 relocation assumption is `Holds pieImg lb` (with `HoldsExec`). -/
-example {m : Arm64.Memory} (h : Holds pieImg 0x5555_5555_0000 (A64.Rel.view m))
+example {m : Arm64.Memory} (h : Holds pieImg 0x5555_5555_0000 (NoCompiler.ISA.AArch64.Rel.view m))
     (hx : HoldsExec pieImg 0x5555_5555_0000 m) : (pieCode 0x5555_5555_0000).LoadedA m :=
   a64Bind_loaded pie_ok h hx rfl
 
@@ -66,11 +66,11 @@ example : rvBind pieImg 0x1258 ⟨0x1258, (pieCode 0).words.set! 9 0xd503201f⟩
 
 /-! ## Thumb-2 ELF32: ldrd (32-bit, two halfwords), adds (16), bx lr (16) -/
 
-def thumbCode : Armv7em.Code := ⟨0x8000000, #[0xe9d0, 0x2300, 0x18d0, 0x4770]⟩
+def thumbCode : NoCompiler.ISA.Armv7EM.Code := ⟨0x8000000, #[0xe9d0, 0x2300, 0x18d0, 0x4770]⟩
 
 theorem thumb_ok : thumbBind thumbImg 0x8000000 thumbCode = true := by decide +kernel
 
-example {m : Armv7em.Addr32 → Machine.Byte} (h : Holds thumbImg 0 m) : thumbCode.Loaded m :=
+example {m : NoCompiler.ISA.Armv7EM.Addr32 → Machine.Byte} (h : Holds thumbImg 0 m) : thumbCode.Loaded m :=
   (thumbBind_loaded thumb_ok h rfl).1
 
 -- The ELF entry's Thumb bit is not an address bit: an odd base is rejected.
@@ -84,7 +84,7 @@ example : thumbBind thumbImg 0x8000000 ⟨0x8000000, thumbCode.halfwords.push 0x
 
 /-! ## RV64C: the RV64 fixture's bytes as a mixed-width image -/
 
-def rvcImage : Rel.RV64Mixed.Image :=
+def rvcImage : NoCompiler.ISA.RV64.Mixed.Image :=
   ⟨0x100078, #[0x03, 0x35, 0x01, 0x00, 0x93, 0x08, 0xd0, 0x05, 0x73, 0x00, 0x00, 0x00]⟩
 
 theorem rvc_ok : rvcBind rvImg 0x100078 rvcImage = true := by decide +kernel
@@ -121,7 +121,7 @@ example {s t : State} : NoCompiler.ISA.RV64.Rel.Run rvLeftCode [(0x10007c, 4)] s
 example : ¬ rvLeftCode.Binds (⟨0x10007c, #[0x00000013]⟩ : Code).entries := by decide +kernel
 
 #print axioms NoCompiler.ISA.RV64.Rel.PartialEquiv.ofBinds
-#print axioms NoCompiler.A64.Rel.PartialEquiv.ofBinds
+#print axioms NoCompiler.ISA.AArch64.Rel.PartialEquiv.ofBinds
 #print axioms NoCompiler.Deployment.Image.rvBind_loaded
 #print axioms NoCompiler.Deployment.Image.a64Bind_loaded
 #print axioms NoCompiler.Deployment.Image.thumbBind_loaded

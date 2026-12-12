@@ -31,22 +31,22 @@ theorem elf_load_relro_shape : WholeMapping (⟨[], loadWrites⟩ : Perm) relro 
     change (a - 0xe3000#64).toNat < 0x2a000 at overlap
     bv_omega
 
-private theorem intStep {s t : RV64Mixed.State} {width : RV64Mixed.Width}
+private theorem intStep {s t : NoCompiler.ISA.RV64.Mixed.State} {width : NoCompiler.ISA.RV64.Mixed.Width}
     {word : BitVec 32} {i : Instr}
     (fetch : Person.Program.Original.imgL.fetch s.integer.pc = some (width, word))
-    (decode : RV64Mixed.decodeFetched (width, word) = some (.integer i))
+    (decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (width, word) = some (.integer i))
     (live : s.integer.exit = none) (ordinary : i ≠ .ecall)
-    (effect : RV64Mixed.exec width (.integer i) s = some t) :
-    RV64Mixed.Step Person.Program.Original.imgL Perm.top s t :=
+    (effect : NoCompiler.ISA.RV64.Mixed.exec width (.integer i) s = some t) :
+    NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top s t :=
   .exec fetch decode live (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer ordinary) effect
 
 /-- Starting on the taken RELRO branch with the page-aligned range already
 computed, the ELF executes the actual four instructions that request protection.
 The premises about the branch and range are local, not startup reachability. -/
-theorem relro_setup {s : RV64Mixed.State}
+theorem relro_setup {s : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = 0xd7db4#64) (live : s.integer.exit = none)
     (lo : s.integer.reg 10 = 0xdd000#64) (hi : s.integer.reg 11 = 0xe3000#64) :
-    ∃ t, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
+    ∃ t, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top)
       (NoCompiler.Deployment.RV64.inP NoCompiler.Deployment.RV64.fullDom) s t ∧
       t.integer.pc = 0xcd1f4#64 ∧ t.integer.exit = none ∧
       t.integer.reg Reg.a7 = 226#64 ∧ t.integer.reg Reg.a0 = 0xdd000#64 ∧
@@ -56,24 +56,24 @@ theorem relro_setup {s : RV64Mixed.State}
   let v := {u with integer := (u.integer.setReg 11 0x6000).setPc 0xd7db8}
   let w := {v with integer := (v.integer.setReg 1 0xd7dbc).setPc 0xcd1f0}
   let t := {w with integer := (w.integer.setReg 17 226).setPc 0xcd1f4}
-  have e0 : RV64Mixed.exec .compressed (.integer (.iop .addi 12 0 1)) s = some u := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalI, State.reg_zero, pc]
+  have e0 : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.iop .addi 12 0 1)) s = some u := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalI, State.reg_zero, pc]
     rfl
   have uLo : u.integer.reg 10 = 0xdd000#64 := by
     simpa [u, show (10 : Reg) ≠ 12 by decide] using lo
   have uHi : u.integer.reg 11 = 0xe3000#64 := by
     simpa [u, show (11 : Reg) ≠ 12 by decide] using hi
-  have e1 : RV64Mixed.exec .compressed (.integer (.rop .sub 11 11 10)) u = some v := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalR, uLo, uHi]
+  have e1 : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .sub 11 11 10)) u = some v := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR, uLo, uHi]
     rfl
-  have e2 : RV64Mixed.exec .ordinary (.integer (.jal 1 0x1f5438)) v = some w := by
+  have e2 : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.jal 1 0x1f5438)) v = some w := by
     have vpc : v.integer.pc = 0xd7db8#64 := rfl
-    have width : RV64Mixed.Width.ordinary.bytes = 4#64 := rfl
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, vpc, width]
+    have width : NoCompiler.ISA.RV64.Mixed.Width.ordinary.bytes = 4#64 := rfl
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, vpc, width]
     rfl
-  have e3 : RV64Mixed.exec .ordinary (.integer (.iop .addi 17 0 226)) w = some t := by
+  have e3 : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.iop .addi 17 0 226)) w = some t := by
     have wpc : w.integer.pc = 0xcd1f0#64 := rfl
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalI, State.reg_zero, wpc]
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalI, State.reg_zero, wpc]
     rfl
   have hu : u.integer.exit = none := by simpa [u] using live
   have hv : v.integer.exit = none := by simpa [v] using hu

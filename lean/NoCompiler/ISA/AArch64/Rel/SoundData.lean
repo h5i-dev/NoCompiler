@@ -5,7 +5,7 @@ Data-processing instructions: the symbolic step's result against upstream's eval
 Each class is one lemma: the state after the instruction is represented by the symbolic state
 (the register written, the flags, the pc advanced).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-! ## Add and subtract -/
@@ -21,13 +21,13 @@ theorem exec_addSubImm (w : Width) (op : AddSubOp) (rd rn : Arm64.Reg) (imm : Bi
     (sh : Bool) (s : Arm64.State) :
     exec (.addSubImm w op rd rn imm sh) s =
       asState w op rd (s.readReg w rn) (if sh then (imm.zeroExtend 64) <<< 12 else imm.zeroExtend 64) s := by
-  simp only [A64.exec, execInstWithSvc, execAddSubImm, asState]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubImm, asState]; rfl
 
 theorem exec_addSubShift (w : Width) (op : AddSubOp) (rd rn rm : Arm64.Reg) (st : ShiftType)
     (amt : Nat) (s : Arm64.State) :
     exec (.addSubShift w op rd rn rm st amt) s =
       asState w op rd (s.readReg w rn) (shiftVal w (s.readReg w rm) st amt) s := by
-  simp only [A64.exec, execInstWithSvc, execAddSubShift, asState]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubShift, asState]; rfl
 
 theorem evalAddSub_fst (ρ : Env) (w : Width) (op : AddSubOp) {a b : Tm} {x y : Word}
     (ha : WEq w (a.W ρ) x) (hb : WEq w (b.W ρ) y) :
@@ -84,13 +84,13 @@ def lgState (w : Width) (op : LogicalOp) (rd : Arm64.Reg) (x y : Word) (s : Arm6
 theorem exec_logicalImm (w : Width) (op : LogicalOp) (rd rn : Arm64.Reg) (mask : Word)
     (s : Arm64.State) :
     exec (.logicalImm w op rd rn mask) s = lgState w op rd (s.readReg w rn) mask s := by
-  simp only [A64.exec, execInstWithSvc, execLogicalImm, lgState]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLogicalImm, lgState]; rfl
 
 theorem exec_logicalShift (w : Width) (op : LogicalOp) (rd rn rm : Arm64.Reg) (st : ShiftType)
     (amt : Nat) (s : Arm64.State) :
     exec (.logicalShift w op rd rn rm st amt) s =
       lgState w op rd (s.readReg w rn) (shiftVal w (s.readReg w rm) st amt) s := by
-  simp only [A64.exec, execInstWithSvc, execLogicalShift, lgState]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLogicalShift, lgState]; rfl
 
 /-- The 64-bit result of a logical operation, before its width. -/
 def lraw (op : LogicalOp) (x y : Word) : Word :=
@@ -234,7 +234,7 @@ theorem exec_moveWide (w : Width) (op : MoveWideOp) (rd : Arm64.Reg) (imm : BitV
         | .MOVZ => (imm.zeroExtend 64) <<< hw
         | .MOVN => ~~~((imm.zeroExtend 64) <<< hw)
         | .MOVK => (s.readReg w rd &&& ~~~(0xffff#64 <<< hw)) ||| (imm.zeroExtend 64) <<< hw)).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execMoveWide]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execMoveWide]; rfl
 
 theorem moveT_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (w : Width) (op : MoveWideOp)
     (rd : Arm64.Reg) (imm : BitVec 16) (hw : Nat) :
@@ -253,7 +253,7 @@ theorem exec_condSelect (w : Width) (op : CondSelectOp) (rd rn rm : Arm64.Reg) (
         | .CSINC => s.readReg w rm + 1#64
         | .CSINV => ~~~(s.readReg w rm)
         | .CSNEG => 0#64 - s.readReg w rm)).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execCondSelect]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execCondSelect]; rfl
 
 theorem W_nfSel (ρ : Env) (c a b : Tm) :
     (nfSel c a b).W ρ = if c.B ρ then a.W ρ else b.W ρ := by
@@ -459,4 +459,4 @@ theorem exec_bitfield (w : Width) (op : BitfieldOp) (rd rn : Arm64.Reg) (immr im
     exec (.bitfield w op rd rn immr imms) s =
       (s.writeReg w rd (evalBitfield w op (s.readReg w rd) (s.readReg w rn) immr imms)).advancePC := rfl
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

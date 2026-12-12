@@ -5,14 +5,14 @@ import NoCompiler.ISA.Armv7EM.Typed.Api
 # Residual obligations on ARMv7E-M, and the check by parts
 
 The queries `qs` are proved outside the checker and become lemmas of the function (`Fn.lemmas`):
-facts of every point (`Lemma.fact`, in `Fn.baseFacts`) that the entailment uses by `byImp`.
+facts of every point (`Lemma.fact`, in `NoCompiler.ISA.Armv7EM.Typed.Fn.baseFacts`) that the entailment uses by `byImp`.
 `Fn.check_sound*_assuming` hold for every proof of the queries, so the check is evaluated
 before they are proved (`nocompiler_safe … assuming qs`).
 
 `Fn.check_of_parts_n`: `Fn.check` from the structure and entry check and one check per point
 (as RV64's and AArch64's), for the tactics' per-point kernel checks.
 -/
-namespace NoCompiler.Armv7em
+namespace NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Typed (Lemma)
 open NoCompiler.Logic (Query)
 
@@ -61,4 +61,4 @@ theorem Fn.check_soundIn_assuming {prof : Profile} (f : Fn) (c : Code) (T : TokE
     MeetsF prof c D f.entry T f.sig :=
   Fn.check_soundIn (f.assuming (Lemma.ofValid qs hv)) c T hD hcall (h hv)
 
-end NoCompiler.Armv7em
+end NoCompiler.ISA.Armv7EM.Typed

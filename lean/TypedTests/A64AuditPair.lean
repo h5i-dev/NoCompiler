@@ -1,4 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the AArch64 pair rule through a capability (`pairMemSuccs`, audit E-24):
     the records of `tests/corpus/typed/a64/o1_pair.s` (`ldp w`, `stp w` through a borrowed
@@ -6,7 +7,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
     by the Lean checker. -/
 
 namespace TypedTests.A64AuditPair
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 
 /-- `sum2w` (Safe) -/

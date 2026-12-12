@@ -18,7 +18,7 @@ private def elf (right : Bool) : Elf :=
     [⟨0x10000, 0, 0x158, 0x158, 4⟩, ⟨0x11158, 0x158, 0x64, 0x64, 5⟩,
      ⟨0x13000, 0, 0, if right then 8193 else 1, 6⟩]⟩
 
-private def textImage : RV64Mixed.Image :=
+private def textImage : NoCompiler.ISA.RV64.Mixed.Image :=
   ⟨0x11158, #[19, 5, 0, 0, 147, 8, 96, 13, 115, 0, 0, 0, 19, 4, 5, 0, 19, 5, 4, 1, 115, 0, 0, 0, 147, 2, 4, 1, 99, 30, 85, 2, 147, 2, 16, 4, 35, 0, 84, 0, 15, 0, 240, 15, 3, 67, 4, 0, 99, 148, 98, 2, 19, 5, 16, 0, 147, 5, 4, 0, 19, 6, 16, 0, 147, 8, 0, 4, 115, 0, 0, 0, 147, 2, 16, 0, 99, 22, 85, 0, 19, 5, 0, 0, 111, 0, 128, 0, 19, 5, 16, 0, 147, 8, 208, 5, 115, 0, 0, 0]⟩
 
 theorem files_bound (right : Bool) :
@@ -83,13 +83,13 @@ private theorem byteAccess {rs : List Region} {a : Word}
   obtain ⟨r, hr, covers⟩ := List.any_eq_true.mp ok
   exact ⟨r, hr, by simpa only [BitVec.add_zero, Machine.Region.mem] using of_decide_eq_true covers⟩
 
-private theorem fetchAllowed {vm : NoCompiler.Deployment.Linux.Brk.VM} {pc : Word} {w : RV64Mixed.Width}
+private theorem fetchAllowed {vm : NoCompiler.Deployment.Linux.Brk.VM} {pc : Word} {w : NoCompiler.ISA.RV64.Mixed.Width}
     (ok : vm.execRegions.any (fun r => decide ((pc - r.base).toNat + w.bytes.toNat ≤ r.size)) = true) :
     vm.canFetch pc w := by
   obtain ⟨r, hr, covers⟩ := List.any_eq_true.mp ok
   exact ⟨r, hr, (of_decide_eq_true covers : (pc - r.base).toNat + w.bytes.toNat ≤ r.size)⟩
 
-private theorem noFence {img : RV64Mixed.Image} {pc : Word} {raw : RV64Mixed.Width × BitVec 32}
+private theorem noFence {img : NoCompiler.ISA.RV64.Mixed.Image} {pc : Word} {raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32}
     (fetch : img.fetch pc = some raw)
     (different : raw.2 &&& 0xf000707f#32 ≠ 0xf#32) : ¬ isFence img pc := by
   rintro ⟨word, h, mask⟩
@@ -99,15 +99,15 @@ private theorem noFence {img : RV64Mixed.Image} {pc : Word} {raw : RV64Mixed.Wid
 private theorem hardwareComputed {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {raw op}
     (fetch : textImage.fetch c.cpu.integer.pc = some raw)
     (executable : c.os.vm.canFetch c.cpu.integer.pc raw.1)
-    (decoded : RV64Mixed.decodeFetched raw = some op)
+    (decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op)
     (supported : ∀ encoding, op ≠ .unmodeled encoding)
     (live : c.cpu.integer.exit = none)
-    (allowed : RV64Mixed.Allowed c.os.vm.perm op c.cpu)
-    (effect : (RV64Mixed.exec raw.1 op c.cpu).isSome = true) :
+    (allowed : NoCompiler.ISA.RV64.Mixed.Allowed c.os.vm.perm op c.cpu)
+    (effect : (NoCompiler.ISA.RV64.Mixed.exec raw.1 op c.cpu).isSome = true) :
     Step textImage (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm) (fun os => os.vm.canFetch)
       (Resolved (withWrite (fun os => os.vm.perm)
         (NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request)) pick)
-      c (.next ⟨(RV64Mixed.exec raw.1 op c.cpu).getD c.cpu, c.os⟩) :=
+      c (.next ⟨(NoCompiler.ISA.RV64.Mixed.exec raw.1 op c.cpu).getD c.cpu, c.os⟩) :=
   .hardware fetch executable decoded supported
     (.exec fetch decoded live allowed (Deployment.Image.eq_some_getD effect))
 
@@ -125,9 +125,9 @@ local macro "heap_hw" word:term : tactic => `(tactic|
          · first | exact True.intro | exact byteAccess rfl
          · first
            | decide
-           | simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, Prod.fst,
+           | simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Prod.fst,
                LdOp.width, StOp.width, align_byte, ite_eq_left, Option.map_some, Option.isSome_some]
-   simp (disch := decide) only [Execution.follow, RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec,
+   simp (disch := decide) only [Execution.follow, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec,
      Option.map_some, Option.getD_some, Prod.fst, align_byte, ite_eq_left, ite_eq_right]))
 
 local macro "heap_sys" proof:tacticSeq : tactic => `(tactic|

@@ -4,9 +4,9 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 /-!
 Conditional selects (`csel`, `csinc`, hence `cset`/`cinc`) after flags the rules know: the
 result is the first operand where the condition holds, the second (plus one) where it does not,
-at the instruction's width (`Fn.selSuccs`).
+at the instruction's width (`NoCompiler.ISA.AArch64.Typed.Fn.selSuccs`).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The result before the write: what upstream's `execCondSelect` computes. -/
@@ -60,7 +60,7 @@ theorem selSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     {k : Nat} (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k)
     {i : Arm64.Instr} {outs : List (Nat × Ty)} (hs : f.selSuccs k S i = some outs) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
-  unfold Fn.selSuccs at hs
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.selSuccs at hs
   split at hs
   rotate_left
   · cases hs
@@ -74,7 +74,7 @@ theorem selSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   rotate_left
   · cases hs
   rename_i hop
-  cases hci : Fn.condInfo (f.freshAt S) fl cond with
+  cases hci : NoCompiler.ISA.AArch64.Typed.Fn.condInfo (f.freshAt S) fl cond with
   | none => rw [hci] at hs; cases hs
   | some dp =>
   obtain ⟨ds, p⟩ := dp
@@ -133,4 +133,4 @@ theorem selSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     have : z ≠ f.freshAt S + 2 := by rw [hx0]; omega
     simp [setVal, this]
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

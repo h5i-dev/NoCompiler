@@ -33,7 +33,7 @@ theorem dq_not_dc (pc : Word) (h : Dom.mem Person.ConvHot.Dq pc) :
 
 open Person.Generated.HotPatch.Elf (imgL imgR Drc Dc) in
 /-- **`hfalse`** in `hot_patch`'s form, from `GuardFalseM`. -/
-theorem hfalse_of (E : SysEnv) (s0 : RV64Mixed.State) (Z : Word → Prop) (K : DeadMap) (S : StackMap)
+theorem hfalse_of (E : SysEnv) (s0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (K : DeadMap) (S : StackMap)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (h : Person.ConvHot.GuardFalseM E imgL imgR fullDom s0 Z K S (Person.ConvHot.Prc Pt)) :
     ∀ l r, ReachedM E imgL fullDom s0 l → Entry Dc 0x8d3e8 l.integer →

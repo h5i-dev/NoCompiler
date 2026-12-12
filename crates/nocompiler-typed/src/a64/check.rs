@@ -1,7 +1,7 @@
 //! The AArch64 checker: types every point of a function by the rules of the Lean checker
 //! (lean/NoCompiler/A64/Check.lean), one for one, and records them for the export.
 //!
-//! The rules are the Lean ones so that the record this writes is the one `A64.Fn.check`
+//! The rules are the Lean ones so that the record this writes is the one `ISA.AArch64.Typed.Fn.check`
 //! re-checks; this side adds the error messages and the joins. A type is the registers'
 //! values modulo 2^64 (a register not listed is any word), facts, and the flags as the
 //! operands of the last `adds`/`subs`. Fresh variables are numbered as the Lean rules number

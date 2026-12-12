@@ -84,9 +84,9 @@ theorem run_restrict {c c' : Code} {D D' : Dom}
 
 /-- Agreement but for `Z`, then agreement observing `V` but for `Z1`: agreement observing `V` but
     for both. -/
-theorem agZ_trans_mAgree {V : RV64.Lower.Reg → Bool} {Z Z1 : Word → Prop} {a b c : State}
-    (h1 : AgZ Z a b) (h2 : MAgree V (fun _ => true) Z1 (RV64.Lower.view b) (RV64.Lower.view c)) :
-    MAgree V (fun _ => true) (fun x => Z x ∨ Z1 x) (RV64.Lower.view a) (RV64.Lower.view c) :=
+theorem agZ_trans_mAgree {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {Z Z1 : Word → Prop} {a b c : State}
+    (h1 : AgZ Z a b) (h2 : MAgree V (fun _ => true) Z1 (NoCompiler.ISA.RV64.Lowering.view b) (NoCompiler.ISA.RV64.Lowering.view c)) :
+    MAgree V (fun _ => true) (fun x => Z x ∨ Z1 x) (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view c) :=
   ⟨fun r hr => (h1.reg r rfl).trans (h2.reg r hr), fun f hf => (h1.flag f rfl).trans (h2.flag f hf),
     fun x hx => (h1.mem x (fun h => hx (Or.inl h))).trans (h2.mem x (fun h => hx (Or.inr h))),
     h1.pc.trans h2.pc, h1.aux.trans h2.aux⟩
@@ -96,7 +96,7 @@ theorem agZ_trans_mAgree {V : RV64.Lower.Reg → Bool} {Z Z1 : Word → Prop} {a
     entry `l` but for `Z`, both codes' runs from `s` agree observing `V` but for the stack zone
     of `l`. -/
 theorem regionEqVZ_of_same {cL cR : Code} {D : Dom} {e : Word}
-    {Pr : (Word → Prop) → State → Prop} {V : RV64.Lower.Reg → Bool} {N : Nat}
+    {Pr : (Word → Prop) → State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {N : Nat}
     (hne : ∀ u, inDom D u → cL.instr u.pc ≠ some .ecall)
     (hexL : ∀ Z l, Entry D e l → Pr Z l →
       ∃ P : Perm, (∀ x, P.readable x → ¬ Z x) ∧ Core.Exec (Step cL P) (inDom D) (fun _ => True) l)
@@ -104,7 +104,7 @@ theorem regionEqVZ_of_same {cL cR : Code} {D : Dom} {e : Word}
       ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
         ∃ r', Core.Run (stepOf cR) (inDom D) s r' ∧
           MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
-            (RV64.Lower.view s') (RV64.Lower.view r')) :
+            (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')) :
     RegionEqVZ cL cR D e Pr V N := by
   intro Z l r he hp ag
   obtain ⟨P, hP, hx⟩ := hexL Z l he hp

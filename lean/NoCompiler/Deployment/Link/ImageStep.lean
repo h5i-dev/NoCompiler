@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Lemmas
+import NoCompiler.ISA.RV64.Model.Lemmas
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.SimdStep
 
@@ -98,7 +98,8 @@ theorem rv64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
 
 end NoCompiler.Deployment.Link.ImageStep
 
-namespace NoCompiler.A64.Rel.ImageStep
+namespace NoCompiler.ISA.AArch64.Rel.ImageStep
+open NoCompiler.ISA.AArch64.Typed
 
 /-- A normal AArch64 instruction, as opposed to an extension instruction or SVC. -/
 theorem upstream {c : Code} {P : Perm} {D : Dom} {pc : Word} {s : Arm64.State}
@@ -112,20 +113,20 @@ theorem upstream {c : Code} {P : Perm} {D : Dom} {pc : Word} {s : Arm64.State}
 
 /-- An extension step also preserves memory, general-purpose registers and SP. -/
 theorem extension {c : Code} {P : Perm} {D : Dom} {pc : Word} {s : Arm64.State}
-    {i : Ext.Instr} (decoded : extAt c pc = some i) (atPc : s.pc = pc)
+    {i : NoCompiler.ISA.AArch64.Ext.Instr} (decoded : extAt c pc = some i) (atPc : s.pc = pc)
     (inside : D.mem pc) (live : s.status = .Running) (allowed : ExtOk P i s) :
-    Reach c P D (· = Ext.exec i s) s ∧ (Ext.exec i s).mem = s.mem ∧
-      (Ext.exec i s).regs = s.regs ∧ (Ext.exec i s).sp = s.sp := by
+    Reach c P D (· = NoCompiler.ISA.AArch64.Ext.exec i s) s ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).mem = s.mem ∧
+      (NoCompiler.ISA.AArch64.Ext.exec i s).regs = s.regs ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).sp = s.sp := by
   have hi : extAt c s.pc = some i := atPc ▸ decoded
   obtain ⟨hm, hr, hs, _, hstatus, _⟩ := Ext.exec_fields i s
   exact ⟨Core.Reach.one ⟨atPc ▸ inside, live⟩ ⟨_, .ext live hi allowed (hstatus.trans live)⟩
     (fun _ step => (Step.extension hi step).1), hm, hr, hs⟩
 
 /-- Execution and its permission predicate, for either AArch64 decoder. -/
-def run (i : Arm64.Instr ⊕ Ext.Instr) (s : Arm64.State) : Arm64.State :=
-  i.elim (fun j => exec j s) (fun j => Ext.exec j s)
+def run (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) (s : Arm64.State) : Arm64.State :=
+  i.elim (fun j => exec j s) (fun j => NoCompiler.ISA.AArch64.Ext.exec j s)
 
-def ok (P : Perm) (i : Arm64.Instr ⊕ Ext.Instr) (s : Arm64.State) : Prop :=
+def ok (P : Perm) (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) (s : Arm64.State) : Prop :=
   i.elim (fun j => InstrOk P j s) (fun j => ExtOk P j s)
 
 /-- Upstream instruction families with a reusable memory frame lemma. -/
@@ -153,13 +154,13 @@ theorem upstreamMemory {i : Arm64.Instr} (h : hasMemoryFrame i = true) (s : Arm6
          simp [Arm64.State.setPState, writeReg_mem])
     | (simp only [exec, Arm64.execInstWithSvc]; split <;> rfl)
 
-def Preserves (i : Arm64.Instr ⊕ Ext.Instr) (s t : Arm64.State) : Prop :=
+def Preserves (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) (s t : Arm64.State) : Prop :=
   match i with
   | .inl j => hasMemoryFrame j = true → t.mem = s.mem
   | .inr _ => t.mem = s.mem ∧ t.regs = s.regs ∧ t.sp = s.sp
 
 theorem aarch64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
-    {i : Arm64.Instr ⊕ Ext.Instr} {s : Arm64.State}
+    {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {s : Arm64.State}
     (fetch : c.fetch pc = some word) (decodeWord : decodeAll word = some i)
     (atPc : s.pc = pc) (inside : D.mem pc) (live : s.status = .Running)
     (allowed : ok P i s) (next : (run i s).status = .Running) :
@@ -169,7 +170,7 @@ theorem aarch64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
     have hi : Arm64.decode word = some j := by
       unfold decodeAll at decodeWord
       cases h : Arm64.decode word with
-      | none => cases hx : Ext.decode word <;> simp_all
+      | none => cases hx : NoCompiler.ISA.AArch64.Ext.decode word <;> simp_all
       | some k => simpa [h] using decodeWord
     exact ⟨upstream (by simp [instrAt, fetch, hi]) atPc inside live allowed next,
       fun h => upstreamMemory h s⟩
@@ -178,4 +179,4 @@ theorem aarch64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
       simp [extAt, fetch, decodeWord]
     exact extension hi atPc inside live allowed
 
-end NoCompiler.A64.Rel.ImageStep
+end NoCompiler.ISA.AArch64.Rel.ImageStep

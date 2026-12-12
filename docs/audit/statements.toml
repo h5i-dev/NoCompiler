@@ -9,7 +9,7 @@
 # A hypothesis headed by one of these is a property a checker establishes: never allowed.
 checker_internal_heads = [
   "NoCompiler.Exec",
-  "NoCompiler.A64.Exec",
+  "NoCompiler.ISA.AArch64.Exec",
   "NoCompiler.Typed.ExecP",
   "NoCompiler.Core.Exec",
   "NoCompiler.Core.ExecP",
@@ -17,8 +17,8 @@ checker_internal_heads = [
   "NoCompiler.Core.ReachP",
   "NoCompiler.Core.PartialEquiv",
   "NoCompiler.ISA.RV64.Rel.PartialEquiv",
-  "NoCompiler.A64.Rel.PartialEquiv",
-  "NoCompiler.Armv7em.Rel.PartialEquiv",
+  "NoCompiler.ISA.AArch64.Rel.PartialEquiv",
+  "NoCompiler.ISA.Armv7EM.Rel.PartialEquiv",
 ]
 
 # ---------------------------------------------------------------------------------------------
@@ -223,7 +223,7 @@ about = "L2 (AArch64 PIE, ET_DYN + PT_INTERP): both files parse, each code image
 name = "hL"
 category = "l2-relocation"
 source = "the dynamic loader: the left file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.A64.Rel.view mL)"
+type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)"
 
 [[theorem.hypothesis]]
 name = "xL"
@@ -235,7 +235,7 @@ type = "NoCompiler.Deployment.Image.HoldsExec RelTests.VerifyL2A64.imgL 0 mL"
 name = "hR"
 category = "l2-relocation"
 source = "the dynamic loader: the right file's executable bytes at their link-time addresses, unchanged by relocation (load base 0)"
-type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.A64.Rel.view mR)"
+type = "NoCompiler.Deployment.Image.Holds RelTests.VerifyL2A64.imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)"
 
 [[theorem.hypothesis]]
 name = "xR"
@@ -419,7 +419,7 @@ type = "(NoCompiler.Deployment.LinuxA64.target policy (RelTests.L4MainA64.image 
 name = "handler"
 category = "environment"
 source = "the native SVC handler implements the modeled supervisor-call contract"
-type = "NoCompiler.A64.Adequacy.HandlerOk svc"
+type = "NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc"
 
 # ---------------------------------------------------------------------------------------------
 # L4, first example (RelTests/L4Main.lean): A's replace_main (L3) on ELF files, with the L2 binding,
@@ -475,25 +475,25 @@ about = "Cold-reset firmware replacement: linked ELF32 images with the same Flas
 name = "runL"
 category = "input-contract"
 source = "the original hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.false) left"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.false) left"
 
 [[theorem.hypothesis]]
 name = "runR"
 category = "input-contract"
 source = "the candidate hardware execution from the modeled reset state; its existence is proved by complete_hardware"
-type = "NoCompiler.Armv7em.HwRun NoCompiler.Armv7em.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.true) right"
+type = "NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody (NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBoot Bool.true) right"
 
 [[theorem.hypothesis]]
 name = "exitL"
 category = "input-contract"
 source = "the original outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody left"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody left"
 
 [[theorem.hypothesis]]
 name = "exitR"
 category = "input-contract"
 source = "the candidate outcome is outside the checked domain"
-type = "¬NoCompiler.Armv7em.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody right"
+type = "¬NoCompiler.ISA.Armv7EM.InD NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture.completeBody right"
 
 [[theorem]]
 name = "RelTests.ThumbTypedReplacement.typed_l4"

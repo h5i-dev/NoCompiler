@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.Shl
+open NoCompiler.ISA.Armv7EM
 
 /-! An effective address `0xFFFFFFFC + 4` is truncated to `0`. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `mvn r1, #3; str r2, [r1, #4]; bx lr`: stores r2 at `0xFFFFFFFC + 4`. -/
 def storeWrap : List Halfword := [0xf06f#16, 0x0103#16, 0x604a#16, 0x4770#16]

@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 import NoCompiler.Machine.Bytes
 
 /-!
@@ -6,7 +6,7 @@ Facts about upstream's evaluator in the terms of the relational checker (Rel/Ter
 operations): the flags of an add or subtract as comparisons, and memory as bytes
 (`Memory.readSized` is `loadVal`, `Memory.writeSized` is `writeLE`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open Arm64
 
 /-! ## Memory -/
@@ -261,4 +261,4 @@ theorem add32_nv (x y : BitVec 32) :
   rw [e2]
   omega
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

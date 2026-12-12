@@ -11,8 +11,8 @@ def resolver {OS : Type} (number : Word) (old added : OS → State → Outcome O
     (os : OS) (s : State) : Outcome OS :=
   if s.reg 17 = number then added os s else old os s
 
-def machine {OS : Type} (number : Word) (img : RV64Mixed.Image)
-    (perm : OS → Perm) (fetch : OS → Word → RV64Mixed.Width → Prop)
+def machine {OS : Type} (number : Word) (img : NoCompiler.ISA.RV64.Mixed.Image)
+    (perm : OS → Perm) (fetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop)
     (old added : OS → State → Outcome OS → Prop) (pick choose : OS → State → Outcome OS)
     : Config OS → Result OS → Prop :=
   SequentialFence img fetch (Step img perm fetch
@@ -20,8 +20,8 @@ def machine {OS : Type} (number : Word) (img : RV64Mixed.Image)
 
 /-- Existing returning executions replay under the extended resolver.
 The only intercepted requests previously stopped as unsupported. -/
-theorem lift_path {OS : Type} {number : Word} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {fetch : OS → Word → RV64Mixed.Width → Prop}
+theorem lift_path {OS : Type} {number : Word} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {fetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {old added : OS → State → Outcome OS → Prop} {pick choose : OS → State → Outcome OS}
     (declined : ∀ os s out, s.reg 17 = number → old os s out → out = .unsupported number)
     {s t : Execution OS}
@@ -61,8 +61,8 @@ theorem lift_path {OS : Type} {number : Word} {img : RV64Mixed.Image}
             exact ⟨by simp only [resolver, ite_eq_right intercepted]; exact allowed.1,
               .inr ⟨intercepted, allowed.2⟩⟩
 
-theorem return_step {OS : Type} {number : Word} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {fetch : OS → Word → RV64Mixed.Width → Prop}
+theorem return_step {OS : Type} {number : Word} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {fetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {old added : OS → State → Outcome OS → Prop} {pick choose : OS → State → Outcome OS}
     {c : Config OS}
     (numberEq : c.cpu.integer.reg 17 = number)

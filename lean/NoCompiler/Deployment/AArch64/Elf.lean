@@ -130,7 +130,7 @@ def bindF (fetch : Word → Option Arm64.Instr) (c : Code) : Bool :=
     | some w =>
       match Arm64.decode w with
       | none => false
-      | some i => fetch (c.base + BitVec.ofNat 64 (4 * k)) == some i && lowerOk A64.Lower.isa i
+      | some i => fetch (c.base + BitVec.ofNat 64 (4 * k)) == some i && lowerOk NoCompiler.ISA.AArch64.Lowering.isa i
 
 def bindB (img : A64Image) (c : Code) : Bool := bindF img.fetch c
 
@@ -140,7 +140,7 @@ theorem bindB_at {img : A64Image} {c : Code} (h : bindB img c = true) {k : Nat}
     (hk : k < c.words.size) :
     ∃ w i, c.words[k]? = some w ∧ Arm64.decode w = some i ∧
       img.fetch (c.base + BitVec.ofNat 64 (4 * k)) = some i ∧
-      lowerOk A64.Lower.isa i = true := by
+      lowerOk NoCompiler.ISA.AArch64.Lowering.isa i = true := by
   have hall := List.all_eq_true.mp h k (List.mem_range.mpr hk)
   cases hw : c.words[k]? with
   | none => simp [hw] at hall
@@ -152,13 +152,13 @@ theorem bindB_at {img : A64Image} {c : Code} (h : bindB img c = true) {k : Nat}
       simp only [hd, Bool.and_eq_true, beq_iff_eq] at hall
       exact ⟨w, i, rfl, hd, hall.1, hall.2⟩
 
-/-- On any PC in `[(c.base, 4 * c.words.size)]`, `bindB` equates `A64.instrAt c pc` with
+/-- On any PC in `[(c.base, 4 * c.words.size)]`, `bindB` equates `NoCompiler.ISA.AArch64.instrAt c pc` with
     `img.fetch pc` (on 4-aligned PCs), rules out `extAt` and `svc #0`, and gives `lowerOk`. -/
 theorem bindB_code {img : A64Image} {c : Code} (h : bindB img c = true) {pc : Word}
     (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] pc)
     (hal : (pc - c.base).toNat % 4 = 0) :
-    ∃ i, A64.instrAt c pc = some i ∧ img.fetch pc = some i ∧
-      A64.extAt c pc = none ∧ i ≠ .system false 0#16 ∧ lowerOk A64.Lower.isa i = true := by
+    ∃ i, NoCompiler.ISA.AArch64.instrAt c pc = some i ∧ img.fetch pc = some i ∧
+      NoCompiler.ISA.AArch64.extAt c pc = none ∧ i ≠ .system false 0#16 ∧ lowerOk NoCompiler.ISA.AArch64.Lowering.isa i = true := by
   simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at hmem
   have hk : (pc - c.base).toNat / 4 < c.words.size := by omega
   obtain ⟨w, i, hw, hd, hf, hlow⟩ := bindB_at h hk
@@ -173,17 +173,17 @@ theorem bindB_code {img : A64Image} {c : Code} (h : bindB img c = true) {pc : Wo
     exact hw
   have hne : i ≠ .system false 0#16 := by
     intro he; subst he
-    simp [lowerOk, A64.Lower.isa, lower_svc_none] at hlow
+    simp [lowerOk, NoCompiler.ISA.AArch64.Lowering.isa, lower_svc_none] at hlow
   refine ⟨i, ?_, hpc ▸ hf, ?_, hne, hlow⟩
-  · simp [A64.instrAt, hcf, hd]
-  · simp [A64.extAt, hcf, A64.decodeAll, hd]
+  · simp [NoCompiler.ISA.AArch64.instrAt, hcf, hd]
+  · simp [NoCompiler.ISA.AArch64.extAt, hcf, NoCompiler.ISA.AArch64.decodeAll, hd]
 
 theorem bindB_aligned_of_fetch {img : A64Image} {c : Code}
     (hbase : c.base.toNat % 4 = 0) (hbaseI : img.base.toNat % 4 = 0)
     {pc : Word} (hnone : (pc - c.base).toNat % 4 ≠ 0) :
-    A64.instrAt c pc = none ∧ img.fetch pc = none := by
+    NoCompiler.ISA.AArch64.instrAt c pc = none ∧ img.fetch pc = none := by
   constructor
-  · unfold A64.instrAt Code.fetch
+  · unfold NoCompiler.ISA.AArch64.instrAt Code.fetch
     have hc : (pc - c.base).toNat % 4 ≠ 0 := hnone
     simp only [hc, ↓reduceIte, Option.bind_none]
   · unfold A64Image.fetch fetchG fetchW4
@@ -220,7 +220,7 @@ theorem imageLoaded_of {elf : Elf} {img : A64Image} {input : Linux.Input} {ch : 
   rw [hb i h, Array.getElem?_eq_getElem h]
   rfl
 
-/-- **Coupled Linux AArch64 handoffs agree outside `Z`** (`AgM A64.Lower.isa Z`), generalizing
+/-- **Coupled Linux AArch64 handoffs agree outside `Z`** (`AgM NoCompiler.ISA.AArch64.Lowering.isa Z`), generalizing
     `LinuxA64.inPlaceAgreement` to arbitrary `patchElf` chains and arbitrary union zones `Z`. -/
 theorem agm_initial {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxA64.Choice}
     {Z : Word → Prop}
@@ -229,14 +229,14 @@ theorem agm_initial {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxA6
     (hpage : elfL.page = elfR.page)
     (hsegs : elfL.segments = elfR.segments)
     (hsame : ∀ x, ¬ Z x → elfL.byte x = elfR.byte x) :
-    AgM A64.Lower.isa Z (initM elfL inL chL) (initM elfR inR chR) := by
+    AgM NoCompiler.ISA.AArch64.Lowering.isa Z (initM elfL inL chL) (initM elfR inR chR) := by
   let s := initM elfL inL chL
   let t := initM elfR inR chR
   obtain ⟨nonmem, hpcL, hpcR, hmem, _⟩ := Linux.coupled_initial_a64 (elfL := elfL) (elfR := elfR) h
   have segmentAt (p : Word) : elfL.segmentAt p = elfR.segmentAt p := by
     simp only [Elf.segmentAt, hpage, hsegs]
-  have erased : A64.Lower.eraseBytes s.mem = A64.Lower.eraseBytes t.mem := by
-    simp only [s, t, initM, LinuxA64.initial, LinuxA64.memory, A64.Lower.eraseBytes, Arm64.Memory.ofFn]
+  have erased : NoCompiler.ISA.AArch64.Lowering.eraseBytes s.mem = NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem := by
+    simp only [s, t, initM, LinuxA64.initial, LinuxA64.memory, NoCompiler.ISA.AArch64.Lowering.eraseBytes, Arm64.Memory.ofFn]
     congr 1
     funext p
     have hp := Linux.bytePerm_coupled (elfL := elfL) (elfR := elfR) h.toLayoutCoupled (x := p)
@@ -260,10 +260,10 @@ theorem agm_initial {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxA6
     exact hpcL.trans (hentry.trans hpcR.symm)
   · let reset (q : Arm64.State) : Arm64.State :=
       { q with regs := Arm64.RegFile.empty, sp := 0, pstate := {}, pc := 0 }
-    change reset { s with pc := 0, mem := A64.Lower.eraseBytes s.mem } =
-      reset { t with pc := 0, mem := A64.Lower.eraseBytes t.mem }
+    change reset { s with pc := 0, mem := NoCompiler.ISA.AArch64.Lowering.eraseBytes s.mem } =
+      reset { t with pc := 0, mem := NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem }
     exact (congrArg (fun m => reset { s with pc := 0, mem := m }) erased).trans
-      (congrArg reset (nonmem (A64.Lower.eraseBytes t.mem)))
+      (congrArg reset (nonmem (NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem)))
 
 /-! ## Thin `a64Mach` aliases matching the shared L4 template interface -/
 
@@ -328,7 +328,7 @@ theorem refineMM {E : SysEnv} {imgL imgR : A64Image} {P : Dom} {s0 r0 : Arm64.St
     (hdisj : Disjoint E imgL imgR Z gs)
     (hfetch : ∀ pc, ¬ (unionD gs).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.D.mem pc → P.mem pc)
-    (ag0 : AgM A64.Lower.isa Z s0 r0)
+    (ag0 : AgM NoCompiler.ISA.AArch64.Lowering.isa Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0)
     (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyps E imgL imgR P s0 Z gs)

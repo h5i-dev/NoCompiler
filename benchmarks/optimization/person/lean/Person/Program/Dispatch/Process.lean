@@ -9,7 +9,7 @@ open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program
 set_option maxRecDepth 12000
 set_option maxHeartbeats 800000
 
-private theorem bound_image {img : RV64Mixed.Image} {code : Code}
+private theorem bound_image {img : NoCompiler.ISA.RV64.Mixed.Image} {code : Code}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (proof : bound code) : bindB img code = true :=
   image.elim (fun h => h.symm ▸ proof.1) (fun h => h.symm ▸ proof.2)
@@ -33,8 +33,8 @@ def RegistrationPC (s : State) : Prop :=
 
 /-- The real registration setup and linked RegisterOp install ConvEval in
 the concrete object before returning to the setup's continuation. -/
-theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem register_conv_process_effect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
@@ -55,10 +55,10 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, enters, rest⟩ := take rest (Or.inr (Or.inl atCall))
   have bEq := ordinary_process_effect image atCall (raw := 0x07c080e7)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x07c080e7) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x07c080e7) =
       some (.integer (.jalr 1 1 124)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8b8e8).setPc 0x9095c)
-    (by simp only [RV64Mixed.execInteger, atCall, ra]; rfl) enters
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, atCall, ra]; rfl) enters
   have bPc : b.cpu.integer.pc = 0x9095c := congrArg State.pc bEq
   have bLive : b.cpu.integer.exit = none := by
     rw [bEq, State.setPc_exit, State.setReg_exit, aLive]
@@ -84,10 +84,10 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨r, returns, rest⟩ := take rest (Or.inr (Or.inr (Or.inr cPc)))
   have rEq := ordinary_process_effect image cPc (raw := 0x00008067)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x8b8e8)
-    (by simp only [RV64Mixed.execInteger, cRa, bLink, RV64.Lower.setReg_zero]; rfl) returns
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, cRa, bLink, NoCompiler.ISA.RV64.Lowering.setReg_zero]; rfl) returns
   have rPc : r.cpu.integer.pc = 0x8b8e8 := congrArg State.pc rEq
   have outside : ¬ RegistrationPC r.cpu.integer := by
     intro active
@@ -107,8 +107,8 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
     rw [rEq, State.setPc_mem, ← bMem]
     exact cFrame x (by rwa [bObj])
 
-theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem register_conv_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
@@ -125,8 +125,8 @@ def RegistrationReturnPC (s : State) : Prop := s.pc ∈ ([0x8b8e8, 0x8b8ec, 0x8b
 
 /-- Consume the constructor's verified installation and its actual return.
 The callback word lies in the caller's temporary record, away from the saved link. -/
-theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem register_conv_returns {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -164,11 +164,11 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, load, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [aPc]; decide))
   have bEq := ordinary_process_effect image aPc (raw := 0x00813083)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00813083) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00813083) =
       some (.integer (.load .ld 1 2 8)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x836ac).setPc 0x8b8ec)
     (by
-      simp only [RV64Mixed.execInteger, NoCompiler.exec, aPc]
+      simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, aPc]
       have align : aligned (ea a.cpu.integer 2 8) LdOp.ld.width := restoreAddress
       rw [ite_eq_left align]
       change some ((a.cpu.integer.setReg 1
@@ -178,10 +178,10 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨c, pop, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [bPc]; decide))
   have cEq := ordinary_process_effect image bPc (raw := 0x01010113)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x01010113) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x01010113) =
       some (.integer (.iop .addi 2 2 16)) by decide) (by decide)
     (endState := (b.cpu.integer.setReg 2 (b.cpu.integer.reg 2 + 16)).setPc 0x8b8f0)
-    (by simp only [RV64Mixed.execInteger, NoCompiler.exec, bPc]; rfl) pop
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, bPc]; rfl) pop
   have cPc : c.cpu.integer.pc = 0x8b8f0 := congrArg State.pc cEq
   have cLink : c.cpu.integer.reg 1 = 0x836ac := by
     rw [cEq, State.setPc_reg, State.reg_setReg_other _ 2 _ 1 (by decide),
@@ -189,10 +189,10 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨d, ret, tail⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [cPc]; decide))
   have dEq := ordinary_process_effect image cPc (raw := 0x00008067)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x836ac)
-    (by simp only [RV64Mixed.execInteger, cPc, cLink, RV64.Lower.setReg_zero]; rfl) ret
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, cPc, cLink, NoCompiler.ISA.RV64.Lowering.setReg_zero]; rfl) ret
   have dPc : d.cpu.integer.pc = 0x836ac := congrArg State.pc dEq
   have outside : ¬ (RegistrationPC d.cpu.integer ∨ RegistrationReturnPC d.cpu.integer) := by
     intro h
@@ -259,8 +259,8 @@ structure Saved (s t : State) : Prop where
   obj : t.reg 10 = s.reg 10
   mem : t.mem = writeLE s.mem (s.reg 2 - 8) (s.reg 1).toNat 8
 
-theorem process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
@@ -304,8 +304,8 @@ end RegisterTemp
 
 /-- The Conv2D constructor consumes its whole actual invocation, from its
 entry through the linked RegisterOp and back to the test resolver. -/
-theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem register_conv_temp {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -365,8 +365,8 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
 private def ConstructorCallerPC (s : State) : Prop :=
   s.pc ∈ ([0x836a0, 0x836a4, 0x836a8] : List Word)
 
-private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem constructor_call {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
@@ -378,11 +378,11 @@ private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨a, move, rest⟩ := take run (by unfold ConstructorCallerPC; rw [pc]; decide)
   have aEq := ordinary_process_effect image pc (raw := 0x00010513)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00010513) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00010513) =
       some (.integer (.iop .addi 10 2 0)) by decide) (by decide)
     (endState := (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2)).setPc 0x836a4)
     (by
-      simp only [RV64Mixed.execInteger, NoCompiler.exec, pc]
+      simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc]
       rw [show evalI .addi (s.cpu.integer.reg 2) ((0 : BitVec 12).signExtend 64) =
         s.cpu.integer.reg 2 from BitVec.add_zero _]
       rfl) move
@@ -390,20 +390,20 @@ private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, ins, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [aPc]; decide)
   have bEq := ordinary_process_effect image aPc (raw := 0x00008097)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00008097) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008097) =
       some (.integer (.auipc 1 8)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8b6a4).setPc 0x836a8)
-    (by simp only [RV64Mixed.execInteger, NoCompiler.exec, aPc]; rfl) ins
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, aPc]; rfl) ins
   have bPc : b.cpu.integer.pc = 0x836a8 := congrArg State.pc bEq
   have bLink : b.cpu.integer.reg 1 = 0x8b6a4 := by
     rw [bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
   obtain ⟨c, enter, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [bPc]; decide)
   have cEq := ordinary_process_effect image bPc (raw := 0x214080e7)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x214080e7) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x214080e7) =
       some (.integer (.jalr 1 1 532)) by decide) (by decide)
     (endState := (b.cpu.integer.setReg 1 0x836ac).setPc 0x8b8b8)
-    (by simp only [RV64Mixed.execInteger, bPc, bLink]; rfl) enter
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, bPc, bLink]; rfl) enter
   have cPc : c.cpu.integer.pc = 0x8b8b8 := congrArg State.pc cEq
   have outside : ¬ ConstructorCallerPC c.cpu.integer := by unfold ConstructorCallerPC; rw [cPc]; decide
   have done := (Core.Run.toN rest).choose_spec.final outside
@@ -427,8 +427,8 @@ def ResolverConstructorPC (s : State) : Prop :=
 
 /-- Register_CONV_2D establishes callback provenance in the actual test
 frame, with only the temporary record and its eight-byte call save slot changed. -/
-theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem prepare_conv_registration {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
@@ -469,8 +469,8 @@ theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
 
 /-- The builtin lookup records the resolver's returned live registration
 pointer at the exact node-field address prepared by its caller. -/
-theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem publish_node_registration {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {node : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -491,9 +491,9 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
     decide
   have hardware := (NoCompiler.Deployment.Linux.hardware_projection notSys edge).1
   have effects := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound current
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00b43023) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00b43023) =
       some (.integer (.store .sd 8 11 0)) by decide) hardware
-  simp only [RV64Mixed.execInteger, NoCompiler.exec] at effects
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at effects
   split at effects
   · have out := (Option.some.inj effects).symm
     have addr : ea s.cpu.integer 8 0 = node + 56 := by
@@ -532,8 +532,8 @@ def DispatchPC (s : State) : Prop := inDom DispatcherCallback.domain s ∨ s.pc 
 
 /-- A selected live registration transfers control to ConvEval and puts
 the real dispatcher continuation in ra on either final ELF. -/
-theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem dispatch_registered {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x89f34) (live : s.cpu.integer.exit = none)
@@ -553,10 +553,10 @@ theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, call, rest⟩ := take rest (Or.inr callPc)
   have invoked := ordinary_process_effect image callPc (raw := 0x000600e7)
     dispatcher_link_words.1 (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x000600e7) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x000600e7) =
       some (.integer (.jalr 1 12 0)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x89f44).setPc 0x8b8f4)
-    (by simp only [RV64Mixed.execInteger, callPc, fn.trans registered]; rfl) call
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, callPc, fn.trans registered]; rfl) call
   have bPc : b.cpu.integer.pc = 0x8b8f4 := congrArg State.pc invoked
   have outside : ¬ DispatchPC b.cpu.integer := by
     intro active
@@ -703,8 +703,8 @@ private theorem bindSelected : bound code := by
   have safe := of_decide_eq_true (List.all_eq_true.mp unchanged k (List.mem_range.mpr hk))
   exact (Person.ConvHot.hfetch addr safe.1 safe.2).symm
 
-theorem process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
@@ -722,8 +722,8 @@ end SelectedNode
 
 /-- On the actual no-profiler path, the dispatch target comes directly
 from the selected runtime node's previously populated registration. -/
-theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem dispatch_from_node {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = SelectedNode.entry) (live : s.cpu.integer.exit = none)
@@ -754,8 +754,8 @@ theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
 #print axioms dispatch_from_node
 
 /-- Consume the actual ConvEval save instructions after dispatcher entry. -/
-theorem conv_save_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem conv_save_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s saved : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8b8f4) (live : s.cpu.integer.exit = none)
@@ -772,8 +772,8 @@ def HotCallPC (s : State) : Prop := inDom ConvCallSetup.domain s ∨ s.pc = 0x8b
 
 /-- The actual ConvPerChannel edge preserves the save window through
 the final outgoing argument setup. -/
-theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem conv_call_setup_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s hot : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8bde0) (live : s.cpu.integer.exit = none)
@@ -791,10 +791,10 @@ theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, call, tail⟩ := take rest (Or.inr prep.pc)
   have effect := ordinary_process_effect image prep.pc (raw := 0x5d8080e7)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x5d8080e7) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x5d8080e7) =
       some (.integer (.jalr 1 1 1496)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8be18).setPc 0x8d3e8)
-    (by simp only [RV64Mixed.execInteger, prep.pc, prep.link]; rfl) call
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, prep.pc, prep.link]; rfl) call
   have bPc : b.cpu.integer.pc = 0x8d3e8 := congrArg State.pc effect
   have outside : ¬ HotCallPC b.cpu.integer := by
     intro active
@@ -814,8 +814,8 @@ theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
 
 /-- Feed the runtime tensor facts through the actual ConvEval prefix and
 the outgoing call setup, so the caller's save window reaches ConvPerChannel. -/
-theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem conv_prefix_to_hot_call {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s setup hot : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -847,8 +847,8 @@ theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
 #print axioms conv_prefix_to_hot_call
 
 /-- Consume the actual ConvEval epilogue, at its final ret instruction. -/
-theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem conv_restore_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s restored : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8be18) (live : s.cpu.integer.exit = none)
@@ -863,8 +863,8 @@ theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
 
 /-- The checked convolution frame transports the actual hot-entry save
 words into the shared epilogue and its dispatcher return instruction. -/
-theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem restored_hot_words {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {hot beforeRet ret : NoCompiler.Deployment.Linux.Config OS} {object : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -902,8 +902,8 @@ theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
 
 /-- Save a dispatcher's actual link, carry it across the verified caller
 prefix and typed convolution, then recover the link for the paired return. -/
-theorem restore_dispatch_link {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem restore_dispatch_link {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {caller conv saved hot beforeRet ret : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)

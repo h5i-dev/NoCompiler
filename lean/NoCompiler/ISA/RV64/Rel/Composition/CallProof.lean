@@ -1,5 +1,5 @@
 import NoCompiler.Machine.Abi
-import NoCompiler.ISA.RV64.Lemmas
+import NoCompiler.ISA.RV64.Model.Lemmas
 import NoCompiler.Machine.Abi64
 
 /-!

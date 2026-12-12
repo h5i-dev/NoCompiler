@@ -10,8 +10,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open Person.Program.Caller.Provenance
 open Person.Program.Dispatch.Process
 
-theorem hot_call_from_registered_node {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem hot_call_from_registered_node {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
     {node conv saved setup hot : Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)

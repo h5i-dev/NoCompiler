@@ -1,11 +1,11 @@
-import NoCompiler.ISA.RV64.Mixed.Process
+import NoCompiler.ISA.RV64.Model.Mixed.Process
 
 open NoCompiler
-open NoCompiler.Rel.RV64Mixed
+open NoCompiler.ISA.RV64.Mixed
 
 private def syscallImage : Image := ⟨0x2000, #[0x73, 0, 0, 0]⟩
 private def permissions : Perm := ⟨[], [⟨0x3000, 1⟩]⟩
-private def reader : NoCompiler.Rel.RV64Mixed.State :=
+private def reader : NoCompiler.ISA.RV64.Mixed.State :=
   { integer := ⟨fun r => if r = Reg.a7 then sysRead else if r = Reg.a1 then 0x3000
                  else if r = Reg.a2 then 1 else 4, 0x2000, fun _ => 0, [], none⟩
     fp := fun _ => 42 }
@@ -36,9 +36,9 @@ example : ProcessStep syscallImage permissions reader {reader with integer := re
 example : dataRead.mem 0x3000 = 0xa5 ∧ dataRead.pc = 0x2004 ∧ dataRead.trace = [.read 4 [0xa5]] :=
   ⟨rfl,rfl,rfl⟩
 
-private def exiting : NoCompiler.Rel.RV64Mixed.State :=
+private def exiting : NoCompiler.ISA.RV64.Mixed.State :=
   {reader with integer := (reader.integer.setReg Reg.a7 sysExitGroup).setReg Reg.a0 7}
-private def halted : NoCompiler.Rel.RV64Mixed.State :=
+private def halted : NoCompiler.ISA.RV64.Mixed.State :=
   {exiting with integer := (exiting.integer.halt 7).emit (.exit 7)}
 
 example : ProcessStep syscallImage permissions exiting halted := by

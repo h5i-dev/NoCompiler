@@ -9,7 +9,7 @@ open Deployment NoCompiler.Deployment.RV64.Elf
 /-- Fetch from the effective executable, file-backed LOAD. All four bytes
     must belong to that mapping before an ordinary instruction can bind. -/
 def replayElfFetch (headers : ElfHeaders) (get : Nat → Option UInt8)
-    (pc : Word) : Option (RV64Mixed.Width × BitVec 32) := do
+    (pc : Word) : Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32) := do
   let seg ← headers.segments.reverse.find? (fun s => s.pagesContain linux4K pc.toNat)
   if !(aligned pc 4) || !seg.executable || !seg.fileContainsRange pc.toNat 4 then none else
     fetchG (fun i => (get (seg.fileOffset + (pc.toNat - seg.address) + i)).map toByte) pc pc
@@ -57,7 +57,7 @@ theorem replayElfBound_bindB {size get code img headers}
     (bound : replayElfBound size get code = true)
     (parsed : parseElfHeaders linux4K 243 size (readBytesLEFrom get) = some headers)
     (image : ∀ pc w, replayElfFetch headers get pc = some (.ordinary, w) →
-      RV64Mixed.Image.fetch img pc = some (.ordinary, w)) :
+      NoCompiler.ISA.RV64.Mixed.Image.fetch img pc = some (.ordinary, w)) :
     NoCompiler.Deployment.RV64.bindB img code = true := by
   rw [bindB_eq]
   unfold replayElfBound at bound
@@ -69,7 +69,7 @@ theorem replayElfBound_bindB {size get code img headers}
     | none => false
     | some w => (decode w).isNone ||
         ((replayElfFetch headers get (code.base + BitVec.ofNat 64 (4*k)) == some (.ordinary, w)) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)) = true at h
+        NoCompiler.ISA.RV64.Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)) = true at h
   cases hword : code.words[k]? with
   | none => simp [hword] at h
   | some w =>
@@ -85,19 +85,19 @@ theorem replayElfBound_bindB {size get code img headers}
 /-- The replay prefix executes on a concrete mixed image with the same
     fetched encodings. The supplied integer run identifies the suffix,
     while the prefix is also a proof in mixed-machine semantics. -/
-theorem consume_bound_mixed_replay {img : RV64Mixed.Image}
+theorem consume_bound_mixed_replay {img : NoCompiler.ISA.RV64.Mixed.Image}
     {c : Code} {D : Dom} {cuts : List (Word × Nat)} {fuel : Nat}
     {pc : Word} {seed : Path} {tree : Gen.Replay}
     {dec : Path → Tm → Option Bool} {loads : Path → LdOp → Tm → Tm → Tm}
     {outs : List (Side × Path)} {s sf : State} {n : Nat} {Post : State → Prop}
-    (bound : NoCompiler.Deployment.RV64.bindB img c = true) (initial : RV64Mixed.State)
+    (bound : NoCompiler.Deployment.RV64.bindB img c = true) (initial : NoCompiler.ISA.RV64.Mixed.State)
     (decSound : DecSound dec) (loadSound : LdSound loads)
     (regs : List Reg) (checked : replaySegmentWith c D cuts dec loads fuel pc seed tree = some outs)
     (atPC : s.pc = pc) (live : s.exit = none) (alignedRA : aligned (s.reg 1) 4)
     (seedSound : seed.Holds (entryEnv s))
     (run : Gen.RunN (M := traceMach s.trace) c D n s sf)
     (vc : SegmentVC regs outs s Post) :
-    ∃ u m, Post u ∧ Core.Steps (RV64Mixed.Step img Perm.top)
+    ∃ u m, Post u ∧ Core.Steps (NoCompiler.ISA.RV64.Mixed.Step img Perm.top)
         (fun v => D.mem v.integer.pc) { initial with integer := s } { initial with integer := u } ∧
       m < n ∧ Gen.RunN (M := traceMach u.trace) c D m u sf := by
   obtain ⟨u, m, post, path, progress, tail⟩ :=

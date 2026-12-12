@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecMove
 Lane moves (`simdInsDup`): `dup` from a general register or a lane, `ins` from a general
 register or a lane, `umov` and `smov` to a general register, as upstream's.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem insE_ok (imm5 : BitVec 5) : okE (insE imm5) = true := by
@@ -128,7 +128,7 @@ theorem cov_simdInsDup (C : Ctx ld ρ σ s p) (q op : Bool) (imm5 : BitVec 5) (i
   have hk := insIdx_lt imm5
   have hx := rd64_W C.rep (Reg.fromZRBits rn)
   have hlt : insE imm5 < 128 := by have := okE_le he; omega
-  rw [A64.exec, execInstWithSvc]
+  rw [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
   simp only [h0', Bool.false_eq_true, if_false]
   simp only [] at hv
   split at hv
@@ -290,4 +290,4 @@ theorem cov_simdInsDup (C : Ctx ld ρ σ s p) (q op : Bool) (imm5 : BitVec 5) (i
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

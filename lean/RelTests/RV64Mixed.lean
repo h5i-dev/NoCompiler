@@ -1,8 +1,8 @@
-import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.Deployment.MixedBinding
 
 open NoCompiler
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched execInteger Allowed)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched execInteger Allowed)
 
 -- Linked Micro Speech memcpy encodings and mixed-width fetch boundaries.
 private def sample : Image :=
@@ -34,12 +34,12 @@ example : ∃ t, execInteger .compressed (.jalr Reg.ra Reg.sp 0) cpu = some t �
     t.pc = 0x800 ∧ t.reg Reg.ra = 0x1004 :=
   ⟨_, rfl, rfl, rfl⟩
 
-example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.fld 0 Reg.sp 8)
+example : ∃ t, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.fld 0 Reg.sp 8)
     { integer := cpu, fp := fun _ => 42 } = some t ∧
     t.fp 0 = 0 ∧ t.fp 1 = 42 ∧ t.integer.regs = cpu.regs ∧ t.integer.pc = 0x1006 :=
   ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
-example : NoCompiler.Rel.RV64Mixed.exec .ordinary (.fld 8 Reg.sp 1)
+example : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.fld 8 Reg.sp 1)
     { integer := cpu, fp := fun _ => 0 } = none := rfl
 
 -- C.ADDI4SPN has discontinuous immediate fields and a reserved zero immediate.
@@ -60,18 +60,18 @@ example : decodeFetched (.ordinary, 0xf2050053) = some (.fmvToFp true 0 Reg.a0) 
 example : decodeFetched (.ordinary, 0xe2000553) = some (.fmvFromFp true Reg.a0 0) := by decide +kernel
 example : decodeFetched (.ordinary, 0xe0100553) = none := by decide +kernel
 
-private def fpBefore : NoCompiler.Rel.RV64Mixed.State :=
+private def fpBefore : NoCompiler.ISA.RV64.Mixed.State :=
   { integer := cpu.setMem (fun a => if a = 0x807 then 0x80 else 0), fp := fun _ => 0x0123456789abcdef }
 
-example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.flw 0 Reg.sp 4) fpBefore = some t ∧
+example : ∃ t, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.flw 0 Reg.sp 4) fpBefore = some t ∧
     t.fp 0 = 0xffffffff80000000 ∧ t.fp 1 = fpBefore.fp 1 ∧ t.integer.mem = fpBefore.integer.mem :=
   ⟨_, rfl, rfl, rfl, rfl⟩
 
-example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.fsw Reg.sp 0 4) fpBefore = some t ∧
+example : ∃ t, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.fsw Reg.sp 0 4) fpBefore = some t ∧
     read32 t.integer.mem 0x804 = 0x89abcdef ∧ t.integer.mem 0x808 = fpBefore.integer.mem 0x808 :=
   ⟨_, rfl, rfl, rfl⟩
 
-example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.fmvFromFp false Reg.a0 0) fpBefore = some t ∧
+example : ∃ t, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.fmvFromFp false Reg.a0 0) fpBefore = some t ∧
     t.integer.reg Reg.a0 = 0xffffffff89abcdef :=
   ⟨_, rfl, rfl⟩
 
@@ -137,22 +137,22 @@ example : decodeFetched (.ordinary, 0xc0002573) = none := by decide +kernel
 example : decodeFetched (.ordinary, 0x0000100f) = none := by decide +kernel
 
 -- LR then SC on the same address: the store happens and `rd` gets 0; a second SC fails.
-private def amoBefore : NoCompiler.Rel.RV64Mixed.State :=
+private def amoBefore : NoCompiler.ISA.RV64.Mixed.State :=
   { integer := cpu.setMem (fun a => if a = 0x800 then 7 else 0), fp := fun _ => 0 }
 
-example : ∃ t u v, NoCompiler.Rel.RV64Mixed.exec .ordinary (.lr false Reg.a0 Reg.sp) amoBefore = some t ∧
-    NoCompiler.Rel.RV64Mixed.exec .ordinary (.sc false Reg.a1 Reg.sp Reg.sp) t = some u ∧
-    NoCompiler.Rel.RV64Mixed.exec .ordinary (.sc false Reg.a2 Reg.sp Reg.sp) u = some v ∧
+example : ∃ t u v, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.lr false Reg.a0 Reg.sp) amoBefore = some t ∧
+    NoCompiler.ISA.RV64.Mixed.exec .ordinary (.sc false Reg.a1 Reg.sp Reg.sp) t = some u ∧
+    NoCompiler.ISA.RV64.Mixed.exec .ordinary (.sc false Reg.a2 Reg.sp Reg.sp) u = some v ∧
     t.integer.reg Reg.a0 = 7 ∧ t.resv = some 0x800 ∧
     u.integer.reg Reg.a1 = 0 ∧ read32 u.integer.mem 0x800 = 0x800 ∧ u.resv = none ∧
     v.integer.reg Reg.a2 = 1 :=
   ⟨_, _, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- amoadd.w returns the old word and stores the sum's low word.
-example : ∃ t, NoCompiler.Rel.RV64Mixed.exec .ordinary (.amo .add false Reg.a0 Reg.sp Reg.sp) amoBefore =
+example : ∃ t, NoCompiler.ISA.RV64.Mixed.exec .ordinary (.amo .add false Reg.a0 Reg.sp Reg.sp) amoBefore =
     some t ∧ t.integer.reg Reg.a0 = 7 ∧ read32 t.integer.mem 0x800 = 0x807 :=
   ⟨_, rfl, rfl, rfl⟩
 
 -- A misaligned LR faults.
-example : NoCompiler.Rel.RV64Mixed.exec .ordinary (.lr false Reg.a0 Reg.sp)
+example : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.lr false Reg.a0 Reg.sp)
     { amoBefore with integer := amoBefore.integer.setReg Reg.sp 0x802 } = none := rfl

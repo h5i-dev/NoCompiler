@@ -5,7 +5,7 @@ Lanes of upstream's vector operations: a lane loop (`zipSimdLanes`, `mapSimdLane
 lane, bitwise operations and the 64-bit truncation (`truncQ`) lane by lane, and the lanes of
 integer additions, subtractions and products as the low bits of the words' (`mskT`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem vreg_toNat (s : Arm64.State) (r : BitVec 5) : vreg s r.toNat = s.readVReg128 r := by
@@ -167,4 +167,4 @@ theorem laneArg_mskT {ρ : Env} {e : Nat} (he : e ≤ 64) {t : Tm} {F : BitVec 1
     (mskT e t).W ρ = BitVec.ofNat 64 (F.toNat % 2 ^ e) := by
   rw [mskT_W ρ he]; exact ofNat_mod_congr he h
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

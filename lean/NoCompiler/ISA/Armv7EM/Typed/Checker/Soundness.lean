@@ -7,7 +7,7 @@ Soundness of the ARMv7E-M typed assembly checker (`Fn.check_sound`, `Prog.check_
 and hardware adequacy corollary (`Fn.check_sound_hw`).
 -/
 
-namespace NoCompiler.Armv7em
+namespace NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Typed control-flow soundness -/
@@ -18,12 +18,12 @@ private theorem ite_true_elim {b m : Bool} (h : (if b = true then true else m) =
   subst hb; simpa using h
 
 set_option maxHeartbeats 4000000 in
-/-- Soundness of executing instruction `i` (not skipped by IT) checked by `Fn.stepExecuted`. -/
+/-- Soundness of executing instruction `i` (not skipped by IT) checked by `NoCompiler.ISA.Armv7EM.Typed.Fn.stepExecuted`. -/
 private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Dom32}
-    {resolved : Addr32 → Typed.Sig → Dom32 → Prop}
+    {resolved : Addr32 → NoCompiler.Typed.Sig → Dom32 → Prop}
     {S : Ty} {s : State} {ι : Val} {k : Nat} {i : Instr}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (hprot : Protected c ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0))
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0))
     (hcall : f.CalleesWith prof c D E.T resolved)
     (hk : k < f.size) (hpc : s.pc = f.pcOf k) (hd : InD D s)
     (hi : c.instr s.pc = some i)
@@ -31,31 +31,31 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
     (hw : f.offOf (k + 1) = f.offOf k + i.width)
     (hill : itIllegal i s = false)
     (hcond : s.inITBlock = true → condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = true)
-    (hnoPc : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
+    (hnoPc : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)
     (hitWf : !s.inITBlock → s.itState = 0#8)
     (h : Holds f E S s ι)
     (hstep : f.stepExecuted k S i = true) :
     PointProgressWith prof c f E D resolved (k, ι) s := by
   have hH := baseFacts_hold sf he rfl hpre h
   obtain ⟨_, hstep⟩ : f.spGuard S i = true ∧ f.stepBody k S i = true := by
-    unfold Fn.stepExecuted at hstep; simpa only [Bool.and_eq_true] using hstep
+    unfold NoCompiler.ISA.Armv7EM.Typed.Fn.stepExecuted at hstep; simpa only [Bool.and_eq_true] using hstep
   have hinIT : s.inITBlock = ((S.it.toNat &&& 0xF) != 0) := by
-    unfold State.inITBlock; rw [h.it]
-  have loweredStep {j : Instr} {post : Fn.ValueFlow → Bool}
+    unfold NoCompiler.ISA.Armv7EM.State.inITBlock; rw [h.it]
+  have loweredStep {j : Instr} {post : NoCompiler.ISA.Armv7EM.Typed.Fn.ValueFlow → Bool}
       (hjProf : prof.allowsFeature j.feature = true)
       (hc : f.checkLowered k S j post = true) :
-      ∃ s' q ι', InstrOk prof ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) j s ∧
-        exec prof j s = some s' ∧ s'.pc = (if q.returning then returnPc (E.s0.reg Reg4.lr) else q.pc) ∧
+      ∃ s' q ι', InstrOk prof ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) j s ∧
+        exec prof j s = some s' ∧ s'.pc = (if q.returning then returnPc (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr) else q.pc) ∧
         Holds f E q.ty s' ι' ∧ (∀ x < f.fresh, ι' x = ι x) ∧ post q = true := by
-    unfold Fn.checkLowered at hc
-    cases hl : Lower.lower j with
+    unfold NoCompiler.ISA.Armv7EM.Typed.Fn.checkLowered at hc
+    cases hl : Lowering.lower j with
     | none => simp [hl] at hc
     | some ops =>
-      cases hb : Lower.takenBody j.width (Fn.branchAllowed S) ops with
+      cases hb : NoCompiler.ISA.Armv7EM.Lowering.takenBody j.width (NoCompiler.ISA.Armv7EM.Typed.Fn.branchAllowed S) ops with
       | none => simp [hl, hb] at hc
       | some body =>
         simp [hl, hb] at hc
-        exact Fn.ValueFlow.checkExecuted_sound (prof := prof) sf he hpre h hpc hnoPc hcond hjProf hl hb hc
+        exact NoCompiler.ISA.Armv7EM.Typed.Fn.ValueFlow.checkExecuted_sound (prof := prof) sf he hpre h hpc hnoPc hcond hjProf hl hb hc
   have linearStep {j : Instr} (hj : c.instr s.pc = some j)
       (hjProf : prof.allowsFeature j.feature = true)
       (hc : f.checkLinear k S j = true) :
@@ -94,7 +94,7 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
       | none => simp [hfound, happ] at hcheck
       | some TyRet =>
         have hedge : f.edgeOk k (k + 1) TyRet = true := by simpa [hfound, happ] using hcheck
-        have ⟨hlink, hmem, hregs⟩ := Lower.link_effects_lowered hjLink hjLegal hcond hex
+        have ⟨hlink, hmem, hregs⟩ := NoCompiler.ISA.Armv7EM.Lowering.link_effects_lowered hjLink hjLegal hcond hex
         have hpcNext : s.pc + BitVec.ofNat 32 j.width = f.pcOf (k + 1) := by
           rw [hpc]
           exact pcOf_step hjWidth
@@ -102,13 +102,13 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
         have hm := lookup_mem hfound
         exact .call (applyCall_parts sf he hpre hprot hcall hk hm hd
           (.exec hd.2 hj hok hex) h htgt hlink hnext.it hnext.live hmem hregs happ hedge)
-  by_cases hlinear : Fn.linearTransfer i = true
-  · exact linearStep hi hprof (by simpa only [Fn.stepBody, hlinear, ↓reduceIte] using hstep)
-  simp only [Fn.stepBody, hlinear] at hstep
+  by_cases hlinear : NoCompiler.ISA.Armv7EM.Typed.Fn.linearTransfer i = true
+  · exact linearStep hi hprof (by simpa only [NoCompiler.ISA.Armv7EM.Typed.Fn.stepBody, hlinear, ↓reduceIte] using hstep)
+  simp only [NoCompiler.ISA.Armv7EM.Typed.Fn.stepBody, hlinear] at hstep
   cases i with
   | nop | it =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hstep
-    obtain ⟨q, hok, hex, hpost⟩ := Lower.checkTaken_sound prof _ hpc h.it hitWf hcond hstep
+    obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkTaken_sound prof _ hpc h.it hitWf hcond hstep
     obtain ⟨hnext, hedge⟩ := Bool.and_eq_true_iff.mp hpost
     have hpc' : q.pc = f.pcOf (k + 1) := beq_iff_eq.mp hnext
     rw [hpc'] at hex
@@ -124,7 +124,7 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
     | some k' =>
       have hedge : f.edgeOk k k' q.ty = true := by simpa [hidx] using hcheck
       have htarget : q.pc = f.pcOf k' := by
-        unfold Fn.indexOfPc at hidx
+        unfold NoCompiler.ISA.Armv7EM.Typed.Fn.indexOfPc at hidx
         have hb := List.find?_some hidx
         exact (eq_of_beq hb).symm
       have hretFalse : q.returning = false := by simpa only [Bool.not_eq_true'] using hnotRet
@@ -141,61 +141,61 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
     obtain ⟨htakenOk, hfallOk⟩ := hstep
     have hsInF : s.inITBlock = false := by rw [hinIT]; exact hInF
     have hsIt : s.itState = 0 := hitWf (by simp [hsInF])
-    let P := (Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0
+    let P := (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0
     cases hc : condHolds cond s.flagN s.flagZ s.flagC s.flagV with
     | true =>
-      have hSt : Holds f E (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) with
+      have hSt : Holds f E (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) with
           | some p => S.addFacts [p] | none => S) s ι := by
         cases hfl : S.flags with
         | none => exact h
         | some fl =>
-          cases hcf : Fn.condFact (f.hypsOf S) fl cond true with
+          cases hcf : NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true with
           | none => simp only [Option.bind_some, hcf]; exact h
           | some φ =>
             simp only [Option.bind_some, hcf]
             have hφ := condFact_sound hH (h.flags fl hfl) hcf hc
             exact h.withFacts (fun p hp => by simp at hp; subst hp; exact hφ)
       have hHSt := baseFacts_hold sf he rfl hpre hSt
-      by_cases hbot : ent (f.hypsOf (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) with
+      by_cases hbot : ent (f.hypsOf (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) with
           | some p => S.addFacts [p] | none => S)) .ff = true
       · exfalso; have := ent_sound hbot ι hHSt; simp [Constr.holds, Constr.eval] at this
       · replace htakenOk := ite_true_elim htakenOk (Bool.eq_false_iff.2 fun hb => hbot hb)
-        obtain ⟨q, hok, hex, hpost⟩ := Lower.checkConditional_sound prof P hpc hsIt hc htakenOk
+        obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkConditional_sound prof P hpc hsIt hc htakenOk
         cases hidx : f.indexOfPc q.pc with
         | none => rw [hidx] at hpost; cases hpost
         | some k' =>
           rw [hidx] at hpost
           have htgtEq : f.pcOf k' = q.pc := by
-            unfold Fn.indexOfPc at hidx
+            unfold NoCompiler.ISA.Armv7EM.Typed.Fn.indexOfPc at hidx
             have hp := List.find?_some hidx
             exact eq_of_beq hp
-          have hnoPcSt : ∀ p ∈ (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) with
-              | some p => S.addFacts [p] | none => S).regs, p.1 ≠ Reg4.pc := by
-            cases S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) <;> exact hnoPc
+          have hnoPcSt : ∀ p ∈ (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) with
+              | some p => S.addFacts [p] | none => S).regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+            cases S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) <;> exact hnoPc
           exact step_to_edge sf he hpre hk hd (.exec hd.2 hi hok hex) htgtEq.symm
             (hSt.setPc_it hnoPcSt q.pc q.it) (fun _ _ => rfl) hpost
     | false =>
-      have hSf : Holds f E (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) with
+      have hSf : Holds f E (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) with
           | some p => S.addFacts [p] | none => S) s ι := by
         cases hfl : S.flags with
         | none => exact h
         | some fl =>
-          cases hcf : Fn.condFact (f.hypsOf S) fl cond false with
+          cases hcf : NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false with
           | none => simp only [Option.bind_some, hcf]; exact h
           | some φ =>
             simp only [Option.bind_some, hcf]
             have hφ := condFact_sound hH (h.flags fl hfl) hcf hc
             exact h.withFacts (fun p hp => by simp at hp; subst hp; exact hφ)
       have hHSf := baseFacts_hold sf he rfl hpre hSf
-      by_cases hbot : ent (f.hypsOf (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) with
+      by_cases hbot : ent (f.hypsOf (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) with
           | some p => S.addFacts [p] | none => S)) .ff = true
       · exfalso; have := ent_sound hbot ι hHSf; simp [Constr.holds, Constr.eval] at this
       · replace hfallOk := ite_true_elim hfallOk (Bool.eq_false_iff.2 fun hb => hbot hb)
-        obtain ⟨q, hok, hex, hpost⟩ := Lower.checkConditional_sound prof P hpc hsIt hc hfallOk
+        obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkConditional_sound prof P hpc hsIt hc hfallOk
         obtain ⟨hnext, hedge⟩ := Bool.and_eq_true_iff.mp hpost
-        have hnoPcSf : ∀ p ∈ (match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) with
-            | some p => S.addFacts [p] | none => S).regs, p.1 ≠ Reg4.pc := by
-          cases S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) <;> exact hnoPc
+        have hnoPcSf : ∀ p ∈ (match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) with
+            | some p => S.addFacts [p] | none => S).regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+          cases S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) <;> exact hnoPc
         exact step_to_edge sf he hpre hk hd (.exec hd.2 hi hok hex) (eq_of_beq hnext)
           (hSf.setPc_it hnoPcSf q.pc q.it) (fun _ _ => rfl) hedge
   | cbz nz rn imm =>
@@ -207,7 +207,7 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
     obtain ⟨htakenOk, hfallOk⟩ := Bool.and_eq_true_iff.mp hstep
     have hsInF : s.inITBlock = false := by rw [hinIT]; exact hInF
     have hsIt : s.itState = 0 := hitWf (by simp [hsInF])
-    let P := (Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0
+    let P := (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0
     let eq0Of (e : IExpr) : Constr :=
       let u32 := ent (f.hypsOf S) (.le (.lit 0) e) && ent (f.hypsOf S) (.lt e (.lit (2 ^ 32)))
       if u32 then Constr.eq e (.lit 0) else eqMod32 e (.lit 0)
@@ -274,16 +274,16 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
       by_cases hbot : ent (f.hypsOf (match fPair.1 with | some p => S.addFacts [p] | none => S)) .ff = true
       · exfalso; have := ent_sound hbot ι hHSt; simp [Constr.holds, Constr.eval] at this
       · replace htakenOk := ite_true_elim htakenOk (Bool.eq_false_iff.2 fun hb => hbot hb)
-        obtain ⟨q, hok, hex, hpost⟩ := Lower.checkCompareBranch_sound prof P hpc hsIt htaken htakenOk
+        obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkCompareBranch_sound prof P hpc hsIt htaken htakenOk
         cases hidx : f.indexOfPc q.pc with
         | none => rw [hidx] at hpost; cases hpost
         | some k' =>
           rw [hidx] at hpost
           have htgtEq : f.pcOf k' = q.pc := by
-            unfold Fn.indexOfPc at hidx
+            unfold NoCompiler.ISA.Armv7EM.Typed.Fn.indexOfPc at hidx
             have hp := List.find?_some hidx
             exact eq_of_beq hp
-          have hnoPcSt : ∀ p ∈ (match fPair.1 with | some p => S.addFacts [p] | none => S).regs, p.1 ≠ Reg4.pc := by
+          have hnoPcSt : ∀ p ∈ (match fPair.1 with | some p => S.addFacts [p] | none => S).regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
             cases fPair.1 <;> exact hnoPc
           exact step_to_edge sf he hpre hk hd (.exec hd.2 hi hok hex) htgtEq.symm
             (hSt.setPc_it hnoPcSt q.pc q.it) (fun _ _ => rfl) hpost
@@ -304,9 +304,9 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
       by_cases hbot : ent (f.hypsOf (match fPair.2 with | some p => S.addFacts [p] | none => S)) .ff = true
       · exfalso; have := ent_sound hbot ι hHSf; simp [Constr.holds, Constr.eval] at this
       · replace hfallOk := ite_true_elim hfallOk (Bool.eq_false_iff.2 fun hb => hbot hb)
-        obtain ⟨q, hok, hex, hpost⟩ := Lower.checkCompareBranch_sound prof P hpc hsIt htaken hfallOk
+        obtain ⟨q, hok, hex, hpost⟩ := NoCompiler.ISA.Armv7EM.Lowering.checkCompareBranch_sound prof P hpc hsIt htaken hfallOk
         obtain ⟨hnext, hedge⟩ := Bool.and_eq_true_iff.mp hpost
-        have hnoPcSf : ∀ p ∈ (match fPair.2 with | some p => S.addFacts [p] | none => S).regs, p.1 ≠ Reg4.pc := by
+        have hnoPcSf : ∀ p ∈ (match fPair.2 with | some p => S.addFacts [p] | none => S).regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
           cases fPair.2 <;> exact hnoPc
         exact step_to_edge sf he hpre hk hd (.exec hd.2 hi hok hex) (eq_of_beq hnext)
           (hSf.setPc_it hnoPcSf q.pc q.it) (fun _ _ => rfl) hedge
@@ -316,16 +316,16 @@ private theorem takenEdge_sound {prof : Profile} {c : Code} {f : Fn} {E : Env32}
   | _ => cases hstep
 
 set_option maxHeartbeats 2000000 in
-/-- Point-level soundness for `Fn.instrOk`: handles normal instructions, IT-block taken/skipped
+/-- Point-level soundness for `NoCompiler.ISA.Armv7EM.Typed.Fn.instrOk`: handles normal instructions, IT-block taken/skipped
     paths, returns, and resolved single-step calls. -/
 theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
-    {resolved : Addr32 → Typed.Sig → Dom32 → Prop}
+    {resolved : Addr32 → NoCompiler.Typed.Sig → Dom32 → Prop}
     (sf : StructFacts f) (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     (hck : ∀ k < f.size, f.instrOk prof c k = true)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 : State}
     (he : Entry D f.entry s0) (hcall : f.CalleesWith prof c D T resolved)
-    (hpre : Sig32.Pre f.sig T ιp F s0)
-    (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
+    (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0))
     (hitTypes : ∀ p ∈ f.types, (p.2.it.toNat &&& 0xF) = 0 → p.2.it = 0#8)
     (a : Nat × Val) (s : State) (hat : At f ⟨T, ιp, F, s0⟩ a s) :
     PointProgressWith prof c f ⟨T, ιp, F, s0⟩ D resolved a s := by
@@ -333,9 +333,9 @@ theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
   obtain ⟨hk, hpc, S, hS, h⟩ := hat
   dsimp only at hk hpc hS h
   have hd : InD D s := ⟨by rw [hpc]; exact hD _ (pcOf_mem sf hk), h.live⟩
-  have hnoPc : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc := sf.tysNoPc (k, S) (lookup_mem hS)
+  have hnoPc : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := sf.tysNoPc (k, S) (lookup_mem hS)
   have hitWf : !s.inITBlock → s.itState = 0#8 := fun hnot => by
-    unfold State.inITBlock at hnot
+    unfold NoCompiler.ISA.Armv7EM.State.inITBlock at hnot
     have h0 : (S.it.toNat &&& 0xF) = 0 := by
       rw [h.it] at hnot
       have : (S.it.toNat &&& 0xF != 0) = false := by simpa using hnot
@@ -343,28 +343,28 @@ theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
     rw [h.it]
     exact hitTypes (k, S) (lookup_mem hS) h0
   have hi0 := hck k hk
-  unfold Fn.instrOk at hi0
+  unfold NoCompiler.ISA.Armv7EM.Typed.Fn.instrOk at hi0
   rw [hS] at hi0
   cases hi : c.instr (f.pcOf k) with
   | none => rw [hi] at hi0; cases hi0
   | some i =>
     rw [hi] at hi0
     have hi' : c.instr s.pc = some i := by rw [hpc]; exact hi
-    cases hl : Lower.lowerFor prof i with
+    cases hl : NoCompiler.ISA.Armv7EM.Lowering.lowerFor prof i with
     | none => simp [hl] at hi0
     | some ops =>
-      have hprof := (Lower.lowerFor_some hl).1
+      have hprof := (NoCompiler.ISA.Armv7EM.Lowering.lowerFor_some hl).1
       simp only [hl, Option.isNone, Bool.false_eq_true, ↓reduceIte] at hi0
       by_cases hw : f.offOf (k + 1) = f.offOf k + i.width
       · simp only [hw, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hi0
         have hinIT : s.inITBlock = ((S.it.toNat &&& 0xF) != 0) := by
-          unfold State.inITBlock; rw [h.it]
+          unfold NoCompiler.ISA.Armv7EM.State.inITBlock; rw [h.it]
         have hcond_false : ∀ (b x : Bool), (if b = true then false else x) = true → b = false ∧ x = true := by
           intro b x; cases b <;> simp
         obtain ⟨hillF, hi0⟩ := hcond_false _ _ hi0
         have hill : itIllegal i s = false := by
           have hitS := h.it
-          unfold itIllegal State.lastInITBlock
+          unfold itIllegal NoCompiler.ISA.Armv7EM.State.lastInITBlock
           rw [hinIT, hitS]
           cases i <;> try simpa [bne] using hillF
           all_goals (split at hillF <;> simp_all [bne, Instr.isBranch])
@@ -376,19 +376,19 @@ theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
           have hH := baseFacts_hold sf he rfl hpre h
           let cond : Cond := BitVec.ofNat 4 (S.it.toNat >>> 4)
           have hcurCond : s.currentCond = cond := by
-            unfold State.currentCond; rw [hsIn, h.it]; rfl
+            unfold NoCompiler.ISA.Armv7EM.State.currentCond; rw [hsIn, h.it]; rfl
           cases hch : condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV with
           | true =>
             -- Taken IT instruction: add `takenFact` to S and call `takenEdge_sound`
             have hc : condHolds cond s.flagN s.flagZ s.flagC s.flagV = true := by rw [← hcurCond]; exact hch
-            let St := match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) with
+            let St := match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) with
               | some p => S.addFacts [p] | none => S
             have hSt : Holds f ⟨T, ιp, F, s0⟩ St s ι := by
               dsimp only [St]
               cases hfl : S.flags with
               | none => exact h
               | some fl =>
-                cases hcf : Fn.condFact (f.hypsOf S) fl cond true with
+                cases hcf : NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true with
                 | none => simp only [Option.bind_some, hcf]; exact h
                 | some φ =>
                   simp only [Option.bind_some, hcf]
@@ -398,21 +398,21 @@ theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
             · exfalso
               have hHSt := baseFacts_hold sf he rfl hpre hSt
               have := ent_sound hbot ι hHSt; simp [Constr.holds, Constr.eval] at this
-            · have hnoPcSt : ∀ p ∈ St.regs, p.1 ≠ Reg4.pc := by
-                dsimp only [St]; cases S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond true) <;> exact hnoPc
+            · have hnoPcSt : ∀ p ∈ St.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+                dsimp only [St]; cases S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond true) <;> exact hnoPc
               exact takenEdge_sound sf he hpre hprot hcall hk hpc hd hi' hprof hw hill
                 (fun _ => hch) hnoPcSt hitWf hSt hstOk
           | false =>
             -- Skipped IT instruction: `exec` does nothing except advance PC and advance IT!
             have hc : condHolds cond s.flagN s.flagZ s.flagC s.flagV = false := by rw [← hcurCond]; exact hch
-            let Ss := match S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) with
+            let Ss := match S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) with
               | some p => S.addFacts [p] | none => S
             have hSs : Holds f ⟨T, ιp, F, s0⟩ Ss s ι := by
               dsimp only [Ss]
               cases hfl : S.flags with
               | none => exact h
               | some fl =>
-                cases hcf : Fn.condFact (f.hypsOf S) fl cond false with
+                cases hcf : NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false with
                 | none => simp only [Option.bind_some, hcf]; exact h
                 | some φ =>
                   simp only [Option.bind_some, hcf]
@@ -423,15 +423,15 @@ theorem point_progress_with {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
               have hHSs := baseFacts_hold sf he rfl hpre hSs
               have := ent_sound hbot ι hHSs; simp [Constr.holds, Constr.eval] at this
             · obtain ⟨hokSkip, hexSkip⟩ :=
-                Lower.skipped_sound (P := (Sig32.spec f.sig T).perm (ιp, F) s0) hl hsIn hch hill
+                NoCompiler.ISA.Armv7EM.Lowering.skipped_sound (P := (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0) hl hsIn hch hill
               have hpcNext : s.pc + BitVec.ofNat 32 i.width = f.pcOf (k + 1) := by
                 rw [hpc]; exact pcOf_step hw
               rw [hpcNext, h.it] at hexSkip
-              have hst : Step prof c ((Sig32.spec f.sig T).perm (ιp, F) s0) s
-                  { s with pc := f.pcOf (k + 1), itState := State.itAdvance S.it } :=
+              have hst : Step prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0) s
+                  { s with pc := f.pcOf (k + 1), itState := NoCompiler.ISA.Armv7EM.State.itAdvance S.it } :=
                 .exec hd.2 hi' hokSkip hexSkip
-              have hnoPcSs : ∀ p ∈ Ss.regs, p.1 ≠ Reg4.pc := by
-                dsimp only [Ss]; cases S.flags.bind (fun fl => Fn.condFact (f.hypsOf S) fl cond false) <;> exact hnoPc
+              have hnoPcSs : ∀ p ∈ Ss.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+                dsimp only [Ss]; cases S.flags.bind (fun fl => NoCompiler.ISA.Armv7EM.Typed.Fn.condFact (f.hypsOf S) fl cond false) <;> exact hnoPc
               exact step_to_edge sf he hpre hk hd hst rfl (hSs.setPc_it hnoPcSs _ _) (fun _ _ => rfl) hedgeOk
         · -- Not in IT block: call `takenEdge_sound` directly!
           have hInF : ((S.it.toNat &&& 0xF) != 0) = false := Bool.eq_false_iff.2 hIn
@@ -447,11 +447,11 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
     (hck : ∀ k < f.size, f.instrOk prof c k = true)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 : State}
     (he : Entry D f.entry s0) (hcall : f.CalleesOk prof c D T)
-    (hpre : Sig32.Pre f.sig T ιp F s0)
-    (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
+    (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0))
     (hitTypes : ∀ p ∈ f.types, (p.2.it.toNat &&& 0xF) = 0 → p.2.it = 0#8)
     (a : Nat × Val) (s : State) (hat : At f ⟨T, ιp, F, s0⟩ a s) :
-    Reach prof c ((Sig32.spec f.sig T).perm (ιp, F) s0) D
+    Reach prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0) D
       (PointPost f ⟨T, ιp, F, s0⟩ D a) s :=
   (point_progress_with sf hD hck he hcall.withTrivial hpre hprot hitTypes a s hat).toReach
 
@@ -459,7 +459,7 @@ theorem point_sound {prof : Profile} {c : Code} {f : Fn} {D : Dom32}
 
 theorem itTypesWf_spec {f : Fn} (h : f.itTypesWf = true) :
     ∀ p ∈ f.types, (p.2.it.toNat &&& 0xF) = 0 → p.2.it = 0#8 := by
-  unfold Fn.itTypesWf at h
+  unfold NoCompiler.ISA.Armv7EM.Typed.Fn.itTypesWf at h
   rw [List.all_eq_true] at h
   intro p hp h0
   have h1 := h p hp
@@ -468,10 +468,10 @@ theorem itTypesWf_spec {f : Fn} (h : f.itTypesWf = true) :
 
 theorem at_entry {f : Fn} {D : Dom32} {T : TokEnv32} {ιp : Val}
     {F : TokFp32} {s0 : State} {S0 : Ty} (sf : StructFacts f)
-    (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
+    (he : Entry D f.entry s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
     (hty0 : f.tyAt 0 = some S0) (hentry : f.sub f.entryTy S0 (f.inferSubst f.entryTy S0) = true) :
     ∃ a, At f ⟨T, ιp, F, s0⟩ a s0 := by
-  have hpre' : Sig32.Pre f.sig T ιp F s0 := hpre
+  have hpre' : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0 := hpre
   have h0 := entryTy_holds sf he hpre'
   have h1 := sub_sound (E := ⟨T, ιp, F, s0⟩) sf he hpre' h0 hentry
   have hk0 : 0 < f.size := by have := sf.offsetsLen; unfold Fn.size; omega
@@ -489,10 +489,10 @@ theorem point_step {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (sf : StructFacts f) (hck : ∀ k < f.size, f.instrOk prof c k = true)
     (hleaf : f.callees = []) (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 s t : State} {a : Nat × Val}
-    (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
-    (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
+    (he : Entry D f.entry s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0))
     (hat : At f ⟨T, ιp, F, s0⟩ a s)
-    (hstep : Step prof c Perm32.top s t) :
+    (hstep : Step prof c NoCompiler.ISA.Armv7EM.Perm32.top s t) :
     PointPost f ⟨T, ιp, F, s0⟩ D a t := by
   have hcall : f.CalleesOk prof c D T := fun _ hm => by rw [hleaf] at hm; cases hm
   cases point_progress_with sf hD hck he hcall.withTrivial hpre hprot (itTypesWf_spec sf.itWf) a s hat with
@@ -505,12 +505,12 @@ theorem point_step {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     exact hp
 
 private theorem offsets_strict : ∀ (xs : List Nat) (i j : Nat),
-    Fn.offsetsOk xs = true → i < j → j < xs.length → xs.getD i 0 < xs.getD j 0
+    NoCompiler.ISA.Armv7EM.Typed.Fn.offsetsOk xs = true → i < j → j < xs.length → xs.getD i 0 < xs.getD j 0
   | [], _, _, _, _, hj => by simp at hj
   | [_], _, _, _, hij, hj => by simp at hj; omega
   | a :: b :: bs, i, j, h, hij, hj => by
     have ⟨hab, htail⟩ : (b == a + 2 || b == a + 4) = true ∧
-        Fn.offsetsOk (b :: bs) = true := Bool.and_eq_true_iff.mp h
+        NoCompiler.ISA.Armv7EM.Typed.Fn.offsetsOk (b :: bs) = true := Bool.and_eq_true_iff.mp h
     cases j with
     | zero => omega
     | succ j =>
@@ -531,7 +531,7 @@ private theorem offsets_strict : ∀ (xs : List Nat) (i j : Nat),
 /-- The checker and the reachability proof identify the same mixed-width instruction index. -/
 theorem Fn.indexOfPc_pcOf {f : Fn} (sf : StructFacts f) {k : Nat} (hk : k < f.size) :
     f.indexOfPc (f.pcOf k) = some k := by
-  unfold Fn.indexOfPc
+  unfold NoCompiler.ISA.Armv7EM.Typed.Fn.indexOfPc
   cases h : (List.range f.size).find? (fun j => f.pcOf j == f.pcOf k) with
   | none =>
     exact absurd (beq_self_eq_true (f.pcOf k))
@@ -560,9 +560,9 @@ theorem Fn.reach_inv {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (h : f.check prof c = true) (hleaf : f.callees = [])
     (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 u : State}
-    (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
-    (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
-    (steps : Core.Steps (Step prof c Perm32.top) (InD D) s0 u) :
+    (he : Entry D f.entry s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0))
+    (steps : Core.Steps (Step prof c NoCompiler.ISA.Armv7EM.Perm32.top) (InD D) s0 u) :
     NoCompiler.Core.PtInv (InD D) (fun s => ∃ a, At f ⟨T, ιp, F, s0⟩ a s) u := by
   unfold Fn.check at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
@@ -620,13 +620,13 @@ theorem Fn.check_sound_hw {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32) {D
     (hcall : f.CalleesOk prof c D T)
     (h : f.check prof c = true)
     {ιp : Val} {F : TokFp32} {s0 : State}
-    (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
+    (he : Entry D f.entry s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig T ιp F s0)
     (hload : c.Loaded s0.mem)
-    (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0)) :
+    (hprot : Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0)) :
     (∀ t, HwRun prof D s0 t → InD D t →
       (∃ t', HwStep prof t t') ∧
-        ∀ t', HwStep prof t t' → Step prof c ((Sig32.spec f.sig T).perm (ιp, F) s0) t t') ∧
-    (∀ t, HwRun prof D s0 t → ¬ InD D t → (Sig32.spec f.sig T).Done (ιp, F) s0 t) ∧
+        ∀ t', HwStep prof t t' → Step prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).perm (ιp, F) s0) t t') ∧
+    (∀ t, HwRun prof D s0 t → ¬ InD D t → (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig T).Done (ιp, F) s0 t) ∧
     (¬ ∃ seq : Nat → State, seq 0 = s0 ∧ ∀ n, InD D (seq n) ∧ HwStep prof (seq n) (seq (n + 1))) :=
   VerifiedImg.hw (f.check_soundIn c T hD hcall h).meets (a := (ιp, F)) he hpre hprot hload
 
@@ -670,7 +670,7 @@ theorem domIn_sub_self (f : Fn) (L : Lib) :
   simp only [List.any_cons, List.any_nil, Bool.or_false] at ha ⊢
   rw [Bool.or_eq_true]; exact .inl ha
 
-theorem domIn_sub_callee {f : Fn} {L : Lib} {p : Addr32 × Typed.Sig} {σ : Typed.Sig} {Dg : Dom32}
+theorem domIn_sub_callee {f : Fn} {L : Lib} {p : Addr32 × NoCompiler.Typed.Sig} {σ : NoCompiler.Typed.Sig} {Dg : Dom32}
     (hp : p ∈ f.callees) (hlu : L.lookup p.1 = some (σ, Dg)) :
     Machine.Dom.sub Dg (f.domIn L) := by
   intro a ha
@@ -725,9 +725,9 @@ theorem Prog.check_sound {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
 theorem Prog.meets_of_mem {prof : Profile} {c : Code} {T : TokEnv32} {L : Lib}
     {fs : List Fn} (hL : Lib.Ok prof c T L)
     (h : Prog.check prof c L fs = true)
-    {e : Addr32} {σ : Typed.Sig} {Dg : Dom32}
+    {e : Addr32} {σ : NoCompiler.Typed.Sig} {Dg : Dom32}
     (hlu : (Prog.lib L fs).lookup e = some (σ, Dg)) :
     MeetsF prof c Dg e T σ :=
   Prog.check_sound fs hL h e σ Dg hlu
 
-end NoCompiler.Armv7em
+end NoCompiler.ISA.Armv7EM.Typed

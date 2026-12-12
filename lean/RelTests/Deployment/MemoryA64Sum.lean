@@ -1,21 +1,22 @@
 import RelTests.Deployment.MemoryA64SumCertificate
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.ISA.AArch64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 
-open Arm64 NoCompiler.A64
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 set_option maxRecDepth 32000
 
-private def armSumLeftTyped : A64.Fn :=
+private def armSumLeftTyped : NoCompiler.ISA.AArch64.Typed.Fn :=
   let entry := TypedTests.A64Sum.entryTy
   let kept := TypedTests.A64Sum.kept
   let n := TypedTests.A64Sum.n
   let k := TypedTests.A64Sum.k
   let addr := TypedTests.A64Sum.x0At
   let nonempty := { entry with facts := .not (.dvd (2^64) n) :: entry.facts }
-  let done : A64.Ty := { regs := kept ++ [(0, .var 27)], facts := [] }
-  let atHead (offset : Int) (count : Logic.IExpr) : A64.Ty :=
+  let done : NoCompiler.ISA.AArch64.Typed.Ty := { regs := kept ++ [(0, .var 27)], facts := [] }
+  let atHead (offset : Int) (count : Logic.IExpr) : NoCompiler.ISA.AArch64.Typed.Ty :=
     { regs := kept ++ [(8, addr offset), (1, count)],
       facts := [.dvd 8 TypedTests.A64Sum.ρ, .le (.lit 1) k, .le k n] }
   { sig := TypedTests.A64Sum.sig, entry := leftBase, size := 10,
@@ -28,17 +29,17 @@ private def armSumLeftTyped : A64.Fn :=
       (8, { regs := kept, facts := [] }), (9, { regs := kept ++ [(0, .lit 0)], facts := [] })] }
 
 private theorem armSumLeftSafe (T : Typed.TokEnv) :
-    A64.Meets armSumL (body armSumL) leftBase T armSumLeftTyped.sig :=
-  A64.Fn.check_sound armSumLeftTyped armSumL T (by decide +kernel)
+    NoCompiler.ISA.AArch64.Typed.Meets armSumL (body armSumL) leftBase T armSumLeftTyped.sig :=
+  NoCompiler.ISA.AArch64.Typed.Fn.check_sound armSumLeftTyped armSumL T (by decide +kernel)
 
-private def armSumRightTyped : A64.Fn :=
+private def armSumRightTyped : NoCompiler.ISA.AArch64.Typed.Fn :=
   let contract := TypedTests.A64Sum.sig
   let kept := TypedTests.A64Sum.kept
   let ρ := TypedTests.A64Sum.ρ
   let n := TypedTests.A64Sum.n
   let k := TypedTests.A64Sum.k
-  let entry : A64.Ty := TypedTests.A64Sum.entryTy
-  let atIndex (i : Logic.IExpr) : A64.Ty :=
+  let entry : NoCompiler.ISA.AArch64.Typed.Ty := TypedTests.A64Sum.entryTy
+  let atIndex (i : Logic.IExpr) : NoCompiler.ISA.AArch64.Typed.Ty :=
     { regs := kept ++ [(0,ρ),(1,n),(8,i)], facts := [.dvd 8 ρ,.le (.lit 1) k,.le k n] }
   let before := atIndex (n.sub k)
   let afterIndex := (n.sub k).add (.lit 1)
@@ -54,8 +55,8 @@ private def armSumRightTyped : A64.Fn :=
       (10,{ regs := kept, facts := [] }), (11,{ regs := kept ++ [(0,.lit 0)], facts := [] })] }
 
 private theorem armSumRightSafe (T : Typed.TokEnv) :
-    A64.Meets armSumR (body armSumR) rightBase T armSumRightTyped.sig :=
-  A64.Fn.check_sound armSumRightTyped armSumR T (by decide +kernel)
+    NoCompiler.ISA.AArch64.Typed.Meets armSumR (body armSumR) rightBase T armSumRightTyped.sig :=
+  NoCompiler.ISA.AArch64.Typed.Fn.check_sound armSumRightTyped armSumR T (by decide +kernel)
 
 private def armSumElf (extra : Bool) : Elf :=
   let bytes := if extra then deployment_elf "aarch64-sum-right.elf"
@@ -81,20 +82,20 @@ theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : Li
     (_legalR : (LinuxA64.target testPolicy (armSumElf true)).legal inputR right)
     (srcL srcR count linkL linkR : Word)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (ρ : Rel.Env)
-    {svc : Arm64.State → Arm64.State} (handler : A64.Adequacy.HandlerOk svc) :
+    {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let sL := armSumEntry false inputL left srcL count linkL
     let sR := armSumEntry true inputR right srcR count linkR
-    let PL := (A64.Sig.spec armSumLeftTyped.sig T).perm argsL sL
-    let PR := (A64.Sig.spec armSumRightTyped.sig T).perm argsR sR
+    let PL := (NoCompiler.ISA.AArch64.Typed.Sig.spec armSumLeftTyped.sig T).perm argsL sL
+    let PR := (NoCompiler.ISA.AArch64.Typed.Sig.spec armSumRightTyped.sig T).perm argsR sR
     Linux.GrantFits (armSumElf false) left.toLayout PL →
     Linux.GrantFits (armSumElf true) right.toLayout PR →
-    A64.Entry (body armSumL) leftBase sL → A64.Sig.Pre armSumLeftTyped.sig T argsL.1 argsL.2 sL →
-    A64.Entry (body armSumR) rightBase sR → A64.Sig.Pre armSumRightTyped.sig T argsR.1 argsR.2 sR →
-    NoCompiler.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ sL (body armSumL) (body armSumR) 9 (A64.mem sR) →
-    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
-    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ armSumRightStart sR →
+    NoCompiler.ISA.AArch64.Entry (body armSumL) leftBase sL → NoCompiler.ISA.AArch64.Typed.Sig.Pre armSumLeftTyped.sig T argsL.1 argsL.2 sL →
+    NoCompiler.ISA.AArch64.Entry (body armSumR) rightBase sR → NoCompiler.ISA.AArch64.Typed.Sig.Pre armSumRightTyped.sig T argsR.1 argsR.2 sR →
+    NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.Rel.isa ρ sL (body armSumL) (body armSumR) 9 (NoCompiler.ISA.AArch64.mem sR) →
+    NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
+    NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ armSumRightStart sR →
     (Rel.factsPath armSumIndependentCert.pre).Holds ρ → armSumRead.Holds ρ →
-    ∀ l r, A64.HwRun svc (body armSumL) sL l → A64.HwRun svc (body armSumR) sR r →
+    ∀ l r, NoCompiler.ISA.AArch64.HwRun svc (body armSumL) sL l → NoCompiler.ISA.AArch64.HwRun svc (body armSumR) sR r →
       ¬ InD (body armSumL) l → ¬ InD (body armSumR) r →
       xr l 0 = xr r 0 := by
   intro sL sR PL PR fitsL fitsR entryL preL entryR preR ctx repL repR pre memory l r runL runR endL endR

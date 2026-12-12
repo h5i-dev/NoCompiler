@@ -4,12 +4,12 @@ namespace Person.Program.Linux.TLSBoot
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 10000
 
-noncomputable def afterBinsQuery (candidate : Bool) : Option RV64Mixed.State := do
+noncomputable def afterBinsQuery (candidate : Bool) : Option NoCompiler.ISA.RV64.Mixed.State := do
   let s ← binsWalk candidate
   allocatorWalk candidate (allocatorOS candidate) 450 (fastCompactBins 127 s)
 
 theorem replay_to_query_after_bins {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {r s : RV64Mixed.State} (random : randomWalk candidate = some r)
+    {r s : NoCompiler.ISA.RV64.Mixed.State} (random : randomWalk candidate = some r)
     (found : afterBinsQuery candidate = some s) :
       let os := allocatorOS candidate
       let post := returnState r.integer (NoCompiler.Deployment.Linux.Readlink.output (r.integer.reg 10) allocatorSeed) []

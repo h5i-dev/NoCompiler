@@ -211,7 +211,7 @@ theorem byte_patch {elf : Elf} {fo lo : Nat} {nb : List UInt8} (hok : patchOkB e
 def toByte (u : UInt8) : Byte := BitVec.ofNat 8 u.toNat
 
 /-- The `n` bytes at file offset `off`, as a mixed-width image at `base`. -/
-def textImage (b : ByteArray) (base : Word) (off n : Nat) : RV64Mixed.Image :=
+def textImage (b : ByteArray) (base : Word) (off n : Nat) : NoCompiler.ISA.RV64.Mixed.Image :=
   ⟨base, (((b.data.toList.drop off).take n).map toByte).toArray⟩
 
 theorem textImage_get (b : ByteArray) (base : Word) (off n i : Nat) :
@@ -259,19 +259,19 @@ theorem textImage_byte {elf : Elf} {base : Word} {off n : Nat} {s : Segment}
 /-! ## Fetching through a byte reader -/
 
 /-- `Image.fetch` with the image's bytes read through `get`. -/
-def fetchG (get : Nat → Option Byte) (base pc : Word) : Option (RV64Mixed.Width × BitVec 32) := do
+def fetchG (get : Nat → Option Byte) (base pc : Word) : Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32) := do
   if !aligned pc 2 || pc < base then none else
     let i := (pc - base).toNat
     let a ← get i
     let b ← get (i+1)
     let low := a.toNat + 256 * b.toNat
-    if low % 4 ≠ 3 then some (RV64Mixed.Width.compressed, BitVec.ofNat 32 low)
+    if low % 4 ≠ 3 then some (NoCompiler.ISA.RV64.Mixed.Width.compressed, BitVec.ofNat 32 low)
     else if low % 32 = 31 then none else
       let c ← get (i+2)
       let d ← get (i+3)
-      some (RV64Mixed.Width.ordinary, BitVec.ofNat 32 (low + 65536 * c.toNat + 16777216 * d.toNat))
+      some (NoCompiler.ISA.RV64.Mixed.Width.ordinary, BitVec.ofNat 32 (low + 65536 * c.toNat + 16777216 * d.toNat))
 
-theorem fetch_eq_fetchG (img : RV64Mixed.Image) :
+theorem fetch_eq_fetchG (img : NoCompiler.ISA.RV64.Mixed.Image) :
     img.fetch = fetchG (fun j => img.bytes[j]?) img.base := rfl
 
 /-- Two readers that agree on the (up to) four bytes at the pc fetch the same. -/
@@ -286,30 +286,30 @@ theorem fetchG_congr {g h : Nat → Option Byte} {base pc : Word}
   rw [e0, e1, e2, e3]
 
 /-- `bindB` over any fetch function. -/
-def bindF (fetch : Word → Option (RV64Mixed.Width × BitVec 32)) (c : Code) : Bool :=
+def bindF (fetch : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)) (c : Code) : Bool :=
   (List.range c.words.size).all fun k =>
     match c.words[k]? with
     | none => false
     | some w => (decode w).isNone || (fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
+        NoCompiler.ISA.RV64.Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
 
-theorem bindB_eq (img : RV64Mixed.Image) (c : Code) : NoCompiler.Deployment.RV64.bindB img c = bindF img.fetch c := rfl
+theorem bindB_eq (img : NoCompiler.ISA.RV64.Mixed.Image) (c : Code) : NoCompiler.Deployment.RV64.bindB img c = bindF img.fetch c := rfl
 
 /-! ## Mixed processes started by the Linux loader -/
 
 /-- The mixed-width process started by the Linux loader, the floating-point registers `fp`;
     `fcsr` is 0 and there is no reservation. -/
 def initM (elf : Elf) (input : Linux.Input) (choice : LinuxRV64.Choice) (fp : NoCompiler.Reg → Word) :
-    RV64Mixed.State :=
+    NoCompiler.ISA.RV64.Mixed.State :=
   { integer := LinuxRV64.initial elf input choice, fp := fp }
 
 /-- **The code image is loaded**: each byte of `img` is in the process's memory at `img.base + i`
     (`NoCompiler.Deployment.Link.Data.LoadedBytes s.integer.mem img.base img.bytes`). -/
-def ImageLoaded (img : RV64Mixed.Image) (s : RV64Mixed.State) : Prop :=
+def ImageLoaded (img : NoCompiler.ISA.RV64.Mixed.Image) (s : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ∀ i (h : i < img.bytes.size), s.integer.mem (img.base + BitVec.ofNat 64 i) = img.bytes[i]
 
 /-- The Linux loader loads an image whose bytes are the ELF's at their addresses. -/
-theorem imageLoaded_of {elf : Elf} {img : RV64Mixed.Image} {input : Linux.Input}
+theorem imageLoaded_of {elf : Elf} {img : NoCompiler.ISA.RV64.Mixed.Image} {input : Linux.Input}
     {ch : LinuxRV64.Choice} {fp : NoCompiler.Reg → Word}
     (hb : ∀ i, i < img.bytes.size → elf.byte (img.base + BitVec.ofNat 64 i) = img.bytes[i]?) :
     ImageLoaded img (initM elf input ch fp) := by

@@ -1,9 +1,10 @@
 import NoCompiler.Deployment.L2
 import RelTests.ThumbTypedReplacement
+open NoCompiler.ISA.Armv7EM.Typed
 
 namespace RelCheck
 
-open NoCompiler.Armv7em RelTests.ThumbTypedReplacement
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed RelTests.ThumbTypedReplacement
 
 set_option maxRecDepth 32000
 

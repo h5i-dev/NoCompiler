@@ -113,7 +113,7 @@ private def memcpyPushPost (σ : Side) : Bool :=
   stores σ.mem == ([-40, -24, -8, -32, -16] : List Word).map (fun o => (plus 2 o, 8)) &&
   σ.mem == pushedMem
 
-private theorem memcpy_push {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_push {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a28) (live : s.integer.exit = none)
     (run : RegionRun img P memcpyPush s t) :
@@ -175,29 +175,29 @@ private theorem memcpy_push {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
 
 /-- All instructions in the real libc copy up to, but excluding, its
 outer return. Both nested forward helpers are inside this region. -/
-def MemcpyBodyPC (s : RV64Mixed.State) : Prop :=
+def MemcpyBodyPC (s : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   MemcpyPC s.integer.pc ∧ s.integer.pc ≠ 0xc9ab0
 
-theorem supportsBody (s : RV64Mixed.State) (h : MemcpyBodyPC s) : MemcpyPC s.integer.pc := h.1
+theorem supportsBody (s : NoCompiler.ISA.RV64.Mixed.State) (h : MemcpyBodyPC s) : MemcpyPC s.integer.pc := h.1
 
 private theorem bodyCoversRows {rows : List Row}
     (check : (rows.map Row.pc).all (fun p => isMemcpyPC p && p != 0xc9ab0) = true)
-    (s : RV64Mixed.State) (inside : s.integer.pc ∈ rows.map Row.pc) : MemcpyBodyPC s := by
+    (s : NoCompiler.ISA.RV64.Mixed.State) (inside : s.integer.pc ∈ rows.map Row.pc) : MemcpyBodyPC s := by
   have h := List.all_eq_true.mp check _ inside
   simp only [Bool.and_eq_true, bne_iff_ne] at h
   exact ⟨isMemcpyPC_sound h.1, h.2⟩
 
-private theorem bodyAt {s : RV64Mixed.State} {pc : Word}
+private theorem bodyAt {s : NoCompiler.ISA.RV64.Mixed.State} {pc : Word}
     (here : s.integer.pc = pc) (supported : isMemcpyPC pc = true) (notReturn : pc ≠ 0xc9ab0) :
     MemcpyBodyPC s := by
   unfold MemcpyBodyPC
   rw [here]
   exact ⟨isMemcpyPC_sound supported, notReturn⟩
 
-private theorem memcpy_pop {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_pop {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9aa2)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 + 48 ∧
       t.integer.reg 1 = loadVal .ld s.integer.mem (s.integer.reg 2 + 40) ∧
       t.integer.mem = s.integer.mem := by
@@ -217,18 +217,18 @@ private theorem memcpy_pop {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.S
 #print axioms memcpy_push
 #print axioms memcpy_pop
 
-private theorem inHelperBody {s : RV64Mixed.State} (h : s.integer.pc ∈ helperPCs) : MemcpyBodyPC s :=
+private theorem inHelperBody {s : NoCompiler.ISA.RV64.Mixed.State} (h : s.integer.pc ∈ helperPCs) : MemcpyBodyPC s :=
   ⟨isMemcpyPC_sound (List.all_eq_true.mp (by decide +kernel : helperPCs.all isMemcpyPC = true) _ h),
     of_decide_eq_true (List.all_eq_true.mp
       (by decide +kernel : helperPCs.all (fun p => decide (p ≠ 0xc9ab0)) = true) _ h)⟩
 
-theorem helper_return {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem helper_return {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {link : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.integer.pc = 0xcaa66 ∨ s.integer.pc = 0xcab12 ∨ s.integer.pc = 0xc9ab0)
     (ra : s.integer.reg 1 = link)
     (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
-    (step : RV64Mixed.Step img P s t) :
+    (step : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     t.integer = s.integer.setPc link := by
   have old : Person.Program.Original.imgL.fetch s.integer.pc = some (.compressed, 0x8082) := by
     rw [Person.Program.Original.fetchL]
@@ -239,16 +239,16 @@ theorem helper_return {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     rcases image with rfl | rfl
     · exact old
     · exact (Person.ConvHot.hfetch _ zones.1 zones.2).symm.trans old
-  have decoded : RV64Mixed.decodeFetched (.compressed, 0x8082) = some (.integer (.jalr 0 1 0)) := by decide
+  have decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0x8082) = some (.integer (.jalr 0 1 0)) := by decide
   have effect := execInteger_of_bound bound decoded step
-  simp only [RV64Mixed.execInteger, ra, RV64.Lower.setReg_zero] at effect
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, ra, NoCompiler.ISA.RV64.Lowering.setReg_zero] at effect
   change (if aligned ((link + (0 : Word)) &&& ~~~1) 2
     then some (s.integer.setPc ((link + (0 : Word)) &&& ~~~1)) else none) = some t.integer at effect
   have zero : link + (0 : Word) = link := BitVec.add_zero _
   rw [zero, even, ite_eq_left linkOk] at effect
   exact (Option.some.inj effect).symm
 
-private theorem copy_words_and_return {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem copy_words_and_return {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {words : Nat} {link : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : (s.integer.pc = 0xca9e8 ∧
@@ -258,17 +258,17 @@ private theorem copy_words_and_return {img : RV64Mixed.Image} {P : Perm} {s t : 
     (ra : s.integer.reg 1 = link) (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
     (live : s.integer.exit = none) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (positive : 0 < words) (within : 8*words < 2^64)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     ∃ u, u.integer.pc = link ∧ u.integer.exit = none ∧
       (∀ r ∈ retainedRegs, u.integer.reg r = s.integer.reg r) ∧
       (∀ x, 8*words ≤ (x - s.integer.reg 10).toNat → u.integer.mem x = s.integer.mem x) ∧
-      Core.Run (RV64Mixed.Step img P) MemcpyBodyPC u t := by
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC u t := by
   have copy : ∃ v,
       (v.integer.pc = 0xcaa66 ∨ v.integer.pc = 0xcab12) ∧
-      (Core.Run (RV64Mixed.Step img P) AlignedWordcopyPC s v ∨
-        Core.Run (RV64Mixed.Step img P) UnalignedWordcopyPC s v) ∧
+      (Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) AlignedWordcopyPC s v ∨
+        Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) UnalignedWordcopyPC s v) ∧
       (∀ x, 8*words ≤ (x - s.integer.reg 10).toNat → v.integer.mem x = s.integer.mem x) ∧
-      Core.Run (RV64Mixed.Step img P) MemcpyBodyPC v t := by
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC v t := by
     rcases entry with ⟨pc, table⟩ | pc
     · obtain ⟨v, body, rest⟩ := split_run (D := AlignedWordcopyPC)
         (fun _ active => inHelperBody (alignedInsideHelper active)) run
@@ -300,12 +300,12 @@ private theorem copy_words_and_return {img : RV64Mixed.Image} {P : Perm} {s t : 
 
 #print axioms copy_words_and_return
 
-private theorem memcpy_sp_in_run {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {inside : RV64Mixed.State → Prop}
+private theorem memcpy_sp_in_run {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
+    {inside : NoCompiler.ISA.RV64.Mixed.State → Prop}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (covered : ∀ a, inside a → MemcpyPC a.integer.pc ∧
       a.integer.pc ≠ 0xc9a28 ∧ a.integer.pc ≠ 0xc9aae)
-    (run : Core.Run (RV64Mixed.Step img P) inside s t) : t.integer.reg 2 = s.integer.reg 2 := by
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) inside s t) : t.integer.reg 2 = s.integer.reg 2 := by
   induction run with
   | done => rfl
   | step active first _ ih =>
@@ -314,13 +314,13 @@ private theorem memcpy_sp_in_run {img : RV64Mixed.Image} {P : Perm} {s t : RV64M
     simp only [Person.Program.Tensor.EvalFrame.memcpySpDelta, before, after, ite_false, BitVec.add_zero] at stack
     exact ih.trans (stack.trans (BitVec.add_zero _))
 
-private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_tail_finish {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {dst src : Word} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a84) (live : s.integer.exit = none)
     (dstReg : s.integer.reg 14 = dst) (srcReg : s.integer.reg 8 = src)
     (count : s.integer.reg 12 = BitVec.ofNat 64 n) (finite : n < 2^64)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 + 48 ∧
       t.integer.reg 1 = loadVal .ld t.integer.mem (s.integer.reg 2 + 40) ∧
       (∀ x, n ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x) := by
@@ -368,7 +368,7 @@ private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV6
       simp only [State.setPc, evalBr, State.reg_zero, beq_eq_false_iff_ne.mpr nonzero,
         Bool.false_eq_true, ite_false]
       rfl
-    have localTail (q : RV64Mixed.State) (h : Person.Program.Tensor.EvalFrame.MemcpyTailPC q) :
+    have localTail (q : NoCompiler.ISA.RV64.Mixed.State) (h : Person.Program.Tensor.EvalFrame.MemcpyTailPC q) :
         MemcpyPC q.integer.pc ∧ q.integer.pc ≠ 0xc9a28 ∧ q.integer.pc ≠ 0xc9aae ∧
           q.integer.pc ≠ 0xc9ab0 := by
       have inside : q.integer.pc ∈ [0xc9a90, 0xc9a94, 0xc9a96, 0xc9a9a, 0xc9a9e] := h
@@ -394,16 +394,16 @@ private theorem memcpy_tail_finish {img : RV64Mixed.Image} {P : Perm} {s t : RV6
 
 #print axioms memcpy_tail_finish
 
-private theorem memcpy_link_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_link_step {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {pc to back : Word} {raw : BitVec 32} {off : BitVec 21}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = pc)
     (bound : fetchG Person.Program.Original.getL 0x8341c pc = some (.ordinary, raw))
     (zones : ¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc)
-    (decode : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer (.jal 1 off)))
+    (decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, raw) = some (.integer (.jal 1 off)))
     (target : pc + off.signExtend 64 = to) (alignedPc : aligned to 2)
     (link : pc + 4 = back)
-    (step : RV64Mixed.Step img P s t) :
+    (step : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     t.integer = (s.integer.setReg 1 back).setPc to := by
   have left : Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, raw) := by
     rw [entry, Person.Program.Original.fetchL, bound]
@@ -414,12 +414,12 @@ private theorem memcpy_link_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64M
       rw [entry] at left ⊢
       exact agree.symm.trans left
   have result := execInteger_of_bound fetched decode step
-  simp only [RV64Mixed.execInteger, entry, target, alignedPc, ite_true] at result
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, entry, target, alignedPc, ite_true] at result
   change some ((s.integer.setReg 1 (pc + 4)).setPc to) = some t.integer at result
   rw [link] at result
   exact (Option.some.inj result).symm
 
-private theorem memcpy_word_dispatch {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_word_dispatch {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {words : Nat} {dst src : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a66) (live : s.integer.exit = none)
@@ -428,12 +428,12 @@ private theorem memcpy_word_dispatch {img : RV64Mixed.Image} {P : Perm} {s t : R
     (positive : 0 < words) (within : 8*words < 2 ^ 64)
     (table : ∀ j < 32, s.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
       (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     ∃ u, u.integer.pc = 0xc9a78 ∧ u.integer.exit = none ∧
       u.integer.reg 2 = s.integer.reg 2 ∧ u.integer.reg 8 = src ∧
       u.integer.reg 9 = s.integer.reg 9 ∧ u.integer.reg 19 = dst ∧
       (∀ x, 8*words ≤ (x - dst).toNat → u.integer.mem x = s.integer.mem x) ∧
-      Core.Run (RV64Mixed.Step img P) MemcpyBodyPC u t := by
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC u t := by
   have plan : checked img.fetch 0xc9a72 memcpyWordSetup = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
   obtain ⟨a, aPc, regs, rest⟩ := replay_region plan pc (by decide +kernel)
@@ -554,7 +554,7 @@ private theorem bytes_tail_mask (w : Word) :
   rw [show (7 : Nat) = 2^3 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
   exact (Nat.mod_eq_of_lt (by omega)).symm
 
-private theorem memcpy_words_to_tail {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_words_to_tail {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {dst src : Word} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xc9a66) (live : s.integer.exit = none)
@@ -563,7 +563,7 @@ private theorem memcpy_words_to_tail {img : RV64Mixed.Image} {P : Perm} {s t : R
     (positive : 8 ≤ n) (finite : n < 2 ^ 64)
     (table : ∀ j < 32, s.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
       (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 + 48 ∧
       t.integer.reg 1 = loadVal .ld t.integer.mem (s.integer.reg 2 + 40) ∧
       ∀ x, n ≤ (x - dst).toNat → t.integer.mem x = s.integer.mem x := by
@@ -606,14 +606,14 @@ private def peelPCs : List Word := [0xc9a52, 0xc9a56, 0xc9a58, 0xc9a5a, 0xc9a5e]
 private noncomputable def checkPeelRetained (pc : Word) : Bool :=
   match fetchG Person.Program.Original.getL 0x8341c pc with
   | some raw =>
-    match RV64Mixed.decodeFetched raw with
+    match NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
     | some (.integer i) => peelRetained.all (fun r => instrDst i != some r)
     | _ => false
   | none => false
 
-private theorem memcpy_peel_keeps {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_peel_keeps {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
-    (run : Core.Run (RV64Mixed.Step img P) Person.Program.Tensor.EvalFrame.MemcpyPeelPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) Person.Program.Tensor.EvalFrame.MemcpyPeelPC s t) :
     ∀ r ∈ peelRetained, t.integer.reg r = s.integer.reg r := by
   have checked : peelPCs.all checkPeelRetained = true := by decide +kernel
   have included : peelPCs.all isMemcpyPC = true := by decide +kernel
@@ -632,7 +632,7 @@ private theorem memcpy_peel_keeps {img : RV64Mixed.Image} {P : Perm} {s t : RV64
     have fetched := image.elim (fun eq => eq.symm ▸ left) (fun eq => eq.symm ▸ right)
     exact ih.trans (execInteger_reg_other (execInteger_of_bound fetched decode first) keep)
 
-private theorem memcpy_lead {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem memcpy_lead {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {dst src : Word} {n : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a40) (live : s.integer.exit = none)
@@ -640,14 +640,14 @@ private theorem memcpy_lead {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
     (dstKeep : s.integer.reg 18 = dst) (dstCursor : s.integer.reg 14 = dst)
     (srcKeep : s.integer.reg 8 = src) (count : s.integer.reg 12 = BitVec.ofNat 64 n)
     (large : 15 < n) (finite : n < 2^64)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     ∃ u lead, lead < 8 ∧ u.integer.pc = 0xc9a66 ∧ u.integer.exit = none ∧
       u.integer.reg 2 = s.integer.reg 2 ∧
       u.integer.reg 8 = src + BitVec.ofNat 64 lead ∧
       (u.integer.reg 9).toNat = n - lead ∧
       u.integer.reg 19 = dst + BitVec.ofNat 64 lead ∧
       (∀ x, lead ≤ (x - dst).toNat → u.integer.mem x = s.integer.mem x) ∧
-      Core.Run (RV64Mixed.Step img P) MemcpyBodyPC u t := by
+      Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC u t := by
   have countCheck : checked img.fetch 0xc9a4a memcpyLeadCount = true :=
     checks_both image (by decide +kernel) (by decide +kernel)
   obtain ⟨a, aPc, calcLead, rest⟩ := replay_region countCheck pc (by decide +kernel)
@@ -742,7 +742,7 @@ private theorem memcpy_lead {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
     rw [taken, State.setPc_reg, State.setPc_reg, a0, a18, BitVec.add_comm] at c19
     have start : Person.Program.Tensor.EvalFrame.MemcpyPeelAt dst lead 0 c.integer :=
       ⟨cPc, by simpa using c14, c19, Nat.pos_of_ne_zero zeroLead⟩
-    have coverPeel (k : RV64Mixed.State) (h : Person.Program.Tensor.EvalFrame.MemcpyPeelPC k) : MemcpyBodyPC k :=
+    have coverPeel (k : NoCompiler.ISA.RV64.Mixed.State) (h : Person.Program.Tensor.EvalFrame.MemcpyPeelPC k) : MemcpyBodyPC k :=
       bodyCoversRows (rows := [
         ⟨0xc9a52, (.ordinary, 0)⟩, ⟨0xc9a56, (.compressed, 0)⟩, ⟨0xc9a58, (.compressed, 0)⟩,
         ⟨0xc9a5a, (.ordinary, 0)⟩, ⟨0xc9a5e, (.ordinary, 0)⟩])
@@ -788,7 +788,7 @@ private theorem memcpy_lead {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
 /-- The linked libc copy preserves the bytes outside its exact requested
 destination and 48-byte scratch frame. The protected table hypothesis
 binds the aligned helper's runtime dispatch to immutable ELF bytes. -/
-theorem libc_memcpy_contract {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem libc_memcpy_contract {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a28) (live : s.integer.exit = none)
     (table : ∀ j < 32,
@@ -796,7 +796,7 @@ theorem libc_memcpy_contract {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed
       s.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (s.integer.reg 2 - 48)).toNat ∧
       (s.integer.reg 12).toNat ≤ (x - s.integer.reg 10).toNat)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 ∧
       (∀ x, ¬ Person.Program.Tensor.EvalFrame.memcpyWriteFootprint s.integer x → t.integer.mem x = s.integer.mem x) ∧
       ((∀ i < 8, (s.integer.reg 12).toNat ≤
@@ -879,7 +879,7 @@ theorem libc_memcpy_contract {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed
     obtain ⟨stack, dest⟩ := outsideFrame x outside
     rw [preserve x dest, bMem x stack]
 
-theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+theorem libc_memcpy_frame {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xc9a28) (live : s.integer.exit = none)
     (table : ∀ j < 32,
@@ -887,14 +887,14 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
       s.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (s.integer.reg 2 - 48)).toNat ∧
       (s.integer.reg 12).toNat ≤ (x - s.integer.reg 10).toNat)
-    (run : Core.Run (RV64Mixed.Step img P) MemcpyBodyPC s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step img P) MemcpyBodyPC s t) :
     t.integer.pc = 0xc9ab0 ∧ t.integer.reg 2 = s.integer.reg 2 ∧
       ∀ x, ¬ Person.Program.Tensor.EvalFrame.memcpyWriteFootprint s.integer x → t.integer.mem x = s.integer.mem x := by
   obtain ⟨done, sp, frame, _⟩ := libc_memcpy_contract image pc live table run
   exact ⟨done, sp, frame⟩
 
-theorem libc_memcpy_process_frame {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem libc_memcpy_process_frame {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xc9a28) (live : s.cpu.integer.exit = none)

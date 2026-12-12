@@ -119,7 +119,7 @@ inductive Outcome (OS : Type) where
   | fault
 
 structure Config (OS : Type) where
-  cpu : RV64Mixed.State
+  cpu : NoCompiler.ISA.RV64.Mixed.State
   os : OS
 
 inductive Result (OS : Type) where
@@ -138,15 +138,15 @@ def applyOutcome {OS : Type} (c : Config OS) : Outcome OS → Result OS
 
 /-- Permissions and executable byte checks come from the adapter's model
 state. Syscalls receive the pre-call CPU and model state. -/
-inductive Step {OS : Type} (img : RV64Mixed.Image) (perm : OS → Perm)
-    (canFetch : OS → Word → RV64Mixed.Width → Prop)
+inductive Step {OS : Type} (img : NoCompiler.ISA.RV64.Mixed.Image) (perm : OS → Perm)
+    (canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop)
     (syscall : OS → State → Outcome OS → Prop) : Config OS → Result OS → Prop
-  | hardware {c : Config OS} {cpu : RV64Mixed.State} {raw op}
+  | hardware {c : Config OS} {cpu : NoCompiler.ISA.RV64.Mixed.State} {raw op}
       (fetch : img.fetch c.cpu.integer.pc = some raw)
       (executable : canFetch c.os c.cpu.integer.pc raw.1)
-      (decoded : RV64Mixed.decodeFetched raw = some op)
+      (decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op)
       (supported : ∀ encoding, op ≠ .unmodeled encoding)
-      (step : RV64Mixed.Step img (perm c.os) c.cpu cpu) :
+      (step : NoCompiler.ISA.RV64.Mixed.Step img (perm c.os) c.cpu cpu) :
       Step img perm canFetch syscall c (.next ⟨cpu, c.os⟩)
   | syscall {c : Config OS} {out}
       (fetch : img.fetch c.cpu.integer.pc = some (.ordinary, 0x00000073))
@@ -160,12 +160,12 @@ def Next {OS : Type} (machine : Config OS → Result OS → Prop) (c d : Config 
 
 /-- The existing mixed hardware proofs can consume a permission-checked
 process step at any ordinary instruction. The OS state is unchanged. -/
-theorem hardware_projection {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem hardware_projection {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {c d : Config OS}
     (ordinary : img.fetch c.cpu.integer.pc ≠ some (.ordinary, 0x00000073))
     (step : Next (Step img perm canFetch syscall) c d) :
-    RV64Mixed.Step img Perm.top c.cpu d.cpu ∧ d.os = c.os := by
+    NoCompiler.ISA.RV64.Mixed.Step img Perm.top c.cpu d.cpu ∧ d.os = c.os := by
   unfold Next at step
   generalize resultEq : Result.next d = out at step
   cases step with

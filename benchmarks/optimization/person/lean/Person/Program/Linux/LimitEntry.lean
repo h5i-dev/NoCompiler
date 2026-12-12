@@ -6,15 +6,15 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- Replay from the successful robust-list registration to the next kernel
 boundary, using the VM permissions established by the preceding brk. -/
-noncomputable def limitWalk (candidate : Bool) : Option RV64Mixed.State := do
+noncomputable def limitWalk (candidate : Bool) : Option NoCompiler.ISA.RV64.Mixed.State := do
   let s ← robustWalk candidate 1
   let os := {(afterGrowth candidate).os with tid := some 1}
   walk candidate os (.ordinary, 0x73) 1000 {s with integer := s.integer.sysRet 0}
 
-def limitArgs (s : RV64Mixed.State) : Word × Word × Word × Word × Word :=
+def limitArgs (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word × Word × Word × Word :=
   (s.integer.reg 17, s.integer.reg 10, s.integer.reg 11, s.integer.reg 12, s.integer.pc)
 
-private noncomputable def outputOK (candidate : Bool) (s : RV64Mixed.State) : Bool :=
+private noncomputable def outputOK (candidate : Bool) (s : NoCompiler.ISA.RV64.Mixed.State) : Bool :=
   s.integer.reg 13 != 0 &&
   (List.range 16).all fun i =>
     (afterGrowth candidate).os.vm.perm.wr.any fun r =>

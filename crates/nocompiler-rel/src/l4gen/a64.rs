@@ -50,7 +50,7 @@ const A64_LEAN: IsaLean = IsaLean {
     multi_elf_imports: "import NoCompiler.Deployment.AArch64.Scan",
     multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel\nopen NoCompiler.Deployment.RV64.Elf (PTree getP toByte treeBytes treeBytes_get treeBytes_size patchElf patchBytes patch_size patch_get patchElf_entry patchElf_segmentAt patchOkB byte_patch codeLeBytes)\nopen NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan\nopen NoCompiler.Deployment.RV64 (inRegion_lt dom_mem_single freePre segmentAt_of_covers segCovers treeGet)",
     no_sys_name: "noSvc",
-    agm_pred: "NoCompiler.Rel.Replacement.MultiRegion.AgM A64.Lower.isa Z l r",
+    agm_pred: "NoCompiler.Rel.Replacement.MultiRegion.AgM ISA.AArch64.Lowering.isa Z l r",
     seg_of_eq_name: "Seg.ofEq",
 };
 
@@ -465,7 +465,7 @@ impl L4Isa for A64Isa {
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : A64.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : A64.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.AArch64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.AArch64.Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,
@@ -483,13 +483,13 @@ proof replaces it).\n-/\n\
         let mut names = Vec::new();
         for k in 0..pres.len() {
             t += &format!(
-                "theorem pre_ok_{k} : (A64.Rel.sigEntails fnL.sig pre_{k} || A64.Rel.sigEntails fnR.sig pre_{k}) = true := by\n  {dec}\n\n"
+                "theorem pre_ok_{k} : (ISA.AArch64.Rel.sigEntails fnL.sig pre_{k} || ISA.AArch64.Rel.sigEntails fnR.sig pre_{k}) = true := by\n  {dec}\n\n"
             );
             names.push(format!("pre_ok_{k}"));
         }
         let list: Vec<String> = (0..pres.len()).map(|k| format!("pre_{k}")).collect();
         t += &format!(
-            "theorem sig_pre : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by\n  unfold A64.Rel.sigPreOk2\n  rw [show cert.pre = [{}] from rfl]\n  simp only [List.all_cons, List.all_nil{}{}]\n",
+            "theorem sig_pre : ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by\n  unfold ISA.AArch64.Rel.sigPreOk2\n  rw [show cert.pre = [{}] from rfl]\n  simp only [List.all_cons, List.all_nil{}{}]\n",
             list.join(", "),
             names.iter().map(|n| format!(", {n}")).collect::<String>(),
             ", Bool.and_true"
@@ -500,12 +500,12 @@ proof replaces it).\n-/\n\
     fn region_ok_body(&self, sig_pre: &str) -> String {
         let dec = nocompiler_proof::axioms::decide_tactic();
         format!(
-            "theorem left_ok : (A64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
-theorem right_ok : (A64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\
-theorem rel_ok : A64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
-theorem uni_ok : A64.Rel.uniOkWith fnL fnR cert = true := by {dec}\n\n\
+            "theorem left_ok : (ISA.AArch64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
+theorem right_ok : (ISA.AArch64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\
+theorem rel_ok : ISA.AArch64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
+theorem uni_ok : ISA.AArch64.Rel.uniOkWith fnL fnR cert = true := by {dec}\n\n\
 {sig_pre}\n\
-theorem sig_ok : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ A64.Rel.sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\
+theorem sig_ok : ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ ISA.AArch64.Rel.sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\
 theorem pure_ok : (codeL.base == fnL.entry && codeL.words.size == fnL.size &&\n    codeR.base == fnR.entry && codeR.words.size == fnR.size &&\n    noFlagsAuxCode codeL && noFlagsAuxCode codeR) = true := by\n  {dec}\n\n\
 theorem region_ok : regionChecks codeL codeR fnL fnR cert = true := by\n  unfold regionChecks\n  have hl := left_ok\n  have hr := right_ok\n  have hp := pure_ok\n  simp only [Bool.and_eq_true] at hl hr hp ⊢\n  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hl.1, hl.2⟩, hr.1⟩, hr.2⟩, rel_ok⟩, uni_ok⟩,\n    sig_ok.1⟩, sig_ok.2.1⟩, sig_ok.2.2⟩, hp.1.1.1.1.1⟩, hp.1.1.1.1.2⟩,\n    hp.1.1.1.2⟩, hp.1.1.2⟩, hp.1.2⟩, hp.2⟩"
         )

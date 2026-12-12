@@ -1,9 +1,10 @@
 import RelTests.ThumbBootPrefix
 import NoCompiler.Deployment.BareMetal.Thumb.Replacement
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 namespace RelTests.ThumbTypedReplacement
 
-open NoCompiler NoCompiler.Deployment NoCompiler.Armv7em
+open NoCompiler NoCompiler.Deployment NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
 open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
 
@@ -20,12 +21,12 @@ def leaf : Fn :=
     { sig := { params := [], inRegs := [] }
       entry := 0x0800001a
       offsets := [0, 2, 4]
-      regVar := (Reg4.lr :: preservedRegs).zipIdx
+      regVar := (NoCompiler.ISA.Armv7EM.Reg4.lr :: preservedRegs).zipIdx
       fresh := 16
       types := [] }
   { template with types := (List.range template.size).map fun i => (i, template.entryTy) }
 
-def launch (right : Bool) : NoCompiler.Deployment.BareMetal.Thumb.Flash.LaunchCertificate Profile.base (input right) where
+def launch (right : Bool) : NoCompiler.Deployment.BareMetal.Thumb.Flash.LaunchCertificate NoCompiler.ISA.Armv7EM.Profile.base (input right) where
   board := board
   image := (variant right).1
   code := (variant right).2
@@ -60,16 +61,16 @@ def certificate : NoCompiler.Deployment.BareMetal.Thumb.Flash.ReplacementCertifi
   cert := relation
   shared := [0, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14]
   checked := by
-    change checkRelated (Armv7em.Rel.isa .base)
-      (decArithWith (refutesT relation.table relation.search)) Armv7em.Rel.keepRegs
+    change checkRelated (NoCompiler.ISA.Armv7EM.Rel.isa .base)
+      (decArithWith (refutesT relation.table relation.search)) NoCompiler.ISA.Armv7EM.Rel.keepRegs
       (codeOf 0xbf00) leafBody 0x0800001a (codeOf 0x4600) leafBody 0x0800001a
       relation [0, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14] = true
     decide +kernel
 
-def replayToLeaf (right : Bool) : Option Armv7em.State :=
-  NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.run Profile.base (launch right).code perm bootBody 7 (completeBoot right)
+def replayToLeaf (right : Bool) : Option NoCompiler.ISA.Armv7EM.State :=
+  NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.run NoCompiler.ISA.Armv7EM.Profile.base (launch right).code perm bootBody 7 (completeBoot right)
 
-def arrived (right : Bool) : Armv7em.State := (replayToLeaf right).getD (completeBoot right)
+def arrived (right : Bool) : NoCompiler.ISA.Armv7EM.State := (replayToLeaf right).getD (completeBoot right)
 
 def args : Logic.Val × TokFp32 := (fun _ => 0, fun _ => [])
 
@@ -81,24 +82,24 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
     cases h : replayToLeaf right with
     | none => simp [h] at accepted
     | some _ => rfl
-  · change Armv7em.Entry leafBody 0x0800001a (arrived right)
+  · change NoCompiler.ISA.Armv7EM.Entry leafBody 0x0800001a (arrived right)
     cases right <;> exact ⟨by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
-  · change Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
-    simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Typed.CapW.Separated,
+  · change NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
+    simp [NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre, NoCompiler.ISA.Armv7EM.Typed.Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Typed.CapW.Separated,
       Logic.Constr.holds, Logic.Constr.eval]
   · intro x writable
-    have noWrites : ((Sig32.spec leaf.sig T).perm args (arrived right)).wr =
-        [Armv7em.Spec.stackRegion (arrived right) 0] := rfl
+    have noWrites : ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec leaf.sig T).perm args (arrived right)).wr =
+        [NoCompiler.ISA.Armv7EM.Spec.stackRegion (arrived right) 0] := rfl
     obtain ⟨r, member, hx⟩ := writable
-    change r ∈ ((Sig32.spec leaf.sig T).perm args (arrived right)).wr at member
+    change r ∈ ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec leaf.sig T).perm args (arrived right)).wr at member
     rw [noWrites] at member
     have eq := List.mem_singleton.mp member
     subst r
-    simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hx
+    simp [NoCompiler.ISA.Armv7EM.Spec.stackRegion, Machine.Region.mem] at hx
 
 private theorem entryRelation (T : TokEnv32) :
-    RelatedEntry (M := Armv7em.Rel.mach Profile.base) certificate.cert certificate.shared
+    RelatedEntry (M := NoCompiler.ISA.Armv7EM.Rel.mach NoCompiler.ISA.Armv7EM.Profile.base) certificate.cert certificate.shared
       (leaf.entry.zeroExtend 64) (arrived false) (arrived true) := by
   constructor
   · decide +kernel
@@ -106,8 +107,8 @@ private theorem entryRelation (T : TokEnv32) :
   · exact (ready T true).entry.itClear
   · intro reg mem
     have eqs : certificate.shared.all (fun r => decide
-      (NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived true) r =
-        NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived false) r)) = true :=
+      (NoCompiler.Rel.Gen.regN (M := NoCompiler.ISA.Armv7EM.Rel.mach NoCompiler.ISA.Armv7EM.Profile.base) (arrived true) r =
+        NoCompiler.Rel.Gen.regN (M := NoCompiler.ISA.Armv7EM.Rel.mach NoCompiler.ISA.Armv7EM.Profile.base) (arrived false) r)) = true :=
       by decide +kernel
     exact of_decide_eq_true (List.all_eq_true.mp eqs reg mem)
   · intro common
@@ -118,14 +119,14 @@ private theorem entryRelation (T : TokEnv32) :
 Every finished candidate hardware execution satisfies the checked observations
 against a finished original execution. -/
 theorem typed_l4 (T : TokEnv32) :
-    Armv7em.HwRun Profile.base bootBody (completeBoot false) (arrived false) ∧
-    Armv7em.HwRun Profile.base bootBody (completeBoot true) (arrived true) ∧
-    (∃ r, Armv7em.HwRun Profile.base leafBody (arrived true) r ∧ ¬ Armv7em.InD leafBody r) ∧
-    ∀ r, Armv7em.HwRun Profile.base leafBody (arrived true) r → ¬ Armv7em.InD leafBody r →
-      ∃ l, Armv7em.HwRun Profile.base leafBody (arrived false) l ∧ ¬ Armv7em.InD leafBody l ∧
-        NoCompiler.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach Profile.base) Armv7em.Rel.keepRegs
-          (Armv7em.Rel.isa Profile.base) relation.outs relation.zone (arrived false) l r
-          ((Armv7em.Rel.mach Profile.base).mem (arrived true)) :=
+    NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base bootBody (completeBoot false) (arrived false) ∧
+    NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base bootBody (completeBoot true) (arrived true) ∧
+    (∃ r, NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base leafBody (arrived true) r ∧ ¬ NoCompiler.ISA.Armv7EM.InD leafBody r) ∧
+    ∀ r, NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base leafBody (arrived true) r → ¬ NoCompiler.ISA.Armv7EM.InD leafBody r →
+      ∃ l, NoCompiler.ISA.Armv7EM.HwRun NoCompiler.ISA.Armv7EM.Profile.base leafBody (arrived false) l ∧ ¬ NoCompiler.ISA.Armv7EM.InD leafBody l ∧
+        NoCompiler.Rel.Gen.FinalFrom (M := NoCompiler.ISA.Armv7EM.Rel.mach NoCompiler.ISA.Armv7EM.Profile.base) NoCompiler.ISA.Armv7EM.Rel.keepRegs
+          (NoCompiler.ISA.Armv7EM.Rel.isa NoCompiler.ISA.Armv7EM.Profile.base) relation.outs relation.zone (arrived false) l r
+          ((NoCompiler.ISA.Armv7EM.Rel.mach NoCompiler.ISA.Armv7EM.Profile.base).mem (arrived true)) :=
   certificate.sound (ready T false) (ready T true) (entryRelation T) (by
     intro ⟨_, h⟩
     have outside : ¬ leafBody.mem 0x08000018 := by decide

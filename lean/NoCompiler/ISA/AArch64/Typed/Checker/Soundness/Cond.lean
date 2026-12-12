@@ -5,7 +5,7 @@ Conditional branches after a subtraction (`subs`, `cmp`, at 64 or 32 bits): what
 code says about the operands, as unsigned or signed comparisons of their representatives
 (`urepT`, `srepT`) at the flags' width. The width enters only through `flag_core`.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- With `condInfo`'s facts true under a valuation that gives the fresh variables the operands'
@@ -13,7 +13,7 @@ open NoCompiler.Typed Arm64 NoCompiler.Logic
 theorem condInfo_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hst : f.structOk = true) (h : Holds f E S s ι) {fl : Flags}
     (hfl : S.flags = some fl) {cond : CondCode} {ds : List Constr} {p : Constr}
-    (hc : Fn.condInfo (f.freshAt S) fl cond = some (ds, p)) :
+    (hc : NoCompiler.ISA.AArch64.Typed.Fn.condInfo (f.freshAt S) fl cond = some (ds, p)) :
     ∃ ι', (∀ y < f.fresh, ι' y = ι y) ∧ (∀ z, f.freshAt S + 1 < z → ι' z = ι z) ∧
       Holds f E S s ι' ∧ (∀ d ∈ ds, d.holds ι') ∧
       (ConditionHolds cond s.pstate = true ↔ p.holds ι') := by
@@ -45,7 +45,7 @@ theorem condInfo_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
   have hfa := fun va vb => hmv va vb _ (Ty.le_maxVar_flags hfl).1
   have hfb := fun va vb => hmv va vb _ (Ty.le_maxVar_flags hfl).2
   have heq : (eqZ fl).holds ι ↔ s.pstate.z = true := (flagZ_iff hfo).symm
-  cases cond <;> simp only [Fn.condInfo] at hc
+  cases cond <;> simp only [NoCompiler.ISA.AArch64.Typed.Fn.condInfo] at hc
   case EQ =>
     cases hc
     exact ⟨ι, fun _ _ => rfl, fun _ _ => rfl, h, by simp, by simp only [ConditionHolds]; exact heq.symm⟩
@@ -123,13 +123,13 @@ theorem condInfo_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 theorem bCond_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val} {k j : Nat}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) {cond : CondCode}
     {off : Word} {fl : Flags} {ds : List Constr} {p : Constr} (hfl : S.flags = some fl)
-    (hj : f.target k off = some j) (hp : Fn.condInfo (f.freshAt S) fl cond = some (ds, p)) :
+    (hj : f.target k off = some j) (hp : NoCompiler.ISA.AArch64.Typed.Fn.condInfo (f.freshAt S) fl cond = some (ds, p)) :
     InstrOk P (.bCond cond off) s ∧ (exec (.bCond cond off) s).status = .Running ∧
       Lands f E (exec (.bCond cond off) s) ι
         [(j, S.addFacts (ds ++ [p])), (k + 1, S.addFacts (ds ++ [.not p]))] := by
   obtain ⟨htj, -⟩ := target_sound hj
   obtain ⟨ι', hlow, -, h', hds, hcp⟩ := condInfo_sound C.struct h hfl hp
-  obtain ⟨hok, hbranch⟩ := Lower.checked_bCond s h.run P cond off
+  obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_bCond s h.run P cond off
   rw [hbranch]
   refine ⟨hok, by split <;> exact h.run, ?_⟩
   by_cases hc : ConditionHolds cond s.pstate = true
@@ -147,4 +147,4 @@ theorem bCond_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
     · simp only [List.mem_singleton] at hd; subst hd
       have := mt hcp.2 hc; simpa [Constr.holds, Constr.eval] using this
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

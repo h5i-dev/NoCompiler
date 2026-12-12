@@ -75,7 +75,7 @@ pub struct SingleFileOptions {
 
 #[derive(Args)]
 pub struct CheckArgs {
-    /// Typed assembly files (`.s`; Thumb-2 also `.lean` `Armv7em.Fn` modules). Several files are
+    /// Typed assembly files (`.s`; Thumb-2 also `.lean` `ISA.Armv7EM.Typed.Fn` modules). Several files are
     /// checked as one group, with direct calls resolved across them.
     #[arg(required = true, value_name = "FILE")]
     pub files: Vec<String>,

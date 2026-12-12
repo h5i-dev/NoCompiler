@@ -1,11 +1,12 @@
-import NoCompiler.ISA.Armv7EM.Adequacy
+import NoCompiler.ISA.Armv7EM.Model.Adequacy
+open NoCompiler.ISA.Armv7EM
 
 /-! Execute a bounded startup prefix using the typed proof machine's access
 predicate. Successful replay proves termination at the boot-domain exit and
 lifts to hardware execution when the code is loaded and protected. -/
 namespace NoCompiler.Deployment.BareMetal.Thumb.BootPrefix
 
-open Armv7em
+open NoCompiler.ISA.Armv7EM
 
 private def permits (rs : List Region32) (a : Addr32) (n : Nat) : Bool :=
   (List.range n).all fun i => rs.any fun r =>
@@ -47,14 +48,14 @@ def run (prof : Profile) (c : Code) (P : Perm32) (D : Dom32) : Nat → State →
     if !(inside D s) then none else
       let i ← c.instr s.pc
       if !(allowed prof P i s) then none else
-        let s' ← Armv7em.exec prof i s
+        let s' ← NoCompiler.ISA.Armv7EM.exec prof i s
         run prof c P D n s'
 
 theorem sound {prof : Profile} {c : Code} {P : Perm32} {D : Dom32}
     {n : Nat} {s out : State} (ok : run prof c P D n s = some out) :
-    Armv7em.Exec prof c P D (· = out) s ∧
-    (Armv7em.Protected c P → c.Loaded s.mem →
-      Armv7em.HwRun prof D s out ∧ c.Loaded out.mem) := by
+    NoCompiler.ISA.Armv7EM.Exec prof c P D (· = out) s ∧
+    (NoCompiler.ISA.Armv7EM.Protected c P → c.Loaded s.mem →
+      NoCompiler.ISA.Armv7EM.HwRun prof D s out ∧ c.Loaded out.mem) := by
   induction n generalizing s with
   | zero =>
     simp only [run] at ok
@@ -62,11 +63,11 @@ theorem sound {prof : Profile} {c : Code} {P : Perm32} {D : Dom32}
     · contradiction
     · rename_i outside
       cases Option.some.inj ok
-      exact ⟨.done ⟨by simpa [inside, Armv7em.InD] using outside, rfl⟩,
+      exact ⟨.done ⟨by simpa [inside, NoCompiler.ISA.Armv7EM.InD] using outside, rfl⟩,
         fun _ loaded => ⟨.refl _, loaded⟩⟩
   | succ n ih =>
-    have hd : Armv7em.InD D s := by
-      by_cases h : Armv7em.InD D s
+    have hd : NoCompiler.ISA.Armv7EM.InD D s := by
+      by_cases h : NoCompiler.ISA.Armv7EM.InD D s
       · exact h
       · have no : inside D s = false := decide_eq_false h
         simp [run, no] at ok
@@ -77,18 +78,18 @@ theorem sound {prof : Profile} {c : Code} {P : Perm32} {D : Dom32}
       cases permit : allowed prof P i s with
       | false => simp [run, yes, decoded, permit] at ok
       | true =>
-        cases executed : Armv7em.exec prof i s with
+        cases executed : NoCompiler.ISA.Armv7EM.exec prof i s with
         | none => simp [run, yes, decoded, permit, executed] at ok
         | some next =>
-          have hs : Armv7em.Step prof c P s next :=
+          have hs : NoCompiler.ISA.Armv7EM.Step prof c P s next :=
             .exec hd.2 decoded (allowed_sound permit) executed
           have tail : run prof c P D n next = some out := by
             simpa [run, yes, decoded, permit, executed] using ok
           obtain ⟨execTail, hwTail⟩ := ih tail
           refine ⟨.step hd ⟨next, hs⟩ (fun _ other => ?_), fun hprot loaded => ?_⟩
-          · cases Armv7em.Step.det hs other
+          · cases NoCompiler.ISA.Armv7EM.Step.det hs other
             exact execTail
-          · obtain ⟨hrun, hloaded⟩ := hwTail hprot (Armv7em.Loaded.of_step loaded hprot hs)
-            exact ⟨.step hd (Armv7em.Step.toHw loaded hs) hrun, hloaded⟩
+          · obtain ⟨hrun, hloaded⟩ := hwTail hprot (NoCompiler.ISA.Armv7EM.Loaded.of_step loaded hprot hs)
+            exact ⟨.step hd (NoCompiler.ISA.Armv7EM.Step.toHw loaded hs) hrun, hloaded⟩
 
 end NoCompiler.Deployment.BareMetal.Thumb.BootPrefix

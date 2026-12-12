@@ -6,15 +6,15 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Sel
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Orr
 
 /-! `succs_sound`: every rule of the profile describes its instruction's step (Lemma 2). -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 private theorem flow_lands {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State}
     {ι : Val} {k j : Nat} {i : Arm64.Instr} (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k)
-    (hc : Lower.checkFlow i (f.pcOf k) (f.pcOf j) = true) :
+    (hc : Lowering.checkFlow i (f.pcOf k) (f.pcOf j) = true) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι [(j, S)] := by
-  have hcheck : Lower.checkFlow i s.pc (f.pcOf j) = true := hpc ▸ hc
-  obtain ⟨hok, he⟩ := Lower.checkFlow_sound h.run P hcheck
+  have hcheck : Lowering.checkFlow i s.pc (f.pcOf j) = true := hpc ▸ hc
+  obtain ⟨hok, he⟩ := Lowering.checkFlow_sound h.run P hcheck
   rw [he]
   exact ⟨hok, h.run, _, List.mem_singleton_self _, rfl, ι, h.setPC _, fun _ _ => rfl⟩
 
@@ -22,7 +22,7 @@ theorem succs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) {i : Arm64.Instr}
     {outs : List (Nat × Ty)} (hs : f.succs k S i = some outs) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
-  unfold Fn.succs at hs
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.succs at hs
   split at hs
   · exact movz_sound h hpc hs
   · exact mov_sound C h hpc hs
@@ -88,39 +88,39 @@ theorem succs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
   · rename_i w nz rt off
     cases he : readTy S rt <;> cases hj : f.target k off <;> simp only [he, hj] at hs
     all_goals try cases hs
-    · obtain ⟨hok, hbranch⟩ := Lower.checked_cbz s h.run P w nz rt off
+    · obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_cbz s h.run P w nz rt off
       rw [hbranch]
       exact ⟨hok, by split <;> split <;> exact h.run, either_lands h hpc hj _⟩
     · exact cbz_sound h hpc he hj
   · rename_i w nz rt bit off
     cases he : readTy S rt <;> cases hj : f.target k off <;> simp only [he, hj] at hs
     all_goals try cases hs
-    · obtain ⟨hok, hbranch⟩ := Lower.checked_tbz s h.run P w nz rt bit off
+    · obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_tbz s h.run P w nz rt bit off
       rw [hbranch]
       exact ⟨hok, by split <;> exact h.run, either_lands h hpc hj _⟩
     · split at hs
       · cases hs; exact tbz_sound C h hpc he hj ‹_›
       · cases hs
-        obtain ⟨hok, hbranch⟩ := Lower.checked_tbz s h.run P w nz rt bit off
+        obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_tbz s h.run P w nz rt bit off
         rw [hbranch]
         exact ⟨hok, by split <;> exact h.run, either_lands h hpc hj _⟩
   · rename_i cond off
     cases hfl : S.flags <;> cases hj : f.target k off <;> simp only [hfl, hj] at hs
     all_goals try cases hs
-    · obtain ⟨hok, hbranch⟩ := Lower.checked_bCond s h.run P cond off
+    · obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_bCond s h.run P cond off
       rw [hbranch]
       exact ⟨hok, by split <;> exact h.run, either_lands h hpc hj _⟩
     rename_i fl j
-    cases hp : Fn.condInfo (f.freshAt S) fl cond <;> rw [hp] at hs <;>
+    cases hp : NoCompiler.ISA.AArch64.Typed.Fn.condInfo (f.freshAt S) fl cond <;> rw [hp] at hs <;>
       simp only [Option.some.injEq] at hs <;> subst hs
-    · obtain ⟨hok, hbranch⟩ := Lower.checked_bCond s h.run P cond off
+    · obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_bCond s h.run P cond off
       rw [hbranch]
       exact ⟨hok, by split <;> exact h.run, either_lands h hpc hj _⟩
     · exact bCond_sound C h hpc hfl hj hp
   · rename_i off
     obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 hs
     apply flow_lands (i := .b off) (j := j) h hpc
-    rw [Lower.checkFlow_b, (target_sound hj).1, beq_self_eq_true]
+    rw [NoCompiler.ISA.AArch64.Lowering.checkFlow_b, (target_sound hj).1, beq_self_eq_true]
   · exact ldrSuccs_sound C h hpc hs
   · cases hs
     exact ccmp_sound h hpc (.inl ⟨_, _, _, _, _, _, rfl⟩)
@@ -173,7 +173,7 @@ theorem succs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
           simp only [isNop, ↓reduceIte, Option.some.injEq] at hs
           subst hs
           apply flow_lands (i := .nop) (j := k + 1) h hpc
-          rw [Lower.checkFlow_nop, pcOf_succ, beq_self_eq_true]
+          rw [NoCompiler.ISA.AArch64.Lowering.checkFlow_nop, pcOf_succ, beq_self_eq_true]
         simp only [hn, Bool.false_eq_true, ↓reduceIte] at hs
         cases hd : dpDest i <;> rw [hd] at hs
         · cases hs
@@ -185,7 +185,7 @@ theorem succs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
       · -- a store
         simp only at hs
         obtain ⟨sz, rt, addr, rfl⟩ : ∃ sz rt addr, i = .str sz rt addr := by
-          cases i <;> first | exact ⟨_, _, _, rfl⟩ | simp [Fn.strSuccs] at hss
+          cases i <;> first | exact ⟨_, _, _, rfl⟩ | simp [NoCompiler.ISA.AArch64.Typed.Fn.strSuccs] at hss
         rename_i r
         subst hs
         exact strSuccs_sound C h hpc hss
@@ -199,14 +199,14 @@ successor facts still come from the instruction's value and control rules. -/
 theorem checkedSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State}
     {ι : Val} {k : Nat} (C : RuleCtx f E P s ι) (h : Holds f E S s ι)
     (hpc : s.pc = f.pcOf k) {i : Arm64.Instr} {outs : List (Nat × Ty)}
-    (hs : f.succs k S i = some outs) (hc : Lower.checkScalarBody i = true) :
+    (hs : f.succs k S i = some outs) (hc : NoCompiler.ISA.AArch64.Lowering.checkScalarBody i = true) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
   have hsucc := succs_sound C h hpc hs
-  cases hb : Lower.body i with
+  cases hb : NoCompiler.ISA.AArch64.Lowering.body i with
   | none => exact hsucc
   | some ops =>
-    have hc' : Lower.checkScalar i = true := by simpa [Lower.checkScalarBody, hb] using hc
-    obtain ⟨hok, hrun⟩ := Lower.checkScalar_sound h.run P hc'
+    have hc' : NoCompiler.ISA.AArch64.Lowering.checkScalar i = true := by simpa [NoCompiler.ISA.AArch64.Lowering.checkScalarBody, hb] using hc
+    obtain ⟨hok, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkScalar_sound h.run P hc'
     exact ⟨hok, hrun, hsucc.2.2⟩
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

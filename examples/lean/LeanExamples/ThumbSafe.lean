@@ -1,4 +1,5 @@
 import NoCompiler.Tactic.Armv7EM
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-!
 # `nocompiler_safe` on ARMv7E-M (Thumb-2), with a residual goal
@@ -15,10 +16,10 @@ directly, only `4 ∣ 3·dst`.
    the goal `residual_0` in integer arithmetic (`∀ ι, 3 * ι 0 % 4 = 0 → ι 0 % 4 = 0`), closed by
    `omega` once `v 0` is evaluated: `residuals_valid`.
 3. `nocompiler_safe fn assuming residuals using residuals_valid` checks the record with the
-   residual as a lemma (a fact at every point) and gives `Meets` (`Armv7em.Fn.check_sound_assuming`).
+   residual as a lemma (a fact at every point) and gives `Meets` (`NoCompiler.ISA.Armv7EM.Typed.Fn.check_sound_assuming`).
 -/
 namespace LeanExamples.ThumbSafe
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Typed (Sig)
 open NoCompiler.Logic (IExpr Constr Query)
 
@@ -52,11 +53,11 @@ def fn : Fn where
      (2, { regs := kept ++ [(0, v 0)], facts := [pre] })]
 
 /-- The five halfwords of `copy_pair` at 0x800000c. -/
-def code : Armv7em.Code :=
+def code : NoCompiler.ISA.Armv7EM.Code :=
   ⟨0x800000c#32, #[0xe9d1#16, 0x2100#16, 0xe9c0#16, 0x2100#16, 0x4770#16]⟩
 
 /-- Without the residual the checker rejects the record. -/
-theorem fn_rejected : fn.check Profile.base code = false := by decide +kernel
+theorem fn_rejected : fn.check NoCompiler.ISA.Armv7EM.Profile.base code = false := by decide +kernel
 
 /-- The residual: `4 ∣ 3·dst` gives `4 ∣ dst`. -/
 def residuals : List Query := [⟨[.dvd 4 ⟨0, [(3, 0)]⟩], .dvd 4 (v 0)⟩]
@@ -70,12 +71,12 @@ theorem residuals_valid : Query.AllValid residuals := by
 
 /-- `copy_pair` meets its signature, from the record and the proved residual. -/
 theorem copy_meets (T : TokEnv32) :
-    Meets Profile.base code [(fn.entry, fn.byteSize)] fn.entry T sig := by
+    Meets NoCompiler.ISA.Armv7EM.Profile.base code [(fn.entry, fn.byteSize)] fn.entry T sig := by
   nocompiler_safe fn assuming residuals using residuals_valid
 
 /-- The total meaning (`ISA.Armv7EM.Typed.MeetsTotal`), by the same tactic. -/
 theorem copy_meetsF (T : TokEnv32) :
-    MeetsF Profile.base code [(fn.entry, fn.byteSize)] fn.entry T sig := by
+    MeetsF NoCompiler.ISA.Armv7EM.Profile.base code [(fn.entry, fn.byteSize)] fn.entry T sig := by
   nocompiler_safe fn assuming residuals using residuals_valid
 
 end LeanExamples.ThumbSafe

@@ -1,8 +1,8 @@
 import NoCompiler.Rel.Replacement.Context
-import NoCompiler.ISA.AArch64.Lower
+import NoCompiler.ISA.AArch64.Lowering
 
 /-!
-The shared context checker (`Rel/ReplaceCtx`) on AArch64 through `A64.Lower.isa`, the same
+The shared context checker (`Rel/ReplaceCtx`) on AArch64 through `NoCompiler.ISA.AArch64.Lowering.isa`, the same
 check and soundness theorem as on Thumb-2 (`RelTests/ReplaceCtxThumb`) and RV64
 (`Rel/ReplaceCtxRV64`); nothing here is AArch64-specific but the instructions.
 
@@ -19,9 +19,9 @@ the `bl` does not establish; a known value after an instruction that overwrites 
 -/
 namespace RelTests.ReplaceCtxA64
 open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Logic
-open NoCompiler.A64.Lower (Slot)
+open NoCompiler.ISA.AArch64.Lowering (Slot)
 
-abbrev L : IsaLowering 64 := A64.Lower.isa
+abbrev L : IsaLowering 64 := NoCompiler.ISA.AArch64.Lowering.isa
 
 instance : DecidableEq L.Instr := inferInstanceAs (DecidableEq Arm64.Instr)
 

@@ -5,7 +5,7 @@ Lanes of 128-bit values: upstream's lane loops (`zipSimdLanes`, `mapSimdLanes` a
 `for` over the lanes that ORs each result lane in at its place) and `getSimdLane`, read back
 lane by lane as `laneN`.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- Upstream's lane mask, `(1 << e) - 1`. -/
@@ -116,4 +116,4 @@ theorem laneN_lt (v : BitVec 128) {e : Nat} (he : e ≤ 64) (i : Nat) : (laneN v
   rw [laneN, BitVec.toNat_ofNat]
   exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.mod_lt _ (Nat.two_pow_pos e))
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

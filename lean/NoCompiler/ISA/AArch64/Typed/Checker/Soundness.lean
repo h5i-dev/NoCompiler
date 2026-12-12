@@ -3,24 +3,24 @@ import NoCompiler.Core.Driver
 
 /-
 **Soundness of the AArch64 checker**: a function the checker accepts meets its signature on the
-code image it was checked against (`A64.Meets`, total: it terminates, never faults, touches only
+code image it was checked against (`NoCompiler.ISA.AArch64.Typed.Meets`, total: it terminates, never faults, touches only
 what the signature allows, and returns as AAPCS64 and the signature say).
 
 The run is by `Core.Reach.wf` on the rank of `Core.Rank` (loops as disjoint intervals with their
 measures): every point steps to the return or to a point of smaller rank.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
-/-- An instruction of the extension layer lands at its successor (`Fn.extSuccs`). -/
+/-- An instruction of the extension layer lands at its successor (`NoCompiler.ISA.AArch64.Typed.Fn.extSuccs`). -/
 theorem ext_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} {k : Nat}
-    (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) (e : Ext.Instr) :
-    ∃ p ∈ Fn.extSuccs k S e, (Ext.exec e s).pc = f.pcOf p.1 ∧ Holds f E p.2 (Ext.exec e s) ι := by
+    (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) (e : NoCompiler.ISA.AArch64.Ext.Instr) :
+    ∃ p ∈ NoCompiler.ISA.AArch64.Typed.Fn.extSuccs k S e, (NoCompiler.ISA.AArch64.Ext.exec e s).pc = f.pcOf p.1 ∧ Holds f E p.2 (NoCompiler.ISA.AArch64.Ext.exec e s) ι := by
   cases e with
   | dot d =>
     refine ⟨_, List.mem_singleton_self _, ?_, ?_⟩
-    · show (Ext.Dot.exec d s).pc = _
-      simp only [Ext.Dot.exec, State.advancePC, State.writeVReg128]; rw [hpc, pcOf_succ]
+    · show (NoCompiler.ISA.AArch64.Ext.Dot.exec d s).pc = _
+      simp only [NoCompiler.ISA.AArch64.Ext.Dot.exec, State.advancePC, State.writeVReg128]; rw [hpc, pcOf_succ]
     · exact (h.writeVRegM d.rd _).advancePC
 
 theorem spans_before {f : Fn} (hst : f.structOk = true) : f.spans.Pairwise Core.Span.Before := by
@@ -87,7 +87,7 @@ theorem checked_point_succ {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     (hk : k < f.size) (hpc : s.pc = f.pcOf k) (hc : f.succsOk k S i = true) :
     ∃ a', InstrOk P i s ∧ (exec i s).status = .Running ∧ At f E a' (exec i s) ∧
       (f.sig.isPartial = false → Core.RankLt (f.rk a') (f.rk (k, ι))) := by
-  unfold Fn.succsOk at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.succsOk at hc
   obtain ⟨hscalar, hc⟩ := Bool.and_eq_true_iff.mp hc
   cases hs : f.succs k S i with
   | none => rw [hs] at hc; cases hc
@@ -141,12 +141,12 @@ theorem point_sound {f : Fn} {c : Code} {D : Dom} (hnp : f.sig.isPartial = false
     | none => rw [hx] at hi0; cases hi0
     | some e =>
     rw [hx] at hi0
-    unfold Fn.extRule at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.extRule at hi0
     obtain ⟨hcheck, hi0⟩ := Bool.and_eq_true_iff.mp hi0
     simp only [List.all_eq_true] at hi0
     have hx' : extAt c s.pc = some e := by rw [hpc]; exact hx
     obtain ⟨p, hp, hpc', h'⟩ := ext_sound h hpc e
-    obtain ⟨hok, hrun'⟩ := Lower.checkExtTransfer_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) hcheck
+    obtain ⟨hok, hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkExtTransfer_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) hcheck
     refine Core.Reach.one hd ⟨_, .ext h.run hx' hok hrun'⟩ ?_
     intro s' hst'
     rw [(Step.extension hx' hst').1]
@@ -175,13 +175,13 @@ theorem point_sound {f : Fn} {c : Code} {D : Dom} (hnp : f.sig.isPartial = false
       intro s' hst'
       rw [step_det hi' hok hst']
       exact .inr ⟨a', hat', hrank hnp⟩
-    unfold Fn.ruleAt at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.ruleAt at hi0
     have hi0 := (Bool.and_eq_true_iff.mp hi0).2
     split at hi0
     · -- the return
       have hr := ret_sound hst he hpre h hi0
-      obtain ⟨hret, hretExec⟩ := Lower.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
-        (Lower.checkIndirect_ret (.gpr 30#5) s.pc)
+      obtain ⟨hret, hretExec⟩ := NoCompiler.ISA.AArch64.Lowering.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
+        (NoCompiler.ISA.AArch64.Lowering.checkIndirect_ret (.gpr 30#5) s.pc)
       refine Core.Reach.one hd ⟨_, .exec h.run hi' hret (by rw [hretExec]; exact h.run)⟩ ?_
       intro s' hst'
       rw [step_det hi' hret hst']
@@ -283,12 +283,12 @@ theorem pointP_sound {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     | none => rw [hx] at hi0; cases hi0
     | some e =>
     rw [hx] at hi0
-    unfold Fn.extRule at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.extRule at hi0
     obtain ⟨hcheck, hi0⟩ := Bool.and_eq_true_iff.mp hi0
     simp only [List.all_eq_true] at hi0
     have hx' : extAt c s.pc = some e := by rw [hpc]; exact hx
     obtain ⟨p, hp, hpc', h'⟩ := ext_sound h hpc e
-    obtain ⟨hok, hrun'⟩ := Lower.checkExtTransfer_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) hcheck
+    obtain ⟨hok, hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkExtTransfer_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) hcheck
     refine ⟨hd, ⟨_, .ext h.run hx' hok hrun'⟩, fun s' hst' => ?_⟩
     rw [(Step.extension hx' hst').1]
     obtain ⟨S'', θ, hS'', hok'⟩ := edge_sound hs hE h' (hi0 p hp)
@@ -311,13 +311,13 @@ theorem pointP_sound {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
       refine ⟨hd, ⟨_, .exec h.run hi' hok hrun⟩, fun s' hst' => ?_⟩
       rw [step_det hi' hok hst']
       exact Core.ReachP.of_done (.inr ⟨a', hat'⟩)
-    unfold Fn.ruleAt at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.ruleAt at hi0
     have hi0 := (Bool.and_eq_true_iff.mp hi0).2
     split at hi0
     · -- the return
       have hr := ret_sound hst he hpre h hi0
-      obtain ⟨hret, hretExec⟩ := Lower.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
-        (Lower.checkIndirect_ret (.gpr 30#5) s.pc)
+      obtain ⟨hret, hretExec⟩ := NoCompiler.ISA.AArch64.Lowering.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
+        (NoCompiler.ISA.AArch64.Lowering.checkIndirect_ret (.gpr 30#5) s.pc)
       refine ⟨hd, ⟨_, .exec h.run hi' hret (by rw [hretExec]; exact h.run)⟩, fun s' hst' => ?_⟩
       rw [step_det hi' hret hst']
       exact Core.ReachP.of_done (.inl ⟨hr.1, hr.2, ret_frame h⟩)
@@ -439,4 +439,4 @@ theorem Fn.check_sound (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = true)
     Meets c [(f.entry, 4 * f.size)] f.entry T f.sig :=
   (f.check_soundF c T h hn hp).meets
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

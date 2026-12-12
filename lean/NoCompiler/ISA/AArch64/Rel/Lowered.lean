@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Rel.SoundVecDot
 import NoCompiler.ISA.AArch64.Rel.SoundFp
 import NoCompiler.ISA.AArch64.Rel.VecMem
-import NoCompiler.ISA.AArch64.Lower.Extension
+import NoCompiler.ISA.AArch64.Lowering.Extension
 import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Expr
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
@@ -9,27 +9,27 @@ import NoCompiler.Rel.Symbolic.MicroOp.Memory
 /-!
 # Symbolic interpretation of AArch64 lowering
 
-The shared relational interpreter runs the micro-ops of `Lower.isaAll`. The AArch64
+The shared relational interpreter runs the micro-ops of `NoCompiler.ISA.AArch64.Lowering.isaAll`. The AArch64
 adapter supplies the representation of register slots, NZCV, vector registers and byte
 memory. It uses the existing term constructors for opaque ISA operations. The resulting
 side is interpreted by the same `NoCompiler.Rel.Gen.Rep` as the relational certificate checker.
 -/
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel NoCompiler.Machine NoCompiler.ISA.Arm
 
 /-- The lowering uses three register slots local to one instruction. -/
 private structure FlowSide where
   side : Side
-  temps : Lower.Slot → Option Tm := fun _ => none
+  temps : NoCompiler.ISA.AArch64.Lowering.Slot → Option Tm := fun _ => none
   /-- A lane-wise representation of an eight-byte store from this temporary. -/
-  stores : Lower.Slot → Option (Tm → Tm → Tm) := fun _ => none
+  stores : NoCompiler.ISA.AArch64.Lowering.Slot → Option (Tm → Tm → Tm) := fun _ => none
 
-private def isTemp : Lower.Slot → Bool
+private def isTemp : NoCompiler.ISA.AArch64.Lowering.Slot → Bool
   | .scratch | .pairSecond | .addressTemp => true
   | _ => false
 
-private def flowReg (q : FlowSide) : Lower.Slot → Option Tm
+private def flowReg (q : FlowSide) : NoCompiler.ISA.AArch64.Lowering.Slot → Option Tm
   | .gpr i => if i.toNat < 31 then some (q.side.regs i.toNat) else none
   | .sp => some (q.side.regs 31)
   | r => q.temps r
@@ -41,16 +41,16 @@ private def flowFlag (q : Side) : FlagBit → Option Tm
   | .v => flagT q slotV
   | .q => none
 
-private def flagCondition (condition : Lower.Cond) : Option Arm64.CondCode :=
+private def flagCondition (condition : NoCompiler.ISA.AArch64.Lowering.Cond) : Option Arm64.CondCode :=
   ([.EQ, .NE, .CS, .CC, .MI, .PL, .VS, .VC, .HI, .LS, .GE, .LT, .GT, .LE, .AL] :
-    List Arm64.CondCode).find? fun c => decide (Lower.condition c = condition)
+    List Arm64.CondCode).find? fun c => decide (NoCompiler.ISA.AArch64.Lowering.condition c = condition)
 
-private def flowCondition (q : FlowSide) (c : Lower.Cond) : Option Tm :=
+private def flowCondition (q : FlowSide) (c : NoCompiler.ISA.AArch64.Lowering.Cond) : Option Tm :=
   match flagCondition c with
   | some condition => condT q.side condition
   | none => NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) c
 
-private def wordExpr (q : FlowSide) (e : Lower.Exp) : Option Tm :=
+private def wordExpr (q : FlowSide) (e : NoCompiler.ISA.AArch64.Lowering.Exp) : Option Tm :=
   NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg q) (q.side.pc.map Tm.lit) (flowFlag q.side) e
 
 private def lowWord (t : Tm) : Tm :=
@@ -76,13 +76,13 @@ private theorem lowWord_sound (ρ : Env) (t : Tm) :
     · exact zx32T_W ρ _
   all_goals simp only [lowWord, zx32T_W]
 
-private def longProduct (q : FlowSide) (op : ROp) (base left right : Lower.Exp) : Option Tm :=
+private def longProduct (q : FlowSide) (op : ROp) (base left right : NoCompiler.ISA.AArch64.Lowering.Exp) : Option Tm :=
   (wordExpr q base).bind fun a =>
     (wordExpr q left).bind fun x =>
       (wordExpr q right).map fun y => nf (.rop op a (nf (.rop .mul (sx32T x) (sx32T y))))
 
 /-- Normalize the masks and sign extensions used for AArch64 W32 data. -/
-private def flowWord (q : FlowSide) : Lower.Exp → Option Tm
+private def flowWord (q : FlowSide) : NoCompiler.ISA.AArch64.Lowering.Exp → Option Tm
   | .bin .and e (.lit k) =>
     if k = 0xffffffff#64 then (wordExpr q e).map lowWord else wordExpr q (.bin .and e (.lit k))
   | e@(.bin op base (.bin .mul (.sext a left) (.sext b right))) =>
@@ -94,12 +94,12 @@ private def flowWord (q : FlowSide) : Lower.Exp → Option Tm
     else wordExpr q e
   | e => wordExpr q e
 
-private def putTemp (q : FlowSide) (r : Lower.Slot) (t : Option Tm) : FlowSide :=
+private def putTemp (q : FlowSide) (r : NoCompiler.ISA.AArch64.Lowering.Slot) (t : Option Tm) : FlowSide :=
   { q with
     temps := fun d => if d = r then t else q.temps d
     stores := fun d => if d = r then none else q.stores d }
 
-private def flowWrite (q : FlowSide) (destination : Lower.Slot) (term : Tm) : Option FlowSide :=
+private def flowWrite (q : FlowSide) (destination : NoCompiler.ISA.AArch64.Lowering.Slot) (term : Tm) : Option FlowSide :=
   match destination with
   | .gpr i => if i = 31#5 then none else some { q with side := wr64 q.side (.gpr i) term }
   | .sp => some { q with side := wr64 q.side .sp term }
@@ -109,31 +109,31 @@ private def explicitFlags (q : Side) (n z c v : Tm) : Side :=
   let lt := xorB n v
   setFl q n z c v lt (andB c (nfNot z)) (andB (nfNot z) (nfNot lt))
 
-private def addSubPattern (y : Lower.Exp) (cin : Lower.Cond) : Option (Bool × Lower.Exp) :=
+private def addSubPattern (y : NoCompiler.ISA.AArch64.Lowering.Exp) (cin : NoCompiler.ISA.AArch64.Lowering.Cond) : Option (Bool × NoCompiler.ISA.AArch64.Lowering.Exp) :=
   if cin = .not .tt then some (false, y)
   else match y, cin with
     | .not b, .tt => some (true, b)
     | _, _ => none
 
-private def flowAddSubFlags (q : FlowSide) (width : Arm64.RegWidth) (x y : Lower.Exp)
-    (cin : Lower.Cond) : Option FlowSide :=
+private def flowAddSubFlags (q : FlowSide) (width : Arm64.RegWidth) (x y : NoCompiler.ISA.AArch64.Lowering.Exp)
+    (cin : NoCompiler.ISA.AArch64.Lowering.Cond) : Option FlowSide :=
   (addSubPattern y cin).bind fun (sub, rhs) =>
   (flowWord q x).bind fun a =>
   (flowWord q rhs).map fun b =>
     { q with side := if sub then subFlags q.side width a b else addFlags q.side width a b }
 
-private def flowCarryFlags (q : FlowSide) (width : Arm64.RegWidth) (x y : Lower.Exp)
-    (cin : Lower.Cond) : Option FlowSide :=
+private def flowCarryFlags (q : FlowSide) (width : Arm64.RegWidth) (x y : NoCompiler.ISA.AArch64.Lowering.Exp)
+    (cin : NoCompiler.ISA.AArch64.Lowering.Cond) : Option FlowSide :=
   (flowWord q x).bind fun a =>
   (flowWord q y).bind fun b =>
   (flowCondition q cin).map fun c =>
     { q with side := carryFlags q.side width a (carryT .ADDS a b c) c }
 
-private def flowAwc (q : FlowSide) (width : Arm64.RegWidth) (x y : Lower.Exp) (cin : Lower.Cond) :
+private def flowAwc (q : FlowSide) (width : Arm64.RegWidth) (x y : NoCompiler.ISA.AArch64.Lowering.Exp) (cin : NoCompiler.ISA.AArch64.Lowering.Cond) :
     Option FlowSide :=
   (flowAddSubFlags q width x y cin).orElse fun _ => flowCarryFlags q width x y cin
 
-private def flowFlags (q : FlowSide) : FlagExp 64 Lower.Slot → Option FlowSide
+private def flowFlags (q : FlowSide) : FlagExp 64 NoCompiler.ISA.AArch64.Lowering.Slot → Option FlowSide
   | .set n z c v => (flowCondition q n).bind fun nt =>
     (flowCondition q z).bind fun zt =>
     (flowCondition q c).bind fun ct =>
@@ -157,7 +157,7 @@ private def highProduct (signed : Bool) (a b : Tm) : Tm :=
   let inputs := order a b
   nf (.rop (if signed then .mulh else .mulhu) inputs.1 inputs.2)
 
-private def valueTerm (q : FlowSide) (op : Lower.ValueOp) (srcs : List Lower.Slot) : Option Tm :=
+private def valueTerm (q : FlowSide) (op : NoCompiler.ISA.AArch64.Lowering.ValueOp) (srcs : List NoCompiler.ISA.AArch64.Lowering.Slot) : Option Tm :=
   match op, srcs with
   | .binary w bin, [a, b] => (flowReg q a).bind fun x =>
     (flowReg q b).map fun y => narrowWord w (dp2T w bin x y)
@@ -168,7 +168,7 @@ private def valueTerm (q : FlowSide) (op : Lower.ValueOp) (srcs : List Lower.Slo
     (bitfieldTerm w op (narrowWord w a) (narrowWord w b) r s).map (narrowWord w)
   | _, _ => none
 
-private def flowValue (q : FlowSide) (op : Lower.ValueOp) (dsts srcs : List Lower.Slot) : Option FlowSide :=
+private def flowValue (q : FlowSide) (op : NoCompiler.ISA.AArch64.Lowering.ValueOp) (dsts srcs : List NoCompiler.ISA.AArch64.Lowering.Slot) : Option FlowSide :=
   match dsts with
   | [] => some q
   | [dst] => (valueTerm q op srcs).bind (flowWrite q dst)
@@ -194,7 +194,7 @@ private def readHalves (q : FlowSide) (vt : BitVec 5) : FlowSide :=
       | .pairSecond => some (storeHalf q.side vt true)
       | d => updated.stores d }
 
-private def storeWord (q : FlowSide) (acc : Machine.Access) (value : Lower.Exp) (a v : Tm) : Tm :=
+private def storeWord (q : FlowSide) (acc : Machine.Access) (value : NoCompiler.ISA.AArch64.Lowering.Exp) (a v : Tm) : Tm :=
   match value with
   | .reg r =>
     if isTemp r && decide (acc.bytes = 8) then
@@ -213,16 +213,16 @@ private def packHalves (q : FlowSide) (wide : Bool) (vt : BitVec 5) : Option Flo
     else some (writeHalves q vt lo (.lit 0))
 
 private def replicate (q : FlowSide) (wide : Bool) (sz : Arm64.MemWidth) (vt : BitVec 5)
-    (src : Lower.Slot) : Option FlowSide :=
+    (src : NoCompiler.ISA.AArch64.Lowering.Slot) : Option FlowSide :=
   let e := sz.bytes * 8
   (flowReg q src).map fun t =>
     { q with side := wrV q.side vt.toNat e (lowQ wide e fun _ => mskT e t) }
 
-private def clearsTemp : Lower.Opaque → Bool
+private def clearsTemp : Lowering.Opaque → Bool
   | .running | .pairPerm .. | .checkSpan .. => true
   | _ => false
 
-private def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowSide) : Lower.Op → Option FlowSide
+private def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowSide) : Lowering.Op → Option FlowSide
   | .setPc e => (flowWord q e).bind (flowJump q)
   | .setFlags flags => flowFlags q flags
   | .setReg destination e => (flowWord q e).bind (flowWrite q destination)
@@ -243,31 +243,31 @@ private def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowSide) : Lower.Op 
   | .guard _ => some q
   | _ => none
 
-private def flow (ld : LdOp → Tm → Tm → Tm) : NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 Lower.Slot Lower.Opaque Tm FlowSide where
+private def flow (ld : LdOp → Tm → Tm → Tm) : NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 NoCompiler.ISA.AArch64.Lowering.Slot Lowering.Opaque Tm FlowSide where
   step := flowStep ld
   cond q c := (flowCondition q c).map NoCompiler.Rel.Symbolic.MicroOp.Cond.term
 
 /-- Gen's memory representation observes bytes only. Use exactly the bytes
 of the micro-op state even during a store, when its metadata also changes. -/
-private def byteView (m : MState 64 Lower.Slot Arm64.State) : Arm64.State :=
-  { Lower.unview m with mem := ⟨fun a => some (none, m.mem a)⟩ }
+private def byteView (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) : Arm64.State :=
+  { Lowering.unview m with mem := ⟨fun a => some (none, m.mem a)⟩ }
 
 private theorem atView (ρ : Env) (q : Side) (s : Arm64.State) :
-    Rep ρ q (byteView (Lower.view s)) ↔ Rep ρ q s := by
+    Rep ρ q (byteView (Lowering.view s)) ↔ Rep ρ q s := by
   unfold byteView
-  rw [Lower.unview_view]
+  rw [Lowering.unview_view]
   rfl
 
-private def TempRep (ρ : Env) (q : FlowSide) (m : MState 64 Lower.Slot Arm64.State) : Prop :=
+private def TempRep (ρ : Env) (q : FlowSide) (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) : Prop :=
   (∀ {r t}, isTemp r = true → q.temps r = some t → t.W ρ = m.reg r) ∧
   (∀ {r store}, isTemp r = true → q.stores r = some store → ∀ mem a,
     (store mem a).M ρ = Machine.writeLE (mem.M ρ) (a.W ρ) (m.reg r).toNat 8)
 
-private abbrev FlowRep (ρ : Env) (q : FlowSide) (m : MState 64 Lower.Slot Arm64.State) : Prop :=
+private abbrev FlowRep (ρ : Env) (q : FlowSide) (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) : Prop :=
   Rep ρ q.side (byteView m) ∧ TempRep ρ q m
 
-private theorem flowReg_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {r : Lower.Slot} {t : Tm} (ht : flowReg q r = some t) :
+private theorem flowReg_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {r : NoCompiler.ISA.AArch64.Lowering.Slot} {t : Tm} (ht : flowReg q r = some t) :
     (t.W ρ).setWidth 64 = m.reg r := by
   cases r with
   | gpr i =>
@@ -277,7 +277,7 @@ private theorem flowReg_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slo
       cases ht
       rw [BitVec.setWidth_eq]
       rw [Rep.reg h.1 (by omega), regN_lt _ hi]
-      simp [byteView, Lower.unview, Arm64.RegFile.read, BitVec.ofNat_toNat]
+      simp [byteView, Lowering.unview, Arm64.RegFile.read, BitVec.ofNat_toNat]
     · contradiction
   | sp =>
     simp only [flowReg, Option.some.injEq] at ht
@@ -286,14 +286,14 @@ private theorem flowReg_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slo
     rfl
   | scratch | pairSecond | addressTemp => simpa using h.2.1 rfl ht
 
-private theorem flowPc_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
+private theorem flowPc_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     (h : FlowRep ρ q m) {t : Tm} (ht : q.side.pc.map Tm.lit = some t) :
     (t.W ρ).setWidth 64 = m.pc := by
   obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp ht
   rw [BitVec.setWidth_eq, Tm.W_lit]
   exact (Rep.pcEq h.1 hp).symm
 
-private theorem flowFlag_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
+private theorem flowFlag_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     (h : FlowRep ρ q m) {flag : FlagBit} {t : Tm} (ht : flowFlag q.side flag = some t) :
     t.B ρ = m.flags.get flag := by
   cases flag
@@ -304,28 +304,28 @@ private theorem flowFlag_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Sl
   case q => cases ht
 
 private theorem flowCondition_sound {ρ : Env} {q : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m)
-    {c : Lower.Cond} {t : Tm} (ht : flowCondition q c = some t) :
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m)
+    {c : NoCompiler.ISA.AArch64.Lowering.Cond} {t : Tm} (ht : flowCondition q c = some t) :
     t.B ρ = c.eval m := by
   unfold flowCondition at ht
   split at ht
   · rename_i cc hcc
     unfold flagCondition at hcc
     have found := List.find?_some hcc
-    have eq : Lower.condition cc = c := of_decide_eq_true found
-    rw [← eq, condT_sound h.1 ht, ← Lower.eval_condition]
+    have eq : NoCompiler.ISA.AArch64.Lowering.condition cc = c := of_decide_eq_true found
+    rw [← eq, condT_sound h.1 ht, ← NoCompiler.ISA.AArch64.Lowering.eval_condition]
     cases cc <;> rfl
   · exact NoCompiler.Rel.Symbolic.MicroOp.condition_sound (by decide : 64 ≤ 64)
       (flowReg_sound h) (flowPc_sound h) (flowFlag_sound h) ht
 
-private theorem wordExpr_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {e : Lower.Exp} {t : Tm} (ht : wordExpr q e = some t) :
+private theorem wordExpr_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {e : NoCompiler.ISA.AArch64.Lowering.Exp} {t : Tm} (ht : wordExpr q e = some t) :
     t.W ρ = e.eval m := by
   simpa using NoCompiler.Rel.Symbolic.MicroOp.wordUsing_sound (by decide : 64 ≤ 64)
     (flowReg_sound h) (flowPc_sound h) (flowFlag_sound h) ht
 
-private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {e : Lower.Exp} {t : Tm} (ht : flowWord q e = some t) :
+private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {e : NoCompiler.ISA.AArch64.Lowering.Exp} {t : Tm} (ht : flowWord q e = some t) :
     t.W ρ = e.eval m := by
   unfold flowWord at ht
   split at ht
@@ -335,7 +335,7 @@ private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Sl
       subst k
       obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp ht
       rw [lowWord_sound, wordExpr_sound h hu]
-      exact (Lower.eval_width m .W32 lhs).symm
+      exact (NoCompiler.ISA.AArch64.Lowering.eval_width m .W32 lhs).symm
     · exact wordExpr_sound h ht
   · rename_i op base a left b right
     split at ht
@@ -354,8 +354,8 @@ private theorem flowWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Sl
     · exact wordExpr_sound h ht
   · exact wordExpr_sound h ht
 
-private theorem storeWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) (acc : Machine.Access) {e : Lower.Exp} {v : Tm}
+private theorem storeWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) (acc : Machine.Access) {e : NoCompiler.ISA.AArch64.Lowering.Exp} {v : Tm}
     (ha : flowWord q e = some v) (a : Tm) :
     (storeWord q acc e a v).M ρ =
       Machine.writeLE (q.side.mem.M ρ) (a.W ρ) (e.eval m).toNat acc.bytes := by
@@ -370,8 +370,8 @@ private theorem storeWord_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.S
       | some store => exact bytesEq ▸ h.2.2 localSlot hs _ _
     · rw [NoCompiler.Rel.Symbolic.MicroOp.storeTerm_sound, flowWord_sound h ha]
 
-private theorem tempRep_setReg {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : TempRep ρ q m) {d : Lower.Slot} (hd : isTemp d = false) (v : Word) :
+private theorem tempRep_setReg {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : TempRep ρ q m) {d : NoCompiler.ISA.AArch64.Lowering.Slot} (hd : isTemp d = false) (v : Word) :
     TempRep ρ q (m.setReg d v) := by
   have different {r} (hr : isTemp r = true) : r ≠ d := by
     rintro rfl
@@ -383,13 +383,13 @@ private theorem tempRep_setReg {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Sl
   · intro r store hr ht mem a
     simpa only [MState.setReg, ite_eq_right (different hr)] using h.2 hr ht mem a
 
-private theorem tempRep_put {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {d : Lower.Slot} (hd : isTemp d = true)
+private theorem tempRep_put {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {d : NoCompiler.ISA.AArch64.Lowering.Slot} (hd : isTemp d = true)
     {v : Word} {value : Option Tm} (hvalue : ∀ t, value = some t → t.W ρ = v) :
     FlowRep ρ (putTemp q d value) (m.setReg d v) := by
   refine ⟨?_, ?_, ?_⟩
   · have stateEq : byteView (m.setReg d v) = byteView m := by
-      cases d <;> simp_all [isTemp, byteView, Lower.unview, MState.setReg]
+      cases d <;> simp_all [isTemp, byteView, Lowering.unview, MState.setReg]
     simpa only [stateEq, putTemp] using h.1
   · intro r term hr ht
     by_cases same : r = d
@@ -406,7 +406,7 @@ private theorem tempRep_put {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot 
       simpa only [MState.setReg, ite_eq_right same] using h.2.2 hr ht mem a
 
 private theorem flowWrite_sound {ρ : Env} {q q' : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m) {d : Lower.Slot} {term : Tm}
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m) {d : NoCompiler.ISA.AArch64.Lowering.Slot} {term : Tm}
     (eq : flowWrite q d term = some q') : FlowRep ρ q' (m.setReg d (term.W ρ)) := by
   cases d with
   | gpr i =>
@@ -418,7 +418,7 @@ private theorem flowWrite_sound {ρ : Env} {q q' : FlowSide}
       have hb : (i == 31#5) = false := by simpa
       have stateEq : byteView (m.setReg (.gpr i) (term.W ρ)) =
           (byteView m).writeReg64 (.gpr i) (term.W ρ) := by
-        simp [byteView, Lower.unview, MState.setReg, Arm64.State.writeReg64, hb, Arm64.RegFile.write]
+        simp [byteView, Lowering.unview, MState.setReg, Arm64.State.writeReg64, hb, Arm64.RegFile.write]
       exact ⟨stateEq ▸ rep_wr64 h.1 _ rfl, tempRep_setReg h.2 rfl _⟩
   | sp =>
     cases eq
@@ -427,9 +427,9 @@ private theorem flowWrite_sound {ρ : Env} {q q' : FlowSide}
     cases eq
     exact tempRep_put h rfl (by intro _ he; cases he; rfl)
 
-private theorem addSubPattern_sound {y : Lower.Exp} {cin : Lower.Cond} {sub : Bool}
-    {rhs : Lower.Exp} (eq : addSubPattern y cin = some (sub, rhs))
-    (m : MState 64 Lower.Slot Arm64.State) :
+private theorem addSubPattern_sound {y : NoCompiler.ISA.AArch64.Lowering.Exp} {cin : NoCompiler.ISA.AArch64.Lowering.Cond} {sub : Bool}
+    {rhs : NoCompiler.ISA.AArch64.Lowering.Exp} (eq : addSubPattern y cin = some (sub, rhs))
+    (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) :
     cin.eval m = sub ∧ y.eval m = (if sub then ~~~(rhs.eval m) else rhs.eval m) := by
   unfold addSubPattern at eq
   split at eq
@@ -439,8 +439,8 @@ private theorem addSubPattern_sound {y : Lower.Exp} {cin : Lower.Cond} {sub : Bo
   · cases y <;> cases cin <;> simp_all [CExp.eval, VExp.eval]
 
 private theorem flowAddSubFlags_sound {ρ : Env} {q q' : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m)
-    {width : Arm64.RegWidth} {x y : Lower.Exp} {cin : Lower.Cond}
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m)
+    {width : Arm64.RegWidth} {x y : NoCompiler.ISA.AArch64.Lowering.Exp} {cin : NoCompiler.ISA.AArch64.Lowering.Cond}
     (eq : flowAddSubFlags q width x y cin = some q') :
     FlowRep ρ q' { m with flags :=
       (match width with
@@ -460,7 +460,7 @@ private theorem flowAddSubFlags_sound {ρ : Env} {q q' : FlowSide}
     all_goals
       subst ps
       refine ⟨?_, h.2⟩
-      simpa [byteView, Lower.unview, FlagExp.eval, hcin, hy, awcFlags_eq,
+      simpa [byteView, Lowering.unview, FlagExp.eval, hcin, hy, awcFlags_eq,
         awc32, awc64, show 0 < 32 by decide, show 0 < 64 by decide,
         BitVec.truncate_eq_setWidth, Arm64.State.setPState] using rep
   · obtain ⟨ps, hp, rep⟩ := rep_subFlags h.1 width ea eb
@@ -468,13 +468,13 @@ private theorem flowAddSubFlags_sound {ρ : Env} {q q' : FlowSide}
     all_goals
       subst ps
       refine ⟨?_, h.2⟩
-      simpa [byteView, Lower.unview, FlagExp.eval, hcin, hy, awcFlags_eq,
+      simpa [byteView, Lowering.unview, FlagExp.eval, hcin, hy, awcFlags_eq,
         awc32, awc64, show 0 < 32 by decide, show 0 < 64 by decide,
         BitVec.truncate_eq_setWidth, BitVec.setWidth_not, Arm64.State.setPState] using rep
 
 private theorem flowCarryFlags_sound {ρ : Env} {q q' : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m)
-    {width : Arm64.RegWidth} {x y : Lower.Exp} {cin : Lower.Cond}
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m)
+    {width : Arm64.RegWidth} {x y : NoCompiler.ISA.AArch64.Lowering.Exp} {cin : NoCompiler.ISA.AArch64.Lowering.Cond}
     (eq : flowCarryFlags q width x y cin = some q') :
     FlowRep ρ q' { m with flags :=
       (match width with
@@ -492,16 +492,16 @@ private theorem flowCarryFlags_sound {ρ : Env} {q q' : FlowSide}
     rw [setWidth32_carry] at small
     have rep := rep_carryFlags32 h.1 (congrArg (BitVec.setWidth 32) hx) small hcin
     refine ⟨?_, h.2⟩
-    simpa [byteView, Lower.unview, FlagExp.eval, awcFlags_eq, awc32,
+    simpa [byteView, Lowering.unview, FlagExp.eval, awcFlags_eq, awc32,
       show 0 < 32 by decide, Arm64.State.setPState] using rep
   · have rep := rep_carryFlags64 h.1 hx result hcin
     refine ⟨?_, h.2⟩
-    simpa [byteView, Lower.unview, FlagExp.eval, awcFlags_eq, awc64,
+    simpa [byteView, Lowering.unview, FlagExp.eval, awcFlags_eq, awc64,
       show 0 < 64 by decide, Arm64.State.setPState] using rep
 
 private theorem flowAwc_sound {ρ : Env} {q q' : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m)
-    {width : Arm64.RegWidth} {x y : Lower.Exp} {cin : Lower.Cond}
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m)
+    {width : Arm64.RegWidth} {x y : NoCompiler.ISA.AArch64.Lowering.Exp} {cin : NoCompiler.ISA.AArch64.Lowering.Cond}
     (eq : flowAwc q width x y cin = some q') :
     FlowRep ρ q' { m with flags :=
       (match width with
@@ -513,8 +513,8 @@ private theorem flowAwc_sound {ρ : Env} {q q' : FlowSide}
   | some _ => exact flowAddSubFlags_sound h (by simpa [hcase] using eq)
 
 private theorem flowFlags_sound {ρ : Env} {q q' : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m)
-    {flags : FlagExp 64 Lower.Slot} (eq : flowFlags q flags = some q') :
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m)
+    {flags : FlagExp 64 NoCompiler.ISA.AArch64.Lowering.Slot} (eq : flowFlags q flags = some q') :
     FlowRep ρ q' { m with flags := flags.eval m } := by
   cases flags with
   | awc x y cin => exact flowAwc_sound h (width := .W64) eq
@@ -535,14 +535,14 @@ private theorem flowFlags_sound {ρ : Env} {q q' : FlowSide}
     have vEq := flowCondition_sound h hv
     refine ⟨rep_setFl h.1 _ (fun _ => nEq) (fun _ => zEq) (fun _ => cEq) (fun _ => vEq)
       ?_ ?_ ?_, h.2⟩
-    all_goals intro _; simp [nEq, zEq, cEq, vEq, Lower.unview, FlagExp.eval]
+    all_goals intro _; simp [nEq, zEq, cEq, vEq, Lowering.unview, FlagExp.eval]
     all_goals cases n.eval m <;> cases v.eval m <;> simp_all
 
 private theorem dp2_value_sound (ρ : Env) (w : Arm64.RegWidth) (op : Arm64.DataProc2Op) (a b : Tm) :
-    (narrowWord w (dp2T w op a b)).W ρ = Lower.ValueOp.eval (.binary w op) [a.W ρ, b.W ρ] := by
-  have eval (x y : Word) : Lower.ValueOp.eval (.binary w op) [x, y] = dp2res w op x y := by
+    (narrowWord w (dp2T w op a b)).W ρ = NoCompiler.ISA.AArch64.Lowering.ValueOp.eval (.binary w op) [a.W ρ, b.W ρ] := by
+  have eval (x y : Word) : NoCompiler.ISA.AArch64.Lowering.ValueOp.eval (.binary w op) [x, y] = dp2res w op x y := by
     cases w <;> cases op <;>
-      simp [Lower.ValueOp.eval, Lower.scalarInputs, Arm64.execDataProc2, Arm64.State.readReg,
+      simp [NoCompiler.ISA.AArch64.Lowering.ValueOp.eval, NoCompiler.ISA.AArch64.Lowering.scalarInputs, Arm64.execDataProc2, Arm64.State.readReg,
         Arm64.State.readReg32, Arm64.State.readReg64, Arm64.RegFile.read, Arm64.State.writeReg,
         Arm64.State.writeReg64, Arm64.State.advancePC, dp2res, BitVec.truncate_eq_setWidth,
         BitVec.zeroExtend]
@@ -555,7 +555,7 @@ private theorem dp2_value_sound (ρ : Env) (w : Arm64.RegWidth) (op : Arm64.Data
   · exact value
 
 private theorem highProduct_sound (ρ : Env) (w : Arm64.RegWidth) (sgn : Bool) (a b : Tm) :
-    (narrowWord w (highProduct sgn a b)).W ρ = Lower.ValueOp.eval (.multiplyHigh w sgn) [a.W ρ, b.W ρ] := by
+    (narrowWord w (highProduct sgn a b)).W ρ = NoCompiler.ISA.AArch64.Lowering.ValueOp.eval (.multiplyHigh w sgn) [a.W ρ, b.W ρ] := by
   have core : (highProduct sgn a b).W ρ =
       if sgn then mulhSS (a.W ρ) (b.W ρ) else mulhUU (a.W ρ) (b.W ρ) := by
     cases sgn <;> simp only [highProduct, Bool.false_eq_true, ↓reduceIte, nf_W, Tm.W_rop, evalR]
@@ -563,7 +563,7 @@ private theorem highProduct_sound (ρ : Env) (w : Arm64.RegWidth) (sgn : Bool) (
       unfold order
       split <;> simp [mulhSS, mulhUU, BitVec.mul_comm]
   cases w <;> cases sgn <;>
-    simp [narrowWord, zx32T_W, core, Lower.ValueOp.eval, Lower.scalarInputs,
+    simp [narrowWord, zx32T_W, core, NoCompiler.ISA.AArch64.Lowering.ValueOp.eval, NoCompiler.ISA.AArch64.Lowering.scalarInputs,
       Arm64.State.readReg64, Arm64.RegFile.read, Arm64.State.writeReg, Arm64.State.writeReg64,
       Arm64.State.advancePC, mulhSS, mulhUU, BitVec.truncate_eq_setWidth, BitVec.zeroExtend]
 
@@ -576,15 +576,15 @@ private theorem narrowWord_sound (ρ : Env) (w : Arm64.RegWidth) (v : Tm) :
 private theorem bitfieldValue_sound {ρ : Env} (w : Arm64.RegWidth) (op : Arm64.BitfieldOp)
     (a b : Tm) (r s : Nat) {t : Tm}
     (h : bitfieldTerm w op (narrowWord w a) (narrowWord w b) r s = some t) :
-    (narrowWord w t).W ρ = Lower.ValueOp.eval (.bitfield w op r s) [a.W ρ, b.W ρ] := by
+    (narrowWord w t).W ρ = NoCompiler.ISA.AArch64.Lowering.ValueOp.eval (.bitfield w op r s) [a.W ρ, b.W ρ] := by
   have eq := bitfieldTerm_weq w op (narrowWord_sound ρ w a) (narrowWord_sound ρ w b) r s h
   rw [narrowWord_sound]
   cases w
   · change (t.W ρ).setWidth 32 = _ at eq
     unfold narrowValue
-    have eval : Lower.ValueOp.eval (.bitfield .W32 op r s) [a.W ρ, b.W ρ] =
+    have eval : NoCompiler.ISA.AArch64.Lowering.ValueOp.eval (.bitfield .W32 op r s) [a.W ρ, b.W ρ] =
         ((Arm64.evalBitfield .W32 op (a.W ρ) (b.W ρ) r s).setWidth 32).setWidth 64 := by
-      simp [Lower.ValueOp.eval, Lower.scalarInputs, Arm64.execBitfield, Arm64.State.readReg,
+      simp [NoCompiler.ISA.AArch64.Lowering.ValueOp.eval, NoCompiler.ISA.AArch64.Lowering.scalarInputs, Arm64.execBitfield, Arm64.State.readReg,
         Arm64.State.readReg32, Arm64.State.readReg64, Arm64.RegFile.read, Arm64.State.writeReg,
         Arm64.State.writeReg64, Arm64.State.advancePC, Arm64.evalBitfield,
         BitVec.truncate_eq_setWidth, BitVec.zeroExtend]
@@ -592,8 +592,8 @@ private theorem bitfieldValue_sound {ρ : Env} (w : Arm64.RegWidth) (op : Arm64.
     simp only [BitVec.truncate_eq_setWidth, BitVec.zeroExtend, eq]
   · exact eq
 
-private theorem valueTerm_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {op : Lower.ValueOp} {srcs : List Lower.Slot} {term : Tm}
+private theorem valueTerm_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {op : NoCompiler.ISA.AArch64.Lowering.ValueOp} {srcs : List NoCompiler.ISA.AArch64.Lowering.Slot} {term : Tm}
     (checked : valueTerm q op srcs = some term) :
     term.W ρ = op.eval (srcs.map m.reg) := by
   cases op <;> try contradiction
@@ -614,8 +614,8 @@ private theorem valueTerm_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.S
     simp only [BitVec.setWidth_eq] at ha hb
     simp [← ha, ← hb, dp2_value_sound, highProduct_sound]
 
-private theorem flowValue_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) {op : Lower.ValueOp} {ds srcs : List Lower.Slot}
+private theorem flowValue_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) {op : NoCompiler.ISA.AArch64.Lowering.ValueOp} {ds srcs : List NoCompiler.ISA.AArch64.Lowering.Slot}
     (checked : flowValue q op ds srcs = some q') :
     FlowRep ρ q' (MState.setRegs m ds [op.eval (srcs.map m.reg)]) := by
   rcases ds with _ | ⟨d, _ | ⟨d', ds⟩⟩ <;> try contradiction
@@ -627,11 +627,11 @@ private theorem flowValue_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lowe
     rw [← word]
     exact flowWrite_sound h hw
 
-private theorem dot_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) (hu : ρ.u = fpU) (d : Ext.Dot.Instr) :
+private theorem dot_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) (hu : ρ.u = fpU) (d : NoCompiler.ISA.AArch64.Ext.Dot.Instr) :
     FlowRep ρ { q with side := vDot q.side d }
-      { m with aux := { m.aux with vregs := (Ext.Dot.exec d m.aux).vregs } } := by
-  have covered : Rep ρ { vDot q.side d with pc := some (m.pc + 4) } (Ext.Dot.exec d (byteView m)) :=
+      { m with aux := { m.aux with vregs := (NoCompiler.ISA.AArch64.Ext.Dot.exec d m.aux).vregs } } := by
+  have covered : Rep ρ { vDot q.side d with pc := some (m.pc + 4) } (NoCompiler.ISA.AArch64.Ext.Dot.exec d (byteView m)) :=
     cov_dot (ld := Tm.ld) ⟨fun _ _ _ => rfl, h.1, rfl, hu⟩ d
   have restored := rep_pc covered q.side.pc m.pc h.1.1
   exact ⟨restored, h.2⟩
@@ -669,7 +669,7 @@ private theorem stores_bytes {nb e : Nat} (he : okE e = true) (hnb : nb = 8 ∨ 
     nb * 8 / e * (e / 8) = nb := by
   rcases okE_cases he with rfl | rfl | rfl | rfl <;> rcases hnb with rfl | rfl <;> rfl
 private theorem storeHalf_sound {ρ : Env} {q : FlowSide}
-    {m : MState 64 Lower.Slot Arm64.State} (h : FlowRep ρ q m) (vt : BitVec 5) (upper : Bool)
+    {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (h : FlowRep ρ q m) (vt : BitVec 5) (upper : Bool)
     (mem a : Tm) :
     let V := m.aux.readVReg128 vt
     let half := if upper then (V >>> 64).truncate 64 else V.truncate 64
@@ -696,7 +696,7 @@ private theorem storeHalf_sound {ρ : Env} {q : FlowSide}
   rw [BitVec.truncate_eq_setWidth, BitVec.toNat_setWidth,
     writeLE_mod _ _ _ (n := 8) (by decide)]
 
-private theorem readHalves_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
+private theorem readHalves_sound {ρ : Env} {q : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     (h : FlowRep ρ q m) (vt : BitVec 5) :
     FlowRep ρ (readHalves q vt)
       ((m.setReg .scratch ((m.aux.readVReg128 vt).truncate 64)).setReg .pairSecond
@@ -729,7 +729,7 @@ private theorem readHalves_sound {ρ : Env} {q : FlowSide} {m : MState 64 Lower.
   case addressTemp =>
     exact both.2.2 (r := .addressTemp) (by rfl) (by simpa only [readHalves] using ht) mem a
 
-private theorem pack_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
+private theorem pack_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     (h : FlowRep ρ q m) (wide : Bool) (vt : BitVec 5) (checked : packHalves q wide vt = some q') :
     let bits := if wide then m.reg .pairSecond ++ m.reg .scratch else (m.reg .scratch).zeroExtend 128
     FlowRep ρ q' { m with aux := m.aux.writeVReg128 vt bits } := by
@@ -753,10 +753,10 @@ private theorem pack_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slo
     simp only [ite_true, laneN_app64 _ _ _ hi]
     by_cases hz : i = 0 <;> simp [hz, low, highValue]
 
-private theorem replicate_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
+private theorem replicate_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     (h : FlowRep ρ q m) (wide : Bool) (sz : Arm64.MemWidth) (vt : BitVec 5)
-    (src : Lower.Slot) (checked : replicate q wide sz vt src = some q') :
-    FlowRep ρ q' { m with aux := m.aux.writeVReg128 vt (Lower.replicated wide sz (m.reg src)) } := by
+    (src : NoCompiler.ISA.AArch64.Lowering.Slot) (checked : replicate q wide sz vt src = some q') :
+    FlowRep ρ q' { m with aux := m.aux.writeVReg128 vt (NoCompiler.ISA.AArch64.Lowering.replicated wide sz (m.reg src)) } := by
   simp only [replicate, Option.map_eq_some_iff] at checked
   obtain ⟨term, ht, rfl⟩ := checked
   have eok : okE (sz.bytes * 8) = true := by cases sz <;> decide
@@ -764,7 +764,7 @@ private theorem replicate_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lowe
   simp only [BitVec.setWidth_eq] at elem
   refine ⟨rep_wrV' h.1 vt eok ?_, h.2⟩
   intro i hi
-  rw [lowQ_W, Lower.replicated]
+  rw [lowQ_W, NoCompiler.ISA.AArch64.Lowering.replicated]
   change _ = laneN (Arm64.mapSimdLanes wide (sz.bytes * 8) 0#128 fun _ =>
     (m.reg src).zeroExtend 128) (sz.bytes * 8) i
   rw [laneN_mapConst eok, mskT_W ρ (okE_le eok), elem]
@@ -774,7 +774,7 @@ private theorem replicate_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lowe
 
 private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) (hu : ρ.u = fpU) :
-    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (flow ld) Lower.sem (fun t => t.B ρ) (FlowRep ρ) where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (flow ld) Lowering.sem (fun t => t.B ρ) (FlowRep ρ) where
   cond := by
     intro q c v m h hc
     change (flowCondition q c).map NoCompiler.Rel.Symbolic.MicroOp.Cond.term = some v at hc
@@ -851,19 +851,19 @@ private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
         · rename_i dsts
           subst ds
           cases hflow
-          simp only [MOp.step, Lower.sem, MState.setRegs, Prod.mk.injEq, Out.ok.injEq] at hstep
+          simp only [MOp.step, Lowering.sem, MState.setRegs, Prod.mk.injEq, Out.ok.injEq] at hstep
           rcases hstep with ⟨rfl, _⟩
           exact readHalves_sound h vt
         · contradiction
       case packVector wide vt =>
-        let args : List Lower.Slot := if wide then [.scratch, .pairSecond] else [.scratch]
+        let args : List NoCompiler.ISA.AArch64.Lowering.Slot := if wide then [.scratch, .pairSecond] else [.scratch]
         change (if ds = [] ∧ srcs = args then packHalves q wide vt else none) = some q' at hflow
         by_cases actual : ds = [] ∧ srcs = args
         · simp only [ite_eq_left actual] at hflow
           obtain ⟨rfl, rfl⟩ := actual
           have repr := pack_sound h wide vt hflow
           cases wide <;>
-            simp only [MOp.step, Lower.sem, args, MState.setRegs, Bool.false_eq_true, ↓reduceIte,
+            simp only [MOp.step, Lowering.sem, args, MState.setRegs, Bool.false_eq_true, ↓reduceIte,
               List.map_cons, List.map_nil, List.headD_cons, Prod.mk.injEq, Out.ok.injEq] at hstep
           all_goals
             rcases hstep with ⟨rfl, _⟩
@@ -877,13 +877,13 @@ private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
           | nil => contradiction
           | cons src rest =>
             have repr := replicate_sound h wide sz vt src hflow
-            simp only [MOp.step, Lower.sem, MState.setRegs, List.map_cons, List.headD_cons,
+            simp only [MOp.step, Lowering.sem, MState.setRegs, List.map_cons, List.headD_cons,
               Prod.mk.injEq, Out.ok.injEq] at hstep
             rcases hstep with ⟨rfl, _⟩
             exact repr
         · simp [empty] at hflow
       case value value =>
-        simp only [MOp.step, Lower.sem, Prod.mk.injEq, Out.ok.injEq] at hstep
+        simp only [MOp.step, Lowering.sem, Prod.mk.injEq, Out.ok.injEq] at hstep
         rcases hstep with ⟨rfl, _⟩
         have repr := flowValue_sound h hflow
         rcases ds with _ | ⟨d, _ | ⟨d', ds⟩⟩
@@ -893,7 +893,7 @@ private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
       case dot d =>
         cases ds <;> simp [flowStep, clearsTemp] at hflow
         cases hflow
-        simp only [MOp.step, Lower.sem, MState.setRegs, Prod.mk.injEq, Out.ok.injEq] at hstep
+        simp only [MOp.step, Lowering.sem, MState.setRegs, Prod.mk.injEq, Out.ok.injEq] at hstep
         rcases hstep with ⟨rfl, _⟩
         exact dot_sound h hu d
       all_goals
@@ -906,7 +906,7 @@ private theorem flow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
           subst ds
           simp only [clearsTemp] at hop <;> first
           | contradiction
-          | (simp only [MOp.step, Lower.sem, Prod.mk.injEq, Out.ok.injEq] at hstep
+          | (simp only [MOp.step, Lowering.sem, Prod.mk.injEq, Out.ok.injEq] at hstep
              rcases hstep with ⟨rfl, _⟩
              exact tempRep_put (d := .scratch) h rfl (by intros; contradiction))
         · contradiction
@@ -916,10 +916,10 @@ private def vectorStep (q : FlowSide) (i : Arm64.Instr) : Option FlowSide :=
   | .next result => some (putTemp { q with side := { result with pc := q.side.pc } } .scratch none)
   | _ => none
 
-private def mixedStep (q : FlowSide) (op : Lower.MixedOp) : Option FlowSide :=
+private def mixedStep (q : FlowSide) (op : NoCompiler.ISA.AArch64.Lowering.MixedOp) : Option FlowSide :=
   if flowReg q .scratch = some (rd64 q.side op.source) then vectorStep q op.val else none
 
-private abbrev GuardedOp := Lower.VectorOp ⊕ Lower.MixedOp
+private abbrev GuardedOp := NoCompiler.ISA.AArch64.Lowering.VectorOp ⊕ NoCompiler.ISA.AArch64.Lowering.MixedOp
 
 private def guardedStep (q : FlowSide) : GuardedOp → Option FlowSide
   | .inl vec => vectorStep q vec.val
@@ -927,10 +927,10 @@ private def guardedStep (q : FlowSide) : GuardedOp → Option FlowSide
 
 private theorem vector_step_coverage {ld : LdOp → Tm → Tm → Tm} {ρ : Env}
     {σ : Side} {s : Arm64.State} {p : Word} (ctx : Ctx ld ρ σ s p)
-    (op : Lower.VectorOp) :
-    Cov ρ (A64.exec op.val s) (step1 ld p op.val σ) := by
+    (op : NoCompiler.ISA.AArch64.Lowering.VectorOp) :
+    Cov ρ (NoCompiler.ISA.AArch64.exec op.val s) (step1 ld p op.val σ) := by
   rcases op with ⟨i, hi⟩
-  cases i <;> simp only [Lower.vectorOnly] at hi <;> try contradiction
+  cases i <;> simp only [NoCompiler.ISA.AArch64.Lowering.vectorOnly] at hi <;> try contradiction
   case simdThreeSame => exact cov_simdThreeSame ctx _ _ _ _ _ _ _
   case simdThreeDiff => exact cov_simdThreeDiff ctx _ _ _ _ _ _ _
   case simdAcrossLanes => exact cov_simdAcrossLanes ctx _ _ _ _ _ _
@@ -949,29 +949,29 @@ private structure VectorSide where
   flow : FlowSide
   awaitingGuard : Bool := false
 
-private def VectorRep (ρ : Env) (q : VectorSide) (m : MState 64 Lower.Slot Arm64.State) : Prop :=
+private def VectorRep (ρ : Env) (q : VectorSide) (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) : Prop :=
   if q.awaitingGuard then FlowRep ρ q.flow m ∨ m.reg .scratch = 0 else FlowRep ρ q.flow m
 
-private def guardedOpaque : GuardedOp → Lower.Op
+private def guardedOpaque : GuardedOp → Lowering.Op
   | .inl v => .opaque (.vector v) [.scratch] []
-  | .inr m => .opaque (.mixed m) (.scratch :: (Lower.writeSlot m.destination).toList) [.scratch]
+  | .inr m => .opaque (.mixed m) (.scratch :: (NoCompiler.ISA.AArch64.Lowering.writeSlot m.destination).toList) [.scratch]
 
-private def guardedOpOf (op : Lower.Op) : Option GuardedOp :=
+private def guardedOpOf (op : Lowering.Op) : Option GuardedOp :=
   match op with
   | .opaque (.vector v) ds srcs =>
     if ds = [.scratch] ∧ srcs = [] then some (.inl v) else none
   | .opaque (.mixed m) ds srcs =>
-    if ds = .scratch :: (Lower.writeSlot m.destination).toList ∧ srcs = [.scratch] then some (.inr m) else none
+    if ds = .scratch :: (NoCompiler.ISA.AArch64.Lowering.writeSlot m.destination).toList ∧ srcs = [.scratch] then some (.inr m) else none
   | _ => none
 
-private def vectorGuard : Lower.Cond := .eq (.reg .scratch) (.lit 1)
+private def vectorGuard : NoCompiler.ISA.AArch64.Lowering.Cond := .eq (.reg .scratch) (.lit 1)
 
-private def pendingStep (q : VectorSide) : Lower.Op → Option VectorSide
+private def pendingStep (q : VectorSide) : Lowering.Op → Option VectorSide
   | .guard test => if test = vectorGuard then some { flow := q.flow } else none
   | _ => none
 
 private def vectorFlow (ld : LdOp → Tm → Tm → Tm) :
-    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 Lower.Slot Lower.Opaque Tm VectorSide where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 NoCompiler.ISA.AArch64.Lowering.Slot Lowering.Opaque Tm VectorSide where
   step q op :=
     if q.awaitingGuard then pendingStep q op
     else
@@ -980,7 +980,7 @@ private def vectorFlow (ld : LdOp → Tm → Tm → Tm) :
       | none => (flowStep ld q.flow op).map fun flow => { flow }
   cond q c := if q.awaitingGuard then none else (flow ld).cond q.flow c
 
-private theorem guardedOp_eq {op : Lower.Op} {v : GuardedOp}
+private theorem guardedOp_eq {op : Lowering.Op} {v : GuardedOp}
     (h : guardedOpOf op = some v) : op = guardedOpaque v := by
   cases op <;> try cases h
   case «opaque» o ds srcs =>
@@ -994,12 +994,12 @@ private theorem guardedOp_eq {op : Lower.Op} {v : GuardedOp}
         rfl
       · contradiction
 
-private theorem vectorResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) (hu : ρ.u = fpU) {op : Lower.VectorOp} (hstep : vectorStep q op.val = some q') :
+private theorem vectorResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) (hu : ρ.u = fpU) {op : NoCompiler.ISA.AArch64.Lowering.VectorOp} (hstep : vectorStep q op.val = some q') :
     let result := op.eval { m.aux with pstate := ⟨m.flags.n, m.flags.z, m.flags.c, m.flags.v⟩ }
     VectorRep ρ { flow := q', awaitingGuard := true }
       { m.setReg .scratch (if result.status = .Running then 1 else 0) with
-        flags := Lower.nzcv result.pstate
+        flags := NoCompiler.ISA.AArch64.Lowering.nzcv result.pstate
         aux := { m.aux with vregs := result.vregs, fpsr := result.fpsr, status := result.status } } := by
   let s := (byteView m).setPC 0
   let σ := { q.side with pc := some 0 }
@@ -1008,10 +1008,10 @@ private theorem vectorResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 L
   have repr : Rep ρ σ s := rep_pc h.1 (some 0) 0 rfl
   change VectorRep ρ { flow := q', awaitingGuard := true }
       { m.setReg .scratch (if out.status = .Running then 1 else 0) with
-        flags := Lower.nzcv out.pstate
+        flags := NoCompiler.ISA.AArch64.Lowering.nzcv out.pstate
         aux := { m.aux with vregs := out.vregs, fpsr := out.fpsr, status := out.status } }
   by_cases hr : out.status = .Running
-  · have runEq := Lower.vector_result op s repr.2.1
+  · have runEq := NoCompiler.ISA.AArch64.Lowering.vector_result op s repr.2.1
     rw [outEq, ite_eq_left hr] at runEq
     have covered := vector_step_coverage (p := 0) ⟨fun _ _ _ => rfl, repr, rfl, hu⟩ op
     change (match step1 Tm.ld 0 op.val σ with
@@ -1021,17 +1021,17 @@ private theorem vectorResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 L
     · rename_i side hside
       cases hstep
       rw [hside] at covered
-      change Rep ρ side (A64.exec op.val s) at covered
+      change Rep ρ side (NoCompiler.ISA.AArch64.exec op.val s) at covered
       rw [runEq] at covered
       simp only [VectorRep, hr, ↓reduceIte]
       apply Or.inl
       refine ⟨?_, (tempRep_put (d := .scratch) h rfl (by intros; contradiction)).2⟩
       obtain ⟨_, _, regs, flags, bytes, vectors⟩ := covered
       refine ⟨h.1.1, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [mach, byteView, Lower.unview]
+      · simp [mach, byteView, Lowering.unview]
       · intro r hr
-        simpa [mach, regN, hr, A64.reg, Gen.get, Arm64.RegFile.read, byteView, Lower.unview,
-          Lower.vectorResult, Arm64.State.advancePC, Arm64.State.setPC, MState.setReg, s, putTemp]
+        simpa [mach, regN, hr, NoCompiler.ISA.AArch64.reg, Gen.get, Arm64.RegFile.read, byteView, Lowering.unview,
+          NoCompiler.ISA.AArch64.Lowering.vectorResult, Arm64.State.advancePC, Arm64.State.setPC, MState.setReg, s, putTemp]
           using regs r hr
       · intro k hk hbool
         exact flags k hk hbool
@@ -1043,27 +1043,27 @@ private theorem vectorResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 L
 
 private theorem mixed_step_coverage {ld : LdOp → Tm → Tm → Tm} {ρ : Env}
     {σ : Side} {s : Arm64.State} {p : Word} (ctx : Ctx ld ρ σ s p)
-    (op : Lower.MixedOp) (running : (A64.exec op.val s).status = .Running) :
-    Cov ρ (A64.exec op.val s) (step1 ld p op.val σ) := by
+    (op : NoCompiler.ISA.AArch64.Lowering.MixedOp) (running : (NoCompiler.ISA.AArch64.exec op.val s).status = .Running) :
+    Cov ρ (NoCompiler.ISA.AArch64.exec op.val s) (step1 ld p op.val σ) := by
   rcases op with ⟨i, hi⟩
-  cases i <;> simp only [Lower.mixedVector] at hi <;> try contradiction
+  cases i <;> simp only [NoCompiler.ISA.AArch64.Lowering.mixedVector] at hi <;> try contradiction
   case fmovGprVec => exact cov_fmovGprVec ctx _ _ _ _ _ _
   case simdInsDup => exact cov_simdInsDup ctx _ _ _ _ _ _ running
   all_goals exact trivial
 
-private theorem writeSlot_isScalar {r : Arm64.Reg} {d : Lower.Slot}
-    (h : Lower.writeSlot r = some d) : isTemp d = false := by
+private theorem writeSlot_isScalar {r : Arm64.Reg} {d : NoCompiler.ISA.AArch64.Lowering.Slot}
+    (h : NoCompiler.ISA.AArch64.Lowering.writeSlot r = some d) : isTemp d = false := by
   cases r with
   | xzr => contradiction
   | sp => cases h; rfl
   | gpr i =>
-    simp only [Lower.writeSlot] at h
+    simp only [NoCompiler.ISA.AArch64.Lowering.writeSlot] at h
     split at h
     · contradiction
     · cases h; rfl
 
-private theorem unviewScalarWrite (m : MState 64 Lower.Slot Arm64.State) (r : Arm64.Reg) (v : Word) :
-    byteView (Lower.put m r v) = (byteView m).writeReg64 r v := by
+private theorem unviewScalarWrite (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) (r : Arm64.Reg) (v : Word) :
+    byteView (NoCompiler.ISA.AArch64.Lowering.put m r v) = (byteView m).writeReg64 r v := by
   cases r with
   | xzr => rfl
   | sp => rfl
@@ -1072,16 +1072,16 @@ private theorem unviewScalarWrite (m : MState 64 Lower.Slot Arm64.State) (r : Ar
     · subst i
       rfl
     · have compare : (i == 31#5) = false := by simpa
-      simp [Lower.put, Lower.writeSlot, nz, byteView, Lower.unview, MState.setReg,
+      simp [NoCompiler.ISA.AArch64.Lowering.put, NoCompiler.ISA.AArch64.Lowering.writeSlot, nz, byteView, Lowering.unview, MState.setReg,
         Arm64.State.writeReg64, Arm64.RegFile.write, compare]
 
-private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lower.Slot Arm64.State}
-    (h : FlowRep ρ q m) (hu : ρ.u = fpU) {op : Lower.MixedOp} (hstep : mixedStep q op = some q') :
+private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
+    (h : FlowRep ρ q m) (hu : ρ.u = fpU) {op : NoCompiler.ISA.AArch64.Lowering.MixedOp} (hstep : mixedStep q op = some q') :
     let result := op.eval { m.aux with pstate := ⟨m.flags.n, m.flags.z, m.flags.c, m.flags.v⟩ } (m.reg .scratch)
     VectorRep ρ { flow := q', awaitingGuard := true }
-      { MState.setRegs m (.scratch :: (Lower.writeSlot op.destination).toList)
+      { MState.setRegs m (.scratch :: (NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination).toList)
           [if result.status = .Running then 1 else 0, result.readReg64 op.destination] with
-        flags := Lower.nzcv result.pstate
+        flags := NoCompiler.ISA.AArch64.Lowering.nzcv result.pstate
         aux := { m.aux with vregs := result.vregs, fpsr := result.fpsr, status := result.status } } := by
   simp only [mixedStep] at hstep
   split at hstep
@@ -1098,29 +1098,29 @@ private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lo
     have outEq : op.eval s (s.readReg64 op.source) = out := by rw [argEq]; rfl
     have repr : Rep ρ side s := rep_pc h.1 (some 0) 0 rfl
     let update := m.setReg .scratch (if out.status = .Running then 1 else 0)
-    have regsEq : MState.setRegs m (.scratch :: (Lower.writeSlot op.destination).toList)
+    have regsEq : MState.setRegs m (.scratch :: (NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination).toList)
         [if out.status = .Running then 1 else 0, out.readReg64 op.destination] =
-        Lower.put update op.destination (out.readReg64 op.destination) := by
-      simp only [Lower.put, MState.setRegs, update]
-      cases Lower.writeSlot op.destination <;> rfl
+        NoCompiler.ISA.AArch64.Lowering.put update op.destination (out.readReg64 op.destination) := by
+      simp only [NoCompiler.ISA.AArch64.Lowering.put, MState.setRegs, update]
+      cases NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination <;> rfl
     let aux := { m.aux with vregs := out.vregs, fpsr := out.fpsr, status := out.status }
-    let projected := { update with flags := Lower.nzcv out.pstate, aux }
-    let after := { MState.setRegs m (.scratch :: (Lower.writeSlot op.destination).toList)
+    let projected := { update with flags := NoCompiler.ISA.AArch64.Lowering.nzcv out.pstate, aux }
+    let after := { MState.setRegs m (.scratch :: (NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination).toList)
         [if out.status = .Running then 1 else 0, out.readReg64 op.destination] with
-      flags := Lower.nzcv out.pstate
+      flags := NoCompiler.ISA.AArch64.Lowering.nzcv out.pstate
       aux }
     change VectorRep ρ { flow := q', awaitingGuard := true } after
-    have afterEq : after = Lower.put projected op.destination (out.readReg64 op.destination) := by
+    have afterEq : after = NoCompiler.ISA.AArch64.Lowering.put projected op.destination (out.readReg64 op.destination) := by
       unfold after
       rw [regsEq]
-      simp only [Lower.put, projected]
-      cases Lower.writeSlot op.destination <;> rfl
+      simp only [NoCompiler.ISA.AArch64.Lowering.put, projected]
+      cases NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination <;> rfl
     rw [afterEq]
     by_cases hr : out.status = .Running
-    · have runEq := Lower.mixed_result op s repr.2.1
+    · have runEq := NoCompiler.ISA.AArch64.Lowering.mixed_result op s repr.2.1
       dsimp only at runEq
       rw [outEq, ite_eq_left hr] at runEq
-      have live : (A64.exec op.val s).status = .Running := by
+      have live : (NoCompiler.ISA.AArch64.exec op.val s).status = .Running := by
         rw [runEq]
         exact hr
       have covered := mixed_step_coverage (p := 0) ⟨fun _ _ _ => rfl, repr, rfl, hu⟩ op live
@@ -1131,7 +1131,7 @@ private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lo
       · rename_i result hresult
         cases hstep
         rw [hresult] at covered
-        change Rep ρ result (A64.exec op.val s) at covered
+        change Rep ρ result (NoCompiler.ISA.AArch64.exec op.val s) at covered
         rw [runEq] at covered
         simp only [VectorRep, ↓reduceIte]
         apply Or.inl
@@ -1141,37 +1141,37 @@ private theorem mixedResult_sound {ρ : Env} {q q' : FlowSide} {m : MState 64 Lo
           rw [unviewScalarWrite]
           refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
           · cases op.destination <;> exact h.1.1
-          · cases op.destination <;> simp [mach, projected, aux, byteView, Lower.unview, Arm64.State.writeReg64] <;> exact hr
+          · cases op.destination <;> simp [mach, projected, aux, byteView, Lowering.unview, Arm64.State.writeReg64] <;> exact hr
           · intro r hreg
             have eq := regs r hreg
             cases destEq : op.destination <;>
-              simpa [destEq, mach, regN, hreg, A64.reg, Gen.get, Arm64.RegFile.read, byteView, Lower.unview,
-                Lower.mixedResult, Lower.vectorResult, Arm64.State.advancePC, Arm64.State.setPC,
+              simpa [destEq, mach, regN, hreg, NoCompiler.ISA.AArch64.reg, Gen.get, Arm64.RegFile.read, byteView, Lowering.unview,
+                NoCompiler.ISA.AArch64.Lowering.mixedResult, NoCompiler.ISA.AArch64.Lowering.vectorResult, Arm64.State.advancePC, Arm64.State.setPC,
                 MState.setReg, s, projected, aux, update, hr, Arm64.State.writeReg64, Arm64.RegFile.write] using eq
           · cases op.destination <;> exact flags
           · cases op.destination <;> exact bytes
           · cases op.destination <;> exact vectors
         · have temps : TempRep ρ (putTemp q .scratch none) update :=
             (tempRep_put (d := .scratch) h rfl (by intros; contradiction)).2
-          unfold Lower.put
-          cases dst : Lower.writeSlot op.destination with
+          unfold NoCompiler.ISA.AArch64.Lowering.put
+          cases dst : NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination with
           | none => exact temps
           | some d =>
             exact tempRep_setReg temps (writeSlot_isScalar dst) (out.readReg64 op.destination)
       · contradiction
     · apply Or.inr
-      unfold Lower.put
-      cases dst : Lower.writeSlot op.destination with
+      unfold NoCompiler.ISA.AArch64.Lowering.put
+      cases dst : NoCompiler.ISA.AArch64.Lowering.writeSlot op.destination with
       | none => simp [MState.setReg, projected, update, hr]
       | some d =>
-        have distinct : Lower.Slot.scratch ≠ d := by
+        have distinct : NoCompiler.ISA.AArch64.Lowering.Slot.scratch ≠ d := by
           rintro rfl
           exact Bool.noConfusion (writeSlot_isScalar dst)
         simp [MState.setReg, projected, update, hr, distinct]
 
 private theorem vectorFlow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) (hu : ρ.u = fpU) :
-    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (vectorFlow ld) Lower.sem (fun t => t.B ρ) (VectorRep ρ) where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (vectorFlow ld) Lowering.sem (fun t => t.B ρ) (VectorRep ρ) where
   cond := by
     intro q c v m h hc
     change (if q.awaitingGuard then none else (flow ld).cond q.flow c) = some v at hc
@@ -1212,12 +1212,12 @@ private theorem vectorFlow_sound (ρ : Env) (ld : LdOp → Tm → Tm → Tm)
         subst op
         cases v with
         | inl v =>
-          simp only [guardedOpaque, MOp.step, Lower.sem, List.map_nil, MState.setRegs,
+          simp only [guardedOpaque, MOp.step, Lowering.sem, List.map_nil, MState.setRegs,
             Prod.mk.injEq, Out.ok.injEq] at hrun
           obtain ⟨rfl, _⟩ := hrun
           exact vectorResult_sound normal hu hresult
         | inr v =>
-          simp only [guardedOpaque, MOp.step, Lower.sem, List.map_cons, List.map_nil, List.headD_cons,
+          simp only [guardedOpaque, MOp.step, Lowering.sem, List.map_cons, List.map_nil, List.headD_cons,
             Prod.mk.injEq, Out.ok.injEq] at hrun
           obtain ⟨rfl, _⟩ := hrun
           exact mixedResult_sound normal hu hresult
@@ -1326,14 +1326,14 @@ private theorem joinResult_sound {ρ : Env} {s : Arm64.State} {result : Res}
       · simp [ht, hy]
       · simp [hf, hn]
 
-private def joinConditional (i : Arm64.Instr ⊕ Ext.Instr) (result : Res) : Res :=
+private def joinConditional (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) (result : Res) : Res :=
   match i with
   | .inl (.condSelect ..) | .inl (.condCompareReg ..) | .inl (.condCompareImm ..) =>
     joinResult result
   | _ => result
 
 private theorem joinConditional_sound {ρ : Env} {s : Arm64.State}
-    (i : Arm64.Instr ⊕ Ext.Instr) {result : Res}
+    (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) {result : Res}
     (h : Gen.Covers mach 30 ρ s result) : Gen.Covers mach 30 ρ s (joinConditional i result) := by
   cases i with
   | inr _ => exact h
@@ -1343,18 +1343,18 @@ private theorem joinConditional_sound {ρ : Env} {s : Arm64.State}
     all_goals exact h
 
 /-- Symbolically run a lowered AArch64 instruction or extension. -/
-def symViaLowering (ld : LdOp → Tm → Tm → Tm) (i : Arm64.Instr ⊕ Ext.Instr) (q : Side) : Res :=
-  joinConditional i ((NoCompiler.Rel.Symbolic.MicroOp.sym Lower.isaAll (vectorFlow ld) 32 i { flow := { side := q } }).finish finish)
+def symViaLowering (ld : LdOp → Tm → Tm → Tm) (i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr) (q : Side) : Res :=
+  joinConditional i ((NoCompiler.Rel.Symbolic.MicroOp.sym NoCompiler.ISA.AArch64.Lowering.isaAll (vectorFlow ld) 32 i { flow := { side := q } }).finish finish)
 
-theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Instr} {s t : Arm64.State}
+theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {s t : Arm64.State}
     {ld : LdOp → Tm → Tm → Tm}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
-    (hu : ρ.u = fpU) (h : Rep ρ q s) (hex : Lower.isaAll.exec i s = some t) :
+    (hu : ρ.u = fpU) (h : Rep ρ q s) (hex : NoCompiler.ISA.AArch64.Lowering.isaAll.exec i s = some t) :
     NoCompiler.Rel.Gen.Covers mach 30 ρ t (symViaLowering ld i q) := by
-  have initial : VectorRep ρ { flow := { side := q } } (Lower.view s) :=
+  have initial : VectorRep ρ { flow := { side := q } } (Lowering.view s) :=
     ⟨(atView ρ q s).2 h, by
       constructor <;> intro _ _ _ absent <;> cases absent⟩
-  have result := NoCompiler.Rel.Symbolic.MicroOp.sym_sound Lower.isaAll (vectorFlow ld) (vectorFlow_sound ρ ld hld hu) 32 initial hex
+  have result := NoCompiler.Rel.Symbolic.MicroOp.sym_sound NoCompiler.ISA.AArch64.Lowering.isaAll (vectorFlow ld) (vectorFlow_sound ρ ld hld hu) 32 initial hex
   apply joinConditional_sound
   apply NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish mach (finish := finish) _ result
   intro q side hq hfinish
@@ -1363,8 +1363,8 @@ theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Inst
   · contradiction
   · rename_i good
     cases hfinish
-    change VectorRep ρ q (Lower.view t) at hq
-    have normal : FlowRep ρ q.flow (Lower.view t) := by simpa [VectorRep, good] using hq
+    change VectorRep ρ q (Lowering.view t) at hq
+    have normal : FlowRep ρ q.flow (Lowering.view t) := by simpa [VectorRep, good] using hq
     exact (atView ρ q.flow.side t).1 normal.1
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

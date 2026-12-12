@@ -9,7 +9,7 @@ The policy has the same meaning on every ISA (`ISA.<X>.Typed.Ends`): `Ends pol` 
 `pol` allows exiting and the process exited". What the checkers establish today:
 
 * A signature's policy is `Sig.exits` (default `returns`; `exits` in the signature syntax gives
-  `mayExit`). RV64 `Sig.spec`'s `onExit` and A64 `Spec.mayExit` are `σ.exits.Allows`; the
+  `mayExit`). RV64 `Sig.spec`'s `onExit` and A64 `NoCompiler.ISA.AArch64.Spec.mayExit` are `σ.exits.Allows`; the
   checkers accept `exit`/`exit_group` and calls to callees that may exit only under `mayExit`.
 * ARMv7E-M: `returns` whatever the signature says (bare metal: no process to end).
 

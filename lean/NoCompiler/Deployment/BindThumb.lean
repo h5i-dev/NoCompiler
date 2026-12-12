@@ -1,16 +1,17 @@
 import NoCompiler.Deployment.CodeBytes
-import NoCompiler.ISA.Armv7EM.Machine
+import NoCompiler.ISA.Armv7EM.Model.Machine
+open NoCompiler.ISA.Armv7EM
 
 /-!
 # Thumb-2 code-image binding (16-bit halfwords, 32-bit addresses) to an ELF image
 
 `thumbBytes L c` is the ARMv7E-M code image `c` (halfwords, little-endian) as bytes at link-time
 base `L`. Thumb-2 instructions are one or two halfwords; `Code.Loaded` is stated per halfword, so a
-32-bit instruction is bound by its two halfwords (`Code.fetchRaw` reads both through `fetch16`).
+32-bit instruction is bound by its two halfwords (`NoCompiler.ISA.Armv7EM.Code.fetchRaw` reads both through `fetch16`).
 Alignment is Thumb's: an even base (the Thumb bit of an ELF entry is the ISA's, not an address bit).
 -/
 namespace NoCompiler.Deployment.Image
-open NoCompiler.Armv7em
+open NoCompiler.ISA.Armv7EM
 
 /-- The halfwords of `c`, little-endian, at link-time base `L`. -/
 def thumbBytes (L : Nat) (c : Code) : CodeBytes :=
@@ -24,7 +25,7 @@ def thumbBind (img : Image) (L : Nat) (c : Code) : Bool :=
 theorem fetch16_index {c : Code} {pc : Addr32} {hw : Halfword} (h : c.fetch16 pc = some hw) :
     ∃ i, i < c.halfwords.size ∧ pc = c.base + BitVec.ofNat 32 (2 * i) ∧
       c.halfwords[i]?.getD 0 = hw := by
-  unfold Code.fetch16 at h
+  unfold NoCompiler.ISA.Armv7EM.Code.fetch16 at h
   split at h
   · cases h
   · dsimp only at h

@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Lower
+import NoCompiler.ISA.AArch64.Lowering
 
 /-!
 # Two memories that differ only in a zone
@@ -13,14 +13,14 @@ open NoCompiler Arm64
 
 structure MemZ (Z : BitVec 64 → Prop) (m m' : Memory) : Prop where
   bytes : ∀ a, ¬ Z a → m'.read8 a = m.read8 a
-  perms : A64.Lower.eraseBytes m' = A64.Lower.eraseBytes m
+  perms : NoCompiler.ISA.AArch64.Lowering.eraseBytes m' = NoCompiler.ISA.AArch64.Lowering.eraseBytes m
 
 theorem MemZ.refl (Z : BitVec 64 → Prop) (m : Memory) : MemZ Z m m := ⟨fun _ _ => rfl, rfl⟩
 
 theorem MemZ.cell {Z : BitVec 64 → Prop} {m m' : Memory} (h : MemZ Z m m') (a : BitVec 64) :
     (m'.cells a).map (fun c => (c.1, (0 : BitVec 8))) = (m.cells a).map (fun c => (c.1, 0)) := by
   have := congrArg (fun x : Memory => x.cells a) h.perms
-  simpa [A64.Lower.eraseBytes] using this
+  simpa [NoCompiler.ISA.AArch64.Lowering.eraseBytes] using this
 
 theorem MemZ.perm {Z : BitVec 64 → Prop} {m m' : Memory} (h : MemZ Z m m') (a : BitVec 64) :
     m'.perm a = m.perm a := by

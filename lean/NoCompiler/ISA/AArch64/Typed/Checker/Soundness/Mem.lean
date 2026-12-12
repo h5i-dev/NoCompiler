@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 Bytes of upstream's memory: a byte write changes only its byte, and an 8-byte write reads back
 as the word written (little-endian). What the stack slots of `Holds` need.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open Arm64
 
 theorem read8_write8 (m : Memory) (a b : BitVec 64) (v : BitVec 8) :
@@ -51,4 +51,4 @@ theorem read32_congr {m m' : Memory} {a : Word}
   simp only [Memory.read32]
   rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide)]
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

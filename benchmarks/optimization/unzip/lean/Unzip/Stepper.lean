@@ -10,7 +10,7 @@ open NoCompiler NoCompiler.Unzip Arm64
 set_option hygiene false in
 /-- `stepF` at a known pc: the instruction `i`, its step lemma `e`, the instruction `ins`. -/
 macro "stepper" i:term:max e:term:max ins:term:max : tactic => `(tactic| (
-  have hacc : accessNone (A64.access $ins s) = false := rfl
+  have hacc : accessNone (NoCompiler.ISA.AArch64.access $ins s) = false := rfl
   unfold stepF
   rw [hpc, $i:term]
   simp only [reduceCtorEq, ite_false, hacc, hs, true_and]

@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 import NoCompiler.Rel.Checker.Gen.Check
 
 /-
@@ -11,7 +11,7 @@ Register `vj` (j < 32) takes 17 slots from 64 on: its layout at `vL j`, then its
 lane's bits zero-extended (`laneN`). So the entry state and a cut, whose slots from 64 on hold
 unknown words, see each register as its two 64-bit halves.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- The slot of `vj`'s layout. -/
@@ -65,4 +65,4 @@ theorem VRep.congr {ρ : Env} {regs regs' : Nat → Tm} {s s' : Arm64.State} (h 
   rw [hr (vS j i) (by unfold vS; omega), show vreg s' j = vreg s j by simp [vreg, hv]]
   exact h j hj i hi
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

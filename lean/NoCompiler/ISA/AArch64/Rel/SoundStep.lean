@@ -7,7 +7,7 @@ The AArch64 symbolic step represents the machine step (`sym_sound`): AArch64 as 
 generic relational checker (`mach`), and each instruction class's terms evaluated against
 upstream's evaluator.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- The flag conditions the symbolic state's slots 32 to 38 stand for. -/
@@ -17,7 +17,7 @@ def flagOf (ps : PState) : Nat → Bool
   | _ => false
 
 /-- Registers in the certificate's numbering: x0 to x30, and 31 is sp. -/
-def regN (s : Arm64.State) (r : Nat) : Word := if h : r < 32 then A64.reg s ⟨r, h⟩ else 0
+def regN (s : Arm64.State) (r : Nat) : Word := if h : r < 32 then NoCompiler.ISA.AArch64.reg s ⟨r, h⟩ else 0
 
 /-- The uninterpreted functions' meaning (`fpK`, Exec.lean): upstream's floating-point
     operations, single precision on the operands' low 32 bits, the result zero-extended. -/
@@ -56,14 +56,14 @@ def fpU (k : Nat) (a b c : Word) : Word :=
 /-- AArch64, as the generic checker's soundness proof sees it. -/
 def mach : NoCompiler.Rel.Gen.Mach where
   S := Arm64.State
-  step c := A64.Step c Perm.top
+  step c := NoCompiler.ISA.AArch64.Step c Perm.top
   inDom := Machine.Dom.mem
   pc s := s.pc
   live s := s.status = .Running
   reg := regN
   nB := 7
   flag s k := flagOf s.pstate k
-  mem s := A64.mem s
+  mem s := NoCompiler.ISA.AArch64.mem s
   setPc s p := s.setPC p
   setPc_pc _ _ _ := rfl
   setPc_live _ _ := Iff.rfl
@@ -81,9 +81,9 @@ abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := NoCompiler.Rel.Gen
 
 theorem regN_lt (s : Arm64.State) {r : Nat} (h : r < 31) :
     regN s r = s.regs.read (BitVec.ofNat 5 r) := by
-  simp [regN, A64.reg, show r < 32 by omega, h]
+  simp [regN, NoCompiler.ISA.AArch64.reg, show r < 32 by omega, h]
 
-theorem regN_31 (s : Arm64.State) : regN s 31 = s.sp := by simp [regN, A64.reg]
+theorem regN_31 (s : Arm64.State) : regN s 31 = s.sp := by simp [regN, NoCompiler.ISA.AArch64.reg]
 
 theorem Rep.reg {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {r : Nat} (hr : r < 32) :
     (σ.regs r).W ρ = regN s r := (h.2.2.1 r hr).symm
@@ -660,4 +660,4 @@ theorem rep_addFlags {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) 
       · rw [cmn_hi _ k hk0, hc, hz] <;> exact rfl
       · rw [cmn_gt _ k hk0 hk1, hz, nv_beq hnv] <;> exact rfl
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

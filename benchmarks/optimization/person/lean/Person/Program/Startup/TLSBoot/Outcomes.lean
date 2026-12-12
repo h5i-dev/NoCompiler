@@ -47,14 +47,14 @@ noncomputable def growthWalk (candidate : Bool) :=
   let start := afterGrowth candidate
   walk candidate start.os (.ordinary, 0x0ff0000f) 120 start.cpu
 
-def fenceWords (s : RV64Mixed.State) : Word × Word :=
+def fenceWords (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word :=
   (s.integer.pc, read64 s.integer.mem 0x10c650)
 
 noncomputable def refusalWalk (candidate : Bool) :=
   let start := afterRefusal candidate
   walk candidate start.os (.ordinary, 0x73) 16 start.cpu
 
-def mmapWords (s : RV64Mixed.State) : Word × Word :=
+def mmapWords (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word :=
   (s.integer.pc, s.integer.reg Reg.a7)
 
 theorem second_shape {candidate : Bool}

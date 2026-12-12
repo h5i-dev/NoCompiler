@@ -3,6 +3,7 @@ import NoCompiler.ISA.AArch64.Rel.Infer
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.DagRun
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
+open NoCompiler.ISA.AArch64.Rel NoCompiler.ISA.AArch64.Typed
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
@@ -20,10 +21,10 @@ the matched run.
 
 
 /-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:
-    `A64.Fn.check` re-checks it against the decoded image. -/
+    `NoCompiler.ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/
 
 namespace RelTests.ReplaceGenA64Dbl.Left
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `dbl` (Safe) -/
@@ -54,10 +55,10 @@ end RelTests.ReplaceGenA64Dbl.Left
 
 
 /-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:
-    `A64.Fn.check` re-checks it against the decoded image. -/
+    `NoCompiler.ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/
 
 namespace RelTests.ReplaceGenA64Dbl.Right
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 
 /-- `dbl` (Safe) -/
@@ -91,7 +92,7 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceGenA64Dbl.Left in
 def sigL : Typed.Sig := sig_dbl
 open RelTests.ReplaceGenA64Dbl.Left in
-def fnL : A64.Fn := fn_dbl
+def fnL : NoCompiler.ISA.AArch64.Typed.Fn := fn_dbl
 def codeL : Code := ⟨0x210120#64, #[0x8b000000#32, 0xd65f03c0#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry
@@ -99,7 +100,7 @@ def eL : Word := fnL.entry
 open RelTests.ReplaceGenA64Dbl.Right in
 def sigR : Typed.Sig := sig_dbl
 open RelTests.ReplaceGenA64Dbl.Right in
-def fnR : A64.Fn := fn_dbl
+def fnR : NoCompiler.ISA.AArch64.Typed.Fn := fn_dbl
 def codeR : Code := ⟨0x210120#64, #[0xd37ff800#32, 0xd65f03c0#32]⟩
 def DR : Dom := [(fnR.entry, 4 * fnR.size)]
 def eR : Word := fnR.entry
@@ -108,66 +109,66 @@ def eR : Word := fnR.entry
 def cert : Cert := { outs := [0], zone := 0, fuel := 4096, search := false, table := [],   pre := [],   cuts := [] }
 
 theorem tab_ok : TableOk cert.table := trivial
-theorem rel_ok : A64.Rel.checkV codeL DL eL codeR DR eR cert = true := by decide +kernel
-theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert)
-    (A64.Rel.obsOf cert) := A64.Rel.checkV_sound rel_ok tab_ok
+theorem rel_ok : NoCompiler.ISA.AArch64.Rel.checkV codeL DL eL codeR DR eR cert = true := by decide +kernel
+theorem partial_equiv : NoCompiler.ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (NoCompiler.ISA.AArch64.Rel.Pre cert)
+    (NoCompiler.ISA.AArch64.Rel.obsOf cert) := NoCompiler.ISA.AArch64.Rel.checkV_sound rel_ok tab_ok
 
 theorem chkL : fnL.check codeL = true := by decide +kernel
 theorem chkR : fnR.check codeR = true := by decide +kernel
-theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by decide +kernel
-theorem outs_ok : A64.Rel.outsOk sigL sigR cert = true := by decide +kernel
+theorem pre_ok : NoCompiler.ISA.AArch64.Rel.sigPreOk2 sigL sigR cert.pre = true := by decide +kernel
+theorem outs_ok : NoCompiler.ISA.AArch64.Rel.outsOk sigL sigR cert = true := by decide +kernel
 
 /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
 theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
-    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
-    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
-    (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
-    (hmR : A64.Mapped ((A64.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem)
-    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
-    (hkR : A64.Protected codeR ((A64.Sig.spec sigR T).perm b (s.setPC eR))) :
-    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
-    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
-    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
-    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
-      (A64.Rel.obsOf cert).Eq s sL sR) :=
-  A64.Rel.equiv_of_sig (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+    (heL : NoCompiler.ISA.AArch64.Entry DL eL s) (hpL : (NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).pre a s)
+    (hmL : NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).perm a s) s.mem)
+    (heR : NoCompiler.ISA.AArch64.Entry DR eR (s.setPC eR)) (hpR : (NoCompiler.ISA.AArch64.Typed.Sig.spec sigR T).pre b (s.setPC eR))
+    (hmR : NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigR T).perm b (s.setPC eR)) (s.setPC eR).mem)
+    (hkL : NoCompiler.ISA.AArch64.Protected codeL ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).perm a s))
+    (hkR : NoCompiler.ISA.AArch64.Protected codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigR T).perm b (s.setPC eR))) :
+    (∃ sL sR, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL ∧ NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL → (NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR → (NoCompiler.ISA.AArch64.Typed.Sig.spec sigR T).Done b (s.setPC eR) sR) ∧
+    (∀ sL sR, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL → NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR →
+      (NoCompiler.ISA.AArch64.Rel.obsOf cert).Eq s sL sR) :=
+  NoCompiler.ISA.AArch64.Rel.equiv_of_sig (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnL codeL T chkL) (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnR codeR T chkR)
     partial_equiv pre_ok outs_ok s a b heL hpL hmL heR hpR hmR hkL hkR
 
-theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by decide +kernel
+theorem weaker_ok : NoCompiler.ISA.AArch64.Rel.sigWeaker sigL sigR = true := by decide +kernel
 
 /-- On every input of the left function: the right one asks no more. -/
 theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × Typed.TokFp)
-    (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
-    (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR))
-    (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))
-    (hkR : A64.Protected codeR ((A64.Sig.spec sigL T).perm a s)) :
-    (∃ sL sR, A64.Rel.Run codeL DL s sL ∧ A64.Rel.Run codeR DR (s.setPC eR) sR) ∧
-    (∀ sL, A64.Rel.Run codeL DL s sL → (A64.Sig.spec sigL T).Done a s sL) ∧
-    (∀ sR, A64.Rel.Run codeR DR (s.setPC eR) sR → (A64.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
-    (∀ sL sR, A64.Rel.Run codeL DL s sL → A64.Rel.Run codeR DR (s.setPC eR) sR →
-      (A64.Rel.obsOf cert).Eq s sL sR) :=
-  A64.Rel.equiv_of_sig_left (A64.Fn.check_sound fnL codeL T chkL) (A64.Fn.check_sound fnR codeR T chkR)
+    (heL : NoCompiler.ISA.AArch64.Entry DL eL s) (hpL : (NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).pre a s)
+    (hmL : NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).perm a s) s.mem) (heR : NoCompiler.ISA.AArch64.Entry DR eR (s.setPC eR))
+    (hkL : NoCompiler.ISA.AArch64.Protected codeL ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).perm a s))
+    (hkR : NoCompiler.ISA.AArch64.Protected codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).perm a s)) :
+    (∃ sL sR, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL ∧ NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR) ∧
+    (∀ sL, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL → (NoCompiler.ISA.AArch64.Typed.Sig.spec sigL T).Done a s sL) ∧
+    (∀ sR, NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR → (NoCompiler.ISA.AArch64.Typed.Sig.spec sigR T).Done a (s.setPC eR) sR) ∧
+    (∀ sL sR, NoCompiler.ISA.AArch64.Rel.Run codeL DL s sL → NoCompiler.ISA.AArch64.Rel.Run codeR DR (s.setPC eR) sR →
+      (NoCompiler.ISA.AArch64.Rel.obsOf cert).Eq s sL sR) :=
+  NoCompiler.ISA.AArch64.Rel.equiv_of_sig_left (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnL codeL T chkL) (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnR codeR T chkR)
     partial_equiv pre_ok outs_ok weaker_ok s a heL hpL hmL heR hkL hkR
 
-open NoCompiler.ISA.AArch64.Rel.Replacement.Checker NoCompiler.A64.Rel in
+open NoCompiler.ISA.AArch64.Rel.Replacement.Checker NoCompiler.ISA.AArch64.Rel in
 /-- **The region pair as `Core.RegionRefines`**: the rel certificate plus the candidate's typed
     certificate, through the one ISA-generic adapter. -/
 theorem dbl_region (T : Typed.TokEnv) :
     Core.RegionRefines (mach.step codeL) (mach.step codeR) (mach.inD DL) (mach.inD DR)
-      (Gen.genContract (M := mach) A64.preservedRegs isa cert DL DR eL eR (TypedPre codeR DR eR T sigR)) :=
-  regionRefines_of_checkV rel_ok tab_ok (A64.Fn.check_sound fnR codeR T chkR)
+      (Gen.genContract (M := mach) NoCompiler.ISA.AArch64.preservedRegs isa cert DL DR eL eR (TypedPre codeR DR eR T sigR)) :=
+  regionRefines_of_checkV rel_ok tab_ok (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnR codeR T chkR)
 
-open NoCompiler.ISA.AArch64.Rel.Replacement.Checker NoCompiler.A64.Rel in
+open NoCompiler.ISA.AArch64.Rel.Replacement.Checker NoCompiler.ISA.AArch64.Rel in
 /-- What the composition uses (`RegionRefines.matchRun`). From contract entries with the original
     typed-total, every finished original run is matched by a finished candidate run, the two
     ending alike (`FinalFrom`). -/
 theorem dbl_match (T : Typed.TokEnv) {s t : Arm64.State}
-    (hin : (Gen.genContract (M := mach) A64.preservedRegs isa cert DL DR eL eR (TypedPre codeR DR eR T sigR)).Rin s t)
+    (hin : (Gen.genContract (M := mach) NoCompiler.ISA.AArch64.preservedRegs isa cert DL DR eL eR (TypedPre codeR DR eR T sigR)).Rin s t)
     (hL : TypedPre codeL DL eL T sigL s) {l : Arm64.State}
     (run : Core.Run (mach.step codeL) (mach.inD DL) s l) :
     ∃ r, Core.Run (mach.step codeR) (mach.inD DR) t r ∧
-      Gen.FinalFrom (M := mach) A64.preservedRegs isa cert.outs cert.zone s l r (mach.mem t) := by
-  exact (dbl_region T).matchRun hin (total_of_meets (A64.Fn.check_sound fnL codeL T chkL) s hL) l run
+      Gen.FinalFrom (M := mach) NoCompiler.ISA.AArch64.preservedRegs isa cert.outs cert.zone s l r (mach.mem t) := by
+  exact (dbl_region T).matchRun hin (total_of_meets (NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnL codeL T chkL) s hL) l run
 
 end RelTests.ReplaceGenA64Dbl
 

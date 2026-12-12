@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.RV64.InPlace
-import NoCompiler.ISA.RV64.Lemmas
+import NoCompiler.ISA.RV64.Model.Lemmas
 
 /-! State effects of a returning, non-I/O syscall. The caller supplies the
 addresses where the call may change bytes. A footprint does not describe
@@ -51,8 +51,8 @@ def EnvReturnEffect (E : SysEnv) (request : State → Prop)
     (writes : State → Word → Prop) : Prop :=
   ∀ s, request s → ReturnEffect (writes s) s (E.next s)
 
-theorem returning_syscall_step {E : SysEnv} {img : RV64Mixed.Image}
-    {request : State → Prop} {writes : State → Word → Prop} {s t : RV64Mixed.State}
+theorem returning_syscall_step {E : SysEnv} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {request : State → Prop} {writes : State → Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (contract : EnvReturnEffect E request writes) (call : request s.integer)
     (fetch : img.fetch s.integer.pc = some (.ordinary, 0x00000073))
     (step : stepM E img s t) :

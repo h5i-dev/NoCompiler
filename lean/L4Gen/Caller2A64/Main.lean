@@ -52,7 +52,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxA64.Ch
     ImageLoaded imgL (initM elfL inL chL) ∧
     ImageLoaded imgR (initM elfR inR chR) ∧
     Core.TotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
-      (fun l r => ReachedM E imgL fullDom (initM elfL inL chL) l ∧ NoCompiler.Rel.Replacement.MultiRegion.AgM A64.Lower.isa Z l r)
+      (fun l r => ReachedM E imgL fullDom (initM elfL inL chL) l ∧ NoCompiler.Rel.Replacement.MultiRegion.AgM NoCompiler.ISA.AArch64.Lowering.isa Z l r)
       (initM elfL inL chL) (initM elfR inR chR) := by
   have noSys_ok : ∀ pc, D.mem pc → noSvc imgL.fetch pc = true := by
     intro pc h

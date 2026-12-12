@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Spec
+import NoCompiler.ISA.RV64.Model.Spec
 
 /-! Byte disjointness of the output and the block frame, including an
 output whose one-past-the-end address is the end of the address space. -/

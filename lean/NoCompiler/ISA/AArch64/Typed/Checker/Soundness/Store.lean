@@ -6,7 +6,7 @@ them, and the invariant still holds after the write. Upstream's `write8` changes
 and only clears `lazyFree`, so every byte readable or writable before still is (`MemMono`);
 with no capability whose validity reads the memory (`fieldless`), they all stay valid.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem memMono_write8 (m : Memory) (b : Word) (v : BitVec 8) : MemMono m (m.write8 b v) := by
@@ -76,7 +76,7 @@ theorem MemOk.store {f : Fn} {E : Env} {m m' : Memory} (h : MemOk f E m) (hf : f
   refine ⟨fun a ha => hm.canRead1 (h.rd a ha), fun a ha => hm.canWrite1 (h.wr a ha),
     fun c hc => valid_of_fieldless ?_ (h.caps c hc), h.mono.trans hm,
     fun x hx => (hfr x hx).trans (h.frame x hx)⟩
-  unfold Fn.fieldless at hf
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.fieldless at hf
   have := List.all_eq_true.1 hf c hc
   split at this
   · rename_i b hk; rw [hk]; exact this
@@ -88,13 +88,13 @@ theorem capForW_bounds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {e : IExpr} {n : Nat} {w : Word}
     (hn : 0 < n) (hw : HasInt ι w e) (hc : f.capForW S e n = true) :
     (w.toNat : Int) = e.eval ι ∧ (w.toNat : Int) + n ≤ 2 ^ 64 := by
-  unfold Fn.capForW at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.capForW at hc
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   simp only [Bool.and_eq_true] at hc
   obtain ⟨-, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := NoCompiler.Typed.byteAccessCheck_spec.mp hc
     have hg' := h.ent C.sigOk C.caps hg
     have hlo' := h.ent C.sigOk C.caps hlo
     have hhi' := h.ent C.sigOk C.caps hhi
@@ -115,8 +115,8 @@ theorem capForW_bounds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     exact ⟨he, by omega⟩
   · cases hc
 
-/-- 3c (M6): a store the static capabilities' fields keep (`Fn.storeKeeps`) keeps the memory
-    invariant; the fields are the shared rule's (`Typed.fieldsStoreOk_valid`). -/
+/-- 3c (M6): a store the static capabilities' fields keep (`NoCompiler.ISA.AArch64.Typed.Fn.storeKeeps`) keeps the memory
+    invariant; the fields are the shared rule's (`NoCompiler.Typed.fieldsStoreOk_valid`). -/
 theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι)
     {sz : MemWidth} {a v : Word} {e : IExpr} {val : Option IExpr}
@@ -134,13 +134,13 @@ theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val
   have hk' := List.all_eq_true.1 hk c hc
   split at hk'
   · rename_i b hkind
-    have hnew : Typed.CapW.valid 8 E.T ι E.F
-        (Machine.writeLE (A64.mem s) a v.toNat sz.bytes) c.cap :=
-      Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
+    have hnew : NoCompiler.Typed.CapW.valid 8 E.T ι E.F
+        (Machine.writeLE (NoCompiler.ISA.AArch64.mem s) a v.toNat sz.bytes) c.cap :=
+      NoCompiler.Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
         (fun p hp => h.ent hs hE hp) hkind ha hAn hV hk' hv
     have hview : (fun x => (s.mem.writeSized sz a v).read8 x) =
-        Machine.writeLE (A64.mem s) a v.toNat sz.bytes :=
-      Rel.view_writeSized s.mem sz a v
+        Machine.writeLE (NoCompiler.ISA.AArch64.mem s) a v.toNat sz.bytes :=
+      NoCompiler.ISA.AArch64.Rel.view_writeSized s.mem sz a v
     rw [← hview] at hnew
     exact ((cap_congr hcv).2 _).1 hnew
   · cases hk'
@@ -159,13 +159,13 @@ theorem capForW_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {
     (hn : 0 < n) (hw : HasInt ι w e) (hc : f.capForW S e n = true) :
     P.canWrite w n ∧ s.mem.canWrite w n = true ∧
       ∀ i < n, ¬ (Spec.stackRegion E.s0 f.sig.stack).mem (w + BitVec.ofNat 64 i) := by
-  unfold Fn.capForW at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.capForW at hc
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   simp only [Bool.and_eq_true] at hc
   obtain ⟨hex, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := NoCompiler.Typed.byteAccessCheck_spec.mp hc
     obtain ⟨-, hbyte, hst, -⟩ := held_range C h hcm hk hn hw hg hlo hhi
     exact ⟨hbyte hex, canWrite_of_bytes _ n w (fun i hi => C.mappedW _ (hbyte hex i hi)), hst⟩
   · cases hc
@@ -177,13 +177,13 @@ theorem capForW_caps {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {�
     (hn : 0 < n) (hw : HasInt ι w e) (hc : f.capForW S e n = true) :
     ∀ i < n, (∃ d ∈ f.caps, d.cap.exclusive = true ∧ d.cap.fp E.ι0 E.F (w + BitVec.ofNat 64 i)) ∨
       (∃ d ∈ S.own, (∃ b, d.cap.kind = .bytes b) ∧ d.cap.fp ι E.F (w + BitVec.ofNat 64 i)) := by
-  unfold Fn.capForW at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.capForW at hc
   obtain ⟨c, hcm, hc⟩ := List.any_eq_true.1 hc
   simp only [Bool.and_eq_true] at hc
   obtain ⟨hex, hc⟩ := hc
   split at hc
   · rename_i b hk
-    obtain ⟨⟨hg, hlo⟩, hhi⟩ := Typed.byteAccessCheck_spec.mp hc
+    obtain ⟨⟨hg, hlo⟩, hhi⟩ := NoCompiler.Typed.byteAccessCheck_spec.mp hc
     obtain ⟨-, -, -, hloc⟩ := held_range C h hcm hk hn hw hg hlo hhi
     intro i hi
     rcases hloc i hi with ⟨hcm, hx⟩ | ⟨hcm, hx⟩
@@ -222,7 +222,7 @@ theorem exec_str_eq {sz : MemWidth} {rt : Arm64.Reg} {addr : AddrMode} {s : Arm6
     exec (.str sz rt addr) s =
       (wbState (s.setMem (s.mem.writeSized sz (evalAddrMode s addr).1 (s.readReg64 rt)))
         (evalAddrMode s addr).2).advancePC := by
-  simp only [A64.exec, execInstWithSvc, execStr, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execStr, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState]
 
 theorem evalAddrMode_setMem (s : Arm64.State) (m : Memory) (addr : AddrMode) :
@@ -230,17 +230,17 @@ theorem evalAddrMode_setMem (s : Arm64.State) (m : Memory) (addr : AddrMode) :
   cases addr <;> rfl
 
 theorem wbTy_slots (S : Ty) (base : Arm64.Reg) (wb : Option IExpr) (sl sl4 : List (Int × IExpr)) :
-    { Fn.wbTy S base wb with slots := sl, slots4 := sl4 } =
-      Fn.wbTy { S with slots := sl, slots4 := sl4 } base wb := by
+    { NoCompiler.ISA.AArch64.Typed.Fn.wbTy S base wb with slots := sl, slots4 := sl4 } =
+      NoCompiler.ISA.AArch64.Typed.Fn.wbTy { S with slots := sl, slots4 := sl4 } base wb := by
   cases wb with
   | none => rfl
   | some e =>
-    simp only [Fn.wbTy]
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.wbTy]
     cases base with
     | xzr => rfl
     | sp => rfl
     | gpr i =>
-      simp only [A64.write]
+      simp only [NoCompiler.ISA.AArch64.Typed.write]
       cases gpr? (.gpr i) <;> rfl
 
 /-- The memory changed and the slots replaced, each slot holding in the new memory. -/
@@ -251,19 +251,19 @@ theorem Holds.setMemSlots {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Va
   ⟨fun p hp => h.regs p hp, h.facts, h.flags.of_pstate rfl, h.prot, hm, h.vregs, hsl, hsl4, h.run, hown⟩
 
 /-- M6: a store of `sz` bytes at `w` in the frame, as `Slots.after` says (the shared
-    `Typed.SlotsHold.after`, through `view_writeSized`). -/
+    `NoCompiler.Typed.SlotsHold.after`, through `view_writeSized`). -/
 theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) {m : Memory} {sl : List (Int × IExpr)} {k : Nat} (hk : 8 * k ≤ 64)
-    (h : Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    (h : NoCompiler.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
     {sz : MemWidth} {w : Word} {e : IExpr} (hw : (w.toNat : Int) = e.eval ι)
     (hlo : (reg E.s0 Reg.sp).toNat - f.sig.stack ≤ w.toNat)
     (hhi : w.toNat + sz.bytes ≤ (reg E.s0 Reg.sp).toNat)
     {vopt : Option IExpr} {val : Word} (hv : ∀ v, vopt = some v → HasInt ι val v) :
-    Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+    NoCompiler.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
       (fun a => (m.writeSized sz w val).read8 a)
-      (Typed.Slots.after sl k (f.offOf e) sz.bytes vopt) ι := by
+      (NoCompiler.Typed.Slots.after sl k (f.offOf e) sz.bytes vopt) ι := by
   cases hoff : f.offOf e with
-  | none => intro p hp; simp [Typed.Slots.after] at hp
+  | none => intro p hp; simp [NoCompiler.Typed.Slots.after] at hp
   | some c =>
     obtain ⟨x, hx, hev⟩ := offOf_sound hoff ι
     have haddr := slot_addr C hx (w := w) (c := c) (by rw [hw, hev])
@@ -271,7 +271,7 @@ theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     have hb := C.spBound
     have hwc : (w.toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hw, hev, hspx]
     rw [show (fun a => (m.writeSized sz w val).read8 a) =
-      Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val,
+      Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from NoCompiler.ISA.AArch64.Rel.view_writeSized m sz w val,
       haddr]
     refine h.after (by omega) hb (fun c' e' => by cases e'; rfl)
       (by simp only [Int.ofNat_eq_natCast]; omega) (by omega) (fun _ => Int.emod_one _)
@@ -284,16 +284,16 @@ theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
       rwa [Int.natCast_pow, Int.natCast_pow] at hd0
     rw [← Int.emod_emod_of_dvd _ hd, h64, Int.emod_emod_of_dvd _ hd]
 
-/-- M6: a store outside the frame keeps every slot (`Typed.SlotsHold.write_far`). -/
+/-- M6: a store outside the frame keeps every slot (`NoCompiler.Typed.SlotsHold.write_far`). -/
 theorem slots_store_far {f : Fn} {E : Env} {ι : Val} {m : Memory} {sl : List (Int × IExpr)}
     {k : Nat} (hb : f.sig.stack ≤ (reg E.s0 Reg.sp).toNat)
-    (h : Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
+    (h : NoCompiler.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι)
     {sz : MemWidth} {w val : Word}
     (hfar : ∀ j < sz.bytes, ¬ (Spec.stackRegion E.s0 f.sig.stack).mem (w + BitVec.ofNat 64 j)) :
-    Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
+    NoCompiler.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
       (fun a => (m.writeSized sz w val).read8 a) sl ι := by
   rw [show (fun a => (m.writeSized sz w val).read8 a) =
-    Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val]
+    Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from NoCompiler.ISA.AArch64.Rel.view_writeSized m sz w val]
   exact h.write_far hb hfar
 
 /-- The `i`-th byte of a 4-byte slot is in the stack, below 2^64. -/
@@ -338,7 +338,7 @@ theorem strSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     (hs : f.strSuccs k S (.str sz rt addr) = some (some outs)) :
     InstrOk P (.str sz rt addr) s ∧ (exec (.str sz rt addr) s).status = .Running ∧
       Lands f E (exec (.str sz rt addr) s) ι outs := by
-  simp only [Fn.strSuccs, Option.some.injEq] at hs
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.strSuccs, Option.some.injEq] at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha] at hs
   · cases hs
   rename_i t
@@ -364,10 +364,10 @@ theorem strSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     · obtain ⟨-, -, a, b⟩ := stack_access C0 h1 hn hea hcap; exact ⟨a, b⟩
   obtain ⟨hP, hM⟩ := hacc
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  have hc' : Lower.checkAccess (.str sz rt addr) s.pc true (Lower.accessSize sz) addr = true := by
+  have hc' : NoCompiler.ISA.AArch64.Lowering.checkAccess (.str sz rt addr) s.pc true (NoCompiler.ISA.AArch64.Lowering.accessSize sz) addr = true := by
     rw [hpc]
     exact hcheck
-  obtain ⟨hallow, hrun⟩ := Lower.checkAccess_sound h.run P hc' hsp hM
+  obtain ⟨hallow, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkAccess_sound h.run P hc' hsp hM
     (Nat.mod_one _) hP
   refine ⟨hallow, hrun, ?_⟩
   rw [exec_str_eq hsp hM]
@@ -415,4 +415,4 @@ theorem strSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
         (slots_store_far C0.spBound h1.slots4 hout) hown).wb hq hwb0
     · exact absurd hcap hst
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

@@ -8,7 +8,7 @@ private def emptySig : Typed.Sig := ⟨[],[],[],[],.tt,[],[],[],.tt,0,false,.ret
 example : NoCompiler.Rel.sigPreOk emptySig [.br .beq (.var 2) (.lit (lowerStack rvLeft).sp)] = false :=
   by decide +kernel
 
-example : A64.Rel.sigPreOk2 emptySig emptySig [.br .beq (.var 31) (.lit (lowerStack rvLeft).sp)] = false :=
+example : NoCompiler.ISA.AArch64.Rel.sigPreOk2 emptySig emptySig [.br .beq (.var 31) (.lit (lowerStack rvLeft).sp)] = false :=
   by decide +kernel
 
 example : NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk emptySig (2,0,2) = false :=

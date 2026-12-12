@@ -20,12 +20,12 @@ region: registers dead at its entry and left untouched may stay dead through the
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 /-- `inStepOk` with nothing asked after a dynamic jump but the observed registers. -/
 def inStepOkR (fetch : Word → Option (Width × BitVec 32)) (K : DeadMap)
-    (V : RV64MixedLower.Reg → Bool) (pc : Word) : Bool :=
+    (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (pc : Word) : Bool :=
   match fetch pc with
   | none => true
   | some raw =>
@@ -41,11 +41,11 @@ def inStepOkR (fetch : Word → Option (Width × BitVec 32)) (K : DeadMap)
           | none => true
 
 def regionInOkR (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (K : DeadMap)
-    (V : RV64MixedLower.Reg → Bool) : Bool :=
+    (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) : Bool :=
   dAll D (inStepOkR fetch K V)
 
 theorem inStepR_spec {fetch : Word → Option (Width × BitVec 32)} {K : DeadMap}
-    {V : RV64MixedLower.Reg → Bool} {pc : Word} (h : inStepOkR fetch K V pc = true)
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {pc : Word} (h : inStepOkR fetch K V pc = true)
     {raw : Width × BitVec 32} {op : Operation} (hf : fetch pc = some raw)
     (hd : decodeFetched raw = some op) :
     ∃ a, postAtA fetch K pc = some a ∧ (∀ f, a.2 f = true) ∧
@@ -63,7 +63,7 @@ theorem inStepR_spec {fetch : Word → Option (Width × BitVec 32)} {K : DeadMap
     exact vLe_sound (List.all_eq_true.mp hs q hq) r hr
 
 theorem inStepR_noEcall {fetch : Word → Option (Width × BitVec 32)} {K : DeadMap}
-    {V : RV64MixedLower.Reg → Bool} {pc : Word} (h : inStepOkR fetch K V pc = true) :
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {pc : Word} (h : inStepOkR fetch K V pc = true) :
     fetch pc ≠ some (.ordinary, 0x00000073) := by
   intro hf
   have hd : decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide
@@ -97,23 +97,23 @@ theorem regionOk_succ_al {fetch : Word → Option (Width × BitVec 32)} {D : Dom
 
 variable (E : SysEnv) (img : Image) in
 /-- **The candidate's run with dead registers, from its entry, whose `ra` leaves the region**. -/
-def InCongrE (D : Dom) (e : Word) (K : DeadMap) (V : RV64MixedLower.Reg → Bool) : Prop :=
-  ∀ {s s' t : RV64Mixed.State}, Core.Run (stepM E img) (fun u => inDom D u.integer) s s' →
+def InCongrE (D : Dom) (e : Word) (K : DeadMap) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) : Prop :=
+  ∀ {s s' t : NoCompiler.ISA.RV64.Mixed.State}, Core.Run (stepM E img) (fun u => inDom D u.integer) s s' →
     inDom D s.integer → s.integer.pc = e → aligned (s.integer.reg Reg.ra) 4 →
     ¬ D.mem (s.integer.reg Reg.ra) → AgV (vAt K s.integer.pc) (fun _ => False) s t →
     ∃ t', Core.Run (stepM E img) (fun u => inDom D u.integer) t t' ∧
       AgV V (fun _ => False) s' t'
 
 theorem inCongrE_of_regionInOk {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMap}
-    {V : RV64MixedLower.Reg → Bool} (hscan : regionInOk img.fetch D K V = true) :
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hscan : regionInOk img.fetch D K V = true) :
     InCongrE E img D e K V :=
   fun run hin _ _ _ ag => run_congrIn hscan run hin ag
 
 /-- The candidate's run under the scan without the jump condition, from any 4-aligned pc. -/
 theorem run_congrInR {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMap}
-    {V : RV64MixedLower.Reg → Bool} (hscan : regionInOkR img.fetch D K V = true)
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hscan : regionInOkR img.fetch D K V = true)
     (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk img.fetch D e pc = true)
-    {s s' t : RV64Mixed.State} (run : Core.Run (stepM E img) (fun u => inDom D u.integer) s s') :
+    {s s' t : NoCompiler.ISA.RV64.Mixed.State} (run : Core.Run (stepM E img) (fun u => inDom D u.integer) s s') :
     inDom D s.integer → (s.integer.pc - e).toNat % 4 = 0 → aligned (s.integer.reg Reg.ra) 4 →
     ¬ D.mem (s.integer.reg Reg.ra) → AgV (vAt K s.integer.pc) (fun _ => False) s t →
     ∃ t', Core.Run (stepM E img) (fun u => inDom D u.integer) t t' ∧
@@ -132,7 +132,7 @@ theorem run_congrInR {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMa
         obtain ⟨a, hp, hF, hV, hcov⟩ := inStepR_spec hok f d
         have miss : ∀ raw' op', img.fetch x.integer.pc = some raw' →
             decodeFetched raw' = some op' →
-            ∀ e ∈ RV64MixedLower.evs (raw'.1, op') x, MissesRd (fun _ => False) e := by
+            ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw'.1, op') x, MissesRd (fun _ => False) e := by
           intro _ _ _ _ e _
           cases e with
           | rd => intro _ _ h; exact h
@@ -160,7 +160,7 @@ theorem run_congrInR {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K : DeadMa
 /-- **The scan without the jump condition** over the candidate's own map `Kc` (no fewer dead
     registers at the entry than `K`), with `regionOk` over the candidate's words. -/
 theorem inCongrE_of_ret {E : SysEnv} {img : Image} {D : Dom} {e : Word} {K Kc : DeadMap}
-    {V : RV64MixedLower.Reg → Bool} (hscan : regionInOkR img.fetch D Kc V = true)
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hscan : regionInOkR img.fetch D Kc V = true)
     (hreg : ∀ pc, D.mem pc → (pc - e).toNat % 4 = 0 → regionOk img.fetch D e pc = true)
     (hle : ∀ r, vAt Kc e r = true → vAt K e r = true) :
     InCongrE E img D e K V := fun run hin hpc hra4 hraD ag =>

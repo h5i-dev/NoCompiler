@@ -221,7 +221,7 @@ theorem copy_rank {s t : State}
   subst t
   exact post
 
-private theorem elfBinding {img : RV64Mixed.Image}
+private theorem elfBinding {img : NoCompiler.ISA.RV64.Mixed.Image}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
   have source : bindB Person.Program.Original.imgL code = true := by
     rw [bindB_eq, Person.Program.Original.fetchL]
@@ -241,8 +241,8 @@ private theorem elfBinding {img : RV64Mixed.Image}
 /-- Lift the checked writable-copy body to the real process, starting when
 the allocator returns fresh writable storage. The caller supplies the
 existing rank in s1 and separation from the two tensor pointer fields. -/
-theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem copy_rank_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
@@ -264,8 +264,8 @@ theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
   unfold Person.Program.Tensor.Shape.EvalTensorRank
   rwa [ptr, count]
 
-private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem reshape_store {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {pc : Word} {word : BitVec 32} {base src : Reg} {offset : BitVec 12}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -273,7 +273,7 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
     (fetched : Person.Program.Original.imgL.fetch pc = some (.ordinary, word))
     (outsideConv : ¬ Person.ConvHot.Dc.mem pc) (outsideRequant : ¬ Person.ConvHot.Dq.mem pc)
     (notSys : word ≠ 0x00000073)
-    (decoded : RV64Mixed.decodeFetched (.ordinary, word) =
+    (decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, word) =
       some (.integer (.store .sw base src offset)))
     (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer.mem = writeLE s.cpu.integer.mem (ea s.cpu.integer base offset)
@@ -288,7 +288,7 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
     exact fun bad => notSys (Prod.mk.inj (Option.some.inj bad)).2
   have hw := (NoCompiler.Deployment.Linux.hardware_projection safe edge).1
   have effect := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound bound decoded hw
-  simp only [RV64Mixed.execInteger, NoCompiler.exec] at effect
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at effect
   split at effect
   · have state := (Option.some.inj effect).symm
     rw [state, State.setPc_mem, State.setPc_mem, State.setMem_mem]
@@ -297,8 +297,8 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
 
 /-- Reshape's inferred-dimension store changes the payload at offset four
 but preserves the live rank header. -/
-theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem inferred_dimension_keeps_rank {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -310,7 +310,7 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x00b52223)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00b52223) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00b52223) =
       some (.integer (.store .sw 10 11 4)) by decide) edge
   have addr : ea s.cpu.integer 10 4 = dims + 4 := by
     unfold ea
@@ -331,8 +331,8 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
 
 /-- Reshape's legacy scalar branch sets the rank to zero. It retains the
 existing eval tensor's dimension pointer when the pointer slot is disjoint. -/
-theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem scalar_dimension_has_rank_zero {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -343,7 +343,7 @@ theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x0005a023)
     (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x0005a023) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0005a023) =
       some (.integer (.store .sw 11 0 0)) by decide) edge
   have addr : ea s.cpu.integer 11 0 = dims := by
     unfold ea

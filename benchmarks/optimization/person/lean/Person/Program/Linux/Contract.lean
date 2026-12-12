@@ -39,12 +39,12 @@ theorem shared_fetch (pc : Word) (hc : ¬ Person.ConvHot.Dc.mem pc) (hq : ¬ Per
 
 structure Model (OS : Type) where
   permissions : OS → Perm
-  executable : OS → Word → RV64Mixed.Width → Prop
+  executable : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop
   admissible : OS → State → Outcome OS → Prop
 
 abbrev Selector (OS : Type) := OS → State → Outcome OS
 
-def machine {OS : Type} (model : Model OS) (img : RV64Mixed.Image) (pick : Selector OS) :=
+def machine {OS : Type} (model : Model OS) (img : NoCompiler.ISA.RV64.Mixed.Image) (pick : Selector OS) :=
   NoCompiler.Deployment.Linux.Step img model.permissions model.executable (Resolved model.admissible pick)
 
 /-- Both images are fixed. Each OS choice must have an admitted outcome;
@@ -106,7 +106,7 @@ def PersonGoal {OS : Type} (model : Model OS) {policy : Linux.Policy}
 /-- Whole-program external equivalence for the exact Person images, with
 a resolved process transition supplied by the deployment profile. -/
 def PersonExternalGoal {OS : Type}
-    (process : RV64Mixed.Image → Selector OS → Config OS → Result OS → Prop)
+    (process : NoCompiler.ISA.RV64.Mixed.Image → Selector OS → Config OS → Result OS → Prop)
     {policy : Linux.Policy} {boot : LinuxRV64.Choice → LinuxRV64.Choice → OS → OS → Prop}
     (admittedL admittedR : Handoff OS policy boot → Selector OS → Prop)
     (paired : Handoff OS policy boot → Selector OS → Selector OS → Prop) : Prop :=
@@ -122,7 +122,7 @@ def PersonExternalGoal {OS : Type}
 /-- Use the same local boundary rules as the memory-observing proof,
 with a deployment invariant that can relate different heap addresses. -/
 theorem person_external_of_rules {OS : Type}
-    {process : RV64Mixed.Image → Selector OS → Config OS → Result OS → Prop}
+    {process : NoCompiler.ISA.RV64.Mixed.Image → Selector OS → Config OS → Result OS → Prop}
     {policy : Linux.Policy} {boot : LinuxRV64.Choice → LinuxRV64.Choice → OS → OS → Prop}
     {admittedL admittedR : Handoff OS policy boot → Selector OS → Prop}
     {paired : Handoff OS policy boot → Selector OS → Selector OS → Prop}

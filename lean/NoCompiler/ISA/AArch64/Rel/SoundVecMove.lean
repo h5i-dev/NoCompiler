@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecAcross
 Moves between general and vector registers: `fmov` of a w, x or the upper half of a vector
 register in either direction (`fmovGprVec`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem laneN_64_0 (V : BitVec 128) : laneN V 64 0 = V.truncate 64 := by
@@ -56,4 +56,4 @@ variable {ld : LdOp → Tm → Tm → Tm} {ρ : Env} {σ : Side} {s : Arm64.Stat
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

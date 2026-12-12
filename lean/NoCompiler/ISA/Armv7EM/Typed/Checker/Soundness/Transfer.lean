@@ -2,13 +2,16 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Step
 import NoCompiler.Typed.Point.Affine
 import NoCompiler.Machine.MOp.Transfer
 
-namespace NoCompiler.Armv7em
+namespace NoCompiler.ISA.Armv7EM.Typed
 
 open NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic
 
-namespace Lower
+end NoCompiler.ISA.Armv7EM.Typed
 
-private theorem typedOperand_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
+namespace NoCompiler.ISA.Armv7EM.Lowering
+open NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.Armv7EM.Typed
+
+private theorem typedOperand_sound {f : Fn} {E : Env32} {S : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} (h : Holds f E S (unview m) ι) {scratch : Option IExpr}
     (hs : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x) :
     ∀ r x, typedOperand S scratch r = some x → HasInt32 ι (m.reg r) x := by
@@ -16,10 +19,10 @@ private theorem typedOperand_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
   cases r with
   | none => exact hs _ hx
   | some r =>
-    by_cases hn : r = Reg4.pc
+    by_cases hn : r = NoCompiler.ISA.Armv7EM.Reg4.pc
     · simp [typedOperand, typedReg, hn] at hx
     · simp [typedOperand, typedReg, hn] at hx
-      simpa [unview, State.reg, hn, HasInt32, HasIntW] using h.regs (r, x) (lookup_mem hx)
+      simpa [unview, State.reg, hn, HasInt32, HasIntW] using h.regs (r, x) (Typed.lookup_mem hx)
 
 theorem constantWord_sound {ι : Val} {e : IExpr} {word v : Word32}
     (he : HasInt32 ι word e) (hv : constantWord e = some v) : word = v := by
@@ -28,7 +31,7 @@ theorem constantWord_sound {ι : Val} {e : IExpr} {word v : Word32}
   subst v
   exact HasIntW.word_eq (e := .lit c) he (HasIntW.ofInt c)
 
-theorem affineWith_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val} {pc : Addr32}
+theorem affineWith_sound {f : Fn} {E : Env32} {S : Typed.Ty} {ι : Val} {pc : Addr32}
     {m : MState 32 Reg Aux} {e : VExp 32 Reg} {v : IExpr} {scratch : Option IExpr}
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc) (hev : affine S pc e scratch = some v)
     (hs : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x) :
@@ -49,57 +52,57 @@ theorem affineWith_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val} {pc : Addr32}
     exact HasIntW.lit_toNat word
   | none =>
     simp [affine, hknown] at hev
-    apply Typed.Affine.eval_sound Typed.Affine.signedLiteral_sound hr _ hev
+    apply NoCompiler.Typed.Affine.eval_sound NoCompiler.Typed.Affine.signedLiteral_sound hr _ hev
     rw [hpc]
     exact HasIntW.lit_toNat pc
 
-theorem affine_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val} {pc : Addr32}
+theorem affine_sound {f : Fn} {E : Env32} {S : Typed.Ty} {ι : Val} {pc : Addr32}
     {m : MState 32 Reg Aux} {e : VExp 32 Reg} {v : IExpr}
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc) (hev : affine S pc e = some v) :
     HasInt32 ι (e.eval m) v :=
   affineWith_sound h hpc hev (by simp)
 
-theorem assignTransfer_sound {f : Fn} {E : Env32} {S S' : Ty} {ι : Val}
+theorem assignTransfer_sound {f : Fn} {E : Env32} {S S' : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} {pc : Addr32} {dest : Reg4} {reserve : Nat} {scratch : Option IExpr} {value : VExp 32 Reg}
     (sf : StructFacts f) (h : Holds f E S (unview m) ι) (hpc : m.pc = pc)
     (hs : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x)
     (hc : f.assignTransfer S pc dest value scratch reserve = some S') :
     ∃ m' ι', MOp.step sem m (.setReg (some dest) value) = (.ok m', []) ∧
       Holds f E S' (unview m') ι' ∧ (∀ x < f.transferFresh S reserve, ι' x = ι x) := by
-  by_cases hd : dest = Reg4.pc
-  · simp [Fn.assignTransfer, hd] at hc
+  by_cases hd : dest = NoCompiler.ISA.Armv7EM.Reg4.pc
+  · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.assignTransfer, hd] at hc
   let word := value.eval m
   let m' := m.setReg (some dest) word
   have hm' : unview m' = (unview m).setReg dest word := by
     simp [m', unview, MState.setReg, State.setReg, hd]
   cases hv : affine S pc value scratch with
   | none =>
-    simp [Fn.assignTransfer, hd, hv] at hc
+    simp [NoCompiler.ISA.Armv7EM.Typed.Fn.assignTransfer, hd, hv] at hc
     subst S'
     obtain ⟨hnext, hlow⟩ := h.writeFresh_sound sf hd (Nat.le_max_left ..) (NoCompiler.Machine.eval_lt_wordBound m value)
     exact ⟨m', _, rfl, hm'.symm ▸ hnext,
       hlow⟩
   | some x =>
-    simp [Fn.assignTransfer, hd, hv] at hc
+    simp [NoCompiler.ISA.Armv7EM.Typed.Fn.assignTransfer, hd, hv] at hc
     subst S'
     exact ⟨m', ι, rfl, hm'.symm ▸ h.setReg_expr hd (affineWith_sound h hpc hv hs), fun _ _ => rfl⟩
 
-theorem storeTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Val}
+theorem storeTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} {pc : Addr32} {scratch : Option IExpr}
     {acc : Machine.Access} {addr value : VExp 32 Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc)
     (hw : 1 ≤ acc.bytes) (hal : 1 ≤ acc.align)
     (hs : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x)
     (hc : f.storeTransfer S pc acc addr value scratch = some S') :
     ∃ m' trace, MOp.step sem m (.store acc addr value) = (.ok m', trace) ∧
       Holds f E S' (unview m') ι ∧
-      (∀ e ∈ trace, e.allowedBy ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)) := by
+      (∀ e ∈ trace, e.allowedBy ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)) := by
   cases hea : affine S pc addr scratch with
-  | none => simp [Fn.storeTransfer, hea] at hc
+  | none => simp [NoCompiler.ISA.Armv7EM.Typed.Fn.storeTransfer, hea] at hc
   | some ea =>
     by_cases hck : f.memAccessOk S ea acc.bytes acc.align true = true
-    · simp [Fn.storeTransfer, Fn.storeAt, hea, hck] at hc
+    · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.storeTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.storeAt, hea, hck] at hc
       subst S'
       have ha := affineWith_sound h hpc hea hs
       have ⟨halign, hwritable⟩ := memAccessOk_sound sf he hpre h ha hw hal hck
@@ -112,30 +115,30 @@ theorem storeTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : V
         ?_, hnext, ?_⟩
       · simp [MOp.step, a, v, show (addr.eval m).toNat % acc.align = 0 from halign]
       · simpa [Ev.allowedBy] using hwritable
-    · simp [Fn.storeTransfer, Fn.storeAt, hea, hck] at hc
+    · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.storeTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.storeAt, hea, hck] at hc
 
-theorem loadSlot_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
+theorem loadSlot_sound {f : Fn} {E : Env32} {S : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Machine.Access} {e : IExpr}
     (sf : StructFacts f) (h : Holds f E S (unview m) ι) (ha : HasInt32 ι a ea)
     (hc : f.loadSlot S ea acc.bytes = some e) :
     HasInt32 ι (Machine.loadVal m.mem acc a) e := by
   by_cases hw : acc.bytes = 4
   · cases hs : f.stackOffset? S ea 4 4 with
-    | none => simp [Fn.loadSlot, hw, hs] at hc
+    | none => simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadSlot, hw, hs] at hc
     | some c =>
-      simp [Fn.loadSlot, hw, hs] at hc
+      simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadSlot, hw, hs] at hc
       have heq := (stackOffset_sound sf h ha hs).1
       rw [heq]
-      exact Typed.SlotsHold.load (by decide) h.slots4 (lookup_mem hc) hw
-  · simp [Fn.loadSlot, hw] at hc
+      exact NoCompiler.Typed.SlotsHold.load (by decide) h.slots4 (Typed.lookup_mem hc) hw
+  · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadSlot, hw] at hc
 
 /-- A field-backed load reads the tracked field value. -/
-theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
+theorem loadField_sound {f : Fn} {E : Env32} {S : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Machine.Access} {e : IExpr}
     (h : Holds f E S (unview m) ι) (ha : HasInt32 ι a ea)
     (hc : f.loadField S ea acc = some e) :
     HasInt32 ι (Machine.loadVal m.mem acc a) e := by
-  unfold Fn.loadField at hc
+  unfold NoCompiler.ISA.Armv7EM.Typed.Fn.loadField at hc
   split at hc
   case isFalse => cases hc
   rename_i hacc
@@ -160,68 +163,68 @@ theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
     rw [BitVec.toNat_ofInt, hgo, ← hea ι]
     have h0 := Int.emod_nonneg (ea.eval ι) (show (2 ^ 32 : Int) ≠ 0 by decide)
     omega
-  have hf' : Typed.CapW.fieldHolds 4 ι m.mem bc0 ⟨g.off.toNat, g.val, g.byte, false⟩ := by
+  have hf' : NoCompiler.Typed.CapW.fieldHolds 4 ι m.mem bc0 ⟨g.off.toNat, g.val, g.byte, false⟩ := by
     simpa [unview] using hf
   obtain ⟨n, al, sign⟩ := acc
   simp only at hacc hgb
-  refine Typed.fieldHolds_load (w := 32) (k := 4) (by decide) (by decide) hf'
+  refine NoCompiler.Typed.fieldHolds_load (w := 32) (k := 4) (by decide) (by decide) hf'
     (by rw [hoff]; exact haddr) ?_ ?_ (fun h => by cases h)
-  · rcases hacc with rfl | ⟨rfl, rfl⟩ <;> simp_all [Typed.fieldWidth]
+  · rcases hacc with rfl | ⟨rfl, rfl⟩ <;> simp_all [NoCompiler.Typed.fieldWidth]
   · rcases hacc with rfl | ⟨rfl, rfl⟩
     · right; simpa using hgb
     · left; rfl
 
-theorem loadTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Val}
+theorem loadTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Typed.Ty} {ι : Val}
     {m : MState 32 Reg Aux} {pc : Addr32} {dest : Reg4} {reserve : Nat} {scratch : Option IExpr}
     {acc : Machine.Access} {addr : VExp 32 Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc)
     (hw : 1 ≤ acc.bytes) (hal : 1 ≤ acc.align)
     (hscr : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x)
     (hc : f.loadTransfer S pc dest acc addr scratch reserve = some S') :
     ∃ m' trace ι', MOp.step sem m (.load (some dest) acc addr) = (.ok m', trace) ∧
       Holds f E S' (unview m') ι' ∧ (∀ x < f.transferFresh S reserve, ι' x = ι x) ∧
-      (∀ e ∈ trace, e.allowedBy ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)) := by
+      (∀ e ∈ trace, e.allowedBy ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)) := by
   cases hea : affine S pc addr scratch with
-  | none => simp [Fn.loadTransfer, hea] at hc
+  | none => simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, hea] at hc
   | some ea =>
-    by_cases hd : dest = Reg4.pc ∨ dest = Reg4.sp
-    · simp [Fn.loadTransfer, Fn.loadAt, hea, hd] at hc
+    by_cases hd : dest = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ dest = NoCompiler.ISA.Armv7EM.Reg4.sp
+    · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, hea, hd] at hc
     by_cases hck : f.memAccessOk S ea acc.bytes acc.align false = true
     · have ha := affineWith_sound h hpc hea hscr
       have ⟨halign, hperm⟩ := memAccessOk_sound sf he hpre h ha hw hal hck
       let a := addr.eval m
       let v := Machine.loadVal m.mem acc a
-      have hdest : dest ≠ Reg4.pc := fun e => hd (.inl e)
+      have hdest : dest ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun e => hd (.inl e)
       have hs : unview (m.setReg (some dest) v) = (unview m).setReg dest v := by
         simp [unview, MState.setReg, State.setReg, hdest]
       have hrun : MOp.step sem m (.load (some dest) acc addr) =
           (.ok (m.setReg (some dest) v), [.rd a acc.bytes]) := by
         simp [MOp.step, a, v, show (addr.eval m).toNat % acc.align = 0 from halign]
       have hp : ∀ e ∈ [.rd a acc.bytes],
-          Ev.allowedBy ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) e := by
+          Ev.allowedBy ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) e := by
         simpa [Ev.allowedBy] using hperm
       cases hslot : f.loadSlot S ea acc.bytes with
       | none =>
         cases hfld : f.loadField S ea acc with
         | none =>
-          simp [Fn.loadTransfer, Fn.loadAt, hea, hd, hck, hslot, hfld] at hc
+          simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, hea, hd, hck, hslot, hfld] at hc
           subst S'
           obtain ⟨hnext, hlow⟩ := h.writeFresh_sound sf hdest (Nat.le_max_left ..)
             (NoCompiler.Machine.loadVal_bound m.mem a acc)
           exact ⟨_, _, _, hrun, hs.symm ▸ hnext,
             hlow, hp⟩
         | some e =>
-          simp [Fn.loadTransfer, Fn.loadAt, hea, hd, hck, hslot, hfld] at hc
+          simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, hea, hd, hck, hslot, hfld] at hc
           subst S'
           have hv : HasInt32 ι v e := loadField_sound h ha hfld
           exact ⟨_, _, ι, hrun, hs.symm ▸ h.setReg_expr hdest hv, fun _ _ => rfl, hp⟩
       | some e =>
-        simp [Fn.loadTransfer, Fn.loadAt, hea, hd, hck, hslot] at hc
+        simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, hea, hd, hck, hslot] at hc
         subst S'
         have hv : HasInt32 ι v e := loadSlot_sound sf h ha hslot
         exact ⟨_, _, ι, hrun, hs.symm ▸ h.setReg_expr hdest hv, fun _ _ => rfl, hp⟩
-    · simp [Fn.loadTransfer, Fn.loadAt, hea, hd, hck] at hc
+    · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, hea, hd, hck] at hc
 
 private def skipsInIT (width : Nat) (allowBranch : Bool) : List Op → Bool
   | [.ite _ yes no] => skipsInIT width allowBranch yes && skipsInIT width allowBranch no
@@ -291,10 +294,10 @@ private theorem lower_skipsInIT {i : Instr} {ops : List Op} {s : State}
       · match width with
         | 2 => simp [itIllegal, hsIn] at hill
         | 0 | 1 | n + 3 => rfl
-    have hbr : (rd == Reg4.pc) = true → s.lastInITBlock = true := by
+    have hbr : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true → s.lastInITBlock = true := by
       intro hpc
       have hrd : rd.val = 15 := by
-        have : rd = Reg4.pc := eq_of_beq hpc
+        have : rd = NoCompiler.ISA.Armv7EM.Reg4.pc := eq_of_beq hpc
         rw [this]
       cases sf
       · simp [itIllegal, hsIn, Instr.isBranch, hrd] at hill; exact hill
@@ -302,7 +305,7 @@ private theorem lower_skipsInIT {i : Instr} {ops : List Op} {s : State}
         | 2 => simp [itIllegal, hsIn] at hill
         | 0 | 1 | n + 3 => simp [itIllegal, hsIn, Instr.isBranch, hrd] at hill; exact hill
     simp only [registerMove, hno16, Bool.false_eq_true, ↓reduceIte, List.nil_append, Instr.width]
-    exact hlin (rd == Reg4.pc) width _ hbr
+    exact hlin (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) width _ hbr
   case pop rl width =>
     cases hl
     have hbr : rl.getLsbD 15 = true → s.lastInITBlock = true := by
@@ -338,14 +341,14 @@ private theorem lower_skipsInIT {i : Instr} {ops : List Op} {s : State}
     exact hlin false _ _ (by simp)
 
 /-- A skipped IT-block instruction satisfies `InstrOk` and advances PC and IT state via the
-    shared lowering (`Lower.isa`), without unfolding `exec` or `access`. -/
+    shared lowering (`Lowering.isa`), without unfolding `exec` or `access`. -/
 theorem skipped_sound {prof : Profile} {P : Perm32} {i : Instr} {ops : List Op} {s : State}
     (hl : lowerFor prof i = some ops) (hsIn : s.inITBlock = true)
     (hch : condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = false)
     (hill : itIllegal i s = false) :
     InstrOk prof P i s ∧
       exec prof i s =
-        some { s with pc := s.pc + BitVec.ofNat 32 i.width, itState := State.itAdvance s.itState } := by
+        some { s with pc := s.pc + BitVec.ofNat 32 i.width, itState := NoCompiler.ISA.Armv7EM.State.itAdvance s.itState } := by
   have hl' := (lowerFor_some hl).2
   have hrun := skipsInIT_run (lower_skipsInIT hl' hsIn hill) hsIn hch id
   have hex := (isa prof).exec_of_run_ok (i := i) (s := s) hl (congrArg Prod.fst hrun)
@@ -355,18 +358,18 @@ theorem skipped_sound {prof : Profile} {P : Perm32} {i : Instr} {ops : List Op} 
   refine ⟨hok, ?_⟩
   change exec prof i s = some (unview (view ((s.setPc (s.pc + BitVec.ofNat 32 i.width)).advanceIT))) at hex
   rw [unview_view] at hex
-  have hnz : s.itState.toNat &&& 15 ≠ 0 := by simpa [State.inITBlock] using hsIn
-  simpa [State.setPc, State.advanceIT, State.inITBlock, hnz] using hex
+  have hnz : s.itState.toNat &&& 15 ≠ 0 := by simpa [NoCompiler.ISA.Armv7EM.State.inITBlock] using hsIn
+  simpa [State.setPc, NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, hnz] using hex
 
 /-- A taken `bl`/`blx` sets LR and preserves memory and all other non-PC registers, derived
-    directly from the shared lowering (`Lower.isa`) rather than unfolding `exec`. -/
+    directly from the shared lowering (`Lowering.isa`) rather than unfolding `exec`. -/
 theorem link_effects_lowered {prof : Profile} {i : Instr} {s t : State}
     (hi : (∃ imm, i = .bl imm) ∨ (∃ rm, i = .blx rm))
     (hill : itIllegal i s = false)
     (htake : s.inITBlock = true → condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = true)
     (hex : exec prof i s = some t) :
-    t.reg Reg4.lr = ((s.pc + BitVec.ofNat 32 i.width) ||| 1#32) ∧
-      t.mem = s.mem ∧ ∀ r, r ≠ Reg4.lr → r ≠ Reg4.pc → t.reg r = s.reg r := by
+    t.reg NoCompiler.ISA.Armv7EM.Reg4.lr = ((s.pc + BitVec.ofNat 32 i.width) ||| 1#32) ∧
+      t.mem = s.mem ∧ ∀ r, r ≠ NoCompiler.ISA.Armv7EM.Reg4.lr → r ≠ NoCompiler.ISA.Armv7EM.Reg4.pc → t.reg r = s.reg r := by
   have hskip : (s.inITBlock && !condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV) = false := by
     cases hs : s.inITBlock
     · rfl
@@ -377,7 +380,7 @@ theorem link_effects_lowered {prof : Profile} {i : Instr} {s t : State}
       · simp
       · simp [itIllegal, hs, Instr.isBranch] at hill; simp [hill]
     have hrun := (isa prof).run_ok_of_exec (i := .bl imm) (ops := branchLink imm) (s := s)
-      (by simp [isa, lowerFor, lower, Instr.feature, Profile.allowsFeature]) hex
+      (by simp [isa, lowerFor, lower, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature]) hex
     change (MOp.run sem (branchLink imm) (view s)).1 = .ok (view t) at hrun
     simp only [branchLink, withIT_branch_run, hlast, hskip, Bool.false_eq_true, ↓reduceIte] at hrun
     by_cases hodd : (((s.pc + 4#32) + BitVec.ofInt 32 imm) &&& 1#32 == 1#32) = true <;>
@@ -385,7 +388,7 @@ theorem link_effects_lowered {prof : Profile} {i : Instr} {s t : State}
         thumbBit, seqR, MState.setReg, MState.setRegs, sem, view, hodd] at hrun
     obtain ⟨hreg, hmem, -⟩ := hrun
     refine ⟨?_, hmem.symm, fun r hlr hpc => ?_⟩
-    · have := congrFun hreg (some Reg4.lr)
+    · have := congrFun hreg (some NoCompiler.ISA.Armv7EM.Reg4.lr)
       simpa [State.reg, Instr.width] using this.symm
     · have := congrFun hreg (some r)
       simpa [State.reg, hlr, hpc] using this.symm
@@ -394,7 +397,7 @@ theorem link_effects_lowered {prof : Profile} {i : Instr} {s t : State}
       · simp
       · simp [itIllegal, hs, Instr.isBranch] at hill; simp [hill]
     have hrun := (isa prof).run_ok_of_exec (i := .blx rm) (ops := branchLinkExchange rm) (s := s)
-      (by simp [isa, lowerFor, lower, Instr.feature, Profile.allowsFeature]) hex
+      (by simp [isa, lowerFor, lower, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature]) hex
     change (MOp.run sem (branchLinkExchange rm) (view s)).1 = .ok (view t) at hrun
     simp only [branchLinkExchange, withIT_branch_run, hlast, hskip, Bool.false_eq_true, ↓reduceIte] at hrun
     by_cases hodd : ((readReg rm).eval (view s) &&& 1#32 == 1#32) = true <;>
@@ -403,30 +406,33 @@ theorem link_effects_lowered {prof : Profile} {i : Instr} {s t : State}
     simp only [view, MState.mk.injEq] at hrun
     obtain ⟨hreg, hmem, -⟩ := hrun
     refine ⟨?_, hmem.symm, fun r hlr hpc => ?_⟩
-    · have := congrFun hreg (some Reg4.lr)
+    · have := congrFun hreg (some NoCompiler.ISA.Armv7EM.Reg4.lr)
       simpa [State.reg, Instr.width] using this.symm
     · have := congrFun hreg (some r)
       simpa [State.reg, hlr, hpc] using this.symm
 
-end Lower
+end NoCompiler.ISA.Armv7EM.Lowering
+
+namespace NoCompiler.ISA.Armv7EM.Typed
+open NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic
 namespace Fn.ValueFlow
 
 def HoldsFrom (f : Fn) (E : Env32) (entryVal : Val) (q : ValueFlow)
-    (m : MState 32 Lower.Reg Lower.Aux) : Prop :=
-  m.pc = (if q.returning then returnPc (E.s0.reg Reg4.lr) else q.pc) ∧ (∀ p ∈ q.ty.regs, p.1 ≠ Reg4.pc) ∧
+    (m : MState 32 Lowering.Reg Lowering.Aux) : Prop :=
+  m.pc = (if q.returning then returnPc (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr) else q.pc) ∧ (∀ p ∈ q.ty.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc) ∧
   q.scratch.maxVar ≤ q.reserve ∧
-  ∃ ι, Holds f E q.ty (Lower.unview m) ι ∧ HasInt32 ι (m.reg none) q.scratch ∧
+  ∃ ι, Holds f E q.ty (Lowering.unview m) ι ∧ HasInt32 ι (m.reg none) q.scratch ∧
     ∀ x < f.fresh, ι x = entryVal x
 
-private theorem known_reg {m : MState 32 Lower.Reg Lower.Aux} {q : ValueFlow} {ι : Val}
+private theorem known_reg {m : MState 32 Lowering.Reg Lowering.Aux} {q : ValueFlow} {ι : Val}
     (hs : HasInt32 ι (m.reg none) q.scratch) :
     ∀ r v, q.reg r = some v → m.reg r = v := by
   intro r v hv
   cases r with
-  | none => exact Lower.constantWord_sound hs hv
+  | none => exact NoCompiler.ISA.Armv7EM.Lowering.constantWord_sound hs hv
   | some r => simp [reg] at hv
 
-private theorem scratch_arg {m : MState 32 Lower.Reg Lower.Aux} {e : IExpr} {ι : Val}
+private theorem scratch_arg {m : MState 32 Lowering.Reg Lowering.Aux} {e : IExpr} {ι : Val}
     (hs : HasInt32 ι (m.reg none) e) :
     ∀ x, some e = some x → HasInt32 ι (m.reg none) x := by
   intro x hx
@@ -446,36 +452,36 @@ private theorem scratch_congr {f : Fn} {S : Ty} {reserve : Nat} {e : IExpr} {ι 
 
 private theorem below_transferFresh (f : Fn) (S : Ty) (reserve : Nat) {x : Nat}
     (hx : x < f.fresh) : x < f.transferFresh S reserve := by
-  unfold Fn.transferFresh
+  unfold NoCompiler.ISA.Armv7EM.Typed.Fn.transferFresh
   omega
 
 private theorem assign_noPc {f : Fn} {S S' : Ty} {pc : Addr32} {dest : Reg4}
-    {e : VExp 32 Lower.Reg} {scratch : Option IExpr} {reserve : Nat} (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
+    {e : VExp 32 Lowering.Reg} {scratch : Option IExpr} {reserve : Nat} (hn : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)
     (hc : f.assignTransfer S pc dest e scratch reserve = some S') :
-    ∀ p ∈ S'.regs, p.1 ≠ Reg4.pc := by
-  by_cases hd : dest = Reg4.pc
-  · simp [Fn.assignTransfer, hd] at hc
-  cases hv : Lower.affine S pc e scratch <;> simp [Fn.assignTransfer, hd, hv] at hc <;> subst S'
+    ∀ p ∈ S'.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+  by_cases hd : dest = NoCompiler.ISA.Armv7EM.Reg4.pc
+  · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.assignTransfer, hd] at hc
+  cases hv : NoCompiler.ISA.Armv7EM.Lowering.affine S pc e scratch <;> simp [NoCompiler.ISA.Armv7EM.Typed.Fn.assignTransfer, hd, hv] at hc <;> subst S'
   · exact Ty.writeFresh_noPc hn hd
   · exact Ty.setReg_noPc hn hd
 
 private theorem assignFreshWord {f : Fn} {E : Env32} {entryVal : Val} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {bound : Nat} (sf : StructFacts f)
-    (h : HoldsFrom f E entryVal q m) (r : Reg4) (v : Word32) (hr : r ≠ Reg4.pc) (hv : v.toNat < bound) :
-    HoldsFrom f E entryVal { q with ty := Fn.writeFresh q.ty r (f.transferFresh q.ty q.reserve) bound }
+    {m : MState 32 Lowering.Reg Lowering.Aux} {bound : Nat} (sf : StructFacts f)
+    (h : HoldsFrom f E entryVal q m) (r : Reg4) (v : Word32) (hr : r ≠ NoCompiler.ISA.Armv7EM.Reg4.pc) (hv : v.toNat < bound) :
+    HoldsFrom f E entryVal { q with ty := NoCompiler.ISA.Armv7EM.Typed.Fn.writeFresh q.ty r (f.transferFresh q.ty q.reserve) bound }
       (m.setReg (some r) v) := by
   obtain ⟨hpc, hn, hsMax, ι, h, hs, hl⟩ := h
   obtain ⟨hv, hlow⟩ := h.writeFresh_sound sf (x := f.transferFresh q.ty q.reserve) hr (Nat.le_max_left ..) hv
   let ι' : Val := fun y => if y == f.transferFresh q.ty q.reserve then Int.ofNat v.toNat else ι y
   refine ⟨hpc, Ty.writeFresh_noPc hn hr, hsMax, ι', ?_, ?_, ?_⟩
-  · simpa [Lower.unview, MState.setReg, State.setReg, hr, ι', Fn.transferFresh] using hv
+  · simpa [Lowering.unview, MState.setReg, State.setReg, hr, ι', NoCompiler.ISA.Armv7EM.Typed.Fn.transferFresh] using hv
   · simpa [MState.setReg, ι'] using scratch_congr hs hsMax hlow
   · intro x hx
     exact (hlow x (below_transferFresh f q.ty q.reserve hx)).trans (hl x hx)
 
 private theorem writeUnknowns_sound {f : Fn} {E : Env32} {entryVal : Val}
-    {q : ValueFlow} {m : MState 32 Lower.Reg Lower.Aux} (sf : StructFacts f)
-    {ds : List Lower.Reg} {ty : Ty} (values : List Word32)
+    {q : ValueFlow} {m : MState 32 Lowering.Reg Lowering.Aux} (sf : StructFacts f)
+    {ds : List Lowering.Reg} {ty : Ty} (values : List Word32)
     (h : HoldsFrom f E entryVal q m) (hc : writeUnknowns f q.reserve q.ty ds = some ty) :
     HoldsFrom f E entryVal { q with ty } (m.setRegs ds values) := by
   induction ds generalizing q m values with
@@ -486,11 +492,11 @@ private theorem writeUnknowns_sound {f : Fn} {E : Env32} {entryVal : Val}
     cases r with
     | none => cases hc
     | some rd =>
-      by_cases hr : rd = Reg4.pc
+      by_cases hr : rd = NoCompiler.ISA.Armv7EM.Reg4.pc
       · simp [writeUnknowns, hr] at hc
-      have hc' : writeUnknowns f q.reserve (Fn.writeFresh q.ty rd (f.transferFresh q.ty q.reserve) (2 ^ 32))
+      have hc' : writeUnknowns f q.reserve (NoCompiler.ISA.Armv7EM.Typed.Fn.writeFresh q.ty rd (f.transferFresh q.ty q.reserve) (2 ^ 32))
           ds = some ty := by simpa [writeUnknowns, hr] using hc
-      let q' : ValueFlow := { q with ty := Fn.writeFresh q.ty rd (f.transferFresh q.ty q.reserve) (2 ^ 32) }
+      let q' : ValueFlow := { q with ty := NoCompiler.ISA.Armv7EM.Typed.Fn.writeFresh q.ty rd (f.transferFresh q.ty q.reserve) (2 ^ 32) }
       cases values with
       | nil =>
         have he : m.setReg (some rd) (m.reg (some rd)) = m := by
@@ -504,7 +510,7 @@ private theorem writeUnknowns_sound {f : Fn} {E : Env32} {entryVal : Val}
       | cons v vs =>
         exact ih (q := q') vs (assignFreshWord sf h rd v hr v.isLt) hc'
 
-private theorem setRegsAuxFlags (m : MState 32 Lower.Reg Lower.Aux) (ds : List Lower.Reg)
+private theorem setRegsAuxFlags (m : MState 32 Lowering.Reg Lowering.Aux) (ds : List Lowering.Reg)
     (vs : List Word32) :
     (m.setRegs ds vs).aux = m.aux ∧ (m.setRegs ds vs).flags = m.flags := by
   induction ds generalizing m vs with
@@ -515,38 +521,38 @@ private theorem setRegsAuxFlags (m : MState 32 Lower.Reg Lower.Aux) (ds : List L
     | cons v vs => exact ih (m.setReg r v) vs
 
 private theorem setQFrom {f : Fn} {E : Env32} {entryVal : Val} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} (h : HoldsFrom f E entryVal q m) (Q : Bool) :
+    {m : MState 32 Lowering.Reg Lowering.Aux} (h : HoldsFrom f E entryVal q m) (Q : Bool) :
     HoldsFrom f E entryVal q { m with flags := { m.flags with q := Q } } := by
   obtain ⟨hp, hn, hsMax, ι, h, hs, hl⟩ := h
   exact ⟨hp, hn, hsMax, ι, ⟨h.live, h.it, h.prot, h.regs, h.facts, h.flags, h.slots4, h.frame, h.fld⟩, hs, hl⟩
 
 private theorem store_noPc {f : Fn} {S S' : Ty} {pc : Addr32}
-    {acc : Machine.Access} {addr value : VExp 32 Lower.Reg} {scratch : Option IExpr}
-    (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
+    {acc : Machine.Access} {addr value : VExp 32 Lowering.Reg} {scratch : Option IExpr}
+    (hn : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)
     (hc : f.storeTransfer S pc acc addr value scratch = some S') :
-    ∀ p ∈ S'.regs, p.1 ≠ Reg4.pc := by
-  cases he : Lower.affine S pc addr scratch with
-  | none => simp [Fn.storeTransfer, he] at hc
+    ∀ p ∈ S'.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+  cases he : NoCompiler.ISA.Armv7EM.Lowering.affine S pc addr scratch with
+  | none => simp [NoCompiler.ISA.Armv7EM.Typed.Fn.storeTransfer, he] at hc
   | some ea =>
     by_cases hk : f.memAccessOk S ea acc.bytes acc.align true = true <;>
-      simp [Fn.storeTransfer, Fn.storeAt, he, hk] at hc
+      simp [NoCompiler.ISA.Armv7EM.Typed.Fn.storeTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.storeAt, he, hk] at hc
     subst S'
-    unfold Fn.storeUpdate
+    unfold NoCompiler.ISA.Armv7EM.Typed.Fn.storeUpdate
     split <;> exact hn
 
 private theorem load_noPc {f : Fn} {S S' : Ty} {pc : Addr32} {dest : Reg4}
-    {acc : Machine.Access} {addr : VExp 32 Lower.Reg} {scratch : Option IExpr} {reserve : Nat}
-    (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
+    {acc : Machine.Access} {addr : VExp 32 Lowering.Reg} {scratch : Option IExpr} {reserve : Nat}
+    (hn : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)
     (hc : f.loadTransfer S pc dest acc addr scratch reserve = some S') :
-    ∀ p ∈ S'.regs, p.1 ≠ Reg4.pc := by
-  cases he : Lower.affine S pc addr scratch with
-  | none => simp [Fn.loadTransfer, he] at hc
+    ∀ p ∈ S'.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by
+  cases he : NoCompiler.ISA.Armv7EM.Lowering.affine S pc addr scratch with
+  | none => simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, he] at hc
   | some ea =>
-    by_cases hd : dest = Reg4.pc ∨ dest = Reg4.sp
-    · simp [Fn.loadTransfer, Fn.loadAt, he, hd] at hc
-    have hp : dest ≠ Reg4.pc := fun e => hd (.inl e)
+    by_cases hd : dest = NoCompiler.ISA.Armv7EM.Reg4.pc ∨ dest = NoCompiler.ISA.Armv7EM.Reg4.sp
+    · simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, he, hd] at hc
+    have hp : dest ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun e => hd (.inl e)
     by_cases hk : f.memAccessOk S ea acc.bytes acc.align false = true <;>
-      simp [Fn.loadTransfer, Fn.loadAt, he, hd, hk] at hc
+      simp [NoCompiler.ISA.Armv7EM.Typed.Fn.loadTransfer, NoCompiler.ISA.Armv7EM.Typed.Fn.loadAt, he, hd, hk] at hc
     cases hslot : f.loadSlot S ea acc.bytes <;> simp only [hslot, Option.some.injEq] at hc
     · cases hfld : f.loadField S ea acc <;> simp only [hfld, Option.some.injEq] at hc <;> subst S'
       · exact Ty.writeFresh_noPc hn hp
@@ -554,8 +560,8 @@ private theorem load_noPc {f : Fn} {S S' : Ty} {pc : Addr32} {dest : Reg4}
     · subst S'; exact Ty.setReg_noPc hn hp
 
 private theorem guardGoal_eval {f : Fn} {E : Env32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {c : CExp 32 Lower.Reg} {p : Constr}
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {c : CExp 32 Lowering.Reg} {p : Constr}
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hscr : HasInt32 ι (m.reg none) q.scratch)
     (hc : q.guardGoal c = some p) (hs : p.holds ι) : c.eval m = true := by
   unfold guardGoal at hc
@@ -564,7 +570,7 @@ private theorem guardGoal_eval {f : Fn} {E : Env32} {q : ValueFlow}
     by_cases ht : mask = 3#32 ∧ zero = 0#32 <;> simp [ht] at hc
     obtain ⟨rfl, rfl⟩ := ht
     obtain ⟨a, ha, rfl⟩ := hc
-    have hv := Lower.affineWith_sound h hp ha (scratch_arg hscr)
+    have hv := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr)
     have hd : a.eval ι % 4 = 0 := by
       simpa [Constr.holds, Constr.eval] using hs
     rw [hasInt32_iff, show (2 : Int) ^ 32 = 4294967296 from rfl] at hv
@@ -578,7 +584,7 @@ private theorem guardGoal_eval {f : Fn} {E : Env32} {q : ValueFlow}
     by_cases hz : zero = 0#32 <;> simp [hz] at hc
     subst zero
     obtain ⟨a, ha, rfl⟩ := hc
-    have hv := Lower.affineWith_sound h hp ha (scratch_arg hscr)
+    have hv := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr)
     have hnon : (e.eval m) ≠ 0#32 := by
       intro he
       rw [he, hasInt32_iff] at hv
@@ -598,66 +604,66 @@ private theorem addWithCarry_comm (x y : Word32) (c : Bool) :
   rw [h1, h2]
 
 private theorem flagsTransfer_sound {f : Fn} {E : Env32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {fe : FlagExp 32 Lower.Reg} {fl : Flags32}
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {fe : FlagExp 32 Lowering.Reg} {fl : Flags32}
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hscr : HasInt32 ι (m.reg none) q.scratch)
     (hf : q.flagsTransfer fe = some fl) :
-    FlagsHold fl (Lower.unview { m with flags := fe.eval m }) ι := by
+    FlagsHold fl (Lowering.unview { m with flags := fe.eval m }) ι := by
   unfold flagsTransfer at hf
   split at hf
   next a b =>
-    cases ha : Lower.affine q.ty q.pc a (some q.scratch) <;> cases hb : Lower.affine q.ty q.pc b (some q.scratch) <;>
+    cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc a (some q.scratch) <;> cases hb : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc b (some q.scratch) <;>
       simp [ha, hb] at hf
     subst fl
-    exact ⟨_, _, Lower.affineWith_sound h hp ha (scratch_arg hscr), Lower.affineWith_sound h hp hb (scratch_arg hscr),
-      by simp [Lower.unview, FlagExp.eval, CExp.eval, VExp.eval, Lower.addWithCarry_flags]⟩
+    exact ⟨_, _, NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr), NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp hb (scratch_arg hscr),
+      by simp [Lowering.unview, FlagExp.eval, CExp.eval, VExp.eval, NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags]⟩
   next b a _ =>
-    cases ha : Lower.affine q.ty q.pc a (some q.scratch) <;> cases hb : Lower.affine q.ty q.pc b (some q.scratch) <;>
+    cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc a (some q.scratch) <;> cases hb : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc b (some q.scratch) <;>
       simp [ha, hb] at hf
     subst fl
-    refine ⟨_, _, Lower.affineWith_sound h hp ha (scratch_arg hscr), Lower.affineWith_sound h hp hb (scratch_arg hscr), ?_⟩
-    simp only [Lower.unview, FlagExp.eval, CExp.eval, VExp.eval,
-      Lower.addWithCarry_flags]
+    refine ⟨_, _, NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr), NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp hb (scratch_arg hscr), ?_⟩
+    simp only [Lowering.unview, FlagExp.eval, CExp.eval, VExp.eval,
+      NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags]
     rw [addWithCarry_comm (~~~(b.eval m)) (a.eval m) true]
     simp
   next a b _ =>
-    cases ha : Lower.affine q.ty q.pc a (some q.scratch) <;> simp [ha] at hf
+    cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc a (some q.scratch) <;> simp [ha] at hf
     subst fl
-    exact ⟨_, ~~~b, Lower.affineWith_sound h hp ha (scratch_arg hscr), (by simp [HasInt32, BitVec.toNat_not]),
-      by simp [Lower.unview, FlagExp.eval, CExp.eval, VExp.eval, Lower.addWithCarry_flags]⟩
+    exact ⟨_, ~~~b, NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr), (by simp [HasInt32, BitVec.toNat_not]),
+      by simp [Lowering.unview, FlagExp.eval, CExp.eval, VExp.eval, NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags]⟩
   next a b =>
-    cases ha : Lower.affine q.ty q.pc a (some q.scratch) <;> cases hb : Lower.affine q.ty q.pc b (some q.scratch) <;>
+    cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc a (some q.scratch) <;> cases hb : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc b (some q.scratch) <;>
       simp [ha, hb] at hf
     subst fl
-    exact ⟨_, _, Lower.affineWith_sound h hp ha (scratch_arg hscr), Lower.affineWith_sound h hp hb (scratch_arg hscr),
-      by simp [Lower.unview, FlagExp.eval, CExp.eval, VExp.eval, Lower.addWithCarry_flags]⟩
+    exact ⟨_, _, NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hscr), NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp hb (scratch_arg hscr),
+      by simp [Lowering.unview, FlagExp.eval, CExp.eval, VExp.eval, NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags]⟩
   next => cases hf
 
 private theorem returnsToLink_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {target : VExp 32 Lower.Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {target : VExp 32 Lowering.Reg}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch)
-    (hc : returnsToLink f q target = true) : target.eval m = E.s0.reg Reg4.lr := by
+    (hc : returnsToLink f q target = true) : target.eval m = E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr := by
   cases lh : f.lrVar with
-  | none => simp [returnsToLink, Fn.lrExpr, lh] at hc
+  | none => simp [returnsToLink, NoCompiler.ISA.Armv7EM.Typed.Fn.lrExpr, lh] at hc
   | some x =>
-    cases ha : Lower.affine q.ty q.pc target (some q.scratch) with
-    | none => simp [returnsToLink, Fn.lrExpr, lh, ha] at hc
+    cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc target (some q.scratch) with
+    | none => simp [returnsToLink, NoCompiler.ISA.Armv7EM.Typed.Fn.lrExpr, lh, ha] at hc
     | some a =>
-      simp [returnsToLink, Fn.lrExpr, lh, ha] at hc
-      have hv := Lower.affineWith_sound h hp ha (scratch_arg hs)
+      simp [returnsToLink, NoCompiler.ISA.Armv7EM.Typed.Fn.lrExpr, lh, ha] at hc
+      have hv := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hs)
       have hm := hasInt32_of_eqMod32 hv (ent_sound hc ι (baseFacts_hold sf he rfl hpre h))
-      have hx : ι x = Int.ofNat (E.s0.reg Reg4.lr).toNat := by
+      have hx : ι x = Int.ofNat (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr).toNat := by
         have hmem := lookup_mem lh
         rw [h.prot x (List.mem_append_right _ (List.mem_map.2 ⟨_, hmem, rfl⟩))]
         exact entryVal_reg sf.regVarNodup E.ιp E.s0 hmem
       exact HasIntW.word_eq hm (HasIntW.of_var hx)
 
 private theorem returnGuard_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {c : CExp 32 Lower.Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {c : CExp 32 Lowering.Reg}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch)
     (hc : returnGuard f q c = true) : c.eval m = true := by
   unfold returnGuard at hc
@@ -667,18 +673,18 @@ private theorem returnGuard_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlo
     obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, ha⟩, hb⟩ := hc
     have ha' := returnsToLink_sound sf he hpre h hp hs ha
     have hb' := returnsToLink_sound sf he hpre h hp hs hb
-    have ht : (E.s0.reg Reg4.lr)[0] = true := he.lrThumb
+    have ht : (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr)[0] = true := he.lrThumb
     have hlt := he.lrNotExc
     simp [CExp.eval, VExp.eval, BinOp.eval, BitVec.ult, ha', hb',
       BitVec.and_one_eq_setWidth_ofBool_getLsbD, ht, hlt]
   next => cases hc
 
 private theorem returnTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {e : VExp 32 Lower.Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {e : VExp 32 Lowering.Reg}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch)
-    (hc : returnTarget f q e = true) : e.eval m = returnPc (E.s0.reg Reg4.lr) := by
+    (hc : returnTarget f q e = true) : e.eval m = returnPc (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr) := by
   unfold returnTarget at hc
   split at hc
   next target mask =>
@@ -688,13 +694,13 @@ private theorem returnTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFl
   next => cases hc
 
 private theorem calleePointer_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {e : VExp 32 Lower.Reg} {tgt : Addr32}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {e : VExp 32 Lowering.Reg} {tgt : Addr32}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch) (hc : calleePointer f q e = some tgt) :
-    (e.eval m)[0] = true ∧ (Lower.maskThumb e).eval m = tgt := by
+    (e.eval m)[0] = true ∧ (NoCompiler.ISA.Armv7EM.Lowering.maskThumb e).eval m = tgt := by
   unfold calleePointer at hc
-  cases ha : Lower.affine q.ty q.pc e (some q.scratch) with
+  cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc e (some q.scratch) with
   | none => simp [ha] at hc
   | some a =>
     rw [ha] at hc
@@ -711,7 +717,7 @@ private theorem calleePointer_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueF
       have ⟨htEven, htLt, _⟩ := sf.calleesOk (t, σ) (List.mem_of_find?_eq_some hfind)
       dsimp only at htEven htLt
       have heq := List.find?_some hfind
-      have hv := Lower.affineWith_sound h hp ha (scratch_arg hs)
+      have hv := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hp ha (scratch_arg hs)
       have hm := hasInt32_of_eqMod32 hv (ent_sound heq ι (baseFacts_hold sf he rfl hpre h))
       have hptr : e.eval m = BitVec.ofNat 32 (t.toNat + 1) := by
         rw [hasInt32_iff] at hm
@@ -730,9 +736,9 @@ private theorem calleePointer_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueF
         exact even_or_one_and_mask htEven
 
 private theorem calleeGuard_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {c : CExp 32 Lower.Reg}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {c : CExp 32 Lowering.Reg}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch) (hc : calleeGuard f q c = true) : c.eval m = true := by
   unfold calleeGuard at hc
   split at hc
@@ -747,9 +753,9 @@ private theorem calleeGuard_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlo
   next => cases hc
 
 private theorem calleeTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {e : VExp 32 Lower.Reg} {tgt : Addr32}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {e : VExp 32 Lowering.Reg} {tgt : Addr32}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch) (hc : calleeTarget f q e = some tgt) : e.eval m = tgt := by
   unfold calleeTarget at hc
   split at hc
@@ -760,9 +766,9 @@ private theorem calleeTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFl
   next => cases hc
 
 private theorem knownTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlow}
-    {m : MState 32 Lower.Reg Lower.Aux} {ι : Val} {e : VExp 32 Lower.Reg} {pc : Addr32}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
+    {m : MState 32 Lowering.Reg Lowering.Aux} {ι : Val} {e : VExp 32 Lowering.Reg} {pc : Addr32}
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (h : Holds f E q.ty (Lowering.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch) (hc : knownTarget f q e = some pc) : e.eval m = pc := by
   cases hk : NoCompiler.Machine.Known.eval q.reg q.pc flag e with
   | none =>
@@ -774,8 +780,8 @@ private theorem knownTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlo
     exact NoCompiler.Machine.Known.eval_sound (known_reg hs) hp (by simp [flag]) hk
 
 theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0) :
-    NoCompiler.Machine.Transfer.Sound (transfer f) Lower.sem ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0) :
+    NoCompiler.Machine.Transfer.Sound (transfer f) Lowering.sem ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
       (HoldsFrom f E entryVal) := by
   constructor
   · intro q q' op m hc hm
@@ -785,10 +791,10 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       case «opaque» op ds srcs =>
         cases op <;> cases ds <;> cases srcs <;> simp [transfer, step, hret] at hc
         subst q'
-        let it := Lower.Flow.advance q.ty.it
+        let it := NoCompiler.ISA.Armv7EM.Lowering.Flow.advance q.ty.it
         have hit : m.aux.1 = q.ty.it := h.it
         refine ⟨{ m with aux := (it, m.aux.2) }, [], ?_, ⟨by simpa [hret] using hpc, hn, hsMax, ι, ?_, hs, hl⟩, by simp⟩
-        · simp [MOp.step, Lower.sem, MState.setRegs, it, Lower.Flow.advance, hit]
+        · simp [MOp.step, Lowering.sem, MState.setRegs, it, NoCompiler.ISA.Armv7EM.Lowering.Flow.advance, hit]
         · exact h.setPc_it hn m.pc it
     have hactive : q.returning = false := Bool.eq_false_iff.mpr hret
     simp only [hactive, Bool.false_eq_true, ↓reduceIte] at hpc
@@ -796,19 +802,19 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
     case setReg dest e =>
       cases dest with
       | none =>
-        cases hv : Lower.affine q.ty q.pc e (some q.scratch) with
+        cases hv : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc e (some q.scratch) with
         | none => simp [transfer, step, stepLocal, hactive, hv] at hc
         | some scratch =>
           by_cases hb : scratch.maxVar ≤ q.reserve <;> simp [transfer, step, stepLocal, hactive, hv, hb] at hc
           subst q'
-          have he := Lower.affineWith_sound h hpc hv (scratch_arg hs)
+          have he := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hpc hv (scratch_arg hs)
           refine ⟨m.setReg none (e.eval m), [], rfl, ⟨by simpa [MState.setReg, hactive] using hpc, hn, hb, ι, ?_, ?_, hl⟩, by simp⟩
-          · simpa [Lower.unview, MState.setReg] using h
+          · simpa [Lowering.unview, MState.setReg] using h
           · simpa [MState.setReg] using he
       | some dest =>
         cases hv : f.assignTransfer q.ty q.pc dest e (some q.scratch) q.reserve <;> simp [transfer, step, stepLocal, hactive, hv] at hc
         subst q'
-        obtain ⟨m', ι', hrun, hnext, hlow⟩ := Lower.assignTransfer_sound sf h hpc (scratch_arg hs) hv
+        obtain ⟨m', ι', hrun, hnext, hlow⟩ := NoCompiler.ISA.Armv7EM.Lowering.assignTransfer_sound sf h hpc (scratch_arg hs) hv
         have hm' : m.setReg (some dest) (e.eval m) = m' := by
           simpa [MOp.step] using hrun
         subst m'
@@ -839,7 +845,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       by_cases hw : 0 < acc.bytes <;> by_cases ha : 0 < acc.align <;>
         simp [transfer, step, stepLocal, hactive, hw, ha] at hc
       obtain ⟨ty, ht, rfl⟩ := hc
-      obtain ⟨m', es, hr, h', hperm⟩ := Lower.storeTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
+      obtain ⟨m', es, hr, h', hperm⟩ := NoCompiler.ISA.Armv7EM.Lowering.storeTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
       let bytes := Machine.writeLE m.mem (addr.eval m) (value.eval m).toNat acc.bytes
       have hm : m' = { m with mem := bytes } := by
         dsimp only [bytes]
@@ -852,7 +858,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       cases dest with
       | none =>
         simp only [stepLocal, loadScratch] at hc
-        cases ha : Lower.affine q.ty q.pc addr (some q.scratch) with
+        cases ha : NoCompiler.ISA.Armv7EM.Lowering.affine q.ty q.pc addr (some q.scratch) with
         | none => simp [ha] at hc
         | some ea =>
           by_cases hbytes : 0 < acc.bytes <;> by_cases halign : 0 < acc.align <;>
@@ -864,22 +870,22 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
             | some scratch =>
               by_cases hb : scratch.maxVar ≤ q.reserve <;> simp [hslot, hb] at hc
               subst q'
-              have hea := Lower.affineWith_sound h hpc ha (scratch_arg hs)
-              have hread := Lower.loadSlot_sound sf h hea hslot
+              have hea := NoCompiler.ISA.Armv7EM.Lowering.affineWith_sound h hpc ha (scratch_arg hs)
+              have hread := NoCompiler.ISA.Armv7EM.Lowering.loadSlot_sound sf h hea hslot
               have ⟨hal, hperm⟩ := memAccessOk_sound sf he hpre h hea
                 hbytes halign hcheck
               let t := m.setReg none (Machine.loadVal m.mem acc (addr.eval m))
               refine ⟨t, [.rd (addr.eval m) acc.bytes], ?_,
                 ⟨by simpa [t, MState.setReg, hactive] using hpc, hn, hb, ι, ?_, ?_, hl⟩, ?_⟩
               · simp [MOp.step, t, show (addr.eval m).toNat % acc.align = 0 from hal]
-              · simpa [t, Lower.unview, MState.setReg] using h
+              · simpa [t, Lowering.unview, MState.setReg] using h
               · simpa [t, MState.setReg] using hread
               · simpa [Ev.allowedBy] using hperm
       | some dest =>
         by_cases hw : 0 < acc.bytes <;> by_cases ha : 0 < acc.align <;>
           simp [transfer, step, stepLocal, hactive, hw, ha] at hc
         obtain ⟨ty, ht, rfl⟩ := hc
-        obtain ⟨m', es, ι', hr, h', hlow, hperm⟩ := Lower.loadTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
+        obtain ⟨m', es, ι', hr, h', hlow, hperm⟩ := NoCompiler.ISA.Armv7EM.Lowering.loadTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
         have hm : m' = m.setReg (some dest) (Machine.loadVal m.mem acc (addr.eval m)) := by
           by_cases hal : (addr.eval m).toNat % acc.align = 0 <;>
             simp [MOp.step, hal] at hr
@@ -916,7 +922,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
             cases r with
             | none => simp [transfer, step] at hc
             | some rd =>
-              by_cases hr : rd = Reg4.pc <;> simp [transfer, step, stepLocal, hactive, hr] at hc
+              by_cases hr : rd = NoCompiler.ISA.Armv7EM.Reg4.pc <;> simp [transfer, step, stepLocal, hactive, hr] at hc
               subst q'
               let output := operation (srcs.map m.reg) m.flags
               let t := m.setReg (some rd) output.1.val
@@ -941,7 +947,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       case wideMultiply signed accumulate =>
         cases hwrite : writeUnknowns f q.reserve q.ty ds <;> simp [transfer, step, stepLocal, hactive, hwrite] at hc
         subst q'
-        let outputs := Lower.wideMultiplyWords signed accumulate (srcs.map m.reg)
+        let outputs := NoCompiler.ISA.Armv7EM.Lowering.wideMultiplyWords signed accumulate (srcs.map m.reg)
         have ht := writeUnknowns_sound sf outputs
           (q := q) (entryVal := entryVal)
           ⟨by simpa [MState.setReg, hactive] using hpc, hn, hsMax, ι, h, hs, hl⟩ hwrite
@@ -952,7 +958,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       case wideHalfMultiply nTop mTop =>
         cases hwrite : writeUnknowns f q.reserve q.ty ds <;> simp [transfer, step, stepLocal, hactive, hwrite] at hc
         subst q'
-        let outputs := Lower.wideHalfMultiplyWords nTop mTop (srcs.map m.reg)
+        let outputs := NoCompiler.ISA.Armv7EM.Lowering.wideHalfMultiplyWords nTop mTop (srcs.map m.reg)
         have ht := writeUnknowns_sound sf outputs
           (q := q) (entryVal := entryVal)
           ⟨by simpa [MState.setReg, hactive] using hpc, hn, hsMax, ι, h, hs, hl⟩ hwrite
@@ -963,7 +969,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       case wideDualMultiply swap =>
         cases hwrite : writeUnknowns f q.reserve q.ty ds <;> simp [transfer, step, stepLocal, hactive, hwrite] at hc
         subst q'
-        let outputs := Lower.wideDualMultiplyWords swap (srcs.map m.reg)
+        let outputs := NoCompiler.ISA.Armv7EM.Lowering.wideDualMultiplyWords swap (srcs.map m.reg)
         have ht := writeUnknowns_sound sf outputs
           (q := q) (entryVal := entryVal)
           ⟨by simpa [MState.setReg, hactive] using hpc, hn, hsMax, ι, h, hs, hl⟩ hwrite
@@ -980,18 +986,18 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
           have hit : m.aux.1 = q.ty.it := h.it
           let word := if q.ty.it.toNat &&& 15 = 0 then 0#32 else 1#32
           refine ⟨m.setReg none word, [], ?_, ⟨by simpa [MState.setReg, hactive] using hpc, hn, ?_, ι, ?_, ?_, hl⟩, by simp⟩
-          · simp [MOp.step, Lower.sem, MState.setRegs, MState.setReg, hit, word]
+          · simp [MOp.step, Lowering.sem, MState.setRegs, MState.setReg, hit, word]
           · simp [IExpr.maxVar, IExpr.lit]
-          · simpa [Lower.unview, MState.setReg] using h
+          · simpa [Lowering.unview, MState.setReg] using h
           · by_cases hz : q.ty.it.toNat &&& 15 = 0 <;>
               simp [word, hz, MState.setReg, HasInt32, HasIntW, IExpr.eval_lit]
       case advanceIT =>
         cases ds <;> cases srcs <;> simp [transfer, step] at hc
         subst q'
-        let it := Lower.Flow.advance q.ty.it
+        let it := NoCompiler.ISA.Armv7EM.Lowering.Flow.advance q.ty.it
         have hit : m.aux.1 = q.ty.it := h.it
         refine ⟨{ m with aux := (it, m.aux.2) }, [], ?_, ⟨by simpa [MState.setReg, hactive] using hpc, hn, hsMax, ι, ?_, hs, hl⟩, by simp⟩
-        · simp [MOp.step, Lower.sem, MState.setRegs, it, Lower.Flow.advance, hit]
+        · simp [MOp.step, Lowering.sem, MState.setRegs, it, NoCompiler.ISA.Armv7EM.Lowering.Flow.advance, hit]
         · exact h.setPc_it hn m.pc it
       all_goals simp [transfer, step] at hc
   · intro q c m hm
@@ -1005,23 +1011,23 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
       · exact ⟨q, by simp [transfer, heq, hc], hpc, hn, hsMax, ι, h, hs, hl⟩
 
 theorem checkExecuted_sound {f : Fn} {E : Env32} {D : Dom32} {S : Ty} {s : State}
-    {ι : Val} {prof : Profile} {i : Instr} {width : Nat} {ops body : List Lower.Op}
+    {ι : Val} {prof : Profile} {i : Instr} {width : Nat} {ops body : List Lowering.Op}
     {pc : Addr32} {post : ValueFlow → Bool}
-    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
+    (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S s ι) (hpc : s.pc = pc)
-    (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
+    (hn : ∀ p ∈ S.regs, p.1 ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)
     (htake : s.inITBlock = true → condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = true)
     (hprof : prof.allowsFeature i.feature = true)
-    (hl : Lower.lower i = some ops)
-    (hb : Lower.takenBody width (branchAllowed S) ops = some body)
+    (hl : Lowering.lower i = some ops)
+    (hb : NoCompiler.ISA.Armv7EM.Lowering.takenBody width (branchAllowed S) ops = some body)
     (hc : check f S pc body post = true) :
-    let P := ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
+    let P := ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
     ∃ s' q ι', InstrOk prof P i s ∧ exec prof i s = some s' ∧
-      s'.pc = (if q.returning then returnPc (E.s0.reg Reg4.lr) else q.pc) ∧
+      s'.pc = (if q.returning then returnPc (E.s0.reg NoCompiler.ISA.Armv7EM.Reg4.lr) else q.pc) ∧
       Holds f E q.ty s' ι' ∧ (∀ x < f.fresh, ι' x = ι x) ∧ post q = true := by
-  let P := ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
-  have hi : HoldsFrom f E ι ⟨S, pc, .lit 0, S.maxVar, false⟩ (Lower.view s) :=
-    ⟨hpc, hn, Nat.zero_le _, ι, Lower.unview_view s ▸ h, HasIntW.zero, fun _ _ => rfl⟩
+  let P := ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
+  have hi : HoldsFrom f E ι ⟨S, pc, .lit 0, S.maxVar, false⟩ (Lowering.view s) :=
+    ⟨hpc, hn, Nat.zero_le _, ι, Lowering.unview_view s ▸ h, HasIntW.zero, fun _ _ => rfl⟩
   obtain ⟨m, es, q, hrun, hm, hp, hperm⟩ := NoCompiler.Machine.Transfer.check_sound
     (sound sf he hpre) hi hc
   have hskip : (s.inITBlock && !condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV) = false := by
@@ -1030,28 +1036,28 @@ theorem checkExecuted_sound {f : Fn} {E : Env32} {D : Dom32} {S : Ty} {s : State
     · simp [htake hs]
   have hbranch (ha : branchAllowed S = true) : (s.inITBlock && !s.lastInITBlock) = false := by
     simp only [branchAllowed, Bool.or_eq_true, beq_iff_eq] at ha
-    simp only [State.inITBlock, State.lastInITBlock, h.it]
+    simp only [NoCompiler.ISA.Armv7EM.State.inITBlock, NoCompiler.ISA.Armv7EM.State.lastInITBlock, h.it]
     rcases ha with hz | hl
     · simp [hz]
     · simp [hl]
-  have hrun' : MOp.run Lower.sem ops (Lower.view s) =
+  have hrun' : MOp.run Lowering.sem ops (Lowering.view s) =
       (.ok (m.setReg none 0), es) := by
-    rw [Lower.takenBody_run hb hskip hbranch, hrun]
+    rw [NoCompiler.ISA.Armv7EM.Lowering.takenBody_run hb hskip hbranch, hrun]
     simp [seqR]
-  have hmu : Lower.unview (m.setReg none 0) = Lower.unview m := by
-    simp [Lower.unview, MState.setReg]
-  have hlp : (Lower.isa prof).lower i = some ops := by
-    simp [Lower.isa, Lower.lowerFor, hprof, hl]
-  have hx := (Lower.isa prof).exec_of_run_ok (i := i) (s := s) hlp (congrArg Prod.fst hrun')
-  change exec prof i s = some (Lower.unview (m.setReg none 0)) at hx
+  have hmu : Lowering.unview (m.setReg none 0) = Lowering.unview m := by
+    simp [Lowering.unview, MState.setReg]
+  have hlp : (Lowering.isa prof).lower i = some ops := by
+    simp [Lowering.isa, NoCompiler.ISA.Armv7EM.Lowering.lowerFor, hprof, hl]
+  have hx := (Lowering.isa prof).exec_of_run_ok (i := i) (s := s) hlp (congrArg Prod.fst hrun')
+  change exec prof i s = some (Lowering.unview (m.setReg none 0)) at hx
   rw [hmu] at hx
-  have hok := ((Lower.isa prof).lower_access_ok P hlp (congrArg Prod.fst hrun')).mpr
+  have hok := ((Lowering.isa prof).lower_access_ok P hlp (congrArg Prod.fst hrun')).mpr
     (by
-      change ∀ e ∈ (MOp.run Lower.sem ops (Lower.view s)).2, e.allowedBy P
+      change ∀ e ∈ (MOp.run Lowering.sem ops (Lowering.view s)).2, e.allowedBy P
       simpa [hrun'] using hperm)
   obtain ⟨hpc', _, _, ι', h', _, hlow⟩ := hm
-  exact ⟨Lower.unview m, q, ι', hok, hx, hpc', h', hlow, hp⟩
+  exact ⟨Lowering.unview m, q, ι', hok, hx, hpc', h', hlow, hp⟩
 
 end Fn.ValueFlow
 
-end NoCompiler.Armv7em
+end NoCompiler.ISA.Armv7EM.Typed

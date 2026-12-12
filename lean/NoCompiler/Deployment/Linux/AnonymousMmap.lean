@@ -45,19 +45,19 @@ def extend (base : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outco
 
 /-- Compose the anonymous mapping fragment and the single-hart FENCE
 semantics with the existing Linux process and response-selection APIs. -/
-def machine (img : RV64Mixed.Image)
+def machine (img : NoCompiler.ISA.RV64.Mixed.Image)
     (pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS) :
     Config NoCompiler.Deployment.Linux.LPSStartup.OS → Result NoCompiler.Deployment.Linux.LPSStartup.OS → Prop :=
   SequentialFence img (fun os => os.vm.canFetch)
     (Step img (fun os => os.vm.perm) (fun os => os.vm.canFetch)
       (Resolved (extend NoCompiler.Deployment.Linux.LPSStartup.Request) pick))
 
-theorem execution_deterministic {img : RV64Mixed.Image}
+theorem execution_deterministic {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} :
     Core.Det (Execution.step (machine img pick)) Execution.running :=
   Execution.step_det (SequentialFence.deterministic (fun _ _ _ => resolved_step_det))
 
-theorem execution_trace_mono {img : RV64Mixed.Image}
+theorem execution_trace_mono {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s t : Execution NoCompiler.Deployment.Linux.LPSStartup.OS} (step : Execution.step (machine img pick) s t) :
     Core.TracePrefix s.trace t.trace :=
@@ -65,19 +65,19 @@ theorem execution_trace_mono {img : RV64Mixed.Image}
     (fun _ _ => SequentialFence.trace_mono (fun _ _ => step_trace)) step
 
 /-- Deployment fragment with VM allocation, sequential FENCE and write I/O. -/
-def ioMachine (img : RV64Mixed.Image)
+def ioMachine (img : NoCompiler.ISA.RV64.Mixed.Image)
     (pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS) :
     Config NoCompiler.Deployment.Linux.LPSStartup.OS → Result NoCompiler.Deployment.Linux.LPSStartup.OS → Prop :=
   SequentialFence img (fun os => os.vm.canFetch)
     (Step img (fun os => os.vm.perm) (fun os => os.vm.canFetch)
       (Resolved (withWrite (fun os => os.vm.perm) (extend NoCompiler.Deployment.Linux.LPSStartup.Request)) pick))
 
-theorem io_deterministic {img : RV64Mixed.Image}
+theorem io_deterministic {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} :
     Core.Det (Execution.step (ioMachine img pick)) Execution.running :=
   Execution.step_det (SequentialFence.deterministic (fun _ _ _ => resolved_step_det))
 
-theorem io_active {img : RV64Mixed.Image}
+theorem io_active {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {out : Result NoCompiler.Deployment.Linux.LPSStartup.OS}
     (edge : ioMachine img pick c out) : c.cpu.integer.exit = none := by
@@ -90,7 +90,7 @@ theorem io_active {img : RV64Mixed.Image}
       cases hw with
       | exec _ _ live _ _ => exact live
 
-theorem io_trace_mono {img : RV64Mixed.Image}
+theorem io_trace_mono {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : NoCompiler.Deployment.Linux.LPSStartup.OS → State → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s t : Execution NoCompiler.Deployment.Linux.LPSStartup.OS} (step : Execution.step (ioMachine img pick) s t) :
     Core.TracePrefix s.trace t.trace :=

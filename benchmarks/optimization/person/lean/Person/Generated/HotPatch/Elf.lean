@@ -77,9 +77,9 @@ def newSeg : Segment := ⟨0x10e000, 0xf5000, 1572, 1572, 5⟩
 noncomputable def elf1 : Elf := patchElf elfL 0x7c3e8 jumpBytes
 noncomputable def elfR : Elf := addSegment elf1 0xf5000 candBytes newSeg
 
-noncomputable def imgO : RV64Mixed.Image := textImage elfO.bytes 0x8341c 0x7241c 0x5974c
-noncomputable def imgL : RV64Mixed.Image := textImage elfL.bytes 0x8341c 0x7241c 0x5974c
-noncomputable def imgR : RV64Mixed.Image := joinImage elfR.bytes 0x8341c 0x7241c 0x5974c 0x10e000 0xf5000 1572
+noncomputable def imgO : NoCompiler.ISA.RV64.Mixed.Image := textImage elfO.bytes 0x8341c 0x7241c 0x5974c
+noncomputable def imgL : NoCompiler.ISA.RV64.Mixed.Image := textImage elfL.bytes 0x8341c 0x7241c 0x5974c
+noncomputable def imgR : NoCompiler.ISA.RV64.Mixed.Image := joinImage elfR.bytes 0x8341c 0x7241c 0x5974c 0x10e000 0xf5000 1572
 
 theorem hs0 : 0x238 + phdrBytes.length ≤ elfO.bytes.size := by
   rw [phdrBytes_length]; show _ ≤ bytesO.size; rw [bytesO_size]; decide
@@ -297,7 +297,7 @@ open Person.Generated.HotPatch.Scans (K S Xd Xr Xj)
     rewritten header (`imgL`, `initM elfL inL chL fp`). -/
 theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
     (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
-    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → NoCompiler.State → Prop) (Guard : RV64Mixed.State → Prop)
+    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → NoCompiler.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
     -- checked by the tool: the scans
     (hdead : deadOkX imgL.fetch Dc K Xd = true)

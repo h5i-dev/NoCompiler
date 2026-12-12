@@ -1,5 +1,5 @@
 //! The Lean record of a checked AArch64 file (the counterpart of `export.rs`): one
-//! `NoCompiler.A64.Fn` per safe function, with its signature, the type before every point,
+//! `NoCompiler.ISA.AArch64.Typed.Fn` per safe function, with its signature, the type before every point,
 //! the loops and the variable numbering; and, with a linked image, the code and the theorems
 //! `chk_<f> : fn_<f>.check code = true` and `<f>_meets`.
 //!
@@ -262,10 +262,13 @@ pub fn to_lean(
     s.push('\n');
     let _ = writeln!(
         s,
-        "/-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:\n    `A64.Fn.check` re-checks it against the decoded image. -/\n"
+        "/-! Exported by `nocompiler safe check --export-lean` (AArch64). The record is a hint:\n    `ISA.AArch64.Typed.Fn.check` re-checks it against the decoded image. -/\n"
     );
     let _ = writeln!(s, "namespace {module}");
-    let _ = writeln!(s, "open NoCompiler NoCompiler.A64");
+    let _ = writeln!(
+        s,
+        "open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed"
+    );
     let _ = writeln!(
         s,
         "open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)\n"

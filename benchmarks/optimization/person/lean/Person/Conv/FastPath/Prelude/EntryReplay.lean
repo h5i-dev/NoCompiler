@@ -148,14 +148,14 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 
 /-- The finite image check compares fetched raw words, even at unvisited holes. -/
-def fetchedWith (get : Word → Option (RV64Mixed.Width × BitVec 32)) (c : Code) : Bool :=
+def fetchedWith (get : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)) (c : Code) : Bool :=
   (List.range c.words.size).all fun i =>
     get (c.base + BitVec.ofNat 64 (4 * i)) == (c.words[i]?).map (fun w => (.ordinary, w))
 
-def fetched (img : RV64Mixed.Image) (c : Code) : Bool := fetchedWith img.fetch c
+def fetched (img : NoCompiler.ISA.RV64.Mixed.Image) (c : Code) : Bool := fetchedWith img.fetch c
 
 /-- A fetched, decoded word is covered by the existing final-image binding. -/
-private theorem bound_word {img : RV64Mixed.Image} {big : Code} {pc : Word}
+private theorem bound_word {img : NoCompiler.ISA.RV64.Mixed.Image} {big : Code} {pc : Word}
     {word : BitVec 32} (bound : bindB img big = true)
     (read : big.fetch pc = some word) (decoded : (decode word).isSome = true) :
     img.fetch pc = some (.ordinary, word) := by

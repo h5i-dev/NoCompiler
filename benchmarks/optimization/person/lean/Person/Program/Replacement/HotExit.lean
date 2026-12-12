@@ -39,7 +39,7 @@ theorem pt_of {Pt : (Word → Prop) → NoCompiler.State → Prop} {Z : Word →
     {s : NoCompiler.State} (h : PtRa Pt Z s) : Pt Z s := h.1
 
 section
-variable (E : SysEnv) (imgL : RV64Mixed.Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-ret** (an obligation of the original program, as H-retsp): a step of the original that
     leaves `D` lands at a return site of the function's callers. -/
@@ -50,12 +50,12 @@ def ExitRetHyp (D : Dom) (rets : List Word) : Prop :=
 end
 
 /-- At the return sites the dead map keeps only `V`'s registers (checked). -/
-def retOk' (K : DeadMap) (V : RV64MixedLower.Reg → Bool) (rets : List Word) : Bool :=
+def retOk' (K : DeadMap) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (rets : List Word) : Bool :=
   rets.all fun q => vLe (vAt K q) V
 
 /-- **`hexit`** from H-ret and the return sites' check. -/
-theorem exitHyp_of_rets {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
-    {D : Dom} {K : DeadMap} {V : RV64MixedLower.Reg → Bool} {rets : List Word}
+theorem exitHyp_of_rets {E : SysEnv} {imgL : NoCompiler.ISA.RV64.Mixed.Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
+    {D : Dom} {K : DeadMap} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {rets : List Word}
     (h : ExitRetHyp E imgL P s0 D rets) (hok : retOk' K V rets = true) :
     ExitHyp E imgL P s0 D K V := by
   intro u l' ru hu hD st hl hnD
@@ -66,16 +66,16 @@ theorem rets_eq : Person.Generated.HotPatch.Scans.rets = [0x8be18] := rfl
 
 /-- The observed registers at the end: those live at the caller's return site (the tool's dead map
     there, seeded with every caller-saved register dead: `ra`, `sp`, `gp`, `tp`, `s0`–`s11`). -/
-def Vret : RV64MixedLower.Reg → Bool := vAt Person.Generated.HotPatch.Scans.K 0x8be18
+def Vret : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool := vAt Person.Generated.HotPatch.Scans.K 0x8be18
 
 /-- **`hexit`** for the tool's maps, observing `Vret`. -/
-theorem hexit {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem hexit {E : SysEnv} {imgL : NoCompiler.ISA.RV64.Mixed.Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     (h : ExitRetHyp E imgL P s0 Drc Person.Generated.HotPatch.Scans.rets) :
     ExitHyp E imgL P s0 Drc Person.Generated.HotPatch.Scans.K Vret :=
   exitHyp_of_rets h (by native_decide)
 
 /-- **`hexs`** for the tool's stack map, a zone of 2400 bytes (the candidate's 2384). -/
-theorem hexs_2400 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem hexs_2400 {E : SysEnv} {imgL : NoCompiler.ISA.RV64.Mixed.Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     (h : RetSpHyp E imgL P s0 Drc ec Person.Generated.HotPatch.Scans.rets) :
     ExitStackHyp E imgL P s0 Drc ec 2400 Person.Generated.HotPatch.Scans.S :=
   exitStackHyp_of_ret h (by native_decide)

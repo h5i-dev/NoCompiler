@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.Common
+open NoCompiler.ISA.Armv7EM
 
 /-! `0xFFFFFFFF + 1 ≡ 0` (mod 2^32) on constants. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `mvn r0, #0; adds r0, #1; bx lr`: r0 = 0xFFFFFFFF + 1. -/
 def addOneMax : List Halfword := [0xf06f#16, 0x0000#16, 0x3001#16, 0x4770#16]

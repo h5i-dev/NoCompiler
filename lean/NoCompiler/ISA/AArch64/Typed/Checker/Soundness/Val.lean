@@ -5,7 +5,7 @@ Lemma 2 for the instructions `valInfo` follows: constants, bitfield moves, `and`
 mask, multiply-add by a constant. Each writes one register and goes on; the written word has
 the expression and facts `valInfo` gives, with the fresh `x`, `x + 1` set to suitable values.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The steps -/
@@ -34,18 +34,18 @@ theorem exec_bitfield (w : RegWidth) (op : BitfieldOp) (rd rn : Arm64.Reg) (immr
 theorem exec_logicalImm_and (w : RegWidth) (rd rn : Arm64.Reg) (m : Word) (s : Arm64.State) :
     exec (.logicalImm w .AND rd rn m) s =
       (s.writeReg64 rd (atWidth w (atWidth w (s.readReg64 rn) &&& m))).advancePC := by
-  cases w <;> simp [A64.exec, execInstWithSvc, evalLogical, State.writeReg, State.readReg, atWidth,
+  cases w <;> simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, evalLogical, State.writeReg, State.readReg, atWidth,
     State.readReg32]
 
 theorem exec_logicalImm_orr (w : RegWidth) (rd : Arm64.Reg) (m : Word) (s : Arm64.State) :
     exec (.logicalImm w .ORR rd .xzr m) s = (s.writeReg64 rd (atWidth w m)).advancePC := by
-  cases w <;> simp [A64.exec, execInstWithSvc, evalLogical, State.writeReg, State.readReg, atWidth,
+  cases w <;> simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, evalLogical, State.writeReg, State.readReg, atWidth,
     State.readReg32, readReg64_xzr]
 
 theorem exec_mvn (rd rm : Arm64.Reg) (s : Arm64.State) :
     exec (.logicalShift .W64 .ORN rd .xzr rm .LSL 0) s =
       (s.writeReg64 rd (~~~ s.readReg64 rm)).advancePC := by
-  simp [A64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
     readReg64_xzr]
 
 theorem hasInt_not {ι : Val} {v : Word} {e : IExpr} (h : HasInt ι v e) :
@@ -62,14 +62,14 @@ theorem exec_madd (w : RegWidth) (sub : Bool) (rd rn rm ra : Arm64.Reg) (s : Arm
       (s.writeReg64 rd (atWidth w (if sub then s.readReg64 ra - s.readReg64 rn * s.readReg64 rm
         else s.readReg64 ra + s.readReg64 rn * s.readReg64 rm))).advancePC := by
   cases w <;> cases sub
-  all_goals simp [A64.exec, execInstWithSvc, atWidth, State.readReg32, State.writeReg]
+  all_goals simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, atWidth, State.readReg32, State.writeReg]
   · rw [BitVec.setWidth_add (i := 32) _ _ (by decide), BitVec.setWidth_mul (i := 32) _ _ (by decide)]
   · rw [BitVec.sub_eq_add_neg, BitVec.sub_eq_add_neg, BitVec.setWidth_add (i := 32) _ _ (by decide),
       BitVec.setWidth_neg_of_le (w := 32) (by decide), BitVec.setWidth_mul (i := 32) _ _ (by decide)]
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed
 
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### Facts -/
@@ -482,7 +482,7 @@ theorem and_run_toNat (w : RegWidth) (X mask : Word) {j k : Nat}
 theorem wBits_le (w : RegWidth) : wBits w ≤ 64 := by cases w <;> decide
 
 private theorem valueDomain_sound (f : Fn) (E : Env) (ι : Val) :
-    Lower.ValueDomain.Sound valueDomain ι (fun ty s => Holds f E ty s ι) where
+    NoCompiler.ISA.AArch64.Lowering.ValueDomain.Sound valueDomain ι (fun ty s => Holds f E ty s ι) where
   running h := h.run
   pc h a := h.setPC a
   read h he := readTy_sound h he
@@ -494,29 +494,29 @@ private theorem adr_lands {f : Fn} {E : Env} {P : Perm} {S S' : Ty} {s : Arm64.S
     (hw : write S rd (.lit (adrVal (f.pcOf k) page off)) = some S') :
     InstrOk P (.adr page rd off) s ∧ (exec (.adr page rd off) s).status = .Running ∧
       Lands f E (exec (.adr page rd off) s) ι [(k + 1, S')] := by
-  let post : Lower.ValueFlow Ty → Bool := fun q =>
+  let post : NoCompiler.ISA.AArch64.Lowering.ValueFlow Ty → Bool := fun q =>
     decide (q.ty = S' ∧ q.flow.pc = f.pcOf (k + 1))
-  have hcheck : Lower.checkValue valueDomain (.adr page rd off) s.pc S post = true := by
-    rw [hpc, Lower.checkValue_adr]
+  have hcheck : NoCompiler.ISA.AArch64.Lowering.checkValue valueDomain (.adr page rd off) s.pc S post = true := by
+    rw [hpc, NoCompiler.ISA.AArch64.Lowering.checkValue_adr]
     have hpost : post ⟨S', ⟨f.pcOf k + 4#64, 0⟩⟩ = true := by
       exact decide_eq_true ⟨rfl, pcOf_succ f k⟩
-    have hw' : valueDomain.write S rd (Lower.wordLiteral
+    have hw' : valueDomain.write S rd (NoCompiler.ISA.AArch64.Lowering.wordLiteral
         ((if page then f.pcOf k &&& 0xfffffffffffff000#64 else f.pcOf k) + off)) = some S' := hw
     cases rd with
     | xzr =>
       have he : S = S' := Option.some.inj hw
       exact he ▸ hpost
     | sp =>
-      dsimp only [Lower.writeSlot]
+      dsimp only [NoCompiler.ISA.AArch64.Lowering.writeSlot]
       rw [hw']
       exact hpost
     | gpr r =>
       by_cases hr : r = 31#5
       · simp [write, gpr?, hr] at hw
-      · simp only [Lower.writeSlot, hr, ↓reduceIte, hw', Option.any_some]
+      · simp only [NoCompiler.ISA.AArch64.Lowering.writeSlot, hr, ↓reduceIte, hw', Option.any_some]
         exact hpost
   obtain ⟨t, q, hp, hex, hq, hty, hpost⟩ :=
-    Lower.checkValue_sound valueDomain (valueDomain_sound f E ι) P h hcheck
+    NoCompiler.ISA.AArch64.Lowering.checkValue_sound valueDomain (valueDomain_sound f E ι) P h hcheck
   obtain ⟨ht, hqpc⟩ := of_decide_eq_true hpost
   rw [hex]
   refine ⟨hp, hty.run, _, List.mem_singleton_self _, hq.trans hqpc, ι, ?_, fun _ _ => rfl⟩
@@ -710,7 +710,7 @@ theorem tbz_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
          [(j, S.addFacts (lowFacts (f.freshAt S) (bit + 1) e ++ [taken])),
           (k + 1, S.addFacts (lowFacts (f.freshAt S) (bit + 1) e ++ [fall]))]) := by
   obtain ⟨htj, -⟩ := target_sound hj
-  obtain ⟨hok, hbranch⟩ := Lower.checked_tbz s h.run P w nz rt bit off
+  obtain ⟨hok, hbranch⟩ := NoCompiler.ISA.AArch64.Lowering.checked_tbz s h.run P w nz rt bit off
   rw [hbranch]
   refine ⟨hok, by split <;> exact h.run, ?_⟩
   have h1 := C.fresh h (((s.readReg64 rt).toNat % 2 ^ (bit + 1) : Nat) : Int)
@@ -763,4 +763,4 @@ theorem tbz_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι :
       exact ⟨_, List.mem_cons_self .., by simp [State.setPC, hpc, htj], _,
         (land _ .tt hzn).setPC _, hlow⟩
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

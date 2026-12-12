@@ -9,8 +9,8 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- The exact instruction at 0xcffd8 stores the TLS link at a3+8 in
 both ELF files. -/
-theorem tls_link_store {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem tls_link_store {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {s t : Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xcffd8)
@@ -30,13 +30,13 @@ theorem tls_link_store {OS : Type} {img : RV64Mixed.Image}
     rw [fetch]
     decide
   obtain ⟨hw, _⟩ := hardware_projection notSys edge
-  have decoded : RV64Mixed.decodeFetched (.compressed, 0xe698#32) =
+  have decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0xe698#32) =
       some (.integer (.store .sd 13 14 8)) := by decide +kernel
   have performed := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decoded hw
-  have effect : RV64Mixed.execInteger .compressed (.store .sd 13 14 8) s.cpu.integer =
+  have effect : NoCompiler.ISA.RV64.Mixed.execInteger .compressed (.store .sd 13 14 8) s.cpu.integer =
       some ((s.cpu.integer.setMem (Machine.writeLE s.cpu.integer.mem
         (s.cpu.integer.reg 13 + 8) (s.cpu.integer.reg 14).toNat 8)).setPc 0xcffda) := by
-    simp only [RV64Mixed.execInteger, NoCompiler.exec, pc]
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc]
     have addr : ea s.cpu.integer 13 8 = s.cpu.integer.reg 13 + 8 := rfl
     rw [addr]
     change (if aligned (s.cpu.integer.reg 13 + 8) 8 then _ else none).map _ = _

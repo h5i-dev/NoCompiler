@@ -13,7 +13,7 @@ private theorem rq_scan :
 
 /-- At reached requant PCs the entry invariant rules out halfword decodings in the middle of
 the original instructions. The original aligned instructions are read-free. -/
-theorem miss {E : SysEnv} {s0 : RV64Mixed.State} {Z : Word → Prop} (hpc : s0.integer.pc = 0x8341c)
+theorem miss {E : SysEnv} {s0 : NoCompiler.ISA.RV64.Mixed.State} {Z : Word → Prop} (hpc : s0.integer.pc = 0x8341c)
     (hdyn : DynHyp E imgL fullDom s0 (regionDL fnL []) fnL.entry)
     (hcall : CallHyp E imgL fullDom s0 (regionDL fnL []) fnL.entry Person.Generated.Scan.Hyps.callSites)
     (hsp : CallSpHyp E imgL fullDom s0 Person.Generated.Scan.Hyps.callSites)

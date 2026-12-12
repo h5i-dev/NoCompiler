@@ -1,10 +1,11 @@
-import NoCompiler.ISA.Armv7EM.ImageStep
+import NoCompiler.ISA.Armv7EM.Model.ImageStep
+open NoCompiler.ISA.Armv7EM
 
 /-! ARMv7E-M Thumb-2 range [0x8000000, 0x8000074) of a linked ELF
 (`.ARM.attributes`: cpu cortex-m7, arch armv7e-m, dsp -, fp -, float ABI soft). -/
 
 namespace «CortexM7Kernels»
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM
 
 def hw_0 : Halfword := 0xfa81#16
 def hw_1 : Halfword := 0xf080#16

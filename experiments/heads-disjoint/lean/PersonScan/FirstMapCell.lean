@@ -169,7 +169,7 @@ theorem candidate_disjoint_inv_from_origin {l r body v : State} {Z : Word → Pr
       f.B (Person.Fast.FirstCellEnv.headEnv (Person.Fast.FirstCellInputs.blockWords l) v) = true) :
     ∃ N, 0 < N ∧ Person.Conv.FastPath.Prelude.FirstCellLayout.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords l) N 0 v := by
-  have sp : l.reg 2 = r.reg 2 := by simpa [RV64.Lower.view] using data.reg (some 2) rfl
+  have sp : l.reg 2 = r.reg 2 := by simpa [NoCompiler.ISA.RV64.Lowering.view] using data.reg (some 2) rfl
   have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
@@ -289,7 +289,7 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
     (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000) :
     ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords l) N 0 v := by
-  have sp : l.reg 2 = r.reg 2 := by simpa [RV64.Lower.view] using data.reg (some 2) rfl
+  have sp : l.reg 2 = r.reg 2 := by simpa [NoCompiler.ISA.RV64.Lowering.view] using data.reg (some 2) rfl
   have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →

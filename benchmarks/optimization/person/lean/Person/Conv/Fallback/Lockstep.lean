@@ -47,15 +47,15 @@ def exitDead : List Reg := [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30,
 def deadAt (p : Word) : List Reg := if inRD p then (K.lookup p).getD [] else exitDead
 
 /-- The registers that agree at `p` (outside the code: all but `t0..t6`). -/
-def M (p : Word) : RV64.Lower.Reg → Bool
+def M (p : Word) : NoCompiler.ISA.RV64.Lowering.Reg → Bool
   | none => true
   | some r => !(deadAt p).contains r
 
-def allR : List RV64.Lower.Reg := none :: (List.finRange 32).map some
+def allR : List NoCompiler.ISA.RV64.Lowering.Reg := none :: (List.finRange 32).map some
 
-def vLeR (V W : RV64.Lower.Reg → Bool) : Bool := allR.all fun r => !V r || W r
+def vLeR (V W : NoCompiler.ISA.RV64.Lowering.Reg → Bool) : Bool := allR.all fun r => !V r || W r
 
-theorem vLeR_sound {V W : RV64.Lower.Reg → Bool} (h : vLeR V W = true) (r : RV64.Lower.Reg)
+theorem vLeR_sound {V W : NoCompiler.ISA.RV64.Lowering.Reg → Bool} (h : vLeR V W = true) (r : NoCompiler.ISA.RV64.Lowering.Reg)
     (hr : V r = true) : W r = true := by
   have hm : r ∈ allR := by
     cases r with
@@ -108,7 +108,7 @@ def okAt (p : Word) : Bool :=
   match cLc.instr p with
   | none => false
   | some i =>
-    match RV64.Lower.lower i with
+    match NoCompiler.ISA.RV64.Lowering.lower i with
     | none => false
     | some ops =>
       match postList (fun _ => 1) true (M p) (fun _ => true) ops with
@@ -160,9 +160,9 @@ theorem ret_aligned {r : Word} (h : rets.contains r = true) :
   have := List.all_eq_true.mp rets_ok r (List.contains_iff_mem.mp h)
   simpa using this
 
-structure AtOk (p : Word) (i : Instr) (ops : List RV64.Lower.Op) (a : Ab RV64.Lower.Reg) : Prop where
+structure AtOk (p : Word) (i : Instr) (ops : List NoCompiler.ISA.RV64.Lowering.Op) (a : Ab NoCompiler.ISA.RV64.Lowering.Reg) : Prop where
   instr : cLc.instr p = some i
-  lower : RV64.Lower.lower i = some ops
+  lower : NoCompiler.ISA.RV64.Lowering.lower i = some ops
   post : postList (fun _ => 1) true (M p) (fun _ => true) ops = some a
   ne : i ≠ .ecall
   jalr : jalrOk p i = true
@@ -299,22 +299,22 @@ def RaOk (x : State) : Prop :=
 
 /-- The two runs at `x` (the original) and `y`. -/
 def R (x y : State) : Prop :=
-  MAgree (M x.pc) (fun _ => true) (Zof x) (RV64.Lower.view x) (RV64.Lower.view y)
+  MAgree (M x.pc) (fun _ => true) (Zof x) (NoCompiler.ISA.RV64.Lowering.view x) (NoCompiler.ISA.RV64.Lowering.view y)
 
-theorem events_miss {x : State} {i : Instr} {ops : List RV64.Lower.Op}
-    (hl : RV64.Lower.lower i = some ops) (hpro : proOk x.pc i = true) :
+theorem events_miss {x : State} {i : Instr} {ops : List NoCompiler.ISA.RV64.Lowering.Op}
+    (hl : NoCompiler.ISA.RV64.Lowering.lower i = some ops) (hpro : proOk x.pc i = true) :
     ∀ e ∈ (L.runAt i ops x).2, MissesRd (Zof x) e := by
   intro e he
-  have hr : (L.runAt i ops x).2 = RV64.Lower.evs i x := by
-    show (MOp.run RV64.Lower.sem ops (RV64.Lower.view x)).2 = _
-    rw [RV64.Lower.lower_run i ops x hl]
+  have hr : (L.runAt i ops x).2 = NoCompiler.ISA.RV64.Lowering.evs i x := by
+    show (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view x)).2 = _
+    rw [NoCompiler.ISA.RV64.Lowering.lower_run i ops x hl]
   rw [hr] at he
   clear hr hl
   revert he hpro
   cases i with
   | load op rd rs1 off =>
     intro hpro he
-    unfold RV64.Lower.evs at he; simp only [List.mem_singleton] at he
+    unfold NoCompiler.ISA.RV64.Lowering.evs at he; simp only [List.mem_singleton] at he
     subst he
     intro k _ hz
     have : storeOk x.pc (.load op rd rs1 off) = false := rfl
@@ -322,9 +322,9 @@ theorem events_miss {x : State} {i : Instr} {ops : List RV64.Lower.Op}
     cases hpro
   | store op rs1 rs2 off =>
     intro _ he
-    unfold RV64.Lower.evs at he; simp only [List.mem_singleton] at he
+    unfold NoCompiler.ISA.RV64.Lowering.evs at he; simp only [List.mem_singleton] at he
     subst he; trivial
-  | _ => intro _ he; unfold RV64.Lower.evs at he; simp at he
+  | _ => intro _ he; unfold NoCompiler.ISA.RV64.Lowering.evs at he; simp at he
 
 theorem zof_bytes (p sp n : Word) (h4 : 4#64 ≤ n) (hb : n ≤ 0x8d420#64)
     (hz : p - (sp + 248#64) < n * 2) (hz1 : ¬ p - (sp + 248#64) < (n - 4#64) * 2) :
@@ -353,7 +353,7 @@ structure Inv (x : State) : Prop where
   ra : RaOk x
   live : x.exit = none
 
-theorem view_reg (s : State) (r : Reg) : (RV64.Lower.view s).reg (some r) = s.reg r := rfl
+theorem view_reg (s : State) (r : Reg) : (NoCompiler.ISA.RV64.Lowering.view s).reg (some r) = s.reg r := rfl
 
 theorem exec_store {op : StOp} {rs1 rs2 : Reg} {off : BitVec 12} {s s1 : State}
     (h : exec (.store op rs1 rs2 off) s = some s1) :
@@ -509,7 +509,7 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
       (∀ u u1, Core.Steps (stepOf cLc) (inDom Person.ConvHot.Drc) x u → exits.contains u.pc = true →
         stepOf cLc u u1 → ¬ Person.ConvHot.Drc.mem u1.pc) →
       ∃ y', Core.Run (stepOf d) (inDom Person.ConvHot.Drc) y y' ∧
-        MAgree (M 0) (fun _ => true) (fun _ => False) (RV64.Lower.view x') (RV64.Lower.view y') := by
+        MAgree (M 0) (fun _ => true) (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view x') (NoCompiler.ISA.RV64.Lowering.view y') := by
   induction run with
   | done hn =>
     intro y hi _ _
@@ -525,7 +525,7 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
     have hiny : inDom Person.ConvHot.Drc y := by
       have hpc : y.pc = x.pc := hr.pc.symm
       have hex : y.exit = x.exit := by
-        have := hr.aux; simp only [RV64.Lower.view, Prod.mk.injEq] at this; exact this.2.2.symm
+        have := hr.aux; simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this; exact this.2.2.symm
       exact ⟨hpc ▸ hin.1, hex ▸ hin.2⟩
     cases hc : exits.contains x.pc
     · obtain ⟨y', hy', ag⟩ := ih y1 (hinv hc).1 hr1

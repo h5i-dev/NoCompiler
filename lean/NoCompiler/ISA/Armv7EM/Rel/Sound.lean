@@ -1,7 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Rel.SoundBase
 
 /-!
-Soundness of the ARMv7E-M symbolic step (`Armv7em.Rel.sym`) against `Armv7em.Step prof c Perm32.top`,
+Soundness of the ARMv7E-M symbolic step (`NoCompiler.ISA.Armv7EM.Rel.sym`) against `NoCompiler.ISA.Armv7EM.Step prof c NoCompiler.ISA.Armv7EM.Perm32.top`,
 delivering `NoCompiler.Rel.Gen.Sym (mach prof) (isa prof)` for the shared relational checker `NoCompiler.ISA.RV64.Rel.Gen`.
 
 Covers mixed-width Thumb-2 fetch (`Code.instr`), profile feature gates, IT placement checks,
@@ -10,7 +10,7 @@ loads/stores (`ldr`/`str`/`ldrLit`/`ldrd`/`strd`/`push`/`pop`/`ldm`/`stm`), bran
 and ABI returns (`bx lr`, `pop {..., pc}`, `ldm {..., pc}`, `ldr pc, ...`).
 -/
 
-namespace NoCompiler.Armv7em.Rel
+namespace NoCompiler.ISA.Armv7EM.Rel
 
 open NoCompiler
 open NoCompiler.Rel
@@ -50,8 +50,8 @@ private theorem optCarry_ok {ρ : Env} (c? : Option Bool) (cin : Bool) :
 
 private theorem finish_eq (s : State) (pc' : Addr32) (it : BitVec 8) (hit : s.itState = it) :
     (s.setPc pc').advanceIT =
-      { s with pc := pc', itState := if (it.toNat &&& 0xF) != 0 then State.itAdvance it else it } := by
-  unfold State.advanceIT State.inITBlock State.setPc
+      { s with pc := pc', itState := if (it.toNat &&& 0xF) != 0 then NoCompiler.ISA.Armv7EM.State.itAdvance it else it } := by
+  unfold NoCompiler.ISA.Armv7EM.State.advanceIT NoCompiler.ISA.Armv7EM.State.inITBlock State.setPc
   simp only [hit]
   split <;> rfl
 
@@ -59,7 +59,7 @@ private theorem rep_finish {prof : Profile} {ρ : Env} {σ : Side} {s : State}
     (h : Rep prof ρ σ s) {p' : Addr32} {it : BitVec 8} (hit : s.itState = it)
     {nextPc : Word} (hnp : p'.zeroExtend 64 = nextPc) :
     Rep prof ρ
-      (setIT { σ with pc := some nextPc } (if (it.toNat &&& 0xF) != 0 then State.itAdvance it else it))
+      (setIT { σ with pc := some nextPc } (if (it.toNat &&& 0xF) != 0 then NoCompiler.ISA.Armv7EM.State.itAdvance it else it))
       ((s.setPc p').advanceIT) := by
   rw [finish_eq s p' it hit, ← hnp]
   exact rep_setPc_setIT h
@@ -68,13 +68,13 @@ private theorem rep_bx_finish {prof : Profile} {ρ : Env} {σ : Side} {s : State
     (h : Rep prof ρ σ s) {t : Tm} {v : Word32} (ht : t.W ρ = v.zeroExtend 64)
     {tgt : Addr32} (hbx : bxWritePC v = some tgt) {it : BitVec 8} (hit : s.itState = it) :
     Cov prof ρ ((s.setPc tgt).advanceIT)
-      (bxRes σ (if (it.toNat &&& 0xF) != 0 then State.itAdvance it else it) t) := by
+      (bxRes σ (if (it.toNat &&& 0xF) != 0 then NoCompiler.ISA.Armv7EM.State.itAdvance it else it) t) := by
   rw [finish_eq s tgt it hit]
   exact bxRes_sound h ht hbx _
 
 private theorem itIllegal_eq (i : Instr) (s : State) :
     itIllegal i s = itIllegalT i s.itState := by
-  unfold itIllegal itIllegalT State.inITBlock State.lastInITBlock
+  unfold itIllegal itIllegalT NoCompiler.ISA.Armv7EM.State.inITBlock NoCompiler.ISA.Armv7EM.State.lastInITBlock
   rfl
 
 private theorem lit32_trunc (ρ : Env) (x : Word32) : ((lit32 x).W ρ).truncate 32 = x := by
@@ -140,7 +140,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     let it := s.itState
     let inIT := (it.toNat &&& 0xF) != 0
     let nextPc : Word := (p.truncate 32 + BitVec.ofNat 32 i.width).zeroExtend 64
-    let nextIT : BitVec 8 := if inIT then State.itAdvance it else it
+    let nextIT : BitVec 8 := if inIT then NoCompiler.ISA.Armv7EM.State.itAdvance it else it
     Cov prof ρ s' (stepExec ld p inIT nextPc nextIT i σ) := by
   intro it inIT nextPc nextIT
   have hpc32 : s.pc = p.truncate 32 := hrep.pc32 hp
@@ -158,7 +158,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
   cases i with
   | movImm rd imm sf sup c? width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -176,7 +176,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd imm) hnextPc
   | movt rd imm16 =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc || rd == Reg4.sp) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc || rd == NoCompiler.ISA.Armv7EM.Reg4.sp) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -189,7 +189,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | movReg rd rm sf width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp only [hrd, ↓reduceIte] at hex ⊢
       by_cases hsf : sf = true
       · simp [hsf] at hex
@@ -209,7 +209,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | mvnImm rd imm sf c? =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -226,7 +226,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | mvnReg rd rm sh amt sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -244,12 +244,12 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | adr rd imm width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simpa [hrd, Cov, NoCompiler.Rel.Gen.Covers]
   | addImm rd rn imm sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -265,7 +265,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | subImm rd rn imm sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -281,7 +281,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | rsbImm rd rn imm sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -298,7 +298,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | addReg rd rn rm sh amt sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -316,7 +316,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | subReg rd rn rm sh amt sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -334,7 +334,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | rsbReg rd rn rm sh amt sf =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -353,7 +353,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | logImm op rd rn imm sf c? =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -368,7 +368,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | logReg op rd rn rm sh amt sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -384,7 +384,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | shiftImm op rd rm amt sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -399,7 +399,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | mul rd rn rm sf sup width =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -419,7 +419,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | mla rd rn rm ra =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -436,7 +436,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       exact rep_finish h1 (setReg_itState s rd _) hnextPc
   | mls rd rn rm ra =>
     dsimp only [stepExec]
-    by_cases hrd : (rd == Reg4.pc) = true
+    by_cases hrd : (rd == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrd] at hex
     · simp only [hrd, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex ⊢
       subst hex
@@ -461,7 +461,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       have hv := loadValT_W hld hrep.memEq hea mw signed hal
       cases hwbT : (evalAddrModeT p σ rn mode).2 <;> cases hwbV : (evalAddrMode s rn mode).2
       · simp only [hwbV] at hex
-        by_cases hrt : (rt == Reg4.pc) = true
+        by_cases hrt : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
         · simp only [hrt, ↓reduceIte] at hex ⊢
           by_cases hmw : (mw != .w) = true
           · simp [hmw] at hex
@@ -478,16 +478,16 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       · rename_i wbT wbV
         simp only [hwbT, hwbV] at hwb
         simp only [hwbV] at hex
-        have h1 : Rep prof ρ (if rn == Reg4.pc then σ else wr32Raw σ rn wbT)
-            (if rn == Reg4.pc then s else s.setReg rn wbV) := by
+        have h1 : Rep prof ρ (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else wr32Raw σ rn wbT)
+            (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s else s.setReg rn wbV) := by
           split
           · exact hrep
           · exact rep_wr32Raw hrep rn hwb
-        have hit1' : (if rn == Reg4.pc then s else s.setReg rn wbV).itState = it := by
+        have hit1' : (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s else s.setReg rn wbV).itState = it := by
           split
           · rfl
           · exact setReg_itState s rn wbV
-        by_cases hrt : (rt == Reg4.pc) = true
+        by_cases hrt : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
         · simp only [hrt, ↓reduceIte] at hex ⊢
           by_cases hmw : (mw != .w) = true
           · simp [hmw] at hex
@@ -502,7 +502,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     · simp [hal] at hex
   | str mw rt rn mode width =>
     dsimp only [stepExec]
-    by_cases hrt : (rt == Reg4.pc) = true
+    by_cases hrt : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp [hrt] at hex
     · simp only [hrt, Bool.false_eq_true, Bool.or_false, ↓reduceIte] at hex ⊢
       by_cases hal : aligned32 (evalAddrMode s rn mode).1 mw.bytes
@@ -514,25 +514,25 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         have hrv := rd32_W hrep hp rt
         have hrv64 : (s.reg rt).toNat < 2 ^ 64 := Nat.lt_trans (s.reg rt).isLt pow32_lt_pow64
         have hst : (Tm.st mw.bytes σ.mem (evalAddrModeT p σ rn mode).1 (rd32 p σ rt)).M ρ =
-            embedMem (Armv7em.writeLE s.mem (evalAddrMode s rn mode).1 (s.reg rt).toNat mw.bytes) := by
+            embedMem (ISA.Armv7EM.writeLE s.mem (evalAddrMode s rn mode).1 (s.reg rt).toNat mw.bytes) := by
           rw [Tm.M_st, hrep.memEq, hea, hrv]
           simp only [BitVec.toNat_setWidth, Nat.mod_eq_of_lt hrv64]
           exact (writeLE_embedMem s.mem (s.reg rt).toNat mw.bytes _ hnw).symm
         have h1 := rep_setMem hrep hst
         let σ1 : Side := { σ with mem := .st mw.bytes σ.mem (evalAddrModeT p σ rn mode).1 (rd32 p σ rt) }
-        let s1 : State := s.setMem (Armv7em.writeLE s.mem (evalAddrMode s rn mode).1 (s.reg rt).toNat mw.bytes)
+        let s1 : State := s.setMem (ISA.Armv7EM.writeLE s.mem (evalAddrMode s rn mode).1 (s.reg rt).toNat mw.bytes)
         cases hwbT : (evalAddrModeT p σ rn mode).2 <;> cases hwbV : (evalAddrMode s rn mode).2
         · exact rep_finish h1 rfl hnextPc
         · simp [hwbT, hwbV] at hwb
         · simp [hwbT, hwbV] at hwb
         · rename_i wbT wbV
           simp only [hwbT, hwbV] at hwb
-          have h2 : Rep prof ρ (if rn == Reg4.pc then σ1 else wr32Raw σ1 rn wbT)
-              (if rn == Reg4.pc then s1 else s1.setReg rn wbV) := by
+          have h2 : Rep prof ρ (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ1 else wr32Raw σ1 rn wbT)
+              (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s1 else s1.setReg rn wbV) := by
             split
             · exact h1
             · exact rep_wr32Raw h1 rn hwb
-          have hit2 : (if rn == Reg4.pc then s1 else s1.setReg rn wbV).itState = it := by
+          have hit2 : (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s1 else s1.setReg rn wbV).itState = it := by
             split
             · rfl
             · exact setReg_itState s1 rn wbV
@@ -545,7 +545,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     · simp only [hal, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hex ⊢
       have hv := loadValT_W hld hrep.memEq (a := alignDown4 (s.pc + 4#32) + BitVec.ofInt 32 imm)
         (at_ := lit32 _) rfl mw signed hal
-      by_cases hrt : (rt == Reg4.pc) = true
+      by_cases hrt : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
       · simp only [hrt, ↓reduceIte] at hex ⊢
         by_cases hmw : (mw != .w) = true
         · simp [hmw] at hex
@@ -563,14 +563,14 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     · simp [hal] at hex
   | ldrd rt rt2 rn mode =>
     dsimp only [stepExec]
-    by_cases hbad : (rt == Reg4.pc || rt2 == Reg4.pc || rt == rt2) = true
+    by_cases hbad : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc || rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc || rt == rt2) = true
     · rcases Bool.or_eq_true_iff.1 hbad with h12 | h3
       · rcases Bool.or_eq_true_iff.1 h12 with h1 | h2
         · simp [h1] at hex
         · simp [h2] at hex
       · simp [h3] at hex
-    · have hbad' : (rt == Reg4.pc) = false ∧ (rt2 == Reg4.pc) = false ∧ (rt == rt2) = false := by
-        cases h1 : (rt == Reg4.pc) <;> cases h2 : (rt2 == Reg4.pc) <;> cases h3 : (rt == rt2) <;>
+    · have hbad' : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = false ∧ (rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc) = false ∧ (rt == rt2) = false := by
+        cases h1 : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) <;> cases h2 : (rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc) <;> cases h3 : (rt == rt2) <;>
           simp [h1, h2, h3] at hbad ⊢
       simp only [hbad, Bool.false_eq_true, ↓reduceIte]
       simp only [hbad'.1, hbad'.2.1, hbad'.2.2, Bool.or_false] at hex
@@ -581,10 +581,10 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         have hea2 := rep_add4_W hea
         have hal2 := aligned32_add4 hal
         have hv1 : (ld .lwu σ.mem (evalDualModeT p σ rn mode).1).W ρ =
-            (Armv7em.read32 s.mem (evalDualMode s rn mode).1).zeroExtend 64 := by
+            (NoCompiler.ISA.Armv7EM.read32 s.mem (evalDualMode s rn mode).1).zeroExtend 64 := by
           simpa [loadValT, loadMemVal] using loadValT_W hld hrep.memEq hea .w false hal
         have hv2 : (ld .lwu σ.mem (zx32T (nf (.rop .add (evalDualModeT p σ rn mode).1 (.lit 4#64))))).W ρ =
-            (Armv7em.read32 s.mem ((evalDualMode s rn mode).1 + 4#32)).zeroExtend 64 := by
+            (NoCompiler.ISA.Armv7EM.read32 s.mem ((evalDualMode s rn mode).1 + 4#32)).zeroExtend 64 := by
           simpa [loadValT, loadMemVal] using loadValT_W hld hrep.memEq hea2 .w false hal2
         cases hwbT : (evalDualModeT p σ rn mode).2 <;> cases hwbV : (evalDualMode s rn mode).2
         · exact rep_finish (rep_wr32Raw (rep_wr32Raw hrep rt hv1) rt2 hv2)
@@ -593,12 +593,12 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         · simp [hwbT, hwbV] at hwb
         · rename_i wbT wbV
           simp only [hwbT, hwbV] at hwb
-          have h1 : Rep prof ρ (if rn == Reg4.pc then σ else wr32Raw σ rn wbT)
-              (if rn == Reg4.pc then s else s.setReg rn wbV) := by
+          have h1 : Rep prof ρ (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ else wr32Raw σ rn wbT)
+              (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s else s.setReg rn wbV) := by
             split
             · exact hrep
             · exact rep_wr32Raw hrep rn hwb
-          have hit1 : (if rn == Reg4.pc then s else s.setReg rn wbV).itState = it := by
+          have hit1 : (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s else s.setReg rn wbV).itState = it := by
             split
             · rfl
             · exact setReg_itState s rn wbV
@@ -607,12 +607,12 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       · simp [hal] at hex
   | strd rt rt2 rn mode =>
     dsimp only [stepExec]
-    by_cases hbad : (rt == Reg4.pc || rt2 == Reg4.pc) = true
+    by_cases hbad : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc || rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · rcases Bool.or_eq_true_iff.1 hbad with h1 | h2
       · simp [h1] at hex
       · simp [h2] at hex
-    · have hbad' : (rt == Reg4.pc) = false ∧ (rt2 == Reg4.pc) = false := by
-        cases h1 : (rt == Reg4.pc) <;> cases h2 : (rt2 == Reg4.pc) <;> simp [h1, h2] at hbad ⊢
+    · have hbad' : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) = false ∧ (rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc) = false := by
+        cases h1 : (rt == NoCompiler.ISA.Armv7EM.Reg4.pc) <;> cases h2 : (rt2 == NoCompiler.ISA.Armv7EM.Reg4.pc) <;> simp [h1, h2] at hbad ⊢
       simp only [hbad, Bool.false_eq_true, ↓reduceIte]
       simp only [hbad'.1, hbad'.2, Bool.or_false] at hex
       by_cases hal : aligned32 (evalDualMode s rn mode).1 4
@@ -626,13 +626,13 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         have hrt1 := rd32_W hrep hp rt
         have hrt2 := rd32_W hrep hp rt2
         have hm1 : (Tm.st 4 σ.mem (evalDualModeT p σ rn mode).1 (rd32 p σ rt)).M ρ =
-            embedMem (Armv7em.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4) := by
+            embedMem (ISA.Armv7EM.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4) := by
           rw [Tm.M_st, hrep.memEq, hea, hrt1]
           simp only [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (Nat.lt_trans (s.reg rt).isLt pow32_lt_pow64)]
           exact (writeLE_embedMem s.mem (s.reg rt).toNat 4 _ hnw1).symm
         have hm2 : (Tm.st 4 (Tm.st 4 σ.mem (evalDualModeT p σ rn mode).1 (rd32 p σ rt))
             (zx32T (nf (.rop .add (evalDualModeT p σ rn mode).1 (.lit 4#64)))) (rd32 p σ rt2)).M ρ =
-            embedMem (Armv7em.writeLE (Armv7em.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4)
+            embedMem (ISA.Armv7EM.writeLE (ISA.Armv7EM.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4)
               ((evalDualMode s rn mode).1 + 4#32) (s.reg rt2).toNat 4) := by
           rw [Tm.M_st, hm1, hea2, hrt2]
           simp only [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (Nat.lt_trans (s.reg rt2).isLt pow32_lt_pow64)]
@@ -640,7 +640,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         have h1 := rep_setMem hrep hm2
         let σ1 : Side := { σ with mem := (.st 4 (.st 4 σ.mem (evalDualModeT p σ rn mode).1 (rd32 p σ rt))
             (zx32T (nf (.rop .add (evalDualModeT p σ rn mode).1 (.lit 4#64)))) (rd32 p σ rt2)) }
-        let s1 : State := s.setMem (Armv7em.writeLE (Armv7em.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4)
+        let s1 : State := s.setMem (ISA.Armv7EM.writeLE (ISA.Armv7EM.writeLE s.mem (evalDualMode s rn mode).1 (s.reg rt).toNat 4)
             ((evalDualMode s rn mode).1 + 4#32) (s.reg rt2).toNat 4)
         cases hwbT : (evalDualModeT p σ rn mode).2 <;> cases hwbV : (evalDualMode s rn mode).2
         · exact rep_finish h1 rfl hnextPc
@@ -648,12 +648,12 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
         · simp [hwbT, hwbV] at hwb
         · rename_i wbT wbV
           simp only [hwbT, hwbV] at hwb
-          have h2 : Rep prof ρ (if rn == Reg4.pc then σ1 else wr32Raw σ1 rn wbT)
-              (if rn == Reg4.pc then s1 else s1.setReg rn wbV) := by
+          have h2 : Rep prof ρ (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then σ1 else wr32Raw σ1 rn wbT)
+              (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s1 else s1.setReg rn wbV) := by
             split
             · exact h1
             · exact rep_wr32Raw h1 rn hwb
-          have hit2 : (if rn == Reg4.pc then s1 else s1.setReg rn wbV).itState = it := by
+          have hit2 : (if rn == NoCompiler.ISA.Armv7EM.Reg4.pc then s1 else s1.setReg rn wbV).itState = it := by
             split
             · rfl
             · exact setReg_itState s1 rn wbV
@@ -664,34 +664,34 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
     by_cases hbad : (rl.getLsbD 13 || rl.getLsbD 15) = true
     · simp only [hbad, ↓reduceIte] at hex; cases hex
     · simp only [hbad, Bool.false_eq_true, ↓reduceIte] at hex ⊢
-      by_cases hal : aligned32 (s.reg Reg4.sp - BitVec.ofNat 32 (4 * popcount16 rl)) 4
+      by_cases hal : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp - BitVec.ofNat 32 (4 * popcount16 rl)) 4
       · simp only [hal, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hex
         subst hex
-        have hsp : (zx32T (nf (.rop .sub (rd32 p σ Reg4.sp) (lit32 (BitVec.ofNat 32 (4 * popcount16 rl)))))).W ρ =
-            (s.reg Reg4.sp - BitVec.ofNat 32 (4 * popcount16 rl)).zeroExtend 64 := by
-          rw [zx32T_W, rep_sub32_trunc (rd32_W hrep hp Reg4.sp) rfl]
+        have hsp : (zx32T (nf (.rop .sub (rd32 p σ NoCompiler.ISA.Armv7EM.Reg4.sp) (lit32 (BitVec.ofNat 32 (4 * popcount16 rl)))))).W ρ =
+            (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp - BitVec.ofNat 32 (4 * popcount16 rl)).zeroExtend 64 := by
+          rw [zx32T_W, rep_sub32_trunc (rd32_W hrep hp NoCompiler.ISA.Armv7EM.Reg4.sp) rfl]
         have hm' := storeRegsT_ok hrep hp (regListIndices rl) σ.mem s.mem _ _ hrep.memEq hsp hal
-        have h1 := rep_wr32Raw (rep_setMem hrep hm') Reg4.sp hsp
-        exact rep_finish h1 (setReg_itState (s.setMem _) Reg4.sp _) hnextPc
+        have h1 := rep_wr32Raw (rep_setMem hrep hm') NoCompiler.ISA.Armv7EM.Reg4.sp hsp
+        exact rep_finish h1 (setReg_itState (s.setMem _) NoCompiler.ISA.Armv7EM.Reg4.sp _) hnextPc
       · simp [hal] at hex
   | pop rl width =>
     dsimp only [stepExec]
     by_cases hbad : rl.getLsbD 13 = true
     · simp only [hbad, ↓reduceIte] at hex; cases hex
     · simp only [hbad, Bool.false_eq_true, ↓reduceIte] at hex ⊢
-      by_cases hal : aligned32 (s.reg Reg4.sp) 4
+      by_cases hal : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 4
       · simp only [hal, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hex
-        have hsp0 := rd32_W hrep hp Reg4.sp
-        have hnewSp : (zx32T (nf (.rop .add (rd32 p σ Reg4.sp) (lit32 (BitVec.ofNat 32 (4 * popcount16 rl)))))).W ρ =
-            (s.reg Reg4.sp + BitVec.ofNat 32 (4 * popcount16 rl)).zeroExtend 64 := by
+        have hsp0 := rd32_W hrep hp NoCompiler.ISA.Armv7EM.Reg4.sp
+        have hnewSp : (zx32T (nf (.rop .add (rd32 p σ NoCompiler.ISA.Armv7EM.Reg4.sp) (lit32 (BitVec.ofNat 32 (4 * popcount16 rl)))))).W ρ =
+            (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp + BitVec.ofNat 32 (4 * popcount16 rl)).zeroExtend 64 := by
           rw [zx32T_W, rep_add32_trunc hsp0 rfl]
         have ⟨h1, hpcv⟩ := loadRegsT_ok hld σ.mem s.mem hrep.memEq (regListIndices rl) σ s _ _ hrep hsp0 hal
-        have h2 := rep_wr32Raw h1 Reg4.sp hnewSp
-        have hit2 : ((loadRegs s s.mem (s.reg Reg4.sp) (regListIndices rl)).1.setReg Reg4.sp
-            (s.reg Reg4.sp + BitVec.ofNat 32 (4 * popcount16 rl))).itState = it := by
+        have h2 := rep_wr32Raw h1 NoCompiler.ISA.Armv7EM.Reg4.sp hnewSp
+        have hit2 : ((loadRegs s s.mem (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) (regListIndices rl)).1.setReg NoCompiler.ISA.Armv7EM.Reg4.sp
+            (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp + BitVec.ofNat 32 (4 * popcount16 rl))).itState = it := by
           rw [setReg_itState, loadRegs_itState]
-        cases hT : (loadRegsT ld σ σ.mem (rd32 p σ Reg4.sp) (regListIndices rl)).2 <;>
-          cases hV : (loadRegs s s.mem (s.reg Reg4.sp) (regListIndices rl)).2
+        cases hT : (loadRegsT ld σ σ.mem (rd32 p σ NoCompiler.ISA.Armv7EM.Reg4.sp) (regListIndices rl)).2 <;>
+          cases hV : (loadRegs s s.mem (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) (regListIndices rl)).2
         · simp only [hV, Option.some.injEq] at hex; subst hex
           exact rep_finish h2 hit2 hnextPc
         · simp [hT, hV] at hpcv
@@ -708,7 +708,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       · simp [hal] at hex
   | ldm rn rl wb width =>
     dsimp only [stepExec]
-    by_cases hrn : (rn == Reg4.pc) = true
+    by_cases hrn : (rn == NoCompiler.ISA.Armv7EM.Reg4.pc) = true
     · simp only [hrn, ↓reduceIte] at hex; cases hex
     · simp only [hrn, Bool.false_eq_true, ↓reduceIte] at hex ⊢
       by_cases hal : aligned32 (s.reg rn) 4
@@ -755,7 +755,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
       · simp [hal] at hex
   | stm rn rl wb width =>
     dsimp only [stepExec]
-    by_cases hbad : (rn == Reg4.pc || rl.getLsbD 15) = true
+    by_cases hbad : (rn == NoCompiler.ISA.Armv7EM.Reg4.pc || rl.getLsbD 15) = true
     · simp only [hbad, ↓reduceIte] at hex; cases hex
     · simp only [hbad, Bool.false_eq_true, ↓reduceIte] at hex ⊢
       by_cases hal : aligned32 (s.reg rn) 4
@@ -811,7 +811,7 @@ theorem stepExec_sound {prof : Profile} {ld : LdOp → Tm → Tm → Tm} {ρ : E
   | _ => exact trivial
 
 private theorem flowPc_sound {prof : Profile} {ρ : Env} {σ : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} (hrep : Rep prof ρ σ (Lower.unview s))
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} (hrep : Rep prof ρ σ (Lowering.unview s))
     {u : Tm} (hu : σ.pc.map Tm.lit = some u) : (u.W ρ).setWidth 32 = s.pc := by
   cases hp : σ.pc with
   | none => simp [hp] at hu
@@ -821,20 +821,20 @@ private theorem flowPc_sound {prof : Profile} {ρ : Env} {σ : Side}
     exact (Rep.pc32 hrep hp).symm
 
 private abbrev ScratchHolds (ρ : Env) (scratch : Option Tm)
-    (s : Machine.MState 32 Lower.Reg Lower.Aux) : Prop :=
+    (s : Machine.MState 32 Lowering.Reg Lowering.Aux) : Prop :=
   ∀ {u : Tm}, scratch = some u → (u.W ρ).setWidth 32 = s.reg none
 
 private abbrev AlignedWords (ρ : Env) (words : List Tm) : Prop :=
   ∀ word ∈ words, ((word.W ρ).setWidth 32).toNat % 4 = 0
 
 private abbrev FlowHolds (prof : Profile) (ρ : Env) (q : FlowState)
-    (s : Machine.MState 32 Lower.Reg Lower.Aux) : Prop :=
-  Rep prof ρ q.side (Lower.unview s) ∧ ScratchHolds ρ q.scratch s ∧ AlignedWords ρ q.aligned
+    (s : Machine.MState 32 Lowering.Reg Lowering.Aux) : Prop :=
+  Rep prof ρ q.side (Lowering.unview s) ∧ ScratchHolds ρ q.scratch s ∧ AlignedWords ρ q.aligned
 
 private theorem flowReg_sound {prof : Profile} {ρ : Env} {σ : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    (hrep : Rep prof ρ σ (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
-    {r : Lower.Reg} {u : Tm} (hu : flowReg σ scratch r = some u) : (u.W ρ).setWidth 32 = s.reg r := by
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    (hrep : Rep prof ρ σ (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
+    {r : Lowering.Reg} {u : Tm} (hu : flowReg σ scratch r = some u) : (u.W ρ).setWidth 32 = s.reg r := by
   cases r with
   | none => exact hs hu
   | some r =>
@@ -843,15 +843,15 @@ private theorem flowReg_sound {prof : Profile} {ρ : Env} {σ : Side}
       subst u
       have hr : r.val < 32 := by omega
       rw [Rep.regEq hrep hr]
-      simp [regN, hlt, Lower.unview]
+      simp [regN, hlt, Lowering.unview]
     · simp [flowReg, hlt] at hu
 
 private theorem flowFlag_sound {prof : Profile} {ρ : Env} {σ : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} (hrep : Rep prof ρ σ (Lower.unview s))
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} (hrep : Rep prof ρ σ (Lowering.unview s))
     {f : Machine.FlagBit} {u : Tm} (hu : flowFlag σ f = some u) :
     u.B ρ = s.flags.get f := by
   have get {index : Nat} (hi : index < 7) (h : flagT σ (32 + index) = some u) :
-      u.B ρ = flagOf (Lower.unview s) index := by
+      u.B ρ = flagOf (Lowering.unview s) index := by
     dsimp only [flagT] at h
     split at h
     · rename_i hb
@@ -866,9 +866,9 @@ private theorem flowFlag_sound {prof : Profile} {ρ : Env} {σ : Side}
   | q => cases hu
 
 private theorem flowWord_sound {prof : Profile} {ρ : Env} {σ : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux}
-    {scratch : Option Tm} {e : Machine.VExp 32 Lower.Reg} {t : Tm}
-    (hrep : Rep prof ρ σ (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux}
+    {scratch : Option Tm} {e : Machine.VExp 32 Lowering.Reg} {t : Tm}
+    (hrep : Rep prof ρ σ (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
     (hword : flowWord σ scratch e = some t) : (t.W ρ).truncate 32 = e.eval s :=
   NoCompiler.Rel.Symbolic.MicroOp.wordUsing_sound (by decide : 32 ≤ 64) (flowReg_sound hrep hs)
     (flowPc_sound hrep) (flowFlag_sound hrep) hword
@@ -886,9 +886,9 @@ private theorem smallAligned_sound {acc : Machine.Access} (h : smallAligned acc 
   exact ⟨eq_of_beq halign, by simpa using List.contains_iff_mem.mp hwidth⟩
 
 private theorem accessAligned_sound {prof : Profile} {ρ : Env} {q : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm} {known : List Tm}
-    (hq : Rep prof ρ q (Lower.unview s)) (hs : ScratchHolds ρ scratch s) (hk : AlignedWords ρ known)
-    {acc : Machine.Access} {ea : Machine.VExp 32 Lower.Reg} {a : Tm}
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm} {known : List Tm}
+    (hq : Rep prof ρ q (Lowering.unview s)) (hs : ScratchHolds ρ scratch s) (hk : AlignedWords ρ known)
+    {acc : Machine.Access} {ea : Machine.VExp 32 Lowering.Reg} {a : Tm}
     (ha : flowWord q scratch ea = some a)
     (h : accessAligned q scratch known acc ea = true)
     (hA : decide ((ea.eval s).toNat % acc.align = 0) = true) :
@@ -913,9 +913,9 @@ private theorem accessAligned_sound {prof : Profile} {ρ : Env} {q : Side}
     exact ⟨Or.inr (Or.inr h4), h4 ▸ aligned32_noWrap (Or.inr (Or.inr rfl)) hal⟩
 
 private theorem guardAlignment_sound {prof : Profile} {ρ : Env} {q : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    (hq : Rep prof ρ q (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
-    {c : Machine.CExp 32 Lower.Reg} {u : Tm}
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    (hq : Rep prof ρ q (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
+    {c : Machine.CExp 32 Lowering.Reg} {u : Tm}
     (ha : guardAlignment q scratch c = some u) (hc : c.eval s = true) :
     ((u.W ρ).setWidth 32).toNat % 4 = 0 := by
   unfold guardAlignment at ha
@@ -926,8 +926,8 @@ private theorem guardAlignment_sound {prof : Profile} {ρ : Env} {q : Side}
       have hu := flowWord_sound hq hs ha
       change (u.W ρ).setWidth 32 = _ at hu
       rw [hu]
-      change (Lower.alignedWord _).eval s = true at hc
-      rw [Lower.alignedWord_sound] at hc
+      change (NoCompiler.ISA.Armv7EM.Lowering.alignedWord _).eval s = true at hc
+      rw [NoCompiler.ISA.Armv7EM.Lowering.alignedWord_sound] at hc
       exact of_decide_eq_true hc
     · cases ha
   · cases ha
@@ -972,13 +972,13 @@ private theorem rep_writeIT {prof : Profile} {ρ : Env} {σ : Side} {s : State}
     simp [itRep, setIT, Gen.set]
 
 private theorem flowCarry_sound {prof : Profile} {ρ : Env} {q : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    (hq : Rep prof ρ q (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
-    (c : Machine.CExp 32 Lower.Reg) :
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    (hq : Rep prof ρ q (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
+    (c : Machine.CExp 32 Lowering.Reg) :
     match flowCarry q scratch c with
     | some ct => ct.isB = true → ct.B ρ = c.eval s
-    | none => c.eval s = (Lower.unview s).flagC := by
-  have fallback (c : Machine.CExp 32 Lower.Reg) :
+    | none => c.eval s = (Lowering.unview s).flagC := by
+  have fallback (c : Machine.CExp 32 Lowering.Reg) :
       let term := (NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg q scratch) (q.pc.map Tm.lit) (flowFlag q) c).getD unk
       term.isB = true → term.B ρ = c.eval s := by
     intro term hb
@@ -991,11 +991,11 @@ private theorem flowCarry_sound {prof : Profile} {ρ : Env} {q : Side}
   case flag f => cases f <;> first | exact rfl | exact fallback _
   all_goals exact fallback _
 
-private theorem flowLoad_sound {prof : Profile} {ρ : Env} {q : Side} {s : Machine.MState 32 Lower.Reg Lower.Aux}
+private theorem flowLoad_sound {prof : Profile} {ρ : Env} {q : Side} {s : Machine.MState 32 Lowering.Reg Lowering.Aux}
     {ld : LdOp → Tm → Tm → Tm} {scratch : Option Tm} {known : List Tm}
-    {acc : Machine.Access} {ea : Machine.VExp 32 Lower.Reg} {word : Tm}
+    {acc : Machine.Access} {ea : Machine.VExp 32 Lowering.Reg} {word : Tm}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
-    (hq : Rep prof ρ q (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
+    (hq : Rep prof ρ q (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
     (hk : AlignedWords ρ known) (habs : flowLoad ld q scratch known acc ea = some word)
     (hA : decide ((ea.eval s).toNat % acc.align = 0) = true) :
     word.W ρ = (Machine.loadVal s.mem acc (ea.eval s)).zeroExtend 64 := by
@@ -1046,21 +1046,21 @@ private theorem wideAccumulate_sound (ρ : Env) (p lo hi : Tm) :
 
 private theorem wideMultiplyTerm_sound (ρ : Env) (signed accumulate : Bool)
     {args : List Tm} {p : Tm} (h : wideMultiplyTerm signed accumulate args = some p) :
-    Lower.wideMultiplyWords signed accumulate (args.map fun u => (u.W ρ).setWidth 32) =
-      Lower.splitWideWord (p.W ρ) := by
+    NoCompiler.ISA.Armv7EM.Lowering.wideMultiplyWords signed accumulate (args.map fun u => (u.W ρ).setWidth 32) =
+      NoCompiler.ISA.Armv7EM.Lowering.splitWideWord (p.W ρ) := by
   unfold wideMultiplyTerm at h
   split at h
   · cases h
-    simp only [List.map_cons, List.map_nil, Lower.wideMultiplyWords, wideProduct_sound]
+    simp only [List.map_cons, List.map_nil, NoCompiler.ISA.Armv7EM.Lowering.wideMultiplyWords, wideProduct_sound]
   · cases h
-    simp only [List.map_cons, List.map_nil, Lower.wideMultiplyWords, wideAccumulate_sound,
+    simp only [List.map_cons, List.map_nil, NoCompiler.ISA.Armv7EM.Lowering.wideMultiplyWords, wideAccumulate_sound,
       wideProduct_sound]
   · cases h
 
 private theorem flowRegs_sound {prof : Profile} {ρ : Env} {σ : Side}
-    {s : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    (hrep : Rep prof ρ σ (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
-    {src : List Lower.Reg} {args : List Tm} (h : src.mapM (flowReg σ scratch) = some args) :
+    {s : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    (hrep : Rep prof ρ σ (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
+    {src : List Lowering.Reg} {args : List Tm} (h : src.mapM (flowReg σ scratch) = some args) :
     args.map (fun u => (u.W ρ).setWidth 32) = src.map s.reg := by
   induction src generalizing args with
   | nil => cases h; rfl
@@ -1072,26 +1072,26 @@ private theorem flowRegs_sound {prof : Profile} {ρ : Env} {σ : Side}
     simp only [List.map_cons, flowReg_sound hrep hs hu, ih hw]
 
 private theorem flowWideMultiply_sound {prof : Profile} {ρ : Env} {q q' : Side}
-    {s t : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    {signed accumulate : Bool} {lo hi : Reg4} {src : List Lower.Reg}
-    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lower.unview s))
+    {s t : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    {signed accumulate : Bool} {lo hi : Reg4} {src : List Lowering.Reg}
+    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lowering.unview s))
     (hs : ScratchHolds ρ scratch s)
     (habs : flowWideMultiply q scratch signed accumulate lo hi src = some q')
-    (hrun : Machine.MOp.step Lower.sem s
+    (hrun : Machine.MOp.step Lowering.sem s
       (.opaque (.wideMultiply signed accumulate) [some lo, some hi] src) = (.ok t, es)) :
-    Rep prof ρ q' (Lower.unview t) ∧ t.reg none = s.reg none := by
+    Rep prof ρ q' (Lowering.unview t) ∧ t.reg none = s.reg none := by
   unfold flowWideMultiply at habs
   split at habs
   · cases habs
   rename_i hpc
-  have hlo : lo ≠ Reg4.pc := fun h => hpc (.inl h)
-  have hhi : hi ≠ Reg4.pc := fun h => hpc (.inr h)
+  have hlo : lo ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inl h)
+  have hhi : hi ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inr h)
   obtain ⟨args, hargs, habs⟩ := Option.bind_eq_some_iff.mp habs
   obtain ⟨p, hp, habs⟩ := Option.bind_eq_some_iff.mp habs
   cases habs
   have hout := wideMultiplyTerm_sound ρ signed accumulate hp
   rw [flowRegs_sound hq hs hargs] at hout
-  simp only [Machine.MOp.step, Lower.sem, hout, Lower.splitWideWord, Machine.MState.setRegs,
+  simp only [Machine.MOp.step, Lowering.sem, hout, NoCompiler.ISA.Armv7EM.Lowering.splitWideWord, Machine.MState.setRegs,
     Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
   obtain ⟨rfl, _⟩ := hrun
   have hlow : (zx32T p).W ρ = ((p.W ρ).extractLsb' 0 32).zeroExtend 64 := by
@@ -1101,7 +1101,7 @@ private theorem flowWideMultiply_sound {prof : Profile} {ρ : Env} {q q' : Side}
     rw [zx32T_W, nfSh_W, BitVec.truncate_eq_setWidth,
       ← BitVec.setWidth_ushiftRight_eq_extractLsb]
     rfl
-  exact ⟨by simpa [Lower.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
+  exact ⟨by simpa [Lowering.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
     rep_wr32Raw (rep_wr32Raw hq lo hlow) hi hhigh, by simp [Machine.MState.setReg]⟩
 
 private theorem halfSext64_sound (ρ : Env) (t : Tm) (top : Bool) :
@@ -1140,47 +1140,47 @@ private theorem halfSext64_sound (ρ : Env) (t : Tm) (top : Bool) :
 
 private theorem wideHalfMultiplyTerm_sound (ρ : Env) (nTop mTop : Bool)
     {args : List Tm} {p : Tm} (h : wideHalfMultiplyTerm nTop mTop args = some p) :
-    Lower.wideHalfMultiplyWords nTop mTop (args.map fun u => (u.W ρ).setWidth 32) =
-      Lower.splitWideWord (p.W ρ) := by
+    NoCompiler.ISA.Armv7EM.Lowering.wideHalfMultiplyWords nTop mTop (args.map fun u => (u.W ρ).setWidth 32) =
+      NoCompiler.ISA.Armv7EM.Lowering.splitWideWord (p.W ρ) := by
   unfold wideHalfMultiplyTerm at h
   split at h
   · cases h
-    simp only [List.map_cons, List.map_nil, Lower.wideHalfMultiplyWords, mulHalfWide,
+    simp only [List.map_cons, List.map_nil, NoCompiler.ISA.Armv7EM.Lowering.wideHalfMultiplyWords, mulHalfWide,
       wideAccumulate_sound, nf_W, Tm.W_rop, evalR, halfSext64_sound]
   · cases h
 
 private theorem wideDualMultiplyTerm_sound (ρ : Env) (swap : Bool)
     {args : List Tm} {p : Tm} (h : wideDualMultiplyTerm swap args = some p) :
-    Lower.wideDualMultiplyWords swap (args.map fun u => (u.W ρ).setWidth 32) =
-      Lower.splitWideWord (p.W ρ) := by
+    NoCompiler.ISA.Armv7EM.Lowering.wideDualMultiplyWords swap (args.map fun u => (u.W ρ).setWidth 32) =
+      NoCompiler.ISA.Armv7EM.Lowering.splitWideWord (p.W ρ) := by
   unfold wideDualMultiplyTerm at h
   split at h
   · cases h
-    simp only [List.map_cons, List.map_nil, Lower.wideDualMultiplyWords, mulDualWide,
+    simp only [List.map_cons, List.map_nil, NoCompiler.ISA.Armv7EM.Lowering.wideDualMultiplyWords, mulDualWide,
       wideAccumulate_sound, nf_W, Tm.W_rop, evalR, halfSext64_sound]
   · cases h
 
 private theorem flowWideHalfMultiply_sound {prof : Profile} {ρ : Env} {q q' : Side}
-    {s t : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    {nTop mTop : Bool} {lo hi : Reg4} {src : List Lower.Reg}
-    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lower.unview s))
+    {s t : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    {nTop mTop : Bool} {lo hi : Reg4} {src : List Lowering.Reg}
+    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lowering.unview s))
     (hs : ScratchHolds ρ scratch s)
     (habs : flowWideHalfMultiply q scratch nTop mTop lo hi src = some q')
-    (hrun : Machine.MOp.step Lower.sem s
+    (hrun : Machine.MOp.step Lowering.sem s
       (.opaque (.wideHalfMultiply nTop mTop) [some lo, some hi] src) = (.ok t, es)) :
-    Rep prof ρ q' (Lower.unview t) ∧ t.reg none = s.reg none := by
+    Rep prof ρ q' (Lowering.unview t) ∧ t.reg none = s.reg none := by
   unfold flowWideHalfMultiply at habs
   split at habs
   · cases habs
   rename_i hpc
-  have hlo : lo ≠ Reg4.pc := fun h => hpc (.inl h)
-  have hhi : hi ≠ Reg4.pc := fun h => hpc (.inr h)
+  have hlo : lo ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inl h)
+  have hhi : hi ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inr h)
   obtain ⟨args, hargs, habs⟩ := Option.bind_eq_some_iff.mp habs
   obtain ⟨p, hp, habs⟩ := Option.bind_eq_some_iff.mp habs
   cases habs
   have hout := wideHalfMultiplyTerm_sound ρ nTop mTop hp
   rw [flowRegs_sound hq hs hargs] at hout
-  simp only [Machine.MOp.step, Lower.sem, hout, Lower.splitWideWord, Machine.MState.setRegs,
+  simp only [Machine.MOp.step, Lowering.sem, hout, NoCompiler.ISA.Armv7EM.Lowering.splitWideWord, Machine.MState.setRegs,
     Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
   obtain ⟨rfl, _⟩ := hrun
   have hlow : (zx32T p).W ρ = ((p.W ρ).extractLsb' 0 32).zeroExtend 64 := by
@@ -1190,30 +1190,30 @@ private theorem flowWideHalfMultiply_sound {prof : Profile} {ρ : Env} {q q' : S
     rw [zx32T_W, nfSh_W, BitVec.truncate_eq_setWidth,
       ← BitVec.setWidth_ushiftRight_eq_extractLsb]
     rfl
-  exact ⟨by simpa [Lower.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
+  exact ⟨by simpa [Lowering.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
     rep_wr32Raw (rep_wr32Raw hq lo hlow) hi hhigh, by simp [Machine.MState.setReg]⟩
 
 private theorem flowWideDualMultiply_sound {prof : Profile} {ρ : Env} {q q' : Side}
-    {s t : Machine.MState 32 Lower.Reg Lower.Aux} {scratch : Option Tm}
-    {swap : Bool} {lo hi : Reg4} {src : List Lower.Reg}
-    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lower.unview s))
+    {s t : Machine.MState 32 Lowering.Reg Lowering.Aux} {scratch : Option Tm}
+    {swap : Bool} {lo hi : Reg4} {src : List Lowering.Reg}
+    {es : List (Machine.Ev 32)} (hq : Rep prof ρ q (Lowering.unview s))
     (hs : ScratchHolds ρ scratch s)
     (habs : flowWideDualMultiply q scratch swap lo hi src = some q')
-    (hrun : Machine.MOp.step Lower.sem s
+    (hrun : Machine.MOp.step Lowering.sem s
       (.opaque (.wideDualMultiply swap) [some lo, some hi] src) = (.ok t, es)) :
-    Rep prof ρ q' (Lower.unview t) ∧ t.reg none = s.reg none := by
+    Rep prof ρ q' (Lowering.unview t) ∧ t.reg none = s.reg none := by
   unfold flowWideDualMultiply at habs
   split at habs
   · cases habs
   rename_i hpc
-  have hlo : lo ≠ Reg4.pc := fun h => hpc (.inl h)
-  have hhi : hi ≠ Reg4.pc := fun h => hpc (.inr h)
+  have hlo : lo ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inl h)
+  have hhi : hi ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := fun h => hpc (.inr h)
   obtain ⟨args, hargs, habs⟩ := Option.bind_eq_some_iff.mp habs
   obtain ⟨p, hp, habs⟩ := Option.bind_eq_some_iff.mp habs
   cases habs
   have hout := wideDualMultiplyTerm_sound ρ swap hp
   rw [flowRegs_sound hq hs hargs] at hout
-  simp only [Machine.MOp.step, Lower.sem, hout, Lower.splitWideWord, Machine.MState.setRegs,
+  simp only [Machine.MOp.step, Lowering.sem, hout, NoCompiler.ISA.Armv7EM.Lowering.splitWideWord, Machine.MState.setRegs,
     Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
   obtain ⟨rfl, _⟩ := hrun
   have hlow : (zx32T p).W ρ = ((p.W ρ).extractLsb' 0 32).zeroExtend 64 := by
@@ -1223,19 +1223,19 @@ private theorem flowWideDualMultiply_sound {prof : Profile} {ρ : Env} {q q' : S
     rw [zx32T_W, nfSh_W, BitVec.truncate_eq_setWidth,
       ← BitVec.setWidth_ushiftRight_eq_extractLsb]
     rfl
-  exact ⟨by simpa [Lower.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
+  exact ⟨by simpa [Lowering.unview, Machine.MState.setReg, State.setReg, hlo, hhi] using
     rep_wr32Raw (rep_wr32Raw hq lo hlow) hi hhigh, by simp [Machine.MState.setReg]⟩
 
 private theorem flowStep_sound {prof : Profile} {ρ : Env}
     {ld : LdOp → Tm → Tm → Tm}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
-    {q q' : Side} {scratch : Option Tm} {known : List Tm} {op : Lower.Op}
-    {s t : Machine.MState 32 Lower.Reg Lower.Aux} {es : List (Machine.Ev 32)}
-    (hq : Rep prof ρ q (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
+    {q q' : Side} {scratch : Option Tm} {known : List Tm} {op : Lowering.Op}
+    {s t : Machine.MState 32 Lowering.Reg Lowering.Aux} {es : List (Machine.Ev 32)}
+    (hq : Rep prof ρ q (Lowering.unview s)) (hs : ScratchHolds ρ scratch s)
     (hk : AlignedWords ρ known)
     (habs : flowStep ld q scratch known op = some q')
-    (hrun : Machine.MOp.step Lower.sem s op = (.ok t, es)) :
-    Rep prof ρ q' (Lower.unview t) ∧ t.reg none = s.reg none := by
+    (hrun : Machine.MOp.step Lowering.sem s op = (.ok t, es)) :
+    Rep prof ρ q' (Lowering.unview t) ∧ t.reg none = s.reg none := by
   unfold flowStep at habs
   split at habs
   · obtain ⟨target, hw, hjump⟩ := Option.bind_eq_some_iff.mp habs
@@ -1257,14 +1257,14 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
       obtain ⟨rfl, _⟩ := hrun
       refine ⟨?_, rfl⟩
       have hout := rep_wr32Raw hq r hw'
-      simpa [Lower.unview, Machine.MState.setReg, State.setReg, hpc] using hout
+      simpa [Lowering.unview, Machine.MState.setReg, State.setReg, hpc] using hout
   · rename_i d acc ea
     split at habs
     · cases habs
     · rename_i hne
       obtain ⟨word, hw, heq⟩ := Option.map_eq_some_iff.mp habs
       subst q'
-      simp only [Machine.MOp.step, Lower.sem_accessOk, Bool.true_and] at hrun
+      simp only [Machine.MOp.step, Lowering.sem_accessOk, Bool.true_and] at hrun
       split at hrun
       · rename_i hA
         have ht := Machine.Out.ok.inj (Prod.mk.inj hrun).1
@@ -1272,7 +1272,7 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
         have hword := flowLoad_sound hld hq hs hk hw hA
         refine ⟨?_, rfl⟩
         have hout := rep_wr32Raw hq d hword
-        simpa [Lower.unview, Machine.MState.setReg, State.setReg, hne] using hout
+        simpa [Lowering.unview, Machine.MState.setReg, State.setReg, hne] using hout
       · cases hrun
   · rename_i acc ea e
     split at habs
@@ -1283,7 +1283,7 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
         NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc q.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a) (NoCompiler.Rel.Symbolic.MicroOp.low 32 value) } =
         some q' at heq
       cases heq
-      simp only [Machine.MOp.step, Lower.sem_accessOk, Lower.sem_storeAux, Bool.true_and] at hrun
+      simp only [Machine.MOp.step, Lowering.sem_accessOk, NoCompiler.ISA.Armv7EM.Lowering.sem_storeAux, Bool.true_and] at hrun
       split at hrun
       · rename_i hA
         have ht := Machine.Out.ok.inj (Prod.mk.inj hrun).1
@@ -1338,7 +1338,7 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
     obtain ⟨rfl, _⟩ := hrun
     refine ⟨?_, rfl⟩
     have h := rep_addFlags32 hq (flowWord_sound hq hs ha) (flowWord_sound hq hs hb)
-    simpa only [Lower.addWithCarry_flags, Lower.unview, State.setNZCV] using h
+    simpa only [NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags, Lowering.unview, NoCompiler.ISA.Armv7EM.State.setNZCV] using h
   · rename_i x y
     obtain ⟨a, ha, habs⟩ := Option.bind_eq_some_iff.mp habs
     obtain ⟨b, hb, heq⟩ := Option.map_eq_some_iff.mp habs
@@ -1348,61 +1348,61 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
     obtain ⟨rfl, _⟩ := hrun
     refine ⟨?_, rfl⟩
     have h := rep_subFlags32 hq (flowWord_sound hq hs ha) (flowWord_sound hq hs hb)
-    simpa only [Machine.VExp.eval, BitVec.not_not, Lower.addWithCarry_flags, Lower.unview,
-      State.setNZCV] using h
+    simpa only [Machine.VExp.eval, BitVec.not_not, NoCompiler.ISA.Armv7EM.Lowering.addWithCarry_flags, Lowering.unview,
+      NoCompiler.ISA.Armv7EM.State.setNZCV] using h
   · exact flowWideMultiply_sound hq hs habs hrun
   · exact flowWideHalfMultiply_sound hq hs habs hrun
   · exact flowWideDualMultiply_sound hq hs habs hrun
   · simp only [Option.some.injEq] at habs
     subst q'
-    simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+    simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
       Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
     obtain ⟨rfl, _⟩ := hrun
     exact ⟨hq, rfl⟩
   · rename_i it
     simp only [Option.some.injEq] at habs
     subst q'
-    simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+    simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
       Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
     obtain ⟨rfl, _⟩ := hrun
     exact ⟨rep_writeIT hq it, rfl⟩
   · simp only [Option.some.injEq] at habs
     subst q'
-    simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+    simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
       Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
     obtain ⟨rfl, _⟩ := hrun
     have hit := Rep.itEq hq
     change s.aux.1 = itOf q at hit
     refine ⟨?_, rfl⟩
-    let it := if ((itOf q).toNat &&& 0xF) != 0 then State.itAdvance (itOf q) else itOf q
+    let it := if ((itOf q).toNat &&& 0xF) != 0 then NoCompiler.ISA.Armv7EM.State.itAdvance (itOf q) else itOf q
     change Rep prof ρ (setIT q it)
-      { Lower.unview s with itState := if (s.aux.1.toNat &&& 0xF) != 0
-        then State.itAdvance s.aux.1 else s.aux.1 }
+      { Lowering.unview s with itState := if (s.aux.1.toNat &&& 0xF) != 0
+        then NoCompiler.ISA.Armv7EM.State.itAdvance s.aux.1 else s.aux.1 }
     rw [hit]
     cases hp : q.pc with
     | none =>
       have hpc : s.pc.zeroExtend 64 = retPc32 (ρ.w 14) := by
-        simpa [hp, mach, Lower.unview] using hq.1
+        simpa [hp, mach, Lowering.unview] using hq.1
       have h := rep_ret_setIT hq (p' := s.pc) (it' := it) hpc
       have hqEq : { q with pc := none } = q := by cases q; simp_all
-      simpa only [hqEq, it, Lower.unview] using h
+      simpa only [hqEq, it, Lowering.unview] using h
     | some p =>
       have hpc : s.pc.zeroExtend 64 = p := by
-        simpa [hp, mach, Lower.unview] using hq.1
+        simpa [hp, mach, Lowering.unview] using hq.1
       have h := rep_setPc_setIT hq (p' := s.pc) (it' := it)
       have hqEq : { q with pc := some (s.pc.zeroExtend 64) } = q := by
         rw [hpc]
         cases q
         simp_all
-      simpa only [hqEq, it, Lower.unview] using h
+      simpa only [hqEq, it, Lowering.unview] using h
   · cases habs
 
 private theorem recordAlignment_sound {prof : Profile} {ρ : Env} {q : FlowState}
-    {s t : Machine.MState 32 Lower.Reg Lower.Aux} {es : List (Machine.Ev 32)}
-    (hq : FlowHolds prof ρ q s) {op : Lower.Op} {u : Tm}
-    (ha : recordAlignment q op = some u) (hrun : Machine.MOp.step Lower.sem s op = (.ok t, es)) :
+    {s t : Machine.MState 32 Lowering.Reg Lowering.Aux} {es : List (Machine.Ev 32)}
+    (hq : FlowHolds prof ρ q s) {op : Lowering.Op} {u : Tm}
+    (ha : recordAlignment q op = some u) (hrun : Machine.MOp.step Lowering.sem s op = (.ok t, es)) :
     ((u.W ρ).setWidth 32).toNat % 4 = 0 := by
-  have access {ea : Machine.VExp 32 Lower.Reg} (h : flowWord q.side q.scratch ea = some u)
+  have access {ea : Machine.VExp 32 Lowering.Reg} (h : flowWord q.side q.scratch ea = some u)
       (halign : aligned32 (ea.eval s) 4) : ((u.W ρ).setWidth 32).toNat % 4 = 0 := by
     have hword := flowWord_sound hq.1 hq.2.1 h
     change (u.W ρ).setWidth 32 = ea.eval s at hword
@@ -1419,7 +1419,7 @@ private theorem recordAlignment_sound {prof : Profile} {ρ : Env} {q : FlowState
     exact guardAlignment_sound hq.1 hq.2.1 ha hc
   · split at ha
     · rename_i halign
-      simp only [Machine.MOp.step, Lower.sem_accessOk, Bool.true_and, halign] at hrun
+      simp only [Machine.MOp.step, Lowering.sem_accessOk, Bool.true_and, halign] at hrun
       split at hrun
       · rename_i hok
         exact access ha (of_decide_eq_true hok)
@@ -1427,7 +1427,7 @@ private theorem recordAlignment_sound {prof : Profile} {ρ : Env} {q : FlowState
     · cases ha
   · split at ha
     · rename_i halign
-      simp only [Machine.MOp.step, Lower.sem_accessOk, Bool.true_and, halign] at hrun
+      simp only [Machine.MOp.step, Lowering.sem_accessOk, Bool.true_and, halign] at hrun
       split at hrun
       · rename_i hok
         exact access ha (of_decide_eq_true hok)
@@ -1438,7 +1438,7 @@ private theorem recordAlignment_sound {prof : Profile} {ρ : Env} {q : FlowState
 private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
     (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) :
-    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (symbolicFlow ld) Lower.sem (fun t => t.B ρ)
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (symbolicFlow ld) Lowering.sem (fun t => t.B ρ)
       (FlowHolds prof ρ) where
   cond := by
     intro q c v s hq hc
@@ -1464,7 +1464,7 @@ private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
       obtain ⟨u, hu, heq⟩ := Option.map_eq_some_iff.mp habs
       cases heq
       have hstep := hrun
-      simp only [Machine.MOp.step, Lower.sem_accessOk, Bool.true_and] at hrun
+      simp only [Machine.MOp.step, Lowering.sem_accessOk, Bool.true_and] at hrun
       split at hrun
       · rename_i hA
         have ht := Machine.Out.ok.inj (Prod.mk.inj hrun).1
@@ -1484,7 +1484,7 @@ private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
           · exact hq.2.2 u hu
       · cases hrun
     · cases habs
-      simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+      simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
         Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
       obtain ⟨rfl, _⟩ := hrun
       refine ⟨hq.1, ?_, hq.2.2⟩
@@ -1497,7 +1497,7 @@ private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
     · rename_i branch
       obtain ⟨u, hu, h⟩ := Option.map_eq_some_iff.mp habs
       cases h
-      simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+      simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
         Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
       obtain ⟨rfl, _⟩ := hrun
       refine ⟨hq.1, ?_, hq.2.2⟩
@@ -1526,7 +1526,7 @@ private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
           split <;> rename_i h <;> simp [h, bool64, Machine.MState.setReg]
     · obtain ⟨u, hu, h⟩ := Option.map_eq_some_iff.mp habs
       cases h
-      simp only [Machine.MOp.step, Lower.sem, Machine.MState.setRegs,
+      simp only [Machine.MOp.step, Lowering.sem, Machine.MState.setRegs,
         Prod.mk.injEq, Machine.Out.ok.injEq] at hrun
       obtain ⟨rfl, _⟩ := hrun
       refine ⟨hq.1, ?_, hq.2.2⟩
@@ -1555,18 +1555,18 @@ private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
 private theorem nopViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {s t : State}
     {width : Nat} (hrep : Rep prof ρ σ s) (hex : exec prof (.nop width) s = some t) :
     Cov prof ρ t (nopViaLowering prof width σ) := by
-  have hr : Rep prof ρ σ (Lower.unview (Lower.view s)) := by
-    rw [Lower.unview_view]
+  have hr : Rep prof ρ σ (Lowering.unview (Lowering.view s)) := by
+    rw [Lowering.unview_view]
     exact hrep
-  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lower.isa prof) (symbolicFlow Tm.ld)
+  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lowering.isa prof) (symbolicFlow Tm.ld)
     (symbolicFlow_sound prof ρ Tm.ld (fun _ _ _ => rfl)) 2
     (s := s) (t := t) (i := .nop width) (q := { side := σ }) ⟨hr, (fun h => by cases h), by simp [AlignedWords]⟩ hex
   refine NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
   intro q side hq hf
   cases hf
   have hp := hq.1
-  change Rep prof ρ q.side (Lower.unview (Lower.view t)) at hp
-  simpa only [Lower.unview_view] using hp
+  change Rep prof ρ q.side (Lowering.unview (Lowering.view t)) at hp
+  simpa only [Lowering.unview_view] using hp
 
 private theorem takenViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {s t : State}
     {i : Instr} {ld : LdOp → Tm → Tm → Tm}
@@ -1580,23 +1580,23 @@ private theorem takenViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {
   · rename_i lowered hl
     split
     · rename_i body hbody
-      have hr := (Lower.isa prof).exec_view (s := s) (s' := t) hl hex
-      change (Machine.MOp.run Lower.sem lowered (Lower.view s)).1.toOption =
-        some (Lower.view t) at hr
-      rw [Lower.takenBody_run hbody (by simp [hout]) (by simp [hout])] at hr
-      cases hrun : Machine.MOp.run Lower.sem body (Lower.view s) with
+      have hr := (Lowering.isa prof).exec_view (s := s) (s' := t) hl hex
+      change (Machine.MOp.run Lowering.sem lowered (Lowering.view s)).1.toOption =
+        some (Lowering.view t) at hr
+      rw [NoCompiler.ISA.Armv7EM.Lowering.takenBody_run hbody (by simp [hout]) (by simp [hout])] at hr
+      cases hrun : Machine.MOp.run Lowering.sem body (Lowering.view s) with
       | mk out events =>
         cases out with
         | fault => simp [hrun, Machine.seqR, Machine.Out.toOption] at hr
         | trap => simp [hrun, Machine.seqR, Machine.Out.toOption] at hr
         | ok m =>
-          have hView : m.setReg none 0 = Lower.view t := by
+          have hView : m.setReg none 0 = Lowering.view t := by
             simpa only [hrun, Machine.seqR, Machine.Out.toOption, Option.some.injEq] using hr
-          have hunview : Lower.unview m = t := by
-            rw [← Lower.unview_view t, ← hView]
+          have hunview : Lowering.unview m = t := by
+            rw [← Lowering.unview_view t, ← hView]
             rfl
-          have hrep' : Rep prof ρ σ (Lower.unview (Lower.view s)) := by
-            simpa only [Lower.unview_view] using hrep
+          have hrep' : Rep prof ρ σ (Lowering.unview (Lowering.view s)) := by
+            simpa only [Lowering.unview_view] using hrep
           have h := NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run_sound (symbolicFlow_sound prof ρ ld hld) fuel true (q := { side := σ }) ⟨hrep', (fun h => by cases h), by simp [AlignedWords]⟩ hrun
           refine NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
           intro q side hq hf
@@ -1605,12 +1605,12 @@ private theorem takenViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {
     · exact True.intro
 
 private theorem finishFlow_sound {prof : Profile} {ρ : Env} {q : FlowState}
-    {side : Side} {t : State} (hq : FlowHolds prof ρ q (Lower.view t))
+    {side : Side} {t : State} (hq : FlowHolds prof ρ q (Lowering.view t))
     (hf : finishFlow q = some side) : Rep prof ρ side t := by
   cases hf
   have hp := hq.1
-  change Rep prof ρ q.side (Lower.unview (Lower.view t)) at hp
-  rw [Lower.unview_view] at hp
+  change Rep prof ρ q.side (Lowering.unview (Lowering.view t)) at hp
+  rw [Lowering.unview_view] at hp
   have eq : { t with itState := itOf q.side } = t := by rw [← Rep.itEq hp]
   simpa only [eq] using rep_writeIT hp (itOf q.side)
 
@@ -1619,16 +1619,16 @@ private theorem fullViaLowering_sound {prof : Profile} {ρ : Env}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
     (hrep : Rep prof ρ σ s) (hex : exec prof i s = some t) :
     Cov prof ρ t (fullViaLowering prof ld i σ) := by
-  have hr : FlowHolds prof ρ { side := σ } ((Lower.isa prof).view s) := by
+  have hr : FlowHolds prof ρ { side := σ } ((Lowering.isa prof).view s) := by
     refine ⟨?_, (fun h => by cases h), by simp [AlignedWords]⟩
-    change Rep prof ρ σ (Lower.unview (Lower.view s))
-    simpa only [Lower.unview_view] using hrep
-  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lower.isa prof) (symbolicFlow ld)
+    change Rep prof ρ σ (Lowering.unview (Lowering.view s))
+    simpa only [Lowering.unview_view] using hrep
+  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lowering.isa prof) (symbolicFlow ld)
     (symbolicFlow_sound prof ρ ld hld) 64 (s := s) (t := t) (i := i) hr hex
   exact NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) finishFlow_sound h
 
 private theorem joinFlow_sound {prof : Profile} {ρ : Env}
-    {test : Tm} {yes no merged : FlowState} {s : Machine.MState 32 Lower.Reg Lower.Aux}
+    {test : Tm} {yes no merged : FlowState} {s : Machine.MState 32 Lowering.Reg Lowering.Aux}
     (hm : joinFlow test yes no = some merged)
     (hs : if test.B ρ then FlowHolds prof ρ yes s else FlowHolds prof ρ no s) :
     FlowHolds prof ρ merged s := by
@@ -1637,7 +1637,7 @@ private theorem joinFlow_sound {prof : Profile} {ρ : Env}
   · rename_i heq
     cases hm
     let chosen := if test.B ρ then yes.side else no.side
-    have hr : Rep prof ρ chosen (Lower.unview s) := by
+    have hr : Rep prof ρ chosen (Lowering.unview s) := by
       cases ht : test.B ρ <;> simp [chosen, ht] at hs ⊢ <;> exact hs.1
     have hpc : chosen.pc = yes.side.pc := by
       cases ht : test.B ρ <;> simp [chosen, ht, heq.1]
@@ -1670,7 +1670,7 @@ private theorem joinFlow_sound {prof : Profile} {ρ : Env}
         exact hval.trans (hr.2.2.2.1 k hlt hknown)
       · cases hb
     · simpa [setIT, Gen.set, hmem] using hr.2.2.2.2.1
-    · change (Lower.unview s).itState.zeroExtend 64 = (itOf yes.side).zeroExtend 64
+    · change (Lowering.unview s).itState.zeroExtend 64 = (itOf yes.side).zeroExtend 64
       rw [Rep.itEq hr, hit]
   · cases hm
 
@@ -1679,9 +1679,9 @@ private theorem nestedViaLowering_sound {prof : Profile} {ρ : Env}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
     {σ : Side} {s t : State} {i : Instr} (hrep : Rep prof ρ σ s)
     (hex : exec prof i s = some t) : Cov prof ρ t (nestedViaLowering prof ld i σ) := by
-  have hr : FlowHolds prof ρ { side := σ } (Lower.view s) :=
-    ⟨by simpa only [Lower.unview_view] using hrep, (fun h => by cases h), by simp [AlignedWords]⟩
-  have h := NoCompiler.Rel.Symbolic.MicroOp.symWithin_sound (Lower.isa prof) (symbolicFlow ld)
+  have hr : FlowHolds prof ρ { side := σ } (Lowering.view s) :=
+    ⟨by simpa only [Lowering.unview_view] using hrep, (fun h => by cases h), by simp [AlignedWords]⟩
+  have h := NoCompiler.Rel.Symbolic.MicroOp.symWithin_sound (Lowering.isa prof) (symbolicFlow ld)
     (symbolicFlow_sound prof ρ ld hld) joinFlow_sound 64 (nestedBudget i) (s := s) (t := t) (i := i) hr hex
   exact NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) finishFlow_sound h
 
@@ -1729,7 +1729,7 @@ theorem sym_sound (prof : Profile) : NoCompiler.Rel.Gen.Sym (mach prof) (isa pro
             · exact fullViaLowering_sound hld hrep hex
             · have legacy : Cov prof ρ s'
                   (itLegacy ld p ((p.truncate 32 + BitVec.ofNat 32 i.width).zeroExtend 64)
-                    s.itState (State.itAdvance s.itState) i σ) := by
+                    s.itState (NoCompiler.ISA.Armv7EM.State.itAdvance s.itState) i σ) := by
                 unfold itLegacy
                 dsimp only
                 cases hc : condT σ (BitVec.ofNat 4 (s.itState.toNat >>> 4)) with
@@ -1737,11 +1737,11 @@ theorem sym_sound (prof : Profile) : NoCompiler.Rel.Gen.Sym (mach prof) (isa pro
                 | some cnd =>
                   simp only
                   have hcur : s.currentCond = BitVec.ofNat 4 (s.itState.toNat >>> 4) := by
-                    unfold State.currentCond State.inITBlock; simp [hin]
+                    unfold NoCompiler.ISA.Armv7EM.State.currentCond NoCompiler.ISA.Armv7EM.State.inITBlock; simp [hin]
                   have hcB : cnd.B ρ = condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV := by
                     rw [hcur]; exact condT_B hrep hc
                   cases hres : stepExec ld p true ((p.truncate 32 + BitVec.ofNat 32 i.width).zeroExtend 64)
-                      (State.itAdvance s.itState) i σ with
+                      (NoCompiler.ISA.Armv7EM.State.itAdvance s.itState) i σ with
                   | next σT =>
                     simp only [NoCompiler.Rel.Gen.Covers]
                     by_cases hcond : condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV = true
@@ -1827,4 +1827,4 @@ theorem sym_sound (prof : Profile) : NoCompiler.Rel.Gen.Sym (mach prof) (isa pro
     · unfold exec at hex
       simp [hfeat] at hex
 
-end NoCompiler.Armv7em.Rel
+end NoCompiler.ISA.Armv7EM.Rel

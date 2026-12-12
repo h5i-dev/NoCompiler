@@ -43,14 +43,14 @@ def Dq : Dom := regionDL fnL []
 def Drc : Dom := Dc ++ [(0x8d3ec, 0x8db84 - 0x8d3ec)] ++ Dq
 
 /-- The hot region's guard over the machine state (`Person.ConvGuard.Guard`). -/
-def GuardM (l : RV64Mixed.State) : Prop := Person.ConvGuard.Guard l.integer
+def GuardM (l : NoCompiler.ISA.RV64.Mixed.State) : Prop := Person.ConvGuard.Guard l.integer
 
 /-- The hot region's entry precondition: `Hyp` and the typed entry facts `Pt`. -/
 def Prc (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
   fun Z s => Person.ConvGuard.Hyp s ∧ Pt Z s
 
 section
-variable (E : SysEnv) (imgL imgR : RV64Mixed.Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
   (Z : Word → Prop) (K : DeadMap) (S : StackMap)
   (Pr : (Word → Prop) → NoCompiler.State → Prop)
 
@@ -91,7 +91,7 @@ theorem dq_drc : ∀ pc, Dq.mem pc → Drc.mem pc := by
 /-- **ConvHot.** For any images and dead maps: requant in place and ConvPerChannel hot-patched
     refine the original from `s0`, given the requant region's facts, the two hot-region facts, the
     images' agreement outside the two regions, and the scans. -/
-theorem conv_hot (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 r0 : RV64Mixed.State)
+theorem conv_hot (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 r0 : NoCompiler.ISA.RV64.Mixed.State)
     (Z : Word → Prop) (K : DeadMap) (S : StackMap) (T : Typed.TokEnv)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
     -- requant in place (as in `Person.Requant.InPlace`)

@@ -16,7 +16,7 @@ noncomputable def limitResolver (limit : NoCompiler.Deployment.Linux.StackLimit.
       else .returned os (NoCompiler.Deployment.Linux.StackLimit.output limit (s.reg 13)) []
     else pick os s
 
-def limitMachine (limit : NoCompiler.Deployment.Linux.StackLimit.Limit) (img : RV64Mixed.Image) (pick : Selector OS) :
+def limitMachine (limit : NoCompiler.Deployment.Linux.StackLimit.Limit) (img : NoCompiler.ISA.RV64.Mixed.Image) (pick : Selector OS) :
     Config OS → Result OS → Prop :=
   SequentialFence img (fun os => os.base.vm.canFetch)
     (Step img permissions (fun os => os.base.vm.canFetch)
@@ -46,7 +46,7 @@ private theorem old_declines_limit {os : OS} {s : State} {out : Outcome OS}
   subst out'
   rfl
 
-private theorem returning_prefix {limit : NoCompiler.Deployment.Linux.StackLimit.Limit} {img : RV64Mixed.Image}
+private theorem returning_prefix {limit : NoCompiler.Deployment.Linux.StackLimit.Limit} {img : NoCompiler.ISA.RV64.Mixed.Image}
     {pick : Selector OS} {s t : Execution OS}
     (path : Core.Steps (Execution.step (robustMachine img pick)) Execution.running s t)
     (atEnd : t.running) :
@@ -86,7 +86,7 @@ private theorem returning_prefix {limit : NoCompiler.Deployment.Linux.StackLimit
 /-- Execute a query from the checked callsite. The chosen stack-limit
 pair is an input to the execution profile. -/
 theorem boot_through_limit {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v : RV64Mixed.State} (limits : NoCompiler.Deployment.Linux.StackLimit.Limit) (valid : IOAdmitted pick)
+    {s u v : NoCompiler.ISA.RV64.Mixed.State} (limits : NoCompiler.Deployment.Linux.StackLimit.Limit) (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (tid : tidWalk candidate = some s)

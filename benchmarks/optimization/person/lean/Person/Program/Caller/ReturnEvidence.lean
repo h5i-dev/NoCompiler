@@ -69,17 +69,17 @@ theorem final_other_target_reads_a1 :
     decode 0x00b5053b#32 = some (.rwop .addw 10 10 11) :=
   ⟨word_final (0x8f470, 0x00b5053b) (by decide +kernel), rfl⟩
 
-private def liveMask (xs : List Reg) : RV64MixedLower.Reg → Bool :=
+private def liveMask (xs : List Reg) : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool :=
   fun r => match r with | none => true | some x => !xs.contains x
 
-private abbrev retWord : Option (RV64Mixed.Width × BitVec 32) := some (.ordinary, 0x00008067)
+private abbrev retWord : Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32) := some (.ordinary, 0x00008067)
 
 private def coverage (source target : List Reg) : Bool :=
   vLe (liveMask target)
     (postV (fun _ => retWord) [(0x8be48, source)] 0x8be48)
 
 private theorem coverage_eq
-    (F : Word → Option (RV64Mixed.Width × BitVec 32)) (M : DeadMap)
+    (F : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)) (M : DeadMap)
     {source target : List Reg} (hf : F 0x8be48 = retWord)
     (hsrc : M.lookup 0x8be48 = some source) (hdst : M.lookup 0x8f470 = some target) :
     vLe (vAt M 0x8f470) (postV F M 0x8be48) = coverage source target := by
@@ -117,7 +117,7 @@ open Person.Generated.HotPatch.ScansRequant (K)
 set_option maxRecDepth 30000 in
 /-- Lift a checked a1 mismatch at ConvEval's continuation to the original and
 final mixed images under the strict return observation. -/
-theorem no_match_of_return_mismatch (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv) (shell : RV64Mixed.State) (Z : Word → Prop)
+theorem no_match_of_return_mismatch (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv) (shell : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop)
     {s aL bR : State}
     (left : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
     (right : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
@@ -149,7 +149,7 @@ theorem no_match_of_return_mismatch (E : NoCompiler.ISA.RV64.Rel.Replacement.Con
 /-- A strict fast-equivalence proof must rule out reachability of any guarded
 entry with these mismatching returns. This conclusion uses the final mixed images. -/
 theorem not_reached_of_return_mismatch
-    {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {initial shell : RV64Mixed.State}
+    {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {initial shell : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} {S : StackMap} {Pr : (Word → Prop) → State → Prop}
     (fast : Person.ConvHot.FastEquiv E imgL imgR fullDom initial Z K S Pr)
     {s aL bR : State} (entry : Entry Person.ConvHot.Dc Person.ConvHot.ec s)
@@ -170,8 +170,8 @@ theorem not_reached_of_return_mismatch
 /-- The mixed model constrains responses to read, write and exit. At another
 syscall, a hardware-only prefix can be extended to any integer state. -/
 theorem reach_after_unmodeled_syscall
-    {initial atCall : RV64Mixed.State} {destination : State}
-    (prefixSteps : Core.Steps (RV64Mixed.Step imgL Perm.top) (inP fullDom) initial atCall)
+    {initial atCall : NoCompiler.ISA.RV64.Mixed.State} {destination : State}
+    (prefixSteps : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) (inP fullDom) initial atCall)
     (fetched : imgL.fetch atCall.integer.pc = some (.ordinary, 0x00000073))
     (running : atCall.integer.exit = none)
     (unmodeled : ¬ ∃ next, Sys atCall.integer next) :
@@ -187,7 +187,7 @@ theorem reach_after_unmodeled_syscall
       intro s h
       have other : s ≠ atCall.integer := fun eq => unmodeled (eq ▸ h)
       simpa only [answer, ite_eq_right other, dite_eq_left h] using Classical.choose_spec h }
-  have lift {s t} (walk : Core.Steps (RV64Mixed.Step imgL Perm.top) (inP fullDom) s t) :
+  have lift {s t} (walk : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) (inP fullDom) s t) :
       Core.Steps (stepM E imgL) (inP fullDom) s t := by
     induction walk with
     | refl => exact .refl _

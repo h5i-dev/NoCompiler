@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Base
-import NoCompiler.ISA.RV64.Lower
+import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.Machine.MOp.Frame
 import NoCompiler.Machine.MOp.Transfer
 import NoCompiler.Typed.Point.Affine
@@ -22,7 +22,7 @@ open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 open NoCompiler.Machine
 
-abbrev LReg := RV64.Lower.Reg
+abbrev LReg := NoCompiler.ISA.RV64.Lowering.Reg
 
 /-- The abstract state: the type and the known program counter. -/
 structure Q where
@@ -68,10 +68,10 @@ structure Rules where
 /-- The RV64 load a lowered access stands for. -/
 def ldOf (acc : Access) : Option LdOp :=
   [LdOp.lb, .lh, .lw, .ld, .lbu, .lhu, .lwu].find? fun op =>
-    acc == RV64.Lower.acc op.width (RV64.Lower.ldSigned op)
+    acc == NoCompiler.ISA.RV64.Lowering.acc op.width (NoCompiler.ISA.RV64.Lowering.ldSigned op)
 
-/-- The RV64 instruction an opaque register write of the lowering performs (`Lower.writeOp`). -/
-def instrOf (x : RV64.Lower.Opaque) (rd : Reg) : List LReg → Option Instr
+/-- The RV64 instruction an opaque register write of the lowering performs (`NoCompiler.ISA.RV64.Lowering.writeOp`). -/
+def instrOf (x : NoCompiler.ISA.RV64.Lowering.Opaque) (rd : Reg) : List LReg → Option Instr
   | [some a, some b] =>
     match x with
     | .r op => some (.rop op rd a b)
@@ -110,25 +110,25 @@ def iopsDirect : List IOp := [.addi, .xori, .ori, .andi]
 def shopsDirect : List ShOp := [.slli, .srli, .srai]
 
 /-- The RV64 instruction a register write `rd := e` of the lowering performs, when `e` is the
-    expression of a register operation (`Lower.rExp`, `iExp`, `shExp`). -/
+    expression of a register operation (`NoCompiler.ISA.RV64.Lowering.rExp`, `iExp`, `shExp`). -/
 def instrOfExp (rd : Reg) (e : VExp 64 LReg) : Option Instr :=
   match regsOf e with
   | [a, b] =>
-    (ropsDirect.find? fun op => (RV64.Lower.rExp op (RV64.Lower.readReg a) (RV64.Lower.readReg b)).any (vbeq · e)).map
+    (ropsDirect.find? fun op => (NoCompiler.ISA.RV64.Lowering.rExp op (NoCompiler.ISA.RV64.Lowering.readReg a) (NoCompiler.ISA.RV64.Lowering.readReg b)).any (vbeq · e)).map
       fun op => .rop op rd a b
   | [a] =>
     match litsOf e with
     | [c] =>
       match iopsDirect.find? (fun op =>
-          (RV64.Lower.iExp op (RV64.Lower.readReg a) (RV64.Lower.imm64 (c.setWidth 12))).any (vbeq · e)) with
+          (NoCompiler.ISA.RV64.Lowering.iExp op (NoCompiler.ISA.RV64.Lowering.readReg a) (NoCompiler.ISA.RV64.Lowering.imm64 (c.setWidth 12))).any (vbeq · e)) with
       | some op => some (.iop op rd a (c.setWidth 12))
       | none =>
-        (shopsDirect.find? fun op => (RV64.Lower.shExp op (RV64.Lower.readReg a) (c.setWidth 6)).any (vbeq · e)).map
+        (shopsDirect.find? fun op => (NoCompiler.ISA.RV64.Lowering.shExp op (NoCompiler.ISA.RV64.Lowering.readReg a) (c.setWidth 6)).any (vbeq · e)).map
           fun op => .shift op rd a (c.setWidth 6)
     | _ => none
   | _ => none
 
-/-- The register and offset of an RV64 address (`Lower.eaExp`). -/
+/-- The register and offset of an RV64 address (`NoCompiler.ISA.RV64.Lowering.eaExp`). -/
 def addrOf : VExp 64 LReg → Option (Reg × BitVec 12)
   | .bin .add (.reg (some rs)) (.lit c) =>
     if (c.setWidth 12).signExtend 64 = c then some (rs, c.setWidth 12) else none
@@ -157,7 +157,7 @@ def cTmp (c : CExp 64 LReg) : Bool := c.mentions none
 
 /-- A micro-operation the domain cannot run without knowing the temporary: it reads it, writes
     it by an opaque operation, or is not one the domain runs. -/
-def readsTmp : RV64.Lower.Op → Bool
+def readsTmp : NoCompiler.ISA.RV64.Lowering.Op → Bool
   | .setReg _ e => vTmp e
   | .load _ _ a => vTmp a
   | .store _ a v => vTmp a || vTmp v
@@ -166,7 +166,7 @@ def readsTmp : RV64.Lower.Op → Bool
   | .opaque _ ds srcs => ds.contains none || srcs.contains none
   | _ => true
 
-def step0 (f : Fn) (R : Rules) (q : Q) : RV64.Lower.Op → Option Q
+def step0 (f : Fn) (R : Rules) (q : Q) : NoCompiler.ISA.RV64.Lowering.Op → Option Q
   | .guard c => if known q c = some true then some q else none
   | .setPc e => (NoCompiler.Machine.Known.eval (fun _ => none) q.pc (fun _ => none) e).map fun pc => { q with pc }
   -- a register write: its affine expression, else a fresh word (`sp` and `x0` are not written
@@ -216,12 +216,12 @@ def step0 (f : Fn) (R : Rules) (q : Q) : RV64.Lower.Op → Option Q
   -- a store of a register at an affine address (`Fn.storeE`)
   | .store acc a (.reg (some r)) =>
     -- a doubleword frame slot, else `Fn.storeE` at the affine address
-    match (if acc = RV64.Lower.acc 8 false then slotOf R q.S a else none) with
+    match (if acc = NoCompiler.ISA.RV64.Lowering.acc 8 false then slotOf R q.S a else none) with
     | some j => some { q with S := slotPut q.S j (q.S.reg r) }
     | none =>
     match affine q a with
     | some a0 =>
-      if acc = RV64.Lower.acc acc.bytes false ∧ 0 < acc.bytes then
+      if acc = NoCompiler.ISA.RV64.Lowering.acc acc.bytes false ∧ 0 < acc.bytes then
         (R.store q.S acc.bytes (q.S.reg r) a0).map fun S => { q with S }
       else none
     | none => none
@@ -235,7 +235,7 @@ def step0 (f : Fn) (R : Rules) (q : Q) : RV64.Lower.Op → Option Q
 
 /-- A step of the domain: none for an operation that reads the temporary (its value is not
     tracked). -/
-def step (f : Fn) (R : Rules) (q : Q) (op : RV64.Lower.Op) : Option Q :=
+def step (f : Fn) (R : Rules) (q : Q) (op : NoCompiler.ISA.RV64.Lowering.Op) : Option Q :=
   if readsTmp op then none else step0 f R q op
 
 /-- On a branch edge: the facts of the comparison's outcome (`Fn.branchFacts`). -/
@@ -249,7 +249,7 @@ def assume (facts : STy → BrOp → IExpr → IExpr → List Constr × List Con
     | _, _ => some q
   | none => some q
 
-def transfer (f : Fn) (R : Rules) : NoCompiler.Machine.Transfer 64 LReg RV64.Lower.Opaque Q where
+def transfer (f : Fn) (R : Rules) : NoCompiler.Machine.Transfer 64 LReg NoCompiler.ISA.RV64.Lowering.Opaque Q where
   step := step f R
   assume := assume R.facts
 
@@ -258,7 +258,7 @@ def Fn.indexOf (f : Fn) (pc : Word) : Nat := (pc - f.entry).toNat / 4
 
 /-- Every lowered path ends at an instruction of the function, by an edge the checker accepts. -/
 def Fn.flowOk (f : Fn) (R : Rules) (k : Nat) (S : STy) (i : Instr) : Bool :=
-  RV64.Lower.isa.checkTransfer i fun ops =>
+  NoCompiler.ISA.RV64.Lowering.isa.checkTransfer i fun ops =>
     (transfer f R).check ops ⟨S, f.pcOf k⟩ fun q =>
       f.pcOf (Fn.indexOf f q.pc) == q.pc && f.edge (some k) q.S (Fn.indexOf f q.pc)
 

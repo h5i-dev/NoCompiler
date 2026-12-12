@@ -2,12 +2,13 @@ import RelTests.Armv7emCall
 import RelTests.Armv7emLoop
 import NoCompiler.ISA.Armv7EM.Rel.Main
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-!
 Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
 (`tests/fixtures/armv7em`, clang/lld 15) through the shared relational checker `NoCompiler.ISA.RV64.Rel.Gen`
-(`Armv7em.Rel.check` + `Armv7em.Rel.check_sound`), combined with unary typed safety/termination
-(`Armv7em.Fn.check` + `Fn.check_sound`) via `Armv7em.Rel.equiv_of_meets` / `equiv_of_exec`.
+(`NoCompiler.ISA.Armv7EM.Rel.check` + `NoCompiler.ISA.Armv7EM.Rel.check_sound`), combined with unary typed safety/termination
+(`NoCompiler.ISA.Armv7EM.Typed.Fn.check` + `Fn.check_sound`) via `NoCompiler.ISA.Armv7EM.Rel.equiv_of_meets` / `equiv_of_exec`.
 
 No fixture-specific instruction replay and no manual functional reference proof appear anywhere
 in this file.
@@ -36,7 +37,7 @@ Rejected incorrect variants (proved `= false` by `decide +kernel`):
 - Conditional return / IT fallthrough leaving the code domain (`it eq` before `bx lr` on M7).
 -/
 namespace RelTests.Armv7emEquiv
-open NoCompiler NoCompiler.Armv7em NoCompiler.Armv7em.Rel RelTests.Armv7emCall
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed NoCompiler.ISA.Armv7EM.Rel RelTests.Armv7emCall
 open NoCompiler.Typed (Sig)
 open NoCompiler.Logic (IExpr Constr)
 
@@ -53,21 +54,21 @@ def initPairCert : NoCompiler.Rel.Cert where
 
 /-- Shared `NoCompiler.ISA.RV64.Rel.Gen` certificate check on the actual linked Cortex-M4 and Cortex-M7 ELF bytes. -/
 theorem initPair_rel_ok :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       CortexM7Kernels.image dom 0x8000016#32
       initPairCert = true := by
   decide +kernel
 
-/-- Partial equivalence lifted directly from `Armv7em.Rel.check_sound`. -/
+/-- Partial equivalence lifted directly from `NoCompiler.ISA.Armv7EM.Rel.check_sound`. -/
 theorem initPair_partialEquiv :
-    Armv7em.Rel.PartialEquiv Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.PartialEquiv NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       CortexM7Kernels.image dom 0x8000016#32
-      (Armv7em.Rel.Pre Profile.base initPairCert) (obsOf initPairCert) :=
-  Armv7em.Rel.check_sound initPair_rel_ok
+      (NoCompiler.ISA.Armv7EM.Rel.Pre NoCompiler.ISA.Armv7EM.Profile.base initPairCert) (obsOf initPairCert) :=
+  NoCompiler.ISA.Armv7EM.Rel.check_sound initPair_rel_ok
 
-/-! ### Unary typed safety & termination for `init_pair` via `Armv7em.Fn.check` -/
+/-! ### Unary typed safety & termination for `init_pair` via `NoCompiler.ISA.Armv7EM.Typed.Fn.check` -/
 
 private def regVarInit : List (Reg4 × Logic.Var) :=
   [(14, 0), (4, 1), (5, 2), (6, 3), (7, 4), (8, 5), (9, 6), (10, 7), (11, 8), (13, 9)]
@@ -114,18 +115,18 @@ def fnInitPairM7 : Fn where
      (7, { regs := keptInit ++ [(1, .lit 0x20000008)] }),
      (8, { regs := keptInit })]
 
-theorem initPair_m4_ok : fnInitPairM4.check Profile.base CortexM4Kernels.image = true := by
+theorem initPair_m4_ok : fnInitPairM4.check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = true := by
   decide +kernel
 
-theorem initPair_m7_ok : fnInitPairM7.check Profile.base CortexM7Kernels.image = true := by
+theorem initPair_m7_ok : fnInitPairM7.check NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image = true := by
   decide +kernel
 
 theorem initPair_m4_meets (T : TokEnv32) :
-    Meets Profile.base CortexM4Kernels.image dom 0x8000016#32 T sigInitPair :=
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image dom 0x8000016#32 T sigInitPair :=
   Fn.check_sound fnInitPairM4 CortexM4Kernels.image T initPair_m4_ok
 
 theorem initPair_m7_meets (T : TokEnv32) :
-    Meets Profile.base CortexM7Kernels.image dom 0x8000016#32 T sigInitPair :=
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image dom 0x8000016#32 T sigInitPair :=
   Fn.check_sound fnInitPairM7 CortexM7Kernels.image T initPair_m7_ok
 
 private def emptyTokEnv : TokEnv32 := fun _ =>
@@ -133,40 +134,40 @@ private def emptyTokEnv : TokEnv32 := fun _ =>
 
 private def emptyFp : TokFp32 := fun _ => []
 
-private theorem specPerm_le_loans (s : Armv7em.State) :
-    ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le loans := by
+private theorem specPerm_le_loans (s : NoCompiler.ISA.Armv7EM.State) :
+    ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le loans := by
   have readEq : Typed.SigW.readRegions sigInitPair (fun _ => 0) emptyFp = loans.rd := rfl
   have writeEq : Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp = loans.wr := rfl
   constructor
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
     change r ∈ Typed.SigW.readRegions sigInitPair (fun _ => 0) emptyFp ++
-      (Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++ [Armv7em.Spec.stackRegion s 0]) at hr
+      (Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++ [NoCompiler.ISA.Armv7EM.Spec.stackRegion s 0]) at hr
     rw [readEq, writeEq, ← List.append_assoc, List.mem_append] at hr
     rcases hr with hr | hr
     · exact ⟨r, hr, hmem⟩
     · simp only [List.mem_singleton] at hr
       subst r
-      simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hmem
+      simp [NoCompiler.ISA.Armv7EM.Spec.stackRegion, Machine.Region.mem] at hmem
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
     change r ∈ Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++
-      [Armv7em.Spec.stackRegion s 0] at hr
+      [NoCompiler.ISA.Armv7EM.Spec.stackRegion s 0] at hr
     rw [writeEq, List.mem_append] at hr
     rcases hr with hr | hr
     · exact ⟨r, hr, hmem⟩
     · simp only [List.mem_singleton] at hr
       subst r
-      simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hmem
+      simp [NoCompiler.ISA.Armv7EM.Spec.stackRegion, Machine.Region.mem] at hmem
 
-private theorem initPair_protected (c : Armv7em.Code) (hc : c.base = 0x8000000#32)
-    (hlen : c.halfwords.size < 0x1000000) (s : Armv7em.State) :
-    Protected c ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s) := by
+private theorem initPair_protected (c : NoCompiler.ISA.Armv7EM.Code) (hc : c.base = 0x8000000#32)
+    (hlen : c.halfwords.size < 0x1000000) (s : NoCompiler.ISA.Armv7EM.State) :
+    Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s) := by
   intro a hwr ha
   have hle := (specPerm_le_loans s).2 a hwr
   rcases hle with ⟨r, hr, hmem⟩
   simp only [loans, List.mem_singleton] at hr; subst hr
-  simp only [Armv7em.Code.mem, hc] at ha
+  simp only [NoCompiler.ISA.Armv7EM.Code.mem, hc] at ha
   simp only [Machine.Region.mem, dst] at hmem
   have haLt := a.isLt
   simp [BitVec.toNat_sub] at ha hmem
@@ -177,17 +178,17 @@ private theorem initPair_protected (c : Armv7em.Code) (hc : c.base = 0x8000000#3
     Both runs terminate safely under `P` and agree on `pc`, `halted = false`, `itState = 0#8`,
     `r0..r3`, `r12`, `lr`, all AAPCS32 callee-saved registers (`r4..r11, sp`), and every memory
     byte (`zone = 0`). -/
-theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
+theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : NoCompiler.ISA.Armv7EM.State)
     (he : Entry dom 0x8000016#32 s) :
-    (∃ sL sR, Core.Run (Step Profile.base CortexM4Kernels.image P) (InD dom) s sL ∧
-      Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR) ∧
-    (∀ sL sR, Core.Run (Step Profile.base CortexM4Kernels.image P) (InD dom) s sL →
-      Core.Run (Step Profile.base CortexM7Kernels.image P) (InD dom) s sR →
+    (∃ sL sR, Core.Run (Step NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image P) (InD dom) s sL ∧
+      Core.Run (Step NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image P) (InD dom) s sR) ∧
+    (∀ sL sR, Core.Run (Step NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image P) (InD dom) s sL →
+      Core.Run (Step NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image P) (InD dom) s sR →
       (obsOf initPairCert).Eq s sL sR) := by
-  have hpre : (Sig32.spec sigInitPair emptyTokEnv).pre (fun _ => 0, emptyFp) s := by
-    change Sig32.Pre sigInitPair emptyTokEnv (fun _ => 0) emptyFp s
+  have hpre : (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).pre (fun _ => 0, emptyFp) s := by
+    change NoCompiler.ISA.Armv7EM.Typed.Sig32.Pre sigInitPair emptyTokEnv (fun _ => 0) emptyFp s
     refine ⟨?_, ?_, ?_, ?_, ?_, Nat.zero_le _⟩
-    · simp [sigInitPair, Sig32.RegsHave]
+    · simp [sigInitPair, NoCompiler.ISA.Armv7EM.Typed.Sig32.RegsHave]
     · simp [sigInitPair, Constr.holds, Constr.eval]
     · intro c hc
       change c ∈ [(constBorrow 0x20000000 8 .ro).cap,
@@ -211,35 +212,35 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
         change (x - 0x20000000#32).toNat < 8 at hxj
         bv_omega
       · exact ne rfl
-    · simp [Armv7em.Spec.stackRegion, Machine.Region.mem, sigInitPair]
+    · simp [NoCompiler.ISA.Armv7EM.Spec.stackRegion, Machine.Region.mem, sigInitPair]
   have hprotL := initPair_protected CortexM4Kernels.image rfl (by decide) s
   have hprotR := initPair_protected CortexM7Kernels.image rfl (by decide) s
-  have hpeL : ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le P :=
+  have hpeL : ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le P :=
     ⟨fun x hx => le.1 x ((specPerm_le_loans s).1 x hx),
      fun x hx => le.2 x ((specPerm_le_loans s).2 x hx)⟩
-  have xL : Exec Profile.base CortexM4Kernels.image P dom
-      ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
+  have xL : Exec NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image P dom
+      ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
     Core.Reach.lift (initPair_m4_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotL)
       (fun _ hd => hd) (fun _ _ step => Step.mono hpeL step)
       (fun _ _ _ ⟨_, step⟩ other => Step.restrict step other)
-  have xR : Exec Profile.base CortexM7Kernels.image P dom
-      ((Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
+  have xR : Exec NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image P dom
+      ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec sigInitPair emptyTokEnv).Done (fun _ => 0, emptyFp) s) s :=
     Core.Reach.lift (initPair_m7_meets emptyTokEnv (fun _ => 0, emptyFp) s he hpre hprotR)
       (fun _ hd => hd) (fun _ _ step => Step.mono hpeL step)
       (fun _ _ _ ⟨_, step⟩ other => Step.restrict step other)
   have hsetPc : s.setPc 0x8000016#32 = s := by
     cases s with | mk regs pc fN fZ fC fV fQ it mem halted =>
-      simp only [Armv7em.State.setPc]; congr; exact he.pc.symm
-  have hrelPre : Armv7em.Rel.Pre Profile.base initPairCert s := by
-    simp [Armv7em.Rel.Pre, NoCompiler.Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
-  have htot := Armv7em.Rel.equiv_of_exec initPair_partialEquiv s xL
+      simp only [NoCompiler.ISA.Armv7EM.State.setPc]; congr; exact he.pc.symm
+  have hrelPre : NoCompiler.ISA.Armv7EM.Rel.Pre NoCompiler.ISA.Armv7EM.Profile.base initPairCert s := by
+    simp [NoCompiler.ISA.Armv7EM.Rel.Pre, NoCompiler.Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
+  have htot := NoCompiler.ISA.Armv7EM.Rel.equiv_of_exec initPair_partialEquiv s xL
     (by simpa [hsetPc] using xR) he.pc
     ⟨he.live, he.itClear, he.lrThumb, he.lrNotExc, he.retOutside, he.retOutside, Nat.zero_le _⟩
     hrelPre
-  have hPtop : P.le Perm32.top := ⟨fun x _ => Perm32.top_readable x, fun x _ => Perm32.top_writable x⟩
-  have runTop {c : Armv7em.Code} {u v : Armv7em.State}
-      (run : Core.Run (Step Profile.base c P) (InD dom) u v) :
-      Run Profile.base c dom u v := by
+  have hPtop : P.le NoCompiler.ISA.Armv7EM.Perm32.top := ⟨fun x _ => NoCompiler.ISA.Armv7EM.Perm32.top_readable x, fun x _ => NoCompiler.ISA.Armv7EM.Perm32.top_writable x⟩
+  have runTop {c : NoCompiler.ISA.Armv7EM.Code} {u v : NoCompiler.ISA.Armv7EM.State}
+      (run : Core.Run (Step NoCompiler.ISA.Armv7EM.Profile.base c P) (InD dom) u v) :
+      Run NoCompiler.ISA.Armv7EM.Profile.base c dom u v := by
     induction run with
     | done hd => exact .done hd
     | step hd hs _ ih => exact .step hd (Step.mono hPtop hs) ih
@@ -248,16 +249,16 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
     obtain ⟨sR, hrunR, _⟩ := Core.Exec.run_exists (fun _ _ step => step) xR
     exact ⟨sL, sR, hrunL, hrunR⟩
   · intro sL sR hL hR
-    have hLtop : Run Profile.base CortexM4Kernels.image dom s sL :=
+    have hLtop : Run NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image dom s sL :=
       runTop hL
-    have hRtop : Run Profile.base CortexM7Kernels.image dom (s.setPc 0x8000016#32) sR := by
+    have hRtop : Run NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image dom (s.setPc 0x8000016#32) sR := by
       rw [hsetPc]; exact runTop hR
     exact htot.2.2.2 sL sR hLtop hRtop
 
 /-! ## 2. Real ELF loop kernels (`sum_words` and `fill_words`, M4 vs M7) -/
 
 private def keptCutRegs : List (NoCompiler.Reg × NoCompiler.Rel.Tm) :=
-  Armv7em.Rel.keepRegs.map (fun r => (r, .var r.val)) ++ [(⟨14, by decide⟩, .var 14)]
+  NoCompiler.ISA.Armv7EM.Rel.keepRegs.map (fun r => (r, .var r.val)) ++ [(⟨14, by decide⟩, .var 14)]
 
 /-- `sum_words`: M4 (0x800004c, 24B with loop-head alignment `nop`) vs M7 (0x800004c, 22B). -/
 def sumDomM4 : Dom32 := [(0x800004c#32, 24)]
@@ -275,22 +276,22 @@ def sumWordsCert : NoCompiler.Rel.Cert where
   }]
 
 theorem sumWords_rel_ok :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image sumDomM4 0x800004c#32
       CortexM7Kernels.image sumDomM7 0x800004c#32
       sumWordsCert = true := by
   decide +kernel
 
 theorem sumWords_partialEquiv :
-    Armv7em.Rel.PartialEquiv Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.PartialEquiv NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image sumDomM4 0x800004c#32
       CortexM7Kernels.image sumDomM7 0x800004c#32
-      (Armv7em.Rel.Pre Profile.base sumWordsCert) (obsOf sumWordsCert) :=
-  Armv7em.Rel.check_sound sumWords_rel_ok
+      (NoCompiler.ISA.Armv7EM.Rel.Pre NoCompiler.ISA.Armv7EM.Profile.base sumWordsCert) (obsOf sumWordsCert) :=
+  NoCompiler.ISA.Armv7EM.Rel.check_sound sumWords_rel_ok
 
 /-- Type-guided certificate for `sum_words`: carries unary cut facts checked against `sumM4` /
-    `sumM7` via `Armv7em.Rel.uniOkWith`, then discharged into total equivalence by
-    `Armv7em.Rel.equiv_of_sigU` with no `NoCompiler.Rel.Gen.UniFromG` hypothesis. -/
+    `sumM7` via `NoCompiler.ISA.Armv7EM.Rel.uniOkWith`, then discharged into total equivalence by
+    `NoCompiler.ISA.Armv7EM.Rel.equiv_of_sigU` with no `NoCompiler.Rel.Gen.UniFromG` hypothesis. -/
 def sumWordsCertU : NoCompiler.Rel.Cert where
   outs := [⟨0, by decide⟩]
   zone := 0
@@ -305,43 +306,43 @@ def sumWordsCertU : NoCompiler.Rel.Cert where
   }]
 
 theorem sumWordsU_uni_ok :
-    Armv7em.Rel.uniOkWith RelTests.Armv7emLoop.sumM4 RelTests.Armv7emLoop.sumM7 sumWordsCertU = true := by
+    NoCompiler.ISA.Armv7EM.Rel.uniOkWith RelTests.Armv7emLoop.sumM4 RelTests.Armv7emLoop.sumM7 sumWordsCertU = true := by
   decide +kernel
 
 theorem sumWordsU_rel_ok :
-    Armv7em.Rel.checkU Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.checkU NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image sumDomM4 0x800004c#32
       CortexM7Kernels.image sumDomM7 0x800004c#32
       sumWordsCertU = true := by
   decide +kernel
 
 /-- End-to-end type-guided total equivalence of `sum_words` (M4 vs M7), discharging the cut's
-    unary facts from the two checked leaf functions via `Armv7em.Rel.equiv_of_sigU`. -/
-theorem sumWordsU_equiv (TL TR : TokEnv32) (s : Armv7em.State) (a b : Logic.Val × TokFp32)
+    unary facts from the two checked leaf functions via `NoCompiler.ISA.Armv7EM.Rel.equiv_of_sigU`. -/
+theorem sumWordsU_equiv (TL TR : TokEnv32) (s : NoCompiler.ISA.Armv7EM.State) (a b : Logic.Val × TokFp32)
     (heL : Entry sumDomM4 0x800004c#32 s)
-    (hpL : (Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).pre a s)
-    (hkL : Protected CortexM4Kernels.image ((Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).perm a s))
+    (hpL : (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).pre a s)
+    (hkL : Protected CortexM4Kernels.image ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).perm a s))
     (heR : Entry sumDomM7 0x800004c#32 (s.setPc 0x800004c#32))
-    (hpR : (Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).pre b (s.setPc 0x800004c#32))
-    (hkR : Protected CortexM7Kernels.image ((Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).perm b (s.setPc 0x800004c#32))) :
-    (∃ sL sR, Armv7em.Rel.Run Profile.base CortexM4Kernels.image sumDomM4 s sL ∧
-      Armv7em.Rel.Run Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR) ∧
-    (∀ sL, Armv7em.Rel.Run Profile.base CortexM4Kernels.image sumDomM4 s sL →
-      (Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).Done a s sL) ∧
-    (∀ sR, Armv7em.Rel.Run Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR →
-      (Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).Done b (s.setPc 0x800004c#32) sR) ∧
-    (∀ sL sR, Armv7em.Rel.Run Profile.base CortexM4Kernels.image sumDomM4 s sL →
-      Armv7em.Rel.Run Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR →
+    (hpR : (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).pre b (s.setPc 0x800004c#32))
+    (hkR : Protected CortexM7Kernels.image ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).perm b (s.setPc 0x800004c#32))) :
+    (∃ sL sR, NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image sumDomM4 s sL ∧
+      NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR) ∧
+    (∀ sL, NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image sumDomM4 s sL →
+      (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).Done a s sL) ∧
+    (∀ sR, NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR →
+      (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec RelTests.Armv7emLoop.sumM7.sig TR).Done b (s.setPc 0x800004c#32) sR) ∧
+    (∀ sL sR, NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image sumDomM4 s sL →
+      NoCompiler.ISA.Armv7EM.Rel.Run NoCompiler.ISA.Armv7EM.Profile.base CortexM7Kernels.image sumDomM7 (s.setPc 0x800004c#32) sR →
       (obsOf sumWordsCertU).Eq s sL sR) :=
-  Armv7em.Rel.equiv_of_sigU
+  NoCompiler.ISA.Armv7EM.Rel.equiv_of_sigU
     RelTests.Armv7emLoop.sum_m4 RelTests.Armv7emLoop.sum_m7 rfl rfl
-    (Armv7em.Rel.checkU_sound sumWordsU_rel_ok) sumWordsU_uni_ok
+    (NoCompiler.ISA.Armv7EM.Rel.checkU_sound sumWordsU_rel_ok) sumWordsU_uni_ok
     s a b heL hpL hkL heR hpR hkR (Nat.zero_le _)
-    (by simp [Armv7em.Rel.Pre, NoCompiler.Rel.Gen.Pre, sumWordsCertU])
+    (by simp [NoCompiler.ISA.Armv7EM.Rel.Pre, NoCompiler.Rel.Gen.Pre, sumWordsCertU])
 
 /-- Negative check: an unentailed unary fact at the loop cut (`r0 = 0`) is rejected by `uniOkWith`. -/
 theorem reject_sumWordsU_bad_uni :
-    Armv7em.Rel.uniOkWith RelTests.Armv7emLoop.sumM4 RelTests.Armv7emLoop.sumM7
+    NoCompiler.ISA.Armv7EM.Rel.uniOkWith RelTests.Armv7emLoop.sumM4 RelTests.Armv7emLoop.sumM7
       { sumWordsCertU with cuts := sumWordsCertU.cuts.map fun c =>
           { c with uniL := [.br .beq (.hv false 0) (.lit 0)] } } = false := by
   decide +kernel
@@ -363,53 +364,53 @@ def fillWordsCert : NoCompiler.Rel.Cert where
   }]
 
 theorem fillWords_rel_ok :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image fillDomM4 0x8000064#32
       CortexM7Kernels.image fillDomM7 0x8000062#32
       fillWordsCert = true := by
   decide +kernel
 
 theorem fillWords_partialEquiv :
-    Armv7em.Rel.PartialEquiv Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.PartialEquiv NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image fillDomM4 0x8000064#32
       CortexM7Kernels.image fillDomM7 0x8000062#32
-      (Armv7em.Rel.Pre Profile.base fillWordsCert) (obsOf fillWordsCert) :=
-  Armv7em.Rel.check_sound fillWords_rel_ok
+      (NoCompiler.ISA.Armv7EM.Rel.Pre NoCompiler.ISA.Armv7EM.Profile.base fillWordsCert) (obsOf fillWordsCert) :=
+  NoCompiler.ISA.Armv7EM.Rel.check_sound fillWords_rel_ok
 
 /-! ## 3. Rejected incorrect variants (negative tests) -/
 
-private def patchHw (c : Armv7em.Code) (idx : Nat) (hw : Halfword) : Armv7em.Code :=
+private def patchHw (c : NoCompiler.ISA.Armv7EM.Code) (idx : Nat) (hw : Halfword) : NoCompiler.ISA.Armv7EM.Code :=
   { c with halfwords := c.halfwords.set! idx hw }
 
 /-- Incorrect variant 1 (aliasing bug): M7 writes to `0x20000004` (`movw r1, #4` instead of `#8`),
     overlapping `buf_src + 4`. The interleaved second load reads the overwritten word, breaking
-    equivalence with M4's `ldrd`/`strd`. Rejected by `Armv7em.Rel.check`. -/
-def m7AliasingDst : Armv7em.Code := patchHw CortexM7Kernels.image 14 0x0104#16
+    equivalence with M4's `ldrd`/`strd`. Rejected by `NoCompiler.ISA.Armv7EM.Rel.check`. -/
+def m7AliasingDst : NoCompiler.ISA.Armv7EM.Code := patchHw CortexM7Kernels.image 14 0x0104#16
 
 theorem reject_aliasing_dst :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       m7AliasingDst dom 0x8000016#32
       initPairCert = false := by
   decide +kernel
 
 /-- Incorrect variant 2 (wrong stored word): M7 stores `r2` twice (`str r2, [r1, #4]` = `0x604a`
-    instead of `str r0, [r1, #4]` = `0x6048`). Rejected by `Armv7em.Rel.check`. -/
-def m7WrongStore : Armv7em.Code := patchHw CortexM7Kernels.image 22 0x604a#16
+    instead of `str r0, [r1, #4]` = `0x6048`). Rejected by `NoCompiler.ISA.Armv7EM.Rel.check`. -/
+def m7WrongStore : NoCompiler.ISA.Armv7EM.Code := patchHw CortexM7Kernels.image 22 0x604a#16
 
 theorem reject_wrong_store :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       m7WrongStore dom 0x8000016#32
       initPairCert = false := by
   decide +kernel
 
 /-- Incorrect variant 3 (AAPCS32 callee-saved clobber): M7 loads into `r4` (`0x6804`) instead of
-    `r2` (`0x6802`), clobbering a callee-saved register. Rejected by `Armv7em.Rel.check`. -/
-def m7ClobberR4 : Armv7em.Code := patchHw CortexM7Kernels.image 19 0x6804#16
+    `r2` (`0x6802`), clobbering a callee-saved register. Rejected by `NoCompiler.ISA.Armv7EM.Rel.check`. -/
+def m7ClobberR4 : NoCompiler.ISA.Armv7EM.Code := patchHw CortexM7Kernels.image 19 0x6804#16
 
 theorem reject_clobber_r4 :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       m7ClobberR4 dom 0x8000016#32
       initPairCert = false := by
@@ -417,11 +418,11 @@ theorem reject_clobber_r4 :
 
 /-- Incorrect variant 4 (broken IT block / conditional return): replaces M7's final `str`
     before `bx lr` with `it eq` (`0xbf08`), turning `bx lr` into conditional `bxeq lr` whose
-    false path falls out of `dom` without returning. Rejected by `Armv7em.Rel.check`. -/
-def m7BadIT : Armv7em.Code := patchHw CortexM7Kernels.image 22 0xbf08#16
+    false path falls out of `dom` without returning. Rejected by `NoCompiler.ISA.Armv7EM.Rel.check`. -/
+def m7BadIT : NoCompiler.ISA.Armv7EM.Code := patchHw CortexM7Kernels.image 22 0xbf08#16
 
 theorem reject_bad_it :
-    Armv7em.Rel.check Profile.base
+    NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Profile.base
       CortexM4Kernels.image dom 0x8000016#32
       m7BadIT dom 0x8000016#32
       initPairCert = false := by

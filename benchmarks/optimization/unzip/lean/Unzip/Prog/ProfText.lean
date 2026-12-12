@@ -12,7 +12,7 @@ namespace NoCompiler.Unzip.Prog
 open NoCompiler NoCompiler.Rel.Replacement
 
 def ProfSeg (s : Seg L Nat) : Prop :=
-  ∃ ws : Array (BitVec 32), s.codeL = A64.instrAt ⟨s.base, ws⟩ ∧ profW s.base ws s.n = true
+  ∃ ws : Array (BitVec 32), s.codeL = NoCompiler.ISA.AArch64.instrAt ⟨s.base, ws⟩ ∧ profW s.base ws s.n = true
 
 /-- The domain's pcs, from `main`. -/
 def domPc (k : Nat) : Word := BitVec.ofNat 64 (0x21b404 + 4 * k)

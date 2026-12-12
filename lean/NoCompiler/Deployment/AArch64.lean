@@ -1,8 +1,9 @@
 import NoCompiler.Deployment.Target
-import NoCompiler.ISA.AArch64.Adequacy
+import NoCompiler.ISA.AArch64.Model.Adequacy
+open NoCompiler.ISA.AArch64
 
 namespace NoCompiler.Deployment.AArch64
-open NoCompiler.A64
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 structure Ready {I W : Type} (target : Target I W Arm64.State) (code : Code)
     (grant : I → Arm64.State → Perm) : Prop where

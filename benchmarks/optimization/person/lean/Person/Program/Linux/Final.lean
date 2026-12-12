@@ -81,8 +81,8 @@ theorem caller_return_rule {OS : Type} {model : Model OS}
     rw [← Person.ConvHot.hfetch r.cpu.integer.pc (by rw [rpc]; decide +kernel)
       (by rw [rpc]; decide +kernel)]
     exact (congrArg Person.Program.Original.imgL.fetch rpc).trans Person.Program.Caller.ReturnEvidence.original_ret_word
-  have decode : RV64Mixed.decodeFetched (.ordinary, 0x00008067) = some (.integer (.jalr 0 1 0)) := rfl
-  have support : ∀ raw, RV64Mixed.Operation.integer (.jalr 0 1 0) ≠ .unmodeled raw := by
+  have decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) = some (.integer (.jalr 0 1 0)) := rfl
+  have support : ∀ raw, NoCompiler.ISA.RV64.Mixed.Operation.integer (.jalr 0 1 0) ≠ .unmodeled raw := by
     intro raw same
     cases same
   have stepL : Execution.step (machine model Person.Program.Original.imgL chooseL) (.current l) (.current l') :=
@@ -118,10 +118,10 @@ theorem dispatcher_load_rule {OS : Type} {model : Model OS}
     (frame : ∀ i < 8, ¬ Z (ea l.cpu.integer 8 24 + BitVec.ofNat 64 i))
     (exeL : model.executable l.os l.cpu.integer.pc .ordinary)
     (exeR : model.executable r.os r.cpu.integer.pc .ordinary)
-    (accessL : RV64Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
-    (accessR : RV64Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
-    (post : ∀ l' r', RV64Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
-      RV64Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
+    (accessL : NoCompiler.ISA.RV64.Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
+    (accessR : NoCompiler.ISA.RV64.Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
+    (post : ∀ l' r', NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
+      NoCompiler.ISA.RV64.Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
       l'.integer.pc = 0x89f48#64 → r'.integer.pc = 0x89f48#64 →
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 →
       Inv (.current {l with cpu := l'}) (.current {r with cpu := r'})) :
@@ -150,11 +150,11 @@ theorem dispatcher_load_rule {OS : Type} {model : Model OS}
     exact (congrArg Person.Program.Original.imgL.fetch pc).trans (same.trans fetched)
   have fR : Person.ConvHot.imgR.fetch r.cpu.integer.pc = some (.ordinary, 0x01843583) :=
     (congrArg Person.ConvHot.imgR.fetch rpc).trans fetched
-  have decoded : RV64Mixed.decodeFetched (.ordinary, 0x01843583) =
+  have decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x01843583) =
       some (.integer (.load .ld 11 8 24)) := rfl
-  have support : ∀ raw, RV64Mixed.Operation.integer (.load .ld 11 8 24) ≠ .unmodeled raw :=
+  have support : ∀ raw, NoCompiler.ISA.RV64.Mixed.Operation.integer (.load .ld 11 8 24) ≠ .unmodeled raw :=
     fun _ h => by cases h
-  have changed {c : Config OS} {target : RV64Mixed.State}
+  have changed {c : Config OS} {target : NoCompiler.ISA.RV64.Mixed.State}
       (entry : c.cpu.integer.pc = 0x89f44#64) (next : target.integer.pc = 0x89f48#64) :
       Execution.current c ≠ .current {c with cpu := target} := by
     intro same

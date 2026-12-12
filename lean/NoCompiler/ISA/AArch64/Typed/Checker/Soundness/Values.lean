@@ -6,7 +6,7 @@ import NoCompiler.ISA.Arm.Flags
 How the rules' value types follow the evaluator: reading an operand, writing a register,
 AddWithCarry's result and Z flag, and the state updates that leave the invariant alone.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### AddWithCarry -/
@@ -324,9 +324,9 @@ theorem Holds.write {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {rd : Arm64.Reg} {e : IExpr} {v : Word} (hw : write S rd e = some S')
     (hv : HasInt ι v e) : Holds f E S' (s.writeReg64 rd v) ι := by
   cases rd with
-  | xzr => simp only [A64.write] at hw; cases hw; rw [writeReg64_xzr]; exact h
+  | xzr => simp only [NoCompiler.ISA.AArch64.Typed.write] at hw; cases hw; rw [writeReg64_xzr]; exact h
   | sp =>
-    simp only [A64.write, Option.some.injEq] at hw; subst hw
+    simp only [NoCompiler.ISA.AArch64.Typed.write, Option.some.injEq] at hw; subst hw
     have hreg : ∀ p : Reg, reg (s.writeReg64 .sp v) p = if p = Reg.sp then v else reg s p := by
       intro p
       unfold reg
@@ -338,7 +338,7 @@ theorem Holds.write {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     exact h.setReg (by rw [hreg]; simpa using hv) (fun r hr => by rw [hreg]; simp [hr])
       (h.flags.of_pstate rfl) rfl rfl h.run
   | gpr i =>
-    simp only [A64.write] at hw
+    simp only [NoCompiler.ISA.AArch64.Typed.write] at hw
     cases hq : gpr? (.gpr i) with
     | none => rw [hq] at hw; cases hw
     | some q =>
@@ -363,8 +363,8 @@ theorem Holds.setPState {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 theorem Holds.writeAny {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {rd : Arm64.Reg} {x : Var} (hw : writeAny S rd x = some S') {v : Word}
     (hv : ι x = v.toNat) : Holds f E S' (s.writeReg64 rd v) ι := by
-  unfold A64.writeAny at hw
-  cases hw' : A64.write S rd (.var x) with
+  unfold NoCompiler.ISA.AArch64.Typed.writeAny at hw
+  cases hw' : NoCompiler.ISA.AArch64.Typed.write S rd (.var x) with
   | none => rw [hw'] at hw; cases hw
   | some S1 =>
     rw [hw', Option.map_some] at hw; cases hw
@@ -389,4 +389,4 @@ theorem pcOf_succ (f : Fn) (k : Nat) : f.pcOf k + 4#64 = f.pcOf (k + 1) := by
   simp [BitVec.toNat_add]
   omega
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

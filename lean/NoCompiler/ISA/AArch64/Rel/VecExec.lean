@@ -9,7 +9,7 @@ lanes put together (`or` of shifted lanes), or a larger lane cut (shift and mask
 
 What a class does not cover is `none` (the step is unsupported). Soundness: SoundVec*.lean.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- The lane sizes. -/
@@ -256,7 +256,7 @@ def vImmShift (σ : Side) (q op : Bool) (immh : BitVec 4) (immb : BitVec 3) (opc
 def dotX (unsigned : Bool) (t : Tm) : Tm := if unsigned then t else sxT 8 t
 
 /-- Result lane `e`: the old lane plus four byte products, modulo 2^32. -/
-def dotLane (σ : Side) (d : Ext.Dot.Instr) (e : Nat) : Tm :=
+def dotLane (σ : Side) (d : NoCompiler.ISA.AArch64.Ext.Dot.Instr) (e : Nat) : Tm :=
   let j := match d.index with
     | none => 4 * e
     | some x => 4 * x.val
@@ -266,7 +266,7 @@ def dotLane (σ : Side) (d : Ext.Dot.Instr) (e : Nat) : Tm :=
     (nf (.rop .add (nf (.rop .add (nf (.rop .add (p 0) (p 1))) (p 2))) (p 3)))))
 
 /-- `SDOT`/`UDOT`: `Vd`'s 32-bit lanes, the upper two zero for the 64-bit form. -/
-def vDot (σ : Side) (d : Ext.Dot.Instr) : Side :=
+def vDot (σ : Side) (d : NoCompiler.ISA.AArch64.Ext.Dot.Instr) : Side :=
   wrV σ d.rd.toNat 32 fun e => if e < (if d.q then 4 else 2) then dotLane σ d e else .lit 0
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

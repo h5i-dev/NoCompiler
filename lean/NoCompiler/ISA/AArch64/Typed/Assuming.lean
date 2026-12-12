@@ -9,7 +9,7 @@ checker and become lemmas of the function (`Fn.lemmas`, used by every entailment
 `STy.byLemma`); `Fn.check_sound*_assuming` hold for every proof of the queries, so the check is
 evaluated before they are proved (`nocompiler_safe … assuming qs`).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Lemma TokEnv)
 open NoCompiler.Logic (Query)
 
@@ -54,4 +54,4 @@ theorem Fn.check_soundP_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : List Que
     MeetsFP c D f.entry T f.sig :=
   Fn.check_soundP (f.assuming (Lemma.ofValid qs hv)) c T hD hcall (h hv)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

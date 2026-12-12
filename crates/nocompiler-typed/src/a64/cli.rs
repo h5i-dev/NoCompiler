@@ -321,7 +321,7 @@ fn check_program(
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    let module = format!("NoCompiler.A64.Export.{module_id}");
+    let module = format!("NoCompiler.ISA.AArch64.Export.{module_id}");
     let mut proved = BTreeMap::new();
     if let Some(out) = &export_lean {
         // --certs: no search-mode theorems in the record; the certificate module has its own

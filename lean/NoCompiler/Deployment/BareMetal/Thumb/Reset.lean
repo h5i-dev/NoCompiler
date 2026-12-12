@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.BindThumb
 import NoCompiler.Deployment.Target
+open NoCompiler.ISA.Armv7EM
 
 /-!
 A static Cortex-M ELF32 handoff after reset-vector fetch. The board supplies
@@ -8,7 +9,7 @@ bytes at their linked virtual addresses. Unmapped bytes and unmodeled reset
 values are supplied by the environment. Reset does not execute startup code.
 -/
 namespace NoCompiler.Deployment.BareMetal.Thumb.Reset
-open Armv7em
+open NoCompiler.ISA.Armv7EM
 open Image (Class Phdr PT_LOAD)
 
 /-- The board address of the reset vectors and the stack interval.
@@ -57,7 +58,7 @@ def check (board : Board) (img : Image.Image) : Bool :=
     flags and the backing bytes outside the image. -/
 def initial (board : Board) (img : Image.Image) (seed : State) : State :=
   { seed with
-    regs := fun r => if r = Reg4.sp then vectorSP board img else seed.regs r
+    regs := fun r => if r = NoCompiler.ISA.Armv7EM.Reg4.sp then vectorSP board img else seed.regs r
     pc := entry board img
     itState := 0
     mem := memory img seed.mem
@@ -69,8 +70,8 @@ def target (board : Board) (img : Image.Image) : Target ByteArray State State :=
     fun _ seed => initial board img seed⟩
 
 theorem vectorSP_initial (board : Board) (img : Image.Image) (seed : State) :
-    (initial board img seed).reg Reg4.sp = vectorSP board img := by
-  simp [initial, State.reg, show Reg4.sp ≠ Reg4.pc by decide]
+    (initial board img seed).reg NoCompiler.ISA.Armv7EM.Reg4.sp = vectorSP board img := by
+  simp [initial, State.reg, show NoCompiler.ISA.Armv7EM.Reg4.sp ≠ NoCompiler.ISA.Armv7EM.Reg4.pc by decide]
 
 /-- The decoded PC is halfword-aligned and comes from a Thumb reset vector. -/
 theorem entry_aligned (board : Board) (img : Image.Image) : (entry board img).getLsbD 0 = false := by
@@ -134,18 +135,18 @@ theorem vectors_loaded {board : Board} {img : Image.Image} {seed : State}
     backing bytes the environment supplies. -/
 def ProjectedHandoff (board : Board) (img : Image.Image) (bytes : ByteArray) (s : State) : Prop :=
   Image.parse bytes = some img ∧ check board img = true ∧ s.pc = entry board img ∧
-  s.reg Reg4.sp = vectorSP board img ∧ s.itState = 0 ∧ s.halted = false ∧
+  s.reg NoCompiler.ISA.Armv7EM.Reg4.sp = vectorSP board img ∧ s.itState = 0 ∧ s.halted = false ∧
   ∀ a b, img.byte a.toNat = some b → s.mem a = b.toBitVec
 
 theorem representsHandoffs (board : Board) (img : Image.Image) :
     (target board img).RepresentsHandoffs (ProjectedHandoff board img) := by
   rintro bytes s ⟨parsed, check, pc, sp, it, live, mapped⟩
   refine ⟨s, ⟨parsed, check⟩, ?_⟩
-  have regs : (fun r => if r = Reg4.sp then vectorSP board img else s.regs r) = s.regs := by
+  have regs : (fun r => if r = NoCompiler.ISA.Armv7EM.Reg4.sp then vectorSP board img else s.regs r) = s.regs := by
     funext r
-    by_cases equal : r = Reg4.sp
+    by_cases equal : r = NoCompiler.ISA.Armv7EM.Reg4.sp
     · subst r
-      simpa [State.reg, show Reg4.sp ≠ Reg4.pc by decide] using sp.symm
+      simpa [State.reg, show NoCompiler.ISA.Armv7EM.Reg4.sp ≠ NoCompiler.ISA.Armv7EM.Reg4.pc by decide] using sp.symm
     · simp [equal]
   have mem : memory img s.mem = s.mem := by
     funext a

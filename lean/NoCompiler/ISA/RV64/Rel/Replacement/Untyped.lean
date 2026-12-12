@@ -184,7 +184,7 @@ abbrev Reached (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code
 abbrev ReachedK (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code) (s0 : State)
     (l : State) : Prop :=
   Reached M C cL s0 l ∧
-    (l.pc ∈ C.pcs → inDom C.domL l → NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l))
+    (l.pc ∈ C.pcs → inDom C.domL l → NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l))
 
 /-- **H-entry**: at each region entry the original reaches, `sp` is 16-aligned and the region's
     signature precondition holds. -/
@@ -197,7 +197,7 @@ def EntryHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
     the row's known register values hold, lands on one of them. -/
 def JtHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code) (s0 : State) : Prop :=
   ∀ l l', Reached M C cL s0 l → l.pc ∈ C.pcs → inDom C.domL l →
-    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l) → C.jt l.pc ≠ [] →
+    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) → C.jt l.pc ≠ [] →
     M cL l l' → l'.pc ∈ C.jt l.pc
 
 /-- The target of `jalr rd, off(ra)` when `ra` has the known value `v`. -/
@@ -291,7 +291,7 @@ abbrev InvZ (C : CtxCertU) (Z : Word → Prop) (G : State → Prop) : State → 
 def MissHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code) (Z : Word → Prop)
     (s0 : State) : Prop :=
   ∀ l, Reached M C cL s0 l → l.pc ∈ C.pcs → inDom C.domL l →
-    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l) → ∀ op rd rs1 off,
+    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) → ∀ op rd rs1 off,
     cL.instr l.pc = some (.load op rd rs1 off) → ∀ j < op.width, ¬ Z (ea l rs1 off + BitVec.ofNat 64 j)
 
 /-- **H-fp**: at each reached region entry, the candidate's permission reads no byte of `Z`. -/
@@ -320,7 +320,7 @@ def lookupK : List (Option Reg × Word) → Reg → Option Word
   | (k, v) :: t, r => if k = some r then some v else lookupK t r
 
 theorem lookupK_sound {K : List (Option Reg × Word)} {r : Reg} {v : Word} {l : State}
-    (hk : NoCompiler.Rel.Replacement.KHolds K (RV64.Lower.view l)) (h : lookupK K r = some v) : l.reg r = v := by
+    (hk : NoCompiler.Rel.Replacement.KHolds K (NoCompiler.ISA.RV64.Lowering.view l)) (h : lookupK K r = some v) : l.reg r = v := by
   induction K with
   | nil => cases h
   | cons kv t ih =>
@@ -338,7 +338,7 @@ theorem lookupK_sound {K : List (Option Reg × Word)} {r : Reg} {v : Word} {l : 
 def knownReg (C : CtxCertU) (p : Word) (r : Reg) : Option Word := lookupK (C.toCtxU.kv p) r
 
 theorem knownReg_sound {p : Word} {r : Reg} {v : Word} {l : State}
-    (hk : NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv p) (RV64.Lower.view l)) (h : knownReg C p r = some v) :
+    (hk : NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv p) (NoCompiler.ISA.RV64.Lowering.view l)) (h : knownReg C p r = some v) :
     l.reg r = v :=
   lookupK_sound hk h
 
@@ -357,7 +357,7 @@ def loadMissB (zb : Word → Bool) (C : CtxCertU) (cL : Code) (p : Word) : Bool 
 def MissHypRest (zb : Word → Bool) (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
     (s0 : State) : Prop :=
   ∀ l, Reached M C cL s0 l → l.pc ∈ C.pcs → inDom C.domL l →
-    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l) → loadMissB zb C cL l.pc = false →
+    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) → loadMissB zb C cL l.pc = false →
     ∀ op rd rs1 off, cL.instr l.pc = some (.load op rd rs1 off) →
       ∀ j < op.width, zb (ea l rs1 off + BitVec.ofNat 64 j) = false
 
@@ -437,7 +437,7 @@ def loadMissSB (zlo zhi slo shi : Nat) (C : CtxCertU) (cL : Code) (p : Word) : B
 def MissHypRestS (zlo zhi slo shi : Nat) (M : Code → State → State → Prop) (C : CtxCertU)
     (cL : Code) (s0 : State) : Prop :=
   ∀ l, Reached M C cL s0 l → l.pc ∈ C.pcs → inDom C.domL l →
-    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l) →
+    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) →
     loadMissSB zlo zhi slo shi C cL l.pc = false →
     ∀ op rd rs1 off, cL.instr l.pc = some (.load op rd rs1 off) →
       ∀ j < op.width, zoneB zlo zhi (ea l rs1 off + BitVec.ofNat 64 j) = false
@@ -502,8 +502,8 @@ theorem sysHyp_of_noEcall {M : Code → State → State → Prop} {Z : Word → 
 /-- At a pc where every register agrees, `NoCompiler.Rel.Replacement.Ctx.Inv`'s agreement is equality but for memory in
     `Z`. -/
 theorem agz_of_all {Z : Word → Prop} {l r : State} (hall : allAgr (C.agr l.pc) = true)
-    (ag : NoCompiler.Rel.Replacement.MAgree (C.toCtxU.agr l.pc).1 (C.toCtxU.agr l.pc).2 Z (RV64.Lower.view l)
-      (RV64.Lower.view r)) : AgZ Z l r :=
+    (ag : NoCompiler.Rel.Replacement.MAgree (C.toCtxU.agr l.pc).1 (C.toCtxU.agr l.pc).2 Z (NoCompiler.ISA.RV64.Lowering.view l)
+      (NoCompiler.ISA.RV64.Lowering.view r)) : AgZ Z l r :=
   ag.mono (fun q _ => by
     cases q with
     | none => rfl
@@ -520,7 +520,7 @@ theorem kv_of_noRa {p : Word} (h : C.toCtxCert.noRa p = true) (v : Machine.MStat
 
 /-- The point facts give the known values at a pc of the left domain. -/
 theorem kv_of_pt {l : State} (pt : NoCompiler.Rel.Replacement.Ctx.Pt C.toCtxU live l) (hin : inDom C.domL l) :
-    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (RV64.Lower.view l) :=
+    NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) :=
   ((pt ((live_iff l).mpr hin.2)).2
     (by simpa [NoCompiler.ISA.RV64.Rel.Replacement.Untyped.CtxCertU.toCtxU, NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.toCtx, dom, pcOf_eq] using hin.1)).1
 
@@ -547,20 +547,20 @@ theorem wholeSimZ (hM : Mach M) (hok : ctxOkU C cL cR = true) {e0 : Word}
     intro (l : State) i ops j hc hin hi hl e hev
     have hp : l.pc ∈ C.pcs := (C.cov_iff l).mp hc
     replace hin : inDom C.domL l := (inX_iff C.domL l).mp hin
-    change e ∈ (Machine.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
-    rw [RV64.Lower.lower_run i ops l hl] at hev
+    change e ∈ (Machine.MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view l)).2 at hev
+    rw [NoCompiler.ISA.RV64.Lowering.lower_run i ops l hl] at hev
     change cL.instr l.pc = some i at hi
     cases i with
     | load op rd rs1 off =>
-      simp only [RV64.Lower.evs, List.mem_singleton] at hev
+      simp only [NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at hev
       subst hev
       intro jj hjj
       exact hmiss l j.1 hp hin (j.2 hp hin) op rd rs1 off hi jj hjj
     | store op rs1 rs2 off =>
-      simp only [RV64.Lower.evs, List.mem_singleton] at hev
+      simp only [NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at hev
       subst hev
       trivial
-    | _ => simp [RV64.Lower.evs] at hev
+    | _ => simp [NoCompiler.ISA.RV64.Lowering.evs] at hev
   case hG =>
     -- reached; the known values at the next covered pc from the row (`NoCompiler.Rel.Replacement.Ctx.kv_step`), or none
     -- after a system call (`ecall`'s successor has no claimed `ra`)

@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundStep
 The operand and result terms of the AArch64 symbolic step against upstream's evaluator: each lemma
 says a term's value is the word upstream computes (exactly, or in its low 32 bits, `WEq`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-! ## The pc -/
@@ -169,4 +169,4 @@ theorem extendT_weq {ρ : Env} (w : Width) (t : Tm) (ext : ExtendType) (amt : Na
     cases ext <;> rfl
   · cases ext <;> rfl
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

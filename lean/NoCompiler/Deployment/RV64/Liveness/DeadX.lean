@@ -26,15 +26,15 @@ the registers that agree at the new pc.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
-open NoCompiler.Rel.RV64MixedLower (isa)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Lowering.Mixed (isa)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 /-- A step depends on the image only through the fetch at the pc. -/
-theorem step_transfer {imgL imgR : Image} {t t' : RV64Mixed.State}
-    (st : RV64Mixed.Step imgL Perm.top t t')
+theorem step_transfer {imgL imgR : Image} {t t' : NoCompiler.ISA.RV64.Mixed.State}
+    (st : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t')
     (hf : imgL.fetch t.integer.pc = imgR.fetch t.integer.pc) :
-    RV64Mixed.Step imgR Perm.top t t' := by
+    NoCompiler.ISA.RV64.Mixed.Step imgR Perm.top t t' := by
   cases st with
   | exec f d live allowed run => exact .exec (hf ▸ f) d live allowed run
 
@@ -43,23 +43,23 @@ theorem step_transfer {imgL imgR : Image} {t t' : RV64Mixed.State}
 /-- The agreeing set after the instruction at `pc` from the one `K` gives there (`postList`, as
     `NoCompiler.Rel.Replacement.Lowered.exec_congr` uses it); `none` for an `ecall`, an unfetched or undecoded word. -/
 def postAt (fetch : Word → Option (Width × BitVec 32)) (K : DeadMap) (pc : Word) :
-    Option (Ab RV64MixedLower.Reg) :=
+    Option (Ab NoCompiler.ISA.RV64.Lowering.Mixed.Reg) :=
   match fetch pc with
   | some raw =>
     match decodeFetched raw with
     | some op =>
       if op = .integer .ecall then none else
-      match RV64MixedLower.lower (raw.1, op) with
+      match NoCompiler.ISA.RV64.Lowering.Mixed.lower (raw.1, op) with
       | some ops => postList (fun _ => 0) true (vAt K pc) (fun _ => true) ops
       | none => none
     | none => none
   | none => none
 
 theorem postAt_spec {fetch : Word → Option (Width × BitVec 32)} {K : DeadMap} {pc : Word}
-    {a : Ab RV64MixedLower.Reg} (h : postAt fetch K pc = some a)
+    {a : Ab NoCompiler.ISA.RV64.Lowering.Mixed.Reg} (h : postAt fetch K pc = some a)
     {raw : Width × BitVec 32} {op : Operation} (hf : fetch pc = some raw)
     (hd : decodeFetched raw = some op) :
-    op ≠ .integer .ecall ∧ ∃ ops, RV64MixedLower.lower (raw.1, op) = some ops ∧
+    op ≠ .integer .ecall ∧ ∃ ops, NoCompiler.ISA.RV64.Lowering.Mixed.lower (raw.1, op) = some ops ∧
       postList (fun _ => 0) true (vAt K pc) (fun _ => true) ops = some a := by
   unfold postAt at h
   rw [hf] at h; simp only at h; rw [hd] at h; simp only at h
@@ -67,43 +67,43 @@ theorem postAt_spec {fetch : Word → Option (Width × BitVec 32)} {K : DeadMap}
   · rw [if_pos he] at h; cases h
   rw [if_neg he] at h
   refine ⟨he, ?_⟩
-  cases hl : RV64MixedLower.lower (raw.1, op) with
+  cases hl : NoCompiler.ISA.RV64.Lowering.Mixed.lower (raw.1, op) with
   | none => rw [hl] at h; cases h
   | some ops => rw [hl] at h; exact ⟨ops, rfl, h⟩
 
 /-- **Step congruence from the computed agreeing set**: as `step_congrV`, the successor's
     agreeing set covered by the computed one for the step actually taken. -/
 theorem step_congr_post {img : Image} {Z : Word → Prop} {K : DeadMap}
-    {s s' t : RV64Mixed.State} (st : RV64Mixed.Step img Perm.top s s')
-    {a : Ab RV64MixedLower.Reg} (hp : postAt img.fetch K s.integer.pc = some a)
+    {s s' t : NoCompiler.ISA.RV64.Mixed.State} (st : NoCompiler.ISA.RV64.Mixed.Step img Perm.top s s')
+    {a : Ab NoCompiler.ISA.RV64.Lowering.Mixed.Reg} (hp : postAt img.fetch K s.integer.pc = some a)
     (hF : ∀ f, a.2 f = true) (hcov : ∀ r, vAt K s'.integer.pc r = true → a.1 r = true)
     (miss : ∀ raw op, img.fetch s.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, MissesRd Z e)
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) s, MissesRd Z e)
     (ag : AgV (vAt K s.integer.pc) Z s t) :
-    ∃ t', RV64Mixed.Step img Perm.top t t' ∧ AgV (vAt K s'.integer.pc) Z s' t' := by
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step img Perm.top t t' ∧ AgV (vAt K s'.integer.pc) Z s' t' := by
   cases st with
   | @exec raw op f d live allowed run =>
     obtain ⟨_, ops, hl, hpl⟩ := postAt_spec hp f d
-    have hrun : ∀ u : RV64Mixed.State, isa.runAt (raw.1, op) ops u =
-        (RV64MixedLower.outcome (raw.1, op) u, RV64MixedLower.evs (raw.1, op) u) :=
-      fun u => RV64MixedLower.lower_run (raw.1, op) ops u hl
+    have hrun : ∀ u : NoCompiler.ISA.RV64.Mixed.State, isa.runAt (raw.1, op) ops u =
+        (NoCompiler.ISA.RV64.Lowering.Mixed.outcome (raw.1, op) u, NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) u) :=
+      fun u => NoCompiler.ISA.RV64.Lowering.Mixed.lower_run (raw.1, op) ops u hl
     have miss' : ∀ e ∈ (isa.runAt (raw.1, op) ops s).2, MissesRd Z e := by
       rw [hrun]; exact miss raw op f d
     obtain ⟨ev, h | ⟨s1, t1, hs1, ht1, ag1⟩⟩ :=
       NoCompiler.Rel.Replacement.Lowered.exec_congr isa (fun _ => 0) (fun _ _ _ _ => Nat.zero_le _) hl hpl ag miss'
-    · have h1 : RV64Mixed.exec raw.1 op s = none := h.1
+    · have h1 : NoCompiler.ISA.RV64.Mixed.exec raw.1 op s = none := h.1
       rw [h1] at run; cases run
     · have e1 : s1 = s' := by
-        have : isa.exec (raw.1, op) s = RV64Mixed.exec raw.1 op s := rfl
+        have : isa.exec (raw.1, op) s = NoCompiler.ISA.RV64.Mixed.exec raw.1 op s := rfl
         rw [this, run] at hs1; cases hs1; rfl
       subst e1
       have hpc : t.integer.pc = s.integer.pc := (MAgree.pc ag).symm
       have hxt : t.integer.exit = none := (agV_parts ag).2.2.1 ▸ live
-      have hrs : (isa.runAt (raw.1, op) ops s).1 = .ok (RV64MixedLower.view s1) := by
+      have hrs : (isa.runAt (raw.1, op) ops s).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view s1) := by
         rw [hrun]; exact outcome_ok run
-      have hrt : (isa.runAt (raw.1, op) ops t).1 = .ok (RV64MixedLower.view t1) := by
-        rw [hrun]; exact outcome_ok (show RV64Mixed.exec raw.1 op t = some t1 from ht1)
-      have hok : RV64Mixed.Allowed Perm.top op t :=
+      have hrt : (isa.runAt (raw.1, op) ops t).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view t1) := by
+        rw [hrun]; exact outcome_ok (show NoCompiler.ISA.RV64.Mixed.exec raw.1 op t = some t1 from ht1)
+      have hok : NoCompiler.ISA.RV64.Mixed.Allowed Perm.top op t :=
         (NoCompiler.Rel.Replacement.Lowered.instrOk_congr isa Perm.top hl ev hrs hrt).mp allowed
       refine ⟨t1, .exec (hpc ▸ f) d hxt hok ht1, ?_⟩
       exact ⟨fun r hr => ag1.reg r (hcov r hr), fun g _ => ag1.flag g (hF g), ag1.mem,
@@ -120,7 +120,7 @@ def deadJumpOk (fetch : Word → Option (Width × BitVec 32)) (K : DeadMap) (pc 
 
 /-- The registers agreeing after the instruction at `pc` (none if it is not computed). -/
 def postV (fetch : Word → Option (Width × BitVec 32)) (K : DeadMap) (pc : Word) :
-    RV64MixedLower.Reg → Bool :=
+    NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool :=
   match postAt fetch K pc with
   | some a => a.1
   | none => fun _ => false
@@ -134,7 +134,7 @@ def deadOkX (fetch : Word → Option (Width × BitVec 32)) (D : Dom) (K : DeadMa
     else if Xs.contains p.1 then deadJumpOk fetch K p.1 else deadStepOk fetch K p.1
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **Input contract H-deadjump**: a reached step from an exception pc of the dead map that
     keeps the process running lands at a pc whose agreeing registers are among those agreeing
@@ -142,7 +142,7 @@ variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
     to a return site the dead map lists with no more dead registers. -/
 def DeadJumpHyp (K : DeadMap) (Xs : List Word) : Prop :=
   ∀ l l', ReachedM E imgL P s0 l → inP P l → Xs.contains l.integer.pc = true →
-    RV64Mixed.Step imgL Perm.top l l' → vLe (vAt K l'.integer.pc) (postV imgL.fetch K l.integer.pc) = true
+    NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l' → vLe (vAt K l'.integer.pc) (postV imgL.fetch K l.integer.pc) = true
 
 end
 
@@ -175,7 +175,7 @@ theorem lookup_none_of_deadOkX {fetch : Word → Option (Width × BitVec 32)} {D
   | some ks => exact absurd hD (deadOkX_mem h hk).1
 
 /-- **The scan with exceptions and H-deadjump give the step fact.** -/
-theorem deadStepHyp_of_scanX {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadStepHyp_of_scanX {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {D : Dom} {Z : Word → Prop} {K : DeadMap} {Xs : List Word}
     (hdead : deadOkX imgL.fetch D K Xs = true) (hmiss : MissHypM E imgL P s0 D Z)
     (hjump : DeadJumpHyp E imgL P s0 K Xs) : DeadStepHyp E imgL P s0 Z K := by

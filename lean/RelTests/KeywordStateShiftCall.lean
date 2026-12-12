@@ -3,6 +3,7 @@ import RelTests.Elf.KeywordMemmovePlt
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 import NoCompiler.Machine.Abi64
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Rel NoCompiler.ISA.AArch64.Typed
 
 /-! The first measured Keyword INT8 SVDF state-shift call on AArch64, through the shared
 `Core.CallContract` interface.
@@ -26,7 +27,7 @@ both ranges; entry pc and liveness; the argument values x0–x2 of the first mea
 (the IRELATIVE result observed in the measured run); `P` covers the state-buffer loan; and
 the callee proof `body` for `__memcpy_sve`/`__memmove_sve` under that loan alone. -/
 namespace RelTests.KeywordStateShiftCall
-open NoCompiler NoCompiler.A64 NoCompiler.A64.Rel Arm64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.ISA.AArch64.Rel Arm64
 
 set_option maxRecDepth 8192
 
@@ -55,15 +56,15 @@ private theorem br : KeywordMemmovePlt.instruction_3 = .inl (.br (.gpr 17#5)) :=
 
 /-- Rewrite a generated `step_N` result to the state computed for its decoded instruction. -/
 private theorem toState {c : Code} {P : NoCompiler.Perm} {D : Dom} {s t : Arm64.State}
-    {i : Arm64.Instr ⊕ Ext.Instr} {j : Arm64.Instr}
-    (h : Reach c P D (· = A64.Rel.ImageStep.run i s) s) (hi : i = .inl j) (e : A64.exec j s = t) :
+    {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {j : Arm64.Instr}
+    (h : Reach c P D (· = NoCompiler.ISA.AArch64.Rel.ImageStep.run i s) s) (hi : i = .inl j) (e : NoCompiler.ISA.AArch64.exec j s = t) :
     Reach c P D (· = t) s := by
   subst hi e
   exact h
 
-private theorem runLive {s t : Arm64.State} {i : Arm64.Instr ⊕ Ext.Instr} {j : Arm64.Instr}
-    (hi : i = .inl j) (e : A64.exec j s = t) (live : t.status = .Running) :
-    (A64.Rel.ImageStep.run i s).status = .Running := by
+private theorem runLive {s t : Arm64.State} {i : Arm64.Instr ⊕ NoCompiler.ISA.AArch64.Ext.Instr} {j : Arm64.Instr}
+    (hi : i = .inl j) (e : NoCompiler.ISA.AArch64.exec j s = t) (live : t.status = .Running) :
+    (NoCompiler.ISA.AArch64.Rel.ImageStep.run i s).status = .Running := by
   subst hi e
   exact live
 
@@ -87,23 +88,23 @@ theorem transfer (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
   let b := (a.writeReg64 (.gpr 16#5) 0x2dc000).advancePC
   let c := (b.writeReg64 (.gpr 17#5) 0x29bf80).advancePC
   let d := (c.writeReg64 (.gpr 16#5) 0x2dc628).advancePC
-  have e0 : A64.exec (.bl (0x2b5f50#64 - 0x25444c#64)) s = a := by
+  have e0 : NoCompiler.ISA.AArch64.exec (.bl (0x2b5f50#64 - 0x25444c#64)) s = a := by
     rw [exec_bl, pc]; rfl
-  have e1 : A64.exec (.adr true (.gpr 16#5) 0x27000) a = b := by
-    simp [A64.exec, execInstWithSvc, State.writeReg64, State.advancePC, a, b, State.setPC]
-  have e2 : A64.exec (.ldr .W64 .X64 false (.gpr 17#5) (.Offset (.gpr 16#5) 1576#64)) b = c := by
+  have e1 : NoCompiler.ISA.AArch64.exec (.adr true (.gpr 16#5) 0x27000) a = b := by
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg64, State.advancePC, a, b, State.setPC]
+  have e2 : NoCompiler.ISA.AArch64.exec (.ldr .W64 .X64 false (.gpr 17#5) (.Offset (.gpr 16#5) 1576#64)) b = c := by
     have rb : b.readReg64 (.gpr 16#5) = 0x2dc000 := rfl
     have hw : b.mem.canRead 0x2dc628#64 8 = true := gotMapped
     have hr : b.mem.read64 0x2dc628#64 = 0x29bf80 := resolved
-    simp [A64.exec, execInstWithSvc, evalAddrMode, checkAddrSPAligned, checkRegSPAligned,
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, evalAddrMode, checkAddrSPAligned, checkRegSPAligned,
       AddrMode.baseReg, rb, MemWidth.bytes, Memory.readSized, State.writeReg]
     simp only [hw, hr]
     rfl
-  have e3 : A64.exec (.addSubImm .W64 .ADD (.gpr 16#5) (.gpr 16#5) 1576#12 false) c = d := by
-    simp [A64.exec, execInstWithSvc, execAddSubImm, evalAddSub, awc_add, State.readReg,
+  have e3 : NoCompiler.ISA.AArch64.exec (.addSubImm .W64 .ADD (.gpr 16#5) (.gpr 16#5) 1576#12 false) c = d := by
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubImm, evalAddSub, awc_add, State.readReg,
       State.readReg64, State.writeReg, State.writeReg64, State.advancePC, RegFile.read,
       RegFile.write, c, b, a, d]
-  have e4 : A64.exec (.br (.gpr 17#5)) d = atCallee s := rfl
+  have e4 : NoCompiler.ISA.AArch64.exec (.br (.gpr 17#5)) d = atCallee s := rfl
   have apc : a.pc = 0x2b5f50 := rfl
   have bpc : b.pc = 0x2b5f54 := rfl
   have cpc : c.pc = 0x2b5f58 := rfl

@@ -58,7 +58,7 @@ def Cut (Z Rt : Word → Prop) (k : Nat) (pL pR : Word) (l r : Arm64.State) : Pr
 def Exit (Z Rt : Word → Prop) (l r : Arm64.State) : Prop :=
   l.pc = r.pc ∧ l.status = r.status ∧ l.sp = r.sp ∧ (∀ a, ¬ Z a → l.mem.read8 a = r.mem.read8 a) ∧
     (∀ j, j ≠ 9#5 → j ≠ 10#5 → rg l j = rg r j) ∧ l.pstate = r.pstate ∧
-    (A64.Lower.view l).aux = (A64.Lower.view r).aux ∧ ¬ DL.mem l.pc ∧ ¬ DR.mem l.pc ∧ Rt l.pc
+    (NoCompiler.ISA.AArch64.Lowering.view l).aux = (NoCompiler.ISA.AArch64.Lowering.view r).aux ∧ ¬ DL.mem l.pc ∧ ¬ DR.mem l.pc ∧ Rt l.pc
 
 def Inv (Z Rt : Word → Prop) (l r : Arm64.State) : Prop :=
   Cut Z Rt 0 0x21cb30#64 0x21cb30#64 l r ∨ Cut Z Rt 8 0x21cb3c#64 0x21cb3c#64 l r ∨
@@ -124,8 +124,8 @@ theorem frame8 {sp : Word} (hf : Off Z sp 48) (k : Nat) (hk : k + 8 ≤ 48) :
 @[simp] theorem with_mem (b : Arm64.State) (m : Memory) :
     ({ b with mem := m } : Arm64.State).mem = m := rfl
 
-abbrev SL := A64.Step codeL (Machine.Perm.top 64)
-abbrev SR := A64.Step codeR (Machine.Perm.top 64)
+abbrev SL := NoCompiler.ISA.AArch64.Step codeL (Machine.Perm.top 64)
+abbrev SR := NoCompiler.ISA.AArch64.Step codeR (Machine.Perm.top 64)
 
 /-- What a segment proof shows. -/
 def SegOk (Z Rt : Word → Prop) (l r : Arm64.State) : Prop :=
@@ -384,7 +384,7 @@ theorem seg_H1 {l r : Arm64.State} (h : Cut Z Rt 1 0x21cbf8#64 0x21cb54#64 l r) 
     exact .inr (.inr (.inr (.inr (.inl ⟨b, m, _, _, _, _, _, _, _, _, rfl, rfl, hb, hm, hf, Off.step hz hk, Nat.zero_le _, hrt⟩))))
 
 /-- The rest of the state, as the lowered view keeps it (`aux`). -/
-abbrev auxOf (s : Arm64.State) : Arm64.State := (A64.Lower.view s).aux
+abbrev auxOf (s : Arm64.State) : Arm64.State := (NoCompiler.ISA.AArch64.Lowering.view s).aux
 
 section
 variable (s : Arm64.State) (i : BitVec 5) (v p : Word) (q : PState)
@@ -395,9 +395,9 @@ variable (s : Arm64.State) (i : BitVec 5) (v p : Word) (q : PState)
 @[simp] theorem auxOf_sp : auxOf ({ s with sp := v } : Arm64.State) = auxOf s := rfl
 end
 
-theorem auxOf_mem {b : Arm64.State} {m : Memory} (h : A64.Lower.eraseBytes m = A64.Lower.eraseBytes b.mem) :
+theorem auxOf_mem {b : Arm64.State} {m : Memory} (h : NoCompiler.ISA.AArch64.Lowering.eraseBytes m = NoCompiler.ISA.AArch64.Lowering.eraseBytes b.mem) :
     auxOf ({ b with mem := m } : Arm64.State) = auxOf b := by
-  simp only [auxOf, A64.Lower.view, with_mem, h]
+  simp only [auxOf, NoCompiler.ISA.AArch64.Lowering.view, with_mem, h]
 
 /-! ## Segment D: the same epilogue on both sides (`mvn w0, w8`, reload, `ret`) -/
 
@@ -452,17 +452,17 @@ theorem seg_D {l r : Arm64.State} (h : Cut Z Rt 0 0x21cc14#64 0x21cb64#64 l r) :
 /-! ## The simulation -/
 
 /-- What is compared at the end: `w0` (the CRC), the callee-saved registers, all of memory. -/
-def obs : A64.Rel.Obs := ⟨[0], 0⟩
+def obs : NoCompiler.ISA.AArch64.Rel.Obs := ⟨[0], 0⟩
 
 theorem cut_in {k : Nat} {pL pR : Word} {l r : Arm64.State} (hL : DL.mem pL) (hR : DR.mem pR)
-    (h : Cut Z Rt k pL pR l r) : A64.InD DL l ∧ A64.InD DR r := by
+    (h : Cut Z Rt k pL pR l r) : NoCompiler.ISA.AArch64.InD DL l ∧ NoCompiler.ISA.AArch64.InD DR r := by
   obtain ⟨b, m, fl, x8, x9, x10, x19, x20, a, c, rfl, rfl, hb, -⟩ := h
   exact ⟨⟨hL, hb.live⟩, ⟨hR, hb.live⟩⟩
 
 theorem cut_seg {k : Nat} {pL pR : Word} {l r : Arm64.State} (hL : DL.mem pL) (hR : DR.mem pR)
     (h : Cut Z Rt k pL pR l r) (sg : SegOk Z Rt l r) :
-    ∃ DL' DR' : Arm64.State → Prop, DL' l ∧ (∀ u, DL' u → A64.InD DL u) ∧
-      (∀ u, DR' u → A64.InD DR u) ∧
+    ∃ DL' DR' : Arm64.State → Prop, DL' l ∧ (∀ u, DL' u → NoCompiler.ISA.AArch64.InD DL u) ∧
+      (∀ u, DR' u → NoCompiler.ISA.AArch64.InD DR u) ∧
       ∀ l', Core.Run SL DL' l l' → ∃ r', Core.Run SR DR' r r' ∧ Inv Z Rt l' r' := by
   have hin := cut_in hL hR h
   refine ⟨Seg l IL, Seg r IR, Seg.start, ?_, ?_, sg⟩
@@ -476,17 +476,17 @@ theorem cut_seg {k : Nat} {pL pR : Word} {l r : Arm64.State} (hL : DL.mem pL) (h
 theorem exit_obs (s0 : Arm64.State) {l r : Arm64.State} (h : Exit (fun _ => False) Rt l r) :
     obs.Eq s0 l r := by
   obtain ⟨hpc, hst, hsp, hm, hr, -, -, -, -, -⟩ := h
-  refine ⟨hpc, hst, ?_, fun x _ => by simp [A64.mem, hm x not_false]⟩
+  refine ⟨hpc, hst, ?_, fun x _ => by simp [NoCompiler.ISA.AArch64.mem, hm x not_false]⟩
   intro x hx
-  simp only [obs, A64.preservedRegs, List.cons_append, List.nil_append, List.mem_cons,
+  simp only [obs, NoCompiler.ISA.AArch64.preservedRegs, List.cons_append, List.nil_append, List.mem_cons,
     List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    (unfold A64.reg; simp only [Arm64.RegFile.read]; split <;> first | exact hsp | (apply hr <;> decide))
+    (unfold NoCompiler.ISA.AArch64.reg; simp only [Arm64.RegFile.read]; split <;> first | exact hsp | (apply hr <;> decide))
 
 /-- **The cut-point simulation**, for any zone `Z`: from related cut points, every finished run
     of the original's region is matched by the patched one's, the two ends related by `Exit Z`. -/
 theorem relSimZ (Z Rt : Word → Prop) :
-    Core.RelSim SL SR (A64.InD DL) (A64.InD DR) (Inv Z Rt) (Exit Z Rt) where
+    Core.RelSim SL SR (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.InD DR) (Inv Z Rt) (Exit Z Rt) where
   dom := by
     intro l r h
     rcases h with h | h | h | h | h | ⟨hpc, -, -, -, -, -, -, hL, hR, -⟩
@@ -510,7 +510,7 @@ theorem relSimZ (Z Rt : Word → Prop) :
     · exact absurd hl (fun h' => h.2.2.2.2.2.2.2.1 h'.1)
 
 theorem relSim (s0 : Arm64.State) :
-    Core.RelSim SL SR (A64.InD DL) (A64.InD DR) (Inv (fun _ => False) (fun _ => True))
+    Core.RelSim SL SR (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.InD DR) (Inv (fun _ => False) (fun _ => True))
       (fun l r => obs.Eq s0 l r) where
   dom := (relSimZ _ _).dom
   final := fun l r h hl => exit_obs s0 ((relSimZ _ _).final l r h hl)
@@ -519,28 +519,28 @@ theorem relSim (s0 : Arm64.State) :
 /-! ## The patched region is deterministic (no `svc` in it) -/
 
 theorem noSvcR : ∀ d, d < 72 →
-    A64.instrAt codeR (0x21cb30#64 + BitVec.ofNat 64 d) ≠ some (.system false 0#16) := by
+    NoCompiler.ISA.AArch64.instrAt codeR (0x21cb30#64 + BitVec.ofNat 64 d) ≠ some (.system false 0#16) := by
   decide +kernel
 
-theorem noSvcR' {p : Word} (h : DR.mem p) : A64.instrAt codeR p ≠ some (.system false 0#16) := by
+theorem noSvcR' {p : Word} (h : DR.mem p) : NoCompiler.ISA.AArch64.instrAt codeR p ≠ some (.system false 0#16) := by
   have hd : (p - 0x21cb30#64).toNat < 72 := by simpa [DR, Machine.Dom.mem] using h
   have := noSvcR _ hd
   rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at this
 
-theorem detR : Core.Det SR (A64.InD DR) := by
+theorem detR : Core.Det SR (NoCompiler.ISA.AArch64.InD DR) := by
   intro s a b ⟨hd, _⟩ ha hb
   have nosvc := noSvcR' hd
   cases ha with
   | exec _ hi _ _ =>
     cases hb with
     | exec _ hi' _ _ => rw [hi] at hi'; cases hi'; rfl
-    | ext _ he _ _ => rw [A64.extAt_none_of_instrAt hi] at he; cases he
+    | ext _ he _ _ => rw [NoCompiler.ISA.AArch64.extAt_none_of_instrAt hi] at he; cases he
     | svc _ hi' _ _ => exact absurd hi' nosvc
   | ext _ he _ _ =>
     cases hb with
-    | exec _ hi _ _ => rw [A64.extAt_none_of_instrAt hi] at he; cases he
+    | exec _ hi _ _ => rw [NoCompiler.ISA.AArch64.extAt_none_of_instrAt hi] at he; cases he
     | ext _ he' _ _ => rw [he] at he'; cases he'; rfl
-    | svc _ hi _ _ => rw [A64.extAt_none_of_instrAt hi] at he; cases he
+    | svc _ hi _ _ => rw [NoCompiler.ISA.AArch64.extAt_none_of_instrAt hi] at he; cases he
   | svc _ hi _ _ => exact absurd hi nosvc
 
 /-! ## The theorem -/
@@ -561,7 +561,7 @@ theorem inv_entry {s : Arm64.State} (h : Pre s) : Inv (fun _ => False) (fun _ =>
     the patched code (each inside its region, until the `ret`) end observably equal: same pc
     (the caller), status, `w0`, callee-saved registers and sp, and all of memory. -/
 theorem crc32_region_equiv :
-    Core.PartialEquiv SL (A64.InD DL) SR (A64.InD DR) (fun s => s) (fun s => s) Pre obs.Eq := by
+    Core.PartialEquiv SL (NoCompiler.ISA.AArch64.InD DL) SR (NoCompiler.ISA.AArch64.InD DR) (fun s => s) (fun s => s) Pre obs.Eq := by
   intro s sL sR hpre runL runR
   obtain ⟨g, rg', ho⟩ := (relSim s).match_finished_run (inv_entry hpre) runL
   rwa [Core.Run.det detR runR rg']
@@ -569,7 +569,7 @@ theorem crc32_region_equiv :
 /-- **Refinement**: from a `Pre` state, if the original's region terminates (every run finishes),
     so does the patched one's, and each of its finished runs matches one of the original's. -/
 theorem crc32_region_refines {s : Arm64.State} (h : Pre s) :
-    Core.CondTotalRefine SL SR (A64.InD DL) (A64.InD DR) (fun l r => obs.Eq s l r) s s :=
+    Core.CondTotalRefine SL SR (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.InD DR) (fun l r => obs.Eq s l r) s s :=
   (relSim s).condTotalRefine detR (inv_entry h)
 
 end NoCompiler.Unzip.Code

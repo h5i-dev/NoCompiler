@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundMem
 /-!
 Each instruction class: the symbolic step covers the machine step (`Gen.Covers`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 abbrev Cov (ρ : Env) (s' : Arm64.State) (r : Res) : Prop := NoCompiler.Rel.Gen.Covers mach 30 ρ s' r
@@ -172,4 +172,4 @@ theorem cov_bl (C : Ctx ld ρ σ s p) (off : Word) :
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

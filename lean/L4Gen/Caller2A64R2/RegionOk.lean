@@ -10,22 +10,22 @@ namespace L4Gen.Caller2A64R2.RegionOk
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.AArch64.Scan
 open L4Gen.Caller2A64R2.R
 
-theorem left_ok : (A64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by decide +kernel
+theorem left_ok : (NoCompiler.ISA.AArch64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by decide +kernel
 
-theorem right_ok : (A64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by decide +kernel
+theorem right_ok : (NoCompiler.ISA.AArch64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by decide +kernel
 
-theorem rel_ok : A64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =
+theorem rel_ok : NoCompiler.ISA.AArch64.Rel.checkUV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =
     true := by
   decide +kernel
 
-theorem uni_ok : A64.Rel.uniOkWith fnL fnR cert = true := by decide +kernel
+theorem uni_ok : NoCompiler.ISA.AArch64.Rel.uniOkWith fnL fnR cert = true := by decide +kernel
 
-theorem sig_pre : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by
-  unfold A64.Rel.sigPreOk2
+theorem sig_pre : NoCompiler.ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true := by
+  unfold NoCompiler.ISA.AArch64.Rel.sigPreOk2
   rw [show cert.pre = [] from rfl]
   simp only [List.all_cons, List.all_nil, Bool.and_true]
 
-theorem sig_ok : A64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ A64.Rel.sigWeaker fnL.sig fnR.sig = true ∧
+theorem sig_ok : NoCompiler.ISA.AArch64.Rel.sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ NoCompiler.ISA.AArch64.Rel.sigWeaker fnL.sig fnR.sig = true ∧
     fnR.sig.memFree = true := by
   refine ⟨sig_pre, ?_, ?_⟩ <;> decide +kernel
 

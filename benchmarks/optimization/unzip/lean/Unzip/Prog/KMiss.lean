@@ -9,7 +9,7 @@ address is `page + off`: the kernel checks that it and the bytes after it miss c
 other loads.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.A64.Lower NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Lowering NoCompiler.Logic
 
 attribute [local instance] IsaLowering.decR
 
@@ -48,7 +48,7 @@ theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] :
 /-- The read events of a `ldr`: one, at its address. -/
 theorem ldr_events {w : Arm64.RegWidth} {size : Arm64.MemWidth} {signed : Bool} {rt : Arm64.Reg}
     {addr : Arm64.AddrMode} {ops : List Op} (h : lower (.ldr w size signed rt addr) = some ops)
-    (s : Arm64.State) : ∀ e ∈ (MOp.run sem ops (view s)).2, e = .rd (A64.ea s addr) size.bytes := by
+    (s : Arm64.State) : ∀ e ∈ (MOp.run sem ops (view s)).2, e = .rd (NoCompiler.ISA.AArch64.ea s addr) size.bytes := by
   have hops : ops = running ++ load w size signed rt addr := by
     simp [lower, mixedOp?, mixedVector, memoryBody] at h
     exact h.symm
@@ -91,9 +91,9 @@ theorem kmiss_sound {l : Arm64.State} {i : Arm64.Instr} {ops : List Op}
         have hrd : l.readReg64 (.gpr b) = v := by
           simp only [Arm64.State.readReg64, beq_iff_eq, h.1, ite_false]
           exact hreg
-        have hea : A64.ea l addr = v + off := by
+        have hea : NoCompiler.ISA.AArch64.ea l addr = v + off := by
           unfold kbase at hb
-          split at hb <;> cases hb <;> simp [A64.ea, Arm64.evalAddrMode, hrd]
+          split at hb <;> cases hb <;> simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, hrd]
         intro e he
         rw [ldr_events hl l e he, hea]
         exact missZc_sound h.2

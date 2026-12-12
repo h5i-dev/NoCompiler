@@ -29,7 +29,7 @@ structure VM where
 def VM.perm (vm : VM) : Perm :=
   { vm.initialPerm with wr := vm.heapPages ++ vm.initialPerm.wr }
 
-def VM.canFetch (vm : VM) (pc : Word) (width : RV64Mixed.Width) : Prop :=
+def VM.canFetch (vm : VM) (pc : Word) (width : NoCompiler.ISA.RV64.Mixed.Width) : Prop :=
   ∃ r ∈ vm.execRegions, r.covers pc width.bytes.toNat
 
 private def pageUp (n : Nat) : Nat := (n + 4095) / 4096 * 4096

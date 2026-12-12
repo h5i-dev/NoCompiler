@@ -45,7 +45,7 @@ private theorem elfByte_eq (a : Word) : Person.ConvHot.elfP.byte a = elfByte a :
   simp only [Elf.byte, elfByte, fileByte_eq]
   rfl
 
-private noncomputable def fastInit : RV64Mixed.State :=
+private noncomputable def fastInit : NoCompiler.ISA.RV64.Mixed.State :=
   { init with integer := { init.integer with mem := (fun a =>
       (elfByte a).getD (Linux.initialBacking input layout a)) } }
 
@@ -58,14 +58,14 @@ private theorem init_eq : init = fastInit := by
     rfl
   rw [← mem]
 
-private def syscallOp : RV64Mixed.Operation → Bool
+private def syscallOp : NoCompiler.ISA.RV64.Mixed.Operation → Bool
   | .integer .ecall => true
   | _ => false
 
 private noncomputable def walk
-    (stop : RV64Mixed.Width × BitVec 32)
-    (checks : RV64Mixed.Width → RV64Mixed.Operation → RV64Mixed.State → Bool) :
-    Nat → RV64Mixed.State → Option RV64Mixed.State
+    (stop : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)
+    (checks : NoCompiler.ISA.RV64.Mixed.Width → NoCompiler.ISA.RV64.Mixed.Operation → NoCompiler.ISA.RV64.Mixed.State → Bool) :
+    Nat → NoCompiler.ISA.RV64.Mixed.State → Option NoCompiler.ISA.RV64.Mixed.State
   | 0, _ => none
   | n + 1, s =>
     if s.integer.exit != none then none else
@@ -73,31 +73,31 @@ private noncomputable def walk
       | none => none
       | some raw =>
         if raw == stop then some s else
-          match RV64Mixed.decodeFetched raw with
+          match NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | none => none
           | some op =>
             if syscallOp op || !checks raw.1 op s then none else
-              match RV64Mixed.exec raw.1 op s with
+              match NoCompiler.ISA.RV64.Mixed.exec raw.1 op s with
               | none => none
               | some next => walk stop checks n next
 
-private theorem allowed {o : RV64Mixed.Operation} {s : RV64Mixed.State}
-    (ok : ¬ syscallOp o = true) : RV64Mixed.Allowed Perm.top o s := by
+private theorem allowed {o : NoCompiler.ISA.RV64.Mixed.Operation} {s : NoCompiler.ISA.RV64.Mixed.State}
+    (ok : ¬ syscallOp o = true) : NoCompiler.ISA.RV64.Mixed.Allowed Perm.top o s := by
   cases o with
   | integer i =>
     exact NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer (fun h => ok (by subst i; rfl))
-  | _ => simp [RV64Mixed.Allowed, Machine.Perm.top_canRead, Machine.Perm.top_canWrite]
+  | _ => simp [NoCompiler.ISA.RV64.Mixed.Allowed, Machine.Perm.top_canRead, Machine.Perm.top_canWrite]
 
 private theorem walk_sound
-    {stop : RV64Mixed.Width × BitVec 32}
-    {checks : RV64Mixed.Width → RV64Mixed.Operation → RV64Mixed.State → Bool}
-    {step : RV64Mixed.State → RV64Mixed.State → Prop}
+    {stop : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32}
+    {checks : NoCompiler.ISA.RV64.Mixed.Width → NoCompiler.ISA.RV64.Mixed.Operation → NoCompiler.ISA.RV64.Mixed.State → Bool}
+    {step : NoCompiler.ISA.RV64.Mixed.State → NoCompiler.ISA.RV64.Mixed.State → Prop}
     (sound : ∀ {s t raw op},
       Person.Program.Original.imgL.fetch s.integer.pc = some raw →
-      RV64Mixed.decodeFetched raw = some op → s.integer.exit = none →
+      NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op → s.integer.exit = none →
       ¬ syscallOp op = true → checks raw.1 op s = true →
-      RV64Mixed.exec raw.1 op s = some t → step s t)
-    (n : Nat) {s t : RV64Mixed.State} (h : walk stop checks n s = some t) :
+      NoCompiler.ISA.RV64.Mixed.exec raw.1 op s = some t → step s t)
+    (n : Nat) {s t : NoCompiler.ISA.RV64.Mixed.State} (h : walk stop checks n s = some t) :
     Core.Steps step (inP fullDom) s t ∧
       Person.Program.Original.imgL.fetch t.integer.pc = some stop ∧
       t.integer.exit = none := by
@@ -116,7 +116,7 @@ private theorem walk_sound
         · simp [fetch, isCall] at h
           subst t
           exact ⟨.refl _, actual.trans (congrArg some isCall), live⟩
-        · cases dec : RV64Mixed.decodeFetched raw with
+        · cases dec : NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | none => simp [fetch, isCall, dec] at h
           | some op =>
             by_cases reject : (syscallOp op || !checks raw.1 op s) = true
@@ -124,7 +124,7 @@ private theorem walk_sound
             · have good : syscallOp op = false ∧ checks raw.1 op s = true := by
                 cases hc : syscallOp op <;> cases hd : checks raw.1 op s <;>
                   simp_all
-              cases effect : RV64Mixed.exec raw.1 op s with
+              cases effect : NoCompiler.ISA.RV64.Mixed.exec raw.1 op s with
               | none => simp [fetch, isCall, dec, reject, effect] at h
               | some u =>
                 simp [fetch, isCall, dec, reject, effect] at h
@@ -146,17 +146,17 @@ private theorem startupChecked :
 /-- Concrete Linux initialization executes a hardware-only prefix to the
 original ELF's first `brk`. The current `Sys` relation omits this syscall. -/
 theorem reaches_brk_query :
-    ∃ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
+    ∃ s, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
       Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧ s.integer.reg Reg.a7 = 214#64 ∧
       s.integer.reg Reg.a0 = 0#64 ∧ ¬ ∃ next, Sys s.integer next := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp startupChecked
   have checkedStep {u v raw op}
       (fetch : Person.Program.Original.imgL.fetch u.integer.pc = some raw)
-      (decode : RV64Mixed.decodeFetched raw = some op) (live : u.integer.exit = none)
+      (decode : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op) (live : u.integer.exit = none)
       (noncall : ¬ syscallOp op = true) (_ : true = true)
-      (effect : RV64Mixed.exec raw.1 op u = some v) :
-      RV64Mixed.Step Person.Program.Original.imgL Perm.top u v :=
+      (effect : NoCompiler.ISA.RV64.Mixed.exec raw.1 op u = some v) :
+      NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top u v :=
     .exec fetch decode live (allowed noncall) effect
   obtain ⟨steps, fetched, live⟩ := walk_sound checkedStep 601 done
   have pc := congrArg Prod.fst result
@@ -167,7 +167,7 @@ theorem reaches_brk_query :
   cases step <;> simp_all [sysRead, sysWrite, sysExit, sysExitGroup]
 
 theorem reaches_brk :
-    ∃ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
+    ∃ s, Core.Steps (NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
       Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧ s.integer.reg Reg.a7 = 214#64 ∧
       ¬ ∃ next, Sys s.integer next := by
@@ -218,30 +218,30 @@ private theorem intAccess_sound (P : Perm) (s : State) (i : Instr) (safe : intAc
   · contradiction
   all_goals trivial
 
-private def checkedFetch (pc : Word) (width : RV64Mixed.Width) : Bool :=
+private def checkedFetch (pc : Word) (width : NoCompiler.ISA.RV64.Mixed.Width) : Bool :=
   execRanges.any fun r => decide (r.covers pc width.bytes.toNat)
 
-private def checkInstruction (P : Perm) (width : RV64Mixed.Width) (op : RV64Mixed.Operation)
-    (s : RV64Mixed.State) : Bool :=
+private def checkInstruction (P : Perm) (width : NoCompiler.ISA.RV64.Mixed.Width) (op : NoCompiler.ISA.RV64.Mixed.Operation)
+    (s : NoCompiler.ISA.RV64.Mixed.State) : Bool :=
   checkedFetch s.integer.pc width && (match op with
     | .integer i => intAccess P s.integer i
     | _ => false)
 
 /-- One instruction of the permission-checked startup prefix. The exact
 fetch, its executable LOAD region and the decoded operation are retained. -/
-def StartupStepOn (P : Perm) (s t : RV64Mixed.State) : Prop :=
+def StartupStepOn (P : Perm) (s t : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ∃ raw i, Person.Program.Original.imgL.fetch s.integer.pc = some raw ∧
     (∃ r ∈ execRanges, r.covers s.integer.pc raw.1.bytes.toNat) ∧
-    RV64Mixed.decodeFetched raw = some (.integer i) ∧
-    RV64Mixed.Step Person.Program.Original.imgL P s t
+    NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some (.integer i) ∧
+    NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL P s t
 
 abbrev StartupStep := StartupStepOn startupPerm
 
-private theorem checkedStep {P : Perm} {s t : RV64Mixed.State} {raw op}
+private theorem checkedStep {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} {raw op}
     (fetch : Person.Program.Original.imgL.fetch s.integer.pc = some raw)
-    (decode : RV64Mixed.decodeFetched raw = some op) (live : s.integer.exit = none)
+    (decode : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op) (live : s.integer.exit = none)
     (_ : ¬ syscallOp op = true) (check : checkInstruction P raw.1 op s = true)
-    (effect : RV64Mixed.exec raw.1 op s = some t) : StartupStepOn P s t := by
+    (effect : NoCompiler.ISA.RV64.Mixed.exec raw.1 op s = some t) : StartupStepOn P s t := by
   obtain ⟨exe, allowed⟩ := Bool.and_eq_true_iff.mp check
   obtain ⟨r, member, covers⟩ := List.any_eq_true.mp exe
   cases op with
@@ -280,7 +280,7 @@ def highChoice : LinuxRV64.Choice := ⟨highLayout, fun _ => 0⟩
 
 noncomputable def highInit := initM Person.ConvHot.elfP input highChoice (fun _ => 0)
 
-private noncomputable def fastHighInit : RV64Mixed.State :=
+private noncomputable def fastHighInit : NoCompiler.ISA.RV64.Mixed.State :=
   { highInit with integer := { highInit.integer with mem := (fun a =>
       (elfByte a).getD (Linux.initialBacking input highLayout a)) } }
 
@@ -302,18 +302,18 @@ private theorem highStartupChecked :
           s.integer.reg 8)) = some (0xd0a6c#64, 214#64, 0#64, 0xb10#64) := by
   decide +kernel
 
-noncomputable def highFirst : RV64Mixed.State :=
+noncomputable def highFirst : NoCompiler.ISA.RV64.Mixed.State :=
   (walk (.ordinary, 0x73) (checkInstruction (layoutPerm highLayout)) 601 fastHighInit).getD fastHighInit
 
 /-- Concrete CPU state after the checked first query and the two arithmetic
 instructions that construct the second request. -/
-def secondBrkFrom (s : RV64Mixed.State) : RV64Mixed.State :=
+def secondBrkFrom (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   {s with integer := (((s.integer.sysRet 0x110000).setReg 15 0x110000).setReg Reg.a0 0x110b10).setPc 0xd0a74}
 
 def growthEffects : NoCompiler.Deployment.Linux.Effects :=
   ⟨0x110b10, [], NoCompiler.Deployment.Linux.Brk.growPages 0x110000 0x110b10, [], []⟩
 
-noncomputable def highAfterGrowth : RV64Mixed.State :=
+noncomputable def highAfterGrowth : NoCompiler.ISA.RV64.Mixed.State :=
   let s := secondBrkFrom highFirst
   {s with integer := NoCompiler.Deployment.Linux.returnState s.integer growthEffects []}
 
@@ -343,10 +343,10 @@ private theorem highFenceChecked :
         (fun s => (s.integer.pc, s.integer.reg Reg.a7)) = some (0xcffdc#64, 214#64) := by
   decide +kernel
 
-noncomputable def highFence : RV64Mixed.State :=
+noncomputable def highFence : NoCompiler.ISA.RV64.Mixed.State :=
   (walk (.ordinary, 0x0ff0000f) (checkInstruction highGrowthPerm) 600 highAfterGrowth).getD highAfterGrowth
 
-def afterFence (s : RV64Mixed.State) : RV64Mixed.State :=
+def afterFence (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   {s with integer := s.integer.setPc (s.integer.pc + 4)}
 
 /-- Exact checked hardware prefix from the successful growth reply to the

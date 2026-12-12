@@ -1,6 +1,6 @@
-import NoCompiler.ISA.AArch64.Lower.VectorAccessFlow
+import NoCompiler.ISA.AArch64.Lowering.VectorAccessFlow
 
-open NoCompiler NoCompiler.A64 NoCompiler.A64.Lower
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Lowering
 open NoCompiler.Machine
 
 example : checkVectorMemory 0 (.ldrSimd .Q128 31 (.PostIndex .sp 16)) = true := by decide
@@ -15,6 +15,6 @@ example : (groupTransfer false 8).check (loadVec .Q128 0 0) 0 (· == 8) = false 
 
 example : (groupTransfer true 16).check (loadVec .Q128 0 0) 0 (· == 16) = false := by decide
 
-#print axioms NoCompiler.A64.Lower.checkedVectorBlock
-#print axioms NoCompiler.A64.Lower.checkedVectorStructure
-#print axioms NoCompiler.A64.Lower.checkedReplicate
+#print axioms NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock
+#print axioms NoCompiler.ISA.AArch64.Lowering.checkedVectorStructure
+#print axioms NoCompiler.ISA.AArch64.Lowering.checkedReplicate

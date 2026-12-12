@@ -16,7 +16,7 @@ beyond person:
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv regionDL)
 open NoCompiler.Deployment.RV64.Elf (fetchG fetchG_congr PTree getP leafByte toByte)
 
@@ -67,7 +67,7 @@ theorem cfiOkS_fall {get : Nat → Option Byte} {base : Word} {D : Dom} {e : Wor
       rcases succs_fall pc hd hc hjr with hs | hs
       · simp [hd, hs]
       · obtain ⟨wd, x⟩ := raw
-        cases wd <;> simp_all [RV64Mixed.Width.bytes]
+        cases wd <;> simp_all [NoCompiler.ISA.RV64.Mixed.Width.bytes]
 
 /-- The check of the halfword at file offset `x` (pc `base + x - T0`): `cfiOkS` read from the two
     leaves, only where the halfword is jump-like or the fall-through meets `D` or `X`. -/
@@ -182,11 +182,11 @@ theorem cfiOkS_of_walks {d : Nat} {t : PTree d} {base T0 TS FS : Nat} {D : Dom} 
 /-! ## Reached states avoid the exceptions, and H-cfi -/
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- A step of a running state whose instruction has no static successors: a dynamic jump
     (`jalr`), or `ecall`, answered by the environment. -/
-def Dynamic (l : RV64Mixed.State) : Prop :=
+def Dynamic (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
     staticSuccs l.integer.pc raw.1 op = none
 
@@ -200,7 +200,7 @@ def DynXHyp (X : List Word) : Prop :=
 variable {E imgL P s0}
 
 /-- A step that is not dynamic goes to a static successor of the fetched instruction. -/
-theorem static_step {l l' : RV64Mixed.State} (st : stepM E imgL l l') (hn : ¬ Dynamic imgL l) :
+theorem static_step {l l' : NoCompiler.ISA.RV64.Mixed.State} (st : stepM E imgL l l') (hn : ¬ Dynamic imgL l) :
     ∃ raw op L, imgL.fetch l.integer.pc = some raw ∧ decodeFetched raw = some op ∧
       staticSuccs l.integer.pc raw.1 op = some L ∧ l'.integer.pc ∈ L := by
   have hex : ∃ raw op, imgL.fetch l.integer.pc = some raw ∧ decodeFetched raw = some op ∧
@@ -219,7 +219,7 @@ theorem static_step {l l' : RV64Mixed.State} (st : stepM E imgL l l') (hn : ¬ D
 theorem notX_reached {D : Dom} {e : Word} {X S : List Word}
     (hscan : ∀ pc, cfiOkS imgL.fetch D e X S pc = true)
     (h0 : live s0 → s0.integer.pc ∉ X) (hdx : DynXHyp E imgL P s0 X)
-    {l : RV64Mixed.State} (reach : ReachedM E imgL P s0 l) : live l → l.integer.pc ∉ X := by
+    {l : NoCompiler.ISA.RV64.Mixed.State} (reach : ReachedM E imgL P s0 l) : live l → l.integer.pc ∉ X := by
   refine steps_inv (Q := fun l => live l → l.integer.pc ∉ X) reach h0 fun l l' rl hl st J => ?_
   intro hl'
   by_cases hdy : Dynamic imgL l

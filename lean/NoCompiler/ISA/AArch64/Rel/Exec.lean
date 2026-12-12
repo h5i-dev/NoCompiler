@@ -18,7 +18,7 @@ extensions, so a `w` register reloaded from the stack meets the one kept in a re
 32-bit comparisons compare the zero- or sign-extended low words. What a class does not cover is
 `stuck` (the checker rejects). Soundness: NoCompiler/A64/Rel/SoundStep.lean.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- The slots of the flag conditions. -/
@@ -630,4 +630,4 @@ def step1 (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Arm64.Instr) (σ : S
     match vThreeSame σ q u size rm opc rn rd with | some σ' => go σ' | none => .stuck
   | _ => .stuck
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

@@ -15,7 +15,7 @@ outside `D` does not land strictly inside `D`.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.Deployment.RV64.Elf (fetchG fetchG_congr)
 
@@ -56,9 +56,9 @@ def jumpLike (low : Nat) : Bool :=
 
 /-- An integer instruction's next pc is one of its static successors. -/
 theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.State}
-    (h : RV64Mixed.execInteger w i s = some u) {L : List Word}
+    (h : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some u) {L : List Word}
     (hs : staticSuccs s.pc w (.integer i) = some L) : u.pc ∈ L := by
-  unfold RV64Mixed.execInteger at h
+  unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   split at h
   · simp only [staticSuccs, succI, Option.some.injEq] at hs
     subst hs
@@ -84,7 +84,7 @@ theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.State}
     simp [NoCompiler.State.setPc]
 
 /-- **A machine step goes to a static successor** (when the instruction has them). -/
-theorem step_succ {img : Image} {P : Perm} {s t : RV64Mixed.State} (st : RV64Mixed.Step img P s t)
+theorem step_succ {img : Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} (st : NoCompiler.ISA.RV64.Mixed.Step img P s t)
     {raw : Width × BitVec 32} {op : Operation} (hf : img.fetch s.integer.pc = some raw)
     (hd : decodeFetched raw = some op) {L : List Word}
     (hs : staticSuccs s.integer.pc raw.1 op = some L) : t.integer.pc ∈ L := by
@@ -98,29 +98,29 @@ theorem step_succ {img : Image} {P : Perm} {s t : RV64Mixed.State} (st : RV64Mix
       exact execInteger_pc hu hs
     | flw | fld =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
-      simp only [RV64Mixed.exec] at run
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       split at run
       · cases run; simp [NoCompiler.State.setPc]
       · cases run
     | fsw | fsd =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
-      simp only [RV64Mixed.exec] at run
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       split at run
       · cases run; simp [NoCompiler.State.setPc]
       · cases run
     | fmvToFp | fmvFromFp =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
-      simp only [RV64Mixed.exec] at run
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       cases run; simp [NoCompiler.State.setPc]
     | lr | sc | amo =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
-      simp only [RV64Mixed.exec] at run
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       repeat' split at run
       all_goals first | cases run | skip
       all_goals simp [NoCompiler.State.setPc, NoCompiler.State.setReg, NoCompiler.State.setMem]
     | unmodeled =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
-      simp only [RV64Mixed.exec] at run
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       cases run; simp
 
 /-! ## The jump filter: only jump-like halfwords have a static successor other than the
@@ -197,8 +197,8 @@ theorem notJumpC_all (x : Nat) (hx : x < 65536) : notJumpC x = true := by
 
 /-- An ordinary word decoded as an integer instruction is the base decoder's. -/
 theorem decodeOrdinary_integer {x : BitVec 32} {i : Instr}
-    (h : RV64Mixed.decodeOrdinary x = some (.integer i)) : decode x = some i := by
-  unfold RV64Mixed.decodeOrdinary RV64Mixed.decodeAmo at h
+    (h : NoCompiler.ISA.RV64.Mixed.decodeOrdinary x = some (.integer i)) : decode x = some i := by
+  unfold NoCompiler.ISA.RV64.Mixed.decodeOrdinary NoCompiler.ISA.RV64.Mixed.decodeAmo at h
   dsimp only at h
   repeat' split at h
   all_goals simp_all
@@ -229,7 +229,7 @@ theorem succs_fall {raw : Width × BitVec 32} {op : Operation} (pc : Word)
       simp only [jumpLike, h4, h128, Bool.or_eq_false_iff, Bool.and_eq_false_iff, beq_iff_eq,
         bne_iff_ne, ne_eq] at hj
       rcases hk' with rfl | rfl <;> simp_all
-    change RV64Mixed.decodeOrdinary x = some op at hd
+    change NoCompiler.ISA.RV64.Mixed.decodeOrdinary x = some op at hd
     cases op with
     | integer i =>
       have hi := decodeOrdinary_integer hd
@@ -485,7 +485,7 @@ theorem cfiOk_fall {get : Nat → Option Byte} {base : Word} {D : Dom} {e pc : W
       rcases succs_fall pc hd hc hjr with hs | hs
       · simp [hd, hs]
       · obtain ⟨wd, x⟩ := raw
-        cases wd <;> simp_all [RV64Mixed.Width.bytes]
+        cases wd <;> simp_all [NoCompiler.ISA.RV64.Mixed.Width.bytes]
 
 /-- The two-leaf reader agrees with the tree reader on the four bytes at text offset `j`
     (file offset `x = T0 + j` in leaf `q`, `x % 8` even so the four bytes lie in leaves `q` and
@@ -600,7 +600,7 @@ theorem cfiOk_of_walks {d : Nat} {t : PTree d} {base T0 TS FS : Nat} {D : Dom} {
       simpa using hn1
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-dyn** (input contract): a step of a reached running state outside the region `D` whose
     instruction has no static successors (a dynamic jump `jalr`, or `ecall`, answered by the
@@ -674,7 +674,7 @@ def avoidOk (fetch : Word → Option (Width × BitVec 32)) (X : List Word) (pc :
         | some L => L.all fun t => !X.contains t
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-dynX** (input contract): a reached dynamic jump or system call does not land at a pc of
     `X`, the middle of an instruction. -/
@@ -687,7 +687,7 @@ def DynAvoid (X : List Word) : Prop :=
 variable {E imgL P s0}
 
 private theorem avoid_step {X : List Word} (hscan : ∀ pc, avoidOk imgL.fetch X pc = true)
-    (hdyn : DynAvoid E imgL P s0 X) {l l' : RV64Mixed.State} (reach : ReachedM E imgL P s0 l)
+    (hdyn : DynAvoid E imgL P s0 X) {l l' : NoCompiler.ISA.RV64.Mixed.State} (reach : ReachedM E imgL P s0 l)
     (hl : inP P l) (st : stepM E imgL l l') (hx : X.contains l.integer.pc = false) :
     X.contains l'.integer.pc = false := by
   by_cases hdy : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →

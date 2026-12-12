@@ -27,7 +27,7 @@ Exceptions, reported as **H-deadstack** (obligations of the original program):
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
@@ -112,44 +112,44 @@ theorem exec_reg_other {i : Instr} {s s' : NoCompiler.State} {r : NoCompiler.Reg
 
 /-- The mixed step of an integer instruction leaves every register it does not write. -/
 theorem execInteger_reg_other {w : Width} {i : Instr} {s s' : NoCompiler.State} {r : NoCompiler.Reg}
-    (h : RV64Mixed.execInteger w i s = some s') (hd : instrDst i ≠ some r) : s'.reg r = s.reg r := by
+    (h : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some s') (hd : instrDst i ≠ some r) : s'.reg r = s.reg r := by
   have ne : ∀ {d : NoCompiler.Reg}, instrDst i = some d → d ≠ r := fun e e' => hd (e' ▸ e)
   cases i with
   | jal rd off =>
-    simp only [RV64Mixed.execInteger] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger] at h
     split at h
     · cases h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
     · cases h
   | jalr rd rs1 off =>
-    simp only [RV64Mixed.execInteger] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger] at h
     split at h
     · cases h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
     · cases h
   | branch op rs1 rs2 off =>
-    simp only [RV64Mixed.execInteger] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger] at h
     split at h
     · split at h
       · cases h; rfl
       · cases h
     · cases h; rfl
   | _ =>
-    simp only [RV64Mixed.execInteger, Option.map_eq_some_iff] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, Option.map_eq_some_iff] at h
     obtain ⟨u, hu, rfl⟩ := h
     simp only [reg_setPc']
     exact exec_reg_other hu hd
 
 /-- **`spStep` is what the step does to `sp`.** -/
-theorem spStep_sound {w : Width} {op : Operation} {s s' : RV64Mixed.State} {d : Word}
-    (h : RV64Mixed.exec w op s = some s') (hd : spStep op = some d) :
+theorem spStep_sound {w : Width} {op : Operation} {s s' : NoCompiler.ISA.RV64.Mixed.State} {d : Word}
+    (h : NoCompiler.ISA.RV64.Mixed.exec w op s = some s') (hd : spStep op = some d) :
     s'.integer.reg Reg.sp = s.integer.reg Reg.sp + d := by
   cases op with
   | integer i =>
-    simp only [RV64Mixed.exec, Option.map_eq_some_iff] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, Option.map_eq_some_iff] at h
     obtain ⟨t, ht, rfl⟩ := h
     show t.reg Reg.sp = _
     by_cases ha : ∃ rd rs1 imm, i = .iop .addi rd rs1 imm
     · obtain ⟨rd, rs1, imm, rfl⟩ := ha
-      simp only [RV64Mixed.execInteger, Option.map_eq_some_iff] at ht
+      simp only [NoCompiler.ISA.RV64.Mixed.execInteger, Option.map_eq_some_iff] at ht
       obtain ⟨u, hu, rfl⟩ := ht
       simp only [NoCompiler.exec, Option.some.injEq] at hu
       subst hu
@@ -170,16 +170,16 @@ theorem spStep_sound {w : Width} {op : Operation} {s s' : RV64Mixed.State} {d : 
         cases i <;> simp_all [spStep]
       rw [hd'.2, execInteger_reg_other ht hd'.1]; simp
   | flw | fld | fmvToFp =>
-    simp only [RV64Mixed.exec] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec] at h
     first | (split at h; (· cases h; simp [spStep] at hd; subst hd; simp); · cases h) |
       (cases h; simp [spStep] at hd; subst hd; simp)
   | fsw | fsd =>
-    simp only [RV64Mixed.exec] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec] at h
     split at h
     · cases h; simp [spStep] at hd; subst hd; simp
     · cases h
   | fmvFromFp dd rd fs =>
-    simp only [RV64Mixed.exec, Option.some.injEq] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, Option.some.injEq] at h
     subst h
     simp only [spStep] at hd
     by_cases hr : rd = Reg.sp
@@ -187,7 +187,7 @@ theorem spStep_sound {w : Width} {op : Operation} {s s' : RV64Mixed.State} {d : 
     · simp only [hr, ite_false, Option.some.injEq] at hd
       subst hd; simp only [reg_setPc']; rw [reg_setReg_ne hr]; simp
   | lr dd rd rs1 =>
-    simp only [RV64Mixed.exec] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec] at h
     simp only [spStep] at hd
     by_cases hr : rd = Reg.sp
     · simp [hr] at hd
@@ -197,7 +197,7 @@ theorem spStep_sound {w : Width} {op : Operation} {s s' : RV64Mixed.State} {d : 
       · cases h; simp only [reg_setPc']; rw [reg_setReg_ne hr]; simp
       · cases h
   | sc dd rd rs1 rs2 =>
-    simp only [RV64Mixed.exec] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec] at h
     simp only [spStep] at hd
     by_cases hr : rd = Reg.sp
     · simp [hr] at hd
@@ -209,7 +209,7 @@ theorem spStep_sound {w : Width} {op : Operation} {s s' : RV64Mixed.State} {d : 
         · cases h; simp only [reg_setPc']; rw [reg_setReg_ne hr]; simp
       · cases h
   | amo aop dd rd rs1 rs2 =>
-    simp only [RV64Mixed.exec] at h
+    simp only [NoCompiler.ISA.RV64.Mixed.exec] at h
     simp only [spStep] at hd
     by_cases hr : rd = Reg.sp
     · simp [hr] at hd
@@ -325,13 +325,13 @@ def rdSp : Operation → Option (List (Word × Nat))
   | .flw _ rs1 off => if rs1 = Reg.sp then some [(off.signExtend 64, 4)] else none
   | .fld _ rs1 off => if rs1 = Reg.sp then some [(off.signExtend 64, 8)] else none
   | .lr d _ rs1 | .amo _ d _ rs1 _ =>
-    if rs1 = Reg.sp then some [(0, RV64Mixed.amoBytes d)] else none
+    if rs1 = Reg.sp then some [(0, NoCompiler.ISA.RV64.Mixed.amoBytes d)] else none
   | _ => some []
 
 theorem rdSp_miss {w : Width} {op : Operation} {L : List (Word × Nat)} {Z : Word → Prop}
-    {s : RV64Mixed.State} (h : rdSp op = some L)
+    {s : NoCompiler.ISA.RV64.Mixed.State} (h : rdSp op = some L)
     (hm : ∀ p ∈ L, ∀ i < p.2, ¬ Z (s.integer.reg Reg.sp + p.1 + BitVec.ofNat 64 i)) :
-    ∀ e ∈ RV64MixedLower.evs (w, op) s, MissesRd Z e := by
+    ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (w, op) s, MissesRd Z e := by
   intro e he
   cases op with
   | integer i =>
@@ -341,18 +341,18 @@ theorem rdSp_miss {w : Width} {op : Operation} {L : List (Word × Nat)} {Z : Wor
       split at h
       · next hr =>
         cases h; subst hr
-        simp only [RV64MixedLower.evs, RV64.Lower.evs, List.mem_singleton] at he
+        simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs, NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at he
         subst he
         exact fun i hi => hm _ List.mem_cons_self i hi
       · cases h
-    | store => simp only [RV64MixedLower.evs, RV64.Lower.evs, List.mem_singleton] at he; subst he; trivial
-    | _ => simp [RV64MixedLower.evs, RV64.Lower.evs] at he
+    | store => simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs, NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at he; subst he; trivial
+    | _ => simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs, NoCompiler.ISA.RV64.Lowering.evs] at he
   | flw _ rs1 off | fld _ rs1 off =>
     simp only [rdSp] at h
     split at h
     · next hr =>
       cases h; subst hr
-      simp only [RV64MixedLower.evs, List.mem_singleton] at he
+      simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs, List.mem_singleton] at he
       subst he
       exact fun i hi => hm _ List.mem_cons_self i hi
     · cases h
@@ -361,7 +361,7 @@ theorem rdSp_miss {w : Width} {op : Operation} {L : List (Word × Nat)} {Z : Wor
     split at h
     · next hr =>
       cases h; subst hr
-      simp only [RV64MixedLower.evs, List.mem_singleton] at he
+      simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs, List.mem_singleton] at he
       subst he
       intro i hi
       have := hm _ List.mem_cons_self i hi
@@ -372,7 +372,7 @@ theorem rdSp_miss {w : Width} {op : Operation} {L : List (Word × Nat)} {Z : Wor
     split at h
     · next hr =>
       cases h; subst hr
-      simp only [RV64MixedLower.evs] at he
+      simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at he
       split at he
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl
@@ -382,13 +382,13 @@ theorem rdSp_miss {w : Width} {op : Operation} {L : List (Word × Nat)} {Z : Wor
         intro i hi; simpa using hm _ List.mem_cons_self i hi
     · cases h
   | fsw | fsd =>
-    simp only [RV64MixedLower.evs, List.mem_singleton] at he; subst he; trivial
+    simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs, List.mem_singleton] at he; subst he; trivial
   | sc =>
-    simp only [RV64MixedLower.evs] at he
+    simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at he
     split at he
     · simp only [List.mem_singleton] at he; subst he; trivial
     · cases he
-  | fmvToFp | fmvFromFp | unmodeled => simp [RV64MixedLower.evs] at he
+  | fmvToFp | fmvFromFp | unmodeled => simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at he
 
 /-- An integer store through `sp`: its offset, width and value register. -/
 def wrSp : Operation → Option (Word × Nat × NoCompiler.Reg)
@@ -399,9 +399,9 @@ def wrSp : Operation → Option (Word × Nat × NoCompiler.Reg)
 theorem stOp_width_lt (op : StOp) : op.width < 2 ^ 64 := by cases op <;> decide
 
 /-- **A store through `sp` of a register two states agree on, and `sp`, makes its bytes agree.** -/
-theorem wrSp_agree {w : Width} {op : Operation} {s s' t t' : RV64Mixed.State}
+theorem wrSp_agree {w : Width} {op : Operation} {s s' t t' : NoCompiler.ISA.RV64.Mixed.State}
     {c : Word} {m : Nat} {r : NoCompiler.Reg}
-    (hs : RV64Mixed.exec w op s = some s') (ht : RV64Mixed.exec w op t = some t')
+    (hs : NoCompiler.ISA.RV64.Mixed.exec w op s = some s') (ht : NoCompiler.ISA.RV64.Mixed.exec w op t = some t')
     (h : wrSp op = some (c, m, r)) (hsp : s.integer.reg Reg.sp = t.integer.reg Reg.sp)
     (hr : s.integer.reg r = t.integer.reg r) {x : Word}
     (hx : (x - (s.integer.reg Reg.sp + c)).toNat < m) : s'.integer.mem x = t'.integer.mem x := by
@@ -415,7 +415,7 @@ theorem wrSp_agree {w : Width} {op : Operation} {s s' t t' : RV64Mixed.State}
         simp only [Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         subst h1
-        simp only [RV64Mixed.exec, RV64Mixed.execInteger, Option.map_eq_some_iff] at hs ht
+        simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, Option.map_eq_some_iff] at hs ht
         obtain ⟨u, hu, rfl⟩ := hs
         obtain ⟨v, hv, rfl⟩ := ht
         obtain ⟨u1, hu1, rfl⟩ := hu
@@ -505,7 +505,7 @@ theorem missesRd_or {Z1 Z2 : Word → Prop} {e : Ev 64} (h1 : MissesRd Z1 e) (h2
   | wr => trivial
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-deadstack (reads)**: at a reached state at a pc of `Xr`, the instruction's reads miss the
     window there. An obligation of the original program: it reads no stack byte the region left
@@ -513,7 +513,7 @@ variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
 def DeadStackReadHyp (S : StackMap) (Xr : List Word) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → Xr.contains l.integer.pc = true → ∀ raw op,
     imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-    ∀ e ∈ RV64MixedLower.evs (raw.1, op) l,
+    ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l,
       MissesRd (fun x => inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x) e
 
 /-- **H-deadstack (jumps)**: a reached step from a pc of `Xj` (a dynamic jump) lands where the
@@ -521,28 +521,28 @@ def DeadStackReadHyp (S : StackMap) (Xr : List Word) : Prop :=
     the continuation calls returns to a return site the stack map lists. -/
 def DeadStackJumpHyp (S : StackMap) (Xj : List Word) : Prop :=
   ∀ l l', ReachedM E imgL P s0 l → inP P l → Xj.contains l.integer.pc = true →
-    RV64Mixed.Step imgL Perm.top l l' →
+    NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l' →
     ∀ x, inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x →
       inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x
 
 end
 
-theorem view_reg (s : RV64Mixed.State) (r : NoCompiler.Reg) :
-    (RV64MixedLower.view s).reg (some r) = s.integer.reg r := rfl
+theorem view_reg (s : NoCompiler.ISA.RV64.Mixed.State) (r : NoCompiler.Reg) :
+    (NoCompiler.ISA.RV64.Lowering.Mixed.view s).reg (some r) = s.integer.reg r := rfl
 
-theorem view_mem (s : RV64Mixed.State) (x : Word) :
-    (RV64MixedLower.view s).mem x = s.integer.mem x := rfl
+theorem view_mem (s : NoCompiler.ISA.RV64.Mixed.State) (x : Word) :
+    (NoCompiler.ISA.RV64.Lowering.Mixed.view s).mem x = s.integer.mem x := rfl
 
 /-- The register part of a step at a pc of the dead map, for one state (as
     `deadStepHyp_of_scanX`, with the reads' miss set of that state). -/
-theorem deadRegStep {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State} {D : Dom}
-    {Z1 : Word → Prop} {K : DeadMap} {Xd : List Word} {l t l' : RV64Mixed.State}
+theorem deadRegStep {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State} {D : Dom}
+    {Z1 : Word → Prop} {K : DeadMap} {Xd : List Word} {l t l' : NoCompiler.ISA.RV64.Mixed.State}
     (hdead : deadOkX imgL.fetch D K Xd = true) (hjump : DeadJumpHyp E imgL P s0 K Xd)
     (reach : ReachedM E imgL P s0 l) (hl : inP P l) (hs : imgL.fetch l.integer.pc ≠ some (.ordinary, 0x00000073))
     (miss : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd Z1 e)
-    (ag : AgV (vAt K l.integer.pc) Z1 l t) (st : RV64Mixed.Step imgL Perm.top l l') :
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) Z1 l' t' := by
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd Z1 e)
+    (ag : AgV (vAt K l.integer.pc) Z1 l t) (st : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l') :
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) Z1 l' t' := by
   cases hks : K.lookup l.integer.pc with
   | none =>
     rw [vAt_none hks] at ag
@@ -565,7 +565,7 @@ theorem deadRegStep {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
 
 /-- **The scans (dead registers with exceptions, stack map with exceptions) and their
     obligations give the step fact with a dead stack.** -/
-theorem deadWStepHyp_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadWStepHyp_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap} {Xd Xr Xj : List Word}
     (hdead : deadOkX imgL.fetch D K Xd = true) (hjump : DeadJumpHyp E imgL P s0 K Xd)
     (hstack : stackOk imgL.fetch D K S Xr Xj = true) (hmiss : MissHypM E imgL P s0 D Z)
@@ -581,7 +581,7 @@ theorem deadWStepHyp_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mix
       | none => simp [hk, hw] at hm
   -- the window part of the step's reads
   have missW : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l,
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l,
         MissesRd (fun x => inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x) e := by
     intro raw op hf hd e he
     cases hw : S.lookup l.integer.pc with
@@ -606,7 +606,7 @@ theorem deadWStepHyp_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mix
             rw [hL] at hr
             exact rdSp_miss hL (fun p hp i hi => rdOk_sound (List.all_eq_true.mp hr p hp) hi) e he
   have miss1 : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd (zW Z S l) e :=
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd (zW Z S l) e :=
     fun raw op hf hd e he => missesRd_or (hmiss l reach hl hD raw op hf hd e he) (missW raw op hf hd e he)
   obtain ⟨t', st', ag1⟩ := deadRegStep hdead hjump reach hl hs miss1 ag st
   refine ⟨t', st', ⟨ag1.reg, ag1.flag, fun x hx => ?_, ag1.pc, ag1.aux⟩⟩
@@ -669,7 +669,7 @@ theorem deadWStepHyp_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mix
 /-! ## H-sys with a dead stack -/
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-deadstack (system calls)**: at a reached running `ecall`, the call's memory footprint
     misses the window there, and the window after the call covers it. An obligation of the
@@ -686,7 +686,7 @@ end
 /-- **H-sys with dead registers and a dead stack** from register locality (environment
     assumption), H-sysmiss, H-sysdead and H-deadstack (system calls), the dead map checked, no
     `ecall` in the region and the images fetching the same outside it. -/
-theorem sysHypW_of_regs {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem sysHypW_of_regs {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)
@@ -743,7 +743,7 @@ def retWinOk (S : StackMap) (rets : List Word) (N : Nat) : Bool :=
   rets.all fun q => winLe (zoneW N) (wAt S q)
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-retsp**: a run of the region from a reached entry ends at a return site (`rets`) with
     `sp` as on entry. An obligation of the original program: the replaced function returns to
@@ -756,7 +756,7 @@ def RetSpHyp (D : Dom) (e : Word) (rets : List Word) : Prop :=
 end
 
 /-- **H-exit for the stack** from H-retsp and the return sites' windows (checked). -/
-theorem exitStackHyp_of_ret {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem exitStackHyp_of_ret {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {D : Dom} {e : Word} {N : Nat} {S : StackMap} {rets : List Word}
     (hret : RetSpHyp E imgL P s0 D e rets) (hw : retWinOk S rets N = true) :
     ExitStackHyp E imgL P s0 D e N S := by
@@ -774,9 +774,9 @@ theorem exitStackHyp_of_ret {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixe
     (`deadWStepHyp_of_scan`), H-sys from register locality (`sysHypW_of_regs`) and the stack's
     H-exit from H-retsp (`exitStackHyp_of_ret`). The H-deadstack obligations (`DeadStackReadHyp`,
     `DeadStackJumpHyp`, `SysStackHyp`) and H-retsp are the original program's. -/
-theorem refineWS {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem refineWS {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
-    {V : RV64MixedLower.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     {Xd Xr Xj rets : List Word}
     {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -785,7 +785,7 @@ theorem refineWS {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.Stat
     (hno : ∀ pc, D.mem pc → noEcall imgL.fetch pc = true)
     (hdead : deadOkX imgL.fetch D K Xd = true) (hstack : stackOk imgL.fetch D K S Xr Xj = true)
     (hw : retWinOk S rets N = true)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 D e) (hentry : EntryHypE E imgL P s0 D e Pr Z)
     (hmiss : MissHypM E imgL P s0 D Z) (hjump : DeadJumpHyp E imgL P s0 K Xd)
@@ -810,15 +810,15 @@ theorem refineWS {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.Stat
 
 /-! ## Empty exception lists -/
 
-theorem deadJumpHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadJumpHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {K : DeadMap} : DeadJumpHyp E imgL P s0 K [] := by
   intro _ _ _ _ hx; simp at hx
 
-theorem deadStackReadHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadStackReadHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {S : StackMap} : DeadStackReadHyp E imgL P s0 S [] := by
   intro _ _ _ hx; simp at hx
 
-theorem deadStackJumpHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadStackJumpHyp_nil {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {S : StackMap} : DeadStackJumpHyp E imgL P s0 S [] := by
   intro _ _ _ _ hx; simp at hx
 

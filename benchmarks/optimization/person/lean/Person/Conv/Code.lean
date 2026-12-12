@@ -33,7 +33,7 @@ open Person.Generated.HotPatch.Elf (imgL imgR Drc fetchL fetchR candBytes)
 /-! ## Binding a code piece by piece -/
 
 /-- Two codes back to back are bound when each is. -/
-theorem bindB_append {img : RV64Mixed.Image} {b : Word} {A B : Array (BitVec 32)}
+theorem bindB_append {img : NoCompiler.ISA.RV64.Mixed.Image} {b : Word} {A B : Array (BitVec 32)}
     {b' : Word} (hb : b' = b + BitVec.ofNat 64 (4 * A.size))
     (hA : bindB img ⟨b, A⟩ = true) (hB : bindB img ⟨b', B⟩ = true) :
     bindB img ⟨b, A ++ B⟩ = true := by
@@ -54,7 +54,7 @@ theorem bindB_append {img : RV64Mixed.Image} {b : Word} {A B : Array (BitVec 32)
 theorem decode_zero : decode 0#32 = none := by decide
 
 /-- Holes are bound in any image. -/
-theorem bindB_zeros (img : RV64Mixed.Image) (b : Word) (n : Nat) :
+theorem bindB_zeros (img : NoCompiler.ISA.RV64.Mixed.Image) (b : Word) (n : Nat) :
     bindB img ⟨b, Array.replicate n 0#32⟩ = true := by
   unfold bindB
   simp only [List.all_eq_true, List.mem_range, Array.size_replicate]

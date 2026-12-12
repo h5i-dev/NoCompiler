@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Stack
 Lemma 2 for 64-bit loads (offset, pre- and post-index): the address lies in a held capability,
 the base register's write-back has its type, and the loaded word is a fresh variable.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem hasInt_toInt (ι : Val) (w : Word) : HasInt ι w (.lit w.toInt) := by
@@ -121,7 +121,7 @@ theorem ldrAddr_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 theorem exec_ldr_gen (w : RegWidth) (sz : MemWidth) (signed : Bool) (rt : Arm64.Reg)
     (addr : AddrMode) (s : Arm64.State) :
     exec (.ldr w sz signed rt addr) s = execLdr w sz signed rt addr s := by
-  simp [A64.exec, execInstWithSvc]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 /-- The 64-bit value a load of `sz` at width `w` leaves in its register. -/
 def loadVal (w : RegWidth) (v : Word) : Word :=
@@ -174,8 +174,8 @@ theorem loadVal_lt (w : RegWidth) (m : Memory) (sz : MemWidth) (signed : Bool) (
 theorem Holds.writeBelow {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {rd : Arm64.Reg} {x : Var} {b : Nat} (hw : writeBelow S rd x b = some S')
     {v : Word} (hv : ι x = v.toNat) (hb : v.toNat < b) : Holds f E S' (s.writeReg64 rd v) ι := by
-  unfold A64.writeBelow at hw
-  cases hw' : A64.write S rd (.var x) with
+  unfold NoCompiler.ISA.AArch64.Typed.writeBelow at hw
+  cases hw' : NoCompiler.ISA.AArch64.Typed.write S rd (.var x) with
   | none => rw [hw'] at hw; cases hw
   | some S1 =>
     rw [hw', Option.map_some] at hw; cases hw
@@ -262,11 +262,11 @@ theorem ldrAddr_wb {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 theorem Holds.wb {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} (h : Holds f E S s ι)
     {base : Arm64.Reg} {wb : Option IExpr} (hq : (src? base).isSome)
     {ev : Option (Arm64.Reg × Word)} (hwb : WbOk ι base wb ev) :
-    Holds f E (Fn.wbTy S base wb) (wbState s ev) ι := by
+    Holds f E (NoCompiler.ISA.AArch64.Typed.Fn.wbTy S base wb) (wbState s ev) ι := by
   cases wb with
   | none =>
     cases ev with
-    | none => simpa [Fn.wbTy, wbState] using h
+    | none => simpa [NoCompiler.ISA.AArch64.Typed.Fn.wbTy, wbState] using h
     | some _ => exact hwb.elim
   | some e' =>
     cases ev with
@@ -275,15 +275,15 @@ theorem Holds.wb {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} (h : H
       obtain ⟨b', nb⟩ := p
       obtain ⟨rfl, hnb⟩ : b' = base ∧ HasInt ι nb e' := hwb
       simp only [wbState]
-      have hw1 : ∃ S', A64.write S b' e' = some S' := by
+      have hw1 : ∃ S', NoCompiler.ISA.AArch64.Typed.write S b' e' = some S' := by
         cases b' with
         | gpr i =>
           obtain ⟨q, hq'⟩ := Option.isSome_iff_exists.1 hq
-          exact ⟨_, by simp only [A64.write]; rw [show gpr? (.gpr i) = some q from hq']; rfl⟩
+          exact ⟨_, by simp only [NoCompiler.ISA.AArch64.Typed.write]; rw [show gpr? (.gpr i) = some q from hq']; rfl⟩
         | sp => exact ⟨_, rfl⟩
         | xzr => simp [src?, gpr?] at hq
       obtain ⟨S', hw1⟩ := hw1
-      simp only [Fn.wbTy, hw1, Option.getD_some]
+      simp only [NoCompiler.ISA.AArch64.Typed.Fn.wbTy, hw1, Option.getD_some]
       exact h.write hw1 hnb
 
 theorem and15_eq (v : Word) : (v &&& 0b1111#64).toNat = v.toNat % 16 := by
@@ -301,7 +301,7 @@ theorem spOk_aligned {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
   | gpr _ => rfl
   | xzr => simp [src?, gpr?] at hq
   | sp =>
-    simp only [Fn.spOk] at hok
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.spOk] at hok
     cases he : S.reg Reg.sp with
     | none => rw [he] at hok; cases hok
     | some e =>
@@ -332,7 +332,7 @@ theorem ldrSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     InstrOk P (.ldr w sz signed rt addr) s ∧
       (exec (.ldr w sz signed rt addr) s).status = .Running ∧
       Lands f E (exec (.ldr w sz signed rt addr) s) ι outs := by
-  unfold Fn.ldrSuccs at hs
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.ldrSuccs at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> cases hrt : gpr? rt <;> simp only [ha, hrt] at hs
   all_goals try cases hs
   rename_i t q
@@ -357,10 +357,10 @@ theorem ldrSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     · obtain ⟨a, b, -, -⟩ := stack_access C0 h1 hn hea hcap; exact ⟨a, b⟩
   obtain ⟨hP, hM⟩ := hacc
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  have hc' : Lower.checkAccess (.ldr w sz signed rt addr) s.pc false (Lower.accessSize sz signed) addr = true := by
+  have hc' : NoCompiler.ISA.AArch64.Lowering.checkAccess (.ldr w sz signed rt addr) s.pc false (NoCompiler.ISA.AArch64.Lowering.accessSize sz signed) addr = true := by
     rw [hpc]
     exact hcheck
-  obtain ⟨hallow, hrun⟩ := Lower.checkAccess_sound h.run P hc' hsp hM
+  obtain ⟨hallow, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkAccess_sound h.run P hc' hsp hM
     (Nat.mod_one _) hP
   refine ⟨hallow, hrun, ?_⟩
   rw [exec_ldr_eq hsp hM]
@@ -488,4 +488,4 @@ theorem ldrSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     apply Holds.advancePC
     exact (h'.wb hq hwb).writeBelow hw' (by simp [setVal]) (loadVal_lt _ _ _ _ _)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

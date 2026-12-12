@@ -8,7 +8,7 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 
-def tlsFields : List (Word × RV64Mixed.Width × BitVec 32 × Reg × BitVec 12) :=
+def tlsFields : List (Word × NoCompiler.ISA.RV64.Mixed.Width × BitVec 32 × Reg × BitVec 12) :=
   [(0xa0fe6, .compressed, 0x6b90, 12, 16), (0xa0fe8, .ordinary, 0x0307bc03, 24, 48),
    (0xa0ff0, .ordinary, 0x0287ba83, 21, 40), (0xa0ff4, .ordinary, 0x0207bb03, 22, 32)]
 
@@ -34,7 +34,7 @@ private theorem tlsOffset {pc width raw dest off} (member : (pc, width, raw, des
 
 private theorem tlsFetch {pc width raw dest off} (member : (pc, width, raw, dest, off) ∈ tlsFields) :
     Person.Program.Original.imgL.fetch pc = some (width, raw) ∧
-    RV64Mixed.decodeFetched (width, raw) = some (.integer (.load .ld dest 15 off)) ∧
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (width, raw) = some (.integer (.load .ld dest 15 off)) ∧
     ¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc := by
   simp only [tlsFields, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
   rcases member with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ |
@@ -62,12 +62,12 @@ theorem tls_field_route {OS : Type} {model : Model OS}
   obtain ⟨fetch, decode, conv, rq⟩ := tlsFetch member
   let loaded := l.cpu.integer.setReg dest (loadVal .ld l.cpu.integer.mem (ea l.cpu.integer 15 off))
   let u := {l.cpu with integer := loaded.setPc (l.cpu.integer.pc + width.bytes)}
-  have step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu u := by
-    apply RV64Mixed.Step.exec fetch decode live canRead
-    change (RV64Mixed.execInteger width (.load .ld dest 15 off) l.cpu.integer).map
+  have step : NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL P l.cpu u := by
+    apply NoCompiler.ISA.RV64.Mixed.Step.exec fetch decode live canRead
+    change (NoCompiler.ISA.RV64.Mixed.execInteger width (.load .ld dest 15 off) l.cpu.integer).map
       (fun s => {l.cpu with integer := s}) = some u
     have align : aligned (ea l.cpu.integer 15 off) LdOp.ld.width := alignedLoad
-    simp only [RV64Mixed.execInteger, NoCompiler.exec, if_pos align, Option.map_some, u, loaded]
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, if_pos align, Option.map_some, u, loaded]
     rfl
   refine shared_hardware_rule related live (shared_fetch _ conv rq) ?_ ?_ ?_ left right step ?_
   · intro word op fetched decoded event ev

@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.Common
+open NoCompiler.ISA.Armv7EM
 
 /-! Signed and unsigned 32-bit compares are distinguished. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `cmp r0, r1; ite lt; movlt r0, #1; movge r0, #0; bx lr`: signed `r0 < r1`. -/
 def sltL : List Halfword := [0x4288#16, 0xbfb4#16, 0x2001#16, 0x2000#16, 0x4770#16]

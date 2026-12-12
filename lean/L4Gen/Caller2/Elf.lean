@@ -27,7 +27,7 @@ open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 /-! ## The original (region 1's view of the file; every region reads the same file) -/
 
 noncomputable abbrev elfL : Elf := L4Gen.Caller2R1.Elf.elfL
-noncomputable abbrev imgL : RV64Mixed.Image := L4Gen.Caller2R1.Elf.imgL
+noncomputable abbrev imgL : NoCompiler.ISA.RV64.Mixed.Image := L4Gen.Caller2R1.Elf.imgL
 
 /-! ## The candidate: the original patched once per region -/
 
@@ -36,7 +36,7 @@ noncomputable def elf1 : Elf := patchElf elf0 0x9c L4Gen.Caller2R1.Elf.candBytes
 noncomputable def elf2 : Elf := patchElf elf1 0xa8 L4Gen.Caller2R2.Elf.candBytes
 
 noncomputable abbrev elfR : Elf := elf2
-noncomputable def imgR : RV64Mixed.Image := textImage elfR.bytes 0x100000 0x0 0xb4
+noncomputable def imgR : NoCompiler.ISA.RV64.Mixed.Image := textImage elfR.bytes 0x100000 0x0 0xb4
 
 theorem size0 : elf0.bytes.size = 656 := L4Gen.Caller2R1.Elf.bytesL_size
 theorem hs1 : 0x9c + L4Gen.Caller2R1.Elf.candBytes.length ≤ elf0.bytes.size := by

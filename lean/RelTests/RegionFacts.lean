@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.FactTransfer
 not (a store over a loaded word, an unpreserved register, unknown memory, a fact never checked). -/
 
 namespace RelTests.RegionFacts
-open NoCompiler NoCompiler.A64.Rel.Facts
+open NoCompiler NoCompiler.ISA.AArch64.Rel.Facts
 
 /-- `[x0] = 7`, permission to read it, and the mapping. -/
 def loaded : Fact := .eq (.load64 (.reg 0)) (.const 7)
@@ -60,7 +60,7 @@ example (P : Perm) (s t : Arm64.State) (v : Word)
     (keep : t.readReg64 (.gpr 0) = s.readReg64 (.gpr 0))
     (store : t.mem = s.mem.writeSized .X64 (s.readReg64 (.gpr 0) + 16) v)
     (checked : All P s known) :
-    t.mem.read64 (t.readReg64 (.gpr 0)) = 7 ∧ P.canRead (t.readReg64 (.gpr 0)) 8 ∧ A64.Mapped P t.mem :=
+    t.mem.read64 (t.readReg64 (.gpr 0)) = 7 ∧ P.canRead (t.readReg64 (.gpr 0)) 8 ∧ NoCompiler.ISA.AArch64.Mapped P t.mem :=
   let ⟨l, r, m, _⟩ := transferAll (need := known)
     (Chain.one (F := storeAt 16) ⟨⟨keep, trivial⟩, trivial, MemFrame.writeSized (a := (Term.reg 0).add 16) store⟩)
     checked (by decide +kernel)

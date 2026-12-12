@@ -16,7 +16,7 @@ loads, `flw`, `fld`); stores and other operations have no read events.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 /-- The base register, offset and width of an operation that reads memory. -/
@@ -24,40 +24,40 @@ def loadBase : Operation → Option (Reg × BitVec 12 × Nat)
   | .integer (.load op _ rs1 off) => some (rs1, off, op.width)
   | .flw _ rs1 off => some (rs1, off, 4)
   | .fld _ rs1 off => some (rs1, off, 8)
-  | .lr d _ rs1 => some (rs1, 0, RV64Mixed.amoBytes d)
-  | .amo _ d _ rs1 _ => some (rs1, 0, RV64Mixed.amoBytes d)
+  | .lr d _ rs1 => some (rs1, 0, NoCompiler.ISA.RV64.Mixed.amoBytes d)
+  | .amo _ d _ rs1 _ => some (rs1, 0, NoCompiler.ISA.RV64.Mixed.amoBytes d)
   | _ => none
 
 /-- Every read event of an operation is its load's access. -/
-theorem evs_rd {w : Width} {op : Operation} {s : RV64Mixed.State} {a : Word} {n : Nat}
-    (h : Ev.rd a n ∈ RV64MixedLower.evs (w, op) s) :
+theorem evs_rd {w : Width} {op : Operation} {s : NoCompiler.ISA.RV64.Mixed.State} {a : Word} {n : Nat}
+    (h : Ev.rd a n ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (w, op) s) :
     ∃ rs1 off, loadBase op = some (rs1, off, n) ∧ a = ea s.integer rs1 off := by
   cases op with
   | integer i =>
-    cases i <;> simp [RV64MixedLower.evs, RV64.Lower.evs] at h
+    cases i <;> simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs, NoCompiler.ISA.RV64.Lowering.evs] at h
     case load op rd rs1 off =>
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨rs1, off, rfl, rfl⟩
   | flw _ rs1 off =>
-    simp [RV64MixedLower.evs] at h
+    simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨rs1, off, rfl, rfl⟩
   | fld _ rs1 off =>
-    simp [RV64MixedLower.evs] at h
+    simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨rs1, off, rfl, rfl⟩
   | lr d _ rs1 =>
-    simp [RV64MixedLower.evs] at h
+    simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨rs1, 0, rfl, by simp [ea]⟩
   | amo _ d _ rs1 _ =>
-    simp only [RV64MixedLower.evs] at h
+    simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
     split at h <;> simp at h
     all_goals (obtain ⟨rfl, rfl⟩ := h; exact ⟨rs1, 0, rfl, by simp [ea]⟩)
   | sc d _ rs1 _ =>
-    simp only [RV64MixedLower.evs] at h
+    simp only [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
     split at h <;> simp at h
-  | _ => simp [RV64MixedLower.evs] at h
+  | _ => simp [NoCompiler.ISA.RV64.Lowering.Mixed.evs] at h
 
 /-- A read of at most 8 bytes at `sp` plus a 12-bit offset misses everything below `zhi` when
     `sp` is at least `zhi + 2048` and at least 2055 below the top. -/
@@ -70,7 +70,7 @@ theorem sp_miss {sp : Word} {off : BitVec 12} {zhi : Nat} (h1 : zhi + 2048 ≤ s
   split <;> simp_all <;> omega
 
 section
-variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-sp** (input contract): at a reached running state outside the region `D`, `sp` lies at
     least 2048 above `zhi` and 2055 below the top of the address space. **The original program's

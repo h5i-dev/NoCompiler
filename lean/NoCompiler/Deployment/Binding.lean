@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.ELF
-import NoCompiler.ISA.RV64.Spec
+import NoCompiler.ISA.RV64.Model.Spec
 
 /-! Finite image checks, following the `codeAgree`/fetch-index split from
 NoCompiler's historical `LPS.Bridge.Image`. The check is consumed by Lean

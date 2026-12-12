@@ -15,7 +15,7 @@ operation's result agrees when its sources do), and `deadWStepHypO_of_scan`, `sy
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context
 
 /-- `deadOkX` over the entries outside `Dq`. -/
@@ -59,14 +59,14 @@ theorem deadOkXO_mem {fetch : Word → Option (Width × BitVec 32)} {D Dq : Dom}
   · rw [if_neg he, if_pos hx] at hc; exact hc
   · rw [if_neg he, if_neg (by rw [hx]; decide)] at hc; exact hc
 
-theorem deadRegStepO {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State} {D : Dom}
-    {Z1 : Word → Prop} {K : DeadMap} {Xd : List Word} {l t l' : RV64Mixed.State}
+theorem deadRegStepO {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State} {D : Dom}
+    {Z1 : Word → Prop} {K : DeadMap} {Xd : List Word} {l t l' : NoCompiler.ISA.RV64.Mixed.State}
     {Dq : Dom} (hdead : deadOkXO imgL.fetch D Dq K Xd = true) (hjump : DeadJumpHyp E imgL P s0 K Xd)
     (reach : ReachedM E imgL P s0 l) (hl : inP P l) (hn : ¬ Dq.mem l.integer.pc) (hs : imgL.fetch l.integer.pc ≠ some (.ordinary, 0x00000073))
     (miss : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd Z1 e)
-    (ag : AgV (vAt K l.integer.pc) Z1 l t) (st : RV64Mixed.Step imgL Perm.top l l') :
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) Z1 l' t' := by
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd Z1 e)
+    (ag : AgV (vAt K l.integer.pc) Z1 l t) (st : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l') :
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) Z1 l' t' := by
   cases hks : K.lookup l.integer.pc with
   | none =>
     rw [vAt_none hks] at ag
@@ -92,7 +92,7 @@ theorem deadRegStepO {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State
         unfold postV at hcov; rw [hp] at hcov
         exact step_congr_post st hp (flagBit_all _ hjo) (fun r hr => vLe_sound hcov r hr) miss ag
 
-theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {D : Dom} {Z : Word → Prop} {K : DeadMap} {S : StackMap} {Xd Xr Xj : List Word}
     {Dq : Dom} (hdead : deadOkXO imgL.fetch D Dq K Xd = true) (hjump : DeadJumpHyp E imgL P s0 K Xd)
     (hstack : stackOk imgL.fetch D K S Xr Xj = true) (hmiss : MissHypM E imgL P s0 D Z)
@@ -108,7 +108,7 @@ theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mi
       | none => simp [hk, hw] at hm
   -- the window part of the step's reads
   have missW : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l,
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l,
         MissesRd (fun x => inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x) e := by
     intro raw op hf hd e he
     cases hw : S.lookup l.integer.pc with
@@ -133,7 +133,7 @@ theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mi
             rw [hL] at hr
             exact rdSp_miss hL (fun p hp i hi => rdOk_sound (List.all_eq_true.mp hr p hp) hi) e he
   have miss1 : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd (zW Z S l) e :=
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd (zW Z S l) e :=
     fun raw op hf hd e he => missesRd_or (hmiss l reach hl hD raw op hf hd e he) (missW raw op hf hd e he)
   obtain ⟨t', st', ag1⟩ := deadRegStepO hdead hjump reach hl hn hs miss1 ag st
   refine ⟨t', st', ⟨ag1.reg, ag1.flag, fun x hx => ?_, ag1.pc, ag1.aux⟩⟩
@@ -195,7 +195,7 @@ theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : RV64Mi
 
 /-! ## H-sys with a dead stack -/
 
-theorem sysHypWO_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem sysHypWO_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)

@@ -34,7 +34,7 @@ open Person.Program.Original (origTree bytesL bytesL_size segs textSeg fo getL f
 open Person.ConvGuard (codeI codeA)
 
 noncomputable abbrev elfO : Elf := Person.Program.Original.elfL
-noncomputable abbrev imgL : RV64Mixed.Image := Person.Program.Original.imgL
+noncomputable abbrev imgL : NoCompiler.ISA.RV64.Mixed.Image := Person.Program.Original.imgL
 
 /-- The new segment's program header (`PT_LOAD`, `R E`, offset `0xf5000`, at `0x10e000`,
     `0x624` bytes, 4K-aligned). -/
@@ -70,7 +70,7 @@ noncomputable def elf1 : Elf := patchElf elfP fo rqBytes
 noncomputable def elf2 : Elf := patchElf elf1 0x7c3e8 jumpBytes
 noncomputable def elfR : Elf := addSegment elf2 0xf5000 segBytes newSeg
 
-noncomputable def imgR : RV64Mixed.Image :=
+noncomputable def imgR : NoCompiler.ISA.RV64.Mixed.Image :=
   joinImage elfR.bytes 0x8341c 0x7241c 0x5974c 0x10e000 0xf5000 0x624
 
 theorem hs0 : 0x238 + phdrBytes.length ≤ elfO.bytes.size := by
@@ -185,7 +185,7 @@ theorem bindRqR : bindB imgR Person.RqFastL4.codeR = true := by
 
 /-- A well-typed requant call in the final image reaches its return address
     while taking steps inside the conv and requant domain. -/
-theorem rq_returns_final (E : SysEnv) (T : Typed.TokEnv) {s : RV64Mixed.State}
+theorem rq_returns_final (E : SysEnv) (T : Typed.TokEnv) {s : NoCompiler.ISA.RV64.Mixed.State}
     (entry : Entry Person.RqContract.DL Person.RqContract.callR.e s.integer)
     (args : Person.RqContract.PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
     ∃ t, Core.Steps (stepM E imgR) (inP Drc) s t ∧

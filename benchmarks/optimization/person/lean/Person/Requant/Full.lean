@@ -109,7 +109,7 @@ theorem noEcall_all (hno : scan2 (noEcall imgL.fetch) fnL.entry 70 = true) :
     simp only [aligned] at ha; bv_omega
   · rw [Person.Program.Original.fetchL]; simp [noEcall, fetchG, ha]
 
-theorem exits_all {K : DeadMap} {V : RV64MixedLower.Reg → Bool}
+theorem exits_all {K : DeadMap} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
     (hex : scan4 (exitOk imgL.fetch (regionDL fnL []) K V) fnL.entry 35 = true) :
     ∀ pc, (regionDL fnL []).mem pc → (pc - fnL.entry).toNat % 4 = 0 →
       exitOk imgL.fetch (regionDL fnL []) K V pc = true := by

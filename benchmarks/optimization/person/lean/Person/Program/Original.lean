@@ -44,7 +44,7 @@ noncomputable def elfL : Elf := ⟨bytesL, linux4K, 243, 0x8341c, 0x10040, 10, s
 abbrev fo : Nat := 0x7cbf4
 
 /-- The executable bytes (the text segment) as a mixed-width image. -/
-noncomputable def imgL : RV64Mixed.Image := textImage elfL.bytes 0x8341c 0x7241c 0x5974c
+noncomputable def imgL : NoCompiler.ISA.RV64.Mixed.Image := textImage elfL.bytes 0x8341c 0x7241c 0x5974c
 
 /-! ## Reading the image through the tree -/
 

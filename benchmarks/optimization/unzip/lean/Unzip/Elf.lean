@@ -60,7 +60,7 @@ theorem binding : Image.rvBind image 0x21cb0c NoCompiler.Unzip.Code.codeL = true
   decide +kernel
 
 /-- Memory holding the image (at load base 0: `ET_EXEC`) holds `NoCompiler.Unzip.Code.codeL`, executable. -/
-theorem loaded {m : Arm64.Memory} (h : Image.Holds image 0 (A64.Rel.view m))
+theorem loaded {m : Arm64.Memory} (h : Image.Holds image 0 (NoCompiler.ISA.AArch64.Rel.view m))
     (hx : Image.HoldsExec image 0 m) : NoCompiler.Unzip.Code.codeL.LoadedA m :=
   Image.a64Bind_loaded binding h hx rfl
 end Orig
@@ -111,7 +111,7 @@ theorem binding : Image.rvBind image 0x21cb0c NoCompiler.Unzip.Code.codeR = true
   decide +kernel
 
 /-- Memory holding the image (at load base 0: `ET_EXEC`) holds `NoCompiler.Unzip.Code.codeR`, executable. -/
-theorem loaded {m : Arm64.Memory} (h : Image.Holds image 0 (A64.Rel.view m))
+theorem loaded {m : Arm64.Memory} (h : Image.Holds image 0 (NoCompiler.ISA.AArch64.Rel.view m))
     (hx : Image.HoldsExec image 0 m) : NoCompiler.Unzip.Code.codeR.LoadedA m :=
   Image.a64Bind_loaded binding h hx rfl
 end Patched
@@ -163,7 +163,7 @@ def contract : Core.RegionContract Arm64.State where
 
 /-- **The patched region refines the original's** (`Core.RegionRefines`): the form a region
     proof takes in a replacement (`Rel/Replacement`). -/
-theorem crc32_regionRefines : Core.RegionRefines SL SR (A64.InD DL) (A64.InD DR) contract := by
+theorem crc32_regionRefines : Core.RegionRefines SL SR (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.InD DR) contract := by
   rintro s t ⟨rfl, h⟩
   refine ⟨fun _ sL sR _ runL runR => crc32_region_equiv s sL sR h runL runR, fun totL => ?_⟩
   exact Core.Exec.mono (fun _ _ => trivial) (crc32_region_refines h totL)
@@ -176,7 +176,7 @@ theorem crc32_elf :
     (Image.parse Patched.bytes = some Patched.image ∧
       Image.rvBind Patched.image 0x21cb0c codeR = true) ∧
     (∀ i, (i < 0xcb0c ∨ 0xcc30 ≤ i) → Orig.bytes.data[i]? = Patched.bytes.data[i]?) ∧
-    Core.RegionRefines SL SR (A64.InD DL) (A64.InD DR) contract :=
+    Core.RegionRefines SL SR (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.InD DR) contract :=
   ⟨⟨Orig.parsed, Orig.binding⟩, ⟨Patched.parsed, Patched.binding⟩, same_outside,
     crc32_regionRefines⟩
 

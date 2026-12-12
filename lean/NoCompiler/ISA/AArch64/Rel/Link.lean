@@ -2,7 +2,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 
 /-! AArch64 call composition and image lifting (the AArch64 half of `Deployment/Link/Basic`). -/
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 
 /-- Compose the actual transfer, a callee using a delegated permission, and
     the caller continuation without unfolding the callee's proof. -/
@@ -99,4 +100,4 @@ theorem exec_of_loop {L R : Code} {PL PR : Perm} {DL DR : Dom}
   exact ⟨l', r', hl.mono (fun _ eq => ⟨eq.symm ▸ xl, eq⟩),
                 hr.mono (fun _ eq => ⟨eq.symm ▸ xr, eq⟩), h⟩
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

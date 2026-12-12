@@ -230,7 +230,7 @@ private theorem refusal_has_space (candidate : Bool) {s : State}
 /-- Refusal on either ELF reaches mmap. Match every admitted mmap reply
 at that boundary with an allocation or error of the same class on the
 other ELF, allowing the allocated pages to have different bases. -/
-theorem refusal_mmap_coupling (candidate : Bool) {s : RV64Mixed.State}
+theorem refusal_mmap_coupling (candidate : Bool) {s : NoCompiler.ISA.RV64.Mixed.State}
     {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} (reached : refusalWalk candidate = some s)
     (reply : IOReply (afterRefusal candidate).os s.integer out) :
     ∃ t out', refusalWalk (!candidate) = some t ∧

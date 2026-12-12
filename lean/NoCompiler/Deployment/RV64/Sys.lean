@@ -20,7 +20,7 @@ memory in `Z` (the replaced bytes) with states equal but for memory in `Z`. It s
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
@@ -56,7 +56,7 @@ def noEcall (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Bool :=
   fetch pc != some (.ordinary, 0x00000073)
 
 section
-variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- **H-sysmiss** (input contract): at a reached running `ecall`, the call's footprint misses
     `Z`. **No system call of the original program reads the replaced function's code.** -/
@@ -101,17 +101,17 @@ theorem agz_iff {S : Word → Prop} {u v : NoCompiler.State} :
   constructor
   · intro ag
     have ha := ag.aux
-    simp only [RV64.Lower.view, Prod.mk.injEq] at ha
+    simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at ha
     refine ⟨funext fun r => ?_, ag.pc, ha.2.1, ha.2.2, fun x h => ag.mem x h⟩
     by_cases h0 : r = 0
     · subst h0; exact ha.1
     · have := ag.reg (some r) rfl
-      simp only [RV64.Lower.view, Option.elim] at this
+      simp only [NoCompiler.ISA.RV64.Lowering.view, Option.elim] at this
       simpa [State.reg, h0] using this
   · rintro ⟨hr, hp, ht, he, hm⟩
     refine ⟨fun r _ => ?_, fun _ _ => rfl, hm, hp, ?_⟩
-    · cases r <;> simp [RV64.Lower.view, State.reg, hr]
-    · simp [RV64.Lower.view, hr, ht, he]
+    · cases r <;> simp [NoCompiler.ISA.RV64.Lowering.view, State.reg, hr]
+    · simp [NoCompiler.ISA.RV64.Lowering.view, hr, ht, he]
 
 theorem readBytes_congr {m m' : Word → Byte} : ∀ {a : Word} {n : Nat},
     (∀ k, k < n → m (a + BitVec.ofNat 64 k) = m' (a + BitVec.ofNat 64 k)) →

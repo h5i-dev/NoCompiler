@@ -3,7 +3,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-!
 Kernel rejections of the RV64 whole-program check (`NoCompiler.ISA.RV64.Rel.Replacement.Context`: the shared context rows
-of `Rel.ReplaceCtx` over `RV64.Lower.isa`, and the typed `mainOk`) on the program of
+of `Rel.ReplaceCtx` over `NoCompiler.ISA.RV64.Lowering.isa`, and the typed `mainOk`) on the program of
 `RelTests/ReplaceMainCtx` (accepted there: the positive control). Each `example` changes one thing
 and states that the check fails. Listed in tests/regression/negative/cases.toml.
 -/

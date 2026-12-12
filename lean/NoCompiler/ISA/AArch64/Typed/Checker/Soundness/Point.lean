@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Checked point soundness for AArch64 functions and linked call stacks. -/
 
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The instruction at point `k` is not a call, register call, tail call or system call. -/
@@ -23,7 +23,7 @@ theorem local_point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
     (a : Nat × Val) (hlk : f.leafAt c a.1 = true) (s s' : Arm64.State)
-    (hat : At f (f.env T ιp F s0) a s) (hstep : A64.Step c Perm.top s s') :
+    (hat : At f (f.env T ιp F s0) a s) (hstep : NoCompiler.ISA.AArch64.Step c Perm.top s s') :
     ¬ InD D s' ∨ ∃ a', At f (f.env T ιp F s0) a' s' := by
   obtain ⟨k, ι⟩ := a
   obtain ⟨hk, hpc, S, hS, h⟩ := hat
@@ -43,7 +43,7 @@ theorem local_point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     | none => rw [hx] at hi0; cases hi0
     | some e =>
     rw [hx] at hi0
-    unfold Fn.extRule at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.extRule at hi0
     obtain ⟨-, hi0⟩ := Bool.and_eq_true_iff.mp hi0
     simp only [List.all_eq_true] at hi0
     have hx' : extAt c s.pc = some e := by rw [hpc]; exact hx
@@ -59,18 +59,18 @@ theorem local_point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     have hdef : f.succsOk k S i = true → ¬ InD D s' ∨ ∃ a', At f (f.env T ιp F s0) a' s' := by
       intro hi0
       obtain ⟨a', hok, _, hat', _⟩ := checked_point_succ C h hk hpc hi0
-      rw [step_det hi' (Rel.instrOk_mono (Machine.Perm.le_top _) hok) hstep]
+      rw [step_det hi' (NoCompiler.ISA.AArch64.Rel.instrOk_mono (Machine.Perm.le_top _) hok) hstep]
       exact .inr ⟨a', hat'⟩
-    unfold Fn.ruleAt at hi0
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.ruleAt at hi0
     have hi0 := (Bool.and_eq_true_iff.mp hi0).2
     unfold Fn.leafAt at hlk
     rw [hi] at hlk
     split at hi0
     · -- the return
       have hr := ret_sound hst he hpre h hi0
-      obtain ⟨hret, -⟩ := Lower.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
-        (Lower.checkIndirect_ret (.gpr 30#5) s.pc)
-      rw [step_det hi' (Rel.instrOk_mono (Machine.Perm.le_top _) hret) hstep]
+      obtain ⟨hret, -⟩ := NoCompiler.ISA.AArch64.Lowering.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
+        (NoCompiler.ISA.AArch64.Lowering.checkIndirect_ret (.gpr 30#5) s.pc)
+      rw [step_det hi' (NoCompiler.ISA.AArch64.Rel.instrOk_mono (Machine.Perm.le_top _) hret) hstep]
       exact .inl hr.1
     · simp at hlk
     · simp at hlk
@@ -91,7 +91,7 @@ theorem point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
     (a : Nat × Val) (s s' : Arm64.State)
-    (hat : At f (f.env T ιp F s0) a s) (hstep : A64.Step c Perm.top s s') :
+    (hat : At f (f.env T ιp F s0) a s) (hstep : NoCompiler.ISA.AArch64.Step c Perm.top s s') :
     ¬ InD D s' ∨ ∃ a', At f (f.env T ιp F s0) a' s' :=
   local_point_step hst hck he hpre hmap a
     (List.all_eq_true.1 hleaf a.1 (List.mem_range.2 hat.1)) s s' hat hstep
@@ -111,13 +111,13 @@ theorem steps_at {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     (hck : ∀ k < f.size, f.instr c k = true) (hleaf : f.leaf c = true) {T : TokEnv} {ιp : Val}
     {F : TokFp} {s0 : Arm64.State} (he : Entry D f.entry s0) (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem) {s u : Arm64.State}
-    (hs : Core.Steps (A64.Step c Perm.top) (InD D) s u)
+    (hs : Core.Steps (NoCompiler.ISA.AArch64.Step c Perm.top) (InD D) s u)
     (h0 : ¬ InD D s ∨ ∃ a, At f (f.env T ιp F s0) a s) :
     ¬ InD D u ∨ ∃ a, At f (f.env T ιp F s0) a u := by
   classical
   have h := NoCompiler.Core.reach_inv (inD := InD D)
     (atPoint := fun v => ∃ a, At f (f.env T ιp F s0) a v)
-    (s := s) (t := u) (step := A64.Step c Perm.top)
+    (s := s) (t := u) (step := NoCompiler.ISA.AArch64.Step c Perm.top)
     (fun hd => h0.resolve_left (fun hn => hn hd))
     (fun _ hstep ⟨a, ha⟩ hnext =>
       (point_step hst hck hleaf he hpre hmap a _ _ ha hstep).resolve_left (fun hn => hn hnext))
@@ -215,7 +215,7 @@ theorem PointFrame.directCall {caller : PointFrame} {T : TokEnv} {c : Code} {tab
       (caller.fn.env T caller.parameters caller.loans caller.entryState) S s ι)
     (pc : s.pc = caller.fn.pcOf k)
     (calls : caller.fn.CalleesWith c D T (linkedTarget table)) (decode : instrAt c s.pc = some (.bl off))
-    (checked : caller.fn.callOk k S off = true) (step : A64.Step c Perm.top s t)
+    (checked : caller.fn.callOk k S off = true) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t)
     (bodyChecked : ∀ f d, (f, d) ∈ table → f.check c = true) :
     caller.CallContinuation T c table t := by
   have ctx := ruleCtx_of_entry structureOk pre mapped holds
@@ -239,7 +239,7 @@ theorem PointFrame.registerCall {caller : PointFrame} {T : TokEnv} {c : Code} {t
       (caller.fn.env T caller.parameters caller.loans caller.entryState) S s ι)
     (pc : s.pc = caller.fn.pcOf k)
     (calls : caller.fn.CalleesWith c D T (linkedTarget table)) (decode : instrAt c s.pc = some (.blr rn))
-    (checked : caller.fn.blrOk k S rn = true) (step : A64.Step c Perm.top s t)
+    (checked : caller.fn.blrOk k S rn = true) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t)
     (bodyChecked : ∀ f d, (f, d) ∈ table → f.check c = true) :
     caller.CallContinuation T c table t := by
   have ctx := ruleCtx_of_entry structureOk pre mapped holds
@@ -284,7 +284,7 @@ theorem PointFrame.tailCall {caller : PointFrame} {T : TokEnv} {c : Code} {table
       (caller.fn.env T caller.parameters caller.loans caller.entryState) S s ι)
     (pc : s.pc = caller.fn.pcOf k)
     (calls : caller.fn.CalleesWith c D T (linkedTarget table)) (decode : instrAt c s.pc = some (.b off))
-    (checked : caller.fn.tailOk k S off = true) (step : A64.Step c Perm.top s t)
+    (checked : caller.fn.tailOk k S off = true) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t)
     (bodyChecked : ∀ f d, (f, d) ∈ table → f.check c = true) :
     caller.TailContinuation T c table D t := by
   have ctx := ruleCtx_of_entry structureOk pre mapped holds
@@ -311,11 +311,11 @@ theorem PointFrame.svcStep {caller : PointFrame} {T : TokEnv} {c : Code}
       (caller.fn.env T caller.parameters caller.loans caller.entryState) S s ι)
     (pc : s.pc = caller.fn.pcOf k)
     (decode : instrAt c s.pc = some (.system false 0#16))
-    (checked : caller.fn.svcOk sysEnv k S = true) (step : A64.Step c Perm.top s t)
+    (checked : caller.fn.svcOk sysEnv k S = true) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t)
     (live : t.status = .Running) : caller.atPoint T t := by
   have ctx := ruleCtx_of_entry structureOk pre mapped holds
   obtain ⟨⟨_, allowed⟩, finish⟩ := svc_sound ctx holds pc decode checked
-  rcases finish t (Rel.step_restrict allowed step) with ⟨exited, _⟩ | ⟨_, ι', edge, hpc, ht, _⟩
+  rcases finish t (NoCompiler.ISA.AArch64.Rel.step_restrict allowed step) with ⟨exited, _⟩ | ⟨_, ι', edge, hpc, ht, _⟩
   · obtain ⟨-, code, hc⟩ := exited; simp_all
   · exact caller.resumeAt structureOk pre edge hpc ⟨ι', ht⟩
 
@@ -329,13 +329,13 @@ theorem PointFrame.returnStep {callee : PointFrame} {T : TokEnv} {c : Code} {D :
     (holds : Holds callee.fn
       (callee.fn.env T callee.parameters callee.loans callee.entryState) S s ι)
     (decode : instrAt c s.pc = some (.ret (.gpr 30#5)))
-    (checked : callee.fn.retOk S = true) (step : A64.Step c Perm.top s t) :
+    (checked : callee.fn.retOk S = true) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t) :
     ¬ InD D t ∧
     (Sig.spec callee.fn.sig T).Done (callee.parameters, callee.loans) callee.entryState t ∧
     Frame ((Sig.spec callee.fn.sig T).perm (callee.parameters, callee.loans) callee.entryState)
       callee.entryState.mem t.mem := by
-  obtain ⟨allowed, _⟩ := Lower.checkIndirect_sound holds.run Perm.top
-    (Lower.checkIndirect_ret (.gpr 30#5) s.pc)
+  obtain ⟨allowed, _⟩ := NoCompiler.ISA.AArch64.Lowering.checkIndirect_sound holds.run Perm.top
+    (NoCompiler.ISA.AArch64.Lowering.checkIndirect_ret (.gpr 30#5) s.pc)
   rw [step_det decode allowed step]
   obtain ⟨outside, done⟩ := ret_sound structureOk entry pre holds checked
   exact ⟨outside, done, ret_frame holds⟩
@@ -349,7 +349,7 @@ theorem PointFrame.checkedStep {a : PointFrame} {T : TokEnv} {c : Code} {table :
       (a.parameters, a.loans) a.entryState) a.entryState.mem)
     (calls : a.fn.CalleesWith c D T (linkedTarget table))
     (bodyChecked : ∀ f d, (f, d) ∈ table → f.check c = true)
-    (point : a.atPoint T s) (step : A64.Step c Perm.top s t) (live : t.status = .Running) :
+    (point : a.atPoint T s) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t) (live : t.status = .Running) :
     a.atPoint T t ∨ a.Returned T D t ∨ a.CallContinuation T c table t ∨ a.TailContinuation T c table D t := by
   unfold Fn.check at checked
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at checked
@@ -369,7 +369,7 @@ theorem PointFrame.checkedStep {a : PointFrame} {T : TokEnv} {c : Code} {table :
     | none => rw [hx] at hcheck; cases hcheck
     | some e =>
       rw [hx] at hcheck
-      unfold Fn.extRule at hcheck
+      unfold NoCompiler.ISA.AArch64.Typed.Fn.extRule at hcheck
       obtain ⟨_, edges⟩ := Bool.and_eq_true_iff.mp hcheck
       have hex : extAt c s.pc = some e := hpc ▸ hx
       obtain ⟨p, hp, hnext, hholds⟩ := ext_sound holds hpc e
@@ -384,9 +384,9 @@ theorem PointFrame.checkedStep {a : PointFrame} {T : TokEnv} {c : Code} {table :
     have localStep : a.fn.succsOk k S i = true → a.atPoint T t := by
       intro hok
       obtain ⟨p, allowed, _, next, _⟩ := checked_point_succ ctx holds hk hpc hok
-      rw [step_det decode (Rel.instrOk_mono (Machine.Perm.le_top _) allowed) step]
+      rw [step_det decode (NoCompiler.ISA.AArch64.Rel.instrOk_mono (Machine.Perm.le_top _) allowed) step]
       exact ⟨p, next⟩
-    unfold Fn.ruleAt at hcheck
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.ruleAt at hcheck
     have rule := (Bool.and_eq_true_iff.mp hcheck).2
     split at rule
     · exact .inr (.inl (a.returnStep hst entry pre holds decode rule step))
@@ -418,7 +418,7 @@ theorem checkedStackStep {T : TokEnv} {table : List (Fn × Dom)} {D : Dom} {c : 
     {a : PointFrame} {stack : List PointFrame} {s t : Arm64.State}
     (bodies : ∀ f d, (f, d) ∈ table → f.check c = true)
     (links : ∀ f d, (f, d) ∈ table → f.CalleesWith c d T (linkedTarget table))
-    (point : a.atPoint T s) (step : A64.Step c Perm.top s t) (inside : InD D t)
+    (point : a.atPoint T s) (step : NoCompiler.ISA.AArch64.Step c Perm.top s t) (inside : InD D t)
     (ready : a.Ready T table) (stackOk : PointStack T table D a stack) :
     ∃ b next, NoCompiler.Core.FrameMove (fun _ caller u => caller.atPoint T u) a t stack b next ∧
       b.atPoint T t ∧ b.Ready T table ∧ PointStack T table D b next := by
@@ -453,10 +453,10 @@ theorem reach_linked_points {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (checked : f.check c = true) (entry : Entry D f.entry s0)
     (pre : Sig.Pre f.sig T ιp F s0)
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
-    (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
+    (dispatch : ∀ {a stack s t}, InD D s → NoCompiler.ISA.AArch64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
-    (steps : Core.Steps (A64.Step c Perm.top) (InD D) s0 u) (inside : InD D u) :
+    (steps : Core.Steps (NoCompiler.ISA.AArch64.Step c Perm.top) (InD D) s0 u) (inside : InD D u) :
     ∃ frame stack, frame.atPoint T u ∧ suspended frame stack := by
   have start : (PointFrame.mk f s0 ιp F D).atPoint T s0 := at_entry checked entry pre
   exact NoCompiler.Core.reach_frames start initial dispatch steps inside
@@ -473,7 +473,7 @@ theorem pcOf_sub {f : Fn} (hst : f.structOk = true) {k : Nat} (hk : k < f.size) 
 theorem reach_at {f : Fn} {c : Code} (h : f.check c = true) (hleaf : f.leaf c = true) {T : TokEnv} {ιp : Val} {F : TokFp} {s0 : Arm64.State}
     (he : Entry [(f.entry, 4 * f.size)] f.entry s0) (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem) {u : Arm64.State}
-    (hs : Core.Steps (A64.Step c Perm.top) (InD [(f.entry, 4 * f.size)]) s0 u)
+    (hs : Core.Steps (NoCompiler.ISA.AArch64.Step c Perm.top) (InD [(f.entry, 4 * f.size)]) s0 u)
     (hlive : u.status = .Running) {k : Nat} (hk : k < f.size) (hpc : u.pc = f.pcOf k) :
     ∃ S ι, f.tyAt k = some S ∧ Holds f (f.env T ιp F s0) S u ι := by
   have h' := h
@@ -490,4 +490,4 @@ theorem reach_at {f : Fn} {c : Code} (h : f.check c = true) (hleaf : f.leaf c = 
     subst this
     exact ⟨S, ι, hS, hH⟩
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

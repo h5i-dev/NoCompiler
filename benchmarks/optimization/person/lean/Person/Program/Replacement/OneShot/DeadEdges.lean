@@ -15,9 +15,9 @@ private theorem register_pairs :
   rw [Person.Program.Original.fetchL]
   decide +kernel
 
-theorem regs {E : SysEnv} {initial b c : RV64Mixed.State}
+theorem regs {E : SysEnv} {initial b c : NoCompiler.ISA.RV64.Mixed.State}
     (prev : HasPairPredecessor E imgL fullDom initial pairs b)
-    (step : RV64Mixed.Step imgL Perm.top b c) :
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top b c) :
     vLe (vAt K c.integer.pc) (postV imgL.fetch K b.integer.pc) = true :=
   dead_regs_of_pair Person.Program.Replacement.OneShot.Targets.checked register_pairs prev step
 
@@ -26,7 +26,7 @@ theorem return_window_rejected : stackEdgeOk imgL.fetch S 0x8be48 0x8be18 = fals
   decide +kernel
 
 private theorem return_sp :
-    ((imgL.fetch 0x8be48).bind RV64Mixed.decodeFetched).bind spStep = some 0 := by
+    ((imgL.fetch 0x8be48).bind NoCompiler.ISA.RV64.Mixed.decodeFetched).bind spStep = some 0 := by
   rw [Person.Program.Original.fetchL]
   decide +kernel
 
@@ -34,8 +34,8 @@ private theorem source_window : wAt S 0x8be48 = [(0xfffffffffffffe58, 104)] := b
 private theorem target_window : wAt S 0x8be18 = [(0xffffffffffffff98, 104)] := by decide +kernel
 
 /-- The proposed inner-call continuation is incompatible with the current return window. -/
-theorem return_stack_conflict {b c : RV64Mixed.State} (hs : b.integer.pc = 0x8be48)
-    (ht : c.integer.pc = 0x8be18) (step : RV64Mixed.Step imgL Perm.top b c) :
+theorem return_stack_conflict {b c : NoCompiler.ISA.RV64.Mixed.State} (hs : b.integer.pc = 0x8be48)
+    (ht : c.integer.pc = 0x8be18) (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top b c) :
     ∃ x, inWin (wAt S b.integer.pc) (b.integer.reg Reg.sp) x ∧
       ¬ inWin (wAt S c.integer.pc) (c.integer.reg Reg.sp) x := by
   obtain ⟨raw, op, hf, hd, _, run⟩ := step_inv step
@@ -60,11 +60,11 @@ theorem return_stack_conflict {b c : RV64Mixed.State} (hs : b.integer.pc = 0x8be
     exact (by decide : ¬ (0xfffffffffffffec0 : Word).toNat < 104) hx
 
 /-- The existing whole-process jump premise excludes this return whenever the source is reached. -/
-theorem hjs_excludes_return {E : SysEnv} {start b c : RV64Mixed.State}
+theorem hjs_excludes_return {E : SysEnv} {start b c : NoCompiler.ISA.RV64.Mixed.State}
     (hjs : DeadStackJumpHyp E imgL fullDom start S Xj)
     (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
     (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x8be18)
-    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top b c) : False := by
   obtain ⟨x, hin, hout⟩ := return_stack_conflict hs ht step
   exact hout (hjs b c hr hp (by rw [hs]; decide) step x hin)
 
@@ -73,11 +73,11 @@ theorem indirect_caller_missing : S.lookup (0x89f44 : Word) = none := by decide 
 
 /-- If the return observed by the Linux execution is a reached step of the mixed model,
 the current stack-jump premise also excludes it. -/
-theorem hjs_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
+theorem hjs_excludes_indirect_return {E : SysEnv} {start b c : NoCompiler.ISA.RV64.Mixed.State}
     (hjs : DeadStackJumpHyp E imgL fullDom start S Xj)
     (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
     (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x89f44)
-    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top b c) : False := by
   let x := b.integer.reg Reg.sp + 0xfffffffffffffe58
   have hin : inWin (wAt S b.integer.pc) (b.integer.reg Reg.sp) x := by
     rw [hs, source_window]
@@ -94,11 +94,11 @@ theorem indirect_return_registers_rejected :
   decide +kernel
 
 /-- The register map also rejects the observed indirect continuation. -/
-theorem hjump_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
+theorem hjump_excludes_indirect_return {E : SysEnv} {start b c : NoCompiler.ISA.RV64.Mixed.State}
     (hjump : DeadJumpHyp E imgL fullDom start K Xd)
     (hr : ReachedM E imgL fullDom start b) (hp : inP fullDom b)
     (hs : b.integer.pc = 0x8be48) (ht : c.integer.pc = 0x89f44)
-    (step : RV64Mixed.Step imgL Perm.top b c) : False := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top b c) : False := by
   have check := hjump b c hr hp (by rw [hs]; decide) step
   rw [hs, ht, indirect_return_registers_rejected] at check
   cases check

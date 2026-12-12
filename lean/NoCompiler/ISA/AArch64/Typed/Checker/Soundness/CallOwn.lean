@@ -1,18 +1,18 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 
 /-
-Calls on own capabilities (`Fn.tokCallAt`): a callee that
+Calls on own capabilities (`NoCompiler.ISA.AArch64.Typed.Fn.tokCallAt`): a callee that
 borrows a token and takes or gives whole heap units (malloc, free). Its clauses are lent from
-own capabilities (`Ty.own`), under the current token footprints; where it returns, the taken
+own capabilities (`NoCompiler.ISA.AArch64.Typed.Ty.own`), under the current token footprints; where it returns, the taken
 units are gone, the given ranges are own ones with new identities, and a borrowed token has
 the footprint the callee's exit gives it.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The callee profile -/
 
-theorem tokCalleeOk_spec {g : Sig} (h : Fn.tokCalleeOk g = true) :
+theorem tokCalleeOk_spec {g : Sig} (h : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) :
     g.borrow.length ≤ 1 ∧
     (∀ b ∈ g.borrow, b.cap.guard = .tt ∧ ∃ t, b.cap.kind = .token t) ∧
     (∀ c ∈ g.take, c.guard = .tt ∧
@@ -20,11 +20,11 @@ theorem tokCalleeOk_spec {g : Sig} (h : Fn.tokCalleeOk g = true) :
     (∀ c ∈ g.give, (∀ y ∈ capVars c, y ∈ g.params ∨ y ∈ g.outVars) ∧
       ∃ x, c.kind = .bytes x ∧ x.fields = [] ∧ x.mode = .rw ∧
         (x.heap = true → ∃ b ∈ g.borrow, b.cap.kind = .token heapTok)) ∧
-    (∀ p ∈ g.inRegs, p.1 ≠ Reg.x30) ∧
+    (∀ p ∈ g.inRegs, p.1 ≠ NoCompiler.ISA.AArch64.Reg.x30) ∧
     (∀ p ∈ g.outRegs, p.1 ∉ keptRegs ∧ ∀ y ∈ p.2.vars, y ∈ g.params ∨ y ∈ g.outVars) ∧
     (∀ y ∈ g.post.vars, y ∈ g.params ∨ y ∈ g.outVars) ∧
     g.outVars.Nodup ∧ (∀ y ∈ g.outVars, y ∉ g.params) := by
-  unfold Fn.tokCalleeOk at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
     List.contains_iff_mem, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, and_assoc] at h
   obtain ⟨hl, hb, ht, hgv, hi, ho, hp, hn, hov⟩ := h
@@ -64,7 +64,7 @@ theorem tokCalleeOk_spec {g : Sig} (h : Fn.tokCalleeOk g = true) :
 
 /-- A clause of a callee on own capabilities: unguarded, a token or a heap unit without
     fields, written. -/
-theorem tok_entry {g : Sig} (hg : Fn.tokCalleeOk g = true) {c : Cap} (hc : c ∈ g.entryCaps) :
+theorem tok_entry {g : Sig} (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {c : Cap} (hc : c ∈ g.entryCaps) :
     c.guard = .tt ∧ ((∃ t, c.kind = .token t) ∨
       ∃ x, c.kind = .bytes x ∧ x.fields = [] ∧ x.mode = .rw ∧ x.heap = true) := by
   obtain ⟨-, hb, ht, -⟩ := tokCalleeOk_spec hg
@@ -75,7 +75,7 @@ theorem tok_entry {g : Sig} (hg : Fn.tokCalleeOk g = true) {c : Cap} (hc : c ∈
   · obtain ⟨h1, h2⟩ := ht c hc
     exact ⟨h1, .inr h2⟩
 
-theorem tok_entry_excl {g : Sig} (hg : Fn.tokCalleeOk g = true) {c : Cap} (hc : c ∈ g.entryCaps) :
+theorem tok_entry_excl {g : Sig} (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {c : Cap} (hc : c ∈ g.entryCaps) :
     c.exclusive = true := by
   rcases (tok_entry hg hc).2 with ⟨t, hk⟩ | ⟨x, hk, -, hm, -⟩
   · simp [Cap.exclusive, hk]
@@ -86,7 +86,7 @@ theorem tok_entry_excl {g : Sig} (hg : Fn.tokCalleeOk g = true) {c : Cap} (hc : 
 theorem tokLend_tok {f : Fn} {S : Ty} {θ : Subst} {c : Cap} {d : HCap} {t : String}
     (hk : c.kind = .token t) (h : f.tokLend S θ c = some d) :
     d ∈ S.own ∧ d.cap.guard = .tt ∧ d.cap.kind = .token t := by
-  unfold Fn.tokLend at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.tokLend at h
   rw [hk] at h
   simp only at h
   have hm := List.mem_of_find?_eq_some h
@@ -102,7 +102,7 @@ theorem tokLend_bytes {f : Fn} {S : Ty} {θ : Subst} {c : Cap} {d : HCap} {x : B
     (hk : c.kind = .bytes x) (h : f.tokLend S θ c = some d) :
     d ∈ S.own ∧ ∃ y, d.cap.kind = .bytes y ∧ y.heap = true ∧ f.ent S d.cap.guard = true ∧
       f.ent S (.eq y.base (x.base.subst θ)) = true ∧ f.ent S (.eq y.len (x.len.subst θ)) = true := by
-  unfold Fn.tokLend at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.tokLend at h
   rw [hk] at h
   simp only at h
   have hm := List.mem_of_find?_eq_some h
@@ -166,7 +166,7 @@ theorem tok_srcs_len {f : Fn} {S : Ty} {g : Sig} {θ : Subst} {srcs : List HCap}
 /-- Clause `i` of the callee and the own capability `srcs[i]` it is lent from. -/
 theorem tok_lent {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {g : Sig}
-    (hg : Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
+    (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
     (hsrc : g.entryCaps.mapM (f.tokLend S θ) = some srcs) (i : Nat) (hi : i < g.entryCaps.length) :
     ∃ hl : i < srcs.length, srcs[i] ∈ S.own ∧
       (∀ F x, g.entryCaps[i].fp (IExpr.upd ι θ) F x ↔ srcs[i].cap.fp ι F x) ∧
@@ -177,7 +177,7 @@ theorem tok_lent {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 
 theorem tok_src_mem {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {g : Sig}
-    (hg : Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
+    (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
     (hsrc : g.entryCaps.mapM (f.tokLend S θ) = some srcs) (k : Nat) (hk : k < srcs.length) :
     srcs[k] ∈ S.own := by
   have hk' : k < g.entryCaps.length := by rw [← tok_srcs_len hsrc]; exact hk
@@ -187,7 +187,7 @@ theorem tok_src_mem {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 /-- The callee's pool is inside the own capabilities it was lent. -/
 theorem tok_pool_src {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι) {g : Sig}
-    (hg : Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
+    (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {θ : Subst} {srcs : List HCap}
     (hsrc : g.entryCaps.mapM (f.tokLend S θ) = some srcs) {F : TokFp} {x : Word}
     (hp : g.pool (IExpr.upd ι θ) F x) : ∃ k, ∃ hk : k < srcs.length, srcs[k].cap.fp ι F x := by
   have hm : ∃ c ∈ g.entryCaps, c.fp (IExpr.upd ι θ) F x := by
@@ -205,14 +205,14 @@ theorem tok_pool_src {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
 theorem tok_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {Fc : TokFp}
     (ho : OwnOk f E S.own s.mem ι Fc)
-    {g : Sig} (hg : Fn.tokCalleeOk g = true) {θ : Subst} {cc : Int}
+    {g : Sig} (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {θ : Subst} {cc : Int}
     (hin : g.inRegs.all (fun p => match S.reg p.1 with
         | some e => f.entEqMod S e (p.2.subst θ)
         | none => false) = true)
     (hpre : f.ent S (g.pre.subst θ) = true)
     {srcs : List HCap} (hsrc : g.entryCaps.mapM (f.tokLend S θ) = some srcs)
     (hnd : (srcs.map (·.id)).Nodup) (hcs : f.callStack S g = some cc)
-    (hm1 : s1.mem = s.mem) (hregs : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) :
+    (hm1 : s1.mem = s.mem) (hregs : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) :
     Sig.Pre g E.T (IExpr.upd ι θ) Fc s1 ∧
       ((Sig.spec g E.T).perm (IExpr.upd ι θ, Fc) s1).le P ∧
       (∀ x, ((Sig.spec g E.T).perm (IExpr.upd ι θ, Fc) s1).writable x →
@@ -252,10 +252,10 @@ theorem tok_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {ι 
     rintro x ⟨r, hr, hm⟩
     simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | hr | hr
-    · simp only [Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
       exact .inl (hacc c hc x ⟨r, hrc, hm⟩)
-    · simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
       exact .inl (hacc c hc x ⟨r, hrc, hm⟩)
     · subst hr; exact .inr hm
@@ -265,11 +265,11 @@ theorem tok_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {ι 
     rintro x ⟨r, hr, hm⟩
     simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | hr
-    · simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
       exact .inl (hacc c hc x ⟨r, hrc, hm⟩)
     · subst hr; exact .inr hm
-  have hmem1 : A64.mem s1 = fun a => s.mem.read8 a := by unfold A64.mem; rw [hm1]
+  have hmem1 : NoCompiler.ISA.AArch64.mem s1 = fun a => s.mem.read8 a := by unfold NoCompiler.ISA.AArch64.mem; rw [hm1]
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, hK⟩, ⟨fun x hx => ?_, fun x hx => ?_⟩, fun x hx => ?_⟩
   · -- registers
     intro p hp
@@ -329,11 +329,11 @@ theorem Cap.fp_tokF {c : Cap} {ι : Val} {F F' : TokFp}
 theorem own_lt_nextId {f : Fn} {S : Ty} {d : HCap} (hd : d ∈ S.own) : d.id < f.nextId S := by
   have := Logic.foldr_max_le id _ _ (List.mem_map.2 ⟨d, hd, rfl⟩ : d.id ∈ S.own.map (·.id))
   change d.id ≤ (S.own.map (·.id)).foldr max 0 at this
-  unfold Fn.nextId; omega
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.nextId; omega
 
 theorem caps_lt_nextId {f : Fn} {S : Ty} {d : HCap} (hd : d ∈ f.caps) : d.id < f.nextId S := by
   obtain ⟨i, hi, e, -⟩ := caps_idx hd
-  unfold Fn.nextId; omega
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.nextId; omega
 
 /-- **The own capabilities after the call**: the untouched ones as they were (the callee wrote
     none of their bytes), a borrowed token and the given ranges as the callee's exit says, all
@@ -341,7 +341,7 @@ theorem caps_lt_nextId {f : Fn} {S : Ty} {d : HCap} (hd : d ∈ f.caps) : d.id <
 theorem tok_own {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {m2 : Arm64.Memory}
     {ι ι' ι2 : Val} (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {Fc F' : TokFp}
     (ho : OwnOk f E S.own s.mem ι Fc)
-    {g : Sig} (hg : Fn.tokCalleeOk g = true) {θ ρ : Subst}
+    {g : Sig} (hg : NoCompiler.ISA.AArch64.Typed.Fn.tokCalleeOk g = true) {θ ρ : Subst}
     {srcs : List HCap} (hsrc : g.entryCaps.mapM (f.tokLend S θ) = some srcs)
     (huniq : (srcs.take g.borrow.length).all (fun d =>
       S.own.all fun e => e.id == d.id || !(e.cap.kind == d.cap.kind)) = true)
@@ -593,7 +593,7 @@ theorem afterTokCall_own {f : Fn} {S : Ty} {g : Sig} {θ : Subst} {c : Int} {x :
         (θ ++ g.outVars.zipIdx.map fun (p : Var × Nat) => (p.1, IExpr.var (x + p.2))), none⟩) ∧
     ((f.afterTokCall S g θ c x srcs).own.map (·.id)).Nodup := by
   refine ⟨fun d hd => ?_, ?_⟩
-  · unfold Fn.afterTokCall at hd
+  · unfold NoCompiler.ISA.AArch64.Typed.Fn.afterTokCall at hd
     rcases List.mem_append.1 hd with hd | hd
     · obtain ⟨hm, hp⟩ := List.mem_filter.1 hd
       refine .inl ⟨hm, fun hc => ?_⟩
@@ -607,7 +607,7 @@ theorem afterTokCall_own {f : Fn} {S : Ty} {g : Sig} {θ : Subst} {c : Int} {x :
       refine .inr ⟨i, hi, ?_⟩
       have : g.give[i] = cp := by simpa [List.getElem?_eq_getElem hi] using hz
       rw [this]
-  · unfold Fn.afterTokCall
+  · unfold NoCompiler.ISA.AArch64.Typed.Fn.afterTokCall
     rw [List.map_append]
     refine List.nodup_append.2 ⟨((List.filter_sublist).map _).nodup hown, ?_, ?_⟩
     · exact zipIdx_ids_nodup _ _ _ (fun _ => rfl)
@@ -631,12 +631,12 @@ theorem tokCallAt_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : 
     {t : Word} (hok : f.tokCallAt k S t = true)
     {s1 : Arm64.State} (hm1 : s1.mem = s.mem) (hv1 : s1.vregs = s.vregs)
     (hst1 : s1.status = s.status) (hpc1 : s1.pc = t)
-    (hr1 : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 Reg.x30 = s.pc + 4#64) :
+    (hr1 : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 NoCompiler.ISA.AArch64.Reg.x30 = s.pc + 4#64) :
     ∃ g S' Dg a, f.callees.lookup t = some g ∧ resolved t g Dg ∧ (!g.isPartial || f.sig.isPartial) = true ∧ f.edge (some k) S' (k + 1) = true ∧
       CalleeRun c P D Dg t E.T g a s1 (fun s2 =>
         (s2.pc = f.pcOf (k + 1) ∧ ∃ ι2, Holds f E S' s2 ι2 ∧ ∀ v < f.fresh, ι2 v = ι v) ∨
           (f.Ended s2 ∧ MemOk f E s2.mem)) := by
-  unfold Fn.tokCallAt at hok
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.tokCallAt at hok
   cases hgl : f.callees.lookup t with
   | none => rw [hgl] at hok; cases hok
   | some g =>
@@ -662,7 +662,7 @@ theorem tokCallAt_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : 
   have hE := C.caps
   obtain ⟨Dg, hmeets, hDg, hapart, linked⟩ := hcall _ (lookup_mem hgl)
   obtain ⟨-, -, -, -, -, -, -, he4, -⟩ := structOk_spec C.struct
-  have hret : reg s1 Reg.x30 = f.pcOf (k + 1) := by rw [hx1, hpc, pcOf_succ]
+  have hret : reg s1 NoCompiler.ISA.AArch64.Reg.x30 = f.pcOf (k + 1) := by rw [hx1, hpc, pcOf_succ]
   obtain ⟨Fc, ho⟩ := h.own
   obtain ⟨hPre, hle, hW⟩ := tok_pre C h ho hgok hin hpre hsrc hnd hcs hm1 hr1
   obtain ⟨hc0, hcst, hc16, hsp⟩ := callStack_spec C h hcs
@@ -772,12 +772,12 @@ theorem callAtS_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty
     {t : Word} (hok : f.callAtS k S t = true)
     {s1 : Arm64.State} (hm1 : s1.mem = s.mem) (hv1 : s1.vregs = s.vregs)
     (hst1 : s1.status = s.status) (hpc1 : s1.pc = t)
-    (hr1 : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 Reg.x30 = s.pc + 4#64) :
+    (hr1 : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 NoCompiler.ISA.AArch64.Reg.x30 = s.pc + 4#64) :
     ∃ g S' Dg a, f.callees.lookup t = some g ∧ resolved t g Dg ∧ (!g.isPartial || f.sig.isPartial) = true ∧ f.edge (some k) S' (k + 1) = true ∧
       CalleeRun c P D Dg t E.T g a s1 (fun s2 =>
         (s2.pc = f.pcOf (k + 1) ∧ ∃ ι2, Holds f E S' s2 ι2 ∧ ∀ v < f.fresh, ι2 v = ι v) ∨
           (f.Ended s2 ∧ MemOk f E s2.mem)) := by
-  unfold Fn.callAtS at hok
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.callAtS at hok
   cases hgl : f.callees.lookup t with
   | none => rw [hgl] at hok; cases hok
   | some g =>
@@ -793,7 +793,7 @@ theorem callAtS_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty
   rw [hθ, hcs] at hok
   simp only [Bool.and_eq_true] at hok
   obtain ⟨⟨⟨hin, hpre⟩, hlsok⟩, hedge⟩ := hok
-  cases hls : Typed.Fn.lends (f.styS S) g θ with
+  cases hls : NoCompiler.Typed.Fn.lends (f.styS S) g θ with
   | none => rw [hls] at hlsok; cases hlsok
   | some ls =>
   rw [hls] at hlsok
@@ -801,7 +801,7 @@ theorem callAtS_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty
   replace hlsok := hlsok.1
   obtain ⟨Dg, hmeets, hDg, hapart, linked⟩ := hcall _ (lookup_mem hgl)
   obtain ⟨-, -, -, -, -, -, -, he4, -⟩ := structOk_spec C.struct
-  have hret : reg s1 Reg.x30 = f.pcOf (k + 1) := by rw [hx1, hpc, pcOf_succ]
+  have hret : reg s1 NoCompiler.ISA.AArch64.Reg.x30 = f.pcOf (k + 1) := by rw [hx1, hpc, pcOf_succ]
   obtain ⟨hentry, hPre, hmap, hle, hpost⟩ := callee_setup C h hsep hsp0 hgok (structOk_exits C.struct (lookup_mem hgl)) hf hθ hcs hin hpre
     hls hlsok hm1 hv1 hst1 hpc1 hr1 (by rw [hret]; exact hapart _ hk1)
     (by rw [hret]; exact pcOf_aligned he4 _)
@@ -821,7 +821,7 @@ theorem callAt_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
     {t : Word} (hok : f.callAt k S t = true)
     {s1 : Arm64.State} (hm1 : s1.mem = s.mem) (hv1 : s1.vregs = s.vregs)
     (hst1 : s1.status = s.status) (hpc1 : s1.pc = t)
-    (hr1 : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 Reg.x30 = s.pc + 4#64) :
+    (hr1 : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) (hx1 : reg s1 NoCompiler.ISA.AArch64.Reg.x30 = s.pc + 4#64) :
     ∃ g S' Dg a, f.callees.lookup t = some g ∧ resolved t g Dg ∧ (!g.isPartial || f.sig.isPartial) = true ∧ f.edge (some k) S' (k + 1) = true ∧
       CalleeRun c P D Dg t E.T g a s1 (fun s2 =>
         (s2.pc = f.pcOf (k + 1) ∧ ∃ ι2, Holds f E S' s2 ι2 ∧ ∀ v < f.fresh, ι2 v = ι v) ∨
@@ -848,7 +848,7 @@ theorem call_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
   obtain ⟨hm1, hv1, hst1, hpc1, hr1, hx1⟩ := bl_fields off s
   obtain ⟨g, S', Dg, a, lookup, linked, hgp, hedge, hrun⟩ := callAt_parts C h hpc hsep hsp0 hcall hok hm1 hv1 hst1
     (by rw [hpc1, hpc]) hr1 hx1
-  obtain ⟨hallow, hrun'⟩ := Lower.checkScalar_sound h.run P (Lower.checkScalar_bl off)
+  obtain ⟨hallow, hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkScalar_sound h.run P (NoCompiler.ISA.AArch64.Lowering.checkScalar_bl off)
   exact ⟨g, S', Dg, a, lookup, linked, hgp, hedge, .exec h.run hi hallow hrun', hrun⟩
 
 /-- **A register call** by `blr`, unpacked: the register holds one of the callees the record
@@ -866,7 +866,7 @@ theorem blr_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
       CalleeRun c P D Dg t E.T g a (exec (.blr rn) s) (fun s2 =>
         (s2.pc = f.pcOf (k + 1) ∧ ∃ ι2, Holds f E S' s2 ι2 ∧ ∀ v < f.fresh, ι2 v = ι v) ∨
           (f.Ended s2 ∧ MemOk f E s2.mem)) := by
-  unfold Fn.blrOk at hok
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.blrOk at hok
   cases hr : src? rn with
   | none => rw [hr] at hok; cases hok
   | some r =>
@@ -887,7 +887,7 @@ theorem blr_parts {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
   obtain ⟨hm1, hv1, hst1, hpc1, hr1, hx1⟩ := blr_fields rn s
   obtain ⟨g, S', Dg, a, lookup, linked, hgp, hedge, hrun⟩ := callAt_parts C h hpc hsep hsp0 hcall (hall _ hmem)
     hm1 hv1 hst1 (by rw [hpc1, hrd]) hr1 hx1
-  obtain ⟨hallow, hrun'⟩ := Lower.checkScalar_sound h.run P (Lower.checkScalar_blr rn)
+  obtain ⟨hallow, hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkScalar_sound h.run P (NoCompiler.ISA.AArch64.Lowering.checkScalar_blr rn)
   exact ⟨g, S', Dg, a, _, lookup, linked, hgp, hedge, .exec h.run hi hallow hrun', hrun⟩
 
 /-- **A call**, total. -/
@@ -905,4 +905,4 @@ theorem call_sound {f : Fn} {c : Code} {D : Dom} {E : Env} {P : Perm} {S : Ty}
   have hg : g.isPartial = false := by rw [hp] at hgp; simpa using hgp
   exact ⟨S', hedge, hrun.afterStep hpr hg hd hstep (fun _ hs' => step_det hi trivial hs')⟩
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

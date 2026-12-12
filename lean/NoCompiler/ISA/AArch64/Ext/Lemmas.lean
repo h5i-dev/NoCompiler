@@ -1,11 +1,11 @@
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 
 /-
 Facts about the extension layer the proofs use (not part of the trusted base): an extension
 instruction is never where upstream decodes the word, it writes one vector register and the pc
 and nothing else, and dot product is in the profile (`extAccess` is `pure`).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64
 open Arm64
 
 theorem extAt_none_of_instrAt {c : Code} {pc : Word} {i : Arm64.Instr}
@@ -19,22 +19,22 @@ theorem extAt_none_of_instrAt {c : Code} {pc : Word} {i : Arm64.Instr}
     simp only [Option.bind_some, decodeAll] at h ⊢
     rw [h]
 
-theorem instrAt_none_of_extAt {c : Code} {pc : Word} {i : Ext.Instr}
+theorem instrAt_none_of_extAt {c : Code} {pc : Word} {i : NoCompiler.ISA.AArch64.Ext.Instr}
     (h : extAt c pc = some i) : instrAt c pc = none := by
   cases hi : instrAt c pc with
   | none => rfl
   | some j => rw [extAt_none_of_instrAt hi] at h; cases h
 
 /-- An extension instruction leaves everything but the vector registers and the pc. -/
-theorem Ext.exec_fields (i : Ext.Instr) (s : Arm64.State) :
-    (Ext.exec i s).mem = s.mem ∧ (Ext.exec i s).regs = s.regs ∧ (Ext.exec i s).sp = s.sp ∧
-    (Ext.exec i s).pstate = s.pstate ∧ (Ext.exec i s).status = s.status ∧
-    (Ext.exec i s).pc = s.pc + 4#64 := by
+theorem Ext.exec_fields (i : NoCompiler.ISA.AArch64.Ext.Instr) (s : Arm64.State) :
+    (NoCompiler.ISA.AArch64.Ext.exec i s).mem = s.mem ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).regs = s.regs ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).sp = s.sp ∧
+    (NoCompiler.ISA.AArch64.Ext.exec i s).pstate = s.pstate ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).status = s.status ∧
+    (NoCompiler.ISA.AArch64.Ext.exec i s).pc = s.pc + 4#64 := by
   cases i
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Dot product is in the profile: it touches no memory. -/
-theorem extOk_dot (P : Perm) (i : Ext.Dot.Instr) (s : Arm64.State) : ExtOk P (.dot i) s := trivial
+theorem extOk_dot (P : Perm) (i : NoCompiler.ISA.AArch64.Ext.Dot.Instr) (s : Arm64.State) : ExtOk P (.dot i) s := trivial
 
 /-- `svc` has no access condition: it steps only by `Step.svc`. -/
 theorem access_svc (s : Arm64.State) : access (.system false 0#16) s = .none := rfl
@@ -42,7 +42,7 @@ theorem access_svc (s : Arm64.State) : access (.system false 0#16) s = .none := 
 /-- Where the image has an upstream instruction, a step is that instruction's. -/
 theorem Step.upstream {c : Code} {P P0 : Perm} {s s' : Arm64.State} {i : Arm64.Instr}
     (hi : instrAt c s.pc = some i) (hok0 : InstrOk P0 i s) (h : Step c P s s') :
-    s' = A64.exec i s ∧ InstrOk P i s ∧ (A64.exec i s).status = .Running := by
+    s' = NoCompiler.ISA.AArch64.exec i s ∧ InstrOk P i s ∧ (NoCompiler.ISA.AArch64.exec i s).status = .Running := by
   cases h with
   | exec _ hi' hok hx => rw [hi] at hi'; cases hi'; exact ⟨rfl, hok, hx⟩
   | ext _ he _ _ => rw [extAt_none_of_instrAt hi] at he; cases he
@@ -53,15 +53,15 @@ theorem Step.upstream {c : Code} {P P0 : Perm} {s s' : Arm64.State} {i : Arm64.I
     exact hok0.elim
 
 /-- Where the image has an extension instruction, a step is that instruction's. -/
-theorem Step.extension {c : Code} {P : Perm} {s s' : Arm64.State} {i : Ext.Instr}
+theorem Step.extension {c : Code} {P : Perm} {s s' : Arm64.State} {i : NoCompiler.ISA.AArch64.Ext.Instr}
     (hi : extAt c s.pc = some i) (h : Step c P s s') :
-    s' = Ext.exec i s ∧ ExtOk P i s ∧ (Ext.exec i s).status = .Running := by
+    s' = NoCompiler.ISA.AArch64.Ext.exec i s ∧ ExtOk P i s ∧ (NoCompiler.ISA.AArch64.Ext.exec i s).status = .Running := by
   cases h with
   | exec _ hi' _ _ => rw [instrAt_none_of_extAt hi] at hi'; cases hi'
   | ext _ he hok hx => rw [hi] at he; cases he; exact ⟨rfl, hok, hx⟩
   | svc _ hi' _ _ => rw [instrAt_none_of_extAt hi] at hi'; cases hi'
 
-theorem ExtOk.mono {P P' : Perm} (hp : P.le P') {i : Ext.Instr} {s : Arm64.State}
+theorem ExtOk.mono {P P' : Perm} (hp : P.le P') {i : NoCompiler.ISA.AArch64.Ext.Instr} {s : Arm64.State}
     (h : ExtOk P i s) : ExtOk P' i s := by
   unfold ExtOk at h ⊢
   revert h
@@ -92,8 +92,8 @@ theorem sysOk_mono {P Q : Perm} (hle : P.le Q) {s : Arm64.State} (h : sysEnv.Ok 
   · rw [if_pos ‹_›]; exact hle.write _ this
   · rw [if_neg ‹_›]; exact hle.read _ this
 
-theorem step_top {c : Code} {P : Perm} {s s' : Arm64.State} (h : A64.Step c P s s') :
-    A64.Step c Perm.top s s' := by
+theorem step_top {c : Code} {P : Perm} {s s' : Arm64.State} (h : NoCompiler.ISA.AArch64.Step c P s s') :
+    NoCompiler.ISA.AArch64.Step c Perm.top s s' := by
   cases h with
   | exec h1 h2 h3 h4 => exact .exec h1 h2 (instrOk_mono (Machine.Perm.le_top P) h3) h4
   | ext h1 h2 h3 h4 => exact .ext h1 h2 (ExtOk.mono (Machine.Perm.le_top P) h3) h4
@@ -101,8 +101,8 @@ theorem step_top {c : Code} {P : Perm} {s s' : Arm64.State} (h : A64.Step c P s 
 
 /-- A state that steps under `P` steps the same way under every permission: the machine is
     deterministic and the permission only adds a condition. -/
-theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : A64.Step c P s s₁)
-    (h2 : A64.Step c Perm.top s s') : A64.Step c P s s' := by
+theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : NoCompiler.ISA.AArch64.Step c P s s₁)
+    (h2 : NoCompiler.ISA.AArch64.Step c Perm.top s s') : NoCompiler.ISA.AArch64.Step c P s s' := by
   cases h1 with
   | exec a1 a2 a3 a4 =>
     obtain ⟨rfl, _, _⟩ := Step.upstream a2 a3 h2
@@ -120,4 +120,4 @@ theorem step_restrict {c : Code} {P : Perm} {s s₁ s' : Arm64.State} (h1 : A64.
 
 end Rel
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64

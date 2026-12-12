@@ -32,7 +32,7 @@ private theorem hardware_to_readlink {candidate : Bool} {pick : Selector NoCompi
       cases eq
 
 theorem boot_to_random {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v w x : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s u v w x : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)
     (selected : pick (afterGrowth candidate).os s.integer = tidReply (afterGrowth candidate).os 1)
@@ -61,7 +61,7 @@ theorem boot_to_random {candidate : Bool} {pick : Selector NoCompiler.Deployment
 /-- For either ELF, transport any admitted entropy or readiness result
 to the corresponding getrandom call on the other ELF. -/
 theorem random_response_coupling (candidate initialized : Bool)
-    {s : RV64Mixed.State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {s : NoCompiler.ISA.RV64.Mixed.State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (reached : randomWalk candidate = some s)
     (selected : NoCompiler.Deployment.Linux.GetRandom.Call initialized (fun os => os.vm.perm)
       (afterGrowth candidate).os s.integer out) :

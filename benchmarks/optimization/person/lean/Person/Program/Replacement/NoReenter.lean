@@ -34,9 +34,9 @@ def convCalls : List Word := [0x8be14]
 
 /-- **`hnore`**, from conv's H-cfi and H-call: the original's run of conv's body after its first
     instruction never reaches the patch's domain. -/
-theorem hnore_of {E : SysEnv} {s0 : RV64Mixed.State} (hcfic : CfiHyp E imgL fullDom s0 Dc ec)
+theorem hnore_of {E : SysEnv} {s0 : NoCompiler.ISA.RV64.Mixed.State} (hcfic : CfiHyp E imgL fullDom s0 Dc ec)
     (hcallc : CallHyp E imgL fullDom s0 Dc ec convCalls) :
-    ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
+    ∀ lk : NoCompiler.ISA.RV64.Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc := by
   intro lk hpc hr u ru hu
   refine noReenter hcfic hcallc (fun _ _ => fullDom_mem _) ?_ ?_ hr ?_ ru hu
