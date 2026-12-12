@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.BindLinux
 import NoCompiler.Deployment.Slice
 import RelTests.ElfImage
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
 
 /-! Code-image binding through each ISA's code image (`Deployment.Bind*`) on linked fixtures,
 checked by the kernel: RV64 and AArch64 words, the dynamically linked AArch64 PIE at two load

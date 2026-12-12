@@ -2,6 +2,7 @@ import Person.ConvPreR
 import Person.ConvE2E
 import Person.Conv.FinalImage
 import NoCompiler.Rel.Reorder.Prelude
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The candidate's entry and packing prelude, composed over the final image. -/

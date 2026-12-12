@@ -14,18 +14,18 @@ open Person.Generated.HotPatch.ScansRequant (S)
 
 theorem wAt_S : wAt S 0x8d3ec#64 = [(0xf8, 104)] := by native_decide
 
-theorem stepA_sp (s : NoCompiler.State) :
+theorem stepA_sp (s : NoCompiler.ISA.RV64.State) :
     (Person.ConvGuard.stepA s).reg Reg.sp = s.reg Reg.sp - 0x160 := by
-  simp only [Person.ConvGuard.stepA, State.setPc, State.setReg, State.reg, Reg.sp, evalI]
-  simp [State.upd]
+  simp only [Person.ConvGuard.stepA, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, Reg.sp, evalI]
+  simp [NoCompiler.ISA.RV64.State.upd]
   bv_omega
 
-theorem hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
+theorem hS1 : ∀ (s : NoCompiler.ISA.RV64.State) (x : Word), (NoCompiler.ISA.RV64.Spec.stackRegion s 104).mem x →
     inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x := by
   intro s x hx
   rw [wAt_S, stepA_sp]
   refine ⟨(0xf8, 104), List.mem_singleton_self _, ?_⟩
-  simp only [Spec.stackRegion, Machine.Region.mem] at hx
+  simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at hx
   have : s.reg Reg.sp - 0x160 + (0xf8 : Word) = s.reg Reg.sp - BitVec.ofNat 64 104 := by bv_omega
   show (x - (s.reg Reg.sp - 0x160 + (0xf8 : Word))).toNat < 104
   rw [this]; exact hx

@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 import NoCompiler.ISA.RV64.Rel.LoweredSound
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Replay of straight-line mixed-width RV64 blocks. The schedule locates

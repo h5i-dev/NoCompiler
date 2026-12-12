@@ -2,6 +2,7 @@ import Person.Program.Linux.Contract
 import Person.Program.Caller.Evidence
 import Person.Conv.FastPath.Prelude.Heads
 import Person.Conv.FastPath.Reorder.PairCell
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Exact Person ELF end-to-end objective for the stateful Linux process.
@@ -179,7 +180,7 @@ theorem original_prelude {OS : Type} {model : Model OS} {choose : Selector OS}
       model.permissions model.executable l) :
     ∃ u : Config OS,
       (∃ cut ∈ Person.Fast.LPrelude.cuts, u.cpu.integer.pc = cut.1) ∧
-      (∀ x, ¬ (NoCompiler.Spec.stackRegion l.cpu.integer 352).mem x →
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l.cpu.integer 352).mem x →
         u.cpu.integer.mem x = l.cpu.integer.mem x) ∧
       Person.Conv.FastPath.Kept.KeptL l.cpu.integer u.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose))
@@ -440,9 +441,9 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
       (Person.ConvGuard.OD entryL))
     (readable : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) entryL).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entryL 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entryL 2384).mem x)
     (entryAgree : ∀ x, ¬ Z x → entryR.mem x = entryL.mem x)
-    (rightFrame : ∀ x, ¬ (Spec.stackRegion entryL 2384).mem x →
+    (rightFrame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entryL 2384).mem x →
       r.cpu.integer.mem x = entryR.mem x)
     (wbL : Person.ConvReorder.WB entryL w) (wbR : Person.ConvReorder.WB entryR w)
     (keptL : Person.Conv.FastPath.Kept.KeptL entryL l.cpu.integer)

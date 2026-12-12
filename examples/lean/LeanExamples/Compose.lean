@@ -1,5 +1,6 @@
 import NoCompiler.Tactic
 import RelTests.SumTotal
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

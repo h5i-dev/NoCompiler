@@ -2,6 +2,7 @@ import NoCompiler.Rel.Replacement.MultiRegion
 import NoCompiler.Deployment.RV64.Elf.Basic
 import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 import NoCompiler.Deployment.RV64.Entry
+open NoCompiler.ISA.RV64
 
 /-!
 # ISA-generic whole-program scan combinators and soundness lemmas

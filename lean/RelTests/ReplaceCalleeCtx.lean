@@ -1,6 +1,7 @@
 import RelTests.ReplaceCall3
 import RelTests.ReplaceRV64Facts
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

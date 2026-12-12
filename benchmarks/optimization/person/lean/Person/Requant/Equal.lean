@@ -1,4 +1,5 @@
 import Person.Requant.ContractCandidate
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -25,7 +26,7 @@ def st0 (a b x : Word) : State :=
 
 theorem st0_reg (a b x : Word) (r : NoCompiler.Reg) :
     (st0 a b x).reg r = if r.val = 10 then a else if r.val = 11 then b else if r.val = 12 then x else 0 := by
-  unfold State.reg st0
+  unfold NoCompiler.ISA.RV64.State.reg st0
   split
   · rename_i h; subst h; rfl
   · rfl
@@ -83,7 +84,7 @@ theorem runN_out {u0 : Nat → Word → Word → Word → Word} {c : Code} {m : 
     equivalence. -/
 theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x = uL 0 a b x := by
   have hra : (st0 a b x).reg 1 = 0 := by simp (config := {decide := true}) [st0_reg]
-  have hE : NoCompiler.Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry (st0 a b x) :=
+  have hE : NoCompiler.ISA.RV64.Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry (st0 a b x) :=
     ⟨rfl, rfl, by rw [hra, regionD]; decide, by rw [hra]; decide,
       by rw [show (st0 a b x).reg Reg.sp = 0 by simp (config := {decide := true}) [st0_reg, Reg.sp]]; decide⟩
   have hP : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) (st0 a b x) :=

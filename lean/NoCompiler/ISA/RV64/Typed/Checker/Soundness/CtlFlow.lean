@@ -5,6 +5,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Pop
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Slot
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Edge
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Runner
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -428,7 +429,7 @@ theorem step0_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {op : N
         ⟨_, ι'', rfl, by simp [hpc], hI2, fun y hy => (g y hy).trans (hag y hy)⟩, by simp⟩
       simp only [MOp.step, NoCompiler.ISA.RV64.Lowering.sem, MState.setRegs]
       rw [NoCompiler.ISA.RV64.Lowering.view_setReg s rd _ h0]
-      first | rfl | simp [NoCompiler.ISA.RV64.Lowering.view, State.setReg, State.upd, h0, Ne.symm h0]
+      first | rfl | simp [NoCompiler.ISA.RV64.Lowering.view, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.upd, h0, Ne.symm h0]
     case load d acc a =>
       cases d with
       | none => exact absurd rfl (hn2 acc a)
@@ -519,7 +520,7 @@ theorem step0_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {op : N
           rw [show ((s.setMem (writeLE s.mem (ea s rs off) (s.reg r).toNat StOp.sd.width)).setPc (s.pc + 4)).setPc s.pc =
             s.setMem (writeLE s.mem (ea s rs off) (s.reg r).toNat StOp.sd.width) from rfl] at hI2
           refine ⟨NoCompiler.ISA.RV64.Lowering.view (s.setMem (writeLE s.mem (ea s rs off) (s.reg r).toNat 8)),
-            [.wr (ea s rs off) 8], ?_, ⟨_, ι', rfl, by simp [hpc, State.setMem], hI2, hag⟩, ?_⟩
+            [.wr (ea s rs off) 8], ?_, ⟨_, ι', rfl, by simp [hpc, NoCompiler.ISA.RV64.State.setMem], hI2, hag⟩, ?_⟩
           · simp only [MOp.step, NoCompiler.ISA.RV64.Lowering.sem_accessOk, Bool.true_and, decide_eq_true_eq]
             split
             · rfl
@@ -544,7 +545,7 @@ theorem step0_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {op : N
           f.storeE_sound hst.protFresh hI hA (affine_maxVar ha) hw' (hl : f.storeE q.S w (q.S.reg r) a0 = some S') s.pc
         refine ⟨NoCompiler.ISA.RV64.Lowering.view (s.setMem (writeLE s.mem (a.eval (NoCompiler.ISA.RV64.Lowering.view s)) (s.reg r).toNat w)),
           [.wr (a.eval (NoCompiler.ISA.RV64.Lowering.view s)) w], ?_,
-          ⟨_, ι'', rfl, by simp [hpc, State.setMem], hI', fun y hy => (g y hy).trans (hag y hy)⟩, ?_⟩
+          ⟨_, ι'', rfl, by simp [hpc, NoCompiler.ISA.RV64.State.setMem], hI', fun y hy => (g y hy).trans (hag y hy)⟩, ?_⟩
         · simp only [MOp.step, NoCompiler.ISA.RV64.Lowering.sem_accessOk, Bool.true_and, decide_eq_true_eq]
           split
           · rfl

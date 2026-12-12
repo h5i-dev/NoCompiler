@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Symbolic.Dag.LinSound
 import NoCompiler.ISA.RV64.Model.Mem
 import NoCompiler.ISA.RV64.Rel.Dag.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -232,7 +233,7 @@ theorem DRep.set {s0 : State} {V : Nat → Word} {σ : DSide} {s : State} (h : D
   obtain ⟨hx, ht, hr, hm⟩ := h
   refine ⟨by simp [hx], by simp [ht], ?_, by simp [hm, DSide.set_stores]⟩
   intro r
-  rw [State.setPc_reg, State.reg_setReg, DSide.get_set]
+  rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg, DSide.get_set]
   by_cases h0 : r = 0
   · simp [h0]
   · rw [if_neg h0, if_neg h0]
@@ -342,7 +343,7 @@ theorem dStep_spec {ds ds' : DS} {pc : Word} {σ σ' : DSide} {i : Instr}
     · cases hx
       obtain ⟨hx0, ht, hr', hm⟩ := hr
       refine ⟨⟨by simp [hx0], by simp [ht], fun r => by simp [hr' r, DSide.get], ?_⟩, by simp [hpc]⟩
-      simp only [State.setPc_mem, State.setMem_mem, memOf, eval_add, eval_const]
+      simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem, memOf, eval_add, eval_const]
       rw [← hr' rs1, ← hr' rs2, hm]; rfl
     · cases hx
   | jal | jalr | branch | ecall | unimp => simp [dStep] at h
@@ -405,7 +406,7 @@ theorem dRun_spec (c : Code) (D : Dom) (ira : Nat) :
             have := hrun'.final hf
             subst this
             refine ⟨⟨by simp [hr.1], by simp [hr.2.1], fun r => ?_, by simp [hr.2.2.2]⟩, by simp⟩
-            rw [State.setPc_reg, State.reg_setReg]
+            rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg]
             by_cases h0 : r = 0
             · simp [h0, DSide.get]
             · rw [if_neg h0, if_neg h0]; exact hr.2.2.1 r
@@ -425,7 +426,7 @@ end
 
 
 theorem memOf_outside (s0 : State) {F : Array Atom} (hw : wfTab F = true) (zone : Nat) (m : Mem)
-    {x : Word} (hx : ¬ (Spec.stackRegion s0 zone).mem x) :
+    {x : Word} (hx : ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 zone).mem x) :
     ∀ st, memOf (vals s0 F) st m x = memOf (vals s0 F) (outside F zone st) m x
   | [] => rfl
   | (a, w, y) :: rest => by
@@ -443,7 +444,7 @@ theorem memOf_outside (s0 : State) {F : Array Atom} (hw : wfTab F = true) (zone 
         · rename_i k hb
           simp only [Bool.not_eq_true', decide_eq_false_iff_not, Decidable.not_not] at hk
           have ea := baseOf_eval s0 hw (Prefix.refl F) hb
-          simp only [Spec.stackRegion, Machine.Region.mem, Nat.not_lt] at hx
+          simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, Nat.not_lt] at hx
           rw [ea]
           have hsp : regN s0 2 = s0.reg Reg.sp := rfl
           rw [hsp, stack_diff x (s0.reg Reg.sp) k (BitVec.ofNat 64 zone), BitVec.toNat_sub]

@@ -3,6 +3,7 @@ import Person.Generated.HotPatch.ScansRequant
 import NoCompiler.Deployment.RV64.ControlFlow.RetIn
 import Person.Program.Replacement.HotImage
 import Person.Requant.Equal
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

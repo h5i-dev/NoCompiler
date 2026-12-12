@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
@@ -89,7 +90,7 @@ theorem exploreSegment_eq_some {c : Code} {D : Dom} {cuts : List (Word × Nat)} 
 
 end NoCompiler.ISA.RV64.Rel
 
-namespace NoCompiler.Exec
+namespace NoCompiler.ISA.RV64.Exec
 
 /-- Strengthen a checked execution by a property of the final state of each concrete run. -/
 theorem refine_of_run {c : Code} {P : Perm} {D : Dom} {Q Post : State → Prop} {s : State}
@@ -102,9 +103,9 @@ theorem refine_of_run {c : Code} {P : Perm} {D : Dom} {Q Post : State → Prop} 
     exact .step inside existsStep fun u step =>
       ih u step (fun t tail => post t (.step inside (step.mono (Machine.Perm.le_top _)) tail))
 
-end NoCompiler.Exec
+end NoCompiler.ISA.RV64.Exec
 
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- Add a Lean predicate to normal returns while retaining the callee's exit
     contract and permissions. The result can be passed directly to `VerifiedImg.call`. -/
@@ -122,4 +123,4 @@ theorem VerifiedImg.refine_return {α : Type} {c : Code} {D : Dom} {entry : Word
     · exact Or.inl ⟨live, pc, preserved, old, post live⟩
     · exact Or.inr exit
 
-end NoCompiler
+end NoCompiler.ISA.RV64

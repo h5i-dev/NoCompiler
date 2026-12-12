@@ -1,6 +1,7 @@
 import Std.Tactic.BVDecide
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Rel.Checker.Gen.Progress
+open NoCompiler.ISA.RV64
 
 /-!
 # RV64 progress conditions (`Gen.Progress`)
@@ -113,9 +114,9 @@ theorem exec_some {ρ : Env} {σ : Side} {s : State} {i : Instr} {p : Word} (hpc
 /-- **Progress.** Where `need` holds, an RV64 state represented by a symbolic one steps. -/
 theorem progress : Gen.Progress mach isa need := by
   intro c ρ σ s p hr hp hneed
-  have hpc : State.pc s = p := by have := hr.1; rw [hp] at this; exact this
-  have hlive : State.exit s = none := hr.2.1
-  have hreg : ∀ r : Reg, State.reg s r = (Gen.get σ r.val).W ρ := fun r => by
+  have hpc : NoCompiler.ISA.RV64.State.pc s = p := by have := hr.1; rw [hp] at this; exact this
+  have hlive : NoCompiler.ISA.RV64.State.exit s = none := hr.2.1
+  have hreg : ∀ r : Reg, NoCompiler.ISA.RV64.State.reg s r = (Gen.get σ r.val).W ρ := fun r => by
     have := hr.2.2.1 r.val r.isLt
     simpa [mach, regN, r.isLt] using this
   cases hi : c.instr p with

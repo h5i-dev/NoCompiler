@@ -1,5 +1,6 @@
 import PersonScan.FirstMapCell
 import Person.Fast.LeftCellReplay
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Lift the bounded original cell prefix from the common data view to
@@ -52,7 +53,7 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
     (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion l.cpu.integer 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l.cpu.integer 2384).mem x)
     (stackLo : 2384 ≤ (l.cpu.integer.reg 2).toNat)
     (stackHi : (l.cpu.integer.reg 2).toNat ≤ 0x1000000000000000)
     (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) l.cpu.integer finish)
@@ -81,8 +82,8 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
   have viewedPre := Person.Conv.FastPath.CandidatePre.pre_agz T pre
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have viewedLayout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion common 2384).mem x := by
-    simpa only [Spec.stackRegion, ← sp] using layout
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion common 2384).mem x := by
+    simpa only [NoCompiler.ISA.RV64.Spec.stackRegion, ← sp] using layout
   obtain ⟨head, _, ⟨⟨pc, rank⟩, frame, _, saved, params, inputs, shape, remaining⟩,
     prelude, tail, _⟩ := LeftTypedHead.typed_guarded_rank_zero T viewedEntry viewedPre guard counted
   obtain ⟨_, _, inv⟩ := left_nest_head viewedEntry viewedPre guard pc rank frame saved params

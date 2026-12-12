@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Geometry
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -76,7 +77,7 @@ theorem Fn.slotStore_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
   have hA' := below_sp_toNat (s0.reg Reg.sp) Fr.size J (by omega) (by have := hg.slot J hj; have := (s0.reg Reg.sp).isLt; omega)
   generalize hA : s0.reg Reg.sp - BitVec.ofNat 64 Fr.size + BitVec.ofNat 64 J = A at hsame hother hb hal hA'
   -- the written bytes are the slot's, in no capability
-  have hfree : ∀ x, (8 ≤ (x - A).toNat) ∨ ((Spec.stackRegion s0 f.sig.stack).mem x ∧
+  have hfree : ∀ x, (8 ≤ (x - A).toNat) ∨ ((NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x ∧
       ¬ f.inFrame s0 Fr.size x) := by
     intro x
     by_cases hx : 8 ≤ (x - A).toNat
@@ -95,11 +96,11 @@ theorem Fn.slotStore_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
   refine ⟨hI.facts, by simpa using hI.regs, hI.prot, ?_, hI.sep, hI.stack, hI.perm, hI.ids,
     by simpa using hI.sp, by simpa using hI.live, hI.depth, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
   · intro c hc
-    simp only [State.setPc_mem, State.setMem_mem]
+    simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem]
     exact Cap.valid_congr (hI.valid c hc) (fun x hx => (hcaps c hc x hx).symm)
   · intro p hp
     simp only [List.mem_append, List.mem_filter, bne_iff_ne, ne_eq] at hp
-    simp only [State.setPc_mem, State.setMem_mem]
+    simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem]
     rcases hp with hp | ⟨hp, hpj⟩
     · split at hp
       · rename_i e he

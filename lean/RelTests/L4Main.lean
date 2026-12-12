@@ -1,6 +1,7 @@
 import RelTests.ReplaceMainCtx
 import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.L2
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Lowered
 import NoCompiler.Rel.Checker.Gen.Sound
 import NoCompiler.ISA.RV64.Rel.SoundStep
 import NoCompiler.ISA.RV64.Rel.Checker.Uni
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -512,13 +513,13 @@ theorem holds_init {σ : Side} {s : State} (hrep : Gen.Rep mach 1 ρ σ s)
     (hret : aligned (ρ.w 1) 4) : Holds ρ { side := σ } (view s) where
   pc := hrep.1
   live := hrep.2.1
-  x0 := by simp [view, State.reg]
+  x0 := by simp [view, NoCompiler.ISA.RV64.State.reg]
   regs r hr := by
     have := hrep.2.2.1 r.val r.isLt
     simpa [mach, regN, Gen.get, view] using this
   slot0 := by
     have := hrep.2.2.1 0 (by decide)
-    simpa [mach, regN, Gen.get, State.reg] using this.symm
+    simpa [mach, regN, Gen.get, NoCompiler.ISA.RV64.State.reg] using this.symm
   mem := hrep.2.2.2.2.1
   tmp _ hT := by cases hT
   ret := hret
@@ -529,7 +530,7 @@ theorem rep_of_holds {q : FlowState} {t : State} (h : Holds ρ q (view t)) :
   · intro r hr
     by_cases h0 : r = 0
     · subst h0
-      simpa [mach, regN, Gen.get, State.reg] using h.slot0.symm
+      simpa [mach, regN, Gen.get, NoCompiler.ISA.RV64.State.reg] using h.slot0.symm
     · have := h.regs ⟨r, hr⟩ h0
       simpa [mach, regN, Gen.get, view, hr] using this
   · intro k hk; exact absurd hk (Nat.not_lt_zero _)
@@ -538,7 +539,7 @@ theorem get_W {σ : Side} {s : State} (hrep : Gen.Rep mach 1 ρ σ s) (r : Reg) 
     (σ.get r).W ρ = s.reg r := by
   by_cases h0 : r.val = 0
   · have : r = 0 := Fin.ext h0
-    subst this; simp [Side.get, State.reg]
+    subst this; simp [Side.get, NoCompiler.ISA.RV64.State.reg]
   · have := hrep.2.2.1 r.val r.isLt
     simp only [Side.get, h0, ↓reduceIte]
     simpa [mach, regN, Gen.get] using this.symm

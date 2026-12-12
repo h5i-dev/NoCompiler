@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NRun
 import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
 import NoCompiler.ISA.AArch64.Rel.DagRun
+open NoCompiler.ISA.RV64
 
 /-! Address-region decisions and a reordered load/store through each DAG checker. -/
 

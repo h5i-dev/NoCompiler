@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Right.OutputZoneRows
 import Person.Conv.FastPath.Prelude.RightRankZero
 import Person.Conv.FastPath.Epilogue
+open NoCompiler.ISA.RV64
 
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/

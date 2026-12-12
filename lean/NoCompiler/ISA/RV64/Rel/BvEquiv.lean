@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.Rel.Symbolic.Arithmetic.BvTerm
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

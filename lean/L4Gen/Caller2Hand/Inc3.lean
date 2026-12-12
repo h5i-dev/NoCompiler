@@ -1,5 +1,6 @@
 import L4Gen.Caller2R1.Elf
 import NoCompiler.ISA.RV64.Rel.Composition.RegionHand
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -37,11 +38,11 @@ theorem eq (T : Typed.TokEnv) :
   refine ⟨(l.setReg 10 (l.reg 10 + 3)).setPc (l.reg 1), ?_, ?_⟩
   · rw [straight_bind (hin l _ hlive hpc' (by decide)) (hpc' ▸ i0) rfl]
     simp only [exec, Option.bind_some]
-    rw [straight_bind (hin _ 0x1000a0 (by simp [State.setPc, hlive]) (by simp [State.setPc, hpc']) (by decide))
-        (by simp [State.setPc, hpc']; exact i1) rfl]
+    rw [straight_bind (hin _ 0x1000a0 (by simp [NoCompiler.ISA.RV64.State.setPc, hlive]) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']) (by decide))
+        (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']; exact i1) rfl]
     simp only [exec, Option.bind_some]
-    rw [straight_bind (hin _ 0x1000a4 (by simp [State.setPc, hlive]) (by simp [State.setPc, hpc']) (by decide))
-        (by simp [State.setPc, hpc']; exact i2) rfl]
+    rw [straight_bind (hin _ 0x1000a4 (by simp [NoCompiler.ISA.RV64.State.setPc, hlive]) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']) (by decide))
+        (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']; exact i2) rfl]
     simp only [exec, jumpTo, setReg_zero, setReg_setPc, setPc_setPc, setPc_reg,
       setReg_setReg, setReg_reg_self _ _ _ (by decide : (10 : Reg) ≠ 0),
       setReg_reg_ne _ _ _ _ (by decide : (1 : Reg) ≠ 10)]
@@ -53,11 +54,11 @@ theorem eq (T : Typed.TokEnv) :
     rw [hra1, ite_eq_left_of_eq_true _ _ (eq_true hal1), Option.bind_some, hsum, straight_stop hout]
   · rw [straight_bind (hin l _ hlive hpc' (by decide)) (hpc' ▸ j0) rfl]
     simp only [exec, Option.bind_some]
-    rw [straight_bind (hin _ 0x1000a0 (by simp [State.setPc, hlive]) (by simp [State.setPc, hpc'])
-        (by decide)) (by simp [State.setPc, hpc']; exact j1) rfl]
+    rw [straight_bind (hin _ 0x1000a0 (by simp [NoCompiler.ISA.RV64.State.setPc, hlive]) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc'])
+        (by decide)) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']; exact j1) rfl]
     simp only [exec, Option.bind_some]
-    rw [straight_bind (hin _ 0x1000a4 (by simp [State.setPc, hlive]) (by simp [State.setPc, hpc'])
-        (by decide)) (by simp [State.setPc, hpc']; exact j2) rfl]
+    rw [straight_bind (hin _ 0x1000a4 (by simp [NoCompiler.ISA.RV64.State.setPc, hlive]) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc'])
+        (by decide)) (by simp [NoCompiler.ISA.RV64.State.setPc, hpc']; exact j2) rfl]
     simp only [exec, jumpTo, setReg_zero, setPc_setPc, setPc_reg,
       setReg_reg_ne _ _ _ _ (by decide : (1 : Reg) ≠ 10)]
     have hra1 : (l.reg 1 + BitVec.signExtend 64 (0 : BitVec 12)) &&& ~~~1 = l.reg 1 := hra

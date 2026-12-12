@@ -224,7 +224,10 @@ pub(crate) fn auto_prove(
         let f = tmp.join(format!("{stem}_{tname}.lean"));
         write(
             &f,
-            &evidence.module(&format!("{}\nopen NoCompiler\n\n{thm}", imports.join("\n"))),
+            &evidence.module(&format!(
+                "{}\nopen NoCompiler NoCompiler.ISA.RV64\n\n{thm}",
+                imports.join("\n")
+            )),
         )?;
         let lr = run_lean(&f, false, Some(secs));
         let errs: Vec<&str> = lr
@@ -284,7 +287,7 @@ pub(crate) fn write_slots(
         "to each lemma; `nocompiler equiv dev lemmas FILE.lem --lean-check` checks the statements. -/"
             .into(),
         String::new(),
-        "open NoCompiler".into(),
+        "open NoCompiler NoCompiler.ISA.RV64".into(),
         String::new(),
     ];
     for (name, prop, why) in open {
@@ -435,7 +438,11 @@ pub(crate) fn check_dagn(
                     imps.push(i);
                 }
             }
-            let text = format!("{}\n\nopen NoCompiler\n\n{}", proofs.1, auto.join("\n"));
+            let text = format!(
+                "{}\n\nopen NoCompiler NoCompiler.ISA.RV64\n\n{}",
+                proofs.1,
+                auto.join("\n")
+            );
             head = imps.join("\n")
                 + "\n"
                 + &head.replacen(

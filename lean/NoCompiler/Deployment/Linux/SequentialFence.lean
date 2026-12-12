@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Observable
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux
 open NoCompiler.Rel
@@ -94,6 +95,6 @@ theorem SequentialFence.trace_mono {OS : Type} {img fetch}
     Core.TracePrefix c.cpu.integer.trace t.cpu.integer.trace := by
   cases step with
   | other _ step => exact monotone _ _ step
-  | fence _ _ _ => exact ⟨[], by simp [fenceSuccessor, State.setPc]⟩
+  | fence _ _ _ => exact ⟨[], by simp [fenceSuccessor, NoCompiler.ISA.RV64.State.setPc]⟩
 
 end NoCompiler.Deployment.Linux

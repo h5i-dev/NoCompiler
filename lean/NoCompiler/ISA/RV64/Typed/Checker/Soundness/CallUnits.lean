@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallTok
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -14,7 +15,7 @@ variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 /-- The allocator's units at the entry that miss the Pool and the stack are units under `F`. -/
 def Fn.UnitFrame (f : Fn) (T : TokEnv) (a : Val × TokFp) (s0 : State) (F : TokFp) : Prop :=
   ∀ r, (T heapTok).unit (a.2 heapTok) r → (∀ x, r.mem x → ¬ f.sig.pool a.1 a.2 x ∧
-    ¬ (Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r
 
 theorem Fn.unitFrame_entry (a : Val × TokFp) (s0 : State) : f.UnitFrame T a s0 a.2 :=
   fun _ hr _ => hr
@@ -27,7 +28,7 @@ theorem Fn.unitFrame_call (hst : f.StructSpec) {a : Val × TokFp} {S : STy} {s :
     (hheld : f.callHeldOk S g ls = true) (hstk : S.depth + g.stack ≤ f.sig.stack)
     {s1 : State} (hregs : ∀ r : Reg, r ≠ 1 → s1.reg r = s.reg r) {Fg : TokFp}
     (hQ5 : ∀ r, (T heapTok).unit (Ft heapTok) r → (∀ x, r.mem x → ¬ g.pool (IExpr.upd ι θ) Ft x ∧
-      ¬ (Spec.stackRegion s1 g.stack).mem x) → (T heapTok).unit (Fg heapTok) r) :
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s1 g.stack).mem x) → (T heapTok).unit (Fg heapTok) r) :
     f.UnitFrame T a s0 (callF g Ft Fg) := by
   unfold Fn.callHeldOk at hheld
   simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true] at hheld
@@ -44,7 +45,7 @@ theorem Fn.unitFrame_call (hst : f.StructSpec) {a : Val × TokFp} {S : STy} {s :
     · -- the callee's Pool lies in exclusive held capabilities; none of them meets `r`
       obtain ⟨i, hl, hm, hex, hfz, hor⟩ := f.pool_in hI hok hls htx hp
       obtain ⟨rg, hrg, hmx⟩ := (hI.perm _ hm x hfz).2 hex
-      simp only [Spec.perm, Sig.spec, Sig.writeRegions, List.mem_append, List.mem_flatMap,
+      simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, Sig.writeRegions, List.mem_append, List.mem_flatMap,
         List.mem_filter, List.mem_singleton] at hrg
       rcases hrg with ⟨e0, ⟨he0, -⟩, hre⟩ | rfl
       · simp only [Sig.entryCaps, List.mem_append, List.mem_map] at he0

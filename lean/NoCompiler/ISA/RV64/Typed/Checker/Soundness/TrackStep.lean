@@ -1,6 +1,7 @@
 import NoCompiler.Typed.Checker.Track
 import NoCompiler.Typed.Checker.TrackFill
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Values
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -73,7 +74,7 @@ def AState.ok (m0 : Word → Byte) (d : Word) (G : Nat → Byte) (n : Nat) (A : 
 
 theorem reg_setReg_setPc (s : State) {rd : Reg} (v : Word) (p : Word) (r : Reg) (hrd : rd ≠ 0) :
     ((s.setReg rd v).setPc p).reg r = if r = rd then v else s.reg r := by
-  simp only [State.setPc, State.setReg, hrd, if_false, State.reg, State.upd]
+  simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hrd, if_false, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd]
   split
   · rename_i h; subst h; simp
     intro h'; exact absurd h'.symm hrd
@@ -89,7 +90,7 @@ theorem AState.ok_set {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s) 
   have hcur : ((s.setReg rd v).setPc p).reg A.cur = s.reg A.cur := by
     rw [reg_setReg_setPc s v p _ hrd0, if_neg (Ne.symm hrd)]
   have hmem : ((s.setReg rd v).setPc p).mem = s.mem := by
-    simp [State.setPc, State.setReg]; split <;> rfl
+    simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg]; split <;> rfl
   refine ⟨?_, ?_, ?_⟩
   · simp only [AState.set]; rw [hcur]; exact hn
   · simp only [AState.set]; rw [hcur, hmem]; exact hc
@@ -179,7 +180,7 @@ theorem regStep_ok {m0 d G n} {A A' : AState} {s s' : State} (h : A.ok m0 d G n 
     split at hs
     · rename_i h0
       cases hs; subst h0
-      simp only [State.setReg, if_true]
+      simp only [NoCompiler.ISA.RV64.State.setReg, if_true]
       exact AState.ok_setPc h _
     · split at hs
       · cases hs
@@ -202,7 +203,7 @@ theorem AState.ok_advance {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n
   have hrd : ((s.setReg rd (s.reg A.cur + BitVec.ofNat 64 imm)).setPc p).reg rd = s.reg A.cur + BitVec.ofNat 64 imm := by
     rw [reg_setReg_setPc s _ p rd hrd0, if_pos rfl]
   have hmem : ((s.setReg rd (s.reg A.cur + BitVec.ofNat 64 imm)).setPc p).mem = s.mem := by
-    simp [State.setPc, State.setReg]; split <;> rfl
+    simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg]; split <;> rfl
   have hcnt : (s.reg A.cur + BitVec.ofNat 64 imm - d).toNat + (A.δ - imm) = (s.reg A.cur - d).toNat + A.δ := by
     have : (s.reg A.cur + BitVec.ofNat 64 imm - d).toNat = (s.reg A.cur - d).toNat + imm := by
       have e : s.reg A.cur + BitVec.ofNat 64 imm - d = (s.reg A.cur - d) + BitVec.ofNat 64 imm := by bv_omega
@@ -608,7 +609,7 @@ theorem tstep_ok {m0 : Word → Byte} {d srcB : Word} {n : Nat} {S : STy} {P : P
     · subst hrd
       simp only [tstep, Option.some.injEq] at ht
       subst ht
-      simp only [exec, State.setReg, if_true, jumpTo] at hx
+      simp only [exec, NoCompiler.ISA.RV64.State.setReg, if_true, jumpTo] at hx
       split at hx
       · cases hx; exact AState.ok_setPc h _
       · cases hx
@@ -620,7 +621,7 @@ theorem tstep_ok {m0 : Word → Byte} {d srcB : Word} {n : Nat} {S : STy} {P : P
     · subst hrd
       simp only [tstep, Option.some.injEq] at ht
       subst ht
-      simp only [exec, State.setReg, if_true, jumpTo] at hx
+      simp only [exec, NoCompiler.ISA.RV64.State.setReg, if_true, jumpTo] at hx
       split at hx
       · cases hx; exact AState.ok_setPc h _
       · cases hx
@@ -732,7 +733,7 @@ theorem exec_pc {i : Instr} {s s' : State} (hx : exec i s = some s') :
     | .jalr _ _ _ => True
     | _ => s'.pc = s.pc + 4 := by
   cases i <;> simp only [exec, jumpTo] at hx ⊢ <;>
-    (repeat split at hx) <;> (try cases hx) <;> simp_all [State.setPc, State.setReg, State.setMem] <;>
+    (repeat split at hx) <;> (try cases hx) <;> simp_all [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setMem] <;>
     (try split <;> rfl)
 
 end NoCompiler.ISA.RV64.Typed.Track
@@ -1073,7 +1074,7 @@ theorem edgeFacts_holds {S : STy} {ι : Val} {k k' : Nat} {i : Instr} {s s' : St
         unfold jumpTo at hx
         split at hx
         · cases hx
-          simp only [State.setPc] at hpc'
+          simp only [NoCompiler.ISA.RV64.State.setPc] at hpc'
           have htg := Fn.target_of_pc (f := f) (off := off) (by decide) hsz hk hk' (by rw [← hpc', hpc])
           by_cases hkk : k' = k + 1
           · rw [if_neg (fun h => h.2 hkk), if_neg (fun h => h.2 htg)]; simp
@@ -1081,7 +1082,7 @@ theorem edgeFacts_holds {S : STy} {ι : Val} {k k' : Nat} {i : Instr} {s s' : St
         · cases hx
       · rename_i hev
         cases hx
-        simp only [State.setPc] at hpc'
+        simp only [NoCompiler.ISA.RV64.State.setPc] at hpc'
         have hk1 : k' = k + 1 :=
           (Fn.pcOf_inj_le (f := f) (by omega) (by omega) (by omega)
             (by rw [Fn.pcOf_succ, ← hpc, ← hpc'])).symm
@@ -1194,10 +1195,10 @@ theorem Fn.check_sound_pat (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
       intro x hx1 hr1 hx
       have hra := Fn.Typed.reg_entry hst htk0 hS (show S.reg 1 = some (.var x) from hr1)
         (lookup_mem hx1)
-      simp only [exec, jumpTo, State.setReg, if_true] at hx
+      simp only [exec, jumpTo, NoCompiler.ISA.RV64.State.setReg, if_true] at hx
       split at hx
       · cases hx
-        simp only [State.setPc] at hpc'
+        simp only [NoCompiler.ISA.RV64.State.setPc] at hpc'
         rw [hra, show BitVec.signExtend 64 (0 : BitVec 12) = 0 from by decide,
           show s0.reg 1 + (0 : Word) = s0.reg 1 from by simp,
           and_not_one_of_aligned he.retAligned] at hpc'
@@ -1297,7 +1298,7 @@ theorem Fn.check_sound_pat (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hpt
         obtain ⟨hi0, -⟩ := hpt
         subst hi0
-        simp only [exec, jumpTo, State.setReg, if_true] at hx
+        simp only [exec, jumpTo, NoCompiler.ISA.RV64.State.setReg, if_true] at hx
         split at hx
         · cases hx; exact hJk
         · cases hx
@@ -1319,7 +1320,7 @@ theorem Fn.check_sound_pat (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
           rw [Params.eval_nb] at hni
           have hcount : (s.reg (t.frame k).cur - s0.reg C.dr).toNat + (t.frame k).δ = (C.P.w * (s0.reg C.nr).toNat) := by
             omega
-          simp only [exec, jumpTo, State.setReg, if_true] at hx
+          simp only [exec, jumpTo, NoCompiler.ISA.RV64.State.setReg, if_true] at hx
           split at hx
           · cases hx
             have hc := hJk.2.1

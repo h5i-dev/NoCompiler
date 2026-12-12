@@ -1,5 +1,6 @@
 import Person.Requant.Equal
 import NoCompiler.Rel.Checker.Gen.Retarget
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

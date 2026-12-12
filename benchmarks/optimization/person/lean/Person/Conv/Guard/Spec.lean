@@ -1,5 +1,6 @@
 import Person.Conv.Guard.Basic
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # `Guard` in plain form

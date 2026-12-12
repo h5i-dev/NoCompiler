@@ -1,5 +1,6 @@
 import PersonScan.DisjointNestRule
 import Person.Fast.RightRepackEntry
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux
 

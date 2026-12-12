@@ -1,5 +1,6 @@
 import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Model.Spec
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -21,7 +22,7 @@ During the run: the permission is one region per capability (read-only for `ro`,
 writable for `rw` and for the regions of a token) and the stack region (M7). Every
 access stays in it (decision 10: byte by byte), as `Step` enforces.
 
-Exit (Q1–Q4), at the return address: sp, gp, tp, s0–s11 as on entry (`Spec.Done`); a
+Exit (Q1–Q4), at the return address: sp, gp, tp, s0–s11 as on entry (`NoCompiler.ISA.RV64.Spec.Done`); a
 valuation extending the entry one on the `out` variables under which the `out`
 registers have their types and the exit constraint holds; the borrowed capabilities,
 with their exit fields, and the given ones valid and separated; every byte of a token
@@ -40,10 +41,10 @@ def RegsHave (ι : Val) (s : State) (rs : List (Reg × IExpr)) : Prop :=
 def Pre (T : TokEnv) (ι : Val) (F : TokFp) (s : State) : Prop :=
   RegsHave ι s σ.inRegs ∧ σ.pre.holds ι ∧
     (∀ c ∈ σ.entryCaps, c.valid T ι F s.mem) ∧ Separated ι F σ.entryCaps ∧
-    (∀ c ∈ σ.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s σ.stack).mem x) ∧
+    (∀ c ∈ σ.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s σ.stack).mem x) ∧
     σ.stack ≤ (s.reg Reg.sp).toNat
 
-/-- The exit conditions Q2–Q4 (Q1 is `Spec.Done`'s `Preserved`). -/
+/-- The exit conditions Q2–Q4 (Q1 is `NoCompiler.ISA.RV64.Spec.Done`'s `Preserved`). -/
 def Post (T : TokEnv) (ι : Val) (F : TokFp) (s : State) (s' : State) : Prop :=
   ∃ ι' : Val, ∃ F' : TokFp, (∀ x, x ∉ σ.outVars → ι' x = ι x) ∧
     RegsHave ι' s' σ.outRegs ∧ σ.post.holds ι' ∧
@@ -51,7 +52,7 @@ def Post (T : TokEnv) (ι : Val) (F : TokFp) (s : State) (s' : State) : Prop :=
     (∀ c ∈ σ.fresh, ∀ x, c.fp ι' F' x → σ.pool ι F x) ∧
     -- Q5: the allocator's units that miss the Pool and the stack survive
     (∀ r, (T heapTok).unit (F heapTok) r → (∀ x, r.mem x → ¬ σ.pool ι F x ∧
-      ¬ (Spec.stackRegion s σ.stack).mem x) → (T heapTok).unit (F' heapTok) r)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s σ.stack).mem x) → (T heapTok).unit (F' heapTok) r)
 
 /-- The signature as a specification: the logical argument is the valuation of the
     parameters and the footprints of the entry tokens. -/

@@ -2,6 +2,7 @@ import NoCompiler.Deployment.L2
 import NoCompiler.Deployment.MixedBinding
 import NoCompiler.Deployment.Linux.AnonymousMmap
 import NoCompiler.Deployment.Linux.External
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux.OffsetHeap
 open NoCompiler.Rel
@@ -125,9 +126,9 @@ local macro "heap_hw" word:term : tactic => `(tactic|
          · first | exact True.intro | exact byteAccess rfl
          · first
            | decide
-           | simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Prod.fst,
+           | simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, Prod.fst,
                LdOp.width, StOp.width, align_byte, ite_eq_left, Option.map_some, Option.isSome_some]
-   simp (disch := decide) only [Execution.follow, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec,
+   simp (disch := decide) only [Execution.follow, NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec,
      Option.map_some, Option.getD_some, Prod.fst, align_byte, ite_eq_left, ite_eq_right]))
 
 local macro "heap_sys" proof:tacticSeq : tactic => `(tactic|

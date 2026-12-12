@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Reorder.Core
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -30,7 +30,7 @@ Assumptions, each one of them part of the trusted base:
   that issues any other syscall has no successor here, so no proof about it
   goes through.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 def sysRead : Word := 63
 def sysWrite : Word := 64
@@ -63,4 +63,4 @@ inductive Sys : State → State → Prop
       (s.reg Reg.a7 = sysExit ∨ s.reg Reg.a7 = sysExitGroup) →
       Sys s ((s.halt (s.reg Reg.a0)).emit (.exit (s.reg Reg.a0)))
 
-end NoCompiler
+end NoCompiler.ISA.RV64

@@ -6,14 +6,14 @@ correctness, so that the per-instruction part of the soundness proof is written 
 
 A `Runner` gives the predicate `R` to prove at the current state, `next` for the state one
 instruction later, and `later` for a state after a callee returned (or a final one).
-`Runner.total` is `Reach` (all three the same, Theorems A-C). `Runner.fuel n` is `ReachP` with
+`NoCompiler.ISA.RV64.Runner.total` is `Reach` (all three the same, Theorems A-C). `NoCompiler.ISA.RV64.Runner.fuel n` is `ReachP` with
 `n + 1` steps of fuel: one step leaves `n`; a call (its instruction, then the callee's run)
 leaves at most `n`. The callee judgment is `VerifiedImg` for total runs and `VerifiedImgP` for
-partial ones; both cross the shared call boundary `Spec.callContract` (`Core.CallContract.Holds`).
+partial ones; both cross the shared call boundary `NoCompiler.ISA.RV64.Spec.callContract` (`Core.CallContract.Holds`).
 
 No checker definitions here.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- The instructions the call rule handles: `jal ra`, `jalr ra` (calls) and `jalr` (tail calls). -/
 def Instr.IsCall : Instr → Prop
@@ -37,7 +37,7 @@ structure Runner (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) where
   /-- A call: the instruction at `s` enters the callee at `s₁`, whose whole run is one step. -/
   call : ∀ {α : Type} {Dg : Dom} {entry : Word} {sp : Spec α} {s s₁ : State} {i : Instr},
     D.mem s.pc → s.exit = none → c.instr s.pc = some i → i.IsCall → InstrOk P i s →
-    NoCompiler.exec i s = some s₁ → callee Dg entry sp → ∀ a, Entry Dg entry s₁ → sp.pre a s₁ → Dg.sub D →
+    NoCompiler.ISA.RV64.exec i s = some s₁ → callee Dg entry sp → ∀ a, Entry Dg entry s₁ → sp.pre a s₁ → Dg.sub D →
     (sp.perm a s₁).le P →
     (∀ s', sp.Done a s₁ s' → (∀ x, ¬ (sp.perm a s₁).writable x → s'.mem x = s₁.mem x) →
       later s') →
@@ -47,7 +47,7 @@ variable {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}
 
 namespace Runner
 
-/-- What `exec` leaves must satisfy `next`; a fault never does (as `Reach.opt`). -/
+/-- What `exec` leaves must satisfy `next`; a fault never does (as `NoCompiler.ISA.RV64.Reach.opt`). -/
 def optR (rn : Runner c P D Q) : Option State → Prop
   | none => False
   | some s => rn.next s
@@ -58,7 +58,7 @@ def optR (rn : Runner c P D Q) : Option State → Prop
 end Runner
 
 -- never unfolded by unification (a goal `optR (exec i s)` would reduce through `exec`)
-attribute [irreducible] Runner.optR
+attribute [irreducible] NoCompiler.ISA.RV64.Runner.optR
 
 /-- Total runs: `Reach` (the checker's Theorems A-C). -/
 def Runner.total (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) : Runner c P D Q where
@@ -69,10 +69,10 @@ def Runner.total (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) : Runner c
   later_next := fun _ h => h
   done := fun _ h => .done h
   done_later := fun _ h => .done h
-  exec := fun hd hx hi hok hs h => Reach.exec_step hd hx hi hok (by rw [hs, Reach.opt_some]; exact h)
-  sys := fun hd hx hi hok hex h => Reach.sys_step hd hx hi hok hex h
+  exec := fun hd hx hi hok hs h => NoCompiler.ISA.RV64.Reach.exec_step hd hx hi hok (by rw [hs, NoCompiler.ISA.RV64.Reach.opt_some]; exact h)
+  sys := fun hd hx hi hok hex h => NoCompiler.ISA.RV64.Reach.sys_step hd hx hi hok hex h
   call := fun hd hx hi _ hok hs hg a he hpre hD hP k =>
-    Reach.exec_step hd hx hi hok (by rw [hs, Reach.opt_some]; exact VerifiedImg.call hg a he hpre hD hP k)
+    NoCompiler.ISA.RV64.Reach.exec_step hd hx hi hok (by rw [hs, NoCompiler.ISA.RV64.Reach.opt_some]; exact VerifiedImg.call hg a he hpre hD hP k)
 
 /-- Total runs toward the next program point: `Reach` of the goal `Q` or of `G` (the program-point
     driver `Core.Reach.points` takes `G` to be "a point of smaller rank"). -/
@@ -84,10 +84,10 @@ def Runner.toward (c : Code) (P : Perm) (D : Dom) (Q G : State → Prop) : Runne
   later_next := fun _ h => h
   done := fun _ h => .done (.inl h)
   done_later := fun _ h => .done (.inl h)
-  exec := fun hd hx hi hok hs h => Reach.exec_step hd hx hi hok (by rw [hs, Reach.opt_some]; exact h)
-  sys := fun hd hx hi hok hex h => Reach.sys_step hd hx hi hok hex h
+  exec := fun hd hx hi hok hs h => NoCompiler.ISA.RV64.Reach.exec_step hd hx hi hok (by rw [hs, NoCompiler.ISA.RV64.Reach.opt_some]; exact h)
+  sys := fun hd hx hi hok hex h => NoCompiler.ISA.RV64.Reach.sys_step hd hx hi hok hex h
   call := fun hd hx hi _ hok hs hg a he hpre hD hP k =>
-    Reach.exec_step hd hx hi hok (by rw [hs, Reach.opt_some]; exact VerifiedImg.call hg a he hpre hD hP k)
+    NoCompiler.ISA.RV64.Reach.exec_step hd hx hi hok (by rw [hs, NoCompiler.ISA.RV64.Reach.opt_some]; exact VerifiedImg.call hg a he hpre hD hP k)
 
 /-- Partial runs with `n + 1` steps of fuel. -/
 def Runner.fuel (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) (n : Nat) : Runner c P D Q where
@@ -101,11 +101,11 @@ def Runner.fuel (c : Code) (P : Perm) (D : Dom) (Q : State → Prop) (n : Nat) :
     cases m with
     | zero => exact .zero
     | succ m => exact .done h
-  exec := fun hd hx hi hok hs h => ReachP.exec_step hd hx hi hok hs h
-  sys := fun hd hx hi hok hex h => ReachP.sys_step hd hx hi hok hex h
+  exec := fun hd hx hi hok hs h => NoCompiler.ISA.RV64.ReachP.exec_step hd hx hi hok hs h
+  sys := fun hd hx hi hok hex h => NoCompiler.ISA.RV64.ReachP.sys_step hd hx hi hok hex h
   call := fun hd hx hi _ hok hs hg a he hpre hD hP k =>
-    ReachP.exec_step hd hx hi hok hs
-      (ReachP.bind_le (hg.frame a _ he hpre n) (Spec.callContract_holds _ a he hP).loans hD
+    NoCompiler.ISA.RV64.ReachP.exec_step hd hx hi hok hs
+      (NoCompiler.ISA.RV64.ReachP.bind_le (hg.frame a _ he hpre n) (NoCompiler.ISA.RV64.Spec.callContract_holds _ a he hP).loans hD
         (fun m hm s' ⟨⟨_, hdn⟩, hfr⟩ => k s' hdn hfr m hm))
 
-end NoCompiler
+end NoCompiler.ISA.RV64

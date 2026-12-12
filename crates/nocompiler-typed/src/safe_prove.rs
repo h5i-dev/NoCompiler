@@ -240,7 +240,7 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
         )
     } else {
         format!(
-            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
+            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
             sec.addr,
             ws.join(", ")
         )

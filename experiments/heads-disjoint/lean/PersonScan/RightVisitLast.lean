@@ -1,5 +1,6 @@
 import PersonScan.RightVisitExit
 import PersonScan.RightVisitProgress
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux
 

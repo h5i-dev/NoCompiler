@@ -1,4 +1,5 @@
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64
 
 /-! Select the next pair's pack loop or the convolution epilogue from
 the linked replay's exact slot loads and signed branch guards. -/

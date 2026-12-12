@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -278,7 +279,7 @@ theorem exec_jalr_mem {rd rs1 : Reg} {off : BitVec 12} {l l' : State}
     (h : exec (.jalr rd rs1 off) l = some l') : l'.mem = l.mem := by
   simp only [exec, jumpTo] at h
   split at h
-  · cases h; simp only [State.setPc, State.setReg]; split <;> rfl
+  · cases h; simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg]; split <;> rfl
   · cases h
 
 /-- The relation at compared points with the zone `Z`: the shared `NoCompiler.Rel.Replacement.Ctx.Inv`, memories agreeing
@@ -476,10 +477,10 @@ theorem fpHyp_of_noFp {M : Code → State → State → Prop} {T : Typed.TokEnv}
   intro l _ _ x hx _ a _ y ⟨rg, hrg, hm⟩
   have hx' := List.all_eq_true.mp h x hx
   simp only [Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at hx'
-  simp [Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, hx'.1,
+  simp [NoCompiler.ISA.RV64.Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, hx'.1,
     hx'.2] at hrg
   subst hrg
-  simp [Spec.stackRegion, Machine.Region.mem] at hm
+  simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at hm
 
 /-- With no zone, H-sys holds: the two states are equal, the candidate's `ecall` the same. -/
 theorem sysHyp_empty (hM : Mach M) (hok : ctxOkU C cL cR = true) {s0 : State} :
@@ -643,9 +644,9 @@ theorem wholeSimZ (hM : Mach M) (hok : ctxOkU C cL cR = true) {e0 : Word}
     have hall : allAgr (C.agr l.pc) = true := by
       rw [hpc]; simp only [regionFitsC, Bool.and_eq_true] at hf; exact hf.1.1.2
     have agZ : AgZ Z l r := agz_of_all hall ag
-    have hW : ∀ y, (fun _ : Word => False) y ↔ (Spec.stackRegion l 0).mem y := by
+    have hW : ∀ y, (fun _ : Word => False) y ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l 0).mem y := by
       intro y
-      simp [Spec.stackRegion, Machine.Region.mem]
+      simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]
     obtain ⟨hl, hsubL, hsubR, hrun⟩ :=
       regionSegC (C := C.toCtxCert) (rets := []) (W := fun _ => False) (r := l) T hc' (ht x hx) hf
         hW ⟨a, hpa⟩ hsp MAgree.rfl' kv hpc hin

@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Symbolic.DagNMath
 import NoCompiler.ISA.RV64.Rel.Dag.N
+open NoCompiler.ISA.RV64
 
 /-!
 # Soundness of the normalizing shared-graph checker (`Rel/DagN.lean`)

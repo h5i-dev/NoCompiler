@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.Machine.MOp.Transfer
+open NoCompiler.ISA.RV64
 
 /-!
 Calls, tail calls and returns of the RV64 typed checker through the shared lowering (M6d).

@@ -648,7 +648,7 @@ import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow
     }
     writeln!(
         lean,
-        "\nnamespace {}\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n",
+        "\nnamespace {}\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n",
         plan.namespace
     )
     .unwrap();

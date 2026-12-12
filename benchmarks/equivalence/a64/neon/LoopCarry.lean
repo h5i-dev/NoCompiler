@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 /-! Two exact AdvSIMD ADD instructions composed with V0 live across the cut. -/

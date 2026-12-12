@@ -18,7 +18,7 @@ starting state that has not yet left the region `D`:
 These are the statements every function proof inherits. They are proved once,
 here, for every program.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- A machine execution from `s` to `t` whose every state before `t` is in `D`. -/
 inductive HwRun (D : Dom) : State → State → Prop
@@ -26,10 +26,10 @@ inductive HwRun (D : Dom) : State → State → Prop
   | step {s s₁ t : State} : D.mem s.pc → HwStep s s₁ → HwRun D s₁ t → HwRun D s t
 
 /-- With the image loaded, the machine fetches what the image says. -/
-theorem Code.fetchMem_eq {c : Code} {m : Word → Byte} (hl : c.Loaded m) {pc : Word} {w : BitVec 32}
+theorem _root_.NoCompiler.Code.fetchMem_eq {c : Code} {m : Word → Byte} (hl : c.Loaded m) {pc : Word} {w : BitVec 32}
     (h : c.fetch pc = some w) : fetchMem m pc = w := hl pc w h
 
-theorem Code.loaded_preserved {c : Code} {m m' : Word → Byte} (hl : c.Loaded m)
+theorem _root_.NoCompiler.Code.loaded_preserved {c : Code} {m m' : Word → Byte} (hl : c.Loaded m)
     (h : ∀ x, c.mem x → m' x = m x) : c.Loaded m' := by
   intro pc w hf
   rw [← hl pc w hf]
@@ -154,4 +154,4 @@ theorem Exec.hw_terminates {s : State} (h : Exec c P D Q s) (hl : c.Loaded s.mem
 
 end
 
-end NoCompiler
+end NoCompiler.ISA.RV64

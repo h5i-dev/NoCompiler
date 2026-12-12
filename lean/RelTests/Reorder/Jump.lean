@@ -1,4 +1,5 @@
 import RelTests.Reorder.Basic
+open NoCompiler.ISA.RV64
 
 /-! # A unit with an inner loop (docs/implementation/relational-checker.md)
 

@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.LoweredSound
+open NoCompiler.ISA.RV64
 
 /-!
 RV64 as a machine of the generic relational checker with a chosen interpretation `u` of the

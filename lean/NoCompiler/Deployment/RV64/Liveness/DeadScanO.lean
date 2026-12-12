@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Linux.SysE
 import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+open NoCompiler.ISA.RV64
 
 /-!
 # The dead-map scan skipping a replaced region's entries
@@ -196,7 +197,7 @@ theorem deadWStepHypO_of_scan {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoComp
 /-! ## H-sys with a dead stack -/
 
 theorem sysHypWO_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
-    {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
+    {foot : NoCompiler.ISA.RV64.State → Word → Prop} {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hsd : SysDeadHyp E imgL P s0 regs K) (hss : SysStackHyp E imgL P s0 foot S)

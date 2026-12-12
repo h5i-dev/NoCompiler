@@ -1,5 +1,6 @@
 import RelTests.ReplaceMain
 import NoCompiler.Deployment.RV64.Safe
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

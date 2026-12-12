@@ -1,6 +1,7 @@
 import RelTests.Elf.SpeechReshapeMemcpy
 import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.Machine.Abi64
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! A measured RV64 Micro Speech memcpy call through the shared `Core.CallContract` interface,
@@ -68,18 +69,18 @@ private theorem f2 {image : Image} (site : image.Binds siteEntries) :
     image.fetch 0x78980 = some (.ordinary, SpeechReshapeMemcpy.word_2) := site.fetch (by decide)
 
 /-- Integer state at the memcpy entry. -/
-def atCallee (s : NoCompiler.State) : NoCompiler.State :=
+def atCallee (s : NoCompiler.ISA.RV64.State) : NoCompiler.ISA.RV64.State :=
   (((s.setReg Reg.ra 0xbc978).setPc 0x7897c).setReg Reg.ra 0x78980).setPc 0xbc688
 
 
-theorem transfer (image : Image) (P : Perm) (s : NoCompiler.State) (fp : Reg → Word)
+theorem transfer (image : Image) (P : Perm) (s : NoCompiler.ISA.RV64.State) (fp : Reg → Word)
     (site : image.Binds siteEntries) (pc : s.pc = 0x78978) (live : s.exit = none) :
     Reach image P callerDom (· = { integer := atCallee s, fp := fp }) { integer := s, fp := fp } := by
   let a := (s.setReg Reg.ra 0xbc978).setPc 0x7897c
-  have e0 : NoCompiler.exec (.auipc Reg.ra 68) s = some a := by
-    simp [NoCompiler.exec, pc, a]
-  have e1 : NoCompiler.exec (.jalr Reg.ra Reg.ra 0xd10) a = some (atCallee s) := by
-    simp [NoCompiler.exec, jumpTo, aligned, a, atCallee]
+  have e0 : NoCompiler.ISA.RV64.exec (.auipc Reg.ra 68) s = some a := by
+    simp [NoCompiler.ISA.RV64.exec, pc, a]
+  have e1 : NoCompiler.ISA.RV64.exec (.jalr Reg.ra Reg.ra 0xd10) a = some (atCallee s) := by
+    simp [NoCompiler.ISA.RV64.exec, jumpTo, aligned, a, atCallee]
   have h0 := ordinaryStep (D := callerDom) (P := P) (v := { integer := s, fp := fp })
     (by rw [pc]; exact f0 site) d0 (by rw [pc]; decide) live trivial e0
   have h1 := ordinaryStep (D := callerDom) (P := P) (v := { integer := a, fp := fp })
@@ -91,13 +92,13 @@ theorem continuation (image : Image) (P : Perm) (v : NoCompiler.ISA.RV64.Mixed.S
     (site : image.Binds siteEntries) (pc : v.integer.pc = 0x78980) (live : v.integer.exit = none) :
     Reach image P callerDom (fun w => w.integer.pc = 0x78984 ∧
       w.integer.reg 10 = v.integer.reg 9 ∧ w.integer.mem = v.integer.mem) v := by
-  have run : NoCompiler.exec (.iop .addi 10 9 0) v.integer =
+  have run : NoCompiler.ISA.RV64.exec (.iop .addi 10 9 0) v.integer =
       some ((v.integer.setReg 10 (v.integer.reg 9)).setPc 0x78984) := by
-    simp [NoCompiler.exec, evalI, pc]
+    simp [NoCompiler.ISA.RV64.exec, evalI, pc]
   exact (ordinaryStep (D := callerDom) (P := P) (v := v) (by rw [pc]; exact f2 site) d2
     (by rw [pc]; decide) live trivial run).mono fun _ h => h ▸ ⟨rfl, by simp, rfl⟩
 
-theorem entryChecked (P : Perm) (s : NoCompiler.State) (fp : Reg → Word) (dst src n : Word)
+theorem entryChecked (P : Perm) (s : NoCompiler.ISA.RV64.State) (fp : Reg → Word) (dst src n : Word)
     (live : s.exit = none) (a0 : s.reg 10 = dst) (a1 : s.reg 11 = src) (a2 : s.reg 12 = n)
     (spAligned : aligned (s.reg Reg.sp) 16) (frame : NoCompiler.Machine.checkStack P (s.reg Reg.sp) 48 = true)
     (delegated : NoCompiler.Machine.checkLoans (loans dst src n) P = true) :
@@ -115,7 +116,7 @@ theorem entryChecked (P : Perm) (s : NoCompiler.State) (fp : Reg → Word) (dst 
   decide +kernel
 
 /-- Transfer, checked entry, delegated memcpy, return and caller continuation. -/
-theorem reshapeCall (image : Image) (P : Perm) (s : NoCompiler.State) (fp : Reg → Word)
+theorem reshapeCall (image : Image) (P : Perm) (s : NoCompiler.ISA.RV64.State) (fp : Reg → Word)
     (dst src n : Word) {returned : NoCompiler.ISA.RV64.Mixed.State → NoCompiler.ISA.RV64.Mixed.State → Prop}
     (site : image.Binds siteEntries) (pc : s.pc = 0x78978) (live : s.exit = none)
     (a0 : s.reg 10 = dst) (a1 : s.reg 11 = src) (a2 : s.reg 12 = n)

@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadRegion
 import NoCompiler.Deployment.RV64.ControlFlow.RetIn
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -38,11 +39,11 @@ def WinHyp (D : Dom) (e : Word) : Prop :=
 variable (E imgL P s0 S) in
 /-- The window at an in-place region's entry is harmless: there is none, or the region's
     precondition does not depend on the zone and H-window holds. -/
-def WinOkQ (D : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop) : Prop :=
+def WinOkQ (D : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : Prop :=
   S.lookup e = none ∨ ((∀ Z Z' s, Pr Z s → Pr Z' s) ∧ WinHyp E imgL P s0 S D e)
 
 theorem winOkQ_sub {Dr : Dom} {lk : NoCompiler.ISA.RV64.Mixed.State} {D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
     (h : WinOkQ E imgL P s0 S D e Pr) : WinOkQ E imgL Dr lk S D e Pr := by
   rcases h with h | ⟨hp, hw⟩
@@ -55,7 +56,7 @@ def RaEntry (D : Dom) (e : Word) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → Entry D e l.integer →
     aligned (l.integer.reg Reg.ra) 4 ∧ ¬ D.mem (l.integer.reg Reg.ra)
 
-theorem raEntry_of_entryHypE {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem raEntry_of_entryHypE {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (h : EntryHypE E imgL P s0 D e Pr Z) (hsub : ∀ pc, D.mem pc → P.mem pc) (he : D.mem e) :
     RaEntry E imgL P s0 D e := fun l reach heL => by
   obtain ⟨_, h2, h3, _⟩ := h l reach ⟨hsub _ (heL.pc ▸ he), heL.live⟩ heL.pc
@@ -63,7 +64,7 @@ theorem raEntry_of_entryHypE {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCo
 
 /-- `SegW.ofVSE` with the candidate's run given as `InCongrE` (`inCongrE_of_regionInOk`, or
     `inCongrE_of_ret` for registers dead through its `ret`). -/
-def SegW.ofVSEI {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+def SegW.ofVSEI {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
@@ -102,7 +103,7 @@ def SegW.ofVSEI {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
 
 /-- **An in-place region entered with a live stack window**: the region equivalence at the zone
     with the entry's window, which stays a window at the run's end (H-window). -/
-def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
@@ -147,7 +148,7 @@ def SegW.ofVSEW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
       · cases hx
 
 /-- An in-place region whose entry window is harmless (`WinOkQ`). -/
-def SegW.ofVSE' {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+def SegW.ofVSE' {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hin : InCongrE E imgR D e K V) (hra : RaEntry E imgL P s0 D e) (he : D.mem e)
@@ -168,12 +169,12 @@ def SegW.ofVSE' {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → No
 
 /-- **`refine_inPlace_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
 theorem refine_inPlace_hotPatch_condW
-    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.State → Prop}
+    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {Vq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hq : RegionEqV cL cR Dq eq Prq Vq)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hinq : InCongrE E imgR Dq eq K Vq) (heq : Dq.mem eq) (hwq : WinOkQ E imgL P s0 S Dq eq Prq)
     (hexitq : ExitHyp E imgL P s0 Dq K Vq)
-    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hDq : ∀ pc, Dq.mem pc → Drc.mem pc)
     (hdisj : ∀ pc, Dc.mem pc → ¬ Dq.mem pc)

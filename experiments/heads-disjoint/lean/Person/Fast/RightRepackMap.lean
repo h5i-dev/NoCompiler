@@ -1,5 +1,6 @@
 import Person.Fast.RightRepackArgs
 import Person.Conv.FastPath.Prelude.Heads
+open NoCompiler.ISA.RV64
 
 namespace Person.Fast.RightCellReplay.NextPair
 

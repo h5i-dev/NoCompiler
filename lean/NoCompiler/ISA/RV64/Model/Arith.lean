@@ -6,7 +6,7 @@ that a proof rewrites with them instead of calling `simp` on `toNat` of an
 expression with a 64-bit literal in it, which can make `simp` (and then the
 kernel) evaluate Nat arithmetic on that literal one successor at a time.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 theorem allOnes_toNat : (18446744073709551615#64).toNat = 18446744073709551615 := rfl
 
@@ -49,4 +49,4 @@ theorem ofNat_eq_zero_iff {m : Nat} (h : m < 2 ^ 64) : BitVec.ofNat 64 m = (0 : 
   · intro e; have := congrArg BitVec.toNat e; rw [toNat_ofNat_of_lt h] at this; exact this
   · intro e; subst e; rfl
 
-end NoCompiler
+end NoCompiler.ISA.RV64

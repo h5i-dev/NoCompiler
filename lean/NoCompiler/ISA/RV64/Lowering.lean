@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Lowering.Base
 import NoCompiler.Machine.MOp.Frame
+open NoCompiler.ISA.RV64
 
 /-!
 The RV64 lowering (`NoCompiler.ISA.RV64.Lowering.isa : Machine.IsaLowering 64`): every RV64 instruction except
@@ -168,7 +169,7 @@ def handoff : Instr → State → Option State
 theorem write_run (rd : NoCompiler.Reg) (e : VExp 64 Reg) (s : State) :
     MOp.run sem (write rd e) (view s) = (.ok (view (s.setReg rd (e.eval (view s)))), []) := by
   by_cases h : rd = 0
-  · subst h; simp [write, State.setReg]
+  · subst h; simp [write, NoCompiler.ISA.RV64.State.setReg]
   · simp only [write, h, ite_false, MOp.run_cons, MOp.exec1, MOp.step, seqR, MOp.run_nil,
       view_setReg s rd _ h, List.append_nil]
 
@@ -176,7 +177,7 @@ theorem writeOp_run (rd : NoCompiler.Reg) (x : Opaque) (srcs : List NoCompiler.R
     MOp.run sem (writeOp rd x srcs) (view s) =
       (.ok (view (s.setReg rd (x.eval (srcs.map s.reg)))), []) := by
   by_cases h : rd = 0
-  · subst h; simp [writeOp, State.setReg]
+  · subst h; simp [writeOp, NoCompiler.ISA.RV64.State.setReg]
   · have hop : MOp.exec1 sem (view s) (.opaque x [some rd] (srcs.map some)) =
         (.ok (view (s.setReg rd (x.eval (srcs.map s.reg)))), []) := by
       rw [← view_setReg s rd _ h]
@@ -213,10 +214,10 @@ theorem MState_setReg_comm (m : MState 64 Reg Aux) (a b : Reg) (u v : Word) (h :
 
 theorem view_jump (s : State) (t : Word) :
     ({ (view s).setReg none t with pc := t }).setReg none 0 = view (s.setPc t) := by
-  simp only [MState.setReg, view, State.setPc]
+  simp only [MState.setReg, view, NoCompiler.ISA.RV64.State.setPc]
   congr 1
   funext r
-  cases r <;> simp [State.reg]
+  cases r <;> simp [NoCompiler.ISA.RV64.State.reg]
 
 theorem ite_pos {α : Type} {c : Prop} [Decidable c] (h : c) {a b : α} : (if c then a else b) = a := by
   simp [h]

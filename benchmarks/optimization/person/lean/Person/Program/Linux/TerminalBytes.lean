@@ -1,5 +1,6 @@
 import Person.Program.Linux.LoadedModel
 import Person.Program.Runtime.TLS.Store
+open NoCompiler.ISA.RV64
 
 /-! Terminal raw bytes are part of the existing Person observation.
 A memory difference at a running state is insufficient by itself:
@@ -193,13 +194,13 @@ theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : NoCompiler.ISA.R
   have actual := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decode hw
   have result : NoCompiler.ISA.RV64.Mixed.execInteger .compressed (.rop .add 8 0 4) s.cpu.integer =
       some ((s.cpu.integer.setReg 8 (s.cpu.integer.reg 4)).setPc 0xcffdc) := by
-    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero,
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, pc, NoCompiler.ISA.RV64.State.reg_zero,
       evalR, Option.map_some]
     rw [show (0 : Word) + s.cpu.integer.reg 4 = s.cpu.integer.reg 4 from BitVec.zero_add _]
     rfl
   have eq := Option.some.inj (actual.symm.trans result)
   rw [eq]
-  exact ⟨rfl, State.setReg_mem _ _ _, State.setReg_exit _ _ _⟩
+  exact ⟨rfl, NoCompiler.ISA.RV64.State.setReg_mem _ _ _, NoCompiler.ISA.RV64.State.setReg_exit _ _ _⟩
 
 
 /-- In the current machine, if both reached TLS publications store unequal

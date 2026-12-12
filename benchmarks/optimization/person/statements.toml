@@ -7,7 +7,7 @@
 [policy]
 # A hypothesis headed by one of these is a property a checker establishes: never allowed.
 checker_internal_heads = [
-  "NoCompiler.Exec",
+  "NoCompiler.ISA.RV64.Exec",
   "NoCompiler.ISA.AArch64.Exec",
   "NoCompiler.Typed.ExecP",
   "NoCompiler.Core.Exec",

@@ -2,6 +2,7 @@ import NoCompiler.Deployment.RV64.Liveness.DeadStack
 import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel's region equivalence, composed at the loop heads (hand route)
@@ -103,7 +104,7 @@ theorem regionEqVZ_of_same {cL cR : Code} {D : Dom} {e : Word}
     (hsame : ∀ Z l s, Entry D e l → Pr Z l → AgZ Z l s →
       ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
         ∃ r', Core.Run (stepOf cR) (inDom D) s r' ∧
-          MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
+          MAgree V (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x)
             (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')) :
     RegionEqVZ cL cR D e Pr V N := by
   intro Z l r he hp ag

@@ -14,7 +14,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context
 /-- `sysHypW_of_regs` with the images agreeing only at the `ecall` words: the scanned domain `D`
     need not cover every changed word, only those holding an `ecall`. -/
 theorem sysHypW_of_regsE {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
-    {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
+    {foot : NoCompiler.ISA.RV64.State → Word → Prop} {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hsd : SysDeadHyp E imgL P s0 regs K) (hss : SysStackHyp E imgL P s0 foot S)

@@ -1,6 +1,7 @@
 import RelTests.VerifyL2
 import NoCompiler.Deployment.RV64.Elf.Basic
 import NoCompiler.Deployment.Linux.Observable
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! A reuse check on the independent deployed add3 ELF. This is the

@@ -1,4 +1,5 @@
 import TypedTests.Ecall
+open NoCompiler.ISA.RV64
 open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Ecall

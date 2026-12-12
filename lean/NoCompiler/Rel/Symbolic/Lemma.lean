@@ -242,7 +242,9 @@ def Hint.relevant (P : Path) (c : Tm) (h : Hint) : Bool :=
   match h.inst with
   | some (_, cs) =>
     let here := (c :: P.map (·.1)).flatMap mulAtoms
-    (cs.flatMap fun q => mulAtoms (norm q)).any (here.contains ·)
+    -- a conclusion's atoms as written and as normalized: `norm` rewrites `mulw a k` to
+    -- `addw (a·k) 0`, while the obligations may still carry `mulw a k`
+    (cs.flatMap fun q => mulAtoms q ++ mulAtoms (norm q)).any (here.contains ·)
   | none => false
 
 /-- The conclusions, as literals, of the hints whose premises `dec` proves under `P`. -/

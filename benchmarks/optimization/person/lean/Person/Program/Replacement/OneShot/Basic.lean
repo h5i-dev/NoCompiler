@@ -41,8 +41,8 @@ end
 
 theorem conv_rq_oneshot (E : SysEnv) (s0 : NoCompiler.ISA.RV64.Mixed.State) (hpc0 : s0.integer.pc = 0x8341c)
     (r0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (T : Typed.TokEnv)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop)
-    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
+    (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
+    (foot : NoCompiler.ISA.RV64.State → Word → Prop) (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg)
     -- checked by the tool: the hot patch's scans
     (hdead : deadOkXO imgL.fetch Dc Dq K Xd = true)
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
@@ -50,7 +50,7 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : NoCompiler.ISA.RV64.Mixed.State) (hpc
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
     (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true →
       x ∈ Person.ConvGuard.certAlI.outs)
-    (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
+    (hS1 : ∀ (s : NoCompiler.ISA.RV64.State) (x : Word), (NoCompiler.ISA.RV64.Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
     -- named: conv's hot region
     (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom s0 Z K S (Prc Pt))

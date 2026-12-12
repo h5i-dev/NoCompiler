@@ -2,6 +2,7 @@ import NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 import NoCompiler.Deployment.Scan
 import NoCompiler.Deployment.RV64.L4
 import NoCompiler.Deployment.CoupledA64
+open NoCompiler.ISA.RV64
 
 /-!
 # AArch64 ELF code images, Linux handoff agreement, and `a64Mach` wrappers

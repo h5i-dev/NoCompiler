@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Linux.ReturningSyscall
 import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! A stateful boundary for projecting Linux process outcomes into the mixed

@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadRegionW
 import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -16,7 +17,7 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 
-theorem execInteger_exit {w : Width} {i : Instr} {u u' : NoCompiler.State}
+theorem execInteger_exit {w : Width} {i : Instr} {u u' : NoCompiler.ISA.RV64.State}
     (h : NoCompiler.ISA.RV64.Mixed.execInteger w i u = some u') (hi : i ≠ .ecall) : u'.exit = u.exit := by
   unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   cases i <;> simp only at h <;> (try split at h) <;> (try split at h) <;>

@@ -1,6 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.Dag
 import NoCompiler.Rel.Symbolic.Dag.LinSound
-import NoCompiler.Typed.Checker.BytesMul
+import NoCompiler.Machine.BytesMul
 
 /-!
 # Soundness of the AArch64 shared-graph checker (`dagA_sound`)

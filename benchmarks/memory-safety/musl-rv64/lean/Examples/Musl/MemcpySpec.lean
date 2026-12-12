@@ -1,6 +1,7 @@
 import Examples.Musl.MemcpyRecord
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Values
 import NoCompiler.Typed.Checker.Track
+open NoCompiler.ISA.RV64
 
 /-!
 # musl `memcpy`: the functional specification (hand-written part, T)

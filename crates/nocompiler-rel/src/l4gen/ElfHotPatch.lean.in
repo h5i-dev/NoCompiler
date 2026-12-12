@@ -79,8 +79,8 @@ open @P@.HotScans (K S Xd Xr Xj)
     rewritten header (`imgL`, `@INITL@`). -/
 theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
     (h : @COUPLED@ inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
-    @FPBINDER@(Prc : (Word → Prop) → NoCompiler.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
-    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
+    @FPBINDER@(Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
+    (foot : NoCompiler.ISA.RV64.State → Word → Prop) (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg)
     -- checked by the tool: the scans
     (hdead : deadOkX imgL.fetch Dc K Xd = true)
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)

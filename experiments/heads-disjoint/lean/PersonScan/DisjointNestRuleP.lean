@@ -1,5 +1,6 @@
 import PersonScan.DisjointNestRule
 import NoCompiler.Rel.Reorder.VisitP
+open NoCompiler.ISA.RV64
 
 /-! `disjoint_nest_of_visits` with a predicate `P` carried next to each side's cut
 invariant. Neither cut pins `ra`, but every replayed visit needs it aligned, so

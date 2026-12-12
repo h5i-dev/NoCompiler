@@ -32,22 +32,22 @@ const RV64_LEAN: IsaLean = IsaLean {
     init_r: "initM elfR inR chR fp",
     agm_init: "agm_initial h aux entry_eq same_bytes fp",
     region_ok_imports: "import NoCompiler.ISA.RV64.Rel.Replacement.Context",
-    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
+    region_ok_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
     elf_imports: "import NoCompiler.Deployment.RV64.L4\nimport NoCompiler.Deployment.RV64.Instance\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
-    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
     cfi_imports: "\nimport NoCompiler.Deployment.RV64.Instance",
-    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    cfi_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
     hyps_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
-    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    hyps_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
     addr_imports: "\nimport NoCompiler.Deployment.RV64.Address.Basic",
-    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    addr_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
     main_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Miss",
-    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    main_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
     multi_elf_imports: "import NoCompiler.Deployment.RV64.Elf.Multi
 import NoCompiler.Deployment.RV64.Instance
 import NoCompiler.Deployment.RV64.Sys
 import NoCompiler.Deployment.RV64.Miss",
-    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion",
+    multi_elf_opens: "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion",
     no_sys_name: "noEcall",
     agm_pred: "AgM Z l r",
     seg_of_eq_name: "Seg.ofEq",
@@ -593,7 +593,7 @@ impl L4Isa for Rv64Isa {
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,

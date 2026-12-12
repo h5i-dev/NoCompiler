@@ -1,4 +1,5 @@
 import Person.Program.Startup.TLSBoot.Replay
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux.TLSBoot
 
@@ -135,11 +136,11 @@ theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Lin
     rw [sysRet_pc, sPc]
     rfl
   have qA0 : q.integer.reg Reg.a0 = breakBase candidate := by
-    simp only [q, queryCpu, State.sysRet, State.setPc_reg,
-      State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
+    simp only [q, queryCpu, State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg,
+      NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
   have qSize : q.integer.reg 8 = 0xb10 := by
-    simpa only [q, queryCpu, State.sysRet, State.setPc_reg,
-      State.reg_setReg_other _ _ _ _ (by decide : (8 : Reg) ≠ Reg.a0)] using size
+    simpa only [q, queryCpu, State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg,
+      NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : (8 : Reg) ≠ Reg.a0)] using size
   have qLive : q.integer.exit = none := live
   have aLive : a.integer.exit = none := live
   have fetchQuery : (image candidate).fetch q.integer.pc = some (.compressed, 0x87aa) := by
@@ -154,15 +155,15 @@ theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Lin
     rw [exact_fetch]
     cases candidate <;> decide +kernel
   have prepEffect : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 15 0 10)) q = some a := by
-    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR, qPc,
-      State.reg_zero, show (10 : Reg) = Reg.a0 from rfl, qA0]
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, evalR, qPc,
+      NoCompiler.ISA.RV64.State.reg_zero, show (10 : Reg) = Reg.a0 from rfl, qA0]
     rw [show (0 : Word) + breakBase candidate = breakBase candidate by bv_omega]
     rfl
   have addEffect : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 10 10 8)) a = some t := by
-    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR,
-      show (10 : Reg) = Reg.a0 from rfl, a, State.setPc_reg,
-      State.reg_setReg_other _ _ _ _ (by decide : Reg.a0 ≠ (15 : Reg)),
-      State.reg_setReg_other _ _ _ _ (by decide : (8 : Reg) ≠ 15), qA0, qSize]
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, evalR,
+      show (10 : Reg) = Reg.a0 from rfl, a, NoCompiler.ISA.RV64.State.setPc_reg,
+      NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : Reg.a0 ≠ (15 : Reg)),
+      NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : (8 : Reg) ≠ 15), qA0, qSize]
     rfl
   have prep : m ⟨q, os⟩ (.next ⟨a, os⟩) :=
     .hardware fetchQuery (executable (by rw [qPc]; decide)) rfl (by intro _ bad; cases bad)
@@ -173,10 +174,10 @@ theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Lin
   refine ⟨path.trans (.step live (.take live query)
     (.step qLive (.take qLive prep) (.step aLive (.take aLive advance) (.refl _)))),
     fetchSecond, live, ?_, ?_⟩
-  · simpa only [t, secondCpu, queryCpu, State.sysRet, State.setPc_reg,
-      State.reg_setReg_other _ _ _ _ (by decide : Reg.a7 ≠ Reg.a0),
-      State.reg_setReg_other _ _ _ _ (by decide : Reg.a7 ≠ (15 : Reg))] using number
-  · simp only [secondCpu, State.setPc_reg,
-      State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
+  · simpa only [t, secondCpu, queryCpu, State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg,
+      NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : Reg.a7 ≠ Reg.a0),
+      NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : Reg.a7 ≠ (15 : Reg))] using number
+  · simp only [secondCpu, NoCompiler.ISA.RV64.State.setPc_reg,
+      NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
 
 end Person.Program.Linux.TLSBoot

@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Conv.FastPath.Prelude.OutputCapability
+open NoCompiler.ISA.RV64
 
 /-! Frame the operand bytes from the typed entry layout and the actual
 output-cell addresses at any visited cut. -/
@@ -14,7 +15,7 @@ stores and the scratch window, regardless of allocation order. -/
 theorem typed_read_misses_stores {s : State} {ρ : Env} {T : Typed.TokEnv}
     {ι : Logic.Val} {F : Typed.TokFp} {i : Nat} {x : Word}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (facts : ∀ f ∈ cut.facts, f.B ρ = true)
     (output : ρ.w 29 = Person.ConvGuard.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
     (count : (lT.W ρ).toNat = Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s)
@@ -42,7 +43,7 @@ theorem typed_load_of_cell_frame {s : State} {ρ : Env} {T : Typed.TokEnv}
     {ι : Logic.Val} {F : Typed.TokFp} {i : Nat} {addr : Word} {op : LdOp}
     {after before : Word → Byte}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (facts : ∀ f ∈ cut.facts, f.B ρ = true)
     (output : ρ.w 29 = Person.ConvGuard.outP s) (stack : ρ.w 2 = s.reg 2 - 2384#64)
     (count : (lT.W ρ).toNat = Person.ConvGuard.H s * Person.ConvGuard.W s * Person.ConvGuard.OD s)

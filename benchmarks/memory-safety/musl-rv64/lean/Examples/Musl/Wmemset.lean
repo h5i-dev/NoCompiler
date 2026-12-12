@@ -1,5 +1,6 @@
 import Examples.Musl.WmemsetCerts
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackArgs
+open NoCompiler.ISA.RV64
 
 /-!
 # musl `wmemset`: functional correctness on top of the type check (hand-written part, T)

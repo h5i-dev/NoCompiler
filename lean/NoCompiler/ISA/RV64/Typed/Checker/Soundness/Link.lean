@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Link
+open NoCompiler.ISA.RV64
 
 /-!
 Soundness of the link domain (`Typed/Link.lean`): its transfers (`Link.sound`), then the step

@@ -5,6 +5,7 @@ import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
 import NoCompiler.Machine.Bytes
 import Person.Program.Replacement.Hot
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The fallback lockstep: the original's body and requant from two states
@@ -210,30 +211,30 @@ theorem exec_succ {i : Instr} {s s1 : State} (h : exec i s = some s1)
   | jal rd off =>
     simp only [exec, jumpTo] at h
     split at h
-    · cases h; simp [succs, State.setPc]
+    · cases h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
     · cases h
   | branch op rs1 rs2 off =>
     simp only [exec, jumpTo] at h
     split at h
     · split at h
-      · cases h; simp [succs, State.setPc]
+      · cases h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
       · cases h
-    · cases h; simp [succs, State.setPc]
+    · cases h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
   | load op rd rs1 off =>
     simp only [exec] at h
     split at h
-    · cases h; simp [succs, State.setPc]
+    · cases h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
     · cases h
   | store op rs1 rs2 off =>
     simp only [exec] at h
     split at h
-    · cases h; simp [succs, State.setPc]
+    · cases h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
     · cases h
   | ecall => simp [exec] at h
   | unimp => simp [exec] at h
   | lui | auipc | iop | addiw | shift | shiftw | rop | rwop | uop =>
     simp only [exec, Option.some.injEq] at h
-    subst h; simp [succs, State.setPc]
+    subst h; simp [succs, NoCompiler.ISA.RV64.State.setPc]
 
 theorem exec_jalr {rd rs1 : Reg} {off : BitVec 12} {s s1 : State}
     (h : exec (.jalr rd rs1 off) s = some s1) :
@@ -250,7 +251,7 @@ theorem exec_auipc {rd : Reg} {imm : BitVec 20} {s s1 : State}
   exact h.symm
 
 theorem setReg_exit (s : State) (r : Reg) (v : Word) : (s.setReg r v).exit = s.exit := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 
 theorem exec_exit {i : Instr} {s s1 : State} (h : exec i s = some s1) : s1.exit = s.exit := by
   cases i with

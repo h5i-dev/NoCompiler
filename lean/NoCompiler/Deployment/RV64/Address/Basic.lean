@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Entry
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -299,9 +300,9 @@ private theorem upperOf_step {i : Instr} {w : Width} {s t : State} {r : Reg} {up
   cases i <;> simp [upperOf] at hb
   all_goals
     obtain ⟨rfl, rfl⟩ := hb
-    simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at run
+    simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec] at run
     subst t
-    exact ⟨rfl, by simp only [setPc_reg, State.reg_setReg_same _ _ _ hr]⟩
+    exact ⟨rfl, by simp only [setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ hr]⟩
 
 /-- A checked pair gives the target of two consecutive hardware steps at its addresses. -/
 theorem pairJump_sound {img : Image} {P : Perm} {a b c : NoCompiler.ISA.RV64.Mixed.State} {pc target : Word}

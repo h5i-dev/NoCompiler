@@ -4,6 +4,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Div
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Shift
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Const
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Mul
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

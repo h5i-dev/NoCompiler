@@ -15,13 +15,15 @@ Not in the profile, so `decode` returns `none` for them and a proof can never
 step over one: the C extension (16-bit encodings), CSR instructions, FENCE,
 FENCE.I, EBREAK, the A, F, D and V extensions, and every reserved encoding.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-! `Word`, `Byte`, `Reg` and the operation enums (`BrOp` … `UOp`) are the shared 64-bit
     vocabulary of `isa/shared/NoCompiler/Machine/Word64.lean`. -/
 
 -- RV64 ABI register names.
-namespace Reg
+end NoCompiler.ISA.RV64
+
+namespace NoCompiler.Reg
 abbrev zero : Reg := 0
 abbrev ra : Reg := 1
 abbrev sp : Reg := 2
@@ -41,7 +43,9 @@ abbrev a5 : Reg := 15
 abbrev a6 : Reg := 16
 abbrev a7 : Reg := 17
 abbrev t3 : Reg := 28
-end Reg
+end NoCompiler.Reg
+
+namespace NoCompiler.ISA.RV64
 
 inductive Instr
   | lui (rd : Reg) (imm : BitVec 20)
@@ -290,4 +294,4 @@ def encode : Instr → BitVec 32
   | .ecall => 0x00000073#32
   | .unimp => 0xc0001073#32
 
-end NoCompiler
+end NoCompiler.ISA.RV64

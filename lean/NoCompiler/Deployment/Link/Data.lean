@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Link.ImageStep
+open NoCompiler.ISA.RV64
 
 /-! Relocated immutable data regions and permission-checked loads. The
 loader must establish the bytes at each runtime address. Neither ELF byte
@@ -45,7 +46,7 @@ theorem auipcAddress {c : Code} {P : Perm} {s : State} {reg : Reg}
       ea t reg low = s.pc + ((high.setWidth 32 <<< 12).signExtend 64) + low.signExtend 64 := by
   let t := (s.setReg reg (s.pc + ((high.setWidth 32 <<< 12).signExtend 64))).setPc (s.pc + 4)
   refine ⟨t, .exec live decoded trivial (by simp only [exec]; rfl), rfl, by simp [t], ?_⟩
-  simp only [t, ea, State.setPc_reg, State.reg_setReg_same _ _ _ notZero]
+  simp only [t, ea, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ notZero]
 
 /-- Paired loads from an evidenced range at independently mapped addresses.
 The returned registers contain the same value. The caller still has to show

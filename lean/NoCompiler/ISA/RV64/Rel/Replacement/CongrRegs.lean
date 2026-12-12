@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.ISA.RV64
 
 /-!
 RV64 **step congruence modulo a register set and a memory zone**: `step_congrZ` with the agreeing

@@ -1,5 +1,6 @@
 import Person.Program.Linux.LoadedGrowth
 import Person.Program.Linux.TerminalBytes
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Linux.TLSBoot
@@ -86,7 +87,7 @@ private def stackLayout : Linux.Layout :=
     auxiliary := Person.Program.Startup.Evidence.highLayout.auxiliary ++ [(7, 0)] }
 
 noncomputable def startCpu (candidate : Bool) : NoCompiler.ISA.RV64.Mixed.State :=
-  { integer := { regs := State.upd (fun _ => 0) Reg.sp 0x7ffffff00000
+  { integer := { regs := NoCompiler.ISA.RV64.State.upd (fun _ => 0) Reg.sp 0x7ffffff00000
                  pc := 0x8341c
                  mem := (fun a => (backingByte candidate a).getD
                    (Linux.initialBacking Person.Program.Startup.Evidence.input stackLayout a))

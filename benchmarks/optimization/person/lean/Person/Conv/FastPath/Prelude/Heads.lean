@@ -4,6 +4,7 @@ import Person.Conv.FastPath.Prelude.Frame
 import Person.Conv.FastPath.Kept
 import Person.Conv.Original.Exit
 import Person.Conv.FastPath.CandidateExit
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Exact-image convolution prelude endpoints and their frame agreement. -/
@@ -68,7 +69,7 @@ theorem left_prefix {s sf : State} {n : Nat}
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     NoCompiler.Deployment.RV64.bindB Person.Program.Original.imgL cLc = true ∧
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
-      (∀ x, ¬ (NoCompiler.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
       Person.Conv.FastPath.Kept.KeptL s u) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
@@ -269,7 +270,7 @@ theorem candidate_typed_body (T : Typed.TokEnv) {ι : Logic.Val} {F : Typed.TokF
     (hyp : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (lo : 2384 ≤ (s.reg Reg.sp).toNat) (hi : (s.reg Reg.sp).toNat ≤ 2 ^ 60) :
     ∃ u, Core.Run (Step Person.ConvGuard.codeI Perm.top) (inDom Person.ConvGuard.DI) s u ∧
       Person.ConvGuard.EndFacts s u ∧

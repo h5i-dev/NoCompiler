@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.Prelude.Heads
 import Person.Generated.Replay.Certificate
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Identify the original loop's rank directly from the accepted ELF

@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.Typed.Semantics.SigCompare
 import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.Rel.Checker.SigHyps
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 
@@ -189,8 +190,8 @@ def sigWeaker (σL σR : Sig) : Bool :=
   σL.entryWeaker σR
 
 theorem stackRegion_mono {s : State} {n m : Nat} (h : n ≤ m) (hm : m ≤ (s.reg Reg.sp).toNat)
-    {x : Word} (hx : (Spec.stackRegion s n).mem x) : (Spec.stackRegion s m).mem x := by
-  simp only [Spec.stackRegion, Machine.Region.mem] at *
+    {x : Word} (hx : (NoCompiler.ISA.RV64.Spec.stackRegion s n).mem x) : (NoCompiler.ISA.RV64.Spec.stackRegion s m).mem x := by
+  simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at *
   have hm' : m < 2 ^ 64 := by have := (s.reg Reg.sp).isLt; omega
   have e : x - (s.reg Reg.sp - BitVec.ofNat 64 m) =
       (x - (s.reg Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
@@ -212,7 +213,7 @@ theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σL σR
   · rw [hc]; simpa using p3
   · rw [hc]; exact p4
   · rw [hc]; intro c hcm x hx hst
-    exact p5 c hcm x hx (stackRegion_mono hs p6 (by simpa [Spec.stackRegion] using hst))
+    exact p5 c hcm x hx (stackRegion_mono hs p6 (by simpa [NoCompiler.ISA.RV64.Spec.stackRegion] using hst))
   · simp; omega
 
 /-- **Total equivalence of two typed functions.** Both meet their signatures (the type checker's

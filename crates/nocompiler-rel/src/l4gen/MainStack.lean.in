@@ -16,7 +16,7 @@ checked by the Rust tool (`l4gen` precheck; opt-in kernel re-scan via `--kernel-
 - the **deployment** coupling (`h`, `aux`) and the **environment assumption** `EnvRegs E linuxFoot linuxRegs`.
 -/
 namespace @P@.Main
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf @P@.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open @P@.R

@@ -1,5 +1,4 @@
 import NoCompiler.Machine.Bytes
-import NoCompiler.Typed.Checker.BytesMul
 import NoCompiler.Logic.Certificate
 import NoCompiler.Logic.Integer.Presburger
 import NoCompiler.Logic.Integer.Search

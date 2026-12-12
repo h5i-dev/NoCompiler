@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Right.SegmentFrame
+open NoCompiler.ISA.RV64
 
 /-! # R's explored segment: the packed words across a visit
 

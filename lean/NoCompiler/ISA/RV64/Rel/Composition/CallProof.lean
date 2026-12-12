@@ -1,6 +1,7 @@
 import NoCompiler.Machine.Abi
 import NoCompiler.ISA.RV64.Model.Lemmas
 import NoCompiler.Machine.Abi64
+open NoCompiler.ISA.RV64
 
 /-!
 The RV64 `Core.CallTarget` adapter (the shared 64-bit entry check is `Machine.abi64Ok`).
@@ -15,13 +16,13 @@ namespace NoCompiler.ISA.RV64.Rel
 def rv64Abi (spAlign linkAlign : Nat) : NoCompiler.Machine.Abi 64 Reg where
   sp := Reg.sp
   link := Reg.ra
-  preserved := NoCompiler.preservedRegs
+  preserved := NoCompiler.ISA.RV64.preservedRegs
   stackAlignment := spAlign
   linkTarget := id
   linkOk := fun link => decide (aligned link linkAlign)
 
 theorem rv64Abi_preserves (spAlign linkAlign : Nat) (s t : State) :
-    (rv64Abi spAlign linkAlign).preserves State.reg s t ↔ NoCompiler.Preserved s t :=
+    (rv64Abi spAlign linkAlign).preserves NoCompiler.ISA.RV64.State.reg s t ↔ NoCompiler.ISA.RV64.Preserved s t :=
   Iff.rfl
 
 /-! ### RV64 fixed-width adapter -/
@@ -83,13 +84,13 @@ theorem exec_iff_core_live {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} 
   inD := fun D s => D.mem s.pc ∧ s.exit = none
   domSub := Machine.Dom.sub
   permLe := Machine.Perm.le
-  pc := State.pc
+  pc := NoCompiler.ISA.RV64.State.pc
   live := fun s => s.exit = none
   liveOk := fun s => s.exit.isNone
   live_sound := Option.isNone_iff_eq_none.mp
   sp := fun s => s.reg Reg.sp
   link := fun s => s.reg Reg.ra
-  reg := State.reg
+  reg := NoCompiler.ISA.RV64.State.reg
   abiOk := fun callee P stackBytes s =>
     NoCompiler.Machine.abi64Ok 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
   AbiHolds := fun callee P stackBytes s =>

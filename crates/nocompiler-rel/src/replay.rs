@@ -163,7 +163,7 @@ impl ReplayArgs {
             verified.push_str("import ReplayContract\n");
         }
         verified.push_str(
-            "namespace ReplayVerified\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n",
+            "namespace ReplayVerified\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n",
         );
         let mut evidence = names
             .iter()

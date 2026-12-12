@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NNorm
 import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -211,7 +212,7 @@ theorem dStep_spec {C : Ctx} (hB : C.B = B) (hRC : C.R = R) (hN : NormOK s0 F C.
     · cases hx
       obtain ⟨hx0, ht, hr', hm⟩ := hr
       refine ⟨⟨by simp [hx0], by simp [ht], fun r => by simp [hr' r, NoCompiler.ISA.RV64.Rel.Dag.DSide.get], ?_⟩, by simp [hpc]⟩
-      simp only [State.setPc_mem, State.setMem_mem, memOf, eval_add, eval_const]
+      simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem, memOf, eval_add, eval_const]
       rw [← hr' rs1, ← hr' rs2, hm]; rfl
     · cases hx
   | jal | jalr | branch | ecall | unimp => simp [dStep] at h
@@ -278,7 +279,7 @@ theorem dRun_spec {C : Ctx} (hB : C.B = B) (hRC : C.R = R) (hN : NormOK s0 F C.B
             have := hrun'.final hf
             subst this
             refine ⟨⟨by simp [hr.1], by simp [hr.2.1], fun r => ?_, by simp [hr.2.2.2]⟩, by simp⟩
-            rw [State.setPc_reg, State.reg_setReg]
+            rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg]
             by_cases h0 : r = 0
             · simp [h0, NoCompiler.ISA.RV64.Rel.Dag.DSide.get]
             · rw [if_neg h0, if_neg h0]; exact hr.2.2.1 r
@@ -299,7 +300,7 @@ end
 /-! ## The memory outside the stack -/
 
 theorem memOf_outside (s0 : State) {F : Tab} {B : Inputs} (hw : wfTabN F B = true) (zone : Nat) (m : Mem)
-    {x : Word} (hx : ¬ (Spec.stackRegion s0 zone).mem x) :
+    {x : Word} (hx : ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 zone).mem x) :
     ∀ st, memOf (vals s0 F) st m x = memOf (vals s0 F) (outside F zone st) m x
   | [] => rfl
   | (a, w, y) :: rest => by
@@ -316,7 +317,7 @@ theorem memOf_outside (s0 : State) {F : Tab} {B : Inputs} (hw : wfTabN F B = tru
         · rename_i k hb
           simp only [Bool.not_eq_true', decide_eq_false_iff_not, Decidable.not_not] at hk
           have ea := baseOf_evalP s0 hw (Prefix.refl F) hb
-          simp only [Spec.stackRegion, Machine.Region.mem, Nat.not_lt] at hx
+          simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, Nat.not_lt] at hx
           rw [ea]
           have hsp : regN s0 2 = s0.reg Reg.sp := rfl
           rw [hsp, stack_diff x (s0.reg Reg.sp) k (BitVec.ofNat 64 zone), BitVec.toNat_sub]
@@ -448,8 +449,8 @@ theorem dagN_sound_independentMemory
     (hrL : Run cL DL s l) (hrR : Run cR DR t r) :
     l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧
     (∀ reg ∈ C.outs, l.reg reg = r.reg reg) ∧
-    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x →
-      ¬ (Spec.stackRegion t C.zone).mem x → s.mem x = t.mem x → l.mem x = r.mem x) := by
+    (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s C.zone).mem x →
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion t C.zone).mem x → s.mem x = t.mem x → l.mem x = r.mem x) := by
   obtain ⟨ds1, ds, σL, σR, hL, hRun, hw, houts, hmem, repL, repR, pcL, pcR⟩ :=
     dagN_sound_effects hrules h hpcL hpcR hentL hentR hpreL hpreR hrL hrR
   have values : vals s ds.tab = vals t ds.tab := by
@@ -547,8 +548,8 @@ theorem dagCheckNRegions_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : 
     (l.pc = s.reg Reg.ra ∧ l.exit = none ∧ l.trace = s.trace) ∧
     (r.pc = t.reg Reg.ra ∧ r.exit = none ∧ r.trace = t.trace) ∧
     (∀ reg ∈ C.outs, l.reg reg = r.reg reg) ∧
-    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x → l.mem x = s.mem x) ∧
-    (∀ x, ¬ (Spec.stackRegion t C.zone).mem x → r.mem x = t.mem x) := by
+    (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s C.zone).mem x → l.mem x = s.mem x) ∧
+    (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion t C.zone).mem x → r.mem x = t.mem x) := by
   obtain ⟨original, regionCheck⟩ := Bool.and_eq_true_iff.mp checked
   obtain ⟨dsL, ds, σL, σR, left, right, wf, outs, writes, repL, repR, pcOutL, pcOutR⟩ :=
     dagN_sound_effects rules original pcL pcR entryL entryR preL preR runL runR

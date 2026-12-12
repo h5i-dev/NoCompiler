@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadStack
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -51,67 +52,67 @@ def spStep : Operation → Option Word
     if rd = Reg.sp then none else some 0
   | .unmodeled _ => none
 
-theorem reg_setReg_ne {s : NoCompiler.State} {d r : NoCompiler.Reg} {v : Word} (h : d ≠ r) :
+theorem reg_setReg_ne {s : NoCompiler.ISA.RV64.State} {d r : NoCompiler.Reg} {v : Word} (h : d ≠ r) :
     (s.setReg d v).reg r = s.reg r := by
-  unfold NoCompiler.State.setReg
+  unfold NoCompiler.ISA.RV64.State.setReg
   split
   · rfl
-  · simp only [NoCompiler.State.reg, NoCompiler.State.upd]; simp [Ne.symm h]
+  · simp only [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd]; simp [Ne.symm h]
 
-theorem reg_setReg_self {s : NoCompiler.State} {r : NoCompiler.Reg} {v : Word} (h : r ≠ 0) :
+theorem reg_setReg_self {s : NoCompiler.ISA.RV64.State} {r : NoCompiler.Reg} {v : Word} (h : r ≠ 0) :
     (s.setReg r v).reg r = v := by
-  unfold NoCompiler.State.setReg
-  simp only [h, ite_false, NoCompiler.State.reg, NoCompiler.State.upd, ite_true]
+  unfold NoCompiler.ISA.RV64.State.setReg
+  simp only [h, ite_false, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, ite_true]
 
-@[simp] theorem reg_setPc' (s : NoCompiler.State) (p : Word) (r : NoCompiler.Reg) :
+@[simp] theorem reg_setPc' (s : NoCompiler.ISA.RV64.State) (p : Word) (r : NoCompiler.Reg) :
     (s.setPc p).reg r = s.reg r := rfl
 
-@[simp] theorem reg_setMem' (s : NoCompiler.State) (m : Word → Byte) (r : NoCompiler.Reg) :
+@[simp] theorem reg_setMem' (s : NoCompiler.ISA.RV64.State) (m : Word → Byte) (r : NoCompiler.Reg) :
     (s.setMem m).reg r = s.reg r := rfl
 
 theorem sp_ne_zero : (Reg.sp : NoCompiler.Reg) ≠ 0 := by decide
 
 /-- A base step leaves every register it does not write. -/
-theorem exec_reg_other {i : Instr} {s s' : NoCompiler.State} {r : NoCompiler.Reg}
-    (h : NoCompiler.exec i s = some s') (hd : instrDst i ≠ some r) : s'.reg r = s.reg r := by
+theorem exec_reg_other {i : Instr} {s s' : NoCompiler.ISA.RV64.State} {r : NoCompiler.Reg}
+    (h : NoCompiler.ISA.RV64.exec i s = some s') (hd : instrDst i ≠ some r) : s'.reg r = s.reg r := by
   have ne : ∀ {d : NoCompiler.Reg}, instrDst i = some d → d ≠ r := fun e e' => hd (e' ▸ e)
   cases i with
   | branch op rs1 rs2 off =>
-    simp only [NoCompiler.exec, NoCompiler.jumpTo] at h
+    simp only [NoCompiler.ISA.RV64.exec, NoCompiler.ISA.RV64.jumpTo] at h
     split at h
     · split at h
       · cases h; rfl
       · cases h
     · cases h; rfl
   | load op rd rs1 off =>
-    simp only [NoCompiler.exec] at h
+    simp only [NoCompiler.ISA.RV64.exec] at h
     split at h
     · cases h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
     · cases h
   | store op rs1 rs2 off =>
-    simp only [NoCompiler.exec] at h
+    simp only [NoCompiler.ISA.RV64.exec] at h
     split at h
     · cases h; rfl
     · cases h
   | jal rd off =>
-    simp only [NoCompiler.exec, NoCompiler.jumpTo] at h
+    simp only [NoCompiler.ISA.RV64.exec, NoCompiler.ISA.RV64.jumpTo] at h
     split at h
     · cases h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
     · cases h
   | jalr rd rs1 off =>
-    simp only [NoCompiler.exec, NoCompiler.jumpTo] at h
+    simp only [NoCompiler.ISA.RV64.exec, NoCompiler.ISA.RV64.jumpTo] at h
     split at h
     · cases h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
     · cases h
-  | ecall => simp [NoCompiler.exec] at h
-  | unimp => simp [NoCompiler.exec] at h
+  | ecall => simp [NoCompiler.ISA.RV64.exec] at h
+  | unimp => simp [NoCompiler.ISA.RV64.exec] at h
   | lui rd _ | auipc rd _ | iop _ rd _ _ | addiw rd _ _ | shift _ rd _ _ | shiftw _ rd _ _
   | rop _ rd _ _ | rwop _ rd _ _ | uop _ rd _ =>
-    simp only [NoCompiler.exec, Option.some.injEq] at h
+    simp only [NoCompiler.ISA.RV64.exec, Option.some.injEq] at h
     subst h; simp only [reg_setPc']; exact reg_setReg_ne (ne rfl)
 
 /-- The mixed step of an integer instruction leaves every register it does not write. -/
-theorem execInteger_reg_other {w : Width} {i : Instr} {s s' : NoCompiler.State} {r : NoCompiler.Reg}
+theorem execInteger_reg_other {w : Width} {i : Instr} {s s' : NoCompiler.ISA.RV64.State} {r : NoCompiler.Reg}
     (h : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some s') (hd : instrDst i ≠ some r) : s'.reg r = s.reg r := by
   have ne : ∀ {d : NoCompiler.Reg}, instrDst i = some d → d ≠ r := fun e e' => hd (e' ▸ e)
   cases i with
@@ -151,7 +152,7 @@ theorem spStep_sound {w : Width} {op : Operation} {s s' : NoCompiler.ISA.RV64.Mi
     · obtain ⟨rd, rs1, imm, rfl⟩ := ha
       simp only [NoCompiler.ISA.RV64.Mixed.execInteger, Option.map_eq_some_iff] at ht
       obtain ⟨u, hu, rfl⟩ := ht
-      simp only [NoCompiler.exec, Option.some.injEq] at hu
+      simp only [NoCompiler.ISA.RV64.exec, Option.some.injEq] at hu
       subst hu
       simp only [reg_setPc']
       simp only [spStep] at hd
@@ -420,14 +421,14 @@ theorem wrSp_agree {w : Width} {op : Operation} {s s' t t' : NoCompiler.ISA.RV64
         obtain ⟨v, hv, rfl⟩ := ht
         obtain ⟨u1, hu1, rfl⟩ := hu
         obtain ⟨v1, hv1, rfl⟩ := hv
-        simp only [NoCompiler.exec] at hu1 hv1
+        simp only [NoCompiler.ISA.RV64.exec] at hu1 hv1
         split at hu1
         · split at hv1
           · cases hu1; cases hv1
             show NoCompiler.writeLE _ _ _ _ x = NoCompiler.writeLE _ _ _ _ x
             rw [NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop),
               NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop)]
-            simp only [NoCompiler.ea] at hx ⊢
+            simp only [NoCompiler.ISA.RV64.ea] at hx ⊢
             have hx' : (x - (t.integer.reg Reg.sp + BitVec.signExtend 64 off)).toNat < sop.width :=
               hsp ▸ hx
             simp only [hx', ↓reduceIte, hr, hsp]
@@ -675,7 +676,7 @@ variable (E : SysEnv) (imgL : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.S
     misses the window there, and the window after the call covers it. An obligation of the
     original program (no system call reads a stack byte the region left different; the kernel
     keeps `sp`, and the stack map lists the return pc with that window). -/
-def SysStackHyp (foot : NoCompiler.State → Word → Prop) (S : StackMap) : Prop :=
+def SysStackHyp (foot : NoCompiler.ISA.RV64.State → Word → Prop) (S : StackMap) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → live l → imgL.fetch l.integer.pc = some (.ordinary, 0x00000073) →
     (∀ x, foot l.integer x → ¬ inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x) ∧
     ∀ x, inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x →
@@ -687,7 +688,7 @@ end
     assumption), H-sysmiss, H-sysdead and H-deadstack (system calls), the dead map checked, no
     `ecall` in the region and the images fetching the same outside it. -/
 theorem sysHypW_of_regs {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
-    {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
+    {foot : NoCompiler.ISA.RV64.State → Word → Prop} {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg}
     {Z : Word → Prop} {D : Dom} {K : DeadMap} {S : StackMap} {Xd : List Word}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hsd : SysDeadHyp E imgL P s0 regs K) (hss : SysStackHyp E imgL P s0 foot S)
@@ -775,10 +776,10 @@ theorem exitStackHyp_of_ret {E : SysEnv} {imgL : Image} {P : Dom} {s0 : NoCompil
     H-exit from H-retsp (`exitStackHyp_of_ret`). The H-deadstack obligations (`DeadStackReadHyp`,
     `DeadStackJumpHyp`, `SysStackHyp`) and H-retsp are the original program's. -/
 theorem refineWS {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
-    {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     {Xd Xr Xj rets : List Word}
-    {foot : NoCompiler.State → Word → Prop} {regs : NoCompiler.State → List NoCompiler.Reg}
+    {foot : NoCompiler.ISA.RV64.State → Word → Prop} {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, D.mem pc → P.mem pc)

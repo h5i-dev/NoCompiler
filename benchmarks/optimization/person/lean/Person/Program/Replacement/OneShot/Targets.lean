@@ -2,6 +2,7 @@ import Person.Program.Replacement.OneShot.ConvCfi
 import Person.Program.Replacement.NoReenter
 import NoCompiler.Deployment.RV64.Address.Residual
 import NoCompiler.Deployment.RV64.Address.Flow
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Replacement.OneShot.Targets
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context

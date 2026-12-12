@@ -4,11 +4,11 @@
 //! Random straight-line programs over every instruction of the profile, with
 //! interesting operands (0, -1, 1, the extremes, random), are assembled with
 //! clang, linked with ld.lld and run under qemu-riscv64. The same ELF is run
-//! by the executable Lean semantics (`NoCompiler.runToEcall`, the `exec` every proof
+//! by the executable Lean semantics (`NoCompiler.ISA.RV64.runToEcall`, the `exec` every proof
 //! is about). Both dump 512 bytes: a scratch area the program loaded from and
 //! stored to, and every register. They must be identical.
 //!
-//! The same Lean run checks `NoCompiler.decode` against this crate's decoder on a
+//! The same Lean run checks `NoCompiler.ISA.RV64.decode` against this crate's decoder on a
 //! sample of the corpus `tests/decode.rs` checks against llvm-mc.
 //!
 //! Needs clang, ld.lld, qemu-riscv64 and lake (CLANG, LLD, QEMU_RISCV64,
@@ -38,7 +38,9 @@ fn lean_semantics_agree_with_qemu() {
         .unwrap_or(48);
     let dir = std::env::temp_dir().join(format!("nocompiler-semantics-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let mut lean = String::from("import NoCompiler.ISA.RV64.Model.Run\nopen NoCompiler\n\n");
+    let mut lean = String::from(
+        "import NoCompiler.ISA.RV64.Model.Run\nopen NoCompiler NoCompiler.ISA.RV64\n\n",
+    );
     let mut want = Vec::new();
     for p in 0..n {
         let asm = dir.join(format!("p{p}.S"));
@@ -259,7 +261,7 @@ fn unimp_is_sigill_under_qemu_and_no_step_in_lean() {
     );
     let words: Vec<String> = bin.text.iter().map(|w| format!("0x{w:08x}#32")).collect();
     let lean = format!(
-        "import NoCompiler.ISA.RV64.Model.Run\nopen NoCompiler\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n#eval IO.println (match runToEcall code 100 {{ regs := fun _ => 0, pc := 0x{:x}#64, mem := fun _ => 0, trace := [], exit := none }} with\n  | some _ => \"REACHED\"\n  | none => \"FAULT\")\n#eval IO.println s!\"DECODE {{decode 0xc0001073#32 == some .unimp}}\"\n",
+        "import NoCompiler.ISA.RV64.Model.Run\nopen NoCompiler NoCompiler.ISA.RV64\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n#eval IO.println (match runToEcall code 100 {{ regs := fun _ => 0, pc := 0x{:x}#64, mem := fun _ => 0, trace := [], exit := none }} with\n  | some _ => \"REACHED\"\n  | none => \"FAULT\")\n#eval IO.println s!\"DECODE {{decode 0xc0001073#32 == some .unimp}}\"\n",
         bin.text_addr,
         words.join(", "),
         bin.text_addr

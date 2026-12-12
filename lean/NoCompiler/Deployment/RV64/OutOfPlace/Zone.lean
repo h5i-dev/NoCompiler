@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadStack
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -25,18 +26,18 @@ open NoCompiler.Deployment.RV64
     `RegionEqVZ`, the original at `eL` in `DL`, the candidate entered at `eR` in `DR` from the
     same state. -/
 def RegionEqVZO (cL cR : Code) (DL DR : Dom) (eL eR : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
+    (P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
     Prop :=
-  ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry DL eL l → Entry DR eR (l.setPc eR) →
+  ∀ (Z : Word → Prop) (l r : NoCompiler.ISA.RV64.State), Entry DL eL l → Entry DR eR (l.setPc eR) →
     P Z l → NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z (l.setPc eR) r →
     Core.Exec (stepOf cL) (inDom DL) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom DL) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom DR) r r' ∧
-          MAgree V (fun _ => true) (fun x => Z x ∨ (Spec.stackRegion l N).mem x)
+          MAgree V (fun _ => true) (fun x => Z x ∨ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x)
             (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- The typed precondition with the candidate's readable bytes (at its entry `eR`) outside `Z`. -/
-def sigPreRdVO (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRdVO (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.ISA.RV64.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a (s.setPc fR.entry)).readable y → ¬ Z y
@@ -60,8 +61,8 @@ theorem regionEqVZO_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} 
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have hr1_0 : r1.regs 0 = l.regs 0 := by
     have h0 := run_regs0 hr1
-    simpa [lR, State.setPc] using h0
-  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+    simpa [lR, NoCompiler.ISA.RV64.State.setPc] using h0
+  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩

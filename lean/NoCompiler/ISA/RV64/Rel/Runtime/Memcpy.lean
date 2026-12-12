@@ -2,6 +2,7 @@ import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Machine.Bytes
 import NoCompiler.ISA.RV64.Model.Mem
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ret
+open NoCompiler.ISA.RV64
 
 /-! A reusable RV64 memcpy leaf for the three-instruction, four-byte path.
 The contract is deliberately keyed by decoded code and the concrete ABI.
@@ -56,30 +57,30 @@ theorem WordLeaf.run {c : Code} {entry : Word} {P : Perm} {D : Dom} {s : State}
   let b := (a.setMem (writeLE s.mem (s.reg 10) v.toNat 4)).setPc (entry + 8)
   let t := b.setPc (s.reg 1)
   have src : ea s 11 0 = s.reg 11 := BitVec.add_zero _
-  apply Reach.exec_step (i := .load .lwu 5 11 0) (pc ▸ loadInside) live (pc ▸ image.load)
+  apply NoCompiler.ISA.RV64.Reach.exec_step (i := .load .lwu 5 11 0) (pc ▸ loadInside) live (pc ▸ image.load)
   · change P.canRead (ea s 11 0) 4
     rw [src]
     exact access.read
   have first : exec (.load .lwu 5 11 0) s = some a := by
     simp only [exec, src, LdOp.width, ite_eq_left access.readAligned, pc] <;> rfl
-  rw [first, Reach.opt_some]
+  rw [first, NoCompiler.ISA.RV64.Reach.opt_some]
   have dest : ea a 10 0 = s.reg 10 := BitVec.add_zero _
-  apply Reach.exec_step (s := a) (i := .store .sw 10 5 0) storeInside live image.store
+  apply NoCompiler.ISA.RV64.Reach.exec_step (s := a) (i := .store .sw 10 5 0) storeInside live image.store
   · change P.canWrite (ea a 10 0) 4
     rw [dest]
     exact access.write
   have second : exec (.store .sw 10 5 0) a = some b := by
     have next : a.pc + 4 = entry + 8 := by change entry+4+4 = _; bv_omega
     simp only [exec, dest, StOp.width, ite_eq_left access.writeAligned, next] <;> rfl
-  rw [second, Reach.opt_some]
-  apply Reach.exec_step (s := b) (i := .jalr 0 1 0) retInside live image.ret trivial
+  rw [second, NoCompiler.ISA.RV64.Reach.opt_some]
+  apply NoCompiler.ISA.RV64.Reach.exec_step (s := b) (i := .jalr 0 1 0) retInside live image.ret trivial
   have third : exec (.jalr 0 1 0) b = some t := by
     have address : ((b.reg 1 + (0 : BitVec 12).signExtend 64) &&& ~~~1) = s.reg 1 := by
       change (s.reg 1 + 0#64 &&& ~~~1) = s.reg 1
       rw [BitVec.add_zero]
       exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ access.returnAligned
     simp only [exec, jumpTo, address, ite_eq_left access.returnAligned] <;> rfl
-  rw [third, Reach.opt_some]
+  rw [third, NoCompiler.ISA.RV64.Reach.opt_some]
   refine .done ⟨.inl returnOutside, rfl, live, rfl, ?_, ?_, ?_, rfl⟩
   · have bound := Machine.readLE_lt s.mem (s.reg 11) 4
     have exactWord : v.toNat = readLE s.mem (s.reg 11) 4 := by
@@ -93,6 +94,6 @@ theorem WordLeaf.run {c : Code} {entry : Word} {P : Perm} {D : Dom} {s : State}
       (by change (s.reg 10 - s.reg 10).toNat + 4 ≤ 4; rw [BitVec.sub_self]; decide) outside
   · intro r keep
     change (s.setReg 5 v).reg r = s.reg r
-    exact State.reg_setReg_other _ _ _ _ keep
+    exact NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ keep
 
 end NoCompiler.ISA.RV64.Rel.Runtime.Memcpy

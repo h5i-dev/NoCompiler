@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Guarantees
 import NoCompiler.Typed.Semantics.Ends
+open NoCompiler.ISA.RV64
 
 /-!
 # How a typed RV64 run ends, under an explicit exit policy
@@ -35,13 +36,13 @@ abbrev Ends (pol : ExitPolicy) : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp 
 def meaningTotal : Meaning (NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) State where
   Meets P := ∀ a s, Entry D entry s → (σ.spec T).pre a s →
     Exec c ((σ.spec T).perm a s) D (P a s) s
-  mono hPQ h a s he hp := Exec.mono (fun _ => hPQ a s _) (h a s he hp)
+  mono hPQ h a s he hp := NoCompiler.ISA.RV64.Exec.mono (fun _ => hPQ a s _) (h a s he hp)
 
 /-- ⟦σ⟧ without termination, as a function of the end condition. -/
 def meaningPartial : Meaning (NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) State where
   Meets P := ∀ a s, Entry D entry s → (σ.spec T).pre a s →
     ExecP c ((σ.spec T).perm a s) D (P a s) s
-  mono hPQ h a s he hp n := ReachP.mono (fun _ hq => ⟨hq.1, hPQ a s _ hq.2⟩) (h a s he hp n)
+  mono hPQ h a s he hp n := NoCompiler.ISA.RV64.ReachP.mono (fun _ hq => ⟨hq.1, hPQ a s _ hq.2⟩) (h a s he hp n)
 
 /-- ⟦σ⟧, total, under the exit policy `pol`. -/
 def MeetsTotalWith (pol : ExitPolicy) : Prop :=
@@ -59,7 +60,7 @@ theorem Ends.mono {p q : ExitPolicy} (hpq : p ≤ q) {a s s'} (h : Ends T σ p a
 
 /-- `Sig.spec`'s `Done` is `Ends σ.exits`: the signature's own policy. -/
 theorem done_iff_ends {a s s'} : (σ.spec T).Done a s s' ↔ Ends T σ σ.exits a s s' := by
-  simp only [Spec.Done, Ends, NoCompiler.Typed.Ends, Returned, Exited, NoCompiler.Typed.Sig.spec]
+  simp only [NoCompiler.ISA.RV64.Spec.Done, Ends, NoCompiler.Typed.Ends, Returned, Exited, NoCompiler.Typed.Sig.spec]
   constructor
   · rintro (h | ⟨h1, h2⟩)
     · exact .inl h
@@ -78,7 +79,7 @@ theorem MeetsPartialWith.mono {p q : ExitPolicy} (hpq : p ≤ q)
 
 theorem MeetsTotalWith.toPartial {p : ExitPolicy} (h : MeetsTotalWith c D entry T σ p) :
     MeetsPartialWith c D entry T σ p :=
-  fun a s he hp => ReachP.of_reach (h a s he hp)
+  fun a s he hp => NoCompiler.ISA.RV64.ReachP.of_reach (h a s he hp)
 
 /-- What the checker proves, with the exit policy explicit: the signature's own (`σ.exits`;
     `returns` unless the signature says `exits`). -/

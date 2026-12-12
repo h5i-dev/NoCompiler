@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Process
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux
 open NoCompiler.Rel

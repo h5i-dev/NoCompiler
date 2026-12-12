@@ -1,5 +1,6 @@
 import Person.Program.Linux.Launch
 import NoCompiler.Deployment.Linux.OutcomeCoupling
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Checked rules for the shared phase. Paired startup can apply them to

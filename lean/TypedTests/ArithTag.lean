@@ -1,4 +1,5 @@
 import TypedTests.ArithExt
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed

@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.SemPartial
+open NoCompiler.ISA.RV64
 
 /-!
 # What a typed RV64 function guarantees: public names
@@ -56,10 +57,10 @@ theorem postcondition (h : MeetsPartial c D entry T σ) :
       ExecP c ((σ.spec T).perm a s) D ((σ.spec T).Done a s) s := h
 
 theorem memorySafe (h : MeetsPartial c D entry T σ) : MemorySafe c D entry T σ :=
-  fun a s he hp n => ReachP.mono (fun _ hq => ⟨hq.1, trivial⟩) (h a s he hp n)
+  fun a s he hp n => NoCompiler.ISA.RV64.ReachP.mono (fun _ hq => ⟨hq.1, trivial⟩) (h a s he hp n)
 
 theorem framePreserved (h : MeetsPartial c D entry T σ) : FramePreserved c D entry T σ :=
-  fun a s he hp n => ReachP.mono (fun _ hq => ⟨hq.1.1, hq.2⟩) (VerifiedImgP.frame h a s he hp n)
+  fun a s he hp n => NoCompiler.ISA.RV64.ReachP.mono (fun _ hq => ⟨hq.1.1, hq.2⟩) (VerifiedImgP.frame h a s he hp n)
 
 end MeetsPartial
 
@@ -74,7 +75,7 @@ theorem postcondition (h : MeetsTotal c D entry T σ) :
       Exec c ((σ.spec T).perm a s) D ((σ.spec T).Done a s) s := h
 
 theorem terminates (h : MeetsTotal c D entry T σ) : Terminates c D entry T σ :=
-  fun a s he hp => Exec.mono (fun _ _ => trivial) (h a s he hp)
+  fun a s he hp => NoCompiler.ISA.RV64.Exec.mono (fun _ _ => trivial) (h a s he hp)
 
 theorem memorySafe (h : MeetsTotal c D entry T σ) : MemorySafe c D entry T σ :=
   MeetsPartial.memorySafe (toPartial h)

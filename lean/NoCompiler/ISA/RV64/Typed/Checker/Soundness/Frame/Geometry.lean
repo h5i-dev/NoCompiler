@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ret
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -66,7 +67,7 @@ theorem slot_bytes (s0 : State) {F : Frame} {K : Nat} (hg : FrameGeom F K) (hF0 
     (hal : (s0.reg Reg.sp).toNat % 16 = 0) (hK : K ≤ (s0.reg Reg.sp).toNat)
     (hfr : f.frame = some F) {j : Nat} (hj : j ∈ F.slots) :
     aligned (s0.reg Reg.sp - BitVec.ofNat 64 F.size + BitVec.ofNat 64 j) 8 ∧
-    ∀ i, i < 8 → (Spec.stackRegion s0 K).mem
+    ∀ i, i < 8 → (NoCompiler.ISA.RV64.Spec.stackRegion s0 K).mem
         (s0.reg Reg.sp - BitVec.ofNat 64 F.size + BitVec.ofNat 64 j + BitVec.ofNat 64 i) ∧
       ¬ f.inFrame s0 F.size (s0.reg Reg.sp - BitVec.ofNat 64 F.size + BitVec.ofNat 64 j + BitVec.ofNat 64 i) := by
   have hsl := hg.slot j hj
@@ -86,7 +87,7 @@ theorem slot_bytes (s0 : State) {F : Frame} {K : Nat} (hg : FrameGeom F K) (hF0 
     have := below_sp_toNat (s0.reg Reg.sp) F.size 0 (by omega) (by omega)
     simpa using this
   constructor
-  · unfold Spec.stackRegion Machine.Region.mem
+  · unfold NoCompiler.ISA.RV64.Spec.stackRegion Machine.Region.mem
     simp only
     rw [diff_toNat _ _ (by rw [hx, hB]; omega), hx, hB]; omega
   · rintro ⟨F', hF', hd, -, r, hr, h1, h2⟩

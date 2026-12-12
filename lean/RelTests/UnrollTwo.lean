@@ -1,5 +1,6 @@
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

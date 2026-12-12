@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel

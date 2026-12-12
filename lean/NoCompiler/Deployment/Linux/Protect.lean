@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Brk
+open NoCompiler.ISA.RV64
 
 /-! Permission projection for a successful Linux `mprotect(PROT_READ)`
 over a complete writable mapping. Linux v6.12.41 `mm/mprotect.c` updates

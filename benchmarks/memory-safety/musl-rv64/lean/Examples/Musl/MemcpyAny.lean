@@ -1,4 +1,5 @@
 import Examples.Musl.Memcpy
+open NoCompiler.ISA.RV64
 
 /-!
 # musl `memcpy` for any record with its signature

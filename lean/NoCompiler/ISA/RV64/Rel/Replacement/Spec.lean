@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel

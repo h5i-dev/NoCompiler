@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -13,10 +14,10 @@ sides (`Fn.Typed`): register relations, bounds, alignment, capabilities and the 
 already there, so `J` carries only what the types do not say (the values in memory).
 
 The step lemma `Fn.step_typed` is the checker's one-step soundness (`Fn.runStep` with a runner
-that remembers the step); `Reach.inv_dom` carries `J` through the run that `Fn.check_sound`
+that remembers the step); `NoCompiler.ISA.RV64.Reach.inv_dom` carries `J` through the run that `Fn.check_sound`
 already gives.
 -/
-namespace NoCompiler.Reach
+namespace NoCompiler.ISA.RV64.Reach
 variable {c : Code} {P : Perm} {D : Dom}
 
 /-- `inv` with the invariant preserved only by steps from states in the region (the only
@@ -26,7 +27,7 @@ theorem inv_dom {Q I : State → Prop} (hI : ∀ u u', D.mem u.pc → I u → St
   induction h with
   | done hq => exact .done ⟨hq, hs⟩
   | step hd hex _ ih => exact .step hd hex (fun s' h' => ih s' h' (hI _ _ hd hs h'))
-end NoCompiler.Reach
+end NoCompiler.ISA.RV64.Reach
 
 namespace NoCompiler.ISA.RV64.Typed
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
@@ -182,7 +183,7 @@ theorem Fn.check_sound_val (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
       · exact h1 hdl.1
       · exact h1 hdl.2
   unfold Exec at hM ⊢
-  refine Reach.mono ?_ (Reach.inv_dom hpres hM hI0')
+  refine NoCompiler.ISA.RV64.Reach.mono ?_ (NoCompiler.ISA.RV64.Reach.inv_dom hpres hM hI0')
   rintro u ⟨⟨hfin, hdone⟩, -, hx⟩
   refine ⟨hfin, ?_⟩
   rcases hdone with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2⟩

@@ -8,7 +8,7 @@
 [policy]
 # A hypothesis headed by one of these is a property a checker establishes: never allowed.
 checker_internal_heads = [
-  "NoCompiler.Exec",
+  "NoCompiler.ISA.RV64.Exec",
   "NoCompiler.ISA.AArch64.Exec",
   "NoCompiler.Typed.ExecP",
   "NoCompiler.Core.Exec",
@@ -34,7 +34,7 @@ template = "crates/nocompiler-rel/src/checker/general.rs"
 name = "heL"
 category = "input-contract"
 source = "caller: the run starts at the original's entry (pc = eL, live, return address outside DL and 4-aligned, sp 16-aligned); the candidate's entry is derived (replacementEntry, replacement_domain)"
-type = "NoCompiler.Entry RelTests.VerifyReplacement.DL RelTests.VerifyReplacement.eL s"
+type = "NoCompiler.ISA.RV64.Entry RelTests.VerifyReplacement.DL RelTests.VerifyReplacement.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -54,8 +54,8 @@ template = "crates/nocompiler-rel/src/checker/general.rs"
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -67,7 +67,7 @@ type = "RelTests.SumTotal.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the same state entered at the right entry (return address outside DR)"
-type = "NoCompiler.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
 
 [[theorem.hypothesis]]
 name = "hpR"
@@ -84,8 +84,8 @@ template = "crates/nocompiler-rel/src/checker/general.rs"
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DL RelTests.SumTotal.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -97,7 +97,7 @@ type = "RelTests.SumTotal.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the same state entered at the right entry (return address outside DR); derived in verified_replacement from DR ⊆ DL"
-type = "NoCompiler.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelTests.SumTotal.eR)"
 
 [[theorem]]
 name = "RelTests.EntryZone.total_equiv_left_zone"
@@ -108,8 +108,8 @@ template = "crates/nocompiler-rel/src/checker/general.rs"
 [[theorem.hypothesis]]
 name = "heL"
 category = "input-contract"
-source = "caller: the left run starts at the left entry (NoCompiler.Entry)"
-type = "NoCompiler.Entry RelTests.EntryZone.DL RelTests.EntryZone.eL s"
+source = "caller: the left run starts at the left entry (NoCompiler.ISA.RV64.Entry)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.EntryZone.DL RelTests.EntryZone.eL s"
 
 [[theorem.hypothesis]]
 name = "hpL"
@@ -121,7 +121,7 @@ type = "RelTests.EntryZone.fnL.sig.Pre T a.fst a.snd s"
 name = "heR"
 category = "input-contract"
 source = "caller: the right run starts at the right entry from state t"
-type = "NoCompiler.Entry RelTests.EntryZone.DR RelTests.EntryZone.eR t"
+type = "NoCompiler.ISA.RV64.Entry RelTests.EntryZone.DR RelTests.EntryZone.eR t"
 
 [[theorem.hypothesis]]
 name = "zt"
@@ -447,7 +447,7 @@ type = "chL.auxiliary = chR.auxiliary"
 name = "he"
 category = "input-contract"
 source = "main's entry contract (pc at main, live, ra outside and aligned, sp 16-aligned) at the left process's initial state"
-type = "NoCompiler.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
+type = "NoCompiler.ISA.RV64.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Left.fn_main.entry (NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL)"
 
 [[theorem.hypothesis]]
 name = "hR0"

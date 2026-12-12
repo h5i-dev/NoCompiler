@@ -5,6 +5,7 @@ import NoCompiler.Rel.Reorder.Summary
 import Person.Conv.FastPath.Block
 import Person.Conv.Code
 import NoCompiler.Rel.Symbolic.Decision.Table.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! L's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/

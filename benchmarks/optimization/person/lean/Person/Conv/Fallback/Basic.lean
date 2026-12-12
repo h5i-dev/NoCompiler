@@ -1,5 +1,6 @@
 import Person.Conv.FunctionMain
 import Person.Conv.Fallback.Lockstep
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The fallback (guard false), with the original requant
@@ -50,15 +51,15 @@ theorem start_call : calls.contains 0x8d3ec#64 = false := by native_decide
 theorem start_rq : inRQ 0x8d3ec#64 = false := by native_decide
 
 theorem setReg_regs0 (s : State) (r : Reg) (v : Word) : (s.setReg r v).regs 0 = s.regs 0 := by
-  unfold State.setReg
+  unfold NoCompiler.ISA.RV64.State.setReg
   split
   · rfl
   · rename_i h
-    simp only [State.upd]
+    simp only [NoCompiler.ISA.RV64.State.upd]
     rw [ite_eq_right_iff.mpr (fun e => absurd e.symm h)]
 
 theorem stepA_exit (s : State) : (stepA s).exit = s.exit := by
-  simp only [stepA, State.setPc]; exact Person.Conv.Fallback.Lockstep.setReg_exit _ _ _
+  simp only [stepA, NoCompiler.ISA.RV64.State.setPc]; exact Person.Conv.Fallback.Lockstep.setReg_exit _ _ _
 
 theorem stepA_sp (s : State) : (stepA s).reg 2 = s.reg 2 - 352#64 := by
   have e : (stepA s).reg 2 = evalI .addi (s.reg 2) (BitVec.signExtend 64 0xea0#12) :=
@@ -87,7 +88,7 @@ theorem start_rel {s g : State} (he : Entry Drc ec s) (hob : certAlI.obs.Eq (s.s
         simp only [hr, Bool.not_true, Bool.false_or, Bool.or_eq_true, beq_iff_eq] at this
         show (stepA s).reg k = g.reg k
         rcases this with h | h
-        · subst h; simp [State.reg]
+        · subst h; simp [NoCompiler.ISA.RV64.State.reg]
         · exact (hregs k (List.contains_iff_mem.mp h)).symm
     · intro p hz
       apply (hmem p _).symm

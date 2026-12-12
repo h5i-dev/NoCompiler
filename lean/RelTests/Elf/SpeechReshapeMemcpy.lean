@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Link.ImageStep
+open NoCompiler.ISA.RV64
 
 namespace «SpeechReshapeMemcpy»
 open NoCompiler
@@ -20,9 +21,9 @@ theorem bound_0 {c : Code} (h : binds c) : c.fetch 0x78978#64 = some word_0 :=
 
 theorem fetch_0 : image.fetch 0x78978#64 = some word_0 := bound_0 imageBinds
 
-private theorem decoded_0 : (NoCompiler.decode word_0).isSome := by decide +kernel
-def instruction_0 : Instr := (NoCompiler.decode word_0).get decoded_0
-theorem decode_0 : NoCompiler.decode word_0 = some instruction_0 :=
+private theorem decoded_0 : (NoCompiler.ISA.RV64.decode word_0).isSome := by decide +kernel
+def instruction_0 : Instr := (NoCompiler.ISA.RV64.decode word_0).get decoded_0
+theorem decode_0 : NoCompiler.ISA.RV64.decode word_0 = some instruction_0 :=
   (Option.some_get decoded_0).symm
 
 theorem step_0 {c : Code} {P : Perm} {D : Dom} {s t : State}
@@ -37,9 +38,9 @@ theorem bound_1 {c : Code} (h : binds c) : c.fetch 0x7897c#64 = some word_1 :=
 
 theorem fetch_1 : image.fetch 0x7897c#64 = some word_1 := bound_1 imageBinds
 
-private theorem decoded_1 : (NoCompiler.decode word_1).isSome := by decide +kernel
-def instruction_1 : Instr := (NoCompiler.decode word_1).get decoded_1
-theorem decode_1 : NoCompiler.decode word_1 = some instruction_1 :=
+private theorem decoded_1 : (NoCompiler.ISA.RV64.decode word_1).isSome := by decide +kernel
+def instruction_1 : Instr := (NoCompiler.ISA.RV64.decode word_1).get decoded_1
+theorem decode_1 : NoCompiler.ISA.RV64.decode word_1 = some instruction_1 :=
   (Option.some_get decoded_1).symm
 
 theorem step_1 {c : Code} {P : Perm} {D : Dom} {s t : State}
@@ -54,9 +55,9 @@ theorem bound_2 {c : Code} (h : binds c) : c.fetch 0x78980#64 = some word_2 :=
 
 theorem fetch_2 : image.fetch 0x78980#64 = some word_2 := bound_2 imageBinds
 
-private theorem decoded_2 : (NoCompiler.decode word_2).isSome := by decide +kernel
-def instruction_2 : Instr := (NoCompiler.decode word_2).get decoded_2
-theorem decode_2 : NoCompiler.decode word_2 = some instruction_2 :=
+private theorem decoded_2 : (NoCompiler.ISA.RV64.decode word_2).isSome := by decide +kernel
+def instruction_2 : Instr := (NoCompiler.ISA.RV64.decode word_2).get decoded_2
+theorem decode_2 : NoCompiler.ISA.RV64.decode word_2 = some instruction_2 :=
   (Option.some_get decoded_2).symm
 
 theorem step_2 {c : Code} {P : Perm} {D : Dom} {s t : State}
@@ -66,7 +67,7 @@ theorem step_2 {c : Code} {P : Perm} {D : Dom} {s t : State}
     Reach c P D (· = t) s ∧ NoCompiler.Deployment.Link.ImageStep.Preserves instruction_2 s t :=
   NoCompiler.Deployment.Link.ImageStep.rv64 fetch decode_2 pc inside live allowed run
 
-structure PathConditions (c : Code) (P : Perm) (D : Dom) (s : Nat → NoCompiler.State) : Prop where
+structure PathConditions (c : Code) (P : Perm) (D : Dom) (s : Nat → NoCompiler.ISA.RV64.State) : Prop where
   fetch_78978 : c.fetch 0x78978#64 = some word_0
   pc_78978 : (s 0).pc = 0x78978#64
   domain_78978 : D.mem 0x78978#64
@@ -87,19 +88,19 @@ structure PathConditions (c : Code) (P : Perm) (D : Dom) (s : Nat → NoCompiler
   run_78980 : exec instruction_2 (s 2) = some (s 3)
 
 private theorem pathStep_0 {c P D s} (h : PathConditions c P D s) :
-    NoCompiler.Reach c P D (· = s 1) (s 0) := by
+    NoCompiler.ISA.RV64.Reach c P D (· = s 1) (s 0) := by
   exact (step_0 h.fetch_78978 h.pc_78978 h.domain_78978 h.live_78978 h.access_78978 h.run_78978).1
 
 private theorem pathStep_1 {c P D s} (h : PathConditions c P D s) :
-    NoCompiler.Reach c P D (· = s 2) (s 1) := by
+    NoCompiler.ISA.RV64.Reach c P D (· = s 2) (s 1) := by
   exact (step_1 h.fetch_7897c h.pc_7897c h.domain_7897c h.live_7897c h.access_7897c h.run_7897c).1
 
 private theorem pathStep_2 {c P D s} (h : PathConditions c P D s) :
-    NoCompiler.Reach c P D (· = s 3) (s 2) := by
+    NoCompiler.ISA.RV64.Reach c P D (· = s 3) (s 2) := by
   exact (step_2 h.fetch_78980 h.pc_78980 h.domain_78980 h.live_78980 h.access_78980 h.run_78980).1
 
 theorem path {c P D s} (h : PathConditions c P D s) :
-    NoCompiler.Reach c P D (· = s 3) (s 0) := by
+    NoCompiler.ISA.RV64.Reach c P D (· = s 3) (s 0) := by
   refine (pathStep_0 h).trans ?_
   rintro _ rfl
   refine (pathStep_1 h).trans ?_

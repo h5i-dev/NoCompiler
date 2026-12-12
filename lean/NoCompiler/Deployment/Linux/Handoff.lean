@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Binding
 import NoCompiler.Deployment.Target
 import NoCompiler.ISA.RV64.Model.Mem
+open NoCompiler.ISA.RV64
 
 /-!
 RV64 static Linux process handoff. The argument/environment vector and

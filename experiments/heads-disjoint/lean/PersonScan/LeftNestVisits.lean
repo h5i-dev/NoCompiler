@@ -1,5 +1,6 @@
 import PersonScan.LeftNestCheck
 import PersonScan.DisjointNestRule
+open NoCompiler.ISA.RV64
 
 /-! `visitsL` of `disjoint_nest_of_visits`: every original visit at rank `k < N` of the disjoint
 cut reaches the next cut (or the exit), with the checked segment ends as the model. -/

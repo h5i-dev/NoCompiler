@@ -1,5 +1,6 @@
 import Person.Program.Linux.Launch
 import NoCompiler.ISA.RV64.Rel.MixedBlock
+open NoCompiler.ISA.RV64
 
 /-! The shared TLS initialization code can publish an address to
 ordinary observable memory. This is a local observation condition for
@@ -36,14 +37,14 @@ theorem tls_link_store {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
   have effect : NoCompiler.ISA.RV64.Mixed.execInteger .compressed (.store .sd 13 14 8) s.cpu.integer =
       some ((s.cpu.integer.setMem (Machine.writeLE s.cpu.integer.mem
         (s.cpu.integer.reg 13 + 8) (s.cpu.integer.reg 14).toNat 8)).setPc 0xcffda) := by
-    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc]
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, pc]
     have addr : ea s.cpu.integer 13 8 = s.cpu.integer.reg 13 + 8 := rfl
     rw [addr]
     change (if aligned (s.cpu.integer.reg 13 + 8) 8 then _ else none).map _ = _
     rw [if_pos alignedStore]
     rfl
   have same := Option.some.inj (performed.symm.trans effect)
-  rw [same, State.setPc_mem, State.setMem_mem, read64_writeLE_same]
+  rw [same, NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem, read64_writeLE_same]
 
 /-- Unequal links published at the same visible address produce a
 visible byte difference at this boundary. The premises concern the

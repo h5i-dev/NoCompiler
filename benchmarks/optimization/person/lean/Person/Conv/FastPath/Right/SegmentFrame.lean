@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Right.SegmentFootprints
+open NoCompiler.ISA.RV64
 
 /-! # R's explored segment: its spec and write frame
 

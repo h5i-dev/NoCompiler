@@ -1,5 +1,6 @@
 import RelTests.Deployment.Fixtures
 import NoCompiler.ISA.RV64.Model.Lemmas
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures
 open RV64
@@ -29,8 +30,8 @@ private theorem advance {c : Code} {P : Perm} {D : Dom} {s t : State} {i : Instr
     (inD : D.mem s.pc) (live : s.exit = none) (fetch : c.instr s.pc = some i)
     (ok : InstrOk P i s) (effect : exec i s = some t) :
     Reach c P D (· = t) s := by
-  apply Reach.exec_step inD live fetch ok
-  rw [effect, Reach.opt_some]
+  apply NoCompiler.ISA.RV64.Reach.exec_step inD live fetch ok
+  rw [effect, NoCompiler.ISA.RV64.Reach.opt_some]
   exact .done rfl
 
 private theorem exitFinish {c : Code} {P : Perm} {D : Dom} {s : State} {v : Word}
@@ -40,14 +41,14 @@ private theorem exitFinish {c : Code} {P : Perm} {D : Dom} {s : State} {v : Word
   have differentRead : s.reg Reg.a7 ≠ sysRead := by rw [number]; decide
   have differentWrite : s.reg Reg.a7 ≠ sysWrite := by rw [number]; decide
   have safe : SysOk P s := ⟨fun h => (differentWrite h).elim,fun h => (differentRead h).elim⟩
-  apply Reach.sys_step inside live fetch safe ⟨_,Sys.exit (.inl number)⟩
+  apply NoCompiler.ISA.RV64.Reach.sys_step inside live fetch safe ⟨_,Sys.exit (.inl number)⟩
   intro t h
   cases h with
   | writeOk _ n _ _ _ => exact (differentWrite n).elim
   | writeErr _ n _ _ => exact (differentWrite n).elim
   | readOk _ n _ _ => exact (differentRead n).elim
   | readErr _ n _ _ => exact (differentRead n).elim
-  | exit _ => exact .done ⟨.inr (by simp [State.emit,State.halt]), by simp [State.emit,State.halt,result,trace]⟩
+  | exit _ => exact .done ⟨.inr (by simp [NoCompiler.ISA.RV64.State.emit,NoCompiler.ISA.RV64.State.halt]), by simp [NoCompiler.ISA.RV64.State.emit,NoCompiler.ISA.RV64.State.halt,result,trace]⟩
 
 private theorem body (extra : Bool) :
     (LinuxRV64.target testPolicy (binary extra)).Covers
@@ -104,22 +105,22 @@ private theorem body (extra : Bool) :
       exact advance dt live ft trivial eff
   have d2 : (domain extra).mem (sysLoadPc extra) := by cases extra <;> decide
   have f2 : (code extra).instr (sysLoadPc extra) = some (.iop .addi Reg.a7 0 93) := by cases extra <;> decide
-  have ulive : u.exit = none := by cases h : extra <;> simp [u,h,t,State.setPc,State.setReg,Reg.a0,live]
+  have ulive : u.exit = none := by cases h : extra <;> simp [u,h,t,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,live]
   have r2 : Reach (code extra) (grant a s) (domain extra) (· = v) u :=
     advance (s := u) d2 ulive f2 trivial (by
       simp only [exec,evalI]
-      rw [show u.reg 0 = 0 by simp [State.reg]]
+      rw [show u.reg 0 = 0 by simp [NoCompiler.ISA.RV64.State.reg]]
       rfl)
   have d3 : (domain extra).mem (sysLoadPc extra+4) := by cases extra <;> decide
   have f3 : (code extra).instr (sysLoadPc extra+4) = some .ecall := by cases extra <;> decide
   have vlive : v.exit = none := ulive
   have result : v.reg Reg.a0 = n := by
     cases h : extra <;> simp [v,u,h,t,Reg.a0,Reg.a7]
-  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,State.setPc,State.setReg,Reg.a0,Reg.a7,s,LinuxRV64.initial]
+  have trace : v.trace = [] := by cases h : extra <;> simp [v,u,t,h,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,Reg.a7,s,LinuxRV64.initial]
   have r3 := exitFinish (P := grant a s) (s := v) (v := n) d3 vlive f3 rfl result trace
-  have mem : v.mem = s.mem := by cases h : extra <;> simp [v,u,t,h,State.setPc,State.setReg,Reg.a0,Reg.a7]
+  have mem : v.mem = s.mem := by cases h : extra <;> simp [v,u,t,h,NoCompiler.ISA.RV64.State.setPc,NoCompiler.ISA.RV64.State.setReg,Reg.a0,Reg.a7]
   have finalRun : Exec (code extra) (grant a s) (domain extra) (outcome a s) v :=
-    Exec.mono (fun _ ⟨ret,events,bytes⟩ => ⟨ret,events,bytes.trans mem⟩) r3
+    NoCompiler.ISA.RV64.Exec.mono (fun _ ⟨ret,events,bytes⟩ => ⟨ret,events,bytes.trans mem⟩) r3
   exact r0.trans fun _ e => e.symm ▸ r1.trans fun _ e => e.symm ▸ r2.trans fun _ e => e.symm ▸ finalRun
 
 /-- Apply the existing machine theorem directly to the ELF-derived state. -/

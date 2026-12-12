@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadEntry
 import NoCompiler.Deployment.RV64.Liveness.DeadStack
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -31,7 +32,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
     the candidate's state agreeing as the dead map allows at the entry, every run of the original
     inside `D` is matched by a run of the candidate inside `D`, the ends agreeing on `V`. -/
 def RegionMatchV (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State) (D : Dom)
-    (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool)
+    (e : Word) (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool)
     (Z : Word → Prop) (K : DeadMap) : Prop :=
   ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer →
     AgV (vAt K l.integer.pc) Z l r →
@@ -41,7 +42,7 @@ def RegionMatchV (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA
 section
 variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
 
-theorem simVSM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simVSM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (hreg : RegionMatchV E imgL imgR P s0 D e Pr V Z K)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -101,7 +102,7 @@ theorem simVSM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State �
 /-- **Whole-program refinement with dead registers and a region match**: `refineVSE` with the
     region's step given by `RegionMatchV`. -/
 theorem refineVSM {D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (hreg : RegionMatchV E imgL imgR P s0 D e Pr V Z K)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -126,17 +127,17 @@ end
     agreeing (no dead register at the region's pcs), the ends agreeing on `V` and on memory but
     `Z` and the `N` bytes below the entry `sp` (`regionSegEqZ`'s form). -/
 def RegionMatchW (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State) (D : Dom)
-    (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool)
+    (e : Word) (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool)
     (N : Nat) (Z : Word → Prop) : Prop :=
   ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer → AgM Z l r →
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom D u.integer) l l' →
       ∃ r', Core.Run (stepM E imgR) (fun u => inDom D u.integer) r r' ∧
-        AgV V (fun x => Z x ∨ (Spec.stackRegion l.integer N).mem x) l' r'
+        AgV V (fun x => Z x ∨ (NoCompiler.ISA.RV64.Spec.stackRegion l.integer N).mem x) l' r'
 
 section
 variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
 
-theorem simWM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simWM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (hreg : RegionMatchW E imgL imgR P s0 D e Pr V N Z)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -213,7 +214,7 @@ theorem simWM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State �
 /-- **Whole-program refinement in place from a region equivalence with a stack zone**, the
     registers it does not observe and the zone dead after it. The results are equal but for
     memory in `Z` and the window, and the registers that may still differ. -/
-theorem refineWM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem refineWM {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (hreg : RegionMatchW E imgL imgR P s0 D e Pr V N Z)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -254,7 +255,7 @@ structure SegW (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.R
   D : Dom
   Dr : Dom
   e : Word
-  Pr : (Word → Prop) → NoCompiler.State → Prop
+  Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop
   sub : ∀ pc, D.mem pc → Dr.mem pc
   matchW : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer →
     AgV (vAt K l.integer.pc) (zW Z S l) l r →
@@ -289,7 +290,7 @@ abbrev InvMW (gs : List (SegW E imgL imgR P s0 Z K S)) (l r : NoCompiler.ISA.RV6
     region equivalence of the two codes, the images binding them, the candidate's words scanned
     from the entry (`regionInOk`), no stack window at the entry, and H-exit. Its run domain is its
     entry domain. -/
-def SegW.ofVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+def SegW.ofVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (h : RegionEqV cL cR D e Pr V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hin : regionInOk imgR.fetch D K V = true) (he : D.mem e) (hSe : S.lookup e = none)
@@ -472,7 +473,7 @@ theorem cfiHyp_sub {D : Dom} {e : Word} (hk : ReachedM E imgL P s0 lk)
     CfiHyp E imgL Dr lk D e :=
   ⟨h0, fun l l' r hl hD st => h.2 l l' (reached_sub hk hsub r) (inP_sub hsub hl) hD st⟩
 
-theorem entryHypE_sub {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem entryHypE_sub {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {Z : Word → Prop} (hk : ReachedM E imgL P s0 lk) (hsub : ∀ pc, Dr.mem pc → P.mem pc)
     (h : EntryHypE E imgL P s0 D e Pr Z) : EntryHypE E imgL Dr lk D e Pr Z :=
   fun l r hl hpc => h l (reached_sub hk hsub r) (inP_sub hsub hl) hpc
@@ -548,7 +549,7 @@ variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mi
     `lk` (`hfalse`: the guard's false branch and the displaced instructions, from the checker),
     and from there both run the original's body: `nested_match`, with the regions the body calls
     (`gsN lk`, for the process `(Dr, lk)`) and the facts they need. -/
-def SegW.ofHotPatch (D Dr : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop)
+def SegW.ofHotPatch (D Dr : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop) (hDr : ∀ pc, D.mem pc → Dr.mem pc)
     (hfast : ∀ l r, ReachedM E imgL P s0 l → Entry D e l.integer → Pr Z l.integer → Guard l →
       AgV (vAt K l.integer.pc) (zW Z S l) l r →
@@ -603,12 +604,12 @@ variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mi
     fetching the same along the original's body outside `q`). The rest are the hypotheses of
     `refineMW` for the two regions (H-miss outside `q` only: the fallback runs `c`'s body). -/
 theorem refine_inPlace_hotPatch
-    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.State → Prop}
+    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {Vq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hq : RegionEqV cL cR Dq eq Prq Vq)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hinq : regionInOk imgR.fetch Dq K Vq = true) (heq : Dq.mem eq) (hSq : S.lookup eq = none)
     (hexitq : ExitHyp E imgL P s0 Dq K Vq)
-    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hDq : ∀ pc, Dq.mem pc → Drc.mem pc)
     (hdisj : ∀ pc, Dc.mem pc → ¬ Dq.mem pc)
@@ -706,12 +707,12 @@ theorem refine_inPlace_hotPatch
 
 /-- **`refine_inPlace_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
 theorem refine_inPlace_hotPatch_cond
-    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.State → Prop}
+    {cL cR : Code} {Dq : Dom} {eq : Word} {Prq : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {Vq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} (hq : RegionEqV cL cR Dq eq Prq Vq)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hinq : regionInOk imgR.fetch Dq K Vq = true) (heq : Dq.mem eq) (hSq : S.lookup eq = none)
     (hexitq : ExitHyp E imgL P s0 Dq K Vq)
-    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hDq : ∀ pc, Dq.mem pc → Drc.mem pc)
     (hdisj : ∀ pc, Dc.mem pc → ¬ Dq.mem pc)
@@ -823,7 +824,7 @@ variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mi
     fetching the same along the original's body from there. H-miss everywhere (`[]`): the
     fallback runs the original's body. -/
 theorem refine_hotPatch
-    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hsubc : ∀ pc, Drc.mem pc → P.mem pc)
     (hfastc : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer → Guard l →
@@ -880,7 +881,7 @@ theorem refine_hotPatch
 
 /-- **`refine_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
 theorem refine_hotPatch_cond
-    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.State → Prop}
+    {Dc Drc : Dom} {ec : Word} {Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
     (hDc : ∀ pc, Dc.mem pc → Drc.mem pc) (hsubc : ∀ pc, Drc.mem pc → P.mem pc)
     (hfastc : ∀ l r, ReachedM E imgL P s0 l → Entry Dc ec l.integer → Prc Z l.integer → Guard l →

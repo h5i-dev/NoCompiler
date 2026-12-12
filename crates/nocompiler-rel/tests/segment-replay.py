@@ -33,7 +33,7 @@ def main():
         witness.write_text(r"""
 import NoCompiler.ISA.RV64.Rel.Composition.Segment.Replay
 namespace ReplayWitness
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 def inputs : List Tm := [.br .beq (.var 11) (.var 10), .br .beq (.var 10) (.lit 0)]
 def query : Tm := nf (.br .beq (.var 11) (.lit 0))
@@ -159,7 +159,7 @@ end ReplayWitness
             "import NoCompiler.Tactic.SegmentVC\nimport ReplayWitness\n"
             "import Examples.SumCorrect\nimport Examples.AsyncLoop\nimport Examples.PackCorrect\n"
             + "".join(artifacts) + r"""
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 example : Straight.code = Examples.SumCorrect.code := rfl
 example : Branches.code = Examples.AsyncLoop.right := rfl

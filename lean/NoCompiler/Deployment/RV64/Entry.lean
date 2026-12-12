@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.ControlFlow.Cfi
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 
@@ -40,12 +41,12 @@ def rdOf : Instr → Option Reg
   | .uop _ rd _ => some rd
   | .branch .. | .store .. | .ecall | .unimp => none
 
-theorem setPc_reg (s : NoCompiler.State) (pc : Word) (r : Reg) : (s.setPc pc).reg r = s.reg r := rfl
+theorem setPc_reg (s : NoCompiler.ISA.RV64.State) (pc : Word) (r : Reg) : (s.setPc pc).reg r = s.reg r := rfl
 
-theorem setMem_reg (s : NoCompiler.State) (m) (r : Reg) : (s.setMem m).reg r = s.reg r := rfl
+theorem setMem_reg (s : NoCompiler.ISA.RV64.State) (m) (r : Reg) : (s.setMem m).reg r = s.reg r := rfl
 
 /-- **An integer step keeps every register it does not write.** -/
-theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.State}
+theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.ISA.RV64.State}
     (h : NoCompiler.ISA.RV64.Mixed.execInteger w i u = some u') {r : Reg} (hr : rdOf i ≠ some r) :
     u'.reg r = u.reg r := by
   have hne : ∀ rd, rdOf i = some rd → r ≠ rd := fun rd h1 h2 => hr (h2 ▸ h1)
@@ -53,11 +54,11 @@ theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.State}
   cases i with
   | jal rd off =>
     simp only at h; split at h
-    · cases h; rw [setPc_reg, State.reg_setReg_other _ _ _ _ (hne rd rfl)]
+    · cases h; rw [setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (hne rd rfl)]
     · cases h
   | jalr rd rs off =>
     simp only at h; split at h
-    · cases h; rw [setPc_reg, State.reg_setReg_other _ _ _ _ (hne rd rfl)]
+    · cases h; rw [setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (hne rd rfl)]
     · cases h
   | branch op a b off =>
     simp only at h; split at h
@@ -65,37 +66,37 @@ theorem execInteger_reg {w : Width} {i : Instr} {u u' : NoCompiler.State}
       · cases h; rfl
       · cases h
     · cases h; rfl
-  | ecall => simp [NoCompiler.exec] at h
-  | unimp => simp [NoCompiler.exec] at h
+  | ecall => simp [NoCompiler.ISA.RV64.exec] at h
+  | unimp => simp [NoCompiler.ISA.RV64.exec] at h
   | store op a b off =>
     simp only at h
     obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    simp only [NoCompiler.exec] at hv
+    simp only [NoCompiler.ISA.RV64.exec] at hv
     split at hv
     · cases hv; rfl
     · cases hv
   | load op rd a off =>
     simp only at h
     obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    simp only [NoCompiler.exec] at hv
+    simp only [NoCompiler.ISA.RV64.exec] at hv
     split at hv
-    · cases hv; rw [setPc_reg, setPc_reg, State.reg_setReg_other _ _ _ _ (hne rd rfl)]
+    · cases hv; rw [setPc_reg, setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (hne rd rfl)]
     · cases hv
   | _ =>
     simp only at h
     obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    simp only [NoCompiler.exec, Option.some.injEq] at hv
+    simp only [NoCompiler.ISA.RV64.exec, Option.some.injEq] at hv
     subst hv
-    rw [setPc_reg, setPc_reg, State.reg_setReg_other _ _ _ _ (hne _ rfl)]
+    rw [setPc_reg, setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (hne _ rfl)]
 
 /-- The pc after an integer `jalr`. -/
-theorem execInteger_jalr {w : Width} {rd rs : Reg} {off : BitVec 12} {u u' : NoCompiler.State}
+theorem execInteger_jalr {w : Width} {rd rs : Reg} {off : BitVec 12} {u u' : NoCompiler.ISA.RV64.State}
     (h : NoCompiler.ISA.RV64.Mixed.execInteger w (.jalr rd rs off) u = some u') :
     u'.pc = (u.reg rs + off.signExtend 64) &&& ~~~1 ∧ (rd ≠ 0 → u'.reg rd = u.pc + w.bytes) := by
   unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
   simp only at h; split at h
   · cases h
-    exact ⟨rfl, fun h0 => by rw [setPc_reg, State.reg_setReg_same _ _ _ h0]⟩
+    exact ⟨rfl, fun h0 => by rw [setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ h0]⟩
   · cases h
 
 /-! ## The checks -/
@@ -156,14 +157,14 @@ def freePre (σ : Typed.Sig) : Bool :=
     σ.inRegs.all (fun p => σ.inRegs.all fun q => p.2 != q.2 || p.1 == q.1)
 
 /-- The valuation reading each input variable from its register. -/
-def freeVal (σ : Typed.Sig) (s : NoCompiler.State) : Logic.Val := fun x =>
+def freeVal (σ : Typed.Sig) (s : NoCompiler.ISA.RV64.State) : Logic.Val := fun x =>
   match σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) with
   | some p => (s.reg p.1).toNat
   | none => 0
 
 /-- **The precondition of a `freePre` signature holds in every state.** -/
 theorem pre_of_free {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokEnv)
-    (s : NoCompiler.State) : ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
+    (s : NoCompiler.ISA.RV64.State) : ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
   simp only [freePre, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.or_eq_true,
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨hpre, hcaps⟩, hst⟩, hvar⟩, hdist⟩ := h

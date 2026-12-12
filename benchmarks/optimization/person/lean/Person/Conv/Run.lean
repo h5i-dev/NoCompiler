@@ -1,9 +1,10 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64
 
 /-! # Running straight code and loops of a linked RV64 image, by hand
 
 The one-sided facts of the ConvPerChannel proof (`Person.Conv.FastPath.Equiv`): code `ws` placed at `T`
-(`Has`), one instruction at a time (`stepAt`, the generic `Reach.exec_step` with the word
+(`Has`), one instruction at a time (`stepAt`, the generic `NoCompiler.ISA.RV64.Reach.exec_step` with the word
 decoded), loops by `Core.Reach.wf` on a counter.
 -/
 
@@ -37,14 +38,14 @@ theorem mem_at {T : Word} {n k : Nat} (hk : 4 * k < n) (hn : n < 2 ^ 64) :
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   exact hk
 
-/-- One instruction: `Reach.exec_step` at `T + 4k`, inside any domain that holds the code. -/
+/-- One instruction: `NoCompiler.ISA.RV64.Reach.exec_step` at `T + 4k`, inside any domain that holds the code. -/
 theorem stepAt {c : Code} {T : Word} {is : List Instr} {P : Perm} {D : Dom}
     {Q : State → Prop} {s : State} (h : HasI c T is) (hD : Machine.Dom.sub ([(T, 4 * is.length)] : Dom) D)
     (hlen : 4 * is.length < 2 ^ 64) (k : Nat) (hk : k < is.length)
     (pc : s.pc = T + BitVec.ofNat 64 (4 * k))
-    (live : s.exit = none) (ok : InstrOk P is[k] s) (nx : Reach.opt c P D Q (exec is[k] s)) :
+    (live : s.exit = none) (ok : InstrOk P is[k] s) (nx : NoCompiler.ISA.RV64.Reach.opt c P D Q (exec is[k] s)) :
     Reach c P D Q s :=
-  Reach.exec_step (pc ▸ hD _ (mem_at (by omega) hlen)) live (pc ▸ h k hk) ok nx
+  NoCompiler.ISA.RV64.Reach.exec_step (pc ▸ hD _ (mem_at (by omega) hlen)) live (pc ▸ h k hk) ok nx
 
 /-- `x + a + b` with literal offsets, as one offset. -/
 theorem add_ofNat (x : Word) (a b : Nat) :
@@ -57,7 +58,7 @@ theorem add_lit (x : Word) (a b : Nat) :
   add_ofNat x a b
 
 /-- Writes to `x0` are discarded. -/
-theorem setReg_zero (s : State) (v : Word) : s.setReg 0 v = s := by simp [State.setReg]
+theorem setReg_zero (s : State) (v : Word) : s.setReg 0 v = s := by simp [NoCompiler.ISA.RV64.State.setReg]
 
 /-- A literal offset as `BitVec.ofNat` (the normal form of the step simp set). -/
 theorem add_lit0 (x : Word) (b : Nat) :
@@ -248,10 +249,10 @@ def upd (R : Reg → Word) (r : Reg) (v : Word) : Reg → Word := fun q => if q 
 
 @[simp] theorem St_setReg (s : State) (R p m) (r : Reg) (v : Word) (h : r ≠ 0) :
     (St s R p m).setReg r v = St s (upd R r v) p m := by
-  simp only [State.setReg, h, ite_false, St]
+  simp only [NoCompiler.ISA.RV64.State.setReg, h, ite_false, St]
   rfl
 @[simp] theorem St_setReg0 (s : State) (R p m) (v : Word) : (St s R p m).setReg 0 v = St s R p m := by
-  simp [State.setReg]
+  simp [NoCompiler.ISA.RV64.State.setReg]
 @[simp] theorem St_setPc (s : State) (R p m) (q : Word) : (St s R p m).setPc q = St s R q m := rfl
 @[simp] theorem St_setMem (s : State) (R p m) (m' : Word → Byte) :
     (St s R p m).setMem m' = St s R p m' := rfl
@@ -260,7 +261,7 @@ def upd (R : Reg → Word) (r : Reg) (v : Word) : Reg → Word := fun q => if q 
 @[simp] theorem St_mem (s : State) (R p m) : (St s R p m).mem = m := rfl
 @[simp] theorem St_exit (s : State) (R p m) : (St s R p m).exit = s.exit := rfl
 @[simp] theorem St_reg (s : State) (R p m) (r : Reg) (h : r ≠ 0) : (St s R p m).reg r = R r := by
-  simp [State.reg, h, St]
+  simp [NoCompiler.ISA.RV64.State.reg, h, St]
 @[simp] theorem upd_same (R : Reg → Word) (r : Reg) (v : Word) : upd R r v r = v := by simp [upd]
 @[simp] theorem upd_other (R : Reg → Word) (r q : Reg) (v : Word) (h : q ≠ r) :
     upd R r v q = R q := by simp [upd, h]
@@ -281,6 +282,6 @@ theorem canWrite_sub {P : Perm} {x : Word} {N o n : Nat} (h : P.canWrite x N) (h
 theorem canWrite_sub0 {P : Perm} {x : Word} {N n : Nat} (h : P.canWrite x N) (ho : n ≤ N) :
     P.canWrite x n := fun i hi => h i (by omega)
 
-theorem regs_eq (s : State) (r : Reg) (h : r ≠ 0) : s.regs r = s.reg r := by simp [State.reg, h]
+theorem regs_eq (s : State) (r : Reg) (h : r ≠ 0) : s.regs r = s.reg r := by simp [NoCompiler.ISA.RV64.State.reg, h]
 
 end Person.Conv.Run

@@ -3,6 +3,7 @@ import Person.Conv.Original.Lemmas
 import Person.Requant.Defs
 import Person.Conv.FinalImage
 import Person.Conv.Compose
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The original conv's typing at its address (with requant under conv's contract for it)

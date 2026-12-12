@@ -1,6 +1,7 @@
 import Person.ConvE2E
 import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64
 
 /-! Shared block words of the real convolution entry. Only the argument
 spans read by the preludes are used to transport this valuation. -/
@@ -80,13 +81,13 @@ private theorem params_cap : σL.entryCaps[0]'(by decide) =
 candidate frame, independently of the ordering of their addresses. -/
 theorem argument_bytes_outside {s : State} {frameSize : Nat} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s frameSize).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s frameSize).mem x)
     (off i : Nat) :
-    (off + i < 48 → ¬ (Spec.stackRegion s frameSize).mem
+    (off + i < 48 → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s frameSize).mem
       (s.reg 10 + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) ∧
-    (off + i < 24 → ¬ (Spec.stackRegion s frameSize).mem
+    (off + i < 24 → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s frameSize).mem
       (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) ∧
-    (off + i < 24 → ¬ (Spec.stackRegion s frameSize).mem
+    (off + i < 24 → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s frameSize).mem
       (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) := by
   have r10 : s.reg 10 = BitVec.ofInt 64 (ι 0) :=
     reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))

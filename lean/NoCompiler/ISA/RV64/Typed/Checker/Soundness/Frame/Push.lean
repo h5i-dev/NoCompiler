@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Geometry
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -81,7 +82,7 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     rw [region_mem_iff (by simp; omega) (by simp) (by simp; omega)]
     simp only [IExpr.eval_add, IExpr.eval_lit]
     omega
-  have hold : ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (Spec.stackRegion s0 f.sig.stack).mem x := by
+  have hold : ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x := by
     intro c hc x hx hm
     have := (f.inFrame_full hfr (hI.stack c hc x hx hm)).1
     omega
@@ -96,7 +97,7 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     refine ⟨_, List.getElem_mem hj, ho, by rw [hcap]; rfl, fun x => ?_⟩
     rw [hcap]; exact hfc _ (List.getElem_mem hj) x
   have hnew_stack : ∀ c ∈ f.framePushNew k S Fr e, ∀ x, c.cap.fp ι Ft x →
-      (Spec.stackRegion s0 f.sig.stack).mem x ∧ f.inFrame s0 Fr.size x := by
+      (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x ∧ f.inFrame s0 Fr.size x := by
     intro c hc x hx
     obtain ⟨r, hr, -, -, hfp⟩ := hnew_fp c hc
     have hx := (hfp x).1 hx
@@ -111,9 +112,9 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
   · -- registers
     dsimp only [Fn.framePush]
     refine Typed.RegsHold.set hI.regs
-      (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
-    simp only [State.setPc_reg]
-    · rw [show (2 : Reg) = Reg.sp from rfl, State.reg_setReg_same _ _ _ (by decide)]
+      (fun x hx => by rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hx]) ?_
+    simp only [NoCompiler.ISA.RV64.State.setPc_reg]
+    · rw [show (2 : Reg) = Reg.sp from rfl, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
       refine hasInt_toNat' ?_
       have := below_sp_toNat (s0.reg Reg.sp) Fr.size 0 (by omega) (by omega)
       simp only [BitVec.ofNat_eq_ofNat, BitVec.add_zero, Nat.add_zero] at this
@@ -152,8 +153,8 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     · exact hI.perm c h x hx
     · have hw := hI.stackW x (hnew_stack c h x hx).1
       exact ⟨Machine.Perm.readable_of_writable hw, fun _ => hw⟩
-  · simp only [State.setPc_reg, Fn.framePush]
-    rw [State.reg_setReg_same _ _ _ (by decide)]
+  · simp only [NoCompiler.ISA.RV64.State.setPc_reg, Fn.framePush]
+    rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
   · -- the slots written at depth `d`: the same bytes, `size - d` higher from the new `sp`
     intro p hp
     simp only [Fn.framePush] at hp ⊢
@@ -168,7 +169,7 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
       obtain ⟨-, hb⟩ := slot_bytes (f := f) s0 hg hF0 hI.spAl hI.stackLe hfr hj
       refine ⟨⟨Fr, hfr, ?_⟩, hb, ?_⟩
       · simp [Frame.slotOk, hF0, hj]
-      · simp only [State.setPc_mem]
+      · simp only [NoCompiler.ISA.RV64.State.setPc_mem]
         rw [← slot_addr_full (s0.reg Reg.sp) (by omega) (by omega) (by omega)]
         exact h2
 

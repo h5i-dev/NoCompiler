@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Checker.Gen.ReorderBlock
 import RelTests.Reorder.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # A reorder block inside the general checker (`checkWithBlocks`)

@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Symbolic.Dag.Lin
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import Std.Data.HashMap
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

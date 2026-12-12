@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Body
 import Person.Conv.FastPath.CandidateBody
 import Person.Conv.Arithmetic.Finish
+open NoCompiler.ISA.RV64
 
 /-! Local comparison for one pair at the final image's machine-code addresses. -/
 
@@ -48,7 +49,7 @@ theorem reach_lanes {P : Perm} {s : State} {B input flt : Word}
           (fun i => sb s.mem (input + BitVec.ofNat 64 i) + 128)) s := by
   have run := Person.Conv.FastPath.Body.cell_dot code bodyDom dotDom hn hdepth (by decide)
     alignedB rdx frame pc live sp pixel depth buf
-  apply Reach.mono _ run
+  apply NoCompiler.ISA.RV64.Reach.mono _ run
   intro t ht
   rcases ht with ⟨npc, hlive, hmem, ha, _⟩
   refine ⟨npc, hlive, hmem, ?_⟩
@@ -73,7 +74,7 @@ private theorem stored_byte {c : Code} {P : Perm} {s t : State} {base : Reg}
       exact Nat.mod_one _
     simp only [exec, ite_eq_left ha, Option.some.injEq] at effect
     cases effect
-    simp only [State.setPc, State.setMem, StOp.width, writeLE]
+    simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem, StOp.width, writeLE]
     rfl
   | sys _ fetch _ => simp [instr] at fetch
 
@@ -136,29 +137,29 @@ theorem reach_candidate_store {P : Perm} {s : State} (e : Fin 2)
   have dom' : Dom.sub ([(pairStore e - 12, 4 * (finishCode e).length)] : Dom) Drc := dom
   have ep : s.pc = pairStore e - 12 + BitVec.ofNat 64 (4 * 0) := by simpa using pc
   apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 0 (by change 0 < 4; decide) ep live trivial
-  simp only [finishCode, List.getElem_cons_zero, exec, Reach.opt_some]
+  simp only [finishCode, List.getElem_cons_zero, exec, NoCompiler.ISA.RV64.Reach.opt_some]
   apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 1 (by change 1 < 4; decide)
-  · simp only [State.setPc, State.setReg, pc]
+  · simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, pc]
     rfl
   · exact live
   · trivial
-  simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
+  simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, NoCompiler.ISA.RV64.Reach.opt_some]
   apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 2 (by change 2 < 4; decide)
-  · simp only [State.setPc, pc]
+  · simp only [NoCompiler.ISA.RV64.State.setPc, pc]
     bv_omega
   · exact live
   · trivial
-  simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
+  simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, NoCompiler.ISA.RV64.Reach.opt_some]
   apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 3 (by change 3 < 4; decide)
-  · simp only [State.setPc, pc]
+  · simp only [NoCompiler.ISA.RV64.State.setPc, pc]
     bv_omega
   · exact live
-  · simpa [finishCode, InstrOk, StOp.width, ea, State.setPc, State.setReg, State.reg, State.upd] using writable
+  · simpa [finishCode, InstrOk, StOp.width, ea, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd] using writable
   have alignedStore (a : Word) : aligned a StOp.sb.width := Person.Conv.Run.aligned_one a
   simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec,
-    ite_eq_left (alignedStore _), Reach.opt_some]
+    ite_eq_left (alignedStore _), NoCompiler.ISA.RV64.Reach.opt_some]
   apply Core.Reach.done
-  simp only [State.setPc, State.setMem, State.setReg, State.reg, ea, State.upd, StOp.width, writeLE,
+  simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, ea, NoCompiler.ISA.RV64.State.upd, StOp.width, writeLE,
     Fin.reduceEq, ite_false, ite_true]
   rfl
 

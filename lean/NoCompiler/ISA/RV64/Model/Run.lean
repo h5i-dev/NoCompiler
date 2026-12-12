@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Model.Step
 An executable run of the deterministic semantics, for the differential test
 against qemu-riscv64 and Sail (crates/nocompiler-rv/tests, being restored). Not used by proofs.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- Execute from `s` until the next ECALL (returned, not executed), a fault
     (`none`), or `fuel` instructions. -/
@@ -27,4 +27,4 @@ def hexBytes (bs : List Byte) : String :=
     let d := fun k => if k < 10 then Char.ofNat (48 + k) else Char.ofNat (87 + k)
     String.ofList [d (n / 16), d (n % 16)])
 
-end NoCompiler
+end NoCompiler.ISA.RV64

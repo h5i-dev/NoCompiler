@@ -77,9 +77,9 @@ theorem exec_keepX_wr {i : Arm64.Instr} {s : Arm64.State} {a : Word} {n : Nat}
     · by_cases hw : s.mem.canWrite (evalAddrMode s addr).1 sz.bytes = true
       · rw [exec_strSimd_eq hb hw]
         refine ⟨fun x hx => ?_, fun x => ?_⟩
-        · simp only [State.advancePC, wbState_mem, State.setMem]
+        · simp only [State.advancePC, wbState_mem, NoCompiler.ISA.RV64.State.setMem]
           exact writeSimd_out _ _ _ _ x (ne_of_canWrite hw hx)
-        · simp only [State.advancePC, wbState_mem, State.setMem]
+        · simp only [State.advancePC, wbState_mem, NoCompiler.ISA.RV64.State.setMem]
           exact (writeSimd_mono _ _ _ _).1 x
       · have e : (NoCompiler.ISA.AArch64.exec (.strSimd sz vt addr) s).mem = s.mem := by
           simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hb, hw]
@@ -96,7 +96,7 @@ theorem exec_keepX_wr {i : Arm64.Instr} {s : Arm64.State} {a : Word} {n : Nat}
         · simp only [State.advancePC, wbState_mem, mem_setMem]
           rw [writeSimd_out _ _ _ _ x (ne_of_canWrite hw.2 hx),
             writeSimd_out _ _ _ _ x (ne_of_canWrite hw.1 hx)]
-        · simp only [State.advancePC, wbState_mem, State.setMem]
+        · simp only [State.advancePC, wbState_mem, NoCompiler.ISA.RV64.State.setMem]
           exact ((writeSimd_mono _ _ _ _).trans (writeSimd_mono _ _ _ _)).1 x
       · have hf : s.mem.canWrite (evalAddrMode s addr).1 sz.bytes = false ∨
             s.mem.canWrite ((evalAddrMode s addr).1 + simdStep sz) sz.bytes = false := by

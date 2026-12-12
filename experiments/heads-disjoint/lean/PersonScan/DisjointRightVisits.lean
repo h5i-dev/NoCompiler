@@ -2,6 +2,7 @@ import PersonScan.DisjointNestRuleP
 import PersonScan.RightPairBranch
 import PersonScan.RightVisitLast
 import PersonScan.RightVisitProgress
+open NoCompiler.ISA.RV64
 
 /-! The right side's visits for `disjoint_nest_of_visitsP`, with `P u := aligned (u.reg 1) 4`.
 A visit consumes one output pair (`RightPair.pair_branch_from_head`) and then:
@@ -118,7 +119,7 @@ theorem right_visit_branch {entry s : State} {N k : Nat}
     (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       RightCutAt ρ N k s ∧
@@ -177,7 +178,7 @@ theorem right_visitsP {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)
     (next : RightNextPairStep (FirstCellInputs.blockWords entry) N) :
     VisitsP R cRcF (FirstCellInputs.blockWords entry) N

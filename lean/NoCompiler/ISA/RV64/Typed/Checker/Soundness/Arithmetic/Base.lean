@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Step
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.WordFacts
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed

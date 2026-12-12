@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Rel.Dag.Sound
 import NoCompiler.ISA.RV64.Rel.Dag.NRun
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -131,13 +132,13 @@ theorem capFor_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} {c
 
 theorem isStack_mem {s : State} {σ : Sig} {g : NoCompiler.Rel.Dag.Region} (h : isStack σ g = true)
     (hS : σ.stack ≤ (s.reg Reg.sp).toNat) {x : Word} (hx : inRegion s g x) :
-    (Spec.stackRegion s σ.stack).mem x := by
+    (NoCompiler.ISA.RV64.Spec.stackRegion s σ.stack).mem x := by
   simp only [isStack, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   unfold inRegion at hx
   have hreg : regN s g.1 = s.reg Reg.sp := by rw [h1]; rfl
   rw [hreg, h2] at hx
-  unfold Spec.stackRegion Machine.Region.mem
+  unfold NoCompiler.ISA.RV64.Spec.stackRegion Machine.Region.mem
   exact in_stack_bv x (s.reg Reg.sp) g.2.2.1 σ.stack hx h3 hS
 
 theorem srcOf_stack {σ : Sig} {g : NoCompiler.Rel.Dag.Region} (h : srcOf σ g = some none) : isStack σ g = true := by
@@ -168,7 +169,7 @@ theorem src_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} (hp :
     {g : NoCompiler.Rel.Dag.Region} {x : Word} (hx : inRegion s g x) :
     ∀ {a : Option Nat}, srcOf σ g = some a →
       match a with
-      | none => (Spec.stackRegion s σ.stack).mem x
+      | none => (NoCompiler.ISA.RV64.Spec.stackRegion s σ.stack).mem x
       | some k => ∃ hk : k < σ.entryCaps.length, σ.entryCaps[k].fp ι F x
   | none, h => isStack_mem (srcOf_stack h) hp.2.2.2.2.2 hx
   | some k, h => by
