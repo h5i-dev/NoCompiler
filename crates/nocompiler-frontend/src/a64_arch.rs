@@ -13,7 +13,7 @@ use crate::{
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     a64::parse::{AddSubOp, Addr, Func, Ins, Label, ValOp, XReg},
-    isa::Reg,
+    rv64::isa::Reg,
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -999,7 +999,7 @@ too_small:
         let small_res = rep.funcs.iter().find(|f| f.name == "too_small").unwrap();
         assert_eq!(
             small_res.error.as_ref().map(|e| e.rule),
-            Some(nocompiler_typed::diagnostic::Rule::MemBounds),
+            Some(nocompiler_typed::checker::diagnostic::Rule::MemBounds),
             "expected mem-bounds rejection for too_small"
         );
     }

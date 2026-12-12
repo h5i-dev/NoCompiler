@@ -12,8 +12,8 @@
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::Names;
 use nocompiler_logic::integer::checked::omega::{Verdict, prove};
-use nocompiler_typed::sig::{Scope, resolve_for};
-use nocompiler_typed::syntax::{FnKind, SSig};
+use nocompiler_typed::language::sig::{Scope, resolve_for};
+use nocompiler_typed::language::syntax::{FnKind, SSig};
 use nocompiler_typed::target::Target;
 
 /// What is worth saying about one declaration.
@@ -29,7 +29,7 @@ pub enum Finding {
 /// say why).
 fn declarations(src: &str, target: Target) -> Option<Vec<(SSig, usize)>> {
     Some(match target {
-        Target::Riscv64 => nocompiler_typed::asm::parse(src).ok()?.sigs,
+        Target::Riscv64 => nocompiler_typed::rv64::asm::parse(src).ok()?.sigs,
         Target::Aarch64 => nocompiler_typed::a64::parse::parse(src).ok()?.sigs,
         Target::Thumb => nocompiler_typed::thumb::parse::parse(src).ok()?.sigs,
     })

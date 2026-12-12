@@ -5,19 +5,19 @@
 //! Nothing here is trusted by the Lean side: the instructions it checks come from the
 //! decoded image; this is the hint the Lean checker re-checks.
 
-use crate::asm::{Func, Program};
-use crate::check::{Cap, Checker, FnExport, Report, State};
-use crate::isa::{Instr, Reg, Target};
-use crate::sig::{CapKind, Sig, SigCap};
-use crate::syntax::Mode;
+use crate::language::sig::{CapKind, Sig, SigCap};
+use crate::language::syntax::Mode;
+use crate::rv64::asm::{Func, Program};
+use crate::rv64::check::{Cap, Checker, FnExport, Report, State};
+use crate::rv64::isa::{Instr, Reg, Target};
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::Lin;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
-pub use crate::certificate::lean_sig;
-use crate::certificate::{conj, lean_bindings, lean_formula, lean_held, lean_lin};
+pub use crate::checker::certificate::lean_sig;
+use crate::checker::certificate::{conj, lean_bindings, lean_formula, lean_held, lean_lin};
 
 fn lean_hcap(c: &Cap, borrow_ids: &[u32]) -> String {
     let origin = borrow_ids.iter().position(|id| *id == c.id);
@@ -493,7 +493,11 @@ pub fn to_lean_image(
 }
 
 /// The functions a call instruction of `name` names.
-fn callees_of(prog: &Program, name: &str, checked: Option<&crate::check::FnExport>) -> Vec<String> {
+fn callees_of(
+    prog: &Program,
+    name: &str,
+    checked: Option<&crate::rv64::check::FnExport>,
+) -> Vec<String> {
     let mut direct: Vec<_> = if let Some(checked) = checked {
         checked.reachable_calls.iter().cloned().collect()
     } else {
@@ -554,11 +558,11 @@ pub fn callee_first(prog: &Program, rep: &Report) -> Vec<String> {
         .filter(|f| f.export.is_some())
         .map(|f| f.name.as_str())
         .collect();
-    let (mut order, cyclic) = crate::cfg::callee_order(
+    let (mut order, cyclic) = crate::checker::cfg::callee_order(
         &exported,
         |n| checked_callees_in(prog, rep, n),
         |_| true,
-        crate::cfg::CalleeOrder::FirstReady,
+        crate::checker::cfg::CalleeOrder::FirstReady,
     );
     // S5 rejects cycles; keep any remaining records in source order.
     order.extend(cyclic);
@@ -705,7 +709,7 @@ fn recover_sym_addrs(
                 continue;
             }
             let Some(j) = func.instrs.iter().position(|pi| {
-                matches!(&pi.reloc, Some(crate::asm::Reloc::PcrelLo(l)) if func.labels.get(l) == Some(ix))
+                matches!(&pi.reloc, Some(crate::rv64::asm::Reloc::PcrelLo(l)) if func.labels.get(l) == Some(ix))
             }) else {
                 continue;
             };
@@ -784,7 +788,10 @@ pub fn to_lean_text(
             "NoCompiler.Typed.Checker"
         }
     );
-    let _ = writeln!(o, "namespace {module}\nopen NoCompiler NoCompiler.Typed\n");
+    let _ = writeln!(
+        o,
+        "namespace {module}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n"
+    );
     for (name, s) in &ck.sigs {
         let _ = writeln!(
             o,
@@ -1095,9 +1102,10 @@ pub fn to_lean_text(
         }
         let mut defs = String::new();
         let mut shared = SharedFields::new(types.iter().map(|(_, t)| t));
-        let refs = crate::certificate::point_table(&mut defs, &n, "STy", types, |out, t| {
-            shared.render(out, &n, t)
-        });
+        let refs =
+            crate::checker::certificate::point_table(&mut defs, &n, "STy", types, |out, t| {
+                shared.render(out, &n, t)
+            });
         // θ per edge into an annotated point: (source word or none for the entry, target
         // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/typed.md)
         let th: Vec<String> = ex
@@ -1303,7 +1311,7 @@ pub fn to_lean_linked(
     }
     let _ = writeln!(
         o,
-        "open {}\nopen NoCompiler NoCompiler.Typed\n",
+        "open {}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n",
         modules.join(" ")
     );
     let (base, words) = text;

@@ -130,7 +130,7 @@ impl ReplayArgs {
             dir,
             "ReplayImage.lean",
             format!(
-                "import NoCompiler.Rel.Composition.Replay.Workflow\nopen NoCompiler.Rel.ReplaceMixedElf\nnamespace ReplayImage\nnoncomputable def tree : PTree {depth} := file_tree \"image.elf\" {depth}\ndef size : Nat := file_size \"image.elf\"\nnoncomputable def read (i : Nat) : Option UInt8 := if i < size then getP {depth} tree i else none\nend ReplayImage\n"
+                "import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow\nopen NoCompiler.Deployment.RV64.Elf\nnamespace ReplayImage\nnoncomputable def tree : PTree {depth} := file_tree \"image.elf\" {depth}\ndef size : Nat := file_size \"image.elf\"\nnoncomputable def read (i : Nat) : Option UInt8 := if i < size then getP {depth} tree i else none\nend ReplayImage\n"
             ),
         )?;
 
@@ -162,7 +162,9 @@ impl ReplayArgs {
         if contract.is_some() {
             verified.push_str("import ReplayContract\n");
         }
-        verified.push_str("namespace ReplayVerified\nopen NoCompiler NoCompiler.Rel\n");
+        verified.push_str(
+            "namespace ReplayVerified\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n",
+        );
         let mut evidence = names
             .iter()
             .map(|name| format!("{name}.certified"))
@@ -174,7 +176,7 @@ impl ReplayArgs {
         if let Some((source, decl)) = contract {
             write(dir, "ReplayContract.lean", source)?;
             verified.push_str(&format!(
-                "noncomputable def bridge : ReplayWorkflow.Contract {}.plan {}.plan := {}\n",
+                "noncomputable def bridge : NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Contract {}.plan {}.plan := {}\n",
                 names[0], names[1], decl
             ));
             verified.push_str(

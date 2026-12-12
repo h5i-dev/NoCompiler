@@ -24,8 +24,8 @@
 
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
-use nocompiler_typed::sig::{CapKind, Sig};
-use nocompiler_typed::syntax::Mode;
+use nocompiler_typed::language::sig::{CapKind, Sig};
+use nocompiler_typed::language::syntax::Mode;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default)]
@@ -167,7 +167,7 @@ pub fn of_sig(s: &Sig) -> SigPre {
 
 /// Read the signature of function `name` (or of the only/first one) from an assembly file.
 pub fn from_asm(src: &str, name: Option<&str>) -> Result<SigPre, String> {
-    let prog = nocompiler_typed::asm::parse(src).map_err(|e| format!("{e:?}"))?;
+    let prog = nocompiler_typed::rv64::asm::parse(src).map_err(|e| format!("{e:?}"))?;
     let (ss, line) = match name {
         Some(n) => prog
             .sigs
@@ -177,6 +177,6 @@ pub fn from_asm(src: &str, name: Option<&str>) -> Result<SigPre, String> {
         None => prog.sigs.first().ok_or("no signature")?,
     };
     let mut names = nocompiler_logic::integer::checked::lin::Names::default();
-    let s = nocompiler_typed::sig::resolve(ss, *line, &mut names)?;
+    let s = nocompiler_typed::language::sig::resolve(ss, *line, &mut names)?;
     Ok(of_sig(&s))
 }

@@ -83,7 +83,7 @@ pub(crate) fn link_files(files: &[(String, String)], args: &crate::cli::CheckArg
             )
     };
     for (name, (sig, line)) in signatures {
-        if sig.kind == crate::syntax::FnKind::Safe && !bodies.contains(&name) {
+        if sig.kind == crate::language::syntax::FnKind::Safe && !bodies.contains(&name) {
             return crate::cli::input_error(format!(
                 "{}: safe function '{name}' is declared but not defined",
                 location(line)
@@ -142,7 +142,7 @@ fn check_program(
     }
     let image: Option<BTreeMap<String, u64>> = match &image_bytes {
         None => None,
-        Some(b) => match crate::object::symbol_addresses(b) {
+        Some(b) => match crate::rv64::object::symbol_addresses(b) {
             Ok(m) => Some(m),
             Err(e) => {
                 eprintln!("{}: {e}", image_file.as_deref().unwrap_or(""));
@@ -152,10 +152,10 @@ fn check_program(
     };
     let sizes = image_bytes
         .as_ref()
-        .and_then(|b| crate::object::symbol_sizes_any(b).ok());
+        .and_then(|b| crate::rv64::object::symbol_sizes_any(b).ok());
     let text = match &image_bytes {
         None => None,
-        Some(b) => match crate::object::text_words(b) {
+        Some(b) => match crate::rv64::object::text_words(b) {
             Ok(t) => Some(t),
             Err(e) => {
                 eprintln!("{}: {e}", image_file.as_deref().unwrap_or(""));
@@ -180,7 +180,7 @@ fn check_program(
         let safe = rep
             .funcs
             .iter()
-            .filter(|f| f.kind == crate::syntax::FnKind::Safe)
+            .filter(|f| f.kind == crate::language::syntax::FnKind::Safe)
             .map(|f| f.name.as_str())
             .collect();
         let calls = rep
@@ -194,9 +194,9 @@ fn check_program(
                 .iter()
                 .find(|f| f.name == name)
                 .map_or(0, |f| f.line);
-            rep.global.push(crate::check::CheckError {
+            rep.global.push(crate::rv64::check::CheckError {
                 callee: None,
-                rule: crate::check::Rule::Recursion,
+                rule: crate::rv64::check::Rule::Recursion,
                 line,
                 msg: format!("'{name}' is on a cycle of calls between safe functions (S5)"),
             });
@@ -217,9 +217,9 @@ fn check_program(
     }
     for f in &rep.funcs {
         let kind = match f.kind {
-            crate::syntax::FnKind::Safe => "safe",
-            crate::syntax::FnKind::Unsafe => "unsafe",
-            crate::syntax::FnKind::Extern => "extern",
+            crate::language::syntax::FnKind::Safe => "safe",
+            crate::language::syntax::FnKind::Unsafe => "unsafe",
+            crate::language::syntax::FnKind::Extern => "extern",
         };
         match &f.error {
             None if kind == "safe" => println!(
@@ -274,7 +274,7 @@ fn check_program(
     let safe_functions: Vec<_> = rep
         .funcs
         .iter()
-        .filter(|f| f.kind == crate::syntax::FnKind::Safe && f.error.is_none())
+        .filter(|f| f.kind == crate::language::syntax::FnKind::Safe && f.error.is_none())
         .collect();
     let blocked = if !prove {
         None
@@ -346,7 +346,9 @@ fn check_program(
             let prepared = if certs {
                 match crate::prove::certify_a64(&dir, &lean, &module) {
                     Ok(t) => {
-                        if let Err(e) = std::fs::write(crate::certificate::artifact_path(out), &t) {
+                        if let Err(e) =
+                            std::fs::write(crate::checker::certificate::artifact_path(out), &t)
+                        {
                             return crate::cli::input_error(format!("{out}.certs.lean: {e}"));
                         }
                         Some((t, String::new()))
@@ -364,13 +366,13 @@ fn check_program(
                 for f in &safe_functions {
                     let thm = format!(
                         "{prefix}meets_{}",
-                        crate::export::lean_ident(&f.name).trim_matches(['«', '»'])
+                        crate::rv64::export::lean_ident(&f.name).trim_matches(['«', '»'])
                     );
                     match nocompiler_proof::axioms::run_lean(&dir, &proof_text, &thm) {
                         Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                             println!("prove: {thm} (axioms: {})", ax.join(", "));
                             let lean_module = if certs {
-                                crate::certificate::artifact_path(out)
+                                crate::checker::certificate::artifact_path(out)
                             } else {
                                 out.clone()
                             };
@@ -424,7 +426,7 @@ fn check_program(
             .map(|f| {
                 let status = match (&f.error, f.kind) {
                     (Some(_), _) => "rejected",
-                    (None, crate::syntax::FnKind::Safe) => {
+                    (None, crate::language::syntax::FnKind::Safe) => {
                         if proved.contains_key(&f.name) {
                             "proved"
                         } else {
@@ -526,13 +528,13 @@ fn data_addresses(
 /// `--object`: each function of the file is as long in the object as the checker read it (a
 /// pseudo-instruction or relaxation that changes the instruction count shows here; the Lean
 /// checker compares the words themselves against the linked image).
-fn compare_object(prog: &parse::Program, bytes: &[u8]) -> Vec<crate::check::CheckError> {
+fn compare_object(prog: &parse::Program, bytes: &[u8]) -> Vec<crate::rv64::check::CheckError> {
     let mut out = Vec::new();
-    let sizes = match crate::object::symbol_sizes_any(bytes) {
+    let sizes = match crate::rv64::object::symbol_sizes_any(bytes) {
         Ok(s) => s,
         Err(e) => {
-            out.push(crate::check::CheckError {
-                rule: crate::check::Rule::Cfg,
+            out.push(crate::rv64::check::CheckError {
+                rule: crate::rv64::check::Rule::Cfg,
                 line: 0,
                 msg: format!("object: {e}"),
                 callee: None,
@@ -546,8 +548,8 @@ fn compare_object(prog: &parse::Program, bytes: &[u8]) -> Vec<crate::check::Chec
             && n != 0
             && n != 4 * f.instrs.len() as u64
         {
-            out.push(crate::check::CheckError {
-                rule: crate::check::Rule::Cfg,
+            out.push(crate::rv64::check::CheckError {
+                rule: crate::rv64::check::Rule::Cfg,
                 line: f.line,
                 msg: format!(
                     "{}: {} instructions read, {} bytes in the object",

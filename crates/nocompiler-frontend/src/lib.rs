@@ -37,7 +37,7 @@ mod thumb_arch;
 use crate::target::Target;
 
 use nocompiler_logic::integer::checked::{formula::Formula, lin::Names, omega};
-use nocompiler_typed::{asm, sig};
+use nocompiler_typed::{language::sig, rv64::asm};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -650,7 +650,7 @@ fn elf_digest(path: &Path) -> Result<String> {
 }
 
 fn arithmetic_entry_status(
-    surface: &nocompiler_typed::syntax::SSig,
+    surface: &nocompiler_typed::language::syntax::SSig,
     line: usize,
     target: Target,
 ) -> Result<&'static str> {

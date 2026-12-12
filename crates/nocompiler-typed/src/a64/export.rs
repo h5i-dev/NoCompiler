@@ -6,9 +6,9 @@
 //! Not trusted: the Lean checker re-checks the record against the decoded image.
 
 use super::check::{FnResult, Report, Ty};
-use crate::certificate::{lean_bindings, lean_formula, lean_held, lean_lin, lean_sig};
-use crate::export::lean_ident;
-use crate::syntax::FnKind;
+use crate::checker::certificate::{lean_bindings, lean_formula, lean_held, lean_lin, lean_sig};
+use crate::language::syntax::FnKind;
+use crate::rv64::export::lean_ident;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -62,7 +62,7 @@ fn lean_types(f: &FnResult, id: &str, out: &mut String) -> Vec<String> {
         .iter()
         .enumerate()
         .filter_map(|(i, ty)| ty.as_ref().map(|ty| (i, ty)));
-    crate::certificate::point_table(out, id, "Ty", points, |out, ty| {
+    crate::checker::certificate::point_table(out, id, "Ty", points, |out, ty| {
         let facts: Vec<_> = ty.facts.iter().map(lean_formula).collect();
         let mut tail = None;
         for block in facts.rchunks(BLOCK) {
@@ -79,7 +79,7 @@ fn lean_types(f: &FnResult, id: &str, out: &mut String) -> Vec<String> {
                 .collect::<String>();
             let _ = writeln!(
                 out,
-                "def facts_{id}_{index} : List NoCompiler.Typed.Constr := {prefix}{suffix}"
+                "def facts_{id}_{index} : List NoCompiler.Logic.Constr := {prefix}{suffix}"
             );
             blocks.insert(key, index);
             tail = Some(index);
@@ -223,11 +223,11 @@ fn program_order<'a>(
             .any(|g| g.name == c && g.kind == FnKind::Safe);
         !safe && rep.callees.contains_key(c) && image.contains_key(c) && sized(c)
     };
-    let (order, _) = crate::cfg::callee_order(
+    let (order, _) = crate::checker::cfg::callee_order(
         &known,
         |name| ok[name].callees.iter().map(String::as_str).collect(),
         external,
-        crate::cfg::CalleeOrder::Passes,
+        crate::checker::cfg::CalleeOrder::Passes,
     );
     let order: Vec<_> = order.into_iter().map(|name| ok[name]).collect();
     let mut ext = Vec::new();

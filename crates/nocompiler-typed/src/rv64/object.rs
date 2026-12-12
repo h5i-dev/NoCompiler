@@ -2,9 +2,9 @@
 //! must be the encodings of the instructions the checker read, so what is checked is what
 //! runs. Calls to symbols are matched against the object's relocations.
 
-use crate::asm::Program;
-use crate::check::{CheckError, Rule};
-use crate::isa::{Instr, Target, encode_words};
+use crate::rv64::asm::Program;
+use crate::rv64::check::{CheckError, Rule};
+use crate::rv64::isa::{Instr, Target, encode_words};
 use std::collections::BTreeMap;
 
 struct Sec {

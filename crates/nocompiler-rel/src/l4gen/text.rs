@@ -3,7 +3,7 @@
 use super::*;
 
 /// The statement a hand-written region proof gives (`--region-proof`), over `L4Gen.<NAME>.R`
-/// (`open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed`
+/// (`open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64`
 /// and the instance's `R`). `Elf.region_equiv` takes it with `obsV` unfolded.
 pub(crate) fn region_obligation(obs: &str) -> String {
     format!(
@@ -14,7 +14,7 @@ pub(crate) fn region_obligation(obs: &str) -> String {
 /// The opens `region_obligation` needs, for instance `p`.
 pub(crate) fn obligation_opens(p: &str) -> String {
     format!(
-        "open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed\nopen {p}.R"
+        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64\nopen {p}.R"
     )
 }
 
@@ -226,7 +226,7 @@ pub(super) fn cert_defs(cert: &str) -> Result<(String, usize), String> {
         t += &format!("def pre_{k} : Tm := {e}\n");
     }
     for (k, e) in ents.iter().enumerate() {
-        t += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+        t += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
     }
     t += &format!("def cert : Cert := {main}\n");
     Ok((t, ents.len()))

@@ -1,8 +1,8 @@
 //! Common rendering of typed checker certificates for Lean.
 
-use crate::isa::Reg;
-use crate::sig::{CapKind, Sig, SigCap};
-use crate::syntax::Mode;
+use crate::language::sig::{CapKind, Sig, SigCap};
+use crate::language::syntax::Mode;
+use crate::rv64::isa::Reg;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::Lin;
 use std::collections::BTreeMap;

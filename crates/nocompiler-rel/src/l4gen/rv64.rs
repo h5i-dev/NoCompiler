@@ -31,23 +31,23 @@ const RV64_LEAN: IsaLean = IsaLean {
     init_l: "initM elfL inL chL fp",
     init_r: "initM elfR inR chR fp",
     agm_init: "agm_initial h aux entry_eq same_bytes fp",
-    region_ok_imports: "import NoCompiler.Rel.Replacement.Context.RV64",
-    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64",
-    elf_imports: "import NoCompiler.Rel.Replacement.Mixed.Patch.L4\nimport NoCompiler.Rel.Replacement.Mixed.Instance\nimport NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
-    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    cfi_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Instance",
-    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    hyps_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
-    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    addr_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Address.Basic",
-    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    main_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Miss",
-    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    multi_elf_imports: "import NoCompiler.Rel.Replacement.Mixed.Elf.Multi
-import NoCompiler.Rel.Replacement.Mixed.Instance
-import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Rel.Replacement.Mixed.Miss",
-    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.ReplaceMixedMulti",
+    region_ok_imports: "import NoCompiler.ISA.RV64.Rel.Replacement.Context",
+    region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context",
+    elf_imports: "import NoCompiler.Deployment.RV64.L4\nimport NoCompiler.Deployment.RV64.Instance\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
+    elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    cfi_imports: "\nimport NoCompiler.Deployment.RV64.Instance",
+    cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    hyps_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Liveness.Dead",
+    hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    addr_imports: "\nimport NoCompiler.Deployment.RV64.Address.Basic",
+    addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    main_imports: "\nimport NoCompiler.Deployment.RV64.Sys\nimport NoCompiler.Deployment.RV64.Miss",
+    main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf",
+    multi_elf_imports: "import NoCompiler.Deployment.RV64.Elf.Multi
+import NoCompiler.Deployment.RV64.Instance
+import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.RV64.Miss",
+    multi_elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.RV64.MultiRegion",
     no_sys_name: "noEcall",
     agm_pred: "AgM Z l r",
     seg_of_eq_name: "Seg.ofEq",
@@ -85,7 +85,7 @@ fn addr_ok(t: &Text, e: u64, sites: &BTreeSet<u64>, pc: u64) -> bool {
 /// parser's structured signature), as numbers; `None` for a register other than `a0`–`a7`, or
 /// when the file does not parse or has no signature for `fname` (then every register is observed).
 pub(super) fn sig_outs(src: &str, fname: &str) -> Option<Vec<u8>> {
-    let prog = nocompiler_typed::asm::parse(src).ok()?;
+    let prog = nocompiler_typed::rv64::asm::parse(src).ok()?;
     let (sig, _) = prog.sigs.iter().find(|(s, _)| s.name == fname)?;
     sig.outs
         .iter()
@@ -590,12 +590,12 @@ impl L4Isa for Rv64Isa {
                 .ok_or(format!("Stage1.lean: no `{pre}`"))
         };
         Ok(format!(
-            "import NoCompiler.Rel.Certificate.InferTyped\nimport NoCompiler.Typed.Checker.Soundness\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\n\
+            "import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped\nimport NoCompiler.Typed.Checker.Soundness\nset_option maxRecDepth 200000\nset_option maxHeartbeats 0\n\n\
 /-!\nGenerated by `nocompiler equiv prove ORIG.elf CAND.s` (crates/nocompiler-rel/src/l4gen.rs): `nocompiler-rel prove orig.s:{fname} {cand}:{fname} --outs <all 31> --zone 0 --infer {infer} --kernel-only`,\n\
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : Typed.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,
@@ -1092,7 +1092,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
     }
 
     fn oop_ns(&self) -> &'static str {
-        "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64"
+        "NoCompiler.Deployment.RV64.OutOfPlace.Zone"
     }
 
     fn oop_cfi_scan_ty(&self, dom: &str, _fn_l: &str, _sites: &str) -> String {
@@ -1131,7 +1131,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         reach: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
+            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entInvOOP_reachedR {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {entry_out} {hcall} {hcallsp} {reach}"
         )
     }
 
@@ -1151,7 +1151,7 @@ sysHyp_of_local hloc hmiss noEcall_ok hfetch",
         hcallsp: &str,
     ) -> String {
         format!(
-            "NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
+            "NoCompiler.Deployment.RV64.OutOfPlace.Zone.entryHypOOP_of_scanPR T {disj} {ent_mem} {hcfi} {hscan_cfi} {zero_out} {hscan_reg} {hscan_calls} {pre_arg} {entry_out} {hcall} {hcallsp}"
         )
     }
 

@@ -11,9 +11,9 @@ use crate::{
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
-    asm::Func,
-    cfg::ControlFlow,
-    isa::{Instr, Reg, SP},
+    checker::cfg::ControlFlow,
+    rv64::asm::Func,
+    rv64::isa::{Instr, Reg, SP},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -295,7 +295,7 @@ pub fn requirements(
             let mut demands = vec![Regions::new(); f.instrs.len()];
             if !f.instrs.iter().any(|p| {
                 matches!(p.instr, Instr::Ecall)
-                    || matches!(p.instr, Instr::Jalr {rd,..} if rd != nocompiler_typed::isa::ZERO)
+                    || matches!(p.instr, Instr::Jalr {rd,..} if rd != nocompiler_typed::rv64::isa::ZERO)
             }) {
                 let unreachable = solver
                     .map(|path| crate::chc::unreachable(&MachineFunc::from_rv64(f), path))

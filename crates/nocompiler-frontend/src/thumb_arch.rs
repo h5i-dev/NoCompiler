@@ -12,7 +12,7 @@ use crate::{
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
-    isa::Reg,
+    rv64::isa::Reg,
     thumb::parse::{AddrMode, Func, Instr, ShiftKind},
 };
 use serde_json::json;

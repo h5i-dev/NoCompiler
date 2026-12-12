@@ -5,7 +5,7 @@
 //! `#0x10`) never start with `#:`, so the two cannot be confused. Each instruction is one
 //! 32-bit word; the checker's point `k` is the `k`-th word of the function.
 
-use crate::syntax::{Annot, SInv, SSig, parse_annot_for};
+use crate::language::syntax::{Annot, SInv, SSig, parse_annot_for};
 use crate::target::Target;
 use std::collections::BTreeMap;
 
@@ -552,7 +552,7 @@ pub struct Program {
     pub sigs: Vec<(SSig, usize)>,
     pub funcs: Vec<Func>,
     /// The labels of data sections, with their bytes (as the RISC-V front end reads them).
-    pub data: BTreeMap<String, crate::asm::DataSym>,
+    pub data: BTreeMap<String, crate::rv64::asm::DataSym>,
 }
 
 #[derive(Clone, Debug)]
@@ -634,7 +634,7 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
     let mut sec = Sec {
         name: ".text".into(),
         text_addr: BTreeMap::new(),
-        dc: crate::asm::DataCtx::default(),
+        dc: crate::rv64::asm::DataCtx::default(),
     };
     let mut i = 0;
     while i < lines.len() {
@@ -690,7 +690,7 @@ pub fn parse(src: &str) -> Result<Program, ParseError> {
 struct Sec {
     name: String,
     text_addr: BTreeMap<String, u64>,
-    dc: crate::asm::DataCtx,
+    dc: crate::rv64::asm::DataCtx,
 }
 
 impl Sec {
@@ -1691,7 +1691,7 @@ fn simd_ins(mn: &str, ops: &[String]) -> Option<Ins> {
 
 /// The numbering signatures use for an operand register, for messages.
 pub fn reg_num_name(n: u8) -> &'static str {
-    Target::Aarch64.reg_name(crate::isa::Reg(n))
+    Target::Aarch64.reg_name(crate::rv64::isa::Reg(n))
 }
 
 #[cfg(test)]

@@ -6,9 +6,9 @@
 //! `rejected`, `assumed` (an unsafe contract),
 //! `external` (code outside the machine model).
 
-use crate::asm::Program;
-use crate::check::{Checker, Report};
-use crate::syntax::FnKind;
+use crate::language::syntax::FnKind;
+use crate::rv64::asm::Program;
+use crate::rv64::check::{Checker, Report};
 use nocompiler_logic::integer::checked::omega::Verdict;
 use serde_json::{Value, json};
 

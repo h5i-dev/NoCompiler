@@ -11,11 +11,11 @@
 
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, TWO64, Var};
-use nocompiler_typed::asm::{self, Func, Program};
-use nocompiler_typed::check;
-use nocompiler_typed::isa::*;
-use nocompiler_typed::sig::{CapKind, Sig};
-use nocompiler_typed::syntax::{FnKind, Mode};
+use nocompiler_typed::language::sig::{CapKind, Sig};
+use nocompiler_typed::language::syntax::{FnKind, Mode};
+use nocompiler_typed::rv64::asm::{self, Func, Program};
+use nocompiler_typed::rv64::check;
+use nocompiler_typed::rv64::isa::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 

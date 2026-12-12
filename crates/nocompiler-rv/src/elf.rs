@@ -94,6 +94,57 @@ fn cstr(d: &[u8], o: usize) -> Result<String, Error> {
     String::from_utf8(tail[..end].to_vec()).map_err(|_| Error(format!("non-UTF-8 name at {o:#x}")))
 }
 
+/// `PT_LOAD`.
+pub const PT_LOAD: u32 = 1;
+
+/// A program header (`Elf64_Phdr`), the fields the tools read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramHeader {
+    /// p_type.
+    pub kind: u32,
+    pub flags: u32,
+    pub offset: u64,
+    pub vaddr: u64,
+    pub filesz: u64,
+    pub memsz: u64,
+}
+
+/// The program header table of an ELF64 little-endian file (`e_phoff`, `e_phentsize`,
+/// `e_phnum`), every entry in order. Entries smaller than `Elf64_Phdr` or a table past the end
+/// of the file are errors.
+pub fn program_headers(data: &[u8]) -> Result<Vec<ProgramHeader>, Error> {
+    let phoff = usize::try_from(u64_at(data, 32)?)
+        .map_err(|_| Error("program header offset overflows".into()))?;
+    let entsize = usize::from(u16_at(data, 54)?);
+    let count = usize::from(u16_at(data, 56)?);
+    if count > 0 && entsize < 56 {
+        return err("program header entries too small");
+    }
+    let table_end = entsize
+        .checked_mul(count)
+        .and_then(|n| phoff.checked_add(n))
+        .ok_or_else(|| Error("program header table overflows".into()))?;
+    let table = data
+        .get(phoff..table_end)
+        .ok_or_else(|| Error(format!("program header table at {phoff:#x} out of range")))?;
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    table
+        .chunks_exact(entsize)
+        .map(|h| {
+            Ok(ProgramHeader {
+                kind: u32_at(h, 0)?,
+                flags: u32_at(h, 4)?,
+                offset: u64_at(h, 8)?,
+                vaddr: u64_at(h, 16)?,
+                filesz: u64_at(h, 32)?,
+                memsz: u64_at(h, 40)?,
+            })
+        })
+        .collect()
+}
+
 impl<'a> Elf<'a> {
     /// Bytes backed by exactly one readable, non-writable PT_LOAD mapping.
     /// This records link-time contents, including in a shared object. Runtime
@@ -118,29 +169,24 @@ impl<'a> Elf<'a> {
         if end == address {
             return None;
         }
-        let phoff = usize::try_from(u64_at(self.data, 32).ok()?).ok()?;
-        let entsize = usize::from(u16_at(self.data, 54).ok()?);
-        let count = usize::from(u16_at(self.data, 56).ok()?);
-        if entsize < 56 || count == 0xffff {
+        let headers = program_headers(self.data).ok()?;
+        if u16_at(self.data, 56).ok()? == 0xffff {
             return None;
         }
-        let table_end = phoff.checked_add(entsize.checked_mul(count)?)?;
-        let table = self.data.get(phoff..table_end)?;
         let mut found = None;
-        for header in table.chunks_exact(entsize) {
-            if u32_at(header, 0).ok()? != 1 {
-                // PT_LOAD
+        for header in &headers {
+            if header.kind != PT_LOAD {
                 continue;
             }
-            let base = u64_at(header, 16).ok()?;
-            let memory_size = u64_at(header, 40).ok()?;
+            let base = header.vaddr;
+            let memory_size = header.memsz;
             let memory_end = base.checked_add(memory_size)?;
             if end <= base || memory_end <= address || memory_size == 0 {
                 continue;
             }
             // Reject partial and competing mappings, even if one is read-only.
-            let flags = u32_at(header, 4).ok()?;
-            let file_size = u64_at(header, 32).ok()?;
+            let flags = header.flags;
+            let file_size = header.filesz;
             if found.is_some()
                 || flags & required != required
                 || flags & forbidden != 0
@@ -150,7 +196,7 @@ impl<'a> Elf<'a> {
             {
                 return None;
             }
-            let file_offset = u64_at(header, 8).ok()?;
+            let file_offset = header.offset;
             let file_end = usize::try_from(file_offset.checked_add(file_size)?).ok()?;
             if file_end > self.data.len() {
                 return None;

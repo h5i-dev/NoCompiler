@@ -489,9 +489,9 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
     let (mem, view, loaded) = if a64 {
         ("Arm64.Memory", "(A64.Rel.view m{x})", "LoadedA")
     } else if thumb {
-        ("Armv7em.Addr32 → Shared.Byte", "m{x}", "Loaded")
+        ("Armv7em.Addr32 → Machine.Byte", "m{x}", "Loaded")
     } else {
-        ("Word → Shared.Byte", "m{x}", "Loaded")
+        ("Word → Machine.Byte", "m{x}", "Loaded")
     };
     let mut hyps = String::new();
     let mut proofs = Vec::new();
@@ -710,7 +710,7 @@ pub(crate) fn verify_thumb_l4(
             module,
             &[
                 "NoCompiler.Deployment.L2",
-                "NoCompiler.Deployment.ThumbReplacement",
+                "NoCompiler.Deployment.BareMetal.Thumb.Replacement",
             ],
         )
     {

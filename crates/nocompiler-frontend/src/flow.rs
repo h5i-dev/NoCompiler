@@ -9,8 +9,8 @@ use crate::{
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
-    asm::Func,
-    isa::{Instr, Reg, SP, ZERO},
+    rv64::asm::Func,
+    rv64::isa::{Instr, Reg, SP, ZERO},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -265,12 +265,12 @@ pub fn call(instr: &Instr) -> Option<(&str, bool)> {
     match instr {
         Instr::CallPair {
             rd,
-            target: nocompiler_typed::isa::Target::Symbol(name),
+            target: nocompiler_typed::rv64::isa::Target::Symbol(name),
             ..
         }
         | Instr::Jal {
             rd,
-            target: nocompiler_typed::isa::Target::Symbol(name),
+            target: nocompiler_typed::rv64::isa::Target::Symbol(name),
         } => Some((name, *rd == ZERO)),
         _ => None,
     }

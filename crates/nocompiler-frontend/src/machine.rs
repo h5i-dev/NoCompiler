@@ -10,9 +10,9 @@
 use crate::target::Target;
 use nocompiler_typed::{
     a64::parse as a64,
-    asm,
-    cfg::ControlFlow,
-    isa::{BrOp, IOp, Instr, LdOp, RA, ROp, Reg, SP, ShOp, StOp, Target as RvTarget, ZERO},
+    checker::cfg::ControlFlow,
+    rv64::asm,
+    rv64::isa::{BrOp, IOp, Instr, LdOp, RA, ROp, Reg, SP, ShOp, StOp, Target as RvTarget, ZERO},
     thumb::parse as thumb,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -505,7 +505,7 @@ impl MachineFunc {
 
     pub fn natural_loops(&self) -> BTreeMap<usize, (BTreeSet<usize>, BTreeSet<usize>)> {
         let mut bodies: BTreeMap<_, _> =
-            nocompiler_typed::cfg::loop_bodies(&self.predecessors, &self.back_edges)
+            nocompiler_typed::checker::cfg::loop_bodies(&self.predecessors, &self.back_edges)
                 .into_iter()
                 .map(|(head, body)| (head, (BTreeSet::new(), body)))
                 .collect();

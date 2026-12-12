@@ -1,7 +1,7 @@
 use super::{check, parse};
-use crate::certificate::{lean_bindings, lean_formula, lean_lin, lean_sig, point_table};
+use crate::checker::certificate::{lean_bindings, lean_formula, lean_lin, lean_sig, point_table};
 use crate::cli::CheckArgs;
-use crate::syntax::FnKind;
+use crate::language::syntax::FnKind;
 use crate::target::Target;
 use nocompiler_logic::integer::checked::lin::Names;
 use std::collections::BTreeMap;
@@ -80,7 +80,7 @@ pub(crate) fn check_sources<'a>(
         .collect();
     declarations.sort_by_key(|(_, line)| *line);
     let mut names = Names::default();
-    let (signatures, errors) = crate::program::resolve_signatures(
+    let (signatures, errors) = crate::checker::program::resolve_signatures(
         &declarations,
         Target::Thumb,
         &mut names,
@@ -101,9 +101,9 @@ pub(crate) fn check_sources<'a>(
                         return Err("expected a Thumb ELF32 image".into());
                     }
                     Ok((
-                        crate::object::text_halfwords(&bytes)?,
-                        crate::object::symbol_addresses(&bytes)?,
-                        crate::object::symbol_sizes(&bytes)?,
+                        crate::rv64::object::text_halfwords(&bytes)?,
+                        crate::rv64::object::symbol_addresses(&bytes)?,
+                        crate::rv64::object::symbol_sizes(&bytes)?,
                     ))
                 });
             match result {
@@ -132,11 +132,11 @@ pub(crate) fn check_sources<'a>(
             })
             .collect()
     };
-    let (order, blocked) = crate::cfg::callee_order(
+    let (order, blocked) = crate::checker::cfg::callee_order(
         &safe,
         dependencies,
         |_| false,
-        crate::cfg::CalleeOrder::FirstReady,
+        crate::checker::cfg::CalleeOrder::FirstReady,
     );
     if !blocked.is_empty() {
         return fail(format!(
@@ -186,7 +186,7 @@ pub(crate) fn check_sources<'a>(
         };
         if let Some(((base, text), symbols, sizes)) = &image {
             let explicit_ownership = func.instrs.iter().flat_map(|point| &point.annots)
-                .any(|(_, annotation)| matches!(annotation, crate::syntax::Annot::Inv(inv) if inv.owns.is_some()));
+                .any(|(_, annotation)| matches!(annotation, crate::language::syntax::Annot::Inv(inv) if inv.owns.is_some()));
             if !check::supports_lean(sig) || explicit_ownership {
                 return fail(format!(
                     "{}: contract requires a Thumb Lean certificate extension",

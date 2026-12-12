@@ -2,17 +2,21 @@
 # Checked-in generated files that their recorded command reproduces (ci.yaml, job `check`): each
 # generator is rerun into a temp dir and its output compared byte for byte with the repository's.
 #
-#   scripts/ci/regen-check.sh   needs target/release/nocompiler-rel (cargo build --release -p nocompiler-rel)
+#   scripts/ci/regen-check.sh   needs target/release/nocompiler-rel and nocompiler-typed
+#                               (cargo build --release -p nocompiler-rel -p nocompiler-typed), clang, ld.lld
 #
 # Covered:
 #   person conv/cert/{reorder,reorder-img,reorder-block-img,replay}.cert and reorder-img-labels-r.json
 #     (conv/scripts/regen-certs.sh from the inputs it lists), and the Lean definitions converted
 #     from them and from pre-l.cert (`cert convert --to lean`): RC, RCI, BCI, XL, replayCert.
-# Not covered (their inputs were not recorded, so no command reproduces them):
-#   Person/Generated/Typed/* (the original object and image the typed exporter read),
-#   Person/Generated/HotPatch/Scans* (the generator now needs `--indirect-call` edges),
-#   Person/Generated/Replay/{Left,Right} (`cert explore --emit replay` stops at 0x8dbf4 on the
-#     current certificates; their smtCerts come from `cert queries --refute` over the same rows).
+#   person Person/Generated/Typed/{ConvOriginal,ConvBody}.lean (conv/scripts/regen-typed.sh: the typed
+#     exports of conv/typed/*.typed.s against their objects and images).
+# Not covered (no command reproduces them yet):
+#   Person/Generated/HotPatch/* (generated before 8ce1c58c; the placement now needs every
+#     continuation edge of the stack-window walk, `--indirect-call`),
+#   Person/Generated/Replay/{Left,Right} (`cert explore --emit replay` over conv/cert/replay.cert needs
+#     the image ELF of that placement; their smtCerts are `cert queries --refute` over the same rows),
+#   Person/Generated/{Mask,Scan}/*.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 work=$(mktemp -d)
@@ -43,6 +47,17 @@ lean_def() { # FILE NAME CERT LINE [LABELS-R]
     fail=1
   fi
 }
+mkdir "$work/typed"
+sh "$conv/scripts/regen-typed.sh" "$work/typed"
+for f in ConvOriginal ConvBody; do
+  g=benchmarks/optimization/person/lean/Person/Generated/Typed/$f.lean
+  if cmp -s "$work/typed/$f.lean" "$g"; then
+    echo "ok   $g"
+  else
+    echo "DIFF $g (rerun $conv/scripts/regen-typed.sh)"; diff "$g" "$work/typed/$f.lean" | head -20
+    fail=1
+  fi
+done
 cp "$conv/cert/pre-l.cert" "$work/"
 lean=benchmarks/optimization/person/lean/Person
 lean_def $lean/Conv/FastPath/Reorder/Block.lean RC reorder.cert 1 reorder-labels-r.json
