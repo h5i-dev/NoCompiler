@@ -1,0 +1,83 @@
+      decide_eq_true_eq]
+    right; bv_omega
+
+theorem seg_text (x : Word) (h1 : @BASE@ ≤ x.toNat) (h2 : x.toNat < @BASE@ + @TS@) :
+    elfO.segmentAt x = some textSeg :=
+  segmentAt_of_covers (elf := elfO) (show segCovers @PAGERULES@ textSeg @BASE@ (@BASE@ + @TS@) segs = true by
+    @DECIDE@) x h1 h2
+
+theorem byteO (i : Nat) (hi : i < @TS@) :
+    elfO.byte (@BASE@ + BitVec.ofNat 64 i) =
+      (textImage elfO.bytes @BASE@ @T0@ @TS@).bytes[i]? :=
+  textImage_byte (elf := elfO) (base := @BASE@) (off := @T0@) (n := @TS@) (s := textSeg)
+    (fun x h1 h2 => seg_text x h1 h2) rfl (by decide)
+    (by rw [show elfO.page = @PAGERULES@ from rfl]; decide)
+    (by rw [show elfO.page = @PAGERULES@ from rfl]; decide) (by decide)
+    (by show _ ≤ bytesO.size; rw [bytesO_size]; decide) hi
+
+theorem newSeg_pages (x : Word) (h : x.toNat < @VADDR@ ∨ @SEGPAGEEND@ ≤ x.toNat) :
+    newSeg.pagesContain @PAGERULES@ x.toNat = false := by
+  have hp : (@PAGERULES@).size = 4096 := rfl
+  simp only [newSeg, Segment.pagesContain, Segment.pageStart, Segment.pageEnd, Segment.endAddress,
+    hp, decide_eq_false_iff_not]
+  omega
+
+theorem seg_textR (x : Word) (h1 : @BASE@ ≤ x.toNat) (h2 : x.toNat < @BASE@ + @TS@) :
+    elfR.segmentAt x = some textSeg :=
+  ((addSegment_segmentAt_old elf1 @SOFF@ candBytes newSeg x
+      (newSeg_pages x (Or.inl (by have : @BASE@ + @TS@ ≤ @VADDR@ := by decide
+                                  omega)))).trans
+    ((patchElf_segmentAt elfL @FOJUMP@ jumpBytes x).trans
+      (patchElf_segmentAt elfO @PHOFF@ phdrBytes x))).trans (seg_text x h1 h2)
+
+theorem byteRT (i : Nat) (hi : i < @TS@) :
+    elfR.byte (@BASE@ + BitVec.ofNat 64 i) =
+      (textImage elfR.bytes @BASE@ @T0@ @TS@).bytes[i]? :=
+  textImage_byte (elf := elfR) (base := @BASE@) (off := @T0@) (n := @TS@) (s := textSeg)
+    (fun x h1 h2 => seg_textR x h1 h2) rfl (by decide)
+    (by rw [show elfR.page = @PAGERULES@ from rfl]; decide)
+    (by rw [show elfR.page = @PAGERULES@ from rfl]; decide)
+    (by decide) (by rw [sizeR]; decide) hi
+
+theorem byteRS (i : Nat) (hi : i < @PLACELEN@) :
+    elfR.byte (BitVec.ofNat 64 @VADDR@ + BitVec.ofNat 64 i) =
+      (textImage elfR.bytes (BitVec.ofNat 64 @VADDR@) @SOFF@ @PLACELEN@).bytes[i]? := by
+  have := addSegment_image_byte (elf := elf1) (soff := @SOFF@) (vaddr := @VADDR@) (code := candBytes)
+    (f := 5) hsoff (by decide) (by rw [candBytes_length]; decide) (by rw [candBytes_length]; decide)
+    (i := i) (by rw [candBytes_length]; exact hi)
+  rw [candBytes_length] at this
+  exact this
+
+theorem imgO_size : imgO.bytes.size = @TS@ :=
+  textImage_size _ _ _ _ (by show _ ≤ bytesO.size; rw [bytesO_size]; decide)
+
+theorem patch_ok0 : patchOkB elfO @PHOFF@ phdrBytes.length @PHLO@ = true := by
+  rw [phdrBytes_length]; decide +kernel
+
+theorem patch_ok1 : patchOkB elfL @FOJUMP@ jumpBytes.length @LO@ = true := by
+  rw [jumpBytes_length]; decide +kernel
+
+theorem old_in_file : oldInFile elf1 @SOFF@ = true := by
+  unfold oldInFile; rw [show elf1.bytes.size = @FS@ from size1]; decide +kernel
+
+/-- The changed bytes: the entry jump window and the new segment's pages. -/
+abbrev Z (x : Word) : Prop :=
+  inRegion @LO@ @JUMPHI@ x.toNat = true ∨ inRegion @VADDR@ @SEGPAGEEND@ x.toNat = true
+
+/-- The rewritten program header entry (`PhdrHyp`'s zone). -/
+abbrev Zp (x : Word) : Prop := inRegion @PHLO@ (@PHLO@ + 56) x.toNat = true
+
+theorem entry_eq : elfL.entry = elfR.entry := rfl
+
+theorem same_bytes (x : Word) (hx : ¬ Z x) : elfL.byte x = elfR.byte x := by
+  simp only [Z, not_or, inRegion, decide_eq_true_eq] at hx
+  have e1 : elfL.byte x = elf1.byte x :=
+    byte_patch patch_ok1 hs1 x (by rw [jumpBytes_length]; omega)
+  have e2 : elfR.byte x = elf1.byte x :=
+    addSegment_byte_old hsoff old_in_file x (newSeg_pages x (by omega))
+  exact e1.trans e2.symm
+
+theorem zone_below (x : Word) (h : Z x) : x.toNat < @HIMAX@ := by
+  simp only [Z, inRegion, decide_eq_true_eq] at h
+  omega
+

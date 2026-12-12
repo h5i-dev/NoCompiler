@@ -1,0 +1,90 @@
+
+theorem candBytes_length : candBytes.length = @PLACELEN@ := by decide
+
+def newSeg : Segment := ⟨@VADDR@, @SOFF@, @PLACELEN@, @PLACELEN@, 5⟩
+
+noncomputable def elf1 : Elf := patchElf elfL @FOJUMP@ jumpBytes
+noncomputable def elfR : Elf := addSegment elf1 @SOFF@ candBytes newSeg
+
+noncomputable def imgO : @IMGTYPE@ := textImage elfO.bytes @BASE@ @T0@ @TS@
+noncomputable def imgL : @IMGTYPE@ := textImage elfL.bytes @BASE@ @T0@ @TS@
+noncomputable def imgR : @IMGTYPE@ := joinImage elfR.bytes @BASE@ @T0@ @TS@ @VADDR@ @SOFF@ @PLACELEN@
+
+theorem hs0 : @PHOFF@ + phdrBytes.length ≤ elfO.bytes.size := by
+  rw [phdrBytes_length]; show _ ≤ bytesO.size; rw [bytesO_size]; decide
+
+theorem sizeL : elfL.bytes.size = @FS@ := (patch_size hs0).trans bytesO_size
+
+theorem getL0 (i : Nat) : elfL.bytes.data[i]? =
+    if @PHOFF@ ≤ i ∧ i < @PHOFF@ + 56 then phdrBytes[i - @PHOFF@]? else elfO.bytes.data[i]? := by
+  show (patchBytes elfO.bytes _ _).data[i]? = _
+  rw [patch_get hs0, phdrBytes_length]
+
+theorem hs1 : @FOJUMP@ + jumpBytes.length ≤ elfL.bytes.size := by
+  rw [jumpBytes_length, sizeL]; decide
+
+theorem size1 : elf1.bytes.size = @FS@ := (patch_size hs1).trans sizeL
+
+theorem get1 (i : Nat) : elf1.bytes.data[i]? =
+    if @FOJUMP@ ≤ i ∧ i < @FOJUMP@ + @JUMPLEN@ then jumpBytes[i - @FOJUMP@]? else elfL.bytes.data[i]? := by
+  show (patchBytes elfL.bytes _ _).data[i]? = _
+  rw [patch_get hs1, jumpBytes_length]
+
+theorem hsoff : elf1.bytes.size ≤ @SOFF@ := by rw [size1]; decide
+
+theorem sizeR : elfR.bytes.size = @SOFF@ + @PLACELEN@ := by
+  rw [elfR, addSegment_size _ _ _ _ hsoff, candBytes_length]
+
+/-- The original's text bytes, read from the file tree (`treeGet`). -/
+noncomputable def getO : Nat → Option Byte := treeGet @D@ origTree @T0@ @TS@ @FS@
+
+noncomputable def getL (j : Nat) : Option Byte :=
+  if j < @TS@ then
+    (if @PHOFF@ ≤ @T0@ + j ∧ @T0@ + j < @PHOFF@ + 56 then phdrBytes[@T0@ + j - @PHOFF@]?
+     else if @T0@ + j < @FS@ then getP @D@ origTree (@T0@ + j) else none).map toByte
+  else none
+
+noncomputable def getR (j : Nat) : Option Byte :=
+  if j < @TS@ then
+    (if @FOJUMP@ ≤ @T0@ + j ∧ @T0@ + j < @FOJUMP@ + @JUMPLEN@ then jumpBytes[@T0@ + j - @FOJUMP@]?
+     else if @PHOFF@ ≤ @T0@ + j ∧ @T0@ + j < @PHOFF@ + 56 then phdrBytes[@T0@ + j - @PHOFF@]?
+     else if @T0@ + j < @FS@ then getP @D@ origTree (@T0@ + j) else none).map toByte
+  else if j < @VOFF@ then some gapByte
+  else if j < @VOFF@ + @PLACELEN@ then (candBytes[j - @VOFF@]?).map toByte
+  else none
+
+theorem imgO_get : (fun j => imgO.bytes[j]?) = getO :=
+  textImage_tree_get @D@ origSize origTree @BASE@ @T0@ @TS@
+
+theorem imgL_get : (fun j => imgL.bytes[j]?) = getL := by
+  funext j
+  simp only [imgL, textImage_get, getL0, elfO, bytesO, treeBytes_get, origSize_eq, getL]
+
+theorem voff_eq : (@VADDR@ : Word).toNat - (@BASE@ : Word).toNat = @VOFF@ := by decide
+
+theorem imgR_get : (fun j => imgR.bytes[j]?) = getR := by
+  funext j
+  show (joinImage elfR.bytes _ _ _ _ _ _).bytes[j]? = _
+  rw [joinImage_get _ _ _ _ _ _ _ (by rw [sizeR]; decide) (by rw [sizeR]; omega) (by decide),
+    voff_eq]
+  unfold getR
+  by_cases h1 : j < @TS@
+  · simp only [h1, if_true, textImage_get, elfR, addSegment_get _ _ _ _ hsoff,
+      show @T0@ + j < elf1.bytes.size by rw [size1]; omega, get1, getL0, elfO, bytesO,
+      treeBytes_get, origSize_eq]
+  · by_cases h2 : j < @VOFF@
+    · simp only [h1, h2, if_true, if_false]
+    · simp only [h1, h2, if_false, textImage_get, elfR, addSegment_get _ _ _ _ hsoff,
+        show ¬ @SOFF@ + (j - @VOFF@) < elf1.bytes.size by rw [size1]; omega,
+        show ¬ @SOFF@ + (j - @VOFF@) < @SOFF@ by omega, show @SOFF@ + (j - @VOFF@) - @SOFF@ = j - @VOFF@ by omega,
+        show (j - @VOFF@ < @PLACELEN@) = (j < @VOFF@ + @PLACELEN@) by apply propext; omega]
+
+theorem fetchO : imgO.fetch = fetchG getO @BASE@ :=
+  fetch_textImage_tree @D@ origSize origTree @BASE@ @T0@ @TS@
+
+theorem fetchL : imgL.fetch = fetchG getL @BASE@ := by
+  rw [fetch_eq_fetchG, imgL_get]; rfl
+
+theorem fetchR : imgR.fetch = fetchG getR @BASE@ := by
+  rw [fetch_eq_fetchG, imgR_get]; rfl
+
