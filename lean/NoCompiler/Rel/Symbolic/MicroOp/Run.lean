@@ -1,12 +1,11 @@
 import NoCompiler.Shared.MOp
-import NoCompiler.Rel.Checker.Gen.Sound
 
 /-!
 Symbolic execution of lowered instructions for relational checking. The symbolic domain
 supplies the representation and primitive operations. The common runner handles sequencing
 and conditionals. It exposes at most one unresolved branch per instruction to Rel.Gen.
 -/
-namespace NoCompiler.Generic.Rel
+namespace NoCompiler.Rel.Symbolic.MicroOp
 
 open Shared
 
@@ -230,36 +229,4 @@ theorem sym_sound_with_access {w : Nat} (L : IsaLowering w) {B S : Type}
   let hr := L.run_ok_of_exec hl hex
   ⟨hr, sym_sound L T H fuel hq hex, L.lower_access_ok P hl hr⟩
 
-/-- Expose a completed lowered run to Gen. If the finalizer cannot describe a successor (for
-    example, an unresolved jump), the whole instruction is unsupported by this path. -/
-def Result.finish {S : Type} (result : Result NoCompiler.Rel.Tm S)
-    (finish : S → Option NoCompiler.Rel.Side) : NoCompiler.Rel.Res :=
-  match result with
-  | .stuck => .stuck
-  | .next q => match finish q with
-    | some s => .next s
-    | none => .stuck
-  | .fork c t f => match finish t, finish f with
-    | some t', some f' => .fork c t' f'
-    | _, _ => .stuck
-
-theorem Result.covers_finish {Img DomT S : Type} (M : NoCompiler.Rel.Gen.Mach Img DomT)
-    {ρ : NoCompiler.Rel.Env} {ra : Nat} {t : M.S} {post : S → Prop}
-    {result : Result NoCompiler.Rel.Tm S} {finish : S → Option NoCompiler.Rel.Side}
-    (hfinish : ∀ {q side}, post q → finish q = some side → NoCompiler.Rel.Gen.Rep M ra ρ side t)
-    (hresult : result.covers (fun c => c.B ρ) post) :
-    NoCompiler.Rel.Gen.Covers M ra ρ t (result.finish finish) := by
-  cases result with
-  | stuck => exact True.intro
-  | next q =>
-    cases hq : finish q with
-    | none => simp [Result.finish, hq, NoCompiler.Rel.Gen.Covers]
-    | some side => simpa [Result.finish, hq, NoCompiler.Rel.Gen.Covers] using hfinish hresult hq
-  | fork c q r =>
-    cases hq : finish q <;> cases hr : finish r <;>
-      simp only [Result.finish, hq, hr, NoCompiler.Rel.Gen.Covers] <;> try trivial
-    cases hcond : c.B ρ with
-    | false => exact Or.inr ⟨rfl, hfinish (by simpa [Result.covers, hcond] using hresult) hr⟩
-    | true => exact Or.inl ⟨rfl, hfinish (by simpa [Result.covers, hcond] using hresult) hq⟩
-
-end NoCompiler.Generic.Rel
+end NoCompiler.Rel.Symbolic.MicroOp

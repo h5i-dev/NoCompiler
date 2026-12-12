@@ -1,7 +1,7 @@
 import NoCompiler.Rel.Checker.Gen.Sound
 
 /-! Carry an unchanged concrete observation through relational segments. -/
-namespace NoCompiler.Generic.Rel
+namespace NoCompiler.Rel.Gen
 
 open NoCompiler.Rel
 open NoCompiler.Rel.Gen
@@ -77,4 +77,4 @@ theorem finalWithInvariant {Inv : M.S → Prop}
   obtain ⟨_, _, _, _, _, ⟨_, hl⟩, ⟨_, hr⟩⟩ := h
   exact ⟨hl, hr⟩
 
-end NoCompiler.Generic.Rel
+end NoCompiler.Rel.Gen

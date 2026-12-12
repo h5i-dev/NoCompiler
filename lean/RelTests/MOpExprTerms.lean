@@ -1,8 +1,8 @@
-import NoCompiler.Generic.Rel.Expr
+import NoCompiler.Rel.Symbolic.MicroOp.Expr
 
 namespace RelTests.MOpExprTerms
 
-open NoCompiler NoCompiler.Generic.Rel NoCompiler.Rel NoCompiler.Shared
+open NoCompiler NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel NoCompiler.Shared
 
 private def evalWord {w : Nat} (e : VExp w Unit) : Option (BitVec w) :=
   (word (fun _ => some (.var 0)) none e).map fun t =>
@@ -83,9 +83,9 @@ example : evalWord (.bin .sdiv (.lit 0xffffffffffffffec) (.lit 3) : VExp 64 Unit
 example : evalWord (.bin .sdiv (.lit 14) (.lit 0) : VExp 64 Unit) = some 0 :=
   by decide +kernel
 
-#print axioms NoCompiler.Generic.Rel.wordUsing_sound
-#print axioms NoCompiler.Generic.Rel.word_sound
-#print axioms NoCompiler.Generic.Rel.condition_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.wordUsing_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.word_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.condition_sound
 
 example : condition (fun _ : Unit => none) none (fun _ => none)
     (.slt (.lit 0xffffffff) (.lit 0) : CExp 32 Unit) = some (.blit true) := by decide +kernel

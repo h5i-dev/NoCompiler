@@ -1,7 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Lower
-import NoCompiler.Generic.Rel
-import NoCompiler.Generic.Rel.Expr
-import NoCompiler.Generic.Rel.Memory
+import NoCompiler.Rel.Checker.Gen.MicroOp
+import NoCompiler.Rel.Symbolic.MicroOp.Expr
+import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.Rel.Checker.Gen.Check
 
 /-!
@@ -499,7 +499,7 @@ def flowFlag (σ : Side) : Shared.FlagBit → Option Tm
   | .q => none
 
 def flowWord (σ : Side) (scratch : Option Tm) (e : Shared.VExp 32 Lower.Reg) : Option Tm :=
-  Generic.Rel.wordUsing (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) e
+  NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) e
 
 /-- A word load already fills the Thumb destination, so the wide term can stay unsigned. -/
 def loadAccess32 (acc : Shared.Access) : Shared.Access :=
@@ -513,7 +513,7 @@ def accessAligned (σ : Side) (scratch : Option Tm) (known : List Tm)
     (acc : Shared.Access) (ea : Shared.VExp 32 Lower.Reg) : Bool :=
   smallAligned acc ||
     (acc.bytes == 4 && (flowWord σ scratch ea).any fun a => known.any fun b =>
-      Generic.Rel.alignedOffset 4 b a)
+      NoCompiler.Rel.Symbolic.MicroOp.alignedOffset 4 b a)
 
 def guardAlignment (σ : Side) (scratch : Option Tm) : Shared.CExp 32 Lower.Reg → Option Tm
   | .eq (.bin .and address (.lit mask)) (.lit zero) =>
@@ -527,13 +527,13 @@ def flowJump (σ : Side) : Tm → Option Side
 
 def flowCarry (σ : Side) (scratch : Option Tm) : Shared.CExp 32 Lower.Reg → Option Tm
   | .flag .c => none
-  | c => some ((Generic.Rel.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).getD unk)
+  | c => some ((NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).getD unk)
 
 def flowLoad (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm)
     (known : List Tm) (acc : Shared.Access) (ea : Shared.VExp 32 Lower.Reg) : Option Tm :=
   if accessAligned σ scratch known acc ea then do
     let a ← flowWord σ scratch ea
-    let value ← Generic.Rel.loadTerm ld (loadAccess32 acc) σ.mem (Generic.Rel.low 32 a)
+    let value ← NoCompiler.Rel.Symbolic.MicroOp.loadTerm ld (loadAccess32 acc) σ.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a)
     pure (if (loadAccess32 acc).signed then zx32T value else value)
   else none
 
@@ -596,7 +596,7 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) 
   | .setPc e => (flowWord σ scratch e).bind (flowJump σ)
   | .setReg (some r) e =>
     if r = Reg4.pc then none
-    else (flowWord σ scratch e).map fun t => wr32Raw σ r (Generic.Rel.low 32 t)
+    else (flowWord σ scratch e).map fun t => wr32Raw σ r (NoCompiler.Rel.Symbolic.MicroOp.low 32 t)
   | .load (some d) acc ea =>
     if d = Reg4.pc then none
     else (flowLoad ld σ scratch known acc ea).map (wr32Raw σ d)
@@ -605,10 +605,10 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) 
       let a ← flowWord σ scratch ea
       let value ← flowWord σ scratch e
       pure { σ with mem :=
-        Generic.Rel.storeTerm acc σ.mem (Generic.Rel.low 32 a) (Generic.Rel.low 32 value) }
+        NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc σ.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a) (NoCompiler.Rel.Symbolic.MicroOp.low 32 value) }
     else none
   | .guard c =>
-    match Generic.Rel.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c with
+    match NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c with
     | none | some (.blit false) => none
     | some _ => some σ
   | .setFlags (.nzc e carry) =>
@@ -632,8 +632,8 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) 
   | _ => none
 
 def flowCond (σ : Side) (scratch : Option Tm) (c : Shared.CExp 32 Lower.Reg) :
-    Option (Generic.Rel.Cond Tm) :=
-  (Generic.Rel.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).map fun
+    Option (NoCompiler.Rel.Symbolic.MicroOp.Cond Tm) :=
+  (NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).map fun
     | .blit b => .known b
     | t => .term t
 
@@ -672,12 +672,12 @@ def scratchStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : Lower.Op → 
     { q with side, aligned := (recordAlignment q op).toList ++ q.aligned }
 
 def symbolicFlow (ld : LdOp → Tm → Tm → Tm) :
-    Generic.Rel.Symbolic 32 Lower.Reg Lower.Opaque Tm FlowState where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 32 Lower.Reg Lower.Opaque Tm FlowState where
   step := scratchStep ld
   cond q := flowCond q.side q.scratch
 
 def nopViaLowering (prof : Profile) (width : Nat) (σ : Side) : Res :=
-  (Generic.Rel.sym (Lower.isa prof) (symbolicFlow Tm.ld) 2 (.nop width) { side := σ }).finish fun q => some q.side
+  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lower.isa prof) (symbolicFlow Tm.ld) 2 (.nop width) { side := σ }).finish fun q => some q.side
 
 def takenViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (allowBranch : Bool) (fuel : Nat)
@@ -732,11 +732,11 @@ def nestedBudget : Instr → Nat
 
 def nestedViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (σ : Side) : Res :=
-  (Generic.Rel.symWithin (Lower.isa prof) (symbolicFlow ld) joinFlow 64 (nestedBudget i) i { side := σ }).finish finishFlow
+  (NoCompiler.Rel.Symbolic.MicroOp.symWithin (Lower.isa prof) (symbolicFlow ld) joinFlow 64 (nestedBudget i) i { side := σ }).finish finishFlow
 
 def fullViaLowering (prof : Profile) (ld : LdOp → Tm → Tm → Tm)
     (i : Instr) (σ : Side) : Res :=
-  (Generic.Rel.sym (Lower.isa prof) (symbolicFlow ld) 64 i { side := σ }).finish finishFlow
+  (NoCompiler.Rel.Symbolic.MicroOp.sym (Lower.isa prof) (symbolicFlow ld) 64 i { side := σ }).finish finishFlow
 
 /-- Block transfers whose completion does not depend on a loaded control target. -/
 def plainBlock : Instr → Bool
