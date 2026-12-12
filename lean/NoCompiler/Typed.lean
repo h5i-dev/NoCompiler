@@ -68,6 +68,7 @@ import NoCompiler.Typed.Checker.TrackFill
 import NoCompiler.Typed.Checker.TrackTwo
 import NoCompiler.Typed.ExitPolicy
 import NoCompiler.Typed.Interface
+import NoCompiler.Typed.PointFacts
 import NoCompiler.Typed.Lang
 import NoCompiler.Typed.Sem
 import NoCompiler.Typed.SemPartial
