@@ -4,8 +4,6 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Point
 import NoCompiler.ISA.Armv7EM.Rel.Sound
 import NoCompiler.ISA.Armv7EM.Rel.Spec
 import NoCompiler.ISA.Armv7EM.Typed.Sem
-import NoCompiler.ISA.RV64.Rel.Checker.Soundness
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The ARMv7E-M / Thumb-2 relational theorems
