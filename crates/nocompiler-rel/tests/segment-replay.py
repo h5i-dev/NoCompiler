@@ -299,13 +299,13 @@ end
 #print axioms Examples.AsyncLoop.loop_equiv
 #print axioms Automatic.checked
 #print axioms automatic_typed_replay
-#print axioms NoCompiler.Rel.consume_replaySliceWith
-#print axioms NoCompiler.Rel.replayPrefix_of_point
-#print axioms NoCompiler.Rel.replay_summary_replay
+#print axioms NoCompiler.ISA.RV64.Rel.consume_replaySliceWith
+#print axioms NoCompiler.ISA.RV64.Rel.replayPrefix_of_point
+#print axioms NoCompiler.ISA.RV64.Rel.replay_summary_replay
 #print axioms Examples.PackCorrect.replay_verified_pack_call
 #print axioms Examples.PackCorrect.replay_pack_block
 #print axioms NoCompiler.Rel.Gen.replay_sound
-#print axioms NoCompiler.Rel.consume_replayWith
+#print axioms NoCompiler.ISA.RV64.Rel.consume_replayWith
 #print axioms scratch_replay
 #print axioms seeded_replay
 #print axioms Seeded.checked

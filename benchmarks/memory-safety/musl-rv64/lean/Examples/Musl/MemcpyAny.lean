@@ -10,7 +10,7 @@ the types (`STy.srch`), so the same table serves both; this states the theorem f
 `f` with memcpy's signature, to be instantiated next to U's kernel module.
 -/
 namespace NoCompiler.Examples.Musl.Memcpy
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.memcpy
 open NoCompiler.Examples.Musl.MemcpyTable
 
 theorem memcpy_correct_of (f : Fn) (c : Code) (T : TokEnv) (hsig : f.sig = sig_memcpy)

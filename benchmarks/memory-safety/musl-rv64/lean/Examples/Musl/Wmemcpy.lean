@@ -9,7 +9,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackArgs
 arguments (`copyArgs_of_sig`); the type check and the generated table do the rest.
 -/
 namespace NoCompiler.Examples.Musl.Wmemcpy
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.wmemcpy NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.wmemcpy NoCompiler.ISA.RV64.Typed
 open NoCompiler.Examples.Musl.WmemcpyTable
 
 theorem args_ok {T : TokEnv} {D : Dom} {e : Word} :

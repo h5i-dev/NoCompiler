@@ -12,7 +12,7 @@ gives ⟦σ⟧ plus `Copied`. This file only supplies what memcpy's signature sa
 arguments: `a0, a1, a2` hold `d, s, n`, and `d[0, n)` and `s[0, n)` are disjoint.
 -/
 namespace NoCompiler.Examples.Musl.Memcpy
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.memcpy NoCompiler.ISA.RV64.Typed
 open NoCompiler.Examples.Musl.MemcpyTable
 
 theorem ofInt_of_hasInt {w : Word} {v : Int} (h : (w.toNat : Int) % 2 ^ 64 = v % 2 ^ 64) :

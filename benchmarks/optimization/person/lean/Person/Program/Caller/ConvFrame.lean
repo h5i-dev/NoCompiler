@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64.Rel
 its caller. This establishes the frame through the convolution itself and
 keeps the older ConvEval prefix as a separate interval. -/
 namespace Person.Program.Caller.ConvFrame
-open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Logic
 open Person.Conv.FastPath.CandidatePre (σL σB shift)
 open Person.ConvHot (Drc ec)
 open Person.Conv.FinalImage (cLc cRcF)

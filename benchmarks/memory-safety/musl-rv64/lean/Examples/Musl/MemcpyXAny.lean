@@ -10,7 +10,7 @@ record with this signature (`fn_memcpy` here, U's certificate-mode `fnc_memcpy` 
 check of the type check, `tabOk_certs` between them).
 -/
 namespace NoCompiler.Examples.Musl.MemcpyX
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy_x NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.memcpy_x NoCompiler.ISA.RV64.Typed
 open NoCompiler.Examples.Musl.MemcpyXTable
 
 theorem args_ok {T : TokEnv} {D : Dom} {e : Word} :

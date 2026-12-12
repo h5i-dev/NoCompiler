@@ -3,7 +3,7 @@ import Examples.Musl.WmemsetTabOk
 
 /-! musl `wmemset`, kernel-checked: both hypotheses of `wmemset_correct` by `decide +kernel`. -/
 namespace NoCompiler.Examples.Musl.Wmemset
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.wmemset
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.wmemset
 
 theorem chk_wmemset : fn_wmemset.check code = true := by decide +kernel
 

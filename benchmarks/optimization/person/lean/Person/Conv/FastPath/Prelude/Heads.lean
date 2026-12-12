@@ -10,6 +10,7 @@ open NoCompiler.ISA.RV64.Rel
 set_option maxHeartbeats 2500000
 
 namespace Person.Conv.FastPath.Prelude.Heads
+open Person.Fast
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Logic
 open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)

@@ -571,7 +571,7 @@ impl MultiSpec {
                 if is_place {
                     let _ = writeln!(
                         branches,
-                        "    · exact absurd (by rw [{q}.Elf.regionR_eq]; simpa [Shared.Dom.mem] using h) (hinv{k} reach hl).1"
+                        "    · exact absurd (by rw [{q}.Elf.regionR_eq]; simpa [Machine.Dom.mem] using h) (hinv{k} reach hl).1"
                     );
                 } else {
                     let _ = writeln!(
@@ -659,7 +659,7 @@ impl MultiSpec {
             regmems.extend([
                 "List.cons_append".into(),
                 "List.nil_append".into(),
-                "Shared.Dom.mem".into(),
+                "Machine.Dom.mem".into(),
                 "List.any_cons".into(),
                 "List.any_nil".into(),
                 "Bool.or_false".into(),

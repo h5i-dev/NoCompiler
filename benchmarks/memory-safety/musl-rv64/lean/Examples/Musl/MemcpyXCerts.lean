@@ -2,7 +2,7 @@
 import Examples.Musl.MemcpyXTable
 
 namespace NoCompiler.Examples.Musl.MemcpyXTable
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.memcpy_x NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.memcpy_x NoCompiler.Logic
 
 set_option maxHeartbeats 0 in
 def tcerts_5 : CertMode := .table [] [] [Constr.dvd 18446744073709551616 { const := 0, terms := [(1, 0), (-1, 0)] }]

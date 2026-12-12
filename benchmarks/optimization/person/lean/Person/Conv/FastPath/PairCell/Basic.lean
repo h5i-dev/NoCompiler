@@ -5,6 +5,7 @@ import Person.Conv.Arithmetic.Finish
 /-! Local comparison for one pair at the final image's machine-code addresses. -/
 
 namespace Person.Conv.FastPath.PairCell.Basic
+open Person.Fast
 
 set_option maxRecDepth 10000
 
