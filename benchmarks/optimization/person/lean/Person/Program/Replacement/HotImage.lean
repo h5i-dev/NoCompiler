@@ -18,7 +18,7 @@ person-orig (`Person.Program.Original`) with
 - the new segment appended at file offset `0xf5000`, mapped at `0x10e000`: the patch, the guard,
   the body, `nc_pair_dot` and the trampoline (`Person.ConvGuard.codeI`, `0x624` bytes).
 
-This is `conv/image.py` over the tool's `cand.elf` (`verify … --stack-zone 2400 --no-build`):
+This is `conv/scripts/image.py` over the tool's `cand.elf` (`verify … --stack-zone 2400 --no-build`):
 the same 1,005,092 bytes. The image is `.text` then the new segment (`joinImage`), as in the
 tool's new-segment template (`l4gen/ElfNewSeg.lean.in`). The left image is the original's text
 (`Person.Orig.imgL`): the rewritten header lies outside it.

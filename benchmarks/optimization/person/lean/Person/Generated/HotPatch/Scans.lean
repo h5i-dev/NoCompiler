@@ -1,5 +1,5 @@
 -- Generated: `nocompiler-rel l4 --name ConvHotGen --stack-zone 2400 --dead-regs t0,t1,t2,a0..a7,t3..t6
---   examples/deploy/person-orig.elf:<ConvPerChannel(int8)> benchmarks/optimization/person/conv/conv_cand.s:nc_conv_patch`
+--   examples/deploy/person-orig.elf:<ConvPerChannel(int8)> benchmarks/optimization/person/conv/src/conv_cand.s:nc_conv_patch`
 -- (place only), namespace `L4Gen.ConvHotGen` renamed `Person.ConvHotGen`, the ELF path made relative
 -- to this directory.
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack

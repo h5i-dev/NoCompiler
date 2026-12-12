@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Step
 
 - **L** (`cL`): person-orig.elf from `ConvPerChannel` (0x8d3e8, 0x79c bytes) through
   `MultiplyByQuantizedMultiplier` (0x8dbf4, 0x8c bytes), file offset 0x7c3e8.
-- **R** (`cR`): the same requant words at 0x8dbf4, then conv/conv_fast.s (`nc_conv_guard` at
+- **R** (`cR`): the same requant words at 0x8dbf4, then conv/src/conv_fast.s (`nc_conv_guard` at
   0x8dc80, `nc_conv_body` at 0x8decc) and nc_pair_dot.s (0x8e144), linked by ld.lld at 0x8dc80
   with the requant symbol at 0x8dbf4 (rv64g_zbb, no relaxation).
 

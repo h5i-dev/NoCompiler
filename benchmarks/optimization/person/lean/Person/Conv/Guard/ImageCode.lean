@@ -3,7 +3,7 @@ import NoCompiler.Rel.Checker.Total
 
 /-! # The guard's check at the image's addresses: code and certificates
 
-The hot patch as placed in the ConvHot image (`conv/image.py` over the tool's `cand.elf`): the new
+The hot patch as placed in the ConvHot image (`conv/scripts/image.py` over the tool's `cand.elf`): the new
 segment at `0x10e000` (`0x624` bytes: `nc_conv_patch` at `0x10e000`, `nc_conv_guard` at
 `0x10e094`, `nc_conv_body`, `nc_pair_dot`, then the trampoline at `0x10e61c`: the displaced
 `addi sp, sp, -352` and a jump to `0x8d3ec`).

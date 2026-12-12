@@ -137,18 +137,24 @@ impl RelocateArgs {
             .map(|l| relocate_line(l, side, by))
             .collect::<Result<Vec<_>, _>>()?;
         if let (Some(input), Some(output)) = (&self.labels, &self.labels_out) {
+            let text = read(input)?;
             let labels: serde_json::Map<String, serde_json::Value> =
-                serde_json::from_str(&read(input)?).map_err(|e| format!("{input}: {e}"))?;
-            let mut out = serde_json::Map::new();
+                serde_json::from_str(&text).map_err(|e| format!("{input}: {e}"))?;
+            // The input's key order and Python's `json.dumps` spacing, so a relocated file
+            // diffs against its source line for line.
+            let mut keys: Vec<(usize, String)> = Vec::new();
             for (k, v) in labels {
                 let a = v
                     .as_u64()
                     .ok_or(format!("{input}: {k}: an address expected"))?;
                 let m = u64::try_from(a as i128 + by)
                     .map_err(|_| format!("{input}: {k} moved out of the address space"))?;
-                out.insert(k, m.into());
+                let key = serde_json::to_string(&k).map_err(|e| e.to_string())?;
+                keys.push((text.find(&key).unwrap_or(usize::MAX), format!("{key}: {m}")));
             }
-            let text = serde_json::to_string(&out).map_err(|e| e.to_string())? + "\n";
+            keys.sort();
+            let items: Vec<String> = keys.into_iter().map(|(_, kv)| kv).collect();
+            let text = format!("{{{}}}\n", items.join(", "));
             std::fs::write(output, text).map_err(|e| format!("{output}: {e}"))?;
         }
         write_out(&self.out, with_header(&self.header, lines))

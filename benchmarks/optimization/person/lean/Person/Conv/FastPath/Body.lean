@@ -6,7 +6,7 @@ import Person.Conv.Arithmetic.Swap
 
 /-! # `nc_conv_body`, run on its own
 
-The patch's fast path (conv/conv_fast.s), followed in the image by `nc_pair_dot`. Proved for any
+The patch's fast path (conv/src/conv_fast.s), followed in the image by `nc_pair_dot`. Proved for any
 placement `T`; the two requantization calls (`auipc`/`jalr` at 102 and 131) keep their immediates
 as parameters, since they depend on where the patch is placed.
 -/

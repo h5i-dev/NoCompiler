@@ -1,5 +1,5 @@
 #!/bin/sh
-# Links conv_cand.o (build-obj.sh) in place of the original ConvPerChannel and runs test_link.c
+# Links conv_cand.o (scripts/build-obj.sh) in place of the original ConvPerChannel and runs tests/test_link.c
 # under qemu (QEMU, default ~/.local/bin/qemu-riscv64 -cpu rv64,zba=true,zbb=true):
 # 1. the link: nc_fallback := conv_orig (the original), requant := mbqm (the original's), both
 #    ordinary symbol references resolved by ld.lld;
@@ -7,14 +7,14 @@
 # 3. the bytes: conv_cand.o linked at 0x10e000 with nc_fallback = 0x10e61c and requant = 0x8dbf4
 #    (the layout of Person.Program.Replacement.Hot) is the proofs' code, Person.ConvGuard.codeI, word for word.
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 : "${QEMU:=$HOME/.local/bin/qemu-riscv64 -cpu rv64,zba=true,zbb=true}"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-OUT=$W ./build-obj.sh > "$W/relocs.txt"
+OUT=$W scripts/build-obj.sh > "$W/relocs.txt"
 CF="--target=riscv64-unknown-linux-gnu -march=rv64gc_zba_zbb -mabi=lp64d"
-clang $CF -O1 -ffreestanding -fno-builtin -fno-stack-protector -c -o "$W/t.o" test_link.c
-clang $CF -c -o "$W/abi.o" abi_call.s
+clang $CF -O1 -ffreestanding -fno-builtin -fno-stack-protector -c -o "$W/t.o" tests/test_link.c
+clang $CF -c -o "$W/abi.o" src/abi_call.s
 RQ=_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii
 ld.lld -static -e _start --defsym=nc_fallback=conv_orig --defsym=$RQ=mbqm \
   -o "$W/test_link" "$W/t.o" "$W/abi.o" "$W/conv_orig.o" "$W/conv_cand.o"

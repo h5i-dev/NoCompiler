@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFS = HERE.parent / "lean" / "Person" / "Requant" / "Defs.lean"
+DEFS = HERE.parent.parent / "lean" / "Person" / "Requant" / "Defs.lean"
 RQ_VA, RQ_LEN = 0x8DBF4, 140
 
 

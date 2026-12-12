@@ -4,7 +4,7 @@ import NoCompiler.Rel.Summary.Sum
 
 /-! # ConvPerChannel's reorder links: the arithmetic
 
-The reorder certificate (conv/reorder.cert) links the two units' inner sums, conditional on the
+The reorder certificate (conv/cert/reorder.cert) links the two units' inner sums, conditional on the
 compared cells being the same (`link if …`): the candidate's lane of `nc_pair_dot`'s result is the
 original's `ic` sum of that channel. `ReorderCert.LinksOk` is proved by hand (Person.Conv.FastPath.Reorder.Block);
 these are its arithmetic steps, over plain words:

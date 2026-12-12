@@ -4,7 +4,7 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadRegion
 
 /-! # person detection with requant in place and ConvPerChannel hot-patched
 
-The image (`conv/image.py` over the tool's `cand.elf`, `verify person-orig.elf:ConvPerChannel
+The image (`conv/scripts/image.py` over the tool's `cand.elf`, `verify person-orig.elf:ConvPerChannel
 conv_cand.s:nc_conv_patch --stack-zone 2400 --no-build`):
 - requant (`0x8dbf4`, 140 bytes) replaced in place by the verified candidate (`Person.RqFastL4`);
 - ConvPerChannel (`0x8d3e8`): its first instruction a jump to the candidate in a new segment at

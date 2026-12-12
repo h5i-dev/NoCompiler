@@ -3,7 +3,7 @@ import NoCompiler.Rel.ObjLink
 
 /-! # conv_cand.o and the proofs' code
 
-`conv/build-obj.sh` assembles the candidate (`nc_conv_patch`, `nc_conv_guard`, `nc_conv_body`,
+`conv/scripts/build-obj.sh` assembles the candidate (`nc_conv_patch`, `nc_conv_guard`, `nc_conv_body`,
 `nc_pair_dot`) to a relocatable object whose `.text` is `convObj.words` (389 words, the six call
 pairs' immediates zero) with six `R_RISCV_CALL` relocations (`convObj.calls`, word index and
 symbol): `0x40` `nc_conv_guard`, `0x70` `nc_conv_body`, `0x8c` `nc_fallback` (a `tail`, scratch

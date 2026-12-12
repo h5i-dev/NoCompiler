@@ -56,7 +56,7 @@ def Obs (s l' r' : State) : Prop :=
     outside the function and 4-aligned, `sp` 16-aligned), the call layout the guard reads
     (`Hyp`: the parameter and shape structs above the patch's 112-byte frame), `sp` high enough
     (`SpHigh`), the per-channel shifts in `[-31, 31]` (`ShiftData`), and the original's typed
-    precondition `σL` (`conv/conv_orig_rq.typed.s`: the buffers the shapes describe, which the
+    precondition `σL` (`conv/typed/conv_orig_rq.typed.s`: the buffers the shapes describe, which the
     original may read and the output it may write), whose buffers lie outside the candidate's
     stack frame (2384 bytes below `sp`). -/
 def FastPre (T : Typed.TokEnv) (s : State) : Prop :=

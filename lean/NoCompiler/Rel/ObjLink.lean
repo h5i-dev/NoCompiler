@@ -5,7 +5,7 @@ import Std.Tactic.BVDecide
 # Linking an RV64 relocatable object's `R_RISCV_CALL` pairs
 
 A relocatable object assembled without the C extension and without linker relaxation
-(`.option norvc`, `.option norelax`, e.g. benchmarks/optimization/person/conv/build-obj.sh) is a
+(`.option norvc`, `.option norelax`, e.g. benchmarks/optimization/person/conv/scripts/build-obj.sh) is a
 word array whose only link-time fields are its `R_RISCV_CALL` (`call`/`tail`) `auipc`+`jalr`
 pairs: the linker writes `hi20` of the displacement `target - pc` into the `auipc`'s bits 31:12 and
 `lo12` into the `jalr`'s bits 31:20 (`fixAuipc`, `fixJalr`). `link o base addr` is the code the

@@ -12,7 +12,7 @@ Every proof of `hfast` (`Person.Program.Replacement.FastPath`) refers to these:
   (`bindL`), requant through its contract `callL`;
 - `cRcF`: the hot patch's code in the final image (`Person.ConvHot.imgR`): the entry jump, the
   new segment, and the fast requant at `0x8dbf4` (`bindR`), requant through `callR`;
-- `σL`: the original's typed signature (`conv/conv_orig.typed.s`, checked against person-orig by
+- `σL`: the original's typed signature (`conv/typed/conv_orig.typed.s`, checked against person-orig by
   `nocompiler-typed check --image`, exported as `Person.ConvOrigTyped`);
 - `fin`, `D8`: the closed form's requant step and pair count (`ConvCmp.FL`/`FR`).
 The candidate's typed signature is not here yet: its annotated source types `nc_conv_body`

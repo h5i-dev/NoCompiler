@@ -10,7 +10,7 @@ reorder block's start (`BCI`: `0x8d69c` on the left, `nc_conv_body`'s post-prolo
 `0x10e31c` on the right), where `checkWithBlocks` hands over to the block; from the block's exit
 cut the general checker runs on to the returns.
 
-* `X.pre`: the entry facts, those of L's prelude (`XL`, conv/pre-l.cert) over the entry registers
+* `X.pre`: the entry facts, those of L's prelude (`XL`, conv/cert/pre-l.cert) over the entry registers
   (`preSubst`): the block's names for entry registers become those registers, its frame `sp`
   becomes `entry sp - 0x950`, the other names fresh variables, its memory the entry memory;
 * the one cut: the block's own entry cut (`BCI.entryC`), so `Block.entryOk` there is immediate.
