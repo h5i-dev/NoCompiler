@@ -1,0 +1,262 @@
+# ConvPerChannel: the reorder block (docs/implementation/relational-checker.md, "Reordering loop
+# iterations"). Checked by Person/ConvReorder.lean on the codes of Person/ConvReorderCode.lean:
+# L = person-orig.elf ConvPerChannel (head 0x8d69c, the oc loop; exit 0x8d48c), R = nc_conv_body
+# linked at 0x8dc80 with the same requant at 0x8dbf4 (head .LBB1_9 = 0x8e090, one pixel's two
+# lanes; exit .LBB1_13 = 0x8e104). Labels: conv/reorder-labels-r.json.
+#
+# The heads are tied by the entry variables (below 32), the same on both sides: `sp` is R's head
+# sp (L's is 2032 above: the patch's 96 and nc_conv_body's 2288 against ConvPerChannel's 352), and
+# the parameters are named entry variables (`param`), which each side's registers and frame
+# slots hold. The zone [sp, sp + 2384) holds both frames.
+#
+# Entry facts (the guard's: batch 1, stride 1, pad 0, filter 1×1, input_offset 128, 8 ∣ D ≤ 256,
+# 2 ∣ OD ≤ 256, H, W ≤ 128) and the layout (every array below out, out below the zone).
+zone 0
+
+# requant (shared, 0x8dbf4): each call is one step (Gen summ), its 4 branches merged as ite
+call 0x8dbf4
+
+reorder L 0x8d69c exit 0x8d48c R .LBB1_9 exit .LBB1_13
+  vars b y x oc FS IS OS j p P D8
+  param IN a4
+  param FL a6
+  param MU a1
+  param SH a2
+  param BI a7
+  param OO a3
+  param AMIN a5
+  param AMAX a0
+  param O t4
+  param OD t5
+  param D t6
+  param H gp
+  param W tp
+  zone-hi 2384
+  fuel 400
+  # L: the loop variables in frame slots, the pointers in slots 88.. (stack arguments at 352..);
+  # slot addresses are over the entry sp (R's), so L's slot k is at sp + 2032 + k
+  L sp = sp + 2032
+  L s1 = oc
+  L t3 = oc
+  L s0 = y
+  L s4 = x
+  L s6 = D
+  L s10 = 128
+  L s3 = 1
+  L s8 = H
+  L s9 = W
+  L t2 = b
+  L a5 = FS
+  L free ra a0 a1 a2 a3 a4 a6 a7 t0 t1 t4 t5 t6 s2 s5 s7 s11 gp tp
+  slot L sp + 2040 8 = 1
+  slot L sp + 2048 8 = 0
+  slot L sp + 2056 8 = 0
+  slot L sp + 2064 8 = 1
+  slot L sp + 2072 8 = H
+  slot L sp + 2080 8 = 0
+  slot L sp + 2088 8 = 1
+  slot L sp + 2096 8 = W
+  slot L sp + 2104 8 = OD
+  slot L sp + 2112 8 = FS
+  slot L sp + 2120 8 = IN
+  slot L sp + 2128 8 = FL
+  slot L sp + 2136 8 = IS
+  slot L sp + 2144 8 = b
+  slot L sp + 2152 8 = O
+  slot L sp + 2160 8 = OD
+  slot L sp + 2168 8 = OS
+  slot L sp + 2176 8 = y
+  slot L sp + 2184 8 = x
+  slot L sp + 2192 8 = MU
+  slot L sp + 2200 8 = SH
+  slot L sp + 2208 8 = BI
+  slot L sp + 2216 8 = OO
+  slot L sp + 2240 8 = AMAX
+  slot L sp + 2248 8 = AMIN
+  slot L sp + 2256 8 = x
+  slot L sp + 2272 8 = 1
+  fact L b == 0
+  fact L y <u H
+  fact L x <u W
+  fact L oc <u OD
+  fact L lw(M1, IS + 8) == H
+  fact L lw(M1, IS + 12) == W
+  fact L lw(M1, IS + 16) == D
+  fact L lw(M1, FS + 8) == 1
+  fact L lw(M1, FS + 12) == 1
+  fact L lw(M1, FS + 16) == D
+  fact L lw(M1, OS + 8) == H
+  fact L lw(M1, OS + 12) == W
+  fact L lw(M1, OS + 16) == OD
+  # the shapes are the caller's locals, above the entry sp (= sp + 2384) and its 24 bytes of
+  # stack arguments, without wrapping
+  # (the guard's Hyp: entry sp <=u a3 / a5 / ld(sp + 8), each <=u itself + 24)
+  fact L sp + 2408 <=u IS
+  fact L IS <=u IS + 24
+  fact L sp + 2408 <=u FS
+  fact L FS <=u FS + 24
+  fact L sp + 2408 <=u OS
+  fact L OS <=u OS + 24
+  # R: lanes 2j, 2j+1 of pixel p; the packed pair j at sp + 136
+  R s4 = P - p
+  R s5 = IN + p * D
+  R s7 = O + p * OD + 2 * j + 1
+  R s10 = D
+  R s2 = SH + 8 * j
+  R s3 = SH + 8 * j + 4
+  R s6 = MU + 8 * j + 4
+  R s8 = BI
+  R s9 = OO
+  R s11 = AMIN
+  R s1 = AMAX
+  R free ra a0 a1 a2 a3 a4 a5 a6 a7 t0 t1 t2 t3 t4 t5 t6 s0 gp tp
+  slot R sp + 16 8 = P
+  slot R sp + 24 8 = D
+  slot R sp + 32 8 = MU
+  slot R sp + 40 8 = SH
+  slot R sp + 48 8 = IN
+  slot R sp + 56 8 = 2 * D
+  slot R sp + 64 8 = P
+  slot R sp + 72 8 = FL + 2 * j * D
+  slot R sp + 80 8 = O + 2 * j + 1
+  slot R sp + 88 8 = 2 * j
+  slot R sp + 96 8 = BI + 8 * j + 4
+  slot R sp + 104 8 = BI + 8 * j
+  slot R sp + 112 8 = D8
+  slot R sp + 120 8 = MU + 8 * j
+  slot R sp + 128 8 = OD
+  fact R p <u P
+  fact R j <u 128
+  fact R 2 * j + 1 <u OD
+  fact R OD & 1 == 0
+  fact R P == H * W
+  fact R D == 8 * D8
+  fact R 1 <=u D8
+  fact R D8 <=u 32
+  buf R index i base sp + 136 count D word slli(lb(M1, FL + 2 * j * D + D + i), 24) + lb(M1, FL + 2 * j * D + i)
+  # both: sizes and layout
+  fact L 1 <=u H
+  fact L H <=u 128
+  fact L 1 <=u W
+  fact L W <=u 128
+  fact L 2 <=u OD
+  fact L OD <=u 256
+  fact L 8 <=u D
+  fact L D <=u 256
+  fact L D & 7 == 0
+  fact L OD & 1 == 0
+  fact L O + H * W * OD <=u sp
+  fact L sp <u 0x1000000000000000
+  fact L IN + H * W * D <=u O
+  fact L FL + OD * D <=u O
+  fact L MU + 4 * OD <=u O
+  fact L SH + 4 * OD <=u O
+  fact L BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  fact L O <=u O + H * W * OD
+  fact L IN <=u IN + H * W * D
+  fact L FL <=u FL + OD * D
+  fact L MU <=u MU + 4 * OD
+  fact L SH <=u SH + 4 * OD
+  fact L BI <=u BI + 4 * OD
+  fact R 1 <=u H
+  fact R H <=u 128
+  fact R 1 <=u W
+  fact R W <=u 128
+  fact R 2 <=u OD
+  fact R OD <=u 256
+  fact R 8 <=u D
+  fact R D <=u 256
+  fact R O + H * W * OD <=u sp
+  fact R sp <u 0x1000000000000000
+  fact R IN + H * W * D <=u O
+  fact R FL + OD * D <=u O
+  fact R MU + 4 * OD <=u O
+  fact R SH + 4 * OD <=u O
+  fact R BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  fact R O <=u O + H * W * OD
+  fact R IN <=u IN + H * W * D
+  fact R FL <=u FL + OD * D
+  fact R MU <=u MU + 4 * OD
+  fact R SH <=u SH + 4 * OD
+  fact R BI <=u BI + 4 * OD
+  # ranks: L visits (b, y, x, oc) row-major; R visits j outer, p inner
+  rank L ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
+  rank R j * P + P - s4
+  count L ld(M0, sp + 40) * ld(M0, sp + 64) * ld(M0, sp + 128)
+  count R srlw(ld(M0, sp + 128), 1) * P
+  # cells: L one byte, R the two lanes (`sb -1(s7)`, `sb 0(s7)`)
+  cell L ld(M0, sp + 120) + ((ld(M0, sp + 112) * ld(M0, sp + 40) + ld(M0, sp + 144)) * ld(M0, sp + 64) + ld(M0, sp + 152)) * ld(M0, sp + 128) + s1
+  cell R s7 - 1
+  cell R s7
+  out O
+  len H * W * OD
+
+# L's ic loop: acc += (128 + x[c]) · f[c], 32-bit, D steps. Kept: what the unit needs after it.
+sum L 0x8d794 exit 0x8d7b8
+  vars k a A B n o s
+  head ra = A + k
+  head t6 = B + k
+  head s5 = n - k
+  head s6 = n
+  head s10 = o
+  head a0 = a
+  exit a0 = s
+  exit s6 = n
+  exit s10 = o
+  keep sp t3 a1 s0 s4 s3 s8 s9
+  others free
+  fact k <u n
+  counter k
+  acc a
+  result s
+  fixed A B n o
+  term mulw(addw(o, lb(M1, A + k)), lb(M1, B + k))
+  bound n
+  w32
+  fuel 16
+
+# nc_pair_dot's loop: eight packed words times eight input bytes per step, D/8 steps
+sum R 0x8e148 exit 0x8e1f8
+  vars k a X Sp s
+  head sp = Sp
+  head a0 = X + 8 * k
+  head a1 = Sp + 136 + 64 * k
+  head a2 = ld(M1, Sp + 112) - k
+  head a3 = a
+  exit sp = Sp
+  exit a3 = s
+  keep ra s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11
+  others free
+  fact k <u ld(M1, Sp + 112)
+  counter k
+  acc a
+  result s
+  fixed X Sp
+  term ld(M1, Sp + 136 + 64 * k) * (lb(M1, X + 8 * k) + 128) + ld(M1, Sp + 144 + 64 * k) * (lb(M1, X + 8 * k + 1) + 128) + ld(M1, Sp + 152 + 64 * k) * (lb(M1, X + 8 * k + 2) + 128) + ld(M1, Sp + 160 + 64 * k) * (lb(M1, X + 8 * k + 3) + 128) + ld(M1, Sp + 168 + 64 * k) * (lb(M1, X + 8 * k + 4) + 128) + ld(M1, Sp + 176 + 64 * k) * (lb(M1, X + 8 * k + 5) + 128) + ld(M1, Sp + 184 + 64 * k) * (lb(M1, X + 8 * k + 6) + 128) + ld(M1, Sp + 192 + 64 * k) * (lb(M1, X + 8 * k + 7) + 128)
+  bound ld(M1, Sp + 112)
+  fuel 64
+
+# R's packing loop: word k of the pair = f[2j+1][k] · 2^24 + f[2j][k]
+map R 0x8dfdc exit 0x8e004
+  vars k Sp F n
+  head sp = Sp
+  head a0 = Sp + 136 + 8 * k
+  head a1 = n - k
+  head s10 = n
+  head a2 = F + k
+  head a6 = F
+  exit sp = Sp
+  exit s10 = n
+  exit a6 = F
+  keep ra s1 s2 s3 s4 s5 s6 s7 s8 s9 s11
+  others free
+  fact k <u n
+  counter k
+  start 0
+  fixed Sp F n
+  base Sp + 136
+  store slli(lb(M1, F + n + k), 24) + lb(M1, F + k)
+  bound n
+  fuel 16
