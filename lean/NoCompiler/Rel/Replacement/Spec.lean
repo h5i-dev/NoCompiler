@@ -20,14 +20,14 @@ theorem replacementEntry {DL DR : Dom} {eL eR : Word} {s : State}
   ⟨rfl, he.live, fun hr => he.ret (h _ hr), he.retAligned, he.sp⟩
 
 /-- Input-register bindings and the pure precondition do not affect the exit contract. -/
-theorem replacementDone {σL σR : Typed.Sig} {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp}
+theorem replacementDone {σL σR : Typed.Sig} {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp}
     {s s' : State} (h : {σR with inRegs := σL.inRegs, pre := σL.pre} = σL)
     (hd : (σR.spec T).Done a s s') : (σL.spec T).Done a s s' := by
   rw [← h]
   exact hd
 
 /-- The same input-only changes also leave the permitted execution unchanged. -/
-theorem replacementExec {σL σR : Typed.Sig} {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp}
+theorem replacementExec {σL σR : Typed.Sig} {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp}
     {c : Code} {D : Dom} {s : State} (h : {σR with inRegs := σL.inRegs, pre := σL.pre} = σL)
     (hex : Exec c ((σR.spec T).perm a s) D ((σR.spec T).Done a s) s) :
     Exec c ((σL.spec T).perm a s) D ((σL.spec T).Done a s) s := by

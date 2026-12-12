@@ -628,7 +628,7 @@ def leafSigZ (σ : Typed.Sig) : Bool :=
   σ.inRegs == [(10, ⟨0, [(1, 0)]⟩)] && σ.pre == .tt && σ.entryCaps.isEmpty
 
 theorem pre_of_leafSigZ {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : leafSigZ σ = true)
-    (hst : σ.stack ≤ (s.reg 2).toNat) : ∃ a : Typed.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
+    (hst : σ.stack ≤ (s.reg 2).toNat) : ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
   simp only [leafSigZ, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   refine ⟨(fun _ => ((s.reg 10).toNat : Int), fun _ => []), ?_⟩
@@ -637,7 +637,7 @@ theorem pre_of_leafSigZ {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : lea
     rw [h1] at hp
     simp only [List.mem_singleton] at hp
     subst hp
-    simp [Typed.HasInt, Typed.IExpr.eval]
+    simp [Typed.HasInt, Logic.IExpr.eval]
   · rw [h2]; rfl
   · intro c hc; rw [h3] at hc; cases hc
   · intro i j hi; rw [h3] at hi; cases hi
@@ -705,7 +705,7 @@ theorem regionSegC (T : Typed.TokEnv) {N : Nat} {fL fR : Typed.Fn} {X : Cert} {W
     {add sh : List Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) (ht : TableOk X.table)
     (hf : regionFitsC C N fL fR X add sh = true) {l r : State}
-    (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
+    (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (hsp : aligned (l.reg 2) 16)
     (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (RV64.Lower.view l)
       (RV64.Lower.view r))
@@ -874,13 +874,13 @@ def deadZ (A N : Nat) (s0 : State) (x : Word) : Prop :=
   (⟨s0.reg 2 - BitVec.ofNat 64 A - BitVec.ofNat 64 N, N⟩ : Shared.Region 64).mem x
 
 /-- `main` at a point (its typed invariant) or finished. -/
-def NT (fM : Typed.Fn) (T : Typed.TokEnv) (a : Typed.Val × Typed.TokFp) (s0 : State)
+def NT (fM : Typed.Fn) (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s0 : State)
     (l : State) : Prop :=
   fM.Finished T C.domL a s0 l ∨ fM.PtInv T a s0 l
 
 /-- **The left invariant**: `main` at a point, finished, or in a call (entered with `sp` at
     `main`'s frame of `A` bytes). -/
-def JT (A : Nat) (fM : Typed.Fn) (T : Typed.TokEnv) (a : Typed.Val × Typed.TokFp) (s0 : State)
+def JT (A : Nat) (fM : Typed.Fn) (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s0 : State)
     (l : State) : Prop :=
   NT C fM T a s0 l ∨ (Pending C cL rs hs sh (NT C fM T a s0) l ∧
     (C.domL.mem l.pc → l.reg 2 = s0.reg 2 - BitVec.ofNat 64 A))
@@ -1083,7 +1083,7 @@ theorem stepsR {M : Code → State → State → Prop} (hM : Mach M) (cf : CtxFa
 theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : List Word}
     (hok : ctxOk C rets cL cR = true)
     {add : List Typed.Fn} (hm : mainOk C cL cR rs hs sh A N fM rets add = true) (ht : ∀ x ∈ rs, TableOk x.2.2.table)
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.RelSim (M cL) (M cR) (inDom C.domL) (inDom C.domR)
       (InvT C rets (deadZ A N s0) (JT C cL rs hs sh A fM T a s0))
@@ -1321,7 +1321,7 @@ theorem wholeRefineM {M : Code → State → State → Prop} (hM : Mach M) {rets
     (hok : ctxOk C rets cL cR = true)
     {add : List Typed.Fn} (hm : mainOk C cL cR rs hs sh A N fM rets add = true) (ht : ∀ x ∈ rs, TableOk x.2.2.table)
     (hdet : Core.Det (M cR) (inDom C.domR))
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.TotalRefine (M cL) (M cR) (inDom C.domL) (inDom C.domR)
       (InvT C rets (deadZ A N s0) (JT C cL rs hs sh A fM T a s0)) s0 s0 := by
@@ -1342,7 +1342,7 @@ theorem wholeRefineM {M : Code → State → State → Prop} (hM : Mach M) {rets
 theorem wholeRefine {rets : List Word} (hok : ctxOk C rets cL cR = true)
     {add : List Typed.Fn} (hm : mainOk C cL cR rs hs sh A N fM rets add = true)
     (ht : ∀ x ∈ rs, TableOk x.2.2.table) (hdet : Core.Det (stepOf cR) (inDom C.domR))
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)
       (InvT C rets (deadZ A N s0) (JT C cL rs hs sh A fM T a s0)) s0 s0 :=
@@ -1353,7 +1353,7 @@ theorem wholeRefine {rets : List Word} (hok : ctxOk C rets cL cR = true)
 theorem wholeRefineE (E : SysEnv) {rets : List Word} (hok : ctxOk C rets cL cR = true)
     {add : List Typed.Fn} (hm : mainOk C cL cR rs hs sh A N fM rets add = true)
     (ht : ∀ x ∈ rs, TableOk x.2.2.table)
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.TotalRefine (stepE E cL) (stepE E cR) (inDom C.domL) (inDom C.domR)
       (InvT C rets (deadZ A N s0) (JT C cL rs hs sh A fM T a s0)) s0 s0 :=

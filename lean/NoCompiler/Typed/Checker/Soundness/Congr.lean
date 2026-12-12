@@ -2,6 +2,8 @@ import NoCompiler.Typed.Checker.Soundness.Rank
 import NoCompiler.Typed.CapFacts
 import NoCompiler.Generic.TypedScalar
 
+open NoCompiler.Logic
+
 /-
 Changing the valuation where a type does not look: fresh variables (above `maxVar`)
 can be set freely without disturbing the invariant.

@@ -1,5 +1,7 @@
 import Unzip.Prog.Cert
 
+open NoCompiler.Logic
+
 /-!
 # H-miss decided at the loads from an `adrp` page
 

@@ -16,16 +16,16 @@ private theorem rvMemcpyBound (extra : Bool) :
 private def rvMemcpyRightTyped : Typed.Fn :=
   let sig := memcpySig 10 11 12
   let regVar := Typed.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
-  let kept := regVar.map fun (r,v) => (r, Typed.IExpr.var v)
+  let kept := regVar.map fun (r,v) => (r, Logic.IExpr.var v)
   let caps : List Typed.HCap := sig.borrow.zipIdx.map fun (b,i) => ⟨i,b.cap,some i⟩
   let done : Typed.STy := { regs := kept ++ [(10,.var 0)], caps := caps, facts := [] }
   let entry := { done with regs := done.regs ++ [(11,.var 1),(12,.var 2)] }
   let start := { entry with regs := (13,.var 0) :: entry.regs }
-  let k : Typed.IExpr := .var 3
-  let offset := (Typed.IExpr.var 2).sub k
-  let src := (Typed.IExpr.var 1).add offset
-  let dst := (Typed.IExpr.var 0).add offset
-  let loop (sp dp n : Typed.IExpr) : Typed.STy :=
+  let k : Logic.IExpr := .var 3
+  let offset := (Logic.IExpr.var 2).sub k
+  let src := (Logic.IExpr.var 1).add offset
+  let dst := (Logic.IExpr.var 0).add offset
+  let loop (sp dp n : Logic.IExpr) : Typed.STy :=
     { done with
       regs := done.regs ++ [(11,sp),(12,n),(13,dp)]
       facts := [.le (.lit 1) k,.le k (.var 2)] }
@@ -53,7 +53,7 @@ set_option maxHeartbeats 0 in
 theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
     (_legalL : (LinuxRV64.target testPolicy (rvMemcpyElf false)).legal inputL left)
     (_legalR : (LinuxRV64.target testPolicy (rvMemcpyElf true)).legal inputR right)
-    (T : Typed.TokEnv) (argsL argsR : Typed.Val × Typed.TokFp) (W : Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := LinuxRV64.initial (rvMemcpyElf false) inputL left
     let sR := LinuxRV64.initial (rvMemcpyElf true) inputR right
     let PL := (rvMemcpyLeftTyped.sig.spec T).perm argsL sL

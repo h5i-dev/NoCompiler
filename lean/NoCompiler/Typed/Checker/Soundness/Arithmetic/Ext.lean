@@ -5,6 +5,8 @@ import NoCompiler.Typed.Checker.Soundness.Arithmetic.Shift
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Const
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Mul
 
+open NoCompiler.Logic
+
 /-
 Soundness of `Fn.arithExt` (NoCompiler/Typed/ArithExt.lean), in the shape `Fn.arith_sound`
 needs. Owned by agent U. The rules by class: Sound/ArithI, ArithCmp, ArithDiv, ArithSh,

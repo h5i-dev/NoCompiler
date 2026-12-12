@@ -1,6 +1,8 @@
 import NoCompiler.ISA.AArch64.Lower.Flow
 import NoCompiler.Generic.Affine
 
+open NoCompiler.Logic
+
 namespace NoCompiler.A64.Lower
 
 open Shared Generic Typed

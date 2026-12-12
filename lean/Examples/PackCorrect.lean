@@ -4,6 +4,8 @@ import NoCompiler.ISA.RV64.Mem
 import NoCompiler.Rel.Composition.Replay.Workflow
 import NoCompiler.Rel.Composition.RegionSlice
 
+open NoCompiler.Logic
+
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
     write at offset 16 shares the frame but is disjoint from the packed words. -/
 namespace Examples.PackCorrect

@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.ArithExt
 import NoCompiler.ISA.RV64.Env
 
+open NoCompiler.Logic
+
 /-
 The `ecall` rule (syscalls). Proved in
 NoCompiler/Typed/Sound/Ecall.lean (`Fn.ecall_step`), which the main induction uses.

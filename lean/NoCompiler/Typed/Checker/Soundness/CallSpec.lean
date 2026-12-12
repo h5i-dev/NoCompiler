@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Frame.Basic
 
+open NoCompiler.Logic
+
 /-
 Calls (Lemma 8): what the call rule's checks say: callee signatures, lent clauses, their ranges.
 -/

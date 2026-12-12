@@ -3,6 +3,8 @@ import NoCompiler.ISA.RV64.Mixed.Lower
 import NoCompiler.ISA.RV64.Mixed.Process
 import NoCompiler.Rel.Replacement.Mixed.Generic
 
+open NoCompiler.Logic
+
 /-!
 Whole-program replacement **in place on the mixed-width RV64 machine** (compressed and ordinary
 instructions, floating-point registers: `Rel/RV64Mixed`, C's lowering `Rel/RV64MixedLower`),
@@ -439,7 +441,7 @@ open NoCompiler.Rel.ReplaceCtxRV64 (regionChecks regionChecks_sound regionDL reg
 def noFpR (fR : Typed.Fn) : Bool := fR.sig.entryCaps.isEmpty && fR.sig.stack == 0
 
 theorem readable_noFp {fR : Typed.Fn} (h : noFpR fR = true) (T : Typed.TokEnv)
-    (a : Typed.Val × Typed.TokFp) (l : NoCompiler.State) (y : Word) :
+    (a : Logic.Val × Typed.TokFp) (l : NoCompiler.State) (y : Word) :
     ¬ ((fR.sig.spec T).perm a l).readable y := by
   rintro ⟨rg, hrg, hm⟩
   simp only [noFpR, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at h
@@ -460,8 +462,8 @@ theorem regionSegR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Pr
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
-    (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
-    (hrd : ∀ (a : Typed.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l →
+    (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
+    (hrd : ∀ (a : Logic.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l →
       ((fR.sig.spec T).perm a l).readable y → ¬ Z y)
     (ag : ReplaceCongrRV64.AgZ Z l r) :
     Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l ∧
@@ -499,8 +501,8 @@ theorem regionSegMR {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : Typ
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     {l r : RV64Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
     (heR : Entry (regionDR fR []) fR.entry l.integer)
-    (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer)
-    (hrd : ∀ (a : Typed.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l.integer →
+    (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer)
+    (hrd : ∀ (a : Logic.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l.integer →
       ((fR.sig.spec T).perm a l.integer).readable y → ¬ Z y) (ag : AgM Z l r) :
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom (regionDL fL []) u.integer) l l' →
       ∃ r', Core.Run (stepM E imgR) (fun u => inDom (regionDR fR []) u.integer) r r' ∧
@@ -522,7 +524,7 @@ theorem regionSeg {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Pro
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
-    (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
+    (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (ag : ReplaceCongrRV64.AgZ Z l r) :
     Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom (regionDL fL [])) l l' →
@@ -536,7 +538,7 @@ theorem regionSegM {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : Type
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     {l r : RV64Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
     (heR : Entry (regionDR fR []) fR.entry l.integer)
-    (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer) (ag : AgM Z l r) :
+    (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer) (ag : AgM Z l r) :
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom (regionDL fL []) u.integer) l l' →
       ∃ r', Core.Run (stepM E imgR) (fun u => inDom (regionDR fR []) u.integer) r r' ∧
         AgM Z l' r' :=
@@ -584,7 +586,7 @@ def EntryHypM (fL : Typed.Fn) (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
     aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
-      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
+      ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
 
 /-- **H-rdz**: at a reached running state at the entry, under the original's precondition, the
     bytes the candidate's signature lets it read (its entry capabilities and stack frame) miss `Z`:
@@ -592,7 +594,7 @@ def EntryHypM (fL : Typed.Fn) (T : Typed.TokEnv) : Prop :=
     memory has it for free (`rdHyp_of_noFp`). -/
 def RdHyp (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
-    ∀ (a : Typed.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l.integer →
+    ∀ (a : Logic.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l.integer →
       ((fR.sig.spec T).perm a l.integer).readable y → ¬ Z y
 
 theorem rdHyp_of_noFp {fL fR : Typed.Fn} {T : Typed.TokEnv} {Z : Word → Prop}

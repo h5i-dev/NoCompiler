@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.PairMem
 
+open NoCompiler.Logic
+
 /-!
 SIMD/FP loads and stores (`Fn.simdMemSuccs`, audit A-11): `ldr`/`str` of b/h/s/d/q registers
 and their pairs. A load reads bytes inside a held capability or the stack and writes a vector

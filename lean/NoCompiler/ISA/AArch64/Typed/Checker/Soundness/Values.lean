@@ -2,6 +2,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Basic
 import NoCompiler.Typed.Checker.Soundness.Word
 import NoCompiler.Shared.Flags
 
+open NoCompiler.Logic
+
 /-
 How the rules' value types follow the evaluator: reading an operand, writing a register,
 AddWithCarry's result and Z flag, and the state updates that leave the invariant alone.

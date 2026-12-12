@@ -1,7 +1,10 @@
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
+import NoCompiler.Logic.Integer.Constraint
+
+open NoCompiler.Logic
 
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+
 
 /-- Stored scalar type at a checked program point. The register keys belong to the ISA. -/
 structure Ty (R : Type) where

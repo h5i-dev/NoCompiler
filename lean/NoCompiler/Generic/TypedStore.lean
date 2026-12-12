@@ -1,6 +1,8 @@
 import NoCompiler.Shared.Cap
 import NoCompiler.Shared.MOp
-import NoCompiler.Typed.Checker.Presburger
+import NoCompiler.Logic.Integer.Presburger
+
+open NoCompiler.Logic
 
 /-!
 M6 (docs/implementation/soundness.md): the typed store rule for byte capabilities with

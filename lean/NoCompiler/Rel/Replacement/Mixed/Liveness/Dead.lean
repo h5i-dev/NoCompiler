@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed.Sys
 
+open NoCompiler.Logic
+
 /-!
 # Dead registers after the replaced region
 
@@ -268,7 +270,7 @@ theorem agV_of {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {s t : RV64
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
 def sigPreRdV (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
-  ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
+  ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
 
 /-- **The region segment, fixed width, observed registers**: `regionSeg` for a certificate

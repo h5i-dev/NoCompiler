@@ -1,4 +1,6 @@
 import NoCompiler.Typed.Checker.Soundness
+
+open NoCompiler.Logic
 /-! The exit policy's default (`Sig.exits = .returns`): `li a7, 93; ecall` (exit) is rejected
     unless the signature says `exits` (`exits := .mayExit`); then it is accepted and its
     meaning allows the run to end the process. Encoded by hand: `addi a7, zero, 93; ecall`. -/

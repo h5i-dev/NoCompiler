@@ -3,6 +3,8 @@ import Unzip.Equiv
 import Unzip.Prog.NoLoad
 import Unzip.Prog.KMiss
 
+open NoCompiler.Logic
+
 /-!
 # unzip's `.text`: the two programs and their relation
 

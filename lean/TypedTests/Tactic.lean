@@ -1,6 +1,8 @@
 import NoCompiler.Tactic
 import Examples.SumCorrect
 
+open NoCompiler.Logic
+
 /-! Tests of `nocompiler_safe` (NoCompiler/Tactic/Safe.lean): the whole check by parts in the
 kernel, the `MeetsTotal` alias form, and residual obligations named `residual_i`. -/
 namespace TypedTests.Tactic

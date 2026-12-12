@@ -1,5 +1,7 @@
 import Examples.Musl.Memcpy
 
+open NoCompiler.Logic
+
 /-!
 # musl `memcpy`: the functional post from the theorem's post
 

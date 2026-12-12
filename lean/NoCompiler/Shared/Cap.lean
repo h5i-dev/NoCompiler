@@ -1,5 +1,8 @@
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
+import NoCompiler.Typed.Lang
 import NoCompiler.Shared.Access
+
+open NoCompiler.Logic
 
 /-!
 Layer 1 of `docs/implementation/soundness.md`: what a capability means, for an address width `w`

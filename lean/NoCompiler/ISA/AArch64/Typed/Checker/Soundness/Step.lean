@@ -1,6 +1,8 @@
 import NoCompiler.Shared.Access
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
 
+open NoCompiler.Logic
+
 /-
 Lemma 2, instruction by instruction, and `succs_sound`: the rule for any instruction of the
 profile describes its step.

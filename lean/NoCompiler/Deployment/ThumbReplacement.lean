@@ -34,7 +34,7 @@ def LaunchCertificate.powerOn {prof : Profile} {bytes : ByteArray}
 /-- Startup conditions for a specific handoff. Replay, ABI entry and the typed
 contract all refer to the same state reached from the cold-reset memory. -/
 structure LaunchCertificate.Ready {prof : Profile} {bytes : ByteArray}
-    (side : LaunchCertificate prof bytes) (T : TokEnv32) (args : Typed.Val × TokFp32)
+    (side : LaunchCertificate prof bytes) (T : TokEnv32) (args : Logic.Val × TokFp32)
     (seed out : Armv7em.State) : Prop where
   replay : ThumbBootPrefix.run prof side.code side.bootPerm side.bootDom side.fuel
     (side.powerOn seed) = some out
@@ -43,7 +43,7 @@ structure LaunchCertificate.Ready {prof : Profile} {bytes : ByteArray}
   protectedCode : Armv7em.Protected side.code ((Sig32.spec side.sig T).perm args out)
 
 theorem LaunchCertificate.Ready.start {prof : Profile} {bytes : ByteArray}
-    {side : LaunchCertificate prof bytes} {T : TokEnv32} {args : Typed.Val × TokFp32}
+    {side : LaunchCertificate prof bytes} {T : TokEnv32} {args : Logic.Val × TokFp32}
     {seed out : Armv7em.State} (ready : side.Ready T args seed out) :
     Armv7em.HwRun prof side.bootDom (side.powerOn seed) out ∧ side.code.Loaded out.mem ∧
     Armv7em.Exec prof side.code ((Sig32.spec side.sig T).perm args out) side.body
@@ -78,7 +78,7 @@ open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 original run. The checked relation measures each body's memory effects relative
 to its own loaded entry memory. -/
 theorem ReplacementCertificate.sound {prof : Profile} {left right : ByteArray}
-    (p : ReplacementCertificate prof left right) {T : TokEnv32} {argsL argsR : Typed.Val × TokFp32}
+    (p : ReplacementCertificate prof left right) {T : TokEnv32} {argsL argsR : Logic.Val × TokFp32}
     {seedL seedR s t : Armv7em.State}
     (leftReady : p.original.Ready T argsL seedL s)
     (rightReady : p.candidate.Ready T argsR seedR t)

@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Context
 
+open NoCompiler.Logic
+
 /-!
 # The context check with known values at the loads
 

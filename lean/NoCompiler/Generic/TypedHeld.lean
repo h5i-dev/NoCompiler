@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Base
 
+open NoCompiler.Logic
+
 /-!
 M6 (option 2): the held capabilities of the shared typed state, for the 64-bit typed checkers
 (RV64 `Inv`, AArch64 `OwnOk`). Each ISA's invariant states its capability list with these

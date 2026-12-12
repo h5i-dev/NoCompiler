@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Lang
 import NoCompiler.Core.Equiv
 
+open NoCompiler.Logic
+
 /-!
 # Point facts: what a typed checker states at a program point (ISA-independent)
 

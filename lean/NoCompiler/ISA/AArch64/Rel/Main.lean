@@ -153,7 +153,7 @@ theorem equiv_of_meets {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : Typed.To
     {σL σR : Typed.Sig} {pre : Arm64.State → Prop} {o : Obs}
     (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
     (hpe : PartialEquiv cL DL eL cR DR eR pre o)
-    (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
+    (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
     (heL : Entry DL eL s) (hpL : (Sig.spec σL T).pre a s)
     (hmL : Mapped ((Sig.spec σL T).perm a s) s.mem)
     (heR : Entry DR eR (s.setPC eR)) (hpR : (Sig.spec σR T).pre b (s.setPC eR))

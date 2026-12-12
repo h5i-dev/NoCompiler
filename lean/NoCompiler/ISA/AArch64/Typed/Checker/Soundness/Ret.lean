@@ -2,6 +2,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Entry
 import NoCompiler.Typed.Checker.Soundness.Frame.Geometry
 import NoCompiler.Typed.Checker.Soundness.Addr
 
+open NoCompiler.Logic
+
 /-
 Lemma 3 for AArch64: `ret` through x30 at a point whose type passes `retOk` leaves the code
 with the signature's exit conditions (`Spec.Done`): back at the entry x30, AAPCS64's callee-saved
@@ -455,7 +457,7 @@ theorem kept_eq {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F :
     have hx : ι x0 = (reg s0 r0).toNat := by
       rw [h.prot x0 (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, hp, rfl⟩)))]
       exact entryVal_reg hn ιp s0 hp
-    exact hv.word_eq (by simp [Shared.HasIntW, hx])
+    exact hv.word_eq (by simp [Logic.HasIntW, hx])
   · cases this
 
 theorem readReg64_x30 (s : Arm64.State) : s.readReg64 (.gpr 30#5) = reg s Reg.x30 :=

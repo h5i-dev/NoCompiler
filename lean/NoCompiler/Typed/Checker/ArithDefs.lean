@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Base
 
+open NoCompiler.Logic
+
 /-
 The facts and helpers the ArithExt rules (NoCompiler/Typed/ArithExt.lean) use: the value an
 instruction computes, constant folding, the fact shapes (comparisons, min/max, low bits,

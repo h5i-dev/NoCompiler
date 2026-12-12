@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Lang
+import NoCompiler.Logic.Integer.Expression
 
 /-
 Linear forms over the integers in a normal form (terms sorted by variable, no zero
@@ -9,10 +9,10 @@ earlier steps: a hypothesis, a nonnegative combination of two earlier steps, or 
 rounding of one (divide by the gcd of the coefficients, round the constant down: sound
 over the integers). It proves the hypotheses infeasible when some step derives a
 constant negative form. `Cert.check` decides that, and `Cert.check_sound` proves it
-correct; how the certificate was found (NoCompiler/Typed/Presburger.lean, or an
+correct; how the certificate was found (NoCompiler/Logic/Integer/Presburger.lean, or an
 external tool) does not matter.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.Logic
 
 /-- `c + Σ a·x`, meant as the constraint `0 ≤ c + Σ a·x`. -/
 structure Lin where
@@ -235,4 +235,4 @@ theorem check_sound {hs : List Lin} {cert : Cert} (h : check hs cert = true) (ι
 
 end Cert
 
-end NoCompiler.Typed
+end NoCompiler.Logic

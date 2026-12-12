@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Branch
 import NoCompiler.Typed.Checker.Soundness.Addr
 
+open NoCompiler.Logic
+
 /-
 Accesses (Lemmas 5 and 6, common part): an access the checker accepts lies in a held
 capability, inside its footprint, aligned; the address, possibly through its unsigned

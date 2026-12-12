@@ -56,7 +56,7 @@ set_option maxHeartbeats 0 in
 theorem rvSumIndependentHardware (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)
     (_legalL : (LinuxRV64.target testPolicy (rvSumElf false)).legal inputL left)
     (_legalR : (LinuxRV64.target testPolicy (rvSumElf true)).legal inputR right)
-    (T : Typed.TokEnv) (argsL argsR : Typed.Val × Typed.TokFp) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (ρ : Rel.Env) :
     let sL := LinuxRV64.initial (rvSumElf false) inputL left
     let sR := LinuxRV64.initial (rvSumElf true) inputR right
     let PL := ((rvSumLeftTyped.sig.spec T).perm argsL sL)

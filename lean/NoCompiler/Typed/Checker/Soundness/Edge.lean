@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Mem
 
+open NoCompiler.Logic
+
 /-
 The structural conditions and the edge rule: an accepted edge carries the invariant to
 the target and decreases the rank (Lemma 4 and Theorem C's step).

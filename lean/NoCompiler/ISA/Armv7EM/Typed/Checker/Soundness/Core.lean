@@ -1,10 +1,12 @@
 import NoCompiler.Shared.Access
 import NoCompiler.Generic.TypedSlots
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
 import NoCompiler.Shared.Flags
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 import NoCompiler.ISA.Armv7EM.ImageStep
 import NoCompiler.Typed.Checker.Soundness.Inv
+
+open NoCompiler.Logic
 
 /-
 Soundness of the ARMv7E-M typed checker, Part 1:
@@ -50,7 +52,7 @@ theorem ent_sound {hyps : List Constr} {goal : Constr} (h : ent hyps goal = true
 
 theorem hasInt32_iff {ι : Val} {w : Word32} {e : IExpr} :
     HasInt32 ι w e ↔ (w.toNat : Int) = e.eval ι % 2 ^ 32 :=
-  Shared.HasIntW.iff_emod
+  Logic.HasIntW.iff_emod
 
 theorem hasInt32_of_eqMod32 {ι : Val} {w : Word32} {a b : IExpr}
     (h : HasInt32 ι w a) (heq : (eqMod32 a b).holds ι) : HasInt32 ι w b := by
@@ -60,26 +62,26 @@ theorem hasInt32_of_eqMod32 {ι : Val} {w : Word32} {a b : IExpr}
 
 theorem hasInt32_eq {ι : Val} {w₁ w₂ : Word32} {e : IExpr}
     (h1 : HasInt32 ι w₁ e) (h2 : HasInt32 ι w₂ e) : w₁ = w₂ :=
-  Shared.HasIntW.word_eq h1 h2
+  Logic.HasIntW.word_eq h1 h2
 
 theorem hasInt32_toNat_eq {ι : Val} {w : Word32} {e : IExpr}
     (h : HasInt32 ι w e) (hlo : 0 ≤ e.eval ι) (hhi : e.eval ι < 2 ^ 32) :
     (w.toNat : Int) = e.eval ι :=
-  Shared.HasIntW.toNat_eq h hlo hhi
+  Logic.HasIntW.toNat_eq h hlo hhi
 
 theorem hasInt32_add {ι : Val} {w₁ w₂ : Word32} {e₁ e₂ : IExpr}
     (h1 : HasInt32 ι w₁ e₁) (h2 : HasInt32 ι w₂ e₂) :
     HasInt32 ι (w₁ + w₂) (e₁.add e₂) :=
-  Shared.HasIntW.add h1 h2
+  Logic.HasIntW.add h1 h2
 
 theorem hasInt32_add_int {ι : Val} {w : Word32} {e : IExpr} (k : Int)
     (h : HasInt32 ι w e) : HasInt32 ι (w + BitVec.ofInt 32 k) (e.add (.lit k)) := by
-  have hk : HasInt32 ι (BitVec.ofInt 32 k) (.lit k) := Shared.HasIntW.ofInt k
+  have hk : HasInt32 ι (BitVec.ofInt 32 k) (.lit k) := Logic.HasIntW.ofInt k
   exact hasInt32_add h hk
 
 theorem hasInt32_of_toNat {ι : Val} {w : Word32} {x : Var} (h : ι x = Int.ofNat w.toNat) :
     HasInt32 ι w (.var x) :=
-  Shared.HasIntW.of_var h
+  Logic.HasIntW.of_var h
 
 /-! ## Flags soundness -/
 
@@ -387,7 +389,7 @@ theorem FieldOk.transfer {σ : Typed.Sig} {ι ι' : Val} {m : Addr32 → Byte} {
   · simp only [hgb, Bool.false_eq_true, ↓reduceIte] at hf hval ⊢
     obtain ⟨h1, h2, h3⟩ := hf
     refine ⟨by rw [hL]; exact h1, by rw [hB]; exact h2, ?_⟩
-    unfold Shared.HasIntW at h3 ⊢
+    unfold Logic.HasIntW at h3 ⊢
     rw [hB, hval]; exact h3
   · simp only [hgb, ↓reduceIte] at hf hval ⊢
     obtain ⟨h1, h2⟩ := hf
@@ -633,7 +635,7 @@ theorem sub_sound {f : Fn} {E : Env32} {S S' : Ty} {θ : Subst} {s : State} {ι 
       have he1 := h.regs (r, e) (lookup_mem hlook)
       have heq := ent_sound hr ι hH
       have he2 := hasInt32_of_eqMod32 he1 heq
-      simp only [HasInt32, Shared.HasIntW] at he2 ⊢
+      simp only [HasInt32, Logic.HasIntW] at he2 ⊢
       simpa [IExpr.eval_subst] using he2
   · intro p hp
     have hf := ent_sound (hfacts p hp) ι hH
@@ -667,7 +669,7 @@ theorem sub_sound {f : Fn} {E : Env32} {S S' : Ty} {θ : Subst} {s : State} {ι 
       have h4' := hasInt32_of_eqMod32 (h4.hasIntW (by decide)) (ent_sound hs ι hH)
       refine ⟨h1, h2, h3, Generic.Typed.SlotVal.of_hasIntW (by decide) ?_⟩
       unfold HasInt32 at h4'
-      unfold Shared.HasIntW
+      unfold Logic.HasIntW
       simpa [IExpr.eval_subst] using h4'
   · intro g' hg'
     obtain ⟨g, hg, hgm⟩ := List.any_eq_true.1 (hfld g' hg')
@@ -705,7 +707,7 @@ theorem entryTy_holds {f : Fn} {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 : St
       cases heq
       have hreg := hpre.1 (r', e') hmi
       have hvars := sf.sigF.inRegsVars (r', e') hmi
-      simp only [HasInt32, Shared.HasIntW] at hreg ⊢
+      simp only [HasInt32, Logic.HasIntW] at hreg ⊢
       rwa [IExpr.eval_congr_vars e' (fun x hx => hιp x (hvars x hx))]
   · intro p hp
     unfold Fn.entryTy at hp

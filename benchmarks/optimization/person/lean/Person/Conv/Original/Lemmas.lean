@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Assuming
 
+open NoCompiler.Logic
+
 /-! # Residual obligations of conv's typing (`Fn.assuming`)
 
 Entailments the Rust checker proves (Omega test) and Lean's certificate search does not

@@ -1,5 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-!
 # Residual obligations
 
@@ -21,27 +24,32 @@ namespace NoCompiler.Typed
 def Fn.assuming (f : Fn) (ls : List Lemma) : Fn :=
   { f with types := f.types.map fun p => (p.1, { p.2 with lemmas := p.2.lemmas ++ ls }) }
 
+open NoCompiler.Logic.Query in
 /-- Every query holds under every valuation. -/
-abbrev Query.AllValid (qs : List Query) : Prop := ∀ q ∈ qs, q.Valid
+abbrev _root_.NoCompiler.Logic.Query.AllValid (qs : List Query) : Prop := ∀ q ∈ qs, q.Valid
 
-theorem Query.allValid_nil : Query.AllValid [] := fun _ h => nomatch h
+open NoCompiler.Logic.Query in
+theorem _root_.NoCompiler.Logic.Query.allValid_nil : Query.AllValid [] := fun _ h => nomatch h
 
-theorem Query.allValid_cons {q : Query} {qs : List Query} (h : q.Valid) (t : Query.AllValid qs) :
+open NoCompiler.Logic.Query in
+theorem _root_.NoCompiler.Logic.Query.allValid_cons {q : Query} {qs : List Query} (h : q.Valid) (t : Query.AllValid qs) :
     Query.AllValid (q :: qs) := by
   intro x hx
   rcases List.mem_cons.1 hx with rfl | hx
   · exact h
   · exact t x hx
 
+open NoCompiler.Logic.Query in
 /-- `∀ hv, P hv` from `P` at one proof `hv` (proof irrelevance: all proofs of `AllValid qs` are
     equal). `nocompiler_safe … assuming qs using h` checks the function with the lemmas of the
     closed proof `h` (a theorem proved beforehand), not of a variable: every term the kernel
     reduces is then closed, which it reduces much faster. -/
-theorem Query.forall_of_valid {qs : List Query} {P : Query.AllValid qs → Prop}
+theorem _root_.NoCompiler.Logic.Query.forall_of_valid {qs : List Query} {P : Query.AllValid qs → Prop}
     (hv : Query.AllValid qs) (h : P hv) : ∀ hv', P hv' := fun _ => h
 
+open NoCompiler.Logic.IExpr in
 /-- An expression in constructor form (as the Rust export writes them) evaluated. -/
-theorem IExpr.eval_mk (ι : Val) (c : Int) (ts : List (Int × Var)) :
+theorem _root_.NoCompiler.Logic.IExpr.eval_mk (ι : Val) (c : Int) (ts : List (Int × Var)) :
     IExpr.eval ι ⟨c, ts⟩ = c + (ts.map fun t => t.1 * ι t.2).sum := rfl
 
 theorem rangeAll_of_range' {p : Nat → Bool} {n : Nat} (h : (List.range' 0 n).all p = true) :

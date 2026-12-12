@@ -32,7 +32,7 @@ theorem rel : PartialEquiv codeL DL eL codeR DR eR
 theorem pre_ok : sigPreOk2 fnL.sig fnR.sig cert.pre = true := by nocompiler_kernel
 theorem uni_ok : cert.uniOkWith fnL fnR = true := by nocompiler_kernel
 
-theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
     (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
     (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
     (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧

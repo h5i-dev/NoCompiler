@@ -17,7 +17,7 @@ variable (c : Code) (D : Dom) (entry : Word) (T : NoCompiler.Typed.TokEnv)
 
 /-- The run returned: running, at the entry `x30`, callee-saved state preserved, the exit
     conditions. -/
-def Returned (a : NoCompiler.Typed.Val × NoCompiler.Typed.TokFp) (s s' : Arm64.State) : Prop :=
+def Returned (a : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) (s s' : Arm64.State) : Prop :=
   s'.status = .Running ∧ s'.pc = A64.reg s A64.Reg.x30 ∧ A64.Preserved s s' ∧
     (A64.Sig.spec σ T).post a s s'
 
@@ -25,7 +25,7 @@ def Returned (a : NoCompiler.Typed.Val × NoCompiler.Typed.TokFp) (s s' : Arm64.
 def Exited (s' : Arm64.State) : Prop := ∃ code, s'.status = .Exited code
 
 /-- How a run ends under the policy `pol`. -/
-def Ends (pol : ExitPolicy) (a : NoCompiler.Typed.Val × NoCompiler.Typed.TokFp)
+def Ends (pol : ExitPolicy) (a : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp)
     (s s' : Arm64.State) : Prop :=
   Returned T σ a s s' ∨ (pol.Allows ∧ Exited s')
 

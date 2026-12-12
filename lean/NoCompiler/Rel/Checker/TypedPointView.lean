@@ -2,6 +2,8 @@ import NoCompiler.Rel.Checker.TypeView
 import NoCompiler.Generic.Typed
 import NoCompiler.Typed.Checker.Soundness.Congr
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Rel.TyView
 open NoCompiler.Typed
 

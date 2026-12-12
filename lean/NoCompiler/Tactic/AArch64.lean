@@ -68,15 +68,15 @@ macro_rules
     `(tactic| (
       first
         | nocompiler_goal NoCompiler.A64.Meets
-          refine NoCompiler.A64.Fn.check_sound_assuming $f _ _ $qs (NoCompiler.Typed.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
+          refine NoCompiler.A64.Fn.check_sound_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
         | nocompiler_goal NoCompiler.A64.MeetsF
           first
-            | refine NoCompiler.A64.Fn.check_soundF_assuming $f _ _ $qs (NoCompiler.Typed.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
-            | refine NoCompiler.A64.Fn.check_soundIn_assuming $f _ _ $qs (NoCompiler.Typed.Query.forall_of_valid $h ?chk) $h (by decide) ?$dom ?$callees
+            | refine NoCompiler.A64.Fn.check_soundF_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
+            | refine NoCompiler.A64.Fn.check_soundIn_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by decide) ?$dom ?$callees
         | nocompiler_goal NoCompiler.A64.MeetsFP
           first
-            | refine NoCompiler.A64.Fn.check_soundP0_assuming $f _ _ $qs (NoCompiler.Typed.Query.forall_of_valid $h ?chk) $h (by rfl)
-            | refine NoCompiler.A64.Fn.check_soundP_assuming $f _ _ $qs (NoCompiler.Typed.Query.forall_of_valid $h ?chk) $h ?$dom ?$callees
+            | refine NoCompiler.A64.Fn.check_soundP0_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl)
+            | refine NoCompiler.A64.Fn.check_soundP_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h ?$dom ?$callees
       nocompiler_check))
 
 macro_rules

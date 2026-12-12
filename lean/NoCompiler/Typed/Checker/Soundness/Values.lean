@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+
 /-
 Functional correctness on top of the type check (design note, 手書きの機能証明に対して型が与えるもの).
 

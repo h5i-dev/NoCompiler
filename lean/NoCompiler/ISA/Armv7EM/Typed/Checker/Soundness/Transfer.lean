@@ -2,6 +2,8 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Step
 import NoCompiler.Generic.Affine
 import NoCompiler.Generic.Transfer
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Armv7em
 
 open NoCompiler.Shared NoCompiler.Typed

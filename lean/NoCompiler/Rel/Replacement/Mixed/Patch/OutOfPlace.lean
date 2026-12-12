@@ -2,6 +2,8 @@ import NoCompiler.Rel.Replacement.Mixed.Generic
 import NoCompiler.Rel.Replacement.Mixed.Multi
 import NoCompiler.Rel.Replacement.Mixed.AArch64Scan
 
+open NoCompiler.Logic
+
 /-!
 # Out-of-place and hot-patch replacement on non-contiguous domains
 
@@ -307,7 +309,7 @@ theorem regionSegOutOfPlace {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Wo
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     {l rT : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry (l.setPc fR.entry))
-    (hpa : ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
+    (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (agT : ReplaceCongrRV64.AgZ Z (l.setPc fR.entry) rT) :
     Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom (regionDL fL [])) l l' →
@@ -357,7 +359,7 @@ def typedSegOutOfPlace {E : SysEnv} {imgL imgR : RV64Mixed.Image} {Z : Word → 
   Seg.ofOutOfPlace ReplaceMixed.rv64Mach D fL.entry fR.entry
     (fun l => aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ D.mem (l.integer.reg Reg.ra) ∧
-      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer)
+      ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer)
     fun l r hl hpc hpre ag => by
       obtain ⟨hsp, hral, hrout, hpa⟩ := hpre
       obtain ⟨agz, hfr⟩ := agm_iff.mp ag
@@ -607,7 +609,7 @@ theorem entryHypOOP_of_scanPR {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s
     ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
       aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ (regionDL fL [] ++ regionDR fR []).mem (l.integer.reg Reg.ra) ∧
-      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer := by
+      ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer := by
   intro l reach hl hpc
   have hinv := entInvOOP_reachedR hdisj hentL hcfi hscan hzero hreg hcalls hs0 hcall hsp reach hl.2
   obtain ⟨_, hsp', hra4, hraOut⟩ := hinv.2 (hpc ▸ hentL)
@@ -631,7 +633,7 @@ theorem entryHypOOP_of_scanP {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0
     ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
       aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
       ¬ (regionDL fL [] ++ regionDR fR []).mem (l.integer.reg Reg.ra) ∧
-      ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer :=
+      ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer :=
   entryHypOOP_of_scanPR T hdisj hentL hcfi (fun l _ => hscan l.integer.pc) hzero hreg hcalls hpre
     hs0 hcall hsp
 
@@ -748,7 +750,7 @@ def typedSegOutOfPlace {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Prop}
   let D : Dom := regionDL fnL [] ++ regionDR fnR []
   Seg.ofOutOfPlace ReplaceMixedA64.a64Mach D fnL.entry fnR.entry
     (fun l => A64.Entry D fnL.entry l ∧
-      ∃ a : Typed.Val × Typed.TokFp,
+      ∃ a : Logic.Val × Typed.TokFp,
         (A64.Sig.spec fnL.sig T).pre a l ∧
         A64.Mapped ((A64.Sig.spec fnL.sig T).perm a l) l.mem ∧
         ∀ x, ((A64.Sig.spec fnL.sig T).perm a l).writable x → ¬ D.mem x)
@@ -880,7 +882,7 @@ def regionOkClosed (fetch : Word → Option Arm64.Instr) (DL : Dom) (e pc : Word
 def PreHypOOP (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : A64.Fn)
     (D : Dom) (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E img P s0 l → ReplaceMixedA64.live l → l.pc = fnL.entry →
-    ∃ a : Typed.Val × Typed.TokFp,
+    ∃ a : Logic.Val × Typed.TokFp,
       (A64.Sig.spec fnL.sig T).pre a l ∧
       A64.Mapped ((A64.Sig.spec fnL.sig T).perm a l) l.mem ∧
       (∀ x, ((A64.Sig.spec fnL.sig T).perm a l).writable x → ¬ D.mem x)
@@ -1024,7 +1026,7 @@ theorem entryHypOOP_of_scanP {E : SysEnv} {img : A64Image} {P : Dom} {s0 : Arm64
     (hsp : CallSpHyp E img P s0 S) :
     ∀ l, ReachedM E img P s0 l → inP P l → l.pc = fnL.entry →
       A64.Entry (regionDL fnL [] ++ regionDR fnR []) fnL.entry l ∧
-      ∃ a : Typed.Val × Typed.TokFp,
+      ∃ a : Logic.Val × Typed.TokFp,
         (A64.Sig.spec fnL.sig T).pre a l ∧
         A64.Mapped ((A64.Sig.spec fnL.sig T).perm a l) l.mem ∧
         ∀ x, ((A64.Sig.spec fnL.sig T).perm a l).writable x →

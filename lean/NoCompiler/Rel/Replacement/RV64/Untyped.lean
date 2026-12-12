@@ -188,7 +188,7 @@ abbrev ReachedK (M : Code → State → State → Prop) (C : CtxCertU) (cL : Cod
 def EntryHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
     (rs : List (Typed.Fn × Typed.Fn × Cert)) (T : Typed.TokEnv) (s0 : State) : Prop :=
   ∀ l, Reached M C cL s0 l → l.exit = none → ∀ x ∈ rs, l.pc = x.1.entry →
-    aligned (l.reg 2) 16 ∧ ∃ a : Typed.Val × Typed.TokFp, x.1.sig.Pre T a.1 a.2 l
+    aligned (l.reg 2) 16 ∧ ∃ a : Logic.Val × Typed.TokFp, x.1.sig.Pre T a.1 a.2 l
 
 /-- **H-jt**: each step the original takes from a reached covered pc with declared targets, where
     the row's known register values hold, lands on one of them. -/
@@ -296,7 +296,7 @@ def FpHyp (M : Code → State → State → Prop) (C : CtxCertU) (cL : Code)
     (rs : List (Typed.Fn × Typed.Fn × Cert)) (T : Typed.TokEnv) (Z : Word → Prop) (s0 : State) :
     Prop :=
   ∀ l, Reached M C cL s0 l → l.exit = none → ∀ x ∈ rs, l.pc = x.1.entry →
-    ∀ a : Typed.Val × Typed.TokFp, x.2.1.sig.Pre T a.1 a.2 l →
+    ∀ a : Logic.Val × Typed.TokFp, x.2.1.sig.Pre T a.1 a.2 l →
       ∀ y, ((x.2.1.sig.spec T).perm a l).readable y → ¬ Z y
 
 /-- **H-sys**: at a reached `ecall` of the shared code, the environment answers two states equal but

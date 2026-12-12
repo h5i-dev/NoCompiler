@@ -1,6 +1,8 @@
 import NoCompiler.Tactic
 import Examples.SumCorrect
 
+open NoCompiler.Logic
+
 /-!
 # Functional correctness on top of the typed proof
 

@@ -3,6 +3,8 @@ import NoCompiler.Rel.Replacement.Checker.GenAArch64
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Composition.Safe
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Rel.ReplaceCtxA64
 open NoCompiler Shared Core NoCompiler.Rel.Replace
 
@@ -271,7 +273,7 @@ theorem agree_exit {V : A64.Lower.Slot → Bool} {F : FlagBit → Bool}
     rw [agree.aux, statusEq]⟩
 
 theorem noFootprint {σ : Typed.Sig} (caps : σ.entryCaps = []) (stack : σ.stack = 0)
-    (T : Typed.TokEnv) (a : Typed.Val × Typed.TokFp) (s : Arm64.State) (c : Code) :
+    (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s : Arm64.State) (c : Code) :
     A64.Mapped ((A64.Sig.spec σ T).perm a s) s.mem ∧
     A64.Protected c ((A64.Sig.spec σ T).perm a s) := by
   have rd : ∀ x, ¬ ((A64.Sig.spec σ T).perm a s).readable x := by

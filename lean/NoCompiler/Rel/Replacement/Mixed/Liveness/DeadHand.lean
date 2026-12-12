@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.Dead
 
+open NoCompiler.Logic
+
 /-!
 # A typed region whose path check uses goals proved by hand
 

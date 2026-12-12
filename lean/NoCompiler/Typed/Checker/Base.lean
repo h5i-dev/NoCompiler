@@ -2,7 +2,11 @@ import NoCompiler.Typed.Sem
 import NoCompiler.Generic.Typed
 import NoCompiler.Generic.TypedMemory
 import NoCompiler.Generic.TypedBindings
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Integer.Operations
+import NoCompiler.Logic.Integer.Search
+
+open NoCompiler.Logic
+open NoCompiler.Typed
 
 /-
 The type checker, part 1: substitution, state types, subtyping, edges, the shared helpers of
@@ -36,98 +40,6 @@ rejected), `partial`.
 -/
 namespace NoCompiler.Typed
 
-/-! ## Substitution -/
-
-abbrev Subst := List (Var × IExpr)
-
-namespace IExpr
-def substT (θ : Subst) : List (Int × Var) → IExpr
-  | [] => lit 0
-  | (a, x) :: r =>
-    match θ.lookup x with
-    | some e => (e.smul a).add (substT θ r)
-    | none => (IExpr.mk 0 [(a, x)]).add (substT θ r)
-
-def subst (θ : Subst) (e : IExpr) : IExpr := (lit e.const).add (substT θ e.terms)
-
-/-- The valuation after `θ`: its variables take the values of their images. -/
-def upd (ι : Val) (θ : Subst) : Val := fun x =>
-  match θ.lookup x with
-  | some e => e.eval ι
-  | none => ι x
-
-theorem eval_substT (ι : Val) (θ : Subst) (ts : List (Int × Var)) :
-    (substT θ ts).eval ι = (ts.map fun t => t.1 * upd ι θ t.2).sum := by
-  induction ts with
-  | nil => simp [substT]
-  | cons t r ih =>
-    obtain ⟨a, x⟩ := t
-    simp only [substT, List.map_cons, List.sum_cons]
-    cases h : θ.lookup x with
-    | some e => rw [eval_add, ih]; simp [upd, h]
-    | none => rw [eval_add, ih]; simp [eval, upd, h]
-
-@[simp] theorem eval_subst (ι : Val) (θ : Subst) (e : IExpr) :
-    (e.subst θ).eval ι = e.eval (upd ι θ) := by
-  rw [subst, eval_add, eval_lit, eval_substT]; rfl
-
-/-- `a = b` as linear forms: then equal under every valuation. -/
-def same (a b : IExpr) : Bool := (a.sub b).toLin == ⟨0, []⟩
-
-theorem eval_of_same {a b : IExpr} (h : same a b = true) (ι : Val) : a.eval ι = b.eval ι := by
-  unfold same at h
-  have := congrArg (Lin.eval ι) (eq_of_beq h)
-  rw [eval_toLin, eval_sub] at this
-  simp [Lin.eval, Lin.evalT] at this
-  omega
-
-/-- A bare variable `x`. -/
-def asVar (e : IExpr) : Option Var :=
-  match e with
-  | ⟨0, [(1, x)]⟩ => some x
-  | _ => none
-
-def maxVar (e : IExpr) : Nat := e.terms.foldr (fun t m => max t.2 m) 0
-end IExpr
-
-namespace Constr
-def subst (θ : Subst) : Constr → Constr
-  | tt => tt
-  | ff => ff
-  | le a b => le (a.subst θ) (b.subst θ)
-  | eq a b => eq (a.subst θ) (b.subst θ)
-  | dvd c e => dvd c (e.subst θ)
-  | and p q => and (p.subst θ) (q.subst θ)
-  | or p q => or (p.subst θ) (q.subst θ)
-  | not p => not (p.subst θ)
-  | mul z x y => mul (z.subst θ) (x.subst θ) (y.subst θ)
-
-@[simp] theorem eval_subst (ι : Val) (θ : Subst) (p : Constr) :
-    (p.subst θ).eval ι = p.eval (IExpr.upd ι θ) := by
-  induction p <;> simp_all [subst, eval]
-
-def maxVar : Constr → Nat
-  | tt | ff => 0
-  | le a b | eq a b => max a.maxVar b.maxVar
-  | dvd _ e => e.maxVar
-  | and p q | or p q => max p.maxVar q.maxVar
-  | not p => p.maxVar
-  | mul z x y => max z.maxVar (max x.maxVar y.maxVar)
-
-def vars : Constr → List Var
-  | tt | ff => []
-  | le a b | eq a b => a.vars ++ b.vars
-  | dvd _ e => e.vars
-  | and p q | or p q => p.vars ++ q.vars
-  | not p => p.vars
-  | mul z x y => z.vars ++ x.vars ++ y.vars
-
-/-- `a ≡ b (mod 2^64)`. -/
-def eqMod (a b : IExpr) : Constr := dvd (2 ^ 64) (a.sub b)
-/-- `ψ ⇒ φ`. -/
-def imp (ψ φ : Constr) : Constr := or (not ψ) φ
-end Constr
-
 /-! ## State types -/
 
 /-- A capability the checker holds: an identity (kept along edges, D7's one-to-one
@@ -153,8 +65,9 @@ inductive CertMode where
   | table (t : List (Constr × Nat × List Nat × List Cert)) (splits : List (Constr × Nat × List (Option Nat)) := []) (oks : List Constr := [])
   deriving DecidableEq, Repr
 
+open NoCompiler.Logic.Query in
 /-- `Ψ ⊢ ψ` under every valuation: the entailment a residual obligation states. -/
-def Query.Valid (q : Query) : Prop :=
+def _root_.NoCompiler.Logic.Query.Valid (q : Query) : Prop :=
   ∀ ι : Val, (∀ h ∈ q.hyps, h.holds ι) → q.goal.holds ι
 
 /-- An entailment proved outside the checker (a residual obligation: by `omega`, `bv_decide`, a
@@ -193,92 +106,6 @@ structure STy extends Generic.Typed.Ty Reg where
   lemmas : List Lemma := []
   deriving DecidableEq, Repr
 
-namespace Constr
-def mkAnd : Constr → Constr → Constr
-  | .tt, q => q
-  | .ff, _ => .ff
-  | p, .tt => p
-  | _, .ff => .ff
-  | p, q => .and p q
-
-def mkOr : Constr → Constr → Constr
-  | .tt, _ => .tt
-  | .ff, q => q
-  | _, .tt => .tt
-  | p, .ff => p
-  | p, q => .or p q
-
-def mkNot : Constr → Constr
-  | .tt => .ff
-  | .ff => .tt
-  | p => .not p
-
-/-- Fold atoms whose linear form is constant to `tt`/`ff`, and `∧`/`∨`/`¬` with them. -/
-def fold : Constr → Constr
-  | .le a b => let l := (b.sub a).toLin
-    if l.t.isEmpty then (if 0 ≤ l.c then .tt else .ff) else .le a b
-  | .eq a b => let l := (a.sub b).toLin
-    if l.t.isEmpty then (if l.c = 0 then .tt else .ff) else .eq a b
-  | .dvd c e => let l := e.toLin
-    if l.t.isEmpty then (if l.c % (c : Int) = 0 then .tt else .ff) else .dvd c e
-  | .and p q => mkAnd p.fold q.fold
-  | .or p q => mkOr p.fold q.fold
-  | .not p => mkNot p.fold
-  | p => p
-
-/-- The disjuncts of a disjunction. -/
-def disjuncts : Constr → List Constr
-  | .or p q => p.disjuncts ++ q.disjuncts
-  | .tt => [.tt]
-  | .ff => [.ff]
-  | .le a b => [.le a b]
-  | .eq a b => [.eq a b]
-  | .dvd c e => [.dvd c e]
-  | .and p q => [.and p q]
-  | .not p => [.not p]
-  | .mul z x y => [.mul z x y]
-
-/-- No case analysis in the normal form: no `∨`, and `¬` only of `≤` or `∣`. -/
-def isConj : Constr → Bool
-  | .or _ _ => false
-  | .and p q => p.isConj && q.isConj
-  | .not (.le _ _) => true
-  | .not (.dvd _ _) => true
-  | .not _ => false
-  | _ => true
-
-/-- The conjuncts of a conjunction. -/
-def conjuncts : Constr → List Constr
-  | .and p q => p.conjuncts ++ q.conjuncts
-  | .tt => [.tt]
-  | .ff => [.ff]
-  | .le a b => [.le a b]
-  | .eq a b => [.eq a b]
-  | .dvd c e => [.dvd c e]
-  | .or p q => [.or p q]
-  | .not p => [.not p]
-  | .mul z x y => [.mul z x y]
-
-/-- A variable the constraint pins to a constant (a conjunct `x = c`). -/
-def pinOf : Constr → Option (Var × Int)
-  | .eq a b =>
-    let l := (a.sub b).toLin
-    match l.t with
-    | [(x, 1)] => some (x, -l.c)
-    | [(x, -1)] => some (x, l.c)
-    | _ => none
-  | .and p q => match p.pinOf with
-    | some r => some r
-    | none => q.pinOf
-  | _ => none
-
-/-- Every variable the constraint pins to a constant (its conjuncts `x = c`). -/
-def pins : Constr → List (Var × Int)
-  | .and p q => p.pins ++ q.pins
-  | p => match p.pinOf with
-    | some r => [r]
-    | none => []
-end Constr
 
 private def signedRem (m a : Int) : Int :=
   if a < 0 then -((-a) % m) else a % m
@@ -325,17 +152,19 @@ private theorem reduceExpr_dvd_sub (m : Int) (e : IExpr) (ι : Val) :
       obtain ⟨k, hk⟩ := hh
       exact ⟨k, by omega⟩
 
+open NoCompiler.Logic.Constr in
 /-- Keep each divisibility coefficient small without changing its integer solutions. -/
-def Constr.reduceDivisibility : Constr → Constr
+def _root_.NoCompiler.Logic.Constr.reduceDivisibility : Constr → Constr
   | .dvd m e => .dvd m (reduceExpr m e)
   | .not p => .not p.reduceDivisibility
   | .and p q => .and p.reduceDivisibility q.reduceDivisibility
   | .or p q => .or p.reduceDivisibility q.reduceDivisibility
   | p => p
 
-theorem Constr.reduceDivisibility_holds (p : Constr) (ι : Val) :
+open NoCompiler.Logic.Constr in
+theorem _root_.NoCompiler.Logic.Constr.reduceDivisibility_holds (p : Constr) (ι : Val) :
     p.reduceDivisibility.holds ι ↔ p.holds ι := by
-  induction p <;> simp_all [reduceDivisibility, holds, eval, ← Int.dvd_iff_emod_eq_zero]
+  induction p <;> simp_all [Constr.reduceDivisibility, Constr.holds, Constr.eval, ← Int.dvd_iff_emod_eq_zero]
   case dvd m e =>
     have h := reduceExpr_dvd_sub m e ι
     constructor

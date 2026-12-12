@@ -1,5 +1,8 @@
 import NoCompiler.Typed.Checker.Base
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-!
 The register and fact layer of the shared point type (`Generic.Typed.Ty`,
 `docs/implementation/soundness.md` step 1): variable bounds of expressions, constraints and point types,
@@ -8,67 +11,6 @@ ordered register bindings. ISA-independent; the per-ISA point types add their sl
 capabilities to `Ty.maxVar` and their own `Holds` fields.
 -/
 namespace NoCompiler.Typed
-
-theorem foldr_max_le {α : Type} (g : α → Nat) : ∀ (l : List α) (a : α), a ∈ l →
-    g a ≤ l.foldr (fun t m => max (g t) m) 0
-  | [], _, h => by simp at h
-  | b :: r, a, h => by
-    simp only [List.mem_cons] at h; simp only [List.foldr_cons]
-    rcases h with h | h
-    · subst h; omega
-    · have := foldr_max_le g r a h; omega
-
-theorem IExpr.le_maxVar {e : IExpr} {x : Nat} (h : x ∈ e.vars) : x ≤ e.maxVar := by
-  unfold vars at h; unfold maxVar
-  obtain ⟨t, ht, rfl⟩ := List.mem_map.1 h
-  exact foldr_max_le (·.2) _ t ht
-
-theorem Constr.eval_congr {ι ι' : Val} : ∀ (p : Constr), (∀ x ∈ p.vars, ι x = ι' x) →
-    p.eval ι = p.eval ι'
-  | .tt, _ | .ff, _ => rfl
-  | .le a b, h | .eq a b, h => by
-    simp only [vars, List.mem_append] at h
-    simp only [eval, IExpr.eval_congr a (fun x hx => h x (.inl hx)),
-      IExpr.eval_congr b (fun x hx => h x (.inr hx))]
-  | .dvd c e, h => by simp only [vars] at h; simp only [eval, IExpr.eval_congr e h]
-  | .and p q, h | .or p q, h => by
-    simp only [vars, List.mem_append] at h
-    simp only [eval, Constr.eval_congr p (fun x hx => h x (.inl hx)),
-      Constr.eval_congr q (fun x hx => h x (.inr hx))]
-  | .not p, h => by simp only [vars] at h; simp only [eval, Constr.eval_congr p h]
-  | .mul z x y, h => by
-    simp only [vars, List.mem_append] at h
-    simp only [eval, IExpr.eval_congr z (fun v hv => h v (.inl (.inl hv))),
-      IExpr.eval_congr x (fun v hv => h v (.inl (.inr hv))),
-      IExpr.eval_congr y (fun v hv => h v (.inr hv))]
-
-theorem Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.maxVar
-  | .tt, _, h | .ff, _, h => by simp [vars] at h
-  | .le a b, _, h | .eq a b, _, h => by
-    simp only [vars, List.mem_append] at h; simp only [maxVar]
-    rcases h with h | h
-    · have := IExpr.le_maxVar h; omega
-    · have := IExpr.le_maxVar h; omega
-  | .dvd _ e, _, h => IExpr.le_maxVar h
-  | .mul z x y, _, h => by
-    simp only [vars, List.mem_append] at h; simp only [maxVar]
-    rcases h with (h | h) | h
-    · have := IExpr.le_maxVar h; omega
-    · have := IExpr.le_maxVar h; omega
-    · have := IExpr.le_maxVar h; omega
-  | .and p q, _, h | .or p q, _, h => by
-    simp only [vars, List.mem_append] at h; simp only [maxVar]
-    rcases h with h | h
-    · have := Constr.le_maxVar h; omega
-    · have := Constr.le_maxVar h; omega
-  | .not p, _, h => Constr.le_maxVar (p := p) h
-
-theorem Constr.holds_congr {ι ι' : Val} {p : Constr} (h : ∀ x ≤ p.maxVar, ι x = ι' x) :
-    p.holds ι ↔ p.holds ι' := by
-  unfold holds; rw [Constr.eval_congr p (fun x hx => h x (Constr.le_maxVar hx))]
-
-theorem IExpr.eval_congr_max {ι ι' : Val} {e : IExpr} (h : ∀ x ≤ e.maxVar, ι x = ι' x) :
-    e.eval ι = e.eval ι' := IExpr.eval_congr e (fun x hx => h x (IExpr.le_maxVar hx))
 
 theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {l : List (α × β)} {a : α} {b : β}
     (h : l.lookup a = some b) : (a, b) ∈ l := by

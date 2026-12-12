@@ -18,14 +18,14 @@ variable (c : Code) (D : Dom) (entry : Word) (T : NoCompiler.Typed.TokEnv)
 
 /-- The run returned: running, at the entry `ra`, callee-saved registers preserved, the exit
     conditions (`Sig.Post`). -/
-def Returned (a : NoCompiler.Typed.Val × NoCompiler.Typed.TokFp) (s s' : State) : Prop :=
+def Returned (a : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) (s s' : State) : Prop :=
   s'.exit = none ∧ s'.pc = s.reg Reg.ra ∧ Preserved s s' ∧ σ.Post T a.1 a.2 s s'
 
 /-- The run ended the process. -/
 def Exited (s' : State) : Prop := s'.exit ≠ none
 
 /-- How a run ends under the policy `pol`. -/
-def Ends (pol : ExitPolicy) (a : NoCompiler.Typed.Val × NoCompiler.Typed.TokFp) (s s' : State) :
+def Ends (pol : ExitPolicy) (a : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) (s s' : State) :
     Prop :=
   Returned T σ a s s' ∨ (pol.Allows ∧ Exited s')
 

@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
+open NoCompiler.Logic
+
 /-!
 A relational entry identifies regions by their typed byte capabilities.
 The regions' addresses are evaluated separately. Only the length and
@@ -43,7 +45,7 @@ theorem byteCapAt_bounds {sig : Sig} {index : Nat} {b : BytesCap}
     (valid : ∀ cap ∈ sig.entryCaps, cap.valid T ι F m) :
     0 ≤ b.base.eval ι ∧ 0 ≤ b.len.eval ι ∧ b.base.eval ι + b.len.eval ι ≤ 2 ^ 64 := by
   have h := valid _ (byteCapAt_mem selected)
-  have h := h (show Constr.holds ι Typed.Constr.tt from rfl)
+  have h := h (show Constr.holds ι Logic.Constr.tt from rfl)
   exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 theorem byteCapAt_read {sig : Sig} {index : Nat} {b : BytesCap}

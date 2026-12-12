@@ -3,6 +3,8 @@ import NoCompiler.Core.Driver
 import NoCompiler.Typed.Checker.Soundness.Ecall
 import NoCompiler.Typed.Checker.Soundness.CtlFlow
 
+open NoCompiler.Logic
+
 /-
 The soundness theorem of the Lean checker (Theorems A–C for the
 functions milestone 1 accepts): a function the checker accepts meets its signature,

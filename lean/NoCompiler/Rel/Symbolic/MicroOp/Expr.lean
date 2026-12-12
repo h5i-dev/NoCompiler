@@ -1,6 +1,8 @@
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
 import NoCompiler.Shared.MOp
 import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
+
+open NoCompiler.Logic
 
 /-! Translate width-polymorphic integer micro-expressions to Gen word terms. -/
 namespace NoCompiler.Rel.Symbolic.MicroOp
@@ -24,7 +26,7 @@ private theorem ringOp_sound {w : Nat} (hw : w ≤ 64) {op : Shared.BinOp} {rop 
   all_goals
     subst rop
     simp [evalR, Shared.BinOp.eval, BitVec.setWidth_add _ _ hw,
-      BitVec.setWidth_mul _ _ hw, Shared.setWidth_sub hw]
+      BitVec.setWidth_mul _ _ hw, Logic.setWidth_sub hw]
 
 /-- Zero-extend the low machine-width bits of a Gen word term. -/
 def low (w : Nat) (t : Tm) : Tm :=

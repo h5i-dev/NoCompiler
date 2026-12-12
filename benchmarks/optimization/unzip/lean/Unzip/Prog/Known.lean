@@ -1,5 +1,7 @@
 import Unzip.Prog.Defs
 
+open NoCompiler.Logic
+
 /-! The known-value table's type (`Ctx.Cert.kv`, `Table.kvTree`). Kept out of `Defs`, which the
 segments import. -/
 namespace NoCompiler.Unzip.Prog

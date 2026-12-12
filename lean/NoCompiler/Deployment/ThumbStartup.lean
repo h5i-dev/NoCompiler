@@ -62,7 +62,7 @@ theorem directCallHandoff {prof : Profile} {board : Board} {img : Image.Image}
 The prefix execution and its ABI and memory effects are explicit premises. -/
 theorem check_sound_after_reset {prof : Profile} {board : Board} {img : Image.Image}
     {bytes : ByteArray} {seed s : Armv7em.State} {bootBody body : Dom32}
-    {f : Fn} {c : Armv7em.Code} {L : Nat} {T : TokEnv32} {ιp : Typed.Val} {F : TokFp32}
+    {f : Fn} {c : Armv7em.Code} {L : Nat} {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32}
     (legal : (target board img).legal bytes seed)
     (bound : Image.thumbBind img L c = true) (base : c.base = BitVec.ofNat 32 L)
     (handoff : CallHandoff prof bootBody body (initial board img seed) f.entry c s)
