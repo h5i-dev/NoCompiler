@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Replacement.Composition.Safe
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert

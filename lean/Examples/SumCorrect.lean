@@ -1,5 +1,5 @@
 import NoCompiler.Tactic.SegmentVC
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 open NoCompiler.ISA.RV64.Rel

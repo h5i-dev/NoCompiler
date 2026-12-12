@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Typed.Guarantees
 import NoCompiler.ISA.RV64.Typed.Exit
 import NoCompiler.ISA.RV64.Typed.Interface
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 /-!
 The RV64 typed checker under `ISA.RV64.Typed` (aliases; the declarations stay in

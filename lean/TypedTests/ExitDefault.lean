@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! The exit policy's default (`Sig.exits = .returns`): `li a7, 93; ecall` (exit) is rejected

@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Assuming
+import NoCompiler.ISA.RV64.Typed.Checker.Assuming
 
 /-! # Residual obligations of conv's typing (`Fn.assuming`)
 

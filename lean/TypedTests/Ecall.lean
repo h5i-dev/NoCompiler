@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! The `ecall` rule (Lemma 9): `write(fd, ρ, n)` of a borrowed read-only buffer.

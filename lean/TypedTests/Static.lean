@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
 /-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/typed.md):

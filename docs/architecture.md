@@ -150,7 +150,7 @@ The Rust checkers produce what the Lean checkers re-check; neither trusts the ot
 | Concept | Rust | Lean |
 | --- | --- | --- |
 | type language | `nocompiler_typed::language` (syntax, sig) | `NoCompiler.Typed` (Language) |
-| typed checker (shared parts) | `nocompiler_typed::checker` (cfg, point, transfer, program, diagnostic) | `NoCompiler.Typed.Checker` |
+| typed checker (shared parts) | `nocompiler_typed::checker` (cfg, point, transfer, program, diagnostic) | `NoCompiler.Typed.Checker.State`, `NoCompiler.Typed.Checker.Call` (RV64: `NoCompiler.ISA.RV64.Typed.Checker`) |
 | per-ISA typed checkers | `nocompiler_typed::{rv64, a64, thumb}` | `NoCompiler.ISA.<ISA>.Typed` |
 | integer arithmetic, Presburger, certificates | `nocompiler_logic::integer::{expression, constraint, presburger, certificate}`; typed's solver `integer::checked` | `NoCompiler.Logic.Integer.*`, `NoCompiler.Logic.Certificate` |
 | relational certificates | `nocompiler_rel::certificate` | `NoCompiler.Rel.Certificate` |

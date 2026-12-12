@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Mem
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow

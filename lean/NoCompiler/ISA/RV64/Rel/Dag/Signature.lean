@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Rel.Dag.Sound
 import NoCompiler.ISA.RV64.Rel.Dag.NRun
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert

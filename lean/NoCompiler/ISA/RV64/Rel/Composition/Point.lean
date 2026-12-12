@@ -2,9 +2,9 @@ import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.Rel.Checker.TypedPointView
 import NoCompiler.Rel.Checker.TypeGuided
 import NoCompiler.ISA.RV64.Rel.LoweredSound
-import NoCompiler.Typed.Checker.Soundness.LinkedPoint
-import NoCompiler.Typed.Checker.Soundness
-import NoCompiler.Typed.Checker.Soundness.TrackStep
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.LinkedPoint
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Core.Point
 
 open NoCompiler.Logic hiding Cert

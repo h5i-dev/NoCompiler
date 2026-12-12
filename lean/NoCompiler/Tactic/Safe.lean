@@ -1,6 +1,6 @@
 import Lean
 import NoCompiler.Tactic.NativeGuard
-import NoCompiler.Typed.Checker.Assuming
+import NoCompiler.ISA.RV64.Typed.Checker.Assuming
 import NoCompiler.ISA.RV64.Typed.Guarantees
 
 /-!
