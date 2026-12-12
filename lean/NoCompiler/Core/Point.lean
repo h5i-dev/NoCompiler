@@ -1,7 +1,6 @@
 import NoCompiler.Core.Equiv
 
-namespace NoCompiler.Generic
-
+namespace NoCompiler.Core
 /-- An in-domain state satisfies its checked point invariant. -/
 def PtInv {State : Type} (inD atPoint : State → Prop) (s : State) : Prop :=
   inD s → atPoint s
@@ -69,4 +68,4 @@ def frameTable {Fn Dom : Type} (domain : Fn → List (Fn × Dom) → Dom)
   | [] => prior
   | f :: fs => frameTable domain ((f, domain f prior) :: prior) fs
 
-end NoCompiler.Generic
+end NoCompiler.Core

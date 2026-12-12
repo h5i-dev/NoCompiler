@@ -1,6 +1,6 @@
 import NoCompiler.Typed.Checker.Soundness.Word
-import NoCompiler.Generic.TypedScalar
-import NoCompiler.Generic.TypedHeld
+import NoCompiler.Typed.Point.Scalar
+import NoCompiler.Typed.Point.Held
 
 open NoCompiler.Logic
 open NoCompiler.Typed

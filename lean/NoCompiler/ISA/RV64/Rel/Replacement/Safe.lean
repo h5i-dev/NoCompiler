@@ -71,7 +71,7 @@ def checkEnv : Env → List Fn → Bool
 /-- `Prog.check` is every function's own check and the environment part. -/
 theorem check_iff {c : Code} : ∀ {E : Env} {fs : List Fn},
     Prog.check c E fs = true ↔ (∀ f ∈ fs, f.check c = true) ∧ checkEnv E fs = true
-  | _, [] => by simp [Prog.check, Generic.Typed.checkProgram, checkEnv]
+  | _, [] => by simp [Prog.check, Typed.checkProgram, checkEnv]
   | E, f :: fs => by
     change (f.check c && !f.sig.isPartial && f.callsOk E &&
       Prog.check c ((f.entry, f.sig, f.domIn E) :: E) fs) = true ↔ _

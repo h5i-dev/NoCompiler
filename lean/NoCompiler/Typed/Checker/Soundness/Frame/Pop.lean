@@ -87,7 +87,7 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
   refine ⟨by simpa [Fn.framePop] using hI.facts, ?_, hI.prot, ?_, ?_, ?_, ?_, ?_, ?_,
     by simpa using hI.live, ?_, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
   · dsimp only [Fn.framePop]
-    refine Generic.Typed.RegsHold.set hI.regs
+    refine Typed.RegsHold.set hI.regs
       (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
     simp only [State.setPc_reg]
     · rw [show (2 : Reg) = Reg.sp from rfl, State.reg_setReg_same _ _ _ (by decide)]
@@ -97,14 +97,14 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
       rw [hD]
       omega
   · intro c hc; simpa using hI.valid c (hsub c hc).1
-  · exact hI.sep.refine (Generic.Typed.Refines.sub (T := T) fun c hc => (hsub c hc).1).fp
+  · exact hI.sep.refine (Typed.Refines.sub (T := T) fun c hc => (hsub c hc).1).fp
   · intro c hc x hx hm
     exfalso
     have := hI.stack c (hsub c hc).1 x hx hm
     rw [hd] at this
     obtain ⟨d, hdc, hdS, hdex, hdfp⟩ := hpop x this
     exact hI.sep d hdS c (hsub c hc).1 ((hsub c hc).2 d hdc).symm hdex x hdfp hx
-  · exact hI.perm.refine (Generic.Typed.Refines.sub (T := T) fun c hc => (hsub c hc).1).fp
+  · exact hI.perm.refine (Typed.Refines.sub (T := T) fun c hc => (hsub c hc).1).fp
   · simp only [Fn.framePop]
     exact (List.Sublist.map _ List.filter_sublist).nodup hI.ids
   · simp only [State.setPc_reg, Fn.framePop]
@@ -152,7 +152,7 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
     (hF0 : Fr.size ≠ 0) {a b : Nat} (ha : S.depth = a) (hab : (a = 0 ∧ b = Fr.pre) ∨ (a = Fr.pre ∧ b = 0))
     {e : IExpr} (he : S.reg 2 = some e) {imm : BitVec 12} (himm : imm.toInt = (a : Int) - b) :
     ∃ s', exec (.iop .addi 2 2 imm) s = some s' ∧
-      Inv f T P s0 ι0 { S with regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit ((a : Int) - b))),
+      Inv f T P s0 ι0 { S with regs := Typed.setBinding S.regs 2 (e.add (.lit ((a : Int) - b))),
                                 depth := b, slots := [] } s' ι Ft ∧ s'.pc = s.pc + 4 := by
   have hg := f.frame_geom hst.frameDecl hfr
   have hplt : Fr.pre < Fr.size := by have := hg.pre; omega
@@ -183,7 +183,7 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
   rw [show (2 : Reg) = Reg.sp from rfl, hsp, hnew]
   refine ⟨by simpa using hI.facts, ?_, hI.prot, fun c hc => by simpa using hI.valid c hc, hI.sep,
     ?_, hI.perm, hI.ids, ?_, by simpa using hI.live, ?_, by simp, hI.stackW, hI.spAl, hI.stackLe⟩
-  · refine Generic.Typed.RegsHold.set hI.regs
+  · refine Typed.RegsHold.set hI.regs
       (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
     simp only [State.setPc_reg]
     · rw [State.reg_setReg_same _ _ _ (by decide)]

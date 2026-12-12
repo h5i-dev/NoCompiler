@@ -1,4 +1,4 @@
-import NoCompiler.Generic.TypedMemory
+import NoCompiler.Typed.Point.Memory
 import NoCompiler.Typed.Semantics.CapabilityW
 import NoCompiler.Machine.Lowering
 
@@ -10,7 +10,7 @@ word: AArch64 has 8- and 4-byte slots). A store of `n` bytes at `sp₀ + c`
 keeps the slots it misses and, for a `k`-byte store of a known value, adds that slot
 (`SlotsHold.after`); a store outside the frame keeps them all (`SlotsHold.write_far`).
 -/
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Machine NoCompiler.Logic
 
 variable {w : Nat}
@@ -255,4 +255,4 @@ theorem SlotsHold.load {k align stack : Nat} (hkw : 8 * k = w) {sp0 : BitVec w}
     rw [hn, BitVec.signExtend_eq]; exact h3
   · exact h3
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

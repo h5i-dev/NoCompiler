@@ -12,7 +12,7 @@ groups=(
   "rv64-rel:NoCompiler/Rel NoCompiler/ISA/RV64/Rel"
   "a64-rel:NoCompiler/ISA/AArch64/Rel"
   "armv7em-rel:NoCompiler/ISA/Armv7EM/Rel"
-  "shared:NoCompiler/Core isa/shared NoCompiler/Machine NoCompiler/Generic NoCompiler/Rel/Checker/Gen"
+  "shared:NoCompiler/Core isa/shared NoCompiler/Machine NoCompiler/Typed/Point NoCompiler/Rel/Checker/Gen"
 )
 
 files() { for p in $1; do [ -e "$p" ] && find "$p" -name '*.lean'; done | sort -u; }

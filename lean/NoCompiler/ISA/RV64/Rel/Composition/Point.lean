@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Typed.Checker.Soundness.LinkedPoint
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.TrackStep
-import NoCompiler.Generic.Point
+import NoCompiler.Core.Point
 
 open NoCompiler.Logic hiding Cert
 
@@ -164,7 +164,7 @@ theorem reach_inv (h : f.check c = true) (hp : f.sig.isPartial = false) (hnc : f
       subst e; rw [hS0] at hS; cases hS; exact ⟨_, _, hI1⟩
     -- the shared induction over `Core.Steps`; the point judgment carries `PtAfter`
     intro u hu
-    have h := Generic.reach_inv (inD := fun s => D.mem s.pc)
+    have h := NoCompiler.Core.reach_inv (inD := fun s => D.mem s.pc)
       (atPoint := fun v => PtInv f T a s0 v ∧ PtAfter f T a s0 c D v)
       (fun _ => ⟨hP0, hA⟩)
       (fun hd hs ⟨_, hAu⟩ _ =>

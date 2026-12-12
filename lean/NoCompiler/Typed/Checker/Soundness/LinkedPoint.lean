@@ -1,6 +1,6 @@
 import NoCompiler.Typed.Checker.Soundness.PointStep
 import NoCompiler.Typed.Checker.Soundness.Prog
-import NoCompiler.Generic.Point
+import NoCompiler.Core.Point
 
 open NoCompiler.Logic
 
@@ -34,7 +34,7 @@ structure PointFrame.Ready (a : PointFrame) (T : TokEnv) (table : List (Fn × Do
 /-- A tail-call continuation can return again at the same machine state.
     The pending stack records that case without adding a machine step. -/
 abbrev PointStack (T : TokEnv) (table : List (Fn × Dom)) (D : Dom) :=
-  Generic.ReturnStack (fun a : PointFrame => a.Ready T table)
+  NoCompiler.Core.ReturnStack (fun a : PointFrame => a.Ready T table)
     (fun a => a.returned T) (fun a s => a.returned T s ∨ a.atPoint T s)
     (fun _ => True) (fun s => D.mem s.pc ∧ s.exit = none)
 
@@ -123,11 +123,11 @@ theorem reach_linked_points {c : Code} {D : Dom} {T : TokEnv}
       ∃ dg, LinkedCallee T table dg q.1 (q.2.spec T) ∧ dg.sub d ∧
         ∀ j < f.callSpan q.2, ¬ dg.mem (f.pcOf j))
     (steps : Core.Steps (Step c Perm.top) (fun s => D.mem s.pc) root.entry u) :
-    Generic.PtInv (fun s => D.mem s.pc) (fun s => s.exit = none →
+    NoCompiler.Core.PtInv (fun s => D.mem s.pc) (fun s => s.exit = none →
       ∃ a stack, a.atPoint T s ∧ a.Ready T table ∧ PointStack T table D a stack) u := by
   have point := (root.fn.pt_sound c T (bodies _ _ ready.member) (covers _ _ ready.member)
     (LinkedCallee T table) (links _ _ ready.member) ready.entry ready.pre).1
-  refine Generic.reach_inv (fun _ _ => ⟨root, [], ⟨point, fun _ _ => rfl⟩, ready,
+  refine NoCompiler.Core.reach_inv (fun _ _ => ⟨root, [], ⟨point, fun _ _ => rfl⟩, ready,
     .root (fun _ returned inside => by
       have final : Final D _ := rootDomain ▸ returned.1.1
       exact final.elim (fun outside => outside inside.1) (fun exited => exited inside.2))⟩) ?_ steps
@@ -138,10 +138,10 @@ theorem reach_linked_points {c : Code} {D : Dom} {T : TokEnv}
 
 /-- The linker remembers the checker environment at each definition. -/
 def frameEnv (table : List (Fn × Dom)) : Env :=
-  Generic.Typed.frameLibrary Fn.entry Fn.sig table
+  Typed.frameLibrary Fn.entry Fn.sig table
 
 abbrev Prog.frameTable : List (Fn × Dom) → List Fn → List (Fn × Dom) :=
-  Generic.frameTable (fun f table => f.domIn (frameEnv table))
+  NoCompiler.Core.frameTable (fun f table => f.domIn (frameEnv table))
 
 structure LinkedTable (c : Code) (T : TokEnv) (table : List (Fn × Dom)) : Prop where
   bodies : ∀ f d, (f, d) ∈ table → f.check c = true
@@ -162,7 +162,7 @@ theorem Prog.frameTable_sound {c : Code} {T : TokEnv} :
       LinkedTable c T (Prog.frameTable table fs)
   | _, [], _, prior => prior
   | table, f :: fs, checked, prior => by
-    simp only [Prog.check, Generic.Typed.checkProgram, Bool.and_eq_true] at checked
+    simp only [Prog.check, Typed.checkProgram, Bool.and_eq_true] at checked
     obtain ⟨⟨⟨body, _⟩, calls⟩, rest⟩ := checked
     let env := frameEnv table
     let D := f.domIn env
@@ -193,11 +193,11 @@ theorem Prog.frameTable_sound {c : Code} {T : TokEnv} :
           simp only [Bool.and_eq_true, decide_eq_true_eq] at call
           obtain ⟨⟨rfl, apart⟩, align⟩ := call
           obtain ⟨callee, linked, pcEq, sigEq⟩ :=
-            Generic.Typed.frameLibrary_member (entry := Fn.entry) (sig := Fn.sig) (lookup_mem lookup)
+            Typed.frameLibrary_member (entry := Fn.entry) (sig := Fn.sig) (lookup_mem lookup)
           have witness : LinkedCallee T table dg p.1 (p.2.spec T) := by
             rw [← pcEq, ← sigEq]
             exact .body linked
-          exact ⟨align, dg, witness.cons, Generic.Typed.callee_sub_program
+          exact ⟨align, dg, witness.cons, Typed.callee_sub_program
             (extent := (f.entry, 4 * f.size)) (lookup := fun pc => env.lookup pc) hp lookup,
             fun j hj => Fn.apart_sound apart hj⟩
       · obtain ⟨align, dg, callee, sub, apart⟩ := prior.links g d old p hp
@@ -212,7 +212,7 @@ theorem reach_closed_points {c : Code} {T : TokEnv} {fs : List Fn} {root : Point
     (checked : Prog.check c [] fs = true)
     (ready : root.Ready T (Prog.frameTable [] fs))
     (steps : Core.Steps (Step c Perm.top) (fun s => root.domain.mem s.pc) root.entry u) :
-    Generic.PtInv (fun s => root.domain.mem s.pc) (fun s => s.exit = none →
+    NoCompiler.Core.PtInv (fun s => root.domain.mem s.pc) (fun s => s.exit = none →
       ∃ a stack, a.atPoint T s ∧ a.Ready T (Prog.frameTable [] fs) ∧
         PointStack T (Prog.frameTable [] fs) root.domain a stack) u := by
   have table := Prog.closed_frameTable_sound (T := T) checked

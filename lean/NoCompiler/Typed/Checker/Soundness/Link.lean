@@ -3,7 +3,7 @@ import NoCompiler.Typed.Checker.Link
 /-!
 Soundness of the link domain (`Typed/Link.lean`): its transfers (`Link.sound`), then the step
 of a checked call, tail call or return (`Link.flow_sound`), whose execution, permissions and
-successor come from `Generic.Transfer.checkInstruction_sound` and the RV64 lowering's
+successor come from `NoCompiler.Machine.Transfer.checkInstruction_sound` and the RV64 lowering's
 correspondence. No RV64 instruction semantics is used here.
 -/
 namespace NoCompiler.Typed.Link
@@ -84,7 +84,7 @@ variable {s0 s : State} {tgt : Reg → BitVec 12 → Option Tgt}
 
 theorem sound {P : Perm}
     (htgt : ∀ rs off t, tgt rs off = some t → TgtHas s0 t ((s.reg rs + off.signExtend 64) &&& ~~~1)) :
-    Generic.Transfer.Sound (transfer tgt) RV64.Lower.sem P (Holds s0 s) where
+    NoCompiler.Machine.Transfer.Sound (transfer tgt) RV64.Lower.sem P (Holds s0 s) where
   step := by
     intro q q' op m hs hq
     obtain ⟨hpc, v, t, hv, ht, rfl⟩ := hq
@@ -137,7 +137,7 @@ theorem sound {P : Perm}
           have ht0 : t = s.pc := by rw [hjn] at ht; exact ht
           subst ht0
           have hval : e.eval ((RV64.Lower.view (after s q.linked s.pc)).setReg none v) = s.pc + 4 := by
-            have := Generic.Known.eval_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
+            have := NoCompiler.Machine.Known.eval_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
               (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none) (fun _ _ h => by cases h)
               (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
             rw [this, hpc]
@@ -169,7 +169,7 @@ theorem sound {P : Perm}
           refine ⟨_, [], by simp [MOp.step, hc], ⟨hpc, v, t, hv, ht, rfl⟩, by simp⟩
         · rw [if_neg ha] at hs; cases hs
       · rw [if_neg hc] at hs
-        by_cases hk : (q.jump.isNone && decide (Generic.Known.cond (fun _ => none) q.pc (fun _ => none) c = some true)) = true
+        by_cases hk : (q.jump.isNone && decide (NoCompiler.Machine.Known.cond (fun _ => none) q.pc (fun _ => none) c = some true)) = true
         · rw [if_pos hk] at hs
           cases hs
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hk
@@ -177,7 +177,7 @@ theorem sound {P : Perm}
           have hjn : q.jump = none := Option.isNone_iff_eq_none.mp hj
           have ht0 : t = s.pc := by rw [hjn] at ht; exact ht
           subst ht0
-          have hc := Generic.Known.cond_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
+          have hc := NoCompiler.Machine.Known.cond_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
             (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none) (fun _ _ h => by cases h)
             (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
           refine ⟨_, [], by simp [MOp.step, hc], ⟨hpc, v, s.pc, hv, by simp [OptHas, hjn], rfl⟩, by simp⟩
@@ -210,7 +210,7 @@ theorem sound {P : Perm}
           simp only [Option.map_some, Option.some.injEq] at hs
           subst hs
           have hval : e.eval ((RV64.Lower.view (after s q.linked s.pc)).setReg none v) = w :=
-            Generic.Known.eval_sound (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none)
+            NoCompiler.Machine.Known.eval_sound (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none)
               (fun _ _ h => by cases h) (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
           refine ⟨_, [], ?_, ⟨hpc, v, w, hv, by simp [OptHas, TgtHas], rfl⟩, by simp⟩
           simp only [MOp.step, hval]
@@ -232,7 +232,7 @@ theorem flow_sound {P : Perm} {i : Instr} {post : LQ → Bool}
       show _ = (RV64.Lower.view (s.setPc s.pc)).setReg none 0
       rw [setPc_self, RV64.Lower.view_tmp_zero]⟩
   obtain ⟨s', q', hok, hx, ⟨_, v, t, hv, ht, hm⟩, hpost⟩ :=
-    Generic.Transfer.checkInstruction_sound RV64.Lower.isa (transfer tgt) (sound (P := P) htgt) hq0 h
+    NoCompiler.Machine.Transfer.checkInstruction_sound RV64.Lower.isa (transfer tgt) (sound (P := P) htgt) hq0 h
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hpost
   obtain ⟨htmp, hpost⟩ := hpost
   rw [htmp] at hv

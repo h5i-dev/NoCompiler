@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Lower.Svc
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic
+open Machine
 
 /-- Check the ordinary prefix of a system handoff. The environment contract
 checks the handoff itself against the unchanged concrete input state. -/

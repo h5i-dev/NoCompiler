@@ -1,12 +1,12 @@
-import NoCompiler.Generic.Typed
+import NoCompiler.Typed.Point.Basic
 
 open NoCompiler.Logic
 
 /-!
-Register bindings of the shared point type (`Generic.Typed.Ty.regs`): the checkers' write and
+Register bindings of the shared point type (`Typed.Ty.regs`): the checkers' write and
 forget operations, and what `RegsHold` gives after them.
 -/
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 
 
 /-- Bind register `r` to `e`, replacing its old binding (the checkers' register write). -/
@@ -36,4 +36,4 @@ theorem RegsHold.set {R : Type} [BEq R] [LawfulBEq R] {w : Nat} {regs : List (R 
   · exact he
   · exact RegsHold.drop h hother p hp
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

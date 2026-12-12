@@ -559,7 +559,7 @@ theorem points_of_linked_dispatch {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (inDomain : ∀ {pc g}, owner pc = some g → D.mem pc)
     (agrees : ∀ {a stack u g}, a.atPoint T u → suspended a stack → owner u.pc = some g →
       a.fn = g ∧ g.structOk = true ∧ Sig.Pre g.sig T a.parameters a.loans a.entryState) :
@@ -581,7 +581,7 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
       Machine.Dom.mem [(a.entry, 4 * a.size)] p →

@@ -362,7 +362,7 @@ pub fn to_lean(
                 .collect();
             let _ = writeln!(
                 s,
-                "set_option maxRecDepth 100000 in\ntheorem prog_checked : Prog.check code ext prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Generic.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
+                "set_option maxRecDepth 100000 in\ntheorem prog_checked : Prog.check code ext prog = true := by\n  simp only [prog, Prog.check, NoCompiler.Typed.checkProgram, {}, Bool.true_and]\n  {}\n",
                 chks.join(", "),
                 nocompiler_proof::axioms::decide_tactic()
             );
