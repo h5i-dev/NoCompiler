@@ -224,7 +224,7 @@ pub struct DevOptions {
     sides: bool,
 }
 
-fn proof_target(value: &str) -> Result<Target, &'static str> {
+pub(crate) fn proof_target(value: &str) -> Result<Target, &'static str> {
     match value {
         "riscv64-unknown-elf" => Ok(Target::Riscv64),
         "aarch64-unknown-elf" => Ok(Target::Aarch64),

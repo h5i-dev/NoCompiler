@@ -2,9 +2,9 @@
 //! per operation.
 //!
 //! ```text
-//! cert convert --to lean|text FILE [--labels-left L.json] [--labels-right R.json]
+//! cert convert --to lean|text FILE [--target T] [--labels-left L.json] [--labels-right R.json]
 //! cert explain FILE
-//! cert explore CERT --elf ELF --side L|R [--block N] [--budget N]
+//! cert explore CERT --elf ELF --side L|R (riscv64 only) [--block N] [--budget N]
 //!              [--emit values|replay] [--exit-cert CERT2 [--exit-side L|R] [--exit-block N]]
 //! cert queries FILE.lean [--def NAME…] [--refute]
 //! cert refute ROWS
@@ -17,6 +17,7 @@
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
+use nocompiler_typed::target::Target;
 
 use crate::certificate::{Isa, Labels, explain_text, format_certificate, parse_certificate};
 
@@ -45,7 +46,7 @@ impl Side {
 pub enum CertCommand {
     /// Propose RV64 certificates relating two linked ranges (text notation, best first).
     Infer(crate::cli::InferArgs),
-    /// Explore one side of a `reorder` block: its paths, the branches decided by SMT, and the
+    /// Explore one side of a `reorder` block (RV64 code only): its paths, the branches decided by SMT, and the
     /// pc a looping path revisits; optionally the Lean replay certificate.
     Explore(ExploreArgs),
     /// Generate and verify a relocatable ELF replay bundle in Lean.
@@ -140,6 +141,10 @@ pub struct ConvertArgs {
     #[arg(long, value_enum)]
     to: Format,
     file: String,
+    /// The architecture whose register names the certificate text uses (riscv64, aarch64,
+    /// thumb; default riscv64).
+    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
 }
@@ -153,10 +158,14 @@ pub enum Emit {
     Replay,
 }
 
+/// RV64 only: the explorer decodes RV64 code.
 #[derive(Args)]
 pub struct ExploreArgs {
     /// The certificate (text notation) holding the `reorder` block.
     file: String,
+    /// The architecture of the code (only riscv64: the explorer decodes RV64; others are rejected).
+    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
     /// The ELF holding the side's code.
@@ -186,6 +195,15 @@ pub struct ExploreArgs {
     /// The reorder block of `--exit-cert` whose head is the exit (default: `--block`).
     #[arg(long, requires = "exit_cert")]
     exit_block: Option<usize>,
+}
+
+/// The certificate-text register names of a target.
+fn isa_of(t: Target) -> Isa {
+    match t {
+        Target::Riscv64 => Isa::Rv64,
+        Target::Aarch64 => Isa::A64,
+        Target::Thumb => Isa::Thumb,
+    }
 }
 
 fn read_labels(path: Option<&str>) -> Result<Option<Labels>, String> {
@@ -274,19 +292,17 @@ impl ConvertArgs {
     fn run(&self) -> Result<String, String> {
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
+        let isa = isa_of(self.target.unwrap_or(Target::Riscv64));
         match self.to {
-            Format::Text => format_certificate(&src, Isa::Rv64, left.as_ref(), right.as_ref()),
-            Format::Lean => {
-                parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref()).map(
-                    |c| {
-                        std::iter::once(c.cert)
-                            .chain(c.reorders)
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                            + "\n"
-                    },
-                )
-            }
+            Format::Text => format_certificate(&src, isa, left.as_ref(), right.as_ref()),
+            Format::Lean => parse_certificate(&src, isa, None, None, left.as_ref(), right.as_ref())
+                .map(|c| {
+                    std::iter::once(c.cert)
+                        .chain(c.reorders)
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                        + "\n"
+                }),
         }
     }
 }
@@ -294,6 +310,12 @@ impl ConvertArgs {
 impl ExploreArgs {
     fn run(&self) -> Result<String, String> {
         use crate::reorder::Output;
+        if let Some(t) = self.target.filter(|t| *t != Target::Riscv64) {
+            return Err(format!(
+                "cert explore: --target {}: the explorer handles riscv64 code only",
+                t.as_str()
+            ));
+        }
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
         let ct = parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref())?;
