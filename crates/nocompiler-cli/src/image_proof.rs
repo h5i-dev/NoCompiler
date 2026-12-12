@@ -224,9 +224,9 @@ def dom : Dom := [({start:#x}#64, {size})]
 theorem imageEntries : image.entries = entries := by decide +kernel
 
 /-- Every image that binds these ELF words contains the range as a slice: proofs about
-    `image` on `dom` lift to it (`Slice.a64Reach`, `Slice.rv64Reach`). -/
-theorem slice {{c : Code}} {{D : Dom}} (h : binds c) (inside : dom.sub D) : Slice c D image dom :=
-  Slice.ofBinds inside (imageEntries ▸ h)
+    `image` on `dom` lift to it (`Deployment.Link.Slice.a64Reach`, `.rv64Reach`). -/
+theorem slice {{c : Code}} {{D : Dom}} (h : binds c) (inside : dom.sub D) : NoCompiler.Deployment.Link.Slice c D image dom :=
+  NoCompiler.Deployment.Link.Slice.ofBinds inside (imageEntries ▸ h)
 "#,
         size = 4 * words.len()
     );
