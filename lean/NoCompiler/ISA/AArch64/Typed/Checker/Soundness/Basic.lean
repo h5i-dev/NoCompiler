@@ -7,14 +7,12 @@ import NoCompiler.Core.Rank
 import NoCompiler.Typed.Checker.Soundness.Inv
 import NoCompiler.Typed.Checker.Soundness.Congr
 
-open NoCompiler.Logic
-
 /-
 The invariant of a checked AArch64 function at a point (`Holds`), and what carries it: the
 entailment procedure, fresh variables, register writes, and subtyping along an edge.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- The flags an add or subtract of `wa` and `wb` sets, at the flags' width. -/
 def flagsOf (fl : Flags) (wa wb : Word) : Arm64.PState :=

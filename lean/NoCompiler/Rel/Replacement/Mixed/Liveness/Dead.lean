@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.Sys
 
-open NoCompiler.Logic
-
 /-!
 # Dead registers after the replaced region
 
@@ -20,7 +18,7 @@ reads, `linuxRegs`, and resumes at `pc + 4` unless the process exits) and an inp
 -/
 
 namespace NoCompiler.Rel.ReplaceMixed
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS exec_iff_safe_term)

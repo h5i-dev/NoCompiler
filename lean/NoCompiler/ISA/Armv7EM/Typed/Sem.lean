@@ -2,8 +2,6 @@ import NoCompiler.ISA.Armv7EM.Spec
 import NoCompiler.Typed.Lang
 import NoCompiler.Shared.Cap
 
-open NoCompiler.Logic
-
 /-
 The 32-bit meaning ⟦σ⟧ of a typed signature (`NoCompiler.Typed.Sig`) on ARMv7E-M under AAPCS32.
 
@@ -15,7 +13,7 @@ interpreting register values modulo `2^32` (`HasInt32`) and capabilities over 32
 Part of the trusted base of an ARMv7E-M typed proof.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- `w : int32(e)`: the 32-bit word equals `e` modulo `2^32`. -/
 def HasInt32 (ι : Val) (w : Word32) (e : IExpr) : Prop :=

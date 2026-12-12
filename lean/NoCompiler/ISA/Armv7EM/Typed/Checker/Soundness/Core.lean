@@ -6,15 +6,13 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker
 import NoCompiler.ISA.Armv7EM.ImageStep
 import NoCompiler.Typed.Checker.Soundness.Inv
 
-open NoCompiler.Logic
-
 /-
 Soundness of the ARMv7E-M typed checker, Part 1:
 modular 32-bit arithmetic, flags/condition soundness, runtime invariant `Holds`,
 subtyping, edges, return check, memory permission & alignment, and stack-slot lemmas.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Arithmetic & modular congruence helpers -/
 

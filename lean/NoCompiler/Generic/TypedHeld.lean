@@ -1,7 +1,5 @@
 import NoCompiler.Typed.Checker.Base
 
-open NoCompiler.Logic
-
 /-!
 M6 (option 2): the held capabilities of the shared typed state, for the 64-bit typed checkers
 (RV64 `Inv`, AArch64 `OwnOk`). Each ISA's invariant states its capability list with these
@@ -11,7 +9,7 @@ checkers do to the list: refine it (subtyping, `capSub`), keep part of it, chang
 valuation, or rewrite a capability in place with the same footprint.
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- Every held capability is valid in memory `m`. -/
 abbrev CapsValid (T : TokEnv) (caps : List HCap) (ι : Val) (F : TokFp) (m : Word → Byte) : Prop :=

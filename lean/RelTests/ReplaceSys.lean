@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
-
-open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -16,7 +14,7 @@ certificate `F.cert`).
 -- re-checks everything against the decoded image. Do not edit.
 
 namespace RelTests.ReplaceSys.Left
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -84,7 +82,7 @@ def prog : List Fn := [fn_f, fn_main]
 end RelTests.ReplaceSys.Left
 
 namespace RelTests.ReplaceSys.Right
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=

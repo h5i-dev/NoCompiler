@@ -1,8 +1,6 @@
 import NoCompiler.Generic.TypedMemory
 import NoCompiler.Shared.Cap
 
-open NoCompiler.Logic
-
 /-!
 M6 (docs/implementation/soundness.md): the typed access checks, proved once for every
 address width `w`. An ISA checker decides them with its own entailment; the lemmas turn an
@@ -10,7 +8,7 @@ accepted check into the machine facts the access needs: the address is aligned, 
 in the capability's region, and that region is one the signature's permission grants.
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+open NoCompiler.Typed NoCompiler.Shared NoCompiler.Logic
 
 /-- The alignment check of an access at `a`: none needed, or `align ∣ a` entailed. -/
 def alignCheck (ent : Constr → Bool) (align : Nat) (a : IExpr) : Bool :=

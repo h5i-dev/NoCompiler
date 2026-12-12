@@ -1,10 +1,8 @@
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 
-open NoCompiler.Logic
-
 namespace TypedTests.ThumbLowering
 
-open NoCompiler.Armv7em NoCompiler.Shared
+open NoCompiler.Armv7em NoCompiler.Shared NoCompiler.Logic
 
 private def entry : State :=
   { regs := fun _ => 0, pc := 0x1000#32, flagN := false, flagZ := false,

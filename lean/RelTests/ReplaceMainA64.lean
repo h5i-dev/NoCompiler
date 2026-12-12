@@ -2,15 +2,13 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.Rel.Replacement.Context.AArch64
 import RelTests.ReplaceMainA64Fixture
 
-open NoCompiler.Logic
-
 /-!
 Whole-program AArch64 replacement using the shared context simulation. The two checked
 regions for `bump` include its tail call to `helper`. The shared instructions and Linux
 exit surround the region. The two machine states may have different bytes in the patched word.
 -/
 namespace RelTests.ReplaceMainA64
-open NoCompiler Shared Core Rel Replace ReplaceCtxA64
+open NoCompiler Shared Core Rel Replace ReplaceCtxA64 NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
 abbrev top : Shared.Perm 64 := Shared.Perm.top 64

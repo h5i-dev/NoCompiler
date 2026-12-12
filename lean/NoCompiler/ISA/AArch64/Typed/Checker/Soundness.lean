@@ -1,8 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Svc
 import NoCompiler.Core.Driver
 
-open NoCompiler.Logic
-
 /-
 **Soundness of the AArch64 checker**: a function the checker accepts meets its signature on the
 code image it was checked against (`A64.Meets`, total: it terminates, never faults, touches only
@@ -12,7 +10,7 @@ The run is by `Core.Reach.wf` on the rank of `Core.Rank` (loops as disjoint inte
 measures): every point steps to the return or to a point of smaller rank.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- An instruction of the extension layer lands at its successor (`Fn.extSuccs`). -/
 theorem ext_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} {k : Nat}

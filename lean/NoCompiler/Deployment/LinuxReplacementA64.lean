@@ -2,10 +2,8 @@ import NoCompiler.Deployment.LinuxTypedA64
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.Rel.Replacement.Context.AArch64
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Deployment.LinuxA64
-open NoCompiler Core Shared Rel Replace
+open NoCompiler Core Shared Rel Replace NoCompiler.Logic
 
 /-- Typed L3 evidence and its ELF bindings, indexed by the original file bytes. -/
 structure ReplacementCertificate (left right : ByteArray) where

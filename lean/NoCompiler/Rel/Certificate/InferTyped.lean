@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Rel.Certificate.Refine
 
-open NoCompiler.Logic
-
 /-
 Inference with the type checker's types (untrusted): the unary facts of each cut, read off the
 types at its two points, and the separation of the signatures' capabilities.
@@ -16,7 +14,7 @@ type entails it (`styEntails`, the check the kernel repeats in `uniOkWith`). Unn
 dropped by `minimize`.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- An index expression as a term: each variable by a register that holds it (a typed register
     at the point, or the entry register of a register variable). -/

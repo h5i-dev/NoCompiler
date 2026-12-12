@@ -3,8 +3,6 @@ import NoCompiler.ISA.RV64.Mixed.Lower
 import NoCompiler.ISA.RV64.Mixed.Process
 import NoCompiler.Rel.Replacement.Mixed.Generic
 
-open NoCompiler.Logic
-
 /-!
 Whole-program replacement **in place on the mixed-width RV64 machine** (compressed and ordinary
 instructions, floating-point registers: `Rel/RV64Mixed`, C's lowering `Rel/RV64MixedLower`),
@@ -20,7 +18,7 @@ This part: the congruence. Two mixed states equal but for memory in `Z` (`AgM`) 
 steps from fetches that agree, when the step's reads miss `Z`.
 -/
 namespace NoCompiler.Rel.ReplaceMixed
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa liftOp liftOps)
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS exec_iff_safe_term)

@@ -1,9 +1,7 @@
 import NoCompiler.Typed.Lang
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- Stack values indexed by the target frame policy's offset type. -/
 abbrev Slots (Offset : Type) := List (Offset × IExpr)

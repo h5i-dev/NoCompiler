@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
 import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
-open NoCompiler.Logic
-
 /-!
 # An out-of-place typed region with a stack zone
 
@@ -14,7 +12,7 @@ ends agree on the certificate's observed registers (`outsV X`) and on memory but
 -/
 
 namespace NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf regionChecks regionChecks_sound regionDL regionDR
   run_regs0)
 open NoCompiler.Rel.ReplaceMixed

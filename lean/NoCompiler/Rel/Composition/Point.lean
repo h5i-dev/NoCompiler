@@ -7,8 +7,6 @@ import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Generic.Point
 
-open NoCompiler.Logic
-
 /-
 The type checker's types at every point, for the relational checker.
 
@@ -26,7 +24,7 @@ The type checker's types at every point, for the relational checker.
   precondition.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Every reachable point satisfies its type -/
 
@@ -442,7 +440,7 @@ end NoCompiler.Rel
 /-! ## A right entry that differs in the certificate's zone (`Cert.entryZone`) -/
 
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- No entry capability of the signature says anything about memory contents (byte ranges
     without fields): its entry conditions do not read memory. -/

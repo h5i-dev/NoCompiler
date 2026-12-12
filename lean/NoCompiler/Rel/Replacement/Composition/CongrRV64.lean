@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Context.RV64
 
-open NoCompiler.Logic
-
 /-!
 RV64 **congruence modulo a memory zone** `Z` (whole-program replacement with differing bytes,
 docs/specification/replacement.md): two states equal but for memory in `Z` (`AgZ`) take matching steps
@@ -11,7 +9,7 @@ when the step's permission reads no byte of `Z` (`step_congrZ`, from the lowerin
 code bytes: a candidate region whose permission misses them runs the same from both memories.
 -/
 namespace NoCompiler.Rel.ReplaceCongrRV64
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Shared NoCompiler.Logic
 
 section
 variable {w : Nat} {R X : Type} [DecidableEq R]

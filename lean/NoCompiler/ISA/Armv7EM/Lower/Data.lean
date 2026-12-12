@@ -1,10 +1,8 @@
 import NoCompiler.Logic.BitVec
 import NoCompiler.ISA.Armv7EM.Lower.Shift
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Shared NoCompiler.Logic
 
 def assignWords : State → List Reg4 → List Word32 → State
   | s, r :: rs, v :: vs => assignWords (s.setReg r v) rs vs

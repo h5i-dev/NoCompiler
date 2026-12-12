@@ -1,14 +1,12 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Load
 
-open NoCompiler.Logic
-
 /-!
 Lemma 2 for the instructions `valInfo` follows: constants, bitfield moves, `and` with a low
 mask, multiply-add by a constant. Each writes one register and goes on; the written word has
 the expression and facts `valInfo` gives, with the fresh `x`, `x + 1` set to suitable values.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The steps -/
 
@@ -72,7 +70,7 @@ theorem exec_madd (w : RegWidth) (sub : Bool) (rd rn rm ra : Arm64.Reg) (s : Arm
 end NoCompiler.A64
 
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### Facts -/
 

@@ -3,10 +3,8 @@ import NoCompiler.Rel.Replacement.Checker.GenAArch64
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Composition.Safe
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Rel.ReplaceCtxA64
-open NoCompiler Shared Core NoCompiler.Rel.Replace
+open NoCompiler Shared Core NoCompiler.Rel.Replace NoCompiler.Logic
 
 abbrev L : IsaLowering 64 := A64.Lower.isa
 

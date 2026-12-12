@@ -1,12 +1,10 @@
 import NoCompiler.Generic.Point
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
-open NoCompiler.Logic
-
 /-! Checked point soundness for AArch64 functions and linked call stacks. -/
 
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The instruction at point `k` is not a call, register call, tail call or system call. -/
 def Fn.leafAt (f : Fn) (c : Code) (k : Nat) : Bool :=

@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 
-open NoCompiler.Logic
-
 /-!
 Discharging **H-entry** of the table-free mixed replacement (docs/specification/replacement.md) by
 checks over the original's image.
@@ -26,7 +24,7 @@ induction over the run:
   plain variables (`freePre`) holds in every state (`pre_of_free`).
 -/
 namespace NoCompiler.Rel.ReplaceMixed
-open NoCompiler NoCompiler.Shared NoCompiler.Rel
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.ReplaceCtxRV64 (SysEnv regionDL)
 

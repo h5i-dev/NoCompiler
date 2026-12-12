@@ -8,8 +8,6 @@ import NoCompiler.Generic.Affine
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.Core.Rank
 
-open NoCompiler.Logic
-
 /-
 The Lean kernel-checkable typed assembly checker for ARMv7E-M / Thumb-2.
 
@@ -26,7 +24,7 @@ Reuses `NoCompiler.Typed` (`IExpr`, `Constr`, `Sig`, `Loop`, `Query.decide`) and
 Not trusted: `Sound.lean` proves `Fn.check_sound` and `Prog.check_sound`.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- 32-bit NZCV relation: the flags of `a - b` (`sub = true`, from `subs`/`cmp`) or `a + b`
     (`sub = false`, from `adds`/`cmn`) in 32-bit arithmetic. -/

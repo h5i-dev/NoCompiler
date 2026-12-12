@@ -1,8 +1,6 @@
 import NoCompiler.Logic.BitVec
 import NoCompiler.Logic.Integer.Constraint
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Generic.Typed
 
 

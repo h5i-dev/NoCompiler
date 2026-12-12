@@ -3,8 +3,6 @@ import NoCompiler.Tactic.NativeGuard
 import NoCompiler.Typed.Checker.Assuming
 import NoCompiler.ISA.RV64.Typed.Guarantees
 
-open NoCompiler.Logic
-
 /-!
 # `nocompiler_safe`: the RV64 typed checker as a tactic
 
@@ -30,7 +28,7 @@ point, and each query is left as a goal `∀ ι, hyps → goal` in integer arith
 namespace NoCompiler.Tactic
 
 open Lean Meta Elab Tactic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 register_option nocompiler.native : Bool := {
   defValue := false

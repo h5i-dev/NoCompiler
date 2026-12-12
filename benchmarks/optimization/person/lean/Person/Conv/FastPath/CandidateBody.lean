@@ -8,8 +8,6 @@ import NoCompiler.ISA.RV64.Rel.Progress
 import NoCompiler.Rel.Composition.RegionSlice
 import NoCompiler.Rel.Symbolic.Agree
 
-open NoCompiler.Logic
-
 /-! # The candidate from the body's call to its return
 
 At the patch's call of the body (`0x10e2e0`, return address `0x10e078`), with the body's
@@ -18,7 +16,7 @@ with its frame) and the patch's epilogue (`ld ra, 24(sp); addi sp, sp, 96; ret`)
 conv's caller, outside the hot region `Drc`. -/
 
 namespace Person.ConvCandBody
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open Person.ConvHot (Drc)

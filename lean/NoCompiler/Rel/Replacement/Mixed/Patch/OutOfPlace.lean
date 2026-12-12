@@ -2,8 +2,6 @@ import NoCompiler.Rel.Replacement.Mixed.Generic
 import NoCompiler.Rel.Replacement.Mixed.Multi
 import NoCompiler.Rel.Replacement.Mixed.AArch64Scan
 
-open NoCompiler.Logic
-
 /-!
 # Out-of-place and hot-patch replacement on non-contiguous domains
 
@@ -35,7 +33,7 @@ segment (no ELF layout or `PT_LOAD` change):
 /-! ## 1. ISA-generic out-of-place and hot-patch core -/
 
 namespace NoCompiler.Rel.ReplaceMixedOutOfPlace
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceMixedGeneric
 
 variable {w : Nat}
@@ -244,7 +242,7 @@ end NoCompiler.Rel.ReplaceMixedOutOfPlace
 /-! ## 2. RV64 out-of-place typed bridge -/
 
 namespace NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceCtxRV64 (SysEnv stepOf regionChecks regionChecks_sound regionDL regionDR
   outsAll agree_of_obs run_regs0)
 open NoCompiler.Rel.ReplaceMixed
@@ -663,7 +661,7 @@ end NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64
 /-! ## 3. AArch64 out-of-place typed bridge -/
 
 namespace NoCompiler.Rel.ReplaceMixedOutOfPlaceA64
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceMixedA64Elf
 open NoCompiler.Rel.ReplaceMixedA64Scan
 open NoCompiler.Rel.ReplaceMixedOutOfPlace

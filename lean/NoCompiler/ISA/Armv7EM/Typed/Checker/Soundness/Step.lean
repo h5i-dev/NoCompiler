@@ -2,14 +2,12 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Core
 import NoCompiler.ISA.Armv7EM.CallProof
 import NoCompiler.Generic.TypedStore
 
-open NoCompiler.Logic
-
 /-!
 Single-instruction and call soundness helpers for the ARMv7E-M typed checker (`Check.lean`).
 -/
 
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Offset parity, `pcOf` bounds, and `popcount16` -/
 

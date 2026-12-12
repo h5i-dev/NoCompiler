@@ -3,8 +3,6 @@ import Unzip.Equiv
 import Unzip.Prog.NoLoad
 import Unzip.Prog.KMiss
 
-open NoCompiler.Logic
-
 /-!
 # unzip's `.text`: the two programs and their relation
 
@@ -13,7 +11,7 @@ The two programs are the instructions of `.text` (from `main`) in the two linked
 permission-checked step the context checker uses). Memory may differ in crc32's bytes (`Zc`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Unzip
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Unzip NoCompiler.Logic
 
 attribute [local instance] IsaLowering.decR
 

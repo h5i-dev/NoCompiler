@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.CallOwn
 
-open NoCompiler.Logic
-
 /-
 System calls (`svc #0`): the rule `Fn.svcOk` is sound for any
 system-call contract the machine uses; the machine's is `sysEnv` (Env.lean). The call is one of
@@ -9,7 +7,7 @@ the contract's (x8 known), its buffer lies in a held capability, and where it re
 after it holds (x0 the result, the buffer's bytes anything).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem held_rangeE {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {c : HCap} (hcm : c ∈ f.caps ++ S.own)

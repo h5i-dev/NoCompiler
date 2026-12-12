@@ -1,7 +1,5 @@
 import Unzip.Prog.Table
 
-open NoCompiler.Logic
-
 /-!
 # The context certificate of unzip's `.text`
 
@@ -13,7 +11,7 @@ without a row x9 and x10 may differ (at a bitfield entry: what `bfMask` says). `
 the two programs' instructions in `.text`, read from the segments.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Logic
 
 def T : SegTable L Nat where
   t := tree

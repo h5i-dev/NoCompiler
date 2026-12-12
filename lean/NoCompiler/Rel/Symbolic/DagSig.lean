@@ -3,8 +3,6 @@ import NoCompiler.Rel.Symbolic.DagSound
 import NoCompiler.Rel.Symbolic.DagNRun
 import NoCompiler.Typed.Checker.Soundness
 
-open NoCompiler.Logic
-
 /-!
 # From a typed signature to the shared-graph checkers' regions
 
@@ -19,7 +17,7 @@ signature's entry condition `σ.Pre` implies `RegionsOk`. The check is a Boolean
 -/
 
 namespace NoCompiler.Rel.DagSig
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 open NoCompiler.Rel.Dag (inRegion RegionsOk DagCert dagCheck dag_sound)
 open NoCompiler.Rel.DagN (DagCertN dagCheckN dagN_sound PreN InputsOk Inputs Rule)
 

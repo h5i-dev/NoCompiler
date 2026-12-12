@@ -4,8 +4,6 @@ import NoCompiler.Typed.CapFacts
 import Person.Conv.Guard.Spec
 import NoCompiler.Rel.Replacement.Composition.CongrRV64
 
-open NoCompiler.Logic
-
 /-! # The body's precondition at the patch's hand-over
 
 The patch (`nc_conv_patch`) calls the body (`nc_conv_body`) with conv's arguments: `a0`–`a6` as
@@ -21,7 +19,7 @@ capability is the only one that moves; every other one keeps its variables and l
 112 bytes the patch and the guard write. -/
 
 namespace Person.ConvCandPre
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 abbrev σL : Sig := Person.ConvFinal.σL
 abbrev σB : Sig := Export.conv_body_rq_typed.sig_nc_conv_body

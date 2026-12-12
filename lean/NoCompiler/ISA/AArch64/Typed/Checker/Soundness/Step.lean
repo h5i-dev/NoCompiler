@@ -1,14 +1,12 @@
 import NoCompiler.Shared.Access
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
 
-open NoCompiler.Logic
-
 /-
 Lemma 2, instruction by instruction, and `succs_sound`: the rule for any instruction of the
 profile describes its step.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem writeReg64_status (s : Arm64.State) (r : Arm64.Reg) (v : Word) :
     (s.writeReg64 r v).status = s.status := by cases r <;> rfl

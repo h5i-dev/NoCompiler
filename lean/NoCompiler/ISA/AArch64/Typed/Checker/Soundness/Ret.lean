@@ -2,15 +2,13 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Entry
 import NoCompiler.Typed.Checker.Soundness.Frame.Geometry
 import NoCompiler.Typed.Checker.Soundness.Addr
 
-open NoCompiler.Logic
-
 /-
 Lemma 3 for AArch64: `ret` through x30 at a point whose type passes `retOk` leaves the code
 with the signature's exit conditions (`Spec.Done`): back at the entry x30, AAPCS64's callee-saved
 state as on entry, the `out` registers and exit constraint, the capabilities returned.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem separated_congr {ι ι' : Val} {F : TokFp} {cs : List Cap}
     (h : ∀ c ∈ cs, ∀ x, c.fp ι F x ↔ c.fp ι' F x) (hs : Separated ι F cs) : Separated ι' F cs := by

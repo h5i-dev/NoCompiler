@@ -1,15 +1,13 @@
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
-open NoCompiler.Logic
-
 /-!
 A relational entry identifies regions by their typed byte capabilities.
 The regions' addresses are evaluated separately. Only the length and
 corresponding bytes are compared.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 structure RegionPair where
   left : Nat

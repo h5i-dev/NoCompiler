@@ -1,15 +1,13 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Step
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Mem
 
-open NoCompiler.Logic
-
 /-!
 The stack below the entry sp (`Spec.stackRegion`): an access the rules place there
 (`Fn.stackFor`) is allowed and mapped, its address is `sp₀ + c` when the rules know `c`
 (`Fn.offOf`), and its bytes miss the slots it does not overlap.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem sum_terms_on {ι : Val} {x : Var} :
     ∀ (ts : List (Int × Var)), ts.all (fun t => t.2 == x) = true →

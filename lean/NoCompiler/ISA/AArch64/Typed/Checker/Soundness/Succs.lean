@@ -5,11 +5,9 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Cond
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Sel
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Orr
 
-open NoCompiler.Logic
-
 /-! `succs_sound`: every rule of the profile describes its instruction's step (Lemma 2). -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 private theorem flow_lands {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State}
     {ι : Val} {k j : Nat} {i : Arm64.Instr} (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k)

@@ -1,11 +1,9 @@
 import Unzip.Prog.Defs
 
-open NoCompiler.Logic
-
 /-! The known-value table's type (`Ctx.Cert.kv`, `Table.kvTree`). Kept out of `Defs`, which the
 segments import. -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
 /-- Known values of the original's registers at a pc (`Ctx.Cert.kv`: an `adrp` page carried to

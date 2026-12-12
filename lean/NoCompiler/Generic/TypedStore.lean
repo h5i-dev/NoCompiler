@@ -2,8 +2,6 @@ import NoCompiler.Shared.Cap
 import NoCompiler.Shared.MOp
 import NoCompiler.Logic.Integer.Presburger
 
-open NoCompiler.Logic
-
 /-!
 M6 (docs/implementation/soundness.md): the typed store rule for byte capabilities with
 fields, stated and proved once for every address width `w` and field word of `k` bytes.
@@ -15,7 +13,7 @@ ISA checkers decide the check with their own entailment and get the capability's
 the new memory from `fieldsStoreOk_valid`.
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+open NoCompiler.Typed NoCompiler.Shared NoCompiler.Logic
 
 /-- The bytes a field covers when a field word has `k` bytes. -/
 def fieldWidth (k : Nat) (f : Field) : Nat := if f.byte then 1 else if f.w4 then 4 else k

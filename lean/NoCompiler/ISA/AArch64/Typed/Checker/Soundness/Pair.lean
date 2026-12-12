@@ -1,13 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 
-open NoCompiler.Logic
-
 /-!
 Register pairs through the stack (`stp`/`ldp` of x registers): the frame's save and restore.
 Each word of the pair is a stack slot.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem RuleCtx.setMem {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) {m : Memory} (hm : MemMono s.mem m) : RuleCtx f E P (s.setMem m) ι :=

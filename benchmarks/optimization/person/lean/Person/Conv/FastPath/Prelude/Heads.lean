@@ -5,13 +5,11 @@ import Person.Conv.FastPath.Kept
 import Person.Conv.Original.Exit
 import Person.Conv.FastPath.CandidateExit
 
-open NoCompiler.Logic
-
 /-! Exact-image convolution prelude endpoints and their frame agreement. -/
 set_option maxHeartbeats 2500000
 
 namespace Person.Fast.Heads
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Logic
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvHot (Drc)
 open PersonFullUse PersonEndpointUse NoCompiler.Rel.Reorder

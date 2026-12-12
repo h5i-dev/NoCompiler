@@ -3,8 +3,6 @@ import NoCompiler.Rel.Symbolic.HandGoal
 import NoCompiler.Rel.Certificate.InferTyped
 import NoCompiler.Tactic
 import NoCompiler.Typed.Checker.Soundness
-
-open NoCompiler.Logic
 /-!
 # person requant, fast candidate at its place in person-orig: the region (definitions)
 
@@ -27,7 +25,7 @@ set_option maxHeartbeats 0
 
 
 namespace Person.RqFastL4.left
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `rq` (Safe) -/
 def sig_rq : Sig :=
@@ -126,7 +124,7 @@ end Person.RqFastL4.left
 
 
 namespace Person.RqFastL4.right
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `rq` (Safe) -/
 def sig_rq : Sig :=

@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 
-open NoCompiler.Logic
-
 /-
 Calls on own capabilities (`Fn.tokCallAt`): a callee that
 borrows a token and takes or gives whole heap units (malloc, free). Its clauses are lent from
@@ -10,7 +8,7 @@ units are gone, the given ranges are own ones with new identities, and a borrowe
 the footprint the callee's exit gives it.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The callee profile -/
 

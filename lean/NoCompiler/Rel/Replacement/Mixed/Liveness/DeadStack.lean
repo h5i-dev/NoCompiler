@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadX
 
-open NoCompiler.Logic
-
 /-!
 # Dead stack after the replaced region
 
@@ -24,7 +22,7 @@ exceptions, the exceptions' reads left to an obligation of the original program 
 -/
 
 namespace NoCompiler.Rel.ReplaceMixed
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS exec_iff_safe_term)

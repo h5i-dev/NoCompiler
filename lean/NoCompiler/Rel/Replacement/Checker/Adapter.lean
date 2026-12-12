@@ -2,8 +2,6 @@ import NoCompiler.Core.RelComposition
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Rel.Composition.CallProof
 
-open NoCompiler.Logic
-
 /-!
 The RV64 relational and typed checkers' theorems as `Core.RegionRefines`
 (docs/specification/replacement.md): the adapter through which a checked region pair enters the
@@ -18,7 +16,7 @@ instance only. AArch64 and Thumb-2 enter through one ISA-generic adapter on the 
 soundness theorems (`Rel/ReplaceGen.lean`), not through copies of this file.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- Running inside the code domain `D`. -/
 def inDom (D : Dom) (s : State) : Prop := D.mem s.pc ∧ s.exit = none

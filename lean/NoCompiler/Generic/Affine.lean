@@ -1,11 +1,9 @@
 import NoCompiler.Generic.Transfer
 import NoCompiler.Logic.BitVec
 
-open NoCompiler.Logic
-
 namespace NoCompiler.Generic.Affine
 
-open Shared
+open Shared NoCompiler.Logic
 
 /-- Translate affine micro-operation operands to the integer constraint language.
     A resulting expression denotes a word modulo the address width. -/

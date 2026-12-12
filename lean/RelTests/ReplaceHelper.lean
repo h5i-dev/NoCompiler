@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
-
-open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -17,7 +15,7 @@ Certificates of `examples/rel/replace_helper_{l,r}.s` (`main` calls `f`; the can
 -/
 
 namespace RelTests.ReplaceHelper.Left
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -79,7 +77,7 @@ def prog : List Fn := [fn_f, fn_main]
 end RelTests.ReplaceHelper.Left
 
 namespace RelTests.ReplaceHelper.Right
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=

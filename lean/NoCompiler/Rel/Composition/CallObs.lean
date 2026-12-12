@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Typed.Checker.Soundness.Prog
 
-open NoCompiler.Logic
-
 /-
 The type checker's guarantees at calls and returns, exported (review 11ea12de points 3 and 2).
 
@@ -31,7 +29,7 @@ Proved once for the original program, so that a whole-program argument can use w
 checker knows at every call and `ret` without re-checking the program.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 section defs
 variable (c : Code) (A : Word → State → Prop) (J : Word → List Word)

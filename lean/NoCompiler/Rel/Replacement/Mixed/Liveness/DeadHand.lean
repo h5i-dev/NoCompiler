@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.Dead
 
-open NoCompiler.Logic
-
 /-!
 # A typed region whose path check uses goals proved by hand
 
@@ -21,7 +19,7 @@ New lemmas only: no checker changes.
 -/
 
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- `checkV_soundZ` with goals proved by hand. -/
 theorem checkVH_soundZ {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs : HandRefs}
@@ -80,7 +78,7 @@ theorem regionRefines_of_typedZHH {cL cR : Code} {fL fR : Fn} {X : Cert} {T : To
 end NoCompiler.Rel
 
 namespace NoCompiler.Rel.ReplaceMixed
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf regionDL regionDR)
 
 /-- **A typed region checked with goals proved by hand gives its region equivalence**, observing

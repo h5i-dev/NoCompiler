@@ -4,8 +4,6 @@ import NoCompiler.Rel.Replacement.Mixed.Instance
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 
-open NoCompiler.Logic
-
 /-!
 # AArch64 whole-program scans, region certificate bridge, and L4 discharge lemmas
 
@@ -26,7 +24,7 @@ Key design choices:
   and multi-region templates share the exact same structure across RV64 and AArch64.
 -/
 namespace NoCompiler.Rel.ReplaceMixedA64Scan
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel NoCompiler.Logic
 open NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixedGeneric NoCompiler.Rel.ReplaceMixedA64
 open NoCompiler.Rel.ReplaceMixedScan NoCompiler.Rel.ReplaceMixedA64Elf
 open NoCompiler.Rel.ReplaceMixed (allFrom walkT walkT_sound leafAt leafPair treeGet pairGet

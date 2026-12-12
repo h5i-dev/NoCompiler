@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed
 
-open NoCompiler.Logic
-
 /-!
 Whole-program replacement in place on the mixed-width RV64 machine with **several replaced
 regions** (docs/specification/replacement.md). This generalizes `Rel/ReplaceMixed` (one region, `refineM`)
@@ -26,7 +24,7 @@ every step from outside it, including steps from inside the region just run (`at
 The domains must be disjoint (or equal: a region listed twice is harmless).
 -/
 namespace NoCompiler.Rel.ReplaceMixedMulti
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image)
 open NoCompiler.Rel.ReplaceCtxRV64 (SysEnv stepOf regionChecks regionDL regionDR outsAll)
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS exec_iff_safe_term)

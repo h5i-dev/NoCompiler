@@ -6,8 +6,6 @@ import NoCompiler.Typed.Checker.Soundness.Addr
 import NoCompiler.Typed.Checker.Soundness.MemStore
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
-open NoCompiler.Logic
-
 /-
 Calls (`bl`): the callee's whole run as one step of the caller.
 
@@ -17,7 +15,7 @@ domain in the caller's); it starts in the callee's entry conditions (`callee_pre
 it returns the type after the call holds (`Holds.afterCall`).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The callee profile -/
 

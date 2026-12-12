@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.ISA.AArch64.Lower
 
-open NoCompiler.Logic
-
 /-!
 The shared context checker (`Rel/ReplaceCtx`) on AArch64 through `A64.Lower.isa`, the same
 check and soundness theorem as on Thumb-2 (`RelTests/ReplaceCtxThumb`) and RV64
@@ -20,7 +18,7 @@ Negatives: the programs differ at a covered pc; the entry does not make `x0` agr
 the `bl` does not establish; a known value after an instruction that overwrites it.
 -/
 namespace RelTests.ReplaceCtxA64
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
 abbrev L : IsaLowering 64 := A64.Lower.isa

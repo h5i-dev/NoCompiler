@@ -2,15 +2,13 @@ import NoCompiler.Generic.Point
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Transfer
 import NoCompiler.Core.Driver
 
-open NoCompiler.Logic
-
 /-!
 Soundness of the ARMv7E-M typed assembly checker (`Fn.check_sound`, `Prog.check_sound`)
 and hardware adequacy corollary (`Fn.check_sound_hw`).
 -/
 
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Typed control-flow soundness -/
 

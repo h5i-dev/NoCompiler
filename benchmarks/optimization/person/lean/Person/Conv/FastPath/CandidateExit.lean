@@ -3,8 +3,6 @@ import Person.Conv.FastPath.PatchEnd
 import Person.Conv.Guard.Read
 import Person.Conv.Code
 
-open NoCompiler.Logic
-
 /-! # The candidate terminates (`hexR`)
 
 From conv's entry `ec` of the final image: the jump to the patch (`0x10e000`), the patch and the
@@ -12,7 +10,7 @@ guard run loop-free to the body's call (`ConvGuard.patch_end`), the body returns
 and the patch's epilogue returns to conv's caller (`ConvCandBody.body_reach`). -/
 
 namespace Person.ConvCandExit
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open Person.ConvHot (Drc ec)

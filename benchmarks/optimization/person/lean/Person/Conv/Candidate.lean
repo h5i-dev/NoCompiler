@@ -1,8 +1,6 @@
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.Compose
 
-open NoCompiler.Logic
-
 /-! # The candidate terminates, for any caller
 
 `Person.ConvCandExit.exitR` with conv's caller fixed at person's call site (`ra = 0x8be18`)
@@ -12,7 +10,7 @@ of `ConvCandBody.epi_return` / `body_reach` and `ConvCandExit.exitR`, with the c
 address a variable. -/
 
 namespace Person.ConvFnCand
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Logic
 open NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open Person.ConvHot (Drc ec)

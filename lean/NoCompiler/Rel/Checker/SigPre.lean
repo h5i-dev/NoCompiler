@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Checker.Soundness
 import NoCompiler.Typed.SigCompare
 
-open NoCompiler.Logic
-
 /-
 The certificate's entry facts from a function's typed signature.
 
@@ -16,7 +14,7 @@ the signature admits satisfies the certificate's facts, so the relational theore
 the unary one's (`equiv_of_sig`).
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 def IExpr.shift (k : Nat) (e : IExpr) : IExpr := ⟨e.const, e.terms.map fun t => (t.1, t.2 + k)⟩
 

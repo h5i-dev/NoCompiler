@@ -2,8 +2,6 @@ import Person.Conv.Fallback.Basic
 import Person.Generated.Mask.Requant
 import Person.Requant.Region
 
-open NoCompiler.Logic
-
 /-! # The fallback (guard false) with the fast requant: `cRF`
 
 The original's body runs in lockstep with the candidate's as in `Person.ConvFallback.lockstep`
@@ -25,7 +23,7 @@ set_option maxRecDepth 100000
 
 namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCongrRV64
+open NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCongrRV64 NoCompiler.Logic
 open Person.ConvHot (Drc ec Dq)
 open Person.ConvFinal (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)

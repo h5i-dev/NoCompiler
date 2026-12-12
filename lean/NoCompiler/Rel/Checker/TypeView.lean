@@ -1,7 +1,5 @@
 import NoCompiler.Rel.Checker.SigPre
 
-open NoCompiler.Logic
-
 /-!
 # What a typed checker's point type says, independent of the instruction set
 
@@ -24,7 +22,7 @@ entailment check and its soundness exist once, here. (The RV64 `styEntails` in `
 is the same query for `STy`.)
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- `w : int(e)` at width `n`: the word is `e` modulo `2^n` (`HasInt` is width 64). -/
 def HasIntW (n : Nat) (ι : Val) (w : Word) (e : IExpr) : Prop :=
@@ -211,7 +209,7 @@ def disjRangeT (b l b' l' : Tm) : Tm :=
 end NoCompiler.Rel
 
 namespace NoCompiler.Rel.TyView
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-- A view expression as a term at the point: each variable by a register that holds exactly it
     there, else by the entry register bound to it. -/

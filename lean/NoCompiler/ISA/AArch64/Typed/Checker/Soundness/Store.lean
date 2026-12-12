@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 
-open NoCompiler.Logic
-
 /-!
 Lemma 2 for stores: the bytes lie in a held writable capability, the permission allows writing
 them, and the invariant still holds after the write. Upstream's `write8` changes no permission
@@ -9,7 +7,7 @@ and only clears `lazyFree`, so every byte readable or writable before still is (
 with no capability whose validity reads the memory (`fieldless`), they all stay valid.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem memMono_write8 (m : Memory) (b : Word) (v : BitVec 8) : MemMono m (m.write8 b v) := by
   refine ⟨fun a => ?_, fun a ha => ?_⟩
