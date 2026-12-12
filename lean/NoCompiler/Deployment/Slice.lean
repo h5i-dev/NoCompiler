@@ -10,7 +10,7 @@ open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 Equivalence proved on the function's own range of a linked image, read in the whole image.
 With the code-image binding (`Deployment.Bind*`), the whole image is in turn bound to the ELF file.
 
-`nocompiler equiv verify --replacement` on two linked ELFs (the original and a patched copy that
+`nocompiler equiv prove` on two linked ELFs (the original and a patched copy that
 differs only inside one function) proves the relational theorem on a *slice*: the words of the
 function's address range, `⟨start, words⟩`, nothing else of the image. The images themselves are
 never written as Lean terms (a whole unzip text is about 25,000 words). Here: whatever an image

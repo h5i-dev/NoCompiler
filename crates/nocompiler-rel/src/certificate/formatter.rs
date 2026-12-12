@@ -16,7 +16,11 @@ pub(in crate::certificate) fn lit_text(w: u64) -> String {
     w.to_string()
 }
 
-pub(in crate::certificate) fn var_text(isa: Isa, i: u64, names: &BTreeMap<u64, String>) -> String {
+pub(in crate::certificate) fn var_text(
+    isa: Target,
+    i: u64,
+    names: &BTreeMap<u64, String>,
+) -> String {
     if i < 32 {
         return isa.regname(i as usize).into();
     }
@@ -73,11 +77,11 @@ pub(in crate::certificate) fn neg_small(t: &T) -> Option<u64> {
 
 /// `t` as RISC-V certificate text (`text_in` for another ISA).
 pub fn text(t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
-    text_in(Isa::Rv64, t, names, prec)
+    text_in(Target::Riscv64, t, names, prec)
 }
 
 /// `t` as certificate text with `isa`'s register names.
-pub fn text_in(isa: Isa, t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
+pub fn text_in(isa: Target, t: &T, names: &BTreeMap<u64, String>, prec: u32) -> String {
     let wrap = |s: String, p: u32| if p < prec { format!("({s})") } else { s };
     let tx = |u: &T, p: u32| text_in(isa, u, names, p);
     match t {
@@ -185,7 +189,7 @@ pub(in crate::certificate) fn point_text(pc: u64, labels: Option<&Labels>) -> St
 /// names. The table is left out.
 pub fn format_certificate(
     s: &str,
-    isa: Isa,
+    isa: Target,
     labels_l: Option<&Labels>,
     labels_r: Option<&Labels>,
 ) -> Result<String, String> {

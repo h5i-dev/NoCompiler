@@ -7,7 +7,7 @@ open NoCompiler.ISA.RV64.Rel
 # person L4, fast candidate: the dead map
 
 The registers that may still differ after the region (only a1–a7; the region's certificate
-observes the rest), at each pc: `nocompiler-rel l4 benchmarks/optimization/person/elf/person-orig.elf:FUNC
+observes the rest), at each pc: `nocompiler proof export --modules benchmarks/optimization/person/elf/person-orig.elf:FUNC
 benchmarks/optimization/person/requant/requant_fast_pad.s:rq --region-proof … --dead-regs a1,a2,a3,a4,a5,a6,a7`
 (`dead_map_x` of the report). `deadIn`: the candidate's region, from the set at the region's entry
 (a3–a7: callers call requant again before overwriting them). `deadOut0`…: the original outside
@@ -316,20 +316,20 @@ def jumpsX : List Word := [0x8be48, 0x8c63c, 0x8c964, 0x8ca1c, 0x8cafc, 0x8cb98,
 
 /-! The scan outside the region (in the original's image, read through the file's tree). -/
 
-theorem scanIn : deadIn.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan0 : deadOut0.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan1 : deadOut1.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan2 : deadOut2.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan3 : deadOut3.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan4 : deadOut4.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan5 : deadOut5.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan6 : deadOut6.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan7 : deadOut7.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan8 : deadOut8.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan9 : deadOut9.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
-theorem scan10 : deadOut10.all (deadOkXEAt (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scanIn : deadIn.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan0 : deadOut0.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan1 : deadOut1.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan2 : deadOut2.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan3 : deadOut3.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan4 : deadOut4.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan5 : deadOut5.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan6 : deadOut6.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan7 : deadOut7.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan8 : deadOut8.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan9 : deadOut9.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
+theorem scan10 : deadOut10.all (deadOkXEAt (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX) = true := by decide +kernel
 
-theorem dead_scan : deadOkXE (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX = true := by
+theorem dead_scan : deadOkXE (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK jumpsX = true := by
   have h : ∀ f : Word × List NoCompiler.Reg → Bool, deadK.all f = (deadIn ++ deadOut0 ++ deadOut1 ++ deadOut2 ++ deadOut3 ++ deadOut4 ++ deadOut5 ++ deadOut6 ++ deadOut7 ++ deadOut8 ++ deadOut9 ++ deadOut10).all f :=
     fun _ => rfl
   rw [deadOkXE_eq, h]

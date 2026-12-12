@@ -7,7 +7,7 @@ each load's actual memory term before transporting it to entry memory. -/
 namespace Person.Fast.PackEntryInputs
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse
-open PersonInitialMap
+open Person.Conv.FastPath.Prelude.InitialMap
 
 private def field (offset : Word) : Tm :=
   nf (.rop .add (.var 13) (.lit offset))

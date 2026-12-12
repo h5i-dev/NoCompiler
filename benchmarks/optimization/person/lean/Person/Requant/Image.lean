@@ -16,7 +16,7 @@ set_option maxRecDepth 100000
 namespace Person.L4Fast
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.Orig (origTree bytesL bytesL_size elfL segs textSeg fo imgL getL fetchL seg_text
+open Person.Program.Original (origTree bytesL bytesL_size elfL segs textSeg fo imgL getL fetchL seg_text
   page_eq byteL imgL_size patch_ok)
 open Person.RqFastL4 (codeL codeR fnL fnR)
 
@@ -46,7 +46,7 @@ theorem imgR_get : (fun j => imgR.bytes[j]?) = getR := by
   funext j
   simp only [imgR, textImage_get, elfR, patchElf]
   rw [patch_get hs, candBytes_length]
-  simp only [elfL, bytesL, treeBytes_get, Person.Orig.origSize_eq, getR]
+  simp only [elfL, bytesL, treeBytes_get, Person.Program.Original.origSize_eq, getR]
 
 theorem fetchR : imgR.fetch = fetchG getR 0x8341c := by
   rw [fetch_eq_fetchG, imgR_get]; rfl

@@ -17,7 +17,7 @@ region's 12 goals) and `native_decide`'s (the region's checks; benchmarks/optimi
   every register but a1–a7 and on memory, from the original's signature (its argument ranges);
   path check `checkVH` with the 12 goals proved by `bv_decide` (`Person.Requant.Goals`);
 - the registers a1–a7 that the two leave different are dead: a dead map `K` (the tool's, from
-  `nocompiler-rel l4 … --dead-regs a1,…,a7`), scanned in the original outside the region
+  `nocompiler proof export --modules … --dead-regs a1,…,a7`), scanned in the original outside the region
   (`deadOkXE`, with H-deadjump at the pcs `J` of the indirect jumps and returns the scan does not
   follow) and in the candidate's region from its entry (`regionInOk`: callers call requant again
   before overwriting a3–a7, so these may differ when the region is entered again;
@@ -51,7 +51,7 @@ namespace Person.L4Fast
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
-open Person.Orig (elfL imgL fetchL byteL imgL_size)
+open Person.Program.Original (elfL imgL fetchL byteL imgL_size)
 open Person.RqFastL4 (fnL fnR obsV region_equiv)
 
 /-- **person L4, in place, the fast requant candidate.** For coupled Linux handoffs of person-orig

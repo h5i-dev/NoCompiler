@@ -30,7 +30,7 @@ The layers, bottom up:
 
 1. **Machine models** (Lean): decoding and semantics per ISA, a permission-checked step relation, and a system-call model. [implementation/isa.md](implementation/isa.md)
 2. **Specifications** (Lean): what a signature means (⟦σ⟧, `Meets`), function equivalence, program refinement. [specification/](specification/memory-safety.md)
-3. **Checkers**: the Rust checkers search and infer; the Lean checkers (`Typed.Fn.check`, `Rel.check`, …) are proved sound, so their acceptance evaluated in Lean is a theorem. One soundness proof is shared by all ISAs. [implementation/checker.md](implementation/checker.md), [implementation/relational-checker.md](implementation/relational-checker.md), [implementation/soundness.md](implementation/soundness.md)
+3. **Checkers**: the Rust checkers search and infer; the Lean checkers (`Typed.Fn.check`, `ISA.RV64.Rel.check`, …) are proved sound, so their acceptance evaluated in Lean is a theorem. One soundness proof is shared by all ISAs. [implementation/typed.md](implementation/typed.md), [implementation/relational-checker.md](implementation/relational-checker.md), [implementation/soundness.md](implementation/soundness.md)
 4. **Composition and deployment** (Lean): calls, linked programs, region replacement, and the ELF loading and process start-up models that turn a function theorem into a whole-program one. [specification/replacement.md](specification/replacement.md), [deployment.md](deployment.md)
 5. **CLI**: `safe`, `equiv`, `typed`, `proof`, `compile`, `analyze`. [reference/cli.md](reference/cli.md)
 
@@ -40,6 +40,7 @@ The intended workflow, for people and AI agents alike: a Rust checker or inferen
 
 | Page | What |
 | --- | --- |
+| [architecture.md](architecture.md) | the layers of the Lean library and the Rust crates, and their dependency direction |
 | [trust.md](trust.md) | proof modes, trusted base, untrusted tools, hypothesis kinds |
 | [specification/memory-safety.md](specification/memory-safety.md) | step relations, `Reach`/`Exec`, `Spec`, `VerifiedImg`, ⟦σ⟧, adequacy, system calls |
 | [specification/equivalence.md](specification/equivalence.md) | equivalence of two functions, per ISA |
@@ -52,7 +53,7 @@ The intended workflow, for people and AI agents alike: a Rust checker or inferen
 | [reference/syntax.md](reference/syntax.md) | the annotation language |
 | [reference/cli.md](reference/cli.md) | commands, exit codes, reports |
 | [reference/support-matrix.md](reference/support-matrix.md) | ISA × feature |
-| [implementation/checker.md](implementation/checker.md) | the type checkers |
+| [implementation/typed.md](implementation/typed.md) | the type system, its checkers and main theorems |
 | [implementation/relational-checker.md](implementation/relational-checker.md) | the equivalence checker |
 | [implementation/soundness.md](implementation/soundness.md) | one soundness proof for all ISAs |
 | [implementation/isa.md](implementation/isa.md) | the ISA models |

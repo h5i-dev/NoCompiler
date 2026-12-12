@@ -4,10 +4,10 @@ import Person.Conv.FastPath.Left.Accumulator
 
 /-! Interpret the actual candidate sum certificate with the existing packed-fold theorem. -/
 
-namespace Person.Fast.PairCellDotFold
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvCmp
+namespace Person.Conv.FastPath.PairCell.DotFold
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
-private abbrev dot := Person.Fast.R.certSpec.jumps[0]
+private abbrev dot := Person.Conv.FastPath.Right.Check.certSpec.jumps[0]
 private def inAddr (i : Nat) : Tm :=
   let a := Tm.rop .add (.var 34) (.rop .mul (.lit 8) (.var 32))
   if i = 0 then a else .rop .add a (.lit (BitVec.ofNat 64 i))
@@ -36,7 +36,7 @@ private theorem chunk_eq {J : SumSpec} (g : J.g = dot.g) (counterVar : J.k = 32)
         ((ρ.m 1 (ρ.w 34 + BitVec.ofNat 64 (8 * k + i))).signExtend 64 + 128#64)) := by
   unfold SumSpec.G
   rw [g, g_eq, block_eval]
-  apply Person.NestVal.bsum_congr
+  apply Person.Conv.FastPath.Folds.bsum_congr
   intro i _
   have scaled (x : Word) : 8#64 * (8#64 * x) = 64#64 * x := by
     rw [← BitVec.mul_assoc]
@@ -74,7 +74,7 @@ theorem dot_fact {J : SumSpec} {ρ : Env} {head : Rel.Side} {n : Nat} {f0 f1 x :
   rw [add]
   simp only [zero, chunk_eq g counterVar]
   change wfold (· + ·) 0 _ n = _
-  exact Person.NestVal.accR_fold _ _ n f0 f1 x weights input
+  exact Person.Conv.FastPath.Folds.accR_fold _ _ n f0 f1 x weights input
 
 /-- The dot jump's setup stores are confined to the scratch prefix. Reuse the
 head buffer above it and the head input bytes below the stack. -/
@@ -109,4 +109,4 @@ theorem dot_fact_of_buffer {J : SumSpec} {ρ : Env} {head : Rel.Side} {n : Nat}
   · intro k hk i hi
     rw [SumSpec.memOk_m stores (inputBelow _ (by omega)) (by omega)]
 
-end Person.Fast.PairCellDotFold
+end Person.Conv.FastPath.PairCell.DotFold

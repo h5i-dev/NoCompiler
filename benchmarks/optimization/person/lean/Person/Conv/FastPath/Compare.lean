@@ -13,11 +13,11 @@ low 32 bits (requant congruence: the callee is never unfolded).
   bits, eight per pair_dot iteration (`accR`); lane 0 read back by `slli 40; srai 40`, lane 1 by
   `sub; srli 24`, low 32 bits.
 
-`cmp_lanes`: lane 0 is `accL D f0 x`, lane 1 is `accL D f1 x` (ConvPack.isum_pack, lanes), for
+`cmp_lanes`: lane 0 is `accL D f0 x`, lane 1 is `accL D f1 x` (Person.Conv.Arithmetic.Pack.isum_pack, lanes), for
 `D = 8·D8 ≤ 256`; the eight-at-a-time order is the flat order (`bsum_group`).
 -/
-namespace Person.ConvCmp
-open Person.ConvPack
+namespace Person.Conv.FastPath.Compare
+open Person.Conv.Arithmetic.Pack
 
 /-- `Σ k < n, g k` in `BitVec w` (wrapping). -/
 def bsum {w : Nat} : Nat → (Nat → BitVec w) → BitVec w
@@ -137,4 +137,4 @@ theorem cmp (fin : Nat → BitVec 32 → BitVec 8) (m : BitVec 64 → BitVec 8) 
   · rw [h]; simp only [lane]; rw [l0]; congr 2; omega
   · rw [h]; simp only [lane]; rw [l1]; congr 2; omega
 
-end Person.ConvCmp
+end Person.Conv.FastPath.Compare

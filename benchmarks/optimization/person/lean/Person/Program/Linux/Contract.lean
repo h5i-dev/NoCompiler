@@ -34,7 +34,7 @@ theorem initial_bytes {OS : Type} {inp inr : Linux.Input} {chP chR : LinuxRV64.C
 /-- Already checked: unchanged code positions fetch the same word.
 Reads of a changed header are still subject to the data invariant. -/
 theorem shared_fetch (pc : Word) (hc : ¬ Person.ConvHot.Dc.mem pc) (hq : ¬ Person.ConvHot.Dq.mem pc) :
-    Person.Orig.imgL.fetch pc = Person.ConvHot.imgR.fetch pc :=
+    Person.Program.Original.imgL.fetch pc = Person.ConvHot.imgR.fetch pc :=
   Person.ConvHot.hfetch pc hc hq
 
 structure Model (OS : Type) where
@@ -53,7 +53,7 @@ def Goal {OS : Type} (model : Model OS) (left right : Config OS)
     (paired : Selector OS → Selector OS → Prop) : Prop :=
   ∀ chooseL chooseR, paired chooseL chooseR →
     Core.ObservableEquiv
-      (Execution.step (machine model Person.Orig.imgL chooseL))
+      (Execution.step (machine model Person.Program.Original.imgL chooseL))
       (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running Execution.trace (Execution.observe visible)
       (.current left) (.current right)
@@ -62,7 +62,7 @@ def Goal {OS : Type} (model : Model OS) (left right : Config OS)
 from equivalence, which compares every terminal outcome class. -/
 def CoveredPair {OS : Type} (model : Model OS) (left right : Config OS)
     (chooseL chooseR : Selector OS) : Prop :=
-  let L := machine model Person.Orig.imgL chooseL
+  let L := machine model Person.Program.Original.imgL chooseL
   let R := machine model Person.ConvHot.imgR chooseR
   Covered L left ∧ FaultFree L left ∧ Covered R right ∧ FaultFree R right
 
@@ -113,7 +113,7 @@ def PersonExternalGoal {OS : Type}
   ∀ h, PairComplete (admittedL h) (admittedR h) (paired h) ∧
     ∀ l r, paired h l r →
       Core.ObservableEquiv
-        (Execution.step (process Person.Orig.imgL l))
+        (Execution.step (process Person.Program.Original.imgL l))
         (Execution.step (process Person.ConvHot.imgR r))
         Execution.running Execution.trace Execution.external
         (.current (initialLeft h.inp h.chL h.fp h.osL))
@@ -140,7 +140,7 @@ theorem person_external_of_rules {OS : Type}
       (∀ a b, related a b → ¬ a.running → Execution.external a b) ∧
       (∀ a b, related a b → a.trace = b.trace) ∧
       (∀ a b, related a b → a.running →
-        BoundaryRule (process Person.Orig.imgL l) (process Person.ConvHot.imgR r) related a b)) :
+        BoundaryRule (process Person.Program.Original.imgL l) (process Person.ConvHot.imgR r) related a b)) :
     PersonExternalGoal process admittedL admittedR paired := by
   intro h
   refine ⟨complete h, ?_⟩

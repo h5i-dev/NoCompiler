@@ -10,7 +10,7 @@ def_binary add3 from "add3.elf"                         -- the symbol `add3`
 def_binary add3 from "add3.elf" at 0x10078 size 16      -- an address range (no symbol table)
 ```
 
-elaborates to the definitions `nocompiler export` writes (docs/specification/replacement.md §6):
+elaborates to the definitions `nocompiler proof export` writes (docs/specification/replacement.md §6):
 
 - `add3.elfTree`, `add3.elfSize`, `add3.elfBytes`: the file, read when the command elaborates
   (`file_tree`: a tree of 8-byte leaves, so the kernel reads a byte in `d` steps; no byte-array
@@ -28,7 +28,7 @@ fail. The symbol lookup is a hint: the theorems are about the stated address and
 
 RV64 (`e_machine` 243) and AArch64 (183), ELF64 little-endian, the range inside one executable
 `PT_LOAD` segment. For AArch64 the binding is the deployment one (`Image.parse` + `Image.rvBind`,
-as `nocompiler equiv verify` level 2 writes it): `NAME.parsed : Image.parse NAME.elfBytes = some
+as `nocompiler equiv prove` level 2 writes it): `NAME.parsed : Image.parse NAME.elfBytes = some
 NAME.image` and `NAME.binding : Image.rvBind NAME.image ADDR NAME.code = true` (no mixed-width
 image: `img`, `get`, `fetch_eq` are RV64 only).
 
@@ -178,7 +178,7 @@ def sha256 (b : ByteArray) : String := Id.run do
 
 private def hexN (n : Nat) : String := "0x" ++ (Nat.toDigits 16 n).asString
 
-/-- The declarations of `def_binary` (the shape `nocompiler export` writes). -/
+/-- The declarations of `def_binary` (the shape `nocompiler proof export` writes). -/
 def source (isa : Nat) (name file sha : String) (fsize lo len : Nat) (s : Seg) (words : List Nat) :
     String :=
   let thumb := isa == 40

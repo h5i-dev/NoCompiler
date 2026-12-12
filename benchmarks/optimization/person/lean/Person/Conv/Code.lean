@@ -25,10 +25,10 @@ word of either is `ecall` (from the binding).
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvCodes
+namespace Person.Conv.Code
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.ConvHotGen.Elf (imgL imgR Drc fetchL fetchR candBytes)
+open Person.Generated.HotPatch.Elf (imgL imgR Drc fetchL fetchR candBytes)
 
 /-! ## Binding a code piece by piece -/
 
@@ -100,8 +100,8 @@ theorem bindI : bindB imgR Person.ConvGuard.codeI = true := by
         0x8abe4 + 4 * k := by
       show (0x10e000#64 + BitVec.ofNat 64 (4 * k) - 0x8341c).toNat = _
       bv_omega
-    show Person.ConvHotGen.Elf.getR _ = getS _
-    unfold Person.ConvHotGen.Elf.getR getS
+    show Person.Generated.HotPatch.Elf.getR _ = getS _
+    unfold Person.Generated.HotPatch.Elf.getR getS
     rw [this]
     rw [if_neg (by omega), if_neg (by omega)]
     by_cases h2 : 0x8abe4 + 4 * k + i < 0x8abe4 + 1572
@@ -119,7 +119,7 @@ theorem bindR : bindB imgR cRc = true := by
     bindB_append (b' := 0x8d3ec#64) (by decide) bindJ (bindB_zeros _ _ _)
   have hq : bindB imgR ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ = true := by
     have : bindB imgR Person.RqFastL4.codeL = true := by
-      rw [bindB_eq, Person.ConvHotGen.Elf.fetchR]; decide +kernel
+      rw [bindB_eq, Person.Generated.HotPatch.Elf.fetchR]; decide +kernel
     rw [show Person.RqFastL4.codeL = ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ from rfl] at this
     exact this
   have hi : bindB imgR ⟨0x10e000#64, Person.ConvGuard.codeI.words⟩ = true := bindI
@@ -170,4 +170,4 @@ theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR 0x8
     Person.ConvGuard.eI = true := by
   rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
-end Person.ConvCodes
+end Person.Conv.Code

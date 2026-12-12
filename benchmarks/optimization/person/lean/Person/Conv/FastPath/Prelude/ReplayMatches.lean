@@ -7,7 +7,7 @@ namespace Person.Fast
 namespace PersonFinalMatches
 set_option maxRecDepth 12000
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen PersonReplayChecks
-open Person.ConvFinal
+open Person.Conv.FinalImage
 
 theorem fetchIndex {c : Code} {pc : Word} {word : BitVec 32}
     (read : c.fetch pc = some word) :
@@ -46,7 +46,7 @@ theorem base_le {small : Code} (safe : small.base.toNat + 4*small.words.size < 2
   omega
 
 private def pad : Array (BitVec 32) :=
-  #[Person.ConvCodes.jumpW] ++ Array.replicate 514 0#32 ++
+  #[Person.Conv.Code.jumpW] ++ Array.replicate 514 0#32 ++
     Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32
 
 private theorem pad_size : pad.size = 131846 := by

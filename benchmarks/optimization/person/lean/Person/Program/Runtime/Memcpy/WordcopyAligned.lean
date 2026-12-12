@@ -38,7 +38,7 @@ theorem aligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0xcaa08) (live : s.cpu.integer.exit = none)
     (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 15 + 16)
     (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
@@ -56,7 +56,7 @@ theorem unaligned_process_body_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {n : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0xcab26) (live : s.cpu.integer.exit = none)
     (cursor : s.cpu.integer.reg 10 = s.cpu.integer.reg 11)
     (remaining : s.cpu.integer.reg 12 = BitVec.ofNat 64 n)
@@ -77,7 +77,7 @@ theorem ended_run {σ : Type} {step : σ → σ → Prop} {D : σ → Prop} {s t
 /-- Resume the aligned loop after the residue burst or the last full burst.
 With no full words left, control goes immediately to the pending store. -/
 theorem aligned_after_branch {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {n : Nat} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaa4c) (live : s.integer.exit = none)
     (cursor : s.integer.reg 10 = s.integer.reg 15)
     (remaining : s.integer.reg 12 = BitVec.ofNat 64 n)
@@ -144,7 +144,7 @@ theorem aligned_after_branch {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed
       rw [frameLoop x outside, jump, State.setPc_mem, frame x firstOutside, branch, State.setPc_mem]
 
 theorem unaligned_after_branch {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {n : Nat} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcab8a) (live : s.integer.exit = none)
     (cursor : s.integer.reg 10 = s.integer.reg 11)
     (remaining : s.integer.reg 12 = BitVec.ofNat 64 n)
@@ -229,7 +229,7 @@ private theorem unalignedShape {shape : BurstSpan} (h : shape ∈ unalignedResid
 
 private theorem residueBind {shape : BurstSpan} {img : RV64Mixed.Image}
     (site : shape ∈ alignedResidues ++ unalignedResidues)
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) :
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) :
     checked img.fetch shape.stop shape.rows = true ∧ shape.stop ∉ shape.rows.map Row.pc := by
   have h := List.all_eq_true.mp residuesChecked shape site
   simp only [residueChecks, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -250,7 +250,7 @@ last store. The remaining count measures full words after the residual
 burst, which is a multiple of eight. -/
 theorem aligned_residue_complete {shape : BurstSpan} {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {remaining : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : shape ∈ alignedResidues) (pc : s.integer.pc = first shape.rows shape.stop)
     (live : s.integer.exit = none)
     (cursor : s.integer.reg shape.firstReg =
@@ -301,7 +301,7 @@ theorem aligned_residue_complete {shape : BurstSpan} {img : RV64Mixed.Image} {P 
 unaligned-source helper. Its full bursts contain four words. -/
 theorem unaligned_residue_complete {shape : BurstSpan} {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {remaining : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : shape ∈ unalignedResidues) (pc : s.integer.pc = first shape.rows shape.stop)
     (live : s.integer.exit = none)
     (cursor : s.integer.reg shape.firstReg =
@@ -380,7 +380,7 @@ private noncomputable def entryJumpCheck (route : AlignedEntry) : Bool :=
   | none => route.stop == route.target
   | some word =>
     let displacement := (route.target - route.stop).setWidth 21
-    (fetchG Person.Orig.getL 0x8341c route.stop == some (.compressed, word)) &&
+    (fetchG Person.Program.Original.getL 0x8341c route.stop == some (.compressed, word)) &&
     decide (¬ Person.ConvHot.Dc.mem route.stop ∧ ¬ Person.ConvHot.Dq.mem route.stop) &&
     RV64Mixed.decodeFetched (.compressed, word) == some (.integer (.jal 0 displacement)) &&
     (route.stop + displacement.signExtend 64 == route.target) &&
@@ -395,7 +395,7 @@ private def entryFacts (route : AlignedEntry) : Prop :=
   0xcaa66 ∉ route.rows.map Row.pc ∧ route.stop ≠ 0xcaa66
 
 private noncomputable def entryCheck (route : AlignedEntry) : Bool :=
-  checked (fetchG Person.Orig.getL 0x8341c) route.stop route.rows &&
+  checked (fetchG Person.Program.Original.getL 0x8341c) route.stop route.rows &&
   outsidePatches route.rows && confirms route.rows 300 (first route.rows route.stop) (entryPost route) &&
   decide (route.stop ∉ route.rows.map Row.pc) && entryJumpCheck route &&
   @decide (entryFacts route) (by unfold entryFacts; infer_instance)
@@ -404,7 +404,7 @@ private theorem alignedEntriesChecked : alignedEntries.all entryCheck = true := 
 
 private theorem aligned_entry_checked {route : AlignedEntry}
     (site : route ∈ alignedEntries) :
-    checked (fetchG Person.Orig.getL 0x8341c) route.stop route.rows = true ∧
+    checked (fetchG Person.Program.Original.getL 0x8341c) route.stop route.rows = true ∧
     outsidePatches route.rows = true ∧
     confirms route.rows 300 (first route.rows route.stop) (entryPost route) = true ∧
     route.stop ∉ route.rows.map Row.pc ∧ entryJumpCheck route = true ∧ entryFacts route := by
@@ -416,7 +416,7 @@ private theorem aligned_entry_checked {route : AlignedEntry}
 cursor and convert the count to the normalized burst count. -/
 theorem aligned_entry_prep {route : AlignedEntry} {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : route ∈ alignedEntries)
     (pc : s.integer.pc = first route.rows route.stop) (live : s.integer.exit = none)
     (run : RegionRun img P route.rows s t) :
@@ -436,7 +436,7 @@ theorem aligned_entry_prep {route : AlignedEntry} {img : RV64Mixed.Image} {P : P
 
 theorem aligned_entry_jump {route : AlignedEntry} {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {word : BitVec 32}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : route ∈ alignedEntries)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : route ∈ alignedEntries)
     (jump : route.jumpWord = some word)
     (pc : s.integer.pc = route.stop)
     (run : RV64Mixed.Step img P s t) : t.integer = s.integer.setPc route.target := by
@@ -445,8 +445,8 @@ theorem aligned_entry_jump {route : AlignedEntry} {img : RV64Mixed.Image} {P : P
   rw [jump] at h
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨original, zones⟩, decoded⟩, target⟩, alignment⟩ := h
-  have old : Person.Orig.imgL.fetch route.stop = some (.compressed, word) := by
-    rw [Person.Orig.fetchL]
+  have old : Person.Program.Original.imgL.fetch route.stop = some (.compressed, word) := by
+    rw [Person.Program.Original.fetchL]
     exact original
   have fetched : img.fetch s.integer.pc = some (.compressed, word) := by
     rw [pc]
@@ -466,7 +466,7 @@ target through the last write. All complete groups are handled by
 induction, regardless of the total copy length. -/
 theorem aligned_selected_frame {route : AlignedEntry} {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : route ∈ alignedEntries)
     (entry : s.integer.pc = first route.rows route.stop) (live : s.integer.exit = none)
     (count : s.integer.reg 12 = BitVec.ofNat 64 words)
@@ -551,7 +551,7 @@ private def alignedDispatchPost (σ : Side) : Bool :=
 three bits of its word count. The actual table load and jump use the
 separate immutable-table theorem. -/
 theorem aligned_dispatch_setup {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.integer.pc = 0xca9e8) (live : s.integer.exit = none)
     (run : RegionRun img P alignedDispatch s t) :
     t.integer.reg 10 = s.integer.reg 10 ∧ t.integer.reg 12 = s.integer.reg 12 ∧
@@ -605,7 +605,7 @@ theorem aligned_selected_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {route : AlignedEntry} {s t : NoCompiler.Deployment.Linux.Config OS} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : route ∈ alignedEntries)
     (entry : s.cpu.integer.pc = first route.rows route.stop) (live : s.cpu.integer.exit = none)
     (count : s.cpu.integer.reg 12 = BitVec.ofNat 64 words)
@@ -618,7 +618,7 @@ theorem aligned_selected_process_frame {OS : Type} {img : RV64Mixed.Image}
     (memcpy_process_run image (alignedSelectedSupported site) run)
 
 private theorem finish_aligned {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa64)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa64)
     (run : Core.Run (RV64Mixed.Step img P) (WithLast AlignedBody alignedLast) s t) :
     t.integer.pc = 0xcaa66 ∧ ∀ x, 8 ≤ (x - s.integer.reg 10).toNat → t.integer.mem x = s.integer.mem x := by
   have checkedLast : checked img.fetch 0xcaa66 alignedLast = true :=
@@ -637,7 +637,7 @@ private theorem finish_aligned {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mix
 
 theorem after_aligned_backedge {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {n : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa62)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (entry : s.integer.pc = 0xcaa62)
     (live : s.integer.exit = none) (cursor : s.integer.reg 10 = s.integer.reg 15 + 16)
     (count : s.integer.reg 12 = BitVec.ofNat 64 n)
     (positive : 0 < n) (multiple : 8 ∣ n) (finite : 8*n < 2 ^ 64)
@@ -665,7 +665,7 @@ theorem after_aligned_backedge {img : RV64Mixed.Image} {P : Perm}
 private def alignedCarryOne : List Row := alignedCarry.drop 3
 
 private theorem aligned_carry_one {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaa58) (live : s.integer.exit = none)
     (run : RegionRun img P alignedCarryOne s t) :
     t.integer.reg 10 = s.integer.reg 15 + 16 ∧ t.integer.reg 15 = s.integer.reg 15 ∧
@@ -694,7 +694,7 @@ private theorem carry_subset (s : RV64Mixed.State) (h : s.integer.pc ∈ aligned
   exact .inl (.inr (.inr (.inl (List.mem_map.mpr ⟨row, List.mem_of_mem_drop member, eq⟩))))
 
 theorem aligned_carry_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {n : Nat} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaa4e) (live : s.integer.exit = none)
     (cursor : s.integer.reg 10 = s.integer.reg 15)
     (count : s.integer.reg 12 = BitVec.ofNat 64 n)
@@ -719,7 +719,7 @@ theorem aligned_carry_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.
   rw [frame x restOutside, firstFrame x (by omega)]
 
 theorem aligned_carry_one_route {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {n : Nat} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {n : Nat} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaa58) (live : s.integer.exit = none)
     (cursor : s.integer.reg 13 = s.integer.reg 15 + 8)
     (count : s.integer.reg 12 = BitVec.ofNat 64 n)
@@ -774,14 +774,14 @@ theorem observe_reg_only {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.Sta
 
 theorem direct_jump {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     {pc to : Word} {word : BitVec 32} {off : BitVec 21}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = pc)
-    (fetch : fetchG Person.Orig.getL 0x8341c pc = some (.compressed, word))
+    (fetch : fetchG Person.Program.Original.getL 0x8341c pc = some (.compressed, word))
     (zones : ¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc)
     (decode : RV64Mixed.decodeFetched (.compressed, word) = some (.integer (.jal 0 off)))
     (target : pc + off.signExtend 64 = to) (alignedPc : aligned to 2)
     (step : RV64Mixed.Step img P s t) : t.integer = s.integer.setPc to := by
-  have left : Person.Orig.imgL.fetch pc = some (.compressed, word) := by rwa [Person.Orig.fetchL]
+  have left : Person.Program.Original.imgL.fetch pc = some (.compressed, word) := by rwa [Person.Program.Original.fetchL]
   have fetched : img.fetch s.integer.pc = some (.compressed, word) := by
     rw [entry]
     rcases image with rfl | rfl
@@ -815,7 +815,7 @@ private theorem closeSmall {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.S
 /-- The aligned residue-zero entry. A libc memcpy calls the helper with
 positive count, so this case peels one word before the full-burst loop. -/
 theorem aligned_zero_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaac0) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (positive : 0 < words) (groups : 8 ∣ words) (finite : 8*words < 2 ^ 64)
     (run : Core.Run (RV64Mixed.Step img P) AlignedSmall s t) :
@@ -875,7 +875,7 @@ theorem aligned_zero_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.S
 /-- The aligned residue-one entry either writes the single pending word
 or enters the carrier followed by the complete eight-word loop. -/
 theorem aligned_one_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xcaa68) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (select : words % 8 = 1) (finite : 8*words < 2 ^ 64)
     (run : Core.Run (RV64Mixed.Step img P) AlignedSmall s t) :
@@ -998,7 +998,7 @@ private theorem aligned_selected_at {r : Nat} (lo : 2 ≤ r) (hi : r < 8) :
 word counts whose byte length fits in a machine word. -/
 theorem aligned_dispatched_frame {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (selected : Person.Program.Tensor.EvalFrame.wordcopyTargets[words % 8]? = some s.integer.pc)
     (live : s.integer.exit = none) (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (positive : 0 < words) (finite : 8*words < 2 ^ 64)
@@ -1030,7 +1030,7 @@ def alignedLookup : List Row :=
 
 private theorem read_aligned_target {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     {i : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xca9f8) (live : s.integer.exit = none)
     (row : s.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*i)) (base : s.integer.reg 14 = 0x7d460)
     (run : RegionRun img P alignedLookup s t) :
@@ -1048,13 +1048,13 @@ private theorem read_aligned_target {img : RV64Mixed.Image} {P : Perm} {s t : RV
   rw [target, row, base, Person.Program.Tensor.EvalFrame.wordcopyTarget]
 
 private theorem aligned_dispatch_jump {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    {target : Word} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {target : Word} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xca9fc) (planned : s.integer.reg 15 = target)
     (valid : target ∈ Person.Program.Tensor.EvalFrame.wordcopyTargets)
     (step : RV64Mixed.Step img P s t) :
     t.integer = s.integer.setPc target := by
-  have old : Person.Orig.imgL.fetch 0xca9fc = some (.compressed, 0x8782) := by
-    rw [Person.Orig.fetchL]
+  have old : Person.Program.Original.imgL.fetch 0xca9fc = some (.compressed, 0x8782) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have fetch : img.fetch s.integer.pc = some (.compressed, 0x8782) := by
     rw [entry]
@@ -1084,12 +1084,12 @@ up to the return instruction. The actual jump-table bytes select the
 residue route, and every positive word length is covered. -/
 theorem aligned_wordcopy_frame {img : RV64Mixed.Image} {P : Perm}
     {s t : RV64Mixed.State} {words : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.integer.pc = 0xca9e8) (live : s.integer.exit = none)
     (count : s.integer.reg 12 = BitVec.ofNat 64 words)
     (positive : 0 < words) (finite : 8*words < 2 ^ 64)
     (bytes : ∀ j < 32, s.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
-      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
+      (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
     (run : Core.Run (RV64Mixed.Step img P) AlignedWordcopyPC s t) :
     t.integer.pc = 0xcaa66 ∧ ∀ x, 8*words ≤ (x - s.integer.reg 10).toNat →
       t.integer.mem x = s.integer.mem x := by

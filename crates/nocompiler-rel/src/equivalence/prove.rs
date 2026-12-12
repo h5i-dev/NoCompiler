@@ -3,9 +3,9 @@
 #![allow(unused_imports)]
 
 use crate::{rules, sigpre};
-use nocompiler_typed::{
+use nocompiler_proof::{
+    axioms::{AxiomPolicy, Evidence},
     lean_runtime::{self, Completion, Limits, Mode, Run},
-    prove::{AxiomPolicy, Evidence},
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -277,7 +277,7 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         return Err(format!("missing required typed export: {missing}"));
     }
     let outs_v: Vec<u8> = o
-        .outs
+        .outs_rv64()
         .split(',')
         .filter(|x| !x.trim().is_empty())
         .map(reg)

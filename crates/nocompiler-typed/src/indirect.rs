@@ -3,9 +3,9 @@ use crate::{
     asm::{Func, Program, Reloc},
     cfg::ControlFlow,
     isa::{IOp, Instr, RA, Reg, ShOp, Target, ZERO},
-    lin::TWO64,
     syntax::{SFormula, SInv, SLin, SRegTy},
 };
+use nocompiler_logic::integer::checked::lin::TWO64;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Resolve function addresses materialized by a linked AUIPC/ADDI pair.

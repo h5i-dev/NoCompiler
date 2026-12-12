@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `nocompiler equiv verify` at level 2 on the linked pairs of build.sh, from the repository root:
+# `nocompiler equiv prove` at level 2 on the linked pairs of build.sh, from the repository root:
 #   examples/deployment/check.sh [BIN_DIR]   (default target/release)
 # positive: RV64 ET_EXEC (Linux model, no hypothesis) and the dynamically linked AArch64 PIE, by
 # symbol and by region of a stripped file; semantic negative: a pair that is not equivalent, and

@@ -1,7 +1,7 @@
 //! Shared typed-checker diagnostics.
 
-use crate::lin::Names;
-use crate::presburger::{ProofTrace, Verdict};
+use nocompiler_logic::integer::checked::lin::Names;
+use nocompiler_logic::integer::checked::omega::{ProofTrace, Verdict};
 
 /// The rule a rejection is attributed to. The names are stable: the corpus
 /// (tests/corpus/typed) refers to them.

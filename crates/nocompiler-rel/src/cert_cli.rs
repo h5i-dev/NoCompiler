@@ -2,9 +2,9 @@
 //! per operation.
 //!
 //! ```text
-//! cert convert --to lean|text FILE [--labels-left L.json] [--labels-right R.json]
+//! cert convert --to lean|text FILE [--target T] [--labels-left L.json] [--labels-right R.json]
 //! cert explain FILE
-//! cert explore CERT --elf ELF --side L|R [--block N] [--budget N]
+//! cert explore CERT --elf ELF --side L|R (riscv64 only) [--block N] [--budget N]
 //!              [--emit values|replay] [--exit-cert CERT2 [--exit-side L|R] [--exit-block N]]
 //! cert queries FILE.lean [--def NAME…] [--refute]
 //! cert refute ROWS
@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::certificate::{Isa, Labels, explain_text, format_certificate, parse_certificate};
+use crate::certificate::{Labels, Target, explain_text, format_certificate, parse_certificate};
 
 /// A side of a relational certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -45,7 +45,7 @@ impl Side {
 pub enum CertCommand {
     /// Propose RV64 certificates relating two linked ranges (text notation, best first).
     Infer(crate::cli::InferArgs),
-    /// Explore one side of a `reorder` block: its paths, the branches decided by SMT, and the
+    /// Explore one side of a `reorder` block (RV64 code only): its paths, the branches decided by SMT, and the
     /// pc a looping path revisits; optionally the Lean replay certificate.
     Explore(ExploreArgs),
     /// Generate and verify a relocatable ELF replay bundle in Lean.
@@ -66,8 +66,6 @@ pub enum CertCommand {
     /// Move one side's addresses (and its labels) by a fixed offset: the certificate of the
     /// same code linked elsewhere.
     Relocate(crate::cert_edit::RelocateArgs),
-    /// Insert lines after an anchor line.
-    Splice(crate::cert_edit::SpliceArgs),
 }
 
 #[derive(Args)]
@@ -140,6 +138,10 @@ pub struct ConvertArgs {
     #[arg(long, value_enum)]
     to: Format,
     file: String,
+    /// The architecture whose register names the certificate text uses (riscv64, aarch64,
+    /// thumb; default riscv64).
+    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
 }
@@ -153,10 +155,14 @@ pub enum Emit {
     Replay,
 }
 
+/// RV64 only: the explorer decodes RV64 code.
 #[derive(Args)]
 pub struct ExploreArgs {
     /// The certificate (text notation) holding the `reorder` block.
     file: String,
+    /// The architecture of the code (only riscv64: the explorer decodes RV64; others are rejected).
+    #[arg(long, value_parser = crate::equiv_cli::proof_target)]
+    target: Option<Target>,
     #[command(flatten)]
     labels: Labeled,
     /// The ELF holding the side's code.
@@ -227,11 +233,10 @@ impl CertCommand {
             Self::Convert(args) => print(args.run()),
             Self::Pack(args) => print(args.run()),
             Self::Relocate(args) => print(args.run()),
-            Self::Splice(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| refute(&src))),
             Self::Queries(a) => print(read(&a.file).and_then(|src| {
-                let rows = crate::rowquery::rows_of(&src, &a.def)?;
-                let q = crate::rowquery::row_queries(&rows);
+                let rows = crate::symbolic::decision::rows_of(&src, &a.def)?;
+                let q = crate::symbolic::decision::row_queries(&rows);
                 if a.refute { refute(&q) } else { Ok(q) }
             })),
         }
@@ -240,7 +245,7 @@ impl CertCommand {
 
 /// `RowCert`s for `rowQueries` text; the rows without one are reported.
 fn refute(queries: &str) -> Result<String, String> {
-    let (lean, failed) = crate::cutplane::certify(queries)?;
+    let (lean, failed) = nocompiler_logic::integer::certificate::certify(queries)?;
     if !failed.is_empty() {
         eprintln!("refute: no certificate for rows {failed:?}");
     }
@@ -274,10 +279,11 @@ impl ConvertArgs {
     fn run(&self) -> Result<String, String> {
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
+        let target = self.target.unwrap_or(Target::Riscv64);
         match self.to {
-            Format::Text => format_certificate(&src, Isa::Rv64, left.as_ref(), right.as_ref()),
+            Format::Text => format_certificate(&src, target, left.as_ref(), right.as_ref()),
             Format::Lean => {
-                parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref()).map(
+                parse_certificate(&src, target, None, None, left.as_ref(), right.as_ref()).map(
                     |c| {
                         std::iter::once(c.cert)
                             .chain(c.reorders)
@@ -294,9 +300,22 @@ impl ConvertArgs {
 impl ExploreArgs {
     fn run(&self) -> Result<String, String> {
         use crate::reorder::Output;
+        if let Some(t) = self.target.filter(|t| *t != Target::Riscv64) {
+            return Err(format!(
+                "cert explore: --target {}: the explorer handles riscv64 code only",
+                t.as_str()
+            ));
+        }
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
-        let ct = parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref())?;
+        let ct = parse_certificate(
+            &src,
+            Target::Riscv64,
+            None,
+            None,
+            left.as_ref(),
+            right.as_ref(),
+        )?;
         let elf = &self.elf;
         let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
         let t = nocompiler_rv::Text::of_elf_words(&bytes).map_err(|e| format!("{elf}: {e}"))?;
@@ -322,7 +341,7 @@ impl ExploreArgs {
                 let r2 = read_labels(self.exit_labels_right.as_deref())?;
                 let c2 = parse_certificate(
                     &read(f)?,
-                    Isa::Rv64,
+                    Target::Riscv64,
                     None,
                     None,
                     left.as_ref(),

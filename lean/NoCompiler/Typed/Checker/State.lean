@@ -24,7 +24,7 @@ structure HCap where
   origin : Option Nat := none
   deriving DecidableEq, Repr
 
-/-- Where the entailments of a point get their certificates (docs/implementation/checker.md "Certificates"):
+/-- Where the entailments of a point get their certificates (docs/implementation/typed.md "Certificates"):
     `search` runs the (untrusted) search; `log tag` also prints each certificate it finds
     (`CERT tag goal ::: certs`, by `dbgTrace`, for compiled evaluation to record them; the tag
     names the point, and the types derived from the point's type keep it); `table`

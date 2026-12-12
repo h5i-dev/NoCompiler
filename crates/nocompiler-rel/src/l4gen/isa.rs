@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use super::Text;
-use crate::analysis::dead_stack;
+use crate::deployment::analysis::dead_stack;
 
 /// ELF `e_machine` for RISC-V (`EM_RISCV`).
 pub(crate) const EM_RISCV: u16 = 243;
@@ -136,7 +136,7 @@ pub(crate) trait L4Isa: Sync {
         zone: u64,
         lo: u64,
         hi: u64,
-        calls: &crate::analysis::continuations::IndirectCalls,
+        calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<dead_stack::StackMapX, String>;
     /// The scans a hot patch's composed theorem takes (`Person.Program.Replacement.Hot`): the dead map and the stack
     /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
@@ -155,7 +155,7 @@ pub(crate) trait L4Isa: Sync {
         _lo: u64,
         _k: u64,
         _zone: u64,
-        _calls: &crate::analysis::continuations::IndirectCalls,
+        _calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<HotScans, String> {
         Err("the hot patch's scans are not yet supported for this ISA".into())
     }

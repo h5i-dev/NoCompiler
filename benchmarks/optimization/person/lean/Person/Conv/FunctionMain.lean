@@ -34,13 +34,13 @@ namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec Dc Dq)
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
-open Person.ConvCodes (instrEqDomB instrEqDom_sound)
+open Person.Conv.Code (instrEqDomB instrEqDom_sound)
 
 /-- The candidate program's code over `Drc` (see the module comment). -/
 def cRF : Code :=
-  ⟨0x8d3e8#64, #[Person.ConvCodes.jumpW] ++ cLc.words.extract 1 515 ++
+  ⟨0x8d3e8#64, #[Person.Conv.Code.jumpW] ++ cLc.words.extract 1 515 ++
     Person.RqFastL4.codeR.words ++ Array.replicate 131296 0#32 ++ codeI.words⟩
 
 /-- The original's body, which `cRcF` leaves as holes. -/
@@ -77,7 +77,7 @@ theorem noEcallRF : ∀ u, inDom Drc u → cRF.instr u.pc ≠ some .ecall :=
 /-- A step of `cRcF` in `Drc` is one of `cRF` (it never runs a hole). -/
 theorem step_lift {t t' : State} (hin : inDom Drc t) (st : stepOf cRcF t t') : stepOf cRF t t' := by
   rcases drc_split _ hin.1 with h | h
-  · exact Person.ConvCompose.step_code (instrEqDom_sound eq_dcq t ⟨h, hin.2⟩) st
+  · exact Person.Conv.Compose.step_code (instrEqDom_sound eq_dcq t ⟨h, hin.2⟩) st
   · exfalso
     obtain ⟨i, hi, -⟩ := st.instrOk
     have e := instrEqDom_sound holes t ⟨h, hin.2⟩
@@ -98,7 +98,7 @@ theorem steps_lift {c1 c2 : Code} {D1 D2 : Dom} (hag : instrEqDomB c1 c2 D1 = tr
   induction r with
   | done _ => exact .refl _
   | step hin st _ ih =>
-    exact .step ⟨hsub _ hin.1, hin.2⟩ (Person.ConvCompose.step_code (instrEqDom_sound hag _ hin) st) ih
+    exact .step ⟨hsub _ hin.1, hin.2⟩ (Person.Conv.Compose.step_code (instrEqDom_sound hag _ hin) st) ih
 
 theorem run_of_steps {c : Code} {D : Dom} {a b e : State} (h : Core.Steps (stepOf c) (inDom D) a b)
     (r : Core.Run (stepOf c) (inDom D) b e) : Core.Run (stepOf c) (inDom D) a e := by
@@ -117,7 +117,7 @@ theorem ec_mem : (Dc ++ Dq).mem ec := by native_decide
 
 theorem jal_at_ecF : cRF.instr ec = some (.jal 0 0x80c18#21) := by
   have e := instrEqDom_sound eq_dcq (⟨fun _ => 0, ec, fun _ => 0, [], none⟩ : State) ⟨ec_mem, rfl⟩
-  exact e ▸ Person.ConvFnCand.jal_at_ec
+  exact e ▸ Person.Conv.Candidate.jal_at_ec
 
 
 end Person.ConvFn

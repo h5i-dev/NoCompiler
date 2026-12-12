@@ -11,7 +11,7 @@ the rules (the rules themselves are in Check.lean and ArithExt.lean).
 The type checker for safe functions, run on the decoded code image.
 
 A function is checked against a record of state types, one per instruction (the proof's
-D8; the Rust checker exports it, docs/implementation/checker.md). The record is a hint: every rule
+D8; the Rust checker exports it, docs/implementation/typed.md). The record is a hint: every rule
 is re-checked here, locally, instruction by instruction and edge by edge (T1), against
 the instructions `Code.instr` decodes from the image — never against assembly text.
 

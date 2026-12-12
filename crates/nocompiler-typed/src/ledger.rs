@@ -8,8 +8,8 @@
 
 use crate::asm::Program;
 use crate::check::{Checker, Report};
-use crate::presburger::Verdict;
 use crate::syntax::FnKind;
+use nocompiler_logic::integer::checked::omega::Verdict;
 use serde_json::{Value, json};
 
 /// The correctness guarantee of an audited theorem, independent of proof status.

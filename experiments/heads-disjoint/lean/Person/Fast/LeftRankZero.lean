@@ -7,7 +7,7 @@ replay at 0x8d69c. Alternative cuts remain explicit. -/
 namespace Person.Fast.LeftRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def slotTerm (o : Rel.Side) (off : Word) : Tm :=
@@ -25,7 +25,7 @@ theorem rank_of_output {s t : State} {o : Rel.Side × Path}
     (member : o ∈ Heads.leftOutputs) (pc : o.1.pc = some 0x8d69c)
     (rep : Gen.Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 t)
     (w : Nat → Word) :
-    Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN t) t.mem w = 0 := by
+    Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN t) t.mem w = 0 := by
   have facts := List.all_eq_true.mp checked o member
   simp only [pc, beq_self_eq_true, ite_true, Bool.and_eq_true, beq_iff_eq] at facts
   obtain ⟨⟨⟨counter, batch⟩, row⟩, column⟩ := facts
@@ -63,7 +63,7 @@ theorem prefix_rank {s sf : State} {n : Nat}
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (u.pc = 0x8d69c →
-        ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0)) ∧
+        ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0)) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s LPrelude.entry pc live trivial

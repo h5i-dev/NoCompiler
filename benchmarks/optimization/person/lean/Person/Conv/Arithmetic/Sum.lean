@@ -7,20 +7,20 @@ The sum rule (`NoCompiler.Rel.Reorder.sum_sound`, rel/reorder-sum) summarizes a 
 the fold of its update over the iterations. For the original's `ic` loop (an `addw` update) that is
 the sign extension of `wsum32 G D`, where `G c` is what one iteration adds (`wfold_addw`). The
 candidate's accumulator is `nc_pair_dot`'s result `pd` over the packed weights
-(`ConvPairDot.pair_dot`).
+(`Person.Conv.FastPath.PairDot.pair_dot`).
 
 These lemmas equate them, lane by lane, for the hand goals of the per-cell certificate:
-- `orig_sum`: the original's 32-bit sum is `ConvCell.dot` of the channel's filter row;
-- `pd_pdot`: `pd` over a buffer holding the packed weights is `ConvFuse.pdot`;
+- `orig_sum`: the original's 32-bit sum is `Person.Conv.Arithmetic.Cell.dot` of the channel's filter row;
+- `pd_pdot`: `pd` over a buffer holding the packed weights is `Person.Conv.Arithmetic.Fuse.pdot`;
 - `lane_lo_sum` / `lane_hi_sum`: the candidate's two lanes (as it extracts them) are the original's
-  two sums (`ConvFuse.fuse_lo` / `fuse_hi`, at most 256 terms).
+  two sums (`Person.Conv.Arithmetic.Fuse.fuse_lo` / `fuse_hi`, at most 256 terms).
 
 `wsum32` is the same definition as `NoCompiler.Rel.Reorder.wsum32` (they meet by `rfl` once
 rel/reorder-sum is in the base). `bv_decide` (example library) for the one-term identity.
 -/
 
-namespace Person.ConvSum
-open NoCompiler Person.ConvCell Person.ConvFuse
+namespace Person.Conv.Arithmetic.Sum
+open NoCompiler Person.Conv.Arithmetic.Cell Person.Conv.Arithmetic.Fuse
 
 /-- `Σ_{i<n}` of the low 32 bits (as `NoCompiler.Rel.Reorder.wsum32`). -/
 def wsum32 (f : Nat → Word) : Nat → BitVec 32
@@ -59,10 +59,10 @@ theorem lb_eq (M : Word → Byte) (a : Word) : loadVal .lb M a = (M a).signExten
 /-- `nc_pair_dot` over a buffer holding the packed weights of rows `f0` and `f1`. -/
 theorem pd_pdot (M : Word → Byte) (x w f0 f1 : Word) :
     ∀ n, (∀ i < n, loadVal .ld M (w + BitVec.ofNat 64 (8 * i)) = wpk M f0 f1 i) →
-      ConvPairDot.pd M x w n = pdot M x f0 f1 n
+      Person.Conv.FastPath.PairDot.pd M x w n = pdot M x f0 f1 n
   | 0, _ => rfl
   | n + 1, h => by
-    rw [ConvPairDot.pd, pdot, pd_pdot M x w f0 f1 n (fun i hi => h i (by omega)), h n (by omega),
+    rw [Person.Conv.FastPath.PairDot.pd, pdot, pd_pdot M x w f0 f1 n (fun i hi => h i (by omega)), h n (by omega),
       lb_eq, xin, BitVec.mul_comm]; rfl
 
 /-- **The low lane** (`slli 40; srai 40`, then the low 32 bits) is the original's sum for row
@@ -82,4 +82,4 @@ theorem lane_hi_sum (M : Word → Byte) (x f0 f1 : Word) (G : Nat → Word) (n :
       wsum32 G n := by
   rw [fuse_hi M x f0 f1 n hn, orig_sum M x f1 G n hG]
 
-end Person.ConvSum
+end Person.Conv.Arithmetic.Sum

@@ -23,13 +23,13 @@ theorem shape_memcpy_window_of_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : Person.Program.Caller.Provenance.ShapeMemcpyEntry s entry.cpu.integer)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
     (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
     (table : ∀ j < 32,
       let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      entry.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      entry.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (entry.cpu.integer.reg 2 - 48)).toNat ∧
       (entry.cpu.integer.reg 12).toNat ≤ (x - entry.cpu.integer.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -69,13 +69,13 @@ theorem shape_memcpy_return_of_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done resumed : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : Person.Program.Caller.Provenance.ShapeMemcpyEntry s entry.cpu.integer)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
     (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
     (table : ∀ j < 32,
       let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      entry.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      entry.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (entry.cpu.integer.reg 2 - 48)).toNat ∧
       (entry.cpu.integer.reg 12).toNat ≤ (x - entry.cpu.integer.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -162,13 +162,13 @@ read-only in the current process mapping. -/
 theorem wordcopy_table_of_permissions {P : Perm} {s : State}
     (initial : ∀ j < 32,
       let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      s.mem x = (Person.Orig.elfL.byte x).getD 0)
+      s.mem x = (Person.Program.Original.elfL.byte x).getD 0)
     (readOnly : ∀ j < 32, ¬ P.writable ((0x7d460 : Word) + BitVec.ofNat 64 j))
     (scratch : P.canWrite (s.reg 2 - 48) 48)
     (destination : P.canWrite (s.reg 10) (s.reg 12).toNat) :
     ∀ j < 32,
       let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      s.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      s.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (s.reg 2 - 48)).toNat ∧ (s.reg 12).toNat ≤ (x - s.reg 10).toNat := by
   intro j hj
   let x := (0x7d460 : Word) + BitVec.ofNat 64 j
@@ -192,7 +192,7 @@ private def shapeResume : List Row :=
 def ShapeResumePC (s : RV64Mixed.State) : Prop := s.integer.pc ∈ shapeResume.map Row.pc
 
 private theorem shape_no_syscall {img : RV64Mixed.Image} {s : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (inside : s.integer.pc ∈ shapeResume.map Row.pc) :
     img.fetch s.integer.pc ≠ some (.ordinary, 0x00000073) := by
   have plan : checked img.fetch 0x90a00 shapeResume = true :=
@@ -209,7 +209,7 @@ private theorem shape_no_syscall {img : RV64Mixed.Image} {s : RV64Mixed.State}
 private theorem shape_prefix_hw {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ShapeResumePC c.cpu) s t) :
     RegionRun img Perm.top shapeResume s.cpu t.cpu := by
@@ -220,14 +220,14 @@ private theorem shape_prefix_hw {OS : Type} {img : RV64Mixed.Image}
 
 private theorem shape_return_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
     {link : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.integer.pc = 0x90a00 ∨ s.integer.pc = 0x90a10)
     (ra : s.integer.reg 1 = link)
     (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
     (step : RV64Mixed.Step img P s t) :
     t.integer = s.integer.setPc link := by
-  have old : Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x00008067) := by
-    rw [Person.Orig.fetchL]
+  have old : Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00008067) := by
+    rw [Person.Program.Original.fetchL]
     rcases here with eq | eq <;> rw [eq] <;> decide +kernel
   have zones : ¬ Person.ConvHot.Dc.mem s.integer.pc ∧ ¬ Person.ConvHot.Dq.mem s.integer.pc := by
     rcases here with eq | eq <;> rw [eq] <;> decide
@@ -248,7 +248,7 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s done : NoCompiler.Deployment.Linux.Config OS} {link : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909f8)
     (saved : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = link)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -262,8 +262,8 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
   have initial := shape_prefix_hw image run
   obtain ⟨a, load, rest⟩ := take_region_step initial entry
   have aEq : a.integer = (s.cpu.integer.setReg 1 link).setPc 0x909fc := by
-    have left : Person.Orig.imgL.fetch s.cpu.integer.pc = some (.ordinary, 0x00813083) := by
-      rw [pc, Person.Orig.fetchL]
+    have left : Person.Program.Original.imgL.fetch s.cpu.integer.pc = some (.ordinary, 0x00813083) := by
+      rw [pc, Person.Program.Original.fetchL]
       decide +kernel
     have fetched : img.fetch s.cpu.integer.pc = some (.ordinary, 0x00813083) := by
       rcases image with rfl | rfl
@@ -284,8 +284,8 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
   have inside : ShapeResumePC a := by unfold ShapeResumePC; rw [aPc]; decide +kernel
   obtain ⟨b, pop, tail⟩ := take_region_step rest inside
   have bEq : b.integer = (a.integer.setReg 2 (a.integer.reg 2 + 16)).setPc 0x90a00 := by
-    have left : Person.Orig.imgL.fetch a.integer.pc = some (.ordinary, 0x01010113) := by
-      rw [aPc, Person.Orig.fetchL]
+    have left : Person.Program.Original.imgL.fetch a.integer.pc = some (.ordinary, 0x01010113) := by
+      rw [aPc, Person.Program.Original.fetchL]
       decide +kernel
     have fetched : img.fetch a.integer.pc = some (.ordinary, 0x01010113) := by
       rcases image with rfl | rfl
@@ -316,7 +316,7 @@ theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s done returned : NoCompiler.Deployment.Linux.Config OS} {link : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909f8) (_live : s.cpu.integer.exit = none)
     (saved : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = link)
     (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
@@ -327,8 +327,8 @@ theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
       returned.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ returned.cpu.integer.mem = s.cpu.integer.mem := by
   obtain ⟨stop, ra, sp, mem⟩ := shape_epilogue_endpoint image pc saved run
   have notSys : img.fetch done.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
-    have original : Person.Orig.imgL.fetch 0x90a00 = some (.ordinary, 0x00008067) := by
-      rw [Person.Orig.fetchL]
+    have original : Person.Program.Original.imgL.fetch 0x90a00 = some (.ordinary, 0x00008067) := by
+      rw [Person.Program.Original.fetchL]
       decide +kernel
     rw [stop]
     rcases image with rfl | rfl
@@ -350,13 +350,13 @@ theorem shape_copy_and_return {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done resumed beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : Person.Program.Caller.Provenance.ShapeMemcpyEntry s entry.cpu.integer)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
     (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
     (table : ∀ j < 32,
       let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      entry.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      entry.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (entry.cpu.integer.reg 2 - 48)).toNat ∧
       (entry.cpu.integer.reg 12).toNat ≤ (x - entry.cpu.integer.reg 10).toNat)
     (copy : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -409,7 +409,7 @@ theorem shape_empty_return_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : Person.Program.Caller.Provenance.ShapePrep s beforeRet.cpu.integer)
     (pc : beforeRet.cpu.integer.pc = 0x90a10)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset) (size : offset ≤ 192)
@@ -431,8 +431,8 @@ theorem shape_empty_return_effect {OS : Type} {img : RV64Mixed.Image}
     rcases prepared.next with ⟨_, _, stack, saved⟩ | copying
     · exact ⟨saved header, stack⟩
     · exact False.elim ((by decide : (0x90a10 : Word) ≠ 0x909f4) (pc.symm.trans copying.pc))
-  have source : Person.Orig.imgL.fetch 0x90a10 = some (.ordinary, 0x00008067) := by
-    rw [Person.Orig.fetchL]
+  have source : Person.Program.Original.imgL.fetch 0x90a10 = some (.ordinary, 0x00008067) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have notSys : img.fetch beforeRet.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [pc]
@@ -465,7 +465,7 @@ theorem shape_empty_return_of_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : Person.Program.Caller.Provenance.ShapePrep s beforeRet.cpu.integer)
     (pc : beforeRet.cpu.integer.pc = 0x90a10)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset) (size : offset ≤ 192)
@@ -494,7 +494,7 @@ theorem shape_call_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (outside : ∀ u : RV64Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
@@ -504,7 +504,7 @@ theorem shape_call_effect {OS : Type} {img : RV64Mixed.Image}
       offset + 4 + (u.reg 12).toNat ≤ 304)
     (table : ∀ u, Person.Program.Caller.Provenance.ShapeMemcpyEntry s.cpu.integer u →
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ShapeCallPC c.cpu) s t) :
@@ -543,8 +543,8 @@ theorem shape_call_effect {OS : Type} {img : RV64Mixed.Image}
       omega
   · obtain ⟨entry, call, beforeCopy⟩ := take_region_step rest (Or.inr (Or.inl copying.pc))
     have noSys : img.fetch a.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
-      have orig : Person.Orig.imgL.fetch 0x909f4 = some (.ordinary, 0x038080e7) := by
-        rw [Person.Orig.fetchL]
+      have orig : Person.Program.Original.imgL.fetch 0x909f4 = some (.ordinary, 0x038080e7) := by
+        rw [Person.Program.Original.fetchL]
         decide +kernel
       rw [copying.pc]
       rcases image with rfl | rfl
@@ -590,7 +590,7 @@ theorem shape_call_of_run {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (outside : ∀ u : RV64Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
@@ -600,7 +600,7 @@ theorem shape_call_of_run {OS : Type} {img : RV64Mixed.Image}
       offset + 4 + (u.reg 12).toNat ≤ 304)
     (table : ∀ u, Person.Program.Caller.Provenance.ShapeMemcpyEntry s.cpu.integer u →
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ShapeCallPC c.cpu) s t) :
@@ -630,14 +630,14 @@ theorem shape_call_at_site_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {caller : State} {entry returned : NoCompiler.Deployment.Linux.Config OS} {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : call ∈ helperCalls) (target : call.target = 0x909c8)
     (link : HelperEntry call caller entry.cpu.integer)
     (metadata : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
       call.outputOffset + 4 + (u.reg 12).toNat ≤ 304)
     (table : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ShapeCallPC c.cpu) entry returned) :
@@ -679,14 +679,14 @@ theorem shape_call_at_site {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {caller : State} {entry returned : NoCompiler.Deployment.Linux.Config OS} {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : call ∈ helperCalls) (target : call.target = 0x909c8)
     (link : HelperEntry call caller entry.cpu.integer)
     (metadata : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
       call.outputOffset + 4 + (u.reg 12).toNat ≤ 304)
     (table : ∀ u, ShapeMemcpyEntry entry.cpu.integer u →
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ShapeCallPC c.cpu) entry returned) :

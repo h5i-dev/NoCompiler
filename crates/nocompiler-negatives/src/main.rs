@@ -10,7 +10,7 @@ Runs every case of tests/regression/negative/cases.toml; exit 1 when a semantic 
 positive control is rejected, an xfail case is fixed, or a case cannot run.
 
 --root DIR   repository root (default: .)
---file FILE  manifest (default: ROOT/tests/negative/cases.toml)
+--file FILE  manifest (default: ROOT/tests/regression/negative/cases.toml)
 --bin DIR    the release binaries for `{bin}` (default: $CARGO_TARGET_DIR/release or ROOT/target/release)
 --only TEXT  only cases whose id contains TEXT
 --lean       also build the Lean modules of `lean` cases (CI's `lake build` already does)

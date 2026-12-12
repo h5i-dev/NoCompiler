@@ -222,14 +222,14 @@ theorem copy_rank {s t : State}
   exact post
 
 private theorem elfBinding {img : RV64Mixed.Image}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
-  have source : bindB Person.Orig.imgL code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
+  have source : bindB Person.Program.Original.imgL code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   rcases image with rfl | rfl
   · exact source
   · rw [bindB_eq] at source ⊢
-    rw [bindF_congr (g := Person.Orig.imgL.fetch), source]
+    rw [bindF_congr (g := Person.Program.Original.imgL.fetch), source]
     intro k hk
     let addr := code.base + BitVec.ofNat 64 (4*k)
     have unchanged : (List.range code.words.size).all (fun k =>
@@ -244,7 +244,7 @@ existing rank in s1 and separation from the two tensor pointer fields. -/
 theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (rank : (s.cpu.integer.reg 9).toNat ≤ 4)
@@ -268,9 +268,9 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {pc : Word} {word : BitVec 32} {base src : Reg} {offset : BitVec 12}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (atPc : s.cpu.integer.pc = pc)
-    (fetched : Person.Orig.imgL.fetch pc = some (.ordinary, word))
+    (fetched : Person.Program.Original.imgL.fetch pc = some (.ordinary, word))
     (outsideConv : ¬ Person.ConvHot.Dc.mem pc) (outsideRequant : ¬ Person.ConvHot.Dq.mem pc)
     (notSys : word ≠ 0x00000073)
     (decoded : RV64Mixed.decodeFetched (.ordinary, word) =
@@ -301,7 +301,7 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x924d0) (dst : s.cpu.integer.reg 10 = dims)
     (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
     (rank : Person.Program.Tensor.Shape.EvalTensorRank s.cpu.integer.mem tensor)
@@ -309,7 +309,7 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
     (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x00b52223)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00b52223) =
       some (.integer (.store .sw 10 11 4)) by decide) edge
   have addr : ea s.cpu.integer 10 4 = dims + 4 := by
@@ -335,14 +335,14 @@ theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x92580) (dst : s.cpu.integer.reg 11 = dims)
     (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
     (separate : ∀ i < 8, 4 ≤ (tensor + 8 + BitVec.ofNat 64 i - dims).toNat)
     (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x0005a023)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x0005a023) =
       some (.integer (.store .sw 11 0 0)) by decide) edge
   have addr : ea s.cpu.integer 11 0 = dims := by

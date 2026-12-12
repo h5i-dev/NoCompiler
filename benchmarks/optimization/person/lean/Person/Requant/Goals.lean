@@ -19,7 +19,7 @@ open NoCompiler NoCompiler.Rel Person.RqFastL4
 
 set_option maxRecDepth 100000
 
-namespace Person.RqGoals
+namespace Person.Requant.Goals
 
 theorem slow_1 : HandGoal hg_slow_1 := by unfold hg_slow_1; rq_bv
 theorem goal_2 : HandGoal hg_goal_2 := by unfold hg_goal_2; rq_bv
@@ -34,4 +34,4 @@ theorem goal_10 : HandGoal hg_goal_10 := by unfold hg_goal_10; rq_bv
 theorem goal_11 : HandGoal hg_goal_11 := by unfold hg_goal_11; rq_bv
 theorem goal_12 : HandGoal hg_goal_12 := by unfold hg_goal_12; rq_bv
 
-end Person.RqGoals
+end Person.Requant.Goals

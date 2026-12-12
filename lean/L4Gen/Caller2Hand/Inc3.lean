@@ -4,8 +4,8 @@ open NoCompiler.ISA.RV64.Rel
 
 /-!
 **A hand-proved region equivalence** for the multi-region example (docs/specification/replacement.md,
-"Hand-proved regions"): `inc3` of `examples/l4gen/caller2.elf` (`addi a0,a0,1; addi a0,a0,2; ret`)
-against `examples/l4gen/inc3_fast.s` (`addi a0,a0,3; nop; ret`), proved without the checkers:
+"Hand-proved regions"): `inc3` of `tests/fixtures/l4gen/caller2.elf` (`addi a0,a0,1; addi a0,a0,2; ret`)
+against `tests/fixtures/l4gen/inc3_fast.s` (`addi a0,a0,3; nop; ret`), proved without the checkers:
 both straight-line runs (`NoCompiler.ISA.RV64.Rel.Composition.RegionHand.straight`) end in the same state. The multi-region generator
 uses this theorem in place of the checker's `regionEq_typed` for the region.
 -/

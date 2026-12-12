@@ -179,7 +179,7 @@ private def rankNe : Path := [(eqT rAL (Tm.shift limT rAL), false)]
 def rows : List (Path × Tm × Bool) :=
   [(factsPath coordinates, norm (NLemma.ltT (.rop .sub cell oT) lT), true),
     (factsPath coordinates ++ factsPath gapFacts, stackQuery, true),
-    ([], norm (eqT (.rop .mul (SL.sT Person.LevelDec.decV SL.N) (.lit 1)) lT), true),
+    ([], norm (eqT (.rop .mul (SL.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SL.N) (.lit 1)) lT), true),
     (rankNe, norm (eqT cell (Tm.shift limT cell)), false)]
 
 theorem rows_ok : TabOk rows := by
@@ -210,9 +210,9 @@ theorem rows_ok : TabOk rows := by
     rw [cellW, shiftedCellW] at e
     bv_omega
 
-def dec := decTabSub rows Person.LevelDec.decV
+def dec := decTabSub rows Person.Conv.FastPath.Reorder.LevelDecision.decV
 
-theorem dec_sound : DecSound dec := decTabSub_sound rows_ok Person.LevelDec.decV_sound
+theorem dec_sound : DecSound dec := decTabSub_sound rows_ok Person.Conv.FastPath.Reorder.LevelDecision.decV_sound
 
 theorem visit_checked :
     spec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec PairCellReorder.originalCert.out
@@ -225,7 +225,7 @@ private def framePath := factsPath coordinates ++ factsPath gapFacts ++ factsPat
 stack slot across its output store. -/
 theorem stack_slot_disjoint {ρ : Env} (path : framePath.Holds ρ) {off width : Nat}
     (positive : 0 < width) (fits : off + width ≤ 2384) :
-    (disjT cell (Person.Fast.PairCellFrame.slot off) 1 width).B ρ = true := by
+    (disjT cell (Person.Conv.FastPath.PairCell.Frame.slot off) 1 width).B ρ = true := by
   have fromHead : (factsPath coordinates ++ factsPath gapFacts).Holds ρ :=
     fun e he => path e (List.mem_append_left _ he)
   have inOut := within_output (fun e h => fromHead e (List.mem_append_left _ h))
@@ -241,9 +241,9 @@ theorem stack_slot_disjoint {ρ : Env} (path : framePath.Holds ρ) {off width : 
   simp only [spSmall, Tm.B_br, Tm.W_lit, Tm.W_var, evalBr, BitVec.ult] at small
   have spBound : (ρ.w 2).toNat < 2 ^ 60 := of_decide_eq_true small
   let a := cell.W ρ
-  let b := (Person.Fast.PairCellFrame.slot off).W ρ
+  let b := (Person.Conv.FastPath.PairCell.Frame.slot off).W ρ
   have bNat : b.toNat = (ρ.w 2).toNat + off := by
-    simp only [b, Person.Fast.PairCellFrame.slot, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR,
+    simp only [b, Person.Conv.FastPath.PairCell.Frame.slot, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR,
       BitVec.toNat_add, BitVec.toNat_ofNat]
     rw [Nat.mod_eq_of_lt (by omega : off < 2^64), Nat.mod_eq_of_lt (by omega)]
   have endNat : (b + BitVec.ofNat 64 width).toNat = b.toNat + width := by
@@ -274,7 +274,7 @@ theorem stack_slot_disjoint {ρ : Env} (path : framePath.Holds ρ) {off width : 
 
 def frameRows : List (Path × Tm × Bool) :=
   (List.range 30).map fun i =>
-    (framePath, norm (disjT cell (Person.Fast.PairCellFrame.slot (2040 + 8 * i)) 1 8), true)
+    (framePath, norm (disjT cell (Person.Conv.FastPath.PairCell.Frame.slot (2040 + 8 * i)) 1 8), true)
 
 theorem frameRows_ok : TabOk frameRows := by
   intro row member ρ hp
@@ -434,7 +434,7 @@ the same store addresses that the legacy frame table checked. -/
 theorem stack_rows_accepted :
     (List.range 30).all (fun i =>
       segmentDec (factsPath spec.C.facts)
-        (norm (disjT Person.Fast.PairCellFrame.outCell (Person.Fast.PairCellFrame.slot (2040 + 8 * i)) 1 8))
+        (norm (disjT Person.Conv.FastPath.PairCell.Frame.outCell (Person.Conv.FastPath.PairCell.Frame.slot (2040 + 8 * i)) 1 8))
         == some true) = true := by
   decide +kernel
 

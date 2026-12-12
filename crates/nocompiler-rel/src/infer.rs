@@ -1475,7 +1475,7 @@ mod hint_tests {
         // and the text front end takes it
         assert!(
             crate::certificate::parse_certificate_lean(
-                crate::certificate::Isa::Rv64,
+                crate::certificate::Target::Riscv64,
                 &t,
                 None,
                 None,

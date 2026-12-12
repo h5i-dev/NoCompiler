@@ -4,7 +4,7 @@ import Person.Fast.RightCellReplay
 its two lanes, using the existing checked packed-buffer invariant. -/
 namespace Person.Fast.RightDotValues
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.ConvCmp
+open Person.Conv.FastPath.Compare
 
 def filterLane (ρ : Env) (s : State) (lane : Fin 2) : Nat → Int :=
   fW s.mem (ρ.w 16) (ρ.w 31).toNat (2 * (ρ.w 39).toNat + lane.val)
@@ -25,7 +25,7 @@ theorem scalar_lanes {s f : State} {ρ : Env} {n : Nat}
   have words := PairCellRightSegment.packed_values packed
     (show (ρ.w 31).toNat = 8 * (ρ.w 42).toNat by rw [chunks]; exact depth)
   rw [dot.2.2.2.2.2.2.1, sp]
-  rw [Person.NestVal.pd_accR _ _ _ n (filterLane ρ s 0) (filterLane ρ s 1)]
+  rw [Person.Conv.FastPath.Folds.pd_accR _ _ _ n (filterLane ρ s 0) (filterLane ρ s 1)]
   · have size : 8 * n ≤ 256 := depth ▸ small
     apply cmp_lanes n size
     · intro i _

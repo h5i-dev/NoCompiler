@@ -103,22 +103,22 @@ theorem dom_mem_append {D1 D2 : Machine.Dom w} {x : BitVec w} :
   simp [Machine.Dom.mem, List.any_append]
 
 /-- **Generic identity-suffix simulation**: if along a finished original run `l →* l'` inside `D`,
-    every visited state `u ∈ inP M D` fetches the exact same instruction in `imgL` and `imgR`,
+    every visited state `u ∈ MultiRegion.inP M D` fetches the exact same instruction in `imgL` and `imgR`,
     is not a syscall/handoff, and all its memory reads miss `Z`, then starting from `r` agreeing
     with `l` modulo `Z`, `imgR` matches the run step-for-step inside `D` ending at `r'` with
     `AgM M.L Z l' r'`. -/
 theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     {D : Machine.Dom w} {Z : BitVec w → Prop} {l r l' : M.L.State}
-    (runL : Core.Run (M.step E imgL) (inP M D) l l')
-    (hfetch : ∀ u, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
+    (runL : Core.Run (M.step E imgL) (MultiRegion.inP M D) l l')
+    (hfetch : ∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l u → MultiRegion.inP M D u →
       M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = M.fetch imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u))
-    (hnh : ∀ u, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
+    (hnh : ∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l u → MultiRegion.inP M D u →
       ¬ M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u))
-    (hmiss : ∀ u, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
+    (hmiss : ∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l u → MultiRegion.inP M D u →
       ∀ i ops, M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = some i → M.L.lower i = some ops →
         ∀ e ∈ (MOp.run M.L.I ops (M.L.view u)).2, MissesRd Z e)
     (ag : AgM M.L Z l r) :
-    ∃ r', Core.Run (M.step E imgR) (inP M D) r r' ∧ AgM M.L Z l' r' := by
+    ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) r r' ∧ AgM M.L Z l' r' := by
   induction runL generalizing r with
   | @done s hdone =>
     exact ⟨r, .done (fun hr => hdone ((inP_ag M ag).mpr hr)), ag⟩
@@ -127,7 +127,7 @@ theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     have hn := hnh u (.refl _) hu
     have hm := hmiss u (.refl _) hu
     obtain ⟨r1, stR, ag1⟩ := M.step_congr st hn hf hm ag
-    have hrD : inP M D r := (inP_ag M ag).mp hu
+    have hrD : MultiRegion.inP M D r := (inP_ag M ag).mp hu
     obtain ⟨r', runR, ag'⟩ := ih
       (fun x hx hxD => hfetch x (.step hu st hx) hxD)
       (fun x hx hxD => hnh x (.step hu st hx) hxD)
@@ -141,9 +141,9 @@ theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
 def Seg.ofOutOfPlace (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
     (D : Machine.Dom w) (e T : BitVec w) (Pre : M.L.State → Prop)
     (hjump : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → AgM M.L Z l r →
-      ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧ NoCompiler.Rel.Replacement.Ctx.pcOf M.L rT = T ∧
-        ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
-          ∃ r', Core.Run (M.step E imgR) (inP M D) rT r' ∧ AgM M.L Z l' r') :
+      ∃ rT, Core.Steps (M.step E imgR) (MultiRegion.inP M D) r rT ∧ NoCompiler.Rel.Replacement.Ctx.pcOf M.L rT = T ∧
+        ∀ l', Core.Run (M.step E imgL) (MultiRegion.inP M D) l l' →
+          ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) rT r' ∧ AgM M.L Z l' r') :
     Seg M E imgL imgR Z where
   D := D
   e := e
@@ -166,22 +166,22 @@ theorem hotPatch_match (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     {Guard : M.L.State → Prop} {Post : M.L.State → M.L.State → Prop}
     {l r l' : M.L.State}
     (hpost_ag : ∀ u v, AgM M.L Z u v → Post u v)
-    (hjump : ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧
-      (Guard l → ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
-        ∃ r', Core.Run (M.step E imgR) (inP M D) rT r' ∧ Post l' r') ∧
+    (hjump : ∃ rT, Core.Steps (M.step E imgR) (MultiRegion.inP M D) r rT ∧
+      (Guard l → ∀ l', Core.Run (M.step E imgL) (MultiRegion.inP M D) l l' →
+        ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) rT r' ∧ Post l' r') ∧
       (¬ Guard l →
-        ∃ l_k r_k, Core.Run (M.step E imgL) (inP M D) l_k l' ∧
-          Core.Steps (M.step E imgR) (inP M D) rT r_k ∧
+        ∃ l_k r_k, Core.Run (M.step E imgL) (MultiRegion.inP M D) l_k l' ∧
+          Core.Steps (M.step E imgR) (MultiRegion.inP M D) rT r_k ∧
           AgM M.L Z l_k r_k ∧
-          (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+          (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
             M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = M.fetch imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u)) ∧
-          (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+          (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
             ¬ M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u)) ∧
-          (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+          (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
             ∀ i ops, M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = some i → M.L.lower i = some ops →
               ∀ e ∈ (MOp.run M.L.I ops (M.L.view u)).2, MissesRd Z e)))
-    (runL : Core.Run (M.step E imgL) (inP M D) l l') :
-    ∃ r', Core.Run (M.step E imgR) (inP M D) r r' ∧ Post l' r' := by
+    (runL : Core.Run (M.step E imgL) (MultiRegion.inP M D) l l') :
+    ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) r r' ∧ Post l' r' := by
   obtain ⟨rT, stJump, hfast, hfalse⟩ := hjump
   by_cases hg : Guard l
   · obtain ⟨r', runR, hpost⟩ := hfast hg l' runL
@@ -195,19 +195,19 @@ theorem hotPatch_match (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
 def Seg.ofHotPatch (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
     (D : Machine.Dom w) (e : BitVec w) (Pre Guard : M.L.State → Prop)
     (hmatch : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → AgM M.L Z l r →
-      ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
-      ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧
-        (Guard l → ∀ l'', Core.Run (M.step E imgL) (inP M D) l l'' →
-          ∃ r', Core.Run (M.step E imgR) (inP M D) rT r' ∧ AgM M.L Z l'' r') ∧
+      ∀ l', Core.Run (M.step E imgL) (MultiRegion.inP M D) l l' →
+      ∃ rT, Core.Steps (M.step E imgR) (MultiRegion.inP M D) r rT ∧
+        (Guard l → ∀ l'', Core.Run (M.step E imgL) (MultiRegion.inP M D) l l'' →
+          ∃ r', Core.Run (M.step E imgR) (MultiRegion.inP M D) rT r' ∧ AgM M.L Z l'' r') ∧
         (¬ Guard l →
-          ∃ l_k r_k, Core.Run (M.step E imgL) (inP M D) l_k l' ∧
-            Core.Steps (M.step E imgR) (inP M D) rT r_k ∧
+          ∃ l_k r_k, Core.Run (M.step E imgL) (MultiRegion.inP M D) l_k l' ∧
+            Core.Steps (M.step E imgR) (MultiRegion.inP M D) rT r_k ∧
             AgM M.L Z l_k r_k ∧
-            (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+            (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
               M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = M.fetch imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u)) ∧
-            (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+            (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
               ¬ M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u)) ∧
-            (∀ u, Core.Steps (M.step E imgL) (inP M D) l_k u → inP M D u →
+            (∀ u, Core.Steps (M.step E imgL) (MultiRegion.inP M D) l_k u → MultiRegion.inP M D u →
               ∀ i ops, M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = some i → M.L.lower i = some ops →
                 ∀ e ∈ (MOp.run M.L.I ops (M.L.view u)).2, MissesRd Z e))) :
     Seg M E imgL imgR Z where

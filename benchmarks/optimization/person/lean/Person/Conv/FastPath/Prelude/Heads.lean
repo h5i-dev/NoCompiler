@@ -9,9 +9,9 @@ open NoCompiler.ISA.RV64.Rel
 /-! Exact-image convolution prelude endpoints and their frame agreement. -/
 set_option maxHeartbeats 2500000
 
-namespace Person.Fast.Heads
+namespace Person.Conv.FastPath.Prelude.Heads
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Logic
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 open PersonFullUse PersonEndpointUse NoCompiler.Rel.Reorder
 
@@ -37,7 +37,7 @@ private theorem leftKeeps : leftOutputs.all (fun o =>
 theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
     (memberOut : o ∈ leftOutputs)
     (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u) :
-    Person.ConvKept.KeptL s u := by
+    Person.Conv.FastPath.Kept.KeptL s u := by
   let ρ := Gen.entryEnv (M := mach cLc) s
   have hm : u.mem = o.1.mem.M ρ := rep.2.2.2.2.1
   intro k member
@@ -65,13 +65,13 @@ theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
 theorem left_prefix {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
-    NoCompiler.Deployment.RV64.bindB Person.Orig.imgL cLc = true ∧
+    NoCompiler.Deployment.RV64.bindB Person.Program.Original.imgL cLc = true ∧
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
-      Person.ConvKept.KeptL s u) ∧
+      Person.Conv.FastPath.Kept.KeptL s u) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
-  refine ⟨Person.ConvFinal.bindL, ?_⟩
+  refine ⟨Person.Conv.FinalImage.bindL, ?_⟩
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s LPrelude.entry pc live trivial
   refine applyPlan PersonFinalMatches.left leftPlan rep link ?_ run ?_
   · intro f hf
@@ -101,14 +101,14 @@ the image difference agree at the two original-code endpoints. -/
 theorem original_on_candidate_data (T : Typed.TokEnv) {a}
     {s t finish : State} {Z : Word → Prop}
     (entry : Entry Drc Person.ConvHot.ec s)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a s)
-    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a s).readable x → ¬ Z x)
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s)
+    (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a s).readable x → ¬ Z x)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
     (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s finish) :
     ∃ viewed, Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) t viewed ∧
       NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finish viewed :=
-  NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.ConvCodes.hneL run
-    (Person.ConvOrigExit.execDone T entry pre) data
+  NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.Conv.Code.hneL run
+    (Person.Conv.Original.Exit.execDone T entry pre) data
 
 /-- Synchronize the original prelude with the original code executed over
 candidate data. The run suffix needed by the reorder proof is transported
@@ -116,8 +116,8 @@ from the same cut as the concrete original proof. -/
 theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
     {s t u finish : State} {Z : Word → Prop}
     (entry : Entry Drc Person.ConvHot.ec s)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a s)
-    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a s).readable x → ¬ Z x)
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s)
+    (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a s).readable x → ¬ Z x)
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
     (took : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u)
     (tail : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) u finish) :
@@ -125,8 +125,8 @@ theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
       NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z u v ∧
       Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) v viewed ∧
       NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finish viewed := by
-  let P := (Person.ConvOrigExit.σL.spec T).perm a s
-  let Done := (Person.ConvOrigExit.σL.spec T).Done a s
+  let P := (Person.Conv.Original.Exit.σL.spec T).perm a s
+  let Done := (Person.Conv.Original.Exit.σL.spec T).Done a s
   have sync {x y : State}
       (steps : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) x y) :
       Core.Exec (Step cLc P) (inDom Drc) Done x →
@@ -143,13 +143,13 @@ theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
         obtain ⟨_, permitted⟩ := someStep
         have exactStep := permitted.restrict first
         obtain ⟨z', zStep, matched⟩ :=
-          NoCompiler.ISA.RV64.Rel.Replacement.Congr.step_congrZ reads exactStep (Person.ConvCodes.hneL _ inside) agree
+          NoCompiler.ISA.RV64.Rel.Replacement.Congr.step_congrZ reads exactStep (Person.Conv.Code.hneL _ inside) agree
         obtain ⟨w, steps, post, finish⟩ := ih (next _ exactStep) z' matched
         exact ⟨w, .step ((NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_inDom agree).mp inside)
           (zStep.mono (Machine.Perm.le_top _)) steps, post, finish⟩
-  obtain ⟨v, steps, cut, exec⟩ := sync took (Person.ConvOrigExit.execDone T entry pre) t data
+  obtain ⟨v, steps, cut, exec⟩ := sync took (Person.Conv.Original.Exit.execDone T entry pre) t data
   obtain ⟨viewed, viewTail, same⟩ :=
-    NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.ConvCodes.hneL tail exec cut
+    NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.Conv.Code.hneL tail exec cut
   exact ⟨v, viewed, steps, cut, viewTail, same⟩
 
 private theorem replay_permissions {code : Code} {domain : Dom} {P : Perm}
@@ -188,23 +188,23 @@ private theorem replay_permissions {code : Code} {domain : Dom} {P : Perm}
 /-- Data permissions for the original at every reached replay source. -/
 theorem original_replay_permissions (T : Typed.TokEnv) {a} {s : State}
     (entry : Entry Drc Person.ConvHot.ec s)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a s) :
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a s) :
     ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u →
       inDom Drc u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc u v →
       ∀ i, cLc.instr u.pc = some i →
-      InstrOk ((Person.ConvOrigExit.σL.spec T).perm a s) i u :=
-  replay_permissions (Person.ConvOrigExit.execDone T entry pre)
+      InstrOk ((Person.Conv.Original.Exit.σL.spec T).perm a s) i u :=
+  replay_permissions (Person.Conv.Original.Exit.execDone T entry pre)
 
 /-- Data permissions for the candidate body, within its checked domain.
 The patch epilogue uses its own frame and is outside this typed result. -/
 theorem candidate_body_permissions (T : Typed.TokEnv) {a} {s : State}
-    (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 s)
-    (pre : (Person.ConvCandPre.σB.spec T).pre a s) :
-    ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.ConvCandBody.DmB) s u →
-      inDom Person.ConvCandBody.DmB u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF u v →
+    (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 s)
+    (pre : (Person.Conv.FastPath.CandidatePre.σB.spec T).pre a s) :
+    ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.Conv.FastPath.CandidateBody.DmB) s u →
+      inDom Person.Conv.FastPath.CandidateBody.DmB u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF u v →
       ∀ i, cRcF.instr u.pc = some i →
-      InstrOk ((Person.ConvCandPre.σB.spec T).perm a s) i u :=
-  replay_permissions (Person.ConvCompose.exec_of_meets (Person.ConvCandBody.meetsB T) entry pre)
+      InstrOk ((Person.Conv.FastPath.CandidatePre.σB.spec T).perm a s) i u :=
+  replay_permissions (Person.Conv.Compose.exec_of_meets (Person.Conv.FastPath.CandidateBody.meetsB T) entry pre)
 
 private theorem jumpShape :
     ((play RJump.code Drc RJump.cuts RJump.fuel RJump.entry [] RJump.tree).getD []).all
@@ -266,18 +266,18 @@ including the adjusted stack arguments and preserved capabilities. -/
 theorem candidate_typed_body (T : Typed.TokEnv) {ι : Logic.Val} {F : Typed.TokFp} {s : State}
     (entry : Entry Person.ConvGuard.DI Person.ConvGuard.eI s)
     (hyp : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (lo : 2384 ≤ (s.reg Reg.sp).toNat) (hi : (s.reg Reg.sp).toNat ≤ 2 ^ 60) :
     ∃ u, Core.Run (Step Person.ConvGuard.codeI Perm.top) (inDom Person.ConvGuard.DI) s u ∧
       Person.ConvGuard.EndFacts s u ∧
-      Person.ConvCandPre.σB.Pre T (Person.ConvCandPre.shift ι) F u := by
+      Person.Conv.FastPath.CandidatePre.σB.Pre T (Person.Conv.FastPath.CandidatePre.shift ι) F u := by
   obtain ⟨u, run, facts⟩ := Person.ConvGuard.patch_end entry.pc entry.live entry.ret
-    entry.retAligned (Person.ConvCandExit.runPre hyp guard entry.sp entry.retAligned)
-  obtain ⟨d8, d, od, od2⟩ := Person.ConvCandPre.guard_iota T pre guard
+    entry.retAligned (Person.Conv.FastPath.CandidateExit.runPre hyp guard entry.sp entry.retAligned)
+  obtain ⟨d8, d, od, od2⟩ := Person.Conv.FastPath.CandidatePre.guard_iota T pre guard
   exact ⟨u, run_iff_core.mp run, facts,
-    Person.ConvCandPre.pre_body T pre layout lo hi d8 d od od2 facts.sp facts.args facts.frame
+    Person.Conv.FastPath.CandidatePre.pre_body T pre layout lo hi d8 d od od2 facts.sp facts.args facts.frame
       (fun k hk => by rw [show u.reg Reg.sp = _ from facts.sp]; exact facts.stackArgs k hk)⟩
 
 private theorem setupShape :
@@ -306,13 +306,13 @@ theorem candidate_setup {s sf : State} {n : Nat}
     exact ⟨pc_of_output hu check.1.1, hu.2.1, ra, sp⟩
 
 private def packEnv (t : State) : Env :=
-  { Gen.entryEnv (M := PersonInitialMap.IM) t with
+  { Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) t with
     w := fun i => match i with
       | 32 => 0 | 33 => t.reg 2 | 34 => t.reg 16 | 35 => t.reg 26 | 36 => t.reg 1
       | 37 => t.reg 9 | 38 => t.reg 18 | 39 => t.reg 19 | 40 => t.reg 20
       | 41 => t.reg 21 | 42 => t.reg 22 | 43 => t.reg 23 | 44 => t.reg 24
       | 45 => t.reg 25 | 46 => t.reg 27
-      | _ => (Gen.entryEnv (M := PersonInitialMap.IM) t).w i
+      | _ => (Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) t).w i
     m := fun _ => t.mem }
 
 private def packRegs : List (Reg × Tm) :=
@@ -342,10 +342,10 @@ theorem map_entry_at_pack_head {t : State}
     (side : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16)
     (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1)
     (link : aligned (t.reg 1) 4) :
-    ∃ ρ, PersonInitialMap.MapEntry ρ t := by
+    ∃ ρ, Person.Conv.FastPath.Prelude.InitialMap.MapEntry ρ t := by
   let ρ := packEnv t
-  have ret : PersonInitialMap.IM.retOk (ρ.w 1) := link
-  have regs : ∀ q ∈ packRegs, PersonInitialMap.IM.reg t q.1.val = q.2.W ρ := by
+  have ret : Person.Conv.FastPath.Prelude.InitialMap.IM.retOk (ρ.w 1) := link
+  have regs : ∀ q ∈ packRegs, Person.Conv.FastPath.Prelude.InitialMap.IM.reg t q.1.val = q.2.W ρ := by
     intro q h
     simp only [packRegs, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
@@ -376,10 +376,10 @@ theorem map_entry_at_pack_head {t : State}
         simpa using above
     · change (!decide (t.reg 16 + 2 * t.reg 26 - 1 < t.reg 16)) = true
       simpa using noWrap
-  have cut : CutHolds (M := PersonInitialMap.IM) PersonInitialMap.II.ra
-      PersonInitialMap.J.C ρ (ρ.w PersonInitialMap.II.ra) t t :=
+  have cut : CutHolds (M := Person.Conv.FastPath.Prelude.InitialMap.IM) Person.Conv.FastPath.Prelude.InitialMap.II.ra
+      Person.Conv.FastPath.Prelude.InitialMap.J.C ρ (ρ.w Person.Conv.FastPath.Prelude.InitialMap.II.ra) t t :=
     ⟨pc, pc, live, live, trivial, trivial, regs, regs, rfl, rfl, facts⟩
-  have inv : PersonInitialMap.J.Inv PersonInitialMap.IM PersonInitialMap.II ρ.w ρ 0 t :=
+  have inv : Person.Conv.FastPath.Prelude.InitialMap.J.Inv Person.Conv.FastPath.Prelude.InitialMap.IM Person.Conv.FastPath.Prelude.InitialMap.II ρ.w ρ 0 t :=
     ⟨ρ, cut, ret, rfl, (fun _ _ => rfl), rfl, (fun _ _ => rfl),
       (fun _ _ => rfl), (fun _ h => (BitVec.not_lt_zero h).elim)⟩
   refine ⟨ρ, rfl, inv, ?_⟩
@@ -394,10 +394,10 @@ theorem ready_at_pack_head {t : State}
     (stack : t.reg 2 < 0x1000000000000000)
     (side : t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16)
     (noWrap : t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1)
-    (height : PersonInitialMap.HasHeight (t.reg 2) t.mem)
+    (height : Person.Conv.FastPath.Prelude.InitialMap.HasHeight (t.reg 2) t.mem)
     (link : aligned (t.reg 1) 4)
     (pairZero : loadVal .ld t.mem (t.reg 2 + 88) = 0#64) :
-    ∃ ρ, PersonInitialMap.Ready ρ t := by
+    ∃ ρ, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t := by
   obtain ⟨ρ, entry⟩ := map_entry_at_pack_head pc live buffer count filter
     positive bound stack side noWrap link
   exact ⟨ρ, entry, height, link, pairZero⟩
@@ -415,7 +415,7 @@ private theorem unsignedWordLoad_value {ρ : Env} {term : Tm}
     case lwu =>
       exact ⟨_, Person.ConvGuard.lwu_eq _ _⟩
 
-private theorem packStartPins : PersonInitialMap.bodyOuts.all (fun o =>
+private theorem packStartPins : Person.Conv.FastPath.Prelude.InitialMap.bodyOuts.all (fun o =>
     if o.1.pc == some 0x10e3f0 then
       (get o.1 10 == nf (.rop .add (get o.1 2) (.lit 136))) &&
       (get o.1 12 == get o.1 16) && (get o.1 1 == .var 1) &&
@@ -427,32 +427,32 @@ private theorem packStartPins : PersonInitialMap.bodyOuts.all (fun o =>
 private def packPairSlot (o : Rel.Side) : Tm :=
   .ld .ld o.mem (.rop .add (.var 2) (.lit 88))
 
-private theorem packPairZero : PersonInitialMap.bodyOuts.all (fun o =>
+private theorem packPairZero : Person.Conv.FastPath.Prelude.InitialMap.bodyOuts.all (fun o =>
     if o.1.pc == some 0x10e3f0 then nf (packPairSlot o.1) == .lit 0 else true) = true := by
   decide +kernel
 
 /-- The remaining placement, size and saved-height facts at the
 reachable packing endpoint. -/
 def PackBounds (s : State) : Prop :=
-  ∀ o ∈ PersonInitialMap.bodyOuts, o.1.pc = some 0x10e3f0 →
-    o.2.Holds (Gen.entryEnv (M := PersonInitialMap.IM) s) →
-    ∀ t, Rep PersonInitialMap.IM 1 (Gen.entryEnv (M := PersonInitialMap.IM) s) o.1 t →
+  ∀ o ∈ Person.Conv.FastPath.Prelude.InitialMap.bodyOuts, o.1.pc = some 0x10e3f0 →
+    o.2.Holds (Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) s) →
+    ∀ t, Rep Person.Conv.FastPath.Prelude.InitialMap.IM 1 (Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) s) o.1 t →
       t.reg 26 ≤ 256 ∧
       (t.reg 16 + 2 * t.reg 26 ≤ t.reg 2 ∨ t.reg 2 + 2384 ≤ t.reg 16) ∧
       t.reg 16 ≤ t.reg 16 + 2 * t.reg 26 - 1 ∧
-      PersonInitialMap.HasHeight (t.reg 2) t.mem
+      Person.Conv.FastPath.Prelude.InitialMap.HasHeight (t.reg 2) t.mem
 
 /-- The body replay checks the initial pack destination, counter, source
 and link. The remaining bounds supply the checked MapSpec invariant. -/
 theorem body_layout_of_pack_bounds {s : State}
     (entryLink : aligned (s.reg 1) 4) (entrySP : s.reg 2 < 0x1000000000000000)
     (bounds : PackBounds s) :
-    PersonInitialMap.BodyLayout s := by
+    Person.Conv.FastPath.Prelude.InitialMap.BodyLayout s := by
   intro o member pc path t rep
   have pins := List.all_eq_true.mp packStartPins o member
   simp only [pc, beq_self_eq_true, ite_true, Bool.and_eq_true, beq_iff_eq] at pins
   obtain ⟨⟨⟨⟨⟨⟨bufferTerm, filterTerm⟩, linkTerm⟩, positiveTerm⟩, depthTerm⟩, unsignedTerm⟩, spTerm⟩ := pins
-  let ρ := Gen.entryEnv (M := PersonInitialMap.IM) s
+  let ρ := Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) s
   have regs (r : Nat) (hr : r < 32) : Rel.regN t r = (get o.1 r).W ρ := rep.2.2.1 r hr
   have buffer : t.reg 10 = t.reg 2 + 136 := by
     change Rel.regN t 10 = Rel.regN t 2 + 136
@@ -530,4 +530,4 @@ theorem agree_after_heads {s t u v : State} {ZL ZR Z : Word → Prop}
 #print axioms body_layout_of_pack_bounds
 #print axioms candidate_typed_body
 #print axioms agree_after_heads
-end Person.Fast.Heads
+end Person.Conv.FastPath.Prelude.Heads

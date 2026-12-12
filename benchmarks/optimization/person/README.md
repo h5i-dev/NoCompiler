@@ -8,7 +8,7 @@ file by a branchless 76-byte candidate (`benchmarks/optimization/person/requant/
 
 ## The theorem
 
-`Person.L4FastFull.person_l4_fast_full` (axioms: see below): for coupled Linux handoffs of the
+`Person.Requant.Full.person_l4_fast_full` (axioms: see below): for coupled Linux handoffs of the
 original and the patched file (same auxiliary vector and floating-point registers, system calls
 answered by a fixed environment), both code images are loaded, and every run of the original from
 its initial state is matched by the candidate's from its own (`Core.TotalRefine`). The results are
@@ -17,15 +17,18 @@ The statement compares the original with the candidate (never with a functional 
 
 It is built from:
 - the region: `Person.RqFastL4.region_equiv` (module `Person.Requant.Region`), the standard pipeline (`nocompiler-rel prove
-  … --kernel`, Stage2 split into `RqFastL4{Defs,Tab,Rel}`) with the 12 goals the path checker leaves
-  proved by `bv_decide` (`RqGoals`, one tactic `rq_bv` in `RqBv` for all twelve, toolkit `RqTk`;
+  … --kernel`, Stage2 split into `Person.Requant.{Defs,Table,Relation}`) with the 12 goals the path checker leaves
+  proved by `bv_decide` (`Person.Requant.Goals`, one tactic `rq_bv` in `Person.Requant.Bv` for all twelve,
+  toolkit `Person.Requant.Tokens`;
   named in `benchmarks/optimization/person/requant/requant_fast.lem`);
 - the dead registers: a dead map `K` (the tool's, `nocompiler-rel prove … --dead-regs a1,…,a7`),
   with jumps `J` and call sites `C`;
-- the files: `Orig` (person-orig embedded as a tree of 8-byte leaves, read by the kernel only
-  where a check needs it), `Parsed` (the ELF headers parse to `Orig.elfL`), `L4FastImg` (the
-  patched file, the two images equal outside the region, the initial states);
-- `L4Fast.person_l4_fast` (every hypothesis open) and `L4FastFull.person_l4_fast_full`.
+- the files: `Person.Program.Original` (person-orig embedded as a tree of 8-byte leaves, read by the
+  kernel only where a check needs it; its `elfL` is checked against the file's headers by
+  `Person.Generated.Scan.Parsed`), `Person.Requant.Image` (the patched file, the two images equal
+  outside the region, the initial states);
+- `Person.Requant.InPlace` (`person_l4_fast`, every hypothesis open) and `Person.Requant.Full`
+  (`person_l4_fast_full`).
 
 The scans of the two images are hypotheses **checked by the tool** (`nocompiler-rel prove`'s Rust
 precheck), the same trust as the tool that produced `K`, `J` and `C`, as H-bind in
@@ -40,8 +43,7 @@ benchmarks/optimization/unzip. They are closed Boolean checks over finite ranges
 
 The target `Person.Targets.Scans` checks them all in the kernel for person's `K` (1,025 pcs), `J`
 (22) and `C` (18): `Person.Requant.FullKernel.person_l4_fast_full_kernel` is the theorem without them.
-It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel`. `Generated.Scan.Addr`
-(the address-taken scan behind H-call) is not used by the theorem.
+It is built from `Generated.Scan.{Cfi,Hyps,Dead,Checks}` and `Requant.FullKernel`.
 
 | hypothesis | class |
 | --- | --- |
@@ -71,7 +73,7 @@ cd lean && lake build Person.Targets.All
 Build one module at a time if memory is short: a `lake build` of a module rebuilds its outdated
 dependencies in parallel. Every `Person.Targets.Function` module takes seconds (the region's path check
 `Requant.Relation` ~1 s by `native_decide`; ~25 min in the kernel). `Person.Targets.Scans`, on one core, each
-module under 8 GB: `Generated.Scan.Addr` ~7 min, `Cfi` ~3 min, `Dead` ~2 min.
+module under 8 GB: `Cfi` ~3 min, `Dead` ~2 min.
 
 `benchmarks/optimization/person/requant/requant_fast.lean` (the hand goals for `--lemmas … --lean-check`) imports the
 goal module: build it first (`lake build Person.Requant.Goals`). These goals use `bv_decide`, so
@@ -81,7 +83,7 @@ goal module: build it first (`lake build Person.Requant.Goals`). These goals use
 
 Besides the standard ones (`propext`, `Classical.choice`, `Quot.sound`), the theorem trusts the Lean
 compiler. On Lean v4.35 this shows as per-call axioms, which replace `Lean.ofReduceBool`:
-- `bv_decide` in the 12 requant goals (`Person.RqGoals.<goal>._native.bv_decide.ax_…`): the SAT
+- `bv_decide` in the 12 requant goals (`Person.Requant.Goals.<goal>._native.bv_decide.ax_…`): the SAT
   certificates are checked by compiled code;
 - `native_decide` in the region's checks (`Person.RqFastL4.<check>._native.native_decide.ax_…`:
   the path check `rel_ok`, the table `tab_ok`, the typed checks and the certificate checks of
@@ -95,24 +97,24 @@ finds none of 6,618). It also checks a negative.
 
 ## Checks outside CI
 
-CI builds neither this library nor its audit (the default targets and `lake build RelTests` do not
-include it). Run locally:
+CI job `person` builds `Person.Targets.Function` when the person files or the library change
+(`scripts/ci/changes.sh`); not the kernel scans, the program theorem or the audit. Run locally:
 - `cargo run --release -p nocompiler-audit -- statements --file benchmarks/optimization/person/statements.toml`
   after `lake build Person.Targets.Function` (the audit runs Lean on the built module);
 - the kernel negatives are `example`s in `Person.Program.Original` and `Person.Requant.Image` (a patch one byte off, the images'
-  words swapped, a fetch inside the region), and in `Person.Generated.Scan.Hyps` and `Person.Generated.Scan.Addr`
+  words swapped, a fetch inside the region), and in `Person.Generated.Scan.Hyps`
   (a call site off by one word).
 
 ## Generated files
 
-`conv/cert/reorder-img.cert`, `reorder-img-labels-r.json` and `reorder-block-img.cert` are
-`conv/scripts/regen-certs.sh` over `conv/cert/reorder.cert` without its `use mulBound` /
-`use rowMajor` lines: those came later, and the image certificates and the replay data built on them
-(`Person.Generated.Replay.{Left,Right}`) are kept as they were (decision of 2026-12-12). CI
-(`scripts/ci/regen-check.sh`) reruns the script and compares. Not regenerated by any recorded
-command: `Generated/Typed/*`, `Generated/HotPatch/Scans*` (inputs not recorded) and the replay data
-(`cert explore --emit replay` stops at 0x8dbf4 on the current certificates); the replay data's
-`smtCerts` are `nocompiler-rel cert queries FILE --refute` over the rows `Check.lean` certifies.
+`conv/scripts/regen-certs.sh` writes the certificates in `conv/cert/` from the checked-in inputs it
+lists (`reorder-base.cert` and the `*.lines` added to it): `reorder.cert`, `reorder-img.cert` (+
+labels), `reorder-block-img.cert` and `replay.cert`, the inputs of the Lean definitions `RC`, `RCI`,
+`BCI` and `replayCert` (`cert convert --to lean`; `XL` is `pre-l.cert`'s). CI
+(`scripts/ci/regen-check.sh`) reruns the script and compares the certificates and those definitions.
+Not regenerated by any recorded command: `Generated/Typed/*`, `Generated/HotPatch/*` (inputs not
+recorded) and the replay data `Generated/Replay/{Left,Right}`; the replay data's `smtCerts` are
+`nocompiler-rel cert queries FILE --refute` over the rows `Check.lean` certifies.
 
 ## Speed
 

@@ -23,6 +23,7 @@ name = "nocompiler"
 path = "src/main.rs"
 
 [dependencies]
+nocompiler-logic = { workspace = true }
 nocompiler-core = { workspace = true }
 nocompiler-format = { workspace = true }
 nocompiler-arch = { workspace = true }

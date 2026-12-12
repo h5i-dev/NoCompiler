@@ -4,7 +4,7 @@ open NoCompiler.ISA.RV64.Rel
 /-! # `sep` in certificates (docs/implementation/relational-checker.md)
 
 `sep A, LA, B, LB` is three entry facts: the byte ranges `[A, A+LA)` and `[B, B+LB)` do not wrap,
-and one ends before the other starts. The terms below are what `nocompiler equiv cert to-lean` writes for `sep a0, 8, a1, 8` and
+and one ends before the other starts. The terms below are what `nocompiler equiv cert convert --to lean` writes for `sep a0, 8, a1, 8` and
 `sep a0, 8, a1 + 8, 8`. The left function stores through `a0` and then loads through `a1`; the
 right one loads first. They agree exactly when the two doublewords do not overlap: with the fact
 the load passes the store (`resolveP`), and the theorem has the fact as its precondition.

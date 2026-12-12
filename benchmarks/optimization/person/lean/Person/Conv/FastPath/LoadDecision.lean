@@ -4,7 +4,7 @@ import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 /-! A decider that first resolves loads through stores (`simpP`) and normalizes, asks `s` on the
 result, and otherwise falls back to `d`: a branch like `a1 + 1 == ld(M, sp + k)` whose slot holds a
 constant becomes `1 == 1`. -/
-namespace Person.NestDec
+namespace Person.Conv.FastPath.LoadDecision
 open NoCompiler NoCompiler.Rel
 
 def decS (s d : Path → Tm → Option Bool) (P : Path) (c : Tm) : Option Bool :=
@@ -24,4 +24,4 @@ theorem decS_sound {s d : Path → Tm → Option Bool} (hs : DecSound s) (hd : D
     exact this
   | none => rw [hb] at h; exact hd ρ P c b h hP
 
-end Person.NestDec
+end Person.Conv.FastPath.LoadDecision

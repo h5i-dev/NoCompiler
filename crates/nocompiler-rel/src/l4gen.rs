@@ -30,8 +30,8 @@ use hot_patch::*;
 pub(crate) use link::*;
 pub(crate) use text::*;
 pub(crate) mod assumptions;
-pub(crate) use crate::analysis::elf::{ElfFile, Seg, Text, hex, parse_elf, parse_hex, rd};
-use crate::analysis::{continuations, dead, dead_stack};
+use crate::deployment::analysis::{continuations, dead, dead_stack};
+pub(crate) use crate::deployment::elf::{ElfFile, Seg, Text, hex, parse_elf, parse_hex, rd};
 pub(crate) mod export;
 pub(crate) mod isa;
 pub(crate) mod place;
@@ -82,7 +82,7 @@ pub struct L4Args {
     /// (`Region`) and the region equivalence a hand-written proof must give (`Obligation`),
     /// whatever the checkers say; no other module, no build.
     pub export_only: bool,
-    /// With `export_only`: write one Lean file here (`nocompiler export … -o FILE`,
+    /// With `export_only`: write one Lean file here (`nocompiler proof export … -o FILE`,
     /// `l4gen/export.rs`) instead of the `L4Gen.<NAME>` modules.
     pub export_file: Option<PathBuf>,
     /// The namespace of `export_file`.
@@ -1045,7 +1045,7 @@ impl L4Args {
             Some(c) => isa.sig_pre_thms(c)?,
             None => String::new(),
         };
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let free_str = if free {
             format!("theorem free_ok : freePre fnL.sig = true := by {dec}\n")
         } else {
