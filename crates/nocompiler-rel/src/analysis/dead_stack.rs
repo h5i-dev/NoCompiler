@@ -23,11 +23,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nocompiler_rv::isa::{IOp, Instr, Reg, decode};
 
+use super::continuations::IndirectCalls;
+use super::elf::Text;
 use super::rv64::{cjump, fetch};
-use super::{Text, continuations::IndirectCalls};
 
 /// A window: sorted, disjoint, nonempty half-open `sp`-relative ranges `[s, e)`.
-pub(super) type Window = Vec<(i64, i64)>;
+pub(crate) type Window = Vec<(i64, i64)>;
 
 /// The stack map and its exceptions.
 #[derive(Debug, Default, PartialEq)]
@@ -313,7 +314,7 @@ fn misses(w: &Window, o: i64, m: i64) -> bool {
 /// (pc, the registers that may differ), and the function symbols `funcs` (for `ret`).
 /// Reports where a nonempty window cannot be propagated.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn stack_map(
+pub(crate) fn stack_map(
     text: &Text,
     funcs: &[(u64, u64)],
     rets: &[u64],
@@ -331,7 +332,7 @@ pub(super) fn stack_map(
 /// The window `w` (offsets from `sp` at `from`) carried through the straight-line instructions
 /// `[from, to)`: their stores cut it, their `sp` adjustments shift it. `None` at an instruction
 /// the walk does not model or a jump.
-pub(super) fn through(text: &Text, from: u64, to: u64, w: &Window) -> Option<Window> {
+pub(crate) fn through(text: &Text, from: u64, to: u64, w: &Window) -> Option<Window> {
     let mut w = w.clone();
     let mut pc = from;
     while pc < to {
@@ -354,7 +355,7 @@ pub(super) fn through(text: &Text, from: u64, to: u64, w: &Window) -> Option<Win
 
 /// `stack_map` from seeds with their own windows, around several regions `[lo, hi)` (the walk
 /// gives up inside one with the window nonempty).
-pub(super) fn stack_map_s(
+pub(crate) fn stack_map_s(
     text: &Text,
     funcs: &[(u64, u64)],
     seeds: &[(u64, Window)],
@@ -459,7 +460,7 @@ pub(super) fn stack_map_s(
 }
 
 /// A window as Lean (`Win`): `(offset, length)` with the offset a 64-bit word.
-pub(super) fn lean_win(w: &Window) -> String {
+pub(crate) fn lean_win(w: &Window) -> String {
     format!(
         "[{}]",
         w.iter()
@@ -470,7 +471,7 @@ pub(super) fn lean_win(w: &Window) -> String {
 }
 
 /// The stack map as Lean (`StackMap`).
-pub(super) fn lean_map(s: &StackMapX) -> String {
+pub(crate) fn lean_map(s: &StackMapX) -> String {
     format!(
         "[{}]",
         s.map

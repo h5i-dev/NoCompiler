@@ -21,13 +21,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 mod a64;
-pub(crate) mod addr_origins;
 pub(crate) mod assumptions;
-pub(crate) mod continuations;
-mod deadstack;
-mod deadx;
+pub(crate) use crate::analysis::elf::{ElfFile, Seg, Text, hex, parse_elf, parse_hex, rd};
+use crate::analysis::{continuations, dead, dead_stack};
 pub(crate) mod export;
-pub(crate) mod fnmask;
 pub(crate) mod isa;
 pub(crate) mod place;
 mod rv64;
@@ -266,123 +263,6 @@ impl ProofBuild<'_> {
     }
 }
 
-#[derive(PartialEq, Eq)]
-pub(crate) struct Seg {
-    pub(crate) vaddr: u64,
-    pub(crate) off: u64,
-    pub(crate) filesz: u64,
-    pub(crate) memsz: u64,
-    pub(crate) flags: u32,
-}
-
-pub(crate) struct ElfFile {
-    pub(crate) machine: u16,
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) entry: u64,
-    pub(crate) phdr: u64,
-    pub(crate) phnum: u64,
-    pub(crate) segs: Vec<Seg>,
-}
-
-fn rd(b: &[u8], at: usize, n: usize) -> Result<u64, String> {
-    let s = b.get(at..at + n).ok_or("truncated ELF")?;
-    Ok(s.iter().rev().fold(0u64, |a, &x| (a << 8) | x as u64))
-}
-
-pub(crate) fn parse_elf(bytes: Vec<u8>) -> Result<ElfFile, String> {
-    let b = &bytes[..];
-    if b.len() < 64 || &b[0..4] != b"\x7fELF" {
-        return Err("not an ELF file".into());
-    }
-    if b[4] != 2 || b[5] != 1 {
-        return Err("not a little-endian ELF64 file".into());
-    }
-    if rd(b, 16, 2)? != 2 {
-        return Err("not ET_EXEC: only static executables are supported".into());
-    }
-    let machine = rd(b, 18, 2)? as u16;
-    isa::isa_for_machine(machine)?;
-    let entry = rd(b, 24, 8)?;
-    let phoff = rd(b, 32, 8)?;
-    let shoff = rd(b, 40, 8)?;
-    let phnum = rd(b, 56, 2)?;
-    let shnum = rd(b, 60, 2)?;
-    if rd(b, 54, 2)? != 56 {
-        return Err("unexpected program header size".into());
-    }
-    let mut segs = Vec::new();
-    for i in 0..phnum {
-        let p = (phoff + 56 * i) as usize;
-        match rd(b, p, 4)? {
-            1 => segs.push(Seg {
-                flags: rd(b, p + 4, 4)? as u32,
-                off: rd(b, p + 8, 8)?,
-                vaddr: rd(b, p + 16, 8)?,
-                filesz: rd(b, p + 32, 8)?,
-                memsz: rd(b, p + 40, 8)?,
-            }),
-            2 => return Err("PT_DYNAMIC: only static executables are supported".into()),
-            3 => return Err("PT_INTERP: only static executables are supported".into()),
-            _ => {}
-        }
-    }
-    if shoff != 0 {
-        for i in 0..shnum {
-            let s = (shoff + 64 * i) as usize;
-            let ty = rd(b, s + 4, 4)?;
-            if ty == 4 || ty == 9 {
-                return Err(
-                    "the file has a relocation section (.rela/.rel): the address-taken scan \
-                     needs an image without relocations"
-                        .into(),
-                );
-            }
-        }
-    }
-    let holder: Vec<&Seg> = segs
-        .iter()
-        .filter(|s| s.off <= phoff && phoff < s.off + s.filesz)
-        .collect();
-    let [s] = holder[..] else {
-        return Err("the program headers are not in exactly one LOAD segment".into());
-    };
-    let phdr = s.vaddr + phoff - s.off;
-    Ok(ElfFile {
-        machine,
-        bytes,
-        entry,
-        phdr,
-        phnum,
-        segs,
-    })
-}
-
-/// The text segment as a reader of halfwords and words at virtual addresses.
-pub(crate) struct Text<'a> {
-    bytes: &'a [u8],
-    base: u64,
-    off: u64,
-    size: u64,
-}
-
-impl Text<'_> {
-    fn get(&self, va: u64, n: u64) -> Option<u32> {
-        if va < self.base || va.checked_add(n)? > self.base.checked_add(self.size)? {
-            return None;
-        }
-        let at = usize::try_from(self.off.checked_add(va - self.base)?).ok()?;
-        rd(self.bytes, at, n as usize).ok().map(|v| v as u32)
-    }
-}
-
-pub(crate) fn hex(v: u64) -> String {
-    format!("0x{v:x}")
-}
-
-pub(crate) fn parse_hex(s: &str) -> Result<u64, String> {
-    u64::from_str_radix(s.trim_start_matches("0x"), 16).map_err(|_| format!("bad hex address {s}"))
-}
-
 pub(crate) fn fill(template: &str, vars: &[(&str, String)]) -> String {
     let mut out = template.to_owned();
     for (k, v) in vars {
@@ -580,7 +460,7 @@ impl L4Args {
         }
         let indirect_calls = continuations::IndirectCalls::new(
             &text,
-            &deadx::functions(&elf.bytes),
+            &dead::functions(&elf.bytes),
             &self.indirect_calls,
         )?;
         // The observed registers: the ABI outputs when the registers they leave out are dead
@@ -957,8 +837,8 @@ impl L4Args {
                 .find(|(pc, _)| *pc == lo)
                 .map(|(_, k)| k.iter().copied().collect())
                 .unwrap_or_default();
-            let inner = deadx::region_map(&words, lo, &kin);
-            let inner_ret = deadx::region_map_ret(&words, lo, &kin);
+            let inner = dead::region_map(&words, lo, &kin);
+            let inner_ret = dead::region_map_ret(&words, lo, &kin);
             let regs = |k: &[u8]| k.iter().map(|r| format!("x{r}")).collect::<Vec<_>>();
             serde_json::json!({
                 "map": map.iter().map(|(pc, k)| (hex(*pc), regs(k))).collect::<Vec<_>>(),
@@ -1020,7 +900,7 @@ impl L4Args {
                     ),
                     Some(k0),
                 ) => {
-                    let funcs = deadx::functions(&elf.bytes);
+                    let funcs = dead::functions(&elf.bytes);
                     let callee_regions: Vec<(u64, u64)> = callees
                         .iter()
                         .filter_map(|(_, a)| {
@@ -1070,7 +950,7 @@ impl L4Args {
                             .map(|(pc, k)| format!("({pc:#x}, {k:?})"))
                             .collect::<Vec<_>>()
                             .join(", "),
-                        deadstack::lean_map(&h.stack),
+                        dead_stack::lean_map(&h.stack),
                         words(&h.dead.1),
                         words(&h.stack.xr),
                         words(&h.stack.xj),
@@ -1120,7 +1000,7 @@ impl L4Args {
                         "modules": [format!("L4Gen.{}.HotScans", self.name), format!("L4Gen.{}.Elf", self.name)],
                         "regions": std::iter::once((lo, lo + t.displaced_len)).chain(callee_regions.iter().copied())
                             .map(|(a, b)| [hex(a), hex(b)]).collect::<Vec<_>>(),
-                        "resume": {"pc": hex(lo + t.displaced_len), "dead": h.resume_dead, "window": deadstack::lean_win(&h.resume_win)},
+                        "resume": {"pc": hex(lo + t.displaced_len), "dead": h.resume_dead, "window": dead_stack::lean_win(&h.resume_win)},
                         "dead_pcs": h.dead.0.len(),
                         "dead_jump_contract": h.dead.1.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
                         "stack_pcs": h.stack.map.len(),
@@ -1745,7 +1625,7 @@ impl L4Args {
                 ("ZONE", self.stack_zone.to_string()),
                 (
                     "STACKS",
-                    stack.as_ref().map_or("[]".into(), deadstack::lean_map),
+                    stack.as_ref().map_or("[]".into(), dead_stack::lean_map),
                 ),
                 ("STACKXR", hexs(&xr)),
                 ("STACKXJ", hexs(&xj)),

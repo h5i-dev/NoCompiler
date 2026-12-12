@@ -15,8 +15,8 @@ use std::process::ExitCode;
 use clap::Args;
 use nocompiler_rv::isa::{Instr, Reg, decode};
 
+use super::elf::{Text, hex, parse_elf, parse_hex};
 use super::rv64::upper;
-use super::{Text, hex, parse_elf, parse_hex};
 
 #[derive(Args)]
 pub struct FnMaskArgs {

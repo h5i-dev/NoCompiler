@@ -13,14 +13,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nocompiler_rv::isa::{Instr, Reg, decode};
 
+use super::continuations::IndirectCalls;
+use super::elf::{Text, rd};
 use super::rv64::{cjump, fetch, upper};
-use super::{Text, continuations::IndirectCalls, rd};
 
 /// A dead map (pc, the registers that may differ) and the exception pcs.
-pub(super) type DeadMapX = (Vec<(u64, Vec<u8>)>, Vec<u64>);
+pub(crate) type DeadMapX = (Vec<(u64, Vec<u8>)>, Vec<u64>);
 
 /// The function symbols of the ELF's `.symtab`: start and size.
-pub(super) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
+pub(crate) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
     let mut out = Vec::new();
     let Ok(shoff) = rd(b, 40, 8) else { return out };
     let Ok(shnum) = rd(b, 60, 2) else { return out };
@@ -48,7 +49,7 @@ pub(super) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
 
 /// The return sites of the calls to `f` in `[a, b)`: each `jal ra, f` and each
 /// `auipc ra; jalr ra` pair targeting `f`, plus 4. An empty result leaves the return unresolved.
-pub(super) fn returns_to(
+pub(crate) fn returns_to(
     text: &Text,
     a: u64,
     b: u64,
@@ -176,7 +177,7 @@ fn rvc(h: u32, pc: u64) -> Rvc {
 /// region is entered again, `Rel/Replacement/Mixed/DeadEntry`). Compressed instructions are read
 /// by `rvc` (what they read, write and where they go), floating-point ones by `fp_int_regs`; the
 /// kernel decodes them itself.
-pub(super) fn dead_map_x(
+pub(crate) fn dead_map_x(
     text: &Text,
     funcs: &[(u64, u64)],
     rets: &[u64],
@@ -190,7 +191,7 @@ pub(super) fn dead_map_x(
 
 /// `dead_map_x` from seeds with their own dead sets, around several regions `[lo, hi)`: the walk
 /// stops at a region's entry and gives up strictly inside one.
-pub(super) fn dead_map_xs(
+pub(crate) fn dead_map_xs(
     text: &Text,
     funcs: &[(u64, u64)],
     seeds: &[(u64, BTreeSet<u8>)],
@@ -314,7 +315,7 @@ pub(super) fn dead_map_xs(
 
 /// The integer registers an F/D instruction (LOAD-FP, STORE-FP, OP-FP, the fused multiply-adds)
 /// reads and writes; `None` for another opcode. Its successor is `pc + 4`.
-pub(super) fn fp_int_regs(w: u32) -> Option<(Vec<u8>, Option<u8>)> {
+pub(crate) fn fp_int_regs(w: u32) -> Option<(Vec<u8>, Option<u8>)> {
     let rd = ((w >> 7) & 31) as u8;
     let rs1 = ((w >> 15) & 31) as u8;
     match w & 0x7f {
@@ -339,7 +340,7 @@ pub(super) fn fp_int_regs(w: u32) -> Option<(Vec<u8>, Option<u8>)> {
 /// the registers that may differ at each of its pcs (`Rel/Replacement/Mixed/DeadEntry`,
 /// `regionInOk`), or `None` when an instruction reads one of them, or a dynamic jump is met with
 /// some left (the region's `ret` must leave none: its target is not known to be outside it).
-pub(super) fn region_map(
+pub(crate) fn region_map(
     words: &[u32],
     lo: u64,
     kin: &BTreeSet<u8>,
@@ -350,7 +351,7 @@ pub(super) fn region_map(
 /// `region_map` for `regionInOkR` (`Rel/Replacement/Mixed/RetIn`): a dynamic jump may leave
 /// registers dead (it reads none). Sound when the candidate's words keep `ra` (`regionOk`): its
 /// `ret` goes to the entry's `ra`, outside the region.
-pub(super) fn region_map_ret(
+pub(crate) fn region_map_ret(
     words: &[u32],
     lo: u64,
     kin: &BTreeSet<u8>,

@@ -70,9 +70,9 @@ pub enum DevCommand {
     /// Check lemmas and report their provenance.
     Lemmas(cli::LemmaArgs),
     /// The dead map of a function and its leaf callees for a lockstep (Lean-checked table).
-    FnMask(crate::l4gen::fnmask::FnMaskArgs),
+    FnMask(crate::analysis::fnmask::FnMaskArgs),
     /// Enumerate candidate RV64 code address origins from a static ELF.
-    AddrOrigins(crate::l4gen::addr_origins::AddrOriginsArgs),
+    AddrOrigins(crate::analysis::addr_origins::AddrOriginsArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges
     /// (`--left FILE:ENTRY:SIZE --right FILE:ENTRY:SIZE`).
     CheckRanges(cli::CheckArgs),

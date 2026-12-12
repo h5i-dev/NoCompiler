@@ -7,7 +7,7 @@ use nocompiler_rv::isa::{Instr, Reg, decode};
 use serde_json::{Value, json};
 
 use super::{
-    Text, parse_elf, parse_hex,
+    elf::{Text, parse_elf, parse_hex},
     rv64::{fetch, low_of, upper_of},
 };
 

@@ -6,7 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use super::{Text, deadstack};
+use super::Text;
+use crate::analysis::dead_stack;
 
 /// ELF `e_machine` for RISC-V (`EM_RISCV`).
 pub(crate) const EM_RISCV: u16 = 243;
@@ -57,10 +58,10 @@ pub(crate) struct HotScans {
     /// The dead map and its jump-contract pcs (`deadOkX`).
     pub dead: (DeadMap, Vec<u64>),
     /// The stack map (`stackOk`).
-    pub stack: deadstack::StackMapX,
+    pub stack: dead_stack::StackMapX,
     /// The resume pc's seeds: dead registers and window.
     pub resume_dead: Vec<u8>,
-    pub resume_win: deadstack::Window,
+    pub resume_win: dead_stack::Window,
 }
 
 /// Per-ISA operations for single- and multi-region L4 generation.
@@ -135,8 +136,8 @@ pub(crate) trait L4Isa: Sync {
         zone: u64,
         lo: u64,
         hi: u64,
-        calls: &super::continuations::IndirectCalls,
-    ) -> Result<deadstack::StackMapX, String>;
+        calls: &crate::analysis::continuations::IndirectCalls,
+    ) -> Result<dead_stack::StackMapX, String>;
     /// The scans a hot patch's composed theorem takes (`Person.ConvHot`): the dead map and the stack
     /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
     /// in place), seeded at the return sites `rets` (dead `k0`, window `[-zone, 0)`), at the
@@ -154,7 +155,7 @@ pub(crate) trait L4Isa: Sync {
         _lo: u64,
         _k: u64,
         _zone: u64,
-        _calls: &super::continuations::IndirectCalls,
+        _calls: &crate::analysis::continuations::IndirectCalls,
     ) -> Result<HotScans, String> {
         Err("the hot patch's scans are not yet supported for this ISA".into())
     }

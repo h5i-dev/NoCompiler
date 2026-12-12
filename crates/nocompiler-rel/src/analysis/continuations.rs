@@ -6,9 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::{
-    Text,
-    deadx::returns_to,
-    parse_hex,
+    dead::returns_to,
+    elf::{Text, parse_hex},
     rv64::{fetch, upper},
 };
 
@@ -52,7 +51,7 @@ impl IndirectCalls {
         Ok(calls)
     }
 
-    pub(super) fn targets(&self, text: &Text, pc: u64) -> Option<BTreeSet<u64>> {
+    pub(crate) fn targets(&self, text: &Text, pc: u64) -> Option<BTreeSet<u64>> {
         let mut out = self.by_site.get(&pc).cloned().unwrap_or_default();
         if let Some((4, raw)) = fetch(text, pc)
             && let Some(Instr::Jalr(Reg(1), Reg(1), off)) = decode(raw)
@@ -69,7 +68,7 @@ impl IndirectCalls {
         (!out.is_empty()).then_some(out)
     }
 
-    pub(super) fn successors(
+    pub(crate) fn successors(
         &self,
         text: &Text,
         functions: &[(u64, u64)],
@@ -100,7 +99,7 @@ impl IndirectCalls {
         self.returns.get(&entry).into_iter().flatten().copied()
     }
 
-    pub(super) fn links(&self) -> impl Iterator<Item = (u64, u64, u64)> + '_ {
+    pub(crate) fn links(&self) -> impl Iterator<Item = (u64, u64, u64)> + '_ {
         self.by_site
             .iter()
             .flat_map(|(&pc, targets)| targets.iter().map(move |&entry| (pc, entry, pc + 4)))
@@ -110,7 +109,7 @@ impl IndirectCalls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l4gen::{deadstack, deadx};
+    use crate::analysis::{dead, dead_stack};
 
     #[test]
     fn indirect_call_and_return_propagate_both_maps() {
@@ -132,7 +131,7 @@ mod tests {
             vec![(0x1000, 0x1008, 0x1004)]
         );
 
-        let dead = deadx::dead_map_xs(
+        let dead = dead::dead_map_xs(
             &text,
             &functions,
             &[(0x1000, BTreeSet::from([13]))],
@@ -143,7 +142,7 @@ mod tests {
         assert_eq!(dead.1, vec![0x1000, 0x1008]);
         assert!(dead.0.contains(&(0x1004, vec![13])));
 
-        let stack = deadstack::stack_map_s(
+        let stack = dead_stack::stack_map_s(
             &text,
             &functions,
             &[(0x1000, vec![(-16, 0)])],

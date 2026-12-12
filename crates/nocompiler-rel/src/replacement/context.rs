@@ -161,7 +161,7 @@ pub struct ReplacementOptions {
     pub dead_regs: Option<String>,
     /// One function: a candidate indirect call edge SOURCE:ENTRY (hex), whose coverage the
     /// caller proves in Lean.
-    #[arg(long = "indirect-call", hide = true, value_parser = crate::l4gen::continuations::parse_edge)]
+    #[arg(long = "indirect-call", hide = true, value_parser = crate::analysis::continuations::parse_edge)]
     pub indirect_calls: Vec<(u64, u64)>,
 }
 
