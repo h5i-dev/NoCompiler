@@ -105,7 +105,7 @@ Residual goals may be proved partly or wholly by hand. They may never replace th
 
 ## 5. Composing
 
-Theorems compose in Lean: calls and linked programs through `Prog.check_sound` and the call rules ([implementation/checker.md](../implementation/checker.md)); total equivalence from two typed functions (`equiv_of_meets`); a whole program from region theorems and its unchanged context ([specification/replacement.md](../specification/replacement.md)); launch to exit from the start-up models ([deployment.md](../deployment.md)). `equiv prove --function` is this composition with the regions proved by the checker.
+Theorems compose in Lean: calls and linked programs through `Prog.check_sound` and the call rules ([implementation/typed.md](../implementation/typed.md)); total equivalence from two typed functions (`equiv_of_meets`); a whole program from region theorems and its unchanged context ([specification/replacement.md](../specification/replacement.md)); launch to exit from the start-up models ([deployment.md](../deployment.md)). `equiv prove --function` is this composition with the regions proved by the checker.
 
 ## 6. Checking a theorem like the command line does
 

@@ -50,8 +50,8 @@ nocompiler safe check annotated.s --image program.elf \
 ```
 
 Use `nocompiler safe check A.s B.s ...` to check across assembly files. Read the
-[proof export and linking guide](../../docs/implementation/checker.md) for whole-program
-proofs and [the Lean checker guide](../../docs/implementation/checker.md) for the
+[proof export and linking guide](../../docs/implementation/typed.md) for whole-program
+proofs and [the Lean checker guide](../../docs/implementation/typed.md) for the
 machine model and theorems. Report Rust checker acceptance (`checked`), Lean
 proof (`proved`), and Lean proof with external callee contracts
 (`proved_assuming`) explicitly. All three are conditional on the function's
