@@ -56,6 +56,27 @@ pub enum CertCommand {
     /// Read Lean's `rowQueries` output and print a `RowCert` per row (cutting-plane
     /// certificates found by Fourier–Motzkin, for Lean's `certRowsOk`).
     Refute(FileArgs),
+    /// Rewrite a replay data file in the shared form (`NoCompiler.Rel.Symbolic.TermTable`):
+    /// terms, paths and row certificates once each, the rows by index.
+    Pack(PackArgs),
+}
+
+#[derive(Args)]
+pub struct PackArgs {
+    /// The replay data file (Lean).
+    file: String,
+    /// Write the packed file here (default: stdout).
+    #[arg(short, long, value_name = "FILE.lean")]
+    out: Option<String>,
+    /// `replayCert` is this shared definition instead of its literal.
+    #[arg(long, value_name = "NAME", requires = "cert_module")]
+    cert_def: Option<String>,
+    /// The module of `--cert-def` (imported).
+    #[arg(long, value_name = "MODULE", requires = "cert_def")]
+    cert_module: Option<String>,
+    /// Print the counts (term and path uses, distinct ones, bytes) to stderr.
+    #[arg(long)]
+    stats: bool,
 }
 
 #[derive(Args)]
@@ -182,6 +203,7 @@ impl CertCommand {
                     .map(|src| src.lines().map(explain_text).collect::<Vec<_>>().join("\n") + "\n"),
             ),
             Self::Convert(args) => print(args.run()),
+            Self::Pack(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| {
                 let (lean, failed) = crate::cutplane::certify(&src)?;
                 if !failed.is_empty() {
@@ -189,6 +211,29 @@ impl CertCommand {
                 }
                 Ok(lean + "\n")
             })),
+        }
+    }
+}
+
+impl PackArgs {
+    fn run(&self) -> Result<String, String> {
+        let src = read(&self.file)?;
+        let (out, stats) = crate::certificate::pack::pack(
+            &src,
+            &crate::certificate::pack::PackOptions {
+                cert_def: self.cert_def.clone(),
+                cert_module: self.cert_module.clone(),
+            },
+        )?;
+        if self.stats {
+            eprint!("{stats}");
+        }
+        match &self.out {
+            Some(path) => {
+                std::fs::write(path, out).map_err(|e| format!("{path}: {e}"))?;
+                Ok(String::new())
+            }
+            None => Ok(out),
         }
     }
 }
