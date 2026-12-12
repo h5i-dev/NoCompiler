@@ -53,6 +53,9 @@ import NoCompiler.Rel.Checker.SoundExplore
 import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import NoCompiler.Rel.Symbolic.SkipGoals
+import NoCompiler.Rel.Symbolic.TermTable
+import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadOverride
+import NoCompiler.Typed.Checker.QueryOmega
 import NoCompiler.Rel.Symbolic.HandGoal
 import NoCompiler.Rel.Checker.Soundness
 import NoCompiler.Rel.Checker.Total
