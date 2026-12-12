@@ -39,7 +39,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ecall
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Values
 import NoCompiler.Machine.Bytes
-import NoCompiler.Typed.Checker.BytesMul
+import NoCompiler.Machine.BytesMul
 import NoCompiler.Typed.Checker.Track
 import NoCompiler.Typed.Checker.TrackFill
 import NoCompiler.Typed.Checker.TrackTwo
