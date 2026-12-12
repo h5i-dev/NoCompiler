@@ -58,6 +58,7 @@ import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import NoCompiler.Rel.Symbolic.SkipGoals
 import NoCompiler.Rel.Symbolic.TermTable
+import NoCompiler.Rel.Symbolic.Unpack
 import NoCompiler.Deployment.RV64.Liveness.DeadOverride
 import NoCompiler.ISA.RV64.Typed.Checker.QueryOmega
 import NoCompiler.Rel.Symbolic.HandGoal
