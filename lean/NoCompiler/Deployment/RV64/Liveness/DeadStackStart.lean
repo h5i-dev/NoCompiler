@@ -25,7 +25,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 /-- **The region equivalence with a stack zone at both ends**: as `RegionEqVZ`, from states
     equal but for `Z` and the `N` bytes below the entry `sp`. -/
 def RegionEqVZ' (cL cR : Code) (D : Dom) (e : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : RV64MixedLower.Reg → Bool) (N : Nat) :
+    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
     Prop :=
   ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry D e l → P Z l →
     AgZ (fun x => Z x ∨ (Spec.stackRegion l N).mem x) l r →
@@ -33,7 +33,7 @@ def RegionEqVZ' (cL cR : Code) (D : Dom) (e : Word)
       ∀ l', Core.Run (stepOf cL) (inDom D) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧
           MAgree V (fun _ => true) (fun x => Z x ∨ (Spec.stackRegion l N).mem x)
-            (RV64.Lower.view l') (RV64.Lower.view r')
+            (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- **Window independence**: the region's runs from an entry state are matched from any state
     differing from it only in the `N` bytes below its `sp`, the ends differing only there. -/
@@ -45,7 +45,7 @@ def WinIndep (c : Code) (D : Dom) (e : Word) (N : Nat) : Prop :=
 
 /-- `RegionEqVZ` and the candidate's window independence give `RegionEqVZ'`. -/
 theorem regionEqVZ'_of {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : RV64MixedLower.Reg → Bool} {N : Nat}
+    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     (h : RegionEqVZ cL cR D e P V N) (hw : WinIndep cR D e N) : RegionEqVZ' cL cR D e P V N := by
   classical
   intro Z l r he hp ag

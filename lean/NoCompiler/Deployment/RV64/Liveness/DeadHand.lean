@@ -127,12 +127,12 @@ theorem regionEqV_typedH {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {
   rw [hDL] at heL run totL
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 run) (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 hr1) hob
   have h1' : MAgree (outsV X) (fun _ => true) (fun _ => False)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR : fR.sig.Pre T a.1 a.2 l :=

@@ -13,15 +13,15 @@ example (T : NoCompiler.ISA.RV64.Rel.DagN.Tab) (l : Lin) :
        if s < 2 ^ 64 then s else NoCompiler.ISA.RV64.Rel.DagN.TOP) := rfl
 
 example (B : Array Nat) (l : Lin) :
-    A64.Rel.Dag.linUb B l =
-      (let s := l.c.toNat + (l.t.map fun p => p.2.toNat * B.getD p.1 A64.Rel.Dag.top).sum
-       if s < 2 ^ 64 then s else A64.Rel.Dag.top) := rfl
+    NoCompiler.ISA.AArch64.Rel.Dag.linUb B l =
+      (let s := l.c.toNat + (l.t.map fun p => p.2.toNat * B.getD p.1 NoCompiler.ISA.AArch64.Rel.Dag.top).sum
+       if s < 2 ^ 64 then s else NoCompiler.ISA.AArch64.Rel.Dag.top) := rfl
 
 private def table : NoCompiler.ISA.RV64.Rel.DagN.Tab := #[(.entry 0, 3), (.entry 1, 5)]
 private def bounds : Array Nat := #[3, 5]
 
 private abbrev both (l : Lin) (expected : Nat) : Prop :=
-  NoCompiler.ISA.RV64.Rel.DagN.linBound table l = expected ∧ A64.Rel.Dag.linUb bounds l = expected
+  NoCompiler.ISA.RV64.Rel.DagN.linBound table l = expected ∧ NoCompiler.ISA.AArch64.Rel.Dag.linUb bounds l = expected
 
 example : both ⟨7, [(0, 2), (1, 4)]⟩ 33 := by decide +kernel
 example : both ⟨7, [(2, 1)]⟩ (2 ^ 64 - 1) := by decide +kernel

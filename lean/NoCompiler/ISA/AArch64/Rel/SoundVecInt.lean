@@ -6,7 +6,7 @@ Lanes as integers: upstream computes signed and widening lanes on `Int` (`simdLa
 (`IArg`) stands for the integer `A` there. Sums, differences and products keep it, and a
 zero- or sign-extended lane starts it.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem setWidth_ofInt_toInt {n w : Nat} (x : BitVec n) (h : w ≤ n) :
@@ -184,4 +184,4 @@ theorem simdLaneSInt_lane {e : Nat} (he : okE e = true) (v : BitVec 128) (i : Na
   simp only [hpos, decide_true, Bool.true_and]
   split <;> simp [Nat.shiftLeft_eq]
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

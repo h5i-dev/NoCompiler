@@ -11,7 +11,7 @@ open NoCompiler.Rel.Dag (Lin)
 
 private def rvTab : Array NoCompiler.ISA.RV64.Rel.Dag.Atom := #[.entry 10, .entry 11, .init .ld (.const 0)]
 private def normTab : NoCompiler.ISA.RV64.Rel.DagN.Tab := #[(.entry 10, 0), (.entry 11, 1), (.init .ld (.const 0), 0)]
-private def armTab : Array A64.Rel.Dag.Atom := #[.entry 10, .entry 11, .init .ld (.const 0)]
+private def armTab : Array NoCompiler.ISA.AArch64.Rel.Dag.Atom := #[.entry 10, .entry 11, .init .ld (.const 0)]
 
 private def addr (i : Nat) (off : Word := 0) : Lin := ⟨off, [(i, 1)]⟩
 
@@ -19,7 +19,7 @@ private abbrev misses (regions : List NoCompiler.Rel.Dag.Region) (a : Lin) (n : 
     (expected : Bool) : Prop :=
   NoCompiler.ISA.RV64.Rel.Dag.misses rvTab regions a n b w = expected ∧
   NoCompiler.ISA.RV64.Rel.DagN.misses normTab regions a n b w = expected ∧
-  A64.Rel.Dag.misses armTab regions a n b w = expected
+  NoCompiler.ISA.AArch64.Rel.Dag.misses armTab regions a n b w = expected
 
 private def separate (writable : Bool) : List NoCompiler.Rel.Dag.Region :=
   [(10, 0, 8, writable), (11, 0, 8, false)]
@@ -117,14 +117,14 @@ private def readCheck (windows : NoCompiler.ISA.RV64.Rel.DagN.ReadWindows) : Boo
 private def armL : Code := ⟨0x1000, #[0xf9000002, 0xf9400023, 0xd65f03c0]⟩
 private def armR : Code := ⟨0x1000, #[0xf9400023, 0xf9000002, 0xd65f03c0]⟩
 
-private def armCert (regions : List NoCompiler.Rel.Dag.Region) : A64.Rel.Dag.DAGCert :=
+private def armCert (regions : List NoCompiler.Rel.Dag.Region) : NoCompiler.ISA.AArch64.Rel.Dag.DAGCert :=
   { outs := [⟨3, by decide⟩], zone := 0, regions, fuel := 4 }
 
 private def armHints (regions : List NoCompiler.Rel.Dag.Region) : List Nat :=
-  A64.Rel.Dag.hintsOf armL D 0x1000 armR D 0x1000 (armCert regions)
+  NoCompiler.ISA.AArch64.Rel.Dag.hintsOf armL D 0x1000 armR D 0x1000 (armCert regions)
 
 private def armCheck (regions : List NoCompiler.Rel.Dag.Region) : Bool :=
-  A64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000
+  NoCompiler.ISA.AArch64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000
     { armCert regions with hints := armHints regions }
 
 private def armRegions : List NoCompiler.Rel.Dag.Region := [(0, 0, 8, true), (1, 0, 8, false)]
@@ -133,7 +133,7 @@ example : armHints armRegions = [32, 32] := by decide +kernel
 example : armCheck armRegions = true := by decide +kernel
 example : armCheck [] = false := by decide +kernel
 
-private def armIndependentCert : A64.Rel.Dag.DAGCert :=
+private def armIndependentCert : NoCompiler.ISA.AArch64.Rel.Dag.DAGCert :=
   { armCert armRegions with hints := armHints armRegions }
 
 private def armEntry (memory : Arm64.Memory) : Arm64.State :=
@@ -146,36 +146,36 @@ private def armEntry (memory : Arm64.Memory) : Arm64.State :=
 private def armOther (address : Word) : Arm64.State :=
   armEntry (Arm64.Memory.empty.write8 address 99)
 
-#guard A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+#guard NoCompiler.ISA.AArch64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
   armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x5000) = true
 
-#guard A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+#guard NoCompiler.ISA.AArch64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
   armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x4000) = false
 
 set_option maxRecDepth 16000 in
 example {l r : Arm64.State}
-    (accepted : A64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000 armIndependentCert = true)
-    (inputs : A64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
+    (accepted : NoCompiler.ISA.AArch64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000 armIndependentCert = true)
+    (inputs : NoCompiler.ISA.AArch64.Rel.Dag.checkEntryValues armL D 0x1000 armR D 0x1000
       armIndependentCert (armEntry Arm64.Memory.empty) (armOther 0x5000) = true)
-    (entryL : A64.Rel.RelEntry D D (armEntry Arm64.Memory.empty))
-    (entryR : A64.Rel.RelEntry D D (armOther 0x5000))
-    (preL : A64.Rel.Dag.RegionsOk armRegions (armEntry Arm64.Memory.empty))
-    (preR : A64.Rel.Dag.RegionsOk armRegions (armOther 0x5000))
-    (left : A64.Rel.Run armL D (armEntry Arm64.Memory.empty) l)
-    (right : A64.Rel.Run armR D (armOther 0x5000) r) :
-    A64.reg l 3 = A64.reg r 3 := by
-  have equivalent := A64.Rel.Dag.dagA_sound_independentMemory accepted rfl rfl
-    entryL entryR preL preR (A64.Rel.Dag.checkEntryValues_sound inputs) rfl left right
+    (entryL : NoCompiler.ISA.AArch64.Rel.RelEntry D D (armEntry Arm64.Memory.empty))
+    (entryR : NoCompiler.ISA.AArch64.Rel.RelEntry D D (armOther 0x5000))
+    (preL : NoCompiler.ISA.AArch64.Rel.Dag.RegionsOk armRegions (armEntry Arm64.Memory.empty))
+    (preR : NoCompiler.ISA.AArch64.Rel.Dag.RegionsOk armRegions (armOther 0x5000))
+    (left : NoCompiler.ISA.AArch64.Rel.Run armL D (armEntry Arm64.Memory.empty) l)
+    (right : NoCompiler.ISA.AArch64.Rel.Run armR D (armOther 0x5000) r) :
+    NoCompiler.ISA.AArch64.reg l 3 = NoCompiler.ISA.AArch64.reg r 3 := by
+  have equivalent := NoCompiler.ISA.AArch64.Rel.Dag.dagA_sound_independentMemory accepted rfl rfl
+    entryL entryR preL preR (NoCompiler.ISA.AArch64.Rel.Dag.checkEntryValues_sound inputs) rfl left right
   exact equivalent.2.2.1 3 (List.mem_append_left _ (by decide))
 
 private def armReadL : Code := ⟨0x1000, #[0xf9400020, 0xd65f03c0]⟩
 private def armReadR : Code := ⟨0x2000, #[0xf9400020, 0x91000000, 0xd65f03c0]⟩
-private def armReadCert : A64.Rel.Dag.DAGCert := { outs := [0], zone := 0, regions := [], fuel := 6 }
+private def armReadCert : NoCompiler.ISA.AArch64.Rel.Dag.DAGCert := { outs := [0], zone := 0, regions := [], fuel := 6 }
 
 private def armReadCheck (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) : Bool :=
-  let hints := A64.Rel.Dag.hintsOf armReadL (readDom armReadL) armReadL.base
+  let hints := NoCompiler.ISA.AArch64.Rel.Dag.hintsOf armReadL (readDom armReadL) armReadL.base
     armReadR (readDom armReadR) armReadR.base armReadCert
-  A64.Rel.Dag.dagCheckARegions armReadL (readDom armReadL) armReadL.base
+  NoCompiler.ISA.AArch64.Rel.Dag.dagCheckARegions armReadL (readDom armReadL) armReadL.base
     armReadR (readDom armReadR) armReadR.base { armReadCert with hints } [] windows
 
 #guard armReadCheck [(1, 8)] = true
@@ -239,8 +239,8 @@ private def cutR := Rel.cutSide true (some splitCut.pcR) [] [] 7
 #guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith splitCut [] cutL cutR [] = true
 #guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
 #guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.RV64.Rel.Lowered.isa Rel.decArith { splitCut with memRight := some 4 } [] cutL cutR [] = false
-#guard NoCompiler.Rel.Gen.checkCut A64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
-#guard NoCompiler.Rel.Gen.checkCut A64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
+#guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.AArch64.Rel.isa Rel.decArith splitCut [] cutL cutR [] = true
+#guard NoCompiler.Rel.Gen.checkCut NoCompiler.ISA.AArch64.Rel.isa Rel.decArith { splitCut with memRight := none } [] cutL cutR [] = false
 
 private def pairedStore (offsetL offsetR valueR : Word) : Bool :=
   let left := Rel.Tm.var 10
@@ -262,9 +262,9 @@ private def armRet : Code := ⟨0x1000, #[0xd65f03c0]⟩
 
 #guard NoCompiler.ISA.RV64.Rel.check rvRet (readDom rvRet) rvRet.base rvRet (readDom rvRet) rvRet.base splitEntryCert = true
 #guard NoCompiler.ISA.RV64.Rel.check rvL D rvL.base rvL D rvL.base splitEntryCert = false
-#guard A64.Rel.check armRet (readDom armRet) armRet.base armRet (readDom armRet) armRet.base
+#guard NoCompiler.ISA.AArch64.Rel.check armRet (readDom armRet) armRet.base armRet (readDom armRet) armRet.base
   splitEntryCert = true
-#guard A64.Rel.check armL D armL.base armL D armL.base splitEntryCert = false
+#guard NoCompiler.ISA.AArch64.Rel.check armL D armL.base armL D armL.base splitEntryCert = false
 
 #guard ({ splitCut with memRight := some 9 } : Rel.Cut).keepsEntryMemories splitEntryCert = false
 
@@ -296,7 +296,7 @@ private def checkedArmRelocatedRead (withFact : Bool) : Bool :=
     pre := if withFact then
       [.br .beq (.ld .ld (.mvar 0) (.var 1)) (.ld .ld (.mvar 9) (.var 45))]
       else [] }
-  NoCompiler.Rel.Gen.checkWithFrom A64.Rel.isa Rel.decArith A64.preservedRegs
+  NoCompiler.Rel.Gen.checkWithFrom NoCompiler.ISA.AArch64.Rel.isa Rel.decArith NoCompiler.ISA.AArch64.preservedRegs
     armReadL (readDom armReadL) armReadR (readDom armReadR)
     cert (Rel.entrySide armReadL.base) right
 

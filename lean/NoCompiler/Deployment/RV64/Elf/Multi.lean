@@ -37,7 +37,7 @@ theorem fetchG_congr2 {g h : Nat → Option Byte} {base pc : Word}
         · simp [h1]
 
 /-- `bindF` reads the fetch only at the region's words. -/
-theorem bindF_congr {f g : Word → Option (RV64Mixed.Width × BitVec 32)} {c : Code}
+theorem bindF_congr {f g : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)} {c : Code}
     (h : ∀ k < c.words.size,
       f (c.base + BitVec.ofNat 64 (4 * k)) = g (c.base + BitVec.ofNat 64 (4 * k))) :
     bindF f c = bindF g c := by

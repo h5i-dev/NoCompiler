@@ -3,17 +3,17 @@ import NoCompiler.Typed.Point.Bindings
 import NoCompiler.Typed.Point.Program
 import NoCompiler.Typed.Point.Memory
 import NoCompiler.Typed.Point.Basic
-import NoCompiler.ISA.AArch64.Lower.MixedFlow
-import NoCompiler.ISA.AArch64.Lower.VectorAccessFlow
-import NoCompiler.ISA.AArch64.Lower.ScalarFlow
+import NoCompiler.ISA.AArch64.Lowering.MixedFlow
+import NoCompiler.ISA.AArch64.Lowering.VectorAccessFlow
+import NoCompiler.ISA.AArch64.Lowering.ScalarFlow
 import NoCompiler.ISA.AArch64.Typed.Sem
-import NoCompiler.ISA.AArch64.Lower.VectorFlow
-import NoCompiler.ISA.AArch64.Lower.BranchFlow
-import NoCompiler.ISA.AArch64.Lower.IndirectFlow
-import NoCompiler.ISA.AArch64.Lower.AccessFlow
-import NoCompiler.ISA.AArch64.Lower.PairFlow
-import NoCompiler.ISA.AArch64.Lower.HandoffFlow
-import NoCompiler.ISA.AArch64.Lower.Extension
+import NoCompiler.ISA.AArch64.Lowering.VectorFlow
+import NoCompiler.ISA.AArch64.Lowering.BranchFlow
+import NoCompiler.ISA.AArch64.Lowering.IndirectFlow
+import NoCompiler.ISA.AArch64.Lowering.AccessFlow
+import NoCompiler.ISA.AArch64.Lowering.PairFlow
+import NoCompiler.ISA.AArch64.Lowering.HandoffFlow
+import NoCompiler.ISA.AArch64.Lowering.Extension
 import NoCompiler.Typed.Checker.Call
 
 /-
@@ -39,7 +39,7 @@ Instructions of the profile: `movz`, `mov` (`orr` from xzr), `add`/`sub`/`adds`/
 Not trusted: `check_sound` (NoCompiler/A64/Sound) proves an accepted function meets its
 signature.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed NoCompiler.Logic
 
 /-- NZCV as the checker knows it: the flags of `a − b` (`sub`, from `subs`/`cmp`) or `a + b`
@@ -56,19 +56,19 @@ def Flags.modulus (fl : Flags) : Nat := if fl.w32 then 2 ^ 32 else 2 ^ 64
 
 /-- The type of a program point: registers (a register not listed is any word), facts, the
     flags, and where the entailments get their certificates. -/
-structure Ty extends Typed.Ty Reg where
+structure Ty extends NoCompiler.Typed.Ty Reg where
   flags : Option Flags := none
   certs : CertMode := .search
   /-- The stack: the 8-byte word at `sp₀ + c` (the entry sp) has type `e`, for each `(c, e)`. -/
-  slots : Typed.Slots Int := []
+  slots : NoCompiler.Typed.Slots Int := []
   /-- The 4-byte words: the one at `sp₀ + c` is `e` modulo 2^32, for each `(c, e)` (`int`
       locals of -O0 code). -/
-  slots4 : Typed.Slots Int := []
+  slots4 : NoCompiler.Typed.Slots Int := []
   /-- The vector registers among v8 to v15 whose low halves may differ from their entry values
       (AAPCS64 keeps them; the return needs none). An entry value saved in the stack is a slot
-      holding the register's entry variable (`Fn.vVar`). -/
+      holding the register's entry variable (`NoCompiler.ISA.AArch64.Typed.Fn.vVar`). -/
   vdirty : List Nat := []
-  /-- The capabilities held beyond the signature's static ones (`Fn.caps`): the tokens it
+  /-- The capabilities held beyond the signature's static ones (`NoCompiler.ISA.AArch64.Typed.Fn.caps`): the tokens it
       borrows, the heap units it takes, and what callees give. -/
   own : List HCap := []
   deriving DecidableEq, Repr
@@ -83,7 +83,7 @@ namespace Ty
 def reg (S : Ty) (r : Reg) : Option IExpr := S.regs.lookup r
 
 def setReg (S : Ty) (r : Reg) (e : IExpr) : Ty :=
-  { S with regs := Typed.setBinding S.regs r e }
+  { S with regs := NoCompiler.Typed.setBinding S.regs r e }
 
 def addFacts (S : Ty) (ps : List Constr) : Ty := { S with facts := ps ++ S.facts }
 
@@ -136,7 +136,7 @@ def write (S : Ty) (rd : Arm64.Reg) (e : IExpr) : Option Ty :=
   | .sp => some (S.setReg Reg.sp e)
   | r => (gpr? r).map fun q => S.setReg q e
 
-def valueDomain : Lower.ValueDomain Ty := ⟨readTy, write⟩
+def valueDomain : NoCompiler.ISA.AArch64.Lowering.ValueDomain Ty := ⟨readTy, write⟩
 
 /-- The type after writing a value below `b` to `rd`: a fresh `x`, `0 ≤ x < b`. -/
 def writeBelow (S : Ty) (rd : Arm64.Reg) (x : Var) (b : Nat) : Option Ty :=
@@ -449,7 +449,7 @@ structure Fn where
   deriving Repr
 
 /-- The registers the return check compares with their entry values. -/
-def keptRegs : List Reg := Reg.x30 :: preservedRegs
+def keptRegs : List Reg := NoCompiler.ISA.AArch64.Reg.x30 :: preservedRegs
 
 namespace Fn
 variable (f : Fn)
@@ -474,12 +474,12 @@ def isStatic (c : Cap) : Bool := match c.kind with
   | .token _ => false
 
 /-- The capabilities held throughout: the signature's static ones (tokens and heap units are
-    `Ty.own`), numbered by their place among the entry capabilities. -/
+    `NoCompiler.ISA.AArch64.Typed.Ty.own`), numbered by their place among the entry capabilities. -/
 def caps : List HCap :=
   (f.sig.entryCaps.zipIdx.filter fun (c, _) => isStatic c).map fun (c, i) =>
     { id := i, cap := c, origin := some i }
 
-/-- The entry capabilities that are not static: held in `Ty.own` from the entry. -/
+/-- The entry capabilities that are not static: held in `NoCompiler.ISA.AArch64.Typed.Ty.own` from the entry. -/
 def ownInit : List HCap :=
   (f.sig.entryCaps.zipIdx.filter fun (c, _) => !isStatic c).map fun (c, i) =>
     { id := i, cap := c, origin := some i }
@@ -493,7 +493,7 @@ def protectedVars : List Var := f.sig.params ++ f.regVar.map (·.2) ++ f.vVar.ma
 def sty (S : Ty) : STy :=
   { regs := [], facts := S.facts, caps := f.caps ++ S.own, certs := S.certs, lemmas := f.lemmas }
 
-/-- The same with the static capabilities only: what a call may lend (`Typed.Fn.lends`). -/
+/-- The same with the static capabilities only: what a call may lend (`NoCompiler.Typed.Fn.lends`). -/
 def styS (S : Ty) : STy :=
   { regs := [], facts := S.facts, caps := f.caps, certs := S.certs, lemmas := f.lemmas }
 
@@ -646,16 +646,16 @@ def spOk (S : Ty) (base : Arm64.Reg) : Bool :=
 /-- The slots after a store of `n` bytes of `v` at `e` in the stack: the overlapped ones go; an
     8-byte store at a known offset becomes a slot. An unknown offset forgets them all. -/
 def slotsAfter (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × IExpr) :=
-  Typed.Slots.after S.slots 8 (f.offOf e) n v
+  NoCompiler.Typed.Slots.after S.slots 8 (f.offOf e) n v
 
 /-- The 4-byte slots after a store of `n` bytes of `v` at `e` in the stack, as `slotsAfter`. -/
 def slots4After (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × IExpr) :=
-  Typed.Slots.after S.slots4 4 (f.offOf e) n v
+  NoCompiler.Typed.Slots.after S.slots4 4 (f.offOf e) n v
 
 /-- The capability a load of `n` bytes at `e` uses: held, guard entailed, range entailed. -/
 def capFor (S : Ty) (e : IExpr) (n : Nat) : Bool :=
   (f.caps ++ S.own).any fun c => match c.cap.kind with
-    | .bytes b => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
+    | .bytes b => NoCompiler.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
     | .token _ => false
 
 /-- The type after a load's base write-back, if it has one. -/
@@ -667,7 +667,7 @@ def wbTy (S : Ty) (base : Arm64.Reg) : Option IExpr → Ty
     entailed. -/
 def capForW (S : Ty) (e : IExpr) (n : Nat) : Bool :=
   (f.caps ++ S.own).any fun c => c.cap.exclusive && match c.cap.kind with
-    | .bytes b => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
+    | .bytes b => NoCompiler.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
     | .token _ => false
 
 /-- The points a call may return to: the code, and the address after it when `lastCall`. -/
@@ -681,12 +681,12 @@ def fieldless : Bool :=
     | .token _ => false
 
 /-- A store of `n` bytes of the value `v` at `e` keeps every static capability valid: its fields
-    (if any) are missed or overwritten with their types (`Typed.fieldsStoreOk`, M6's
+    (if any) are missed or overwritten with their types (`NoCompiler.Typed.fieldsStoreOk`, M6's
     shared store rule); no tokens. Every capability without fields passes, so this accepts
     what `fieldless` does. -/
 def storeKeeps (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : Bool :=
   f.caps.all fun c => match c.cap.kind with
-    | .bytes b => Typed.fieldsStoreOk (f.ent S) 8 b e n v
+    | .bytes b => NoCompiler.Typed.fieldsStoreOk (f.ent S) 8 b e n v
     | .token _ => false
 
 /-- A store (`str`, `strb`, `strh`, `stur…`): through x0 to x30, inside a writable capability; the
@@ -699,7 +699,7 @@ def strSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (Option (List (Nat × T
       if (f.capForW S1 e sz.bytes || f.stackFor S1 e sz.bytes) &&
           f.storeKeeps S1 e sz.bytes (readTy S1 rt) && f.spOk S1 base &&
           (wb.isNone || rt != base) &&
-          Lower.checkAccess (.str sz rt addr) (f.pcOf k) true (Lower.accessSize sz) addr then
+          NoCompiler.ISA.AArch64.Lowering.checkAccess (.str sz rt addr) (f.pcOf k) true (NoCompiler.ISA.AArch64.Lowering.accessSize sz) addr then
         let S2 := wbTy S1 base wb
         some [(k + 1, if f.stackFor S1 e sz.bytes then
           { S2 with slots := f.slotsAfter S1 e sz.bytes (readTy S rt),
@@ -744,10 +744,10 @@ def simdKeepsFlags : Arm64.Instr → Bool
 
 /-- The instruction runs on (upstream models its form): from one state, so from every state
     (`Sound/Simd.lean`: a SIMD/FP step faults for every state or for none). -/
-def simdRuns (i : Arm64.Instr) : Bool := decide ((A64.exec i {}).status = .Running)
+def simdRuns (i : Arm64.Instr) : Bool := decide ((NoCompiler.ISA.AArch64.exec i {}).status = .Running)
 
 /-- The scalar register file is unchanged by a vector-only value operation. -/
-def simdPureTy (S : Ty) (op : Lower.VectorOp) : Option Ty :=
+def simdPureTy (S : Ty) (op : NoCompiler.ISA.AArch64.Lowering.VectorOp) : Option Ty :=
   match simdDst op.val with
   | some (none, v) =>
     if simdRuns op.val then
@@ -758,11 +758,11 @@ def simdPureTy (S : Ty) (op : Lower.VectorOp) : Option Ty :=
 
 /-- A SIMD/FP data-processing step (audit A-11): the general register it may write becomes an
     unknown word, the flags unknown after a compare (kept otherwise); no vector register is
-    typed, and one of v8 to v15 it writes is marked (`Ty.markV`: its entry low half is gone). -/
+    typed, and one of v8 to v15 it writes is marked (`NoCompiler.ISA.AArch64.Typed.Ty.markV`: its entry low half is gone). -/
 def simdSuccs (k : Nat) (S : Ty) (i : Arm64.Instr) : Option (List (Nat × Ty)) :=
   match simdDst i with
   | some (g, v) =>
-    if simdRuns i && Lower.checkSimdShape i then
+    if simdRuns i && NoCompiler.ISA.AArch64.Lowering.checkSimdShape i then
       let S0 := match v with | some j => S.markV j | none => S
       (match g with
        | some r => writeAny S0 r (f.freshAt S0)
@@ -859,7 +859,7 @@ def simdMemCoreSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × T
   | _ => none
 
 def simdMemSuccs (k : Nat) (S : Ty) (i : Arm64.Instr) : Option (List (Nat × Ty)) :=
-  if Lower.checkVectorMemory (f.pcOf k) i then f.simdMemCoreSuccs k S i else none
+  if NoCompiler.ISA.AArch64.Lowering.checkVectorMemory (f.pcOf k) i then f.simdMemCoreSuccs k S i else none
 
 /-- A register pair through a held capability (`stp`/`ldp` of x or w registers, not `ldpsw`):
     both words inside one capability (writable and exclusive for `stp`, which keeps the stack's
@@ -871,7 +871,7 @@ def pairMemSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
     | some (base, e, wb, ds) =>
       let S1 := S.addFacts ds
       if f.capForW S1 e (2 * pairBytes w) && f.fieldless && f.spOk S1 base &&
-          (wb.isNone || (rt1 != base && rt2 != base)) && Lower.checkStorePair w rt1 rt2 addr then
+          (wb.isNone || (rt1 != base && rt2 != base)) && NoCompiler.ISA.AArch64.Lowering.checkStorePair w rt1 rt2 addr then
         some [(k + 1, wbTy S1 base wb)]
       else none
     | none => none
@@ -880,7 +880,7 @@ def pairMemSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (List (Nat × Ty))
     | some (base, e, wb, ds), some _, some _ =>
       let S1 := S.addFacts ds
       if f.capFor S1 e (2 * pairBytes w) && f.spOk S1 base && rt1 != rt2 &&
-          (wb.isNone || (rt1 != base && rt2 != base)) && Lower.checkLoadPair w false rt1 rt2 addr then
+          (wb.isNone || (rt1 != base && rt2 != base)) && NoCompiler.ISA.AArch64.Lowering.checkLoadPair w false rt1 rt2 addr then
         ((writeBelow (wbTy S1 base wb) rt1 (f.freshAt S1) (2 ^ (8 * pairBytes w))).bind
           fun S2 => writeBelow S2 rt2 (f.freshAt S2) (2 ^ (8 * pairBytes w))).map
           fun S' => [(k + 1, S')]
@@ -896,7 +896,7 @@ def pairSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (Option (List (Nat × 
     | some (base, e, wb, ds) =>
       let S1 := S.addFacts ds
       if f.stackFor S1 e 16 && f.fieldless && f.spOk S1 base &&
-          (wb.isNone || (rt1 != base && rt2 != base)) && Lower.checkStorePair .W64 rt1 rt2 addr then
+          (wb.isNone || (rt1 != base && rt2 != base)) && NoCompiler.ISA.AArch64.Lowering.checkStorePair .W64 rt1 rt2 addr then
         let sl1 := f.slotsAfter S1 e 8 (readTy S rt1)
         let sl2 := f.slotsAfter { S1 with slots := sl1 } (e.add (.lit 8)) 8 (readTy S rt2)
         some [(k + 1, { wbTy S1 base wb with slots := sl2, slots4 := f.slots4After S1 e 16 none })]
@@ -907,7 +907,7 @@ def pairSuccs (k : Nat) (S : Ty) : Arm64.Instr → Option (Option (List (Nat × 
     | some (base, e, wb, ds) =>
       let S1 := S.addFacts ds
       if f.stackFor S1 e 16 && f.spOk S1 base && rt1 != rt2 &&
-          (wb.isNone || (rt1 != base && rt2 != base)) && Lower.checkLoadPair .W64 false rt1 rt2 addr then
+          (wb.isNone || (rt1 != base && rt2 != base)) && NoCompiler.ISA.AArch64.Lowering.checkLoadPair .W64 false rt1 rt2 addr then
         match (f.offOf e).bind fun c => S1.slots.lookup c,
             (f.offOf (e.add (.lit 8))).bind fun c => S1.slots.lookup c with
         | some a, some b =>
@@ -927,7 +927,7 @@ def ldrSuccs (k : Nat) (S : Ty) (w : Arm64.RegWidth) (sz : Arm64.MemWidth) (sign
     let S1 := S.addFacts ds
     if (f.capFor S1 e sz.bytes || f.stackFor S1 e sz.bytes) && f.spOk S1 base &&
         (wb.isNone || rt != base) &&
-        Lower.checkAccess (.ldr w sz signed rt addr) (f.pcOf k) false (Lower.accessSize sz signed) addr then
+        NoCompiler.ISA.AArch64.Lowering.checkAccess (.ldr w sz signed rt addr) (f.pcOf k) false (NoCompiler.ISA.AArch64.Lowering.accessSize sz signed) addr then
       let hit := if f.stackFor S1 e sz.bytes && sz == .X64 && w == .W64 && !signed then
         (f.offOf e).bind fun c => S1.slots.lookup c else none
       let hit4 := if f.stackFor S1 e sz.bytes && sz == .W32 && (!signed || w == .W64) then
@@ -1185,7 +1185,7 @@ def calleeOk (g : Sig) : Bool :=
   g.entryCaps.all (fun c => c.guard == .tt && match c.kind with
     | .bytes x => x.fields.isEmpty && !x.heap
     | .token _ => false) &&
-  g.inRegs.all (fun p => p.1 != Reg.x30) &&
+  g.inRegs.all (fun p => p.1 != NoCompiler.ISA.AArch64.Reg.x30) &&
   g.outRegs.all (fun p => !keptRegs.contains p.1 &&
     p.2.vars.all (fun y => g.params.contains y || g.outVars.contains y)) &&
   g.post.vars.all (fun y => g.params.contains y || g.outVars.contains y) &&
@@ -1197,7 +1197,7 @@ def calleeOk (g : Sig) : Bool :=
 def callArg0 (S : Ty) (g : Sig) (y : Var) : Option IExpr :=
   match g.inRegs.find? (fun p => p.2.asVar == some y) with
   | some (r, _) => S.reg r
-  | none => (Typed.Fn.pinned y g.pre).map IExpr.lit
+  | none => (NoCompiler.Typed.Fn.pinned y g.pre).map IExpr.lit
 
 /-- A parameter that is the bare length of a taken heap unit (`free [p, n]`) takes the length of
     the own heap unit whose base is the clause's, instantiated as `callArg0` does. (Untrusted,
@@ -1268,8 +1268,8 @@ def callAtS (k : Nat) (S : Ty) (t : Word) : Bool :=
         | some e => f.entEqMod S e (p.2.subst θ)
         | none => false) &&
       f.ent S (g.pre.subst θ) &&
-      (match Typed.Fn.lends (f.styS S) g θ with
-       | some ls => Typed.Fn.lendsApart (f.styS S) ls && f.takesOk g ls
+      (match NoCompiler.Typed.Fn.lends (f.styS S) g θ with
+       | some ls => NoCompiler.Typed.Fn.lendsApart (f.styS S) ls && f.takesOk g ls
        | none => false) &&
       f.edge (some k) (f.afterCall S g θ c) (k + 1)
     | _, _ => false
@@ -1293,7 +1293,7 @@ def tokCalleeOk (g : Sig) : Bool :=
     | .bytes x => x.fields.isEmpty && x.mode == .rw &&
         (!x.heap || g.borrow.any fun b => b.cap.kind == .token heapTok)
     | .token _ => false) &&
-  g.inRegs.all (fun p => p.1 != Reg.x30) &&
+  g.inRegs.all (fun p => p.1 != NoCompiler.ISA.AArch64.Reg.x30) &&
   g.outRegs.all (fun p => !keptRegs.contains p.1 &&
     p.2.vars.all (fun y => g.params.contains y || g.outVars.contains y)) &&
   g.post.vars.all (fun y => g.params.contains y || g.outVars.contains y) &&
@@ -1320,7 +1320,7 @@ def nextId (S : Ty) : Nat := max f.sig.entryCaps.length ((S.own.map (·.id)).fol
 def afterTokCall (S : Ty) (g : Sig) (θ : Subst) (c : Int) (x : Var) (srcs : List HCap) : Ty :=
   let ρ := θ ++ g.outVars.zipIdx.map fun (p : Var × Nat) => (p.1, IExpr.var (x + p.2))
   let taken := (srcs.drop g.borrow.length).map (·.id)
-  { Fn.afterCallAt S g θ c x with
+  { NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt S g θ c x with
     own := S.own.filter (fun d => !taken.contains d.id) ++
       g.give.zipIdx.map fun (p : Cap × Nat) =>
         { id := f.nextId S + p.2, cap := p.1.subst ρ, origin := none } }
@@ -1358,7 +1358,7 @@ def callOk (k : Nat) (S : Ty) (off : Word) : Bool := f.callAt k S (f.pcOf k + of
 def blrOk (k : Nat) (S : Ty) (rn : Arm64.Reg) : Bool :=
   match src? rn, f.blrs.lookup k with
   | some r, some ts => match S.reg r with
-    | some e => !ts.isEmpty && ts.all (f.callAt k S) && f.ent S (Typed.Fn.regCallCases e ts)
+    | some e => !ts.isEmpty && ts.all (f.callAt k S) && f.ent S (NoCompiler.Typed.Fn.regCallCases e ts)
     | none => false
   | _, _ => false
 
@@ -1377,15 +1377,15 @@ def tailOk (k : Nat) (S : Ty) (off : Word) : Bool :=
         | some e => f.entEqMod S e (p.2.subst θ)
         | none => false) &&
       f.ent S (g.pre.subst θ) &&
-      (match Typed.Fn.lends (f.styS S) g θ with
-       | some ls => Typed.Fn.lendsApart (f.styS S) ls && f.takesOk g ls
+      (match NoCompiler.Typed.Fn.lends (f.styS S) g θ with
+       | some ls => NoCompiler.Typed.Fn.lendsApart (f.styS S) ls && f.takesOk g ls
        | none => false) &&
       f.retOut (f.afterCall S g θ c)
     | _, _ => false
 
 /-- The instruction's successors, each edge checked. -/
 def succsOk (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
-  Lower.checkScalarBody i &&
+  NoCompiler.ISA.AArch64.Lowering.checkScalarBody i &&
     (match f.succs k S i with
     | some outs => outs.all fun (k', S') => f.edge (some k) S' k'
     | none => false)
@@ -1394,7 +1394,7 @@ def succsOk (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
 /-- The bytes `[b, b + n)` lie in a held capability, writable when `w`: guard and range entailed. -/
 def capForN (S : Ty) (b n : IExpr) (w : Bool) : Bool :=
   (f.caps ++ S.own).any fun c => (!w || c.cap.exclusive) && match c.cap.kind with
-    | .bytes x => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) x b n
+    | .bytes x => NoCompiler.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) x b n
     | .token _ => false
 
 /-- The register `x_i` (`i < 31`) in the numbering of types. -/
@@ -1436,42 +1436,42 @@ def svcOk (K : SysContract) (k : Nat) (S : Ty) : Bool :=
 
 /-- Check the lowered PC transitions of ordinary direct branches and NOP. -/
 def controlOk (k : Nat) : Arm64.Instr → Bool
-  | .nop => Lower.checkFlow .nop (f.pcOf k) (f.pcOf (k + 1))
-  | .ret r => Lower.checkIndirect (.ret r) r (f.pcOf k)
-  | .bl off => Lower.checkScalar (.bl off)
-  | .blr r => Lower.checkScalar (.blr r)
+  | .nop => Lowering.checkFlow .nop (f.pcOf k) (f.pcOf (k + 1))
+  | .ret r => NoCompiler.ISA.AArch64.Lowering.checkIndirect (.ret r) r (f.pcOf k)
+  | .bl off => NoCompiler.ISA.AArch64.Lowering.checkScalar (.bl off)
+  | .blr r => NoCompiler.ISA.AArch64.Lowering.checkScalar (.blr r)
   | .b off =>
-    if (f.callees.lookup (f.pcOf k + off)).isSome then Lower.checkScalar (.b off)
-    else (f.target k off).any (fun j => Lower.checkFlow (.b off) (f.pcOf k) (f.pcOf j))
+    if (f.callees.lookup (f.pcOf k + off)).isSome then NoCompiler.ISA.AArch64.Lowering.checkScalar (.b off)
+    else (f.target k off).any (fun j => Lowering.checkFlow (.b off) (f.pcOf k) (f.pcOf j))
   | .cbz w nz r off =>
     (f.target k off).any fun j =>
-      Lower.checkBranch (.cbz w nz r off) (Lower.testZero w nz r) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
+      Lowering.checkBranch (.cbz w nz r off) (NoCompiler.ISA.AArch64.Lowering.testZero w nz r) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
   | .tbz w nz r bit off =>
     (f.target k off).any fun j =>
-      Lower.checkBranch (.tbz w nz r bit off) (Lower.testBit nz r bit) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
+      Lowering.checkBranch (.tbz w nz r bit off) (NoCompiler.ISA.AArch64.Lowering.testBit nz r bit) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
   | .bCond c off =>
     (f.target k off).any fun j =>
-      Lower.checkBranch (.bCond c off) (Lower.condition c) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
-  | .system false imm => Lower.checkHandoff (.system false imm) (f.pcOf k)
+      Lowering.checkBranch (.bCond c off) (NoCompiler.ISA.AArch64.Lowering.condition c) (f.pcOf k) (f.pcOf j) (f.pcOf (k + 1))
+  | .system false imm => NoCompiler.ISA.AArch64.Lowering.checkHandoff (.system false imm) (f.pcOf k)
   | _ => true
 
 /-- Recheck the type transition of a PC-relative value through the shared transfer. -/
 def valueOk (k : Nat) (S : Ty) : Arm64.Instr → Bool
   | .adr page rd off =>
     (write S rd (.lit (adrVal (f.pcOf k) page off))).any fun S' =>
-      Lower.checkValue valueDomain (.adr page rd off) (f.pcOf k) S (fun q =>
+      NoCompiler.ISA.AArch64.Lowering.checkValue valueDomain (.adr page rd off) (f.pcOf k) S (fun q =>
         decide (q.ty = S' ∧ q.flow.pc = f.pcOf (k + 1)))
   | i =>
-    match Lower.vectorOp? i with
+    match NoCompiler.ISA.AArch64.Lowering.vectorOp? i with
     | none => true
     | some op =>
       (simdPureTy S op).any fun S' =>
-        Lower.checkVector simdPureTy i (f.pcOf k) S (fun q =>
+        NoCompiler.ISA.AArch64.Lowering.checkVector simdPureTy i (f.pcOf k) S (fun q =>
           decide (q.ty = S' ∧ q.flow.pc = f.pcOf (k + 1)))
 
 /-- Check instruction `k`, decoded as `i`, at a point of type `S`. -/
 def ruleAt (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
-  (Lower.isaAll.checkTransfer (.inl i) (fun _ => true) && f.controlOk k i && f.valueOk k S i) &&
+  (NoCompiler.ISA.AArch64.Lowering.isaAll.checkTransfer (.inl i) (fun _ => true) && f.controlOk k i && f.valueOk k S i) &&
   match i with
   | .ret (.gpr 30) => f.retOk S
   | .bl off => f.callOk k S off
@@ -1483,13 +1483,13 @@ def ruleAt (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
 
 /-- The successors of an instruction of the extension layer (`A64/Ext`): dot product writes one
     vector register (marked, as for upstream's SIMD; `Ext.exec_fields`) and nothing else. -/
-def extSuccs (k : Nat) (S : Ty) : Ext.Instr → List (Nat × Ty)
+def extSuccs (k : Nat) (S : Ty) : NoCompiler.ISA.AArch64.Ext.Instr → List (Nat × Ty)
   | .dot d => [(k + 1, S.markV d.rd)]
 
 /-- Check an extension instruction at point `k`. -/
-def extRule (k : Nat) (S : Ty) (e : Ext.Instr) : Bool :=
-  Lower.checkExtTransfer e &&
-  (Fn.extSuccs k S e).all fun (k', S') => f.edge (some k) S' k'
+def extRule (k : Nat) (S : Ty) (e : NoCompiler.ISA.AArch64.Ext.Instr) : Bool :=
+  NoCompiler.ISA.AArch64.Lowering.checkExtTransfer e &&
+  (NoCompiler.ISA.AArch64.Typed.Fn.extSuccs k S e).all fun (k', S') => f.edge (some k) S' k'
 
 /-- Check instruction `k` of the image: upstream's decoding, else the extension layer's. -/
 def instr (c : Code) (k : Nat) : Bool :=
@@ -1591,7 +1591,7 @@ def apartFrom (Dg : Dom) : Bool :=
 
 /-- `f`'s domain: its code and its callees' domains. -/
 def domIn (L : Lib) : Dom :=
-  Typed.programDomain (f.entry, 4 * f.size) f.callees (fun pc => L.lookup pc)
+  NoCompiler.Typed.programDomain (f.entry, 4 * f.size) f.callees (fun pc => L.lookup pc)
 
 /-- Every callee is in the library with the signature `f` uses, its domain apart from `f`. -/
 def callsOk (L : Lib) : Bool :=
@@ -1606,7 +1606,7 @@ namespace Prog
 
 /-- Check the functions in order, callees first; each joins the library of the next. -/
 def check (c : Code) : Lib → List Fn → Bool :=
-  Typed.checkProgram (fun L f => f.check c && f.callsOk L)
+  NoCompiler.Typed.checkProgram (fun L f => f.check c && f.callsOk L)
     (fun L f => (f.entry, f.sig, f.domIn L) :: L)
 
 /-- The library after the functions. -/
@@ -1616,4 +1616,4 @@ def lib : Lib → List Fn → Lib
 
 end Prog
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

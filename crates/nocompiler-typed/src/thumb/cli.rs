@@ -114,7 +114,7 @@ pub(crate) fn check_sources<'a>(
         None => None,
     };
     let mut out = String::from(
-        "import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness\n\nopen NoCompiler NoCompiler.Armv7em\n",
+        "import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness\n\nopen NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed\n",
     );
     let safe: Vec<_> = signatures
         .values()

@@ -9,14 +9,15 @@ formula (`cov_dagFormula`), or a jump, or the return. At the return the register
 side's values (`dRun_spec`). Both sides' final memories agree outside the stack zone wherever a
 store went (`memAgree_sound`).
 -/
-namespace NoCompiler.A64.Rel.Dag
+namespace NoCompiler.ISA.AArch64.Rel.Dag
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler NoCompiler.Rel Arm64
 open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub Lin insT sumT carryW wrOf memOf eval_isConst)
 
 /-- At the return: the pc is the entry's x30, the registers and memory are the side's. -/
 def FinalOk (V : Nat → Word) (s0 : Arm64.State) (σ : ASide) (sf : Arm64.State) : Prop :=
   sf.pc = regN s0 30 ∧ sf.status = .Running ∧ (∀ r < 32, regN sf r = (σ.regs r).eval V) ∧
-    A64.mem sf = memOf V σ.stores (mOf s0)
+    NoCompiler.ISA.AArch64.mem sf = memOf V σ.stores (mOf s0)
 
 /-- The native symbolic formulas used by the graph checker. -/
 private def dagFormula : Arm64.Instr → Bool
@@ -69,7 +70,7 @@ theorem eOf_eq (r : Nat) (hr : r < 32) : eOf s0 r = regN s0 r := by
 
 theorem final_of_rep {σ : ASide} {σt : Side} {s : Arm64.State} (hr : Rep ρ0 σt s)
     (ha : Agree VV ρ0 σ σt) : (∀ r < 32, regN s r = (σ.regs r).eval VV) ∧
-      A64.mem s = memOf VV σ.stores (mOf s0) := by
+      NoCompiler.ISA.AArch64.mem s = memOf VV σ.stores (mOf s0) := by
   refine ⟨fun r hr' => ?_, ?_⟩
   · rw [ha.1 r hr']; exact hr.2.2.1 r hr'
   · rw [← ha.2.2]; exact hr.2.2.2.2.1
@@ -80,7 +81,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
       DSle ds dsF ∧ (Within dsF F B → F[30]? = some (.entry 30) →
         aligned (regN s0 30) 4 → ¬ D.mem (regN s0 30) →
         ∀ n s sf σt, Rep ρ0 σt s → Agree VV ρ0 σ σt → σt.pc = some pc →
-          Core.Run.N (A64.Step c Perm.top) (A64.InD D) n s sf → FinalOk VV s0 σF sf) := by
+          Core.Run.N (NoCompiler.ISA.AArch64.Step c Perm.top) (NoCompiler.ISA.AArch64.InD D) n s sf → FinalOk VV s0 σF sf) := by
   have hra : (NoCompiler.Rel.Gen.entryEnv (M := mach) s0).w 30 = regN s0 30 := eOf_eq s0 hw hR 30 (by decide)
   have hv30 : F[30]? = some (.entry 30) → VV 30 = regN s0 30 := fun hent => by
     rw [avals_spec (eOf s0) (mOf s0) hw hent]; exact eOf_eq s0 hw hR 30 (by decide)
@@ -97,13 +98,13 @@ theorem dRun_spec (c : Code) (D : Dom) :
       · rename_i i hi
         -- the machine's step from a state at pc is the instruction's execution
         have hstep : i ≠ .system false 0#16 → ∀ n s sf σt, Rep ρ0 σt s → σt.pc = some pc →
-            Core.Run.N (A64.Step c Perm.top) (A64.InD D) n s sf →
-            ∃ m, A64.Step c Perm.top s (exec i s) ∧ (exec i s).status = .Running ∧
-              Core.Run.N (A64.Step c Perm.top) (A64.InD D) m (exec i s) sf := by
+            Core.Run.N (NoCompiler.ISA.AArch64.Step c Perm.top) (NoCompiler.ISA.AArch64.InD D) n s sf →
+            ∃ m, NoCompiler.ISA.AArch64.Step c Perm.top s (exec i s) ∧ (exec i s).status = .Running ∧
+              Core.Run.N (NoCompiler.ISA.AArch64.Step c Perm.top) (NoCompiler.ISA.AArch64.InD D) m (exec i s) sf := by
           intro hns n s sf σt hr hpc hrun
           have hspc : s.pc = pc := hr.pcEq hpc
           cases hrun with
-          | done hf => exact absurd (by rw [A64.InD, hspc]; exact ⟨hD, hr.2.1⟩) hf
+          | done hf => exact absurd (by rw [NoCompiler.ISA.AArch64.InD, hspc]; exact ⟨hD, hr.2.1⟩) hf
           | step _ hst hrun' =>
             cases hst with
             | exec hs hi' hok hx =>
@@ -124,11 +125,11 @@ theorem dRun_spec (c : Code) (D : Dom) :
             have hv : s.readReg64 rn = regN s0 30 := by
               rw [← rd64_W hr rn, ← ha.get rn, beq_iff_eq.1 hg, eval_atom, hv30 hent]
             rw [he, hv] at hrun'
-            have := hrun'.final (by simp [A64.InD, State.setPC]; exact fun h => absurd h hout)
+            have := hrun'.final (by simp [NoCompiler.ISA.AArch64.InD, State.setPC]; exact fun h => absurd h hout)
             subst this
             obtain ⟨h1, h2⟩ := final_of_rep s0 hw hR hr ha
             rw [he, hv] at hx
-            exact ⟨rfl, hx, fun r hr' => by rw [← h1 r hr']; simp [regN, State.setPC, A64.reg],
+            exact ⟨rfl, hx, fun r hr' => by rw [← h1 r hr']; simp [regN, State.setPC, NoCompiler.ISA.AArch64.reg],
               by rw [← h2]; rfl⟩
           cases i with
           | ret rn => exact hgo rn hret rfl
@@ -232,11 +233,11 @@ theorem memOf_outside (zone : Nat) (m : Mem) {x : Word} (hx : ¬ (Spec.stackRegi
           have ea := baseOf_eval (eOf s0) (mOf s0) hw (Prefix.refl F) hb
           simp only [Spec.stackRegion, Machine.Region.mem, Nat.not_lt] at hx
           rw [ea]
-          have hsp : eOf s0 31 = A64.reg s0 Reg.sp := by
+          have hsp : eOf s0 31 = NoCompiler.ISA.AArch64.reg s0 Reg.sp := by
             rw [eOf_eq s0 hw hR 31 (by decide)]; rfl
-          rw [hsp, NoCompiler.Rel.Dag.stack_diff x (A64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
+          rw [hsp, NoCompiler.Rel.Dag.stack_diff x (NoCompiler.ISA.AArch64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
             BitVec.toNat_sub]
-          have h1 := (x - (A64.reg s0 Reg.sp - BitVec.ofNat 64 zone)).isLt
+          have h1 := (x - (NoCompiler.ISA.AArch64.reg s0 Reg.sp - BitVec.ofNat 64 zone)).isLt
           have h2 := (k + BitVec.ofNat 64 zone).isLt
           omega
         · simp at hk
@@ -358,8 +359,8 @@ theorem dagA_sound_effects {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGC
             rw [avals_spec (eOf initial) (mOf initial) hw (hentry r hr)]; rfl
           · simp [entrySide] at hc
           · simp [Rel.entrySide, memOf, entrySide]
-        have hraL : regN s 30 = A64.reg s Reg.x30 := regN_reg s Reg.x30
-        have hraR : regN t 30 = A64.reg t Reg.x30 := regN_reg t Reg.x30
+        have hraL : regN s 30 = NoCompiler.ISA.AArch64.reg s NoCompiler.ISA.AArch64.Reg.x30 := regN_reg s NoCompiler.ISA.AArch64.Reg.x30
+        have hraR : regN t 30 = NoCompiler.ISA.AArch64.reg t NoCompiler.ISA.AArch64.Reg.x30 := regN_reg t NoCompiler.ISA.AArch64.Reg.x30
         have repL := NoCompiler.Rel.Gen.entrySide_rep (M := mach) 30 s eL pcL entryL.live trivial
         have repR := NoCompiler.Rel.Gen.entrySide_rep (M := mach) 30 t eR pcR entryR.live trivial
         obtain ⟨fL1, fL2, fL3, fL4⟩ := hsL hWL h30 (by rw [hraL]; exact entryL.retAligned)
@@ -378,9 +379,9 @@ theorem dagA_sound_independentMemory {cL cR : Code} {DL DR : Dom} {eL eR : Word}
     (sameReturn : regN s 30 = regN t 30)
     (hrL : Rel.Run cL DL s l) (hrR : Rel.Run cR DR t r) :
     l.pc = r.pc ∧ l.status = r.status ∧
-    (∀ reg ∈ C.outs ++ preservedRegs, A64.reg l reg = A64.reg r reg) ∧
-    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x → A64.mem s x = A64.mem t x →
-      A64.mem l x = A64.mem r x) := by
+    (∀ reg ∈ C.outs ++ preservedRegs, NoCompiler.ISA.AArch64.reg l reg = NoCompiler.ISA.AArch64.reg r reg) ∧
+    (∀ x, ¬ (Spec.stackRegion s C.zone).mem x → NoCompiler.ISA.AArch64.mem s x = NoCompiler.ISA.AArch64.mem t x →
+      NoCompiler.ISA.AArch64.mem l x = NoCompiler.ISA.AArch64.mem r x) := by
   obtain ⟨ds, σL, σR, runs, hw, outs, writes, fL, fR⟩ :=
     dagA_sound_effects h pcL pcR entryL entryR preL preR hrL hrR
   have values : avals (eOf s) (mOf s) ds.tab = avals (eOf t) (mOf t) ds.tab := by
@@ -443,4 +444,4 @@ def dagCheckARegions (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
       ((outside ds.tab C.zone σL.stores).isEmpty && (outside ds.tab C.zone σR.stores).isEmpty) &&
         C.outs.all fun r => (σL.regs r.val).refs.all (atomAgrees ds.tab scalarRegs windows ds.tab.size)
 
-end NoCompiler.A64.Rel.Dag
+end NoCompiler.ISA.AArch64.Rel.Dag

@@ -54,17 +54,17 @@ private theorem processTake {σ : Type} {step : σ → σ → Prop} {D : σ → 
   | done outside => contradiction
   | step _ one tail => exact ⟨_, one, tail⟩
 
-theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem ordinary_process_effect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {pc : Word} {raw : BitVec 32} {i : Instr} {endState : State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.cpu.integer.pc = pc)
     (fetch : Person.Program.Original.imgL.fetch pc = some (.ordinary, raw))
     (conv : ¬ Person.ConvHot.Dc.mem pc) (requant : ¬ Person.ConvHot.Dq.mem pc)
-    (dec : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
+    (dec : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
     (safe : raw ≠ 0x00000073)
-    (effect : RV64Mixed.execInteger .ordinary i s.cpu.integer = some endState)
+    (effect : NoCompiler.ISA.RV64.Mixed.execInteger .ordinary i s.cpu.integer = some endState)
     (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer = endState := by
   have bound : img.fetch s.cpu.integer.pc = some (.ordinary, raw) := by
@@ -80,8 +80,8 @@ theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
 
 /-- Preserve ConvEval's caller frames using the actual Linux execution
 of the quantized-parameter helper and its linked padding call. -/
-theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem quantized_process_frame {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8dd8c) (live : s.cpu.integer.exit = none)
@@ -103,10 +103,10 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨b, enter, tail⟩ := processTake tail (Or.inr (Or.inl setupFacts.pc))
   have atPadding := ordinary_process_effect image setupFacts.pc
     (raw := 0xc30080e7) (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0xc30080e7) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0xc30080e7) =
       some (.integer (.jalr 1 1 (-976))) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8ddec).setPc 0x90a14)
-    (by simp only [RV64Mixed.execInteger, setupFacts.pc, setupFacts.link]; rfl) enter
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, setupFacts.pc, setupFacts.link]; rfl) enter
   have bPc : b.cpu.integer.pc = 0x90a14 := congrArg State.pc atPadding
   have bRa : b.cpu.integer.reg 1 = 0x8ddec := by
     rw [atPadding, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
@@ -125,10 +125,10 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
   have cRa := paddingFacts.link.trans bRa
   have atRestore := ordinary_process_effect image paddingFacts.pc
     (raw := 0x00008067) (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
-    (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+    (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x8ddec)
-    (by simp only [RV64Mixed.execInteger, cRa, RV64.Lower.setReg_zero]; rfl) ret
+    (by simp only [NoCompiler.ISA.RV64.Mixed.execInteger, cRa, NoCompiler.ISA.RV64.Lowering.setReg_zero]; rfl) ret
   have dPc : d.cpu.integer.pc = 0x8ddec := congrArg State.pc atRestore
   have dLive : d.cpu.integer.exit = none := by
     rw [atRestore, State.setPc_exit, paddingFacts.live]
@@ -189,8 +189,8 @@ def memcpyWriteFootprint (s : State) (x : Word) : Prop :=
 
 /-- The actual memcpy path preserves ConvEval's save window if the copied
 payload fits in the caller's record below that window. -/
-theorem shape_memcpy_window {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_memcpy_window {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -275,8 +275,8 @@ theorem context_vtable_slots :
 /-- The reachable linked-object invariant is carried through the verified
 ordinary ConvEval prefix when the handle and object are outside the local
 write footprint. -/
-theorem process_prefix_context {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem process_prefix_context {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {ctx obj : Word} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (path : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -306,13 +306,13 @@ private theorem context_member {stub : ContextStub} (site : stub ∈ contextStub
 
 /-- The actual tail jump through the linked object's vtable resolves to the
 corresponding read-only helper when the process retains the mapped slot. -/
-theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm}
-    {s : State} {a b : RV64Mixed.State} {obj : Word}
+theorem context_stub_jump {stub : ContextStub} {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm}
+    {s : State} {a b : NoCompiler.ISA.RV64.Mixed.State} {obj : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : stub ∈ contextStubs) (prepared : ContextStubTarget stub s a.integer obj)
     (slotBytes : ∀ j < 8, s.mem (0x60d78 + stub.offset + BitVec.ofNat 64 j) =
        (Person.Program.Original.elfL.byte (0x60d78 + stub.offset + BitVec.ofNat 64 j)).getD 0)
-    (step : RV64Mixed.Step img P a b) :
+    (step : NoCompiler.ISA.RV64.Mixed.Step img P a b) :
     b.integer.pc = contextStubTarget stub ∧ HelperPC b.integer.pc := by
   have copied : readLE s.mem (0x60d78 + stub.offset) 8 =
       readLE (fun a => (Person.Program.Original.elfL.byte a).getD 0) (0x60d78 + stub.offset) 8 :=
@@ -335,7 +335,7 @@ theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm
     rcases context_member site with rfl | rfl <;> decide
   have alignedTarget : aligned (contextStubTarget stub) 2 := by
     rcases context_member site with rfl | rfl <;> decide
-  simp only [RV64Mixed.execInteger] at execJump
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger] at execJump
   rw [target] at execJump
   change (if aligned ((contextStubTarget stub + (0 : Word)) &&& ~~~1) 2
     then some ((a.integer.setReg 0 (a.integer.pc + 4)).setPc
@@ -431,26 +431,26 @@ theorem wordcopy_dispatch_target {m : Mem} {i : Nat} (slot : i < 8)
 
 /-- The linked aligned-copy indirect jump uses the immutable dispatch table.
 The cursor arithmetic of the branch selected here is verified separately. -/
-theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.State} {i : Nat}
+theorem wordcopy_jump {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {a b c d : NoCompiler.ISA.RV64.Mixed.State} {i : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : a.integer.pc = 0xca9f8) (slot : i < 8)
     (row : a.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*i))
     (base : a.integer.reg 14 = 0x7d460)
     (bytes : ∀ j < 32, a.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
       (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
-    (loadWord : RV64Mixed.Step img P a b)
-    (addBase : RV64Mixed.Step img P b c)
-    (jump : RV64Mixed.Step img P c d) :
+    (loadWord : NoCompiler.ISA.RV64.Mixed.Step img P a b)
+    (addBase : NoCompiler.ISA.RV64.Mixed.Step img P b c)
+    (jump : NoCompiler.ISA.RV64.Mixed.Step img P c d) :
     d.integer.pc = wordcopyTarget a.integer.mem i ∧ MemcpyPC d.integer.pc := by
   have load := fixedIntegerStep (raw := (.compressed, 0x0000439c)) (i := .load .lw 15 15 0)
     image pc (by decide +kernel) (by decide) (by decide) loadWord
-  simp only [RV64Mixed.execInteger, NoCompiler.exec] at load
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at load
   split at load
   · injection load with loaded
     have bpc : b.integer.pc = 0xca9fa := by rw [← loaded]; exact congrArg (· + 2) pc
     have add := fixedIntegerStep (raw := (.compressed, 0x000097ba)) (i := .rop .add 15 15 14)
       image bpc (by decide +kernel) (by decide) (by decide) addBase
-    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at add
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Option.map_some, Option.some.injEq] at add
     have cpc : c.integer.pc = 0xca9fc := by rw [← add]; exact congrArg (· + 2) bpc
     have addr : c.integer.reg 15 = wordcopyTarget a.integer.mem i := by
       rw [← add, ← loaded]
@@ -469,7 +469,7 @@ theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.St
     have alignCheck : wordcopyTargets.all (fun target => decide (aligned target 2)) =
         true := by decide +kernel
     have halfword := of_decide_eq_true (List.all_eq_true.mp alignCheck _ known)
-    simp only [RV64Mixed.execInteger] at execJump
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger] at execJump
     rw [addr] at execJump
     change (if aligned ((wordcopyTarget a.integer.mem i + (0 : Word)) &&& ~~~(1#64)) 2
       then some ((c.integer.setReg 0 (c.integer.pc + 2)).setPc

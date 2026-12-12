@@ -1,5 +1,5 @@
 import NoCompiler.Typed.Semantics.Signature
-import NoCompiler.ISA.RV64.Spec
+import NoCompiler.ISA.RV64.Model.Spec
 
 open NoCompiler.Logic
 

@@ -1,6 +1,6 @@
 /-- The registers observed after the region: the signature's results and the callee-saved ones
     (all, when the dead map is empty). -/
-def obsV : RV64MixedLower.Reg → Bool := @OBSV@
+def obsV : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool := @OBSV@
 
 /-- **The region equivalence with a stack zone** observing `obsV`: from the checker's certificate
     (`regionEqVZ_typed`), memory differing but in the `@ZONE@` bytes below the entry `sp`. -/

@@ -19,9 +19,9 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Rel.Replacement NoCompiler.Unzi
 def HBind : Prop := tree.All (fun s => BoundL s ∧ BoundR s)
 
 theorem fetch_of {c : Code} {m : Arm64.Memory} (hl : c.LoadedA m) {p : Word} {i : Arm64.Instr}
-    (h : A64.instrAt c p = some i) :
+    (h : NoCompiler.ISA.AArch64.instrAt c p = some i) :
     ∃ w, m.read32 p = w ∧ m.canExec p 4 = true ∧ Arm64.decode w = some i := by
-  unfold A64.instrAt at h
+  unfold NoCompiler.ISA.AArch64.instrAt at h
   cases hf : c.fetch p with
   | none => rw [hf] at h; cases h
   | some w =>
@@ -30,7 +30,7 @@ theorem fetch_of {c : Code} {m : Arm64.Memory} (hl : c.LoadedA m) {p : Word} {i 
 
 /-- **The original's `.text` is in memory**: where `cWL` has an instruction, memory holding the
     original file holds its word, executable. -/
-theorem cWL_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 0 (A64.Rel.view m))
+theorem cWL_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
     (hx : Image.HoldsExec Orig.image 0 m) {p : Word} {i : Arm64.Instr} (hc : cWL p = some i) :
     ∃ w, m.read32 p = w ∧ m.canExec p 4 = true ∧ Arm64.decode w = some i := by
   unfold cWL at hc
@@ -43,7 +43,7 @@ theorem cWL_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 0
   · cases hc
 
 /-- **The patched `.text` is in memory**: the same for `cWR` and the patched file. -/
-theorem cWR_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Patched.image 0 (A64.Rel.view m))
+theorem cWR_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Patched.image 0 (NoCompiler.ISA.AArch64.Rel.view m))
     (hx : Image.HoldsExec Patched.image 0 m) {p : Word} {i : Arm64.Instr} (hc : cWR p = some i) :
     ∃ w, m.read32 p = w ∧ m.canExec p 4 = true ∧ Arm64.decode w = some i := by
   unfold cWR at hc

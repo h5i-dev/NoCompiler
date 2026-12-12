@@ -28,7 +28,7 @@ theorem agz_inplace {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxRV
   refine ⟨fun q _ => ?_, fun _ _ => rfl, fun x hx => hm x ?_, hpc, ?_⟩
   · cases q with
     | none => rfl
-    | some q => simp only [RV64.Lower.view, Option.elim, State.reg, hr]
+    | some q => simp only [NoCompiler.ISA.RV64.Lowering.view, Option.elim, State.reg, hr]
   · simpa [codeZone] using hx
   · show ((LinuxRV64.initial elfL inL chL).regs 0, [], none) =
       ((LinuxRV64.initial elfR inR chR).regs 0, [], none)

@@ -176,7 +176,7 @@ def print : Instr → Option String
   | _ => none
 
 /-- An extension instruction in LLVM's syntax (`sdot v0.4s, v1.16b, v2.4b[3]`). -/
-def printExt : NoCompiler.A64.Ext.Instr → String
+def printExt : NoCompiler.ISA.AArch64.Ext.Instr → String
   | .dot d =>
     let v (r : BitVec 5) (t : String) := s!"v{r.toNat}.{t}"
     let (dt, nt) := if d.q then ("4s", "16b") else ("2s", "8b")

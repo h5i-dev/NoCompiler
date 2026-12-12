@@ -27,8 +27,8 @@ exceptions, the exceptions' reads left to an obligation of the original program 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
-open NoCompiler.Rel.RV64MixedLower (isa)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Lowering.Mixed (isa)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionDL regionDR outsAll)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
@@ -49,7 +49,7 @@ abbrev StackMap := List (Word × Win)
 def wAt (S : StackMap) (pc : Word) : Win := (S.lookup pc).getD []
 
 /-- Memory that may differ at the left state `l`: `Z` and the window at its pc. -/
-def zW (Z : Word → Prop) (S : StackMap) (l : RV64Mixed.State) : Word → Prop :=
+def zW (Z : Word → Prop) (S : StackMap) (l : NoCompiler.ISA.RV64.Mixed.State) : Word → Prop :=
   fun x => Z x ∨ inWin (wAt S l.integer.pc) (l.integer.reg Reg.sp) x
 
 theorem inWin_nil {sp x : Word} : ¬ inWin [] sp x := by
@@ -58,25 +58,25 @@ theorem inWin_nil {sp x : Word} : ¬ inWin [] sp x := by
 theorem wAt_none {S : StackMap} {pc : Word} (h : S.lookup pc = none) : wAt S pc = [] := by
   simp [wAt, h]
 
-theorem zW_none {Z : Word → Prop} {S : StackMap} {l : RV64Mixed.State}
+theorem zW_none {Z : Word → Prop} {S : StackMap} {l : NoCompiler.ISA.RV64.Mixed.State}
     (h : S.lookup l.integer.pc = none) (x : Word) : zW Z S l x ↔ Z x := by
   simp only [zW, wAt_none h]
   exact ⟨fun h' => h'.elim id (fun w => absurd w inWin_nil), Or.inl⟩
 
-theorem zW_nil (Z : Word → Prop) (l : RV64Mixed.State) : zW Z [] l = Z := by
+theorem zW_nil (Z : Word → Prop) (l : NoCompiler.ISA.RV64.Mixed.State) : zW Z [] l = Z := by
   funext x; exact propext (zW_none (by rfl) x)
 
 /-- Agreement on a smaller set of differing bytes gives agreement on a larger one. -/
-theorem agV_monoZ {V : RV64MixedLower.Reg → Bool} {Z Z' : Word → Prop} {s t : RV64Mixed.State}
+theorem agV_monoZ {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z Z' : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State}
     (hz : ∀ x, Z x → Z' x) (ag : AgV V Z s t) : AgV V Z' s t :=
   ⟨ag.reg, ag.flag, fun x hx => ag.mem x (fun h => hx (hz x h)), ag.pc, ag.aux⟩
 
-theorem agV_zW_of {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {S : StackMap}
-    {l r : RV64Mixed.State} (ag : AgV V Z l r) : AgV V (zW Z S l) l r :=
+theorem agV_zW_of {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {S : StackMap}
+    {l r : NoCompiler.ISA.RV64.Mixed.State} (ag : AgV V Z l r) : AgV V (zW Z S l) l r :=
   agV_monoZ (fun _ h => Or.inl h) ag
 
-theorem agV_zW_none {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {S : StackMap}
-    {l r : RV64Mixed.State} (h : S.lookup l.integer.pc = none) (ag : AgV V (zW Z S l) l r) :
+theorem agV_zW_none {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {S : StackMap}
+    {l r : NoCompiler.ISA.RV64.Mixed.State} (h : S.lookup l.integer.pc = none) (ag : AgV V (zW Z S l) l r) :
     AgV V Z l r :=
   agV_monoZ (fun x hx => (zW_none h x).mp hx) ag
 
@@ -86,18 +86,18 @@ theorem agV_zW_none {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {S : S
     the ends agreeing on memory but for `Z` and the `N` bytes below the entry `sp`
     (`Spec.stackRegion`). With `N = 0` it is `RegionEqV` (`regionEqVZ_of`). -/
 def RegionEqVZ (cL cR : Code) (D : Dom) (e : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : RV64MixedLower.Reg → Bool) (N : Nat) :
+    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
     Prop :=
   ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry D e l → P Z l → AgZ Z l r →
     Core.Exec (stepOf cL) (inDom D) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom D) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧
           MAgree V (fun _ => true) (fun x => Z x ∨ (Spec.stackRegion l N).mem x)
-            (RV64.Lower.view l') (RV64.Lower.view r')
+            (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- A region equivalence without a zone is one with any zone. -/
 theorem regionEqVZ_of {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : RV64MixedLower.Reg → Bool}
+    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
     (h : RegionEqV cL cR D e P V) (N : Nat) : RegionEqVZ cL cR D e P V N := by
   intro Z l r he hp ag
   obtain ⟨tot, seg⟩ := h Z l r he hp ag
@@ -107,10 +107,10 @@ theorem regionEqVZ_of {cL cR : Code} {D : Dom} {e : Word}
     ag'.aux⟩⟩
 
 /-- Agreement but for `Z1`, then agreement but for `Z`: agreement but for both. -/
-theorem MAgree.trans_agzW {V : RV64.Lower.Reg → Bool} {F : FlagBit → Bool}
+theorem MAgree.trans_agzW {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : FlagBit → Bool}
     {Z Z1 : Word → Prop} {a b c : NoCompiler.State}
-    (h1 : MAgree V F Z1 (RV64.Lower.view a) (RV64.Lower.view b)) (h2 : AgZ Z b c) :
-    MAgree V F (fun x => Z x ∨ Z1 x) (RV64.Lower.view a) (RV64.Lower.view c) :=
+    (h1 : MAgree V F Z1 (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view b)) (h2 : AgZ Z b c) :
+    MAgree V F (fun x => Z x ∨ Z1 x) (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view c) :=
   ⟨fun r hr => (h1.reg r hr).trans (h2.reg r rfl), fun f hf => (h1.flag f hf).trans (h2.flag f rfl),
     fun x hx => (h1.mem x (fun h => hx (Or.inr h))).trans (h2.mem x (fun h => hx (Or.inl h))),
     h1.pc.trans h2.pc, h1.aux.trans h2.aux⟩
@@ -133,7 +133,7 @@ theorem regionEqVZ_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) (run_regs0 hr1) hob
@@ -145,10 +145,10 @@ theorem regionEqVZ_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (
 
 /-- **The region segment of a region equivalence with a zone, in the mixed images.** -/
 theorem regionSegEqZ {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : RV64MixedLower.Reg → Bool} {N : Nat}
+    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     {Z : Word → Prop} (h : RegionEqVZ cL cR D e P V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    {l r : RV64Mixed.State} (heL : Entry D e l.integer) (hp : P Z l.integer) (ag : AgM Z l r) :
+    {l r : NoCompiler.ISA.RV64.Mixed.State} (heL : Entry D e l.integer) (hp : P Z l.integer) (ag : AgM Z l r) :
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom D u.integer) l l' →
       ∃ r', Core.Run (stepM E imgR) (fun u => inDom D u.integer) r r' ∧
         AgV V (fun x => Z x ∨ (Spec.stackRegion l.integer N).mem x) l' r' := by
@@ -162,12 +162,12 @@ theorem regionSegEqZ {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {D : Dom} {
 /-! ## Whole-program refinement with a dead stack -/
 
 section
-variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- The relation at segment boundaries with dead registers and a dead stack: as `InvV`, memory
     excluded on `Z` and the window at the left state's pc. -/
 abbrev InvW (D : Dom) (e : Word) (Z : Word → Prop) (K : DeadMap) (S : StackMap)
-    (l r : RV64Mixed.State) : Prop :=
+    (l r : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ReachedM E imgL P s0 l ∧ AgV (vSt K l) (zW Z S l) l r ∧ AtEntry D e l
 
 /-- **The step fact with dead registers and a dead stack** (from the scan, `DeadStackScan`): at a
@@ -178,8 +178,8 @@ def DeadWStepHyp (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :=
   ∀ l t l', ReachedM E imgL P s0 l → inP P l →
     ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true →
     imgL.fetch l.integer.pc ≠ some (.ordinary, 0x00000073) →
-    AgV (vAt K l.integer.pc) (zW Z S l) l t → RV64Mixed.Step imgL Perm.top l l' →
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) (zW Z S l') l' t'
+    AgV (vAt K l.integer.pc) (zW Z S l) l t → NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l' →
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) (zW Z S l') l' t'
 
 /-- **H-sys with dead registers and a dead stack**: at a reached `ecall`, the environment
     answers two states agreeing as the maps allow with states agreeing as they allow. -/
@@ -193,8 +193,8 @@ def DeadWStepHypO (D : Dom) (Z : Word → Prop) (K : DeadMap) (S : StackMap) : P
   ∀ l t l', ReachedM E imgL P s0 l → inP P l → ¬ D.mem l.integer.pc →
     ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true →
     imgL.fetch l.integer.pc ≠ some (.ordinary, 0x00000073) →
-    AgV (vAt K l.integer.pc) (zW Z S l) l t → RV64Mixed.Step imgL Perm.top l l' →
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) (zW Z S l') l' t'
+    AgV (vAt K l.integer.pc) (zW Z S l) l t → NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top l l' →
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgV (vAt K l'.integer.pc) (zW Z S l') l' t'
 
 /-- `SysHypW` at pcs outside `D` only. -/
 def SysHypWO (D : Dom) (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :=
@@ -249,7 +249,7 @@ theorem sysHypW_nil {Z : Word → Prop} {K : DeadMap} (h : SysHypV E imgL imgR P
 /-- **The relational simulation from a region equivalence with a stack zone**, dead registers
     and a dead stack. -/
 theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
-    {V : RV64MixedLower.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, D.mem pc → P.mem pc)
@@ -302,7 +302,7 @@ theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCom
               rw [← agV_pc ag]; exact hfetch _ hD
             by_cases hm : ((K.lookup l.integer.pc).isSome || (S.lookup l.integer.pc).isSome) = true
             · obtain ⟨r', sr, ag'⟩ := hstep l r l' reach hl hm hs ag sm
-              have sr' : RV64Mixed.Step imgR Perm.top r r' := by
+              have sr' : NoCompiler.ISA.RV64.Mixed.Step imgR Perm.top r r' := by
                 cases sr with
                 | exec f d lv al run => exact .exec (hf ▸ f) d lv al run
               exact ⟨r', stepM_of_step sr', agV_mono (vSt_le K l') ag'⟩
@@ -326,12 +326,12 @@ theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCom
     registers it does not observe and the zone dead after it. The results are equal but for
     memory in `Z` and the window, and the registers that may still differ. -/
 theorem refineW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
-    {V : RV64MixedLower.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, D.mem pc → P.mem pc)
     (hKD : ∀ pc, D.mem pc → K.lookup pc = none) (hSD : ∀ pc, D.mem pc → S.lookup pc = none)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 D e) (hentry : EntryHypE E imgL P s0 D e Pr Z)
     (hmiss : MissHypM E imgL P s0 D Z) (hstep : DeadWStepHyp E imgL P s0 Z K S)

@@ -1,10 +1,10 @@
 import NoCompiler.Deployment.RV64.Entry
-import NoCompiler.ISA.RV64.Mem
+import NoCompiler.ISA.RV64.Model.Mem
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width decodeFetched)
 
 private def instrAt (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Option Instr := do
   let raw ← fetch pc
@@ -12,9 +12,9 @@ private def instrAt (fetch : Word → Option (Width × BitVec 32)) (pc : Word) :
   | some (.integer i) => some i
   | _ => none
 
-private theorem exec_at {img : Image} {Q : Perm} {s t : RV64Mixed.State} {i : Instr}
-    (bound : instrAt img.fetch s.integer.pc = some i) (step : RV64Mixed.Step img Q s t) :
-    ∃ w, RV64Mixed.execInteger w i s.integer = some t.integer := by
+private theorem exec_at {img : Image} {Q : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} {i : Instr}
+    (bound : instrAt img.fetch s.integer.pc = some i) (step : NoCompiler.ISA.RV64.Mixed.Step img Q s t) :
+    ∃ w, NoCompiler.ISA.RV64.Mixed.execInteger w i s.integer = some t.integer := by
   obtain ⟨raw, op, hf, hd, _allowed, run⟩ := step_inv step
   simp only [instrAt, hf] at bound
   cases op <;> simp [hd] at bound
@@ -42,9 +42,9 @@ def LoadCallFlow.check (flow : LoadCallFlow) (fetch : Word → Option (Width × 
   flow.between.all (preserves flow.reg fetch) &&
   instrAt fetch flow.callPc == some (.jalr Reg.ra flow.reg 0)
 
-private theorem preserves_sound {img : Image} {Q : Perm} {r : Reg} {b c : RV64Mixed.State}
+private theorem preserves_sound {img : Image} {Q : Perm} {r : Reg} {b c : NoCompiler.ISA.RV64.Mixed.State}
     (h : preserves r img.fetch b.integer.pc = true)
-    (step : RV64Mixed.Step img Q b c) : c.integer.reg r = b.integer.reg r := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step img Q b c) : c.integer.reg r = b.integer.reg r := by
   cases hdec : instrAt img.fetch b.integer.pc with
   | none => simp [preserves, hdec] at h
   | some i =>
@@ -54,11 +54,11 @@ private theorem preserves_sound {img : Image} {Q : Perm} {r : Reg} {b c : RV64Mi
 /-- Reduce the actual target to the bytes read at the earlier load. This says nothing about which
 object the original run supplies at the load base, or what that object's field contains. -/
 theorem LoadCallFlow.target {img : Image} {Q : Perm} {flow : LoadCallFlow}
-    (checked : flow.check img.fetch = true) {a b c d : RV64Mixed.State}
+    (checked : flow.check img.fetch = true) {a b c d : NoCompiler.ISA.RV64.Mixed.State}
     (ha : a.integer.pc = flow.loadPc) (hc : c.integer.pc = flow.callPc)
-    (load : RV64Mixed.Step img Q a b)
-    (middle : Core.Steps (RV64Mixed.Step img Q) (fun t => t.integer.pc ∈ flow.between) b c)
-    (call : RV64Mixed.Step img Q c d) :
+    (load : NoCompiler.ISA.RV64.Mixed.Step img Q a b)
+    (middle : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step img Q) (fun t => t.integer.pc ∈ flow.between) b c)
+    (call : NoCompiler.ISA.RV64.Mixed.Step img Q c d) :
     d.integer.pc = read64 a.integer.mem (ea a.integer flow.base flow.off) &&& ~~~1 := by
   simp only [LoadCallFlow.check, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at checked
   obtain ⟨⟨⟨hn, hl⟩, hm⟩, hj⟩ := checked
@@ -66,11 +66,11 @@ theorem LoadCallFlow.target {img : Image} {Q : Perm} {flow : LoadCallFlow}
   have hb : b.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off) := by
     have hreg : flow.reg ≠ 0 := hn
     by_cases ha' : aligned (ea a.integer flow.base flow.off) LdOp.ld.width
-    · simp only [RV64Mixed.execInteger, NoCompiler.exec, ite_eq_left ha', Option.map_some,
+    · simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, ite_eq_left ha', Option.map_some,
         Option.some.injEq] at run
       rw [← run]
       simp only [setPc_reg, State.reg_setReg_same _ _ _ hreg, loadVal]
-    · simp [RV64Mixed.execInteger, NoCompiler.exec, ha'] at run
+    · simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, ha'] at run
   have hc' : c.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off) :=
     steps_inv (Q := fun t => t.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off))
       middle hb fun u v _ hu step agree => (preserves_sound (List.all_eq_true.mp hm _ hu) step).trans agree

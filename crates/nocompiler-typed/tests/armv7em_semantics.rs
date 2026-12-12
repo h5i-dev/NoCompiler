@@ -2,7 +2,7 @@
 //! oracle wherever one exists), as `crates/nocompiler-rv/tests/semantics.rs` does for RV64.
 //!
 //! Random straight-line Thumb-2 programs over the integer and DSP instructions the model
-//! executes (`NoCompiler.Armv7em.exec` under `Profile.withDsp`, the step every Cortex-M theorem
+//! executes (`NoCompiler.ISA.Armv7EM.exec` under `Profile.withDsp`, the step every Cortex-M theorem
 //! is about) are assembled with clang for `thumbv7em`, linked with ld.lld and run under
 //! `qemu-arm -cpu cortex-m4` and `-cpu cortex-m7`. Operands lean on the boundaries (0, ±1, the
 //! 32-bit extremes, `0x8000`, halfword pairs) where saturation, the Q flag, carries and
@@ -717,8 +717,8 @@ fn parse(b: &[u8]) -> Elf {
     }
 }
 
-const LEAN_PRELUDE: &str = r#"import NoCompiler.ISA.Armv7EM.Machine
-open NoCompiler NoCompiler.Armv7em
+const LEAN_PRELUDE: &str = r#"import NoCompiler.ISA.Armv7EM.Model.Machine
+open NoCompiler NoCompiler.ISA.Armv7EM
 
 /-- Memory holding the image's sections and zero elsewhere. -/
 def memOf32 (segs : List (Addr32 × ByteArray)) : Addr32 → Byte := fun a =>

@@ -3,7 +3,7 @@ import NoCompiler.Deployment.RV64.Address.Basic
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 
 /-- The certificate for an upper immediate consumed and overwritten by an adjacent indirect jump. -/
 structure UpperJumpFlow where
@@ -30,9 +30,9 @@ def UpperJumpFlow.check (fetch : Word → Option (Width × BitVec 32)) (flow : U
 /-- The two checked instructions transfer to the recorded target and overwrite the register
 that held the upper immediate with the link address. -/
 theorem UpperJumpFlow.sound {img : Image} {P : Perm} {flow : UpperJumpFlow}
-    (checked : flow.check img.fetch = true) {a b c : RV64Mixed.State}
-    (ha : a.integer.pc = flow.upperPc) (first : RV64Mixed.Step img P a b)
-    (second : RV64Mixed.Step img P b c) :
+    (checked : flow.check img.fetch = true) {a b c : NoCompiler.ISA.RV64.Mixed.State}
+    (ha : a.integer.pc = flow.upperPc) (first : NoCompiler.ISA.RV64.Mixed.Step img P a b)
+    (second : NoCompiler.ISA.RV64.Mixed.Step img P b c) :
     b.integer.pc = flow.jumpPc ∧ c.integer.pc = flow.target ∧ c.integer.reg flow.reg = flow.link := by
   simp only [UpperJumpFlow.check, Bool.and_eq_true, beq_iff_eq] at checked
   obtain ⟨⟨hpair, _⟩, hlink⟩ := checked

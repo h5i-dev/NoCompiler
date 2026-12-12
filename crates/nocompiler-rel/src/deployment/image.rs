@@ -487,9 +487,9 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
         );
     }
     let (mem, view, loaded) = if a64 {
-        ("Arm64.Memory", "(A64.Rel.view m{x})", "LoadedA")
+        ("Arm64.Memory", "(ISA.AArch64.Rel.view m{x})", "LoadedA")
     } else if thumb {
-        ("Armv7em.Addr32 → Machine.Byte", "m{x}", "Loaded")
+        ("ISA.Armv7EM.Addr32 → Machine.Byte", "m{x}", "Loaded")
     } else {
         ("Word → Machine.Byte", "m{x}", "Loaded")
     };

@@ -1,10 +1,10 @@
 //! The AArch64 counterpart of `exec.rs`: every function the AArch64
 //! checker accepts is run on the linked image, from random entry states that satisfy its
-//! signature, by upstream's evaluator under nocompiler's step relation (`A64.Step c P`, the
+//! signature, by upstream's evaluator under nocompiler's step relation (`ISA.AArch64.Step c P`, the
 //! relation the theorems are about; `lean/tools/A64Exec.lean`, built as `lake build a64exec`).
 //! `P` is the signature's permission (the capabilities' ranges, `rw` for writes, the stack below
 //! the entry `sp`), the memory `P` names is mapped with the matching hardware permission
-//! (`A64.Mapped`), and the run must stay in the code region of the function and its callees.
+//! (`ISA.AArch64.Mapped`), and the run must stay in the code region of the function and its callees.
 //! A step that does not exist (an instruction outside the profile, an access outside `P`, a
 //! fault status), leaving the code region, a run that does not end, or a return that breaks the
 //! signature (x19 to x29, sp, the low halves of v8 to v15, `out`, the exit constraint, exit
@@ -335,7 +335,7 @@ const RET_MAGIC: u64 = 0xdead_0000;
 const STUB_BASE: u64 = 0x0800_0000;
 const STACK_TOP: u64 = 0x7000_0000;
 const MAX_STEPS: u64 = 100_000;
-/// x19 to x29 and sp (AAPCS64's callee-saved general registers, `A64.preservedRegs`).
+/// x19 to x29 and sp (AAPCS64's callee-saved general registers, `ISA.AArch64.preservedRegs`).
 const PRESERVED: [u8; 12] = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31];
 
 // ---------------------------------------------------------------------------------------------
@@ -1312,7 +1312,7 @@ fn a64_rejected_functions_survey() {
 /// the stack, static data, a 32-bit index, pairs, a callee-saved register or sp not restored,
 /// a wrong result, a loop that does not end, an instruction outside the profile, and a real
 /// bug of C code (gk reads before p). The list comes from `a64_rejected_functions_survey`.
-/// (neg_computed_jump is not in it: `br` is a step of `A64.Step`, and with the image's jump
+/// (neg_computed_jump is not in it: `br` is a step of `ISA.AArch64.Step`, and with the image's jump
 /// table the run is fine; the checker rejects it because it cannot follow it.)
 #[test]
 fn a64_tester_finds_the_known_holes() {

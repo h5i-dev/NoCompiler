@@ -25,9 +25,9 @@ def eR : Word := 0x1258
 def cert : Cert := { outs := [0], zone := 0, fuel := 4096, search := false, table := [],   pre := [],   cuts := [{ pcL := 0x1260#64, pcR := 0x1264#64, kL := 1, kR := 1, vars := [33, 34], mem := 1, regsL := [(0, (.rop NoCompiler.ROp.add (.rop NoCompiler.ROp.add (.var 0) (.rop NoCompiler.ROp.mul (.lit 0x8#64) (.var 1))) (.rop NoCompiler.ROp.mul (.lit 0xfffffffffffffff8#64) (.var 33)))), (1, (.var 33)), (2, (.var 34)), (19, (.var 19)), (20, (.var 20)), (21, (.var 21)), (22, (.var 22)), (23, (.var 23)), (24, (.var 24)), (25, (.var 25)), (26, (.var 26)), (27, (.var 27)), (28, (.var 28)), (29, (.var 29)), (30, (.var 30)), (31, (.var 31))],       regsR := [(0, (.var 0)), (1, (.var 1)), (8, (.rop NoCompiler.ROp.add (.var 1) (.rop NoCompiler.ROp.mul (.lit 0xffffffffffffffff#64) (.var 33)))), (9, (.var 34)), (19, (.var 19)), (20, (.var 20)), (21, (.var 21)), (22, (.var 22)), (23, (.var 23)), (24, (.var 24)), (25, (.var 25)), (26, (.var 26)), (27, (.var 27)), (28, (.var 28)), (29, (.var 29)), (30, (.var 30)), (31, (.var 31))],       facts := [], slotsL := [], slotsR := [], baseR := false, baseC := false, retL := false, stepL := true, stepR := true, carry := [], uniL := [], uniR := [] }] }
 
 theorem tab_ok : TableOk cert.table := trivial
-theorem rel_ok : A64.Rel.checkV codeL DL eL codeR DR eR cert = true := by decide +kernel
-theorem partial_equiv : A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert)
-    (A64.Rel.obsOf cert) := A64.Rel.checkV_sound rel_ok tab_ok
+theorem rel_ok : NoCompiler.ISA.AArch64.Rel.checkV codeL DL eL codeR DR eR cert = true := by decide +kernel
+theorem partial_equiv : NoCompiler.ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (NoCompiler.ISA.AArch64.Rel.Pre cert)
+    (NoCompiler.ISA.AArch64.Rel.obsOf cert) := NoCompiler.ISA.AArch64.Rel.checkV_sound rel_ok tab_ok
 
 
 -- Level 2: the code images are what the ELF files deliver.
@@ -46,12 +46,12 @@ theorem boundR : NoCompiler.Deployment.Image.rvBind imgR 0x1258 codeR = true := 
     in any memory that holds the file's executable bytes at their link-time addresses, and the
     two code images are equivalent. -/
 theorem deployed_equiv (mL mR : Arm64.Memory)
-    (hL : NoCompiler.Deployment.Image.Holds imgL 0 (A64.Rel.view mL)) (xL : NoCompiler.Deployment.Image.HoldsExec imgL 0 mL)
-    (hR : NoCompiler.Deployment.Image.Holds imgR 0 (A64.Rel.view mR)) (xR : NoCompiler.Deployment.Image.HoldsExec imgR 0 mR) :
+    (hL : NoCompiler.Deployment.Image.Holds imgL 0 (NoCompiler.ISA.AArch64.Rel.view mL)) (xL : NoCompiler.Deployment.Image.HoldsExec imgL 0 mL)
+    (hR : NoCompiler.Deployment.Image.Holds imgR 0 (NoCompiler.ISA.AArch64.Rel.view mR)) (xR : NoCompiler.Deployment.Image.HoldsExec imgR 0 mR) :
     NoCompiler.Deployment.Image.parse bytesL = some imgL ∧ NoCompiler.Deployment.Image.parse bytesR = some imgR ∧
     codeL.LoadedA mL ∧ codeR.LoadedA mR ∧
-    (A64.Rel.PartialEquiv codeL DL eL codeR DR eR (A64.Rel.Pre cert)
-    (A64.Rel.obsOf cert)) :=
+    (NoCompiler.ISA.AArch64.Rel.PartialEquiv codeL DL eL codeR DR eR (NoCompiler.ISA.AArch64.Rel.Pre cert)
+    (NoCompiler.ISA.AArch64.Rel.obsOf cert)) :=
   ⟨parsedL, parsedR, NoCompiler.Deployment.Image.a64Bind_loaded boundL hL xL (by decide), NoCompiler.Deployment.Image.a64Bind_loaded boundR hR xR (by decide), partial_equiv⟩
 
 #print axioms deployed_equiv

@@ -6,7 +6,7 @@ two words are two accesses of the width, both inside one capability. A store kee
 slots (a capability is apart from the stack); a load gives each register a fresh value below
 the width's bound.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 open Fn (pairBytes)
 
@@ -36,7 +36,7 @@ theorem exec_stpm_eq {w : RegWidth} {rt1 rt2 : Arm64.Reg} {addr : AddrMode} {s :
         (evalAddrMode s addr).2).advancePC := by
   cases w <;>
   · simp only [pairSz, pairBytes] at hw hw2 ⊢
-    simp only [A64.exec, execInstWithSvc, execStp, hb, hw, hw2, Bool.not_true, Bool.and_self,
+    simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execStp, hb, hw, hw2, Bool.not_true, Bool.and_self,
       Bool.false_eq_true, ↓reduceIte]
     cases h : (evalAddrMode s addr).2 <;> simp [h, wbState] <;> rfl
 
@@ -52,7 +52,7 @@ theorem exec_ldpm_eq {w : RegWidth} {rt1 rt2 : Arm64.Reg} {addr : AddrMode} {s :
             ((evalAddrMode s addr).1 + BitVec.ofNat 64 (pairBytes w))))).advancePC := by
   cases w <;>
   · simp only [pairSz, pairBytes] at hr hr2 ⊢
-    simp only [A64.exec, execInstWithSvc, execLdp, hb, hr, hr2, Bool.not_true, Bool.and_self,
+    simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLdp, hb, hr, hr2, Bool.not_true, Bool.and_self,
       Bool.false_eq_true, ↓reduceIte, State.writeReg]
     cases h : (evalAddrMode s addr).2 <;> simp [h, wbState, loadVal] <;> rfl
 
@@ -71,7 +71,7 @@ theorem stpm_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι 
     (hs : f.pairMemSuccs k S (.stp w rt1 rt2 addr) = some outs) :
     InstrOk P (.stp w rt1 rt2 addr) s ∧ (exec (.stp w rt1 rt2 addr) s).status = .Running ∧
       Lands f E (exec (.stp w rt1 rt2 addr) s) ι outs := by
-  simp only [Fn.pairMemSuccs] at hs
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.pairMemSuccs] at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha] at hs
   · cases hs
   rename_i t
@@ -99,7 +99,7 @@ theorem stpm_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι 
       (pairSz w).bytes = true :=
     canWrite_of_bytes _ _ _ (fun i hi => C0.mappedW _ (hw2 i hi))
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  obtain ⟨hallow, hrun⟩ := Lower.checkStorePair_sound s h.run P hcheck hsp
+  obtain ⟨hallow, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkStorePair_sound s h.run P hcheck hsp
     (by cases w <;> exact hcw1) (by cases w <;> exact hcw2)
     (by cases w <;> exact hw1) (by cases w <;> exact hw2)
   refine ⟨hallow, hrun, ?_⟩
@@ -146,7 +146,7 @@ theorem ldpm_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι 
     InstrOk P (.ldp w false rt1 rt2 addr) s ∧
       (exec (.ldp w false rt1 rt2 addr) s).status = .Running ∧
       Lands f E (exec (.ldp w false rt1 rt2 addr) s) ι outs := by
-  simp only [Fn.pairMemSuccs] at hs
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.pairMemSuccs] at hs
   cases ha : ldrAddr S (f.freshAt S) addr <;> cases hr1 : gpr? rt1 <;> cases hr2 : gpr? rt2 <;>
     simp only [ha, hr1, hr2] at hs
   all_goals try cases hs
@@ -173,12 +173,12 @@ theorem ldpm_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι 
       (pairSz w).bytes = true :=
     canRead_of_bytes _ _ _ (fun i hi => C0.mapped _ (hr2' i hi))
   have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-  obtain ⟨hallow, hrun⟩ := Lower.checkLoadPair_sound s h.run P hcheck hsp
+  obtain ⟨hallow, hrun⟩ := NoCompiler.ISA.AArch64.Lowering.checkLoadPair_sound s h.run P hcheck hsp
     (by cases w <;> exact hcr1) (by cases w <;> exact hcr2)
     (by cases w <;> exact hr1') (by cases w <;> exact hr2')
   refine ⟨hallow, hrun, ?_⟩
   rw [exec_ldpm_eq hsp hcr1 hcr2]
-  cases hS2 : writeBelow (Fn.wbTy (S.addFacts ds) base wb) rt1 (f.freshAt (S.addFacts ds))
+  cases hS2 : writeBelow (NoCompiler.ISA.AArch64.Typed.Fn.wbTy (S.addFacts ds) base wb) rt1 (f.freshAt (S.addFacts ds))
     (2 ^ (8 * pairBytes w)) <;> simp only [hS2, Option.bind_none, Option.bind_some] at hs
   · cases hs
   rename_i S2
@@ -218,7 +218,7 @@ theorem pairMemSuccs_shape {f : Fn} {k : Nat} {S : Ty} {i : Arm64.Instr} {r : Li
     (h : f.pairMemSuccs k S i = some r) :
     (∃ w rt1 rt2 addr, i = .stp w rt1 rt2 addr) ∨
       (∃ w rt1 rt2 addr, i = .ldp w false rt1 rt2 addr) := by
-  unfold Fn.pairMemSuccs at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.pairMemSuccs at h
   split at h
   · exact .inl ⟨_, _, _, _, rfl⟩
   · exact .inr ⟨_, _, _, _, rfl⟩
@@ -232,4 +232,4 @@ theorem pairMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
   · exact stpm_sound C h hpc hs
   · exact ldpm_sound C h hpc hs
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

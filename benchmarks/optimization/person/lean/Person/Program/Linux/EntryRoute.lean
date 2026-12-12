@@ -13,7 +13,7 @@ private theorem entry_fetch :
   decide +kernel
 
 private theorem entry_decode :
-    RV64Mixed.decodeFetched (.ordinary, 0x022000ef#32) =
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x022000ef#32) =
       some (.integer (.jal 1 34)) := by decide +kernel
 
 private theorem entry_shared :
@@ -39,11 +39,11 @@ theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
   have live : l.cpu.integer.exit = none := rfl
   let target := {l.cpu with integer := (l.cpu.integer.setReg 1 0x83420).setPc 0x8343e}
   let P : Perm := ⟨[], []⟩
-  have step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu target := by
-    apply RV64Mixed.Step.exec (pcL.symm ▸ entry_fetch) entry_decode live trivial
-    change (RV64Mixed.execInteger .ordinary (.jal 1 34) l.cpu.integer).map
+  have step : NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL P l.cpu target := by
+    apply NoCompiler.ISA.RV64.Mixed.Step.exec (pcL.symm ▸ entry_fetch) entry_decode live trivial
+    change (NoCompiler.ISA.RV64.Mixed.execInteger .ordinary (.jal 1 34) l.cpu.integer).map
       (fun s => {l.cpu with integer := s}) = some target
-    simp only [RV64Mixed.execInteger, pcL, target]
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, pcL, target]
     rfl
   have fetchSame : Person.Program.Original.imgL.fetch l.cpu.integer.pc =
       Person.ConvHot.imgR.fetch l.cpu.integer.pc := pcL.symm ▸ entry_shared
@@ -63,7 +63,7 @@ theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
     cases fetch
     rw [entry_decode] at decoded
     cases decoded
-    have empty : RV64MixedLower.evs (.ordinary, .integer (.jal 1 34)) l.cpu = [] := rfl
+    have empty : NoCompiler.ISA.RV64.Lowering.Mixed.evs (.ordinary, .integer (.jal 1 34)) l.cpu = [] := rfl
     rw [empty] at member
     exact (List.not_mem_nil member).elim
   · intro raw fetched
@@ -85,14 +85,14 @@ theorem initial_entry_route {OS : Type} {policy : Linux.Policy}
 
 
 theorem fence_no_step {OS : Type} {model : Model OS} {choose : Selector OS}
-    {img : RV64Mixed.Image} {c : Config OS}
+    {img : NoCompiler.ISA.RV64.Mixed.Image} {c : Config OS}
     (known : img.fetch c.cpu.integer.pc = some (.ordinary, 0x0ff0000f)) :
     ¬ ∃ out, machine model img choose c out := by
   rintro ⟨_, step⟩
   cases step with
   | hardware word _ decoded supported _ =>
     cases Option.some.inj (word.symm.trans known)
-    have decode : RV64Mixed.decodeFetched (.ordinary, 0x0ff0000f) =
+    have decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0ff0000f) =
         some (.unmodeled (.ordinary, 0x0ff0000f)) := rfl
     exact supported _ (Option.some.inj (decoded.symm.trans decode))
   | syscall word _ _ _ =>

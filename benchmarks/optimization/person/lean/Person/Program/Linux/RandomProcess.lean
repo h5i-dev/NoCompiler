@@ -43,7 +43,7 @@ def randomResolver (ready : Bool) (bytes : List Byte) : Selector OS :=
     if ready then .returned os (NoCompiler.Deployment.Linux.Readlink.output (s.reg 10) bytes) []
     else .returned os ⟨-(11 : Word), [], [], [], []⟩ []
 
-def randomMachine (ready : Bool) (bytes : List Byte) (img : RV64Mixed.Image)
+def randomMachine (ready : Bool) (bytes : List Byte) (img : NoCompiler.ISA.RV64.Mixed.Image)
     (pick : Selector OS) : Config OS → Result OS → Prop :=
   NoCompiler.Deployment.Linux.ReturningExtension.machine 278 img permissions (fun os => os.base.vm.canFetch)
     prior (NoCompiler.Deployment.Linux.GetRandom.Call ready permissions) (readlinkResolver bootLookup pick) (randomResolver ready bytes)
@@ -51,7 +51,7 @@ def randomMachine (ready : Bool) (bytes : List Byte) (img : RV64Mixed.Image)
 /-- Execute the verified boot path and its entropy response. Either
 readiness result is supported and the initialized response bytes are inputs. -/
 theorem boot_through_random {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v w x : RV64Mixed.State} {ready : Bool} {bytes : List Byte}
+    {s u v w x : NoCompiler.ISA.RV64.Mixed.State} {ready : Bool} {bytes : List Byte}
     (length : ready = true → bytes.length = 8) (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)

@@ -4,7 +4,7 @@ import Unzip.Prog.Defs
 segments import. -/
 namespace NoCompiler.Unzip.Prog
 open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.Logic
-open NoCompiler.A64.Lower (Slot)
+open NoCompiler.ISA.AArch64.Lowering (Slot)
 
 /-- Known values of the original's registers at a pc (`NoCompiler.Rel.Replacement.Ctx.Cert.kv`: an `adrp` page carried to
     the loads that use it), as a search tree on the pc. -/

@@ -11,13 +11,13 @@ private def cert : Cert where
 
 private def shared : List Nat := [4, 5, 6, 7, 8, 9, 10, 11, 13, 14]
 
-private def overwrite : Armv7em.Code := ⟨0x1000, #[0x2007, 0x4770]⟩
-private def preserve : Armv7em.Code := ⟨0x1000, #[0xbf00, 0x4770]⟩
-private def dom : Armv7em.Dom32 := [(0x1000, 4)]
+private def overwrite : NoCompiler.ISA.Armv7EM.Code := ⟨0x1000, #[0x2007, 0x4770]⟩
+private def preserve : NoCompiler.ISA.Armv7EM.Code := ⟨0x1000, #[0xbf00, 0x4770]⟩
+private def dom : NoCompiler.ISA.Armv7EM.Dom32 := [(0x1000, 4)]
 
-private def checkEntries (c : Armv7em.Code) (regs : List Nat) : Bool :=
-  checkRelated (Armv7em.Rel.isa .base) (decArithWith (refutesT cert.table cert.search))
-    Armv7em.Rel.keepRegs c dom 0x1000 c dom 0x1000 cert regs
+private def checkEntries (c : NoCompiler.ISA.Armv7EM.Code) (regs : List Nat) : Bool :=
+  checkRelated (NoCompiler.ISA.Armv7EM.Rel.isa .base) (decArithWith (refutesT cert.table cert.search))
+    NoCompiler.ISA.Armv7EM.Rel.keepRegs c dom 0x1000 c dom 0x1000 cert regs
 
 example : checkEntries overwrite shared = true := by decide +kernel
 example : checkEntries preserve shared = false := by decide +kernel
@@ -41,14 +41,14 @@ private theorem extendResult_sound (ρ : Env) (left right : Side) (path : Path)
   · exact hp fact hmem
 
 example :
-    checkRelatedUsing (Armv7em.Rel.isa .base) (decArithWith (refutesT cert.table cert.search))
-      extendResult Armv7em.Rel.keepRegs preserve dom 0x1000 preserve dom 0x1000 cert shared =
+    checkRelatedUsing (NoCompiler.ISA.Armv7EM.Rel.isa .base) (decArithWith (refutesT cert.table cert.search))
+      extendResult NoCompiler.ISA.Armv7EM.Rel.keepRegs preserve dom 0x1000 preserve dom 0x1000 cert shared =
       true := by decide +kernel
 
-private def loadCode : Armv7em.Code :=
+private def loadCode : NoCompiler.ISA.Armv7EM.Code :=
   ⟨0x1000, #[0x2100, 0x6808, 0x4770]⟩
 
-private def loadDom : Armv7em.Dom32 := [(0x1000, 6)]
+private def loadDom : NoCompiler.ISA.Armv7EM.Dom32 := [(0x1000, 6)]
 
 private def splitCert : Cert := { cert with entryMemR := 1 }
 
@@ -67,13 +67,13 @@ private theorem extendMemory_sound (ρ : Env) (left right : Side) (path : Path)
   · exact hp fact hmem
 
 example :
-    checkRelated (Armv7em.Rel.isa .base) (decArithWith (refutesT splitCert.table splitCert.search))
-      Armv7em.Rel.keepRegs loadCode loadDom 0x1000 loadCode loadDom 0x1000 splitCert shared =
+    checkRelated (NoCompiler.ISA.Armv7EM.Rel.isa .base) (decArithWith (refutesT splitCert.table splitCert.search))
+      NoCompiler.ISA.Armv7EM.Rel.keepRegs loadCode loadDom 0x1000 loadCode loadDom 0x1000 splitCert shared =
       false := by decide +kernel
 
 example :
-    checkRelatedUsing (Armv7em.Rel.isa .base) (decArithWith (refutesT splitCert.table splitCert.search))
-      extendMemory Armv7em.Rel.keepRegs loadCode loadDom 0x1000 loadCode loadDom 0x1000 splitCert shared =
+    checkRelatedUsing (NoCompiler.ISA.Armv7EM.Rel.isa .base) (decArithWith (refutesT splitCert.table splitCert.search))
+      extendMemory NoCompiler.ISA.Armv7EM.Rel.keepRegs loadCode loadDom 0x1000 loadCode loadDom 0x1000 splitCert shared =
       true := by decide +kernel
 
 private def cutEntryCert : Cert :=
@@ -82,7 +82,7 @@ private def cutEntryCert : Cert :=
                regsL := [(14, .var 14)], regsR := [(14, .var 14)] }] }
 
 private def checkCutEntry (extra : Cut → List Tm) : Bool :=
-  let model := Armv7em.Rel.isa .base
+  let model := NoCompiler.ISA.Armv7EM.Rel.isa .base
   let dec := decArithWith (refutesT cutEntryCert.table cutEntryCert.search)
   Gen.checkWithChecks model dec (Gen.defaultChecks model dec [] cutEntryCert)
     (fun _ _ path => path) overwrite dom overwrite dom cutEntryCert
@@ -96,7 +96,7 @@ example : checkCutEntry (fun _ =>
   by decide +kernel
 
 private def checkEntryZone (c : Cert) : Bool :=
-  let model := Armv7em.Rel.isa .base
+  let model := NoCompiler.ISA.Armv7EM.Rel.isa .base
   let dec := decArithWith (refutesT c.table c.search)
   Gen.checkWithZoneChecks model dec (Gen.defaultChecks model dec [] c)
     (fun _ _ path => path) overwrite dom overwrite dom c (entrySide 0x1000) 0x1000

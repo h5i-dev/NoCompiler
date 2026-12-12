@@ -6,7 +6,7 @@ Lemma 3 for AArch64: `ret` through x30 at a point whose type passes `retOk` leav
 with the signature's exit conditions (`Spec.Done`): back at the entry x30, AAPCS64's callee-saved
 state as on entry, the `out` registers and exit constraint, the capabilities returned.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem separated_congr {ι ι' : Val} {F : TokFp} {cs : List Cap}
@@ -23,13 +23,13 @@ theorem borrowCaps_exit {f : Fn} (hs : f.sigOk = true) :
 
 theorem exitCaps_eq {f : Fn} (hs : f.sigOk = true) :
     f.sig.exitCaps = f.sig.borrow.map (·.cap) ++ f.sig.give := by
-  unfold Typed.Sig.exitCaps
+  unfold NoCompiler.Typed.Sig.exitCaps
   rw [borrowCaps_exit hs]
 
 /-- What must come from the pool: the given ranges and the borrowed tokens. -/
 theorem fresh_mem {f : Fn} {c : Cap} (hc : c ∈ f.sig.fresh) :
     c ∈ f.sig.give ∨ ∃ b ∈ f.sig.borrow, b.cap = c ∧ ∃ t, c.kind = .token t := by
-  unfold Typed.Sig.fresh at hc
+  unfold NoCompiler.Typed.Sig.fresh at hc
   rcases List.mem_append.1 hc with hc | hc
   · obtain ⟨hc, hk⟩ := List.mem_filter.1 hc
     obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hc
@@ -39,26 +39,26 @@ theorem fresh_mem {f : Fn} {c : Cap} (hc : c ∈ f.sig.fresh) :
     | bytes x => simp [hk'] at hk
   · exact .inl hc
 
-/-- An entry capability, as the held capability of its place: static ones in `Fn.caps`, the
-    others in `Fn.ownInit`. -/
+/-- An entry capability, as the held capability of its place: static ones in `NoCompiler.ISA.AArch64.Typed.Fn.caps`, the
+    others in `NoCompiler.ISA.AArch64.Typed.Fn.ownInit`. -/
 theorem entry_held {f : Fn} {i : Nat} (hi : i < f.sig.entryCaps.length) :
-    (Fn.isStatic f.sig.entryCaps[i] = true →
+    (NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.entryCaps[i] = true →
       ({ id := i, cap := f.sig.entryCaps[i], origin := some i } : HCap) ∈ f.caps) ∧
-    (Fn.isStatic f.sig.entryCaps[i] = false →
+    (NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.entryCaps[i] = false →
       ({ id := i, cap := f.sig.entryCaps[i], origin := some i } : HCap) ∈ f.ownInit) := by
   have hz : (f.sig.entryCaps[i], i) ∈ f.sig.entryCaps.zipIdx :=
     List.mem_zipIdx_iff_getElem?.2 (by simp)
   refine ⟨fun hs => ?_, fun hs => ?_⟩
-  · unfold Fn.caps
+  · unfold NoCompiler.ISA.AArch64.Typed.Fn.caps
     exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hz, hs⟩, rfl⟩
-  · unfold Fn.ownInit
+  · unfold NoCompiler.ISA.AArch64.Typed.Fn.ownInit
     exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hz, by simp [hs]⟩, rfl⟩
 
 theorem borrow_entry {f : Fn} {i : Nat} (hi : i < f.sig.borrow.length) :
     ∃ hi' : i < f.sig.entryCaps.length, f.sig.entryCaps[i] = f.sig.borrow[i].cap := by
   have hl : i < (f.sig.borrow.map (·.cap)).length := by simpa using hi
-  refine ⟨by unfold Typed.Sig.entryCaps; simp; omega, ?_⟩
-  unfold Typed.Sig.entryCaps
+  refine ⟨by unfold NoCompiler.Typed.Sig.entryCaps; simp; omega, ?_⟩
+  unfold NoCompiler.Typed.Sig.entryCaps
   rw [List.getElem_append_left hl]
   simp
 
@@ -174,7 +174,7 @@ theorem giveUnit_spec {f : Fn} {S : Ty} {θ : Subst} {c : Cap} {n : Nat}
     ∃ x, c.kind = .bytes x ∧ ∃ e ∈ S.own, e.id = n ∧ e.cap.guard = .tt ∧ ∃ y, e.cap.kind = .bytes y ∧
       y.heap = true ∧ y.fields = [] ∧
       f.ent S (.and (.eq y.base (x.base.subst θ)) (.eq y.len (x.len.subst θ))) = true := by
-  unfold Fn.giveUnit at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.giveUnit at h
   split at h
   · rename_i x hx
     obtain ⟨e, hf, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -192,9 +192,9 @@ theorem giveUnit_spec {f : Fn} {S : Ty} {θ : Subst} {c : Cap} {n : Nat}
 
 theorem giveSrc_spec {f : Fn} {S : Ty} {θ : Subst} {c : Cap} {a : Nat ⊕ Nat}
     (h : f.giveSrc S θ c = some a) :
-    (∃ k, a = .inl k ∧ Fn.isStatic c = true ∧ f.giveFrom S θ c = some k) ∨
-    (∃ n, a = .inr n ∧ Fn.isStatic c = false ∧ f.giveUnit S θ c = some n) := by
-  unfold Fn.giveSrc at h
+    (∃ k, a = .inl k ∧ NoCompiler.ISA.AArch64.Typed.Fn.isStatic c = true ∧ f.giveFrom S θ c = some k) ∨
+    (∃ n, a = .inr n ∧ NoCompiler.ISA.AArch64.Typed.Fn.isStatic c = false ∧ f.giveUnit S θ c = some n) := by
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.giveSrc at h
   split at h
   · rename_i hs
     obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -226,7 +226,7 @@ theorem gives_sound {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
   obtain ⟨-, hgv, hbv, -⟩ := sigOk_spec hs
   obtain ⟨-, -, hval, -, -, -⟩ := id hpre
   have hh := h.hyps hs hE
-  unfold Fn.givesOk at hg
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.givesOk at hg
   cases hids : f.sig.give.mapM (f.giveSrc S θ) with
   | none => rw [hids] at hg; cases hg
   | some ids =>
@@ -255,7 +255,7 @@ theorem gives_sound {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
     · -- a range of a taken static capability
       obtain ⟨x, hx, hti, hgd, y, hy, hyh, hmode, hin⟩ := giveFrom_spec hfrom
       rw [hx] at hx'; injection hx' with hxx; subst hxx
-      have hhp : x.heap = false := by simpa [Fn.isStatic, hx] using hstc
+      have hhp : x.heap = false := by simpa [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hx] using hstc
       have hin' := STy.ent_sound hin hh
       simp only [Constr.holds, Constr.eval, Bool.and_eq_true, decide_eq_true_eq, IExpr.eval_add,
         IExpr.eval_lit, IExpr.eval_subst] at hin'
@@ -278,12 +278,12 @@ theorem gives_sound {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
       obtain ⟨i1, i2, i3⟩ := hin'
       -- the held static capability of the taken clause
       have hkl : f.sig.borrow.length + k < f.sig.entryCaps.length := by
-        unfold Typed.Sig.entryCaps; simp; omega
+        unfold NoCompiler.Typed.Sig.entryCaps; simp; omega
       have hke : f.sig.entryCaps[f.sig.borrow.length + k] = f.sig.take[k] := by
         have h1 : f.sig.entryCaps[f.sig.borrow.length + k]? = some f.sig.take[k] := by
-          unfold Typed.Sig.entryCaps; rw [List.getElem?_append_right (by simp)]; simp
+          unfold NoCompiler.Typed.Sig.entryCaps; rw [List.getElem?_append_right (by simp)]; simp
         exact Option.some.inj ((List.getElem?_eq_getElem hkl).symm.trans h1)
-      have hts : Fn.isStatic f.sig.take[k] = true := by simp [Fn.isStatic, hy, hyh]
+      have hts : NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.take[k] = true := by simp [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hy, hyh]
       have htc := (entry_held hkl).1 (by rw [hke]; exact hts)
       have htfp : ∀ z, (x.region ι').mem z → f.sig.take[k].fp ιp F z := by
         intro z hz
@@ -315,7 +315,7 @@ theorem gives_sound {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
         IExpr.eval_subst] at hent'
       rw [hb, hl'] at hent'
       obtain ⟨e1, e2⟩ := hent'
-      have hxh : x.heap = true := by simpa [Fn.isStatic, hx] using hstc
+      have hxh : x.heap = true := by simpa [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hx] using hstc
       have hcong := Cap.bytes_eval_congr (T := T) (F := Fc) hx hy hgt heg hf hyf (by rw [hxh, hyh])
         e1.symm e2.symm
       have hve := hoc.valid e he
@@ -440,7 +440,7 @@ theorem kept_eq {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F :
     (hk : f.retKept S = true) :
     ∀ r ∈ keptRegs, reg s r = reg s0 r := by
   obtain ⟨hs, hrv, hn, -⟩ := structOk_spec hst
-  unfold Fn.retKept at hk
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.retKept at hk
   simp only [Bool.and_eq_true] at hk
   replace hk := hk.1
   intro r hr
@@ -457,8 +457,8 @@ theorem kept_eq {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F :
     exact hv.word_eq (by simp [Logic.HasIntW, hx])
   · cases this
 
-theorem readReg64_x30 (s : Arm64.State) : s.readReg64 (.gpr 30#5) = reg s Reg.x30 :=
-  readReg64_gpr? (show gpr? (.gpr 30#5) = some Reg.x30 from rfl)
+theorem readReg64_x30 (s : Arm64.State) : s.readReg64 (.gpr 30#5) = reg s NoCompiler.ISA.AArch64.Reg.x30 :=
+  readReg64_gpr? (show gpr? (.gpr 30#5) = some NoCompiler.ISA.AArch64.Reg.x30 from rfl)
 
 /-- The exit conditions (`Sig.Post`) at a state `s'` with the registers and memory of a state
     whose type passes `retOut`. -/
@@ -471,11 +471,11 @@ theorem retOut_post {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
   obtain ⟨hs, -, hn, -, hout, -⟩ := structOk_spec hst
   obtain ⟨-, -, hb, -, -, hor, hpv, hov⟩ := sigOk_spec hs
   have hE := env_caps hst hpre
-  unfold Fn.retOut at hr
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.retOut at hr
   simp only [Bool.and_eq_true, List.all_eq_true, and_assoc] at hr
   obtain ⟨hθ, ho, hpost, hgives, htok⟩ := hr
   -- the exit conditions, under the entry valuation extended at the `out` variables
-  generalize hθdef : (Fn.heur S).instantiate f.outHeur f.sig.outVars = θ at hθ ho hpost hgives
+  generalize hθdef : (NoCompiler.ISA.AArch64.Typed.Fn.heur S).instantiate f.outHeur f.sig.outVars = θ at hθ ho hpost hgives
   have hθo : ∀ p ∈ θ, p.1 ∈ f.sig.outVars := fun p hp => by simpa using hθ p hp
   let ι' : Val := fun x => if x ∈ f.sig.outVars then IExpr.upd ι θ x else ιp x
   have hι : ∀ y ∈ f.sig.params, ι y = ιp y := fun y hy => by
@@ -509,7 +509,7 @@ theorem retOut_post {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
     intro x
     have hc : ∀ c ∈ f.sig.entryCaps, ∀ x, c.fp (f.entryVal ιp s0) F x ↔ c.fp ιp F x :=
       fun c hc x => (cap_congr (T := T) (fun y hy => entryVal_param hn ιp s0 (hcv c hc y hy))).1 x
-    unfold Typed.Sig.pool
+    unfold NoCompiler.Typed.Sig.pool
     constructor
     · rintro (⟨c, hc', hx⟩ | ⟨b, hb', hk, hx⟩)
       · exact .inl ⟨c, hc', (hc c (List.mem_append_right _ hc') x).1 hx⟩
@@ -522,7 +522,7 @@ theorem retOut_post {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
       c.id = i ∧ c.cap = f.sig.borrow[i].cap := by
     intro i hi
     obtain ⟨hi', he⟩ := borrow_entry hi
-    cases hst' : Fn.isStatic f.sig.entryCaps[i]
+    cases hst' : NoCompiler.ISA.AArch64.Typed.Fn.isStatic f.sig.entryCaps[i]
     · have hm := (entry_held hi').2 hst'
       have := htok _ hm
       simp only [Bool.or_eq_true, decide_eq_true_eq, List.contains_iff_mem] at this
@@ -556,7 +556,7 @@ theorem retOut_post {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
       · exact (hpar y hy).symm
       · simp [ι', hy])
   · intro c hc
-    have hmem : A64.mem s' = fun a => s.mem.read8 a := by funext a; simp [A64.mem, hm]
+    have hmem : NoCompiler.ISA.AArch64.mem s' = fun a => s.mem.read8 a := by funext a; simp [NoCompiler.ISA.AArch64.mem, hm]
     rw [hmem, exitCaps_eq hs] at *
     rcases List.mem_append.1 hc with hc | hc
     · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
@@ -626,14 +626,14 @@ theorem retOut_post {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
         List.mem_append_left _ (List.mem_map_of_mem (List.getElem_mem hi))
       rw [← hcic] at hx hmi
       rcases hci with hci | hci
-      · have := caps_static hci; rw [hcic] at this; simp [Fn.isStatic, hk] at this
+      · have := caps_static hci; rw [hcic] at this; simp [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hk] at this
       · exact (hpool x).1 (hoc.pool ci hci x ((hfpI _ hmi Fc x).1 hx))
   · intro r hr hmiss
     exact hoc.units r hr fun x hx => ⟨fun hp => (hmiss x hx).1 ((hpool x).1 hp), (hmiss x hx).2⟩
 
 
 theorem retKept_vdirty {f : Fn} {S : Ty} (hk : f.retKept S = true) : S.vdirty = [] := by
-  unfold Fn.retKept at hk
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.retKept at hk
   simp only [Bool.and_eq_true, List.isEmpty_iff] at hk
   exact hk.2
 
@@ -650,7 +650,7 @@ theorem ret_sound {f : Fn} (hst : f.structOk = true) {D : Dom} {T : TokEnv} {ιp
   have hpost := retOut_post hst hpre h hout (s' := exec (.ret (.gpr 30#5)) s)
     (fun r => by rw [exec_ret]; rfl) (by rw [exec_ret]; rfl)
   rw [exec_ret, readReg64_x30] at hpost ⊢
-  have hpc : reg s Reg.x30 = reg s0 Reg.x30 := hkept _ (List.mem_cons_self ..)
+  have hpc : reg s NoCompiler.ISA.AArch64.Reg.x30 = reg s0 NoCompiler.ISA.AArch64.Reg.x30 := hkept _ (List.mem_cons_self ..)
   refine ⟨fun hin => he.ret (by simpa [InD, State.setPC, hpc] using hin.1), .inl ⟨h.run, by simp [State.setPC, hpc],
     ⟨fun r hr => ?_, fun i h1 h2 => by
       simpa [State.setPC, Fn.env] using h.vregs i h1 h2 (by simp [retKept_vdirty hk])⟩, hpost⟩⟩
@@ -663,4 +663,4 @@ theorem ret_frame {f : Fn} {T : TokEnv} {ιp : Val} {F : TokFp} {s0 : Arm64.Stat
   rw [exec_ret]
   exact ⟨h.mem.frame, h.mem.mono.1, h.mem.mono.2⟩
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

@@ -6,7 +6,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 /-- The existing startup certificate and the checked hardware replay
 compose at the robust-list return in the registration-aware model. -/
 theorem boot_to_limit {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s u v : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (tid : tidWalk candidate = some s)

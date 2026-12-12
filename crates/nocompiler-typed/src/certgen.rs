@@ -350,7 +350,7 @@ theorem prog_meets (T : TokEnv) :
 
 /// The AArch64 certificate path: the record of an AArch64 file (`a64::export`, with its `def
 /// code`) gets, per function, the per-point kernel theorems over `fnc_<f>` (the same logging
-/// and tables as RISC-V) and `meets_<f>` from `A64.Fn.check_sound`, in place of RISC-V's
+/// and tables as RISC-V) and `meets_<f>` from `ISA.AArch64.Typed.Fn.check_sound`, in place of RISC-V's
 /// whole-program theorem.
 pub fn generate_a64(lean_dir: &Path, input: &str) -> Result<String, String> {
     let input = input.split_once("\n#eval").map_or(input, |(base, _)| base);

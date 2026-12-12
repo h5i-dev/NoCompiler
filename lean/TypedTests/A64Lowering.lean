@@ -1,17 +1,18 @@
-import NoCompiler.ISA.AArch64.Lower.Extension
+import NoCompiler.ISA.AArch64.Lowering.Extension
+open NoCompiler.ISA.AArch64
 
 namespace TypedTests.A64Lowering
 
-open NoCompiler.A64 NoCompiler.Machine
+open NoCompiler.ISA.AArch64 NoCompiler.Machine
 
 private def entry : Arm64.State :=
   { pc := 0x1000, regs := ⟨fun i => if i = 30 then 0x2000 else 0x100000000⟩,
     pstate := { z := true } }
 
 private def observe (i : Arm64.Instr) (s : Arm64.State) :=
-  (Lower.lower i).map fun ops =>
-    let (out, trace) := MOp.run Lower.sem ops (Lower.view s)
-    (out.toOption.map (fun (m : MState 64 Lower.Slot Arm64.State) =>
+  (NoCompiler.ISA.AArch64.Lowering.lower i).map fun ops =>
+    let (out, trace) := MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)
+    (out.toOption.map (fun (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) =>
       (m.pc, m.reg (.gpr 0), m.reg (.gpr 30))), trace)
 
 example : observe (.bCond .EQ 16) entry = some (some (0x1010, 0x100000000, 0x2000), []) :=
@@ -38,9 +39,9 @@ example : observe (.moveWide .W64 .MOVZ .xzr 9 0) entry =
     some (some (0x1004, 0x100000000, 0x2000), []) := by decide +kernel
 
 private def arithmetic (i : Arm64.Instr) (s : Arm64.State) :=
-  (Lower.lower i).bind fun ops =>
-    (MOp.run Lower.sem ops (Lower.view s)).1.toOption.map
-      fun (m : MState 64 Lower.Slot Arm64.State) => (m.reg (.gpr 0), m.flags)
+  (NoCompiler.ISA.AArch64.Lowering.lower i).bind fun ops =>
+    (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)).1.toOption.map
+      fun (m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State) => (m.reg (.gpr 0), m.flags)
 
 -- ADDS W0, W0, #1 sets carry and zero across the 32-bit boundary.
 example : arithmetic (.addSubImm .W32 .ADDS (.gpr 0) (.gpr 0) 1 false)
@@ -71,7 +72,7 @@ example : arithmetic (.addSubExt .W32 .SUBS (.gpr 0) (.gpr 30) (.gpr 0) .SXTB 2)
 example : observe .nop { entry with status := .Halted } = some (none, []) := by decide +kernel
 
 -- Unsupported: a literal load has no lowering in this profile.
-example : Lower.isa.checkTransfer (.ldrLit .W64 false (.gpr 0) 16) (fun _ => true) = false :=
+example : NoCompiler.ISA.AArch64.Lowering.isa.checkTransfer (.ldrLit .W64 false (.gpr 0) 16) (fun _ => true) = false :=
   by decide +kernel
 
 private def memEntry : Arm64.State :=
@@ -81,10 +82,10 @@ private def memEntry : Arm64.State :=
     mem := Arm64.Memory.ofFn (fun a => BitVec.ofNat 8 a.toNat) (fun _ => some Arm64.Perm.rw) }
 
 private def memory (i : Arm64.Instr) (s : Arm64.State) :=
-  (Lower.lower i).map fun ops =>
-    let (out, trace) := MOp.run Lower.sem ops (Lower.view s)
-    (out.toOption.map fun m : MState 64 Lower.Slot Arm64.State =>
-      let t := Lower.unview m
+  (NoCompiler.ISA.AArch64.Lowering.lower i).map fun ops =>
+    let (out, trace) := MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)
+    (out.toOption.map fun m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State =>
+      let t := NoCompiler.ISA.AArch64.Lowering.unview m
       (t.readReg64 (.gpr 0), t.sp, t.mem.read8 0x2001, t.mem.isLazyFree 0x2001), trace)
 
 example : memory (.ldr .W64 .B8 false (.gpr 0) (.Offset .sp 1)) memEntry =
@@ -180,10 +181,10 @@ private def vectorEntry : Arm64.State :=
   { entry with vregs := ⟨fun i => if i = 1 then 0x400000003f800000 else 0x3f800000⟩ }
 
 private def vectorResult (i : Arm64.Instr) (s : Arm64.State) :=
-  (Lower.lower i).map fun ops =>
-    let (out, trace) := MOp.run Lower.sem ops (Lower.view s)
-    (out.toOption.map fun m : MState 64 Lower.Slot Arm64.State =>
-      let t := Lower.unview m
+  (NoCompiler.ISA.AArch64.Lowering.lower i).map fun ops =>
+    let (out, trace) := MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)
+    (out.toOption.map fun m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State =>
+      let t := NoCompiler.ISA.AArch64.Lowering.unview m
       (t.pc, t.readVReg128 0, t.pstate, t.fpsr), trace)
 
 -- FMOV S0, S1 copies the low scalar and clears the rest of the vector.
@@ -194,14 +195,14 @@ example : vectorResult (.fpDataProc1 0 0 1 0) vectorEntry =
 example : vectorResult (.fpDataProc1 3 0 1 0) vectorEntry = some (none, []) :=
   by decide +kernel
 
-private def dotInstruction : Ext.Instr :=
+private def dotInstruction : NoCompiler.ISA.AArch64.Ext.Instr :=
   .dot { unsigned := true, q := false, rd := 0, rn := 1, rm := 1, index := none }
 
 private def dotResult :=
-  (Lower.lowerExt dotInstruction).bind fun ops =>
+  (NoCompiler.ISA.AArch64.Lowering.lowerExt dotInstruction).bind fun ops =>
     let s := { vectorEntry with vregs := ⟨fun i => if i = 1 then 0x0101010101010101 else 1⟩ }
-    (MOp.run Lower.sem ops (Lower.view s)).1.toOption.map fun m : MState 64 Lower.Slot Arm64.State =>
-      let t := Lower.unview m
+    (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)).1.toOption.map fun m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State =>
+      let t := NoCompiler.ISA.AArch64.Lowering.unview m
       (t.pc, t.readVReg128 0)
 
 example : dotResult = some (0x1004, 0x400000005) := by decide +kernel
@@ -212,24 +213,24 @@ example : vectorResult (.simdLd1r false 0 .sp false 31 0)
   by decide +kernel
 
 private def svcHandoff (s : Arm64.State) :=
-  (Lower.lowerWithSvc (.system false 0)).map fun ops =>
-    let (out, trace) := MOp.run Lower.sem ops (Lower.view s)
-    (out.handoff.map (fun m : MState 64 Lower.Slot Arm64.State => m.pc), trace)
+  (NoCompiler.ISA.AArch64.Lowering.lowerWithSvc (.system false 0)).map fun ops =>
+    let (out, trace) := MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view s)
+    (out.handoff.map (fun m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State => m.pc), trace)
 
 example : svcHandoff entry = some (some 0x1000, []) := by decide +kernel
 example : svcHandoff { entry with status := .Halted } = some (none, []) := by decide +kernel
 
 -- Other immediate values and BRK are unsupported.
-example : Lower.isaAll.checkTransfer (.inl (.system false 1)) (fun _ => true) = false :=
+example : NoCompiler.ISA.AArch64.Lowering.isaAll.checkTransfer (.inl (.system false 1)) (fun _ => true) = false :=
   by decide +kernel
-example : Lower.isaAll.checkTransfer (.inl (.system true 0)) (fun _ => true) = false :=
+example : NoCompiler.ISA.AArch64.Lowering.isaAll.checkTransfer (.inl (.system true 0)) (fun _ => true) = false :=
   by decide +kernel
 
 private def svcWrite : Arm64.State :=
   { memEntry with regs := ⟨fun i => if i = 8 then 64 else if i = 1 then 0x2000 else if i = 2 then 1 else 0⟩ }
 
 -- Semantic negative: an empty micro-op trace does not authorize the syscall buffer.
-example : ¬ Lower.isaWithSvc.InstrOk ⟨[], []⟩ (.system false 0) svcWrite := by
+example : ¬ NoCompiler.ISA.AArch64.Lowering.isaWithSvc.InstrOk ⟨[], []⟩ (.system false 0) svcWrite := by
   change ¬ sysEnv.Ok _ _
   rintro ⟨c, hc, hn, hp⟩
   simp only [sysEnv, linux, linuxCalls, List.mem_cons, List.not_mem_nil, or_false] at hc
@@ -238,7 +239,7 @@ example : ¬ Lower.isaWithSvc.InstrOk ⟨[], []⟩ (.system false 0) svcWrite :=
   · have hin : (linuxCalls[1]'(by decide)).inBuf svcWrite 0x2000 := by
       change (0x2000#64 - 0x2000#64).toNat < (1#64).toNat
       decide +kernel
-    simpa [NoCompiler.Machine.Perm.readable, SysCall.writes] using hp 0x2000 hin
+    simpa [NoCompiler.Machine.Perm.readable, NoCompiler.ISA.AArch64.SysCall.writes] using hp 0x2000 hin
   · contradiction
   · contradiction
 
@@ -277,10 +278,10 @@ example : vectorResult (.simdThreeSame false false 2 2 0b00011 1 0) laneEntry =
 example : vectorResult (.simdImmShift false false 0 1 0b11100 2 0) laneEntry =
     some (some (0x1004, 0x2222222222222222, { z := true }, 0), []) := by decide +kernel
 
--- Both unallocated forms rejected by A64.access fail closed at lowering.
-example : Lower.isaAll.checkTransfer (.inl (.simdImmShift false false 0 0 1 0 0))
+-- Both unallocated forms rejected by NoCompiler.ISA.AArch64.access fail closed at lowering.
+example : NoCompiler.ISA.AArch64.Lowering.isaAll.checkTransfer (.inl (.simdImmShift false false 0 0 1 0 0))
     (fun _ => true) = false := by decide +kernel
-example : Lower.isaAll.checkTransfer (.inl (.simdImmShift false false 1 0 0b11101 0 0))
+example : NoCompiler.ISA.AArch64.Lowering.isaAll.checkTransfer (.inl (.simdImmShift false false 1 0 0b11101 0 0))
     (fun _ => true) = false := by decide +kernel
 
 
@@ -304,9 +305,9 @@ example : observe (.fpFixedConv false 0 3 0 31 1 0) vectorEntry =
 example : vectorResult (.simdInsDup false false 0 1 0 0) vectorEntry =
     some (none, []) := by decide +kernel
 
-#print axioms Lower.isaWithSvc
-#print axioms Lower.isaAll
-#print axioms Lower.isa
-#print axioms Lower.run_lower
+#print axioms NoCompiler.ISA.AArch64.Lowering.isaWithSvc
+#print axioms NoCompiler.ISA.AArch64.Lowering.isaAll
+#print axioms NoCompiler.ISA.AArch64.Lowering.isa
+#print axioms NoCompiler.ISA.AArch64.Lowering.run_lower
 
 end TypedTests.A64Lowering

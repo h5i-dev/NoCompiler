@@ -261,7 +261,8 @@ theorem ofSegments {image part : Code} {domain partDom : Dom} {base : Word}
 end Slice
 end NoCompiler
 
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64
+open NoCompiler.ISA.AArch64.Typed
 
 theorem Step.fetched {c : Code} {P : Perm} {s t : Arm64.State} (h : Step c P s t) :
     ∃ w, c.fetch s.pc = some w := by
@@ -282,7 +283,7 @@ theorem Slice.step_iff {image part : Code} {domain partDom : Dom} {P : Perm} {s 
     (sl : NoCompiler.Slice image domain part partDom) (inside : partDom.mem s.pc) {w : BitVec 32}
     (fetched : part.fetch s.pc = some w) : Step part P s t ↔ Step image P s t :=
   have same := (sl.embeds _ inside w fetched).trans fetched.symm
-  Rel.step_iff_of_same_decode (by unfold instrAt; rw [same]) (by unfold extAt; rw [same])
+  NoCompiler.ISA.AArch64.Rel.step_iff_of_same_decode (by unfold instrAt; rw [same]) (by unfold extAt; rw [same])
 
 /-- Lift a slice's reachability proof into the containing image and domain. -/
 theorem _root_.NoCompiler.Slice.a64Reach {image part : Code} {domain partDom : Dom} {P : Perm}
@@ -294,7 +295,7 @@ theorem _root_.NoCompiler.Slice.a64Reach {image part : Code} {domain partDom : D
   | step here next _ ih =>
     obtain ⟨u, st⟩ := next
     obtain ⟨w, fw⟩ := st.fetched
-    have same := fun v => A64.Slice.step_iff (P := P) (t := v) sl here.1 fw
+    have same := fun v => NoCompiler.ISA.AArch64.Slice.step_iff (P := P) (t := v) sl here.1 fw
     exact .step ⟨sl.inside _ here.1, here.2⟩ ⟨u, (same u).mp st⟩
       (fun v h => ih v ((same v).mpr h))
 
@@ -305,7 +306,7 @@ theorem _root_.NoCompiler.Slice.a64Exec {image part : Code} {domain partDom : Do
     Reach image P domain Q s :=
   Core.Reach.mono (fun _ h => h.2) (sl.a64Reach run)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64
 
 namespace NoCompiler
 

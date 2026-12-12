@@ -30,7 +30,7 @@ theorem candBytes_length : candBytes.length = 140 := by decide
 
 noncomputable def elfR : Elf := patchElf elfL fo candBytes
 
-noncomputable def imgR : RV64Mixed.Image := textImage elfR.bytes 0x8341c 0x7241c 0x5974c
+noncomputable def imgR : NoCompiler.ISA.RV64.Mixed.Image := textImage elfR.bytes 0x8341c 0x7241c 0x5974c
 
 /-- Byte `j` of the candidate's text. -/
 noncomputable def getR (j : Nat) : Option Byte :=

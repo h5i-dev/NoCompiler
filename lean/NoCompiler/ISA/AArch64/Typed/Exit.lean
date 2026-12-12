@@ -6,7 +6,7 @@ import NoCompiler.Typed.Semantics.Ends
 
 The names of `NoCompiler/ISA/RV64/Typed/Exit.lean` on AArch64; the policy algebra is
 ISA-independent (`NoCompiler/Typed/Semantics/Ends.lean`). `MeetsTotalWith` carries the memory
-frame (`A64.Frame`), like `MeetsTotal` (`A64.MeetsF`).
+frame (`NoCompiler.ISA.AArch64.Frame`), like `MeetsTotal` (`NoCompiler.ISA.AArch64.Typed.MeetsF`).
 -/
 namespace NoCompiler.ISA.AArch64.Typed
 
@@ -18,8 +18,8 @@ variable (c : Code) (D : Dom) (entry : Word) (T : NoCompiler.Typed.TokEnv)
 /-- The run returned: running, at the entry `x30`, callee-saved state preserved, the exit
     conditions. -/
 def Returned (a : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) (s s' : Arm64.State) : Prop :=
-  s'.status = .Running ∧ s'.pc = A64.reg s A64.Reg.x30 ∧ A64.Preserved s s' ∧
-    (A64.Sig.spec σ T).post a s s'
+  s'.status = .Running ∧ s'.pc = NoCompiler.ISA.AArch64.reg s NoCompiler.ISA.AArch64.Reg.x30 ∧ NoCompiler.ISA.AArch64.Preserved s s' ∧
+    (NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).post a s s'
 
 /-- The run ended the process. -/
 def Exited (s' : Arm64.State) : Prop := ∃ code, s'.status = .Exited code
@@ -31,19 +31,19 @@ abbrev Ends (pol : ExitPolicy) : NoCompiler.Logic.Val × NoCompiler.Typed.TokFp 
 
 /-- ⟦σ⟧, total, with the memory frame, as a function of the end condition. -/
 def meaningTotal : Meaning (NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) Arm64.State where
-  Meets P := ∀ a s, A64.Entry D entry s → (A64.Sig.spec σ T).pre a s →
-    A64.Mapped ((A64.Sig.spec σ T).perm a s) s.mem → A64.Protected c ((A64.Sig.spec σ T).perm a s) →
-    A64.Exec c ((A64.Sig.spec σ T).perm a s) D
-      (fun s' => P a s s' ∧ A64.Frame ((A64.Sig.spec σ T).perm a s) s.mem s'.mem) s
+  Meets P := ∀ a s, NoCompiler.ISA.AArch64.Entry D entry s → (NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).pre a s →
+    NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) s.mem → NoCompiler.ISA.AArch64.Protected c ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) →
+    NoCompiler.ISA.AArch64.Exec c ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) D
+      (fun s' => P a s s' ∧ NoCompiler.ISA.AArch64.Frame ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) s.mem s'.mem) s
   mono hPQ h a s he hp hm hc :=
     Core.Exec.mono (fun _ hq => ⟨hPQ a s _ hq.1, hq.2⟩) (h a s he hp hm hc)
 
 /-- ⟦σ⟧ with the frame, without termination, as a function of the end condition. -/
 def meaningPartial : Meaning (NoCompiler.Logic.Val × NoCompiler.Typed.TokFp) Arm64.State where
-  Meets P := ∀ a s, A64.Entry D entry s → (A64.Sig.spec σ T).pre a s →
-    A64.Mapped ((A64.Sig.spec σ T).perm a s) s.mem → A64.Protected c ((A64.Sig.spec σ T).perm a s) →
-    A64.ExecP c ((A64.Sig.spec σ T).perm a s) D
-      (fun s' => P a s s' ∧ A64.Frame ((A64.Sig.spec σ T).perm a s) s.mem s'.mem) s
+  Meets P := ∀ a s, NoCompiler.ISA.AArch64.Entry D entry s → (NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).pre a s →
+    NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) s.mem → NoCompiler.ISA.AArch64.Protected c ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) →
+    NoCompiler.ISA.AArch64.ExecP c ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) D
+      (fun s' => P a s s' ∧ NoCompiler.ISA.AArch64.Frame ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s) s.mem s'.mem) s
   mono hPQ h a s he hp hm hc n :=
     Core.ReachP.mono (fun _ hq => ⟨hq.1, hPQ a s _ hq.2.1, hq.2.2⟩) (h a s he hp hm hc n)
 
@@ -61,9 +61,9 @@ theorem Ends.mono {p q : ExitPolicy} (hpq : p ≤ q) {a s s'} (h : Ends T σ p a
     Ends T σ q a s s' :=
   NoCompiler.Typed.Ends.mono hpq h
 
-/-- `A64.Spec.Done` is `Ends σ.exits`: the signature's own policy. -/
-theorem done_iff_ends {a s s'} : (A64.Sig.spec σ T).Done a s s' ↔ Ends T σ σ.exits a s s' := by
-  simp only [A64.Spec.Done, Ends, NoCompiler.Typed.Ends, Returned, Exited, A64.Sig.spec]
+/-- `NoCompiler.ISA.AArch64.Spec.Done` is `Ends σ.exits`: the signature's own policy. -/
+theorem done_iff_ends {a s s'} : (NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).Done a s s' ↔ Ends T σ σ.exits a s s' := by
+  simp only [NoCompiler.ISA.AArch64.Spec.Done, Ends, NoCompiler.Typed.Ends, Returned, Exited, NoCompiler.ISA.AArch64.Typed.Sig.spec]
 
 theorem MeetsTotalWith.mono {p q : ExitPolicy} (hpq : p ≤ q)
     (h : MeetsTotalWith c D entry T σ p) : MeetsTotalWith c D entry T σ q :=

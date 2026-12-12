@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.Link.Basic
-import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.ISA.RV64.Model.Mixed
 open NoCompiler.ISA.RV64.Rel
 
 /-! Independent negative tests for the shared call contract (`Core.CallContract`).
@@ -7,7 +7,7 @@ Each rejected boundary differs from an accepted one in a single field: the entry
 a delegated or stack permission, or the return link. A last test shows that a callee
 which leaves through another register cannot meet the return contract. -/
 namespace RelTests.CallProofNegative
-open NoCompiler NoCompiler.Rel
+open NoCompiler
 
 /-! ### RV64 (fixed width): concrete states, decided by the kernel -/
 
@@ -50,7 +50,7 @@ example : ({contract with arguments := [(10, 0x9001)]}).check parent
 
 /-! ### Target-side ABI: link alignment differs between the RV64 profiles -/
 
-private def mixedContract : Core.CallContract RV64Mixed.rv64MixedTarget :=
+private def mixedContract : Core.CallContract NoCompiler.ISA.RV64.Mixed.rv64MixedTarget :=
   { contract with returnAddr := some 0x1002 }
 private def rv64Halfword : Core.CallContract rv64Target :=
   { contract with returnAddr := some 0x1002 }
@@ -63,7 +63,7 @@ example : rv64Halfword.check parent (entry 0x2000 0x1002 0x8000) = false := by d
 /-! ### AArch64: symbolic entry states -/
 
 section A64
-open NoCompiler.A64 NoCompiler.A64.Rel
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.ISA.AArch64.Rel
 
 private def armContract : Core.CallContract a64Target where
   target := 0x29bf80

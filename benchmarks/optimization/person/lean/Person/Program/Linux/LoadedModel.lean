@@ -40,7 +40,7 @@ def startupModel : Model NoCompiler.Deployment.Linux.LPSStartup.OS :=
 
 private theorem code_load_exec {elf : Elf} {layout : Linux.Layout} {limit : Nat}
     {seg : Segment} (present : seg ∈ elf.segments) (exe : seg.executable = true)
-    {pc : Word} {w : RV64Mixed.Width} (covers : (loadRegion elf seg).covers pc w.bytes.toNat) :
+    {pc : Word} {w : NoCompiler.ISA.RV64.Mixed.Width} (covers : (loadRegion elf seg).covers pc w.bytes.toNat) :
     (loadedOS elf layout limit).vm.canFetch pc w := by
   refine ⟨loadRegion elf seg, ?_, covers⟩
   apply List.mem_append_left
@@ -51,7 +51,7 @@ private theorem code_load_exec {elf : Elf} {layout : Linux.Layout} {limit : Nat}
 loader has a fetch grant in the boot VM. This uses the whole width of
 the mixed instruction. -/
 theorem loaded_code_fetch {elf : Elf} {layout : Linux.Layout} {limit : Nat}
-    {seg : Segment} {pc : Word} {w : RV64Mixed.Width}
+    {seg : Segment} {pc : Word} {w : NoCompiler.ISA.RV64.Mixed.Width}
     (mapped : elf.segmentAt pc = some seg) (exec : seg.executable = true)
     (complete : pc.toNat + w.bytes.toNat ≤ seg.pageEnd elf.page) :
     (loadedOS elf layout limit).vm.canFetch pc w := by

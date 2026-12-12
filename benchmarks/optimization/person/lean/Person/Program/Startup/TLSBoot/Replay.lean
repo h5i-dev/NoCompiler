@@ -10,7 +10,7 @@ open NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.Linux
 set_option Elab.async false
 set_option maxRecDepth 100000
 
-noncomputable def image : Bool → RV64Mixed.Image
+noncomputable def image : Bool → NoCompiler.ISA.RV64.Mixed.Image
   | false => Person.Program.Original.imgL
   | true => Person.ConvHot.imgR
 
@@ -85,7 +85,7 @@ private def stackLayout : Linux.Layout :=
   { Person.Program.Startup.Evidence.highLayout with
     auxiliary := Person.Program.Startup.Evidence.highLayout.auxiliary ++ [(7, 0)] }
 
-noncomputable def startCpu (candidate : Bool) : RV64Mixed.State :=
+noncomputable def startCpu (candidate : Bool) : NoCompiler.ISA.RV64.Mixed.State :=
   { integer := { regs := State.upd (fun _ => 0) Reg.sp 0x7ffffff00000
                  pc := 0x8341c
                  mem := (fun a => (backingByte candidate a).getD
@@ -133,7 +133,7 @@ private theorem intAccess_sound (P : Perm) (s : State) (i : Instr) (safe : intAc
   · contradiction
   all_goals trivial
 
-private def canRun (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : RV64Mixed.State) (raw : RV64Mixed.Width × BitVec 32)
+private def canRun (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : NoCompiler.ISA.RV64.Mixed.State) (raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)
     (i : Instr) : Bool :=
   os.vm.execRegions.any (fun r => decide (r.covers s.integer.pc raw.1.bytes.toNat)) &&
   intAccess os.vm.perm s.integer i
@@ -141,7 +141,7 @@ private def canRun (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : RV64Mix
 /-- Follow each actual ELF decode with the active VM permission checks,
 stopping at the requested syscall or FENCE boundary. -/
 noncomputable def walk (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSStartup.OS)
-    (stop : RV64Mixed.Width × BitVec 32) : Nat → RV64Mixed.State → Option RV64Mixed.State
+    (stop : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32) : Nat → NoCompiler.ISA.RV64.Mixed.State → Option NoCompiler.ISA.RV64.Mixed.State
   | 0, _ => none
   | n + 1, s =>
     if s.integer.exit != none then none else
@@ -149,17 +149,17 @@ noncomputable def walk (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSS
       | none => none
       | some raw =>
         if raw == stop then some s else
-          match RV64Mixed.decodeFetched raw with
+          match NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | some (.integer i) =>
             if canRun os s raw i then
-              match RV64Mixed.exec raw.1 (.integer i) s with
+              match NoCompiler.ISA.RV64.Mixed.exec raw.1 (.integer i) s with
               | some next => walk candidate os stop n next
               | none => none
             else none
           | _ => none
 
 theorem walk_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {stop : RV64Mixed.Width × BitVec 32} (n : Nat) {s t : RV64Mixed.State}
+    {stop : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32} (n : Nat) {s t : NoCompiler.ISA.RV64.Mixed.State}
     (h : walk candidate os stop n s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) choose))
         Execution.running (.current ⟨s, os⟩) (.current ⟨t, os⟩) ∧
@@ -179,13 +179,13 @@ theorem walk_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStart
         · simp [fetched, stopped] at h
           subst t
           exact ⟨.refl _, actual.trans (congrArg some stopped), live⟩
-        · cases decoded : RV64Mixed.decodeFetched raw with
+        · cases decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | none => simp [fetched, stopped, decoded] at h
           | some op =>
             cases op <;> try simp [fetched, stopped, decoded] at h
             rename_i i
             by_cases run : canRun os s raw i = true
-            · cases effect : RV64Mixed.exec raw.1 (.integer i) s with
+            · cases effect : NoCompiler.ISA.RV64.Mixed.exec raw.1 (.integer i) s with
               | none => simp [run, effect] at h
               | some u =>
                 simp [run, effect] at h

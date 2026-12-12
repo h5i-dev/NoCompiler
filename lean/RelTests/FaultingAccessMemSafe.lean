@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Lower
+import NoCompiler.ISA.AArch64.Lowering
 import NoCompiler.Rel.Replacement.Composition.Safe
 
 namespace RelTests.FaultingAccessMemSafe
@@ -9,7 +9,7 @@ private def start : Arm64.State := {}
 private def load : Arm64.Instr := .ldr .W64 .X64 false .x1 (.Offset .x0 8)
 private def code : BitVec 64 → Option Arm64.Instr := fun _ => some load
 private def perm : Perm 64 := ⟨[], []⟩
-private abbrev isa := NoCompiler.A64.Lower.isa
+private abbrev isa := NoCompiler.ISA.AArch64.Lowering.isa
 private def expected := (isa.lower load).getD []
 
 -- The load starts at an unmapped address and never completes.

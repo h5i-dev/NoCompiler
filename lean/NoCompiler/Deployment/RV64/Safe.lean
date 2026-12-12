@@ -18,7 +18,7 @@ namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.ISA.RV64.Rel.Replacement.Safe
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
-open NoCompiler.Rel.RV64Mixed (Image)
+open NoCompiler.ISA.RV64.Mixed (Image)
 
 /-- **H-safe and H-term from a function meeting its signature**, on the mixed process. -/
 theorem safe_term_of_meets {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}

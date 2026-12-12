@@ -40,7 +40,7 @@ def cWR (p : Word) : Option Arm64.Instr :=
 
 /-- Known values the rows prove (`NoCompiler.Rel.Replacement.Ctx.Cert.kvIn`): at crc32's entry x30 is one of the five return
     sites, set by the `bl` before it. -/
-def kvInF (q : Word) : List (NoCompiler.A64.Lower.Slot × List Word) :=
+def kvInF (q : Word) : List (NoCompiler.ISA.AArch64.Lowering.Slot × List Word) :=
   if q = 0x21cb0c#64 then [(.gpr 30#5, returnSites)] else []
 
 /-- The context certificate: the table's, with the known return address at crc32's entry

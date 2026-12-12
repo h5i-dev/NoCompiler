@@ -25,7 +25,7 @@ noncomputable def firstRequest (candidate : Bool) :=
 noncomputable def firstCpu (candidate : Bool) :=
   (firstRequest candidate).getD (startCpu candidate)
 
-def firstRegisters (s : RV64Mixed.State) : Word × Word × Word × Word :=
+def firstRegisters (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word × Word × Word :=
   (s.integer.pc, s.integer.reg Reg.a7, s.integer.reg Reg.a0, s.integer.reg 8)
 
 def firstValues : Word × Word × Word × Word := (0xd0a6c, 214, 0, 0xb10)
@@ -53,11 +53,11 @@ def grantReply (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (result : Word) 
   .returned {os with vm := NoCompiler.Deployment.Linux.Brk.grant os.vm result}
     ⟨result, [], NoCompiler.Deployment.Linux.Brk.growPages os.vm.currentBrk result, [], []⟩ []
 
-noncomputable def queryCpu (candidate : Bool) : RV64Mixed.State :=
+noncomputable def queryCpu (candidate : Bool) : NoCompiler.ISA.RV64.Mixed.State :=
   let s := firstCpu candidate
   { s with integer := s.integer.sysRet (breakBase candidate) }
 
-noncomputable def secondCpu (candidate : Bool) : RV64Mixed.State :=
+noncomputable def secondCpu (candidate : Bool) : NoCompiler.ISA.RV64.Mixed.State :=
   let s := queryCpu candidate
   { s with integer :=
     ((s.integer.setReg 15 (breakBase candidate)).setReg Reg.a0 (requestAddress candidate)).setPc 0xd0a74 }
@@ -88,7 +88,7 @@ theorem queryForces {candidate : Bool} {out : Outcome NoCompiler.Deployment.Linu
   | exit other => rw [number] at other; rcases other with h | h <;> contradiction
   | unsupported others => exact (others.1 number).elim
 
-theorem executable {candidate : Bool} {pc : Word} {w : RV64Mixed.Width}
+theorem executable {candidate : Bool} {pc : Word} {w : NoCompiler.ISA.RV64.Mixed.Width}
     (safe : (pc - 0x83000#64).toNat + w.bytes.toNat ≤ 0x5a000) :
     (initial candidate).os.vm.canFetch pc w := by
   have member : ⟨0x83000, 0x5a000⟩ ∈ (initial candidate).os.vm.execRegions := by
@@ -108,7 +108,7 @@ theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Lin
   obtain ⟨path, fetch, live, facts⟩ := firstPrefix (choose := choose) checked
   let s := firstCpu candidate
   let q := queryCpu candidate
-  let a : RV64Mixed.State :=
+  let a : NoCompiler.ISA.RV64.Mixed.State :=
     {q with integer := (q.integer.setReg 15 (breakBase candidate)).setPc 0xd0a72}
   let t := secondCpu candidate
   let os := (initial candidate).os
@@ -153,13 +153,13 @@ theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Lin
     change (image candidate).fetch 0xd0a74 = _
     rw [exact_fetch]
     cases candidate <;> decide +kernel
-  have prepEffect : RV64Mixed.exec .compressed (.integer (.rop .add 15 0 10)) q = some a := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalR, qPc,
+  have prepEffect : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 15 0 10)) q = some a := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR, qPc,
       State.reg_zero, show (10 : Reg) = Reg.a0 from rfl, qA0]
     rw [show (0 : Word) + breakBase candidate = breakBase candidate by bv_omega]
     rfl
-  have addEffect : RV64Mixed.exec .compressed (.integer (.rop .add 10 10 8)) a = some t := by
-    simp only [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, evalR,
+  have addEffect : NoCompiler.ISA.RV64.Mixed.exec .compressed (.integer (.rop .add 10 10 8)) a = some t := by
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalR,
       show (10 : Reg) = Reg.a0 from rfl, a, State.setPc_reg,
       State.reg_setReg_other _ _ _ _ (by decide : Reg.a0 ≠ (15 : Reg)),
       State.reg_setReg_other _ _ _ _ (by decide : (8 : Reg) ≠ 15), qA0, qSize]

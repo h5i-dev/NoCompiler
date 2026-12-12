@@ -16,7 +16,7 @@ open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 theorem rowsOk : NoCompiler.Rel.Replacement.Ctx.RowsOk C cWL cWR regs := rowsOk_of_segsC allOk
 
 open NoCompiler.Unzip
-open NoCompiler.A64.Lower (view)
+open NoCompiler.ISA.AArch64.Lowering (view)
 
 attribute [local instance] IsaLowering.decR
 

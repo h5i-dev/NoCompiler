@@ -1,14 +1,15 @@
 import NoCompiler.Tactic.AArch64
+open NoCompiler.ISA.AArch64.Typed
 
 /-!
 # AArch64: safety by the tactic, with a residual goal closed by hand
 
-**Proves**: the AArch64 `sum` (`examples/typed/a64/sum.s`) meets its signature (`A64.Meets`, total,
+**Proves**: the AArch64 `sum` (`examples/typed/a64/sum.s`) meets its signature (`NoCompiler.ISA.AArch64.Typed.Meets`, total,
 for every meaning of tokens), first from the certificate as the checker accepts it, then from an
 edited certificate the checker accepts only with one entailment assumed, proved in Lean.
 
 **The workflow** is RV64's (`AutoSafe`, `Residual`):
-1. The certificate is a `Fn` record (`A64.Fn`: the type before each instruction, the loop and its
+1. The certificate is a `Fn` record (`NoCompiler.ISA.AArch64.Typed.Fn`: the type before each instruction, the loop and its
    measure), as `nocompiler typed --lean` exports it or as written by hand.
 2. `nocompiler_safe fn` checks it one program point at a time (one kernel check each).
 3. In `fn5` point 5 (`b.ne loop`, the back edge) is told to do no search (`.table [] [] oks5`
@@ -23,7 +24,7 @@ edited certificate the checker accepts only with one entailment assumed, proved 
 Standard axioms only.
 -/
 namespace LeanExamples.A64Safe
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 open NoCompiler.Logic (IExpr Constr Var Query)
 

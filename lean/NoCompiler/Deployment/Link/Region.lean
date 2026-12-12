@@ -60,7 +60,8 @@ theorem reuseLinkedEntries {L R : Code} {P : Perm} {entries : List (Word × BitV
 
 end NoCompiler.Deployment.Link
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 
 theorem reuseDecodedRegion {L R : Code} {P : Perm} {D : Dom}
     {Q : Arm64.State → Prop} {s : Arm64.State}
@@ -84,4 +85,4 @@ theorem reuseLinkedEntries {L R : Code} {P : Perm} {entries : List (Word × BitV
     have same := Code.entryDomain_fetch left right inside
     exact ⟨by unfold instrAt; rw [same], by unfold extAt; rw [same]⟩) proof
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

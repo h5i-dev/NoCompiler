@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Succs
 The entry: the valuation that gives the kept registers' variables their entry values, the
 entry type's invariant, and the context every rule runs in (capabilities allowed and mapped).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The low half of vector register `i` (by number) in `s`. -/
@@ -131,16 +131,16 @@ theorem init_own {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F 
       simp only [List.mem_append]
       cases hex : f.sig.entryCaps[i].exclusive
       · refine .inl ?_
-        simp only [Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter]
+        simp only [NoCompiler.Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter]
         exact ⟨_, ⟨hm, by simp [hex]⟩, hr⟩
       · refine .inr (.inl ?_)
-        simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
+        simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
         exact ⟨_, ⟨hm, hex⟩, hr⟩
     · intro hex
       refine ⟨r, ?_, hrm⟩
       simp only [List.mem_append]
       refine .inl ?_
-      simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
+      simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
       exact ⟨_, ⟨hm, hex⟩, hr⟩
   · obtain ⟨i, hi, -, hce, -⟩ := ownInit_idx hc
     rw [hce] at hx
@@ -148,12 +148,12 @@ theorem init_own {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F 
   · obtain ⟨i, hi, -, hce, hcs⟩ := ownInit_idx hc
     have hm := List.getElem_mem hi
     rw [hce] at hx
-    simp only [Fn.env, Typed.Sig.pool]
+    simp only [Fn.env, NoCompiler.Typed.Sig.pool]
     rcases List.mem_append.1 hm with hm' | hm'
     · obtain ⟨b, hbm, hbc⟩ := List.mem_map.1 hm'
       refine .inr ⟨b, hbm, ?_, by rw [hbc]; exact hx⟩
       rcases (hb b hbm).2.2 with ⟨y, hk, hh⟩ | ⟨t, hk, -⟩
-      · rw [← hbc] at hcs; simp [Fn.isStatic, hk, hh] at hcs
+      · rw [← hbc] at hcs; simp [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hk, hh] at hcs
       · simp [hk]
     · exact .inl ⟨_, hm', hx⟩
   · obtain ⟨i, hi, -, hce, hcs⟩ := ownInit_idx hc
@@ -162,18 +162,18 @@ theorem init_own {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F 
     rcases List.mem_append.1 hm with hm' | hm'
     · obtain ⟨b', hbm, hbc⟩ := List.mem_map.1 hm'
       rcases (hb b' hbm).2.2 with ⟨y, hk', hh⟩ | ⟨t, hk', -⟩
-      · rw [← hbc] at hcs; simp [Fn.isStatic, hk', hh] at hcs
+      · rw [← hbc] at hcs; simp [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hk', hh] at hcs
       · rw [← hbc] at hk; rw [hk'] at hk; cases hk
     · obtain ⟨⟨y, hy, hf⟩, -⟩ := ht _ hm'
       rw [hk] at hy; cases hy
-      exact (hf (by simpa [Fn.isStatic, hk] using hcs)).1
+      exact (hf (by simpa [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hk] using hcs)).1
   · obtain ⟨i, hi, -, hce, hcs⟩ := ownInit_idx hc
     have hm := List.getElem_mem hi
     rw [hce]
     cases hk : f.sig.entryCaps[i].kind with
     | token t => simp [Cap.exclusive, hk]
     | bytes b =>
-      have hh : b.heap = true := by simpa [Fn.isStatic, hk] using hcs
+      have hh : b.heap = true := by simpa [NoCompiler.ISA.AArch64.Typed.Fn.isStatic, hk] using hcs
       rcases List.mem_append.1 hm with hm' | hm'
       · obtain ⟨b', hbm, hbc⟩ := List.mem_map.1 hm'
         rcases (hb b' hbm).2.2 with ⟨y, hk', hh'⟩ | ⟨t, hk', -⟩
@@ -214,7 +214,7 @@ theorem init_holds {f : Fn} (hst : f.structOk = true) {D : Dom} {T : TokEnv} {ι
   · rcases List.mem_append.1 hp with hp | hp
     · exact (hregs p hp).of_eq (eval_params (hi p hp) hpar)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-      simpa [Typed.RegsHold, Logic.HasIntW, entryVal_reg hn ιp s0 hq]
+      simpa [NoCompiler.Typed.RegsHold, Logic.HasIntW, entryVal_reg hn ιp s0 hq]
   · rcases List.mem_cons.1 hp with rfl | hp
     · exact (Constr.eval_congr _ (fun y hy => hpar y (hpv y hy))).symm.trans hpr
     · split at hp
@@ -245,10 +245,10 @@ theorem perm_caps {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {F
   simp only [Spec.perm, Sig.spec, List.mem_append]
   cases hex : c.cap.exclusive
   · refine .inl ?_
-    simp only [Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter]
+    simp only [NoCompiler.Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter]
     exact ⟨c.cap, ⟨hce, by simp [hex]⟩, hr⟩
   · refine .inr (.inl ?_)
-    simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
+    simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
     exact ⟨c.cap, ⟨hce, hex⟩, hr⟩
 
 /-- The permission the signature gives allows writing the bytes of every exclusive capability. -/
@@ -265,7 +265,7 @@ theorem perm_caps_w {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} 
   refine ⟨r, ?_, hm⟩
   simp only [Spec.perm, Sig.spec, List.mem_append]
   refine .inl ?_
-  simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
+  simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter]
   exact ⟨c.cap, ⟨hce, hex⟩, hr⟩
 
 /-- No capability reaches into the stack below the entry sp (`Sig.Pre`), at any valuation that
@@ -283,4 +283,4 @@ theorem caps_stack {f : Fn} (hst : f.structOk = true) {T : TokEnv} {ιp : Val} {
 
 
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

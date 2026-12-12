@@ -1,5 +1,5 @@
 import NoCompiler.Crc.Arm64
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 
 /-!
 The data facts that relate the two loops: one table step of the original is `crcByte`, given the

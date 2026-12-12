@@ -1,11 +1,12 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the AArch64 register-call rule (A-10, audit E-24): the record of
     `tests/corpus/typed/a64/o0_blr.s` (`blr x8` with x8 the address of `put`) is accepted, and
     variants whose table of candidate callees does not match the register are rejected. -/
 
 namespace TypedTests.A64AuditBlr
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 
 /-- `put` (assumed) -/

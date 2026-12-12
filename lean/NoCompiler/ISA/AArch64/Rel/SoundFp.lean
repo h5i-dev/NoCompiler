@@ -5,7 +5,7 @@ Floating point as uninterpreted functions (`fpStep`, Exec.lean): each covered op
 is `fpU`'s value of its operands (SoundStep.lean), upstream's operation; FPSR, which the
 operations update, is not part of the symbolic state (nothing observed reads it).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 section
@@ -89,13 +89,13 @@ theorem cov_fp3 (C : Ctx ld ρ σ s p) (ftype : BitVec 2) (o1 : Bool) (rm : BitV
         (((if o1 then 1 else 0) + 2 * (if o0 then 1 else 0)) / 2 % 2 == 1) = o0 := by
       cases o1 <;> cases o0 <;> decide
     rcases fpDbl_cases hd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · simp only [A64.exec, execInstWithSvc, if_true]
+    · simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, if_true]
       refine cov_w32 C rd ?_ _
       rw [uf_W C]
       simp only [fpU, fpK_tag (show 2 < 16 by decide), fpK_dbl 2 (by decide), fpK_f 2 (by decide), hf.1, hf.2,
         Bool.false_eq_true, if_false]
       rw [fpRd32 C, fpRd32 C, fpRd32 C]
-    · simp only [A64.exec, execInstWithSvc, if_true, Bool.false_eq_true, if_false]
+    · simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, if_true, Bool.false_eq_true, if_false]
       refine cov_w64 C rd ?_ _
       rw [uf_W C, fpRd_W C, fpRd_W C, fpRd_W C]
       simp only [fpU, fpK_tag (show 2 < 16 by decide), fpK_dbl 2 (by decide), fpK_f 2 (by decide), hf.1, hf.2,
@@ -114,13 +114,13 @@ theorem cov_fp2 (C : Ctx ld ρ σ s p) (ftype : BitVec 2) (rm : BitVec 5) (opc :
       simp only [Option.some.injEq] at hv; subst hv
       have h' : (opc <= 8#4) = true := by simp [BitVec.le_def, h8]
       rcases fpDbl_cases hd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · simp only [A64.exec, execInstWithSvc, h', if_true]
+      · simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, h', if_true]
         refine cov_w32 C rd ?_ _
         rw [uf_W C]
         simp only [fpU, fpK_tag (show 1 < 16 by decide), fpK_dbl 1 (by decide), fpK_f 1 (by decide),
           bv_ofNat_toNat, Bool.false_eq_true, if_false]
         rw [fpRd32 C, fpRd32 C]
-      · simp only [A64.exec, execInstWithSvc, h', if_true]
+      · simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, h', if_true]
         refine cov_w64 C rd ?_ _
         rw [uf_W C, fpRd_W C, fpRd_W C]
         simp only [fpU, fpK_tag (show 1 < 16 by decide), fpK_dbl 1 (by decide), fpK_f 1 (by decide),
@@ -395,4 +395,4 @@ theorem cov_fmovGprVec (C : Ctx ld ρ σ s p) (sf : Bool) (ftype rmode : BitVec 
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

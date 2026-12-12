@@ -1,6 +1,6 @@
 //! Every function of the AArch64 corpus that the Rust checker accepts is accepted by the Lean
 //! checker too, on the assembled and linked code: `check --image --export-lean --prove`, which
-//! kernel-checks `A64.Fn.check` and derives `A64.Meets` with the standard axioms only.
+//! kernel-checks `ISA.AArch64.Typed.Fn.check` and derives `ISA.AArch64.Typed.Meets` with the standard axioms only.
 //!
 //! Needs clang, ld.lld and lake (with the Lean project built); prints SKIPPED without them.
 
@@ -121,7 +121,8 @@ fn a64_corpus_proves() {
         let n = text
             .lines()
             .filter(|l| {
-                l.starts_with("prove: NoCompiler.A64") || (certs && l.starts_with("prove: meets_"))
+                l.starts_with("prove: NoCompiler.ISA.AArch64")
+                    || (certs && l.starts_with("prove: meets_"))
             })
             .count();
         if !out.status.success() || n == 0 {
@@ -136,7 +137,7 @@ fn a64_corpus_proves() {
 }
 
 /// `--certs`: the certificates are recorded by compiled evaluation and the kernel only checks
-/// them, one theorem per point; the result is the same `A64.Meets` with the standard axioms.
+/// them, one theorem per point; the result is the same `ISA.AArch64.Typed.Meets` with the standard axioms.
 /// Run on corpus files with loops, branches, indexed loads and an extended 32-bit index.
 #[test]
 fn a64_corpus_certs() {
@@ -355,7 +356,7 @@ fn a64_generated_agree() {
             continue;
         }
         accepted += 1;
-        if !out.status.success() || !text.contains("prove: NoCompiler.A64") {
+        if !out.status.success() || !text.contains("prove: NoCompiler.ISA.AArch64") {
             failures.push(format!("program {p}:\n{src}\n{}", text.trim()));
         }
     }

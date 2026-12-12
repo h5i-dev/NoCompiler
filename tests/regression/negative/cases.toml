@@ -346,7 +346,7 @@ lean = "TypedTests.A64Audit"
 id = "lean-replace-ctx-a64"
 label = "semantic-negative"
 plan = "§4 composition: a changed instruction in unchanged code, clobbered caller-used registers, an unproven indirect target"
-what = "the shared context rows (Rel/ReplaceCtx) on AArch64 (A64.Lower.isa) fail for a changed shared instruction, a register read without agreement, an exit set the code does not establish, an undeclared ret, a return address or known value the code does not establish"
+what = "the shared context rows (Rel/ReplaceCtx) on AArch64 (ISA.AArch64.Lowering.isa) fail for a changed shared instruction, a register read without agreement, an exit set the code does not establish, an undeclared ret, a return address or known value the code does not establish"
 lean = "RelTests.ReplaceCtxA64"
 
 [[case]]
@@ -636,7 +636,7 @@ lean = "RelTests.CtxScale.SmallNeg"
 id = "lean-replace-ctx-thumb"
 label = "semantic-negative"
 plan = "§4 composition: the shared context checker on a real ISA (Thumb-2)"
-what = "Rel/ReplaceCtx over Armv7em.Lower.isa rejects a covered pc where the programs differ, an entry table that does not make the read register agree, and an exit claim the shared code does not establish"
+what = "Rel/ReplaceCtx over ISA.Armv7EM.Lowering.isa rejects a covered pc where the programs differ, an entry table that does not make the read register agree, and an exit claim the shared code does not establish"
 lean = "RelTests.ReplaceCtxThumb"
 
 [[case]]

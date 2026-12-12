@@ -14,7 +14,7 @@ def localPc (s : State) : Prop := PrefixPC s.pc ∨ HelperPC s.pc
 
 def boundary (s : State) : Prop := localPc s ∨ s.pc = 0x909c8 ∨ s.pc = 0x8dd8c
 
-def domain (s : RV64Mixed.State) : Prop := localPc s.integer ∨ ShapeCallPC s ∨ QuantizedPC s.integer
+def domain (s : NoCompiler.ISA.RV64.Mixed.State) : Prop := localPc s.integer ∨ ShapeCallPC s ∨ QuantizedPC s.integer
 
 private def addresses (base : Word) (n : Nat) : List Word :=
   (List.range n).map (fun k => base + BitVec.ofNat 64 (4*k))
@@ -33,7 +33,7 @@ private def nestedWord (pc : Word) : Bool :=
     decide (QuantizedSetup.domain.mem pc ∨ pc = 0x8dde8 ∨ RuntimePadding.domain.mem pc ∨
       pc = 0x90a2c ∨ QuantizedRestore.domain.mem pc)
 
-private theorem nestedWord_shape {s : RV64Mixed.State} (call : ShapeCallPC s) : nestedWord s.integer.pc = true := by
+private theorem nestedWord_shape {s : NoCompiler.ISA.RV64.Mixed.State} (call : ShapeCallPC s) : nestedWord s.integer.pc = true := by
   unfold nestedWord
   simp only [Bool.or_eq_true, decide_eq_true_eq]
   rcases call with enter | memcpyCall | body | memcpyRet | resumed | normalRet | nullRet
@@ -60,7 +60,7 @@ private theorem nestedWord_quantized {s : State} (call : QuantizedPC s) : nested
 private def landing (pc : Word) : Bool :=
   localWords.contains pc || pc == 0x909c8 || pc == 0x8dd8c || !nestedWord pc
 
-private theorem landing_correct {s : RV64Mixed.State} (allow : landing s.integer.pc = true)
+private theorem landing_correct {s : NoCompiler.ISA.RV64.Mixed.State} (allow : landing s.integer.pc = true)
     (inside : domain s) : boundary s.integer := by
   simp only [landing, Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at allow
   rcases allow with ((within | shape) | quantized) | outside
@@ -76,7 +76,7 @@ private theorem landing_correct {s : RV64Mixed.State} (allow : landing s.integer
 
 noncomputable def localSuccessors (pc : Word) : Option (List Word) := do
   let raw ← fetchG Person.Program.Original.getL 0x8341c pc
-  let op ← RV64Mixed.decodeFetched raw
+  let op ← NoCompiler.ISA.RV64.Mixed.decodeFetched raw
   staticSuccs pc raw.1 op
 
 private theorem checkedLandings :
@@ -84,8 +84,8 @@ private theorem checkedLandings :
 
 /-- Every static ConvEval edge entering the checked domain reaches a valid
 proof boundary. Only actual indirect edges need dynamic target provenance. -/
-theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem ordinary_target_of_indirect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {u v : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (start : localPc u.cpu.integer)
@@ -98,7 +98,7 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
   | some next =>
     obtain ⟨raw, op, fetched, decoded, targets⟩ :
         ∃ raw op, Person.Program.Original.imgL.fetch u.cpu.integer.pc = some raw ∧
-          RV64Mixed.decodeFetched raw = some op ∧ staticSuccs u.cpu.integer.pc raw.1 op = some next := by
+          NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op ∧ staticSuccs u.cpu.integer.pc raw.1 op = some next := by
       unfold localSuccessors at successors
       obtain ⟨raw, f, rest⟩ := Option.bind_eq_some_iff.mp successors
       obtain ⟨op, d, targets⟩ := Option.bind_eq_some_iff.mp rest
@@ -162,7 +162,7 @@ private def prepLink (call : HelperCall) : Word := call.target - (transferOffset
 /-- The register supplying the second argument at a linked helper site. -/
 def helperArgumentRegister (call : HelperCall) : Reg :=
   (call.code.words.toList.findSome? fun word =>
-    match RV64Mixed.decodeFetched (.ordinary, word) with
+    match NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, word) with
     | some (.integer (.iop .addi rd src imm)) => if rd = 11 ∧ imm = 0 then some src else none
     | _ => none).getD 0
 
@@ -184,7 +184,7 @@ private noncomputable def linkedPrep (call : HelperCall) : Bool :=
       let p := call.code.base + BitVec.ofNat 64 (4*k)
       decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p))
 
-private theorem prepBinding {img : RV64Mixed.Image} {call : HelperCall}
+private theorem prepBinding {img : NoCompiler.ISA.RV64.Mixed.Image} {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls) :
     bindB img (prepCode call) = true := by
   have checked : helperCalls.all linkedPrep = true := by decide +kernel
@@ -203,7 +203,7 @@ private theorem prepBinding {img : RV64Mixed.Image} {call : HelperCall}
 
 private noncomputable def transferCheck (call : HelperCall) : Bool :=
   (fetchG Person.Program.Original.getL 0x8341c (transferPC call) == some (.ordinary, transferWord call)) &&
-    (RV64Mixed.decodeFetched (.ordinary, transferWord call) ==
+    (NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, transferWord call) ==
       some (.integer (.jalr 1 1 (transferOffset call)))) &&
     decide (¬ Person.ConvHot.Dc.mem (transferPC call) ∧ ¬ Person.ConvHot.Dq.mem (transferPC call) ∧
       transferPC call + 4 = call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)) &&
@@ -213,8 +213,8 @@ private theorem transfersChecked : helperCalls.all transferCheck = true := by de
 
 /-- The shared call table drives the process proof through each actual
 argument setup and exact JALR, with a concrete normal Lean postcondition. -/
-theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem helper_entry_with_arg {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
@@ -300,7 +300,7 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
       (endState := (a.cpu.integer.setReg 1
         (call.code.base + BitVec.ofNat 64 (4 * call.code.words.size))).setPc call.target)
       (by
-        simp only [RV64Mixed.execInteger, aPc, aLink, prepLink, BitVec.sub_add_cancel, RV64Mixed.Width.bytes]
+        simp only [NoCompiler.ISA.RV64.Mixed.execInteger, aPc, aLink, prepLink, BitVec.sub_add_cancel, NoCompiler.ISA.RV64.Mixed.Width.bytes]
         rw [and_not_one_of_aligned alignedTarget, linkPC]
         have half : aligned call.target 2 := by unfold aligned at alignedTarget ⊢; omega
         rw [ite_eq_left half]) edge
@@ -316,8 +316,8 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
     · rw [jump, State.setPc_mem, State.setReg_mem, aMem]
     · rw [jump, State.setPc_reg, State.reg_setReg_other _ 1 _ 11 (by decide), aInput]
 
-theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem helper_entry_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
@@ -335,8 +335,8 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
 
 /-- The quantized helper's local output slot and aligned continuation
 follow from the four linked call sequences. -/
-theorem quantized_call_args {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem quantized_call_args {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
@@ -426,8 +426,8 @@ open Person.Fast.PersonFullUse in
 /-- Register provenance and the checked call setup transport the live tensor
 rank directly to the reached helper boundary. The remaining premises are
 the caller's memory layout and the readonly table used by libc. -/
-theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_evidence_of_call {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
@@ -460,8 +460,8 @@ theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
 open Person.Fast.PersonFullUse in
 /-- Certify the reached shape call from the live tensor rank, checked
 arguments, and memory layout, including the libc table transport. -/
-theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_evidence_of_call_layout {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
@@ -504,7 +504,7 @@ private theorem continuation_prefix {c : HelperCall} (site : c ∈ helperCalls) 
   have bounds := of_decide_eq_true (List.all_eq_true.mp checked _ site)
   exact bounds.imp (fun good => ⟨_, good.1, good.2⟩) id
 
-private theorem finished_at_conv_setup {s : RV64Mixed.State} (pc : s.integer.pc = 0x8bde0) :
+private theorem finished_at_conv_setup {s : NoCompiler.ISA.RV64.Mixed.State} (pc : s.integer.pc = 0x8bde0) :
     ¬ domain s := by
   intro active
   rcases active with (regular | helper) | shape | params
@@ -540,8 +540,8 @@ private theorem finished_at_conv_setup {s : RV64Mixed.State} (pc : s.integer.pc 
     · exact (by decide : (0x8bde0 : Word) ≠ 0x90a2c) (pc.symm.trans h)
     · exact (by decide : ¬ QuantizedRestore.domain.mem 0x8bde0) (pc ▸ h.1)
 
-private theorem local_boundary_step {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem local_boundary_step {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {u v : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : localPc u.cpu.integer)
@@ -560,8 +560,8 @@ private theorem quantized_exit_local {s : State} (pc : s.pc = 0x8de44) : localPc
 
 /-- Follow the actual ConvEval prefix through its linked helpers and preserve
 all bytes outside the combined caller and callee scratch window. -/
-theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem preserves_prefix_frame {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
@@ -658,8 +658,8 @@ theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
 than verifying a hypothetical schedule of their executions. The proof
 splits the actual process run at each helper boundary and transports the
 two saved caller words through the checked helper frames. -/
-theorem preserves_saved_caller {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem preserves_saved_caller {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)

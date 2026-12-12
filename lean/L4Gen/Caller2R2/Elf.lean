@@ -47,8 +47,8 @@ abbrev fo : Nat := 0xa8
 
 noncomputable def elfR : Elf := patchElf elfL fo candBytes
 
-noncomputable def imgL : RV64Mixed.Image := textImage elfL.bytes 0x100000 0x0 0xb4
-noncomputable def imgR : RV64Mixed.Image := textImage elfR.bytes 0x100000 0x0 0xb4
+noncomputable def imgL : NoCompiler.ISA.RV64.Mixed.Image := textImage elfL.bytes 0x100000 0x0 0xb4
+noncomputable def imgR : NoCompiler.ISA.RV64.Mixed.Image := textImage elfR.bytes 0x100000 0x0 0xb4
 
 noncomputable def getL : Nat → Option Byte := treeGet 7 origTree 0x0 0xb4 656
 

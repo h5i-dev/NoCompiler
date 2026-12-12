@@ -19,7 +19,7 @@ for Q = 1), `Vd.S[e] := Vd.S[e] + Σ_{k<4} ext(Vn.B[4e+k]) · ext(Vm.B[j(e)+k])`
 the by-element form. `V[d] = result` writes `datasize` bits, so for Q = 0 the upper 64 bits of
 `Vd` become zero.
 -/
-namespace NoCompiler.A64.Ext.Dot
+namespace NoCompiler.ISA.AArch64.Ext.Dot
 open Arm64
 
 /-- `SDOT`/`UDOT`. `index = none`: the vector form; `some i`: the by-element form, `Vm.4b[i]`. -/
@@ -72,4 +72,4 @@ def result (i : Instr) (n m d : BitVec 128) : BitVec 128 :=
 def exec (i : Instr) (s : State) : State :=
   (s.writeVReg128 i.rd (result i (s.readVReg128 i.rn) (s.readVReg128 i.rm) (s.readVReg128 i.rd))).advancePC
 
-end NoCompiler.A64.Ext.Dot
+end NoCompiler.ISA.AArch64.Ext.Dot

@@ -6,19 +6,19 @@ the point's type describes, the instruction is allowed by the permission, does n
 lands at one of the rule's successors with the successor's type describing the new state
 (under a valuation that differs only at the rule's fresh variable).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The evaluator on the profile's instructions -/
 
 theorem exec_movz (rd : Arm64.Reg) (imm : BitVec 16) (hw : Nat) (s : Arm64.State) :
     exec (.moveWide .W64 .MOVZ rd imm hw) s = (s.writeReg64 rd ((imm.zeroExtend 64) <<< hw)).advancePC := by
-  simp [A64.exec, execInstWithSvc, State.writeReg]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg]
 
 theorem exec_mov (rd rm : Arm64.Reg) (amt : Nat) (s : Arm64.State) :
     exec (.logicalShift .W64 .ORR rd .xzr rm .LSL amt) s =
       (s.writeReg64 rd (s.readReg64 rm <<< (amt % 64))).advancePC := by
-  simp [A64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
     readReg64_xzr]
 
 /-- A data-processing instruction writes its register, sets the flags if it says so, and goes
@@ -27,7 +27,7 @@ theorem dp_exec {i : Arm64.Instr} {rd : Arm64.Reg} {fl : Bool} (h : dpDest i = s
     (s : Arm64.State) : ∃ v ps, exec i s =
       (if fl then (s.writeReg64 rd v).setPState ps else s.writeReg64 rd v).advancePC := by
   cases i <;> simp only [dpDest, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h <;>
-    obtain ⟨rfl, rfl⟩ := h <;> simp only [A64.exec, execInstWithSvc]
+    obtain ⟨rfl, rfl⟩ := h <;> simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
   all_goals try exact ⟨_, default, rfl⟩
   case addSubImm w op _ _ _ _ =>
     cases op <;> cases w <;> first | exact ⟨_, default, rfl⟩ | exact ⟨_, _, rfl⟩
@@ -49,7 +49,7 @@ theorem condCompare_exec {i : Arm64.Instr}
     ∃ ps : Option PState, exec i s =
       (match ps with | some p => s.setPState p | none => s).advancePC := by
   rcases h with ⟨w, sub, rn, rm, nzcv, c, rfl⟩ | ⟨w, sub, rn, imm, nzcv, c, rfl⟩ <;>
-    simp only [A64.exec, execInstWithSvc, execCondCompare] <;> split <;>
+    simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execCondCompare] <;> split <;>
     first | exact ⟨none, rfl⟩ | exact ⟨some _, rfl⟩ |
       (cases w <;> cases sub <;> exact ⟨some _, rfl⟩)
 
@@ -63,7 +63,7 @@ def addSubState (op : AddSubOp) (rd : Arm64.Reg) (x y : Word) (s : Arm64.State) 
 theorem exec_addSubShift (op : AddSubOp) (rd rn rm : Arm64.Reg) (amt : Nat) (s : Arm64.State) :
     exec (.addSubShift .W64 op rd rn rm .LSL amt) s =
       addSubState op rd (s.readReg64 rn) (s.readReg64 rm <<< (amt % 64)) s := by
-  simp only [A64.exec, execInstWithSvc, execAddSubShift, State.writeReg, State.readReg, shiftVal,
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubShift, State.writeReg, State.readReg, shiftVal,
     shift64, addSubState]
   rfl
 
@@ -72,22 +72,22 @@ theorem exec_addSubImm (op : AddSubOp) (rd rn : Arm64.Reg) (imm : BitVec 12) (sh
     exec (.addSubImm .W64 op rd rn imm sh) s =
       addSubState op rd (s.readReg64 rn)
         (if sh then (imm.zeroExtend 64) <<< 12 else imm.zeroExtend 64) s := by
-  simp only [A64.exec, execInstWithSvc, execAddSubImm, State.writeReg, State.readReg, addSubState]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubImm, State.writeReg, State.readReg, addSubState]
   rfl
 
 theorem exec_bCond (c : CondCode) (off : BitVec 64) (s : Arm64.State) :
     exec (.bCond c off) s = if ConditionHolds c s.pstate then s.setPC (s.pc + off) else s.advancePC := by
-  simp [A64.exec, execInstWithSvc]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 theorem exec_b (off : BitVec 64) (s : Arm64.State) : exec (.b off) s = s.setPC (s.pc + off) := by
-  simp [A64.exec, execInstWithSvc]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 theorem exec_ret (rn : Arm64.Reg) (s : Arm64.State) : exec (.ret rn) s = s.setPC (s.readReg64 rn) := by
-  simp [A64.exec, execInstWithSvc]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 theorem exec_ldr (rt : Arm64.Reg) (addr : AddrMode) (s : Arm64.State) :
     exec (.ldr .W64 .X64 false rt addr) s = execLdr .W64 .X64 false rt addr s := by
-  simp [A64.exec, execInstWithSvc]
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 /-! ### Landing at a successor -/
 
@@ -155,7 +155,7 @@ theorem addSubState_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι :
     (ha : HasInt ι x a) (hb : HasInt ι y b) (hw : addSubTy S op rd a b = some S') :
     Holds f E S' (addSubState op rd x y s) ι ∧ (addSubState op rd x y s).pc = s.pc + 4#64 := by
   unfold addSubTy at hw
-  cases hw' : A64.write S rd (if subOp op then a.sub b else a.add b) with
+  cases hw' : NoCompiler.ISA.AArch64.Typed.write S rd (if subOp op then a.sub b else a.add b) with
   | none => rw [hw'] at hw; cases hw
   | some S1 =>
     rw [hw', Option.map_some] at hw; cases hw
@@ -173,7 +173,7 @@ theorem addSubAny_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : V
     (hw : addSubAny S op rd z = some S') :
     Holds f E S' (addSubState op rd x y s) ι ∧ (addSubState op rd x y s).pc = s.pc + 4#64 := by
   unfold addSubAny at hw
-  cases hw' : A64.writeAny S rd z with
+  cases hw' : NoCompiler.ISA.AArch64.Typed.writeAny S rd z with
   | none => rw [hw'] at hw; cases hw
   | some S1 =>
     rw [hw', Option.map_some] at hw; cases hw
@@ -208,7 +208,7 @@ theorem exec_addSubShift32 (op : AddSubOp) (rd rn rm : Arm64.Reg) (amt : Nat) (h
       (v <<< amt).setWidth 32 := by
     intro v; rw [Nat.mod_eq_of_lt hamt]; apply BitVec.eq_of_getLsbD_eq; intro i hi
     simp [BitVec.getLsbD_setWidth, BitVec.getLsbD_shiftLeft]
-  cases op <;> simp [A64.exec, execInstWithSvc, execAddSubShift, addSubState32, subOp, flagOp,
+  cases op <;> simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubShift, addSubState32, subOp, flagOp,
     State.readReg, State.readReg32, State.writeReg, evalAddSub, shiftVal, shift32, hs]
 
 theorem exec_addSubImm32 (op : AddSubOp) (rd rn : Arm64.Reg) (imm : BitVec 12) (sh : Bool)
@@ -216,13 +216,13 @@ theorem exec_addSubImm32 (op : AddSubOp) (rd rn : Arm64.Reg) (imm : BitVec 12) (
     exec (.addSubImm .W32 op rd rn imm sh) s =
       addSubState32 op rd (s.readReg64 rn)
         (if sh then (imm.zeroExtend 64) <<< 12 else imm.zeroExtend 64) s := by
-  cases op <;> cases sh <;> simp [A64.exec, execInstWithSvc, execAddSubImm, addSubState32, subOp,
+  cases op <;> cases sh <;> simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubImm, addSubState32, subOp,
     flagOp, State.readReg, State.readReg32, State.writeReg, evalAddSub]
 
 theorem exec_mov32 (rd rm : Arm64.Reg) (amt : Nat) (hamt : amt < 32) (s : Arm64.State) :
     exec (.logicalShift .W32 .ORR rd .xzr rm .LSL amt) s =
       (s.writeReg64 rd (((s.readReg64 rm).setWidth 32 <<< amt).setWidth 64)).advancePC := by
-  simp [A64.exec, execInstWithSvc, execLogicalShift, State.writeReg, State.readReg, State.readReg32,
+  simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execLogicalShift, State.writeReg, State.readReg, State.readReg32,
     evalLogical, shiftVal, shift32, readReg64_xzr, Nat.mod_eq_of_lt hamt]
 
 theorem addSubState32_status (op : AddSubOp) (rd : Arm64.Reg) (x y : Word) (s : Arm64.State) :
@@ -240,8 +240,8 @@ theorem Holds.write32 {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι : Val
     (h : Holds f E S s ι) {rd : Arm64.Reg} {x : Var} {e : IExpr} (hw : write32 S rd x e = some S')
     {v : Word} (hv : ι x = v.toNat) (hlt : (v.toNat : Int) < 2 ^ 32)
     (hc : (e.eval ι - v.toNat) % 2 ^ 32 = 0) : Holds f E S' (s.writeReg64 rd v) ι := by
-  unfold A64.write32 at hw
-  cases hw' : A64.write S rd (.var x) with
+  unfold NoCompiler.ISA.AArch64.Typed.write32 at hw
+  cases hw' : NoCompiler.ISA.AArch64.Typed.write S rd (.var x) with
   | none => rw [hw'] at hw; cases hw
   | some S1 =>
     rw [hw', Option.map_some] at hw; cases hw
@@ -280,4 +280,4 @@ theorem addSubState32_sound {f : Fn} {E : Env} {S S' : Ty} {s : Arm64.State} {ι
       exact (h1.setPState _ (fl := some { sub := subOp op, a := a, b := b, w32 := true })
         ⟨x, y, ha, hb, by simp [flagsOf, State.setPState]⟩).advancePC
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

@@ -6,7 +6,7 @@ A whole AArch64 program: its functions, callees first, each checked against
 the library of the ones before it and the external ones (`Prog.check`). Every function then
 meets its signature with the memory frame on its domain, given the external ones meet theirs.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64
 
 theorem apartFrom_sound {f : Fn} {Dg : Dom} (h : f.apartFrom Dg = true) :
@@ -45,7 +45,7 @@ theorem callsOk_soundWith {resolved : Word → Sig → Dom → Prop} {f : Fn} {c
     rw [hl] at this
     simp only [Bool.and_eq_true, decide_eq_true_eq] at this
     obtain ⟨rfl, hap⟩ := this
-    exact ⟨Dg, hL _ (lookup_mem hl), Typed.callee_sub_program (extent := (f.entry, 4 * f.size)) (lookup := fun pc => L.lookup pc) hp hl,
+    exact ⟨Dg, hL _ (lookup_mem hl), NoCompiler.Typed.callee_sub_program (extent := (f.entry, 4 * f.size)) (lookup := fun pc => L.lookup pc) hp hl,
       apartFrom_sound hap, resolve _ (lookup_mem hl)⟩
 
 theorem callsOk_sound {f : Fn} {c : Code} {T : TokEnv} {L : Lib} (hL : L.Ok c T)
@@ -58,10 +58,10 @@ theorem Prog.check_sound (c : Code) (T : TokEnv) :
     ∀ (L : Lib) (fs : List Fn), Prog.check c L fs = true → L.Ok c T → (Prog.lib L fs).Ok c T
   | _, [], _, hL => hL
   | L, f :: fs, h, hL => by
-    simp only [Prog.check, Typed.checkProgram, Bool.and_eq_true] at h
+    simp only [Prog.check, NoCompiler.Typed.checkProgram, Bool.and_eq_true] at h
     obtain ⟨⟨hf, hc⟩, hrest⟩ := h
     have hm : MeetsFA c (f.domIn L) f.entry T f.sig :=
-      f.check_soundA c T (Typed.extent_sub_program
+      f.check_soundA c T (NoCompiler.Typed.extent_sub_program
         (extent := (f.entry, 4 * f.size)) (callees := f.callees) (lookup := fun pc => L.lookup pc))
         (callsOk_sound hL hc) hf
     refine Prog.check_sound c T _ fs hrest (fun q hq => ?_)
@@ -92,7 +92,7 @@ theorem Lib.ok_nil (c : Code) (T : TokEnv) : Lib.Ok c T [] := fun _ h => nomatch
 
 /-- Preserve checked bodies together with their exact library domains. -/
 def frameLib (table : List (Fn × Dom)) : Lib :=
-  Typed.frameLibrary Fn.entry Fn.sig table
+  NoCompiler.Typed.frameLibrary Fn.entry Fn.sig table
 
 abbrev Prog.frameTable : List (Fn × Dom) → List Fn → List (Fn × Dom) :=
   NoCompiler.Core.frameTable (fun f table => f.domIn (frameLib table))
@@ -107,16 +107,16 @@ theorem Prog.frameTable_sound (c : Code) (T : TokEnv) :
         f.CalleesWith c d T (linkedTarget (Prog.frameTable table fs)))
   | table, [], _, _, bodies, links => ⟨bodies, links⟩
   | table, f :: fs, checked, libOk, bodies, links => by
-    simp only [Prog.check, Typed.checkProgram, Bool.and_eq_true] at checked
+    simp only [Prog.check, NoCompiler.Typed.checkProgram, Bool.and_eq_true] at checked
     obtain ⟨⟨body, calls⟩, rest⟩ := checked
     let D := f.domIn (frameLib table)
     have inside : Machine.Dom.sub [(f.entry, 4 * f.size)] D :=
-      Typed.extent_sub_program (extent := (f.entry, 4 * f.size))
+      NoCompiler.Typed.extent_sub_program (extent := (f.entry, 4 * f.size))
         (callees := f.callees) (lookup := fun pc => (frameLib table).lookup pc)
     have meets := f.check_soundA c T inside (callsOk_sound libOk calls) body
     have resolved := callsOk_soundWith (resolved := linkedTarget table) libOk calls (by
       intro q hq
-      exact Typed.frameLibrary_member hq)
+      exact NoCompiler.Typed.frameLibrary_member hq)
     let next := (f, D) :: table
     exact Prog.frameTable_sound c T next fs rest
       (fun q hq => by
@@ -143,4 +143,4 @@ theorem Prog.closed_frameTable_sound {c : Code} {T : TokEnv} {fs : List Fn}
   Prog.frameTable_sound c T [] fs checked (Lib.ok_nil c T)
     (fun _ _ h => nomatch h) (fun _ _ h => nomatch h)
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

@@ -30,20 +30,20 @@ theorem shared_syscall_rule {OS : Type} {model : Model OS}
 
 theorem shared_hardware_rule {OS : Type} {model : Model OS}
     {chooseL chooseR : Selector OS} {osRel : OS → OS → Prop}
-    {l r : Config OS} {u : RV64Mixed.State} {P : Perm}
+    {l r : Config OS} {u : NoCompiler.ISA.RV64.Mixed.State} {P : Perm}
     (related : SharedPhase osRel (.current l) (.current r))
     (live : l.cpu.integer.exit = none)
     (agreeFetch : Person.Program.Original.imgL.fetch l.cpu.integer.pc =
       Person.ConvHot.imgR.fetch l.cpu.integer.pc)
     (readable : ∀ raw op, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
-      RV64Mixed.decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l.cpu, MissesRd (fun x => Zp x ∨ Zall x) e)
+      NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op →
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l.cpu, MissesRd (fun x => Zp x ∨ Zall x) e)
     (exec : ∀ raw, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
       model.executable l.os l.cpu.integer.pc raw.1 ∧ model.executable r.os r.cpu.integer.pc raw.1)
     (supported : ∀ raw op, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
-      RV64Mixed.decodeFetched raw = some op → ∀ encoding, op ≠ .unmodeled encoding)
+      NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op → ∀ encoding, op ≠ .unmodeled encoding)
     (leftPerm : P.le (model.permissions l.os)) (rightPerm : P.le (model.permissions r.os))
-    (step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu u)
+    (step : NoCompiler.ISA.RV64.Mixed.Step Person.Program.Original.imgL P l.cpu u)
     (advances : u.integer.pc ≠ l.cpu.integer.pc) :
     BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel) (.current l) (.current r) := by

@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Lower
+import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.Machine.MOp.Transfer
 
 /-!
@@ -16,7 +16,7 @@ namespace NoCompiler.ISA.RV64.Typed.Link
 
 open NoCompiler.Machine
 
-abbrev LReg := RV64.Lower.Reg
+abbrev LReg := NoCompiler.ISA.RV64.Lowering.Reg
 
 /-- The possible values of a jump target: one of finitely many words, or the entry's return
     address. -/
@@ -41,7 +41,7 @@ structure LQ where
   /-- Where the pc went (`none`: still `pc`). -/
   jump : Option Tgt := none
 
-/-- The register and offset of a register jump target `(rs + off) & ~1` (`Lower.lower`'s `jalr`). -/
+/-- The register and offset of a register jump target `(rs + off) & ~1` (`Lowering.lower`'s `jalr`). -/
 def regJump : VExp 64 LReg → Option (Reg × BitVec 12)
   | .bin .and (.bin .add (.reg (some rs)) (.lit c)) (.lit m) =>
     if m = ~~~1 ∧ (c.setWidth 12).signExtend 64 = c then some (rs, c.setWidth 12) else none
@@ -59,7 +59,7 @@ def tmpStep (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) (e : VExp 64 LReg)
   else if e = .lit 0 then some { q with tmp := none } else none
 
 def guardStep (q : LQ) (c : CExp 64 LReg) : Option LQ :=
-  if c = RV64.Lower.aligned4 (.reg none) then
+  if c = NoCompiler.ISA.RV64.Lowering.aligned4 (.reg none) then
     if q.tmp.any Tgt.aligned then some q else none
   else if q.jump.isNone && NoCompiler.Machine.Known.cond (fun _ => none) q.pc (fun _ => none) c = some true then
     some q
@@ -76,21 +76,21 @@ def pcStep (q : LQ) (e : VExp 64 LReg) : Option LQ :=
     else (known q e).map fun t => { q with jump := some (.words [t]) }
   else none
 
-def step (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) : RV64.Lower.Op → Option LQ
+def step (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) : NoCompiler.ISA.RV64.Lowering.Op → Option LQ
   | .setReg none e => tmpStep tgt q e
   | .setReg (some r) e => linkStep q r e
   | .guard c => guardStep q c
   | .setPc e => pcStep q e
   | _ => none
 
-def transfer (tgt : Reg → BitVec 12 → Option Tgt) : NoCompiler.Machine.Transfer 64 LReg RV64.Lower.Opaque LQ where
+def transfer (tgt : Reg → BitVec 12 → Option Tgt) : NoCompiler.Machine.Transfer 64 LReg NoCompiler.ISA.RV64.Lowering.Opaque LQ where
   step := step tgt
   assume q _ _ := some q
 
 /-- The lowered run of `i` at `pc` ends with the temporary cleared, in a state `post` accepts.
     `tgt rs off` gives the possible values of the register jump target `(rs + off) & ~1`. -/
 def flow (tgt : Reg → BitVec 12 → Option Tgt) (i : Instr) (pc : Word) (post : LQ → Bool) : Bool :=
-  RV64.Lower.isa.checkTransfer i fun ops =>
+  NoCompiler.ISA.RV64.Lowering.isa.checkTransfer i fun ops =>
     (transfer tgt).check ops { pc } fun q => q.tmp.isNone && post q
 
 /-- No register jump. -/

@@ -185,7 +185,7 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
     let (ty, decoder) = match target {
         Target::Riscv64 => ("Instr", "NoCompiler.decode"),
         Target::Aarch64 => {
-            module.push_str("open NoCompiler.A64\n");
+            module.push_str("open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed\n");
             ("Arm64.Instr ⊕ Ext.Instr", "decodeAll")
         }
         Target::Thumb => unreachable!("Thumb ELF32 is handled by thumb::generate"),
@@ -235,8 +235,8 @@ theorem slice {{c : Code}} {{D : Dom}} (h : binds c) (inside : dom.sub D) : Slic
         ),
         Target::Aarch64 => (
             "Arm64.State",
-            "A64.Exec",
-            "NoCompiler.A64.Rel.reuseLinkedEntries",
+            "ISA.AArch64.Exec",
+            "NoCompiler.ISA.AArch64.Rel.reuseLinkedEntries",
         ),
         Target::Thumb => unreachable!("Thumb ELF32 is handled by thumb::generate"),
     };
@@ -312,11 +312,11 @@ theorem linked_branch_{i} {{maps : Word → Word → Prop}} {{L R : Code}}
 theorem step_{i} {{c : Code}} {{P : Perm}} {{D : Dom}} {{s : Arm64.State}}
     (fetch : c.fetch {pc:#x}#64 = some word_{i}) (pc : s.pc = {pc:#x}#64)
     (inside : D.mem {pc:#x}#64) (live : s.status = .Running)
-    (allowed : A64.Rel.ImageStep.ok P instruction_{i} s)
-    (next : (A64.Rel.ImageStep.run instruction_{i} s).status = .Running) :
-    A64.Reach c P D (· = A64.Rel.ImageStep.run instruction_{i} s) s ∧
-      A64.Rel.ImageStep.Preserves instruction_{i} s (A64.Rel.ImageStep.run instruction_{i} s) :=
-  A64.Rel.ImageStep.aarch64 fetch decode_{i} pc inside live allowed next
+    (allowed : ISA.AArch64.Rel.ImageStep.ok P instruction_{i} s)
+    (next : (ISA.AArch64.Rel.ImageStep.run instruction_{i} s).status = .Running) :
+    ISA.AArch64.Reach c P D (· = ISA.AArch64.Rel.ImageStep.run instruction_{i} s) s ∧
+      ISA.AArch64.Rel.ImageStep.Preserves instruction_{i} s (ISA.AArch64.Rel.ImageStep.run instruction_{i} s) :=
+  ISA.AArch64.Rel.ImageStep.aarch64 fetch decode_{i} pc inside live allowed next
 "#
                 );
                 if word & 0xff00_0010 == 0x5400_0000 {
@@ -333,9 +333,9 @@ theorem linked_branch_{i} {{maps : Word → Word → Prop}} {{L R : Code}}
     (decodeRight : Arm64.decode rightWord = some (.bCond (Arm64.CondCode.ofBits {cond}#4) rightOffset))
     (fallthrough : maps ({pc:#x}#64 + 4#64) (rightPc + 4#64))
     (taken : maps ({pc:#x}#64 + {offset:#x}#64) (rightPc + rightOffset)) :
-    NoCompiler.A64.Rel.LinkedBranch.Corresponds maps L R {pc:#x}#64 rightPc
+    NoCompiler.ISA.AArch64.Rel.LinkedBranch.Corresponds maps L R {pc:#x}#64 rightPc
       (Arm64.CondCode.ofBits {cond}#4) {offset:#x}#64 rightOffset :=
-  NoCompiler.A64.Rel.LinkedBranch.Corresponds.ofWords left right
+  NoCompiler.ISA.AArch64.Rel.LinkedBranch.Corresponds.ofWords left right
     (by decide +kernel) decodeRight fallthrough taken
 "#
                     );
@@ -552,7 +552,7 @@ theorem linked_memcpy_word_{i} {{c : Code}} (h : binds c) :
 
 fn render_mixed(start: u64, bytes: &[u8], namespace: &str) -> Result<String, String> {
     let mut module = format!(
-        "import NoCompiler.ISA.RV64.Mixed\n\nnamespace «{namespace}»\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.Rel.RV64Mixed\n"
+        "import NoCompiler.ISA.RV64.Model.Mixed\n\nnamespace «{namespace}»\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Mixed\n"
     );
     let array = bytes
         .iter()
@@ -651,7 +651,7 @@ fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
         ),
         PathModel::A64 => (
             "Arm64.State",
-            "A64.Reach",
+            "ISA.AArch64.Reach",
             "Code",
             "pc",
             "status = .Running",
@@ -686,8 +686,8 @@ fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
                 format!("exec instruction_{i} (s {i}) = some (s {j})"),
             ),
             PathModel::A64 => (
-                format!("A64.Rel.ImageStep.ok P instruction_{i} (s {i})"),
-                format!("A64.Rel.ImageStep.run instruction_{i} (s {i}) = s {j}"),
+                format!("ISA.AArch64.Rel.ImageStep.ok P instruction_{i} (s {i})"),
+                format!("ISA.AArch64.Rel.ImageStep.run instruction_{i} (s {i}) = s {j}"),
             ),
             PathModel::Mixed => (
                 format!("Allowed P operation_{i} (s {i})"),
@@ -724,7 +724,7 @@ fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
                     .map_or_else(|| "h.finalLive".into(), |next| format!("h.live_{next:x}"));
                 let _ = writeln!(
                     module,
-                    "  have next : (A64.Rel.ImageStep.run instruction_{i} (s {i})).status = .Running := h.run_{addr:x}.symm ▸ {live}\n  exact h.run_{addr:x} ▸ (step_{i} {args} next).1"
+                    "  have next : (ISA.AArch64.Rel.ImageStep.run instruction_{i} (s {i})).status = .Running := h.run_{addr:x}.symm ▸ {live}\n  exact h.run_{addr:x} ▸ (step_{i} {args} next).1"
                 );
             }
         }

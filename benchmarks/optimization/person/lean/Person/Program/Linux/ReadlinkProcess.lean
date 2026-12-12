@@ -27,7 +27,7 @@ private def requests (lookup : Word → List Byte → NoCompiler.Deployment.Linu
     (s.reg 17 ≠ 78 ∧ startupRequest os s out)
 
 def readlinkMachine (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
-    (img : RV64Mixed.Image) (pick : Selector OS) : Config OS → Result OS → Prop :=
+    (img : NoCompiler.ISA.RV64.Mixed.Image) (pick : Selector OS) : Config OS → Result OS → Prop :=
   SequentialFence img (fun os => os.base.vm.canFetch)
     (Step img permissions (fun os => os.base.vm.canFetch)
       (Resolved (requests lookup) (readlinkResolver lookup pick)))
@@ -56,7 +56,7 @@ private theorem old_declines {os : OS} {s : State} {out : Outcome OS}
     rfl
 
 private theorem returning_prefix {lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup}
-    {img : RV64Mixed.Image} {pick : Selector OS} {s t : Execution OS}
+    {img : NoCompiler.ISA.RV64.Mixed.Image} {pick : Selector OS} {s t : Execution OS}
     (path : Core.Steps (Execution.step (limitMachine bootStackLimit img pick)) Execution.running s t)
     (atEnd : t.running) :
     Core.Steps (Execution.step (readlinkMachine lookup img pick)) Execution.running s t := by
@@ -92,7 +92,7 @@ private theorem returning_prefix {lookup : Word → List Byte → NoCompiler.Dep
 /-- Compose the checked ELF startup, path permissions, and the
 deployment filesystem answer through the readlinkat return. -/
 theorem boot_through_readlink {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v w : RV64Mixed.State} (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
+    {s u v w : NoCompiler.ISA.RV64.Mixed.State} (lookup : Word → List Byte → NoCompiler.Deployment.Linux.Readlink.Lookup)
     (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)

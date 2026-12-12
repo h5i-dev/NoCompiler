@@ -1,4 +1,5 @@
-import NoCompiler.ISA.Armv7EM.Machine
+import NoCompiler.ISA.Armv7EM.Model.Machine
+open NoCompiler.ISA.Armv7EM
 
 /-!
 Regressions found by the differential test against qemu-arm `-cpu cortex-m4`/`cortex-m7`
@@ -23,7 +24,7 @@ Found by an independent audit (`docs/audit/thumb2-isa.md` on `audit/thumb2-isa`,
    in the model; both decode to nothing (they were skipped in a false IT slot).
 -/
 namespace TypedTests.Armv7emModelRegressions
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM
 
 /-- In an IT block (`ITE HI`, second slot: `LS`) with C = 0, so `LS` holds. -/
 def inIT : State :=
@@ -33,12 +34,12 @@ def inIT : State :=
 
 /-- `movsls.w r3, r12` (`ea5f 030c`) decodes to a flag-setting `movReg`. -/
 theorem movs_w_decodes :
-    decodeWide 0xea5f#16 0x030c#16 = some (.movReg Reg4.r3 Reg4.r12 true 4) := by decide +kernel
+    decodeWide 0xea5f#16 0x030c#16 = some (.movReg NoCompiler.ISA.Armv7EM.Reg4.r3 NoCompiler.ISA.Armv7EM.Reg4.r12 true 4) := by decide +kernel
 
 /-- …and sets N from `r12 = 0x7fff` inside the IT block, as the processor does. -/
 theorem movs_w_in_it_sets_flags :
-    ((exec Profile.base (.movReg Reg4.r3 Reg4.r12 true 4) inIT).map fun s =>
-      (s.reg Reg4.r3, s.flagN, s.flagZ, s.itState)) = some (0x7fff#32, false, false, 0#8) := by
+    ((exec NoCompiler.ISA.Armv7EM.Profile.base (.movReg NoCompiler.ISA.Armv7EM.Reg4.r3 NoCompiler.ISA.Armv7EM.Reg4.r12 true 4) inIT).map fun s =>
+      (s.reg NoCompiler.ISA.Armv7EM.Reg4.r3, s.flagN, s.flagZ, s.itState)) = some (0x7fff#32, false, false, 0#8) := by
   decide +kernel
 
 /-- `rrxs r12, r7` -/
@@ -60,17 +61,17 @@ theorem stm_one_none : decodeWide 0xe8aa#16 0x0080#16 = none := by decide +kerne
 /-! ## Audit findings C2–C5 (code at `0x12000`, `sp = 0x24800`, `r0 = 0x24803`, `r1 = 0x24808`,
     every memory byte `0x03`, `Z = 0`) -/
 
-def mk (hw : Array Halfword) : Armv7em.Code := ⟨0x12000#32, hw⟩
-def st : Armv7em.State :=
+def mk (hw : Array Halfword) : NoCompiler.ISA.Armv7EM.Code := ⟨0x12000#32, hw⟩
+def st : NoCompiler.ISA.Armv7EM.State :=
   { regs := fun r => if r.val = 13 then 0x24800#32 else if r.val = 0 then 0x24803#32
       else if r.val = 1 then 0x24808#32 else 0,
     pc := 0x12000#32, flagN := false, flagZ := false, flagC := false, flagV := false, flagQ := false,
     itState := 0, mem := fun _ => 0x03 }
-def run (c : Armv7em.Code) : Nat → Armv7em.State → Option Armv7em.State
+def run (c : NoCompiler.ISA.Armv7EM.Code) : Nat → NoCompiler.ISA.Armv7EM.State → Option NoCompiler.ISA.Armv7EM.State
   | 0, s => some s
-  | n + 1, s => (c.instr s.pc).bind fun i => (exec Profile.base i s).bind (run c n)
-def spAfter (c : Armv7em.Code) (n : Nat) : Option Word32 := (run c n st).map (·.regs Reg4.sp)
-def pcAfter (c : Armv7em.Code) (n : Nat) : Option Word32 := (run c n st).map (·.pc)
+  | n + 1, s => (c.instr s.pc).bind fun i => (exec NoCompiler.ISA.Armv7EM.Profile.base i s).bind (run c n)
+def spAfter (c : NoCompiler.ISA.Armv7EM.Code) (n : Nat) : Option Word32 := (run c n st).map (·.regs NoCompiler.ISA.Armv7EM.Reg4.sp)
+def pcAfter (c : NoCompiler.ISA.Armv7EM.Code) (n : Nat) : Option Word32 := (run c n st).map (·.pc)
 
 theorem c2_mov_sp_r0 : spAfter (mk #[0x4685]) 1 = none := by decide +kernel
 theorem c2_mov_sp_r1 : spAfter (mk #[0x468d]) 1 = some 0x24808#32 := by decide +kernel

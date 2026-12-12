@@ -65,7 +65,7 @@ theorem ec_dc : Dc.mem ec := by decide
 theorem dq_out : ¬ Dq.mem 0x8d3ec#64 := by native_decide
 
 /-- **The guard false**, from the checks at the image. -/
-theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixed.State)
+theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 : NoCompiler.ISA.RV64.Mixed.State)
     (Z : Word → Prop) (K : DeadMap) (S : StackMap)
     (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
@@ -76,7 +76,7 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : RV64Mixed.Image) (s0 : RV64Mixe
     (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true → x ∈ certAlI.outs)
     (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((stepA s).reg Reg.sp) x)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
+    (hnore : ∀ lk : NoCompiler.ISA.RV64.Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
     (hfetch : ∀ pc, ¬ Dc.mem pc → ¬ Dq.mem pc → imgL.fetch pc = imgR.fetch pc) :
     GuardFalseM E imgL imgR fullDom s0 Z K S (Prc Pt) := by

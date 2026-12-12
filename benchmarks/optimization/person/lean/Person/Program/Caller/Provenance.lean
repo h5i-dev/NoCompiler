@@ -447,9 +447,9 @@ theorem dispatcher_link_words :
 
 /-- Any genuine graph-dispatcher call establishes the same link. Its target
 does not participate in computing that link or changing s0. -/
-theorem dispatcher_link_step {img : RV64Mixed.Image} {s t : RV64Mixed.State} {P : Perm}
+theorem dispatcher_link_step {img : NoCompiler.ISA.RV64.Mixed.Image} {s t : NoCompiler.ISA.RV64.Mixed.State} {P : Perm}
     (fetch : img.fetch 0x89f40 = some (.ordinary, 0x000600e7))
-    (pc : s.integer.pc = 0x89f40) (step : RV64Mixed.Step img P s t) :
+    (pc : s.integer.pc = 0x89f40) (step : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     t.integer.reg 1 = 0x89f44 ∧ t.integer.reg 8 = s.integer.reg 8 ∧
       t.integer.reg 2 = s.integer.reg 2 := by
   have read : img.fetch s.integer.pc = some (.ordinary, 0x000600e7) := pc ▸ fetch
@@ -460,10 +460,10 @@ theorem dispatcher_link_step {img : RV64Mixed.Image} {s t : RV64Mixed.State} {P 
     have opEq : op = .integer (.jalr 1 12 0) := Option.some.inj (decoded.symm.trans rfl)
     subst op
     let target := (s.integer.reg 12 + (0 : BitVec 12).signExtend 64) &&& ~~~(1 : Word)
-    have align : aligned target 2 := RV64.Lower.Mixed.aligned_and_not1 _
-    have execCall : RV64Mixed.exec .ordinary (.integer (.jalr 1 12 0)) s =
+    have align : aligned target 2 := NoCompiler.ISA.RV64.Lowering.Mixed.aligned_and_not1 _
+    have execCall : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.jalr 1 12 0)) s =
         some {s with integer := (s.integer.setReg 1 0x89f44).setPc target} := by
-      simp only [RV64Mixed.exec, RV64Mixed.execInteger, pc]
+      simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, pc]
       rw [ite_eq_left align]
       rfl
     have same := Option.some.inj (effect.symm.trans execCall)

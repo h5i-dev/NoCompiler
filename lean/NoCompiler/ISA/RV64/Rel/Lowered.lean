@@ -1,10 +1,10 @@
 import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
-import NoCompiler.ISA.RV64.Lower
+import NoCompiler.ISA.RV64.Lowering
 
 /-!
 The RV64 symbolic step of the generic relational checker (`NoCompiler.ISA.RV64.Rel.Gen`), read off the RV64 lowering
-(`RV64.Lower.isa`) by a `NoCompiler.Rel.Symbolic.MicroOp.Symbolic` domain (`flow`); `Rel/LoweredSound.lean` proves it
+(`NoCompiler.ISA.RV64.Lowering.isa`) by a `NoCompiler.Rel.Symbolic.MicroOp.Symbolic` domain (`flow`); `Rel/LoweredSound.lean` proves it
 with `NoCompiler.Rel.Symbolic.MicroOp.sym_sound`.
 
 The domain gives the terms `symStep` (Exec.lean) gives: it recognizes the expressions the
@@ -20,9 +20,9 @@ namespace NoCompiler.ISA.RV64.Rel.Lowered
 open NoCompiler.Rel
 
 open NoCompiler.Machine
-open NoCompiler.RV64.Lower (Opaque)
+open NoCompiler.ISA.RV64.Lowering (Opaque)
 
-abbrev LReg := NoCompiler.RV64.Lower.Reg
+abbrev LReg := NoCompiler.ISA.RV64.Lowering.Reg
 
 /-- The domain's state: the side, and the `jalr` target the temporary holds (`T &&& ~~~1`). -/
 structure FlowState where
@@ -171,7 +171,7 @@ def opStep (q : FlowState) (x : Opaque) (ds srcs : List LReg) : Option FlowState
       (opTm x args).map fun t => setSide q (Gen.set q.side r.val t)
   | _ => none
 
-def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : RV64.Lower.Op → Option FlowState
+def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : NoCompiler.ISA.RV64.Lowering.Op → Option FlowState
   | .setReg none e => tmpSet q e
   | .setReg (some r) e =>
     if r.val = 0 then none else (word q e).map fun t => setSide q (Gen.set q.side r.val t)
@@ -208,7 +208,7 @@ def flow (ld : LdOp → Tm → Tm → Tm) :
 
 /-- The lowered run of one instruction. -/
 def lowered (ld : LdOp → Tm → Tm → Tm) (i : Instr) (σ : Side) : Res :=
-  (NoCompiler.Rel.Symbolic.MicroOp.sym RV64.Lower.isa (flow ld) 16 i { side := σ }).finish fun q => some q.side
+  (NoCompiler.Rel.Symbolic.MicroOp.sym NoCompiler.ISA.RV64.Lowering.isa (flow ld) 16 i { side := σ }).finish fun q => some q.side
 
 /-- One instruction at `pc`. -/
 def stepL (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Instr) (σ : Side) : Res :=

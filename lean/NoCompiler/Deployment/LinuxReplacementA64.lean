@@ -20,12 +20,12 @@ structure ReplacementCertificate (left right : ByteArray) where
   hi : Nat
   sig : Typed.Sig
   total : sig.isPartial = false
-  programL : List A64.Fn
-  programR : List A64.Fn
-  checkedL : A64.Prog.check codeL [] programL = true
-  checkedR : A64.Prog.check codeR [] programR = true
-  registeredL : (entry, sig, domL) ∈ A64.Prog.lib [] programL
-  registeredR : (entry, sig, domR) ∈ A64.Prog.lib [] programR
+  programL : List NoCompiler.ISA.AArch64.Typed.Fn
+  programR : List NoCompiler.ISA.AArch64.Typed.Fn
+  checkedL : NoCompiler.ISA.AArch64.Typed.Prog.check codeL [] programL = true
+  checkedR : NoCompiler.ISA.AArch64.Typed.Prog.check codeR [] programR = true
+  registeredL : (entry, sig, domL) ∈ NoCompiler.ISA.AArch64.Typed.Prog.lib [] programL
+  registeredR : (entry, sig, domR) ∈ NoCompiler.ISA.AArch64.Typed.Prog.lib [] programR
   args : Logic.Val × Typed.TokFp
   observes : Arm64.State → Arm64.State → Prop
   bindingL : codeCheck imageL codeL = true
@@ -35,15 +35,15 @@ structure ReplacementCertificate (left right : ByteArray) where
   zeroOutsideL : ¬ domL.mem 0
   zeroOutsideR : ¬ domR.mem 0
   replace : ∀ (T : Typed.TokEnv) {s t : Arm64.State},
-    A64.Entry domL entry s → A64.Entry domR entry t →
+    NoCompiler.ISA.AArch64.Entry domL entry s → NoCompiler.ISA.AArch64.Entry domR entry t →
     MAgree (fun _ => true) (fun _ => true) (fun p => lo ≤ p.toNat ∧ p.toNat < hi)
-      (A64.Lower.view s) (A64.Lower.view t) →
-    TotalRefine (A64.Step codeL (Machine.Perm.top 64)) (A64.Step codeR (Machine.Perm.top 64))
-      (A64.InD domL) (A64.InD domR) observes s t ∧
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step codeR (Machine.Perm.top 64))
-      (A64.Step codeR ((A64.Sig.spec sig T).perm args t)) (A64.InD domR) t ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step codeR (Machine.Perm.top 64)) (A64.InD domR) t ∧
-    Core.Exec (A64.Step codeR (Machine.Perm.top 64)) (A64.InD domR) ((A64.Sig.spec sig T).Done args t) t
+      (NoCompiler.ISA.AArch64.Lowering.view s) (NoCompiler.ISA.AArch64.Lowering.view t) →
+    TotalRefine (NoCompiler.ISA.AArch64.Step codeL (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.Step codeR (Machine.Perm.top 64))
+      (NoCompiler.ISA.AArch64.InD domL) (NoCompiler.ISA.AArch64.InD domR) observes s t ∧
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step codeR (Machine.Perm.top 64))
+      (NoCompiler.ISA.AArch64.Step codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec sig T).perm args t)) (NoCompiler.ISA.AArch64.InD domR) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step codeR (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.InD domR) t ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step codeR (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.InD domR) ((NoCompiler.ISA.AArch64.Typed.Sig.spec sig T).Done args t) t
 
 def ReplacementCertificate.Result {left right : ByteArray}
     (cert : ReplacementCertificate left right) : Prop :=
@@ -53,13 +53,13 @@ def ReplacementCertificate.Result {left right : ByteArray}
     let s := initial cert.imageL inL l
     let t := initial cert.imageR inR r
     cert.codeL.LoadedA s.mem ∧ cert.codeR.LoadedA t.mem ∧
-    TotalRefine (A64.Step cert.codeL (Machine.Perm.top 64)) (A64.Step cert.codeR (Machine.Perm.top 64))
-      (A64.InD cert.domL) (A64.InD cert.domR) cert.observes s t ∧
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step cert.codeR (Machine.Perm.top 64))
-      (A64.Step cert.codeR ((A64.Sig.spec cert.sig T).perm cert.args t)) (A64.InD cert.domR) t ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step cert.codeR (Machine.Perm.top 64)) (A64.InD cert.domR) t ∧
-    Core.Exec (A64.Step cert.codeR (Machine.Perm.top 64)) (A64.InD cert.domR)
-      ((A64.Sig.spec cert.sig T).Done cert.args t) t
+    TotalRefine (NoCompiler.ISA.AArch64.Step cert.codeL (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.Step cert.codeR (Machine.Perm.top 64))
+      (NoCompiler.ISA.AArch64.InD cert.domL) (NoCompiler.ISA.AArch64.InD cert.domR) cert.observes s t ∧
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step cert.codeR (Machine.Perm.top 64))
+      (NoCompiler.ISA.AArch64.Step cert.codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec cert.sig T).perm cert.args t)) (NoCompiler.ISA.AArch64.InD cert.domR) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step cert.codeR (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.InD cert.domR) t ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step cert.codeR (Machine.Perm.top 64)) (NoCompiler.ISA.AArch64.InD cert.domR)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec cert.sig T).Done cert.args t) t
 
 theorem ReplacementCertificate.sound {left right : ByteArray}
     (cert : ReplacementCertificate left right) : cert.Result := by
@@ -72,26 +72,26 @@ def ReplacementCertificate.HardwareResult {left right : ByteArray}
     (cert : ReplacementCertificate left right) : Prop :=
   ∀ (T : Typed.TokEnv) (input : Linux.Input) (choice : Choice) {policy : Linux.Policy}
     (_legal : (target policy cert.imageR).legal input choice)
-    {svc : Arm64.State → Arm64.State} (_handler : A64.Adequacy.HandlerOk svc),
+    {svc : Arm64.State → Arm64.State} (_handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc),
     let s := initial cert.imageR input choice
-    let spec := A64.Sig.spec cert.sig T
+    let spec := NoCompiler.ISA.AArch64.Typed.Sig.spec cert.sig T
     spec.pre cert.args s →
-    A64.Mapped (spec.perm cert.args s) s.mem →
-    A64.Protected cert.codeR (spec.perm cert.args s) →
-    (∀ t, A64.HwRun svc cert.domR s t → A64.InD cert.domR t →
-      (∃ t', A64.HwStep svc t t') ∧
-      ∀ t', A64.HwStep svc t t' → A64.Step cert.codeR (spec.perm cert.args s) t t') ∧
-    (∀ t, A64.HwRun svc cert.domR s t → ¬ A64.InD cert.domR t → spec.Done cert.args s t) ∧
+    NoCompiler.ISA.AArch64.Mapped (spec.perm cert.args s) s.mem →
+    NoCompiler.ISA.AArch64.Protected cert.codeR (spec.perm cert.args s) →
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc cert.domR s t → NoCompiler.ISA.AArch64.InD cert.domR t →
+      (∃ t', NoCompiler.ISA.AArch64.HwStep svc t t') ∧
+      ∀ t', NoCompiler.ISA.AArch64.HwStep svc t t' → NoCompiler.ISA.AArch64.Step cert.codeR (spec.perm cert.args s) t t') ∧
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc cert.domR s t → ¬ NoCompiler.ISA.AArch64.InD cert.domR t → spec.Done cert.args s t) ∧
     ¬ ∃ seq : Nat → Arm64.State, seq 0 = s ∧
-      ∀ n, A64.InD cert.domR (seq n) ∧ A64.HwStep svc (seq n) (seq (n + 1))
+      ∀ n, NoCompiler.ISA.AArch64.InD cert.domR (seq n) ∧ NoCompiler.ISA.AArch64.HwStep svc (seq n) (seq (n + 1))
 
 theorem ReplacementCertificate.hardware {left right : ByteArray}
     (cert : ReplacementCertificate left right) : cert.HardwareResult := by
   intro T input choice policy legal svc handler
   dsimp only
   intro pre mapped protect
-  have typed := (A64.Prog.check_sound cert.codeR T [] cert.programR cert.checkedR
-    (A64.Lib.ok_nil cert.codeR T) _ cert.registeredR).total cert.total
+  have typed := (NoCompiler.ISA.AArch64.Typed.Prog.check_sound cert.codeR T [] cert.programR cert.checkedR
+    (NoCompiler.ISA.AArch64.Typed.Lib.ok_nil cert.codeR T) _ cert.registeredR).total cert.total
   have address := (Elf.sameOutside_sound cert.same).1.symm.trans cert.entryAddress
   exact checkedHardware legal address cert.zeroOutsideR cert.bindingR typed.meets
     handler pre mapped protect

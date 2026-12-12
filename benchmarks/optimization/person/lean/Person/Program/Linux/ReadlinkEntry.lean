@@ -6,13 +6,13 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 def bootStackLimit : NoCompiler.Deployment.Linux.StackLimit.Limit := ⟨0x800000, 0xffffffffffffffff, by decide⟩
 
-noncomputable def readlinkWalk (candidate : Bool) : Option RV64Mixed.State := do
+noncomputable def readlinkWalk (candidate : Bool) : Option NoCompiler.ISA.RV64.Mixed.State := do
   let s ← limitWalk candidate
   let os := {(afterGrowth candidate).os with tid := some 1}
   let post := returnState s.integer (NoCompiler.Deployment.Linux.StackLimit.output bootStackLimit (s.integer.reg 13)) []
   walk candidate os (.ordinary, 0x73) 1000 {s with integer := post}
 
-def readlinkArgs (s : RV64Mixed.State) : Word × Word × Word × Word × List Byte :=
+def readlinkArgs (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word × Word × Word × List Byte :=
   (s.integer.pc, s.integer.reg 17, s.integer.reg 10, s.integer.reg 13,
     readBytes s.integer.mem (s.integer.reg 11) 15)
 
@@ -20,7 +20,7 @@ def selfExeName : List Byte := [47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 4
 
 def selfExePath : List Byte := selfExeName ++ [0]
 
-private noncomputable def checkedAccess (candidate : Bool) (s : RV64Mixed.State) : Bool :=
+private noncomputable def checkedAccess (candidate : Bool) (s : NoCompiler.ISA.RV64.Mixed.State) : Bool :=
   let p := (afterGrowth candidate).os.vm.perm
   (p.rd ++ p.wr).any (fun r => decide (((s.integer.reg 11 - r.base).toNat + 15) ≤ r.size)) &&
   p.wr.any (fun r => decide (((s.integer.reg 12 - r.base).toNat + 4096) ≤ r.size))

@@ -1,4 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the dot product rule (the extension layer `A64/Ext`, audit E-24): the
     record of `sdot16` in `tests/corpus/typed/a64/o3_dotprod.s` (`ldr q; ldr q; subs; sdot;
@@ -7,7 +8,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
     decode it and the extension decodes only size 10). -/
 
 namespace TypedTests.A64AuditDot
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 /-- `sdot16` (Safe) -/
 def sig_sdot16 : Sig := { params := [0, 1, 2], inRegs := [(0, ⟨0, [(1, 0)]⟩), (1, ⟨0, [(1, 1)]⟩), (2, ⟨0, [(1, 2)]⟩)], borrow := [{ cap := { guard := .tt, kind := .bytes { base := ⟨0, [(1, 0)]⟩, len := ⟨0, [(16, 2)]⟩, mode := .ro, heap := false, fields := [] } }, outFields := [] }, { cap := { guard := .tt, kind := .bytes { base := ⟨0, [(1, 1)]⟩, len := ⟨0, [(16, 2)]⟩, mode := .ro, heap := false, fields := [] } }, outFields := [] }], take := [], pre := (.and (.le ⟨0, []⟩ ⟨0, [(1, 2)]⟩) (.le ⟨0, []⟩ ⟨1125899906842623, [(-1, 2)]⟩)), outVars := [3], outRegs := [(0, ⟨0, [(1, 3)]⟩)], give := [], post := .tt, stack := 0 }

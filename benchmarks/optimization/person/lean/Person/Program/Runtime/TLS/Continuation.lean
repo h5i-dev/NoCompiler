@@ -7,7 +7,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 100000
 set_option Elab.async false
 
-noncomputable def tidWalk (candidate : Bool) : Option RV64Mixed.State := do
+noncomputable def tidWalk (candidate : Bool) : Option NoCompiler.ISA.RV64.Mixed.State := do
   let s ← growthWalk candidate
   let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
   walk candidate c.os (.ordinary, 0x73) 12 (fenceSuccessor c).cpu
@@ -52,7 +52,7 @@ theorem hardware_path_to_io {candidate : Bool} {pick : Selector NoCompiler.Deplo
 /-- Replay the actual instructions from the successful brk response,
 across FENCE and through to the set_tid_address syscall. -/
 theorem run_to_tid {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} (found : tidWalk candidate = some s) :
+    {s : NoCompiler.ISA.RV64.Mixed.State} (found : tidWalk candidate = some s) :
     let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
     Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (afterGrowth candidate)) (.current c) ∧
@@ -76,7 +76,7 @@ theorem run_to_tid {candidate : Bool} {pick : Selector NoCompiler.Deployment.Lin
     tidFetch, tidLive⟩
   exact hardware_path_to_io after tidLive
 
-private def tidRegisters (s : RV64Mixed.State) : Word × Word × Word :=
+private def tidRegisters (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word × Word :=
   (s.integer.pc, s.integer.reg Reg.a7, s.integer.reg Reg.a0)
 
 set_option maxHeartbeats 4000000 in
@@ -131,7 +131,7 @@ private theorem boot_tid_unassigned (candidate : Bool) :
 
 /-- Both directions use the same assigned TID. The user pointers may
 differ by the heap displacement, and the selected reply writes no bytes. -/
-theorem tid_response_coupling (candidate : Bool) {s : RV64Mixed.State}
+theorem tid_response_coupling (candidate : Bool) {s : NoCompiler.ISA.RV64.Mixed.State}
     {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} (reached : tidWalk candidate = some s)
     (reply : Reply (afterGrowth candidate).os s.integer out) :
     ∃ t tid, tidWalk (!candidate) = some t ∧ out = tidReply (afterGrowth candidate).os tid ∧
@@ -205,7 +205,7 @@ theorem entry_to_growth {candidate : Bool} {pick : Selector NoCompiler.Deploymen
 /-- Follow the refusal branch from the ELF entry to the mmap request in
 the very same process machine used by the successful brk branch. -/
 theorem boot_to_mmap {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (refused : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate false)
     (reached : refusalWalk candidate = some s) :
@@ -228,7 +228,7 @@ theorem boot_to_mmap {candidate : Bool} {pick : Selector NoCompiler.Deployment.L
 /-- A selected TID response is an actual process step. Pairing the
 responses preserves the common TID while leaving each TLS allocation intact. -/
 theorem tid_return_step {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} {tid : Word} (reached : tidWalk candidate = some s)
+    {s : NoCompiler.ISA.RV64.Mixed.State} {tid : Word} (reached : tidWalk candidate = some s)
     (range : 0 < tid.toNat ∧ tid.toNat < 2 ^ 22)
     (selected : pick (afterGrowth candidate).os s.integer =
       tidReply (afterGrowth candidate).os tid) :
@@ -264,7 +264,7 @@ theorem tid_return_step {candidate : Bool} {pick : Selector NoCompiler.Deploymen
   exact wrapped
 
 theorem boot_through_tid {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} {tid : Word} (valid : IOAdmitted pick)
+    {s : NoCompiler.ISA.RV64.Mixed.State} {tid : Word} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (reached : tidWalk candidate = some s)
@@ -301,7 +301,7 @@ private theorem override_admitted {fallback : Selector NoCompiler.Deployment.Lin
 selector on the other image with an identical TID. The second brk and
 TID requests are distinct, so installing one reply preserves the other. -/
 theorem match_growth_selector (candidate : Bool) {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    (valid : IOAdmitted pick) {s : RV64Mixed.State} (found : tidWalk candidate = some s) :
+    (valid : IOAdmitted pick) {s : NoCompiler.ISA.RV64.Mixed.State} (found : tidWalk candidate = some s) :
     ∃ other : Selector NoCompiler.Deployment.Linux.LPSStartup.OS, ∃ t tid,
       IOAdmitted other ∧ tidWalk (!candidate) = some t ∧
       other (initial (!candidate)).os (secondCpu (!candidate)).integer =

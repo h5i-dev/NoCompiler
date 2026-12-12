@@ -7,7 +7,7 @@ import NoCompiler.Machine.Bytes
 Vector loads and stores byte by byte: a 64- or 128-bit value read little-endian is its lanes'
 reads (`laneN_readLE`), and a 128-bit store is the stores of its lanes (`writeLE_add`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem ofNat_add_ofNat (a : Word) (n k : Nat) :
@@ -131,4 +131,4 @@ theorem view_write128 (m : Memory) (a : Word) (V : BitVec 128) :
     simp [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
   rw [hlo, hhi, writeLE_mod _ _ _ (by decide), writeLE_mod _ _ _ (by decide)]
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

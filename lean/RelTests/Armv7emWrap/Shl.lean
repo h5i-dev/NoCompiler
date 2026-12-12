@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.AddConst
+open NoCompiler.ISA.Armv7EM
 
 /-! `0x80000000 << 1 ≡ 0`: shifted-out bits are lost at bit 32. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `mov.w r0, #0x80000000; lsls r0, r0, #1; bx lr`. -/
 def shlTop : List Halfword := [0xf04f#16, 0x4000#16, 0x0040#16, 0x4770#16]

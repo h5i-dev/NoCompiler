@@ -56,7 +56,8 @@ theorem Corresponds.step {maps : Word → Word → Prop} {L R : Code}
 
 end NoCompiler.Deployment.Link.Branch
 
-namespace NoCompiler.A64.Rel.LinkedBranch
+namespace NoCompiler.ISA.AArch64.Rel.LinkedBranch
+open NoCompiler.ISA.AArch64.Typed
 
 open Arm64
 
@@ -99,4 +100,4 @@ theorem Corresponds.step {maps : Word → Word → Prop} {L R : Code}
     simp only [exec_bCond, testR, ite_true] at stepR
     exact ⟨_, _, h.taken, stepL, stepR⟩
 
-end NoCompiler.A64.Rel.LinkedBranch
+end NoCompiler.ISA.AArch64.Rel.LinkedBranch

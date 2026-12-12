@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundInstr
 Add/subtract with carry (`adc`, `adcs`, `sbc`, `sbcs`) and `extr`: the symbolic step's result
 against upstream's evaluator (`execAddSubCarry`, `exec`'s `extr` case).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-! ## AddWithCarry with a carry in -/
@@ -109,7 +109,7 @@ def acState (w : Width) (op : AddSubOp) (rd : Arm64.Reg) (x y : Word) (c : Bool)
 theorem exec_addSubCarry (w : Width) (op : AddSubOp) (rd rn rm : Arm64.Reg) (s : Arm64.State) :
     exec (.addSubCarry w op rd rn rm) s =
       acState w op rd (s.readReg w rn) (s.readReg w rm) s.pstate.c s := by
-  simp only [A64.exec, execInstWithSvc, execAddSubCarry, acState]; rfl
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, execAddSubCarry, acState]; rfl
 
 theorem carry_fst (ρ : Env) (w : Width) (op : AddSubOp) {a b c : Tm} {x y : Word} {cin : Bool}
     (ha : WEq w (a.W ρ) x) (hb : WEq w (b.W ρ) y) (hc : c.B ρ = cin) :
@@ -214,7 +214,7 @@ theorem extr64_zero (n m : BitVec 64) : ((n ++ m) >>> 0).truncate 64 = m := by
 theorem exec_extr64 (rd rn rm : Arm64.Reg) (lsb : Nat) (s : Arm64.State) :
     exec (.extr .W64 rd rn rm lsb) s =
       (s.writeReg .W64 rd (((s.readReg64 rn ++ s.readReg64 rm) >>> (lsb % 64)).truncate 64)).advancePC := by
-  simp only [A64.exec, execInstWithSvc]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
 
 theorem extrT_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (rn rm : Arm64.Reg)
     (lsb : Nat) {t : Tm} (ht : extrT σ .W64 rn rm lsb = some t) :
@@ -267,4 +267,4 @@ theorem cov_extr (C : Ctx ld ρ σ s p) (w : Width) (rd rn rm : Arm64.Reg) (lsb 
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

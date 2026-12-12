@@ -1,10 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker
+open NoCompiler.ISA.AArch64.Typed
 
 open NoCompiler.Logic
 
-open NoCompiler NoCompiler.A64 NoCompiler.Typed
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.Typed
 
-private def f : A64.Fn :=
+private def f : NoCompiler.ISA.AArch64.Typed.Fn :=
   { sig := { params := [], inRegs := [] }, entry := 0, size := 2,
     regVar := [], types := [], fresh := 100 }
 

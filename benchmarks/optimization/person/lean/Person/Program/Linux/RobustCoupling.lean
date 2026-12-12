@@ -13,7 +13,7 @@ private abbrev previousReply :=
 
 abbrev robustRequest := NoCompiler.Deployment.Linux.RobustList.request previousReply
 
-def robustMachine (img : RV64Mixed.Image) (pick : Selector OS) :
+def robustMachine (img : NoCompiler.ISA.RV64.Mixed.Image) (pick : Selector OS) :
     Config OS → Result OS → Prop :=
   SequentialFence img (fun os => os.base.vm.canFetch)
     (Step img (fun os => os.base.vm.perm) (fun os => os.base.vm.canFetch)
@@ -22,7 +22,7 @@ def robustMachine (img : RV64Mixed.Image) (pick : Selector OS) :
 /-- For the exact startup replay with TID 1, either ELF's registered
 robust-list head is at the same offset in its own allocated TLS storage. -/
 theorem robust_registration_coupling (candidate : Bool)
-    {s : RV64Mixed.State} {l r : OS} {out : Outcome OS}
+    {s : NoCompiler.ISA.RV64.Mixed.State} {l r : OS} {out : Outcome OS}
     (arrived : robustWalk candidate 1 = some s)
     (selected : robustRequest l s.integer out) :
     ∃ t, robustWalk (!candidate) 1 = some t ∧
@@ -44,13 +44,13 @@ theorem robust_registration_coupling (candidate : Bool)
 /-- Lift a checked startup execution under the same choices for all
 previous syscalls. Only the robust-list syscall acquires a new response. -/
 theorem lift_startup_to_robust {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (tid : tidWalk candidate = some s)
     (selected : pick (afterGrowth candidate).os s.integer =
       tidReply (afterGrowth candidate).os 1)
-    {u : RV64Mixed.State} (reached : robustWalk candidate 1 = some u) :
+    {u : NoCompiler.ISA.RV64.Mixed.State} (reached : robustWalk candidate 1 = some u) :
     let out : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨u, {(afterGrowth candidate).os with tid := some 1}⟩
     Core.Steps (Execution.step (robustMachine (image candidate) (NoCompiler.Deployment.Linux.RobustList.resolver pick)))
       Execution.running (.current (NoCompiler.Deployment.Linux.RobustList.attach none (initial candidate)))
@@ -102,7 +102,7 @@ theorem robust_return_step {candidate : Bool} {pick : Selector NoCompiler.Deploy
   exact .other (step_not_fence edge) edge
 
 theorem boot_through_robust {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s u : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (tid : tidWalk candidate = some s)

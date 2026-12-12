@@ -6,7 +6,7 @@ Three registers of different arrangements (`simdThreeDiff`): the widening `saddl
 `ssubl`, `ssubw`, `smlal`, `smlsl`, `smull` and their unsigned forms are upstream's
 `evalSimdThreeDiff`, lane by lane as integers.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- The upper half's lanes: lanes past the low 64 bits. -/
@@ -115,7 +115,7 @@ theorem cov_simdThreeDiff (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) 
       rcases ho with h | h | h | h | h | h | h <;> simp [BitVec.le_def, h, ← BitVec.toNat_inj]
     rw [show exec (.simdThreeDiff q u size rm opc rn rd) s = (s.writeVReg128 rd
         (evalSimdThreeDiff q u size opc (s.readVReg128 rd) (s.readVReg128 rn) (s.readVReg128 rm))).advancePC by
-        simp [A64.exec, execInstWithSvc, hvalid]]
+        simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hvalid]]
     have he := okE_size size
     have he3 : 8 <<< size.toNat ≤ 32 := by
       rcases bv2_cases size with rfl | rfl | rfl | rfl <;> simp_all
@@ -148,4 +148,4 @@ theorem cov_simdThreeDiff (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2) 
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

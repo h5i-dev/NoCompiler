@@ -27,7 +27,7 @@ def isWT : Tm → Bool
   | t => t.isW
 
 /-- An instruction set's symbolic execution, as the checker uses it. Parameterized over the code
-    image type `Img` (e.g. fixed-width `Code` or mixed-width `Armv7em.Code`) and code domain type
+    image type `Img` (e.g. fixed-width `Code` or mixed-width `NoCompiler.ISA.Armv7EM.Code`) and code domain type
     `DomT` (`Dom` or `Dom32`), with PCs embedded into the shared 64-bit `Word` space. -/
 structure Isa (Img : Type := Code) (DomT : Type := Dom) where
   /-- Membership of a (zero-extended) PC in a code domain. -/

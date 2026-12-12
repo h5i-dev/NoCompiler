@@ -7,7 +7,7 @@ import NoCompiler.ISA.AArch64.Rel.VecMem
 The vector registers of the symbolic state: a written register says its lanes
 (`rep_wrV`), and a lane read through a change of layout is the register's lane (`rdL_W`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem okE_cases {e : Nat} (he : okE e = true) : e = 8 ∨ e = 16 ∨ e = 32 ∨ e = 64 := by
@@ -238,4 +238,4 @@ theorem rdL_W {ρ : Env} {σ : Side} {s : Arm64.State} (h : VRep ρ σ.regs s) {
     · simp [ht', show e * (i % r) + t < 64 by omega, show e * (i % r) + t < e * r by omega]
     · simp [ht']
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

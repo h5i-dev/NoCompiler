@@ -40,7 +40,7 @@ open Person.Conv.FinalImage (cLc cRcF σL)
     `s0..s11` (`none`: the pc). -/
 def abiRegs : List NoCompiler.Reg := [0, 1, 2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 
-def abiV : RV64MixedLower.Reg → Bool
+def abiV : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool
   | none => true
   | some r => abiRegs.contains r
 
@@ -51,7 +51,7 @@ abbrev stackZone : Nat := 2400
     memory byte outside the stack zone `[sp - 2400, sp)` of the entry state `s`. -/
 def Obs (s l' r' : State) : Prop :=
   MAgree abiV (fun _ => true) (fun x => (Spec.stackRegion s stackZone).mem x)
-    (RV64.Lower.view l') (RV64.Lower.view r')
+    (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- **The fast path's entry contract** (the guard true): the LP64 entry (`Entry`: pc, live, `ra`
     outside the function and 4-aligned, `sp` 16-aligned), the call layout the guard reads
@@ -108,8 +108,8 @@ theorem obs_of_final {s l' r' : State}
     | some q =>
       rcases abi_keep q hr with hk | h0 | hg
       · have e := regs q (by simpa using hk)
-        simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, RV64.Lower.view] using e
-      · subst h0; simp [RV64.Lower.view, State.reg]
+        simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, NoCompiler.ISA.RV64.Lowering.view] using e
+      · subst h0; simp [NoCompiler.ISA.RV64.Lowering.view, State.reg]
       · have e := hgt q hg
         show l'.reg q = r'.reg q
         rw [e.1, e.2]

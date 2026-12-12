@@ -33,11 +33,11 @@ def Qc (Pr : (Word → Prop) → State → Prop) (s : State) : Prop :=
   ∃ Z l, Entry Drc ec l ∧ Pr Z l ∧ AgZ Z l s
 
 /-- What the ends must satisfy: the region statement's agreement, for every such entry state. -/
-def ObsC (Pr : (Word → Prop) → State → Prop) (V : RV64.Lower.Reg → Bool) (N : Nat)
+def ObsC (Pr : (Word → Prop) → State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Reg → Bool) (N : Nat)
     (s s' r' : State) : Prop :=
   ∀ Z l, Entry Drc ec l → Pr Z l → AgZ Z l s →
     MAgree V (fun _ => true) (fun x => (Spec.stackRegion l N).mem x)
-      (RV64.Lower.view s') (RV64.Lower.view r')
+      (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- The kept frame words (`BCI.keepL`): each reads its saved value (over the entry registers). -/
 def KeptL (s u : State) : Prop := ∀ k ∈ Person.ConvReorder.BCI.keepL,
@@ -244,8 +244,8 @@ theorem obs_of_final {Pr : (Word → Prop) → State → Prop} {s l' r' : State}
     | some q =>
       rcases vret_keep q hr with hk | h0 | hg
       · have e := regs q (by simpa using hk)
-        simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, RV64.Lower.view] using e
-      · subst h0; simp [RV64.Lower.view, State.reg]
+        simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, NoCompiler.ISA.RV64.Lowering.view] using e
+      · subst h0; simp [NoCompiler.ISA.RV64.Lowering.view, State.reg]
       · have e := hgt q hg
         show l'.reg q = r'.reg q
         rw [e.1, e.2]

@@ -20,7 +20,7 @@ open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open RelTests.ReplaceMain
 
 /-- The original's code in a mixed image. -/
-def img : RV64Mixed.Image := codeImage F.codeL
+def img : NoCompiler.ISA.RV64.Mixed.Image := codeImage F.codeL
 
 /-- `main`'s domain in the typed program's environment: `main`, `f`, `g`. -/
 def D : Dom := [(0x11120, 48), (0x11150, 8), (0x11158, 8)]

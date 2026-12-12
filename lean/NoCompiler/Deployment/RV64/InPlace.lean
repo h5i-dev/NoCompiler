@@ -1,6 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Replacement.Untyped
-import NoCompiler.ISA.RV64.Mixed.Lower
-import NoCompiler.ISA.RV64.Mixed.Process
+import NoCompiler.ISA.RV64.Lowering.Mixed
+import NoCompiler.ISA.RV64.Model.Mixed.Process
 import NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.ISA.RV64.Rel
 
@@ -14,7 +14,7 @@ without a context table (docs/specification/replacement.md, "Table-free in place
 When the replaced region's rel certificate observes every register at the region's exit, the two
 programs' states are equal but for memory in the replaced code bytes `Z` after the region, as at
 its entry. Outside the region both programs run the same instruction bytes: one step at a time,
-matched by congruence (`step_congrM`, from the shared `NoCompiler.Rel.Replacement.Lowered.exec_congr` on `RV64MixedLower.isa`
+matched by congruence (`step_congrM`, from the shared `NoCompiler.Rel.Replacement.Lowered.exec_congr` on `NoCompiler.ISA.RV64.Lowering.Mixed.isa`
 with every register agreeing: `post_allM`). No per-pc agreement table is needed.
 
 This part: the congruence. Two mixed states equal but for memory in `Z` (`AgM`) take matching
@@ -23,65 +23,65 @@ steps from fetches that agree, when the step's reads miss `Z`.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
-open NoCompiler.Rel.RV64MixedLower (isa liftOp liftOps)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Lowering.Mixed (isa liftOp liftOps)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
 
 /-! ## Every register agrees after a mixed instruction -/
 
 mutual
-theorem sysFree_liftOp : ∀ op : RV64.Lower.Op, sysFreeOp (liftOp op) = sysFreeOp op
+theorem sysFree_liftOp : ∀ op : NoCompiler.ISA.RV64.Lowering.Op, sysFreeOp (liftOp op) = sysFreeOp op
   | .setReg .. | .load .. | .store .. | .setFlags .. | .setPc .. | .branch .. | .guard ..
   | .opaque .. | .sys => by simp [liftOp, sysFreeOp]
   | .ite c t e => by
     simp only [liftOp, sysFreeOp, sysFree_liftOps t, sysFree_liftOps e]
 
-theorem sysFree_liftOps : ∀ ops : List RV64.Lower.Op, sysFree (liftOps ops) = sysFree ops
+theorem sysFree_liftOps : ∀ ops : List NoCompiler.ISA.RV64.Lowering.Op, sysFree (liftOps ops) = sysFree ops
   | [] => by simp [liftOps]
   | op :: ops => by simp only [liftOps, sysFree_cons, sysFree_liftOp op, sysFree_liftOps ops]
 end
 
-theorem sysFree_write (rd : NoCompiler.Reg) (e : VExp 64 RV64.Lower.Reg) :
-    sysFree (RV64.Lower.write rd e) = true := by
-  unfold RV64.Lower.write; split <;> simp [sysFreeOp]
+theorem sysFree_write (rd : NoCompiler.Reg) (e : VExp 64 NoCompiler.ISA.RV64.Lowering.Reg) :
+    sysFree (NoCompiler.ISA.RV64.Lowering.write rd e) = true := by
+  unfold NoCompiler.ISA.RV64.Lowering.write; split <;> simp [sysFreeOp]
 
-theorem sysFree_writeOp (rd : NoCompiler.Reg) (x : RV64.Lower.Opaque) (srcs : List NoCompiler.Reg) :
-    sysFree (RV64.Lower.writeOp rd x srcs) = true := by
-  unfold RV64.Lower.writeOp; split <;> simp [sysFreeOp]
+theorem sysFree_writeOp (rd : NoCompiler.Reg) (x : NoCompiler.ISA.RV64.Lowering.Opaque) (srcs : List NoCompiler.Reg) :
+    sysFree (NoCompiler.ISA.RV64.Lowering.writeOp rd x srcs) = true := by
+  unfold NoCompiler.ISA.RV64.Lowering.writeOp; split <;> simp [sysFreeOp]
 
-theorem sysFree_alu (rd : NoCompiler.Reg) (e : Option (VExp 64 RV64.Lower.Reg))
-    (x : RV64.Lower.Opaque) (srcs : List NoCompiler.Reg) :
-    sysFree (RV64.Lower.alu rd e x srcs) = true := by
-  unfold RV64.Lower.alu; split <;> simp [sysFree_write, sysFree_writeOp, RV64.Lower.next, sysFreeOp]
+theorem sysFree_alu (rd : NoCompiler.Reg) (e : Option (VExp 64 NoCompiler.ISA.RV64.Lowering.Reg))
+    (x : NoCompiler.ISA.RV64.Lowering.Opaque) (srcs : List NoCompiler.Reg) :
+    sysFree (NoCompiler.ISA.RV64.Lowering.alu rd e x srcs) = true := by
+  unfold NoCompiler.ISA.RV64.Lowering.alu; split <;> simp [sysFree_write, sysFree_writeOp, NoCompiler.ISA.RV64.Lowering.next, sysFreeOp]
 
 theorem sysFree_lowerInt (w : Width) (i : Instr) (hne : i ≠ .ecall) :
-    sysFree (RV64.Lower.Mixed.lowerInt w i) = true := by
+    sysFree (NoCompiler.ISA.RV64.Lowering.Mixed.lowerInt w i) = true := by
   cases i <;>
-    simp [RV64.Lower.Mixed.lowerInt, RV64.Lower.lower, sysFree_write, sysFree_alu, sysFreeOp,
-      RV64.Lower.Mixed.fixPc, RV64.Lower.Mixed.nextW, RV64.Lower.next] at hne ⊢
+    simp [NoCompiler.ISA.RV64.Lowering.Mixed.lowerInt, NoCompiler.ISA.RV64.Lowering.lower, sysFree_write, sysFree_alu, sysFreeOp,
+      NoCompiler.ISA.RV64.Lowering.Mixed.fixPc, NoCompiler.ISA.RV64.Lowering.Mixed.nextW, NoCompiler.ISA.RV64.Lowering.next] at hne ⊢
   all_goals split <;> simp [sysFreeOp]
 
-theorem sysFree_lower (i : Width × Operation) (ops : List RV64MixedLower.Op)
-    (hl : RV64MixedLower.lower i = some ops) (hne : i.2 ≠ .integer .ecall) : sysFree ops = true := by
+theorem sysFree_lower (i : Width × Operation) (ops : List NoCompiler.ISA.RV64.Lowering.Mixed.Op)
+    (hl : NoCompiler.ISA.RV64.Lowering.Mixed.lower i = some ops) (hne : i.2 ≠ .integer .ecall) : sysFree ops = true := by
   obtain ⟨w, op⟩ := i
-  cases op <;> simp only [RV64MixedLower.lower, Option.some.injEq] at hl <;> subst hl
+  cases op <;> simp only [NoCompiler.ISA.RV64.Lowering.Mixed.lower, Option.some.injEq] at hl <;> subst hl
   case integer i =>
     rw [sysFree_liftOps]
     exact sysFree_lowerInt w i (fun h => hne (h ▸ rfl))
   case amo op d rd rs1 rs2 =>
     cases op <;>
-      simp [RV64MixedLower.amoOps, RV64MixedLower.amoStore, RV64MixedLower.writeM,
-        RV64MixedLower.nextL, sysFreeOp] <;> split <;> simp [sysFreeOp]
+      simp [NoCompiler.ISA.RV64.Lowering.Mixed.amoOps, NoCompiler.ISA.RV64.Lowering.Mixed.amoStore, NoCompiler.ISA.RV64.Lowering.Mixed.writeM,
+        NoCompiler.ISA.RV64.Lowering.Mixed.nextL, sysFreeOp] <;> split <;> simp [sysFreeOp]
   all_goals
-    simp [RV64MixedLower.fpLoad, RV64MixedLower.fpStore, RV64MixedLower.nextL,
-      RV64MixedLower.lrOps, RV64MixedLower.scOps, RV64MixedLower.unmodeledOps,
-      RV64MixedLower.writeM, sysFreeOp]
+    simp [NoCompiler.ISA.RV64.Lowering.Mixed.fpLoad, NoCompiler.ISA.RV64.Lowering.Mixed.fpStore, NoCompiler.ISA.RV64.Lowering.Mixed.nextL,
+      NoCompiler.ISA.RV64.Lowering.Mixed.lrOps, NoCompiler.ISA.RV64.Lowering.Mixed.scOps, NoCompiler.ISA.RV64.Lowering.Mixed.unmodeledOps,
+      NoCompiler.ISA.RV64.Lowering.Mixed.writeM, sysFreeOp]
   all_goals (try split) <;> simp [sysFreeOp]
 
 /-- With every register and flag agreeing before, every one agrees after (no `ecall`). -/
-theorem post_allM (i : Width × Operation) (ops : List RV64MixedLower.Op)
-    (hl : RV64MixedLower.lower i = some ops) (hne : i.2 ≠ .integer .ecall) :
-    postList (fun _ => 0) true (fun _ : RV64MixedLower.Reg => true) (fun _ => true) ops =
+theorem post_allM (i : Width × Operation) (ops : List NoCompiler.ISA.RV64.Lowering.Mixed.Op)
+    (hl : NoCompiler.ISA.RV64.Lowering.Mixed.lower i = some ops) (hne : i.2 ≠ .integer .ecall) :
+    postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Mixed.Reg => true) (fun _ => true) ops =
       some (fun _ => true, fun _ => true) :=
   postList_all _ true ops (sysFree_lower i ops hl hne)
 
@@ -90,111 +90,111 @@ theorem post_allM (i : Width × Operation) (ops : List RV64MixedLower.Op)
 
 /-- Two mixed states equal but for memory in `Z` (integer and floating-point registers, pc,
     trace and exit all equal). -/
-abbrev AgM (Z : Word → Prop) (s t : RV64Mixed.State) : Prop :=
-  MAgree (fun _ => true) (fun _ => true) Z (RV64MixedLower.view s) (RV64MixedLower.view t)
+abbrev AgM (Z : Word → Prop) (s t : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
+  MAgree (fun _ => true) (fun _ => true) Z (NoCompiler.ISA.RV64.Lowering.Mixed.view s) (NoCompiler.ISA.RV64.Lowering.Mixed.view t)
 
-theorem agm_pc {Z : Word → Prop} {s t : RV64Mixed.State} (ag : AgM Z s t) :
+theorem agm_pc {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z s t) :
     s.integer.pc = t.integer.pc := MAgree.pc ag
 
-theorem agm_parts {Z : Word → Prop} {s t : RV64Mixed.State} (ag : AgM Z s t) :
+theorem agm_parts {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z s t) :
     s.integer.regs 0 = t.integer.regs 0 ∧ s.integer.trace = t.integer.trace ∧
-      s.integer.exit = t.integer.exit ∧ RV64MixedLower.extOf s = RV64MixedLower.extOf t := by
+      s.integer.exit = t.integer.exit ∧ NoCompiler.ISA.RV64.Lowering.Mixed.extOf s = NoCompiler.ISA.RV64.Lowering.Mixed.extOf t := by
   have := MAgree.aux ag
-  simp only [RV64MixedLower.view, RV64MixedLower.liftM, RV64.Lower.view, Prod.mk.injEq] at this
+  simp only [NoCompiler.ISA.RV64.Lowering.Mixed.view, NoCompiler.ISA.RV64.Lowering.Mixed.liftM, NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this
   exact ⟨this.1.1, this.1.2.1, this.1.2.2, this.2⟩
 
-theorem agm_exit {Z : Word → Prop} {s t : RV64Mixed.State} (ag : AgM Z s t) :
+theorem agm_exit {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z s t) :
     s.integer.exit = t.integer.exit := (agm_parts ag).2.2.1
 
-theorem agm_reg {Z : Word → Prop} {s t : RV64Mixed.State} (ag : AgM Z s t) (r : NoCompiler.Reg) :
+theorem agm_reg {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z s t) (r : NoCompiler.Reg) :
     s.integer.reg r = t.integer.reg r := MAgree.reg ag (some r) rfl
 
-theorem agm_mem {Z : Word → Prop} {s t : RV64Mixed.State} (ag : AgM Z s t) (x : Word) (hx : ¬ Z x) :
+theorem agm_mem {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z s t) (x : Word) (hx : ¬ Z x) :
     s.integer.mem x = t.integer.mem x := MAgree.mem ag x hx
 
-theorem agm_refl (Z : Word → Prop) (s : RV64Mixed.State) : AgM Z s s :=
+theorem agm_refl (Z : Word → Prop) (s : NoCompiler.ISA.RV64.Mixed.State) : AgM Z s s :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
-theorem lower_some (i : Width × Operation) : ∃ ops, RV64MixedLower.lower i = some ops := by
+theorem lower_some (i : Width × Operation) : ∃ ops, NoCompiler.ISA.RV64.Lowering.Mixed.lower i = some ops := by
   obtain ⟨w, op⟩ := i
   cases op <;> exact ⟨_, rfl⟩
 
-theorem exec_ecall (w : Width) (s : RV64Mixed.State) :
-    RV64Mixed.exec w (.integer .ecall) s = none := by
-  simp [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec]
+theorem exec_ecall (w : Width) (s : NoCompiler.ISA.RV64.Mixed.State) :
+    NoCompiler.ISA.RV64.Mixed.exec w (.integer .ecall) s = none := by
+  simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec]
 
-theorem outcome_ok {i : Width × Operation} {s s' : RV64Mixed.State}
-    (he : RV64Mixed.exec i.1 i.2 s = some s') :
-    RV64MixedLower.outcome i s = .ok (RV64MixedLower.view s') := by
-  have h := RV64MixedLower.outcome_toOption i s
+theorem outcome_ok {i : Width × Operation} {s s' : NoCompiler.ISA.RV64.Mixed.State}
+    (he : NoCompiler.ISA.RV64.Mixed.exec i.1 i.2 s = some s') :
+    NoCompiler.ISA.RV64.Lowering.Mixed.outcome i s = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view s') := by
+  have h := NoCompiler.ISA.RV64.Lowering.Mixed.outcome_toOption i s
   rw [he] at h
   revert h
-  cases RV64MixedLower.outcome i s <;> simp [Out.toOption]
+  cases NoCompiler.ISA.RV64.Lowering.Mixed.outcome i s <;> simp [Out.toOption]
 
 /-- **Mixed step congruence modulo `Z`**: a step of the left image, from a state equal to another
     but for memory in `Z`, whose reads miss `Z`, is matched by a step of the right image when the
     two images fetch the same at the pc; the results are again equal but for memory in `Z`. -/
 theorem step_congrM {imgL imgR : Image} {P : Perm} {Z : Word → Prop}
-    {s s' t : RV64Mixed.State} (st : RV64Mixed.Step imgL P s s')
+    {s s' t : NoCompiler.ISA.RV64.Mixed.State} (st : NoCompiler.ISA.RV64.Mixed.Step imgL P s s')
     (hf : imgL.fetch s.integer.pc = imgR.fetch s.integer.pc)
     (miss : ∀ raw op, imgL.fetch s.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) s, MissesRd Z e)
-    (ag : AgM Z s t) : ∃ t', RV64Mixed.Step imgR P t t' ∧ AgM Z s' t' := by
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) s, MissesRd Z e)
+    (ag : AgM Z s t) : ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgR P t t' ∧ AgM Z s' t' := by
   cases st with
   | @exec raw op f d live allowed run =>
     have hne : op ≠ .integer .ecall := by
       rintro rfl; rw [exec_ecall] at run; cases run
     obtain ⟨ops, hl⟩ := lower_some (raw.1, op)
     have hp := post_allM (raw.1, op) ops hl hne
-    have hrun : ∀ u : RV64Mixed.State, isa.runAt (raw.1, op) ops u =
-        (RV64MixedLower.outcome (raw.1, op) u, RV64MixedLower.evs (raw.1, op) u) :=
-      fun u => RV64MixedLower.lower_run (raw.1, op) ops u hl
+    have hrun : ∀ u : NoCompiler.ISA.RV64.Mixed.State, isa.runAt (raw.1, op) ops u =
+        (NoCompiler.ISA.RV64.Lowering.Mixed.outcome (raw.1, op) u, NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) u) :=
+      fun u => NoCompiler.ISA.RV64.Lowering.Mixed.lower_run (raw.1, op) ops u hl
     have miss' : ∀ e ∈ (isa.runAt (raw.1, op) ops s).2, MissesRd Z e := by
       rw [hrun]; exact miss raw op f d
     obtain ⟨ev, h | ⟨s1, t1, hs1, ht1, ag1⟩⟩ :=
       NoCompiler.Rel.Replacement.Lowered.exec_congr isa (fun _ => 0) (fun _ _ _ _ => Nat.zero_le _) hl hp ag miss'
-    · have h1 : RV64Mixed.exec raw.1 op s = none := h.1
+    · have h1 : NoCompiler.ISA.RV64.Mixed.exec raw.1 op s = none := h.1
       rw [h1] at run; cases run
     · have e1 : s1 = s' := by
-        have : isa.exec (raw.1, op) s = RV64Mixed.exec raw.1 op s := rfl
+        have : isa.exec (raw.1, op) s = NoCompiler.ISA.RV64.Mixed.exec raw.1 op s := rfl
         rw [this, run] at hs1; cases hs1; rfl
       subst e1
       have hpc : t.integer.pc = s.integer.pc := (agm_pc ag).symm
       have hxt : t.integer.exit = none := agm_exit ag ▸ live
-      have hrs : (isa.runAt (raw.1, op) ops s).1 = .ok (RV64MixedLower.view s1) := by
+      have hrs : (isa.runAt (raw.1, op) ops s).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view s1) := by
         rw [hrun]; exact outcome_ok run
-      have hrt : (isa.runAt (raw.1, op) ops t).1 = .ok (RV64MixedLower.view t1) := by
-        rw [hrun]; exact outcome_ok (show RV64Mixed.exec raw.1 op t = some t1 from ht1)
-      have hok : RV64Mixed.Allowed P op t :=
+      have hrt : (isa.runAt (raw.1, op) ops t).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view t1) := by
+        rw [hrun]; exact outcome_ok (show NoCompiler.ISA.RV64.Mixed.exec raw.1 op t = some t1 from ht1)
+      have hok : NoCompiler.ISA.RV64.Mixed.Allowed P op t :=
         (NoCompiler.Rel.Replacement.Lowered.instrOk_congr isa P hl ev hrs hrt).mp allowed
       exact ⟨t1, .exec (hpc ▸ hf ▸ f) d hxt hok ht1, ag1⟩
 
 
 /-- Two mixed states equal but for memory in `Z` are two integer states equal but for memory in
     `Z` (`NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ`) with the same floating-point registers. -/
-theorem agm_iff {Z : Word → Prop} {s t : RV64Mixed.State} :
+theorem agm_iff {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State} :
     AgM Z s t ↔ NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s.integer t.integer ∧
-      RV64MixedLower.extOf s = RV64MixedLower.extOf t := by
+      NoCompiler.ISA.RV64.Lowering.Mixed.extOf s = NoCompiler.ISA.RV64.Lowering.Mixed.extOf t := by
   constructor
   · intro ag
     have ha := MAgree.aux ag
     have hp : s.integer.pc = t.integer.pc := agm_pc ag
-    simp only [RV64MixedLower.view, RV64MixedLower.liftM, Prod.mk.injEq] at ha
+    simp only [NoCompiler.ISA.RV64.Lowering.Mixed.view, NoCompiler.ISA.RV64.Lowering.Mixed.liftM, Prod.mk.injEq] at ha
     exact ⟨⟨fun r h => MAgree.reg ag r h, fun f h => MAgree.flag ag f h, fun x h => MAgree.mem ag x h,
       hp, ha.1⟩, ha.2⟩
   · rintro ⟨ag, hf⟩
     have hp : s.integer.pc = t.integer.pc := NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_pc ag
     refine ⟨fun r h => MAgree.reg ag r h, fun f h => MAgree.flag ag f h,
       fun x h => MAgree.mem ag x h, hp, ?_⟩
-    show ((RV64.Lower.view s.integer).aux, RV64MixedLower.extOf s) =
-      ((RV64.Lower.view t.integer).aux, RV64MixedLower.extOf t)
+    show ((NoCompiler.ISA.RV64.Lowering.view s.integer).aux, NoCompiler.ISA.RV64.Lowering.Mixed.extOf s) =
+      ((NoCompiler.ISA.RV64.Lowering.view t.integer).aux, NoCompiler.ISA.RV64.Lowering.Mixed.extOf t)
     rw [MAgree.aux ag, hf]
 
 /-! ## The machine: a Linux process on a mixed image, system calls answered by a fixed environment
 
-A hardware step of `RV64Mixed.Step`, or at an `ecall` the answer of a fixed environment `E`
+A hardware step of `NoCompiler.ISA.RV64.Mixed.Step`, or at an `ecall` the answer of a fixed environment `E`
 (docs/specification/replacement.md), so that the machine is deterministic (`stepM_det`), as
-`NoCompiler.ISA.RV64.Rel.Replacement.Context.stepE` on the fixed-width machine. It contains C's `RV64Mixed.ProcessStep` with
+`NoCompiler.ISA.RV64.Rel.Replacement.Context.stepE` on the fixed-width machine. It contains C's `NoCompiler.ISA.RV64.Mixed.ProcessStep` with
 `E`'s answers (`stepM_of_process`) and adds the system calls `Sys` does not model. -/
 
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf)
@@ -204,17 +204,17 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf)
     (read, write, exit: `SysEnv.valid`); the other Linux system calls (`brk`, `mprotect`, …,
     which `Sys` does not model) are answered by `E` without constraint. A result for every `E`
     therefore covers the real kernel's answers too. -/
-def stepM (E : SysEnv) (img : Image) (s t : RV64Mixed.State) : Prop :=
-  RV64Mixed.Step img Perm.top s t ∨
+def stepM (E : SysEnv) (img : Image) (s t : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
+  NoCompiler.ISA.RV64.Mixed.Step img Perm.top s t ∨
     (img.fetch s.integer.pc = some (.ordinary, 0x00000073) ∧ s.integer.exit = none ∧
       t = {s with integer := E.next s.integer})
 
 /-- The process is running. -/
-def live (s : RV64Mixed.State) : Prop := s.integer.exit = none
+def live (s : NoCompiler.ISA.RV64.Mixed.State) : Prop := s.integer.exit = none
 
 /-- The process runs in the domain `P`: its pc in `P` and not exited (`P` the whole address space
     for a whole process, `fullDom`; a typed program's `main` domain otherwise). -/
-def inP (P : Dom) (s : RV64Mixed.State) : Prop := inDom P s.integer
+def inP (P : Dom) (s : NoCompiler.ISA.RV64.Mixed.State) : Prop := inDom P s.integer
 
 /-- The whole address space. -/
 def fullDom : Dom := [(0, 2 ^ 64)]
@@ -224,10 +224,10 @@ theorem fullDom_mem (x : Word) : fullDom.mem x := by
     decide_eq_true_eq]
   exact BitVec.isLt _
 
-theorem inP_full (s : RV64Mixed.State) : inP fullDom s ↔ live s :=
+theorem inP_full (s : NoCompiler.ISA.RV64.Mixed.State) : inP fullDom s ↔ live s :=
   ⟨fun h => h.2, fun h => ⟨fullDom_mem _, h⟩⟩
 
-theorem stepM_det (E : SysEnv) (img : Image) (D : RV64Mixed.State → Prop) :
+theorem stepM_det (E : SysEnv) (img : Image) (D : NoCompiler.ISA.RV64.Mixed.State → Prop) :
     Core.Det (stepM E img) D := by
   intro s a b _ ha hb
   rcases ha with sa | ⟨fa, _, ea⟩ <;> rcases hb with sb | ⟨fb, _, eb⟩
@@ -237,14 +237,14 @@ theorem stepM_det (E : SysEnv) (img : Image) (D : RV64Mixed.State → Prop) :
   · exact ea.trans eb.symm
 
 /-- A machine step is a step of `stepM`. -/
-theorem stepM_of_step {E : SysEnv} {img : Image} {s t : RV64Mixed.State}
-    (st : RV64Mixed.Step img Perm.top s t) : stepM E img s t :=
+theorem stepM_of_step {E : SysEnv} {img : Image} {s t : NoCompiler.ISA.RV64.Mixed.State}
+    (st : NoCompiler.ISA.RV64.Mixed.Step img Perm.top s t) : stepM E img s t :=
   .inl st
 
 /-- Every step of C's process model whose system call is answered by `E` is a step of `stepM`
     (`stepM` only adds the system calls `Sys` does not model). -/
-theorem stepM_of_process {E : SysEnv} {img : Image} {s t : RV64Mixed.State}
-    (st : RV64Mixed.ProcessStep img Perm.top s t)
+theorem stepM_of_process {E : SysEnv} {img : Image} {s t : NoCompiler.ISA.RV64.Mixed.State}
+    (st : NoCompiler.ISA.RV64.Mixed.ProcessStep img Perm.top s t)
     (he : img.fetch s.integer.pc = some (.ordinary, 0x00000073) →
       t = {s with integer := E.next s.integer}) : stepM E img s t := by
   cases st with
@@ -261,7 +261,7 @@ def bindB (img : Image) (c : Code) : Bool :=
     match c.words[k]? with
     | none => false
     | some w => (decode w).isNone || (img.fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
+        NoCompiler.ISA.RV64.Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
 
 theorem code_instr {c : Code} {pc : Word} {i : Instr} (h : c.instr pc = some i) :
     ∃ k w, k < c.words.size ∧ c.words[k]? = some w ∧ pc = c.base + BitVec.ofNat 64 (4 * k) ∧
@@ -291,25 +291,25 @@ theorem bind_sound {img : Image} {c : Code} (hb : bindB img c = true) {pc : Word
     ne_eq] at this
   obtain ⟨⟨hf, hdo⟩, hne⟩ := this
   refine ⟨w, hpc ▸ hf, ?_, fun e => hne (e ▸ rfl)⟩
-  show RV64Mixed.decodeOrdinary w = _
+  show NoCompiler.ISA.RV64.Mixed.decodeOrdinary w = _
   rw [hdo]; rfl
 
 /-- A fixed-width step of bound code is a mixed step, the floating-point registers unchanged. -/
 theorem step_lift {img : Image} {c : Code} (hb : bindB img c = true) {u v : NoCompiler.State}
-    (st : stepOf c u v) (w : RV64Mixed.State) :
-    RV64Mixed.Step img Perm.top { w with integer := u } { w with integer := v } := by
+    (st : stepOf c u v) (w : NoCompiler.ISA.RV64.Mixed.State) :
+    NoCompiler.ISA.RV64.Mixed.Step img Perm.top { w with integer := u } { w with integer := v } := by
   cases st with
   | exec he hi hok hx =>
     obtain ⟨wd, f, d, _⟩ := bind_sound hb hi
     refine .exec (raw := (.ordinary, wd)) f d he hok ?_
-    simp [RV64Mixed.exec, RV64Mixed.ordinaryAgrees hx]
+    simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.ordinaryAgrees hx]
   | sys _ hi _ _ =>
     obtain ⟨_, _, _, hne⟩ := bind_sound hb hi
     exact absurd rfl hne
 
 /-- The candidate's region run, lifted into the mixed image. -/
 theorem run_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    (w : RV64Mixed.State) {a a' : NoCompiler.State}
+    (w : NoCompiler.ISA.RV64.Mixed.State) {a a' : NoCompiler.State}
     (run : Core.Run (stepOf c) (inDom D) a a') :
     Core.Run (stepM E img) (fun u => inDom D u.integer) { w with integer := a }
       { w with integer := a' } := by
@@ -321,11 +321,11 @@ theorem run_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true)
     run from its start is total (the typed region's `Exec`): each fixed-width step is a mixed step
     (`step_lift`), and the mixed machine is deterministic. -/
 theorem run_lower {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    {Q : NoCompiler.State → Prop} {l l' : RV64Mixed.State}
+    {Q : NoCompiler.State → Prop} {l l' : NoCompiler.ISA.RV64.Mixed.State}
     (run : Core.Run (stepM E img) (fun u => inDom D u.integer) l l') :
     Core.Exec (stepOf c) (inDom D) Q l.integer →
       Core.Run (stepOf c) (inDom D) l.integer l'.integer ∧
-        RV64MixedLower.extOf l' = RV64MixedLower.extOf l := by
+        NoCompiler.ISA.RV64.Lowering.Mixed.extOf l' = NoCompiler.ISA.RV64.Lowering.Mixed.extOf l := by
   induction run with
   | done hn => exact fun _ => ⟨.done hn, rfl⟩
   | @step u u1 _ hin st _ ih =>
@@ -344,7 +344,7 @@ theorem run_lower {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true
 /-- A total fixed-width run of code bound in the image (every reached word bound by `bindB`, so
     no `ecall`) is a total run of the mixed process, floating-point registers unchanged. -/
 theorem exec_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    {Q : NoCompiler.State → Prop} (w : RV64Mixed.State) {s : NoCompiler.State}
+    {Q : NoCompiler.State → Prop} (w : NoCompiler.ISA.RV64.Mixed.State) {s : NoCompiler.State}
     (h : Core.Exec (stepOf c) (inDom D) Q s) :
     Core.Exec (stepM E img) (fun u => inDom D u.integer) (fun u => Q u.integer)
       { w with integer := s } := by
@@ -369,11 +369,11 @@ def rv64Fetch (img : Image) (pc : Word) : Option (Width × Operation) :=
   (img.fetch pc).bind fun raw => (decodeFetched raw).map fun op => (raw.1, op)
 
 private theorem rv64_step_congr {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
-    {s s' t : RV64Mixed.State} (st : stepM E imgL s s')
+    {s s' t : NoCompiler.ISA.RV64.Mixed.State} (st : stepM E imgL s s')
     (hnh : imgL.fetch s.integer.pc ≠ some (.ordinary, 0x00000073))
     (hf : rv64Fetch imgL s.integer.pc = rv64Fetch imgR s.integer.pc)
-    (miss : ∀ i ops, rv64Fetch imgL s.integer.pc = some i → RV64MixedLower.lower i = some ops →
-      ∀ e ∈ (MOp.run RV64MixedLower.sem ops (RV64MixedLower.view s)).2, MissesRd Z e)
+    (miss : ∀ i ops, rv64Fetch imgL s.integer.pc = some i → NoCompiler.ISA.RV64.Lowering.Mixed.lower i = some ops →
+      ∀ e ∈ (MOp.run NoCompiler.ISA.RV64.Lowering.Mixed.sem ops (NoCompiler.ISA.RV64.Lowering.Mixed.view s)).2, MissesRd Z e)
     (ag : AgM Z s t) : ∃ t', stepM E imgR t t' ∧ AgM Z s' t' := by
   rcases st with sm | ⟨f, _, _⟩
   · cases sm with
@@ -382,9 +382,9 @@ private theorem rv64_step_congr {E : SysEnv} {imgL imgR : Image} {Z : Word → P
         rintro rfl; rw [exec_ecall] at run; cases run
       obtain ⟨ops, hl⟩ := lower_some (rawL.1, op)
       have hp := post_allM (rawL.1, op) ops hl hne
-      have hrun : ∀ u : RV64Mixed.State, isa.runAt (rawL.1, op) ops u =
-          (RV64MixedLower.outcome (rawL.1, op) u, RV64MixedLower.evs (rawL.1, op) u) :=
-        fun u => RV64MixedLower.lower_run (rawL.1, op) ops u hl
+      have hrun : ∀ u : NoCompiler.ISA.RV64.Mixed.State, isa.runAt (rawL.1, op) ops u =
+          (NoCompiler.ISA.RV64.Lowering.Mixed.outcome (rawL.1, op) u, NoCompiler.ISA.RV64.Lowering.Mixed.evs (rawL.1, op) u) :=
+        fun u => NoCompiler.ISA.RV64.Lowering.Mixed.lower_run (rawL.1, op) ops u hl
       have hfL : rv64Fetch imgL s.integer.pc = some (rawL.1, op) := by
         simp [rv64Fetch, fL, dL]
       have hfR : rv64Fetch imgR s.integer.pc = some (rawL.1, op) := by
@@ -397,26 +397,26 @@ private theorem rv64_step_congr {E : SysEnv} {imgL imgR : Image} {Z : Word → P
         miss (rawL.1, op) ops hfL hl
       obtain ⟨ev, h | ⟨s1, t1, hs1, ht1, ag1⟩⟩ :=
         NoCompiler.Rel.Replacement.Lowered.exec_congr isa (fun _ => 0) (fun _ _ _ _ => Nat.zero_le _) hl hp ag miss'
-      · have h1 : RV64Mixed.exec rawL.1 op s = none := h.1
+      · have h1 : NoCompiler.ISA.RV64.Mixed.exec rawL.1 op s = none := h.1
         rw [h1] at run; cases run
       · have e1 : s1 = s' := by
-          have : isa.exec (rawL.1, op) s = RV64Mixed.exec rawL.1 op s := rfl
+          have : isa.exec (rawL.1, op) s = NoCompiler.ISA.RV64.Mixed.exec rawL.1 op s := rfl
           rw [this, run] at hs1; cases hs1; rfl
         subst e1
         have hpc : t.integer.pc = s.integer.pc := (agm_pc ag).symm
         have hxt : t.integer.exit = none := agm_exit ag ▸ hlive
-        have hrs : (isa.runAt (rawL.1, op) ops s).1 = .ok (RV64MixedLower.view s1) := by
+        have hrs : (isa.runAt (rawL.1, op) ops s).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view s1) := by
           rw [hrun]; exact outcome_ok run
-        have hrt : (isa.runAt (rawL.1, op) ops t).1 = .ok (RV64MixedLower.view t1) := by
-          rw [hrun]; exact outcome_ok (show RV64Mixed.exec rawL.1 op t = some t1 from ht1)
-        have hok : RV64Mixed.Allowed Perm.top op t :=
+        have hrt : (isa.runAt (rawL.1, op) ops t).1 = .ok (NoCompiler.ISA.RV64.Lowering.Mixed.view t1) := by
+          rw [hrun]; exact outcome_ok (show NoCompiler.ISA.RV64.Mixed.exec rawL.1 op t = some t1 from ht1)
+        have hok : NoCompiler.ISA.RV64.Mixed.Allowed Perm.top op t :=
           (NoCompiler.Rel.Replacement.Lowered.instrOk_congr isa Perm.top hl ev hrs hrt).mp allowed
         exact ⟨t1, .inl (.exec (raw := rawR) (hpc ▸ fR) dR hxt hok (hw ▸ ht1)), ag1⟩
   · exact absurd f hnh
 
 /-- **The RV64 mixed-width instance of `MixedMach 64`**: `stepM` with `ecall` handoffs. -/
 def rv64Mach : NoCompiler.Rel.Replacement.MultiRegion.MixedMach 64 where
-  L := RV64MixedLower.isa
+  L := NoCompiler.ISA.RV64.Lowering.Mixed.isa
   Image := Image
   Env := SysEnv
   fetch := rv64Fetch
@@ -480,11 +480,11 @@ theorem regionSegR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wo
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obs (V := fun _ => true) (F := fun _ => true) ho rfl (fun _ => Iff.rfl) ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) (run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
@@ -501,7 +501,7 @@ theorem regionSegMR {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : ISA
     {Z : Word → Prop} (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true)
     (ht : TableOk X.table) (ho : outsAll X = true) (hz : X.zone = 0)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    {l r : RV64Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
+    {l r : NoCompiler.ISA.RV64.Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
     (heR : Entry (regionDR fR []) fR.entry l.integer)
     (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer)
     (hrd : ∀ (a : Logic.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l.integer →
@@ -538,7 +538,7 @@ theorem regionSegM {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : ISA.
     {Z : Word → Prop} (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true)
     (ht : TableOk X.table) (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
-    {l r : RV64Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
+    {l r : NoCompiler.ISA.RV64.Mixed.State} (heL : Entry (regionDL fL []) fL.entry l.integer)
     (heR : Entry (regionDR fR []) fR.entry l.integer)
     (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer) (ag : AgM Z l r) :
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom (regionDL fL []) u.integer) l l' →
@@ -560,18 +560,18 @@ theorem single_right {σ : Type} {R : σ → σ → Prop} (hdet : Core.Det R (fu
   NoCompiler.Rel.Replacement.MultiRegion.single_right hdet st
 
 section
-variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State)
+variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
 
 /-- The original's states reached from `s0` by the process running in `P`. -/
-abbrev ReachedM (l : RV64Mixed.State) : Prop := Core.Steps (stepM E imgL) (inP P) s0 l
+abbrev ReachedM (l : NoCompiler.ISA.RV64.Mixed.State) : Prop := Core.Steps (stepM E imgL) (inP P) s0 l
 
 /-- A running state in the region `D` is at its entry `e`. -/
-def AtEntry (D : Dom) (e : Word) (l : RV64Mixed.State) : Prop :=
+def AtEntry (D : Dom) (e : Word) (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   live l → D.mem l.integer.pc → l.integer.pc = e
 
 /-- The relation at segment boundaries: the left state reached and in the region only at its
     entry, the two equal but for memory in `Z`. -/
-abbrev InvM (D : Dom) (e : Word) (Z : Word → Prop) (l r : RV64Mixed.State) : Prop :=
+abbrev InvM (D : Dom) (e : Word) (Z : Word → Prop) (l r : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ReachedM E imgL P s0 l ∧ AgM Z l r ∧ AtEntry D e l
 
 /-- **H-cfi**: the start state is in the region `D` only at its entry `e`, and a step from a
@@ -607,7 +607,7 @@ theorem rdHyp_of_noFp {fL fR : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {Z : Word �
 def MissHypM (D : Dom) (Z : Word → Prop) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → ¬ D.mem l.integer.pc → ∀ raw op,
     imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-    ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd Z e
+    ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd Z e
 
 /-- **H-sys**: at a reached `ecall`, the environment answers two states equal but for memory in
     `Z` with states equal but for memory in `Z`. -/
@@ -677,7 +677,7 @@ theorem segM {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word →
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hrd : RdHyp E imgL P s0 fL fR T Z) (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z)
-    (l r : RV64Mixed.State) (inv : InvM E imgL P s0 (regionDL fL []) fL.entry Z l r)
+    (l r : NoCompiler.ISA.RV64.Mixed.State) (inv : InvM E imgL P s0 (regionDL fL []) fL.entry Z l r)
     (hr : inP P r) :
     ∃ l' r' r1, stepM E imgR r r1 ∧ Core.Steps (stepM E imgR) (inP P) r1 r' ∧
       InvM E imgL P s0 (regionDL fL []) fL.entry Z l' r' := by
@@ -733,11 +733,11 @@ theorem prefixMR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fL []).mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hrd : RdHyp E imgL P s0 fL fR T Z) (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z)
-    {x : RV64Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
+    {x : NoCompiler.ISA.RV64.Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
     ∃ l r, ReachedM E imgL P s0 l ∧ Core.Steps (stepM E imgR) (inP P) x r ∧ AgM Z l r := by
   obtain ⟨l, r, ⟨reach, ag, _⟩, hxr⟩ := Core.prefix_of_segs' (stepM_det E imgR _)
     (segM T hc ht ho hz hbL hbR hdom hent hfetch hsub hsafe hcfi hentry hrd hmiss hsys)
@@ -758,7 +758,7 @@ theorem refineMR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fL []).mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hrd : RdHyp E imgL P s0 fL fR T Z) (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z) :
@@ -775,7 +775,7 @@ theorem refineM {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word 
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fL []).mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z) :
@@ -792,11 +792,11 @@ theorem prefixM {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word 
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fL []).mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z)
-    {x : RV64Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
+    {x : NoCompiler.ISA.RV64.Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
     ∃ l r, ReachedM E imgL P s0 l ∧ Core.Steps (stepM E imgR) (inP P) x r ∧ AgM Z l r :=
   prefixMR T hc ht ho hz hbL hbR hdom hent hfetch hsub ag0 hsafe hcfi hentry
     (rdHyp_of_noFp E imgL P s0 hfp) hmiss hsys hx

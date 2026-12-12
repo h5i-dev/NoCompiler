@@ -8,7 +8,7 @@
 # A hypothesis headed by one of these is a property a checker establishes: never allowed.
 checker_internal_heads = [
   "NoCompiler.Exec",
-  "NoCompiler.A64.Exec",
+  "NoCompiler.ISA.AArch64.Exec",
   "NoCompiler.Typed.ExecP",
   "NoCompiler.Core.Exec",
   "NoCompiler.Core.ExecP",
@@ -16,8 +16,8 @@ checker_internal_heads = [
   "NoCompiler.Core.ReachP",
   "NoCompiler.Core.PartialEquiv",
   "NoCompiler.ISA.RV64.Rel.PartialEquiv",
-  "NoCompiler.A64.Rel.PartialEquiv",
-  "NoCompiler.Armv7em.Rel.PartialEquiv",
+  "NoCompiler.ISA.AArch64.Rel.PartialEquiv",
+  "NoCompiler.ISA.Armv7EM.Rel.PartialEquiv",
 ]
 
 [[theorem]]

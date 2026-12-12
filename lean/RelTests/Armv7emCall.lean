@@ -1,6 +1,7 @@
 import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
-import NoCompiler.ISA.Armv7EM.CallProof
+import NoCompiler.ISA.Armv7EM.Rel.CallProof
+open NoCompiler.ISA.Armv7EM
 
 /-! A real `bl` on the linked Cortex-M4 and Cortex-M7 ELFs (`tests/fixtures/armv7em`, SHA256SUMS),
 composed through the shared `Core.CallContract` interface by `thumbTarget`.
@@ -26,7 +27,7 @@ a wrong target, a wrong return address, swapped arguments, an ungranted frame an
 domain containing the return; `abiThumbOk` refuses an `lr` without the Thumb bit and an
 `EXC_RETURN` value. -/
 namespace RelTests.Armv7emCall
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM
 
 set_option maxRecDepth 8192
 
@@ -121,7 +122,7 @@ private theorem d8 : decodeRaw (.narrow 0x4770#16) = some (.bx 14) := by decide 
 @[simp] theorem setPc_halted (s : State) (p : Addr32) : (s.setPc p).halted = s.halted := rfl
 @[simp] theorem setPc_pc (s : State) (p : Addr32) : (s.setPc p).pc = p := rfl
 @[simp] theorem setPc_mem (s : State) (p : Addr32) : (s.setPc p).mem = s.mem := rfl
-@[simp] theorem reg_setPc (s : State) (p : Addr32) {r : Reg4} (hr : r ≠ Reg4.pc) :
+@[simp] theorem reg_setPc (s : State) (p : Addr32) {r : Reg4} (hr : r ≠ NoCompiler.ISA.Armv7EM.Reg4.pc) :
     (s.setPc p).reg r = s.reg r := by simp [State.reg, State.setPc, hr]
 @[simp] theorem setMem_itState (s : State) m : (s.setMem m).itState = s.itState := rfl
 @[simp] theorem setMem_halted (s : State) m : (s.setMem m).halted = s.halted := rfl
@@ -131,14 +132,14 @@ private theorem d8 : decodeRaw (.narrow 0x4770#16) = some (.bx 14) := by decide 
 
 /-- Outside an IT block `advanceIT` is the identity. -/
 @[simp] theorem advanceIT_of_zero {s : State} (h : s.itState = 0#8) : s.advanceIT = s := by
-  simp [State.advanceIT, State.inITBlock, h]
+  simp [NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, h]
 
 def s1 (s : State) : State := (s.setReg 0 8#32).setPc 0x8000038#32
 def s2 (s : State) : State := ((s1 s).setReg 1 0#32).setPc 0x800003c#32
 def s3 (s : State) : State := ((s2 s).setReg 0 dst).setPc 0x8000040#32
 def s4 (s : State) : State := ((s3 s).setReg 1 src).setPc 0x8000044#32
 /-- State at the `copy_pair` entry, from the state at 0x8000034. -/
-def atCallee (s : State) : State := ((s4 s).setReg Reg4.lr 0x8000049#32).setPc 0x800000c#32
+def atCallee (s : State) : State := ((s4 s).setReg NoCompiler.ISA.Armv7EM.Reg4.lr 0x8000049#32).setPc 0x800000c#32
 
 theorem atCallee_itState (s : State) : (atCallee s).itState = s.itState := by
   simp [atCallee, s4, s3, s2, s1]
@@ -161,16 +162,16 @@ theorem z4 : (s4 s).itState = 0#8 := by simp [s4, z3 s it0]
 
 theorem e0 (pc : s.pc = 0x8000034#32) :
     exec prof (.movImm 0 8#32 false false none 4) s = some (s1 s) := by
-  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     Instr.width, s1, pc]
 theorem e1 : exec prof (.movImm 1 0#32 false false none 4) (s1 s) = some (s2 s) := by
-  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     Instr.width, s2, s1]
 theorem e2 : exec prof (.movt 0 0x2000#16) (s2 s) = some (s3 s) := by
-  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     Instr.width, s3, s2, s1, dst]
 theorem e3 : exec prof (.movt 1 0x2000#16) (s3 s) = some (s4 s) := by
-  simp +decide [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp +decide [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     Instr.width, s4, s3, s2, s1, src]
 theorem e4 : exec prof (.bl (-60)) (s4 s) = some (atCallee s) := by
   have hpc : (s4 s).pc = 0x8000044#32 := rfl
@@ -178,9 +179,9 @@ theorem e4 : exec prof (.bl (-60)) (s4 s) = some (atCallee s) := by
   have ret : (0x8000044#32 + 4#32) ||| 1#32 = 0x8000049#32 := by rfl
   have lsb : (0x800000c#32).getLsbD 0 = false := by rfl
   have z := z4 s it0
-  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, z, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     Instr.isBranch, hpc, tgt, ret, lsb, atCallee]
-  simp [State.advanceIT, State.inITBlock, z]
+  simp [NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, z]
 end
 
 /-- Instructions without a memory operand. -/
@@ -193,7 +194,7 @@ theorem pureOk {prof : Profile} {P : Perm32} {i : Instr} {t : State} (ht : t.itS
     (hi : i.feature = .base) (hp : isMem i = false) : InstrOk prof P i t := by
   have : access prof i t = .pure := by
     unfold access
-    simp only [hi, Profile.allowsFeature, State.inITBlock, ht]
+    simp only [hi, NoCompiler.ISA.Armv7EM.Profile.allowsFeature, NoCompiler.ISA.Armv7EM.State.inITBlock, ht]
     cases i <;> simp_all [isMem]
   unfold InstrOk; rw [this]; trivial
 
@@ -213,9 +214,9 @@ theorem transfer {prof : Profile} (c : Code) (P : Perm32) (s : State)
     run (fetch (pc := 0x8000044#32) site) d4 rfl (by decide) (by simp [s4, s3, s2, s1, live])
       (ok (z4 s it0) rfl) (e4 s it0) <| .done rfl
 
-@[simp] theorem n0 : ¬ (0 : Reg4) = Reg4.pc := by decide
-@[simp] theorem n1 : ¬ (1 : Reg4) = Reg4.pc := by decide
-@[simp] theorem n2 : ¬ (2 : Reg4) = Reg4.pc := by decide
+@[simp] theorem n0 : ¬ (0 : Reg4) = NoCompiler.ISA.Armv7EM.Reg4.pc := by decide
+@[simp] theorem n1 : ¬ (1 : Reg4) = NoCompiler.ISA.Armv7EM.Reg4.pc := by decide
+@[simp] theorem n2 : ¬ (2 : Reg4) = NoCompiler.ISA.Armv7EM.Reg4.pc := by decide
 
 /-! ### The callee `copy_pair`, under the delegated loans only -/
 
@@ -241,9 +242,9 @@ theorem eLdrd (pc : u.pc = 0x800000c#32) (r1 : u.reg 1 = src) :
     exec prof (.ldrd 2 1 1 (.off 0)) u = some (w1 u) := by
   have ea : u.reg 1 + BitVec.ofInt 32 0 = src := by rw [r1]; rfl
   have al : aligned32 src 4 := by unfold aligned32; rfl
-  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     evalDualMode, ea]
-  simp [al, State.advanceIT, State.inITBlock, it0, w1, Instr.width, pc, n1, n2]
+  simp [al, NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, w1, Instr.width, pc, n1, n2]
 
 omit it0 in
 theorem w1_reg0 : (w1 u).reg 0 = u.reg 0 := by simp [w1]
@@ -251,7 +252,7 @@ omit it0 in
 theorem w1_reg1 : (w1 u).reg 1 = read32 u.mem (src + 4#32) := by simp [w1]
 omit it0 in
 theorem w1_reg2 : (w1 u).reg 2 = read32 u.mem src := by
-  simp [w1, State.reg_setReg_ne _ n2 (by decide : (2 : Reg4) ≠ 1)]
+  simp [w1, NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ n2 (by decide : (2 : Reg4) ≠ 1)]
 
 theorem eStrd (pc : u.pc = 0x800000c#32) (r0 : u.reg 0 = dst) :
     exec prof (.strd 2 1 0 (.off 0)) (w1 u) = some (w2 u) := by
@@ -259,20 +260,20 @@ theorem eStrd (pc : u.pc = 0x800000c#32) (r0 : u.reg 0 = dst) :
   have ea : (w1 u).reg 0 + BitVec.ofInt 32 0 = dst := by rw [w1_reg0, r0]; rfl
   have al : aligned32 dst 4 := by unfold aligned32; rfl
   have hpc : (w1 u).pc = 0x8000010#32 := rfl
-  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature,
+  simp only [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, z, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature,
     evalDualMode, ea]
-  simp [al, State.advanceIT, State.inITBlock, z, w2, Instr.width, hpc, w1_reg1, w1_reg2, copied]
+  simp [al, NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, z, w2, Instr.width, hpc, w1_reg1, w1_reg2, copied]
   rfl
 
-theorem eBx (ret : bxWritePC (u.reg Reg4.lr) = some 0x8000048#32) :
+theorem eBx (ret : bxWritePC (u.reg NoCompiler.ISA.Armv7EM.Reg4.lr) = some 0x8000048#32) :
     exec prof (.bx 14) (w2 u) = some (w3 u) := by
   have z : (w2 u).itState = 0#8 := by simp [w2, w1, it0]
-  have r : (w2 u).reg 14 = u.reg Reg4.lr := by
-    simp [w2, w1, State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ Reg4.pc) (by decide : (14 : Reg4) ≠ 1),
-      State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ Reg4.pc) (by decide : (14 : Reg4) ≠ 2)]
+  have r : (w2 u).reg 14 = u.reg NoCompiler.ISA.Armv7EM.Reg4.lr := by
+    simp [w2, w1, NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ NoCompiler.ISA.Armv7EM.Reg4.pc) (by decide : (14 : Reg4) ≠ 1),
+      NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ (by decide : (14 : Reg4) ≠ NoCompiler.ISA.Armv7EM.Reg4.pc) (by decide : (14 : Reg4) ≠ 2)]
     rfl
-  simp only [exec, spWriteGuard, itIllegal, State.inITBlock, z, Instr.feature, Profile.allowsFeature, r, ret]
-  simp [State.advanceIT, State.inITBlock, z, w3, Instr.isBranch]
+  simp only [exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, z, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature, r, ret]
+  simp [NoCompiler.ISA.Armv7EM.State.advanceIT, NoCompiler.ISA.Armv7EM.State.inITBlock, z, w3, Instr.isBranch]
 
 end
 
@@ -290,19 +291,19 @@ theorem copyPair {prof : Profile} (c : Code) (P : Perm32) (u : State)
   have live : u.halted = false := holds.live
   have r0 : u.reg 0 = dst := holds.arguments 0 dst (by simp [contract])
   have r1 : u.reg 1 = src := holds.arguments 1 src (by simp [contract])
-  have link : linkTarget (u.reg Reg4.lr) = 0x8000048#32 := holds.link _ rfl
-  have ret : bxWritePC (u.reg Reg4.lr) = some 0x8000048#32 := link ▸ holds.abi.bxReturn
+  have link : linkTarget (u.reg NoCompiler.ISA.Armv7EM.Reg4.lr) = 0x8000048#32 := holds.link _ rfl
+  have ret : bxWritePC (u.reg NoCompiler.ISA.Armv7EM.Reg4.lr) = some 0x8000048#32 := link ▸ holds.abi.bxReturn
   have ea1 : u.reg 1 + BitVec.ofInt 32 0 = src := by rw [r1]; rfl
   have ea0 : (w1 u).reg 0 + BitVec.ofInt 32 0 = dst := by rw [w1_reg0, r0]; rfl
   have z1 : (w1 u).itState = 0#8 := by simp [w1, it0]
   have z2 : (w2 u).itState = 0#8 := by simp [w2, w1, it0]
   have okLd : InstrOk prof loans (.ldrd 2 1 1 (.off 0)) u := by
     have : access prof (.ldrd 2 1 1 (.off 0)) u = .rd src 8 := by
-      simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, it0, evalDualMode, r1]
+      simp [access, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, evalDualMode, r1]
     unfold InstrOk; rw [this]; exact loans_read
   have okSt : InstrOk prof loans (.strd 2 1 0 (.off 0)) (w1 u) := by
     have : access prof (.strd 2 1 0 (.off 0)) (w1 u) = .wr dst 8 := by
-      simp [access, Instr.feature, Profile.allowsFeature, State.inITBlock, z1, evalDualMode, w1_reg0, r0]
+      simp [access, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature, NoCompiler.ISA.Armv7EM.State.inITBlock, z1, evalDualMode, w1_reg0, r0]
     unfold InstrOk; rw [this]; exact loans_write
   exact run (fetch (pc := 0x800000c#32) site) d6 pc (by decide) live okLd (eLdrd u it0 pc r1) <|
     run (fetch (pc := 0x8000010#32) site) d7 rfl (by decide) (by simp [w1, live]) okSt
@@ -313,20 +314,20 @@ theorem copyPair {prof : Profile} (c : Code) (P : Perm32) (u : State)
 /-! ### Checked entry -/
 
 theorem atCallee_reg0 (s : State) : (atCallee s).reg 0 = dst := by
-  simp [atCallee, s4, s3, s2, s1, State.reg_setReg_ne _ n0 (by decide : (0 : Reg4) ≠ 1),
-    State.reg_setReg_ne _ n0 (by decide : (0 : Reg4) ≠ Reg4.lr)]
+  simp [atCallee, s4, s3, s2, s1, NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ n0 (by decide : (0 : Reg4) ≠ 1),
+    NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ n0 (by decide : (0 : Reg4) ≠ NoCompiler.ISA.Armv7EM.Reg4.lr)]
 theorem atCallee_reg1 (s : State) : (atCallee s).reg 1 = src := by
-  simp [atCallee, s4, s3, s2, s1, State.reg_setReg_ne _ n1 (by decide : (1 : Reg4) ≠ Reg4.lr)]
-theorem atCallee_lr (s : State) : (atCallee s).reg Reg4.lr = 0x8000049#32 := by
-  simp [atCallee, State.reg_setReg_eq _ (by decide : Reg4.lr ≠ Reg4.pc)]
-theorem atCallee_sp (s : State) : (atCallee s).reg Reg4.sp = s.reg Reg4.sp := by
-  have h (r : Reg4) (hr : r ≠ Reg4.sp := by decide) : Reg4.sp ≠ r := fun e => hr e.symm
-  have p : Reg4.sp ≠ Reg4.pc := by decide
-  simp [atCallee, s4, s3, s2, s1, State.reg_setReg_ne _ p (h Reg4.lr),
-    State.reg_setReg_ne _ p (h 0), State.reg_setReg_ne _ p (h 1)]
+  simp [atCallee, s4, s3, s2, s1, NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ n1 (by decide : (1 : Reg4) ≠ NoCompiler.ISA.Armv7EM.Reg4.lr)]
+theorem atCallee_lr (s : State) : (atCallee s).reg NoCompiler.ISA.Armv7EM.Reg4.lr = 0x8000049#32 := by
+  simp [atCallee, NoCompiler.ISA.Armv7EM.State.reg_setReg_eq _ (by decide : NoCompiler.ISA.Armv7EM.Reg4.lr ≠ NoCompiler.ISA.Armv7EM.Reg4.pc)]
+theorem atCallee_sp (s : State) : (atCallee s).reg NoCompiler.ISA.Armv7EM.Reg4.sp = s.reg NoCompiler.ISA.Armv7EM.Reg4.sp := by
+  have h (r : Reg4) (hr : r ≠ NoCompiler.ISA.Armv7EM.Reg4.sp := by decide) : NoCompiler.ISA.Armv7EM.Reg4.sp ≠ r := fun e => hr e.symm
+  have p : NoCompiler.ISA.Armv7EM.Reg4.sp ≠ NoCompiler.ISA.Armv7EM.Reg4.pc := by decide
+  simp [atCallee, s4, s3, s2, s1, NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ p (h NoCompiler.ISA.Armv7EM.Reg4.lr),
+    NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ p (h 0), NoCompiler.ISA.Armv7EM.State.reg_setReg_ne _ p (h 1)]
 
 theorem entryChecked {prof : Profile} (P : Perm32) (s : State) (live : s.halted = false)
-    (spAligned : aligned32 (s.reg Reg4.sp) 8) (delegated : NoCompiler.Machine.checkLoans loans P = true) :
+    (spAligned : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8) (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     (contract (prof := prof)).check P (atCallee s) = true := by
   have lr := atCallee_lr s
   simp only [Core.CallContract.check, contract, thumbTarget, abiThumbOk_eq, NoCompiler.Machine.checkStack, NoCompiler.Machine.checkStack,
@@ -340,14 +341,14 @@ def fin (v : State) : State := ((v.setReg 0 15#32).setNZC false false v.flagC).s
 
 theorem fin_reg0 (v : State) : (fin v).reg 0 = 15#32 := by
   have : ((v.setReg 0 15#32).setNZC false false v.flagC).reg 0 = (v.setReg 0 15#32).reg 0 := rfl
-  simp only [fin, reg_setPc _ _ n0, this, State.reg_setReg_eq _ n0]
+  simp only [fin, reg_setPc _ _ n0, this, NoCompiler.ISA.Armv7EM.State.reg_setReg_eq _ n0]
 
 theorem eMovs {prof : Profile} (v : State) (pc : v.pc = 0x8000048#32) (it0 : v.itState = 0#8) :
     exec prof (.movImm 0 15#32 true true none 2) v = some (fin v) := by
   have msb : (15#32).msb = false := rfl
   have zN : (v.setReg 0 15#32).itState = 0#8 := by simp [it0]
-  simp [msb, State.setNZC, zN, exec, spWriteGuard, itIllegal, State.inITBlock, it0, Instr.feature, Profile.allowsFeature, Instr.width,
-    fin, pc, State.advanceIT]
+  simp [msb, NoCompiler.ISA.Armv7EM.State.setNZC, zN, exec, spWriteGuard, itIllegal, NoCompiler.ISA.Armv7EM.State.inITBlock, it0, Instr.feature, NoCompiler.ISA.Armv7EM.Profile.allowsFeature, Instr.width,
+    fin, pc, NoCompiler.ISA.Armv7EM.State.advanceIT]
 
 theorem inside : calleeDom.sub callerDom := fun x h => by
   simp only [Machine.Dom.mem, calleeDom, callerDom, List.any_cons, List.any_nil, Bool.or_false,
@@ -365,7 +366,7 @@ def Post (s : State) (w : State) : Prop :=
     `movs r0, #15`. -/
 theorem resetCall {prof : Profile} (c : Code) (P : Perm32) (s : State)
     (site : c.Binds siteEntries) (pc : s.pc = 0x8000034#32) (live : s.halted = false)
-    (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
+    (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8)
     (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof c P callerDom (Post s) s := by
   have tr : Reach prof c P callerDom
@@ -386,16 +387,16 @@ theorem resetCall {prof : Profile} (c : Code) (P : Perm32) (s : State)
     refine run (fetch (pc := 0x8000048#32) site) d5 hpc (by decide) l (pureOk z rfl rfl)
       (eMovs _ hpc z) (.done ⟨rfl, ?_, ?_⟩)
     · exact fin_reg0 _
-    · simp [fin, State.setNZC, w3, w2, atCallee_mem]
+    · simp [fin, NoCompiler.ISA.Armv7EM.State.setNZC, w3, w2, atCallee_mem]
 
 theorem m4Call {prof : Profile} (P : Perm32) (s : State) (pc : s.pc = 0x8000034#32)
-    (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
+    (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8)
     (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof CortexM4Kernels.image P callerDom (Post s) s :=
   resetCall _ P s (m4Site CortexM4Kernels.imageBinds) pc live it0 spAligned delegated
 
 theorem m7Call {prof : Profile} (P : Perm32) (s : State) (pc : s.pc = 0x8000034#32)
-    (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg Reg4.sp) 8)
+    (live : s.halted = false) (it0 : s.itState = 0#8) (spAligned : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8)
     (delegated : NoCompiler.Machine.checkLoans loans P = true) :
     Reach prof CortexM7Kernels.image P callerDom (Post s) s :=
   resetCall _ P s (m7Site CortexM7Kernels.imageBinds) pc live it0 spAligned delegated
@@ -404,7 +405,7 @@ theorem m7Call {prof : Profile} (P : Perm32) (s : State) (pc : s.pc = 0x8000034#
 
 section
 variable {prof : Profile} (s : State) (live : s.halted = false)
-  (spAligned : aligned32 (s.reg Reg4.sp) 8)
+  (spAligned : aligned32 (s.reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8)
 include live spAligned
 
 /-- No loans delegated by the parent. -/

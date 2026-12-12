@@ -1,6 +1,6 @@
-import NoCompiler.ISA.AArch64.Lower.ScalarFlow
+import NoCompiler.ISA.AArch64.Lowering.ScalarFlow
 
-open NoCompiler NoCompiler.A64 NoCompiler.A64.Lower
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Lowering
 
 example : checkScalar (.moveWide .W64 .MOVZ (.gpr 0) 19 0) = true := by decide
 
@@ -12,4 +12,4 @@ example : checkScalar (.ret .xzr) = true := by decide
 
 example : checkScalar (.system false 0) = false := by decide
 
-#print axioms NoCompiler.A64.Lower.checkScalar_sound
+#print axioms NoCompiler.ISA.AArch64.Lowering.checkScalar_sound

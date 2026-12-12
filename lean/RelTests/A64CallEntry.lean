@@ -1,6 +1,7 @@
 import NoCompiler.ISA.AArch64.Rel.CallEntry
+open NoCompiler.ISA.AArch64.Rel
 
-open NoCompiler NoCompiler.A64.Rel
+open NoCompiler NoCompiler.ISA.AArch64.Rel
 
 -- First measured Keyword INT8 state-shift call, after the resolved PLT transfer.
 private def stateShiftLoans : Perm := ⟨[], [⟨0x2e0940, 512⟩, ⟨0x400000, 0⟩]⟩

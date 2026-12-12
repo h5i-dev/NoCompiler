@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Replacement.Context
-import NoCompiler.ISA.RV64.Lower
+import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.PointStep
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-!
 The RV64 instance of the shared context checker (`Rel/ReplaceCtx`, docs/specification/replacement.md) on
-`RV64.Lower.isa`: what is RV64-specific is the connection, not the check.
+`NoCompiler.ISA.RV64.Lowering.isa`: what is RV64-specific is the connection, not the check.
 
 * **Machine.** RV64's `Step c Perm.top` (with `ecall` as the environment step `Sys`) is the
   lowered machine `NoCompiler.Rel.Replacement.Ctx.step` at every pc whose instruction is not `ecall` (`step_iff`); the
@@ -33,7 +33,7 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 open NoCompiler.Rel.Replacement (MAgree MissesRd KHolds Ab)
 
-abbrev L : Machine.IsaLowering 64 := RV64.Lower.isa
+abbrev L : Machine.IsaLowering 64 := NoCompiler.ISA.RV64.Lowering.isa
 
 instance : DecidableEq L.Instr := inferInstanceAs (DecidableEq Instr)
 instance : DecidableEq L.R := inferInstanceAs (DecidableEq (Option Reg))
@@ -46,7 +46,7 @@ abbrev stepOf (c : Code) := Step c Perm.top
 def dom (D : Dom) (p : Word) : Bool := decide (D.mem p)
 
 /-- Running: no exit yet. -/
-def live (a : RV64.Lower.Aux) : Bool := a.2.2.isNone
+def live (a : NoCompiler.ISA.RV64.Lowering.Aux) : Bool := a.2.2.isNone
 
 @[simp] theorem pcOf_eq (s : State) : NoCompiler.Rel.Replacement.Ctx.pcOf L s = s.pc := rfl
 
@@ -61,8 +61,8 @@ theorem inX_iff (D : Dom) (s : State) : NoCompiler.Rel.Replacement.Ctx.inX (L :=
 theorem inX_eq (D : Dom) : NoCompiler.Rel.Replacement.Ctx.inX (L := L) (dom D) live = inDom D :=
   funext fun s => propext (inX_iff D s)
 
-theorem MAgree.rfl' {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
-    {m : Machine.MState 64 RV64.Lower.Reg RV64.Lower.Aux} : MAgree V F Z m m :=
+theorem MAgree.rfl' {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
+    {m : Machine.MState 64 NoCompiler.ISA.RV64.Lowering.Reg NoCompiler.ISA.RV64.Lowering.Aux} : MAgree V F Z m m :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
 /-- Away from `ecall`, RV64's step is the lowered machine's. -/
@@ -76,7 +76,7 @@ theorem step_iff {c : Code} {P : Perm} {s t : State} (hx : s.exit = none)
   · rintro ⟨i, hi, hok, he⟩
     exact .exec hx hi hok he
 
-theorem lower_some (i : Instr) : ∃ ops, RV64.Lower.lower i = some ops := by
+theorem lower_some (i : Instr) : ∃ ops, NoCompiler.ISA.RV64.Lowering.lower i = some ops := by
   cases i <;> exact ⟨_, rfl⟩
 
 /-- An ordinary RV64 step keeps the `x0` slot, the trace and the exit status (its lowered run
@@ -86,7 +86,7 @@ theorem exec_aux {i : Instr} {s t : State} (he : exec i s = some t) :
   obtain ⟨ops, hl⟩ := lower_some i
   have h := NoCompiler.Rel.Replacement.run_aux (L.I) (fun _ _ _ _ => rfl) (fun _ _ _ => rfl) ops
     (NoCompiler.Rel.Replacement.Ctx.run_ok_of_exec (L := L) hl he)
-  simp only [L, RV64.Lower.isa, RV64.Lower.view, Prod.mk.injEq] at h
+  simp only [L, NoCompiler.ISA.RV64.Lowering.isa, NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at h
   exact h
 
 theorem sysRet_regs0 (s : State) (v : Word) : (s.sysRet v).regs 0 = s.regs 0 := by
@@ -237,25 +237,25 @@ theorem Mach.sameRun (hM : Mach M) {cL cR : Code} {D : Dom}
       | sys hx hi' hok hy => exact .sys hx (e ▸ hi') hok hy
 
 /-- States whose views agree everywhere are equal. -/
-theorem eq_of_agree {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {l r : State}
+theorem eq_of_agree {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : Machine.FlagBit → Bool} {l r : State}
     (hV : ∀ x : Reg, V (some x) = true)
-    (ag : MAgree V F (fun _ => False) (RV64.Lower.view l) (RV64.Lower.view r)) : l = r := by
-  rw [← RV64.Lower.unview_view l, ← RV64.Lower.unview_view r]
+    (ag : MAgree V F (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view l) (NoCompiler.ISA.RV64.Lowering.view r)) : l = r := by
+  rw [← NoCompiler.ISA.RV64.Lowering.unview_view l, ← NoCompiler.ISA.RV64.Lowering.unview_view r]
   congr 1
-  have hreg : ∀ x : RV64.Lower.Reg, (RV64.Lower.view l).reg x = (RV64.Lower.view r).reg x := by
+  have hreg : ∀ x : NoCompiler.ISA.RV64.Lowering.Reg, (NoCompiler.ISA.RV64.Lowering.view l).reg x = (NoCompiler.ISA.RV64.Lowering.view r).reg x := by
     intro x
     cases x with
     | none => rfl
     | some x => exact ag.reg _ (hV x)
-  have hm : (RV64.Lower.view l).mem = (RV64.Lower.view r).mem := funext fun a => ag.mem a id
-  cases hl : RV64.Lower.view l
-  cases hr : RV64.Lower.view r
+  have hm : (NoCompiler.ISA.RV64.Lowering.view l).mem = (NoCompiler.ISA.RV64.Lowering.view r).mem := funext fun a => ag.mem a id
+  cases hl : NoCompiler.ISA.RV64.Lowering.view l
+  cases hr : NoCompiler.ISA.RV64.Lowering.view r
   rw [hl, hr] at hreg hm
   have ha := ag.aux
   have hp := ag.pc
   rw [hl, hr] at ha hp
   simp only at ha hp hm
-  have hf : (RV64.Lower.view l).flags = (RV64.Lower.view r).flags := rfl
+  have hf : (NoCompiler.ISA.RV64.Lowering.view l).flags = (NoCompiler.ISA.RV64.Lowering.view r).flags := rfl
   rw [hl, hr] at hf
   simp only at hf
   subst ha hp hm hf
@@ -265,7 +265,7 @@ theorem eq_of_agree {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool}
 /-! ## The table -/
 
 /-- All registers of the lowering: the temporary (`none`) and `x0`–`x31`. -/
-def regsAll : List RV64.Lower.Reg := none :: (List.finRange 32).map some
+def regsAll : List NoCompiler.ISA.RV64.Lowering.Reg := none :: (List.finRange 32).map some
 
 theorem regsAll_mem : ∀ r, r ∈ regsAll := by
   intro r
@@ -343,8 +343,8 @@ theorem pt_of_ra {rets : List Word} {l : State}
 
 /-- At a pc of the left domain, the point facts give `ra` one of the known return addresses. -/
 theorem ra_of_pt {rets : List Word} {l : State}
-    (kv : KHolds ((C.toCtx rets).kv l.pc) (RV64.Lower.view l) ∧
-      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (RV64.Lower.view l))
+    (kv : KHolds ((C.toCtx rets).kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) ∧
+      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (NoCompiler.ISA.RV64.Lowering.view l))
     {q : Word} (hq : l.pc = q) (hne : (C.raAt q) ≠ []) : l.reg 1 ∈ C.raAt q := by
   subst hq
   unfold raAt at hne ⊢
@@ -586,27 +586,27 @@ theorem exec_of_step {c : Code} {l l' : State} {i : Instr} (hi : c.instr l.pc = 
 
 /-! ## Agreement through a region -/
 
-theorem view_reg (s : State) (x : Reg) : (RV64.Lower.view s).reg (some x) = s.reg x := rfl
+theorem view_reg (s : State) (x : Reg) : (NoCompiler.ISA.RV64.Lowering.view s).reg (some x) = s.reg x := rfl
 
 /-- The registers, trace, exit and memory outside `Z` of states whose views agree on every
     register. -/
-theorem agree_parts {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
+theorem agree_parts {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
     {l r : State} (hV : ∀ x : Reg, V (some x) = true)
-    (ag : MAgree V F Z (RV64.Lower.view l) (RV64.Lower.view r)) :
+    (ag : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view l) (NoCompiler.ISA.RV64.Lowering.view r)) :
     (∀ x, l.reg x = r.reg x) ∧ l.regs 0 = r.regs 0 ∧ l.trace = r.trace ∧ l.exit = r.exit ∧
       l.pc = r.pc := by
   have ha := ag.aux
-  simp only [RV64.Lower.view, Prod.mk.injEq] at ha
+  simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at ha
   exact ⟨fun x => ag.reg _ (hV x), ha.1, ha.2.1, ha.2.2, ag.pc⟩
 
 /-- The agreement after a region from its observation `ObsFrom`. -/
-theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : RV64.Lower.Reg → Bool}
+theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : NoCompiler.ISA.RV64.Lowering.Reg → Bool}
     {F F' : Machine.FlagBit → Bool} (ho : outsAll X = true) (hz : X.zone = N) {l r l' r' : State}
     (hW : ∀ x, Z x ↔ (Spec.stackRegion l N).mem x)
-    (ag : MAgree V F Z (RV64.Lower.view l) (RV64.Lower.view r)) (h0 : l.regs 0 = r.regs 0)
+    (ag : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view l) (NoCompiler.ISA.RV64.Lowering.view r)) (h0 : l.regs 0 = r.regs 0)
     (h0l : l'.regs 0 = l.regs 0) (h0r : r'.regs 0 = r.regs 0)
     (h : ObsFrom X.obs l l' r' r.mem) :
-    MAgree V' F' Z (RV64.Lower.view l') (RV64.Lower.view r') := by
+    MAgree V' F' Z (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r') := by
   obtain ⟨hp, he, ht, hreg, hm⟩ := h
   refine ⟨fun x _ => ?_, fun _ _ => rfl, fun x hx => ?_, hp, ?_⟩
   · cases x with
@@ -621,7 +621,7 @@ theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : RV64.Lower
   · apply hm x
     · simpa [Cert.obs, hz, ← hW] using hx
     · exact ag.mem x hx
-  · simp only [RV64.Lower.view, Prod.mk.injEq]
+  · simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq]
     exact ⟨by rw [h0l, h0r, h0], ht, he⟩
 
 /-! ## Regions with a stack zone -/
@@ -710,18 +710,18 @@ theorem regionSegC (T : Typed.TokEnv) {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X :
     (hf : regionFitsC C N fL fR X add sh = true) {l r : State}
     (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (hsp : aligned (l.reg 2) 16)
-    (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (RV64.Lower.view l)
-      (RV64.Lower.view r))
-    (kv : KHolds ((C.toCtx rets).kv l.pc) (RV64.Lower.view l) ∧
-      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (RV64.Lower.view l))
+    (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l)
+      (NoCompiler.ISA.RV64.Lowering.view r))
+    (kv : KHolds ((C.toCtx rets).kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) ∧
+      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (NoCompiler.ISA.RV64.Lowering.view l))
     (hpc : l.pc = fL.entry) (hin : inDom C.domL l) :
     inDom (regionDL fL sh) l ∧
       (∀ u, inDom (regionDL fL sh) u → inDom C.domL u) ∧
       (∀ u, inDom (regionDR fR add) u → inDom C.domR u) ∧
       ∀ l', Core.Run (stepOf cL) (inDom (regionDL fL sh)) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom (regionDR fR add)) r r' ∧
-          MAgree ((C.toCtx rets).agr l'.pc).1 ((C.toCtx rets).agr l'.pc).2 W (RV64.Lower.view l')
-            (RV64.Lower.view r') ∧
+          MAgree ((C.toCtx rets).agr l'.pc).1 ((C.toCtx rets).agr l'.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l')
+            (NoCompiler.ISA.RV64.Lowering.view r') ∧
           (l'.exit = none → C.okPt l'.pc = true ∧ C.noRa l'.pc = true) := by
   have hML := (regionChecks_sound hc ht T).1
   simp only [regionFitsC, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hf
@@ -780,18 +780,18 @@ theorem regionSegZ (T : Typed.TokEnv) {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X :
     (hf : regionFitsZ C N fL fR X add sh = true) {l r : State}
     (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hstk : fL.sig.stack ≤ (l.reg 2).toNat)
     (hsp : aligned (l.reg 2) 16)
-    (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (RV64.Lower.view l)
-      (RV64.Lower.view r))
-    (kv : KHolds ((C.toCtx rets).kv l.pc) (RV64.Lower.view l) ∧
-      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (RV64.Lower.view l))
+    (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l)
+      (NoCompiler.ISA.RV64.Lowering.view r))
+    (kv : KHolds ((C.toCtx rets).kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) ∧
+      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (NoCompiler.ISA.RV64.Lowering.view l))
     (hpc : l.pc = fL.entry) (hin : inDom C.domL l) :
     inDom (regionDL fL sh) l ∧
       (∀ u, inDom (regionDL fL sh) u → inDom C.domL u) ∧
       (∀ u, inDom (regionDR fR add) u → inDom C.domR u) ∧
       ∀ l', Core.Run (stepOf cL) (inDom (regionDL fL sh)) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom (regionDR fR add)) r r' ∧
-          MAgree ((C.toCtx rets).agr l'.pc).1 ((C.toCtx rets).agr l'.pc).2 W (RV64.Lower.view l')
-            (RV64.Lower.view r') ∧
+          MAgree ((C.toCtx rets).agr l'.pc).1 ((C.toCtx rets).agr l'.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l')
+            (NoCompiler.ISA.RV64.Lowering.view r') ∧
           (l'.exit = none → C.okPt l'.pc = true ∧ C.noRa l'.pc = true) := by
   simp only [regionFitsZ, Bool.and_eq_true] at hf
   exact regionSegC T hc ht hf.2 hW (pre_of_leafSigZ T l hf.1 hstk) hsp ag kv hpc hin
@@ -1148,14 +1148,14 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
     have hp : l.pc ∈ C.pcs := (C.cov_iff rets l).mp hc
     have hd := (cf.row hp).1
     replace hin : inDom C.domL l := (inX_iff C.domL l).mp hin
-    change e ∈ (Machine.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
-    rw [RV64.Lower.lower_run i ops l hl] at hev
+    change e ∈ (Machine.MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view l)).2 at hev
+    rw [NoCompiler.ISA.RV64.Lowering.lower_run i ops l hl] at hev
     change cL.instr l.pc = some i at hi
     rcases j with (hfin | ⟨k, ι, F, S, hS, hk, hpc, hI, _⟩) | ⟨hpe, _⟩
     · exact absurd hfin (notFin l hd hin.2)
     · cases i with
       | load op rd rs1 off =>
-        simp only [RV64.Lower.evs, List.mem_singleton] at hev
+        simp only [NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at hev
         subst hev
         intro jj hjj
         rcases mf.loads with hN | hLd
@@ -1167,10 +1167,10 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
           rw [show (2 : Reg) = Reg.sp from rfl, hI.sp, se_pos hmsb]
           exact miss_dead hdep (BitVec.isLt off) (by have := LdOp.width_le op; omega) mf.small
       | store op rs1 rs2 off =>
-        simp only [RV64.Lower.evs, List.mem_singleton] at hev
+        simp only [NoCompiler.ISA.RV64.Lowering.evs, List.mem_singleton] at hev
         subst hev
         trivial
-      | _ => simp [RV64.Lower.evs] at hev
+      | _ => simp [NoCompiler.ISA.RV64.Lowering.evs] at hev
     · exact absurd hpe (notPend l hp)
   case hG =>
     -- `J` along shared steps: `main`'s typed invariant (`Fn.pt_sound`)

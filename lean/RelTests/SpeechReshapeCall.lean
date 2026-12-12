@@ -1,5 +1,5 @@
 import RelTests.Elf.SpeechReshapeMemcpy
-import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.Machine.Abi64
 open NoCompiler.ISA.RV64.Rel
 
@@ -26,7 +26,7 @@ a0–a2 (the reshape tensors are runtime values); 16-byte SP alignment; `P` cove
 48-byte frame below SP and the `src`/`dst` loans of `n` bytes; and the memcpy proof `body`
 under those loans alone. -/
 namespace RelTests.SpeechReshapeCall
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.RV64Mixed
+open NoCompiler NoCompiler.ISA.RV64.Mixed
 
 set_option maxRecDepth 8192
 
@@ -87,7 +87,7 @@ theorem transfer (image : Image) (P : Perm) (s : NoCompiler.State) (fp : Reg →
   exact h0.trans fun _ h => h ▸ h1
 
 /-- Caller continuation at the return address: `mv a0, s1`. -/
-theorem continuation (image : Image) (P : Perm) (v : RV64Mixed.State)
+theorem continuation (image : Image) (P : Perm) (v : NoCompiler.ISA.RV64.Mixed.State)
     (site : image.Binds siteEntries) (pc : v.integer.pc = 0x78980) (live : v.integer.exit = none) :
     Reach image P callerDom (fun w => w.integer.pc = 0x78984 ∧
       w.integer.reg 10 = v.integer.reg 9 ∧ w.integer.mem = v.integer.mem) v := by
@@ -116,7 +116,7 @@ theorem entryChecked (P : Perm) (s : NoCompiler.State) (fp : Reg → Word) (dst 
 
 /-- Transfer, checked entry, delegated memcpy, return and caller continuation. -/
 theorem reshapeCall (image : Image) (P : Perm) (s : NoCompiler.State) (fp : Reg → Word)
-    (dst src n : Word) {returned : RV64Mixed.State → RV64Mixed.State → Prop}
+    (dst src n : Word) {returned : NoCompiler.ISA.RV64.Mixed.State → NoCompiler.ISA.RV64.Mixed.State → Prop}
     (site : image.Binds siteEntries) (pc : s.pc = 0x78978) (live : s.exit = none)
     (a0 : s.reg 10 = dst) (a1 : s.reg 11 = src) (a2 : s.reg 12 = n)
     (spAligned : aligned (s.reg Reg.sp) 16) (frame : NoCompiler.Machine.checkStack P (s.reg Reg.sp) 48 = true)

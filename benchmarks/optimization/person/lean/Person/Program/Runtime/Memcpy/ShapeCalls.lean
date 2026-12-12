@@ -19,8 +19,8 @@ set_option maxHeartbeats 75000
 
 /-- A permission-checked GetTensorShape copy reaches libc's real return
 with the stack restored and the ConvEval save window intact. -/
-theorem shape_memcpy_window_of_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_memcpy_window_of_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -65,8 +65,8 @@ theorem shape_memcpy_window_of_run {OS : Type} {img : RV64Mixed.Image}
 
 /-- The actual shape copy returns to GetTensorShape's linked continuation,
 after restoring its stack and preserving ConvEval's saved caller registers. -/
-theorem shape_memcpy_return_of_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_memcpy_return_of_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done resumed : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -189,9 +189,9 @@ theorem wordcopy_table_of_permissions {P : Perm} {s : State}
 private def shapeResume : List Row :=
   [⟨0x909f8, (.ordinary, 0x00813083)⟩, ⟨0x909fc, (.ordinary, 0x01010113)⟩]
 
-def ShapeResumePC (s : RV64Mixed.State) : Prop := s.integer.pc ∈ shapeResume.map Row.pc
+def ShapeResumePC (s : NoCompiler.ISA.RV64.Mixed.State) : Prop := s.integer.pc ∈ shapeResume.map Row.pc
 
-private theorem shape_no_syscall {img : RV64Mixed.Image} {s : RV64Mixed.State}
+private theorem shape_no_syscall {img : NoCompiler.ISA.RV64.Mixed.Image} {s : NoCompiler.ISA.RV64.Mixed.State}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (inside : s.integer.pc ∈ shapeResume.map Row.pc) :
     img.fetch s.integer.pc ≠ some (.ordinary, 0x00000073) := by
@@ -206,8 +206,8 @@ private theorem shape_no_syscall {img : RV64Mixed.Image} {s : RV64Mixed.State}
   · rw [pc, plan.2.1.1]
     decide
 
-private theorem shape_prefix_hw {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem shape_prefix_hw {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
@@ -218,13 +218,13 @@ private theorem shape_prefix_hw {OS : Type} {img : RV64Mixed.Image}
   | step inside edge _ ih =>
     exact .step inside (NoCompiler.Deployment.Linux.hardware_projection (shape_no_syscall image inside) edge).1 ih
 
-private theorem shape_return_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
+private theorem shape_return_step {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
     {link : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.integer.pc = 0x90a00 ∨ s.integer.pc = 0x90a10)
     (ra : s.integer.reg 1 = link)
     (linkOk : aligned link 2) (even : link &&& ~~~1 = link)
-    (step : RV64Mixed.Step img P s t) :
+    (step : NoCompiler.ISA.RV64.Mixed.Step img P s t) :
     t.integer = s.integer.setPc link := by
   have old : Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00008067) := by
     rw [Person.Program.Original.fetchL]
@@ -235,17 +235,17 @@ private theorem shape_return_step {img : RV64Mixed.Image} {P : Perm} {s t : RV64
     rcases image with rfl | rfl
     · exact old
     · exact (Person.ConvHot.hfetch _ zones.1 zones.2).symm.trans old
-  have decoded : RV64Mixed.decodeFetched (.ordinary, 0x00008067) = some (.integer (.jalr 0 1 0)) := by decide
+  have decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) = some (.integer (.jalr 0 1 0)) := by decide
   have effect := execInteger_of_bound bound decoded step
-  simp only [RV64Mixed.execInteger, ra, RV64.Lower.setReg_zero] at effect
+  simp only [NoCompiler.ISA.RV64.Mixed.execInteger, ra, NoCompiler.ISA.RV64.Lowering.setReg_zero] at effect
   change (if aligned ((link + (0 : Word)) &&& ~~~1) 2
     then some (s.integer.setPc ((link + (0 : Word)) &&& ~~~1)) else none) = some t.integer at effect
   have zero : link + (0 : Word) = link := BitVec.add_zero _
   rw [zero, even, ite_eq_left linkOk] at effect
   exact (Option.some.inj effect).symm
 
-private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+private theorem shape_epilogue_endpoint {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s done : NoCompiler.Deployment.Linux.Config OS} {link : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -271,9 +271,9 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
       · rw [pc] at left ⊢
         exact (Person.ConvHot.hfetch _ (by decide) (by decide)).symm.trans left
     have effect := execInteger_of_bound fetched
-      (show RV64Mixed.decodeFetched (.ordinary, 0x00813083) =
+      (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00813083) =
         some (.integer (.load .ld 1 2 8)) by decide) load
-    simp only [RV64Mixed.execInteger, NoCompiler.exec] at effect
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at effect
     split at effect
     · rename_i align
       have loaded : loadVal .ld s.cpu.integer.mem (ea s.cpu.integer 2 8) = link := saved
@@ -293,9 +293,9 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
       · rw [aPc] at left ⊢
         exact (Person.ConvHot.hfetch _ (by decide) (by decide)).symm.trans left
     have effect := execInteger_of_bound fetched
-      (show RV64Mixed.decodeFetched (.ordinary, 0x01010113) =
+      (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x01010113) =
         some (.integer (.iop .addi 2 2 16)) by decide) pop
-    simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some, aPc] at effect
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Option.map_some, aPc] at effect
     exact (Option.some.inj effect).symm
   have bPc : b.integer.pc = 0x90a00 := by rw [bEq]; rfl
   have final : done.cpu = b := ended_run tail (by rw [bPc]; decide +kernel)
@@ -312,8 +312,8 @@ private theorem shape_epilogue_endpoint {OS : Type} {img : RV64Mixed.Image}
 
 /-- Validate GetTensorShape's own epilogue, including restoration of its
 caller's exact saved link and its caller's stack pointer. -/
-theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_epilogue_of_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s done returned : NoCompiler.Deployment.Linux.Config OS} {link : Word}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -346,8 +346,8 @@ theorem shape_epilogue_of_run {OS : Type} {img : RV64Mixed.Image}
 
 /-- The linked non-null GetTensorShape path returns to its own caller.
 Both nested return edges are actual Linux transitions. -/
-theorem shape_copy_and_return {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_copy_and_return {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {entry done resumed beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -405,8 +405,8 @@ theorem shape_length_fits {s t : State} {offset : Nat} {dims count : Word}
 
 /-- The null-tensor or null-dimensions branch has already performed its
 zero-size header store and restored the stack at the checked prefix cut. -/
-theorem shape_empty_return_effect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_empty_return_effect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -461,8 +461,8 @@ theorem shape_empty_return_effect {OS : Type} {img : RV64Mixed.Image}
     rw [next, State.setPc_mem]
     exact prepared.frame x farStack farOutput
 
-theorem shape_empty_return_of_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_empty_return_of_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s : State} {beforeRet returned : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -481,7 +481,7 @@ theorem shape_empty_return_of_run {OS : Type} {img : RV64Mixed.Image}
 
 /-- All internal states of GetTensorShape and its single verified libc call.
 Returning to a caller outside this domain ends the run immediately. -/
-def ShapeCallPC (s : RV64Mixed.State) : Prop :=
+def ShapeCallPC (s : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   inDom Person.Program.Caller.Plans.ShapeEnter.domain s.integer ∨ s.integer.pc = 0x909f4 ∨
     MemcpyBodyPC s ∨ s.integer.pc = 0xc9ab0 ∨ ShapeResumePC s ∨
     s.integer.pc = 0x90a00 ∨ s.integer.pc = 0x90a10
@@ -490,14 +490,14 @@ set_option maxHeartbeats 350000 in
 /-- A complete actual GetTensorShape run returns to the linked ConvEval
 continuation, preserving its save slots. The runtime heap facts needed for
 this are the footprint bound on the shape payload and the readonly libc table. -/
-theorem shape_call_effect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_call_effect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (outside : ∀ u : RV64Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
+    (outside : ∀ u : NoCompiler.ISA.RV64.Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
     (output : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + BitVec.ofNat 64 offset)
     (size : offset ≤ 192)
     (metadata : ∀ u, Person.Program.Caller.Provenance.ShapeMemcpyEntry s.cpu.integer u →
@@ -586,14 +586,14 @@ theorem shape_call_effect {OS : Type} {img : RV64Mixed.Image}
     have right := wideOutput x far
     omega
 
-theorem shape_call_of_run {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_call_of_run {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {s t : NoCompiler.Deployment.Linux.Config OS} {offset : Nat}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (outside : ∀ u : RV64Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
+    (outside : ∀ u : NoCompiler.ISA.RV64.Mixed.State, u.integer.pc = s.cpu.integer.reg 1 → ¬ ShapeCallPC u)
     (output : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + BitVec.ofNat 64 offset)
     (size : offset ≤ 192)
     (metadata : ∀ u, Person.Program.Caller.Provenance.ShapeMemcpyEntry s.cpu.integer u →
@@ -626,8 +626,8 @@ private theorem shapeCallSitesChecked : helperCalls.all shapeCallSiteCheck = tru
 open Person.Program.Caller.Provenance Person.Program.Caller.Plans in
 /-- Use the checked direct call's record and return link to discharge all
 address constraints on the complete Linux GetTensorShape contract. -/
-theorem shape_call_at_site_effect {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_call_at_site_effect {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {caller : State} {entry returned : NoCompiler.Deployment.Linux.Config OS} {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -647,7 +647,7 @@ theorem shape_call_at_site_effect {OS : Type} {img : RV64Mixed.Image}
   have facts := List.all_eq_true.mp shapeCallSitesChecked _ site
   simp only [shapeCallSiteCheck, decide_eq_true_eq] at facts
   obtain ⟨size, alignedLink, notPrep, notEntry, notMemcpy, notMemcpyEnd, notRestore, notRet, notNull⟩ := facts
-  have outside (u : RV64Mixed.State) (pc : u.integer.pc = entry.cpu.integer.reg 1) :
+  have outside (u : NoCompiler.ISA.RV64.Mixed.State) (pc : u.integer.pc = entry.cpu.integer.reg 1) :
       ¬ ShapeCallPC u := by
     have actual := pc.trans link.link
     intro active
@@ -675,8 +675,8 @@ theorem shape_call_at_site_effect {OS : Type} {img : RV64Mixed.Image}
     exact (frame x (by rwa [link.sp])).trans (congrFun link.mem x)
 
 open Person.Program.Caller.Provenance Person.Program.Caller.Plans in
-theorem shape_call_at_site {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem shape_call_at_site {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
     {caller : State} {entry returned : NoCompiler.Deployment.Linux.Config OS} {call : HelperCall}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)

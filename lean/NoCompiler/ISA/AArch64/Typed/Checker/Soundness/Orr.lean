@@ -4,13 +4,13 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 Lemma 2 for `orrInfo`: `orr rd, rn, rm` of two registers writes a word whose low `k ≤ 4` bits
 are zero iff both operands' are (`orBit`), and `valInfo'` (`valInfo`, else `orrInfo`).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem exec_orr_reg (w : RegWidth) (rd rn rm : Arm64.Reg) (s : Arm64.State) :
     exec (.logicalShift w .ORR rd rn rm .LSL 0) s =
       (s.writeReg64 rd (atWidth w (atWidth w (s.readReg64 rn) ||| atWidth w (s.readReg64 rm)))).advancePC := by
-  cases w <;> simp [A64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
+  cases w <;> simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, State.writeReg, State.readReg, evalLogical, shiftVal, shift64,
     shift32, atWidth, State.readReg32]
 
 /-- The low `k ≤ wBits w` bits of the `orr` result are zero iff both operands' are. -/
@@ -100,4 +100,4 @@ theorem valInfo'_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
   · exact orrInfo_sound C h hpc hv hs
   · exact valInfo_sound C h hpc (hvi.trans (by simpa [Option.orElse] using hv)) hs
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

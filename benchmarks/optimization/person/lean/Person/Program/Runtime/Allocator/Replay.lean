@@ -27,16 +27,16 @@ private theorem int_sound {p : Perm} {s : State} {i : Instr} (ok : intOK p s i =
   · contradiction
   all_goals trivial
 
-private def opOK (p : Perm) (s : RV64Mixed.State) : RV64Mixed.Operation → Bool
+private def opOK (p : Perm) (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.Operation → Bool
   | .integer i => intOK p s.integer i
-  | .lr double _ rs => covers (p.rd ++ p.wr) (s.integer.reg rs) (RV64Mixed.amoBytes double)
-  | .sc double _ rs _ => covers p.wr (s.integer.reg rs) (RV64Mixed.amoBytes double)
-  | .amo _ double _ rs _ => covers p.wr (s.integer.reg rs) (RV64Mixed.amoBytes double)
+  | .lr double _ rs => covers (p.rd ++ p.wr) (s.integer.reg rs) (NoCompiler.ISA.RV64.Mixed.amoBytes double)
+  | .sc double _ rs _ => covers p.wr (s.integer.reg rs) (NoCompiler.ISA.RV64.Mixed.amoBytes double)
+  | .amo _ double _ rs _ => covers p.wr (s.integer.reg rs) (NoCompiler.ISA.RV64.Mixed.amoBytes double)
   | _ => false
 
-private theorem op_sound {p : Perm} {s : RV64Mixed.State} {op : RV64Mixed.Operation}
-    (ok : opOK p s op = true) : RV64Mixed.Allowed p op s := by
-  cases op <;> simp only [opOK, RV64Mixed.Allowed] at ok ⊢
+private theorem op_sound {p : Perm} {s : NoCompiler.ISA.RV64.Mixed.State} {op : NoCompiler.ISA.RV64.Mixed.Operation}
+    (ok : opOK p s op = true) : NoCompiler.ISA.RV64.Mixed.Allowed p op s := by
+  cases op <;> simp only [opOK, NoCompiler.ISA.RV64.Mixed.Allowed] at ok ⊢
   · exact int_sound ok
   all_goals try contradiction
   · obtain ⟨_, member, spans⟩ := covers_sound ok
@@ -50,8 +50,8 @@ private theorem op_sound {p : Perm} {s : RV64Mixed.State} {op : RV64Mixed.Operat
 /-- Replay a VM-checked allocator interval, including RISC-V AMO and
 LR/SC instructions and the reservation maintained by the machine state. -/
 noncomputable def allocatorWalkUntil (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSStartup.OS)
-    (stopAt : Word → RV64Mixed.Width × BitVec 32 → Bool) :
-    Nat → RV64Mixed.State → Option RV64Mixed.State
+    (stopAt : Word → NoCompiler.ISA.RV64.Mixed.Width × BitVec 32 → Bool) :
+    Nat → NoCompiler.ISA.RV64.Mixed.State → Option NoCompiler.ISA.RV64.Mixed.State
   | 0, _ => none
   | n + 1, s =>
     if s.integer.exit != none then none else
@@ -60,18 +60,18 @@ noncomputable def allocatorWalkUntil (candidate : Bool) (os : NoCompiler.Deploym
       | some raw =>
         if stopAt s.integer.pc raw then some s
         else
-          match RV64Mixed.decodeFetched raw with
+          match NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | none => none
           | some op =>
             if covers os.vm.execRegions s.integer.pc raw.1.bytes.toNat && opOK os.vm.perm s op then
-              match RV64Mixed.exec raw.1 op s with
+              match NoCompiler.ISA.RV64.Mixed.exec raw.1 op s with
               | none => none
               | some u => allocatorWalkUntil candidate os stopAt n u
             else none
 
 theorem allocator_walk_until_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {stopAt : Word → RV64Mixed.Width × BitVec 32 → Bool}
-    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
+    {stopAt : Word → NoCompiler.ISA.RV64.Mixed.Width × BitVec 32 → Bool}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : NoCompiler.ISA.RV64.Mixed.State} (fuel : Nat)
     (checked : allocatorWalkUntil candidate os stopAt fuel s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
       (.current ⟨s, os⟩) (.current ⟨t, os⟩) ∧
@@ -91,12 +91,12 @@ theorem allocator_walk_until_sound {candidate : Bool} {os : NoCompiler.Deploymen
         · simp [fetched, stop] at checked
           subst t
           exact ⟨.refl _, ⟨raw, actual, stop⟩, live⟩
-        · cases decoded : RV64Mixed.decodeFetched raw with
+        · cases decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
           | none => simp only [fetched, ite_eq_right stop, decoded, reduceCtorEq] at checked
           | some op =>
             by_cases allowed : (covers os.vm.execRegions s.integer.pc raw.1.bytes.toNat &&
                 opOK os.vm.perm s op) = true
-            · cases effect : RV64Mixed.exec raw.1 op s with
+            · cases effect : NoCompiler.ISA.RV64.Mixed.exec raw.1 op s with
               | none => simp only [fetched, ite_eq_right stop, decoded, ite_eq_left allowed, effect, reduceCtorEq] at checked
               | some u =>
                 simp only [fetched, ite_eq_right stop, decoded, ite_eq_left allowed, effect, reduceCtorEq] at checked
@@ -119,7 +119,7 @@ noncomputable def allocatorWalk (candidate : Bool) (os : NoCompiler.Deployment.L
   allocatorWalkUntil candidate os (fun _ raw => raw == (.ordinary, 0x73#32))
 
 theorem allocator_walk_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : NoCompiler.ISA.RV64.Mixed.State} (fuel : Nat)
     (checked : allocatorWalk candidate os fuel s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
       (.current ⟨s, os⟩) (.current ⟨t, os⟩) ∧

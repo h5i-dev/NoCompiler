@@ -58,12 +58,12 @@ def Q (Pt : (Word → Prop) → NoCompiler.State → Prop) (s : NoCompiler.State
   ∃ Z l, Entry Drc Person.ConvHot.ec l ∧ Pr Pt Z l ∧ AgZ Z l s
 
 /-- The registers observed at the return site (live there by the dead map). -/
-abbrev Vret : RV64MixedLower.Reg → Bool := vAt K 0x8be18
+abbrev Vret : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool := vAt K 0x8be18
 
 /-- What the ends satisfy. -/
 def Obs (l : NoCompiler.State) (s' r' : NoCompiler.State) : Prop :=
   MAgree Vret (fun _ => true) (fun x => (Spec.stackRegion l 2400).mem x)
-    (RV64.Lower.view s') (RV64.Lower.view r')
+    (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- **The caller's contract at conv's entry** (an assumption on the environment): conv is called
     from its one call site (`ra = 0x8be18`, after `jal` at 0x8be14), with arguments meeting its

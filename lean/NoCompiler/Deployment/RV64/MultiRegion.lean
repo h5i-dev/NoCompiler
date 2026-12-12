@@ -29,7 +29,7 @@ The domains must be disjoint (or equal: a region listed twice is harmless).
 namespace NoCompiler.Deployment.RV64.MultiRegion
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
-open NoCompiler.Rel.RV64Mixed (Image)
+open NoCompiler.ISA.RV64.Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks regionDL regionDR outsAll)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
 
@@ -51,7 +51,7 @@ abbrev Seg.Total {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop} (g : Seg E
 
 /-- The entry condition of a typed region: `sp` 16-aligned, `ra` 4-aligned and outside the region,
     and the original's precondition (the conclusion of `EntryHypM`). -/
-def typedPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (l : RV64Mixed.State) : Prop :=
+def typedPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
     ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
@@ -148,12 +148,12 @@ theorem regionSegRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : W
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     NoCompiler.ISA.RV64.Rel.Replacement.Context.agree_of_obs (V := fun _ => true) (F := fun _ => true) ho rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 run) (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
@@ -166,7 +166,7 @@ variable {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
 
 /-- The entry condition of a typed region whose candidate reads memory: `typedPre`, with the
     candidate's readable bytes for the same signature argument missing `Z`. -/
-def typedPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : RV64Mixed.State) :
+def typedPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : NoCompiler.ISA.RV64.Mixed.State) :
     Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
@@ -224,7 +224,7 @@ theorem typedSegRd_total {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (
 /-- A memory-free candidate (`noFpR`) satisfies the read condition for every `Z`: `typedPre`
     gives `typedPreRd`, so `typedSegRd` covers every region `typedSeg` covers. -/
 theorem typedPreRd_of_noFp {fL fR : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} (hfp : noFpR fR = true)
-    {l : RV64Mixed.State} (h : typedPre fL T l) : typedPreRd fL fR T Z l := by
+    {l : NoCompiler.ISA.RV64.Mixed.State} (h : typedPre fL T l) : typedPreRd fL fR T Z l := by
   obtain ⟨h1, h2, h3, a, ha⟩ := h
   exact ⟨h1, h2, h3, a, ha, fun y hy => absurd hy (readable_noFp hfp T a l.integer y)⟩
 
@@ -298,7 +298,7 @@ variable {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
 /-- The entry condition of a region certificate on the mixed machine: `sp` 16-aligned, `ra`
     4-aligned and outside the region, and `P Z` of the integer state. -/
 def eqPre (D : Dom) (P : (Word → Prop) → NoCompiler.State → Prop) (Z : Word → Prop)
-    (l : RV64Mixed.State) : Prop :=
+    (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ D.mem (l.integer.reg Reg.ra) ∧ P Z l.integer
 
@@ -341,7 +341,7 @@ theorem Seg.ofEq_total {cL cR : Code} {D : Dom} {e : Word}
     (Seg.ofEq (E := E) (Z := Z) h hbL hbR).e = e := rfl
 
 /-- `typedPre` is `eqPre` of the signature precondition. -/
-theorem eqPre_sigPre {fL : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {l : RV64Mixed.State} :
+theorem eqPre_sigPre {fL : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {l : NoCompiler.ISA.RV64.Mixed.State} :
     eqPre (regionDL fL []) (sigPre fL T) Z l ↔ typedPre fL T l := Iff.rfl
 
 end
@@ -361,7 +361,7 @@ theorem mem_unionD {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
 /-! ## Hypotheses and the relation -/
 
 section
-variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : RV64Mixed.State) (Z : Word → Prop)
+variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop)
   (gs : List (Seg E imgL imgR Z))
 
 /-- Pairwise the regions' domains are disjoint (or the same region listed twice). -/
@@ -378,40 +378,40 @@ def CfiHyps : Prop := ∀ g ∈ gs, CfiHyp E imgL P s0 g.D g.e
 
 /-- The relation at segment boundaries: the left state reached, every region entered only at its
     entry, the two states equal but for memory in `Z`. -/
-abbrev InvMM (l r : RV64Mixed.State) : Prop :=
+abbrev InvMM (l r : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   ReachedM E imgL P s0 l ∧ AgM Z l r ∧ ∀ g ∈ gs, AtEntry g.D g.e l
 
 end
 
-variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State} {Z : Word → Prop}
+variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State} {Z : Word → Prop}
   {gs : List (Seg E imgL imgR Z)}
 
 private theorem missHyp_of_rv64 {D : Dom} (h : MissHypM E imgL P s0 D Z) :
     NoCompiler.Rel.Replacement.MultiRegion.MissHyp rv64Mach E imgL P s0 D Z := by
-  intro (l : RV64Mixed.State) reach hl hD (i : RV64Mixed.Width × RV64Mixed.Operation) ops hfi hlops e he
+  intro (l : NoCompiler.ISA.RV64.Mixed.State) reach hl hD (i : NoCompiler.ISA.RV64.Mixed.Width × NoCompiler.ISA.RV64.Mixed.Operation) ops hfi hlops e he
   change rv64Fetch imgL l.integer.pc = some i at hfi
   unfold rv64Fetch at hfi
   cases hf : imgL.fetch l.integer.pc with
   | none => rw [hf] at hfi; cases hfi
   | some raw =>
     rw [hf, Option.bind_some] at hfi
-    cases hd : RV64Mixed.decodeFetched raw with
+    cases hd : NoCompiler.ISA.RV64.Mixed.decodeFetched raw with
     | none => rw [hd] at hfi; cases hfi
     | some op =>
       rw [hd] at hfi
       simp only [Option.map_some, Option.some.injEq] at hfi
       subst hfi
-      have hrun := RV64MixedLower.lower_run (raw.1, op) ops l hlops
-      have he' : e ∈ RV64MixedLower.evs (raw.1, op) l := by
-        have : (MOp.run RV64MixedLower.sem ops (RV64MixedLower.view l)).2 =
-            RV64MixedLower.evs (raw.1, op) l := congrArg Prod.snd hrun
+      have hrun := NoCompiler.ISA.RV64.Lowering.Mixed.lower_run (raw.1, op) ops l hlops
+      have he' : e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l := by
+        have : (MOp.run NoCompiler.ISA.RV64.Lowering.Mixed.sem ops (NoCompiler.ISA.RV64.Lowering.Mixed.view l)).2 =
+            NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l := congrArg Prod.snd hrun
         rwa [← this]
       exact h l reach hl hD raw op hf hd e he'
 
 /-- **The end of a region's run is at every other region's entry**: delegates to
     `NoCompiler.Rel.Replacement.MultiRegion.atEntry_end rv64Mach`. -/
 theorem atEntry_end (g h : Seg E imgL imgR Z) (hgh : h.D = g.D ∨ ∀ pc, g.D.mem pc → ¬ h.D.mem pc)
-    (hcfi : CfiHyp E imgL P s0 h.D h.e) (hsub : ∀ pc, g.D.mem pc → P.mem pc) {u v : RV64Mixed.State}
+    (hcfi : CfiHyp E imgL P s0 h.D h.e) (hsub : ∀ pc, g.D.mem pc → P.mem pc) {u v : NoCompiler.ISA.RV64.Mixed.State}
     (run : Core.Run (stepM E imgL) (fun w => inDom g.D w.integer) u v) :
     ReachedM E imgL P s0 u → (inDom g.D u.integer ∨ AtEntry h.D h.e u) → AtEntry h.D h.e v :=
   NoCompiler.Rel.Replacement.MultiRegion.atEntry_end rv64Mach g h hgh hcfi hsub run
@@ -437,7 +437,7 @@ theorem segMM (hdisj : Disjoint E imgL imgR Z gs)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (htot : ∀ g ∈ gs, g.Total)
     (hcfi : CfiHyps E imgL imgR P s0 Z gs) (hentry : EntryHyps E imgL imgR P s0 Z gs)
     (hmiss : MissHypM E imgL P s0 (unionD gs) Z) (hsys : SysHypM E imgL imgR P s0 Z)
-    (l r : RV64Mixed.State) (inv : InvMM E imgL imgR P s0 Z gs l r) (hr : inP P r) :
+    (l r : NoCompiler.ISA.RV64.Mixed.State) (inv : InvMM E imgL imgR P s0 Z gs l r) (hr : inP P r) :
     ∃ l' r' r1, stepM E imgR r r1 ∧ Core.Steps (stepM E imgR) (inP P) r1 r' ∧
       InvMM E imgL imgR P s0 Z gs l' r' :=
   NoCompiler.Rel.Replacement.MultiRegion.segMM rv64Mach hdisj
@@ -445,7 +445,7 @@ theorem segMM (hdisj : Disjoint E imgL imgR Z gs)
     (missHyp_of_rv64 hmiss) hsys l r inv hr
 
 /-- The start relation: `s0` in no region strictly inside (H-cfi's start clause). -/
-theorem inv_start (hcfi : CfiHyps E imgL imgR P s0 Z gs) {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0) :
+theorem inv_start (hcfi : CfiHyps E imgL imgR P s0 Z gs) {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0) :
     InvMM E imgL imgR P s0 Z gs s0 r0 :=
   NoCompiler.Rel.Replacement.MultiRegion.inv_start rv64Mach hcfi ag0
 
@@ -454,11 +454,11 @@ theorem inv_start (hcfi : CfiHyps E imgL imgR P s0 Z gs) {r0 : RV64Mixed.State} 
 theorem prefixMM (hdisj : Disjoint E imgL imgR Z gs)
     (hfetch : ∀ pc, ¬ (unionD gs).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.D.mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (htot : ∀ g ∈ gs, g.Total)
     (hcfi : CfiHyps E imgL imgR P s0 Z gs) (hentry : EntryHyps E imgL imgR P s0 Z gs)
     (hmiss : MissHypM E imgL P s0 (unionD gs) Z) (hsys : SysHypM E imgL imgR P s0 Z)
-    {x : RV64Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
+    {x : NoCompiler.ISA.RV64.Mixed.State} (hx : Core.Steps (stepM E imgR) (inP P) r0 x) :
     ∃ l r, ReachedM E imgL P s0 l ∧ Core.Steps (stepM E imgR) (inP P) x r ∧ AgM Z l r :=
   NoCompiler.Rel.Replacement.MultiRegion.prefixMM rv64Mach hdisj
     (fun pc h => by dsimp only [rv64Mach, rv64Fetch]; rw [hfetch pc h]) hsub ag0 hsafe htot hcfi hentry
@@ -469,7 +469,7 @@ theorem prefixMM (hdisj : Disjoint E imgL imgR Z gs)
 theorem refineMM (hdisj : Disjoint E imgL imgR Z gs)
     (hfetch : ∀ pc, ¬ (unionD gs).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ g ∈ gs, ∀ pc, g.D.mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyps E imgL imgR P s0 Z gs) (hentry : EntryHyps E imgL imgR P s0 Z gs)
     (hmiss : MissHypM E imgL P s0 (unionD gs) Z) (hsys : SysHypM E imgL imgR P s0 Z) :
@@ -502,7 +502,7 @@ theorem refineMM_one {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : 
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fL []).mem pc → P.mem pc)
-    {r0 : RV64Mixed.State} (ag0 : AgM Z s0 r0)
+    {r0 : NoCompiler.ISA.RV64.Mixed.State} (ag0 : AgM Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0) (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL []) fL.entry) (hentry : EntryHypM E imgL P s0 fL T)
     (hmiss : MissHypM E imgL P s0 (regionDL fL []) Z) (hsys : SysHypM E imgL imgR P s0 Z) :

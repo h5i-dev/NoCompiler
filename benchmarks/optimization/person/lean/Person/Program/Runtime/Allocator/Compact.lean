@@ -100,7 +100,7 @@ theorem binsMemoryClosed_eq (n : Nat) (bound : 16 * n + 16 < 2 ^ 64) (base : Wor
         rfl
       · rw [ite_eq_right inside, ite_eq_right (by omega)]
 
-def compactBins (n : Nat) (s : RV64Mixed.State) : RV64Mixed.State :=
+def compactBins (n : Nat) (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   match n with
   | 0 => s
   | n + 1 =>
@@ -111,7 +111,7 @@ def compactBins (n : Nat) (s : RV64Mixed.State) : RV64Mixed.State :=
         pc := 0xc56cc
         mem := binsMemory (n + 1) base s.integer.mem}}
 
-theorem compactBins_eq (n : Nat) (s : RV64Mixed.State) :
+theorem compactBins_eq (n : Nat) (s : NoCompiler.ISA.RV64.Mixed.State) :
     compactBins n s = binsBatch n s := by
   induction n generalizing s with
   | zero => rfl
@@ -139,13 +139,13 @@ theorem compactBins_eq (n : Nat) (s : RV64Mixed.State) :
       simp only [compactBins, read, mem, regs, upd, total]
       rfl
 
-def fastCompactBins (n : Nat) (s : RV64Mixed.State) : RV64Mixed.State :=
+def fastCompactBins (n : Nat) (s : NoCompiler.ISA.RV64.Mixed.State) : NoCompiler.ISA.RV64.Mixed.State :=
   match n with
   | 0 => s
   | n + 1 => { (compactBins (n + 1) s) with integer :=
       ((compactBins (n + 1) s).integer.setMem (binsMemoryFast (n + 1) (s.integer.reg 15) s.integer.mem)) }
 
-theorem fastCompactBins_eq (n : Nat) (s : RV64Mixed.State) :
+theorem fastCompactBins_eq (n : Nat) (s : NoCompiler.ISA.RV64.Mixed.State) :
     fastCompactBins n s = binsBatch n s := by
   rw [← compactBins_eq]
   cases n with

@@ -201,7 +201,7 @@ private theorem copy_replay {site : AddSite} {s t : State}
   subst t
   exact proved
 
-theorem binding {img : RV64Mixed.Image} (site : AddSite)
+theorem binding {img : NoCompiler.ISA.RV64.Mixed.Image} (site : AddSite)
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img (codeAt site) = true := by
   have left : bindB Person.Program.Original.imgL (codeAt site) = true := by
     rw [bindB_eq, Person.Program.Original.fetchL]
@@ -218,8 +218,8 @@ theorem binding {img : RV64Mixed.Image} (site : AddSite)
     have safe := of_decide_eq_true (List.all_eq_true.mp unchanged k (List.mem_range.mpr hk))
     exact (Person.ConvHot.hfetch _ safe.1 safe.2).symm
 
-theorem copy_at_site {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem copy_at_site {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {site : AddSite}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
@@ -238,8 +238,8 @@ theorem copy_at_site {OS : Type} {img : RV64Mixed.Image}
 
 /-- The inlined resolver insertion copies the actual ConvEval callback
 from the temporary record into the allocated 56-byte registration slot. -/
-theorem copy_into_resolver {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem copy_into_resolver {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
@@ -589,7 +589,7 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
     · contradiction
   · contradiction
 
-private theorem bindLookup {img : RV64Mixed.Image}
+private theorem bindLookup {img : NoCompiler.ISA.RV64.Mixed.Image}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) : bindB img code = true := by
   have source : bindB Person.Program.Original.imgL code = true := by
     rw [bindB_eq, Person.Program.Original.fetchL]
@@ -607,8 +607,8 @@ private theorem bindLookup {img : RV64Mixed.Image}
 
 /-- Complete a live resolver call including its exact return to whichever
 linked caller supplied the aligned continuation. -/
-theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem lookup_tag_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
@@ -631,10 +631,10 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
       (conv : ¬ Person.ConvHot.Dc.mem addr) (requant : ¬ Person.ConvHot.Dq.mem addr) :
       t.cpu.integer = ret.cpu.integer.setPc (s.cpu.integer.reg 1) :=
     ordinary_process_effect image here fetched conv requant
-      (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
+      (show NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x00008067) =
         some (.integer (.jalr 0 1 0)) by decide) (by decide)
       (by
-        simp only [RV64Mixed.execInteger, ra, RV64.Lower.setReg_zero]
+        simp only [NoCompiler.ISA.RV64.Mixed.execInteger, ra, NoCompiler.ISA.RV64.Lowering.setReg_zero]
         change (if aligned ((s.cpu.integer.reg 1 + 0) &&& ~~~1#64) 2 then
           some (ret.cpu.integer.setPc ((s.cpu.integer.reg 1 + 0) &&& ~~~1#64)) else none) = _
         have zero : s.cpu.integer.reg 1 + (0 : Word) = s.cpu.integer.reg 1 := BitVec.add_zero _
@@ -660,8 +660,8 @@ theorem lookup_tag_process {OS : Type} {img : RV64Mixed.Image}
 
 /-- Resolve the live Conv2D registration and follow the actual returning
 edge of FindOp back into the node population routine. -/
-theorem lookup_process {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
+theorem lookup_process {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {exec : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s ret t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)

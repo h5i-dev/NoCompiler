@@ -27,7 +27,7 @@ the file); it rules out a function-pointer table, a relocation and an `la`.
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Deployment.RV64.Elf (PTree getP leafByte toByte fetchG fetchG_congr)
 
 /-! ## The two-leaf reader -/
@@ -259,7 +259,7 @@ end NoCompiler.Deployment.RV64
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 
 /-- The link address written to `ra` by an instruction decoded at `pc`. -/
 def raLinkAt (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Option Word :=
@@ -295,19 +295,19 @@ def pairJump (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Option
 
 private theorem upperOf_step {i : Instr} {w : Width} {s t : State} {r : Reg} {upper : Word}
     (hb : upperOf s.pc i = some (r, upper)) (hr : r ≠ 0)
-    (run : RV64Mixed.execInteger w i s = some t) : t.pc = s.pc + w.bytes ∧ t.reg r = upper := by
+    (run : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some t) : t.pc = s.pc + w.bytes ∧ t.reg r = upper := by
   cases i <;> simp [upperOf] at hb
   all_goals
     obtain ⟨rfl, rfl⟩ := hb
-    simp [RV64Mixed.execInteger, NoCompiler.exec] at run
+    simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec] at run
     subst t
     exact ⟨rfl, by simp only [setPc_reg, State.reg_setReg_same _ _ _ hr]⟩
 
 /-- A checked pair gives the target of two consecutive hardware steps at its addresses. -/
-theorem pairJump_sound {img : Image} {P : Perm} {a b c : RV64Mixed.State} {pc target : Word}
+theorem pairJump_sound {img : Image} {P : Perm} {a b c : NoCompiler.ISA.RV64.Mixed.State} {pc target : Word}
     (hpair : pairJump img.fetch a.integer.pc = some (pc, target))
-    (first : RV64Mixed.Step img P a b)
-    (second : RV64Mixed.Step img P b c) : b.integer.pc = pc ∧ c.integer.pc = target := by
+    (first : NoCompiler.ISA.RV64.Mixed.Step img P a b)
+    (second : NoCompiler.ISA.RV64.Mixed.Step img P b c) : b.integer.pc = pc ∧ c.integer.pc = target := by
   obtain ⟨raw, op, hf, hd, allowed, he⟩ := step_inv first
   obtain ⟨raw', op', hf', hd', allowed', he'⟩ := step_inv second
   simp only [pairJump, hf, hd] at hpair

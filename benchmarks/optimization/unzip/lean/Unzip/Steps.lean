@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 
 /-!
 One-step effects of the instruction forms of the two crc32 bodies (`Unzip.Code`), as state
@@ -88,7 +88,7 @@ theorem awc_add (x y : BitVec 64) : (AddWithCarry64 x y false).1 = x + y := by
 
 /-- The unfolding used by every lemma below. -/
 macro "step_simp" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
-  (simp [A64.exec, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+  (simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
     evalAddrMode, Arm64.State.readReg64, Arm64.State.readReg32, Arm64.State.readReg,
     Arm64.State.writeReg, Arm64.State.writeReg32, Arm64.State.writeReg64, Arm64.State.advancePC,
     Arm64.State.setPC, Arm64.State.setPState, Arm64.Memory.readSized, Arm64.RegFile.read,
@@ -101,28 +101,28 @@ macro "step_simp" "[" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic
 
 theorem exec_ldrb_off (s : Arm64.State) (t n : BitVec 5) (off : BitVec 64) (ht : t ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldr .W32 .B8 false (.gpr t) (.Offset (.gpr n) off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldr .W32 .B8 false (.gpr t) (.Offset (.gpr n) off)) s =
       if s.mem.canRead (rg s n + off) 1 then
         (setR s t ((s.mem.read8 (rg s n + off)).setWidth 64)).advancePC
       else fault s "permission fault" := by
   step_simp [ht, hn]
 theorem exec_ldrb_post (s : Arm64.State) (t n : BitVec 5) (off : BitVec 64) (ht : t ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldr .W32 .B8 false (.gpr t) (.PostIndex (.gpr n) off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldr .W32 .B8 false (.gpr t) (.PostIndex (.gpr n) off)) s =
       if s.mem.canRead (rg s n) 1 then
         (setR (setR s n (rg s n + off)) t ((s.mem.read8 (rg s n)).setWidth 64)).advancePC
       else fault s "permission fault" := by
   step_simp [ht, hn]
 theorem exec_ldr_post (s : Arm64.State) (t n : BitVec 5) (off : BitVec 64) (ht : t ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.PostIndex (.gpr n) off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.PostIndex (.gpr n) off)) s =
       if s.mem.canRead (rg s n) 8 then
         (setR (setR s n (rg s n + off)) t (s.mem.read64 (rg s n))).advancePC
       else fault s "permission fault" := by
   step_simp [ht, hn]
 theorem exec_ldr_lsl3 (s : Arm64.State) (t n m : BitVec 5) (ht : t ≠ 31#5) (hn : n ≠ 31#5)
     (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.RegOffset (.gpr n) (.gpr m) .UXTX 3)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.RegOffset (.gpr n) (.gpr m) .UXTX 3)) s =
       if s.mem.canRead (rg s n + extendVal .W64 (rg s m) .UXTX 3) 8 then
         (setR s t (s.mem.read64 (rg s n + extendVal .W64 (rg s m) .UXTX 3))).advancePC
       else fault s "permission fault" := by
@@ -131,40 +131,40 @@ theorem exec_ldr_lsl3 (s : Arm64.State) (t n m : BitVec 5) (ht : t ≠ 31#5) (hn
 /-! ### Data processing -/
 
 theorem exec_cmp_imm (s : Arm64.State) (n : BitVec 5) (imm : BitVec 12) (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.addSubImm .W64 .SUBS .xzr (.gpr n) imm false) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.addSubImm .W64 .SUBS .xzr (.gpr n) imm false) s =
       (setFl s (subsFl (rg s n) (imm.setWidth 64))).advancePC := by
   step_simp [hn]
 theorem exec_subs_imm (s : Arm64.State) (d n : BitVec 5) (imm : BitVec 12) (hd : d ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.addSubImm .W64 .SUBS (.gpr d) (.gpr n) imm false) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.addSubImm .W64 .SUBS (.gpr d) (.gpr n) imm false) s =
       (setFl (setR s d (rg s n - imm.setWidth 64)) (subsFl (rg s n) (imm.setWidth 64))).advancePC := by
   step_simp [hd, hn]
 theorem exec_sub_imm (s : Arm64.State) (d n : BitVec 5) (imm : BitVec 12) (hd : d ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.addSubImm .W64 .SUB (.gpr d) (.gpr n) imm false) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.addSubImm .W64 .SUB (.gpr d) (.gpr n) imm false) s =
       (setR s d (rg s n - imm.setWidth 64)).advancePC := by
   step_simp [hd, hn]
 theorem exec_add_imm (s : Arm64.State) (d n : BitVec 5) (imm : BitVec 12) (hd : d ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.addSubImm .W64 .ADD (.gpr d) (.gpr n) imm false) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.addSubImm .W64 .ADD (.gpr d) (.gpr n) imm false) s =
       (setR s d (rg s n + imm.setWidth 64)).advancePC := by
   step_simp [hd, hn]
 theorem exec_mvn_w (s : Arm64.State) (d m : BitVec 5) (hd : d ≠ 31#5) (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.logicalShift .W32 .ORN (.gpr d) .xzr (.gpr m) .LSL 0) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.logicalShift .W32 .ORN (.gpr d) .xzr (.gpr m) .LSL 0) s =
       (setR s d ((~~~ (rg s m).setWidth 32).setWidth 64)).advancePC := by
   step_simp [hd, hm]
 theorem exec_mov (s : Arm64.State) (d m : BitVec 5) (hd : d ≠ 31#5) (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.logicalShift .W64 .ORR (.gpr d) .xzr (.gpr m) .LSL 0) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.logicalShift .W64 .ORR (.gpr d) .xzr (.gpr m) .LSL 0) s =
       (setR s d (rg s m)).advancePC := by
   step_simp [hd, hm]
 theorem exec_eor_w (s : Arm64.State) (d n m : BitVec 5) (hd : d ≠ 31#5) (hn : n ≠ 31#5)
     (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.logicalShift .W32 .EOR (.gpr d) (.gpr n) (.gpr m) .LSL 0) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.logicalShift .W32 .EOR (.gpr d) (.gpr n) (.gpr m) .LSL 0) s =
       (setR s d (((rg s n).setWidth 32 ^^^ (rg s m).setWidth 32).setWidth 64)).advancePC := by
   step_simp [hd, hn, hm]
 theorem exec_eor_w_lsr8 (s : Arm64.State) (d n m : BitVec 5) (hd : d ≠ 31#5) (hn : n ≠ 31#5)
     (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.logicalShift .W32 .EOR (.gpr d) (.gpr n) (.gpr m) .LSR 8) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.logicalShift .W32 .EOR (.gpr d) (.gpr n) (.gpr m) .LSR 8) s =
       (setR s d (((rg s n).setWidth 32 ^^^ ((rg s m).setWidth 32 >>> 8)).setWidth 64)).advancePC := by
   have e : ∀ x : BitVec 64, BitVec.setWidth 64 (BitVec.setWidth 32 (BitVec.setWidth 64 (BitVec.setWidth 32 x) >>> 8)) =
       BitVec.setWidth 64 (BitVec.setWidth 32 x) >>> 8 := by
@@ -176,34 +176,34 @@ theorem exec_eor_w_lsr8 (s : Arm64.State) (d n m : BitVec 5) (hd : d ≠ 31#5) (
   step_simp [hd, hn, hm, e]
 theorem exec_and_imm (s : Arm64.State) (d n : BitVec 5) (mask : BitVec 64) (hd : d ≠ 31#5)
     (hn : n ≠ 31#5) :
-    A64.exec (Arm64.Instr.logicalImm .W64 .AND (.gpr d) (.gpr n) mask) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.logicalImm .W64 .AND (.gpr d) (.gpr n) mask) s =
       (setR s d (rg s n &&& mask)).advancePC := by
   step_simp [hd, hn]
 theorem exec_crc32 (s : Arm64.State) (sz : MemWidth) (d n m : BitVec 5) (hd : d ≠ 31#5)
     (hn : n ≠ 31#5) (hm : m ≠ 31#5) :
-    A64.exec (Arm64.Instr.crc32 false sz (.gpr d) (.gpr n) (.gpr m)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.crc32 false sz (.gpr d) (.gpr n) (.gpr m)) s =
       (setR s d ((evalCrc32 false sz ((rg s n).setWidth 32) (rg s m)).setWidth 64)).advancePC := by
   step_simp [hd, hn, hm]
 
 /-! ### Branches -/
 
 theorem exec_bcond (s : Arm64.State) (c : CondCode) (off : BitVec 64) :
-    A64.exec (Arm64.Instr.bCond c off) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.bCond c off) s =
       if ConditionHolds c s.pstate then s.setPC (s.pc + off) else s.advancePC := by
   step_simp []
 theorem exec_cbz (s : Arm64.State) (t : BitVec 5) (off : BitVec 64) (ht : t ≠ 31#5) :
-    A64.exec (Arm64.Instr.cbz .W64 false (.gpr t) off) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.cbz .W64 false (.gpr t) off) s =
       if rg s t = 0#64 then s.setPC (s.pc + off) else s.advancePC := by
   step_simp [ht]
 theorem exec_ret (s : Arm64.State) :
-    A64.exec (Arm64.Instr.ret (.gpr 30#5)) s = s.setPC (rg s 30#5) := by
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ret (.gpr 30#5)) s = s.setPC (rg s 30#5) := by
   step_simp []
 
 /-! ### The epilogue (`sp`-based) -/
 
 theorem exec_ldp_off_sp (s : Arm64.State) (a b : BitVec 5) (off : BitVec 64) (ha : a ≠ 31#5)
     (hb : b ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldp .W64 false (.gpr a) (.gpr b) (.Offset .sp off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldp .W64 false (.gpr a) (.gpr b) (.Offset .sp off)) s =
       if s.spAligned then
         if s.mem.canRead (s.sp + off) 8 && s.mem.canRead (s.sp + off + 8#64) 8 then
           (setR (setR s a (s.mem.read64 (s.sp + off))) b (s.mem.read64 (s.sp + off + 8#64))).advancePC
@@ -212,7 +212,7 @@ theorem exec_ldp_off_sp (s : Arm64.State) (a b : BitVec 5) (off : BitVec 64) (ha
   step_simp [ha, hb]
 theorem exec_ldp_post_sp (s : Arm64.State) (a b : BitVec 5) (off : BitVec 64) (ha : a ≠ 31#5)
     (hb : b ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldp .W64 false (.gpr a) (.gpr b) (.PostIndex .sp off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldp .W64 false (.gpr a) (.gpr b) (.PostIndex .sp off)) s =
       if s.spAligned then
         if s.mem.canRead s.sp 8 && s.mem.canRead (s.sp + 8#64) 8 then
           ({ setR (setR s a (s.mem.read64 s.sp)) b (s.mem.read64 (s.sp + 8#64)) with
@@ -221,7 +221,7 @@ theorem exec_ldp_post_sp (s : Arm64.State) (a b : BitVec 5) (off : BitVec 64) (h
       else fault s "SP alignment fault" := by
   step_simp [ha, hb]
 theorem exec_ldr_off_sp (s : Arm64.State) (t : BitVec 5) (off : BitVec 64) (ht : t ≠ 31#5) :
-    A64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.Offset .sp off)) s =
+    NoCompiler.ISA.AArch64.exec (Arm64.Instr.ldr .W64 .X64 false (.gpr t) (.Offset .sp off)) s =
       if s.spAligned then
         if s.mem.canRead (s.sp + off) 8 then (setR s t (s.mem.read64 (s.sp + off))).advancePC
         else fault s "permission fault"

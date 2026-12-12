@@ -11,21 +11,21 @@ namespace NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine
 
-theorem step_congrVZ {c d : Code} {V : RV64.Lower.Reg → Bool} {F : FlagBit → Bool}
-    {Z : Word → Prop} {i : Instr} {ops : List RV64.Lower.Op} {a : Ab RV64.Lower.Reg}
+theorem step_congrVZ {c d : Code} {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : FlagBit → Bool}
+    {Z : Word → Prop} {i : Instr} {ops : List NoCompiler.ISA.RV64.Lowering.Op} {a : Ab NoCompiler.ISA.RV64.Lowering.Reg}
     {s s' t : State} (st : stepOf c s s') (hi : c.instr s.pc = some i)
     (hd : d.instr s.pc = some i) (hne : i ≠ .ecall)
-    (hl : RV64.Lower.lower i = some ops) (hp : postList (fun _ => 1) true V F ops = some a)
-    (ag : MAgree V F Z (RV64.Lower.view s) (RV64.Lower.view t))
+    (hl : NoCompiler.ISA.RV64.Lowering.lower i = some ops) (hp : postList (fun _ => 1) true V F ops = some a)
+    (ag : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view s) (NoCompiler.ISA.RV64.Lowering.view t))
     (miss : ∀ e ∈ (L.runAt i ops s).2, MissesRd Z e) :
-    ∃ t', stepOf d t t' ∧ MAgree a.1 a.2 Z (RV64.Lower.view s') (RV64.Lower.view t') := by
+    ∃ t', stepOf d t t' ∧ MAgree a.1 a.2 Z (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view t') := by
   cases st with
   | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; exact absurd rfl hne
   | exec hx hi' hok he =>
     rw [hi] at hi'
     cases hi'
     obtain ⟨ev, h | ⟨s1, t1, hs1, ht1, ag1⟩⟩ :=
-      NoCompiler.Rel.Replacement.Lowered.exec_congr L (fun _ => 1) (fun _ _ _ _ => by simp [L, RV64.Lower.isa, RV64.Lower.sem]) hl hp ag miss
+      NoCompiler.Rel.Replacement.Lowered.exec_congr L (fun _ => 1) (fun _ _ _ _ => by simp [L, NoCompiler.ISA.RV64.Lowering.isa, NoCompiler.ISA.RV64.Lowering.sem]) hl hp ag miss
     · exact absurd he (by rw [show exec i s = L.exec i s from rfl, h.1]; simp)
     · have e1 : s1 = s' := by
         have : L.exec i s = exec i s := rfl
@@ -34,7 +34,7 @@ theorem step_congrVZ {c d : Code} {V : RV64.Lower.Reg → Bool} {F : FlagBit →
       have hpc' : t.pc = s.pc := ag.pc.symm
       have hxt : t.exit = none := by
         have := ag.aux
-        simp only [RV64.Lower.view, Prod.mk.injEq] at this
+        simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this
         rw [← this.2.2]; exact hx
       have hrt := runAt_ok hl (show exec i t = some t1 from ht1)
       have hr := runAt_ok hl he

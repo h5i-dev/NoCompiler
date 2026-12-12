@@ -1,14 +1,14 @@
 //! ARMv7E-M / Thumb-2 pairs for `nocompiler equiv prove` / `nocompiler-rel prove`:
 //! the same Stage 1 / Stage 2 pipeline as AArch64 (`a64.rs`), backed by the Lean Thumb-2
-//! relational checker (`NoCompiler.Armv7em.Rel`) and certificate inference
-//! (`NoCompiler.Armv7em.Rel.Infer`).
+//! relational checker (`NoCompiler.ISA.Armv7EM.Rel`) and certificate inference
+//! (`NoCompiler.ISA.Armv7EM.Rel.Infer`).
 //!
 //! * The target comes from the linked ELF32 (`e_machine = 40`, `EM_ARM`) of both sides,
 //!   `--target thumb`, or assembly detection.
 //! * Stage 1 (compiled Lean): the certificate (given with `--cert`, or proposed by
-//!   `Armv7em.Rel.infer`), its check, and rejection explanations (`Armv7em.Rel.explain`).
-//! * Stage 2: the theorem `Armv7em.Rel.PartialEquiv prof codeL DL eL codeR DR eR
-//!   (Armv7em.Rel.Pre prof cert) (Armv7em.Rel.obsOf cert)`, by the library tactics
+//!   `ISA.Armv7EM.Rel.infer`), its check, and rejection explanations (`ISA.Armv7EM.Rel.explain`).
+//! * Stage 2: the theorem `ISA.Armv7EM.Rel.PartialEquiv prof codeL DL eL codeR DR eR
+//!   (ISA.Armv7EM.Rel.Pre prof cert) (ISA.Armv7EM.Rel.obsOf cert)`, by the library tactics
 //!   (`NoCompiler.Tactic`: `nocompiler_table`, one kernel check per entry of the refutation table,
 //!   and `nocompiler_kernel`), each part in the kernel (`--kernel`) or by `native_decide`
 //!   (`set_option nocompiler.native true`).
@@ -79,9 +79,9 @@ pub fn frame_bytes(s: &Side) -> u64 {
 
 fn profile_expr(l: &Side, r: &Side) -> &'static str {
     if l.thumb_dsp || r.thumb_dsp {
-        "Armv7em.Profile.withDsp"
+        "ISA.Armv7EM.Profile.withDsp"
     } else {
-        "Armv7em.Profile.base"
+        "ISA.Armv7EM.Profile.base"
     }
 }
 
@@ -97,9 +97,9 @@ fn code_def(name: &str, s: &Side) -> String {
         .map(|(a, n)| format!("(0x{a:x}#32, {n})"))
         .collect();
     format!(
-        "def code{name} : Armv7em.Code := ⟨0x{:x}#32, #[{}]⟩\n\
-         def D{name} : Armv7em.Dom32 := [{}]\n\
-         def e{name} : Armv7em.Addr32 := 0x{:x}#32\n",
+        "def code{name} : ISA.Armv7EM.Code := ⟨0x{:x}#32, #[{}]⟩\n\
+         def D{name} : ISA.Armv7EM.Dom32 := [{}]\n\
+         def e{name} : ISA.Armv7EM.Addr32 := 0x{:x}#32\n",
         s.base,
         hws.join(", "),
         dom.join(", "),
@@ -115,7 +115,7 @@ fn header(l: &Side, r: &Side) -> String {
          set_option maxHeartbeats 0\n\
          namespace RelCheck\n\
          open NoCompiler NoCompiler.Rel\n\n\
-         def prof : Armv7em.Profile := {}\n\n\
+         def prof : ISA.Armv7EM.Profile := {}\n\n\
          {}\n{}\n",
         profile_expr(l, r),
         code_def("L", l),
@@ -145,15 +145,15 @@ fn prove_cert(
         }
         thms += &format!("\ndef cert : Cert := {main}\n\n");
         thms += "theorem tab_ok : TableOk cert.table := by nocompiler_table\n\
-             theorem rel_ok : Armv7em.Rel.checkV prof codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
-             theorem partial_equiv : Armv7em.Rel.PartialEquiv prof codeL DL eL codeR DR eR (Armv7em.Rel.Pre prof cert)\n    \
-             (Armv7em.Rel.obsOf cert) := Armv7em.Rel.checkV_sound rel_ok tab_ok\n";
+             theorem rel_ok : ISA.Armv7EM.Rel.checkV prof codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
+             theorem partial_equiv : ISA.Armv7EM.Rel.PartialEquiv prof codeL DL eL codeR DR eR (ISA.Armv7EM.Rel.Pre prof cert)\n    \
+             (ISA.Armv7EM.Rel.obsOf cert) := ISA.Armv7EM.Rel.checkV_sound rel_ok tab_ok\n";
     } else {
         thms += &format!(
             "@[irreducible] def cert : Cert := {cert}\n\n\
-             theorem rel_ok : Armv7em.Rel.check prof codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
-             theorem partial_equiv : Armv7em.Rel.PartialEquiv prof codeL DL eL codeR DR eR (Armv7em.Rel.Pre prof cert)\n    \
-             (Armv7em.Rel.obsOf cert) := Armv7em.Rel.check_sound rel_ok\n"
+             theorem rel_ok : ISA.Armv7EM.Rel.check prof codeL DL eL codeR DR eR cert = true := by nocompiler_kernel\n\
+             theorem partial_equiv : ISA.Armv7EM.Rel.PartialEquiv prof codeL DL eL codeR DR eR (ISA.Armv7EM.Rel.Pre prof cert)\n    \
+             (ISA.Armv7EM.Rel.obsOf cert) := ISA.Armv7EM.Rel.check_sound rel_ok\n"
         );
     }
     let module = format!("{}{thms}\nend RelCheck\n", header(l, r));
@@ -276,8 +276,8 @@ pub fn general(
         };
         format!(
             "let X0 : Cert := {gv}\n  let X0 := ({prepare}) X0\n  \
-             let ok0 := Armv7em.Rel.check prof codeL DL eL codeR DR eR X0\n  \
-             let X := if ok0 && {k} then Armv7em.Rel.withTable prof codeL DL eL codeR DR eR X0 else X0\n  \
+             let ok0 := ISA.Armv7EM.Rel.check prof codeL DL eL codeR DR eR X0\n  \
+             let X := if ok0 && {k} then ISA.Armv7EM.Rel.withTable prof codeL DL eL codeR DR eR X0 else X0\n  \
              let ok := ok0",
             k = o.kernel
         )
@@ -325,17 +325,17 @@ pub fn general(
   let prepare : Cert → Cert := {prepare}
   let (X0, ok) := candidates.foldl (fun acc cand =>
     if acc.2 then acc else
-    let Y := Armv7em.Rel.houdini prof (prepare cand) codeL DL eL codeR DR eR 8
-    (Y, Armv7em.Rel.check prof codeL DL eL codeR DR eR Y))
+    let Y := ISA.Armv7EM.Rel.houdini prof (prepare cand) codeL DL eL codeR DR eR 8
+    (Y, ISA.Armv7EM.Rel.check prof codeL DL eL codeR DR eR Y))
     (prepare {{ outs := [], zone := {zone} }}, false)
-  let X := if ok && {} then Armv7em.Rel.withTable prof codeL DL eL codeR DR eR X0 else X0",
+  let X := if ok && {} then ISA.Armv7EM.Rel.withTable prof codeL DL eL codeR DR eR X0 else X0",
             candidates.join(", "),
             o.kernel,
         )
     } else {
         res.insert("inference".into(), json!("lean"));
         format!(
-            "let (X, ok) := Armv7em.Rel.infer prof codeL DL eL codeR DR eR {outs_lean} {zone} {pre} {}",
+            "let (X, ok) := ISA.Armv7EM.Rel.infer prof codeL DL eL codeR DR eR {outs_lean} {zone} {pre} {}",
             o.kernel
         )
     };
@@ -350,11 +350,11 @@ pub fn general(
            IO.println s!\"REL cert {{X.toLean}}\"\n  \
            IO.println \"REL end\"\n  \
            if !ok then\n    \
-             for l in Armv7em.Rel.explain prof codeL DL eL codeR DR eR X do IO.println s!\"REL why {{l}}\"\n\
+             for l in ISA.Armv7EM.Rel.explain prof codeL DL eL codeR DR eR X do IO.println s!\"REL why {{l}}\"\n\
          end RelCheck\n",
         header(l, r),
         if o.kernel {
-            "Armv7em.Rel.checkV prof codeL DL eL codeR DR eR X"
+            "ISA.Armv7EM.Rel.checkV prof codeL DL eL codeR DR eR X"
         } else {
             "true"
         },

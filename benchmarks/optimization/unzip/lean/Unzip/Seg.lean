@@ -11,7 +11,7 @@ time (`Run.first`, `Run.last`); a run of the other side is built one step at a t
 `Run.step` and `Run.done`.
 
 On AArch64 a step from a state whose instruction is known (and is not `svc`) is that
-instruction's `exec`, under the conditions of `A64.Step` (`step_iff`).
+instruction's `exec`, under the conditions of `NoCompiler.ISA.AArch64.Step` (`step_iff`).
 -/
 namespace NoCompiler.Unzip
 open NoCompiler NoCompiler.Core
@@ -51,24 +51,24 @@ end
 /-! ## AArch64 steps -/
 
 /-- A step from a state whose instruction is `i` (not `svc #0`), every access allowed. -/
-theorem step_iff {c : Code} {s t : Arm64.State} {i : Arm64.Instr} (hi : A64.instrAt c s.pc = some i)
+theorem step_iff {c : Code} {s t : Arm64.State} {i : Arm64.Instr} (hi : NoCompiler.ISA.AArch64.instrAt c s.pc = some i)
     (hsvc : i ≠ .system false 0#16) :
-    A64.Step c (Machine.Perm.top 64) s t ↔
-      s.status = .Running ∧ A64.InstrOk (Machine.Perm.top 64) i s ∧
-        (A64.exec i s).status = .Running ∧ t = A64.exec i s := by
+    NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64) s t ↔
+      s.status = .Running ∧ NoCompiler.ISA.AArch64.InstrOk (Machine.Perm.top 64) i s ∧
+        (NoCompiler.ISA.AArch64.exec i s).status = .Running ∧ t = NoCompiler.ISA.AArch64.exec i s := by
   constructor
   · intro h
     cases h with
     | exec hs hi' hok hr => rw [hi] at hi'; cases hi'; exact ⟨hs, hok, hr, rfl⟩
-    | ext _ he _ _ => rw [A64.extAt_none_of_instrAt hi] at he; cases he
+    | ext _ he _ _ => rw [NoCompiler.ISA.AArch64.extAt_none_of_instrAt hi] at he; cases he
     | svc _ hi' _ _ => rw [hi] at hi'; cases hi'; exact absurd rfl hsvc
   · rintro ⟨hs, hok, hr, rfl⟩
     exact .exec hs hi hok hr
 
 /-- Every instruction the profile calls `pure`, or that reads or writes, is allowed by `top`. -/
-theorem instrOk_top {i : Arm64.Instr} {s : Arm64.State} (h : A64.access i s ≠ .none) :
-    A64.InstrOk (Machine.Perm.top 64) i s := by
-  unfold A64.InstrOk
+theorem instrOk_top {i : Arm64.Instr} {s : Arm64.State} (h : NoCompiler.ISA.AArch64.access i s ≠ .none) :
+    NoCompiler.ISA.AArch64.InstrOk (Machine.Perm.top 64) i s := by
+  unfold NoCompiler.ISA.AArch64.InstrOk
   split
   · contradiction
   · trivial
@@ -101,18 +101,18 @@ theorem Res.ite_bind (c : Prop) [Decidable c] (a b : Res) (f : Arm64.State → R
     (if c then a else b).bind f = if c then a.bind f else b.bind f := by
   split <;> rfl
 
-def accessNone : A64.Access → Bool
+def accessNone : NoCompiler.ISA.AArch64.Access → Bool
   | .none => true
   | _ => false
 
 /-- One step: the instruction's `exec` where it is allowed and does not fault. -/
 def stepF (c : Code) (s : Arm64.State) : Res :=
-  match A64.instrAt c s.pc with
+  match NoCompiler.ISA.AArch64.instrAt c s.pc with
   | none => .unknown
   | some i =>
     if i = .system false 0#16 then .unknown
-    else if s.status = .Running ∧ accessNone (A64.access i s) = false ∧
-        (A64.exec i s).status = .Running then .ok (A64.exec i s)
+    else if s.status = .Running ∧ accessNone (NoCompiler.ISA.AArch64.access i s) = false ∧
+        (NoCompiler.ISA.AArch64.exec i s).status = .Running then .ok (NoCompiler.ISA.AArch64.exec i s)
     else .stuck
 
 /-- Steps while the pc is interior. -/
@@ -127,52 +127,52 @@ def runSeg (c : Code) (I : Word → Prop) [DecidablePred I] (n : Nat) (l : Arm64
 
 /-- What `stepF` says, by cases. -/
 theorem stepF_cases (c : Code) (s : Arm64.State) :
-    (∃ i, A64.instrAt c s.pc = some i ∧ i ≠ .system false 0#16 ∧
-      ((s.status = .Running ∧ accessNone (A64.access i s) = false ∧ (A64.exec i s).status = .Running ∧
-          stepF c s = .ok (A64.exec i s)) ∨
-       (¬ (s.status = .Running ∧ accessNone (A64.access i s) = false ∧
-          (A64.exec i s).status = .Running) ∧ stepF c s = .stuck))) ∨
+    (∃ i, NoCompiler.ISA.AArch64.instrAt c s.pc = some i ∧ i ≠ .system false 0#16 ∧
+      ((s.status = .Running ∧ accessNone (NoCompiler.ISA.AArch64.access i s) = false ∧ (NoCompiler.ISA.AArch64.exec i s).status = .Running ∧
+          stepF c s = .ok (NoCompiler.ISA.AArch64.exec i s)) ∨
+       (¬ (s.status = .Running ∧ accessNone (NoCompiler.ISA.AArch64.access i s) = false ∧
+          (NoCompiler.ISA.AArch64.exec i s).status = .Running) ∧ stepF c s = .stuck))) ∨
     stepF c s = .unknown := by
   unfold stepF
-  cases hi : A64.instrAt c s.pc with
+  cases hi : NoCompiler.ISA.AArch64.instrAt c s.pc with
   | none => exact .inr rfl
   | some i =>
     by_cases hs : i = .system false 0#16
     · exact .inr (by simp [hs])
     · refine .inl ⟨i, rfl, hs, ?_⟩
-      by_cases hc : s.status = .Running ∧ accessNone (A64.access i s) = false ∧
-          (A64.exec i s).status = .Running
+      by_cases hc : s.status = .Running ∧ accessNone (NoCompiler.ISA.AArch64.access i s) = false ∧
+          (NoCompiler.ISA.AArch64.exec i s).status = .Running
       · exact .inl ⟨hc.1, hc.2.1, hc.2.2, by simp [hs, hc]⟩
       · exact .inr ⟨hc, by simp only [hs, ite_false, hc]⟩
 
 theorem stepF_ok {c : Code} {s t : Arm64.State} (h : stepF c s = .ok t) :
-    A64.Step c (Machine.Perm.top 64) s t ∧ t.status = .Running := by
+    NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64) s t ∧ t.status = .Running := by
   rcases stepF_cases c s with ⟨i, hi, hsvc, ⟨hs, ha, hr, e⟩ | ⟨_, e⟩⟩ | e <;> rw [e] at h <;> cases h
   refine ⟨(step_iff hi hsvc).2 ⟨hs, instrOk_top ?_, hr, rfl⟩, hr⟩
   intro e'; rw [e'] at ha; simp [accessNone] at ha
 
 theorem stepF_det {c : Code} {s t t' : Arm64.State} (h : stepF c s = .ok t)
-    (st : A64.Step c (Machine.Perm.top 64) s t') : t' = t := by
+    (st : NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64) s t') : t' = t := by
   rcases stepF_cases c s with ⟨i, hi, hsvc, ⟨_, _, _, e⟩ | ⟨_, e⟩⟩ | e <;> rw [e] at h <;> cases h
   exact ((step_iff hi hsvc).1 st).2.2.2
 
 theorem stepF_stuck {c : Code} {s t : Arm64.State} (h : stepF c s = .stuck) :
-    ¬ A64.Step c (Machine.Perm.top 64) s t := by
+    ¬ NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64) s t := by
   intro st
   rcases stepF_cases c s with ⟨i, hi, hsvc, ⟨_, _, _, e⟩ | ⟨hc, _⟩⟩ | e
   · rw [e] at h; cases h
   · obtain ⟨hs, hok, hr, _⟩ := (step_iff hi hsvc).1 st
     apply hc
     refine ⟨hs, ?_, hr⟩
-    unfold A64.InstrOk at hok
-    cases e : A64.access i s <;> simp_all [accessNone]
+    unfold NoCompiler.ISA.AArch64.InstrOk at hok
+    cases e : NoCompiler.ISA.AArch64.access i s <;> simp_all [accessNone]
   · rw [e] at h; cases h
 
 section
 variable {c : Code} {I : Word → Prop} [DecidablePred I] {l : Arm64.State}
 
 theorem go_right : ∀ n s f, go c I n s = .ok f → f ≠ l → s.status = .Running →
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s f := by
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s f := by
   intro n
   induction n with
   | zero => intro s f h; simp [go] at h
@@ -192,7 +192,7 @@ theorem go_right : ∀ n s f, go c I n s = .ok f → f ≠ l → s.status = .Run
       subst h
       exact .done (Seg.out hne hI)
 
-theorem go_left : ∀ n s g, Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g →
+theorem go_left : ∀ n s g, Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g →
     s.status = .Running →
     (go c I n s = .stuck → False) ∧ (∀ f, go c I n s = .ok f → f ≠ l → f = g) := by
   intro n
@@ -219,7 +219,7 @@ theorem go_left : ∀ n s g, Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l 
 /-- **The left side of a segment**: a finished run of the segment from `l` is what `runSeg`
     computes, and `runSeg` is not `stuck`. -/
 theorem runSeg_left {n : Nat} {g : Arm64.State}
-    (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) l g) :
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) l g) :
     (runSeg c I n l = .stuck → False) ∧ (∀ f, runSeg c I n l = .ok f → f ≠ l → f = g) := by
   obtain ⟨t', st, rest⟩ := Run.first run Seg.start
   unfold runSeg
@@ -233,7 +233,7 @@ theorem runSeg_left {n : Nat} {g : Arm64.State}
 /-- **The right side of a segment**: where `runSeg` computes `ok f` (`f ≠ l`), a finished run of
     the segment from `l` ends at `f`. -/
 theorem runSeg_right {n : Nat} {f : Arm64.State} (h : runSeg c I n l = .ok f) (hne : f ≠ l) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) l f := by
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) l f := by
   unfold runSeg at h
   cases ht : stepF c l with
   | ok t =>
@@ -251,15 +251,15 @@ The left run is walked forward (`walk`, `walk_if`, `walk_end`); the right run is
 section
 variable {c : Code} {I : Word → Prop} {l s g t : Arm64.State}
 
-theorem walk (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
-    (h : stepF c s = .ok t) : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
+theorem walk (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
+    (h : stepF c s = .ok t) : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
   obtain ⟨t', st, rest⟩ := Run.first run hS
   rwa [stepF_det h st] at rest
 
 theorem walk_if {p : Prop} [Decidable p]
-    (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
     (h : stepF c s = if p then .ok t else .stuck) :
-    p ∧ Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
+    p ∧ Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
   by_cases hp : p
   · simp only [hp, ↓reduceIte] at h
     exact ⟨hp, walk run hS h⟩
@@ -267,23 +267,23 @@ theorem walk_if {p : Prop} [Decidable p]
     obtain ⟨t', st, _⟩ := Run.first run hS
     exact absurd st (stepF_stuck h)
 
-theorem walk_end (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g)
+theorem walk_end (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g)
     (hI : ¬ I s.pc) (hne : s ≠ l) : g = s :=
   Run.last run (Seg.out hne hI)
 
 theorem build (hS : Seg l I s) (h : stepF c s = .ok t)
-    (rest : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g :=
+    (rest : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g :=
   .step hS (stepF_ok h).1 rest
 
 theorem build_end (hI : ¬ I s.pc) (hne : s ≠ l) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s s :=
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s s :=
   .done (Seg.out hne hI)
 
 theorem walk_if2 {p q : Prop} [Decidable p] [Decidable q]
-    (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
     (h : stepF c s = if p then (if q then .ok t else .stuck) else .stuck) :
-    p ∧ q ∧ Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
+    p ∧ q ∧ Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g := by
   by_cases hp : p
   · simp only [hp, ↓reduceIte] at h
     exact ⟨hp, walk_if run hS h⟩
@@ -293,10 +293,10 @@ theorem walk_if2 {p q : Prop} [Decidable p] [Decidable q]
 
 /-- A branch: the run goes on from one of the two targets. -/
 theorem walk_ite {p : Prop} [Decidable p] {t' : Arm64.State}
-    (run : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g) (hS : Seg l I s)
     (h : stepF c s = if p then .ok t else .ok t') :
-    (p ∧ Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) ∨
-      (¬ p ∧ Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t' g) := by
+    (p ∧ Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) ∨
+      (¬ p ∧ Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t' g) := by
   by_cases hp : p
   · simp only [hp, ↓reduceIte] at h
     exact .inl ⟨hp, walk run hS h⟩
@@ -305,29 +305,29 @@ theorem walk_ite {p : Prop} [Decidable p] {t' : Arm64.State}
 
 theorem build_if {p : Prop} [Decidable p] (hp : p) (hS : Seg l I s)
     (h : stepF c s = if p then .ok t else .stuck)
-    (rest : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
+    (rest : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
   simp only [hp, ↓reduceIte] at h
   exact build hS h rest
 
 theorem build_if2 {p q : Prop} [Decidable p] [Decidable q] (hp : p) (hq : q) (hS : Seg l I s)
     (h : stepF c s = if p then (if q then .ok t else .stuck) else .stuck)
-    (rest : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
+    (rest : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
   simp only [hp, hq, ↓reduceIte] at h
   exact build hS h rest
 
 theorem build_ite_pos {p : Prop} [Decidable p] {t' : Arm64.State} (hp : p) (hS : Seg l I s)
     (h : stepF c s = if p then .ok t else .ok t')
-    (rest : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
+    (rest : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
   simp only [hp, ↓reduceIte] at h
   exact build hS h rest
 
 theorem build_ite_neg {p : Prop} [Decidable p] {t' : Arm64.State} (hp : ¬ p) (hS : Seg l I s)
     (h : stepF c s = if p then .ok t' else .ok t)
-    (rest : Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
-    Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
+    (rest : Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) t g) :
+    Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s g := by
   simp only [hp, ↓reduceIte] at h
   exact build hS h rest
 end
@@ -336,7 +336,7 @@ end
 /-! The right run, built forward toward an existential end state. -/
 section
 variable {c : Code} {I : Word → Prop} {l s t : Arm64.State} {P : Arm64.State → Prop}
-local notation "E" s => ∃ f, Core.Run (A64.Step c (Machine.Perm.top 64)) (Seg l I) s f ∧ P f
+local notation "E" s => ∃ f, Core.Run (NoCompiler.ISA.AArch64.Step c (Machine.Perm.top 64)) (Seg l I) s f ∧ P f
 
 theorem fwd (hS : Seg l I s) (h : stepF c s = .ok t) (rest : E t) : E s := by
   obtain ⟨f, run, hp⟩ := rest

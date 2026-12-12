@@ -26,9 +26,9 @@ def after (s : State) (linked : Bool) (t : Word) : State :=
   (if linked then s.setReg 1 (s.pc + 4) else s).setPc t
 
 /-- The abstract state `q` describes the micro-operation state `m` of a run from `s`. -/
-def Holds (s0 s : State) (q : LQ) (m : MState 64 LReg RV64.Lower.Aux) : Prop :=
+def Holds (s0 s : State) (q : LQ) (m : MState 64 LReg NoCompiler.ISA.RV64.Lowering.Aux) : Prop :=
   q.pc = s.pc ∧ ∃ v t, OptHas s0 0 q.tmp v ∧ OptHas s0 s.pc q.jump t ∧
-    m = (RV64.Lower.view (after s q.linked t)).setReg none v
+    m = (NoCompiler.ISA.RV64.Lowering.view (after s q.linked t)).setReg none v
 
 theorem TgtHas.aligned {s0 : State} {t : Tgt} {v : Word} (h : TgtHas s0 t v)
     (ha : t.aligned = true) : NoCompiler.aligned v 4 := by
@@ -54,9 +54,9 @@ theorem regJump_eq {e : VExp 64 LReg} {rs : Reg} {off : BitVec 12} (h : regJump 
 /-! ### Micro-operation states -/
 
 theorem setReg_ra_tmp (s : State) (v w : Word) :
-    ((RV64.Lower.view s).setReg none v).setReg (some 1) w =
-      (RV64.Lower.view (s.setReg 1 w)).setReg none v := by
-  rw [← RV64.Lower.view_setReg s 1 w (by decide)]
+    ((NoCompiler.ISA.RV64.Lowering.view s).setReg none v).setReg (some 1) w =
+      (NoCompiler.ISA.RV64.Lowering.view (s.setReg 1 w)).setReg none v := by
+  rw [← NoCompiler.ISA.RV64.Lowering.view_setReg s 1 w (by decide)]
   simp only [MState.setReg]
   congr 1
   funext r
@@ -72,11 +72,11 @@ theorem after_still (s : State) (b : Bool) : after s b s.pc = if b then s.setReg
   cases b
   · rfl
   · simp only [after, ite_true]
-    rw [← RV64.Lower.State.setReg_pc s 1 (s.pc + 4)]
+    rw [← NoCompiler.ISA.RV64.Lowering.State.setReg_pc s 1 (s.pc + 4)]
     rfl
 
 theorem view_setReg_tmp_reg (s : State) (v : Word) (r : Reg) :
-    ((RV64.Lower.view s).setReg none v).reg (some r) = s.reg r := by
+    ((NoCompiler.ISA.RV64.Lowering.view s).setReg none v).reg (some r) = s.reg r := by
   simp [MState.setReg]
 
 /-! ### The transfers -/
@@ -85,7 +85,7 @@ variable {s0 s : State} {tgt : Reg → BitVec 12 → Option Tgt}
 
 theorem sound {P : Perm}
     (htgt : ∀ rs off t, tgt rs off = some t → TgtHas s0 t ((s.reg rs + off.signExtend 64) &&& ~~~1)) :
-    NoCompiler.Machine.Transfer.Sound (transfer tgt) RV64.Lower.sem P (Holds s0 s) where
+    NoCompiler.Machine.Transfer.Sound (transfer tgt) NoCompiler.ISA.RV64.Lowering.sem P (Holds s0 s) where
   step := by
     intro q q' op m hs hq
     obtain ⟨hpc, v, t, hv, ht, rfl⟩ := hq
@@ -137,8 +137,8 @@ theorem sound {P : Perm}
           have hjn : q.jump = none := Option.isNone_iff_eq_none.mp hj
           have ht0 : t = s.pc := by rw [hjn] at ht; exact ht
           subst ht0
-          have hval : e.eval ((RV64.Lower.view (after s q.linked s.pc)).setReg none v) = s.pc + 4 := by
-            have := NoCompiler.Machine.Known.eval_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
+          have hval : e.eval ((NoCompiler.ISA.RV64.Lowering.view (after s q.linked s.pc)).setReg none v) = s.pc + 4 := by
+            have := NoCompiler.Machine.Known.eval_sound (s := (NoCompiler.ISA.RV64.Lowering.view (after s q.linked s.pc)).setReg none v)
               (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none) (fun _ _ h => by cases h)
               (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
             rw [this, hpc]
@@ -149,7 +149,7 @@ theorem sound {P : Perm}
         · rw [if_neg hc] at hs; cases hs
     case guard c =>
       unfold guardStep at hs
-      by_cases hc : c = RV64.Lower.aligned4 (.reg none)
+      by_cases hc : c = NoCompiler.ISA.RV64.Lowering.aligned4 (.reg none)
       · rw [if_pos hc] at hs
         subst hc
         by_cases ha : q.tmp.any Tgt.aligned = true
@@ -162,11 +162,11 @@ theorem sound {P : Perm}
           simp only [Option.any_some] at ha
           have hv' : TgtHas s0 tg v := by rw [htm] at hv; exact hv
           have hal := hv'.aligned ha
-          have hc : (RV64.Lower.aligned4 (.reg none)).eval
-              ((RV64.Lower.view (after s q.linked t)).setReg none v) = true := by
-            simp only [RV64.Lower.aligned4, CExp.eval, VExp.eval, BinOp.eval, MState.setReg, ite_true,
+          have hc : (NoCompiler.ISA.RV64.Lowering.aligned4 (.reg none)).eval
+              ((NoCompiler.ISA.RV64.Lowering.view (after s q.linked t)).setReg none v) = true := by
+            simp only [NoCompiler.ISA.RV64.Lowering.aligned4, CExp.eval, VExp.eval, BinOp.eval, MState.setReg, ite_true,
               beq_iff_eq]
-            exact (RV64.Lower.and3_eq_zero v).mpr hal
+            exact (NoCompiler.ISA.RV64.Lowering.and3_eq_zero v).mpr hal
           refine ⟨_, [], by simp [MOp.step, hc], ⟨hpc, v, t, hv, ht, rfl⟩, by simp⟩
         · rw [if_neg ha] at hs; cases hs
       · rw [if_neg hc] at hs
@@ -178,7 +178,7 @@ theorem sound {P : Perm}
           have hjn : q.jump = none := Option.isNone_iff_eq_none.mp hj
           have ht0 : t = s.pc := by rw [hjn] at ht; exact ht
           subst ht0
-          have hc := NoCompiler.Machine.Known.cond_sound (s := (RV64.Lower.view (after s q.linked s.pc)).setReg none v)
+          have hc := NoCompiler.Machine.Known.cond_sound (s := (NoCompiler.ISA.RV64.Lowering.view (after s q.linked s.pc)).setReg none v)
             (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none) (fun _ _ h => by cases h)
             (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
           refine ⟨_, [], by simp [MOp.step, hc], ⟨hpc, v, s.pc, hv, by simp [OptHas, hjn], rfl⟩, by simp⟩
@@ -210,7 +210,7 @@ theorem sound {P : Perm}
           rw [hk] at hs
           simp only [Option.map_some, Option.some.injEq] at hs
           subst hs
-          have hval : e.eval ((RV64.Lower.view (after s q.linked s.pc)).setReg none v) = w :=
+          have hval : e.eval ((NoCompiler.ISA.RV64.Lowering.view (after s q.linked s.pc)).setReg none v) = w :=
             NoCompiler.Machine.Known.eval_sound (reg := fun _ => none) (pc := q.pc) (flag := fun _ => none)
               (fun _ _ h => by cases h) (by rw [hpc]; rfl) (fun _ _ h => by cases h) hk
           refine ⟨_, [], ?_, ⟨hpc, v, w, hv, by simp [OptHas, TgtHas], rfl⟩, by simp⟩
@@ -228,21 +228,21 @@ theorem flow_sound {P : Perm} {i : Instr} {post : LQ → Bool}
     (h : flow tgt i s.pc post = true) :
     ∃ q t, post q = true ∧ OptHas s0 s.pc q.jump t ∧ InstrOk P i s ∧
       exec i s = some (after s q.linked t) := by
-  have hq0 : Holds s0 s { pc := s.pc } (RV64.Lower.view s) :=
+  have hq0 : Holds s0 s { pc := s.pc } (NoCompiler.ISA.RV64.Lowering.view s) :=
     ⟨rfl, 0, s.pc, rfl, rfl, by
-      show _ = (RV64.Lower.view (s.setPc s.pc)).setReg none 0
-      rw [setPc_self, RV64.Lower.view_tmp_zero]⟩
+      show _ = (NoCompiler.ISA.RV64.Lowering.view (s.setPc s.pc)).setReg none 0
+      rw [setPc_self, NoCompiler.ISA.RV64.Lowering.view_tmp_zero]⟩
   obtain ⟨s', q', hok, hx, ⟨_, v, t, hv, ht, hm⟩, hpost⟩ :=
-    NoCompiler.Machine.Transfer.checkInstruction_sound RV64.Lower.isa (transfer tgt) (sound (P := P) htgt) hq0 h
+    NoCompiler.Machine.Transfer.checkInstruction_sound NoCompiler.ISA.RV64.Lowering.isa (transfer tgt) (sound (P := P) htgt) hq0 h
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hpost
   obtain ⟨htmp, hpost⟩ := hpost
   rw [htmp] at hv
   simp only [OptHas] at hv
   subst hv
-  rw [RV64.Lower.view_tmp_zero] at hm
-  have hm' : RV64.Lower.view s' = RV64.Lower.view (after s q'.linked t) := hm
+  rw [NoCompiler.ISA.RV64.Lowering.view_tmp_zero] at hm
+  have hm' : NoCompiler.ISA.RV64.Lowering.view s' = NoCompiler.ISA.RV64.Lowering.view (after s q'.linked t) := hm
   have hs' : s' = after s q'.linked t := by
-    rw [← RV64.Lower.unview_view s', hm', RV64.Lower.unview_view]
+    rw [← NoCompiler.ISA.RV64.Lowering.unview_view s', hm', NoCompiler.ISA.RV64.Lowering.unview_view]
   exact ⟨q', t, hpost, ht, hok, hs' ▸ hx⟩
 
 end NoCompiler.ISA.RV64.Typed.Link

@@ -9,14 +9,14 @@ open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- The typed register-target invariant bounds an actual mixed hardware step at a register call. -/
 theorem typed_call_target_and_link {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
-    {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : RV64Mixed.Image}
-    {s t : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32}
+    {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {s t : NoCompiler.ISA.RV64.Mixed.State} {raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32}
     {rs : Reg} {off : BitVec 12} {targets : List Word}
     (inv : Inv f T P entry ι₀ S s.integer ι F)
     (hTarget : f.regTgt k S rs off = some (.words targets))
     (hf : img.fetch s.integer.pc = some raw)
-    (hd : RV64Mixed.decodeFetched raw = some (.integer (.jalr 1 rs off)))
-    (step : RV64Mixed.Step img Q s t) :
+    (hd : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some (.integer (.jalr 1 rs off)))
+    (step : NoCompiler.ISA.RV64.Mixed.Step img Q s t) :
     t.integer.pc ∈ targets ∧ t.integer.reg Reg.ra = s.integer.pc + raw.1.bytes := by
   obtain ⟨raw', op, hf', hd', _, run⟩ := step_inv step
   have hr : raw' = raw := Option.some.inj (hf'.symm.trans hf)
@@ -40,14 +40,14 @@ theorem typed_sp_aligned {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P : Perm} {entry 
 /-- The typed target invariant also suffices for register agreement when the dead map accepts
 each target the checker supplies. -/
 theorem typed_call_dead_edge {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
-    {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : RV64Mixed.Image}
-    {s t : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32}
+    {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {s t : NoCompiler.ISA.RV64.Mixed.State} {raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32}
     {rs : Reg} {off : BitVec 12} {targets : List Word} {K : DeadMap}
     (inv : Inv f T P entry ι₀ S s.integer ι F)
     (hTarget : f.regTgt k S rs off = some (.words targets))
     (hf : img.fetch s.integer.pc = some raw)
-    (hd : RV64Mixed.decodeFetched raw = some (.integer (.jalr 1 rs off)))
-    (step : RV64Mixed.Step img Q s t)
+    (hd : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some (.integer (.jalr 1 rs off)))
+    (step : NoCompiler.ISA.RV64.Mixed.Step img Q s t)
     (safe : targets.all (fun pc => vLe (vAt K pc) (postV img.fetch K s.integer.pc)) = true) :
     vLe (vAt K t.integer.pc) (postV img.fetch K s.integer.pc) = true :=
   List.all_eq_true.mp safe _ (typed_call_target_and_link inv hTarget hf hd step).1

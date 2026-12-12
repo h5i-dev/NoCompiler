@@ -62,7 +62,7 @@ theorem rel_ok' :
   exact rel_ok
 
 /-- The registers the region's certificate observes: all but a1–a7. -/
-def obsV : RV64MixedLower.Reg → Bool :=
+def obsV : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool :=
   obsOf [10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
 
 theorem obsV_eq : outsV cert = obsV := by rw [outsV_eq]; rfl

@@ -1,4 +1,5 @@
 import RelTests.Armv7emWrap.Common
+open NoCompiler.ISA.Armv7EM
 
 /-! Sign- and zero-extension are distinguished, and sign fill stops at bit 31.
 
@@ -6,7 +7,7 @@ import RelTests.Armv7emWrap.Common
 shift pairs; loaded values are opaque to the checker's arithmetic, so the operands are constants
 or registers.) -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `movs r0, #0x80; lsls r0, r0, #24; asrs r0, r0, #24; bx lr`: sign-extend byte 0x80. -/
 def sext80 : List Halfword := [0x2080#16, 0x0600#16, 0x1600#16, 0x4770#16]

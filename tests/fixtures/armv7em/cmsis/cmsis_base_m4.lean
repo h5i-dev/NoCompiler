@@ -1,4 +1,4 @@
--- Typed ARMv7-M (Profile.base) memory-safety specs for CMSIS-DSP / CMSIS-NN kernels
+-- Typed ARMv7-M (NoCompiler.ISA.Armv7EM.Profile.base) memory-safety specs for CMSIS-DSP / CMSIS-NN kernels
 -- compiled in `cmsis-cortex-m4-O2.elf` (`tests/fixtures/armv7em/cmsis/build.sh`).
 open NoCompiler.Typed (Sig IExpr Constr)
 

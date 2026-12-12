@@ -4,9 +4,10 @@ import NoCompiler.Deployment.LinuxA64
 import NoCompiler.Deployment.AArch64
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Load
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 namespace NoCompiler.Deployment.Fixtures.Arm
-open Arm64 NoCompiler.A64 NoCompiler.Deployment.AArch64
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed NoCompiler.Deployment.AArch64
 
 private def binary (extra : Bool) : Elf := if extra then armRight else armLeft
 private def code (extra : Bool) : Code := if extra then armRightCode else armLeftCode
@@ -29,8 +30,8 @@ private theorem ready (extra : Bool) :
 
 private theorem advance {c : Code} {P : NoCompiler.Perm} {D : Dom} {s t : Arm64.State} {i : Arm64.Instr}
     (inD : D.mem s.pc) (live : s.status = .Running) (fetch : instrAt c s.pc = some i)
-    (ok : A64.InstrOk P i s) (effect : A64.exec i s = t) (next : t.status = .Running) :
-    A64.Reach c P D (· = t) s := by
+    (ok : NoCompiler.ISA.AArch64.InstrOk P i s) (effect : NoCompiler.ISA.AArch64.exec i s = t) (next : t.status = .Running) :
+    NoCompiler.ISA.AArch64.Reach c P D (· = t) s := by
   rw [← effect] at next ⊢
   exact Core.Reach.one ⟨inD,live⟩ ⟨_,.exec live fetch ok next⟩
     (fun _ h => step_det fetch ok h)
@@ -39,11 +40,11 @@ private theorem exitOnly {c : Code} {P : NoCompiler.Perm} {D : Dom} {s : Arm64.S
     (inside : D.mem s.pc) (live : s.status = .Running)
     (fetch : instrAt c s.pc = some (.system false 0#16))
     (num : xr s 8 = 93) (tr : s.trace = []) :
-    A64.Exec c P D (fun t => t.status = .Exited (xr s 0) ∧ t.trace = [] ∧
+    NoCompiler.ISA.AArch64.Exec c P D (fun t => t.status = .Exited (xr s 0) ∧ t.trace = [] ∧
       t.mem = s.mem ∧ t.fs = s.fs) s := by
   let call : SysCall := {num := 93,exits := true}
   have member : call ∈ sysEnv.calls := by simp [sysEnv, linux, linuxCalls, call]
-  have ok : sysEnv.Ok P s := ⟨call,member,num,by simp [SysCall.Ok,SysCall.inBuf,call]⟩
+  have ok : sysEnv.Ok P s := ⟨call,member,num,by simp [NoCompiler.ISA.AArch64.SysCall.Ok,NoCompiler.ISA.AArch64.SysCall.inBuf,call]⟩
   let t := s.setStatus (.Exited (xr s 0))
   have exit : sysEnv.step s t := ⟨call,member,num,rfl⟩
   refine .step ⟨inside,live⟩ ⟨t,.svc live fetch ok exit⟩ ?_
@@ -69,7 +70,7 @@ private theorem exitOnly {c : Code} {P : NoCompiler.Perm} {D : Dom} {s : Arm64.S
     · contradiction
 
 private theorem body (extra : Bool) :
-    (LinuxA64.target testPolicy (binary extra)).Covers (fun a s => A64.Exec
+    (LinuxA64.target testPolicy (binary extra)).Covers (fun a s => NoCompiler.ISA.AArch64.Exec
       (code extra) (grant a s) (domain extra) (post a s) s) := by
   intro a w legal
   let s := LinuxA64.initial (binary extra) a w
@@ -98,7 +99,7 @@ private theorem body (extra : Bool) :
   have mapped : Mapped (grant a s) s.mem := (ready extra).mapped a w legal
   have valid : s.mem.canRead (s.sp+0#64) 8 = true :=
     canRead_of_bytes _ _ _ (fun i hi => mapped.1 _ (acc i hi))
-  have effect : A64.exec loadOp s = t := by
+  have effect : NoCompiler.ISA.AArch64.exec loadOp s = t := by
     rw [exec_ldr_eq (s := s) (w := .W64) (sz := .X64) (signed := false)
       (rt := .gpr 0#5) (addr := .Offset .sp 0#64) sAligned valid]
     change (s.writeReg64 (.gpr 0#5) (s.mem.read64 (s.sp+0#64))).advancePC = t
@@ -107,7 +108,7 @@ private theorem body (extra : Bool) :
   have f0 : instrAt (code extra) (code extra).base = some loadOp := by cases extra <;> decide
   have r0 := advance (P := grant a s) (i := loadOp) (entry.symm ▸ d0) live (entry.symm ▸ f0) acc effect live
   have tpc : t.pc = (code extra).base+4 := congrArg (·+4) entry
-  have r1 : A64.Reach (code extra) (grant a s) (domain extra) (· = u) t := by
+  have r1 : NoCompiler.ISA.AArch64.Reach (code extra) (grant a s) (domain extra) (· = u) t := by
     cases h : extra
     · have eq : t = u := by
         simp only [u,h]
@@ -117,7 +118,7 @@ private theorem body (extra : Bool) :
     · have d : (domain true).mem ((code extra).base+4) := by rw [h]; decide
       let addOp : Arm64.Instr := .addSubImm .W64 .ADD (.gpr 0#5) (.gpr 0#5) 0#12 false
       have fetch : instrAt (code true) ((code extra).base+4) = some addOp := by rw [h]; decide
-      have eff : A64.exec addOp t = u := by
+      have eff : NoCompiler.ISA.AArch64.exec addOp t = u := by
         have pc : t.pc+4#64 = sysLoadPc true := by rw [tpc,h]; decide
         change (t.writeReg64 (.gpr 0#5) (AddWithCarry64 n 0 false).1).advancePC = _
         rw [awc_add]
@@ -129,7 +130,7 @@ private theorem body (extra : Bool) :
   have d2 : (domain extra).mem (sysLoadPc extra) := by cases extra <;> decide
   have f2 : instrAt (code extra) (sysLoadPc extra) = some (.moveWide .W64 .MOVZ (.gpr 8#5) 93#16 0) := by cases extra <;> decide
   have ulive : u.status = .Running := by cases h : extra <;> simp [u,h,t,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64,live]
-  have r2 : A64.Reach (code extra) (grant a s) (domain extra) (· = v) u :=
+  have r2 : NoCompiler.ISA.AArch64.Reach (code extra) (grant a s) (domain extra) (· = v) u :=
     advance (s := u) d2 ulive f2 trivial rfl ulive
   have d3 : (domain extra).mem (sysLoadPc extra+4) := by cases extra <;> decide
   have f3 : instrAt (code extra) (sysLoadPc extra+4) = some (.system false 0#16) := by cases extra <;> decide
@@ -140,38 +141,38 @@ private theorem body (extra : Bool) :
   have mem : v.mem = s.mem := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64]
   have fs : v.fs = s.fs := by cases h : extra <;> simp [v,u,t,h,Arm64.State.setPC,Arm64.State.advancePC,Arm64.State.writeReg64]
   rw [xv] at r3
-  have finalRun : A64.Exec (code extra) (grant a s) (domain extra) (post a s) v :=
+  have finalRun : NoCompiler.ISA.AArch64.Exec (code extra) (grant a s) (domain extra) (post a s) v :=
     Core.Exec.mono (fun _ ⟨ret,events,bytes,files⟩ => ⟨ret,events,bytes.trans mem,files.trans fs⟩) r3
   exact r0.trans fun _ e => e.symm ▸ r1.trans fun _ e => e.symm ▸ r2.trans fun _ e => e.symm ▸ finalRun
 
 /-- Apply the existing machine theorem directly to the ELF-derived state. -/
 theorem whole (extra : Bool) (a : Linux.Input) (w : LinuxA64.Choice)
-    (legal : (LinuxA64.target testPolicy (binary extra)).legal a w) (h : A64.Adequacy.HandlerOk svc) :
+    (legal : (LinuxA64.target testPolicy (binary extra)).legal a w) (h : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let s := LinuxA64.initial (binary extra) a w
-    ∀ t, A64.HwRun svc (domain extra) s t → ¬ InD (domain extra) t → post a s t := by
+    ∀ t, NoCompiler.ISA.AArch64.HwRun svc (domain extra) s t → ¬ InD (domain extra) t → post a s t := by
   intro s t run final
   have bound := ready extra
-  exact A64.Exec.hw_final h (body extra a w legal) (bound.loaded a w legal)
+  exact NoCompiler.ISA.AArch64.Exec.hw_final h (body extra a w legal) (bound.loaded a w legal)
     (bound.protectedCode a w legal) run final
 
 private theorem finishedRun {c : Code} {P : NoCompiler.Perm} {D : Dom}
     {Q : Arm64.State → Prop} {s : Arm64.State}
-    (handler : A64.Adequacy.HandlerOk svc) (h : A64.Exec c P D Q s)
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) (h : NoCompiler.ISA.AArch64.Exec c P D Q s)
     (loaded : c.LoadedA s.mem) (protectedCode : Protected c P) :
-    ∃ t, A64.HwRun svc D s t ∧ ¬ InD D t := by
+    ∃ t, NoCompiler.ISA.AArch64.HwRun svc D s t ∧ ¬ InD D t := by
   induction h with
   | done hq => exact ⟨_, .refl, hq.1⟩
   | step inside next _ ih =>
     obtain ⟨u, step⟩ := next
-    obtain ⟨v, hardware⟩ := Adequacy.step_toHw svc loaded step
-    have allowed := Adequacy.hwStep_toStep handler loaded step hardware
-    obtain ⟨t, run, final⟩ := ih v allowed (Adequacy.step_loaded allowed protectedCode loaded)
+    obtain ⟨v, hardware⟩ := NoCompiler.ISA.AArch64.Adequacy.step_toHw svc loaded step
+    have allowed := NoCompiler.ISA.AArch64.Adequacy.hwStep_toStep handler loaded step hardware
+    obtain ⟨t, run, final⟩ := ih v allowed (NoCompiler.ISA.AArch64.Adequacy.step_loaded allowed protectedCode loaded)
     exact ⟨t, .step inside hardware run, final⟩
 
 theorem finishes (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
     (legal : (LinuxA64.target testPolicy (binary extra)).legal input choice)
-    (handler : A64.Adequacy.HandlerOk svc) :
-    ∃ t, A64.HwRun svc (domain extra) (LinuxA64.initial (binary extra) input choice) t ∧
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
+    ∃ t, NoCompiler.ISA.AArch64.HwRun svc (domain extra) (LinuxA64.initial (binary extra) input choice) t ∧
       ¬ InD (domain extra) t :=
   let bound := ready extra
   finishedRun handler (body extra input choice legal) (bound.loaded input choice legal)
@@ -184,9 +185,9 @@ theorem independentExit (leftInput rightInput : Linux.Input)
     (left : LinuxA64.Choice) (right : LinuxA64.Choice)
     (leftLegal : (LinuxA64.target testPolicy armLeft).legal leftInput left)
     (rightLegal : (LinuxA64.target testPolicy armRight).legal rightInput right)
-    (handler : A64.Adequacy.HandlerOk svc) {l r : Arm64.State}
-    (runL : A64.HwRun svc (domain false) (LinuxA64.initial armLeft leftInput left) l)
-    (runR : A64.HwRun svc (domain true) (LinuxA64.initial armRight rightInput right) r)
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) {l r : Arm64.State}
+    (runL : NoCompiler.ISA.AArch64.HwRun svc (domain false) (LinuxA64.initial armLeft leftInput left) l)
+    (runR : NoCompiler.ISA.AArch64.HwRun svc (domain true) (LinuxA64.initial armRight rightInput right) r)
     (endL : ¬ InD (domain false) l) (endR : ¬ InD (domain true) r) :
     l.status = r.status ∧ l.trace = r.trace := by
   obtain ⟨exitL, traceL, _, _⟩ := whole false leftInput left leftLegal handler l runL endL
@@ -194,13 +195,13 @@ theorem independentExit (leftInput rightInput : Linux.Input)
   exact ⟨by rw [exitL, exitR, same.1], traceL.trans traceR.symm⟩
 
 set_option maxRecDepth 32000 in
-example (handler : A64.Adequacy.HandlerOk svc) :
+example (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let left : LinuxA64.Choice := ⟨lowerStack armLeft, {}⟩
     let right : LinuxA64.Choice := ⟨upperStack armRight, {}⟩
     let inputR := { sample with randomBytes := 99 }
     ∃ l r,
-      A64.HwRun svc (domain false) (LinuxA64.initial armLeft sample left) l ∧
-      A64.HwRun svc (domain true) (LinuxA64.initial armRight inputR right) r ∧
+      NoCompiler.ISA.AArch64.HwRun svc (domain false) (LinuxA64.initial armLeft sample left) l ∧
+      NoCompiler.ISA.AArch64.HwRun svc (domain true) (LinuxA64.initial armRight inputR right) r ∧
       (¬ InD (domain false) l) ∧ (¬ InD (domain true) r) ∧
       l.status = r.status ∧ l.trace = r.trace := by
   intro left right inputR
@@ -235,10 +236,10 @@ private theorem leafBound (extra : Bool) : codeCheck (leafElf extra) (leafCode e
   cases extra <;> decide +kernel
 
 private theorem leafChecked :
-    A64.Rel.check (leafCode false) (leafDom false) (leafCode false).base
+    NoCompiler.ISA.AArch64.Rel.check (leafCode false) (leafDom false) (leafCode false).base
       (leafCode true) (leafDom true) (leafCode true).base leafCert = true := by decide +kernel
 
-example : A64.Rel.check (leafCode false) (leafDom false) (leafCode false).base
+example : NoCompiler.ISA.AArch64.Rel.check (leafCode false) (leafDom false) (leafCode false).base
     { (leafCode true) with words := (leafCode true).words.set! 0 0x91000800 }
     (leafDom true) (leafCode true).base leafCert = false := by decide +kernel
 
@@ -282,12 +283,12 @@ private def project (s : Arm64.State) : Arm64.State :=
     regs := (RegFile.empty.write 30 (xr s 30)).write 0 (xr s 0) }
 
 private theorem execAddX0 (n : BitVec 12) (s : Arm64.State) :
-    A64.exec (addX0 n) s = (s.writeReg64 (.gpr 0#5) (xr s 0 + n.zeroExtend 64)).advancePC := by
+    NoCompiler.ISA.AArch64.exec (addX0 n) s = (s.writeReg64 (.gpr 0#5) (xr s 0 + n.zeroExtend 64)).advancePC := by
   change (s.writeReg64 (.gpr 0#5) (AddWithCarry64 (xr s 0) (n.zeroExtend 64) false).1).advancePC = _
   rw [awc_add]
 
 private theorem projectExec {i : Arm64.Instr} (kind : LeafInstr i) (s : Arm64.State) :
-    A64.exec i (project s) = project (A64.exec i s) := by
+    NoCompiler.ISA.AArch64.exec i (project s) = project (NoCompiler.ISA.AArch64.exec i s) := by
   cases kind with
   | add n =>
     rw [execAddX0, execAddX0]
@@ -298,8 +299,8 @@ private theorem projectExec {i : Arm64.Instr} (kind : LeafInstr i) (s : Arm64.St
     simp [retX30, exec_ret, project, xr, State.readReg64, State.setPC, RegFile.read, RegFile.write]
 
 private theorem projectRun (extra : Bool) {s t : Arm64.State}
-    (run : A64.Rel.Run (leafCode extra) (leafDom extra) s t) :
-    A64.Rel.Run (leafCode extra) (leafDom extra) (project s) (project t) := by
+    (run : NoCompiler.ISA.AArch64.Rel.Run (leafCode extra) (leafDom extra) s t) :
+    NoCompiler.ISA.AArch64.Rel.Run (leafCode extra) (leafDom extra) (project s) (project t) := by
   induction run with
   | done outside => exact .done outside
   | @step s u t inside step _ ih =>
@@ -353,23 +354,23 @@ theorem checkedIndependentArmLeaves
     let l₀ := leafEntry false leftInput left arg link
     let r₀ := leafEntry true rightInput right arg link
     (leafCode false).LoadedA l₀.mem ∧ (leafCode true).LoadedA r₀.mem ∧
-    (A64.Rel.Run (leafCode false) (leafDom false) l₀ l →
-      A64.Rel.Run (leafCode true) (leafDom true) r₀ r →
+    (NoCompiler.ISA.AArch64.Rel.Run (leafCode false) (leafDom false) l₀ l →
+      NoCompiler.ISA.AArch64.Rel.Run (leafCode true) (leafDom true) r₀ r →
       l.pc = r.pc ∧ l.status = r.status ∧ xr l 0 = xr r 0) := by
   intro l₀ r₀
   refine ⟨LinuxA64.loaded (leafBound false) leftInput left.toLayout,
     LinuxA64.loaded (leafBound true) rightInput right.toLayout, ?_⟩
   intro runL runR
   have oneEntry : project r₀ = (project l₀).setPC (leafCode true).base := rfl
-  have entry : A64.Rel.RelEntry (leafDom false) (leafDom true) (project l₀) :=
+  have entry : NoCompiler.ISA.AArch64.Rel.RelEntry (leafDom false) (leafDom true) (project l₀) :=
     ⟨rfl,outsideL,outsideR,linkAligned⟩
-  have pre : A64.Rel.Pre leafCert (project l₀) := by
-    simp [A64.Rel.Pre, NoCompiler.Rel.Gen.Pre, leafCert]
-  have obs := A64.Rel.check_sound leafChecked (project l₀) _ _ ⟨rfl, entry, pre⟩
+  have pre : NoCompiler.ISA.AArch64.Rel.Pre leafCert (project l₀) := by
+    simp [NoCompiler.ISA.AArch64.Rel.Pre, NoCompiler.Rel.Gen.Pre, leafCert]
+  have obs := NoCompiler.ISA.AArch64.Rel.check_sound leafChecked (project l₀) _ _ ⟨rfl, entry, pre⟩
     (projectRun false runL) (oneEntry ▸ projectRun true runR)
   exact ⟨obs.1, obs.2.1, by
     have h := obs.2.2.1 0 (by decide)
-    simpa [A64.reg, project, xr, RegFile.read, RegFile.write] using h⟩
+    simpa [NoCompiler.ISA.AArch64.reg, project, xr, RegFile.read, RegFile.write] using h⟩
 
 private theorem leafLayouts :
     Linux.Legal testPolicy (leafElf false) sample (lowerStack (leafElf false)) ∧
@@ -399,10 +400,10 @@ example :
 
 private theorem addRun {extra : Bool} {s t : Arm64.State} (n : BitVec 12)
     (inside : InD (leafDom extra) s) (atAdd : instrAt (leafCode extra) s.pc = some (addX0 n))
-    (tail : A64.Rel.Run (leafCode extra) (leafDom extra)
+    (tail : NoCompiler.ISA.AArch64.Rel.Run (leafCode extra) (leafDom extra)
       ((s.writeReg64 (.gpr 0#5) (xr s 0 + n.zeroExtend 64)).advancePC) t) :
-    A64.Rel.Run (leafCode extra) (leafDom extra) s t := by
-  have live : (A64.exec (addX0 n) s).status = .Running := by
+    NoCompiler.ISA.AArch64.Rel.Run (leafCode extra) (leafDom extra) s t := by
+  have live : (NoCompiler.ISA.AArch64.exec (addX0 n) s).status = .Running := by
     rw [execAddX0]
     exact inside.2
   rw [← execAddX0] at tail
@@ -411,9 +412,9 @@ private theorem addRun {extra : Bool} {s t : Arm64.State} (n : BitVec 12)
 private theorem retRun {extra : Bool} {s : Arm64.State}
     (inside : InD (leafDom extra) s) (atRet : instrAt (leafCode extra) s.pc = some retX30)
     (outside : ¬ (leafDom extra).mem (xr s 30)) :
-    A64.Rel.Run (leafCode extra) (leafDom extra) s (s.setPC (xr s 30)) := by
-  have effect : A64.exec retX30 s = s.setPC (xr s 30) := exec_ret _ _
-  have live : (A64.exec retX30 s).status = .Running := by
+    NoCompiler.ISA.AArch64.Rel.Run (leafCode extra) (leafDom extra) s (s.setPC (xr s 30)) := by
+  have effect : NoCompiler.ISA.AArch64.exec retX30 s = s.setPC (xr s 30) := exec_ret _ _
+  have live : (NoCompiler.ISA.AArch64.exec retX30 s).status = .Running := by
     rw [effect]
     exact inside.2
   rw [← effect]
@@ -425,19 +426,19 @@ example (arg : Word) :
     let left := leafEntry false sample ⟨lowerStack (leafElf false), {}⟩ arg 0
     let right := leafEntry true {sample with randomBytes := 99}
       ⟨upperStack (leafElf true), {}⟩ arg 0
-    ∃ l r, A64.Rel.Run (leafCode false) (leafDom false) left l ∧
-      A64.Rel.Run (leafCode true) (leafDom true) right r ∧ xr l 0 = xr r 0 := by
+    ∃ l r, NoCompiler.ISA.AArch64.Rel.Run (leafCode false) (leafDom false) left l ∧
+      NoCompiler.ISA.AArch64.Rel.Run (leafCode true) (leafDom true) right r ∧ xr l 0 = xr r 0 := by
   intro left right
   let l₁ := (left.writeReg64 (.gpr 0#5) (xr left 0 + 2)).advancePC
   let r₁ := (right.writeReg64 (.gpr 0#5) (xr right 0 + 1)).advancePC
   let r₂ := (r₁.writeReg64 (.gpr 0#5) (xr r₁ 0 + 1)).advancePC
-  have runL : A64.Rel.Run (leafCode false) (leafDom false) left (l₁.setPC 0) := by
+  have runL : NoCompiler.ISA.AArch64.Rel.Run (leafCode false) (leafDom false) left (l₁.setPC 0) := by
     apply addRun 2 ⟨(by change (leafDom false).mem 0x100078; decide),rfl⟩
       (by change instrAt (leafCode false) 0x100078 = _; decide)
     exact retRun ⟨(by change (leafDom false).mem 0x10007c; decide),rfl⟩
       (by change instrAt (leafCode false) 0x10007c = _; decide)
       (by change ¬ (leafDom false).mem 0; decide)
-  have runR : A64.Rel.Run (leafCode true) (leafDom true) right (r₂.setPC 0) := by
+  have runR : NoCompiler.ISA.AArch64.Rel.Run (leafCode true) (leafDom true) right (r₂.setPC 0) := by
     apply addRun 1 ⟨(by change (leafDom true).mem 0x180078; decide),rfl⟩
       (by change instrAt (leafCode true) 0x180078 = _; decide)
     apply addRun 1 ⟨(by change (leafDom true).mem 0x18007c; decide),rfl⟩

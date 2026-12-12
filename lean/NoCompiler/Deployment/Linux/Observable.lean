@@ -128,17 +128,17 @@ theorem Execution.trace_mono {OS : Type} {machine : Config OS → Result OS → 
 
 /-- Same concrete instruction, same permissions and same OS response relation.
 Only the fetched word needs checking at this point. -/
-theorem shared_fetch_step {OS : Type} {L R : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem shared_fetch_step {OS : Type} {L R : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {c : Config OS}
     (fetch : L.fetch c.cpu.integer.pc = R.fetch c.cpu.integer.pc) (out : Result OS) :
     Step L perm canFetch syscall c out ↔ Step R perm canFetch syscall c out := by
-  have forward {a b : RV64Mixed.Image}
+  have forward {a b : NoCompiler.ISA.RV64.Mixed.Image}
       (same : a.fetch c.cpu.integer.pc = b.fetch c.cpu.integer.pc)
       (step : Step a perm canFetch syscall c out) : Step b perm canFetch syscall c out := by
     cases step with
     | hardware f exe d supported hw =>
-      exact .hardware (same ▸ f) exe d supported ((RV64Mixed.step_iff_of_same_fetch same).mp hw)
+      exact .hardware (same ▸ f) exe d supported ((NoCompiler.ISA.RV64.Mixed.step_iff_of_same_fetch same).mp hw)
     | syscall f exe live allowed => exact .syscall (same ▸ f) exe live allowed
   exact ⟨forward fetch, forward fetch.symm⟩
 
@@ -165,8 +165,8 @@ theorem Resolved.unique {OS : Type} {admitted : OS → State → Outcome OS → 
     (left : Resolved admitted select os s a) (right : Resolved admitted select os s b) : a = b :=
   left.1.trans right.1.symm
 
-theorem resolved_step_det {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem resolved_step_det {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {admitted : OS → State → Outcome OS → Prop} {select : OS → State → Outcome OS}
     {c : Config OS} {a b : Result OS}
     (left : Step img perm canFetch (Resolved admitted select) c a)
@@ -181,9 +181,9 @@ theorem resolved_step_det {OS : Type} {img : RV64Mixed.Image}
     | hardware _ _ _ _ right => exact (right.notSyscall fetch).elim
     | syscall _ _ _ right => exact congrArg _ (Resolved.unique left right)
 
-private theorem exec_trace_int {i : Instr} {s t : State} {w : RV64Mixed.Width}
-    (run : RV64Mixed.execInteger w i s = some t) : t.trace = s.trace := by
-  cases i <;> simp only [RV64Mixed.execInteger, NoCompiler.exec, Option.map_some,
+private theorem exec_trace_int {i : Instr} {s t : State} {w : NoCompiler.ISA.RV64.Mixed.Width}
+    (run : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some t) : t.trace = s.trace := by
+  cases i <;> simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Option.map_some,
     Option.map_none] at run
   all_goals repeat' (first | contradiction | split at run)
   all_goals first
@@ -191,8 +191,8 @@ private theorem exec_trace_int {i : Instr} {s t : State} {w : RV64Mixed.Width}
     | simpa only [State.setPc_trace, State.setReg_trace, State.setMem_trace] using (congrArg State.trace run).symm
   all_goals subst t <;> simp
 
-theorem hardware_trace {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State}
-    (safety : RV64Mixed.Step img P s t) : t.integer.trace = s.integer.trace := by
+theorem hardware_trace {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}
+    (safety : NoCompiler.ISA.RV64.Mixed.Step img P s t) : t.integer.trace = s.integer.trace := by
   cases safety with
   | @exec raw op fetch decoded live allowed effect =>
     cases op with
@@ -201,13 +201,13 @@ theorem hardware_trace {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.State
       cases shape
       exact exec_trace_int run
     | _ =>
-      simp only [RV64Mixed.exec] at effect
+      simp only [NoCompiler.ISA.RV64.Mixed.exec] at effect
       all_goals repeat' (first | contradiction | split at effect)
       all_goals simp only [Option.some.injEq] at effect
       all_goals subst t <;> simp
 
-theorem step_trace {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem step_trace {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {c t : Config OS}
     (run : Step img perm canFetch syscall c (.next t)) :
     Core.TracePrefix c.cpu.integer.trace t.cpu.integer.trace := by
@@ -252,15 +252,15 @@ structure BoundaryRule {OS : Type} (left right : Config OS → Result OS → Pro
 /-- Lift a checked hardware instruction into a process whose permissions
 cover that instruction. Fetch and decode are checked against the actual
 image, so the rise from a top-permission proof cannot bypass page checks. -/
-theorem lift_hardware {OS : Type} {img : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem lift_hardware {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
-    {c : Config OS} {t : RV64Mixed.State} {raw op}
-    (hw : RV64Mixed.Step img Perm.top c.cpu t)
+    {c : Config OS} {t : NoCompiler.ISA.RV64.Mixed.State} {raw op}
+    (hw : NoCompiler.ISA.RV64.Mixed.Step img Perm.top c.cpu t)
     (fetch : img.fetch c.cpu.integer.pc = some raw) (exe : canFetch c.os c.cpu.integer.pc raw.1)
-    (decode : RV64Mixed.decodeFetched raw = some op)
+    (decode : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op)
     (supported : ∀ word, op ≠ .unmodeled word)
-    (access : RV64Mixed.Allowed (perm c.os) op c.cpu) :
+    (access : NoCompiler.ISA.RV64.Mixed.Allowed (perm c.os) op c.cpu) :
     Step img perm canFetch syscall c (.next ⟨t, c.os⟩) := by
   cases hw with
   | @exec raw' op' fetched decoded live _ run =>
@@ -273,14 +273,14 @@ theorem lift_hardware {OS : Type} {img : RV64Mixed.Image}
 /-- Lift bound fixed-width replay to the Linux process once the actual VM
 permits the fetched instruction and its data accesses. Neither the OS
 state nor the floating-point state changes on this hardware step. -/
-theorem lift_bound_step {OS : Type} {img : RV64Mixed.Image} {code : Code}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem lift_bound_step {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image} {code : Code}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
     {c : Config OS} {next : State} (bound : NoCompiler.Deployment.RV64.bindB img code = true)
     (st : NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code c.cpu.integer next)
     (exe : canFetch c.os c.cpu.integer.pc .ordinary)
     (access : ∀ i, code.instr c.cpu.integer.pc = some i →
-      RV64Mixed.Allowed (perm c.os) (.integer i) c.cpu) :
+      NoCompiler.ISA.RV64.Mixed.Allowed (perm c.os) (.integer i) c.cpu) :
     Execution.step (Step img perm canFetch syscall) (.current c)
       (.current {c with cpu := {c.cpu with integer := next}}) := by
   have hardware := NoCompiler.Deployment.RV64.step_lift bound st c.cpu
@@ -297,15 +297,15 @@ theorem lift_bound_step {OS : Type} {img : RV64Mixed.Image} {code : Code}
 of actual replay steps require access. A fault remains a process outcome
 when a caller cannot establish these obligations. -/
 def ReplayAccess {OS : Type} (code : Code) (domain : Dom) (perm : OS → Perm)
-    (canFetch : OS → Word → RV64Mixed.Width → Prop) (c : Config OS) : Prop :=
+    (canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop) (c : Config OS) : Prop :=
   ∀ s t, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) c.cpu.integer s →
     inDom domain s → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code s t →
     canFetch c.os s.pc .ordinary ∧
     ∀ i, code.instr s.pc = some i →
-      RV64Mixed.Allowed (perm c.os) (.integer i) {c.cpu with integer := s}
+      NoCompiler.ISA.RV64.Mixed.Allowed (perm c.os) (.integer i) {c.cpu with integer := s}
 
-theorem lift_bound_steps {OS : Type} {img : RV64Mixed.Image} {code : Code} {domain : Dom}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem lift_bound_steps {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image} {code : Code} {domain : Dom}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
     {c : Config OS} {u : State} (bound : NoCompiler.Deployment.RV64.bindB img code = true)
     (steps : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) c.cpu.integer u)
@@ -405,8 +405,8 @@ theorem syscall_changes {OS : Type} {c : Config OS} (live : c.cpu.integer.exit =
 /-- Apply a matched pair of kernel outcomes at an exact shared ecall.
 The caller proves the relation on the two projected successor states,
 including any permission delta and observable writes. -/
-theorem syscall_rule {OS : Type} {imgL imgR : RV64Mixed.Image}
-    {perm : OS → Perm} {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem syscall_rule {OS : Type} {imgL imgR : NoCompiler.ISA.RV64.Mixed.Image}
+    {perm : OS → Perm} {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {admitted : OS → State → Outcome OS → Prop} {selectL selectR : OS → State → Outcome OS}
     {Inv : Execution OS → Execution OS → Prop} {l r : Config OS} {outL outR : Outcome OS}
     (fetchL : imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x73))

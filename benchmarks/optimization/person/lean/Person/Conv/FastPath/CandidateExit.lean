@@ -83,13 +83,13 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     (hspLo : 2384 ≤ (l.reg Reg.sp).toNat) (hspHi : (l.reg Reg.sp).toNat ≤ 2 ^ 60) :
     Core.Exec (stepOf cRcF) (inDom Drc) (fun _ => True) s := by
   -- the start: `l`'s registers, pc and liveness; its memory outside `Z`
-  have hreg : ∀ r, l.reg r = s.reg r := fun r => by simpa [RV64.Lower.view] using ag.reg r rfl
+  have hreg : ∀ r, l.reg r = s.reg r := fun r => by simpa [NoCompiler.ISA.RV64.Lowering.view] using ag.reg r rfl
   have hmem : ∀ x, ¬ Z x → l.mem x = s.mem x := fun x hx => by
-    simpa [RV64.Lower.view] using ag.mem x hx
+    simpa [NoCompiler.ISA.RV64.Lowering.view] using ag.mem x hx
   have hpc : s.pc = ec := by
-    have := ag.pc; simp [RV64.Lower.view] at this; rw [← this]; exact he.pc
+    have := ag.pc; simp [NoCompiler.ISA.RV64.Lowering.view] at this; rw [← this]; exact he.pc
   have hlive : s.exit = none := by
-    have := ag.aux; simp [RV64.Lower.view] at this; rw [← this.2.2]; exact he.live
+    have := ag.aux; simp [NoCompiler.ISA.RV64.Lowering.view] at this; rw [← this.2.2]; exact he.live
   have hpreS : σL.Pre T ι F s := Person.Conv.FastPath.CandidatePre.pre_agz T hpre hrd ag
   obtain ⟨hhS, hgiff⟩ := Person.ConvGuard.guard_reads hreg
     (fun y hy => hmem y fun hz => by have := hZ y hz; omega) hhigh hh

@@ -6,7 +6,7 @@ import NoCompiler.Typed.PointFacts
 
 docs/implementation/relational-checker.md The relational checker uses facts from the typed checkers' types at
 program points (unary facts at cuts, assume points). Each typed checker has its own point type
-(RV64 `STy`, AArch64 `A64.Ty`, Thumb-2 `Armv7em.Ty`); what the relational checker reads from them
+(RV64 `STy`, AArch64 `NoCompiler.ISA.AArch64.Typed.Ty`, Thumb-2 `NoCompiler.ISA.Armv7EM.Typed.Ty`); what the relational checker reads from them
 is the same: registers that hold `int(e)`, the Presburger facts over the type's variables, which
 entry register holds which variable, and the byte capabilities held (bounds, and separation of the
 exclusive ones). `Typed.PointFact` (`Typed/PointFacts.lean`) is that common part; this file decides

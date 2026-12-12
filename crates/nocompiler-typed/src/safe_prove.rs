@@ -154,8 +154,8 @@ fn rel(src: &str) -> String {
 
 /// The library tactic that proves `fn_<f>.check code = true`: `nocompiler_check`
 /// (`NoCompiler.Tactic`: one kernel check for the structure and one per point, joined by
-/// `Fn.check_of_parts_n`; the goal's head, `ISA.RV64.Typed.Fn.check`, `A64.Fn.check` or
-/// `Armv7em.Fn.check`, picks the ISA).
+/// `Fn.check_of_parts_n`; the goal's head, `ISA.RV64.Typed.Fn.check`, `ISA.AArch64.Typed.Fn.check` or
+/// `ISA.Armv7EM.Typed.Fn.check`, picks the ISA).
 const CHECK_TACTIC: &str = "nocompiler_check";
 
 /// The record's text with `import NoCompiler.Tactic` after its first import line.
@@ -235,7 +235,9 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
         .collect();
     // the AArch64 record already holds the linked code (it was exported with --image)
     let head = if a64 {
-        format!("{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.A64\n\n")
+        format!(
+            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed\n\n"
+        )
     } else {
         format!(
             "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
@@ -261,7 +263,9 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
 /// `def fn_<f> : Fn where` per function) and the profile its checks run under, as the Thumb
 /// export path picks it (`Profile.withDsp` when the record names it, else `Profile.base`).
 fn thumb_module(body: &str, ns: &str) -> (String, Vec<String>, String) {
-    let head = format!("{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Armv7em\n\n");
+    let head = format!(
+        "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed\n\n"
+    );
     let names = body
         .lines()
         .filter_map(|l| {
@@ -689,17 +693,17 @@ mod memory_tests {
     #[test]
     fn the_thumb_record_names_its_functions_and_profile() {
         let body = "import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness\nimport NoCompiler.Tactic\n\n\
-                    namespace NoCompiler.Armv7em.Export.dc\n\
+                    namespace NoCompiler.ISA.Armv7EM.Export.dc\n\
                     def code : Code := ⟨0x200b4#32, #[0x4770#16]⟩\n\
                     def sig_inc : NoCompiler.Typed.Sig := {}\n\
                     def fn_inc : Fn where\n  sig := sig_inc\n\
                     def fn_call_inc : Fn where\n  sig := sig_inc\n\
-                    end NoCompiler.Armv7em.Export.dc\n";
-        let (head, names, args) = super::thumb_module(body, "NoCompiler.Armv7em.Export.dc");
+                    end NoCompiler.ISA.Armv7EM.Export.dc\n";
+        let (head, names, args) = super::thumb_module(body, "NoCompiler.ISA.Armv7EM.Export.dc");
         assert_eq!(names, ["inc", "call_inc"]);
         assert_eq!(args, "Profile.base code");
         assert!(head.ends_with(
-            "open NoCompiler.Armv7em.Export.dc\nopen NoCompiler NoCompiler.Armv7em\n\n"
+            "open NoCompiler.ISA.Armv7EM.Export.dc\nopen NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed\n\n"
         ));
         let dsp = format!("{body}-- Profile.withDsp\n");
         assert_eq!(super::thumb_module(&dsp, "N").2, "Profile.withDsp code");

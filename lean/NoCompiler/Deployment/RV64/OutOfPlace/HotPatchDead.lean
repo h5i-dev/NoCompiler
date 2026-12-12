@@ -84,19 +84,19 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.RV64
 open NoCompiler.Rel.Replacement.MultiRegion (inP)
-open NoCompiler.Rel.RV64Mixed (Image)
+open NoCompiler.ISA.RV64.Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 /-- Dead-register agreement at the original's pc (`AgV (vAt K pc) Z`). -/
-def AgK (K : DeadMap) (Z : Word → Prop) (u t : RV64Mixed.State) : Prop :=
+def AgK (K : DeadMap) (Z : Word → Prop) (u t : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   AgV (vAt K u.integer.pc) Z u t
 
-theorem agK_inP {K : DeadMap} {Z : Word → Prop} {D : Dom} {u t : RV64Mixed.State}
+theorem agK_inP {K : DeadMap} {Z : Word → Prop} {D : Dom} {u t : NoCompiler.ISA.RV64.Mixed.State}
     (ag : AgK K Z u t) : MultiRegion.inP rv64Mach D u ↔ MultiRegion.inP rv64Mach D t := by
-  have hvpc : (RV64MixedLower.view u).pc = (RV64MixedLower.view t).pc := MAgree.pc ag
+  have hvpc : (NoCompiler.ISA.RV64.Lowering.Mixed.view u).pc = (NoCompiler.ISA.RV64.Lowering.Mixed.view t).pc := MAgree.pc ag
   have hx := (agV_parts ag).2.2.1
   show D.mem _ ∧ _ ↔ D.mem _ ∧ _
-  simp only [NoCompiler.Rel.Replacement.Ctx.pcOf, rv64Mach, RV64MixedLower.isa, live] at *
+  simp only [NoCompiler.Rel.Replacement.Ctx.pcOf, rv64Mach, NoCompiler.ISA.RV64.Lowering.Mixed.isa, live] at *
   rw [hvpc, hx]
 
 /-- **The suffix's step fact for dead-register agreement (RV64).** Along the original's suffix,
@@ -105,14 +105,14 @@ theorem agK_inP {K : DeadMap} {Z : Word → Prop} {D : Dom} {u t : RV64Mixed.Sta
     agreeing with `t` as `K` allows is matched by a candidate step from `t`, agreeing as `K`
     allows at the new pc. -/
 theorem deadSuffix_step {E : SysEnv} {imgL imgR : Image} {D : Dom} {K : DeadMap}
-    {Z : Word → Prop} {l : RV64Mixed.State}
+    {Z : Word → Prop} {l : NoCompiler.ISA.RV64.Mixed.State}
     (hfetch : ∀ u, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u → MultiRegion.inP rv64Mach D u →
       imgL.fetch u.integer.pc = imgR.fetch u.integer.pc)
     (hnoEcall : ∀ u, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u →
       MultiRegion.inP rv64Mach D u → imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073))
     (hdead : ∀ u t u', Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u →
-      MultiRegion.inP rv64Mach D u → AgK K Z u t → RV64Mixed.Step imgL Perm.top u u' →
-      ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgK K Z u' t') :
+      MultiRegion.inP rv64Mach D u → AgK K Z u t → NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top u u' →
+      ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgK K Z u' t') :
     ∀ u u' t, Core.Steps (rv64Mach.step E imgL) (MultiRegion.inP rv64Mach D) l u → MultiRegion.inP rv64Mach D u →
       rv64Mach.step E imgL u u' → AgK K Z u t →
       ∃ t', rv64Mach.step E imgR t t' ∧ AgK K Z u' t' := by

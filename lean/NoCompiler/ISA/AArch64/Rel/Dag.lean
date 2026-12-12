@@ -25,10 +25,11 @@ is read on both sides and the two reads must agree.
 
 Calls into the image (`bl`) are followed (the callee is part of the domain), and so are forward
 jumps (`b`); a loop runs out of fuel. `dagA_sound` (A64/Rel/DagSound.lean) proves
-`A64.Rel.PartialEquiv`; its per-instruction part is the general checker's symbolic step
+`NoCompiler.ISA.AArch64.Rel.PartialEquiv`; its per-instruction part is the general checker's symbolic step
 (`sym_sound`): a side here agrees in value with a tree side there.
 -/
-namespace NoCompiler.A64.Rel.Dag
+namespace NoCompiler.ISA.AArch64.Rel.Dag
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler NoCompiler.Rel Arm64
 open NoCompiler.Rel.Dag (Lin insT sumT carryW wrOf)
 
@@ -463,7 +464,7 @@ def dRun (c : Code) (D : Dom) (R : List DRegion) (ira : Nat) :
   | 0, _, _, _ => none
   | n + 1, ds, σ, pc =>
     if D.mem pc then
-      match A64.instrAt c pc with
+      match NoCompiler.ISA.AArch64.instrAt c pc with
       | none => none
       | some i =>
         if isRet σ ira i then some (ds, σ) else
@@ -544,4 +545,4 @@ def RegionsOk (R : List DRegion) (s : Arm64.State) : Prop :=
   ∀ i j (hi : i < R.length) (hj : j < R.length), i ≠ j → (R[i].2.2.2 || R[j].2.2.2) = true →
     ∀ x, inRegion s R[i] x → ¬ inRegion s R[j] x
 
-end NoCompiler.A64.Rel.Dag
+end NoCompiler.ISA.AArch64.Rel.Dag

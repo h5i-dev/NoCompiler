@@ -1,5 +1,6 @@
 import RelTests.Elf.CortexM4Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
+open NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-!
 Thumb-2 struct fields (M1 of `docs/implementation/isa.md`) on the linked Cortex-M4 `copy_pair`
@@ -13,7 +14,7 @@ Negative cases: the exit field claims offset 4 of the source (a different word),
 source field is missing.
 -/
 namespace RelTests.Armv7emFields
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler.Typed (Sig)
 open NoCompiler.Logic (IExpr Constr)
 
@@ -48,21 +49,21 @@ def fnCopy (σ : Sig) : Fn where
      (1, { regs := kept ++ [(0, v 0), (2, v 12)], facts := [σ.pre] }),
      (2, { regs := kept ++ [(0, v 0)], facts := [σ.pre], fld := [⟨0, 0, v 12, false⟩] })]
 
-theorem copy_field : (fnCopy (sigCopy 0 0)).check Profile.base CortexM4Kernels.image = true := by
+theorem copy_field : (fnCopy (sigCopy 0 0)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = true := by
   decide +kernel
 
 theorem copy_field_meets (T : TokEnv32) :
-    Meets Profile.base CortexM4Kernels.image [(0x800000c#32, (fnCopy (sigCopy 0 0)).byteSize)]
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image [(0x800000c#32, (fnCopy (sigCopy 0 0)).byteSize)]
       0x800000c#32 T (sigCopy 0 0) :=
   Fn.check_sound (fnCopy (sigCopy 0 0)) _ T copy_field
 
 /-! ### Rejected -/
 
 theorem wrong_offset :
-    (fnCopy (sigCopy 0 4)).check Profile.base CortexM4Kernels.image = false := by decide +kernel
+    (fnCopy (sigCopy 0 4)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = false := by decide +kernel
 
 theorem no_source_field :
-    (fnCopy (sigCopy 0 0 false)).check Profile.base CortexM4Kernels.image = false := by
+    (fnCopy (sigCopy 0 0 false)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = false := by
   decide +kernel
 
 /-! ### Guarded borrows (M2)
@@ -89,15 +90,15 @@ def fnGuard (σ : Sig) : Fn where
      (2, { regs := kept ++ [(0, v 0)], facts := [σ.pre] })]
 
 theorem copy_guarded :
-    (fnGuard (sigGuard true)).check Profile.base CortexM4Kernels.image = true := by decide +kernel
+    (fnGuard (sigGuard true)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = true := by decide +kernel
 
 theorem copy_guarded_meets (T : TokEnv32) :
-    Meets Profile.base CortexM4Kernels.image [(0x800000c#32, (fnGuard (sigGuard true)).byteSize)]
+    Meets NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image [(0x800000c#32, (fnGuard (sigGuard true)).byteSize)]
       0x800000c#32 T (sigGuard true) :=
   Fn.check_sound (fnGuard (sigGuard true)) _ T copy_guarded
 
 theorem guard_not_entailed :
-    (fnGuard (sigGuard false)).check Profile.base CortexM4Kernels.image = false := by decide +kernel
+    (fnGuard (sigGuard false)).check NoCompiler.ISA.Armv7EM.Profile.base CortexM4Kernels.image = false := by decide +kernel
 
 #print axioms copy_field_meets
 #print axioms copy_guarded_meets

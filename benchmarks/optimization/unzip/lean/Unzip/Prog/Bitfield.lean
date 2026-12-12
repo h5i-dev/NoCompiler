@@ -3,7 +3,7 @@ import Unzip.Prog.Cert
 /-!
 # Bitfield moves whose destination may differ
 
-`A64.Lower` lowers every bitfield move as reading its destination
+`NoCompiler.ISA.AArch64.Lowering` lowers every bitfield move as reading its destination
 (`value (.bitfield ..) rd [rd, rn]`), as BFM does; UBFM and SBFM (`ubfx`, `sxtw`, `lsr #n`, ...)
 do not read it (`evalBitfield` uses the destination only for BFM). Where the destination may
 differ (x9/x10 after crc32 returns), the row check would mark the result as differing. Such a pc
@@ -13,7 +13,7 @@ shows the two steps agree there.
 -/
 namespace NoCompiler.Unzip.Prog
 open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Logic
-open NoCompiler.A64.Lower (Slot view)
+open NoCompiler.ISA.AArch64.Lowering (Slot view)
 
 theorem evalBitfield_dst {w : Arm64.Width} {op : Arm64.BitfieldOp} (hop : op ≠ .BFM)
     (d d' src : BitVec 64) (immr imms : Nat) :
@@ -57,7 +57,7 @@ theorem readReg_congr {V : Slot → Bool} {F : FlagBit → Bool} {Z : Word → P
 
 theorem exec_bitfield (w : Arm64.Width) (op : Arm64.BitfieldOp) (rd rn : Arm64.Reg) (immr imms : Nat)
     (s : Arm64.State) :
-    A64.exec (.bitfield w op rd rn immr imms) s = Arm64.execBitfield w op rd rn immr imms s := rfl
+    NoCompiler.ISA.AArch64.exec (.bitfield w op rd rn immr imms) s = Arm64.execBitfield w op rd rn immr imms s := rfl
 
 /-- **One UBFM/SBFM step from two states agreeing on `V`** (the source agreeing): the results
     agree on `V` and on the destination. -/
@@ -65,8 +65,8 @@ theorem bf_agree {w : Arm64.Width} {op : Arm64.BitfieldOp} (hop : op ≠ .BFM) {
     {immr imms : Nat} {V : Slot → Bool} {F : FlagBit → Bool} {Z : Word → Prop}
     {l r : Arm64.State} (ag : MAgree V F Z (view l) (view r)) (hrn : srcOk V rn = true)
     {V' : Slot → Bool} (hV : ∀ x, V' x = true → V x = true ∨ slotOf rd = some x) :
-    MAgree V' F Z (view (A64.exec (.bitfield w op rd rn immr imms) l))
-      (view (A64.exec (.bitfield w op rd rn immr imms) r)) := by
+    MAgree V' F Z (view (NoCompiler.ISA.AArch64.exec (.bitfield w op rd rn immr imms) l))
+      (view (NoCompiler.ISA.AArch64.exec (.bitfield w op rd rn immr imms) r)) := by
   rw [exec_bitfield, exec_bitfield]
   have hsrc := readReg_congr ag hrn w
   have hres : Arm64.evalBitfield w op (l.readReg w rd) (l.readReg w rn) immr imms =
@@ -112,7 +112,7 @@ theorem bf_agree {w : Arm64.Width} {op : Arm64.BitfieldOp} (hop : op ≠ .BFM) {
     simpa [view, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64] using e
   · intro a ha
     have e := ag.mem a ha
-    simpa [view, A64.mem, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64] using e
+    simpa [view, NoCompiler.ISA.AArch64.mem, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64] using e
   · simp [view, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64, pc]
   · simp only [view, Arm64.State.advancePC, Arm64.State.writeReg, Arm64.State.writeReg64]
     cases rd <;> simpa using aux

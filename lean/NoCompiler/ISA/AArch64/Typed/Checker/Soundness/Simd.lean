@@ -2,12 +2,12 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.SimdStep
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
 
 /-!
-The SIMD/FP data-processing rule (`Fn.simdSuccs`, audit A-11) is sound: from `SimdStep`, a step
+The SIMD/FP data-processing rule (`NoCompiler.ISA.AArch64.Typed.Fn.simdSuccs`, audit A-11) is sound: from `SimdStep`, a step
 of such an instruction runs on (for every state, as at the empty one), keeps memory, sp and the
 general registers but the one it may write, and leaves v8 to v15 alone when it does not name
 them; so the type survives with that register unknown and the flags forgotten.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem writeReg64_mem (s : Arm64.State) (r : Arm64.Reg) (x : Word) :
@@ -46,9 +46,9 @@ theorem reg_simd_write {s s' : Arm64.State} {r : Arm64.Reg}
 
 set_option maxHeartbeats 1000000 in
 theorem simd_step {i : Arm64.Instr} {g : Option Arm64.Reg} {v : Option (BitVec 5)}
-    (h : Fn.simdDst i = some (g, v)) :
+    (h : NoCompiler.ISA.AArch64.Typed.Fn.simdDst i = some (g, v)) :
     (∀ s, Eff s g v (exec i s)) ∧ Unif (fun s => exec i s) ∧ ∀ s, access i s = .pure := by
-  cases i <;> simp only [Fn.simdDst, reduceCtorEq] at h
+  cases i <;> simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdDst, reduceCtorEq] at h
   case fmovGprVec sf ft rmode opc rn rd =>
     split at h <;> simp only [Option.some.injEq, Prod.mk.injEq] at h <;> obtain ⟨rfl, rfl⟩ := h <;>
       rename_i hc <;>
@@ -101,9 +101,9 @@ theorem simd_step {i : Arm64.Instr} {g : Option Arm64.Reg} {v : Option (BitVec 5
   case simdThreeDiff => exact ⟨threeDiff_eff _ _ _ _ _ _ _, threeDiff_unif _ _ _ _ _ _ _, fun _ => rfl⟩
 
 set_option maxHeartbeats 4000000 in
-theorem simd_flk {i : Arm64.Instr} {d} (h : Fn.simdDst i = some d) (hk : Fn.simdKeepsFlags i = true) :
+theorem simd_flk {i : Arm64.Instr} {d} (h : NoCompiler.ISA.AArch64.Typed.Fn.simdDst i = some d) (hk : NoCompiler.ISA.AArch64.Typed.Fn.simdKeepsFlags i = true) :
     ∀ s, FlK s (exec i s) := by
-  cases i <;> simp only [Fn.simdDst, Fn.simdKeepsFlags, reduceCtorEq] at h hk
+  cases i <;> simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdDst, NoCompiler.ISA.AArch64.Typed.Fn.simdKeepsFlags, reduceCtorEq] at h hk
   case simdThreeSame => exact threeSame_flk _ _ _ _ _ _ _
   case simdTwoRegMisc => exact twoReg_flk _ _ _ _ _ _
   case simdAcrossLanes => exact across_flk _ _ _ _ _ _
@@ -126,13 +126,13 @@ theorem simd_flk {i : Arm64.Instr} {d} (h : Fn.simdDst i = some d) (hk : Fn.simd
 
 theorem writeAny_vdirty {S S' : Ty} {rd : Arm64.Reg} {x : Var} (hw : writeAny S rd x = some S') :
     S'.vdirty = S.vdirty := by
-  unfold A64.writeAny at hw
+  unfold NoCompiler.ISA.AArch64.Typed.writeAny at hw
   obtain ⟨S1, h1, rfl⟩ := Option.map_eq_some_iff.1 hw
   cases rd with
-  | xzr => simp only [A64.write, Option.some.injEq] at h1; subst h1; rfl
-  | sp => simp only [A64.write, Option.some.injEq] at h1; subst h1; rfl
+  | xzr => simp only [NoCompiler.ISA.AArch64.Typed.write, Option.some.injEq] at h1; subst h1; rfl
+  | sp => simp only [NoCompiler.ISA.AArch64.Typed.write, Option.some.injEq] at h1; subst h1; rfl
   | gpr i =>
-    simp only [A64.write] at h1
+    simp only [NoCompiler.ISA.AArch64.Typed.write] at h1
     obtain ⟨q, -, rfl⟩ := Option.map_eq_some_iff.1 h1
     rfl
 
@@ -152,12 +152,12 @@ theorem Holds.simdKeep {f : Fn} {E : Env} {S : Ty} {s s' : Arm64.State} {ι : Va
     fun p hp => by rw [hm]; exact h.slots p hp, fun p hp => by rw [hm]; exact h.slots4 p hp, hrun, hm ▸ h.own⟩
 
 private theorem simdPure_sound (f : Fn) (E : Env) (ι : Val) :
-    Lower.VectorDomainSound Fn.simdPureTy (fun ty s => Holds f E ty s ι) where
+    NoCompiler.ISA.AArch64.Lowering.VectorDomainSound NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy (fun ty s => Holds f E ty s ι) where
   running h := h.run
   pc h a := h.setPC a
   vector {S T s op} h hs := by
-    unfold Fn.simdPureTy at hs
-    cases hd : Fn.simdDst op.val with
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy at hs
+    cases hd : NoCompiler.ISA.AArch64.Typed.Fn.simdDst op.val with
     | none => rw [hd] at hs; contradiction
     | some dst =>
       obtain ⟨g, v⟩ := dst
@@ -173,11 +173,11 @@ private theorem simdPure_sound (f : Fn) (E : Env) (ι : Val) :
             rcases hunif with hu | hu
             · exact (hu s).2 h.run
             · exact absurd (of_decide_eq_true hruns) (hu _)
-          have hx := Lower.vector_result op s h.run
+          have hx := NoCompiler.ISA.AArch64.Lowering.vector_result op s h.run
           have hstatus : (op.eval s).status = .Running := by
             by_cases hn : (op.eval s).status = .Running
             · exact hn
-            · simp only [hn, ↓reduceIte, Lower.vectorResult] at hx
+            · simp only [hn, ↓reduceIte, NoCompiler.ISA.AArch64.Lowering.vectorResult] at hx
               rw [hx] at hnative
               exact False.elim (hn hnative)
           simp only [hstatus, ↓reduceIte] at hx
@@ -188,7 +188,7 @@ private theorem simdPure_sound (f : Fn) (E : Env) (ι : Val) :
             cases v
             · exact h
             · exact h.markV _
-          have ht : Holds f E { S0 with flags := if Fn.simdKeepsFlags op.val then S0.flags else none }
+          have ht : Holds f E { S0 with flags := if NoCompiler.ISA.AArch64.Typed.Fn.simdKeepsFlags op.val then S0.flags else none }
               (exec op.val s) ι :=
             h0.simdKeep (fun p _ => by
               unfold reg
@@ -204,10 +204,10 @@ private theorem simdPure_sound (f : Fn) (E : Env) (ι : Val) :
           exact tf
         · contradiction
 
-private theorem vector_dst (op : Lower.VectorOp) :
-    ∃ d, Fn.simdDst op.val = some (none, d) := by
+private theorem vector_dst (op : NoCompiler.ISA.AArch64.Lowering.VectorOp) :
+    ∃ d, NoCompiler.ISA.AArch64.Typed.Fn.simdDst op.val = some (none, d) := by
   rcases op with ⟨i, hi⟩
-  cases i <;> simp only [Lower.vectorOnly] at hi <;> try contradiction
+  cases i <;> simp only [NoCompiler.ISA.AArch64.Lowering.vectorOnly] at hi <;> try contradiction
   case simdImmShift q op immh immb opc rn rd =>
     let bad := (immh = 0 ∧ opc.getLsbD 0 = true) ∨ (immh ≠ 0 ∧ opc = 0b11101)
     have hbad : ¬bad := by
@@ -222,35 +222,35 @@ private theorem vector_dst (op : Lower.VectorOp) :
 
 private theorem simdPure_lands {f : Fn} {E : Env} {P : Perm} {S : Ty}
     {s : Arm64.State} {ι : Val} {k : Nat} (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k)
-    (op : Lower.VectorOp) {outs : List (Nat × Ty)}
+    (op : NoCompiler.ISA.AArch64.Lowering.VectorOp) {outs : List (Nat × Ty)}
     (hs : f.simdSuccs k S op.val = some outs) :
     InstrOk P op.val s ∧ (exec op.val s).status = .Running ∧ Lands f E (exec op.val s) ι outs := by
   obtain ⟨d, hd⟩ := vector_dst op
-  have ht : (Fn.simdPureTy S op).map (fun ty => [(k + 1, ty)]) = some outs := by
-    unfold Fn.simdSuccs at hs
-    simp only [Fn.simdPureTy, hd] at hs ⊢
+  have ht : (NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy S op).map (fun ty => [(k + 1, ty)]) = some outs := by
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.simdSuccs at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy, hd] at hs ⊢
     split at hs <;> rename_i hr
     · have hr := (Bool.and_eq_true_iff.mp hr).1
       simp only [hr, ↓reduceIte]
       cases d <;> exact hs
     · contradiction
   obtain ⟨T, hT, rfl⟩ := Option.map_eq_some_iff.mp ht
-  let post : Lower.ValueFlow Ty → Bool := fun q => decide (q.ty = T ∧ q.flow.pc = f.pcOf (k + 1))
-  have hc : Lower.checkVector Fn.simdPureTy op.val s.pc S post = true := by
-    rw [hpc, Lower.checkVector_lower, hT]
+  let post : NoCompiler.ISA.AArch64.Lowering.ValueFlow Ty → Bool := fun q => decide (q.ty = T ∧ q.flow.pc = f.pcOf (k + 1))
+  have hc : NoCompiler.ISA.AArch64.Lowering.checkVector NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy op.val s.pc S post = true := by
+    rw [hpc, NoCompiler.ISA.AArch64.Lowering.checkVector_lower, hT]
     exact decide_eq_true ⟨rfl, pcOf_succ f k⟩
   obtain ⟨t, q, hp, hex, hq, ht, hpost⟩ :=
-    Lower.checkVector_sound Fn.simdPureTy (simdPure_sound f E ι) P h hc
+    NoCompiler.ISA.AArch64.Lowering.checkVector_sound NoCompiler.ISA.AArch64.Typed.Fn.simdPureTy (simdPure_sound f E ι) P h hc
   obtain ⟨hT, hqpc⟩ := of_decide_eq_true hpost
   rw [hex]
   exact ⟨hp, ht.run, _, List.mem_singleton_self _, hq.trans hqpc, ι, hT ▸ ht, fun _ _ => rfl⟩
 
 private theorem simdSuccs_fallback {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val} {k : Nat}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) {i : Arm64.Instr}
-    {outs : List (Nat × Ty)} (hs : f.simdSuccs k S i = some outs) (hv : Lower.vectorOp? i = none) :
+    {outs : List (Nat × Ty)} (hs : f.simdSuccs k S i = some outs) (hv : NoCompiler.ISA.AArch64.Lowering.vectorOp? i = none) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
-  unfold Fn.simdSuccs at hs
-  cases hd : Fn.simdDst i with
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.simdSuccs at hs
+  cases hd : NoCompiler.ISA.AArch64.Typed.Fn.simdDst i with
   | none => rw [hd] at hs; cases hs
   | some d =>
   obtain ⟨g, v⟩ := d
@@ -265,23 +265,23 @@ private theorem simdSuccs_fallback {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : A
   have hrun : (exec i s).status = .Running := by
     rcases hunif with hu | hu
     · exact (hu s).2 h.run
-    · simp only [Fn.simdRuns, decide_eq_true_eq] at hruns
+    · simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdRuns, decide_eq_true_eq] at hruns
       exact absurd hruns (hu _)
   have hsafe : InstrOk P i s ∧ (exec i s).status = .Running := by
-    unfold Lower.checkSimdShape at hchecked
-    cases hm : Lower.mixedOp? i with
+    unfold NoCompiler.ISA.AArch64.Lowering.checkSimdShape at hchecked
+    cases hm : NoCompiler.ISA.AArch64.Lowering.mixedOp? i with
     | none =>
       rw [hm] at hchecked
-      simp [Lower.vectorOp?, hchecked] at hv
+      simp [NoCompiler.ISA.AArch64.Lowering.vectorOp?, hchecked] at hv
     | some op =>
       rw [hm] at hchecked
       have hi : op.val = i := by
-        unfold Lower.mixedOp? at hm
+        unfold NoCompiler.ISA.AArch64.Lowering.mixedOp? at hm
         split at hm
         · exact congrArg Subtype.val (Option.some.inj hm).symm
         · contradiction
       subst i
-      exact Lower.checkMixed_sound op s P h.run hrun hchecked
+      exact NoCompiler.ISA.AArch64.Lowering.checkMixed_sound op s P h.run hrun hchecked
   refine ⟨hsafe.1, hsafe.2, ?_⟩
   obtain ⟨hm, hpc', hsp, hregs, hvr⟩ := heff s hrun
   -- the type with the written vector register marked
@@ -290,7 +290,7 @@ private theorem simdSuccs_fallback {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : A
       ((match g with
         | some r => writeAny S0 r (f.freshAt S0)
         | none => some S0).map fun (S' : Ty) =>
-          [(k + 1, { S' with flags := if Fn.simdKeepsFlags i then S'.flags else none })]) = some outs →
+          [(k + 1, { S' with flags := if NoCompiler.ISA.AArch64.Typed.Fn.simdKeepsFlags i then S'.flags else none })]) = some outs →
       Lands f E (exec i s) ι outs by
     cases v with
     | none => exact key S h (fun j _ _ _ => hvr _ (by simp)) hs
@@ -321,15 +321,15 @@ theorem simdSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hpc : s.pc = f.pcOf k) {i : Arm64.Instr}
     {outs : List (Nat × Ty)} (hs : f.simdSuccs k S i = some outs) :
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
-  cases hv : Lower.vectorOp? i with
+  cases hv : NoCompiler.ISA.AArch64.Lowering.vectorOp? i with
   | none => exact simdSuccs_fallback C h hpc hs hv
   | some op =>
     have hi : op.val = i := by
-      unfold Lower.vectorOp? at hv
+      unfold NoCompiler.ISA.AArch64.Lowering.vectorOp? at hv
       split at hv
       · exact congrArg Subtype.val (Option.some.inj hv).symm
       · contradiction
     subst i
     exact simdPure_lands h hpc op hs
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

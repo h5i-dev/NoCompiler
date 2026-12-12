@@ -6,7 +6,7 @@ open NoCompiler
 
 /-- The base FENCE encoding. FENCE.I and other memory-ordering
 instructions require their own semantics. -/
-def isFence (img : RV64Mixed.Image) (pc : Word) : Prop :=
+def isFence (img : NoCompiler.ISA.RV64.Mixed.Image) (pc : Word) : Prop :=
   ∃ word, img.fetch pc = some (.ordinary, word) ∧
     word &&& 0xf000707f#32 = 0x0000000f#32
 
@@ -17,8 +17,8 @@ def fenceSuccessor {OS : Type} (c : Config OS) : Config OS :=
 
 /-- Enable sequential FENCE on an existing process model. Fetch grants
 and liveness are checked even when the base model has no FENCE rule. -/
-inductive SequentialFence {OS : Type} (img : RV64Mixed.Image)
-    (fetch : OS → Word → RV64Mixed.Width → Prop)
+inductive SequentialFence {OS : Type} (img : NoCompiler.ISA.RV64.Mixed.Image)
+    (fetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop)
     (base : Config OS → Result OS → Prop) : Config OS → Result OS → Prop where
   | other {c out} (ordinary : ¬ isFence img c.cpu.integer.pc) (step : base c out) :
       SequentialFence img fetch base c out
@@ -28,7 +28,7 @@ inductive SequentialFence {OS : Type} (img : RV64Mixed.Image)
 
 private theorem fence_decode {word : BitVec 32}
     (mask : word &&& 0xf000707f#32 = 0x0000000f#32) :
-    RV64Mixed.decodeFetched (.ordinary, word) = some (.unmodeled (.ordinary, word)) := by
+    NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, word) = some (.unmodeled (.ordinary, word)) := by
   have intersect (m : BitVec 32) (sub : 0xf000707f#32 &&& m = m) :
       word &&& m = 15#32 &&& m := by
     have h := congrArg (fun x => x &&& m) mask
@@ -48,14 +48,14 @@ private theorem fence_decode {word : BitVec 32}
     rw [BitVec.toNat_and, BitVec.toNat_ushiftRight, BitVec.toNat_ofNat] at h
     rw [show (7 % 2 ^ 32 : Nat) = 2 ^ 3 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod] at h
     exact h
-  simp [RV64Mixed.decodeFetched, RV64Mixed.decodeOrdinary, RV64Mixed.unmodeledClass,
+  simp [NoCompiler.ISA.RV64.Mixed.decodeFetched, NoCompiler.ISA.RV64.Mixed.decodeOrdinary, NoCompiler.ISA.RV64.Mixed.unmodeledClass,
     opcode]
   exact funct
 
 /-- An admitted ordinary hardware step cannot be intercepted by the
 sequential FENCE adapter. -/
-theorem step_not_fence {OS : Type} {img : RV64Mixed.Image} {perm : OS → Perm}
-    {canFetch : OS → Word → RV64Mixed.Width → Prop}
+theorem step_not_fence {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image} {perm : OS → Perm}
+    {canFetch : OS → Word → NoCompiler.ISA.RV64.Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {c : Config OS} {out : Result OS}
     (edge : Step img perm canFetch syscall c out) : ¬ isFence img c.cpu.integer.pc := by
   rintro ⟨word, fetched, mask⟩

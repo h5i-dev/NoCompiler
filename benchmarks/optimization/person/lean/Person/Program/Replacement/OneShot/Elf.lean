@@ -107,7 +107,7 @@ private theorem tls_type_miss {i j : Nat} (hi : i ≤ 5) (hj : j < 4) :
   omega
 
 /-- The TLS search's header-type loads agree up to and including the TLS entry. -/
-theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi : i ≤ 5) :
+theorem tls_type_agree {s t : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi : i ≤ 5) :
     NoCompiler.read32 s.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) =
       NoCompiler.read32 t.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) := by
   unfold NoCompiler.read32
@@ -198,17 +198,17 @@ theorem phdr_fallback_initial (inp : Linux.Input) (ch : LinuxRV64.Choice)
         ← unchanged 0x10038#64 2 (by decide)]
     exact offsets
 
-open RV64Mixed (decodeFetched) in
+open NoCompiler.ISA.RV64.Mixed (decodeFetched) in
 open NoCompiler.Rel.Replacement (MissesRd) in
 /-- The four instructions of the TLS search preserve agreement at a header up to
     the TLS entry. The index premise is needed at the load instruction. -/
-theorem tls_scan_step {s t s' : RV64Mixed.State}
+theorem tls_scan_step {s t s' : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = 0xa0fd4#64 ∨ s.integer.pc = 0xa0fd8#64 ∨
       s.integer.pc = 0xa0fdc#64 ∨ s.integer.pc = 0xa0fde#64)
     (index : s.integer.pc = 0xa0fdc#64 → ∃ i ≤ 5,
       s.integer.reg 15 = 0x10040#64 + BitVec.ofNat 64 (56 * i))
-    (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
   have f0 : imgL.fetch 0xa0fd4#64 = some (.ordinary, 0x03878793#32) := by
     rw [Person.Program.Original.fetchL]; decide +kernel
   have f1 : imgL.fetch 0xa0fd8#64 = some (.ordinary, 0x12d7ff63#32) := by
@@ -247,12 +247,12 @@ theorem tls_scan_step {s t s' : RV64Mixed.State}
 
 /-- When the pointer is at the sixth header, its four 64-bit field loads preserve
     agreement, using the original instructions for the addresses and access widths. -/
-theorem tls_field_step {s t s' : RV64Mixed.State}
+theorem tls_field_step {s t s' : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = 0xa0fe6#64 ∨ s.integer.pc = 0xa0fe8#64 ∨
       s.integer.pc = 0xa0ff0#64 ∨ s.integer.pc = 0xa0ff4#64)
     (header : s.integer.reg 15 = 0x10158#64)
-    (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
-    ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
+    (step : NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
+    ∃ t', NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
   have f0 : imgL.fetch 0xa0fe6#64 = some (.compressed, 0x6b90#32) := by
     rw [Person.Program.Original.fetchL]; decide +kernel
   have f1 : imgL.fetch 0xa0fe8#64 = some (.ordinary, 0x0307bc03#32) := by
@@ -279,16 +279,16 @@ theorem tls_field_step {s t s' : RV64Mixed.State}
     all_goals cases fetch
     all_goals
       first
-      | (have d : RV64Mixed.decodeFetched (.compressed, 0x6b90#32) =
+      | (have d : NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0x6b90#32) =
             some (.integer (.load .ld 12 15 16)) := by decide
          rw [d] at decoded)
-      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0307bc03#32) =
+      | (have d : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0307bc03#32) =
             some (.integer (.load .ld 24 15 48)) := by decide
          rw [d] at decoded)
-      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0287ba83#32) =
+      | (have d : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0287ba83#32) =
             some (.integer (.load .ld 21 15 40)) := by decide
          rw [d] at decoded)
-      | (have d : RV64Mixed.decodeFetched (.ordinary, 0x0207bb03#32) =
+      | (have d : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x0207bb03#32) =
             some (.integer (.load .ld 22 15 32)) := by decide
          rw [d] at decoded)
     all_goals cases decoded
@@ -300,17 +300,17 @@ theorem tls_field_step {s t s' : RV64Mixed.State}
       exact miss _ (by decide) (by decide) hj
 
 /-- States within the TLS header search whose type load reads at or before the TLS entry. -/
-def InTlsScan (s : RV64Mixed.State) : Prop :=
+def InTlsScan (s : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   (s.integer.pc = 0xa0fd4#64 ∨ s.integer.pc = 0xa0fd8#64 ∨
     s.integer.pc = 0xa0fdc#64 ∨ s.integer.pc = 0xa0fde#64) ∧
   (s.integer.pc = 0xa0fdc#64 → ∃ i ≤ 5,
     s.integer.reg 15 = 0x10040#64 + BitVec.ofNat 64 (56 * i))
 
 /-- An original run through the bounded header search is matched through its exit. -/
-theorem tls_scan_run {s t s' : RV64Mixed.State}
-    (run : Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan s s') (ag : AgM Zp s t) :
-    ∃ t', Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan t t' ∧ AgM Zp s' t' := by
-  have sameDomain {a b : RV64Mixed.State} (h : AgM Zp a b) :
+theorem tls_scan_run {s t s' : NoCompiler.ISA.RV64.Mixed.State}
+    (run : Core.Run (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) InTlsScan s s') (ag : AgM Zp s t) :
+    ∃ t', Core.Run (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) InTlsScan t t' ∧ AgM Zp s' t' := by
+  have sameDomain {a b : NoCompiler.ISA.RV64.Mixed.State} (h : AgM Zp a b) :
       InTlsScan a ↔ InTlsScan b := by
     unfold InTlsScan
     rw [agm_pc h, agm_reg h 15]
@@ -322,14 +322,14 @@ theorem tls_scan_run {s t s' : RV64Mixed.State}
     exact ⟨t', .step ((sameDomain ag).mp inside) su rt, he⟩
 
 /-- The process-level run through the TLS search preserves the same state agreement. -/
-theorem tls_scan_runM {E : SysEnv} {s t s' : RV64Mixed.State}
+theorem tls_scan_runM {E : SysEnv} {s t s' : NoCompiler.ISA.RV64.Mixed.State}
     (run : Core.Run (stepM E imgL) InTlsScan s s') (ag : AgM Zp s t) :
     ∃ t', Core.Run (stepM E imgL) InTlsScan t t' ∧ AgM Zp s' t' := by
-  have noEcall {u : RV64Mixed.State} (inside : InTlsScan u) :
+  have noEcall {u : NoCompiler.ISA.RV64.Mixed.State} (inside : InTlsScan u) :
       imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073#32) := by
     rcases inside.1 with pc | pc | pc | pc
     all_goals rw [pc, Person.Program.Original.fetchL]; decide +kernel
-  have hardware : Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan s s' := by
+  have hardware : Core.Run (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) InTlsScan s s' := by
     clear ag
     induction run with
     | done outside => exact .done outside
@@ -347,7 +347,7 @@ theorem tls_scan_runM {E : SysEnv} {s t s' : RV64Mixed.State}
 /-- **H-phdr, conditional**: when the original terminates from `elfO`, it terminates from `elfP`
     (the rewritten program header entry), each result agreeing but for that entry. Weaker than
     `PhdrHyp` (no termination or safety of the original is implied). -/
-def PhdrHypC (E : SysEnv) (o0 p0 : RV64Mixed.State) : Prop :=
+def PhdrHypC (E : SysEnv) (o0 p0 : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   Core.CondTotalRefine (stepM E imgL) (stepM E imgL) (inP fullDom) (inP fullDom) (AgM Zp) o0 p0
 
 theorem zall_below (y : Word) (h : Zall y) : y.toNat < 0x10f000 := by

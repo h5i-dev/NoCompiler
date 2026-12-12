@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.Common
+open NoCompiler.ISA.Armv7EM
 
 /-! `x + 1 ≡ x - 0xFFFFFFFF` (mod 2^32) on a symbolic register. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `adds r0, r0, #1; bx lr`. -/
 def incR0 : List Halfword := [0x1c40#16, 0x4770#16]

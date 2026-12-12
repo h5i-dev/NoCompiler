@@ -37,9 +37,9 @@ theorem checked (pc : Word) (h : callerPc pc) : spAlignOk imgL.fetch pc = true :
   · exact scan4_region (len := 0x768) depthwise_scan (by decide) _ (dom_mem_single.mpr h) ha
   · exact scan4_region (len := 0x2a0) softmax_scan (by decide) _ (dom_mem_single.mpr h) ha
 
-theorem run_sp_aligned {start finish : RV64Mixed.State}
+theorem run_sp_aligned {start finish : NoCompiler.ISA.RV64.Mixed.State}
     (h : aligned (start.integer.reg Reg.sp) 16)
-    (run : Core.Steps (RV64Mixed.Step imgL Perm.top) (fun s => callerPc s.integer.pc) start finish) :
+    (run : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step imgL Perm.top) (fun s => callerPc s.integer.pc) start finish) :
     aligned (finish.integer.reg Reg.sp) 16 :=
   spAlign_of_steps (fun s hs => checked s.integer.pc hs) h run
 

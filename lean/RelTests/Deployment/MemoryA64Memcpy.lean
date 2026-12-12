@@ -1,8 +1,9 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.ISA.AArch64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 
-open Arm64 NoCompiler.A64
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 set_option maxRecDepth 32000
 
@@ -22,18 +23,18 @@ private def armMemcpyEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA
   let s := s.writeReg64 (.gpr 2) count
   s.writeReg64 (.gpr 30) link
 
-private def armMemcpyRightTyped : A64.Fn :=
+private def armMemcpyRightTyped : NoCompiler.ISA.AArch64.Typed.Fn :=
   let sig := memcpySig 0 1 2
-  let regVar := A64.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
+  let regVar := NoCompiler.ISA.AArch64.Typed.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
   let kept := regVar.map fun (r,v) => (r, Logic.IExpr.var v)
-  let done : A64.Ty := { regs := kept ++ [(0,.var 0)], facts := [] }
+  let done : NoCompiler.ISA.AArch64.Typed.Ty := { regs := kept ++ [(0,.var 0)], facts := [] }
   let entry := { done with regs := done.regs ++ [(1,.var 1),(2,.var 2)] }
   let start := { entry with regs := (3,.var 0) :: entry.regs }
   let k : Logic.IExpr := .var 3
   let offset := (Logic.IExpr.var 2).sub k
   let src := (Logic.IExpr.var 1).add offset
   let dst := (Logic.IExpr.var 0).add offset
-  let loop (sp dp n : Logic.IExpr) : A64.Ty :=
+  let loop (sp dp n : Logic.IExpr) : NoCompiler.ISA.AArch64.Typed.Ty :=
     { done with
       regs := done.regs ++ [(1,sp),(2,n),(3,dp)]
       facts := [.le (.lit 1) k,.le k (.var 2)] }
@@ -45,41 +46,41 @@ private def armMemcpyRightTyped : A64.Fn :=
       (5,loop nextSrc dst k),(6,loop nextSrc nextDst k),(7,loop nextSrc nextDst (k.sub (.lit 1))),(8,done)] }
 
 private theorem armMemcpyRightSafe (T : Typed.TokEnv) :
-    A64.Meets armMemcpyR (body armMemcpyR) rightBase T armMemcpyRightTyped.sig :=
-  A64.Fn.check_sound armMemcpyRightTyped armMemcpyR T (by decide +kernel)
+    NoCompiler.ISA.AArch64.Typed.Meets armMemcpyR (body armMemcpyR) rightBase T armMemcpyRightTyped.sig :=
+  NoCompiler.ISA.AArch64.Typed.Fn.check_sound armMemcpyRightTyped armMemcpyR T (by decide +kernel)
 
 /-- Variable-length AArch64 copy, using the existing relational certificate
 to establish the right effect at its own loaded layout. -/
-private def armMemcpyLeftTyped : A64.Fn := { armMemcpyRightTyped with entry := leftBase }
+private def armMemcpyLeftTyped : NoCompiler.ISA.AArch64.Typed.Fn := { armMemcpyRightTyped with entry := leftBase }
 
 private theorem armMemcpyLeftSafe (T : Typed.TokEnv) :
-    A64.Meets armMemcpyL (body armMemcpyL) leftBase T armMemcpyLeftTyped.sig :=
-  A64.Fn.check_sound armMemcpyLeftTyped armMemcpyL T (by decide +kernel)
+    NoCompiler.ISA.AArch64.Typed.Meets armMemcpyL (body armMemcpyL) leftBase T armMemcpyLeftTyped.sig :=
+  NoCompiler.ISA.AArch64.Typed.Fn.check_sound armMemcpyLeftTyped armMemcpyL T (by decide +kernel)
 
 set_option maxHeartbeats 0 in
 theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.Choice)
     (_legalL : (LinuxA64.target testPolicy (armMemcpyElf false)).legal inputL left)
     (_legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
     (srcL srcR dstL dstR count linkL linkR : Word)
-    {svc : Arm64.State → Arm64.State} (handler : A64.Adequacy.HandlerOk svc)
+    {svc : Arm64.State → Arm64.State} (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc)
     (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := armMemcpyEntry false inputL left srcL dstL count linkL
     let sR := armMemcpyEntry true inputR right srcR dstR count linkR
-    let PL := (A64.Sig.spec armMemcpyLeftTyped.sig T).perm argsL sL
-    let PR := (A64.Sig.spec armMemcpyRightTyped.sig T).perm argsR sR
+    let PL := (NoCompiler.ISA.AArch64.Typed.Sig.spec armMemcpyLeftTyped.sig T).perm argsL sL
+    let PR := (NoCompiler.ISA.AArch64.Typed.Sig.spec armMemcpyRightTyped.sig T).perm argsR sR
     Linux.GrantFits (armMemcpyElf false) left.toLayout PL →
     Linux.GrantFits (armMemcpyElf true) right.toLayout PR →
-    A64.Entry (body armMemcpyL) leftBase sL → A64.Sig.Pre armMemcpyLeftTyped.sig T argsL.1 argsL.2 sL →
-    A64.Entry (body armMemcpyR) rightBase sR → A64.Sig.Pre armMemcpyRightTyped.sig T argsR.1 argsR.2 sR →
-    NoCompiler.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ sL (body armMemcpyL) (body armMemcpyR) 9 (A64.mem sR) →
-    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
-    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (splitMemcpyEntry armMemcpySplit 0 1 2 30) sR →
+    NoCompiler.ISA.AArch64.Entry (body armMemcpyL) leftBase sL → NoCompiler.ISA.AArch64.Typed.Sig.Pre armMemcpyLeftTyped.sig T argsL.1 argsL.2 sL →
+    NoCompiler.ISA.AArch64.Entry (body armMemcpyR) rightBase sR → NoCompiler.ISA.AArch64.Typed.Sig.Pre armMemcpyRightTyped.sig T argsR.1 argsR.2 sR →
+    NoCompiler.Rel.Gen.Ctx (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.Rel.isa ρ sL (body armMemcpyL) (body armMemcpyR) 9 (NoCompiler.ISA.AArch64.mem sR) →
+    NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
+    NoCompiler.Rel.Gen.Rep NoCompiler.ISA.AArch64.Rel.mach NoCompiler.ISA.AArch64.Rel.isa.ra ρ (splitMemcpyEntry armMemcpySplit 0 1 2 30) sR →
     (Rel.factsPath armMemcpySplit.pre).Holds ρ →
-    armCopyLoop.Stable W ρ → W.source (A64.mem sL) (A64.mem sR) →
-    ρ.m 1 = A64.mem sL → ρ.m 2 = A64.mem sR → ρ.w 32 = ρ.w 2 →
-    ∀ l r, A64.HwRun svc (body armMemcpyL) sL l → A64.HwRun svc (body armMemcpyR) sR r →
+    armCopyLoop.Stable W ρ → W.source (NoCompiler.ISA.AArch64.mem sL) (NoCompiler.ISA.AArch64.mem sR) →
+    ρ.m 1 = NoCompiler.ISA.AArch64.mem sL → ρ.m 2 = NoCompiler.ISA.AArch64.mem sR → ρ.w 32 = ρ.w 2 →
+    ∀ l r, NoCompiler.ISA.AArch64.HwRun svc (body armMemcpyL) sL l → NoCompiler.ISA.AArch64.HwRun svc (body armMemcpyR) sR r →
       ¬ InD (body armMemcpyL) l → ¬ InD (body armMemcpyR) r →
-      memcpyObservation W (A64.mem sL) (A64.mem sR) (A64.mem l) (A64.mem r) (A64.reg l 0) (A64.reg r 0) := by
+      memcpyObservation W (NoCompiler.ISA.AArch64.mem sL) (NoCompiler.ISA.AArch64.mem sR) (NoCompiler.ISA.AArch64.mem l) (NoCompiler.ISA.AArch64.mem r) (NoCompiler.ISA.AArch64.reg l 0) (NoCompiler.ISA.AArch64.reg r 0) := by
   intro sL sR PL PR fitsL fitsR entryL preL entryR preR ctx repL repR pre stable source
     leftAlias rightAlias remaining l r runL runR endL endR
   have protectionL := deploymentCodeProtected (armMemcpyBound false) fitsL

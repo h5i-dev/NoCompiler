@@ -11,7 +11,7 @@ base the left state; at the region's exit `Code.Exit` gives the agreement back.
 -/
 namespace NoCompiler.Unzip.Prog
 open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.Unzip NoCompiler.Unzip.Code
-open NoCompiler.A64.Lower (Slot view)
+open NoCompiler.ISA.AArch64.Lowering (Slot view)
 
 /-- Every flag. -/
 def allF : FlagBit → Bool := fun _ => true
@@ -21,14 +21,14 @@ theorem dec_gpr (j : BitVec 5) : (dec x9x10).1 (.gpr j) = (j != 9#5 && j != 10#5
   revert j
   decide
 
-theorem nzcv_inj {p q : Arm64.PState} (h : ∀ f, (A64.Lower.nzcv p).get f = (A64.Lower.nzcv q).get f) :
+theorem nzcv_inj {p q : Arm64.PState} (h : ∀ f, (NoCompiler.ISA.AArch64.Lowering.nzcv p).get f = (NoCompiler.ISA.AArch64.Lowering.nzcv q).get f) :
     p = q := by
   have hn := h .n; have hz := h .z; have hc := h .c; have hv := h .v
   cases p; cases q
-  simp_all [A64.Lower.nzcv, Flags.get]
+  simp_all [NoCompiler.ISA.AArch64.Lowering.nzcv, Flags.get]
 
 theorem eq_of_view {s t : Arm64.State} (h : view s = view t) : s = t := by
-  rw [← A64.Lower.unview_view s, ← A64.Lower.unview_view t, h]
+  rw [← NoCompiler.ISA.AArch64.Lowering.unview_view s, ← NoCompiler.ISA.AArch64.Lowering.unview_view t, h]
 
 /-- **The agreement is the cut relation's form**: the right state is the left one with its own
     x9, x10 and memory. -/
@@ -43,7 +43,7 @@ theorem eq_of_agree {Z : Word → Prop} {l r : Arm64.State}
     have := ag.reg (.gpr j) (by rw [dec_gpr]; simp [h9, h10])
     simpa [view, Arm64.RegFile.read] using this
   apply eq_of_view
-  have haux := congrArg (fun s : Arm64.State => ({ s with mem := A64.Lower.eraseBytes r.mem } : Arm64.State)) ag.aux
+  have haux := congrArg (fun s : Arm64.State => ({ s with mem := NoCompiler.ISA.AArch64.Lowering.eraseBytes r.mem } : Arm64.State)) ag.aux
   simp only [view] at haux ⊢
   have hpc : l.pc = r.pc := ag.pc
   congr 1

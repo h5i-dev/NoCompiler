@@ -1,6 +1,6 @@
 import NoCompiler.Deployment.InPlace
-import NoCompiler.ISA.AArch64.Lower.Base
-import NoCompiler.ISA.AArch64.Adequacy
+import NoCompiler.ISA.AArch64.Lowering.Base
+import NoCompiler.ISA.AArch64.Model.Adequacy
 import NoCompiler.Rel.Replacement.Composition.Congr
 
 /-! Bring checked AArch64 typed replacement evidence to the separate entry states
@@ -16,7 +16,7 @@ theorem entry_of_legal {elf : Elf} {input : Linux.Input} {choice : Choice}
     {policy : Linux.Policy} {D : Dom} {entry : Word}
     (legal : (target policy elf).legal input choice)
     (pc : elf.entry = entry) (retOutside : ¬ D.mem 0) :
-    A64.Entry D entry (initial elf input choice) := by
+    NoCompiler.ISA.AArch64.Entry D entry (initial elf input choice) := by
   refine ⟨pc, rfl, retOutside, ?_, legal.2.spAligned⟩
   change aligned (0 : Word) 4
   decide
@@ -28,15 +28,15 @@ theorem inPlaceAgreement {elfL elfR : Elf} {inL inR : Linux.Input} {l r : Choice
     {lo hi : Nat} (same : elfL.sameOutside elfR lo hi = true)
     (coupled : Linux.CoupledA64 inL inR l r) (aux : l.auxiliary = r.auxiliary) :
     MAgree (fun _ => true) (fun _ => true) (fun p => lo ≤ p.toNat ∧ p.toNat < hi)
-      (A64.Lower.view (initial elfL inL l)) (A64.Lower.view (initial elfR inR r)) := by
+      (NoCompiler.ISA.AArch64.Lowering.view (initial elfL inL l)) (NoCompiler.ISA.AArch64.Lowering.view (initial elfR inR r)) := by
   let s := initial elfL inL l
   let t := initial elfR inR r
   obtain ⟨nonmem, memory⟩ := Linux.coupled_inplace_a64 coupled same aux
   obtain ⟨page, segments⟩ := Elf.sameOutside_layout same
   have segmentAt (p : Word) : elfL.segmentAt p = elfR.segmentAt p := by
     simp only [Elf.segmentAt, page, segments]
-  have erased : A64.Lower.eraseBytes s.mem = A64.Lower.eraseBytes t.mem := by
-    simp only [s, t, initial, LinuxA64.memory, A64.Lower.eraseBytes, Arm64.Memory.ofFn]
+  have erased : NoCompiler.ISA.AArch64.Lowering.eraseBytes s.mem = NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem := by
+    simp only [s, t, initial, LinuxA64.memory, NoCompiler.ISA.AArch64.Lowering.eraseBytes, Arm64.Memory.ofFn]
     congr 1
     funext p
     have hp := Linux.bytePerm_coupled (elfL := elfL) (elfR := elfR) coupled.toLayoutCoupled (x := p)
@@ -56,10 +56,10 @@ theorem inPlaceAgreement {elfL elfR : Elf} {inL inR : Linux.Input} {l r : Choice
     exact (memory p (decide_eq_false outside)).1
   · let reset (q : Arm64.State) : Arm64.State :=
       { q with regs := Arm64.RegFile.empty, sp := 0, pstate := {}, pc := 0 }
-    change reset { s with mem := A64.Lower.eraseBytes s.mem } =
-      reset { t with mem := A64.Lower.eraseBytes t.mem }
+    change reset { s with mem := NoCompiler.ISA.AArch64.Lowering.eraseBytes s.mem } =
+      reset { t with mem := NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem }
     exact (congrArg (fun m => reset { s with mem := m }) erased).trans
-      (congrArg reset (nonmem (A64.Lower.eraseBytes t.mem)))
+      (congrArg reset (nonmem (NoCompiler.ISA.AArch64.Lowering.eraseBytes t.mem)))
 
 /-- Assemble a Linux-startup certificate from two code bindings and the
 already-checked L3 replacement result. The outcome retains the original
@@ -72,9 +72,9 @@ theorem composeInPlace {elfL elfR : Elf} {cL cR : Code} {DL DR : Dom} {entry : W
     (same : elfL.sameOutside elfR lo hi = true) (pc : elfL.entry = entry)
     (retL : ¬ DL.mem 0) (retR : ¬ DR.mem 0)
     (boundL : codeCheck elfL cL = true) (boundR : codeCheck elfR cR = true)
-    (replace : ∀ {s t}, A64.Entry DL entry s → A64.Entry DR entry t →
+    (replace : ∀ {s t}, NoCompiler.ISA.AArch64.Entry DL entry s → NoCompiler.ISA.AArch64.Entry DR entry t →
       MAgree (fun _ => true) (fun _ => true) (fun p => lo ≤ p.toNat ∧ p.toNat < hi)
-        (A64.Lower.view s) (A64.Lower.view t) → outcome s t) :
+        (NoCompiler.ISA.AArch64.Lowering.view s) (NoCompiler.ISA.AArch64.Lowering.view t) → outcome s t) :
     let s := initial elfL inL l
     let t := initial elfR inR r
     cL.LoadedA s.mem ∧ cR.LoadedA t.mem ∧ outcome s t :=
@@ -86,20 +86,20 @@ theorem composeInPlace {elfL elfR : Elf} {cL cR : Code} {DL DR : Dom} {entry : W
 /-- Lift a checked typed program launched by Linux to hardware execution.
 The SVC handler contract remains explicit in the generated theorem. -/
 theorem checkedHardware {α : Type} {elf : Elf} {input : Linux.Input} {choice : Choice}
-    {policy : Linux.Policy} {c : Code} {D : Dom} {entry : Word} {sp : A64.Spec α} {a : α}
+    {policy : Linux.Policy} {c : Code} {D : Dom} {entry : Word} {sp : NoCompiler.ISA.AArch64.Spec α} {a : α}
     {svc : Arm64.State → Arm64.State}
     (legal : (target policy elf).legal input choice) (pc : elf.entry = entry)
     (retOutside : ¬ D.mem 0) (bound : codeCheck elf c = true)
-    (verified : A64.VerifiedImg c D entry sp) (handler : A64.Adequacy.HandlerOk svc)
+    (verified : NoCompiler.ISA.AArch64.VerifiedImg c D entry sp) (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc)
     (pre : sp.pre a (initial elf input choice))
-    (mapped : A64.Mapped (sp.perm a (initial elf input choice)) (initial elf input choice).mem)
-    (protectCode : A64.Protected c (sp.perm a (initial elf input choice))) :
+    (mapped : NoCompiler.ISA.AArch64.Mapped (sp.perm a (initial elf input choice)) (initial elf input choice).mem)
+    (protectCode : NoCompiler.ISA.AArch64.Protected c (sp.perm a (initial elf input choice))) :
     let s := initial elf input choice
-    (∀ t, A64.HwRun svc D s t → A64.InD D t →
-      (∃ t', A64.HwStep svc t t') ∧ ∀ t', A64.HwStep svc t t' → A64.Step c (sp.perm a s) t t') ∧
-    (∀ t, A64.HwRun svc D s t → ¬ A64.InD D t → sp.Done a s t) ∧
-    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, A64.InD D (f n) ∧ A64.HwStep svc (f n) (f (n + 1)) :=
-  A64.VerifiedImg.hw verified svc handler (entry_of_legal legal pc retOutside) pre mapped
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → NoCompiler.ISA.AArch64.InD D t →
+      (∃ t', NoCompiler.ISA.AArch64.HwStep svc t t') ∧ ∀ t', NoCompiler.ISA.AArch64.HwStep svc t t' → NoCompiler.ISA.AArch64.Step c (sp.perm a s) t t') ∧
+    (∀ t, NoCompiler.ISA.AArch64.HwRun svc D s t → ¬ NoCompiler.ISA.AArch64.InD D t → sp.Done a s t) ∧
+    ¬ ∃ f : Nat → Arm64.State, f 0 = s ∧ ∀ n, NoCompiler.ISA.AArch64.InD D (f n) ∧ NoCompiler.ISA.AArch64.HwStep svc (f n) (f (n + 1)) :=
+  NoCompiler.ISA.AArch64.VerifiedImg.hw verified svc handler (entry_of_legal legal pc retOutside) pre mapped
     protectCode (loaded bound input choice.toLayout)
 
 end NoCompiler.Deployment.LinuxA64

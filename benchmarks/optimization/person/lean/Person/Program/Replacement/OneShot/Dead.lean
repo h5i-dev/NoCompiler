@@ -59,7 +59,7 @@ private theorem noEcall_scan :
   repeat' apply And.intro
   all_goals decide +kernel
 
-theorem hsd {E : SysEnv} {s0 : RV64Mixed.State} {regs : NoCompiler.State → List NoCompiler.Reg} :
+theorem hsd {E : SysEnv} {s0 : NoCompiler.ISA.RV64.Mixed.State} {regs : NoCompiler.State → List NoCompiler.Reg} :
     SysDeadHyp E Person.Program.Original.imgL fullDom s0 regs K := by
   intro l _ _ hecall r _
   have hk : K.lookup l.integer.pc = none := by

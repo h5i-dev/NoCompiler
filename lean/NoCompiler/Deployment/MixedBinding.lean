@@ -1,8 +1,8 @@
 import NoCompiler.Deployment.Binding
-import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.ISA.RV64.Model.Mixed
 
 namespace NoCompiler.Deployment
-open NoCompiler.Rel.RV64Mixed in
+open NoCompiler.ISA.RV64.Mixed in
 /-- Bind a mixed-width image's bytes to their executable ELF mappings. -/
 def mixedCodeCheck (elf : Elf) (image : Image) : Bool :=
   decide (aligned image.base 2) &&
@@ -10,7 +10,7 @@ def mixedCodeCheck (elf : Elf) (image : Image) : Bool :=
     let addr := image.base + BitVec.ofNat 64 i
     elf.executable addr && (elf.byte addr == image.bytes[i]?)
 
-theorem mixedCodeCheck_loaded {elf : Elf} {image : NoCompiler.Rel.RV64Mixed.Image}
+theorem mixedCodeCheck_loaded {elf : Elf} {image : NoCompiler.ISA.RV64.Mixed.Image}
     (ok : mixedCodeCheck elf image = true) (other : Word → Byte) {i : Nat}
     (inside : i < image.bytes.size) :
     elf.executable (image.base + BitVec.ofNat 64 i) = true ∧
@@ -25,7 +25,7 @@ theorem mixedCodeCheck_loaded {elf : Elf} {image : NoCompiler.Rel.RV64Mixed.Imag
   rfl
 
 
-open NoCompiler.Rel.RV64Mixed in
+open NoCompiler.ISA.RV64.Mixed in
 /-- Check every fetch the component can perform within its domain.
 The linked image may extend a truncated fetch at the end of a component. -/
 def mixedFetchCheck (component linked : Image) (domain : Dom) : Bool :=
@@ -35,7 +35,7 @@ def mixedFetchCheck (component linked : Image) (domain : Dom) : Bool :=
     | none => true
     | some raw => linked.fetch pc == some raw
 
-open NoCompiler.Rel.RV64Mixed in
+open NoCompiler.ISA.RV64.Mixed in
 theorem mixedFetchCheck_sound {component linked : Image} {domain : Dom}
     (ok : mixedFetchCheck component linked domain = true)
     {pc : Word} (inside : domain.mem pc) {raw : Width × BitVec 32}
@@ -55,21 +55,21 @@ theorem mixedFetchCheck_sound {component linked : Image} {domain : Dom}
   rw [address, fetch] at good
   exact beq_iff_eq.mp good
 
-open NoCompiler.Rel.RV64Mixed in
+open NoCompiler.ISA.RV64.Mixed in
 /-- Reuse a checked component proof in the linked image. At each
 stepping state the component supplies a real fetch and a successor.
 The checked binding preserves that fetch, and determinism identifies all
 linked successors with the one accounted for by the component proof. -/
 theorem mixedFetchCheck_lift {component linked : Image} {D E : Dom} {P : Perm}
-    {Q : NoCompiler.Rel.RV64Mixed.State → Prop} {s : NoCompiler.Rel.RV64Mixed.State}
+    {Q : NoCompiler.ISA.RV64.Mixed.State → Prop} {s : NoCompiler.ISA.RV64.Mixed.State}
     (ok : mixedFetchCheck component linked D = true) (incl : D.sub E)
-    (run : NoCompiler.Rel.RV64Mixed.Reach component P D Q s) :
-    NoCompiler.Rel.RV64Mixed.Reach linked P E Q s := by
+    (run : NoCompiler.ISA.RV64.Mixed.Reach component P D Q s) :
+    NoCompiler.ISA.RV64.Mixed.Reach linked P E Q s := by
   induction run with
   | done final => exact .done final
   | @step source inside successor _ ih =>
     obtain ⟨t, small⟩ := successor
-    have big : NoCompiler.Rel.RV64Mixed.Step linked P source t := by
+    have big : NoCompiler.ISA.RV64.Mixed.Step linked P source t := by
       cases small with
       | exec fetch decode live access step =>
         exact .exec (mixedFetchCheck_sound ok inside fetch) decode live access step

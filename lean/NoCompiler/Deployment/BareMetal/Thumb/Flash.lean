@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.BareMetal.Thumb.Reset
+open NoCompiler.ISA.Armv7EM
 
 /-!
 The cold-reset Flash view uses ELF load addresses. SRAM contents come from the
@@ -6,7 +7,7 @@ power-on state until the firmware initializes them.
 -/
 namespace NoCompiler.Deployment.BareMetal.Thumb.Flash
 
-open Armv7em
+open NoCompiler.ISA.Armv7EM
 open Image (Phdr)
 
 structure Board where
@@ -82,7 +83,7 @@ def check (board : Board) (img : Image.Image) : Bool :=
 def initial (board : Board) (img : Image.Image) (seed : State) : State :=
   let (sp, rawPC) := vectors board img
   { seed with
-    regs := fun r => if r = Reg4.sp then sp else if r = Reg4.lr then 0xFFFFFFFF else seed.regs r
+    regs := fun r => if r = NoCompiler.ISA.Armv7EM.Reg4.sp then sp else if r = NoCompiler.ISA.Armv7EM.Reg4.lr then 0xFFFFFFFF else seed.regs r
     pc := rawPC &&& ~~~1
     itState := 0
     mem := memory img seed.mem
@@ -98,7 +99,7 @@ theorem layout_of_check {board : Board} {img : Image.Image}
   exact checked.1.1.1.2
 
 theorem stack_aligned {board : Board} {img : Image.Image} {seed : State}
-    (checked : check board img = true) : aligned32 ((initial board img seed).reg Reg4.sp) 8 := by
+    (checked : check board img = true) : aligned32 ((initial board img seed).reg NoCompiler.ISA.Armv7EM.Reg4.sp) 8 := by
   simp only [check, stackOk, NoCompiler.Deployment.BareMetal.Thumb.Reset.stackOk, Bool.and_eq_true] at checked
   change aligned32 (vectors board img).1 8
   exact of_decide_eq_true checked.1.2.1.1.1.1

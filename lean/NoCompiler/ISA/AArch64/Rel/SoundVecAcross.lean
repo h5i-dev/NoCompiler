@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecDiff
 Across lanes (`simdAcrossLanes`): `addv`, `saddlv` and `uaddlv`, the sum of the lanes (each
 sign-extended for `saddlv`) in lane 0, are upstream's.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 /-- Upstream's sum of the lanes, each sign-extended when `sx`. -/
@@ -21,7 +21,7 @@ theorem exec_across (s : Arm64.State) (q u : Bool) (size : BitVec 2) (opc rn rd 
         lmask (if opc = 0b00011#5 then 2 * (8 <<< size.toNat) else 8 <<< size.toNat))).advancePC := by
   rcases bv2_cases size with rfl | rfl | rfl | rfl <;> cases q <;> simp at hs <;>
     rcases ho with rfl | ⟨rfl, rfl⟩ <;> (try cases u) <;>
-    simp [A64.exec, execInstWithSvc, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
+    simp [NoCompiler.ISA.AArch64.exec, execInstWithSvc, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size,
       accS, getSimdLane, lmask]
 
 /-- The lanes of the sum: lane 0 its low bits, the others zero. -/
@@ -164,4 +164,4 @@ theorem cov_simdAcrossLanes (C : Ctx ld ρ σ s p) (q u : Bool) (size : BitVec 2
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

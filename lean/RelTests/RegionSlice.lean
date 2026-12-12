@@ -29,7 +29,7 @@ theorem farTail : Slice far [(0x1000, 8), (0x1000 + 4 * 1000002, 4)] ⟨0x1000 +
 
 /-- Proofs over a slice lift to the containing image (A64 and RV64). -/
 example {P : Perm} {Q : Arm64.State → Prop} {s : Arm64.State}
-    (run : A64.Exec head P headDom Q s) : A64.Reach linked P linkedDom Q s := headSlice.a64Exec run
+    (run : NoCompiler.ISA.AArch64.Exec head P headDom Q s) : NoCompiler.ISA.AArch64.Reach linked P linkedDom Q s := headSlice.a64Exec run
 example {P : Perm} {Q : State → Prop} {s : State}
     (run : Exec tail P tailDom Q s) : Reach linked P linkedDom Q s := tailSlice.rv64Exec run
 

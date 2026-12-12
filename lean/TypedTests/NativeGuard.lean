@@ -13,20 +13,20 @@ open NoCompiler.Tactic
 #nocompiler_native_guard NoCompiler.ISA.RV64.Typed.Fn.check NoCompiler.ISA.RV64.Typed.Fn.instr
   NoCompiler.ISA.RV64.Typed.Prog.check
 -- AArch64 typed
-#nocompiler_native_guard NoCompiler.A64.Fn.check NoCompiler.A64.Fn.instr NoCompiler.A64.Prog.check
+#nocompiler_native_guard NoCompiler.ISA.AArch64.Typed.Fn.check NoCompiler.ISA.AArch64.Typed.Fn.instr NoCompiler.ISA.AArch64.Typed.Prog.check
 -- ARMv7E-M (Thumb-2) typed
-#nocompiler_native_guard NoCompiler.Armv7em.Fn.check NoCompiler.Armv7em.Fn.instrOk
-  NoCompiler.Armv7em.Prog.check
+#nocompiler_native_guard NoCompiler.ISA.Armv7EM.Typed.Fn.check NoCompiler.ISA.Armv7EM.Typed.Fn.instrOk
+  NoCompiler.ISA.Armv7EM.Typed.Prog.check
 -- RV64 relational: path checkers with refutation tables, the split checker, the DAG checkers
 #nocompiler_native_guard NoCompiler.ISA.RV64.Rel.check NoCompiler.ISA.RV64.Rel.checkV NoCompiler.ISA.RV64.Rel.checkVH
   NoCompiler.ISA.RV64.Rel.checkH NoCompiler.Rel.refCheck NoCompiler.Rel.Gen.checkWithZoneChecks
   NoCompiler.ISA.RV64.Rel.Dag.dagCheck NoCompiler.ISA.RV64.Rel.DagN.dagCheckN
   NoCompiler.ISA.RV64.Rel.DagSig.sigRegionsOk NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk
 -- AArch64 / ARMv7E-M relational
-#nocompiler_native_guard NoCompiler.A64.Rel.check NoCompiler.A64.Rel.checkV
-  NoCompiler.A64.Rel.checkVH NoCompiler.A64.Rel.Dag.dagCheckA
-#nocompiler_native_guard NoCompiler.Armv7em.Rel.check NoCompiler.Armv7em.Rel.checkV
-  NoCompiler.Armv7em.Rel.checkVH
+#nocompiler_native_guard NoCompiler.ISA.AArch64.Rel.check NoCompiler.ISA.AArch64.Rel.checkV
+  NoCompiler.ISA.AArch64.Rel.checkVH NoCompiler.ISA.AArch64.Rel.Dag.dagCheckA
+#nocompiler_native_guard NoCompiler.ISA.Armv7EM.Rel.check NoCompiler.ISA.Armv7EM.Rel.checkV
+  NoCompiler.ISA.Armv7EM.Rel.checkVH
 -- deployment: the ELF parse and binding checks of `equiv prove --scope deployment`
 #nocompiler_native_guard NoCompiler.Deployment.Image.parse NoCompiler.Deployment.Image.rvBind
   NoCompiler.Deployment.Image.thumbBind NoCompiler.Deployment.parseElfWith
@@ -37,8 +37,8 @@ open NoCompiler.Tactic
   NoCompiler.ISA.RV64.Rel.Replacement.Context.outsAll NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL
   NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDR NoCompiler.Deployment.RV64.noFpR
   NoCompiler.Deployment.RV64.freePre NoCompiler.Deployment.RV64.segCovers
-  NoCompiler.A64.Rel.checkUV NoCompiler.A64.Rel.typedLeafOk NoCompiler.A64.Rel.uniOkWith
-  NoCompiler.A64.Rel.sigEntails NoCompiler.A64.Rel.sigPreOk2 NoCompiler.A64.Rel.sigWeaker
+  NoCompiler.ISA.AArch64.Rel.checkUV NoCompiler.ISA.AArch64.Rel.typedLeafOk NoCompiler.ISA.AArch64.Rel.uniOkWith
+  NoCompiler.ISA.AArch64.Rel.sigEntails NoCompiler.ISA.AArch64.Rel.sigPreOk2 NoCompiler.ISA.AArch64.Rel.sigWeaker
   NoCompiler.Deployment.AArch64.Scan.outsAll NoCompiler.Deployment.AArch64.Scan.regionDL
   NoCompiler.Deployment.AArch64.Scan.regionDR NoCompiler.Deployment.AArch64.Scan.noFpR
   NoCompiler.Deployment.AArch64.Scan.noFlagsAuxCode

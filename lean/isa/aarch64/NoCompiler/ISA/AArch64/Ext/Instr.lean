@@ -10,19 +10,19 @@ adds a constructor here, a line in `decode` and a line in `exec`, and nothing el
 an extension can only give a meaning to a word that had none. Part of the trusted base of an
 AArch64 result.
 -/
-namespace NoCompiler.A64.Ext
+namespace NoCompiler.ISA.AArch64.Ext
 
 /-- An instruction of the extension layer. -/
 inductive Instr where
-  | dot (i : Dot.Instr)
+  | dot (i : NoCompiler.ISA.AArch64.Ext.Dot.Instr)
   deriving DecidableEq, Repr
 
 /-- The extension's decoder: the families in turn. Families decode disjoint encodings. -/
 def decode (w : BitVec 32) : Option Instr :=
-  (Dot.decode w).map .dot
+  (NoCompiler.ISA.AArch64.Ext.Dot.decode w).map .dot
 
 /-- Execute an extension instruction. -/
 def exec : Instr → Arm64.State → Arm64.State
-  | .dot i, s => Dot.exec i s
+  | .dot i, s => NoCompiler.ISA.AArch64.Ext.Dot.exec i s
 
-end NoCompiler.A64.Ext
+end NoCompiler.ISA.AArch64.Ext

@@ -9,7 +9,7 @@ open NoCompiler.Logic hiding Cert
 
 /-
 The certificate's entry facts from two AArch64 signatures (Rel/SigPre.lean's procedure; sp is
-register 31 here, and the signature's meaning is `A64.Sig.Pre`).
+register 31 here, and the signature's meaning is `NoCompiler.ISA.AArch64.Typed.Sig.Pre`).
 
 `sigEntails σ f`: the signature's constraints (entry constraint, in-registers, the bounds of the
 byte capabilities, that they miss the stack below sp, that a writable one misses every other one)
@@ -17,13 +17,14 @@ entail the fact `f` over the entry registers, decided by the Presburger procedur
 `sigPre2_sound`: every entry state both signatures admit satisfies the certificate's facts, so
 `equiv_of_sig` (total equivalence) has only the two signatures' entry conditions as hypotheses.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel NoCompiler.Typed
 
 abbrev spVar : Tm := .var 31
 
 /-- Rel/SigPre.lean's `sigHyps0`, sp = register 31. -/
-def sigHyps0 (σ : Typed.Sig) (K : Tables) : List Constr :=
+def sigHyps0 (σ : NoCompiler.Typed.Sig) (K : Tables) : List Constr :=
   let n := K.size
   let regs := σ.inRegs.filterMap fun (r, e) =>
     (K.A.idxOf? (Tm.var r.val)).map fun j => cDvd ((IExpr.var j).sub (IExpr.shift n e))
@@ -37,26 +38,26 @@ def sigHyps0 (σ : Typed.Sig) (K : Tables) : List Constr :=
   let spOk := ((K.A.idxOf? spVar).map fun j => cLe (.lit σ.stack) (.var j)).toList
   Constr.shift n σ.pre :: (regs ++ caps ++ spOk)
 
-def sigHyps (σ : Typed.Sig) (K : Tables) : List Constr := sigHyps0 σ K ++ sigSepH σ K
+def sigHyps (σ : NoCompiler.Typed.Sig) (K : Tables) : List Constr := sigHyps0 σ K ++ sigSepH σ K
 
 def spLit : Tm × Bool := (.br .beq spVar spVar, true)
 
-def sigEntails (σ : Typed.Sig) (f : Tm) : Bool :=
+def sigEntails (σ : NoCompiler.Typed.Sig) (f : Tm) : Bool :=
   let l := litOf (norm f)
   let L := [(l.1, !l.2), spLit]
   let K := tables L
   Query.decide ⟨ranges K ++ exts K ++ L.flatMap (fun q => encF K q.1 q.2) ++ sigHyps σ K, .ff⟩
 
-def sigPreOk2 (σL σR : Typed.Sig) (fs : List Tm) : Bool :=
+def sigPreOk2 (σL σR : NoCompiler.Typed.Sig) (fs : List Tm) : Bool :=
   fs.all fun f => sigEntails σL f || sigEntails σR f
 
 abbrev entryEnv (s : Arm64.State) : NoCompiler.Rel.Env := NoCompiler.Rel.Gen.entryEnv (M := mach) s
 
 theorem entry_var (s : Arm64.State) (r : NoCompiler.Reg) :
-    (Tm.var r.val).W (entryEnv s) = A64.reg s r := by
+    (Tm.var r.val).W (entryEnv s) = NoCompiler.ISA.AArch64.reg s r := by
   simp [entryEnv, NoCompiler.Rel.Gen.entryEnv, NoCompiler.Rel.Gen.regN, mach, regN_reg, r.isLt]
 
-theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : Typed.Sig}
+theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : NoCompiler.Typed.Sig}
     (K : Tables) (hp : Sig.Pre σ T ι F s) : ∀ p ∈ sigHyps0 σ K, p.holds (ival (entryEnv s) K ι) := by
   obtain ⟨hregs, hpre, hcaps, _, hst, hK⟩ := hp
   have hsh : ∀ c : Constr, (Constr.shift (K.size) c).holds
@@ -66,7 +67,7 @@ theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ
       (ival (entryEnv s) K ι) = e.eval ι := by
     intro e; rw [IExpr.eval_shift, ival_shift]
   have hspv : ∀ j, K.A.idxOf? spVar = some j →
-      ival (entryEnv s) K ι j = ((A64.reg s Reg.sp).toNat : Int) := by
+      ival (entryEnv s) K ι j = ((NoCompiler.ISA.AArch64.reg s Reg.sp).toNat : Int) := by
     intro j hj
     simp only [ival, idx_lt hj, if_true, idx_get hj]
     rw [show spVar = Tm.var (Reg.sp : NoCompiler.Reg).val from rfl, entry_var]
@@ -85,7 +86,7 @@ theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ
     | none => rw [hj] at hpe; cases hpe
     | some j =>
       rw [hj] at hpe; cases hpe
-      have hv : ival (entryEnv s) K ι j = ((A64.reg s r).toNat : Int) := by
+      have hv : ival (entryEnv s) K ι j = ((NoCompiler.ISA.AArch64.reg s r).toNat : Int) := by
         simp only [ival, idx_lt hj, if_true, idx_get hj]; rw [entry_var]
       have := hregs (r, e) hre
       unfold HasInt at this
@@ -111,7 +112,7 @@ theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ
           | some j =>
             simp only [hj, Option.map_some, Option.toList_some, List.mem_singleton] at hpc
             subst hpc
-            have hsep := sep_of_disjoint _ _ σ.stack (A64.reg s Reg.sp) hpos hK h1 h3 (by
+            have hsep := sep_of_disjoint _ _ σ.stack (NoCompiler.ISA.AArch64.reg s Reg.sp) hpos hK h1 h3 (by
               intro x hx hxs
               apply hst c hc x _ hxs
               refine ⟨b.region ι, ?_, hx⟩
@@ -124,7 +125,7 @@ theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ
         · simp at hpc
     · intro hpc; simp at hpc
 
-theorem sigSepH_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : Typed.Sig}
+theorem sigSepH_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : NoCompiler.Typed.Sig}
     (K : Tables) (hp : Sig.Pre σ T ι F s) : ∀ p ∈ sigSepH σ K, p.holds (ival (entryEnv s) K ι) := by
   obtain ⟨_, _, hcaps, hsep, _, _⟩ := hp
   have hsE : ∀ e : IExpr, (IExpr.shift (K.size) e).eval
@@ -167,7 +168,7 @@ theorem sigSepH_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ 
         omega
   · cases hpd
 
-theorem sigEntails_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : Typed.Sig}
+theorem sigEntails_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : NoCompiler.Typed.Sig}
     {f : Tm} (h : sigEntails σ f = true) (hp : Sig.Pre σ T ι F s) : f.B (entryEnv s) = true := by
   unfold sigEntails at h
   apply Classical.byContradiction; intro hf
@@ -194,7 +195,7 @@ theorem sigEntails_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {
   simp [Constr.holds, Constr.eval] at this
 
 theorem sigPre2_sound {T : TokEnv} {ι ι' : Val} {F F' : TokFp} {s : Arm64.State}
-    {σL σR : Typed.Sig} {X : Rel.Cert} {eR : Word} (h : sigPreOk2 σL σR X.pre = true)
+    {σL σR : NoCompiler.Typed.Sig} {X : Rel.Cert} {eR : Word} (h : sigPreOk2 σL σR X.pre = true)
     (hpL : Sig.Pre σL T ι F s) (hpR : Sig.Pre σR T ι' F' (s.setPC eR)) : Pre X s := by
   intro f hf
   have := List.all_eq_true.1 h f hf
@@ -207,17 +208,17 @@ theorem sigPre2_sound {T : TokEnv} {ι ι' : Val} {F F' : TokFp} {s : Arm64.Stat
     stack (the bytes either function may write there). Without it, a certificate with fewer
     result registers (`--outs ''`) would let two functions whose outputs contradict be
     "equivalent" on what is left. -/
-def outsOk (σL σR : Typed.Sig) (X : Rel.Cert) : Bool :=
+def outsOk (σL σR : NoCompiler.Typed.Sig) (X : Rel.Cert) : Bool :=
   σL.outRegs.all (fun p => X.outs.contains p.1) && σR.outRegs.all (fun p => X.outs.contains p.1) &&
     decide (X.zone ≤ max σL.stack σR.stack)
 
 /-- **Total equivalence of two typed AArch64 functions.** Both meet their signatures (the type
-    checker's theorem, `A64.Fn.check_sound`), the relational checker accepts the certificate,
+    checker's theorem, `NoCompiler.ISA.AArch64.Typed.Fn.check_sound`), the relational checker accepts the certificate,
     the signatures entail its entry facts, and its observation covers the signatures' outputs
     (`outsOk`). Then from every state both signatures admit, both runs finish, both meet their
     signatures, and what the caller observes is equal: every output register of either
     signature, the callee-saved registers, the memory outside the stack. -/
-theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {σL σR : Typed.Sig}
+theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {σL σR : NoCompiler.Typed.Sig}
     {X : Rel.Cert} (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
     (hpe : PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X))
     (hpre : sigPreOk2 σL σR X.pre = true) (_hout : outsOk σL σR X = true)
@@ -238,28 +239,28 @@ theorem equiv_of_sig {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv} {�
 
 /-- Rel/SigPre.lean's `sigWeaker`: the right function's in-registers are among the left one's,
     the same capabilities, no larger stack, its constraint entailed by the left one's. -/
-def sigWeaker (σL σR : Typed.Sig) : Bool :=
+def sigWeaker (σL σR : NoCompiler.Typed.Sig) : Bool :=
   σL.entryWeaker σR
 
 theorem stackRegion_mono {s : Arm64.State} {n m : Nat} (h : n ≤ m)
-    (hm : m ≤ (A64.reg s Reg.sp).toNat) {x : Word} (hx : (Spec.stackRegion s n).mem x) :
+    (hm : m ≤ (NoCompiler.ISA.AArch64.reg s Reg.sp).toNat) {x : Word} (hx : (Spec.stackRegion s n).mem x) :
     (Spec.stackRegion s m).mem x := by
   simp only [Spec.stackRegion, Machine.Region.mem] at *
-  have hm' : m < 2 ^ 64 := by have := (A64.reg s Reg.sp).isLt; omega
-  have e : x - (A64.reg s Reg.sp - BitVec.ofNat 64 m) =
-      (x - (A64.reg s Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
+  have hm' : m < 2 ^ 64 := by have := (NoCompiler.ISA.AArch64.reg s Reg.sp).isLt; omega
+  have e : x - (NoCompiler.ISA.AArch64.reg s Reg.sp - BitVec.ofNat 64 m) =
+      (x - (NoCompiler.ISA.AArch64.reg s Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
     rw [BitVec.ofNat_sub_ofNat_of_le _ _ (by omega) h |>.symm] <;> try omega
     · bv_omega
   rw [e, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := m - n) (by omega)]
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
 theorem reg_setPC (s : Arm64.State) (pc : Word) (r : NoCompiler.Reg) :
-    A64.reg (s.setPC pc) r = A64.reg s r := rfl
+    NoCompiler.ISA.AArch64.reg (s.setPC pc) r = NoCompiler.ISA.AArch64.reg s r := rfl
 
-theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σL σR : Typed.Sig}
+theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σL σR : NoCompiler.Typed.Sig}
     (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T ι F s) (pc : Word) :
     Sig.Pre σR T ι F (s.setPC pc) := by
-  simp only [sigWeaker, Typed.Sig.entryWeaker, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  simp only [sigWeaker, NoCompiler.Typed.Sig.entryWeaker, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hr, hc⟩, hs⟩, hq⟩ := h
   obtain ⟨p1, p2, p3, p4, p5, p6⟩ := hp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -275,17 +276,17 @@ theorem sigWeaker_sound {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {�
 
 /-- The right function's permission is within the left one's when its signature is weaker
     (same capabilities, no larger stack): what the caller mapped for the left one covers it. -/
-theorem writable_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+theorem writable_weaker {T : TokEnv} {σL σR : NoCompiler.Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
     (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word) (x : Word)
     (hx : ((Sig.spec σR T).perm a (s.setPC pc)).writable x) :
     ((Sig.spec σL T).perm a s).writable x := by
-  simp only [sigWeaker, Typed.Sig.entryWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  simp only [sigWeaker, NoCompiler.Typed.Sig.entryWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨_, hc⟩, hs⟩, _⟩ := h
   have p6 := hp.2.2.2.2.2
   have hst : ∀ x, (Spec.stackRegion (s.setPC pc) σR.stack).mem x →
       (Spec.stackRegion s σL.stack).mem x := fun x hx => stackRegion_mono hs p6 hx
   have hwr : (Sig.spec σR T).writes a (s.setPC pc) = (Sig.spec σL T).writes a s := by
-    simp only [Sig.spec, Typed.Sig.writeRegions, hc]
+    simp only [Sig.spec, NoCompiler.Typed.Sig.writeRegions, hc]
   have hstk : (Sig.spec σR T).stack = σR.stack := rfl
   have hstk' : (Sig.spec σL T).stack = σL.stack := rfl
   obtain ⟨r, hr, hx⟩ := hx
@@ -295,25 +296,25 @@ theorem writable_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s
   · exact ⟨_, by simp [Spec.perm, hstk'], hst x hx⟩
 
 /-- The left function's protection carries to the rewrite's permission (it writes no more). -/
-theorem protected_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+theorem protected_weaker {T : TokEnv} {σL σR : NoCompiler.Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
     {c : Code} (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word)
     (hk : Protected c ((Sig.spec σL T).perm a s)) :
     Protected c ((Sig.spec σR T).perm a (s.setPC pc)) :=
   fun x hx => hk x (writable_weaker h hp pc x hx)
 
-theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
+theorem mapped_weaker {T : TokEnv} {σL σR : NoCompiler.Typed.Sig} {a : Val × TokFp} {s : Arm64.State}
     (h : sigWeaker σL σR = true) (hp : Sig.Pre σL T a.1 a.2 s) (pc : Word)
     (hm : Mapped ((Sig.spec σL T).perm a s) s.mem) :
     Mapped ((Sig.spec σR T).perm a (s.setPC pc)) (s.setPC pc).mem := by
-  simp only [sigWeaker, Typed.Sig.entryWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  simp only [sigWeaker, NoCompiler.Typed.Sig.entryWeaker, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   obtain ⟨⟨⟨_, hc⟩, hs⟩, _⟩ := h
   have p6 := hp.2.2.2.2.2
   have hst : ∀ x, (Spec.stackRegion (s.setPC pc) σR.stack).mem x →
       (Spec.stackRegion s σL.stack).mem x := fun x hx => stackRegion_mono hs p6 hx
   have hrd : (Sig.spec σR T).reads a (s.setPC pc) = (Sig.spec σL T).reads a s := by
-    simp only [Sig.spec, Typed.Sig.readRegions, hc]
+    simp only [Sig.spec, NoCompiler.Typed.Sig.readRegions, hc]
   have hwr : (Sig.spec σR T).writes a (s.setPC pc) = (Sig.spec σL T).writes a s := by
-    simp only [Sig.spec, Typed.Sig.writeRegions, hc]
+    simp only [Sig.spec, NoCompiler.Typed.Sig.writeRegions, hc]
   have hstk : (Sig.spec σR T).stack = σR.stack := rfl
   have hstk' : (Sig.spec σL T).stack = σL.stack := rfl
   obtain ⟨m1, m2⟩ := hm
@@ -334,7 +335,7 @@ theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s :
     than the left one (`sigWeaker`), every entry state the left signature admits is covered: the
     equivalence does not silently assume a stronger (or disjoint) precondition of the rewrite. -/
 theorem equiv_of_sig_left {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEnv}
-    {σL σR : Typed.Sig} {X : Rel.Cert} (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
+    {σL σR : NoCompiler.Typed.Sig} {X : Rel.Cert} (hL : Meets cL DL eL T σL) (hR : Meets cR DR eR T σR)
     (hpe : PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X))
     (hpre : sigPreOk2 σL σR X.pre = true) (hout : outsOk σL σR X = true)
     (hw : sigWeaker σL σR = true)
@@ -353,7 +354,7 @@ theorem equiv_of_sig_left {cL cR : Code} {DL DR : Dom} {eL eR : Word} {T : TokEn
 
 /-- Signed bounds of an entry register tighter than 32 bits (a shift amount, a small index):
     `lo ≤ r` and `r ≤ hi` for the tightest candidates the signature entails. -/
-def sigSBounds (σ : Typed.Sig) (r : Nat) : List Tm :=
+def sigSBounds (σ : NoCompiler.Typed.Sig) (r : Nat) : List Tm :=
   let ge := fun (k : Int) => Tm.bnot (.br .blt (.var r) (.lit (BitVec.ofInt 64 k)))
   let le := fun (k : Int) => Tm.bnot (.br .blt (.lit (BitVec.ofInt 64 k)) (.var r))
   let his : List Int := (List.range 65).map (fun (i : Nat) => (i : Int)) ++
@@ -367,7 +368,7 @@ def sigSBounds (σ : Typed.Sig) (r : Nat) : List Tm :=
     else none
   lo.toList ++ hi.toList
 
-def sigBounds0 (σ : Typed.Sig) : List Tm :=
+def sigBounds0 (σ : NoCompiler.Typed.Sig) : List Tm :=
   σ.inRegs.flatMap fun (r, _) =>
     let le := fun (j : Nat) => Tm.bnot (.br .bltu (.lit (BitVec.ofNat 64 (2 ^ j))) (.var r.val))
     let lt := fun (j : Nat) => Tm.br .bltu (.var r.val) (.lit (BitVec.ofNat 64 (2 ^ j)))
@@ -375,7 +376,7 @@ def sigBounds0 (σ : Typed.Sig) : List Tm :=
       (((List.range 64).find? fun j => sigEntails σ (lt j)).map lt).toList ++
       sigSBounds σ r.val
 
-def sigSeps (σ : Typed.Sig) : List Tm :=
+def sigSeps (σ : NoCompiler.Typed.Sig) : List Tm :=
   σ.entryCaps.flatMap fun c =>
     match c.guard, c.kind with
     | .tt, .bytes b =>
@@ -393,38 +394,39 @@ def sigSeps (σ : Typed.Sig) : List Tm :=
       | _, _ => []
     | _, _ => []
 
-def sigAligns (σ : Typed.Sig) : List Tm :=
+def sigAligns (σ : NoCompiler.Typed.Sig) : List Tm :=
   σ.inRegs.filterMap fun (r, _) =>
     [3, 2, 1].findSome? fun j =>
       let t := Tm.br .beq (.rop .and (.var r.val) (.lit (BitVec.ofNat 64 (2 ^ j - 1)))) (.lit 0)
       if sigEntails σ t then some t else none
 
-def sigCapSeps (σ : Typed.Sig) : List Tm :=
+def sigCapSeps (σ : NoCompiler.Typed.Sig) : List Tm :=
   let tm := fun (e : IExpr) => iexprTm σ e
   let bs := capTms tm σ.entryCaps
   (bs.zipIdx.flatMap fun ((ex, b, l), i) => bs.zipIdx.filterMap fun ((_, b', l'), j) =>
     if i != j && ex then some (disjRangeT b l b' l') else none).filter (sigEntails σ)
 
-def sigBounds (σ : Typed.Sig) : List Tm :=
+def sigBounds (σ : NoCompiler.Typed.Sig) : List Tm :=
   sigBounds0 σ ++ sigSeps σ ++ sigAligns σ ++ sigCapSeps σ
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel NoCompiler.Typed Arm64
 
 /-- What the relational checker reads from the point type `S` of `f`. -/
 def tyView (f : Fn) (S : Ty) : PointFact :=
   PointFact.ofTyped 64 (·.val) S.toTy f.regVar (PointFact.parameterFacts f.sig.params f.sig.pre)
 
-theorem regN_val (s : Arm64.State) (r : Reg) : regN s r.val = A64.reg s r := by
+theorem regN_val (s : Arm64.State) (r : Reg) : regN s r.val = NoCompiler.ISA.AArch64.reg s r := by
   simp [regN, r.isLt]
 
 /-- The typed invariant at a state gives the view's content over the entry registers (`s0`) and
     the registers of the state. -/
 theorem tyView_holds {f : Fn} {T : TokEnv} {ιp : Val} {F : TokFp} {s0 s : Arm64.State} {S : Ty}
-    {ι : Val} {w h' : Nat → Word} (hw : ∀ r : NoCompiler.Reg, w r.val = A64.reg s0 r)
-    (hh : ∀ r : NoCompiler.Reg, h' r.val = A64.reg s r) (hn : f.protectedVars.Nodup)
+    {ι : Val} {w h' : Nat → Word} (hw : ∀ r : NoCompiler.Reg, w r.val = NoCompiler.ISA.AArch64.reg s0 r)
+    (hh : ∀ r : NoCompiler.Reg, h' r.val = NoCompiler.ISA.AArch64.reg s r) (hn : f.protectedVars.Nodup)
     (hpre : f.sig.pre.holds ιp) (h : Holds f (f.env T ιp F s0) S s ι) :
     (tyView f S).Holds w h' ι := by
   apply PointFact.ofTyped_holds (read := reg s) h.regs (fun p _ => congrArg BitVec.toNat (hh p.1)) h.facts
@@ -468,7 +470,7 @@ theorem checkWithU_sound' {dec : Path → Tm → Option Bool} (hdec : DecSound d
     PartialEquiv cL DL eL cR DR eR (PreU cL DL cR DR eR X) (obsOf X) := by
   intro s sL sR ⟨hpc, hent, hpre, huni⟩ hrL hrR
   apply final_eq
-  have e : mach.reg s isa.ra = reg s Reg.x30 := regN_reg s Reg.x30
+  have e : mach.reg s isa.ra = reg s NoCompiler.ISA.AArch64.Reg.x30 := regN_reg s NoCompiler.ISA.AArch64.Reg.x30
   exact NoCompiler.Rel.Gen.checkWithU_sound (M := mach) sym_sound hdec h s sL sR hpc hent.live
     (e ▸ hent.retL) (e ▸ hent.retR) (e ▸ hent.retAligned) hpre huni hrL hrR trivial trivial
 
@@ -482,9 +484,10 @@ theorem checkUV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
     PartialEquiv cL DL eL cR DR eR (PreU cL DL cR DR eR X) (obsOf X) :=
   checkWithU_sound' (decArithWith_sound (refutesV_sound ht)) h
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel
 
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel NoCompiler.Typed Arm64
 
 /-- What a typed side gives the relational checker: the function checks, is a leaf, total. -/
@@ -520,7 +523,7 @@ def linkedViewAt (owner : Word → Option Fn) (pc : Word) : Option PointFact :=
     the active frame wherever it provides a view. -/
 theorem points_of_linked {c : Code} {D : Dom} {T : TokEnv} {s0 : Arm64.State}
     {owner : Word → Option Fn} {w : Nat → Word}
-    (active : ∀ u, Core.Steps (A64.Step c Perm.top) (InD D) s0 u →
+    (active : ∀ u, Core.Steps (NoCompiler.ISA.AArch64.Step c Perm.top) (InD D) s0 u →
       u.status = .Running → ∀ f, owner u.pc = some f →
         ∃ frame : PointFrame, frame.fn = f ∧ frame.atPoint T u ∧
           f.structOk = true ∧ Sig.Pre f.sig T frame.parameters frame.loans frame.entryState) :
@@ -556,7 +559,7 @@ theorem points_of_linked_dispatch {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (checked : f.check c = true) (entry : Entry D f.entry s0)
     (pre : Sig.Pre f.sig T ιp F s0)
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
-    (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
+    (dispatch : ∀ {a stack s t}, InD D s → NoCompiler.ISA.AArch64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (inDomain : ∀ {pc g}, owner pc = some g → D.mem pc)
@@ -578,7 +581,7 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (checked : f.check c = true) (entry : Entry D f.entry s0)
     (pre : Sig.Pre f.sig T ιp F s0)
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
-    (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
+    (dispatch : ∀ {a stack s t}, InD D s → NoCompiler.ISA.AArch64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
@@ -651,7 +654,7 @@ theorem points_of_typed {f : Fn} {c : Code} (hok : typedLeafOk f c = true) {T : 
     {F : TokFp} {s0 : Arm64.State} (he : Entry [(f.entry, 4 * f.size)] f.entry s0)
     (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem) {w : Nat → Word}
-    (hw : ∀ r : NoCompiler.Reg, w r.val = A64.reg s0 r) :
+    (hw : ∀ r : NoCompiler.Reg, w r.val = NoCompiler.ISA.AArch64.reg s0 r) :
     NoCompiler.Rel.Gen.PointsHold (M := mach) (viewAt f) c [(f.entry, 4 * f.size)] s0 w := by
   simp only [typedLeafOk, Bool.and_eq_true, Bool.not_eq_true'] at hok
   obtain ⟨⟨hc, hleaf⟩, -⟩ := hok
@@ -659,7 +662,7 @@ theorem points_of_typed {f : Fn} {c : Code} (hok : typedLeafOk f c = true) {T : 
   obtain ⟨k, S, hk, hpk, hS, rfl⟩ := viewAt_some hv
   have hst : f.structOk = true := by
     unfold Fn.check at hc; simp only [Bool.and_eq_true] at hc; exact hc.1.1
-  obtain ⟨S', ι, hS', hH⟩ := A64.reach_at hc hleaf he hpre hmap hs hlive hk hpk.symm
+  obtain ⟨S', ι, hS', hH⟩ := NoCompiler.ISA.AArch64.Typed.reach_at hc hleaf he hpre hmap hs hlive hk hpk.symm
   rw [hS] at hS'; cases hS'
   obtain ⟨-, -, hn, -⟩ := structOk_spec hst
   exact ⟨ι, tyView_holds (h' := NoCompiler.Rel.Gen.regN (M := mach) u) hw
@@ -740,4 +743,4 @@ theorem equiv_of_sigU_left {cL cR : Code} {fL fR : Fn} {T : TokEnv} {X : Rel.Cer
     (sigWeaker_sound hw hpL fR.entry) (mapped_weaker hw hpL fR.entry hmL) hkL
     (protected_weaker hw hpL fR.entry hkR)
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

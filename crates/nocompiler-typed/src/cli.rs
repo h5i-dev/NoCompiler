@@ -676,7 +676,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     }
 }
 
-/// Thin Lean-checker driver for Thumb-2 (`Armv7em.Fn.check` / `Fn.check_sound`).
+/// Thin Lean-checker driver for Thumb-2 (`ISA.Armv7EM.Typed.Fn.check` / `Fn.check_sound`).
 ///
 /// Runs the Lean checker on hand-supplied or assembly-generated `Fn` records,
 /// optionally bound to an ELF32 `EM_ARM` image.
@@ -733,8 +733,8 @@ pub(crate) fn check_thumb_lean(
                 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 && (ty == "Fn"
                     || ty.starts_with("Fn ")
-                    || ty.starts_with("Armv7em.Fn")
-                    || ty.starts_with("NoCompiler.Armv7em.Fn"))
+                    || ty.starts_with("ISA.Armv7EM.Typed.Fn")
+                    || ty.starts_with("NoCompiler.ISA.Armv7EM.Typed.Fn"))
             {
                 let name = id.strip_prefix("fn_").unwrap_or(id).to_string();
                 fn_defs.push((name, id.to_string()));
@@ -765,7 +765,7 @@ pub(crate) fn check_thumb_lean(
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    let module = format!("NoCompiler.Armv7em.Export.{module_id}");
+    let module = format!("NoCompiler.ISA.Armv7EM.Export.{module_id}");
     let body: String = src
         .lines()
         .filter(|l| !l.trim_start().starts_with("import "))
@@ -786,7 +786,10 @@ pub(crate) fn check_thumb_lean(
     let _ = writeln!(base_module, "set_option maxRecDepth 200000");
     let _ = writeln!(base_module, "set_option maxHeartbeats 0\n");
     let _ = writeln!(base_module, "namespace {module}");
-    let _ = writeln!(base_module, "open NoCompiler NoCompiler.Armv7em\n");
+    let _ = writeln!(
+        base_module,
+        "open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed\n"
+    );
     if let Some((base, hws)) = &text
         && !has_code
     {
@@ -859,7 +862,7 @@ pub(crate) fn check_thumb_lean(
 
     let mut all_accepted = program_ok;
     if !program_ok {
-        println!("{file}: REJECTED [lean] Armv7em.Prog.check returned false");
+        println!("{file}: REJECTED [lean] ISA.Armv7EM.Typed.Prog.check returned false");
     }
     for (name, _) in &fn_defs {
         let ok = verdicts.get(name).copied().unwrap_or(false);
@@ -867,7 +870,7 @@ pub(crate) fn check_thumb_lean(
             println!("{name}: checked (lean)");
         } else {
             all_accepted = false;
-            println!("{name}: REJECTED {file}: [lean] Armv7em.Fn.check returned false");
+            println!("{name}: REJECTED {file}: [lean] ISA.Armv7EM.Typed.Fn.check returned false");
         }
     }
 
@@ -990,7 +993,7 @@ pub(crate) fn check_thumb_lean(
                     "status": status,
                     "evidence": proved.get(name),
                     "error": if ok { serde_json::Value::Null } else {
-                        serde_json::json!({"rule": "lean", "line": 0, "msg": "Armv7em.Fn.check returned false"})
+                        serde_json::json!({"rule": "lean", "line": 0, "msg": "ISA.Armv7EM.Typed.Fn.check returned false"})
                     },
                 })
             })

@@ -48,51 +48,51 @@ omit [DecidableEq R] in
 end
 
 /-- With every register and flag agreeing before, every one agrees after (no `ecall`). -/
-theorem post_all (i : Instr) (ops : List RV64.Lower.Op) (hl : RV64.Lower.lower i = some ops)
+theorem post_all (i : Instr) (ops : List NoCompiler.ISA.RV64.Lowering.Op) (hl : NoCompiler.ISA.RV64.Lowering.lower i = some ops)
     (hne : i ≠ .ecall) :
-    postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true) ops =
+    postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true) ops =
       some (fun _ => true, fun _ => true) := by
-  have hw : ∀ rd e (os : List RV64.Lower.Op),
-      postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true)
-        (RV64.Lower.write rd e ++ os) =
-      postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true) os := by
+  have hw : ∀ rd e (os : List NoCompiler.ISA.RV64.Lowering.Op),
+      postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true)
+        (NoCompiler.ISA.RV64.Lowering.write rd e ++ os) =
+      postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true) os := by
     intro rd e os
-    unfold RV64.Lower.write
+    unfold NoCompiler.ISA.RV64.Lowering.write
     split
     · rfl
     · simp [postList, postOp, isSys, vok_all]
-  have hwo : ∀ rd x srcs (os : List RV64.Lower.Op),
-      postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true)
-        (RV64.Lower.writeOp rd x srcs ++ os) =
-      postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true) os := by
+  have hwo : ∀ rd x srcs (os : List NoCompiler.ISA.RV64.Lowering.Op),
+      postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true)
+        (NoCompiler.ISA.RV64.Lowering.writeOp rd x srcs ++ os) =
+      postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true) os := by
     intro rd x srcs os
-    unfold RV64.Lower.writeOp
+    unfold NoCompiler.ISA.RV64.Lowering.writeOp
     split
     · rfl
     · simp [postList, postOp, isSys, allFlags]
   have hal : ∀ rd e x srcs,
-      postList (fun _ => 0) true (fun _ : RV64.Lower.Reg => true) (fun _ => true)
-        (RV64.Lower.alu rd e x srcs) = some (fun _ => true, fun _ => true) := by
+      postList (fun _ => 0) true (fun _ : NoCompiler.ISA.RV64.Lowering.Reg => true) (fun _ => true)
+        (NoCompiler.ISA.RV64.Lowering.alu rd e x srcs) = some (fun _ => true, fun _ => true) := by
     intro rd e x srcs
-    unfold RV64.Lower.alu
+    unfold NoCompiler.ISA.RV64.Lowering.alu
     split
-    · rw [hw]; simp [postList, postOp, isSys, RV64.Lower.next, vok]
-    · rw [hwo]; simp [postList, postOp, isSys, RV64.Lower.next, vok]
-  cases i <;> simp [RV64.Lower.lower] at hl <;> subst hl
+    · rw [hw]; simp [postList, postOp, isSys, NoCompiler.ISA.RV64.Lowering.next, vok]
+    · rw [hwo]; simp [postList, postOp, isSys, NoCompiler.ISA.RV64.Lowering.next, vok]
+  cases i <;> simp [NoCompiler.ISA.RV64.Lowering.lower] at hl <;> subst hl
   all_goals first
     | exact hal _ _ _ _
-    | (simp [postList, postOp, isSys, RV64.Lower.next, vok_all, cok_all, hw]; done)
-    | (split <;> simp [postList, postOp, isSys, RV64.Lower.next, vok_all]; done)
+    | (simp [postList, postOp, isSys, NoCompiler.ISA.RV64.Lowering.next, vok_all, cok_all, hw]; done)
+    | (split <;> simp [postList, postOp, isSys, NoCompiler.ISA.RV64.Lowering.next, vok_all]; done)
 
 /-- Two RV64 states equal but for memory in `Z`. -/
 abbrev AgZ (Z : Word → Prop) (s t : State) : Prop :=
-  MAgree (fun _ => true) (fun _ => true) Z (RV64.Lower.view s) (RV64.Lower.view t)
+  MAgree (fun _ => true) (fun _ => true) Z (NoCompiler.ISA.RV64.Lowering.view s) (NoCompiler.ISA.RV64.Lowering.view t)
 
-theorem runAt_ok {i : Instr} {ops : List RV64.Lower.Op} {s s' : State}
-    (hl : RV64.Lower.lower i = some ops) (he : exec i s = some s') :
-    (L.runAt i ops s).1 = .ok (RV64.Lower.view s') := by
-  show (MOp.run RV64.Lower.sem ops (RV64.Lower.view s)).1 = _
-  rw [RV64.Lower.lower_run i ops s hl, RV64.Lower.outcome_some he]
+theorem runAt_ok {i : Instr} {ops : List NoCompiler.ISA.RV64.Lowering.Op} {s s' : State}
+    (hl : NoCompiler.ISA.RV64.Lowering.lower i = some ops) (he : exec i s = some s') :
+    (L.runAt i ops s).1 = .ok (NoCompiler.ISA.RV64.Lowering.view s') := by
+  show (MOp.run NoCompiler.ISA.RV64.Lowering.sem ops (NoCompiler.ISA.RV64.Lowering.view s)).1 = _
+  rw [NoCompiler.ISA.RV64.Lowering.lower_run i ops s hl, NoCompiler.ISA.RV64.Lowering.outcome_some he]
   rfl
 
 /-- **Step congruence modulo `Z`**: a step under a permission whose readable bytes miss `Z`,
@@ -126,7 +126,7 @@ theorem step_congrZ {c : Code} {P : Perm} {Z : Word → Prop} (hP : ∀ x, P.rea
       have hpc' : t.pc = s.pc := ag.pc.symm
       have hxt : t.exit = none := by
         have := ag.aux
-        simp only [RV64.Lower.view, Prod.mk.injEq] at this
+        simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this
         rw [← this.2.2]; exact hx
       have hrt := runAt_ok hl (show exec i t = some t1 from ht1)
       have hokt : InstrOk P i t := (NoCompiler.Rel.Replacement.Lowered.instrOk_congr L P hl ev hr hrt).mp hok
@@ -136,7 +136,7 @@ theorem agz_pc {Z : Word → Prop} {s t : State} (ag : AgZ Z s t) : s.pc = t.pc 
 
 theorem agz_exit {Z : Word → Prop} {s t : State} (ag : AgZ Z s t) : s.exit = t.exit := by
   have := ag.aux
-  simp only [RV64.Lower.view, Prod.mk.injEq] at this
+  simp only [NoCompiler.ISA.RV64.Lowering.view, Prod.mk.injEq] at this
   exact this.2.2
 
 theorem agz_inDom {Z : Word → Prop} {D : Dom} {s t : State} (ag : AgZ Z s t) :
@@ -187,8 +187,8 @@ theorem regionChecks_preR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} 
     addresses), the candidate's entry facts. -/
 theorem entryR_of_fits {C : CtxCert} {rets : List Word} {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X : Cert}
     {add sh : List ISA.RV64.Typed.Fn} (hf : regionFitsC C N fL fR X add sh = true) {l : State}
-    (kv : KHolds ((C.toCtx rets).kv l.pc) (RV64.Lower.view l) ∧
-      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (RV64.Lower.view l))
+    (kv : KHolds ((C.toCtx rets).kv l.pc) (NoCompiler.ISA.RV64.Lowering.view l) ∧
+      NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (NoCompiler.ISA.RV64.Lowering.view l))
     (hpc : l.pc = fL.entry) (hx : l.exit = none) (hsp : aligned (l.reg 2) 16) :
     Entry (regionDR fR add) fR.entry l := by
   simp only [regionFitsC, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hf
@@ -199,9 +199,9 @@ theorem entryR_of_fits {C : CtxCert} {rets : List Word} {N : Nat} {fL fR : ISA.R
   exact ⟨hpc.trans heR.symm, hx, hra.1.1.1.2, hra.1.1.2, hsp⟩
 
 /-- Agreement on `V`, `F` with no zone, then equality but for memory in `Z`. -/
-theorem MAgree.trans_agz {V : RV64.Lower.Reg → Bool} {F : FlagBit → Bool} {Z : Word → Prop}
-    {a b c : State} (h1 : MAgree V F (fun _ => False) (RV64.Lower.view a) (RV64.Lower.view b))
-    (h2 : AgZ Z b c) : MAgree V F Z (RV64.Lower.view a) (RV64.Lower.view c) :=
+theorem MAgree.trans_agz {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : FlagBit → Bool} {Z : Word → Prop}
+    {a b c : State} (h1 : MAgree V F (fun _ => False) (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view b))
+    (h2 : AgZ Z b c) : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view c) :=
   ⟨fun r hr => (h1.reg r hr).trans (h2.reg r rfl), fun f hf => (h1.flag f hf).trans (h2.flag f rfl),
     fun x hx => (h1.mem x id).trans (h2.mem x hx), h1.pc.trans h2.pc, h1.aux.trans h2.aux⟩
 

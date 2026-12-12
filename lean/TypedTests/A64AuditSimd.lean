@@ -1,4 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the AArch64 SIMD/FP data-processing rule (A-11, audit E-24): the record of
     `pc` in `tests/corpus/typed/a64/o3_simd_scalar.s` (`fmov d0, x0; cnt; uaddlv; fmov w0, s0`)
@@ -8,7 +9,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
     upstream decodes but does not model. -/
 
 namespace TypedTests.A64AuditSimd
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 
 /-- `pc` (Safe) -/

@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.BindRV64
-import NoCompiler.ISA.AArch64.Adequacy
+import NoCompiler.ISA.AArch64.Model.Adequacy
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 
 /-!
@@ -30,13 +30,13 @@ theorem execMem_of_holds {img : Image} {cb : CodeBytes} {lb : Nat} {m : Arm64.Me
 
 /-- The words of `c` are in memory, executable, when its bytes are. -/
 theorem a64Bytes_loaded {L lb : Nat} {c : Code} {m : Arm64.Memory}
-    (hin : InMem (rvBytes L c) lb (A64.Rel.view m)) (hx : ExecMem (rvBytes L c) lb m)
+    (hin : InMem (rvBytes L c) lb (NoCompiler.ISA.AArch64.Rel.view m)) (hx : ExecMem (rvBytes L c) lb m)
     (al : aligned c.base 4) (hb : c.base = BitVec.ofNat 64 (lb + L)) : c.LoadedA m := by
   have loaded := rvBytes_loaded hin hb
   refine ⟨al, fun pc w fetch => ⟨?_, ?_⟩⟩
   · have := loaded pc w fetch
     unfold read32 at this
-    rw [A64.Rel.readLE_view4, BitVec.ofNat_toNat] at this
+    rw [NoCompiler.ISA.AArch64.Rel.readLE_view4, BitVec.ofNat_toNat] at this
     simpa using this
   · obtain ⟨i, hi, rfl, _⟩ := fetch_index fetch
     have ex (j : Nat) (hj : j < 4) :
@@ -54,7 +54,7 @@ theorem a64Bytes_loaded {L lb : Nat} {c : Code} {m : Arm64.Memory}
 
 /-- **AArch64 code-image binding.** -/
 theorem a64Bind_loaded {img : Image} {L lb : Nat} {c : Code} {m : Arm64.Memory}
-    (ok : rvBind img L c = true) (h : Holds img lb (A64.Rel.view m)) (hx : HoldsExec img lb m)
+    (ok : rvBind img L c = true) (h : Holds img lb (NoCompiler.ISA.AArch64.Rel.view m)) (hx : HoldsExec img lb m)
     (hb : c.base = BitVec.ofNat 64 (lb + L)) : c.LoadedA m := by
   simp only [rvBind, Bool.and_eq_true, decide_eq_true_eq] at ok
   exact a64Bytes_loaded (bindCheck_sound ok.2 h) (execMem_of_holds ok.2 hx) ok.1 hb

@@ -77,7 +77,7 @@ def exitReply (c : Config NoCompiler.Deployment.Linux.LPSStartup.OS) : Outcome N
   let status := c.cpu.integer.reg Reg.a0 &&& 255#64
   .exited {c.os with halted := some status} status []
 
-theorem terminal_exit_with_memory {img : RV64Mixed.Image} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+theorem terminal_exit_with_memory {img : NoCompiler.ISA.RV64.Mixed.Image} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {initial c : Config NoCompiler.Deployment.Linux.LPSStartup.OS}
     (prefixRun : Core.Steps (Execution.step (machine startupModel img choose))
       Execution.running (.current initial) (.current c))
@@ -110,7 +110,7 @@ theorem terminal_exit_with_memory {img : RV64Mixed.Image} {choose : Selector NoC
 
 /-- Any checked arrival at the unmodeled FENCE ends with the same backing
 and the explicit stuck reason in this version of LinuxProcess. -/
-theorem terminal_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
+theorem terminal_fence {OS : Type} {model : Model OS} {img : NoCompiler.ISA.RV64.Mixed.Image}
     {choose : Selector OS} {initial c : Config OS}
     (path : Core.Steps (Execution.step (machine model img choose)) Execution.running
       (.current initial) (.current c))
@@ -132,7 +132,7 @@ theorem terminal_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
 This result uses the absence of a transition, independently of the
 predicate that excludes modeled program faults. -/
 theorem reached_fence_excludes_coverage {OS : Type} {model : Model OS}
-    {img : RV64Mixed.Image} {choose : Selector OS} {initial c : Config OS}
+    {img : NoCompiler.ISA.RV64.Mixed.Image} {choose : Selector OS} {initial c : Config OS}
     (path : Core.Steps (Execution.step (machine model img choose)) Execution.running
       (.current initial) (.current c))
     (live : c.cpu.integer.exit = none)
@@ -172,7 +172,7 @@ theorem reached_fence_excludes_coverage {OS : Type} {model : Model OS}
 
 /-- The linked instruction immediately following the TLS publication
 changes only a register and the PC. -/
-theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
+theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : NoCompiler.ISA.RV64.Mixed.Image}
     {choose : Selector OS} {s t : Config OS}
     (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xcffda)
@@ -188,12 +188,12 @@ theorem tls_move_to_fence {OS : Type} {model : Model OS} {img : RV64Mixed.Image}
     · exact orig
     · exact (shared_fetch _ (by decide +kernel) (by decide +kernel)).symm.trans orig
   obtain ⟨hw, _⟩ := hardware_projection (by rw [fetch]; decide) edge
-  have decode : RV64Mixed.decodeFetched (.compressed, 0x8412#32) =
+  have decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (.compressed, 0x8412#32) =
       some (.integer (.rop .add 8 0 4)) := by decide +kernel
   have actual := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decode hw
-  have result : RV64Mixed.execInteger .compressed (.rop .add 8 0 4) s.cpu.integer =
+  have result : NoCompiler.ISA.RV64.Mixed.execInteger .compressed (.rop .add 8 0 4) s.cpu.integer =
       some ((s.cpu.integer.setReg 8 (s.cpu.integer.reg 4)).setPc 0xcffdc) := by
-    simp only [RV64Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero,
+    simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc, State.reg_zero,
       evalR, Option.map_some]
     rw [show (0 : Word) + s.cpu.integer.reg 4 = s.cpu.integer.reg 4 from BitVec.zero_add _]
     rfl

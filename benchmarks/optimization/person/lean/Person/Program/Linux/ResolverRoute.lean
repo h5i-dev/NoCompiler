@@ -47,12 +47,12 @@ theorem resolver_initialization_pair {OS : Type} {model : Model OS}
     rw [pc]
     exact sameAt
   have misses : ∀ raw op, Person.Program.Original.imgL.fetch l.cpu.integer.pc = some raw →
-      RV64Mixed.decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l.cpu, MissesRd (fun x => Zp x ∨ Zall x) e := by
+      NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some op →
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l.cpu, MissesRd (fun x => Zp x ∨ Zall x) e := by
     intro raw op fetched decoded e member
     rw [fetchL] at fetched
     cases fetched
-    have decode : RV64Mixed.decodeFetched (.ordinary, 0x20012823) =
+    have decode : NoCompiler.ISA.RV64.Mixed.decodeFetched (.ordinary, 0x20012823) =
         some (.integer (.store .sw 2 0 528)) := by decide
     rw [decode] at decoded
     cases decoded
@@ -62,7 +62,7 @@ theorem resolver_initialization_pair {OS : Type} {model : Model OS}
       obtain ⟨_, _, load, _⟩ := evs_rd member
       cases load
   obtain ⟨v', matched, agree⟩ := step_congrM hwL codeEq misses related.1
-  have sameState := RV64Mixed.Step.deterministic matched hwR
+  have sameState := NoCompiler.ISA.RV64.Mixed.Step.deterministic matched hwR
   rw [sameState] at agree
   have exits : u.cpu.integer.exit = v.cpu.integer.exit := agm_exit agree
   refine ⟨⟨agree, ?_, congrArg (Option.map Stop.exit) exits, ?_⟩,

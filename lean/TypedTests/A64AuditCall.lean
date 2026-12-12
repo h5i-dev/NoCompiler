@@ -1,4 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.AArch64.Typed
 
 /-! Soundness audit of the AArch64 call rule (A-8, audit E-24): the record of
     `tests/corpus/typed/a64/o1_call_ext.s` (two `bl` of an external `sum`, exported by
@@ -7,7 +8,7 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
     is rejected by the Lean checker itself. -/
 
 namespace TypedTests.A64AuditCall
-open NoCompiler NoCompiler.A64
+open NoCompiler NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed (Sig TokEnv)
 open NoCompiler.Logic (IExpr Constr)
 
@@ -58,7 +59,7 @@ def prog : List Fn := [fn_pair]
 
 /-- Accepted (checked by the kernel), and as a program with `sum` external. -/
 theorem pair_checked : fn_pair.check code = true := by decide +kernel
-theorem prog_checked : Prog.check code ext prog = true := by decide +kernel
+theorem prog_checked : NoCompiler.ISA.AArch64.Typed.Prog.check code ext prog = true := by decide +kernel
 
 /-- The callee may use 32 bytes of stack below the call's sp: more than the caller has left. -/
 def stackSig : Sig := { sig_sum with stack := 32 }
@@ -88,6 +89,6 @@ example : fnWrong.check code = false := by decide +kernel
 
 /-- The external callee's domain claimed to reach into `pair`'s code. -/
 def extWide : Lib := [(0x210120#64, sig_sum, [(0x210120#64, 64)])]
-example : Prog.check code extWide prog = false := by decide +kernel
+example : NoCompiler.ISA.AArch64.Typed.Prog.check code extWide prog = false := by decide +kernel
 
 end TypedTests.A64AuditCall

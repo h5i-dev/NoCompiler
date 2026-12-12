@@ -1,5 +1,5 @@
 import NoCompiler.Core.Equiv
-import NoCompiler.ISA.RV64.Spec
+import NoCompiler.ISA.RV64.Model.Spec
 
 /-
 Functional equivalence of two machine-code functions (docs/specification/equivalence.md).

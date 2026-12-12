@@ -4,6 +4,7 @@ import NoCompiler.Machine.Abi
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 import NoCompiler.Typed.Soundness.Address
 import NoCompiler.Machine.Abi64
+import NoCompiler.ISA.AArch64.Typed.Exit
 
 /-
 Calls (`bl`): the callee's whole run as one step of the caller.
@@ -13,14 +14,14 @@ caller's. Its run is the caller's (`Core.Reach.lift`: its permission lies in the
 domain in the caller's); it starts in the callee's entry conditions (`callee_pre`), and where
 it returns the type after the call holds (`Holds.afterCall`).
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The callee profile -/
 
 theorem calleeOk_spec {g : Sig} (h : Fn.calleeOk g = true) :
     (∀ c ∈ g.entryCaps, c.guard = .tt ∧ ∃ x, c.kind = .bytes x ∧ x.fields = [] ∧ x.heap = false) ∧
-    (∀ p ∈ g.inRegs, p.1 ≠ Reg.x30) ∧
+    (∀ p ∈ g.inRegs, p.1 ≠ NoCompiler.ISA.AArch64.Reg.x30) ∧
     (∀ p ∈ g.outRegs, p.1 ∉ keptRegs ∧ ∀ y ∈ p.2.vars, y ∈ g.params ∨ y ∈ g.outVars) ∧
     (∀ y ∈ g.post.vars, y ∈ g.params ∨ y ∈ g.outVars) ∧
     g.outVars.Nodup ∧ (∀ y ∈ g.outVars, y ∉ g.params) := by
@@ -46,7 +47,7 @@ theorem calleeOk_spec {g : Sig} (h : Fn.calleeOk g = true) :
 
 /-! ### A callee's steps are the caller's -/
 
-theorem SysContract.Ok.mono {K : SysContract} {P P' : Perm} (hp : P.le P') {s : Arm64.State}
+theorem _root_.NoCompiler.ISA.AArch64.SysContract.Ok.mono {K : SysContract} {P P' : Perm} (hp : P.le P') {s : Arm64.State}
     (h : K.Ok P s) : K.Ok P' s := by
   obtain ⟨c, hc, hn, hok⟩ := h
   refine ⟨c, hc, hn, fun x hx => ?_⟩
@@ -55,7 +56,7 @@ theorem SysContract.Ok.mono {K : SysContract} {P P' : Perm} (hp : P.le P') {s : 
   · rename_i hw; rw [if_pos hw]; exact hp.write x this
   · rename_i hw; rw [if_neg hw]; exact hp.read x this
 
-theorem InstrOk.mono {P P' : Perm} (hp : P.le P') {i : Arm64.Instr} {s : Arm64.State}
+theorem _root_.NoCompiler.ISA.AArch64.InstrOk.mono {P P' : Perm} (hp : P.le P') {i : Arm64.Instr} {s : Arm64.State}
     (h : InstrOk P i s) : InstrOk P' i s := by
   unfold InstrOk at h ⊢
   revert h
@@ -65,14 +66,14 @@ theorem InstrOk.mono {P P' : Perm} (hp : P.le P') {i : Arm64.Instr} {s : Arm64.S
   | rd a n => exact fun h j hj => hp.read _ (h j hj)
   | wr a n => exact fun h j hj => hp.write _ (h j hj)
 
-theorem Step.mono {c : Code} {P P' : Perm} (hp : P.le P') {s s' : Arm64.State}
+theorem _root_.NoCompiler.ISA.AArch64.Step.mono {c : Code} {P P' : Perm} (hp : P.le P') {s s' : Arm64.State}
     (h : Step c P s s') : Step c P' s s' := by
   cases h with
   | exec hr hi hok hrun => exact .exec hr hi (hok.mono hp) hrun
   | ext hr hi hok hrun => exact .ext hr hi (ExtOk.mono hp hok) hrun
   | svc hr hi hok hst => exact .svc hr hi (hok.mono hp) hst
 
-theorem Step.of_le {c : Code} {P P' : Perm} {s s' s1 : Arm64.State}
+theorem _root_.NoCompiler.ISA.AArch64.Step.of_le {c : Code} {P P' : Perm} {s s' s1 : Arm64.State}
     (h1 : Step c P s s1) (h : Step c P' s s') : Step c P s s' := by
   cases h1 with
   | exec hr hi hok hrun =>
@@ -89,20 +90,23 @@ theorem Step.of_le {c : Code} {P P' : Perm} {s s' s1 : Arm64.State}
     | ext _ he _ _ => rw [instrAt_none_of_extAt he] at hi; cases hi
     | svc _ _ _ hst' => exact .svc hr hi hok hst'
 
-namespace Rel
+end NoCompiler.ISA.AArch64.Typed
+
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.Typed Arm64 NoCompiler.Logic NoCompiler.ISA.AArch64.Typed
 
 /-- AAPCS64 integer register and return-link conventions. -/
 def a64Abi : NoCompiler.Machine.Abi 64 NoCompiler.Reg where
   sp := 31
   link := 30
-  preserved := A64.preservedRegs
+  preserved := NoCompiler.ISA.AArch64.preservedRegs
   stackAlignment := 16
   linkTarget := id
   linkOk := fun link => decide (NoCompiler.aligned link 4)
 
 theorem a64Abi_preserves (s t : Arm64.State) :
-    a64Abi.preserves A64.reg s t ↔
-      ∀ r ∈ A64.preservedRegs, A64.reg t r = A64.reg s r :=
+    a64Abi.preserves NoCompiler.ISA.AArch64.reg s t ↔
+      ∀ r ∈ NoCompiler.ISA.AArch64.preservedRegs, NoCompiler.ISA.AArch64.reg t r = NoCompiler.ISA.AArch64.reg s r :=
   Iff.rfl
 
 theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (sp link : Word) :
@@ -141,7 +145,10 @@ theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (
   step_mono := fun le h => h.mono le
   step_restrict := fun _ h h' => h.of_le h'
 
-end Rel
+end NoCompiler.ISA.AArch64.Rel
+
+namespace NoCompiler.ISA.AArch64.Typed
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### `bl` -/
 
@@ -149,13 +156,13 @@ theorem exec_bl (off : Word) (s : Arm64.State) :
     exec (.bl off) s = (s.writeReg64 (.gpr 30#5) (s.pc + 4#64)).setPC (s.pc + off) := by
   simp [exec, execInstWithSvc, Reg.lr]
 
-theorem gpr?_x30 : gpr? (.gpr 30#5) = some Reg.x30 := rfl
+theorem gpr?_x30 : gpr? (.gpr 30#5) = some NoCompiler.ISA.AArch64.Reg.x30 := rfl
 
 theorem bl_fields (off : Word) (s : Arm64.State) :
     (exec (.bl off) s).mem = s.mem ∧ (exec (.bl off) s).vregs = s.vregs ∧
     (exec (.bl off) s).status = s.status ∧ (exec (.bl off) s).pc = s.pc + off ∧
-    (∀ r, r ≠ Reg.x30 → reg (exec (.bl off) s) r = reg s r) ∧
-    reg (exec (.bl off) s) Reg.x30 = s.pc + 4#64 := by
+    (∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg (exec (.bl off) s) r = reg s r) ∧
+    reg (exec (.bl off) s) NoCompiler.ISA.AArch64.Reg.x30 = s.pc + 4#64 := by
   obtain ⟨hm, hv, -, hst, -, -⟩ := writeReg64_gpr_fields (s := s) gpr?_x30 (s.pc + 4#64)
   rw [exec_bl]
   refine ⟨by simp [State.setPC, hm], by simp [State.setPC, hv], by simp [State.setPC, hst],
@@ -163,7 +170,7 @@ theorem bl_fields (off : Word) (s : Arm64.State) :
   · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) r
     rw [ite_eq_right_iff.2 (fun e => (hr e).elim)] at this
     rw [← this]; rfl
-  · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) Reg.x30
+  · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) NoCompiler.ISA.AArch64.Reg.x30
     rw [ite_eq_left_iff.2 (fun e => (e rfl).elim)] at this
     rw [← this]; rfl
 
@@ -174,8 +181,8 @@ theorem exec_blr (rn : Arm64.Reg) (s : Arm64.State) :
 theorem blr_fields (rn : Arm64.Reg) (s : Arm64.State) :
     (exec (.blr rn) s).mem = s.mem ∧ (exec (.blr rn) s).vregs = s.vregs ∧
     (exec (.blr rn) s).status = s.status ∧ (exec (.blr rn) s).pc = s.readReg64 rn ∧
-    (∀ r, r ≠ Reg.x30 → reg (exec (.blr rn) s) r = reg s r) ∧
-    reg (exec (.blr rn) s) Reg.x30 = s.pc + 4#64 := by
+    (∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg (exec (.blr rn) s) r = reg s r) ∧
+    reg (exec (.blr rn) s) NoCompiler.ISA.AArch64.Reg.x30 = s.pc + 4#64 := by
   obtain ⟨hm, hv, -, hst, -, -⟩ := writeReg64_gpr_fields (s := s) gpr?_x30 (s.pc + 4#64)
   rw [exec_blr]
   refine ⟨by simp [State.setPC, hm], by simp [State.setPC, hv], by simp [State.setPC, hst],
@@ -183,7 +190,7 @@ theorem blr_fields (rn : Arm64.Reg) (s : Arm64.State) :
   · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) r
     rw [ite_eq_right_iff.2 (fun e => (hr e).elim)] at this
     rw [← this]; rfl
-  · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) Reg.x30
+  · have := reg_writeReg64 (s := s) gpr?_x30 (s.pc + 4#64) NoCompiler.ISA.AArch64.Reg.x30
     rw [ite_eq_left_iff.2 (fun e => (e rfl).elim)] at this
     rw [← this]; rfl
 
@@ -199,7 +206,7 @@ theorem callStack_spec {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
     (hc : f.callStack S g = some cc) :
     cc ≤ 0 ∧ (g.stack : Int) ≤ f.sig.stack + cc ∧ cc % 16 = 0 ∧
       ((reg s Reg.sp).toNat : Int) = (reg E.s0 Reg.sp).toNat + cc := by
-  unfold Fn.callStack at hc
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.callStack at hc
   cases he : S.reg Reg.sp with
   | none => rw [he] at hc; cases hc
   | some e =>
@@ -230,7 +237,7 @@ theorem callStack_spec {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} 
 theorem clause_lent {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (hs : f.sigOk = true) (hE : E.CapsOk f) (h : Holds f E S s ι)
     {g : Sig} (hg : Fn.calleeOk g = true) {θ : Subst} {ls : List (BytesCap × HCap)}
-    (hls : Typed.Fn.lends (f.styS S) g θ = some ls) (i : Nat) (hi : i < g.entryCaps.length) :
+    (hls : NoCompiler.Typed.Fn.lends (f.styS S) g θ = some ls) (i : Nat) (hi : i < g.entryCaps.length) :
     ∃ hl : i < ls.length, ∃ x, g.entryCaps[i].kind = .bytes x ∧ g.entryCaps[i].guard = .tt ∧
       x.fields = [] ∧ x.heap = false ∧
       ls[i].1 = { x with base := x.base.subst θ, len := x.len.subst θ } ∧ ls[i].2 ∈ f.caps ∧
@@ -240,12 +247,12 @@ theorem clause_lent {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
       0 ≤ ls[i].1.base.eval ι ∧ 0 ≤ ls[i].1.len.eval ι ∧
       ls[i].1.base.eval ι + ls[i].1.len.eval ι ≤ 2 ^ 64 := by
   obtain ⟨hb, -⟩ := calleeOk_spec hg
-  obtain ⟨hlen, hget⟩ := Typed.Fn.lends_spec hls
+  obtain ⟨hlen, hget⟩ := NoCompiler.Typed.Fn.lends_spec hls
   have hl : i < ls.length := by omega
   obtain ⟨hgd, x0, hk0, hf0, hh0⟩ := hb _ (List.getElem_mem hi)
   rcases hget i hi hl with ⟨x, hk, he, hlf⟩ | ⟨t, hk, -, -⟩
   · rw [hk0] at hk; cases hk
-    obtain ⟨hm, -⟩ := Typed.Fn.lendFrom_spec hlf
+    obtain ⟨hm, -⟩ := NoCompiler.Typed.Fn.lendFrom_spec hlf
     have hm' : ls[i].2 ∈ f.caps := hm
     obtain ⟨hb', hkb, hmode, -, r0, r1, r2, hfp⟩ :=
       lend_region (h.hypsS hs hE) (h.caps hs hE _ hm') hlf
@@ -271,9 +278,9 @@ theorem callee_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {
         | some e => f.entEqMod S e (p.2.subst θ)
         | none => false) = true)
     (hpre : f.ent S (g.pre.subst θ) = true)
-    {ls : List (BytesCap × HCap)} (hls : Typed.Fn.lends (f.styS S) g θ = some ls)
-    (hap : Typed.Fn.lendsApart (f.styS S) ls = true) (hcs : f.callStack S g = some cc)
-    (hregs : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) :
+    {ls : List (BytesCap × HCap)} (hls : NoCompiler.Typed.Fn.lends (f.styS S) g θ = some ls)
+    (hap : NoCompiler.Typed.Fn.lendsApart (f.styS S) ls = true) (hcs : f.callStack S g = some cc)
+    (hregs : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) :
     Sig.Pre g E.T (IExpr.upd ι θ) E.F s1 ∧
       ((Sig.spec g E.T).perm (IExpr.upd ι θ, E.F) s1).le P ∧
       (∀ x, ((Sig.spec g E.T).perm (IExpr.upd ι θ, E.F) s1).writable x →
@@ -318,11 +325,11 @@ theorem callee_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {
     rintro x ⟨r, hr, hm⟩
     simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | hr | hr
-    · simp only [Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.readRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
       obtain ⟨d, hd, hfp, -⟩ := hacc c hc x ⟨r, hrc, hm⟩
       exact .inl ⟨d, hd, hfp⟩
-    · simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
       obtain ⟨d, hd, hfp, -⟩ := hacc c hc x ⟨r, hrc, hm⟩
       exact .inl ⟨d, hd, hfp⟩
@@ -333,7 +340,7 @@ theorem callee_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {
     rintro x ⟨r, hr, hm⟩
     simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
     rcases hr with hr | hr
-    · simp only [Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
+    · simp only [NoCompiler.Typed.Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
       obtain ⟨c, ⟨hc, hex⟩, hrc⟩ := hr
       obtain ⟨d, hd, hfp, hdx⟩ := hacc c hc x ⟨r, hrc, hm⟩
       exact .inl ⟨d, hd, hdx hex, hfp⟩
@@ -423,9 +430,9 @@ theorem lookup_outs (x : Var) : ∀ (l : List Var) (k : Nat), l.Nodup → ∀ i 
       congr 3; omega
 
 /-- A length taken from an own heap unit mentions only the type's variables. -/
-theorem unitArg_maxVar {S : Ty} {g : Sig} {y : Var} {e : IExpr} (h : Fn.unitArg S g y = some e) :
+theorem unitArg_maxVar {S : Ty} {g : Sig} {y : Var} {e : IExpr} (h : NoCompiler.ISA.AArch64.Typed.Fn.unitArg S g y = some e) :
     e.maxVar ≤ S.maxVar := by
-  unfold Fn.unitArg at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.unitArg at h
   obtain ⟨c, -, hc⟩ := List.exists_of_findSome?_eq_some h
   split at hc
   · split at hc
@@ -452,20 +459,20 @@ theorem callInst_spec {S : Ty} {g : Sig} {θ : Subst} (h : Fn.callInst S g = som
       θ[i].2.maxVar ≤ S.maxVar := by
     intro i hi
     have := hget i (by omega) hi
-    cases ha : Fn.callArg S g g.params[i] with
+    cases ha : NoCompiler.ISA.AArch64.Typed.Fn.callArg S g g.params[i] with
     | none => rw [ha] at this; cases this
     | some e =>
       rw [ha] at this
       simp only [Option.map_some, Option.some.injEq] at this
       rw [← this]
       refine ⟨rfl, ?_⟩
-      unfold Fn.callArg at ha
-      cases h0 : Fn.callArg0 S g g.params[i] with
+      unfold NoCompiler.ISA.AArch64.Typed.Fn.callArg at ha
+      cases h0 : NoCompiler.ISA.AArch64.Typed.Fn.callArg0 S g g.params[i] with
       | some e0 =>
         rw [h0] at ha
         simp only [Option.orElse, Option.some.injEq] at ha
         subst ha
-        unfold Fn.callArg0 at h0
+        unfold NoCompiler.ISA.AArch64.Typed.Fn.callArg0 at h0
         split at h0
         · exact Ty.le_maxVar_reg (lookup_mem h0)
         · obtain ⟨c, -, rfl⟩ := Option.map_eq_some_iff.1 h0
@@ -483,7 +490,7 @@ theorem callInst_spec {S : Ty} {g : Sig} {θ : Subst} (h : Fn.callInst S g = som
     have e1 := (hp i hi').1
     have hm : (θ[i].1, θ[i].2) ∈ θ := List.getElem_mem hi'
     rw [e1] at hm
-    exact Typed.lookup_some_of_mem hm
+    exact NoCompiler.Typed.lookup_some_of_mem hm
 
 /-- The valuation after the call: the callee's `out` variables at `x, x + 1, …`. -/
 def outVal (ι ι' : Val) (outs : List Var) (x : Var) : Val := fun v =>
@@ -540,7 +547,7 @@ theorem Holds.afterCallG {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.St
       s.mem.read32 (reg E.s0 Reg.sp + BitVec.ofInt 64 p.1))
     (hrun : s2.status = .Running) {own : List HCap}
     (hown : ∃ F, OwnOk f E own s2.mem (outVal ι ι' g.outVars (f.freshAt S)) F) :
-    Holds f E { Fn.afterCallAt S g θ cc (f.freshAt S) with own := own } s2
+    Holds f E { NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt S g θ cc (f.freshAt S) with own := own } s2
         (outVal ι ι' g.outVars (f.freshAt S)) ∧
       ∀ v < f.fresh, outVal ι ι' g.outVars (f.freshAt S) v = ι v := by
   have hx : S.maxVar < f.freshAt S := by unfold Fn.freshAt; omega
@@ -560,12 +567,12 @@ theorem Holds.afterCallG {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.St
   refine ⟨⟨fun p hp => ?_, fun p hp => ?_, trivial, fun y hy => ?_, hmem,
     fun i h1 h2 hi => (hvr i h1 h2).trans (h.vregs i h1 h2 hi), fun p hp => ?_, fun p hp => ?_, hrun,
     hown⟩, fun v hv => outVal_low (x := x) (v := v) (Nat.lt_of_lt_of_le hv hxf)⟩
-  · simp only [Fn.afterCallAt, List.mem_append, List.mem_filter, List.mem_map] at hp
+  · simp only [NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt, List.mem_append, List.mem_filter, List.mem_map] at hp
     rcases hp with ⟨hp, hpr⟩ | ⟨q, hq, rfl⟩
     · rw [hpres _ (by simpa using hpr)]
       exact (h.regs p hp).of_eq (hle _ (Ty.le_maxVar_reg hp)).symm
     · exact (hout q hq).of_eq (hsc _ (hor q hq).2).symm
-  · simp only [Fn.afterCallAt, List.mem_cons] at hp
+  · simp only [NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt, List.mem_cons] at hp
     rcases hp with rfl | hp
     · unfold Constr.holds at hpost ⊢
       rw [Constr.eval_subst]
@@ -575,14 +582,14 @@ theorem Holds.afterCallG {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s2 : Arm64.St
         have := Ty.le_maxVar_fact hp; omega)).symm)).1 (h.facts p hp)
   · rw [outVal_low (x := x) (v := y) (Nat.lt_of_lt_of_le (C.protLt y hy) hxf)]
     exact h.prot y hy
-  · simp only [Fn.afterCallAt, List.mem_filter, decide_eq_true_eq] at hp
+  · simp only [NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt, List.mem_filter, decide_eq_true_eq] at hp
     obtain ⟨hp, hc⟩ := hp
     obtain ⟨a, b, -, c⟩ := h.slots p hp
     replace c := slotVal8.mp c
     refine ⟨a, b, Int.emod_one _, slotVal8.mpr ?_⟩
     rw [hsl p hp hc]
     exact c.of_eq (hle _ (Ty.le_maxVar_slot hp)).symm
-  · simp only [Fn.afterCallAt, List.mem_filter, decide_eq_true_eq] at hp
+  · simp only [NoCompiler.ISA.AArch64.Typed.Fn.afterCallAt, List.mem_filter, decide_eq_true_eq] at hp
     obtain ⟨hp, hc⟩ := hp
     obtain ⟨a, b, -, c⟩ := h.slots4 p hp
     replace c := slotVal4.mp c
@@ -632,9 +639,6 @@ def Fn.CalleesWith (f : Fn) (c : Code) (D : Dom) (T : TokEnv)
 abbrev Fn.CalleesOk (f : Fn) (c : Code) (D : Dom) (T : TokEnv) : Prop :=
   f.CalleesWith c D T (fun _ _ _ => True)
 
-/-- The process ended (an `exit` system call, in the callee or here). -/
-def Exited (s : Arm64.State) : Prop := ∃ code, s.status = .Exited code
-
 theorem Exited.not_inD {D : Dom} {s : Arm64.State} (h : Exited s) : ¬ InD D s := by
   obtain ⟨code, hc⟩ := h
   intro hd
@@ -651,7 +655,7 @@ theorem Fn.Ended.not_inD {f : Fn} {D : Dom} {s : Arm64.State} (h : f.Ended s) : 
     vector halves as at the call, the memory as `MemOk` says, the type after the call. -/
 def AfterCall (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) (g : Sig) (θ : Subst)
     (cc : Int) (s1 s2 : Arm64.State) : Prop :=
-  s2.pc = reg s1 Reg.x30 ∧ s2.status = .Running ∧
+  s2.pc = reg s1 NoCompiler.ISA.AArch64.Reg.x30 ∧ s2.status = .Running ∧
     (∀ r ∈ preservedRegs, reg s2 r = reg s r) ∧
     (∀ i : Nat, 8 ≤ i → i < 16 → (s2.vregs.read (BitVec.ofNat 5 i)).truncate 64 =
       (s.vregs.read (BitVec.ofNat 5 i)).truncate 64) ∧ MemOk f E s2.mem ∧
@@ -671,13 +675,13 @@ theorem callee_setup {f : Fn} {E : Env} {P : Perm} {S : Ty}
         | some e => f.entEqMod S e (p.2.subst θ)
         | none => false) = true)
     (hpre : f.ent S (g.pre.subst θ) = true)
-    {ls : List (BytesCap × HCap)} (hls : Typed.Fn.lends (f.styS S) g θ = some ls)
-    (hlsok : Typed.Fn.lendsApart (f.styS S) ls = true)
+    {ls : List (BytesCap × HCap)} (hls : NoCompiler.Typed.Fn.lends (f.styS S) g θ = some ls)
+    (hlsok : NoCompiler.Typed.Fn.lendsApart (f.styS S) ls = true)
     {Dg : Dom} {t : Word}
     {s1 : Arm64.State} (hm1 : s1.mem = s.mem) (hv1 : s1.vregs = s.vregs)
     (hst1 : s1.status = s.status) (hpc1 : s1.pc = t)
-    (hr1 : ∀ r, r ≠ Reg.x30 → reg s1 r = reg s r) (hret : ¬ Dg.mem (reg s1 Reg.x30))
-    (hretal : aligned (reg s1 Reg.x30) 4) :
+    (hr1 : ∀ r, r ≠ NoCompiler.ISA.AArch64.Reg.x30 → reg s1 r = reg s r) (hret : ¬ Dg.mem (reg s1 NoCompiler.ISA.AArch64.Reg.x30))
+    (hretal : aligned (reg s1 NoCompiler.ISA.AArch64.Reg.x30) 4) :
     Entry Dg t s1 ∧ (Sig.spec g E.T).pre (IExpr.upd ι θ, E.F) s1 ∧
       Mapped ((Sig.spec g E.T).perm (IExpr.upd ι θ, E.F) s1) s1.mem ∧
       ((Sig.spec g E.T).perm (IExpr.upd ι θ, E.F) s1).le P ∧
@@ -758,11 +762,14 @@ theorem callee_setup {f : Fn} {E : Env} {P : Perm} {S : Ty}
     hmem hsl hsl4 hrun2 hown
   exact ⟨hpc2, hrun2, hpr, hvr, hmem, _, hH, hlow⟩
 
-namespace Spec
+end NoCompiler.ISA.AArch64.Typed
+
+namespace NoCompiler.ISA.AArch64.Spec
+open NoCompiler.Typed Arm64 NoCompiler.Logic NoCompiler.ISA.AArch64.Typed
 
 /-- Machine boundary of a typed call. The signature precondition supplies the logical arguments. -/
 def callContract {α : Type} (sp : Spec α) (a : α) (D : Dom) (entry : Word) (s : Arm64.State) :
-    Core.CallContract Rel.a64Target where
+    Core.CallContract NoCompiler.ISA.AArch64.Rel.a64Target where
   target := entry
   returnAddr := some (s.readReg64 (.gpr 30#5))
   callee := D
@@ -780,7 +787,10 @@ theorem callContract_holds {α : Type} (sp : Spec α) {D : Dom} {entry : Word}
         change stackRegion s sp.stack ∈ (sp.perm a s).wr
         simp [perm]) hP
 
-end Spec
+end NoCompiler.ISA.AArch64.Spec
+
+namespace NoCompiler.ISA.AArch64.Typed
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- What the callee promises at `s1`, from the caller's view: its run, total or not, keeps
     to our permission and domain and returns as `AfterCall` says. -/
@@ -800,7 +810,7 @@ theorem CalleeRun.afterStep {c : Code} {P : Perm} {D Dg : Dom} {t : Word} {T : T
   obtain ⟨hm, hDg, he, hpre, hmap, hle, hpost⟩ := h
   let spec := Sig.spec g T
   let contract := spec.callContract a Dg t s1
-  refine Rel.a64Target.callOfHolds (c := contract) (extra := fun u => u = s1)
+  refine NoCompiler.ISA.AArch64.Rel.a64Target.callOfHolds (c := contract) (extra := fun u => u = s1)
     (returned := fun u v => spec.Done a u v ∧ Frame (spec.perm a u) u.mem v.mem)
     ?_ hDg ?_ ?_
   · refine Core.Reach.one hd ⟨s1, hstep⟩ ?_
@@ -819,7 +829,7 @@ theorem CalleeRun.reachP {c : Code} {P : Perm} {D Dg : Dom} {t : Word} {T : TokE
     (h : CalleeRun c P D Dg t T g a s1 R) (hpr : Protected c P) : ∀ n, ReachP c P D R n s1 := by
   obtain ⟨hm, hDg, he, hpre, hmap, hle, hpost⟩ := h
   exact fun n => Core.ReachP.mono hpost
-    (Rel.a64Target.liftPrefix hDg ((Sig.spec g T).callContract_holds a he hle).loans
+    (NoCompiler.ISA.AArch64.Rel.a64Target.liftPrefix hDg ((Sig.spec g T).callContract_holds a he hle).loans
       (hm.partial a s1 he hpre hmap (fun x hx => hpr x (hle.write x hx)) n))
 
 /-- **A tail call** (`b` to a callee in the table, the frame given back), unpacked: the step to
@@ -841,7 +851,7 @@ theorem tail_parts {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
         (exec (.b off) s) (fun s' => ¬ InD D s' ∧
           ((Sig.spec f.sig T).Done (ιp, F) s0 s' ∧
             Frame ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem s'.mem)) := by
-  unfold Fn.tailOk at hok
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.tailOk at hok
   cases hgl : f.callees.lookup (f.pcOf k + off) with
   | none => rw [hgl] at hok; cases hok
   | some g =>
@@ -857,7 +867,7 @@ theorem tail_parts {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
   rw [hθ, hcs] at hok
   simp only [Bool.and_eq_true] at hok
   obtain ⟨⟨⟨hin, hpre⟩, hlsok⟩, hout⟩ := hok
-  cases hls : Typed.Fn.lends (f.styS S) g θ with
+  cases hls : NoCompiler.Typed.Fn.lends (f.styS S) g θ with
   | none => rw [hls] at hlsok; cases hlsok
   | some ls =>
   rw [hls] at hlsok
@@ -866,13 +876,13 @@ theorem tail_parts {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
   have hE := env_caps hst hpre0
   have hk := kept_eq hst h hE hkept
   obtain ⟨Dg, hmeets, hDg, _, linked⟩ := hcall _ (lookup_mem hgl)
-  have hx30 : reg (exec (.b off) s) Reg.x30 = reg s0 Reg.x30 := by
+  have hx30 : reg (exec (.b off) s) NoCompiler.ISA.AArch64.Reg.x30 = reg s0 NoCompiler.ISA.AArch64.Reg.x30 := by
     rw [exec_b]; exact hk _ (List.mem_cons_self ..)
   obtain ⟨hentry, hPre, hmap, hle, hpost⟩ := callee_setup (s1 := exec (.b off) s) C h hsep he.sp
     hgok (structOk_exits C.struct (lookup_mem hgl)) hf hθ hcs hin hpre hls hlsok (by rw [exec_b]; rfl) (by rw [exec_b]; rfl)
     (by rw [exec_b]; rfl) (by rw [exec_b, hpc]; try rfl) (fun r _ => by rw [exec_b]; rfl)
     (by rw [hx30]; exact fun hm => he.ret (hDg _ hm)) (by rw [hx30]; exact he.retAligned)
-  obtain ⟨hallow, hrun'⟩ := Lower.checkScalar_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) (Lower.checkScalar_b off)
+  obtain ⟨hallow, hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkScalar_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0) (NoCompiler.ISA.AArch64.Lowering.checkScalar_b off)
   refine ⟨g, Dg, _, rfl, linked, hgp, .exec h.run hi hallow hrun', hmeets, hDg,
     hentry, hPre, hmap, hle, fun s2 hq => ?_⟩
   rcases hpost s2 hq with ⟨hpc2, hrun2, hpr, hvr, hmem, ι2, hH, _⟩ | ⟨hex, hmem⟩
@@ -903,4 +913,4 @@ theorem tail_sound {f : Fn} {c : Code} {D : Dom} {T : TokEnv} {ιp : Val} {F : T
   have hg : g.isPartial = false := by rw [hp] at hgp; simpa using hgp
   exact hrun.afterStep hpr hg hd hstep (fun _ hs' => step_det hi trivial hs')
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

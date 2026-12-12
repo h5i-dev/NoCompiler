@@ -8,7 +8,7 @@ Whole-program replacement with a typed original (P1-A item 3): `tests/regression
 a typed `main` (frame, `ra`/`s1` saved, a loop calling `f` and `g`, `ret`) with `f`, `g`
 replaced. Every piece comes from a certificate checked by `decide +kernel`:
 - the shared code (`main`): the context table `C` (`ctxOk`: the shared `Rel.ReplaceCtx` rows over
-  `RV64.Lower.isa`, with `ret` at `main`'s last point and the known `ra` at the region entries);
+  `NoCompiler.ISA.RV64.Lowering.isa`, with `ret` at `main`'s last point and the known `ra` at the region entries);
 - the regions: their typed and rel certificates (`RelTests.ReplaceMain.F`, `.G`), fit by `mainOk`;
 - the original's invariant and totality: `main`'s typed certificate (`fn_main`, in `mainOk`).
 No hand-written proof about the programs' runs.

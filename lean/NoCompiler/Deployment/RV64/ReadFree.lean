@@ -3,7 +3,7 @@ import NoCompiler.Deployment.RV64.Miss
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Rel.RV64Mixed (Image Width decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width decodeFetched)
 
 /-- The fetched instruction emits no modeled hardware data read. -/
 def noDataRead (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Bool :=
@@ -13,7 +13,7 @@ def noDataRead (fetch : Word → Option (Width × BitVec 32)) (pc : Word) : Bool
 
 /-- A region with read-free instructions on its reached program counters can be omitted from the
 whole-program read-separation premise. -/
-theorem missHypM_of_readFree {E : SysEnv} {img : Image} {P D : Dom} {s0 : RV64Mixed.State}
+theorem missHypM_of_readFree {E : SysEnv} {img : Image} {P D : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} (outside : MissHypM E img P s0 D Z)
     (inside : ∀ l, ReachedM E img P s0 l → inP P l → D.mem l.integer.pc →
       noDataRead img.fetch l.integer.pc = true) : MissHypM E img P s0 [] Z := by

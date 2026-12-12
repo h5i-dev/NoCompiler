@@ -1,8 +1,9 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 
-open Arm64 NoCompiler.A64
+open Arm64 NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 set_option maxRecDepth 32000
 
@@ -13,9 +14,9 @@ private def armDst : AddrMode := .Offset (.gpr 0) 0
 
 private theorem armAdvance {c : Code} {D : Dom} {P : NoCompiler.Perm}
     {s t : Arm64.State} {i : Arm64.Instr}
-    (inside : InD D s) (fetch : instrAt c s.pc = some i) (allowed : A64.InstrOk P i s)
-    (effect : A64.exec i s = t) (live : t.status = .Running) :
-    A64.Reach c P D (· = t) s := by
+    (inside : InD D s) (fetch : instrAt c s.pc = some i) (allowed : NoCompiler.ISA.AArch64.InstrOk P i s)
+    (effect : NoCompiler.ISA.AArch64.exec i s = t) (live : t.status = .Running) :
+    NoCompiler.ISA.AArch64.Reach c P D (· = t) s := by
   rw [← effect] at live ⊢
   exact Core.Reach.one inside ⟨_,.exec inside.2 fetch allowed live⟩
     (fun _ h => step_det fetch allowed h)
@@ -25,9 +26,9 @@ private theorem armCopyExec (extra : Bool) (s : Arm64.State) (P : NoCompiler.Per
     (rd : P.canRead (xr s 1) 8) (wr : P.canWrite (xr s 0) 8)
     (mr : s.mem.canRead (xr s 1) 8 = true) (mw : s.mem.canWrite (xr s 0) 8 = true)
     (returns : ¬ (body (armCopy extra)).mem (xr s 30)) :
-    A64.Exec (armCopy extra) P (body (armCopy extra))
-      (fun t => A64.Rel.view t.mem =
-        writeLE (A64.Rel.view s.mem) (xr s 0) (s.mem.read64 (xr s 1)).toNat 8) s := by
+    NoCompiler.ISA.AArch64.Exec (armCopy extra) P (body (armCopy extra))
+      (fun t => NoCompiler.ISA.AArch64.Rel.view t.mem =
+        writeLE (NoCompiler.ISA.AArch64.Rel.view s.mem) (xr s 0) (s.mem.read64 (xr s 1)).toNat 8) s := by
   let v := s.mem.read64 (xr s 1)
   let u := (s.writeReg64 (armTmp extra) v).advancePC
   let t := (u.setMem (s.mem.write64 (xr s 0) v)).advancePC
@@ -59,7 +60,7 @@ private theorem armCopyExec (extra : Bool) (s : Arm64.State) (P : NoCompiler.Per
   have d0 : (body (armCopy extra)).mem s.pc := by rw [pc]; cases extra <;> decide
   have d1 : (body (armCopy extra)).mem u.pc := by rw [uPC]; cases extra <;> decide
   have d2 : (body (armCopy extra)).mem t.pc := by rw [tPC]; cases extra <;> decide
-  have r0 : A64.Reach (armCopy extra) P (body (armCopy extra)) (· = u) s := by
+  have r0 : NoCompiler.ISA.AArch64.Reach (armCopy extra) P (body (armCopy extra)) (· = u) s := by
     apply armAdvance ⟨d0,live⟩ lFetch
     · change P.canRead (evalAddrMode s armSrc).1 8
       rwa [src]
@@ -68,7 +69,7 @@ private theorem armCopyExec (extra : Bool) (s : Arm64.State) (P : NoCompiler.Per
       have h : checkAddrSPAligned s armSrc = true := rfl
       simp [h, mr, u, v, Arm64.State.writeReg, Memory.readSized]
     · exact live
-  have r1 : A64.Reach (armCopy extra) P (body (armCopy extra)) (· = t) u := by
+  have r1 : NoCompiler.ISA.AArch64.Reach (armCopy extra) P (body (armCopy extra)) (· = t) u := by
     apply armAdvance ⟨d1,live⟩ sFetch
     · change P.canWrite (evalAddrMode u armDst).1 8
       rwa [dst]
@@ -78,10 +79,10 @@ private theorem armCopyExec (extra : Bool) (s : Arm64.State) (P : NoCompiler.Per
       rw [exec_str_eq (by rfl) ok, dst, value]
       rfl
     · exact live
-  have r2 : A64.Reach (armCopy extra) P (body (armCopy extra)) (· = t.setPC (xr s 30)) t :=
+  have r2 : NoCompiler.ISA.AArch64.Reach (armCopy extra) P (body (armCopy extra)) (· = t.setPC (xr s 30)) t :=
     armAdvance ⟨d2,live⟩ rFetch trivial (by rw [exec_ret, link]) live
   exact r0.trans fun _ e => e ▸ r1.trans fun _ e' => e' ▸ r2.trans fun _ e'' => e'' ▸
-    .done ⟨fun inside => returns inside.1, A64.Rel.view_writeSized s.mem .X64 _ _⟩
+    .done ⟨fun inside => returns inside.1, NoCompiler.ISA.AArch64.Rel.view_writeSized s.mem .X64 _ _⟩
 
 private def armCopyElf (extra : Bool) : Elf :=
   let bytes := if extra then deployment_elf "aarch64-copy-right.elf"
@@ -103,13 +104,13 @@ private def armCopyGrant (src dst : Word) : NoCompiler.Perm := ⟨[⟨src,8⟩],
 private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : LinuxA64.Choice)
     (_legal : (LinuxA64.target testPolicy (armCopyElf extra)).legal input choice)
     (src dst link : Word) {svc : Arm64.State → Arm64.State}
-    (handler : A64.Adequacy.HandlerOk svc) :
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let s := armCopyEntry extra input choice src dst link
     Linux.GrantFits (armCopyElf extra) choice.toLayout (armCopyGrant src dst) →
     ¬ (body (armCopy extra)).mem link →
-    ∀ t, A64.HwRun svc (body (armCopy extra)) s t → ¬ InD (body (armCopy extra)) t →
-      A64.Rel.view t.mem =
-        writeLE (A64.Rel.view s.mem) dst (read64 (A64.Rel.view s.mem) src).toNat 8 := by
+    ∀ t, NoCompiler.ISA.AArch64.HwRun svc (body (armCopy extra)) s t → ¬ InD (body (armCopy extra)) t →
+      NoCompiler.ISA.AArch64.Rel.view t.mem =
+        writeLE (NoCompiler.ISA.AArch64.Rel.view s.mem) dst (read64 (NoCompiler.ISA.AArch64.Rel.view s.mem) src).toNat 8 := by
   intro s fits ret t run final
   let P := armCopyGrant src dst
   have rd : P.canRead src 8 :=
@@ -134,11 +135,11 @@ private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : Lin
     simp only [Elf.execByte, Bool.and_eq_true] at good
     have page := fits.pageWritable written
     simp [Linux.pageWrite, Linux.pageExec, good.1] at page
-  have result := A64.Exec.hw_final handler checked
+  have result := NoCompiler.ISA.AArch64.Exec.hw_final handler checked
     (LinuxA64.loaded (armCopyBound extra) input choice.toLayout) codeProtected run final
-  have inputWord : read64 (A64.Rel.view s.mem) src = s.mem.read64 src := by
+  have inputWord : read64 (NoCompiler.ISA.AArch64.Rel.view s.mem) src = s.mem.read64 src := by
     unfold read64
-    rw [A64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    rw [NoCompiler.ISA.AArch64.Rel.readLE_view8, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   simpa only [hs, hd, inputWord] using result
 
 /-- Each AArch64 image uses its own mappings and addresses. If source bytes
@@ -148,22 +149,22 @@ theorem armCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.
     (legalL : (LinuxA64.target testPolicy (armCopyElf false)).legal inputL left)
     (legalR : (LinuxA64.target testPolicy (armCopyElf true)).legal inputR right)
     (srcL srcR dstL dstR linkL linkR : Word) {svc : Arm64.State → Arm64.State}
-    (handler : A64.Adequacy.HandlerOk svc) :
+    (handler : NoCompiler.ISA.AArch64.Adequacy.HandlerOk svc) :
     let sL := armCopyEntry false inputL left srcL dstL linkL
     let sR := armCopyEntry true inputR right srcR dstR linkR
     Linux.GrantFits (armCopyElf false) left.toLayout (armCopyGrant srcL dstL) →
     Linux.GrantFits (armCopyElf true) right.toLayout (armCopyGrant srcR dstR) →
     ¬ (body armCopyL).mem linkL → ¬ (body armCopyR).mem linkR →
-    BytesAgree (A64.Rel.view sL.mem) (A64.Rel.view sR.mem) srcL srcR 8 →
-    ∀ l r, A64.HwRun svc (body armCopyL) sL l → A64.HwRun svc (body armCopyR) sR r →
+    BytesAgree (NoCompiler.ISA.AArch64.Rel.view sL.mem) (NoCompiler.ISA.AArch64.Rel.view sR.mem) srcL srcR 8 →
+    ∀ l r, NoCompiler.ISA.AArch64.HwRun svc (body armCopyL) sL l → NoCompiler.ISA.AArch64.HwRun svc (body armCopyR) sR r →
       ¬ InD (body armCopyL) l → ¬ InD (body armCopyR) r →
-      read64 (A64.Rel.view l.mem) dstL = read64 (A64.Rel.view r.mem) dstR ∧
+      read64 (NoCompiler.ISA.AArch64.Rel.view l.mem) dstL = read64 (NoCompiler.ISA.AArch64.Rel.view r.mem) dstR ∧
       (∀ x, ¬ (Machine.Region.mk dstL 8).mem x → l.mem.read8 x = sL.mem.read8 x) ∧
       (∀ x, ¬ (Machine.Region.mk dstR 8).mem x → r.mem.read8 x = sR.mem.read8 x) := by
   intro sL sR fitsL fitsR retL retR same l r runL runR stopL stopR
-  change read64 (A64.Rel.view l.mem) dstL = read64 (A64.Rel.view r.mem) dstR ∧
-    (∀ x, ¬ (Machine.Region.mk dstL 8).mem x → A64.Rel.view l.mem x = A64.Rel.view sL.mem x) ∧
-    (∀ x, ¬ (Machine.Region.mk dstR 8).mem x → A64.Rel.view r.mem x = A64.Rel.view sR.mem x)
+  change read64 (NoCompiler.ISA.AArch64.Rel.view l.mem) dstL = read64 (NoCompiler.ISA.AArch64.Rel.view r.mem) dstR ∧
+    (∀ x, ¬ (Machine.Region.mk dstL 8).mem x → NoCompiler.ISA.AArch64.Rel.view l.mem x = NoCompiler.ISA.AArch64.Rel.view sL.mem x) ∧
+    (∀ x, ¬ (Machine.Region.mk dstR 8).mem x → NoCompiler.ISA.AArch64.Rel.view r.mem x = NoCompiler.ISA.AArch64.Rel.view sR.mem x)
   rw [armCopyEffect false inputL left legalL srcL dstL linkL handler fitsL retL l runL stopL,
     armCopyEffect true inputR right legalR srcR dstR linkR handler fitsR retR r runR stopR]
   exact same.copy64

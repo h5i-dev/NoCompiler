@@ -5,7 +5,7 @@ import NoCompiler.Deployment.RV64.Elf.Basic
 
 When no unused text holds an out-of-place candidate, `nocompiler-rel` places it in a new
 executable segment above the others (crates/nocompiler-rel/src/l4gen/place.rs, `new_segment`). The
-mixed machine fetches from one contiguous image (`RV64Mixed.Image`). `joinImage` puts the `.text`
+mixed machine fetches from one contiguous image (`NoCompiler.ISA.RV64.Mixed.Image`). `joinImage` puts the `.text`
 bytes at `base`, then `0xff` bytes up to the new segment's address, then its bytes. A halfword
 `0xffff` fetches nothing (`low % 32 = 31`), so no pc between the two parts has an instruction, as
 on the machine, where those pages are not executable.
@@ -27,7 +27,7 @@ def gapByte : Byte := 0xff#8
 /-- `.text` (`n` bytes at file offset `off`, at `base`), `0xff` up to `vaddr`, then the new
     segment (`sn` bytes at file offset `soff`). -/
 def joinImage (b : ByteArray) (base : Word) (off n : Nat) (vaddr : Word) (soff sn : Nat) :
-    RV64Mixed.Image :=
+    NoCompiler.ISA.RV64.Mixed.Image :=
   ⟨base, ((textImage b base off n).bytes ++
     Array.replicate (vaddr.toNat - base.toNat - n) gapByte) ++ (textImage b vaddr soff sn).bytes⟩
 
@@ -61,7 +61,7 @@ theorem fetch_gap (b : ByteArray) (base : Word) (off n : Nat) (vaddr : Word) (so
   have g1 := joinImage_get b base off n vaddr soff sn ht hs hgap ((pc - base).toNat + 1)
   rw [if_neg (by omega), if_pos (by omega)] at g0 g1
   have hbase : (joinImage b base off n vaddr soff sn).base = base := rfl
-  unfold RV64Mixed.Image.fetch
+  unfold NoCompiler.ISA.RV64.Mixed.Image.fetch
   rw [hbase]
   split
   · rfl
@@ -69,7 +69,7 @@ theorem fetch_gap (b : ByteArray) (base : Word) (off n : Nat) (vaddr : Word) (so
     rw [if_neg (by decide), if_pos (by decide)]
 
 /-- **The two parts are loaded**: the Linux loader maps both cuts of the file. -/
-theorem joinImage_loaded {elf : Elf} {s : RV64Mixed.State} {base vaddr : Word} {off n soff sn : Nat}
+theorem joinImage_loaded {elf : Elf} {s : NoCompiler.ISA.RV64.Mixed.State} {base vaddr : Word} {off n soff sn : Nat}
     (ht : ImageLoaded (textImage elf.bytes base off n) s)
     (hs : ImageLoaded (textImage elf.bytes vaddr soff sn) s) :
     ImageLoaded (textImage elf.bytes base off n) s ∧ ImageLoaded (textImage elf.bytes vaddr soff sn) s :=
@@ -283,8 +283,8 @@ theorem totalRefine_trans {σ : Type} {stepA stepB stepC : σ → σ → Prop} {
     of the image checks this (the loop reads through `AT_PHDR`). The final states agree but for
     memory in `Zp`, the rewritten entry. The code images may differ there too (`img` from the
     rewritten file: a file whose program headers lie in its executable segment). -/
-def PhdrHyp (E : SysEnv) (imgO img : RV64Mixed.Image) (Zp : Word → Prop)
-    (o0 p0 : RV64Mixed.State) : Prop :=
+def PhdrHyp (E : SysEnv) (imgO img : NoCompiler.ISA.RV64.Mixed.Image) (Zp : Word → Prop)
+    (o0 p0 : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   Core.TotalRefine (stepM E imgO) (stepM E img) (inP fullDom) (inP fullDom) (AgM Zp) o0 p0
 
 end NoCompiler.Deployment.RV64.Elf

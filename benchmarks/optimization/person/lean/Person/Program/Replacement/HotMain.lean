@@ -41,12 +41,12 @@ theorem fetch_out (pc : Word) (h : ¬ Dch.mem pc) : imgL.fetch pc = imgR.fetch p
   rw [NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append, not_or] at h
   exact hfetch pc h.1 h.2
 
-theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Prop) (K : DeadMap)
+theorem conv_hot_imageW (E : SysEnv) (s0 r0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (K : DeadMap)
     (S : StackMap) (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.State → Prop)
     (Xd Xr Xj : List Word) (foot : NoCompiler.State → Word → Prop)
     (regs : NoCompiler.State → List NoCompiler.Reg)
     -- requant's observed registers: at most the region proof's (`obsV`)
-    (Vq : RV64MixedLower.Reg → Bool) (hVq : ∀ r, Vq r = true → obsV r = true)
+    (Vq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (hVq : ∀ r, Vq r = true → obsV r = true)
     -- checked by the tool: the scans (the dead map's entries inside requant skipped: they are the
     -- candidate's)
     (hdead : deadOkXO imgL.fetch Dc Dq K Xd = true)
@@ -62,7 +62,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
     (hfast : FastEquiv E imgL imgR fullDom s0 Z K S (Prc Pt))
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
     (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
-    (hnore : ∀ lk : RV64Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
+    (hnore : ∀ lk : NoCompiler.ISA.RV64.Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
     -- requant's entry window
     (hwq : WinOkQ E imgL fullDom s0 S Dq fnL.entry (sigPreRdV fnL Person.RqFastL4.fnR T))

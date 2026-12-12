@@ -3,14 +3,15 @@ import NoCompiler.Rel.Certificate.InferBase
 
 /-!
 Certificate inference for ARMv7E-M / Thumb-2 pairs (untrusted: it only proposes;
-`Armv7em.Rel.check` / `Armv7em.Rel.checkV` decides).
+`NoCompiler.ISA.Armv7EM.Rel.check` / `NoCompiler.ISA.Armv7EM.Rel.checkV` decides).
 
 Follows `NoCompiler/A64/Rel/Infer.lean` and `NoCompiler/Rel/Infer.lean`: cut points at loop
 heads discovered by scanning mixed-width 16-bit/32-bit Thumb-2 instructions in each code domain,
 symbolic samples, affine invariants over `r0..r14` and stack slots, Houdini for inductive facts,
 minimization, and refutation tables for the kernel.
 -/
-namespace NoCompiler.Armv7em.Rel
+namespace NoCompiler.ISA.Armv7EM.Rel
+open NoCompiler.ISA.Armv7EM.Typed
 open NoCompiler NoCompiler.Rel
 
 /-- The check inference runs on its candidates (arithmetic by the SMT oracle). -/
@@ -357,4 +358,4 @@ def explain (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr32)
               out := out ++ [s!"{nm}: left end {showPc oL.1.pc}, right end {showPc oR.1.pc}: {what}"]
   return out
 
-end NoCompiler.Armv7em.Rel
+end NoCompiler.ISA.Armv7EM.Rel

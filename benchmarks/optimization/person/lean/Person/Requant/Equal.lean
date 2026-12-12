@@ -123,7 +123,7 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
     rw [this, h1]; exact hout)
   have hR := hregr 10 (by decide)
   have hag10 := hag.reg (some 10) (by decide)
-  simp only [RV64.Lower.view_reg] at hag10
+  simp only [NoCompiler.ISA.RV64.Lowering.view_reg] at hag10
   subst hl'u hr'u
   simp only [callL, callR0, List.lookup, show (10 == 10) = true from rfl, NoCompiler.ISA.RV64.Rel.Lowered.machU] at hL hR
   change Rel.regN l' 10 = u 0 (Rel.regN (st0 a b x) 10) (Rel.regN (st0 a b x) 11)

@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Step
+import NoCompiler.ISA.RV64.Model.Step
 
 /-! A conservative ELF64 program-header loader. Execution uses the LOAD map,
 not section names, symbols, or the Rust parser's relocation machinery. -/

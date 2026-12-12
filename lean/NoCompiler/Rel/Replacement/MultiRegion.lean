@@ -20,7 +20,7 @@ already uses for RV64, AArch64, and ARMv7E-M / Thumb-2).
 - `sysHyp_of_noHandoff`, `sysHyp_of_local`: generic H-sys discharge (vacuous on bare-metal ISAs
   and from environment locality on syscall ISAs).
 - `totalRefine_of_step_iff`: transports `Core.TotalRefine` across pointwise-equivalent step
-  relations (used to present AArch64 and Thumb-2 theorems directly on `A64.Step` / `Armv7em.Step`).
+  relations (used to present AArch64 and Thumb-2 theorems directly on `NoCompiler.ISA.AArch64.Step` / `NoCompiler.ISA.Armv7EM.Step`).
 -/
 namespace NoCompiler.Rel.Replacement
 open NoCompiler.Machine

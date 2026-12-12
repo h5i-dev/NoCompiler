@@ -9,13 +9,13 @@ Scope:
   5 bits are `11101`, `11110`, or `11111` (≥ 0xE800) begins a 32-bit instruction `(hw1, hw2)`,
   otherwise a 16-bit instruction `hw1` (ARMv7-M ARM A6.1).
 * Explicit profile gating: base integer Thumb-2 (`.base`), optional ARMv7E-M DSP extension
-  (`.dsp`, enabled only when `Profile.dsp = true`), and explicit classification of floating-point
+  (`.dsp`, enabled only when `NoCompiler.ISA.Armv7EM.Profile.dsp = true`), and explicit classification of floating-point
   (`.fp`) and system/exception/barrier/exclusive (`.system`) encodings so they fail closed with a
   clear architectural reason rather than silently executing or decoding as garbage.
 
 Part of the trusted base of an ARMv7E-M result.
 -/
-namespace NoCompiler.Armv7em
+namespace NoCompiler.ISA.Armv7EM
 
 abbrev Addr32 := BitVec 32
 abbrev Word32 := BitVec 32
@@ -495,20 +495,20 @@ def decodeNarrow16 (hw : Halfword) : Option Instr :=
       -- STR/LDR SP-relative imm8 * 4
       let rt := regOf (bits h 10 8)
       let imm := Int.ofNat (bits h 7 0 * 4)
-      if bit h 11 then some (.ldr .w false rt Reg4.sp (.off imm) 2)
-      else some (.str .w rt Reg4.sp (.off imm) 2)
+      if bit h 11 then some (.ldr .w false rt NoCompiler.ISA.Armv7EM.Reg4.sp (.off imm) 2)
+      else some (.str .w rt NoCompiler.ISA.Armv7EM.Reg4.sp (.off imm) 2)
     | 0b1010 =>
       -- ADR (T1) or ADD (SP plus imm, T1)
       let rd := regOf (bits h 10 8)
       let imm := bits h 7 0 * 4
-      if bit h 11 then some (.addImm rd Reg4.sp (BitVec.ofNat 32 imm) false false 2)
+      if bit h 11 then some (.addImm rd NoCompiler.ISA.Armv7EM.Reg4.sp (BitVec.ofNat 32 imm) false false 2)
       else some (.adr rd (Int.ofNat imm) 2)
     | 0b1011 =>
       -- Miscellaneous 16-bit instructions (A6.2.5)
       if bits h 11 8 == 0b0000 then
         let imm := BitVec.ofNat 32 (bits h 6 0 * 4)
-        if bit h 7 then some (.subImm Reg4.sp Reg4.sp imm false false 2)
-        else some (.addImm Reg4.sp Reg4.sp imm false false 2)
+        if bit h 7 then some (.subImm NoCompiler.ISA.Armv7EM.Reg4.sp NoCompiler.ISA.Armv7EM.Reg4.sp imm false false 2)
+        else some (.addImm NoCompiler.ISA.Armv7EM.Reg4.sp NoCompiler.ISA.Armv7EM.Reg4.sp imm false false 2)
       else if bit h 10 == false && bit h 8 == true then
         -- CBZ / CBNZ (1011 op 0 i 1 imm5 Rn)
         let nz := bit h 11
@@ -1058,4 +1058,4 @@ def decodeRaw : RawInstr → Option Instr
 def Code.instr (c : Code) (pc : Addr32) : Option Instr :=
   (c.fetchRaw pc).bind decodeRaw
 
-end NoCompiler.Armv7em
+end NoCompiler.ISA.Armv7EM

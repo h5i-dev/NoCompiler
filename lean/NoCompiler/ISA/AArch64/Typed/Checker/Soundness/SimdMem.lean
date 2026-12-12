@@ -1,26 +1,26 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.PairMem
 
 /-!
-SIMD/FP loads and stores (`Fn.simdMemSuccs`, audit A-11): `ldr`/`str` of b/h/s/d/q registers
+SIMD/FP loads and stores (`NoCompiler.ISA.AArch64.Typed.Fn.simdMemSuccs`, audit A-11): `ldr`/`str` of b/h/s/d/q registers
 and their pairs. A load reads bytes inside a held capability or the stack and writes a vector
 register (not v8 to v15) and the base's write-back; a store writes bytes inside a held writable
 capability, which keeps the stack's slots.
 -/
-namespace NoCompiler.A64
+namespace NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The vector registers -/
 
-theorem vFree_ne {j : BitVec 5} (h : Fn.vFree j = true) {i : Nat} (h1 : 8 ≤ i) (h2 : i < 16) :
+theorem vFree_ne {j : BitVec 5} (h : NoCompiler.ISA.AArch64.Typed.Fn.vFree j = true) {i : Nat} (h1 : 8 ≤ i) (h2 : i < 16) :
     BitVec.ofNat 5 i ≠ j := by
   intro e
   subst e
-  simp only [Fn.vFree, Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not] at h
+  simp only [NoCompiler.ISA.AArch64.Typed.Fn.vFree, Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not] at h
   have : (BitVec.ofNat 5 i).toNat = i := by simp; omega
   rw [this] at h; omega
 
 theorem Holds.writeVReg {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
-    (h : Holds f E S s ι) {vt : BitVec 5} (hv : Fn.vFree vt = true) (x : BitVec 128) :
+    (h : Holds f E S s ι) {vt : BitVec 5} (hv : NoCompiler.ISA.AArch64.Typed.Fn.vFree vt = true) (x : BitVec 128) :
     Holds f E S (s.writeVReg128 vt x) ι :=
   ⟨fun p hp => h.regs p hp, h.facts, h.flags.of_pstate rfl, h.prot, h.mem,
     fun i h1 h2 => by
@@ -28,7 +28,7 @@ theorem Holds.writeVReg {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
       exact h.vregs i h1 h2,
     h.slots, h.slots4, h.run, h.own⟩
 
-/-- Writing a vector register marks it (`Ty.markV`). -/
+/-- Writing a vector register marks it (`NoCompiler.ISA.AArch64.Typed.Ty.markV`). -/
 theorem Holds.writeVRegM {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) (j : BitVec 5) (x : BitVec 128) :
     Holds f E (S.markV j) (s.writeVReg128 j x) ι :=
@@ -48,7 +48,7 @@ theorem wbState_writeVReg (s : Arm64.State) (ev : Option (Arm64.Reg × Word)) (j
 theorem ofNat_toNat5 (j : BitVec 5) : BitVec.ofNat 5 j.toNat = j := by
   apply BitVec.eq_of_toNat_eq; simp
 
-/-- Writing a vector register its entry low half unmarks it (`Ty.cleanV`). -/
+/-- Writing a vector register its entry low half unmarks it (`NoCompiler.ISA.AArch64.Typed.Ty.cleanV`). -/
 theorem Holds.writeVRegC {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {j : BitVec 5} {x : BitVec 128}
     (hx : x.truncate 64 = (E.s0.vregs.read j).truncate 64) :
@@ -60,7 +60,7 @@ theorem Holds.writeVRegC {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val
         simp only [State.writeVReg128, VRegFile.read, VRegFile.write, ↓reduceIte]; exact hx
       · simp only [State.writeVReg128, VRegFile.read, VRegFile.write, e, ↓reduceIte]
         refine h.vregs i h1 h2 (fun hm => hi ?_)
-        simp only [Ty.cleanV, List.mem_filter, bne_iff_ne, ne_eq, decide_eq_true_eq]
+        simp only [NoCompiler.ISA.AArch64.Typed.Ty.cleanV, List.mem_filter, bne_iff_ne, ne_eq, decide_eq_true_eq]
         refine ⟨hm, fun e' => e ?_⟩
         subst e'; exact ofNat_toNat5 j,
     h.slots, h.slots4, h.run, h.own⟩
@@ -78,16 +78,16 @@ theorem RuleCtx.ofMem {f : Fn} {E : Env} {P : Perm} {s s' : Arm64.State} {ι : V
 theorem trunc_zext64 (w : BitVec 64) : (w.zeroExtend 128).truncate 64 = w := by
   apply BitVec.eq_of_toNat_eq; simp
 
-/-- A vector load as `Fn.vLoad` says: a d register loaded from a slot holding its entry low half
+/-- A vector load as `NoCompiler.ISA.AArch64.Typed.Fn.vLoad` says: a d register loaded from a slot holding its entry low half
     is unmarked, any other load marks it. -/
 theorem vLoad_holds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {sz : SimdMemSize} {vt : BitVec 5} {e : IExpr}
     {w : Word} (hea : HasInt ι w e) {x : BitVec 128} (hx : sz = .D64 → x.truncate 64 = s.mem.read64 w) :
     Holds f E (f.vLoad S sz vt e) (s.writeVReg128 vt x) ι := by
-  unfold Fn.vLoad
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.vLoad
   split
   · rename_i hb
-    unfold Fn.vBack at hb
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.vBack at hb
     split at hb
     · rename_i xv v hl hsl
       simp only [Bool.and_eq_true] at hb
@@ -128,7 +128,7 @@ theorem store8_slots4 {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     Slots4Ok f E ι (m.writeSized .X64 w val) (f.slots4After S e 8 none) :=
   slots_store C (by decide) hsl (sz := .X64) hw hlo hhi (vopt := none) (fun _ h => by cases h)
 
-/-- An 8-byte store in the stack as `Fn.dStore` says. -/
+/-- An 8-byte store in the stack as `NoCompiler.ISA.AArch64.Typed.Fn.dStore` says. -/
 theorem dStore_holds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (hf : f.fieldless = true) {e : IExpr} {w : Word}
     (hlo : (reg E.s0 Reg.sp).toNat - f.sig.stack ≤ w.toNat)
@@ -144,12 +144,12 @@ theorem dStore_holds {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {�
     (h.ownStore (w := w) (n := 8) (fun i hi => .inr (hreg i hi))
       (fun x hx => read8_writeSized _ _ _ _ _ (fun j hj => hx j (by simpa [MemWidth.bytes] using hj))))
 
-/-- What `Fn.vSaved` stores: the register's low half, which is its entry one. -/
+/-- What `NoCompiler.ISA.AArch64.Typed.Fn.vSaved` stores: the register's low half, which is its entry one. -/
 theorem vSaved_val {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) (vt : BitVec 5) :
     ∀ v, f.vSaved S vt = some v → HasInt ι ((s.readVReg128 vt).truncate 64) v := by
   intro v hv
-  unfold Fn.vSaved at hv
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.vSaved at hv
   split at hv
   · cases hv
   rename_i hc
@@ -157,7 +157,7 @@ theorem vSaved_val {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι 
   simp only [Bool.or_eq_true, not_or] at hc
   obtain ⟨hfree, hnd⟩ := hc
   have h12 : 8 ≤ vt.toNat ∧ vt.toNat < 16 := by
-    unfold Fn.vFree at hfree
+    unfold NoCompiler.ISA.AArch64.Typed.Fn.vFree at hfree
     simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not] at hfree
     omega
   obtain ⟨h1, h2⟩ := h12
@@ -186,7 +186,7 @@ theorem exec_strSimd_eq {sz : SimdMemSize} {vt : BitVec 5} {addr : AddrMode} {s 
     exec (.strSimd sz vt addr) s =
       (wbState (s.setMem (s.mem.writeSimdSized sz (evalAddrMode s addr).1 (s.readVReg128 vt)))
         (evalAddrMode s addr).2).advancePC := by
-  simp only [A64.exec, execInstWithSvc, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState] <;> rfl
 
 theorem exec_stpSimd_eq {sz : SimdMemSize} {vt1 vt2 : BitVec 5} {addr : AddrMode} {s : Arm64.State}
@@ -197,7 +197,7 @@ theorem exec_stpSimd_eq {sz : SimdMemSize} {vt1 vt2 : BitVec 5} {addr : AddrMode
       (wbState (s.setMem ((s.mem.writeSimdSized sz (evalAddrMode s addr).1 (s.readVReg128 vt1)).writeSimdSized
         sz ((evalAddrMode s addr).1 + simdStep sz) (s.readVReg128 vt2))) (evalAddrMode s addr).2).advancePC := by
   cases sz <;> simp only [simdStep] at hw2 ⊢ <;>
-  simp only [A64.exec, execInstWithSvc, hb, hw, hw2, Bool.not_true, Bool.and_self,
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hb, hw, hw2, Bool.not_true, Bool.and_self,
     Bool.false_eq_true, ↓reduceIte] <;>
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState] <;> rfl
 
@@ -261,7 +261,7 @@ theorem simdLoadRegs_holds {f : Fn} {E : Env} {ι : Val} (sz : SimdMemSize) (m :
         (simdLoadRegs sz m n vt a s).pc = s.pc ∧ (simdLoadRegs sz m n vt a s).status = s.status
   | 0, _, _, _, _, h => ⟨h, rfl, rfl⟩
   | n + 1, vt, a, s, S, h => by
-    simp only [simdLoadRegs, Ty.markVs]
+    simp only [simdLoadRegs, NoCompiler.ISA.AArch64.Typed.Ty.markVs]
     exact simdLoadRegs_holds sz m n (vt + 1#5) _ _ _ (h.writeVRegM vt (m.readSimdSized sz a))
 
 theorem simdStoreRegs_mono (sz : SimdMemSize) (rd : BitVec 5 → BitVec 128) :
@@ -297,7 +297,7 @@ theorem exec_ld1_eq {q : Bool} {size : BitVec 2} {n : Nat} {rn : Arm64.Reg} {pos
     exec (.simdLdSt1Multi true q size n rn post rm vt) s =
       ld1Fin s (simdLoadRegs (SimdMemSize.ofQ q) s.mem n vt (s.readReg64 rn) s) rn post rm
         (n * (SimdMemSize.ofQ q).bytes) := by
-  simp only [A64.exec, execInstWithSvc, hb, hr, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hb, hr, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 theorem exec_st1_eq {q : Bool} {size : BitVec 2} {n : Nat} {rn : Arm64.Reg} {post : Bool}
@@ -306,7 +306,7 @@ theorem exec_st1_eq {q : Bool} {size : BitVec 2} {n : Nat} {rn : Arm64.Reg} {pos
     exec (.simdLdSt1Multi false q size n rn post rm vt) s =
       ld1Fin s (s.setMem (simdStoreRegs (SimdMemSize.ofQ q) s.readVReg128 n vt (s.readReg64 rn) s.mem))
         rn post rm (n * (SimdMemSize.ofQ q).bytes) := by
-  simp only [A64.exec, execInstWithSvc, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hb, hw, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 theorem access_ld1 (isLoad q : Bool) (size : BitVec 2) (n : Nat) (rn : Arm64.Reg) (post : Bool)
@@ -352,29 +352,29 @@ theorem ld1_fin {f : Fn} {E : Env} {S T : Ty} {s s' : Arm64.State} {ι : Val} {k
     simp only [ld1Fin, ↓reduceIte, State.advancePC]; rw [writeReg64_pc', hpc']
 
 private theorem applyWriteback_eq (s : Arm64.State) (ev : Option (Arm64.Reg × Word)) :
-    Lower.applyWriteback s ev = wbState s ev := by
+    NoCompiler.ISA.AArch64.Lowering.applyWriteback s ev = wbState s ev := by
   rcases ev with _ | ⟨r, x⟩ <;> rfl
 
 private theorem vectorBlock_read (s : Arm64.State) (pair : Bool) (sz : SimdMemSize)
     (v1 v2 : BitVec 5) (addr : AddrMode) :
-    Lower.blockResult s false sz (Lower.vectorRegs pair v1 v2) addr =
+    NoCompiler.ISA.AArch64.Lowering.blockResult s false sz (NoCompiler.ISA.AArch64.Lowering.vectorRegs pair v1 v2) addr =
       let a := (evalAddrMode s addr).1
       let t := (wbState s (evalAddrMode s addr).2).writeVReg128 v1 (s.mem.readSimdSized sz a)
       (if pair then t.writeVReg128 v2 (s.mem.readSimdSized sz (a + simdStep sz)) else t).advancePC := by
-  rw [Lower.block_load_writeback, applyWriteback_eq]
+  rw [NoCompiler.ISA.AArch64.Lowering.block_load_writeback, applyWriteback_eq]
   have vmem (t : Arm64.State) (v : BitVec 5) (x : BitVec 128) :
       (t.writeVReg128 v x).mem = t.mem := rfl
-  cases pair <;> simp only [Lower.vectorRegs, Lower.groupEffect, Bool.false_eq_true, ↓reduceIte, wbState_mem, vmem,
+  cases pair <;> simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, NoCompiler.ISA.AArch64.Lowering.groupEffect, Bool.false_eq_true, ↓reduceIte, wbState_mem, vmem,
     simdStep_eq, ea]
 
 private theorem vectorBlock_write (s : Arm64.State) (pair : Bool) (sz : SimdMemSize)
     (v1 v2 : BitVec 5) (addr : AddrMode) :
-    Lower.blockResult s true sz (Lower.vectorRegs pair v1 v2) addr =
+    NoCompiler.ISA.AArch64.Lowering.blockResult s true sz (NoCompiler.ISA.AArch64.Lowering.vectorRegs pair v1 v2) addr =
       let a := (evalAddrMode s addr).1
       let m := s.mem.writeSimdSized sz a (s.readVReg128 v1)
       let m' := if pair then m.writeSimdSized sz (a + simdStep sz) (s.readVReg128 v2) else m
       (wbState (s.setMem m') (evalAddrMode s addr).2).advancePC := by
-  cases pair <;> simp only [Lower.blockResult, Lower.vectorRegs, Lower.groupEffect, ↓reduceIte,
+  cases pair <;> simp only [NoCompiler.ISA.AArch64.Lowering.blockResult, NoCompiler.ISA.AArch64.Lowering.vectorRegs, NoCompiler.ISA.AArch64.Lowering.groupEffect, ↓reduceIte,
     Bool.false_eq_true, simdStep_eq, ea, applyWriteback_eq] <;> rfl
 
 /-! ### The rule -/
@@ -385,10 +385,10 @@ theorem simdMemSuccs_shape {f : Fn} {k : Nat} {S : Ty} {i : Arm64.Instr} {r : Li
       (∃ sz vt addr, i = .strSimd sz vt addr) ∨ (∃ sz vt1 vt2 addr, i = .stpSimd sz vt1 vt2 addr) ∨
       (∃ q size rn post rm vt, i = .simdLd1r q size rn post rm vt) ∨
       (∃ isLoad q size n rn post rm vt, i = .simdLdSt1Multi isLoad q size n rn post rm vt) := by
-  unfold Fn.simdMemSuccs at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.simdMemSuccs at h
   split at h
   rotate_left; · cases h
-  unfold Fn.simdMemCoreSuccs at h
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs at h
   split at h
   · exact .inl ⟨_, _, _, rfl⟩
   · exact .inr (.inl ⟨_, _, _, _, rfl⟩)
@@ -420,7 +420,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     InstrOk P i s ∧ (exec i s).status = .Running ∧ Lands f E (exec i s) ι outs := by
   have hsp' := (reg E.s0 Reg.sp).isLt
   have hshape := simdMemSuccs_shape hs
-  unfold Fn.simdMemSuccs at hs
+  unfold NoCompiler.ISA.AArch64.Typed.Fn.simdMemSuccs at hs
   split at hs
   rotate_left; · cases hs
   rename_i hcheck
@@ -428,7 +428,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     ⟨sz, vt, addr, rfl⟩ | ⟨sz, vt1, vt2, addr, rfl⟩ | ⟨q, size, rn, post, rm, vt, rfl⟩ |
     ⟨isLoad, q, size, n, rn, post, rm, vt, rfl⟩
   · -- ldr of a vector register
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha, Option.bind_none, Option.bind_some] at hs
     · cases hs
     rename_i t; obtain ⟨base, e, wb, ds⟩ := t
@@ -446,11 +446,11 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
       · exact capFor_sound C0 h1 hn hea hcap
       · obtain ⟨a, b, -, -⟩ := stack_access C0 h1 hn hea hcap; exact ⟨a, b⟩
     have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-    obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P false sz [vt] addr
-      (i := .ldrSimd sz vt addr) rfl hcheck hsp (by simpa [Lower.physicalPerm] using hacc.2) (by simpa using hacc.1)
+    obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P false sz [vt] addr
+      (i := .ldrSimd sz vt addr) rfl hcheck hsp (by simpa [NoCompiler.ISA.AArch64.Lowering.physicalPerm] using hacc.2) (by simpa using hacc.1)
     refine ⟨hok', hrun', ?_⟩
     have hblock := vectorBlock_read s false sz vt vt addr
-    simp only [Lower.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
+    simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
     rw [he, hblock]
     refine lands_next hpc (by simp only [State.advancePC, State.writeVReg128]; rw [wbState_pc]) ?_ hlow
     have hv := vLoad_holds C0 h1 (sz := sz) (vt := vt) hea
@@ -459,7 +459,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     rw [wbState_writeVReg]
     exact (hv.wb hq hwb).advancePC
   · -- ldp of vector registers
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha, Option.bind_none, Option.bind_some] at hs
     · cases hs
     rename_i t; obtain ⟨base, e, wb, ds⟩ := t
@@ -478,11 +478,11 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
       · exact capFor_sound C0 h1 hn hea hcap
       · obtain ⟨a, b, -, -⟩ := stack_access C0 h1 hn hea hcap; exact ⟨a, b⟩
     have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-    obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P false sz [vt1, vt2] addr
+    obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P false sz [vt1, vt2] addr
       (i := .ldpSimd sz vt1 vt2 addr) rfl hcheck hsp hacc.2 hacc.1
     refine ⟨hok', hrun', ?_⟩
     have hblock := vectorBlock_read s true sz vt1 vt2 addr
-    simp only [Lower.vectorRegs, ↓reduceIte] at hblock
+    simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, ↓reduceIte] at hblock
     rw [he, hblock]
     refine lands_next hpc (by simp only [State.advancePC, State.writeVReg128]; rw [wbState_pc]) ?_ hlow
     have hv1 := vLoad_holds C0 h1 (sz := sz) (vt := vt1) hea
@@ -497,7 +497,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     rw [wbState_writeVReg, wbState_writeVReg]
     exact (hv2.wb hq hwb).advancePC
   · -- str of a vector register
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha, Option.bind_none, Option.bind_some] at hs
     · cases hs
     rename_i t; obtain ⟨base, e, wb, ds⟩ := t
@@ -512,11 +512,11 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
       have hn : 0 < sz.bytes := by cases sz <;> decide
       obtain ⟨hP, hM, hout⟩ := capForW_sound C0 h1 hn hea hcap
       have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-      obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P true sz [vt] addr
-        (i := .strSimd sz vt addr) rfl hcheck hsp (by simpa [Lower.physicalPerm] using hM) (by simpa using hP)
+      obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P true sz [vt] addr
+        (i := .strSimd sz vt addr) rfl hcheck hsp (by simpa [NoCompiler.ISA.AArch64.Lowering.physicalPerm] using hM) (by simpa using hP)
       refine ⟨hok', hrun', ?_⟩
       have hblock := vectorBlock_write s false sz vt vt addr
-      simp only [Lower.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
+      simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
       rw [he, hblock]
       refine lands_next hpc (by simp only [State.advancePC]; rw [wbState_pc]; rfl) ?_ hlow
       apply Holds.advancePC
@@ -536,18 +536,18 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     have hcw : s.mem.canWrite (evalAddrMode s addr).1 SimdMemSize.D64.bytes = true :=
       canWrite_of_bytes _ 8 _ (fun i hi => C0.mappedW _ (hwr i hi))
     have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-    obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P true .D64 [vt] addr
+    obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P true .D64 [vt] addr
       (i := .strSimd .D64 vt addr) rfl hcheck hsp hcw hwr
     refine ⟨hok', hrun', ?_⟩
     have hblock := vectorBlock_write s false .D64 vt vt addr
-    simp only [Lower.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
+    simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, Bool.false_eq_true, ↓reduceIte] at hblock
     rw [he, hblock]
     refine lands_next hpc (by simp only [State.advancePC]; rw [wbState_pc]; rfl) ?_ hlow
     apply Holds.advancePC
     simp only [writeSimd_eq]
     exact (dStore_holds C0 h1 hf hlo hhi hwe hwr hreg (vSaved_val C0 h1 vt)).wb hq hwb
   · -- stp of vector registers
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases ha : ldrAddr S (f.freshAt S) addr <;> simp only [ha, Option.bind_none, Option.bind_some] at hs
     · cases hs
     rename_i t; obtain ⟨base, e, wb, ds⟩ := t
@@ -562,11 +562,11 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
       have hn : 0 < 2 * sz.bytes := by cases sz <;> decide
       obtain ⟨hP, hM, hout⟩ := capForW_sound C0 h1 hn hea hcap
       have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
-      obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P true sz [vt1, vt2] addr
+      obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P true sz [vt1, vt2] addr
         (i := .stpSimd sz vt1 vt2 addr) rfl hcheck hsp hM hP
       refine ⟨hok', hrun', ?_⟩
       have hblock := vectorBlock_write s true sz vt1 vt2 addr
-      simp only [Lower.vectorRegs, ↓reduceIte] at hblock
+      simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, ↓reduceIte] at hblock
       rw [he, hblock]
       refine lands_next hpc (by simp only [State.advancePC]; rw [wbState_pc]; rfl) ?_ hlow
       apply Holds.advancePC
@@ -590,11 +590,11 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     have hsp := spOk_aligned C0.sigOk C0.caps h1 hq hbase hok
     have hM : s.mem.canWrite (ea s addr) 16 = true :=
       canWrite_of_bytes _ _ _ (fun i hi => C0.mappedW _ (hwr i hi))
-    obtain ⟨hok', hrun', he⟩ := Lower.checkedVectorBlock h.run P true .D64 [vt1, vt2] addr
+    obtain ⟨hok', hrun', he⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorBlock h.run P true .D64 [vt1, vt2] addr
       (i := .stpSimd .D64 vt1 vt2 addr) rfl hcheck hsp hM hwr
     refine ⟨hok', hrun', ?_⟩
     have hblock := vectorBlock_write s true .D64 vt1 vt2 addr
-    simp only [Lower.vectorRegs, ↓reduceIte] at hblock
+    simp only [NoCompiler.ISA.AArch64.Lowering.vectorRegs, ↓reduceIte] at hblock
     rw [he, hblock]
     refine lands_next hpc (by simp only [State.advancePC]; rw [wbState_pc]; rfl) ?_ hlow
     apply Holds.advancePC
@@ -612,7 +612,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
       (vSaved_val C0 h1 vt2)
     exact hd2.wb hq hwb
   · -- ld1r reads one element and marks the replicated vector as overwritten
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases he : (src? rn).bind S.reg <;> simp only [he] at hs
     · cases hs
     rename_i e
@@ -643,13 +643,13 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
     let elem := (s.mem.readSized sz false (s.readReg64 rn)).zeroExtend 128
     let v := mapSimdLanes q (sz.bytes * 8) 0#128 (fun _ => elem)
     have h' := h.writeVRegM vt v
-    obtain ⟨hok', hrun'⟩ := Lower.checkedReplicate h.run P q size rn post rm vt (hpc.symm ▸ hcheck) hal hacc.2 hacc.1
+    obtain ⟨hok', hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkedReplicate h.run P q size rn post rm vt (hpc.symm ▸ hcheck) hal hacc.2 hacc.1
     refine ⟨hok', hrun', ?_⟩
     have hl := (ld1_fin h h' hpc rfl h.run hea hs).2
-    simpa only [A64.exec, execInstWithSvc, hal, hacc.2, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    simpa only [NoCompiler.ISA.AArch64.exec, execInstWithSvc, hal, hacc.2, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       ld1Fin, ld1Inc, sz, elem, v] using hl
   · -- ld1/st1: the base register's value, one to four whole registers
-    simp only [Fn.simdMemCoreSuccs] at hs
+    simp only [NoCompiler.ISA.AArch64.Typed.Fn.simdMemCoreSuccs] at hs
     cases he : (src? rn).bind S.reg <;> simp only [he] at hs
     · cases hs
     rename_i e
@@ -674,7 +674,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
         spOk_aligned (addr := .Offset rn 0) C.sigOk C.caps h hq rfl hsp
       have hn' : 0 < n * (SimdMemSize.ofQ q).bytes := Nat.mul_pos hn hbn
       obtain ⟨hP, hM, hout⟩ := capForW_sound C h hn' hea hcap
-      obtain ⟨hok', hrun'⟩ := Lower.checkedVectorStructure h.run P false q size n rn post rm vt
+      obtain ⟨hok', hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorStructure h.run P false q size n rn post rm vt
         hcheck hal hM hP
       refine ⟨hok', hrun', ?_⟩
       rw [exec_st1_eq hal hM]
@@ -696,7 +696,7 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
         rcases hcap with hcap | hcap
         · exact capFor_sound C h hn' hea hcap
         · obtain ⟨a, b, -, -⟩ := stack_access C h hn' hea hcap; exact ⟨a, b⟩
-      obtain ⟨hok', hrun'⟩ := Lower.checkedVectorStructure h.run P true q size n rn post rm vt
+      obtain ⟨hok', hrun'⟩ := NoCompiler.ISA.AArch64.Lowering.checkedVectorStructure h.run P true q size n rn post rm vt
         hcheck hal hacc.2 hacc.1
       refine ⟨hok', hrun', ?_⟩
       rw [exec_ld1_eq hal hacc.2]
@@ -704,4 +704,4 @@ theorem simdMemSuccs_sound {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
         simdLoadRegs_holds (SimdMemSize.ofQ q) s.mem n vt (s.readReg64 rn) s S h
       exact (ld1_fin h h' hpc hpc' (hst.trans h.run) hea hs).2
 
-end NoCompiler.A64
+end NoCompiler.ISA.AArch64.Typed

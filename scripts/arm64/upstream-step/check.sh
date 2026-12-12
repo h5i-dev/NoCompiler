@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# B-13: proves that nocompiler's AArch64 machine without its extension layer (NoCompiler.A64.HwStepUp,
+# B-13: proves that nocompiler's AArch64 machine without its extension layer (NoCompiler.ISA.AArch64.HwStepUp,
 # fetchMem) is upstream's
 # Arm64.Step for a program without hooks, against the pinned upstream checkout.
 # Usage: scripts/arm64/upstream-step/check.sh [UPSTREAM_CHECKOUT]
@@ -26,4 +26,4 @@ rm -f "$out.defs"
 cd "$pkg"
 lake build Arm64.Trusted.ISA.Semantics >/dev/null
 lake env lean NocompilerStepCheck.lean
-echo "upstream-step: NoCompiler.A64.HwStepUp = Arm64.Step (no hooks) at $COMMIT"
+echo "upstream-step: NoCompiler.ISA.AArch64.HwStepUp = Arm64.Step (no hooks) at $COMMIT"

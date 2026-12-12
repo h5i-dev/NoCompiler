@@ -1,8 +1,9 @@
 import RelTests.Armv7emWrap.AddConst
+open NoCompiler.ISA.Armv7EM
 
 /-! The carry flag is the carry out of bit 31, not of bit 63. -/
 namespace RelTests.Armv7emWrap
-open NoCompiler NoCompiler.Armv7em
+open NoCompiler NoCompiler.ISA.Armv7EM NoCompiler.ISA.Armv7EM.Typed
 
 /-- `adds r0, r0, r1; ite hs; movhs r0, #1; movlo r0, #0; bx lr`: `C` of the 32-bit add. -/
 def carryL : List Halfword := [0x1840#16, 0xbf2c#16, 0x2001#16, 0x2000#16, 0x4770#16]

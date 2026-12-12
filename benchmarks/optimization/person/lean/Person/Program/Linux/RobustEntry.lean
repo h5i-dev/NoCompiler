@@ -5,13 +5,13 @@ open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- Replay the instructions after a successful set_tid_address reply
 until the next syscall. -/
-noncomputable def robustWalk (candidate : Bool) (tid : Word) : Option RV64Mixed.State := do
+noncomputable def robustWalk (candidate : Bool) (tid : Word) : Option NoCompiler.ISA.RV64.Mixed.State := do
   let s ← tidWalk candidate
   let os := {(afterGrowth candidate).os with tid := some tid}
   walk candidate os (.ordinary, 0x73) 80
     {s with integer := s.integer.sysRet tid}
 
-private def robustArgs (s : RV64Mixed.State) : Word × Word × Word × Word :=
+private def robustArgs (s : NoCompiler.ISA.RV64.Mixed.State) : Word × Word × Word × Word :=
   (s.integer.reg Reg.a7, s.integer.reg Reg.a0, s.integer.reg 11, s.integer.pc)
 
 set_option maxHeartbeats 4000000 in

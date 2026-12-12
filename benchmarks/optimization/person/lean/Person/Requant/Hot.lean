@@ -26,7 +26,7 @@ open NoCompiler.Deployment.RV64.Elf
 /-- requant's observed registers under the hot map: those live at its return sites (`a0`, `ra`,
     `sp`, `gp`, `tp`, `s0`–`s11`). The temporaries `t0`–`t6`, which the region proof also
     observes (`obsV`), are dead there and may differ at its entry (conv's candidate). -/
-def obsVq : RV64MixedLower.Reg → Bool :=
+def obsVq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool :=
   obsOf [10, 1, 2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
 
 theorem obsVq_le : ∀ r, obsVq r = true → Person.RqFastL4.obsV r = true := by
@@ -66,7 +66,7 @@ theorem reg_scan : scan4 (regionOk (fetchG Person.ConvHot.getR 0x8341c) [(0x8dbf
 open Person.RqContract in
 /-- A fast requant call in the final image returns the original's result,
     preserving memory. Its argument bounds are the original signature's precondition. -/
-theorem requant_exec {E : SysEnv} {s : RV64Mixed.State} (T : Typed.TokEnv)
+theorem requant_exec {E : SysEnv} {s : NoCompiler.ISA.RV64.Mixed.State} (T : Typed.TokEnv)
     (entry : Entry (regionDL Person.RqFastL4.fnL []) Person.RqFastL4.fnL.entry s.integer)
     (pre : PreW (s.integer.reg 10) (s.integer.reg 11) (s.integer.reg 12)) :
     Core.Exec (stepM E Person.ConvHot.imgR)

@@ -16,13 +16,13 @@ the region runs, `G` the guard), so `ConvHot` applies it as is.
 
 namespace Person.Conv.FastPath.Equiv
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
-open NoCompiler.Rel.RV64Mixed (Image)
+open NoCompiler.ISA.RV64.Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
-theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} {K : DeadMap} {S : StackMap} {cL cR : Code} {Dc D : Dom} {e : Word}
     {Pr : (Word → Prop) → NoCompiler.State → Prop} {G : NoCompiler.State → Prop}
-    {V : RV64MixedLower.Reg → Bool} {N : Nat}
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     (h : RegionEqVZ cL cR D e (fun Z s => Pr Z s ∧ G s) V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hsub : ∀ pc, D.mem pc → P.mem pc)
@@ -59,10 +59,10 @@ theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 :
 /-- `fastEquiv_of_regionEqVZ` with the entry and exit facts needed only along the runs from the
     reached entries (the return address outside `D`, the dead map and the stack window at the
     run's end), not at every reached state of `D` (`D` may hold code other functions call). -/
-theorem fastEquiv_of_regionEqVZ_run {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : RV64Mixed.State}
+theorem fastEquiv_of_regionEqVZ_run {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} {K : DeadMap} {S : StackMap} {cL cR : Code} {Dc D : Dom} {e : Word}
     {Pr : (Word → Prop) → NoCompiler.State → Prop} {G : NoCompiler.State → Prop}
-    {V : RV64MixedLower.Reg → Bool} {N : Nat}
+    {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     (h : RegionEqVZ cL cR D e (fun Z s => Pr Z s ∧ G s) V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hsub : ∀ pc, D.mem pc → P.mem pc)

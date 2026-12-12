@@ -9,13 +9,13 @@ exit surround the region. The two machine states may have different bytes in the
 -/
 namespace RelTests.ReplaceMainA64
 open NoCompiler Machine Core Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context NoCompiler.Logic
-open NoCompiler.A64.Lower (Slot)
+open NoCompiler.ISA.AArch64.Lowering (Slot)
 
 abbrev top : Machine.Perm 64 := Machine.Perm.top 64
 def code (right : Bool) : Code := if right then Right.code else Left.code
-def main (right : Bool) : A64.Fn := if right then Right.fn_main else Left.fn_main
-def bump (right : Bool) : A64.Fn := if right then Right.fn_bump else Left.fn_bump
-def program (right : Bool) : List A64.Fn :=
+def main (right : Bool) : NoCompiler.ISA.AArch64.Typed.Fn := if right then Right.fn_main else Left.fn_main
+def bump (right : Bool) : NoCompiler.ISA.AArch64.Typed.Fn := if right then Right.fn_bump else Left.fn_bump
+def program (right : Bool) : List NoCompiler.ISA.AArch64.Typed.Fn :=
   [if right then Right.fn_helper else Left.fn_helper, bump right, main right]
 
 def D : Dom := [(0x210120,16),(0x210130,8),(0x210138,8)]
@@ -24,28 +24,28 @@ def cert : Rel.Cert := { outs := [0], zone := 0, entryMemR := 1 }
 
 def codeZone (p : Word) : Prop := 0x210130 ≤ p.toNat ∧ p.toNat < 0x210134
 
-theorem prog (b : Bool) : A64.Prog.check (code b) [] (program b) = true := by cases b <;> decide +kernel
+theorem prog (b : Bool) : NoCompiler.ISA.AArch64.Typed.Prog.check (code b) [] (program b) = true := by cases b <;> decide +kernel
 theorem checked (b : Bool) :
-    A64.Rel.checkV (code b) region 0x210130 (code (!b)) region 0x210130 cert = true := by
+    NoCompiler.ISA.AArch64.Rel.checkV (code b) region 0x210130 (code (!b)) region 0x210130 cert = true := by
   cases b <;> decide +kernel
 theorem regionFrame (b : Bool) : frameCheck (code b) region = true := by cases b <;> decide +kernel
 
 private theorem regionMem (b : Bool) :
-    (0x210130, (bump b).sig, region) ∈ A64.Prog.lib [] (program b) := by
+    (0x210130, (bump b).sig, region) ∈ NoCompiler.ISA.AArch64.Typed.Prog.lib [] (program b) := by
   cases b <;> decide +kernel
 
 private theorem mainMem (b : Bool) :
-    (0x210120, (main b).sig, D) ∈ A64.Prog.lib [] (program b) := by
+    (0x210120, (main b).sig, D) ∈ NoCompiler.ISA.AArch64.Typed.Prog.lib [] (program b) := by
   cases b <;> decide +kernel
 
 theorem bumpMeets (b : Bool) (T : Typed.TokEnv) :
-    A64.Meets (code b) region 0x210130 T (bump b).sig :=
-  (A64.Prog.check_sound (code b) T [] (program b) (prog b) (A64.Lib.ok_nil (code b) T)
+    NoCompiler.ISA.AArch64.Typed.Meets (code b) region 0x210130 T (bump b).sig :=
+  (NoCompiler.ISA.AArch64.Typed.Prog.check_sound (code b) T [] (program b) (prog b) (NoCompiler.ISA.AArch64.Typed.Lib.ok_nil (code b) T)
     _ (regionMem b)).total (by cases b <;> rfl) |>.meets
 
 theorem mainMeets (b : Bool) (T : Typed.TokEnv) :
-    A64.Meets (code b) D 0x210120 T (main b).sig :=
-  (A64.Prog.check_sound (code b) T [] (program b) (prog b) (A64.Lib.ok_nil (code b) T)
+    NoCompiler.ISA.AArch64.Typed.Meets (code b) D 0x210120 T (main b).sig :=
+  (NoCompiler.ISA.AArch64.Typed.Prog.check_sound (code b) T [] (program b) (prog b) (NoCompiler.ISA.AArch64.Typed.Lib.ok_nil (code b) T)
     _ (mainMem b)).total (by cases b <;> rfl) |>.meets
 
 def regs : List Slot :=
@@ -100,33 +100,33 @@ theorem regionSub {p : Word} (h : region.mem p) : D.mem p := by
 theorem noRetInRegion : ¬ region.mem 0x210128 := by decide +kernel
 
 private def regionArgs (s : Arm64.State) : Logic.Val × Typed.TokFp :=
-  (fun _ => (A64.xr s 0).toNat, fun _ => [])
+  (fun _ => (NoCompiler.ISA.AArch64.xr s 0).toNat, fun _ => [])
 
 theorem regionPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
-    (A64.Sig.spec (bump b).sig T).pre (regionArgs s) s := by
+    (NoCompiler.ISA.AArch64.Typed.Sig.spec (bump b).sig T).pre (regionArgs s) s := by
   cases b <;>
     simp [bump, Left.fn_bump, Left.sig_bump, Right.fn_bump, Right.sig_bump, regionArgs,
-      A64.Sig.spec, A64.Sig.Pre, A64.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
-      Logic.Constr.holds, Logic.Constr.eval, Typed.HasInt, Logic.IExpr.eval, A64.reg, A64.xr]
+      NoCompiler.ISA.AArch64.Typed.Sig.spec, NoCompiler.ISA.AArch64.Typed.Sig.Pre, NoCompiler.ISA.AArch64.Typed.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
+      Logic.Constr.holds, Logic.Constr.eval, Typed.HasInt, Logic.IExpr.eval, NoCompiler.ISA.AArch64.reg, NoCompiler.ISA.AArch64.xr]
 
 theorem regionEntry {s : Arm64.State} (pc : s.pc = 0x210130) (running : s.status = .Running)
-    (stack : G s) (link : A64.xr s 30 = 0x210128) : A64.Entry region 0x210130 s := by
+    (stack : G s) (link : NoCompiler.ISA.AArch64.xr s 30 = 0x210128) : NoCompiler.ISA.AArch64.Entry region 0x210130 s := by
   refine ⟨pc, running, ?_, ?_, stack⟩
-  · change ¬ region.mem (A64.xr s 30); rw [link]; exact noRetInRegion
-  · change aligned (A64.xr s 30) 4; rw [link]; decide +kernel
+  · change ¬ region.mem (NoCompiler.ISA.AArch64.xr s 30); rw [link]; exact noRetInRegion
+  · change aligned (NoCompiler.ISA.AArch64.xr s 30) 4; rw [link]; decide +kernel
 
 theorem bumpExec (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
-    (h : A64.Entry region 0x210130 s) :
-    Core.Exec (A64.Step (code b) top) (A64.InD region)
-      ((A64.Sig.spec (bump b).sig T).Done (regionArgs s) s) s := by
+    (h : NoCompiler.ISA.AArch64.Entry region 0x210130 s) :
+    Core.Exec (NoCompiler.ISA.AArch64.Step (code b) top) (NoCompiler.ISA.AArch64.InD region)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec (bump b).sig T).Done (regionArgs s) s) s := by
   have limits := noFootprint (σ := (bump b).sig) (by cases b <;> rfl) (by cases b <;> rfl)
     T (regionArgs s) s (code b)
   exact (safe_of_checked (bumpMeets b T _ _ h (regionPre b T s) limits.1 limits.2)).2.2
 
 theorem regionRef (b : Bool) (T : Typed.TokEnv) :
-    RegionRefines (A64.Step (code b) top) (A64.Step (code (!b)) top)
-      (A64.InD region) (A64.InD region)
-      (NoCompiler.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+    RegionRefines (NoCompiler.ISA.AArch64.Step (code b) top) (NoCompiler.ISA.AArch64.Step (code (!b)) top)
+      (NoCompiler.ISA.AArch64.InD region) (NoCompiler.ISA.AArch64.InD region)
+      (NoCompiler.Rel.Gen.genContract (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.preservedRegs NoCompiler.ISA.AArch64.Rel.isa
         cert region region 0x210130 0x210130
         (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)) :=
   NoCompiler.ISA.AArch64.Rel.Replacement.Checker.regionRefines_of_checkV (checked b) trivial (bumpMeets (!b) T)
@@ -134,8 +134,8 @@ theorem regionRef (b : Bool) (T : Typed.TokEnv) :
 
 private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State}
     (inv : Inv l r) (entry : l.pc = 0x210130) (running : l.status = .Running)
-    (run : A64.Rel.Run (code b) region l u) :
-    ∃ v, A64.Rel.Run (code (!b)) region r v ∧ Inv u v := by
+    (run : NoCompiler.ISA.AArch64.Rel.Run (code b) region l u) :
+    ∃ v, NoCompiler.ISA.AArch64.Rel.Run (code (!b)) region r v ∧ Inv u v := by
   have ag := inv.2.1
   change MAgree (agreement l.pc) (fun _ => true) codeZone (L.view l) (L.view r) at ag
   rw [entry] at ag
@@ -146,8 +146,8 @@ private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State
     exact ag
   have knows := (inv.2.2 (show live (L.view l).aux = true from decide_eq_true running)).2
       (by rw [pc_eq, entry]; decide +kernel)
-  have link : A64.xr l 30 = 0x210128 := knows.1 (.gpr 30, 0x210128) (by rw [pc_eq, entry]; decide +kernel)
-  have rlink : A64.xr r 30 = 0x210128 := (full.reg (.gpr 30) rfl).symm.trans link
+  have link : NoCompiler.ISA.AArch64.xr l 30 = 0x210128 := knows.1 (.gpr 30, 0x210128) (by rw [pc_eq, entry]; decide +kernel)
+  have rlink : NoCompiler.ISA.AArch64.xr r 30 = 0x210128 := (full.reg (.gpr 30) rfl).symm.trans link
   have rstack : G r := by
     change aligned r.sp 16
     have sp : l.sp = r.sp := full.reg .sp rfl
@@ -157,8 +157,8 @@ private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State
   have entryR := regionEntry (show r.pc = 0x210130 from full.pc.symm.trans entry) split.live rstack rlink
   have rightLimits := noFootprint (σ := (bump (!b)).sig)
     (by cases b <;> rfl) (by cases b <;> rfl) T (regionArgs r) r (code (!b))
-  have retOut : ¬ region.mem (A64.xr l 30) := entryL.ret
-  have rin : (NoCompiler.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+  have retOut : ¬ region.mem (NoCompiler.ISA.AArch64.xr l 30) := entryL.ret
+  have rin : (NoCompiler.Rel.Gen.genContract (M := NoCompiler.ISA.AArch64.Rel.mach) NoCompiler.ISA.AArch64.preservedRegs NoCompiler.ISA.AArch64.Rel.isa
       cert region region 0x210130 0x210130
       (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)).Rin l r :=
     ⟨entry, running, trivial, retOut, retOut, entryL.retAligned, entry ▸ split,
@@ -209,18 +209,18 @@ private theorem ordinaryFrame (b : Bool) :
     frameCheck (code b) [(0x210120,12)] = true := by cases b <;> decide +kernel
 
 private theorem coveredHand (b : Bool) :
-    covered.all (fun p => ((A64.instrAt (code b) p == some (.system false 0#16)) == hand p)) = true := by
+    covered.all (fun p => ((NoCompiler.ISA.AArch64.instrAt (code b) p == some (.system false 0#16)) == hand p)) = true := by
   cases b <;> decide +kernel
 
 private theorem handIff (b : Bool) {p : Word} (h : C.cov p = true) :
-    A64.instrAt (code b) p = some (.system false 0#16) ↔ hand p = true := by
+    NoCompiler.ISA.AArch64.instrAt (code b) p = some (.system false 0#16) ↔ hand p = true := by
   have h' := List.all_eq_true.mp (coveredHand b) p (List.contains_iff_mem.mp h)
   exact ⟨fun e => by simpa [e] using (beq_iff_eq.mp h').symm,
     fun e => beq_iff_eq.mp ((beq_iff_eq.mp h').trans e)⟩
 
 private theorem ordinaryStep (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc = true)
     (h : hand l.pc = false) :
-    A64.Step (code b) top l u ↔ NoCompiler.Rel.Replacement.Ctx.step L (rowInstruction (code b)) top l u := by
+    NoCompiler.ISA.AArch64.Step (code b) top l u ↔ NoCompiler.Rel.Replacement.Ctx.step L (rowInstruction (code b)) top l u := by
   have eq := List.all_eq_true.mp (rowsFrame b) l.pc (List.contains_iff_mem.mp cov)
   apply rowStep_iff
   · cases e : rowInstruction (code b) l.pc with
@@ -231,12 +231,12 @@ private theorem ordinaryStep (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc = 
     contradiction
 
 private theorem preserveStack (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc = true)
-    (step : A64.Step (code b) top l u) : u.sp = l.sp := by
+    (step : NoCompiler.ISA.AArch64.Step (code b) top l u) : u.sp = l.sp := by
   by_cases h : hand l.pc = true
   · have svc := (handIff b cov).mpr h
     cases step with
     | exec _ hd ok _ => rw [svc] at hd; cases hd; exact False.elim ok
-    | ext _ he _ _ => rw [A64.extAt_none_of_instrAt svc] at he; cases he
+    | ext _ he _ _ => rw [NoCompiler.ISA.AArch64.extAt_none_of_instrAt svc] at he; cases he
     | svc _ _ _ hsys => exact syscall_sp hsys
   · have ordinary : Machine.Dom.mem ([(0x210120,12)] : Dom) l.pc := by
       have hc : l.pc ∈ covered := List.contains_iff_mem.mp cov
@@ -250,8 +250,8 @@ private theorem preserveStack (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc =
 
 private theorem handStep (b : Bool) {l r u : Arm64.State}
     (inv : Inv l r) (cov : C.cov l.pc = true) (isHand : hand l.pc = true)
-    (insideL : A64.InD D l) (step : A64.Step (code b) top l u) :
-    ∃ v, A64.Step (code (!b)) top r v ∧ ¬ A64.Step (code (!b)) top r r ∧
+    (insideL : NoCompiler.ISA.AArch64.InD D l) (step : NoCompiler.ISA.AArch64.Step (code b) top l u) :
+    ∃ v, NoCompiler.ISA.AArch64.Step (code (!b)) top r v ∧ ¬ NoCompiler.ISA.AArch64.Step (code (!b)) top r r ∧
       MAgree (C.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L u)).1 (C.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L u)).2 codeZone (L.view u) (L.view v) ∧
       NoCompiler.Rel.Replacement.Ctx.Pt C live u := by
   have lpc : l.pc = 0x21012c := beq_iff_eq.mp isHand
@@ -260,9 +260,9 @@ private theorem handStep (b : Bool) {l r u : Arm64.State}
   have covR : C.cov r.pc = true := by rw [rpc, ← lpc]; exact cov
   have hv := (inv.2.2 (show live (L.view l).aux = true from decide_eq_true insideL.2)).2
     (show C.domL (NoCompiler.Rel.Replacement.Ctx.pcOf L l) = true from decide_eq_true insideL.1)
-  have numL : A64.xr l 8 = 93 := hv.1 (.gpr 8, 93) (by rw [pc_eq, lpc]; exact List.mem_cons_self)
-  have numR : A64.xr r 8 = 93 := (ag.reg (.gpr 8) (by rw [pc_eq,lpc]; decide +kernel)).symm.trans numL
-  have aux : (A64.Lower.view l).aux = (A64.Lower.view r).aux := ag.aux
+  have numL : NoCompiler.ISA.AArch64.xr l 8 = 93 := hv.1 (.gpr 8, 93) (by rw [pc_eq, lpc]; exact List.mem_cons_self)
+  have numR : NoCompiler.ISA.AArch64.xr r 8 = 93 := (ag.reg (.gpr 8) (by rw [pc_eq,lpc]; decide +kernel)).symm.trans numL
+  have aux : (NoCompiler.ISA.AArch64.Lowering.view l).aux = (NoCompiler.ISA.AArch64.Lowering.view r).aux := ag.aux
   have statuses := congrArg (fun a : Arm64.State => a.status) aux
   have liveR : r.status = .Running := statuses.symm.trans insideL.2
   have leftExit := exitStep_iff (t := u) insideL.2 ((handIff b cov).mpr isHand) numL (P := top)
@@ -273,14 +273,14 @@ private theorem handStep (b : Bool) {l r u : Arm64.State}
     have status := congrArg Arm64.State.status ((rightExit r).mp self)
     simp [liveR, Arm64.State.setStatus] at status
   · intro running
-    have bad : Arm64.ExecStatus.Exited (A64.xr l 0) = .Running := of_decide_eq_true running
+    have bad : Arm64.ExecStatus.Exited (NoCompiler.ISA.AArch64.xr l 0) = .Running := of_decide_eq_true running
     cases bad
 
 theorem simulation (b : Bool) (T : Typed.TokEnv) :
-    RelSim (A64.Step (code b) top) (A64.Step (code (!b)) top)
-      (A64.InD D) (A64.InD D) Inv Inv := by
-  have sim := NoCompiler.Rel.Replacement.Ctx.relSimOn C (L := L) (P := top) (stepL := A64.Step (code b) top)
-    (stepR := A64.Step (code (!b)) top) (hand := hand) (rows b) regs_complete
+    RelSim (NoCompiler.ISA.AArch64.Step (code b) top) (NoCompiler.ISA.AArch64.Step (code (!b)) top)
+      (NoCompiler.ISA.AArch64.InD D) (NoCompiler.ISA.AArch64.InD D) Inv Inv := by
+  have sim := NoCompiler.Rel.Replacement.Ctx.relSimOn C (L := L) (P := top) (stepL := NoCompiler.ISA.AArch64.Step (code b) top)
+    (stepR := NoCompiler.ISA.AArch64.Step (code (!b)) top) (hand := hand) (rows b) regs_complete
     (fun s t hc _ hh => ordinaryStep b hc hh)
     (fun s t hc _ hh => ordinaryStep (!b) hc hh)
     (G := G) (Z := codeZone) (live := live)
@@ -299,7 +299,7 @@ theorem simulation (b : Bool) (T : Typed.TokEnv) :
       intro l r inv _ entry hin
       have lpc : l.pc = 0x210130 := beq_iff_eq.mp entry
       have hd := (inside D l).mp hin
-      refine ⟨A64.InD region, A64.InD region, ⟨?_, hd.2⟩,
+      refine ⟨NoCompiler.ISA.AArch64.InD region, NoCompiler.ISA.AArch64.InD region, ⟨?_, hd.2⟩,
         fun u hu => (inside D u).mpr ⟨regionSub hu.1, hu.2⟩,
         fun u hu => (inside D u).mpr ⟨regionSub hu.1, hu.2⟩, ?_⟩
       · rw [lpc]; decide +kernel
@@ -307,19 +307,19 @@ theorem simulation (b : Bool) (T : Typed.TokEnv) :
         exact regionSegment b T inv lpc hd.2 run)
     (fun l r u inv cov h hin step => handStep b inv cov h ((inside D l).mp hin) step)
     (by intro x vs f a; cases x <;> first | exact Nat.zero_le _ | exact Nat.le_refl _)
-  have dom : NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domL live = A64.InD D :=
+  have dom : NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domL live = NoCompiler.ISA.AArch64.InD D :=
     funext fun s => propext (inside D s)
-  change NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domR live = A64.InD D at dom
+  change NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domR live = NoCompiler.ISA.AArch64.InD D at dom
   rw [← dom]
   exact sim
 
 def Obs (s t : Arm64.State) : Prop :=
-  s.pc = t.pc ∧ s.status = t.status ∧ A64.xr s 0 = A64.xr t 0 ∧
+  s.pc = t.pc ∧ s.status = t.status ∧ NoCompiler.ISA.AArch64.xr s 0 = NoCompiler.ISA.AArch64.xr t 0 ∧
     ∀ x, ¬ codeZone x → s.mem.read8 x = t.mem.read8 x
 
 theorem observe {l r : Arm64.State} (h : Inv l r) : Obs l r := by
   have agree := h.2.1
-  have aux : (A64.Lower.view l).aux = (A64.Lower.view r).aux := agree.aux
+  have aux : (NoCompiler.ISA.AArch64.Lowering.view l).aux = (NoCompiler.ISA.AArch64.Lowering.view r).aux := agree.aux
   have status := congrArg (fun a : Arm64.State => a.status) aux
   refine ⟨agree.pc, status, agree.reg (.gpr 0) ?_, agree.mem⟩
   change agreement l.pc (.gpr 0) = true
@@ -335,7 +335,7 @@ def MainAgreement (l r : Arm64.State) : Prop :=
 theorem MainAgreement.symm {l r : Arm64.State} (h : MainAgreement l r) : MainAgreement r l :=
   ⟨fun k _ => (h.reg k rfl).symm, fun f _ => (h.flag f rfl).symm, fun x hx => (h.mem x hx).symm, h.pc.symm, h.aux.symm⟩
 
-theorem initialInv {l r : Arm64.State} (entry : A64.Entry D 0x210120 l) (h : MainAgreement l r) :
+theorem initialInv {l r : Arm64.State} (entry : NoCompiler.ISA.AArch64.Entry D 0x210120 l) (h : MainAgreement l r) :
     Inv l r := by
   refine ⟨entry.sp, ⟨fun k _ => h.reg k rfl, fun f _ => h.flag f rfl, h.mem, h.pc, h.aux⟩, ?_⟩
   intro _
@@ -349,34 +349,34 @@ theorem initialInv {l r : Arm64.State} (entry : A64.Entry D 0x210120 l) (h : Mai
 def mainArgs : Logic.Val × Typed.TokFp := (fun _ => 0, fun _ => [])
 
 theorem mainPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
-    (A64.Sig.spec (main b).sig T).pre mainArgs s := by
+    (NoCompiler.ISA.AArch64.Typed.Sig.spec (main b).sig T).pre mainArgs s := by
   cases b <;>
     simp [main, Left.fn_main, Left.sig_main, Right.fn_main, Right.sig_main, mainArgs,
-      A64.Sig.spec, A64.Sig.Pre, A64.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
+      NoCompiler.ISA.AArch64.Typed.Sig.spec, NoCompiler.ISA.AArch64.Typed.Sig.Pre, NoCompiler.ISA.AArch64.Typed.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
       Logic.Constr.holds, Logic.Constr.eval]
 
 theorem mainSafe (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
-    (entry : A64.Entry D 0x210120 s) :
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code b) top)
-      (A64.Step (code b) ((A64.Sig.spec (main b).sig T).perm mainArgs s)) (A64.InD D) s ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code b) top) (A64.InD D) s ∧
-    Core.Exec (A64.Step (code b) top) (A64.InD D)
-      ((A64.Sig.spec (main b).sig T).Done mainArgs s) s := by
+    (entry : NoCompiler.ISA.AArch64.Entry D 0x210120 s) :
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step (code b) top)
+      (NoCompiler.ISA.AArch64.Step (code b) ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main b).sig T).perm mainArgs s)) (NoCompiler.ISA.AArch64.InD D) s ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step (code b) top) (NoCompiler.ISA.AArch64.InD D) s ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step (code b) top) (NoCompiler.ISA.AArch64.InD D)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main b).sig T).Done mainArgs s) s := by
   have limits := noFootprint (σ := (main b).sig) (by cases b <;> rfl) (by cases b <;> rfl)
     T mainArgs s (code b)
   exact safe_of_checked (mainMeets b T _ _ entry (mainPre b T s) limits.1 limits.2)
 
 /-- Whole-program L3 safety and refinement from separately supplied machine states. -/
 theorem replaceSafe (T : Typed.TokEnv) {l r : Arm64.State}
-    (_leftEntry : A64.Entry D 0x210120 l) (rightEntry : A64.Entry D 0x210120 r)
+    (_leftEntry : NoCompiler.ISA.AArch64.Entry D 0x210120 l) (rightEntry : NoCompiler.ISA.AArch64.Entry D 0x210120 r)
     (agree : MainAgreement l r) :
-    TotalRefine (A64.Step (code false) top) (A64.Step (code true) top)
-      (A64.InD D) (A64.InD D) Obs l r ∧
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code true) top)
-      (A64.Step (code true) ((A64.Sig.spec (main true).sig T).perm mainArgs r)) (A64.InD D) r ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) r ∧
-    Core.Exec (A64.Step (code true) top) (A64.InD D)
-      ((A64.Sig.spec (main true).sig T).Done mainArgs r) r := by
+    TotalRefine (NoCompiler.ISA.AArch64.Step (code false) top) (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.InD D) (NoCompiler.ISA.AArch64.InD D) Obs l r ∧
+    NoCompiler.Rel.Replacement.Safe.SafeS (NoCompiler.ISA.AArch64.Step (code true) top)
+      (NoCompiler.ISA.AArch64.Step (code true) ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).perm mainArgs r)) (NoCompiler.ISA.AArch64.InD D) r ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D) r ∧
+    Core.Exec (NoCompiler.ISA.AArch64.Step (code true) top) (NoCompiler.ISA.AArch64.InD D)
+      ((NoCompiler.ISA.AArch64.Typed.Sig.spec (main true).sig T).Done mainArgs r) r := by
   have safe := mainSafe true T r rightEntry
   refine ⟨⟨?_, fun _ => safe.2.2.mono (fun _ _ => trivial)⟩, safe⟩
   intro v hr

@@ -9,48 +9,48 @@ namespace NoCompiler.ISA.RV64.Rel.MixedBlock
 open NoCompiler.Rel
 
 open NoCompiler.Machine NoCompiler.Deployment.RV64
-open NoCompiler.RV64.Lower (view sem evs)
-open NoCompiler.RV64.Lower.Mixed (lowerInt outM lowerInt_run)
+open NoCompiler.ISA.RV64.Lowering (view sem evs)
+open NoCompiler.ISA.RV64.Lowering.Mixed (lowerInt outM lowerInt_run)
 
 structure Row where
   pc : Word
-  raw : RV64Mixed.Width × BitVec 32
+  raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32
   deriving DecidableEq
 
 def first (rows : List Row) (stop : Word) : Word :=
   (rows.head?.map Row.pc).getD stop
 
-def checked (fetch : Word → Option (RV64Mixed.Width × BitVec 32)) (stop : Word) :
+def checked (fetch : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)) (stop : Word) :
     List Row → Bool
   | [] => true
   | row :: rest =>
     (fetch row.pc == some row.raw) &&
-    (match RV64Mixed.decodeFetched row.raw with
+    (match NoCompiler.ISA.RV64.Mixed.decodeFetched row.raw with
       | some (.integer i) =>
         i != .ecall && staticSuccs row.pc row.raw.1 (.integer i) == some [first rest stop]
       | _ => false) && checked fetch stop rest
 
-def operations (rows : List Row) : List RV64.Lower.Op :=
+def operations (rows : List Row) : List NoCompiler.ISA.RV64.Lowering.Op :=
   rows.flatMap fun row =>
-    match RV64Mixed.decodeFetched row.raw with
+    match NoCompiler.ISA.RV64.Mixed.decodeFetched row.raw with
     | some (.integer i) => lowerInt row.raw.1 i
     | _ => []
 
-theorem execInteger_of_bound {img : RV64Mixed.Image} {P : Perm}
-    {a b : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32} {i : Instr}
+theorem execInteger_of_bound {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm}
+    {a b : NoCompiler.ISA.RV64.Mixed.State} {raw : NoCompiler.ISA.RV64.Mixed.Width × BitVec 32} {i : Instr}
     (fetched : img.fetch a.integer.pc = some raw)
-    (decoded : RV64Mixed.decodeFetched raw = some (.integer i))
-    (one : RV64Mixed.Step img P a b) :
-    RV64Mixed.execInteger raw.1 i a.integer = some b.integer := by
+    (decoded : NoCompiler.ISA.RV64.Mixed.decodeFetched raw = some (.integer i))
+    (one : NoCompiler.ISA.RV64.Mixed.Step img P a b) :
+    NoCompiler.ISA.RV64.Mixed.execInteger raw.1 i a.integer = some b.integer := by
   cases one with
   | @exec op instruction read decode _ _ effect =>
     have rawEq := Option.some.inj (read.symm.trans fetched)
     subst op
     have opEq := Option.some.inj (decode.symm.trans decoded)
     subst instruction
-    simp only [RV64Mixed.exec, Option.map_eq_some_iff] at effect
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, Option.map_eq_some_iff] at effect
     obtain ⟨u, execution, eq⟩ := effect
-    exact congrArg RV64Mixed.State.integer eq ▸ execution
+    exact congrArg NoCompiler.ISA.RV64.Mixed.State.integer eq ▸ execution
 
 private theorem widen_steps {σ : Type} {step : σ → σ → Prop} {P Q : σ → Prop}
     {s t : σ} (path : Core.Steps step P s t) (implies : ∀ u, P u → Q u) :
@@ -61,22 +61,22 @@ private theorem widen_steps {σ : Type} {step : σ → σ → Prop} {P Q : σ �
 
 /-- Consume the scheduled ELF steps and obtain the micro-operation run
 on the same concrete endpoints. -/
-theorem lower_prefix {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.State → Prop}
-    {rows : List Row} {stop : Word} {a z : RV64Mixed.State} {n : Nat}
+theorem lower_prefix {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {inside : NoCompiler.ISA.RV64.Mixed.State → Prop}
+    {rows : List Row} {stop : Word} {a z : NoCompiler.ISA.RV64.Mixed.State} {n : Nat}
     (check : checked img.fetch stop rows = true) (entry : a.integer.pc = first rows stop)
     (covered : ∀ s, s.integer.pc ∈ rows.map Row.pc → inside s)
-    (run : Core.Run.N (RV64Mixed.Step img P) inside n a z) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Mixed.Step img P) inside n a z) :
     ∃ b m es, b.integer.pc = stop ∧ m + rows.length = n ∧
-      Core.Steps (RV64Mixed.Step img P) (fun s => s.integer.pc ∈ rows.map Row.pc) a b ∧
+      Core.Steps (NoCompiler.ISA.RV64.Mixed.Step img P) (fun s => s.integer.pc ∈ rows.map Row.pc) a b ∧
       MOp.run sem (operations rows) (view a.integer) = (.ok (view b.integer), es) ∧
-      Core.Run.N (RV64Mixed.Step img P) inside m b z := by
+      Core.Run.N (NoCompiler.ISA.RV64.Mixed.Step img P) inside m b z := by
   induction rows generalizing a n with
   | nil => exact ⟨a, n, [], entry, rfl, .refl _, rfl, run⟩
   | cons row rest ih =>
     have entryPc : a.integer.pc = row.pc := entry
     have active : inside a := covered a (by rw [entryPc]; exact List.mem_cons_self ..)
     have firstStep :
-        ∃ next k, n = k + 1 ∧ RV64Mixed.Step img P a next ∧ Core.Run.N (RV64Mixed.Step img P) inside k next z := by
+        ∃ next k, n = k + 1 ∧ NoCompiler.ISA.RV64.Mixed.Step img P a next ∧ Core.Run.N (NoCompiler.ISA.RV64.Mixed.Step img P) inside k next z := by
       cases run with
       | done dead => exact False.elim (dead active)
       | step _ one tail => exact ⟨_, _, rfl, one, tail⟩
@@ -97,7 +97,7 @@ theorem lower_prefix {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.Stat
         cases i <;> simp_all [outM]
       obtain ⟨b, m, es, hpc, countTail, taken, replay, suffix⟩ :=
         ih restCheck whereNext (fun s hs => covered s (.tail _ hs)) tail
-      have widened : Core.Steps (RV64Mixed.Step img P)
+      have widened : Core.Steps (NoCompiler.ISA.RV64.Mixed.Step img P)
           (fun s => s.integer.pc ∈ (row :: rest).map Row.pc) next b :=
         widen_steps taken (fun _ active => .tail _ active)
       refine ⟨b, m, evs i a.integer ++ es, hpc, by simp only [List.length_cons]; omega,
@@ -109,7 +109,7 @@ theorem lower_prefix {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.Stat
       simp only [seqR, replay]
     · contradiction
 
-theorem checked_congr {f g : Word → Option (RV64Mixed.Width × BitVec 32)}
+theorem checked_congr {f g : Word → Option (NoCompiler.ISA.RV64.Mixed.Width × BitVec 32)}
     {stop : Word} {rows : List Row} (agree : ∀ r ∈ rows, f r.pc = g r.pc) :
     checked f stop rows = checked g stop rows := by
   induction rows with
@@ -160,16 +160,16 @@ def confirms (rows : List Row) (fuel : Nat) (entry : Word) (post : Side → Bool
 
 /-- Validate a symbolic observation and retrieve its representation at the
 endpoint of the same concrete mixed-width prefix. -/
-theorem replay {img : RV64Mixed.Image} {P : Perm} {inside : RV64Mixed.State → Prop}
-    {a z : RV64Mixed.State} {n fuel : Nat} {rows : List Row} {stop : Word} {post : Side → Bool}
+theorem replay {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {inside : NoCompiler.ISA.RV64.Mixed.State → Prop}
+    {a z : NoCompiler.ISA.RV64.Mixed.State} {n fuel : Nat} {rows : List Row} {stop : Word} {post : Side → Bool}
     (check : checked img.fetch stop rows = true) (entry : a.integer.pc = first rows stop)
     (live : a.integer.exit = none)
     (covered : ∀ s, s.integer.pc ∈ rows.map Row.pc → inside s)
     (plan : confirms rows fuel (first rows stop) post = true)
-    (run : Core.Run.N (RV64Mixed.Step img P) inside n a z) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Mixed.Step img P) inside n a z) :
     ∃ b m side, b.integer.pc = stop ∧ post side = true ∧
       Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv a.integer) side b.integer ∧
-      Core.Run.N (RV64Mixed.Step img P) inside m b z := by
+      Core.Run.N (NoCompiler.ISA.RV64.Mixed.Step img P) inside m b z := by
   obtain ⟨b, m, events, atPc, _, _, lowered, suffix⟩ := lower_prefix check entry covered run
   have runs := symbolic_sound (rows := rows) (fuel := fuel) (blockRep entry live)
     (by change aligned 0 4; decide : aligned ((blockEnv a.integer).w 1) 4) lowered

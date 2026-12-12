@@ -1,4 +1,4 @@
-import NoCompiler.ISA.AArch64.Spec
+import NoCompiler.ISA.AArch64.Model.Spec
 import NoCompiler.Core.Equiv
 
 /-
@@ -8,7 +8,7 @@ the AArch64 instance of NoCompiler/Core/Equiv.lean, the counterpart of NoCompile
 Part of the trusted base of an AArch64 equivalence result.
 
 `Run c D s s'`: a finished execution of the image `c` from `s`, inside the code region `D`,
-until `s'`, the first state outside it. The steps are `A64.Step c Perm.top`: every instruction
+until `s'`, the first state outside it. The steps are `NoCompiler.ISA.AArch64.Step c Perm.top`: every instruction
 of the profile, with every access allowed (memory safety is the type checker's business), and
 no fault.
 
@@ -21,13 +21,13 @@ registers are not compared: no instruction of the profile writes them, so every 
 
 `PartialEquiv`: started in the same state (the pc at each entry), any two finished runs are
 observably equal. With both functions' `Meets` (they terminate, meet their signatures), this is
-total equivalence (`NoCompiler.A64.Rel.equiv_of_meets`).
+total equivalence (`NoCompiler.ISA.AArch64.Rel.equiv_of_meets`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 
 /-- A finished execution inside `D`, every access allowed. -/
 abbrev Run (c : Code) (D : Dom) : Arm64.State → Arm64.State → Prop :=
-  Core.Run (A64.Step c Perm.top) (A64.InD D)
+  Core.Run (NoCompiler.ISA.AArch64.Step c Perm.top) (NoCompiler.ISA.AArch64.InD D)
 
 /-- What is compared at the end. -/
 structure Obs where
@@ -38,7 +38,7 @@ structure Obs where
   deriving Repr
 
 /-- The two final states look the same to the caller of the call entered in `s0`. (The status
-    conjunct always holds of finished runs: every `A64.Step` ends `Running`. It is kept so that
+    conjunct always holds of finished runs: every `NoCompiler.ISA.AArch64.Step` ends `Running`. It is kept so that
     the statement does not depend on that; nothing in the profile writes a trace, so there is no
     trace conjunct as in RISC-V's `Obs.Eq`.) -/
 def Obs.Eq (o : Obs) (s0 sL sR : Arm64.State) : Prop :=
@@ -50,15 +50,15 @@ def Obs.Eq (o : Obs) (s0 sL sR : Arm64.State) : Prop :=
     code regions and 4-byte aligned (as `Entry` requires of a call). -/
 structure RelEntry (DL DR : Dom) (s : Arm64.State) : Prop where
   live : s.status = .Running
-  retL : ¬ DL.mem (reg s Reg.x30)
-  retR : ¬ DR.mem (reg s Reg.x30)
-  retAligned : aligned (reg s Reg.x30) 4
+  retL : ¬ DL.mem (reg s NoCompiler.ISA.AArch64.Reg.x30)
+  retR : ¬ DR.mem (reg s NoCompiler.ISA.AArch64.Reg.x30)
+  retAligned : aligned (reg s NoCompiler.ISA.AArch64.Reg.x30) 4
 
 /-- Partial equivalence of the function at `eL` in `cL` and the one at `eR` in `cR` for entry
     states satisfying `pre`: any two finished runs from the same state are observably equal. -/
 def PartialEquiv (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     (pre : Arm64.State → Prop) (o : Obs) : Prop :=
-  Core.PartialEquiv (A64.Step cL Perm.top) (A64.InD DL) (A64.Step cR Perm.top) (A64.InD DR)
+  Core.PartialEquiv (NoCompiler.ISA.AArch64.Step cL Perm.top) (NoCompiler.ISA.AArch64.InD DL) (NoCompiler.ISA.AArch64.Step cR Perm.top) (NoCompiler.ISA.AArch64.InD DR)
     (fun s => s) (fun s => s.setPC eR) (fun s => s.pc = eL ∧ RelEntry DL DR s ∧ pre s) o.Eq
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

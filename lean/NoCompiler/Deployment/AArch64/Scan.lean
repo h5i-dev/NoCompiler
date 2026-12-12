@@ -13,7 +13,7 @@ open NoCompiler.Logic hiding Cert
 AArch64 counterpart to RV64's `Mixed/{Cfi,Entry,Sys,Miss,Addr}.lean` + `Context/RV64.lean`, built
 directly on the ISA-generic `Mixed/Scan.lean` (`cfiHyp_of_scanG`, `entInv_reachedG`,
 `sysHyp_of_localG`, `wordLeaf`, `wordOk_of_walks`), `Mixed/Addr.lean` (`dataLeaf`,
-`dataFree_of_walk`), `Mixed/AArch64Elf.lean`, `A64.Rel.*`, and `A64.Sound.Main`.
+`dataFree_of_walk`), `Mixed/AArch64Elf.lean`, `ISA.AArch64.Rel.*`, and `ISA.AArch64.Sound.Main`.
 
 Key design choices:
 - **Micro-op static analyses (`opsPcSuccs`, `opsPreserves`, `opsPureFlagsAux`)**: proved once by
@@ -40,13 +40,13 @@ open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 /-- Static PC expression evaluator: matches `nextPc` (`.bin .add .pc (.lit 4)`), `target off`
     (`.bin .add .pc (.lit off)`), and `.pc`. -/
-def expPc? (pc : Word) : A64.Lower.Exp → Option Word
+def expPc? (pc : Word) : NoCompiler.ISA.AArch64.Lowering.Exp → Option Word
   | .pc => some pc
   | .bin .add .pc (.lit off) => some (pc + off)
   | _ => none
 
-theorem expPc?_sound {pc : Word} {e : A64.Lower.Exp} {t : Word}
-    (h : expPc? pc e = some t) {m : MState 64 A64.Lower.Slot Arm64.State} (hpc : m.pc = pc) :
+theorem expPc?_sound {pc : Word} {e : NoCompiler.ISA.AArch64.Lowering.Exp} {t : Word}
+    (h : expPc? pc e = some t) {m : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} (hpc : m.pc = pc) :
     e.eval m = t := by
   cases e with
   | pc => simp only [expPc?, Option.some.injEq] at h; subst h; exact hpc
@@ -59,7 +59,7 @@ theorem expPc?_sound {pc : Word} {e : A64.Lower.Exp} {t : Word}
 mutual
 /-- Sound over-approximation of final `pc` values reachable from a single micro-op starting at `pc`.
     Returns `none` on dynamic PC writes (e.g. `br`, `blr`, `ret`) or `sys`. -/
-def opPcSuccs (pc : Word) : A64.Lower.Op → Option (List Word)
+def opPcSuccs (pc : Word) : NoCompiler.ISA.AArch64.Lowering.Op → Option (List Word)
   | .setReg _ _ | .load _ _ _ | .store _ _ _ | .setFlags _ | .guard _ | .opaque _ _ _ => some [pc]
   | .setPc e => (expPc? pc e).map fun t => [t]
   | .branch _ e => (expPc? pc e).map fun t => [pc, t]
@@ -70,7 +70,7 @@ def opPcSuccs (pc : Word) : A64.Lower.Op → Option (List Word)
   | .sys => none
 
 /-- Sound over-approximation of final `pc` values reachable from a micro-op list starting at `pc`. -/
-def opsPcSuccs (pc : Word) : List A64.Lower.Op → Option (List Word)
+def opsPcSuccs (pc : Word) : List NoCompiler.ISA.AArch64.Lowering.Op → Option (List Word)
   | [] => some [pc]
   | op :: ops =>
     match opPcSuccs pc op with
@@ -90,9 +90,9 @@ theorem mstate_setRegs_pc {w : Nat} {R A : Type} [DecidableEq R]
     | cons v vs => exact ih (m.setReg d v) vs
 
 mutual
-theorem opPcSuccs_sound {op : A64.Lower.Op} {m m' : MState 64 A64.Lower.Slot Arm64.State}
+theorem opPcSuccs_sound {op : NoCompiler.ISA.AArch64.Lowering.Op} {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     {evs : List (Ev 64)} {succs : List Word}
-    (hr : MOp.exec1 A64.Lower.sem m op = (.ok m', evs))
+    (hr : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op = (.ok m', evs))
     (hs : opPcSuccs m.pc op = some succs) :
     m'.pc ∈ succs := by
   cases op with
@@ -165,9 +165,9 @@ theorem opPcSuccs_sound {op : A64.Lower.Op} {m m' : MState 64 A64.Lower.Slot Arm
           exact List.mem_append_right ts (opsPcSuccs_sound hr he)
   | sys => simp [opPcSuccs] at hs
 
-theorem opsPcSuccs_sound {ops : List A64.Lower.Op} {m m' : MState 64 A64.Lower.Slot Arm64.State}
+theorem opsPcSuccs_sound {ops : List NoCompiler.ISA.AArch64.Lowering.Op} {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State}
     {evs : List (Ev 64)} {succs : List Word}
-    (hr : MOp.run A64.Lower.sem ops m = (.ok m', evs))
+    (hr : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m = (.ok m', evs))
     (hs : opsPcSuccs m.pc ops = some succs) :
     m'.pc ∈ succs := by
   cases ops with
@@ -177,7 +177,7 @@ theorem opsPcSuccs_sound {ops : List A64.Lower.Op} {m m' : MState 64 A64.Lower.S
     rw [← hr.1, ← hs]; simp
   | cons op ops =>
     rw [MOp.run_cons] at hr
-    cases h1 : MOp.exec1 A64.Lower.sem m op with
+    cases h1 : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op with
     | mk o1 ev1 =>
       rw [h1] at hr
       cases o1 with
@@ -185,7 +185,7 @@ theorem opsPcSuccs_sound {ops : List A64.Lower.Op} {m m' : MState 64 A64.Lower.S
       | trap => simp [seqR] at hr
       | ok m1 =>
         simp only [seqR] at hr
-        cases h2 : MOp.run A64.Lower.sem ops m1 with
+        cases h2 : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m1 with
         | mk o2 ev2 =>
           rw [h2] at hr
           simp only [Prod.mk.injEq] at hr
@@ -222,14 +222,14 @@ end
 
 mutual
 /-- Decidable check that a micro-op never writes slot `r`. -/
-def opPreserves (r : A64.Lower.Slot) : A64.Lower.Op → Bool
+def opPreserves (r : NoCompiler.ISA.AArch64.Lowering.Slot) : NoCompiler.ISA.AArch64.Lowering.Op → Bool
   | .setReg d _ => d != r
   | .load d _ _ => d != r
   | .opaque _ ds _ => !ds.contains r
   | .ite _ t e => opsPreserves r t && opsPreserves r e
   | _ => true
 
-def opsPreserves (r : A64.Lower.Slot) : List A64.Lower.Op → Bool
+def opsPreserves (r : NoCompiler.ISA.AArch64.Lowering.Slot) : List NoCompiler.ISA.AArch64.Lowering.Op → Bool
   | [] => true
   | op :: ops => opPreserves r op && opsPreserves r ops
 end
@@ -249,9 +249,9 @@ theorem mstate_setRegs_ne {w : Nat} {R A : Type} [DecidableEq R]
       simp [MState.setReg, hne]
 
 mutual
-theorem opPreserves_sound {r : A64.Lower.Slot} {op : A64.Lower.Op}
-    {m m' : MState 64 A64.Lower.Slot Arm64.State} {evs : List (Ev 64)}
-    (hr : MOp.exec1 A64.Lower.sem m op = (.ok m', evs))
+theorem opPreserves_sound {r : NoCompiler.ISA.AArch64.Lowering.Slot} {op : NoCompiler.ISA.AArch64.Lowering.Op}
+    {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} {evs : List (Ev 64)}
+    (hr : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op = (.ok m', evs))
     (hp : opPreserves r op = true) :
     m'.reg r = m.reg r := by
   cases op with
@@ -294,9 +294,9 @@ theorem opPreserves_sound {r : A64.Lower.Slot} {op : A64.Lower.Op}
     · rw [ite_eq_right hc] at hr; exact opsPreserves_sound hr hp.2
   | sys => simp [MOp.exec1, MOp.step] at hr
 
-theorem opsPreserves_sound {r : A64.Lower.Slot} {ops : List A64.Lower.Op}
-    {m m' : MState 64 A64.Lower.Slot Arm64.State} {evs : List (Ev 64)}
-    (hr : MOp.run A64.Lower.sem ops m = (.ok m', evs))
+theorem opsPreserves_sound {r : NoCompiler.ISA.AArch64.Lowering.Slot} {ops : List NoCompiler.ISA.AArch64.Lowering.Op}
+    {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} {evs : List (Ev 64)}
+    (hr : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m = (.ok m', evs))
     (hp : opsPreserves r ops = true) :
     m'.reg r = m.reg r := by
   cases ops with
@@ -304,14 +304,14 @@ theorem opsPreserves_sound {r : A64.Lower.Slot} {ops : List A64.Lower.Op}
   | cons op ops =>
     rw [MOp.run_cons] at hr
     simp only [opsPreserves, Bool.and_eq_true] at hp
-    cases h1 : MOp.exec1 A64.Lower.sem m op with
+    cases h1 : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op with
     | mk o1 ev1 =>
       rw [h1] at hr
       cases o1 with
       | fault | trap => simp [seqR] at hr
       | ok m1 =>
         simp only [seqR] at hr
-        cases h2 : MOp.run A64.Lower.sem ops m1 with
+        cases h2 : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m1 with
         | mk o2 ev2 =>
           rw [h2] at hr
           cases o2 with
@@ -324,7 +324,7 @@ end
 mutual
 /-- Decidable check that a micro-op leaves both `flags` (NZCV) and `aux` (vector registers,
     memory metadata, status, etc.) untouched. -/
-def opPureFlagsAux : A64.Lower.Op → Bool
+def opPureFlagsAux : NoCompiler.ISA.AArch64.Lowering.Op → Bool
   | .setFlags _ | .store _ _ _ | .sys => false
   | .opaque x _ _ =>
     match x with
@@ -333,7 +333,7 @@ def opPureFlagsAux : A64.Lower.Op → Bool
   | .ite _ t e => opsPureFlagsAux t && opsPureFlagsAux e
   | _ => true
 
-def opsPureFlagsAux : List A64.Lower.Op → Bool
+def opsPureFlagsAux : List NoCompiler.ISA.AArch64.Lowering.Op → Bool
   | [] => true
   | op :: ops => opPureFlagsAux op && opsPureFlagsAux ops
 end
@@ -349,9 +349,9 @@ theorem mstate_setRegs_flags_aux {w : Nat} {R A : Type} [DecidableEq R]
     | cons v vs => exact ih (m.setReg d v) vs
 
 mutual
-theorem opPureFlagsAux_sound {op : A64.Lower.Op}
-    {m m' : MState 64 A64.Lower.Slot Arm64.State} {evs : List (Ev 64)}
-    (hr : MOp.exec1 A64.Lower.sem m op = (.ok m', evs))
+theorem opPureFlagsAux_sound {op : NoCompiler.ISA.AArch64.Lowering.Op}
+    {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} {evs : List (Ev 64)}
+    (hr : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op = (.ok m', evs))
     (hp : opPureFlagsAux op = true) :
     m'.flags = m.flags ∧ m'.aux = m.aux := by
   cases op with
@@ -387,9 +387,9 @@ theorem opPureFlagsAux_sound {op : A64.Lower.Op}
     · rw [ite_eq_right hc] at hr; exact opsPureFlagsAux_sound hr hp.2
   | setFlags _ | store _ _ _ | sys => simp [opPureFlagsAux] at hp
 
-theorem opsPureFlagsAux_sound {ops : List A64.Lower.Op}
-    {m m' : MState 64 A64.Lower.Slot Arm64.State} {evs : List (Ev 64)}
-    (hr : MOp.run A64.Lower.sem ops m = (.ok m', evs))
+theorem opsPureFlagsAux_sound {ops : List NoCompiler.ISA.AArch64.Lowering.Op}
+    {m m' : MState 64 NoCompiler.ISA.AArch64.Lowering.Slot Arm64.State} {evs : List (Ev 64)}
+    (hr : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m = (.ok m', evs))
     (hp : opsPureFlagsAux ops = true) :
     m'.flags = m.flags ∧ m'.aux = m.aux := by
   cases ops with
@@ -397,14 +397,14 @@ theorem opsPureFlagsAux_sound {ops : List A64.Lower.Op}
   | cons op ops =>
     rw [MOp.run_cons] at hr
     simp only [opsPureFlagsAux, Bool.and_eq_true] at hp
-    cases h1 : MOp.exec1 A64.Lower.sem m op with
+    cases h1 : MOp.exec1 NoCompiler.ISA.AArch64.Lowering.sem m op with
     | mk o1 ev1 =>
       rw [h1] at hr
       cases o1 with
       | fault | trap => simp [seqR] at hr
       | ok m1 =>
         simp only [seqR] at hr
-        cases h2 : MOp.run A64.Lower.sem ops m1 with
+        cases h2 : MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops m1 with
         | mk o2 ev2 =>
           rw [h2] at hr
           cases o2 with
@@ -419,14 +419,14 @@ end
 
 /-! ## 2. AArch64 static successors and unified CFI + static-call scan -/
 
-/-- Extract the `MOp.run` result directly from `A64.Lower.execute` via `A64.Lower.run_lower`. -/
-theorem run_of_execute {i : Arm64.Instr} {ops : List A64.Lower.Op} {l l' : Arm64.State}
-    (hl : A64.Lower.lower i = some ops) (hex : A64.Lower.execute i l = some l') :
-    ∃ evs, MOp.run A64.Lower.sem ops (A64.Lower.view l) = (.ok (A64.Lower.view l'), evs) := by
-  obtain ⟨trace, hrun, _⟩ := A64.Lower.run_lower hl l
-  have his : (A64.Lower.execute i l).isSome = true := by simp [hex]
-  have hl' : A64.exec i l = l' := by
-    unfold A64.Lower.execute at hex; split at hex
+/-- Extract the `MOp.run` result directly from `NoCompiler.ISA.AArch64.Lowering.execute` via `NoCompiler.ISA.AArch64.Lowering.run_lower`. -/
+theorem run_of_execute {i : Arm64.Instr} {ops : List NoCompiler.ISA.AArch64.Lowering.Op} {l l' : Arm64.State}
+    (hl : NoCompiler.ISA.AArch64.Lowering.lower i = some ops) (hex : NoCompiler.ISA.AArch64.Lowering.execute i l = some l') :
+    ∃ evs, MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view l) = (.ok (NoCompiler.ISA.AArch64.Lowering.view l'), evs) := by
+  obtain ⟨trace, hrun, _⟩ := NoCompiler.ISA.AArch64.Lowering.run_lower hl l
+  have his : (NoCompiler.ISA.AArch64.Lowering.execute i l).isSome = true := by simp [hex]
+  have hl' : NoCompiler.ISA.AArch64.exec i l = l' := by
+    unfold NoCompiler.ISA.AArch64.Lowering.execute at hex; split at hex
     · exact Option.some.inj hex
     · cases hex
   rw [his, ite_eq_left rfl, hl'] at hrun
@@ -435,7 +435,7 @@ theorem run_of_execute {i : Arm64.Instr} {ops : List A64.Lower.Op} {l l' : Arm64
 /-- Static successors of an AArch64 instruction `i` at `pc`, directly via `opsPcSuccs` on its
     lowering (`none` for `br`, `blr`, `ret`, `svc`, or unlowered instructions). -/
 def a64StaticSuccs (pc : Word) (i : Arm64.Instr) : Option (List Word) :=
-  (A64.Lower.lower i).bind (opsPcSuccs pc)
+  (NoCompiler.ISA.AArch64.Lowering.lower i).bind (opsPcSuccs pc)
 
 theorem a64_step_succ {E : SysEnv} {img : A64Image} {l l' : Arm64.State} {i : Arm64.Instr}
     {succs : List Word} (st : stepM E img l l') (hf : img.fetch l.pc = some i)
@@ -443,7 +443,7 @@ theorem a64_step_succ {E : SysEnv} {img : A64Image} {l l' : Arm64.State} {i : Ar
   rcases st with ⟨i', ops, hf', hl, _, _, hex⟩ | ⟨hh, _, _⟩
   · change img.fetch l.pc = some i' at hf'
     rw [hf] at hf'; cases hf'
-    change A64.Lower.lower i = some ops at hl
+    change NoCompiler.ISA.AArch64.Lowering.lower i = some ops at hl
     simp only [a64StaticSuccs, hl] at hs
     obtain ⟨evs, hr⟩ := run_of_execute hl hex
     exact opsPcSuccs_sound hr hs
@@ -559,7 +559,7 @@ def regionOk (fetch : Word → Option Arm64.Instr) (D : Dom) (e pc : Word) : Boo
   match fetch pc with
   | none => false
   | some i =>
-    match A64.Lower.lower i with
+    match NoCompiler.ISA.AArch64.Lowering.lower i with
     | none => false
     | some ops =>
       sysFree ops && opsPreserves .sp ops && opsPreserves (.gpr 30#5) ops &&
@@ -583,12 +583,12 @@ theorem a64_call_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word} {l l' :
         Bool.not_eq_true', decide_eq_false_iff_not] at hc
       rcases st with ⟨i', _, hf', _, _, _, hex⟩ | ⟨hh, _, _⟩
       · change img.fetch l.pc = some i' at hf'; rw [hf] at hf'; cases hf'
-        change A64.Lower.execute (.bl off) l = some l' at hex
-        unfold A64.Lower.execute at hex
+        change NoCompiler.ISA.AArch64.Lowering.execute (.bl off) l = some l' at hex
+        unfold NoCompiler.ISA.AArch64.Lowering.execute at hex
         split at hex
         · have hl' := Option.some.inj hex
           subst hl'
-          simp only [A64.exec, Arm64.execInstWithSvc, Arm64.State.setPC, Arm64.State.writeReg64,
+          simp only [NoCompiler.ISA.AArch64.exec, Arm64.execInstWithSvc, Arm64.State.setPC, Arm64.State.writeReg64,
             Arm64.RegFile.read, Arm64.RegFile.write]
           exact ⟨hsp, by simpa using hc.1.2, by simpa using hc.2⟩
         · cases hex
@@ -598,12 +598,12 @@ theorem a64_call_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word} {l l' :
         Bool.not_eq_true', decide_eq_false_iff_not] at hc
       rcases st with ⟨i', _, hf', _, _, _, hex⟩ | ⟨hh, _, _⟩
       · change img.fetch l.pc = some i' at hf'; rw [hf] at hf'; cases hf'
-        change A64.Lower.execute (.blr r) l = some l' at hex
-        unfold A64.Lower.execute at hex
+        change NoCompiler.ISA.AArch64.Lowering.execute (.blr r) l = some l' at hex
+        unfold NoCompiler.ISA.AArch64.Lowering.execute at hex
         split at hex
         · have hl' := Option.some.inj hex
           subst hl'
-          simp only [A64.exec, Arm64.execInstWithSvc, Arm64.State.setPC, Arm64.State.writeReg64,
+          simp only [NoCompiler.ISA.AArch64.exec, Arm64.execInstWithSvc, Arm64.State.setPC, Arm64.State.writeReg64,
             Arm64.RegFile.read, Arm64.RegFile.write]
           exact ⟨hsp, by simpa using hc.1, by simpa using hc.2⟩
         · cases hex
@@ -620,14 +620,14 @@ theorem a64_region_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word}
   | none => simp [regionOk, hf] at hok
   | some i =>
     simp only [regionOk, hf] at hok
-    cases hlow : A64.Lower.lower i with
+    cases hlow : NoCompiler.ISA.AArch64.Lowering.lower i with
     | none => simp [hlow] at hok
     | some ops =>
       simp only [hlow, Bool.and_eq_true] at hok
       obtain ⟨⟨⟨_, hps⟩, hplr⟩, hctl⟩ := hok
       rcases st with ⟨i', ops', hf', hl', _, _, hex⟩ | ⟨hh, _, _⟩
       · change img.fetch l.pc = some i' at hf'; rw [hf] at hf'; cases hf'
-        change A64.Lower.lower i = some ops' at hl'; rw [hlow] at hl'; cases hl'
+        change NoCompiler.ISA.AArch64.Lowering.lower i = some ops' at hl'; rw [hlow] at hl'; cases hl'
         obtain ⟨evs, hr⟩ := run_of_execute hlow hex
         have hsp' : l'.sp = l.sp := opsPreserves_sound hr hps
         have hlr' : l'.regs.read 30#5 = l.regs.read 30#5 := opsPreserves_sound hr hplr
@@ -641,12 +641,12 @@ theorem a64_region_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word}
           | gpr idx =>
             by_cases h30 : idx = 30#5
             · subst h30
-              change A64.Lower.execute (.ret (.gpr 30#5)) l = some l' at hex
-              unfold A64.Lower.execute at hex
+              change NoCompiler.ISA.AArch64.Lowering.execute (.ret (.gpr 30#5)) l = some l' at hex
+              unfold NoCompiler.ISA.AArch64.Lowering.execute at hex
               split at hex
               · have he := Option.some.inj hex; subst he
-                have hpcR : (A64.exec (.ret (.gpr 30#5)) l).pc = l.regs.read 30#5 := rfl
-                change D.mem (A64.exec (.ret (.gpr 30#5)) l).pc at hD'
+                have hpcR : (NoCompiler.ISA.AArch64.exec (.ret (.gpr 30#5)) l).pc = l.regs.read 30#5 := rfl
+                change D.mem (NoCompiler.ISA.AArch64.exec (.ret (.gpr 30#5)) l).pc at hD'
                 rw [hpcR] at hD'
                 exact absurd hD' hraOut
               · cases hex
@@ -681,11 +681,11 @@ theorem a64_region_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word}
 /-- Valuation reading each input variable of a `freePre` signature from an `Arm64.State`. -/
 def freeValA64 (σ : Typed.Sig) (s : Arm64.State) : Logic.Val := fun x =>
   match σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) with
-  | some p => (A64.reg s p.1).toNat
+  | some p => (NoCompiler.ISA.AArch64.reg s p.1).toNat
   | none => 0
 
 theorem pre_of_free_a64 {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokEnv)
-    (s : Arm64.State) : ∃ a : Logic.Val × Typed.TokFp, A64.Sig.Pre σ T a.1 a.2 s := by
+    (s : Arm64.State) : ∃ a : Logic.Val × Typed.TokFp, NoCompiler.ISA.AArch64.Typed.Sig.Pre σ T a.1 a.2 s := by
   simp only [freePre, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.or_eq_true,
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨hpre, hcaps⟩, hst⟩, hvar⟩, hdist⟩ := h
@@ -718,45 +718,45 @@ theorem pre_of_free_a64 {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokE
   · rw [hst]; exact Nat.zero_le _
 
 /-- The domain of a single AArch64 typed function `f`. -/
-def regionDL (f : A64.Fn) (_add : List A64.Fn := []) : Dom := [(f.entry, 4 * f.size)]
-def regionDR (f : A64.Fn) (_add : List A64.Fn := []) : Dom := [(f.entry, 4 * f.size)]
+def regionDL (f : NoCompiler.ISA.AArch64.Typed.Fn) (_add : List NoCompiler.ISA.AArch64.Typed.Fn := []) : Dom := [(f.entry, 4 * f.size)]
+def regionDR (f : NoCompiler.ISA.AArch64.Typed.Fn) (_add : List NoCompiler.ISA.AArch64.Typed.Fn := []) : Dom := [(f.entry, 4 * f.size)]
 
-/-- Entry precondition for a region `fnL` on AArch64: `A64.Entry`, `A64.Sig.Pre`, `Mapped`,
+/-- Entry precondition for a region `fnL` on AArch64: `NoCompiler.ISA.AArch64.Entry`, `NoCompiler.ISA.AArch64.Typed.Sig.Pre`, `Mapped`,
     `Protected`. -/
-def sigPre (fnL : A64.Fn) (T : Typed.TokEnv) (s : Arm64.State) : Prop :=
-  A64.Entry (regionDL fnL) fnL.entry s ∧
+def sigPre (fnL : NoCompiler.ISA.AArch64.Typed.Fn) (T : Typed.TokEnv) (s : Arm64.State) : Prop :=
+  NoCompiler.ISA.AArch64.Entry (regionDL fnL) fnL.entry s ∧
   ∃ a : Logic.Val × Typed.TokFp,
-    A64.Sig.Pre fnL.sig T a.1 a.2 s ∧
-    A64.Mapped ((A64.Sig.spec fnL.sig T).perm a s) s.mem ∧
-    (∀ x, ((A64.Sig.spec fnL.sig T).perm a s).writable x → ¬ (regionDL fnL).mem x)
+    NoCompiler.ISA.AArch64.Typed.Sig.Pre fnL.sig T a.1 a.2 s ∧
+    NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a s) s.mem ∧
+    (∀ x, ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a s).writable x → ¬ (regionDL fnL).mem x)
 
 /-- **H-pre**: at every reached entry state of `fnL`, `fnL.sig`'s entry conditions hold. -/
-def PreHyp (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : A64.Fn)
+def PreHyp (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : NoCompiler.ISA.AArch64.Typed.Fn)
     (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E img P s0 l → live l → l.pc = fnL.entry →
     ∃ a : Logic.Val × Typed.TokFp,
-      A64.Sig.Pre fnL.sig T a.1 a.2 l ∧
-      A64.Mapped ((A64.Sig.spec fnL.sig T).perm a l) l.mem ∧
-      (∀ x, ((A64.Sig.spec fnL.sig T).perm a l).writable x → ¬ (regionDL fnL).mem x)
+      NoCompiler.ISA.AArch64.Typed.Sig.Pre fnL.sig T a.1 a.2 l ∧
+      NoCompiler.ISA.AArch64.Mapped ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a l) l.mem ∧
+      (∀ x, ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a l).writable x → ¬ (regionDL fnL).mem x)
 
 theorem noFp_perm_false {σ : Typed.Sig} (hc : σ.entryCaps.isEmpty = true) (hs : σ.stack = 0)
     (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s : Arm64.State) :
-    (∀ x, ¬ ((A64.Sig.spec σ T).perm a s).readable x) ∧
-    (∀ x, ¬ ((A64.Sig.spec σ T).perm a s).writable x) := by
+    (∀ x, ¬ ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s).readable x) ∧
+    (∀ x, ¬ ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s).writable x) := by
   have he : σ.entryCaps = [] := List.isEmpty_iff.mp hc
-  have hwr : ∀ x, ¬ ((A64.Sig.spec σ T).perm a s).writable x := by
+  have hwr : ∀ x, ¬ ((NoCompiler.ISA.AArch64.Typed.Sig.spec σ T).perm a s).writable x := by
     intro x ⟨r, hr, hx⟩
-    simp only [A64.Spec.perm, A64.Sig.spec, Typed.Sig.writeRegions, he, hs, List.filter_nil,
+    simp only [NoCompiler.ISA.AArch64.Spec.perm, NoCompiler.ISA.AArch64.Typed.Sig.spec, Typed.Sig.writeRegions, he, hs, List.filter_nil,
       List.flatMap_nil, List.nil_append, List.mem_singleton] at hr
     rw [hr] at hx
-    simp [A64.Spec.stackRegion, Machine.Region.mem] at hx
+    simp [NoCompiler.ISA.AArch64.Spec.stackRegion, Machine.Region.mem] at hx
   refine ⟨fun x ⟨r, hr, hx⟩ => ?_, hwr⟩
-  simp only [A64.Spec.perm, A64.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, he, hs,
+  simp only [NoCompiler.ISA.AArch64.Spec.perm, NoCompiler.ISA.AArch64.Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, he, hs,
     List.filter_nil, List.flatMap_nil, List.nil_append, List.mem_singleton] at hr
   rw [hr] at hx
-  simp [A64.Spec.stackRegion, Machine.Region.mem] at hx
+  simp [NoCompiler.ISA.AArch64.Spec.stackRegion, Machine.Region.mem] at hx
 
-theorem preHyp_of_free {E : SysEnv} {img : A64Image} {P : Dom} {s0 : Arm64.State} {fnL : A64.Fn}
+theorem preHyp_of_free {E : SysEnv} {img : A64Image} {P : Dom} {s0 : Arm64.State} {fnL : NoCompiler.ISA.AArch64.Typed.Fn}
     {T : Typed.TokEnv} (hf : freePre fnL.sig = true) : PreHyp E img P s0 fnL T := by
   intro l _ _ _
   obtain ⟨a, hpre⟩ := pre_of_free_a64 hf T l
@@ -767,13 +767,13 @@ theorem preHyp_of_free {E : SysEnv} {img : A64Image} {P : Dom} {s0 : Arm64.State
     fun x hx => absurd hx (hnoW x)⟩
 
 /-- **AArch64 H-entry**: at every reached entry state of `fnL`, `sigPre fnL T` holds. -/
-def EntryHypM (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : A64.Fn)
+def EntryHypM (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : NoCompiler.ISA.AArch64.Typed.Fn)
     (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E img P s0 l → live l → l.pc = fnL.entry → sigPre fnL T l
 
 /-- **AArch64 H-entry from scans**, supporting both static `bl` and dynamic `blr` calls! -/
 theorem entryHyp_of_scanP (T : Typed.TokEnv) {E : SysEnv} {img : A64Image} {P : Dom}
-    {s0 : Arm64.State} {fnL : A64.Fn} {S : List Word}
+    {s0 : Arm64.State} {fnL : NoCompiler.ISA.AArch64.Typed.Fn} {S : List Word}
     (hcfi : CfiHyp E img P s0 (regionDL fnL) fnL.entry)
     (hcallScan : ∀ pc, cfiCallOk img.fetch (regionDL fnL) fnL.entry S pc = true)
     (hreg : ∀ pc, (regionDL fnL).mem pc → (pc - fnL.entry).toNat % 4 = 0 →
@@ -789,8 +789,8 @@ theorem entryHyp_of_scanP (T : Typed.TokEnv) {E : SysEnv} {img : A64Image} {P : 
   have hinv := entInv_reachedG a64Mach hcfi
     (fun u v _ hD st iu => a64_region_step hreg (by
       rcases st with ⟨_, _, _, _, _, _, hex⟩ | ⟨_, hlu, _⟩
-      · change A64.Lower.execute _ u = some v at hex
-        unfold A64.Lower.execute at hex; split at hex
+      · change NoCompiler.ISA.AArch64.Lowering.execute _ u = some v at hex
+        unfold NoCompiler.ISA.AArch64.Lowering.execute at hex; split at hex
         · rename_i hrun; exact hrun.1
         · cases hex
       · exact hlu) hD st iu)
@@ -810,13 +810,13 @@ theorem entryHyp_of_scanP (T : Typed.TokEnv) {E : SysEnv} {img : A64Image} {P : 
     (fun u v _ hS st _ _ hspu => a64_call_step (hcalls u.pc hS) st hspu)
     h0 hcall hsp reach
   obtain ⟨_, hspL, hra4, hraOut⟩ := hinv hl (by change (regionDL fnL).mem l.pc; rw [hpc]; exact hentMem)
-  have hal : aligned (A64.reg l A64.Reg.x30) 4 := by
+  have hal : aligned (NoCompiler.ISA.AArch64.reg l NoCompiler.ISA.AArch64.Reg.x30) 4 := by
     change (l.regs.read 30#5).toNat % 4 = 0
     exact hra4
-  have hspAl : aligned (A64.reg l A64.Reg.sp) 16 := by
+  have hspAl : aligned (NoCompiler.ISA.AArch64.reg l NoCompiler.ISA.AArch64.Reg.sp) 16 := by
     change l.sp.toNat % 16 = 0
     exact hspL
-  have hret : ¬ (regionDL fnL).mem (A64.reg l A64.Reg.x30) := by
+  have hret : ¬ (regionDL fnL).mem (NoCompiler.ISA.AArch64.reg l NoCompiler.ISA.AArch64.Reg.x30) := by
     change ¬ (regionDL fnL).mem (l.regs.read 30#5)
     exact hraOut
   exact ⟨⟨hpc, hl, hret, hal, hspAl⟩, hpre l reach hl hpc⟩
@@ -824,13 +824,13 @@ theorem entryHyp_of_scanP (T : Typed.TokEnv) {E : SysEnv} {img : A64Image} {P : 
 /-! ## 4. Region certificate bridge (`regionChecks`, `typedSeg`, `Seg.ofEq`, `refineMR`) -/
 
 /-- Candidate signature has no entry capabilities and zero stack (`RdHyp` vacuous). -/
-def noFpR (fR : A64.Fn) : Bool := fR.sig.entryCaps.isEmpty && fR.sig.stack == 0
+def noFpR (fR : NoCompiler.ISA.AArch64.Typed.Fn) : Bool := fR.sig.entryCaps.isEmpty && fR.sig.stack == 0
 
 /-- Every AArch64 general register `x0..x30` and `sp` (31) is observed by the certificate
-    (either in `X.outs` or in `A64.preservedRegs`). -/
+    (either in `X.outs` or in `NoCompiler.ISA.AArch64.preservedRegs`). -/
 def outsAll (X : Rel.Cert) : Bool :=
   (List.range 32).all fun r =>
-    X.outs.any (fun p => p.val == r) || A64.preservedRegs.any (fun p => p.val == r)
+    X.outs.any (fun p => p.val == r) || NoCompiler.ISA.AArch64.preservedRegs.any (fun p => p.val == r)
 
 /-- Every instruction in `c` lowers to a `sys`-free micro-op list that:
     1. leaves `flags` (NZCV), `aux` (SIMD/status/memory metadata), and raw GPR slot 31 untouched;
@@ -845,7 +845,7 @@ def noFlagsAuxCode (c : Code) : Bool :=
       match Arm64.decode w with
       | none => false
       | some i =>
-        match A64.Lower.lower i with
+        match NoCompiler.ISA.AArch64.Lowering.lower i with
         | none => false
         | some ops =>
           sysFree ops && opsPureFlagsAux ops && opsPreserves (.gpr 31#5) ops &&
@@ -860,13 +860,13 @@ def noFlagsAuxCode (c : Code) : Bool :=
                   (t - c.base).toNat % 4 == 0
 
 /-- Combined kernel check for an AArch64 region pair (`RegionOk.region_ok`). -/
-def regionChecks (cL cR : Code) (fL fR : A64.Fn) (X : Rel.Cert) : Bool :=
-  A64.Rel.typedLeafOk fL cL && fL.callees.isEmpty &&
-  A64.Rel.typedLeafOk fR cR && fR.callees.isEmpty &&
-  A64.Rel.checkUV cL (regionDL fL) fL.entry cR (regionDR fR) fR.entry X &&
-  A64.Rel.uniOkWith fL fR X &&
-  A64.Rel.sigPreOk2 fL.sig fR.sig X.pre &&
-  A64.Rel.sigWeaker fL.sig fR.sig &&
+def regionChecks (cL cR : Code) (fL fR : NoCompiler.ISA.AArch64.Typed.Fn) (X : Rel.Cert) : Bool :=
+  NoCompiler.ISA.AArch64.Rel.typedLeafOk fL cL && fL.callees.isEmpty &&
+  NoCompiler.ISA.AArch64.Rel.typedLeafOk fR cR && fR.callees.isEmpty &&
+  NoCompiler.ISA.AArch64.Rel.checkUV cL (regionDL fL) fL.entry cR (regionDR fR) fR.entry X &&
+  NoCompiler.ISA.AArch64.Rel.uniOkWith fL fR X &&
+  NoCompiler.ISA.AArch64.Rel.sigPreOk2 fL.sig fR.sig X.pre &&
+  NoCompiler.ISA.AArch64.Rel.sigWeaker fL.sig fR.sig &&
   fR.sig.memFree &&
   (cL.base == fL.entry) && (cL.words.size == fL.size) &&
   (cR.base == fR.entry) && (cR.words.size == fR.size) &&
@@ -874,7 +874,7 @@ def regionChecks (cL cR : Code) (fL fR : A64.Fn) (X : Rel.Cert) : Bool :=
   noFlagsAuxCode cR
 
 theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k < c.words.size) :
-    ∃ w i ops, c.words[k]? = some w ∧ Arm64.decode w = some i ∧ A64.Lower.lower i = some ops ∧
+    ∃ w i ops, c.words[k]? = some w ∧ Arm64.decode w = some i ∧ NoCompiler.ISA.AArch64.Lowering.lower i = some ops ∧
       sysFree ops = true ∧ opsPureFlagsAux ops = true ∧
       opsPreserves (.gpr 31#5) ops = true ∧ opsPreserves (.gpr 30#5) ops = true ∧
       (i = .ret (.gpr 30#5) ∨ ∃ succs, opsPcSuccs (c.base + BitVec.ofNat 64 (4 * k)) ops = some succs ∧
@@ -888,7 +888,7 @@ theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k
     | none => simp [hd] at hall
     | some i =>
       simp only [hd] at hall
-      cases hlow : A64.Lower.lower i with
+      cases hlow : NoCompiler.ISA.AArch64.Lowering.lower i with
       | none => simp [hlow] at hall
       | some ops =>
         simp only [hlow, Bool.and_eq_true] at hall
@@ -930,16 +930,16 @@ theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k
             exact (hctl t ht).resolve_left (fun hn => hn hmem)
 
 theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
-    {s t : Arm64.State} (st : A64.Step c P s t)
+    {s t : Arm64.State} (st : NoCompiler.ISA.AArch64.Step c P s t)
     (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5)) :
-    (A64.Lower.view t).flags = (A64.Lower.view s).flags ∧
-    (A64.Lower.view t).aux = (A64.Lower.view s).aux ∧
-    (A64.Lower.view t).reg (.gpr 31#5) = (A64.Lower.view s).reg (.gpr 31#5) ∧
+    (NoCompiler.ISA.AArch64.Lowering.view t).flags = (NoCompiler.ISA.AArch64.Lowering.view s).flags ∧
+    (NoCompiler.ISA.AArch64.Lowering.view t).aux = (NoCompiler.ISA.AArch64.Lowering.view s).aux ∧
+    (NoCompiler.ISA.AArch64.Lowering.view t).reg (.gpr 31#5) = (NoCompiler.ISA.AArch64.Lowering.view s).reg (.gpr 31#5) ∧
     t.regs.read 30#5 = s.regs.read 30#5 ∧
     (Machine.Dom.mem [(c.base, 4 * c.words.size)] t.pc → (t.pc - c.base).toNat % 4 = 0) := by
   cases st with
   | @exec i hrun hi _ hrun' =>
-    unfold A64.instrAt Code.fetch at hi
+    unfold NoCompiler.ISA.AArch64.instrAt Code.fetch at hi
     dsimp only at hi
     split at hi
     · rename_i hal
@@ -952,25 +952,25 @@ theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
           (Array.getElem?_eq_some_iff.mp hw).1
         obtain ⟨w', i', ops, hw', hd', hlow, _, hpfa, hp31, hp30, hctl⟩ := noFlagsAux_at h hk
         rw [hw] at hw'; cases hw'; rw [hi] at hd'; cases hd'
-        have hex : A64.Lower.execute i s = some (A64.exec i s) := by
-          simp [A64.Lower.execute, hrun, hrun']
+        have hex : NoCompiler.ISA.AArch64.Lowering.execute i s = some (NoCompiler.ISA.AArch64.exec i s) := by
+          simp [NoCompiler.ISA.AArch64.Lowering.execute, hrun, hrun']
         obtain ⟨evs, hr⟩ := run_of_execute hlow hex
         have ⟨hf, ha⟩ := opsPureFlagsAux_sound hr hpfa
         have hg31 := opsPreserves_sound hr hp31
         have hg30 := opsPreserves_sound hr hp30
         refine ⟨hf, ha, hg31, hg30, fun hmemT => ?_⟩
         rcases hctl with rfl | ⟨succs, hsc, hall⟩
-        · have : (A64.exec (.ret (.gpr 30#5)) s).pc = s.regs.read 30#5 := rfl
+        · have : (NoCompiler.ISA.AArch64.exec (.ret (.gpr 30#5)) s).pc = s.regs.read 30#5 := rfl
           exact absurd (this ▸ hmemT) hret
         · have hpc : c.base + BitVec.ofNat 64 (4 * ((s.pc - c.base).toNat / 4)) = s.pc := by
             have h4 : 4 * ((s.pc - c.base).toNat / 4) = (s.pc - c.base).toNat := by omega
             rw [h4, BitVec.ofNat_toNat, BitVec.setWidth_eq]; bv_omega
           rw [hpc] at hsc
-          have hmemS : (A64.exec i s).pc ∈ succs := opsPcSuccs_sound hr hsc
+          have hmemS : (NoCompiler.ISA.AArch64.exec i s).pc ∈ succs := opsPcSuccs_sound hr hsc
           exact hall _ hmemS hmemT
     · simp at hi
   | @ext i _ he _ _ =>
-    unfold A64.extAt Code.fetch at he
+    unfold NoCompiler.ISA.AArch64.extAt Code.fetch at he
     dsimp only at he
     split at he
     · cases hw : c.words[(s.pc - c.base).toNat / 4]? with
@@ -981,10 +981,10 @@ theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
         obtain ⟨w', i', _, hw', hd', _⟩ := noFlagsAux_at h hk
         rw [hw] at hw'; cases hw'
         rw [hw] at he
-        simp [A64.decodeAll, hd'] at he
+        simp [NoCompiler.ISA.AArch64.decodeAll, hd'] at he
     · simp at he
   | @svc _ _ hi _ _ =>
-    unfold A64.instrAt Code.fetch at hi
+    unfold NoCompiler.ISA.AArch64.instrAt Code.fetch at hi
     dsimp only at hi
     split at hi
     · cases hw : c.words[(s.pc - c.base).toNat / 4]? with
@@ -1002,10 +1002,10 @@ theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
 
 theorem noFlagsAux_run {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
     {s t : Arm64.State} (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
-    (run : Core.Run (A64.Step c P) (A64.InD [(c.base, 4 * c.words.size)]) s t) :
-    (A64.Lower.view t).flags = (A64.Lower.view s).flags ∧
-    (A64.Lower.view t).aux = (A64.Lower.view s).aux ∧
-    (A64.Lower.view t).reg (.gpr 31#5) = (A64.Lower.view s).reg (.gpr 31#5) := by
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c P) (NoCompiler.ISA.AArch64.InD [(c.base, 4 * c.words.size)]) s t) :
+    (NoCompiler.ISA.AArch64.Lowering.view t).flags = (NoCompiler.ISA.AArch64.Lowering.view s).flags ∧
+    (NoCompiler.ISA.AArch64.Lowering.view t).aux = (NoCompiler.ISA.AArch64.Lowering.view s).aux ∧
+    (NoCompiler.ISA.AArch64.Lowering.view t).reg (.gpr 31#5) = (NoCompiler.ISA.AArch64.Lowering.view s).reg (.gpr 31#5) := by
   induction run with
   | done => exact ⟨rfl, rfl, rfl⟩
   | step _ st _ ih =>
@@ -1013,12 +1013,12 @@ theorem noFlagsAux_run {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
     have ⟨hf2, ha2, hg2⟩ := ih (hlr1 ▸ hret)
     exact ⟨hf2.trans hf1, ha2.trans ha1, hg2.trans hg1⟩
 
-/-- Every step of `stepM E img` inside `c` matches `A64.Step c Perm.top` on 4-aligned PCs when
+/-- Every step of `stepM E img` inside `c` matches `NoCompiler.ISA.AArch64.Step c Perm.top` on 4-aligned PCs when
     `bindB img c = true`. -/
 theorem step_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
     {s t : Arm64.State} (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
     (hal : (s.pc - c.base).toNat % 4 = 0)
-    (st : stepM E img s t) : A64.Step c Perm.top s t := by
+    (st : stepM E img s t) : NoCompiler.ISA.AArch64.Step c Perm.top s t := by
   obtain ⟨i, hci, hfi, _, hne, _⟩ := bindB_code hb hmem hal
   rcases st with ⟨i', _, hfi', _, _, hiok, hex⟩ | ⟨hh, _, _⟩
   · change img.fetch s.pc = some i' at hfi'
@@ -1030,16 +1030,16 @@ theorem step_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB i
 theorem stepM_of_step_a64 {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
     {P : Perm} {s t : Arm64.State} (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
     (hal : (s.pc - c.base).toNat % 4 = 0)
-    (st : A64.Step c P s t) : stepM E img s t := by
+    (st : NoCompiler.ISA.AArch64.Step c P s t) : stepM E img s t := by
   obtain ⟨i, hci, hfi, hext, hne, hlow⟩ := bindB_code hb hmem hal
-  have stTop := A64.Rel.step_top st
+  have stTop := NoCompiler.ISA.AArch64.Rel.step_top st
   cases stTop with
   | exec hrun hi hiokTop hrun' =>
     rw [hci] at hi; cases hi
     obtain ⟨ops, hl, hsf⟩ := lowerOk_spec hlow
     exact .inl ⟨i, ops, hfi, hl, hsf, hiokTop, by
-      change A64.Lower.execute i s = some (A64.exec i s)
-      simp [A64.Lower.execute, hrun, hrun']⟩
+      change NoCompiler.ISA.AArch64.Lowering.execute i s = some (NoCompiler.ISA.AArch64.exec i s)
+      simp [NoCompiler.ISA.AArch64.Lowering.execute, hrun, hrun']⟩
   | ext _ he _ _ => rw [hext] at he; cases he
   | svc _ hi _ _ => rw [hci] at hi; exact absurd (Option.some.inj hi) hne
 
@@ -1048,7 +1048,7 @@ theorem run_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB im
     (hal : (s.pc - c.base).toNat % 4 = 0)
     (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
     (run : Core.Run (stepM E img) (inP [(c.base, 4 * c.words.size)]) s t) :
-    A64.Rel.Run c [(c.base, 4 * c.words.size)] s t := by
+    NoCompiler.ISA.AArch64.Rel.Run c [(c.base, 4 * c.words.size)] s t := by
   induction run with
   | done h => exact .done h
   | @step u v w hu st rest ih =>
@@ -1060,17 +1060,17 @@ theorem run_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB im
       | done => exact .step hu stA (.done (fun h => hv h.1))
       | step hv' _ _ => exact absurd hv'.1 hv
 
-/-- Simulate a `noFp` (zero-permission) `A64.Step c P` run on `stepM E imgR` from a state `r`
+/-- Simulate a `noFp` (zero-permission) `NoCompiler.ISA.AArch64.Step c P` run on `stepM E imgR` from a state `r`
     agreeing with `l` outside `Z`. -/
 theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : Word → Prop}
     (hbR : bindB imgR cR = true) (hpureR : noFlagsAuxCode cR = true)
     (hnoR : ∀ x, ¬ P.readable x)
     {l r l' : Arm64.State} (hal : (l.pc - cR.base).toNat % 4 = 0)
     (hret : ¬ Machine.Dom.mem [(cR.base, 4 * cR.words.size)] (l.regs.read 30#5))
-    (ag : AgM A64.Lower.isa Z l r)
-    (run : Core.Run (A64.Step cR P) (A64.InD [(cR.base, 4 * cR.words.size)]) l l') :
+    (ag : AgM NoCompiler.ISA.AArch64.Lowering.isa Z l r)
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step cR P) (NoCompiler.ISA.AArch64.InD [(cR.base, 4 * cR.words.size)]) l l') :
     ∃ r', Core.Run (stepM E imgR) (inP [(cR.base, 4 * cR.words.size)]) r r' ∧
-      AgM A64.Lower.isa Z l' r' := by
+      AgM NoCompiler.ISA.AArch64.Lowering.isa Z l' r' := by
   induction run generalizing r with
   | @done s hdone =>
     refine ⟨r, .done (fun hr => hdone ⟨by
@@ -1081,18 +1081,18 @@ theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : 
     have stM : stepM E imgR u v := stepM_of_step_a64 hbR hu.1 hal st
     have ⟨_, _, _, hlr1, halV⟩ := noFlagsAux_step hpureR st hret
     obtain ⟨i, hci, hfi, hext, hne, hlow⟩ := bindB_code hbR hu.1 hal
-    have hmiss : ∀ i' ops', imgR.fetch u.pc = some i' → A64.Lower.lower i' = some ops' →
-        ∀ e ∈ (MOp.run A64.Lower.sem ops' (A64.Lower.view u)).2, MissesRd Z e := by
+    have hmiss : ∀ i' ops', imgR.fetch u.pc = some i' → NoCompiler.ISA.AArch64.Lowering.lower i' = some ops' →
+        ∀ e ∈ (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops' (NoCompiler.ISA.AArch64.Lowering.view u)).2, MissesRd Z e := by
       intro i' ops' hfi' hl' e he
       change imgR.fetch u.pc = some i' at hfi'
       rw [hfi] at hfi'; cases hfi'
       cases st with
       | exec hrun hi hiok hrun' =>
         rw [hci] at hi; cases hi
-        obtain ⟨trace, htr, hacc⟩ := A64.Lower.run_lower hl' u
-        have hex : (A64.Lower.execute i u).isSome = true := by
-          simp [A64.Lower.execute, hrun, hrun']
-        have htr2 : (MOp.run A64.Lower.sem ops' (A64.Lower.view u)).2 = trace :=
+        obtain ⟨trace, htr, hacc⟩ := NoCompiler.ISA.AArch64.Lowering.run_lower hl' u
+        have hex : (NoCompiler.ISA.AArch64.Lowering.execute i u).isSome = true := by
+          simp [NoCompiler.ISA.AArch64.Lowering.execute, hrun, hrun']
+        have htr2 : (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops' (NoCompiler.ISA.AArch64.Lowering.view u)).2 = trace :=
           congrArg Prod.snd htr
         rw [htr2] at he
         have hall := (hacc hex P).mp hiok e he
@@ -1121,22 +1121,22 @@ theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : 
           change Machine.Dom.mem _ v.pc; rw [hpc]; exact h.1)), ag1⟩
       | step hv' _ _ => exact absurd hv'.1 hv
 
-/-- Combine `A64.Rel.Obs.Eq` (zone 0, all 32 regs) with `noFlagsAux_run` to obtain full
-    `AgM A64.Lower.isa Z` agreement between `l'` and `r0'`. -/
+/-- Combine `NoCompiler.ISA.AArch64.Rel.Obs.Eq` (zone 0, all 32 regs) with `noFlagsAux_run` to obtain full
+    `AgM NoCompiler.ISA.AArch64.Lowering.isa Z` agreement between `l'` and `r0'`. -/
 theorem agm_of_obsEq {X : Rel.Cert} {Z : Word → Prop} {s l' r0' : Arm64.State}
     (houts : outsAll X = true) (hzone : X.zone = 0)
-    (hobs : (A64.Rel.obsOf X).Eq s l' r0')
-    (hfl : (A64.Lower.view l').flags = (A64.Lower.view r0').flags)
-    (haux : (A64.Lower.view l').aux = (A64.Lower.view r0').aux)
-    (hg31 : (A64.Lower.view l').reg (.gpr 31#5) = (A64.Lower.view r0').reg (.gpr 31#5)) :
-    AgM A64.Lower.isa Z l' r0' := by
+    (hobs : (NoCompiler.ISA.AArch64.Rel.obsOf X).Eq s l' r0')
+    (hfl : (NoCompiler.ISA.AArch64.Lowering.view l').flags = (NoCompiler.ISA.AArch64.Lowering.view r0').flags)
+    (haux : (NoCompiler.ISA.AArch64.Lowering.view l').aux = (NoCompiler.ISA.AArch64.Lowering.view r0').aux)
+    (hg31 : (NoCompiler.ISA.AArch64.Lowering.view l').reg (.gpr 31#5) = (NoCompiler.ISA.AArch64.Lowering.view r0').reg (.gpr 31#5)) :
+    AgM NoCompiler.ISA.AArch64.Lowering.isa Z l' r0' := by
   obtain ⟨hpc, _, hregs, hmem⟩ := hobs
-  have hregAll : ∀ r : NoCompiler.Reg, A64.reg l' r = A64.reg r0' r := by
+  have hregAll : ∀ r : NoCompiler.Reg, NoCompiler.ISA.AArch64.reg l' r = NoCompiler.ISA.AArch64.reg r0' r := by
     intro r
     have hr := List.all_eq_true.mp houts r.val (List.mem_range.mpr r.isLt)
     simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq] at hr
     apply hregs
-    simp only [A64.Rel.obsOf, List.mem_append]
+    simp only [NoCompiler.ISA.AArch64.Rel.obsOf, List.mem_append]
     rcases hr with ⟨p, hp, hpe⟩ | ⟨p, hp, hpe⟩
     · left; have : p = r := Fin.ext hpe; exact this ▸ hp
     · right; have : p = r := Fin.ext hpe; exact this ▸ hp
@@ -1151,31 +1151,31 @@ theorem agm_of_obsEq {X : Rel.Cert} {Z : Word → Prop} {s l' r0' : Arm64.State}
           have hne : idx.toNat ≠ 31 := fun h => h31 (BitVec.eq_of_toNat_eq h)
           omega
         have := hregAll ⟨idx.toNat, by omega⟩
-        simp only [A64.reg, hlt, ↓reduceIte, BitVec.ofNat_toNat] at this
+        simp only [NoCompiler.ISA.AArch64.reg, hlt, ↓reduceIte, BitVec.ofNat_toNat] at this
         change l'.regs.read idx = r0'.regs.read idx
         simpa [BitVec.setWidth_eq] using this
     | sp =>
-      have := hregAll A64.Reg.sp
+      have := hregAll NoCompiler.ISA.AArch64.Reg.sp
       change l'.sp = r0'.sp
-      have hval : (A64.Reg.sp : NoCompiler.Reg).val = 31 := rfl
-      simp only [A64.reg, hval] at this
+      have hval : (NoCompiler.ISA.AArch64.Reg.sp : NoCompiler.Reg).val = 31 := rfl
+      simp only [NoCompiler.ISA.AArch64.reg, hval] at this
       exact this
     | scratch | pairSecond | addressTemp => rfl
   · intro f _
     exact congrArg (fun fl => fl.get f) hfl
   · intro x _
-    exact hmem x (by simp [A64.Rel.obsOf, hzone, A64.Spec.stackRegion, Machine.Region.mem])
+    exact hmem x (by simp [NoCompiler.ISA.AArch64.Rel.obsOf, hzone, NoCompiler.ISA.AArch64.Spec.stackRegion, Machine.Region.mem])
 
 private theorem run_top_of_perm {c : Code} {P : Perm} {D : Dom} {s t : Arm64.State}
-    (run : Core.Run (A64.Step c P) (A64.InD D) s t) : A64.Rel.Run c D s t := by
+    (run : Core.Run (NoCompiler.ISA.AArch64.Step c P) (NoCompiler.ISA.AArch64.InD D) s t) : NoCompiler.ISA.AArch64.Rel.Run c D s t := by
   induction run with
   | done h => exact .done h
-  | step hu st _ ih => exact .step hu (A64.Rel.step_top st) ih
+  | step hu st _ ih => exact .step hu (NoCompiler.ISA.AArch64.Rel.step_top st) ih
 
 /-- **Typed region certificate as a `Seg` on `a64Mach`** (matching RV64's 10-argument `typedSeg`
     interface so single- and multi-region templates share the exact same structure). -/
 noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Prop}
-    {codeL codeR : Code} {fnL fnR : A64.Fn} {X : Rel.Cert} (T : Typed.TokEnv)
+    {codeL codeR : Code} {fnL fnR : NoCompiler.ISA.AArch64.Typed.Fn} {X : Rel.Cert} (T : Typed.TokEnv)
     (hchk : regionChecks codeL codeR fnL fnR X = true)
     (htab : TableOk X.table)
     (houts : outsAll X = true)
@@ -1203,21 +1203,21 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
     have hretL : ¬ Machine.Dom.mem [(codeL.base, 4 * codeL.words.size)] (l.regs.read 30#5) := by
       rw [← hDL]; exact heL.ret
     have hpcL : l.pc = fnL.entry := hpc
-    have runLA : A64.Rel.Run codeL (regionDL fnL []) l l' := by
+    have runLA : NoCompiler.ISA.AArch64.Rel.Run codeL (regionDL fnL []) l l' := by
       rw [hDL] at runL ⊢
       exact run_a64_of_stepM hbL hpureL (by rw [hpcL, hcLb]; simp) hretL runL
     have hset : l.setPC fnR.entry = l := by
       cases l; simp only [Arm64.State.setPC] at *; simp [hent, ← hpcL]
-    have heR : A64.Entry (regionDR fnR []) fnR.entry (l.setPC fnR.entry) := by
+    have heR : NoCompiler.ISA.AArch64.Entry (regionDR fnR []) fnR.entry (l.setPC fnR.entry) := by
       rw [hset, hdom, hent]; exact heL
-    have hprotL' : A64.Protected codeL ((A64.Sig.spec fnL.sig T).perm a l) := by
+    have hprotL' : NoCompiler.ISA.AArch64.Protected codeL ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a l) := by
       intro x hx hmem
       have hmemD : (regionDL fnL []).mem x := by
         rw [hDL]
         simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
         exact hmem
       exact hprotL x hx hmemD
-    have hprotR' : A64.Protected codeR ((A64.Sig.spec fnL.sig T).perm a l) := by
+    have hprotR' : NoCompiler.ISA.AArch64.Protected codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnL.sig T).perm a l) := by
       intro x hx hmem
       have hmemD : (regionDL fnL []).mem x := by
         rw [hDL, ← hDLR]
@@ -1226,37 +1226,37 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
       exact hprotL x hx hmemD
     have hokL := htL
     have hokR := htR
-    simp only [A64.Rel.typedLeafOk, Bool.and_eq_true, Bool.not_eq_true'] at hokL hokR
-    have hmeetsL := A64.Fn.check_sound fnL codeL T hokL.1.1 hcalL hokL.2
-    have hmeetsR := A64.Fn.check_sound fnR codeR T hokR.1.1 hcalR hokR.2
-    have hpR := A64.Rel.sigWeaker_sound hweak hpL fnR.entry
-    have hmR := A64.Rel.mapped_weaker hweak hpL fnR.entry hmL
-    have hprotR := A64.Rel.protected_weaker hweak hpL fnR.entry hprotR'
-    have hpe := A64.Rel.checkUV_sound hrel htab
-    have hpreX : A64.Rel.PreU codeL (regionDL fnL []) codeR (regionDR fnR []) fnR.entry X l :=
-      ⟨A64.Rel.sigPre2_sound hsigP hpL hpR,
-        A64.Rel.uniFrom_of_typed htL htR huni heL hpL hmL heR hpR hmR⟩
-    have hequiv := A64.Rel.equiv_of_meets hmeetsL hmeetsR hpe l a a heL hpL hmL heR hpR hmR
+    simp only [NoCompiler.ISA.AArch64.Rel.typedLeafOk, Bool.and_eq_true, Bool.not_eq_true'] at hokL hokR
+    have hmeetsL := NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnL codeL T hokL.1.1 hcalL hokL.2
+    have hmeetsR := NoCompiler.ISA.AArch64.Typed.Fn.check_sound fnR codeR T hokR.1.1 hcalR hokR.2
+    have hpR := NoCompiler.ISA.AArch64.Rel.sigWeaker_sound hweak hpL fnR.entry
+    have hmR := NoCompiler.ISA.AArch64.Rel.mapped_weaker hweak hpL fnR.entry hmL
+    have hprotR := NoCompiler.ISA.AArch64.Rel.protected_weaker hweak hpL fnR.entry hprotR'
+    have hpe := NoCompiler.ISA.AArch64.Rel.checkUV_sound hrel htab
+    have hpreX : NoCompiler.ISA.AArch64.Rel.PreU codeL (regionDL fnL []) codeR (regionDR fnR []) fnR.entry X l :=
+      ⟨NoCompiler.ISA.AArch64.Rel.sigPre2_sound hsigP hpL hpR,
+        NoCompiler.ISA.AArch64.Rel.uniFrom_of_typed htL htR huni heL hpL hmL heR hpR hmR⟩
+    have hequiv := NoCompiler.ISA.AArch64.Rel.equiv_of_meets hmeetsL hmeetsR hpe l a a heL hpL hmL heR hpR hmR
       hprotL' hprotR hpreX
     have hexR := hmeetsR a (l.setPC fnR.entry) heR hpR hmR hprotR
     obtain ⟨r0, hrunR_perm, _⟩ := Core.Exec.run hexR
     rw [hset] at hrunR_perm
-    have hrunR_top : A64.Rel.Run codeR (regionDR fnR []) l r0 := run_top_of_perm hrunR_perm
-    have hobs : (A64.Rel.obsOf X).Eq l l' r0 :=
+    have hrunR_top : NoCompiler.ISA.AArch64.Rel.Run codeR (regionDR fnR []) l r0 := run_top_of_perm hrunR_perm
+    have hobs : (NoCompiler.ISA.AArch64.Rel.obsOf X).Eq l l' r0 :=
       hequiv.2.2.2 l' r0 runLA (by rw [hset]; exact hrunR_top)
-    have hnoR : ∀ x, ¬ ((A64.Sig.spec fnR.sig T).perm a l).readable x := by
+    have hnoR : ∀ x, ¬ ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnR.sig T).perm a l).readable x := by
       simp only [noFpR, Bool.and_eq_true, beq_iff_eq] at hnofp
       exact (noFp_perm_false hnofp.1 hnofp.2 T a l).1
     have hretR : ¬ Machine.Dom.mem [(codeR.base, 4 * codeR.words.size)] (l.regs.read 30#5) := by
       rw [hDLR]; exact hretL
-    have hrunR_perm' : Core.Run (A64.Step codeR ((A64.Sig.spec fnR.sig T).perm a l))
-        (A64.InD [(codeR.base, 4 * codeR.words.size)]) l r0 := by
+    have hrunR_perm' : Core.Run (NoCompiler.ISA.AArch64.Step codeR ((NoCompiler.ISA.AArch64.Typed.Sig.spec fnR.sig T).perm a l))
+        (NoCompiler.ISA.AArch64.InD [(codeR.base, 4 * codeR.words.size)]) l r0 := by
       rw [← hDR]; exact hrunR_perm
     obtain ⟨r', hrunR', agR'⟩ := sim_noFp_run hbR hpureR hnoR (by rw [hpcL, ← hent, hcRb]; simp)
       hretR ag hrunR_perm'
     have ⟨hflL, hauxL, hg31L⟩ := noFlagsAux_run hpureL hretL (hDL ▸ runLA)
     have ⟨hflR, hauxR, hg31R⟩ := noFlagsAux_run hpureR hretR hrunR_perm'
-    have ag0 : AgM A64.Lower.isa Z l' r0 :=
+    have ag0 : AgM NoCompiler.ISA.AArch64.Lowering.isa Z l' r0 :=
       agm_of_obsEq houts hzone hobs (hflL.trans hflR.symm) (hauxL.trans hauxR.symm)
         (hg31L.trans hg31R.symm)
     refine ⟨r', ?_, agm_trans ag0 agR'⟩
@@ -1266,7 +1266,7 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
 /-- Single-region whole-program refinement for AArch64 (`refineMM` on `[typedSeg ...]`),
     matching RV64's `refineMR` signature for shared single-region templates. -/
 theorem refineMR {E : SysEnv} {imgL imgR : A64Image} {P : Dom} {s0 r0 : Arm64.State}
-    {Z : Word → Prop} {codeL codeR : Code} {fnL fnR : A64.Fn} {X : Rel.Cert} (T : Typed.TokEnv)
+    {Z : Word → Prop} {codeL codeR : Code} {fnL fnR : NoCompiler.ISA.AArch64.Typed.Fn} {X : Rel.Cert} (T : Typed.TokEnv)
     (hchk : regionChecks codeL codeR fnL fnR X = true)
     (htab : TableOk X.table)
     (houts : outsAll X = true)
@@ -1278,7 +1278,7 @@ theorem refineMR {E : SysEnv} {imgL imgR : A64Image} {P : Dom} {s0 r0 : Arm64.St
     (hent : fnR.entry = fnL.entry)
     (hfetch : ∀ pc, ¬ (regionDL fnL []).mem pc → imgL.fetch pc = imgR.fetch pc)
     (hsub : ∀ pc, (regionDL fnL []).mem pc → P.mem pc)
-    (ag0 : AgM A64.Lower.isa Z s0 r0)
+    (ag0 : AgM NoCompiler.ISA.AArch64.Lowering.isa Z s0 r0)
     (hsafe : FaultFreeS (stepM E imgL) (inP P) s0)
     (hterm : TermS (stepM E imgL) (inP P) s0)
     (hcfi : CfiHyp E imgL P s0 (regionDL fnL []) fnL.entry)
@@ -1344,7 +1344,7 @@ theorem sysHyp_of_local {E : SysEnv} {imgL imgR : A64Image} {P : Dom} {s0 : Arm6
         change imgL.fetch l.pc = some (.system false 0#16) at hh
         change imgL.fetch l.pc = some i at hf
         rw [hh] at hf; cases hf
-        change A64.Lower.lower (.system false 0#16) = some ops at hlo
+        change NoCompiler.ISA.AArch64.Lowering.lower (.system false 0#16) = some ops at hlo
         rw [lower_svc_none] at hlo; cases hlo
       · exact ⟨hl, rfl⟩)
     (fun r hh hl => .inr ⟨hh, hl, rfl⟩)
@@ -1406,32 +1406,32 @@ def SpHypM (E : SysEnv) (imgL : A64Image) (P : Dom) (s0 : Arm64.State) (D : Dom)
 def MissRestM (E : SysEnv) (imgL : A64Image) (P : Dom) (s0 : Arm64.State) (D : Dom)
     (Z : Word → Prop) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → ¬ D.mem l.pc →
-    ∀ i ops, imgL.fetch l.pc = some i → A64.Lower.lower i = some ops →
+    ∀ i ops, imgL.fetch l.pc = some i → NoCompiler.ISA.AArch64.Lowering.lower i = some ops →
       isSpLoad i = false →
-      ∀ e ∈ (MOp.run A64.Lower.sem ops (A64.Lower.view l)).2, MissesRd Z e
+      ∀ e ∈ (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view l)).2, MissesRd Z e
 
-theorem spLoad_miss {i : Arm64.Instr} {ops : List A64.Lower.Op} {l : Arm64.State}
+theorem spLoad_miss {i : Arm64.Instr} {ops : List NoCompiler.ISA.AArch64.Lowering.Op} {l : Arm64.State}
     {Z : Word → Prop} {zhi : Nat}
     (hZ : ∀ x, Z x → x.toNat < zhi)
-    (hl : A64.Lower.lower i = some ops)
+    (hl : NoCompiler.ISA.AArch64.Lowering.lower i = some ops)
     (hspL : isSpLoad i = true)
     (h1 : zhi + 4096 ≤ l.sp.toNat) (h2 : l.sp.toNat + 32800 < 2 ^ 64) :
-    ∀ e ∈ (MOp.run A64.Lower.sem ops (A64.Lower.view l)).2, MissesRd Z e := by
+    ∀ e ∈ (MOp.run NoCompiler.ISA.AArch64.Lowering.sem ops (NoCompiler.ISA.AArch64.Lowering.view l)).2, MissesRd Z e := by
   intro e he
   have ldr_case : ∀ w size signed rt addr (off : Word),
       i = .ldr w size signed rt addr →
       (off + 4096#64).toNat < 36864 →
-      A64.ea l addr = l.sp + off → MissesRd Z e := by
+      NoCompiler.ISA.AArch64.ea l addr = l.sp + off → MissesRd Z e := by
     intro w size signed rt addr off hi hoff hea
     subst hi
-    have hlow : ops = A64.Lower.running ++ A64.Lower.load w size signed rt addr := by
-      simp [A64.Lower.lower, A64.Lower.mixedOp?, A64.Lower.memoryBody] at hl
+    have hlow : ops = NoCompiler.ISA.AArch64.Lowering.running ++ NoCompiler.ISA.AArch64.Lowering.load w size signed rt addr := by
+      simp [NoCompiler.ISA.AArch64.Lowering.lower, NoCompiler.ISA.AArch64.Lowering.mixedOp?, NoCompiler.ISA.AArch64.Lowering.memoryBody] at hl
       exact hl.symm
     subst hlow
-    rw [A64.Lower.running_run] at he
+    rw [NoCompiler.ISA.AArch64.Lowering.running_run] at he
     by_cases hrun : l.status = .Running
-    · rw [ite_eq_left hrun, A64.Lower.run_load] at he
-      have hm : e = .rd (A64.ea l addr) size.bytes := by
+    · rw [ite_eq_left hrun, NoCompiler.ISA.AArch64.Lowering.run_load] at he
+      have hm : e = .rd (NoCompiler.ISA.AArch64.ea l addr) size.bytes := by
         split at he
         · simpa using he
         · split at he <;> simp at he; exact he
@@ -1446,19 +1446,19 @@ theorem spLoad_miss {i : Arm64.Instr} {ops : List A64.Lower.Op} {l : Arm64.State
   have ldp_case : ∀ w signed rt1 rt2 addr (off : Word),
       i = .ldp w signed rt1 rt2 addr →
       (off + 4096#64).toNat < 36864 →
-      A64.ea l addr = l.sp + off → MissesRd Z e := by
+      NoCompiler.ISA.AArch64.ea l addr = l.sp + off → MissesRd Z e := by
     intro w signed rt1 rt2 addr off hi hoff hea
     subst hi
-    have hlow : ops = A64.Lower.running ++ A64.Lower.loadPair w signed rt1 rt2 addr := by
-      simp [A64.Lower.lower, A64.Lower.mixedOp?, A64.Lower.memoryBody] at hl
+    have hlow : ops = NoCompiler.ISA.AArch64.Lowering.running ++ NoCompiler.ISA.AArch64.Lowering.loadPair w signed rt1 rt2 addr := by
+      simp [NoCompiler.ISA.AArch64.Lowering.lower, NoCompiler.ISA.AArch64.Lowering.mixedOp?, NoCompiler.ISA.AArch64.Lowering.memoryBody] at hl
       exact hl.symm
     subst hlow
-    rw [A64.Lower.running_run] at he
+    rw [NoCompiler.ISA.AArch64.Lowering.running_run] at he
     by_cases hrun : l.status = .Running
-    · rw [ite_eq_left hrun, A64.Lower.run_loadPair] at he
+    · rw [ite_eq_left hrun, NoCompiler.ISA.AArch64.Lowering.run_loadPair] at he
       split at he
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-        have hsz : (A64.Lower.loadPairSize w signed).bytes ≤ 8 := by
+        have hsz : (NoCompiler.ISA.AArch64.Lowering.loadPairSize w signed).bytes ≤ 8 := by
           cases w <;> cases signed <;> decide
         rcases he with he1 | he2
         · rw [he1]; intro k hk hz
@@ -1469,33 +1469,33 @@ theorem spLoad_miss {i : Arm64.Instr} {ops : List A64.Lower.Op} {l : Arm64.State
         · rw [he2]; intro k hk hz
           have hkz := hZ _ hz
           rw [hea] at hkz
-          have hadd : l.sp + off + BitVec.ofNat 64 (A64.Lower.loadPairSize w signed).bytes +
+          have hadd : l.sp + off + BitVec.ofNat 64 (NoCompiler.ISA.AArch64.Lowering.loadPairSize w signed).bytes +
               BitVec.ofNat 64 k =
-              l.sp + off + BitVec.ofNat 64 ((A64.Lower.loadPairSize w signed).bytes + k) := by
+              l.sp + off + BitVec.ofNat 64 ((NoCompiler.ISA.AArch64.Lowering.loadPairSize w signed).bytes + k) := by
             rw [BitVec.add_assoc]; congr 1
             apply BitVec.eq_of_toNat_eq; simp
           rw [hadd] at hkz
           have := sp_off_miss h1 h2 hoff
-            (k := (A64.Lower.loadPairSize w signed).bytes + k) (by omega)
+            (k := (NoCompiler.ISA.AArch64.Lowering.loadPairSize w signed).bytes + k) (by omega)
           omega
       · simp at he
     · rw [ite_eq_right hrun] at he; simp at he
   unfold isSpLoad at hspL
   split at hspL
   · exact ldr_case _ _ _ _ _ _ rfl (decide_eq_true_eq.mp hspL)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldr_case _ _ _ _ _ _ rfl (decide_eq_true_eq.mp hspL)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldr_case _ _ _ _ _ _ rfl (decide_eq_true_eq.mp hspL)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldr_case _ _ _ _ _ 0#64 rfl (by decide)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldp_case _ _ _ _ _ _ rfl (decide_eq_true_eq.mp hspL)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldp_case _ _ _ _ _ _ rfl (decide_eq_true_eq.mp hspL)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · exact ldp_case _ _ _ _ _ 0#64 rfl (by decide)
-      (by simp [A64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
+      (by simp [NoCompiler.ISA.AArch64.ea, Arm64.evalAddrMode, Arm64.State.readReg64])
   · cases hspL
 
 /-- **AArch64 H-miss from H-sp and H-miss-rest**, for a zone below `zhi`. -/

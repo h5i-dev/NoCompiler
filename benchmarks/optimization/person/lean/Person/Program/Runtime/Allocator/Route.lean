@@ -26,7 +26,7 @@ theorem hardware_to_random {candidate : Bool} {pick : Selector NoCompiler.Deploy
 /-- Compose the full boot certificate with the allocation interval, using
 the AMO and LR/SC semantics of the exact binaries. -/
 theorem boot_to_allocator_query {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
-    {s u v w x q : RV64Mixed.State} (valid : IOAdmitted pick)
+    {s u v w x q : NoCompiler.ISA.RV64.Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)
     (selected : pick (afterGrowth candidate).os s.integer = tidReply (afterGrowth candidate).os 1)

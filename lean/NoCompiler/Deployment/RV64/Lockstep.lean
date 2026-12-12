@@ -28,7 +28,7 @@ person's conv candidate placed in `__libc_freeres_fn` (`--place 0xdc344`).
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
-open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
+open NoCompiler.ISA.RV64.Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 section
@@ -39,9 +39,9 @@ variable {E : SysEnv} {imgL imgR : Image}
     a state equal but for memory in `Z`. -/
 theorem lockstep_step {C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
-    {l l' r : RV64Mixed.State} (hC : ¬ C.mem l.integer.pc)
+    {l l' r : NoCompiler.ISA.RV64.Mixed.State} (hC : ¬ C.mem l.integer.pc)
     (hmiss : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, MissesRd Z e)
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) l, MissesRd Z e)
     (hsys : imgL.fetch l.integer.pc = some (.ordinary, 0x00000073) →
       ∀ x, foot l.integer x → ¬ Z x)
     (ag : AgM Z l r) (st : stepM E imgL l l') : ∃ r', stepM E imgR r r' ∧ AgM Z l' r' := by
@@ -55,18 +55,18 @@ theorem lockstep_step {C : Dom} {Z : Word → Prop} {foot : NoCompiler.State →
     · exact agm_iff.mpr ⟨hloc Z _ _ agz (hsys f), hfp⟩
 
 /-- Running in `P` with the pc outside `C`. -/
-def Outside (P C : Dom) (u : RV64Mixed.State) : Prop := inP P u ∧ ¬ C.mem u.integer.pc
+def Outside (P C : Dom) (u : NoCompiler.ISA.RV64.Mixed.State) : Prop := inP P u ∧ ¬ C.mem u.integer.pc
 
-theorem outside_congr {P C : Dom} {Z : Word → Prop} {l r : RV64Mixed.State} (ag : AgM Z l r) :
+theorem outside_congr {P C : Dom} {Z : Word → Prop} {l r : NoCompiler.ISA.RV64.Mixed.State} (ag : AgM Z l r) :
     Outside P C l ↔ Outside P C r := by
   unfold Outside inP inDom; rw [agm_exit ag, agm_pc ag]
 
 private theorem lockstep_aux {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc) :
-    ∀ {a l : RV64Mixed.State}, Core.Steps (stepM E imgL) (Outside P C) a l → ∀ b,
+    ∀ {a l : NoCompiler.ISA.RV64.Mixed.State}, Core.Steps (stepM E imgL) (Outside P C) a l → ∀ b,
       (∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u → ∀ raw op,
         imgL.fetch u.integer.pc = some raw → decodeFetched raw = some op →
-        ∀ e ∈ RV64MixedLower.evs (raw.1, op) u, MissesRd Z e) →
+        ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) u, MissesRd Z e) →
       (∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u →
         imgL.fetch u.integer.pc = some (.ordinary, 0x00000073) → ∀ x, foot u.integer x → ¬ Z x) →
       AgM Z a b → ∃ r, Core.Steps (stepM E imgR) (Outside P C) b r ∧ AgM Z l r := by
@@ -87,10 +87,10 @@ private theorem lockstep_aux {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.
     but for memory in `Z`; the ends are again equal but for memory in `Z`. -/
 theorem lockstep_steps {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
-    {a b : RV64Mixed.State}
+    {a b : NoCompiler.ISA.RV64.Mixed.State}
     (hmiss : ∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u → ∀ raw op,
       imgL.fetch u.integer.pc = some raw → decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) u, MissesRd Z e)
+      ∀ e ∈ NoCompiler.ISA.RV64.Lowering.Mixed.evs (raw.1, op) u, MissesRd Z e)
     (hsys : ∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u →
       imgL.fetch u.integer.pc = some (.ordinary, 0x00000073) → ∀ x, foot u.integer x → ¬ Z x)
     (ag : AgM Z a b) :
@@ -98,7 +98,7 @@ theorem lockstep_steps {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.State 
       ∃ r, Core.Steps (stepM E imgR) (Outside P C) b r ∧ AgM Z l r :=
   fun _ run => lockstep_aux hloc hfetch run b hmiss hsys ag
 
-variable {P : Dom} {s0 : RV64Mixed.State}
+variable {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
 
 /-- **No reached state in `C`** from H-cfi with the entry outside `C`: the start is not in `C`
     and no step from a reached state outside `C` lands in `C`. -/
@@ -122,7 +122,7 @@ theorem avoid_of_cfi {C : Dom} {e : Word} (hcfi : CfiHyp E imgL P s0 C e) (he : 
     totally refined by the right one from any start equal but for memory in `Z`; the final
     states are equal but for memory in `Z`. -/
 theorem lockstep_refine {C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
-    {t0 : RV64Mixed.State}
+    {t0 : NoCompiler.ISA.RV64.Mixed.State}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
     (havoid : ∀ l, ReachedM E imgL P s0 l → inP P l → ¬ C.mem l.integer.pc)
     (hmiss : MissHypM E imgL P s0 C Z) (hsys : SysMissHyp E imgL P s0 foot Z)

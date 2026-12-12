@@ -6,7 +6,7 @@ import NoCompiler.Typed.Semantics.Ends
 
 The names of `NoCompiler/ISA/RV64/Typed/Exit.lean` on ARMv7E-M; the policy algebra is
 ISA-independent (`NoCompiler/Typed/Semantics/Ends.lean`). Bare metal: there is no process to
-end, so `Exited` is `False` and `Ends pol` is `Returned` for every policy. `Armv7em.Spec.Done`
+end, so `Exited` is `False` and `Ends pol` is `Returned` for every policy. `NoCompiler.ISA.Armv7EM.Spec.Done`
 is `Ends .returns`: `MeetsTotal.returns`; with `MeetsTotalWith.mono`, also `.mayExit`
 (`MeetsTotal.ends`), the statement the three ISAs share. A halted core is not an exit: a run
 that halts does not meet either policy.
@@ -15,37 +15,37 @@ namespace NoCompiler.ISA.Armv7EM.Typed
 
 open NoCompiler.Typed (ExitPolicy Meaning)
 
-variable (prof : Armv7em.Profile) (c : Armv7em.Code) (D : Armv7em.Dom32)
-  (entry : Armv7em.Addr32) (T : Armv7em.TokEnv32) (σ : NoCompiler.Typed.Sig)
+variable (prof : NoCompiler.ISA.Armv7EM.Profile) (c : NoCompiler.ISA.Armv7EM.Code) (D : NoCompiler.ISA.Armv7EM.Dom32)
+  (entry : NoCompiler.ISA.Armv7EM.Addr32) (T : NoCompiler.ISA.Armv7EM.Typed.TokEnv32) (σ : NoCompiler.Typed.Sig)
 
 /-- The run returned: running, at `lr & ~1`, IT state clear, callee-saved registers preserved,
     the exit conditions. -/
-def Returned (a : NoCompiler.Logic.Val × Armv7em.TokFp32) (s s' : Armv7em.State) : Prop :=
-  s'.halted = false ∧ s'.pc = Armv7em.returnPc (s.reg Armv7em.Reg4.lr) ∧ s'.itState = 0#8 ∧
-    Armv7em.Preserved s s' ∧ (Armv7em.Sig32.spec σ T).post a s s'
+def Returned (a : NoCompiler.Logic.Val × NoCompiler.ISA.Armv7EM.Typed.TokFp32) (s s' : NoCompiler.ISA.Armv7EM.State) : Prop :=
+  s'.halted = false ∧ s'.pc = NoCompiler.ISA.Armv7EM.returnPc (s.reg NoCompiler.ISA.Armv7EM.Reg4.lr) ∧ s'.itState = 0#8 ∧
+    NoCompiler.ISA.Armv7EM.Preserved s s' ∧ (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).post a s s'
 
 /-- The run ended the process: never, on bare metal. -/
-def Exited (_ : Armv7em.State) : Prop := False
+def Exited (_ : NoCompiler.ISA.Armv7EM.State) : Prop := False
 
 /-- How a run ends under the policy `pol`. -/
-abbrev Ends (pol : ExitPolicy) : NoCompiler.Logic.Val × Armv7em.TokFp32 → Armv7em.State →
-    Armv7em.State → Prop :=
+abbrev Ends (pol : ExitPolicy) : NoCompiler.Logic.Val × NoCompiler.ISA.Armv7EM.Typed.TokFp32 → NoCompiler.ISA.Armv7EM.State →
+    NoCompiler.ISA.Armv7EM.State → Prop :=
   NoCompiler.Typed.Ends (Returned T σ) Exited pol
 
 /-- ⟦σ⟧, total, with the memory frame, as a function of the end condition. -/
-def meaningTotal : Meaning (NoCompiler.Logic.Val × Armv7em.TokFp32) Armv7em.State where
-  Meets P := ∀ a s, Armv7em.Entry D entry s → (Armv7em.Sig32.spec σ T).pre a s →
-    Armv7em.Protected c ((Armv7em.Sig32.spec σ T).perm a s) →
-    Armv7em.Exec prof c ((Armv7em.Sig32.spec σ T).perm a s) D
-      (fun s' => P a s s' ∧ Armv7em.Frame ((Armv7em.Sig32.spec σ T).perm a s) s.mem s'.mem) s
+def meaningTotal : Meaning (NoCompiler.Logic.Val × NoCompiler.ISA.Armv7EM.Typed.TokFp32) NoCompiler.ISA.Armv7EM.State where
+  Meets P := ∀ a s, NoCompiler.ISA.Armv7EM.Entry D entry s → (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).pre a s →
+    NoCompiler.ISA.Armv7EM.Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) →
+    NoCompiler.ISA.Armv7EM.Exec prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) D
+      (fun s' => P a s s' ∧ NoCompiler.ISA.Armv7EM.Frame ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) s.mem s'.mem) s
   mono hPQ h a s he hp hc := Core.Exec.mono (fun _ hq => ⟨hPQ a s _ hq.1, hq.2⟩) (h a s he hp hc)
 
 /-- ⟦σ⟧ with the frame, without termination, as a function of the end condition. -/
-def meaningPartial : Meaning (NoCompiler.Logic.Val × Armv7em.TokFp32) Armv7em.State where
-  Meets P := ∀ a s, Armv7em.Entry D entry s → (Armv7em.Sig32.spec σ T).pre a s →
-    Armv7em.Protected c ((Armv7em.Sig32.spec σ T).perm a s) →
-    Armv7em.ExecP prof c ((Armv7em.Sig32.spec σ T).perm a s) D
-      (fun s' => P a s s' ∧ Armv7em.Frame ((Armv7em.Sig32.spec σ T).perm a s) s.mem s'.mem) s
+def meaningPartial : Meaning (NoCompiler.Logic.Val × NoCompiler.ISA.Armv7EM.Typed.TokFp32) NoCompiler.ISA.Armv7EM.State where
+  Meets P := ∀ a s, NoCompiler.ISA.Armv7EM.Entry D entry s → (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).pre a s →
+    NoCompiler.ISA.Armv7EM.Protected c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) →
+    NoCompiler.ISA.Armv7EM.ExecP prof c ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) D
+      (fun s' => P a s s' ∧ NoCompiler.ISA.Armv7EM.Frame ((NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).perm a s) s.mem s'.mem) s
   mono hPQ h a s he hp hc n :=
     Core.ReachP.mono (fun _ hq => ⟨hq.1, hPQ a s _ hq.2.1, hq.2.2⟩) (h a s he hp hc n)
 
@@ -63,10 +63,10 @@ theorem Ends.mono {p q : ExitPolicy} (hpq : p ≤ q) {a s s'} (h : Ends T σ p a
     Ends T σ q a s s' :=
   NoCompiler.Typed.Ends.mono hpq h
 
-/-- `Armv7em.Spec.Done` is `Ends .returns`. -/
+/-- `NoCompiler.ISA.Armv7EM.Spec.Done` is `Ends .returns`. -/
 theorem done_iff_ends {a s s'} :
-    (Armv7em.Sig32.spec σ T).Done a s s' ↔ Ends T σ .returns a s s' := by
-  simp only [Armv7em.Spec.Done, Ends, NoCompiler.Typed.Ends, Returned,
+    (NoCompiler.ISA.Armv7EM.Typed.Sig32.spec σ T).Done a s s' ↔ Ends T σ .returns a s s' := by
+  simp only [NoCompiler.ISA.Armv7EM.Spec.Done, Ends, NoCompiler.Typed.Ends, Returned,
     ExitPolicy.not_allows_returns, false_and, or_false]
 
 theorem MeetsTotalWith.mono {p q : ExitPolicy} (hpq : p ≤ q)

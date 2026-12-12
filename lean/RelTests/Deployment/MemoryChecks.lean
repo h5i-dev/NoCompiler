@@ -34,9 +34,9 @@ theorem rvSumChecked :
   NoCompiler.ISA.RV64.Rel.check_sound (by decide +kernel)
 
 theorem armSumChecked :
-    A64.Rel.PartialEquiv armSumL (body armSumL) leftBase armSumR (body armSumR) rightBase
-      (A64.Rel.Pre armSumCert) (A64.Rel.obsOf armSumCert) :=
-  A64.Rel.check_sound (by decide +kernel)
+    NoCompiler.ISA.AArch64.Rel.PartialEquiv armSumL (body armSumL) leftBase armSumR (body armSumR) rightBase
+      (NoCompiler.ISA.AArch64.Rel.Pre armSumCert) (NoCompiler.ISA.AArch64.Rel.obsOf armSumCert) :=
+  NoCompiler.ISA.AArch64.Rel.check_sound (by decide +kernel)
 
 theorem rvCopyChecked :
     NoCompiler.ISA.RV64.Rel.PartialEquiv rvCopyL (body rvCopyL) leftBase rvCopyR (body rvCopyR) rightBase
@@ -44,9 +44,9 @@ theorem rvCopyChecked :
   NoCompiler.ISA.RV64.Rel.check_sound (by decide +kernel)
 
 theorem armCopyChecked :
-    A64.Rel.PartialEquiv armCopyL (body armCopyL) leftBase armCopyR (body armCopyR) rightBase
-      (A64.Rel.Pre armCopyCert) (A64.Rel.obsOf armCopyCert) :=
-  A64.Rel.check_sound (by decide +kernel)
+    NoCompiler.ISA.AArch64.Rel.PartialEquiv armCopyL (body armCopyL) leftBase armCopyR (body armCopyR) rightBase
+      (NoCompiler.ISA.AArch64.Rel.Pre armCopyCert) (NoCompiler.ISA.AArch64.Rel.obsOf armCopyCert) :=
+  NoCompiler.ISA.AArch64.Rel.check_sound (by decide +kernel)
 
 -- Semantic negative: the RV64 candidate writes to a different destination.
 example : NoCompiler.ISA.RV64.Rel.check rvCopyL (body rvCopyL) leftBase
@@ -54,7 +54,7 @@ example : NoCompiler.ISA.RV64.Rel.check rvCopyL (body rvCopyL) leftBase
     (body rvCopyR) rightBase rvCopyCert = false := by decide +kernel
 
 -- Semantic negative: the AArch64 candidate writes to a different destination.
-example : A64.Rel.check armCopyL (body armCopyL) leftBase
+example : NoCompiler.ISA.AArch64.Rel.check armCopyL (body armCopyL) leftBase
     { armCopyR with words := armCopyR.words.set! 1 0xf9000403 }
     (body armCopyR) rightBase armCopyCert = false := by decide +kernel
 

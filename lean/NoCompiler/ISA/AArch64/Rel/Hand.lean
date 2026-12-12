@@ -8,7 +8,8 @@ import NoCompiler.ISA.AArch64.Rel.Main
 refuted, as RV64's `Rel.checkVH` (`decH`). `nocompiler_equiv X assuming hs` uses it on AArch64
 (`Tactic/AArch64.lean`).
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
+open NoCompiler.ISA.AArch64.Typed
 open NoCompiler.Rel
 
 def checkVH (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert)
@@ -20,4 +21,4 @@ theorem checkVH_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs
     PartialEquiv cL DL eL cR DR eR (Pre X) (obsOf X) :=
   checkWith_sound (decH_sound hh (refutesV_sound ht)) h
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel

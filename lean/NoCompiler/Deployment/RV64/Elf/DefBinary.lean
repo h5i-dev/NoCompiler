@@ -32,7 +32,7 @@ as `nocompiler equiv prove` level 2 writes it): `NAME.parsed : Image.parse NAME.
 NAME.image` and `NAME.binding : Image.rvBind NAME.image ADDR NAME.code = true` (no mixed-width
 image: `img`, `get`, `fetch_eq` are RV64 only).
 
-ARMv7E-M / Thumb-2 (`e_machine` 40), ELF32 little-endian: `code` is an `Armv7em.Code` of
+ARMv7E-M / Thumb-2 (`e_machine` 40), ELF32 little-endian: `code` is an `NoCompiler.ISA.Armv7EM.Code` of
 halfwords (the range a positive multiple of 2 bytes; a symbol's Thumb bit is dropped), `entry`
 and `dom` are 32-bit, and the binding is the deployment one, as on AArch64: `NAME.parsed` and
 `NAME.binding : Image.thumbBind NAME.image ADDR NAME.code = true` (`Image.thumbBind_loaded` turns
@@ -198,16 +198,16 @@ noncomputable def elfBytes : ByteArray := treeBytes {d} elfSize elfTree
 def elfSha256 : String := {repr sha}
 
 /-- The function's {if thumb then "halfwords" else "words"} at {hexN lo} (untrusted until `binding`). -/
-" ++ (if thumb then s!"def code : NoCompiler.Armv7em.Code := ⟨{hexN lo}#32, #[{ws}]⟩
-def entry : NoCompiler.Armv7em.Addr32 := {hexN lo}#32
-def dom : NoCompiler.Armv7em.Dom32 := [({hexN lo}#32, {len})]
+" ++ (if thumb then s!"def code : NoCompiler.ISA.Armv7EM.Code := ⟨{hexN lo}#32, #[{ws}]⟩
+def entry : NoCompiler.ISA.Armv7EM.Addr32 := {hexN lo}#32
+def dom : NoCompiler.ISA.Armv7EM.Dom32 := [({hexN lo}#32, {len})]
 " else s!"def code : Code := ⟨{hexN lo}#64, #[{ws}]⟩
 def entry : Word := {hexN lo}#64
 def dom : Dom := [({hexN lo}#64, {len})]
 ")
   let rv := s!"
 /-- The executable segment (file offset {t0}, {ts} bytes at {base}) as a code image. -/
-noncomputable def img : RV64Mixed.Image := textImage elfBytes {base} {t0} {ts}
+noncomputable def img : NoCompiler.ISA.RV64.Mixed.Image := textImage elfBytes {base} {t0} {ts}
 noncomputable def get : Nat → Option Byte := treeGet {d} elfTree {t0} {ts} elfSize
 theorem fetch_eq : img.fetch = fetchG get {base} :=
   fetch_textImage_tree {d} elfSize elfTree {base} {t0} {ts}

@@ -97,7 +97,7 @@ partial def joinPoints (p : Expr) (pt : Nat → TacticM Expr) (start len : Nat) 
 
 /-- The checker a goal `… = true` runs, by its head: the parts theorem (`check_of_parts_n`), its
     arguments before the size, the size, and the point check. RV64 (`ISA.RV64.Typed.Fn.check f c`),
-    AArch64 (`A64.Fn.check f c`) and ARMv7E-M (`Armv7em.Fn.check prof f c`); the ISA modules
+    AArch64 (`NoCompiler.ISA.AArch64.Typed.Fn.check f c`) and ARMv7E-M (`NoCompiler.ISA.Armv7EM.Typed.Fn.check prof f c`); the ISA modules
     (`NoCompiler.Tactic.AArch64`, `.Armv7EM`) need not be imported by this one. -/
 def checkShape (lhs : Expr) : MetaM (Name × Array Expr × Expr × Expr) := do
   let args := lhs.getAppArgs
@@ -105,14 +105,14 @@ def checkShape (lhs : Expr) : MetaM (Name × Array Expr × Expr × Expr) := do
   | some ``Fn.check, 2 =>
     return (``Fn.check_of_parts_n, args, mkApp (mkConst ``Fn.size) args[0]!,
       mkApp2 (mkConst ``Fn.instr) args[0]! args[1]!)
-  | some `NoCompiler.A64.Fn.check, 2 =>
-    return (`NoCompiler.A64.Fn.check_of_parts_n, args,
-      mkApp (mkConst `NoCompiler.A64.Fn.size) args[0]!,
-      mkApp2 (mkConst `NoCompiler.A64.Fn.instr) args[0]! args[1]!)
-  | some `NoCompiler.Armv7em.Fn.check, 3 =>
-    return (`NoCompiler.Armv7em.Fn.check_of_parts_n, args,
-      mkApp (mkConst `NoCompiler.Armv7em.Fn.size) args[1]!,
-      mkApp3 (mkConst `NoCompiler.Armv7em.Fn.instrOk) args[0]! args[1]! args[2]!)
+  | some `NoCompiler.ISA.AArch64.Typed.Fn.check, 2 =>
+    return (`NoCompiler.ISA.AArch64.Typed.Fn.check_of_parts_n, args,
+      mkApp (mkConst `NoCompiler.ISA.AArch64.Typed.Fn.size) args[0]!,
+      mkApp2 (mkConst `NoCompiler.ISA.AArch64.Typed.Fn.instr) args[0]! args[1]!)
+  | some `NoCompiler.ISA.Armv7EM.Typed.Fn.check, 3 =>
+    return (`NoCompiler.ISA.Armv7EM.Typed.Fn.check_of_parts_n, args,
+      mkApp (mkConst `NoCompiler.ISA.Armv7EM.Typed.Fn.size) args[1]!,
+      mkApp3 (mkConst `NoCompiler.ISA.Armv7EM.Typed.Fn.instrOk) args[0]! args[1]! args[2]!)
   | _, _ => throwError "nocompiler: expected `Fn.check … = true` (RV64, AArch64 or ARMv7E-M){indentExpr lhs}"
 
 /-- Prove `Fn.check f c = true` (`f`, `c` closed but for the proofs `xs`) part by part. -/

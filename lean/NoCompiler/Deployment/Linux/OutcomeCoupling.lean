@@ -18,7 +18,7 @@ inductive CoupledOutcome {OS : Type} (Z : Word → Prop) (osRel : OS → OS → 
   | unsupported (number : Word) : CoupledOutcome Z osRel (.unsupported number) (.unsupported number)
   | fault : CoupledOutcome Z osRel .fault .fault
 
-private theorem returned_agm {Z : Word → Prop} {l r : RV64Mixed.State}
+private theorem returned_agm {Z : Word → Prop} {l r : NoCompiler.ISA.RV64.Mixed.State}
     (related : AgM Z l r) (e : Effects) (events : List Event)
     (copy : ∀ c ∈ e.copies, ∀ x, ¬ Z x →
       (c.1.base.toNat ≤ x.toNat ∧ x.toNat < c.1.base.toNat + c.1.size) →
@@ -37,7 +37,7 @@ private theorem returned_agm {Z : Word → Prop} {l r : RV64Mixed.State}
     rw [trace]
   · exact exit
 
-private theorem exited_agm {Z : Word → Prop} {l r : RV64Mixed.State}
+private theorem exited_agm {Z : Word → Prop} {l r : NoCompiler.ISA.RV64.Mixed.State}
     (related : AgM Z l r) (status : Word) (events : List Event) :
     AgM Z {l with integer :=
         {l.integer.halt status with trace := l.integer.trace ++ events ++ [.exit status]}}

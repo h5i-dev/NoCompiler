@@ -25,7 +25,7 @@ open NoCompiler.Deployment.RV64
     `RegionEqVZ`, the original at `eL` in `DL`, the candidate entered at `eR` in `DR` from the
     same state. -/
 def RegionEqVZO (cL cR : Code) (DL DR : Dom) (eL eR : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : RV64MixedLower.Reg → Bool) (N : Nat) :
+    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
     Prop :=
   ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry DL eL l → Entry DR eR (l.setPc eR) →
     P Z l → NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z (l.setPc eR) r →
@@ -33,7 +33,7 @@ def RegionEqVZO (cL cR : Code) (DL DR : Dom) (eL eR : Word)
       ∀ l', Core.Run (stepOf cL) (inDom DL) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom DR) r r' ∧
           MAgree V (fun _ => true) (fun x => Z x ∨ (Spec.stackRegion l N).mem x)
-            (RV64.Lower.view l') (RV64.Lower.view r')
+            (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- The typed precondition with the candidate's readable bytes (at its entry `eR`) outside `Z`. -/
 def sigPreRdVO (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
@@ -62,7 +62,7 @@ theorem regionEqVZO_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} 
     have h0 := run_regs0 hr1
     simpa [lR, State.setPc] using h0
   have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
-      (RV64.Lower.view l') (RV64.Lower.view r1) :=
+      (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) hr1_0 hob

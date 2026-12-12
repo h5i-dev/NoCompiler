@@ -6,7 +6,7 @@ address width `w` (64 for RV64 and AArch64, 32 for ARMv7E-M).
 * little-endian memory on `BitVec w → Byte` (`readLE`, `writeLE`), with the frame lemmas a
   load after a store needs.
 
-The ISAs keep their names (`NoCompiler.Region`, `Armv7em.Perm32`, …) as abbreviations of these.
+The ISAs keep their names (`NoCompiler.Region`, `NoCompiler.ISA.Armv7EM.Perm32`, …) as abbreviations of these.
 -/
 namespace NoCompiler.Machine
 abbrev Byte := BitVec 8

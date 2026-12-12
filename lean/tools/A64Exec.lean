@@ -1,22 +1,22 @@
-import NoCompiler.ISA.AArch64.Machine
+import NoCompiler.ISA.AArch64.Model.Machine
 import Std.Data.HashMap
 import A64Exec.Print
 
 /-
 The AArch64 execution tester's machine: a line protocol on stdin and
-stdout around the step relation the proofs are about, `NoCompiler.A64.Step c P`, run with
+stdout around the step relation the proofs are about, `NoCompiler.ISA.AArch64.Step c P`, run with
 upstream's compiled evaluator. Not a proof and not part of any trusted base: a test of the
 checker (crates/nocompiler-typed/tests/a64_exec.rs drives it).
 
-Each step does exactly what `A64.Step c P` requires, in its order: the status is `Running`,
-`A64.instrAt c pc` decodes an instruction of the image, `A64.InstrOk P i s` holds (decided on
-the definition, byte by byte), `A64.exec i s` is computed and its status is `Running`.
+Each step does exactly what `NoCompiler.ISA.AArch64.Step c P` requires, in its order: the status is `Running`,
+`NoCompiler.ISA.AArch64.instrAt c pc` decodes an instruction of the image, `NoCompiler.ISA.AArch64.InstrOk P i s` holds (decided on
+the definition, byte by byte), `NoCompiler.ISA.AArch64.exec i s` is computed and its status is `Running`.
 A run stops at a `stop` address (the return address, or an external function's entry, where
 the driving test models the callee) or reports why no step exists.
 
 Representation (speed only): upstream's register file and memory are functions, and each
 write wraps the previous one, so reads slow down along a run. After each step the driver
-reads the 31 registers back into a fresh table, and the bytes the step's `A64.access` says
+reads the 31 registers back into a fresh table, and the bytes the step's `NoCompiler.ISA.AArch64.access` says
 it writes back into a hash map behind a fresh `Memory`. The second relies on a store writing
 only the bytes of its access (what the frame lemmas of NoCompiler/A64/Sound prove, e.g.
 `memMono_writeSized`); a step of the profile without a write access leaves the memory as it
@@ -34,7 +34,7 @@ Commands (numbers are hexadecimal without prefix):
   clearperm             no permission
   stop A                add a stop address
   dom A N               add a range to the code region D: a step from a pc outside D (and not
-                        a stop address) is a fault, as `A64.Exec` stops at the first exit
+                        a stop address) is a fault, as `NoCompiler.ISA.AArch64.Exec` stops at the first exit
   run N                 at most N steps; answers
                           stop PC STEPS | fault STEPS MESSAGE | limit STEPS
   regs                  answers: regs x0..x30 sp pc nzcv v8lo..v15lo
@@ -87,13 +87,13 @@ structure M where
   cells : Std.HashMap (BitVec 64) (Option Arm64.Perm × BitVec 8) := {}
   perm : NoCompiler.Perm := ⟨[], []⟩
   stops : List (BitVec 64) := []
-  /-- The code region `D` of the result (`A64.InD`); empty: not checked. -/
+  /-- The code region `D` of the result (`NoCompiler.ISA.AArch64.InD`); empty: not checked. -/
   dom : List Region := []
 
 def M.memOf (cells : Std.HashMap (BitVec 64) (Option Arm64.Perm × BitVec 8)) : Arm64.Memory :=
   ⟨fun a => cells.get? a⟩
 
-/-- The instruction at `pc`: `A64.instrAt` (fetch from the image, decode), from the table. -/
+/-- The instruction at `pc`: `NoCompiler.ISA.AArch64.instrAt` (fetch from the image, decode), from the table. -/
 def M.instrAt (m : M) (pc : BitVec 64) : Option Arm64.Instr :=
   let off := (pc - m.code.base).toNat
   if off % 4 = 0 then (m.decoded[off / 4]?).join else none
@@ -124,7 +124,7 @@ inductive Outcome
   | limit
 
 /-- `InstrOk` / `ExtOk` of an access, decided on the definition; `what` names the instruction. -/
-def M.checkAccess (m : M) (pc : BitVec 64) (what : Unit → String) : A64.Access → Except String Unit
+def M.checkAccess (m : M) (pc : BitVec 64) (what : Unit → String) : NoCompiler.ISA.AArch64.Access → Except String Unit
   | .none => throw s!"instruction outside the profile at pc {hex pc.toNat}: {what ()}"
   | .pure => pure ()
   | .rd a n =>
@@ -140,18 +140,18 @@ def M.checkAccess (m : M) (pc : BitVec 64) (what : Unit → String) : A64.Access
 def inRegion (rs : List Region) (a : BitVec 64) (n : Nat) : Bool :=
   n == 0 || rs.any fun r => decide ((a - r.base).toNat + n ≤ r.size)
 
-/-- `svc #0` as the Linux model allows (`A64.linux`, `NoCompiler/A64/Env.lean`): exit and
+/-- `svc #0` as the Linux model allows (`NoCompiler.ISA.AArch64.linux`, `NoCompiler/A64/Env.lean`): exit and
     exit_group end the run; write of n bytes (its buffer readable) accepts min(n, 0x7ffff000);
     read of n bytes (its buffer writable) leaves the bytes that were there and returns as many. -/
 def M.svc (m : M) : Except String M := do
   let s := m.s
-  let x8 := (A64.xr s 8).toNat
-  let b := A64.xr s 1
-  let n := (A64.xr s 2).toNat
+  let x8 := (NoCompiler.ISA.AArch64.xr s 8).toNat
+  let b := NoCompiler.ISA.AArch64.xr s 1
+  let n := (NoCompiler.ISA.AArch64.xr s 2).toNat
   let ret (r : Nat) : M :=
     { m with s := { s with regs := compactRegs (s.regs.write 0#5 (BitVec.ofNat 64 r)),
                            pc := s.pc + 4#64 } }
-  if x8 = 93 ∨ x8 = 94 then pure { m with s := s.setStatus (.Exited (A64.xr s 0)) }
+  if x8 = 93 ∨ x8 = 94 then pure { m with s := s.setStatus (.Exited (NoCompiler.ISA.AArch64.xr s 0)) }
   else if x8 = 64 then
     if !inRegion (m.perm.rd ++ m.perm.wr) b n then
       throw s!"write(2) of {n} bytes at {hex b.toNat} outside the permission (pc {hex s.pc.toNat})"
@@ -162,7 +162,7 @@ def M.svc (m : M) : Except String M := do
     else pure (ret (min n 0x7ffff000))
   else throw s!"system call {x8} outside the Linux model (pc {hex s.pc.toNat})"
 
-/-- One step of `A64.Step m.code m.perm`, or why there is none: an upstream instruction
+/-- One step of `NoCompiler.ISA.AArch64.Step m.code m.perm`, or why there is none: an upstream instruction
     (`Step.exec`) or, where upstream decodes nothing, an extension instruction (`Step.ext`). -/
 def M.step (m : M) : Except String M := do
   let s := m.s
@@ -173,10 +173,10 @@ def M.step (m : M) : Except String M := do
     throw s!"pc {hex s.pc.toNat} is outside the code region (not a stop address)"
   if m.instrAt s.pc = some (.system false 0#16) then return ← m.svc
   let (acc, s', what) ← match m.instrAt s.pc with
-    | some i => pure (A64.access i s, A64.exec i s, fun (_ : Unit) => oneLine (toString (repr i)))
+    | some i => pure (NoCompiler.ISA.AArch64.access i s, NoCompiler.ISA.AArch64.exec i s, fun (_ : Unit) => oneLine (toString (repr i)))
     | none =>
-      match A64.extAt m.code s.pc with
-      | some e => pure (A64.extAccess e s, A64.Ext.exec e s, fun (_ : Unit) => oneLine (toString (repr e)))
+      match NoCompiler.ISA.AArch64.extAt m.code s.pc with
+      | some e => pure (NoCompiler.ISA.AArch64.extAccess e s, NoCompiler.ISA.AArch64.Ext.exec e s, fun (_ : Unit) => oneLine (toString (repr e)))
       | none => throw s!"no instruction of the image at pc {hex s.pc.toNat}"
   m.checkAccess s.pc what acc
   match s'.status with
@@ -293,7 +293,7 @@ def M.exec (m : M) (ws : List String) : Except String (M × Option String) := do
     | none => pure (m, some "none")
   | ["print", w] => do
     let w ← num w
-    match A64.decodeAll (BitVec.ofNat 32 w) with
+    match NoCompiler.ISA.AArch64.decodeAll (BitVec.ofNat 32 w) with
     | some (.inl i) =>
       match Print.print i with
       | some t => pure (m, some s!"text {t}")
@@ -302,7 +302,7 @@ def M.exec (m : M) (ws : List String) : Except String (M × Option String) := do
     | none => pure (m, some "none")
   | ["extdecode", w] => do
     let w ← num w
-    match A64.decodeAll (BitVec.ofNat 32 w) with
+    match NoCompiler.ISA.AArch64.decodeAll (BitVec.ofNat 32 w) with
     | some (.inl _) => pure (m, some "up")
     | some (.inr e) => pure (m, some s!"ext {Print.printExt e}")
     | none => pure (m, some "none")
@@ -310,25 +310,25 @@ def M.exec (m : M) (ws : List String) : Except String (M × Option String) := do
     -- the extension's execution of the word on the current state, outside any profile (the
     -- differential test of the extension's semantics)
     let w ← num w
-    match A64.decodeAll (BitVec.ofNat 32 w) with
-    | some (.inr e) => pure ({ m with s := A64.Ext.exec e m.s }, some "ok")
+    match NoCompiler.ISA.AArch64.decodeAll (BitVec.ofNat 32 w) with
+    | some (.inr e) => pure ({ m with s := NoCompiler.ISA.AArch64.Ext.exec e m.s }, some "ok")
     | _ => throw "not an extension instruction"
   | ["extmut", k, w] => do
     -- deliberately wrong semantics, for the differential test's mutation check only
     let k ← num k; let w ← num w
-    match A64.decodeAll (BitVec.ofNat 32 w) with
+    match NoCompiler.ISA.AArch64.decodeAll (BitVec.ofNat 32 w) with
     | some (.inr (.dot d)) =>
       let s := m.s
       let s' := match k with
-        | 1 => A64.Ext.Dot.exec { d with unsigned := !d.unsigned } s
+        | 1 => NoCompiler.ISA.AArch64.Ext.Dot.exec { d with unsigned := !d.unsigned } s
         | 2 =>
           let j : Fin 4 := match d.index with
             | none => 0
             | some x => ⟨(x.val + 1) % 4, Nat.mod_lt _ (by decide)⟩
-          A64.Ext.Dot.exec { d with index := some j } s
+          NoCompiler.ISA.AArch64.Ext.Dot.exec { d with index := some j } s
         | _ =>
           let old := s.readVReg128 d.rd
-          let t := A64.Ext.Dot.exec d s
+          let t := NoCompiler.ISA.AArch64.Ext.Dot.exec d s
           if d.q then t
           else t.writeVReg128 d.rd ((old.extractLsb' 64 64) ++ (t.readVReg128 d.rd).extractLsb' 0 64)
       pure ({ m with s := s' }, some "ok")

@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.SoundVecIns
 Shifts by an immediate (`simdImmShift`, `immh ≠ 0`): `shl`, `ushr`, `sshr`, and the widening
 `ushll`/`sshll` (`uxtl`/`sxtl`), as upstream's.
 -/
-namespace NoCompiler.A64.Rel
+namespace NoCompiler.ISA.AArch64.Rel
 open NoCompiler.Rel Arm64
 
 theorem shE_ok (immh : BitVec 4) (immb : BitVec 3) : okE (shE immh immb) = true := by
@@ -168,7 +168,7 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
     · rename_i hc
       simp only [Option.some.injEq] at hv; subst hv
       have h0' : (immh == 0#4) = true := by simp [h0]
-      rw [A64.exec, execInstWithSvc]
+      rw [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
       simp only [h0', if_true, hc.1, Bool.false_eq_true, if_false]
       simp only [hc.2]
       have hD : ∀ (d : BitVec 64), Cov ρ ((s.writeVReg128 rd (if q then d ++ d else d.zeroExtend 128)).advancePC)
@@ -192,7 +192,7 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
   have he := shE_ok immh immb
   obtain ⟨hsl, hsr, hsr0, hle⟩ := shE_shl immh immb h0
   have hlt : shE immh immb < 128 := by have := okE_le he; omega
-  rw [A64.exec, execInstWithSvc]
+  rw [NoCompiler.ISA.AArch64.exec, execInstWithSvc]
   simp only [h0', Bool.false_eq_true, if_false]
   simp only [] at hv
   split at hv
@@ -376,4 +376,4 @@ theorem cov_simdImmShift (C : Ctx ld ρ σ s p) (q op : Bool) (immh : BitVec 4) 
 
 end
 
-end NoCompiler.A64.Rel
+end NoCompiler.ISA.AArch64.Rel
