@@ -148,23 +148,4 @@ theorem inFrame_iff {Fr : Frame} (hfr : f.frame = some Fr) (hF0 : Fr.size ≠ 0)
   · rintro ⟨hx, r, hr, h1, h2⟩
     refine ⟨Fr, hfr, rfl, hF0, r, hr, ?_, ?_⟩ <;> rw [diff_toNat _ _ (by rw [hB]; exact hx), hB] <;> omega
 
-theorem mapM_some {α β : Type} {g : α → Option β} : ∀ {l : List α} {bs : List β},
-    l.mapM g = some bs → bs.length = l.length ∧ ∀ i (hi : i < l.length) (hb : i < bs.length),
-      g l[i] = some bs[i]
-  | [], bs, h => by simp at h; subst h; simp
-  | a :: l, bs, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind] at h
-    cases ha : g a with
-    | none => simp [ha] at h
-    | some b =>
-      cases hl : l.mapM g with
-      | none => simp [ha, hl] at h
-      | some bs' =>
-        simp [ha, hl] at h; subst h
-        obtain ⟨h1, h2⟩ := mapM_some hl
-        refine ⟨by simp [h1], fun i hi hb => ?_⟩
-        cases i with
-        | zero => simpa using ha
-        | succ i => simpa using h2 i (by simpa using hi) (by simpa using hb)
-
 end NoCompiler.Typed

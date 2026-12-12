@@ -1,10 +1,8 @@
+import NoCompiler.Typed.Soundness.Call
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Ret
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.AArch64.Ext.Lemmas
-import NoCompiler.Typed.Checker.Soundness.CallSpec
-import NoCompiler.Typed.Checker.Soundness.Addr
-import NoCompiler.Typed.Checker.Soundness.MemStore
-import NoCompiler.Typed.Checker.Soundness.CallStep
+import NoCompiler.Typed.Soundness.Address
 
 /-
 Calls (`bl`): the callee's whole run as one step of the caller.
