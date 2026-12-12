@@ -33,11 +33,7 @@ pub fn is_a64(s: &Side) -> bool {
 
 /// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "x0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("x0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {

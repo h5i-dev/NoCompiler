@@ -860,12 +860,14 @@ pub fn verify(
         right: right.into(),
         mode: prove::VerificationMode::Prove,
         keep: Some(dir.to_string_lossy().into_owned()),
-        outs: match l.machine {
-            EM_AARCH64 => "x0",
-            EM_ARM => "r0",
-            _ => "a0",
-        }
-        .into(),
+        outs: Some(
+            match l.machine {
+                EM_AARCH64 => "x0",
+                EM_ARM => "r0",
+                _ => "a0",
+            }
+            .into(),
+        ),
         kernel: nocompiler_typed::prove::kernel_only(),
         ..Default::default()
     };

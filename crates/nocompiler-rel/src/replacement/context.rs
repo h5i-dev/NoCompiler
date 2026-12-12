@@ -142,8 +142,8 @@ pub struct ReplacementOptions {
     pub low_segment: Option<String>,
     /// The region's stack zone: bytes below the entry `sp` the candidate may leave different,
     /// followed after the region by the stack map.
-    #[arg(long, default_value_t = 0)]
-    pub stack_zone: u64,
+    #[arg(long)]
+    pub stack_zone: Option<u64>,
     /// One function: annotated assembly for the original region, with the same function name as
     /// the candidate (its linked words must match the ELF region).
     #[arg(long, hide = true, value_name = "FILE.s")]
@@ -167,7 +167,7 @@ pub struct ReplacementOptions {
 
 impl ReplacementOptions {
     /// The first option given that only the replacement route takes.
-    pub fn first_set(&self) -> Option<&'static str> {
+    pub fn first_given(&self) -> Option<&'static str> {
         [
             ("--in-place", self.in_place),
             ("--certificate", self.certificate.is_some()),
@@ -178,7 +178,7 @@ impl ReplacementOptions {
             ("--kernel-scans", self.kernel_scans),
             ("--place", !self.place.is_empty()),
             ("--low-segment", self.low_segment.is_some()),
-            ("--stack-zone", self.stack_zone != 0),
+            ("--stack-zone", self.stack_zone.is_some()),
             ("--original-asm", self.original_asm.is_some()),
             ("--linked-candidate", self.linked_candidate.is_some()),
             ("--force", self.force),
@@ -311,7 +311,7 @@ impl VerifyArgs {
             kernel_scans: o.kernel_scans,
             place: o.place.first().cloned(),
             low_segment,
-            stack_zone: o.stack_zone,
+            stack_zone: o.stack_zone.unwrap_or(0),
             original_asm: o.original_asm.clone(),
             linked_candidate: o.linked_candidate.clone(),
             dead_regs: o.dead_regs.clone(),
