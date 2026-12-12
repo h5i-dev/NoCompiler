@@ -24,7 +24,7 @@ separation facts (modular gaps, from the typed capabilities) instead of an order
 - Left: `lean/Person/Fast/DataLD.lean` (generated replay data, builds in ~100 s) and
   `lean/Person/Fast/CheckLD.lean` (the replay check plus the gap rows; never built).
   `lean/Person/Fast/CoreLUAt.lean` (`valLU_core_at`: the cell value with the read span in place of
-  the order facts), `lean/PersonScan/LeftNestVisits.lean`, `lean/tools/QueryLD.lean`.
+  the order facts), `lean/PersonScan/LeftNestVisits.lean`. Row queries: `nocompiler-rel cert queries lean/Person/Fast/DataLD.lean --def replayFacts replayMapChecks replayMapUpdates replaySumTransitions --refute`.
   Not done: `visitsL`, `LeftCellOut`, the start from the entry.
 - Right: `visitsR` (`DisjointRightVisits`, `DisjointRightRepack`), the repack step, `RightCellArgs`,
   `RightCellBytes`. Not done: `RightCellOut` (byte → `convByte`, and `ShiftData` on the visit's
