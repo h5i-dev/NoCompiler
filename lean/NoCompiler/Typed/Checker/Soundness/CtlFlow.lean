@@ -12,7 +12,7 @@ open NoCompiler.Logic
 Soundness of the control transfers checked through the shared lowering
 (`NoCompiler/Typed/CtlFlow.lean`): the abstract domain's transfers (`CtlFlow.sound`), then one
 step of the checker (`Fn.ctl_step`), whose execution, permissions and successor come from
-`Generic.Transfer.checkInstruction_sound` and the RV64 lowering's correspondence.
+`NoCompiler.Machine.Transfer.checkInstruction_sound` and the RV64 lowering's correspondence.
 -/
 namespace NoCompiler.Typed.CtlFlow
 
@@ -73,44 +73,44 @@ theorem affine_maxVar {q : Q} {e : VExp 64 LReg} {ie : IExpr} (h : affine q e = 
     ie.maxVar ≤ q.S.maxVar := by
   unfold affine at h
   induction e generalizing ie with
-  | lit x => simp only [Generic.Affine.eval, Option.some.injEq] at h; subst h; simp [IExpr.maxVar, IExpr.lit]
+  | lit x => simp only [Typed.Affine.eval, Option.some.injEq] at h; subst h; simp [IExpr.maxVar, IExpr.lit]
   | reg r =>
     cases r with
-    | none => simp [Generic.Affine.eval, regIE] at h
+    | none => simp [Typed.Affine.eval, regIE] at h
     | some r => exact STy.reg_maxVar h
-  | pc => simp only [Generic.Affine.eval, Option.some.injEq] at h; subst h; simp [IExpr.maxVar, IExpr.lit]
+  | pc => simp only [Typed.Affine.eval, Option.some.injEq] at h; subst h; simp [IExpr.maxVar, IExpr.lit]
   | bin op a b ia ib =>
     cases op
     case add =>
-      cases ha : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
-      cases hb : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) b <;>
-        simp [Generic.Affine.eval, ha, hb] at h
+      cases ha : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
+      cases hb : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) b <;>
+        simp [Typed.Affine.eval, ha, hb] at h
       subst h; exact (IExpr.maxVar_bin (ia ha) (ib hb)).1
     case sub =>
-      cases ha : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
-      cases hb : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) b <;>
-        simp [Generic.Affine.eval, ha, hb] at h
+      cases ha : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
+      cases hb : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) b <;>
+        simp [Typed.Affine.eval, ha, hb] at h
       subst h; exact (IExpr.maxVar_bin (ia ha) (ib hb)).2
     case shl =>
-      cases b <;> simp [Generic.Affine.eval] at h
+      cases b <;> simp [Typed.Affine.eval] at h
       case lit sh =>
-        cases ha : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
+        cases ha : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
           simp [ha] at h
         subst h; rw [IExpr.maxVar_smul']; exact ia ha
-    all_goals simp [Generic.Affine.eval] at h
+    all_goals simp [Typed.Affine.eval] at h
   | not a ia =>
-    cases ha : Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
-      simp [Generic.Affine.eval, ha] at h
+    cases ha : Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) a <;>
+      simp [Typed.Affine.eval, ha] at h
     subst h
     exact (IExpr.maxVar_bin (by simp [IExpr.maxVar, IExpr.lit]) (ia ha)).2
-  | _ => simp [Generic.Affine.eval] at h
+  | _ => simp [Typed.Affine.eval] at h
 
 theorem affine_sound {q : Q} {s : State} {ι : Val} {S : STy} (hS : q.S = S)
     (hr : ∀ p ∈ S.regs, HasInt ι (s.reg p.1) p.2) (hpc : s.pc = q.pc)
     {e : VExp 64 LReg} {ie : IExpr} (h : affine q e = some ie) :
     HasInt ι (e.eval (RV64.Lower.view s)) ie := by
   subst hS
-  exact Generic.Affine.eval_sound (fun x => Generic.Affine.signedLiteral_sound x)
+  exact Typed.Affine.eval_sound (fun x => Typed.Affine.signedLiteral_sound x)
     (fun r x hrx => by
       cases r with
       | none => cases hrx
@@ -558,18 +558,18 @@ theorem step0_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {op : R
       · rename_i hk
         cases hs
         have hc : c.eval (RV64.Lower.view s) = true :=
-          Generic.Known.cond_sound (fun _ _ h => by cases h) (by simp [hpc])
+          NoCompiler.Machine.Known.cond_sound (fun _ _ h => by cases h) (by simp [hpc])
             (fun _ _ h => by cases h) hk
         exact ⟨RV64.Lower.view s, [], by simp [MOp.step, hc], ⟨s, ι', rfl, hpc, hI, hag⟩, by simp⟩
       · cases hs
     case setPc e =>
-      cases he : Generic.Known.eval (fun _ => none) q.pc (fun _ => none) e with
+      cases he : NoCompiler.Machine.Known.eval (fun _ => none) q.pc (fun _ => none) e with
       | none => rw [he] at hs; cases hs
       | some v =>
         rw [he] at hs
         cases hs
         have hv : e.eval (RV64.Lower.view s) = v :=
-          Generic.Known.eval_sound (fun _ _ h => by cases h) (by simp [hpc])
+          NoCompiler.Machine.Known.eval_sound (fun _ _ h => by cases h) (by simp [hpc])
             (fun _ _ h => by cases h) he
         refine ⟨RV64.Lower.view (s.setPc v), [], by simp [MOp.step, hv]; rfl,
           ⟨s.setPc v, ι', rfl, rfl, hI.setPc v, hag⟩, by simp⟩
@@ -660,7 +660,7 @@ theorem loadTmp_sound (hst : f.StructSpec) (k : Nat) (ι : Val) {q q' : Q} {acc 
   exact hok
 
 theorem sound (hst : f.StructSpec) (k : Nat) (ι : Val) :
-    Generic.Transfer.Sound (transfer f (f.rules k)) RV64.Lower.sem P (Holds f T P s0 ι0 F ι) where
+    NoCompiler.Machine.Transfer.Sound (transfer f (f.rules k)) RV64.Lower.sem P (Holds f T P s0 ι0 F ι) where
   step := by
     intro q q' op m hs hq
     obtain ⟨m0, v, h0, rfl⟩ := hq
@@ -700,7 +700,7 @@ theorem Fn.flow_step (hst : f.StructSpec) {c : Code} {D : Dom} {Qf : State → P
     (hd : D.mem s.pc) (hI : Inv f T P s0 ι0 S s ι F) (hi : c.instr s.pc = some i)
     (hpc : s.pc = f.pcOf k) (hk : Fn.flowOk f (f.rules k) k S i = true) : rn.R s := by
   obtain ⟨s', q', hok, hx, hq', hpost⟩ :=
-    Generic.Transfer.checkInstruction_sound RV64.Lower.isa (transfer f (f.rules k))
+    NoCompiler.Machine.Transfer.checkInstruction_sound RV64.Lower.isa (transfer f (f.rules k))
       (sound (T := T) (P := P) (s0 := s0) (ι0 := ι0) (F := F) hst k ι)
       (s := s) (q := ⟨S, f.pcOf k⟩)
       ⟨_, 0, ⟨s, ι, rfl, hpc, hI, fun _ _ => rfl⟩, (RV64.Lower.view_tmp_zero s).symm⟩ hk

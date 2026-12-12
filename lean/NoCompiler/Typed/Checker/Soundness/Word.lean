@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker
+import NoCompiler.Typed.Checker.State
 import NoCompiler.Logic.BitVec
 
 open NoCompiler.Logic

@@ -1,5 +1,5 @@
 import NoCompiler.Typed.Checker.Soundness.MemAccess
-import NoCompiler.Generic.TypedStore
+import NoCompiler.Typed.Point.Store
 
 open NoCompiler.Logic
 
@@ -36,13 +36,13 @@ theorem Field.holds_width {ι : Val} {m : Word → Byte} {b : BytesCap} {fd : Fi
     · rename_i h4; rw [if_neg h4]; exact_mod_cast hf.1
 
 /-- A field whose bytes are unchanged still holds (M6: the shared
-    `Generic.Typed.fieldHolds_of_agree`). -/
+    `Typed.fieldHolds_of_agree`). -/
 theorem field_congr' {ι : Val} {b : BytesCap} {fd : Field} {m m' : Word → Byte}
     (hf : Cap.Field.holds ι m b fd)
     (hm : ∀ j < fd.width, m (BitVec.ofInt 64 (b.base.eval ι + fd.off) + BitVec.ofNat 64 j) =
       m' (BitVec.ofInt 64 (b.base.eval ι + fd.off) + BitVec.ofNat 64 j)) :
     Cap.Field.holds ι m' b fd :=
-  Generic.Typed.fieldHolds_of_agree (k := 8) hf hm
+  Typed.fieldHolds_of_agree (k := 8) hf hm
 
 /-- The fields after a store hold in the memory after it. -/
 theorem storeFields_sound {S : STy} {ι : Val} {b : BytesCap} {a : IExpr} {w : Nat}
@@ -81,9 +81,9 @@ theorem storeFields_sound {S : STy} {ι : Val} {b : BytesCap} {a : IExpr} {w : N
         apply BitVec.eq_of_toNat_eq
         have := toNat_ofInt_of (a := b.base.eval ι + k) (by omega) (by omega)
         omega
-      have := Generic.Typed.fieldHolds_write (k := 8) (w := 64) (m := m) (V := val)
+      have := Typed.fieldHolds_write (k := 8) (w := 64) (m := m) (V := val)
         (f := { off := k, ty := t }) (b := b) (ι := ι) rfl h0 h2 rfl
-        (by simp only [Generic.Typed.fieldWidth, Bool.false_eq_true, ↓reduceIte]; omega) (fun _ => by simp only; omega)
+        (by simp only [Typed.fieldWidth, Bool.false_eq_true, ↓reduceIte]; omega) (fun _ => by simp only; omega)
         (fun _ => hv t rfl rfl) (fun h => by cases h)
       rw [hw] at this
       exact this
@@ -143,12 +143,12 @@ theorem Fn.storeE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' :
           refine ⟨by simp, by simp [Cap.exclusive, hk, hrw, nb], fun x => ?_⟩
           simp [Cap.fp, Cap.regions, hk, BytesCap.region, nb]
         · simp [upd, hdc]
-      have hr := Generic.Typed.FpRefines.map hupd
+      have hr := Typed.FpRefines.map hupd
       have hother := hI.valid.store_apart (m' := m') hI.sep hcm hex fun x hx =>
         writeLE_other _ _ _ _ _ (Nat.le_of_not_lt fun hlt => hx (by
           have := hfp _ hlt; rwa [add_ofNat_sub] at this))
       refine ⟨hI.facts, by simpa using hI.regs, hI.prot, ?_, hI.sep.refine hr, hI.stack.refine hr,
-        hI.perm.refine hr, Generic.Typed.nodup_map_ids (fun d hd => (hupd d hd).1) hI.ids,
+        hI.perm.refine hr, Typed.nodup_map_ids (fun d hd => (hupd d hd).1) hI.ids,
         by simpa using hI.sp, by simpa using hI.live, hI.depth, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
       · intro d' hd'
         obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'

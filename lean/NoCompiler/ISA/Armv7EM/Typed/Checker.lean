@@ -1,11 +1,11 @@
-import NoCompiler.Generic.TypedBindings
-import NoCompiler.Generic.TypedAccess
-import NoCompiler.Generic.TypedMemory
-import NoCompiler.Generic.Typed
+import NoCompiler.Typed.Point.Bindings
+import NoCompiler.Typed.Point.Access
+import NoCompiler.Typed.Point.Memory
+import NoCompiler.Typed.Point.Basic
 import NoCompiler.ISA.Armv7EM.Typed.Sem
 import NoCompiler.ISA.Armv7EM.BranchTransfer
-import NoCompiler.Generic.Affine
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Point.Affine
+import NoCompiler.Typed.Checker.State
 import NoCompiler.Core.Rank
 
 /-
@@ -47,12 +47,12 @@ structure FieldFact where
 def FieldFact.width (g : FieldFact) : Nat := if g.byte then 1 else 4
 
 /-- Abstract state at a program point. -/
-structure Ty extends Generic.Typed.Ty Reg4 where
+structure Ty extends Typed.Ty Reg4 where
   facts := []
   flags : Option Flags32 := none
   it : BitVec 8 := 0#8
   /-- 4-byte aligned stack slots at `sp₀ + c` (`-stack ≤ c < 0`, `4 ∣ c`) holding `int32(e)`. -/
-  slots4 : Generic.Typed.Slots Int := []
+  slots4 : Typed.Slots Int := []
   /-- Known fields of borrowed capabilities (`FieldFact`). -/
   fld : List FieldFact := []
   deriving DecidableEq, Repr
@@ -61,20 +61,20 @@ namespace Ty
 def reg (S : Ty) (r : Reg4) : Option IExpr := S.regs.lookup r
 
 def setReg (S : Ty) (r : Reg4) (e : IExpr) : Ty :=
-  { S with regs := Generic.Typed.setBinding S.regs r e }
+  { S with regs := Typed.setBinding S.regs r e }
 
 def dropReg (S : Ty) (r : Reg4) : Ty :=
-  { S with regs := Generic.Typed.dropBinding S.regs r }
+  { S with regs := Typed.dropBinding S.regs r }
 
 def addFacts (S : Ty) (ps : List Constr) : Ty :=
   { S with facts := ps ++ S.facts }
 
 def setSlot4 (S : Ty) (off : Int) (e : IExpr) : Ty :=
   -- Drop any slot overlapping [off, off + 4)
-  { S with slots4 := Generic.Typed.Slots.after S.slots4 4 (some off) 4 (some e) }
+  { S with slots4 := Typed.Slots.after S.slots4 4 (some off) 4 (some e) }
 
 def killSlots (S : Ty) (lo hi : Int) : Ty :=
-  { S with slots4 := Generic.Typed.Slots.keep S.slots4 4 lo hi }
+  { S with slots4 := Typed.Slots.keep S.slots4 4 lo hi }
 
 def clearSlots (S : Ty) : Ty := { S with slots4 := [] }
 
@@ -111,9 +111,9 @@ def knownTypedReg (S : Ty) (scratch : Option IExpr) (r : Reg) : Option Word32 :=
   (typedOperand S scratch r).bind constantWord
 
 def affine (S : Ty) (pc : Addr32) (e : Machine.VExp 32 Reg) (scratch : Option IExpr := none) : Option IExpr :=
-  match Generic.Known.eval (knownTypedReg S scratch) pc (fun _ => none) e with
+  match NoCompiler.Machine.Known.eval (knownTypedReg S scratch) pc (fun _ => none) e with
   | some x => some (.lit (Int.ofNat x.toNat))
-  | none => Generic.Affine.eval (fun x => .lit x.toInt) (typedOperand S scratch) (.lit (Int.ofNat pc.toNat)) e
+  | none => Typed.Affine.eval (fun x => .lit x.toInt) (typedOperand S scratch) (.lit (Int.ofNat pc.toNat)) e
 
 end Lower
 
@@ -415,11 +415,11 @@ def guardOk (H : List Constr) (b : Typed.Borrow) : Bool :=
     and naturally aligned to `align`. -/
 def capCovers (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) (needWrite : Bool) : Bool :=
   let H := f.hypsOf S
-  if !Generic.Typed.alignCheck (ent H) align ea then false
+  if !Typed.alignCheck (ent H) align ea then false
   else f.sig.borrow.any fun b =>
     match b.cap.kind with
     | .bytes bc =>
-      guardOk H b && Generic.Typed.byteAccessCheck (ent H) (!needWrite || bc.mode == .rw) bc ea (.lit (Int.ofNat width))
+      guardOk H b && Typed.byteAccessCheck (ent H) (!needWrite || bc.mode == .rw) bc ea (.lit (Int.ofNat width))
     | .token _ => false
 
 /-- Check if `[ea, ea + width)` lies within the stack region `[sp₀ - stack, sp₀)` and is aligned. -/
@@ -428,7 +428,7 @@ def stackCovers (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) : Bool :=
   | none => false
   | some sp =>
     let H := f.hypsOf S
-    Generic.Typed.alignCheck (ent H) align ea &&
+    Typed.alignCheck (ent H) align ea &&
     ent H (.le (sp.sub (.lit (Int.ofNat f.sig.stack))) ea) &&
     ent H (.le (ea.add (.lit (Int.ofNat width))) sp)
 
@@ -481,7 +481,7 @@ def fieldsAfterStore (f : Fn) (S : Ty) (ea : IExpr) (width : Nat) (value : Optio
       match b.cap.kind with
       | .bytes bc =>
         if bc.mode == .rw &&
-            Generic.Typed.byteAccessCheck (ent H) true bc ea (.lit (Int.ofNat width)) then
+            Typed.byteAccessCheck (ent H) true bc ea (.lit (Int.ofNat width)) then
           fieldsAfter S i c width value (ent H (.dvd 4 ea))
         else []
       | .token _ => []
@@ -495,7 +495,7 @@ def storeUpdate (f : Fn) (S : Ty) (ea : IExpr) (width align : Nat) (value : Opti
     let off := f.stackOffset? S ea width align
     let stored := off.bind fun c => if c % 4 == 0 then value else none
     -- a store outside every proved capability and outside the frame may hit a borrow
-    { S with slots4 := Generic.Typed.Slots.after S.slots4 4 off width stored,
+    { S with slots4 := Typed.Slots.after S.slots4 4 off width stored,
              fld := if off.isSome then S.fld else [] }
 
 /-- Check a symbolic store address and update the affected slot facts. -/
@@ -602,7 +602,7 @@ def applyCall (f : Fn) (S : Ty) (σg : Typed.Sig) (nextIt : BitVec 8) : Option T
           match bf.cap.kind with
           | .bytes bcf =>
             guardOk H bf &&
-            Generic.Typed.byteAccessCheck (ent H) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
+            Typed.byteAccessCheck (ent H) (bcg.mode == .ro || bcf.mode == .rw) bcf baseG lenG
           | .token _ => false
       | .token _ => false
     -- 3b. Pairwise separation for callee rw borrows (disjoint byte ranges when ≥ 2 borrows)
@@ -669,7 +669,7 @@ def assignTransfer (f : Fn) (S : Ty) (pc : Addr32) (dest : Reg4)
   if dest = Reg4.pc then none
   else some (match Lower.affine S pc value scratch with
     | some x => S.setReg dest x
-    | none => Fn.writeFresh S dest (f.transferFresh S reserve) (Generic.wordBound value))
+    | none => Fn.writeFresh S dest (f.transferFresh S reserve) (NoCompiler.Machine.wordBound value))
 
 theorem assignTransfer_lit (f : Fn) (S : Ty) (pc : Addr32) (dest : Reg4) (word : Word32) :
     f.assignTransfer S pc dest (.lit word) =
@@ -726,7 +726,7 @@ def reg (q : ValueFlow) : Lower.Reg → Option Word32
 def flag : Machine.FlagBit → Option Bool := fun _ => none
 
 def test (q : ValueFlow) (c : Machine.CExp 32 Lower.Reg) : Option Bool :=
-  Generic.Known.cond q.reg q.pc flag c
+  NoCompiler.Machine.Known.cond q.reg q.pc flag c
 
 def writeUnknowns (f : Fn) (reserve : Nat) (S : Ty) : List Lower.Reg → Option Ty
   | [] => some S
@@ -806,7 +806,7 @@ def calleeTarget (f : Fn) (q : ValueFlow) : Machine.VExp 32 Lower.Reg → Option
   | _ => none
 
 def knownTarget (f : Fn) (q : ValueFlow) (e : Machine.VExp 32 Lower.Reg) : Option Addr32 :=
-  match Generic.Known.eval q.reg q.pc flag e with
+  match NoCompiler.Machine.Known.eval q.reg q.pc flag e with
   | some pc => some pc
   | none => calleeTarget f q e
 
@@ -845,7 +845,7 @@ def step (f : Fn) (q : ValueFlow) : Lower.Op → Option ValueFlow
     some { q with ty := { q.ty with it := Lower.Flow.advance q.ty.it } }
   | op => if q.returning then none else stepLocal f q op
 
-def transfer (f : Fn) : Generic.Transfer 32 Lower.Reg Lower.Opaque ValueFlow where
+def transfer (f : Fn) : NoCompiler.Machine.Transfer 32 Lower.Reg Lower.Opaque ValueFlow where
   step := step f
   assume q c taken := if !q.returning && (q.test c == some (!taken)) then none else some q
 

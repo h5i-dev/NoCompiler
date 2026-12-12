@@ -16,7 +16,7 @@ open NoCompiler.Typed NoCompiler.Logic
 theorem pathCoverage {I W : Type} {target : Target I W State}
     {σ : Sig} {T : TokEnv} {X : Rel.Cert}
     (entry : target.Covers fun _ s => ∃ args resources, σ.Pre T args resources s)
-    (checked : NoCompiler.ISA.RV64.Rel.sigPreOk σ X.pre = true) :
+    (checked : NoCompiler.Rel.sigPreOk σ X.pre = true) :
     target.Covers fun _ s => X.Pre s := by
   intro a w legal
   obtain ⟨_,_,hs⟩ := entry a w legal

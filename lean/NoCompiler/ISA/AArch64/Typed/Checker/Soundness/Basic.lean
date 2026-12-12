@@ -1,11 +1,11 @@
-import NoCompiler.Generic.Typed
+import NoCompiler.Typed.Point.Basic
 import NoCompiler.ISA.AArch64.Lemmas
 import NoCompiler.ISA.AArch64.Rel.Lemmas
-import NoCompiler.Generic.TypedSlots
-import NoCompiler.Generic.TypedHeld
+import NoCompiler.Typed.Point.Slots
+import NoCompiler.Typed.Point.Held
 import NoCompiler.Core.Rank
-import NoCompiler.Typed.Checker.Soundness.Inv
-import NoCompiler.Typed.Checker.Soundness.Congr
+import NoCompiler.Typed.Soundness.State
+import NoCompiler.Typed.CapFacts
 
 /-
 The invariant of a checked AArch64 function at a point (`Holds`), and what carries it: the
@@ -52,7 +52,7 @@ theorem MemMono.trans {m m' m'' : Arm64.Memory} (h : MemMono m m') (h' : MemMono
 structure MemOk (f : Fn) (E : Env) (m : Arm64.Memory) : Prop where
   rd : ∀ a, E.s0.mem.canRead a 1 = true → m.canRead a 1 = true
   wr : ∀ a, E.s0.mem.canWrite a 1 = true → m.canWrite a 1 = true
-  caps : Generic.Typed.CapsValid E.T f.caps E.ι0 E.F (fun a => m.read8 a)
+  caps : Typed.CapsValid E.T f.caps E.ι0 E.F (fun a => m.read8 a)
   /-- No permission changed, no byte became lazily freed. -/
   mono : MemMono E.s0.mem m
   /-- Only bytes the run's permission may write changed. -/
@@ -65,37 +65,37 @@ structure MemOk (f : Fn) (E : Env) (m : Arm64.Memory) : Prop where
     and the allocator's units of the entry that miss the pool and the stack are still units
     (the signature's Q5). -/
 structure OwnOk (f : Fn) (E : Env) (own : List HCap) (m : Arm64.Memory) (ι : Val) (F : TokFp) : Prop where
-  valid : Generic.Typed.CapsValid E.T own ι F (fun a => m.read8 a)
-  sep : Generic.Typed.CapsSep own ι F
+  valid : Typed.CapsValid E.T own ι F (fun a => m.read8 a)
+  sep : Typed.CapsSep own ι F
   apart : ∀ c ∈ own, ∀ d ∈ f.caps, (c.cap.exclusive = true ∨ d.cap.exclusive = true) →
     ∀ x, c.cap.fp ι F x → ¬ d.cap.fp E.ι0 E.F x
   ids : (own.map (·.id)).Nodup ∧ ∀ c ∈ own, ∀ d ∈ f.caps, c.id ≠ d.id
-  perm : Generic.Typed.CapsPerm own ι F E.P0.readable E.P0.writable
-  stack : Generic.Typed.CapsIn own ι F fun x => ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x
-  pool : Generic.Typed.CapsIn own ι F (f.sig.pool E.ι0 E.F)
+  perm : Typed.CapsPerm own ι F E.P0.readable E.P0.writable
+  stack : Typed.CapsIn own ι F fun x => ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x
+  pool : Typed.CapsIn own ι F (f.sig.pool E.ι0 E.F)
   units : ∀ r, (E.T heapTok).unit (E.F heapTok) r →
     (∀ x, r.mem x → ¬ f.sig.pool E.ι0 E.F x ∧ ¬ (Spec.stackRegion E.s0 f.sig.stack).mem x) →
     (E.T heapTok).unit (F heapTok) r
   nofields : ∀ c ∈ own, ∀ b, c.cap.kind = .bytes b → b.fields = []
   excl : ∀ c ∈ own, c.cap.exclusive = true
 
-/-- The 8-byte stack slots hold in memory `m` (M6: the shared `Generic.Typed.SlotsHold`). -/
+/-- The 8-byte stack slots hold in memory `m` (M6: the shared `Typed.SlotsHold`). -/
 abbrev SlotsOk (f : Fn) (E : Env) (ι : Val) (m : Arm64.Memory) (sl : List (Int × IExpr)) : Prop :=
-  Generic.Typed.SlotsHold 64 8 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
+  Typed.SlotsHold 64 8 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
 
 /-- The 4-byte stack slots hold in memory `m` (their values modulo `2^32`). -/
 abbrev Slots4Ok (f : Fn) (E : Env) (ι : Val) (m : Arm64.Memory) (sl : List (Int × IExpr)) : Prop :=
-  Generic.Typed.SlotsHold 64 4 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
+  Typed.SlotsHold 64 4 1 f.sig.stack (reg E.s0 Reg.sp) (fun a => m.read8 a) sl ι
 
 theorem slotVal8 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
-    Generic.Typed.SlotVal 8 (fun x => m.read8 x) a e ι ↔ HasInt ι (m.read64 a) e := by
-  unfold Generic.Typed.SlotVal HasInt
+    Typed.SlotVal 8 (fun x => m.read8 x) a e ι ↔ HasInt ι (m.read64 a) e := by
+  unfold Typed.SlotVal HasInt
   rw [show Machine.readLE (fun x => m.read8 x) a 8 = (m.read64 a).toNat from Rel.readLE_view8 m a]
 
 theorem slotVal4 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
-    Generic.Typed.SlotVal 4 (fun x => m.read8 x) a e ι ↔
+    Typed.SlotVal 4 (fun x => m.read8 x) a e ι ↔
       ((m.read32 a).toNat : Int) % 2 ^ 32 = e.eval ι % 2 ^ 32 := by
-  unfold Generic.Typed.SlotVal
+  unfold Typed.SlotVal
   rw [show Machine.readLE (fun x => m.read8 x) a 4 = (m.read32 a).toNat from Rel.readLE_view4 m a]
 
 theorem SlotsOk.of {f : Fn} {E : Env} {ι : Val} {m : Arm64.Memory} {sl : List (Int × IExpr)}
@@ -111,8 +111,8 @@ theorem Slots4Ok.of {f : Fn} {E : Env} {ι : Val} {m : Arm64.Memory} {sl : List 
 
 /-- The type `S` describes state `s` under valuation `ι`. -/
 structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop where
-  regs : Generic.Typed.RegsHold S.regs (reg s) ι
-  facts : Generic.Typed.FactsHold S.facts ι
+  regs : Typed.RegsHold S.regs (reg s) ι
+  facts : Typed.FactsHold S.facts ι
   flags : FlagsOk ι S.flags s
   prot : ∀ x ∈ f.protectedVars, ι x = E.ι0 x
   mem : MemOk f E s.mem
@@ -129,7 +129,7 @@ structure Holds (f : Fn) (E : Env) (S : Ty) (s : Arm64.State) (ι : Val) : Prop 
   own : ∃ F, OwnOk f E S.own s.mem ι F
 
 /-- The capabilities are valid on entry. -/
-def Env.CapsOk (f : Fn) (E : Env) : Prop := Generic.Typed.CapsValid E.T f.caps E.ι0 E.F (mem E.s0)
+def Env.CapsOk (f : Fn) (E : Env) : Prop := Typed.CapsValid E.T f.caps E.ι0 E.F (mem E.s0)
 
 /-! ### Capabilities depend only on the variables they mention -/
 
@@ -437,7 +437,7 @@ theorem capVars_le {c : HCap} {x : Var} (hx : x ∈ capVars c.cap) : x ≤ STy.c
 theorem OwnOk.congr {f : Fn} {E : Env} {own : List HCap} {m : Arm64.Memory} {ι ι' : Val} {F : TokFp}
     (h : OwnOk f E own m ι F) (ho : ∀ c ∈ own, ∀ x ∈ capVars c.cap, ι x = ι' x) :
     OwnOk f E own m ι' F := by
-  have hr : Generic.Typed.Refines E.T F ι ι' own own := Generic.Typed.Refines.congr fun c hc =>
+  have hr : Typed.Refines E.T F ι ι' own own := Typed.Refines.congr fun c hc =>
     have fo := cap_congr (T := E.T) (F := F) (ho c hc)
     ⟨fun x hx => ((fo.1 x).2 hx), fun m hv => (fo.2 m).1 hv⟩
   exact ⟨h.valid.refine hr, h.sep.refine hr.fp, fun c hc d hd hex x hx => h.apart c hc d hd hex x
@@ -448,7 +448,7 @@ theorem OwnOk.congr {f : Fn} {E : Env} {own : List HCap} {m : Arm64.Memory} {ι 
 theorem OwnOk.mono {f : Fn} {E : Env} {own own' : List HCap} {m : Arm64.Memory} {ι : Val} {F : TokFp}
     (h : OwnOk f E own m ι F) (hs : ∀ c ∈ own', c ∈ own) (hn : (own'.map (·.id)).Nodup) :
     OwnOk f E own' m ι F :=
-  have hr : Generic.Typed.Refines E.T F ι ι own own' := Generic.Typed.Refines.sub hs
+  have hr : Typed.Refines E.T F ι ι own own' := Typed.Refines.sub hs
   ⟨h.valid.refine hr, h.sep.refine hr.fp, fun c hc => h.apart c (hs c hc),
     ⟨hn, fun c hc => h.ids.2 c (hs c hc)⟩, h.perm.refine hr.fp, h.stack.refine hr.fp, h.pool.refine hr.fp,
     h.units, fun c hc => h.nofields c (hs c hc), fun c hc => h.excl c (hs c hc)⟩
@@ -502,14 +502,14 @@ theorem Holds.setReg {f : Fn} {E : Env} {S : Ty} {s s' : Arm64.State} {ι : Val}
     (ho : ∀ r, r ≠ q → reg s' r = reg s r) (hfl : FlagsOk ι S.flags s')
     (hm : s'.mem = s.mem) (hvr : s'.vregs = s.vregs)
     (hrun : s'.status = .Running) : Holds f E (S.setReg q e) s' ι := by
-  exact ⟨Generic.Typed.RegsHold.set h.regs ho hv, h.facts, hfl, h.prot, hm ▸ h.mem,
+  exact ⟨Typed.RegsHold.set h.regs ho hv, h.facts, hfl, h.prot, hm ▸ h.mem,
     by rw [hvr]; exact h.vregs, by rw [hm]; exact h.slots,
     by rw [hm]; exact h.slots4, hrun, hm ▸ h.own⟩
 
 theorem Holds.addFacts {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
     (h : Holds f E S s ι) {ps : List Constr} (hp : ∀ p ∈ ps, p.holds ι) :
     Holds f E (S.addFacts ps) s ι :=
-  ⟨h.regs, Generic.Typed.FactsHold.append hp h.facts, h.flags, h.prot, h.mem,
+  ⟨h.regs, Typed.FactsHold.append hp h.facts, h.flags, h.prot, h.mem,
     h.vregs, h.slots, h.slots4, h.run, h.own⟩
 
 theorem Holds.setFlags {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val}
@@ -532,7 +532,7 @@ theorem OwnOk.sub {f : Fn} {E : Env} {own own' : List HCap} {m : Arm64.Memory} {
     intro c' hc'
     obtain ⟨c, hcm, hcs⟩ := hs c' hc'
     exact ⟨c, hcm, STy.capSub_sound (T := E.T) (F := F) hcs hh, hcs⟩
-  have hr : Generic.Typed.Refines E.T F ι (IExpr.upd ι θ) own own' := fun c' hc' =>
+  have hr : Typed.Refines E.T F ι (IExpr.upd ι θ) own own' := fun c' hc' =>
     let ⟨c, hcm, hrc, _⟩ := hc c' hc'; ⟨c, hcm, hrc⟩
   refine ⟨h.valid.refine hr, h.sep.refine hr.fp,
     fun c' hc' d hd _ x hx => ?_, ⟨hn, fun c' hc' d hd => ?_⟩, h.perm.refine hr.fp,

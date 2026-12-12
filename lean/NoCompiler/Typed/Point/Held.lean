@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Checker.State
 
 /-!
 M6 (option 2): the held capabilities of the shared typed state, for the 64-bit typed checkers
@@ -8,7 +8,7 @@ a region (the stack rule differs per ISA) — and the lemmas here carry them thr
 checkers do to the list: refine it (subtyping, `capSub`), keep part of it, change the
 valuation, or rewrite a capability in place with the same footprint.
 -/
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Logic
 
 /-- Every held capability is valid in memory `m`. -/
@@ -120,4 +120,4 @@ theorem CapsValid.store_apart {T : TokEnv} {F : TokFp} {ι : Val} {caps : List H
   Typed.CapW.valid_congr (k := 8) (by decide) (hv d hd)
     (fun x hx => (hm x fun hcx => hsep c hc d hd (Ne.symm hne) hex x hcx hx).symm)
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

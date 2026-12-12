@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Checker.TypeView
-import NoCompiler.Generic.Typed
-import NoCompiler.Typed.Checker.Soundness.Congr
+import NoCompiler.Typed.Point.Basic
+import NoCompiler.Typed.CapFacts
 
 namespace NoCompiler.Typed.PointFact
 open NoCompiler.Typed NoCompiler.Logic
@@ -11,7 +11,7 @@ def parameterFacts (params : List Var) (pre : Constr) : List Constr :=
 
 theorem parameterFacts_hold {params : List Var} {pre : Constr} {values entry : Val}
     (hpre : pre.holds entry) (hparams : ∀ x ∈ params, values x = entry x) :
-    Generic.Typed.FactsHold (parameterFacts params pre) values := by
+    Typed.FactsHold (parameterFacts params pre) values := by
   intro fact hfact
   unfold parameterFacts at hfact
   split at hfact
@@ -25,7 +25,7 @@ theorem parameterFacts_hold {params : List Var} {pre : Constr} {values entry : V
 
 /-- The scalar view of a shared point type, with the target's register numbering and
     entry bindings. Additional facts retain the caller's order. -/
-def ofTyped {R : Type} (width : Nat) (number : R → Nat) (S : Generic.Typed.Ty R)
+def ofTyped {R : Type} (width : Nat) (number : R → Nat) (S : Typed.Ty R)
     (entry : List (R × Var)) (extra : List Constr) : PointFact where
   width := width
   regs := S.regs.map fun p => (number p.1, p.2)
@@ -33,13 +33,13 @@ def ofTyped {R : Type} (width : Nat) (number : R → Nat) (S : Generic.Typed.Ty 
   ent := entry.map fun p => (number p.1, p.2)
 
 /-- Transport scalar point semantics into Gen's register numbering. -/
-theorem ofTyped_holds {R : Type} {width : Nat} {number : R → Nat} {S : Generic.Typed.Ty R}
+theorem ofTyped_holds {R : Type} {width : Nat} {number : R → Nat} {S : Typed.Ty R}
     {bindings : List (R × Var)} {extra : List Constr} {w h : Nat → Word}
     {read : R → BitVec width} {values : Val}
-    (hregs : Generic.Typed.RegsHold S.regs read values)
+    (hregs : Typed.RegsHold S.regs read values)
     (hread : ∀ p ∈ S.regs, (h (number p.1)).toNat = (read p.1).toNat)
-    (hfacts : Generic.Typed.FactsHold S.facts values)
-    (hextra : Generic.Typed.FactsHold extra values)
+    (hfacts : Typed.FactsHold S.facts values)
+    (hextra : Typed.FactsHold extra values)
     (hentry : ∀ p ∈ bindings, values p.2 = ((w (number p.1)).toNat : Int)) :
     (ofTyped width number S bindings extra).Holds w h values where
   facts c hc := (List.mem_append.mp hc).elim (hfacts c) (hextra c)

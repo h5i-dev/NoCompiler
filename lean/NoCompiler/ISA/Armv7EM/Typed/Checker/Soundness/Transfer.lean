@@ -1,6 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Step
-import NoCompiler.Generic.Affine
-import NoCompiler.Generic.Transfer
+import NoCompiler.Typed.Point.Affine
+import NoCompiler.Machine.MOp.Transfer
 
 namespace NoCompiler.Armv7em
 
@@ -34,7 +34,7 @@ theorem affineWith_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val} {pc : Addr32}
     (hs : ∀ x, scratch = some x → HasInt32 ι (m.reg none) x) :
     HasInt32 ι (e.eval m) v := by
   have hr := typedOperand_sound h hs
-  cases hknown : Generic.Known.eval (knownTypedReg S scratch) pc (fun _ => none) e with
+  cases hknown : NoCompiler.Machine.Known.eval (knownTypedReg S scratch) pc (fun _ => none) e with
   | some word =>
     simp [affine, hknown] at hev
     subst v
@@ -45,11 +45,11 @@ theorem affineWith_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val} {pc : Addr32}
       | some x =>
         simp [knownTypedReg, hx] at hv
         exact constantWord_sound (hr r x hx) hv
-    rw [Generic.Known.eval_sound (s := m) hk hpc (by simp) hknown]
+    rw [NoCompiler.Machine.Known.eval_sound (s := m) hk hpc (by simp) hknown]
     exact HasIntW.lit_toNat word
   | none =>
     simp [affine, hknown] at hev
-    apply Generic.Affine.eval_sound Generic.Affine.signedLiteral_sound hr _ hev
+    apply Typed.Affine.eval_sound Typed.Affine.signedLiteral_sound hr _ hev
     rw [hpc]
     exact HasIntW.lit_toNat pc
 
@@ -76,7 +76,7 @@ theorem assignTransfer_sound {f : Fn} {E : Env32} {S S' : Ty} {ι : Val}
   | none =>
     simp [Fn.assignTransfer, hd, hv] at hc
     subst S'
-    obtain ⟨hnext, hlow⟩ := h.writeFresh_sound sf hd (Nat.le_max_left ..) (Generic.eval_lt_wordBound m value)
+    obtain ⟨hnext, hlow⟩ := h.writeFresh_sound sf hd (Nat.le_max_left ..) (NoCompiler.Machine.eval_lt_wordBound m value)
     exact ⟨m', _, rfl, hm'.symm ▸ hnext,
       hlow⟩
   | some x =>
@@ -126,7 +126,7 @@ theorem loadSlot_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
       simp [Fn.loadSlot, hw, hs] at hc
       have heq := (stackOffset_sound sf h ha hs).1
       rw [heq]
-      exact Generic.Typed.SlotsHold.load (by decide) h.slots4 (lookup_mem hc) hw
+      exact Typed.SlotsHold.load (by decide) h.slots4 (lookup_mem hc) hw
   · simp [Fn.loadSlot, hw] at hc
 
 /-- A field-backed load reads the tracked field value. -/
@@ -164,9 +164,9 @@ theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
     simpa [unview] using hf
   obtain ⟨n, al, sign⟩ := acc
   simp only at hacc hgb
-  refine Generic.Typed.fieldHolds_load (w := 32) (k := 4) (by decide) (by decide) hf'
+  refine Typed.fieldHolds_load (w := 32) (k := 4) (by decide) (by decide) hf'
     (by rw [hoff]; exact haddr) ?_ ?_ (fun h => by cases h)
-  · rcases hacc with rfl | ⟨rfl, rfl⟩ <;> simp_all [Generic.Typed.fieldWidth]
+  · rcases hacc with rfl | ⟨rfl, rfl⟩ <;> simp_all [Typed.fieldWidth]
   · rcases hacc with rfl | ⟨rfl, rfl⟩
     · right; simpa using hgb
     · left; rfl
@@ -208,7 +208,7 @@ theorem loadTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Va
           simp [Fn.loadTransfer, Fn.loadAt, hea, hd, hck, hslot, hfld] at hc
           subst S'
           obtain ⟨hnext, hlow⟩ := h.writeFresh_sound sf hdest (Nat.le_max_left ..)
-            (Generic.loadVal_bound m.mem a acc)
+            (NoCompiler.Machine.loadVal_bound m.mem a acc)
           exact ⟨_, _, _, hrun, hs.symm ▸ hnext,
             hlow, hp⟩
         | some e =>
@@ -764,18 +764,18 @@ private theorem knownTarget_sound {f : Fn} {E : Env32} {D : Dom32} {q : ValueFlo
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E q.ty (Lower.unview m) ι) (hp : m.pc = q.pc)
     (hs : HasInt32 ι (m.reg none) q.scratch) (hc : knownTarget f q e = some pc) : e.eval m = pc := by
-  cases hk : Generic.Known.eval q.reg q.pc flag e with
+  cases hk : NoCompiler.Machine.Known.eval q.reg q.pc flag e with
   | none =>
     simp [knownTarget, hk] at hc
     exact calleeTarget_sound sf he hpre h hp hs hc
   | some v =>
     simp [knownTarget, hk] at hc
     subst pc
-    exact Generic.Known.eval_sound (known_reg hs) hp (by simp [flag]) hk
+    exact NoCompiler.Machine.Known.eval_sound (known_reg hs) hp (by simp [flag]) hk
 
 theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0) :
-    Generic.Transfer.Sound (transfer f) Lower.sem ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
+    NoCompiler.Machine.Transfer.Sound (transfer f) Lower.sem ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
       (HoldsFrom f E entryVal) := by
   constructor
   · intro q q' op m hc hm
@@ -894,7 +894,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
         rcases hc with (hc | hc) | hc
         · unfold checkGuard at hc
           split at hc
-          next ht => exact Generic.Known.cond_sound (known_reg hs) hpc (by simp [flag]) ht
+          next ht => exact NoCompiler.Machine.Known.cond_sound (known_reg hs) hpc (by simp [flag]) ht
           next =>
             cases hg : q.guardGoal c with
             | none => simp [hg] at hc
@@ -1000,7 +1000,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
     · exact ⟨q, by simp [transfer, heq], hpc, hn, hsMax, ι, h, hs, hl⟩
     · have hp : m.pc = q.pc := by simpa [heq] using hpc
       by_cases hc : q.test c = some (!c.eval m)
-      · have hx := Generic.Known.cond_sound (known_reg hs) hp (by simp [flag]) hc
+      · have hx := NoCompiler.Machine.Known.cond_sound (known_reg hs) hp (by simp [flag]) hc
         cases hb : c.eval m <;> simp [hb] at hx
       · exact ⟨q, by simp [transfer, heq, hc], hpc, hn, hsMax, ι, h, hs, hl⟩
 
@@ -1022,7 +1022,7 @@ theorem checkExecuted_sound {f : Fn} {E : Env32} {D : Dom32} {S : Ty} {s : State
   let P := ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0)
   have hi : HoldsFrom f E ι ⟨S, pc, .lit 0, S.maxVar, false⟩ (Lower.view s) :=
     ⟨hpc, hn, Nat.zero_le _, ι, Lower.unview_view s ▸ h, HasIntW.zero, fun _ _ => rfl⟩
-  obtain ⟨m, es, q, hrun, hm, hp, hperm⟩ := Generic.Transfer.check_sound
+  obtain ⟨m, es, q, hrun, hm, hp, hperm⟩ := NoCompiler.Machine.Transfer.check_sound
     (sound sf he hpre) hi hc
   have hskip : (s.inITBlock && !condHolds s.currentCond s.flagN s.flagZ s.flagC s.flagV) = false := by
     cases hs : s.inITBlock

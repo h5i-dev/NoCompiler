@@ -1,6 +1,6 @@
 import NoCompiler.Machine.Lowering
 
-namespace NoCompiler.Generic
+namespace NoCompiler.Machine
 open Machine
 
 namespace Known
@@ -390,4 +390,4 @@ theorem checkInstructionWithHandoff_sound {w : Nat} {D : Type} (L : IsaLowering 
     exact ⟨hperm, Or.inr ⟨L.unview m, q', he, hv ▸ hm, hpost⟩⟩
 
 end Transfer
-end NoCompiler.Generic
+end NoCompiler.Machine

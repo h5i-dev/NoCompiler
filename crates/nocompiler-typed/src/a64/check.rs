@@ -1640,7 +1640,7 @@ impl Ck<'_> {
 
     /// A store of `n` bytes of `v` at `e` keeps every static capability valid: each field is
     /// missed or overwritten with its type; no tokens (the Lean `storeKeeps`, M6's shared
-    /// `Generic.Typed.fieldsStoreOk`).
+    /// `Typed.fieldsStoreOk`).
     fn store_keeps(&mut self, s: &Ty, e: &Lin, n: i128, v: Option<&Lin>) -> bool {
         let caps: Vec<_> = self.caps.iter().filter(|c| is_static(c)).cloned().collect();
         caps.iter().all(|c| match &c.kind {

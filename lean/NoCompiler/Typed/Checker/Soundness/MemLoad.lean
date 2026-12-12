@@ -28,9 +28,9 @@ theorem Inv.addField {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T 
       refine ⟨by simp, by simp [Cap.exclusive, hk], fun x => ?_⟩
       simp [Cap.fp, Cap.regions, hk, BytesCap.region]
     · simp [upd, hdc]
-  have hr := Generic.Typed.FpRefines.map hupd
+  have hr := Typed.FpRefines.map hupd
   refine ⟨hI.facts, hI.regs, hI.prot, ?_, hI.sep.refine hr, hI.stack.refine hr, hI.perm.refine hr,
-    Generic.Typed.nodup_map_ids (fun d hd => (hupd d hd).1) hI.ids, hI.sp, hI.live, hI.depth,
+    Typed.nodup_map_ids (fun d hd => (hupd d hd).1) hI.ids, hI.sp, hI.live, hI.depth,
     hI.slots, hI.stackW, hI.spAl, hI.stackLe⟩
   intro d' hd'
   obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'
@@ -304,9 +304,9 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
               apply BitVec.eq_of_toNat_eq
               have := toNat_ofInt_of (a := b.base.eval ι1 + fd.off) (by omega) (by omega)
               omega
-            have hl := Generic.Typed.fieldHolds_load (k := 8) (w := 64) (acc := { bytes := 4, align := 4, signed := true })
+            have hl := Typed.fieldHolds_load (k := 8) (w := 64) (acc := { bytes := 4, align := 4, signed := true })
               (by decide) rfl (hf fd hfm) hw
-              (by simp [Generic.Typed.fieldWidth, hfo.1.2, hfo.2]) (Or.inr hfo.1.2) (fun _ => ⟨rfl, by decide⟩)
+              (by simp [Typed.fieldWidth, hfo.1.2, hfo.2]) (Or.inr hfo.1.2) (fun _ => ⟨rfl, by decide⟩)
             exact hl
         | none =>
           rw [hfd4] at ht

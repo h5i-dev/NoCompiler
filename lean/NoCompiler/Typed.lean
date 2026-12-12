@@ -74,6 +74,16 @@ import NoCompiler.Typed.Language.Basic
 import NoCompiler.Typed.Sem
 import NoCompiler.Typed.SemPartial
 import NoCompiler.Typed.SigCompare
+import NoCompiler.Typed.Point.Basic
+import NoCompiler.Typed.Point.Affine
+import NoCompiler.Typed.Point.Access
+import NoCompiler.Typed.Point.Bindings
+import NoCompiler.Typed.Point.Held
+import NoCompiler.Typed.Point.Memory
+import NoCompiler.Typed.Point.Program
+import NoCompiler.Typed.Point.Scalar
+import NoCompiler.Typed.Point.Slots
+import NoCompiler.Typed.Point.Store
 
 /-!
 `NoCompiler.Typed`: the signature language, its meaning, and the RV64 typed checker with

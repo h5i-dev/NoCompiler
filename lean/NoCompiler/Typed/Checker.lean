@@ -1,3 +1,4 @@
+import NoCompiler.Typed.Checker.Call
 import NoCompiler.Typed.Checker.Ecall
 import NoCompiler.Typed.Checker.Link
 import NoCompiler.Typed.Checker.CtlFlow
@@ -329,7 +330,7 @@ def framePushNew (k : Nat) (S : STy) (F : Frame) (e : IExpr) : List HCap :=
     the slots written at depth `d` move `size - d` up. -/
 def framePush (k : Nat) (S : STy) (F : Frame) (e : IExpr) (d : Nat := 0) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
+    regs := Typed.setBinding S.regs 2 (e.add (.lit (-(F.size : Int))))
     depth := F.size
     slots := if d = 0 then [] else S.slots.map fun p => (p.1 + (F.size - d), p.2)
     caps := S.caps ++ f.framePushNew k S F e }
@@ -345,7 +346,7 @@ def framePopCaps (S : STy) (F : Frame) (e : IExpr) : Option (List HCap) :=
 /-- The epilogue (Lemma 7 b): the frame's capabilities and slots are dropped, `sp` back. -/
 def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
+    regs := Typed.setBinding S.regs 2 (e.add (.lit ((F.size - d : Nat) : Int)))
     depth := d
     slots := if d = 0 then [] else S.slots.filterMap fun p =>
       if F.size - d ≤ p.1 then some (p.1 - (F.size - d), p.2) else none
@@ -355,7 +356,7 @@ def framePop (S : STy) (F : Frame) (e : IExpr) (cs : List HCap) (d : Nat := 0) :
     `pre`; no slots kept, no capabilities placed. -/
 def frameMid (S : STy) (F : Frame) (e : IExpr) (down : Bool) : STy :=
   { S with
-    regs := Generic.Typed.setBinding S.regs 2
+    regs := Typed.setBinding S.regs 2
       (e.add (.lit (if down then -(F.pre : Int) else (F.pre : Int))))
     depth := if down then F.pre else 0
     slots := [] }
@@ -399,20 +400,6 @@ def loadOk (k : Nat) (S : STy) (op : LdOp) (rd rs : Reg) (off : BitVec 12) : Boo
 
 /-! ### Calls (the note's 呼出し rule, Lemma 8) -/
 
-/-- A constant the entry constraint fixes `y` to (a conjunct `y = c`), e.g. a static data
-    symbol's linked address. -/
-def pinned (y : Var) : Constr → Option Int
-  | .eq a b =>
-    -- `±y + c₁ = c₂`, either side
-    let solve (e : IExpr) (c : Int) : Option Int :=
-      if e.terms == [(1, y)] then some (c - e.const)
-      else if e.terms == [(-1, y)] then some (e.const - c) else none
-    if b.terms.isEmpty then solve a b.const
-    else if a.terms.isEmpty then solve b a.const
-    else none
-  | .and p q => (pinned y p).orElse fun _ => pinned y q
-  | _ => none
-
 /-- The callee's parameters from the registers its `in` clause types by a bare parameter, or
     from its entry constraint when that fixes them. (Untrusted: the call rule checks the
     entry constraint under the result.) -/
@@ -440,54 +427,6 @@ def callInst (S : STy) (g : Sig) : Option Subst :=
     | some e => some (y, e)
     | none => (fieldInst S g y).map fun e => (y, e)
 
-/-- The held capability a `borrow` clause is lent from: a byte capability, `rw` for a `rw`
-    clause, whose range contains the clause's range of nonnegative length. -/
-def lendFrom (S : STy) (b : BytesCap) : Option HCap :=
-  S.caps.find? fun c =>
-    S.ent c.cap.guard &&
-    match c.cap.kind with
-    | .bytes h => (b.mode == .ro || h.mode == .rw) &&
-        S.ent (.and (.le h.base b.base) (.and (.le (b.base.add b.len) (h.base.add h.len))
-          (.le (.lit 0) b.len))) &&
-        -- a `heap` clause takes a whole allocation unit
-        (!b.heap || (h.heap && S.ent (.and (.eq h.base b.base) (.eq h.len b.len))))
-    | .token _ => false
-
-/-- The clause's fields (its offsets, types in the callee's parameters) are fields of the held
-    capability at the same address with an equal type, inside the lent length. -/
-def fieldsLent (S : STy) (θ : Subst) (b : BytesCap) (c : HCap) : Bool :=
-  b.fields.all fun fl =>
-    S.ent (.le (.lit ((fl.off : Int) + fl.width)) b.len) &&
-    match c.cap.kind with
-    | .bytes h => h.fields.any fun fh =>
-        fh.byte == fl.byte && !fh.w4 && !fl.w4 &&
-        S.ent (.eq (h.base.add (.lit (fh.off : Int))) (b.base.add (.lit (fl.off : Int)))) &&
-        -- a byte field is an exact integer
-        (if fl.byte then S.ent (.eq fh.ty (fl.ty.subst θ)) else S.entEqMod fh.ty (fl.ty.subst θ))
-    | .token _ => false
-
-/-- The held token a token clause is lent from: one of the same name, without a guard. -/
-def lendTok (S : STy) (t : String) : Option HCap :=
-  S.caps.find? fun c => c.cap.kind == .token t && c.cap.guard == .tt
-
-/-- What stands for a token clause in `lends`: an empty `rw` range (the token is lent
-    exclusively; its footprint is the held token's). -/
-def tokSlot : BytesCap := { base := .lit 0, len := .lit 0, mode := .rw }
-
-/-- The token names among a signature's clauses. -/
-def _root_.NoCompiler.Typed.Sig.tokNames (g : Sig) : List String :=
-  g.entryCaps.filterMap fun c => match c.kind with | .token t => some t | .bytes _ => none
-
-/-- The token names among a signature's `give` clauses. -/
-def _root_.NoCompiler.Typed.Sig.giveToks (g : Sig) : List String :=
-  g.give.filterMap fun c => match c.kind with | .token t => some t | .bytes _ => none
-
-/-- The tokens at a call: each name lent is held by exactly one capability (its footprint
-    changes with the call), and a name given back is held by none but a lent one. -/
-def tokHeldOk (S : STy) (g : Sig) : Bool :=
-  (g.tokNames.all fun t => (S.caps.filter fun c => c.cap.kind == .token t).length == 1) &&
-  (g.giveToks.all fun t => g.tokNames.contains t || (S.caps.filter fun c => c.cap.kind == .token t).isEmpty)
-
 /-- The held capabilities at a call: the token conditions; no `take`
     clause is lent from a capability that came from one of this function's borrows (it must be
     given back); and every borrow of this function is still held, a byte borrow with its whole
@@ -501,22 +440,6 @@ def callHeldOk (S : STy) (g : Sig) (ls : List (BytesCap × HCap)) : Bool :=
     | .bytes hb, .bytes xb => S.ent (.and (.eq hb.base xb.base) (.eq hb.len xb.len))
     | _, .token _ => true
     | _, _ => false)
-
-/-- The callee's `borrow` and `take` clauses (instantiated) and the held capabilities they
-    are lent from. -/
-def lends (S : STy) (g : Sig) (θ : Subst) : Option (List (BytesCap × HCap)) :=
-  g.entryCaps.mapM fun c =>
-    match c.kind with
-    | .bytes x =>
-      let x' : BytesCap := { x with base := x.base.subst θ, len := x.len.subst θ }
-      (lendFrom S x').bind fun c => if fieldsLent S θ x' c then some (x', c) else none
-    | .token t => (lendTok S t).map fun c => (tokSlot, c)
-
-/-- Two clauses lent from the same capability do not overlap if either is `rw`. -/
-def lendsApart (S : STy) (ls : List (BytesCap × HCap)) : Bool :=
-  ls.zipIdx.all fun (p, i) => ls.zipIdx.all fun (q, j) =>
-    i == j || p.2.id != q.2.id || (p.1.mode == .ro && q.1.mode == .ro) ||
-    S.ent (.or (.le (p.1.base.add p.1.len) q.1.base) (.le (q.1.base.add q.1.len) p.1.base))
 
 /-- The field is outside every write loan taken from this capability. -/
 def fieldOutsideLoans (S : STy) (ls : List (BytesCap × HCap)) (id : Nat)
@@ -628,9 +551,6 @@ def regCallTarget (base : Word) (off : BitVec 12) : Word :=
 def regCallBases (f : Fn) (off : BitVec 12) : List Word :=
   f.callees.flatMap fun (address, _) =>
     [address - off.signExtend 64, address + 1 - off.signExtend 64]
-
-def regCallCases (e : IExpr) (xs : List Word) : Constr :=
-  xs.foldr (fun base rest => .or (Constr.eqMod e (.lit base.toNat)) rest) (.le (.lit 1) (.lit 0))
 
 /-- The words a register jump `(rs + off) & ~1` may go to, with `rs` a known constant. -/
 def constTgt (S : STy) (rs : Reg) (off : BitVec 12) : Option Link.Tgt :=

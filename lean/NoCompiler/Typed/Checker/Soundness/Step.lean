@@ -34,13 +34,13 @@ theorem Inv.write {S : STy} {s : State} {ι ι' : Val} {F : TokFp} (hI : Inv f T
       · exact hI'.facts p (by simp only [STy.setReg, if_neg h0] at h; exact h)
     · have hother : ∀ x, x ≠ rd → ((s.setReg rd v).setPc pc).reg x = s.reg x := fun x hx => by
         rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]
-      show Generic.Typed.RegsHold (S.setReg rd e).regs _ ι'
+      show Typed.RegsHold (S.setReg rd e).regs _ ι'
       simp only [STy.setReg, if_neg h0]
       cases e with
       | some e0 =>
-        refine Generic.Typed.RegsHold.set hI'.regs hother ?_
+        refine Typed.RegsHold.set hI'.regs hother ?_
         rw [State.setPc_reg, State.reg_setReg_same _ _ _ h0]; exact he e0 rfl h0
-      | none => exact Generic.Typed.RegsHold.drop hI'.regs hother
+      | none => exact Typed.RegsHold.drop hI'.regs hother
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.valid
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.sep
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.stack

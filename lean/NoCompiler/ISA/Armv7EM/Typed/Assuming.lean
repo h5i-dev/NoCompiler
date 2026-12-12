@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Assuming
+import NoCompiler.Logic.Integer.Operations
 import NoCompiler.ISA.Armv7EM.Typed.Api
 
 /-!

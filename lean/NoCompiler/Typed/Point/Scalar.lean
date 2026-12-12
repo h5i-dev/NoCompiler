@@ -1,10 +1,10 @@
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Checker.State
 
 open NoCompiler.Logic
 open NoCompiler.Typed
 
 /-!
-The register and fact layer of the shared point type (`Generic.Typed.Ty`,
+The register and fact layer of the shared point type (`Typed.Ty`,
 `docs/implementation/soundness.md` step 1): variable bounds of expressions, constraints and point types,
 their congruence under valuations that agree below the bound, and `List.lookup` facts for the
 ordered register bindings. ISA-independent; the per-ISA point types add their slots, flags and
@@ -39,7 +39,7 @@ theorem lookup_some_of_mem {α β : Type} [BEq α] [LawfulBEq α] {l : List (α 
 
 end NoCompiler.Typed
 
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Machine
 
 namespace Ty
@@ -90,4 +90,4 @@ theorem FactsHold.append {ps fs : List Constr} {ι : Val} (hp : FactsHold ps ι)
   · exact hp p h
   · exact hf p h
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

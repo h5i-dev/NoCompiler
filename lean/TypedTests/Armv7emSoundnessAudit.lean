@@ -91,7 +91,7 @@ relational theorems are listed too: they share `NoCompiler.ISA.RV64.Rel.Gen` wit
 #guard_msgs in
 #print axioms NoCompiler.Rel.Gen.checkWith_sound
 
-/-- info: 'NoCompiler.Rel.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'NoCompiler.ISA.RV64.Rel.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms NoCompiler.ISA.RV64.Rel.check_sound
 
