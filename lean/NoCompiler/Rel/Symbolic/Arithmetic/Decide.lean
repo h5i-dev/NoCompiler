@@ -16,7 +16,7 @@ A condition is decided `true` when the path and its negation are refuted, `false
 path and the condition are.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Logic
 
 def two64 : Int := 2 ^ 64
 
