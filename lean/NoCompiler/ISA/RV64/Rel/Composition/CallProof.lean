@@ -1,4 +1,4 @@
-import NoCompiler.Core.Abi
+import NoCompiler.Machine.Abi
 import NoCompiler.ISA.RV64.Lemmas
 
 /-!
@@ -10,33 +10,8 @@ read/write loans using the same decidable checkers and soundness theorems below.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 
-/-- Decidable check that one region in `available` covers `need`. -/
-def coversRegion (available : List Region) (need : Region) : Bool :=
-  Core.Abi.covers available need
-
-/-- Decidable check that `stackBytes` below `sp` are writable under `parent`. -/
-def checkStack (parent : Perm) (sp : Word) (stackBytes : Nat) : Bool :=
-  Core.Abi.checkStack parent sp stackBytes
-
-/-- Decidable check that every read/write loan in `loans` is covered by `parent`. -/
-def checkLoans (loans parent : Perm) : Bool :=
-  Core.Abi.checkLoans loans parent
-
-theorem coversRegion_wr_sound {parent : Perm} {q : Region}
-    (h : coversRegion parent.wr q = true) : ∃ r ∈ parent.wr, r.covers q.base q.size :=
-  Core.Abi.covers_sound h
-
-theorem checkStack_sound {parent : Perm} {sp : Word} {stackBytes : Nat}
-    (h : checkStack parent sp stackBytes = true) :
-    parent.canWrite (sp - BitVec.ofNat 64 stackBytes) stackBytes :=
-  Core.Abi.checkStack_sound h
-
-theorem checkLoans_sound {loans parent : Perm}
-    (h : checkLoans loans parent = true) : loans.le parent :=
-  Core.Abi.checkLoans_sound h
-
 /-- RV64 register convention with a link alignment chosen for the instruction encoding. -/
-def rv64Abi (spAlign linkAlign : Nat) : Core.Abi 64 Reg where
+def rv64Abi (spAlign linkAlign : Nat) : NoCompiler.Machine.Abi 64 Reg where
   sp := Reg.sp
   link := Reg.ra
   preserved := NoCompiler.preservedRegs
@@ -57,7 +32,7 @@ theorem abi64Ok_eq (spAlign linkAlign : Nat) (callee : Dom) (parent : Perm)
     (stackBytes : Nat) (sp link : Word) :
     abi64Ok spAlign linkAlign callee parent stackBytes sp link =
       (decide (aligned sp spAlign) && decide (aligned link linkAlign) &&
-        !decide (callee.mem link) && checkStack parent sp stackBytes) :=
+        !decide (callee.mem link) && NoCompiler.Machine.checkStack parent sp stackBytes) :=
   rfl
 
 /-- Propositional 64-bit call-entry ABI obligations guaranteed by `abi64Ok`. -/
@@ -72,7 +47,7 @@ theorem abi64_sound {spAlign linkAlign : Nat} {callee : Dom} {parent : Perm}
     {stackBytes : Nat} {sp link : Word}
     (h : abi64Ok spAlign linkAlign callee parent stackBytes sp link = true) :
     Abi64Holds spAlign linkAlign callee parent stackBytes sp link := by
-  have entry := Core.Abi.checkEntry_sound (abi := rv64Abi spAlign linkAlign) h
+  have entry := NoCompiler.Machine.Abi.checkEntry_sound (abi := rv64Abi spAlign linkAlign) h
   exact ⟨entry.stackAligned, of_decide_eq_true entry.linkValid, entry.linkOutside, entry.writable⟩
 
 /-- A typed callee's frame is writable under the parent permission whenever its loans fit. -/
@@ -156,8 +131,8 @@ theorem exec_iff_core_live {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} 
   AbiHolds := fun callee P stackBytes s =>
     Abi64Holds 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
   abi_sound := abi64_sound
-  loansOk := checkLoans
-  loans_sound := checkLoans_sound
+  loansOk := NoCompiler.Machine.checkLoans
+  loans_sound := NoCompiler.Machine.checkLoans_sound
   inD_mono := fun sub h => ⟨sub _ h.1, h.2⟩
   step_mono := fun le h => h.mono le
   step_restrict := fun _ h h' => h.restrict h'

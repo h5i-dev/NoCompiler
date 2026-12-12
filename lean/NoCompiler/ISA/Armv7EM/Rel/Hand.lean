@@ -1,5 +1,4 @@
 import NoCompiler.ISA.Armv7EM.Rel.Main
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # ARMv7E-M relational checker with goals proved by hand

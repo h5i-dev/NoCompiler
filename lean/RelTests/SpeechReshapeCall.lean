@@ -98,8 +98,8 @@ theorem continuation (image : Image) (P : Perm) (v : RV64Mixed.State)
 
 theorem entryChecked (P : Perm) (s : NoCompiler.State) (fp : Reg → Word) (dst src n : Word)
     (live : s.exit = none) (a0 : s.reg 10 = dst) (a1 : s.reg 11 = src) (a2 : s.reg 12 = n)
-    (spAligned : aligned (s.reg Reg.sp) 16) (frame : checkStack P (s.reg Reg.sp) 48 = true)
-    (delegated : checkLoans (loans dst src n) P = true) :
+    (spAligned : aligned (s.reg Reg.sp) 16) (frame : NoCompiler.Machine.checkStack P (s.reg Reg.sp) 48 = true)
+    (delegated : NoCompiler.Machine.checkLoans (loans dst src n) P = true) :
     (contract dst src n).check P { integer := atCallee s, fp := fp } = true := by
   have u0 : (atCallee s).reg 10 = dst := by simp +decide [atCallee, a0]
   have u1 : (atCallee s).reg 11 = src := by simp +decide [atCallee, a1]
@@ -118,8 +118,8 @@ theorem reshapeCall (image : Image) (P : Perm) (s : NoCompiler.State) (fp : Reg 
     (dst src n : Word) {returned : RV64Mixed.State → RV64Mixed.State → Prop}
     (site : image.Binds siteEntries) (pc : s.pc = 0x78978) (live : s.exit = none)
     (a0 : s.reg 10 = dst) (a1 : s.reg 11 = src) (a2 : s.reg 12 = n)
-    (spAligned : aligned (s.reg Reg.sp) 16) (frame : checkStack P (s.reg Reg.sp) 48 = true)
-    (delegated : checkLoans (loans dst src n) P = true)
+    (spAligned : aligned (s.reg Reg.sp) 16) (frame : NoCompiler.Machine.checkStack P (s.reg Reg.sp) 48 = true)
+    (delegated : NoCompiler.Machine.checkLoans (loans dst src n) P = true)
     (body : ∀ u, (contract dst src n).Holds P u →
       Core.Exec (Step image (loans dst src n)) (fun v => calleeDom.mem v.integer.pc)
         (fun v => v.integer.pc = 0x78980 ∧ v.integer.exit = none ∧ returned u v) u) :

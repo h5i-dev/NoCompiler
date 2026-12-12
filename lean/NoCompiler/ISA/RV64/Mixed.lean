@@ -461,8 +461,8 @@ theorem step_iff_of_same_fetch {L R : Image} {P : Perm} {s t : State}
   AbiHolds := fun callee P stackBytes s =>
     NoCompiler.ISA.RV64.Rel.Abi64Holds 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
   abi_sound := NoCompiler.ISA.RV64.Rel.abi64_sound
-  loansOk := NoCompiler.ISA.RV64.Rel.checkLoans
-  loans_sound := NoCompiler.ISA.RV64.Rel.checkLoans_sound
+  loansOk := NoCompiler.Machine.checkLoans
+  loans_sound := NoCompiler.Machine.checkLoans_sound
   inD_mono := fun sub h => sub _ h
   step_mono := fun le h => h.mono le
   step_restrict := fun le h h' => h'.deterministic (h.mono le) ▸ h

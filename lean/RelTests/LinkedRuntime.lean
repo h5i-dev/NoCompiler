@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Runtime.Memcpy
 import NoCompiler.Deployment.Link.Data
 
-open NoCompiler NoCompiler.Rel
+open NoCompiler
 namespace LinkedRuntimeTests
 
 private def empty : Perm := ⟨[], []⟩

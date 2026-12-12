@@ -6,6 +6,7 @@
 import NoCompiler.Rel.Replacement
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0

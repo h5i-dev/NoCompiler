@@ -1,6 +1,6 @@
 import NoCompiler.Deployment.Link.Branch
 
-open NoCompiler NoCompiler.Rel
+open NoCompiler
 namespace LinkedBranchTests
 
 private def left : Code := ⟨0x1000, #[0x00000463]⟩

@@ -91,7 +91,7 @@ theorem Step.of_le {c : Code} {P P' : Perm} {s s' s1 : Arm64.State}
 namespace Rel
 
 /-- AAPCS64 integer register and return-link conventions. -/
-def a64Abi : Core.Abi 64 NoCompiler.Reg where
+def a64Abi : NoCompiler.Machine.Abi 64 NoCompiler.Reg where
   sp := 31
   link := 30
   preserved := A64.preservedRegs
@@ -134,8 +134,8 @@ theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (
   AbiHolds := fun callee P stackBytes s =>
     NoCompiler.ISA.RV64.Rel.Abi64Holds 16 4 callee P stackBytes s.sp (s.readReg64 (.gpr 30#5))
   abi_sound := NoCompiler.ISA.RV64.Rel.abi64_sound
-  loansOk := NoCompiler.ISA.RV64.Rel.checkLoans
-  loans_sound := NoCompiler.ISA.RV64.Rel.checkLoans_sound
+  loansOk := NoCompiler.Machine.checkLoans
+  loans_sound := NoCompiler.Machine.checkLoans_sound
   inD_mono := fun sub h => ⟨sub _ h.1, h.2⟩
   step_mono := fun le h => h.mono le
   step_restrict := fun _ h h' => h.of_le h'

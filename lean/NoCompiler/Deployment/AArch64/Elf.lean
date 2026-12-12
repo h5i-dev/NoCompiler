@@ -6,12 +6,12 @@ import NoCompiler.Deployment.CoupledA64
 /-!
 # AArch64 ELF code images, Linux handoff agreement, and `a64Mach` wrappers
 
-Thin AArch64 counterpart to `Mixed/Elf.lean` + `Mixed/MultiElf.lean` built on the shared core:
-- `Mixed/Elf.lean` (`PTree`, `file_tree`, `treeBytes`, `patchElf`, `patchOkB`, `byte_patch`,
+Thin AArch64 counterpart to `Deployment/RV64/Elf/Basic.lean` + `Deployment/RV64/Elf/Multi.lean` built on the shared core:
+- `Deployment/RV64/Elf/Basic.lean` (`PTree`, `file_tree`, `treeBytes`, `patchElf`, `patchOkB`, `byte_patch`,
   `codeLeBytes`, `toByte`, `textImage_byte`);
-- `Mixed/L4.lean` (`segCovers`, `segmentAt_of_covers`);
-- `Mixed/Scan.lean` (`fetchW4`, `fetchW4_eq_outside_list`, `wordLeaf`, `wordOk_of_walks`);
-- `Mixed/AArch64.lean` (`a64Mach`, `live`) and `Mixed/Generic.lean` (`refineMM`, `Seg`, ...);
+- `Deployment/RV64/L4.lean` (`segCovers`, `segmentAt_of_covers`);
+- `Deployment/Scan.lean` (`fetchW4`, `fetchW4_eq_outside_list`, `wordLeaf`, `wordOk_of_walks`);
+- `ISA/AArch64/Rel/Replacement/MultiRegion.lean` (`a64Mach`, `live`) and `Rel/Replacement/MultiRegion.lean` (`refineMM`, `Seg`, ...);
 - `Deployment/LinuxA64.lean` + `Deployment/CoupledA64.lean` (`LinuxA64.initial`, `CoupledA64`).
 
 Unlike RV64 (which has variable-width compressed instructions and straddling `lo - 2` fetches),
