@@ -336,7 +336,7 @@ impl Gen<'_> {
         if o.kernel {
             let (main, ents) = split_table(cert)?;
             for (k, e) in ents.iter().enumerate() {
-                thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+                thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
             }
             thms += &format!("\n    def cert : Cert := {main}\n\n    ");
             // the library tactics (NoCompiler.Tactic): one kernel check per table entry, one for
@@ -417,7 +417,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
                 thms += "
 
     /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+    theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
         (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
@@ -433,7 +433,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
     theorem weaker_ok : sigWeaker fnL.sig fnR.sig = true := by {dec}
 
     /-- On every input of the left function: the right one asks no more. -/
-    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Typed.Val × Typed.TokFp)
+    theorem total_equiv_left (T : Typed.TokEnv) (s : State) (a : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s) (heR : Entry DR eR (s.setPc eR)) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧
         (∀ sL, Run codeL DL s sL → (fnL.sig.spec T).Done a s sL) ∧
@@ -450,7 +450,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
 
     /-- The same from a right entry `t` that differs from `s` in the `cert.entryZone` bytes below
         `sp`: equal wherever the two entry memories agree, outside the compared zone. -/
-    theorem total_equiv_left_zone (T : Typed.TokEnv) (s t : State) (a : Typed.Val × Typed.TokFp)
+    theorem total_equiv_left_zone (T : Typed.TokEnv) (s t : State) (a : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s) (heR : Entry DR eR t)
         (zt : ZoneEntry cert.entryZone eR s t) :
         (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR t sR) ∧
@@ -484,7 +484,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
         {fnR.sig with inRegs := fnL.sig.inRegs, pre := fnL.sig.pre} = fnL.sig := by rfl
     theorem replacement_obs : cert.obs = replacementObs fnL.sig := by rfl
 
-    theorem verified_replacement (T : Typed.TokEnv) (s : State) (a : Typed.Val × Typed.TokFp)
+    theorem verified_replacement (T : Typed.TokEnv) (s : State) (a : Logic.Val × Typed.TokFp)
         (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s) :
         Exec codeR ((fnL.sig.spec T).perm a (s.setPc eR)) DR
           ((fnL.sig.spec T).Done a (s.setPc eR)) (s.setPc eR) ∧

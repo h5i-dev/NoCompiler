@@ -289,7 +289,7 @@ theorem reg_ok : DagSig.sigRegionsOk fnL.sig C.regions = true := by native_decid
 {extra}
 /-- Both functions finish, meet their signatures (so both are memory safe), and agree on what
     the caller observes. -/
-theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Typed.Val × Typed.TokFp)
+theorem total_equiv (T : Typed.TokEnv) (s : State) (a b : Logic.Val × Typed.TokFp)
     (heL : Entry DL eL s) (hpL : fnL.sig.Pre T a.1 a.2 s)
     (heR : Entry DR eR (s.setPc eR)) (hpR : fnR.sig.Pre T b.1 b.2 (s.setPc eR)) :
     (∃ sL sR, Run codeL DL s sL ∧ Run codeR DR (s.setPc eR) sR) ∧

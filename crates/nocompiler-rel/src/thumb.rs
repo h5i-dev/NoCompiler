@@ -141,7 +141,7 @@ fn prove_cert(
     if o.kernel {
         let (main, ents) = crate::prove::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
-            thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+            thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
         thms += &format!("\ndef cert : Cert := {main}\n\n");
         thms += "theorem tab_ok : TableOk cert.table := by nocompiler_table\n\

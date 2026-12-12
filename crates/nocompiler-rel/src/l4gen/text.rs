@@ -226,7 +226,7 @@ pub(super) fn cert_defs(cert: &str) -> Result<(String, usize), String> {
         t += &format!("def pre_{k} : Tm := {e}\n");
     }
     for (k, e) in ents.iter().enumerate() {
-        t += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+        t += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
     }
     t += &format!("def cert : Cert := {main}\n");
     Ok((t, ents.len()))
