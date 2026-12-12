@@ -14,6 +14,7 @@ over the entry registers, and proves it with `bv_decide` (lemmas `bv_simps` turn
 shifts by `toNat % 64` into shifts by a bit-vector amount, which `bv_decide` supports).
 -/
 namespace NoCompiler.ISA.RV64.Rel.Bv
+open NoCompiler.Rel.Bv
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 
