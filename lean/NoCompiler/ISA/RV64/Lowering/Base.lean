@@ -1,14 +1,15 @@
 import NoCompiler.ISA.RV64.Model.Step
 import NoCompiler.Machine.Lowering
+open NoCompiler.ISA.RV64
 
 /-!
 RV64 lowering to the shared micro-operations (`Machine/MOp`, layer 1 of
 `docs/implementation/soundness.md`): the micro-operation state of an RV64 state and the RV64
 opaque operations.
 
-* Registers: `some r` is the architectural value of `r` (`State.reg`, so `x0` reads 0);
+* Registers: `some r` is the architectural value of `r` (`NoCompiler.ISA.RV64.State.reg`, so `x0` reads 0);
   `none` is a temporary of the lowering (0 outside a lowered run).
-* `aux`: the raw content of the `x0` slot of `State.regs` (unobservable, kept so `view` is
+* `aux`: the raw content of the `x0` slot of `NoCompiler.ISA.RV64.State.regs` (unobservable, kept so `view` is
   injective), the event trace and the exit status.
 * Opaque operations: the RV64 operations the shared expressions do not state directly, run by
   the RV64 evaluation functions themselves (`Machine.lean`).
@@ -56,7 +57,7 @@ def unview (m : MState 64 Reg Aux) : State :=
 theorem unview_view (s : State) : unview (view s) = s := by
   cases s with
   | mk regs pc mem trace exit =>
-    simp only [unview, view, Option.elim, State.reg, State.mk.injEq, and_true]
+    simp only [unview, view, Option.elim, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.mk.injEq, and_true]
     funext r
     by_cases h : r = 0 <;> simp [h]
 
@@ -89,18 +90,18 @@ theorem next_run (s : State) :
 
 theorem view_setReg (s : State) (rd : NoCompiler.Reg) (v : Word) (h : rd ≠ 0) :
     (view s).setReg (some rd) v = view (s.setReg rd v) := by
-  simp only [MState.setReg, view, State.setReg, h, ite_false]
+  simp only [MState.setReg, view, NoCompiler.ISA.RV64.State.setReg, h, ite_false]
   congr 1
   · funext r
     cases r with
     | none => simp
     | some r =>
       by_cases hr : r = rd
-      · subst hr; simp [State.reg, h, State.upd]
+      · subst hr; simp [NoCompiler.ISA.RV64.State.reg, h, NoCompiler.ISA.RV64.State.upd]
       · by_cases h0 : r = 0
-        · subst h0; simp [State.reg, hr]
-        · simp [State.reg, State.upd, hr, h0]
-  · simp [State.upd, Ne.symm h]
+        · subst h0; simp [NoCompiler.ISA.RV64.State.reg, hr]
+        · simp [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, hr, h0]
+  · simp [NoCompiler.ISA.RV64.State.upd, Ne.symm h]
 
 theorem view_setPc (s : State) (p : Word) : { view s with pc := p } = view (s.setPc p) := rfl
 
@@ -137,9 +138,9 @@ theorem and3_eq_zero (t : Word) : (t &&& 3#64 = 0#64) ↔ aligned t 4 := by
     exact h
 
 @[simp] theorem State.setReg_pc (s : State) (r : NoCompiler.Reg) (v : Word) : (s.setReg r v).pc = s.pc := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 @[simp] theorem State.setReg_mem (s : State) (r : NoCompiler.Reg) (v : Word) : (s.setReg r v).mem = s.mem := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 
 theorem nat_and63 (n : Nat) : n &&& 63 = n % 64 := by
   rw [show (63 : Nat) = 2 ^ 6 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]

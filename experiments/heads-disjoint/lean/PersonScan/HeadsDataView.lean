@@ -1,6 +1,7 @@
 import Person.Program.Linux.Final
 import Person.Fast.CandidateBodyFrame
 import Person.Fast.LeftTypedHead
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Transfer the left nest path in the common data view back to the original
@@ -127,7 +128,7 @@ theorem original_typed_rank_zero_view {OS : Type} {model : Model OS} {choose : S
     ∃ (u : Config OS) (v viewedFinish : State),
       v.pc = 0x8d69c ∧
       (∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0) ∧
-      (∀ x, ¬ (Spec.stackRegion common 352).mem x → v.mem x = common.mem x) ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion common 352).mem x → v.mem x = common.mem x) ∧
       Person.ConvE2E.KeptL common v ∧ Person.Fast.LeftSharedSlots.Holds common v ∧
       Person.Fast.LeftGuardReplay.SavedParameters common v ∧
       Person.Fast.LeftGuardReplay.InputShapeRegisters common v ∧

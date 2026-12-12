@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -33,12 +34,12 @@ abbrev CalleeJ := {α : Type} → Dom → Word → Spec α → Prop
     call's outcome is the callee's return (its whole run is one step), the callee satisfying `K`. -/
 inductive Next (c : Code) (P : Perm) (D : Dom) (K : CalleeJ) (N : State → Prop) : State → Prop
   | exec {s s₁ : State} {i : Instr} : D.mem s.pc → s.exit = none → c.instr s.pc = some i →
-      InstrOk P i s → NoCompiler.exec i s = some s₁ → N s₁ → Next c P D K N s
+      InstrOk P i s → NoCompiler.ISA.RV64.exec i s = some s₁ → N s₁ → Next c P D K N s
   | sys {s : State} : D.mem s.pc → s.exit = none → c.instr s.pc = some .ecall → SysOk P s →
       (∃ s', Sys s s') → (∀ s', Sys s s' → N s') → Next c P D K N s
   | call {α : Type} {Dg : Dom} {entry : Word} {sp : Spec α} {s s₁ : State} {i : Instr} (a : α) :
       D.mem s.pc → s.exit = none → c.instr s.pc = some i → i.IsCall → InstrOk P i s →
-      NoCompiler.exec i s = some s₁ → K Dg entry sp → Entry Dg entry s₁ →
+      NoCompiler.ISA.RV64.exec i s = some s₁ → K Dg entry sp → Entry Dg entry s₁ →
       sp.pre a s₁ → Dg.sub D → (sp.perm a s₁).le P →
       (∀ s', sp.Done a s₁ s' → (∀ x, ¬ (sp.perm a s₁).writable x → s'.mem x = s₁.mem x) → N s') →
       Next c P D K N s

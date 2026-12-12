@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Left.Check
 import Person.Conv.FastPath.PairCell.Frame
 import Person.Conv.FastPath.LoadDecision
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Value checking on the left's existing explored ends. The value decider

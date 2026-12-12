@@ -14,6 +14,7 @@ import Person.Conv.FastPath.Folds
 import Person.Conv.FastPath.Reorder.Links
 import NoCompiler.Rel.Reorder.Value
 import NoCompiler.Rel.Summary.JumpValues
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Connect checked end terms to the per-cell premise of the reorder rule.

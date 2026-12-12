@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.ArithExt
 import NoCompiler.ISA.RV64.Model.Env
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

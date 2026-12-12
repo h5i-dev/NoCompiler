@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Linux.Process
 import NoCompiler.Core.ObservableComposition
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Observable process composition. The transition system records a missing
@@ -183,12 +184,12 @@ theorem resolved_step_det {OS : Type} {img : NoCompiler.ISA.RV64.Mixed.Image}
 
 private theorem exec_trace_int {i : Instr} {s t : State} {w : NoCompiler.ISA.RV64.Mixed.Width}
     (run : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some t) : t.trace = s.trace := by
-  cases i <;> simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, Option.map_some,
+  cases i <;> simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, Option.map_some,
     Option.map_none] at run
   all_goals repeat' (first | contradiction | split at run)
   all_goals first
-    | simpa only [State.setPc_trace, State.setReg_trace, State.setMem_trace] using (congrArg State.trace (Option.some.inj run)).symm
-    | simpa only [State.setPc_trace, State.setReg_trace, State.setMem_trace] using (congrArg State.trace run).symm
+    | simpa only [NoCompiler.ISA.RV64.State.setPc_trace, NoCompiler.ISA.RV64.State.setReg_trace, NoCompiler.ISA.RV64.State.setMem_trace] using (congrArg NoCompiler.ISA.RV64.State.trace (Option.some.inj run)).symm
+    | simpa only [NoCompiler.ISA.RV64.State.setPc_trace, NoCompiler.ISA.RV64.State.setReg_trace, NoCompiler.ISA.RV64.State.setMem_trace] using (congrArg NoCompiler.ISA.RV64.State.trace run).symm
   all_goals subst t <;> simp
 
 theorem hardware_trace {img : NoCompiler.ISA.RV64.Mixed.Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State}

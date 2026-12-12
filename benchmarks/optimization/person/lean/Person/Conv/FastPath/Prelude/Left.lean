@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.Reorder.Image
 import NoCompiler.Rel.Reorder.Block
+open NoCompiler.ISA.RV64
 
 /-! # ConvPerChannel's prelude on the original side (hand route)
 

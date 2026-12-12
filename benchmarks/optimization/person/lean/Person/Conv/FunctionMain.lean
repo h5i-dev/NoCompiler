@@ -1,5 +1,6 @@
 import Person.Conv.Contract
 import Person.Program.Replacement.HotFalse
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level: the theorem and its contract

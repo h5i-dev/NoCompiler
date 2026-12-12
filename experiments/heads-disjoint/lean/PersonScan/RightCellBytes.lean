@@ -1,5 +1,6 @@
 import PersonScan.RightCellArgs
 import PersonScan.RightPairBranch
+open NoCompiler.ISA.RV64
 
 /-! The two bytes one right pair visit writes, from the dot return: the
 existing pair finish (`finish_pair_progress`) with the requant arguments of

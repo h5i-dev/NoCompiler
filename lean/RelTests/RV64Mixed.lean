@@ -27,7 +27,7 @@ example : decodeFetched (.compressed, 0x9002) = none := by decide -- EBREAK is o
 example : decodeFetched (.ordinary, 0x00813407) = some (.fld 8 Reg.sp 8) := by decide
 example : decodeFetched (.ordinary, 0x00813427) = some (.fsd Reg.sp 8 8) := by decide
 
-private def cpu : NoCompiler.State := ⟨fun r => if r = 2 then 0x800 else 0, 0x1002, fun _ => 0, [], none⟩
+private def cpu : NoCompiler.ISA.RV64.State := ⟨fun r => if r = 2 then 0x800 else 0, 0x1002, fun _ => 0, [], none⟩
 
 -- A compressed link saves PC+2.
 example : ∃ t, execInteger .compressed (.jalr Reg.ra Reg.sp 0) cpu = some t ∧

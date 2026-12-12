@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Linux.Handoff
 import NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.LinuxRV64
 
@@ -12,7 +13,7 @@ structure Choice extends Linux.Layout where
   registers : Reg → Word
 
 def initial (elf : Elf) (input : Linux.Input) (choice : Choice) : State :=
-  { regs := State.upd choice.registers Reg.sp choice.sp
+  { regs := NoCompiler.ISA.RV64.State.upd choice.registers Reg.sp choice.sp
     pc := elf.entry
     mem := Linux.memory elf input choice.toLayout
     trace := []
@@ -31,11 +32,11 @@ theorem representsHandoffs (policy : Linux.Policy) (elf : Elf) :
     (target policy elf).RepresentsHandoffs (ProjectedHandoff policy elf) := by
   rintro input s ⟨parsed, pc, trace, exit, layout, legal, sp, bytes⟩
   refine ⟨⟨layout,s.regs⟩, ⟨parsed,legal⟩, ?_⟩
-  have regs : State.upd s.regs Reg.sp layout.sp = s.regs := by
+  have regs : NoCompiler.ISA.RV64.State.upd s.regs Reg.sp layout.sp = s.regs := by
     funext r
     by_cases hr : r = Reg.sp
-    · simp [State.upd, hr, sp]
-    · simp [State.upd, hr]
+    · simp [NoCompiler.ISA.RV64.State.upd, hr, sp]
+    · simp [NoCompiler.ISA.RV64.State.upd, hr]
   have mem := bytes.eq_memory
   cases s
   simp_all [target, initial]

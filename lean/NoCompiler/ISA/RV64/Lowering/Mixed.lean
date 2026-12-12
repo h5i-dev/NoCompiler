@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.ISA.RV64.Lowering
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -222,7 +223,7 @@ structure Ext where
 /-- The fixed-width `aux` and `Ext`. -/
 abbrev Aux := NoCompiler.ISA.RV64.Lowering.Aux × Ext
 
-/-- The integer registers as `State.reg` reads them, from the values of `allRegs`. -/
+/-- The integer registers as `NoCompiler.ISA.RV64.State.reg` reads them, from the values of `allRegs`. -/
 def regsOf (vs : List Word) (r : NoCompiler.Reg) : Word := vs.getD r.val 0
 
 /-- All integer registers, in order (the sources of an `unmodeled` step). -/
@@ -257,7 +258,7 @@ def sem : OpSem 64 Reg Opaque Aux where
     match x with
     | .int x => ([x.eval vs], flags, aux)
     | .toFp fd boxed =>
-      ([], flags, (aux.1, { aux.2 with fp := NoCompiler.State.upd aux.2.fp fd (boxIf boxed (vs.headD 0)) }))
+      ([], flags, (aux.1, { aux.2 with fp := NoCompiler.ISA.RV64.State.upd aux.2.fp fd (boxIf boxed (vs.headD 0)) }))
     | .fromFp fs double => ([unboxIf double (aux.2.fp fs)], flags, aux)
     | .unmodeled raw =>
       let r := NoCompiler.ISA.RV64.Mixed.unmodeledStep raw (regsOf vs) aux.2.fp aux.2.fcsr
@@ -497,7 +498,7 @@ theorem fpLoad_run (w : NoCompiler.ISA.RV64.Mixed.Width) (n : Nat) (boxed : Bool
       if aligned (ea s.integer rs1 off) n then
         (.ok (view { s with
           integer := s.integer.setPc (s.integer.pc + w.bytes)
-          fp := NoCompiler.State.upd s.fp fd
+          fp := NoCompiler.ISA.RV64.State.upd s.fp fd
             (boxIf boxed (BitVec.ofNat 64 (readLE s.integer.mem (ea s.integer rs1 off) n))) }),
           [.rd (ea s.integer rs1 off) n])
       else (.fault, [.rd (ea s.integer rs1 off) n]) := by
@@ -505,7 +506,7 @@ theorem fpLoad_run (w : NoCompiler.ISA.RV64.Mixed.Width) (n : Nat) (boxed : Bool
   by_cases ha : aligned (ea s.integer rs1 off) n
   · simp only [aligned] at ha
     simp [ha, acc, seqR, MOp.run_cons, MOp.exec1, MOp.step, sem, nextL, VExp.eval, BinOp.eval, aligned]
-    simp only [MState.setReg, MState.setRegs, view, liftM, NoCompiler.ISA.RV64.Lowering.view, NoCompiler.State.setPc,
+    simp only [MState.setReg, MState.setRegs, view, liftM, NoCompiler.ISA.RV64.Lowering.view, NoCompiler.ISA.RV64.State.setPc,
       Machine.loadVal, boxIf]
     congr 1
     funext r; cases r <;> simp <;> rfl
@@ -529,8 +530,8 @@ theorem fpStore_run (w : NoCompiler.ISA.RV64.Mixed.Width) (n : Nat) (rs1 fs : No
   by_cases ha : aligned (ea s.integer rs1 off) n
   · simp only [aligned] at ha
     simp [ha, acc, MOp.exec1, MOp.step, sem, nextL, VExp.eval, BinOp.eval, aligned]
-    simp only [MState.setReg, view, liftM, NoCompiler.ISA.RV64.Lowering.view, NoCompiler.State.setPc,
-      NoCompiler.State.setMem]
+    simp only [MState.setReg, view, liftM, NoCompiler.ISA.RV64.Lowering.view, NoCompiler.ISA.RV64.State.setPc,
+      NoCompiler.ISA.RV64.State.setMem]
     congr 1
     funext r; cases r <;> simp <;> rfl
   · simp only [aligned] at ha
@@ -549,7 +550,7 @@ theorem fmvToFp_run (w : NoCompiler.ISA.RV64.Mixed.Width) (d : Bool) (fd rs1 : N
     MOp.run sem [.opaque (.toFp fd !d) [] [some rs1], nextL w] (view s) =
       (.ok (view { s with
         integer := s.integer.setPc (s.integer.pc + w.bytes)
-        fp := NoCompiler.State.upd s.fp fd
+        fp := NoCompiler.ISA.RV64.State.upd s.fp fd
           (if d then s.integer.reg rs1 else NoCompiler.ISA.RV64.Mixed.nanBox32 ((s.integer.reg rs1).setWidth 32)) }),
         []) := by
   cases d <;> rfl
@@ -877,8 +878,8 @@ theorem unmodeled_run (w : NoCompiler.ISA.RV64.Mixed.Width) (raw : NoCompiler.IS
     | none => simp [outRegs]
     | some x =>
       by_cases hx : x = 0
-      · subst hx; simp [mem_outRegs, NoCompiler.State.reg]
-      · simp [mem_outRegs, hx, NoCompiler.State.reg]; rfl
+      · subst hx; simp [mem_outRegs, NoCompiler.ISA.RV64.State.reg]
+      · simp [mem_outRegs, hx, NoCompiler.ISA.RV64.State.reg]; rfl
   simp only [unmodeledOps]
   rw [run_ok h1, nextL_run]
   rfl

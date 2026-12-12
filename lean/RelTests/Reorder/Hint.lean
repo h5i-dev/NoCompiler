@@ -1,4 +1,5 @@
 import RelTests.Reorder.Basic
+open NoCompiler.ISA.RV64
 
 /-! # A lemma hint inside a reorder unit (docs/implementation/relational-checker.md)
 

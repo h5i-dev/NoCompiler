@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Branch
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Addr
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

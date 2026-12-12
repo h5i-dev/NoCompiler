@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.Right.Segment
 import Person.Conv.FastPath.Prelude.InitialMap
+open NoCompiler.ISA.RV64
 
 /-! Close the rank arithmetic at the candidate's first cell once the
 cut's saved slots and buffer contents are identified by the replay. -/

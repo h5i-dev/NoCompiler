@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallSpec
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

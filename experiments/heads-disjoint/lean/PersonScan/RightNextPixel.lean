@@ -1,5 +1,6 @@
 import PersonScan.RightNestRank
 import PersonScan.RightVisitFrame
+open NoCompiler.ISA.RV64
 
 /-! Reconstruction of the right cut within the current channel pair. -/
 namespace Person.Program.Linux

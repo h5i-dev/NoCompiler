@@ -17,7 +17,7 @@ RV64I, M, Zba and Zbb, restricted to user mode. Two choices narrow it
 * A jump or taken branch to an address that is not a multiple of 4 has no
   successor (instruction-address-misaligned, since C is not enabled).
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- An observable interaction with the environment, in program order. -/
 inductive Event
@@ -101,8 +101,8 @@ def exec (i : Instr) (s : State) : Option State :=
   | .unimp => none
 
 -- Rewritten by its equation lemmas only (simp [exec]), never unfolded by
--- unification; see NoCompiler/Step.lean at `Reach.opt`.
+-- unification; see NoCompiler/Step.lean at `NoCompiler.ISA.RV64.Reach.opt`.
 attribute [irreducible] exec
 
-end NoCompiler
+end NoCompiler.ISA.RV64
 

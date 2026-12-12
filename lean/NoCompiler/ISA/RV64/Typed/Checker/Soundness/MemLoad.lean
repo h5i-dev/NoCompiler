@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.MemStore
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -390,7 +391,7 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
       have el : b.len.eval (setFrom ι1 (f.freshAt S1) [ldInt .lbu (loadVal .lbu s.mem (A))]) =
           b.len.eval ι1 := IExpr.eval_congr_max (fun y hy => g1 y (by omega))
       unfold Cap.Field.holds
-      simp only [ite_true, IExpr.eval_var, eb, el, State.setPc_mem, State.setReg_mem]
+      simp only [ite_true, IExpr.eval_var, eb, el, NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setReg_mem]
       have hw1 : LdOp.width .lbu = 1 := rfl
       rw [hw1] at hhi
       refine ⟨by omega, ?_⟩

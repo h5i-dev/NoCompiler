@@ -1,5 +1,6 @@
 import Person.Fast.PackSlots
 import Person.Conv.FastPath.Prelude.InitialMap
+open NoCompiler.ISA.RV64
 
 /-! Preserve the candidate's original data through the body replay, pack
 map, and first-pixel suffix. -/

@@ -1,4 +1,5 @@
 import TypedTests.Frame
+open NoCompiler.ISA.RV64
 /-! Loads into `x0` through the shared lowering (the lowering loads into its temporary): the
     access must still be granted and aligned. At point 4 of `TypedTests.Frame` (inside the
     frame: slot 24 holds `ra`, `[0, 16)` is the address-taken buffer). -/

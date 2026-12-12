@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.Deployment.Link.ImageStep
+open NoCompiler.ISA.RV64
 
 /-!
 Proof regions checked against a smaller code image ("slice") and reused inside a containing
@@ -17,9 +18,11 @@ Lifting needs only embedding (`Some w ↦ Some w`), not equal fetch everywhere: 
 only executes words the slice fetches, and the containing image decodes those identically.
 -/
 
-namespace NoCompiler
+namespace NoCompiler.Deployment.Link
 
-namespace Code
+end NoCompiler.Deployment.Link
+
+namespace NoCompiler.Code
 
 /-- The instruction words of `c` at their virtual addresses. -/
 def entries (c : Code) : List (Word × BitVec 32) :=
@@ -62,11 +65,13 @@ theorem Embeds.mono {small large : Code} {D E : Dom} (h : small.Embeds large E) 
     small.Embeds large D :=
   fun p hp => h p (sub p hp)
 
-end Code
+end NoCompiler.Code
+
+namespace NoCompiler.Deployment.Link
 
 /-- `n` bytes from `b` are covered by the ranges of `E`: greedily, from the first range holding
     `b` to its end, at most `fuel` ranges. Adjacent ranges cover a range that spans them. -/
-def Dom.coverB (E : Dom) : Nat → Word → Nat → Bool
+def _root_.NoCompiler.Dom.coverB (E : Dom) : Nat → Word → Nat → Bool
   | _, _, 0 => true
   | 0, _, _ + 1 => false
   | fuel + 1, b, n + 1 => E.any fun q =>
@@ -75,14 +80,14 @@ def Dom.coverB (E : Dom) : Nat → Word → Nat → Bool
         Dom.coverB E fuel (b + BitVec.ofNat 64 k) (n + 1 - k)
 
 /-- Every range of `D` is covered by the ranges of `E`. Kernel-decidable. -/
-def Dom.subB (D E : Dom) : Bool := D.all fun r => E.coverB (E.length + 1) r.1 r.2
+def _root_.NoCompiler.Dom.subB (D E : Dom) : Bool := D.all fun r => E.coverB (E.length + 1) r.1 r.2
 
-theorem Dom.mem_of_coverB {E : Dom} : ∀ {fuel : Nat} {b : Word} {n : Nat},
+theorem _root_.NoCompiler.Dom.mem_of_coverB {E : Dom} : ∀ {fuel : Nat} {b : Word} {n : Nat},
     E.coverB fuel b n = true → ∀ x : Word, (x - b).toNat < n → E.mem x
   | _, _, 0, _, _, hx => absurd hx (Nat.not_lt_zero _)
-  | 0, _, _ + 1, h, _, _ => by simp [coverB] at h
+  | 0, _, _ + 1, h, _, _ => by simp [Dom.coverB] at h
   | fuel + 1, b, n + 1, h, x, hx => by
-    simp only [coverB, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    simp only [Dom.coverB, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨q, hq, start, rest⟩ := h
     generalize hk : min (n + 1) (q.2 - (b - q.1).toNat) = k at rest
     by_cases near : (x - b).toNat < k
@@ -98,7 +103,7 @@ theorem Dom.mem_of_coverB {E : Dom} : ∀ {fuel : Nat} {b : Word} {n : Nat},
         BitVec.toNat_ofNat, Nat.mod_eq_of_lt kfit]
       omega
 
-theorem Dom.sub_of_subB {D E : Dom} (h : D.subB E = true) : D.sub E := by
+theorem _root_.NoCompiler.Dom.sub_of_subB {D E : Dom} (h : D.subB E = true) : D.sub E := by
   intro x hx
   unfold Machine.Dom.mem at hx
   obtain ⟨r, hr, hxr⟩ := List.any_eq_true.1 hx
@@ -259,7 +264,7 @@ theorem ofSegments {image part : Code} {domain partDom : Dom} {base : Word}
   exact ⟨Dom.sub_of_subB inside, embeds_of_segmentAt hk partDom⟩
 
 end Slice
-end NoCompiler
+end NoCompiler.Deployment.Link
 
 namespace NoCompiler.ISA.AArch64
 open NoCompiler.ISA.AArch64.Typed
@@ -280,15 +285,15 @@ theorem Step.fetched {c : Code} {P : Perm} {s t : Arm64.State} (h : Step c P s t
 
 /-- Inside an embedded slice, a step of the slice is a step of the containing image and back. -/
 theorem Slice.step_iff {image part : Code} {domain partDom : Dom} {P : Perm} {s t : Arm64.State}
-    (sl : NoCompiler.Slice image domain part partDom) (inside : partDom.mem s.pc) {w : BitVec 32}
+    (sl : NoCompiler.Deployment.Link.Slice image domain part partDom) (inside : partDom.mem s.pc) {w : BitVec 32}
     (fetched : part.fetch s.pc = some w) : Step part P s t ↔ Step image P s t :=
   have same := (sl.embeds _ inside w fetched).trans fetched.symm
   NoCompiler.ISA.AArch64.Rel.step_iff_of_same_decode (by unfold instrAt; rw [same]) (by unfold extAt; rw [same])
 
 /-- Lift a slice's reachability proof into the containing image and domain. -/
-theorem _root_.NoCompiler.Slice.a64Reach {image part : Code} {domain partDom : Dom} {P : Perm}
+theorem _root_.NoCompiler.Deployment.Link.Slice.a64Reach {image part : Code} {domain partDom : Dom} {P : Perm}
     {Q : Arm64.State → Prop} {s : Arm64.State}
-    (sl : NoCompiler.Slice image domain part partDom) (run : Reach part P partDom Q s) :
+    (sl : NoCompiler.Deployment.Link.Slice image domain part partDom) (run : Reach part P partDom Q s) :
     Reach image P domain Q s := by
   induction run with
   | done h => exact .done h
@@ -300,17 +305,17 @@ theorem _root_.NoCompiler.Slice.a64Reach {image part : Code} {domain partDom : D
       (fun v h => ih v ((same v).mpr h))
 
 /-- A slice's `Exec` as reachability of its postcondition in the containing image. -/
-theorem _root_.NoCompiler.Slice.a64Exec {image part : Code} {domain partDom : Dom} {P : Perm}
+theorem _root_.NoCompiler.Deployment.Link.Slice.a64Exec {image part : Code} {domain partDom : Dom} {P : Perm}
     {Q : Arm64.State → Prop} {s : Arm64.State}
-    (sl : NoCompiler.Slice image domain part partDom) (run : Exec part P partDom Q s) :
+    (sl : NoCompiler.Deployment.Link.Slice image domain part partDom) (run : Exec part P partDom Q s) :
     Reach image P domain Q s :=
   Core.Reach.mono (fun _ h => h.2) (sl.a64Reach run)
 
 end NoCompiler.ISA.AArch64
 
-namespace NoCompiler
+namespace NoCompiler.Deployment.Link
 
-theorem Step.fetched {c : Code} {P : Perm} {s t : State} (h : Step c P s t) :
+theorem _root_.NoCompiler.ISA.RV64.Step.fetched {c : Code} {P : Perm} {s t : State} (h : Step c P s t) :
     ∃ w, c.fetch s.pc = some w := by
   obtain ⟨_, hi, _, _⟩ := h.instrOk
   unfold Code.instr at hi
@@ -339,4 +344,4 @@ theorem Slice.rv64Exec {image part : Code} {domain partDom : Dom} {P : Perm}
     Reach image P domain Q s :=
   (sl.rv64Reach run).mono (fun _ h => h.2)
 
-end NoCompiler
+end NoCompiler.Deployment.Link

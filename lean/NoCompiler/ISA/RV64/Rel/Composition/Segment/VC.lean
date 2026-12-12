@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Composition.WriteFootprint
 import NoCompiler.ISA.RV64.Rel.Composition.Point
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
@@ -355,9 +356,9 @@ theorem consume_pair {cL cR : Code} {DL DR : Dom} {cutsL cutsR : List (Word × N
 
 end NoCompiler.ISA.RV64.Rel
 
-namespace NoCompiler.Exec
+namespace NoCompiler.ISA.RV64.Exec
 
-open Rel ISA.RV64.Rel
+open NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 /-- Generate a proof from a checked execution and a Lean cutpoint invariant.
     Each iteration either proves the final postcondition or supplies a smaller
@@ -383,4 +384,4 @@ theorem refine_cutpoints {c : Code} {P : Perm} {D : Dom} {Q Post Inv : State →
       · exact ih m progress v (history.trans path) cut rest
   exact go len s (.refl s) entry counted
 
-end NoCompiler.Exec
+end NoCompiler.ISA.RV64.Exec

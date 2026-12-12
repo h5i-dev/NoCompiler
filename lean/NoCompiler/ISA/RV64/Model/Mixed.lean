@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.Machine.Abi64
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! An opt-in RV64 execution model for mixed-width integer instructions, floating-point memory
@@ -202,7 +203,7 @@ def decodeOrdinary (word : BitVec 32) : Option Operation :=
   | 47, _ => decodeAmo word
   | _, _ =>
     if unmodeledClass word then some (.unmodeled (.ordinary, word))
-    else (NoCompiler.decode word).map .integer
+    else (NoCompiler.ISA.RV64.decode word).map .integer
 
 /-- A file-backed contiguous executable range; byte bounds are checked before decoding. -/
 structure Image where
@@ -240,14 +241,14 @@ def decodeFetched : Width × BitVec 32 → Option Operation
   | (.ordinary, word) => decodeOrdinary word
 
 structure State where
-  integer : NoCompiler.State
+  integer : NoCompiler.ISA.RV64.State
   fp : Reg → Word
   /-- The floating-point control and status register. Only `unmodeled` steps read or write it. -/
   fcsr : Word := 0
   /-- The LR reservation (one hart): the address of the last `lr`, cleared by `sc`. -/
   resv : Option Word := none
 
-/-- The step of an `unmodeled` instruction on the integer registers (as `State.reg` reads them),
+/-- The step of an `unmodeled` instruction on the integer registers (as `NoCompiler.ISA.RV64.State.reg` reads them),
     the floating-point registers and `fcsr`. Deterministic, and nothing else about it is
     assumed (docs/implementation/isa.md). -/
 opaque unmodeledStep (raw : Width × BitVec 32) (regs fp : Reg → Word) (fcsr : Word) :
@@ -255,9 +256,9 @@ opaque unmodeledStep (raw : Width × BitVec 32) (regs fp : Reg → Word) (fcsr :
 
 /-- Integer branches and link registers use the real instruction length and IALIGN=16.
 All other integer effects reuse the base model. -/
-def execInteger (width : Width) (i : Instr) (s : NoCompiler.State) : Option NoCompiler.State :=
+def execInteger (width : Width) (i : Instr) (s : NoCompiler.ISA.RV64.State) : Option NoCompiler.ISA.RV64.State :=
   let next := s.pc + width.bytes
-  let jump (u : NoCompiler.State) (pc : Word) :=
+  let jump (u : NoCompiler.ISA.RV64.State) (pc : Word) :=
     if aligned pc 2 then some (u.setPc pc) else none
   match i with
   | .jal rd off => jump (s.setReg rd next) (s.pc + off.signExtend 64)
@@ -265,14 +266,14 @@ def execInteger (width : Width) (i : Instr) (s : NoCompiler.State) : Option NoCo
   | .branch op rs1 rs2 off =>
     if evalBr op (s.reg rs1) (s.reg rs2) then jump s (s.pc + off.signExtend 64)
     else some (s.setPc next)
-  | i => (NoCompiler.exec i s).map (·.setPc next)
+  | i => (NoCompiler.ISA.RV64.exec i s).map (·.setPc next)
 
 /-- The mixed model agrees with every successful base integer instruction.
 A base-aligned destination is also halfword aligned. -/
-theorem ordinaryAgrees {s t : NoCompiler.State} {i : Instr}
-    (run : NoCompiler.exec i s = some t) : execInteger .ordinary i s = some t := by
-  cases i <;> simp only [NoCompiler.exec, jumpTo] at run <;>
-    simp only [execInteger, Width.bytes, NoCompiler.exec]
+theorem ordinaryAgrees {s t : NoCompiler.ISA.RV64.State} {i : Instr}
+    (run : NoCompiler.ISA.RV64.exec i s = some t) : execInteger .ordinary i s = some t := by
+  cases i <;> simp only [NoCompiler.ISA.RV64.exec, jumpTo] at run <;>
+    simp only [execInteger, Width.bytes, NoCompiler.ISA.RV64.exec]
   all_goals try (split at run <;> try contradiction)
   all_goals try (split at run <;> try contradiction)
   all_goals try contradiction
@@ -348,7 +349,7 @@ def exec (width : Width) (op : Operation) (s : State) : Option State :=
     let a := ea s.integer rs1 off
     if aligned a 4 then
       let value := nanBox32 ((read32 s.integer.mem a).setWidth 32)
-      some {s with integer := s.integer.setPc pc, fp := NoCompiler.State.upd s.fp rd value}
+      some {s with integer := s.integer.setPc pc, fp := NoCompiler.ISA.RV64.State.upd s.fp rd value}
     else none
   | .fsw rs1 rs2 off =>
     let a := ea s.integer rs1 off
@@ -358,13 +359,13 @@ def exec (width : Width) (op : Operation) (s : State) : Option State :=
   | .fmvToFp d rd rs1 =>
     let value := s.integer.reg rs1
     let value := if d then value else nanBox32 (value.setWidth 32)
-    some {s with integer := s.integer.setPc pc, fp := NoCompiler.State.upd s.fp rd value}
+    some {s with integer := s.integer.setPc pc, fp := NoCompiler.ISA.RV64.State.upd s.fp rd value}
   | .fmvFromFp d rd rs1 =>
     let value := if d then s.fp rs1 else sext32 (s.fp rs1)
     some {s with integer := (s.integer.setReg rd value).setPc pc}
   | .fld rd rs1 off =>
     let a := ea s.integer rs1 off
-    if aligned a 8 then some {s with integer := s.integer.setPc pc, fp := NoCompiler.State.upd s.fp rd (read64 s.integer.mem a)} else none
+    if aligned a 8 then some {s with integer := s.integer.setPc pc, fp := NoCompiler.ISA.RV64.State.upd s.fp rd (read64 s.integer.mem a)} else none
   | .fsd rs1 rs2 off =>
     let a := ea s.integer rs1 off
     if aligned a 8 then
@@ -540,11 +541,11 @@ The caller supplies the actual ELF fetch and excludes instructions whose decode
 changes in the mixed profile. The floating-point registers, `fcsr` and the reservation are
 preserved. -/
 theorem ordinaryStep {image : Image} {P : Perm} {D : Dom}
-    {v : State} {t : NoCompiler.State} {word : BitVec 32} {i : Instr}
+    {v : State} {t : NoCompiler.ISA.RV64.State} {word : BitVec 32} {i : Instr}
     (fetch : image.fetch v.integer.pc = some (.ordinary, word))
     (decode : decodeOrdinary word = some (.integer i)) (inside : D.mem v.integer.pc)
     (live : v.integer.exit = none) (allowed : InstrOk P i v.integer)
-    (run : NoCompiler.exec i v.integer = some t) :
+    (run : NoCompiler.ISA.RV64.exec i v.integer = some t) :
     Reach image P D (· = { v with integer := t }) v := by
   refine step (raw := (.ordinary, word)) (op := .integer i) fetch decode inside live allowed ?_
   simp [exec, ordinaryAgrees run]

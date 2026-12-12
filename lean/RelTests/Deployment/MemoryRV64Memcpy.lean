@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 

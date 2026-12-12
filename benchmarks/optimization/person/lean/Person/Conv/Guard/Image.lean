@@ -4,6 +4,7 @@ import Person.Conv.Guard.ImageMisaligned
 import Person.Conv.Guard.ImageAligned
 import Person.Conv.Guard.ImageAlignedRun
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The guard false, at the image's addresses
@@ -73,7 +74,7 @@ theorem codeA_instr : codeA.instr eA = some (.iop .addi 2 2 0xea0#12) := by nati
 def stepA (s : State) : State := (s.setReg 2 (evalI .addi (s.reg 2) (BitVec.signExtend 64 0xea0#12))).setPc (eA + 4)
 
 theorem stepA_pc (s : State) : (stepA s).pc = 0x8d3ec#64 := by
-  simp [stepA, State.setPc, eA]
+  simp [stepA, NoCompiler.ISA.RV64.State.setPc, eA]
 
 theorem codeA_run {s j : State} (hpc : s.pc = eA) (hl : s.exit = none) (h : Run codeA DA s j) :
     j = stepA s := by

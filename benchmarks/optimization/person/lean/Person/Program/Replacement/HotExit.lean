@@ -26,17 +26,17 @@ open NoCompiler.Deployment.RV64
 open Person.ConvHot
 
 /-- The typed entry facts with the entry `ra` outside the hot region. -/
-def PtRa (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+def PtRa (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
   fun Z s => Pt Z s ∧ ¬ Drc.mem (s.reg Reg.ra)
 
 /-- **`hret`** from the entry facts. -/
-theorem hret_of {Pt : (Word → Prop) → NoCompiler.State → Prop} {Z : Word → Prop}
-    (s : NoCompiler.State) (h : Prc (PtRa Pt) Z s) : ¬ Drc.mem (s.reg Reg.ra) :=
+theorem hret_of {Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {Z : Word → Prop}
+    (s : NoCompiler.ISA.RV64.State) (h : Prc (PtRa Pt) Z s) : ¬ Drc.mem (s.reg Reg.ra) :=
   h.2.2
 
 /-- `Pt`'s other uses read through `PtRa`. -/
-theorem pt_of {Pt : (Word → Prop) → NoCompiler.State → Prop} {Z : Word → Prop}
-    {s : NoCompiler.State} (h : PtRa Pt Z s) : Pt Z s := h.1
+theorem pt_of {Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {Z : Word → Prop}
+    {s : NoCompiler.ISA.RV64.State} (h : PtRa Pt Z s) : Pt Z s := h.1
 
 section
 variable (E : SysEnv) (imgL : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)

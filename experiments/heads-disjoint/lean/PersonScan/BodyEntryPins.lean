@@ -1,6 +1,7 @@
 import PersonScan.TypedPackLinux
 import Person.Fast.FirstCellInputs
 import Person.Fast.FirstCellEnv
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the checked saved words back through setup and the
@@ -11,7 +12,7 @@ open Person.Fast.FirstCellInputs (blockWords)
 
 private theorem saved_stack_argument {s u : State}
     (setupSP : u.reg 2 = s.reg 2 - 2288)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x) :
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x) :
     loadVal .ld u.mem (u.reg 2 + 2304#64) = loadVal .ld s.mem (s.reg 2 + 16#64) := by
   have address : u.reg 2 + 2304#64 = s.reg 2 + 16#64 := by
     rw [setupSP]
@@ -71,7 +72,7 @@ theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F 
     (patch : Person.ConvGuard.EndFacts s entry)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat)
     (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
     v.reg 24 = blockWords s 17 ∧ v.reg 25 = blockWords s 13 ∧
@@ -84,7 +85,7 @@ theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F 
       simp only [BitVec.toNat_ofNat]
       omega
     have params : u.reg 10 = s.reg 10 := (args 0 (by decide)).trans (patch.args 0 (by decide))
-    have atEntry : ∀ x, ¬ (Spec.stackRegion s 2384).mem x → u.mem x = s.mem x := by
+    have atEntry : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x → u.mem x = s.mem x := by
       apply candidate_frame_from_patch patch
       intro x hx
       exact frame x (fun hit => hx ⟨_, by simp, hit⟩)
@@ -93,7 +94,7 @@ theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F 
       rcases hq with rfl | rfl | rfl <;> decide
     have outside (q : Nat × Word) (hq : q ∈ Person.Fast.PackSlots.parameterOffsets) (i : Nat)
         (hi : i < 4) :
-        ¬ (Spec.stackRegion s 2384).mem (s.reg 10 + q.2 + BitVec.ofNat 64 i) := by
+        ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem (s.reg 10 + q.2 + BitVec.ofNat 64 i) := by
       have h := (Person.Fast.FirstCellInputs.argument_bytes_outside pre layout q.2.toNat i).1
         (by have := bounded q hq; omega)
       simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using h
@@ -166,7 +167,7 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
     (patch : Person.ConvGuard.EndFacts s entry)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat)
     (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
     ∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v ∧
@@ -191,12 +192,12 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
     have mult := (args 1 (by decide)).trans (patch.args 1 (by decide))
     have shift := (args 2 (by decide)).trans (patch.args 2 (by decide))
     have filter := (args 6 (by decide)).trans (patch.args 6 (by decide))
-    have atEntry : ∀ x, ¬ (Spec.stackRegion s 2384).mem x → u.mem x = s.mem x := by
+    have atEntry : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x → u.mem x = s.mem x := by
       apply candidate_frame_from_patch patch
       intro x hx
       exact frame x (fun hit => hx ⟨_, by simp, hit⟩)
     have shapeApart (off i : Nat) (width : off + i < 24) :
-        ¬ (Spec.stackRegion s 2384).mem
+        ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem
           (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) :=
       (Person.Fast.FirstCellInputs.argument_bytes_outside pre layout off i).2.1 width
     obtain ⟨savedFilter, savedDepth, savedChunks, savedPixels⟩ := values.scalars high (by

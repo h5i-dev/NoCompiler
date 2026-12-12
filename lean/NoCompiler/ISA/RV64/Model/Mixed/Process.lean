@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Model.Mixed
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Mixed
 
@@ -7,7 +8,7 @@ floating-point instruction step remains deterministic. An ordinary ECALL
 uses the same nondeterministic Sys relation as the ordinary RV64 model. -/
 inductive ProcessStep (image : Image) (P : Perm) : State → State → Prop
   | machine {s t : State} : Step image P s t → ProcessStep image P s t
-  | syscall {s : State} {t : NoCompiler.State} :
+  | syscall {s : State} {t : NoCompiler.ISA.RV64.State} :
       image.fetch s.integer.pc = some (.ordinary, 0x00000073) →
       s.integer.exit = none → SysOk P s.integer → Sys s.integer t →
       ProcessStep image P s {s with integer := t}
@@ -22,7 +23,7 @@ theorem Step.notSyscall {image : Image} {P : Perm} {s t : State}
     have ecall : decodeFetched (.ordinary, 0x00000073) = some (.integer .ecall) := by decide +kernel
     cases Option.some.inj (decoded.symm.trans ecall)
     have no : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer .ecall) s = none := by
-      simp [NoCompiler.ISA.RV64.Mixed.exec, execInteger, NoCompiler.exec]
+      simp [NoCompiler.ISA.RV64.Mixed.exec, execInteger, NoCompiler.ISA.RV64.exec]
     change NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer .ecall) s = some t at run
     rw [no] at run
     cases run

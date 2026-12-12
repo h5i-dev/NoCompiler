@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Link.RegionSlice
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
 
 /-! Slice checks over linked images: domain containment, word embedding, layouts with padding,
 and the cases a check must reject (a modified word, a domain outside, a misplaced segment). -/
@@ -13,19 +14,19 @@ def headDom : Dom := [(0x1000, 8)]
 def tailDom : Dom := [(0x2000, 4)]
 
 /-- The containing image: both ranges and the padding between them, written as a layout. -/
-def layout : List Slice.Segment := [.words head.words, .fill 1022 0#32, .words tail.words]
+def layout : List NoCompiler.Deployment.Link.Slice.Segment := [.words head.words, .fill 1022 0#32, .words tail.words]
 def linked : Code := ⟨0x1000, head.words ++ Array.replicate 1022 0#32 ++ tail.words⟩
-theorem laidOut : linked = ⟨0x1000, Slice.flat layout⟩ := rfl
+theorem laidOut : linked = ⟨0x1000, NoCompiler.Deployment.Link.Slice.flat layout⟩ := rfl
 def linkedDom : Dom := [(0x1000, 8), (0x2000, 4)]
 
-theorem headSlice : Slice linked linkedDom head headDom := Slice.ofSegments laidOut (by decide +kernel)
+theorem headSlice : Slice linked linkedDom head headDom := NoCompiler.Deployment.Link.Slice.ofSegments laidOut (by decide +kernel)
 theorem tailSlice : Slice linked linkedDom tail tailDom :=
-  Slice.ofSegments laidOut (by decide +kernel)
+  NoCompiler.Deployment.Link.Slice.ofSegments laidOut (by decide +kernel)
 
 /-- A layout check never builds the concatenation: a padding of a million words. -/
-def far : Code := ⟨0x1000, Slice.flat [.words head.words, .fill 1000000 0#32, .words tail.words]⟩
+def far : Code := ⟨0x1000, NoCompiler.Deployment.Link.Slice.flat [.words head.words, .fill 1000000 0#32, .words tail.words]⟩
 theorem farTail : Slice far [(0x1000, 8), (0x1000 + 4 * 1000002, 4)] ⟨0x1000 + 4 * 1000002, tail.words⟩
-    [(0x1000 + 4 * 1000002, 4)] := Slice.ofSegments rfl (by decide +kernel)
+    [(0x1000 + 4 * 1000002, 4)] := NoCompiler.Deployment.Link.Slice.ofSegments rfl (by decide +kernel)
 
 /-- Proofs over a slice lift to the containing image (A64 and RV64). -/
 example {P : Perm} {Q : Arm64.State → Prop} {s : Arm64.State}
@@ -38,27 +39,27 @@ example {P : Perm} {Q : State → Prop} {s : State}
 /-- Adjacent ranges, with no padding: the direct check. -/
 def adjacent : Code := ⟨0x1000, head.words ++ #[0xd65f03c0#32]⟩
 def adjacentDom : Dom := [(0x1000, 12)]
-theorem adjacentHead : Slice adjacent adjacentDom head headDom := Slice.ofCheck (by decide +kernel)
+theorem adjacentHead : Slice adjacent adjacentDom head headDom := NoCompiler.Deployment.Link.Slice.ofCheck (by decide +kernel)
 theorem adjacentTail : Slice adjacent adjacentDom ⟨0x1008, tail.words⟩ [(0x1008, 4)] :=
-  Slice.ofCheck (by decide +kernel)
+  NoCompiler.Deployment.Link.Slice.ofCheck (by decide +kernel)
 
 /-- One modified word in the containing image (`add x0, x0, #2`). -/
 def modified : Code := ⟨0x1000, #[0xd503201f#32, 0x91000800#32, 0xd65f03c0#32]⟩
-example : Slice.check modified adjacentDom head headDom = false := by decide +kernel
-example : Slice.segments 0x1000 [.words #[0xd503201f#32, 0x91000800#32], .fill 1022 0#32, .words tail.words]
+example : NoCompiler.Deployment.Link.Slice.check modified adjacentDom head headDom = false := by decide +kernel
+example : NoCompiler.Deployment.Link.Slice.segments 0x1000 [.words #[0xd503201f#32, 0x91000800#32], .fill 1022 0#32, .words tail.words]
     linkedDom head headDom = false := by decide +kernel
 example : ¬ modified.Binds head.entries := by decide +kernel
 /-- The modified word is fetched where the slice has the original one. -/
 example : modified.fetch 0x1004 ≠ head.fetch 0x1004 := by decide +kernel
 
 /-- A slice domain reaching past the containing domain. -/
-example : Slice.check adjacent headDom head [(0x1000, 12)] = false := by decide +kernel
-example : Slice.segments 0x1000 layout linkedDom head [(0x1000, 12)] = false := by decide +kernel
+example : NoCompiler.Deployment.Link.Slice.check adjacent headDom head [(0x1000, 12)] = false := by decide +kernel
+example : NoCompiler.Deployment.Link.Slice.segments 0x1000 layout linkedDom head [(0x1000, 12)] = false := by decide +kernel
 /-- A slice placed at the wrong address in the layout. -/
-example : Slice.segments 0x1000 layout linkedDom ⟨0x2004, tail.words⟩ [(0x2004, 4)] = false := by
+example : NoCompiler.Deployment.Link.Slice.segments 0x1000 layout linkedDom ⟨0x2004, tail.words⟩ [(0x2004, 4)] = false := by
   decide +kernel
 /-- Shifting a slice by one word is caught by the embedding check (not only by the domain). -/
-example : Slice.check adjacent [(0x1000, 0x2000)] ⟨0x1004, head.words⟩ [(0x1004, 4)] = false := by
+example : NoCompiler.Deployment.Link.Slice.check adjacent [(0x1000, 0x2000)] ⟨0x1004, head.words⟩ [(0x1004, 4)] = false := by
   decide +kernel
 
 /-- A generated ELF range is one range; proof domains often split it. Adjacent ranges cover it,

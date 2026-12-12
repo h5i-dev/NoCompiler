@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Model.Step
 
 /-! Rewriting lemmas for states, used by every proof and by the step tactics. -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 namespace State
 
 @[simp] theorem setReg_pc (s : State) (r v) : (s.setReg r v).pc = s.pc := by
@@ -105,7 +105,7 @@ theorem Step.frame {c : Code} {P : Perm} {s s' : State} (h : Step c P s s') (x :
     | exit => simp
     | readErr => simp
     | readOk ds hn hlen hmax =>
-      simp only [State.emit_mem, State.setMem_mem]
+      simp only [NoCompiler.ISA.RV64.State.emit_mem, NoCompiler.ISA.RV64.State.setMem_mem]
       apply writeBytes_other
       have := Machine.Perm.canWrite_far (hok.2 hn) hx
       omega
@@ -114,7 +114,7 @@ theorem Step.frame {c : Code} {P : Perm} {s s' : State} (h : Step c P s s') (x :
 theorem Reach.frame {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s : State}
     (h : Reach c P D Q s) :
     Reach c P D (fun u => Q u ∧ ∀ x, ¬ P.writable x → u.mem x = s.mem x) s :=
-  Reach.inv (I := fun u => ∀ x, ¬ P.writable x → u.mem x = s.mem x)
+  NoCompiler.ISA.RV64.Reach.inv (I := fun u => ∀ x, ¬ P.writable x → u.mem x = s.mem x)
     (fun _ _ hu hs x hx => (hs.frame x hx).trans (hu x hx)) h (fun _ _ => rfl)
 
 /-- Registers a callee must give back unchanged: sp, gp, tp, s0 to s11. -/
@@ -122,4 +122,4 @@ def preservedRegs : List Reg := [2, 3, 4, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 
 
 def Preserved (s s' : State) : Prop := ∀ r ∈ preservedRegs, s'.reg r = s.reg r
 
-end NoCompiler
+end NoCompiler.ISA.RV64

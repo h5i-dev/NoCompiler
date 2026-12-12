@@ -2,6 +2,7 @@ import NoCompiler.Typed.Semantics.Capability
 import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.Typed.Checker.State
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed

@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Elf.DefBinary
+open NoCompiler.ISA.RV64
 /-!
 # Reading a large ELF file in the kernel
 

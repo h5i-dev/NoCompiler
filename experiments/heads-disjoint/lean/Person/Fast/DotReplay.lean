@@ -3,6 +3,7 @@ import Person.Conv.FastPath.PairDot
 import Person.Conv.FastPath.BodyMeets
 import Person.Conv.FastPath.Folds
 import Person.Conv.FastPath.Left.Accumulator
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 3000000

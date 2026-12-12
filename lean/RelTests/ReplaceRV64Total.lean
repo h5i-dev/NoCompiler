@@ -1,4 +1,5 @@
 import RelTests.ReplaceRV64
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The original program's totality, and the final `TotalRefine` (split from `ReplaceRV64`). -/
@@ -65,14 +66,14 @@ theorem jal_post (s : State) (v p : Word) :
     ((s.setReg 1 v).setPc p).pc = p ∧ ((s.setReg 1 v).setPc p).exit = s.exit ∧
       ((s.setReg 1 v).setPc p).reg 1 = v ∧ ((s.setReg 1 v).setPc p).reg 2 = s.reg 2 ∧
       ((s.setReg 1 v).setPc p).reg 9 = s.reg 9 := by
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> simp [State.setReg, State.setPc, State.reg, State.upd]
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd]
 
 theorem addi9_post (s : State) (x i : Word) :
     ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).pc = s.pc + 4 ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).exit = s.exit ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).reg 9 = x + i ∧
       ((s.setReg 9 (evalI .addi x i)).setPc (s.pc + 4)).reg 2 = s.reg 2 := by
-  refine ⟨rfl, ?_, ?_, ?_⟩ <;> simp [State.setReg, State.setPc, State.reg, State.upd, evalI]
+  refine ⟨rfl, ?_, ?_, ?_⟩ <;> simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, evalI]
 
 theorem reg0 (s : State) : s.reg 0 = 0 := rfl
 

@@ -1,5 +1,6 @@
 import Person.Fast.LeftRankZero
 import Person.Fast.FirstCellInputs
+open NoCompiler.ISA.RV64
 
 /-! Entry pointer words saved by the original prelude, as consumed by
 the repeated left cell. -/

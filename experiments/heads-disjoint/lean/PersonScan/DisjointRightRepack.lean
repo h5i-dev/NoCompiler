@@ -1,5 +1,6 @@
 import PersonScan.DisjointRightVisits
 import PersonScan.RightRepackPins
+open NoCompiler.ISA.RV64
 
 /-! The right side's repack step (`RightNextPairStep`) and the full `VisitsP` for the right
 nest, from three entry-word facts (`RepackLayout`): the stack is low, and the filter array
@@ -455,7 +456,7 @@ theorem right_visitsP_full {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)
     (repack : RepackLayout (FirstCellInputs.blockWords entry)) :
     VisitsP R cRcF (FirstCellInputs.blockWords entry) N

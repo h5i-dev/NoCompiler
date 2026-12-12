@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.PointStep
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 import NoCompiler.Core.Point
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

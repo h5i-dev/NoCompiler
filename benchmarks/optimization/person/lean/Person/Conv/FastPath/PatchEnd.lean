@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.PatchRun
 import Person.Conv.Guard.Image
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # Where the patch hands over to the body (the guard true)

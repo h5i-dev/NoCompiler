@@ -1,5 +1,6 @@
 import Person.Conv.Arithmetic.Fuse
 import Person.Conv.FastPath.PairDot
+open NoCompiler.ISA.RV64
 
 /-! # ConvPerChannel: the two accumulator sums are the same channel's dot product
 

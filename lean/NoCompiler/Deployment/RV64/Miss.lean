@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.InPlace
+open NoCompiler.ISA.RV64
 
 /-!
 H-miss of the table-free mixed replacement (docs/specification/replacement.md) split by the load's base

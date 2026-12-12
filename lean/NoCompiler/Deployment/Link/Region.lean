@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.Deployment.Link.ImageStep
+open NoCompiler.ISA.RV64
 
 /-! Transport an existing proof between linked images at shared addresses.
 The theorem keeps the entry state, permissions, domain and postcondition

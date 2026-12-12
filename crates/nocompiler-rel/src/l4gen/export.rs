@@ -26,7 +26,7 @@ pub(crate) const IMPORTS: [&str; 4] = [
 ];
 
 /// The opens inside the export's namespace.
-const OPENS: &str = "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf";
+const OPENS: &str = "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf";
 
 /// The candidate's part of an export.
 pub(crate) struct TypedPart {
@@ -139,7 +139,7 @@ noncomputable def elfBytes : ByteArray := treeBytes {d} elfSize elfTree
 def elfSha256 : String := \"{sha}\"
 
 /-- The text segment (file offset {t0}, {tsz} bytes at {base}) as a code image. -/
-noncomputable def imgL : RV64Mixed.Image := textImage elfBytes {base} {t0} {tsz}
+noncomputable def imgL : NoCompiler.ISA.RV64.Mixed.Image := textImage elfBytes {base} {t0} {tsz}
 
 noncomputable def getL : Nat → Option Byte := treeGet {d} elfTree {t0} {tsz} elfSize
 

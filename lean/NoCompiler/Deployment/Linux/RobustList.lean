@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.SequentialFence
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux.RobustList
 open NoCompiler.Rel

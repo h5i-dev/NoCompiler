@@ -11,12 +11,12 @@ ends the process), the exit conditions hold.
 
 Step-indexed: `ReachP c P D Q n s` says the first `n` steps from `s` are safe and every state
 among them where the run stops has `Q`. `ExecP` is that for every `n`. A total proof gives a
-partial one (`ReachP.of_reach`, `Meets.toP`), so a partial function may call total ones, and
+partial one (`NoCompiler.ISA.RV64.ReachP.of_reach`, `Meets.toP`), so a partial function may call total ones, and
 partial ones through `VerifiedImgP.call`.
 
 Part of the trusted base: what a checked `partial` function guarantees is `MeetsP`.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- A state can continue in the region only while the process is running. -/
 def LiveIn (D : Dom) (s : State) : Prop := D.mem s.pc ∧ s.exit = none
@@ -132,7 +132,7 @@ end ReachP
 theorem ExecP.iff_core {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s : State} :
     ExecP c P D Q s ↔ Core.ExecP (Step c P) (LiveIn D) Q s :=
   ⟨fun h n => (h n).toCore.mono (fun _ ⟨hf, hq⟩ => ⟨final_iff_not_liveIn.mp hf, hq⟩),
-   fun h n => ReachP.ofCore ((h n).mono (fun _ ⟨hf, hq⟩ => ⟨final_iff_not_liveIn.mpr hf, hq⟩))⟩
+   fun h n => NoCompiler.ISA.RV64.ReachP.ofCore ((h n).mono (fun _ ⟨hf, hq⟩ => ⟨final_iff_not_liveIn.mpr hf, hq⟩))⟩
 
 section Adequacy
 variable {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}
@@ -182,7 +182,7 @@ variable {c : Code} {α : Type}
 /-- A total proof is a partial one. -/
 theorem VerifiedImg.toP {D : Dom} {entry : Word} {sp : Spec α} (h : VerifiedImg c D entry sp) :
     VerifiedImgP c D entry sp :=
-  fun a s he hpre => ReachP.of_reach (h a s he hpre)
+  fun a s he hpre => NoCompiler.ISA.RV64.ReachP.of_reach (h a s he hpre)
 
 /-- The partial signature's machine guarantee under the loaded-image assumptions. -/
 theorem VerifiedImgP.hw {D : Dom} {entry : Word} {sp : Spec α} (h : VerifiedImgP c D entry sp)
@@ -209,10 +209,10 @@ theorem VerifiedImgP.call {Dg D : Dom} {entry : Word} {sp : Spec α} {P : Perm}
     (he : Entry Dg entry s) (hpre : sp.pre a s) (hD : Dg.sub D) (hP : (sp.perm a s).le P)
     (k : ∀ m s', sp.Done a s s' → (∀ x, ¬ (sp.perm a s).writable x → s'.mem x = s.mem x) →
       ReachP c P D Q m s') (n : Nat) : ReachP c P D Q n s :=
-  ReachP.bind (hg.frame a s he hpre n) (sp.callContract_holds a he hP).loans hD
+  NoCompiler.ISA.RV64.ReachP.bind (hg.frame a s he hpre n) (sp.callContract_holds a he hP).loans hD
     (fun m s' ⟨⟨_, hd⟩, hm⟩ => k m s' hd hm)
 
-namespace ISA.RV64.Typed
+namespace Typed
 open NoCompiler.Typed
 
 /-- ⟦σ⟧, partial: the function at `entry` meets its signature except for termination. -/
@@ -222,6 +222,6 @@ def MeetsP (c : Code) (D : Dom) (entry : Word) (T : TokEnv) (σ : Sig) : Prop :=
 theorem Meets.toP {c : Code} {D : Dom} {entry : Word} {T : TokEnv} {σ : Sig}
     (h : Meets c D entry T σ) : MeetsP c D entry T σ := VerifiedImg.toP h
 
-end ISA.RV64.Typed
+end Typed
 
-end NoCompiler
+end NoCompiler.ISA.RV64

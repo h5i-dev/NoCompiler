@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Brk
 import NoCompiler.Deployment.Linux.SequentialFence
 import NoCompiler.Deployment.Linux.Write
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux.AnonymousMmap
 open NoCompiler.Rel

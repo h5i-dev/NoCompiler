@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Fast.OperandGapFacts
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64
 
 /-! Byte footprints for the filter rows used by the candidate's packed
 cell. A row may be on either side of the output and stack. -/
@@ -53,7 +54,7 @@ theorem frame_of_entry {s : State} {ρ : Env} {T : Typed.TokEnv}
     {ι : Typed.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (shared : ∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords s j) :
     ∀ x, (filterRegion ρ).mem x → ¬ (zoneR (ρ.w 2) 0 2384).mem x := by
   obtain ⟨_, _, _, _, _, d, _, _, od, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds

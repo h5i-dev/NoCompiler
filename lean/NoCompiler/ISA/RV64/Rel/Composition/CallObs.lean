@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 
@@ -41,9 +42,9 @@ variable (c : Code) (A : Word → State → Prop) (J : Word → List Word)
 def ObsAt (D : Dom) (u : State) : Prop :=
   D.mem u.pc → u.exit = none →
     (∀ (off : BitVec 21) (u₁ : State), c.instr u.pc = some (.jal 1 off) →
-      NoCompiler.exec (.jal 1 off) u = some u₁ → A u₁.pc u₁) ∧
+      NoCompiler.ISA.RV64.exec (.jal 1 off) u = some u₁ → A u₁.pc u₁) ∧
     (∀ (rd rs : Reg) (off : BitVec 12) (u₁ : State), c.instr u.pc = some (.jalr rd rs off) →
-      NoCompiler.exec (.jalr rd rs off) u = some u₁ → u₁.pc ∈ J u.pc)
+      NoCompiler.ISA.RV64.exec (.jalr rd rs off) u = some u₁ → u₁.pc ∈ J u.pc)
 
 /-- Every state reached from `s` inside `D`. -/
 def CallObsFrom (D : Dom) (s : State) : Prop := ∀ u, Steps c D s u → ObsAt c A J D u
@@ -62,7 +63,7 @@ end defs
 /-- A `jalr` of a function's own code leaves its region (it is a `ret`). -/
 def LeaveAt (c : Code) (D : Dom) (u : State) : Prop :=
   D.mem u.pc → u.exit = none → ∀ (rd rs : Reg) (off : BitVec 12) (u₁ : State),
-    c.instr u.pc = some (.jalr rd rs off) → NoCompiler.exec (.jalr rd rs off) u = some u₁ →
+    c.instr u.pc = some (.jalr rd rs off) → NoCompiler.ISA.RV64.exec (.jalr rd rs off) u = some u₁ →
     ¬ D.mem u₁.pc
 
 /-- The function's only `jalr` instructions are returns `jalr x0, 0(ra)` that the checker
@@ -94,13 +95,13 @@ theorem obsAfter_final {D : Dom} {s : State} (h : Final D s) : ObsAfter c A J D 
   · cases hst <;> contradiction
 
 theorem step_det_top {s s₁ u₁ : State} {i : Instr} (hi : c.instr s.pc = some i)
-    (hx : NoCompiler.exec i s = some s₁) (hst : Step c Perm.top s u₁) : u₁ = s₁ := by
+    (hx : NoCompiler.ISA.RV64.exec i s = some s₁) (hst : Step c Perm.top s u₁) : u₁ = s₁ := by
   cases hst with
   | exec _ hi' _ hx' => rw [hi] at hi'; cases hi'; rw [hx] at hx'; cases hx'; rfl
   | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; rw [exec_ecall] at hx; cases hx
 
 theorem obsAfter_exec {D : Dom} {s s₁ : State} {i : Instr} (hi : c.instr s.pc = some i)
-    (hx : NoCompiler.exec i s = some s₁) (hn : ObsAt c A J D s₁ ∧ ObsAfter c A J D s₁) :
+    (hx : NoCompiler.ISA.RV64.exec i s = some s₁) (hn : ObsAt c A J D s₁ ∧ ObsAfter c A J D s₁) :
     ObsAfter c A J D s := by
   intro u₁ u _ hst hs
   cases step_det_top hi hx hst
@@ -153,7 +154,7 @@ def CalleeO (c : Code) (A : Word → State → Prop) (J : Word → List Word) {�
     no call (the callee's entry is in `Dg ⊆ D`). -/
 theorem obsAfter_call {D Dg : Dom} {α : Type} {entry : Word} {sp : Spec α} {s s₁ : State}
     {i : Instr} (hd : D.mem s.pc) (hx : s.exit = none) (hi : c.instr s.pc = some i)
-    (hic : i.IsCall) (hs : NoCompiler.exec i s = some s₁)
+    (hic : i.IsCall) (hs : NoCompiler.ISA.RV64.exec i s = some s₁)
     (hg : CalleeO c A J Dg entry sp) (a : α) (he : Entry Dg entry s₁) (hpre : sp.pre a s₁)
     (hD : Dg.sub D)
     (k : ∀ s', sp.Done a s₁ s' → (∀ x, ¬ (sp.perm a s₁).writable x → s'.mem x = s₁.mem x) →
@@ -232,7 +233,7 @@ theorem Fn.callOk_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
   have hgm := lookup_mem hg
   have hok := Fn.calleeOk_spec (hst.callees _ hgm)
   have hregs1 : ∀ r : Reg, r ≠ 1 → ((s.setReg 1 (s.pc + 4)).setPc t).reg r = s.reg r := by
-    intro r hr; simp [State.reg_setReg_other _ _ _ _ hr]
+    intro r hr; simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hr]
   have hmem1 : ((s.setReg 1 (s.pc + 4)).setPc t).mem = s.mem := by simp
   obtain ⟨hpre', -⟩ := f.callee_pre hst hI hok
     (fun p hp => by have := hin p hp; revert this; cases S.reg p.1 <;> simp) hpre hstk hls hap _
@@ -293,11 +294,11 @@ theorem Fn.obsAt_of_inv (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size
     (hUF : f.UnitFrame T a s0 F) :
     ObsAt c A J D s ∧ LeaveAt c D s := by
   have hjalr : ∀ (rd rs : Reg) (off : BitVec 12) (u₁ : State), c.instr s.pc = some (.jalr rd rs off) →
-      NoCompiler.exec (.jalr rd rs off) s = some u₁ →
+      NoCompiler.ISA.RV64.exec (.jalr rd rs off) s = some u₁ →
       u₁.pc = s0.reg 1 ∧ c.instr (f.pcOf k) = some (.jalr 0 1 0) := by
     intro rd rs off u₁ hi hx
     obtain ⟨rfl, rfl, rfl, hra⟩ := Fn.ret_of_inv hst hinstr hni hι0r hι0p hS hk hpc hI hUF hi
-    have hs0 : s.setReg 0 (s.pc + 4) = s := by simp [State.setReg]
+    have hs0 : s.setReg 0 (s.pc + 4) = s := by simp [NoCompiler.ISA.RV64.State.setReg]
     have hal' := he.retAligned
     unfold aligned at hal'
     have ht : (s0.reg 1 + BitVec.signExtend 64 (0 : BitVec 12)) &&& ~~~1 = s0.reg 1 := by
@@ -315,12 +316,12 @@ theorem Fn.obsAt_of_inv (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size
     simp only [Fn.instrAt, beq_self_eq_true, if_true, Bool.and_eq_true] at hk1
     obtain ⟨g, hgm, a', hpre, hsp⟩ := Fn.callOk_pre hst hI hk1.1
     have hal' := hal _ hgm
-    have hx' : NoCompiler.exec (.jal 1 off) s =
+    have hx' : NoCompiler.ISA.RV64.exec (.jal 1 off) s =
         some ((s.setReg 1 (s.pc + 4)).setPc (f.pcOf k + off.signExtend 64)) := by
       simp only [exec, jumpTo, hpc, hal', if_true]
     rw [hx] at hx'; cases hx'
     have hra : ((s.setReg 1 (s.pc + 4)).setPc (f.pcOf k + off.signExtend 64)).reg 1 = f.pcOf k + 4 := by
-      simp only [State.setPc_reg]; rw [State.reg_setReg_same _ _ _ (by decide), hpc]
+      simp only [NoCompiler.ISA.RV64.State.setPc_reg]; rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide), hpc]
     have := hG _ hgm k hk off hi rfl a' _ hpre hsp hra
     simpa using this
   · intro rd rs off u₁ hi hx

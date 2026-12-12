@@ -1,5 +1,6 @@
 import NoCompiler.Typed.Soundness.Call
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Edge
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -102,7 +103,7 @@ theorem Fn.retOkOn_sound (hst : f.StructSpec) {rs : List Reg} {S : STy} {s : Sta
     {ια : Val} {Fα : TokFp} (hι0p : ∀ x ∈ f.sig.params, ι0 x = ια x)
     (hP : P = (f.sig.spec T).perm (ια, Fα) s0)
     (hU : ∀ r, (T heapTok).unit (Fα heapTok) r → (∀ x, r.mem x → ¬ f.sig.pool ια Fα x ∧
-      ¬ (Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r) :
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r) :
     (∀ r ∈ rs, s.reg r = s0.reg r) ∧ f.sig.Post T ια Fα s0 s := by
   unfold Fn.retOkOn at hr
   simp only [Bool.and_eq_true, List.all_eq_true, List.any_eq_true, List.contains_iff_mem] at hr
@@ -235,7 +236,7 @@ theorem Fn.retOkOn_sound (hst : f.StructSpec) {rs : List Reg} {S : STy} {s : Sta
       have hdm := hchMem _ _ hdc
       obtain ⟨r, hr, hm⟩ := (hI.perm d hdm x hxd).1
       rw [hP] at hr
-      simp only [Spec.perm, Sig.spec, Sig.readRegions, Sig.writeRegions, List.mem_append,
+      simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, Sig.readRegions, Sig.writeRegions, List.mem_append,
         List.mem_flatMap, List.mem_filter, List.mem_singleton] at hr
       -- the region is an entry capability's, or the stack
       have hent : ∀ e ∈ f.sig.entryCaps, r ∈ e.regions ια Fα → Sig.pool f.sig ια Fα x := by
@@ -295,7 +296,7 @@ theorem Fn.retOk_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {F 
     {ια : Val} {Fα : TokFp} (hι0p : ∀ x ∈ f.sig.params, ι0 x = ια x)
     (hP : P = (f.sig.spec T).perm (ια, Fα) s0)
     (hU : ∀ r, (T heapTok).unit (Fα heapTok) r → (∀ x, r.mem x → ¬ f.sig.pool ια Fα x ∧
-      ¬ (Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r) :
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x) → (T heapTok).unit (F heapTok) r) :
     (∀ r ∈ keptRegs, s.reg r = s0.reg r) ∧ f.sig.Post T ια Fα s0 s :=
   f.retOkOn_sound hst hI hr hι0r hι0p hP hU
 

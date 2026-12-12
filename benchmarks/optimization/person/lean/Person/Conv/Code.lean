@@ -4,6 +4,7 @@ import Person.Generated.HotPatch.Elf
 import Person.Conv.Guard.ImageCode
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

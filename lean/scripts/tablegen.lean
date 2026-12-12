@@ -1,5 +1,6 @@
 import Examples.Musl.MemcpyRecord
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

@@ -1,6 +1,7 @@
 import NoCompiler.Typed.Semantics.Capability
 import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Typed.Sem
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

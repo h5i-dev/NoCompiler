@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Rank
 import NoCompiler.Typed.CapFacts
 import NoCompiler.Typed.Point.Scalar
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Replacement.Composition.Safe
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -14,7 +15,7 @@ contract as the refinement of `Rel/NoCompiler.ISA.RV64.Rel.Replacement.Context.w
   kernel answer `Sys`); the permission-checked machine `Step c P`; the domain `inDom D`. Safety is
   `NoCompiler.Rel.Replacement.Safe.SafeS`/`NoCompiler.Rel.Replacement.Safe.FaultFreeS` of this pair: RV64 is an instance of the generic judgements
   (`Rel/ReplaceSafe`), with permission locality `Step.restrict`.
-- The permission and the contract: `main`'s signature (`Sig.spec`, `Spec.perm`), the same as the
+- The permission and the contract: `main`'s signature (`Sig.spec`, `NoCompiler.ISA.RV64.Spec.perm`), the same as the
   precondition of the refinement.
 - `safe_of_meets`: a function meeting its signature is safe, fault free and total on the hardware
   machine from every admitted entry.

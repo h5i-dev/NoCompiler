@@ -1,5 +1,6 @@
 import Person.Fast.FirstCellEnv
 import Person.Fast.FirstCellInputs
+open NoCompiler.ISA.RV64
 
 namespace Person.Fast.FirstCellScalars
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder

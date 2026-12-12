@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Prelude.Left
 import Person.Conv.FastPath.Epilogue
 import Person.Conv.FastPath.Reorder.LevelDecision
+open NoCompiler.ISA.RV64
 
 /-! # L's entry segment: the prelude spec from the entry to the oc head, checked one-sided. -/
 namespace Person.ConvReorder

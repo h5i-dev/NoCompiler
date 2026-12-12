@@ -1,6 +1,7 @@
 import Person.Requant.Region
 import Person.Conv.Guard.Basic
 import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # person detection with requant in place and ConvPerChannel hot-patched
@@ -46,13 +47,13 @@ def Drc : Dom := Dc ++ [(0x8d3ec, 0x8db84 - 0x8d3ec)] ++ Dq
 def GuardM (l : NoCompiler.ISA.RV64.Mixed.State) : Prop := Person.ConvGuard.Guard l.integer
 
 /-- The hot region's entry precondition: `Hyp` and the typed entry facts `Pt`. -/
-def Prc (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+def Prc (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
   fun Z s => Person.ConvGuard.Hyp s ∧ Pt Z s
 
 section
 variable (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mixed.State)
   (Z : Word → Prop) (K : DeadMap) (S : StackMap)
-  (Pr : (Word → Prop) → NoCompiler.State → Prop)
+  (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
 
 /-- **The fast path** (P/V): from a reached entry of the patch with the guard true, every run of
     the original inside `Drc` is matched by a run of the patched image, the ends agreeing as the
@@ -93,7 +94,7 @@ theorem dq_drc : ∀ pc, Dq.mem pc → Drc.mem pc := by
     images' agreement outside the two regions, and the scans. -/
 theorem conv_hot (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 r0 : NoCompiler.ISA.RV64.Mixed.State)
     (Z : Word → Prop) (K : DeadMap) (S : StackMap) (T : Typed.TokEnv)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     -- requant in place (as in `Person.Requant.InPlace`)
     (hbL : bindB imgL Person.RqFastL4.codeL = true) (hbR : bindB imgR Person.RqFastL4.codeR = true)
     (hinq : regionInOk imgR.fetch Dq K obsV = true) (heq : Dq.mem fnL.entry)

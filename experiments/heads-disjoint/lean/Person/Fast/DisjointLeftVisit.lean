@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Prelude.FirstCellLayout
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Fast.OperandGapFacts
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The original visit's range check depends on its coordinates and the

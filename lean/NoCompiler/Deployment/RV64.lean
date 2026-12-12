@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Binding
 import NoCompiler.Deployment.Target
+open NoCompiler.ISA.RV64
 
 /-! Initial image and permission facts for the RV64 hardware adequacy theorem. -/
 namespace NoCompiler.Deployment.RV64

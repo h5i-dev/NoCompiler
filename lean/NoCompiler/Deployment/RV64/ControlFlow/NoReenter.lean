@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+open NoCompiler.ISA.RV64
 
 /-!
 # A run that never re-enters a region

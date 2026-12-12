@@ -201,7 +201,7 @@ pub(crate) fn goals_head(head: &str, goals: &[GoalItem]) -> Result<String, Strin
             }
         }
         bodies.push_str(&format!(
-            "namespace RelGoalProof{i}\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{body}\nend RelGoalProof{i}\n\n"
+            "namespace RelGoalProof{i}\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{body}\nend RelGoalProof{i}\n\n"
         ));
     }
     let autos: Vec<&str> = goals
@@ -213,7 +213,7 @@ pub(crate) fn goals_head(head: &str, goals: &[GoalItem]) -> Result<String, Strin
         .collect();
     if !autos.is_empty() {
         bodies.push_str(&format!(
-            "section\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{}\nend\n\n",
+            "section\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{}\nend\n\n",
             autos.join("\n")
         ));
     }
@@ -289,7 +289,7 @@ pub(crate) fn write_goal_files(
         "`(proof lean FILE THEOREM)`; a goal may drop literals (it then settles every path that".into(),
         "contains the rest). `prove … --lemmas goals.lem` checks that each theorem states its goal. -/".into(),
         String::new(),
-        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
+        "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
         String::new(),
     ];
     for g in goals {

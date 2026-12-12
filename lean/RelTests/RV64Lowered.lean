@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Lowered
+open NoCompiler.ISA.RV64
 
 /-!
 Result shapes of the RV64 symbolic step read off the lowering (`NoCompiler.ISA.RV64.Rel.Lowered.stepL`) on the

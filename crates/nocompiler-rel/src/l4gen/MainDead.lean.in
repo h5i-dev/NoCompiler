@@ -23,7 +23,7 @@ differ after the region while dead (`Elf.deadK`, checked by the tool), so the re
 for memory in the replaced bytes and those registers.
 -/
 namespace @P@.Main
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf @P@.Elf
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open @P@.R

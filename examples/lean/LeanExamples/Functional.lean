@@ -1,5 +1,6 @@
 import NoCompiler.Tactic
 import Examples.SumCorrect
+open NoCompiler.ISA.RV64
 
 /-!
 # Functional correctness on top of the typed proof

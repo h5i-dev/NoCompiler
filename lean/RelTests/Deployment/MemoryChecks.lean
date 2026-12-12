@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryCopyCertificates
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 

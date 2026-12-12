@@ -67,14 +67,14 @@ theorem dq_out : ¬ Dq.mem 0x8d3ec#64 := by native_decide
 /-- **The guard false**, from the checks at the image. -/
 theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image) (s0 : NoCompiler.ISA.RV64.Mixed.State)
     (Z : Word → Prop) (K : DeadMap) (S : StackMap)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (hZ : ∀ y : Word, Z y → y.toNat < 0x10f000)
     (hspPt : ∀ s, Pt Z s → Person.ConvGuard.SpHigh s)
     (hbI : bindB imgR codeI = true) (hbA : bindB imgL codeA = true)
     (hjmp : bindJumpB imgR ec eI = true)
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
     (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true → x ∈ certAlI.outs)
-    (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
+    (hS1 : ∀ (s : NoCompiler.ISA.RV64.State) (x : Word), (NoCompiler.ISA.RV64.Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((stepA s).reg Reg.sp) x)
     (hnore : ∀ lk : NoCompiler.ISA.RV64.Mixed.State, lk.integer.pc = 0x8d3ec#64 → ReachedM E imgL fullDom s0 lk →
       ∀ u, ReachedM E imgL Drc lk u → inP Drc u → ¬ Dc.mem u.integer.pc)
@@ -114,7 +114,7 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
   have hsA : (r.integer.setPc eI).setPc eA = r.integer := by
     cases h : r.integer
     rw [h] at hpcA
-    simp only [State.setPc] at hpcA ⊢
+    simp only [NoCompiler.ISA.RV64.State.setPc] at hpcA ⊢
     rw [hpcA]
   rw [hsA] at hj
   have hjA : j = stepA r.integer := codeA_run hpcA hrlive hj
@@ -148,19 +148,19 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
     fun u ru hu hq => hfetch _ (hnore _ (stepA_pc _) hreach u ru hu) hq⟩
   -- the ends agree as the maps allow at `0x8d3ec`
   obtain ⟨hpc, hex, htr, hregO, hmem⟩ := hob
-  have h2 : l.integer.regs 2 = r.integer.regs 2 := by simpa [State.reg] using hreg 2
+  have h2 : l.integer.regs 2 = r.integer.regs 2 := by simpa [NoCompiler.ISA.RV64.State.reg] using hreg 2
   have hstepReg : ∀ x, (stepA l.integer).reg x = (stepA r.integer).reg x := by
     intro x
     by_cases hx : x = 0
-    · simp [State.reg, hx]
-    · have hx' : l.integer.regs x = r.integer.regs x := by simpa [State.reg, hx] using hreg x
+    · simp [NoCompiler.ISA.RV64.State.reg, hx]
+    · have hx' : l.integer.regs x = r.integer.regs x := by simpa [NoCompiler.ISA.RV64.State.reg, hx] using hreg x
       by_cases hx2 : x = 2
       · subst hx2
-        simp [stepA, State.setPc, State.setReg, State.reg, State.upd, h2]
-      · simp [stepA, State.setPc, State.setReg, State.reg, State.upd, hx, hx2, hx']
+        simp [stepA, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, h2]
+      · simp [stepA, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, hx, hx2, hx']
   have h0 : g.regs 0 = (stepA l.integer).regs 0 := by
     rw [run_regs0 (run_iff_core.mp hg)]
-    simp [stepA, State.setPc, State.setReg, State.upd, h0r]
+    simp [stepA, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.upd, h0r]
   refine agV_of ⟨fun x hx => ?_, fun _ _ => rfl, fun a ha => ?_, ?_, ?_⟩ hextr
   · cases x with
     | none => rfl
@@ -168,10 +168,10 @@ theorem guardFalseM_of (E : SysEnv) (imgL imgR : NoCompiler.ISA.RV64.Mixed.Image
       have hx' : vAt K 0x8d3ec#64 (some x) = true := by
         simpa [vSt, hlive, stepA_pc] using hx
       by_cases hz : x = 0
-      · subst hz; simp [State.reg]
+      · subst hz; simp [NoCompiler.ISA.RV64.State.reg]
       exact (hstepReg x).trans (hregO x (hK1 x hz hx')).symm
   · have hnz : ¬ Z a := fun h => ha (Or.inl h)
-    have hns : ¬ (Spec.stackRegion (r.integer.setPc eI) 104).mem a := by
+    have hns : ¬ (NoCompiler.ISA.RV64.Spec.stackRegion (r.integer.setPc eI) 104).mem a := by
       intro hs
       apply ha; right
       show inWin (wAt S (stepA l.integer).pc) ((stepA l.integer).reg Reg.sp) a

@@ -3,6 +3,7 @@ import Person.Conv.RequantCall
 import Person.Conv.Arithmetic.Cell
 import Person.Conv.Arithmetic.Basic
 import Person.Conv.Arithmetic.Swap
+open NoCompiler.ISA.RV64
 
 /-! # `nc_conv_body`, run on its own
 
@@ -184,9 +185,9 @@ theorem length_instrs (h1 l1 h2 l2) : (instrs h1 l1 h2 l2).length = 158 := rfl
 
 /-- The simp set of one symbolic step. -/
 macro "bsimp" : tactic => `(tactic| simp -failIfUnchanged only [exec, ea, evalI, evalR, evalRW,
-  evalSh, evalShW, w32, sext32, LdOp.width, StOp.width, aligned_one, ite_true, Reach.opt_some,
+  evalSh, evalShW, w32, sext32, LdOp.width, StOp.width, aligned_one, ite_true, NoCompiler.ISA.RV64.Reach.opt_some,
   St_setReg, St_setReg0, St_setPc, St_setMem, St_pc, St_regs, St_mem, St_exit, St_reg, upd_same,
-  upd_other, State.reg_zero, ne_eq,
+  upd_other, NoCompiler.ISA.RV64.State.reg_zero, ne_eq,
   Fin.reduceEq, not_false_eq_true, BitVec.reduceSignExtend, BitVec.reduceSetWidth,
   BitVec.reduceShiftLeft, BitVec.reduceHShiftLeft, BitVec.reduceHShiftRight,
   BitVec.reduceSShiftRight, BitVec.reduceMul, BitVec.reduceSub, BitVec.reduceAnd, BitVec.reduceNot,
@@ -235,7 +236,7 @@ macro "rb " k:num : tactic => `(tactic| (
   try simp -failIfUnchanged only [*]
   try simp (disch := first | assumption | bv_omega | fail "arith") only [sx, mulw, ofNat_mul]
   try simp (disch := first | assumption | decide | omega | fail "al") only [aligned_add, ite_true,
-    Reach.opt_some, zero_slt, Bool.not_true, Bool.false_eq_true, ite_false, ite_true,
+    NoCompiler.ISA.RV64.Reach.opt_some, zero_slt, Bool.not_true, Bool.false_eq_true, ite_false, ite_true,
     St_setPc]))
 
 /-- What the body is run with: the code, the frame base `B` (the entry `sp` is `B + 2288`), the
@@ -364,7 +365,7 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
         List.length_append, length_instrs] at hx ⊢
       simp only [Person.Conv.FastPath.PairDot.instrs, List.length_cons, List.length_nil]; omega)
   rw [st_eta s]
-  simp only [State.reg, Fin.reduceEq, ite_false] at r10 r11 r12 r13 r14 r15 r16 sp
+  simp only [NoCompiler.ISA.RV64.State.reg, Fin.reduceEq, ite_false] at r10 r11 r12 r13 r14 r15 r16 sp
   rb 0
   rb 1
   rb 2
@@ -430,7 +431,7 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
-      ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.mul_zero, Nat.add_zero, Nat.sub_zero,
+      ne_eq, Fin.reduceEq, not_false_eq_true, NoCompiler.ISA.RV64.State.reg, Nat.mul_zero, Nat.add_zero, Nat.sub_zero,
       BitVec.add_zero, Nat.reduceMul, Nat.reduceAdd, ite_false, live, r16, Nat.not_lt_zero, Nat.zero_mul,
       BitVec.ofNat_eq_ofNat,
       false_imp_iff, implies_true, forall_const] <;>
@@ -487,7 +488,7 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   have hdec := Person.Conv.FastPath.PairDot.dec D k hk
   generalize hq : 2 * j * D = q at *
   rw [st_eta s]
-  simp only [State.reg, Fin.reduceEq, ite_false] at a0 a1 a2 a6 s10 sp f1 f8 f9 f11 gp tp
+  simp only [NoCompiler.ISA.RV64.State.reg, Fin.reduceEq, ite_false] at a0 a1 a2 a6 s10 sp f1 f8 f9 f11 gp tp
   rb 68
   rb 69
   rb 70
@@ -501,14 +502,14 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   · have hne : BitVec.ofNat 64 (D - (k + 1)) ≠ 0#64 := Person.Conv.FastPath.PairDot.ofNat_ne_zero _ (by omega) (by omega)
     rb 77
     simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, decide_true, decide_false, ite_true,
-      bne_self_eq_false, Bool.false_eq_true, ite_false, Reach.opt_some, true_and, false_and,
+      bne_self_eq_false, Bool.false_eq_true, ite_false, NoCompiler.ISA.RV64.Reach.opt_some, true_and, false_and,
       false_or, BitVec.ofNat_eq_ofNat]
     refine .done ?_
     refine Or.inl ?_
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
       simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
-        ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.add_zero, BitVec.add_zero,
+        ne_eq, Fin.reduceEq, not_false_eq_true, NoCompiler.ISA.RV64.State.reg, Nat.add_zero, BitVec.add_zero,
         ite_false, *] <;>
       simp -failIfUnchanged (disch := sep_tac) only [loadVal_write] <;>
       simp -failIfUnchanged only [*]
@@ -518,14 +519,14 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   · have hne : D - (k + 1) = 0 := by omega
     rb 77
     simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, decide_true, decide_false, ite_true,
-      bne_self_eq_false, Bool.false_eq_true, ite_false, Reach.opt_some, true_and, false_and,
+      bne_self_eq_false, Bool.false_eq_true, ite_false, NoCompiler.ISA.RV64.Reach.opt_some, true_and, false_and,
       false_or, BitVec.ofNat_eq_ofNat]
     refine .done ?_
     refine ⟨by omega, ?_⟩
     refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
       simp only [St_reg, St_mem, St_pc, St_regs, St_exit, upd_same, upd_other,
-        ne_eq, Fin.reduceEq, not_false_eq_true, State.reg, Nat.add_zero, BitVec.add_zero,
+        ne_eq, Fin.reduceEq, not_false_eq_true, NoCompiler.ISA.RV64.State.reg, Nat.add_zero, BitVec.add_zero,
         ite_false, *] <;>
       simp -failIfUnchanged (disch := sep_tac) only [loadVal_write] <;>
       simp -failIfUnchanged only [*]
@@ -621,7 +622,7 @@ theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
     and_not_one callAligned
   have returnAligned : aligned (T + 472#64) 4 := aligned_add (o := 472) aT (by decide) (by decide)
   rw [st_eta s]
-  simp only [State.reg, Fin.reduceEq, ite_false] at sp pixel
+  simp only [NoCompiler.ISA.RV64.State.reg, Fin.reduceEq, ite_false] at sp pixel
   rb 113
   rb 114
   rb 115
@@ -637,6 +638,6 @@ theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
   refine ⟨ret, tlive, tmem, sum, ?_⟩
   intro r h1 h10 h11 h12 h13 h14 h15
   rw [regs r h10 h11 h12 h13 h14 h15]
-  simp only [called, State.reg, St_regs, upd, h1, h10, h11, h12, if_false]
+  simp only [called, NoCompiler.ISA.RV64.State.reg, St_regs, upd, h1, h10, h11, h12, if_false]
 
 end Person.Conv.FastPath.Body

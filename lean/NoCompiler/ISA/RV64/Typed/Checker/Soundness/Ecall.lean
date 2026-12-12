@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Basic
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Runner
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -45,7 +46,7 @@ theorem Inv.writeInside {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f
     hI.live, hI.depth, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
   · intro d' hd'
     obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'
-    simp only [State.setMem_mem]
+    simp only [NoCompiler.ISA.RV64.State.setMem_mem]
     by_cases hdc : d.id = c.id
     · have : d = c := eq_of_id_eq hI.ids hd hc hdc
       subst this
@@ -67,7 +68,7 @@ theorem Inv.writeInside {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f
   · intro p hp
     obtain ⟨h1, hb, h2⟩ := hI.slots p hp
     refine ⟨h1, hb, ?_⟩
-    simp only [State.setMem_mem, STy.dropFields]
+    simp only [NoCompiler.ISA.RV64.State.setMem_mem, STy.dropFields]
     have : read64 m' (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1) =
         read64 s.mem (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1) := by
       exact read64_congr fun i hi => hm _ (fun hcx => (hb i hi).2 (hI.stack c hc _ hcx (hb i hi).1))
@@ -151,7 +152,7 @@ theorem Fn.ecall_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → P
     | writeErr _ h => exact absurd (h7 ▸ h) hnw.1
     | readOk _ h => exact absurd (h7 ▸ h) hnw.2
     | readErr _ h => exact absurd (h7 ▸ h) hnw.2
-    | exit _ => exact rn.later_next _ (hexit hmay _ (by simp [State.emit, State.halt]))
+    | exit _ => exact rn.later_next _ (hexit hmay _ (by simp [NoCompiler.ISA.RV64.State.emit, NoCompiler.ISA.RV64.State.halt]))
   rw [if_neg hx] at hk
   by_cases hrw : w = sysWrite ∨ w = sysRead
   case neg => rw [if_neg hrw] at hk; cases hk

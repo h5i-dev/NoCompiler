@@ -24,7 +24,7 @@ allows. It is inductive, so every execution is finite: termination is part
 of every result. `Exec` is `Reach` stopped at the first exit from `D`, which
 is how a function's return is observed.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-! ## Permissions (`Region`, `Perm`, `Perm.top`, `Dom`, `Code` are in `Machine/Word64.lean`) -/
 
@@ -50,9 +50,13 @@ theorem InstrOk.mono {P Q : Perm} (h : P.le Q) : ∀ {i s}, InstrOk P i s → In
 
 /-! ## The code image -/
 
-namespace Code
-def instr (c : Code) (pc : Word) : Option Instr := (c.fetch pc).bind decode
-end Code
+end NoCompiler.ISA.RV64
+
+namespace NoCompiler.Code
+def instr (c : Code) (pc : Word) : Option ISA.RV64.Instr := (c.fetch pc).bind ISA.RV64.decode
+end NoCompiler.Code
+
+namespace NoCompiler.ISA.RV64
 
 /-! ## Step relations -/
 
@@ -195,7 +199,7 @@ namespace Exec
 variable {c : Code} {P : Perm} {D : Dom}
 
 theorem mono {Q Q' : State → Prop} (hq : ∀ s, Q s → Q' s) {s} (h : Exec c P D Q s) :
-    Exec c P D Q' s := Reach.mono (fun _ ⟨hf, h⟩ => ⟨hf, hq _ h⟩) h
+    Exec c P D Q' s := NoCompiler.ISA.RV64.Reach.mono (fun _ ⟨hf, h⟩ => ⟨hf, hq _ h⟩) h
 
 /-- A final state satisfying `Q` ends the run. -/
 theorem final {Q : State → Prop} {s} (hf : Final D s) (hq : Q s) : Exec c P D Q s :=
@@ -203,4 +207,4 @@ theorem final {Q : State → Prop} {s} (hf : Final D s) (hq : Q s) : Exec c P D 
 
 end Exec
 
-end NoCompiler
+end NoCompiler.ISA.RV64

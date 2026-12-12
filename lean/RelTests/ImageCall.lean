@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Deployment.Link.Basic
+open NoCompiler.ISA.RV64
 
 /-! Exact RV64 call, leaf, return and continuation composed under two permissions. -/
 namespace RelTests.ImageCall
@@ -39,7 +40,7 @@ theorem imageCall (P PC : Perm) (delegated : PC.le P) (s : State)
       (NoCompiler.Deployment.Link.ImageStep.rv64 (c := image) (P := PC) (D := callee) (t := result s)
         (pc := 0x100c) (word := 0x00008067) (i := .jalr 0 Reg.ra 0)
         rfl rfl rfl (by change callee.mem 0x100c; decide) (by simpa [atReturn, atLeaf] using live) trivial (by
-          simp [exec, ra, jumpTo, aligned, result, State.setReg])).1
+          simp [exec, ra, jumpTo, aligned, result, NoCompiler.ISA.RV64.State.setReg])).1
     exact (add.trans (fun _ h => h.symm ▸ ret)).mono (fun v (h : v = result s) => ⟨h.symm ▸ hq, h⟩)
   · rintro _ _ rfl
     exact .done rfl

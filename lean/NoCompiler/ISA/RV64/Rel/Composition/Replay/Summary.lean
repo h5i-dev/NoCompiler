@@ -2,6 +2,7 @@ import NoCompiler.Core.ReplaySummary
 import NoCompiler.ISA.RV64.Rel.Composition.Segment.Replay
 import NoCompiler.ISA.RV64.Rel.Composition.WriteFootprint
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Core
 

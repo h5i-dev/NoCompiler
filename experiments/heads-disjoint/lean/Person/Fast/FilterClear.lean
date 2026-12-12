@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.CandidatePre
+open NoCompiler.ISA.RV64
 
 /-! # The filter's side of the stack window, from the typed contract
 
@@ -35,7 +36,7 @@ private theorem fp6 {ι : Val} {F : TokFp} {x : Word}
     body's at `b`, 96 bytes lower, give `FilterClear b`. -/
 theorem filter_clear {T : TokEnv} {ι ιB : Val} {F : TokFp} {l b : State}
     (preL : σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion l 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat) (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000)
     (preB : σB.Pre T ιB F b) (same : ∀ x, x ≠ 7 → ιB x = ι x)
     (sp : b.reg 2 = l.reg 2 - 96) :

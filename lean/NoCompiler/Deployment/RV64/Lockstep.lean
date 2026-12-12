@@ -37,7 +37,7 @@ variable {E : SysEnv} {imgL imgR : Image}
 /-- **One lockstep step**: a step of the left image at a pc outside `C`, whose reads miss `Z` and,
     at an `ecall`, whose call footprint misses `Z`, is matched by one step of the right image from
     a state equal but for memory in `Z`. -/
-theorem lockstep_step {C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
+theorem lockstep_step {C : Dom} {Z : Word → Prop} {foot : NoCompiler.ISA.RV64.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
     {l l' r : NoCompiler.ISA.RV64.Mixed.State} (hC : ¬ C.mem l.integer.pc)
     (hmiss : ∀ raw op, imgL.fetch l.integer.pc = some raw → decodeFetched raw = some op →
@@ -61,7 +61,7 @@ theorem outside_congr {P C : Dom} {Z : Word → Prop} {l r : NoCompiler.ISA.RV64
     Outside P C l ↔ Outside P C r := by
   unfold Outside inP inDom; rw [agm_exit ag, agm_pc ag]
 
-private theorem lockstep_aux {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
+private theorem lockstep_aux {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.ISA.RV64.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc) :
     ∀ {a l : NoCompiler.ISA.RV64.Mixed.State}, Core.Steps (stepM E imgL) (Outside P C) a l → ∀ b,
       (∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u → ∀ raw op,
@@ -85,7 +85,7 @@ private theorem lockstep_aux {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.
     the last) run in `P` outside `C`, read outside `Z` and call the environment with footprints
     outside `Z`, is matched step for step by a run of the right image from any `b` equal to `a`
     but for memory in `Z`; the ends are again equal but for memory in `Z`. -/
-theorem lockstep_steps {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
+theorem lockstep_steps {P C : Dom} {Z : Word → Prop} {foot : NoCompiler.ISA.RV64.State → Word → Prop}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
     {a b : NoCompiler.ISA.RV64.Mixed.State}
     (hmiss : ∀ u, Core.Steps (stepM E imgL) (Outside P C) a u → Outside P C u → ∀ raw op,
@@ -121,7 +121,7 @@ theorem avoid_of_cfi {C : Dom} {e : Word} (hcfi : CfiHyp E imgL P s0 C e) (he : 
     read outside `Z` and their system calls' footprints miss `Z`, a terminating left program is
     totally refined by the right one from any start equal but for memory in `Z`; the final
     states are equal but for memory in `Z`. -/
-theorem lockstep_refine {C : Dom} {Z : Word → Prop} {foot : NoCompiler.State → Word → Prop}
+theorem lockstep_refine {C : Dom} {Z : Word → Prop} {foot : NoCompiler.ISA.RV64.State → Word → Prop}
     {t0 : NoCompiler.ISA.RV64.Mixed.State}
     (hloc : EnvLocal E foot) (hfetch : ∀ pc, ¬ C.mem pc → imgL.fetch pc = imgR.fetch pc)
     (havoid : ∀ l, ReachedM E imgL P s0 l → inP P l → ¬ C.mem l.integer.pc)

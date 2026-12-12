@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Process
+open NoCompiler.ISA.RV64
 
 /-!
 RV64 `brk` query and nonshrinking allocation on the eagerly backed VM

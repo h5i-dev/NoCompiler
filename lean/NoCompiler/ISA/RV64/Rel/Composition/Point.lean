@@ -6,6 +6,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.LinkedPoint
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Core.Point
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 
@@ -61,7 +62,7 @@ theorem ptInv_final (hDf : ∀ k < f.size, D.mem (f.pcOf k)) {s : State} (h : Fi
   · exact absurd hx h
 
 theorem ptAfter_exec {s s₁ : State} {i : Instr} (hi : c.instr s.pc = some i)
-    (hx : NoCompiler.exec i s = some s₁) (hn : PtInv f T a s0 s₁ ∧ PtAfter f T a s0 c D s₁) :
+    (hx : NoCompiler.ISA.RV64.exec i s = some s₁) (hn : PtInv f T a s0 s₁ ∧ PtAfter f T a s0 c D s₁) :
     PtAfter f T a s0 c D s := by
   intro u₁ u' _ hst hs
   have e : u₁ = s₁ := by
@@ -457,8 +458,8 @@ def _root_.NoCompiler.Typed.Sig.memFree (σ : Sig) : Bool :=
 theorem _root_.NoCompiler.Typed.Sig.pre_of_regs {σ : Sig} (h : σ.memFree = true) {T : TokEnv} {ι : Val} {F : TokFp}
     {s t : State} (hp : σ.Pre T ι F s) (hr : ∀ r, t.reg r = s.reg r) : σ.Pre T ι F t := by
   obtain ⟨p1, p2, p3, p4, p5, p6⟩ := hp
-  have sp : Spec.stackRegion t σ.stack = Spec.stackRegion s σ.stack := by
-    simp [Spec.stackRegion, hr]
+  have sp : NoCompiler.ISA.RV64.Spec.stackRegion t σ.stack = NoCompiler.ISA.RV64.Spec.stackRegion s σ.stack := by
+    simp [NoCompiler.ISA.RV64.Spec.stackRegion, hr]
   refine ⟨fun p hp => by rw [hr]; exact p1 p hp, p2, fun c hc => ?_, p4, ?_, by rw [hr]; exact p6⟩
   · have hf := List.all_eq_true.1 h c hc
     have v := p3 c hc

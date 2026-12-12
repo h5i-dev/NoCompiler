@@ -1,4 +1,5 @@
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The pair visit ends at the pair boundary exactly when the pixel countdown
@@ -111,14 +112,14 @@ theorem writes_odd_branch {s finish : State} {n : Nat}
   rcases endpoint with h | h
   · have upc := pc_of_output hu h
     rw [h, (by decide : ((some 0x10e4a4 : Option Word) == some 0x10e3b4) = false)] at holds
-    change State.pc u = 0x10e3b4 ↔ State.reg u 20 = 0#64
+    change NoCompiler.ISA.RV64.State.pc u = 0x10e3b4 ↔ NoCompiler.ISA.RV64.State.reg u 20 = 0#64
     rw [upc]
     constructor
     · intro e; cases e
     · intro z; rw [z] at holds; exact absurd holds (by decide)
   · have upc := pc_of_output hu h
     rw [h, (by decide : ((some 0x10e3b4 : Option Word) == some 0x10e3b4) = true)] at holds
-    change State.pc u = 0x10e3b4 ↔ State.reg u 20 = 0#64
+    change NoCompiler.ISA.RV64.State.pc u = 0x10e3b4 ↔ NoCompiler.ISA.RV64.State.reg u 20 = 0#64
     rw [upc]
     exact ⟨fun _ => beq_iff_eq.mp holds, fun _ => rfl⟩
 

@@ -1,6 +1,7 @@
 import Person.Conv.Arithmetic.Sum
 import Person.Conv.Arithmetic.Address
 import NoCompiler.Rel.Summary.Sum
+open NoCompiler.ISA.RV64
 
 /-! # ConvPerChannel's reorder links: the arithmetic
 

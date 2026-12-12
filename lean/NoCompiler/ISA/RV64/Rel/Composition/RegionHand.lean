@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.MultiRegion
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -75,32 +76,32 @@ theorem straight_stop {c : Code} {D : Dom} {n : Nat} {s : State} (hn : ¬ inDom 
   cases n <;> simp [straight, hn]
 
 @[simp] theorem setReg_exit (s : State) (r : Reg) (v : Word) : (s.setReg r v).exit = s.exit := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 
 @[simp] theorem setReg_pc (s : State) (r : Reg) (v : Word) : (s.setReg r v).pc = s.pc := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 
 @[simp] theorem setPc_exit (s : State) (p : Word) : (s.setPc p).exit = s.exit := rfl
 @[simp] theorem setPc_pc (s : State) (p : Word) : (s.setPc p).pc = p := rfl
 @[simp] theorem setPc_reg (s : State) (p : Word) (r : Reg) : (s.setPc p).reg r = s.reg r := rfl
 @[simp] theorem setPc_setPc (s : State) (p q : Word) : (s.setPc p).setPc q = s.setPc q := rfl
-@[simp] theorem setReg_zero (s : State) (v : Word) : s.setReg 0 v = s := by simp [State.setReg]
+@[simp] theorem setReg_zero (s : State) (v : Word) : s.setReg 0 v = s := by simp [NoCompiler.ISA.RV64.State.setReg]
 theorem setReg_setPc (s : State) (p : Word) (r : Reg) (v : Word) :
     (s.setPc p).setReg r v = (s.setReg r v).setPc p := by
-  unfold State.setReg; split <;> rfl
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 @[simp] theorem setReg_setReg (s : State) (r : Reg) (a b : Word) :
     (s.setReg r a).setReg r b = s.setReg r b := by
-  unfold State.setReg; split
+  unfold NoCompiler.ISA.RV64.State.setReg; split
   · rfl
-  · simp only [State.mk.injEq, and_true]
-    funext x; simp only [State.upd]; split <;> rfl
+  · simp only [NoCompiler.ISA.RV64.State.mk.injEq, and_true]
+    funext x; simp only [NoCompiler.ISA.RV64.State.upd]; split <;> rfl
 @[simp] theorem setReg_reg_self (s : State) (r : Reg) (v : Word) (h : r ≠ 0) :
-    (s.setReg r v).reg r = v := by simp [State.setReg, State.reg, State.upd, h]
+    (s.setReg r v).reg r = v := by simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, h]
 @[simp] theorem setReg_reg_ne (s : State) (r q : Reg) (v : Word) (h : q ≠ r) :
     (s.setReg r v).reg q = s.reg q := by
-  unfold State.setReg; split
+  unfold NoCompiler.ISA.RV64.State.setReg; split
   · rfl
-  · simp [State.reg, State.upd, h]
+  · simp [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, h]
 
 theorem straight_out {c : Code} {D : Dom} {n : Nat} {s t : State} (hn : ¬ inDom D s)
     (h : straight c D n s = some t) : t = s := by

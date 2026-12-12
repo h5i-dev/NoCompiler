@@ -11,7 +11,7 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 
 theorem RegionEqV.mono {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V V' : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {V V' : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
     (h : RegionEqV cL cR D e P V) (hv : ∀ r, V' r = true → V r = true) :
     RegionEqV cL cR D e P V' := fun Z l r he hp ag =>
   ⟨(h Z l r he hp ag).1, fun l' run => by

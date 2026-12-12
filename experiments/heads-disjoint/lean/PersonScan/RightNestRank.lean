@@ -1,4 +1,5 @@
 import PersonScan.RightNestCell
+open NoCompiler.ISA.RV64
 
 /-! The actual pixel countdown advances the reorder rank exactly once
 within the current channel pair. -/

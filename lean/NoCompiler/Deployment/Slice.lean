@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Link.RegionSlice
 import NoCompiler.ISA.RV64.Rel.Equiv
 import NoCompiler.ISA.AArch64.Rel.Spec
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
 open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 
 /-!

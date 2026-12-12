@@ -3,6 +3,7 @@ import NoCompiler.Deployment.RV64.Address.Basic
 import NoCompiler.Deployment.RV64.Instance
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert

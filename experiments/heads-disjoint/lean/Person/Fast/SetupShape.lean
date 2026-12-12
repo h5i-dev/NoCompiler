@@ -1,5 +1,6 @@
 import Person.Fast.PackEntryInputs
 import Person.Fast.FilterClear
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the input-shape fields across the checked candidate setup. -/
@@ -33,7 +34,7 @@ theorem setup_input_frame {s finish : State} {n : Nat}
       u.reg 13 = s.reg 13 ∧ u.reg 16 = s.reg 16 ∧
       u.reg 2 = s.reg 2 - 2288 ∧
       (∀ i, i < 7 → Rel.regN u (10 + i) = Rel.regN s (10 + i)) ∧
-      (∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)) ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s RSetup.entry pc live trivial
@@ -80,7 +81,7 @@ depth. Its exclusion from the allocated stack is part of the existing
 body signature. -/
 theorem shape_field_outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s) {off i : Nat} (offBound : off + i < 24) :
-    ¬ (Spec.stackRegion s 2288).mem (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
   obtain ⟨regs, _, _, _, stack, _⟩ := pre
   have r13 := regs (13, ⟨0, [(1, 3)]⟩)
     (by rw [Person.Conv.FastPath.CandidatePre.regs_eq, Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
@@ -144,14 +145,14 @@ frame, without ordering the input shape and stack. -/
 theorem shape_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s)
     (shape : u.reg 13 = s.reg 13) (sp : u.reg 2 = s.reg 2 - 2288)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
     (off : Nat) (offBound : off ≤ 20) :
     (∀ i < 4, let x := u.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i
       x.toNat < (u.reg 2).toNat ∨ (u.reg 2).toNat + 136 ≤ x.toNat) ∧
     Person.ConvGuard.r32 u.mem (u.reg 13 + BitVec.ofNat 64 off) =
       Person.ConvGuard.r32 s.mem (s.reg 13 + BitVec.ofNat 64 off) := by
   have outside (i : Nat) (hi : i < 4) :
-      ¬ (Spec.stackRegion s 2288).mem
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem
         (u.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
     rw [shape]
     exact shape_field_outside pre (by omega)
@@ -206,7 +207,7 @@ The filter's side of the stack window is `FilterClear` at the body entry. -/
 theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s)
     (shape : u.reg 13 = s.reg 13) (sp : u.reg 2 = s.reg 2 - 2288)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
     (spHigh : u.reg 2 < 0x1000000000000000)
     (filterReg : u.reg 16 = s.reg 16) (clear : FilterClear.FilterClear s) :
     Heads.PackBounds u := by
@@ -253,7 +254,7 @@ theorem pack_bounds_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp
 #print axioms pack_bounds_after_setup
 private theorem channels_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s) (shape : u.reg 15 = s.reg 15)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x) :
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x) :
     1 ≤ (Person.ConvGuard.r32 u.mem (u.reg 15 + 4#64)).toNat ∧
       (Person.ConvGuard.r32 u.mem (u.reg 15 + 4#64)).toNat ≤ 256 := by
   obtain ⟨regs, bounds, valid, _, stack, _⟩ := pre
@@ -305,7 +306,7 @@ branches before the initial pack loop. -/
 theorem body_selection_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σB.Pre T ι F s) (shape : u.reg 13 = s.reg 13) (filterShape : u.reg 15 = s.reg 15)
     (sp : u.reg 2 = s.reg 2 - 2288)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)
     (spHigh : u.reg 2 < 0x1000000000000000) :
     ∀ o ∈ Person.Conv.FastPath.Prelude.InitialMap.bodyOuts,
       o.2.Holds (Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) u) → o.1.pc = some 0x10e3f0 := by

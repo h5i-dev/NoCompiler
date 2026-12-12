@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Rename
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallTok
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallCaps
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallUnits
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

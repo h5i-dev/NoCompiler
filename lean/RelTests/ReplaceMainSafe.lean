@@ -1,5 +1,6 @@
 import RelTests.ReplaceMainCtx
 import NoCompiler.ISA.RV64.Rel.Replacement.Safe
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -1,4 +1,5 @@
 import Person.Fast.LeftCellReplay
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Use the original certificate's checked inner sum directly on the

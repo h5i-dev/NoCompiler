@@ -1,4 +1,5 @@
 import Person.Conv.Run
+open NoCompiler.ISA.RV64
 
 /-! # `nc_pair_dot`, run on its own
 
@@ -52,9 +53,9 @@ structure Inv (T x w : Word) (n : Nat) (M : Word → Byte) (R : Reg → Word) (j
 
 /-- The simp set of one symbolic step. -/
 macro "rvsimp" : tactic => `(tactic| simp -failIfUnchanged only [exec, ea, evalI, evalR, LdOp.width, aligned_one,
-  ite_true, Reach.opt_some, State.setPc_pc, State.setReg_pc, State.setPc_reg,
-  State.setPc_mem, State.setReg_mem, State.setPc_exit, State.setReg_exit,
-  State.reg_setReg_same, State.reg_setReg_other, ne_eq, Fin.reduceEq, not_false_eq_true,
+  ite_true, NoCompiler.ISA.RV64.Reach.opt_some, NoCompiler.ISA.RV64.State.setPc_pc, NoCompiler.ISA.RV64.State.setReg_pc, NoCompiler.ISA.RV64.State.setPc_reg,
+  NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setReg_mem, NoCompiler.ISA.RV64.State.setPc_exit, NoCompiler.ISA.RV64.State.setReg_exit,
+  NoCompiler.ISA.RV64.State.reg_setReg_same, NoCompiler.ISA.RV64.State.reg_setReg_other, ne_eq, Fin.reduceEq, not_false_eq_true,
   BitVec.reduceSignExtend, add_ofNat, add_lit, Nat.reduceAdd, Nat.reduceMul, Nat.add_zero,
   BitVec.add_zero, setReg_zero])
 
@@ -72,7 +73,7 @@ macro "rv " k:num : tactic => `(tactic| (
   rvsimp
   try simp only [*, add_ofNat, add_lit]
   try rw [if_pos (al _ (by omega))]
-  try simp only [Reach.opt_some]))
+  try simp only [NoCompiler.ISA.RV64.Reach.opt_some]))
 
 /-- After the last chunk: at `mv a0, a3` (instruction 45). -/
 structure Done (T x w : Word) (n : Nat) (M : Word → Byte) (R : Reg → Word) (s : State) : Prop where
@@ -155,20 +156,20 @@ theorem chunk {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {R : Reg �
     (by rvsimp <;> simp -failIfUnchanged only [*]) trivial ?_
   simp only [instrs, List.getElem_cons_succ, List.getElem_cons_zero]
   rvsimp
-  simp only [r12, evalBr, dec n j hj, Nat.reduceAdd, State.reg_zero]
+  simp only [r12, evalBr, dec n j hj, Nat.reduceAdd, NoCompiler.ISA.RV64.State.reg_zero]
   by_cases hm : j + 1 < n
   · rw [if_pos (by simpa [bne_iff_ne] using ofNat_ne_zero (n - (j + 1)) (by omega) (by omega))]
-    simp only [jumpTo, BitVec.reduceOfNat, if_pos alT, Reach.opt_some]
+    simp only [jumpTo, BitVec.reduceOfNat, if_pos alT, NoCompiler.ISA.RV64.Reach.opt_some]
     refine .done (Or.inl ⟨hm, ?_⟩)
     constructor
     all_goals (rvsimp <;> simp -failIfUnchanged only [*, add_ofNat, add_lit, Nat.mul_add, Nat.mul_one])
     · rw [show 8 * j + 8 = 8 * (j + 1) by omega, pd8]
     · intro r h10 h11 h12 h13 h14 h15
-      simp only [State.setPc_reg, State.reg_setReg_other, h10, h11, h12, h13, h14, h15, ne_eq,
+      simp only [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other, h10, h11, h12, h13, h14, h15, ne_eq,
         not_false_eq_true]
       exact frame r h10 h11 h12 h13 h14 h15
   · rw [if_neg (by simp [show n - (j + 1) = 0 by omega])]
-    rw [Reach.opt_some]
+    rw [NoCompiler.ISA.RV64.Reach.opt_some]
     refine .done (Or.inr ⟨by omega, ?_⟩)
     have hn' : n = j + 1 := by omega
     subst hn'
@@ -176,7 +177,7 @@ theorem chunk {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {R : Reg �
     all_goals (rvsimp <;> simp -failIfUnchanged only [*, add_ofNat, add_lit, Nat.mul_add, Nat.mul_one])
     · rw [show 8 * j + 8 = 8 * (j + 1) by omega, pd8]
     · intro r h10 h11 h12 h13 h14 h15
-      simp only [State.setPc_reg, State.reg_setReg_other, h10, h11, h12, h13, h14, h15, ne_eq,
+      simp only [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other, h10, h11, h12, h13, h14, h15, ne_eq,
         not_false_eq_true]
       exact frame r h10 h11 h12 h13 h14 h15
 
@@ -200,7 +201,7 @@ theorem pair_dot {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {P : Pe
   refine stepAt hI hD (by decide) 0 (by decide) (by simp [pc]) live trivial ?_
   simp only [instrs, List.getElem_cons_zero]
   rvsimp
-  simp only [State.reg_zero, BitVec.zero_add]
+  simp only [NoCompiler.ISA.RV64.State.reg_zero, BitVec.zero_add]
   -- the loop
   have loop : ∀ j t, (j < n ∧ Inv T x w n M (fun r => s.reg r) j t) →
       Reach c P D (Done T x w n M (fun r => s.reg r)) t := by
@@ -215,7 +216,7 @@ theorem pair_dot {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {P : Pe
     all_goals (rvsimp <;> simp -failIfUnchanged only [*, add_ofNat, add_lit, Nat.mul_zero,
       Nat.sub_zero, BitVec.add_zero, pd, BitVec.ofNat_eq_ofNat])
     · intro r h10 h11 h12 h13 h14 h15
-      simp -failIfUnchanged only [State.setPc_reg, State.reg_setReg_other, h13, ne_eq,
+      simp -failIfUnchanged only [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other, h13, ne_eq,
         not_false_eq_true]
   rintro t ⟨tpc, tlive, tmem, t13, tframe⟩
   refine stepAt hI hD (by decide) 45 (by decide) tpc tlive trivial ?_
@@ -226,11 +227,11 @@ theorem pair_dot {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {P : Pe
   simp only [instrs, List.getElem_cons_succ, List.getElem_cons_zero]
   rvsimp
   have r1 := tframe 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-  simp only [jumpTo, State.setPc_reg, State.reg_setReg_other, ne_eq, Fin.reduceEq,
-    not_false_eq_true, r1, and_not_one ra, if_pos ra, Reach.opt_some]
+  simp only [jumpTo, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other, ne_eq, Fin.reduceEq,
+    not_false_eq_true, r1, and_not_one ra, if_pos ra, NoCompiler.ISA.RV64.Reach.opt_some]
   refine .done ⟨by simp, by simp [tlive], by simp [tmem], by simp [t13], ?_⟩
   intro r h10 h11 h12 h13 h14 h15
-  simp only [State.setPc_reg, State.reg_setReg_other, h10, ne_eq, not_false_eq_true]
+  simp only [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other, h10, ne_eq, not_false_eq_true]
   exact tframe r h10 h11 h12 h13 h14 h15
 
 end Person.Conv.FastPath.PairDot

@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Replacement.Untyped
 import NoCompiler.ISA.RV64.Lowering.Mixed
 import NoCompiler.ISA.RV64.Model.Mixed.Process
 import NoCompiler.Rel.Replacement.MultiRegion
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -121,7 +122,7 @@ theorem lower_some (i : Width × Operation) : ∃ ops, NoCompiler.ISA.RV64.Lower
 
 theorem exec_ecall (w : Width) (s : NoCompiler.ISA.RV64.Mixed.State) :
     NoCompiler.ISA.RV64.Mixed.exec w (.integer .ecall) s = none := by
-  simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec]
+  simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec]
 
 theorem outcome_ok {i : Width × Operation} {s s' : NoCompiler.ISA.RV64.Mixed.State}
     (he : NoCompiler.ISA.RV64.Mixed.exec i.1 i.2 s = some s') :
@@ -295,7 +296,7 @@ theorem bind_sound {img : Image} {c : Code} (hb : bindB img c = true) {pc : Word
   rw [hdo]; rfl
 
 /-- A fixed-width step of bound code is a mixed step, the floating-point registers unchanged. -/
-theorem step_lift {img : Image} {c : Code} (hb : bindB img c = true) {u v : NoCompiler.State}
+theorem step_lift {img : Image} {c : Code} (hb : bindB img c = true) {u v : NoCompiler.ISA.RV64.State}
     (st : stepOf c u v) (w : NoCompiler.ISA.RV64.Mixed.State) :
     NoCompiler.ISA.RV64.Mixed.Step img Perm.top { w with integer := u } { w with integer := v } := by
   cases st with
@@ -309,7 +310,7 @@ theorem step_lift {img : Image} {c : Code} (hb : bindB img c = true) {u v : NoCo
 
 /-- The candidate's region run, lifted into the mixed image. -/
 theorem run_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    (w : NoCompiler.ISA.RV64.Mixed.State) {a a' : NoCompiler.State}
+    (w : NoCompiler.ISA.RV64.Mixed.State) {a a' : NoCompiler.ISA.RV64.State}
     (run : Core.Run (stepOf c) (inDom D) a a') :
     Core.Run (stepM E img) (fun u => inDom D u.integer) { w with integer := a }
       { w with integer := a' } := by
@@ -321,7 +322,7 @@ theorem run_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true)
     run from its start is total (the typed region's `Exec`): each fixed-width step is a mixed step
     (`step_lift`), and the mixed machine is deterministic. -/
 theorem run_lower {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    {Q : NoCompiler.State → Prop} {l l' : NoCompiler.ISA.RV64.Mixed.State}
+    {Q : NoCompiler.ISA.RV64.State → Prop} {l l' : NoCompiler.ISA.RV64.Mixed.State}
     (run : Core.Run (stepM E img) (fun u => inDom D u.integer) l l') :
     Core.Exec (stepOf c) (inDom D) Q l.integer →
       Core.Run (stepOf c) (inDom D) l.integer l'.integer ∧
@@ -344,7 +345,7 @@ theorem run_lower {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true
 /-- A total fixed-width run of code bound in the image (every reached word bound by `bindB`, so
     no `ecall`) is a total run of the mixed process, floating-point registers unchanged. -/
 theorem exec_lift {E : SysEnv} {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
-    {Q : NoCompiler.State → Prop} (w : NoCompiler.ISA.RV64.Mixed.State) {s : NoCompiler.State}
+    {Q : NoCompiler.ISA.RV64.State → Prop} (w : NoCompiler.ISA.RV64.Mixed.State) {s : NoCompiler.ISA.RV64.State}
     (h : Core.Exec (stepOf c) (inDom D) Q s) :
     Core.Exec (stepM E img) (fun u => inDom D u.integer) (fun u => Q u.integer)
       { w with integer := s } := by
@@ -443,14 +444,14 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionChecks regionChecks_soun
 def noFpR (fR : ISA.RV64.Typed.Fn) : Bool := fR.sig.entryCaps.isEmpty && fR.sig.stack == 0
 
 theorem readable_noFp {fR : ISA.RV64.Typed.Fn} (h : noFpR fR = true) (T : Typed.TokEnv)
-    (a : Logic.Val × Typed.TokFp) (l : NoCompiler.State) (y : Word) :
+    (a : Logic.Val × Typed.TokFp) (l : NoCompiler.ISA.RV64.State) (y : Word) :
     ¬ ((fR.sig.spec T).perm a l).readable y := by
   rintro ⟨rg, hrg, hm⟩
   simp only [noFpR, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at h
-  simp [Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, h.1,
+  simp [NoCompiler.ISA.RV64.Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, h.1,
     h.2] at hrg
   subst hrg
-  simp [Spec.stackRegion, Machine.Region.mem] at hm
+  simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at hm
 
 /-- **The region segment, fixed width**: a replaced region whose checks are accepted, whose
     certificate observes every register (`outsAll`) with no stack zone, and whose candidate reads
@@ -463,7 +464,7 @@ theorem regionSegR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wo
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
-    {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
+    {l r : NoCompiler.ISA.RV64.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (hrd : ∀ (a : Logic.Val × Typed.TokFp) y, fL.sig.Pre T a.1 a.2 l →
       ((fR.sig.spec T).perm a l).readable y → ¬ Z y)
@@ -479,13 +480,13 @@ theorem regionSegR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wo
   refine ⟨totL, fun l' run => ?_⟩
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
-  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obs (V := fun _ => true) (F := fun _ => true) ho rfl (fun _ => Iff.rfl) ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) (run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)
@@ -525,7 +526,7 @@ theorem regionSeg {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wor
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
-    {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
+    {l r : NoCompiler.ISA.RV64.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry l) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r) :
     Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l ∧

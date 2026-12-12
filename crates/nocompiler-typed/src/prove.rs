@@ -210,7 +210,7 @@ fn rv64_shared(module_text: &str) -> Result<&str, String> {
 fn rv64_cert_input(module_text: &str, module: &str) -> Result<String, String> {
     let shared = rv64_shared(module_text)?;
     Ok(format!(
-        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n"
+        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.ISA.RV64 NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n"
     ))
 }
 
@@ -254,7 +254,7 @@ mod partial_audit_tests {
         }
         let shared = r#"
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
-open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 namespace Audit
 def code : Code := ⟨0x1000#64, #[0x00008067#32]⟩
 def otherCode : Code := ⟨0x1000#64, #[0x0000006f#32]⟩

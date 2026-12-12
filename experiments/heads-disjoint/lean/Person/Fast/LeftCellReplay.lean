@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Prelude.ReplayMatches
 import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Fast.DisjointLeftVisit
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 30000
 set_option maxHeartbeats 1000000

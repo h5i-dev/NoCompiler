@@ -1,5 +1,6 @@
 import NoCompiler.Typed.Soundness.Call
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Basic
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -89,14 +90,14 @@ theorem Inv.sp_toNat (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft :
 theorem Fn.caps_miss_stack (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft : TokFp}
     (hI : Inv f T P s0 ι0 S s ι Ft) {s1 : State} (hregs : ∀ r : Reg, r ≠ 1 → s1.reg r = s.reg r)
     {n : Nat} (hstk : S.depth + n ≤ f.sig.stack) :
-    ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (Spec.stackRegion s1 n).mem x := by
+    ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s1 n).mem x := by
   have hspn := hI.sp_toNat hst
   have hK := hI.stackLe
   have hsp1 : (s1.reg Reg.sp).toNat = (s0.reg Reg.sp).toNat - S.depth := by
     rw [hregs _ (by decide)]; exact hspn.1
   intro c hc x hx hm
   rw [stack_mem_iff s1 n (by omega) x, hsp1] at hm
-  have h0 : (Spec.stackRegion s0 f.sig.stack).mem x := (stack_mem_iff s0 _ hK x).2 ⟨by omega, by omega⟩
+  have h0 : (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x := (stack_mem_iff s0 _ hK x).2 ⟨by omega, by omega⟩
   obtain ⟨Fr, hfr, hd, hF0, -⟩ := hI.stack c hc x hx h0
   have hg := f.frame_geom hst.frameDecl hfr
   have hF0' : Fr.size ≠ 0 := hd ▸ hF0

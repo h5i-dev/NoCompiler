@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Dag.Sound
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -1,5 +1,6 @@
 import RelTests.Deployment.MemoryRefutations
 import RelTests.Deployment.MemorySumCertificates
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 

@@ -2,6 +2,7 @@ import Person.Conv.FastPath.Compare
 import Person.Conv.Arithmetic.Sum
 import Person.Conv.Guard.ImageCode
 import NoCompiler.Rel.Summary.Sum
+open NoCompiler.ISA.RV64
 
 /-! The original and candidate machine folds as `accL` and `accR`. -/
 namespace Person.Conv.FastPath.Folds
@@ -84,7 +85,7 @@ theorem pd_accR (m : Word → Byte) (input weights : Word) (n : Nat) (f0 f1 : Na
   rfl
 
 /-- The dot product depends only on bytes readable by the call's permission,
-    which can be supplied by `Sig.spec` and `Spec.perm`. -/
+    which can be supplied by `Sig.spec` and `NoCompiler.ISA.RV64.Spec.perm`. -/
 theorem pd_congr {P : Perm} {m m' : Word → Byte} {input weights : Word}
     (agree : ∀ a, P.readable a → m a = m' a) :
     ∀ n, (∀ i, i < n → P.canRead (input + BitVec.ofNat 64 i) 1) →

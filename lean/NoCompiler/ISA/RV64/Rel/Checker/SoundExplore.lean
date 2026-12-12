@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Equiv
 import NoCompiler.ISA.RV64.Rel.SoundStep
+open NoCompiler.ISA.RV64
 
 /-! Counted runs and steps inside a region, for RV64. The soundness conditions on the decision
     procedure and the load simplifier (`DecSound`, `LdSound`) are in `Rel/Symbolic/DecSound.lean`. -/

@@ -1,5 +1,6 @@
 import RelTests.ReplaceRV64Facts
 import NoCompiler.Deployment.Link.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.Deployment.Link NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -87,12 +88,12 @@ theorem agree_of_obs {X : Cert} (ho : outsAllB X = true) (hz : X.zone = 0) {l r 
   refine ⟨hp, ?_, ht, he, fun x => ?_⟩
   · funext x
     apply hm x
-    · simp [Spec.stackRegion, Machine.Region.mem, Cert.obs, hz]
+    · simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, Cert.obs, hz]
     · rw [ag.mem]
   · have := List.all_eq_true.mp ho x (List.mem_finRange x)
     simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at this
     rcases this with e | e
-    · subst e; simp [State.reg]
+    · subst e; simp [NoCompiler.ISA.RV64.State.reg]
     · exact hreg x e
 
 theorem region_seg {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
@@ -185,7 +186,7 @@ theorem exec_iop_shape {op : IOp} {rd rs : Reg} {imm : BitVec 12} {s s' : State}
     s'.pc = s.pc + 4 ∧ ∀ x, x ≠ rd → s'.reg x = s.reg x := by
   simp only [exec] at hx
   cases hx
-  exact ⟨rfl, fun x hne => by simp [State.reg_setReg_other _ _ _ _ hne]⟩
+  exact ⟨rfl, fun x hne => by simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hne]⟩
 
 theorem exec_jal_shape {rd : Reg} {off : BitVec 21} {s s' : State} (hrd : (2 : Reg) ≠ rd)
     (hx : exec (.jal rd off) s = some s') :
@@ -193,8 +194,8 @@ theorem exec_jal_shape {rd : Reg} {off : BitVec 21} {s s' : State} (hrd : (2 : R
   simp only [exec, jumpTo] at hx
   split at hx
   · cases hx
-    refine ⟨rfl, ?_, fun h => by simp [State.reg_setReg_same _ _ _ h]⟩
-    simp [State.reg_setReg_other _ _ _ _ hrd]
+    refine ⟨rfl, ?_, fun h => by simp [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ h]⟩
+    simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hrd]
   · cases hx
 
 theorem exec_branch_shape {op : BrOp} {rs1 rs2 : Reg} {off : BitVec 13} {s s' : State}

@@ -4,6 +4,7 @@ import Person.Requant.Shared
 import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Left.SpecFacts
 import Person.Generated.Typed.ConvOriginal
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The conv fast path's concrete objects

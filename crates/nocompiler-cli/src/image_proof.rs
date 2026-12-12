@@ -183,7 +183,10 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
         "import NoCompiler.Deployment.Link.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
     );
     let (ty, decoder) = match target {
-        Target::Riscv64 => ("Instr", "NoCompiler.decode"),
+        Target::Riscv64 => {
+            module.push_str("open NoCompiler.ISA.RV64\n");
+            ("Instr", "NoCompiler.ISA.RV64.decode")
+        }
         Target::Aarch64 => {
             module.push_str("open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed\n");
             ("Arm64.Instr ⊕ Ext.Instr", "decodeAll")
@@ -596,12 +599,12 @@ def operation_{i} : Operation := (decodeFetched raw_{i}).get decoded_{i}
 theorem decode_{i} : decodeFetched raw_{i} = some operation_{i} :=
   (Option.some_get decoded_{i}).symm
 
-theorem step_{i} {{c : Image}} {{P : Perm}} {{D : Dom}} {{s t : RV64Mixed.State}}
+theorem step_{i} {{c : Image}} {{P : Perm}} {{D : Dom}} {{s t : NoCompiler.ISA.RV64.Mixed.State}}
     (fetch : c.fetch {pc:#x}#64 = some raw_{i}) (pc : s.integer.pc = {pc:#x}#64)
     (inside : D.mem {pc:#x}#64) (live : s.integer.exit = none)
-    (allowed : Allowed P operation_{i} s) (run : RV64Mixed.exec raw_{i}.1 operation_{i} s = some t) :
-    RV64Mixed.Reach c P D (· = t) s :=
-  RV64Mixed.step (pc ▸ fetch) decode_{i} (pc ▸ inside) live allowed run
+    (allowed : Allowed P operation_{i} s) (run : NoCompiler.ISA.RV64.Mixed.exec raw_{i}.1 operation_{i} s = some t) :
+    NoCompiler.ISA.RV64.Mixed.Reach c P D (· = t) s :=
+  NoCompiler.ISA.RV64.Mixed.step (pc ▸ fetch) decode_{i} (pc ▸ inside) live allowed run
 "#
         );
         offset += len;
@@ -643,8 +646,8 @@ enum PathModel {
 fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
     let (state, reach, image, pc, live) = match model {
         PathModel::Rv64 => (
-            "NoCompiler.State",
-            "NoCompiler.Reach",
+            "NoCompiler.ISA.RV64.State",
+            "NoCompiler.ISA.RV64.Reach",
             "Code",
             "pc",
             "exit = none",
@@ -657,8 +660,8 @@ fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
             "status = .Running",
         ),
         PathModel::Mixed => (
-            "RV64Mixed.State",
-            "RV64Mixed.Reach",
+            "NoCompiler.ISA.RV64.Mixed.State",
+            "NoCompiler.ISA.RV64.Mixed.Reach",
             "Image",
             "integer.pc",
             "integer.exit = none",
@@ -691,7 +694,9 @@ fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
             ),
             PathModel::Mixed => (
                 format!("Allowed P operation_{i} (s {i})"),
-                format!("RV64Mixed.exec raw_{i}.1 operation_{i} (s {i}) = some (s {j})"),
+                format!(
+                    "NoCompiler.ISA.RV64.Mixed.exec raw_{i}.1 operation_{i} (s {i}) = some (s {j})"
+                ),
             ),
         };
         let _ = writeln!(

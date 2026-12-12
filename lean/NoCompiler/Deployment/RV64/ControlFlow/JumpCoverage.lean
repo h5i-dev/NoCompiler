@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Address.Basic
 import NoCompiler.Deployment.RV64.DynamicEntry
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.Deployment.RV64

@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Elf
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Summary
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow

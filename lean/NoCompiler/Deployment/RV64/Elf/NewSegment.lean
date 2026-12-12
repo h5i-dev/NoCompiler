@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Elf.Basic
+open NoCompiler.ISA.RV64
 
 /-!
 # A code image over `.text` and a new segment

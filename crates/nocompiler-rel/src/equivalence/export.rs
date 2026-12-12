@@ -60,7 +60,7 @@ pub fn header(l: &Side, r: &Side, typed: bool, import: &str) -> String {
     }
     parts.extend([
         "namespace RelCheck".into(),
-        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
+        "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
         String::new(),
     ]);
     if typed {

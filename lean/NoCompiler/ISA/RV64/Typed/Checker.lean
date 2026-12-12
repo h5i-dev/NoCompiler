@@ -2,6 +2,7 @@ import NoCompiler.Typed.Checker.Call
 import NoCompiler.ISA.RV64.Typed.Checker.Ecall
 import NoCompiler.ISA.RV64.Typed.Checker.Link
 import NoCompiler.ISA.RV64.Typed.Checker.CtlFlow
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

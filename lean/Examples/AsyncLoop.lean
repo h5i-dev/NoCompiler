@@ -2,6 +2,7 @@ import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Rel.Composition.CallObs
 import NoCompiler.Core.Composition
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Two scalar countdown iterations match one wide iteration. The entry count is
@@ -157,18 +158,18 @@ private theorem countdown_total (c : Code) (stride : Nat) (positive : 0 < stride
     let u := (s.setReg 11 leftCount).setPc 0x3004
     let v := (u.setReg 10 (u.reg 10 + inc.signExtend 64)).setPc 0x3008
     have hi : D.mem s.pc := atHead ▸ (by decide : D.mem head)
-    refine Reach.exec_step (i := .iop .addi 11 11 dec) hi live (atHead ▸ first) trivial ?_
-    have step1 : NoCompiler.exec (.iop .addi 11 11 dec) s = some u := by
-      simp only [NoCompiler.exec, evalI, decrement, atHead]
+    refine NoCompiler.ISA.RV64.Reach.exec_step (i := .iop .addi 11 11 dec) hi live (atHead ▸ first) trivial ?_
+    have step1 : NoCompiler.ISA.RV64.exec (.iop .addi 11 11 dec) s = some u := by
+      simp only [NoCompiler.ISA.RV64.exec, evalI, decrement, atHead]
       rfl
-    rw [step1, Reach.opt_some]
-    refine Reach.exec_step (s := u) (i := .iop .addi 10 10 inc)
+    rw [step1, NoCompiler.ISA.RV64.Reach.opt_some]
+    refine NoCompiler.ISA.RV64.Reach.exec_step (s := u) (i := .iop .addi 10 10 inc)
       (show D.mem 0x3004 from by decide) live second trivial ?_
-    have step2 : NoCompiler.exec (.iop .addi 10 10 inc) u = some v := by
-      simp only [NoCompiler.exec, evalI]
+    have step2 : NoCompiler.ISA.RV64.exec (.iop .addi 10 10 inc) u = some v := by
+      simp only [NoCompiler.ISA.RV64.exec, evalI]
       rfl
-    rw [step2, Reach.opt_some]
-    refine Reach.exec_step (s := v) (i := .branch .bne 11 0 0x1ff8#13)
+    rw [step2, NoCompiler.ISA.RV64.Reach.opt_some]
+    refine NoCompiler.ISA.RV64.Reach.exec_step (s := v) (i := .branch .bne 11 0 0x1ff8#13)
       (show D.mem 0x3008 from by decide) live third trivial ?_
     have count' : v.reg 11 = leftCount := by simp [v, u]
     have smaller : stride * n < 2 ^ 64 := by rw [Nat.mul_succ] at bound; omega
@@ -182,14 +183,14 @@ private theorem countdown_total (c : Code) (stride : Nat) (positive : 0 < stride
       · rintro rfl
         simp [leftCount]
     let w := v.setPc (position n)
-    have step3 : NoCompiler.exec (.branch .bne 11 0 0x1ff8#13) v = some w := by
+    have step3 : NoCompiler.ISA.RV64.exec (.branch .bne 11 0 0x1ff8#13) v = some w := by
       have vpc : v.pc = 0x3008 := rfl
       by_cases hz : n = 0
-      · simp [NoCompiler.exec, evalBr, count', zero.mpr hz, w, position, hz, vpc]
+      · simp [NoCompiler.ISA.RV64.exec, evalBr, count', zero.mpr hz, w, position, hz, vpc]
       · have hn : leftCount ≠ 0#64 := fun h => hz (zero.mp h)
-        simp [NoCompiler.exec, evalBr, count', hn, w, position, hz, vpc, jumpTo,
+        simp [NoCompiler.ISA.RV64.exec, evalBr, count', hn, w, position, hz, vpc, jumpTo,
           show aligned 0x3000#64 4 from by decide]
-    rw [step3, Reach.opt_some]
+    rw [step3, NoCompiler.ISA.RV64.Reach.opt_some]
     exact ih w rfl live count' smaller
 
 def EvenInput (s : State) : Prop :=

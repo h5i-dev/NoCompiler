@@ -1,6 +1,7 @@
 import PersonScan.FirstMapCell
 import PersonScan.TypedPackLinux
 import Person.Conv.Candidate
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The disjoint cut's rank-zero heads, from conv's entry (function level)
@@ -23,7 +24,7 @@ theorem agz_self (s : State) : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fu
 private theorem within_setup {s : State} {off count : Nat} {x : Word}
     (fits : off + count ≤ 2288)
     (hit : (⟨s.reg 2 - 2288 + BitVec.ofNat 64 off, count⟩ : Region).mem x) :
-    (Spec.stackRegion s 2288).mem x := by
+    (NoCompiler.ISA.RV64.Spec.stackRegion s 2288).mem x := by
   change (x - (s.reg 2 - 2288 + BitVec.ofNat 64 off)).toNat < count at hit
   change (x - (s.reg 2 - 2288)).toNat < 2288
   have sum : x - (s.reg 2 - 2288) =
@@ -38,12 +39,12 @@ theorem left_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s
     (entry : Entry Drc ec s) (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (guard : Person.ConvGuard.Guard s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
     (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s finish) :
     ∃ l0, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s l0 ∧
       Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) l0 finish ∧
-      (∀ x, ¬ (Spec.stackRegion s 352).mem x → l0.mem x = s.mem x) ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → l0.mem x = s.mem x) ∧
       Person.ConvE2E.KeptL s l0 ∧ aligned (l0.reg 1) 4 ∧
       ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
         NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 l0 := by
@@ -62,11 +63,11 @@ theorem right_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {
     (entry : Entry Drc ec s) (hh : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 2 ^ 60)
     (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s finish) :
     ∃ body v, Person.ConvGuard.EndFacts s body ∧
-      NoCompiler.Machine.MemoryFrame [Spec.stackRegion body 2288] body.mem v.mem ∧
+      NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion body 2288] body.mem v.mem ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s v ∧
       Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) v finish ∧ aligned (v.reg 1) 4 ∧
       ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
@@ -106,12 +107,12 @@ theorem right_head_plain (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {
   rcases framed with ⟨ρ, t, ready, zero, packSP, values, writes⟩ | ⟨_, excluded, _⟩
   · have origin : CandidateBodyOrigin body v :=
       .inl ⟨u, ρ, t, ready, zero, sp, packSP, args, frame, values⟩
-    have frameB : NoCompiler.Machine.MemoryFrame [Spec.stackRegion body 2288] body.mem v.mem := by
-      have setupFrame : NoCompiler.Machine.MemoryFrame [Spec.stackRegion body 2288] body.mem u.mem := by
+    have frameB : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion body 2288] body.mem v.mem := by
+      have setupFrame : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion body 2288] body.mem u.mem := by
         intro y out
         exact frame y (fun hy => out ⟨_, List.mem_singleton_self _, hy⟩)
       intro x outside
-      have noStack (hit : (Spec.stackRegion body 2288).mem x) : False :=
+      have noStack (hit : (NoCompiler.ISA.RV64.Spec.stackRegion body 2288).mem x) : False :=
         outside ⟨_, List.mem_singleton_self _, hit⟩
       have noPrefix (hit : (⟨u.reg 2, 136⟩ : Region).mem x) : False := by
         rw [sp] at hit

@@ -3,7 +3,7 @@
 use super::*;
 
 /// The statement a hand-written region proof gives (`--region-proof`), over `L4Gen.<NAME>.R`
-/// (`open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64`
+/// (`open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64`
 /// and the instance's `R`). `Elf.region_equiv` takes it with `obsV` unfolded.
 pub(crate) fn region_obligation(obs: &str) -> String {
     format!(
@@ -14,7 +14,7 @@ pub(crate) fn region_obligation(obs: &str) -> String {
 /// The opens `region_obligation` needs, for instance `p`.
 pub(crate) fn obligation_opens(p: &str) -> String {
     format!(
-        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64\nopen {p}.R"
+        "open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64\nopen {p}.R"
     )
 }
 

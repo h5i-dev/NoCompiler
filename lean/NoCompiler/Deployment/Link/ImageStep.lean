@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Model.Lemmas
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.SimdStep
+open NoCompiler.ISA.RV64
 
 /-! Permission-checked single steps for instruction words extracted from an ELF. -/
 
@@ -65,24 +66,24 @@ theorem preserves_of_exec {i : Instr} {s t : State} (h : exec i s = some t) :
     cases i <;> simp only [destination, ne_eq, Option.some.injEq] at hr <;> simp only [exec] at h
     all_goals first
       | contradiction
-      | (cases h; simp [State.reg_setReg, Ne.symm hr])
+      | (cases h; simp [NoCompiler.ISA.RV64.State.reg_setReg, Ne.symm hr])
       | (simp only [jumpTo] at h; split at h <;> try contradiction
-         cases h; simp [State.reg_setReg, Ne.symm hr])
+         cases h; simp [NoCompiler.ISA.RV64.State.reg_setReg, Ne.symm hr])
       | (split at h <;> try contradiction
          all_goals first
-           | (cases h; simp [State.reg_setReg, Ne.symm hr])
+           | (cases h; simp [NoCompiler.ISA.RV64.State.reg_setReg, Ne.symm hr])
            | (simp only [jumpTo] at h; split at h <;> try contradiction
               cases h; simp))
   · intro hm
     cases i <;> simp only [writesMemory] at hm <;> simp only [exec, jumpTo] at h <;>
       (repeat' split at h) <;> first | contradiction |
-        (cases h; simp [State.setReg, State.setPc, State.setMem] <;> split <;> rfl)
+        (cases h; simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem] <;> split <;> rfl)
   · cases i <;> simp only [exec, jumpTo] at h <;>
       (repeat' split at h) <;> first | contradiction |
-        (cases h; simp [State.setReg, State.setPc, State.setMem] <;> split <;> rfl)
+        (cases h; simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem] <;> split <;> rfl)
   · cases i <;> simp only [exec, jumpTo] at h <;>
       (repeat' split at h) <;> first | contradiction |
-        (cases h; simp [State.setReg, State.setPc, State.setMem] <;> split <;> rfl)
+        (cases h; simp [NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem] <;> split <;> rfl)
 
 /-- A successful RV64 instruction step, with its frame facts. -/
 theorem rv64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
@@ -92,8 +93,8 @@ theorem rv64 {c : Code} {P : Perm} {D : Dom} {pc : Word} {word : BitVec 32}
     Reach c P D (· = t) s ∧ Preserves i s t := by
   have decoded : c.instr s.pc = some i := by
     simp [Code.instr, atPc, fetch, decodeWord]
-  refine ⟨Reach.exec_step (atPc ▸ inside) live decoded allowed ?_, preserves_of_exec run⟩
-  rw [run, Reach.opt_some]
+  refine ⟨NoCompiler.ISA.RV64.Reach.exec_step (atPc ▸ inside) live decoded allowed ?_, preserves_of_exec run⟩
+  rw [run, NoCompiler.ISA.RV64.Reach.opt_some]
   exact .done rfl
 
 end NoCompiler.Deployment.Link.ImageStep
