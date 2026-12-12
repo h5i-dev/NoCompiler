@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Reorder.GenSide
+import NoCompiler.Rel.Reorder.Checker
 
 /-!
 # Declared summaries of a unit's jumps
