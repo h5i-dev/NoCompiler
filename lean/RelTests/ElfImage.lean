@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.Image
-import RelTests.DeploymentFixtures
+import RelTests.Deployment.Fixtures
 
 /-! The ISA-free ELF image layer (`Deployment.Image`) on linked fixtures, checked by the kernel:
 ET_EXEC on RV64 and AArch64 (agreeing with the Linux loader model's parser), a dynamically linked

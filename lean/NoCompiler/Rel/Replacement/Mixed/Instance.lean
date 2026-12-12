@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Dead
+import NoCompiler.Rel.Replacement.Mixed.Liveness.Dead
 
 /-!
 Generic lemmas the generated L4 modules (`nocompiler-rel l4`, `crates/nocompiler-rel/src/l4gen`)

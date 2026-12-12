@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 
 /-!
 # Lockstep of two images that differ only in a zone the original never runs or reads

@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Reorder.Visit
-import NoCompiler.Rel.Reorder.Agree
+import NoCompiler.Rel.Symbolic.Agree
 
 /-!
 The per-cell comparison of the reorder rule (`pairCheck`): for every explored end of a left unit

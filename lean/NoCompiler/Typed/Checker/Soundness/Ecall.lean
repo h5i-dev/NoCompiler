@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness.Frame
+import NoCompiler.Typed.Checker.Soundness.Frame.Basic
 import NoCompiler.Typed.Checker.Soundness.Runner
 
 /-

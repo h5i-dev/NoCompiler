@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 
 /-!
 A decision that gives up at once on the goals a caller-supplied filter `skip` selects (checked on

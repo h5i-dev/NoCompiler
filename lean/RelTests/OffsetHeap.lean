@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.L2
 import NoCompiler.Deployment.MixedBinding
-import NoCompiler.Rel.Replacement.Mixed.LPSAnonymousMmap
-import NoCompiler.Rel.Replacement.Mixed.LinuxExternal
+import NoCompiler.Deployment.Linux.AnonymousMmap
+import NoCompiler.Deployment.Linux.External
 
 namespace NoCompiler.Rel.LinuxProcess.OffsetHeap
 open Deployment

@@ -1,5 +1,5 @@
-import NoCompiler.Rel.Replacement.Mixed.Dead
-import NoCompiler.Rel.Replacement.Mixed.Sites
+import NoCompiler.Rel.Replacement.Mixed.Liveness.Dead
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Sites
 import NoCompiler.Rel.Replacement.Mixed.Sys
 
 namespace NoCompiler.Rel.ReplaceMixed

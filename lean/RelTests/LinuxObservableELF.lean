@@ -1,6 +1,6 @@
 import RelTests.VerifyL2
-import NoCompiler.Rel.Replacement.Mixed.Elf
-import NoCompiler.Rel.Replacement.Mixed.LinuxObservable
+import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
+import NoCompiler.Deployment.Linux.Observable
 
 /-! A reuse check on the independent deployed add3 ELF. This is the
 unchanged-image case, not a replacement proof for add3's second ELF. -/

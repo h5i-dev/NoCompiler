@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Dead
+import NoCompiler.Rel.Replacement.Mixed.Liveness.Dead
 
 /-! # Observing fewer registers
 

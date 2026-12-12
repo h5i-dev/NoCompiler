@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Tab
+import NoCompiler.Rel.Symbolic.Decision.Table.Basic
 import NoCompiler.Rel.Certificate
 
 /-!

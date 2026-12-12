@@ -1,10 +1,10 @@
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import NoCompiler.Rel.Reorder.Rule
 import NoCompiler.Rel.Reorder.Unit
-import NoCompiler.Rel.Reorder.Buf
+import NoCompiler.Rel.Summary.Buffer
 import NoCompiler.Rel.Symbolic.LemmaSound
-import NoCompiler.Rel.Symbolic.Bits
-import NoCompiler.Rel.Symbolic.TabN
+import NoCompiler.Rel.Symbolic.Arithmetic.Bits
+import NoCompiler.Rel.Symbolic.Decision.Table.Normalized
 
 /-!
 One side of the reorder rule from a checker run (any ISA of the generic checker).

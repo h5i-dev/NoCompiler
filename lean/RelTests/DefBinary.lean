@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.DefBinary
+import NoCompiler.Rel.Replacement.Mixed.Elf.DefBinary
 
 /-! Tests of `def_binary` (NoCompiler/Rel/Replacement/Mixed/DefBinary.lean): a function by its
 symbol and by an address range, bound to the ELF file in the kernel; the untrusted SHA-256

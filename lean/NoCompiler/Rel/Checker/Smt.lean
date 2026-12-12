@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import Std.Data.HashMap
 
 /-

@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Replacement.Mixed.Generic
-import NoCompiler.Rel.Replacement.Mixed.Elf
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 import NoCompiler.Rel.Replacement.Mixed.Entry
 
 /-!

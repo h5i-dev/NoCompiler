@@ -104,7 +104,7 @@ each side's variable names (a hint holds at every instance, so a copy is sound a
 or with an unproved bound).
 
 A unit may contain inner counter loops: a side's `sum` blocks are its **jumps** (`Spec.jumps`,
-`Rel/Reorder/Jump.lean`). The unit's exploration stops at a jump's loop head, checks the loop's
+`Rel/Summary/SumJump.lean`). The unit's exploration stops at a jump's loop head, checks the loop's
 head cut there (`jumpOk`: the summary itself is checked as for a `sum` block, the counter below
 the bound, the exit cut's registers over its fixed variables and result) and goes on from the
 loop's exit: the fixed variables as pinned at the head, the result and the other registers as
@@ -116,7 +116,7 @@ loop; rejected without the jump or with a wrong exit).
 
 When a stored value depends on a jump's result, the two sides' results must be related. Each side
 may **declare** a jump's summary over the unit's start valuation (`declare L|R <jump> counter i
-from <A0> at <k0> count <cnt> term <term>`, `SumDecl`, `Rel/Reorder/Decl.lean`). The checker
+from <A0> at <k0> count <cnt> term <term>`, `SumDecl`, `Rel/Reorder/Declarations.lean`). The checker
 checks the declaration on every end: the head's accumulator and counter equal `A0` and `k0` under
 the end's path, the count is `N − k0`, and the loop's term at a symbolic counter in range equals
 `term`. **Links** (`link sum L i == sum R j`) are literals over the joint valuation that the
@@ -133,7 +133,7 @@ it; right loads are redirected to the left start memory only outside it. Example
 `zone-hi`).
 
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
-`Rel/Reorder/Sum.lean`, `SumSpec`):
+`Rel/Summary/Sum.lean`, `SumSpec`):
 
 ```
 sum L 0x1008 exit 0x101c
@@ -159,18 +159,18 @@ sign extension of the 32-bit sum). Example: `lean/RelTests/SumRule.lean` (byte s
 `addw`) with rejections for the wrong width, summand and bound; relcert.rs `sum_block` pins the
 literal it checks.
 
-An inner loop that fills a buffer gets a **map summary** (`map` blocks, `Rel/Reorder/Map.lean`,
+An inner loop that fills a buffer gets a **map summary** (`map` blocks, `Rel/Summary/Map.lean`,
 `MapSpec`): iteration `j` has counter `k0 + j` and stores `h` (a word over the fixed variables, the
 counter and the head's memory) at `base + 8j`. The block is written like a `sum` block, with
 `start <k0>`, `base <b>` and `store <h>` in place of `acc`/`result`/`term`. `MapSpec.check`
 explores one iteration (one 8-byte store at `base + 8(k − k0)`; `h`'s loads miss the buffer).
 `map_sound`: the exit's memory is the head's outside the buffer, and the stored words inside it. A
-unit passes the loop as a jump (`Rel/Reorder/MapJump.lean`). The continuation's memory is the
+unit passes the loop as a jump (`Rel/Summary/MapJump.lean`). The continuation's memory is the
 head's stores over a fresh memory variable, which the jump's fact describes. The buffer must lie in
 the zone (`writesOk`, `bufZone`). Example: `lean/RelTests/ReorderMap.lean`.
 
 A head may carry **buffer invariants** (`buf L|R index j base <b> count <n> word <h>`,
-`Spec.bufs`, `Rel/Reorder/Buf.lean`): the words at `b + 8j`, `j < n`, are `h`. They are part of
+`Spec.bufs`, `Rel/Summary/Buffer.lean`): the words at `b + 8j`, `j < n`, are `h`. They are part of
 the head invariant and premises of `LinksOk`, so a hand-proved link can read a buffer in the zone.
 At every end back at the head the checker shows the end memory's word at a fresh index `j < n'`
 equals the end's `h`. Two instances are known at that index: the start's invariant, and each map
@@ -178,7 +178,7 @@ jump's stored word. Loads of a jump's fresh memory outside its buffer read the h
 Example: `lean/RelTests/ReorderBuf.lean` (rejected with a wrong word or a bound past the filled
 part).
 
-**A reorder block as one cut step of the general checker** (`Rel/Reorder/GenBlock.lean`,
+**A reorder block as one cut step of the general checker** (`Rel/Checker/Gen/ReorderBlock.lean`,
 `checkWithBlocks`). At a cut whose pcs are a block's start points the general checker checks the
 block instead of a segment, then goes on from the block's exit cut; `checkWithBlocks_sound` has
 the general checker's conclusion, given each block's `LinksOk`. A `reorder` block with `block`

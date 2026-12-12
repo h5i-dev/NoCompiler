@@ -271,7 +271,7 @@ suffix returns the remaining run with progress. See
 `nocompiler equiv replay` (also `nocompiler-rel replay`) produces a Lean
 bundle from the actual linked ELF and checks it in the same command. For
 a single returning segment, run this from the repository root after
-building `NoCompiler.Rel.Composition.ReplayWorkflow` with Lake.
+building `NoCompiler.Rel.Composition.Replay.Workflow` with Lake.
 
 ```sh
 nocompiler equiv replay --elf examples/deploy/rv64-add3_l.elf \

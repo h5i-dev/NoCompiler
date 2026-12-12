@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.Cfi
+import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 
 /-!
 Discharging **H-entry** of the table-free mixed replacement (docs/specification/replacement.md) by

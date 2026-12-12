@@ -1,5 +1,5 @@
-import NoCompiler.Rel.Reorder.Pre
-import NoCompiler.Rel.Reorder.StM
+import NoCompiler.Rel.Reorder.Prelude
+import NoCompiler.Rel.Symbolic.Memory.StoreMemory
 
 /-!
 # A reorder block as one step of the general checker: the entry link
