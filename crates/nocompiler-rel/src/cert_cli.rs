@@ -67,8 +67,6 @@ pub enum CertCommand {
     /// Move one side's addresses (and its labels) by a fixed offset: the certificate of the
     /// same code linked elsewhere.
     Relocate(crate::cert_edit::RelocateArgs),
-    /// Insert lines after an anchor line.
-    Splice(crate::cert_edit::SpliceArgs),
 }
 
 #[derive(Args)]
@@ -245,7 +243,6 @@ impl CertCommand {
             Self::Convert(args) => print(args.run()),
             Self::Pack(args) => print(args.run()),
             Self::Relocate(args) => print(args.run()),
-            Self::Splice(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| refute(&src))),
             Self::Queries(a) => print(read(&a.file).and_then(|src| {
                 let rows = crate::rowquery::rows_of(&src, &a.def)?;
