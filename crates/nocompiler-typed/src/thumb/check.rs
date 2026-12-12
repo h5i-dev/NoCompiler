@@ -1731,7 +1731,7 @@ pub(super) fn function(
                         shift_imm: Some((kind, rn, amount)),
                         ..
                     } if (*rd < SP || *rd == LR) && *rn < SP => {
-                        // Shift by an immediate, as the Lean transfer (`Lower.affine` of the
+                        // Shift by an immediate, as the Lean transfer (`Lowering.affine` of the
                         // lowered `shiftImm`): `lsl #k` is the affine `rn·2^k` (mod 2^32, like
                         // every register value here); `lsr`/`asr`, or an `lsl` of an unknown
                         // register, is a fresh word in [0, 2^32).
@@ -1763,7 +1763,7 @@ pub(super) fn function(
                     } if *rd < SP || *rd == LR => {
                         // Any other data-processing result (eor, orr, and, bic, mvn, mul, extends,
                         // bitfields): a fresh value with no facts. The Lean transfer knows at
-                        // least that much (`Lower.affine`, e.g. `mvn` is `-1 - x`, else a fresh
+                        // least that much (`Lowering.affine`, e.g. `mvn` is `-1 - x`, else a fresh
                         // word), so Lean's state is a subtype of this point.
                         let value = Lin::var(names.fresh("x"));
                         if *set_flags {
