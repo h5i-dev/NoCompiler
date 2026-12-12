@@ -52,8 +52,10 @@ def verifiedSpec : Reorder.Spec := { replaySpec with
     obtain ⟨g, _, rfl⟩ := List.mem_map.mp ht
     exact g.property }
 abbrev replayDec := decOr sumDec (decN verifiedSpec.decX)
-def smtRows : TabN := replayFacts.filter fun e => !(decOk Path.lookup [e]) && !(rewriteCheck e) && !(polyRewriteCheck e)
-def certPairs := (smtRows.zip smtCerts).filterMap fun (e, c) => c.map (e, ·)
+/-- The rows certified by `smtCerts` (`cert queries --refute`: one entry per row of `replayFacts`). -/
+def smtRow (e : Path × Tm × Bool) : Bool :=
+  !(decOk Path.lookup [e]) && !(rewriteCheck e) && !(polyRewriteCheck e)
+def certPairs := (replayFacts.zip smtCerts).filterMap fun (e, c) => if smtRow e then c.map (e, ·) else none
 def certifiedRows : TabN := certPairs.map Prod.fst
 theorem certifiedValid : TabNOk certifiedRows :=
   certRowsOk_sound (cs := certPairs.map Prod.snd) (by native_decide)

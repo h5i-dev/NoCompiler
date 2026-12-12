@@ -1,8 +1,9 @@
 //! Cutting-plane certificates of infeasibility, found here and checked by Lean
 //! (`NoCompiler.Typed.Cert.check`, through `NoCompiler.Rel.certRowsOk`).
 //!
-//! Lean computes each table row's query (`rowQueries`: the row's premises and negated claim as
-//! linear constraints `0 ≤ c + Σ a·x`, one block per branch); this module refutes every branch by
+//! Each table row's query (the row's premises and negated claim as linear constraints
+//! `0 ≤ c + Σ a·x`, one block per branch) is Lean's `rowQueries`, computed in Rust by
+//! [`crate::rowquery`] (`cert queries`); this module refutes every branch by
 //! Fourier–Motzkin elimination with rounding (as `NoCompiler/Typed/Checker/Search.lean` does) and
 //! writes the certificate steps. The search is not trusted: Lean checks each step.
 
