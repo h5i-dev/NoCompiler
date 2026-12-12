@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# AArch64 equivalence on Fiat-Crypto field multiplication (examples/rel/a64/fiat, clang 15;
-# examples/rel/a64/gen.sh): the same C at different levels and CPU models must be proved
+# AArch64 equivalence on Fiat-Crypto field multiplication (benchmarks/equivalence/a64/fiat, clang 15;
+# benchmarks/equivalence/a64/gen.sh): the same C at different levels and CPU models must be proved
 # equivalent (`nocompiler equiv prove`, the general checker: straight-line code, no
 # certificate), broken variants must be rejected. The RISC-V counterpart is fiat.sh.
 #
@@ -21,7 +21,7 @@ MODE=()
 if [ "${1:-}" = --kernel ]; then MODE=(--kernel-only); shift; fi
 FILTER=${1:-}
 CASE=${REL_CASE_SECS:-300}
-cd "$ROOT/examples/rel/a64/fiat" || exit 2
+cd "$ROOT/benchmarks/equivalence/a64/fiat" || exit 2
 ok=0
 bad=0
 # mul25519's precondition: the output buffer misses both inputs and the stack (`--region`, the
@@ -54,7 +54,7 @@ run() {
 
 # Fiat's carry_mul (128-bit products: mul, umulh, adds/adc), its carry chain split off
 # (fast25519.c) and the pre-shifted form without 128-bit additions (sh13.c, extr). -O1, -O3 and
-# -Os are -O2's code but for sh13's -O3 (examples/rel/a64/gen.sh drops the copies).
+# -Os are -O2's code but for sh13's -O3 (benchmarks/equivalence/a64/gen.sh drops the copies).
 run accept mul25519 w25519_O2.s w25519_a53.s "${FP[@]}"
 run accept mul25519 w25519_O2.s w25519_n1.s "${FP[@]}"
 run accept mul25519 w25519_a53.s w25519_n1.s "${FP[@]}"

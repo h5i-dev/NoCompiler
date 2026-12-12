@@ -823,7 +823,7 @@ fn run_case(
 fn files() -> Vec<PathBuf> {
     let mut out = Vec::new();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut stack = vec![root.join("tests/typed/corpus"), root.join("examples/typed")];
+    let mut stack = vec![root.join("tests/corpus/typed"), root.join("examples/typed")];
     if let Ok(extra) = std::env::var("NC_TYPED_EXEC_DIR") {
         stack.push(PathBuf::from(extra));
     }
@@ -905,7 +905,7 @@ fn accepted_functions_do_not_get_stuck() {
 /// fault (so a checker that wrongly accepted them would be caught).
 #[test]
 fn tester_finds_the_known_holes() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/typed/corpus");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/typed");
     let cases = [
         ("neg_bounds_off_by_one.s", "sum"),
         ("neg_blt_index.s", "get"),

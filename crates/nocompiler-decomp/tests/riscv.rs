@@ -1,6 +1,6 @@
 //! The decompiler on RISC-V (RV64, through the embedded SLEIGH specification).
 //!
-//! On the committed `examples/elf/sum.elf`, every function decompiles with
+//! On the committed `tests/fixtures/elf/sum.elf`, every function decompiles with
 //! nothing unmodelled, the loop is a loop, the `auipc`+`jalr` calls are direct
 //! calls with the callee's arguments, and a C compiler accepts the output.
 //!
@@ -36,7 +36,7 @@ fn load(path: &Path) -> Program {
 fn committed(name: &str) -> Program {
     load(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/elf")
+            .join("../../tests/fixtures/elf")
             .join(name),
     )
 }

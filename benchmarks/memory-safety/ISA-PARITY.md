@@ -164,7 +164,7 @@ Every remaining gap between AArch64 / Thumb-2 and RV64 sits outside `nocompiler-
   - `c-toy/containers` (6): `a64/check.rs` does not consume borrow `fields` on loads (`[mem-bounds]`) and rejects `fields` on `rw` borrows (`[profile]`).
   - `c-toy/buffers::binary_search` (1): `a64/check.rs` treats `add x8, x9, x8, lsr #1` as opaque.
   - `rust-toy/box-transfer` (1): `a64/check.rs` rejects `give ... heap` (`[sig]`).
-  - `rust-toy/buffers` (3): fixture `examples/rust-typed/fixtures/buffer_ops/src/main.rs:667` contains unconditional RV64 inline `asm!("sd ...", "ld ...", "addi sp, sp, 16")`.
+  - `rust-toy/buffers` (3): fixture `examples/typed/rust/fixtures/buffer_ops/src/main.rs:667` contains unconditional RV64 inline `asm!("sd ...", "ld ...", "addi sp, sp, 16")`.
   - `rust-crates/bytemuck` & `plain` (4): `a64/check.rs` does not recover `8 | p0` across `orr`/`and` alignment checks.
   - `rust-crates/circular-buffer` (2): `a64/check.rs` rejects trailing `bl panic_bounds_check` (`[cfg] a call as the last instruction`).
 - **Thumb-2**:

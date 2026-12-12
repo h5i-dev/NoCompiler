@@ -5,7 +5,7 @@ import NoCompiler.Typed.Checker.Soundness.TrackArgs
 /-!
 # musl `memcpy`: functional correctness on top of the type check (hand-written part, T)
 
-`memcpy(d, s, n)` as compiled (`tests/typed/corpus/musl/memcpy.s`, linked image). From the type
+`memcpy(d, s, n)` as compiled (`tests/corpus/typed/musl/memcpy.s`, linked image). From the type
 check (`fn_memcpy.check code = true`, a hypothesis until the kernel check lands) and the
 generated table (`MemcpyTable`, checked by `tabOk`), the core theorem `Fn.check_sound_track`
 gives ⟦σ⟧ plus `Copied`. This file only supplies what memcpy's signature says about the

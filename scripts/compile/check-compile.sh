@@ -47,7 +47,7 @@ unsigned long head(const unsigned long *p, unsigned long n) { return first(p, n)
 unsigned long twice(unsigned long x) { return 2 * x; }
 CPP
 printf 'int broken(void) { return }\n' > "$tmp/src/broken.c"
-word_ops=(--manifest-path "$root/examples/rust-typed/fixtures/word_ops/Cargo.toml" --bin word_ops
+word_ops=(--manifest-path "$root/examples/typed/rust/fixtures/word_ops/Cargo.toml" --bin word_ops
     --function word_ops::write_first --function word_ops::read_word)
 
 echo "== C: one checked, one rejected, one not found; exit 1"
@@ -176,7 +176,7 @@ expect 2 "$nc" compile foo.s --function f
 err_has 'nocompiler safe check'
 expect 2 "$nc" compile "$tmp/src/t.c" --bin word_ops --function f
 err_has 'both source files and a Cargo project'
-expect 2 "$nc" compile --manifest-path "$root/examples/rust-typed/fixtures/word_ops/Cargo.toml" --function f
+expect 2 "$nc" compile --manifest-path "$root/examples/typed/rust/fixtures/word_ops/Cargo.toml" --function f
 err_has 'needs --bin'
 expect 2 "$nc" compile "$tmp/src/t.c" --function f --profile dev
 err_has '--profile applies to Cargo input only'

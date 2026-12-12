@@ -31,7 +31,7 @@ const MIN_ARM_COVERAGE: f64 = 0.93;
 
 fn targets(arch: &Arch) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     let tag = match arch {
         Arch::AArch64 => "a64",
         Arch::Arm => ".arm.",

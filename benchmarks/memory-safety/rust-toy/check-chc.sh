@@ -5,7 +5,7 @@ solver=${1:-z3}
 artifacts=$(mktemp -d)
 echo "Horn reachability artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
     --no-mir-hints --function buffer_ops::horn_branch_read)
 "${check[@]}" --artifacts "$artifacts/default"
 "${check[@]}" --chc-solver "$solver" --artifacts "$artifacts/refined"

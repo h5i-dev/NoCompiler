@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Soundness audit of the AArch64 call rule (A-8, audit E-24): the record of
-    `tests/typed/corpus/a64/o1_call_ext.s` (two `bl` of an external `sum`, exported by
+    `tests/corpus/typed/a64/o1_call_ext.s` (two `bl` of an external `sum`, exported by
     `nocompiler safe check --image … --export-lean`) is accepted, alone and as a program, and each
     wrong variant of the callee's contract, the call table, the record or the program's domains
     is rejected by the Lean checker itself. -/

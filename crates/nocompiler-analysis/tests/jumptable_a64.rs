@@ -3,12 +3,12 @@
 //!
 //! The expectations below are transcribed from
 //!
-//!     aarch64-linux-gnu-objdump -d fixtures/build/em-paths.a64.O1
-//!     aarch64-linux-gnu-objdump -d fixtures/build/em-paths.a64.O2
-//!     aarch64-linux-gnu-objdump -d fixtures/build/hello.static.a64
-//!     od -A x -t x1 -j 0x558 -N 0xb  fixtures/build/em-paths.a64.O1
-//!     od -A x -t x1 -j 0x60c -N 0xb  fixtures/build/em-paths.a64.O2
-//!     od -A x -t x2 -j 0x5af50 -N 24 fixtures/build/hello.static.a64
+//!     aarch64-linux-gnu-objdump -d tests/fixtures/build/em-paths.a64.O1
+//!     aarch64-linux-gnu-objdump -d tests/fixtures/build/em-paths.a64.O2
+//!     aarch64-linux-gnu-objdump -d tests/fixtures/build/hello.static.a64
+//!     od -A x -t x1 -j 0x558 -N 0xb  tests/fixtures/build/em-paths.a64.O1
+//!     od -A x -t x1 -j 0x60c -N 0xb  tests/fixtures/build/em-paths.a64.O2
+//!     od -A x -t x2 -j 0x5af50 -N 24 tests/fixtures/build/hello.static.a64
 //!
 //! and nothing here was read off our own recovery: the anchor, the entry
 //! count and every target come from outside this codebase. That matters more
@@ -119,7 +119,7 @@ const SWITCHES: &[Switch] = &[
 ];
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

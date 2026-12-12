@@ -1,5 +1,5 @@
 -- Generated: `nocompiler-rel l4 --name ConvHotQZ --stack-zone 2400
---   examples/deploy/person-orig.elf:8d3e8:8db84 benchmarks/optimization/person/conv/src/conv_cand.s:nc_conv_patch`
+--   benchmarks/optimization/person/elf/person-orig.elf:8d3e8:8db84 benchmarks/optimization/person/conv/src/conv_cand.s:nc_conv_patch`
 -- (place only), namespace `L4Gen.ConvHotQZ.HotScans` renamed `Person.Generated.HotPatch.ScansZone`. The one-shot
 -- maps with the stack zone the candidate's frame needs (2400 bytes below `sp` dead at the return). Equal to `HotScans` but in `K`, which is `HotScansQ.K`
 -- with the entries the zone changes (`DeadMap.override`).

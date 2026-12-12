@@ -1,10 +1,10 @@
 # TFLM person detection (RV64): requant replaced by a faster candidate
 
-`examples/deploy/person-orig.elf` is TensorFlow Lite Micro's person detection test, a static RV64GC
+`benchmarks/optimization/person/elf/person-orig.elf` is TensorFlow Lite Micro's person detection test, a static RV64GC
 Linux `ET_EXEC` (1,000,336 bytes, sha256 `915a88eb…`). Its requantization step
 `tflite::micro::MultiplyByQuantizedMultiplier` (GCC, 140 bytes at `0x8dbf4`) is replaced in the
-file by a branchless 76-byte candidate (`examples/rel/requant_fast.s`), padded with `nop`s to the
-140 bytes (`examples/rel/requant_fast_pad.s`). Every byte outside those 140 is unchanged.
+file by a branchless 76-byte candidate (`benchmarks/optimization/person/requant/requant_fast.s`), padded with `nop`s to the
+140 bytes (`benchmarks/optimization/person/requant/requant_fast_pad.s`). Every byte outside those 140 is unchanged.
 
 ## The theorem
 
@@ -19,7 +19,7 @@ It is built from:
 - the region: `Person.RqFastL4.region_equiv` (module `Person.Requant.Region`), the standard pipeline (`nocompiler-rel prove
   … --kernel`, Stage2 split into `RqFastL4{Defs,Tab,Rel}`) with the 12 goals the path checker leaves
   proved by `bv_decide` (`RqGoals`, one tactic `rq_bv` in `RqBv` for all twelve, toolkit `RqTk`;
-  named in `examples/rel/goals/requant_fast.lem`);
+  named in `benchmarks/optimization/person/requant/requant_fast.lem`);
 - the dead registers: a dead map `K` (the tool's, `nocompiler-rel prove … --dead-regs a1,…,a7`),
   with jumps `J` and call sites `C`;
 - the files: `Orig` (person-orig embedded as a tree of 8-byte leaves, read by the kernel only
@@ -73,7 +73,7 @@ dependencies in parallel. Every `Person.Targets.Function` module takes seconds (
 `Requant.Relation` ~1 s by `native_decide`; ~25 min in the kernel). `Person.Targets.Scans`, on one core, each
 module under 8 GB: `Generated.Scan.Addr` ~7 min, `Cfi` ~3 min, `Dead` ~2 min.
 
-`examples/rel/goals/requant_fast.lean` (the hand goals for `--lemmas … --lean-check`) imports the
+`benchmarks/optimization/person/requant/requant_fast.lean` (the hand goals for `--lemmas … --lean-check`) imports the
 goal module: build it first (`lake build Person.Requant.Goals`). These goals use `bv_decide`, so
 `--kernel` does not accept them.
 

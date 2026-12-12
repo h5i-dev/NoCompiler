@@ -3,7 +3,7 @@ import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
 /-!
-Typed loops on the linked ARMv7E-M ELFs (`fixtures/armv7em`, `sum_words` and `fill_words`,
+Typed loops on the linked ARMv7E-M ELFs (`tests/fixtures/armv7em`, `sum_words` and `fill_words`,
 clang -O2 with unrolling disabled), checked by `Fn.check` and lifted to `Meets` (memory safety,
 termination, preserved registers) by `Fn.check_sound`.
 

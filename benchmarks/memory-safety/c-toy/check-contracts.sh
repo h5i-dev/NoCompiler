@@ -66,7 +66,7 @@ C
 clang -target riscv64-unknown-none-elf -march=rv64ima -mabi=lp64 -mno-relax -mcmodel=medany \
     -ffreestanding -fno-builtin -O2 -c -o "$artifacts/memcpy.o" "$artifacts/memcpy.c"
 "$driver" compile --prove --source "$artifacts/main.c" --source "$artifacts/util.c" \
-    --link "$artifacts/memcpy.o" --extern-contracts examples/c-typed/libc.contracts \
+    --link "$artifacts/memcpy.o" --extern-contracts examples/typed/c/libc.contracts \
     --allow-assumptions --no-source-trace --function sum_eight --function copy32 \
     --artifacts "$artifacts/units"
 jq -e '.functions.sum_eight.status == "proved_assuming" and

@@ -85,7 +85,7 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 
 - Built freestanding for the target, without jump tables or auto-vectorization.
 - An entry returns an integer or void.
-- Callees defined in the same module are checked with the selection; other linked functions need `--extern-contracts` (example: [examples/c-typed/libc.contracts](../../examples/c-typed/libc.contracts)).
+- Callees defined in the same module are checked with the selection; other linked functions need `--extern-contracts` (example: [examples/typed/c/libc.contracts](../../examples/typed/c/libc.contracts)).
 - A pointer to a complete struct borrows one object of that type, read-only if it is never written through.
 - Entry conditions can be stated in the source:
   - `__attribute__((annotate("nocompiler.borrow p 8*n ro")))`: `p` points to `8*n` readable bytes;
@@ -103,4 +103,4 @@ RV64 is the most complete target; AArch64 and Thumb-2 accept fewer functions.
 - Bounds-check panics are `noreturn` calls that end the path, so the result is `proved_assuming`.
 - Not supported: other allocator types, dynamically sized or zero-sized `Box` contents, indirect calls outside a known finite target set, loops whose progress is not affine.
 
-Walkthrough: [examples/rust-typed/README.md](../../examples/rust-typed/README.md).
+Walkthrough: [examples/typed/rust/README.md](../../examples/typed/rust/README.md).

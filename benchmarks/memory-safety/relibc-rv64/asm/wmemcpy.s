@@ -1,4 +1,4 @@
-# musl 1.2.5 src/string/memcpy.c (MIT, see examples/musl/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
+# musl 1.2.5 src/string/memcpy.c (MIT, see benchmarks/memory-safety/musl-rv64/src/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
 # Instructions as compiled, unchanged (benchmarks/memory-safety/musl-rv64/verify.sh checks the bytes).
 # Annotations are the lines that start with hash-colon (docs/reference/syntax.md).
 # Predicted (fixed before compiling): reject (v0 rules: andi n, 2^k tails)
@@ -13,7 +13,7 @@
 #:   stack  0
 
 
-# musl 1.2.5 src/string/wmemcpy.c (MIT, see examples/musl/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
+# musl 1.2.5 src/string/wmemcpy.c (MIT, see benchmarks/memory-safety/musl-rv64/src/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
 # Instructions as compiled, unchanged (benchmarks/memory-safety/musl-rv64/verify.sh checks the bytes).
 # Annotations are the lines that start with hash-colon (docs/reference/syntax.md).
 # Predicted (batch 2, fixed before compiling): accept

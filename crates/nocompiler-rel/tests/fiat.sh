@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression set for the relational checker on Fiat-Crypto field multiplication
-# (examples/rel/fiat): hand-optimized variants must be shown equal to the compiler's output,
+# (benchmarks/equivalence/fiat): hand-optimized variants must be shown equal to the compiler's output,
 # broken ones must be rejected.
 #
 #   crates/nocompiler-rel/tests/fiat.sh            (from anywhere; builds the release binary)
@@ -16,8 +16,8 @@
 # budget is spent fails as "suite budget", and no case runs past it.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-EX=$ROOT/examples/rel/fiat
-LEM=$ROOT/examples/rel/lemmas
+EX=$ROOT/benchmarks/equivalence/fiat
+LEM=$ROOT/examples/equivalence/lemmas
 BIN=$ROOT/target/release/nocompiler-rel
 CASE=${FIAT_TIMEOUT:-${REL_CASE_SECS:-60}}
 LEAN_CASE=${REL_LEAN_CASE_SECS:-300}

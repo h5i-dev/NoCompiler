@@ -3,7 +3,7 @@
 //!
 //! Two halves, for two different questions.
 //!
-//! The first half runs against real linked PE images from `fixtures/build`,
+//! The first half runs against real linked PE images from `tests/fixtures/build`,
 //! with `llvm-readobj` as the oracle. Comparing a parser against itself proves
 //! nothing, so every number that LLVM prints is read back out of LLVM and the
 //! two lists are compared entry for entry: runtime function bounds, unwind
@@ -30,7 +30,7 @@ use nocompiler_format::{LoadOptions, Object, pe};
 // ---------------------------------------------------------------------------
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

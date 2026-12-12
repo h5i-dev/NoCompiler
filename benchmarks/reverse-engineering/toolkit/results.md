@@ -68,7 +68,7 @@ Completeness (every function fully walked): libc 95.3%, libcrypto 95.6%, bash 90
 
 `scripts/toolkit/boundary-gate.sh` compares against DWARF `DW_TAG_subprogram` ranges, reading
 them from the unstripped twin of each binary. The corpus is 95,697 functions in 592 binaries: 16
-DecBench projects at O0, O2 and O2-noinline, plus `fixtures/build`. **stripped** keeps
+DecBench projects at O0, O2 and O2-noinline, plus `tests/fixtures/build`. **stripped** keeps
 `.eh_frame`; **blind** removes it too. Precision only counts functions inside ranges DWARF
 covers, and starts must match exactly.
 
@@ -161,4 +161,4 @@ after a rebuild.
 
 `benchmarks/reverse-engineering/toolkit/decbench-fixtures.sh [--list | --all | PROJECT...]` builds the DecBench corpus with
 gcc alone (DWARF kept) into `~/.cache/nocompiler/decbench`. It writes
-`fixtures/build/decbench/manifest.tsv`, which the boundary gate reads.
+`tests/fixtures/build/decbench/manifest.tsv`, which the boundary gate reads.

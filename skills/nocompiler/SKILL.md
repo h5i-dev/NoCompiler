@@ -90,7 +90,7 @@ building a theorem (no proof; "not shown equal" is not a counterexample). Lean
 jobs run one at a time under a memory cap (`--mem`, default 8G) and a time
 limit (`--timeout`). Read
 [the relational checker guide](../../docs/specification/equivalence.md) for the
-certificate format, lemmas, preconditions and examples (`examples/rel/`).
+certificate format, lemmas, preconditions and examples (`examples/equivalence/`).
 
 ## Generate annotations for Rust, C and C++
 
@@ -102,7 +102,7 @@ information and type-checks them against the final linked ELF; add `--prove` for
 Lean kernel proof. The output directory’s `current/` holds `linked.elf`, the `annotated.s` the
 checker read (`nocompiler safe check out/current/annotated.s --image out/current/linked.elf` checks
 it again) and `report.json`. Follow the
-[Rust integration guide](../../examples/rust-typed/README.md) for the pinned
+[Rust integration guide](../../examples/typed/rust/README.md) for the pinned
 toolchain, function selectors, and proof artifacts. Treat MIR and LLVM facts as
 annotation candidates. Check public entry conditions and any external
 assumptions before using a generated proof. Source-level Rust soundness,

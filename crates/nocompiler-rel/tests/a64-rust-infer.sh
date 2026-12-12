@@ -29,7 +29,7 @@ run() {
         "$tmp/$name.json"
 }
 
-a64=examples/rel/a64
+a64=examples/equivalence/a64
 proved='.status == "proved" and .mode == "kernel"'
 rust_loop="$proved and .inference == \"rust\" and .nodes > 0 and .candidates > 0"
 run pair-rust 0 "$rust_loop" \
@@ -133,4 +133,4 @@ run wrong-typed 1 "$reject" \
 run wrong-fp 1 "$reject" \
     "$a64/neon/fp_swap.s:axpy3" "$a64/neon/fp_O2.s:axpy3" --target aarch64 --infer rust --outs ''
 run rv64-default 0 "$proved and .candidates > 0" \
-    examples/rel/sum.s:sum examples/rel/sum_endptr.s:sum_endptr --target riscv64
+    examples/equivalence/sum.s:sum examples/equivalence/sum_endptr.s:sum_endptr --target riscv64

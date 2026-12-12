@@ -233,7 +233,7 @@ def update(budget: dict, results: dict) -> dict:
         # A fixture is built from sources in this repository and is the same
         # bytes anywhere; this machine's libc is not another machine's.
         entry = budget["binaries"].setdefault(name, {})
-        entry["portable"] = got["path"].startswith("fixtures/") and not toolchain_owned(
+        entry["portable"] = got["path"].startswith("tests/fixtures/") and not toolchain_owned(
             name
         )
         entry["measured_seconds"] = got["seconds"]

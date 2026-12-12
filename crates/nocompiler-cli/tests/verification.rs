@@ -410,7 +410,7 @@ fn thumb_safe_check_accept_reject_and_prove() {
     let dir = Temp::new("thumb-safe");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let example = root.join("examples/typed/thumb/copy_pair.lean");
-    let elf = root.join("fixtures/armv7em/kernels-cortex-m7.elf");
+    let elf = root.join("tests/fixtures/armv7em/kernels-cortex-m7.elf");
 
     // Accept via Lean checker against the linked Cortex-M7 ELF32 image (target auto-detected from ELF32).
     let ledger = dir.path("copy_pair.json");
@@ -611,8 +611,8 @@ fn thumb_equiv_prove_elf32_and_asm() {
     }
     let dir = Temp::new("thumb-equiv");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let m4 = root.join("fixtures/armv7em/kernels-cortex-m4.elf");
-    let m7 = root.join("fixtures/armv7em/kernels-cortex-m7.elf");
+    let m4 = root.join("tests/fixtures/armv7em/kernels-cortex-m4.elf");
+    let m7 = root.join("tests/fixtures/armv7em/kernels-cortex-m7.elf");
 
     // Linked ELF32 straight-line pair (Cortex-M4 vs Cortex-M7 `init_pair`), kernel-proved.
     let res = report(&nc(
@@ -723,8 +723,12 @@ fn a64_typed_equiv_native_minimizes_entry_facts() {
         &[
             "equiv",
             "prove",
-            root.join("examples/rel/a64/sum.s").to_str().unwrap(),
-            root.join("examples/rel/a64/sum_idx.s").to_str().unwrap(),
+            root.join("examples/equivalence/a64/sum.s")
+                .to_str()
+                .unwrap(),
+            root.join("examples/equivalence/a64/sum_idx.s")
+                .to_str()
+                .unwrap(),
             "--outs",
             "x0",
         ],
@@ -1253,7 +1257,7 @@ fn safety_oracles_aarch64() {
 #[test]
 fn export_writes_definitions_and_the_binding() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let elf = root.join("examples/deploy/rv64-add3_l.elf");
+    let elf = root.join("examples/deployment/rv64-add3_l.elf");
     let temp = Temp::new("export");
     let one = temp.0.join("Add3.lean");
     let r = report(&nc(

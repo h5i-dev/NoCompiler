@@ -15,7 +15,7 @@ from typed_copy import labels
 
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS = ROOT / "benchmarks/equivalence/corpus/rv64"
-ELF_LAYOUT = ROOT / "examples/deploy/layout.ld"
+ELF_LAYOUT = ROOT / "examples/deployment/layout.ld"
 BOUNDARY = re.compile(r"^\s*(?:\.(?:globl|global|section|text|data|rodata)\b|[A-Za-z_]\w*:)")
 
 
@@ -358,7 +358,7 @@ def main():
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--lean", type=Path, default=ROOT / "lean")
     parser.add_argument("--prepare-only", action="store_true")
-    parser.add_argument("--certs", type=Path, default=ROOT / "examples/rel/l4-batch",
+    parser.add_argument("--certs", type=Path, default=ROOT / "examples/equivalence/l4-batch",
                         help="directory of PAIR-ID.rel certificates")
     parser.add_argument("--infer", choices=("lean", "rust"), default="lean")
     parser.add_argument("--timeout", type=int, default=90)

@@ -10,7 +10,7 @@
 //!
 //! So the port is by behaviour, not by text. Each case here is C written to
 //! make a compiler emit the shape the original pinned, built into
-//! `fixtures/datatests/`, and asserted on by the property the original was
+//! `tests/fixtures/datatests/`, and asserted on by the property the original was
 //! about: that the loop is a loop, that the switch is a switch, that the second
 //! store did not merge with the first. Never by whole-text comparison, which
 //! would only say that our output is not Ghidra's, which it never will be.
@@ -31,7 +31,7 @@ use nocompiler_format::LoadOptions;
 type Functions = BTreeMap<String, String>;
 
 fn build_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

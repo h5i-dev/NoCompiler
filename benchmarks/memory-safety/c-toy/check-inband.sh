@@ -11,7 +11,7 @@ artifacts=$(mktemp -d)
 echo "In-band length artifacts: $artifacts"
 
 # 1. Typed assembly: the Rust verdicts, then the Lean kernel proofs of the accepted file.
-corpus=tests/typed/corpus
+corpus=tests/corpus/typed
 "$checker" check "$corpus/pos_byte_field.s"
 for f in neg_byte_field_unchecked neg_byte_field_wrap neg_byte_field_rw; do
     if "$checker" check "$corpus/$f.s" > "$artifacts/$f.log" 2>&1; then

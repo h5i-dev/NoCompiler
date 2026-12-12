@@ -3,7 +3,7 @@ import RelTests.ReplaceRV64Facts
 import NoCompiler.Rel.Replacement.Context.RV64
 
 /-!
-Whole-program replacement with a typed original (P1-A item 3): `examples/rel/replace_main_{l,r}.s`,
+Whole-program replacement with a typed original (P1-A item 3): `tests/regression/equivalence/replace_main_{l,r}.s`,
 a typed `main` (frame, `ra`/`s1` saved, a loop calling `f` and `g`, `ret`) with `f`, `g`
 replaced. Every piece comes from a certificate checked by `decide +kernel`:
 - the shared code (`main`): the context table `C` (`ctxOk`: the shared `Rel.ReplaceCtx` rows over

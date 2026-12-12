@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the fixture corpus into fixtures/build/ (gitignored).
+# Build the fixture corpus into tests/fixtures/build/ (gitignored).
 #
 # `.a64` in a fixture's name is a claim about the file's architecture, so an
 # AArch64 compiler makes one whatever the host is: `gcc` on this machine, the
@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-out=fixtures/build
+out=tests/fixtures/build
 mkdir -p "$out"
 # An x86-64 binary named `.a64` is a fixture that lies, and a test reading one
 # does not fail -- it measures a different file and reports whatever that file
@@ -84,7 +84,7 @@ if [ -n "$triple" ]; then
   a64="--target=aarch64-unknown-linux-gnu"
 fi
 
-for src in fixtures/src/*.c; do
+for src in tests/fixtures/src/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   for opt in O0 O2; do
@@ -96,13 +96,13 @@ done
 
 # A patched pair: the same program with one string changed, and a second with
 # two functions added. This is what the diff gate measures against.
-if [ -e fixtures/src/hello.c ]; then
+if [ -e tests/fixtures/src/hello.c ]; then
   # The patch changes code, not a string: a changed literal moves no
   # instruction, so a string edit would test nothing about the matcher.
-  sed 's|acc += i;|acc += i * 2;|' fixtures/src/hello.c > "$out/hello-patched.c"
+  sed 's|acc += i;|acc += i * 2;|' tests/fixtures/src/hello.c > "$out/hello-patched.c"
   sed -e 's|acc += i;|acc += i * 2;|' \
       -e 's|^int main(|int extra_helper(int a, int b) { return a * b + (a ^ b); }\nint another_one(int a) { return a << 3; }\n\nint main(|' \
-    fixtures/src/hello.c > "$out/hello-grown.c"
+    tests/fixtures/src/hello.c > "$out/hello-grown.c"
   "$cc" -g -O2 -fno-pie -no-pie -o "$out/hello-patched.a64.O2" "$out/hello-patched.c"
   "$cc" -g -O2 -fno-pie -no-pie -o "$out/hello-grown.a64.O2" "$out/hello-grown.c"
   rm -f "$out/hello-patched.c" "$out/hello-grown.c"
@@ -110,7 +110,7 @@ fi
 
 # Freestanding sources build for every target without a sysroot, so the same
 # source yields comparable AArch64 and x86-64 objects.
-for src in fixtures/portable/*.c; do
+for src in tests/fixtures/portable/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   # Several optimization levels, because each one emits a different corner of
@@ -146,8 +146,8 @@ if [ -n "$lld" ]; then
   mkdir -p "$out/ld"
   ln -sf "$lld" "$out/ld/ld.lld"
   [ -n "$a64" ] && a64="$a64 -B$out/ld -fuse-ld=lld"
-  python3 scripts/toolkit/gen-driver.py fixtures/portable/cases.txt "$out/driver.c"
-  cp fixtures/portable/wide.c "$out/wide.c"
+  python3 scripts/toolkit/gen-driver.py tests/fixtures/portable/cases.txt "$out/driver.c"
+  cp tests/fixtures/portable/wide.c "$out/wide.c"
   for opt in O0 O1 O2 O3 Os; do
     "$xcc" --target=x86_64-unknown-linux-gnu -B"$out/ld" -fuse-ld=lld -"$opt" \
       -fno-inline -ffreestanding -fno-stack-protector -fno-builtin -nostdlib \
@@ -175,7 +175,7 @@ fi
 # C++ fixtures: virtual dispatch, inheritance and RTTI, which is what vtable
 # recovery has to find. Freestanding, so no C++ runtime is needed to build them.
 cxx=${CXX:-$cxx_default}
-for src in fixtures/cpp/*.cpp; do
+for src in tests/fixtures/cpp/*.cpp; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .cpp)
   case "$base" in start) continue ;; esac
@@ -189,7 +189,7 @@ for src in fixtures/cpp/*.cpp; do
     # loop into a call to `strlen`, which there is nothing here to link.
     "$cxx" -g -"$opt" -fno-exceptions -fno-rtti -ffreestanding -fno-pie -no-pie \
       -nostdlib -static \
-      -o "$out/${base}.a64.${opt}.cpp" "$src" fixtures/cpp/start.cpp 2>/dev/null || true
+      -o "$out/${base}.a64.${opt}.cpp" "$src" tests/fixtures/cpp/start.cpp 2>/dev/null || true
     if [ -x "$out/${base}.a64.${opt}.cpp" ]; then
       run_a64 "$out/${base}.a64.${opt}.cpp" > "$out/${base}.a64.${opt}.cpp.out" || true
     fi
@@ -197,7 +197,7 @@ for src in fixtures/cpp/*.cpp; do
 done
 
 # x86-64 assembly fixtures, kept from the C++ project: they pin encodings.
-for src in fixtures/asm/*.s; do
+for src in tests/fixtures/asm/*.s; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .s)
   "$xcc" --target=x86_64-linux-gnu -c -o "$out/asm-${base}.x64.o" "$src" 2>/dev/null \
@@ -291,7 +291,7 @@ EOF
 # ARM fixtures, A32 and T32 from the same sources: the two instruction sets
 # compile the same C into different encodings, which is what the ARM decoder
 # gate is measured on. Freestanding again, so no ARM sysroot is needed.
-for src in fixtures/portable/*.c; do
+for src in tests/fixtures/portable/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   for opt in O0 O1 O2; do
@@ -312,21 +312,21 @@ done
 # Two optimization levels: a datatest is written against one compiler's output,
 # and the only honest substitute for that is checking the property at more than
 # one, since which of the two shows a given shape differs case by case.
-if [ -d fixtures/datatests ]; then
-  for src in fixtures/datatests/*.c; do
+if [ -d tests/fixtures/datatests ]; then
+  for src in tests/fixtures/datatests/*.c; do
     [ -e "$src" ] || continue
     base=$(basename "$src" .c)
     case "$base" in support) continue ;; esac
     for opt in O1 O2; do
       "$xcc" $a64 -"$opt" -ffreestanding -fno-stack-protector -fno-builtin -fno-pie \
         -nostdlib -static -Ifixtures/datatests \
-        -o "$out/dt-${base}.a64.${opt}" "$src" fixtures/datatests/support.c \
+        -o "$out/dt-${base}.a64.${opt}" "$src" tests/fixtures/datatests/support.c \
         2>/dev/null || true
       if [ -n "${lld:-}" ]; then
         "$xcc" --target=x86_64-unknown-linux-gnu -B"$out/ld" -fuse-ld=lld -"$opt" \
           -ffreestanding -fno-stack-protector -fno-builtin -fno-pie -nostdlib \
           -static -Ifixtures/datatests \
-          -o "$out/dt-${base}.x64.${opt}" "$src" fixtures/datatests/support.c \
+          -o "$out/dt-${base}.x64.${opt}" "$src" tests/fixtures/datatests/support.c \
           2>/dev/null || true
       fi
     done
@@ -549,7 +549,7 @@ fi
 # that a 32-bit compiler reaches for encodings long mode never emits: the
 # one-byte inc and dec, the stack-relative addressing without a REX prefix, and
 # x87 wherever the ABI returns a floating point value on the stack.
-for src in fixtures/portable/*.c; do
+for src in tests/fixtures/portable/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   for opt in O0 O1 O2 O3 Os; do
@@ -563,7 +563,7 @@ for src in fixtures/portable/*.c; do
 done
 
 # The x86 assembly fixtures assembled for 32-bit as well, where they assemble.
-for src in fixtures/asm/*.s; do
+for src in tests/fixtures/asm/*.s; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .s)
   "$xcc" --target=i386-linux-gnu -c -o "$out/asm-${base}.x32.o" "$src" 2>/dev/null || true
@@ -574,7 +574,7 @@ done
 # the question is about a call site, and a relocatable object has none of the
 # call targets resolved. `-fno-builtin` so the file's own `memcpy` is what the
 # calls reach, and `-fno-pie` so the address of a global is an address.
-for src in fixtures/dataflow/*.c; do
+for src in tests/fixtures/dataflow/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   for opt in O0 O2; do
@@ -594,14 +594,14 @@ done
 # `.debug_rnglists` and `.debug_loclists`, addresses in pairs rather than
 # behind entry kinds, and `DW_TAG_GNU_call_site` rather than `DW_TAG_call_site`.
 # Without a fixture at -gdwarf-4 none of that path is measured against readelf.
-for src in fixtures/portable/*.c; do
+for src in tests/fixtures/portable/*.c; do
   [ -e "$src" ] || continue
   base=$(basename "$src" .c)
   "$cc" -gdwarf-4 -O2 -ffreestanding -c -o "$out/${base}.a64.dwarf4.o" "$src" \
     2>/dev/null || true
 done
-if [ -e fixtures/src/hello.c ]; then
-  "$cc" -gdwarf-4 -O2 -fno-pie -no-pie -o "$out/hello.a64.dwarf4" fixtures/src/hello.c \
+if [ -e tests/fixtures/src/hello.c ]; then
+  "$cc" -gdwarf-4 -O2 -fno-pie -no-pie -o "$out/hello.a64.dwarf4" tests/fixtures/src/hello.c \
     2>/dev/null || true
 fi
 
@@ -643,19 +643,19 @@ rm -f "$out/relocs32.c"
 # type-info class vtable symbols itself, which is the only thing a -nostdlib
 # link is missing when RTTI is on.
 xcxx=${XCXX:-clang++}
-if [ -e fixtures/cpp/hierarchy.cpp ]; then
+if [ -e tests/fixtures/cpp/hierarchy.cpp ]; then
   for opt in O0 O2; do
     for rtti in rtti nortti; do
       flag=""
       [ "$rtti" = nortti ] && flag="-fno-rtti"
       "$cxx" -g -"$opt" $flag -fno-exceptions -ffreestanding -fno-pie -no-pie \
         -nostdlib -static -o "$out/cpp-hierarchy.a64.${opt}.${rtti}" \
-        fixtures/cpp/hierarchy.cpp fixtures/cpp/start.cpp 2>/dev/null || true
+        tests/fixtures/cpp/hierarchy.cpp tests/fixtures/cpp/start.cpp 2>/dev/null || true
       if [ -n "${lld:-}" ]; then
         "$xcxx" --target=x86_64-unknown-linux-gnu -B"$out/ld" -fuse-ld=lld \
           -g -"$opt" $flag -fno-exceptions -ffreestanding -nostdlib -static \
           -o "$out/cpp-hierarchy.x64.${opt}.${rtti}" \
-          fixtures/cpp/hierarchy.cpp fixtures/cpp/start.cpp 2>/dev/null || true
+          tests/fixtures/cpp/hierarchy.cpp tests/fixtures/cpp/start.cpp 2>/dev/null || true
       fi
     done
     # Stripped, so the reader is measured with no symbols to lean on: the
@@ -681,7 +681,7 @@ fi
 # what a real image keeps too because the runtime reaches it through the
 # tables. Both machines, because a relative address is read the same way on
 # each and the claim is worth nothing if only one was tried.
-if [ -e fixtures/cpp/hierarchy.cpp ] && [ -n "${lld:-}" ]; then
+if [ -e tests/fixtures/cpp/hierarchy.cpp ] && [ -n "${lld:-}" ]; then
   for opt in O0 O2; do
     for t in "x64:x86_64-pc-windows-msvc:x64" "a64:aarch64-pc-windows-msvc:arm64"; do
       tag=${t%%:*}; rest=${t#*:}; triple=${rest%%:*}; machine=${rest##*:}
@@ -690,7 +690,7 @@ if [ -e fixtures/cpp/hierarchy.cpp ] && [ -n "${lld:-}" ]; then
         [ "$rtti" = nortti ] && flag="-fno-rtti"
         obj="$out/cpp-hierarchy.win-$tag.$opt.$rtti.obj"
         "$xcxx" --target="$triple" -"$opt" -ffreestanding -fno-exceptions \
-          $flag -c -o "$obj" fixtures/cpp/hierarchy.cpp 2>/dev/null || continue
+          $flag -c -o "$obj" tests/fixtures/cpp/hierarchy.cpp 2>/dev/null || continue
         "$lld" -flavor link /machine:"$machine" /nodefaultlib /opt:noref \
           /entry:mainCRTStartup /subsystem:console \
           /out:"$out/cpp-hierarchy.win-$tag.$opt.$rtti.exe" "$obj" 2>/dev/null || true
@@ -709,7 +709,7 @@ fi
 # wrote rather than only against ones the test synthesized, and llvm-pdbutil
 # dumps the same files as an external oracle.
 #
-# The source is written here rather than under fixtures/ because it exists only
+# The source is written here rather than under tests/fixtures/ because it exists only
 # to make a producer emit one of everything the reader claims to read: a struct
 # with a bitfield and a function pointer, a union, an enum, an array, globals
 # with internal and external linkage, and a static helper called from three
@@ -827,8 +827,8 @@ rm -f "$out"/insndiff*.c
 # of the distribution's own libc.a. Unstripped as the oracle and stripped as the
 # thing to be measured, so a name the signature library recovers can be checked
 # against the name the linker actually gave that address.
-if [ -e fixtures/src/hello.c ]; then
-  "$cc" -O2 -static -fno-pie -no-pie -o "$out/hello.static.a64" fixtures/src/hello.c \
+if [ -e tests/fixtures/src/hello.c ]; then
+  "$cc" -O2 -static -fno-pie -no-pie -o "$out/hello.static.a64" tests/fixtures/src/hello.c \
     2>/dev/null || true
   if [ -e "$out/hello.static.a64" ]; then
     cp "$out/hello.static.a64" "$out/hello.static.a64.stripped"
@@ -847,15 +847,15 @@ fi
 # that leaves a real table on each architecture for the confirmation gate to
 # check. The AArch64 one is the compact byte-offset form, which is exactly the
 # form that cannot be bounded by scanning.
-if [ -e fixtures/emulate/paths.c ]; then
+if [ -e tests/fixtures/emulate/paths.c ]; then
   for opt in O1 O2; do
     "$cc" -g -"$opt" -ffreestanding -fno-stack-protector -fno-builtin -fno-pie \
-      -no-pie -nostdlib -static -o "$out/em-paths.a64.$opt" fixtures/emulate/paths.c \
+      -no-pie -nostdlib -static -o "$out/em-paths.a64.$opt" tests/fixtures/emulate/paths.c \
       2>/dev/null || true
     if [ -n "${lld:-}" ]; then
       "$xcc" --target=x86_64-unknown-linux-gnu -B"$out/ld" -fuse-ld=lld -g -"$opt" \
         -ffreestanding -fno-stack-protector -fno-builtin -fno-pie -nostdlib -static \
-        -o "$out/em-paths.x64.$opt" fixtures/emulate/paths.c 2>/dev/null || true
+        -o "$out/em-paths.x64.$opt" tests/fixtures/emulate/paths.c 2>/dev/null || true
     fi
     if [ -x "$out/em-paths.a64.$opt" ]; then
       run_a64 "$out/em-paths.a64.$opt" > "$out/em-paths.a64.$opt.out" || true

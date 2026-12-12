@@ -4,8 +4,8 @@
 # The quality gate table in ROADMAP.md has listed G4 since the start and
 # nothing measured it over a corpus worth the name. This does, over two:
 #
-#   fixtures/build          the local corpus, four C files at two levels
-#   fixtures/build/decbench the DecBench corpus, real projects at three levels,
+#   tests/fixtures/build          the local corpus, four C files at two levels
+#   tests/fixtures/build/decbench the DecBench corpus, real projects at three levels,
 #                           built by benchmarks/reverse-engineering/toolkit/decbench-fixtures.sh
 #
 # The method, which is the part worth arguing about:
@@ -52,7 +52,7 @@ if [ ! -x "$nocompiler" ]; then
   exit 0
 fi
 
-manifest=$repo/fixtures/build/decbench/manifest.tsv
+manifest=$repo/tests/fixtures/build/decbench/manifest.tsv
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rows=$work/rows.tsv
@@ -209,8 +209,8 @@ if [ -s "$manifest" ]; then
 fi
 
 # --- the local corpus --------------------------------------------------------
-if [ -z "$filter" ] && [ -d "$repo/fixtures/build" ]; then
-  for stripped in "$repo"/fixtures/build/*.stripped; do
+if [ -z "$filter" ] && [ -d "$repo/tests/fixtures/build" ]; then
+  for stripped in "$repo"/tests/fixtures/build/*.stripped; do
     [ -f "$stripped" ] || continue
     orig=${stripped%.stripped}
     [ -f "$orig" ] || continue

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression set for code with forward branches and int32 preconditions: TFLite Micro's
-# MultiplyByQuantizedMultiplier (double rounding) and RoundingDivideByPOT (examples/rel/tflm,
+# MultiplyByQuantizedMultiplier (double rounding) and RoundingDivideByPOT (benchmarks/equivalence/tflm,
 # extracted at TFLM 57bd10c; hand rewrites by an LLM). Rewrites must be shown equal to clang's
 # -O3 output under the contract (int32 arguments sign-extended, shift/exponent in range);
 # broken ones and missing preconditions must not be.
@@ -19,7 +19,7 @@
 # started after the suite's budget is spent fails as "suite budget", and no case runs past it.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-EX=$ROOT/examples/rel/tflm
+EX=$ROOT/benchmarks/equivalence/tflm
 BIN=$ROOT/target/release/nocompiler-rel
 (cd "$ROOT" && cargo build --release -q -p nocompiler-rel) || exit 2
 TMP=$(mktemp -d)
@@ -84,10 +84,10 @@ case_ $RD rdpot_O3.s rdpot_widened.s  equal    --sext a0,a1 --range a1:0:31
 case_ $RD rdpot_O3.s rdpot_rotate.s   equal    --sext a0,a1 --range a1:0:31
 case_ $RD rdpot_O3.s rdpot_rotate.s   rejected --sext a0,a1
 case_ $RD rdpot_O3.s rdpot_bad.s      rejected --sext a0,a1 --range a1:0:31
-# libfixmath fix16_mul (examples/rel/fixmath; Q16.16, int32 arguments). The -O3 baseline has a
+# libfixmath fix16_mul (benchmarks/equivalence/fixmath; Q16.16, int32 arguments). The -O3 baseline has a
 # backward jump to a shared return block: acyclic, so it is explored like a forward branch.
 FX=fix16_mul
-EX=$ROOT/examples/rel/fixmath
+EX=$ROOT/benchmarks/equivalence/fixmath
 case_ $FX fix16_mul_O3.s fix16_mul_O3.s          equal    --sext a0,a1
 case_ $FX fix16_mul_O3.s fix16_mul_branchless.s  equal    --sext a0,a1
 case_ $FX fix16_mul_O3.s fix16_mul_compact.s     equal    --sext a0,a1

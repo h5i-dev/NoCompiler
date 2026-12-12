@@ -61,11 +61,10 @@ globs = ["TypedTests.+"]
 name = "deploymentFixtures"
 path = "RelTests/deployment-fixtures"
 
-# The linked pairs of `nocompiler equiv verify` at level 2 (RelTests.VerifyL2*, via `elf_file`) and
-# person-orig.elf (Person, via `file_tree`).
+# The linked pairs of `nocompiler equiv verify` at level 2 (RelTests.VerifyL2*, via `elf_file`).
 [[input_dir]]
 name = "deployExamples"
-path = "../examples/deploy"
+path = "../examples/deployment"
 
 # Tests of the relational checker (NoCompiler/Rel); not part of the core library.
 [[lean_lib]]
@@ -139,9 +138,13 @@ globs = ["UnzipBind.+"]
 #   lake build Person.Targets.Scans      # the kernel's scans of person-orig (~13 min)
 #   lake build Person.Targets.Program    # the whole ELF (one-shot image, Linux derivations; includes Scans)
 #   lake build Person.Targets.All
-# or one module, e.g. `lake build Person.Requant.Full`. Reads examples/deploy/person-orig.elf (`file_tree`).
+# or one module, e.g. `lake build Person.Requant.Full`. Reads benchmarks/optimization/person/elf/person-orig.elf (`file_tree`).
+[[input_dir]]
+name = "personElf"
+path = "../benchmarks/optimization/person/elf"
+
 [[lean_lib]]
 name = "Person"
 srcDir = "../benchmarks/optimization/person/lean"
-needs = ["@/deployExamples"]
+needs = ["@/personElf"]
 globs = ["Person.+"]

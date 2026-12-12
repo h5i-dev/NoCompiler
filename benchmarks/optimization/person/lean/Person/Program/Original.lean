@@ -3,7 +3,7 @@ import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
 /-!
 # person-orig: the file, its text image, read through the file's tree
 
-The original is `examples/deploy/person-orig.elf` (TFLM person detection, static RV64GC
+The original is `benchmarks/optimization/person/elf/person-orig.elf` (TFLM person detection, static RV64GC
 `ET_EXEC`, 1,000,336 bytes, sha256 `915a88eb…`). The file is embedded as a tree of 8-byte leaves
 (`file_tree`): the kernel reads only the bytes a check needs (`Rel/ReplaceMixedElf`). Here: the
 file, its LOAD segments (readelf; `Person.Parsed.elfL_parsed` kernel-checks them through the
@@ -20,9 +20,9 @@ open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 
 /-! ## The files -/
 
-noncomputable def origTree : PTree 17 := file_tree "../../../../../../examples/deploy/person-orig.elf" 17
+noncomputable def origTree : PTree 17 := file_tree "../../../elf/person-orig.elf" 17
 
-def origSize : Nat := file_size "../../../../../../examples/deploy/person-orig.elf"
+def origSize : Nat := file_size "../../../elf/person-orig.elf"
 
 theorem origSize_eq : origSize = 1000336 := rfl
 

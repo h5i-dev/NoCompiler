@@ -25,7 +25,7 @@ use nocompiler_format::LoadOptions;
 const MAX_UNSTRUCTURED: f64 = 0.07;
 
 fn build_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

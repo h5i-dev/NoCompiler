@@ -62,9 +62,9 @@ run same 0 proved "$o" "$o"
 jq -e '.observations == {"registers":[10,11],"stack_bytes":0}' <<< "$verdict" >/dev/null
 run shorter 0 proved "$o" "$tmp/shorter.s"
 run weaker 0 proved "$o" "$tmp/weaker.s"
-run sum-endptr 0 proved examples/rel/sum.s examples/rel/sum_endptr.s
+run sum-endptr 0 proved examples/equivalence/sum.s examples/equivalence/sum_endptr.s
 # The rejections (changed registers or contract, size, partial, non-terminating, wrong sum,
-# AArch64) are negatives cases (tests/negative/cases.toml); this one also checks pre_weaker.
+# AArch64) are negatives cases (tests/regression/negative/cases.toml); this one also checks pre_weaker.
 run stronger 1 not-established "$o" "$tmp/stronger.s"
 jq -e '.pre_weaker == false' <<< "$verdict" >/dev/null
 

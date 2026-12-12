@@ -62,7 +62,7 @@ jobs:
   #   lean-tests     the other default Lake targets (TypedTests; GuideExamples), each with its
   #                  own build cache
   #   rel-tests      RelTests, and the statement audit, which reads its modules
-  #   negatives      tests/negative/cases.toml, beside rel-tests (needs only the lean artifact)
+  #   negatives      tests/regression/negative/cases.toml, beside rel-tests (needs only the lean artifact)
   #   rv-oracles     machine-model and typed-checker oracle tests, safety proof oracles
   #   rel-regressions  proof runtime, RV64 replacement and AArch64 inference regressions
   #   core           passes when all of the above passed (the old required check's name)
@@ -201,8 +201,8 @@ jobs:
         # (the crate's own unit tests are pure Rust and run in `test`)
         run: cargo run --locked --release -p nocompiler-audit -- statements
 
-  # tests/negative/cases.toml: semantic negatives must be rejected, positive controls accepted
-  # (tests/negative/README.md). Needs only the NoCompiler library from the lean job, so it runs
+  # tests/regression/negative/cases.toml: semantic negatives must be rejected, positive controls accepted
+  # (tests/regression/negative/README.md). Needs only the NoCompiler library from the lean job, so it runs
   # beside rel-tests. Lean cases are the modules the Lake builds of rel-tests and lean-tests build.
   negatives:
     needs: lean
@@ -563,7 +563,7 @@ jobs:
       - name: Recall (G8)
         run: |
           # only the portable fixtures: the system binaries are not gated here (--portable-only)
-          mapfile -t bins < <(jq -r '.binaries | to_entries[] | select(.value.portable) | "fixtures/build/" + .key' benchmarks/reverse-engineering/toolkit/bench-budget.json)
+          mapfile -t bins < <(jq -r '.binaries | to_entries[] | select(.value.portable) | "tests/fixtures/build/" + .key' benchmarks/reverse-engineering/toolkit/bench-budget.json)
           RUNS=1 SKIP=rizin OUT="$GITHUB_WORKSPACE/target/recall.json" ./benchmarks/reverse-engineering/toolkit/compare-tools.sh "${bins[@]}"
           ./benchmarks/reverse-engineering/toolkit/check-bench-budget.py "$GITHUB_WORKSPACE/target/recall.json" --portable-only --no-timing
 
@@ -653,7 +653,7 @@ jobs:
           if [ "$EVENT" != pull_request ] || [ "$FULL_LABEL" = true ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"; echo "full=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(crates/(nocompiler-frontend|nocompiler-typed|nocompiler-format|nocompiler-rel|nocompiler-cli)/|lean/|scripts/(ci/(typed-|lake\.sh|lean-build-artifact\.sh)|compile/)|examples/|benchmarks/memory-safety/(rust-crates/probes/|(musl-rv64|musl-a64|c-toy|rust-toy)/)|tests/typed/|Cargo\.lock$|\.github/workflows/ci\.yaml$|\.github/actions/)'; then
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(crates/(nocompiler-frontend|nocompiler-typed|nocompiler-format|nocompiler-rel|nocompiler-cli)/|lean/|scripts/(ci/(typed-|lake\.sh|lean-build-artifact\.sh)|compile/)|examples/|benchmarks/memory-safety/(rust-crates/probes/|(musl-rv64|musl-a64|c-toy|rust-toy)/)|tests/corpus/|Cargo\.lock$|\.github/workflows/ci\.yaml$|\.github/actions/)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"

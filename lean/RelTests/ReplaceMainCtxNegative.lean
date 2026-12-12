@@ -4,7 +4,7 @@ import RelTests.ReplaceMainCtx
 Kernel rejections of the RV64 whole-program check (`Rel.ReplaceCtxRV64`: the shared context rows
 of `Rel.ReplaceCtx` over `RV64.Lower.isa`, and the typed `mainOk`) on the program of
 `RelTests/ReplaceMainCtx` (accepted there: the positive control). Each `example` changes one thing
-and states that the check fails. Listed in tests/negative/cases.toml.
+and states that the check fails. Listed in tests/regression/negative/cases.toml.
 -/
 namespace RelTests.ReplaceMainCtxNegative
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 RelTests.ReplaceMainCtx

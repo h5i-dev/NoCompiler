@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Prove every accepted function of tests/typed/corpus/musl-a64 in Lean on the linked image
+# Prove every accepted function of tests/corpus/typed/musl-a64 in Lean on the linked image
 # (`check --image --export-lean --prove [--certs]`), one file at a time, each in its own
 # 12 GB memory scope, and print the wall time and peak memory of each run.
 # Usage: [CERTS=1] prove.sh [OUT] [names...]
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd)
 OUT=${1:-/tmp/musl-trial-a64-build}; shift || true
-DIR="$ROOT/tests/typed/corpus/musl-a64"
+DIR="$ROOT/tests/corpus/typed/musl-a64"
 BIN=${CHECKER:-$ROOT/target/release/nocompiler}
 names=("$@")
 [ ${#names[@]} -gt 0 ] || names=($(grep -l '^#! expect .*: accept$' "$DIR"/*.s | xargs -n1 basename | sed 's/\.s$//'))
