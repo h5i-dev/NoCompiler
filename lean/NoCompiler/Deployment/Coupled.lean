@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.LinuxRV64
+open NoCompiler.ISA.RV64
 
 /-!
 # Coupled Linux `execve` handoffs (L4, plan v4 P0-8; RV64 static `ET_EXEC` first)

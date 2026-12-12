@@ -71,15 +71,15 @@ theorem ShiftData.of_map {J : Reorder.MapSpec} {d : Nat} {head : Rel.Side} {ρ :
   exact (map.1.1 a outside).symm
 
 /-- The conv entry predicate includes the stack location and valid requant shifts. -/
-def PtS (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+def PtS (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
   fun Z s => (Pt Z s ∧ ShiftData s.mem (Rel.regN s 12) (Person.ConvGuard.OD s)) ∧
     Person.ConvGuard.SpHigh s
 
 theorem conv_rq_final (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.Choice}
     (h : Linux.Coupled inp inr chP chR) (aux : chP.auxiliary = chR.auxiliary)
     (fp : NoCompiler.Reg → Word) (T : Typed.TokEnv)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop)
-    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
+    (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
+    (foot : NoCompiler.ISA.RV64.State → Word → Prop) (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg)
     (hfast : FastEquiv E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S
       (Prc (PtS Pt)))
     (horigin : Person.Program.Replacement.OneShot.Targets.OriginHyp E inp chP fp)

@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Replacement.MultiRegion
 import NoCompiler.Deployment.RV64.MultiRegion
 import NoCompiler.Deployment.AArch64.Scan
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -299,7 +300,7 @@ theorem jal_step {E : SysEnv} {img : NoCompiler.ISA.RV64.Mixed.Image} {fromPc to
               refine NoCompiler.ISA.RV64.Mixed.Step.exec (op := .integer (.jal 0 imm)) (hpc ▸ hf) ?_ hl ?_ ?_
               · simp [NoCompiler.ISA.RV64.Mixed.decodeFetched, hd]
               · simp [NoCompiler.ISA.RV64.Mixed.Allowed, InstrOk]
-              · simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, State.setReg, hpc, htgt, hal]
+              · simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.State.setReg, hpc, htgt, hal]
             · simp [hd, hrd] at hb
           | _ => simp [hd] at hb
         | _ => simp [hd] at hb
@@ -310,7 +311,7 @@ theorem regionSegOutOfPlace {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
-    {l rT : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
+    {l rT : NoCompiler.ISA.RV64.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry (l.setPc fR.entry))
     (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (agT : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z (l.setPc fR.entry) rT) :
@@ -329,15 +330,15 @@ theorem regionSegOutOfPlace {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
   have hr1_0 : r1.regs 0 = l.regs 0 := by
     have h0 := run_regs0 hr1
-    simpa [lR, State.setPc] using h0
-  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+    simpa [lR, NoCompiler.ISA.RV64.State.setPc] using h0
+  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obs (V := fun _ => true) (F := fun _ => true) ho rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) hr1_0 hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hpR' : fR.sig.Pre T a.1 a.2 lR := hpR
@@ -643,7 +644,7 @@ theorem entryHypOOP_of_scanP {E : SysEnv} {imgL : NoCompiler.ISA.RV64.Mixed.Imag
 /-- RV64 out-of-place `SysHypM` with reachability-scoped no-ecall (so dead placement bytes need no
     `noEcall` scan). -/
 theorem sysHyp_of_local_reached {E : SysEnv} {imgL imgR : NoCompiler.ISA.RV64.Mixed.Image} {P : Dom}
-    {s0 : NoCompiler.ISA.RV64.Mixed.State} {foot : NoCompiler.State → Word → Prop} {Z : Word → Prop} {D : Dom}
+    {s0 : NoCompiler.ISA.RV64.Mixed.State} {foot : NoCompiler.ISA.RV64.State → Word → Prop} {Z : Word → Prop} {D : Dom}
     (hloc : EnvLocal E foot) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hno : ∀ l, ReachedM E imgL P s0 l → live l → D.mem l.integer.pc →
       noEcall imgL.fetch l.integer.pc = true)

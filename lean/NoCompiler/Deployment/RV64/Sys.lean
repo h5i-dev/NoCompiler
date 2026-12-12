@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Entry
+open NoCompiler.ISA.RV64
 
 /-!
 Discharging **H-sys** of the table-free mixed replacement (docs/specification/replacement.md).
@@ -28,8 +29,8 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
     kernel may read for the call at a state), states equal outside any `S` that the footprint
     misses are answered with states equal outside `S`. **The environment's answer depends only on
     the registers, the trace and the memory the call reads.** -/
-def EnvLocal (E : SysEnv) (foot : NoCompiler.State → Word → Prop) : Prop :=
-  ∀ (S : Word → Prop) (u v : NoCompiler.State), AgZ S u v → (∀ x, foot u x → ¬ S x) →
+def EnvLocal (E : SysEnv) (foot : NoCompiler.ISA.RV64.State → Word → Prop) : Prop :=
+  ∀ (S : Word → Prop) (u v : NoCompiler.ISA.RV64.State), AgZ S u v → (∀ x, foot u x → ¬ S x) →
     AgZ S (E.next u) (E.next v)
 
 /-- `x` in the `n` bytes from `a`. -/
@@ -43,7 +44,7 @@ def inBytes (a : Word) (n : Nat) (x : Word) : Prop := (x - a).toNat < n
     - `readlinkat` (78) and `newfstatat` (79): the path at `a1`, at most `PATH_MAX` = 4096 bytes;
     - `prlimit64` (261): the new limit, 16 bytes at `a2`;
     - any other call: the whole memory. -/
-def linuxFoot (u : NoCompiler.State) (x : Word) : Prop :=
+def linuxFoot (u : NoCompiler.ISA.RV64.State) (x : Word) : Prop :=
   match (u.reg 17).toNat with
   | 63 | 93 | 94 | 96 | 99 | 214 | 215 | 222 | 226 | 278 => False
   | 64 => inBytes (u.reg 11) (u.reg 12).toNat x
@@ -60,7 +61,7 @@ variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mi
 
 /-- **H-sysmiss** (input contract): at a reached running `ecall`, the call's footprint misses
     `Z`. **No system call of the original program reads the replaced function's code.** -/
-def SysMissHyp (foot : NoCompiler.State → Word → Prop) (Z : Word → Prop) : Prop :=
+def SysMissHyp (foot : NoCompiler.ISA.RV64.State → Word → Prop) (Z : Word → Prop) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → imgL.fetch l.integer.pc = some (.ordinary, 0x00000073) →
     live l → ∀ x, foot l.integer x → ¬ Z x
 
@@ -68,7 +69,7 @@ variable {E imgL imgR P s0}
 
 /-- **H-sys from environment locality**, H-sysmiss, no `ecall` in the region and the images
     fetching the same outside it. -/
-theorem sysHyp_of_local {foot : NoCompiler.State → Word → Prop} {Z : Word → Prop} {D : Dom}
+theorem sysHyp_of_local {foot : NoCompiler.ISA.RV64.State → Word → Prop} {Z : Word → Prop} {D : Dom}
     (hloc : EnvLocal E foot) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hno : ∀ pc, D.mem pc → noEcall imgL.fetch pc = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc) :
@@ -95,7 +96,7 @@ error, `exit`/`exit_group` by exiting, and every other call with `-ENOSYS`. It a
 not make a theorem vacuous. -/
 
 /-- Two integer states equal but for memory in `S`, by components. -/
-theorem agz_iff {S : Word → Prop} {u v : NoCompiler.State} :
+theorem agz_iff {S : Word → Prop} {u v : NoCompiler.ISA.RV64.State} :
     AgZ S u v ↔ u.regs = v.regs ∧ u.pc = v.pc ∧ u.trace = v.trace ∧ u.exit = v.exit ∧
       ∀ x, ¬ S x → u.mem x = v.mem x := by
   constructor
@@ -107,10 +108,10 @@ theorem agz_iff {S : Word → Prop} {u v : NoCompiler.State} :
     · subst h0; exact ha.1
     · have := ag.reg (some r) rfl
       simp only [NoCompiler.ISA.RV64.Lowering.view, Option.elim] at this
-      simpa [State.reg, h0] using this
+      simpa [NoCompiler.ISA.RV64.State.reg, h0] using this
   · rintro ⟨hr, hp, ht, he, hm⟩
     refine ⟨fun r _ => ?_, fun _ _ => rfl, hm, hp, ?_⟩
-    · cases r <;> simp [NoCompiler.ISA.RV64.Lowering.view, State.reg, hr]
+    · cases r <;> simp [NoCompiler.ISA.RV64.Lowering.view, NoCompiler.ISA.RV64.State.reg, hr]
     · simp [NoCompiler.ISA.RV64.Lowering.view, hr, ht, he]
 
 theorem readBytes_congr {m m' : Word → Byte} : ∀ {a : Word} {n : Nat},
@@ -125,10 +126,10 @@ theorem readBytes_congr {m m' : Word → Byte} : ∀ {a : Word} {n : Nat},
       rw [BitVec.add_assoc]; congr 1; apply BitVec.eq_of_toNat_eq; simp; omega] at this
 
 /-- The bytes `write` sends. -/
-def wlen (u : NoCompiler.State) : Nat := min (u.reg Reg.a2).toNat maxRW
+def wlen (u : NoCompiler.ISA.RV64.State) : Nat := min (u.reg Reg.a2).toNat maxRW
 
 /-- The answer of `writeEnv`. -/
-def writeNext (u : NoCompiler.State) : NoCompiler.State :=
+def writeNext (u : NoCompiler.ISA.RV64.State) : NoCompiler.ISA.RV64.State :=
   if u.reg Reg.a7 = sysWrite then
     (u.sysRet (BitVec.ofNat 64 (wlen u))).emit
       (.write (u.reg Reg.a0 &&& 0xffffffff#64) (readBytes u.mem (u.reg Reg.a1) (wlen u)))
@@ -137,7 +138,7 @@ def writeNext (u : NoCompiler.State) : NoCompiler.State :=
     (u.halt (u.reg Reg.a0)).emit (.exit (u.reg Reg.a0))
   else u.sysRet (-(BitVec.ofNat 64 38))
 
-theorem sys_a7 {u t : NoCompiler.State} (h : Sys u t) :
+theorem sys_a7 {u t : NoCompiler.ISA.RV64.State} (h : Sys u t) :
     u.reg Reg.a7 = sysWrite ∨ u.reg Reg.a7 = sysRead ∨ u.reg Reg.a7 = sysExit ∨
       u.reg Reg.a7 = sysExitGroup := by
   cases h with
@@ -174,14 +175,14 @@ def writeEnv : SysEnv where
 theorem writeEnv_local : EnvLocal writeEnv linuxFoot := by
   intro S u v ag hf
   obtain ⟨hr, hp, ht, he, hm⟩ := agz_iff.mp ag
-  have hreg : ∀ r, u.reg r = v.reg r := fun r => by simp [State.reg, hr]
+  have hreg : ∀ r, u.reg r = v.reg r := fun r => by simp [NoCompiler.ISA.RV64.State.reg, hr]
   show AgZ S (writeNext u) (writeNext v)
   unfold writeNext
   simp only [← hreg]
   have h0 : Reg.a0 ≠ 0 := by decide
   have hst : ∀ (w : Word), AgZ S (u.sysRet w) (v.sysRet w) := fun w => by
     refine agz_iff.mpr ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
-      simp [State.sysRet, State.setReg, State.setPc, h0, hr, hp, ht, he] <;> exact hm
+      simp [State.sysRet, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, h0, hr, hp, ht, he] <;> exact hm
   by_cases hw : u.reg Reg.a7 = sysWrite
   · simp only [if_pos hw]
     have hb : readBytes u.mem (u.reg Reg.a1) (wlen u) = readBytes v.mem (u.reg Reg.a1) (wlen u) := by
@@ -201,13 +202,13 @@ theorem writeEnv_local : EnvLocal writeEnv linuxFoot := by
     have hwl : wlen u = wlen v := by simp [wlen, hreg]
     rw [← hwl, hb]
     obtain ⟨a, b, c, d, e⟩ := agz_iff.mp (hst (BitVec.ofNat 64 (wlen u)))
-    exact agz_iff.mpr ⟨a, b, by simp [State.emit, State.sysRet, State.setReg, State.setPc, h0, ht], d, e⟩
+    exact agz_iff.mpr ⟨a, b, by simp [NoCompiler.ISA.RV64.State.emit, State.sysRet, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, h0, ht], d, e⟩
   · simp only [if_neg hw]
     by_cases hrd : u.reg Reg.a7 = sysRead
     · simp only [if_pos hrd]; exact hst _
     · simp only [if_neg hrd]
       split
-      · refine agz_iff.mpr ⟨hr, hp, ?_, ?_, hm⟩ <;> simp [State.emit, State.halt, ht]
+      · refine agz_iff.mpr ⟨hr, hp, ?_, ?_, hm⟩ <;> simp [NoCompiler.ISA.RV64.State.emit, NoCompiler.ISA.RV64.State.halt, ht]
       · exact hst _
 
 end NoCompiler.Deployment.RV64

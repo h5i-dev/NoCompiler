@@ -2,6 +2,7 @@ import Person.ConvPreLEnd
 import Person.Conv.Guard.Basic
 import Person.Conv.FastPath.Summary
 import Person.Conv.FastPath.Right.Segment
+open NoCompiler.ISA.RV64
 
 /-! # R's entry segment (hand route): the patch from the entry to nc_conv_body's prelude start
 

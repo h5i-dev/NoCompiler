@@ -1,4 +1,5 @@
 import RelTests.Deployment.MemoryChecks
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Fixtures.Memory
 
@@ -9,8 +10,8 @@ private theorem reachTo {c : Code} {P : Perm} {D : Dom} {s t : State} {i : Instr
     (inside : D.mem s.pc) (live : s.exit = none) (fetch : c.instr s.pc = some i)
     (access : InstrOk P i s) (effect : exec i s = some t) :
     Reach c P D (· = t) s := by
-  apply Reach.exec_step inside live fetch access
-  rw [effect, Reach.opt_some]
+  apply NoCompiler.ISA.RV64.Reach.exec_step inside live fetch access
+  rw [effect, NoCompiler.ISA.RV64.Reach.opt_some]
   exact .done rfl
 
 private theorem rvCopyExec (extra : Bool) (s : State) (P : Perm)
@@ -27,12 +28,12 @@ private theorem rvCopyExec (extra : Bool) (s : State) (P : Perm)
   have uLive : u.exit = none := by cases extra <;> exact live
   have tLive : t.exit = none := uLive
   have dst : u.reg Reg.a0 = s.reg Reg.a0 := by
-    cases extra <;> simp [u, temporary, State.reg, State.setReg, State.setPc, State.upd, Reg.a0]
+    cases extra <;> simp [u, temporary, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.a0]
   have value : u.reg (temporary extra) = v := by
-    cases extra <;> simp [u, temporary, State.reg, State.setReg, State.setPc, State.upd]
+    cases extra <;> simp [u, temporary, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd]
   have link : t.reg Reg.ra = s.reg Reg.ra := by
-    cases extra <;> simp [t, u, temporary, State.reg, State.setReg, State.setPc, State.setMem,
-      State.upd, Reg.ra]
+    cases extra <;> simp [t, u, temporary, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem,
+      NoCompiler.ISA.RV64.State.upd, Reg.ra]
   have srcEA : ea s Reg.a1 0 = s.reg Reg.a1 := by simp [ea]
   have dstEA : ea u Reg.a0 0 = s.reg Reg.a0 := by simp [ea, dst]
   have loadFetch : (rvCopy extra).instr s.pc = some (.load .ld (temporary extra) Reg.a1 0) := by
@@ -74,7 +75,7 @@ private theorem rvCopyExec (extra : Bool) (s : State) (P : Perm)
       cases extra <;> rfl
   have r2 : Reach (rvCopy extra) P (body (rvCopy extra)) (· = t.setPc (s.reg Reg.ra)) t := by
     apply reachTo d2 tLive retFetch trivial
-    simp only [exec, State.setReg, ↓reduceIte, jumpTo, link]
+    simp only [exec, NoCompiler.ISA.RV64.State.setReg, ↓reduceIte, jumpTo, link]
     rw [show (0 : BitVec 12).signExtend 64 = 0#64 by decide, BitVec.add_zero]
     rw [Rel.and_not_one_of_aligned linkAligned, ite_eq_left linkAligned]
   exact r0.trans fun _ h => h ▸ r1.trans fun _ h' => h' ▸

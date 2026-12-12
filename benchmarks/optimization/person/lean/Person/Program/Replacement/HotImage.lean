@@ -5,6 +5,7 @@ import Person.Requant.Shared
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
 import NoCompiler.Deployment.RV64.Elf.NewSegment
 import NoCompiler.Deployment.RV64.Elf.Multi
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -1,5 +1,6 @@
 import RelTests.EntryZone
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

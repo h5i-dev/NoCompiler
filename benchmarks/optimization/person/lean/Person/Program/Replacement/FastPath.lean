@@ -10,6 +10,7 @@ import Person.Generated.HotPatch.ScansZone
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The convolution fast path for the one-shot image
@@ -41,11 +42,11 @@ abbrev R : ReorderCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev uq := Person.RqContract.u
 
 /-- The entry facts at the one zone `FastEquiv` uses (the image's rewritten bytes, `Zall`). -/
-abbrev Pz (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+abbrev Pz (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
   fun Z s => Prc Pt Z s ∧ Z = Zall
 
 /-- The entry facts with the guard. -/
-abbrev Pr (Pt : (Word → Prop) → NoCompiler.State → Prop) : (Word → Prop) → NoCompiler.State → Prop :=
+abbrev Pr (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop :=
   fun Z s => Pz Pt Z s ∧ Person.ConvGuard.Guard s
 
 theorem zall_low : ∀ y : Word, Zall y → y.toNat < 0x10f000 := by
@@ -54,29 +55,29 @@ theorem zall_low : ∀ y : Word, Zall y → y.toNat < 0x10f000 := by
   omega
 
 /-- The starts the same-start statement covers. -/
-def Q (Pt : (Word → Prop) → NoCompiler.State → Prop) (s : NoCompiler.State) : Prop :=
+def Q (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (s : NoCompiler.ISA.RV64.State) : Prop :=
   ∃ Z l, Entry Drc Person.ConvHot.ec l ∧ Pr Pt Z l ∧ AgZ Z l s
 
 /-- The registers observed at the return site (live there by the dead map). -/
 abbrev Vret : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool := vAt K 0x8be18
 
 /-- What the ends satisfy. -/
-def Obs (l : NoCompiler.State) (s' r' : NoCompiler.State) : Prop :=
-  MAgree Vret (fun _ => true) (fun x => (Spec.stackRegion l 2400).mem x)
+def Obs (l : NoCompiler.ISA.RV64.State) (s' r' : NoCompiler.ISA.RV64.State) : Prop :=
+  MAgree Vret (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l 2400).mem x)
     (NoCompiler.ISA.RV64.Lowering.view s') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- **The caller's contract at conv's entry** (an assumption on the environment): conv is called
     from its one call site (`ra = 0x8be18`, after `jal` at 0x8be14), with arguments meeting its
     typed signature `σL`, whose readable memory lies outside `Z` (the bytes the patch rewrites). -/
-def PtOk (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.State → Prop) : Prop :=
+def PtOk (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : Prop :=
   ∀ Z s, Pt Z s → s.reg Reg.ra = 0x8be18#64 ∧ Person.ConvGuard.SpHigh s ∧
     Person.ConvGuard.ShiftData s.mem (Rel.regN s 12) (Person.ConvGuard.OD s) ∧
     ∃ a, (σL.spec T).pre a s ∧ (∀ y, ((σL.spec T).perm a s).readable y → ¬ Z y) ∧
-      (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (Spec.stackRegion s 2384).mem x) ∧
+      (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x) ∧
       2384 ≤ (s.reg Reg.sp).toNat ∧ (s.reg Reg.sp).toNat ≤ 2 ^ 60
 
 theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
-    (fp : NoCompiler.Reg → Word) (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (fp : NoCompiler.Reg → Word) (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (T : Typed.TokEnv) (hPt : PtOk T Pt) :
     FastEquiv E imgL Person.ConvHot.imgR fullDom (initM elfP inp chP fp) Zall K S (Prc Pt) := by
   -- the same-start statement: from one start, the candidate matches the original's run
@@ -239,7 +240,7 @@ theorem hfast_final (E : SysEnv) {inp : Linux.Input} {chP : LinuxRV64.Choice}
   have hexs : ∀ l l', ReachedM E imgL fullDom (initM elfP inp chP fp) l →
       Entry Dc Person.ConvHot.ec l.integer → Pz Pt Zall l.integer → Person.ConvGuard.Guard l.integer →
       Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
-      ∀ x, (Spec.stackRegion l.integer 2400).mem x →
+      ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion l.integer 2400).mem x →
         inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x := by
     intro l l' reach he hp hg run x hx
     obtain ⟨hpc, hsp⟩ := hdone l l' reach he hp hg run

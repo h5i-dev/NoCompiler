@@ -1,5 +1,6 @@
 import NoCompiler.Typed.Soundness.State
 import NoCompiler.ISA.RV64.Typed.Checker
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
@@ -21,7 +22,7 @@ theorem reg_hasInt {ι : Val} {S : STy} {s : State} (hr : ∀ p ∈ S.regs, HasI
     {r : Reg} {e : IExpr} (h : S.reg r = some e) : HasInt ι (s.reg r) e := by
   unfold reg at h
   split at h
-  · rename_i h0; cases h; subst h0; simp [State.reg, HasInt]
+  · rename_i h0; cases h; subst h0; simp [NoCompiler.ISA.RV64.State.reg, HasInt]
   · exact hr _ (lookup_mem h)
 
 end NoCompiler.Typed.STy
@@ -50,19 +51,19 @@ structure Inv (f : Fn) (T : TokEnv) (P : Perm) (s0 : State) (ι0 : Val)
   valid : Typed.CapsValid T S.caps ι F s.mem
   sep : Typed.CapsSep S.caps ι F
   stack : Typed.CapsIn S.caps ι F fun x =>
-    (Spec.stackRegion s0 f.sig.stack).mem x → f.inFrame s0 S.depth x
+    (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x → f.inFrame s0 S.depth x
   perm : Typed.CapsPerm S.caps ι F P.readable P.writable
   ids : (S.caps.map (·.id)).Nodup
   sp : s.reg Reg.sp = s0.reg Reg.sp - BitVec.ofNat 64 S.depth
   live : s.exit = none
   depth : f.depthOk S.depth
   slots : ∀ p ∈ S.slots, (∃ Fr, f.frame = some Fr ∧ Fr.slotOk S.depth p.1 = true) ∧
-    (∀ i, i < 8 → (Spec.stackRegion s0 f.sig.stack).mem
+    (∀ i, i < 8 → (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem
         (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 i) ∧
       ¬ f.inFrame s0 S.depth
         (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1 + BitVec.ofNat 64 i)) ∧
     HasInt ι (read64 s.mem (s0.reg Reg.sp - BitVec.ofNat 64 S.depth + BitVec.ofNat 64 p.1)) p.2
-  stackW : ∀ x, (Spec.stackRegion s0 f.sig.stack).mem x → P.writable x
+  stackW : ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x → P.writable x
   spAl : (s0.reg Reg.sp).toNat % 16 = 0
   stackLe : f.sig.stack ≤ (s0.reg Reg.sp).toNat
 

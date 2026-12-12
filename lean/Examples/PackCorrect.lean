@@ -3,6 +3,7 @@ import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Model.Mem
 import NoCompiler.ISA.RV64.Rel.Composition.Replay.Workflow
 import NoCompiler.Deployment.Link.RegionSlice
+open NoCompiler.Deployment.Link NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
@@ -200,13 +201,13 @@ theorem caller_effects (T : TokEnv) : VerifiedImg code callerDom callerEntry (ef
   let t := s.setPc fn.entry
   have sub : D.sub callerDom := Machine.Dom.sub_of_ranges (by decide)
   have ent : Entry D fn.entry t := ⟨rfl, he.live, fun h => he.ret (sub _ h), he.retAligned, he.sp⟩
-  refine Reach.exec_step (i := .jal 0 0x1fffe8#21) (he.pc ▸ (by decide : callerDom.mem callerEntry))
+  refine NoCompiler.ISA.RV64.Reach.exec_step (i := .jal 0 0x1fffe8#21) (he.pc ▸ (by decide : callerDom.mem callerEntry))
     he.live (by rw [he.pc]; decide) trivial ?_
-  have jump : NoCompiler.exec (.jal 0 0x1fffe8#21) s = some t := by
+  have jump : NoCompiler.ISA.RV64.exec (.jal 0 0x1fffe8#21) s = some t := by
     have target : s.pc + BitVec.signExtend 64 0x1fffe8#21 = fn.entry := by rw [he.pc]; decide
-    rw [NoCompiler.exec, target]
+    rw [NoCompiler.ISA.RV64.exec, target]
     rfl
-  rw [jump, Reach.opt_some]
+  rw [jump, NoCompiler.ISA.RV64.Reach.opt_some]
   refine VerifiedImg.call_with_return_frame (sp := sig.spec T) (Post := fun _ => Packed)
     (writes := packWrites) (effects_verified T) a ent pre sub (Machine.Perm.le_refl _) ?_ ?_
   · intro u live pc kept old packed narrow
@@ -266,7 +267,7 @@ private theorem callPackVerified (T : TokEnv) :
     VerifiedImg replayCaller D fn.entry (callPackSpec T) := by
   apply VerifiedImg.refine_return
   intro a t he pre
-  have slice : Slice replayCaller D code D := Slice.ofCheck (by decide +kernel)
+  have slice : Slice replayCaller D code D := NoCompiler.Deployment.Link.Slice.ofCheck (by decide +kernel)
   apply slice.rv64Reach
   exact (pack_effects T a t he pre).mono fun _ h =>
     ⟨h.1, fun _ => ⟨⟨h.2.1, h.2.2.2⟩, h.2.2.1⟩⟩

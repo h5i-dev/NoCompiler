@@ -2,6 +2,7 @@ import Person.Conv.Original.Meets
 import Person.Program.Replacement.Hot
 import NoCompiler.Deployment.Link.RegionSlice
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The original conv's runs in the hot region, from its typing

@@ -1,6 +1,7 @@
 import Person.Fast.FirstCellEnv
 import Person.Fast.FirstCellInputs
 import Person.Fast.OperandRanges
+open NoCompiler.ISA.RV64
 
 /-! Pure facts for the array spans of the repeated cell. -/
 namespace Person.Fast.OperandGapFacts

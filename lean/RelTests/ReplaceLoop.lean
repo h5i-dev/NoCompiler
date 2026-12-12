@@ -3,6 +3,7 @@
 -- `memfree_ok`. tests/regression/equivalence/replace_loop_{l,r}.s: a main loop calling two replaced leaf functions.
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0

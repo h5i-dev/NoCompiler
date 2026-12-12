@@ -23,7 +23,7 @@ That the memory it does not own is unchanged on return is not part of the
 definition; `VerifiedImg.frame` derives it, and `VerifiedImg.call` hands it to
 the caller.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 /-- Registers outside `rs` hold what they held in `s0`: the frame of a
     straight-line or loop invariant. -/
@@ -43,7 +43,7 @@ theorem Same.setReg {s0 s : State} {rs : List Nat} (h : Same s0 s rs) {q : Reg} 
     (hq : q.val ∈ rs) : Same s0 (s.setReg q v) rs := by
   intro r hr
   have hne : r ≠ q := fun e => hr (by subst e; exact hq)
-  rw [State.reg_setReg_other _ _ _ _ hne]
+  rw [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hne]
   exact h r hr
 
 theorem Same.setPc {s0 s : State} {rs : List Nat} (h : Same s0 s rs) (p : Word) :
@@ -127,7 +127,7 @@ theorem VerifiedImg.frame {D : Dom} {entry : Word} {sp : Spec α} (h : VerifiedI
     (a : α) (s : State) (he : Entry D entry s) (hpre : sp.pre a s) :
     Exec c (sp.perm a s) D
       (fun s' => sp.Done a s s' ∧ ∀ x, ¬ (sp.perm a s).writable x → s'.mem x = s.mem x) s :=
-  Reach.mono (fun _ ⟨⟨hf, hd⟩, hm⟩ => ⟨hf, hd, hm⟩) (Reach.frame (h a s he hpre))
+  NoCompiler.ISA.RV64.Reach.mono (fun _ ⟨⟨hf, hd⟩, hm⟩ => ⟨hf, hd, hm⟩) (Reach.frame (h a s he hpre))
 
 /-- The call rule: inside a caller with region `D` and permission `P`, a call
     to a verified function continues from every way the callee can end. -/
@@ -154,4 +154,4 @@ theorem VerifiedImg.hw {D : Dom} {entry : Word} {sp : Spec α} (h : VerifiedImg 
    fun _ hr hf => (h a s he hpre).hw_final hl hp hr hf,
    (h a s he hpre).hw_terminates hl hp⟩
 
-end NoCompiler
+end NoCompiler.ISA.RV64

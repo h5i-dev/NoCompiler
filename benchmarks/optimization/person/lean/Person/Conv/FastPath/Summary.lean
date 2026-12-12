@@ -1,6 +1,7 @@
 import Person.Conv.Compose
 import NoCompiler.Rel.Reorder.Prelude
 import NoCompiler.ISA.RV64.Rel.LoweredU
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

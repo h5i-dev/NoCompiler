@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.Uni
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Rel.Checker.Gen.Invariant
+open NoCompiler.ISA.RV64
 
 /-!
 # The relational theorems
@@ -64,7 +65,7 @@ structure ZoneEntry (z : Nat) (eR : Word) (s t : State) : Prop where
   regs : ∀ r, t.reg r = s.reg r
   trace : t.trace = s.trace
   exit : t.exit = s.exit
-  mem : ∀ x, ¬ (Spec.stackRegion s z).mem x → t.mem x = s.mem x
+  mem : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s z).mem x → t.mem x = s.mem x
 
 theorem ZoneEntry.setPc (s : State) (eR : Word) (z : Nat) : ZoneEntry z eR s (s.setPc eR) :=
   ⟨rfl, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
@@ -80,9 +81,9 @@ theorem zoneMem_M {z : Nat} {ρ : Env} {s t : State} (hz : z < 2 ^ 64) (h8 : z %
     (hsp : ρ.w 2 = s.reg Reg.sp) (hm : ρ.m 0 = s.mem)
     (hw : ∀ i, ρ.w (zoneVar + i) =
       BitVec.ofNat 64 (readLE t.mem (ρ.w 2 - BitVec.ofNat 64 z + BitVec.ofNat 64 (8 * i)) 8))
-    (ht : ∀ x, ¬ (Spec.stackRegion s z).mem x → t.mem x = s.mem x) :
+    (ht : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s z).mem x → t.mem x = s.mem x) :
     (zoneMem z (.mvar 0)).M ρ = t.mem :=
-  zoneMem_eq hz h8 hw (by simpa only [Tm.M_mvar, hm, hsp, Spec.stackRegion, Machine.Region.mem] using ht)
+  zoneMem_eq hz h8 hw (by simpa only [Tm.M_mvar, hm, hsp, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] using ht)
 
 /-- The RV64 checker on Gen: entry sides `entrySide eL` and `X.rightEntryZ eR`, the return
     observations of the certificate, no further kept registers. -/
@@ -129,7 +130,7 @@ theorem sideRep_of_rep {tr : List Event} {ρ : Env} {σ : Side} {u : State}
   by_cases h0 : r.val = 0
   · have : r = 0 := Fin.ext h0
     subst this
-    simp [Side.get, State.reg]
+    simp [Side.get, NoCompiler.ISA.RV64.State.reg]
   · have := regs r.val r.isLt
     simp only [Side.get, h0, ↓reduceIte]
     simpa [traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach, regN, Gen.get] using this
@@ -256,7 +257,7 @@ theorem checkWith_soundZ {dec : Path → Tm → Option Bool} (hdec : DecSound de
   by_cases z0 : X.entryZone = 0
   · -- no zone: the memories are equal, the entry valuation
     have tm : t.mem = s.mem := funext fun x => zt.mem x (by
-      simp [Spec.stackRegion, Machine.Region.mem, z0])
+      simp [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, z0])
     have hm : (zoneMem X.entryZone (.mvar X.entryMemR)).M (entryEnv s) = t.mem := by
       rw [z0, tm]; rfl
     exact checkWith_sound_env (decLem_sound hdec) hck hpc hent uni zt (fun _ _ => rfl) rfl rfl hm

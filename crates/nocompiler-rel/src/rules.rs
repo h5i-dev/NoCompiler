@@ -601,10 +601,13 @@ pub fn lean_check_file(lemmas: &[Lemma]) -> Result<Option<String>, String> {
             }
         }
         bodies.push_str(&format!(
-            "namespace RelProof{i}\nopen NoCompiler\n{body}\nend RelProof{i}\n\n"
+            "namespace RelProof{i}\nopen NoCompiler NoCompiler.ISA.RV64\n{body}\nend RelProof{i}\n\n"
         ));
     }
-    let mut out = format!("{}\n\n{bodies}open NoCompiler\n\n", imports.join("\n"));
+    let mut out = format!(
+        "{}\n\n{bodies}open NoCompiler NoCompiler.ISA.RV64\n\n",
+        imports.join("\n")
+    );
     for lm in lemmas {
         if let Some((f, thm)) = &lm.proof {
             let i = files.iter().position(|x| x == f).unwrap();

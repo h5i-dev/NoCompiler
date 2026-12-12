@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.InPlace
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -133,7 +134,7 @@ theorem regionSegRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : W
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
-    {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
+    {l r : NoCompiler.ISA.RV64.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry l) {a : Logic.Val × Typed.TokFp}
     (hpa : fL.sig.Pre T a.1 a.2 l)
     (hrd : ∀ y, ((fR.sig.spec T).perm a l).readable y → ¬ Z y)
@@ -147,14 +148,14 @@ theorem regionSegRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : W
   refine ⟨totL, fun l' run => ?_⟩
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
-  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+  have h1 : MAgree (fun _ => true) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     NoCompiler.ISA.RV64.Rel.Replacement.Context.agree_of_obs (V := fun _ => true) (F := fun _ => true) ho rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 run) (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)
@@ -243,18 +244,18 @@ candidate that reads memory needs its readable bytes outside `Z`). -/
 /-- **The region equivalence** of codes `cL`, `cR` on domain `D` with entry `e` and entry
     condition `P`, for every zone `Z`. -/
 def RegionEq (cL cR : Code) (D : Dom) (e : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) : Prop :=
-  ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry D e l → P Z l → NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r →
+    (P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) : Prop :=
+  ∀ (Z : Word → Prop) (l r : NoCompiler.ISA.RV64.State), Entry D e l → P Z l → NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r →
     Core.Exec (stepOf cL) (inDom D) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom D) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧ NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l' r'
 
 /-- The typed signature precondition as an entry condition (independent of `Z`). -/
-def sigPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (_ : Word → Prop) (s : NoCompiler.State) : Prop :=
+def sigPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (_ : Word → Prop) (s : NoCompiler.ISA.RV64.State) : Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s
 
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
-def sigPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.ISA.RV64.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
@@ -297,13 +298,13 @@ variable {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
 
 /-- The entry condition of a region certificate on the mixed machine: `sp` 16-aligned, `ra`
     4-aligned and outside the region, and `P Z` of the integer state. -/
-def eqPre (D : Dom) (P : (Word → Prop) → NoCompiler.State → Prop) (Z : Word → Prop)
+def eqPre (D : Dom) (P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (Z : Word → Prop)
     (l : NoCompiler.ISA.RV64.Mixed.State) : Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ D.mem (l.integer.reg Reg.ra) ∧ P Z l.integer
 
 /-- **The segment certificate of a region equivalence** in images binding the two codes. -/
-def Seg.ofEq {cL cR : Code} {D : Dom} {e : Word} {P : (Word → Prop) → NoCompiler.State → Prop}
+def Seg.ofEq {cL cR : Code} {D : Dom} {e : Word} {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (h : RegionEq cL cR D e P) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true) :
     Seg E imgL imgR Z where
   D := D
@@ -319,7 +320,7 @@ def Seg.ofEq {cL cR : Code} {D : Dom} {e : Word} {P : (Word → Prop) → NoComp
 
 /-- A region certificate's original run exists. -/
 theorem Seg.ofEq_total {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (h : RegionEq cL cR D e P) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true) :
     (Seg.ofEq (E := E) (Z := Z) h hbL hbR).Total := by
   unfold Seg.Total
@@ -331,12 +332,12 @@ theorem Seg.ofEq_total {cL cR : Code} {D : Dom} {e : Word}
   exact ⟨_, run_lift (E := E) hbL l runF⟩
 
 @[simp] theorem Seg.ofEq_D {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (h : RegionEq cL cR D e P) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true) :
     (Seg.ofEq (E := E) (Z := Z) h hbL hbR).D = D := rfl
 
 @[simp] theorem Seg.ofEq_e {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     (h : RegionEq cL cR D e P) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true) :
     (Seg.ofEq (E := E) (Z := Z) h hbL hbR).e = e := rfl
 

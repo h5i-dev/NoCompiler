@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Reorder.Block
 import NoCompiler.Rel.Reorder.Value
 import NoCompiler.Rel.Symbolic.LemmaSound
+open NoCompiler.ISA.RV64
 
 /-! The decision for the level checks (`Person.Conv.FastPath.Decision.decV`):
     `decFast` first, `Person.ConvReorder.dec` only where it is undecided. -/

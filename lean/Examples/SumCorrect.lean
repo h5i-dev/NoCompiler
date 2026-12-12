@@ -2,6 +2,7 @@ import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
 import NoCompiler.ISA.RV64.Rel.Composition.Point
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
@@ -210,6 +211,6 @@ theorem sum_correct_nat (T : TokEnv) (a : Val × TokFp) (s0 : State) (he : Entry
     Exec code ((sig.spec T).perm a s0) D
       (fun s => (s.reg 10).toNat = ((List.range (s0.reg 11).toNat).map fun i =>
         (read64 s0.mem (s0.reg 10 + BitVec.ofNat 64 (8 * i))).toNat).sum % 2 ^ 64) s0 :=
-  Exec.mono (fun _ h => by rw [h.2, sumTo_toNat]) (sum_correct T a s0 he hpre)
+  NoCompiler.ISA.RV64.Exec.mono (fun _ h => by rw [h.2, sumTo_toNat]) (sum_correct T a s0 he hpre)
 
 end Examples.SumCorrect

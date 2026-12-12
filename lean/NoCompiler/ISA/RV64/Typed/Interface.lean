@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.Typed.Interface
+open NoCompiler.ISA.RV64
 
 /-! RV64's `Sig.Pre`/`Sig.Post` are `Typed.MachineView.Pre`/`Post` at `machine` (by `rfl`). -/
 namespace NoCompiler.ISA.RV64.Typed

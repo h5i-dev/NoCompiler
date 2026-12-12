@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.ISA.RV64.Rel.Progress
+open NoCompiler.ISA.RV64
 
 /-!
 # Total equivalence of loop-free RV64 code by the path checker

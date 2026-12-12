@@ -3,7 +3,7 @@ import Examples.PackCorrect
 open NoCompiler.ISA.RV64.Rel
 
 namespace PackWorkflow
-open NoCompiler NoCompiler.Rel NoCompiler.Typed Examples.PackCorrect
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Rel NoCompiler.Typed Examples.PackCorrect
 
 structure Params where
   tokens : TokEnv

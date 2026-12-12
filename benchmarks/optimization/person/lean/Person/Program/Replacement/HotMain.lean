@@ -42,9 +42,9 @@ theorem fetch_out (pc : Word) (h : ¬ Dch.mem pc) : imgL.fetch pc = imgR.fetch p
   exact hfetch pc h.1 h.2
 
 theorem conv_hot_imageW (E : SysEnv) (s0 r0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (K : DeadMap)
-    (S : StackMap) (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.State → Prop)
-    (Xd Xr Xj : List Word) (foot : NoCompiler.State → Word → Prop)
-    (regs : NoCompiler.State → List NoCompiler.Reg)
+    (S : StackMap) (T : Typed.TokEnv) (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
+    (Xd Xr Xj : List Word) (foot : NoCompiler.ISA.RV64.State → Word → Prop)
+    (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg)
     -- requant's observed registers: at most the region proof's (`obsV`)
     (Vq : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (hVq : ∀ r, Vq r = true → obsV r = true)
     -- checked by the tool: the scans (the dead map's entries inside requant skipped: they are the
@@ -56,7 +56,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : NoCompiler.ISA.RV64.Mixed.State) (
     (hK0 : K.lookup ec = none) (hS0 : S.lookup ec = none)
     (hK1 : ∀ x : NoCompiler.Reg, x ≠ 0 → vAt K 0x8d3ec#64 (some x) = true →
       x ∈ Person.ConvGuard.certAlI.outs)
-    (hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).mem x →
+    (hS1 : ∀ (s : NoCompiler.ISA.RV64.State) (x : Word), (NoCompiler.ISA.RV64.Spec.stackRegion s 104).mem x →
       inWin (wAt S 0x8d3ec#64) ((Person.ConvGuard.stepA s).reg Reg.sp) x)
     -- named: the hot region
     (hfast : FastEquiv E imgL imgR fullDom s0 Z K S (Prc Pt))

@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadX
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -405,7 +406,7 @@ variable {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mi
 /-- **The relational simulation with dead registers at the region's entry**: `simVS`, the dead
     map listing the region's pcs (the candidate's, `regionInOk` over its image) and the step fact
     outside the region only. -/
-theorem simVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -472,7 +473,7 @@ theorem simVSE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoC
 /-- **Whole-program refinement in place with dead registers at the region's entry**: `refineVS`
     with the dead map listing the region's pcs, the candidate's words scanned (`regionInOk`). -/
 theorem refineVSE {cL cR : Code} {D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -495,7 +496,7 @@ theorem refineVSE {cL cR : Code} {D : Dom} {e : Word}
     to an original one by `InvV`. From an original that faults or diverges it says nothing: the
     original's behaviour is preserved, not established. -/
 theorem refineVSE_cond {cL cR : Code} {D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)

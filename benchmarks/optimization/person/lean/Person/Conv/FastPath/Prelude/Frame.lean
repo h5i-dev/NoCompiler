@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64
 
 /-! Transport of the entry shift array across the candidate's prelude. -/
 namespace Person.Conv.FastPath.Prelude.Frame
@@ -62,9 +63,9 @@ theorem shifts_at_head (T : TokEnv) {ι : Val} {F : TokFp} {l s v : State}
     (pre : σL.Pre T ι F l) (guard : Person.ConvGuard.Guard l)
     (data : Person.ConvGuard.ShiftData l.mem (regN l 12) (Person.ConvGuard.OD l))
     (readable : ∀ x, ((σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.Spec.stackRegion l 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (same : ∀ x, ¬ Z x → s.mem x = l.mem x)
-    (frame : ∀ x, ¬ (NoCompiler.Spec.stackRegion l 2384).mem x → v.mem x = s.mem x) :
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x → v.mem x = s.mem x) :
     ∀ i, i < Person.ConvGuard.OD l →
       let shift := loadVal .lw v.mem (regN l 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by

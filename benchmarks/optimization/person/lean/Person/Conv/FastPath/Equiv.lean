@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadStack
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel's fast path in the mixed images, from a region equivalence
@@ -21,7 +22,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 
 theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} {K : DeadMap} {S : StackMap} {cL cR : Code} {Dc D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop} {G : NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {G : NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     (h : RegionEqVZ cL cR D e (fun Z s => Pr Z s ∧ G s) V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -61,7 +62,7 @@ theorem fastEquiv_of_regionEqVZ {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 :
     run's end), not at every reached state of `D` (`D` may hold code other functions call). -/
 theorem fastEquiv_of_regionEqVZ_run {E : SysEnv} {imgL imgR : Image} {P : Dom} {s0 : NoCompiler.ISA.RV64.Mixed.State}
     {Z : Word → Prop} {K : DeadMap} {S : StackMap} {cL cR : Code} {Dc D : Dom} {e : Word}
-    {Pr : (Word → Prop) → NoCompiler.State → Prop} {G : NoCompiler.State → Prop}
+    {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {G : NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     (h : RegionEqVZ cL cR D e (fun Z s => Pr Z s ∧ G s) V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -74,7 +75,7 @@ theorem fastEquiv_of_regionEqVZ_run {E : SysEnv} {imgL imgR : Image} {P : Dom} {
       vLe (vAt K l'.integer.pc) V = true)
     (hexs : ∀ l l', ReachedM E imgL P s0 l → Entry Dc e l.integer → Pr Z l.integer →
       G l.integer → Core.Run (stepM E imgL) (fun u => inDom D u.integer) l l' →
-      ∀ x, (Spec.stackRegion l.integer N).mem x → inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x) :
+      ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion l.integer N).mem x → inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x) :
     ∀ l r, ReachedM E imgL P s0 l → Entry Dc e l.integer → Pr Z l.integer → G l.integer →
       AgV (vAt K l.integer.pc) (zW Z S l) l r →
       ∀ l', Core.Run (stepM E imgL) (fun u => inDom D u.integer) l l' →

@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Model.Arith
 Memory lemmas for proofs about compiled code: a load after a store, stores
 outside a region, and arrays of words.
 -/
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
 
 /-- A store to one region leaves memory outside it alone. -/
@@ -237,7 +237,7 @@ theorem copyBytes_outside {mem : Word → Byte} {src dst : Word} {n : Nat} {x : 
 
 theorem BytesAgree.copyBytes {left right : Word → Byte} {srcL srcR dstL dstR : Word} {n : Nat}
     (same : BytesAgree left right srcL srcR n) (bound : n ≤ 2^64) :
-    BytesAgree (NoCompiler.copyBytes left srcL dstL n) (NoCompiler.copyBytes right srcR dstR n)
+    BytesAgree (NoCompiler.ISA.RV64.copyBytes left srcL dstL n) (NoCompiler.ISA.RV64.copyBytes right srcR dstR n)
       dstL dstR n := by
   intro i hi
   rw [copyBytes_at bound hi, copyBytes_at bound hi]
@@ -314,4 +314,4 @@ theorem copyForward_eq_copyBytes (m : Word → Byte) (src dst : Word) {n : Nat}
       change src + 1#64 + BitVec.ofNat 64 i ≠ dst + 1#64 + BitVec.ofNat 64 j
       simpa only [Nat.add_comm i, Nat.add_comm j, BitVec.ofNat_add, ← BitVec.add_assoc] using h
 
-end NoCompiler
+end NoCompiler.ISA.RV64

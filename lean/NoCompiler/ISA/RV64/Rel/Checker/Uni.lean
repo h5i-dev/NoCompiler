@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.ISA.RV64.Rel.Checker.SoundExplore
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -42,7 +43,7 @@ theorem substHv_eval {σL σR : Side} {ρ : Env} {tr : List Event} {uL uR : Stat
 def ObsFrom (o : Obs) (s0 l r : State) (rightMem : Mem) : Prop :=
   l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧
     (∀ reg ∈ o.outs, l.reg reg = r.reg reg) ∧
-    (∀ x, ¬ (Spec.stackRegion s0 o.zone).mem x → s0.mem x = rightMem x → l.mem x = r.mem x)
+    (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 o.zone).mem x → s0.mem x = rightMem x → l.mem x = r.mem x)
 
 section
 variable {dec : Path → Tm → Option Bool} {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}

@@ -1,5 +1,6 @@
 import NoCompiler.Core.Equiv
 import NoCompiler.ISA.RV64.Model.Spec
+open NoCompiler.ISA.RV64
 
 /-
 Functional equivalence of two machine-code functions (docs/specification/equivalence.md).
@@ -40,7 +41,7 @@ structure Obs where
 def Obs.Eq (o : Obs) (s0 sL sR : State) : Prop :=
   sL.pc = sR.pc ∧ sL.exit = sR.exit ∧ sL.trace = sR.trace ∧
     (∀ r ∈ o.outs, sL.reg r = sR.reg r) ∧
-    (∀ x, ¬ (Spec.stackRegion s0 o.zone).mem x → sL.mem x = sR.mem x)
+    (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s0 o.zone).mem x → sL.mem x = sR.mem x)
 
 /-- The entry conditions shared by both sides: the return address is outside both code
     regions and 4-byte aligned (as `Entry` requires of a call). -/

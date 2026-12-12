@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Prelude.FirstCellLayout
+open NoCompiler.ISA.RV64
 
 /-! Interpret the first-cell cut using the shared block variables and
 the concrete values saved by the two candidate preludes. -/

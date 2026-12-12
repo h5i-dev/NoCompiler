@@ -1,4 +1,5 @@
 import PersonScan.RightNestRank
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux
 

@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.RV64.Model.Mixed
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Independent negative tests for the shared call contract (`Core.CallContract`).
@@ -118,7 +119,7 @@ theorem wrongReturn_not_exec (P : Perm) :
   have instr : wrongReturn.instr 0x2000 = some (.jalr 0 5 0) := by decide +kernel
   have run : exec (.jalr 0 5 0) atEntry = some (atEntry.setPc 0x3000) := by
     have h5 : ((5 : Reg) = Reg.ra) = False := by decide
-    simp [exec, jumpTo, aligned, atEntry, State.reg, State.setReg, h5]
+    simp [exec, jumpTo, aligned, atEntry, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, h5]
   have step : Step wrongReturn P atEntry (atEntry.setPc 0x3000) := .exec rfl instr trivial run
   cases h with
   | done hq => exact absurd hq.2 (by decide)

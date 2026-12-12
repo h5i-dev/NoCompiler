@@ -1,5 +1,6 @@
 import Examples.Musl.MemcpyXCerts
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackArgs
+open NoCompiler.ISA.RV64
 
 /-!
 # musl `memcpy` (memcpy-x.s, the other compiled variant): functional correctness (T)

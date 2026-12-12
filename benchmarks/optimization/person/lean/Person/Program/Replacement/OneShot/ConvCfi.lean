@@ -1,4 +1,5 @@
 import Person.Program.Replacement.OneShot.Resume
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Replacement.OneShot.ConvCfi
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context

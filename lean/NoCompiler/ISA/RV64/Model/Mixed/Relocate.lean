@@ -1,15 +1,16 @@
 import NoCompiler.ISA.RV64.Model.Mixed
 import NoCompiler.Core.Equiv
+open NoCompiler.ISA.RV64
 open NoCompiler
 
 namespace NoCompiler.ISA.RV64.Mixed
 
-def Instr.relocatesPc : NoCompiler.Instr → Bool
+def Instr.relocatesPc : NoCompiler.ISA.RV64.Instr → Bool
   | .jal rd _ => rd == 0
   | .auipc .. | .jalr .. => false
   | _ => true
 
-def shiftPc (d : Word) (s : NoCompiler.State) : NoCompiler.State :=
+def shiftPc (d : Word) (s : NoCompiler.ISA.RV64.State) : NoCompiler.ISA.RV64.State :=
   s.setPc (s.pc + d)
 
 private theorem shiftAligned {pc d : Word} (h : aligned d 2) :
@@ -18,31 +19,31 @@ private theorem shiftAligned {pc d : Word} (h : aligned d 2) :
   rw [BitVec.toNat_add]
   omega
 
-theorem execInteger_shiftPc (i : NoCompiler.Instr) (w : Width) (d : Word)
-    (s : NoCompiler.State) (half : aligned d 2) (ok : Instr.relocatesPc i = true) :
+theorem execInteger_shiftPc (i : NoCompiler.ISA.RV64.Instr) (w : Width) (d : Word)
+    (s : NoCompiler.ISA.RV64.State) (half : aligned d 2) (ok : Instr.relocatesPc i = true) :
     execInteger w i (shiftPc d s) =
       (execInteger w i s).map (shiftPc d) := by
   have swap (a b : Word) : a + d + b = a + b + d := by
     rw [BitVec.add_assoc, BitVec.add_comm d b, ← BitVec.add_assoc]
   have regPc (a : Word) (r : Reg) (v : Word) :
       ((s.setPc a).setReg r v).regs = (s.setReg r v).regs := by
-    by_cases zero : r = 0 <;> simp [NoCompiler.State.setPc, NoCompiler.State.setReg, zero]
+    by_cases zero : r = 0 <;> simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, zero]
   cases i <;>
     simp only [Instr.relocatesPc, Bool.false_eq_true] at ok
   all_goals
-    simp [execInteger, shiftPc, NoCompiler.exec, NoCompiler.State.setPc,
-      NoCompiler.State.reg, ea, swap, shiftAligned half]
-  case lui => simpa only [NoCompiler.State.setPc] using regPc _ _ _
+    simp [execInteger, shiftPc, NoCompiler.ISA.RV64.exec, NoCompiler.ISA.RV64.State.setPc,
+      NoCompiler.ISA.RV64.State.reg, ea, swap, shiftAligned half]
+  case lui => simpa only [NoCompiler.ISA.RV64.State.setPc] using regPc _ _ _
   case branch =>
     rename_i op r1 r2 off
     by_cases take : evalBr op (s.reg r1) (s.reg r2) = true <;>
       by_cases dest : aligned (s.pc + off.signExtend 64) 2 <;>
-      simp [NoCompiler.State.reg] at take <;>
-      simp [take, dest, shiftPc, NoCompiler.State.setPc]
-  all_goals try (split <;> simp_all [NoCompiler.State.setPc, NoCompiler.State.setReg,
-    NoCompiler.State.setMem])
-  all_goals try (split <;> simp_all [NoCompiler.State.setPc, NoCompiler.State.setReg,
-    NoCompiler.State.setMem, shiftPc, swap, shiftAligned half])
+      simp [NoCompiler.ISA.RV64.State.reg] at take <;>
+      simp [take, dest, shiftPc, NoCompiler.ISA.RV64.State.setPc]
+  all_goals try (split <;> simp_all [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg,
+    NoCompiler.ISA.RV64.State.setMem])
+  all_goals try (split <;> simp_all [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg,
+    NoCompiler.ISA.RV64.State.setMem, shiftPc, swap, shiftAligned half])
 
 def shiftMixedPc (d : Word) (s : State) : State :=
   {s with integer := shiftPc d s.integer}
@@ -57,19 +58,19 @@ def Operation.relocatesPc : Operation → Bool
   | .integer i => Instr.relocatesPc i
   | _ => true
 
-theorem shiftPc_setReg (d : Word) (s : NoCompiler.State) (r : Reg) (v : Word) :
+theorem shiftPc_setReg (d : Word) (s : NoCompiler.ISA.RV64.State) (r : Reg) (v : Word) :
     (shiftPc d s).setReg r v = shiftPc d (s.setReg r v) := by
-  unfold shiftPc NoCompiler.State.setReg NoCompiler.State.setPc
+  unfold shiftPc NoCompiler.ISA.RV64.State.setReg NoCompiler.ISA.RV64.State.setPc
   by_cases h : r = 0 <;> simp [h]
 
-theorem shiftPc_setMem (d : Word) (s : NoCompiler.State) (m : Word → Byte) :
+theorem shiftPc_setMem (d : Word) (s : NoCompiler.ISA.RV64.State) (m : Word → Byte) :
     (shiftPc d s).setMem m = shiftPc d (s.setMem m) := rfl
 
-theorem shiftPc_setPc (d : Word) (s : NoCompiler.State) (p : Word) :
+theorem shiftPc_setPc (d : Word) (s : NoCompiler.ISA.RV64.State) (p : Word) :
     (shiftPc d s).setPc (p + d) = shiftPc d (s.setPc p) := rfl
 
-theorem setReg_pc' (s : NoCompiler.State) (r : Reg) (v : Word) : (s.setReg r v).pc = s.pc := by
-  unfold NoCompiler.State.setReg; split <;> rfl
+theorem setReg_pc' (s : NoCompiler.ISA.RV64.State) (r : Reg) (v : Word) : (s.setReg r v).pc = s.pc := by
+  unfold NoCompiler.ISA.RV64.State.setReg; split <;> rfl
 
 theorem exec_shiftMixedPc (op : Operation) (w : Width) (d : Word)
     (s : State) (half : aligned d 2) (ok : op.relocatesPc = true) :
@@ -118,10 +119,10 @@ theorem exec_shiftMixedPc (op : Operation) (w : Width) (d : Word)
     have hreg : (shiftPc d s.integer).reg = s.integer.reg := rfl
     simp only [exec, shiftMixedPc, hreg, Option.map_some]
     congr 2
-    simp only [shiftPc, NoCompiler.State.setPc, swap]
+    simp only [shiftPc, NoCompiler.ISA.RV64.State.setPc, swap]
   | _ =>
-    simp [exec, shiftMixedPc, shiftPc, NoCompiler.State.setPc, NoCompiler.State.setMem,
-      NoCompiler.State.reg, NoCompiler.State.setReg, ea, swap]
+    simp [exec, shiftMixedPc, shiftPc, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setMem,
+      NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, ea, swap]
     try (split <;> simp_all)
 
 theorem Step.relocatePc {L R : Image} {P : Perm} {s t : State} (d : Word)
@@ -142,8 +143,8 @@ theorem exec_absoluteJump_shiftMixedPc (source : Reg) (off : BitVec 12)
     (w : Width) (d : Word) (s : State) :
     exec w (.integer (.jalr 0 source off)) (shiftMixedPc d s) =
       exec w (.integer (.jalr 0 source off)) s := by
-  simp [exec, execInteger, shiftMixedPc, shiftPc, NoCompiler.State.setPc,
-    NoCompiler.State.reg, NoCompiler.State.setReg]
+  simp [exec, execInteger, shiftMixedPc, shiftPc, NoCompiler.ISA.RV64.State.setPc,
+    NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg]
 
 theorem Step.relocatePc_absoluteJump {L R : Image} {P : Perm} {s t : State}
     (d : Word) (raw : Width × BitVec 32) (source : Reg) (off : BitVec 12)

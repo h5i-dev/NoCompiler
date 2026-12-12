@@ -6,6 +6,7 @@ import Person.Conv.FastPath.Block
 import Person.Conv.Code
 import NoCompiler.Rel.Symbolic.Decision.Table.Basic
 import Person.Conv.FastPath.Left.VisitCheck
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! R's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/

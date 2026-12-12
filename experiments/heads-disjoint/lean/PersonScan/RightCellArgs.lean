@@ -1,4 +1,5 @@
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64
 
 /-! The requant arguments at the two right-lane calls, read off the existing
 replay outcomes of `EvenArgs` / `OddArgs` (term pins, `decide +kernel`; no search). -/

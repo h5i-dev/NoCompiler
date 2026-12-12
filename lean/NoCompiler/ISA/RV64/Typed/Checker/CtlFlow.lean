@@ -3,6 +3,7 @@ import NoCompiler.ISA.RV64.Lowering
 import NoCompiler.Machine.MOp.Frame
 import NoCompiler.Machine.MOp.Transfer
 import NoCompiler.Typed.Point.Affine
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 

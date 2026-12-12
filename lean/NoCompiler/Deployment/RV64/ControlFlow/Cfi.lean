@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Elf.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -55,7 +56,7 @@ def jumpLike (low : Nat) : Bool :=
     (low % 4 == 1 && 5 ≤ (low >>> 13) % 8)
 
 /-- An integer instruction's next pc is one of its static successors. -/
-theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.State}
+theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.ISA.RV64.State}
     (h : NoCompiler.ISA.RV64.Mixed.execInteger w i s = some u) {L : List Word}
     (hs : staticSuccs s.pc w (.integer i) = some L) : u.pc ∈ L := by
   unfold NoCompiler.ISA.RV64.Mixed.execInteger at h
@@ -64,7 +65,7 @@ theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.State}
     subst hs
     dsimp only at h
     split at h
-    · cases h; simp [NoCompiler.State.setPc]
+    · cases h; simp [NoCompiler.ISA.RV64.State.setPc]
     · cases h
   · simp [staticSuccs, succI] at hs
   · simp only [staticSuccs, succI, Option.some.injEq] at hs
@@ -72,16 +73,16 @@ theorem execInteger_pc {w : Width} {i : Instr} {s u : NoCompiler.State}
     dsimp only at h
     split at h
     · split at h
-      · cases h; simp [NoCompiler.State.setPc]
+      · cases h; simp [NoCompiler.ISA.RV64.State.setPc]
       · cases h
-    · cases h; simp [NoCompiler.State.setPc]
+    · cases h; simp [NoCompiler.ISA.RV64.State.setPc]
   · obtain ⟨v, _, rfl⟩ := Option.map_eq_some_iff.mp h
     have hL : L = [s.pc + w.bytes] := by
       rename_i h1 h2 h3
       cases i <;> simp_all [staticSuccs, succI]
       all_goals exact absurd rfl (h2 _ _ _ _ rfl rfl rfl)
     subst hL
-    simp [NoCompiler.State.setPc]
+    simp [NoCompiler.ISA.RV64.State.setPc]
 
 /-- **A machine step goes to a static successor** (when the instruction has them). -/
 theorem step_succ {img : Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.State} (st : NoCompiler.ISA.RV64.Mixed.Step img P s t)
@@ -100,24 +101,24 @@ theorem step_succ {img : Image} {P : Perm} {s t : NoCompiler.ISA.RV64.Mixed.Stat
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
       simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       split at run
-      · cases run; simp [NoCompiler.State.setPc]
+      · cases run; simp [NoCompiler.ISA.RV64.State.setPc]
       · cases run
     | fsw | fsd =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
       simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       split at run
-      · cases run; simp [NoCompiler.State.setPc]
+      · cases run; simp [NoCompiler.ISA.RV64.State.setPc]
       · cases run
     | fmvToFp | fmvFromFp =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
       simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
-      cases run; simp [NoCompiler.State.setPc]
+      cases run; simp [NoCompiler.ISA.RV64.State.setPc]
     | lr | sc | amo =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
       simp only [NoCompiler.ISA.RV64.Mixed.exec] at run
       repeat' split at run
       all_goals first | cases run | skip
-      all_goals simp [NoCompiler.State.setPc, NoCompiler.State.setReg, NoCompiler.State.setMem]
+      all_goals simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setMem]
     | unmodeled =>
       simp only [staticSuccs, Option.some.injEq] at hs; subst hs
       simp only [NoCompiler.ISA.RV64.Mixed.exec] at run

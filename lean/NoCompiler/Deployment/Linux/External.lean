@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Linux.Observable
 import NoCompiler.Rel.Replacement.Composition.OffsetMemory
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux
 open NoCompiler.Rel

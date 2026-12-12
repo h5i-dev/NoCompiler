@@ -3,6 +3,7 @@ import Person.Generated.Replay.Right
 import NoCompiler.Machine.Memory.Frame
 import Person.Conv.FastPath.Prelude.InitialMapRows
 import NoCompiler.Core.ReplaySummary
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 3000000

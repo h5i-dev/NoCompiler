@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.AArch64.Rel.Link
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Equal decoding at a shared address gives the same permission-checked step in both images. -/

@@ -1,5 +1,6 @@
 import Person.Conv.Arithmetic.Cell
 import Person.Conv.Arithmetic.Lane
+open NoCompiler.ISA.RV64
 
 /-! # ConvPerChannel: two channels in one 64-bit dot product
 

@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Prelude.OutputCapability
+open NoCompiler.ISA.RV64
 
 /-! Identify the byte spans of the five array arguments in the checked
 convolution signature. -/
@@ -101,9 +102,9 @@ theorem footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
 shared stack allocation or the output, with either address ordering. -/
 theorem outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp} {i : Nat}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (member : i ∈ arrays) {x : Word} (read : (⟨address s i, width s i⟩ : Region).mem x) :
-    ¬ (Spec.stackRegion s 2384).mem x ∧
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x ∧
       ¬ (⟨outP s, H s * W s * OD s⟩ : Region).mem x := by
   obtain ⟨hi, cover⟩ := footprint pre member
   have different : i ≠ 10 := by

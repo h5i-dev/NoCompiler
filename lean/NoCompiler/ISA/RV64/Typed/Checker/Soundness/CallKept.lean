@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallFresh
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -24,12 +25,12 @@ theorem Fn.callee_writes (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
         (∀ b, ls[i].2.cap.kind = .bytes b →
           0 ≤ ls[i].1.base.eval ι ∧ 0 ≤ ls[i].1.len.eval ι ∧
           ls[i].1.base.eval ι + ls[i].1.len.eval ι ≤ 2 ^ 64 ∧ (ls[i].1.region ι).mem z)) ∨
-      (z.toNat < (s0.reg Reg.sp).toNat - S.depth ∧ (Spec.stackRegion s0 f.sig.stack).mem z) := by
+      (z.toNat < (s0.reg Reg.sp).toNat - S.depth ∧ (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem z) := by
   have hspn := hI.sp_toNat hst
   have hK := hI.stackLe
   obtain ⟨hlen, -⟩ := Fn.lends_spec hls
   obtain ⟨r, hr, hm⟩ := hz
-  simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
+  simp only [Sig.spec, NoCompiler.ISA.RV64.Spec.perm, List.mem_append, List.mem_singleton] at hr
   rcases hr with hr | hr
   · left
     simp only [Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr

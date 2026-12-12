@@ -1,6 +1,7 @@
 import RelTests.ReplaceLoop
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
 import NoCompiler.ISA.RV64.Rel.Composition.CallObs
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -35,23 +36,23 @@ structure Agree (l r : State) : Prop where
   reg : ∀ x, l.reg x = r.reg x
 
 /-- `s` with its hidden `regs 0` set to `v`. -/
-def z (s : State) (v : Word) : State := { s with regs := State.upd s.regs 0 v }
+def z (s : State) (v : Word) : State := { s with regs := NoCompiler.ISA.RV64.State.upd s.regs 0 v }
 
 @[simp] theorem z_pc (s : State) (v) : (z s v).pc = s.pc := rfl
 @[simp] theorem z_mem (s : State) (v) : (z s v).mem = s.mem := rfl
 @[simp] theorem z_trace (s : State) (v) : (z s v).trace = s.trace := rfl
 @[simp] theorem z_exit (s : State) (v) : (z s v).exit = s.exit := rfl
 @[simp] theorem z_reg (s : State) (v r) : (z s v).reg r = s.reg r := by
-  unfold z State.reg State.upd; by_cases h : r = 0 <;> simp [h]
+  unfold z NoCompiler.ISA.RV64.State.reg NoCompiler.ISA.RV64.State.upd; by_cases h : r = 0 <;> simp [h]
 
 theorem z_setReg (s : State) (v d w) : (z s v).setReg d w = z (s.setReg d w) v := by
-  unfold z State.setReg
+  unfold z NoCompiler.ISA.RV64.State.setReg
   by_cases hd : d = 0
   · simp [hd]
   · simp only [hd, ite_false]
     congr 1
     funext x
-    unfold State.upd
+    unfold NoCompiler.ISA.RV64.State.upd
     by_cases hx : x = 0 <;> by_cases hx' : x = d <;> simp_all
 
 @[simp] theorem z_setPc (s : State) (v p) : (z s v).setPc p = z (s.setPc p) v := rfl
@@ -77,13 +78,13 @@ theorem Agree.eq_z {l r : State} (h : Agree l r) : r = z l (r.regs 0) := by
   obtain ⟨hp, hm, ht, he, hr⟩ := h
   simp only at hp hm ht he
   subst hp hm ht he
-  simp only [z, State.mk.injEq, and_true]
+  simp only [z, NoCompiler.ISA.RV64.State.mk.injEq, and_true]
   funext x
-  unfold State.upd
+  unfold NoCompiler.ISA.RV64.State.upd
   by_cases hx : x = 0
   · simp [hx]
   · have := hr x
-    simp only [State.reg, hx, ite_false] at this
+    simp only [NoCompiler.ISA.RV64.State.reg, hx, ite_false] at this
     simp [hx, this]
 
 theorem agree_z (s : State) (v : Word) : Agree s (z s v) :=

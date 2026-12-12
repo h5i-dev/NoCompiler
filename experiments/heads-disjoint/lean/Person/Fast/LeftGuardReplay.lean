@@ -1,6 +1,7 @@
 import Person.Fast.LeftSharedSlots
 import Person.Conv.Guard.Spec
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 350000
@@ -634,11 +635,11 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
       (width = 4 ∧ ((∃ k ∈ [4#64, 8, 12, 16], base = Person.ConvGuard.oshP s + k) ∨
         (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 15 + k) ∨ (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 13 + k))) ∨
       (∃ k, (k, width) ∈ parameterReads ∧ base = Rel.regN s 10 + k) →
-      ∀ i < width, ¬ (Spec.stackRegion s 352).mem (base + BitVec.ofNat 64 i))
+      ∀ i < width, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (base + BitVec.ofNat 64 i))
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, ((u.pc = 0x8d69c ∧
       ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
-      (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
       SavedParameters s u ∧ InputShapeRegisters s u ∧ SavedShape s u ∧ RemainingPins s u) ∧
       Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
       Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
@@ -657,7 +658,7 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
   refine applyPlan
     (Post := fun u => (u.pc = 0x8d69c ∧ ∀ w : Nat → Word,
       Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
-      (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
       Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
       SavedParameters s u ∧ InputShapeRegisters s u ∧ SavedShape s u ∧ RemainingPins s u)
     PersonFinalMatches.left leftPlan rep link ?_ run ?_

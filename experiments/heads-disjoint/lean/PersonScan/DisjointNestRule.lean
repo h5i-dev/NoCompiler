@@ -1,4 +1,5 @@
 import PersonScan.RightNestRank
+open NoCompiler.ISA.RV64
 
 /-! Instantiate the existing reorder rule with the nonoverlapping cuts.
 The visit geometry checks are discharged here. The recurrent execution
@@ -82,7 +83,7 @@ theorem right_pair_visit {entry s finish : State} {N k n : Nat}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry)
     (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (NoCompiler.Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16)
     (run : Core.Run.N (M.step cRcF) (M.inD Drc) n s finish) :
     ∃ u m, m < n ∧ Core.Run.N (M.step cRcF) (M.inD Drc) m u finish ∧

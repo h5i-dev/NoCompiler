@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Prelude.Heads
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Relate the packing endpoint to the input shape at the candidate

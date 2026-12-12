@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallSpec
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -154,12 +155,12 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
       rw [he] at r0 r1 r2; simp only [IExpr.eval_subst] at r0 r1 r2
       exact ⟨r0, r1, r2, hf0, hU0⟩
   -- the callee's stack region lies in ours, below every capability's footprint there
-  have hsg : ∀ x, (Spec.stackRegion s1 g.stack).mem x → (Spec.stackRegion s0 f.sig.stack).mem x ∧
+  have hsg : ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion s1 g.stack).mem x → (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem x ∧
       x.toNat < (s0.reg Reg.sp).toNat - S.depth := by
     intro x hx
     rw [stack_mem_iff s1 g.stack (by omega) x, hsp1] at hx
     exact ⟨(stack_mem_iff s0 _ hK x).2 ⟨by omega, by omega⟩, hx.2⟩
-  have hnotcap : ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (Spec.stackRegion s1 g.stack).mem x := by
+  have hnotcap : ∀ c ∈ S.caps, ∀ x, c.cap.fp ι Ft x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s1 g.stack).mem x := by
     intro c hc x hx hm
     obtain ⟨h0, h1⟩ := hsg x hm
     have hin := hI.stack c hc x hx h0
@@ -243,7 +244,7 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
   · rw [hsp1]; omega
   · constructor
     · rintro x ⟨r, hr, hm⟩
-      simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
+      simp only [Sig.spec, NoCompiler.ISA.RV64.Spec.perm, List.mem_append, List.mem_singleton] at hr
       rcases hr with hr | hr | hr
       · simp only [Sig.readRegions, List.mem_flatMap, List.mem_filter] at hr
         obtain ⟨c, ⟨hc, -⟩, hrc⟩ := hr
@@ -258,7 +259,7 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
       · subst hr
         exact Machine.Perm.readable_of_writable (hI.stackW x (hsg x hm).1)
     · rintro x ⟨r, hr, hm⟩
-      simp only [Sig.spec, Spec.perm, List.mem_append, List.mem_singleton] at hr
+      simp only [Sig.spec, NoCompiler.ISA.RV64.Spec.perm, List.mem_append, List.mem_singleton] at hr
       rcases hr with hr | hr
       · simp only [Sig.writeRegions, List.mem_flatMap, List.mem_filter] at hr
         obtain ⟨c, ⟨hc, hex⟩, hrc⟩ := hr

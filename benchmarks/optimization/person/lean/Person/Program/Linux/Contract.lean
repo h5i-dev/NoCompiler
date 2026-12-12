@@ -1,5 +1,6 @@
 import Person.Program.Replacement.OneShot.Elf
 import NoCompiler.Deployment.Linux.External
+open NoCompiler.ISA.RV64
 
 /-! The exact ELF deployment contract, shared by loader proofs and by
 the final relational proof. -/

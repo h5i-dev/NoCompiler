@@ -5,6 +5,7 @@ each named theorem at its lemma's statement (variables, then the bound hypothese
 -/
 import NoCompiler.ISA.RV64.Machine
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64
 
 open NoCompiler
 

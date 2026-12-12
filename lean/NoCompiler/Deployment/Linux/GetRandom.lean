@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Readlink
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.Linux.GetRandom
 open NoCompiler.Rel

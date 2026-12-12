@@ -3,6 +3,7 @@ import Person.Generated.HotPatch.ScansRequant
 import Person.Generated.HotPatch.Scans
 import NoCompiler.Deployment.RV64.Liveness.DeadScanO
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

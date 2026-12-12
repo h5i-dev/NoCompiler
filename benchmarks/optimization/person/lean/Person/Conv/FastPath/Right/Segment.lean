@@ -1,4 +1,5 @@
 import Person.Conv.FastPath.Right.SegmentPacked
+open NoCompiler.ISA.RV64
 
 /-! # R's explored segment between cuts
 

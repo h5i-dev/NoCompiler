@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Base
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed

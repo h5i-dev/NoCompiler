@@ -1,6 +1,7 @@
 import RelTests.Deployment.Fixtures
 import TypedTests.Frame
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64
 
 /-! Exercise the ordinary checker on a real callee reached from the
 deployment-constructed start state, using the linked JAL and ELF bytes. -/
@@ -141,13 +142,13 @@ private theorem projectLeaf_exec {i s t} (kind : LeafInstr i) (effect : exec i s
   | add n =>
     simp only [exec, Option.some.injEq] at effect
     subst t
-    simp [exec, projectLeaf, State.reg, State.setReg, State.setPc, State.upd, Reg.a0, Reg.ra]
+    simp [exec, projectLeaf, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.a0, Reg.ra]
     funext r
-    by_cases hr : r = 10 <;> simp [State.upd, hr]
+    by_cases hr : r = 10 <;> simp [NoCompiler.ISA.RV64.State.upd, hr]
   | ret =>
     simp only [exec, jumpTo] at effect ⊢
     have ra : (projectLeaf s).reg Reg.ra = s.reg Reg.ra := by
-      simp [projectLeaf, State.reg, Reg.a0, Reg.ra]
+      simp [projectLeaf, NoCompiler.ISA.RV64.State.reg, Reg.a0, Reg.ra]
     rw [ra]
     split at effect
     · rename_i h
@@ -225,11 +226,11 @@ theorem checkedIndependentLeaves
   have leftPC : l₀.pc = leafLeftCode.base := rfl
   have rightPC : r₀.pc = leafRightCode.base := rfl
   have projectArg (s : State) : (projectLeaf s).reg Reg.a0 = s.reg Reg.a0 := by
-    simp [projectLeaf, State.reg, Reg.a0]
+    simp [projectLeaf, NoCompiler.ISA.RV64.State.reg, Reg.a0]
   have projectRet (s : State) : (projectLeaf s).reg Reg.ra = s.reg Reg.ra := by
-    simp [projectLeaf, State.reg, Reg.ra, Reg.a0]
+    simp [projectLeaf, NoCompiler.ISA.RV64.State.reg, Reg.ra, Reg.a0]
   have startR : projectLeaf r₀ = (projectLeaf l₀).setPc leafRightCode.base := by
-    simp only [projectLeaf, State.setPc, arg, ret, rightPC]
+    simp only [projectLeaf, NoCompiler.ISA.RV64.State.setPc, arg, ret, rightPC]
     rfl
   have pre : leafCert.Pre (projectLeaf l₀) := by simp [leafCert, Rel.Cert.Pre]
   have hL := projectLeaf_run leafLeftProfile runL
@@ -284,27 +285,27 @@ example (arg : Word) :
   have runL : NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom left (leftAdd.setPc 0) := by
     refine .step (s₁ := leftAdd) (by change leafLeftDom.mem (leafLeftCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 2) rfl (by change leafLeftCode.instr leafLeftCode.base = _; decide) trivial ?_) ?_
-    · simp [exec, evalI, leftAdd, left, LinuxRV64.initial, State.reg, State.upd,
+    · simp [exec, evalI, leftAdd, left, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
         leafCallRegs, Reg.a0, Reg.sp] <;> rfl
     · refine .step (by change leafLeftDom.mem (leafLeftCode.base + 4); decide) (.exec (i := .jalr 0 Reg.ra 0) rfl
         (by change leafLeftCode.instr (leafLeftCode.base + 4) = _; decide) trivial ?_)
         (.done (.inl (by change ¬ leafLeftDom.mem 0; decide)))
-      simp [exec, jumpTo, leftAdd, left, LinuxRV64.initial, State.reg, State.upd,
-        State.setReg, State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
+      simp [exec, jumpTo, leftAdd, left, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
+        NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
   have runR : NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom right (rightAdd₂.setPc 0) := by
     refine .step (s₁ := rightAdd) (by change leafRightDom.mem (leafRightCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 1) rfl (by change leafRightCode.instr leafRightCode.base = _; decide) trivial ?_) ?_
-    · simp [exec, evalI, rightAdd, right, LinuxRV64.initial, State.reg, State.upd,
+    · simp [exec, evalI, rightAdd, right, LinuxRV64.initial, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd,
         leafCallRegs, Reg.a0, Reg.sp] <;> rfl
     · refine .step (s₁ := rightAdd₂) (by change leafRightDom.mem (leafRightCode.base + 4); decide)
         (.exec (i := .iop .addi Reg.a0 Reg.a0 1) rfl (by change leafRightCode.instr (leafRightCode.base + 4) = _; decide) trivial ?_) ?_
-      · simp [exec, evalI, rightAdd₂, rightAdd, State.reg, State.setReg, State.setPc,
-          State.upd, Reg.a0, BitVec.add_assoc]
+      · simp [exec, evalI, rightAdd₂, rightAdd, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc,
+          NoCompiler.ISA.RV64.State.upd, Reg.a0, BitVec.add_assoc]
       · refine .step (by change leafRightDom.mem (leafRightCode.base + 8); decide) (.exec (i := .jalr 0 Reg.ra 0) rfl
           (by change leafRightCode.instr (leafRightCode.base + 8) = _; decide) trivial ?_)
           (.done (.inl (by change ¬ leafRightDom.mem 0; decide)))
         simp [exec, jumpTo, rightAdd₂, rightAdd, right, LinuxRV64.initial,
-          State.reg, State.upd, State.setReg, State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
+          NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.upd, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
   have obs := (checkedIndependentLeaves sample {sample with randomBytes := 99}
     ⟨lowerStack leafLeftElf, leafCallRegs arg⟩ ⟨upperStack leafRightElf, leafCallRegs arg⟩
     ⟨rfl,leafLayouts.1⟩ ⟨rfl,leafLayouts.2.withRandomBytes 99⟩).2.2

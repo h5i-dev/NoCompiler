@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.Linux.Observable
+open NoCompiler.ISA.RV64
 
 /-! Relate the projections of two kernel replies, independently of the
 syscall provider and the particular ELF images. -/
@@ -30,7 +31,7 @@ private theorem returned_agm {Z : Word → Prop} {l r : NoCompiler.ISA.RV64.Mixe
   apply agm_iff.mpr
   refine ⟨agz_iff.mpr ⟨?_, ?_, ?_, ?_, e.apply_congr mem copy⟩, ext⟩
   · change (l.integer.sysRet e.result).regs = (r.integer.sysRet e.result).regs
-    simp only [State.sysRet, State.setReg, State.setPc, show Reg.a0 ≠ 0 by decide, if_false, regs]
+    simp only [State.sysRet, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, show Reg.a0 ≠ 0 by decide, if_false, regs]
   · change l.integer.pc + 4 = r.integer.pc + 4
     rw [pc]
   · change l.integer.trace ++ events = r.integer.trace ++ events

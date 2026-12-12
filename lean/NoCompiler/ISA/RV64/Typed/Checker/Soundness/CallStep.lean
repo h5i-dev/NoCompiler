@@ -3,12 +3,13 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Runner
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallPre
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallPost
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Link
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
-Lemma 8: a call as one step (`VerifiedImg.call`, through `Spec.callContract` and `Core.CallTarget.enterContract`), by `jal ra` and
+Lemma 8: a call as one step (`VerifiedImg.call`, through `NoCompiler.ISA.RV64.Spec.callContract` and `Core.CallTarget.enterContract`), by `jal ra` and
 by `jalr ra`. The call
 instruction's execution and permission come from the shared lowering (`Typed/Sound/Link.lean`).
 -/
@@ -37,7 +38,7 @@ theorem Fn.edge_lt {k : Option Nat} {S : STy} {k' : Nat} (h : f.edge k S k' = tr
     exact h.1.1.1
 
 /-- Lemma 8: a call of the callee at `t` (by `jal ra` or `jalr ra`), its whole run as one
-    step (`Runner.call`), and the continuation after it returns. -/
+    step (`NoCompiler.ISA.RV64.Runner.call`), and the continuation after it returns. -/
 theorem Fn.callAt_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → Prop} (rn : Runner c P D Q)
     {S : STy} {s : State} {ι : Val} {Ft : TokFp} {k : Nat} {i : Instr} {t : Word}
     (hI : Inv f T P s0 ι0 S s ι Ft) (hd : D.mem s.pc) (hpc : s.pc = f.pcOf k) (hks : k < f.size)
@@ -83,15 +84,15 @@ theorem Fn.callAt_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → 
       simp only [Bool.or_eq_true, hn, Bool.false_eq_true, false_or] at hedge
       exact Fn.edge_lt hedge
   have hregs1 : ∀ r : Reg, r ≠ 1 → ((s.setReg 1 (s.pc + 4)).setPc t).reg r = s.reg r := by
-    intro r hr; simp [State.reg_setReg_other _ _ _ _ hr]
+    intro r hr; simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hr]
   have hmem1 : ((s.setReg 1 (s.pc + 4)).setPc t).mem = s.mem := by simp
   obtain ⟨hpre', hle⟩ := f.callee_pre hst hI hok
     (fun p hp => by have := hin p hp; revert this; cases S.reg p.1 <;> simp) hpre hstk hls hap _
     hregs1 hmem1
   have hspn := hI.sp_toNat hst
   have hra : ((s.setReg 1 (s.pc + 4)).setPc t).reg 1 = f.pcOf (k + 1) := by
-    simp only [State.setPc_reg]
-    rw [State.reg_setReg_same _ _ _ (by decide), hpc, f.pcOf_succ]
+    simp only [NoCompiler.ISA.RV64.State.setPc_reg]
+    rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide), hpc, f.pcOf_succ]
   refine rn.call hd hI.live hi hic hiok (hxi hal) hmeets (IExpr.upd ι θ, Ft)
     ⟨by simp, by simp [hI.live], ?_, ?_, ?_⟩ hpre' hDg hle ?_
   · rw [hra]; exact hret _ hk1

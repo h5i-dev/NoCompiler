@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.Compose
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The candidate terminates, for any caller
@@ -30,22 +31,22 @@ theorem epi_return {v : State} {R : Word} (hpc : v.pc = 0x10e078#64) (hlive : v.
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
   refine Person.Conv.Run.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
     hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, Reach.opt_some]
+  simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   refine Person.Conv.Run.stepAt (k := 1) h epi_sub (by decide) (by decide)
-    (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hpc]) (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
+  simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, NoCompiler.ISA.RV64.Reach.opt_some]
   refine Person.Conv.Run.stepAt (k := 2) h epi_sub (by decide) (by decide)
-    (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hpc]) (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, jumpTo]
-  have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = R := by simpa [State.reg] using hra
-  simp (config := { decide := true }) only [State.reg, State.setReg, State.setPc, State.upd, hra',
+  have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = R := by simpa [NoCompiler.ISA.RV64.State.reg] using hra
+  simp (config := { decide := true }) only [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, hra',
     ite_false, ite_true]
   have address : (R + (0#12).signExtend 64) &&& ~~~1 = R := by
     rw [show (0#12 : BitVec 12).signExtend 64 = 0#64 by decide, BitVec.add_zero]
     exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ hRa
-  simp only [address, hRa, ite_true, Reach.opt_some]
+  simp only [address, hRa, ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   exact Core.Reach.done ⟨rfl, hlive, rfl, rfl⟩
 
 theorem epi_reach {v : State} {R : Word} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none)
@@ -111,8 +112,8 @@ theorem to_body {s : State} (he : Entry Drc ec s) (hh : Hyp s) (hg : Guard s) :
     ∃ u, Core.Steps (stepOf cRcF) (inDom Drc) s u ∧ EndFacts s u := by
   have hRo : ¬ Drc.mem (s.reg Reg.ra) := he.ret
   obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl he.live
-    (by simp only [State.setPc, State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
-    (by simpa [State.setPc, State.reg] using he.retAligned)
+    (by simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
+    (by simpa [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] using he.retAligned)
     (Person.Conv.FastPath.CandidateExit.runPre hh hg he.sp he.retAligned)
   have patchSteps : Core.Steps (stepOf cRcF) (inDom Drc) (s.setPc eI) u := by
     have r := run_iff_core.mp run
@@ -134,7 +135,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s)
     (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
-    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion l 2384).mem x)
+    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (hspLo : 2384 ≤ (l.reg Reg.sp).toNat) (hspHi : (l.reg Reg.sp).toNat ≤ 2 ^ 60) :
     Core.Exec (stepOf cRcF) (inDom Drc) (fun _ => True) s := by
   have hreg : ∀ r, l.reg r = s.reg r := fun r => by simpa [NoCompiler.ISA.RV64.Lowering.view] using ag.reg r rfl
@@ -152,19 +153,19 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   have hraS : s.reg Reg.ra = l.reg Reg.ra := (hreg _).symm
   have hRo : ¬ Drc.mem (s.reg Reg.ra) := hraS ▸ he.ret
   have hRa : aligned (s.reg Reg.ra) 4 := hraS ▸ he.retAligned
-  have hlayS : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x := by
-    intro c hc x hx; have := hlay c hc x hx; simpa [Spec.stackRegion, hsp] using this
+  have hlayS : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x := by
+    intro c hc x hx; have := hlay c hc x hx; simpa [NoCompiler.ISA.RV64.Spec.stackRegion, hsp] using this
   suffices hR : Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) s from
     Core.Reach.mono (fun _ h => ⟨h, trivial⟩) (reach_iff_core_live.mp hR)
   refine Person.Conv.Run.stepAt (k := 0) Person.Conv.FastPath.CandidateExit.ec_jump Person.Conv.FastPath.CandidateExit.ec_sub
     (by decide) (by decide) (by simp [hpc]) hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [List.getElem_cons_zero, exec, Person.Conv.Run.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
-    ite_true, Reach.opt_some]
+    ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   have hal : aligned (s.reg Reg.sp) 16 := hsp ▸ he.sp
   obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl hlive
-    (by simp only [State.setPc, State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
-    (by simpa [State.setPc, State.reg] using hRa)
+    (by simp only [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hRo ⊢; exact fun h => hRo (di_drc _ h))
+    (by simpa [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] using hRa)
     (Person.Conv.FastPath.CandidateExit.runPre hhS hgS hal hRa)
   refine reach_of_run Person.Conv.FastPath.CandidateExit.agI (run_iff_core.mp run) ?_
   have husp : u.reg Reg.sp = s.reg Reg.sp + (0#64 - 96#64) := ef.sp

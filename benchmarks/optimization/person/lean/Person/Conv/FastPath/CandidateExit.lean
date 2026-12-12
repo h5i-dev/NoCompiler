@@ -2,6 +2,7 @@ import Person.Conv.FastPath.CandidateBody
 import Person.Conv.FastPath.PatchEnd
 import Person.Conv.Guard.Read
 import Person.Conv.Code
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The candidate terminates (`hexR`)
@@ -50,12 +51,12 @@ theorem runPre {s : State} (hh : Hyp s) (hg : Guard s) (hsp : aligned (s.reg Reg
 /-- The patch's saved `ra` (at the body's `sp + 24`, inside conv's frame) is not writable by the
     body: above its stack region, and inside the region conv's capabilities miss. -/
 theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
-    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (hspLo : 2384 ≤ (s.reg Reg.sp).toNat) (husp : u.reg Reg.sp = s.reg Reg.sp + (0#64 - 96#64)) :
     ∀ i, i < 8 → ¬ ((σB.spec T).perm (shift ι, F) u).writable (u.reg 2 + 24#64 + BitVec.ofNat 64 i) := by
   intro i hi ⟨r, hr, hm⟩
   have hu2 : u.reg 2 = s.reg Reg.sp + (0#64 - 96#64) := husp
-  simp only [Spec.perm, Sig.spec, List.mem_append, List.mem_singleton] at hr
+  simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, List.mem_append, List.mem_singleton] at hr
   rcases hr with hr | rfl
   · simp only [Sig.writeRegions, List.mem_flatMap, List.mem_filter, Person.Conv.FastPath.CandidatePre.caps_eq] at hr
     obtain ⟨c, ⟨hc, hex⟩, hrc⟩ := hr
@@ -63,9 +64,9 @@ theorem keep_saved (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
       rintro rfl; rw [Person.Conv.FastPath.CandidatePre.cSA_excl] at hex; cases hex
     have hfp : c.fp (shift ι) F (u.reg 2 + 24#64 + BitVec.ofNat 64 i) := ⟨r, hrc, hm⟩
     refine hlay c hc _ ((Person.Conv.FastPath.CandidatePre.other_congr T hc hne).1 _ |>.mpr hfp) ?_
-    simp only [Spec.stackRegion, Machine.Region.mem, hu2]
+    simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, hu2]
     bv_omega
-  · simp only [Spec.stackRegion, Machine.Region.mem, Person.Conv.FastPath.CandidatePre.stackB] at hm
+  · simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem, Person.Conv.FastPath.CandidatePre.stackB] at hm
     have : u.reg Reg.sp = u.reg 2 := rfl
     rw [this, hu2] at hm
     bv_omega
@@ -79,7 +80,7 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s) (hra : l.reg Reg.ra = 0x8be18#64)
     (hhigh : Person.ConvGuard.SpHigh l) (hpre : σL.Pre T ι F l)
     (hrd : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
-    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion l 2384).mem x)
+    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (hspLo : 2384 ≤ (l.reg Reg.sp).toNat) (hspHi : (l.reg Reg.sp).toNat ≤ 2 ^ 60) :
     Core.Exec (stepOf cRcF) (inDom Drc) (fun _ => True) s := by
   -- the start: `l`'s registers, pc and liveness; its memory outside `Z`
@@ -96,8 +97,8 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
   have hgS : Guard s := hgiff.mp hg
   have hsp : s.reg Reg.sp = l.reg Reg.sp := (hreg _).symm
   have hraS : s.reg Reg.ra = 0x8be18#64 := (hreg _).symm.trans hra
-  have hlayS : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x := by
-    intro c hc x hx; have := hlay c hc x hx; simpa [Spec.stackRegion, hsp] using this
+  have hlayS : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x := by
+    intro c hc x hx; have := hlay c hc x hx; simpa [NoCompiler.ISA.RV64.Spec.stackRegion, hsp] using this
   -- the run, as a `Reach` of the top-permission step out of `Drc`
   suffices hR : Reach cRcF Perm.top Drc (fun t => ¬ inDom Drc t) s from
     Core.Reach.mono (fun _ h => ⟨h, trivial⟩) (reach_iff_core_live.mp hR)
@@ -106,12 +107,12 @@ theorem exitR (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : Sta
     hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [List.getElem_cons_zero, exec, Person.Conv.Run.setReg_zero, jumpTo, hpc]
   simp only [show ec + (0x80c18#21).signExtend 64 = eI by decide, show aligned eI 4 by decide,
-    ite_true, Reach.opt_some]
+    ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   -- the patch and the guard, to the body's call
   have hal : aligned (s.reg Reg.sp) 16 := hsp ▸ he.sp
   obtain ⟨u, run, ef⟩ := Person.ConvGuard.patch_end (s := s.setPc eI) rfl hlive
-    (by simp [State.setPc, State.reg] at hraS ⊢; rw [hraS]; decide)
-    (by simp [State.setPc, State.reg] at hraS ⊢; rw [hraS]; decide)
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hraS ⊢; rw [hraS]; decide)
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.reg] at hraS ⊢; rw [hraS]; decide)
     (runPre hhS hgS hal (by show aligned (s.reg Reg.ra) 4; rw [hraS]; decide))
   refine Person.Conv.FastPath.CandidateBody.reach_of_run agI (run_iff_core.mp run) ?_
   -- the body, and the patch's epilogue

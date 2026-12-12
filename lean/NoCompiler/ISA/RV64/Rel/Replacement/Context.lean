@@ -4,6 +4,7 @@ import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.PointStep
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 import NoCompiler.Core.RelCall
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -90,13 +91,13 @@ theorem exec_aux {i : Instr} {s t : State} (he : exec i s = some t) :
   exact h
 
 theorem sysRet_regs0 (s : State) (v : Word) : (s.sysRet v).regs 0 = s.regs 0 := by
-  simp [State.sysRet, State.setReg, State.setPc, State.upd, Reg.a0]
+  simp [State.sysRet, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.a0]
 
 theorem step_regs0 {c : Code} {P : Perm} {s t : State} (h : Step c P s t) : t.regs 0 = s.regs 0 := by
   cases h with
   | exec _ _ _ he => exact (exec_aux he).1
   | sys _ _ _ hs =>
-    cases hs <;> simp [State.emit, State.setMem, State.halt, sysRet_regs0]
+    cases hs <;> simp [NoCompiler.ISA.RV64.State.emit, NoCompiler.ISA.RV64.State.setMem, NoCompiler.ISA.RV64.State.halt, sysRet_regs0]
 
 theorem run_regs0 {c : Code} {D : State → Prop} {s t : State} (h : Core.Run (stepOf c) D s t) :
     t.regs 0 = s.regs 0 := by
@@ -147,17 +148,17 @@ theorem step_of_sys {c : Code} {s t : State} (hi : c.instr s.pc = some .ecall) (
 theorem sys_ne {s t : State} (h : Sys s t) : t ≠ s := by
   intro e
   cases h with
-  | writeOk => have := congrArg (·.trace.length) e; simp [State.emit] at this
-  | writeErr => have := congrArg (·.pc) e; simp [State.sysRet, State.setPc, State.setReg] at this
-  | readOk => have := congrArg (·.trace.length) e; simp [State.emit] at this
-  | readErr => have := congrArg (·.pc) e; simp [State.sysRet, State.setPc, State.setReg] at this
-  | exit => have := congrArg (·.trace.length) e; simp [State.emit] at this
+  | writeOk => have := congrArg (·.trace.length) e; simp [NoCompiler.ISA.RV64.State.emit] at this
+  | writeErr => have := congrArg (·.pc) e; simp [State.sysRet, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg] at this
+  | readOk => have := congrArg (·.trace.length) e; simp [NoCompiler.ISA.RV64.State.emit] at this
+  | readErr => have := congrArg (·.pc) e; simp [State.sysRet, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg] at this
+  | exit => have := congrArg (·.trace.length) e; simp [NoCompiler.ISA.RV64.State.emit] at this
 
 /-- After a system call that does not end the process, the next instruction. -/
 theorem sys_pc {s t : State} (h : Sys s t) (hx : t.exit = none) : t.pc = s.pc + 4 := by
   cases h <;> first
-    | (simp [State.emit, State.setMem, State.sysRet, State.setPc, State.setReg]; done)
-    | (simp [State.emit, State.halt] at hx)
+    | (simp [NoCompiler.ISA.RV64.State.emit, NoCompiler.ISA.RV64.State.setMem, State.sysRet, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg]; done)
+    | (simp [NoCompiler.ISA.RV64.State.emit, NoCompiler.ISA.RV64.State.halt] at hx)
 
 theorem machOf : Mach stepOf where
   sub h := h
@@ -575,7 +576,7 @@ theorem exec_jal_sp {off : BitVec 21} {l l' : State} (hx : exec (.jal 1 off) l =
     l'.reg 2 = l.reg 2 := by
   simp only [exec, jumpTo] at hx
   split at hx
-  · cases hx; simp [State.reg_setReg_other _ _ _ _ (by decide : (2 : Reg) ≠ 1)]
+  · cases hx; simp [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (by decide : (2 : Reg) ≠ 1)]
   · cases hx
 
 theorem exec_of_step {c : Code} {l l' : State} {i : Instr} (hi : c.instr l.pc = some i)
@@ -602,7 +603,7 @@ theorem agree_parts {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : Machine
 /-- The agreement after a region from its observation `ObsFrom`. -/
 theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : NoCompiler.ISA.RV64.Lowering.Reg → Bool}
     {F F' : Machine.FlagBit → Bool} (ho : outsAll X = true) (hz : X.zone = N) {l r l' r' : State}
-    (hW : ∀ x, Z x ↔ (Spec.stackRegion l N).mem x)
+    (hW : ∀ x, Z x ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x)
     (ag : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view l) (NoCompiler.ISA.RV64.Lowering.view r)) (h0 : l.regs 0 = r.regs 0)
     (h0l : l'.regs 0 = l.regs 0) (h0r : r'.regs 0 = r.regs 0)
     (h : ObsFrom X.obs l l' r' r.mem) :
@@ -616,7 +617,7 @@ theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : NoCompiler
       have := List.all_eq_true.mp ho x (List.mem_finRange x)
       simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at this
       rcases this with e | e
-      · subst e; simp [State.reg]
+      · subst e; simp [NoCompiler.ISA.RV64.State.reg]
       · exact hreg x e
   · apply hm x
     · simpa [Cert.obs, hz, ← hW] using hx
@@ -708,7 +709,7 @@ theorem regionSegC (T : Typed.TokEnv) {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X :
     {add sh : List ISA.RV64.Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) (ht : TableOk X.table)
     (hf : regionFitsC C N fL fR X add sh = true) {l r : State}
-    (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
+    (hW : ∀ x, W x ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x) (hpa : ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l)
     (hsp : aligned (l.reg 2) 16)
     (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l)
       (NoCompiler.ISA.RV64.Lowering.view r))
@@ -778,7 +779,7 @@ theorem regionSegZ (T : Typed.TokEnv) {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X :
     {add sh : List ISA.RV64.Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) (ht : TableOk X.table)
     (hf : regionFitsZ C N fL fR X add sh = true) {l r : State}
-    (hW : ∀ x, W x ↔ (Spec.stackRegion l N).mem x) (hstk : fL.sig.stack ≤ (l.reg 2).toNat)
+    (hW : ∀ x, W x ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x) (hstk : fL.sig.stack ≤ (l.reg 2).toNat)
     (hsp : aligned (l.reg 2) 16)
     (ag : MAgree ((C.toCtx rets).agr l.pc).1 ((C.toCtx rets).agr l.pc).2 W (NoCompiler.ISA.RV64.Lowering.view l)
       (NoCompiler.ISA.RV64.Lowering.view r))
@@ -1255,9 +1256,9 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
       · subst hDg
         have hpc : l.pc = x.1.entry := hE.pc.trans hxe.symm
         obtain ⟨⟨hc, hf⟩, hne⟩ := mf.regs x hx
-        have hW : ∀ y, deadZ A N s0 y ↔ (Spec.stackRegion l N).mem y := by
+        have hW : ∀ y, deadZ A N s0 y ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem y := by
           intro y
-          simp only [deadZ, Spec.stackRegion, show Reg.sp = 2 from rfl, hsp]
+          simp only [deadZ, NoCompiler.ISA.RV64.Spec.stackRegion, show Reg.sp = 2 from rfl, hsp]
         have hs0 : fM.sig.stack ≤ (s0.reg 2).toNat := hpre.2.2.2.2.2
         have hstk : x.1.sig.stack ≤ (l.reg 2).toNat := by
           have := mf.stk x hx

@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadX
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -84,20 +85,20 @@ theorem agV_zW_none {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : W
 
 /-- **The region equivalence observing `V`, with a stack zone of `N` bytes**: as `RegionEqV`,
     the ends agreeing on memory but for `Z` and the `N` bytes below the entry `sp`
-    (`Spec.stackRegion`). With `N = 0` it is `RegionEqV` (`regionEqVZ_of`). -/
+    (`NoCompiler.ISA.RV64.Spec.stackRegion`). With `N = 0` it is `RegionEqV` (`regionEqVZ_of`). -/
 def RegionEqVZ (cL cR : Code) (D : Dom) (e : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
+    (P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) (N : Nat) :
     Prop :=
-  ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry D e l → P Z l → AgZ Z l r →
+  ∀ (Z : Word → Prop) (l r : NoCompiler.ISA.RV64.State), Entry D e l → P Z l → AgZ Z l r →
     Core.Exec (stepOf cL) (inDom D) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom D) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧
-          MAgree V (fun _ => true) (fun x => Z x ∨ (Spec.stackRegion l N).mem x)
+          MAgree V (fun _ => true) (fun x => Z x ∨ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x)
             (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- A region equivalence without a zone is one with any zone. -/
 theorem regionEqVZ_of {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
     (h : RegionEqV cL cR D e P V) (N : Nat) : RegionEqVZ cL cR D e P V N := by
   intro Z l r he hp ag
   obtain ⟨tot, seg⟩ := h Z l r he hp ag
@@ -108,7 +109,7 @@ theorem regionEqVZ_of {cL cR : Code} {D : Dom} {e : Word}
 
 /-- Agreement but for `Z1`, then agreement but for `Z`: agreement but for both. -/
 theorem MAgree.trans_agzW {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool} {F : FlagBit → Bool}
-    {Z Z1 : Word → Prop} {a b c : NoCompiler.State}
+    {Z Z1 : Word → Prop} {a b c : NoCompiler.ISA.RV64.State}
     (h1 : MAgree V F Z1 (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view b)) (h2 : AgZ Z b c) :
     MAgree V F (fun x => Z x ∨ Z1 x) (NoCompiler.ISA.RV64.Lowering.view a) (NoCompiler.ISA.RV64.Lowering.view c) :=
   ⟨fun r hr => (h1.reg r hr).trans (h2.reg r rfl), fun f hf => (h1.flag f hf).trans (h2.flag f rfl),
@@ -132,7 +133,7 @@ theorem regionEqVZ_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (
   refine ⟨totL, fun l' run => ?_⟩
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
-  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
@@ -145,13 +146,13 @@ theorem regionEqVZ_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (
 
 /-- **The region segment of a region equivalence with a zone, in the mixed images.** -/
 theorem regionSegEqZ {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat}
     {Z : Word → Prop} (h : RegionEqVZ cL cR D e P V N)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     {l r : NoCompiler.ISA.RV64.Mixed.State} (heL : Entry D e l.integer) (hp : P Z l.integer) (ag : AgM Z l r) :
     ∀ l', Core.Run (stepM E imgL) (fun u => inDom D u.integer) l l' →
       ∃ r', Core.Run (stepM E imgR) (fun u => inDom D u.integer) r r' ∧
-        AgV V (fun x => Z x ∨ (Spec.stackRegion l.integer N).mem x) l' r' := by
+        AgV V (fun x => Z x ∨ (NoCompiler.ISA.RV64.Spec.stackRegion l.integer N).mem x) l' r' := by
   intro l' run
   obtain ⟨agz, hfr⟩ := agm_iff.mp ag
   obtain ⟨totL, seg⟩ := h Z l.integer r.integer heL hp agz
@@ -209,7 +210,7 @@ def SysHypWO (D : Dom) (Z : Word → Prop) (K : DeadMap) (S : StackMap) : Prop :
 def ExitStackHyp (D : Dom) (e : Word) (N : Nat) (S : StackMap) : Prop :=
   ∀ l0 l', ReachedM E imgL P s0 l0 → inP P l0 → l0.integer.pc = e →
     Core.Run (stepM E imgL) (fun u => inDom D u.integer) l0 l' →
-    ∀ x, (Spec.stackRegion l0.integer N).mem x →
+    ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion l0.integer N).mem x →
       inWin (wAt S l'.integer.pc) (l'.integer.reg Reg.sp) x
 
 variable {E imgL imgR P s0}
@@ -248,7 +249,7 @@ theorem sysHypW_nil {Z : Word → Prop} {K : DeadMap} (h : SysHypV E imgL imgR P
 
 /-- **The relational simulation from a region equivalence with a stack zone**, dead registers
     and a dead stack. -/
-theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -325,7 +326,7 @@ theorem simW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCom
 /-- **Whole-program refinement in place from a region equivalence with a stack zone**, the
     registers it does not observe and the zone dead after it. The results are equal but for
     memory in `Z` and the window, and the registers that may still differ. -/
-theorem refineW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem refineW {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {N : Nat} {Z : Word → Prop} {K : DeadMap} {S : StackMap}
     (h : RegionEqVZ cL cR D e Pr V N) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)

@@ -2,6 +2,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Call
 import NoCompiler.Core.Driver
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Ecall
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CtlFlow
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -206,12 +207,12 @@ theorem Fn.entry_inv (hst : f.StructSpec) {D : Dom} {a : Val × TokFp} {s0 : Sta
     by_cases hex : f.sig.entryCaps[i].exclusive = true
     · have hw : (f.sig.spec T |>.perm a s0).writable x := by
         refine ⟨r, ?_, hm⟩
-        simp only [Spec.perm, Sig.spec, Sig.writeRegions, List.mem_append, List.mem_flatMap,
+        simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, Sig.writeRegions, List.mem_append, List.mem_flatMap,
           List.mem_filter]
         exact .inl ⟨_, ⟨hmemE i hi, hex⟩, hr⟩
       exact ⟨Machine.Perm.readable_of_writable hw, fun _ => hw⟩
     · refine ⟨⟨r, ?_, hm⟩, fun h => absurd h hex⟩
-      simp only [Spec.perm, Sig.spec, Sig.readRegions, List.mem_append, List.mem_flatMap,
+      simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, Sig.readRegions, List.mem_append, List.mem_flatMap,
         List.mem_filter]
       exact .inl ⟨_, ⟨hmemE i hi, by simpa using hex⟩, hr⟩
   · have : f.initTy.caps.map (·.id) = (f.sig.entryCaps.zipIdx.map (·.2)).map f.entryId := by
@@ -482,7 +483,7 @@ theorem Fn.run (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.instr
       f.UnitFrame T a s0 b.2.2)
     ?_ (p.1, p.2, F) s ⟨S, hS, hk, hpc, hI, hUF⟩
   rintro ⟨k, ι, F⟩ s ⟨S, hS, hk, hpc, hI, hUF⟩
-  exact f.runStep hst hinstr hDf he (Runner.toward _ _ _ _ _) hcall hι0r hι0p hS hk hpc hI hUF
+  exact f.runStep hst hinstr hDf he (NoCompiler.ISA.RV64.Runner.toward _ _ _ _ _) hcall hι0r hι0p hS hk hpc hI hUF
     (fun F1 S1 s' ι1 k' hpc' hI1 hUF1 hag he' => by
       rcases Fn.edge_cases _ he' with he' | he'
       · simp only [Bool.and_eq_true] at he'
@@ -514,7 +515,7 @@ theorem Fn.runP (hst : f.StructSpec) {c : Code} (hinstr : ∀ k < f.size, f.inst
   cases n with
   | zero => exact .zero
   | succ n =>
-  exact f.runStep hst hinstr hDf he (Runner.fuel _ _ _ _ n) hcall hι0r hι0p hS hk hpc hI hUF
+  exact f.runStep hst hinstr hDf he (NoCompiler.ISA.RV64.Runner.fuel _ _ _ _ n) hcall hι0r hι0p hS hk hpc hI hUF
     (fun F1 S1 s' ι1 k' hpc' hI1 hUF1 hag he' m hm => by
       rcases Fn.edge_cases _ he' with he' | he'
       · simp only [Bool.and_eq_true] at he'

@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Model.Mixed.Process
+open NoCompiler.ISA.RV64
 
 open NoCompiler
 open NoCompiler.ISA.RV64.Mixed
@@ -22,7 +23,7 @@ private theorem allowedRead : SysOk permissions reader.integer := by
     change (0 : Word).toNat < 1
     decide
 
-private def dataRead : NoCompiler.State :=
+private def dataRead : NoCompiler.ISA.RV64.State :=
   ((reader.integer.sysRet 1).setMem (writeBytes reader.integer.mem 0x3000 [0xa5])).emit
     (.read 4 [0xa5])
 

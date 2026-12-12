@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
+open NoCompiler.ISA.RV64
 
 /-! Reuse of linked RV64 direct conditional branches. The correspondence
 comes from a caller's address map. The checker must establish both actual
@@ -39,7 +40,7 @@ theorem Corresponds.step {maps : Word → Word → Prop} {L R : Code}
     (liveL : l.exit = none) (liveR : r.exit = none)
     (registers : l.regs = r.regs) :
     ∃ lp rp, maps lp rp ∧ Step L PL l (l.setPc lp) ∧ Step R PR r (r.setPc rp) := by
-  have same (reg : Reg) : l.reg reg = r.reg reg := by unfold State.reg; rw [registers]
+  have same (reg : Reg) : l.reg reg = r.reg reg := by unfold NoCompiler.ISA.RV64.State.reg; rw [registers]
   have tests : evalBr op (l.reg rs1) (l.reg rs2) = evalBr op (r.reg rs1) (r.reg rs2) := by
     rw [same rs1, same rs2]
   cases test : evalBr op (l.reg rs1) (l.reg rs2) with

@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Frame.Geometry
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -89,9 +90,9 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
     by simpa using hI.live, ?_, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
   · dsimp only [Fn.framePop]
     refine Typed.RegsHold.set hI.regs
-      (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
-    simp only [State.setPc_reg]
-    · rw [show (2 : Reg) = Reg.sp from rfl, State.reg_setReg_same _ _ _ (by decide)]
+      (fun x hx => by rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hx]) ?_
+    simp only [NoCompiler.ISA.RV64.State.setPc_reg]
+    · rw [show (2 : Reg) = Reg.sp from rfl, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
       unfold HasInt at hre; unfold Logic.HasIntW
       rw [hB] at hre
       simp only [IExpr.eval_add, IExpr.eval_lit]
@@ -108,8 +109,8 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
   · exact hI.perm.refine (Typed.Refines.sub (T := T) fun c hc => (hsub c hc).1).fp
   · simp only [Fn.framePop]
     exact (List.Sublist.map _ List.filter_sublist).nodup hI.ids
-  · simp only [State.setPc_reg, Fn.framePop]
-    rw [State.reg_setReg_same _ _ _ (by decide)]
+  · simp only [NoCompiler.ISA.RV64.State.setPc_reg, Fn.framePop]
+    rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
   · rcases hdk with h0 | ⟨hp0, hp⟩
     · exact .inl (by simp [Fn.framePop, h0])
     · exact .inr (.inr ⟨Fr, hfr, by simp [Fn.framePop, hp], by omega, hF0⟩)
@@ -142,7 +143,7 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
           refine ⟨(hb i hi).1, fun h' => ?_⟩
           have := (f.inFrame_full hfr h').1
           omega
-        · simp only [State.setPc_mem]
+        · simp only [NoCompiler.ISA.RV64.State.setPc_mem]
           rw [hfa]; exact h2
       · simp at hqp
 
@@ -185,9 +186,9 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
   refine ⟨by simpa using hI.facts, ?_, hI.prot, fun c hc => by simpa using hI.valid c hc, hI.sep,
     ?_, hI.perm, hI.ids, ?_, by simpa using hI.live, ?_, by simp, hI.stackW, hI.spAl, hI.stackLe⟩
   · refine Typed.RegsHold.set hI.regs
-      (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
-    simp only [State.setPc_reg]
-    · rw [State.reg_setReg_same _ _ _ (by decide)]
+      (fun x hx => by rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hx]) ?_
+    simp only [NoCompiler.ISA.RV64.State.setPc_reg]
+    · rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
       unfold HasInt at hre; unfold Logic.HasIntW
       rw [hA] at hre
       simp only [IExpr.eval_add, IExpr.eval_lit]
@@ -196,8 +197,8 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
   · intro c hc x hx hm
     have := (f.inFrame_full hfr (hI.stack c hc x hx hm)).1
     omega
-  · simp only [State.setPc_reg]
-    rw [State.reg_setReg_same _ _ _ (by decide)]
+  · simp only [NoCompiler.ISA.RV64.State.setPc_reg]
+    rw [NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
   · rcases hab with ⟨-, rfl⟩ | ⟨-, rfl⟩
     · exact .inr (.inr ⟨Fr, hfr, rfl, hp0, hF0⟩)
     · exact .inl rfl

@@ -1,5 +1,6 @@
 import Person.Program.Linux.EntryRoute
 import Person.Program.Linux.BreakLayout
+open NoCompiler.ISA.RV64
 
 /-! Instantiate the existing LPS-backed startup fragment from the
 actual ELF load spans and handoff maps for the nonrandomized ET_EXEC

@@ -1,6 +1,7 @@
 import Unzip.Prog.Final
 import Unzip.Prog.Frame
 import Unzip.Prog.ProfSegs
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 /-!

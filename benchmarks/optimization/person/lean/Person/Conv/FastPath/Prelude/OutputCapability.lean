@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
 import Person.Conv.Arithmetic.OutputGaps
+open NoCompiler.ISA.RV64
 
 /-! Identify the concrete output byte span in the existing typed
 convolution entry contract. -/
@@ -93,10 +94,10 @@ private theorem output_footprint {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
 /-- The exact output byte span misses the existing typed call frame. -/
 theorem output_range {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x) :
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x) :
     0 < H s * W s * OD s ∧ (outP s).toNat + H s * W s * OD s ≤ 2 ^ 64 ∧
       (∀ x, (⟨outP s, H s * W s * OD s⟩ : Region).mem x →
-        ¬ (Spec.stackRegion s 2384).mem x) := by
+        ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x) := by
   obtain ⟨positive, noWrap, footprint⟩ := output_footprint pre
   exact ⟨positive, noWrap, fun x inside =>
     layout output (List.getElem_mem _) x ((footprint x).mp inside)⟩
@@ -120,7 +121,7 @@ has identified its output pointer, stack base, and tensor length. -/
 theorem output_range_at_cut {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     {base stack : Word} {count : Nat}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (basePin : base = outP s) (stackPin : stack = s.reg 2 - 2384#64)
     (countPin : count = H s * W s * OD s) :
     0 < count ∧ base.toNat + count ≤ 2 ^ 64 ∧
@@ -133,7 +134,7 @@ also cover a nonwrapping output that ends exactly at the address limit. -/
 theorem gaps_at_cut {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     {base stack : Word} {count : Nat}
     (pre : σL.Pre T ι F s)
-    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (basePin : base = outP s) (stackPin : stack = s.reg 2 - 2384#64)
     (countPin : count = H s * W s * OD s) :
     2384 ≤ (base - stack).toNat ∧ count ≤ (stack - base).toNat := by

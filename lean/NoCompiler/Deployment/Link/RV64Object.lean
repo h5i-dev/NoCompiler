@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Model.Step
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64
 
 /-!
 # Linking an RV64 relocatable object's `R_RISCV_CALL` pairs
@@ -98,11 +99,11 @@ theorem callPair_exec (s : State) {rt rd : Reg} (hrt : rt ≠ 0) (d : BitVec 32)
     exec (.auipc rt (hi20 d)) s = some s1 ∧
       exec (.jalr rd rt (lo12 d)) s1 =
         jumpTo (s1.setReg rd (s.pc + 4 + 4)) ((s.pc + d.signExtend 64) &&& ~~~1) := by
-  refine ⟨by simp only [NoCompiler.exec], ?_⟩
+  refine ⟨by simp only [NoCompiler.ISA.RV64.exec], ?_⟩
   have hreg : ((s.setReg rt (s.pc + ((hi20 d).setWidth 32 <<< 12).signExtend 64)).setPc
       (s.pc + 4)).reg rt = s.pc + ((hi20 d).setWidth 32 <<< 12).signExtend 64 := by
-    simp [State.reg, State.setReg, State.setPc, State.upd, hrt]
-  simp only [exec, State.setPc] at hreg ⊢
+    simp [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, hrt]
+  simp only [exec, NoCompiler.ISA.RV64.State.setPc] at hreg ⊢
   rw [hreg, ← hi_lo d h, ← BitVec.add_assoc]
 
 end NoCompiler.Deployment.Link.RV64Object

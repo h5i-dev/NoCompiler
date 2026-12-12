@@ -1,5 +1,6 @@
 import PersonScan.RightNestRank
 import Person.Fast.RightCellFilter
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux
 

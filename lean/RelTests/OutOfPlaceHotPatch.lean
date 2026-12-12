@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64
 
 /-!
 Unit tests for `NoCompiler.Deployment.RV64.OutOfPlace` (`Seg.ofOutOfPlace`, `Seg.ofHotPatch`,

@@ -1,5 +1,6 @@
 import Examples.Musl.Wmemset
 import Examples.Musl.WmemsetTabOk
+open NoCompiler.ISA.RV64
 
 /-! musl `wmemset`, kernel-checked: both hypotheses of `wmemset_correct` by `decide +kernel`. -/
 namespace NoCompiler.Examples.Musl.Wmemset

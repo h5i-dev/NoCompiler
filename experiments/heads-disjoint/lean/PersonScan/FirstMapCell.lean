@@ -5,6 +5,7 @@ import Person.Fast.FirstCellScalars
 import Person.Fast.OperandGapFacts
 import Person.Conv.FastPath.Right.DisjointVisit
 import Person.Fast.DisjointLeftVisit
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Initialize the repeated-cell rule from the packed endpoint of the
@@ -68,7 +69,7 @@ private theorem candidate_disjoint_inv_at_typed_cut {s v t : State} {p : Env} {w
     (ready : Person.Conv.FastPath.Prelude.InitialMap.Ready p t) (rank : Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (output : w 29 = Person.ConvGuard.outP s) (block : Person.ConvReorder.WB s w)
     (count : (w 3 * w 4 * w 30).toNat = Person.ConvGuard.H s *
       Person.ConvGuard.W s * Person.ConvGuard.OD s)
@@ -104,7 +105,7 @@ theorem candidate_disjoint_inv_from_typed_layout {s v : State} {w : Nat → Word
     (head : CandidateHead v) (pc : v.pc = 0x10e4a4#64)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (output : w 29 = Person.ConvGuard.outP s) (block : Person.ConvReorder.WB s w)
     (count : (w 3 * w 4 * w 30).toNat = Person.ConvGuard.H s *
       Person.ConvGuard.W s * Person.ConvGuard.OD s)
@@ -134,7 +135,7 @@ theorem candidate_disjoint_inv_from_agreed_entry {l r v : State} {Z : Word → P
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
     (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion l 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (pins : ∀ p t, Person.Conv.FastPath.Prelude.InitialMap.Ready p t → Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v →
       Person.Fast.FirstCellEnv.EntryValues (Person.Fast.FirstCellInputs.blockWords r) t v p)
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts,
@@ -161,7 +162,7 @@ theorem candidate_disjoint_inv_from_origin {l r body v : State} {Z : Word → Pr
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
     (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion l 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat)
     (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000)
     (facts : ∀ f ∈ Person.Fast.PairCellRightFrame.cutFacts.drop 18,
@@ -173,8 +174,8 @@ theorem candidate_disjoint_inv_from_origin {l r body v : State} {Z : Word → Pr
   have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion r 2384).mem x := by
-    simpa only [Spec.stackRegion, ← sp] using layout
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion r 2384).mem x := by
+    simpa only [NoCompiler.ISA.RV64.Spec.stackRegion, ← sp] using layout
   obtain ⟨p, t, ready, rank, pins, pixels, chunks⟩ := candidate_entry_values origin pc patch preR guardR
     layoutR (sp ▸ stackLo) (sp ▸ stackHi)
   have same := Person.Fast.FirstCellInputs.agree pre data reads
@@ -198,12 +199,12 @@ theorem candidate_disjoint_inv_from_origin {l r body v : State} {Z : Word → Pr
 same bytes. Their two actual write frames lie inside the comparison zone. -/
 theorem heads_agree_in_candidate_data {entry patchState left right : State}
     (patch : Person.ConvGuard.EndFacts entry patchState)
-    (frameL : ∀ x, ¬ (Spec.stackRegion entry 352).mem x → left.mem x = entry.mem x)
-    (frameR : NoCompiler.Machine.MemoryFrame [Spec.stackRegion patchState 2288] patchState.mem right.mem) :
+    (frameL : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 352).mem x → left.mem x = entry.mem x)
+    (frameR : NoCompiler.Machine.MemoryFrame [NoCompiler.ISA.RV64.Spec.stackRegion patchState 2288] patchState.mem right.mem) :
     ∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
       (Person.Fast.FirstCellInputs.blockWords entry) x → left.mem x = right.mem x := by
   have zone : ∀ x, Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa
-      (Person.Fast.FirstCellInputs.blockWords entry) x ↔ (Spec.stackRegion entry 2384).mem x := by
+      (Person.Fast.FirstCellInputs.blockWords entry) x ↔ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x := by
     intro x
     have same : Person.Conv.FastPath.Reorder.PairCell.originalCert.left.zone = 0 ∧
         Person.Conv.FastPath.Reorder.PairCell.originalCert.left.zoneHi = 2384 ∧ NoCompiler.ISA.RV64.Rel.Lowered.isa.sp = 2 := by
@@ -213,7 +214,7 @@ theorem heads_agree_in_candidate_data {entry patchState left right : State}
     change ((x - (entry.reg 2 - 2384#64 - 0#64)).toNat < 2384) ↔
       (x - (entry.reg 2 - 2384#64)).toNat < 2384
     rw [BitVec.sub_zero]
-  have inclusion : ∀ x, (Spec.stackRegion entry 352).mem x → (Spec.stackRegion entry 2384).mem x := by
+  have inclusion : ∀ x, (NoCompiler.ISA.RV64.Spec.stackRegion entry 352).mem x → (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x := by
     intro x hit
     change (x - (entry.reg 2 - 352#64)).toNat < 352 at hit
     change (x - (entry.reg 2 - 2384#64)).toNat < 2384
@@ -223,7 +224,7 @@ theorem heads_agree_in_candidate_data {entry patchState left right : State}
     change ((x - (entry.reg 2 - 352#64)).toNat + 2032) % 2 ^ 64 < 2384
     omega
   intro x hx
-  have outside : ¬ (Spec.stackRegion entry 2384).mem x := fun h => hx ((zone x).mpr h)
+  have outside : ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x := fun h => hx ((zone x).mpr h)
   exact (frameL x (fun h => outside (inclusion x h))).trans
     ((candidate_frame_from_patch patch frameR x outside).symm)
 
@@ -232,7 +233,7 @@ allocation. Output separation follows from the actual byte ranges. -/
 theorem kept_out_of_disjoint {ks : List (Tm × Tm)} {s : State} {w : Nat → Word}
     (shape : Person.ConvE2E.keptShape ks = true)
     (disjoint : ∀ x, Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
-      ¬ (Spec.stackRegion s 2384).mem x) :
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x) :
     ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)).toNat < 8 →
       ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x := by
   intro k hk x inSlot out
@@ -284,7 +285,7 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r)
     (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion l 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l 2384).mem x)
     (stackLo : 2384 ≤ (l.reg 2).toNat)
     (stackHi : (l.reg 2).toNat ≤ 0x1000000000000000) :
     ∃ N, 0 < N ∧ rightNestSpec.Inv Person.Conv.FastPath.Reorder.PairCell.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
@@ -293,8 +294,8 @@ theorem right_nest_head {l r body v : State} {Z : Word → Prop}
   have preR := Person.Conv.FastPath.CandidatePre.pre_agz T pre
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion r 2384).mem x := by
-    simpa only [Spec.stackRegion, ← sp] using layout
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion r 2384).mem x := by
+    simpa only [NoCompiler.ISA.RV64.Spec.stackRegion, ← sp] using layout
   obtain ⟨p, t, ready, rank, pins, pixels, chunks⟩ := candidate_entry_values origin pc patch preR guardR
     layoutR (sp ▸ stackLo) (sp ▸ stackHi)
   let w := Person.Fast.FirstCellInputs.blockWords r
@@ -486,7 +487,7 @@ theorem left_nest_head_of_facts {s v : State}
 set_option maxHeartbeats 750000 in
 private theorem left_value_facts {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
     ∀ f ∈ Person.Fast.DisjointLeftVisit.valueFacts, f.B (leftHeadEnv s v) = true := by
   let ρ := leftHeadEnv s v
@@ -507,7 +508,7 @@ private theorem left_value_facts {s v : State} {T : Typed.TokEnv} {ι : Typed.Va
   change 1 ≤ OD at od0
   change OD ≤ 256 at od1
   change OD % 2 = 0 at od2
-  have sameRead {a : Word} (outside : ∀ i < 4, ¬ (Spec.stackRegion s 352).mem (a + BitVec.ofNat 64 i)) :
+  have sameRead {a : Word} (outside : ∀ i < 4, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (a + BitVec.ofNat 64 i)) :
       loadVal .lw v.mem a = loadVal .lw s.mem a := by
     apply NoCompiler.Rel.loadVal_congr .lw
     exact Machine.readLE_congr (fun i hi => frame _ (outside i hi))
@@ -680,12 +681,12 @@ theorem left_nest_head {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Ty
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     (pc : v.pc = 0x8d69c)
     (zero : ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN v) v.mem w = 0)
-    (frame : ∀ x, ¬ (Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
+    (frame : ∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → v.mem x = s.mem x)
     (pointers : Person.Fast.LeftSharedSlots.Holds s v)
     (parameters : SavedParameters s v) (inputs : InputShapeRegisters s v)
     (shape : SavedShape s v) (remaining : RemainingPins s v)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion s 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat) (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
     ∃ N, 0 < N ∧ Person.Fast.DisjointLeftVisit.spec.Inv Person.Conv.FastPath.Reorder.PairCell.mach
       NoCompiler.ISA.RV64.Rel.Lowered.isa (Person.Fast.FirstCellInputs.blockWords s) N 0 v := by
@@ -769,7 +770,7 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
     (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l.cpu.integer r)
     (reads : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion l.cpu.integer 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion l.cpu.integer 2384).mem x)
     (stackLo : 2384 ≤ (l.cpu.integer.reg 2).toNat)
     (stackHi : (l.cpu.integer.reg 2).toNat ≤ 0x1000000000000000)
     (bodyHi : body.cpu.integer.reg 2 ≤ 0x1000000000000000)
@@ -817,8 +818,8 @@ theorem paired_rank_zero_heads {OS : Type} {model : Model OS}
   have preR := Person.Conv.FastPath.CandidatePre.pre_agz T preL
     (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
   have layoutR : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion r 2384).mem x := by
-    simpa only [Spec.stackRegion, ← sp] using layout
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion r 2384).mem x := by
+    simpa only [NoCompiler.ISA.RV64.Spec.stackRegion, ← sp] using layout
   have bodySP : body.cpu.integer.reg 2 = r.reg 2 - 96 := by
     have h := patch.sp
     change body.cpu.integer.reg 2 = r.reg 2 + (0#64 - 96#64) at h

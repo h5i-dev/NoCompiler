@@ -2,6 +2,7 @@ import PersonScan.RightNextPair
 import Person.Fast.RightRepackMap
 import PersonScan.RightVisitFrame
 import NoCompiler.Rel.Symbolic.DagNMath
+open NoCompiler.ISA.RV64
 
 namespace Person.Program.Linux
 

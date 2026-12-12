@@ -1,5 +1,6 @@
 import Person.Program.Replacement.Hot
 import Person.Generated.HotPatch.Elf
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -34,7 +35,7 @@ theorem dq_not_dc (pc : Word) (h : Dom.mem Person.ConvHot.Dq pc) :
 open Person.Generated.HotPatch.Elf (imgL imgR Drc Dc) in
 /-- **`hfalse`** in `hot_patch`'s form, from `GuardFalseM`. -/
 theorem hfalse_of (E : SysEnv) (s0 : NoCompiler.ISA.RV64.Mixed.State) (Z : Word → Prop) (K : DeadMap) (S : StackMap)
-    (Pt : (Word → Prop) → NoCompiler.State → Prop)
+    (Pt : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (h : Person.ConvHot.GuardFalseM E imgL imgR fullDom s0 Z K S (Person.ConvHot.Prc Pt)) :
     ∀ l r, ReachedM E imgL fullDom s0 l → Entry Dc 0x8d3e8 l.integer →
       Person.ConvHot.Prc Pt Z l.integer → ¬ Person.ConvHot.GuardM l →

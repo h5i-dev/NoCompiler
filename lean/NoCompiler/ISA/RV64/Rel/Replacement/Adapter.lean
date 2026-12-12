@@ -1,6 +1,7 @@
 import NoCompiler.Core.RelComposition
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic hiding Cert
 

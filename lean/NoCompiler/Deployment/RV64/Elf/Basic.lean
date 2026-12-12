@@ -3,6 +3,7 @@ import NoCompiler.Deployment.RV64.InPlace
 import NoCompiler.Deployment.Coupled
 import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.FilePath
+open NoCompiler.ISA.RV64
 
 /-!
 Large ELF files for the in-place replacement on the mixed machine (`Rel/ReplaceMixed`).
@@ -333,7 +334,7 @@ theorem agm_initial {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxRV
     | none => rfl
     | some q =>
       show (LinuxRV64.initial elfL inL chL).reg q = (LinuxRV64.initial elfR inR chR).reg q
-      simp only [State.reg, hr]
+      simp only [NoCompiler.ISA.RV64.State.reg, hr]
   · rintro ⟨j, r, -, hv, -⟩
     simp only [Linux.auxEntries, aux] at hv
     exact hv rfl

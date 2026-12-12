@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Checker.Gen.Replay
 import NoCompiler.ISA.RV64.Rel.Composition.Refinement
+open NoCompiler.ISA.RV64
 
 /-! RV64 replay of a certified segment prefix (the definitions; the soundness theorems are in
 `Composition/Segment/Replay.lean`). Kept apart so that a kernel check of a replay imports only

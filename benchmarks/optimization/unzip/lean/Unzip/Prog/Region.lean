@@ -1,6 +1,7 @@
 import Unzip.Prog.Rel
 import Unzip.Prog.Agree
 import Unzip.Prog.Bitfield
+open NoCompiler.ISA.RV64
 
 /-!
 # The regions of the context

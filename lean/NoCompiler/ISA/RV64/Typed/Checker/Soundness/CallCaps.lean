@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Mem
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -32,7 +33,7 @@ theorem caps_after {S : STy} {s : State} {ι : Val} {Ft : TokFp} (hI : Inv f T P
     (hdist : ∀ c ∈ caps', ∀ d ∈ caps', c.id ≠ d.id → ∀ k l, R k c → R l d → k ≠ l) :
     (∀ c ∈ caps', ∀ d ∈ caps', c.id ≠ d.id → c.cap.exclusive = true →
         ∀ z, c.cap.fp ι' F1 z → ¬ d.cap.fp ι' F1 z) ∧
-      (∀ c ∈ caps', ∀ z, c.cap.fp ι' F1 z → (Spec.stackRegion s0 f.sig.stack).mem z →
+      (∀ c ∈ caps', ∀ z, c.cap.fp ι' F1 z → (NoCompiler.ISA.RV64.Spec.stackRegion s0 f.sig.stack).mem z →
         f.inFrame s0 S.depth z) ∧
       (∀ c ∈ caps', ∀ z, c.cap.fp ι' F1 z → P.readable z ∧ (c.cap.exclusive = true → P.writable z)) := by
   have hne_of : ∀ {a b : HCap}, a ∈ S.caps → b ∈ S.caps → Gone a → ¬ Gone b → a.id ≠ b.id :=

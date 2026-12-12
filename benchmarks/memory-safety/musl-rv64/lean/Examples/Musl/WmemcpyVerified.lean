@@ -1,5 +1,6 @@
 import Examples.Musl.Wmemcpy
 import Examples.Musl.WmemcpyTabOk
+open NoCompiler.ISA.RV64
 
 /-! musl `wmemcpy`, kernel-checked: both hypotheses of `wmemcpy_correct` by `decide +kernel`
     (the type check, search mode, and the table check). Build alone (kernel work). -/

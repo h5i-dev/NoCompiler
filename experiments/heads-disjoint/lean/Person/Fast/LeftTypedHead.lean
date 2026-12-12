@@ -1,5 +1,6 @@
 import Person.Fast.LeftGuardReplay
 import Person.Conv.FastPath.Prelude.OutputCapability
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The original typed entry identifies the shape reads used by the replay
@@ -90,9 +91,9 @@ theorem shape_no_wrap {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
 original cell. The original typed frame already excludes these bytes. -/
 theorem shape_bytes_outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) (off i : Nat) (fits : off + i < 24) :
-    ¬ (Spec.stackRegion s 352).mem (Person.ConvGuard.oshP s + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
-    ¬ (Spec.stackRegion s 352).mem (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
-    ¬ (Spec.stackRegion s 352).mem (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (Person.ConvGuard.oshP s + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 13 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) ∧
+    ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
   have out := output_shape pre
   have stack := pre.2.2.2.2.1
   rw [Person.Conv.FastPath.CandidatePre.stackL] at stack
@@ -143,7 +144,7 @@ theorem shape_separated {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
   have stackBase : (s.reg 2 - 352#64).toNat = (s.reg 2).toNat - 352 :=
     BitVec.toNat_sub_of_le (BitVec.le_def.mpr stack)
   have separate {ptr : Word} (nowrap : ptr.toNat + 24 ≤ 2 ^ 64)
-      (outside : ∀ i < 24, ¬ (Spec.stackRegion s 352).mem (ptr + BitVec.ofNat 64 i)) :
+      (outside : ∀ i < 24, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (ptr + BitVec.ofNat 64 i)) :
       ptr.toNat + 24 ≤ (s.reg 2).toNat - 352 ∨ (s.reg 2).toNat ≤ ptr.toNat := by
     have ordered := descriptor_separated (base := s.reg 2 - 352#64) (len := 352)
       nowrap outside (by decide)
@@ -227,7 +228,7 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
       (inDom Person.ConvHot.Drc) n s finish) :
     ∃ u m, ((u.pc = 0x8d69c ∧
         ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
-      (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧
+      (∀ x, ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧
         LeftSharedSlots.Holds s u ∧ LeftGuardReplay.SavedParameters s u ∧
         LeftGuardReplay.InputShapeRegisters s u ∧ LeftGuardReplay.SavedShape s u ∧
         LeftGuardReplay.RemainingPins s u) ∧
@@ -253,12 +254,12 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
       rcases (show k = 4#64 ∨ k = 8#64 ∨ k = 12#64 ∨ k = 16#64 by simpa using hk) with
         rfl | rfl | rfl | rfl
       all_goals exact stack outputShapeCap (List.getElem_mem _) _ (shapeByte outputShapeCap_eq (by omega))
-    · change ¬ (Spec.stackRegion s 352).mem (s.reg 15 + k + BitVec.ofNat 64 i)
+    · change ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 15 + k + BitVec.ofNat 64 i)
       rw [filter]
       rcases (show k = 4#64 ∨ k = 8#64 ∨ k = 12#64 ∨ k = 16#64 by simpa using hk) with
         rfl | rfl | rfl | rfl
       all_goals exact stack _ (List.getElem_mem _) _ (shapeByte Person.Conv.FastPath.CandidatePre.c5_eq (by omega))
-    · change ¬ (Spec.stackRegion s 352).mem (s.reg 13 + k + BitVec.ofNat 64 i)
+    · change ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 13 + k + BitVec.ofNat 64 i)
       rw [input]
       rcases (show k = 4#64 ∨ k = 8#64 ∨ k = 12#64 ∨ k = 16#64 by simpa using hk) with
         rfl | rfl | rfl | rfl
@@ -266,7 +267,7 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
   · have check : LeftGuardReplay.parameterReads.all (fun q => q.1.toNat + q.2 ≤ 48) = true := by decide
     have width : k.toNat + width ≤ 48 := of_decide_eq_true (List.all_eq_true.mp check _ hk)
     have apart := (FirstCellInputs.argument_bytes_outside preSaved stack k.toNat i).1 (by omega)
-    change ¬ (Spec.stackRegion s 352).mem (s.reg 10 + k + BitVec.ofNat 64 i)
+    change ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem (s.reg 10 + k + BitVec.ofNat 64 i)
     simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using apart
 
 #print axioms typed_guarded_rank_zero

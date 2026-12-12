@@ -7,6 +7,7 @@ import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.RV64.Rel.Progress
 import NoCompiler.Deployment.Link.RegionSlice
 import NoCompiler.Rel.Symbolic.Agree
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The candidate from the body's call to its return
@@ -61,20 +62,20 @@ theorem epi_return {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
   refine Person.Conv.Run.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
     hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, Reach.opt_some]
+  simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, NoCompiler.ISA.RV64.Reach.opt_some]
   refine Person.Conv.Run.stepAt (k := 1) h epi_sub (by decide) (by decide)
-    (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hpc]) (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
-  simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
+  simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, NoCompiler.ISA.RV64.Reach.opt_some]
   refine Person.Conv.Run.stepAt (k := 2) h epi_sub (by decide) (by decide)
-    (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
+    (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hpc]) (by simp [NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.setReg, hlive])
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, jumpTo]
-  have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = 0x8be18#64 := by simpa [State.reg] using hra
-  simp (config := { decide := true }) only [State.reg, State.setReg, State.setPc, State.upd, hra',
+  have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = 0x8be18#64 := by simpa [NoCompiler.ISA.RV64.State.reg] using hra
+  simp (config := { decide := true }) only [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, hra',
     ite_false, ite_true]
   simp only [show (0x8be18#64 + (0#12).signExtend 64) &&& ~~~1 = 0x8be18#64 by decide,
-    Reach.opt_some]
+    NoCompiler.ISA.RV64.Reach.opt_some]
   exact Core.Reach.done ⟨rfl, hlive, rfl, rfl⟩
 
 /-- The original termination rule follows from the precise return effect. -/
@@ -95,10 +96,10 @@ theorem step_back {c : Code} {P : Perm} {s s1 s' : State} (h1 : Step c P s s1)
   | exec hx hi hok hex =>
     cases h with
     | exec _ hi' _ hex' => rw [hi] at hi'; cases hi'; exact .exec hx hi hok hex'
-    | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; simp [NoCompiler.exec_ecall] at hex
+    | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; simp [NoCompiler.ISA.RV64.exec_ecall] at hex
   | sys hx hi hok hs =>
     cases h with
-    | exec _ hi' _ hex' => rw [hi] at hi'; cases hi'; simp [NoCompiler.exec_ecall] at hex'
+    | exec _ hi' _ hex' => rw [hi] at hi'; cases hi'; simp [NoCompiler.ISA.RV64.exec_ecall] at hex'
     | sys _ _ _ hs' => exact .sys hx hi hok hs'
 
 /-- A run of a function in its domain `D ⊆ D'`, under `P`, is one under the top permission in `D'`. -/
@@ -125,7 +126,7 @@ theorem reach_of_run {c c' : Code} {D D' : Dom} {Q : State → Prop} {s u : Stat
       | exec _ hi hok hex =>
         cases h2 with
         | exec _ hi' _ hex' => rw [hi] at hi'; cases hi'; rw [hex] at hex'; cases hex'; rfl
-        | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; simp [NoCompiler.exec_ecall] at hex
+        | sys _ hi' _ _ => rw [hi] at hi'; cases hi'; simp [NoCompiler.ISA.RV64.exec_ecall] at hex
       | sys _ hi _ _ => exact absurd (hc ▸ hi) hne
     exact this ▸ (ih hu)
 

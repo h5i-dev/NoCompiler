@@ -1,6 +1,7 @@
 import PersonScan.FirstMapCell
 import Person.Fast.RightCellFilter
 import Person.Fast.RightDotValues
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Bind the concrete two-output replay to the disjoint recurrent cut. -/
@@ -218,7 +219,7 @@ theorem right_visit_preserves_buffer {entry s : State} {N k : Nat}
       (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       RightCutAt ρ N k s ∧
@@ -264,7 +265,7 @@ theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS
       (FirstCellInputs.blockWords entry) N k r.cpu.integer)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (r.cpu.integer.reg 1) 4) (sp : aligned (r.cpu.integer.reg 2) 16)
     (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
       n r.cpu.integer finish)
@@ -295,7 +296,7 @@ theorem right_nest_dot_values {entry s : State} {N k : Nat}
       (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
-      ¬ (Spec.stackRegion entry 2384).mem x)
+      ¬ (NoCompiler.ISA.RV64.Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       RightCellReplay.Prefix s (fun f =>

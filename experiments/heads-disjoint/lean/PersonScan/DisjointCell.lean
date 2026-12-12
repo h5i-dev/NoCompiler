@@ -1,5 +1,6 @@
 import PersonScan.DisjointNestRuleP
 import Person.Conv.Arithmetic.Finish
+open NoCompiler.ISA.RV64
 
 /-! The `cell` argument of `disjoint_nest_of_visitsP`, for any models that
 imply the closed-form output byte `convByte` at the visited cells.

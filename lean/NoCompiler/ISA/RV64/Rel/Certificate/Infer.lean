@@ -4,6 +4,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Base
 import NoCompiler.ISA.RV64.Rel.Lowered
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Certificate.InferBase
+open NoCompiler.ISA.RV64
 
 /-
 Certificate inference (untrusted: everything here only proposes a certificate, which

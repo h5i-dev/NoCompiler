@@ -1,6 +1,7 @@
 import Person.Conv.FastPath.Prelude.InitialMap
 import Person.Fast.DotReplay
 import NoCompiler.Deployment.Link.RegionSlice
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! The first packing loop, the argument setup, and the Rust-generated dot

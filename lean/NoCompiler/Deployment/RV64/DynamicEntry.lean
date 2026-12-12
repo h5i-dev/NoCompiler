@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.RV64.Liveness.Dead
 import NoCompiler.Deployment.RV64.ControlFlow.Sites
 import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel

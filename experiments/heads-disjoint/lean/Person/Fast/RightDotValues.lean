@@ -1,4 +1,5 @@
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64
 
 /-! The real repeated dot return has the scalar left accumulators for
 its two lanes, using the existing checked packed-buffer invariant. -/

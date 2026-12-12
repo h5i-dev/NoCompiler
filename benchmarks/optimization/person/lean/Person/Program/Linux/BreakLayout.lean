@@ -1,5 +1,6 @@
 import Person.Program.Linux.Launch
 import NoCompiler.Deployment.Linux.Brk
+open NoCompiler.ISA.RV64
 
 /-! The extra LOAD affects the loader's program break. A boot relation
 for the nonrandomized ET_EXEC profile cannot couple the first queries
@@ -59,10 +60,10 @@ theorem project_boot_queries {left right : NoCompiler.Deployment.Linux.Brk.VM} {
   simp only [projectionL, projectionR, sysRet_pc, sysRet_trace, sysRet_exit, sysRet_mem]
   obtain ⟨_, pc, trace, exit, mem⟩ := agz_iff.mp cpu
   have result (s : State) (v : Word) : (s.sysRet v).reg Reg.a0 = v := by
-    simp only [State.sysRet, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
+    simp only [State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide : Reg.a0 ≠ 0)]
   have other (s : State) (v : Word) (q : Reg) (different : q ≠ Reg.a0) :
       (s.sysRet v).reg q = s.reg q := by
-    simp only [State.sysRet, State.setPc_reg, State.reg_setReg_other _ _ _ _ different]
+    simp only [State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ different]
   refine ⟨congrArg (· + 4#64) pc, trace, exit, ?_, ?_,
     result _ _, result _ _, ?_⟩
   · intro x visibleByte

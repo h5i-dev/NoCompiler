@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Replay
 import NoCompiler.ISA.RV64.Rel.Composition.Segment.VC
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel

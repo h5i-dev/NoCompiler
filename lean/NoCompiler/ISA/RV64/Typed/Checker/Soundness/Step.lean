@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Congr
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -21,7 +22,7 @@ theorem Inv.write {S : STy} {s : State} {ι ι' : Val} {F : TokFp} (hI : Inv f T
   have hI' := hI.congr hag hp
   by_cases h0 : rd = 0
   · subst h0
-    have hs : s.setReg 0 v = s := by simp [State.setReg]
+    have hs : s.setReg 0 v = s := by simp [NoCompiler.ISA.RV64.State.setReg]
     have hS : S.setReg 0 e = S := by simp [STy.setReg]
     rw [hs, hS]
     refine ⟨?_, hI'.regs, hI'.prot, hI'.valid, hI'.sep, hI'.stack, hI'.perm, hI'.ids, hI'.sp, hI'.live,
@@ -34,20 +35,20 @@ theorem Inv.write {S : STy} {s : State} {ι ι' : Val} {F : TokFp} (hI : Inv f T
       · exact hps p h
       · exact hI'.facts p (by simp only [STy.setReg, if_neg h0] at h; exact h)
     · have hother : ∀ x, x ≠ rd → ((s.setReg rd v).setPc pc).reg x = s.reg x := fun x hx => by
-        rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]
+        rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ hx]
       show Typed.RegsHold (S.setReg rd e).regs _ ι'
       simp only [STy.setReg, if_neg h0]
       cases e with
       | some e0 =>
         refine Typed.RegsHold.set hI'.regs hother ?_
-        rw [State.setPc_reg, State.reg_setReg_same _ _ _ h0]; exact he e0 rfl h0
+        rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ h0]; exact he e0 rfl h0
       | none => exact Typed.RegsHold.drop hI'.regs hother
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.valid
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.sep
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.stack
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.perm
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.ids
-    · simp only [State.setPc_reg]; rw [State.reg_setReg_other _ _ _ _ (Ne.symm hrd |> fun h => by
+    · simp only [NoCompiler.ISA.RV64.State.setPc_reg]; rw [NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ (Ne.symm hrd |> fun h => by
         intro e; exact hrd e.symm)]; simpa [STy.addFacts, STy.setReg, h0] using hI.sp
     · simp [hI.live]
     · simpa [STy.addFacts, STy.setReg, h0] using hI'.depth

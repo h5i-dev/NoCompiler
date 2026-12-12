@@ -4,6 +4,7 @@ import NoCompiler.Deployment.LinuxA64
 import NoCompiler.Deployment.AArch64
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Load
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed
 
 namespace NoCompiler.Deployment.Fixtures.Arm

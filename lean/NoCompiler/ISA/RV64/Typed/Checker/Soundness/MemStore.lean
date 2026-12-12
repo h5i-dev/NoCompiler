@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.MemAccess
 import NoCompiler.Typed.Point.Store
+open NoCompiler.ISA.RV64
 
 open NoCompiler.Logic
 
@@ -153,7 +154,7 @@ theorem Fn.storeE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' :
         by simpa using hI.sp, by simpa using hI.live, hI.depth, ?_, hI.stackW, hI.spAl, hI.stackLe⟩
       · intro d' hd'
         obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hd'
-        simp only [State.setPc_mem, State.setMem_mem]
+        simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem]
         by_cases hdc : d.id = c.id
         · have : d = c := eq_of_id_eq hI.ids hd hcm hdc
           subst this
@@ -169,7 +170,7 @@ theorem Fn.storeE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' :
         intro p hp
         obtain ⟨h1, hb, h2⟩ := hI.slots p hp
         refine ⟨h1, hb, ?_⟩
-        simp only [State.setPc_mem, State.setMem_mem]
+        simp only [NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem]
         have : read64 m' (s0.reg Reg.sp - BitVec.ofNat 64 S1.depth + BitVec.ofNat 64 p.1) =
             read64 s.mem (s0.reg Reg.sp - BitVec.ofNat 64 S1.depth + BitVec.ofNat 64 p.1) := by
           refine read64_congr fun i hi => writeLE_other _ _ _ _ _ (Nat.le_of_not_lt fun hlt => ?_)

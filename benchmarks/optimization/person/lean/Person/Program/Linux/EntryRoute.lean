@@ -1,4 +1,5 @@
 import Person.Program.Linux.SharedRoute
+open NoCompiler.ISA.RV64
 
 /-! Check the real entry instruction on both images for every coupled
 loader handoff. This starts the shared route before any syscall. -/

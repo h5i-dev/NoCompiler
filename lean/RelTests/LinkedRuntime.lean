@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Runtime.Memcpy
 import NoCompiler.Deployment.Link.Data
+open NoCompiler.ISA.RV64
 
 open NoCompiler
 namespace LinkedRuntimeTests

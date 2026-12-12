@@ -1,6 +1,7 @@
 import NoCompiler.ISA.AArch64.Model.Machine
 import Std.Data.HashMap
 import A64Exec.Print
+open NoCompiler.ISA.RV64
 
 /-
 The AArch64 execution tester's machine: a line protocol on stdin and

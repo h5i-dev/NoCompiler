@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.Binding
 import NoCompiler.ISA.RV64.Model.Mixed
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment
 open NoCompiler.ISA.RV64.Mixed in

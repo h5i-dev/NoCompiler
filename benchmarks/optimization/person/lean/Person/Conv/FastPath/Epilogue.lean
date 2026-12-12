@@ -1,6 +1,7 @@
 import Person.Conv.Arithmetic.Outer
 import Person.Generated.HotPatch.Elf
 import NoCompiler.Rel.Reorder.BlockExit
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The epilogue: from the block's exit cut to the returns (`hepi`)

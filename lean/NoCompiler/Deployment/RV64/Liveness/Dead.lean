@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Sys
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic hiding Cert
@@ -237,7 +238,7 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionChecks regionChecks_soun
 /-- The agreement after a region from its observation `ObsFrom`, on the observed registers. -/
 theorem agree_of_obsV {X : Cert} {N : Nat} {Z : Word → Prop} {V : NoCompiler.ISA.RV64.Lowering.Reg → Bool}
     {F F' : Machine.FlagBit → Bool} (hz : X.zone = N) {l r l' r' : State}
-    (hW : ∀ x, Z x ↔ (Spec.stackRegion l N).mem x)
+    (hW : ∀ x, Z x ↔ (NoCompiler.ISA.RV64.Spec.stackRegion l N).mem x)
     (ag : MAgree V F Z (NoCompiler.ISA.RV64.Lowering.view l) (NoCompiler.ISA.RV64.Lowering.view r)) (h0 : l.regs 0 = r.regs 0)
     (h0l : l'.regs 0 = l.regs 0) (h0r : r'.regs 0 = r.regs 0)
     (h : ObsFrom X.obs l l' r' r.mem) :
@@ -250,7 +251,7 @@ theorem agree_of_obsV {X : Cert} {N : Nat} {Z : Word → Prop} {V : NoCompiler.I
       show l'.reg x = r'.reg x
       simp only [outsV, Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at hx
       rcases hx with e | e
-      · subst e; simp [State.reg]
+      · subst e; simp [NoCompiler.ISA.RV64.State.reg]
       · exact hreg x e
   · apply hm x
     · simpa [Cert.obs, hz, ← hW] using hx
@@ -270,7 +271,7 @@ theorem agV_of {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word �
   rw [MAgree.aux ag, hf]
 
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
-def sigPreRdV (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRdV (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.ISA.RV64.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
@@ -282,7 +283,7 @@ theorem regionSegV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wo
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
-    {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
+    {l r : NoCompiler.ISA.RV64.State} (heL : Entry (regionDL fL []) fL.entry l)
     (heR : Entry (regionDR fR []) fR.entry l) (hpr : sigPreRdV fL fR T Z l)
     (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l r) :
     Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l ∧
@@ -296,14 +297,14 @@ theorem regionSegV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Wo
   refine ⟨totL, fun l' run => ?_⟩
   have zt : ZoneEntry X.entryZone fR.entry l l := ⟨heR.pc, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨r1, hr1, hob⟩ := hRR.matchRun ⟨heL, ⟨a, hpa⟩, heR, zt⟩ totL l' run
-  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (Spec.stackRegion l X.zone).mem x)
+  have h1 : MAgree (outsV X) (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion l X.zone).mem x)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
     agree_of_obsV (V := fun _ => true) (F := fun _ => true) rfl (fun _ => Iff.rfl)
       ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
       rfl (run_regs0 run) (run_regs0 hr1) hob
   have h1' : MAgree (outsV X) (fun _ => true) (fun _ => False)
       (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)
@@ -345,8 +346,8 @@ it. -/
 
 /-- **The region equivalence observing `V`.** -/
 def RegionEqV (cL cR : Code) (D : Dom) (e : Word)
-    (P : (Word → Prop) → NoCompiler.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) : Prop :=
-  ∀ (Z : Word → Prop) (l r : NoCompiler.State), Entry D e l → P Z l → AgZ Z l r →
+    (P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool) : Prop :=
+  ∀ (Z : Word → Prop) (l r : NoCompiler.ISA.RV64.State), Entry D e l → P Z l → AgZ Z l r →
     Core.Exec (stepOf cL) (inDom D) (fun _ => True) l ∧
       ∀ l', Core.Run (stepOf cL) (inDom D) l l' →
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧
@@ -382,7 +383,7 @@ theorem regionEqV_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T
 
 /-- **The region segment of a region equivalence in the mixed images.** -/
 theorem regionSegEq {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {D : Dom} {e : Word}
-    {P : (Word → Prop) → NoCompiler.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
+    {P : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop} {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool}
     {Z : Word → Prop} (h : RegionEqV cL cR D e P V)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     {l r : NoCompiler.ISA.RV64.Mixed.State} (heL : Entry D e l.integer) (hp : P Z l.integer) (ag : AgM Z l r) :
@@ -535,7 +536,7 @@ theorem simV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word →
 variable (E imgL P s0) in
 /-- **H-entry for a region equivalence**: at a reached entry, `sp` 16-aligned, `ra` 4-aligned and
     outside `D`, and the region's entry condition `P Z`. -/
-def EntryHypE (D : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.State → Prop)
+def EntryHypE (D : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop)
     (Z : Word → Prop) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = e →
     aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
@@ -551,7 +552,7 @@ theorem entryHypE_typed {fL fR : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {Z : Word
 
 /-- **The relational simulation from a region equivalence** (checker or hand proof), with dead
     registers. -/
-theorem simVS {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simVS {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -633,7 +634,7 @@ theorem lookup_none_of_deadOk {fetch : Word → Option (Width × BitVec 32)} {D 
 
 /-- **The relational simulation from a region equivalence** (checker or hand proof), with dead
     registers checked by the scan (`deadOk`). -/
-theorem simVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem simVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -649,7 +650,7 @@ theorem simVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCo
 
 /-- **Whole-program refinement in place from a region equivalence** with the dead-register step
     fact (`DeadStepHyp`: from the scan, or from the scan with exceptions and an input contract). -/
-theorem refineVS {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem refineVS {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -669,7 +670,7 @@ theorem refineVS {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → N
 /-- **Whole-program refinement in place from a region equivalence** (checker or hand proof,
     `RegionEqV`), observing `V` after the region with the other registers dead (`deadOk`,
     H-exit, H-sys with dead registers). -/
-theorem refineVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.State → Prop}
+theorem refineVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop}
     {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {K : DeadMap}
     (h : RegionEqV cL cR D e Pr V) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hfetch : ∀ pc, ¬ D.mem pc → imgL.fetch pc = imgR.fetch pc)
@@ -716,7 +717,7 @@ end
 
 /-- The registers the Linux kernel may read for the system call at `u` (RV64, number in `a7`):
     `a0` and `a7` for `exit` (93) and `exit_group` (94), `a0`–`a5` and `a7` otherwise. -/
-def linuxRegs (u : NoCompiler.State) : List NoCompiler.Reg :=
+def linuxRegs (u : NoCompiler.ISA.RV64.State) : List NoCompiler.Reg :=
   match (u.reg 17).toNat with
   | 93 | 94 => [10, 17]
   | _ => [10, 11, 12, 13, 14, 15, 17]
@@ -727,16 +728,16 @@ def linuxRegs (u : NoCompiler.State) : List NoCompiler.Reg :=
     states agreeing on `V` and outside `S`; a call the process survives resumes at `pc + 4`.
     **The kernel's answer depends only on the call's registers, the trace and the memory it
     reads, and it writes no register it does not read but `a0`.** -/
-def EnvRegs (E : SysEnv) (foot : NoCompiler.State → Word → Prop)
-    (regs : NoCompiler.State → List NoCompiler.Reg) : Prop :=
-  (∀ (S : Word → Prop) (V : NoCompiler.ISA.RV64.Lowering.Reg → Bool) (u v : NoCompiler.State),
+def EnvRegs (E : SysEnv) (foot : NoCompiler.ISA.RV64.State → Word → Prop)
+    (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg) : Prop :=
+  (∀ (S : Word → Prop) (V : NoCompiler.ISA.RV64.Lowering.Reg → Bool) (u v : NoCompiler.ISA.RV64.State),
     MAgree V (fun _ => true) S (NoCompiler.ISA.RV64.Lowering.view u) (NoCompiler.ISA.RV64.Lowering.view v) →
     (∀ x, foot u x → ¬ S x) → (∀ r ∈ regs u, V (some r) = true) →
     MAgree V (fun _ => true) S (NoCompiler.ISA.RV64.Lowering.view (E.next u)) (NoCompiler.ISA.RV64.Lowering.view (E.next v))) ∧
   ∀ u, (E.next u).exit = none → (E.next u).pc = u.pc + 4
 
-theorem envLocal_of_regs {E : SysEnv} {foot : NoCompiler.State → Word → Prop}
-    {regs : NoCompiler.State → List NoCompiler.Reg} (h : EnvRegs E foot regs) : EnvLocal E foot :=
+theorem envLocal_of_regs {E : SysEnv} {foot : NoCompiler.ISA.RV64.State → Word → Prop}
+    {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg} (h : EnvRegs E foot regs) : EnvLocal E foot :=
   fun S u v ag hf => h.1 S (fun _ => true) u v ag hf (fun _ _ => rfl)
 
 theorem agV_int {V : NoCompiler.ISA.RV64.Lowering.Mixed.Reg → Bool} {Z : Word → Prop} {s t : NoCompiler.ISA.RV64.Mixed.State}
@@ -755,7 +756,7 @@ variable (E : SysEnv) (imgL imgR : Image) (P : Dom) (s0 : NoCompiler.ISA.RV64.Mi
     that may differ there by the dead map. **No system call of the original program reads a
     caller-saved register the replaced function left dead.** Trivial at an `ecall` outside the
     dead map. -/
-def SysDeadHyp (regs : NoCompiler.State → List NoCompiler.Reg) (K : DeadMap) : Prop :=
+def SysDeadHyp (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg) (K : DeadMap) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → live l → imgL.fetch l.integer.pc = some (.ordinary, 0x00000073) →
     ∀ r ∈ regs l.integer, vAt K l.integer.pc (some r) = true
 
@@ -764,8 +765,8 @@ variable {E imgL imgR P s0}
 /-- **H-sys with dead registers** from register locality (environment assumption), H-sysmiss
     and H-sysdead, the dead map checked, no `ecall` in the region and the images fetching the
     same outside it. -/
-theorem sysHypV_of_regs {foot : NoCompiler.State → Word → Prop}
-    {regs : NoCompiler.State → List NoCompiler.Reg} {Z : Word → Prop} {D : Dom} {K : DeadMap}
+theorem sysHypV_of_regs {foot : NoCompiler.ISA.RV64.State → Word → Prop}
+    {regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg} {Z : Word → Prop} {D : Dom} {K : DeadMap}
     (hloc : EnvRegs E foot regs) (hmiss : SysMissHyp E imgL P s0 foot Z)
     (hsd : SysDeadHyp E imgL P s0 regs K) (hdead : deadOk imgL.fetch D K = true)
     (hno : ∀ pc, D.mem pc → noEcall imgL.fetch pc = true)

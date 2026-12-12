@@ -1,4 +1,5 @@
 import Person.Conv.Fallback.FastRequant
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level, both branches
@@ -66,7 +67,7 @@ theorem hand_over {c : Code} (eqI : instrEqDomB codeI c DI = true)
   have hsA : (s.setPc eI).setPc eA = s := by
     have hpc : s.pc = eA := he.pc
     cases s
-    simp only [State.setPc] at hpc ⊢
+    simp only [NoCompiler.ISA.RV64.State.setPc] at hpc ⊢
     rw [hpc]
   rw [hsA] at hjA
   have hj : j = stepA s := codeA_run he.pc he.live hjA

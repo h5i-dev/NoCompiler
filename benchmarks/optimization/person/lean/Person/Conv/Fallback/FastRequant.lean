@@ -1,6 +1,7 @@
 import Person.Conv.Fallback.Basic
 import Person.Generated.Mask.Requant
 import Person.Requant.Region
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # The fallback (guard false) with the fast requant: `cRF`

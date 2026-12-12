@@ -1,4 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Dag.NSound
+open NoCompiler.ISA.RV64
 
 /-!
 # Soundness of the normalizers of `Rel/DagN.lean`

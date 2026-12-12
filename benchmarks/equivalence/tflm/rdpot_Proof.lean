@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 namespace RoundingDivideByPOT

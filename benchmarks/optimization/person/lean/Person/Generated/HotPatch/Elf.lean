@@ -11,6 +11,7 @@ import NoCompiler.Deployment.RV64.OutOfPlace.Basic
 import NoCompiler.Deployment.RV64.Elf.NewSegment
 import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
 import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!
@@ -297,8 +298,8 @@ open Person.Generated.HotPatch.Scans (K S Xd Xr Xj)
     rewritten header (`imgL`, `initM elfL inL chL fp`). -/
 theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
     (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
-    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → NoCompiler.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
-    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
+    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → NoCompiler.ISA.RV64.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
+    (foot : NoCompiler.ISA.RV64.State → Word → Prop) (regs : NoCompiler.ISA.RV64.State → List NoCompiler.Reg)
     -- checked by the tool: the scans
     (hdead : deadOkX imgL.fetch Dc K Xd = true)
     (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)

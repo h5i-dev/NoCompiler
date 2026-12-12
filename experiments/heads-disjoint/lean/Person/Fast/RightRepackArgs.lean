@@ -1,4 +1,5 @@
 import Person.Fast.RightRepackEntry
+open NoCompiler.ISA.RV64
 
 namespace Person.Fast.RightCellReplay.NextPair
 

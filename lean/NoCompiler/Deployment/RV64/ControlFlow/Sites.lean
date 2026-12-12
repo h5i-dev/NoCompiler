@@ -1,4 +1,5 @@
 import NoCompiler.Deployment.RV64.Entry
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-!

@@ -1,4 +1,5 @@
 import Person.Program.Startup.Evidence
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! Local caller facts for the exact original and final images. The link from
@@ -224,7 +225,7 @@ theorem final_dispatcher_call {s : NoCompiler.ISA.RV64.Mixed.State}
     rfl
   exact ⟨t, .exec (op := .integer (.jalr 1 12 0)) fetch rfl live
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.jalr 1 12 0) s.integer (by decide)) effect, rfl, by
-    simp [t, State.reg, State.setReg, State.setPc, State.upd, Reg.ra]⟩
+    simp [t, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.ra]⟩
 
 private theorem final_int_step {s t : NoCompiler.ISA.RV64.Mixed.State} {raw : BitVec 32} {i : Instr}
     (fetch : fetchSlice s.integer.pc = some (.ordinary, raw))
@@ -245,17 +246,17 @@ theorem final_depthwise_call {s : NoCompiler.ISA.RV64.Mixed.State}
   let t := {u with integer := (u.integer.setReg Reg.ra 0x8f46c).setPc 0x8dbf4}
   have fetch : fetchSlice s.integer.pc = some (.ordinary, 0xffffe097) := by rw [pc]; rfl
   have first : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.auipc 1 0xffffe)) s = some u := by
-    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, pc]
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, pc]
     rfl
   have liveU : u.integer.exit = none := by simpa [u] using live
   have ra : u.integer.reg 1 = 0x8d464#64 := by
-    simp [u, Reg.ra, State.reg_setReg_same]
+    simp [u, Reg.ra, NoCompiler.ISA.RV64.State.reg_setReg_same]
   have second : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.jalr 1 1 1936)) u = some t := by
     simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, ra]
     rfl
   exact ⟨u, t, final_int_step fetch rfl live (by decide) first,
     final_int_step (by rfl) rfl liveU (by decide) second, rfl, by
-      simp [t, Reg.ra, State.reg_setReg_same]⟩
+      simp [t, Reg.ra, NoCompiler.ISA.RV64.State.reg_setReg_same]⟩
 
 /-- Starting with the callback link, ConvEval allocates its 320-byte frame
 and stores the link at offset 312. The saved slot is eight bytes below the
@@ -273,7 +274,7 @@ theorem final_conv_saves_link {s : NoCompiler.ISA.RV64.Mixed.State}
   let v := { u with integer := (u.integer.setMem
     (writeLE u.integer.mem (sp + 312) (0x89f44#64).toNat 8)).setPc 0x8b8fc }
   have uSp : u.integer.reg Reg.sp = sp := by
-    simp [u, Reg.sp, State.reg_setReg_same]
+    simp [u, Reg.sp, NoCompiler.ISA.RV64.State.reg_setReg_same]
   have uLink : u.integer.reg Reg.ra = 0x89f44#64 := by
     simpa [u, show Reg.ra ≠ Reg.sp by decide] using link
   have ulive : u.integer.exit = none := by simpa [u] using live
@@ -289,7 +290,7 @@ theorem final_conv_saves_link {s : NoCompiler.ISA.RV64.Mixed.State}
     rw [pc]
     rfl
   have alloc : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.iop .addi 2 2 0xec0)) s = some u := by
-    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, evalI, pc]
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, evalI, pc]
     change some { s with integer := ((s.integer.setReg Reg.sp
       (s.integer.reg Reg.sp + 0xfffffffffffffec0#64)).setPc 0x8b8f8).setPc 0x8b8f8 } = some u
     rw [show s.integer.reg Reg.sp + 0xfffffffffffffec0#64 = sp by dsimp [sp]; bv_omega]
@@ -297,14 +298,14 @@ theorem final_conv_saves_link {s : NoCompiler.ISA.RV64.Mixed.State}
   have save : NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.store .sd 2 1 312)) u = some v := by
     have value : u.integer.reg 1 = 0x89f44#64 := uLink
     have alignedSlot : aligned (sp + 312) 8 := addr ▸ align
-    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, StOp.width,
+    simp only [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, StOp.width,
       addr, value, alignedSlot, ite_true, Option.map_some]
     rfl
   refine ⟨u, v, final_int_step start rfl live (by decide) alloc,
     final_int_step (by rfl) rfl ulive (by decide) save, rfl, ?_, ?_, ?_⟩
   · simpa [v] using ulive
   · simpa [v, sp] using uSp
-  · simp only [v, State.setPc_reg, State.setMem_reg, State.setPc_mem, State.setMem_mem, uSp]
+  · simp only [v, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.setMem_reg, NoCompiler.ISA.RV64.State.setPc_mem, NoCompiler.ISA.RV64.State.setMem_mem, uSp]
     exact read64_writeLE_same _ _ _
 
 /-- For a reached graph dispatcher call whose registered callback is ConvEval,
@@ -342,7 +343,7 @@ private theorem ret_exec {s : NoCompiler.ISA.RV64.Mixed.State} {dest : Word}
     NoCompiler.ISA.RV64.Mixed.exec .ordinary (.integer (.jalr 0 1 0)) s =
       some {s with integer := s.integer.setPc dest} := by
   simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, show (1 : Reg) = Reg.ra from rfl,
-    ra, align, mask, State.setReg]
+    ra, align, mask, NoCompiler.ISA.RV64.State.setReg]
 
 theorem final_return_to_dispatcher {s : NoCompiler.ISA.RV64.Mixed.State}
     (pc : s.integer.pc = 0x8be48#64) (ra : s.integer.reg Reg.ra = 0x89f44#64)
@@ -400,7 +401,7 @@ private theorem loadLD_step {img : NoCompiler.ISA.RV64.Mixed.Image} {s : NoCompi
     NoCompiler.ISA.RV64.Mixed.Step img Perm.top s
       {s with integer := (s.integer.setReg rd (read64 s.integer.mem (ea s.integer base off))).setPc (s.integer.pc + 4)} := by
   apply NoCompiler.ISA.RV64.Mixed.Step.exec fetch decoded live (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.load .ld rd base off) s.integer (fun impossible => Instr.noConfusion impossible))
-  simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, align, LdOp.width, loadVal, NoCompiler.ISA.RV64.Mixed.Width.bytes]
+  simp [NoCompiler.ISA.RV64.Mixed.exec, NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, align, LdOp.width, loadVal, NoCompiler.ISA.RV64.Mixed.Width.bytes]
   rfl
 
 /-- The restored link is the saved word in the ConvEval frame. A caller proof
@@ -420,7 +421,7 @@ theorem final_restore_ra {s : NoCompiler.ISA.RV64.Mixed.State}
     rw [pc]
     rfl
   · change ((s.integer.setReg Reg.ra _).setPc _).reg Reg.ra = _
-    rw [State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
+    rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide)]
     exact saved
 
 /-- The first dispatcher instruction defines a1 from memory addressed by s0.
@@ -438,7 +439,7 @@ theorem final_dispatcher_load {s : NoCompiler.ISA.RV64.Mixed.State}
   · change s.integer.pc + 4 = 0x89f48#64
     rw [pc]
     rfl
-  · simp [State.reg, State.setReg, State.setPc, State.upd, Reg.a1]
+  · simp [NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.a1]
 
 /-- Original and final execution agree on a1 after the dispatcher load,
 provided the two loads are defined and read the same word. This premise can
@@ -463,7 +464,7 @@ theorem dispatcher_load_agrees {l r : NoCompiler.ISA.RV64.Mixed.State}
     rw [leftPc]
     rfl
   · change ((l.integer.setReg Reg.a1 _).setPc _).reg Reg.a1 = _
-    rw [State.setPc_reg, State.reg_setReg_same _ _ _ (by decide), agree]
+    rw [NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ (by decide), agree]
     exact word
 
 /-- Two exact caller steps eliminate any preexisting a1 difference. The
@@ -518,7 +519,7 @@ theorem other_target_reached_in_model :
   let s := {atCall with integer := forged}
   let t := {s with integer := s.integer.setPc 0x8f470}
   have ra : s.integer.reg Reg.ra = 0x8f470#64 := by
-    simp [s, forged, State.reg, State.setReg, State.setPc, State.upd, Reg.ra]
+    simp [s, forged, NoCompiler.ISA.RV64.State.reg, NoCompiler.ISA.RV64.State.setReg, NoCompiler.ISA.RV64.State.setPc, NoCompiler.ISA.RV64.State.upd, Reg.ra]
   exact ⟨E, s, t, reached, rfl, .exec (op := .integer (.jalr 0 1 0)) original_ret_word rfl live
     (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide)), rfl⟩
 

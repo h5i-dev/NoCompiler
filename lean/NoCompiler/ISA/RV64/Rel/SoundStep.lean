@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.ISA.RV64.Model.Lemmas
+open NoCompiler.ISA.RV64
 
 /-! RV64 symbolic sides represent machine states (`Side.Rep`); the step itself is `Rel/Lowered.lean`. -/
 namespace NoCompiler.Rel

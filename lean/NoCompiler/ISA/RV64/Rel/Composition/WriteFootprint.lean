@@ -1,5 +1,6 @@
 import NoCompiler.Machine.Memory.Frame
 import NoCompiler.ISA.RV64.Rel.Composition.Refinement
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
@@ -108,7 +109,7 @@ theorem reach_after_cut {c : Code} {P : Perm} {D : Dom} {s : State}
       Reach c P D (fun u => Post u ∧ WriteFrame (suffix t) t u) t) :
     Reach c P D (fun u => Post u ∧ Fresh u.mem ∧
       ∃ t, Cut t ∧ WriteFrame (suffix t ++ beforeWrites) s u) s :=
-  reach_effect_bind (memory := State.mem) (Cut := fun (_ : Unit) t => Cut t ∧ Fresh t.mem)
+  reach_effect_bind (memory := NoCompiler.ISA.RV64.State.mem) (Cut := fun (_ : Unit) t => Cut t ∧ Fresh t.mem)
     (Other := fun _ => False) (beforeWrites := fun _ _ => beforeWrites)
     (End := fun (_ : Unit) (_ : Unit) _ u => Post u)
     (OtherEnd := fun _ _ _ => False) (afterWrites := fun _ _ t _ => suffix t)
@@ -134,9 +135,9 @@ theorem step_segment_frame {c : Code} {D : Dom} {s sf : State} {n : Nat} {writes
 
 end NoCompiler.ISA.RV64.Rel
 
-namespace NoCompiler
+namespace NoCompiler.ISA.RV64
 
-open Rel ISA.RV64.Rel
+open NoCompiler.Rel NoCompiler.ISA.RV64.Rel
 
 /-- A summarized call uses the complete callee write permission, including
     its stack region. A smaller claimed footprint requires a checked proof
@@ -191,7 +192,7 @@ theorem VerifiedImg.call_then_frame {α : Type} {c : Code} {Dg D : Dom}
     t.exit = none ∧ t.pc = s.reg Reg.ra ∧ Preserved s t ∧ sp.post a s t ∧ Post a s t
   let Exited (t : State) :=
     t.exit ≠ none ∧ sp.onExit a s t ∧ WriteFrame (sp.perm a s).wr s t
-  reach_effect_bind (memory := State.mem) (Cut := fun (_ : Unit) => Returned)
+  reach_effect_bind (memory := NoCompiler.ISA.RV64.State.mem) (Cut := fun (_ : Unit) => Returned)
     (Other := Exited) (beforeWrites := fun _ _ => writes s)
     (End := fun (_ : Unit) (_ : Unit) t u =>
       Fresh u.mem → WriteFrame (suffix t ++ writes s) s u → Q u)
@@ -208,4 +209,4 @@ theorem VerifiedImg.call_then_frame {α : Type} {c : Code} {Dg D : Dom}
     (fun t ⟨exited, policy, frame⟩ => exit t exited policy frame)
     (fun _ _ _ _ impossible _ => impossible.elim)
 
-end NoCompiler
+end NoCompiler.ISA.RV64

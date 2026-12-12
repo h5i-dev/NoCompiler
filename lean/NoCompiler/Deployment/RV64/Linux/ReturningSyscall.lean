@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.InPlace
 import NoCompiler.ISA.RV64.Model.Lemmas
+open NoCompiler.ISA.RV64
 
 /-! State effects of a returning, non-I/O syscall. The caller supplies the
 addresses where the call may change bytes. A footprint does not describe
@@ -31,7 +32,7 @@ theorem ReturnEffect.reg {writes : Word → Prop} {s t : State}
   calc
     t.reg r = ((s.sysRet result).setMem t.mem : State).reg r := congrArg (·.reg r) eq
     _ = s.reg r := by
-      rw [State.setMem_reg, State.sysRet, State.setPc_reg, State.reg_setReg_other _ _ _ _ other]
+      rw [NoCompiler.ISA.RV64.State.setMem_reg, State.sysRet, NoCompiler.ISA.RV64.State.setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_other _ _ _ _ other]
 
 theorem returnEffect_empty {s t : State} :
     ReturnEffect (fun _ => False) s t ↔ ∃ result, t = s.sysRet result := by

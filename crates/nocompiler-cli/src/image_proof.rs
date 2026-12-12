@@ -183,7 +183,10 @@ fn render(target: Target, elf: &Elf<'_>, start: u64, words: &[u32], namespace: &
         "import NoCompiler.Deployment.Link.RegionSlice\n{imports}\n\nnamespace «{namespace}»\nopen NoCompiler\n"
     );
     let (ty, decoder) = match target {
-        Target::Riscv64 => ("Instr", "NoCompiler.decode"),
+        Target::Riscv64 => {
+            module.push_str("open NoCompiler.ISA.RV64\n");
+            ("Instr", "NoCompiler.ISA.RV64.decode")
+        }
         Target::Aarch64 => {
             module.push_str("open NoCompiler.ISA.AArch64 NoCompiler.ISA.AArch64.Typed\n");
             ("Arm64.Instr ⊕ Ext.Instr", "decodeAll")
@@ -643,8 +646,8 @@ enum PathModel {
 fn render_path(module: &mut String, pcs: &[u64], model: PathModel) {
     let (state, reach, image, pc, live) = match model {
         PathModel::Rv64 => (
-            "NoCompiler.State",
-            "NoCompiler.Reach",
+            "NoCompiler.ISA.RV64.State",
+            "NoCompiler.ISA.RV64.Reach",
             "Code",
             "pc",
             "exit = none",

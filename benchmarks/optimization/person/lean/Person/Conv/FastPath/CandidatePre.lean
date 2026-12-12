@@ -3,6 +3,7 @@ import Person.Generated.Typed.ConvBody
 import NoCompiler.Typed.CapFacts
 import Person.Conv.Guard.Spec
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.ISA.RV64
 
 /-! # The body's precondition at the patch's hand-over
 
@@ -58,14 +59,14 @@ theorem stackB : σB.stack = 2288 := by native_decide
 
 /-- The 112 bytes below `sp` lie in conv's 352-byte stack region. -/
 theorem zone_sub {s : State} {x : Word} (h : (Rel.zoneRegion (s.reg Reg.sp) 112).mem x) :
-    (Spec.stackRegion s 352).mem x := by
-  simp only [Rel.zoneRegion, Spec.stackRegion, Machine.Region.mem] at h ⊢
+    (NoCompiler.ISA.RV64.Spec.stackRegion s 352).mem x := by
+  simp only [Rel.zoneRegion, NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at h ⊢
   bv_omega
 
 /-- **The body's precondition at the hand-over.** -/
 theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     (hpre : σL.Pre T ι F s)
-    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
+    (hlay : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x)
     (hspLo : 2384 ≤ (s.reg Reg.sp).toNat) (hspHi : (s.reg Reg.sp).toNat ≤ 2 ^ 60)
     (hD8 : 8 ≤ ι 13) (hD : ι 13 % 8 = 0) (hOD : ι 14 % 2 = 0) (hOD2 : 2 ≤ ι 14)
     (husp : u.reg Reg.sp = s.reg Reg.sp + (0#64 - 96#64))
@@ -203,7 +204,7 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     · rw [hcj] at hxj
       apply hstack _ hmi x hxi'
       have h := fpSA x hxj
-      simp only [Spec.stackRegion, Machine.Region.mem]
+      simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]
       rw [husp] at h
       bv_omega
     · exact hsep i j hi hj hij hex x hxi' (((other_congr T (List.getElem_mem hj) hcj).1 x).mpr hxj)
@@ -213,11 +214,11 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     by_cases hne : c = cSA
     · subst hne
       have h := fpSA x hx
-      simp only [Spec.stackRegion, Machine.Region.mem]
+      simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem]
       have := hu
       bv_omega
     · have h := hlay c hc x (((other_congr T hc hne).1 x).mpr hx)
-      simp only [Spec.stackRegion, Machine.Region.mem] at h ⊢
+      simp only [NoCompiler.ISA.RV64.Spec.stackRegion, Machine.Region.mem] at h ⊢
       rw [husp]
       bv_omega
   case sz => rw [stackB, hu]; omega
@@ -280,7 +281,7 @@ theorem fp_readable (σ : Sig) (T : TokEnv) {ι : Val} {F : TokFp} {s : State} {
     ((σ.spec T).perm (ι, F) s).readable x := by
   obtain ⟨r, hr, hm⟩ := hx
   refine ⟨r, ?_, hm⟩
-  simp only [Spec.perm, Sig.spec, Sig.readRegions, Sig.writeRegions, List.mem_append,
+  simp only [NoCompiler.ISA.RV64.Spec.perm, Sig.spec, Sig.readRegions, Sig.writeRegions, List.mem_append,
     List.mem_flatMap, List.mem_filter]
   cases h : c.exclusive
   · exact .inl ⟨c, ⟨hc, by simp [h]⟩, hr⟩
@@ -294,8 +295,8 @@ theorem pre_agz (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : S
   have hreg : ∀ r, l.reg r = s.reg r := fun r => by simpa [NoCompiler.ISA.RV64.Lowering.view] using ag.reg r rfl
   have hmem : ∀ x, ¬ Z x → l.mem x = s.mem x := fun x hx => by
     simpa [NoCompiler.ISA.RV64.Lowering.view] using ag.mem x hx
-  have hst : ∀ n, Spec.stackRegion s n = Spec.stackRegion l n := fun n => by
-    simp [Spec.stackRegion, hreg]
+  have hst : ∀ n, NoCompiler.ISA.RV64.Spec.stackRegion s n = NoCompiler.ISA.RV64.Spec.stackRegion l n := fun n => by
+    simp [NoCompiler.ISA.RV64.Spec.stackRegion, hreg]
   refine ⟨fun p hp => (hreg p.1) ▸ hregs p hp, hw, fun c hc => ?_, hsep, fun c hc x hx => ?_, ?_⟩
   · exact Typed.CapW.valid_congr (k := 8) (by decide) (hval c hc)
       (fun x hx => hmem x (hz c hc x hx))

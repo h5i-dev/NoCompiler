@@ -3,6 +3,7 @@ import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Conv.FastPath.Right.Segment
 import Person.Fast.PackDot
 import NoCompiler.Core.ReplaySummary
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 set_option maxRecDepth 60000

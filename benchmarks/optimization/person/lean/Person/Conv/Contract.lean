@@ -6,6 +6,7 @@ import Person.Conv.Compose
 import Person.Conv.FastPath.Kept
 import Person.Conv.FastPath.Reorder.PairCell
 import Person.Conv.Guard.Spec
+open NoCompiler.ISA.RV64
 open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level: the fast path
@@ -50,7 +51,7 @@ abbrev stackZone : Nat := 2400
 /-- **What the caller observes**: the ends agree on the LP64 registers and the pc, and on every
     memory byte outside the stack zone `[sp - 2400, sp)` of the entry state `s`. -/
 def Obs (s l' r' : State) : Prop :=
-  MAgree abiV (fun _ => true) (fun x => (Spec.stackRegion s stackZone).mem x)
+  MAgree abiV (fun _ => true) (fun x => (NoCompiler.ISA.RV64.Spec.stackRegion s stackZone).mem x)
     (NoCompiler.ISA.RV64.Lowering.view l') (NoCompiler.ISA.RV64.Lowering.view r')
 
 /-- **The fast path's entry contract** (the guard true): the LP64 entry (`Entry`: pc, live, `ra`
@@ -64,7 +65,7 @@ def FastPre (T : Typed.TokEnv) (s : State) : Prop :=
   Entry Drc ec s ∧ Person.ConvGuard.Hyp s ∧ Person.ConvGuard.Guard s ∧ Person.ConvGuard.SpHigh s ∧
     Person.ConvGuard.ShiftData s.mem (Rel.regN s 12) (Person.ConvGuard.OD s) ∧
     ∃ a, (σL.spec T).pre a s ∧
-      (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (Spec.stackRegion s 2384).mem x) ∧
+      (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (NoCompiler.ISA.RV64.Spec.stackRegion s 2384).mem x) ∧
       2384 ≤ (s.reg Reg.sp).toNat ∧ (s.reg Reg.sp).toNat ≤ 2 ^ 60
 
 abbrev R : ReorderCert := Person.Generated.Replay.Certificate.replayCert.R
@@ -109,7 +110,7 @@ theorem obs_of_final {s l' r' : State}
       rcases abi_keep q hr with hk | h0 | hg
       · have e := regs q (by simpa using hk)
         simpa [NoCompiler.ISA.RV64.Rel.Lowered.mach, Rel.regN, NoCompiler.ISA.RV64.Lowering.view] using e
-      · subst h0; simp [NoCompiler.ISA.RV64.Lowering.view, State.reg]
+      · subst h0; simp [NoCompiler.ISA.RV64.Lowering.view, NoCompiler.ISA.RV64.State.reg]
       · have e := hgt q hg
         show l'.reg q = r'.reg q
         rw [e.1, e.2]

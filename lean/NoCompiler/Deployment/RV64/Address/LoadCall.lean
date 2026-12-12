@@ -1,5 +1,6 @@
 import NoCompiler.Deployment.RV64.Entry
 import NoCompiler.ISA.RV64.Model.Mem
+open NoCompiler.ISA.RV64
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
@@ -66,11 +67,11 @@ theorem LoadCallFlow.target {img : Image} {Q : Perm} {flow : LoadCallFlow}
   have hb : b.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off) := by
     have hreg : flow.reg ≠ 0 := hn
     by_cases ha' : aligned (ea a.integer flow.base flow.off) LdOp.ld.width
-    · simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, ite_eq_left ha', Option.map_some,
+    · simp only [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, ite_eq_left ha', Option.map_some,
         Option.some.injEq] at run
       rw [← run]
-      simp only [setPc_reg, State.reg_setReg_same _ _ _ hreg, loadVal]
-    · simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.exec, ha'] at run
+      simp only [setPc_reg, NoCompiler.ISA.RV64.State.reg_setReg_same _ _ _ hreg, loadVal]
+    · simp [NoCompiler.ISA.RV64.Mixed.execInteger, NoCompiler.ISA.RV64.exec, ha'] at run
   have hc' : c.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off) :=
     steps_inv (Q := fun t => t.integer.reg flow.reg = read64 a.integer.mem (ea a.integer flow.base flow.off))
       middle hb fun u v _ hu step agree => (preserves_sound (List.all_eq_true.mp hm _ hu) step).trans agree

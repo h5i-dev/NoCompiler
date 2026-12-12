@@ -1,4 +1,5 @@
 import Person.Program.Linux.LoadedWitness
+open NoCompiler.ISA.RV64
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 20000
 
