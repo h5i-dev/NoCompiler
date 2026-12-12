@@ -1,4 +1,4 @@
-import NoCompiler.Core.Abi
+import NoCompiler.Machine.Abi
 import NoCompiler.Core.CallProof
 import NoCompiler.Core.Composition
 import NoCompiler.Core.Driver
