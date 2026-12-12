@@ -1,7 +1,7 @@
 import Person.Conv.FastPath.Block
 import Person.Requant.Shared
 import Person.Requant.Contract
-import NoCompiler.Rel.Reorder.GenSide
+import NoCompiler.Rel.Reorder.Checker
 
 /-! # The conv reorder block's certificate (both sides), as `nocompiler-rel cert explore --emit-replay` emits it for `conv/next4.cert` -/
 
