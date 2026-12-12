@@ -1,15 +1,15 @@
 import NoCompiler.ISA.RV64.Lower
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 
 /-!
 Calls, tail calls and returns of the RV64 typed checker through the shared lowering (M6d).
 
 `jal ra`, `jalr ra`, `jalr zero` (tail calls and `ret`) are checked by interpreting their lowered
-micro-operations (`NoCompiler/RV64/Lower.lean`) with `Generic.Transfer` on a small abstract
+micro-operations (`NoCompiler/RV64/Lower.lean`) with `NoCompiler.Machine.Transfer` on a small abstract
 state: the instruction's pc, what the lowering's temporary holds, whether `ra` was written
 with the return address, and where the pc went. The step's execution, its permissions and its
 successor (`(s.setReg ra (pc + 4)).setPc t` with `t` one of the checked targets) come from the
-lowering's correspondence (`Typed/Sound/Link.lean`, `Generic.Transfer.checkInstruction_sound`);
+lowering's correspondence (`Typed/Sound/Link.lean`, `NoCompiler.Machine.Transfer.checkInstruction_sound`);
 the call rule itself (`Fn.callAt`, `Fn.tailAt`, `Fn.ret`) is applied to the target, as before.
 -/
 namespace NoCompiler.Typed.Link
@@ -48,7 +48,7 @@ def regJump : VExp 64 LReg → Option (Reg × BitVec 12)
   | _ => none
 
 def known (q : LQ) (e : VExp 64 LReg) : Option Word :=
-  Generic.Known.eval (fun _ => none) q.pc (fun _ => none) e
+  NoCompiler.Machine.Known.eval (fun _ => none) q.pc (fun _ => none) e
 
 /-- The temporary: the jump target before the pc changes, cleared after. -/
 def tmpStep (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) (e : VExp 64 LReg) : Option LQ :=
@@ -61,7 +61,7 @@ def tmpStep (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) (e : VExp 64 LReg)
 def guardStep (q : LQ) (c : CExp 64 LReg) : Option LQ :=
   if c = RV64.Lower.aligned4 (.reg none) then
     if q.tmp.any Tgt.aligned then some q else none
-  else if q.jump.isNone && Generic.Known.cond (fun _ => none) q.pc (fun _ => none) c = some true then
+  else if q.jump.isNone && NoCompiler.Machine.Known.cond (fun _ => none) q.pc (fun _ => none) c = some true then
     some q
   else none
 
@@ -83,7 +83,7 @@ def step (tgt : Reg → BitVec 12 → Option Tgt) (q : LQ) : RV64.Lower.Op → O
   | .setPc e => pcStep q e
   | _ => none
 
-def transfer (tgt : Reg → BitVec 12 → Option Tgt) : Generic.Transfer 64 LReg RV64.Lower.Opaque LQ where
+def transfer (tgt : Reg → BitVec 12 → Option Tgt) : NoCompiler.Machine.Transfer 64 LReg RV64.Lower.Opaque LQ where
   step := step tgt
   assume q _ _ := some q
 

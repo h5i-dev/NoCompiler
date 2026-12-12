@@ -1,9 +1,9 @@
-import NoCompiler.Generic.Point
+import NoCompiler.Core.Point
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
 /-!
 Checked point soundness for ARMv7E-M (Thumb-2) functions and linked call stacks,
-instantiating `Generic.FrameMove` and `Generic.reach_frames` (matching AArch64's
+instantiating `NoCompiler.Core.FrameMove` and `NoCompiler.Core.reach_frames` (matching AArch64's
 `A64/Sound/Point.lean` and `A64/Sound/Prog.lean`).
 -/
 
@@ -226,7 +226,7 @@ inductive PointStack (T : TokEnv32) (c : Code) (table : List (Fn × Dom32)) (com
       (below : PointStack T c table component caller rest) :
       PointStack T c table component a (caller :: rest)
 
-/-- Derive `Generic.FrameMove` stack preservation from linked checker evidence for an actual step. -/
+/-- Derive `NoCompiler.Core.FrameMove` stack preservation from linked checker evidence for an actual step. -/
 theorem checkedStackStep {prof : Profile} {T : TokEnv32} {table : List (Fn × Dom32)}
     {D : Dom32} {c : Code} {a : PointFrame} {stack : List PointFrame} {s t : State}
     (bodies : ∀ f d, (f, d) ∈ table → f.check prof c = true)
@@ -234,7 +234,7 @@ theorem checkedStackStep {prof : Profile} {T : TokEnv32} {table : List (Fn × Do
     (links : ∀ f d, (f, d) ∈ table → f.CalleesWith prof c d T (linkedTarget table))
     (point : a.atPoint T s) (step : Step prof c Perm32.top s t) (inside : InD D t)
     (ready : a.Ready T c table) (stackOk : PointStack T c table D a stack) :
-    ∃ b next, Generic.FrameMove (fun _ caller u => caller.atPoint T u) a t stack b next ∧
+    ∃ b next, NoCompiler.Core.FrameMove (fun _ caller u => caller.atPoint T u) a t stack b next ∧
       b.atPoint T t ∧ b.Ready T c table ∧ PointStack T c table D b next := by
   rcases a.checkedStep (bodies _ _ ready.member) (doms _ _ ready.member)
       ready.entry ready.pre ready.prot (links _ _ ready.member) bodies point step with
@@ -253,7 +253,7 @@ theorem checkedStackStep {prof : Profile} {T : TokEnv32} {table : List (Fn × Do
     exact continuation u exited
 
 /-- Machine-prefix soundness for a linked Thumb-2 component with certified frame transitions,
-    instantiating `Generic.reach_frames`. -/
+    instantiating `NoCompiler.Core.reach_frames`. -/
 theorem reach_linked_points {prof : Profile} {f : Fn} {c : Code} {D : Dom32} {T : TokEnv32}
     {ιp : Val} {F : TokFp32} {s0 u : State}
     {suspended : PointFrame → List PointFrame → Prop}
@@ -263,11 +263,11 @@ theorem reach_linked_points {prof : Profile} {f : Fn} {c : Code} {D : Dom32} {T 
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → Step prof c Perm32.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (steps : Core.Steps (Step prof c Perm32.top) (InD D) s0 u) (inside : InD D u) :
     ∃ frame stack, frame.atPoint T u ∧ suspended frame stack := by
   have start : (PointFrame.mk f s0 ιp F D).atPoint T s0 := at_entry_checked checked entry pre
-  exact Generic.reach_frames start initial dispatch steps inside
+  exact NoCompiler.Core.reach_frames start initial dispatch steps inside
 
 /-- Every in-domain state reached from a checked closed program's root activation sits at a
     checked point of some active frame in `Prog.frameTable [] fs`, with a valid call stack. -/

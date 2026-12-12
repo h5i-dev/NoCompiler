@@ -3,7 +3,7 @@ import NoCompiler.Logic.Integer.Constraint
 
 open NoCompiler.Logic
 
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 
 
 /-- Stored scalar type at a checked program point. The register keys belong to the ISA. -/
@@ -21,4 +21,4 @@ abbrev RegsHold {R : Type} {w : Nat} (bindings : List (R × IExpr))
 abbrev FactsHold (facts : List Constr) (values : Val) : Prop :=
   ∀ p ∈ facts, p.holds values
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

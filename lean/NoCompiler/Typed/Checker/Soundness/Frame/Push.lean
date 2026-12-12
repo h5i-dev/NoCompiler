@@ -109,7 +109,7 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
     hI.stackW, hI.spAl, hI.stackLe⟩
   · -- registers
     dsimp only [Fn.framePush]
-    refine Generic.Typed.RegsHold.set hI.regs
+    refine Typed.RegsHold.set hI.regs
       (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
     simp only [State.setPc_reg]
     · rw [show (2 : Reg) = Reg.sp from rfl, State.reg_setReg_same _ _ _ (by decide)]

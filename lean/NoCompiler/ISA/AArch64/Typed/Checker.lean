@@ -1,8 +1,8 @@
-import NoCompiler.Generic.TypedStore
-import NoCompiler.Generic.TypedBindings
-import NoCompiler.Generic.TypedProgram
-import NoCompiler.Generic.TypedMemory
-import NoCompiler.Generic.Typed
+import NoCompiler.Typed.Point.Store
+import NoCompiler.Typed.Point.Bindings
+import NoCompiler.Typed.Point.Program
+import NoCompiler.Typed.Point.Memory
+import NoCompiler.Typed.Point.Basic
 import NoCompiler.ISA.AArch64.Lower.MixedFlow
 import NoCompiler.ISA.AArch64.Lower.VectorAccessFlow
 import NoCompiler.ISA.AArch64.Lower.ScalarFlow
@@ -56,14 +56,14 @@ def Flags.modulus (fl : Flags) : Nat := if fl.w32 then 2 ^ 32 else 2 ^ 64
 
 /-- The type of a program point: registers (a register not listed is any word), facts, the
     flags, and where the entailments get their certificates. -/
-structure Ty extends Generic.Typed.Ty Reg where
+structure Ty extends Typed.Ty Reg where
   flags : Option Flags := none
   certs : CertMode := .search
   /-- The stack: the 8-byte word at `sp₀ + c` (the entry sp) has type `e`, for each `(c, e)`. -/
-  slots : Generic.Typed.Slots Int := []
+  slots : Typed.Slots Int := []
   /-- The 4-byte words: the one at `sp₀ + c` is `e` modulo 2^32, for each `(c, e)` (`int`
       locals of -O0 code). -/
-  slots4 : Generic.Typed.Slots Int := []
+  slots4 : Typed.Slots Int := []
   /-- The vector registers among v8 to v15 whose low halves may differ from their entry values
       (AAPCS64 keeps them; the return needs none). An entry value saved in the stack is a slot
       holding the register's entry variable (`Fn.vVar`). -/
@@ -83,7 +83,7 @@ namespace Ty
 def reg (S : Ty) (r : Reg) : Option IExpr := S.regs.lookup r
 
 def setReg (S : Ty) (r : Reg) (e : IExpr) : Ty :=
-  { S with regs := Generic.Typed.setBinding S.regs r e }
+  { S with regs := Typed.setBinding S.regs r e }
 
 def addFacts (S : Ty) (ps : List Constr) : Ty := { S with facts := ps ++ S.facts }
 
@@ -646,16 +646,16 @@ def spOk (S : Ty) (base : Arm64.Reg) : Bool :=
 /-- The slots after a store of `n` bytes of `v` at `e` in the stack: the overlapped ones go; an
     8-byte store at a known offset becomes a slot. An unknown offset forgets them all. -/
 def slotsAfter (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × IExpr) :=
-  Generic.Typed.Slots.after S.slots 8 (f.offOf e) n v
+  Typed.Slots.after S.slots 8 (f.offOf e) n v
 
 /-- The 4-byte slots after a store of `n` bytes of `v` at `e` in the stack, as `slotsAfter`. -/
 def slots4After (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : List (Int × IExpr) :=
-  Generic.Typed.Slots.after S.slots4 4 (f.offOf e) n v
+  Typed.Slots.after S.slots4 4 (f.offOf e) n v
 
 /-- The capability a load of `n` bytes at `e` uses: held, guard entailed, range entailed. -/
 def capFor (S : Ty) (e : IExpr) (n : Nat) : Bool :=
   (f.caps ++ S.own).any fun c => match c.cap.kind with
-    | .bytes b => Generic.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
+    | .bytes b => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
     | .token _ => false
 
 /-- The type after a load's base write-back, if it has one. -/
@@ -667,7 +667,7 @@ def wbTy (S : Ty) (base : Arm64.Reg) : Option IExpr → Ty
     entailed. -/
 def capForW (S : Ty) (e : IExpr) (n : Nat) : Bool :=
   (f.caps ++ S.own).any fun c => c.cap.exclusive && match c.cap.kind with
-    | .bytes b => Generic.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
+    | .bytes b => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) b e (.lit n)
     | .token _ => false
 
 /-- The points a call may return to: the code, and the address after it when `lastCall`. -/
@@ -681,12 +681,12 @@ def fieldless : Bool :=
     | .token _ => false
 
 /-- A store of `n` bytes of the value `v` at `e` keeps every static capability valid: its fields
-    (if any) are missed or overwritten with their types (`Generic.Typed.fieldsStoreOk`, M6's
+    (if any) are missed or overwritten with their types (`Typed.fieldsStoreOk`, M6's
     shared store rule); no tokens. Every capability without fields passes, so this accepts
     what `fieldless` does. -/
 def storeKeeps (S : Ty) (e : IExpr) (n : Nat) (v : Option IExpr) : Bool :=
   f.caps.all fun c => match c.cap.kind with
-    | .bytes b => Generic.Typed.fieldsStoreOk (f.ent S) 8 b e n v
+    | .bytes b => Typed.fieldsStoreOk (f.ent S) 8 b e n v
     | .token _ => false
 
 /-- A store (`str`, `strb`, `strh`, `stur…`): through x0 to x30, inside a writable capability; the
@@ -1394,7 +1394,7 @@ def succsOk (k : Nat) (S : Ty) (i : Arm64.Instr) : Bool :=
 /-- The bytes `[b, b + n)` lie in a held capability, writable when `w`: guard and range entailed. -/
 def capForN (S : Ty) (b n : IExpr) (w : Bool) : Bool :=
   (f.caps ++ S.own).any fun c => (!w || c.cap.exclusive) && match c.cap.kind with
-    | .bytes x => Generic.Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) x b n
+    | .bytes x => Typed.byteAccessCheck (f.ent S) (f.ent S c.cap.guard) x b n
     | .token _ => false
 
 /-- The register `x_i` (`i < 31`) in the numbering of types. -/
@@ -1591,7 +1591,7 @@ def apartFrom (Dg : Dom) : Bool :=
 
 /-- `f`'s domain: its code and its callees' domains. -/
 def domIn (L : Lib) : Dom :=
-  Generic.Typed.programDomain (f.entry, 4 * f.size) f.callees (fun pc => L.lookup pc)
+  Typed.programDomain (f.entry, 4 * f.size) f.callees (fun pc => L.lookup pc)
 
 /-- Every callee is in the library with the signature `f` uses, its domain apart from `f`. -/
 def callsOk (L : Lib) : Bool :=
@@ -1606,7 +1606,7 @@ namespace Prog
 
 /-- Check the functions in order, callees first; each joins the library of the next. -/
 def check (c : Code) : Lib → List Fn → Bool :=
-  Generic.Typed.checkProgram (fun L f => f.check c && f.callsOk L)
+  Typed.checkProgram (fun L f => f.check c && f.callsOk L)
     (fun L f => (f.entry, f.sig, f.domIn L) :: L)
 
 /-- The library after the functions. -/

@@ -1,7 +1,7 @@
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 import NoCompiler.Logic.BitVec
 
-namespace NoCompiler.Generic.Affine
+namespace NoCompiler.Typed.Affine
 
 open Machine NoCompiler.Logic
 
@@ -96,4 +96,4 @@ theorem evalKnown_sound {w : Nat} {R A : Type} {s : MState w R A} {ι : Val}
     rw [Known.eval_sound hk hp (by simp) computed]
     exact unsigned word
 
-end NoCompiler.Generic.Affine
+end NoCompiler.Typed.Affine

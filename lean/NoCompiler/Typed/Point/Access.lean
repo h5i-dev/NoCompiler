@@ -1,4 +1,4 @@
-import NoCompiler.Generic.TypedMemory
+import NoCompiler.Typed.Point.Memory
 import NoCompiler.Typed.Semantics.CapabilityW
 
 /-!
@@ -7,7 +7,7 @@ address width `w`. An ISA checker decides them with its own entailment; the lemm
 accepted check into the machine facts the access needs: the address is aligned, the access lies
 in the capability's region, and that region is one the signature's permission grants.
 -/
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Machine NoCompiler.Logic
 
 /-- The alignment check of an access at `a`: none needed, or `align ∣ a` entailed. -/
@@ -79,4 +79,4 @@ theorem borrow_sep {σ : Sig} {ι : Val} {F : TokFpW w}
   have := hsep i j hi2 hj2 hij (by rw [hci]; exact hex) x (by rw [hci]; exact hx)
   rwa [hcj] at this
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

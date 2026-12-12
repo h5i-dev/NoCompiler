@@ -1,8 +1,8 @@
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.ISA.RV64.Lower
 import NoCompiler.Machine.MOp.Frame
-import NoCompiler.Generic.Transfer
-import NoCompiler.Generic.Affine
+import NoCompiler.Machine.MOp.Transfer
+import NoCompiler.Typed.Point.Affine
 
 open NoCompiler.Logic
 
@@ -11,10 +11,10 @@ Control transfers and affine register writes of the RV64 typed checker through t
 lowering (M6d): branches, `jal zero`, the affine register writes (`lui`, `auipc`, `addi`,
 `add`, `sub`, `slli`, `shNadd`), the register writes the lowering leaves opaque (by `Fn.arith`),
 loads (into `x0` too, whose lowering loads into the lowering's temporary) and stores are checked by interpreting their lowered micro-operations
-(`NoCompiler/RV64/Lower.lean`) with `Generic.Transfer`, on an abstract state of the type at the
+(`NoCompiler/RV64/Lower.lean`) with `NoCompiler.Machine.Transfer`, on an abstract state of the type at the
 point and the concrete program counter. The soundness of the step (execution, access
 permissions, the successor's pc) comes from the lowering's correspondence
-(`Generic.Transfer.checkInstruction_sound`); only the abstract domain's own transfers are proved
+(`NoCompiler.Machine.Transfer.checkInstruction_sound`); only the abstract domain's own transfers are proved
 here (`Typed/Sound/CtlFlow.lean`).
 -/
 namespace NoCompiler.Typed.CtlFlow
@@ -39,17 +39,17 @@ def brOf : CExp 64 LReg → Option (BrOp × Reg × Reg)
   | _ => none
 
 def known (q : Q) (c : CExp 64 LReg) : Option Bool :=
-  Generic.Known.cond (fun _ => none) q.pc (fun _ => none) c
+  NoCompiler.Machine.Known.cond (fun _ => none) q.pc (fun _ => none) c
 
 /-- The type's integer expression of a lowering register (none for the temporary). -/
 def regIE (S : STy) : LReg → Option IExpr
   | some r => S.reg r
   | none => none
 
-/-- The integer expression of an operand: `Generic.Affine` (add, sub, shifts by a constant,
+/-- The integer expression of an operand: `Typed.Affine` (add, sub, shifts by a constant,
     literals as signed integers, the known pc). -/
 def affine (q : Q) (e : VExp 64 LReg) : Option IExpr :=
-  Generic.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) e
+  Typed.Affine.eval (fun x => .lit x.toInt) (regIE q.S) (.lit q.pc.toNat) e
 
 /-- The checker's own rules the transfers use (defined in Check.lean, after this file). -/
 structure Rules where
@@ -167,7 +167,7 @@ def readsTmp : RV64.Lower.Op → Bool
 
 def step0 (f : Fn) (R : Rules) (q : Q) : RV64.Lower.Op → Option Q
   | .guard c => if known q c = some true then some q else none
-  | .setPc e => (Generic.Known.eval (fun _ => none) q.pc (fun _ => none) e).map fun pc => { q with pc }
+  | .setPc e => (NoCompiler.Machine.Known.eval (fun _ => none) q.pc (fun _ => none) e).map fun pc => { q with pc }
   -- a register write: its affine expression, else a fresh word (`sp` and `x0` are not written
   -- here: the frame rules own `sp`, and a lowering never writes `x0`)
   -- `sp`: only `addi sp, sp, imm`, by the frame rules
@@ -248,7 +248,7 @@ def assume (facts : STy → BrOp → IExpr → IExpr → List Constr × List Con
     | _, _ => some q
   | none => some q
 
-def transfer (f : Fn) (R : Rules) : Generic.Transfer 64 LReg RV64.Lower.Opaque Q where
+def transfer (f : Fn) (R : Rules) : NoCompiler.Machine.Transfer 64 LReg RV64.Lower.Opaque Q where
   step := step f R
   assume := assume R.facts
 

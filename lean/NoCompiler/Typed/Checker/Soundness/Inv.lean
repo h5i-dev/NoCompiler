@@ -36,14 +36,14 @@ def Fn.depthOk (f : Fn) (d : Nat) : Prop := d = 0 ∨ (∃ F, f.frame = some F �
     entry valuation `ι0` and the function's permission `P`. -/
 structure Inv (f : Fn) (T : TokEnv) (P : Perm) (s0 : State) (ι0 : Val)
     (S : STy) (s : State) (ι : Val) (F : TokFp) : Prop where
-  facts : Generic.Typed.FactsHold S.facts ι
-  regs : Generic.Typed.RegsHold S.regs s.reg ι
+  facts : Typed.FactsHold S.facts ι
+  regs : Typed.RegsHold S.regs s.reg ι
   prot : ∀ x ∈ f.protectedVars, ι x = ι0 x
-  valid : Generic.Typed.CapsValid T S.caps ι F s.mem
-  sep : Generic.Typed.CapsSep S.caps ι F
-  stack : Generic.Typed.CapsIn S.caps ι F fun x =>
+  valid : Typed.CapsValid T S.caps ι F s.mem
+  sep : Typed.CapsSep S.caps ι F
+  stack : Typed.CapsIn S.caps ι F fun x =>
     (Spec.stackRegion s0 f.sig.stack).mem x → f.inFrame s0 S.depth x
-  perm : Generic.Typed.CapsPerm S.caps ι F P.readable P.writable
+  perm : Typed.CapsPerm S.caps ι F P.readable P.writable
   ids : (S.caps.map (·.id)).Nodup
   sp : s.reg Reg.sp = s0.reg Reg.sp - BitVec.ofNat 64 S.depth
   live : s.exit = none
@@ -80,7 +80,7 @@ theorem Inv.sub {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S S' 
   simp only [beq_iff_eq] at hdep
   have hh := hI.hyps
   -- every capability of S' refines one of S
-  have hcap : Generic.Typed.Refines T F ι (IExpr.upd ι θ) S.caps S'.caps := by
+  have hcap : Typed.Refines T F ι (IExpr.upd ι θ) S.caps S'.caps := by
     intro c' hc'
     obtain ⟨c, hc, h⟩ := hcaps c' hc'
     exact ⟨c, hc, STy.capSub_sound h hh⟩

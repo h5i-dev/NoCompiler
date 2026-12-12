@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.ValueFlow
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic
+open Machine
 
 def vectorTransfer (update : T → VectorOp → Option T) : Transfer 64 Slot Opaque (ValueFlow T) where
   step q

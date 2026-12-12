@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.AccessFlow
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic
+open Machine
 
 /-- The next access consumes bytes at the current offset of the authorized span. -/
 def groupTransfer (wr : Bool) (total : Nat) : Transfer 64 Slot Opaque Nat where

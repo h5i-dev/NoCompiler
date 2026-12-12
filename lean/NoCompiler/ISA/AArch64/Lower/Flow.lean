@@ -1,9 +1,9 @@
 import NoCompiler.ISA.AArch64.Lower
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 
 namespace NoCompiler.A64.Lower
 
-open Machine Generic
+open Machine
 
 /-- The control-only transfer keeps the whole native frame and tracks changes to
 PC and the scratch register used by the running-state guard. -/

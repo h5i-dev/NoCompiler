@@ -1,6 +1,6 @@
 import NoCompiler.Typed.Language.Basic
 
-namespace NoCompiler.Generic.Typed
+namespace NoCompiler.Typed
 open NoCompiler.Typed NoCompiler.Logic
 
 /-- Stack values indexed by the target frame policy's offset type. -/
@@ -47,4 +47,4 @@ theorem byteAccessCheck_spec {entails : Constr → Bool} {enabled : Bool}
         entails (.le (address.add length) (cap.base.add cap.len)) = true := by
   simp only [byteAccessCheck, Bool.and_eq_true]
 
-end NoCompiler.Generic.Typed
+end NoCompiler.Typed

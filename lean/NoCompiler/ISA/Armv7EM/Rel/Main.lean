@@ -583,7 +583,7 @@ theorem points_of_linked_dispatch {prof : Profile} {f : Fn} {c : Code} {D : Dom3
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → Step prof c Perm32.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (inDomain : ∀ {pc : Addr32} {g}, owner (pc.zeroExtend 64) = some g → D.mem pc)
     (agrees : ∀ {a stack u g}, a.atPoint T u → suspended a stack →
       owner (u.pc.zeroExtend 64) = some g →
@@ -606,7 +606,7 @@ theorem points_of_linked_table {prof : Profile} {f : Fn} {c : Code} {D : Dom32} 
     (initial : suspended ⟨f, s0, ιp, F, D⟩ [])
     (dispatch : ∀ {a stack s t}, InD D s → Step prof c Perm32.top s t →
       a.atPoint T s → suspended a stack → InD D t →
-      ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
+      ∃ b next, NoCompiler.Core.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
     (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, g.byteSize)] D)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
       Machine.Dom.mem [(a.entry, a.byteSize)] p →

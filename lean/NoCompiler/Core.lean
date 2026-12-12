@@ -8,6 +8,7 @@ import NoCompiler.Core.Reach
 import NoCompiler.Core.Refine
 import NoCompiler.Core.RelCall
 import NoCompiler.Core.RelComposition
+import NoCompiler.Core.Point
 
 /-!
 `NoCompiler.Core`: the ISA-independent core (reachability, refinement, equivalence,

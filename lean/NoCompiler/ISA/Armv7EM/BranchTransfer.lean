@@ -1,8 +1,8 @@
 import NoCompiler.ISA.Armv7EM.Lower
-import NoCompiler.Generic.Transfer
+import NoCompiler.Machine.MOp.Transfer
 
 namespace NoCompiler.Armv7em
-open Machine Generic
+open Machine
 
 namespace Lower
 
