@@ -11,6 +11,7 @@ the normalizers' results come from `norm_ok` (Rel/DagNNorm.lean), which needs ev
 within its claimed bound (`bounds_hold`, from the input bounds of the precondition).
 -/
 namespace NoCompiler.ISA.RV64.Rel.DagN
+open NoCompiler.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 open NoCompiler.ISA.RV64.Rel.Dag (DSide inRegion RegionsOk isRet DRep DSide.get_set DSide.set_stores DRep.set)

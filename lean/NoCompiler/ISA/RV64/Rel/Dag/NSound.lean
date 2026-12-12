@@ -9,6 +9,7 @@ input words are within their bounds, every atom of a well-formed table is within
 bound (`bounds_hold`).
 -/
 namespace NoCompiler.ISA.RV64.Rel.DagN
+open NoCompiler.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 open NoCompiler.ISA.RV64.Rel.Dag (DSide inRegion RegionsOk isRet)
