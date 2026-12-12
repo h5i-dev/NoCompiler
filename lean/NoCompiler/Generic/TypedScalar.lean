@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Checker.State
 
 open NoCompiler.Logic
 open NoCompiler.Typed

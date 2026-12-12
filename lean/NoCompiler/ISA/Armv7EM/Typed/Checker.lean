@@ -5,7 +5,7 @@ import NoCompiler.Generic.Typed
 import NoCompiler.ISA.Armv7EM.Typed.Sem
 import NoCompiler.ISA.Armv7EM.BranchTransfer
 import NoCompiler.Generic.Affine
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Checker.State
 import NoCompiler.Core.Rank
 
 /-

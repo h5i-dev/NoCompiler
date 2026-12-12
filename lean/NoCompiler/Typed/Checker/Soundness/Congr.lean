@@ -12,11 +12,6 @@ namespace NoCompiler.Typed
 
 namespace STy
 
-theorem capMaxVar_bytes {c : HCap} {b : BytesCap} (hk : c.cap.kind = .bytes b) :
-    capMaxVar c = max c.cap.guard.maxVar
-      (max b.base.maxVar (max b.len.maxVar (b.fields.foldr (fun f m => max f.ty.maxVar m) 0))) := by
-  simp [capMaxVar, hk]
-
 theorem regsMaxVar_le (S : STy) : S.toTy.regsMaxVar ≤ S.maxVar := by
   unfold maxVar Generic.Typed.Ty.regsMaxVar; omega
 
