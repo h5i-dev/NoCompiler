@@ -40,6 +40,7 @@ The intended workflow, for people and AI agents alike: a Rust checker or inferen
 
 | Page | What |
 | --- | --- |
+| [architecture.md](architecture.md) | the layers of the Lean library and the Rust crates, and their dependency direction |
 | [trust.md](trust.md) | proof modes, trusted base, untrusted tools, hypothesis kinds |
 | [specification/memory-safety.md](specification/memory-safety.md) | step relations, `Reach`/`Exec`, `Spec`, `VerifiedImg`, ⟦σ⟧, adequacy, system calls |
 | [specification/equivalence.md](specification/equivalence.md) | equivalence of two functions, per ISA |
