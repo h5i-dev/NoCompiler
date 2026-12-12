@@ -26,14 +26,7 @@ is how a function's return is observed.
 -/
 namespace NoCompiler
 
-/-! ## Regions and permissions -/
-
-/-- Regions and permissions are the shared 64-bit ones (`isa/shared/NoCompiler/Shared/Mem.lean`). -/
-abbrev Region := Shared.Region 64
-abbrev Perm := Shared.Perm 64
-
-/-- Everything; what the hardware allows a user process, as far as nocompiler models it. -/
-abbrev Perm.top : Perm := Shared.Perm.top 64
+/-! ## Permissions (`Region`, `Perm`, `Perm.top`, `Dom`, `Code` are in `Machine/Word64.lean`) -/
 
 /-- What an instruction at state `s` needs from the permission. -/
 def SysOk (P : Perm) (s : State) : Prop :=
@@ -57,30 +50,11 @@ theorem InstrOk.mono {P Q : Perm} (h : P.le Q) : ∀ {i s}, InstrOk P i s → In
 
 /-! ## The code image -/
 
-/-- The `.text` of a binary: 32-bit words from `base`. -/
-structure Code where
-  base : Word
-  words : Array (BitVec 32)
-
 namespace Code
-def fetch (c : Code) (pc : Word) : Option (BitVec 32) :=
-  let off := (pc - c.base).toNat
-  if off % 4 = 0 then c.words[off / 4]? else none
-
 def instr (c : Code) (pc : Word) : Option Instr := (c.fetch pc).bind decode
-
-/-- `x` is one of the code bytes. -/
-def mem (c : Code) (x : Word) : Prop := (x - c.base).toNat < 4 * c.words.size
-
-/-- Memory holds the image: what the loader establishes before the first
-    instruction runs. -/
-def Loaded (c : Code) (m : Word → Byte) : Prop :=
-  ∀ pc w, c.fetch pc = some w → (read32 m pc).setWidth 32 = w
 end Code
 
 /-! ## Step relations -/
-
-def fetchMem (m : Word → Byte) (pc : Word) : BitVec 32 := (read32 m pc).setWidth 32
 
 /-- The machine. -/
 inductive HwStep : State → State → Prop
@@ -125,10 +99,6 @@ theorem Step.mono {c P Q s s'} (hle : P.le Q) (h : Step c P s s') : Step c Q s s
     exact .sys he hi (InstrOk.mono (i := .ecall) hle hok) hy
 
 /-! ## Reach and Exec -/
-
-/-- A code region, as a list of (start, length in bytes) ranges (`Shared.Dom`). Decidable,
-    so `D pc` for a concrete pc is settled by `decide`. -/
-abbrev Dom := Shared.Dom 64
 
 /-- Every run from `s` stays in `D` (by pc), takes steps allowed by `P`, never gets stuck there,
     terminates, and stops where `Q` holds: the shared `Core.Reach` over `Step c P` with the
