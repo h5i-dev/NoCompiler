@@ -24,6 +24,7 @@ import NoCompiler.Typed.Point.Program
 import NoCompiler.Typed.Point.Scalar
 import NoCompiler.Typed.Point.Slots
 import NoCompiler.Typed.Point.Store
+import NoCompiler.Typed.Semantics.SigCompare
 
 /-!
 `NoCompiler.Typed`: the signature language, its meaning, and the RV64 typed checker with

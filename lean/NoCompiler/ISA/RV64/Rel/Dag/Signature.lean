@@ -27,16 +27,16 @@ open NoCompiler.ISA.RV64.Rel.DagN (DagCertN dagCheckN dagN_sound PreN InputsOk I
 
 /-- The bytes `[off, off + len)` from register `g.1` lie inside byte capability `b`: its base is
     that register's in-register expression, and its length is a literal at least `off + len`. -/
-def capFor (σ : Sig) (g : NoCompiler.ISA.RV64.Rel.Dag.Region) (b : BytesCap) : Bool :=
+def capFor (σ : Sig) (g : NoCompiler.Rel.Dag.Region) (b : BytesCap) : Bool :=
   (σ.inRegs.any fun (r, e) => r.val == g.1 && e == b.base) &&
     b.len.terms.isEmpty && decide ((g.2.1.toNat + g.2.2.1 : Int) ≤ b.len.const)
 
 /-- The region is the top `z` bytes of the signature's stack: `sp − z` for `z` bytes. -/
-def isStack (σ : Sig) (g : NoCompiler.ISA.RV64.Rel.Dag.Region) : Bool :=
+def isStack (σ : Sig) (g : NoCompiler.Rel.Dag.Region) : Bool :=
   g.1 == 2 && g.2.1 == 0 - BitVec.ofNat 64 g.2.2.1 && decide (g.2.2.1 ≤ σ.stack)
 
 /-- Where a region lies: `some none` for the stack, `some (some k)` for capability `k`. -/
-def srcOf (σ : Sig) (g : NoCompiler.ISA.RV64.Rel.Dag.Region) : Option (Option Nat) :=
+def srcOf (σ : Sig) (g : NoCompiler.Rel.Dag.Region) : Option (Option Nat) :=
   if isStack σ g then some none else
     ((List.range σ.entryCaps.length).find? fun k =>
       match σ.entryCaps[k]? with
@@ -53,7 +53,7 @@ def apart (σ : Sig) : Option Nat → Option Nat → Bool
   | none, none => false
 
 /-- Every region has a source, and every pair with a writable member is kept apart. -/
-def sigRegionsOk (σ : Sig) (R : List NoCompiler.ISA.RV64.Rel.Dag.Region) : Bool :=
+def sigRegionsOk (σ : Sig) (R : List NoCompiler.Rel.Dag.Region) : Bool :=
   (List.range R.length).all fun i => (List.range R.length).all fun j =>
     match R[i]?, R[j]? with
     | some g, some h =>
@@ -98,7 +98,7 @@ theorem bytes_fp {ι : Val} {F : TokFp} {c : Cap} {b : BytesCap} (hb : bytesOf c
 /-- A region inside capability `b` (by `capFor`) is inside its footprint. -/
 theorem capFor_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} {c : Cap}
     {b : BytesCap} (hp : σ.Pre T ι F s) (hc : c ∈ σ.entryCaps) (hb : bytesOf c = some b)
-    {g : NoCompiler.ISA.RV64.Rel.Dag.Region} (h : capFor σ g b = true) {x : Word} (hx : inRegion s g x) : c.fp ι F x := by
+    {g : NoCompiler.Rel.Dag.Region} (h : capFor σ g b = true) {x : Word} (hx : inRegion s g x) : c.fp ι F x := by
   obtain ⟨hregs, _, hcaps, _, _, _⟩ := hp
   simp only [capFor, Bool.and_eq_true, List.any_eq_true, beq_iff_eq, decide_eq_true_eq,
     List.isEmpty_iff] at h
@@ -129,7 +129,7 @@ theorem capFor_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} {c
   have := in_cap_bv x (s.reg r) g.2.1 g.2.2.1 (b.len.const).toNat hx (by omega)
   exact this
 
-theorem isStack_mem {s : State} {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Region} (h : isStack σ g = true)
+theorem isStack_mem {s : State} {σ : Sig} {g : NoCompiler.Rel.Dag.Region} (h : isStack σ g = true)
     (hS : σ.stack ≤ (s.reg Reg.sp).toNat) {x : Word} (hx : inRegion s g x) :
     (Spec.stackRegion s σ.stack).mem x := by
   simp only [isStack, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -140,7 +140,7 @@ theorem isStack_mem {s : State} {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Regi
   unfold Spec.stackRegion Machine.Region.mem
   exact in_stack_bv x (s.reg Reg.sp) g.2.2.1 σ.stack hx h3 hS
 
-theorem srcOf_stack {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Region} (h : srcOf σ g = some none) : isStack σ g = true := by
+theorem srcOf_stack {σ : Sig} {g : NoCompiler.Rel.Dag.Region} (h : srcOf σ g = some none) : isStack σ g = true := by
   unfold srcOf at h
   split at h
   · assumption
@@ -148,7 +148,7 @@ theorem srcOf_stack {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Region} (h : src
     obtain ⟨_, _, h⟩ := h
     cases h
 
-theorem srcOf_cap {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Region} {k : Nat} (h : srcOf σ g = some (some k)) :
+theorem srcOf_cap {σ : Sig} {g : NoCompiler.Rel.Dag.Region} {k : Nat} (h : srcOf σ g = some (some k)) :
     ∃ hk : k < σ.entryCaps.length, ∃ b, bytesOf σ.entryCaps[k] = some b ∧ capFor σ g b = true := by
   unfold srcOf at h
   split at h
@@ -165,7 +165,7 @@ theorem srcOf_cap {σ : Sig} {g : NoCompiler.ISA.RV64.Rel.Dag.Region} {k : Nat} 
 
 /-- A region with a source is inside that source's footprint. -/
 theorem src_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} (hp : σ.Pre T ι F s)
-    {g : NoCompiler.ISA.RV64.Rel.Dag.Region} {x : Word} (hx : inRegion s g x) :
+    {g : NoCompiler.Rel.Dag.Region} {x : Word} (hx : inRegion s g x) :
     ∀ {a : Option Nat}, srcOf σ g = some a →
       match a with
       | none => (Spec.stackRegion s σ.stack).mem x
@@ -177,7 +177,7 @@ theorem src_mem {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} (hp :
 
 /-- **The bridge**: a signature's entry condition gives the shared-graph checkers' region
     precondition, for regions that `sigRegionsOk` places inside its capabilities and stack. -/
-theorem sigRegions_ok {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} {R : List NoCompiler.ISA.RV64.Rel.Dag.Region}
+theorem sigRegions_ok {T : TokEnv} {ι : Val} {F : TokFp} {s : State} {σ : Sig} {R : List NoCompiler.Rel.Dag.Region}
     (h : sigRegionsOk σ R = true) (hp : σ.Pre T ι F s) : RegionsOk R s := by
   intro i j hi hj hne hwr x hxi hxj
   have hpair := List.all_eq_true.1 (List.all_eq_true.1 h i (List.mem_range.2 hi)) j (List.mem_range.2 hj)

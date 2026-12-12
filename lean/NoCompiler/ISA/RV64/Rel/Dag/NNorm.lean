@@ -11,9 +11,10 @@ that extends `ds'`, `r` evaluates to `v`.
 namespace NoCompiler.ISA.RV64.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.ISA.RV64.Rel.Dag (sumT eval_const eval_atom eval_add eval_scale eval_sub eval_isConst)
+open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub)
+open NoCompiler.Rel.Dag (sumT eval_isConst)
 
-local notation "L" => NoCompiler.ISA.RV64.Rel.Dag.Lin
+local notation "L" => NoCompiler.Rel.Dag.Lin
 
 set_option linter.unusedSectionVars false
 
@@ -114,7 +115,7 @@ variable (s0 : State) {F : Tab} {B : Inputs} (hw : wfTabN F B = true)
 
 theorem fold_low {n : Nat} (hn : n < 64) : ∀ (hs : List (Nat × L × Word)),
     (∀ hh ∈ hs, vals s0 F hh.1 = hh.2.1.eval (vals s0 F) &&& BitVec.ofNat 64 (2 ^ n - 1)) →
-    ∀ acc : L, (hs.foldl (fun acc h => (acc.sub ((NoCompiler.ISA.RV64.Rel.Dag.Lin.atom h.1).scale h.2.2)).add
+    ∀ acc : L, (hs.foldl (fun acc h => (acc.sub ((NoCompiler.Rel.Dag.Lin.atom h.1).scale h.2.2)).add
         (h.2.1.scale h.2.2)) acc).eval (vals s0 F) =
       acc.eval (vals s0 F) + BitVec.twoPow 64 n * wsum (hs.map fun (hh : Nat × L × Word) => hh.2.2 * (hh.2.1.eval (vals s0 F) >>> n))
   | [], _, acc => by simp [wsum]
@@ -223,13 +224,13 @@ theorem sumT_wsum (v : Nat → Word) : ∀ t : List (Nat × Word), sumT v t = ws
 /-- A linear form is the sum of its words. -/
 theorem lin_wsum (v : Nat → Word) (x : L) :
     x.eval v = wsum (x.t.map (fun p : Nat × Word => p.2 * v p.1) ++ cwords x) := by
-  rw [wsum_append, NoCompiler.ISA.RV64.Rel.Dag.Lin.eval, sumT_wsum]
+  rw [wsum_append, NoCompiler.Rel.Dag.Lin.eval, sumT_wsum]
   unfold cwords; split
   · rename_i h; rw [h]; simp [wsum]
   · simp only [wsum, List.foldr_cons, List.foldr_nil]; bv_omega
 
 theorem single_eval (v : Nat → Word) (p : Nat × Word) : (⟨0, [p]⟩ : L).eval v = p.2 * v p.1 := by
-  simp [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval, sumT]
+  simp [NoCompiler.Rel.Dag.Lin.eval, sumT]
 
 theorem shl_eq (x : Word) (k : Nat) : x <<< k = BitVec.twoPow 64 k * x := by
   rw [BitVec.shiftLeft_eq_mul_twoPow, BitVec.mul_comm]
@@ -489,7 +490,7 @@ theorem rop_step (ds : DS) (op : ROp) (x y : L) :
           exact Sem.same fun _ => by rw [eval_scale, eval_isConst (v := vals s0 F) hx]; rfl
         · exact ih.hOp ds .mul x y
     · obtain ⟨p, e⟩ := mkCarry_spec s0 hw hb ds y (x.sub y)
-      exact ⟨p, fun hF => by rw [e hF, eval_sub]; simp only [evalR]; rw [NoCompiler.ISA.RV64.Rel.Dag.carry_ult]⟩
+      exact ⟨p, fun hF => by rw [e hF, eval_sub]; simp only [evalR]; rw [NoCompiler.Rel.Dag.carry_ult]⟩
     · split
       · exact ih.hAnd ds x y
       · split
@@ -580,7 +581,7 @@ theorem and_step (ds : DS) (x m : L) :
           refine ⟨p, fun hF => ?_⟩
           rw [e hF, hmv, (unfoldLow_spec s0 hw hb (p.trans hF) hn64 hu).1, and_add_mul _ _ hn64]
         · split
-          · generalize hst : List.foldl _ (ds, NoCompiler.ISA.RV64.Rel.Dag.Lin.const 0) x.t = st
+          · generalize hst : List.foldl _ (ds, NoCompiler.Rel.Dag.Lin.const 0) x.t = st
             have key := fold_sem' s0 F
               (fun p : Nat × Word => (p.2 * vals s0 F p.1) &&& BitVec.ofNat 64 (2 ^ n - 1)) ?step hst
             case step =>
@@ -611,7 +612,7 @@ theorem split_step (ds : DS) (x : L) (n : Nat) (hn0 : 0 < n) (hn : n < 64) :
   split
   · rename_i hc
     obtain ⟨_, _, hlen⟩ := hc
-    generalize hst : List.foldl _ (ds, NoCompiler.ISA.RV64.Rel.Dag.Lin.const 0, NoCompiler.ISA.RV64.Rel.Dag.Lin.const 0) x.t = st
+    generalize hst : List.foldl _ (ds, NoCompiler.Rel.Dag.Lin.const 0, NoCompiler.Rel.Dag.Lin.const 0) x.t = st
     have key := fold_sem2' s0 F (fun p : Nat × Word => (p.2 * vals s0 F p.1) >>> n)
       (fun p : Nat × Word => (p.2 * vals s0 F p.1) &&& BitVec.ofNat 64 (2 ^ n - 1)) ?step hst
     case step =>

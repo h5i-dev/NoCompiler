@@ -7,7 +7,7 @@ import NoCompiler.ISA.AArch64.Rel.DagRun
 namespace RelTests.DagRegions
 
 open NoCompiler
-open NoCompiler.ISA.RV64.Rel.Dag (Lin)
+open NoCompiler.Rel.Dag (Lin)
 
 private def rvTab : Array NoCompiler.ISA.RV64.Rel.Dag.Atom := #[.entry 10, .entry 11, .init .ld (.const 0)]
 private def normTab : NoCompiler.ISA.RV64.Rel.DagN.Tab := #[(.entry 10, 0), (.entry 11, 1), (.init .ld (.const 0), 0)]
@@ -15,13 +15,13 @@ private def armTab : Array A64.Rel.Dag.Atom := #[.entry 10, .entry 11, .init .ld
 
 private def addr (i : Nat) (off : Word := 0) : Lin := ⟨off, [(i, 1)]⟩
 
-private abbrev misses (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) (a : Lin) (n : Nat) (b : Lin) (w : Nat)
+private abbrev misses (regions : List NoCompiler.Rel.Dag.Region) (a : Lin) (n : Nat) (b : Lin) (w : Nat)
     (expected : Bool) : Prop :=
   NoCompiler.ISA.RV64.Rel.Dag.misses rvTab regions a n b w = expected ∧
   NoCompiler.ISA.RV64.Rel.DagN.misses normTab regions a n b w = expected ∧
   A64.Rel.Dag.misses armTab regions a n b w = expected
 
-private def separate (writable : Bool) : List NoCompiler.ISA.RV64.Rel.Dag.Region :=
+private def separate (writable : Bool) : List NoCompiler.Rel.Dag.Region :=
   [(10, 0, 8, writable), (11, 0, 8, false)]
 
 example : misses [] (addr 0 8) 8 (addr 0) 8 true := by decide +kernel
@@ -49,10 +49,10 @@ private def D : Dom := [(0x1000, 12)]
 private def rvL : Code := ⟨0x1000, #[0x00c53023, 0x0005b683, 0x00008067]⟩
 private def rvR : Code := ⟨0x1000, #[0x0005b683, 0x00c53023, 0x00008067]⟩
 
-private def rvCheck (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) : Bool :=
+private def rvCheck (regions : List NoCompiler.Rel.Dag.Region) : Bool :=
   NoCompiler.ISA.RV64.Rel.Dag.dagCheck rvL D 0x1000 rvR D 0x1000 { outs := [⟨13, by decide⟩], zone := 0, regions, fuel := 4 }
 
-private def normCheck (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) : Bool :=
+private def normCheck (regions : List NoCompiler.Rel.Dag.Region) : Bool :=
   NoCompiler.ISA.RV64.Rel.DagN.dagCheckN rvL D 0x1000 rvR D 0x1000 { outs := [⟨13, by decide⟩], zone := 0, regions, fuel := 4 }
 
 -- Exercise the RV64 checkers through evaluation; their table machinery is checked in the
@@ -117,17 +117,17 @@ private def readCheck (windows : NoCompiler.ISA.RV64.Rel.DagN.ReadWindows) : Boo
 private def armL : Code := ⟨0x1000, #[0xf9000002, 0xf9400023, 0xd65f03c0]⟩
 private def armR : Code := ⟨0x1000, #[0xf9400023, 0xf9000002, 0xd65f03c0]⟩
 
-private def armCert (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) : A64.Rel.Dag.DAGCert :=
+private def armCert (regions : List NoCompiler.Rel.Dag.Region) : A64.Rel.Dag.DAGCert :=
   { outs := [⟨3, by decide⟩], zone := 0, regions, fuel := 4 }
 
-private def armHints (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) : List Nat :=
+private def armHints (regions : List NoCompiler.Rel.Dag.Region) : List Nat :=
   A64.Rel.Dag.hintsOf armL D 0x1000 armR D 0x1000 (armCert regions)
 
-private def armCheck (regions : List NoCompiler.ISA.RV64.Rel.Dag.Region) : Bool :=
+private def armCheck (regions : List NoCompiler.Rel.Dag.Region) : Bool :=
   A64.Rel.Dag.dagCheckA armL D 0x1000 armR D 0x1000
     { armCert regions with hints := armHints regions }
 
-private def armRegions : List NoCompiler.ISA.RV64.Rel.Dag.Region := [(0, 0, 8, true), (1, 0, 8, false)]
+private def armRegions : List NoCompiler.Rel.Dag.Region := [(0, 0, 8, true), (1, 0, 8, false)]
 
 example : armHints armRegions = [32, 32] := by decide +kernel
 example : armCheck armRegions = true := by decide +kernel

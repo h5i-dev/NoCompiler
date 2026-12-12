@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Symbolic.Dag.Lin
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
@@ -178,11 +179,7 @@ theorem load_agrees {memL memR : Mem} {baseL baseR : Word} {size offset : Nat}
   have reads := bytes.readLE_at fits
   cases op <;> simp_all [loadVal, read8, read16, read32, read64, LdOp.width]
 
-/-- Readable input windows keyed by the entry register that holds each base. -/
-abbrev ReadWindows := List (Nat × Nat)
-
-def windowFits (windows : ReadWindows) (base : Nat) (offset : Word) (op : LdOp) : Bool :=
-  windows.any fun w => w.1 == base && decide (offset.toNat + op.width ≤ w.2)
+export NoCompiler.Rel.Dag (ReadWindows windowFits)
 
 theorem windowFits_sound {windows : ReadWindows} {mL mR : Mem} {rL rR : Nat → Word}
     {base : Nat} {offset : Word} {op : LdOp}

@@ -13,26 +13,26 @@ within its claimed bound (`bounds_hold`, from the input bounds of the preconditi
 namespace NoCompiler.ISA.RV64.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.ISA.RV64.Rel.Dag (sumT DSide inRegion RegionsOk isRet regionOf eval_const eval_atom
-  eval_add eval_scale eval_sub eval_isConst memOf DRep DSide.get_set DSide.set_stores DRep.set
-  writeLE_congr stack_diff)
+open NoCompiler.ISA.RV64.Rel.Dag (DSide inRegion RegionsOk isRet DRep DSide.get_set DSide.set_stores DRep.set)
+open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub)
+open NoCompiler.Rel.Dag (sumT regionOf eval_isConst memOf writeLE_congr stack_diff)
 
 set_option linter.unusedSectionVars false
 
-local notation "L" => NoCompiler.ISA.RV64.Rel.Dag.Lin
+local notation "L" => NoCompiler.Rel.Dag.Lin
 
 theorem baseOf_evalP (s0 : State) {T F : Tab} {B : Inputs} (hw : wfTabN F B = true) (hT : Prefix T F)
     {a : L} {r : Nat} {k : Word} (h : baseOf T a = some (r, k)) :
     a.eval (vals s0 F) = regN s0 r + k :=
-  NoCompiler.ISA.RV64.Rel.Dag.baseOfWith_eval (entryAt_eval s0 hw hT) h
+  NoCompiler.Rel.Dag.baseOfWith_eval (entryAt_eval s0 hw hT) h
 
 theorem misses_spec (s0 : State) {T F : Tab} {B : Inputs} (hw : wfTabN F B = true) (hT : Prefix T F)
-    {R : List NoCompiler.ISA.RV64.Rel.Dag.Region} (hR : RegionsOk R s0) {a b : L} {n w : Nat} (hn : n ≤ 8)
+    {R : List NoCompiler.Rel.Dag.Region} (hR : RegionsOk R s0) {a b : L} {n w : Nat} (hn : n ≤ 8)
     (h : misses T R a n b w = true) :
     ∀ i < n, w ≤ (a.eval (vals s0 F) + BitVec.ofNat 64 i - b.eval (vals s0 F)).toNat :=
-  NoCompiler.ISA.RV64.Rel.Dag.missesWith_spec (entryAt_eval s0 hw hT) hR hn h
+  NoCompiler.Rel.Dag.missesWith_spec (entryAt_eval s0 hw hT) hR hn h
 
-theorem dLoad_spec (s0 : State) {F : Tab} {B : Inputs} (hw : wfTabN F B = true) {R : List NoCompiler.ISA.RV64.Rel.Dag.Region}
+theorem dLoad_spec (s0 : State) {F : Tab} {B : Inputs} (hw : wfTabN F B = true) {R : List NoCompiler.Rel.Dag.Region}
     (hR : RegionsOk R s0) (op : LdOp) (a : L) :
     ∀ (st : List (L × Nat × L)) (ds ds' : DS) (x : L), dLoad B ds R op a st = some (ds', x) →
       Prefix ds.tab ds'.tab ∧ (Prefix ds'.tab F →
@@ -103,7 +103,7 @@ theorem dShN_spec {C : Ctx} (hB : C.B = B) (hN : NormOK s0 F C.B C.rules C.fuel)
     · exact hN.hSrl ds x n
     · exact mk_sem s0 hw ds _ rfl
 
-variable {R : List NoCompiler.ISA.RV64.Rel.Dag.Region} (hR : RegionsOk R s0)
+variable {R : List NoCompiler.Rel.Dag.Region} (hR : RegionsOk R s0)
 include hR
 
 theorem dStep_spec {C : Ctx} (hB : C.B = B) (hRC : C.R = R) (hN : NormOK s0 F C.B C.rules C.fuel)
@@ -266,7 +266,7 @@ theorem dRun_spec {C : Ctx} (hB : C.B = B) (hRC : C.R = R) (hN : NormOK s0 F C.B
             rw [he] at hira
             simp only [Option.map_some, Option.some.injEq] at hira
             have hra : s.reg rs1 + off.signExtend 64 = regN s0 1 := by
-              have := congrArg (NoCompiler.ISA.RV64.Rel.Dag.Lin.eval (vals s0 F)) ht
+              have := congrArg (NoCompiler.Rel.Dag.Lin.eval (vals s0 F)) ht
               rw [eval_add, eval_const, eval_atom, vals_spec s0 hw he, hira, ← hr.2.2.1] at this
               simpa [Atom.eval] using this
             have hrd0 : rd = 0 := Fin.ext hrd
@@ -419,7 +419,7 @@ theorem dagN_sound_effects
             | some e =>
               rw [he] at hti
               simp only [Option.map_some, Option.some.injEq] at hti
-              simp only [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval, sumT]
+              simp only [NoCompiler.Rel.Dag.Lin.eval, sumT]
               rw [vals_spec initial hw he, hti]
               simp [Atom.eval, regN, r.isLt]
           · cases this
@@ -556,7 +556,7 @@ theorem dagCheckNRegions_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : 
   refine ⟨⟨pcOutL, repL.1, repL.2.1⟩, ⟨pcOutR, repR.1, repR.2.1⟩, ?_, ?_, ?_⟩
   · intro reg member
     rw [repL.2.2.1, repR.2.2.1, ← outs reg member]
-    apply NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr
+    apply NoCompiler.Rel.Dag.Lin.eval_congr
     intro atom listed
     exact atomAgrees_sound wf registers memory _ _ (values reg member atom listed)
   · intro x outsideStack

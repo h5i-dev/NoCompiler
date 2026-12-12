@@ -1,6 +1,7 @@
 import NoCompiler.Rel.Checker.Smt
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Typed.Checker.State
+import NoCompiler.Rel.Checker.SigHyps
 
 /-! ISA-independent pieces of certificate inference (untrusted: they only propose, the checker
 decides): loop-cut choices, symbolic samples, affine solving modulo 2^64, refutation tables
@@ -226,5 +227,19 @@ def prodFact (ctrs : List (Nat × List LinW)) (args : List Nat) (target : List L
             ((((LinW.atom (.var u)).smul c1).add
               ((LinW.atom (.rop .mul (.var u) (.var r))).smul c2)).add D).toTm)
       | _ => none
+
+/-- A signature expression as a term over the entry registers (its variables bound by `in`). -/
+def iexprTm (σ : Typed.Sig) (e : Logic.IExpr) : Option Tm := do
+  let ts ← e.terms.mapM fun (k, v) => do
+    let r ← (σ.inRegs.find? fun q => q.2 == Logic.IExpr.var v).map (·.1)
+    pure (Tm.rop .mul (.lit (BitVec.ofInt 64 k)) (.var r.val))
+  pure (ts.foldl (fun acc t => .rop .add acc t) (.lit (BitVec.ofInt 64 e.const)))
+
+def capTms (tm : Logic.IExpr → Option Tm) (cs : List Typed.Cap) : List (Bool × Tm × Tm) :=
+  cs.filterMap fun c => match bytesOf c with
+    | some b => match tm b.base, tm b.len with
+      | some x, some y => some (c.exclusive, x, y)
+      | _, _ => none
+    | none => none
 
 end NoCompiler.Rel

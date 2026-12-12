@@ -10,8 +10,7 @@ DagRun.lean connects the formula to the machine step.
 -/
 namespace NoCompiler.A64.Rel.Dag
 open NoCompiler NoCompiler.Rel Arm64
-open NoCompiler.ISA.RV64.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
-  eval_sub eval_isConst carry_ult carryW_comm)
+open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub Lin insT sumT carryW wrOf memOf eval_isConst carry_ult carryW_comm)
 
 /-- The general checker's step with loads kept as they are. -/
 abbrev tld : LdOp → Tm → Tm → Tm := fun op m a => Tm.ld op m a

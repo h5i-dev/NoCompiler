@@ -757,20 +757,4 @@ theorem check_of_parts_n {c : Code} {n : Nat} (hn : f.size = n)
 
 end Fn
 
-theorem rangeAll_zero (p : Nat → Bool) : (List.range 0).all p = true := rfl
-
-theorem rangeAll_succ {p : Nat → Bool} {n : Nat} (h : (List.range n).all p = true)
-    (hn : p n = true) : (List.range (n + 1)).all p = true := by
-  rw [List.range_succ, List.all_append]; simp [h, hn]
-
-theorem rangeAll_single {p : Nat → Bool} {k : Nat} (h : p k = true) :
-    (List.range' k 1).all p = true := by simpa using h
-
-/-- Join two independently checked consecutive chunks without re-evaluating any check. -/
-theorem rangeAll_join {p : Nat → Bool} {start m n : Nat}
-    (left : (List.range' start m).all p = true)
-    (right : (List.range' (start + m) n).all p = true) :
-    (List.range' start (m + n)).all p = true := by
-  rw [← List.range'_append_1, List.all_append, left, right, Bool.true_and]
-
 end NoCompiler.ISA.RV64.Typed

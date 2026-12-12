@@ -11,16 +11,17 @@ bound (`bounds_hold`).
 namespace NoCompiler.ISA.RV64.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.ISA.RV64.Rel.Dag (sumT insT Region DSide inRegion RegionsOk isRet regionOf eval_const eval_atom
-  eval_add eval_scale eval_sub eval_isConst sumT_congr)
+open NoCompiler.ISA.RV64.Rel.Dag (DSide inRegion RegionsOk isRet)
+open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub)
+open NoCompiler.Rel.Dag (sumT insT Region regionOf eval_isConst sumT_congr)
 
-local notation "L" => NoCompiler.ISA.RV64.Rel.Dag.Lin
+local notation "L" => NoCompiler.Rel.Dag.Lin
 
 theorem Atom.eval_congr (s0 : State) {f g : Nat → Word} (a : Atom) (h : ∀ j ∈ a.refs, f j = g j) :
     a.eval s0 f = a.eval s0 g := by
   cases a with
   | entry r => rfl
-  | init op a => simp only [Atom.eval]; rw [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr _ h]
+  | init op a => simp only [Atom.eval]; rw [NoCompiler.Rel.Dag.Lin.eval_congr _ h]
   | ovf es cs =>
     simp only [Atom.eval, ovfW, sumN]
     congr 3
@@ -31,8 +32,8 @@ theorem Atom.eval_congr (s0 : State) {f g : Nat → Word} (a : Atom) (h : ∀ j 
   | rop op x y | rwop op x y =>
     simp only [Atom.refs, List.mem_append] at h
     simp only [Atom.eval]
-    rw [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr _ (fun j hj => h j (.inl hj)), NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr _ (fun j hj => h j (.inr hj))]
-  | uop op x | sh op x n | shw op x n => simp only [Atom.eval]; rw [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr _ h]
+    rw [NoCompiler.Rel.Dag.Lin.eval_congr _ (fun j hj => h j (.inl hj)), NoCompiler.Rel.Dag.Lin.eval_congr _ (fun j hj => h j (.inr hj))]
+  | uop op x | sh op x n | shw op x n => simp only [Atom.eval]; rw [NoCompiler.Rel.Dag.Lin.eval_congr _ h]
 
 /-! ## Tables -/
 
@@ -119,7 +120,7 @@ theorem cwords_sum (l : L) : sumC (cwords l) = l.c.toNat := by
   · simp
 
 theorem lin_toNat (v : Nat → Word) (l : L) : (l.eval v).toNat = (sumN v l.t + sumC (cwords l)) % 2 ^ 64 := by
-  simp only [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval, BitVec.toNat_add, sumT_toNat, cwords_sum]
+  simp only [NoCompiler.Rel.Dag.Lin.eval, BitVec.toNat_add, sumT_toNat, cwords_sum]
   omega
 
 theorem mul_toNat_le (k w : Word) : (k * w).toNat ≤ k.toNat * w.toNat := by
@@ -138,7 +139,7 @@ theorem sumN_le (v : Nat → Word) (T : Tab) (hb : ∀ i, (v i).toNat ≤ bndAt 
 
 theorem linBound_spec (v : Nat → Word) (T : Tab) (hb : ∀ i, (v i).toNat ≤ bndAt T i) (l : L) :
     (l.eval v).toNat ≤ linBound T l := by
-  unfold linBound NoCompiler.ISA.RV64.Rel.Dag.Lin.upperBound
+  unfold linBound NoCompiler.Rel.Dag.Lin.upperBound
   dsimp only
   split
   · rename_i hs
@@ -188,7 +189,7 @@ theorem entryAt_eval (s0 : State) {T F : Tab} {B : Inputs} (hw : wfTabN F B = tr
 theorem baseOf_eval (s0 : State) {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
     {a : L} {r : Nat} {k : Word} (h : baseOf T a = some (r, k)) :
     a.eval (vals s0 T) = regN s0 r + k :=
-  NoCompiler.ISA.RV64.Rel.Dag.baseOfWith_eval (entryAt_eval s0 hw (Prefix.refl T)) h
+  NoCompiler.Rel.Dag.baseOfWith_eval (entryAt_eval s0 hw (Prefix.refl T)) h
 
 theorem inputBound_spec {B : Inputs} {s : State} (hB : InputsOk B s) (r : Nat) (k : Word) :
     (loadVal .ld s.mem (regN s r + k)).toNat ≤ inputBound B r k := by
@@ -244,7 +245,7 @@ theorem bounds_hold (s0 : State) {T : Tab} {B : Inputs} (hw : wfTabN T B = true)
       split
       · rename_i r k hbase
         have hx : x.eval w = regN s0 r + k := by
-          rw [← NoCompiler.ISA.RV64.Rel.Dag.Lin.eval_congr (f := vals s0 T) x (fun j hj => by simp [w, Atom.refs, hj]),
+          rw [← NoCompiler.Rel.Dag.Lin.eval_congr (f := vals s0 T) x (fun j hj => by simp [w, Atom.refs, hj]),
             baseOf_eval s0 hw hbase]
         simp only [Atom.eval, hx]
         exact Nat.le_min.2 ⟨inputBound_spec hB r k, toNat_le_top _⟩
@@ -283,7 +284,7 @@ theorem sumC_append (a b : List Word) : sumC (a ++ b) = sumC a + sumC b := by
 
 /-- The carry of `q + d` as overflows of their words. -/
 theorem carry_ovf (v : Nat → Word) (q d : L) :
-    NoCompiler.ISA.RV64.Rel.Dag.carryW (q.eval v) (d.eval v) =
+    NoCompiler.Rel.Dag.carryW (q.eval v) (d.eval v) =
       ovfW v (q.t ++ d.t) (cwords q ++ cwords d) - ovfW v q.t (cwords q) - ovfW v d.t (cwords d) := by
   simp only [ovfW, sumN_append, sumC_append]
   generalize hQ : sumN v q.t + sumC (cwords q) = Q
@@ -292,7 +293,7 @@ theorem carry_ovf (v : Nat → Word) (q d : L) :
   have hd : (d.eval v).toNat = D % 2 ^ 64 := by rw [lin_toNat, hD]
   have e : sumN v q.t + sumN v d.t + (sumC (cwords q) + sumC (cwords d)) = Q + D := by omega
   rw [e, ← ofNat_sub_sub (carry_nat Q D).2, ← (carry_nat Q D).1]
-  simp only [NoCompiler.ISA.RV64.Rel.Dag.carryW, hq, hd, bool64]
+  simp only [NoCompiler.Rel.Dag.carryW, hq, hd, bool64]
   split
   · rename_i h; simp only [decide_eq_true_eq] at h
     rw [show (Q % 2 ^ 64 + D % 2 ^ 64) / 2 ^ 64 = 1 by
@@ -340,7 +341,7 @@ include hb in
 theorem mkCarry_spec (ds : DS) (q d : L) :
     Prefix ds.tab (mkCarry B ds q d).1.tab ∧
       (Prefix (mkCarry B ds q d).1.tab F →
-        (mkCarry B ds q d).2.eval (vals s0 F) = NoCompiler.ISA.RV64.Rel.Dag.carryW (q.eval (vals s0 F)) (d.eval (vals s0 F))) := by
+        (mkCarry B ds q d).2.eval (vals s0 F) = NoCompiler.Rel.Dag.carryW (q.eval (vals s0 F)) (d.eval (vals s0 F))) := by
   unfold mkCarry
   obtain ⟨h1, e1⟩ := mkOvf_spec s0 hw hb ds (q.t ++ d.t) (cwords q ++ cwords d)
   obtain ⟨h2, e2⟩ := mkOvf_spec s0 hw hb (mkOvf B ds (q.t ++ d.t) (cwords q ++ cwords d)).1 q.t (cwords q)
@@ -400,7 +401,7 @@ theorem single_spec {T : Tab} (hT : Prefix T F) {l : L} {a : Atom} (h : single T
       | some e =>
         rw [he] at h; simp only [Option.map_some, Option.some.injEq] at h
         simp only [beq_iff_eq] at hc
-        simp only [NoCompiler.ISA.RV64.Rel.Dag.Lin.eval, ht, hc, sumT, hk]
+        simp only [NoCompiler.Rel.Dag.Lin.eval, ht, hc, sumT, hk]
         rw [vals_spec s0 hw (hT _ _ he), h]
         simp [BitVec.zero_add, BitVec.one_mul]
     · cases h

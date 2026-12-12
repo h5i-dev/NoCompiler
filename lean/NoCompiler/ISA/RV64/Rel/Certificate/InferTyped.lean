@@ -30,12 +30,6 @@ def iexprAt (side : Bool) (f : Fn) (S : STy) (e : IExpr) : Option Tm := do
   pure (ts.foldl (fun acc t => .rop .add acc t) (.lit (BitVec.ofInt 64 e.const)))
 
 /-- Byte capabilities as terms. -/
-def capTms (tm : IExpr → Option Tm) (cs : List Cap) : List (Bool × Tm × Tm) :=
-  cs.filterMap fun c => match bytesOf c with
-    | some b => match tm b.base, tm b.len with
-      | some x, some y => some (c.exclusive, x, y)
-      | _, _ => none
-    | none => none
 
 def capCands (tm : IExpr → Option Tm) (cs : List Cap) : List Tm :=
   let bs := capTms tm cs

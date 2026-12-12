@@ -63,8 +63,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Values
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.WordFacts
 import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.ISA.RV64.Typed.SemPartial
-import NoCompiler.ISA.RV64.Typed.SigCompare
 
 /-!
-`NoCompiler.ISA.RV64.Typed`: the RV64 typed checker (Checker, its soundness, Sem, SemPartial, SigCompare) on the ISA-independent `NoCompiler.Typed`. Entry module: imports every RV64 typed module.
+`NoCompiler.ISA.RV64.Typed`: the RV64 typed checker (Checker, its soundness, Sem, SemPartial) on the ISA-independent `NoCompiler.Typed`. Entry module: imports every RV64 typed module.
 -/
