@@ -2,7 +2,7 @@ import NoCompiler.Core.RelComposition
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 The RV64 relational and typed checkers' theorems as `Core.RegionRefines`

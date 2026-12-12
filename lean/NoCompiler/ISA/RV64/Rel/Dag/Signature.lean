@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Rel.Dag.NRun
 import NoCompiler.Typed.Checker.Soundness
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # From a typed signature to the shared-graph checkers' regions

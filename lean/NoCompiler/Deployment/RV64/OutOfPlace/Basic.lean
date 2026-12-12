@@ -3,7 +3,7 @@ import NoCompiler.Deployment.RV64.MultiRegion
 import NoCompiler.Deployment.AArch64.Scan
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # Out-of-place and hot-patch replacement on non-contiguous domains

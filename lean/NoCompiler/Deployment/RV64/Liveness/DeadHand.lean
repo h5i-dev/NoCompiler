@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.Liveness.Dead
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # A typed region whose path check uses goals proved by hand

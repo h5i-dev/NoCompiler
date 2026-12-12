@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Rel.Replacement.Checker
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Composition.Safe
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 namespace NoCompiler.ISA.AArch64.Rel.Replacement.Context
 open NoCompiler.Rel

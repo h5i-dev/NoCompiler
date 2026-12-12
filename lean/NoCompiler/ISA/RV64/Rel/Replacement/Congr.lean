@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 RV64 **congruence modulo a memory zone** `Z` (whole-program replacement with differing bytes,

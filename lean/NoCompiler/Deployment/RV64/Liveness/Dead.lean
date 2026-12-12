@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.Sys
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # Dead registers after the replaced region

@@ -2,7 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.Typed.SigCompare
 import NoCompiler.Rel.Checker.SigHyps
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-
 The certificate's entry facts from a function's typed signature.

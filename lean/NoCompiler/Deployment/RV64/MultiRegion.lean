@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.InPlace
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Whole-program replacement in place on the mixed-width RV64 machine with **several replaced

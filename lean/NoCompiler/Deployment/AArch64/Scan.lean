@@ -5,7 +5,7 @@ import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # AArch64 whole-program scans, region certificate bridge, and L4 discharge lemmas

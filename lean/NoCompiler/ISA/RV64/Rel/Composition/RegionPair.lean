@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 A relational entry identifies regions by their typed byte capabilities.

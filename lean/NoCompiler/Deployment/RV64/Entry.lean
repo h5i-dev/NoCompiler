@@ -1,6 +1,6 @@
 import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Discharging **H-entry** of the table-free mixed replacement (docs/specification/replacement.md) by

@@ -2,7 +2,7 @@ import NoCompiler.Deployment.RV64.Liveness.DeadStack
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # An out-of-place typed region with a stack zone
