@@ -100,17 +100,17 @@ theorem exec_trace {i : Instr} {s s' : State} (h : exec i s = some s') : s'.trac
 
 /-- RV64 with the event trace fixed to `tr`. -/
 def traceMach (tr : List Event) : Gen.Mach :=
-  NoCompiler.ISA.RV64.Rel.Gen.withInvariant NoCompiler.ISA.RV64.Rel.Lowered.mach (fun u => u.trace = tr) (fun _ _ => Iff.rfl)
+  NoCompiler.Rel.Gen.withInvariant NoCompiler.ISA.RV64.Rel.Lowered.mach (fun u => u.trace = tr) (fun _ _ => Iff.rfl)
 
 theorem traceSym (tr : List Event) : Gen.Sym (traceMach tr) NoCompiler.ISA.RV64.Rel.Lowered.isa :=
-  NoCompiler.ISA.RV64.Rel.Gen.sym_withInvariant NoCompiler.ISA.RV64.Rel.Lowered.sym _ (by
+  NoCompiler.Rel.Gen.sym_withInvariant NoCompiler.ISA.RV64.Rel.Lowered.sym _ (by
     intro c ld ρ σ s t p _ hrep hp _ _ hstep hres hinv
     cases hstep with
     | exec _ _ _ hx => exact (exec_trace hx).trans hinv
     | sys _ hi _ _ =>
       have hsp : s.pc = p := by have := hrep.1; rw [hp] at this; exact this
       rw [hsp] at hi
-      simp only [NoCompiler.ISA.RV64.Rel.Lowered.isa, NoCompiler.ISA.RV64.Rel.Lowered.symL, hi, NoCompiler.ISA.RV64.Rel.Lowered.stepL, NoCompiler.ISA.RV64.Rel.Gen.represented] at hres)
+      simp only [NoCompiler.ISA.RV64.Rel.Lowered.isa, NoCompiler.ISA.RV64.Rel.Lowered.symL, hi, NoCompiler.ISA.RV64.Rel.Lowered.stepL, NoCompiler.Rel.Gen.represented] at hres)
 
 /-! ### Machine states -/
 
@@ -118,8 +118,8 @@ theorem genRegN (tr : List Event) (u : State) (r : Nat) :
     Gen.regN (M := traceMach tr) u r = regN u r := by
   unfold Gen.regN
   by_cases h : r < 32
-  · simp [h, traceMach, NoCompiler.ISA.RV64.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach]
-  · simp [h, regN, traceMach, NoCompiler.ISA.RV64.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach]
+  · simp [h, traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach]
+  · simp [h, regN, traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach]
 
 /-- A represented state, in the RV64 representation (`x0` reads `.lit 0`). -/
 theorem sideRep_of_rep {tr : List Event} {ρ : Env} {σ : Side} {u : State}
@@ -132,7 +132,7 @@ theorem sideRep_of_rep {tr : List Event} {ρ : Env} {σ : Side} {u : State}
     simp [Side.get, State.reg]
   · have := regs r.val r.isLt
     simp only [Side.get, h0, ↓reduceIte]
-    simpa [traceMach, NoCompiler.ISA.RV64.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach, regN, Gen.get] using this
+    simpa [traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach, regN, Gen.get] using this
 
 theorem run_gen {tr : List Event} {c : Code} {D : Dom} {s s' : State} (h : Run c D s s') :
     Core.Run ((traceMach tr).step c) ((traceMach tr).inD D) s s' := by
@@ -170,7 +170,7 @@ theorem uniFacts_sound {X : Cert} {cL cR : Code} {DL DR : Dom} {s t : State}
   have hwR : ∀ r, env.h true r = regN v r := fun r => (hhR r).trans (genRegN _ v r)
   have hw : ∀ i, i < 32 → env.w i = regN s i := fun i hi => by
     have := ctx.regs i hi
-    simpa [traceMach, NoCompiler.ISA.RV64.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach] using this
+    simpa [traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach] using this
   unfold Cut.uniFacts at hf
   obtain ⟨f0, hf0, rfl⟩ := List.mem_map.1 hf
   rw [Tm.B, substHv_eval rL rR hwL hwR]
@@ -239,7 +239,7 @@ theorem checkWith_sound_env {dec : Path → Tm → Option Bool} (hdec : DecSound
   refine ⟨pc, ?_, trL.trans trR.symm, fun q hq => ?_, fun x hx => mem x hx⟩
   · exact liveL.trans liveR.symm
   · have := regs q (List.mem_append_left _ hq)
-    simpa [M, traceMach, NoCompiler.ISA.RV64.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach, regN] using this
+    simpa [M, traceMach, NoCompiler.Rel.Gen.withInvariant, NoCompiler.ISA.RV64.Rel.Lowered.mach, regN] using this
 
 /-- **Soundness with a zone.** An accepted certificate: from a left entry state `s` and a right
     one `t` that differs from it only in the `X.entryZone` bytes below `sp`, two finished runs end

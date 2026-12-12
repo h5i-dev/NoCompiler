@@ -127,7 +127,7 @@ theorem bumpExec (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
 theorem regionRef (b : Bool) (T : Typed.TokEnv) :
     RegionRefines (A64.Step (code b) top) (A64.Step (code (!b)) top)
       (A64.InD region) (A64.InD region)
-      (NoCompiler.ISA.RV64.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+      (NoCompiler.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
         cert region region 0x210130 0x210130
         (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)) :=
   NoCompiler.ISA.AArch64.Rel.Replacement.Checker.regionRefines_of_checkV (checked b) trivial (bumpMeets (!b) T)
@@ -159,11 +159,11 @@ private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State
   have rightLimits := noFootprint (σ := (bump (!b)).sig)
     (by cases b <;> rfl) (by cases b <;> rfl) T (regionArgs r) r (code (!b))
   have retOut : ¬ region.mem (A64.xr l 30) := entryL.ret
-  have rin : (NoCompiler.ISA.RV64.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+  have rin : (NoCompiler.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
       cert region region 0x210130 0x210130
       (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)).Rin l r :=
     ⟨entry, running, trivial, retOut, retOut, entryL.retAligned, entry ▸ split,
-      by simp [NoCompiler.ISA.RV64.Rel.Gen.PreSplit, cert],
+      by simp [NoCompiler.Rel.Gen.PreSplit, cert],
       ⟨regionArgs r, entryR, regionPre (!b) T r, rightLimits.1, rightLimits.2⟩⟩
   have executes := bumpExec b T l entryL
   obtain ⟨v, rv, obs⟩ := (regionRef b T).matchRun rin (executes.mono (fun _ _ => trivial)) u run

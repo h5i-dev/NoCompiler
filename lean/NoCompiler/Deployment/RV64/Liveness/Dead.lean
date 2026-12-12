@@ -1,6 +1,8 @@
 import NoCompiler.Deployment.RV64.Sys
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 # Dead registers after the replaced region
 
@@ -20,7 +22,7 @@ reads, `linuxRegs`, and resumes at `pc + 4` unless the process exits) and an inp
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)

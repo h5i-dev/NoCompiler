@@ -4,6 +4,8 @@ import NoCompiler.ISA.RV64.Mixed.Process
 import NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 Whole-program replacement **in place on the mixed-width RV64 machine** (compressed and ordinary
 instructions, floating-point registers: `Rel/RV64Mixed`, C's lowering `Rel/RV64MixedLower`),
@@ -20,7 +22,7 @@ steps from fetches that agree, when the step's reads miss `Z`.
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa liftOp liftOps)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)

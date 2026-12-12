@@ -4,7 +4,7 @@ import Person.Fast.FirstCellInputs
 /-! Entry pointer words saved by the original prelude, as consumed by
 the repeated left cell. -/
 namespace Person.Fast.LeftSharedSlots
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse
 open Person.ConvFinal (cLc)
 open FirstCellInputs (blockWords)

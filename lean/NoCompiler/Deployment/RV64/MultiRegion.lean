@@ -1,6 +1,8 @@
 import NoCompiler.Deployment.RV64.InPlace
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 Whole-program replacement in place on the mixed-width RV64 machine with **several replaced
 regions** (docs/specification/replacement.md). This generalizes `Rel/ReplaceMixed` (one region, `refineM`)
@@ -26,7 +28,7 @@ The domains must be disjoint (or equal: a region listed twice is harmless).
 -/
 namespace NoCompiler.Deployment.RV64.MultiRegion
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64 NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.Rel.RV64Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks regionDL regionDR outsAll)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)

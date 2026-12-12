@@ -110,9 +110,9 @@ partial def proveSplit (ty : Expr) : TacticM Expr := do
   | some ``NoCompiler.ISA.RV64.Rel.checkVH => hyps ``NoCompiler.ISA.RV64.Rel.checkVH_of_parts ty
   | some ``NoCompiler.ISA.RV64.Rel.checkV => hyps ``NoCompiler.ISA.RV64.Rel.checkV_of_parts ty
   | some ``NoCompiler.ISA.RV64.Rel.checkWith => hyps ``NoCompiler.ISA.RV64.Rel.checkWith_of_parts ty
-  | some ``NoCompiler.ISA.RV64.Rel.Gen.checkSegWith => byPosition ``NoCompiler.ISA.RV64.Rel.Gen.checkSegWith_of_parts ty
+  | some ``NoCompiler.Rel.Gen.checkSegWith => byPosition ``NoCompiler.ISA.RV64.Rel.Gen.checkSegWith_of_parts ty
   | some ``NoCompiler.ISA.RV64.Rel.Gen.segRight => byPosition ``NoCompiler.ISA.RV64.Rel.Gen.segRight_of_parts ty
-  | some ``NoCompiler.ISA.RV64.Rel.Gen.checkPairUsing =>
+  | some ``NoCompiler.Rel.Gen.checkPairUsing =>
     let args := lhs.getAppArgs
     -- `checkPairUsing I dec checks X cr σL σR P`: two returns under the default checks
     let σL := args[args.size - 3]!

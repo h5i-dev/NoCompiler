@@ -26,8 +26,8 @@ private theorem runningSymbolic :
   | dead => simp [hres, represented] at hrepresented
   | stuck => simp [hres, represented] at hrepresented
 
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.sym_withInvariant
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.finalWithInvariant
+#print axioms NoCompiler.Rel.Gen.sym_withInvariant
+#print axioms NoCompiler.Rel.Gen.finalWithInvariant
 #print axioms runningSymbolic
 
 end RelTests.MOpPreservedState

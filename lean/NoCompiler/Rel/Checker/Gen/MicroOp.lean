@@ -22,21 +22,21 @@ def Result.finish {S : Type} (result : Result NoCompiler.Rel.Tm S)
     | some t', some f' => .fork c t' f'
     | _, _ => .stuck
 
-theorem Result.covers_finish {Img DomT S : Type} (M : NoCompiler.ISA.RV64.Rel.Gen.Mach Img DomT)
+theorem Result.covers_finish {Img DomT S : Type} (M : NoCompiler.Rel.Gen.Mach Img DomT)
     {ρ : NoCompiler.Rel.Env} {ra : Nat} {t : M.S} {post : S → Prop}
     {result : Result NoCompiler.Rel.Tm S} {finish : S → Option NoCompiler.Rel.Side}
-    (hfinish : ∀ {q side}, post q → finish q = some side → NoCompiler.ISA.RV64.Rel.Gen.Rep M ra ρ side t)
+    (hfinish : ∀ {q side}, post q → finish q = some side → NoCompiler.Rel.Gen.Rep M ra ρ side t)
     (hresult : result.covers (fun c => c.B ρ) post) :
-    NoCompiler.ISA.RV64.Rel.Gen.Covers M ra ρ t (result.finish finish) := by
+    NoCompiler.Rel.Gen.Covers M ra ρ t (result.finish finish) := by
   cases result with
   | stuck => exact True.intro
   | next q =>
     cases hq : finish q with
-    | none => simp [Result.finish, hq, NoCompiler.ISA.RV64.Rel.Gen.Covers]
-    | some side => simpa [Result.finish, hq, NoCompiler.ISA.RV64.Rel.Gen.Covers] using hfinish hresult hq
+    | none => simp [Result.finish, hq, NoCompiler.Rel.Gen.Covers]
+    | some side => simpa [Result.finish, hq, NoCompiler.Rel.Gen.Covers] using hfinish hresult hq
   | fork c q r =>
     cases hq : finish q <;> cases hr : finish r <;>
-      simp only [Result.finish, hq, hr, NoCompiler.ISA.RV64.Rel.Gen.Covers] <;> try trivial
+      simp only [Result.finish, hq, hr, NoCompiler.Rel.Gen.Covers] <;> try trivial
     cases hcond : c.B ρ with
     | false => exact Or.inr ⟨rfl, hfinish (by simpa [Result.covers, hcond] using hresult) hr⟩
     | true => exact Or.inl ⟨rfl, hfinish (by simpa [Result.covers, hcond] using hresult) hq⟩

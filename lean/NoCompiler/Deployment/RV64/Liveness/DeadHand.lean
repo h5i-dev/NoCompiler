@@ -1,6 +1,8 @@
 import NoCompiler.Deployment.RV64.Liveness.Dead
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 # A typed region whose path check uses goals proved by hand
 
@@ -21,7 +23,7 @@ New lemmas only: no checker changes.
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 /-- `checkV_soundZ` with goals proved by hand. -/
 theorem checkVH_soundZ {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs : HandRefs}
@@ -81,7 +83,7 @@ end NoCompiler.Deployment.RV64
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf regionDL regionDR)
 
 /-- **A typed region checked with goals proved by hand gives its region equivalence**, observing

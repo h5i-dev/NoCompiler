@@ -4,7 +4,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the input-shape fields across the checked candidate setup. -/
 namespace Person.Fast.SetupShape
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)

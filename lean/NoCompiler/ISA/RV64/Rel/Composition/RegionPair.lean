@@ -1,6 +1,8 @@
 import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Mem
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 A relational entry identifies regions by their typed byte capabilities.
 The regions' addresses are evaluated separately. Only the length and
@@ -8,7 +10,7 @@ corresponding bytes are compared.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 structure RegionPair where
   left : Nat

@@ -2,6 +2,8 @@ import NoCompiler.Core.RelComposition
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 The RV64 relational and typed checkers' theorems as `Core.RegionRefines`
 (docs/specification/replacement.md): the adapter through which a checked region pair enters the
@@ -17,7 +19,7 @@ soundness theorems (`Rel/ReplaceGen.lean`), not through copies of this file.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 /-- Running inside the code domain `D`. -/
 def inDom (D : Dom) (s : State) : Prop := D.mem s.pc ∧ s.exit = none

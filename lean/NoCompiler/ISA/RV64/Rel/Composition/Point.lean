@@ -7,6 +7,8 @@ import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Generic.Point
 
+open NoCompiler.Logic hiding Cert
+
 /-
 The type checker's types at every point, for the relational checker.
 
@@ -25,7 +27,7 @@ The type checker's types at every point, for the relational checker.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 /-! ## Every reachable point satisfies its type -/
 
@@ -443,7 +445,7 @@ end NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 /-- No entry capability of the signature says anything about memory contents (byte ranges
     without fields): its entry conditions do not read memory. -/

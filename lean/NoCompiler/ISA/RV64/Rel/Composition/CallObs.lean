@@ -1,6 +1,8 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.Typed.Checker.Soundness.Prog
 
+open NoCompiler.Logic hiding Cert
+
 /-
 The type checker's guarantees at calls and returns, exported (review 11ea12de points 3 and 2).
 
@@ -30,7 +32,7 @@ checker knows at every call and `ret` without re-checking the program.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed
 
 section defs
 variable (c : Code) (A : Word → State → Prop) (J : Word → List Word)

@@ -3,7 +3,7 @@ import NoCompiler.ISA.RV64.Rel.Replacement.Context
 import NoCompiler.Typed.Checker.Soundness.Prog
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Safety beside equivalence for an RV64 whole-program replacement (P1-E 1, docs/specification/replacement.md

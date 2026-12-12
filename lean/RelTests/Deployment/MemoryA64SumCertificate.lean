@@ -32,7 +32,7 @@ private def armSumExtend (left right : Rel.Side) (p : Rel.Path) : Rel.Path :=
   armSumRead.extend armSumDec left right [0] [0,9] p
 
 private def armSumCheckIndependent : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.checkWithUsing A64.Rel.isa armSumDec armSumExtend []
+  NoCompiler.Rel.Gen.checkWithUsing A64.Rel.isa armSumDec armSumExtend []
     armSumL (body armSumL) armSumR (body armSumR) armSumIndependentCert
     (Rel.entrySide leftBase) armSumRightStart
 
@@ -42,36 +42,36 @@ theorem armSumCheckCertified : armSumCheckIndependent = true := by decide +kerne
 private theorem armSumPreserve (C : Rel.Cut) (cr : List (Nat × Rel.Tm))
     (a b : Rel.Side) (ρ : Rel.Env) (uL uR : Arm64.State)
     (member : C ∈ armSumIndependentCert.cuts) (memory : armSumRead.Holds ρ) :
-    armSumRead.Holds (NoCompiler.ISA.RV64.Rel.Gen.startEnv (M := A64.Rel.mach)
-      (ρ.cutUsing (NoCompiler.ISA.RV64.Rel.Gen.pin C cr a b) (C.memories a b)) uL uR) := by
+    armSumRead.Holds (NoCompiler.Rel.Gen.startEnv (M := A64.Rel.mach)
+      (ρ.cutUsing (NoCompiler.Rel.Gen.pin C cr a b) (C.memories a b)) uL uR) := by
   simp [armSumIndependentCert, armSumCert, RelTests.A64Basic.X] at member
   subst C
   apply NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.preserve memory
-  · apply NoCompiler.ISA.RV64.Rel.Gen.pin_none
+  · apply NoCompiler.Rel.Gen.pin_none
     decide
-  · apply NoCompiler.ISA.RV64.Rel.Gen.pin_none
+  · apply NoCompiler.Rel.Gen.pin_none
     decide
-  · apply NoCompiler.ISA.RV64.Rel.Gen.pin_none
+  · apply NoCompiler.Rel.Gen.pin_none
     decide
   · rfl
   · rfl
   · intro i hi
     simp [armSumRead] at hi
     subst i
-    apply NoCompiler.ISA.RV64.Rel.Gen.pin_none
+    apply NoCompiler.Rel.Gen.pin_none
     decide
 
 theorem armSumCheckedIndependent {ρ : Rel.Env} {s t l r : Arm64.State}
     (checked : armSumCheckIndependent = true)
-    (ctx : NoCompiler.ISA.RV64.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ s (body armSumL) (body armSumR) 9 (A64.mem t))
-    (left : NoCompiler.ISA.RV64.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) s)
-    (right : NoCompiler.ISA.RV64.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ armSumRightStart t)
+    (ctx : NoCompiler.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ s (body armSumL) (body armSumR) 9 (A64.mem t))
+    (left : NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) s)
+    (right : NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ armSumRightStart t)
     (pre : (Rel.factsPath armSumIndependentCert.pre).Holds ρ)
     (memory : armSumRead.Holds ρ)
     (runL : A64.Rel.Run armSumL (body armSumL) s l)
     (runR : A64.Rel.Run armSumR (body armSumR) t r) :
     A64.reg l 0 = A64.reg r 0 := by
-  have result := NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound_using (M := A64.Rel.mach)
+  have result := NoCompiler.Rel.Gen.checkWith_sound_using (M := A64.Rel.mach)
     (Inv := armSumRead.Holds) A64.Rel.sym_sound armSumDecSound checked
     (fun _ _ _ _ hMemory hPath => NoCompiler.ISA.RV64.Rel.RegionPair.InputRead.extend_sound armSumDecSound hMemory hPath)
     (fun cut cr a b _ env uL uR member reads _ _ => armSumPreserve cut cr a b env uL uR member reads)

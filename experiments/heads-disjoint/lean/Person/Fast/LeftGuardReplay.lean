@@ -10,7 +10,7 @@ set_option maxRecDepth 10000
 The source guard concerns entry memory. Each alternate branch's read
 dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cLc)
 open Person.ConvHot (Drc)

@@ -1,9 +1,11 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadX
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
+open NoCompiler.Logic hiding Cert
+
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Rel NoCompiler.Typed
 
 /-- The typed register-target invariant bounds an actual mixed hardware step at a register call. -/
 theorem typed_call_target_and_link {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}

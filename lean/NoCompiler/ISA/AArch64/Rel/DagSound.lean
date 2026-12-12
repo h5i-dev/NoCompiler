@@ -223,7 +223,7 @@ theorem atomUb_sound (e : Nat → Word) (m : Mem) {v : Nat → Word} {B : Array 
   | init op a =>
     cases op <;> simp only [atomUb] <;> try exact toNat_le_top _
     simp only [aeval, loadVal, read8, BitVec.toNat_ofNat]
-    have := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' m 1 (a.eval v)
+    have := NoCompiler.Rel.Gen.readLE_lt' m 1 (a.eval v)
     omega
   | ovf is =>
     simp only [aeval, atomUb, BitVec.toNat_ofNat]
@@ -540,8 +540,8 @@ theorem regionOf_spec {R : List DRegion} {r : Nat} {k : Word} {n i : Nat}
   NoCompiler.ISA.RV64.Rel.Dag.regionOf_spec h
 
 /-- The entry registers (31 is sp) and memory of a state, the atoms' `e` and `m`. -/
-abbrev eOf (s0 : Arm64.State) : Nat → Word := (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).w
-abbrev mOf (s0 : Arm64.State) : Mem := (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).m 0
+abbrev eOf (s0 : Arm64.State) : Nat → Word := (NoCompiler.Rel.Gen.entryEnv (M := mach) s0).w
+abbrev mOf (s0 : Arm64.State) : Mem := (NoCompiler.Rel.Gen.entryEnv (M := mach) s0).m 0
 
 section
 variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = true)

@@ -6,7 +6,7 @@ nest, from three entry-word facts (`RepackLayout`): the stack is low, and the fi
 misses the stack window and does not wrap. -/
 
 namespace Person.Fast.RightCellReplay.NextPair
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 

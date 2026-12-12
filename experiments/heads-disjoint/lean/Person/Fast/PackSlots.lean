@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 uses the actual `maxu pixels 1` store and simplifies to the saved pixel
 count only on the nonzero-height path. -/
 namespace Person.Fast.PackSlots
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 private def atSP (off : Word) : Tm := .rop .add (.var 2) (.lit off)
 private def saved (o : Rel.Side) (off : Word) : Tm := nf (.ld .ld o.mem (atSP off))

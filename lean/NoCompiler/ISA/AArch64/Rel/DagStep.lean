@@ -43,9 +43,9 @@ theorem wr64_regs_lt (σt : Side) (r : Arm64.Reg) (t : Tm) (q : Nat) :
   | gpr i =>
     simp only [wr64]
     split
-    · rename_i hi; simp only [NoCompiler.ISA.RV64.Rel.Gen.set]; by_cases hq : q = i.toNat <;> simp [hq, hi]
+    · rename_i hi; simp only [NoCompiler.Rel.Gen.set]; by_cases hq : q = i.toNat <;> simp [hq, hi]
     · rename_i hi; simp [hi]
-  | sp => simp only [wr64, NoCompiler.ISA.RV64.Rel.Gen.set]
+  | sp => simp only [wr64, NoCompiler.Rel.Gen.set]
   | xzr => rfl
 
 theorem wr64_mem (σt : Side) (r : Arm64.Reg) (t : Tm) : (wr64 σt r t).mem = σt.mem := by
@@ -326,13 +326,13 @@ variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = t
 include hw hR
 
 local notation "VV" => avals (eOf s0) (mOf s0) F
-local notation "ρ0" => NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0
+local notation "ρ0" => NoCompiler.Rel.Gen.entryEnv (M := mach) s0
 
 /-- The conclusion of `dStep_agree` for one instruction. -/
 def StepOk (F : Array Atom) (pc : Word) (i : Arm64.Instr) (σ σ' : ASide) : Prop :=
-  ∀ σt, Agree (avals (eOf s0) (mOf s0) F) (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0) σ σt →
+  ∀ σt, Agree (avals (eOf s0) (mOf s0) F) (NoCompiler.Rel.Gen.entryEnv (M := mach) s0) σ σt →
     ∃ σt', step1 tld pc i σt = .next σt' ∧ σt'.pc = some (pc + 4) ∧
-      Agree (avals (eOf s0) (mOf s0) F) (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0) σ' σt'
+      Agree (avals (eOf s0) (mOf s0) F) (NoCompiler.Rel.Gen.entryEnv (M := mach) s0) σ' σt'
 
 theorem dStep_addSubImm {ds ds' : DS} {pc : Word} {σ σ' : ASide} {op rd rn imm sh}
     (h : dStep ds R pc σ (.addSubImm .W64 op rd rn imm sh) = some (ds', σ')) :

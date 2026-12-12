@@ -3,6 +3,8 @@ import NoCompiler.Deployment.RV64.MultiRegion
 import NoCompiler.Deployment.AArch64.Scan
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 # Out-of-place and hot-patch replacement on non-contiguous domains
 
@@ -35,7 +37,7 @@ segment (no ELF layout or `PT_LOAD` change):
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
 
 variable {w : Nat}
@@ -245,7 +247,7 @@ end NoCompiler.Deployment.RV64.OutOfPlace
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace.Zone
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks regionChecks_sound regionDL regionDR
   outsAll agree_of_obs run_regs0)
 open NoCompiler.Deployment.RV64
@@ -664,7 +666,7 @@ end NoCompiler.Deployment.RV64.OutOfPlace.Zone
 
 namespace NoCompiler.Deployment.AArch64.OutOfPlace
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Deployment.AArch64.Scan
 

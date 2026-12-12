@@ -2,7 +2,7 @@ import Person.Fast.RightRepackEntry
 
 namespace Person.Fast.RightCellReplay.NextPair
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 

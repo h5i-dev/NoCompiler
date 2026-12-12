@@ -5,6 +5,8 @@ import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 # AArch64 whole-program scans, region certificate bridge, and L4 discharge lemmas
 
@@ -26,7 +28,7 @@ Key design choices:
 -/
 namespace NoCompiler.Deployment.AArch64.Scan
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel
 open NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 open NoCompiler.Deployment.Scan NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Deployment.RV64 (allFrom walkT walkT_sound leafAt leafPair treeGet pairGet

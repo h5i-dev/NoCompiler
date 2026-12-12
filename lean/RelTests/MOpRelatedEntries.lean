@@ -107,8 +107,8 @@ example : checkEntryZone cert = true := by decide +kernel
 example : checkEntryZone { cert with entryZone := 8, zone := 8 } = false :=
   by decide +kernel
 
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.checkRelatedUsing_sound
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.checkRelated_sound
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.regionRefines_of_checkRelated
+#print axioms NoCompiler.Rel.Gen.checkRelatedUsing_sound
+#print axioms NoCompiler.Rel.Gen.checkRelated_sound
+#print axioms NoCompiler.Rel.Gen.regionRefines_of_checkRelated
 
 end RelTests.MOpRelatedEntries

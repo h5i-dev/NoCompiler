@@ -1,6 +1,8 @@
 import NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.ISA.RV64.Rel
 
+open NoCompiler.Logic hiding Cert
+
 /-!
 RV64 **congruence modulo a memory zone** `Z` (whole-program replacement with differing bytes,
 docs/specification/replacement.md): two states equal but for memory in `Z` (`AgZ`) take matching steps
@@ -11,7 +13,7 @@ code bytes: a candidate region whose permission misses them runs the same from b
 -/
 namespace NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine NoCompiler.Logic
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine
 
 section
 variable {w : Nat} {R X : Type} [DecidableEq R]
