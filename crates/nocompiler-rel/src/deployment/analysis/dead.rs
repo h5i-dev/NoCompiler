@@ -47,38 +47,83 @@ pub(crate) fn functions(b: &[u8]) -> Vec<(u64, u64)> {
     out
 }
 
-/// The return sites of the calls to `f` in `[a, b)`: each `jal ra, f` and each
-/// `auipc ra; jalr ra` pair targeting `f`, plus 4. An empty result leaves the return unresolved.
+/// The return sites of `f`: after its calls in the text (each `jal ra, f` and each `auipc ra;
+/// jalr ra` pair targeting `f`, plus 4), after its candidate register calls, and those of the
+/// functions that jump to it as their last act (a tail jump: `j f` from outside `f`, an
+/// `auipc rX; jr off(rX)` pair targeting `f`, or a candidate `jr`). An empty result leaves the
+/// return unresolved.
 pub(crate) fn returns_to(
     text: &Text,
-    a: u64,
-    b: u64,
+    funcs: &[(u64, u64)],
     f: u64,
     calls: &IndirectCalls,
 ) -> Option<BTreeSet<u64>> {
+    returns_to_from(text, funcs, f, calls, &mut BTreeSet::new())
+}
+
+fn returns_to_from(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    f: u64,
+    calls: &IndirectCalls,
+    seen: &mut BTreeSet<u64>,
+) -> Option<BTreeSet<u64>> {
+    if !seen.insert(f) {
+        return None;
+    }
+    let within = |pc: u64| {
+        funcs
+            .iter()
+            .find(|&&(start, size)| start <= pc && pc - start < size)
+            .map(|&(start, _)| start)
+    };
     let mut out: BTreeSet<u64> = calls.return_sites(f).collect();
-    for pc in (a..b).step_by(2) {
+    let mut tails: BTreeSet<u64> = calls.tail_callers(f).collect();
+    for pc in (text.base..text.base + text.size).step_by(2) {
         let Some(w1) = text.get(pc, 4).filter(|w| w & 3 == 3) else {
             continue;
         };
         match decode(w1) {
-            Some(Instr::Jal(Reg(1), o)) if pc.wrapping_add(o.signed() as u64) == f => {
-                out.insert(pc + 4);
+            Some(Instr::Jal(Reg(rd), o)) if pc.wrapping_add(o.signed() as u64) == f => {
+                if rd == 1 {
+                    out.insert(pc + 4);
+                } else if rd == 0
+                    && let Some(g) = within(pc)
+                    && g != f
+                {
+                    tails.insert(g);
+                }
             }
-            Some(Instr::Auipc(Reg(1), i)) => {
+            Some(Instr::Auipc(ru, i)) => {
                 if let Some(w2) = text.get(pc + 4, 4).filter(|w| w & 3 == 3)
-                    && let Some(Instr::Jalr(Reg(1), Reg(1), o)) = decode(w2)
+                    && let Some(Instr::Jalr(Reg(rd), rs, o)) = decode(w2)
+                    && rs == ru
+                    && rd <= 1
                     && pc
                         .wrapping_add(upper(i.value) as u64)
                         .wrapping_add(o.signed() as u64)
                         & !1
                         == f
                 {
-                    out.insert(pc + 8);
+                    if rd == 1 && ru == Reg(1) {
+                        out.insert(pc + 8);
+                    } else if rd == 0
+                        && let Some(g) = within(pc)
+                        && g != f
+                    {
+                        tails.insert(g);
+                    }
                 }
             }
             _ => {}
         }
+    }
+    for g in tails {
+        out.extend(
+            returns_to_from(text, funcs, g, calls, seen)
+                .into_iter()
+                .flatten(),
+        );
     }
     (!out.is_empty()).then_some(out)
 }
@@ -293,7 +338,12 @@ pub(crate) fn dead_map_xs(
                 xs.insert(pc);
                 calls.successors(text, funcs, pc)?.into_iter().collect()
             }
+            // a register call or tail jump: the supplied candidates
             Instr::Jalr(Reg(1), _, _) => {
+                xs.insert(pc);
+                calls.targets(text, pc)?.into_iter().collect()
+            }
+            Instr::Jalr(Reg(0), rs, _) if rs != Reg(1) => {
                 xs.insert(pc);
                 calls.targets(text, pc)?.into_iter().collect()
             }

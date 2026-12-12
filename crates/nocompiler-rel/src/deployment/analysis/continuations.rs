@@ -1,5 +1,7 @@
-//! Finite candidates for word-width RV64 register calls. The emitted graph still needs a
-//! reached-edge proof. In particular, seeing a callee address in the ELF is not such a proof.
+//! Finite candidates for word-width RV64 register calls (`jalr ra, rs`) and register tail jumps
+//! (`jr rs`, `rs` not `ra`). The emitted graph still needs a reached-edge proof. In particular,
+//! seeing a callee address in the ELF is not such a proof. A tail jump's target returns where the
+//! function making the jump returns.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,6 +17,9 @@ use crate::deployment::elf::{Text, parse_hex};
 pub(crate) struct IndirectCalls {
     by_site: BTreeMap<u64, BTreeSet<u64>>,
     returns: BTreeMap<u64, BTreeSet<u64>>,
+    /// Tail jumps: target entry -> entries of the functions that jump to it.
+    tails: BTreeMap<u64, BTreeSet<u64>>,
+    tail_sites: BTreeSet<u64>,
 }
 
 pub(crate) fn parse_edge(s: &str) -> Result<(u64, u64), String> {
@@ -30,13 +35,22 @@ impl IndirectCalls {
     ) -> Result<Self, String> {
         let mut calls = Self::default();
         for &(pc, entry) in pairs {
-            if pc & 1 != 0
-                || !matches!(fetch(text, pc), Some((4, raw)) if matches!(decode(raw), Some(Instr::Jalr(Reg(1), _, _))))
-            {
-                return Err(format!(
-                    "indirect call source {pc:#x} is not a word-width jalr ra"
-                ));
-            }
+            let tail = match fetch(text, pc) {
+                Some((4, raw)) if pc & 1 == 0 => match decode(raw) {
+                    Some(Instr::Jalr(Reg(1), _, _)) => false,
+                    Some(Instr::Jalr(Reg(0), rs, _)) if rs != Reg(1) => true,
+                    _ => {
+                        return Err(format!(
+                            "indirect call source {pc:#x} is not a word-width jalr ra or jr (not ra)"
+                        ));
+                    }
+                },
+                _ => {
+                    return Err(format!(
+                        "indirect call source {pc:#x} is not a word-width jalr ra or jr (not ra)"
+                    ));
+                }
+            };
             if entry & 1 != 0
                 || !functions.iter().any(|&(start, _)| start == entry)
                 || fetch(text, entry).is_none()
@@ -46,18 +60,30 @@ impl IndirectCalls {
                 ));
             }
             calls.by_site.entry(pc).or_default().insert(entry);
-            calls.returns.entry(entry).or_default().insert(pc + 4);
+            if tail {
+                let &(caller, _) = functions
+                    .iter()
+                    .find(|&&(start, size)| start <= pc && pc - start < size)
+                    .ok_or_else(|| format!("tail jump source {pc:#x} is in no function"))?;
+                calls.tails.entry(entry).or_default().insert(caller);
+                calls.tail_sites.insert(pc);
+            } else {
+                calls.returns.entry(entry).or_default().insert(pc + 4);
+            }
         }
         Ok(calls)
     }
 
     pub(crate) fn targets(&self, text: &Text, pc: u64) -> Option<BTreeSet<u64>> {
         let mut out = self.by_site.get(&pc).cloned().unwrap_or_default();
+        // an `auipc rX; jalr ra|zero, off(rX)` pair (a call or a tail jump): its target
         if let Some((4, raw)) = fetch(text, pc)
-            && let Some(Instr::Jalr(Reg(1), Reg(1), off)) = decode(raw)
+            && let Some(Instr::Jalr(Reg(rd), rs, off)) = decode(raw)
+            && rd <= 1
             && let Some(p) = pc.checked_sub(4)
             && let Some((4, hi)) = fetch(text, p)
-            && let Some(Instr::Auipc(Reg(1), imm)) = decode(hi)
+            && let Some(Instr::Auipc(ru, imm)) = decode(hi)
+            && ru == rs
         {
             out.insert(
                 p.wrapping_add_signed(upper(imm.value))
@@ -87,9 +113,7 @@ impl IndirectCalls {
         let out: BTreeSet<_> = functions
             .iter()
             .filter(|&&(start, size)| start <= pc && pc - start < size)
-            .filter_map(|&(start, _)| {
-                returns_to(text, text.base, text.base + text.size, start, self)
-            })
+            .filter_map(|&(start, _)| returns_to(text, functions, start, self))
             .flatten()
             .collect();
         (!out.is_empty()).then_some(out)
@@ -99,9 +123,16 @@ impl IndirectCalls {
         self.returns.get(&entry).into_iter().flatten().copied()
     }
 
+    /// The functions that tail-jump to `entry`.
+    pub(crate) fn tail_callers(&self, entry: u64) -> impl Iterator<Item = u64> + '_ {
+        self.tails.get(&entry).into_iter().flatten().copied()
+    }
+
+    /// The call edges with their link address (tail jumps have none).
     pub(crate) fn links(&self) -> impl Iterator<Item = (u64, u64, u64)> + '_ {
         self.by_site
             .iter()
+            .filter(|(pc, _)| !self.tail_sites.contains(pc))
             .flat_map(|(&pc, targets)| targets.iter().map(move |&entry| (pc, entry, pc + 4)))
     }
 }
@@ -156,5 +187,44 @@ mod tests {
 
         assert!(IndirectCalls::new(&text, &functions, &[(0x1004, 0x1008)]).is_err());
         assert!(IndirectCalls::new(&text, &functions, &[(0x1000, 0x1004)]).is_err());
+    }
+
+    #[test]
+    fn tail_jumps_return_where_the_jumping_function_returns() {
+        // 0x1000 jalr ra, a2 (F); j away; F: jr a3 (G); nop; G: auipc t1, 0; jr 8(t1) (H); H: ret
+        let bytes: Vec<_> = [
+            0x000600e7u32,
+            0x1000006f,
+            0x00068067,
+            0x00000013,
+            0x00000317,
+            0x00830067,
+            0x00008067,
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+        let text = Text {
+            bytes: &bytes,
+            base: 0x1000,
+            off: 0,
+            size: bytes.len() as u64,
+        };
+        let functions = [(0x1008, 8), (0x1010, 8), (0x1018, 4)];
+        let calls =
+            IndirectCalls::new(&text, &functions, &[(0x1000, 0x1008), (0x1008, 0x1010)]).unwrap();
+        // only the call has a link
+        assert_eq!(
+            calls.links().collect::<Vec<_>>(),
+            vec![(0x1000, 0x1008, 0x1004)]
+        );
+        // the candidate tail jump and the static auipc/jr pair
+        assert_eq!(calls.targets(&text, 0x1008), Some(BTreeSet::from([0x1010])));
+        assert_eq!(calls.targets(&text, 0x1014), Some(BTreeSet::from([0x1018])));
+        // H returns where G returns, which returns where F returns: after the call
+        assert_eq!(
+            calls.successors(&text, &functions, 0x1018),
+            Some(BTreeSet::from([0x1004]))
+        );
     }
 }

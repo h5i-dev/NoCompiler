@@ -44,10 +44,15 @@ pub(crate) struct StackMapX {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum StackWalkError {
     Limit,
+    /// A window leaves `[-BOUND, BOUND]` at this pc.
+    Bound(u64),
     Protected(u64),
     Unmodeled(u64),
     UnknownJump(u64),
-    NoReturnSite { pc: u64, entry: u64 },
+    NoReturnSite {
+        pc: u64,
+        entry: u64,
+    },
 }
 
 impl std::fmt::Display for StackWalkError {
@@ -56,6 +61,10 @@ impl std::fmt::Display for StackWalkError {
             Self::Limit => write!(
                 f,
                 "the stack-window walk did not converge within its limits"
+            ),
+            Self::Bound(pc) => write!(
+                f,
+                "the stack window at {pc:#x} leaves the walk's offset bound (the window follows `sp` up past the callers' frames)"
             ),
             Self::Protected(pc) => {
                 write!(f, "a nonempty stack window reaches protected pc {pc:#x}")
@@ -78,7 +87,8 @@ enum Succ {
     Branch(i64),
     /// `ret` (`jalr zero, 0(ra)` or `c.jr ra`).
     Ret,
-    /// A word-width `jalr ra` with candidates supplied by the shared call resolver.
+    /// A word-width `jalr ra` or register tail jump (`jr rs`, `rs` not `ra`), with candidates
+    /// supplied by the shared call resolver.
     Call,
     Ecall,
     /// Any other dynamic jump.
@@ -149,6 +159,7 @@ fn op32(w: u32) -> Option<Option<Op>> {
             Instr::Branch(_, _, _, o) => Succ::Branch(o.signed()),
             Instr::Jalr(Reg(0), Reg(1), o) if o.signed() == 0 => Succ::Ret,
             Instr::Jalr(Reg(1), _, _) => Succ::Call,
+            Instr::Jalr(Reg(0), rs, _) if rs != Reg(1) => Succ::Call,
             Instr::Jalr(..) | Instr::Unimp => Succ::Stop,
             Instr::Ecall => Succ::Ecall,
             _ => Succ::Next,
@@ -390,7 +401,7 @@ pub(crate) fn stack_map_s(
         }
         let w = map[&pc].clone();
         if w.iter().any(|&(s, e)| s < -BOUND || e > BOUND) {
-            return Err(StackWalkError::Limit);
+            return Err(StackWalkError::Bound(pc));
         }
         let (len, o) = match fetch(text, pc) {
             None => continue,
