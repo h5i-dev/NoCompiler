@@ -1,5 +1,5 @@
 import Person.Program.Replacement.HotImage
-import Person.Program.Runtime.MemcpyWordcopy
+import Person.Program.Runtime.Memcpy.ShapeCalls
 
 namespace Person.Program.Tensor.Shape
 
@@ -239,7 +239,7 @@ theorem length_of_model_shape {image : Mem} {s t : State} {k offset : Nat}
   have exactRank : loadVal .lw s.mem (shapeAt image (tensorAt image k)) =
       loadVal .lw image (shapeAt image (tensorAt image k)) :=
     loadVal_congr .lw (readLE_congr rankBytes)
-  exact Person.Program.Runtime.MemcpyWordcopy.shape_length_fits prepared pointer exactRank ptrFrame rankFrame
+  exact Person.Program.Runtime.Memcpy.shape_length_fits prepared pointer exactRank ptrFrame rankFrame
     (Nat.le_trans (ranked boundImage index).2.2 (by decide)) size
 
 private theorem bound_instruction {img : RV64Mixed.Image} {pc : Word} {raw : BitVec 32}
@@ -1146,10 +1146,10 @@ theorem shape_call_from_model {OS : Type} {img : RV64Mixed.Image}
       u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
-      (fun c => Person.Program.Runtime.MemcpyWordcopy.ShapeCallPC c.cpu) entry returned) :
+      (fun c => Person.Program.Runtime.Memcpy.ShapeCallPC c.cpu) entry returned) :
     returned.cpu.integer.pc = entry.cpu.integer.reg 1 ∧ returned.cpu.integer.exit = none ∧
       Person.Program.Tensor.EvalFrame.KeepsWindow caller returned.cpu.integer := by
-  refine Person.Program.Runtime.MemcpyWordcopy.shape_call_at_site image site target link ?_ table run
+  refine Person.Program.Runtime.Memcpy.shape_call_at_site image site target link ?_ table run
   intro _ prepared
   refine length_of_model_shape boundImage index offset prepared pointer ?_ pointerSep rankSep
   intro i hi

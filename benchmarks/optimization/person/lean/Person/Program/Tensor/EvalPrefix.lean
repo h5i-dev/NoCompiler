@@ -4,7 +4,7 @@ namespace Person.Program.Tensor.EvalPrefix
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open Person.Program.Caller.Provenance Person.Program.Caller.Plans Person.Program.Tensor.EvalFrame
-open Person.Program.Runtime.MemcpyWordcopy Person.Program.Tensor.Shape
+open Person.Program.Runtime.Memcpy Person.Program.Tensor.Shape
 
 set_option maxRecDepth 12000
 set_option maxHeartbeats 800000
