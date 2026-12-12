@@ -43,9 +43,9 @@ done
 
 {
     cat <<'LEAN'
-import NoCompiler.Rel.Reorder.Cert
+import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.Rel.Reorder.Value
-import NoCompiler.Rel.Symbolic.TabLin
+import NoCompiler.Rel.Symbolic.Decision.Table.Linear
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Tactic
 

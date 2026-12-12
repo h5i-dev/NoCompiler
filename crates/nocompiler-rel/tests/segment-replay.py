@@ -31,7 +31,7 @@ def main():
 
         witness = tmp / "ReplayWitness.lean"
         witness.write_text(r"""
-import NoCompiler.Rel.Composition.SegmentReplay
+import NoCompiler.Rel.Composition.Segment.Replay
 namespace ReplayWitness
 open NoCompiler NoCompiler.Rel
 
@@ -154,8 +154,8 @@ end ReplayWitness
 
         check = tmp / "ReplayRegression.lean"
         check.write_text(
-            "import NoCompiler.Rel.Composition.ReplayElf\n"
-            "import NoCompiler.Rel.Composition.ReplaySummary\n"
+            "import NoCompiler.Rel.Composition.Replay.Elf\n"
+            "import NoCompiler.Rel.Composition.Replay.Summary\n"
             "import NoCompiler.Tactic.SegmentVC\nimport ReplayWitness\n"
             "import Examples.SumCorrect\nimport Examples.AsyncLoop\nimport Examples.PackCorrect\n"
             + "".join(artifacts) + r"""

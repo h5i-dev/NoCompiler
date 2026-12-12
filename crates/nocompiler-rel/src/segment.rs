@@ -629,15 +629,15 @@ pub fn generate_segment(plan: &ReplayPlan, shared_image: bool) -> Result<String,
     let tree = producer.step(state, pc, plan.fuel, Visits::new(), initial_facts)?;
     let searched = started.elapsed();
     let exporting = std::time::Instant::now();
-    let mut lean = String::from("import NoCompiler.Rel.Composition.SegmentReplay\n");
+    let mut lean = String::from("import NoCompiler.Rel.Composition.Segment.Replay\n");
     if shared_image {
         lean.push_str(
             "import ReplayImage
-import NoCompiler.Rel.Composition.ReplayWorkflow
+import NoCompiler.Rel.Composition.Replay.Workflow
 ",
         );
     } else if image.is_some() {
-        lean.push_str("import NoCompiler.Rel.Composition.ReplayElf\n");
+        lean.push_str("import NoCompiler.Rel.Composition.Replay.Elf\n");
     }
     if let Some((module, _)) = &opts.hand_witnesses {
         writeln!(lean, "import {module}").unwrap();

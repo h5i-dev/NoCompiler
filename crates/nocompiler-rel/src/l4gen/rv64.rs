@@ -33,17 +33,17 @@ const RV64_LEAN: IsaLean = IsaLean {
     agm_init: "agm_initial h aux entry_eq same_bytes fp",
     region_ok_imports: "import NoCompiler.Rel.Replacement.Context.RV64",
     region_ok_opens: "open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64",
-    elf_imports: "import NoCompiler.Rel.Replacement.Mixed.L4\nimport NoCompiler.Rel.Replacement.Mixed.Instance\nimport NoCompiler.Rel.Replacement.Mixed.Dead",
+    elf_imports: "import NoCompiler.Rel.Replacement.Mixed.Patch.L4\nimport NoCompiler.Rel.Replacement.Mixed.Instance\nimport NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
     elf_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
     cfi_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Instance",
     cfi_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    hyps_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Dead",
+    hyps_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
     hyps_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    addr_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Addr",
+    addr_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Address.Basic",
     addr_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
     main_imports: "\nimport NoCompiler.Rel.Replacement.Mixed.Sys\nimport NoCompiler.Rel.Replacement.Mixed.Miss",
     main_opens: "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf",
-    multi_elf_imports: "import NoCompiler.Rel.Replacement.Mixed.MultiElf
+    multi_elf_imports: "import NoCompiler.Rel.Replacement.Mixed.Elf.Multi
 import NoCompiler.Rel.Replacement.Mixed.Instance
 import NoCompiler.Rel.Replacement.Mixed.Sys
 import NoCompiler.Rel.Replacement.Mixed.Miss",

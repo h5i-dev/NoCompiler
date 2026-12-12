@@ -611,7 +611,7 @@ impl MultiSpec {
         };
         let multi_elf_imports = if any_oop {
             format!(
-                "{}\nimport NoCompiler.Rel.Replacement.Mixed.OutOfPlace",
+                "{}\nimport NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace",
                 lean.multi_elf_imports
             )
         } else {

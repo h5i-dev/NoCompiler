@@ -1,6 +1,6 @@
 //! `nocompiler-rel dev fn-mask`: the dead map of one function and its leaf callees, for a lockstep of
 //! two runs of the same code from states that differ in some registers (Lean:
-//! `Rel/Replacement/Composition/CongrRV64V`, the table checked by `Person/ConvFallback`).
+//! `Rel/Replacement/Composition/CongrRV64V`, the table checked by `Person/Conv/Fallback/Basic`).
 //!
 //! A forward walk from a seed pc with the registers that may differ, inside the given ranges:
 //! each instruction drops the register it writes and must read none that may differ. Calls are

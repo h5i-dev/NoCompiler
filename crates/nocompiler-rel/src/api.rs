@@ -146,7 +146,7 @@ pub fn expected_for(
     Ok(ExpectedStatement {
         imports: vec![
             format!("L4Gen.{name}.Region"),
-            "NoCompiler.Rel.Replacement.Mixed.Dead".into(),
+            "NoCompiler.Rel.Replacement.Mixed.Liveness.Dead".into(),
         ],
         definitions: s("opens")?,
         statement: s("statement")?,

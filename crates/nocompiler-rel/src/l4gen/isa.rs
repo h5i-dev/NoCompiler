@@ -138,7 +138,7 @@ pub(crate) trait L4Isa: Sync {
         hi: u64,
         calls: &crate::analysis::continuations::IndirectCalls,
     ) -> Result<dead_stack::StackMapX, String>;
-    /// The scans a hot patch's composed theorem takes (`Person.ConvHot`): the dead map and the stack
+    /// The scans a hot patch's composed theorem takes (`Person.Program.Replacement.Hot`): the dead map and the stack
     /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
     /// in place), seeded at the return sites `rets` (dead `k0`, window `[-zone, 0)`), at the
     /// callees' return sites `callee_rets` (dead `k0` but the results) and at the resume pc

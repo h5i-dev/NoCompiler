@@ -130,7 +130,7 @@ impl ReplayArgs {
             dir,
             "ReplayImage.lean",
             format!(
-                "import NoCompiler.Rel.Composition.ReplayWorkflow\nopen NoCompiler.Rel.ReplaceMixedElf\nnamespace ReplayImage\nnoncomputable def tree : PTree {depth} := file_tree \"image.elf\" {depth}\ndef size : Nat := file_size \"image.elf\"\nnoncomputable def read (i : Nat) : Option UInt8 := if i < size then getP {depth} tree i else none\nend ReplayImage\n"
+                "import NoCompiler.Rel.Composition.Replay.Workflow\nopen NoCompiler.Rel.ReplaceMixedElf\nnamespace ReplayImage\nnoncomputable def tree : PTree {depth} := file_tree \"image.elf\" {depth}\ndef size : Nat := file_size \"image.elf\"\nnoncomputable def read (i : Nat) : Option UInt8 := if i < size then getP {depth} tree i else none\nend ReplayImage\n"
             ),
         )?;
 
