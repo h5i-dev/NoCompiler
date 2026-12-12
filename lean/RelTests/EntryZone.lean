@@ -10,7 +10,7 @@ set_option maxHeartbeats 0
 
 
 namespace RelTests.EntryZone.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -54,7 +54,7 @@ end RelTests.EntryZone.Left
 
 
 namespace RelTests.EntryZone.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -99,11 +99,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.EntryZone.Left in
 def sigL : Typed.Sig := sig_f
 open RelTests.EntryZone.Left in
-def fnL : Typed.Fn := fn_f
+def fnL : ISA.RV64.Typed.Fn := fn_f
 open RelTests.EntryZone.Right in
 def sigR : Typed.Sig := sig_f
 open RelTests.EntryZone.Right in
-def fnR : Typed.Fn := fn_f
+def fnR : ISA.RV64.Typed.Fn := fn_f
 def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00b13423#32, 0x00053503#32, 0x00813583#32, 0x00b50533#32, 0x01010113#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry

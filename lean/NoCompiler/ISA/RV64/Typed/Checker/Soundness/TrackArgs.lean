@@ -12,8 +12,9 @@ precondition bounds `n`, a writable capability `d[0, n)` and one `src[0, n)` amo
 capabilities) they follow from the entry conditions: the registers from `RegsHave`, `n` from the
 bound, disjointness from `Separated` (a writable capability is exclusive).
 -/
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 theorem ofInt_of_mod {w : Word} {v : Int} (h : (w.toNat : Int) % 2 ^ 64 = v % 2 ^ 64) :
     BitVec.ofInt 64 v = w := by
@@ -152,4 +153,4 @@ theorem fillArgs_of_sig {σ : Sig} {C : CopyArgs} {T : TokEnv} {D : Dom} {e : Wo
   have hnx : ((s0.reg C.nr).toNat : Int) = ι C.P.nv := by have := (s0.reg C.nr).isLt; omega
   exact ⟨r0, hnx, hpd, hpn⟩
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track

@@ -50,7 +50,7 @@ theorem replayPrefix_of_checked {c : Code} {D : Dom} {cuts : List (Word × Nat)}
 theorem replayPrefix_of_point {c : Code} {D : Dom} {cuts : List (Word × Nat)}
     {fuel : Nat} {pc : Word} {seed : Path} {tree : Gen.Replay}
     {dec : Path → Tm → Option Bool} {loads : Path → LdOp → Tm → Tm → Tm}
-    {outs : List (Side × Path)} {f : Typed.Fn} {T : Typed.TokEnv}
+    {outs : List (Side × Path)} {f : ISA.RV64.Typed.Fn} {T : Typed.TokEnv}
     {a : Logic.Val × Typed.TokFp} {s0 s : State}
     {side : Bool} {facts : List Tm} {translate : Tm → Option Tm} {Post : State → Prop}
     (decSound : DecSound dec) (loadSound : LdSound loads)

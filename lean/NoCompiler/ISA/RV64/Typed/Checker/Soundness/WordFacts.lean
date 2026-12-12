@@ -8,7 +8,8 @@ open NoCompiler.Logic
 Facts about words that do not mention the checker (no Check/CheckBase import): literals,
 low words, products modulo 2^32, bit counts, disjoint bits.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- A register typed by a constant holds exactly that constant (mod 2^64). -/
 theorem eq_ofInt_of_hasInt {ι : Val} {w : Word} {c : Int} (h : HasInt ι w (.mk c [])) :
@@ -230,4 +231,4 @@ theorem or_disjoint_add {x y : Word} {a b : Int} (hx : (x.toNat : Int) % 2 ^ 64 
     rw [← hq, ← Nat.two_pow_add_eq_or_of_lt hyk]
   rw [hor]; push_cast; rw [hyb]
   omega
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

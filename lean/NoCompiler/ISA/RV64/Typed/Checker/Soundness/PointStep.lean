@@ -5,7 +5,7 @@ open NoCompiler.Logic
 /-!
 The per-point invariant of a checked function, from the typed soundness proof.
 
-`Typed.Fn.check_sound` gives a whole-run statement (`Meets`). Composition (docs/specification/replacement.md
+`ISA.RV64.Typed.Fn.check_sound` gives a whole-run statement (`Meets`). Composition (docs/specification/replacement.md
 §4) needs to know the states the run passes through: at a shared `ret` the table must know that
 `ra` is the caller's return address, which a typed function reloads from its frame. The soundness
 proof already shows this point by point: `Fn.runStep` (generic over a `Runner`) proves the
@@ -22,7 +22,8 @@ invariant at some program point). No change to Typed/Sound.
 - `Fn.keepsAt` / `PtInv.reg_eq`: a Bool fact of the record, "at point `k` register `r` holds its
   entry value", gives `s.reg r = s0.reg r`.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- The callee judgment of a call step (`VerifiedImg`, possibly with more facts, e.g. which
     domain each callee was verified on). -/
@@ -156,4 +157,4 @@ theorem Fn.PtInv.reg_eq (hst : f.StructSpec) {a : Val × TokFp} {s0 s : State}
   dsimp only
   omega
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

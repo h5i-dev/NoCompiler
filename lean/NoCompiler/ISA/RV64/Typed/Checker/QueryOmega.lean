@@ -6,7 +6,8 @@ open NoCompiler.Logic
     `raw.flatMap Constr.conjuncts`, by unfolding the listed constraints and `omega` (the generated
     residual-obligation files, one call per query). -/
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 macro "query_omega " raw:ident q:ident : tactic => `(tactic| (
   intro ι h
@@ -23,4 +24,4 @@ private def exampleQuery : Query :=
   ⟨exampleRaw.flatMap Constr.conjuncts, .le { const := 0 } { const := 0, terms := [(1, 0)] }⟩
 example : exampleQuery.Valid := by query_omega exampleRaw exampleQuery
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

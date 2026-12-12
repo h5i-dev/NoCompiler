@@ -7,7 +7,8 @@ Soundness of `Fn.arith2Mul` (NoCompiler/Typed/ArithExt.lean): products of operan
 entailed ranges (between the corner products), and `or`/`ori` with a constant whose bits are
 all set from some `k` up.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -481,4 +482,4 @@ theorem Fn.arith2Mul_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
     all_goals simp [Fn.arith2Mul] at ha
   | _ => simp [Fn.arith2Mul] at ha
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

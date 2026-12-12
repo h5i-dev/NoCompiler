@@ -166,7 +166,7 @@ fn join_chunks(chunks: &[(usize, usize, String)], predicate: &str) -> String {
     let left_len: usize = left.iter().map(|range| range.1).sum();
     let right_len: usize = right.iter().map(|range| range.1).sum();
     format!(
-        "(NoCompiler.Typed.rangeAll_join (p := {predicate}) (start := {start}) \
+        "(NoCompiler.ISA.RV64.Typed.rangeAll_join (p := {predicate}) (start := {start}) \
          (m := {left_len}) (n := {right_len}) {} {})",
         join_chunks(left, predicate),
         join_chunks(right, predicate),
@@ -261,7 +261,7 @@ theorem chk_{f}_s : (fnc_{f}.structOk && fnc_{f}.edge none fnc_{f}.initTy 0) = t
         let points = (start..start + len)
             .map(|point| {
                 let proof = format!(
-                    "(NoCompiler.Typed.rangeAll_single (p := {predicate}) (k := {point}) chk_{f}_{point})"
+                    "(NoCompiler.ISA.RV64.Typed.rangeAll_single (p := {predicate}) (k := {point}) chk_{f}_{point})"
                 );
                 (point, 1, proof)
             })
@@ -274,7 +274,7 @@ theorem chk_{f}_s : (fnc_{f}.structOk && fnc_{f}.edge none fnc_{f}.initTy 0) = t
         chunks.push((start, len, name));
     }
     let checks = if chunks.is_empty() {
-        format!("(NoCompiler.Typed.rangeAll_zero (fnc_{f}.instr code))")
+        format!("(NoCompiler.ISA.RV64.Typed.rangeAll_zero (fnc_{f}.instr code))")
     } else {
         join_chunks(&chunks, &predicate)
     };

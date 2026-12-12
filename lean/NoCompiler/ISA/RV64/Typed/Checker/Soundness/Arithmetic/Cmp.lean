@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Comparisons and min/max of two registers (Fn.arith2Cmp).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -173,4 +174,4 @@ theorem Fn.arith2Cmp_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S
     all_goals simp [Fn.arith2Cmp] at ha
   | _ => simp [Fn.arith2Cmp] at ha
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

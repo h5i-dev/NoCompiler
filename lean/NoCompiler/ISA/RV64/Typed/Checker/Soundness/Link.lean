@@ -6,7 +6,8 @@ of a checked call, tail call or return (`Link.flow_sound`), whose execution, per
 successor come from `NoCompiler.Machine.Transfer.checkInstruction_sound` and the RV64 lowering's
 correspondence. No RV64 instruction semantics is used here.
 -/
-namespace NoCompiler.Typed.Link
+namespace NoCompiler.ISA.RV64.Typed.Link
+open NoCompiler.ISA.RV64.Typed
 
 open NoCompiler.Machine
 
@@ -244,4 +245,4 @@ theorem flow_sound {P : Perm} {i : Instr} {post : LQ → Bool}
     rw [← RV64.Lower.unview_view s', hm', RV64.Lower.unview_view]
   exact ⟨q', t, hpost, ht, hok, hs' ▸ hx⟩
 
-end NoCompiler.Typed.Link
+end NoCompiler.ISA.RV64.Typed.Link

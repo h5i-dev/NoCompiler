@@ -6,7 +6,8 @@ open NoCompiler.Logic
 The allocator's units across a call: the units at the function's entry that
 miss its Pool and its stack stay units, whatever the callees do (their Q5).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -108,4 +109,4 @@ theorem Fn.unitFrame_call (hst : f.StructSpec) {a : Val × TokFp} {S : STy} {s :
   · have e : callF g Ft Fg heapTok = Ft heapTok := by simp [callF, hH]
     rw [e]; exact hU
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

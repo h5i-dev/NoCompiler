@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 `and`/`or`/`xor` with a constant register (Fn.andConst).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -151,4 +152,4 @@ theorem Fn.andConst_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S'
     all_goals simp [Fn.andConst] at ha
   | _ => simp [Fn.andConst] at ha
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

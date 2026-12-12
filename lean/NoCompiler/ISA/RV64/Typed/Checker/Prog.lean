@@ -7,13 +7,15 @@ each one's callees come earlier (S5: no recursion) or are external, with a signa
 domain assumed for them (U1). Each function's domain is its own code and its callees'.
 Proved in NoCompiler/Typed/Sound/Prog.lean (`Prog.check_sound`).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- Entries, signatures and domains of the functions a call may go to: verified ones, and
     external ones assumed to meet theirs. -/
 abbrev Env := List (Word × Sig × Dom)
 
 namespace Fn
+open NoCompiler.Typed.Fn
 variable (f : Fn)
 
 /-- The first `n` words from `f`'s entry lie outside `Dg` (each range of `Dg` ends before
@@ -48,4 +50,4 @@ def env : Env → List Fn → Env
 
 end Prog
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

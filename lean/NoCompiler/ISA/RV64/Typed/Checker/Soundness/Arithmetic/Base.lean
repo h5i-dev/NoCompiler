@@ -2,13 +2,14 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Step
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.WordFacts
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 The arithmetic rules' common part: register writes, fresh variables (`Inv.fresh`), the
 representatives (`urep`/`srep`), constant folding, the sign-extended low word.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -18,7 +19,7 @@ theorem writesReg_exec {i : Instr} {rd : Reg} (hw : writesReg i = some rd) {s s'
   cases i <;> simp only [writesReg, Option.some.injEq, reduceCtorEq] at hw <;> subst hw <;>
     simp only [exec, Option.some.injEq] at hx <;> exact ⟨_, hx.symm⟩
 
-theorem STy.reg_maxVar' {S : STy} {r : Reg} {e : IExpr} (h : S.reg r = some e) :
+theorem _root_.NoCompiler.Typed.STy.reg_maxVar' {S : STy} {r : Reg} {e : IExpr} (h : S.reg r = some e) :
     e.maxVar ≤ S.maxVar := by
   unfold STy.reg at h
   split at h
@@ -213,4 +214,4 @@ theorem Inv.word32' (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S : STy} {
       simp only [Constr.holds, Constr.eval, Constr.lt, decide_eq_true_eq, IExpr.eval_var,
         IExpr.eval_lit, IExpr.eval_add, IExpr.eval_sub, setFrom_x, hev] <;> split at hc <;> omega
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

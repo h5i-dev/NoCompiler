@@ -10,8 +10,8 @@ compiled code is the code of the definitions the kernel sees. Each line fails th
 open NoCompiler.Tactic
 
 -- RV64 typed: function and program checks
-#nocompiler_native_guard NoCompiler.Typed.Fn.check NoCompiler.Typed.Fn.instr
-  NoCompiler.Typed.Prog.check
+#nocompiler_native_guard NoCompiler.ISA.RV64.Typed.Fn.check NoCompiler.ISA.RV64.Typed.Fn.instr
+  NoCompiler.ISA.RV64.Typed.Prog.check
 -- AArch64 typed
 #nocompiler_native_guard NoCompiler.A64.Fn.check NoCompiler.A64.Fn.instr NoCompiler.A64.Prog.check
 -- ARMv7E-M (Thumb-2) typed

@@ -154,7 +154,7 @@ fn rel(src: &str) -> String {
 
 /// The library tactic that proves `fn_<f>.check code = true`: `nocompiler_check`
 /// (`NoCompiler.Tactic`: one kernel check for the structure and one per point, joined by
-/// `Fn.check_of_parts_n`; the goal's head, `Typed.Fn.check`, `A64.Fn.check` or
+/// `Fn.check_of_parts_n`; the goal's head, `ISA.RV64.Typed.Fn.check`, `A64.Fn.check` or
 /// `Armv7em.Fn.check`, picks the ISA).
 const CHECK_TACTIC: &str = "nocompiler_check";
 
@@ -238,7 +238,7 @@ fn module(src: &str, tmp: &Path) -> Result<(String, Vec<String>, String), String
         format!("{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.A64\n\n")
     } else {
         format!(
-            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
+            "{body}\n\nopen {ns}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\n\ndef code : Code := ⟨0x{:x}#64, #[{}]⟩\n\n",
             sec.addr,
             ws.join(", ")
         )

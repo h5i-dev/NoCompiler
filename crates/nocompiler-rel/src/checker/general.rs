@@ -495,7 +495,7 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
           (replacementObs fnL.sig).Eq s sL sR) := by
       have heR := replacementEntry (eR := eR) replacement_domain heL
       have hpR := sigWeaker_sound replacement_pre hpL eR
-      have safeR := Typed.Fn.check_sound_leaf fnR codeR T chkR rfl (by decide) a (s.setPc eR) heR hpR
+      have safeR := ISA.RV64.Typed.Fn.check_sound_leaf fnR codeR T chkR rfl (by decide) a (s.setPc eR) heR hpR
       obtain ⟨runs, doneL, doneR, obs⟩ := equiv_of_typed_left chkL chkR rfl rfl
         (by decide) (by decide) rel_equiv pre_ok uni_ok replacement_pre s a heL hpL
         heR

@@ -3,7 +3,7 @@ import Examples.Musl.MemcpyXRecord
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
 
 namespace NoCompiler.Examples.Musl.MemcpyXTable
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
 
 def frames : List (Nat × Track.Frame) := [(0, { cur := 10, δ := 0, cells := [] }),
  (1, { cur := 10, δ := 0, cells := [] }),

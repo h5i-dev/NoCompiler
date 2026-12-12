@@ -51,8 +51,8 @@ theorem dom_ok : regionDR fnR [] = regionDL fnL [] := by native_decide
 theorem entry_ok : fnR.entry = fnL.entry := by native_decide
 theorem noEcall_ok : noEcallDomB codeR (regionDR fnR []) = true := by native_decide
 
-theorem progR : Typed.Prog.check codeR [] [fnR] = true := by
-  simp only [Typed.Prog.check, Typed.checkProgram, chkR, Bool.true_and, Bool.and_true]
+theorem progR : ISA.RV64.Typed.Prog.check codeR [] [fnR] = true := by
+  simp only [ISA.RV64.Typed.Prog.check, Typed.checkProgram, chkR, Bool.true_and, Bool.and_true]
   native_decide
 
 theorem rel_ok' :

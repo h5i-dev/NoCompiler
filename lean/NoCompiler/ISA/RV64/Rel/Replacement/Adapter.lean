@@ -19,7 +19,7 @@ soundness theorems (`Rel/ReplaceGen.lean`), not through copies of this file.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- Running inside the code domain `D`. -/
 def inDom (D : Dom) (s : State) : Prop := D.mem s.pc ∧ s.exit = none

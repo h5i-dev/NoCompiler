@@ -5,7 +5,8 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 Theorem D: every function of a program the checker accepts meets its signature, given that
 the external functions meet theirs.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 theorem Fn.apart_sound {f : Fn} {Dg : Dom} {n : Nat} (h : f.apartFrom Dg n = true) {j : Nat}
     (hj : j < n) : ¬ Dg.mem (f.pcOf j) := by
@@ -65,4 +66,4 @@ theorem Prog.check_sound_closed {c : Code} {T : TokEnv} {fs : List Fn}
     (h : Prog.check c [] fs = true) : ∀ e ∈ Prog.env [] fs, Meets c e.2.2 e.1 T e.2.1 :=
   Prog.check_sound fs [] (by simp) h
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

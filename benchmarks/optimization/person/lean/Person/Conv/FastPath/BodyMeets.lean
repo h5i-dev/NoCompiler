@@ -14,7 +14,7 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Conv.FastPath.BodyMeets
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 abbrev prog := Export.conv_body_rq_typed.prog
 

@@ -44,7 +44,7 @@ theorem epi_return {v : State} {R : Word} (hpc : v.pc = 0x10e078#64) (hlive : v.
     ite_false, ite_true]
   have address : (R + (0#12).signExtend 64) &&& ~~~1 = R := by
     rw [show (0#12 : BitVec 12).signExtend 64 = 0#64 by decide, BitVec.add_zero]
-    exact NoCompiler.Typed.and_not_one_of_aligned _ hRa
+    exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ hRa
   simp only [address, hRa, ite_true, Reach.opt_some]
   exact Core.Reach.done ⟨rfl, hlive, rfl, rfl⟩
 

@@ -8,8 +8,9 @@ point's type are replaced by the table's. So two records that differ only in the
 certificates (a search-mode `fn_f` and its certificate-mode `fnc_f`) pass the same table
 checks: a table checked against one serves the other, whose type check the kernel proved.
 -/
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 theorem lookup_map_snd {β γ : Type} (h : Nat → β → γ) :
     ∀ (l : List (Nat × β)) (k : Nat),
@@ -51,4 +52,4 @@ theorem tabOk_certs {f f' : Fn} {c : Code} {C : CopyArgs} {t : Table} (g : Nat �
   funext k
   exact pointOk_certs g hty hrv hsz hen
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track

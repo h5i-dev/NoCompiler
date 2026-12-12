@@ -14,7 +14,8 @@ Soundness of the control transfers checked through the shared lowering
 step of the checker (`Fn.ctl_step`), whose execution, permissions and successor come from
 `NoCompiler.Machine.Transfer.checkInstruction_sound` and the RV64 lowering's correspondence.
 -/
-namespace NoCompiler.Typed.CtlFlow
+namespace NoCompiler.ISA.RV64.Typed.CtlFlow
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 open NoCompiler.Machine
 
@@ -720,4 +721,4 @@ theorem Fn.flow_step (hst : f.StructSpec) {c : Code} {D : Dom} {Qf : State → P
   have hx' : exec i s = some s' := hx
   exact rn.exec hd hI.live hi hok hx' <| rn.later_next _ (cont q'.S s' ι' _ (by rw [hpc', hpost.1]) hI' hag hpost.2)
 
-end NoCompiler.Typed.CtlFlow
+end NoCompiler.ISA.RV64.Typed.CtlFlow

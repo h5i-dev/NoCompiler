@@ -6,7 +6,8 @@ open NoCompiler.Logic
 /-
 Calls (Lemma 8): what the call rule's checks say: callee signatures, lent clauses, their ranges.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -139,4 +140,4 @@ theorem clause_sub {T : TokEnv} {ι : Val} {F : TokFp} {S : STy} {g : Sig} {θ :
       exact hfp x ((clause_fp hok hls hi hl hk x).1 hx)
     · rw [hk] at hkt; cases hkt
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

@@ -9,7 +9,7 @@ open NoCompiler
 section RV64
 open ISA.RV64.Typed
 
-example (f : Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
+example (f : ISA.RV64.Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
     (hnc : f.callees = []) (hp : f.sig.isPartial = false) :
     Terminates c [(f.entry, 4 * f.size)] f.entry T f.sig ∧
       MemorySafe c [(f.entry, 4 * f.size)] f.entry T f.sig ∧
@@ -19,7 +19,7 @@ example (f : Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
     ISA.RV64.Typed.Fn.check_sound_leaf f c T h hnc hp
   ⟨hm.terminates, hm.memorySafe, hm.framePreserved, hm.toPartial⟩
 
-example (f : Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
+example (f : ISA.RV64.Typed.Fn) (c : Code) (T : Typed.TokEnv) (h : f.check c = true)
     (hnc : f.callees = []) :
     MemorySafe c [(f.entry, 4 * f.size)] f.entry T f.sig :=
   MeetsPartial.memorySafe (ISA.RV64.Typed.Fn.check_soundP_leaf f c T h hnc)

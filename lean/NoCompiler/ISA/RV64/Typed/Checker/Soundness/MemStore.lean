@@ -7,7 +7,8 @@ open NoCompiler.Logic
 Lemma 6 (stores): a store changes only bytes of an exclusive capability, so every other
 capability and the kept fields survive it.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -24,7 +25,7 @@ theorem eq_of_id_eq : ∀ {l : List HCap}, (l.map (·.id)).Nodup → ∀ {a b : 
     · exact eq_of_id_eq hn.2 ha hb he
 
 /-- A field lies inside its capability's range. -/
-theorem Field.holds_width {ι : Val} {m : Word → Byte} {b : BytesCap} {fd : Field}
+theorem _root_.NoCompiler.Typed.Field.holds_width {ι : Val} {m : Word → Byte} {b : BytesCap} {fd : Field}
     (hf : Cap.Field.holds ι m b fd) : (fd.off : Int) + fd.width ≤ b.len.eval ι := by
   unfold Cap.Field.holds at hf
   unfold Field.width
@@ -177,4 +178,4 @@ theorem Fn.storeE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' :
           exact (hb i hi).2 (hI.stack c hcm _ this (hb i hi).1)
         rw [this]; exact h2
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

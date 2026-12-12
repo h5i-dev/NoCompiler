@@ -11,7 +11,7 @@ The typed exports `Left` (the original's words)
 and `Right` (the candidate), and the region certificate `R.cert`, which observes every register.
 -/
 namespace L4Gen.Caller2R2.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `mul5` (Safe) -/
 def sig_mul5 : Sig :=
@@ -46,7 +46,7 @@ end L4Gen.Caller2R2.Left
 
 
 namespace L4Gen.Caller2R2.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `mul5` (Safe) -/
 def sig_mul5 : Sig :=
@@ -82,9 +82,9 @@ open NoCompiler NoCompiler.Rel
 def codeL : Code := ⟨0x1000a8#64, #[0x00251293#32, 0x00a28533#32, 0x00008067#32]⟩
 def codeR : Code := ⟨0x1000a8#64, #[0x00251293#32, 0x00550533#32, 0x00008067#32]⟩
 open L4Gen.Caller2R2.Left in
-def fnL : Typed.Fn := fn_mul5
+def fnL : ISA.RV64.Typed.Fn := fn_mul5
 open L4Gen.Caller2R2.Right in
-def fnR : Typed.Fn := fn_mul5
+def fnR : ISA.RV64.Typed.Fn := fn_mul5
 def cert : Cert := { outs := [10, 11, 12, 13, 14, 15, 16, 17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], zone := 0, fuel := 4096, search := false, table := [],   pre := [],   cuts := [] }
 theorem tab_ok : TableOk cert.table := trivial
 end L4Gen.Caller2R2.R

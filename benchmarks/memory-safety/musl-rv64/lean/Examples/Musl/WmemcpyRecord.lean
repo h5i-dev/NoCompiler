@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Prog
 open NoCompiler.Logic
 
 namespace NoCompiler.Typed.Export.wmemcpy
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `wmemcpy` (Safe) -/
 def sig_wmemcpy : Sig :=
@@ -50,9 +50,7 @@ def theta_wmemcpy : List (Option Nat × Nat × List (Var × IExpr)) := [
 def prog : List Fn := [fn_wmemcpy]
 
 end NoCompiler.Typed.Export.wmemcpy
-
-
 open NoCompiler.Typed.Export.wmemcpy
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 def code : Code := ⟨0x11120#64, #[0x02060263#32, 0x00050693#32, 0x0005a703#32, 0xfff60613#32, 0x00458593#32, 0x00468793#32, 0x00e6a023#32, 0x00078693#32, 0xfe0614e3#32, 0x00008067#32]⟩

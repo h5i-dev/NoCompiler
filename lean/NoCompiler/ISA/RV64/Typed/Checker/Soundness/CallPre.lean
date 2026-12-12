@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Lemma 8.1–8.2: the callee is entered in a state its signature admits, with a smaller permission.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -38,7 +39,7 @@ theorem filterMap_nodup_inj {α β : Type} (g : α → Option β) : ∀ (l : Lis
         simp only [List.getElem_cons_succ] at h1 h2
         exact congrArg (· + 1) (filterMap_nodup_inj g r hn' i j (by simpa using hi) (by simpa using hj) b h1 h2)
 
-theorem Sig.tokNames_inj {g : Sig} (h : g.tokNames.Nodup) {i j : Nat} (hi : i < g.entryCaps.length)
+theorem _root_.NoCompiler.Typed.Sig.tokNames_inj {g : Sig} (h : g.tokNames.Nodup) {i j : Nat} (hi : i < g.entryCaps.length)
     (hj : j < g.entryCaps.length) {t : String} (hti : g.entryCaps[i].kind = .token t)
     (htj : g.entryCaps[j].kind = .token t) : i = j :=
   filterMap_nodup_inj _ _ h i j hi hj t (by simp [hti]) (by simp [htj])
@@ -267,4 +268,4 @@ theorem Fn.callee_pre (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft 
       · subst hr
         exact hI.stackW x (hsg x hm).1
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

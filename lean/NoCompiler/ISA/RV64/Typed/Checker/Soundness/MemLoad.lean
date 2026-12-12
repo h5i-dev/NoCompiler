@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Lemma 5 (loads).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -401,4 +402,4 @@ theorem Fn.loadE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
       have hb := (s.mem (A)).isLt
       simp [ldInt, loadVal, read8, readLE, Nat.mod_eq_of_lt (show (s.mem (A)).toNat < 2 ^ 64 by omega)]
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

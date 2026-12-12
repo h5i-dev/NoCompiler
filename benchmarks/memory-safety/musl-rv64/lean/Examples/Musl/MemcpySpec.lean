@@ -12,7 +12,7 @@ bounds, alignment, permissions, `d`/`s` disjoint, the frame), the functional par
 `d[0, n)` and the stack unchanged) is `VerifiedImg.frame` of the signature's permission.
 -/
 namespace NoCompiler.Examples.Musl.Memcpy
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
 
 /-- The functional post, relative to the entry state `s0`: `a0` is `d`, and `d[0, n)` holds
     the entry bytes of `s[0, n)`. -/

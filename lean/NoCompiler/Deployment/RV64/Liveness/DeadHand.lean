@@ -23,7 +23,7 @@ New lemmas only: no checker changes.
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `checkV_soundZ` with goals proved by hand. -/
 theorem checkVH_soundZ {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs : HandRefs}
@@ -89,11 +89,11 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf regionDL regionDR)
 /-- **A typed region checked with goals proved by hand gives its region equivalence**, observing
     the certificate's registers: `regionEqV_typed` with `checkVH` (`hh : HandOk hs`), a leaf left
     function, the right function's program check and the path check as hypotheses of their own. -/
-theorem regionEqV_typedH {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {hs : HandRefs}
+theorem regionEqV_typedH {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {hs : HandRefs}
     (T : Typed.TokEnv) (hh : HandOk hs)
     (hcL : fL.check cL = true) (hnL : fL.callees = []) (hpL' : fL.sig.isPartial = false)
     (hu : X.uniOkL fL = true ∨ (fR.callees = [] ∧ X.uniOkWith fL fR = true))
-    (hPR : Typed.Prog.check cR [] [fR] = true)
+    (hPR : ISA.RV64.Typed.Prog.check cR [] [fR] = true)
     (hck : checkVH cL (regionDL fL []) fL.entry cR (regionDR fR []) fR.entry X hs = true)
     (ht : TableOk X.table) (hpre : sigPreOk2 fL.sig fR.sig X.pre = true)
     (hw : sigWeaker fL.sig fR.sig = true) (hmf : fR.sig.memFree = true) (hz : X.zone = 0)
@@ -102,10 +102,10 @@ theorem regionEqV_typedH {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {hs : Hand
     RegionEqV cL cR (regionDL fL []) fL.entry (sigPreRdV fL fR T) (outsV X) := by
   intro Z l r heL hpr ag
   have hDL : regionDL fL [] = [(fL.entry, 4 * fL.size)] := NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDR_leaf [] hnL
-  have hMR : Typed.Meets cR (regionDR fR []) fR.entry T fR.sig := by
-    have hm : (fR.entry, fR.sig, regionDR fR []) ∈ Typed.Prog.env [] ([] ++ [fR]) := by
+  have hMR : ISA.RV64.Typed.Meets cR (regionDR fR []) fR.entry T fR.sig := by
+    have hm : (fR.entry, fR.sig, regionDR fR []) ∈ ISA.RV64.Typed.Prog.env [] ([] ++ [fR]) := by
       rw [NoCompiler.ISA.RV64.Rel.Replacement.Context.env_append]; exact List.mem_cons_self ..
-    exact Typed.Prog.check_sound_closed (T := T) hPR _ hm
+    exact ISA.RV64.Typed.Prog.check_sound_closed (T := T) hPR _ hm
   have hu' : X.uniOkL fL = true ∨ (fR.check cR = true ∧ fR.callees = [] ∧
       fR.sig.isPartial = false ∧ regionDR fR [] = [(fR.entry, 4 * fR.size)] ∧
       X.uniOkWith fL fR = true) := by
@@ -116,8 +116,8 @@ theorem regionEqV_typedH {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {hs : Hand
   have hck' := hck
   rw [hDL] at hck'
   have hRR := regionRefines_of_typedZHH (T := T) hh hcL hnL hpL' hMR hck' ht hpre hu' hw hmf
-  have hML : Typed.Meets cL (regionDL fL []) fL.entry T fL.sig := by
-    rw [hDL]; exact Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL'
+  have hML : ISA.RV64.Typed.Meets cL (regionDL fL []) fL.entry T fL.sig := by
+    rw [hDL]; exact ISA.RV64.Typed.Fn.check_sound_leaf fL cL T hcL hnL hpL'
   have heR : Entry (regionDR fR []) fR.entry l := hdom ▸ hent ▸ heL
   obtain ⟨a, hpa, hrda⟩ := hpr
   have totL : Core.Exec (stepOf cL) (inDom (regionDL fL [])) (fun _ => True) l :=

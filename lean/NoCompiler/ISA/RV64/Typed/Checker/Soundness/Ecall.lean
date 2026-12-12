@@ -11,11 +11,12 @@ changes `a0` and the trace; a `read` also writes bytes, all inside the exclusive
 the rule found, whose fields it then drops. The capability's footprint gives the
 permissions `SysOk` asks for.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
-theorem HCap.dropFields_same (id : Nat) (d : HCap) :
+theorem _root_.NoCompiler.Typed.HCap.dropFields_same (id : Nat) (d : HCap) :
     (d.dropFields id).id = d.id ∧ (d.dropFields id).cap.guard = d.cap.guard ∧
       (d.dropFields id).cap.exclusive = d.cap.exclusive ∧
       (∀ ι F x, (d.dropFields id).cap.fp ι F x ↔ d.cap.fp ι F x) := by
@@ -262,4 +263,4 @@ theorem Fn.ecall_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → P
     exact rn.later_next _ (cont _ _ ι' hpc4 hI' g hk)
   | exit h => exact absurd (h7 ▸ h) hx
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

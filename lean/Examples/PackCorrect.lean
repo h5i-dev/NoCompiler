@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch
     write at offset 16 shares the frame but is disjoint from the packed words. -/
 namespace Examples.PackCorrect
-open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `addi sp,sp,-32; sd a0,0(sp); sd a1,8(sp); sd zero,16(sp); addi sp,sp,32; ret;
     j pack`. The last instruction is the caller's tail call. -/
