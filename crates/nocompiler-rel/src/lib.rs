@@ -7,6 +7,7 @@ mod a64_infer;
 pub(crate) mod analysis;
 pub mod api;
 pub mod cert_cli;
+pub(crate) mod cert_edit;
 pub mod check;
 pub mod checker;
 pub mod cli;

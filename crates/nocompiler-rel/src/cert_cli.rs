@@ -59,6 +59,11 @@ pub enum CertCommand {
     /// Rewrite a replay data file in the shared form (`NoCompiler.Rel.Symbolic.TermTable`):
     /// terms, paths and row certificates once each, the rows by index.
     Pack(PackArgs),
+    /// Move one side's addresses (and its labels) by a fixed offset: the certificate of the
+    /// same code linked elsewhere.
+    Relocate(crate::cert_edit::RelocateArgs),
+    /// Insert lines after an anchor line.
+    Splice(crate::cert_edit::SpliceArgs),
 }
 
 #[derive(Args)]
@@ -204,6 +209,8 @@ impl CertCommand {
             ),
             Self::Convert(args) => print(args.run()),
             Self::Pack(args) => print(args.run()),
+            Self::Relocate(args) => print(args.run()),
+            Self::Splice(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| {
                 let (lean, failed) = crate::cutplane::certify(&src)?;
                 if !failed.is_empty() {

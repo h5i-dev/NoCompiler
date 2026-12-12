@@ -12,7 +12,7 @@ def factBelow : Tm := .bnot (.br .bltu (.var 33) (.rop .add (.var 34) (.rop .mul
 /-- The filter starts at or above the 2384-byte stack window's end, `Sp + 2384`. -/
 def factAbove : Tm := .bnot (.br .bltu (.var 34) (.rop .add (.var 33) (.lit 0x950#64)))
 
-/-- The map's filter fact (`conv/reorder-block.py`): one of the two. The map is checked once per
+/-- The map's filter fact (`conv/map-facts.lines`): one of the two. The map is checked once per
     case (`rowsBelow`, `rowsAbove`): `MapSpec.hOut` asks each load on one side of the buffer. -/
 def factFilter : Tm := orT factBelow factAbove
 
