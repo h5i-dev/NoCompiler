@@ -2,6 +2,7 @@ import RelTests.Elf.KeywordStateShiftBl
 import RelTests.Elf.KeywordMemmovePlt
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
+import NoCompiler.Machine.Abi64
 
 /-! The first measured Keyword INT8 SVDF state-shift call on AArch64, through the shared
 `Core.CallContract` interface.

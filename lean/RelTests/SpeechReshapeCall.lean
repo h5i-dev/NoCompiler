@@ -1,5 +1,6 @@
 import RelTests.Elf.SpeechReshapeMemcpy
 import NoCompiler.ISA.RV64.Mixed
+import NoCompiler.Machine.Abi64
 open NoCompiler.ISA.RV64.Rel
 
 /-! A measured RV64 Micro Speech memcpy call through the shared `Core.CallContract` interface,
