@@ -78,9 +78,9 @@ impl Ctx<'_> {
                     self.replay_calls.insert(format!(
                         "({pc:#x}#64, {}, {}, {}, {})",
                         replay_path(&facts),
-                        crate::relcert::lean(&a0),
-                        crate::relcert::lean(&a1),
-                        crate::relcert::lean(&a2)
+                        crate::certificate::lean(&a0),
+                        crate::certificate::lean(&a1),
+                        crate::certificate::lean(&a2)
                     ));
                     self.replay_call_entries
                         .insert(replay_entry(self.depth, pc, &s, &facts));
@@ -98,7 +98,7 @@ impl Ctx<'_> {
                             if self.emit_replay {
                                 self.replay_facts.insert(replay_smt_fact(&facts, &goal));
                                 if let Some(term) = signed_word32_bound(&goal) {
-                                    self.replay_word32.insert(crate::relcert::lean(term));
+                                    self.replay_word32.insert(crate::certificate::lean(term));
                                 }
                             }
                             "entailed"
@@ -238,7 +238,7 @@ impl Ctx<'_> {
                             self.replay_branches.insert(format!(
                                 "({pc:#x}#64, {}, {})",
                                 replay_path(&facts),
-                                crate::relcert::lean(goal)
+                                crate::certificate::lean(goal)
                             ));
                             replay_control_fact(
                                 &facts,

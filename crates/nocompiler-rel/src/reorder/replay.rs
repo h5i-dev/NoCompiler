@@ -7,14 +7,14 @@ pub(super) fn replay_fact(premises: &[T], goal: &T) -> String {
     format!(
         "({}, {}, true)",
         replay_path(premises),
-        crate::relcert::lean(goal)
+        crate::certificate::lean(goal)
     )
 }
 
 pub(super) fn replay_path(facts: &[T]) -> String {
     let literals = facts
         .iter()
-        .map(|p| format!("({}, true)", crate::relcert::lean(p)))
+        .map(|p| format!("({}, true)", crate::certificate::lean(p)))
         .collect::<Vec<_>>()
         .join(", ");
     format!("[{literals}]")
@@ -24,12 +24,12 @@ pub(super) fn replay_entry(depth: usize, pc: u64, state: &St8, facts: &[T]) -> S
     let regs = state
         .regs
         .iter()
-        .map(crate::relcert::lean)
+        .map(crate::certificate::lean)
         .collect::<Vec<_>>();
     format!(
         "({depth}, {{ pc := some {pc:#x}#64, regs := fun r => (#[{}] : Array Tm)[r]?.getD (.var r), mem := {} }}, ({} : Path).map normLit)",
         regs.join(", "),
-        crate::relcert::lean(&state.mem),
+        crate::certificate::lean(&state.mem),
         replay_path(facts)
     )
 }
@@ -145,7 +145,7 @@ pub(super) fn word_additions(term: &T, out: &mut Vec<T>) {
 pub(super) fn replay_hint(lemma: &str, args: &[&T], entry: &str) -> String {
     let args = args
         .iter()
-        .map(|t| crate::relcert::lean(t))
+        .map(|t| crate::certificate::lean(t))
         .collect::<Vec<_>>();
     format!(
         "({{ lem := .{lemma}, args := [{}] }}, {entry})",
@@ -837,11 +837,11 @@ pub(super) fn replay_array_use(
                 T::Mvar(1) => {
                     return Some(format!(
                         "({}, {}, {}, {}, {})",
-                        crate::relcert::lean(base),
-                        crate::relcert::lean(count),
-                        crate::relcert::lean(address),
-                        crate::relcert::lean(&index),
-                        crate::relcert::lean(goal),
+                        crate::certificate::lean(base),
+                        crate::certificate::lean(count),
+                        crate::certificate::lean(address),
+                        crate::certificate::lean(&index),
+                        crate::certificate::lean(goal),
                     ));
                 }
                 T::Mvar(id) => {
@@ -930,7 +930,10 @@ pub(super) fn values(
             .collect();
         let value =
             merge(&paths, true).ok_or("cannot express a single value term for all visit ends")?;
-        values.push(crate::relcert::lean(&rw_facts(&fold_k(&value), &facts0)));
+        values.push(crate::certificate::lean(&rw_facts(
+            &fold_k(&value),
+            &facts0,
+        )));
     }
     let values = format!("[{}]", values.join(", "));
     if !matches!(output, Output::Replay) {
@@ -1022,7 +1025,7 @@ pub(super) fn values(
         let end_goals = |goals: &[T]| {
             goals
                 .iter()
-                .map(crate::relcert::lean)
+                .map(crate::certificate::lean)
                 .collect::<Vec<_>>()
                 .join(", ")
         };

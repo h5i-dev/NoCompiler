@@ -231,7 +231,7 @@ pub(super) fn diagnostics(
             &facts0,
         );
         s += &format!("cell {ci} merged: {}\n", text(&m, &cx.names, 0));
-        s += &format!("cell {ci} lean: {}\n", crate::relcert::lean(&m));
+        s += &format!("cell {ci} lean: {}\n", crate::certificate::lean(&m));
     }
     if sound() {
         part::obligations(|o| {

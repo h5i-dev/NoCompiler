@@ -1,7 +1,7 @@
-//! Relational terms (`relcert::T`) as SMT-LIB bit-vector queries, decided by [`super::solve`].
+//! Relational terms (`certificate::T`) as SMT-LIB bit-vector queries, decided by [`super::solve`].
 
-use crate::relcert::T;
-use crate::relcert::text;
+use crate::certificate::T;
+use crate::certificate::text;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]

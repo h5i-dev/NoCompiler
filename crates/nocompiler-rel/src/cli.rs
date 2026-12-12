@@ -7,7 +7,7 @@
 //! trusted: `equiv prove` has the Lean checker decide (docs/specification/equivalence.md).
 
 use crate::emu::Code;
-use crate::{check, infer, prove, relcert, rules, sigpre};
+use crate::{check, infer, prove, rules, sigpre};
 use clap::Args;
 use nocompiler_typed::target::Target;
 use serde_json::{Map, Value, json};
@@ -587,7 +587,6 @@ pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for AArch64"));
         }
-        relcert::set_a64(true);
         crate::a64::outs(o)?;
     } else if target == Target::Thumb {
         let unsupported = [
@@ -605,10 +604,8 @@ pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for Thumb"));
         }
-        relcert::set_thumb(true);
         crate::thumb::outs(o)?;
     } else {
-        relcert::set_a64(false);
         for (flag, regs) in [("--outs", &o.outs), ("--sext", &o.sext)] {
             if !regs.is_empty() {
                 for reg in regs.split(',') {

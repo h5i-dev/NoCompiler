@@ -17,7 +17,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::relcert::{Labels, cert_to_text, explain_text, text_to_cert_all, text_to_cert_full};
+use crate::certificate::{Isa, Labels, explain_text, format_certificate, parse_certificate};
 
 /// A side of a relational certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -198,10 +198,18 @@ impl ConvertArgs {
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
         match self.to {
-            Format::Text => cert_to_text(&src, left.as_ref(), right.as_ref()),
-            Format::Lean => text_to_cert_full(&src, None, None, left.as_ref(), right.as_ref()).map(
-                |(c, ros)| std::iter::once(c).chain(ros).collect::<Vec<_>>().join("\n") + "\n",
-            ),
+            Format::Text => format_certificate(&src, Isa::Rv64, left.as_ref(), right.as_ref()),
+            Format::Lean => {
+                parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref()).map(
+                    |c| {
+                        std::iter::once(c.cert)
+                            .chain(c.reorders)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                            + "\n"
+                    },
+                )
+            }
         }
     }
 }
@@ -211,7 +219,7 @@ impl ExploreArgs {
         use crate::reorder::Output;
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
-        let ct = text_to_cert_all(&src, None, None, left.as_ref(), right.as_ref())?;
+        let ct = parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref())?;
         let elf = &self.elf;
         let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
         let t = nocompiler_rv::Text::of_elf_words(&bytes).map_err(|e| format!("{elf}: {e}"))?;
@@ -235,7 +243,14 @@ impl ExploreArgs {
         let exit_cut = match &self.exit_cert {
             Some(f) => {
                 let r2 = read_labels(self.exit_labels_right.as_deref())?;
-                let c2 = text_to_cert_all(&read(f)?, None, None, left.as_ref(), r2.as_ref())?;
+                let c2 = parse_certificate(
+                    &read(f)?,
+                    Isa::Rv64,
+                    None,
+                    None,
+                    left.as_ref(),
+                    r2.as_ref(),
+                )?;
                 let es = self.exit_side.map_or(side, Side::index);
                 let eb = self.exit_block.unwrap_or(self.block);
                 Some(crate::reorder::head_as_exit(&c2.raw, eb, es)?)

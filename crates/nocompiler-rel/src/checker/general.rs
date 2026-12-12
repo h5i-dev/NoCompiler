@@ -272,7 +272,7 @@ pub(crate) fn write_goal_files(
             text += &format!(
                 "; {why}; {}\n; {}\n(goal {}\n  (lits {}))\n\n",
                 g.proof.how(),
-                crate::relcert::explain_text(&g.lits).replace('\n', " "),
+                crate::certificate::explain_text(&g.lits).replace('\n', " "),
                 g.name,
                 g.lits
             );
@@ -296,7 +296,7 @@ pub(crate) fn write_goal_files(
         if let GoalProof::Open(why) = &g.proof {
             parts.push(format!(
                 "-- {}\n-- tried: {}\ntheorem {} : HandGoal {} := by\n  goal_unfold\n  sorry\n",
-                crate::relcert::explain_text(&g.lits).replace('\n', " "),
+                crate::certificate::explain_text(&g.lits).replace('\n', " "),
                 why.join("; "),
                 g.name,
                 g.lits
@@ -538,7 +538,12 @@ theorem uni_ok : cert.uniOkWith fnL fnR = true := (and5 all_ok).2.2.2.2
         let lr = run_lean_with_mem(&f2, !o.kernel, None, o.replacement);
         res.insert("kernel_seconds".into(), json!(lr.secs));
         if let Some(c) = rel_cert(&lr.out) {
-            match crate::relcert::cert_to_text(&c, Some(&self.l.labels), Some(&self.r.labels)) {
+            match crate::certificate::format_certificate(
+                &c,
+                crate::certificate::Isa::Rv64,
+                Some(&self.l.labels),
+                Some(&self.r.labels),
+            ) {
                 Ok(t) => {
                     let p = self.tmp.join("cert.txt");
                     write(&p, &t)?;
@@ -741,7 +746,8 @@ pub(crate) fn general(
         if text.starts_with('{') {
             given = Some(with_ez(text));
         } else {
-            match crate::relcert::text_to_cert(
+            match crate::certificate::parse_certificate_lean(
+                crate::certificate::Isa::Rv64,
                 &text,
                 Some(outs64.clone()),
                 Some(zone),
@@ -833,7 +839,8 @@ pub(crate) fn general(
             .split("---\n")
             .filter(|t| !t.trim().is_empty())
             .filter_map(|t| {
-                crate::relcert::text_to_cert(
+                crate::certificate::parse_certificate_lean(
+                    crate::certificate::Isa::Rv64,
                     t,
                     Some(outs64.clone()),
                     Some(zone),
@@ -1054,7 +1061,7 @@ pub(crate) fn general(
                     .map(|x| format!(
                         "{}: {} ({}; {})",
                         x.name,
-                        crate::relcert::explain_text(&x.lits),
+                        crate::certificate::explain_text(&x.lits),
                         x.found.as_deref().unwrap_or_default(),
                         x.proof.how()
                     ))
@@ -1132,13 +1139,18 @@ pub(crate) fn general(
         .out
         .lines()
         .filter_map(|x| x.strip_prefix("REL why "))
-        .map(crate::relcert::explain_text)
+        .map(crate::certificate::explain_text)
         .collect();
     res.insert("why".into(), json!(why));
     let cert_lean = tmp.join("cert.lean");
     write(&cert_lean, &format!("{cert}\n"))?;
     // the certificate as text: what to edit when it is rejected (then `--cert cert.txt`)
-    match crate::relcert::cert_to_text(&cert, Some(&l.labels), Some(&r.labels)) {
+    match crate::certificate::format_certificate(
+        &cert,
+        crate::certificate::Isa::Rv64,
+        Some(&l.labels),
+        Some(&r.labels),
+    ) {
         Ok(t) => {
             let p = tmp.join("cert.txt");
             write(&p, &t)?;

@@ -224,7 +224,6 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
                 .join(", ");
             return Err(format!("missing required typed export: {missing}"));
         }
-        crate::relcert::set_a64(true);
         let outs_v = crate::a64::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();
@@ -250,7 +249,6 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         if !(crate::thumb::is_thumb(&l) && crate::thumb::is_thumb(&r)) {
             return Err("the two sides are for different targets (one is Thumb)".into());
         }
-        crate::relcert::set_thumb(true);
         let outs_v = crate::thumb::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();

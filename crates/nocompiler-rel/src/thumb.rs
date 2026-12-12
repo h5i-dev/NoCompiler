@@ -233,9 +233,13 @@ pub fn general(
         if p.trim_start().starts_with('(') {
             given_pre.push(p.clone());
         } else {
-            let t = crate::relcert::parse_expr(p, &std::collections::BTreeMap::new())
-                .map_err(|e| format!("--pre {p}: {e}"))?;
-            given_pre.push(crate::relcert::lean(&t));
+            let t = crate::certificate::parse_expr(
+                p,
+                &std::collections::BTreeMap::new(),
+                crate::certificate::Isa::Thumb,
+            )
+            .map_err(|e| format!("--pre {p}: {e}"))?;
+            given_pre.push(crate::certificate::lean(&t));
         }
     }
     let pre = format!("([{}] : List Tm)", given_pre.join(", "));
@@ -258,7 +262,8 @@ pub fn general(
         let gv = if text.starts_with('{') {
             text
         } else {
-            match crate::relcert::text_to_cert(
+            match crate::certificate::parse_certificate_lean(
+                crate::certificate::Isa::Thumb,
                 &text,
                 Some(outs64),
                 Some(zone),
@@ -308,7 +313,8 @@ pub fn general(
         let candidates = candidates
             .iter()
             .map(|text| {
-                crate::relcert::text_to_cert(
+                crate::certificate::parse_certificate_lean(
+                    crate::certificate::Isa::Thumb,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -383,12 +389,17 @@ pub fn general(
         .out
         .lines()
         .filter_map(|x| x.strip_prefix("REL why "))
-        .map(crate::relcert::explain_text)
+        .map(crate::certificate::explain_text)
         .collect();
     res.insert("why".into(), json!(why));
     let cert_lean = tmp.join("cert.lean");
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
-    match crate::relcert::cert_to_text(&cert, Some(&l.labels), Some(&r.labels)) {
+    match crate::certificate::format_certificate(
+        &cert,
+        crate::certificate::Isa::Thumb,
+        Some(&l.labels),
+        Some(&r.labels),
+    ) {
         Ok(t) => {
             let p = tmp.join("cert.txt");
             std::fs::write(&p, &t).map_err(|e| e.to_string())?;

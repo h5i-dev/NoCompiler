@@ -1,10 +1,10 @@
 //! Untrusted derivation production using the relational checker's RV64 symbolic step.
 
+use crate::certificate::T;
 use crate::check::{
     Atom, Graph, Side, SymbolicStep, V, branch_cond, smt_equal_under, symbolic_entry, symbolic_step,
 };
 use crate::emu::Code;
-use crate::relcert::T;
 use clap::Args;
 use nocompiler_rv::isa::{BrOp, Instr, ROp};
 use std::collections::BTreeMap;
@@ -603,7 +603,9 @@ pub fn generate_segment(plan: &ReplayPlan, shared_image: bool) -> Result<String,
     let seed = plan
         .seeds
         .iter()
-        .map(|text| crate::relcert::parse_expr(text, &BTreeMap::new()))
+        .map(|text| {
+            crate::certificate::parse_expr(text, &BTreeMap::new(), crate::certificate::Isa::Rv64)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut graph = Graph::default();
     let state = symbolic_entry(&mut graph, 0);
@@ -695,7 +697,7 @@ import NoCompiler.Rel.Composition.ReplayWorkflow
         lean,
         "\ndef seed : Path := factsPath [{}]",
         seed.iter()
-            .map(crate::relcert::lean)
+            .map(crate::certificate::lean)
             .collect::<Vec<_>>()
             .join(", ")
     )

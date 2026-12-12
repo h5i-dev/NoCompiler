@@ -554,15 +554,15 @@ pub(super) struct GapSide {
 impl GapSide {
     pub(super) fn lean(&self) -> String {
         let alias = match &self.alias {
-            Some(t) => format!("some ({})", crate::relcert::lean(t)),
+            Some(t) => format!("some ({})", crate::certificate::lean(t)),
             None => "none".into(),
         };
         format!(
             "{{ addr := {}, width := {}, base := {}, ext := {}, idx := {}, nw := {}, alias := {alias} }}",
-            crate::relcert::lean(&self.addr),
+            crate::certificate::lean(&self.addr),
             self.width,
-            crate::relcert::lean(&self.base),
-            crate::relcert::lean(&self.ext),
+            crate::certificate::lean(&self.base),
+            crate::certificate::lean(&self.ext),
             self.idx,
             self.nw,
         )
@@ -620,7 +620,7 @@ pub(super) fn gap_no_wrap(path: &[T], base: &T, ext: &T, width: u64) -> Option<S
             _ => false,
         };
         if last {
-            return Some(format!(".span ({})", crate::relcert::lean(u)));
+            return Some(format!(".span ({})", crate::certificate::lean(u)));
         }
     }
     None
@@ -680,8 +680,8 @@ pub(super) fn gap_place(
         return Some(side(
             format!(
                 ".scaled 4 ({}) ({}) {cap}",
-                crate::relcert::lean(j),
-                crate::relcert::lean(n)
+                crate::certificate::lean(j),
+                crate::certificate::lean(n)
             ),
             None,
         ));
@@ -763,8 +763,8 @@ pub(super) fn gap_place(
     Some(side(
         format!(
             ".scaled 1 ({}) ({}) 0",
-            crate::relcert::lean(&index),
-            crate::relcert::lean(ext)
+            crate::certificate::lean(&index),
+            crate::certificate::lean(ext)
         ),
         Some(normalized),
     ))

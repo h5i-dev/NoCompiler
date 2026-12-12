@@ -24,7 +24,6 @@ pub mod l4multi;
 pub mod linalg;
 mod linked_region;
 pub mod prove;
-pub mod relcert;
 pub mod reorder;
 pub mod replacement;
 pub mod replay;
@@ -35,10 +34,7 @@ pub mod smt;
 pub mod thumb;
 mod thumb_infer;
 
-/// The relational certificate (layout name of `relcert`, P10).
-pub mod certificate {
-    pub use crate::relcert::*;
-}
+pub mod certificate;
 
 /// Certificate inference (layout name of `infer`, P10).
 pub mod inference {

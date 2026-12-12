@@ -81,12 +81,12 @@ pub(super) fn oblige(kind: &str, c: &T) {
     fs.extend(part::lemmas(|l| l.borrow().clone()));
     let ps: Vec<String> = fs
         .iter()
-        .map(|f| format!("({}, true)", crate::relcert::lean(f)))
+        .map(|f| format!("({}, true)", crate::certificate::lean(f)))
         .collect();
     let k = format!(
         "{kind} ([{}], {}, true)",
         ps.join(", "),
-        crate::relcert::lean(c)
+        crate::certificate::lean(c)
     );
     part::obligations(|o| *o.borrow_mut().entry(k).or_insert(0) += 1);
 }

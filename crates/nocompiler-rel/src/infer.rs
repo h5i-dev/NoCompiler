@@ -1473,7 +1473,17 @@ mod hint_tests {
             "{t}"
         );
         // and the text front end takes it
-        assert!(crate::relcert::text_to_cert(&t, None, None, None, None).is_ok());
+        assert!(
+            crate::certificate::parse_certificate_lean(
+                crate::certificate::Isa::Rv64,
+                &t,
+                None,
+                None,
+                None,
+                None
+            )
+            .is_ok()
+        );
         // one strict bound: nothing to combine
         let one = CutInv {
             facts: vec!["p <u a1".into()],
