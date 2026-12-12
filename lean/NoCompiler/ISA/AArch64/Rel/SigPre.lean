@@ -3,7 +3,7 @@ import NoCompiler.Rel.Checker.TypedPointView
 import NoCompiler.Rel.Checker.TypeGuided
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.Rel.Certificate.InferBase
-import NoCompiler.ISA.RV64.Typed.SigCompare
+import NoCompiler.Typed.Semantics.SigCompare
 
 open NoCompiler.Logic hiding Cert
 

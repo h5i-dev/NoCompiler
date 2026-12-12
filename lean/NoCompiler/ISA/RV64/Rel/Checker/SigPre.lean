@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
-import NoCompiler.ISA.RV64.Typed.SigCompare
+import NoCompiler.Typed.Semantics.SigCompare
+import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.Rel.Checker.SigHyps
 
 open NoCompiler.Logic hiding Cert
