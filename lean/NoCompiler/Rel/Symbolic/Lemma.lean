@@ -242,17 +242,22 @@ def Hint.relevant (P : Path) (c : Tm) (h : Hint) : Bool :=
   match h.inst with
   | some (_, cs) =>
     let here := (c :: P.map (·.1)).flatMap mulAtoms
-    -- a conclusion's atoms as written and as normalized: `norm` rewrites `mulw a k` to
-    -- `addw (a·k) 0`, while the obligations may still carry `mulw a k`
+    -- a conclusion's atoms as written and as normalized (`lemmaFacts` adds both forms)
     (cs.flatMap fun q => mulAtoms q ++ mulAtoms (norm q)).any (here.contains ·)
   | none => false
 
-/-- The conclusions, as literals, of the hints whose premises `dec` proves under `P`. -/
+/-- The conclusions, as literals, of the hints whose premises `dec` proves under `P`: each one
+    normalised and as written. Both are needed since `norm` rewrites some atoms (`mulw a k` to
+    `addw (a·k) 0`): a goal `dec` gets unnormalised (`storeOk`'s store address against a cell,
+    whose `mulw` `simpP` keeps) still has the written atom, which only the written conclusion
+    relates to the others. -/
 def lemmaFacts (ls : List Hint) (dec : Path → Tm → Option Bool) (P : Path) : Path :=
   ls.flatMap fun h =>
     match h.inst with
     | some (ps, cs) =>
-      if ps.all (fun p => dec P (norm p) == some true) then cs.map fun c => litOf (norm c) else []
+      if ps.all (fun p => dec P (norm p) == some true) then
+        cs.flatMap fun c => [litOf (norm c), litOf c]
+      else []
     | none => []
 
 /-- `dec`, and when it leaves a condition open, `dec` again with the hints' conclusions. -/

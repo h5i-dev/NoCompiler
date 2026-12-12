@@ -598,13 +598,17 @@ theorem lemmaFacts_holds {ls : List Hint} {dec : Path → Tm → Option Bool} (h
   · rename_i ps cs hi
     split at hq
     · rename_i hall
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq
+      obtain ⟨c, hc, hq⟩ := List.mem_flatMap.1 hq
       have hps : ∀ p ∈ ps, p.B ρ = true := fun p hp => by
         have := List.all_eq_true.1 hall p hp
         rw [← norm_B]; exact hd ρ P _ _ (by simpa using this) hP
       have hc := NLemma.inst_sound hi ρ hps c hc
-      rw [← norm_B, litOf_B] at hc
-      simpa using hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+      rcases hq with rfl | rfl
+      · rw [← norm_B, litOf_B] at hc
+        simpa using hc
+      · rw [litOf_B] at hc
+        simpa using hc
     · cases hq
   · cases hq
 
