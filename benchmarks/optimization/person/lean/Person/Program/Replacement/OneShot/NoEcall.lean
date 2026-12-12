@@ -9,7 +9,7 @@ import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 `Dch = Dc ++ Dq`: conv's first word, the new segment's addresses (in the original image) and
 requant. Each is a kernel scan of the original image; odd pcs fetch nothing.
 -/
-namespace Person.Program.Replacement.OneShot.No
+namespace Person.Program.Replacement.OneShot.NoEcall
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixedElf
 open Person.Orig (imgL getL)
@@ -35,4 +35,4 @@ theorem hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true := by
   · rw [Person.ConvHotFalseGen.dq_eq] at hD
     exact scan2_region Person.Generated.Scan.Hyps.noEcall_scan (by decide) (by decide) hodd pc hD
 
-end Person.Program.Replacement.OneShot.No
+end Person.Program.Replacement.OneShot.NoEcall

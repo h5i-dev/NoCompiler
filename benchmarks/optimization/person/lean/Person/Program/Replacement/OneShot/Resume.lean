@@ -1,5 +1,5 @@
 import Person.Generated.Scan.Cfi
-import Person.Program.Replacement.OneShot.No
+import Person.Program.Replacement.OneShot.NoEcall
 import NoCompiler.Rel.Replacement.Mixed.DynamicEntry
 
 namespace Person.Program.Replacement.OneShot.Resume

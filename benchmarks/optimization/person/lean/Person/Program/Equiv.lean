@@ -1,7 +1,7 @@
 import Person.Program.Replacement.OneShot.Dead
 import Person.Program.Replacement.OneShot.Scans
-import Person.Program.Replacement.OneShot.No
-import Person.Program.Replacement.OneShot.S1
+import Person.Program.Replacement.OneShot.NoEcall
+import Person.Program.Replacement.OneShot.ResumeWindow
 import Person.Conv.Guard.Spec
 import NoCompiler.Rel.Symbolic.Agree
 import NoCompiler.Rel.Summary.MapJump
@@ -106,8 +106,8 @@ theorem conv_rq_final (E : SysEnv) {inp inr : Linux.Input} {chP chR : LinuxRV64.
   obtain ⟨hjumpc, hcallc⟩ := Person.Program.Replacement.OneShot.Targets.conv horigin
   have hxc := Person.Program.Replacement.OneShot.Targets.avoids horigin hloc
   exact conv_rq_elf E h aux fp T (PtS Pt) foot regs Person.Program.Replacement.OneShot.Dead.hdead
-    Person.Program.Replacement.OneShot.Scans.hstack Person.Program.Replacement.OneShot.No.hno Person.Program.Replacement.OneShot.Scans.hK0
-    Person.Program.Replacement.OneShot.Scans.hS0 Person.Program.Replacement.OneShot.Scans.hK1 Person.Program.Replacement.OneShot.S1.hS1 hfast
+    Person.Program.Replacement.OneShot.Scans.hstack Person.Program.Replacement.OneShot.NoEcall.hno Person.Program.Replacement.OneShot.Scans.hK0
+    Person.Program.Replacement.OneShot.Scans.hS0 Person.Program.Replacement.OneShot.Scans.hK1 Person.Program.Replacement.OneShot.ResumeWindow.hS1 hfast
     (fun _ hs => hs.2) hdyn hcall hcallsp hpre (Person.Program.Replacement.OneShot.ConvCfi.cfi hloc hjumpc hxc)
     (callHyp_of_jump hloc Person.Program.Replacement.OneShot.Resume.conv (by decide) hcallc)
     hentryc hallReads hjump deadStackReadHyp_nil

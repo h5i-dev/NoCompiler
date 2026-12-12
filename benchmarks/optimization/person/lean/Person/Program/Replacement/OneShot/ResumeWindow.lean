@@ -8,7 +8,7 @@ conv's first instruction is `addi sp, sp, -0x160`; the stack map's window at `0x
 `[(0xf8, 104)]`, i.e. `[sp' + 0xf8, sp' + 0xf8 + 104) = [sp - 104, sp)`: the entry's 104-byte
 stack region.
 -/
-namespace Person.Program.Replacement.OneShot.S1
+namespace Person.Program.Replacement.OneShot.ResumeWindow
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
 open Person.ConvHotGen.HotScansQ (S)
 
@@ -30,4 +30,4 @@ theorem hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).me
   show (x - (s.reg Reg.sp - 0x160 + (0xf8 : Word))).toNat < 104
   rw [this]; exact hx
 
-end Person.Program.Replacement.OneShot.S1
+end Person.Program.Replacement.OneShot.ResumeWindow
