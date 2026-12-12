@@ -1,6 +1,6 @@
 //! Target-specific compiler, linker, ABI, and checker settings for `nocompiler compile`.
 pub use crate::abi::Target;
-use nocompiler_typed::{isa::Reg, target::Target as TypedTarget};
+use nocompiler_typed::{rv64::isa::Reg, target::Target as TypedTarget};
 
 impl Target {
     pub fn typed_target(self) -> TypedTarget {

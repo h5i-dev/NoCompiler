@@ -4,7 +4,7 @@
 //! one is rejected or a requested proof is unavailable, 2 on usage, 3 on invalid input.
 
 use crate::target::Target;
-use crate::{asm, check, ledger};
+use crate::{ledger, rv64::asm, rv64::check};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::process::ExitCode;
 
@@ -221,13 +221,13 @@ pub fn link(args: LinkArgs) -> ExitCode {
             return input_error(format!("{img_file}: expected an RV64 linked image"));
         }
         let (Ok(image), Ok(text)) = (
-            crate::object::symbol_addresses(&bytes),
-            crate::object::text_words(&bytes),
+            crate::rv64::object::symbol_addresses(&bytes),
+            crate::rv64::object::text_words(&bytes),
         ) else {
             eprintln!("{img_file}: not a linked ELF with .text");
             return ExitCode::from(3);
         };
-        let sizes = crate::object::symbol_sizes(&bytes).ok();
+        let sizes = crate::rv64::object::symbol_sizes(&bytes).ok();
         let mut checked = Vec::new();
         for (path, src) in &files {
             let prog = match asm::parse(src) {
@@ -252,7 +252,7 @@ pub fn link(args: LinkArgs) -> ExitCode {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
         let lean_dir = dir.as_path();
-        let result = crate::export::to_lean_linked(&checked, &image, &text, sizes.as_ref())
+        let result = crate::rv64::export::to_lean_linked(&checked, &image, &text, sizes.as_ref())
             .and_then(|m| crate::prove::certgen_text(lean_dir, &m))
             .and_then(|m| {
                 if let Some(out) = &args.export_lean {
@@ -342,7 +342,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     };
     let image = match &image_bytes {
         None => None,
-        Some(b) => match crate::object::symbol_addresses(b) {
+        Some(b) => match crate::rv64::object::symbol_addresses(b) {
             Ok(m) => Some(m),
             Err(e) => {
                 eprintln!("{}: {e}", image_file.as_deref().unwrap_or(""));
@@ -366,7 +366,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     let mut resolved;
     let proof_program = if prove && let Some(image) = &image {
         resolved = prog.clone();
-        crate::indirect::resolve_register_calls(&mut resolved, image);
+        crate::rv64::indirect::resolve_register_calls(&mut resolved, image);
         &resolved
     } else {
         &prog
@@ -383,7 +383,9 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     );
     if let Some(o) = &object {
         match std::fs::read(o) {
-            Ok(bytes) => rep.global.extend(crate::object::compare(&prog, &bytes)),
+            Ok(bytes) => rep
+                .global
+                .extend(crate::rv64::object::compare(&prog, &bytes)),
             Err(e) => {
                 eprintln!("{o}: {e}");
                 return ExitCode::from(3);
@@ -395,9 +397,9 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     }
     for f in &rep.funcs {
         let kind = match f.kind {
-            Some(crate::syntax::FnKind::Safe) => "safe",
-            Some(crate::syntax::FnKind::Unsafe) => "unsafe",
-            Some(crate::syntax::FnKind::Extern) => "extern",
+            Some(crate::language::syntax::FnKind::Safe) => "safe",
+            Some(crate::language::syntax::FnKind::Unsafe) => "unsafe",
+            Some(crate::language::syntax::FnKind::Extern) => "extern",
             None => "?",
         };
         match &f.error {
@@ -425,9 +427,9 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
     // the linked image's symbol sizes: an external callee's code range
     let sizes = image_bytes
         .as_ref()
-        .and_then(|b| crate::object::symbol_sizes(b).ok());
+        .and_then(|b| crate::rv64::object::symbol_sizes(b).ok());
     let text = match &image_bytes {
-        Some(b) => match crate::object::text_words(b) {
+        Some(b) => match crate::rv64::object::text_words(b) {
             Ok(c) => Some(c),
             Err(e) => {
                 eprintln!("{}: {e}", image_file.as_deref().unwrap_or(""));
@@ -467,7 +469,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
         } else {
             &rep
         };
-        let text = crate::export::to_lean_text(
+        let text = crate::rv64::export::to_lean_text(
             proof_program,
             &ck,
             rep_for_export,
@@ -500,21 +502,21 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                 .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
             let lean_dir = dir.as_path();
             let image = image.as_ref().expect("--prove requires --image");
-            let partial = crate::export::partial_leaves(proof_program, &ck, &rep, image);
-            let ext = crate::export::externals(proof_program, &ck, &rep, image);
+            let partial = crate::rv64::export::partial_leaves(proof_program, &ck, &rep, image);
+            let ext = crate::rv64::export::externals(proof_program, &ck, &rep, image);
             if let Err(reason) = &partial {
                 println!("prove: blocked ({reason})");
                 record_proof("blocked", Some(reason.clone()));
             } else if let Ok(Some(leaves)) = partial {
                 let path = if certs {
-                    crate::certificate::artifact_path(out)
+                    crate::checker::certificate::artifact_path(out)
                 } else {
                     out.clone()
                 };
                 let ids = leaves
                     .iter()
                     .map(|name| {
-                        crate::export::lean_ident(name)
+                        crate::rv64::export::lean_ident(name)
                             .trim_matches(['«', '»'])
                             .to_owned()
                     })
@@ -588,7 +590,9 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                 if certs && let Ok(t) = &proof_text {
                     // the module the proof is in, next to the export (written before the
                     // kernel check, so a killed check leaves it for diagnosis)
-                    if let Err(e) = std::fs::write(crate::certificate::artifact_path(out), t) {
+                    if let Err(e) =
+                        std::fs::write(crate::checker::certificate::artifact_path(out), t)
+                    {
                         return input_error(format!("{out}.certs.lean: {e}"));
                     }
                 }
@@ -600,11 +604,11 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                     Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                         record_proof("proved", None);
                         println!("prove: {theorem} (axioms: {})", ax.join(", "));
-                        let order = crate::export::callee_first(proof_program, &rep);
+                        let order = crate::rv64::export::callee_first(proof_program, &rep);
                         proof = Some(crate::ledger::Proof {
                             kind: ledger::ProofKind::Total,
                             module: if certs {
-                                crate::certificate::artifact_path(out)
+                                crate::checker::certificate::artifact_path(out)
                             } else {
                                 out.clone()
                             },
@@ -616,7 +620,11 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                                 .map(|n| {
                                     (
                                         n.clone(),
-                                        crate::export::checked_callees_in(proof_program, &rep, n),
+                                        crate::rv64::export::checked_callees_in(
+                                            proof_program,
+                                            &rep,
+                                            n,
+                                        ),
                                     )
                                 })
                                 .collect(),
@@ -655,7 +663,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
         }
     }
     if let Some(out) = export_json {
-        let j = crate::export::to_json_image(&prog, &ck, &rep, image.as_ref());
+        let j = crate::rv64::export::to_json_image(&prog, &ck, &rep, image.as_ref());
         if let Err(e) = std::fs::write(&out, serde_json::to_string_pretty(&j).unwrap()) {
             eprintln!("{out}: {e}");
             return ExitCode::from(3);
@@ -704,7 +712,7 @@ pub(crate) fn check_thumb_lean(
     }
     let text = match &image_bytes {
         None => None,
-        Some(b) => match crate::object::text_halfwords(b) {
+        Some(b) => match crate::rv64::object::text_halfwords(b) {
             Ok(t) => Some(t),
             Err(e) => {
                 return input_error(format!("{}: {e}", args.image.as_deref().unwrap_or("")));
@@ -879,7 +887,7 @@ pub(crate) fn check_thumb_lean(
             crate::thumb::cli::write_link_certificates(&mut proof_module, &fn_defs, prof);
         } else if args.prove && !args.certs && blocked.is_none() {
             for (name, id) in &fn_defs {
-                let tid = crate::export::lean_ident(name)
+                let tid = crate::rv64::export::lean_ident(name)
                     .trim_matches(['«', '»'])
                     .to_string();
                 let native = nocompiler_proof::axioms::native_option_in();
@@ -899,7 +907,7 @@ pub(crate) fn check_thumb_lean(
         let artifact = if let Some(mut cert_module) = cert_module {
             crate::thumb::cli::write_link_certificates(&mut cert_module, &fn_defs, prof);
             let _ = writeln!(cert_module, "end {module}");
-            let path = crate::certificate::artifact_path(out);
+            let path = crate::checker::certificate::artifact_path(out);
             if let Err(e) = std::fs::write(&path, &cert_module) {
                 return input_error(format!("{path}: {e}"));
             }
@@ -917,7 +925,7 @@ pub(crate) fn check_thumb_lean(
                 )
             });
             for (name, _) in &fn_defs {
-                let tid = crate::export::lean_ident(name)
+                let tid = crate::rv64::export::lean_ident(name)
                     .trim_matches(['«', '»'])
                     .to_string();
                 let thm = if linked_program {

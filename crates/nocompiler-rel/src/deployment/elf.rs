@@ -1,5 +1,6 @@
-//! Static ELF executables: program headers, the bytes at a virtual address, and the
-//! loadable text the analyses walk.
+//! Static ELF executables: the checks the scans need (static, no relocation sections, program
+//! headers in one LOAD segment), the bytes at a virtual address, and the loadable text the
+//! analyses walk. The program header table itself is read by `nocompiler_rv::elf`.
 
 #[derive(PartialEq, Eq)]
 pub(crate) struct Seg {
@@ -49,16 +50,17 @@ pub(crate) fn parse_elf(bytes: Vec<u8>) -> Result<ElfFile, String> {
     if rd(b, 54, 2)? != 56 {
         return Err("unexpected program header size".into());
     }
+    let headers =
+        nocompiler_rv::elf::program_headers(b).map_err(|_| "truncated ELF".to_string())?;
     let mut segs = Vec::new();
-    for i in 0..phnum {
-        let p = (phoff + 56 * i) as usize;
-        match rd(b, p, 4)? {
+    for p in &headers {
+        match p.kind {
             1 => segs.push(Seg {
-                flags: rd(b, p + 4, 4)? as u32,
-                off: rd(b, p + 8, 8)?,
-                vaddr: rd(b, p + 16, 8)?,
-                filesz: rd(b, p + 32, 8)?,
-                memsz: rd(b, p + 40, 8)?,
+                flags: p.flags,
+                off: p.offset,
+                vaddr: p.vaddr,
+                filesz: p.filesz,
+                memsz: p.memsz,
             }),
             2 => return Err("PT_DYNAMIC: only static executables are supported".into()),
             3 => return Err("PT_INTERP: only static executables are supported".into()),

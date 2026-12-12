@@ -1,7 +1,7 @@
 //! ISA-independent transfer of lowered integer expressions.
 
-use crate::sig::CapKind;
-use crate::syntax::Mode;
+use crate::language::sig::CapKind;
+use crate::language::syntax::Mode;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::Lin;
 

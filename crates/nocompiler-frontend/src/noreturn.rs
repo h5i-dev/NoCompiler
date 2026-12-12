@@ -53,7 +53,7 @@ f:
     call helper
 .size f, .-f
 ";
-        let funcs = Program::Riscv64(nocompiler_typed::asm::parse(source).unwrap().funcs);
+        let funcs = Program::Riscv64(nocompiler_typed::rv64::asm::parse(source).unwrap().funcs);
         let noreturn = BTreeSet::from(["panic".to_owned(), "helper".to_owned()]);
         let linked = Symbols::from([("panic".to_owned(), (0, 4)), ("helper".to_owned(), (4, 4))]);
         let selected = BTreeSet::from(["helper".to_owned()]);

@@ -104,7 +104,7 @@ fn corpus_words(tmp: &Path) -> BTreeMap<u32, String> {
                 continue;
             }
             let bytes = std::fs::read(&e).unwrap();
-            let Ok((base, words)) = nocompiler_typed::object::text_words(&bytes) else {
+            let Ok((base, words)) = nocompiler_typed::rv64::object::text_words(&bytes) else {
                 continue;
             };
             for (k, w) in words.iter().enumerate() {

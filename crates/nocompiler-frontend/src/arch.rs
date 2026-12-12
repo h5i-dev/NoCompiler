@@ -9,8 +9,9 @@ use crate::{
 };
 use nocompiler_logic::integer::checked::lin::{Names, Var};
 use nocompiler_typed::{
-    a64, asm,
-    isa::{Instr, RA, Reg, ZERO},
+    a64,
+    rv64::asm,
+    rv64::isa::{Instr, RA, Reg, ZERO},
     thumb,
 };
 use std::{

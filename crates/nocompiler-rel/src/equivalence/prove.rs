@@ -174,7 +174,7 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
             return Ok((res, 1));
         }
         let source = std::fs::read_to_string(tmp.join("left.s")).map_err(|e| e.to_string())?;
-        let prog = nocompiler_typed::asm::parse(&source).map_err(|e| e.msg)?;
+        let prog = nocompiler_typed::rv64::asm::parse(&source).map_err(|e| e.msg)?;
         let (sig, _) = prog
             .sigs
             .iter()

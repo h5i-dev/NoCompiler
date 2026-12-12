@@ -1,10 +1,10 @@
 //! Signatures with their variables resolved (the note's 署名), and the conversion from
 //! the syntax tree.
 
-use crate::isa::Reg;
-use crate::syntax::{
+use crate::language::syntax::{
     FnKind, Mode, RangeKind, SCap, SCapKind, SField, SFormula, SLin, SRegTy, SSig,
 };
+use crate::rv64::isa::Reg;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use std::collections::{BTreeMap, BTreeSet};
@@ -228,7 +228,7 @@ pub(crate) fn bind_point_variables(
 
 /// Resolve a point annotation in its program scope.
 pub(crate) fn point_constraints(
-    annotation: &crate::syntax::SInv,
+    annotation: &crate::language::syntax::SInv,
     scope: &Scope,
 ) -> Result<(Vec<Formula>, Option<Lin>), String> {
     let facts = annotation
@@ -770,7 +770,8 @@ pub fn syscall_sig(num: i128, names: &mut Names) -> Option<Sig> {
         }
         _ => return None,
     };
-    let crate::syntax::Annot::Sig(s) = crate::syntax::parse_annot(text).ok()? else {
+    let crate::language::syntax::Annot::Sig(s) = crate::language::syntax::parse_annot(text).ok()?
+    else {
         return None;
     };
     let mut sig = resolve(&s, 0, names).ok()?;
@@ -781,7 +782,7 @@ pub fn syscall_sig(num: i128, names: &mut Names) -> Option<Sig> {
 #[cfg(test)]
 mod pair_tests {
     use super::*;
-    use crate::syntax::{Annot, parse_annot_for};
+    use crate::language::syntax::{Annot, parse_annot_for};
     use crate::target::Target;
 
     fn resolve_text(text: &str, target: Target) -> Result<Sig, String> {

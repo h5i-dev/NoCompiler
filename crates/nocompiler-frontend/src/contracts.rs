@@ -9,7 +9,7 @@ use crate::{
     target::Target,
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
-use nocompiler_typed::isa::Reg;
+use nocompiler_typed::rv64::isa::Reg;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1061,7 +1061,7 @@ update:
             }],
         };
         let layouts = BTreeMap::from([("update".into(), layout)]);
-        let program = nocompiler_typed::asm::parse(source).unwrap();
+        let program = nocompiler_typed::rv64::asm::parse(source).unwrap();
         let mfs: Vec<_> = program.funcs.iter().map(MachineFunc::from_rv64).collect();
         assert_eq!(
             discover(&mfs, &layouts, Target::Riscv64)["Vector"]["fields"],
@@ -1072,7 +1072,7 @@ update:
             "    ld a1, 0(a0)",
             "    bnez a3, .Lupdate\n    ld a1, 0(a0)",
         );
-        let program = nocompiler_typed::asm::parse(&unguarded).unwrap();
+        let program = nocompiler_typed::rv64::asm::parse(&unguarded).unwrap();
         let mfs: Vec<_> = program.funcs.iter().map(MachineFunc::from_rv64).collect();
         assert_eq!(discover(&mfs, &layouts, Target::Riscv64), json!({}));
     }

@@ -1,9 +1,9 @@
 //! Candidate callees for register calls in an ELF proof.
 use crate::{
-    asm::{Func, Program, Reloc},
-    cfg::ControlFlow,
-    isa::{IOp, Instr, RA, Reg, ShOp, Target, ZERO},
-    syntax::{SFormula, SInv, SLin, SRegTy},
+    checker::cfg::ControlFlow,
+    language::syntax::{SFormula, SInv, SLin, SRegTy},
+    rv64::asm::{Func, Program, Reloc},
+    rv64::isa::{IOp, Instr, RA, Reg, ShOp, Target, ZERO},
 };
 use nocompiler_logic::integer::checked::lin::TWO64;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

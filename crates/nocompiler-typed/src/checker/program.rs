@@ -1,9 +1,9 @@
 //! Signature preparation for both typed program checkers.
 
-use crate::diagnostic::{CheckError, Rule};
-use crate::isa::Reg;
-use crate::sig::{self, CapKind, Scope, Sig, SigCap};
-use crate::syntax::{FnKind, SSig};
+use crate::checker::diagnostic::{CheckError, Rule};
+use crate::language::sig::{self, CapKind, Scope, Sig, SigCap};
+use crate::language::syntax::{FnKind, SSig};
+use crate::rv64::isa::Reg;
 use crate::target::Target;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
@@ -165,7 +165,7 @@ pub(crate) enum ContractGoal<'a> {
 }
 
 pub(crate) enum ContractFailure<'a> {
-    Register(crate::point::BindingMismatch<'a, Reg>),
+    Register(crate::checker::point::BindingMismatch<'a, Reg>),
     Condition(Option<Formula>),
 }
 
@@ -184,7 +184,7 @@ impl ContractFailure<'_> {
         detail: impl FnOnce() -> String,
         overflow: impl FnOnce() -> CheckError,
     ) -> CheckError {
-        use crate::point::BindingMismatch;
+        use crate::checker::point::BindingMismatch;
         let CallSite {
             target,
             names,
@@ -238,11 +238,11 @@ pub(crate) fn check_register_contract<'a>(
     let bindings = registers
         .iter()
         .map(|(reg, value)| (*reg, read(*reg), value));
-    crate::point::check_values(bindings, substitution, |_, actual, expected| {
+    crate::checker::point::check_values(bindings, substitution, |_, actual, expected| {
         prove(ContractGoal::Register(actual, expected))
     })
     .map_err(ContractFailure::Register)?;
-    crate::point::check_facts(conditions, substitution, |goal| {
+    crate::checker::point::check_facts(conditions, substitution, |goal| {
         prove(ContractGoal::Condition(goal))
     })
     .map_err(ContractFailure::Condition)
@@ -275,7 +275,7 @@ pub(crate) fn check_partial_call(
 
 /// Remove transferred capabilities while keeping surviving identities in order.
 pub(crate) fn remove_taken<Id: Copy + Ord, Origin>(
-    held: &mut Vec<crate::point::HeldCapability<Id, Origin>>,
+    held: &mut Vec<crate::checker::point::HeldCapability<Id, Origin>>,
     taken: impl IntoIterator<Item = Id>,
 ) {
     let taken: BTreeSet<_> = taken.into_iter().collect();
@@ -296,7 +296,7 @@ pub(crate) fn given_capabilities<'a>(
 /// Update known fields after call writes, then apply unconditional borrow
 /// postconditions at the corresponding offsets inside each surviving capability.
 pub(crate) fn restore_borrowed_fields<Id: Ord, Origin>(
-    held: &mut [crate::point::HeldCapability<Id, Origin>],
+    held: &mut [crate::checker::point::HeldCapability<Id, Origin>],
     signature: &Sig,
     substitution: &BTreeMap<Var, Lin>,
     mut retained: BTreeMap<Id, BTreeMap<i128, Lin>>,

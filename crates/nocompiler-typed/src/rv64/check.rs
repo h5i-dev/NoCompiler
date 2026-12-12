@@ -5,25 +5,25 @@
 //! or, at a loop head, the annotation. Every edge is checked against the type of its
 //! target (the proof's D7).
 
-use crate::asm::{Func, PInstr, Program, Reloc};
-use crate::isa::*;
-use crate::point::{BindingMismatch, Point, check_bindings, solve_affine_bindings};
-use crate::sig::{self, CapKind, Scope, Sig};
-use crate::syntax::{FnKind, Mode, SInv, SLin};
-use crate::transfer::{Access, AccessProof, AccessRequirement, AddSub, Operand, branch};
+use crate::checker::point::{BindingMismatch, Point, check_bindings, solve_affine_bindings};
+use crate::checker::transfer::{Access, AccessProof, AccessRequirement, AddSub, Operand, branch};
+use crate::language::sig::{self, CapKind, Scope, Sig};
+use crate::language::syntax::{FnKind, Mode, SInv, SLin};
+use crate::rv64::asm::{Func, PInstr, Program, Reloc};
+use crate::rv64::isa::*;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use nocompiler_logic::integer::checked::omega::{self, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-pub use crate::diagnostic::{CheckError, Query, Rule};
+pub use crate::checker::diagnostic::{CheckError, Query, Rule};
 
-pub type Cap = crate::point::HeldCapability<u32, ()>;
+pub type Cap = crate::checker::point::HeldCapability<u32, ()>;
 
 /// RV64 stores slots relative to lowered SP and facts with identities for joins.
 pub type State =
-    Point<Vec<Lin>, (u32, Formula), crate::point::StackSlots<i128, ()>, Cap, Rv64Point>;
+    Point<Vec<Lin>, (u32, Formula), crate::checker::point::StackSlots<i128, ()>, Cap, Rv64Point>;
 
 #[derive(Clone, Debug, Default)]
 pub struct Rv64Point {
@@ -183,7 +183,7 @@ pub fn check_program_opts(p: &Program, opts: Options) -> (Checker, Report) {
             ck.unusable_data.insert(name.clone(), why.clone());
             continue;
         }
-        let var = crate::program::data_symbol(&mut ck.names, name);
+        let var = crate::checker::program::data_symbol(&mut ck.names, name);
         ck.sym_vars.insert(name.clone(), var);
         ck.sym_info
             .insert(name.clone(), (d.bytes.len() as i128, d.align as i128));
@@ -209,11 +209,11 @@ pub fn check_program_opts(p: &Program, opts: Options) -> (Checker, Report) {
             fields,
         });
     }
-    let (sigs, global) = crate::program::resolve_signatures(
+    let (sigs, global) = crate::checker::program::resolve_signatures(
         &p.sigs,
         crate::target::Target::Riscv64,
         &mut ck.names,
-        &crate::program::symbol_scope(&ck.sym_vars),
+        &crate::checker::program::symbol_scope(&ck.sym_vars),
         true,
         |name, msg| format!("signature of '{name}': {msg}"),
     );
@@ -264,7 +264,7 @@ pub fn check_program_opts(p: &Program, opts: Options) -> (Checker, Report) {
             }
         }
     }
-    rep.funcs = crate::program::check_declared(
+    rep.funcs = crate::checker::program::check_declared(
         &mut ck,
         &p.funcs,
         |ck, f| ck.sigs.get(&f.name).cloned(),
@@ -359,7 +359,7 @@ impl From<CheckError> for Fail {
 
 type F<T> = Result<T, Fail>;
 
-type Head = crate::point::Annotation<State, Vec<(String, Var)>>;
+type Head = crate::checker::point::Annotation<State, Vec<(String, Var)>>;
 
 struct Loop {
     head: usize,
@@ -525,9 +525,10 @@ impl<'a> FnCheck<'a> {
             .iter()
             .map(|l| {
                 let h = self.heads.get(&l.head);
-                let last =
-                    crate::cfg::last_in_order(&l.body, |x| tpos.get(&x).copied().unwrap_or(0))
-                        .unwrap();
+                let last = crate::checker::cfg::last_in_order(&l.body, |x| {
+                    tpos.get(&x).copied().unwrap_or(0)
+                })
+                .unwrap();
                 (
                     l.head,
                     last,
@@ -631,10 +632,10 @@ impl<'a> FnCheck<'a> {
     fn hyps(&self, st: &State) -> Vec<Formula> {
         let mut h: Vec<Formula> = st.facts.iter().map(|(_, f)| f.clone()).collect();
         h.extend(st.caps.iter().filter_map(|cap| {
-            crate::transfer::capability_facts(
+            crate::checker::transfer::capability_facts(
                 &cap.guard,
                 &cap.kind,
-                crate::transfer::CapabilityValidity::FieldBounds,
+                crate::checker::transfer::CapabilityValidity::FieldBounds,
                 TWO64,
             )
         }));
@@ -859,7 +860,7 @@ impl<'a> FnCheck<'a> {
 
     /// `a ≡ b (mod 2^64)`.
     fn prove_eq64(&mut self, st: &State, a: &Lin, b: &Lin, why: &str) -> bool {
-        crate::transfer::equal_modulo(a, b, TWO64, |g| self.prove(st, g, why))
+        crate::checker::transfer::equal_modulo(a, b, TWO64, |g| self.prove(st, g, why))
     }
 
     /// The linear procedure only (Lean `entC`): for speculative side conditions, which
@@ -1058,14 +1059,15 @@ impl<'a> FnCheck<'a> {
         } else {
             self.structure_s2()?;
         }
-        let clobbered =
-            crate::transfer::register_mask(Reg::all().filter(|r| caller_saved(*r)).map(|r| r.0));
+        let clobbered = crate::checker::transfer::register_mask(
+            Reg::all().filter(|r| caller_saved(*r)).map(|r| r.0),
+        );
         for (h, body) in self.loop_bodies.clone() {
             let written = body.iter().fold(0, |written, &k| {
                 let instr = &self.f.instrs[k].instr;
                 let call = matches!(instr, Instr::Jal { rd, target: Target::Symbol(_) } if *rd == RA)
                     || matches!(instr, Instr::CallPair { rd, .. } if *rd == RA);
-                let defs = crate::transfer::register_mask(instr.rd().map(|r| r.0));
+                let defs = crate::checker::transfer::register_mask(instr.rd().map(|r| r.0));
                 written | defs | if call { clobbered } else { 0 }
             });
             self.loops.push(Loop {
@@ -1094,7 +1096,7 @@ impl<'a> FnCheck<'a> {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                crate::cfg::static_successors(&p.instr, i)
+                crate::checker::cfg::static_successors(&p.instr, i)
                     .into_iter()
                     .filter(|&t| t < n && !self.dead.contains(&(i, t)))
                     .collect()
@@ -1111,7 +1113,7 @@ impl<'a> FnCheck<'a> {
     }
 
     fn structure_s2(&mut self) -> F<()> {
-        let layout = crate::cfg::interval_layout(self.successors(), |from, to| {
+        let layout = crate::checker::cfg::interval_layout(self.successors(), |from, to| {
             self.require_loop(
                 from,
                 to,
@@ -1119,8 +1121,8 @@ impl<'a> FnCheck<'a> {
             )
         })?;
         self.back.extend(layout.back);
-        let spans = crate::cfg::loop_spans(&layout.bodies, |i| i);
-        if let Some(head) = crate::cfg::crossing_loop(&spans) {
+        let spans = crate::checker::cfg::loop_spans(&layout.bodies, |i| i);
+        if let Some(head) = crate::checker::cfg::crossing_loop(&spans) {
             self.line = self.f.instrs[head].line;
             return self.err(Rule::Cfg, "loops overlap without nesting (S2)");
         }
@@ -1146,15 +1148,16 @@ impl<'a> FnCheck<'a> {
         // back edges to a label without a loop `inv`: dead edges (checked contradictory)
         let mut dead = BTreeSet::new();
         let invs = &self.f.invs;
-        let _ = crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
-            if !invs.get(&to).is_some_and(|(inv, _)| inv.is_loop) {
-                dead.insert((from, to));
-            }
-            Ok::<(), ()>(())
-        });
+        let _ =
+            crate::checker::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
+                if !invs.get(&to).is_some_and(|(inv, _)| inv.is_loop) {
+                    dead.insert((from, to));
+                }
+                Ok::<(), ()>(())
+            });
         self.dead = dead;
         let Some(layout) =
-            crate::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
+            crate::checker::cfg::natural_layout(self.successors(), Some(0), false, |from, to| {
                 self.require_loop(
                     from,
                     to,
@@ -1171,8 +1174,8 @@ impl<'a> FnCheck<'a> {
         self.back.extend(layout.back);
         let (tau, succ, bodies) = (layout.order, layout.successors, layout.bodies);
         // check the τ conditions themselves (what the Lean checker will check)
-        let pos = crate::cfg::order_positions(&tau, n);
-        let spans = crate::cfg::loop_spans(&bodies, |i| pos[i]);
+        let pos = crate::checker::cfg::order_positions(&tau, n);
+        let spans = crate::checker::cfg::loop_spans(&bodies, |i| pos[i]);
         for &u in &tau {
             for &t in &succ[u] {
                 let ok = if self.back.contains(&(u, t)) {
@@ -1265,7 +1268,7 @@ impl<'a> FnCheck<'a> {
                 }
             }
         }
-        for fact in crate::program::stack_entry_facts(&s0, me.stack) {
+        for fact in crate::checker::program::stack_entry_facts(&s0, me.stack) {
             self.add_fact(&mut st, fact);
         }
         for (i, clause) in me.entry_caps().enumerate() {
@@ -1278,7 +1281,7 @@ impl<'a> FnCheck<'a> {
         // every data symbol's address is its linked address (S6): in range and aligned
         for (name, v) in self.ck.sym_vars.clone() {
             let (size, align) = self.ck.sym_info[&name];
-            for fact in crate::program::data_address_facts(&Lin::var(v), size, align) {
+            for fact in crate::checker::program::data_address_facts(&Lin::var(v), size, align) {
                 self.add_fact(&mut st, fact);
             }
         }
@@ -1309,12 +1312,12 @@ impl<'a> FnCheck<'a> {
         let n = self.f.instrs.len();
         let entry = self.entry_state()?;
         let order = self.order.clone();
-        crate::cfg::check_points(
+        crate::checker::cfg::check_points(
             self,
             order,
             n,
             (usize::MAX, entry),
-            crate::cfg::PointPolicy {
+            crate::checker::cfg::PointPolicy {
                 point: &mut |ck, ix, edges| {
                     ck.line = ck.f.instrs[ix].line;
                     if edges.is_empty() {
@@ -1333,7 +1336,7 @@ impl<'a> FnCheck<'a> {
                     Ok(Some(st))
                 },
                 transfer: &mut |ck, ix, st| {
-                    use crate::cfg::Step;
+                    use crate::checker::cfg::Step;
                     if matches!(&ck.f.instrs[ix].instr, Instr::Jalr { .. }) {
                         return Ok(Step::Return(st));
                     }
@@ -1386,7 +1389,7 @@ impl<'a> FnCheck<'a> {
         let mut out = edges[0].clone();
         for r in Reg::all().skip(1) {
             let index = r.0 as usize;
-            out.regs[index] = crate::point::join_register(
+            out.regs[index] = crate::checker::point::join_register(
                 &edges[0].regs[index],
                 edges[1..].iter().map(|e| Some(&e.regs[index])),
                 || self.fresh(r.name()),
@@ -1394,11 +1397,11 @@ impl<'a> FnCheck<'a> {
             .expect("RV64 register bindings are dense");
         }
         (out.facts, out.slots.wide) = edges[0].join_facts_and_slots(&edges[1..], |(id, _)| id);
-        let mut caps = crate::point::join_capabilities(
+        let mut caps = crate::checker::point::join_capabilities(
             &edges[0].caps,
             edges[1..].iter().map(|e| e.caps.as_slice()),
             |c, d| c.id == d.id,
-            crate::point::merge_capability,
+            crate::checker::point::merge_capability,
         );
         // Preserve a bounded entry field across a join when every incoming
         // edge can establish the same bound for its current value.
@@ -1584,7 +1587,7 @@ impl<'a> FnCheck<'a> {
         }
         st.facts
             .retain(|(id, _)| edges.iter().all(|e| e.1.facts.iter().any(|(j, _)| j == id)));
-        st.slots.wide = crate::point::stable_slots(
+        st.slots.wide = crate::checker::point::stable_slots(
             &st.slots.wide,
             edges[1..].iter().map(|(_, state)| &state.slots.wide),
             |key| !self.drops.slots.contains(&(ix, key)),
@@ -1786,7 +1789,7 @@ impl<'a> FnCheck<'a> {
         hint_scope: &Scope,
         st: &State,
     ) -> F<()> {
-        crate::point::seed_bindings(
+        crate::checker::point::seed_bindings(
             th,
             vars,
             eqs.iter().map(|(pattern, value)| (pattern, value)),
@@ -1850,7 +1853,7 @@ impl<'a> FnCheck<'a> {
             let i = r.0 as usize;
             (r, Some(&e.regs[i]), &t.regs[i])
         });
-        match crate::point::check_values(bindings, th, |r, have, want| {
+        match crate::checker::point::check_values(bindings, th, |r, have, want| {
             self.prove_eq64(e, have, want, &format!("{r} at the annotated point"))
         }) {
             Ok(()) => {}
@@ -1904,7 +1907,7 @@ impl<'a> FnCheck<'a> {
                 return Err(ovf(self.line).into());
             };
             if g != ec.guard && ec.guard != Formula::True {
-                let imp = crate::transfer::guarded_fact(&g, ec.guard.clone());
+                let imp = crate::checker::transfer::guarded_fact(&g, ec.guard.clone());
                 if !self.prove(e, &imp, "capability guard") {
                     return self.err(
                         rule,
@@ -1936,9 +1939,9 @@ impl<'a> FnCheck<'a> {
                 && !variables.iter().any(|v| th.contains_key(v));
             (!inherited).then_some(fact)
         });
-        if let Err(query) =
-            crate::point::check_facts(required, th, |g| self.prove(e, g, "annotation constraint"))
-        {
+        if let Err(query) = crate::checker::point::check_facts(required, th, |g| {
+            self.prove(e, g, "annotation constraint")
+        }) {
             let g = query.ok_or_else(|| ovf(self.line))?;
             return self.err(
                 rule,
@@ -2000,7 +2003,7 @@ impl<'a> FnCheck<'a> {
         let r = (|| -> F<()> {
             let th = self.check_annotation_edge(&h, &e, src, t, Rule::LoopInv, Some(t))?;
             if let Some(m) = &h.measure {
-                use crate::transfer::{DecreaseFailure, DecreaseProof, check_decrease};
+                use crate::checker::transfer::{DecreaseFailure, DecreaseProof, check_decrease};
                 match check_decrease(m, &th, DecreaseProof::Conjunction, |goal| {
                     self.prove(&e, goal, "decreases")
                 }) {
@@ -2082,15 +2085,15 @@ impl<'a> FnCheck<'a> {
     /// Use a bounded congruent expression without introducing a quotient witness.
     fn representative(&mut self, st: &mut State, e: &Lin, signed: bool) -> F<Lin> {
         if let Some(value) = e.as_const() {
-            return Ok(Lin::konst(crate::transfer::constant_representative(
-                value, TWO64, signed,
-            )));
+            return Ok(Lin::konst(
+                crate::checker::transfer::constant_representative(value, TWO64, signed),
+            ));
         }
         let (name, reason, range) = if signed {
             (
                 "s",
                 "s(e) = e",
-                sig::range_fact(crate::syntax::RangeKind::I64, e),
+                sig::range_fact(crate::language::syntax::RangeKind::I64, e),
             )
         } else {
             (
@@ -2105,7 +2108,7 @@ impl<'a> FnCheck<'a> {
         let x = Lin::var(self.fresh(name));
         let difference = e.sub(&x).ok_or_else(|| ovf(self.line))?;
         let [lo, hi, congruence] =
-            crate::transfer::representative_facts(&x, TWO64, signed, difference).unwrap();
+            crate::checker::transfer::representative_facts(&x, TWO64, signed, difference).unwrap();
         self.add_fact(st, congruence);
         self.add_fact(st, Formula::and(vec![lo, hi]));
         Ok(x)
@@ -2115,11 +2118,11 @@ impl<'a> FnCheck<'a> {
     fn divq(&mut self, st: &mut State, e: &Lin, d: i128) -> F<Lin> {
         let line = self.line;
         let q = Lin::var(self.fresh("q"));
-        let facts = crate::transfer::quotient_facts(
+        let facts = crate::checker::transfer::quotient_facts(
             e,
             &q,
             d,
-            crate::transfer::QuotientProof::RemainderBounds,
+            crate::checker::transfer::QuotientProof::RemainderBounds,
         )
         .ok_or_else(|| ovf(line))?;
         for fact in facts {
@@ -2133,7 +2136,7 @@ impl<'a> FnCheck<'a> {
         let line = self.line;
         let r = Lin::var(self.fresh("r"));
         let [lo, hi, divides] =
-            crate::transfer::unsigned_representative(e, &r, d).ok_or_else(|| ovf(line))?;
+            crate::checker::transfer::unsigned_representative(e, &r, d).ok_or_else(|| ovf(line))?;
         for fact in [divides, lo, hi] {
             self.add_fact(st, fact);
         }
@@ -2285,7 +2288,7 @@ impl<'a> FnCheck<'a> {
         let zero = Formula::eq(&x, &Lin::konst(0)).unwrap();
         let lt = Formula::lt(a, b).ok_or_else(|| ovf(self.line))?;
         let ge = Formula::le(b, a).ok_or_else(|| ovf(self.line))?;
-        self.add_fact(st, crate::transfer::cases((one, lt), (zero, ge)));
+        self.add_fact(st, crate::checker::transfer::cases((one, lt), (zero, ge)));
         // the bounds linearly too (Lean `Fn.sltLin`): a later test of the bit needs no case split
         self.add_fact(st, Formula::Ge(x.clone()));
         self.add_fact(st, Formula::le(&x, &Lin::konst(1)).unwrap());
@@ -2477,7 +2480,9 @@ impl<'a> FnCheck<'a> {
                         a.scale(k).and_then(|x| x.add(&b)).ok_or_else(ovf_)?
                     }
                     ROp::Mul => {
-                        match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
+                        match crate::checker::transfer::affine_product(&a, &b)
+                            .map_err(|_| ovf_())?
+                        {
                             Some(value) => value,
                             None => match self.prod_for(&st, &a, &b) {
                                 Some(z) => z,
@@ -2590,7 +2595,9 @@ impl<'a> FnCheck<'a> {
                         None => self.unknown_word(&mut st, "x"),
                     },
                     RWOp::Mulw => {
-                        match crate::transfer::affine_product(&a, &b).map_err(|_| ovf_())? {
+                        match crate::checker::transfer::affine_product(&a, &b)
+                            .map_err(|_| ovf_())?
+                        {
                             Some(value) => self.word32(&mut st, &value)?,
                             None => match self.prod_for(&st, &a, &b) {
                                 Some(z) => self.word32(&mut st, &z)?,
@@ -2653,7 +2660,7 @@ impl<'a> FnCheck<'a> {
                 let (taken, not) = match op {
                     BrOp::Beq | BrOp::Bne => {
                         let equal = Formula::eq64(&a, &b).ok_or_else(ovf_)?;
-                        crate::transfer::branch_guards(equal, op == BrOp::Beq)
+                        crate::checker::transfer::branch_guards(equal, op == BrOp::Beq)
                     }
                     BrOp::Bltu | BrOp::Bgeu | BrOp::Blt | BrOp::Bge => {
                         let signed = matches!(op, BrOp::Blt | BrOp::Bge);
@@ -2882,7 +2889,7 @@ impl<'a> FnCheck<'a> {
                     let one = m.add_const(1).ok_or_else(ovf_)?;
                     self.add_fact(
                         st,
-                        crate::transfer::cases(
+                        crate::checker::transfer::cases(
                             (Formula::Eq(m.clone()), Formula::Eq(x.clone())),
                             (Formula::Eq(one), Formula::Dvd(TWO64, diff)),
                         ),
@@ -2899,7 +2906,7 @@ impl<'a> FnCheck<'a> {
             // a xor b = 0 ⇔ a ≡ b (mod 2^64)
             let d = a.sub(b).ok_or_else(|| ovf(self.line))?;
             let zero = Formula::Eq(x.clone());
-            let f = crate::transfer::iff(zero, Formula::Dvd(TWO64, d));
+            let f = crate::checker::transfer::iff(zero, Formula::Dvd(TWO64, d));
             self.add_fact(st, f);
             // 2^k ∣ x ⇔ 2^k ∣ a − b for the masks the function uses: written into the exported
             // record only (export.rs), not into this checker's queries, which they slow down
@@ -2918,7 +2925,7 @@ impl<'a> FnCheck<'a> {
                 Formula::Dvd(TWO64, a.clone()),
                 Formula::Dvd(TWO64, b.clone()),
             ]);
-            let f = crate::transfer::iff(Formula::Dvd(TWO64, x.clone()), both);
+            let f = crate::checker::transfer::iff(Formula::Dvd(TWO64, x.clone()), both);
             self.add_fact(st, f);
         }
         if op == BitOp::And {
@@ -2941,7 +2948,7 @@ impl<'a> FnCheck<'a> {
         let ovf_ = move || ovf(line_);
         if let Some(width) = u128::try_from(c)
             .ok()
-            .and_then(crate::transfer::low_mask_width)
+            .and_then(crate::checker::transfer::low_mask_width)
         {
             // c = 2^k − 1: x = e mod 2^k
             let r = self.divr(st, e, c + 1)?;
@@ -2950,7 +2957,7 @@ impl<'a> FnCheck<'a> {
                 self.xor_bits.insert(width);
                 let zero = Formula::Eq(r.clone());
                 let both = Formula::and(vec![Formula::Dvd(c + 1, a), Formula::Dvd(c + 1, b)]);
-                let f = crate::transfer::iff(zero, both);
+                let f = crate::checker::transfer::iff(zero, both);
                 self.add_fact(st, f);
             }
             // (a xor b) mod 2^k = 0 ⇔ a ≡ b (mod 2^k)
@@ -2958,7 +2965,7 @@ impl<'a> FnCheck<'a> {
                 self.xor_bits.insert(width);
                 let d = a.sub(&b).ok_or_else(ovf_)?;
                 let zero = Formula::Eq(r.clone());
-                let f = crate::transfer::iff(zero, Formula::Dvd(c + 1, d));
+                let f = crate::checker::transfer::iff(zero, Formula::Dvd(c + 1, d));
                 self.add_fact(st, f);
             }
             return Ok(r);
@@ -3206,10 +3213,10 @@ impl<'a> FnCheck<'a> {
             return self.set(st, rd, v);
         }
         let w = op.width() as i128;
-        let (a, _) = crate::transfer::address(
+        let (a, _) = crate::checker::transfer::address(
             self.reg(st, rs1),
             &off,
-            crate::transfer::Indexing::Offset,
+            crate::checker::transfer::Indexing::Offset,
             || Err(ovf(self.line)),
         )?;
         let (i, a) = self.find_cap(st, &a, w, false)?;
@@ -3258,7 +3265,7 @@ impl<'a> FnCheck<'a> {
             }
         }
         let x = Lin::var(self.fresh("x"));
-        use crate::transfer::{LoadExtension, load_limits};
+        use crate::checker::transfer::{LoadExtension, load_limits};
         let extension = if op.signed() {
             LoadExtension::Signed
         } else {
@@ -3360,10 +3367,10 @@ impl<'a> FnCheck<'a> {
             return Ok(());
         }
         let w = op.width() as i128;
-        let (a, _) = crate::transfer::address(
+        let (a, _) = crate::checker::transfer::address(
             self.reg(st, rs1),
             &off,
-            crate::transfer::Indexing::Offset,
+            crate::checker::transfer::Indexing::Offset,
             || Err(ovf(self.line)),
         )?;
         let (i, a) = self.find_cap(st, &a, w, true)?;
@@ -3387,7 +3394,7 @@ impl<'a> FnCheck<'a> {
             }
             _ if !fields.is_empty() => {
                 let end = a.add_const(w).ok_or_else(|| ovf(self.line))?;
-                fields = crate::transfer::fields_unaffected(
+                fields = crate::checker::transfer::fields_unaffected(
                     &base,
                     &fields,
                     std::iter::once((&a, &end)),
@@ -3463,7 +3470,7 @@ impl<'a> FnCheck<'a> {
         } else {
             format!("call of '{}'", sg.name)
         };
-        crate::program::check_partial_call(me, sg, self.line, &what)?;
+        crate::checker::program::check_partial_call(me, sg, self.line, &what)?;
         if sg.ins.iter().any(|(r, _)| *r == SP) {
             return self.err(
                 Rule::Sig,
@@ -3571,7 +3578,7 @@ impl<'a> FnCheck<'a> {
             }
         }
         // 2. arguments and constraints
-        use crate::program::{CallSite, ContractGoal, check_register_contract};
+        use crate::checker::program::{CallSite, ContractGoal, check_register_contract};
         check_register_contract(
             &sg.ins,
             &sg.pre,
@@ -3619,8 +3626,8 @@ impl<'a> FnCheck<'a> {
                 ..
             } = &sg.borrow[m.clause].kind
             {
-                let (start, _, end) =
-                    crate::transfer::instantiated_range(base, len, &th).ok_or_else(ovf_)?;
+                let (start, _, end) = crate::checker::transfer::instantiated_range(base, len, &th)
+                    .ok_or_else(ovf_)?;
                 write_loans.entry(m.cap_id).or_default().push((start, end));
             }
         }
@@ -3632,7 +3639,7 @@ impl<'a> FnCheck<'a> {
             let Some(loans) = write_loans.get(&cap.id) else {
                 continue;
             };
-            let retained = crate::transfer::fields_unaffected(
+            let retained = crate::checker::transfer::fields_unaffected(
                 base,
                 fields,
                 loans.iter().map(|(start, end)| (start, end)),
@@ -3644,7 +3651,7 @@ impl<'a> FnCheck<'a> {
 
         // 5. the state after the call
         let mut regs = st.regs;
-        let (regs, th2) = crate::program::call_registers(
+        let (regs, th2) = crate::checker::program::call_registers(
             self,
             sg,
             th,
@@ -3662,13 +3669,18 @@ impl<'a> FnCheck<'a> {
         )?;
         st.regs = regs;
         // Apply field invalidation before installing the callee's postconditions.
-        crate::program::remove_taken(
+        crate::checker::program::remove_taken(
             &mut st.caps,
             matched.iter().filter(|m| m.take).map(|m| m.cap_id),
         );
-        crate::program::restore_borrowed_fields(&mut st.caps, sg, &th2, fields_after_writes)
-            .ok_or_else(ovf_)?;
-        for cap in crate::program::given_capabilities(sg, &th2) {
+        crate::checker::program::restore_borrowed_fields(
+            &mut st.caps,
+            sg,
+            &th2,
+            fields_after_writes,
+        )
+        .ok_or_else(ovf_)?;
+        for cap in crate::checker::program::given_capabilities(sg, &th2) {
             let cap = cap.ok_or_else(ovf_)?;
             let c = self.new_cap(cap.guard, cap.kind);
             st.caps.push(c);
@@ -3798,9 +3810,10 @@ impl<'a> FnCheck<'a> {
                         } else {
                             let end = b.add(&n).ok_or_else(|| ovf(self.line))?;
                             let held_end = hb.add(hl).ok_or_else(|| ovf(self.line))?;
-                            let g =
-                                crate::transfer::loan_bounds(&b, &n, &end, hb, &held_end, false)
-                                    .ok_or_else(|| ovf(self.line))?;
+                            let g = crate::checker::transfer::loan_bounds(
+                                &b, &n, &end, hb, &held_end, false,
+                            )
+                            .ok_or_else(|| ovf(self.line))?;
                             self.prove(st, &g, "lent range inside capability")
                         };
                         if !fits {
@@ -4017,7 +4030,8 @@ impl<'a> FnCheck<'a> {
                 CapKind::Token(_) => None,
             }
         };
-        for (first, second) in crate::transfer::same_origin_pairs(ms, false, |m| m.cap_id) {
+        for (first, second) in crate::checker::transfer::same_origin_pairs(ms, false, |m| m.cap_id)
+        {
             if first.token || second.token || first.take || second.take {
                 return self.err(
                     Rule::CallCap,
@@ -4029,9 +4043,11 @@ impl<'a> FnCheck<'a> {
             let (Some((b1, n1, m1)), Some((b2, n2, m2))) = (range(first), range(second)) else {
                 return Err(ovf(self.line).into());
             };
-            if !crate::transfer::prove_loan_separation((&b1, &n1, m1), (&b2, &n2, m2), |goal| {
-                self.prove(st, goal, "rw loans disjoint")
-            })
+            if !crate::checker::transfer::prove_loan_separation(
+                (&b1, &n1, m1),
+                (&b2, &n2, m2),
+                |goal| self.prove(st, goal, "rw loans disjoint"),
+            )
             .ok_or_else(ovf_)?
             {
                 let msg = format!(
@@ -4076,7 +4092,7 @@ impl<'a> FnCheck<'a> {
         if !self.prove_eq64(st, &self.reg(st, SP), &s0, "sp preserved") {
             return self.err(Rule::RetPreserved, "sp is not the entry sp");
         }
-        if let Some((r, value)) = crate::program::changed_preserved(
+        if let Some((r, value)) = crate::checker::program::changed_preserved(
             self.entry_preserved.clone(),
             |r| Some(&st.regs[r.0 as usize]),
             |have, want| self.prove_eq64(st, have, want, "callee-saved preserved"),
@@ -4154,7 +4170,7 @@ impl<'a> FnCheck<'a> {
                 return self.err(Rule::RetOut, format!("cannot instantiate the result variable '{n}'; write '#: with {n} := …' before the return"));
             }
         }
-        use crate::program::{ContractFailure, ContractGoal, check_register_contract};
+        use crate::checker::program::{ContractFailure, ContractGoal, check_register_contract};
         if let Err(failure) = check_register_contract(
             &me.outs,
             &me.post,

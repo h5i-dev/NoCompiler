@@ -4,9 +4,9 @@
 //! files together (S5 per file is not enough: `f: tail g` and `g: tail f` in two files
 //! each check on their own).
 
-use crate::asm::{self, Program};
-use crate::check::{self, CheckError, Rule};
-use crate::syntax::{FnKind, SSig};
+use crate::language::syntax::{FnKind, SSig};
+use crate::rv64::asm::{self, Program};
+use crate::rv64::check::{self, CheckError, Rule};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One function of the program and where its evidence comes from.
@@ -77,7 +77,7 @@ pub fn link(files: &[(String, String)], opts: check::Options) -> LinkReport {
             calls
                 .entry(f.name.clone())
                 .or_default()
-                .extend(crate::export::checked_callees_in(p, &r, &f.name));
+                .extend(crate::rv64::export::checked_callees_in(p, &r, &f.name));
         }
         for g in r.global {
             rep.errors.push((file.clone(), g));

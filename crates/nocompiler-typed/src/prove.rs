@@ -84,7 +84,7 @@ impl PartialProofModule {
         ids: impl IntoIterator<Item = String>,
         certs: bool,
     ) -> Result<Self, String> {
-        use crate::export::{write_partial_leaf, write_search_check};
+        use crate::rv64::export::{write_partial_leaf, write_search_check};
         let (shared, end, leaves, text) = if certs {
             let input = rv64_cert_input(&text, module)?;
             let crate::certgen::Rv64Certificates { shared, checks } =
@@ -200,7 +200,7 @@ fn audit_partial_job(
 
 fn rv64_shared(module_text: &str) -> Result<&str, String> {
     module_text
-        .split_once(crate::export::SEARCH_CHECK_START)
+        .split_once(crate::rv64::export::SEARCH_CHECK_START)
         .map(|(shared, _)| shared)
         .ok_or_else(|| {
             "no per-function theorems in the module (needs --image and the linked code)".into()
@@ -210,7 +210,7 @@ fn rv64_shared(module_text: &str) -> Result<&str, String> {
 fn rv64_cert_input(module_text: &str, module: &str) -> Result<String, String> {
     let shared = rv64_shared(module_text)?;
     Ok(format!(
-        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\n"
+        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n"
     ))
 }
 
@@ -223,7 +223,7 @@ pub fn certify_a64(lean_dir: &Path, module_text: &str, module: &str) -> Result<S
         .map(|i| &module_text[..i])
         .ok_or("no end of the record's namespace")?;
     let input = format!(
-        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.A64\nopen NoCompiler.Typed (Sig TokEnv CertMode Constr rangeAll_succ rangeAll_zero)\n"
+        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.A64\nopen NoCompiler.Typed (Sig TokEnv CertMode rangeAll_succ rangeAll_zero)\nopen NoCompiler.Logic (Constr)\n"
     );
     crate::certgen::generate_a64(lean_dir, &input)
 }

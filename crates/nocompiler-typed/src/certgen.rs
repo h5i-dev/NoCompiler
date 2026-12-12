@@ -86,6 +86,7 @@ def fnlog_{f} : Fn :=
 
 fn short(text: &str) -> String {
     text.replace("NoCompiler.Typed.", "")
+        .replace("NoCompiler.Logic.", "")
 }
 
 enum Hint {

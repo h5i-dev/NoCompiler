@@ -2,7 +2,7 @@
 //! lexer and a recursive-descent parser producing a syntax tree whose variables are still
 //! names. The grammar is in docs/reference/syntax.md.
 
-use crate::isa::Reg;
+use crate::rv64::isa::Reg;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -963,7 +963,7 @@ impl<'a> P<'a> {
                         p.i += 1;
                     }
                     p.expect_p("]")?;
-                    let t = p.ty_after(crate::isa::Reg(0))?;
+                    let t = p.ty_after(crate::rv64::isa::Reg(0))?;
                     Ok((Some((off, width)), t))
                 } else {
                     Ok((None, p.regty()?))
