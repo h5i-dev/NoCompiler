@@ -76,5 +76,4 @@ theorem requant_entries :
         (Person.RqContract.preT a b x)) = true := by
   native_decide
 
-/-- Opt-in diagnostic for a rejected end. -/
 end Person.Conv.FastPath.Right.Check
