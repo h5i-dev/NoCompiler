@@ -210,7 +210,7 @@ fn rv64_shared(module_text: &str) -> Result<&str, String> {
 fn rv64_cert_input(module_text: &str, module: &str) -> Result<String, String> {
     let shared = rv64_shared(module_text)?;
     Ok(format!(
-        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\n"
+        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n"
     ))
 }
 
@@ -223,7 +223,7 @@ pub fn certify_a64(lean_dir: &Path, module_text: &str, module: &str) -> Result<S
         .map(|i| &module_text[..i])
         .ok_or("no end of the record's namespace")?;
     let input = format!(
-        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.A64\nopen NoCompiler.Typed (Sig TokEnv CertMode Constr rangeAll_succ rangeAll_zero)\n"
+        "{body}{end}\n\nopen {module}\nopen NoCompiler NoCompiler.A64\nopen NoCompiler.Typed (Sig TokEnv CertMode rangeAll_succ rangeAll_zero)\nopen NoCompiler.Logic (Constr)\n"
     );
     crate::certgen::generate_a64(lean_dir, &input)
 }

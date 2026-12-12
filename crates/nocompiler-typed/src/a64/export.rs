@@ -79,7 +79,7 @@ fn lean_types(f: &FnResult, id: &str, out: &mut String) -> Vec<String> {
                 .collect::<String>();
             let _ = writeln!(
                 out,
-                "def facts_{id}_{index} : List NoCompiler.Typed.Constr := {prefix}{suffix}"
+                "def facts_{id}_{index} : List NoCompiler.Logic.Constr := {prefix}{suffix}"
             );
             blocks.insert(key, index);
             tail = Some(index);

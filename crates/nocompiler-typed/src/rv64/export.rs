@@ -788,7 +788,10 @@ pub fn to_lean_text(
             "NoCompiler.Typed.Checker"
         }
     );
-    let _ = writeln!(o, "namespace {module}\nopen NoCompiler NoCompiler.Typed\n");
+    let _ = writeln!(
+        o,
+        "namespace {module}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n"
+    );
     for (name, s) in &ck.sigs {
         let _ = writeln!(
             o,
@@ -1308,7 +1311,7 @@ pub fn to_lean_linked(
     }
     let _ = writeln!(
         o,
-        "open {}\nopen NoCompiler NoCompiler.Typed\n",
+        "open {}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n",
         modules.join(" ")
     );
     let (base, words) = text;
