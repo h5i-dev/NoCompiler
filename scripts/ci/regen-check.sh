@@ -11,12 +11,12 @@
 #     from them and from pre-l.cert (`cert convert --to lean`): RC, RCI, BCI, XL, replayCert.
 #   person Person/Generated/Typed/{ConvOriginal,ConvBody}.lean (conv/scripts/regen-typed.sh: the typed
 #     exports of conv/typed/*.typed.s against their objects and images).
-# Not covered (no command reproduces them yet):
-#   Person/Generated/HotPatch/* (generated before 8ce1c58c; the placement now needs every
-#     continuation edge of the stack-window walk, `--indirect-call`),
-#   Person/Generated/Replay/{Left,Right} (`cert explore --emit replay` over conv/cert/replay.cert needs
-#     the image ELF of that placement; their smtCerts are `cert queries --refute` over the same rows),
-#   Person/Generated/{Mask,Scan}/*.
+#   person Person/Generated/Replay/{Left,Right}.lean (conv/scripts/regen-replay.sh: `cert explore`
+#     over conv/cert/replay.cert per side, `cert queries --refute`), only with REGEN_REPLAY=1
+#     (~8 min; CI job `regen-replay`).
+#   (The dead-stack scans Person/Generated/HotPatch/* are not reproducible: the generator now rejects
+#   them, see tests/fixtures/deadstack/.)
+# Not covered: Person/Generated/{Mask,Scan}/*.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 work=$(mktemp -d)
@@ -58,6 +58,19 @@ for f in ConvOriginal ConvBody; do
     fail=1
   fi
 done
+if [ "${REGEN_REPLAY:-0}" = 1 ]; then
+  mkdir "$work/replay"
+  sh "$conv/scripts/regen-replay.sh" "$work/replay"
+  for f in Left Right; do
+    g=benchmarks/optimization/person/lean/Person/Generated/Replay/$f.lean
+    if cmp -s "$work/replay/$f.lean" "$g"; then
+      echo "ok   $g"
+    else
+      echo "DIFF $g (rerun $conv/scripts/regen-replay.sh)"; diff "$g" "$work/replay/$f.lean" | head -c 2000
+      fail=1
+    fi
+  done
+fi
 cp "$conv/cert/pre-l.cert" "$work/"
 lean=benchmarks/optimization/person/lean/Person
 lean_def $lean/Conv/FastPath/Reorder/Block.lean RC reorder.cert 1 reorder-labels-r.json

@@ -463,6 +463,25 @@ jobs:
           sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends clang lld
       - run: cargo build --locked --release -p nocompiler-rel -p nocompiler-typed && scripts/ci/regen-check.sh
 
+  # person's replay data (Person/Generated/Replay) from conv/cert/replay.cert: ~8 min of
+  # exploration and SMT, so separate from `check` and only when person's files change
+  regen-replay:
+    needs: changes
+    if: needs.changes.outputs.person == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: clang, ld.lld and z3
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends clang lld z3
+      - run: cargo build --locked --release -p nocompiler-rel -p nocompiler-typed && REGEN_REPLAY=1 scripts/ci/regen-check.sh
+
   # macOS: the release ships darwin binaries and `cargo install` builds there,
   # so the workspace has to build there and its unit tests pass. Unit tests
   # only: the integration gates in tests/ need the corpus from
@@ -816,7 +835,7 @@ jobs:
   # purpose (`changes`, typed-plan), fails when any job failed or was cancelled.
   ci-ok:
     if: always()
-    needs: [changes, core, person, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
+    needs: [changes, core, person, regen-replay, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -462,8 +462,6 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
     let mut cert_ids: HashMap<String, usize> = HashMap::new();
     let mut out_defs: Vec<String> = Vec::new();
     let mut cert_uses = 0;
-    // `dataValid`'s conjuncts after `pool.valid`: each index list in range
-    let mut checks: Vec<String> = Vec::new();
     for d in &defs {
         if UNUSED.contains(&d.name.as_str()) {
             continue;
@@ -478,11 +476,11 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
         };
         let ctx = |e: String| format!("{}: {e}", d.name);
         let ids = format!("{}Ids", d.name);
-        // an index list `ids : ty`, the definition from it, and its range check
-        let mut indexed = |ty: &str, body: String, def: String, check: String| {
+        // an index list `ids : ty` and the definition from it, expanded to the literal term at
+        // elaboration (`unpack%`, NoCompiler.Rel.Symbolic.Unpack)
+        let mut indexed = |ty: &str, body: String, def: String| {
             out_defs.push(format!("def {ids} : {ty} := {body}\n"));
-            checks.push(check);
-            def
+            format!("unpack% {def}")
         };
         let new_body = match (d.name.as_str(), d.ty.as_str()) {
             ("replayCert", _) if opts.cert_def.is_some() => opts.cert_def.clone().unwrap(),
@@ -490,34 +488,27 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
                 "List RowIds",
                 pool.tab_n(&parsed()?).map_err(ctx)?,
                 format!("pool.tabN {ids}"),
-                format!("pool.rowsOk {ids}"),
             ),
             (_, "List (Hint × (Path × Tm × Bool))") => indexed(
                 "List (NLemma × List Nat × RowIds)",
                 pool.hints(&parsed()?).map_err(ctx)?,
                 format!("pool.hints {ids}"),
-                format!("pool.hintsOk {ids}"),
             ),
             (_, "List (Word × TabN)") => indexed(
                 "List (Word × List RowIds)",
                 pool.by_pc(&parsed()?).map_err(ctx)?,
                 format!("{ids}.map fun (pc, rows) => (pc, pool.tabN rows)"),
-                format!("({ids}.all fun (_, rows) => pool.rowsOk rows)"),
             ),
             (_, "List Tm") if d.name != "replayValues" => indexed(
                 "List Nat",
                 pool.tms(&parsed()?).map_err(ctx)?,
                 format!("pool.tms {ids}"),
-                format!("pool.idsOk {ids}"),
             ),
             (_, t) if t.starts_with("List (Nat × NoCompiler.Rel.Side × Path)") => indexed(
                 "List (Nat × Option Word × Array Nat × Nat × Nat)",
                 pool.entries(&parsed()?).map_err(ctx)?,
                 format!(
-                    "{ids}.map fun (k, pc, regs, mem, p) => (k, pool.side pc regs mem, (pool.path p).map normLit)"
-                ),
-                format!(
-                    "({ids}.all fun (_, _, regs, mem, p) => pool.sideOk regs mem && decide (p < pool.paths.size))"
+                    "{ids}.map fun (k, pc, regs, mem, p) => (k, pool.sideLit pc regs mem, NormPath.mk (pool.path p))"
                 ),
             ),
             ("smtCerts", _) => {
@@ -546,8 +537,7 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
                     "def smtCertsIds : List (Option Nat) := [{}]\n",
                     ids.join(", ")
                 ));
-                checks.push("RowCert.idsOk smtCertTable smtCertsIds".into());
-                "RowCert.ofIds smtCertTable smtCertsIds".into()
+                "unpack% RowCert.ofIds smtCertTable smtCertsIds".into()
             }
             _ => {
                 out_defs.push(if d.ty.is_empty() {
@@ -564,11 +554,23 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
             format!("def {} : {} := {new_body}\n", d.name, d.ty)
         });
     }
-    let import = "import NoCompiler.Rel.Symbolic.TermTable\n";
-    let mut imports = String::from(import);
-    if let Some(m) = &opts.cert_module {
+    let mut imports = String::from("import NoCompiler.Rel.Symbolic.Unpack\n");
+    if let Some(m) = &opts.cert_module
+        && !head.lines().any(|l| l == format!("import {m}"))
+    {
         imports.push_str(&format!("import {m}\n"));
     }
+    // `unpack%` and `NormPath`
+    head = head
+        .lines()
+        .map(|l| {
+            if l.starts_with("open NoCompiler ") {
+                format!("{l} NoCompiler.Rel.Unpack\n")
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect();
     if let Some(at) = head.find("import ") {
         head.insert_str(at, &imports);
     } else {
@@ -586,15 +588,6 @@ pub fn pack(src: &str, opts: &PackOptions) -> Result<(String, String), String> {
     for d in out_defs {
         out.push_str(&d);
     }
-    // the indices are in range and the table well formed (Lean `Pool.checked`)
-    let _ = writeln!(
-        out,
-        "def dataValid : Bool := {}",
-        std::iter::once("pool.valid".to_string())
-            .chain(checks)
-            .collect::<Vec<_>>()
-            .join(" && ")
-    );
     out.push_str(&tail);
     let stats = format!(
         "terms: {} uses, {} distinct; paths: {} uses, {} distinct; certificates: {} uses, {} distinct; bytes: {} -> {}\n",
@@ -616,12 +609,13 @@ mod tests {
 
     #[test]
     fn terms_are_shared_and_children_come_first() {
-        let src = "import X\nnamespace A\ndef replayFacts : TabN := [([((.br .beq (.var 32) (.lit 0x0#64)), true)], (.br .beq (.var 32) (.lit 0x0#64)), true)]\ndef replayExits : List Word := [0x1#64]\ndef replayValues : List Tm := [(.var 1)]\ndef smtCerts : List (Option RowCert) := [some (false, [[.hyp 0]]), none, some (false, [[.hyp 0]])]\nend A\n";
+        let src = "import X\nimport C\nopen NoCompiler NoCompiler.Rel\nnamespace A\ndef replayFacts : TabN := [([((.br .beq (.var 32) (.lit 0x0#64)), true)], (.br .beq (.var 32) (.lit 0x0#64)), true)]\ndef replayExits : List Word := [0x1#64]\ndef replayValues : List Tm := [(.var 1)]\ndef smtCerts : List (Option RowCert) := [some (false, [[.hyp 0]]), none, some (false, [[.hyp 0]])]\nend A\n";
         let (out, _) = pack(
             src,
             &PackOptions {
                 cert_def: None,
-                cert_module: None,
+                // already imported: not again
+                cert_module: Some("C".into()),
             },
         )
         .unwrap();
@@ -629,16 +623,18 @@ mod tests {
             "def pool : Pool := Pool.ofTable #[.var 32, .lit 0x0#64, .br .beq 0 1] #[[(2, true)]]"
         ));
         assert!(out.contains("def replayFactsIds : List RowIds := [(0, 2, true)]"));
-        assert!(out.contains("def replayFacts : TabN := pool.tabN replayFactsIds"));
-        assert!(out.contains(
-            "def dataValid : Bool := pool.valid && pool.rowsOk replayFactsIds && RowCert.idsOk smtCertTable smtCertsIds"
-        ));
+        assert!(out.contains("def replayFacts : TabN := unpack% pool.tabN replayFactsIds"));
+        assert!(!out.contains("dataValid"));
         assert!(!out.contains("replayExits"));
         assert!(out.contains("def replayValues : List Tm := [(.var 1)]"));
         assert!(out.contains("def smtCertTable : Array RowCert := #[(false, [[.hyp 0]])]"));
         assert!(out.contains("def smtCertsIds : List (Option Nat) := [some 0, none, some 0]"));
-        assert!(out.contains("RowCert.ofIds smtCertTable smtCertsIds"));
-        assert!(out.starts_with("import NoCompiler.Rel.Symbolic.TermTable\nimport X\n"));
+        assert!(out.contains(
+            "def smtCerts : List (Option RowCert) := unpack% RowCert.ofIds smtCertTable smtCertsIds"
+        ));
+        assert!(out.starts_with(
+            "import NoCompiler.Rel.Symbolic.Unpack\nimport X\nimport C\nopen NoCompiler NoCompiler.Rel NoCompiler.Rel.Unpack\n"
+        ));
         assert!(out.ends_with("end A\n"));
     }
 }

@@ -180,6 +180,16 @@ pub struct ExploreArgs {
     /// Print Lean terms after the exploration (default: diagnostics only).
     #[arg(long, value_enum, conflicts_with = "exit_cert")]
     emit: Option<Emit>,
+    /// With `--emit replay`: print the packed form (as `cert pack`: shared term table, each data
+    /// definition expanded by `unpack%`).
+    #[arg(long)]
+    pack: bool,
+    /// With `--pack`: `replayCert` is this shared definition instead of its literal.
+    #[arg(long, value_name = "NAME", requires = "pack", requires = "cert_module")]
+    cert_def: Option<String>,
+    /// The module of `--cert-def` (imported).
+    #[arg(long, value_name = "MODULE", requires = "cert_def")]
+    cert_module: Option<String>,
     /// Check the ends at the head of a reorder block of this certificate instead.
     #[arg(long, value_name = "CERT")]
     exit_cert: Option<String>,
@@ -353,6 +363,9 @@ impl ExploreArgs {
             }
             None => None,
         };
+        if self.pack && !matches!(self.emit, Some(Emit::Replay)) {
+            return Err("--pack needs --emit replay".into());
+        }
         let mode = match self.emit {
             Some(Emit::Replay) => Output::Replay,
             Some(Emit::Values) => Output::Values,
@@ -377,9 +390,17 @@ impl ExploreArgs {
             ("ReorderCert", "replayCert")
         };
         let field = ["left", "right"][side];
-        Ok(format!(
+        let replay = format!(
             "def replayCert : {kind} := {spec}\ndef replaySpec : Reorder.Spec := {{ {cert}.{field} with search := false }}\n{output}"
-        ))
+        );
+        if !self.pack {
+            return Ok(replay);
+        }
+        let opts = crate::certificate::pack::PackOptions {
+            cert_def: self.cert_def.clone(),
+            cert_module: self.cert_module.clone(),
+        };
+        crate::certificate::pack::pack(&replay, &opts).map(|(packed, _)| packed)
     }
 }
 
