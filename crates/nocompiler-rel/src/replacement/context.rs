@@ -200,55 +200,6 @@ pub(crate) const EM_ARM: u16 = 40;
 pub(crate) const EM_AARCH64: u16 = 183;
 pub(crate) const EM_RISCV: u16 = 243;
 
-/// The hypotheses of the generated L4 theorem (`l4_contracts` in `DIR/Main.lean`): each binder
-/// `(hX : …)` with its kind (`l4gen::l4_hypothesis_kind`: deployment, environment, an obligation
-/// of the original program or of the candidate).
-pub(crate) fn l4_assumptions(dir: &str) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(std::path::Path::new(dir).join("Main.lean")) else {
-        return vec![];
-    };
-    let Some(start) = text.find("theorem l4_contracts") else {
-        return vec![];
-    };
-    let end = text[start..].find(":=").map_or(text.len(), |e| start + e);
-    let stmt = &text[start..end];
-    let mut out = Vec::new();
-    let mut depth = 0i32;
-    let mut cur = String::new();
-    for ch in stmt.chars() {
-        match ch {
-            '(' => {
-                if depth == 0 {
-                    cur.clear();
-                } else {
-                    cur.push(ch);
-                }
-                depth += 1;
-            }
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    if let Some((name, ty)) = cur.split_once(" : ") {
-                        let name = name.trim();
-                        if name.starts_with('h') || name == "aux" {
-                            let ty = ty.split_whitespace().collect::<Vec<_>>().join(" ");
-                            // the kind from the binder's name (the templates' table), the
-                            // statement for reading only
-                            let kind = crate::l4gen::l4_hypothesis_kind(name).as_str();
-                            out.push(json!({"name": name, "kind": kind, "statement": ty}));
-                        }
-                    }
-                } else {
-                    cur.push(ch);
-                }
-            }
-            _ if depth > 0 => cur.push(ch),
-            _ => {}
-        }
-    }
-    out
-}
-
 /// `ORIG.elf:F1,F2,…`: the ELF and the function names, when more than one (or one, with a
 /// hand-written region proof, which the multi-region instance takes).
 pub(crate) fn multi_functions(left: &str, region_proof: bool) -> Option<(&str, Vec<&str>)> {
@@ -300,13 +251,7 @@ impl VerifyArgs {
             Ok(Value::Object(m)) => {
                 // Verified only through the audit (`l4gen::ProofBuild`): built is not enough.
                 let verified = m.get("verified").and_then(Value::as_bool) == Some(true);
-                let dir = m
-                    .get("dir")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned();
                 res.extend(m);
-                res.insert("assumptions".into(), json!(l4_assumptions(&dir)));
                 if verified {
                     res.insert("status".into(), json!("verified-l4"));
                     (res, 0)
@@ -406,13 +351,7 @@ impl VerifyArgs {
                     res.insert("reason".into(), json!("audit-failed"));
                 }
                 if let Value::Object(m) = v {
-                    let dir = m
-                        .get("dir")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
                     res.extend(m);
-                    res.insert("assumptions".into(), json!(l4_assumptions(&dir)));
                 }
                 let code = if verified || self.no_build { 0 } else { 1 };
                 (res, code)

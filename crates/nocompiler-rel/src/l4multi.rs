@@ -804,12 +804,19 @@ impl MultiSpec {
             ("D", d.to_string()),
         ];
         fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        // the hypotheses the theorem keeps: the template's, and each region's
+        let mut declared =
+            crate::l4gen::assumptions::Declared::of(&crate::l4gen::assumptions::MULTI);
+        for (k, _) in ks() {
+            declared.add_region(k, !sites[k - 1].2);
+        }
+        let main = fill(include_str!("l4multi/Main.lean.in"), &vars);
+        let assumptions = declared.assumptions(&main, "l4_contracts")?;
         for (m, t) in [
-            ("Elf", include_str!("l4multi/Elf.lean.in")),
-            ("Main", include_str!("l4multi/Main.lean.in")),
+            ("Elf", fill(include_str!("l4multi/Elf.lean.in"), &vars)),
+            ("Main", main),
         ] {
-            fs::write(dir.join(format!("{m}.lean")), fill(t, &vars))
-                .map_err(|e| format!("{m}.lean: {e}"))?;
+            fs::write(dir.join(format!("{m}.lean")), t).map_err(|e| format!("{m}.lean: {e}"))?;
         }
         let report = serde_json::json!({
             "modules": format!("{p}.Main"),
@@ -828,6 +835,7 @@ impl MultiSpec {
                 "placement": sites[k - 1].3,
             })).collect::<Vec<_>>(),
             "theorem": format!("{p}.Main.l4_contracts"),
+            "assumptions": crate::l4gen::assumptions::to_json(&assumptions),
             "built": false,
             "verified": false,
         });

@@ -967,8 +967,7 @@ mod tests {
 
     use super::*;
     use crate::l4gen::isa::{EM_AARCH64, isa_for_machine};
-    use crate::l4gen::{find_symbol, l4_hypothesis_kind, parse_elf};
-    use nocompiler_proof::report::AssumptionKind;
+    use crate::l4gen::{find_symbol, parse_elf};
 
     fn root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -1053,20 +1052,5 @@ mod tests {
             problems.iter().any(|p| p.contains("addrOk")),
             "{problems:?}"
         );
-    }
-
-    #[test]
-    fn hypothesis_kind_marks_tool_checked_scans() {
-        assert_eq!(l4_hypothesis_kind("hscan_cfi"), AssumptionKind::ToolChecked);
-        assert_eq!(
-            l4_hypothesis_kind("hscan_nosys2"),
-            AssumptionKind::ToolChecked
-        );
-        assert_eq!(
-            l4_hypothesis_kind("hdyn1"),
-            AssumptionKind::OriginalProgramObligation
-        );
-        assert_eq!(l4_hypothesis_kind("hloc"), AssumptionKind::Environment);
-        assert_eq!(l4_hypothesis_kind("h"), AssumptionKind::Deployment);
     }
 }

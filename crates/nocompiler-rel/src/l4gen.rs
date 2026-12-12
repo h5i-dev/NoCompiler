@@ -22,6 +22,7 @@ use std::process::{Command, ExitCode};
 
 mod a64;
 pub(crate) mod addr_origins;
+pub(crate) mod assumptions;
 mod continuations;
 mod deadstack;
 mod deadx;
@@ -138,32 +139,6 @@ pub struct L4Args {
     /// above this address (the deployment's `vm.mmap_min_addr`), so the program break stays.
     #[arg(skip)]
     pub(crate) low_segment: Option<u64>,
-}
-
-/// The kind of a hypothesis the generated L4 theorem keeps, by its binder name in the templates
-/// (`Main.lean.in`, `MainDead.lean.in`, `l4multi/Main.lean.in`; a multi-region binder carries the
-/// region's number). The L4 theorem starts from the ELF entry with arbitrary input, so nothing
-/// is an input precondition: what the original program's runs must satisfy is an obligation of
-/// the original program, not a contract of its inputs.
-pub(crate) fn l4_hypothesis_kind(name: &str) -> nocompiler_proof::report::AssumptionKind {
-    use nocompiler_proof::report::AssumptionKind as K;
-    let base = name.trim_end_matches(|c: char| c.is_ascii_digit());
-    if base.starts_with("hscan_") {
-        return K::ToolChecked;
-    }
-    match base {
-        // both processes start from the same input, choices and auxiliary vector
-        "h" | "aux" => K::Deployment,
-        // the kernel's answers depend only on what the call reads
-        "hloc" => K::Environment,
-        // H-phdr (a new segment): static libc's reads of the rewritten program header entry
-        "hphdr" => K::Environment,
-        // the candidate's readable footprint misses the replaced bytes
-        "hrd" => K::CandidateObligation,
-        // H-safe, H-term, H-dyn, H-call, H-callsp, H-pre, H-sp, H-miss-rest, H-sysmiss,
-        // H-sysdead, and any binder a template adds later: about the original's runs
-        _ => K::OriginalProgramObligation,
-    }
 }
 
 /// The statement a hand-written region proof gives (`--region-proof`), over `L4Gen.<NAME>.R`
@@ -1900,6 +1875,8 @@ impl L4Args {
             )?,
             None => write("RegionOk", g.fill(include_str!("l4gen/RegionOk.lean.in")))?,
         }
+        use nocompiler_proof::report::AssumptionKind as K;
+        let main: (String, &assumptions::Template);
         if let Some(seg) = oop.as_ref().and_then(|o| o.new_seg.as_ref()) {
             let o = oop.as_ref().unwrap();
             g.vars.extend(new_seg_vars(
@@ -1913,10 +1890,16 @@ impl L4Args {
                 lean.init_l,
             ));
             write("Elf", g.fill(include_str!("l4gen/ElfNewSeg.lean.in")))?;
-            write("Main", g.fill(include_str!("l4gen/MainNewSeg.lean.in")))?;
+            main = (
+                g.fill(include_str!("l4gen/MainNewSeg.lean.in")),
+                &assumptions::MAIN_NEW_SEG,
+            );
         } else if oop.is_some() {
             write("Elf", g.fill(include_str!("l4gen/ElfOop.lean.in")))?;
-            write("Main", g.fill(include_str!("l4gen/MainOop.lean.in")))?;
+            main = (
+                g.fill(include_str!("l4gen/MainOop.lean.in")),
+                &assumptions::MAIN,
+            );
         } else {
             let l4thm = if stack.is_some() {
                 include_str!("l4gen/ElfL4Stack.lean.in")
@@ -1934,17 +1917,47 @@ impl L4Args {
                 );
             }
             write("Elf", g.fill(&elf_in))?;
-            write(
-                "Main",
-                g.fill(if stack.is_some() {
-                    include_str!("l4gen/MainStack.lean.in")
-                } else if dead.is_some() {
-                    include_str!("l4gen/MainDead.lean.in")
-                } else {
-                    include_str!("l4gen/Main.lean.in")
-                }),
-            )?;
+            main = if stack.is_some() {
+                (
+                    g.fill(include_str!("l4gen/MainStack.lean.in")),
+                    &assumptions::MAIN_STACK,
+                )
+            } else if dead.is_some() {
+                (
+                    g.fill(include_str!("l4gen/MainDead.lean.in")),
+                    &assumptions::MAIN_DEAD,
+                )
+            } else {
+                (
+                    g.fill(include_str!("l4gen/Main.lean.in")),
+                    &assumptions::MAIN,
+                )
+            };
         }
+        // the hypotheses the theorem keeps: the template's, and those its placeholders add
+        let (main, template) = main;
+        let mut declared = assumptions::Declared::of(template);
+        if !free {
+            declared.add("hpre", K::OriginalProgramObligation);
+        }
+        if oop.is_none() && !nofp {
+            // the candidate's readable footprint misses the replaced bytes
+            declared.add("hrd", K::CandidateObligation);
+        }
+        if oop.is_none() && stack.is_some() {
+            if !xr.is_empty() {
+                declared.add("hrds", K::OriginalProgramObligation);
+            }
+            if !xj.is_empty() {
+                declared.add("hjs", K::OriginalProgramObligation);
+            }
+        }
+        if oop.is_some() && reached_scan && !enter_x.is_empty() {
+            declared.add("hscan_avoid", K::ToolChecked);
+            declared.add("hdynX", K::OriginalProgramObligation);
+        }
+        let assumptions = declared.assumptions(&main, "l4_contracts")?;
+        write("Main", main)?;
         let scan_dir = self.lean.join("L4GenScan").join(&self.name);
         if self.kernel_scans && oop.is_none() {
             fs::create_dir_all(&scan_dir).map_err(|e| format!("{}: {e}", scan_dir.display()))?;
@@ -2053,6 +2066,7 @@ impl L4Args {
                 "jump_contract": s.xj.iter().map(|x| hex(*x)).collect::<Vec<_>>(),
             })),
             "theorem": format!("{p}.Main.l4_contracts"),
+            "assumptions": crate::l4gen::assumptions::to_json(&assumptions),
             "built": false,
             "verified": false,
         });
