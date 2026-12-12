@@ -31,7 +31,7 @@ for p in run_f3.load_pairs([], None):
     if filters and not any(f in p["id"] for f in filters):
         continue
     fl, _ = run_f3.flags(p)
-    args = [run_f3.side(p, "left"), run_f3.side(p, "right"), "--prove"] + fl
+    args = [run_f3.side(p, "left"), run_f3.side(p, "right")] + fl
     print("%s\t%s\t%s" % (p["id"], p["label"], json.dumps(args)))
 PY
 ok=0; bad=0; diffs=0

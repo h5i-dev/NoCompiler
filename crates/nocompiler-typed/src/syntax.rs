@@ -192,6 +192,8 @@ pub enum SFormula {
     Or(Vec<SFormula>),
     Not(Box<SFormula>),
     Implies(Box<SFormula>, Box<SFormula>),
+    /// `z = x * y`: a product of two variables.
+    Mul(SLin, SLin, SLin),
 }
 
 impl SFormula {
@@ -208,6 +210,11 @@ impl SFormula {
             SFormula::Implies(a, b) => {
                 a.names(out);
                 b.names(out);
+            }
+            SFormula::Mul(z, x, y) => {
+                out.extend(z.names().cloned());
+                out.extend(x.names().cloned());
+                out.extend(y.names().cloned());
             }
         }
     }
@@ -286,6 +293,8 @@ pub struct SFrame {
     pub size: i128,
     pub slots: Vec<i128>,
     pub addr: Vec<(i128, i128)>,
+    /// `split P`: the prologue is `addi sp, sp, -P` then `addi sp, sp, -(size - P)`.
+    pub pre: i128,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -556,6 +565,21 @@ impl<'a> P<'a> {
                 return Err("the divisor must be positive".into());
             }
             return Ok(SFormula::Dvd(c, self.expr()?));
+        }
+        // `z = x * y` with two names: a product fact
+        if self.peek_p("=")
+            && let (Some(Tok::Ident(a)), Some(Tok::P("*")), Some(Tok::Ident(b))) = (
+                self.t.get(self.i + 1),
+                self.t.get(self.i + 2),
+                self.t.get(self.i + 3),
+            )
+            && !KEYWORDS.contains(&a.as_str())
+            && !KEYWORDS.contains(&b.as_str())
+            && !matches!(self.t.get(self.i + 4), Some(Tok::P(p)) if ["+", "-", "*", "("].contains(p))
+        {
+            let (a, b) = (SLin::var(a), SLin::var(b));
+            self.i += 4;
+            return Ok(SFormula::Mul(first, a, b));
         }
         let mut parts = Vec::new();
         let mut lhs = first;
@@ -860,6 +884,8 @@ impl<'a> P<'a> {
                 loop {
                     if self.eat_kw("slots") {
                         fr.slots = self.list(|p| p.num())?;
+                    } else if self.eat_kw("split") {
+                        fr.pre = self.num()?;
                     } else if self.eat_kw("addr") {
                         fr.addr = self.list(|p| {
                             p.expect_p("[")?;
@@ -1094,7 +1120,8 @@ mod tests {
             Some(SFrame {
                 size: 80,
                 slots: vec![72],
-                addr: vec![(0, 64)]
+                addr: vec![(0, 64)],
+                pre: 0
             })
         );
     }

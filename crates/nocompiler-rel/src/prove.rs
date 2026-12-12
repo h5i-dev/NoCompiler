@@ -1,8 +1,8 @@
-//! `nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [flags]`: prove two RISC-V functions
+//! `nocompiler-rel prove|check LEFT.s[:fn] RIGHT.s[:fn] [flags]`: prove two RISC-V functions
 //! equivalent in Lean (`nocompiler equiv prove`; docs/specification/equivalence.md). One line of JSON:
 //! the verdict, the proof status, and how it was reached.
 //!
-//! * `--bv`: loop-free functions with branches, by symbolic execution and `bv_decide`
+//! * `--strategy bitvector`: loop-free functions with branches, by symbolic execution and `bv_decide`
 //!   (`Rel/BvEquiv.lean`).
 //! * Straight-line pairs: the shared-graph checker (`Rel/Dag.lean`, `dag_sound`), then the
 //!   normalizing one with the lemmas of `--lemmas` (`Rel/DagN*.lean`, `dagN_sound`). A lemma without
@@ -34,9 +34,10 @@ pub(crate) use nocompiler_typed::toolchain::{
     cflags_for, clang, env_or, lean_dir, link, run, set_setting, target_of, typed_command,
 };
 
-/// This program, for one of its own subcommands: `nocompiler-rel SUB` when run as that binary,
-/// `nocompiler equiv SUB` when run as the unified `nocompiler`.
-pub fn self_command(sub: &str) -> Result<Command, String> {
+/// This program, for one of its own `equiv` subcommands (`path`, e.g. `["cert", "infer"]`):
+/// `nocompiler-rel PATH…` when run as that binary, `nocompiler equiv PATH…` when run as the
+/// unified `nocompiler`.
+pub fn self_command(path: &[&str]) -> Result<Command, String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let name = me
         .file_name()
@@ -46,19 +47,9 @@ pub fn self_command(sub: &str) -> Result<Command, String> {
     if !name.starts_with("nocompiler-rel") {
         cmd.arg("equiv");
     }
-    cmd.arg(sub);
+    cmd.args(path);
     Ok(cmd)
 }
-
-/// The flags for settings, and the variables they set.
-pub(crate) const SETTING_FLAGS: [(&str, &str); 6] = [
-    ("--mem", "REL_MEM"),
-    ("--timeout", "REL_TIMEOUT"),
-    ("--safe-secs", "REL_SAFE_SECS"),
-    ("--sat-secs", "REL_SAT_SECS"),
-    ("--bv-secs", "REL_BV_SECS"),
-    ("--lemma-secs", "REL_LEMMA_SECS"),
-];
 
 // The sections moved to their modules (P10); every old path still resolves here.
 #[allow(unused_imports)]
@@ -105,33 +96,6 @@ mod tests {
         assert_eq!(region("sp:-0x10:16").unwrap(), "(2, -16, 16, true)");
         assert_eq!(int0("-31").unwrap(), -31);
         assert_eq!(int0("0x1f").unwrap(), 31);
-    }
-
-    #[test]
-    fn args() {
-        let a: Vec<String> = [
-            "L.s:f",
-            "R.s:f",
-            "--outs",
-            "a0,a1",
-            "--range",
-            "a2:-31:31",
-            "--range=a1:0:31",
-            "--bv",
-            "--prove",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        let o = parse_args(&a).unwrap();
-        assert_eq!(o.left, "L.s:f");
-        assert_eq!(o.outs, "a0,a1");
-        assert_eq!(o.range, vec!["a2:-31:31", "a1:0:31"]);
-        assert!(o.bv);
-        assert!(parse_args(&["L.s".to_string()]).is_err());
-        assert!(
-            parse_args(&["L.s".to_string(), "R.s".to_string(), "--bogus".to_string()]).is_err()
-        );
     }
 
     #[test]

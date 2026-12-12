@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
+import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
 /-!
 Unit tests for `NoCompiler.Rel.ReplaceMixedOutOfPlace` (`Seg.ofOutOfPlace`, `Seg.ofHotPatch`,

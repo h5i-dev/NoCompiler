@@ -77,6 +77,8 @@ fn nnf(f: &Formula, pos: bool) -> Option<Nnf> {
             Nnf::Or(fs.iter().map(|g| nnf(g, pos)).collect::<Option<_>>()?)
         }
         (Formula::Not(g), p) => nnf(g, !p)?,
+        // a product is outside Presburger: no constraint either way (the Lean `dnf`)
+        (Formula::Mul(..), _) => Nnf::T,
     })
 }
 
@@ -1170,6 +1172,7 @@ mod tests {
                         Formula::And(g) => g.iter().all(|h| ev(h, a, vars)),
                         Formula::Or(g) => g.iter().any(|h| ev(h, a, vars)),
                         Formula::Not(g) => !ev(g, a, vars),
+                        Formula::Mul(z, x, y) => val(z) == val(x) * val(y),
                     }
                 }
                 ev(f, a, &vars)

@@ -16,7 +16,7 @@ use nocompiler_typed::prove::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-use crate::prove::{Opts, Side};
+use crate::prove::{Opts, Side, Strategy};
 
 /// `EM_AARCH64`.
 pub const EM_AARCH64: u16 = 183;
@@ -41,7 +41,8 @@ pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
-            crate::relcert::regidx(x.trim())
+            crate::certificate::Isa::A64
+                .regidx(x.trim())
                 .map(|r| r as u8)
                 .ok_or(format!("--outs: unknown AArch64 register {x}"))
         })
@@ -337,7 +338,9 @@ fn region_a64(text: &str) -> Result<String, String> {
     if p.len() != 3 && !(p.len() == 4 && p[3] == "ro") {
         return Err(format!("{text}: REG:OFF:LEN[:ro] expected"));
     }
-    let r = crate::relcert::regidx(p[0]).ok_or(format!("{text}: unknown AArch64 register"))?;
+    let r = crate::certificate::Isa::A64
+        .regidx(p[0])
+        .ok_or(format!("{text}: unknown AArch64 register"))?;
     let num = |t: &str| -> Result<i64, String> {
         let (neg, t) = t.strip_prefix('-').map_or((false, t), |r| (true, r));
         let v = if let Some(h) = t.strip_prefix("0x") {
@@ -493,10 +496,13 @@ pub fn general(
     // straight-line untyped pairs (calls into the image followed): the shared-graph checker
     // first; it fails fast on a branch it cannot follow
     let rust = o.infer == "rust" && o.cert.is_none();
-    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
+    if matches!(o.strategy, Strategy::Auto | Strategy::Dag) && o.cert.is_none() && !typed(l, r) {
         if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
             return Ok(code);
         }
+    }
+    if o.strategy == Strategy::Dag {
+        return Ok(crate::prove::dag_only_rejects(res));
     }
     let given_outs = format!(
         "[{}]",
@@ -527,18 +533,26 @@ pub fn general(
         if p.trim_start().starts_with('(') {
             given_pre.push(p.clone());
         } else {
-            let t = crate::relcert::parse_expr(p, &std::collections::BTreeMap::new())
-                .map_err(|e| format!("--pre {p}: {e}"))?;
-            given_pre.push(crate::relcert::lean(&t));
+            let t = crate::certificate::parse_expr(
+                p,
+                &std::collections::BTreeMap::new(),
+                crate::certificate::Isa::A64,
+            )
+            .map_err(|e| format!("--pre {p}: {e}"))?;
+            given_pre.push(crate::certificate::lean(&t));
         }
     }
     // the Lean proposer: the buffers' entry facts from sample runs (no wrap, no overlap with the
     // stack zone or a written buffer), as the Rust proposers put in their certificates
     if !rust && o.cert.is_none() {
         for f in crate::a64_infer::buffer_pre(l, r, outs, zone) {
-            let t = crate::relcert::parse_expr(&f, &std::collections::BTreeMap::new())
-                .map_err(|e| format!("buffer fact {f}: {e}"))?;
-            given_pre.push(crate::relcert::lean(&t));
+            let t = crate::certificate::parse_expr(
+                &f,
+                &std::collections::BTreeMap::new(),
+                crate::certificate::Isa::A64,
+            )
+            .map_err(|e| format!("buffer fact {f}: {e}"))?;
+            given_pre.push(crate::certificate::lean(&t));
         }
     }
     let pre = format!("(([{}] : List Tm) ++ {auto})", given_pre.join(", "));
@@ -561,7 +575,8 @@ pub fn general(
         let gv = if text.starts_with('{') {
             text
         } else {
-            match crate::relcert::text_to_cert(
+            match crate::certificate::parse_certificate_lean(
+                crate::certificate::Isa::A64,
                 &text,
                 Some(outs64.clone()),
                 Some(zone),
@@ -610,7 +625,8 @@ pub fn general(
         let candidates = candidates
             .iter()
             .map(|text| {
-                crate::relcert::text_to_cert(
+                crate::certificate::parse_certificate_lean(
+                    crate::certificate::Isa::A64,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -737,12 +753,17 @@ end RelCheck
         .out
         .lines()
         .filter_map(|x| x.strip_prefix("REL why "))
-        .map(crate::relcert::explain_text)
+        .map(crate::certificate::explain_text)
         .collect();
     res.insert("why".into(), json!(why));
     let cert_lean = tmp.join("cert.lean");
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
-    match crate::relcert::cert_to_text(&cert, Some(&l.labels), Some(&r.labels)) {
+    match crate::certificate::format_certificate(
+        &cert,
+        crate::certificate::Isa::A64,
+        Some(&l.labels),
+        Some(&r.labels),
+    ) {
         Ok(t) => {
             let p = tmp.join("cert.txt");
             std::fs::write(&p, &t).map_err(|e| e.to_string())?;
@@ -752,7 +773,7 @@ end RelCheck
             res.insert("cert_text_error".into(), json!(e));
         }
     }
-    if !ok || !o.prove {
+    if !ok || !o.proves() {
         if ok {
             res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
         }

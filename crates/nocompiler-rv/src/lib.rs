@@ -20,11 +20,18 @@ pub struct Text {
 impl Text {
     pub fn of_elf(bytes: &[u8]) -> Result<Text, String> {
         let e = elf::Elf::parse(bytes).map_err(|e| e.to_string())?;
+        if e.flags & EF_RISCV_RVC != 0 && e.machine == elf::EM_RISCV {
+            return Err("built with the C extension (e_flags RVC)".into());
+        }
+        Self::of_elf_words(bytes)
+    }
+
+    /// `.text` as words even if the ELF allows compressed code (a compressed instruction then
+    /// decodes as garbage or not at all: for tools that only read 4-byte code).
+    pub fn of_elf_words(bytes: &[u8]) -> Result<Text, String> {
+        let e = elf::Elf::parse(bytes).map_err(|e| e.to_string())?;
         if e.machine != elf::EM_RISCV {
             return Err(format!("e_machine {} is not RISC-V", e.machine));
-        }
-        if e.flags & EF_RISCV_RVC != 0 {
-            return Err("built with the C extension (e_flags RVC)".into());
         }
         let s = e.section(".text").ok_or("no .text section")?;
         if s.addr % 4 != 0 || s.size % 4 != 0 {

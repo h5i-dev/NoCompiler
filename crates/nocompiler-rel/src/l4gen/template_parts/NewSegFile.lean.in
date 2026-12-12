@@ -1,0 +1,33 @@
+open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+
+noncomputable def origTree : PTree @D@ := file_tree "@ELFPATH@" @D@
+
+def origSize : Nat := file_size "@ELFPATH@"
+
+theorem origSize_eq : origSize = @FS@ := rfl
+
+noncomputable def bytesO : ByteArray := treeBytes @D@ origSize origTree
+
+theorem bytesO_size : bytesO.size = @FS@ := treeBytes_size @D@ origSize origTree (by decide)
+
+/-- The LOAD segments (program headers). -/
+def segs : List Segment := @SEGS@
+
+def textSeg : Segment := @TEXTSEG@
+
+/-- The original file. -/
+noncomputable def elfO : Elf := ⟨bytesO, @PAGERULES@, @EMACHINE@, @ENTRY@, @PHDR@, @PHNUM@, segs⟩
+
+/-- The new segment's program header (the `PT_NOTE` entry it replaces, file offset `@PHOFF@`). -/
+def phdrBytes : List UInt8 := [@PHDRBYTES@]
+
+theorem phdrBytes_length : phdrBytes.length = 56 := by decide
+
+/-- The original with the rewritten program header: the refinement's left side. -/
+noncomputable def elfL : Elf := patchElf elfO @PHOFF@ phdrBytes
+
+/-- The entry-jump bytes written at `@LO@` (file offset `@FOJUMP@`). -/
+def jumpBytes : List UInt8 := [@JUMPBYTES@]
+
+theorem jumpBytes_length : jumpBytes.length = @JUMPLEN@ := by decide
+

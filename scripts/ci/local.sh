@@ -20,6 +20,7 @@ cap() { systemd-run --user --scope -q -p MemoryMax="$MEMCAP" -p MemorySwapMax=0 
 job_check() {
   cargo fmt --all --check
   cargo clippy --release --workspace --all-targets -- -D warnings
+  cargo build --release -p nocompiler-rel && scripts/ci/regen-check.sh
 }
 
 job_core() {

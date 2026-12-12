@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.Coupled
-import RelTests.DeploymentFixtures
+import RelTests.Deployment.Fixtures
 
 /-! Coupled `execve` handoffs (`Deployment.Coupled`, L4) on the RV64 deployment fixtures: the left
 ELF (code at 0x100078) and the right ELF (code at 0x180078) started with the same input and the

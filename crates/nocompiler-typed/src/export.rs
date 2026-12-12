@@ -13,7 +13,7 @@ use crate::lin::Lin;
 use crate::sig::{CapKind, Sig, SigCap};
 use crate::syntax::Mode;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 pub use crate::certificate::lean_sig;
@@ -24,7 +24,16 @@ fn lean_hcap(c: &Cap, borrow_ids: &[u32]) -> String {
     lean_held(c.id, &c.guard, &c.kind, origin)
 }
 
-fn lean_sty(st: &State, borrow_ids: &[u32], extra: &[Formula]) -> String {
+/// A point type's fields as Lean text.
+struct StyText {
+    regs: String,
+    facts: String,
+    caps: String,
+    slots: String,
+    depth: i128,
+}
+
+fn lean_sty(st: &State, borrow_ids: &[u32], extra: &[Formula]) -> StyText {
     let regs = lean_bindings(Reg::all().skip(1).map(|r| (r.0, &st.regs[r.0 as usize])));
     let facts: Vec<String> = st
         .facts
@@ -33,13 +42,77 @@ fn lean_sty(st: &State, borrow_ids: &[u32], extra: &[Formula]) -> String {
         .chain(extra.iter().map(lean_formula))
         .collect();
     let caps: Vec<String> = st.caps.iter().map(|c| lean_hcap(c, borrow_ids)).collect();
-    let slots = lean_bindings(&st.slots.wide);
-    format!(
-        "{{ regs := {regs}, facts := [{}], caps := [{}], slots := {slots}, depth := {} }}",
-        facts.join(", "),
-        caps.join(", "),
-        st.extra.depth
-    )
+    StyText {
+        regs,
+        facts: format!("[{}]", facts.join(", ")),
+        caps: format!("[{}]", caps.join(", ")),
+        slots: lean_bindings(&st.slots.wide),
+        depth: st.extra.depth,
+    }
+}
+
+/// The fields of a function's point types, a value used by two points or more (and not
+/// short) as a named def (`regs_F_k`, `facts_F_k`, …) emitted before its first use; the
+/// point types name it. Values used once stay inline, so a function whose points share
+/// nothing prints as before.
+struct SharedFields {
+    uses: HashMap<(usize, String), usize>,
+    names: HashMap<(usize, String), String>,
+    count: [usize; 4],
+}
+
+const SHARED_FIELDS: [(&str, &str); 4] = [
+    ("regs", "List (Reg × IExpr)"),
+    ("facts", "List Constr"),
+    ("caps", "List HCap"),
+    ("slots", "Generic.Typed.Slots Nat"),
+];
+
+/// Below this length a value is inlined even when repeated.
+const SHARED_MIN: usize = 64;
+
+impl SharedFields {
+    fn new<'a>(types: impl IntoIterator<Item = &'a StyText>) -> Self {
+        let mut uses = HashMap::new();
+        for t in types {
+            for (k, v) in [&t.regs, &t.facts, &t.caps, &t.slots]
+                .into_iter()
+                .enumerate()
+            {
+                *uses.entry((k, v.clone())).or_insert(0) += 1;
+            }
+        }
+        SharedFields {
+            uses,
+            names: HashMap::new(),
+            count: [0; 4],
+        }
+    }
+
+    fn render(&mut self, out: &mut String, id: &str, t: StyText) -> String {
+        let mut field = |k: usize, v: String| -> String {
+            if v.len() < SHARED_MIN || self.uses.get(&(k, v.clone())).copied().unwrap_or(0) < 2 {
+                return v;
+            }
+            if let Some(n) = self.names.get(&(k, v.clone())) {
+                return n.clone();
+            }
+            let (field, ty) = SHARED_FIELDS[k];
+            let name = format!("{field}_{id}_{}", self.count[k]);
+            self.count[k] += 1;
+            let _ = writeln!(out, "def {name} : {ty} := {v}\n");
+            self.names.insert((k, v), name.clone());
+            name
+        };
+        let regs = field(0, t.regs);
+        let facts = field(1, t.facts);
+        let caps = field(2, t.caps);
+        let slots = field(3, t.slots);
+        format!(
+            "{{ regs := {regs}, facts := {facts}, caps := {caps}, slots := {slots}, depth := {} }}",
+            t.depth
+        )
+    }
 }
 
 /// The signature as the Lean checker sees it: every data symbol's address is a
@@ -209,12 +282,17 @@ fn pin_state(st: &State, m: &BTreeMap<crate::lin::Var, Lin>) -> State {
             len,
             fields,
             u8s,
+            i32s,
             ..
         } = &mut c.kind
         {
             *base = l(base);
             *len = l(len);
-            for v in fields.values_mut().chain(u8s.values_mut()) {
+            for v in fields
+                .values_mut()
+                .chain(u8s.values_mut())
+                .chain(i32s.values_mut())
+            {
                 *v = l(v);
             }
         }
@@ -300,12 +378,17 @@ pub fn used_syms(
                 len,
                 fields,
                 u8s,
+                i32s,
                 ..
             } = &c.kind
             {
                 lin_vars(base);
                 lin_vars(len);
-                fields.values().chain(u8s.values()).for_each(&mut lin_vars);
+                fields
+                    .values()
+                    .chain(u8s.values())
+                    .chain(i32s.values())
+                    .for_each(&mut lin_vars);
             }
         }
         let mut fv = BTreeSet::new();
@@ -780,9 +863,14 @@ pub fn to_lean_text(
         if let Some(fr) = ck.sigs.get(&f.name).and_then(|g| g.frame.as_ref()) {
             let slots: Vec<String> = fr.slots.iter().map(|k| k.to_string()).collect();
             let addr: Vec<String> = fr.addr.iter().map(|(o, l)| format!("({o}, {l})")).collect();
+            let pre = if fr.pre != 0 {
+                format!(", pre := {}", fr.pre)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 o,
-                "  frame := some {{ size := {}, slots := [{}], addr := [{}] }}",
+                "  frame := some {{ size := {}, slots := [{}], addr := [{}]{pre} }}",
                 fr.size,
                 slots.join(", "),
                 addr.join(", ")
@@ -951,7 +1039,7 @@ pub fn to_lean_text(
             }
             t
         };
-        let mut types: Vec<(usize, String)> = Vec::new();
+        let mut types: Vec<(usize, StyText)> = Vec::new();
         for (ix, st) in &ex.snapshots {
             let pst = pin_state(
                 &with_xor(&trim(st)),
@@ -982,11 +1070,10 @@ pub fn to_lean_text(
             }
         }
         let mut defs = String::new();
-        let refs = crate::certificate::point_table(&mut defs, &n, "STy", types, |_, term| term);
-        o.insert_str(fn_start, &defs);
-        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
-        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
-        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
+        let mut shared = SharedFields::new(types.iter().map(|(_, t)| t));
+        let refs = crate::certificate::point_table(&mut defs, &n, "STy", types, |out, t| {
+            shared.render(out, &n, t)
+        });
         // θ per edge into an annotated point: (source word or none for the entry, target
         // word, [(variable, expression)]) — a hint, re-checked (docs/implementation/checker.md)
         let th: Vec<String> = ex
@@ -1005,11 +1092,16 @@ pub fn to_lean_text(
                 format!("({src}, {}, [{}])", wi[*t], b.join(", "))
             })
             .collect();
-        let _ = writeln!(
-            o,
-            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n",
+        // before the record, which uses it (`hints`: Lean's instantiation tries it first)
+        defs.push_str(&format!(
+            "def theta_{n} : List (Option Nat × Nat × List (Var × IExpr)) := [\n  {}]\n\n",
             th.join(",\n  ")
-        );
+        ));
+        o.insert_str(fn_start, &defs);
+        let _ = writeln!(o, "  types := [{}]", refs.join(", "));
+        let _ = writeln!(o, "  hints := theta_{n}");
+        // the renumbering is a bijection of [0, vm.len()), which may exceed ex.fresh
+        let _ = writeln!(o, "  fresh := {}\n", ex.fresh.max(vm.len() as u32));
     }
     // theorem D (T's ask 8): the exported functions, each after the ones it calls (S5); none
     // when nothing was checked (an empty program is trivially well-typed and says nothing)
@@ -1309,6 +1401,7 @@ fn j_formula(f: &Formula) -> Value {
         Formula::And(v) => json!({"and": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Or(v) => json!({"or": v.iter().map(j_formula).collect::<Vec<_>>()}),
         Formula::Not(g) => json!({"not": j_formula(g)}),
+        Formula::Mul(z, x, y) => json!({"mul": [j_lin(z), j_lin(x), j_lin(y)]}),
     }
 }
 
@@ -1355,7 +1448,7 @@ fn j_sig(s: &Sig) -> Value {
         "give": s.give.iter().map(cap).collect::<Vec<_>>(),
         "post": j_formula(&conj(&s.post)),
         "stack": s.stack.to_string(),
-        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
+        "frame": s.frame.as_ref().map(|f| json!({"size": f.size.to_string(), "pre": f.pre.to_string(), "slots": f.slots.iter().map(|k| k.to_string()).collect::<Vec<_>>(), "addr": f.addr.iter().map(|(o, l)| json!([o.to_string(), l.to_string()])).collect::<Vec<_>>()})),
     })
 }
 

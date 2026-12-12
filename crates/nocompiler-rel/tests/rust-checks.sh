@@ -19,7 +19,7 @@ BUDGET=${RUST_CHECKS_SECS:-600}
 cd "$ROOT" || exit 2
 # build the release binary once, so the suites do not race to build it
 cargo build --release -q -p nocompiler-rel || exit 2
-echo "solvers: $("$ROOT/target/release/nocompiler-rel" solvers)  logs: $LOG"
+echo "solvers: $("$ROOT/target/release/nocompiler-rel" dev solvers)  logs: $LOG"
 
 declare -A CMD=(
   [fmt]="cargo fmt --all --check"

@@ -1,5 +1,5 @@
 //! The L4 theorem instance for replacing several functions of one static RV64 ELF in place
-//! (docs/specification/replacement.md). No CLI of its own: the entry is `verify ORIG.elf:F1,F2 CANDIDATE`.
+//! (docs/specification/replacement.md). No CLI of its own: the entry is `prove ORIG.elf C1,C2 --function F1,F2`.
 //!
 //! From `ORIG.elf` and regions `START:END:CAND.s[:FUNCTION]` (or `FUNC:CAND.s[:FUNCTION]`), it
 //! 1. runs the single-region generation once per region (`l4gen::L4Args::generate`, in process;
@@ -19,7 +19,7 @@ use std::path::PathBuf;
 
 use crate::l4gen::{fill, find_symbol, hex, parse_elf, parse_hex, relative, sha256_hex};
 
-/// A multi-region L4 request. No CLI of its own: `verify ORIG.elf:F1,F2 CANDIDATE` (E) builds
+/// A multi-region L4 request. No CLI of its own: `prove ORIG.elf C1,C2 --function F1,F2` (E) builds
 /// one and calls [`MultiSpec::generate`].
 pub struct MultiSpec {
     /// The original static RV64 ELF.
@@ -48,8 +48,6 @@ pub struct MultiSpec {
     pub kernel_scans: bool,
     /// Optional per-function out-of-place placement addresses (`FUNC=HEX` or single `HEX`).
     pub place: Vec<String>,
-    /// Hot-patch mode forwarded to each region's generation.
-    pub hot_patch: bool,
 }
 
 struct Region {
@@ -221,7 +219,6 @@ impl MultiSpec {
                 overwrite: self.overwrite,
                 kernel_scans: self.kernel_scans,
                 place: r.place.clone(),
-                hot_patch: self.hot_patch,
                 reserved: reserved.clone(),
                 ..Default::default()
             };
@@ -614,7 +611,7 @@ impl MultiSpec {
         };
         let multi_elf_imports = if any_oop {
             format!(
-                "{}\nimport NoCompiler.Rel.Replacement.Mixed.OutOfPlace",
+                "{}\nimport NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace",
                 lean.multi_elf_imports
             )
         } else {
@@ -804,12 +801,19 @@ impl MultiSpec {
             ("D", d.to_string()),
         ];
         fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        // the hypotheses the theorem keeps: the template's, and each region's
+        let mut declared =
+            crate::l4gen::assumptions::Declared::of(&crate::l4gen::assumptions::MULTI);
+        for (k, _) in ks() {
+            declared.add_region(k, !sites[k - 1].2);
+        }
+        let main = fill(include_str!("l4multi/Main.lean.in"), &vars);
+        let assumptions = declared.assumptions(&main, "l4_contracts")?;
         for (m, t) in [
-            ("Elf", include_str!("l4multi/Elf.lean.in")),
-            ("Main", include_str!("l4multi/Main.lean.in")),
+            ("Elf", fill(include_str!("l4multi/Elf.lean.in"), &vars)),
+            ("Main", main),
         ] {
-            fs::write(dir.join(format!("{m}.lean")), fill(t, &vars))
-                .map_err(|e| format!("{m}.lean: {e}"))?;
+            fs::write(dir.join(format!("{m}.lean")), t).map_err(|e| format!("{m}.lean: {e}"))?;
         }
         let report = serde_json::json!({
             "modules": format!("{p}.Main"),
@@ -828,6 +832,7 @@ impl MultiSpec {
                 "placement": sites[k - 1].3,
             })).collect::<Vec<_>>(),
             "theorem": format!("{p}.Main.l4_contracts"),
+            "assumptions": crate::l4gen::assumptions::to_json(&assumptions),
             "built": false,
             "verified": false,
         });
@@ -894,7 +899,6 @@ mod tests {
             overwrite: true,
             kernel_scans: false,
             place: vec![],
-            hot_patch: false,
         }
     }
 
@@ -950,7 +954,6 @@ mod tests {
             overwrite: true,
             kernel_scans: false,
             place: vec![],
-            hot_patch: false,
         }
         .generate()
         .unwrap_err();

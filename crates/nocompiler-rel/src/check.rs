@@ -605,6 +605,7 @@ fn overlap(g: &Graph, a: V, wa: u64, b: V, wb: u64) -> Option<bool> {
     }
 }
 
+#[derive(Clone)]
 pub struct Side {
     pub regs: [V; 32],
     pub stores: Vec<(V, u64, V)>, // address, width, value
@@ -655,6 +656,13 @@ fn load(g: &mut Graph, s: &Side, a: V, w: u64, signed: bool) -> V {
 /// (their stores must have the same addresses and widths). Backward branches (loops) are not
 /// handled.
 pub fn run(g: &mut Graph, code: &Code, entry: u64, tag: u8) -> Outcome {
+    let s = symbolic_entry(g, tag);
+    let ra = s.regs[1];
+    let mut budget: usize = 200_000;
+    run_from(g, code, s, entry, ra, &mut budget, Vec::new())
+}
+
+pub(crate) fn symbolic_entry(g: &mut Graph, tag: u8) -> Side {
     let mut regs = [0 as V; 32];
     for (r, reg) in regs.iter_mut().enumerate() {
         *reg = if r == 0 {
@@ -666,18 +674,15 @@ pub fn run(g: &mut Graph, code: &Code, entry: u64, tag: u8) -> Outcome {
             *reg = g.opk("sext", *reg, 32);
         }
     }
-    let s = Side {
+    Side {
         regs,
         stores: Vec::new(),
         tag,
-    };
-    let ra = s.regs[1];
-    let mut budget: usize = 200_000;
-    run_from(g, code, s, entry, ra, &mut budget, Vec::new())
+    }
 }
 
 /// A branch condition as a 0/1 value (constant when it folds).
-fn branch_cond(g: &mut Graph, op: BrOp, x: V, y: V) -> V {
+pub(crate) fn branch_cond(g: &mut Graph, op: BrOp, x: V, y: V) -> V {
     let one = g.konst(1);
     match op {
         BrOp::Beq | BrOp::Bne => {
@@ -743,7 +748,6 @@ fn run_from(
     budget: &mut usize,
     mut path: Vec<u64>,
 ) -> Outcome {
-    let tag = s.tag;
     let mut pc = start;
     loop {
         if path.contains(&pc) {
@@ -757,148 +761,181 @@ fn run_from(
         if !code.contains(pc) {
             return Outcome::Stuck(pc, "left the function".into());
         }
-        let Some(i) = code.instr(pc) else {
-            return Outcome::Stuck(pc, "no instruction".into());
-        };
-        let get = |s: &Side, r: nocompiler_rv::isa::Reg| s.regs[r.0 as usize];
-        let mut next = pc + 4;
-        let mut set: Option<(u8, V)> = None;
-        match i {
-            Instr::Lui(rd, imm) => {
-                set = Some((
-                    rd.0,
-                    g.konst((((imm.value as u64) << 12) as i32) as i64 as u64),
-                ))
-            }
-            Instr::Auipc(rd, imm) => {
-                set = Some((
-                    rd.0,
-                    g.konst(pc.wrapping_add((((imm.value as u64) << 12) as i32) as i64 as u64)),
-                ))
-            }
-            Instr::Jal(rd, imm) => {
-                set = Some((rd.0, g.konst(pc + 4)));
-                next = pc.wrapping_add(imm.signed() as u64);
-            }
-            Instr::Jalr(_, rs1, imm) => {
-                let t = g.konst(imm.signed() as u64);
-                let target = g.add(get(&s, rs1), t);
-                if target == ra {
-                    return Outcome::Returned(s);
-                }
-                return Outcome::Stuck(pc, "jump through something else than the entry ra".into());
-            }
-            Instr::Branch(op, a, b, imm) => {
-                let target = pc.wrapping_add(imm.signed() as u64);
-                let c = branch_cond(g, op, get(&s, a), get(&s, b));
-                match g.as_const(c) {
-                    Some(k) => next = if k != 0 { target } else { pc + 4 },
-                    None => {
-                        let fs = Side {
-                            regs: s.regs,
-                            stores: s.stores.clone(),
-                            tag,
-                        };
-                        let t = match run_from(g, code, s, target, ra, budget, path.clone()) {
-                            Outcome::Returned(t) => t,
-                            o => return o,
-                        };
-                        let f = match run_from(g, code, fs, pc + 4, ra, budget, path) {
-                            Outcome::Returned(f) => f,
-                            o => return o,
-                        };
-                        return merge(g, c, t, f, pc);
-                    }
-                }
-            }
-            Instr::Load(op, rd, rs1, imm) => {
-                let k = g.konst(imm.signed() as u64);
-                let a = g.add(get(&s, rs1), k);
-                let (w, sg) = ldop(op);
-                set = Some((rd.0, load(g, &s, a, w, sg)));
-            }
-            Instr::Store(op, rs1, rs2, imm) => {
-                let k = g.konst(imm.signed() as u64);
-                let a = g.add(get(&s, rs1), k);
-                let w = match op {
-                    StOp::Sb => 1,
-                    StOp::Sh => 2,
-                    StOp::Sw => 4,
-                    StOp::Sd => 8,
-                };
-                s.stores.push((a, w, get(&s, rs2)));
-            }
-            Instr::IOp(op, rd, rs1, imm) => {
-                let k = g.konst(imm.signed() as u64);
-                let x = get(&s, rs1);
-                let r = match op {
-                    IOp::Addi => ROp::Add,
-                    IOp::Slti => ROp::Slt,
-                    IOp::Sltiu => ROp::Sltu,
-                    IOp::Xori => ROp::Xor,
-                    IOp::Ori => ROp::Or,
-                    IOp::Andi => ROp::And,
-                };
-                set = Some((rd.0, g.rop(r, x, k)));
-            }
-            Instr::Shift(op, rd, rs1, imm) => {
-                let x = get(&s, rs1);
-                let n = (imm.value & 63) as u64;
-                let v = match op {
-                    ShOp::Slli => g.scale(x, 1u64 << n),
-                    ShOp::Srli => g.opk("srl", x, n),
-                    ShOp::Srai => g.opk("sra", x, n),
-                    ShOp::Rori => g.opk("ror", x, n),
-                    ShOp::Slliuw => g.atom(Atom::OpK("slliuw", x, n)),
-                };
-                set = Some((rd.0, v));
-            }
-            Instr::ShiftW(op, rd, rs1, imm) => {
-                let n = (imm.value & 31) as u64;
-                let name = match op {
-                    ShWOp::Slliw => "slliw",
-                    ShWOp::Srliw => "srliw",
-                    ShWOp::Sraiw => "sraiw",
-                    ShWOp::Roriw => "roriw",
-                };
-                set = Some((rd.0, g.atom(Atom::OpK(name, get(&s, rs1), n))));
-            }
-            Instr::Addiw(rd, rs1, imm) => {
-                let k = g.konst(imm.signed() as u64);
-                let x = g.add(get(&s, rs1), k);
-                set = Some((rd.0, g.opk("sext", x, 32)));
-            }
-            Instr::ROp(op, rd, a, b) => set = Some((rd.0, g.rop(op, get(&s, a), get(&s, b)))),
-            Instr::RWOp(op, rd, a, b) => {
-                let name: &'static str = match op {
-                    RWOp::Addw => "addw",
-                    RWOp::Subw => "subw",
-                    _ => "rwop",
-                };
-                let v = if name == "rwop" {
-                    g.op2(op.mnemonic(), get(&s, a), get(&s, b), false)
+        match symbolic_step(g, code, &mut s, pc, ra) {
+            Err(reason) => return Outcome::Stuck(pc, reason.into()),
+            Ok(SymbolicStep::Return) => return Outcome::Returned(s),
+            Ok(SymbolicStep::Next(next)) => pc = next,
+            Ok(SymbolicStep::Fork {
+                condition,
+                taken,
+                fallthrough,
+            }) => {
+                if let Some(value) = g.as_const(condition) {
+                    pc = if value != 0 { taken } else { fallthrough };
                 } else {
-                    let x = if name == "addw" {
-                        g.add(get(&s, a), get(&s, b))
-                    } else {
-                        g.sub(get(&s, a), get(&s, b))
+                    let left = match run_from(g, code, s.clone(), taken, ra, budget, path.clone()) {
+                        Outcome::Returned(left) => left,
+                        outcome => return outcome,
                     };
-                    g.opk("sext", x, 32)
-                };
-                set = Some((rd.0, v));
-            }
-            Instr::UOp(op, rd, a) => {
-                set = Some((rd.0, g.atom(Atom::OpK(op.mnemonic(), get(&s, a), 0))))
-            }
-            Instr::Ecall | Instr::Unimp => return Outcome::Stuck(pc, "ecall/unimp".into()),
-        }
-        if let Some((rd, v)) = set {
-            if rd != 0 {
-                s.regs[rd as usize] = v;
+                    let right = match run_from(g, code, s, fallthrough, ra, budget, path) {
+                        Outcome::Returned(right) => right,
+                        outcome => return outcome,
+                    };
+                    return merge(g, condition, left, right, pc);
+                }
             }
         }
-        pc = next;
     }
+}
+
+/// The existing symbolic step, separate from the caller's branch and boundary policy.
+pub(crate) enum SymbolicStep {
+    Return,
+    Next(u64),
+    Fork {
+        condition: V,
+        taken: u64,
+        fallthrough: u64,
+    },
+}
+
+pub(crate) fn symbolic_step(
+    g: &mut Graph,
+    code: &Code,
+    s: &mut Side,
+    pc: u64,
+    ra: V,
+) -> Result<SymbolicStep, &'static str> {
+    let i = code.instr(pc).ok_or("no instruction")?;
+    let get = |s: &Side, r: nocompiler_rv::isa::Reg| s.regs[r.0 as usize];
+    let mut next = pc.wrapping_add(4);
+    let mut set: Option<(u8, V)> = None;
+    match i {
+        Instr::Lui(rd, imm) => {
+            set = Some((
+                rd.0,
+                g.konst((((imm.value as u64) << 12) as i32) as i64 as u64),
+            ))
+        }
+        Instr::Auipc(rd, imm) => {
+            set = Some((
+                rd.0,
+                g.konst(pc.wrapping_add((((imm.value as u64) << 12) as i32) as i64 as u64)),
+            ))
+        }
+        Instr::Jal(rd, imm) => {
+            set = Some((rd.0, g.konst(pc.wrapping_add(4))));
+            next = pc.wrapping_add(imm.signed() as u64);
+        }
+        Instr::Jalr(rd, rs1, imm) => {
+            let offset = g.konst(imm.signed() as u64);
+            let target = g.add(get(s, rs1), offset);
+            if target == ra {
+                return Ok(SymbolicStep::Return);
+            }
+            let Some(target) = g.as_const(target) else {
+                return Err("jump target is neither a known address nor the entry ra");
+            };
+            next = target & !1;
+            if next % 4 != 0 {
+                return Err("unaligned jalr target");
+            }
+            set = Some((rd.0, g.konst(pc.wrapping_add(4))));
+        }
+        Instr::Branch(op, a, b, imm) => {
+            let taken = pc.wrapping_add(imm.signed() as u64);
+            let condition = branch_cond(g, op, get(s, a), get(s, b));
+            return Ok(SymbolicStep::Fork {
+                condition,
+                taken,
+                fallthrough: next,
+            });
+        }
+        Instr::Load(op, rd, rs1, imm) => {
+            let k = g.konst(imm.signed() as u64);
+            let a = g.add(get(s, rs1), k);
+            let (w, sg) = ldop(op);
+            set = Some((rd.0, load(g, s, a, w, sg)));
+        }
+        Instr::Store(op, rs1, rs2, imm) => {
+            let k = g.konst(imm.signed() as u64);
+            let a = g.add(get(s, rs1), k);
+            let w = match op {
+                StOp::Sb => 1,
+                StOp::Sh => 2,
+                StOp::Sw => 4,
+                StOp::Sd => 8,
+            };
+            s.stores.push((a, w, get(s, rs2)));
+        }
+        Instr::IOp(op, rd, rs1, imm) => {
+            let k = g.konst(imm.signed() as u64);
+            let x = get(s, rs1);
+            let r = match op {
+                IOp::Addi => ROp::Add,
+                IOp::Slti => ROp::Slt,
+                IOp::Sltiu => ROp::Sltu,
+                IOp::Xori => ROp::Xor,
+                IOp::Ori => ROp::Or,
+                IOp::Andi => ROp::And,
+            };
+            set = Some((rd.0, g.rop(r, x, k)));
+        }
+        Instr::Shift(op, rd, rs1, imm) => {
+            let x = get(s, rs1);
+            let n = (imm.value & 63) as u64;
+            let v = match op {
+                ShOp::Slli => g.scale(x, 1u64 << n),
+                ShOp::Srli => g.opk("srl", x, n),
+                ShOp::Srai => g.opk("sra", x, n),
+                ShOp::Rori => g.opk("ror", x, n),
+                ShOp::Slliuw => g.atom(Atom::OpK("slliuw", x, n)),
+            };
+            set = Some((rd.0, v));
+        }
+        Instr::ShiftW(op, rd, rs1, imm) => {
+            let n = (imm.value & 31) as u64;
+            let name = match op {
+                ShWOp::Slliw => "slliw",
+                ShWOp::Srliw => "srliw",
+                ShWOp::Sraiw => "sraiw",
+                ShWOp::Roriw => "roriw",
+            };
+            set = Some((rd.0, g.atom(Atom::OpK(name, get(s, rs1), n))));
+        }
+        Instr::Addiw(rd, rs1, imm) => {
+            let k = g.konst(imm.signed() as u64);
+            let x = g.add(get(s, rs1), k);
+            set = Some((rd.0, g.opk("sext", x, 32)));
+        }
+        Instr::ROp(op, rd, a, b) => set = Some((rd.0, g.rop(op, get(s, a), get(s, b)))),
+        Instr::RWOp(op, rd, a, b) => {
+            let name: &'static str = match op {
+                RWOp::Addw => "addw",
+                RWOp::Subw => "subw",
+                _ => "rwop",
+            };
+            let v = if name == "rwop" {
+                g.op2(op.mnemonic(), get(s, a), get(s, b), false)
+            } else {
+                let x = if name == "addw" {
+                    g.add(get(s, a), get(s, b))
+                } else {
+                    g.sub(get(s, a), get(s, b))
+                };
+                g.opk("sext", x, 32)
+            };
+            set = Some((rd.0, v));
+        }
+        Instr::UOp(op, rd, a) => set = Some((rd.0, g.atom(Atom::OpK(op.mnemonic(), get(s, a), 0)))),
+        Instr::Ecall | Instr::Unimp => return Err("ecall/unimp"),
+    }
+    if let Some((rd, v)) = set {
+        if rd != 0 {
+            s.regs[rd as usize] = v;
+        }
+    }
+    Ok(SymbolicStep::Next(next))
 }
 
 /// The final stores outside the stack: address → (width, value), the last write at an address.
@@ -1169,6 +1206,18 @@ pub fn bounds(g: &Graph, _input: Option<u64>) -> (HashMap<V, u128>, HashMap<A, u
 /// sign extensions — is written out. z3 and Bitwuzla race (`smt.rs`; `REL_Z3` overrides);
 /// `unsat` means equal.
 pub fn smt_equal(g: &Graph, a: V, b: V, ba: &HashMap<A, u128>) -> bool {
+    smt_equal_under(g, a, b, ba, &[], SMT_TIMEOUT.with(|c| c.get()))
+}
+
+/// Search under the Boolean facts of this particular replay occurrence.
+pub(crate) fn smt_equal_under(
+    g: &Graph,
+    a: V,
+    b: V,
+    ba: &HashMap<A, u128>,
+    path: &[(V, bool)],
+    timeout: u32,
+) -> bool {
     let mut defs: Vec<String> = Vec::new();
     let mut done_v: HashMap<V, String> = HashMap::new();
     let mut done_a: HashMap<A, String> = HashMap::new();
@@ -1502,6 +1551,13 @@ pub fn smt_equal(g: &Graph, a: V, b: V, ba: &HashMap<A, u128>) -> bool {
         }
         defs.push(format!("(assert {fact})"));
     }
+    for &(condition, taken) in path {
+        let expression = val(g, condition, &mut defs, &mut done_v, &mut done_a);
+        defs.push(format!(
+            "(assert (= {expression} {}))",
+            word(u64::from(taken))
+        ));
+    }
     let rep: Vec<V> = FRONTIER.with(|f| f.borrow().1.clone());
     if !rep.is_empty() {
         let mut assumed = Vec::new();
@@ -1545,7 +1601,7 @@ pub fn smt_equal(g: &Graph, a: V, b: V, ba: &HashMap<A, u128>) -> bool {
     if let Ok(dir) = std::env::var("REL_SMT_DUMP") {
         let _ = std::fs::write(format!("{dir}/q_{a}_{b}.smt2"), &script);
     }
-    let ans = crate::smt::solve(&script, SMT_TIMEOUT.with(|c| c.get()));
+    let ans = crate::smt::solve(&script, timeout);
     SMT_LAST.with(|c| {
         c.set(match ans.as_str() {
             "unsat" => Smt::Unsat,

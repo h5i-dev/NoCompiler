@@ -257,6 +257,15 @@ theorem Constr.var_le_maxVar (p : Constr) {v : Var} (hv : v ∈ p.vars) : v ≤ 
     · exact Nat.le_trans (IExpr.var_le_maxVar a h1) (Nat.le_max_left ..)
     · exact Nat.le_trans (IExpr.var_le_maxVar b h2) (Nat.le_max_right ..)
   | dvd _ e => exact IExpr.var_le_maxVar e hv
+  | mul z x y =>
+    simp only [Constr.vars, List.mem_append] at hv
+    simp only [Constr.maxVar]
+    rcases hv with (h | h) | h
+    · exact Nat.le_trans (IExpr.var_le_maxVar z h) (Nat.le_max_left ..)
+    · exact Nat.le_trans (IExpr.var_le_maxVar x h)
+        (Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..))
+    · exact Nat.le_trans (IExpr.var_le_maxVar y h)
+        (Nat.le_trans (Nat.le_max_right ..) (Nat.le_max_right ..))
   | and a b iha ihb | or a b iha ihb =>
     simp only [Constr.vars, List.mem_append] at hv
     simp only [Constr.maxVar]

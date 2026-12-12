@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The certificate format (`nocompiler-rel cert`, src/relcert.rs): conversions between the text
 # notation and Lean `Cert` terms are consistent.
-#   * on examples/rel/copysum.rel and on every candidate `nocompiler-rel infer` proposes for the
+#   * on examples/rel/copysum.rel and on every candidate `nocompiler-rel cert infer` proposes for the
 #     examples/rel pairs (with the pairs' labels): text -> Lean -> text -> Lean reaches a fixed
 #     point (the second Lean term is the first, the second text is the first text printed back);
 #   * the same on the cert.lean files relcheck runs leave (RELCERT_CORPUS), read as text first;
@@ -23,13 +23,13 @@ ok=0
 bad=0
 fail() { bad=$((bad + 1)); echo "FAIL $*"; }
 
-# cert MODE FILE [LABELS_L LABELS_R]: nocompiler-rel cert under the case budget
+# cert to-lean|to-text FILE [LABELS_L LABELS_R]: nocompiler-rel cert convert under the case budget
 cert() {
-    local mode=$1 f=$2
+    local to=${1#to-} f=$2
     shift 2
     local args=()
     [ $# -eq 2 ] && args=(--labels-left "$1" --labels-right "$2")
-    timeout "$CASE" "$BIN" cert "$mode" "$f" "${args[@]}"
+    timeout "$CASE" "$BIN" cert convert --to "$to" "$f" "${args[@]}"
 }
 
 # roundtrip NAME TEXTFILE [LABELS_L LABELS_R]
@@ -69,8 +69,8 @@ for p in $pairs; do
     d=$TMP/${l%.s}~${r%.s}
     mkdir -p "$d"
     # the sides (images, labels) without running a checker
-    j=$(timeout "$CASE" "$BIN" prove "$ROOT/examples/rel/$l" "$ROOT/examples/rel/$r" --keep "$d/keep" \
-        --no-dag --sides 2> /dev/null | tail -1)
+    j=$(timeout "$CASE" "$BIN" check "$ROOT/examples/rel/$l" "$ROOT/examples/rel/$r" --keep "$d/keep" \
+        --strategy path --sides 2> /dev/null | tail -1)
     if ! printf '%s' "$j" | jq -e '.sides' > /dev/null 2>&1; then
         fail "$l ~ $r: no sides"; continue
     fi
@@ -81,7 +81,7 @@ for p in $pairs; do
     if [ "$l" = copysum_l.s ]; then
         roundtrip copysum.rel "$ROOT/examples/rel/copysum.rel" "$d/ll.json" "$d/lr.json"
     fi
-    timeout "$CASE" "$BIN" infer --left "$(side L)" --right "$(side R)" --outs 10 --zone 0 \
+    timeout "$CASE" "$BIN" cert infer --left "$(side L)" --right "$(side R)" --outs 10 --zone 0 \
         > "$d/infer.txt" 2> /dev/null
     # candidates are separated by lines `---`
     awk -v d="$d" 'BEGIN { k = 0; f = d "/cand0.txt" } /^---$/ { k++; f = d "/cand" k ".txt"; next }

@@ -47,7 +47,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 DEFAULT_ORIG = REPO / "examples/deploy/person-orig.elf"
 DEFAULT_RQ_ASM = REPO / "examples/rel/requant_fast_pad.s"
-DEFAULT_CONV_DIR = Path(__file__).resolve().parent / "conv"
+DEFAULT_CONV_DIR = Path(__file__).resolve().parent / "conv" / "src"
 DEFAULT_MCA = Path.home() / ".local/opt/llvm23/llvm-mca"
 
 # Fixed addresses in examples/deploy/person-orig.elf (ET_EXEC, non-PIE).
@@ -177,10 +177,18 @@ def load_conv_sources(conv_dir, conv_ref):
         return {n: (DEFAULT_CONV_DIR / n).read_text() for n in names}
     out = {}
     for n in names:
-        out[n] = subprocess.check_output(
-            ["git", "-C", str(REPO), "show", f"{conv_ref}:benchmarks/optimization/person/conv/{n}"],
-            text=True,
-        )
+        # conv/src/ since the conv/ reorganization; conv/ itself at older refs.
+        for d in ("conv/src", "conv"):
+            r = subprocess.run(
+                ["git", "-C", str(REPO), "show", f"{conv_ref}:benchmarks/optimization/person/{d}/{n}"],
+                capture_output=True,
+                text=True,
+            )
+            if r.returncode == 0:
+                out[n] = r.stdout
+                break
+        else:
+            raise SystemExit(f"{conv_ref}: no {n} under person/conv")
     return out
 
 

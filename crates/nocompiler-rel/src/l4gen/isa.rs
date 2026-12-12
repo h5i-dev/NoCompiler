@@ -6,7 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use super::{Text, deadstack};
+use super::Text;
+use crate::analysis::dead_stack;
 
 /// ELF `e_machine` for RISC-V (`EM_RISCV`).
 pub(crate) const EM_RISCV: u16 = 243;
@@ -50,6 +51,18 @@ pub(crate) struct IsaLean {
 
 /// Dead-register map entries `(pc, dead_regs)`.
 pub(crate) type DeadMap = Vec<(u64, Vec<u8>)>;
+
+/// A hot patch's scans (`L4Isa::hot_scans`).
+pub(crate) struct HotScans {
+    pub jumps: Vec<(u64, u64)>,
+    /// The dead map and its jump-contract pcs (`deadOkX`).
+    pub dead: (DeadMap, Vec<u64>),
+    /// The stack map (`stackOk`).
+    pub stack: dead_stack::StackMapX,
+    /// The resume pc's seeds: dead registers and window.
+    pub resume_dead: Vec<u8>,
+    pub resume_win: dead_stack::Window,
+}
 
 /// Per-ISA operations for single- and multi-region L4 generation.
 pub(crate) trait L4Isa: Sync {
@@ -123,7 +136,29 @@ pub(crate) trait L4Isa: Sync {
         zone: u64,
         lo: u64,
         hi: u64,
-    ) -> Result<deadstack::StackMapX, String>;
+        calls: &crate::analysis::continuations::IndirectCalls,
+    ) -> Result<dead_stack::StackMapX, String>;
+    /// The scans a hot patch's composed theorem takes (`Person.Program.Replacement.Hot`): the dead map and the stack
+    /// map around the displaced entry `[lo, lo + k)` and the callees' regions `callees` (composed
+    /// in place), seeded at the return sites `rets` (dead `k0`, window `[-zone, 0)`), at the
+    /// callees' return sites `callee_rets` (dead `k0` but the results) and at the resume pc
+    /// `lo + k` (dead `k0` but the arguments; the window carried through the displaced bytes).
+    #[allow(clippy::too_many_arguments)]
+    fn hot_scans(
+        &self,
+        _text: &Text,
+        _elf_bytes: &[u8],
+        _rets: &[u64],
+        _callee_rets: &[u64],
+        _k0: &BTreeSet<u8>,
+        _callees: &[(u64, u64)],
+        _lo: u64,
+        _k: u64,
+        _zone: u64,
+        _calls: &crate::analysis::continuations::IndirectCalls,
+    ) -> Result<HotScans, String> {
+        Err("the hot patch's scans are not yet supported for this ISA".into())
+    }
     /// Extract the left/right typed export namespaces from `Stage1.lean` into `{p}.Left`/`{p}.Right`.
     fn stage1_exports(&self, stage1: &str, p: &str) -> Result<String, String>;
     /// Emit `Region.lean` for a single-region instance.
@@ -148,7 +183,7 @@ pub(crate) trait L4Isa: Sync {
     fn elf_hfetch_proof(&self, jlo: u64, len: u64) -> String;
     /// Invariant expression in single-region `ElfL4.lean` / `Main.lean`.
     fn elf_invm_expr(&self, p: &str) -> String;
-    /// Proof body of `l4` in single-region `ElfL4.lean`.
+    /// Proof body of the single-region instance in `ElfL4.lean`.
     fn elf_l4_proof(&self, p: &str, rd_arg: &str) -> String;
     /// Walk theorems and `scan` theorems in `Cfi.lean`.
     #[allow(clippy::too_many_arguments)]
@@ -217,6 +252,11 @@ pub(crate) trait L4Isa: Sync {
     }
     /// Instruction byte width and static successor PCs at `pc` (for dead-code reachability).
     fn static_succs(&self, text: &Text, pc: u64) -> Option<(u64, Vec<u64>)>;
+    /// The successors the Lean image scan (`staticSuccs`) gives one instruction at `pc`, or a
+    /// superset: a call's target but not its return (a dynamic jump), none for a dynamic jump.
+    fn scan_succs(&self, text: &Text, pc: u64) -> Vec<u64> {
+        self.static_succs(text, pc).map(|x| x.1).unwrap_or_default()
+    }
     /// Maximum signed byte distance of a single-instruction unconditional jump.
     fn max_jump_range(&self) -> u64;
     /// Encode a single-instruction unconditional jump from `from` to `to` (verified by decode).
@@ -235,6 +275,11 @@ pub(crate) trait L4Isa: Sync {
     /// Check that `[place_lo, place_hi)` has no static entries or address materializations from
     /// outside `[place_lo, place_hi)` (ignoring the dead bytes inside `[place_lo, place_hi)`).
     fn precheck_placement(&self, text: &Text, place_lo: u64, place_hi: u64) -> Vec<String>;
+    /// The out-of-place terms take the CFI scan at reached pcs (`hscanR`, which may skip the pcs
+    /// of a misaligned-decoding set `enterX`).
+    fn oop_reached_scan(&self) -> bool {
+        false
+    }
     /// Lean namespace holding `bindJumpB` / `typedSegOutOfPlace` for this ISA.
     fn oop_ns(&self) -> &'static str;
     /// Lean type of the tool-checked CFI scan hypothesis over an out-of-place domain `dom`.

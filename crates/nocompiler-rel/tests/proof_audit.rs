@@ -75,7 +75,7 @@ fn cleanup(name: &str) -> Cleanup {
     )
 }
 
-/// `verify caller2.elf:inc3,mul5 inc3_fast.s,mul5_fast.s --region-proof inc3=THEOREM`.
+/// `prove caller2.elf inc3_fast.s,mul5_fast.s --function inc3,mul5 --region-proof inc3=THEOREM`.
 fn verify(name: &str, theorem: &str) -> (Value, i32) {
     let _lean = LEAN.lock().unwrap_or_else(|e| e.into_inner());
     let r = root();
@@ -83,15 +83,17 @@ fn verify(name: &str, theorem: &str) -> (Value, i32) {
     let out = Command::new(env!("CARGO_BIN_EXE_nocompiler-rel"))
         .current_dir(&r)
         .args([
-            "verify",
-            "examples/l4gen/caller2.elf:inc3,mul5",
+            "prove",
+            "examples/l4gen/caller2.elf",
             "examples/l4gen/inc3_fast.s,examples/l4gen/mul5_fast.s",
+            "--function",
+            "inc3,mul5",
             "--name",
             name,
             "--region-proof",
             &format!("inc3={theorem}"),
             "--overwrite",
-            "--lean",
+            "--lean-dir",
             "lean",
             // these cases are about the kernel-only audit (docs/trust.md "Proof modes")
             "--kernel-only",

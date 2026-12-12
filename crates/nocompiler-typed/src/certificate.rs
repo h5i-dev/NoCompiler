@@ -36,6 +36,9 @@ pub(crate) fn lean_formula(f: &Formula) -> String {
             }
         }
         Formula::Not(g) => format!("(.not {})", lean_formula(g)),
+        Formula::Mul(z, x, y) => {
+            format!("(.mul {} {} {})", lean_lin(z), lean_lin(x), lean_lin(y))
+        }
     }
 }
 

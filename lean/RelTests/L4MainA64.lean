@@ -33,7 +33,7 @@ theorem parsedOnTarget (b : Bool) : (image b).ParsedFor LinuxA64.pageRules Linux
 
 def sampleInput : Linux.Input := ⟨[[112]], [], 42⟩
 
-def samplePolicy : Linux.Policy := ⟨128⟩
+def samplePolicy : Linux.Policy := ⟨128, 0x1000⟩
 
 def sampleLayout : Linux.Layout :=
   let layout : Linux.Layout := ⟨0x700000, 0x701000, 0x700100, 0x700400, 0x700380, [],

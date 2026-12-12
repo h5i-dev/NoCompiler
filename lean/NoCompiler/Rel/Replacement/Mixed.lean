@@ -249,14 +249,15 @@ theorem stepM_of_process {E : SysEnv} {img : Image} {s t : RV64Mixed.State}
 
 /-! ## Fixed-width regions in the mixed image -/
 
-/-- The words of the fixed-width code `c` bound in the image: each is fetched as an ordinary
-    instruction at its address, decodes as in the fixed-width model, and is not `ecall`. -/
+/-- The words of the fixed-width code `c` bound in the image: each that decodes is fetched as an
+    ordinary instruction at its address, decodes as in the fixed-width model, and is not `ecall`.
+    A word that decodes to nothing is a hole (`c.instr` is `none` there), unchecked. -/
 def bindB (img : Image) (c : Code) : Bool :=
   (List.range c.words.size).all fun k =>
     match c.words[k]? with
     | none => false
-    | some w => img.fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
-        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall
+    | some w => (decode w).isNone || (img.fetch (c.base + BitVec.ofNat 64 (4 * k)) == some (.ordinary, w) &&
+        RV64Mixed.decodeOrdinary w == (decode w).map .integer && decode w != some .ecall)
 
 theorem code_instr {c : Code} {pc : Word} {i : Instr} (h : c.instr pc = some i) :
     ∃ k w, k < c.words.size ∧ c.words[k]? = some w ∧ pc = c.base + BitVec.ofNat 64 (4 * k) ∧
@@ -282,11 +283,12 @@ theorem bind_sound {img : Image} {c : Code} (hb : bindB img c = true) {pc : Word
   obtain ⟨k, w, hk, hw, hpc, hd⟩ := code_instr h
   have := List.all_eq_true.mp hb k (List.mem_range.mpr hk)
   rw [hw] at this
-  simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at this
+  simp only [hd, Option.isNone_some, Bool.false_or, Bool.and_eq_true, beq_iff_eq, bne_iff_ne,
+    ne_eq] at this
   obtain ⟨⟨hf, hdo⟩, hne⟩ := this
-  refine ⟨w, hpc ▸ hf, ?_, fun e => hne (e ▸ hd)⟩
+  refine ⟨w, hpc ▸ hf, ?_, fun e => hne (e ▸ rfl)⟩
   show RV64Mixed.decodeOrdinary w = _
-  rw [hdo, hd]; rfl
+  rw [hdo]; rfl
 
 /-- A fixed-width step of bound code is a mixed step, the floating-point registers unchanged. -/
 theorem step_lift {img : Image} {c : Code} (hb : bindB img c = true) {u v : NoCompiler.State}

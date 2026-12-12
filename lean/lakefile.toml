@@ -95,7 +95,7 @@ globs = ["Examples.+"]
 # it (docs: handwritten proofs). Declared after `Examples` so these modules resolve here.
 [[lean_lib]]
 name = "GuideExamples"
-roots = ["Examples.SumCorrect"]
+roots = ["Examples.SumCorrect", "Examples.PackCorrect", "Examples.AsyncLoop"]
 
 # The library examples (examples/lean/, Addendum 2 "Lean-library-first"): proofs written in Lean
 # with the tactics (`NoCompiler.Tactic`) from certificates the CLI exports; each file states what
@@ -133,21 +133,35 @@ name = "UnzipBind"
 srcDir = "../benchmarks/optimization/unzip/lean"
 globs = ["UnzipBind.+"]
 
-# The person detection proofs (benchmarks/optimization/person/README.md): person-orig with requant
-# replaced in place by the fast candidate, `Person.L4FastFull.person_l4_fast_full`. Not a default
-# target (it reads the 1 MB ELF; the image scans are in PersonScan): `lake build PersonProof`, or one module,
-# e.g. `lake build Person.L4FastFull`. Reads examples/deploy/person-orig.elf (`file_tree`).
+# The person detection proofs (benchmarks/optimization/person/README.md): the conv function
+# (`Person.Conv.Function`, `Person.Conv.Object`), requant replaced in place by the fast candidate
+# (`Person.Requant.Full`, `Person.Requant.Region`), the hot patch (`Person.Generated.HotPatch.Elf`)
+# and the `native_decide` guard. Not a default target (it reads the 1 MB ELF; the image scans are in
+# PersonProgram): `lake build PersonProof`, or one module, e.g. `lake build Person.Requant.Full`.
+# Reads examples/deploy/person-orig.elf (`file_tree`). The roots pull in their imports.
 [[lean_lib]]
 name = "PersonProof"
 srcDir = "../benchmarks/optimization/person/lean"
 needs = ["@/deployExamples"]
-globs = ["Person.+"]
+roots = ["Person.Conv.Function", "Person.Conv.Object", "Person.Requant.Full", "Person.Requant.Region",
+  "Person.Generated.HotPatch.Elf", "Person.Generated.HotPatch.ScansZone", "Person.NativeGuard"]
 
-# The kernel's scans of person-orig's image (CFI, call sites, region, exits, the dead map; ~10 min)
-# that discharge PersonProof's tool-checked hypotheses. Opt-in, not imported by PersonProof:
-# `lake build PersonScan`.
+# The whole program (`Person.Program`: the one-shot conv + requant image, the Linux process rules,
+# startup, runtime, callers) and the kernel's scans of person-orig's image that discharge
+# PersonProof's tool-checked hypotheses (`Person.Generated.Scan`: CFI, call sites, region, exits,
+# the dead map; ~10 min; `Person.Requant.FullKernel`). Opt-in, not imported by PersonProof:
+# `lake build PersonProgram`.
 [[lean_lib]]
-name = "PersonScan"
+name = "PersonProgram"
 srcDir = "../benchmarks/optimization/person/lean"
 needs = ["@/deployExamples"]
-globs = ["PersonScan.+"]
+globs = ["Person.Program.+", "Person.Generated.Scan.+", "Person.Requant.FullKernel", "Person.Requant.Hot"]
+
+# Every Person module, so the PersonProof roots and PersonProgram can import any of them (a module is
+# buildable only if some library's globs match it). Not a default target; listed after PersonProof and
+# PersonProgram so their modules keep those libraries.
+[[lean_lib]]
+name = "Person"
+srcDir = "../benchmarks/optimization/person/lean"
+needs = ["@/deployExamples"]
+globs = ["Person.+"]

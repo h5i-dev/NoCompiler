@@ -20,14 +20,43 @@ use crate::prove::*;
 // ---------------------------------------------------------------------------------------------
 // Options
 
-#[derive(Default, Debug, Clone)]
+/// How a verification run ends: the internal API behind `equiv check`, `equiv prove` and
+/// `proof export`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VerificationMode {
+    /// The checkers only; never a proof.
+    #[default]
+    Check,
+    /// The Lean theorem; success only when it is established.
+    Prove,
+    /// The Lean modules, written and not built (no theorem).
+    Export,
+}
+
+/// Which checker of two functions runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Strategy {
+    /// The shared-graph (DAG) checkers for straight-line pairs, then the path checker.
+    #[default]
+    Auto,
+    /// The shared-graph checkers only.
+    Dag,
+    /// The path checker only, with certificates (given or inferred).
+    Path,
+    /// RV64, loop-free: path pairs by symbolic execution and `bv_decide`.
+    #[value(name = "bitvector", alias = "bv")]
+    BitVector,
+}
+
+/// The options of one relational check or proof of two functions.
+#[derive(Debug, Clone)]
 pub struct Opts {
     pub left: String,
     pub right: String,
     pub outs: String,
     pub zone: Option<u64>,
     /// `--entry-zone N`: the right function may start with different memory in the `N` bytes below
-    /// `sp` (`Cert.entryZone`; typed pairs, `--kernel`: also `total_equiv_left_zone`).
+    /// `sp` (`Cert.entryZone`; typed pairs, kernel mode: also `total_equiv_left_zone`).
     pub entry_zone: u64,
     pub pre: Vec<String>,
     pub sext: String,
@@ -41,120 +70,62 @@ pub struct Opts {
     /// `--goal-rounds N`: after a rejection with an open goal, assume the goal and check again,
     /// up to `N` times (collects the goals to prove by hand). Default 0.
     pub goal_rounds: u32,
+    /// Kernel-only proof mode (docs/trust.md "Proof modes").
     pub kernel: bool,
-    pub no_dag: bool,
-    pub dag: bool,
-    pub bv: bool,
+    pub strategy: Strategy,
     pub cert: Option<String>,
-    pub prove: bool,
+    pub mode: VerificationMode,
     /// Explicit inference override ("rust" or "lean"). Empty uses the target default.
     pub infer: String,
+    /// The path checker over individual paths rather than blocks.
     pub paths: bool,
     pub no_sty: bool,
     pub no_cap: bool,
     /// Print both sides (images, labels) instead of running the general checker.
     pub sides: bool,
-    /// `--target riscv64|aarch64`: what the sides must be (else taken from the linked ELF).
+    /// `riscv64|aarch64|thumb`: what the sides must be (else taken from the linked ELF).
     pub target: Option<String>,
     pub(crate) replacement: bool,
     pub(crate) require_typed: bool,
 }
 
-pub(crate) const USAGE: &str = "usage: nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [--outs a0,a1] [--zone N] [--entry-zone N] \
-[--pre TM] [--sext a0,a1] [--range REG:LO:HI] [--region REG:OFF:LEN] [--lemmas FILE.lem] [--goal-secs N] [--goal-rounds N] [--bv] [--dag] \
-[--no-dag] [--infer rust|lean] [--kernel-only] [--require-typed] [--keep DIR] [--cert FILE] [--prove] [--sides] [--target riscv64|aarch64]\n  limits (default: the environment variable, else the default): --mem 8G (REL_MEM), --timeout S (REL_TIMEOUT, 3600),\n  --safe-secs S (REL_SAFE_SECS, 180), --sat-secs S (REL_SAT_SECS, 300), --bv-secs S (REL_BV_SECS, 1200), --lemma-secs S (REL_LEMMA_SECS, 300)";
-
-/// Parse the flags of `prove` (and `verify`).
-pub fn parse_args(args: &[String]) -> Result<Opts, String> {
-    let mut o = Opts {
-        outs: "a0".into(),
-        // the proof mode (docs/trust.md "Proof modes"): native unless kernel-only is selected
-        kernel: nocompiler_typed::prove::kernel_only(),
-        ..Default::default()
-    };
-    let mut pos = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        let a = args[i].as_str();
-        let (flag, inline) = match a.split_once('=') {
-            Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
-            _ => (a, None),
-        };
-        let mut val = || -> Result<String, String> {
-            if let Some(v) = inline.clone() {
-                return Ok(v);
-            }
-            i += 1;
-            args.get(i).cloned().ok_or(format!("{flag} needs a value"))
-        };
-        match flag {
-            "--outs" => o.outs = val()?,
-            "--zone" => o.zone = Some(val()?.parse().map_err(|e| format!("--zone: {e}"))?),
-            "--entry-zone" => {
-                o.entry_zone = val()?.parse().map_err(|e| format!("--entry-zone: {e}"))?
-            }
-            "--pre" => o.pre.push(val()?),
-            "--sext" => o.sext = val()?,
-            "--range" => o.range.push(val()?),
-            "--region" => o.region.push(val()?),
-            "--keep" => o.keep = Some(val()?),
-            // (`--hand`: the earlier name of the goals' file)
-            "--lemmas" | "--hand" => o.lemmas = Some(val()?),
-            "--goal-secs" => {
-                o.goal_secs = Some(val()?.parse().map_err(|e| format!("--goal-secs: {e}"))?)
-            }
-            "--goal-rounds" => {
-                o.goal_rounds = val()?.parse().map_err(|e| format!("--goal-rounds: {e}"))?
-            }
-            "--cert" => o.cert = Some(val()?),
-            "--infer" => {
-                let v = val()?;
-                if v != "rust" && v != "lean" {
-                    return Err(format!("--infer: rust or lean, not {v}"));
-                }
-                o.infer = v;
-            }
-            // `--kernel-only` (the global flag) is taken before parsing; `--kernel` is its old name
-            "--kernel" | "--kernel-only" => o.kernel = true,
-            "--require-typed" => o.require_typed = true,
-            "--no-dag" => o.no_dag = true,
-            "--dag" => o.dag = true,
-            "--bv" => o.bv = true,
-            "--prove" => o.prove = true,
-            "--paths" => o.paths = true,
-            "--no-sty" => o.no_sty = true,
-            "--no-cap" => o.no_cap = true,
-            "--sides" => o.sides = true,
-            "--target" => {
-                let v = val()?;
-                let v = match v.as_str() {
-                    "aarch64" | "arm64" | "aarch64-unknown-elf" => "aarch64",
-                    "riscv64" | "riscv" | "riscv64-unknown-elf" => "riscv64",
-                    _ => return Err(format!("--target: riscv64 or aarch64, not {v}")),
-                };
-                set_setting("REL_TARGET", v.into());
-                o.target = Some(v.into());
-            }
-            f if SETTING_FLAGS.iter().any(|(n, _)| *n == f) => {
-                let var = SETTING_FLAGS
-                    .iter()
-                    .find(|(n, _)| *n == f)
-                    .map(|x| x.1)
-                    .unwrap_or("");
-                set_setting(var, val()?);
-            }
-            "-h" | "--help" => return Err(USAGE.into()),
-            f if f.starts_with("--") => return Err(format!("unknown flag {f}\n{USAGE}")),
-            _ => pos.push(a.to_string()),
+impl Default for Opts {
+    fn default() -> Self {
+        Self {
+            left: String::new(),
+            right: String::new(),
+            outs: String::new(),
+            zone: None,
+            entry_zone: 0,
+            pre: vec![],
+            sext: String::new(),
+            range: vec![],
+            region: vec![],
+            keep: None,
+            lemmas: None,
+            goal_secs: None,
+            goal_rounds: 0,
+            kernel: false,
+            strategy: Strategy::Auto,
+            cert: None,
+            mode: VerificationMode::Check,
+            infer: String::new(),
+            paths: false,
+            no_sty: false,
+            no_cap: false,
+            sides: false,
+            target: None,
+            replacement: false,
+            require_typed: false,
         }
-        i += 1;
     }
-    if pos.len() != 2 {
-        return Err(USAGE.into());
+}
+
+impl Opts {
+    /// Whether the run must end in a Lean theorem.
+    pub fn proves(&self) -> bool {
+        self.mode == VerificationMode::Prove
     }
-    o.left = pos[0].clone();
-    o.right = pos[1].clone();
-    Ok(o)
 }
 
 /// A register by ABI name or `xN`.

@@ -21,8 +21,8 @@ use super::{ElfFile, Seg, find_symbol, hex, parse_elf, parse_hex, rd, sha256_hex
 pub(crate) const IMPORTS: [&str; 4] = [
     "NoCompiler.Rel.Certificate.InferTyped",
     "NoCompiler.Typed.Checker.Soundness",
-    "NoCompiler.Rel.Replacement.Mixed.Elf",
-    "NoCompiler.Rel.Replacement.Mixed.Dead",
+    "NoCompiler.Rel.Replacement.Mixed.Elf.Basic",
+    "NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
 ];
 
 /// The opens inside the export's namespace.

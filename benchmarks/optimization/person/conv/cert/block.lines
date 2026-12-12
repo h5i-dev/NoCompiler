@@ -1,0 +1,97 @@
+  # --- the block as one cut step of the general checker (Reorder.Block, checkWithBlocks) ---
+  # Expressions after `bind`/`keep` are over the general checker's entry registers (`sp` = the
+  # function's entry sp); everything else is over the block's variables (`sp` = R's head sp =
+  # entry sp - 2384).
+  block
+  bind sp = sp - 2384
+  # L (ConvPerChannel, frame 352): ra, s0..s11 saved at entry sp - 8 - 8i; it writes only its
+  # locals [entry sp - 352, entry sp - 104) = [sp + 2032, sp + 2280)
+  keep L sp - 8 = ra
+  keep L sp - 16 = s0
+  keep L sp - 24 = s1
+  keep L sp - 32 = s2
+  keep L sp - 40 = s3
+  keep L sp - 48 = s4
+  keep L sp - 56 = s5
+  keep L sp - 64 = s6
+  keep L sp - 72 = s7
+  keep L sp - 80 = s8
+  keep L sp - 88 = s9
+  keep L sp - 96 = s10
+  keep L sp - 104 = s11
+  wzone L 0 2280
+  # R: the patch (frame 96) keeps ra at entry sp - 72; nc_conv_body (frame 2288 below it) saves
+  # its ra (the patch's return point 0x10e078) and s0..s11 at entry sp - 104 - 8i and writes only
+  # [sp, sp + 2184) (locals and the packed weights)
+  keep R sp - 72 = ra
+  keep R sp - 104 = 0x10e078
+  keep R sp - 112 = s0
+  keep R sp - 120 = s1
+  keep R sp - 128 = s2
+  keep R sp - 136 = s3
+  keep R sp - 144 = s4
+  keep R sp - 152 = s5
+  keep R sp - 160 = s6
+  keep R sp - 168 = s7
+  keep R sp - 176 = s8
+  keep R sp - 184 = s9
+  keep R sp - 192 = s10
+  keep R sp - 200 = s11
+  wzone R 0 2184
+  # R's prelude: nc_conv_body after its prologue (0x10e2e0 + 60) to the first head visit: the
+  # parameters it loads (params a0, input_shape a3, filter_shape a5; bias_data and output_data in
+  # the patch's frame), j = 0, the first packing (the map jump)
+  vars PRM ISP FSP
+  prelude R at 0x10e31c
+  prelude R a0 = PRM
+  prelude R a3 = ISP
+  prelude R a5 = FSP
+  prelude R free ra a7 t0 t1 t2 t3 t4 t5 t6 s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 gp tp
+  prelude R fact BI == ld(M1, sp + 2288)
+  prelude R fact O == ld(M1, sp + 2304)
+  # params and the shapes lie above the entry sp (the caller's), without wrap-around
+  prelude R fact sp + 2384 <=u PRM
+  prelude R fact PRM <=u PRM + 48
+  prelude R fact sp + 2384 <=u ISP
+  prelude R fact ISP <=u ISP + 24
+  prelude R fact sp + 2384 <=u FSP
+  prelude R fact FSP <=u FSP + 24
+  prelude R fact OD == lw(M1, FSP + 4)
+  prelude R fact OO == lw(M1, PRM + 28)
+  prelude R fact AMIN == lw(M1, PRM + 40)
+  prelude R fact AMAX == lw(M1, PRM + 44)
+  prelude R fact H == lw(M1, ISP + 8)
+  prelude R fact W == lw(M1, ISP + 12)
+  prelude R fact D == lwu(M1, ISP + 16)
+  # P = H·W as the code computes it (mulw of the two shape words), nonzero
+  prelude R fact mulw(lw(M1, ISP + 12), lw(M1, ISP + 8)) == H * W
+  prelude R fact 0 <u mulw(lw(M1, ISP + 12), lw(M1, ISP + 8))
+  prelude R fact 1 <=u H
+  prelude R fact H <=u 128
+  prelude R fact 1 <=u W
+  prelude R fact W <=u 128
+  prelude R fact 2 <=u OD
+  prelude R fact OD <=u 256
+  prelude R fact 8 <=u D
+  prelude R fact D <=u 256
+  prelude R fact O + H * W * OD <=u sp
+  prelude R fact O <=u sp
+  prelude R fact sp <u 0x1000000000000000
+  prelude R fact IN + H * W * D <=u O
+  prelude R fact FL + OD * D <=u O
+  # the first filter pair's bytes (the packing's reads, OD >= 2), linear, without wrap-around
+  prelude R fact FL + 2 * D <=u O
+  prelude R fact FL <=u FL + 2 * D
+  prelude R fact MU + 4 * OD <=u O
+  prelude R fact SH + 4 * OD <=u O
+  prelude R fact BI + 4 * OD <=u O
+  # the arrays and the output do not wrap
+  prelude R fact O <=u O + H * W * OD
+  prelude R fact IN <=u IN + H * W * D
+  prelude R fact FL <=u FL + OD * D
+  prelude R fact MU <=u MU + 4 * OD
+  prelude R fact SH <=u SH + 4 * OD
+  prelude R fact BI <=u BI + 4 * OD
+  # the exits: L at its epilogue (sp = its frame), R at .LBB1_13 (sp = the block's)
+  exit L sp = sp + 2032
+  exit R sp = sp

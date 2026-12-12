@@ -13,7 +13,7 @@ flowchart LR
   A --> T[theorem]
 ```
 
-1. **Certificate.** A search proposes a certificate: a type at each instruction (`Fn`) or a relational certificate (`Cert`). `nocompiler export` writes it as Lean definitions next to the program (§2).
+1. **Certificate.** A search proposes a certificate: a type at each instruction (`Fn`) or a relational certificate (`Cert`). `nocompiler proof export -o` writes it as Lean definitions next to the program (§2).
 2. **Lean proof.** A Lean file states the theorem (`Meets …`, `PartialEquiv …`) and proves it with `nocompiler_safe` / `nocompiler_equiv` on that certificate (§3). The library's checker decides the certificate in Lean.
 3. **Residual goals.** Whatever the checker could not decide is left as ordinary Lean goals `residual_0`, `residual_1`, … (§4), closed by hand, by other tactics or by an agent.
 4. **Audit.** `nocompiler proof check FILE --theorem NAME` compiles the file on its own and accepts the theorem only with the allowed axioms: no `sorry`, no user `axiom` (§6).
@@ -36,7 +36,7 @@ The definitions (`Code`, `Dom`, `Exec`, `Sig`, ⟦σ⟧, `Meets`, `PartialEquiv`
 A proof is about concrete data: the instruction words of a code region (`Code`), the region (`Dom`), the signature (`Sig`) and the certificate (`Fn` or `Cert`). Write them as Lean terms, or export them from a linked ELF whatever the checkers say about the code:
 
 ```sh
-nocompiler export ORIG.elf[:FUNC|:START:END] [CAND.s[:FN]] -o OUT.lean [--namespace NS]
+nocompiler proof export ORIG.elf[:FUNC|:START:END] [CAND.s[:FN]] -o OUT.lean [--namespace NS]
 ```
 
 `OUT.lean` imports only library modules (`NS` defaults to the file stem) and contains `NS.codeL` (the region's words) and `NS.dom`; with a candidate also `NS.codeR`, the typed functions `NS.fnL` / `NS.fnR`, the certificate `NS.cert` when the relational checker found one, and `NS.region_obligation`. It binds the data to the file: a first line `-- nocompiler-export: {…}` records the files' SHA-256, and `theorem NS.binding : bindB NS.imgL NS.codeL = true` is checked over the file's bytes, read when `OUT.lean` elaborates. `nocompiler proof check OUT.lean --theorem NS.binding` re-checks hashes and binding.
@@ -97,7 +97,7 @@ The command line uses the same mechanism under several names:
 | --- | --- |
 | `equiv prove … --lemmas FILE` (`(goal …)` items) | a path condition the relational checker could not decide |
 | `equiv prove ORIG.elf CAND --function F --region-proof F=Module.theorem` | the equivalence of one replaced region |
-| `nocompiler export ORIG.elf:FUNC CAND.s`, `proof export` | the obligation of a replacement region (`NS.region_obligation`) |
+| `nocompiler proof export ORIG.elf:FUNC CAND.s [-o OUT.lean]` | the obligation of a replacement region (`NS.region_obligation`) |
 | the `assumptions` of a replacement report | hypotheses of the whole-program theorem, discharged by the caller |
 | functional correctness | what a function computes beyond its signature ([handwritten-proofs.md](handwritten-proofs.md)) |
 

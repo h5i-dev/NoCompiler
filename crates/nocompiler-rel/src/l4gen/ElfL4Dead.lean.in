@@ -8,7 +8,7 @@ theorem region_equiv (T : Typed.TokEnv) :
     RegionEqV codeL codeR (regionDL fnL []) fnL.entry (sigPreRdV fnL fnR T) obsV :=
   @REGIONEQPF@
 
-/-- The dead map (`nocompiler-rel l4`, forward from the return sites): at each pc after the
+/-- The dead map (`nocompiler equiv prove ORIG.elf CAND.s`, forward from the return sites): at each pc after the
     region, the caller-saved registers the certificate does not observe that may still differ,
     until each is written. -/
 def deadK : DeadMap := @DEADK@

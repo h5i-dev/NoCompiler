@@ -60,6 +60,37 @@ theorem vectors_eq (input : Input) (layout : Layout) :
 def auxBase (input : Input) (layout : Layout) : Word :=
   layout.sp + 8 + BitVec.ofNat 64 (vecPrefix input layout).length
 
+/-- The bytes of the handoff's auxiliary vector are readable at its base. -/
+theorem auxVectorByte {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) (i : Nat) (inside : i < (auxBytes layout).length) :
+    memory elf input layout (auxBase input layout + BitVec.ofNat 64 i) = (auxBytes layout)[i] := by
+  have hv : (vecPrefix input layout).length + i < (vectors input layout).length := by
+    rw [vectors_eq, List.length_append]
+    exact Nat.add_lt_add_left inside _
+  have read := vectorByte legal _ hv
+  simpa only [vectors_eq, List.getElem_append_right (Nat.le_add_right _ _),
+    Nat.add_sub_cancel_left, auxBase, BitVec.add_assoc, ← BitVec.ofNat_add] using read
+
+/-- An auxiliary entry is backed by its tag word followed by its value word. -/
+theorem auxEntryBytes {policy : Policy} {elf : Elf} {input : Input} {layout : Layout}
+    (legal : Legal policy elf input layout) {tag value : Word}
+    (entry : (tag, value) ∈ auxEntries layout) :
+    ∃ off, ∀ i (inside : i < (wordBytes tag ++ wordBytes value).length),
+      memory elf input layout (auxBase input layout + BitVec.ofNat 64 (off + i)) =
+        (wordBytes tag ++ wordBytes value)[i] := by
+  obtain ⟨front, back, entries⟩ := List.mem_iff_append.mp entry
+  let encode (p : Word × Word) := wordBytes p.1 ++ wordBytes p.2
+  let leading := front.flatMap encode
+  have bytes : auxBytes layout = leading ++ ((wordBytes tag ++ wordBytes value) ++ back.flatMap encode) := by
+    simp only [auxBytes, entries, List.flatMap_append, List.flatMap_cons, leading, encode]
+  refine ⟨leading.length, fun i inside => ?_⟩
+  have within : leading.length + i < (auxBytes layout).length := by
+    rw [bytes, List.length_append, List.length_append]
+    exact Nat.add_lt_add_left (Nat.lt_of_lt_of_le inside (Nat.le_add_right _ _)) _
+  have read := auxVectorByte legal _ within
+  simpa only [bytes, List.getElem_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
+    List.getElem_append_left inside] using read
+
 /-- `x` is a byte of the value word of an auxiliary entry whose value differs between the two
     layouts (with the left layout's addresses: coupled layouts have the same). -/
 def AuxValueWord (input : Input) (lL lR : Layout) (x : Word) : Prop :=

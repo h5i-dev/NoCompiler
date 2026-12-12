@@ -9,78 +9,78 @@
 timeout = 300
 
 # ---------------------------------------------------------------------------------------------
-# RV64 replacement, `nocompiler equiv verify ORIG NEW` (fixtures: tests/negative/identity, from
+# RV64 replacement, `nocompiler equiv prove ORIG NEW --scope region` (fixtures: tests/negative/identity, from
 # crates/nocompiler-rel/tests/verify.sh; identity: a1 := a0, observed registers a0, a1).
 
 [[case]]
 id = "verify-rv64-shorter"
 label = "positive"
 what = "the candidate drops a nop"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/shorter.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/shorter.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-changed-a0"
 label = "semantic-negative"
 plan = "§4 composition: clobbered caller-used registers"
 what = "the candidate writes a0 := 1 (an observed register)"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/changed-a0.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/changed-a0.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-changed-a1"
 label = "semantic-negative"
 what = "the candidate returns a1 := 1 instead of a0"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/changed-a1.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/changed-a1.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-stronger-pre"
 label = "semantic-negative"
 plan = "§4 composition: a changed signature without contract refinement"
 what = "the candidate's contract requires 1 ≤ n where the original accepts 0 ≤ n"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/stronger.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/stronger.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-partial"
 label = "semantic-negative"
 plan = "§4 composition: a changed signature without contract refinement"
 what = "the candidate's contract is partial (gives up the termination guarantee)"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/partial.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/partial.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-nonterminating"
 label = "semantic-negative"
 plan = "§4 composition: a non-terminating candidate"
 what = "the candidate jumps back to its entry instead of returning"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/loop.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/loop.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-larger"
 label = "semantic-negative"
 what = "in-place replacement: the candidate (one more nop) does not fit the original's region"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/larger.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/larger.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-wrong-size"
 label = "semantic-negative"
 what = "the candidate's symbol size leaves its ret outside the function region"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/wrong-size.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/wrong-size.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-wrong-sum"
 label = "semantic-negative"
 what = "examples/rel/sum.s against sum_wrong.s (a different result)"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/rel/sum.s", "examples/rel/sum_wrong.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/rel/sum.s", "examples/rel/sum_wrong.s", "--scope", "region"]
 
 [[case]]
 id = "verify-rv64-stronger-post"
 label = "unsupported"
 what = "the candidate's contract promises more (out a1: int(n)); a valid refinement verify does not accept yet"
-run = ["{bin}/nocompiler", "equiv", "verify", "tests/negative/identity/original.s", "tests/negative/identity/changed-contract.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "tests/negative/identity/original.s", "tests/negative/identity/changed-contract.s", "--scope", "region"]
 
 [[case]]
 id = "verify-aarch64"
 label = "unsupported"
 what = "verify on AArch64 (P1-B milestone 5)"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/rel/a64/sum.s", "examples/rel/a64/sum_idx.s"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/rel/a64/sum.s", "examples/rel/a64/sum_idx.s", "--scope", "region"]
 
 # ---------------------------------------------------------------------------------------------
 # RV64 zone toy (tests/negative/zone-toy, from archive/2026-12-06/person/tests-p1
@@ -131,63 +131,63 @@ run = ["{bin}/nocompiler-typed", "check", "tests/negative/zone-toy/pre.s"]
 id = "rv64-prove-call-loop"
 label = "positive"
 what = "a call to a summing loop ~ the loop inline (the callee runs as part of the caller)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/calls_loop.s:call_l", "examples/rel/calls_loop.s:call_r", "--zone", "16", "--range", "a1:0:64", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/calls_loop.s:call_l", "examples/rel/calls_loop.s:call_r", "--zone", "16", "--range", "a1:0:64"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "rv64-prove-call-loop-bad"
 label = "semantic-negative"
 what = "a call to a summing loop ~ the loop inline adding 1 twice"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/calls_loop.s:call_l", "examples/rel/calls_loop.s:call_bad", "--zone", "16", "--range", "a1:0:64", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/calls_loop.s:call_l", "examples/rel/calls_loop.s:call_bad", "--zone", "16", "--range", "a1:0:64"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "a64-prove-call-loop"
 label = "positive"
 what = "AArch64: a call to a summing loop ~ the loop inline (Rust proposer)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/a64/calls_loop.s:call_l", "examples/rel/a64/calls_loop.s:call_r", "--outs", "x0", "--zone", "16", "--infer", "rust", "--pre", "16 <=u sp", "--pre", "x1 <=u 64", "--pre", "x0 <u x0 + 512", "--pre", "x0 + 512 <=u sp - 16", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/a64/calls_loop.s:call_l", "examples/rel/a64/calls_loop.s:call_r", "--outs", "x0", "--zone", "16", "--infer", "rust", "--pre", "16 <=u sp", "--pre", "x1 <=u 64", "--pre", "x0 <u x0 + 512", "--pre", "x0 + 512 <=u sp - 16"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "a64-prove-call-loop-bad"
 label = "semantic-negative"
 what = "AArch64: a call to a summing loop ~ the loop inline adding 1 twice (Lean proposer)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/a64/calls_loop.s:call_l", "examples/rel/a64/calls_loop.s:call_bad", "--outs", "x0", "--zone", "16", "--infer", "lean", "--pre", "16 <=u sp", "--pre", "x1 <=u 64", "--pre", "x0 <u x0 + 512", "--pre", "x0 + 512 <=u sp - 16", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/a64/calls_loop.s:call_l", "examples/rel/a64/calls_loop.s:call_bad", "--outs", "x0", "--zone", "16", "--infer", "lean", "--pre", "16 <=u sp", "--pre", "x1 <=u 64", "--pre", "x0 <u x0 + 512", "--pre", "x0 + 512 <=u sp - 16"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "thumb-prove-sum-words-rust"
 label = "positive"
 what = "Thumb-2: sum_words Cortex-M4 ~ Cortex-M7 build, Rust proposer, kernel"
-run = ["{bin}/nocompiler-rel", "prove", "fixtures/armv7em/kernels-cortex-m4.elf:sum_words", "fixtures/armv7em/kernels-cortex-m7.elf:sum_words", "--outs", "r0", "--zone", "0", "--infer", "rust", "--prove", "--kernel"]
+run = ["{bin}/nocompiler-rel", "prove", "fixtures/armv7em/kernels-cortex-m4.elf:sum_words", "fixtures/armv7em/kernels-cortex-m7.elf:sum_words", "--outs", "r0", "--zone", "0", "--infer", "rust", "--kernel-only"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "thumb-prove-sat-add-mac16-rust"
 label = "semantic-negative"
 what = "Thumb-2: sat_add ~ mac16 (different functions), Rust proposer"
-run = ["{bin}/nocompiler-rel", "prove", "fixtures/armv7em/kernels-cortex-m4.elf:sat_add", "fixtures/armv7em/kernels-cortex-m7.elf:mac16", "--outs", "r0", "--zone", "0", "--infer", "rust", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "fixtures/armv7em/kernels-cortex-m4.elf:sat_add", "fixtures/armv7em/kernels-cortex-m7.elf:mac16", "--outs", "r0", "--zone", "0", "--infer", "rust"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "thumb-prove-tail-loop-rust"
 label = "positive"
 what = "Thumb-2: a b.w tail call to a summing loop ~ the loop inline (Rust proposer over the callee)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/thumb/tail_loop.s:tail_l", "examples/rel/thumb/tail_loop.s:tail_r", "--outs", "r0", "--zone", "0", "--infer", "rust", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/thumb/tail_loop.s:tail_l", "examples/rel/thumb/tail_loop.s:tail_r", "--outs", "r0", "--zone", "0", "--infer", "rust"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "thumb-prove-tail-loop-bad-rust"
 label = "semantic-negative"
 what = "Thumb-2: a b.w tail call to a summing loop ~ the loop inline starting at 1"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/thumb/tail_loop.s:tail_l", "examples/rel/thumb/tail_loop.s:tail_bad", "--outs", "r0", "--zone", "0", "--infer", "rust", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/thumb/tail_loop.s:tail_l", "examples/rel/thumb/tail_loop.s:tail_bad", "--outs", "r0", "--zone", "0", "--infer", "rust"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "zone-prove-candidate"
 label = "positive"
 what = "f ~ f′: equivalent and both typed"
-run = ["{bin}/nocompiler-rel", "prove", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/fr.s", "--zone", "16", "--entry-zone", "16"]
+run = ["{bin}/nocompiler-rel", "check", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/fr.s", "--zone", "16", "--entry-zone", "16"]
 accept_json = { verdict = "accept", typed = true }
 
 [[case]]
@@ -195,7 +195,7 @@ id = "zone-prove-out-of-bounds"
 label = "semantic-negative"
 plan = "§4 composition: an observably equal but out-of-bounds candidate"
 what = "f ~ oob f′: equal observations, but the candidate is not memory safe"
-run = ["{bin}/nocompiler-rel", "prove", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/oob.s", "--zone", "16", "--entry-zone", "16"]
+run = ["{bin}/nocompiler-rel", "check", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/oob.s", "--zone", "16", "--entry-zone", "16"]
 accept_json = { verdict = "accept", typed = true }
 
 [[case]]
@@ -203,7 +203,7 @@ id = "zone-prove-clobbered-callee-saved"
 label = "semantic-negative"
 plan = "§4 composition: clobbered callee-saved registers"
 what = "f ~ f′ with s1 clobbered: not a valid joint (typed) result"
-run = ["{bin}/nocompiler-rel", "prove", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/clobs.s", "--zone", "16", "--entry-zone", "16"]
+run = ["{bin}/nocompiler-rel", "check", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/clobs.s", "--zone", "16", "--entry-zone", "16"]
 accept_json = { verdict = "accept", typed = true }
 
 [[case]]
@@ -211,7 +211,7 @@ id = "zone-prove-nonterminating"
 label = "semantic-negative"
 plan = "§4 composition: a non-terminating candidate"
 what = "f ~ spinning f′"
-run = ["{bin}/nocompiler-rel", "prove", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/loop.s", "--zone", "16", "--entry-zone", "16"]
+run = ["{bin}/nocompiler-rel", "check", "tests/negative/zone-toy/fl.s", "tests/negative/zone-toy/loop.s", "--zone", "16", "--entry-zone", "16"]
 accept_json = { verdict = "accept" }
 
 # ---------------------------------------------------------------------------------------------
@@ -222,7 +222,7 @@ id = "a64-prove-sum-idx"
 label = "positive"
 what = "sum ~ sum_idx (pointer walk against index)"
 cwd = "examples/rel/a64"
-run = ["{bin}/nocompiler-rel", "prove", "sum.s:sum", "sum_idx.s:sum"]
+run = ["{bin}/nocompiler-rel", "check", "sum.s:sum", "sum_idx.s:sum"]
 accept_json = { verdict = "accept" }
 
 [[case]]
@@ -230,7 +230,7 @@ id = "a64-prove-sum-wrong"
 label = "semantic-negative"
 what = "sum ~ sum_wrong"
 cwd = "examples/rel/a64"
-run = ["{bin}/nocompiler-rel", "prove", "sum.s:sum", "sum_wrong.s:sum"]
+run = ["{bin}/nocompiler-rel", "check", "sum.s:sum", "sum_wrong.s:sum"]
 accept_json = { verdict = "accept" }
 
 [[case]]
@@ -238,7 +238,7 @@ id = "a64-prove-sumalign-typed"
 label = "positive"
 what = "sumalign_l ~ sumalign_r: the odd-pointer exit is infeasible only by the loop-head type (typed cut facts, docs/implementation/relational-checker.md)"
 cwd = "examples/rel/a64"
-run = ["{bin}/nocompiler-rel", "prove", "sumalign_l.s:sumalign_l", "sumalign_r.s:sumalign_r", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "sumalign_l.s:sumalign_l", "sumalign_r.s:sumalign_r"]
 accept_json = { verdict = "accept", proof = "total-left" }
 
 [[case]]
@@ -247,7 +247,7 @@ label = "pending"
 what = "sumalign, neither signature with `8 ∣ ρ`: an unaligned pointer returns 0 on the left, the sum on the right"
 # Rejected today only by a timeout (no refutation found), so as a run it cost 60 s every CI run
 # and could only fail by being accepted. By hand, in examples/rel/a64:
-#   nocompiler-rel prove sumalign_noalign_l.s:sumalign_noalign_l sumalign_noalign_r.s:sumalign_noalign_r
+#   nocompiler-rel check sumalign_noalign_l.s:sumalign_noalign_l sumalign_noalign_r.s:sumalign_noalign_r
 blocked_on = "a refutation of the unaligned case (a counterexample instead of a timeout)"
 
 [[case]]
@@ -255,7 +255,7 @@ id = "a64-prove-sumalign-noalign-left"
 label = "semantic-negative"
 what = "sumalign_noalign_l ~ sumalign_r: equivalent only on the right's (aligned) inputs, so never on every input of the left"
 cwd = "examples/rel/a64"
-run = ["{bin}/nocompiler-rel", "prove", "sumalign_noalign_l.s:sumalign_noalign_l", "sumalign_r.s:sumalign_r", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "sumalign_noalign_l.s:sumalign_noalign_l", "sumalign_r.s:sumalign_r"]
 accept_json = { proof = "total-left" }
 
 [[case]]
@@ -263,7 +263,7 @@ id = "a64-prove-const-outs-empty"
 label = "semantic-negative"
 what = "x0 = 1 against x0 = 2 with --outs '' (review-a64-trusted-base M1: outputs must not be hidden)"
 cwd = "examples/rel/a64"
-run = ["{bin}/nocompiler-rel", "prove", "const1.s:cst", "const2.s:cst", "--outs", ""]
+run = ["{bin}/nocompiler-rel", "check", "const1.s:cst", "const2.s:cst", "--outs", ""]
 accept_json = { verdict = "accept" }
 
 [[case]]
@@ -271,7 +271,7 @@ id = "a64-prove-fp-same-ops"
 label = "positive"
 what = "axpy3 at -mcpu=cortex-a53 ~ -O2 (same floating-point operations)"
 cwd = "examples/rel/a64/neon"
-run = ["{bin}/nocompiler-rel", "prove", "fp_a53.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
+run = ["{bin}/nocompiler-rel", "check", "fp_a53.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
 accept_json = { verdict = "accept" }
 
 [[case]]
@@ -279,7 +279,7 @@ id = "a64-prove-fp-contract"
 label = "semantic-negative"
 what = "FMA contraction (different rounding) against separate multiply and add"
 cwd = "examples/rel/a64/neon"
-run = ["{bin}/nocompiler-rel", "prove", "fp_contract.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
+run = ["{bin}/nocompiler-rel", "check", "fp_contract.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
 accept_json = { verdict = "accept" }
 
 [[case]]
@@ -287,7 +287,7 @@ id = "a64-prove-fp-swap"
 label = "semantic-negative"
 what = "floating-point operands swapped"
 cwd = "examples/rel/a64/neon"
-run = ["{bin}/nocompiler-rel", "prove", "fp_swap.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
+run = ["{bin}/nocompiler-rel", "check", "fp_swap.s:axpy3", "fp_O2.s:axpy3", "--outs", ""]
 accept_json = { verdict = "accept" }
 
 # ---------------------------------------------------------------------------------------------
@@ -384,7 +384,7 @@ lean = "RelTests.ReplaceMainSafe"
 id = "replace-region-positive"
 label = "positive"
 what = "f: slli a0,a0,1 replaced by add a0,a0,a0 (the region of the whole-program test)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/replace_loop_l.s:f", "examples/rel/replace_loop_r.s:f", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
+run = ["{bin}/nocompiler-rel", "check", "examples/rel/replace_loop_l.s:f", "examples/rel/replace_loop_r.s:f", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
 timeout = 300
 
 [[case]]
@@ -392,7 +392,7 @@ id = "replace-region-wrong-result"
 label = "semantic-negative"
 plan = "§4 composition: a wrong result"
 what = "f returns 4x instead of 2x"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/replace_loop_l.s:f", "tests/negative/replace/f-times4.s:f", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
+run = ["{bin}/nocompiler-rel", "check", "examples/rel/replace_loop_l.s:f", "tests/negative/replace/f-times4.s:f", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
 timeout = 300
 
 [[case]]
@@ -400,7 +400,7 @@ id = "replace-region-clobbers-caller-register"
 label = "semantic-negative"
 plan = "§4 composition: clobbered caller-used registers"
 what = "g overwrites s1, which main's loop reads after the call"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/replace_loop_l.s:g", "tests/negative/replace/g-clobber-s1.s:g", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
+run = ["{bin}/nocompiler-rel", "check", "examples/rel/replace_loop_l.s:g", "tests/negative/replace/g-clobber-s1.s:g", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
 timeout = 300
 
 [[case]]
@@ -408,7 +408,7 @@ id = "replace-region-nonterminating"
 label = "semantic-negative"
 plan = "§4 composition: a non-terminating candidate"
 what = "g spins forever after computing its result"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/replace_loop_l.s:g", "tests/negative/replace/g-loops.s:g", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
+run = ["{bin}/nocompiler-rel", "check", "examples/rel/replace_loop_l.s:g", "tests/negative/replace/g-loops.s:g", "--outs", "ra,sp,gp,tp,t0,t1,t2,s0,s1,a0,a1,a2,a3,a4,a5,a6,a7,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,t3,t4,t5,t6"]
 timeout = 300
 
 # ---------------------------------------------------------------------------------------------
@@ -426,7 +426,7 @@ id = "elf-changed-rodata"
 label = "semantic-negative"
 plan = "§4 binding: changed .rodata"
 what = "verify --in-place: the slot replacement of l2-inplace, plus a changed constant in .rodata (outside the slot): not in place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_rodata.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_rodata.elf:add3", "--in-place", "--scope", "region"]
 timeout = 900
 
 [[case]]
@@ -434,7 +434,7 @@ id = "elf-changed-rodata-a64"
 label = "semantic-negative"
 plan = "§4 binding: changed .rodata"
 what = "verify --in-place on AArch64 ET_EXEC: the slot replacement of l2-inplace-a64, plus a changed constant in .rodata: not in place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/a64-inplace_l.elf:add3", "examples/deploy/a64-inplace_rodata.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/a64-inplace_l.elf:add3", "examples/deploy/a64-inplace_rodata.elf:add3", "--in-place", "--scope", "region"]
 timeout = 900
 
 [[case]]
@@ -442,7 +442,7 @@ id = "elf-changed-other-code"
 label = "semantic-negative"
 plan = "§4 binding: changed code outside the region"
 what = "verify --in-place: the slot replacement of l2-inplace, plus a changed instruction in another function: not in place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_code.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_code.elf:add3", "--in-place", "--scope", "region"]
 timeout = 900
 
 [[case]]
@@ -450,7 +450,7 @@ id = "elf-changed-entry"
 label = "semantic-negative"
 plan = "§4 binding: a different entry point"
 what = "verify --in-place: the slot replacement of l2-inplace, linked with another entry point: not in place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_entry.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_entry.elf:add3", "--in-place", "--scope", "region"]
 timeout = 900
 
 [[case]]
@@ -496,14 +496,14 @@ what = "an out-of-bounds access that faults must not count as memory safe"
 lean = "RelTests.FaultingAccessMemSafe"
 
 # ---------------------------------------------------------------------------------------------
-# ELF binding (B milestones 3-5): the code-image binding in Lean, and `nocompiler equiv verify` on
+# ELF binding (B milestones 3-5): the code-image binding in Lean, and `nocompiler equiv prove --scope region` on
 # linked ELF files (level 2; examples/deploy, build.sh). Positive controls first.
 
 [[case]]
 id = "l2-rv64-exec"
 label = "positive"
 what = "RV64 ET_EXEC add3 pair: verified-l2, the Linux-model binding proved"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-add3_l.elf:add3", "examples/deploy/rv64-add3_r.elf:add3"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-add3_l.elf:add3", "examples/deploy/rv64-add3_r.elf:add3", "--scope", "region"]
 accept_json = { status = "proved", scope = "function" }
 timeout = 900
 
@@ -511,7 +511,7 @@ timeout = 900
 id = "l2-inplace"
 label = "positive"
 what = "RV64 ET_EXEC in-place replacement of add3 in a 16-byte slot: verified-l2 with RelCheck.in_place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_r.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-inplace_l.elf:add3", "examples/deploy/rv64-inplace_r.elf:add3", "--in-place", "--scope", "region"]
 accept_json = { status = "proved", scope = "function" }
 timeout = 900
 
@@ -519,7 +519,7 @@ timeout = 900
 id = "l2-inplace-a64"
 label = "positive"
 what = "AArch64 ET_EXEC in-place replacement of add3 in a 16-byte slot: verified-l2 with RelCheck.in_place"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/a64-inplace_l.elf:add3", "examples/deploy/a64-inplace_r.elf:add3", "--in-place"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/a64-inplace_l.elf:add3", "examples/deploy/a64-inplace_r.elf:add3", "--in-place", "--scope", "region"]
 accept_json = { status = "proved", scope = "function" }
 timeout = 900
 
@@ -527,7 +527,7 @@ timeout = 900
 id = "l2-a64-pie"
 label = "positive"
 what = "dynamically linked AArch64 PIEs (ET_DYN + PT_INTERP): verified-l2, relocation as hypothesis"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_idx.elf:sum"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_idx.elf:sum", "--scope", "region"]
 accept_json = { status = "proved", scope = "function" }
 timeout = 900
 
@@ -535,7 +535,7 @@ timeout = 900
 id = "l2-a64-pie-stripped-region"
 label = "positive"
 what = "the same, the right file stripped and given by region"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_idx-stripped.elf:0x1258:0x1288"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_idx-stripped.elf:0x1258:0x1288", "--scope", "region"]
 accept_json = { status = "proved", scope = "function" }
 timeout = 900
 
@@ -543,14 +543,14 @@ timeout = 900
 id = "l2-rv64-not-equivalent"
 label = "semantic-negative"
 what = "add3 against a0 + 4 (ET_EXEC)"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/rv64-add3_l.elf:add3", "examples/deploy/rv64-add3_wrong.elf:add3"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/rv64-add3_l.elf:add3", "examples/deploy/rv64-add3_wrong.elf:add3", "--scope", "region"]
 timeout = 900
 
 [[case]]
 id = "l2-a64-pie-not-equivalent"
 label = "semantic-negative"
 what = "PIE sum against sum_wrong"
-run = ["{bin}/nocompiler", "equiv", "verify", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_wrong.elf:sum"]
+run = ["{bin}/nocompiler", "equiv", "prove", "examples/deploy/a64-pie-sum.elf:sum", "examples/deploy/a64-pie-sum_wrong.elf:sum", "--scope", "region"]
 timeout = 900
 
 [[case]]
@@ -582,7 +582,7 @@ id = "elf-et-rel"
 label = "semantic-negative"
 plan = "§4 binding: an ET_REL input"
 what = "nocompiler equiv verify on a relocatable object (aarch64-sum.rel): invalid input"
-run = ["{bin}/nocompiler", "equiv", "verify", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum"]
+run = ["{bin}/nocompiler", "equiv", "prove", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum", "lean/RelTests/deployment-fixtures/aarch64-sum.rel:sum", "--scope", "region"]
 
 [[case]]
 id = "lean-elf-image"
@@ -699,21 +699,21 @@ lean = "RelTests.ReplaceMixedSafe"
 id = "rv64-prove-goal-parity-kernel"
 label = "positive"
 what = "RV64: low bit of x*x ~ low bit of x, the nonlinear goal proved by hand (examples/rel/goals/parity.lem), kernel"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel", "--prove", "--lemmas", "examples/rel/goals/parity.lem"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel-only", "--lemmas", "examples/rel/goals/parity.lem"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "rv64-prove-goal-parity-open"
 label = "semantic-negative"
 what = "RV64: the same pair without the goal's proof: the checker cannot decide it (the goal is written to goals.lem)"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel", "--prove"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel-only"]
 accept_json = { verdict = "accept" }
 
 [[case]]
 id = "rv64-prove-goal-wrong-statement"
 label = "semantic-negative"
 what = "RV64: a goal whose named proof states another goal (a0*a1 for a0*a0): Lean rejects the proof"
-run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel", "--prove", "--lemmas", "examples/rel/goals/parity_wrong.lem"]
+run = ["{bin}/nocompiler-rel", "prove", "examples/rel/goals/parity_l.s:parity_l", "examples/rel/goals/parity_r.s:parity_r", "--outs", "a0", "--no-dag", "--kernel-only", "--lemmas", "examples/rel/goals/parity_wrong.lem"]
 accept_json = { verdict = "accept" }
 
 # ---------------------------------------------------------------------------------------------

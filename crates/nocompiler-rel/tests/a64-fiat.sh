@@ -18,7 +18,7 @@ TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
 BIN=$TARGET/release/nocompiler-rel
 command -v jq > /dev/null || { echo "a64-fiat: jq is missing" >&2; exit 2; }
 MODE=()
-if [ "${1:-}" = --kernel ]; then MODE=(--kernel); shift; fi
+if [ "${1:-}" = --kernel ]; then MODE=(--kernel-only); shift; fi
 FILTER=${1:-}
 CASE=${REL_CASE_SECS:-300}
 cd "$ROOT/examples/rel/a64/fiat" || exit 2
@@ -37,7 +37,7 @@ run() {
     local name="${l}:${fl} ~ ${r}:${fr}"
     case "$name" in *"$FILTER"*) ;; *) return ;; esac
     local t0=$SECONDS j v p got
-    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l:$fl" "$r:$fr" --prove "${MODE[@]}" "$@" \
+    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l:$fl" "$r:$fr" "${MODE[@]}" "$@" \
         2> /dev/null | tail -1)
     v=$(printf '%s' "$j" | jq -r '.verdict // "none"' 2> /dev/null)
     p=$(printf '%s' "$j" | jq -r '.proof // "-"' 2> /dev/null)

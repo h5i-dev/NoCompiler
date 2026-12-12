@@ -13,12 +13,12 @@ run() {
     local name=$1 expected=$2 assertion=$3
     shift 3
     local rc=0
-    local route=(--no-dag)
+    local route=(--strategy path)
     if [[ $name == dag-* ]]; then
         route=()
     fi
     /usr/bin/time -f '%e' -o "$tmp/$name.time" "$bin" equiv prove "$@" \
-        "${route[@]}" --kernel --prove --keep "$tmp/$name" >"$tmp/$name.json" || rc=$?
+        "${route[@]}" --kernel-only --keep "$tmp/$name" >"$tmp/$name.json" || rc=$?
     if [[ $rc != "$expected" ]] || ! jq -e "$assertion" "$tmp/$name.json" >/dev/null; then
         cat "$tmp/$name.json" >&2
         return 1

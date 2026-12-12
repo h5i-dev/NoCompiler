@@ -22,8 +22,8 @@ use crate::prove::*;
 pub enum Scope {
     /// Two functions, from sources or bound to the bytes of linked ELF files.
     Function,
-    /// A replaced region in its unchanged context.
-    #[value(skip)]
+    /// A replaced region in its unchanged context: the replacement theorem (for two sources,
+    /// two typed RV64 functions; for two linked ELF files, their bytes bound).
     Region,
     /// The run of the whole linked program.
     Program,
@@ -102,63 +102,121 @@ impl Route {
     }
 }
 
-/// Prove that the candidate replaces the original: the strongest theorem available for the
-/// inputs (ISA from the ELF), reported with the scope it covers and the assumptions left.
-#[derive(clap::Args)]
-pub struct VerifyArgs {
-    /// The original: a linked ELF file with `:FUNCTION[,FUNCTION…]` or `:START:END`, or RV64
-    /// assembly `FILE.s[:FUNCTION]`.
-    pub(crate) left: String,
-    /// The candidate: assembly `FILE.s[:FUNCTION]` (one per function, comma-separated), or a
-    /// linked ELF file.
-    pub(crate) right: String,
-    /// Store proof artifacts under this directory.
-    #[arg(long)]
-    pub(crate) keep: Option<String>,
+/// The replacement route's options (`equiv prove ORIG.elf CAND --function F`, `proof export`).
+#[derive(clap::Args, Clone, Default)]
+pub struct ReplacementOptions {
     /// Two ELF files: also prove that they are equal outside the replaced region (both
     /// ET_EXEC, the functions at the same address).
     #[arg(long)]
-    pub(crate) in_place: bool,
+    pub in_place: bool,
     /// A Lean module exporting `MODULE.certificate`, the proof to bind to the two ELF files
     /// (AArch64, Thumb-2; a Thumb pair without it uses the certified firmware pair).
     #[arg(long, value_name = "MODULE", conflicts_with = "in_place")]
-    pub(crate) certificate: Option<String>,
-    /// Write the generated Lean modules without building them (no theorem).
-    #[arg(long)]
-    pub(crate) no_build: bool,
-    /// Several functions of one RV64 ELF (`ORIG.elf:F1,F2 C1.s,C2.s`): a hand-written region
-    /// equivalence `FUNC=Module.theorem` used for FUNC in place of the checks (repeatable;
-    /// docs/specification/replacement.md).
+    pub certificate: Option<String>,
+    /// A hand-written region equivalence `FUNC=Module.theorem` used for FUNC in place of the
+    /// checks (repeatable; docs/specification/replacement.md). For one RV64 function,
+    /// `FUNC=MODULE:THEOREM` proves the statement `proof export ORIG:FUNC CAND --name NAME` wrote
+    /// (`L4Gen.NAME.Region`, the observed registers only).
     #[arg(long, value_name = "FUNC=THEOREM")]
-    pub(crate) region_proof: Vec<String>,
-    /// Several functions: the Lean module name of the generated instance (`L4Gen.<NAME>`).
+    pub region_proof: Vec<String>,
+    /// The Lean module name of the generated instance (`L4Gen.<NAME>`).
     #[arg(long, value_name = "NAME")]
-    pub(crate) name: Option<String>,
-    /// Several functions: the Lean project directory.
-    #[arg(long, default_value = "lean")]
-    pub(crate) lean: String,
-    /// Several functions: replace existing generated modules.
+    pub name: Option<String>,
+    /// The Lean project that receives the generated modules (default: lean).
+    #[arg(long, value_name = "DIR")]
+    pub lean_dir: Option<String>,
+    /// Replace existing generated modules.
     #[arg(long)]
-    pub(crate) overwrite: bool,
+    pub overwrite: bool,
     /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan.<NAME>*`.
     #[arg(long)]
-    pub(crate) kernel_scans: bool,
-    /// Out-of-place placement address inside `.text` (`HEX`, or `FUNC=HEX` repeatable for multi-region).
+    pub kernel_scans: bool,
+    /// Out-of-place placement address inside `.text` (`HEX`, or `FUNC=HEX` repeatable for
+    /// several functions).
     #[arg(long, value_name = "HEX | FUNC=HEX")]
-    pub(crate) place: Vec<String>,
-    /// Hot-patch mode: keep original body in place, jump to free space, emit fallback trampoline.
-    #[arg(long)]
-    pub(crate) hot_patch: bool,
-    /// Region stack zone bytes below entry `sp` (forwarded to `l4gen`).
+    pub place: Vec<String>,
+    /// A new segment, when no unused text holds the candidate, goes just below the lowest
+    /// `PT_LOAD` and at or above `HEX`, the deployment's `vm.mmap_min_addr`. The program break
+    /// stays, so heap addresses agree. Without it the segment goes above the break.
+    #[arg(long, value_name = "HEX")]
+    pub low_segment: Option<String>,
+    /// The region's stack zone: bytes below the entry `sp` the candidate may leave different,
+    /// followed after the region by the stack map.
     #[arg(long, default_value_t = 0)]
-    pub(crate) stack_zone: u64,
+    pub stack_zone: u64,
+    /// One function: annotated assembly for the original region, with the same function name as
+    /// the candidate (its linked words must match the ELF region).
+    #[arg(long, hide = true, value_name = "FILE.s")]
+    pub original_asm: Option<std::path::PathBuf>,
+    /// One function: the candidate independently linked at the original region address, with
+    /// the shared ELF context.
+    #[arg(long, hide = true, value_name = "FILE.elf")]
+    pub linked_candidate: Option<std::path::PathBuf>,
+    /// One function: write the modules even if a precheck of a kernel scan fails.
+    #[arg(long, hide = true)]
+    pub force: bool,
+    /// One function: the registers that may differ after the region (ABI names), for the dead
+    /// maps' walks.
+    #[arg(long, hide = true, value_name = "REGS")]
+    pub dead_regs: Option<String>,
+    /// One function: a candidate indirect call edge SOURCE:ENTRY (hex), whose coverage the
+    /// caller proves in Lean.
+    #[arg(long = "indirect-call", hide = true, value_parser = crate::analysis::continuations::parse_edge)]
+    pub indirect_calls: Vec<(u64, u64)>,
+}
+
+impl ReplacementOptions {
+    /// The first option given that only the replacement route takes.
+    pub fn first_set(&self) -> Option<&'static str> {
+        [
+            ("--in-place", self.in_place),
+            ("--certificate", self.certificate.is_some()),
+            ("--region-proof", !self.region_proof.is_empty()),
+            ("--name", self.name.is_some()),
+            ("--lean-dir", self.lean_dir.is_some()),
+            ("--overwrite", self.overwrite),
+            ("--kernel-scans", self.kernel_scans),
+            ("--place", !self.place.is_empty()),
+            ("--low-segment", self.low_segment.is_some()),
+            ("--stack-zone", self.stack_zone != 0),
+            ("--original-asm", self.original_asm.is_some()),
+            ("--linked-candidate", self.linked_candidate.is_some()),
+            ("--force", self.force),
+            ("--dead-regs", self.dead_regs.is_some()),
+            ("--indirect-call", !self.indirect_calls.is_empty()),
+        ]
+        .into_iter()
+        .find_map(|(n, on)| on.then_some(n))
+    }
+
+    /// The Lean project (`--lean-dir`, default `lean`).
+    pub fn lean(&self) -> String {
+        self.lean_dir.clone().unwrap_or_else(|| "lean".into())
+    }
+}
+
+/// Prove that the candidate replaces the original: the strongest theorem available for the
+/// inputs (ISA from the ELF), reported with the scope it covers and the assumptions left.
+pub struct VerifyArgs {
+    /// The original: a linked ELF file with `:FUNCTION[,FUNCTION…]` or `:START:END`, or RV64
+    /// assembly `FILE.s[:FUNCTION]`.
+    pub left: String,
+    /// The candidate: assembly `FILE.s[:FUNCTION]` (one per function, comma-separated), or a
+    /// linked ELF file.
+    pub right: String,
+    /// Store proof artifacts under this directory.
+    pub keep: Option<String>,
+    /// `Prove`: build and audit; `Export`: write the modules only.
+    pub mode: VerificationMode,
     /// What the theorem must cover at least (default: what the inputs give).
-    #[arg(long, value_enum)]
-    pub(crate) scope: Option<Scope>,
-    /// The relation required (default: equivalence where it is defined; deployment results are
-    /// refinement).
-    #[arg(long, value_enum)]
-    pub(crate) property: Option<Property>,
+    pub scope: Option<Scope>,
+    /// The relation required.
+    pub property: Option<Property>,
+    /// The region certificate's proposer (`lean` or `rust`; default lean).
+    pub infer: Option<String>,
+    /// A supplied region certificate.
+    pub cert: Option<String>,
+    pub opts: ReplacementOptions,
 }
 
 /// The Lean name of a generated instance: the ELF's stem (and the function), alphanumeric,
@@ -195,55 +253,6 @@ pub(crate) const EM_ARM: u16 = 40;
 pub(crate) const EM_AARCH64: u16 = 183;
 pub(crate) const EM_RISCV: u16 = 243;
 
-/// The hypotheses of the generated L4 theorem (`l4_contracts` in `DIR/Main.lean`): each binder
-/// `(hX : …)` with its kind (`l4gen::l4_hypothesis_kind`: deployment, environment, an obligation
-/// of the original program or of the candidate).
-pub(crate) fn l4_assumptions(dir: &str) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(std::path::Path::new(dir).join("Main.lean")) else {
-        return vec![];
-    };
-    let Some(start) = text.find("theorem l4_contracts") else {
-        return vec![];
-    };
-    let end = text[start..].find(":=").map_or(text.len(), |e| start + e);
-    let stmt = &text[start..end];
-    let mut out = Vec::new();
-    let mut depth = 0i32;
-    let mut cur = String::new();
-    for ch in stmt.chars() {
-        match ch {
-            '(' => {
-                if depth == 0 {
-                    cur.clear();
-                } else {
-                    cur.push(ch);
-                }
-                depth += 1;
-            }
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    if let Some((name, ty)) = cur.split_once(" : ") {
-                        let name = name.trim();
-                        if name.starts_with('h') || name == "aux" {
-                            let ty = ty.split_whitespace().collect::<Vec<_>>().join(" ");
-                            // the kind from the binder's name (the templates' table), the
-                            // statement for reading only
-                            let kind = crate::l4gen::l4_hypothesis_kind(name).as_str();
-                            out.push(json!({"name": name, "kind": kind, "statement": ty}));
-                        }
-                    }
-                } else {
-                    cur.push(ch);
-                }
-            }
-            _ if depth > 0 => cur.push(ch),
-            _ => {}
-        }
-    }
-    out
-}
-
 /// `ORIG.elf:F1,F2,…`: the ELF and the function names, when more than one (or one, with a
 /// hand-written region proof, which the multi-region instance takes).
 pub(crate) fn multi_functions(left: &str, region_proof: bool) -> Option<(&str, Vec<&str>)> {
@@ -257,46 +266,72 @@ pub(crate) fn multi_functions(left: &str, region_proof: bool) -> Option<(&str, V
 }
 
 impl VerifyArgs {
-    /// `verify ORIG.elf:FUNC CAND.s` (or `ORIG.elf:START:END`), RV64: the generated L4
+    /// `--region-proof F=MODULE:THEOREM` for the one replaced function: the single-region
+    /// instance's hand route, whose `MODULE` imports `L4Gen.<NAME>.Region` (written by
+    /// `proof export ORIG:FUNC CAND --name NAME`) and proves `Elf.region_equiv`'s statement (the
+    /// observed registers only, `RegionEqV … obsV`). `F=Module.theorem` goes to the multi-region
+    /// instance instead.
+    fn single_region_proof(&self) -> Option<(&str, &str)> {
+        let [p] = self.opts.region_proof.as_slice() else {
+            return None;
+        };
+        let (_, what) = self.left.split_once(':')?;
+        let (f, proof) = p.split_once('=')?;
+        (f == what).then_some(())?;
+        proof.split_once(':')
+    }
+
+    /// `prove ORIG.elf CAND.s --function FUNC` (or `ORIG.elf:START:END`), RV64: the generated L4
     /// instance (`l4gen`), built.
     pub(crate) fn run_l4(&self) -> (serde_json::Map<String, Value>, u8) {
         let mut res = serde_json::Map::new();
         let (elf, what) = self.left.split_once(':').unwrap_or((&self.left, ""));
         let func = (!what.contains(':') && !what.is_empty()).then_some(what);
+        let o = &self.opts;
+        let low_segment = match o.low_segment.as_deref().map(crate::l4gen::parse_hex) {
+            None => None,
+            Some(Ok(v)) => Some(v),
+            Some(Err(e)) => {
+                res.insert("error".into(), json!(format!("--low-segment: {e}")));
+                return (res, 2);
+            }
+        };
         let args = crate::l4gen::L4Args {
             region: self.left.clone(),
             cand: self.right.clone(),
-            name: self
+            name: o
                 .name
                 .clone()
                 .unwrap_or_else(|| l4_name(elf, func.or(Some("Region")))),
-            lean: self.lean.clone().into(),
+            lean: o.lean().into(),
             keep: self.keep.clone().map(Into::into),
-            build: !self.no_build,
-            force: false,
-            overwrite: self.overwrite,
-            kernel_scans: self.kernel_scans,
-            place: self.place.first().cloned(),
-            hot_patch: self.hot_patch,
-            stack_zone: self.stack_zone,
-            region_proof: None,
+            build: self.mode == VerificationMode::Prove,
+            force: o.force,
+            overwrite: o.overwrite,
+            kernel_scans: o.kernel_scans,
+            place: o.place.first().cloned(),
+            low_segment,
+            stack_zone: o.stack_zone,
+            original_asm: o.original_asm.clone(),
+            linked_candidate: o.linked_candidate.clone(),
+            dead_regs: o.dead_regs.clone(),
+            indirect_calls: o.indirect_calls.clone(),
+            infer: self.infer.clone().unwrap_or_else(|| "lean".into()),
+            cert: self.cert.clone().map(Into::into),
+            region_proof: self
+                .single_region_proof()
+                .map(|(m, t)| (m.to_owned(), t.to_owned())),
             ..Default::default()
         };
         match args.generate() {
             Ok(Value::Object(m)) => {
                 // Verified only through the audit (`l4gen::ProofBuild`): built is not enough.
                 let verified = m.get("verified").and_then(Value::as_bool) == Some(true);
-                let dir = m
-                    .get("dir")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned();
                 res.extend(m);
-                res.insert("assumptions".into(), json!(l4_assumptions(&dir)));
                 if verified {
                     res.insert("status".into(), json!("verified-l4"));
                     (res, 0)
-                } else if self.no_build {
+                } else if self.mode == VerificationMode::Export {
                     res.insert("status".into(), json!("generated"));
                     (res, 0)
                 } else {
@@ -323,7 +358,7 @@ impl VerifyArgs {
         }
     }
 
-    /// `verify ORIG.elf:F1,F2 C1.s,C2.s`: the multi-region L4 instance (`l4multi`).
+    /// `prove ORIG.elf C1.s,C2.s --function F1,F2`: the multi-region L4 instance (`l4multi`).
     pub(crate) fn run_multi(&self, elf: &str, fs: &[&str]) -> (serde_json::Map<String, Value>, u8) {
         let mut res = serde_json::Map::new();
         let cands: Vec<&str> = self.right.split(',').collect();
@@ -341,7 +376,8 @@ impl VerifyArgs {
             ));
         }
         let mut proofs = std::collections::BTreeMap::new();
-        for p in &self.region_proof {
+        let o = &self.opts;
+        for p in &o.region_proof {
             match p.split_once('=') {
                 Some((f, t)) if fs.contains(&f) => {
                     proofs.insert(f, t);
@@ -361,19 +397,18 @@ impl VerifyArgs {
                 None => format!("{f}:{c}"),
             })
             .collect();
-        let name = self.name.clone().unwrap_or_else(|| l4_name(elf, None));
+        let name = o.name.clone().unwrap_or_else(|| l4_name(elf, None));
         let spec = crate::l4multi::MultiSpec {
             elf: elf.to_owned(),
             regions,
             name,
-            lean: self.lean.clone().into(),
+            lean: o.lean().into(),
             keep: self.keep.clone().map(Into::into),
-            build: !self.no_build,
+            build: self.mode == VerificationMode::Prove,
             force: false,
-            overwrite: self.overwrite,
-            kernel_scans: self.kernel_scans,
-            place: self.place.clone(),
-            hot_patch: self.hot_patch,
+            overwrite: o.overwrite,
+            kernel_scans: o.kernel_scans,
+            place: o.place.clone(),
         };
         match spec.generate() {
             Ok(v) => {
@@ -382,25 +417,23 @@ impl VerifyArgs {
                     "status".into(),
                     json!(if verified {
                         "verified-l4"
-                    } else if self.no_build {
+                    } else if self.mode == VerificationMode::Export {
                         "generated"
                     } else {
                         "not-established"
                     }),
                 );
-                if !verified && !self.no_build {
+                if !verified && self.mode != VerificationMode::Export {
                     res.insert("reason".into(), json!("audit-failed"));
                 }
                 if let Value::Object(m) = v {
-                    let dir = m
-                        .get("dir")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
                     res.extend(m);
-                    res.insert("assumptions".into(), json!(l4_assumptions(&dir)));
                 }
-                let code = if verified || self.no_build { 0 } else { 1 };
+                let code = if verified || self.mode == VerificationMode::Export {
+                    0
+                } else {
+                    1
+                };
                 (res, code)
             }
             Err(e) => {
@@ -478,27 +511,6 @@ pub(crate) fn assumption(h: &Value) -> Value {
     a
 }
 
-#[derive(clap::Parser)]
-#[command(name = "verify")]
-pub(crate) struct VerifyCli {
-    #[command(flatten)]
-    pub(crate) args: VerifyArgs,
-}
-
-pub fn verify_main(args: &[String]) -> std::process::ExitCode {
-    use clap::Parser;
-    match VerifyCli::try_parse_from(
-        std::iter::once("verify").chain(args.iter().map(String::as_str)),
-    ) {
-        Ok(cli) => cli.args.run(),
-        Err(err) => {
-            let code = err.exit_code();
-            let _ = err.print();
-            std::process::ExitCode::from(code as u8)
-        }
-    }
-}
-
 impl VerifyArgs {
     pub fn run(&self) -> std::process::ExitCode {
         // the ISA from the original ELF and the certificate module
@@ -507,7 +519,7 @@ impl VerifyArgs {
         let right_elf = crate::deploy::elf_path(&self.right)
             .or_else(|| elf_machine(&self.right).map(|_| self.right.as_str()));
         let machine = left_elf.and_then(elf_machine);
-        let certificate = self.certificate.as_deref();
+        let certificate = self.opts.certificate.as_deref();
         let invalid = |error: String| {
             let res = serde_json::Map::from_iter([
                 ("status".into(), json!("invalid-input")),
@@ -515,8 +527,11 @@ impl VerifyArgs {
             ]);
             (res, 3u8)
         };
-        let multi = multi_functions(&self.left, !self.region_proof.is_empty());
-        let route = if !self.region_proof.is_empty() && multi.is_none() {
+        let multi = multi_functions(&self.left, !self.opts.region_proof.is_empty())
+            .filter(|_| self.single_region_proof().is_none());
+        let route = if self.single_region_proof().is_some() && machine == Some(EM_RISCV) {
+            Route::RegionReplacement
+        } else if !self.opts.region_proof.is_empty() && multi.is_none() {
             return finish(invalid(
                 "--region-proof applies to RV64 ORIG.elf CANDIDATE --function FUNC[,FUNC]".into(),
             ));
@@ -527,23 +542,24 @@ impl VerifyArgs {
             Route::Certificate
         } else if matches!(machine, Some(EM_RISCV | EM_AARCH64))
             && right_elf.is_none()
-            && !self.in_place
+            && !self.opts.in_place
         {
             Route::RegionReplacement
         } else if crate::deploy::is_elf_pair(&self.left, &self.right) {
-            if self.in_place {
+            if self.opts.in_place {
                 Route::InPlace
             } else {
                 Route::ElfBinding
             }
-        } else if self.in_place {
+        } else if self.opts.in_place {
             return finish(invalid("--in-place applies to two linked ELF files".into()));
         } else {
             Route::TypedReplacement
         };
         // What the inputs can give, against what was asked for, before any proof is run.
         let (scope, property) = route.gives();
-        if let Some(want) = self.scope.filter(|w| *w > scope) {
+        // `region` asks for the replacement route, which every route here is
+        if let Some(want) = self.scope.filter(|w| *w > scope && *w > Scope::Region) {
             return finish(invalid(format!(
                 "--scope {}: these inputs give a {}-scope theorem ({}); a program or deployment \
                  theorem needs ORIG.elf CANDIDATE --function FUNC, or two ELF files with \
@@ -582,7 +598,7 @@ impl VerifyArgs {
                 &self.left,
                 &self.right,
                 self.keep.as_deref(),
-                self.in_place,
+                self.opts.in_place,
             )),
             Route::TypedReplacement => None,
         };
@@ -596,7 +612,7 @@ impl VerifyArgs {
             keep: self.keep.clone(),
             infer: "lean".into(),
             kernel: true,
-            prove: true,
+            mode: VerificationMode::Prove,
             replacement: true,
             ..Opts::default()
         };

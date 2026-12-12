@@ -423,6 +423,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --release --workspace --all-targets -- -D warnings
+      # checked-in generated files their recorded command reproduces (the script lists them)
+      - run: cargo build --locked --release -p nocompiler-rel && scripts/ci/regen-check.sh
 
   # macOS: the release ships darwin binaries and `cargo install` builds there,
   # so the workspace has to build there and its unit tests pass. Unit tests

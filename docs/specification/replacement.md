@@ -82,7 +82,7 @@ Every remaining hypothesis is reported with its Lean statement and one of six ki
 |---|---|---|
 | `input-precondition` | entry states, return address, the signature precondition (deployment routes) | what the caller of the code guarantees |
 | `deployment` | `Linux.Coupled`, equal auxiliary vector; for deployment routes, mapped memory and code protection | how the two processes are launched and loaded |
-| `environment` | `EnvRegs E linuxFoot linuxRegs` (implies `EnvLocal`) | the kernel's answer to a system call depends only on its argument registers, the trace and the memory the call reads |
+| `environment` | `EnvRegs E linuxFoot linuxRegs` (implies `EnvLocal`); with a new segment H-phdr `hphdr` | the kernel's answer to a system call depends only on its argument registers, the trace and the memory the call reads; H-phdr: the original runs the same with the rewritten program header |
 | `original-program-obligation` | H-safe `FaultFreeS`, H-term `TermS`, H-dyn `DynHyp`, H-call `CallHyp`, H-callsp `CallSpHyp`, H-pre `PreHyp`, H-sp `SpHypM`, H-miss-rest `MissRestM`, H-sysmiss `SysMissHyp`, H-sysdead `SysDeadHyp`; with a stack zone also `RetSpHyp`, `SysStackHyp`, `DeadStackReadHyp`, `DeadStackJumpHyp` | properties of the original program's own run |
 | `candidate-obligation` | H-rdz `RdHyp`; a missing hand region proof | properties of the candidate not proved here |
 | `checked-by-tool` | `hscan_cfi`, `hscan_reg`, `hscan_calls`, `hscan_nosys`, and with dead or stack maps `hscan_exits`, `hscan_ret`, `hscan_dead`, `hscan_deadx`, `hscan_stack` | image scans the Rust tool checked; re-checked in Lean with `--kernel-scans` |
@@ -96,6 +96,22 @@ The original-program obligations in words:
 - With a stack zone: the region returns to a return site with `sp` restored, and no system call, non-`sp` read or jump observes a stack byte the map still lets differ.
 
 H-rdz says the bytes the candidate may read miss `Z`; it is discharged when the candidate reads no memory.
+
+## Placement
+
+The tool places the candidate itself and reports where in the JSON (`placement.kind`): in place when it fits the region; else in unused text (dead functions, padding), with a jump at the region's entry; else in a **new segment**. No flag chooses this.
+
+A candidate may fall back to the original: it jumps to `nc_fallback`, a symbol it does not define. That makes it a **hot patch**. Only the first instructions of the original are overwritten, by a jump to the candidate. The tool binds `nc_fallback` to a trampoline after the candidate's code; the trampoline replays the overwritten instructions and jumps back into the original's body.
+
+A candidate may also call functions of the original by name (`call NAME`, with `NAME` undefined in the candidate and defined in the ELF). The tool binds each such name to its address in the original.
+
+A hot patch with a stack frame (`--stack-zone N`) has no generated theorem yet. With `--no-build` the tool still places it: the report gives the placed ELF, the placement, the trampoline, the bound callees and the stack map, and the theorem is written by hand (`Person.Program.Replacement.Hot`). For that theorem the report's `hot_scans` gives the dead map and the stack map around the displaced entry and the bound callees (composed in place), seeded also at the resume pc (dead: the caller-saved registers but the arguments; window: the zone carried through the displaced bytes), written as Lean modules: `L4Gen.<NAME>.HotScans` (`K`, `S` and the contract pcs) and `L4Gen.<NAME>.Elf`, the patched file, its image and `hot_patch`, the whole-program refinement (`refine_hotPatch`) with the hot region's fast path (`hfast`, on the guard) and false branch (`hfalse`) as named hypotheses and the scans as booleans checked by the tool. A region the body calls that is itself replaced is composed afterwards from its own theorem on the patched file.
+
+A new segment takes the file's `PT_NOTE` program header (a note is never needed to run) and makes it an executable `PT_LOAD` at the next free page past every segment, its bytes appended to the file. The rest of the file is unchanged. The region `Z` then covers the entry jump and the new segment's pages. The program header table is readable memory: static glibc reads `p_type` through `AT_PHDR`. So the original and the original with only that header rewritten must run the same. That is H-phdr (`PhdrHyp`, kind `environment`): a refinement between the two, composed with the rest by `totalRefine_trans` (`Rel/Replacement/Mixed/Patch/NewSegment.lean`).
+
+A candidate placed in unused text keeps the program headers and the initial break: the two files differ only in bytes `Z` (the entry jump and the placed code), so the loader starts them in states equal but for memory in `Z` (`agm_initial`) and one environment answers both, `brk` included. Away from the replaced function the two processes then run in lockstep (`Rel/Replacement/Mixed/Lockstep.lean`): `lockstep_steps` along any original run whose pcs stay outside the changed region `C` and whose reads and system-call footprints miss `Z`; `lockstep_refine` for a whole run that never enters `C` (from H-cfi with an entry outside `C`, `avoid_of_cfi`, so from the image scan `cfiHyp_of_scanR`/`scanR_of_avoid`). Example: person's conv candidate in `__libc_freeres_fn` (`verify ... --place 0xdc344`): the original's program headers and break `0x10d000`, 57.04M instead of 107.50M instructions per inference. Only the region segment at the conv entry needs its own theorem.
+
+A candidate built as a relocatable object (`conv/scripts/build-obj.sh`: no C extension, no relaxation) has only `R_RISCV_CALL` pairs as link-time fields; the linked words depend only on the displacements of the referenced symbols (`Rel/ObjLink.lean`, `link_words_congr`; the linked pair jumps to its target, `callPair_exec`). `Person.ObjLinkConv.convObj_link`: conv_cand.o linked with `nc_fallback` at `+0x61c` and requant at `-0x8040c` from its base is the code the conv proofs read (`Person.ConvGuard.codeI`).
 
 ## Supported cases
 
@@ -113,14 +129,14 @@ nocompiler equiv prove ORIG.elf CAND.s[:FN] --function 0xSTART:0xEND
 nocompiler equiv prove ORIG.elf C1.s,C2.s --function F1,F2 [--region-proof F1=Module.theorem]
 nocompiler equiv prove ORIG.elf CAND.elf --function FUNC [--in-place]
 nocompiler equiv prove ORIG.elf CAND.elf --certificate MODULE
-nocompiler equiv export …        # the same modules, not built: no theorem
+nocompiler proof export … --modules   # the same modules, not built: no theorem
 ```
 
 The report's `scope` (`region`, `program`, `deployment`), `property` (`equivalence`, `refinement`) and `assumptions` (`{name, kind, statement}`) say what was proved under what.
 
 Limits:
 
-- Layout-preserving only; the candidate has the region's size.
+- Out-of-place candidates (unused text or a new segment) are generated for one region per run.
 - RV64 whole-program theorems need a static executable without dynamic linking or relocation sections.
 - The strict CFI scan reads every 2-aligned pc, including the middle of 4-byte instructions; a function whose bytes there decode to a compressed jump into the region is rejected.
 - Trace refinement of infinite runs is not covered; only the prefix form.
@@ -128,7 +144,7 @@ Limits:
 
 ## Binding an ELF function from Lean
 
-`nocompiler export ORIG.elf:FUNC [CAND.s] -o OUT.lean [--namespace NS]` writes the region's words, domain, typed functions, the relational certificate if any, the region obligation, and `theorem NS.binding : bindB NS.imgL NS.codeL = true` over the file's bytes; `nocompiler proof check OUT.lean --theorem NS.binding` re-checks it. In Lean, `def_binary NAME from "F.elf"` gives the same binding for one function (RV64 `bindB`; AArch64 `Image.rvBind`; Thumb-2 `Image.thumbBind` over halfwords). The ELF reader, the symbol lookup and the recorded hash are untrusted; only the binding theorem counts. Lean parses the whole file, so keep it small.
+`nocompiler proof export ORIG.elf:FUNC [CAND.s] -o OUT.lean [--namespace NS]` writes the region's words, domain, typed functions, the relational certificate if any, the region obligation, and `theorem NS.binding : bindB NS.imgL NS.codeL = true` over the file's bytes; `nocompiler proof check OUT.lean --theorem NS.binding` re-checks it. In Lean, `def_binary NAME from "F.elf"` gives the same binding for one function (RV64 `bindB`; AArch64 `Image.rvBind`; Thumb-2 `Image.thumbBind` over halfwords). The ELF reader, the symbol lookup and the recorded hash are untrusted; only the binding theorem counts. Lean parses the whole file, so keep it small.
 
 ## Evidence for residual hypotheses
 

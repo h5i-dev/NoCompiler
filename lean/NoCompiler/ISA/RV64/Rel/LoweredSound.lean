@@ -585,6 +585,7 @@ theorem sym : Gen.Sym mach isa where
   sp_lt := by decide
   inDom_iff D p := by simp [isa, mach]
   cutOk_sound _ _ _ _ _ _ _ _ := ⟨trivial, trivial⟩
+  calls_ok _ := ⟨rfl, fun _ _ _ _ _ => trivial⟩
   sound c ld ρ σ s s' p hld hrep hpc hret _ hstep := by
     have hsp : s.pc = p := by
       have := hrep.1

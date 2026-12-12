@@ -18,7 +18,7 @@ BIN=$TARGET/release/nocompiler-rel
 export NOCOMPILER_TYPED=$TARGET/release/nocompiler-typed
 command -v jq > /dev/null || { echo "a64: jq is missing" >&2; exit 2; }
 MODE=()
-if [ "${1:-}" = --kernel ]; then MODE=(--kernel); shift; fi
+if [ "${1:-}" = --kernel ]; then MODE=(--kernel-only); shift; fi
 FILTER=${1:-}
 CASE=${REL_CASE_SECS:-120}
 TMP=$(mktemp -d)
@@ -41,7 +41,7 @@ run() {
     local d=$TMP/$ok-$bad
     local t0=$SECONDS
     local j
-    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l" "$r" --prove --keep "$d" \
+    j=$(REL_TIMEOUT=$CASE timeout $((CASE * 3)) "$BIN" prove "$l" "$r" --keep "$d" \
         "${MODE[@]}" "$@" 2> /dev/null | tail -1)
     local v p
     v=$(printf '%s' "$j" | jq -r '.verdict // "none"' 2> /dev/null)

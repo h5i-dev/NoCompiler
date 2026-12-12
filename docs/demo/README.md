@@ -54,9 +54,9 @@ build time.
   `examples/rel/tflm`, with z3 as the solver:
 
   ```
-  $ L=$(nocompiler equiv link rdpot_O3.s:rounding_divide_by_pot o3)
-  $ R=$(nocompiler equiv link rdpot_widened.s:rounding_divide_by_pot ai)
-  $ nocompiler equiv check --left $L --right $R --sext a0,a1 --range a1:0:31
+  $ L=$(nocompiler equiv dev link rdpot_O3.s:rounding_divide_by_pot o3)
+  $ R=$(nocompiler equiv dev link rdpot_widened.s:rounding_divide_by_pot ai)
+  $ nocompiler equiv dev check-ranges --left $L --right $R --sext a0,a1 --range a1:0:31
   equal by the Rust checker (45 atoms, 54 values, 508.645971ms)
   ```
 

@@ -401,7 +401,14 @@ theorem resolveP_eval {dec : Path → Tm → Option Bool} (hdec : DecSound dec) 
         simp only [Tm.eval, Tm.eval_M, Tm.eval_W, Tm.M_st]
         congr 1; apply loadVal_congr; refine (readLE_writeLE_out _ _ _ _ ?_).symm
         exact disjP_sound hdec hP hd
-      · exact nf_eval ..
+      · split
+        · rename_i equal
+          have addr := hdec ρ P _ true (beq_iff_eq.1 equal) hP
+          rw [norm_B] at addr
+          simp only [Tm.B_br, evalBr, beq_iff_eq] at addr
+          rw [nf_eval]
+          simp only [Tm.eval, Tm.eval_W, addr]
+        · exact nf_eval ..
   | .var _, _ | .hv .., _ | .lit _, _ | .rop .., _ | .rwop .., _ | .uop .., _ | .sh .., _
   | .shw .., _ | .ld .., _ | .b2w _, _ | .blit _, _ | .br .., _ | .bnot _, _ | .mvar _, _
   | .ite .., _ | .uf .., _ => by unfold resolveP; exact nf_eval ..

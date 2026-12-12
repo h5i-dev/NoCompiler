@@ -32,7 +32,7 @@ link() { # SRC.s:FUNC TAG -> elf:entry:size (signature lines dropped: only the b
     local src=${1%:*} fn=${1##*:}
     mkdir -p "$TMP/$2"
     grep -v '^#:' "$src" > "$TMP/$2/src.s"
-    "$BIN" link "$TMP/$2/src.s:$fn" "$TMP/$2" "$2"
+    "$BIN" dev link "$TMP/$2/src.s:$fn" "$TMP/$2" "$2"
 }
 
 fail=0 nok=0 nfail=0
@@ -99,7 +99,7 @@ thm() { # left right function [relcheck args…]
     local out t0 t1 got
     budget "$LEAN_CASE" "$(basename "$left") vs $(basename "$right") (Lean theorem)" || return
     t0=$(date +%s.%N)
-    out=$(timeout "$LIM" "$BIN" prove "$left:$fn" "$right:$fn" --outs '' "$@" 2>&1 | tail -1)
+    out=$(timeout "$LIM" "$BIN" check "$left:$fn" "$right:$fn" --outs '' "$@" 2>&1 | tail -1)
     t1=$(date +%s.%N)
     # prove prints one line of JSON; its "verdict" (no verdict: an error)
     got=$(printf '%s' "$out" | grep -o '"verdict": *"[^"]*"' | head -1 | sed 's/.*: *"\(.*\)"/\1/')

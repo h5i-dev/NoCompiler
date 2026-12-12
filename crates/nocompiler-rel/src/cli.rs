@@ -1,27 +1,14 @@
-//! nocompiler-rel: propose relational certificates for two RISC-V functions.
-//!
-//! ```text
-//! nocompiler-rel infer|check --left L.elf:ENTRY:SIZE --right R.elf:ENTRY:SIZE
-//!                      [--outs 10,11] [--zone N | --zone-auto] [--runs N] [--seed S]
-//!                      [--sig FILE.s[:FN]] [--bound HEX] [--lemmas FILE.lem [--lean-check]]
-//!                      (the last three: check only; --sig: regions and input ranges from
-//!                      the function's typed signature, --bound then only an override)
-//! nocompiler-rel lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean] [--lean-rules]
-//!                                    (--lean-rules: per lemma RULE, PROP and, if named, NAMED lines)
-//! nocompiler-rel link FILE.s[:fn] DIR [TAG]   (assemble + link one side; prints ELF:ENTRY:SIZE)
-//! nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [--outs …] [--prove] …   (prove.rs)
-//! nocompiler-rel cert to-text|to-lean|explain FILE   (relcert.rs: certificate text <-> Lean)
-//! nocompiler-rel sig FILE.s[:FN]          (the signature's regions and input ranges, JSON)
-//! ```
-//!
-//! `check`: a verdict on two straight-line functions from a shared term graph (check.rs).
-//! `infer`: prints candidate certificates in the text notation of src/relcert.rs, best first,
-//! separated by lines `---`. Nothing printed is trusted: `prove` has the Lean
-//! checker decide (docs/specification/equivalence.md).
+//! The pieces of the `equiv` command line below its routing (`equiv_cli.rs`): the linked-range
+//! checker (`equiv dev check-ranges --left L.elf:ENTRY:SIZE --right R.elf:ENTRY:SIZE`, a verdict
+//! on two straight-line functions from a shared term graph, check.rs), certificate inference on
+//! linked ranges (`equiv cert infer`, candidates in the text notation of relcert.rs, best first,
+//! separated by lines `---`), lemma files (`equiv dev lemmas`), signatures (`equiv dev sig`),
+//! and the checks of `equiv check|prove`'s inputs and its report status. Nothing printed is
+//! trusted: `equiv prove` has the Lean checker decide (docs/specification/equivalence.md).
 
 use crate::emu::Code;
-use crate::{check, infer, prove, relcert, rules, sigpre, smt};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use crate::{check, infer, prove, rules, sigpre};
+use clap::Args;
 use nocompiler_typed::target::Target;
 use serde_json::{Map, Value, json};
 use std::process::ExitCode;
@@ -29,7 +16,7 @@ use std::process::ExitCode;
 // Moved to `nocompiler_typed::toolchain`.
 pub(crate) use nocompiler_typed::toolchain::memory_limit;
 
-const BAD_INPUT: u8 = 3;
+pub(crate) const BAD_INPUT: u8 = 3;
 
 fn input_error(error: impl std::fmt::Display) -> ExitCode {
     eprintln!("{error}");
@@ -95,6 +82,48 @@ fn side(spec: &LinkedSide) -> Result<Code, String> {
     })
 }
 
+pub(crate) fn replay_image(spec: &str) -> Result<(std::path::PathBuf, Code, usize), String> {
+    let LinkedSide { file, entry, end } = linked_side(spec)?;
+    let path = std::fs::canonicalize(&file).map_err(|e| format!("{file}: {e}"))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("{file}: {e}"))?;
+    let elf = nocompiler_rv::elf::Elf::parse(&bytes).map_err(|e| format!("{file}: {e}"))?;
+    if elf.machine != nocompiler_rv::elf::EM_RISCV || bytes.get(16..18) != Some(&[2, 0]) {
+        return Err(format!("{file}: expected an RV64 static executable"));
+    }
+    let size = usize::try_from(end - entry).map_err(|_| "ELF range is too large")?;
+    let region = elf
+        .executable_load_bytes(entry, size)
+        .ok_or_else(|| format!("{file}: range must be in one executable file-backed PT_LOAD"))?;
+    let words = region
+        .chunks_exact(4)
+        .enumerate()
+        .map(|(i, raw)| {
+            let word = u32::from_le_bytes(raw.try_into().unwrap());
+            let pc = entry + 4 * i as u64;
+            if word & 3 != 3 || word & 31 == 31 {
+                return Err(format!("{file}: unsupported instruction width at {pc:#x}"));
+            }
+            if nocompiler_rv::isa::decode(word).is_none() {
+                return Err(format!(
+                    "{file}: unsupported RV64 encoding at {pc:#x}: {word:#010x}"
+                ));
+            }
+            Ok(word)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((
+        path,
+        Code {
+            base: entry,
+            words,
+            lo: entry,
+            hi: end,
+            extra: Vec::new(),
+        },
+        bytes.len(),
+    ))
+}
+
 /// The precondition of the signature in `FILE.s` or `FILE.s:FUNCTION`.
 fn load_sig(spec: &str) -> Result<sigpre::SigPre, String> {
     let (f, name) = match spec.rsplit_once(':') {
@@ -121,7 +150,7 @@ fn provenance(l: &rules::Lemma) -> String {
 /// The Lean project for `--lean-check`: `REL_LEAN_DIR`, else the one every Lean-backed command
 /// uses (`nocompiler_typed::prove::default_lean_dir`) when it is there, else a `lean/` above the
 /// binary or the working directory.
-fn lean_dir() -> std::path::PathBuf {
+pub(crate) fn lean_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("REL_LEAN_DIR") {
         return d.into();
     }
@@ -181,9 +210,9 @@ fn load_lemmas(f: &str, lean: bool) -> Result<Vec<rules::Lemma>, String> {
     Ok(lemmas)
 }
 
-/// `nocompiler-rel lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
+/// `nocompiler-rel dev lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
 /// alone, and print who vouches for each lemma.
-fn lemmas_cmd(args: LemmaArgs) -> ExitCode {
+pub(crate) fn lemmas_cmd(args: LemmaArgs) -> ExitCode {
     let f = &args.file;
     let lemmas = match load_lemmas(f, args.lean_check) {
         Ok(l) => l,
@@ -336,123 +365,7 @@ pub struct InferArgs {
     json: bool,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Inference {
-    Rust,
-    Lean,
-}
-
-#[derive(Args)]
-pub struct ProveArgs {
-    #[arg(value_name = "LEFT.s[:FUNCTION]")]
-    left: String,
-    #[arg(value_name = "RIGHT.s[:FUNCTION]")]
-    right: String,
-    /// Output registers (default: a0 on RV64, x0 on AArch64).
-    #[arg(long, default_value = "a0")]
-    outs: String,
-    /// Unobserved stack bytes below the entry stack pointer.
-    #[arg(long)]
-    zone: Option<u64>,
-    /// Bytes below the entry stack pointer where the right function's entry memory may differ
-    /// (RV64 general checker; emits `total_equiv_left_zone` with --kernel).
-    #[arg(long, default_value_t = 0)]
-    entry_zone: u64,
-    /// Additional entry fact in the selected proof route’s term syntax (repeatable).
-    #[arg(long)]
-    pre: Vec<String>,
-    /// RV64 entry registers that hold sign-extended 32-bit values.
-    #[arg(long, default_value = "")]
-    sext: String,
-    /// RV64 signed entry range REG:LO:HI (repeatable).
-    #[arg(long)]
-    range: Vec<String>,
-    /// DAG memory range REG:OFF:LEN (AArch64 also allows :ro).
-    #[arg(long)]
-    region: Vec<String>,
-    /// Write proof artifacts under DIR.
-    #[arg(long)]
-    keep: Option<String>,
-    /// RV64 normalization rules and their proof provenance; its `(goal …)` items are goals of
-    /// the path checker proved by hand (docs/implementation/relational-checker.md, "Hand-supplied lemmas and goals").
-    #[arg(long, alias = "hand")]
-    lemmas: Option<String>,
-    /// Report each path-checker goal still undecided after N seconds as a goal to prove by hand
-    /// (0: off; default 60).
-    #[arg(long)]
-    goal_secs: Option<u64>,
-    /// After a rejection with an open goal, assume it and check again, up to N times.
-    #[arg(long, default_value_t = 0)]
-    goal_rounds: u32,
-    /// Request kernel-mode proof checking.
-    #[arg(long)]
-    kernel: bool,
-    /// Require typed exports before running the RV64 equivalence checker.
-    #[arg(long)]
-    require_typed: bool,
-    /// Skip the initial shared-graph checkers.
-    #[arg(long, conflicts_with = "dag")]
-    no_dag: bool,
-    /// Legacy spelling retained for compatibility. Shared-graph routes are enabled by default.
-    #[arg(long)]
-    dag: bool,
-    /// Use the RV64 bitvector path.
-    #[arg(long)]
-    bv: bool,
-    /// Read a certificate from FILE.
-    #[arg(long)]
-    cert: Option<String>,
-    /// Require an accepted Lean theorem.
-    #[arg(long, conflicts_with = "sides")]
-    prove: bool,
-    /// Certificate proposer (default: Rust on RV64, Lean on AArch64).
-    #[arg(long, value_enum)]
-    infer: Option<Inference>,
-    /// Use individual paths in the RV64 path checker.
-    #[arg(long)]
-    paths: bool,
-    /// Omit the typed checker's unary facts at cuts (RV64 STy, AArch64 point types).
-    #[arg(long)]
-    no_sty: bool,
-    /// Omit RV64 capability separation facts.
-    #[arg(long)]
-    no_cap: bool,
-    /// Report the linked images and label mappings.
-    #[arg(long, conflicts_with = "bv")]
-    sides: bool,
-    /// Select the architecture of the assembly pair.
-    #[arg(long, value_parser = proof_target)]
-    target: Option<Target>,
-    /// Memory limit per Lean job (REL_MEM, default 4G).
-    #[arg(long, value_parser = memory_limit)]
-    mem: Option<String>,
-    /// Default Lean job timeout in seconds (REL_TIMEOUT).
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
-    timeout: Option<u64>,
-    /// Time limit for the RV64 safety proof stage (REL_SAFE_SECS).
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
-    safe_secs: Option<u64>,
-    /// Time limit for certificate proof checking (REL_SAT_SECS).
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
-    sat_secs: Option<u64>,
-    /// Time limit for the RV64 bitvector proof stage (REL_BV_SECS).
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
-    bv_secs: Option<u64>,
-    /// Time limit for lemma proof search (REL_LEMMA_SECS).
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=i64::MAX as u64))]
-    lemma_secs: Option<u64>,
-}
-
-fn proof_target(value: &str) -> Result<Target, &'static str> {
-    match value {
-        "riscv64-unknown-elf" => Ok(Target::Riscv64),
-        "aarch64-unknown-elf" => Ok(Target::Aarch64),
-        "thumbv7em-none-eabi" | "thumbv7m-none-eabi" => Ok(Target::Thumb),
-        _ => Target::parse(value).ok_or("expected riscv64, aarch64, or thumb"),
-    }
-}
-
-fn link_tag(tag: &str) -> Result<String, &'static str> {
+pub(crate) fn link_tag(tag: &str) -> Result<String, &'static str> {
     let path = std::path::Path::new(tag);
     match (path.components().next(), path.file_name()) {
         (Some(std::path::Component::Normal(part)), Some(name)) if part == tag && name == tag => {
@@ -462,98 +375,26 @@ fn link_tag(tag: &str) -> Result<String, &'static str> {
     }
 }
 
-#[derive(Subcommand)]
-pub enum EquivCommand {
-    /// Run the RV64 straight-line Rust checker on linked ELF ranges.
-    Check(CheckArgs),
-    /// Propose RV64 certificates from linked ELF ranges.
-    Infer(InferArgs),
-    /// Check a certificate or request a Lean theorem for two assembly functions.
-    Prove(ProveArgs),
-    /// Convert or explain a relational certificate.
-    Cert(relcert::CertArgs),
-    /// Assemble and link a function and print ELF:ENTRY:SIZE.
-    Link {
-        source: String,
-        dir: String,
-        #[arg(value_parser = link_tag)]
-        tag: Option<String>,
-    },
-    /// Print the active SMT solvers.
-    Solvers,
-    /// Check lemmas and report their provenance.
-    Lemmas(LemmaArgs),
-    /// Print the regions and input ranges of an RV64 signature as JSON.
-    Sig { source: String },
-    /// Prove that CANDIDATE may replace FUNC in ORIG.elf (`verify ORIG.elf:FUNC[,FUNC] CANDIDATE`):
-    /// the ISA comes from the ELF, the strongest theorem available is built, and the JSON
-    /// report gives the level reached and the remaining assumptions.
-    Verify(prove::VerifyArgs),
-    /// Deprecated alias: use `verify ORIG.elf:FUNC CANDIDATE`.
-    #[command(hide = true)]
-    L4(crate::l4gen::L4Args),
-}
-
-#[derive(Parser)]
-#[command(name = "nocompiler-rel")]
-struct Cli {
-    #[command(subcommand)]
-    command: EquivCommand,
-}
-
+/// `nocompiler-rel ARGS…` (see `equiv_cli`).
 pub fn run(args: Vec<String>) -> ExitCode {
-    // `--kernel-only`: kernel-only proof mode (docs/trust.md "Proof modes"), for any subcommand
-    let args = nocompiler_proof::axioms::take_kernel_only_flag(args);
-    match Cli::try_parse_from(std::iter::once("nocompiler-rel".to_owned()).chain(args)) {
-        Ok(cli) => cli.command.run(),
-        Err(err) => {
-            let code = err.exit_code();
-            let _ = err.print();
-            ExitCode::from(code as u8)
-        }
-    }
+    crate::equiv_cli::run(args)
 }
 
-impl EquivCommand {
-    pub fn run(self) -> ExitCode {
-        match self {
-            Self::Check(args) => args.run(),
-            Self::Infer(args) => args.run(),
-            Self::Prove(args) => args.run(),
-            Self::Cert(args) => args.run(),
-            Self::Link { source, dir, tag } => {
-                let mut args = vec![source, dir];
-                args.extend(tag);
-                prove::link_main(&args)
-            }
-            Self::Solvers => {
-                println!("{}", smt::describe());
-                ExitCode::SUCCESS
-            }
-            Self::Lemmas(args) => lemmas_cmd(args),
-            Self::Sig { source } => match load_sig(&source) {
-                Ok(p) => {
-                    let mut bounds: Vec<_> =
-                        p.bounds.iter().map(|(&(r, o), &m)| (r, o, m)).collect();
-                    bounds.sort();
-                    println!("{}", json!({"regions": p.regions, "bounds": bounds}));
-                    ExitCode::SUCCESS
-                }
-                Err(e) => input_error(format!("{source}: {e}")),
-            },
-            Self::Verify(args) => args.run(),
-            Self::L4(args) => {
-                eprintln!(
-                    "nocompiler-rel: `l4` is deprecated; use `verify ORIG.elf:FUNC CANDIDATE`"
-                );
-                args.run()
-            }
+/// `equiv dev sig FILE.s[:FN]`: the signature's regions and input ranges, as JSON.
+pub(crate) fn sig(source: &str) -> ExitCode {
+    match load_sig(source) {
+        Ok(p) => {
+            let mut bounds: Vec<_> = p.bounds.iter().map(|(&(r, o), &m)| (r, o, m)).collect();
+            bounds.sort();
+            println!("{}", json!({"regions": p.regions, "bounds": bounds}));
+            ExitCode::SUCCESS
         }
+        Err(e) => input_error(format!("{source}: {e}")),
     }
 }
 
 impl CheckArgs {
-    fn run(self) -> ExitCode {
+    pub(crate) fn run(self) -> ExitCode {
         let (cl, cr) = match self.pair.load() {
             Ok(sides) => sides,
             Err(e) => return input_error(e),
@@ -680,7 +521,7 @@ fn callee_range(s: &str) -> Result<(u64, u64), String> {
 }
 
 impl InferArgs {
-    fn run(self) -> ExitCode {
+    pub(crate) fn run(self) -> ExitCode {
         let (mut cl, mut cr) = match self.pair.load() {
             Ok(sides) => sides,
             Err(e) => return input_error(e),
@@ -727,149 +568,16 @@ impl InferArgs {
     }
 }
 
-impl ProveArgs {
-    // `Opts` fields are reachable here since the split (P10); the assignments stay as they were.
-    #[allow(clippy::field_reassign_with_default)]
-    fn run(self) -> ExitCode {
-        let mut o = prove::Opts::default();
-        o.left = self.left;
-        o.right = self.right;
-        o.outs = self.outs;
-        o.zone = self.zone;
-        o.entry_zone = self.entry_zone;
-        o.pre = self.pre;
-        o.sext = self.sext;
-        o.range = self.range;
-        o.region = self.region;
-        o.keep = self.keep;
-        o.lemmas = self.lemmas;
-        o.goal_secs = self.goal_secs;
-        o.goal_rounds = self.goal_rounds;
-        o.kernel = self.kernel;
-        o.require_typed = self.require_typed;
-        o.no_dag = self.no_dag || self.sides;
-        o.dag = self.dag;
-        o.bv = self.bv;
-        o.cert = self.cert;
-        o.prove = self.prove;
-        o.infer = match self.infer {
-            None => "",
-            Some(Inference::Rust) => "rust",
-            Some(Inference::Lean) => "lean",
-        }
-        .into();
-        o.paths = self.paths;
-        o.no_sty = self.no_sty;
-        o.no_cap = self.no_cap;
-        o.sides = self.sides;
-        o.target = self.target.map(|t| t.as_str().to_owned());
-
-        if let Some(mem) = self
-            .mem
-            .or_else(|| std::env::var("REL_MEM").is_err().then(|| "4G".into()))
-        {
-            prove::set_setting("REL_MEM", mem);
-        }
-        for (key, value) in [
-            ("REL_TIMEOUT", self.timeout),
-            ("REL_SAFE_SECS", self.safe_secs),
-            ("REL_SAT_SECS", self.sat_secs),
-            ("REL_BV_SECS", self.bv_secs),
-            ("REL_LEMMA_SECS", self.lemma_secs),
-        ] {
-            if let Some(value) = value {
-                prove::set_setting(key, value.to_string());
-            }
-        }
-
-        let requested_target = self
-            .target
-            .or_else(|| proof_target(&std::env::var("REL_TARGET").ok()?).ok());
-        if let Some(target) = requested_target {
-            prove::set_setting("REL_TARGET", target.as_str().into());
-        }
-        let preflight = [(&o.left, "left"), (&o.right, "right")].map(|(spec, side)| {
-            if let Some(elf_path) = crate::deploy::elf_path(spec) {
-                return std::fs::read(elf_path)
-                    .map_err(|e| format!("{side}: {elf_path}: {e}"))
-                    .and_then(|bytes| {
-                        let detected = Target::of_elf(&bytes).ok_or_else(|| {
-                            format!("{side}: {elf_path}: unsupported ELF machine")
-                        })?;
-                        if let Some(req) = requested_target
-                            && req != detected
-                        {
-                            return Err(format!(
-                                "{side}: --target {}, but {elf_path} is {}",
-                                req.as_str(),
-                                detected.as_str()
-                            ));
-                        }
-                        Ok(detected)
-                    });
-            }
-            let path = match spec.rsplit_once(':') {
-                Some((path, name)) if !name.is_empty() && !name.contains('/') => path,
-                _ => spec,
-            };
-            std::fs::read_to_string(path)
-                .map(|text| {
-                    requested_target
-                        .or_else(|| Target::detect(&text))
-                        .unwrap_or(Target::Riscv64)
-                })
-                .map_err(|e| format!("{side}: {path}: {e}"))
-        });
-        let (mut report, code) = match preflight {
-            [Err(error), _] | [_, Err(error)] => {
-                (Map::from_iter([("error".into(), json!(error))]), BAD_INPUT)
-            }
-            [Ok(left), Ok(right)] if left != right => (
-                Map::from_iter([(
-                    "error".into(),
-                    json!(
-                        "the two sources select different targets; use --target for an ambiguous source"
-                    ),
-                )]),
-                BAD_INPUT,
-            ),
-            [Ok(target), Ok(_)] => {
-                let (mut report, code) = match validate_prove_inputs(&o, target) {
-                    Ok(()) => prove::prove(&o).unwrap_or_else(|error| {
-                        (Map::from_iter([("error".into(), json!(error))]), 6)
-                    }),
-                    Err(error) => (Map::from_iter([("error".into(), json!(error))]), BAD_INPUT),
-                };
-                report
-                    .entry("target")
-                    .or_insert_with(|| json!(target.as_str()));
-                (report, code)
-            }
-        };
-        let (status, code) = prove_result(&report, code, self.prove, self.kernel);
-        if status == "proof-mode-mismatch" {
-            report.insert("requested_mode".into(), json!("kernel"));
-        }
-        report.insert("schema_version".into(), json!(1));
-        report.insert("status".into(), json!(status));
-        // What the statement is about (docs/reference/cli.md, "Equivalence scopes").
-        report.insert("scope".into(), json!(prove::Scope::Function.as_str()));
-        report.insert(
-            "property".into(),
-            json!(prove::Property::Equivalence.as_str()),
-        );
-        println!("{}", Value::Object(report));
-        ExitCode::from(code)
-    }
-}
-
-fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> {
+pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> {
     if o.require_typed && !matches!(target, Target::Riscv64 | Target::Aarch64) {
         return Err("--require-typed is only supported for RV64 and AArch64".into());
     }
     if target == Target::Aarch64 {
         let unsupported = [
-            (o.bv, "--bv"),
+            (
+                o.strategy == prove::Strategy::BitVector,
+                "--strategy bitvector",
+            ),
             (!o.sext.is_empty(), "--sext"),
             (!o.range.is_empty(), "--range"),
             (o.lemmas.is_some(), "--lemmas"),
@@ -879,11 +587,13 @@ fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> 
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for AArch64"));
         }
-        relcert::set_a64(true);
         crate::a64::outs(o)?;
     } else if target == Target::Thumb {
         let unsupported = [
-            (o.bv, "--bv"),
+            (
+                o.strategy == prove::Strategy::BitVector,
+                "--strategy bitvector",
+            ),
             (!o.sext.is_empty(), "--sext"),
             (!o.range.is_empty(), "--range"),
             (o.lemmas.is_some(), "--lemmas"),
@@ -894,10 +604,8 @@ fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> 
         if let Some((_, flag)) = unsupported.into_iter().find(|(specified, _)| *specified) {
             return Err(format!("{flag} is unavailable for Thumb"));
         }
-        relcert::set_thumb(true);
         crate::thumb::outs(o)?;
     } else {
-        relcert::set_a64(false);
         for (flag, regs) in [("--outs", &o.outs), ("--sext", &o.sext)] {
             if !regs.is_empty() {
                 for reg in regs.split(',') {
@@ -915,7 +623,7 @@ fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(), String> 
     Ok(())
 }
 
-fn prove_result(
+pub(crate) fn prove_result(
     report: &Map<String, Value>,
     code: u8,
     require_proof: bool,

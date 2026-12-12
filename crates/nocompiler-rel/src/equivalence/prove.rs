@@ -224,7 +224,6 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
                 .join(", ");
             return Err(format!("missing required typed export: {missing}"));
         }
-        crate::relcert::set_a64(true);
         let outs_v = crate::a64::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();
@@ -250,7 +249,6 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         if !(crate::thumb::is_thumb(&l) && crate::thumb::is_thumb(&r)) {
             return Err("the two sides are for different targets (one is Thumb)".into());
         }
-        crate::relcert::set_thumb(true);
         let outs_v = crate::thumb::outs(o)?;
         let zone = zone_of(o, &l, &r);
         let mut res = Map::new();
@@ -298,10 +296,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     res.insert("right".into(), json!(format!("{}:{}", r.src, r.func)));
     res.insert("typed".into(), json!(typed));
     res.insert("dir".into(), json!(tmp.to_string_lossy()));
-    if o.bv && o.entry_zone != 0 {
-        return Err("--entry-zone does not apply to --bv".into());
+    if o.strategy == Strategy::BitVector && o.entry_zone != 0 {
+        return Err("--entry-zone does not apply to --strategy bitvector".into());
     }
-    if o.bv {
+    if o.strategy == Strategy::BitVector {
         let ok = prove_bv(o, &l, &r, &outs_v, &tmp, &mut res)?;
         res.insert(
             "verdict".into(),
@@ -312,7 +310,8 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     // straight-line pairs: the shared-graph checkers first, typed or not (for a typed pair with
     // the regions from the signature they prove total equivalence under the signatures, both
     // functions memory safe); the path checker handles the rest
-    if !o.no_dag && o.entry_zone == 0 && o.cert.is_none() && straight(&l) && straight(&r) {
+    let dag = matches!(o.strategy, Strategy::Auto | Strategy::Dag) && !o.sides;
+    if dag && o.entry_zone == 0 && o.cert.is_none() && straight(&l) && straight(&r) {
         if prove_dag(o, &l, &r, &outs, zone, &tmp, &mut res)? {
             res.insert("verdict".into(), json!("accept"));
             return Ok((res, 0));
@@ -340,6 +339,10 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
             return Ok((res, 0));
         }
     }
+    if o.strategy == Strategy::Dag {
+        let code = dag_only_rejects(&mut res);
+        return Ok((res, code));
+    }
     if o.sides {
         // the sides alone (images, labels), no general checker: for tests of the certificate format
         res.insert("verdict".into(), json!("sides"));
@@ -353,11 +356,11 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
     Ok((res, code))
 }
 
-/// `nocompiler-rel link FILE.s[:fn] DIR [TAG]`: assemble and link one side as `prove` does,
-/// and print `ELF:ENTRY:SIZE` (what `nocompiler-rel check`/`infer` take).
+/// `equiv dev link FILE.s[:fn] DIR [TAG]`: assemble and link one side as `prove` does, and print
+/// `ELF:ENTRY:SIZE` (what `equiv dev check-ranges` and `equiv cert infer` take).
 pub fn link_main(args: &[String]) -> std::process::ExitCode {
     let (Some(spec), Some(dir)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: nocompiler-rel link FILE.s[:fn] DIR [TAG]");
+        eprintln!("usage: equiv dev link FILE.s[:fn] DIR [TAG]");
         return std::process::ExitCode::from(2);
     };
     let tag = args.get(2).map(String::as_str).unwrap_or("side");
@@ -373,27 +376,6 @@ pub fn link_main(args: &[String]) -> std::process::ExitCode {
         Err(e) => {
             eprintln!("{e}");
             std::process::ExitCode::from(1)
-        }
-    }
-}
-
-/// `nocompiler-rel prove …`
-pub fn main(args: &[String]) -> std::process::ExitCode {
-    let o = match parse_args(args) {
-        Ok(o) => o,
-        Err(e) => {
-            eprintln!("{e}");
-            return std::process::ExitCode::from(2);
-        }
-    };
-    match prove(&o) {
-        Ok((res, code)) => {
-            println!("{}", Value::Object(res));
-            std::process::ExitCode::from(code)
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            std::process::ExitCode::from(2)
         }
     }
 }
@@ -438,4 +420,17 @@ pub fn summary(res: &Map<String, Value>) -> String {
         .find(|x| !x.is_empty())
         .unwrap_or("the functions have no typed signatures (add #: signatures for memory safety)");
     format!("{what}; memory safety not established: {note}")
+}
+
+/// `--strategy dag` when the shared-graph checkers did not accept (or do not apply): a
+/// rejection, without the path checker.
+pub(crate) fn dag_only_rejects(res: &mut Map<String, Value>) -> u8 {
+    res.insert("verdict".into(), json!("reject"));
+    res.insert(
+        "why".into(),
+        json!(
+            "--strategy dag: the shared-graph checkers did not accept (straight-line pairs only)"
+        ),
+    );
+    1
 }

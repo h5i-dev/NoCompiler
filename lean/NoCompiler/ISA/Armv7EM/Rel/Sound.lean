@@ -1696,6 +1696,7 @@ theorem sym_sound (prof : Profile) : Rel.Gen.Sym (mach prof) (isa prof) where
   ra_lt := by dsimp [isa]; decide
   sp_lt := by dsimp [isa]; decide
   inDom_iff := fun _ _ => decide_eq_true_iff
+  calls_ok h := by simp [isa] at h
   cutOk_sound := by
     intro ρ σL σR uL uR hcut hL hR
     simp only [isa, cutOk, Bool.and_eq_true, beq_iff_eq] at hcut

@@ -1,5 +1,5 @@
-import NoCompiler.Rel.Replacement.Mixed.AArch64Elf
-import NoCompiler.Rel.Replacement.Mixed.Addr
+import NoCompiler.Rel.Replacement.Mixed.Elf.AArch64
+import NoCompiler.Rel.Replacement.Mixed.Address.Basic
 import NoCompiler.Rel.Replacement.Mixed.Instance
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas

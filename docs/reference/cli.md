@@ -7,21 +7,20 @@
 | Group | Commands | What it does |
 | --- | --- | --- |
 | `safe` | `check`, `prove` | memory safety of typed assembly (one file, or several linked by direct calls) |
-| `equiv` | `check`, `infer`, `prove`, `export` | equivalence or refinement of an original and a candidate at every scope ([scopes](#equivalence-scopes)) |
+| `equiv` | `check`, `prove`, `cert …` | equivalence or refinement of an original and a candidate at every scope ([scopes](#equivalence-scopes)); `cert` works on certificates |
 | `typed` | `skeleton`, `annotate`, `verify-text`, `image-proof` | turn a compiled function into typed assembly tied to the object's bytes; `image-proof` exports a linked address range as a Lean module |
-| `proof` | `export`, `check`, `inspect` | Lean artifacts: export definitions and open obligations, check a hand proof, show a theorem's statement and axioms |
-| `export` | | Lean definitions of a program's region (and a candidate) bound to the ELF bytes, for proofs written against the library ([guide](../guides/lean-library.md)), whatever the checkers say |
+| `proof` | `export`, `check`, `inspect` | Lean artifacts: export definitions and open obligations (`-o OUT.lean`: a program's region, and a candidate, bound to the ELF bytes, for proofs written against the library ([guide](../guides/lean-library.md)); `--modules`: the replacement modules unbuilt), check a hand proof, show a theorem's statement and axioms |
 | `compile` | | C, C++ or Rust → checked RV64, AArch64 or Thumb-2 code ([guide](../guides/compile.md)) |
 | `analyze` | `info`, `funcs`, `disasm`, `decompile`, `diff`, … | the binary analysis toolkit; nothing it computes is an input to a proof |
 
 The verbs mean the same in every group:
 
 - **`check`**: the fast Rust checker. Success is *checker-accepted*: it trusts the checker's implementation and never claims a proof.
-- **`infer`**: a search (certificates, invariants). Its output is a candidate, checked later.
+- **`cert infer`**: a search for a certificate. Its output is a candidate, checked later.
 - **`prove`**: a Lean proof. Exit 0 only when the theorem is established (built, checked, axiom report clean); anything else is a non-zero exit with the reason.
 - **`export`**: the Lean definitions and the obligations still open, without proving them.
 
-Shared option names: `--target`, `--image`, `--certificate`, `--timeout`, `--mem`, `--json`. Strategy flags (`--no-dag`, `--infer`, `--bv`, …) choose how a proof is searched for; the report's theorem and its class (`partial`, `total`, `total-left`) state what was proved.
+Shared option names: `--target`, `--image`, `--certificate`, `--timeout`, `--mem`, `--json`. Strategy options (`--strategy auto|dag|path|bitvector`, `--infer`, …) choose how a proof is searched for; the report's theorem and its class (`partial`, `total`, `total-left`) state what was proved.
 
 ## Proof modes
 
@@ -32,7 +31,7 @@ Every `prove` command runs the checker's final evaluation with `native_decide` /
 - `safe check` and `safe prove` read typed assembly ([syntax](syntax.md)); for Thumb-2 also Lean `Armv7em.Fn` modules (`.lean`). The target comes from `--target riscv64|aarch64|thumb` (aliases `thumbv7em`, `armv7em`, `armv7m`, `cortex-m`), else from the ELF header of `--image`, else from the source; RV64 is the fallback.
 - Several files are checked as one group: each file is parsed separately (local labels keep their scope), repeated declarations must agree, each safe declaration needs a definition in the group, and duplicate definitions and cycles through safe functions are rejected.
 - Against a linked executable: `--image LINKED.elf --export-lean OUT.lean` (all ISAs). `--certs` also checks recorded per-point certificates and writes `OUT.lean.certs.lean`. Without `--image`, `safe prove FILE.s[:F1,F2]` proves each RV64 function on its own.
-- `equiv check` / `equiv prove` take two `FILE.s[:FUNCTION]` or linked `FILE.elf:FUNCTION` / `FILE.elf:START:END` inputs (ELF64 RV64/AArch64, ELF32 Thumb-2; the Thumb bit of a function symbol is dropped). `--target` resolves ambiguous assembly. `equiv check --left FILE:ENTRY:SIZE --right …` and `equiv infer` work on linked RV64 ranges (decimal or `0x` numbers).
+- `equiv check` / `equiv prove` take two `FILE.s[:FUNCTION]` or linked `FILE.elf:FUNCTION` / `FILE.elf:START:END` inputs (ELF64 RV64/AArch64, ELF32 Thumb-2; the Thumb bit of a function symbol is dropped). `--target` resolves ambiguous assembly. `equiv cert infer --left FILE:ENTRY:SIZE --right …` proposes a certificate for two linked RV64 ranges (decimal or `0x` numbers).
 
 ```sh
 nocompiler safe check a.s b.s                                            # a group of files
@@ -48,12 +47,11 @@ nocompiler safe prove --target aarch64 a.s b.s --image linked.elf --export-lean 
 | `safe prove` | the selected proofs succeeded | a proof was not established | unreadable source, unknown function, result-file error | |
 | `typed verify-text` | `matches` | `differs` | invalid input | |
 | `equiv check` | `checker-accepted` | `unknown` | unreadable sources, linked-range load error | |
-| `equiv infer` | candidates found | no candidates | linked-range load error | |
+| `equiv cert infer` | candidates found | no candidates | linked-range load error | |
 | `equiv prove` | `proved` | `unknown`, `not-established`, `proof-mode-mismatch` | unreadable or mismatched inputs, bad output registers, unsupported options | **4** `unsupported`, **5** `resource-limit`, **6** `tool-error` |
-| `equiv export` | `generated` | | invalid input | **4** `unsupported`, **6** `tool-error` |
 | `proof check` | `proved` | `not-established` (with `reason`) | invalid input | **5** timeout/memory, **6** tool error |
 | `proof inspect` | `inspected` | Lean did not reach the audit | invalid input | |
-| `proof export` | `exported` | | invalid input, no candidate | |
+| `proof export` | `exported` (`generated` with `--modules`) | | invalid input, no candidate | **4** `unsupported`, **6** `tool-error` (`--modules`) |
 
 Usage errors exit **2**; `--help` exits **0**.
 
@@ -67,11 +65,11 @@ Usage errors exit **2**; `--help` exits **0**.
 
 **`typed verify-text --json`**: `matches` or `differs`, with rules and line numbers. It only ties the text to the object; it proves nothing about the contract.
 
-**`equiv check --json` / `equiv infer --json`**: `check` lists its reasons and the lemmas it used (the straight-line range checker may rely on user-supplied facts and assumed lemmas). `infer` reports a sampled divergence when it sees one; without `--json` it prints certificate text.
+**`equiv check`**: the checker's verdict on two functions, without a Lean theorem (`checker-accepted` at best). **`equiv cert infer --json`** reports a sampled divergence when it sees one; without `--json` it prints certificate text.
 
 **`equiv prove`**: one versioned JSON object.
 - Read `status` first: `proved` means a Lean theorem; `checker-accepted` means checker evidence only (that is `equiv check`).
-- `scope` (`function`, `region`, `program`, `deployment`) and `property` (`equivalence`, `refinement`) say what the theorem is about ([scopes](#equivalence-scopes)); the proof class (`partial`, `total`, `total-left`) and the `mode` (`native` or `kernel`) say how. `--kernel` on `equiv prove` is `--kernel-only` for that command: a theorem not in kernel mode is then `proof-mode-mismatch`.
+- `scope` (`function`, `region`, `program`, `deployment`) and `property` (`equivalence`, `refinement`) say what the theorem is about ([scopes](#equivalence-scopes)); the proof class (`partial`, `total`, `total-left`) and the `mode` (`native` or `kernel`) say how. With `--kernel-only` a theorem not in kernel mode is `proof-mode-mismatch`.
 - If the checker accepts but Lean does not establish the theorem, `checker_verdict: accept` and `verdict: not-proved` distinguish the two stages, and `proof_failure` names the stage and reason.
 - `--sides` reports the linked images and labels only. Memory cap per job: 4 GiB (`--mem` or `REL_MEM`).
 
@@ -158,13 +156,13 @@ nocompiler equiv check examples/rel/sum.s examples/rel/sum_wrong.s             #
 | `--cert FILE` | use this certificate |
 | `--infer rust\|lean` | the certificate proposer (RV64 defaults to Rust, AArch64 and Thumb-2 to Lean) |
 | `--lemmas FILE.lem` | rewrite lemmas; its `(goal …)` items are path-checker goals proved by hand (`--goal-secs N`, `--goal-rounds N`) |
-| `--no-dag`, `--region REG:OFF:LEN[:ro]` | skip the shared-graph checkers; memory regions for them |
-| `--bv`, `--sext REGS`, `--range r:lo:hi` | RV64 loop-free bit-vector checker; sign-extended 32-bit arguments; signed entry ranges |
+| `--strategy auto\|dag\|path\|bitvector` | the checker: `auto` (default) tries the shared-graph checker, then the path checker; `dag` only the shared graph; `path` only the path checker; `bitvector` the RV64 loop-free bit-vector checker |
+| `--region REG:OFF:LEN[:ro]` | memory regions for the shared-graph checker |
+| `--sext REGS`, `--range r:lo:hi` | sign-extended 32-bit arguments; signed entry ranges |
 | `--target riscv64\|aarch64\|thumb` | force the target (otherwise from the ELF or the source) |
-| `--kernel` | kernel-only proofs for this command |
-| `--keep DIR`, `--mem`, `--timeout` | keep generated files; limits |
+| `--keep DIR`, `--mem`, `--timeout` | keep generated files; limits (each checker stage gets a share of `--timeout`) |
 
-Other subcommands: `equiv cert to-text|to-lean|explain FILE` (convert or explain a certificate), `equiv link FILE.s[:fn] DIR` (assemble and link, print `ELF:ENTRY:SIZE`), `equiv solvers`, `equiv lemmas`, `equiv sig FILE.s`.
+Certificates: `equiv cert infer` (propose one for two linked ranges), `equiv cert explore CERT --elf ELF --side L|R [--block N] [--exit-cert C2]` (run one side of a replay certificate), `equiv cert replay` (a replay bundle for a linked range, checked in Lean), `equiv cert explain FILE`, `equiv cert convert --to lean|text FILE`, `equiv cert refute FILE`. Developer tools are under the hidden `equiv dev` (`segment`, `link`, `sig`, `solvers`, `lemmas`, `fn-mask`, `addr-origins`, `check-ranges`).
 
 ## Equivalence scopes
 
@@ -175,12 +173,12 @@ nocompiler equiv prove ORIG.s[:FN] CAND.s[:FN]                       # two funct
 nocompiler equiv prove ORIG.elf CAND.s --function F[,G…]             # the program with F, G replaced
 nocompiler equiv prove ORIG.elf CAND.elf --function F                # F bound to the two files
 nocompiler equiv prove ORIG.elf CAND.elf --certificate MODULE        # two programs, launch/reset to exit
-nocompiler equiv export ORIG.elf CAND.s --function F                 # the Lean modules, not built
+nocompiler proof export ORIG.elf CAND.s --function F --modules      # the Lean modules, not built
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--scope function\|program\|deployment` | the least the statement must cover; default: whatever the inputs give. Inputs that cannot give it are `invalid-input` before any proof runs |
+| `--scope function\|region\|program\|deployment` | the least the statement must cover; default: whatever the inputs give. Inputs that cannot give it are `invalid-input` before any proof runs |
 | `--function F[,G…]` | the functions of ORIG the candidate replaces, by symbol or `0xSTART:0xEND`; one candidate per function, in order (`CAND1.s,CAND2.s`). With a candidate ELF the same symbol is taken there, or the one after `=` (`F=G`, `F=0xSTART:0xEND` for a stripped file) |
 | `--property equivalence\|refinement` | the relation; default `equivalence` where it is defined. Deployment results are refinement; `--property equivalence` refuses them |
 | `--region-proof F=Module.theorem` | a hand-written region theorem for F in place of the checker |
@@ -199,13 +197,13 @@ flowchart TD
   R1 --> DEP[scope program / deployment: refinement under listed assumptions]
 ```
 
-Two functions go to the relational checker. Anything else goes to the replacement route, which composes a region theorem per replaced function with the unchanged context ([replacement](../specification/replacement.md)). The ISA comes from the ORIG ELF header. `equiv export` writes the same generated modules without building them.
+Two functions go to the relational checker. Anything else goes to the replacement route, which composes a region theorem per replaced function with the unchanged context ([replacement](../specification/replacement.md)). The ISA comes from the ORIG ELF header. `proof export --modules` writes the same generated modules without building them.
 
 The JSON report has:
 - `scope`: `function` (two functions, from sources or bound to linked ELFs), `region` (a replaced region in its unchanged context), `program` (the run of the whole linked program) or `deployment` (from launch or reset to exit, under the start-up model);
 - `property`: `equivalence` or `refinement`;
-- `route`: `region-replacement` (one RV64 function, launch to exit), `multi-region`, `certificate` (AArch64, Thumb-2), `elf-binding` (two functions bound to the files), `in-place`, `typed-replacement` (two typed RV64 functions);
+- `route`: `region-replacement` (one RV64 function, launch to exit), `multi-region`, `certificate` (AArch64, Thumb-2), `elf-binding` (two functions bound to the files), `in-place`, `typed-replacement` (two typed RV64 functions, `--scope region`);
 - `assumptions`: what the theorem still assumes, each `{name, kind, statement}`; `kind` is `input-precondition`, `deployment`, `environment`, `original-program-obligation`, `candidate-obligation` or `checked-by-tool` ([the classes](../specification/replacement.md)), and `statement` is the Lean hypothesis;
-- `status`: `proved`, `generated` (`equiv export`), or a failure status (`invalid-input`, `not-established`, `unsupported`, …).
+- `status`: `proved`, `generated` (`proof export --modules`), or a failure status (`invalid-input`, `not-established`, `unsupported`, …).
 
 On the `typed-replacement` route (two typed RV64 functions with total signatures) the theorem `RelCheck.verified_replacement` assumes only the original's entry condition and gives: the candidate's precondition holds; both runs finish and all finished runs agree; the candidate runs under the original's permissions and meets the original's postcondition. The proof is about the decoded words of the selected symbols; the CLI hashes those bytes and re-checks them before reporting success. Relinking, deployment and the loader are out of scope.

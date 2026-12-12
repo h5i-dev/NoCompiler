@@ -115,6 +115,18 @@ pub struct Frame {
     pub slots: Vec<i128>,
     /// (offset, length) from the lowered `sp`.
     pub addr: Vec<(i128, i128)>,
+    /// A split prologue (`split P`): `addi sp, sp, -P`, then `addi sp, sp, -(size - P)`; 0: one
+    /// step.
+    pub pre: i128,
+}
+
+impl Frame {
+    /// `k` (from the current `sp`, at depth `d`) is a save slot (the Lean `Frame.slotOk`): at
+    /// the full depth, or at the split's first depth, where the slots sit `size - pre` higher.
+    pub fn slot_ok(&self, d: i128, k: i128) -> bool {
+        (d == self.size || (self.pre != 0 && d == self.pre))
+            && self.slots.contains(&(k + (self.size - d)))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -195,6 +207,7 @@ pub fn formula(f: &SFormula, scope: &Scope) -> Result<Formula, String> {
             Formula::negate(formula(a, scope)?),
             formula(b, scope)?,
         ]),
+        SFormula::Mul(z, x, y) => Formula::Mul(lin(z, scope)?, lin(x, scope)?, lin(y, scope)?),
     })
 }
 
@@ -674,6 +687,7 @@ pub fn resolve_for(
                 size: fr.size,
                 slots: fr.slots.clone(),
                 addr: fr.addr.clone(),
+                pre: fr.pre,
             };
             check_frame(&f, stack)?;
             Some(f)
@@ -711,6 +725,12 @@ fn check_frame(f: &Frame, stack: i128) -> Result<(), String> {
     }
     if f.size > stack {
         return Err(format!("frame size {} exceeds 'stack {}'", f.size, stack));
+    }
+    if f.pre != 0 && (f.pre < 0 || f.pre >= f.size || f.pre % 16 != 0) {
+        return Err(format!(
+            "frame split {} must be a positive multiple of 16 below the size {}",
+            f.pre, f.size
+        ));
     }
     let mut ranges: Vec<(i128, i128)> = Vec::new();
     for k in &f.slots {

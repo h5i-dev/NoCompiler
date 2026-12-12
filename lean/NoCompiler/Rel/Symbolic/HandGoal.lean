@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import Std.Tactic.BVDecide
 
 /-! # Hand-supplied lemmas and goals: tactics

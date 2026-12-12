@@ -51,7 +51,7 @@ pub struct CheckerOptions {
     #[arg(long, value_name = "DIR")]
     pub lean_dir: Option<String>,
     /// Also export the functions the checker rejected (definitions only), for hand-written
-    /// region proofs (`proof export`, `l4 --region-proof`, which call `safe check` with it).
+    /// region proofs (`proof export`, `equiv prove --region-proof`, which call `safe check` with it).
     #[arg(long, hide = true, requires = "export_lean")]
     pub export_rejected: bool,
 }

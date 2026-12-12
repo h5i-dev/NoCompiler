@@ -1,6 +1,6 @@
 import NoCompiler.Shared.BV
 import NoCompiler.Shared.MOp
-import NoCompiler.Rel.Symbolic.NormSound
+import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 
 /-! Translate width-polymorphic integer micro-expressions to Gen word terms. -/
 namespace NoCompiler.Generic.Rel
