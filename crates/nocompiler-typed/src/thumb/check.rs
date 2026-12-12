@@ -1,18 +1,20 @@
 //! Lower the Thumb profile and check it with the shared point walker.
 
 use super::parse::{AddrMode, Cond, Func, Instr, it_conditions};
-use crate::cfg::{Step, check_points};
-use crate::diagnostic::{CheckError, Rule};
-use crate::isa::Reg;
-use crate::point::{Point, StackSlots, slots_after_write};
-use crate::program::{ContractFailure, ContractGoal, changed_preserved, check_register_contract};
-use crate::sig::{CapKind, Sig, SigCap};
-use crate::syntax::Mode;
-use crate::target::Target;
-use crate::transfer::{
+use crate::checker::cfg::{Step, check_points};
+use crate::checker::diagnostic::{CheckError, Rule};
+use crate::checker::point::{Point, StackSlots, slots_after_write};
+use crate::checker::program::{
+    ContractFailure, ContractGoal, changed_preserved, check_register_contract,
+};
+use crate::checker::transfer::{
     Access, AccessProof, AddSub, CapabilityValidity, Indexing, Operand, capability_facts,
     equal_modulo,
 };
+use crate::language::sig::{CapKind, Sig, SigCap};
+use crate::language::syntax::Mode;
+use crate::rv64::isa::Reg;
+use crate::target::Target;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, Var};
 use nocompiler_logic::integer::checked::omega::{self, QueryPolicy};
@@ -24,7 +26,7 @@ const LR: u8 = 14;
 const PC: u8 = 15;
 const KEPT: [u8; 10] = [LR, 4, 5, 6, 7, 8, 9, 10, 11, SP];
 
-type Owned = crate::point::HeldCapability<Var, Option<usize>>;
+type Owned = crate::checker::point::HeldCapability<Var, Option<usize>>;
 pub(super) type Ty =
     Point<BTreeMap<u8, Lin>, Formula, StackSlots<i128, ()>, Owned, Option<Compare>>;
 
@@ -80,7 +82,10 @@ fn condition(state: &Ty, base: &[Formula], cond: Cond) -> Option<(Formula, Formu
             } else {
                 congruence(a, b)?
             };
-            Some(crate::transfer::branch_guards(equal, cond == Cond::Eq))
+            Some(crate::checker::transfer::branch_guards(
+                equal,
+                cond == Cond::Eq,
+            ))
         }
         Cond::Cs | Cond::Cc if bounded => Some(if cond == Cond::Cs {
             (Formula::le(b, a)?, Formula::lt(a, b)?)
@@ -160,7 +165,7 @@ fn conditional_edges(
     guards: Option<(Formula, Formula)>,
 ) -> Step<Ty, Ty> {
     let (yes, no) = guards.map_or((None, None), |(yes, no)| (Some(yes), Some(no)));
-    Step::Edges(crate::transfer::branch(
+    Step::Edges(crate::checker::transfer::branch(
         state,
         [(target, yes), (fallthrough, no)],
         &[],
@@ -189,7 +194,7 @@ fn memory_address(
         ),
         _ => return None,
     };
-    let (address, writeback) = crate::transfer::address(
+    let (address, writeback) = crate::checker::transfer::address(
         state.regs.get(&base)?.clone(),
         &offset,
         indexing,
@@ -225,14 +230,21 @@ fn preserves_readonly_fields(
             return true;
         };
         let writes = std::iter::once((start, end));
-        let apart =
-            |goal: &Formula| prove(crate::transfer::guarded_fact(&clause.guard, goal.clone()));
-        crate::transfer::fields_unaffected(base, fields, writes, apart)
+        let apart = |goal: &Formula| {
+            prove(crate::checker::transfer::guarded_fact(
+                &clause.guard,
+                goal.clone(),
+            ))
+        };
+        crate::checker::transfer::fields_unaffected(base, fields, writes, apart)
             .is_some_and(|kept| kept.len() == fields.len())
             && u8s.keys().all(|&offset| {
                 base.add_const(offset)
                     .and_then(|byte| {
-                        crate::transfer::ranges_apart((start, end), (&byte, &byte.add_const(1)?))
+                        crate::checker::transfer::ranges_apart(
+                            (start, end),
+                            (&byte, &byte.add_const(1)?),
+                        )
                     })
                     .is_some_and(|goal| apart(&goal))
             })
@@ -347,7 +359,7 @@ fn retained_fields<'a>(
                 return None;
             };
             Some(
-                crate::transfer::fields_unaffected(base, fields, writes.clone(), |goal| {
+                crate::checker::transfer::fields_unaffected(base, fields, writes.clone(), |goal| {
                     entails(state, facts, goal)
                 })
                 .map(|fields| (cap.id, fields)),
@@ -370,9 +382,14 @@ fn write_fields(
     if let Some(value) = value.filter(|_| matches!(width, 1 | 2 | 4)) {
         let mut fresh = || Lin::var(names.fresh("q"));
         let mut slice = |value, offset, width| {
-            crate::transfer::byte_slice(value, offset, width, &mut fresh, &mut derived, |goal| {
-                entails(state, facts, goal)
-            })
+            crate::checker::transfer::byte_slice(
+                value,
+                offset,
+                width,
+                &mut fresh,
+                &mut derived,
+                |goal| entails(state, facts, goal),
+            )
         };
         for cap in &state.caps {
             let CapKind::Bytes {
@@ -580,7 +597,7 @@ fn match_owned(
             entails(
                 state,
                 base,
-                &crate::transfer::guarded_fact(&clause.guard, goal),
+                &crate::checker::transfer::guarded_fact(&clause.guard, goal),
             )
         };
         let cap = state.caps.iter().find(|cap| {
@@ -590,7 +607,7 @@ fn match_owned(
                 && entails(
                     state,
                     base,
-                    &crate::transfer::guarded_fact(&cap.guard, clause.guard.clone()),
+                    &crate::checker::transfer::guarded_fact(&cap.guard, clause.guard.clone()),
                 )
                 && match (&cap.kind, &clause.kind) {
                     (CapKind::Token(a), CapKind::Token(b)) => a == b,
@@ -640,7 +657,7 @@ fn call(
     entry_sp: &Lin,
     line: usize,
 ) -> Result<(), CheckError> {
-    crate::program::check_partial_call(caller, callee, line, &callee.name)?;
+    crate::checker::program::check_partial_call(caller, callee, line, &callee.name)?;
     let error = |rule, message| CheckError::new(rule, line, message);
     let prove = |goal: &Formula| entails(state, base, goal);
     let le = |a: &Lin, b: &Lin| Formula::le(a, b).is_some_and(|g| prove(&g));
@@ -664,7 +681,7 @@ fn call(
             )
         })?;
     let mut input = BTreeMap::new();
-    crate::point::seed_bindings(
+    crate::checker::point::seed_bindings(
         &mut input,
         &callee.params,
         callee
@@ -740,12 +757,13 @@ fn call(
             .guard
             .map_lin(&mut |e| e.subst_all(&input))
             .ok_or_else(invalid)?;
-        let under_guard = |goal| prove(&crate::transfer::guarded_fact(&guard, goal));
+        let under_guard = |goal| prove(&crate::checker::transfer::guarded_fact(&guard, goal));
         if under_guard(Formula::False) {
             continue;
         }
         let (address, length, end) =
-            crate::transfer::instantiated_range(address, len, &input).ok_or_else(invalid)?;
+            crate::checker::transfer::instantiated_range(address, len, &input)
+                .ok_or_else(invalid)?;
         let valid = Formula::and(vec![
             Formula::Ge(address.clone()),
             Formula::Ge(length.clone()),
@@ -771,9 +789,10 @@ fn call(
             };
             if held_mode.permits(*mode) {
                 let limit = base.add(len).ok_or_else(invalid)?;
-                let bounds =
-                    crate::transfer::loan_bounds(&address, &length, &end, base, &limit, false)
-                        .ok_or_else(invalid)?;
+                let bounds = crate::checker::transfer::loan_bounds(
+                    &address, &length, &end, base, &limit, false,
+                )
+                .ok_or_else(invalid)?;
                 let mut requirements = vec![held_guard.clone(), bounds];
                 let shift = address.sub(base).and_then(|diff| diff.as_const());
                 if !fields.is_empty() || !u8s.is_empty() {
@@ -810,7 +829,7 @@ fn call(
                     Formula::le(&end, other_start).ok_or_else(invalid)?,
                     Formula::le(other_end, &address).ok_or_else(invalid)?,
                 ]);
-                if !under_guard(crate::transfer::guarded_fact(other_guard, apart)) {
+                if !under_guard(crate::checker::transfer::guarded_fact(other_guard, apart)) {
                     return Err(error(Rule::CallCap, "callee mutable borrows may overlap"));
                 }
             }
@@ -824,13 +843,14 @@ fn call(
         loans.push((address, end, *mode, guard));
     }
 
-    let slots = crate::point::stable_slots(&state.slots.wide, std::iter::empty(), |offset| {
-        entry_sp
-            .add_const(offset)
-            .is_some_and(|address| le(sp, &address))
-    });
+    let slots =
+        crate::checker::point::stable_slots(&state.slots.wide, std::iter::empty(), |offset| {
+            entry_sp
+                .add_const(offset)
+                .is_some_and(|address| le(sp, &address))
+        });
     let overflow = || error(Rule::Syntax, "overflow in call result");
-    let (regs, output) = crate::program::call_registers(
+    let (regs, output) = crate::checker::program::call_registers(
         names,
         callee,
         input,
@@ -872,10 +892,10 @@ fn call(
         .map(|(start, end, _, _)| (start, end))
         .chain(taken_ranges.iter().map(|(start, end)| (*start, end)));
     let retained = retained_fields(state, base, writes).ok_or_else(overflow)?;
-    crate::program::restore_borrowed_fields(&mut state.caps, callee, &output, retained)
+    crate::checker::program::restore_borrowed_fields(&mut state.caps, callee, &output, retained)
         .ok_or_else(overflow)?;
-    crate::program::remove_taken(&mut state.caps, taken);
-    for clause in crate::program::given_capabilities(callee, &output) {
+    crate::checker::program::remove_taken(&mut state.caps, taken);
+    for clause in crate::checker::program::given_capabilities(callee, &output) {
         let clause = clause.ok_or_else(overflow)?;
         if let Some(fact) = capability_facts(
             &clause.guard,
@@ -964,7 +984,7 @@ pub(super) fn function(
                     .ok_or_else(invalid)?
                     .to_vec();
                 facts.push(Formula::le(&Lin::konst(offset + 1), len).ok_or_else(invalid)?);
-                base.push(crate::transfer::guarded_fact(
+                base.push(crate::checker::transfer::guarded_fact(
                     &clause.guard,
                     Formula::and(facts),
                 ));
@@ -1016,9 +1036,9 @@ pub(super) fn function(
         })
         .collect::<Result<Vec<_>, CheckError>>()?;
     check_it_blocks(func, &successors)?;
-    let layout = crate::cfg::interval_layout(successors, |_, _| Ok::<_, CheckError>(()))?;
-    let spans = crate::cfg::loop_spans(&layout.bodies, |index| index);
-    if let Some(head) = crate::cfg::crossing_loop(&spans) {
+    let layout = crate::checker::cfg::interval_layout(successors, |_, _| Ok::<_, CheckError>(()))?;
+    let spans = crate::checker::cfg::loop_spans(&layout.bodies, |index| index);
+    if let Some(head) = crate::checker::cfg::crossing_loop(&spans) {
         return Err(error(
             Rule::Cfg,
             func.instrs[head].line,
@@ -1042,7 +1062,7 @@ pub(super) fn function(
     for (index, p) in func.instrs.iter().enumerate() {
         let annotation = match (layout.bodies.get(&index), p.annots.as_slice()) {
             (None, []) => continue,
-            (Some(_), [(_, crate::syntax::Annot::Inv(inv))]) if inv.is_loop => inv,
+            (Some(_), [(_, crate::language::syntax::Annot::Inv(inv))]) if inv.is_loop => inv,
             _ => {
                 return Err(error(
                     Rule::LoopInv,
@@ -1056,9 +1076,9 @@ pub(super) fn function(
             .iter()
             .filter(|(var, _)| sig.params.contains(var))
             .map(|(&var, name)| (name.clone(), var))
-            .collect::<crate::sig::Scope>();
-        let vars = crate::sig::bind_point_variables(&annotation.vars, &mut scope, names);
-        let (mut facts, measure) = crate::sig::point_constraints(annotation, &scope)
+            .collect::<crate::language::sig::Scope>();
+        let vars = crate::language::sig::bind_point_variables(&annotation.vars, &mut scope, names);
+        let (mut facts, measure) = crate::language::sig::point_constraints(annotation, &scope)
             .map_err(|msg| CheckError::new(Rule::LoopInv, p.line, msg))?;
         if measure.is_none() && !sig.partial {
             return Err(error(
@@ -1067,7 +1087,7 @@ pub(super) fn function(
                 "missing decreases measure",
             ));
         }
-        let binding = |binding: &crate::syntax::SRegTy, facts: &mut Vec<Formula>| {
+        let binding = |binding: &crate::language::syntax::SRegTy, facts: &mut Vec<Formula>| {
             let expr = binding.expr.as_ref().ok_or_else(|| {
                 error(
                     Rule::LoopInv,
@@ -1075,10 +1095,10 @@ pub(super) fn function(
                     "an invariant binding needs an affine expression",
                 )
             })?;
-            let value = crate::sig::lin(expr, &scope)
+            let value = crate::language::sig::lin(expr, &scope)
                 .map_err(|msg| CheckError::new(Rule::LoopInv, p.line, msg))?;
             if let Some(range) = binding.range {
-                facts.push(crate::sig::range_fact(range, &value));
+                facts.push(crate::language::sig::range_fact(range, &value));
             }
             Ok(value)
         };
@@ -1116,7 +1136,7 @@ pub(super) fn function(
                 clauses
                     .iter()
                     .map(|clause| {
-                        let cap = crate::sig::cap(clause, &scope)
+                        let cap = crate::language::sig::cap(clause, &scope)
                             .map_err(|msg| CheckError::new(Rule::LoopInv, p.line, msg))?;
                         if !matches!(
                             cap.kind,
@@ -1148,7 +1168,7 @@ pub(super) fn function(
         }
         invariants.insert(
             index,
-            crate::point::Annotation {
+            crate::checker::point::Annotation {
                 state: Ty {
                     regs,
                     facts,
@@ -1176,14 +1196,14 @@ pub(super) fn function(
             incoming,
             |_, ann, source| {
                 let mut subst = BTreeMap::new();
-                crate::point::seed_bindings(
+                crate::checker::point::seed_bindings(
                     &mut subst,
                     &ann.bound,
                     ann.state.regs.iter().filter_map(|(reg, expected)| {
                         source.regs.get(reg).map(|actual| (expected, actual))
                     }),
                 );
-                crate::point::seed_bindings(
+                crate::checker::point::seed_bindings(
                     &mut subst,
                     &ann.bound,
                     ann.state.slots.wide.iter().filter_map(|(slot, expected)| {
@@ -1196,11 +1216,14 @@ pub(super) fn function(
                 Ok(subst)
             },
             |_, ann, source, subst| {
-                crate::point::check_bindings(&source.regs, &ann.state.regs, subst, |a, b| {
-                    equivalent(source, &base, a, b)
-                })
+                crate::checker::point::check_bindings(
+                    &source.regs,
+                    &ann.state.regs,
+                    subst,
+                    |a, b| equivalent(source, &base, a, b),
+                )
                 .map_err(|_| fail())?;
-                crate::point::check_bindings(
+                crate::checker::point::check_bindings(
                     &source.slots.wide,
                     &ann.state.slots.wide,
                     subst,
@@ -1249,8 +1272,13 @@ pub(super) fn function(
                         .guard
                         .map_lin(&mut |e| e.subst_all(subst))
                         .ok_or_else(fail)?;
-                    let implies =
-                        |fact| entails(source, &base, &crate::transfer::guarded_fact(&guard, fact));
+                    let implies = |fact| {
+                        entails(
+                            source,
+                            &base,
+                            &crate::checker::transfer::guarded_fact(&guard, fact),
+                        )
+                    };
                     if !implies(actual.guard.clone()) {
                         return Err(fail());
                     }
@@ -1273,7 +1301,7 @@ pub(super) fn function(
                         }
                     }
                 }
-                crate::point::check_facts(&ann.state.facts, subst, |fact| {
+                crate::checker::point::check_facts(&ann.state.facts, subst, |fact| {
                     entails(source, &base, fact)
                 })
                 .map_err(|_| fail())
@@ -1287,7 +1315,7 @@ pub(super) fn function(
         layout.order,
         count,
         entry,
-        crate::cfg::PointPolicy {
+        crate::checker::cfg::PointPolicy {
             point: &mut |(names, loop_caps), index, incoming| {
                 let state = match incoming.as_slice() {
                     [] => None,
@@ -1317,11 +1345,11 @@ pub(super) fn function(
                     }
                     [state] => Some(state.clone()),
                     [first, peers @ ..] => {
-                        let caps = crate::point::join_capabilities(
+                        let caps = crate::checker::point::join_capabilities(
                             &first.caps,
                             peers.iter().map(|point| point.caps.as_slice()),
                             |a, b| a.id == b.id,
-                            crate::point::merge_capability,
+                            crate::checker::point::merge_capability,
                         );
                         if caps.len() != first.caps.len()
                             || peers.iter().any(|point| point.caps.len() != caps.len())
@@ -1334,7 +1362,7 @@ pub(super) fn function(
                         }
                         let (facts, wide) = first.join_facts_and_slots(peers, |fact| fact);
                         Some(Ty {
-                            regs: crate::point::join_sparse_registers(
+                            regs: crate::checker::point::join_sparse_registers(
                                 &first.regs,
                                 peers.iter().map(|p| &p.regs),
                                 |_| names.fresh("x"),
@@ -1342,7 +1370,7 @@ pub(super) fn function(
                             facts,
                             caps,
                             slots: StackSlots { wide, narrow: () },
-                            extra: crate::point::agreed(
+                            extra: crate::checker::point::agreed(
                                 &first.extra,
                                 peers.iter().map(|p| &p.extra),
                             )
@@ -1488,7 +1516,7 @@ pub(super) fn function(
                             } else {
                                 Formula::Dvd(WORD, value.clone())
                             };
-                            crate::transfer::branch_guards(zero, !nz)
+                            crate::checker::transfer::branch_guards(zero, !nz)
                         });
                         return Ok(conditional_edges(&state, target, index + 1, guards));
                     }
@@ -1536,7 +1564,8 @@ pub(super) fn function(
                         let callee = signatures
                             .get(target)
                             .filter(|sig| {
-                                sig.kind == crate::syntax::FnKind::Safe && supported_signature(sig)
+                                sig.kind == crate::language::syntax::FnKind::Safe
+                                    && supported_signature(sig)
                             })
                             .ok_or_else(|| {
                                 error(
@@ -1555,9 +1584,10 @@ pub(super) fn function(
                                 "movt requires a constant prior register value",
                             )
                         })?;
-                        state
-                            .regs
-                            .insert(*rd, crate::transfer::replace_halfword(old, *imm, 16, true));
+                        state.regs.insert(
+                            *rd,
+                            crate::checker::transfer::replace_halfword(old, *imm, 16, true),
+                        );
                     }
                     Instr::CmpImm { rn, imm } => {
                         state.extra = state.regs.get(rn).map(|left| Compare {
@@ -1632,11 +1662,12 @@ pub(super) fn function(
                         }
                         let value = Lin::var(names.fresh("x"));
                         let extension = if *signed {
-                            crate::transfer::LoadExtension::Word
+                            crate::checker::transfer::LoadExtension::Word
                         } else {
-                            crate::transfer::LoadExtension::Zero
+                            crate::checker::transfer::LoadExtension::Zero
                         };
-                        let (_, bound) = crate::transfer::load_limits(4, *width as i128, extension);
+                        let (_, bound) =
+                            crate::checker::transfer::load_limits(4, *width as i128, extension);
                         state
                             .facts
                             .splice(0..0, Formula::unsigned_bounds(&value, bound).unwrap());
@@ -1810,7 +1841,7 @@ pub(super) fn function(
                     ));
                 }
                 let mut output = BTreeMap::new();
-                crate::point::seed_bindings(
+                crate::checker::point::seed_bindings(
                     &mut output,
                     &sig.out_vars,
                     sig.outs.iter().filter_map(|(r, expected)| {
@@ -1840,7 +1871,7 @@ pub(super) fn function(
                         }
                     }
                 }
-                crate::point::seed_bindings(
+                crate::checker::point::seed_bindings(
                     &mut output,
                     &sig.out_vars,
                     fields
@@ -1856,7 +1887,7 @@ pub(super) fn function(
                             entails(
                                 &state,
                                 &base,
-                                &crate::transfer::guarded_fact(
+                                &crate::checker::transfer::guarded_fact(
                                     guard,
                                     Formula::Dvd(1_i128 << 64, diff),
                                 ),
@@ -1892,7 +1923,7 @@ pub(super) fn function(
                 if match_owned(
                     &state,
                     &base,
-                    crate::program::given_capabilities(sig, &output),
+                    crate::checker::program::given_capabilities(sig, &output),
                 )
                 .is_none_or(|given| {
                     given.len()
@@ -1926,10 +1957,10 @@ pub(super) fn function(
                 let Some(measure) = &invariants[&to].measure else {
                     return Ok(());
                 };
-                crate::transfer::check_decrease(
+                crate::checker::transfer::check_decrease(
                     measure,
                     &substitution,
-                    crate::transfer::DecreaseProof::SeparateGoals,
+                    crate::checker::transfer::DecreaseProof::SeparateGoals,
                     |fact| entails(&state, &base, fact),
                 )
                 .map_err(|_| {

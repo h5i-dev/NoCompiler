@@ -3,8 +3,8 @@
 //! local labels resolved to instruction indices, and annotations attached to labels and
 //! instructions. The accepted syntax is in docs/reference/syntax.md.
 
-use crate::isa::*;
-use crate::syntax::{Annot, SInv, SLin, SSig, parse_annot};
+use crate::language::syntax::{Annot, SInv, SLin, SSig, parse_annot};
+use crate::rv64::isa::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]

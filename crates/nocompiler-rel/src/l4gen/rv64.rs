@@ -85,7 +85,7 @@ fn addr_ok(t: &Text, e: u64, sites: &BTreeSet<u64>, pc: u64) -> bool {
 /// parser's structured signature), as numbers; `None` for a register other than `a0`–`a7`, or
 /// when the file does not parse or has no signature for `fname` (then every register is observed).
 pub(super) fn sig_outs(src: &str, fname: &str) -> Option<Vec<u8>> {
-    let prog = nocompiler_typed::asm::parse(src).ok()?;
+    let prog = nocompiler_typed::rv64::asm::parse(src).ok()?;
     let (sig, _) = prog.sigs.iter().find(|(s, _)| s.name == fname)?;
     sig.outs
         .iter()

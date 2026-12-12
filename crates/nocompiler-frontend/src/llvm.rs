@@ -7,7 +7,7 @@ use crate::{
     target::Target,
 };
 use nocompiler_logic::integer::checked::lin::Lin;
-use nocompiler_typed::{asm::Func, isa::Reg};
+use nocompiler_typed::{rv64::asm::Func, rv64::isa::Reg};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serde_yaml_ng::Value;

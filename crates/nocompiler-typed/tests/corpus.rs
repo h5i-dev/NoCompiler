@@ -1,7 +1,7 @@
 //! Runs every file of tests/typed/corpus and compares each function's verdict with the
 //! `#! expect NAME: accept | assumed | external | reject RULE` lines in the file.
 
-use nocompiler_typed::{asm, check};
+use nocompiler_typed::{rv64::asm, rv64::check};
 use std::path::PathBuf;
 
 fn corpus_dir() -> PathBuf {
@@ -105,14 +105,18 @@ fn corpus() {
             } else if let Some(r) = rep.funcs.iter().find(|r| r.name == *f) {
                 match (&r.error, r.kind) {
                     (Some(e), _) => format!("reject {}", e.rule.as_str()),
-                    (None, Some(nocompiler_typed::syntax::FnKind::Safe)) => "accept".into(),
-                    (None, Some(nocompiler_typed::syntax::FnKind::Unsafe)) => "assumed".into(),
+                    (None, Some(nocompiler_typed::language::syntax::FnKind::Safe)) => {
+                        "accept".into()
+                    }
+                    (None, Some(nocompiler_typed::language::syntax::FnKind::Unsafe)) => {
+                        "assumed".into()
+                    }
                     (None, _) => "external".into(),
                 }
             } else {
                 match ck.sigs.get(f).map(|s| s.kind) {
-                    Some(nocompiler_typed::syntax::FnKind::Unsafe) => "assumed".into(),
-                    Some(nocompiler_typed::syntax::FnKind::Extern) => "external".into(),
+                    Some(nocompiler_typed::language::syntax::FnKind::Unsafe) => "assumed".into(),
+                    Some(nocompiler_typed::language::syntax::FnKind::Extern) => "external".into(),
                     _ => "missing".into(),
                 }
             };
@@ -179,16 +183,18 @@ fn a64_verdicts(name: &str, src: &str, expects: &[(String, String)]) -> Vec<Stri
             match rep.funcs.iter().find(|r| r.name == *f) {
                 Some(r) => match (&r.error, r.kind) {
                     (Some(e), _) => format!("reject {}", e.rule.as_str()),
-                    (None, nocompiler_typed::syntax::FnKind::Safe) => "accept".into(),
-                    (None, nocompiler_typed::syntax::FnKind::Unsafe) => "assumed".into(),
+                    (None, nocompiler_typed::language::syntax::FnKind::Safe) => "accept".into(),
+                    (None, nocompiler_typed::language::syntax::FnKind::Unsafe) => "assumed".into(),
                     (None, _) => "external".into(),
                 },
                 // a contract without a body: `extern` is external, `unsafe` assumed
                 None => match prog.sigs.iter().find(|(s, _)| s.name == *f) {
-                    Some((s, _)) if s.kind == nocompiler_typed::syntax::FnKind::Unsafe => {
+                    Some((s, _))
+                        if s.kind == nocompiler_typed::language::syntax::FnKind::Unsafe =>
+                    {
                         "assumed".into()
                     }
-                    Some((s, _)) if s.kind != nocompiler_typed::syntax::FnKind::Safe => {
+                    Some((s, _)) if s.kind != nocompiler_typed::language::syntax::FnKind::Safe => {
                         "external".into()
                     }
                     _ => "missing".into(),

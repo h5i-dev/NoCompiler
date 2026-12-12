@@ -1,7 +1,7 @@
 //! `--export-rejected` (hand-written region proofs, `--region-proof`): a function the checker
 //! rejects keeps its definitions in `rejected_export`, never in `export` (acceptance unchanged).
 
-use nocompiler_typed::{asm, check};
+use nocompiler_typed::{rv64::asm, rv64::check};
 
 fn report(path: &str) -> check::Report {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/typed/corpus");

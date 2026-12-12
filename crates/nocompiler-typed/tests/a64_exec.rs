@@ -25,8 +25,8 @@ mod oracle;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, TWO64, Var};
 use nocompiler_typed::a64;
-use nocompiler_typed::sig::{CapKind, Sig};
-use nocompiler_typed::syntax::{FnKind, Mode};
+use nocompiler_typed::language::sig::{CapKind, Sig};
+use nocompiler_typed::language::syntax::{FnKind, Mode};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -497,9 +497,9 @@ fn build(
         return None;
     }
     let bytes = std::fs::read(&elf).unwrap();
-    let syms = nocompiler_typed::object::symbol_addresses(&bytes).ok()?;
-    let sizes = nocompiler_typed::object::symbol_sizes_any(&bytes).ok()?;
-    let text = nocompiler_typed::object::text_words(&bytes).ok()?;
+    let syms = nocompiler_typed::rv64::object::symbol_addresses(&bytes).ok()?;
+    let sizes = nocompiler_typed::rv64::object::symbol_sizes_any(&bytes).ok()?;
+    let text = nocompiler_typed::rv64::object::text_words(&bytes).ok()?;
     let data = data_sections(&bytes);
     Some(Image {
         syms,

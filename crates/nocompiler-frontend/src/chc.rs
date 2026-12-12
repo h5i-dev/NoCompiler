@@ -5,7 +5,7 @@ use crate::machine::{
     BitImmOp, BitRegOp, CmpRhs, CmpUpdate, CondOp, FLAG_LHS, FLAG_RHS, IsaSpec, MachineFunc,
     MachineOp,
 };
-use nocompiler_typed::isa::Reg;
+use nocompiler_typed::rv64::isa::Reg;
 use std::{
     collections::BTreeSet,
     fmt::Write as _,

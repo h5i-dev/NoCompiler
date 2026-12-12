@@ -1,7 +1,7 @@
 //! Static control flow shared by the checker and annotation inference.
 use crate::{
-    asm::Func,
-    isa::{Instr, Target, ZERO},
+    rv64::asm::Func,
+    rv64::isa::{Instr, Target, ZERO},
 };
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -84,7 +84,7 @@ impl PartialProofModule {
         ids: impl IntoIterator<Item = String>,
         certs: bool,
     ) -> Result<Self, String> {
-        use crate::export::{write_partial_leaf, write_search_check};
+        use crate::rv64::export::{write_partial_leaf, write_search_check};
         let (shared, end, leaves, text) = if certs {
             let input = rv64_cert_input(&text, module)?;
             let crate::certgen::Rv64Certificates { shared, checks } =
@@ -200,7 +200,7 @@ fn audit_partial_job(
 
 fn rv64_shared(module_text: &str) -> Result<&str, String> {
     module_text
-        .split_once(crate::export::SEARCH_CHECK_START)
+        .split_once(crate::rv64::export::SEARCH_CHECK_START)
         .map(|(shared, _)| shared)
         .ok_or_else(|| {
             "no per-function theorems in the module (needs --image and the linked code)".into()

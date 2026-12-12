@@ -8,19 +8,19 @@
 //! them (`freshAt`), so the record's types and the Lean rules' agree variable for variable.
 
 use super::parse::{AddSubOp, Addr, Cond, Ext, Func, Ins, Label, Program, SymOff, ValOp, XReg};
-use crate::diagnostic::{CheckError, Rule};
-use crate::isa::Reg;
-use crate::point::{
+use crate::checker::diagnostic::{CheckError, Rule};
+use crate::checker::point::{
     BindingMismatch, Point, check_bindings, check_facts, intersect_slots, slots_after_write,
     solve_affine_bindings,
 };
-use crate::sig::{self, CapKind, Scope, Sig, SigCap};
-use crate::syntax::{FnKind, SInv};
-use crate::target::Target;
-use crate::transfer::{
+use crate::checker::transfer::{
     Access, AccessProof, AddSub, Arithmetic, Demand as Need, Indexing, Operand, RegisterEffect,
     branch, register_mask,
 };
+use crate::language::sig::{self, CapKind, Scope, Sig, SigCap};
+use crate::language::syntax::{FnKind, SInv};
+use crate::rv64::isa::Reg;
+use crate::target::Target;
 use nocompiler_logic::integer::checked::formula::Formula;
 use nocompiler_logic::integer::checked::lin::{Lin, Names, TWO64, Var};
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,7 +46,7 @@ impl Flags {
 pub type Ty = Point<BTreeMap<u8, Lin>, Formula, A64Slots, HCap, A64Point>;
 
 /// Saved 8-byte and 4-byte values at entry-SP-relative offsets.
-pub type A64Slots = crate::point::StackSlots<i64>;
+pub type A64Slots = crate::checker::point::StackSlots<i64>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct A64Point {
@@ -56,7 +56,7 @@ pub struct A64Point {
 }
 
 /// Own capabilities record the originating entry clause, if any.
-pub type HCap = crate::point::HeldCapability<usize, Option<usize>>;
+pub type HCap = crate::checker::point::HeldCapability<usize, Option<usize>>;
 
 /// A capability whose meaning depends on no token footprint: a byte range that is not a heap
 /// unit (the Lean `isStatic`).
@@ -155,7 +155,7 @@ fn tok_callee_ok(g: &Sig) -> Result<(), String> {
     }
     let bare = |c: &SigCap| {
         matches!(&c.kind, CapKind::Bytes { fields, u8s, mode, .. }
-            if fields.is_empty() && u8s.is_empty() && *mode == crate::syntax::Mode::Rw)
+            if fields.is_empty() && u8s.is_empty() && *mode == crate::language::syntax::Mode::Rw)
     };
     for t in &g.take {
         let ok = t.guard == Formula::True
@@ -304,7 +304,7 @@ impl Report {
 }
 
 // Base, length, mode and source capability index.
-type Loan = (Lin, Lin, crate::syntax::Mode, usize);
+type Loan = (Lin, Lin, crate::language::syntax::Mode, usize);
 
 type F<T> = Result<T, CheckError>;
 
@@ -379,7 +379,7 @@ pub struct Statics {
 }
 
 fn immediate_address(base: Lin, offset: i64, indexing: Indexing) -> (Lin, Option<Lin>) {
-    crate::transfer::address::<std::convert::Infallible>(
+    crate::checker::transfer::address::<std::convert::Infallible>(
         base,
         &Lin::konst(offset as i128),
         indexing,
@@ -422,10 +422,10 @@ impl Ck<'_> {
         let own_caps = s.caps.iter().map(|c| (&c.guard, &c.kind));
         let mut hyps = s.facts.clone();
         hyps.extend(static_caps.chain(own_caps).filter_map(|(guard, kind)| {
-            crate::transfer::capability_facts(
+            crate::checker::transfer::capability_facts(
                 guard,
                 kind,
-                crate::transfer::CapabilityValidity::RangeBounds,
+                crate::checker::transfer::CapabilityValidity::RangeBounds,
                 TWO64,
             )
         }));
@@ -443,7 +443,7 @@ impl Ck<'_> {
     }
 
     fn ent_eqmod(&mut self, s: &Ty, a: &Lin, b: &Lin) -> bool {
-        crate::transfer::equal_modulo(a, b, TWO64, |g| self.ent(s, g))
+        crate::checker::transfer::equal_modulo(a, b, TWO64, |g| self.ent(s, g))
     }
 
     /// As the Lean `freshAt`.
@@ -503,7 +503,7 @@ impl Ck<'_> {
         // as the Lean `write32`: the facts even when `rd` is the zero register (`cmp w…`)
         let value = Lin::var(x);
         let mut t = self.write(s, rd, value.clone(), line)?;
-        let facts = crate::transfer::representative_facts(
+        let facts = crate::checker::transfer::representative_facts(
             &value,
             1i128 << 32,
             false,
@@ -652,7 +652,7 @@ impl Ck<'_> {
                 let conditions = self.read(s, *rt).map(|e| {
                     // The register at the instruction's width is zero.
                     let z = Formula::Dvd(if *w32 { 1i128 << 32 } else { TWO64 }, e);
-                    let (taken, fall) = crate::transfer::branch_guards(z, !*nz);
+                    let (taken, fall) = crate::checker::transfer::branch_guards(z, !*nz);
                     (vec![], taken, fall)
                 });
                 Self::conditional(s, j, next, conditions)
@@ -682,7 +682,7 @@ impl Ck<'_> {
                     let x = self.fresh_at(s);
                     let vx = Lin::var(x);
                     let m = 1i128 << (bit + 1);
-                    let facts = crate::transfer::representative_facts(
+                    let facts = crate::checker::transfer::representative_facts(
                         &vx,
                         m,
                         false,
@@ -690,7 +690,7 @@ impl Ck<'_> {
                     )
                     .unwrap();
                     let z = Formula::lt(&vx, &Lin::konst(1i128 << bit)).unwrap();
-                    let (pt, pf) = crate::transfer::branch_guards(z, !*nz);
+                    let (pt, pf) = crate::checker::transfer::branch_guards(z, !*nz);
                     (facts.into(), pt, pf)
                 });
                 Self::conditional(s, j, next, conditions)
@@ -887,7 +887,7 @@ impl Ck<'_> {
                     return Ok(Some(vec![(next, self.write32(&s1, *rt, x, &v, line)?)]));
                 }
                 let x = self.fresh_at(s);
-                use crate::transfer::{LoadExtension, load_limits};
+                use crate::checker::transfer::{LoadExtension, load_limits};
                 let extension = if *signed {
                     LoadExtension::Word
                 } else {
@@ -1108,8 +1108,8 @@ impl Ck<'_> {
                         let (Some(da), Some(db)) = (vy.sub(&a), b2.and_then(|b| vy.sub(&b))) else {
                             return self.err(Rule::Syntax, line, "overflow in an index expression");
                         };
-                        let (yes, no) = crate::transfer::branch_guards(p, true);
-                        let sel = crate::transfer::cases(
+                        let (yes, no) = crate::checker::transfer::branch_guards(p, true);
+                        let sel = crate::checker::transfer::cases(
                             (yes, Formula::Dvd(m, da)),
                             (no, Formula::Dvd(m, db)),
                         );
@@ -1367,15 +1367,16 @@ impl Ck<'_> {
         let vx = Lin::var(x);
         let vy = Lin::var(y);
         // `v` is `e` modulo 2^len, in [0, 2^len) (Lean `lowFacts`, `urepT`)
-        let low =
-            |v, len, e| crate::transfer::unsigned_representative(e, v, 1i128 << len).map(Vec::from);
+        let low = |v, len, e| {
+            crate::checker::transfer::unsigned_representative(e, v, 1i128 << len).map(Vec::from)
+        };
         // `y` is `u` shifted right by `r` (Lean `shrFacts`)
         let shr = |u: &Lin, y: &Lin, r: u32| {
-            crate::transfer::quotient_facts(
+            crate::checker::transfer::quotient_facts(
                 u,
                 y,
                 1i128 << r,
-                crate::transfer::QuotientProof::EndpointBounds,
+                crate::checker::transfer::QuotientProof::EndpointBounds,
             )
         };
         let two = |v: &mut Self| {
@@ -1385,7 +1386,10 @@ impl Ck<'_> {
             ValOp::Const(v) => Some((vec![], Lin::konst(v as i128))),
             ValOp::Movk { imm, hw, w32 } => {
                 let old = self.read(s, rd)?.as_const()?;
-                Some((vec![], crate::transfer::replace_halfword(old, imm, hw, w32)))
+                Some((
+                    vec![],
+                    crate::checker::transfer::replace_halfword(old, imm, hw, w32),
+                ))
             }
             ValOp::Bitfield {
                 rn,
@@ -1458,7 +1462,7 @@ impl Ck<'_> {
                 let e = self.read(s, rn)?;
                 let n: u32 = if w32 { 32 } else { 64 };
                 let m = if w32 { mask & 0xffff_ffff } else { mask } as u128;
-                if let Some(len) = crate::transfer::low_mask_width(m) {
+                if let Some(len) = crate::checker::transfer::low_mask_width(m) {
                     return Some((low(&vx, len, &e)?, vx));
                 }
                 // a run of ones 2^j − 2^k: `e` modulo 2^j rounded down to a multiple of 2^k
@@ -1496,7 +1500,7 @@ impl Ck<'_> {
                 ];
                 for k in 1..=4 {
                     let m = 1i128 << k;
-                    ds.push(crate::transfer::iff(
+                    ds.push(crate::checker::transfer::iff(
                         Formula::Dvd(m, vx.clone()),
                         Formula::and(vec![Formula::Dvd(m, a.clone()), Formula::Dvd(m, b.clone())]),
                     ));
@@ -1516,7 +1520,9 @@ impl Ck<'_> {
                 w32,
             } => {
                 let (a, b, c) = (self.read(s, rn)?, self.read(s, rm)?, self.read(s, ra)?);
-                let p = crate::transfer::affine_product(&a, &b).ok().flatten()?;
+                let p = crate::checker::transfer::affine_product(&a, &b)
+                    .ok()
+                    .flatten()?;
                 let r = if sub { c.sub(&p)? } else { c.add(&p)? };
                 if w32 {
                     Some((low(&vx, 32, &r)?, vx))
@@ -1546,8 +1552,13 @@ impl Ck<'_> {
         self.names.ensure(y);
         let (vx, vy) = (Lin::var(x), Lin::var(y));
         let rep = |v: &Lin, e: &Lin, signed| {
-            crate::transfer::representative_facts(v, m, signed, e.sub(v).unwrap_or_default())
-                .unwrap()
+            crate::checker::transfer::representative_facts(
+                v,
+                m,
+                signed,
+                e.sub(v).unwrap_or_default(),
+            )
+            .unwrap()
         };
         let signed = matches!(cond, Cond::Ge | Cond::Lt | Cond::Gt | Cond::Le);
         let unsigned = matches!(cond, Cond::Cs | Cond::Cc | Cond::Hi | Cond::Ls);
@@ -1774,7 +1785,7 @@ impl Ck<'_> {
             else {
                 continue;
             };
-            if !write && *mode != crate::syntax::Mode::Rw {
+            if !write && *mode != crate::language::syntax::Mode::Rw {
                 continue;
             }
             let hi = base.add(len).ok_or_else(ovf)?;
@@ -1839,7 +1850,7 @@ impl Ck<'_> {
         if let Err(m) = ok {
             return self.err(Rule::CallSig, line, format!("{what}: {m}"));
         }
-        crate::program::check_partial_call(self.sig, &g, line, &what)?;
+        crate::checker::program::check_partial_call(self.sig, &g, line, &what)?;
         if !self.fieldless() {
             return self.err(
                 Rule::CallCap,
@@ -1886,7 +1897,7 @@ impl Ck<'_> {
             );
         };
         // the arguments and the entry constraint
-        use crate::program::{CallSite, ContractGoal, check_register_contract};
+        use crate::checker::program::{CallSite, ContractGoal, check_register_contract};
         check_register_contract(
             &g.ins,
             std::slice::from_ref(&pre),
@@ -1929,7 +1940,7 @@ impl Ck<'_> {
                     unreachable!("callee_ok");
                 };
                 let (xb, xl, xe) =
-                    crate::transfer::instantiated_range(base, len, &th).ok_or_else(ovf)?;
+                    crate::checker::transfer::instantiated_range(base, len, &th).ok_or_else(ovf)?;
                 let from = self.loan_source(s, &caps, (&xb, &xl, &xe, *mode), line)?;
                 let Some(i) = from else {
                     return self.err(
@@ -1948,7 +1959,7 @@ impl Ck<'_> {
             // what the callee takes it keeps: from a writable capability we took, not one we
             // borrowed (the Lean `takesOk`)
             for (_, _, _, i) in lent.iter().skip(g.borrow.len()) {
-                let rw = matches!(&caps[*i].kind, CapKind::Bytes { mode, .. } if *mode == crate::syntax::Mode::Rw);
+                let rw = matches!(&caps[*i].kind, CapKind::Bytes { mode, .. } if *mode == crate::language::syntax::Mode::Rw);
                 if !rw || *i < self.sig.borrow.len() {
                     return self.err(
                     Rule::CallCap,
@@ -1967,7 +1978,7 @@ impl Ck<'_> {
         }
         // the type after the call (the Lean `afterCallAt`)
         let x = self.fresh_at(s);
-        let (regs, rho) = crate::program::call_registers(
+        let (regs, rho) = crate::checker::program::call_registers(
             self,
             &g,
             th,
@@ -1993,9 +2004,10 @@ impl Ck<'_> {
             .ok_or_else(ovf)?;
         t.facts = post.conjuncts();
         t.facts.extend(s.facts.iter().cloned());
-        t.slots.wide = crate::point::stable_slots(&s.slots.wide, std::iter::empty(), |p| c <= p);
+        t.slots.wide =
+            crate::checker::point::stable_slots(&s.slots.wide, std::iter::empty(), |p| c <= p);
         t.slots.narrow =
-            crate::point::stable_slots(&s.slots.narrow, std::iter::empty(), |p| c <= p);
+            crate::checker::point::stable_slots(&s.slots.narrow, std::iter::empty(), |p| c <= p);
         t.extra.vdirty = s.extra.vdirty.clone();
         // the own capabilities: as they were, or without the taken units and with the given
         // ranges, renamed, under new identities (the Lean `afterTokCall`)
@@ -2004,11 +2016,11 @@ impl Ck<'_> {
             Some(srcs) => {
                 let next = next_id(self.caps.len(), s);
                 let mut own = s.caps.clone();
-                crate::program::remove_taken(
+                crate::checker::program::remove_taken(
                     &mut own,
                     srcs[g.borrow.len()..].iter().map(|i| s.caps[*i].id),
                 );
-                for (i, cap) in crate::program::given_capabilities(&g, &rho).enumerate() {
+                for (i, cap) in crate::checker::program::given_capabilities(&g, &rho).enumerate() {
                     own.push(HCap::from_clause(next + i, None, cap.ok_or_else(ovf)?));
                 }
                 own
@@ -2021,8 +2033,8 @@ impl Ck<'_> {
     /// `tokLend`): a held unguarded token of the name, or a held writable heap unit whose range
     /// is the clause's; all distinct, a borrowed token the only own one of its name.
     fn loans_separate(&mut self, s: &Ty, loans: &[Loan], line: usize) -> F<bool> {
-        for (a, b) in crate::transfer::same_origin_pairs(loans, true, |loan| loan.3) {
-            if !crate::transfer::prove_loan_separation(
+        for (a, b) in crate::checker::transfer::same_origin_pairs(loans, true, |loan| loan.3) {
+            if !crate::checker::transfer::prove_loan_separation(
                 (&a.0, &a.1, a.2),
                 (&b.0, &b.1, b.2),
                 |goal| self.ent(s, goal),
@@ -2039,7 +2051,7 @@ impl Ck<'_> {
         &mut self,
         s: &Ty,
         candidates: &[SigCap],
-        (base, len, end, mode): (&Lin, &Lin, &Lin, crate::syntax::Mode),
+        (base, len, end, mode): (&Lin, &Lin, &Lin, crate::language::syntax::Mode),
         line: usize,
     ) -> F<Option<usize>> {
         let overflow = || index_overflow(line);
@@ -2058,8 +2070,9 @@ impl Ck<'_> {
                 continue;
             }
             let held_end = held_base.add(held_len).ok_or_else(overflow)?;
-            let inside = crate::transfer::loan_bounds(base, len, end, held_base, &held_end, true)
-                .ok_or_else(overflow)?;
+            let inside =
+                crate::checker::transfer::loan_bounds(base, len, end, held_base, &held_end, true)
+                    .ok_or_else(overflow)?;
             if self.ent(s, &inside) {
                 return Ok(Some(i));
             }
@@ -2097,7 +2110,7 @@ impl Ck<'_> {
                         else {
                             continue;
                         };
-                        if *mode == crate::syntax::Mode::Rw
+                        if *mode == crate::language::syntax::Mode::Rw
                             && self.ent(s, &d.guard)
                             && self.ent(s, &Formula::Eq(yb.sub(&xb).ok_or_else(ovf)?))
                             && self.ent(s, &Formula::Eq(yl.sub(&xl).ok_or_else(ovf)?))
@@ -2160,7 +2173,7 @@ impl Ck<'_> {
         self.held(s).iter().any(|c| match &c.kind {
             CapKind::Bytes {
                 base, len, mode, ..
-            } if !write || *mode == crate::syntax::Mode::Rw => access
+            } if !write || *mode == crate::language::syntax::Mode::Rw => access
                 .covered(
                     (base, len),
                     &c.guard,
@@ -2329,7 +2342,7 @@ impl Ck<'_> {
             ),
         })?;
         check_bindings(&s.slots.narrow, &t.slots.narrow, th, |a, b| {
-            crate::transfer::equal_modulo(a, b, 1i128 << 32, |g| self.ent(s, g))
+            crate::checker::transfer::equal_modulo(a, b, 1i128 << 32, |g| self.ent(s, g))
         })
         .map_err(|failure| match failure {
             BindingMismatch::Overflow => "overflow".into(),
@@ -2363,13 +2376,15 @@ impl Ck<'_> {
 /// edges instantiate it).
 fn join(tys: &[Ty], names: &mut Names) -> Ty {
     let first = &tys[0];
-    let regs =
-        crate::point::join_sparse_registers(&first.regs, tys[1..].iter().map(|t| &t.regs), |r| {
-            names.fresh(Target::Aarch64.reg_name(Reg(r)))
-        });
+    let regs = crate::checker::point::join_sparse_registers(
+        &first.regs,
+        tys[1..].iter().map(|t| &t.regs),
+        |r| names.fresh(Target::Aarch64.reg_name(Reg(r))),
+    );
     let (facts, slots) = first.join_facts_and_slots(&tys[1..], |fact| fact);
     let flags =
-        crate::point::agreed(&first.extra.flags, tys[1..].iter().map(|t| &t.extra.flags)).flatten();
+        crate::checker::point::agreed(&first.extra.flags, tys[1..].iter().map(|t| &t.extra.flags))
+            .flatten();
     let slots4 = intersect_slots(
         &first.slots.narrow,
         tys[1..].iter().map(|t| &t.slots.narrow),
@@ -2388,7 +2403,7 @@ fn join(tys: &[Ty], names: &mut Names) -> Ty {
                 .flat_map(|t| t.extra.vdirty.iter().copied())
                 .collect(),
         },
-        caps: crate::point::equal_capabilities(
+        caps: crate::checker::point::equal_capabilities(
             &first.caps,
             tys[1..].iter().map(|t| t.caps.as_slice()),
         ),
@@ -2399,14 +2414,16 @@ fn join(tys: &[Ty], names: &mut Names) -> Ty {
 /// its facts.
 /// A register's or slot's annotated type: its expression, and the facts `u64`/`i64` add.
 fn annot_one(
-    rt: &crate::syntax::SRegTy,
+    rt: &crate::language::syntax::SRegTy,
     sc: &Scope,
 ) -> Result<Option<(Lin, Vec<Formula>)>, String> {
     let Some(e) = &rt.expr else { return Ok(None) };
     let l = sig::lin(e, sc)?;
     let fs = match rt.range {
-        Some(crate::syntax::RangeKind::U64) => Formula::unsigned_bounds(&l, TWO64),
-        Some(crate::syntax::RangeKind::I64) => Formula::bounds(&l, -(TWO64 / 2), TWO64 / 2),
+        Some(crate::language::syntax::RangeKind::U64) => Formula::unsigned_bounds(&l, TWO64),
+        Some(crate::language::syntax::RangeKind::I64) => {
+            Formula::bounds(&l, -(TWO64 / 2), TWO64 / 2)
+        }
         None => return Ok(Some((l, vec![]))),
     }
     .ok_or("overflow")?
@@ -2487,7 +2504,7 @@ fn structure(f: &Func, natural: bool) -> F<Structure> {
         .collect();
     let is_inv = |j: usize| f.invs.get(&j).is_some_and(|(inv, _)| inv.is_loop);
     if !natural {
-        let layout = crate::cfg::interval_layout(succ, |from, to| {
+        let layout = crate::checker::cfg::interval_layout(succ, |from, to| {
             if is_inv(to) {
                 Ok(())
             } else {
@@ -2497,8 +2514,8 @@ fn structure(f: &Func, natural: bool) -> F<Structure> {
                 ))
             }
         })?;
-        let spans = crate::cfg::loop_spans(&layout.bodies, |i| i);
-        if let Some(head) = crate::cfg::crossing_loop(&spans) {
+        let spans = crate::checker::cfg::loop_spans(&layout.bodies, |i| i);
+        if let Some(head) = crate::checker::cfg::crossing_loop(&spans) {
             return Err(err(
                 f.instrs[head].line,
                 "two loops overlap without one inside the other",
@@ -2515,7 +2532,7 @@ fn structure(f: &Func, natural: bool) -> F<Structure> {
                 .collect(),
         });
     }
-    let Some(layout) = crate::cfg::natural_layout(succ, None, true, |from, to| {
+    let Some(layout) = crate::checker::cfg::natural_layout(succ, None, true, |from, to| {
         if is_inv(to) {
             Ok(())
         } else {
@@ -2533,9 +2550,9 @@ fn structure(f: &Func, natural: bool) -> F<Structure> {
     };
     let (mut order, back, bodies) = (layout.order, layout.back, layout.bodies);
     order.extend((0..n).filter(|k| !layout.reachable.contains(k)));
-    let pos = crate::cfg::order_positions(&order, n);
+    let pos = crate::checker::cfg::order_positions(&order, n);
     // Nested or apart, and each body an interval of τ (Lean `structOk`).
-    let spans = crate::cfg::loop_spans(&bodies, |i| pos[i]);
+    let spans = crate::checker::cfg::loop_spans(&bodies, |i| pos[i]);
     for span in &spans {
         if let Some(other) = spans.iter().find(|other| span.crosses(**other)) {
             return Err(err(
@@ -2702,7 +2719,7 @@ fn inherit(f: &Func, t: &Ty, typed: u32, span: Option<&[usize]>, incoming: &[Ty]
         .vdirty
         .extend((8..16u8).filter(|v| wv & (1u32 << v) != 0));
     // the own capabilities every incoming path holds, their variables kept
-    out.caps = crate::point::equal_capabilities(
+    out.caps = crate::checker::point::equal_capabilities(
         &first.caps,
         incoming[1..].iter().map(|s| s.caps.as_slice()),
     );
@@ -2793,12 +2810,12 @@ fn inherit(f: &Func, t: &Ty, typed: u32, span: Option<&[usize]>, incoming: &[Ty]
                 .iter()
                 .any(|(offset, size)| slot < offset + size && *offset < slot + width)
         };
-        let wide = crate::point::stable_slots(
+        let wide = crate::checker::point::stable_slots(
             &first.slots.wide,
             incoming[1..].iter().map(|s| &s.slots.wide),
             |slot| inherits_slot(slot, 8),
         );
-        let narrow = crate::point::stable_slots(
+        let narrow = crate::checker::point::stable_slots(
             &first.slots.narrow,
             incoming[1..].iter().map(|s| &s.slots.narrow),
             |slot| inherits_slot(slot, 4),
@@ -2971,7 +2988,7 @@ fn needs(
             effect
         })
         .collect();
-    crate::cfg::backward_requirements(
+    crate::checker::cfg::backward_requirements(
         n,
         |k| succ_ix(f, k),
         at_point,
@@ -3024,7 +3041,7 @@ fn forget(t: &Ty, nd: Need, base: &std::collections::BTreeSet<Var>) -> Ty {
     out
 }
 
-type Annotated = crate::point::Annotation<Ty, bool>;
+type Annotated = crate::checker::point::Annotation<Ty, bool>;
 
 fn check_fn(
     names: &mut Names,
@@ -3084,7 +3101,10 @@ fn profile_sig(sig: &Sig) -> Result<(), String> {
                 u8s,
                 mode,
                 ..
-            } if !fields.is_empty() || !u8s.is_empty() || *mode != crate::syntax::Mode::Rw => {
+            } if !fields.is_empty()
+                || !u8s.is_empty()
+                || *mode != crate::language::syntax::Mode::Rw =>
+            {
                 return Err("a taken heap unit is rw without fields (AArch64 profile)".into());
             }
             _ => {}
@@ -3094,7 +3114,7 @@ fn profile_sig(sig: &Sig) -> Result<(), String> {
         let ok = c.guard == Formula::True
             && matches!(&c.kind, CapKind::Bytes { fields, u8s, heap, mode, base, len, .. }
                 if fields.is_empty() && u8s.is_empty()
-                    && (!heap || *mode == crate::syntax::Mode::Rw)
+                    && (!heap || *mode == crate::language::syntax::Mode::Rw)
                     && base.vars().chain(len.vars())
                         .all(|v| sig.params.contains(&v) || sig.out_vars.contains(&v)));
         if !ok {
@@ -3169,13 +3189,19 @@ fn check_body(
     // each loop's last point in τ
     let spans: BTreeMap<_, _> = bodies
         .iter()
-        .map(|(&head, body)| (head, crate::cfg::last_in_order(body, |k| pos[k]).unwrap()))
+        .map(|(&head, body)| {
+            (
+                head,
+                crate::checker::cfg::last_in_order(body, |k| pos[k]).unwrap(),
+            )
+        })
         .collect();
     // annotations, in the order of the code (an enclosing loop's head comes first)
     let mut ann: BTreeMap<usize, Annotated> = BTreeMap::new();
     let mut bound_names: BTreeMap<usize, Vec<(String, Var)>> = BTreeMap::new();
     let mut ann_slots: BTreeMap<usize, Vec<(i64, u8, Lin)>> = BTreeMap::new();
-    let mut inv_order: Vec<(&usize, &(crate::syntax::SInv, usize))> = f.invs.iter().collect();
+    let mut inv_order: Vec<(&usize, &(crate::language::syntax::SInv, usize))> =
+        f.invs.iter().collect();
     inv_order.sort_by_key(|(ix, _)| pos[**ix]);
     for (ix, (inv, line)) in inv_order {
         let mut sc = scope.clone();
@@ -3308,7 +3334,7 @@ fn check_body(
     init.facts
         .push(Formula::lt(&spv, &Lin::konst(TWO64)).unwrap());
     init.facts
-        .extend(crate::program::stack_entry_facts(&spv, sig.stack));
+        .extend(crate::checker::program::stack_entry_facts(&spv, sig.stack));
     // the tokens and heap units: own capabilities from the entry (the Lean `ownInit`)
     init.caps = sig
         .entry_caps()
@@ -3362,12 +3388,12 @@ fn check_body(
         base_vars.extend(l.vars());
     }
     let mut back: Vec<(usize, usize, Ty)> = Vec::new();
-    crate::cfg::check_points(
+    crate::checker::cfg::check_points(
         &mut ck,
         order.iter().copied(),
         n,
         init,
-        crate::cfg::PointPolicy {
+        crate::checker::cfg::PointPolicy {
             point: &mut |ck, k, mut incoming| {
                 // an incoming type that is contradictory comes from a path never taken: the join does
                 // not follow it (the Lean `edgeOk` accepts an edge whose type entails false), so a dead
@@ -3437,7 +3463,7 @@ fn check_body(
                 Ok(ty)
             },
             transfer: &mut |ck, k, state| {
-                use crate::cfg::Step;
+                use crate::checker::cfg::Step;
                 Ok(match ck.step(k, &state)? {
                     Some(edges) => Step::Edges(edges),
                     None => Step::Return(state),
@@ -3472,7 +3498,7 @@ fn check_body(
         let Some(m) = &annotation.measure else {
             continue;
         };
-        use crate::transfer::{DecreaseFailure, DecreaseProof, check_decrease};
+        use crate::checker::transfer::{DecreaseFailure, DecreaseProof, check_decrease};
         let msg = match check_decrease(m, &th, DecreaseProof::SeparateGoals, |goal| {
             ck.ent(&s, goal)
         }) {
@@ -3533,7 +3559,7 @@ fn ret_check(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
 
 /// The kept registers hold their entry values (the Lean `retKept`).
 fn ret_kept(ck: &mut Ck, s: &Ty, reg_var: &[(u8, Var)], line: usize) -> F<()> {
-    if let Some((r, _)) = crate::program::changed_preserved(
+    if let Some((r, _)) = crate::checker::program::changed_preserved(
         reg_var.iter().copied(),
         |r| s.regs.get(&r),
         |have, want| ck.ent_eqmod(s, have, want),
@@ -3588,7 +3614,7 @@ fn ret_out(ck: &mut Ck, s: &Ty, line: usize) -> F<()> {
                 .unwrap_or(Formula::False),
         )
     });
-    if let Err(query) = crate::point::check_goals(goals, |q| ck.ent(s, q)) {
+    if let Err(query) = crate::checker::point::check_goals(goals, |q| ck.ent(s, q)) {
         let query = query.expect("the return uses a false goal on overflow");
         return ck.err(
             Rule::RetOut,
@@ -3614,7 +3640,8 @@ fn ret_out(ck: &mut Ck, s: &Ty, line: usize) -> F<()> {
         else {
             unreachable!("profile_sig");
         };
-        let (b, l, e) = crate::transfer::instantiated_range(base, len, &th).ok_or_else(ovf)?;
+        let (b, l, e) =
+            crate::checker::transfer::instantiated_range(base, len, &th).ok_or_else(ovf)?;
         if *heap {
             // the Lean `giveUnit`: the first own heap unit, unguarded, without fields, with this
             // base and length; its source key apart from the `take` indices
@@ -3765,7 +3792,7 @@ fn statics_for(
         if seen.insert(at.sym.clone()) {
             st.sym_var.insert(at.sym.clone(), v);
             let size = d.bytes.len() as i128;
-            let mut fs = crate::program::data_address_facts(&l, size, d.align as i128);
+            let mut fs = crate::checker::program::data_address_facts(&l, size, d.align as i128);
             if let Some(a) = sym_addr.and_then(|m| m.get(&at.sym)) {
                 fs.push(Formula::eq(&l, &Lin::konst(*a as i128)).unwrap());
             }
@@ -3778,7 +3805,7 @@ fn statics_for(
                     kind: CapKind::Bytes {
                         base: l.clone(),
                         len: Lin::konst(size),
-                        mode: crate::syntax::Mode::Ro,
+                        mode: crate::language::syntax::Mode::Ro,
                         heap: false,
                         fields: BTreeMap::new(),
                         u8s: BTreeMap::new(),
@@ -3837,10 +3864,15 @@ pub fn check_program_loops(
         .data
         .iter()
         .filter(|(_, d)| d.unusable.is_none())
-        .map(|(name, _)| (name.clone(), crate::program::data_symbol(&mut names, name)))
+        .map(|(name, _)| {
+            (
+                name.clone(),
+                crate::checker::program::data_symbol(&mut names, name),
+            )
+        })
         .collect();
-    let syms = crate::program::symbol_scope(&sym_var);
-    let (sigs, mut global) = crate::program::resolve_signatures(
+    let syms = crate::checker::program::symbol_scope(&sym_var);
+    let (sigs, mut global) = crate::checker::program::resolve_signatures(
         &prog.sigs,
         Target::Aarch64,
         &mut names,
@@ -3869,7 +3901,7 @@ pub fn check_program_loops(
             callees.insert(n.clone(), g.clone());
         }
     }
-    let funcs = crate::program::check_declared(
+    let funcs = crate::checker::program::check_declared(
         &mut names,
         &prog.funcs,
         |_, f| sigs.get(&f.name).cloned(),

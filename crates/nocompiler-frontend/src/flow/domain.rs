@@ -8,7 +8,7 @@ use crate::{
     target::Target,
 };
 use nocompiler_logic::integer::checked::lin::{Lin, Var};
-use nocompiler_typed::isa::Reg;
+use nocompiler_typed::rv64::isa::Reg;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1028,7 +1028,7 @@ pub(crate) fn analyze_with_edges(
 mod tests {
     use super::*;
     use crate::machine::lower_rv64;
-    use nocompiler_typed::isa::{BrOp, IOp, Instr, Target as RvTarget};
+    use nocompiler_typed::rv64::isa::{BrOp, IOp, Instr, Target as RvTarget};
 
     fn state() -> AbstractState {
         AbstractState {
@@ -1045,7 +1045,7 @@ mod tests {
 
     #[test]
     fn narrowing_recovers_a_bound_at_the_cycle_header() {
-        let program = nocompiler_typed::asm::parse(
+        let program = nocompiler_typed::rv64::asm::parse(
             r#"
 .type scan, @function
 scan:
