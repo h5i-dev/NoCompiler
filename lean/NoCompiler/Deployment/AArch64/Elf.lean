@@ -11,7 +11,7 @@ Thin AArch64 counterpart to `Mixed/Elf.lean` + `Mixed/MultiElf.lean` built on th
   `codeLeBytes`, `toByte`, `textImage_byte`);
 - `Mixed/L4.lean` (`segCovers`, `segmentAt_of_covers`);
 - `Mixed/Scan.lean` (`fetchW4`, `fetchW4_eq_outside_list`, `wordLeaf`, `wordOk_of_walks`);
-- `Mixed/AArch64.lean` (`a64Mach`, `live`) and `Mixed/Generic.lean` (`refineMM`, `Seg`, ...);
+- `ISA/AArch64/Rel/Replacement/MultiRegion.lean` (`a64Mach`, `live`) and `Rel/Replacement/MultiRegion.lean` (`refineMM`, `Seg`, ...);
 - `Deployment/LinuxA64.lean` + `Deployment/CoupledA64.lean` (`LinuxA64.initial`, `CoupledA64`).
 
 Unlike RV64 (which has variable-width compressed instructions and straddling `lo - 2` fetches),
