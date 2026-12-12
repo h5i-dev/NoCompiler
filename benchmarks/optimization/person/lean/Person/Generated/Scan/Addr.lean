@@ -1,5 +1,6 @@
 import Person.Generated.Scan.Hyps
-import NoCompiler.Rel.Replacement.Mixed.Address.Basic
+import NoCompiler.Deployment.RV64.Address.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The address-taken scan for person (supporting H-call, docs/specification/replacement.md)
@@ -19,8 +20,8 @@ Both scans walk the tree embedding leaf by leaf (`walkT`) in chunks, one kernel 
 set_option maxRecDepth 100000
 
 namespace Person.Generated.Scan.Addr
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf Person.Orig
 open Person.RqFastL4 (fnL)
 open Person.Generated.Scan.Hyps
 

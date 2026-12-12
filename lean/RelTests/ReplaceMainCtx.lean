@@ -1,9 +1,10 @@
 import RelTests.ReplaceMain
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-Whole-program replacement with a typed original (P1-A item 3): `examples/rel/replace_main_{l,r}.s`,
+Whole-program replacement with a typed original (P1-A item 3): `tests/regression/equivalence/replace_main_{l,r}.s`,
 a typed `main` (frame, `ra`/`s1` saved, a loop calling `f` and `g`, `ret`) with `f`, `g`
 replaced. Every piece comes from a certificate checked by `decide +kernel`:
 - the shared code (`main`): the context table `C` (`ctxOk`: the shared `Rel.ReplaceCtx` rows over
@@ -13,7 +14,7 @@ replaced. Every piece comes from a certificate checked by `decide +kernel`:
 No hand-written proof about the programs' runs.
 -/
 namespace RelTests.ReplaceMainCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceMain
 
 abbrev cL : Code := F.codeL
@@ -51,7 +52,7 @@ theorem det_R : Core.Det (stepOf cR) (inDom C.domR) :=
 
 /-- **Whole-program total refinement of the typed `main`**: from every entry `main`'s signature
     accepts (returning outside both programs), the candidate refines the original (results related
-    by the shared `Ctx.Inv`: agreeing registers, memory, trace, exit), and terminates since the
+    by the shared `NoCompiler.Rel.Replacement.Ctx.Inv`: agreeing registers, memory, trace, exit), and terminates since the
     original does. -/
 theorem replace_main {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))

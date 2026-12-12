@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The certificate format (`nocompiler-rel cert`, src/relcert.rs): conversions between the text
 # notation and Lean `Cert` terms are consistent.
-#   * on examples/rel/copysum.rel and on every candidate `nocompiler-rel cert infer` proposes for the
-#     examples/rel pairs (with the pairs' labels): text -> Lean -> text -> Lean reaches a fixed
+#   * on examples/equivalence/copysum.rel and on every candidate `nocompiler-rel cert infer` proposes for the
+#     examples/equivalence pairs (with the pairs' labels): text -> Lean -> text -> Lean reaches a fixed
 #     point (the second Lean term is the first, the second text is the first text printed back);
 #   * the same on the cert.lean files relcheck runs leave (RELCERT_CORPUS), read as text first;
 #   * explain turns a Lean term back into the notation;
@@ -69,7 +69,7 @@ for p in $pairs; do
     d=$TMP/${l%.s}~${r%.s}
     mkdir -p "$d"
     # the sides (images, labels) without running a checker
-    j=$(timeout "$CASE" "$BIN" check "$ROOT/examples/rel/$l" "$ROOT/examples/rel/$r" --keep "$d/keep" \
+    j=$(timeout "$CASE" "$BIN" check "$ROOT/examples/equivalence/$l" "$ROOT/examples/equivalence/$r" --keep "$d/keep" \
         --strategy path --sides 2> /dev/null | tail -1)
     if ! printf '%s' "$j" | jq -e '.sides' > /dev/null 2>&1; then
         fail "$l ~ $r: no sides"; continue
@@ -79,7 +79,7 @@ for p in $pairs; do
     side() { printf '%s' "$j" | jq -r ".sides.$1 | \"\(.elf):\(.entry):\(.size)\"" |
         awk -F: '{ printf "%s:0x%x:0x%x\n", $1, $2, $3 }'; }
     if [ "$l" = copysum_l.s ]; then
-        roundtrip copysum.rel "$ROOT/examples/rel/copysum.rel" "$d/ll.json" "$d/lr.json"
+        roundtrip copysum.rel "$ROOT/examples/equivalence/copysum.rel" "$d/ll.json" "$d/lr.json"
     fi
     timeout "$CASE" "$BIN" cert infer --left "$(side L)" --right "$(side R)" --outs 10 --zone 0 \
         > "$d/infer.txt" 2> /dev/null

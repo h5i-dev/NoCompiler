@@ -1,19 +1,20 @@
 import NoCompiler.Tactic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Equivalence with a goal closed by hand
 
 **Proves**: `parity_l` (`mul a0, a0, a0; andi a0, a0, 1; ret`) and `parity_r` (`andi a0, a0, 1;
-ret`), examples/rel/goals/parity_{l,r}.s linked at 0x11120, are equivalent on `a0`: from every
+ret`), examples/equivalence/goals/parity_{l,r}.s linked at 0x11120, are equivalent on `a0`: from every
 entry state, whenever both return, they return the same `a0` with the same memory
-(`Rel.PartialEquiv`, the observation of the certificate `cert`).
+(`NoCompiler.ISA.RV64.Rel.PartialEquiv`, the observation of the certificate `cert`).
 
 **The workflow**: `nocompiler-rel prove parity_l.s:parity_l parity_r.s:parity_r --outs a0 --keep DIR`
 proposes the certificate `cert` (no cut, no table) and reports the one condition its linear
 arithmetic cannot decide, the low bit of `x·x`, as a goal: a list of literals no environment
 satisfies (`hg_low_bit`). `nocompiler_equiv cert assuming [hg_low_bit]` checks the certificate
 in the kernel with that goal assumed and leaves it as `residual_0` (`Rel.HandGoal`), closed here
-by hand (`goal_unfold` turns it into a fact about machine words). Soundness: `Rel.checkVH_soundU`.
+by hand (`goal_unfold` turns it into a fact about machine words). Soundness: `NoCompiler.ISA.RV64.Rel.checkVH_soundU`.
 -/
 namespace LeanExamples.Relational
 open NoCompiler NoCompiler.Rel

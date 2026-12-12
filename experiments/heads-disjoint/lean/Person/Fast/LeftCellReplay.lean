@@ -1,13 +1,14 @@
 import Person.Conv.FastPath.Prelude.ReplayMatches
 import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Fast.DisjointLeftVisit
+open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 30000
 set_option maxHeartbeats 1000000
 /-! Rust-generated replay of the original ELF from the output-cell head
 to the dot loop. The checker keeps both skip edges, and the coordinate
 bounds rule them out in the concrete entry state. -/
 namespace Person.Fast.LeftCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cLc)
 open Person.ConvHot (Drc)
@@ -85,7 +86,7 @@ theorem linked : ∀ pc w, code.fetch pc = some w → cLc.fetch pc = some w :=
 
 
 private theorem stackChecked : outcomes.all (fun o => (base o.1.mem == .mvar 0) &&
-    (stores o.1.mem).all (fun p => inZoneH Lowered.isa 0 352 p.1 p.2)) = true := by decide +kernel
+    (stores o.1.mem).all (fun p => inZoneH NoCompiler.ISA.RV64.Rel.Lowered.isa 0 352 p.1 p.2)) = true := by decide +kernel
 
 private theorem accumulatorChecked : outcomes.all (fun o =>
     o.1.pc != some 0x8d794 ||
@@ -101,10 +102,10 @@ theorem dot_start {s finish : State} {n : Nat}
     (pc : s.pc = 0x8d69c) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (y : (s.reg 8).toNat < (s.reg 24).toNat) (height : (s.reg 24).toNat ≤ 128)
     (x : (s.reg 20).toNat < (s.reg 25).toNat) (width : (s.reg 25).toNat ≤ 128)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s finish) :
     ∃ u m, DotStart s u ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s entry pc live trivial
   refine applyPlan (Post := DotStart s)
     linked (by exact accepted) rep link (by simp [seed, factsPath, Path.Holds]) run ?_
@@ -130,19 +131,19 @@ theorem dot_start {s finish : State} {n : Nat}
   · rfl
   · intro p hp
     exact Nat.le_of_not_gt (fun hit =>
-      exterior (inZoneH_sound Lowered.isa (Gen.entryEnv (M := mach cLc) s)
+      exterior (inZoneH_sound NoCompiler.ISA.RV64.Rel.Lowered.isa (Gen.entryEnv (M := mach cLc) s)
         (List.all_eq_true.mp frame.2 p hp) hit))
 
 
 open NoCompiler.Rel.Reorder in
 /-- The recurring left cut supplies the bounds for both signed guard checks. -/
 theorem dot_start_of_inv {s finish : State} {n N k : Nat} {w : Nat → Word}
-    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach Lowered.isa w N k s)
+    (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s finish) :
     ∃ u m, DotStart s u ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u finish ∧ m < n := by
   obtain ⟨ρ, cut, _⟩ := inv
   have yReg : s.reg 8 = ρ.w 33 := cut.2.2.2.2.2.2.1 (8, .var 33) (by decide +kernel)
   have hReg : s.reg 24 = ρ.w 3 := cut.2.2.2.2.2.2.1 (24, .var 3) (by decide +kernel)

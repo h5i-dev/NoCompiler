@@ -5,8 +5,9 @@ over a complete writable mapping. Linux v6.12.41 `mm/mprotect.c` updates
 the VMA and PTE permissions on success. This module projects a successful
 outcome once supplied by a syscall model. It does not establish that the
 request succeeds or provide the Linux failure outcomes. -/
-namespace NoCompiler.Rel.LinuxProcess
-open NoCompiler NoCompiler.Shared ReplaceMixed
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Shared NoCompiler.Deployment.RV64
 
 /-- Move selected complete writable regions into the readable view. -/
 def downgrade (P : NoCompiler.Perm) (selected : List NoCompiler.Region) : NoCompiler.Perm :=
@@ -47,17 +48,17 @@ theorem downgrade_not_writable {P : NoCompiler.Perm} {r : NoCompiler.Region} {a 
 
 /-- The VM fragment represents base mappings and later heap grants separately.
 Apply the identical whole-region permission operation to both sources. -/
-def protectReadOnly (vm : LPSBrk.VM) (r : NoCompiler.Region) : LPSBrk.VM :=
+def protectReadOnly (vm : NoCompiler.Deployment.Linux.Brk.VM) (r : NoCompiler.Region) : NoCompiler.Deployment.Linux.Brk.VM :=
   let P := downgrade vm.perm [r]
   {vm with initialPerm := P, heapPages := []}
 
-theorem protectReadOnly_perm (vm : LPSBrk.VM) (r : NoCompiler.Region) :
+theorem protectReadOnly_perm (vm : NoCompiler.Deployment.Linux.Brk.VM) (r : NoCompiler.Region) :
     (protectReadOnly vm r).perm = downgrade vm.perm [r] := rfl
 
 /-- Checked projection of a successful whole-mapping read-only transition.
 The byte backing and trace are preserved. The original writable mapping
 becomes read-only, and other addresses keep their previous write access. -/
-theorem protectReadOnly_success (s : State) {vm : LPSBrk.VM} {r : NoCompiler.Region}
+theorem protectReadOnly_success (s : State) {vm : NoCompiler.Deployment.Linux.Brk.VM} {r : NoCompiler.Region}
     (mapping : WholeMapping vm.perm r) :
     let next := protectReadOnly vm r
     let cpu := returnState s ⟨0, [], [], [], []⟩ []
@@ -79,7 +80,7 @@ theorem protectReadOnly_success (s : State) {vm : LPSBrk.VM} {r : NoCompiler.Reg
 The full-mapping restriction permits a failure before its permission update
 to retain the original permission state. A general multi-VMA mprotect can
 change some mappings before failing and needs a different outcome model. -/
-structure ReadOnlyRequest (vm : LPSBrk.VM) (s : State) (r : NoCompiler.Region) : Prop where
+structure ReadOnlyRequest (vm : NoCompiler.Deployment.Linux.Brk.VM) (s : State) (r : NoCompiler.Region) : Prop where
   number : s.reg Reg.a7 = 226#64
   address : s.reg Reg.a0 = r.base
   length : (s.reg Reg.a1).toNat = r.size
@@ -98,8 +99,8 @@ inductive ProtectReply where
   | applied
   | rejected (errno : Nat) (positive : 0 < errno) (bounded : errno ≤ 4095)
 
-def applyProtectReply (os : LPSStartup.OS) (r : NoCompiler.Region) :
-    ProtectReply → Outcome LPSStartup.OS
+def applyProtectReply (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (r : NoCompiler.Region) :
+    ProtectReply → Outcome NoCompiler.Deployment.Linux.LPSStartup.OS
   | .applied => .returned {os with vm := protectReadOnly os.vm r} ⟨0, [], [], [], []⟩ []
   | .rejected errno _ _ => .returned os ⟨-(BitVec.ofNat 64 errno), [], [], [], []⟩ []
 
@@ -108,9 +109,9 @@ The provider concerns kernel outcomes, while the adapter checks the request
 shape and computes every CPU and permission effect. A provider with no
 response gives an explicit model decline. -/
 inductive WithReadOnly
-    (provider : LPSStartup.OS → State → NoCompiler.Region → ProtectReply → Prop)
-    (os : LPSStartup.OS) (s : State) : Outcome LPSStartup.OS → Prop where
-  | base {out} (ordinary : s.reg Reg.a7 ≠ 226#64) (call : LPSStartup.Request os s out) :
+    (provider : NoCompiler.Deployment.Linux.LPSStartup.OS → State → NoCompiler.Region → ProtectReply → Prop)
+    (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : State) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS → Prop where
+  | base {out} (ordinary : s.reg Reg.a7 ≠ 226#64) (call : NoCompiler.Deployment.Linux.LPSStartup.Request os s out) :
       WithReadOnly provider os s out
   | protect {r reply} (request : ReadOnlyRequest os.vm s r)
       (response : provider os s r reply) :
@@ -119,7 +120,7 @@ inductive WithReadOnly
       (decline : ¬ ∃ r reply, ReadOnlyRequest os.vm s r ∧ provider os s r reply) :
       WithReadOnly provider os s (.unsupported 226#64)
 
-theorem protect_available {provider} {os : LPSStartup.OS} {s : State} {r : NoCompiler.Region}
+theorem protect_available {provider} {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State} {r : NoCompiler.Region}
     {reply : ProtectReply} (request : ReadOnlyRequest os.vm s r)
     (response : provider os s r reply) :
     WithReadOnly provider os s (applyProtectReply os r reply) ∧
@@ -134,7 +135,7 @@ theorem protect_available {provider} {os : LPSStartup.OS} {s : State} {r : NoCom
     cases reply' <;> cases eq
   | unavailable _ no => exact no ⟨r, reply, request, response⟩
 
-theorem protect_rejected_effect (c : Config LPSStartup.OS) (r : NoCompiler.Region)
+theorem protect_rejected_effect (c : Config NoCompiler.Deployment.Linux.LPSStartup.OS) (r : NoCompiler.Region)
     (errno : Nat) (positive : 0 < errno) (bounded : errno ≤ 4095) :
     applyOutcome c (applyProtectReply c.os r (.rejected errno positive bounded)) =
       .next ⟨{c.cpu with integer := c.cpu.integer.sysRet (-(BitVec.ofNat 64 errno))}, c.os⟩ := by
@@ -144,4 +145,4 @@ theorem protect_rejected_effect (c : Config LPSStartup.OS) (r : NoCompiler.Regio
 #print axioms protect_available
 #print axioms protect_rejected_effect
 #print axioms protectReadOnly_success
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

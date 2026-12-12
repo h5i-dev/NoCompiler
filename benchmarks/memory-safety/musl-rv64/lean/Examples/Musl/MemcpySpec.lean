@@ -5,7 +5,7 @@ import NoCompiler.Typed.Checker.Track
 /-!
 # musl `memcpy`: the functional specification (hand-written part, T)
 
-`memcpy(d, s, n)` as compiled (`tests/typed/corpus/musl/memcpy.s`, the linked image of
+`memcpy(d, s, n)` as compiled (`tests/corpus/typed/musl/memcpy.s`, the linked image of
 `Examples.Musl.MemcpyRecord`). On top of its signature (⟦σ⟧, which the type check gives:
 bounds, alignment, permissions, `d`/`s` disjoint, the frame), the functional part is `Post`:
 `a0 = d`, and `d[0, n)` holds the entry bytes of `s[0, n)`. The frame (every byte outside

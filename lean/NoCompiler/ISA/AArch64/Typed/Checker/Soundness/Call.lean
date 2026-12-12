@@ -1,5 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Ret
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 import NoCompiler.Typed.Checker.Soundness.CallSpec
 import NoCompiler.Typed.Checker.Soundness.Addr
@@ -108,7 +108,7 @@ theorem a64Abi_preserves (s t : Arm64.State) :
 
 theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (sp link : Word) :
     a64Abi.checkEntry callee parent stackBytes sp link =
-      NoCompiler.Rel.abi64Ok 16 4 callee parent stackBytes sp link :=
+      NoCompiler.ISA.RV64.Rel.abi64Ok 16 4 callee parent stackBytes sp link :=
   rfl
 
 /-- Thin `Core.CallTarget` adapter for AArch64 (`sp` 16-byte aligned, `x30` 4-byte aligned). -/
@@ -134,10 +134,10 @@ theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (
   abiOk := fun callee P stackBytes s =>
     a64Abi.checkEntry callee P stackBytes s.sp (s.readReg64 (.gpr 30#5))
   AbiHolds := fun callee P stackBytes s =>
-    NoCompiler.Rel.Abi64Holds 16 4 callee P stackBytes s.sp (s.readReg64 (.gpr 30#5))
-  abi_sound := NoCompiler.Rel.abi64_sound
-  loansOk := NoCompiler.Rel.checkLoans
-  loans_sound := NoCompiler.Rel.checkLoans_sound
+    NoCompiler.ISA.RV64.Rel.Abi64Holds 16 4 callee P stackBytes s.sp (s.readReg64 (.gpr 30#5))
+  abi_sound := NoCompiler.ISA.RV64.Rel.abi64_sound
+  loansOk := NoCompiler.ISA.RV64.Rel.checkLoans
+  loans_sound := NoCompiler.ISA.RV64.Rel.checkLoans_sound
   inD_mono := fun sub h => ⟨sub _ h.1, h.2⟩
   step_mono := fun le h => h.mono le
   step_restrict := fun _ h h' => h.of_le h'
@@ -776,7 +776,7 @@ theorem callContract_holds {α : Type} (sp : Spec α) {D : Dom} {entry : Word}
     (sp.callContract a D entry s).Holds P s := by
   refine ⟨he.pc, he.live, fun _ h => Option.some.inj h, ?_, ?_, hP⟩
   · simp [callContract]
-  · exact NoCompiler.Rel.abi64_of_frame he.sp he.retAligned he.ret
+  · exact NoCompiler.ISA.RV64.Rel.abi64_of_frame he.sp he.retAligned he.ret
       (by
         change stackRegion s sp.stack ∈ (sp.perm a s).wr
         simp [perm]) hP

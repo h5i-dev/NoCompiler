@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Soundness audit of the AArch64 SIMD/FP data-processing rule (A-11, audit E-24): the record of
-    `pc` in `tests/typed/corpus/a64/o3_simd_scalar.s` (`fmov d0, x0; cnt; uaddlv; fmov w0, s0`)
+    `pc` in `tests/corpus/typed/a64/o3_simd_scalar.s` (`fmov d0, x0; cnt; uaddlv; fmov w0, s0`)
     is accepted, and rejected when the code writes v8 (callee-saved low half) and returns without
     restoring it (with the record unmarked or marked), when the record
     claims the general register a SIMD instruction writes keeps a value, and for an encoding

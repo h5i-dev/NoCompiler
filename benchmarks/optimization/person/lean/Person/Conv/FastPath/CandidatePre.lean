@@ -2,7 +2,7 @@ import Person.Conv.FinalImage
 import Person.Generated.Typed.ConvBody
 import NoCompiler.Typed.CapFacts
 import Person.Conv.Guard.Spec
-import NoCompiler.Rel.Replacement.Composition.CongrRV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Congr
 
 /-! # The body's precondition at the patch's hand-over
 
@@ -289,7 +289,7 @@ theorem fp_readable (σ : Sig) (T : TokEnv) {ι : Val} {F : TokFp} {s : State} {
 /-- conv's precondition at a state equal but for memory in `Z`, which no capability reaches. -/
 theorem pre_agz (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : State}
     (hp : σL.Pre T ι F l) (hz : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ Z x)
-    (ag : Rel.ReplaceCongrRV64.AgZ Z l s) : σL.Pre T ι F s := by
+    (ag : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l s) : σL.Pre T ι F s := by
   obtain ⟨hregs, hw, hval, hsep, hstack, hsz⟩ := hp
   have hreg : ∀ r, l.reg r = s.reg r := fun r => by simpa [RV64.Lower.view] using ag.reg r rfl
   have hmem : ∀ x, ¬ Z x → l.mem x = s.mem x := fun x hx => by

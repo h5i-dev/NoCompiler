@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Adequacy
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 
 /-
 Function specifications (docs/specification/memory-safety.md).
@@ -97,7 +97,7 @@ namespace Spec
 
 /-- Machine boundary of a typed call. The signature precondition supplies the logical arguments. -/
 def callContract {α : Type} (sp : Spec α) (a : α) (D : Dom) (entry : Word) (s : State) :
-    Core.CallContract Rel.rv64Target where
+    Core.CallContract NoCompiler.ISA.RV64.Rel.rv64Target where
   target := entry
   returnAddr := some (s.reg Reg.ra)
   callee := D
@@ -110,7 +110,7 @@ theorem callContract_holds {α : Type} (sp : Spec α) {D : Dom} {entry : Word} {
     (sp.callContract a D entry s).Holds P s := by
   refine ⟨he.pc, he.live, fun _ h => Option.some.inj h, ?_, ?_, hP⟩
   · simp [callContract]
-  · exact Rel.abi64_of_frame he.sp he.retAligned he.ret (by simp [callContract, perm, stackRegion]) hP
+  · exact NoCompiler.ISA.RV64.Rel.abi64_of_frame he.sp he.retAligned he.ret (by simp [callContract, perm, stackRegion]) hP
 
 end Spec
 
@@ -135,10 +135,10 @@ theorem VerifiedImg.call {Dg D : Dom} {entry : Word} {sp : Spec α} {P : Perm}
     (he : Entry Dg entry s) (hpre : sp.pre a s) (hD : Dg.sub D) (hP : (sp.perm a s).le P)
     (k : ∀ s', sp.Done a s s' → (∀ x, ¬ (sp.perm a s).writable x → s'.mem x = s.mem x) →
       Reach c P D Q s') : Reach c P D Q s :=
-  Rel.reach_iff_core_live.mpr <|
-    (Rel.rv64Target.enterContract hD (sp.callContract_holds a he hP)
-      (Rel.exec_iff_core_live.mp (hg.frame a s he hpre))).trans
-      fun t ⟨_, hd, hm⟩ => Rel.reach_iff_core_live.mp (k t hd hm)
+  NoCompiler.ISA.RV64.Rel.reach_iff_core_live.mpr <|
+    (NoCompiler.ISA.RV64.Rel.rv64Target.enterContract hD (sp.callContract_holds a he hP)
+      (NoCompiler.ISA.RV64.Rel.exec_iff_core_live.mp (hg.frame a s he hpre))).trans
+      fun t ⟨_, hd, hm⟩ => NoCompiler.ISA.RV64.Rel.reach_iff_core_live.mp (k t hd hm)
 
 /-- What a verified function guarantees on the machine, from a loaded image:
     the three theorems of NoCompiler/Adequacy.lean, specialised. -/

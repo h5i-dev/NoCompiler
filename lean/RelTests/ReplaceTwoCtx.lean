@@ -1,16 +1,17 @@
 import RelTests.ReplaceTwo
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement of a function **called from several sites** (M4 (c), the shape of
-person's requant with its 18 call sites): `examples/rel/replace_two_{l,r}.s`. `main` calls `f`
+person's requant with its 18 call sites): `tests/regression/equivalence/replace_two_{l,r}.s`. `main` calls `f`
 twice. At `f`'s entry `ra` is one of the two return addresses: the table's `ras` (the shared
 `Cert.kvIn`, "register ∈ set"), proved by the rows from each call site's known `ra`. Every
 return address is a valid point with no known `ra`. Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceTwoCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceTwo
 
 abbrev cL : Code := F.codeL

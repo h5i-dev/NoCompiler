@@ -1,16 +1,17 @@
 import Person.Conv.FastPath.Prelude.ReplayJump
+open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 2500000
 
 namespace Person.Fast
 
 namespace PersonEndpointUse
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvFinal Person.ConvHot PersonFullUse
 
 /-- A concrete-PC postcondition can use the Lean-computed set of checked endpoints. -/
 theorem pc_of_output {full : Code} {s u : State} {o : Side × Path}
-    (rep : Rep (mach full) Lowered.isa.ra (Gen.entryEnv (M := mach full) s) o.1 u)
+    (rep : Rep (mach full) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (Gen.entryEnv (M := mach full) s) o.1 u)
     {pc : Word} (h : o.1.pc = some pc) :
     u.pc = pc := by
   have hp := rep.1
@@ -23,12 +24,12 @@ private theorem jumpOutputs :
 
 /-- Replay the entry jump against the complete candidate run. -/
 theorem jumpToPatch {s sf : State} {n : Nat}
-    (rep : Rep (mach cRcF) Lowered.isa.ra (Gen.entryEnv (M := mach cRcF) s)
+    (rep : Rep (mach cRcF) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (Gen.entryEnv (M := mach cRcF) s)
       (entrySide RJump.entry) s)
-    (ra : (mach cRcF).retOk ((Gen.entryEnv (M := mach cRcF) s).w Lowered.isa.ra))
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
-    ∃ u m, u.pc = 0x10e000 ∧ Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
+    (ra : (mach cRcF).retOk ((Gen.entryEnv (M := mach cRcF) s).w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra))
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s sf) :
+    ∃ u m, u.pc = 0x10e000 ∧ Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   refine applyPlan PersonFinalMatches.jump jumpPlan rep ra ?_ run ?_
   · intro f hf
     cases hf
@@ -43,13 +44,13 @@ private theorem postOutputs :
 /-- The real post-repack suffix reaches the candidate rank-zero head, consuming
     a positive number of steps of the original full-code run. -/
 theorem postMapToRankZero {s sf : State} {n : Nat}
-    (rep : Rep (mach cRcF) Lowered.isa.ra (Gen.entryEnv (M := mach cRcF) s)
+    (rep : Rep (mach cRcF) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (Gen.entryEnv (M := mach cRcF) s)
       (entrySide RPostMapGuarded.entry) s)
-    (ra : (mach cRcF).retOk ((Gen.entryEnv (M := mach cRcF) s).w Lowered.isa.ra))
+    (ra : (mach cRcF).retOk ((Gen.entryEnv (M := mach cRcF) s).w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra))
     (facts : RPostMapGuarded.seed.Holds (Gen.entryEnv (M := mach cRcF) s))
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
-    ∃ u m, u.pc = 0x10e4a4 ∧ Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s sf) :
+    ∃ u m, u.pc = 0x10e4a4 ∧ Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   refine applyPlan PersonFinalMatches.post commitPlan rep ra facts run ?_
   intro o ho _ u hr
   have h := beq_iff_eq.mp (List.all_eq_true.mp postOutputs o ho)
@@ -62,13 +63,13 @@ private theorem leftOutputs :
   by decide +kernel
 
 theorem leftToCut {s sf : State} {n : Nat}
-    (rep : Rep (mach cLc) Lowered.isa.ra (Gen.entryEnv (M := mach cLc) s)
+    (rep : Rep (mach cLc) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (Gen.entryEnv (M := mach cLc) s)
       (entrySide LPrelude.entry) s)
-    (ra : (mach cLc).retOk ((Gen.entryEnv (M := mach cLc) s).w Lowered.isa.ra))
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s sf) :
+    (ra : (mach cLc).retOk ((Gen.entryEnv (M := mach cLc) s).w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra))
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, (∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   refine applyPlan PersonFinalMatches.left leftPlan rep ra ?_ run ?_
   · intro f hf
     cases hf

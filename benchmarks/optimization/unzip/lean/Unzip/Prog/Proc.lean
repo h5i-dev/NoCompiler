@@ -18,7 +18,7 @@ matched by one of the patched process, the two ends the same but x9, x10 and crc
 (`PRel`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Unzip
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
 open NoCompiler.A64 NoCompiler.A64.Adequacy NoCompiler.Deployment NoCompiler.Unzip.Elf
 open NoCompiler.A64.Lower (view)
 
@@ -49,7 +49,7 @@ theorem cWL_codeIn (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 
   unfold cWL at hc
   split at hc
   · rename_i s k hf
-    have ⟨⟨⟨ws, hcode, hb⟩, _⟩, _⟩ := STree.find_some hbd hf
+    have ⟨⟨⟨ws, hcode, hb⟩, _⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
     have hl := Image.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact codeIn_of hl hc
@@ -62,7 +62,7 @@ theorem cWR_codeIn (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Patched.ima
   unfold cWR at hc
   split at hc
   · rename_i s k hf
-    have ⟨⟨_, ⟨ws, hcode, hb⟩⟩, _⟩ := STree.find_some hbd hf
+    have ⟨⟨_, ⟨ws, hcode, hb⟩⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
     have hl := Image.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact codeIn_of hl hc
@@ -114,7 +114,7 @@ theorem access_of_ok {P : Shared.Perm 64} {i : Arm64.Instr} {s : Arm64.State} (h
 
 /-- A lowered step is a machine step, where memory holds the program. -/
 theorem hw_of_ctx {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : Arm64.State}
-    (hc : CodeIn c s.mem) (h : Ctx.step L c P s t) : A64.HwStep svc s t := by
+    (hc : CodeIn c s.mem) (h : NoCompiler.Rel.Replacement.Ctx.step L c P s t) : A64.HwStep svc s t := by
   obtain ⟨i, hi, hok, he⟩ := h
   change c s.pc = some i at hi
   change A64.InstrOk P i s at hok
@@ -129,7 +129,7 @@ theorem hw_of_ctx {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : 
 
 /-- Where the lowered step can step, the machine's step is that step. -/
 theorem ctx_of_hw {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t₁ t : Arm64.State}
-    (hc : CodeIn c s.mem) (h₁ : Ctx.step L c P s t₁) (h : A64.HwStep svc s t) : Ctx.step L c P s t := by
+    (hc : CodeIn c s.mem) (h₁ : NoCompiler.Rel.Replacement.Ctx.step L c P s t₁) (h : A64.HwStep svc s t) : NoCompiler.Rel.Replacement.Ctx.step L c P s t := by
   have : t = t₁ := by
     obtain ⟨i, hi, hok, he⟩ := h₁
     change c s.pc = some i at hi
@@ -149,7 +149,7 @@ theorem ctx_of_hw {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t₁
 
 /-- A lowered step keeps the executable bytes (W^X). -/
 theorem ctx_keepX {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : Arm64.State}
-    (h : Ctx.step L c P s t) : KeepX s.mem t.mem := by
+    (h : NoCompiler.Rel.Replacement.Ctx.step L c P s t) : KeepX s.mem t.mem := by
   obtain ⟨i, _, hok, he⟩ := h
   change A64.InstrOk P i s at hok
   change A64.Lower.execute i s = some t at he
@@ -213,7 +213,7 @@ def PRel (svc : Arm64.State → Arm64.State) (l0 : Arm64.State) (l r : Arm64.Sta
     ((inText l.pc = true ∧ Rel (G svc l0) l r) ∨ (inText l.pc = false ∧ G svc l0 l ∧ Out l r))
 
 /-- Every declared re-entry point is a row where only x9 and x10 may differ. -/
-theorem reentry_rows : reentry.all (fun q => decide (T.row q = some 1536) && Ctx.okPt C q) = true := by
+theorem reentry_rows : reentry.all (fun q => decide (T.row q = some 1536) && NoCompiler.Rel.Replacement.Ctx.okPt C q) = true := by
   decide +kernel
 
 theorem status_eq {l r : Arm64.State} {V : A64.Lower.Slot → Bool} {F : FlagBit → Bool}

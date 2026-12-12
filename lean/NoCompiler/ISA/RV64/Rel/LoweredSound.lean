@@ -1,6 +1,8 @@
 import NoCompiler.ISA.RV64.Rel.Lowered
 import NoCompiler.Rel.Checker.Gen.Sound
 import NoCompiler.ISA.RV64.Rel.SoundStep
+import NoCompiler.ISA.RV64.Rel.Checker.Uni
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Soundness of the RV64 symbolic step read off the lowering (`Rel/Lowered.lean`): RV64 as a
@@ -9,7 +11,8 @@ machine of the generic relational checker (`mach`), the domain's transfers (`flo
 RV64 instruction semantics used directly are the three cases with no lowered successor
 (`unimp`, misaligned `jal`/`jalr` constant targets).
 -/
-namespace NoCompiler.Rel.Lowered
+namespace NoCompiler.ISA.RV64.Rel.Lowered
+open NoCompiler.Rel
 
 open NoCompiler.Shared
 open NoCompiler.RV64.Lower (Opaque Aux view)
@@ -602,4 +605,4 @@ theorem sym : Gen.Sym mach isa where
       simp only [symL, hi, stepL]
       trivial
 
-end NoCompiler.Rel.Lowered
+end NoCompiler.ISA.RV64.Rel.Lowered

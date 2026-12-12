@@ -2,14 +2,14 @@ import Person.Program.Linux.LimitProcess
 import NoCompiler.Deployment.Linux.Readlink
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
-def bootStackLimit : StackLimit.Limit := ⟨0x800000, 0xffffffffffffffff, by decide⟩
+def bootStackLimit : NoCompiler.Deployment.Linux.StackLimit.Limit := ⟨0x800000, 0xffffffffffffffff, by decide⟩
 
 noncomputable def readlinkWalk (candidate : Bool) : Option RV64Mixed.State := do
   let s ← limitWalk candidate
   let os := {(afterGrowth candidate).os with tid := some 1}
-  let post := returnState s.integer (StackLimit.output bootStackLimit (s.integer.reg 13)) []
+  let post := returnState s.integer (NoCompiler.Deployment.Linux.StackLimit.output bootStackLimit (s.integer.reg 13)) []
   walk candidate os (.ordinary, 0x73) 1000 {s with integer := post}
 
 def readlinkArgs (s : RV64Mixed.State) : Word × Word × Word × Word × List Byte :=
@@ -32,7 +32,7 @@ set_option Elab.async false in
 theorem readlink_profile (candidate : Bool) :
     ∃ s, readlinkWalk candidate = some s ∧
       readlinkArgs s = (0xd64f4, 78, -(100 : Word), 4096, selfExePath) ∧
-      Readlink.Path (afterGrowth candidate).os.vm.perm s.integer selfExeName ∧
+      NoCompiler.Deployment.Linux.Readlink.Path (afterGrowth candidate).os.vm.perm s.integer selfExeName ∧
       (afterGrowth candidate).os.vm.perm.canWrite (s.integer.reg 12) 4096 := by
   have checked : (readlinkWalk candidate).map (fun s => (readlinkArgs s, checkedAccess candidate s)) =
       some ((0xd64f4, 78, -(100 : Word), 4096, selfExePath), true) := by

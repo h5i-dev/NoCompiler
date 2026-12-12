@@ -1,5 +1,6 @@
 import NoCompiler.Tactic
 import RelTests.SumTotal
+open NoCompiler.ISA.RV64.Rel
 
 /-! Tests of `nocompiler_equiv` (NoCompiler/Tactic/Equiv.lean) on `RelTests.SumTotal`'s
 certificate: the path check and each table entry as separate kernel checks; with hand goals

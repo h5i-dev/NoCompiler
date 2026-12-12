@@ -1,14 +1,14 @@
 import Person.Program.Linux.RandomProcess
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 100000
 set_option maxHeartbeats 3000000
 
 def allocatorAddress (candidate : Bool) : Word := breakBase candidate + 0x21b10
 
 theorem allocator_growth_allowed (candidate : Bool) :
-    LPSBrk.CanGrow (afterGrowth candidate).os.vm (allocatorAddress candidate) := by
+    NoCompiler.Deployment.Linux.Brk.CanGrow (afterGrowth candidate).os.vm (allocatorAddress candidate) := by
   cases candidate
   · constructor
     · decide +kernel
@@ -34,16 +34,16 @@ theorem allocator_growth_allowed (candidate : Bool) :
 /-- The second heap allocation grows the same rounded extent and moves
 the break by the same relative amount on both ELF layouts. -/
 theorem allocator_growth_pages (candidate : Bool) :
-    LPSBrk.growPages (afterGrowth candidate).os.vm.currentBrk (allocatorAddress candidate) =
+    NoCompiler.Deployment.Linux.Brk.growPages (afterGrowth candidate).os.vm.currentBrk (allocatorAddress candidate) =
       [⟨breakBase candidate + 4096, 0x21000⟩] := by
   cases candidate <;> rfl
 
 /-- The normalized allocator response is either the requested growth
 or the previous break. Both responses preserve the allocation decision
 across the ELF layouts. -/
-theorem allocator_growth_response {candidate : Bool} {s : State} {out : Outcome LPSStartup.OS}
+theorem allocator_growth_response {candidate : Bool} {s : State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (number : s.reg Reg.a7 = 214) (address : s.reg Reg.a0 = allocatorAddress candidate)
-    (admitted : LPSStartup.Request (afterGrowth candidate).os s out) :
+    (admitted : NoCompiler.Deployment.Linux.LPSStartup.Request (afterGrowth candidate).os s out) :
     out = grantReply (afterGrowth candidate).os (allocatorAddress candidate) ∨
     out = queryReply (afterGrowth candidate).os := by
   have nonzero : s.reg Reg.a0 ≠ 0 := by rw [address]; cases candidate <;> decide
@@ -62,7 +62,7 @@ theorem allocator_growth_response {candidate : Bool} {s : State} {out : Outcome 
       rw [← address]
       exact .inl rfl
   | brkUnsupported n call =>
-    exact (LPSStartup.brk_dispatch_supported number (.inr ⟨old, order⟩)
+    exact (NoCompiler.Deployment.Linux.LPSStartup.brk_dispatch_supported number (.inr ⟨old, order⟩)
       _ (.brkUnsupported n call)).elim
   | tidKnown other _ | tidAssigned other _ _ =>
     exact ((by decide : (214 : Word) ≠ 96) (number.symm.trans other)).elim
@@ -74,7 +74,7 @@ theorem allocator_growth_response {candidate : Bool} {s : State} {out : Outcome 
 
 theorem allocator_growth_choice (candidate grow : Bool) {s : State}
     (number : s.reg Reg.a7 = 214) (address : s.reg Reg.a0 = allocatorAddress candidate) :
-    LPSStartup.Request (afterGrowth candidate).os s
+    NoCompiler.Deployment.Linux.LPSStartup.Request (afterGrowth candidate).os s
       (if grow then grantReply (afterGrowth candidate).os (allocatorAddress candidate)
        else queryReply (afterGrowth candidate).os) := by
   have nonzero : s.reg Reg.a0 ≠ 0 := by rw [address]; cases candidate <;> decide
@@ -86,9 +86,9 @@ theorem allocator_growth_choice (candidate grow : Bool) {s : State}
     rw [address]; cases candidate <;> decide +kernel
   cases grow
   · exact .brk (.unchanged number nonzero min old (BitVec.le_of_lt order))
-  · have can : LPSBrk.CanGrow (afterGrowth candidate).os.vm (s.reg Reg.a0) :=
+  · have can : NoCompiler.Deployment.Linux.Brk.CanGrow (afterGrowth candidate).os.vm (s.reg Reg.a0) :=
       address.symm ▸ allocator_growth_allowed candidate
-    change LPSStartup.Request _ _ (grantReply _ (allocatorAddress candidate))
+    change NoCompiler.Deployment.Linux.LPSStartup.Request _ _ (grantReply _ (allocatorAddress candidate))
     rw [← address]
     exact .brk (.grow number nonzero min old order can)
 
@@ -99,10 +99,10 @@ theorem allocator_growth_coupling (candidate : Bool) {s t : State}
     (sourceAddress : s.reg Reg.a0 = allocatorAddress candidate)
     (targetNumber : t.reg Reg.a7 = 214)
     (targetAddress : t.reg Reg.a0 = allocatorAddress (!candidate))
-    {out : Outcome LPSStartup.OS}
-    (admitted : LPSStartup.Request (afterGrowth candidate).os s out) :
-    ∃ grow : Bool, ∃ reply : Outcome LPSStartup.OS,
-      LPSStartup.Request (afterGrowth (!candidate)).os t reply ∧
+    {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
+    (admitted : NoCompiler.Deployment.Linux.LPSStartup.Request (afterGrowth candidate).os s out) :
+    ∃ grow : Bool, ∃ reply : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS,
+      NoCompiler.Deployment.Linux.LPSStartup.Request (afterGrowth (!candidate)).os t reply ∧
       out = (if grow then grantReply (afterGrowth candidate).os (allocatorAddress candidate)
         else queryReply (afterGrowth candidate).os) ∧
       reply = (if grow then grantReply (afterGrowth (!candidate)).os (allocatorAddress (!candidate))

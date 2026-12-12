@@ -1,6 +1,6 @@
-//! The negative-test harness (tests/negative/README.md).
+//! The negative-test harness (tests/regression/negative/README.md).
 //!
-//! `tests/negative/cases.toml` lists cases with a label:
+//! `tests/regression/negative/cases.toml` lists cases with a label:
 //!
 //! * `semantic-negative`: not equivalent / not safe / not bound; must always be rejected. Accepted
 //!   is a failure. With `xfail = "why"` an accepted case is reported (a known soundness bug with a

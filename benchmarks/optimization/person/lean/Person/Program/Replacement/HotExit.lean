@@ -1,6 +1,7 @@
 import Person.Program.Replacement.Hot
 import Person.Generated.HotPatch.Scans
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
+import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The hot region's exit facts (W's list, item 7)
@@ -20,8 +21,8 @@ For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry 
 -/
 
 namespace Person.ConvHotExit
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64
 open Person.ConvHot
 
 /-- The typed entry facts with the entry `ra` outside the hot region. -/

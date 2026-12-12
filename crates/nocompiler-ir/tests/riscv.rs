@@ -13,7 +13,7 @@ use nocompiler_ir::{Machine, Op, Stop};
 
 fn open(name: &str) -> Program {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/elf")
+        .join("../../tests/fixtures/elf")
         .join(name);
     let data = std::fs::read(&path).expect("committed");
     let obj = nocompiler_format::load(&data, &LoadOptions::default()).expect("loads");

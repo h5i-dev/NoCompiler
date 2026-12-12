@@ -10,7 +10,7 @@
 #   scripts/ci/local.sh all     the three above
 #
 # Which to run before landing: always `check`; `core` when lean/**, crates/nocompiler-typed/**,
-# crates/nocompiler-rel/**, tests/typed/** or examples/** change; `test` when any crate changes.
+# crates/nocompiler-rel/**, tests/corpus/** or examples/** change; `test` when any crate changes.
 # Lean runs under a memory cap (MEMCAP, default 6G), as everywhere on the shared machine.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

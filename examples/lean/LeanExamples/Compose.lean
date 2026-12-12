@@ -1,5 +1,6 @@
 import NoCompiler.Tactic
 import RelTests.SumTotal
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Composing theorems: total equivalence from three checks
@@ -13,7 +14,7 @@ It is assembled from separately proved theorems:
 * `rel`: the relational certificate (`nocompiler_equiv`: the path check and each refutation
   table entry, separate kernel checks), a *partial* equivalence;
 * `pre_ok`, `uni_ok`: the certificate's entry facts follow from the signatures;
-* the glue theorem `Rel.equiv_of_typed`: typed safety gives termination, so partial equivalence
+* the glue theorem `NoCompiler.ISA.RV64.Rel.equiv_of_typed`: typed safety gives termination, so partial equivalence
   becomes total.
 
 The certificates (`fnL`, `fnR`, `cert`) are those of RelTests/SumTotal.lean, as the CLI

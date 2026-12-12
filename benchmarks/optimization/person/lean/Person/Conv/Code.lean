@@ -2,8 +2,9 @@ import Person.Conv.FastPath.Reorder.Image
 import Person.Requant.InPlace
 import Person.Generated.HotPatch.Elf
 import Person.Conv.Guard.ImageCode
-import NoCompiler.Rel.Replacement.Context.RV64
-import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # ConvPerChannel's hot region: the two codes over `Drc`, bound in the images
@@ -25,8 +26,8 @@ word of either is `ecall` (from the binding).
 set_option maxRecDepth 100000
 
 namespace Person.ConvCodes
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.ConvHotGen.Elf (imgL imgR Drc fetchL fetchR candBytes)
 
 /-! ## Binding a code piece by piece -/
@@ -165,8 +166,8 @@ theorem hneR : ∀ u, inDom Drc u → cRc.instr u.pc ≠ some .ecall := noEcall_
 theorem bindA : bindB imgL Person.ConvGuard.codeA = true := by
   rw [bindB_eq, fetchL]; decide +kernel
 
-theorem bindJump : NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB imgR 0x8d3e8#64
+theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR 0x8d3e8#64
     Person.ConvGuard.eI = true := by
-  rw [NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB_eq, fetchR]; decide +kernel
+  rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
 end Person.ConvCodes

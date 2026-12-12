@@ -21,7 +21,7 @@ const MIN_RECALL_NAMED: f64 = 0.99;
 const MIN_RECALL_STRIPPED: f64 = 0.95;
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

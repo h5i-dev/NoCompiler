@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Soundness audit of the AArch64 pair rule through a capability (`pairMemSuccs`, audit E-24):
-    the records of `tests/typed/corpus/a64/o1_pair.s` (`ldp w`, `stp w` through a borrowed
+    the records of `tests/corpus/typed/a64/o1_pair.s` (`ldp w`, `stp w` through a borrowed
     pointer, `ldp x` in a loop) are accepted, and wrong variants of the contracts are rejected
     by the Lean checker. -/
 

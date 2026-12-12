@@ -5,7 +5,7 @@ benchmark of 40 RV64 function targets from 14 OSS crates and local controls.
 
 ## Run the benchmark
 
-Install the [Rust and Lean toolchains](../../../examples/rust-typed/README.md),
+Install the [Rust and Lean toolchains](../../../examples/typed/rust/README.md),
 then run from the repository root with GNU `timeout` available.
 
 ```sh

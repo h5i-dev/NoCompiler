@@ -6,7 +6,7 @@ In the startup model the linked FENCE produces a stuck terminal state
 before normal process exit. -/
 namespace Person.Program.Linux.TLSBoot
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.Linux
 
 set_option Elab.async false
 
@@ -14,13 +14,13 @@ set_option Elab.async false
 first heap allocation. Every admitted candidate resolver either grants the
 corresponding request (different observable TLS pointer) or declines it
 (and stops at the unsupported mmap request). -/
-theorem no_candidate_match {choose : Selector LPSStartup.OS} (valid : Admitted choose) :
+theorem no_candidate_match {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} (valid : Admitted choose) :
     ¬ Core.ObservableEquiv
       (Execution.step (machine startupModel Person.Orig.imgL preferGrowth))
       (Execution.step (machine startupModel Person.ConvHot.imgR choose))
       Execution.running Execution.trace (Execution.observe visible)
       (.current (initial false)) (.current (initial true)) := by
-  have canGrow : LPSBrk.CanGrow (initial false).os.vm (requestAddress false) := loaded_growth_left
+  have canGrow : NoCompiler.Deployment.Linux.Brk.CanGrow (initial false).os.vm (requestAddress false) := loaded_growth_left
   have policy := preferredSecond originalFirst canGrow
   obtain ⟨left, runLeft, stopLeft, wordLeft⟩ :=
     growth_terminal originalFirst originalGrowth preferGrowth_admitted policy
@@ -44,8 +44,8 @@ theorem no_candidate_match {choose : Selector LPSStartup.OS} (valid : Admitted c
 /-- The unmodified observation and current startup model cannot support a
 total pairing of globally admitted syscall resolvers on these exact ELFs. -/
 theorem no_complete_goal
-    (paired : Handoff LPSStartup.OS witnessPolicy (loadedBoot 0x1000000) →
-      Selector LPSStartup.OS → Selector LPSStartup.OS → Prop) :
+    (paired : Handoff NoCompiler.Deployment.Linux.LPSStartup.OS witnessPolicy (loadedBoot 0x1000000) →
+      Selector NoCompiler.Deployment.Linux.LPSStartup.OS → Selector NoCompiler.Deployment.Linux.LPSStartup.OS → Prop) :
     ¬ PersonGoal startupModel (fun _ => Admitted) (fun _ => Admitted) paired := by
   intro goal
   obtain ⟨complete, agrees⟩ := goal boot

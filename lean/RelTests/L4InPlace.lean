@@ -1,10 +1,11 @@
 import RelTests.L4Main
-import NoCompiler.Rel.Replacement.RV64.InPlace
+import NoCompiler.Deployment.RV64.Linux.InPlace
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # L4, in place, with untyped shared code (RV64 static `ET_EXEC`)
 
-The files of `RelTests/L4Main` (`examples/deploy/rv64-main_{l,r}.elf`: `main` calls `f` and `g`
+The files of `RelTests/L4Main` (`examples/deployment/rv64-main_{l,r}.elf`: `main` calls `f` and `g`
 in a loop; the files differ only in `f`'s and `g`'s bytes [0x11150, 0x11164)), with `main`
 treated as untyped shared code (the shape of person: no typed certificate outside the replaced
 regions; `main`'s typed certificate is not used). Composed, all checked by the kernel:
@@ -12,7 +13,7 @@ regions; `main`'s typed certificate is not used). Composed, all checked by the k
 - the shared code by the context table `CU` (`ctxOkU`), `main`'s `ret` a dynamic jump (`dyns`);
 - the regions by their typed and rel certificates (`mainOkU`);
 - the two processes start from their own initial states, equal but for memory in the replaced
-  bytes (`ReplaceInPlaceRV64.refine_inplace`, from `Linux.coupled_inplace`); the results are
+  bytes (`NoCompiler.Deployment.RV64.Linux.InPlace.refine_inplace`, from `Linux.coupled_inplace`); the results are
   equal but for memory there.
 
 This closes the gap noted in `L4Main` (L3 stated for one start state). The statement is
@@ -24,8 +25,8 @@ H-sp, `spLoadB`) are discharged by Bool checks.
 set_option maxRecDepth 100000
 
 namespace RelTests.L4InPlace
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceUntypedRV64 NoCompiler.Rel.ReplaceInPlaceRV64
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel.Replacement.Untyped NoCompiler.Deployment.RV64.Linux.InPlace
 open RelTests.ReplaceMainCtx (cL cR eF eG rs tables)
 open RelTests.L4Main (elfL elfR same loadedL loadedR)
 

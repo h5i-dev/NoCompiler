@@ -1,14 +1,15 @@
 import Person.Requant.Image
 import Person.Requant.Region
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
+import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person L4: requant replaced in place by the fast candidate (mixed-width RV64, Linux handoff)
 
-The original is `examples/deploy/person-orig.elf` (TFLM person detection, static RV64GC
+The original is `benchmarks/optimization/person/elf/person-orig.elf` (TFLM person detection, static RV64GC
 `ET_EXEC`); the candidate is the same file with the 140 bytes of
 `tflite::micro::MultiplyByQuantizedMultiplier` at `0x8dbf4` replaced by the fast 76-byte requant
-candidate padded with `nop`s (`examples/rel/requant_fast_pad.s`; `Person.Requant.Image`).
+candidate padded with `nop`s (`benchmarks/optimization/person/requant/requant_fast_pad.s`; `Person.Requant.Image`).
 
 Composed, checked by the kernel; axioms: the standard ones, `bv_decide`'s native axioms (the
 region's 12 goals) and `native_decide`'s (the region's checks; benchmarks/optimization/person/README.md):
@@ -47,9 +48,9 @@ initial state `s0`:
 set_option maxRecDepth 100000
 
 namespace Person.L4Fast
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Orig (elfL imgL fetchL byteL imgL_size)
 open Person.RqFastL4 (fnL fnR obsV region_equiv)
 

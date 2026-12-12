@@ -11,7 +11,7 @@ without a row x9 and x10 may differ (at a bitfield entry: what `bfMask` says). `
 the two programs' instructions in `.text`, read from the segments.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.Logic
+open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.Logic
 
 def T : SegTable L Nat where
   t := tree
@@ -38,15 +38,15 @@ def cWR (p : Word) : Option Arm64.Instr :=
   | some (s, _) => s.codeR p
   | none => none
 
-/-- Known values the rows prove (`Ctx.Cert.kvIn`): at crc32's entry x30 is one of the five return
+/-- Known values the rows prove (`NoCompiler.Rel.Replacement.Ctx.Cert.kvIn`): at crc32's entry x30 is one of the five return
     sites, set by the `bl` before it. -/
 def kvInF (q : Word) : List (NoCompiler.A64.Lower.Slot × List Word) :=
   if q = 0x21cb0c#64 then [(.gpr 30#5, returnSites)] else []
 
 /-- The context certificate: the table's, with the known return address at crc32's entry
     (`kvIn`) and the `adrp` pages known at the pcs after them (`kv`, `kvTree`).
-    (`SegTable` has neither; `segOkC` is `SegTable.segOk` for this certificate.) -/
-def C : Ctx.Cert L := { T.cert with kvIn := kvInF, kv := kvTree.find }
+    (`SegTable` has neither; `segOkC` is `NoCompiler.Rel.Replacement.SegTable.segOk` for this certificate.) -/
+def C : NoCompiler.Rel.Replacement.Ctx.Cert L := { T.cert with kvIn := kvInF, kv := kvTree.find }
 
 /-- Where the region proofs and the environment start (crc32's return sites, the re-entry
     points, the pc after crc32's first instruction, `main`, the pc after each bitfield move):
@@ -68,24 +68,24 @@ theorem kv_main : C.kv 0x21b404#64 = [] := kv_nil_of (by simp [kvNilAt])
 theorem kv_bf {e : Word} (h : e ∈ bfEntries) : C.kv (e + 4#64) = [] :=
   kv_nil_of (by simp only [kvNilAt, List.mem_append, List.mem_map]; exact .inr ⟨e, h, rfl⟩)
 
-/-- `SegTable.segOk` for `C`. -/
+/-- `NoCompiler.Rel.Replacement.SegTable.segOk` for `C`. -/
 def segOkC (s : Seg L Nat) : Bool :=
   (List.range s.n).all fun i =>
-    (s.rows.get i).isNone || Ctx.rowOk C s.codeL s.codeR regs (s.base + BitVec.ofNat 64 (4 * i))
+    (s.rows.get i).isNone || NoCompiler.Rel.Replacement.Ctx.rowOk C s.codeL s.codeR regs (s.base + BitVec.ofNat 64 (4 * i))
 
-/-- `SegTable.rowsOk_of_segsB` for `C` (the same proof). -/
+/-- `NoCompiler.Rel.Replacement.SegTable.rowsOk_of_segsB` for `C` (the same proof). -/
 theorem rowsOk_of_segsC
     (hseg : T.t.All fun s => 4 * s.n < 2 ^ 64 ∧ segOkC s = true ∧ T.codeOk cWL cWR s = true) :
-    Ctx.RowsOk C cWL cWR regs := by
+    NoCompiler.Rel.Replacement.Ctx.RowsOk C cWL cWR regs := by
   intro p hp
   change (T.row p).isSome = true at hp
   simp only [Option.isSome_iff_exists] at hp
   obtain ⟨r, hr⟩ := hp
-  unfold SegTable.row at hr
+  unfold NoCompiler.Rel.Replacement.SegTable.row at hr
   split at hr
   · rename_i s i hf
-    obtain ⟨⟨hf0, hs, hc⟩, hi⟩ := STree.find_some hseg hf
-    obtain ⟨hoff, hin⟩ := Seg.idx_some hi
+    obtain ⟨⟨hf0, hs, hc⟩, hi⟩ := NoCompiler.Rel.Replacement.STree.find_some hseg hf
+    obtain ⟨hoff, hin⟩ := NoCompiler.Rel.Replacement.Seg.idx_some hi
     have hpe : p = s.base + BitVec.ofNat 64 (4 * i) := by
       have hlt : 4 * i < 2 ^ 64 := by omega
       have e : p - s.base = BitVec.ofNat 64 (4 * i) := by
@@ -100,15 +100,15 @@ theorem rowsOk_of_segsC
     change cWL (s.base + BitVec.ofNat 64 (4 * i)) = s.codeL (s.base + BitVec.ofNat 64 (4 * i)) at hcl
     change cWR (s.base + BitVec.ofNat 64 (4 * i)) = s.codeR (s.base + BitVec.ofNat 64 (4 * i)) at hcr
     rw [hpe]
-    unfold Ctx.rowOk at row ⊢
+    unfold NoCompiler.Rel.Replacement.Ctx.rowOk at row ⊢
     rw [hcl, hcr]
     exact row
   · cases hr
 
-theorem All.leaf' {P : Seg L Nat → Prop} : (STree.leaf : STree L Nat).All P := trivial
+theorem All.leaf' {P : Seg L Nat → Prop} : (NoCompiler.Rel.Replacement.STree.leaf : STree L Nat).All P := trivial
 
 theorem All.node' {P : Seg L Nat → Prop} {s : Seg L Nat} {l r : STree L Nat} (h : P s)
-    (hl : l.All P) (hr : r.All P) : (STree.node s l r).All P := ⟨h, hl, hr⟩
+    (hl : l.All P) (hr : r.All P) : (NoCompiler.Rel.Replacement.STree.node s l r).All P := ⟨h, hl, hr⟩
 
 theorem All.imp {P Q : Seg L Nat → Prop} (h : ∀ s, P s → Q s) :
     ∀ {t : STree L Nat}, t.All P → t.All Q

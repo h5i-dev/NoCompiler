@@ -10,7 +10,7 @@ computed once (`loads`), and a segment's words are compared with the file's byte
 Nothing here depends on the certificate: `Bind0`–`Bind9` import only this and the words (`W*`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf NoCompiler.Unzip.Elf
+open NoCompiler NoCompiler.Deployment NoCompiler.Deployment.RV64.Elf NoCompiler.Unzip.Elf
 
 /-- The bytes of `words` (little-endian) are the file's at offset `off`. -/
 def wordsOk (t : PTree 15) (off : Nat) (words : Array (BitVec 32)) : Bool :=

@@ -1,7 +1,7 @@
 //! Instruction by instruction, three readings of each word of the AArch64 corpus agree:
 //!
 //! * the word is `llvm-mc`'s encoding of the corpus text (clang's integrated assembler, the
-//!   same MC layer, assembles every file of `tests/typed/corpus/{a64,musl-a64}` and
+//!   same MC layer, assembles every file of `tests/corpus/typed/{a64,musl-a64}` and
 //!   `examples/typed/a64`; the linked `.text` is read back);
 //! * upstream's `Arm64.decode` (vendored, the trusted base): the decoded `Instr` is printed in
 //!   LLVM's base syntax (`lean/tools/A64Exec/Print.lean`, through `a64exec print`) and assembled again
@@ -62,8 +62,8 @@ fn root() -> PathBuf {
 fn corpus_words(tmp: &Path) -> BTreeMap<u32, String> {
     let mut out = BTreeMap::new();
     for sub in [
-        "tests/typed/corpus/a64",
-        "tests/typed/corpus/musl-a64",
+        "tests/corpus/typed/a64",
+        "tests/corpus/typed/musl-a64",
         "examples/typed/a64",
     ] {
         let dir = root().join(sub);

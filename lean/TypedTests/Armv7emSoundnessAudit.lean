@@ -2,13 +2,13 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 import NoCompiler.ISA.Armv7EM.Rel.Main
 import NoCompiler.ISA.Armv7EM.CallProof
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 /-!
 The ARMv7E-M (Thumb-2) soundness theorems, and the shared relational checker they are built on,
 depend on no axiom beyond Lean's standard three (`propext`, `Classical.choice`, `Quot.sound`):
 no `sorryAx`, no `Lean.ofReduceBool` (`native_decide`), no project axiom. The RV64 and AArch64
-relational theorems are listed too: they share `Rel.Gen` with the Thumb-2 one.
+relational theorems are listed too: they share `NoCompiler.ISA.RV64.Rel.Gen` with the Thumb-2 one.
 -/
 
 /-- info: 'NoCompiler.Armv7em.Fn.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -89,11 +89,11 @@ relational theorems are listed too: they share `Rel.Gen` with the Thumb-2 one.
 
 /-- info: 'NoCompiler.Rel.Gen.checkWith_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms NoCompiler.Rel.Gen.checkWith_sound
+#print axioms NoCompiler.ISA.RV64.Rel.Gen.checkWith_sound
 
 /-- info: 'NoCompiler.Rel.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms NoCompiler.Rel.check_sound
+#print axioms NoCompiler.ISA.RV64.Rel.check_sound
 
 /-- info: 'NoCompiler.A64.Rel.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

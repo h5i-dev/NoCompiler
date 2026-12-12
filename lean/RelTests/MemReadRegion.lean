@@ -1,12 +1,13 @@
-import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
-import NoCompiler.Rel.Replacement.Mixed.Multi
+import NoCompiler.Deployment.RV64.MultiRegion
+open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 /-!
 A replaced region whose **candidate reads memory**, as a segment certificate of the multi-region
-replacement (`typedSegRd`, docs/specification/replacement.md). The pair is `examples/rel/memread_{l,r}.s`:
+replacement (`typedSegRd`, docs/specification/replacement.md). The pair is `tests/regression/equivalence/memread_{l,r}.s`:
 two loads from a borrowed 16-byte buffer, swapped on the right. The candidate's signature borrows
 the buffer, so it is not memory-free in `noFpR`'s sense (`typedSeg` does not apply), but its entry
 capabilities carry no field constraints (`memFree`), so `regionChecks` accepts it.
@@ -96,8 +97,8 @@ theorem tab_ok : TableOk cert.table := trivial
 end RelTests.MemRead.R
 
 namespace RelTests.MemRead
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedMulti RelTests.MemRead.R
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.MultiRegion RelTests.MemRead.R
 
 theorem region_ok : regionChecks codeL codeR fnL fnR cert = true := by decide +kernel
 theorem outs_ok : outsAll cert = true := by decide +kernel
@@ -122,8 +123,8 @@ theorem refine_one (E : SysEnv) (Z : Word → Prop) (T : Typed.TokEnv) (P : Dom)
     (hfetch : ∀ pc, ¬ (unionD [seg E Z T]).mem pc →
       (codeImage codeL).fetch pc = (codeImage codeR).fetch pc)
     (hsub : ∀ pc, (regionDL fnL []).mem pc → P.mem pc)
-    (hsafe : Replace.Safe.FaultFreeS (stepM E (codeImage codeL)) (inP P) s0)
-    (hterm : Replace.Safe.TermS (stepM E (codeImage codeL)) (inP P) s0)
+    (hsafe : NoCompiler.Rel.Replacement.Safe.FaultFreeS (stepM E (codeImage codeL)) (inP P) s0)
+    (hterm : NoCompiler.Rel.Replacement.Safe.TermS (stepM E (codeImage codeL)) (inP P) s0)
     (hcfi : CfiHyp E (codeImage codeL) P s0 (regionDL fnL []) fnL.entry)
     (hentry : ∀ l, ReachedM E (codeImage codeL) P s0 l → inP P l → l.integer.pc = fnL.entry →
       typedPreRd fnL fnR T Z l)

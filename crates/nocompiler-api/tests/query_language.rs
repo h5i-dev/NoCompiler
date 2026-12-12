@@ -42,7 +42,7 @@ const GOOD: [&str; 22] = [
 ];
 
 fn program() -> Option<Program> {
-    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     let data = std::fs::read(dir.join("df-bounds.a64.O2")).ok()?;
     let obj = nocompiler_format::load(&data, &LoadOptions::default()).ok()?;
     Some(analyze(obj, &Options::default()))
@@ -490,7 +490,7 @@ fn asking_about_one_callee_does_not_lift_the_whole_image() {
     // and pays for the whole image. The saving is asserted as the set of
     // functions the first one has to look at, which is the same on every
     // machine, rather than as a stopwatch reading, which is not.
-    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     let Ok(data) = std::fs::read(dir.join("panicky")) else {
         return;
     };

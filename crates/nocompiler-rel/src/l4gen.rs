@@ -1785,7 +1785,7 @@ mod tests {
     fn calls_into_the_original_are_bound_by_name() {
         let elf = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../examples/deploy/person-orig.elf"
+            "/../../benchmarks/optimization/person/elf/person-orig.elf"
         ))
         .unwrap();
         let rq = "_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii";

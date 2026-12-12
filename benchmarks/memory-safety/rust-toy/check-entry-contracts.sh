@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
     --function buffer_ops::bounded_word --no-source-trace --locked --no-default-features)
 cat > "$artifacts/reviewed.json" <<'JSON'
 {"buffer_ops::bounded_word":"[x0] in a0: u64(x0) out a0: int"}

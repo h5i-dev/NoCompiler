@@ -1,7 +1,7 @@
 import Person.Program.Linux.RandomProcess
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64.Elf
 
 private def covers (regions : List Region) (a : Word) (size : Nat) : Bool :=
   regions.any fun r => decide ((a - r.base).toNat + size ≤ r.size)
@@ -49,7 +49,7 @@ private theorem op_sound {p : Perm} {s : RV64Mixed.State} {op : RV64Mixed.Operat
 
 /-- Replay a VM-checked allocator interval, including RISC-V AMO and
 LR/SC instructions and the reservation maintained by the machine state. -/
-noncomputable def allocatorWalkUntil (candidate : Bool) (os : LPSStartup.OS)
+noncomputable def allocatorWalkUntil (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSStartup.OS)
     (stopAt : Word → RV64Mixed.Width × BitVec 32 → Bool) :
     Nat → RV64Mixed.State → Option RV64Mixed.State
   | 0, _ => none
@@ -69,9 +69,9 @@ noncomputable def allocatorWalkUntil (candidate : Bool) (os : LPSStartup.OS)
               | some u => allocatorWalkUntil candidate os stopAt n u
             else none
 
-theorem allocator_walk_until_sound {candidate : Bool} {os : LPSStartup.OS}
+theorem allocator_walk_until_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
     {stopAt : Word → RV64Mixed.Width × BitVec 32 → Bool}
-    {pick : Selector LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
     (checked : allocatorWalkUntil candidate os stopAt fuel s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
       (.current ⟨s, os⟩) (.current ⟨t, os⟩) ∧
@@ -115,11 +115,11 @@ theorem allocator_walk_until_sound {candidate : Bool} {os : LPSStartup.OS}
         | some _ => rfl
       simp [exited] at checked
 
-noncomputable def allocatorWalk (candidate : Bool) (os : LPSStartup.OS) :=
+noncomputable def allocatorWalk (candidate : Bool) (os : NoCompiler.Deployment.Linux.LPSStartup.OS) :=
   allocatorWalkUntil candidate os (fun _ raw => raw == (.ordinary, 0x73#32))
 
-theorem allocator_walk_sound {candidate : Bool} {os : LPSStartup.OS}
-    {pick : Selector LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
+theorem allocator_walk_sound {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (fuel : Nat)
     (checked : allocatorWalk candidate os fuel s = some t) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
       (.current ⟨s, os⟩) (.current ⟨t, os⟩) ∧

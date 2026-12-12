@@ -1,11 +1,12 @@
 import RelTests.ReplaceMainCtx
 import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.L2
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # L4, first example (RV64 static `ET_EXEC`): the typed `main` with `f`, `g` replaced, as ELF files
 
-`examples/deploy/rv64-main_{l,r}.elf` are `examples/rel/replace_main_{l,r}.s` linked at the
+`examples/deployment/rv64-main_{l,r}.elf` are `tests/regression/equivalence/replace_main_{l,r}.s` linked at the
 addresses of the L3 certificates (`layout-main.ld`: `.text` at 0x11120, padded to 0x50 bytes in
 both files). Composed, all checked by the kernel:
 - L2 binding: each file's code image (`ReplaceMainCtx.cL`, `.cR`) is in the Linux loader's initial
@@ -22,11 +23,11 @@ agreement excludes the replaced bytes (coord.md, B->A).
 set_option maxRecDepth 100000
 
 namespace RelTests.L4Main
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceMainCtx (C rs)
 
-def bytesL : ByteArray := elf_file "../../examples/deploy/rv64-main_l.elf"
-def bytesR : ByteArray := elf_file "../../examples/deploy/rv64-main_r.elf"
+def bytesL : ByteArray := elf_file "../../examples/deployment/rv64-main_l.elf"
+def bytesR : ByteArray := elf_file "../../examples/deployment/rv64-main_r.elf"
 def elfL : Elf := (parseElf 243 bytesL).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 def elfR : Elf := (parseElf 243 bytesR).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 

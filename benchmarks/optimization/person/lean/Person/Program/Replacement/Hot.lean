@@ -1,6 +1,7 @@
 import Person.Requant.Region
 import Person.Conv.Guard.Basic
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadRegion
+import NoCompiler.Deployment.RV64.Liveness.DeadRegion
+open NoCompiler.ISA.RV64.Rel
 
 /-! # person detection with requant in place and ConvPerChannel hot-patched
 
@@ -24,9 +25,9 @@ hot region's entry precondition `Prc`, so it is among the entry obligations (`he
 -/
 
 namespace Person.ConvHot
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.RqFastL4 (fnL obsV)
 
 /-- ConvPerChannel's entry. -/

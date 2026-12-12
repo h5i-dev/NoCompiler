@@ -163,10 +163,10 @@ theorem reach_candidate_store {P : Perm} {s : State} (e : Fin 2)
 
 private theorem split_at_reach {c : Code} {D : Dom} {Q : State → Prop}
     {s sf : State} {n : Nat}
-    (run : Core.Run.N (Step c Perm.top) (Rel.inDom D) n s sf)
+    (run : Core.Run.N (Step c Perm.top) (NoCompiler.ISA.RV64.Rel.inDom D) n s sf)
     (reach : Reach c Perm.top D Q s) :
-    ∃ t k, Core.Steps (Step c Perm.top) (Rel.inDom D) s t ∧
-      Core.Run.N (Step c Perm.top) (Rel.inDom D) k t sf ∧ k ≤ n ∧ Q t := by
+    ∃ t k, Core.Steps (Step c Perm.top) (NoCompiler.ISA.RV64.Rel.inDom D) s t ∧
+      Core.Run.N (Step c Perm.top) (NoCompiler.ISA.RV64.Rel.inDom D) k t sf ∧ k ≤ n ∧ Q t := by
   induction run with
   | done outside =>
     cases reach with
@@ -189,9 +189,9 @@ theorem candidate_call_store {s sf : State} {n : Nat} (e : Fin 2)
     (pc : s.pc = 0x8dbf4#64) (live : s.exit = none)
     (ret : s.reg 1 = pairStore e - 12)
     (args : Person.RqContract.PreW (s.reg 10) (s.reg 11) (s.reg 12))
-    (run : Core.Run.N (Step cRcF Perm.top) (Rel.inDom Drc) n s sf) :
-    ∃ t k, Core.Steps (Step cRcF Perm.top) (Rel.inDom Drc) s t ∧
-      Core.Run.N (Step cRcF Perm.top) (Rel.inDom Drc) k t sf ∧ k < n ∧
+    (run : Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) n s sf) :
+    ∃ t k, Core.Steps (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) s t ∧
+      Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) k t sf ∧ k < n ∧
       t.mem (ea s 23 (pairOffset e)) =
         (evalR .min
           (evalR .max (evalRW .addw (uq 0 (s.reg 10) (s.reg 11) (s.reg 12)) (s.reg 25))
@@ -276,14 +276,14 @@ theorem scalar_store_matches_candidate_call
     (pc : s.pc = 0x8dbf4#64) (live : s.exit = none)
     (ret : s.reg 1 = pairStore e - 12)
     (args : Person.RqContract.PreW (s.reg 10) (s.reg 11) (s.reg 12))
-    (run : Core.Run.N (Step cRcF Perm.top) (Rel.inDom Drc) n s sf)
+    (run : Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) n s sf)
     (addr : ea l 11 0 = ea s 23 (pairOffset e))
     (valueL : l.reg 10 = finTU.W ρ) (contract : ρ.u = uq)
     (a0 : s.reg 10 = if ρ.w 17 = 0 then ρ.w 200 else evalRW .addw (ρ.w 203) (ρ.w 200))
     (a1 : s.reg 11 = ρ.w 201) (a2 : s.reg 12 = ρ.w 202)
     (offset : s.reg 25 = ρ.w 13) (lo : s.reg 27 = ρ.w 15) (hi : s.reg 9 = ρ.w 10) :
-    ∃ t k, Core.Steps (Step cRcF Perm.top) (Rel.inDom Drc) s t ∧
-      Core.Run.N (Step cRcF Perm.top) (Rel.inDom Drc) k t sf ∧ k < n ∧
+    ∃ t k, Core.Steps (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) s t ∧
+      Core.Run.N (Step cRcF Perm.top) (NoCompiler.ISA.RV64.Rel.inDom Drc) k t sf ∧ k < n ∧
       l'.mem (ea l 11 0) = t.mem (ea l 11 0) := by
   obtain ⟨t, k, steps, tail, lt, byte⟩ := candidate_call_store e pc live ret args run
   refine ⟨t, k, steps, tail, lt, ?_⟩

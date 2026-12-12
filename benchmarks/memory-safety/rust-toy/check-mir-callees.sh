@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "MIR callee summaries: $artifacts"
 target/release/nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
     --function buffer_ops::reset_and_get_relay --function buffer_ops::reset_and_get \
     --function buffer_ops::clear --artifacts "$artifacts/check"
 jq -e '.functions | length == 3 and all(.[]; .status == "proved")' "$artifacts/check/current/report.json"

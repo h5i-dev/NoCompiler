@@ -1,6 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
-import NoCompiler.Rel.Replacement.Context.AArch64
+import NoCompiler.ISA.AArch64.Rel.Replacement.Context
 import RelTests.ReplaceMainA64Fixture
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program AArch64 replacement using the shared context simulation. The two checked
@@ -8,7 +9,7 @@ regions for `bump` include its tail call to `helper`. The shared instructions an
 exit surround the region. The two machine states may have different bytes in the patched word.
 -/
 namespace RelTests.ReplaceMainA64
-open NoCompiler Shared Core Rel Replace ReplaceCtxA64 NoCompiler.Logic
+open NoCompiler Shared Core Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
 abbrev top : Shared.Perm 64 := Shared.Perm.top 64
@@ -68,7 +69,7 @@ def agreement (pc : Word) (r : Slot) : Bool :=
   else if pc = 0x21012c then r == .gpr 0 || r == .gpr 8
   else true
 
-def C : Ctx.Cert L where
+def C : NoCompiler.Rel.Replacement.Ctx.Cert L where
   cov p := covered.contains p
   agr p := (agreement p, fun _ => true)
   ar x := match x with | .running => 1 | _ => 0
@@ -78,19 +79,19 @@ def C : Ctx.Cert L where
   kv p := if p = 0x210130 then [(.gpr 30, 0x210128)]
     else if p = 0x21012c then [(.gpr 8, 93)] else []
 
-abbrev Inv := Ctx.Inv C live G codeZone
+abbrev Inv := NoCompiler.Rel.Replacement.Ctx.Inv C live G codeZone
 
 attribute [local instance] IsaLowering.decR
 
 private instance : DecidableEq L.Instr := inferInstanceAs (DecidableEq Arm64.Instr)
 
 theorem table (b : Bool) :
-    Ctx.ctxOk C covered (rowInstruction (code b)) (rowInstruction (code (!b))) regs = true := by
+    NoCompiler.Rel.Replacement.Ctx.ctxOk C covered (rowInstruction (code b)) (rowInstruction (code (!b))) regs = true := by
   cases b <;> decide +kernel
 
 theorem rows (b : Bool) :
-    Ctx.RowsOk C (rowInstruction (code b)) (rowInstruction (code (!b))) regs :=
-  Ctx.rowsOk_of_ctxOk C (table b) fun _ h => List.contains_iff_mem.mp h
+    NoCompiler.Rel.Replacement.Ctx.RowsOk C (rowInstruction (code b)) (rowInstruction (code (!b))) regs :=
+  NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk C (table b) fun _ h => List.contains_iff_mem.mp h
 
 theorem regionSub {p : Word} (h : region.mem p) : D.mem p := by
   exact List.any_eq_true.mpr (by
@@ -126,10 +127,10 @@ theorem bumpExec (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
 theorem regionRef (b : Bool) (T : Typed.TokEnv) :
     RegionRefines (A64.Step (code b) top) (A64.Step (code (!b)) top)
       (A64.InD region) (A64.InD region)
-      (Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+      (NoCompiler.ISA.RV64.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
         cert region region 0x210130 0x210130
-        (Rel.Gen.A64Replace.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)) :=
-  Rel.Gen.A64Replace.regionRefines_of_checkV (checked b) trivial (bumpMeets (!b) T)
+        (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)) :=
+  NoCompiler.ISA.AArch64.Rel.Replacement.Checker.regionRefines_of_checkV (checked b) trivial (bumpMeets (!b) T)
 
 
 private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State}
@@ -158,11 +159,11 @@ private theorem regionSegment (b : Bool) (T : Typed.TokEnv) {l r u : Arm64.State
   have rightLimits := noFootprint (σ := (bump (!b)).sig)
     (by cases b <;> rfl) (by cases b <;> rfl) T (regionArgs r) r (code (!b))
   have retOut : ¬ region.mem (A64.xr l 30) := entryL.ret
-  have rin : (Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
+  have rin : (NoCompiler.ISA.RV64.Rel.Gen.genContract (M := A64.Rel.mach) A64.preservedRegs A64.Rel.isa
       cert region region 0x210130 0x210130
-      (Rel.Gen.A64Replace.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)).Rin l r :=
+      (NoCompiler.ISA.AArch64.Rel.Replacement.Checker.TypedPre (code (!b)) region 0x210130 T (bump (!b)).sig)).Rin l r :=
     ⟨entry, running, trivial, retOut, retOut, entryL.retAligned, entry ▸ split,
-      by simp [Rel.Gen.PreSplit, cert],
+      by simp [NoCompiler.ISA.RV64.Rel.Gen.PreSplit, cert],
       ⟨regionArgs r, entryR, regionPre (!b) T r, rightLimits.1, rightLimits.2⟩⟩
   have executes := bumpExec b T l entryL
   obtain ⟨v, rv, obs⟩ := (regionRef b T).matchRun rin (executes.mono (fun _ _ => trivial)) u run
@@ -220,7 +221,7 @@ private theorem handIff (b : Bool) {p : Word} (h : C.cov p = true) :
 
 private theorem ordinaryStep (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc = true)
     (h : hand l.pc = false) :
-    A64.Step (code b) top l u ↔ Ctx.step L (rowInstruction (code b)) top l u := by
+    A64.Step (code b) top l u ↔ NoCompiler.Rel.Replacement.Ctx.step L (rowInstruction (code b)) top l u := by
   have eq := List.all_eq_true.mp (rowsFrame b) l.pc (List.contains_iff_mem.mp cov)
   apply rowStep_iff
   · cases e : rowInstruction (code b) l.pc with
@@ -252,14 +253,14 @@ private theorem handStep (b : Bool) {l r u : Arm64.State}
     (inv : Inv l r) (cov : C.cov l.pc = true) (isHand : hand l.pc = true)
     (insideL : A64.InD D l) (step : A64.Step (code b) top l u) :
     ∃ v, A64.Step (code (!b)) top r v ∧ ¬ A64.Step (code (!b)) top r r ∧
-      MAgree (C.agr (Ctx.pcOf L u)).1 (C.agr (Ctx.pcOf L u)).2 codeZone (L.view u) (L.view v) ∧
-      Ctx.Pt C live u := by
+      MAgree (C.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L u)).1 (C.agr (NoCompiler.Rel.Replacement.Ctx.pcOf L u)).2 codeZone (L.view u) (L.view v) ∧
+      NoCompiler.Rel.Replacement.Ctx.Pt C live u := by
   have lpc : l.pc = 0x21012c := beq_iff_eq.mp isHand
   have ag := inv.2.1
   have rpc : r.pc = 0x21012c := ag.pc.symm.trans lpc
   have covR : C.cov r.pc = true := by rw [rpc, ← lpc]; exact cov
   have hv := (inv.2.2 (show live (L.view l).aux = true from decide_eq_true insideL.2)).2
-    (show C.domL (Ctx.pcOf L l) = true from decide_eq_true insideL.1)
+    (show C.domL (NoCompiler.Rel.Replacement.Ctx.pcOf L l) = true from decide_eq_true insideL.1)
   have numL : A64.xr l 8 = 93 := hv.1 (.gpr 8, 93) (by rw [pc_eq, lpc]; exact List.mem_cons_self)
   have numR : A64.xr r 8 = 93 := (ag.reg (.gpr 8) (by rw [pc_eq,lpc]; decide +kernel)).symm.trans numL
   have aux : (A64.Lower.view l).aux = (A64.Lower.view r).aux := ag.aux
@@ -279,7 +280,7 @@ private theorem handStep (b : Bool) {l r u : Arm64.State}
 theorem simulation (b : Bool) (T : Typed.TokEnv) :
     RelSim (A64.Step (code b) top) (A64.Step (code (!b)) top)
       (A64.InD D) (A64.InD D) Inv Inv := by
-  have sim := Ctx.relSimOn C (L := L) (P := top) (stepL := A64.Step (code b) top)
+  have sim := NoCompiler.Rel.Replacement.Ctx.relSimOn C (L := L) (P := top) (stepL := A64.Step (code b) top)
     (stepR := A64.Step (code (!b)) top) (hand := hand) (rows b) regs_complete
     (fun s t hc _ hh => ordinaryStep b hc hh)
     (fun s t hc _ hh => ordinaryStep (!b) hc hh)
@@ -307,9 +308,9 @@ theorem simulation (b : Bool) (T : Typed.TokEnv) :
         exact regionSegment b T inv lpc hd.2 run)
     (fun l r u inv cov h hin step => handStep b inv cov h ((inside D l).mp hin) step)
     (by intro x vs f a; cases x <;> first | exact Nat.zero_le _ | exact Nat.le_refl _)
-  have dom : Ctx.inX (L := L) C.domL live = A64.InD D :=
+  have dom : NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domL live = A64.InD D :=
     funext fun s => propext (inside D s)
-  change Ctx.inX (L := L) C.domR live = A64.InD D at dom
+  change NoCompiler.Rel.Replacement.Ctx.inX (L := L) C.domR live = A64.InD D at dom
   rw [← dom]
   exact sim
 
@@ -357,9 +358,9 @@ theorem mainPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
 
 theorem mainSafe (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
     (entry : A64.Entry D 0x210120 s) :
-    Safe.SafeS (A64.Step (code b) top)
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code b) top)
       (A64.Step (code b) ((A64.Sig.spec (main b).sig T).perm mainArgs s)) (A64.InD D) s ∧
-    Safe.FaultFreeS (A64.Step (code b) top) (A64.InD D) s ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code b) top) (A64.InD D) s ∧
     Core.Exec (A64.Step (code b) top) (A64.InD D)
       ((A64.Sig.spec (main b).sig T).Done mainArgs s) s := by
   have limits := noFootprint (σ := (main b).sig) (by cases b <;> rfl) (by cases b <;> rfl)
@@ -372,9 +373,9 @@ theorem replaceSafe (T : Typed.TokEnv) {l r : Arm64.State}
     (agree : MainAgreement l r) :
     TotalRefine (A64.Step (code false) top) (A64.Step (code true) top)
       (A64.InD D) (A64.InD D) Obs l r ∧
-    Safe.SafeS (A64.Step (code true) top)
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step (code true) top)
       (A64.Step (code true) ((A64.Sig.spec (main true).sig T).perm mainArgs r)) (A64.InD D) r ∧
-    Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) r ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step (code true) top) (A64.InD D) r ∧
     Core.Exec (A64.Step (code true) top) (A64.InD D)
       ((A64.Sig.spec (main true).sig T).Done mainArgs r) r := by
   have safe := mainSafe true T r rightEntry

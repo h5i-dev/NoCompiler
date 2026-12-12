@@ -13,7 +13,7 @@ declared fact holds of the end's valuation (`declsOk_sound`). Declared facts are
 between the two sides' sums (Rel/Reorder/Pair.lean) may assume.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- A side's declared summary of the `idx`-th jump on its ends. -/
 structure SumDecl where

@@ -1,5 +1,4 @@
 import NoCompiler.Rel.Symbolic.Term
-import NoCompiler.ISA.RV64.Mem
 import NoCompiler.Typed.Checker.Bytes
 
 /-

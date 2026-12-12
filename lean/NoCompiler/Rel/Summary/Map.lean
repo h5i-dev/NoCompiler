@@ -13,7 +13,7 @@ memory that of the head outside the buffer, and the buffer's `i`-th word `h(i)` 
 memory (`MapSpec.Mem`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-! ## Terms whose loads are outside a region -/
 

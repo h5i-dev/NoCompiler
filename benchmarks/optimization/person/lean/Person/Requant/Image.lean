@@ -5,7 +5,7 @@ import Person.Requant.Defs
 # person L4, fast candidate: the files and images
 
 person-orig with requant's 140 bytes at `0x8dbf4` (file offset `0x7cbf4`) replaced by the fast
-candidate padded to 140 bytes (`examples/rel/requant_fast_pad.s`: the 76-byte candidate and 16
+candidate padded to 140 bytes (`benchmarks/optimization/person/requant/requant_fast_pad.s`: the 76-byte candidate and 16
 `nop`s after its `ret`). The original's side (the file's tree, its image, its segments) is
 `Person.Program.Original`'s; here the candidate's bytes, image and the facts that relate the two, as
 there.
@@ -14,8 +14,8 @@ there.
 set_option maxRecDepth 100000
 
 namespace Person.L4Fast
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Orig (origTree bytesL bytesL_size elfL segs textSeg fo imgL getL fetchL seg_text
   page_eq byteL imgL_size patch_ok)
 open Person.RqFastL4 (codeL codeR fnL fnR)

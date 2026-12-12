@@ -1,5 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.DagStep
-import NoCompiler.Rel.Composition.RegionPair
+import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Runs and the theorem of the AArch64 shared-graph checker (`dagA_sound`)
@@ -12,7 +13,7 @@ store went (`memAgree_sound`).
 -/
 namespace NoCompiler.A64.Rel.Dag
 open NoCompiler NoCompiler.Rel Arm64
-open NoCompiler.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
+open NoCompiler.ISA.RV64.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
   eval_sub eval_isConst)
 
 /-- At the return: the pc is the entry's x30, the registers and memory are the side's. -/
@@ -64,10 +65,10 @@ variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = t
 include hw hR
 
 local notation "VV" => avals (eOf s0) (mOf s0) F
-local notation "ρ0" => Rel.Gen.entryEnv (M := mach) s0
+local notation "ρ0" => NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0
 
 theorem eOf_eq (r : Nat) (hr : r < 32) : eOf s0 r = regN s0 r := by
-  simp [eOf, Rel.Gen.entryEnv, Rel.Gen.regN, hr, mach]
+  simp [eOf, NoCompiler.ISA.RV64.Rel.Gen.entryEnv, NoCompiler.ISA.RV64.Rel.Gen.regN, hr, mach]
 
 theorem final_of_rep {σ : ASide} {σt : Side} {s : Arm64.State} (hr : Rep ρ0 σt s)
     (ha : Agree VV ρ0 σ σt) : (∀ r < 32, regN s r = (σ.regs r).eval VV) ∧
@@ -83,7 +84,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
         aligned (regN s0 30) 4 → ¬ D.mem (regN s0 30) →
         ∀ n s sf σt, Rep ρ0 σt s → Agree VV ρ0 σ σt → σt.pc = some pc →
           Core.Run.N (A64.Step c Perm.top) (A64.InD D) n s sf → FinalOk VV s0 σF sf) := by
-  have hra : (Rel.Gen.entryEnv (M := mach) s0).w 30 = regN s0 30 := eOf_eq s0 hw hR 30 (by decide)
+  have hra : (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).w 30 = regN s0 30 := eOf_eq s0 hw hR 30 (by decide)
   have hv30 : F[30]? = some (.entry 30) → VV 30 = regN s0 30 := fun hent => by
     rw [avals_spec (eOf s0) (mOf s0) hw hent]; exact eOf_eq s0 hw hR 30 (by decide)
   intro fuel
@@ -148,13 +149,13 @@ theorem dRun_spec (c : Code) (D : Dom) :
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hspc, rfl⟩ _ hx rfl
-              simp only [step1, Cov, Rel.Gen.Covers] at hcov
+              simp only [step1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov (ha.pc _) rfl hrun'
             | bl off =>
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hspc, rfl⟩ _ hx rfl
-              simp only [step1, Cov, Rel.Gen.Covers] at hcov
+              simp only [step1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov ((ha.set (by simp) _).pc _) rfl hrun'
             | ret rn =>
               simp only [dJump] at hj
@@ -191,7 +192,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
               obtain ⟨σt', hs1, hpc1, ha1⟩ := hag (Within.of_le hp' hF) σt ha
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hr.pcEq hpc, rfl⟩ i hx
                 (dagFormula_of_dStep hs)
-              simp only [hs1, Cov, Rel.Gen.Covers] at hcov
+              simp only [hs1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf σt' hcov ha1 hpc1 hrun'
             · cases h
     · cases h
@@ -223,7 +224,7 @@ theorem memOf_outside (zone : Nat) (m : Mem) {x : Word} (hx : ¬ (Spec.stackRegi
     simp only [outside, List.filter_cons]
     split
     · simp only [memOf]
-      exact NoCompiler.Rel.Dag.writeLE_congr ih _ _ _
+      exact NoCompiler.ISA.RV64.Rel.Dag.writeLE_congr ih _ _ _
     · rename_i hk
       simp only [memOf]
       rw [writeLE_other]
@@ -236,7 +237,7 @@ theorem memOf_outside (zone : Nat) (m : Mem) {x : Word} (hx : ¬ (Spec.stackRegi
           rw [ea]
           have hsp : eOf s0 31 = A64.reg s0 Reg.sp := by
             rw [eOf_eq s0 hw hR 31 (by decide)]; rfl
-          rw [hsp, NoCompiler.Rel.Dag.stack_diff x (A64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
+          rw [hsp, NoCompiler.ISA.RV64.Rel.Dag.stack_diff x (A64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
             BitVec.toNat_sub]
           have h1 := (x - (A64.reg s0 Reg.sp - BitVec.ofNat 64 zone)).isLt
           have h2 := (k + BitVec.ofNat 64 zone).isLt
@@ -353,7 +354,7 @@ theorem dagA_sound_effects {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGC
         have h30 := hentry 30 (by decide)
         have hag (initial : Arm64.State) (e' : Word) :
             Agree (avals (eOf initial) (mOf initial) ds2.tab)
-              (Rel.Gen.entryEnv (M := mach) initial) entrySide (Rel.entrySide e') := by
+              (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) initial) entrySide (Rel.entrySide e') := by
           unfold Agree
           refine ⟨fun r hr => ?_, fun c hc => ?_, ?_⟩
           · simp only [entrySide, hr, if_true, eval_atom, Rel.entrySide, Tm.W_var]
@@ -362,8 +363,8 @@ theorem dagA_sound_effects {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGC
           · simp [Rel.entrySide, memOf, entrySide]
         have hraL : regN s 30 = A64.reg s Reg.x30 := regN_reg s Reg.x30
         have hraR : regN t 30 = A64.reg t Reg.x30 := regN_reg t Reg.x30
-        have repL := Rel.Gen.entrySide_rep (M := mach) 30 s eL pcL entryL.live trivial
-        have repR := Rel.Gen.entrySide_rep (M := mach) 30 t eR pcR entryR.live trivial
+        have repL := NoCompiler.ISA.RV64.Rel.Gen.entrySide_rep (M := mach) 30 s eL pcL entryL.live trivial
+        have repR := NoCompiler.ISA.RV64.Rel.Gen.entrySide_rep (M := mach) 30 t eR pcR entryR.live trivial
         obtain ⟨fL1, fL2, fL3, fL4⟩ := hsL hWL h30 (by rw [hraL]; exact entryL.retAligned)
           (by rw [hraL]; exact entryL.retL) nL s l _ repL (hag s eL) rfl hnL
         obtain ⟨fR1, fR2, fR3, fR4⟩ := hsR hWR h30 (by rw [hraR]; exact entryR.retAligned)
@@ -396,7 +397,7 @@ theorem dagA_sound_independentMemory {cL cR : Code} {DL DR : Dom} {eL eR : Word}
     change memOf _ σR.stores (mOf s) x = memOf _ σR.stores (mOf t) x
     induction σR.stores with
     | nil => exact initial
-    | cons store rest ih => exact NoCompiler.Rel.Dag.writeLE_congr ih _ _ _
+    | cons store rest ih => exact NoCompiler.ISA.RV64.Rel.Dag.writeLE_congr ih _ _ _
 
 /-- **Soundness of the AArch64 shared-graph checker on a common entry.** -/
 theorem dagA_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGCert}
@@ -421,7 +422,7 @@ theorem dagA_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGCert}
 
 /-- Check only the scalar dependencies of an observation. A load may
 use a different base address in each concrete interpretation. -/
-def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : Rel.RegionPair.ReadWindows) :
+def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) :
     Nat → Nat → Bool
   | 0, _ => false
   | fuel+1, i =>
@@ -431,13 +432,13 @@ def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : Rel.RegionPai
     | some (.init op addr) =>
       match baseOf T addr with
       | none => false
-      | some (base, offset) => Rel.RegionPair.windowFits windows base offset op
+      | some (base, offset) => NoCompiler.ISA.RV64.Rel.RegionPair.windowFits windows base offset op
     | some a => a.refs.all (atomAgrees T scalarRegs windows fuel)
 
 /-- Reuse the AArch64 DAG checker for region-relative reads. Writes to
 each side's private stack may differ. Other writes are rejected. -/
 def dagCheckARegions (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
-    (eR : Word) (C : DAGCert) (scalarRegs : List Nat) (windows : Rel.RegionPair.ReadWindows) : Bool :=
+    (eR : Word) (C : DAGCert) (scalarRegs : List Nat) (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) : Bool :=
   dagCheckA cL DL eL cR DR eR C &&
     match dagRunA cL DL eL cR DR eR C false with
     | none => false

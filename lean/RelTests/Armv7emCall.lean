@@ -2,7 +2,7 @@ import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.CallProof
 
-/-! A real `bl` on the linked Cortex-M4 and Cortex-M7 ELFs (`fixtures/armv7em`, SHA256SUMS),
+/-! A real `bl` on the linked Cortex-M4 and Cortex-M7 ELFs (`tests/fixtures/armv7em`, SHA256SUMS),
 composed through the shared `Core.CallContract` interface by `thumbTarget`.
 
 Range (identical bytes in both ELFs, bound by `RelTests.Elf.CortexM{4,7}Kernels`):

@@ -236,7 +236,7 @@ fn the_resolution_says_when_only_the_address_matched() {
 
 /// A real binary, or `None` when the fixtures have not been built.
 fn fixture() -> Option<(PathBuf, Vec<u8>)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .ok()?
         .flatten()

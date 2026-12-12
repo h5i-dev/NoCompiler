@@ -2,9 +2,10 @@ import Person.Requant.Image
 import Person.Conv.Guard.ImageCode
 import Person.Program.Replacement.Hot
 import Person.Requant.Shared
-import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
-import NoCompiler.Rel.Replacement.Mixed.Patch.NewSegment
-import NoCompiler.Rel.Replacement.Mixed.Elf.Multi
+import NoCompiler.Deployment.RV64.OutOfPlace.Basic
+import NoCompiler.Deployment.RV64.Elf.NewSegment
+import NoCompiler.Deployment.RV64.Elf.Multi
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # ConvHot: the patched file and its image
@@ -26,8 +27,8 @@ tool's new-segment template (`l4gen/ElfNewSeg.lean.in`). The left image is the o
 set_option maxRecDepth 100000
 
 namespace Person.ConvHot
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Orig (origTree bytesL bytesL_size segs textSeg fo getL fetchL seg_text page_eq byteL
   imgL_size)
 open Person.ConvGuard (codeI codeA)
@@ -173,9 +174,9 @@ theorem bindI : bindB imgR codeI = true := by
       bv_omega
     omega
 
-theorem bindJump : NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB imgR ec
+theorem bindJump : NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB imgR ec
     Person.ConvGuard.eI = true := by
-  rw [NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB_eq, fetchR]; decide +kernel
+  rw [NoCompiler.Deployment.RV64.OutOfPlace.Zone.bindJumpB_eq, fetchR]; decide +kernel
 
 theorem bindRqL : bindB imgL Person.RqFastL4.codeL = true := Person.L4Fast.bindL
 

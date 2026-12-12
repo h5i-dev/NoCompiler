@@ -1,5 +1,6 @@
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Two RV64 loop iterations against one

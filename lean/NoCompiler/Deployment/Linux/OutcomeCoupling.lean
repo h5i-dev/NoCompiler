@@ -2,8 +2,9 @@ import NoCompiler.Deployment.Linux.Observable
 
 /-! Relate the projections of two kernel replies, independently of the
 syscall provider and the particular ELF images. -/
-namespace NoCompiler.Rel.LinuxProcess
-open NoCompiler ReplaceMixed
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
+open NoCompiler NoCompiler.Deployment.RV64
 
 inductive CoupledOutcome {OS : Type} (Z : Word → Prop) (osRel : OS → OS → Prop) :
     Outcome OS → Outcome OS → Prop
@@ -71,4 +72,4 @@ theorem CoupledOutcome.project {OS : Type} {Z : Word → Prop} {osRel : OS → O
   | unsupported => exact ⟨cpu, os, rfl, Iff.rfl⟩
   | fault => exact ⟨cpu, os, rfl, Iff.rfl⟩
 
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

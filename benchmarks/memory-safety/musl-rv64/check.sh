@@ -8,6 +8,6 @@ OUT=${1:-/mnt/scratch/ec2-user/musl-trial-build}
 CHECKER=${CHECKER:-/mnt/scratch/ec2-user/target-nc-v/release/nocompiler-typed}
 while read -r name src sym extra; do
   [[ -z "$name" || "$name" == \#* ]] && continue
-  f="$ROOT/examples/musl/$name.s"; [ -f "$f" ] || continue
+  f="$ROOT/benchmarks/memory-safety/musl-rv64/src/$name.s"; [ -f "$f" ] || continue
   printf '%-12s ' "$name"; "$CHECKER" check "$f" --object "$OUT/$name.o" ${CHECK_FLAGS:-} 2>&1 | head -1 | cut -c1-160
 done < "$HERE/functions.txt"

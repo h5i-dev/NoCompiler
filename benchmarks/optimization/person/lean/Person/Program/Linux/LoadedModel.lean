@@ -5,14 +5,14 @@ import Person.Program.Linux.BreakLayout
 actual ELF load spans and handoff maps for the nonrandomized ET_EXEC
 profile. Model coverage remains separate. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux
 
 private def loadRegion (elf : Elf) (seg : Segment) : Region :=
   ⟨BitVec.ofNat 64 (seg.pageStart elf.page), seg.pageEnd elf.page - seg.pageStart elf.page⟩
 
 private def mapRegion (m : Linux.Mapping) : Region := ⟨BitVec.ofNat 64 m.base, m.size⟩
 
-def loadedOS (elf : Elf) (layout : Linux.Layout) (limit : Nat) : LPSStartup.OS :=
+def loadedOS (elf : Elf) (layout : Linux.Layout) (limit : Nat) : NoCompiler.Deployment.Linux.LPSStartup.OS :=
   let stack : Region := ⟨BitVec.ofNat 64 layout.stackLo, layout.stackHi - layout.stackLo⟩
   let finish := BitVec.ofNat 64 (loadEndPage elf)
   let rd := (elf.segments.filter fun s => s.readable && !s.writable).map (loadRegion elf) ++
@@ -31,12 +31,12 @@ def loadedOS (elf : Elf) (layout : Linux.Layout) (limit : Nat) : LPSStartup.OS :
      execRegions := exec
      heapPages := [] }, none, none⟩
 
-def loadedBoot (limit : Nat) (l r : LinuxRV64.Choice) (osL osR : LPSStartup.OS) : Prop :=
+def loadedBoot (limit : Nat) (l r : LinuxRV64.Choice) (osL osR : NoCompiler.Deployment.Linux.LPSStartup.OS) : Prop :=
   osL = loadedOS Person.ConvHot.elfO l.toLayout limit ∧
   osR = loadedOS Person.ConvHot.elfR r.toLayout limit
 
-def startupModel : Model LPSStartup.OS :=
-  ⟨fun os => os.vm.perm, fun os => os.vm.canFetch, LPSStartup.Request⟩
+def startupModel : Model NoCompiler.Deployment.Linux.LPSStartup.OS :=
+  ⟨fun os => os.vm.perm, fun os => os.vm.canFetch, NoCompiler.Deployment.Linux.LPSStartup.Request⟩
 
 private theorem code_load_exec {elf : Elf} {layout : Linux.Layout} {limit : Nat}
     {seg : Segment} (present : seg ∈ elf.segments) (exe : seg.executable = true)
@@ -80,8 +80,8 @@ theorem loaded_entry_exec (layout : Linux.Layout) (limit : Nat) :
     code_load_exec textR (by decide) (by unfold Shared.Region.covers; decide +kernel)⟩
 
 theorem loaded_initial_route {policy : Linux.Policy} {limit : Nat}
-    {chooseL chooseR : Selector LPSStartup.OS} {osRel : LPSStartup.OS → LPSStartup.OS → Prop}
-    (h : Handoff LPSStartup.OS policy (loadedBoot limit))
+    {chooseL chooseR : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {osRel : NoCompiler.Deployment.Linux.LPSStartup.OS → NoCompiler.Deployment.Linux.LPSStartup.OS → Prop}
+    (h : Handoff NoCompiler.Deployment.Linux.LPSStartup.OS policy (loadedBoot limit))
     (related : osRel (loadedOS Person.ConvHot.elfO h.chL.toLayout limit)
       (loadedOS Person.ConvHot.elfR h.chR.toLayout limit)) :
     BoundaryRule (machine startupModel Person.Orig.imgL chooseL)
@@ -99,9 +99,9 @@ theorem loaded_initial_route {policy : Linux.Policy} {limit : Nat}
 /-- The request relation provides an explicit answer or decline for
 every input to the adapter. This is totality of the resolver relation,
 independent of whether the live process reaches unsupported requests. -/
-theorem startup_response_exists (os : LPSStartup.OS) (s : State) :
+theorem startup_response_exists (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : State) :
     ∃ out, startupModel.admissible os s out := by
-  change ∃ out, LPSStartup.Request os s out
+  change ∃ out, NoCompiler.Deployment.Linux.LPSStartup.Request os s out
   by_cases brk : s.reg Reg.a7 = 214#64
   · by_cases query : s.reg Reg.a0 = 0 ∨ s.reg Reg.a0 < os.vm.startBrk
     · exact ⟨_, .brk (.query brk query)⟩
@@ -118,19 +118,19 @@ theorem startup_response_exists (os : LPSStartup.OS) (s : State) :
         apply BitVec.lt_def.mpr
         apply Nat.lt_of_not_ge
         exact fun order => valid ⟨old, BitVec.le_def.mpr order⟩
-    have declined : LPSBrk.Call os.vm s (.unsupported (s.reg Reg.a7)) :=
+    have declined : NoCompiler.Deployment.Linux.Brk.Call os.vm s (.unsupported (s.reg Reg.a7)) :=
       .unsupported (.inr ⟨nonzero, minimum, declines⟩)
     rw [brk] at declined
     exact ⟨_, .brkUnsupported brk declined⟩
   by_cases tid : s.reg Reg.a7 = 96#64
-  · obtain ⟨os', effect, request, _, _⟩ := LPSStartup.set_tid_address_supported (os := os) tid
+  · obtain ⟨os', effect, request, _, _⟩ := NoCompiler.Deployment.Linux.LPSStartup.set_tid_address_supported (os := os) tid
     exact ⟨.returned os' effect [], request⟩
   by_cases exited : s.reg Reg.a7 = 93#64 ∨ s.reg Reg.a7 = 94#64
   · exact ⟨_, .exit exited⟩
   exact ⟨_, .unsupported ⟨brk, tid, fun h => exited (.inl h), fun h => exited (.inr h)⟩⟩
 
 theorem exists_admissible_selector :
-    ∃ choose : Selector LPSStartup.OS, ∀ os s, startupModel.admissible os s (choose os s) := by
+    ∃ choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS, ∀ os s, startupModel.admissible os s (choose os s) := by
   classical
   exact ⟨fun os s => Classical.choose (startup_response_exists os s),
     fun os s => Classical.choose_spec (startup_response_exists os s)⟩

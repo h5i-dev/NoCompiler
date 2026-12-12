@@ -37,7 +37,7 @@ env:
 
 jobs:
   # M12 promises `cargo install` works. That claim is about a copy of the crate
-  # with no fixtures/, no tests/ and no scripts/ beside it, so it is checked by
+  # with no tests/ and no scripts/ beside it, so it is checked by
   # installing into an empty root and running the binary there, not by reading
   # the manifest. Verified locally before this file existed.
   install:

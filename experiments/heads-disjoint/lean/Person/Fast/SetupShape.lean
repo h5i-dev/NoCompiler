@@ -1,9 +1,10 @@
 import Person.Fast.PackEntryInputs
 import Person.Fast.FilterClear
+open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the input-shape fields across the checked candidate setup. -/
 namespace Person.Fast.SetupShape
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -27,14 +28,14 @@ and writes only within the body signature's 2288-byte stack. -/
 theorem setup_input_frame {s finish : State} {n : Nat}
     (pc : s.pc = 0x10e2e0) (live : s.exit = none)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s finish) :
     ∃ u m, (u.pc = 0x10e31c ∧ u.exit = none ∧ u.reg 1 = s.reg 1 ∧
       u.reg 13 = s.reg 13 ∧ u.reg 16 = s.reg 16 ∧
       u.reg 2 = s.reg 2 - 2288 ∧
       (∀ i, i < 7 → Rel.regN u (10 + i) = Rel.regN s (10 + i)) ∧
       (∀ x, ¬ (Spec.stackRegion s 2288).mem x → u.mem x = s.mem x)) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s RSetup.entry pc live trivial
   refine applyPlan PersonFinalMatches.setup setupPlan rep link ?_ run ?_
   · intro f hf
@@ -57,7 +58,7 @@ theorem setup_input_frame {s finish : State} {n : Nat}
       have h := hu.2.2.1 (10 + i) (by omega)
       rw [beq_iff_eq.mp (List.all_eq_true.mp pins i (List.mem_range.mpr hi))] at h
       simpa only [Tm.W_var, Gen.entryEnv, Gen.regN, if_pos (show 10 + i < 32 by omega),
-        Person.Fast.PersonFullUse.mach, Lowered.machU, Lowered.mach] using h
+        Person.Fast.PersonFullUse.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, NoCompiler.ISA.RV64.Rel.Lowered.mach] using h
     · intro x outside
       let ρ := Gen.entryEnv (M := mach cRcF) s
       have mem : u.mem = o.1.mem.M ρ := hu.2.2.2.2.1

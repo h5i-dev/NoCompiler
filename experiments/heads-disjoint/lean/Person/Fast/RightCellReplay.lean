@@ -3,6 +3,7 @@ import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Conv.FastPath.Right.Segment
 import Person.Fast.PackDot
 import NoCompiler.Core.ReplaySummary
+open NoCompiler.ISA.RV64.Rel
 
 set_option maxRecDepth 60000
 set_option maxHeartbeats 1200000
@@ -35,7 +36,7 @@ theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetc
 #print axioms linked
 end Person.Fast.RightCellReplay.Advance
 namespace Person.Fast.RightCellReplay.Advance
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -78,10 +79,10 @@ def OddPost (s u : State) : Prop :=
 odd byte and advance the pixel countdown up to the next checked cut. -/
 theorem writes_odd_byte {s finish : State} {n : Nat}
     (pc : s.pc = 0x10e480) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s finish) :
     ∃ u m, OddPost s u ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s entry pc live trivial
   refine applyPlan (Post := OddPost s) linked accepted rep link (by simp [seed, factsPath, Path.Holds]) run ?_
   intro o member _ u hu
@@ -202,13 +203,13 @@ end Person.Fast.RightCellReplay.NextPair
 
 namespace Person.Fast.RightCellReplay
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
 
 abbrev Prefix (s : State) (P : State → Prop) :=
-  Core.ReplayPrefixOn (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) (inDom Drc) s P
+  Core.ReplayPrefixOn (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) (inDom Drc) s P
 
 private def finishByte : Tm :=
   .rop .min (.rop .max (.rwop .addw (.var 10) (.var 25)) (.var 27)) (.var 9)

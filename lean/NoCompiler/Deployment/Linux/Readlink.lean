@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Process
 
-namespace NoCompiler.Rel.LinuxProcess.Readlink
+namespace NoCompiler.Deployment.Linux.Readlink
+open NoCompiler.Rel
 
 /-- A filesystem lookup supplies either the target bytes or an error
 from pathname resolution, before any write to the user buffer. -/
@@ -94,4 +95,4 @@ theorem match_call {OS : Type} {permissions : OS → Perm} {lookup : OS → Word
 
 #print axioms match_call
 
-end NoCompiler.Rel.LinuxProcess.Readlink
+end NoCompiler.Deployment.Linux.Readlink

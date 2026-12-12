@@ -1,4 +1,5 @@
 import NoCompiler.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The context check with known values at the loads
@@ -9,8 +10,8 @@ With it the kernel decides H-miss at the loads whose base register holds an `adr
 (`Unzip/Prog/KMiss.lean`). No change to the checker; the benchmark's copy (upstreaming the
 premise would remove it).
 -/
-namespace NoCompiler.Rel.Replace.Ctx.K
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace NoCompiler.Rel.Replace.Ctx NoCompiler.Logic
+namespace NoCompiler.Rel.Replacement.Ctx.K
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.Ctx NoCompiler.Logic
 
 variable {w : Nat} {L : IsaLowering w}
 attribute [local instance] IsaLowering.decR
@@ -102,13 +103,13 @@ theorem relSimOn {stepL stepR : L.State → L.State → Prop} {hand : BitVec w �
             cases hpost : postList C.ar true (C.agr p).1 (C.agr p).2 ops with
             | none => simp [hpost] at row
             | some a =>
-              obtain ⟨ev, res⟩ := Lowered.exec_congr L C.ar har hl hpost ag miss
+              obtain ⟨ev, res⟩ := NoCompiler.Rel.Replacement.Lowered.exec_congr L C.ar har hl hpost ag miss
               rcases res with ⟨hn, _⟩ | ⟨s', t', hs', ht', ag'⟩
               · rw [he] at hn; cases hn
               rw [he] at hs'
               cases hs'
               refine ⟨t', ⟨i, by rw [hpr]; exact hcj,
-                (Lowered.instrOk_congr L P hl ev hrun (run_ok_of_exec hl ht')).mp hok', ht'⟩,
+                (NoCompiler.Rel.Replacement.Lowered.instrOk_congr L P hl ev hrun (run_ok_of_exec hl ht')).mp hok', ht'⟩,
                 fun a' ha' => ?_, hk, hrun⟩
               cases ha'
               exact ag'
@@ -208,4 +209,4 @@ theorem relSim (hok : RowsOk C codeL codeR regs) (hregs : ∀ r, r ∈ regs)
     (fun l l' g c _ => hret l l' g c) (fun l l' g c _ => hjt l l' g c) hreg
     (fun _ _ _ _ _ h => by cases h) har
 
-end NoCompiler.Rel.Replace.Ctx.K
+end NoCompiler.Rel.Replacement.Ctx.K

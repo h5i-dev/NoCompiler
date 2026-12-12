@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.SigPre
+import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.AArch64.Rel.SigPre
 
 open NoCompiler NoCompiler.Typed
@@ -11,7 +11,7 @@ private def weaker : Sig :=
   { left with inRegs := [], stack := 8, pre := .le (.lit 0) (.var 0) }
 
 private abbrev compares (left right : Sig) (expected : Bool) : Prop :=
-  Rel.sigWeaker left right = expected ∧ A64.Rel.sigWeaker left right = expected
+  NoCompiler.ISA.RV64.Rel.sigWeaker left right = expected ∧ A64.Rel.sigWeaker left right = expected
 
 example : compares left weaker true := by decide +kernel
 example : compares left { left with stack := 17 } false := by decide +kernel

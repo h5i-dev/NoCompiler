@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Observable
 
-namespace NoCompiler.Rel.LinuxProcess
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
 open NoCompiler
 
 /-- The base FENCE encoding. FENCE.I and other memory-ordering
@@ -95,4 +96,4 @@ theorem SequentialFence.trace_mono {OS : Type} {img fetch}
   | other _ step => exact monotone _ _ step
   | fence _ _ _ => exact ⟨[], by simp [fenceSuccessor, State.setPc]⟩
 
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

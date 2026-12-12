@@ -1,10 +1,11 @@
 import RelTests.ReplaceCall
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement where the **replaced function calls an unchanged one** (M4 (b)):
-`examples/rel/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
+`tests/regression/equivalence/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
 calls `g` and doubles the result; `g` is the same code at the same address in both programs.
 
 - The region is a relational call contract on the shared call model (`regionK`, a
@@ -18,7 +19,7 @@ calls `g` and doubles the result; `g` is the same code at the same address in bo
 Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceCallCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceCall
 
 abbrev cL : Code := F.codeL

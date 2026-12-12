@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 bounds independently of where the output is allocated. -/
 namespace Person.Fast.DisjointVisit
 open Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open OutputZoneRows (coordinate coordinateFacts gapRows gapRows_ok)
 
 private def even : Tm := .br .beq (.rop .and (.var 30) (.lit 1)) (.lit 0)
@@ -178,7 +178,7 @@ theorem dec_sound : DecSound dec :=
   decTabSub_sound rows_ok Person.LevelDec.decV_sound
 
 /-- The same visit checker accepts the candidate's disjoint-layout cut. -/
-theorem visit_checked : Person.Fast.FirstCellLayout.spec.visitOk Lowered.isa dec
+theorem visit_checked : Person.Fast.FirstCellLayout.spec.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa dec
     Person.ConvReorder.BCI.R.out Person.ConvReorder.BCI.R.len Person.ConvReorder.BCI.R.lim = true := by
   decide +kernel
 

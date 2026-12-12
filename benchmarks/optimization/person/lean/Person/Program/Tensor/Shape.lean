@@ -1,4 +1,5 @@
 import Person.Program.Tensor.DimsSelection
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The conv node's input and output shapes
 
@@ -6,17 +7,17 @@ The node's output and input tensors through the live interpreter context (`node_
 the input wrappers), and the model's rank installed by the allocator (`install_model_rank`). -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.RV64MixedBlock
+open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
 
 section NodeOutput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.Rel.Gen
+open NoCompiler.ISA.RV64.Rel.Gen
 
 private def outputCode : Code :=
   ⟨0x909b4, #[0x0085b583#32, 0x20b645b3#32, 0x0045a583#32, 0xffff7317#32]⟩
@@ -64,7 +65,7 @@ private structure OutputSetup (s t : State) : Prop where
 private theorem output_setup {s t : State}
     (pc : s.pc = 0x909b4) (live : s.exit = none)
     (link : aligned (s.reg 1) 4)
-    (run : Core.Run (ReplaceCtxRV64.stepOf outputCode) (inDom outputDomain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf outputCode) (inDom outputDomain) s t) :
     OutputSetup s t := by
   have checked : ((play outputCode outputDomain outputCuts 4 0x909b4 [] outputTree).getD []).all
       (fun o => o.1.pc == some 0x909c4 && o.1.mem == .mvar 0 && Gen.get o.1 10 == .var 10 &&
@@ -106,18 +107,18 @@ private def OutputWrapperPC (s : State) : Prop := inDom outputDomain s ∨ s.pc 
 
 private theorem output_wrapper_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909b4) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => OutputWrapperPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x88080 ∧ t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ t.cpu.integer.reg 10 = s.cpu.integer.reg 10 ∧
       t.cpu.integer.reg 11 = nodeOutputIndex s.cpu.integer ∧ t.cpu.integer.mem = s.cpu.integer.mem := by
   obtain ⟨_, n⟩ := Core.Run.toN run
   obtain ⟨a, _, prep, tail, _, _⟩ := n.split
-    (inner := fun c : LinuxProcess.Config OS => inDom outputDomain c.cpu.integer) (fun _ h => Or.inl h)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom outputDomain c.cpu.integer) (fun _ h => Or.inl h)
   have plain := contiguous_aligned_process_run (n := 4)
     (outputBinding image) (by decide) (by decide +kernel) prep (by rw [pc]; decide)
   have ready := output_setup pc live link plain
@@ -148,8 +149,8 @@ def EvalOutputPC (s : State) : Prop := OutputWrapperPC s ∨ EvalContextCallPC s
 
 private theorem node_rank_of_wrapper {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {obj selected transferPC : Word} {count : Nat} {wrapperDomain : Dom}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {obj selected transferPC : Word} {count : Nat} {wrapperDomain : Dom}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -161,22 +162,22 @@ private theorem node_rank_of_wrapper {OS : Type} {img : RV64Mixed.Image}
     (index : selected.toNat < count)
     (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
       (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
-    (wrapper : ∀ a, Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (wrapper : ∀ a, Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom wrapperDomain c.cpu.integer ∨ c.cpu.integer.pc = transferPC) s a →
       a.cpu.integer.pc = 0x88080 ∧ a.cpu.integer.exit = none ∧ a.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
       a.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ a.cpu.integer.reg 10 = s.cpu.integer.reg 10 ∧
       a.cpu.integer.reg 11 = selected ∧ a.cpu.integer.mem = s.cpu.integer.mem)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => (inDom wrapperDomain c.cpu.integer ∨ c.cpu.integer.pc = transferPC) ∨
         EvalContextCallPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
       t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 := by
   obtain ⟨_, n⟩ := Core.Run.toN run
   obtain ⟨a, _, call, suffix, _, _⟩ := n.split
-    (inner := fun c : LinuxProcess.Config OS => (inDom wrapperDomain c.cpu.integer ∨ c.cpu.integer.pc = transferPC)) (fun _ h => Or.inl h)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => (inDom wrapperDomain c.cpu.integer ∨ c.cpu.integer.pc = transferPC)) (fun _ h => Or.inl h)
   obtain ⟨aPc, aLive, aLink, aSP, aCtx, aIndex, aMem⟩ := wrapper _ call
   obtain ⟨b, _, helper, rest, _, _⟩ := suffix.split
-    (inner := fun c : LinuxProcess.Config OS => EvalContextCallPC c.cpu.integer) (fun _ h => Or.inr h)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => EvalContextCallPC c.cpu.integer) (fun _ h => Or.inr h)
   have aReady : MicroContextLinked a.cpu.integer (a.cpu.integer.reg 10) obj := by
     unfold MicroContextLinked MicroContextVptr at context ⊢
     rwa [aMem, aCtx]
@@ -223,8 +224,8 @@ private theorem node_rank_of_wrapper {OS : Type} {img : RV64Mixed.Image}
 the virtual context method, and returns the corresponding live rank. -/
 theorem node_eval_output_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {obj : Word} {count : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {obj : Word} {count : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909b4) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -235,7 +236,7 @@ theorem node_eval_output_rank {OS : Type} {img : RV64Mixed.Image}
     (index : (nodeOutputIndex s.cpu.integer).toNat < count)
     (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
       (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => EvalOutputPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
       t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 :=
@@ -248,7 +249,7 @@ end NodeOutput
 
 section NodeInput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.Rel.Gen
+open NoCompiler.ISA.RV64.Rel.Gen
 
 private def inputCode : Code := ⟨0x9097c, #[0x0005b583#32, 0x0005a683#32, 0x00062713#32,
   0x00d626b3#32, 0x0016c693#32, 0x00d766b3#32, 0x00069c63#32, 0x20b645b3#32,
@@ -315,7 +316,7 @@ private theorem input_setup {s t : State}
     (nonnegative : 0 ≤ (s.reg 12).toInt)
     (within : (s.reg 12).toInt < (nodeInputSize s).toInt)
     (present : 0 ≤ (nodeInputIndex s).toInt)
-    (run : Core.Run (ReplaceCtxRV64.stepOf inputCode) (inDom inputDomain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf inputCode) (inDom inputDomain) s t) :
     InputSetup s t := by
   let rho := Gen.entryEnv (M := mach inputCode) s
   have a : (s.reg 12).slt 0 = false := by
@@ -436,21 +437,21 @@ private def InputWrapperPC (s : State) : Prop := inDom inputDomain s ∨ s.pc = 
 
 private theorem input_wrapper_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x9097c) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (nonnegative : 0 ≤ (s.cpu.integer.reg 12).toInt)
     (within : (s.cpu.integer.reg 12).toInt < (nodeInputSize s.cpu.integer).toInt)
     (present : 0 ≤ (nodeInputIndex s.cpu.integer).toInt)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => InputWrapperPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x88080 ∧ t.cpu.integer.exit = none ∧ t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ t.cpu.integer.reg 10 = s.cpu.integer.reg 10 ∧
       t.cpu.integer.reg 11 = nodeInputIndex s.cpu.integer ∧ t.cpu.integer.mem = s.cpu.integer.mem := by
   obtain ⟨_, n⟩ := Core.Run.toN run
   obtain ⟨a, _, prep, tail, _, _⟩ := n.split
-    (inner := fun c : LinuxProcess.Config OS => inDom inputDomain c.cpu.integer) (fun _ h => Or.inl h)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => inDom inputDomain c.cpu.integer) (fun _ h => Or.inl h)
   have plain := bound_aligned_process_run (inputBinding image) inputCoverage prep (by rw [pc]; decide)
   have ready := input_setup pc live link nonnegative within present plain
   cases tail with
@@ -482,8 +483,8 @@ def EvalInputPC (s : State) : Prop := InputWrapperPC s ∨ EvalContextCallPC s
 the virtual context method, and returns the corresponding live rank. -/
 theorem node_eval_input_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {obj : Word} {count : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {obj : Word} {count : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x9097c) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -497,7 +498,7 @@ theorem node_eval_input_rank {OS : Type} {img : RV64Mixed.Image}
     (index : (nodeInputIndex s.cpu.integer).toNat < count)
     (ranks : ∀ i < count, EvalTensorRank s.cpu.integer.mem
       (24 * BitVec.ofNat 64 i + lookupTensorBase (s.cpu.integer.setReg 10 obj)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => EvalInputPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧ EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 10) ∧
       t.cpu.integer.mem = s.cpu.integer.mem ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 :=
@@ -542,8 +543,8 @@ theorem rank_of_model {memory image : Mem} {tensor : Word} {k : Nat}
 the same live rank invariant used by ConvEval and writable tensor copies. -/
 theorem install_model_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS} {elfMem : Mem} {k : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS} {elfMem : Mem} {k : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (boundImage : elfMem = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
       elfMem = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
@@ -554,7 +555,7 @@ theorem install_model_rank {OS : Type} {img : RV64Mixed.Image}
     (readonly : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c → s.cpu.integer.mem a = elfMem a)
     (separate : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c →
       8 ≤ (a - (s.cpu.integer.reg 21 - 8)).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => InstallDimsPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x87490 ∧
       EvalTensorRank t.cpu.integer.mem (s.cpu.integer.reg 21 - 16) := by
@@ -586,8 +587,8 @@ index comes from the allocator loop, and the descriptor value itself is
 derived from the runtime selection and carried through conversion. -/
 theorem allocator_iteration_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s selected beforeInstall t : LinuxProcess.Config OS} {elfMem : Mem} {k : Nat}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s selected beforeInstall t : NoCompiler.Deployment.Linux.Config OS} {elfMem : Mem} {k : Nat}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (boundImage : elfMem = (fun a => (Person.Orig.elfL.byte a).getD 0) ∨
       elfMem = (fun a => (Person.ConvHot.elfP.byte a).getD 0))
@@ -596,9 +597,9 @@ theorem allocator_iteration_rank {OS : Type} {img : RV64Mixed.Image}
     (link : aligned (s.cpu.integer.reg 1) 4)
     (vector : s.cpu.integer.reg 10 = tensors s.cpu.integer.mem)
     (offset : s.cpu.integer.reg 25 &&& s.cpu.integer.reg 23 = BitVec.ofNat 64 (4*k))
-    (selection : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (selection : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom descriptorDomain c.cpu.integer) s selected)
-    (conversion : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (conversion : Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => AllocatorTypePC c.cpu.integer) selected beforeInstall)
     (installPc : beforeInstall.cpu.integer.pc = 0x875e0)
     (installLive : beforeInstall.cpu.integer.exit = none)
@@ -609,7 +610,7 @@ theorem allocator_iteration_rank {OS : Type} {img : RV64Mixed.Image}
       s.cpu.integer.mem a = elfMem a ∧ beforeInstall.cpu.integer.mem a = elfMem a)
     (separate : ∀ a : Word, 0x10000 ≤ a.toNat → a.toNat < 0x8241c →
       8 ≤ (a - (beforeInstall.cpu.integer.reg 21 - 8)).toNat)
-    (install : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (install : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => InstallDimsPC c.cpu.integer) beforeInstall t) :
     t.cpu.integer.pc = 0x87490 ∧
       EvalTensorRank t.cpu.integer.mem (selected.cpu.integer.reg 21 - 16) := by

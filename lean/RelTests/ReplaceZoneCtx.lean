@@ -1,16 +1,17 @@
 import RelTests.ReplaceZone
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-Whole-program replacement with a stack zone: `examples/rel/replace_zone_{l,r}.s`. The candidate
+Whole-program replacement with a stack zone: `tests/regression/equivalence/replace_zone_{l,r}.s`. The candidate
 `f` spills its argument 16 bytes below the caller's `sp`, where the original leaves memory alone.
 The two programs' memories then differ in the dead zone below `main`'s frame (`deadZ 16 16 s0`),
 which `main` never reads (`loadsB`: its loads are from `sp` upward, at depth ≤ 16). The region's
 certificate has entry zone and result zone 16. Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceZoneCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceZone
 
 abbrev cL : Code := F.codeL

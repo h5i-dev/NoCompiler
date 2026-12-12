@@ -223,7 +223,8 @@ fn on_hardware(cases: &[(&str, &str)], thumb: bool) -> Option<Vec<u32>> {
     let cc = tool("clang")?;
     let qemu = tool("qemu-arm").or_else(|| tool("qemu-arm-static"))?;
     // A test runs with its crate as the working directory, not the workspace.
-    let lld = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build/ld");
+    let lld =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build/ld");
     if !lld.join("ld.lld").exists() {
         return None; // the corpus has not been built
     }

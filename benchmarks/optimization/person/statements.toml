@@ -1,4 +1,4 @@
-# Statement audit for the person proofs (library PersonProof, not built by CI): every hypothesis of
+# Statement audit for the person proofs (library Person, not built by CI): every hypothesis of
 # the public end-to-end theorem. Check after `lake build Person.Requant.Full` with
 # `cargo run --release -p nocompiler-audit -- statements --file benchmarks/optimization/person/statements.toml`.
 #

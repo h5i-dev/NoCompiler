@@ -1,9 +1,10 @@
 import RelTests.EntryZone
-import NoCompiler.Rel.Replacement.Checker.Adapter
+import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Positive adapter test (docs/specification/replacement.md): the checked RV64 pair of `RelTests/EntryZone`
-(`examples/rel/zone_{l,r}.s`: the same function with its spill slot moved, the right entry memory
+(`tests/regression/equivalence/zone_{l,r}.s`: the same function with its spill slot moved, the right entry memory
 free to differ below `sp`) as a `Core.RegionRefines`, from its certificates only.
 -/
 namespace RelTests.ReplaceAdapter

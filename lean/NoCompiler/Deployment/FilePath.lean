@@ -8,7 +8,7 @@ import Lean
 * absolute → as is;
 * `repo:REST` → `REST` relative to the repository root, the nearest ancestor directory of `here`
   that contains `lean/lakefile.toml` (an error if there is none). A checked-in file names its input
-  independently of its own depth (`file_tree "repo:examples/deploy/person-orig.elf" 17`);
+  independently of its own depth (`file_tree "repo:benchmarks/optimization/person/elf/person-orig.elf" 17`);
 * otherwise → relative to the directory of `here` (generated instances next to their ELF files).
 
 Only the elaborator reads the file; the kernel checks the literal it produces.

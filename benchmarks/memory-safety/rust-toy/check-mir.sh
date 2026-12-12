@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "MIR contract artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
 targets=(--function buffer_ops::copy_last --function buffer_ops::copy_last_shifted
     --function buffer_ops::middle --function buffer_ops::read_middle --function buffer_ops::clear)
 "${check[@]}" "${targets[@]}" --artifacts "$artifacts/positive"

@@ -1,12 +1,13 @@
 import RelTests.ReplaceTwo
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.RV64.Untyped
+import NoCompiler.ISA.RV64.Rel.Replacement.Untyped
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement with **untyped shared code** (M4 (c), the shape of person: a static
 binary whose code outside the replaced region has no typed certificate):
-`examples/rel/replace_two_{l,r}.s`, `main`'s typed certificate unused. The shared code (`main`) is
-compared row by row; its `ret` is a dynamic jump with a declared target (`CtxCertU.jt`: the
+`tests/regression/equivalence/replace_two_{l,r}.s`, `main`'s typed certificate unused. The shared code (`main`) is
+compared row by row; its `ret` is a dynamic jump with a declared target (`NoCompiler.ISA.RV64.Rel.Replacement.Untyped.CtxCertU.jt`: the
 caller's address `0x10000`, outside both programs). The region `f`, called from two sites, by
 its typed and rel certificates. What `main`'s typed certificate gave before is now the
 hypotheses of `wholeRefineU` on the original's reachable states: termination (H-total), `f`'s
@@ -14,7 +15,7 @@ precondition and `sp` alignment at its entry (H-entry), the `ret` landing on `0x
 Every check is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceUntypedCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceUntypedRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.ISA.RV64.Rel.Replacement.Untyped
 open RelTests.ReplaceTwo
 
 abbrev cL : Code := F.codeL
@@ -79,7 +80,7 @@ theorem no_fp : noFpB rs = true := by decide +kernel
     (`noFpB`, H-fp discharged); `main` makes no system call (H-sys discharged); H-miss remains a
     hypothesis (`main`'s `ld` from its frame). -/
 theorem replace_inplace (T : Typed.TokEnv) {s0 r0 : State} (hs0 : s0.pc = 0x11120)
-    (ag0 : ReplaceCongrRV64.AgZ codeZ s0 r0)
+    (ag0 : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ codeZ s0 r0)
     (htot : Core.Exec (stepOf cL) (inDom C.domL) (fun _ => True) s0)
     (hentry : EntryHyp stepOf C cL rs T s0) (hjt : JtHyp stepOf C cL s0)
     (hmiss : MissHyp stepOf C cL codeZ s0) :
@@ -235,7 +236,7 @@ example : jtKnownB { CK with ra := fun _ => none } cLk = false := by
 
 `main`: `addi sp, sp, -16; sd ra, 8(sp); jal ra, f; auipc a5, 0; ld a4, 4(a5); addi sp, sp, 16;
 ret` (same length, `f` at `0x1113c` with `ReplaceTwo`'s certificates). The row at the `ld` knows
-`a5 = 0x1112c` (`CtxCert.kvx`, shown by the `auipc` row), so the load reads `[0x11130, 0x11138)`,
+`a5 = 0x1112c` (`NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.kvx`, shown by the `auipc` row), so the load reads `[0x11130, 0x11138)`,
 outside the replaced bytes `[0x1113c, 0x11144)`: H-miss by `missHyp_of_all`. -/
 
 def cLm : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x014000ef#32, 0x00000797#32,
@@ -275,7 +276,7 @@ theorem det_RM : Core.Det (stepOf cRm) (inDom CM.domR) :=
 /-- **In-place replacement with H-miss, H-jt, H-fp and H-sys discharged**: the remaining
     hypotheses are H-total, H-entry and H-dyn (`main`'s `ret`). -/
 theorem replace_known_load (T : Typed.TokEnv) {s0 r0 : State} (hs0 : s0.pc = 0x11120)
-    (ag0 : ReplaceCongrRV64.AgZ (fun x => zbF x = true) s0 r0)
+    (ag0 : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fun x => zbF x = true) s0 r0)
     (htot : Core.Exec (stepOf cLm) (inDom CM.domL) (fun _ => True) s0)
     (hentry : EntryHyp stepOf CM cLm rs T s0) (hdyn : DynHyp stepOf CM cLm s0) :
     Core.TotalRefine (stepOf cLm) (stepOf cRm) (inDom CM.domL) (inDom CM.domR)

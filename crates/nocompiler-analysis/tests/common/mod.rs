@@ -12,7 +12,7 @@ use nocompiler_format::{LoadOptions, Object};
 /// The built fixture directory, absent on a checkout that has not run
 /// `scripts/toolkit/build-fixtures.sh`.
 pub fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().ok()).flatten()
 }
 

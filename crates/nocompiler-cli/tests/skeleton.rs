@@ -579,11 +579,11 @@ fn missing_symbol_is_bad_input() {
     );
 }
 
-/// Thumb-2 ranges of the committed Cortex-M4/M7 ELFs (`fixtures/armv7em`): mixed 16/32-bit
+/// Thumb-2 ranges of the committed Cortex-M4/M7 ELFs (`tests/fixtures/armv7em`): mixed 16/32-bit
 /// instructions split as the Lean fetch splits them, and refused ranges.
 #[test]
 fn image_proof_exports_armv7em_thumb_ranges() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/armv7em");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/armv7em");
     for cpu in ["cortex-m4", "cortex-m7"] {
         let elf = dir.join(format!("kernels-{cpu}.elf"));
         let elf = elf.to_str().unwrap();
@@ -676,7 +676,7 @@ fn image_proof_exports_armv7em_thumb_ranges() {
 #[test]
 fn image_proof_rejects_non_executable_arm_elf() {
     let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/armv7em/kernels-cortex-m4.elf");
+        .join("../../tests/fixtures/armv7em/kernels-cortex-m4.elf");
     let bytes = std::fs::read(src).unwrap();
     assert_eq!(&bytes[16..18], &[2, 0], "fixture must be ET_EXEC");
     let dir = std::env::temp_dir().join(format!("nocompiler-thumb-etype-{}", std::process::id()));

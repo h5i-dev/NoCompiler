@@ -6,7 +6,7 @@ open obligations (the queries the decider left undecided), with the path literal
 atoms with them. Not part of the trusted check: `Spec.check` stays the definition, and a report
 that finds nothing means the check passes up to the reported parts. -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- A rejection: where, which rule, the obligations left open and the relevant path literals. -/
 structure Why where

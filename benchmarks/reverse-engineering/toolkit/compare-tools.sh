@@ -81,7 +81,7 @@ if [ ${#targets[@]} -eq 0 ]; then
            hello.go hello.go.stripped \
            cpp-hierarchy.a64.O2.rtti cpp-hierarchy.a64.O2.rtti.stripped \
            panicky driver.x64.O2; do
-    [ -f "fixtures/build/$f" ] && targets+=("fixtures/build/$f")
+    [ -f "tests/fixtures/build/$f" ] && targets+=("tests/fixtures/build/$f")
   done
   for f in /bin/ls /usr/bin/objdump /bin/bash \
            /usr/lib/aarch64-linux-gnu/libc.so.6 \

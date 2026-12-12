@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.Process
 
-namespace NoCompiler.Rel.LinuxProcess
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
 
 /-- The sequential Linux write fragment, with explicit VM readability on
 successful transfers. Error replies do not read the user buffer. -/
@@ -35,4 +36,4 @@ theorem withWrite_covered {OS : Type} {permissions : OS → Perm}
   · cases write
   · exact other number
 
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux

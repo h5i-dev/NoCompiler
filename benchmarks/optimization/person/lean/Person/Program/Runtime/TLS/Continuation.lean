@@ -1,20 +1,21 @@
 import Person.Program.Runtime.TLS.Coupling
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 set_option maxRecDepth 100000
 set_option Elab.async false
 
 noncomputable def tidWalk (candidate : Bool) : Option RV64Mixed.State := do
   let s ← growthWalk candidate
-  let c : Config LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
+  let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
   walk candidate c.os (.ordinary, 0x73) 12 (fenceSuccessor c).cpu
 
-private theorem hardware_to_io {candidate : Bool} {pick : Selector LPSStartup.OS}
-    {c : Config LPSStartup.OS} {out : Result LPSStartup.OS}
+private theorem hardware_to_io {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {out : Result NoCompiler.Deployment.Linux.LPSStartup.OS}
     (old : machine startupModel (image candidate) (fun _ _ => .fault) c out) :
-    LPSAnonymousMmap.ioMachine (image candidate) pick c out := by
+    NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick c out := by
   apply SequentialFence.other (step_not_fence old)
   cases old with
   | hardware fetched executable decoded supported step =>
@@ -24,8 +25,8 @@ private theorem hardware_to_io {candidate : Bool} {pick : Selector LPSStartup.OS
     cases shape
     cases valid
 
-private theorem lift_running_path {old new : Config LPSStartup.OS → Result LPSStartup.OS → Prop}
-    (lift : ∀ ⦃c out⦄, old c out → new c out) {s t : Execution LPSStartup.OS}
+private theorem lift_running_path {old new : Config NoCompiler.Deployment.Linux.LPSStartup.OS → Result NoCompiler.Deployment.Linux.LPSStartup.OS → Prop}
+    (lift : ∀ ⦃c out⦄, old c out → new c out) {s t : Execution NoCompiler.Deployment.Linux.LPSStartup.OS}
     (path : Core.Steps (Execution.step old) Execution.running s t)
     (there : t.running) :
     Core.Steps (Execution.step new) Execution.running s t := by
@@ -39,21 +40,21 @@ private theorem lift_running_path {old new : Config LPSStartup.OS → Result LPS
       | refl => exact there.elim
       | step impossible => exact impossible.elim
 
-theorem hardware_path_to_io {candidate : Bool} {pick : Selector LPSStartup.OS}
-    {s t : Execution LPSStartup.OS}
+theorem hardware_path_to_io {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {s t : Execution NoCompiler.Deployment.Linux.LPSStartup.OS}
     (path : Core.Steps
       (Execution.step (machine startupModel (image candidate) (fun _ _ => .fault)))
       Execution.running s t) (there : t.running) :
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running s t :=
   lift_running_path (fun {_ _} h => hardware_to_io h) path there
 
 /-- Replay the actual instructions from the successful brk response,
 across FENCE and through to the set_tid_address syscall. -/
-theorem run_to_tid {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem run_to_tid {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s : RV64Mixed.State} (found : tidWalk candidate = some s) :
-    let c : Config LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (afterGrowth candidate)) (.current c) ∧
     (image candidate).fetch s.integer.pc = some (.ordinary, 0x73) ∧
     s.integer.exit = none := by
@@ -63,8 +64,8 @@ theorem run_to_tid {candidate : Bool} {pick : Selector LPSStartup.OS}
   obtain ⟨before, fenceFetch, fenceLive⟩ :=
     walk_sound (choose := fun _ _ => .fault) 120 fenceWalk
   rw [tidWalk, fenceFound] at found
-  let c : Config LPSStartup.OS := ⟨u, (afterGrowth candidate).os⟩
-  have fence : Next (LPSAnonymousMmap.ioMachine (image candidate) pick) c (fenceSuccessor c) := by
+  let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨u, (afterGrowth candidate).os⟩
+  have fence : Next (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick) c (fenceSuccessor c) := by
     apply SequentialFence.fence ⟨_, fenceFetch, rfl⟩ _ fenceLive
     change (initial candidate).os.vm.canFetch u.integer.pc .ordinary
     apply executable
@@ -90,14 +91,14 @@ theorem tid_profile (candidate : Bool) :
   exact ⟨s, found, congrArg Prod.fst values, congrArg (·.2.1) values, congrArg (·.2.2) values⟩
 
 private abbrev Reply :=
-  withWrite (fun os : LPSStartup.OS => os.vm.perm)
-    (LPSAnonymousMmap.extend LPSStartup.Request)
+  withWrite (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request)
 
-private theorem tid_reply_iff {os : LPSStartup.OS} {s : State} {out : Outcome LPSStartup.OS}
+private theorem tid_reply_iff {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (number : s.reg Reg.a7 = 96) :
-    Reply os s out ↔ LPSStartup.Request os s out := by
+    Reply os s out ↔ NoCompiler.Deployment.Linux.LPSStartup.Request os s out := by
   have noWrite : s.reg Reg.a7 ≠ sysWrite := by rw [number]; decide
-  have noMap : ¬ LPSAnonymousMmap.Request s := by
+  have noMap : ¬ NoCompiler.Deployment.Linux.AnonymousMmap.Request s := by
     intro req
     exact (by decide : (96 : Word) ≠ 222) (number.symm.trans req.1)
   constructor
@@ -108,10 +109,10 @@ private theorem tid_reply_iff {os : LPSStartup.OS} {s : State} {out : Outcome LP
   · intro base
     exact .inr ⟨noWrite, .inr ⟨noMap, base⟩⟩
 
-def tidReply (os : LPSStartup.OS) (tid : Word) : Outcome LPSStartup.OS :=
+def tidReply (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (tid : Word) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
   .returned {os with tid := some tid} ⟨tid, [], [], [], []⟩ []
 
-private theorem classify_tid {os : LPSStartup.OS} {s : State} {out : Outcome LPSStartup.OS}
+private theorem classify_tid {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (number : s.reg Reg.a7 = 96) (unknown : os.tid = none) (reply : Reply os s out) :
     ∃ tid, 0 < tid.toNat ∧ tid.toNat < 2 ^ 22 ∧ out = tidReply os tid := by
   have base := (tid_reply_iff number).mp reply
@@ -131,7 +132,7 @@ private theorem boot_tid_unassigned (candidate : Bool) :
 /-- Both directions use the same assigned TID. The user pointers may
 differ by the heap displacement, and the selected reply writes no bytes. -/
 theorem tid_response_coupling (candidate : Bool) {s : RV64Mixed.State}
-    {out : Outcome LPSStartup.OS} (reached : tidWalk candidate = some s)
+    {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} (reached : tidWalk candidate = some s)
     (reply : Reply (afterGrowth candidate).os s.integer out) :
     ∃ t tid, tidWalk (!candidate) = some t ∧ out = tidReply (afterGrowth candidate).os tid ∧
       Reply (afterGrowth (!candidate)).os t.integer (tidReply (afterGrowth (!candidate)).os tid) := by
@@ -144,13 +145,13 @@ theorem tid_response_coupling (candidate : Bool) {s : RV64Mixed.State}
   exact ⟨t, tid, found', shape, (tid_reply_iff num').mpr
     (.tidAssigned num' (boot_tid_unassigned _) ⟨pos, bound⟩)⟩
 
-private def brkOnly (pick : Selector LPSStartup.OS) : Selector LPSStartup.OS :=
+private def brkOnly (pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS) : Selector NoCompiler.Deployment.Linux.LPSStartup.OS :=
   fun os s => if s.reg Reg.a7 = 214 then pick os s else .fault
 
-private theorem brk_to_io {candidate : Bool} {pick : Selector LPSStartup.OS}
-    {c : Config LPSStartup.OS} {out : Result LPSStartup.OS}
+private theorem brk_to_io {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {out : Result NoCompiler.Deployment.Linux.LPSStartup.OS}
     (old : machine startupModel (image candidate) (brkOnly pick) c out) :
-    LPSAnonymousMmap.ioMachine (image candidate) pick c out := by
+    NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick c out := by
   apply SequentialFence.other (step_not_fence old)
   cases old with
   | hardware fetched executable decoded supported step =>
@@ -167,12 +168,12 @@ private theorem brk_to_io {candidate : Bool} {pick : Selector LPSStartup.OS}
       cases fault
       cases valid
 
-private theorem entry_through_brk {candidate grow : Bool} {pick : Selector LPSStartup.OS}
+private theorem entry_through_brk {candidate grow : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     (valid : IOAdmitted pick)
     (selected : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate grow) :
-    let c : Config LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (initial candidate))
       (Execution.follow c (applyOutcome c (secondResponse candidate grow))) := by
   have first := firstChecked candidate
@@ -184,7 +185,7 @@ private theorem entry_through_brk {candidate grow : Bool} {pick : Selector LPSSt
       queryReply (initial candidate).os := by
     simpa only [brkOnly, ite_eq_left num] using query
   obtain ⟨before, fetched, live, _⟩ := toSecond first chosen
-  let c : Config LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
+  let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
   have permit : c.os.vm.canFetch c.cpu.integer.pc .ordinary :=
     executable (by change (0xd0a74#64 - 0x83000#64).toNat + 4 ≤ 0x5a000; decide)
   have base := Step.syscall (img := image candidate) (perm := fun os => os.vm.perm)
@@ -193,27 +194,27 @@ private theorem entry_through_brk {candidate grow : Bool} {pick : Selector LPSSt
   exact (lift_running_path (fun {_ _} h => brk_to_io h) before live).trans
     (.step live (.take live (.other (step_not_fence base) base)) (.refl _))
 
-theorem entry_to_growth {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem entry_to_growth {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true) :
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (initial candidate)) (.current (afterGrowth candidate)) :=
   entry_through_brk valid growth
 
 /-- Follow the refusal branch from the ELF entry to the mmap request in
 the very same process machine used by the successful brk branch. -/
-theorem boot_to_mmap {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem boot_to_mmap {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s : RV64Mixed.State} (valid : IOAdmitted pick)
     (refused : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate false)
     (reached : refusalWalk candidate = some s) :
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (initial candidate))
       (.current ⟨s, (afterRefusal candidate).os⟩) ∧
     (image candidate).fetch s.integer.pc = some (.ordinary, 0x73) ∧
     s.integer.exit = none := by
-  have ret (s : State) (os : LPSStartup.OS) :
+  have ret (s : State) (os : NoCompiler.Deployment.Linux.LPSStartup.OS) :
       returnState s ⟨os.vm.currentBrk, [], [], [], []⟩ [] = s.sysRet os.vm.currentBrk := by
     simp only [returnState, Effects.apply, List.foldl_nil, List.append_nil]
     rfl
@@ -226,27 +227,27 @@ theorem boot_to_mmap {candidate : Bool} {pick : Selector LPSStartup.OS}
 
 /-- A selected TID response is an actual process step. Pairing the
 responses preserves the common TID while leaving each TLS allocation intact. -/
-theorem tid_return_step {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem tid_return_step {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s : RV64Mixed.State} {tid : Word} (reached : tidWalk candidate = some s)
     (range : 0 < tid.toNat ∧ tid.toNat < 2 ^ 22)
     (selected : pick (afterGrowth candidate).os s.integer =
       tidReply (afterGrowth candidate).os tid) :
-    let c : Config LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
-    let t : Config LPSStartup.OS :=
+    let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
+    let t : Config NoCompiler.Deployment.Linux.LPSStartup.OS :=
       ⟨{s with integer := s.integer.sysRet tid}, {(afterGrowth candidate).os with tid := some tid}⟩
-    Next (LPSAnonymousMmap.ioMachine (image candidate) pick) c t := by
+    Next (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick) c t := by
   obtain ⟨_, fetched, live⟩ := run_to_tid (pick := pick) reached
   obtain ⟨u, found, pc, number, _⟩ := tid_profile candidate
   have same := Option.some.inj (reached.symm.trans found)
   subst u
-  let c : Config LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
+  let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
   have permit : c.os.vm.canFetch c.cpu.integer.pc .ordinary := by
     change (initial candidate).os.vm.canFetch s.integer.pc .ordinary
     apply executable
     rw [pc]
     decide
   have valid := (tid_reply_iff number).mpr
-    (LPSStartup.Request.tidAssigned number (boot_tid_unassigned candidate) range)
+    (NoCompiler.Deployment.Linux.LPSStartup.Request.tidAssigned number (boot_tid_unassigned candidate) range)
   have edge := Step.syscall (img := image candidate) (perm := fun os => os.vm.perm)
     (canFetch := fun os => os.vm.canFetch) (syscall := Resolved Reply pick)
     (c := c) fetched permit live ⟨selected.symm, valid⟩
@@ -256,22 +257,22 @@ theorem tid_return_step {candidate : Bool} {pick : Selector LPSStartup.OS}
       cases integer
       simp [returnState, Effects.apply, State.setMem, State.sysRet, State.setPc, State.setReg, show Reg.a0 ≠ 0 by decide]
   have wrapped := SequentialFence.other (fetch := fun os => os.vm.canFetch) (step_not_fence edge) edge
-  change LPSAnonymousMmap.ioMachine (image candidate) pick c
+  change NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick c
     (.next ⟨{s with integer := returnState s.integer ⟨tid, [], [], [], []⟩ []},
       {(afterGrowth candidate).os with tid := some tid}⟩) at wrapped
   rw [ret] at wrapped
   exact wrapped
 
-theorem boot_through_tid {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem boot_through_tid {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s : RV64Mixed.State} {tid : Word} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer =
       secondResponse candidate true)
     (reached : tidWalk candidate = some s)
     (range : 0 < tid.toNat ∧ tid.toNat < 2 ^ 22)
     (selected : pick (afterGrowth candidate).os s.integer = tidReply (afterGrowth candidate).os tid) :
-    let finish : Config LPSStartup.OS :=
+    let finish : Config NoCompiler.Deployment.Linux.LPSStartup.OS :=
       ⟨{s with integer := s.integer.sysRet tid}, {(afterGrowth candidate).os with tid := some tid}⟩
-    Core.Steps (Execution.step (LPSAnonymousMmap.ioMachine (image candidate) pick))
+    Core.Steps (Execution.step (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick))
       Execution.running (.current (initial candidate)) (.current finish) := by
   obtain ⟨body, _, live⟩ := run_to_tid (pick := pick) reached
   exact (entry_to_growth valid growth).trans
@@ -279,14 +280,14 @@ theorem boot_through_tid {candidate : Bool} {pick : Selector LPSStartup.OS}
 
 /-- Extend an admitted resolver with a selected reply at one exact
 kernel request, retaining admission at every other request. -/
-private noncomputable def overrideReply (fallback : Selector LPSStartup.OS)
-    (os : LPSStartup.OS) (s : State) (out : Outcome LPSStartup.OS) : Selector LPSStartup.OS :=
+private noncomputable def overrideReply (fallback : Selector NoCompiler.Deployment.Linux.LPSStartup.OS)
+    (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : State) (out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS) : Selector NoCompiler.Deployment.Linux.LPSStartup.OS :=
   fun other current => by
     classical
     exact if other = os ∧ current = s then out else fallback other current
 
-private theorem override_admitted {fallback : Selector LPSStartup.OS}
-    {os : LPSStartup.OS} {s : State} {out : Outcome LPSStartup.OS}
+private theorem override_admitted {fallback : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (valid : IOAdmitted fallback) (allowed : Reply os s out) :
     IOAdmitted (overrideReply fallback os s out) := by
   intro other current
@@ -299,9 +300,9 @@ private theorem override_admitted {fallback : Selector LPSStartup.OS}
 /-- An admitted growth selector on either image has an admitted growth
 selector on the other image with an identical TID. The second brk and
 TID requests are distinct, so installing one reply preserves the other. -/
-theorem match_growth_selector (candidate : Bool) {pick : Selector LPSStartup.OS}
+theorem match_growth_selector (candidate : Bool) {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     (valid : IOAdmitted pick) {s : RV64Mixed.State} (found : tidWalk candidate = some s) :
-    ∃ other : Selector LPSStartup.OS, ∃ t tid,
+    ∃ other : Selector NoCompiler.Deployment.Linux.LPSStartup.OS, ∃ t tid,
       IOAdmitted other ∧ tidWalk (!candidate) = some t ∧
       other (initial (!candidate)).os (secondCpu (!candidate)).integer =
         secondResponse (!candidate) true ∧
@@ -313,7 +314,7 @@ theorem match_growth_selector (candidate : Bool) {pick : Selector LPSStartup.OS}
   let brkPick := overrideReply pick (initial r).os (secondCpu r).integer (secondResponse r true)
   have brkNumber := (second_shape (firstChecked r)).1
   have noWrite : (secondCpu r).integer.reg Reg.a7 ≠ sysWrite := by rw [brkNumber]; decide
-  have noMap : ¬ LPSAnonymousMmap.Request (secondCpu r).integer := by
+  have noMap : ¬ NoCompiler.Deployment.Linux.AnonymousMmap.Request (secondCpu r).integer := by
     intro req
     exact (by decide : (214 : Word) ≠ 222) (brkNumber.symm.trans req.1)
   have brkValid : IOAdmitted brkPick :=

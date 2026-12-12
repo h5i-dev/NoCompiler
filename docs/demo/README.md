@@ -39,19 +39,19 @@ build time.
 
 - **The bug block** shows the three instructions the pinned nightly emits for
   `borrowck_soundness_bug`, as recorded in
-  [`examples/rust-typed/fixtures/borrowck_uaf/README.md`](../../examples/rust-typed/fixtures/borrowck_uaf/README.md).
+  [`examples/typed/rust/fixtures/borrowck_uaf/README.md`](../../examples/typed/rust/fixtures/borrowck_uaf/README.md).
   The Rust sheet is that fixture's `src/main.rs`; its header names
   rust-lang/rust#160525.
 - **The rejection** on the bench screen is the output recorded in the same
   README: `REJECTED …/annotated.s:193: [mem-bounds] no capability provably
   covers the 4-byte access at q2`. The film did not re-run it (the RV64 Rust
   frontend's toolchain is not part of the film build).
-- **The `-O3` and AI blocks** are `examples/rel/tflm/rdpot_O3.s` (Clang 15
+- **The `-O3` and AI blocks** are `benchmarks/equivalence/tflm/rdpot_O3.s` (Clang 15
   `-O3`, 12 instructions) and `rdpot_widened.s` (written by `gpt-6.2-sol`,
-  8 instructions). [examples/rel/tflm/README.md](../../examples/rel/tflm/README.md)
+  8 instructions). [benchmarks/equivalence/tflm/README.md](../../benchmarks/equivalence/tflm/README.md)
   models them at 7.04 and 5.03 cycles on the SiFive U74 (−29%).
 - **The equivalence** on the bench screen is a real run, in
-  `examples/rel/tflm`, with z3 as the solver:
+  `benchmarks/equivalence/tflm`, with z3 as the solver:
 
   ```
   $ L=$(nocompiler equiv dev link rdpot_O3.s:rounding_divide_by_pot o3)
@@ -61,12 +61,12 @@ build time.
   ```
 
   The screen also names the Lean theorem `widened_equiv` in
-  `examples/rel/tflm/rdpot_Proof.lean`, which states the same equivalence.
+  `benchmarks/equivalence/tflm/rdpot_Proof.lean`, which states the same equivalence.
 - **The engraving** is the statement of `Fn.check_sound` from
   `lean/NoCompiler/Typed/Sound/Main.lean`: a function that passes the checker
   meets its typed contract.
 - **The everyday blocks** in shots 1 and 7 are other functions from
-  `examples/rel` (`sum`, `alias_l`, `copysum_l`, `diamonds_l`, `sumalign_l`,
+  `examples/equivalence` (`sum`, `alias_l`, `copysum_l`, `diamonds_l`, `sumalign_l`,
   `MultiplyByQuantizedMultiplier`), and the other sheets are C and Rust from
   `examples/`.
 
@@ -83,7 +83,7 @@ benchmark's best result: `fix16_sadd` on the SiFive U74, 8.0 → 3.0 modeled
 cycles (−62%, 2.67×; see the README and the
 [blog post](../blog/ai-optimize-beyond-o3.md)). The cycles come from a model of
 the core, not from a measurement. The blocks on screen
-are the `RoundingDivideByPOT` pair, because its code is in `examples/rel/tflm`.
+are the `RoundingDivideByPOT` pair, because its code is in `benchmarks/equivalence/tflm`.
 
 Changes from the script: the human hands at the start and end are left out
 (the sheets come down a chute instead); the captions tell the broader story

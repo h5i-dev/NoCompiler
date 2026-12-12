@@ -1,13 +1,14 @@
 import Person.Requant.Image
 import Person.Requant.Region
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
+import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person L4, fast candidate: the dead map
 
 The registers that may still differ after the region (only a1–a7; the region's certificate
-observes the rest), at each pc: `nocompiler-rel l4 examples/deploy/person-orig.elf:FUNC
-examples/rel/requant_fast_pad.s:rq --region-proof … --dead-regs a1,a2,a3,a4,a5,a6,a7`
+observes the rest), at each pc: `nocompiler-rel l4 benchmarks/optimization/person/elf/person-orig.elf:FUNC
+benchmarks/optimization/person/requant/requant_fast_pad.s:rq --region-proof … --dead-regs a1,a2,a3,a4,a5,a6,a7`
 (`dead_map_x` of the report). `deadIn`: the candidate's region, from the set at the region's entry
 (a3–a7: callers call requant again before overwriting them). `deadOut0`…: the original outside
 the region, forward from the return sites; at the 22 pcs of `jumpsX` (indirect jumps and returns
@@ -20,8 +21,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Generated.Scan.Dead
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.L4Fast (getR)
 
 /-- The dead registers in the candidate's region (pcs not listed: none dead). -/

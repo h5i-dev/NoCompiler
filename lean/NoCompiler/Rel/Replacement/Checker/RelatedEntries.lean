@@ -4,7 +4,7 @@ import NoCompiler.Rel.Replacement.Checker.Gen
 namespace NoCompiler.Rel.Gen
 
 open NoCompiler.Rel
-open NoCompiler.Rel.Gen
+open NoCompiler.ISA.RV64.Rel.Gen
 
 variable {Img DomT : Type} {M : Mach Img DomT}
 

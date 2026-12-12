@@ -1,9 +1,10 @@
 import RelTests.ReplaceCall3
 import RelTests.ReplaceRV64Facts
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-Whole-program replacement with an unchanged typed callee: `examples/rel/replace_call3_{l,r}.s`.
+Whole-program replacement with an unchanged typed callee: `tests/regression/equivalence/replace_call3_{l,r}.s`.
 `main` (typed, frame, loop, `ret`) calls the replaced `f`, `g` and the unchanged `h` (two
 arguments, a precondition `y ≤ 100`, its own frame: not a `leafSig` region). Every piece comes
 from a certificate checked by `decide +kernel`:
@@ -13,7 +14,7 @@ from a certificate checked by `decide +kernel`:
 - the original's invariant and totality: `main`'s typed certificate (`mainOk`).
 -/
 namespace RelTests.ReplaceCalleeCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceCall3
 
 abbrev cL : Code := F.codeL
