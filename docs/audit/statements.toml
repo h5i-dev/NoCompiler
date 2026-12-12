@@ -182,10 +182,10 @@ source = "caller's permission grant fits the pages Linux maps for every legal in
 type = "∀ (a : NoCompiler.Deployment.Linux.Input) (w : NoCompiler.Deployment.LinuxA64.Choice), NoCompiler.Deployment.Linux.Legal policy elf a w.toLayout → NoCompiler.Deployment.Linux.GrantFits elf w.toLayout (grant a (NoCompiler.Deployment.LinuxA64.initial elf a w))"
 
 # ---------------------------------------------------------------------------------------------
-# L2, emitted by `nocompiler equiv prove` on linked ELF files (crates/nocompiler-rel/src/deploy.rs);
+# L2, emitted by `nocompiler equiv prove` on linked ELF files (crates/nocompiler-rel/src/deployment/image.rs);
 # checked-in instances RelTests.VerifyL2 (RV64 ET_EXEC) and RelTests.VerifyL2A64 (AArch64 PIE).
 # The template is a format string with per-ISA parts, so the instances carry no template drift
-# check: regenerate them when deploy.rs changes (their headers say how).
+# check: regenerate them when deployment/image.rs changes (their headers say how).
 
 [[theorem]]
 name = "RelTests.VerifyL2.deployed_equiv"

@@ -70,9 +70,9 @@ pub enum DevCommand {
     /// Check lemmas and report their provenance.
     Lemmas(cli::LemmaArgs),
     /// The dead map of a function and its leaf callees for a lockstep (Lean-checked table).
-    FnMask(crate::analysis::fnmask::FnMaskArgs),
+    FnMask(crate::deployment::analysis::fnmask::FnMaskArgs),
     /// Enumerate candidate RV64 code address origins from a static ELF.
-    AddrOrigins(crate::analysis::addr_origins::AddrOriginsArgs),
+    AddrOrigins(crate::deployment::analysis::addr_origins::AddrOriginsArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges
     /// (`--left FILE:ENTRY:SIZE --right FILE:ENTRY:SIZE`).
     CheckRanges(cli::CheckArgs),
@@ -481,7 +481,7 @@ fn prove_functions(o: &Opts, target: Option<Target>) -> (Map<String, Value>, u8)
         prove::set_setting("REL_TARGET", target.as_str().into());
     }
     let preflight = [(&o.left, "left"), (&o.right, "right")].map(|(spec, side)| {
-        if let Some(elf_path) = crate::deploy::elf_path(spec) {
+        if let Some(elf_path) = crate::deployment::image::elf_path(spec) {
             return std::fs::read(elf_path)
                 .map_err(|e| format!("{side}: {elf_path}: {e}"))
                 .and_then(|bytes| {

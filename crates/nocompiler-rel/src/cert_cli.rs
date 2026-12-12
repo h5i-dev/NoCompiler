@@ -230,8 +230,8 @@ impl CertCommand {
             Self::Splice(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| refute(&src))),
             Self::Queries(a) => print(read(&a.file).and_then(|src| {
-                let rows = crate::rowquery::rows_of(&src, &a.def)?;
-                let q = crate::rowquery::row_queries(&rows);
+                let rows = crate::symbolic::decision::rows_of(&src, &a.def)?;
+                let q = crate::symbolic::decision::row_queries(&rows);
                 if a.refute { refute(&q) } else { Ok(q) }
             })),
         }

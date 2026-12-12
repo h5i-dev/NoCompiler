@@ -11,8 +11,8 @@ use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::isa::{IsaLean, L4Isa};
 use super::{Text, hex, pick_chain, split_list, table_thms};
-use crate::analysis::rv64::{cjump, fetch, low_of, upper, upper_of};
-use crate::analysis::{dead, dead_stack};
+use crate::deployment::analysis::rv64::{cjump, fetch, low_of, upper, upper_of};
+use crate::deployment::analysis::{dead, dead_stack};
 
 pub(crate) struct Rv64Isa;
 
@@ -475,7 +475,7 @@ impl L4Isa for Rv64Isa {
         zone: u64,
         lo: u64,
         hi: u64,
-        calls: &crate::analysis::continuations::IndirectCalls,
+        calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<dead_stack::StackMapX, String> {
         dead_stack::stack_map(
             text,
@@ -501,7 +501,7 @@ impl L4Isa for Rv64Isa {
         lo: u64,
         k: u64,
         zone: u64,
-        calls: &crate::analysis::continuations::IndirectCalls,
+        calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<super::isa::HotScans, String> {
         let funcs = dead::functions(elf_bytes);
         let mut regions = vec![(lo, lo + k)];

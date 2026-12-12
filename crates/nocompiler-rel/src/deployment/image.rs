@@ -691,9 +691,10 @@ pub(crate) fn verify_thumb_l4(
     };
     let proof = dir.join("Deployed.lean");
     let source = match module {
-        Some(module) => include_str!("deploy/thumb-certificate-l4.lean.in")
-            .replace("CERTIFICATE_MODULE", module),
-        None => include_str!("deploy/thumb-verify-l4.lean.in").to_string(),
+        Some(module) => {
+            include_str!("image/thumb-certificate-l4.lean.in").replace("CERTIFICATE_MODULE", module)
+        }
+        None => include_str!("image/thumb-verify-l4.lean.in").to_string(),
     };
     let write = || -> std::io::Result<()> {
         fs::write(dir.join("left.elf"), &left_bytes)?;

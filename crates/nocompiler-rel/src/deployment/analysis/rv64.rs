@@ -1,6 +1,6 @@
 //! RV64 instruction fetch from linked text: widths, compressed jump targets, upper immediates.
 
-use super::elf::Text;
+use crate::deployment::elf::Text;
 use nocompiler_rv::isa::{IOp, Instr, Reg, decode};
 
 fn sext(v: u64, bits: u32) -> i64 {

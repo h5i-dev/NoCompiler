@@ -3,7 +3,7 @@
 //! `refuteQueryX`).
 
 use super::norm::lin;
-use super::term::*;
+use crate::symbolic::term::*;
 use nocompiler_logic::integer::constraint::*;
 use nocompiler_logic::integer::expression::IExpr;
 use num_bigint::BigInt;

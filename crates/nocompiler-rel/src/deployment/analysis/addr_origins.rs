@@ -6,10 +6,8 @@ use clap::Args;
 use nocompiler_rv::isa::{Instr, Reg, decode};
 use serde_json::{Value, json};
 
-use super::{
-    elf::{Text, parse_elf, parse_hex},
-    rv64::{fetch, low_of, upper_of},
-};
+use super::rv64::{fetch, low_of, upper_of};
+use crate::deployment::elf::{Text, parse_elf, parse_hex};
 
 #[derive(Args)]
 pub struct AddrOriginsArgs {

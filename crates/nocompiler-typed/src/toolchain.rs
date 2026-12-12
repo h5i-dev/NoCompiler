@@ -1,5 +1,5 @@
 //! The assembler/linker toolchain and settings shared by the checkers' drivers (moved from
-//! `nocompiler-rel`: prove.rs, deploy.rs, cli.rs; the old paths re-export these).
+//! `nocompiler-rel`: prove.rs, deployment/image.rs, cli.rs).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
