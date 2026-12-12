@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Assuming
+import NoCompiler.Logic.Integer.Operations
 import NoCompiler.ISA.AArch64.Typed.Api
 
 /-!

@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Checker.TypeView
 import NoCompiler.Generic.Typed
-import NoCompiler.Typed.Checker.Soundness.Congr
+import NoCompiler.Typed.CapFacts
 
 namespace NoCompiler.Typed.PointFact
 open NoCompiler.Typed NoCompiler.Logic

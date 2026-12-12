@@ -132,23 +132,6 @@ theorem upd_rename {θ : Subst} {S : STy} {g : Sig}
     simp [List.getElem?_append_left (show i < (g.outVars.map ιg').length by simpa using hi),
       List.getElem?_eq_getElem hi]
 
-theorem Cap.subst_fp {c : Cap} {b : BytesCap} (hk : c.kind = .bytes b) (ρ : Subst) (ι : Val)
-    (F F' : TokFp) (z : Word) : (c.subst ρ).fp ι F z ↔ c.fp (IExpr.upd ι ρ) F' z := by
-  unfold Cap.subst Cap.fp Cap.regions
-  rw [hk]
-  simp only [Constr.eval_subst]
-  simp [BytesCap.region, IExpr.eval_subst]
-
-theorem Cap.subst_valid {T : TokEnv} {c : Cap} {b : BytesCap} (hk : c.kind = .bytes b)
-    (ρ : Subst) (ι : Val) (F F' : TokFp) (hF : b.heap = true → F heapTok = F' heapTok)
-    (m : Word → Byte) :
-    (c.subst ρ).valid T ι F m ↔ c.valid T (IExpr.upd ι ρ) F' m := by
-  unfold Cap.subst Cap.valid
-  rw [hk]
-  by_cases hh : b.heap = true
-  · simp [Constr.holds, Constr.eval_subst, IExpr.eval_subst, Cap.Field.holds, HasInt, hF hh, BytesCap.region]
-  · simp [Constr.holds, Constr.eval_subst, IExpr.eval_subst, Cap.Field.holds, HasInt, hh]
-
 /-- Translating fields to the caller's offsets preserves their memory meaning. -/
 theorem Cap.restoreFields_valid {T : TokEnv} {ι : Val} {F F' : TokFp} {m : Word → Byte}
     {held returned : Cap} {h r : BytesCap} {offset : Nat}
@@ -299,22 +282,5 @@ theorem Fn.afterBorrow_kind {S : STy} {g : Sig} {ρ : Subst} {ls : List (BytesCa
     {c : HCap} {t : String} (hk : (Fn.afterBorrow S g ρ ls c).cap.kind = .token t) :
     c.cap.kind = .token t :=
   Fn.clearLent_kind (Fn.restoreBorrow_kind hk)
-
-theorem Cap.subst_fp_tok {c : Cap} {t : String} (hk : c.kind = .token t) (ρ : Subst) (ι : Val)
-    (F : TokFp) (z : Word) : (c.subst ρ).fp ι F z ↔ c.fp (IExpr.upd ι ρ) F z := by
-  unfold Cap.subst Cap.fp Cap.regions
-  rw [hk]
-  simp only [Constr.eval_subst]
-
-theorem Cap.subst_valid_tok {T : TokEnv} {c : Cap} {t : String} (hk : c.kind = .token t)
-    (ρ : Subst) (ι : Val) (F : TokFp) (m : Word → Byte) :
-    (c.subst ρ).valid T ι F m ↔ c.valid T (IExpr.upd ι ρ) F m := by
-  unfold Cap.subst Cap.valid
-  rw [hk]
-  simp [Constr.holds, Constr.eval_subst]
-
-theorem Cap.subst_exclusive (c : Cap) (ρ : Subst) : (c.subst ρ).exclusive = c.exclusive := by
-  unfold Cap.subst Cap.exclusive
-  cases c.kind <;> rfl
 
 end NoCompiler.Typed
