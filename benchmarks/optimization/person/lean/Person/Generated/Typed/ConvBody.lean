@@ -4,7 +4,7 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Prog
 
 namespace NoCompiler.Typed.Export.conv_body_rq_typed
-open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.ISA.RV64 NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 open NoCompiler.Logic
 
 /-- `_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii` (Safe) -/
