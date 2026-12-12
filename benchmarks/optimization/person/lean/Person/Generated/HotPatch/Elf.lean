@@ -23,11 +23,9 @@ displaced `4` bytes at `0x8d3e8`, then a jump to `0x8d3ec`) in a new executable 
 `0x10e000` (file offset `0xf5000`, 1572 bytes), whose `PT_LOAD` replaces the file's `PT_NOTE`
 program header (file offset `0x238`); the first 4 bytes at `0x8d3e8` jump to `0x10e000`.
 
-`hot_patch`: the whole-program refinement (`refine_hotPatch`), the hot region `Dc` (the entry
-jump and the new segment) running in `Drc` (`Dc` and the original function's rest), with the
-tool's dead map `K` and stack map `S` (`Person.Generated.HotPatch.Scans`). Named hypotheses: the fast path `hfast`
-(on `Guard`) and the false branch `hfalse`; the scans as booleans checked by the tool; the
-original's obligations as in the other templates.
+The whole-program theorem (`hot_patch`) is removed: its dead-stack hypotheses are false on the
+current scan data (the stack window is context-insensitive). This module keeps the files, images
+and changed bytes the function-level proofs use.
 -/
 set_option maxRecDepth 100000
 
@@ -287,70 +285,5 @@ theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x10f000 := by
   simp only [Z, inRegion, decide_eq_true_eq] at h
   omega
 
-open Person.Generated.HotPatch.Scans (K S Xd Xr Xj)
-
-/-- **The hot patch, whole program**: for coupled Linux handoffs of the original file and the
-    patched file, under H-phdr (`hphdr`), the images are loaded and every run of the original is
-    matched by the patched file's, agreeing outside the rewritten header (`Zp`) and the changed
-    bytes `Z`. `hfast`/`hfalse`: the hot region on `Guard` and on `¬ Guard` (named). The scans
-    (`hdead`, `hstack`, `hno`): checked by the tool. The rest are about the original with the
-    rewritten header (`imgL`, `initM elfL inL chL fp`). -/
-theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choice}
-    (h : Linux.Coupled inL inR chL chR) (aux : chL.auxiliary = chR.auxiliary)
-    (fp : NoCompiler.Reg → Word) (Prc : (Word → Prop) → NoCompiler.State → Prop) (Guard : NoCompiler.ISA.RV64.Mixed.State → Prop)
-    (foot : NoCompiler.State → Word → Prop) (regs : NoCompiler.State → List NoCompiler.Reg)
-    -- checked by the tool: the scans
-    (hdead : deadOkX imgL.fetch Dc K Xd = true)
-    (hstack : stackOk imgL.fetch Dc K S Xr Xj = true)
-    (hno : ∀ pc, Dc.mem pc → noEcall imgL.fetch pc = true)
-    -- named: the hot region
-    (hfast : ∀ l r, ReachedM E imgL fullDom (initM elfL inL chL fp) l → Entry Dc 0x8d3e8 l.integer →
-      Prc Z l.integer → Guard l → AgV (vAt K l.integer.pc) (zW Z S l) l r →
-      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
-        ∃ r', Core.Run (stepM E imgR) (fun u => inDom Drc u.integer) r r' ∧
-          AgV (vSt K l') (zW Z S l') l' r')
-    (hfalse : ∀ l r, ReachedM E imgL fullDom (initM elfL inL chL fp) l → Entry Dc 0x8d3e8 l.integer →
-      Prc Z l.integer → ¬ Guard l → AgV (vAt K l.integer.pc) (zW Z S l) l r →
-      ∀ l', Core.Run (stepM E imgL) (fun u => inDom Drc u.integer) l l' →
-        ∃ lk rk, Core.Run (stepM E imgL) (inP Drc) lk l' ∧
-          Core.Steps (stepM E imgR) (fun u => inDom Drc u.integer) r rk ∧
-          AgV (vSt K lk) (zW Z S lk) lk rk ∧ ReachedM E imgL fullDom (initM elfL inL chL fp) lk ∧
-          (∀ u, ReachedM E imgL Drc lk u → inP Drc u →
-            imgL.fetch u.integer.pc = imgR.fetch u.integer.pc))
-    -- the original's
-    (hphdr : PhdrHyp E imgO imgL Zp (initM elfO inL chL fp) (initM elfL inL chL fp))
-    (hsafe : FaultFreeS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))
-    (hterm : TermS (stepM E imgL) (inP fullDom) (initM elfL inL chL fp))
-    (hcfi : CfiHyp E imgL fullDom (initM elfL inL chL fp) Dc 0x8d3e8)
-    (hentry : EntryHypE E imgL fullDom (initM elfL inL chL fp) Dc 0x8d3e8 Prc Z)
-    (hmiss : MissHypM E imgL fullDom (initM elfL inL chL fp) [] Z)
-    (hjump : DeadJumpHyp E imgL fullDom (initM elfL inL chL fp) K Xd)
-    (hrd : DeadStackReadHyp E imgL fullDom (initM elfL inL chL fp) S Xr)
-    (hjs : DeadStackJumpHyp E imgL fullDom (initM elfL inL chL fp) S Xj)
-    (hloc : EnvRegs E foot regs) (hsm : SysMissHyp E imgL fullDom (initM elfL inL chL fp) foot Z)
-    (hsd : SysDeadHyp E imgL fullDom (initM elfL inL chL fp) regs K)
-    (hss : SysStackHyp E imgL fullDom (initM elfL inL chL fp) foot S) :
-    ImageLoaded imgO (initM elfO inL chL fp) ∧
-    ImageLoaded (textImage elfR.bytes 0x8341c 0x7241c 0x5974c) (initM elfR inR chR fp) ∧
-    ImageLoaded (textImage elfR.bytes (BitVec.ofNat 64 0x10e000) 0xf5000 1572) (initM elfR inR chR fp) ∧
-    ∃ gs : List (SegW E imgL imgR fullDom (initM elfL inL chL fp) Z K S),
-      Core.TotalRefine (stepM E imgO) (stepM E imgR) (inP fullDom) (inP fullDom)
-        (fun o r => ∃ l, AgM Zp o l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l r)
-        (initM elfO inL chL fp) (initM elfR inR chR fp) := by
-  have hmissD : MissHypM E imgL fullDom (initM elfL inL chL fp) Dc Z := fun l hr hl _ =>
-    hmiss l hr hl (by simp [Machine.Dom.mem])
-  obtain ⟨gs, hr⟩ := refine_hotPatch (E := E) (imgL := imgL) (imgR := imgR) (P := fullDom)
-    (s0 := initM elfL inL chL fp) (Z := Z) (K := K) (S := S) (Prc := Prc) Guard dc_drc
-    (fun _ _ => fullDom_mem _) hfast hfalse hfetch (agm_initial h aux entry_eq same_bytes fp) hsafe hterm hcfi hentry hmiss
-    (deadWStepHyp_of_scan hdead hjump hstack hmissD hrd hjs)
-    (sysHypW_of_regs hloc hsm hsd hss hdead hno hfetch)
-  exact ⟨imageLoaded_of (img := imgO) fun i hi => byteO i (imgO_size ▸ hi),
-    imageLoaded_of fun i hi => byteRT i (by
-      rwa [textImage_size _ _ _ _ (by rw [sizeR]; decide)] at hi),
-    imageLoaded_of fun i hi => byteRS i (by
-      rwa [textImage_size _ _ _ _ (by rw [sizeR]; omega)] at hi),
-    gs, totalRefine_trans hphdr hr⟩
-
-#print axioms hot_patch
 
 end Person.Generated.HotPatch.Elf

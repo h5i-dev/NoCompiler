@@ -6,6 +6,8 @@ heads with matching block words. This directory holds the unfinished material fo
 Nothing here is a lake target. The imports follow the person library's reorganization (module paths
 under `Person/Conv`, `Person/Program`, …); these modules keep their old names (`Person.Fast.*`,
 `PersonScan.*`) and were last built at commit `bb3bd98e` (branch `rel/conv-lib`).
+`PersonScan.HeadsDataView` imports `Person.Program.Linux.Final`, which was removed with person's
+whole-program theorems; its Linux-model statements need another home before this builds again.
 
 ## Why not the order route
 

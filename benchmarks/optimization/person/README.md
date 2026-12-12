@@ -64,11 +64,16 @@ The hypotheses' exact Lean statements are audited in `statements.toml` here (bel
 Files in `lean/` (library `Person`, not a default target; one aggregate module per target):
 
 ```
-cd lean && lake build Person.Targets.Function   # conv, requant in place, the hot patch, the guard; minutes
+cd lean && lake build Person.Targets.Function   # conv, requant in place, the guard; minutes
 cd lean && lake build Person.Targets.Scans      # the image scans by the kernel, ~13 min
-cd lean && lake build Person.Targets.Program    # the whole ELF: one-shot image, Linux derivations (includes Scans)
 cd lean && lake build Person.Targets.All
 ```
+
+The whole-program conv theorems (the hot patch, the one-shot conv + requant image, the Linux
+derivations) were removed. They assumed a dead stack window per pc (`DeadStackJumpHyp`), and with
+the current scan data that hypothesis is false on every run that executes conv: the window is
+context-insensitive, so it cannot follow conv's return into its caller. The conv results here are
+function-level (`Person.Conv.Function`).
 
 Build one module at a time if memory is short: a `lake build` of a module rebuilds its outdated
 dependencies in parallel. Every `Person.Targets.Function` module takes seconds (the region's path check

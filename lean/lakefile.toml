@@ -134,9 +134,8 @@ globs = ["UnzipBind.+"]
 
 # The person detection proofs (benchmarks/optimization/person/README.md), one library; not a default
 # target. Build a target module (each imports what it needs):
-#   lake build Person.Targets.Function   # conv, requant in place, the hot patch, the native_decide guard
+#   lake build Person.Targets.Function   # conv, requant in place, the native_decide guard
 #   lake build Person.Targets.Scans      # the kernel's scans of person-orig (~13 min)
-#   lake build Person.Targets.Program    # the whole ELF (one-shot image, Linux derivations; includes Scans)
 #   lake build Person.Targets.All
 # or one module, e.g. `lake build Person.Requant.Full`. Reads benchmarks/optimization/person/elf/person-orig.elf (`file_tree`).
 [[input_dir]]

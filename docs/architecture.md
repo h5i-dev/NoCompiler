@@ -50,7 +50,7 @@ Rules the layout keeps:
 - Concrete binaries (ELF parsing, binding, relocation, patching, process start-up) are `Deployment`; the abstract replacement theorem (function equivalence gives program equivalence) is `Rel`.
 - Namespaces follow module paths: `NoCompiler.Rel.Symbolic.MicroOp` is in `NoCompiler/Rel/Symbolic/MicroOp/`.
 
-Lake libraries: `NoCompiler` (default) and the ISA model libraries; tests (`RelTests`, `TypedTests`), `L4Gen` and the benchmark libraries (e.g. `Person`, built per target: `lake build Person.Targets.Function`) are not default targets.
+Lake libraries: `NoCompiler` (default) and the ISA model libraries; tests (`RelTests`, `TypedTests`), `L4Gen` and the benchmark libraries (e.g. `Person`, built per target: `lake build Person.Targets.Function`) are not default targets. Person's whole-program conv theorems were removed: their per-pc dead stack window (`DeadStackJumpHyp`) is context-insensitive, so the hypothesis is false on the current scan data (benchmarks/optimization/person/README.md, "Building").
 
 ## Rust crates
 

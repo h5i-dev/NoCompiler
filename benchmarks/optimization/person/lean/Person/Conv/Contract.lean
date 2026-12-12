@@ -20,8 +20,7 @@ The LP64 observation (`abiV`): `x0`, `ra`, `sp`, `gp`, `tp`, `s0..s11` and the p
 address) agree at the ends, and memory agrees outside the 2400 bytes below the entry `sp` (the
 candidate's stack zone, `--stack-zone 2400`).
 
-`fast_same` is `Person.Program.Replacement.FastPath.hfast_final`'s inner `same` for any caller (no fixed call
-site, no image dead map), with the one part not proved yet, the two preludes to the loop heads,
+`fast_same` holds for any caller (no fixed call site, no image dead map), with the one part not proved yet, the two preludes to the loop heads,
 as the hypothesis `Heads`. -/
 
 set_option maxRecDepth 100000
@@ -72,7 +71,7 @@ abbrev uq := Person.RqContract.u
 
 /-- **The preludes** (open): from an entry satisfying the fast contract, both runs pass their
     loop heads at rank 0 with one block valuation `w0`, memories equal outside the zone, the
-    kept words, and the shift range (`Person.Program.Replacement.FastPath`'s `heads`). -/
+    kept words, and the shift range. -/
 def Heads (T : Typed.TokEnv) : Prop :=
   ∀ s, FastPre T s → ∀ s' r', Core.Run (stepOf cLc) (inDom Drc) s s' →
     Core.Run (stepOf cRcF) (inDom Drc) s r' →

@@ -6,9 +6,9 @@ import Person.Conv.FastPath.Left.SpecFacts
 import Person.Generated.Typed.ConvOriginal
 open NoCompiler.ISA.RV64.Rel
 
-/-! # The conv fast path's concrete objects, for the one-shot image
+/-! # The conv fast path's concrete objects
 
-Every proof of `hfast` (`Person.Program.Replacement.FastPath`) refers to these:
+The fast path's proofs refer to these:
 - `cLc`: the original ConvPerChannel with the original requant at `0x8dbf4`, in person-orig
   (`bindL`), requant through its contract `callL`;
 - `cRcF`: the hot patch's code in the final image (`Person.ConvHot.imgR`): the entry jump, the
