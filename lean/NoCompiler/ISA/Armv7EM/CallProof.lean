@@ -98,8 +98,8 @@ theorem Entry.abiThumbHolds {callee : Dom32} {target : Addr32} {s : State}
     (permissions : loans.le parent) :
     AbiThumbHolds callee parent stackBytes (s.reg Reg4.sp) (s.reg Reg4.lr) := by
   refine ⟨entry.spAligned, entry.lrThumb, entry.lrNotExc, entry.retOutside, ?_⟩
-  exact Shared.Perm.canWrite_mono permissions
-    (Shared.Perm.canWrite_of_covers frame (Shared.Region.within_refl _))
+  exact Machine.Perm.canWrite_mono permissions
+    (Machine.Perm.canWrite_of_covers frame (Machine.Region.within_refl _))
 
 /-- On a checked entry, `bx lr` returns exactly to the contract's link target. -/
 theorem AbiThumbHolds.bxReturn {callee : Dom32} {parent : Perm32} {stackBytes : Nat}
@@ -120,8 +120,8 @@ theorem AbiThumbHolds.bxReturn {callee : Dom32} {parent : Perm32} {stackBytes : 
   decWord := inferInstance
   step := Step prof
   inD := InD
-  domSub := Shared.Dom.sub
-  permLe := Shared.Perm.le
+  domSub := Machine.Dom.sub
+  permLe := Machine.Perm.le
   pc := State.pc
   live := fun s => s.halted = false
   liveOk := fun s => !s.halted

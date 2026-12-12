@@ -8,7 +8,7 @@ correspondence. No RV64 instruction semantics is used here.
 -/
 namespace NoCompiler.Typed.Link
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 /-- `v` is a value of the target `t`. -/
 def TgtHas (s0 : State) : Tgt → Word → Prop

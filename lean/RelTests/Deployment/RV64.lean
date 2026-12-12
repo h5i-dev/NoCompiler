@@ -71,9 +71,9 @@ private theorem body (extra : Bool) :
   have readInstr : InstrOk (grant a s) (.load .ld Reg.a0 Reg.sp 0) s := by
     change (grant a s).canRead (s.reg Reg.sp + 0#64) 8
     rw [BitVec.add_zero]
-    apply Shared.Perm.canRead_of_covers (r := ⟨s.reg Reg.sp,8⟩)
+    apply Machine.Perm.canRead_of_covers (r := ⟨s.reg Reg.sp,8⟩)
     · simp [grant]
-    · simp [Shared.Region.covers]
+    · simp [Machine.Region.covers]
   have load : exec (.load .ld Reg.a0 Reg.sp 0) s = some t := by
     have adr : ea s Reg.sp 0 = s.reg Reg.sp := by
       change s.reg Reg.sp + (0 : BitVec 12).signExtend 64 = _

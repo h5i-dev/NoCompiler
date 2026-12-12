@@ -10,7 +10,7 @@ Opaque destinations (`NoCompiler.Rel.Replacement.Ctx.Cert.ar`, `relSim`'s `har`)
   rejected.
 -/
 namespace RelTests.CtxScale.Arity
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 
 abbrev R := Fin 8
 abbrev St := MState 32 R Unit

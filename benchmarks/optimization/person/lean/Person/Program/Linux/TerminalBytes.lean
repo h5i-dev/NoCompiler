@@ -70,7 +70,7 @@ theorem terminal_tls_word_refutes_pair {OS : Type} {model : Model OS}
   have same := Core.Run.det det run right
   subst v'
   apply different
-  exact congrArg (BitVec.ofNat 64) (Shared.readLE_congr fun i hi =>
+  exact congrArg (BitVec.ofNat 64) (Machine.readLE_congr fun i hi =>
     obs.2.2 _ (tls_link_visible i hi))
 
 def exitReply (c : Config NoCompiler.Deployment.Linux.LPSStartup.OS) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=

@@ -1,4 +1,4 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 /-!
 Frame facts of the shared micro-operations, generic in the ISA: writing a register `r` commutes
@@ -8,8 +8,7 @@ Lowerings use a temporary register (RV64 `jalr` targets and `x0` loads, AArch64/
 values). A checker that does not track the temporary can step the rest of a lowered run as if
 the temporary were not there: `MOp.step_setReg_frame`.
 -/
-namespace NoCompiler.Shared
-
+namespace NoCompiler.Machine
 variable {w : Nat} {R X A : Type} [DecidableEq R]
 
 /-- `e` reads register `r`. -/
@@ -172,4 +171,4 @@ theorem MOp.step_setReg_frame {I : OpSem w R X A} {r : R} {op : MOp w R X} (h : 
     rfl
   | _ => simp [MOp.touches] at h
 
-end NoCompiler.Shared
+end NoCompiler.Machine

@@ -90,13 +90,13 @@ abbrev Slots4Ok (f : Fn) (E : Env) (ι : Val) (m : Arm64.Memory) (sl : List (Int
 theorem slotVal8 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
     Generic.Typed.SlotVal 8 (fun x => m.read8 x) a e ι ↔ HasInt ι (m.read64 a) e := by
   unfold Generic.Typed.SlotVal HasInt
-  rw [show Shared.readLE (fun x => m.read8 x) a 8 = (m.read64 a).toNat from Rel.readLE_view8 m a]
+  rw [show Machine.readLE (fun x => m.read8 x) a 8 = (m.read64 a).toNat from Rel.readLE_view8 m a]
 
 theorem slotVal4 {m : Arm64.Memory} {a : Word} {e : IExpr} {ι : Val} :
     Generic.Typed.SlotVal 4 (fun x => m.read8 x) a e ι ↔
       ((m.read32 a).toNat : Int) % 2 ^ 32 = e.eval ι % 2 ^ 32 := by
   unfold Generic.Typed.SlotVal
-  rw [show Shared.readLE (fun x => m.read8 x) a 4 = (m.read32 a).toNat from Rel.readLE_view4 m a]
+  rw [show Machine.readLE (fun x => m.read8 x) a 4 = (m.read32 a).toNat from Rel.readLE_view4 m a]
 
 theorem SlotsOk.of {f : Fn} {E : Env} {ι : Val} {m : Arm64.Memory} {sl : List (Int × IExpr)}
     (h : ∀ p ∈ sl, -(f.sig.stack : Int) ≤ p.1 ∧ p.1 + 8 ≤ 0 ∧

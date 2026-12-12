@@ -134,12 +134,12 @@ theorem MemOk.storeKeeps {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val
   have hk' := List.all_eq_true.1 hk c hc
   split at hk'
   · rename_i b hkind
-    have hnew : Shared.CapW.valid 8 E.T ι E.F
-        (Shared.writeLE (A64.mem s) a v.toNat sz.bytes) c.cap :=
+    have hnew : Typed.CapW.valid 8 E.T ι E.F
+        (Machine.writeLE (A64.mem s) a v.toNat sz.bytes) c.cap :=
       Generic.Typed.fieldsStoreOk_valid (w := 64) (k := 8) (by decide) (by decide)
         (fun p hp => h.ent hs hE hp) hkind ha hAn hV hk' hv
     have hview : (fun x => (s.mem.writeSized sz a v).read8 x) =
-        Shared.writeLE (A64.mem s) a v.toNat sz.bytes :=
+        Machine.writeLE (A64.mem s) a v.toNat sz.bytes :=
       Rel.view_writeSized s.mem sz a v
     rw [← hview] at hnew
     exact ((cap_congr hcv).2 _).1 hnew
@@ -271,7 +271,7 @@ theorem slots_store {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     have hb := C.spBound
     have hwc : (w.toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by rw [hw, hev, hspx]
     rw [show (fun a => (m.writeSized sz w val).read8 a) =
-      Shared.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val,
+      Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val,
       haddr]
     refine h.after (by omega) hb (fun c' e' => by cases e'; rfl)
       (by simp only [Int.ofNat_eq_natCast]; omega) (by omega) (fun _ => Int.emod_one _)
@@ -293,7 +293,7 @@ theorem slots_store_far {f : Fn} {E : Env} {ι : Val} {m : Memory} {sl : List (I
     Generic.Typed.SlotsHold 64 k 1 f.sig.stack (reg E.s0 Reg.sp)
       (fun a => (m.writeSized sz w val).read8 a) sl ι := by
   rw [show (fun a => (m.writeSized sz w val).read8 a) =
-    Shared.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val]
+    Machine.writeLE (fun a => m.read8 a) w val.toNat sz.bytes from Rel.view_writeSized m sz w val]
   exact h.write_far hb hfar
 
 /-- The `i`-th byte of a 4-byte slot is in the stack, below 2^64. -/
@@ -308,7 +308,7 @@ theorem slot4_byte {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
   have ht : ((reg E.s0 Reg.sp + BitVec.ofInt 64 c).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by
     rw [BitVec.toNat_add, BitVec.toNat_ofInt]; omega
   refine ⟨by omega, ht, fun i hi => ?_⟩
-  simp only [Shared.Region.mem, Spec.stackRegion]
+  simp only [Machine.Region.mem, Spec.stackRegion]
   rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
   have hst : f.sig.stack < 2 ^ 64 := by omega
   rw [Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega), Nat.mod_eq_of_lt hst]
@@ -326,7 +326,7 @@ theorem slot_byte {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
   have ht : ((reg E.s0 Reg.sp + BitVec.ofInt 64 c).toNat : Int) = (reg E.s0 Reg.sp).toNat + c := by
     rw [BitVec.toNat_add, BitVec.toNat_ofInt]; omega
   refine ⟨by omega, ht, fun i hi => ?_⟩
-  simp only [Shared.Region.mem, Spec.stackRegion]
+  simp only [Machine.Region.mem, Spec.stackRegion]
   rw [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
   have hst : f.sig.stack < 2 ^ 64 := by omega
   rw [Nat.mod_eq_of_lt (show i < 2 ^ 64 by omega), Nat.mod_eq_of_lt hst]

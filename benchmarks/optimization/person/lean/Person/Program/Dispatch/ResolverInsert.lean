@@ -374,8 +374,8 @@ theorem finish_insert_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
       have right : 248+56*k+j < off+40 := by unfold off; omega
       have outer : 4 ≤ (sp + BitVec.ofNat 64 (248+56*k+j) - (sp+528)).toNat :=
         at_small_offset sp (i := 248+56*k+j) (j := 528) (by omega) (by decide) (by decide) (Or.inl left)
-      rw [Shared.writeLE_other _ _ _ _ _ outer]
-      exact Shared.writeLE_other _ _ _ _ _
+      rw [Machine.writeLE_other _ _ _ _ _ outer]
+      exact Machine.writeLE_other _ _ _ _ _
         (at_small_offset sp (i := 248+56*k+j) (j := off+40)
           (by omega) (by unfold off; omega) (by decide) (Or.inl right))
     refine untouched.trans (copy.frame _ ?_)
@@ -420,8 +420,8 @@ theorem finish_insert_exact {site : AddSite} {OS : Type} {img : RV64Mixed.Image}
     have outer : 4 ≤ (sp + BitVec.ofNat 64 (248+56*k+j) - (sp+528)).toNat :=
       at_small_offset sp (i := 248+56*k+j) (j := 528) (by omega) (by decide) (by decide)
         (Or.inl (by omega))
-    rw [Shared.writeLE_other _ _ _ _ _ outer]
-    exact Shared.writeLE_other _ _ _ _ _
+    rw [Machine.writeLE_other _ _ _ _ _ outer]
+    exact Machine.writeLE_other _ _ _ _ _
       (at_small_offset sp (i := 248+56*k+j) (j := off+40) (by omega)
         (by unfold off; omega) (by decide) (Or.inl skipStamp))
   by_cases last : k = n

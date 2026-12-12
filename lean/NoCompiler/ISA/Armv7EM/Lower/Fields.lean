@@ -1,7 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Lower.Shift
 
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 def constantGuard (b : Bool) : CExp 32 Reg := if b then .tt else .not .tt
 

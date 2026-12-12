@@ -1,14 +1,14 @@
 import NoCompiler.ISA.Armv7EM.Typed.Sem
 import NoCompiler.Typed.Interface
 
-/-! ARMv7E-M's `Sig32.Pre`/`Post` are `Typed.Machine.Pre`/`Post` at `machine` (by `rfl`). -/
+/-! ARMv7E-M's `Sig32.Pre`/`Post` are `Typed.MachineView.Pre`/`Post` at `machine` (by `rfl`). -/
 namespace NoCompiler.ISA.Armv7EM.Typed
 
 open NoCompiler.Typed NoCompiler.Logic
 
-/-- ARMv7E-M as a `Typed.Machine`: 32-bit words, 4-byte fields, r0..r15 (the signature's
+/-- ARMv7E-M as a `Typed.MachineView`: 32-bit words, 4-byte fields, r0..r15 (the signature's
     register numbers mod 16), sp = r13. -/
-def machine : Machine where
+def machine : MachineView where
   w := 32
   k := 4
   State := Armv7em.State

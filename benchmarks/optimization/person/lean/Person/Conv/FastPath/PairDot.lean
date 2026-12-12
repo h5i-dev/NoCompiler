@@ -102,7 +102,7 @@ theorem chunk {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {R : Reg �
     (rdw : ∀ i, i < 64 * n → i % 8 = 0 → P.canRead (w + BitVec.ofNat 64 i) 8)
     (al : ∀ i, i % 8 = 0 → aligned (w + BitVec.ofNat 64 i) 8)
     (alT : aligned (T + 4#64) 4)
-    (hI : HasI c T instrs) (hD : Shared.Dom.sub ([(T, 4 * instrs.length)] : Dom) D)
+    (hI : HasI c T instrs) (hD : Machine.Dom.sub ([(T, 4 * instrs.length)] : Dom) D)
     (h : Inv T x w n M R j s) :
     Reach c P D (fun t => (j + 1 < n ∧ Inv T x w n M R (j + 1) t) ∨
       (j + 1 = n ∧ Done T x w n M R t)) s := by
@@ -188,7 +188,7 @@ theorem pair_dot {c : Code} {T x w : Word} {n : Nat} {M : Word → Byte} {P : Pe
     (rdw : ∀ i, i < 64 * n → i % 8 = 0 → P.canRead (w + BitVec.ofNat 64 i) 8)
     (al : ∀ i, i % 8 = 0 → aligned (w + BitVec.ofNat 64 i) 8)
     (alT : aligned (T + 4#64) 4)
-    (hI : HasI c T instrs) (hD : Shared.Dom.sub ([(T, 4 * instrs.length)] : Dom) D)
+    (hI : HasI c T instrs) (hD : Machine.Dom.sub ([(T, 4 * instrs.length)] : Dom) D)
     (pc : s.pc = T) (live : s.exit = none) (mem : s.mem = M) (r10 : s.reg 10 = x)
     (r11 : s.reg 11 = w) (r12 : s.reg 12 = BitVec.ofNat 64 n) (ra : aligned (s.reg 1) 4) :
     Reach c P D (fun t => t.pc = s.reg 1 ∧ t.exit = none ∧ t.mem = M ∧

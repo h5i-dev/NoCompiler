@@ -251,7 +251,7 @@ theorem spec_ok_at (hI : Sym M I) {dec : Path → Tm → Option Bool} (hdec : De
     have hz0 := hnz _ (List.mem_map.2 ⟨a, ha, rfl⟩)
     simp only [Bool.or_eq_true, beq_iff_eq] at hz0
     rcases hz0 with hz0 | hz0
-    · unfold Spec.Z zoneR Shared.Region.mem at hz; rw [hz0] at hz; simp at hz
+    · unfold Spec.Z zoneR Machine.Region.mem at hz; rw [hz0] at hz; simp at hz
     have := dT _ hz0
     rw [NLemma.leT_B] at this
     change decide ((BitVec.ofNat 64 (S.zone + S.zoneHi)).toNat ≤ (evalR .sub ((S.sT dec a).W _)
@@ -259,7 +259,7 @@ theorem spec_ok_at (hI : Sym M I) {dec : Path → Tm → Option Bool} (hdec : De
     rw [hcv a ha, hsp] at this
     have hz64' : S.zone < 2 ^ 64 := by omega
     simp only [evalR, decide_eq_true_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hz64] at this
-    unfold Spec.Z zoneR Shared.Region.mem at hz
+    unfold Spec.Z zoneR Machine.Region.mem at hz
     simp only at hz
     omega
   · -- the count, from the first visit

@@ -52,10 +52,10 @@ theorem Prog.frameTable_sound (prof : Profile) (c : Code) (T : TokEnv32) :
       Prog.check prof c (frameLib table) fs = true →
       Lib.Ok prof c T (frameLib table) →
       (∀ f d, (f, d) ∈ table → f.check prof c = true) →
-      (∀ f d, (f, d) ∈ table → Shared.Dom.sub [(f.entry, f.byteSize)] d) →
+      (∀ f d, (f, d) ∈ table → Machine.Dom.sub [(f.entry, f.byteSize)] d) →
       (∀ f d, (f, d) ∈ table → f.CalleesWith prof c d T (linkedTarget table)) →
       (∀ f d, (f, d) ∈ Prog.frameTable table fs → f.check prof c = true) ∧
-      (∀ f d, (f, d) ∈ Prog.frameTable table fs → Shared.Dom.sub [(f.entry, f.byteSize)] d) ∧
+      (∀ f d, (f, d) ∈ Prog.frameTable table fs → Machine.Dom.sub [(f.entry, f.byteSize)] d) ∧
       (∀ f d, (f, d) ∈ Prog.frameTable table fs →
         f.CalleesWith prof c d T (linkedTarget (Prog.frameTable table fs)))
   | table, [], _, _, bodies, doms, links => ⟨bodies, doms, links⟩
@@ -64,7 +64,7 @@ theorem Prog.frameTable_sound (prof : Profile) (c : Code) (T : TokEnv32) :
     simp only [Bool.and_eq_true] at checked
     obtain ⟨⟨body, calls⟩, rest⟩ := checked
     let D := f.domIn (frameLib table)
-    have hSelf : Shared.Dom.sub [(f.entry, f.byteSize)] D := domIn_sub_self f (frameLib table)
+    have hSelf : Machine.Dom.sub [(f.entry, f.byteSize)] D := domIn_sub_self f (frameLib table)
     have hRes : f.CalleesWith prof c D T (linkedTarget table) :=
       callsOk_soundWith libOk calls fun e σ Dg hlu => by
         have hm := lookup_mem hlu
@@ -108,7 +108,7 @@ theorem Prog.frameTable_sound (prof : Profile) (c : Code) (T : TokEnv32) :
 theorem Prog.closed_frameTable_sound {prof : Profile} {c : Code} {T : TokEnv32} {fs : List Fn}
     (checked : Prog.check prof c [] fs = true) :
     (∀ f d, (f, d) ∈ Prog.frameTable [] fs → f.check prof c = true) ∧
-    (∀ f d, (f, d) ∈ Prog.frameTable [] fs → Shared.Dom.sub [(f.entry, f.byteSize)] d) ∧
+    (∀ f d, (f, d) ∈ Prog.frameTable [] fs → Machine.Dom.sub [(f.entry, f.byteSize)] d) ∧
     (∀ f d, (f, d) ∈ Prog.frameTable [] fs →
       f.CalleesWith prof c d T (linkedTarget (Prog.frameTable [] fs))) :=
   Prog.frameTable_sound prof c T [] fs checked (Lib.ok_nil prof c T)
@@ -167,7 +167,7 @@ def PointFrame.CallContinuation (caller : PointFrame) (prof : Profile) (T : TokE
 theorem PointFrame.checkedStep {a : PointFrame} {prof : Profile} {T : TokEnv32} {c : Code}
     {table : List (Fn × Dom32)} {s t : State}
     (checked : a.fn.check prof c = true)
-    (domSub : Shared.Dom.sub [(a.fn.entry, a.fn.byteSize)] a.domain)
+    (domSub : Machine.Dom.sub [(a.fn.entry, a.fn.byteSize)] a.domain)
     (entry : Entry a.domain a.fn.entry a.entryState)
     (pre : Sig32.Pre a.fn.sig T a.parameters a.loans a.entryState)
     (prot : Protected c ((Sig32.spec a.fn.sig T).perm (a.parameters, a.loans) a.entryState))
@@ -230,7 +230,7 @@ inductive PointStack (T : TokEnv32) (c : Code) (table : List (Fn × Dom32)) (com
 theorem checkedStackStep {prof : Profile} {T : TokEnv32} {table : List (Fn × Dom32)}
     {D : Dom32} {c : Code} {a : PointFrame} {stack : List PointFrame} {s t : State}
     (bodies : ∀ f d, (f, d) ∈ table → f.check prof c = true)
-    (doms : ∀ f d, (f, d) ∈ table → Shared.Dom.sub [(f.entry, f.byteSize)] d)
+    (doms : ∀ f d, (f, d) ∈ table → Machine.Dom.sub [(f.entry, f.byteSize)] d)
     (links : ∀ f d, (f, d) ∈ table → f.CalleesWith prof c d T (linkedTarget table))
     (point : a.atPoint T s) (step : Step prof c Perm32.top s t) (inside : InD D t)
     (ready : a.Ready T c table) (stackOk : PointStack T c table D a stack) :

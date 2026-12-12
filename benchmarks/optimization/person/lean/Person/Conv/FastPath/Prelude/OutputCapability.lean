@@ -5,7 +5,7 @@ import Person.Conv.Arithmetic.OutputGaps
 /-! Identify the concrete output byte span in the existing typed
 convolution entry contract. -/
 namespace Person.Fast.OutputCapability
-open NoCompiler NoCompiler.Rel NoCompiler.Shared NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic
 open Person.ConvCandPre (σL)
 open Person.ConvGuard (H W OD outP)
 

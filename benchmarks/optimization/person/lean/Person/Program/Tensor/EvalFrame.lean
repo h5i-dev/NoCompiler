@@ -289,10 +289,10 @@ theorem process_prefix_context {OS : Type} {img : RV64Mixed.Image}
   unfold MicroContextLinked MicroContextVptr at linked ⊢
   constructor
   · unfold read64 at *
-    rw [Shared.readLE_congr (fun i hi => frame _ (handleOutside i hi))]
+    rw [Machine.readLE_congr (fun i hi => frame _ (handleOutside i hi))]
     exact linked.1
   · unfold read64 at *
-    rw [Shared.readLE_congr (fun i hi => frame _ (objectOutside i hi))]
+    rw [Machine.readLE_congr (fun i hi => frame _ (objectOutside i hi))]
     exact linked.2
 
 #print axioms process_prefix_context
@@ -316,7 +316,7 @@ theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm
     b.integer.pc = contextStubTarget stub ∧ HelperPC b.integer.pc := by
   have copied : readLE s.mem (0x60d78 + stub.offset) 8 =
       readLE (fun a => (Person.Orig.elfL.byte a).getD 0) (0x60d78 + stub.offset) 8 :=
-    Shared.readLE_congr slotBytes
+    Machine.readLE_congr slotBytes
   have target : a.integer.reg 6 = contextStubTarget stub := by
     rw [prepared.target]
     unfold read64
@@ -396,7 +396,7 @@ private theorem wordcopy_target_member {m : Mem} {i : Nat} (slot : i < 8)
     unfold wordcopyTarget
     congr 1
     apply loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact bytes (4 * i + j) (by change j < 4 at hj; omega)
@@ -413,7 +413,7 @@ theorem wordcopy_target_at {m : Mem} {i : Nat} (slot : i < 8)
     unfold wordcopyTarget
     congr 1
     apply loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact bytes (4 * i + j) (by change j < 4 at hj; omega)

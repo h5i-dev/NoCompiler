@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker
 
 namespace TypedTests.ThumbLowering
 
-open NoCompiler.Armv7em NoCompiler.Shared NoCompiler.Logic
+open NoCompiler.Armv7em NoCompiler.Machine NoCompiler.Logic
 
 private def entry : State :=
   { regs := fun _ => 0, pc := 0x1000#32, flagN := false, flagZ := false,
@@ -250,7 +250,7 @@ theorem nop_verdict (f : Fn) (k width : Nat) (S : Ty)
   simp only [Fn.stepBody, Fn.linearTransfer, Bool.false_eq_true, ↓reduceIte]
   rw [Lower.Flow.checkNop_eq]
   have hp : f.pcOf k + BitVec.ofNat 32 width = f.pcOf (k + 1) := by
-    simp [Fn.pcOf, hw, NoCompiler.Shared.add_ofNat_add]
+    simp [Fn.pcOf, hw, NoCompiler.Machine.add_ofNat_add]
   simp [hp]
 
 private def run (i : Instr) (s : State) :=

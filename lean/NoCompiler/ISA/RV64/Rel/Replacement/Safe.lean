@@ -103,7 +103,7 @@ theorem safe_of_meets {c : Code} {D : Dom} {entry : Word} {T : Typed.TokEnv} {σ
       FaultFreeS (stepOf c) (inDom D) s0 ∧
       Core.Exec (stepOf c) (inDom D) ((σ.spec T).Done a s0) s0 :=
   safe_of_reach (fun _ _ _ _ h1 h2 => h1.restrict h2)
-    (fun _ _ h => h.mono (Shared.Perm.le_top _)) (fun _ hq => hq.1)
+    (fun _ _ h => h.mono (Machine.Perm.le_top _)) (fun _ hq => hq.1)
     (exec_iff_core_live.mp (hM a s0 he hpre))
 
 section

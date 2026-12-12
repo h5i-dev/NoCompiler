@@ -83,8 +83,8 @@ theorem abi64_of_frame {spAlign linkAlign : Nat} {callee : Dom} {loans parent : 
     (frame : (⟨sp - BitVec.ofNat 64 stackBytes, stackBytes⟩ : Region) ∈ loans.wr)
     (permissions : loans.le parent) :
     Abi64Holds spAlign linkAlign callee parent stackBytes sp link :=
-  ⟨hsp, hlink, hout, Shared.Perm.canWrite_mono permissions
-    (Shared.Perm.canWrite_of_covers frame (by simp [Shared.Region.covers]))⟩
+  ⟨hsp, hlink, hout, Machine.Perm.canWrite_mono permissions
+    (Machine.Perm.canWrite_of_covers frame (by simp [Machine.Region.covers]))⟩
 
 /-! ### RV64 fixed-width adapter -/
 
@@ -143,8 +143,8 @@ theorem exec_iff_core_live {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} 
   decWord := inferInstance
   step := Step
   inD := fun D s => D.mem s.pc ∧ s.exit = none
-  domSub := Shared.Dom.sub
-  permLe := Shared.Perm.le
+  domSub := Machine.Dom.sub
+  permLe := Machine.Perm.le
   pc := State.pc
   live := fun s => s.exit = none
   liveOk := fun s => s.exit.isNone

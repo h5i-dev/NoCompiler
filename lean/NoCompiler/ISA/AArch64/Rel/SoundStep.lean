@@ -58,7 +58,7 @@ def fpU (k : Nat) (a b c : Word) : Word :=
 def mach : NoCompiler.ISA.RV64.Rel.Gen.Mach where
   S := Arm64.State
   step c := A64.Step c Perm.top
-  inDom := Shared.Dom.mem
+  inDom := Machine.Dom.mem
   pc s := s.pc
   live s := s.status = .Running
   reg := regN

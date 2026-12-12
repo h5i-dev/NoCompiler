@@ -11,7 +11,7 @@ without a row x9 and x10 may differ (at a bitfield entry: what `bfMask` says). `
 the two programs' instructions in `.text`, read from the segments.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.Logic
 
 def T : SegTable L Nat where
   t := tree

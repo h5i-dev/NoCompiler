@@ -148,7 +148,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   have restoredLink : loadVal .ld a.cpu.integer.mem (a.cpu.integer.reg 2 + 8) = 0x836ac := by
     rw [aSp, ← savedLink]
     apply loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     change j < 8 at hj
     apply frame
@@ -358,7 +358,7 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
   · rwa [bSp'] at cb
   · intro x outsideTemp outsideSave
     rw [frame x (by rwa [bSp']), saved.mem]
-    exact Shared.writeLE_other _ _ _ _ _ outsideSave
+    exact Machine.writeLE_other _ _ _ _ _ outsideSave
 
 #print axioms register_conv_temp
 
@@ -509,7 +509,7 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
       exact read64_writeLE_same _ _ _
     · intro x outside
       rw [mem]
-      exact Shared.writeLE_other _ _ _ _ _ outside
+      exact Machine.writeLE_other _ _ _ _ _ outside
   · cases effects
 
 /-- The dispatcher loads this node field and then dereferences the linked
@@ -648,7 +648,7 @@ private theorem staticCoverage (u : State) (active : inDom domain u) (alignedPc 
       staticSuccs u.pc .ordinary (.integer i) = some successors ∧ ∀ p ∈ successors, aligned p 4 := by
   let d := (u.pc - code.base).toNat
   have regions : d < 60 ∨ (u.pc - 0x89f30).toNat < 4 := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, domain, code, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, domain, code, d] using active.1
   have range : d < 60 ∨ (72 ≤ d ∧ d < 76) := by
     rcases regions with h | h
     · exact Or.inl h

@@ -24,7 +24,7 @@ exceptions, the exceptions' reads left to an obligation of the original program 
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)

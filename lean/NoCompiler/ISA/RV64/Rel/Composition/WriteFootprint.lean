@@ -1,30 +1,30 @@
-import NoCompiler.Shared.MemoryFrame
+import NoCompiler.Machine.Memory.Frame
 import NoCompiler.ISA.RV64.Rel.Composition.Refinement
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
 
 /-- The memory frame at two concrete machine states. -/
-def WriteFrame (writes : Footprint) (s u : State) : Prop :=
-  MemoryFrame writes s.mem u.mem
+def WriteFrame (writes : NoCompiler.Machine.Footprint) (s u : State) : Prop :=
+  NoCompiler.Machine.MemoryFrame writes s.mem u.mem
 
-theorem WriteFrame.transport {reads writes : Footprint} {s u : State}
+theorem WriteFrame.transport {reads writes : NoCompiler.Machine.Footprint} {s u : State}
     {P : Mem → Prop} (frame : WriteFrame writes s u)
-    (locality : ReadsOnly reads P) (disjoint : Footprint.Disjoint reads writes)
+    (locality : NoCompiler.Machine.ReadsOnly reads P) (disjoint : NoCompiler.Machine.Footprint.Disjoint reads writes)
     (initial : P s.mem) : P u.mem :=
-  MemoryFrame.transport frame locality disjoint initial
+  NoCompiler.Machine.MemoryFrame.transport frame locality disjoint initial
 
 /-- The whole write range of a decoded ordinary instruction, evaluated at
     its concrete source. An undecoded instruction, fault opcode, or environment
     step has no summary here. A jump accounts only for the jump itself. -/
-def instructionWrites (c : Code) (s : State) : Option Footprint :=
+def instructionWrites (c : Code) (s : State) : Option NoCompiler.Machine.Footprint :=
   match c.instr s.pc with
   | some (.store op rs _ off) => some [⟨ea s rs off, op.width⟩]
   | some .ecall | some .unimp | none => none
   | some _ => some []
 
 theorem Step.frame_of_instructionWrites {c : Code} {P : Perm} {s u : State}
-    {writes : Footprint} (step : Step c P s u)
+    {writes : NoCompiler.Machine.Footprint} (step : Step c P s u)
     (computed : instructionWrites c s = some writes) : WriteFrame writes s u := by
   intro x outside
   cases step with
@@ -41,13 +41,13 @@ theorem Step.frame_of_instructionWrites {c : Code} {P : Perm} {s u : State}
 
 /-- Explicit all-writes evidence for the chosen concrete prefix. An unsupported
     transition cannot be added using the ordinary instruction rule. -/
-inductive CoveredPrefix (c : Code) (D : Dom) (writes : Footprint) : State → State → Prop
+inductive CoveredPrefix (c : Code) (D : Dom) (writes : NoCompiler.Machine.Footprint) : State → State → Prop
   | refl (s : State) : CoveredPrefix c D writes s s
-  | step {s v u : State} {actual : Footprint} :
+  | step {s v u : State} {actual : NoCompiler.Machine.Footprint} :
       D.mem s.pc → Step c Perm.top s v → instructionWrites c s = some actual →
-      Footprint.Sub actual writes → CoveredPrefix c D writes v u → CoveredPrefix c D writes s u
+      NoCompiler.Machine.Footprint.Sub actual writes → CoveredPrefix c D writes v u → CoveredPrefix c D writes s u
 
-theorem CoveredPrefix.frame {c : Code} {D : Dom} {writes : Footprint} {s u : State}
+theorem CoveredPrefix.frame {c : Code} {D : Dom} {writes : NoCompiler.Machine.Footprint} {s u : State}
     (path : CoveredPrefix c D writes s u) : WriteFrame writes s u := by
   induction path with
   | refl => exact fun _ _ => rfl
@@ -55,16 +55,16 @@ theorem CoveredPrefix.frame {c : Code} {D : Dom} {writes : Footprint} {s u : Sta
     exact fun x hx => (ih x hx).trans
       (Step.frame_of_instructionWrites next computed x (fun h => hx (sub x h)))
 
-theorem WriteFrame.append {a b : Footprint} {s t u : State}
+theorem WriteFrame.append {a b : NoCompiler.Machine.Footprint} {s t u : State}
     (first : WriteFrame a s t) (second : WriteFrame b t u) : WriteFrame (b ++ a) s u :=
-  MemoryFrame.append first second
+  NoCompiler.Machine.MemoryFrame.append first second
 
-theorem WriteFrame.after_cut {s t u : State} {reads beforeWrites suffix : Footprint}
+theorem WriteFrame.after_cut {s t u : State} {reads beforeWrites suffix : NoCompiler.Machine.Footprint}
     {P : Mem → Prop} (before : WriteFrame beforeWrites s t)
-    (after : WriteFrame suffix t u) (locality : ReadsOnly reads P)
-    (disjoint : Footprint.Disjoint reads suffix) (fresh : P t.mem) :
+    (after : WriteFrame suffix t u) (locality : NoCompiler.Machine.ReadsOnly reads P)
+    (disjoint : NoCompiler.Machine.Footprint.Disjoint reads suffix) (fresh : P t.mem) :
     P u.mem ∧ WriteFrame (suffix ++ beforeWrites) s u :=
-  MemoryFrame.after_cut before after locality disjoint fresh
+  NoCompiler.Machine.MemoryFrame.after_cut before after locality disjoint fresh
 
 /-- Compose certified transitions with branch-dependent endpoint effects.
     A continuing branch supplies a frame for its prefix and one for the
@@ -74,18 +74,18 @@ theorem WriteFrame.after_cut {s t u : State} {reads beforeWrites suffix : Footpr
 theorem reach_effect_bind {σ κ δ : Type} {step : σ → σ → Prop} {inside : σ → Prop}
     {memory : σ → Mem} {s : σ} {Cut : κ → σ → Prop} {Other Q : σ → Prop}
     {End : κ → δ → σ → σ → Prop} {OtherEnd : κ → σ → σ → Prop}
-    {beforeWrites : κ → σ → Footprint} {afterWrites : κ → δ → σ → σ → Footprint}
+    {beforeWrites : κ → σ → NoCompiler.Machine.Footprint} {afterWrites : κ → δ → σ → σ → NoCompiler.Machine.Footprint}
     (first : Core.Reach step inside (fun t =>
-      (∃ k, Cut k t ∧ MemoryFrame (beforeWrites k t) (memory s) (memory t)) ∨ Other t) s)
+      (∃ k, Cut k t ∧ NoCompiler.Machine.MemoryFrame (beforeWrites k t) (memory s) (memory t)) ∨ Other t) s)
     (next : ∀ k t, Cut k t → Core.Reach step inside (fun u =>
-      (∃ l, End k l t u ∧ MemoryFrame (afterWrites k l t u) (memory t) (memory u)) ∨
+      (∃ l, End k l t u ∧ NoCompiler.Machine.MemoryFrame (afterWrites k l t u) (memory t) (memory u)) ∨
       OtherEnd k t u) t)
     (finish : ∀ k l t u, Cut k t → End k l t u →
-      MemoryFrame (afterWrites k l t u) (memory t) (memory u) →
-      MemoryFrame (afterWrites k l t u ++ beforeWrites k t) (memory s) (memory u) → Q u)
+      NoCompiler.Machine.MemoryFrame (afterWrites k l t u) (memory t) (memory u) →
+      NoCompiler.Machine.MemoryFrame (afterWrites k l t u ++ beforeWrites k t) (memory s) (memory u) → Q u)
     (other : ∀ t, Other t → Core.Reach step inside Q t)
     (otherEnd : ∀ k t u, Cut k t → OtherEnd k t u →
-      MemoryFrame (beforeWrites k t) (memory s) (memory t) → Core.Reach step inside Q u) :
+      NoCompiler.Machine.MemoryFrame (beforeWrites k t) (memory s) (memory t) → Core.Reach step inside Q u) :
     Core.Reach step inside Q s :=
   first.trans fun t outcome =>
     match outcome with
@@ -99,12 +99,12 @@ theorem reach_effect_bind {σ κ δ : Type} {step : σ → σ → Prop} {inside 
 /-- Compose two certified cutpoint executions under the caller's permissions.
     The suffix may have a state-dependent footprint and its own result. -/
 theorem reach_after_cut {c : Code} {P : Perm} {D : Dom} {s : State}
-    {Cut Post : State → Prop} {Fresh : Mem → Prop} {reads beforeWrites : Footprint}
-    {suffix : State → Footprint}
+    {Cut Post : State → Prop} {Fresh : Mem → Prop} {reads beforeWrites : NoCompiler.Machine.Footprint}
+    {suffix : State → NoCompiler.Machine.Footprint}
     (first : Reach c P D (fun t => Cut t ∧ Fresh t.mem ∧ WriteFrame beforeWrites s t) s)
-    (locality : ReadsOnly reads Fresh)
+    (locality : NoCompiler.Machine.ReadsOnly reads Fresh)
     (next : ∀ t, Cut t → Fresh t.mem →
-      Footprint.Disjoint reads (suffix t) ∧
+      NoCompiler.Machine.Footprint.Disjoint reads (suffix t) ∧
       Reach c P D (fun u => Post u ∧ WriteFrame (suffix t) t u) t) :
     Reach c P D (fun u => Post u ∧ Fresh u.mem ∧
       ∃ t, Cut t ∧ WriteFrame (suffix t ++ beforeWrites) s u) s :=
@@ -121,7 +121,7 @@ theorem reach_after_cut {c : Code} {P : Perm} {D : Dom} {s : State}
 
 /-- A one-instruction segment of a concrete run. Using the instruction's
     exact footprint avoids imposing coverage obligations on the later suffix. -/
-theorem step_segment_frame {c : Code} {D : Dom} {s sf : State} {n : Nat} {writes : Footprint}
+theorem step_segment_frame {c : Code} {D : Dom} {s sf : State} {n : Nat} {writes : NoCompiler.Machine.Footprint}
     (inside : (traceMach s.trace).inD D s)
     (computed : instructionWrites c s = some writes)
     (run : Gen.RunN (M := traceMach s.trace) c D n s sf) :
@@ -143,9 +143,9 @@ open Rel
     that the entire permission is included. -/
 theorem VerifiedImg.call_with_write_frame {α : Type} {c : Code} {Dg D : Dom}
     {entry : Word} {sp : Spec α} {P : Perm} {Q : State → Prop} {s : State}
-    {writes : Footprint} (verified : VerifiedImg c Dg entry sp) (a : α)
+    {writes : NoCompiler.Machine.Footprint} (verified : VerifiedImg c Dg entry sp) (a : α)
     (he : Entry Dg entry s) (pre : sp.pre a s) (sub : Dg.sub D) (perm : (sp.perm a s).le P)
-    (cover : Footprint.Sub (sp.perm a s).wr writes)
+    (cover : NoCompiler.Machine.Footprint.Sub (sp.perm a s).wr writes)
     (next : ∀ u, sp.Done a s u → WriteFrame writes s u → Reach c P D Q u) :
     Reach c P D Q s :=
   verified.call a he pre sub perm fun u done frame =>
@@ -155,7 +155,7 @@ theorem VerifiedImg.call_with_write_frame {α : Type} {c : Code} {Dg D : Dom}
     The exit continuation still receives the ordinary checked permission frame. -/
 theorem VerifiedImg.call_with_return_frame {α : Type} {c : Code} {Dg D : Dom}
     {entry : Word} {sp : Spec α} {P : Perm} {Q : State → Prop} {s : State}
-    {writes : State → Footprint} {Post : α → State → State → Prop}
+    {writes : State → NoCompiler.Machine.Footprint} {Post : α → State → State → Prop}
     (verified : VerifiedImg c Dg entry
       (sp.refineReturn (fun a s u => Post a s u ∧ WriteFrame (writes s) s u))) (a : α)
     (he : Entry Dg entry s) (pre : sp.pre a s) (sub : Dg.sub D) (perm : (sp.perm a s).le P)
@@ -173,14 +173,14 @@ theorem VerifiedImg.call_with_return_frame {α : Type} {c : Code} {Dg D : Dom}
     summary is required for the callee; early exit has its own continuation. -/
 theorem VerifiedImg.call_then_frame {α : Type} {c : Code} {Dg D : Dom}
     {entry : Word} {sp : Spec α} {P : Perm} {Q : State → Prop} {s : State}
-    {writes : State → Footprint} {Post : α → State → State → Prop}
-    {Fresh : Mem → Prop} {reads : Footprint} {suffix : State → Footprint}
+    {writes : State → NoCompiler.Machine.Footprint} {Post : α → State → State → Prop}
+    {Fresh : Mem → Prop} {reads : NoCompiler.Machine.Footprint} {suffix : State → NoCompiler.Machine.Footprint}
     (verified : VerifiedImg c Dg entry
       (sp.refineReturn (fun a s u => Post a s u ∧ WriteFrame (writes s) s u))) (a : α)
     (he : Entry Dg entry s) (pre : sp.pre a s) (sub : Dg.sub D) (perm : (sp.perm a s).le P)
-    (locality : ReadsOnly reads Fresh)
+    (locality : NoCompiler.Machine.ReadsOnly reads Fresh)
     (next : ∀ t, t.exit = none → t.pc = s.reg Reg.ra → Preserved s t → sp.post a s t → Post a s t →
-      Fresh t.mem ∧ Footprint.Disjoint reads (suffix t))
+      Fresh t.mem ∧ NoCompiler.Machine.Footprint.Disjoint reads (suffix t))
     (rest : ∀ t, t.exit = none → t.pc = s.reg Reg.ra → Preserved s t → sp.post a s t → Post a s t →
       Reach c P D (fun u => WriteFrame (suffix t) t u ∧
         (Fresh u.mem → WriteFrame (suffix t ++ writes s) s u → Q u)) t)

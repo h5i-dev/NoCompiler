@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Lower.Extension
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic
+open Machine Generic
 
 /-- Scalar operations that execute without a memory access or environment event.
 The type's integer and flag facts are checked separately by the typed domain. -/

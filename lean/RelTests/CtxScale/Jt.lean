@@ -8,7 +8,7 @@ invariant supplies `hjt` (the actual target is one of them).
 Negatives: no declared set; a declared target that is not a valid point.
 -/
 namespace RelTests.CtxScale.Jt
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement RelTests.CtxScale
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement RelTests.CtxScale
 
 def code : BitVec 32 → Option TI := fun p =>
   if p = 0x1000 then some (.addi 1 1 1)

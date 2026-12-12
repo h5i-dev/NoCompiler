@@ -1,6 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Basic
 import NoCompiler.Typed.Checker.Soundness.Word
-import NoCompiler.Shared.Flags
+import NoCompiler.ISA.Arm.Flags
 
 /-
 How the rules' value types follow the evaluator: reading an operand, writing a register,
@@ -12,19 +12,19 @@ open NoCompiler.Typed Arm64 NoCompiler.Logic
 /-! ### AddWithCarry -/
 
 theorem awc_sub (x y : Word) : (AddWithCarry64 x (~~~y) true).1 = x - y := by
-  rw [Shared.awc64]; exact Shared.awc_sub 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.awc_sub 64 x y
 
 theorem awc_add (x y : Word) : (AddWithCarry64 x y false).1 = x + y := by
-  rw [Shared.awc64]; exact Shared.awc_add 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.awc_add 64 x y
 
 theorem awc_z (x y : Word) (c : Bool) :
     (AddWithCarry64 x y c).2.z = ((AddWithCarry64 x y c).1 == 0#64) := by
-  rw [Shared.awc64]; exact Shared.awc_z 64 x y c
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.awc_z 64 x y c
 
 /-- The result of an add or subtract: `x − y` or `x + y`. -/
 theorem awc_res (sub : Bool) (x y : Word) :
     (AddWithCarry64 x (if sub then ~~~y else y) sub).1 = if sub then x - y else x + y := by
-  rw [Shared.awc64]; exact Shared.awc_res 64 sub x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.awc_res 64 sub x y
 
 theorem hasInt_awc {ι : Val} {sub : Bool} {x y : Word} {a b : IExpr} (ha : HasInt ι x a)
     (hb : HasInt ι y b) :
@@ -51,18 +51,18 @@ theorem zero_iff {ι : Val} {w : Word} {e : IExpr} (h : HasInt ι w e) :
 /-! ### At 32 bits -/
 
 theorem awc32_sub (x y : BitVec 32) : (AddWithCarry32 x (~~~y) true).1 = x - y := by
-  rw [Shared.awc32]; exact Shared.awc_sub 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.awc_sub 32 x y
 
 theorem awc32_add (x y : BitVec 32) : (AddWithCarry32 x y false).1 = x + y := by
-  rw [Shared.awc32]; exact Shared.awc_add 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.awc_add 32 x y
 
 theorem awc32_z (x y : BitVec 32) (c : Bool) :
     (AddWithCarry32 x y c).2.z = ((AddWithCarry32 x y c).1 == 0#32) := by
-  rw [Shared.awc32]; exact Shared.awc_z 32 x y c
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.awc_z 32 x y c
 
 theorem awc32_res (sub : Bool) (x y : BitVec 32) :
     (AddWithCarry32 x (if sub then ~~~y else y) sub).1 = if sub then x - y else x + y := by
-  rw [Shared.awc32]; exact Shared.awc_res 32 sub x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.awc_res 32 sub x y
 
 /-- The low word of a 32-bit add or subtract, as a number: `a ± b` modulo 2^32. -/
 theorem awc32_toNat {ι : Val} {sub : Bool} {x y : Word} {a b : IExpr} (ha : HasInt ι x a)
@@ -107,36 +107,36 @@ theorem flagZ_iff {ι : Val} {fl : Flags} {s : Arm64.State} (h : FlagsOk ι (som
       constructor <;> intro h <;> omega
 
 theorem toInt_not64 (y : Word) : (~~~y).toInt = -y.toInt - 1 :=
-  Shared.toInt_not 64 (by decide) y
+  NoCompiler.ISA.Arm.toInt_not 64 (by decide) y
 
 theorem toInt_not32 (y : BitVec 32) : (~~~y).toInt = -y.toInt - 1 :=
-  Shared.toInt_not 32 (by decide) y
+  NoCompiler.ISA.Arm.toInt_not 32 (by decide) y
 
 /-- C after `x − y`: no borrow, `y ≤ x` unsigned. -/
 theorem sub_c (x y : Word) :
     (AddWithCarry64 x (~~~y) true).2.c = decide (y.toNat ≤ x.toNat) := by
-  rw [Shared.awc64]; exact Shared.sub_c 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.sub_c 64 x y
 
 theorem sub_c32 (x y : BitVec 32) :
     (AddWithCarry32 x (~~~y) true).2.c = decide (y.toNat ≤ x.toNat) := by
-  rw [Shared.awc32]; exact Shared.sub_c 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.sub_c 32 x y
 
 /-- N ≠ V after `x − y`: `x < y` signed. -/
 theorem sub_nv (x y : Word) :
     ((AddWithCarry64 x (~~~y) true).2.n != (AddWithCarry64 x (~~~y) true).2.v) =
       decide (x.toInt < y.toInt) := by
-  rw [Shared.awc64]; exact Shared.sub_nv 64 (by decide) x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.sub_nv 64 (by decide) x y
 
 theorem sub_nv32 (x y : BitVec 32) :
     ((AddWithCarry32 x (~~~y) true).2.n != (AddWithCarry32 x (~~~y) true).2.v) =
       decide (x.toInt < y.toInt) := by
-  rw [Shared.awc32]; exact Shared.sub_nv 32 (by decide) x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.sub_nv 32 (by decide) x y
 
 theorem sub_z64 (x y : Word) : (AddWithCarry64 x (~~~y) true).2.z = decide (x = y) := by
-  rw [Shared.awc64]; exact Shared.sub_z 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.sub_z 64 x y
 
 theorem sub_z32 (x y : BitVec 32) : (AddWithCarry32 x (~~~y) true).2.z = decide (x = y) := by
-  rw [Shared.awc32]; exact Shared.sub_z 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.sub_z 32 x y
 
 /-- After a subtraction, the flags as comparisons of the operands' unsigned (`ua`, `ub`) and
     signed (`sa`, `sb`) values at the flags' width `M`: what every condition code reads. -/
@@ -208,29 +208,29 @@ theorem flag_core {ι : Val} {fl : Flags} {s : Arm64.State} (h : FlagsOk ι (som
 
 theorem add_c (x y : Word) :
     (AddWithCarry64 x y false).2.c = decide (2 ^ 64 ≤ x.toNat + y.toNat) := by
-  rw [Shared.awc64]; exact Shared.add_c 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.add_c 64 x y
 
 theorem add_c32 (x y : BitVec 32) :
     (AddWithCarry32 x y false).2.c = decide (2 ^ 32 ≤ x.toNat + y.toNat) := by
-  rw [Shared.awc32]; exact Shared.add_c 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.add_c 32 x y
 
 theorem add_nv (x y : Word) :
     ((AddWithCarry64 x y false).2.n != (AddWithCarry64 x y false).2.v) =
       decide (x.toInt + y.toInt < 0) := by
-  rw [Shared.awc64]; exact Shared.add_nv 64 (by decide) x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.add_nv 64 (by decide) x y
 
 theorem add_nv32 (x y : BitVec 32) :
     ((AddWithCarry32 x y false).2.n != (AddWithCarry32 x y false).2.v) =
       decide (x.toInt + y.toInt < 0) := by
-  rw [Shared.awc32]; exact Shared.add_nv 32 (by decide) x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.add_nv 32 (by decide) x y
 
 theorem add_z64 (x y : Word) :
     (AddWithCarry64 x y false).2.z = decide ((x.toNat + y.toNat) % 2 ^ 64 = 0) := by
-  rw [Shared.awc64]; exact Shared.add_z 64 x y
+  rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.add_z 64 x y
 
 theorem add_z32 (x y : BitVec 32) :
     (AddWithCarry32 x y false).2.z = decide ((x.toNat + y.toNat) % 2 ^ 32 = 0) := by
-  rw [Shared.awc32]; exact Shared.add_z 32 x y
+  rw [NoCompiler.ISA.Arm.awc32]; exact NoCompiler.ISA.Arm.add_z 32 x y
 
 /-- After an addition, the flags as sums of the operands' unsigned (`ua + ub`) and signed
     (`sa + sb`) values at the flags' width `M`. -/

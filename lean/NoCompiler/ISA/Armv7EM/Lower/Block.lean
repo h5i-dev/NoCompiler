@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Lower.Memory
 import NoCompiler.ISA.Armv7EM.Lower.Control
 
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 def scratchAddress : VExp 32 Reg := .reg none
 

@@ -3,7 +3,7 @@ import NoCompiler.Logic.BitVec
 
 namespace NoCompiler.Generic.Affine
 
-open Shared NoCompiler.Logic
+open Machine NoCompiler.Logic
 
 /-- Translate affine micro-operation operands to the integer constraint language.
     A resulting expression denotes a word modulo the address width. -/

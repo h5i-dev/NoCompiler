@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Base
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def shl (x : Exp) (k : Nat) : Exp := .bin .shl x (.lit (BitVec.ofNat 64 (min k 64)))
 def lshr (x : Exp) (k : Nat) : Exp := .bin .lshr x (.lit (BitVec.ofNat 64 (min k 64)))

@@ -10,7 +10,7 @@ entry and loop, the bitfield moves whose destination may differ) into a `RelSim`
 programs.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 
 /-- **Every row checked.** -/
 theorem rowsOk : NoCompiler.Rel.Replacement.Ctx.RowsOk C cWL cWR regs := rowsOk_of_segsC allOk

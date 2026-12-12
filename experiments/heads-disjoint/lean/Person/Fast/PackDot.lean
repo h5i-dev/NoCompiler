@@ -99,7 +99,7 @@ private theorem entry {s u : State} (h : Call s u) (sp : aligned (s.reg 2) 16) :
     rw [h.sp]
     exact sp
 
-private theorem dotSub : Shared.Dom.sub PersonDotReplay.D Drc :=
+private theorem dotSub : Machine.Dom.sub PersonDotReplay.D Drc :=
   Dom.sub_of_subB (by decide +kernel)
 
 private theorem packMemory {ρ : Env} {t : State} (ready : Ready ρ t) :
@@ -174,7 +174,7 @@ theorem packedArguments {ρ : Env} {t v u : State} {n : Nat}
   change _ = (J.H ρ (0#64 + BitVec.ofNat 64 i)).toNat at packed
   rw [BitVec.zero_add] at packed
   rw [call.mem, call.weights, cut.sp, ← cut.baseEq, BitVec.ofNat_mul]
-  change BitVec.ofNat 64 (Shared.readLE v.mem (J.base.W ρ + 8 * BitVec.ofNat 64 i) 8) = _
+  change BitVec.ofNat 64 (Machine.readLE v.mem (J.base.W ρ + 8 * BitVec.ofNat 64 i) 8) = _
   rw [packed, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   change ((loadVal .lb (ρ.m J.C.mem) (ρ.w 34 + ρ.w 35 + BitVec.ofNat 64 i)) <<< 24) +
     loadVal .lb (ρ.m J.C.mem) (ρ.w 34 + BitVec.ofNat 64 i) = _
@@ -196,7 +196,7 @@ theorem firstPackToDot {ρ : Env} {t : State} {n : Nat}
     Prefix t (fun f => f.pc = 0x10e4b8 ∧ f.exit = none ∧
       lane (f.reg 10) 0 = accL (8 * n) (low ρ t) (input t f) ∧
       lane (f.reg 10) 1 = accL (8 * n) (high ρ t) (input t f) ∧
-      MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem f.mem) := by
+      NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem f.mem) := by
   intro fuel sf run
   obtain ⟨v, m, cut, packSteps, packLt, rest⟩ := firstRankZero ready run
   obtain ⟨u, k, call, callSteps, callLt, afterCall⟩ :=

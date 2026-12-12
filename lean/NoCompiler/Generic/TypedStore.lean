@@ -1,5 +1,5 @@
-import NoCompiler.Shared.Cap
-import NoCompiler.Shared.MOp
+import NoCompiler.Typed.Semantics.CapabilityW
+import NoCompiler.Machine.Lowering
 import NoCompiler.Logic.Integer.Presburger
 
 /-!
@@ -13,7 +13,7 @@ ISA checkers decide the check with their own entailment and get the capability's
 the new memory from `fieldsStoreOk_valid`.
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared NoCompiler.Logic
+open NoCompiler.Typed NoCompiler.Machine NoCompiler.Logic
 
 /-- The bytes a field covers when a field word has `k` bytes. -/
 def fieldWidth (k : Nat) (f : Field) : Nat := if f.byte then 1 else if f.w4 then 4 else k
@@ -368,11 +368,11 @@ theorem storeFields_holds {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ent : Constr
     by a word load (signed or not: the word is the machine width), a byte field by an
     unsigned byte load. -/
 theorem fieldHolds_load {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ι : Val} {b : BytesCap}
-    {f : Field} {m : BitVec w → Byte} {acc : Shared.Access} {addr : BitVec w}
+    {f : Field} {m : BitVec w → Byte} {acc : Machine.Access} {addr : BitVec w}
     (hf : CapW.fieldHolds k ι m b f) (haddr : addr = BitVec.ofInt w (b.base.eval ι + f.off))
     (hn : acc.bytes = fieldWidth k f) (hs : acc.signed = false ∨ f.byte = false)
     (h4 : f.w4 = true → acc.signed = true ∧ 32 ≤ w) :
-    HasIntW w ι (Shared.loadVal m acc addr) f.ty := by
+    HasIntW w ι (Machine.loadVal m acc addr) f.ty := by
   subst haddr
   unfold CapW.fieldHolds at hf
   unfold fieldWidth at hn
@@ -385,7 +385,7 @@ theorem fieldHolds_load {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ι : Val} {b :
     have h8 : 256 ≤ 2 ^ w := by
       have : (2 : Nat) ^ 8 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) (by omega)
       simpa using this
-    simp only [Shared.loadVal, hs', hn, Bool.false_eq_true, ite_false, readLE, BitVec.toNat_ofNat]
+    simp only [Machine.loadVal, hs', hn, Bool.false_eq_true, ite_false, readLE, BitVec.toNat_ofNat]
     rw [Nat.mod_eq_of_lt (by omega)]
     have := hf.2; push_cast; omega
   rename_i hby
@@ -399,7 +399,7 @@ theorem fieldHolds_load {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ι : Val} {b :
     have hvlt : v < 2 ^ 32 := by
       have := readLE_lt m (BitVec.ofInt w (b.base.eval ι + f.off)) 4
       rw [hv] at this; simpa using this
-    unfold Shared.loadVal HasIntW
+    unfold Machine.loadVal HasIntW
     simp only [hn', hsg, ite_true, hv]
     have hti : ((BitVec.ofNat (8 * 4) v).signExtend w).toInt = (BitVec.ofNat 32 v).toInt :=
       BitVec.toInt_signExtend_of_le h32
@@ -421,7 +421,7 @@ theorem fieldHolds_load {k : Nat} (hk : 0 < k) (hkw : 8 * k = w) {ι : Val} {b :
     have hlt : readLE m (BitVec.ofInt w (b.base.eval ι + f.off)) k < 2 ^ w := by
       have := readLE_lt m (BitVec.ofInt w (b.base.eval ι + f.off)) k
       rwa [show (256 : Nat) ^ k = 2 ^ w by rw [← hkw, Nat.pow_mul]] at this
-    unfold Shared.loadVal
+    unfold Machine.loadVal
     simp only [hn']
     split
     · subst hkw

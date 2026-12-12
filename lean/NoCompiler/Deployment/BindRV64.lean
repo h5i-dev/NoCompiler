@@ -32,7 +32,7 @@ theorem rvBytes_loaded {L lb : Nat} {c : Code} {m : Word → Byte} (hin : InMem 
   intro pc w fetch
   obtain ⟨i, hi, rfl, hw⟩ := fetch_index fetch
   have hv : (c.words[i]?.getD 0).toNat < 256 ^ 4 := (c.words[i]?.getD 0).isLt
-  have read : Shared.readLE m (c.base + BitVec.ofNat 64 (4 * i)) 4 = (c.words[i]?.getD 0).toNat := by
+  have read : Machine.readLE m (c.base + BitVec.ofNat 64 (4 * i)) 4 = (c.words[i]?.getD 0).toNat := by
     apply readLE_unitBytes hv
     intro j hj
     have hk : 4 * i + j < (rvBytes L c).bytes.size := by simp [rvBytes]; omega

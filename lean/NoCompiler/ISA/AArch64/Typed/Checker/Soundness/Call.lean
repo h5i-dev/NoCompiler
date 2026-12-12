@@ -122,8 +122,8 @@ theorem a64Abi_checkEntry_eq (callee : Dom) (parent : Perm) (stackBytes : Nat) (
   decWord := inferInstance
   step := Step
   inD := InD
-  domSub := Shared.Dom.sub
-  permLe := Shared.Perm.le
+  domSub := Machine.Dom.sub
+  permLe := Machine.Perm.le
   pc := Arm64.State.pc
   live := fun s => s.status = .Running
   liveOk := fun s => decide (s.status = .Running)
@@ -193,7 +193,7 @@ theorem blr_fields (rn : Arm64.Reg) (s : Arm64.State) :
 theorem stackRegion_mem_iff (s : Arm64.State) (n : Nat) (hn : n ≤ (reg s Reg.sp).toNat) (x : Word) :
     (Spec.stackRegion s n).mem x ↔
       (reg s Reg.sp).toNat - n ≤ x.toNat ∧ x.toNat < (reg s Reg.sp).toNat :=
-  Shared.Region.below_mem_iff (reg s Reg.sp) n hn x
+  Machine.Region.below_mem_iff (reg s Reg.sp) n hn x
 
 theorem callStack_spec {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {g : Sig} {cc : Int}
@@ -387,7 +387,7 @@ theorem callee_pre {f : Fn} {E : Env} {P : Perm} {S : Ty} {s s1 : Arm64.State} {
     exact C.capsStack _ hd y hfp (hsg y hm)
   · rcases hrd x hx with ⟨d, hd, hfp⟩ | hm
     · exact C.perm _ hd x hfp
-    · exact Shared.Perm.readable_of_writable (C.stackW x (hsg x hm))
+    · exact Machine.Perm.readable_of_writable (C.stackW x (hsg x hm))
   · rcases hwr x hx with ⟨d, hd, hex, hfp⟩ | hm
     · exact C.permW _ hd hex x hfp
     · exact C.stackW x (hsg x hm)

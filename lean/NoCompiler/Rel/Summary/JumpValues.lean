@@ -51,7 +51,7 @@ theorem stackSt_M_outside {zh : Nat} {ρ : Env} {x : Word}
       split at h
       · rename_i hk
         rw [Tm.M_st]
-        rw [Shared.writeLE_other]
+        rw [Machine.writeLE_other]
         · exact ihm h
         · simp only [Tm.W, Tm.eval, evalR, V.W_w]
           rw [BitVec.toNat_sub, BitVec.toNat_add]

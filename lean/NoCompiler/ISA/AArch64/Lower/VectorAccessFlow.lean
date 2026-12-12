@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.AccessFlow
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic
+open Machine Generic
 
 /-- The next access consumes bytes at the current offset of the authorized span. -/
 def groupTransfer (wr : Bool) (total : Nat) : Transfer 64 Slot Opaque Nat where
@@ -69,7 +69,7 @@ theorem groupTransfer_sound (wr : Bool) (base : Word) (total : Nat) (P : Perm)
         have hr : sem.accessOk m.aux false (base + BitVec.ofNat 64 off) size.bytes = true :=
           subspan_physical hphys hb
         let ea := base + BitVec.ofNat 64 off
-        refine ⟨m.setReg d (Shared.loadVal m.mem size ea), [.rd ea size.bytes],
+        refine ⟨m.setReg d (Machine.loadVal m.mem size ea), [.rd ea size.bytes],
           ?_, ⟨?_, hphys⟩, ?_⟩
         · simp [MOp.step, eval_offset m ha, hal, hr, ea, Nat.mod_one]
         · simp [MState.setReg, Ne.symm hd, ha]

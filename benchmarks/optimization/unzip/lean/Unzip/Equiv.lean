@@ -2,7 +2,7 @@ import Unzip.Stepper
 import Unzip.Norm
 import Unzip.Glue
 import Unzip.Zone
-import NoCompiler.Shared.Flags
+import NoCompiler.ISA.Arm.Flags
 import NoCompiler.ISA.AArch64.Rel.Spec
 
 /-!
@@ -70,10 +70,10 @@ variable {Z Rt : Word → Prop}
 /-! ## Loop bounds and the zone -/
 
 theorem subsFl_c (x y : BitVec 64) : (subsFl x y).c = decide (y.toNat ≤ x.toNat) := by
-  unfold subsFl; rw [Shared.awc64]; exact Shared.sub_c 64 x y
+  unfold subsFl; rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.sub_c 64 x y
 
 theorem subsFl_z (x y : BitVec 64) : (subsFl x y).z = decide (x = y) := by
-  unfold subsFl; rw [Shared.awc64]; exact Shared.sub_z 64 x y
+  unfold subsFl; rw [NoCompiler.ISA.Arm.awc64]; exact NoCompiler.ISA.Arm.sub_z 64 x y
 
 theorem cc8 {x : BitVec 64}
     (h : ConditionHolds .CC (subsFl x (BitVec.setWidth 64 (8#12 : BitVec 12))) = false) :
@@ -124,8 +124,8 @@ theorem frame8 {sp : Word} (hf : Off Z sp 48) (k : Nat) (hk : k + 8 ≤ 48) :
 @[simp] theorem with_mem (b : Arm64.State) (m : Memory) :
     ({ b with mem := m } : Arm64.State).mem = m := rfl
 
-abbrev SL := A64.Step codeL (Shared.Perm.top 64)
-abbrev SR := A64.Step codeR (Shared.Perm.top 64)
+abbrev SL := A64.Step codeL (Machine.Perm.top 64)
+abbrev SR := A64.Step codeR (Machine.Perm.top 64)
 
 /-- What a segment proof shows. -/
 def SegOk (Z Rt : Word → Prop) (l r : Arm64.State) : Prop :=
@@ -523,7 +523,7 @@ theorem noSvcR : ∀ d, d < 72 →
   decide +kernel
 
 theorem noSvcR' {p : Word} (h : DR.mem p) : A64.instrAt codeR p ≠ some (.system false 0#16) := by
-  have hd : (p - 0x21cb30#64).toNat < 72 := by simpa [DR, Shared.Dom.mem] using h
+  have hd : (p - 0x21cb30#64).toNat < 72 := by simpa [DR, Machine.Dom.mem] using h
   have := noSvcR _ hd
   rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at this
 

@@ -18,7 +18,7 @@ private theorem saved_stack_argument {s u : State}
     bv_omega
   rw [address]
   apply NoCompiler.Rel.loadVal_congr .ld
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   apply frame
   change ¬ (s.reg 2 + 16#64 + BitVec.ofNat 64 i - (s.reg 2 - 2288#64)).toNat < 2288
@@ -114,11 +114,11 @@ theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F 
           omega) q hq
       rw [params] at saved
       refine saved.trans (NoCompiler.Rel.loadVal_congr .lw ?_)
-      exact Shared.readLE_congr (fun i hi => atEntry _ (outside q hq i hi))
+      exact Machine.readLE_congr (fun i hi => atEntry _ (outside q hq i hi))
     have biasAddr : u.reg 2 + 2288#64 = entry.reg 2 := by rw [setupSP]; bv_omega
     have biasLoad : loadVal .ld u.mem (entry.reg 2) = loadVal .ld entry.mem (entry.reg 2) := by
       apply NoCompiler.Rel.loadVal_congr .ld
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       apply frame
       change ¬ (entry.reg 2 + BitVec.ofNat 64 i - (entry.reg 2 - 2288#64)).toNat < 2288
@@ -223,14 +223,14 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
         loadVal .lw s.mem (s.reg 13 + 16#64) := by
       rw [shape]
       apply NoCompiler.Rel.loadVal_congr .lw
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       exact atEntry _ (shapeApart 16 i (by have : i < 4 := hi; omega))
     have chanRead : loadVal .lw u.mem (u.reg 15 + 4#64) =
         loadVal .lw s.mem (s.reg 15 + 4#64) := by
       rw [filterShape]
       apply NoCompiler.Rel.loadVal_congr .lw
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       exact atEntry _ ((Person.Fast.FirstCellInputs.argument_bytes_outside pre layout 4 i).2.2
         (by have : i < 4 := hi; omega))
@@ -251,7 +251,7 @@ theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : 
           loadVal op s.mem (s.reg 13 + BitVec.ofNat 64 off) := by
       rw [shape]
       apply NoCompiler.Rel.loadVal_congr op
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       exact atEntry _ (shapeApart off i (by rw [width] at hi; omega))
     have dw := readShape 16 (by decide) .lwu rfl

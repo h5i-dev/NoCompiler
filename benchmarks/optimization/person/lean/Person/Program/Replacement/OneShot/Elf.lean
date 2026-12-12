@@ -112,7 +112,7 @@ theorem tls_type_agree {s t : RV64Mixed.State} (ag : AgM Zp s t) {i : Nat} (hi :
       NoCompiler.read32 t.integer.mem (0x10040#64 + BitVec.ofNat 64 (56 * i)) := by
   unfold NoCompiler.read32
   congr 1
-  exact Shared.readLE_congr fun _ hj => agm_mem ag _ (tls_type_miss hi hj)
+  exact Machine.readLE_congr fun _ hj => agm_mem ag _ (tls_type_miss hi hj)
 
 private theorem phdr_byte (a : Word)
     (h : elfO.segmentAt a = some ⟨0x10000, 0, 0x7241c, 0x7241c, 4⟩) :
@@ -135,7 +135,7 @@ private theorem init_type (inp : Linux.Input) (ch : LinuxRV64.Choice)
     (h3 : elfO.byte (a + 3#64) = some 0) :
     NoCompiler.read32 (initM elfO inp ch fp).integer.mem a = BitVec.ofNat 64 k.toNat := by
   change NoCompiler.read32 (Linux.memory elfO inp ch.toLayout) a = _
-  simp only [NoCompiler.read32, Shared.readLE, Linux.memory, Elf.overlay, BitVec.ofNat_eq_ofNat,
+  simp only [NoCompiler.read32, Machine.readLE, Linux.memory, Elf.overlay, BitVec.ofNat_eq_ofNat,
     BitVec.add_assoc, BitVec.reduceAdd, h0, h1, h2, h3, Option.getD_some,
     BitVec.toNat_zero, Nat.mul_zero, Nat.add_zero]
 
@@ -156,16 +156,16 @@ theorem phdr_tls_initial (inp : Linux.Input) (ch : LinuxRV64.Choice) (fp : NoCom
 theorem phdr_fallback_initial (inp : Linux.Input) (ch : LinuxRV64.Choice)
     (fp : NoCompiler.Reg → Word) :
     ∀ e ∈ [elfO, elfP],
-      Shared.readLE (initM e inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
-      Shared.readLE (initM e inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
-      Shared.readLE (initM e inp ch fp).integer.mem 0x10038#64 2 = 10 := by
+      Machine.readLE (initM e inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
+      Machine.readLE (initM e inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
+      Machine.readLE (initM e inp ch fp).integer.mem 0x10038#64 2 = 10 := by
   have loaded (a : Word) (b : Byte) (h : elfO.byte a = some b) :
       (initM elfO inp ch fp).integer.mem a = b := by
     change Linux.memory elfO inp ch.toLayout a = b
     simp [Linux.memory, Elf.overlay, h]
-  have offsets : Shared.readLE (initM elfO inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
-      Shared.readLE (initM elfO inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
-      Shared.readLE (initM elfO inp ch fp).integer.mem 0x10038#64 2 = 10 := by
+  have offsets : Machine.readLE (initM elfO inp ch fp).integer.mem 0x10020#64 8 = 64 ∧
+      Machine.readLE (initM elfO inp ch fp).integer.mem 0x10036#64 2 = 56 ∧
+      Machine.readLE (initM elfO inp ch fp).integer.mem 0x10038#64 2 = 10 := by
     have b20 := loaded 0x10020#64 64#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
     have b21 := loaded 0x10021#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
     have b22 := loaded 0x10022#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
@@ -178,12 +178,12 @@ theorem phdr_fallback_initial (inp : Linux.Input) (ch : LinuxRV64.Choice)
     have b37 := loaded 0x10037#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
     have b38 := loaded 0x10038#64 10#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
     have b39 := loaded 0x10039#64 0#8 (by rw [phdr_byte _ (by rfl)]; decide +kernel)
-    simp [Shared.readLE, BitVec.reduceAdd, b20, b21, b22, b23, b24, b25, b26, b27,
+    simp [Machine.readLE, BitVec.reduceAdd, b20, b21, b22, b23, b24, b25, b26, b27,
       b36, b37, b38, b39]
   have unchanged (a : Word) (n : Nat) (bound : a.toNat + n ≤ 0x10238) :
-      Shared.readLE (initM elfO inp ch fp).integer.mem a n =
-        Shared.readLE (initM elfP inp ch fp).integer.mem a n := by
-    apply Shared.readLE_congr
+      Machine.readLE (initM elfO inp ch fp).integer.mem a n =
+        Machine.readLE (initM elfP inp ch fp).integer.mem a n := by
+    apply Machine.readLE_congr
     intro i hi
     apply agm_mem (phdr_initial inp ch fp)
     simp only [Zp, inRegion, decide_eq_true_eq, BitVec.toNat_add, BitVec.toNat_ofNat]

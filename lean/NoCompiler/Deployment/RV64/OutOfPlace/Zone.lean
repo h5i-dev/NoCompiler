@@ -14,7 +14,7 @@ ends agree on the certificate's observed registers (`outsV X`) and on memory but
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace.Zone
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf regionChecks regionChecks_sound regionDL regionDR
   run_regs0)
 open NoCompiler.Deployment.RV64

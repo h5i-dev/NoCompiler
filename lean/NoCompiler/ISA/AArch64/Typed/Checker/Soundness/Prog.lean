@@ -12,7 +12,7 @@ open NoCompiler.Typed Arm64
 theorem apartFrom_sound {f : Fn} {Dg : Dom} (h : f.apartFrom Dg = true) :
     ∀ j < f.span, ¬ Dg.mem (f.pcOf j) := by
   intro j hj hm
-  unfold Shared.Dom.mem at hm
+  unfold Machine.Dom.mem at hm
   obtain ⟨r, hr, hlt⟩ := List.any_eq_true.1 hm
   have := List.all_eq_true.1 h r hr
   simp only [decide_eq_true_eq] at this hlt
@@ -110,7 +110,7 @@ theorem Prog.frameTable_sound (c : Code) (T : TokEnv) :
     simp only [Prog.check, Generic.Typed.checkProgram, Bool.and_eq_true] at checked
     obtain ⟨⟨body, calls⟩, rest⟩ := checked
     let D := f.domIn (frameLib table)
-    have inside : Shared.Dom.sub [(f.entry, 4 * f.size)] D :=
+    have inside : Machine.Dom.sub [(f.entry, 4 * f.size)] D :=
       Generic.Typed.extent_sub_program (extent := (f.entry, 4 * f.size))
         (callees := f.callees) (lookup := fun pc => (frameLib table).lookup pc)
     have meets := f.check_soundA c T inside (callsOk_sound libOk calls) body

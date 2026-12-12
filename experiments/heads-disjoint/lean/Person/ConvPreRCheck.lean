@@ -145,7 +145,7 @@ theorem preR_entry_of_check {decEntry : Path → Tm → Option Bool} (entrySound
   have result := congrArg BitVec.toNat pred
   rwa [show loadVal .ld u.mem (arg.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) =
     BitVec.ofNat 64 (readLE u.mem (arg.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) 8) from rfl,
-    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Shared.readLE_lt _ _ 8)] at result
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Machine.readLE_lt _ _ 8)] at result
 
 /-- The first stage writes the saved registers. The packing phase's zone ends
 at the lowest save slot and therefore preserves all of these words. -/

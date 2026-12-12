@@ -17,7 +17,7 @@ with its frame) and the patch's epilogue (`ld ra, 24(sp); addi sp, sp, 96; ret`)
 conv's caller, outside the hot region `Drc`. -/
 
 namespace Person.ConvCandBody
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc)
@@ -104,7 +104,7 @@ theorem step_back {c : Code} {P : Perm} {s s1 s' : State} (h1 : Step c P s s1)
 /-- A run of a function in its domain `D ⊆ D'`, under `P`, is one under the top permission in `D'`. -/
 theorem reach_widen {c : Code} {P : Perm} {D D' : Dom} {Q : State → Prop} {s : State}
     (hsub : D.sub D') (h : Reach c P D Q s) : Reach c Perm.top D' Q s :=
-  Core.Reach.lift h (fun _ hd => hsub _ hd) (fun _ _ st => st.mono (Shared.Perm.le_top P))
+  Core.Reach.lift h (fun _ hd => hsub _ hd) (fun _ _ st => st.mono (Machine.Perm.le_top P))
     (fun _ _ _ ⟨_, h1⟩ st => step_back h1 st)
 
 /-- A finished run of code `c` in `D` (no `ecall` there, and `c'` has the same instructions in

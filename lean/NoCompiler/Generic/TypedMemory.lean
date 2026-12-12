@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Lang
+import NoCompiler.Typed.Language.Basic
 
 namespace NoCompiler.Generic.Typed
 open NoCompiler.Typed NoCompiler.Logic

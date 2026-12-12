@@ -8,12 +8,12 @@ invariants that hold when the process starts outside the region.
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment
 open NoCompiler.Deployment.RV64.Elf (fetchG fetchG_congr initM)
 
 /-- Membership in a one-range domain. -/
 theorem dom_mem_single {lo x : Word} {n : Nat} :
-    Dom.mem ([(lo, n)] : Shared.Dom 64) x ↔ (x - lo).toNat < n := by
+    Dom.mem ([(lo, n)] : Machine.Dom 64) x ↔ (x - lo).toNat < n := by
   simp [Dom.mem]
 
 /-- An address in the zone `[lo, hi)` is below `hi`. -/
@@ -24,14 +24,14 @@ theorem inRegion_lt {lo hi a : Nat} (h : Deployment.inRegion lo hi a = true) : a
     of the region `[(lo, len)]`.** -/
 theorem scan4_region {f : Word → Bool} {lo : Word} {n len : Nat} (h : scan4 f lo n = true)
     (hn : len ≤ 4 * n) :
-    ∀ pc, Dom.mem ([(lo, len)] : Shared.Dom 64) pc → (pc - lo).toNat % 4 = 0 → f pc = true :=
+    ∀ pc, Dom.mem ([(lo, len)] : Machine.Dom 64) pc → (pc - lo).toNat % 4 = 0 → f pc = true :=
   fun pc hm ha => scan4_sound h pc (by have := dom_mem_single.mp hm; omega) ha
 
 /-- **A scan of the region's halfwords** (`scan2 f lo n`, `len ≤ 2 n`, `lo` 2-aligned) **holds at
     each pc of the region `[(lo, len)]`**, given that it holds at odd pcs. -/
 theorem scan2_region {f : Word → Bool} {lo : Word} {n len : Nat} (h : scan2 f lo n = true)
     (hn : len ≤ 2 * n) (hlo : aligned lo 2) (hodd : ∀ pc, ¬ aligned pc 2 → f pc = true) :
-    ∀ pc, Dom.mem ([(lo, len)] : Shared.Dom 64) pc → f pc = true := by
+    ∀ pc, Dom.mem ([(lo, len)] : Machine.Dom 64) pc → f pc = true := by
   intro pc hm
   by_cases ha : aligned pc 2
   · refine scan2_sound h pc (by have := dom_mem_single.mp hm; omega) ?_
@@ -67,7 +67,7 @@ theorem fetchG_eq_outside {g h : Nat → Option Byte} {base lo : Word} {JLO len 
     (hal : lo.toNat % 2 = 0) (hbase : base.toNat % 2 = 0)
     (hgh : ∀ j, ¬ (JLO ≤ j ∧ j < JLO + len) → g j = h j)
     (hprev : fetchG g base (lo - 2) = fetchG h base (lo - 2)) :
-    ∀ pc, ¬ (Dom.mem ([(lo, len)] : Shared.Dom 64) pc) → fetchG g base pc = fetchG h base pc := by
+    ∀ pc, ¬ (Dom.mem ([(lo, len)] : Machine.Dom 64) pc) → fetchG g base pc = fetchG h base pc := by
   intro pc hpc
   rw [dom_mem_single] at hpc
   by_cases he : pc = lo - 2
@@ -89,11 +89,11 @@ theorem fetchG_eq_outside_list {g h : Nat → Option Byte} {base : Word} {rs : L
     {ps : List Word}
     (hr : ∀ r ∈ rs, base.toNat ≤ r.1.toNat ∧ r.1.toNat + r.2 < 2 ^ 64 ∧ r.1.toNat % 2 = 0)
     (hbase : base.toNat % 2 = 0)
-    (hcov : ∀ r ∈ rs, r.1 - 2 ∈ ps ∨ Dom.mem (rs : Shared.Dom 64) (r.1 - 2))
+    (hcov : ∀ r ∈ rs, r.1 - 2 ∈ ps ∨ Dom.mem (rs : Machine.Dom 64) (r.1 - 2))
     {win : List (Nat × Nat)} (hwin : rs.map (fun r => (r.1.toNat - base.toNat, r.2)) = win)
     (hgh : ∀ j, (∀ w ∈ win, ¬ (w.1 ≤ j ∧ j < w.1 + w.2)) → g j = h j)
     (hp : ∀ p ∈ ps, fetchG g base p = fetchG h base p) :
-    ∀ pc, ¬ Dom.mem (rs : Shared.Dom 64) pc → fetchG g base pc = fetchG h base pc := by
+    ∀ pc, ¬ Dom.mem (rs : Machine.Dom 64) pc → fetchG g base pc = fetchG h base pc := by
   intro pc hpc
   by_cases hps : pc ∈ ps
   · exact hp pc hps
@@ -106,7 +106,7 @@ theorem fetchG_eq_outside_list {g h : Nat → Option Byte} {base : Word} {rs : L
     obtain ⟨r, hrm, rfl⟩ := List.mem_map.mp hwm
     dsimp only at h1 h2
     obtain ⟨hb, hw, he⟩ := hr r hrm
-    have hmem : ∀ x : Word, (x - r.1).toNat < r.2 → Dom.mem (rs : Shared.Dom 64) x := fun x hx => by
+    have hmem : ∀ x : Word, (x - r.1).toNat < r.2 → Dom.mem (rs : Machine.Dom 64) x := fun x hx => by
       simp only [Dom.mem, List.any_eq_true, decide_eq_true_eq]; exact ⟨r, hrm, hx⟩
     simp only [aligned] at ha
     by_cases hlt : pc.toNat < r.1.toNat

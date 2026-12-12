@@ -20,7 +20,7 @@ AArch64 instructions are fixed 4-byte little-endian words, so `fetchG` is a 1-li
 -/
 namespace NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel
 open NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 open NoCompiler.Deployment.Scan
 open NoCompiler.Deployment.RV64 (treeGet treePatchGet)
@@ -91,13 +91,13 @@ theorem fetch_textImage_patch_tree {d FS fo : Nat} {t : PTree d} {nb : List UInt
 
 /-- Two AArch64 images whose text bytes agree outside a list of 4-aligned regions `D` fetch the
     exact same instruction at every `pc ∉ D` (zero straddling cases on fixed-width 4-byte AArch64). -/
-theorem fetchG_eq_outside_list {g h : Nat → Option Byte} {base : Word} {D : Shared.Dom 64}
+theorem fetchG_eq_outside_list {g h : Nat → Option Byte} {base : Word} {D : Machine.Dom 64}
     (hbase : base.toNat % 4 = 0)
     (hwin : ∀ lo len, (lo, len) ∈ D → lo.toNat % 4 = 0 ∧ len % 4 = 0 ∧
       base.toNat ≤ lo.toNat ∧ lo.toNat + len < 2 ^ 64)
     (heq : ∀ j, (∀ lo len, (lo, len) ∈ D → ¬ (lo.toNat - base.toNat ≤ j ∧
       j < lo.toNat - base.toNat + len)) → g j = h j)
-    (pc : Word) (hpc : ¬ Shared.Dom.mem D pc) :
+    (pc : Word) (hpc : ¬ Machine.Dom.mem D pc) :
     fetchG g base pc = fetchG h base pc := by
   unfold fetchG
   rw [fetchW4_eq_outside_list hbase hwin heq pc hpc]
@@ -107,7 +107,7 @@ theorem fetchG_eq_outside {g h : Nat → Option Byte} {base lo : Word} {JLO len 
     (hlo : lo.toNat = base.toNat + JLO) (hjlo : JLO % 4 = 0) (hlen : len % 4 = 0)
     (hwrap : base.toNat + JLO + len < 2 ^ 64) (hbase : base.toNat % 4 = 0)
     (heq : ∀ j, ¬ (JLO ≤ j ∧ j < JLO + len) → g j = h j)
-    (pc : Word) (hpc : ¬ Shared.Dom.mem [(lo, len)] pc) :
+    (pc : Word) (hpc : ¬ Machine.Dom.mem [(lo, len)] pc) :
     fetchG g base pc = fetchG h base pc :=
   fetchG_eq_outside_list hbase
     (fun lo' len' hm => by
@@ -155,11 +155,11 @@ theorem bindB_at {img : A64Image} {c : Code} (h : bindB img c = true) {k : Nat}
 /-- On any PC in `[(c.base, 4 * c.words.size)]`, `bindB` equates `A64.instrAt c pc` with
     `img.fetch pc` (on 4-aligned PCs), rules out `extAt` and `svc #0`, and gives `lowerOk`. -/
 theorem bindB_code {img : A64Image} {c : Code} (h : bindB img c = true) {pc : Word}
-    (hmem : Shared.Dom.mem [(c.base, 4 * c.words.size)] pc)
+    (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] pc)
     (hal : (pc - c.base).toNat % 4 = 0) :
     ∃ i, A64.instrAt c pc = some i ∧ img.fetch pc = some i ∧
       A64.extAt c pc = none ∧ i ≠ .system false 0#16 ∧ lowerOk A64.Lower.isa i = true := by
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at hmem
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at hmem
   have hk : (pc - c.base).toNat / 4 < c.words.size := by omega
   obtain ⟨w, i, hw, hd, hf, hlow⟩ := bindB_at h hk
   have hpc : c.base + BitVec.ofNat 64 (4 * ((pc - c.base).toNat / 4)) = pc := by

@@ -11,7 +11,7 @@ with the memories differing in crc32's bytes), and the 52 bitfield moves whose d
 register may differ (`bf_agree`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
 open NoCompiler.A64.Lower (Slot view)
 
 attribute [local instance] IsaLowering.decR

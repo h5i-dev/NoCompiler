@@ -150,7 +150,7 @@ private theorem outsideSuffix {ρ : Env} {x : Word}
 private theorem suffixFrame {ρ : Env} {before after : Mem}
     (checked : ∀ x, ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x →
       (∀ c ∈ cells, c.W ρ ≠ x) → after x = before x) :
-    MemoryFrameOn (suffixWrites ρ) before after :=
+    NoCompiler.Machine.MemoryFrameOn (suffixWrites ρ) before after :=
   fun x outside => checked x (fun hit => outside (.inl hit))
     (fun c hc hit => outside (.inr ⟨c, hc, hit⟩))
 
@@ -158,23 +158,23 @@ private def packedWordAt (addr lo hi : Word) (mem : Mem) : Prop :=
   loadVal .ld mem addr = (loadVal .lb mem hi <<< 24) + loadVal .lb mem lo
 
 private theorem transportPackedWord {ρ : Env} {before after : Mem} {addr lo hi : Word}
-    (frame : MemoryFrameOn (suffixWrites ρ) before after)
+    (frame : NoCompiler.Machine.MemoryFrameOn (suffixWrites ρ) before after)
     (word : ∀ j < 8, ¬ suffixWrites ρ (addr + BitVec.ofNat 64 j))
     (low : ¬ suffixWrites ρ lo) (high : ¬ suffixWrites ρ hi)
     (packed : packedWordAt addr lo hi before) :
     packedWordAt addr lo hi after := by
   let reads (x : Word) := (∃ j < 8, x = addr + BitVec.ofNat 64 j) ∨ x = lo ∨ x = hi
-  have locality : ReadsOnlyOn reads (packedWordAt addr lo hi) := by
+  have locality : NoCompiler.Machine.ReadsOnlyOn reads (packedWordAt addr lo hi) := by
     intro m m' agree old
     have contents : loadVal .ld m' addr = loadVal .ld m addr :=
       NoCompiler.Rel.loadVal_congr .ld
-        (Shared.readLE_congr (fun j hj => agree _ (.inl ⟨j, hj, rfl⟩)))
+        (Machine.readLE_congr (fun j hj => agree _ (.inl ⟨j, hj, rfl⟩)))
     have loByte := agree lo (.inr (.inl rfl))
     have hiByte := agree hi (.inr (.inr rfl))
     unfold packedWordAt at old ⊢
     simp only [Person.ConvNest.lb_val] at old ⊢
     rwa [contents, loByte, hiByte]
-  refine MemoryFrameOn.transport (reads := reads) (writes := suffixWrites ρ)
+  refine NoCompiler.Machine.MemoryFrameOn.transport (reads := reads) (writes := suffixWrites ρ)
     (before := before) (after := after) (P := packedWordAt addr lo hi) frame locality ?_ packed
   intro x hx
   rcases hx with (⟨j, hj, rfl⟩ | rfl | rfl)
@@ -215,7 +215,7 @@ theorem preserve_same_pair {e : End} (he : e ∈ ends) (noMap : mapRecs e.2.2 = 
   simp only [Tm.B_bnot, Tm.B_br, Tm.W_var, Tm.W_lit, evalBr,
     Bool.not_eq_true', BitVec.ult] at dim
   have dimBound : (ρ.w 31).toNat ≤ 256 := Nat.le_of_not_gt (of_decide_eq_false dim)
-  have frame : MemoryFrameOn (suffixWrites ρ) (ρ.m 1) (next.m spec.C.mem) :=
+  have frame : NoCompiler.Machine.MemoryFrameOn (suffixWrites ρ) (ρ.m 1) (next.m spec.C.mem) :=
     suffixFrame fun _ scratch outputs => by
       rw [memory]
       exact frame_without_map he noMap path scratch outputs
@@ -270,7 +270,7 @@ theorem preserve_after_map {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
     have h := ordinary_frame he path scratch outputs
     rw [memoryBase, Tm.M_mvar] at h
     exact h
-  rw [NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr frame), base, contents i hi]
+  rw [NoCompiler.Rel.loadVal_congr .ld (Machine.readLE_congr frame), base, contents i hi]
   exact MapSpec.Mem.loadWord J packed.1 (count ▸ hi)
 
 /-- Preserve the freshly packed words at a channel-pair transition. -/
@@ -384,7 +384,7 @@ theorem preserve_next_pair {e : End} (he : e ∈ ends) {J : MapSpec} {d : Nat} {
   simp only [repackedAddress, MapSpec.inst, Tm.W_rop,
     Tm.W_lit, Tm.W_var, evalR, evalSh, Env.setW, repackIndex, Nat.reduceEqDiff,
     ite_true, ite_false] at eq
-  have frame : MemoryFrameOn (suffixWrites ρ) (ρ.m (fb d)) (next.m spec.C.mem) :=
+  have frame : NoCompiler.Machine.MemoryFrameOn (suffixWrites ρ) (ρ.m (fb d)) (next.m spec.C.mem) :=
     suffixFrame fun _ scratch outputs => by
       rw [memory]
       have same := ordinary_frame he path scratch outputs

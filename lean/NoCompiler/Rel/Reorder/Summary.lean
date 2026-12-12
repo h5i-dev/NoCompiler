@@ -116,7 +116,7 @@ theorem sum_of_checked_values {S : Spec} {c : Img} {D : DomT} {out len : Tm} {li
   have close := formula w0 N u k a ρ _ _ h0 hk frame hZip hw hu rep facts path bufs
   rw [← close, ← written]
   apply BitVec.eq_of_toNat_eq
-  simp [read8, Shared.readLE]
+  simp [read8, Machine.readLE]
 
 namespace Side
 

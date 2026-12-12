@@ -3,7 +3,7 @@ import NoCompiler.Generic.Transfer
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic
+open Machine Generic
 
 /-- The control-only transfer keeps the whole native frame and tracks changes to
 PC and the scratch register used by the running-state guard. -/

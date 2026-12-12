@@ -15,7 +15,7 @@ directly on the ISA-generic `Mixed/Scan.lean` (`cfiHyp_of_scanG`, `entInv_reache
 
 Key design choices:
 - **Micro-op static analyses (`opsPcSuccs`, `opsPreserves`, `opsPureFlagsAux`)**: proved once by
-  structural induction on `Shared.MOp.run` rather than per-instruction case analysis over
+  structural induction on `Machine.MOp.run` rather than per-instruction case analysis over
   `Arm64.Instr`.
 - **Unified CFI + static-call scan (`cfiCallOk`)**: unlike RV64 (`auipc+jalr ra`), AArch64 calls
   functions directly via `bl target` as well as indirectly via `blr`. A single 2-word-per-leaf
@@ -26,7 +26,7 @@ Key design choices:
 -/
 namespace NoCompiler.Deployment.AArch64.Scan
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Deployment NoCompiler.Rel NoCompiler.Logic
 open NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 open NoCompiler.Deployment.Scan NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Deployment.RV64 (allFrom walkT walkT_sound leafAt leafPair treeGet pairGet
@@ -747,12 +747,12 @@ theorem noFp_perm_false {σ : Typed.Sig} (hc : σ.entryCaps.isEmpty = true) (hs 
     simp only [A64.Spec.perm, A64.Sig.spec, Typed.Sig.writeRegions, he, hs, List.filter_nil,
       List.flatMap_nil, List.nil_append, List.mem_singleton] at hr
     rw [hr] at hx
-    simp [A64.Spec.stackRegion, Shared.Region.mem] at hx
+    simp [A64.Spec.stackRegion, Machine.Region.mem] at hx
   refine ⟨fun x ⟨r, hr, hx⟩ => ?_, hwr⟩
   simp only [A64.Spec.perm, A64.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, he, hs,
     List.filter_nil, List.flatMap_nil, List.nil_append, List.mem_singleton] at hr
   rw [hr] at hx
-  simp [A64.Spec.stackRegion, Shared.Region.mem] at hx
+  simp [A64.Spec.stackRegion, Machine.Region.mem] at hx
 
 theorem preHyp_of_free {E : SysEnv} {img : A64Image} {P : Dom} {s0 : Arm64.State} {fnL : A64.Fn}
     {T : Typed.TokEnv} (hf : freePre fnL.sig = true) : PreHyp E img P s0 fnL T := by
@@ -854,7 +854,7 @@ def noFlagsAuxCode (c : Code) : Bool :=
               match opsPcSuccs pc ops with
               | none => false
               | some succs =>
-                succs.all fun t => !decide (Shared.Dom.mem [(c.base, 4 * c.words.size)] t) ||
+                succs.all fun t => !decide (Machine.Dom.mem [(c.base, 4 * c.words.size)] t) ||
                   (t - c.base).toNat % 4 == 0
 
 /-- Combined kernel check for an AArch64 region pair (`RegionOk.region_ok`). -/
@@ -876,7 +876,7 @@ theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k
       sysFree ops = true ∧ opsPureFlagsAux ops = true ∧
       opsPreserves (.gpr 31#5) ops = true ∧ opsPreserves (.gpr 30#5) ops = true ∧
       (i = .ret (.gpr 30#5) ∨ ∃ succs, opsPcSuccs (c.base + BitVec.ofNat 64 (4 * k)) ops = some succs ∧
-        ∀ t ∈ succs, Shared.Dom.mem [(c.base, 4 * c.words.size)] t → (t - c.base).toNat % 4 = 0) := by
+        ∀ t ∈ succs, Machine.Dom.mem [(c.base, 4 * c.words.size)] t → (t - c.base).toNat % 4 = 0) := by
   have hall := List.all_eq_true.mp h k (List.mem_range.mpr hk)
   cases hw : c.words[k]? with
   | none => simp [hw] at hall
@@ -903,7 +903,7 @@ theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k
               | none => simp [h30, hsc] at hctl
               | some succs =>
                 refine ⟨succs, rfl, fun t ht hmem => ?_⟩
-                have hctl' : succs.all (fun t => !decide (Shared.Dom.mem [(c.base, 4 * c.words.size)] t) ||
+                have hctl' : succs.all (fun t => !decide (Machine.Dom.mem [(c.base, 4 * c.words.size)] t) ||
                     (t - c.base).toNat % 4 == 0) = true := by simpa [h30, hsc] using hctl
                 have := List.all_eq_true.mp hctl' t ht
                 simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, beq_iff_eq] at this
@@ -929,12 +929,12 @@ theorem noFlagsAux_at {c : Code} (h : noFlagsAuxCode c = true) {k : Nat} (hk : k
 
 theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
     {s t : Arm64.State} (st : A64.Step c P s t)
-    (hret : ¬ Shared.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5)) :
+    (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5)) :
     (A64.Lower.view t).flags = (A64.Lower.view s).flags ∧
     (A64.Lower.view t).aux = (A64.Lower.view s).aux ∧
     (A64.Lower.view t).reg (.gpr 31#5) = (A64.Lower.view s).reg (.gpr 31#5) ∧
     t.regs.read 30#5 = s.regs.read 30#5 ∧
-    (Shared.Dom.mem [(c.base, 4 * c.words.size)] t.pc → (t.pc - c.base).toNat % 4 = 0) := by
+    (Machine.Dom.mem [(c.base, 4 * c.words.size)] t.pc → (t.pc - c.base).toNat % 4 = 0) := by
   cases st with
   | @exec i hrun hi _ hrun' =>
     unfold A64.instrAt Code.fetch at hi
@@ -999,7 +999,7 @@ theorem noFlagsAux_step {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
     · simp at hi
 
 theorem noFlagsAux_run {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
-    {s t : Arm64.State} (hret : ¬ Shared.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
+    {s t : Arm64.State} (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
     (run : Core.Run (A64.Step c P) (A64.InD [(c.base, 4 * c.words.size)]) s t) :
     (A64.Lower.view t).flags = (A64.Lower.view s).flags ∧
     (A64.Lower.view t).aux = (A64.Lower.view s).aux ∧
@@ -1014,7 +1014,7 @@ theorem noFlagsAux_run {c : Code} (h : noFlagsAuxCode c = true) {P : Perm}
 /-- Every step of `stepM E img` inside `c` matches `A64.Step c Perm.top` on 4-aligned PCs when
     `bindB img c = true`. -/
 theorem step_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
-    {s t : Arm64.State} (hmem : Shared.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
+    {s t : Arm64.State} (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
     (hal : (s.pc - c.base).toNat % 4 = 0)
     (st : stepM E img s t) : A64.Step c Perm.top s t := by
   obtain ⟨i, hci, hfi, _, hne, _⟩ := bindB_code hb hmem hal
@@ -1026,7 +1026,7 @@ theorem step_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB i
     rw [hfi] at hh; exact absurd (Option.some.inj hh) hne
 
 theorem stepM_of_step_a64 {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
-    {P : Perm} {s t : Arm64.State} (hmem : Shared.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
+    {P : Perm} {s t : Arm64.State} (hmem : Machine.Dom.mem [(c.base, 4 * c.words.size)] s.pc)
     (hal : (s.pc - c.base).toNat % 4 = 0)
     (st : A64.Step c P s t) : stepM E img s t := by
   obtain ⟨i, hci, hfi, hext, hne, hlow⟩ := bindB_code hb hmem hal
@@ -1044,7 +1044,7 @@ theorem stepM_of_step_a64 {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB i
 theorem run_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
     (hpure : noFlagsAuxCode c = true) {s t : Arm64.State}
     (hal : (s.pc - c.base).toNat % 4 = 0)
-    (hret : ¬ Shared.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
+    (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
     (run : Core.Run (stepM E img) (inP [(c.base, 4 * c.words.size)]) s t) :
     A64.Rel.Run c [(c.base, 4 * c.words.size)] s t := by
   induction run with
@@ -1052,7 +1052,7 @@ theorem run_a64_of_stepM {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB im
   | @step u v w hu st rest ih =>
     have stA := step_a64_of_stepM hb hu.1 hal st
     have ⟨_, _, _, hlr1, halV⟩ := noFlagsAux_step hpure stA hret
-    by_cases hv : Shared.Dom.mem [(c.base, 4 * c.words.size)] v.pc
+    by_cases hv : Machine.Dom.mem [(c.base, 4 * c.words.size)] v.pc
     · exact .step hu stA (ih (halV hv) (hlr1 ▸ hret))
     · cases rest with
       | done => exact .step hu stA (.done (fun h => hv h.1))
@@ -1064,7 +1064,7 @@ theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : 
     (hbR : bindB imgR cR = true) (hpureR : noFlagsAuxCode cR = true)
     (hnoR : ∀ x, ¬ P.readable x)
     {l r l' : Arm64.State} (hal : (l.pc - cR.base).toNat % 4 = 0)
-    (hret : ¬ Shared.Dom.mem [(cR.base, 4 * cR.words.size)] (l.regs.read 30#5))
+    (hret : ¬ Machine.Dom.mem [(cR.base, 4 * cR.words.size)] (l.regs.read 30#5))
     (ag : AgM A64.Lower.isa Z l r)
     (run : Core.Run (A64.Step cR P) (A64.InD [(cR.base, 4 * cR.words.size)]) l l') :
     ∃ r', Core.Run (stepM E imgR) (inP [(cR.base, 4 * cR.words.size)]) r r' ∧
@@ -1073,7 +1073,7 @@ theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : 
   | @done s hdone =>
     refine ⟨r, .done (fun hr => hdone ⟨by
       have hpc : s.pc = r.pc := agm_pc ag
-      change Shared.Dom.mem _ s.pc; rw [hpc]; exact hr.1,
+      change Machine.Dom.mem _ s.pc; rw [hpc]; exact hr.1,
       (live_ag ag).mpr hr.2⟩), ag⟩
   | @step u v w hu st rest ih =>
     have stM : stepM E imgR u v := stepM_of_step_a64 hbR hu.1 hal st
@@ -1107,16 +1107,16 @@ theorem sim_noFp_run {E : SysEnv} {imgR : A64Image} {cR : Code} {P : Perm} {Z : 
     obtain ⟨r1, stR, ag1⟩ := a64Mach.step_congr stM hnh rfl hmiss ag
     have hrIn : inP [(cR.base, 4 * cR.words.size)] r :=
       ⟨by have hpc : u.pc = r.pc := agm_pc ag
-          change Shared.Dom.mem _ r.pc; rw [← hpc]; exact hu.1,
+          change Machine.Dom.mem _ r.pc; rw [← hpc]; exact hu.1,
        (live_ag ag).mp hu.2⟩
-    by_cases hv : Shared.Dom.mem [(cR.base, 4 * cR.words.size)] v.pc
+    by_cases hv : Machine.Dom.mem [(cR.base, 4 * cR.words.size)] v.pc
     · obtain ⟨r', runR, ag'⟩ := ih (halV hv) (hlr1 ▸ hret) ag1
       exact ⟨r', .step hrIn stR runR, ag'⟩
     · cases rest with
       | done =>
         exact ⟨r1, .step hrIn stR (.done fun h => hv (by
           have hpc : v.pc = r1.pc := agm_pc ag1
-          change Shared.Dom.mem _ v.pc; rw [hpc]; exact h.1)), ag1⟩
+          change Machine.Dom.mem _ v.pc; rw [hpc]; exact h.1)), ag1⟩
       | step hv' _ _ => exact absurd hv'.1 hv
 
 /-- Combine `A64.Rel.Obs.Eq` (zone 0, all 32 regs) with `noFlagsAux_run` to obtain full
@@ -1162,7 +1162,7 @@ theorem agm_of_obsEq {X : Rel.Cert} {Z : Word → Prop} {s l' r0' : Arm64.State}
   · intro f _
     exact congrArg (fun fl => fl.get f) hfl
   · intro x _
-    exact hmem x (by simp [A64.Rel.obsOf, hzone, A64.Spec.stackRegion, Shared.Region.mem])
+    exact hmem x (by simp [A64.Rel.obsOf, hzone, A64.Spec.stackRegion, Machine.Region.mem])
 
 private theorem run_top_of_perm {c : Code} {P : Perm} {D : Dom} {s t : Arm64.State}
     (run : Core.Run (A64.Step c P) (A64.InD D) s t) : A64.Rel.Run c D s t := by
@@ -1198,7 +1198,7 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
     have hDLR : [(codeR.base, 4 * codeR.words.size)] = [(codeL.base, 4 * codeL.words.size)] := by
       rw [← hDR, hdom, hDL]
     obtain ⟨heL, a, hpL, hmL, hprotL⟩ := hpre
-    have hretL : ¬ Shared.Dom.mem [(codeL.base, 4 * codeL.words.size)] (l.regs.read 30#5) := by
+    have hretL : ¬ Machine.Dom.mem [(codeL.base, 4 * codeL.words.size)] (l.regs.read 30#5) := by
       rw [← hDL]; exact heL.ret
     have hpcL : l.pc = fnL.entry := hpc
     have runLA : A64.Rel.Run codeL (regionDL fnL []) l l' := by
@@ -1212,14 +1212,14 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
       intro x hx hmem
       have hmemD : (regionDL fnL []).mem x := by
         rw [hDL]
-        simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+        simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
         exact hmem
       exact hprotL x hx hmemD
     have hprotR' : A64.Protected codeR ((A64.Sig.spec fnL.sig T).perm a l) := by
       intro x hx hmem
       have hmemD : (regionDL fnL []).mem x := by
         rw [hDL, ← hDLR]
-        simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+        simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
         exact hmem
       exact hprotL x hx hmemD
     have hokL := htL
@@ -1245,7 +1245,7 @@ noncomputable def typedSeg {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Pro
     have hnoR : ∀ x, ¬ ((A64.Sig.spec fnR.sig T).perm a l).readable x := by
       simp only [noFpR, Bool.and_eq_true, beq_iff_eq] at hnofp
       exact (noFp_perm_false hnofp.1 hnofp.2 T a l).1
-    have hretR : ¬ Shared.Dom.mem [(codeR.base, 4 * codeR.words.size)] (l.regs.read 30#5) := by
+    have hretR : ¬ Machine.Dom.mem [(codeR.base, 4 * codeR.words.size)] (l.regs.read 30#5) := by
       rw [hDLR]; exact hretL
     have hrunR_perm' : Core.Run (A64.Step codeR ((A64.Sig.spec fnR.sig T).perm a l))
         (A64.InD [(codeR.base, 4 * codeR.words.size)]) l r0 := by

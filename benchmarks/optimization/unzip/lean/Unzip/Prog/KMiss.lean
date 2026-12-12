@@ -9,7 +9,7 @@ address is `page + off`: the kernel checks that it and the bytes after it miss c
 other loads.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.A64.Lower NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.A64.Lower NoCompiler.Logic
 
 attribute [local instance] IsaLowering.decR
 

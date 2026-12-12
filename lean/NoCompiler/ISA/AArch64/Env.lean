@@ -1,6 +1,6 @@
 import Arm64.Trusted.ISA.Eval
 import NoCompiler.ISA.RV64.Step
-import NoCompiler.Typed.Lang
+import NoCompiler.Typed.Language.Basic
 
 /-
 The environment of `svc #0` on AArch64: what a system call does (docs/specification/memory-safety.md).

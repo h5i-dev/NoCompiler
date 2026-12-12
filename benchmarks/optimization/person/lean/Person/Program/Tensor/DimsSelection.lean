@@ -8,7 +8,7 @@ the stored dims pointer, `SelectDims`), the identity type conversion and the sto
 call from the model (`shape_call_from_model`); live `GetEvalTensor` lookups keep the rank. -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
@@ -352,7 +352,7 @@ private theorem coverage (u : State) (active : inDom domain u) (alignedPc : alig
       ∀ p ∈ successors, aligned p 4 := by
   let dist := (u.pc - entry).toNat
   have size : dist < 48 := by
-    simpa [domain, entry, dist, Shared.Dom.mem, Shared.Region.mem] using active.1
+    simpa [domain, entry, dist, Machine.Dom.mem, Machine.Region.mem] using active.1
   have multiple : dist % 4 = 0 := by
     change u.pc.toNat % 4 = 0 at alignedPc
     unfold dist entry

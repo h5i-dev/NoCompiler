@@ -9,10 +9,10 @@ regions for `bump` include its tail call to `helper`. The shared instructions an
 exit surround the region. The two machine states may have different bytes in the patched word.
 -/
 namespace RelTests.ReplaceMainA64
-open NoCompiler Shared Core Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context NoCompiler.Logic
+open NoCompiler Machine Core Rel NoCompiler.Rel.Replacement NoCompiler.ISA.AArch64.Rel.Replacement.Context NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
-abbrev top : Shared.Perm 64 := Shared.Perm.top 64
+abbrev top : Machine.Perm 64 := Machine.Perm.top 64
 def code (right : Bool) : Code := if right then Right.code else Left.code
 def main (right : Bool) : A64.Fn := if right then Right.fn_main else Left.fn_main
 def bump (right : Bool) : A64.Fn := if right then Right.fn_bump else Left.fn_bump
@@ -239,7 +239,7 @@ private theorem preserveStack (b : Bool) {l u : Arm64.State} (cov : C.cov l.pc =
     | exec _ hd ok _ => rw [svc] at hd; cases hd; exact False.elim ok
     | ext _ he _ _ => rw [A64.extAt_none_of_instrAt svc] at he; cases he
     | svc _ _ _ hsys => exact syscall_sp hsys
-  · have ordinary : Shared.Dom.mem ([(0x210120,12)] : Dom) l.pc := by
+  · have ordinary : Machine.Dom.mem ([(0x210120,12)] : Dom) l.pc := by
       have hc : l.pc ∈ covered := List.contains_iff_mem.mp cov
       simp only [covered, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with e | e | e | e

@@ -41,7 +41,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     (clear : Person.Fast.FilterClear.FilterClear r.cpu.integer) :
     ∃ v : Config OS, v.cpu.integer.pc = 0x10e4a4 ∧
       CandidateHead v.cpu.integer ∧ CandidateBodyOrigin r.cpu.integer v.cpu.integer ∧
-      MemoryFrame [Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
+      NoCompiler.Machine.MemoryFrame [Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
       ∃ m < n, Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF)
@@ -64,7 +64,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
   have setupPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current body) :=
     lift_bound_steps Person.ConvFinal.bindR setup vm
-  have setupFrame : MemoryFrame [Spec.stackRegion r.cpu.integer 2288]
+  have setupFrame : NoCompiler.Machine.MemoryFrame [Spec.stackRegion r.cpu.integer 2288]
       r.cpu.integer.mem u.mem := by
     intro x out
     exact frame x (fun hx => out ⟨_, List.mem_singleton_self _, hx⟩)
@@ -100,7 +100,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
 /-- The patch and checked body write only within their combined allocation. -/
 theorem candidate_frame_from_patch {s u v : State}
     (patch : Person.ConvGuard.EndFacts s u)
-    (body : MemoryFrame [Spec.stackRegion u 2288] u.mem v.mem) :
+    (body : NoCompiler.Machine.MemoryFrame [Spec.stackRegion u 2288] u.mem v.mem) :
     ∀ x, ¬ (Spec.stackRegion s 2384).mem x → v.mem x = s.mem x := by
   intro x outside
   have sp : u.reg 2 - 2288 = s.reg 2 - 2384 := by
@@ -108,7 +108,7 @@ theorem candidate_frame_from_patch {s u v : State}
     change u.reg 2 = s.reg 2 + (0#64 - 96#64) at h
     rw [h]
     bv_omega
-  have outsideBody : ¬ Footprint.mem [Spec.stackRegion u 2288] x := by
+  have outsideBody : ¬ NoCompiler.Machine.Footprint.mem [Spec.stackRegion u 2288] x := by
     rintro ⟨region, member, hit⟩
     cases List.mem_singleton.mp member
     apply outside
@@ -140,7 +140,7 @@ theorem candidate_shifts_after_patch (T : Typed.TokEnv)
     (entryAgree : ∀ x, ¬ Z x → r.mem x = l.mem x)
     (entrySP : r.reg 2 = l.reg 2)
     (patch : Person.ConvGuard.EndFacts r body)
-    (frame : MemoryFrame [Spec.stackRegion body 2288] body.mem head.mem) :
+    (frame : NoCompiler.Machine.MemoryFrame [Spec.stackRegion body 2288] body.mem head.mem) :
     ∀ i, i < Person.ConvGuard.OD l →
       let shift := loadVal .lw head.mem (regN l 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by

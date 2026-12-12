@@ -32,7 +32,7 @@ set_option maxRecDepth 100000
 
 namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
-open NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec Dc Dq)
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
@@ -52,7 +52,7 @@ theorem c0_none (p : Word) : c0.instr p = none := by
   simp [Code.instr, Code.fetch, c0]
 
 theorem drc_split (p : Word) (h : Drc.mem p) : (Dc ++ Dq).mem p ∨ bodyD.mem p := by
-  unfold Shared.Dom.mem at h ⊢
+  unfold Machine.Dom.mem at h ⊢
   simp only [Person.ConvHot.Drc, bodyD, List.any_append, Bool.or_eq_true] at h ⊢
   rcases h with (h | h) | h
   · exact .inl (.inl h)
@@ -60,7 +60,7 @@ theorem drc_split (p : Word) (h : Drc.mem p) : (Dc ++ Dq).mem p ∨ bodyD.mem p 
   · exact .inl (.inr h)
 
 theorem dcq_drc (p : Word) (h : (Dc ++ Dq).mem p) : Drc.mem p := by
-  unfold Shared.Dom.mem at h ⊢
+  unfold Machine.Dom.mem at h ⊢
   simp only [Person.ConvHot.Drc, List.any_append, Bool.or_eq_true] at h ⊢
   rcases h with h | h
   · exact .inl (.inl h)

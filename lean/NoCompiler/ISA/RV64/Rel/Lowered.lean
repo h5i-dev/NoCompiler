@@ -20,7 +20,7 @@ constant, or the entry `ra` (`var 1`, a return).
 namespace NoCompiler.ISA.RV64.Rel.Lowered
 open NoCompiler.Rel
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 open NoCompiler.RV64.Lower (Opaque)
 
 abbrev LReg := NoCompiler.RV64.Lower.Reg

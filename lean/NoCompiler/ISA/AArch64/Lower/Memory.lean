@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Lower.Control
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def writeback (addr : Arm64.AddrMode) : List Op :=
   (address addr).2.elim [] fun (r, e) => write r e
@@ -50,7 +50,7 @@ theorem run_load_one (s : Arm64.State) (d : Slot) (size : Arm64.MemWidth)
     erase_canRead _ _ _
   simp only [MOp.exec1, MOp.step, h, accessSize, Nat.mod_one, decide_true, Bool.and_true]
   change (if s.mem.canRead _ _ then
-    (Out.ok ((view s).setReg d (Shared.loadVal (A64.Rel.view s.mem) (accessSize size signed) _)), _)
+    (Out.ok ((view s).setReg d (Machine.loadVal (A64.Rel.view s.mem) (accessSize size signed) _)), _)
       else (Out.fault, [_])) = _
   rw [loadVal_readSized]
 

@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Extension
 
 namespace TypedTests.A64Lowering
 
-open NoCompiler.A64 NoCompiler.Shared
+open NoCompiler.A64 NoCompiler.Machine
 
 private def entry : Arm64.State :=
   { pc := 0x1000, regs := ⟨fun i => if i = 30 then 0x2000 else 0x100000000⟩,
@@ -238,7 +238,7 @@ example : ¬ Lower.isaWithSvc.InstrOk ⟨[], []⟩ (.system false 0) svcWrite :=
   · have hin : (linuxCalls[1]'(by decide)).inBuf svcWrite 0x2000 := by
       change (0x2000#64 - 0x2000#64).toNat < (1#64).toNat
       decide +kernel
-    simpa [NoCompiler.Shared.Perm.readable, SysCall.writes] using hp 0x2000 hin
+    simpa [NoCompiler.Machine.Perm.readable, SysCall.writes] using hp 0x2000 hin
   · contradiction
   · contradiction
 

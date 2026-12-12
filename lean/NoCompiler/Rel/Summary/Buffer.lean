@@ -51,7 +51,7 @@ theorem BufInv.holds_of_frame {B : BufInv} {mv : Nat} {before after : Env}
   intro i hi
   have preserved : loadVal .ld (after.m mv) (B.base.W after + 8 * i) =
       loadVal .ld (before.m mv) (B.base.W after + 8 * i) :=
-    NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr (frame i hi))
+    NoCompiler.Rel.loadVal_congr .ld (Machine.readLE_congr (frame i hi))
   rw [preserved, base, contents i hi]
   exact old i (count ▸ hi)
 

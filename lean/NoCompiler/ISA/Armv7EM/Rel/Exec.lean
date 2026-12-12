@@ -492,31 +492,31 @@ def flowReg (σ : Side) (scratch : Option Tm) : Lower.Reg → Option Tm
   | none => scratch
   | some r => if r.val < 15 then some (σ.regs r.val) else none
 
-def flowFlag (σ : Side) : Shared.FlagBit → Option Tm
+def flowFlag (σ : Side) : Machine.FlagBit → Option Tm
   | .n => flagT σ slotN
   | .z => flagT σ slotZ
   | .c => flagT σ slotC
   | .v => flagT σ slotV
   | .q => none
 
-def flowWord (σ : Side) (scratch : Option Tm) (e : Shared.VExp 32 Lower.Reg) : Option Tm :=
+def flowWord (σ : Side) (scratch : Option Tm) (e : Machine.VExp 32 Lower.Reg) : Option Tm :=
   NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) e
 
 /-- A word load already fills the Thumb destination, so the wide term can stay unsigned. -/
-def loadAccess32 (acc : Shared.Access) : Shared.Access :=
+def loadAccess32 (acc : Machine.Access) : Machine.Access :=
   { acc with signed := acc.signed && acc.bytes != 4 }
 
 /-- These accesses have natural alignment, so their byte spans fit in 32-bit addresses. -/
-def smallAligned (acc : Shared.Access) : Bool :=
+def smallAligned (acc : Machine.Access) : Bool :=
   (acc.align == acc.bytes) && [1, 2, 4].contains acc.bytes
 
 def accessAligned (σ : Side) (scratch : Option Tm) (known : List Tm)
-    (acc : Shared.Access) (ea : Shared.VExp 32 Lower.Reg) : Bool :=
+    (acc : Machine.Access) (ea : Machine.VExp 32 Lower.Reg) : Bool :=
   smallAligned acc ||
     (acc.bytes == 4 && (flowWord σ scratch ea).any fun a => known.any fun b =>
       NoCompiler.Rel.Symbolic.MicroOp.alignedOffset 4 b a)
 
-def guardAlignment (σ : Side) (scratch : Option Tm) : Shared.CExp 32 Lower.Reg → Option Tm
+def guardAlignment (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lower.Reg → Option Tm
   | .eq (.bin .and address (.lit mask)) (.lit zero) =>
     if mask = 3#32 ∧ zero = 0#32 then flowWord σ scratch address else none
   | _ => none
@@ -526,12 +526,12 @@ def flowJump (σ : Side) : Tm → Option Side
   | .lit target => some { σ with pc := some ((target.truncate 32).zeroExtend 64) }
   | t => if isEntryRetPc32 t then some { σ with pc := none } else none
 
-def flowCarry (σ : Side) (scratch : Option Tm) : Shared.CExp 32 Lower.Reg → Option Tm
+def flowCarry (σ : Side) (scratch : Option Tm) : Machine.CExp 32 Lower.Reg → Option Tm
   | .flag .c => none
   | c => some ((NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).getD unk)
 
 def flowLoad (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm)
-    (known : List Tm) (acc : Shared.Access) (ea : Shared.VExp 32 Lower.Reg) : Option Tm :=
+    (known : List Tm) (acc : Machine.Access) (ea : Machine.VExp 32 Lower.Reg) : Option Tm :=
   if accessAligned σ scratch known acc ea then do
     let a ← flowWord σ scratch ea
     let value ← NoCompiler.Rel.Symbolic.MicroOp.loadTerm ld (loadAccess32 acc) σ.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a)
@@ -632,7 +632,7 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (σ : Side) (scratch : Option Tm) 
     some (setIT σ (if (it.toNat &&& 0xF) != 0 then State.itAdvance it else it))
   | _ => none
 
-def flowCond (σ : Side) (scratch : Option Tm) (c : Shared.CExp 32 Lower.Reg) :
+def flowCond (σ : Side) (scratch : Option Tm) (c : Machine.CExp 32 Lower.Reg) :
     Option (NoCompiler.Rel.Symbolic.MicroOp.Cond Tm) :=
   (NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg σ scratch) (σ.pc.map Tm.lit) (flowFlag σ) c).map fun
     | .blit b => .known b

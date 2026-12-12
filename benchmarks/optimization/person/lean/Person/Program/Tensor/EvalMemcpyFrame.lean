@@ -139,7 +139,7 @@ theorem prefix_step_footprint {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixe
       obtain ⟨rfl, finish⟩ := write
       intro x outside
       rw [changed]
-      apply Shared.writeLE_other
+      apply Machine.writeLE_other
       have positive : off.msb = false := by
         apply BitVec.msb_eq_false_iff_two_mul_lt.mpr
         change 2 * off.toNat < 4096
@@ -360,7 +360,7 @@ private theorem memcpy_step_frame {img : RV64Mixed.Image} {P : Perm} {a b : RV64
     rcases mixedIntegerMem intStep with same | ⟨store, base, src, off, rfl, changed⟩
     · rw [same]
     · rw [changed]
-      apply Shared.writeLE_other
+      apply Machine.writeLE_other
       apply Nat.le_of_not_lt
       intro idx
       apply outside

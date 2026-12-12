@@ -71,7 +71,7 @@ theorem replace_untyped (T : Typed.TokEnv) {s0 : State} (hs0 : s0.pc = 0x11120)
 #print axioms replace_untyped
 
 /-- The replaced code bytes (`f`'s 8 bytes), where the two in-place memories differ. -/
-def codeZ (x : Word) : Prop := (⟨0x1113c, 8⟩ : Shared.Region 64).mem x
+def codeZ (x : Word) : Prop := (⟨0x1113c, 8⟩ : Machine.Region 64).mem x
 
 theorem no_fp : noFpB rs = true := by decide +kernel
 

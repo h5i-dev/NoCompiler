@@ -1,7 +1,7 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 namespace NoCompiler.Generic
-open Shared
+open Machine
 
 namespace Known
 

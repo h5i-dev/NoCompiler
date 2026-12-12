@@ -141,8 +141,8 @@ private theorem requant_carried' {s u : State} (h : RequantPost s u)
   | some _ => simp [found] at absent
 
 private theorem finish_byte_outside' {m : Word → Byte} {a x : Word} {v : Nat}
-    (outside : x ≠ a) : Shared.writeLE m a v 1 x = m x := by
-  apply Shared.writeLE_other
+    (outside : x ≠ a) : Machine.writeLE m a v 1 x = m x := by
+  apply Machine.writeLE_other
   bv_omega
 
 private theorem advance_transport' {s d u : State}

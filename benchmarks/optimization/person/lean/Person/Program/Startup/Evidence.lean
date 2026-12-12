@@ -86,7 +86,7 @@ private theorem allowed {o : RV64Mixed.Operation} {s : RV64Mixed.State}
   cases o with
   | integer i =>
     exact NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer (fun h => ok (by subst i; rfl))
-  | _ => simp [RV64Mixed.Allowed, Shared.Perm.top_canRead, Shared.Perm.top_canWrite]
+  | _ => simp [RV64Mixed.Allowed, Machine.Perm.top_canRead, Machine.Perm.top_canWrite]
 
 private theorem walk_sound
     {stop : RV64Mixed.Width × BitVec 32}

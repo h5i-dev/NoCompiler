@@ -117,7 +117,7 @@ theorem CapsValid.store_apart {T : TokEnv} {F : TokFp} {ι : Val} {caps : List H
     (hc : c ∈ caps) (hex : c.cap.exclusive = true)
     (hm : ∀ x, ¬ c.cap.fp ι F x → m' x = m x) :
     ∀ d ∈ caps, d.id ≠ c.id → d.cap.valid T ι F m' := fun d hd hne =>
-  Shared.CapW.valid_congr (k := 8) (by decide) (hv d hd)
+  Typed.CapW.valid_congr (k := 8) (by decide) (hv d hd)
     (fun x hx => (hm x fun hcx => hsep c hc d hd (Ne.symm hne) hex x hcx hx).symm)
 
 end NoCompiler.Generic.Typed

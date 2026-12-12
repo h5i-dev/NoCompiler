@@ -5,7 +5,7 @@ import NoCompiler.Rel.Replacement.Composition.Safe
 # ISA-generic whole-program multi-region replacement
 
 Abstracts the simulation core of `Rel/Replacement/Mixed` and `Rel/Replacement/Mixed/Multi`
-over any ISA with a `Shared.IsaLowering w` (the same interface `Rel/Replacement/Context`
+over any ISA with a `Machine.IsaLowering w` (the same interface `Rel/Replacement/Context`
 already uses for RV64, AArch64, and ARMv7E-M / Thumb-2).
 
 - `MixedMach w`: an abstract machine over `L : IsaLowering w` with `Image`, `Env`, `fetch`,
@@ -23,7 +23,7 @@ already uses for RV64, AArch64, and ARMv7E-M / Thumb-2).
   relations (used to present AArch64 and Thumb-2 theorems directly on `A64.Step` / `Armv7em.Step`).
 -/
 namespace NoCompiler.Rel.Replacement
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 section
 variable {w : Nat} {R X : Type}
@@ -117,7 +117,7 @@ end
 end NoCompiler.Rel.Replacement
 
 namespace NoCompiler.Rel.Replacement.MultiRegion
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
 
 attribute [local instance] IsaLowering.decR
@@ -190,10 +190,10 @@ theorem single_right {σ : Type} {R : σ → σ → Prop} (hdet : Core.Det R (fu
   · exact .step ⟨rfl, hrr⟩ st (.done fun h => hrr (h.1 ▸ st))
 
 /-- The whole `w`-bit address space. -/
-def fullDom (w : Nat) : Shared.Dom w := [(0, 2 ^ w)]
+def fullDom (w : Nat) : Machine.Dom w := [(0, 2 ^ w)]
 
 theorem fullDom_mem {w : Nat} (x : BitVec w) : (fullDom w).mem x := by
-  simp only [fullDom, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+  simp only [fullDom, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
     decide_eq_true_eq]
   simpa using BitVec.isLt x
 
@@ -365,59 +365,59 @@ section
 variable {w : Nat} (M : MixedMach w)
 
 /-- The process runs in domain `P`: pc in `P` and `live`. -/
-def inP (P : Shared.Dom w) (s : M.L.State) : Prop :=
+def inP (P : Machine.Dom w) (s : M.L.State) : Prop :=
   P.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L s) ∧ M.live s
 
 theorem inP_full (s : M.L.State) : inP M (fullDom w) s ↔ M.live s :=
   ⟨fun h => h.2, fun h => ⟨fullDom_mem _, h⟩⟩
 
-theorem inP_ag {P : Shared.Dom w} {Z : BitVec w → Prop} {l r : M.L.State}
+theorem inP_ag {P : Machine.Dom w} {Z : BitVec w → Prop} {l r : M.L.State}
     (ag : AgM M.L Z l r) : inP M P l ↔ inP M P r := by
   unfold inP
   rw [agm_pc ag, M.live_ag ag]
 
 /-- States reached from `s0` by the process running in `P`. -/
-abbrev Reached (E : M.Env) (imgL : M.Image) (P : Shared.Dom w) (s0 l : M.L.State) : Prop :=
+abbrev Reached (E : M.Env) (imgL : M.Image) (P : Machine.Dom w) (s0 l : M.L.State) : Prop :=
   Core.Steps (M.step E imgL) (inP M P) s0 l
 
 /-- A running state in region `D` is at its entry `e`. -/
-def AtEntry (D : Shared.Dom w) (e : BitVec w) (l : M.L.State) : Prop :=
+def AtEntry (D : Machine.Dom w) (e : BitVec w) (l : M.L.State) : Prop :=
   M.live l → D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e
 
 /-- A state outside `D` satisfies `AtEntry D e`. -/
-theorem atEntry_of_out {D : Shared.Dom w} {e : BitVec w} {s : M.L.State}
+theorem atEntry_of_out {D : Machine.Dom w} {e : BitVec w} {s : M.L.State}
     (h : ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L s)) : AtEntry M D e s :=
   fun _ hD => absurd hD h
 
 /-- **H-cfi**: `s0` is in `D` only at `e`, and any step from a reached running state outside `D`
     enters `D` only at `e`. -/
-def CfiHyp (E : M.Env) (imgL : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
-    (D : Shared.Dom w) (e : BitVec w) : Prop :=
+def CfiHyp (E : M.Env) (imgL : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
+    (D : Machine.Dom w) (e : BitVec w) : Prop :=
   AtEntry M D e s0 ∧
     ∀ l l', Reached M E imgL P s0 l → inP M P l → ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) →
       M.step E imgL l l' → AtEntry M D e l'
 
 /-- **H-miss**: every reached running state outside `D` reads no byte of `Z`. -/
-def MissHyp (E : M.Env) (imgL : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
-    (D : Shared.Dom w) (Z : BitVec w → Prop) : Prop :=
+def MissHyp (E : M.Env) (imgL : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
+    (D : Machine.Dom w) (Z : BitVec w → Prop) : Prop :=
   ∀ l, Reached M E imgL P s0 l → inP M P l → ¬ D.mem (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) →
     ∀ i ops, M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) = some i → M.L.lower i = some ops →
       ∀ e ∈ (MOp.run M.L.I ops (M.L.view l)).2, MissesRd Z e
 
 /-- **H-sys**: at a reached handoff, the environment matches states equal modulo `Z`. -/
-def SysHyp (E : M.Env) (imgL imgR : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
+def SysHyp (E : M.Env) (imgL imgR : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
     (Z : BitVec w → Prop) : Prop :=
   ∀ l r l', Reached M E imgL P s0 l → M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) →
     AgM M.L Z l r → M.step E imgL l l' → ∃ r', M.step E imgR r r' ∧ AgM M.L Z l' r'
 
 /-- On a machine with no handoffs (e.g. bare-metal Thumb-2), H-sys holds vacuously. -/
-theorem sysHyp_of_noHandoff {E : M.Env} {imgL imgR : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
+theorem sysHyp_of_noHandoff {E : M.Env} {imgL imgR : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
     {Z : BitVec w → Prop} (hno : ∀ pc, ¬ M.isHandoff imgL pc) :
     SysHyp M E imgL imgR P s0 Z :=
   fun _ _ _ _ hh _ _ => absurd hh (hno _)
 
 /-- **H-safe and H-term** from a `Core.Exec` (e.g. derived from a closed typed program). -/
-theorem safe_term_of_exec {E : M.Env} {img : M.Image} {P : Shared.Dom w} {Q : M.L.State → Prop}
+theorem safe_term_of_exec {E : M.Env} {img : M.Image} {P : Machine.Dom w} {Q : M.L.State → Prop}
     {s0 : M.L.State} (h : Core.Exec (M.step E img) (inP M P) Q s0) :
     FaultFreeS (M.step E img) (inP M P) s0 ∧ TermS (M.step E img) (inP M P) s0 :=
   exec_iff_safe_term.mp (Core.Reach.mono (fun _ h => ⟨h.1, trivial⟩) h)
@@ -425,7 +425,7 @@ theorem safe_term_of_exec {E : M.Env} {img : M.Image} {P : Shared.Dom w} {Q : M.
 /-- **A segment certificate** for one replaced region on machine `M`: domain `D` (shared by both
     images), entry `e`, entry condition `Pre`, and the segment match property modulo `Z`. -/
 structure Seg (E : M.Env) (imgL imgR : M.Image) (Z : BitVec w → Prop) where
-  D : Shared.Dom w
+  D : Machine.Dom w
   e : BitVec w
   Pre : M.L.State → Prop
   matchR : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → AgM M.L Z l r →
@@ -440,13 +440,13 @@ def Seg.Total {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
 
 /-- The union of the regions' domains. -/
 def unionD {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
-    (gs : List (Seg M E imgL imgR Z)) : Shared.Dom w :=
+    (gs : List (Seg M E imgL imgR Z)) : Machine.Dom w :=
   gs.flatMap (·.D)
 
 theorem mem_unionD {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
     {gs : List (Seg M E imgL imgR Z)} {pc : BitVec w} :
     (unionD M gs).mem pc ↔ ∃ g ∈ gs, g.D.mem pc := by
-  simp [unionD, Shared.Dom.mem, List.any_flatMap]
+  simp [unionD, Machine.Dom.mem, List.any_flatMap]
 
 /-- Pairwise the regions' domains are disjoint (or equal). -/
 def Disjoint {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
@@ -454,22 +454,22 @@ def Disjoint {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
   ∀ g ∈ gs, ∀ h ∈ gs, h.D = g.D ∨ ∀ pc, g.D.mem pc → ¬ h.D.mem pc
 
 /-- **H-entry** for every region. -/
-def EntryHyps (E : M.Env) (imgL imgR : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
+def EntryHyps (E : M.Env) (imgL imgR : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
     (Z : BitVec w → Prop) (gs : List (Seg M E imgL imgR Z)) : Prop :=
   ∀ g ∈ gs, ∀ l, Reached M E imgL P s0 l → inP M P l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = g.e → g.Pre l
 
 /-- **H-cfi** for every region. -/
-def CfiHyps (E : M.Env) (imgL imgR : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
+def CfiHyps (E : M.Env) (imgL imgR : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
     (Z : BitVec w → Prop) (gs : List (Seg M E imgL imgR Z)) : Prop :=
   ∀ g ∈ gs, CfiHyp M E imgL P s0 g.D g.e
 
 /-- The relation at segment boundaries: the left state is reached, every region is entered only at
     its entry, and the two states agree modulo `Z`. -/
-abbrev InvMM (E : M.Env) (imgL imgR : M.Image) (P : Shared.Dom w) (s0 : M.L.State)
+abbrev InvMM (E : M.Env) (imgL imgR : M.Image) (P : Machine.Dom w) (s0 : M.L.State)
     (Z : BitVec w → Prop) (gs : List (Seg M E imgL imgR Z)) (l r : M.L.State) : Prop :=
   Reached M E imgL P s0 l ∧ AgM M.L Z l r ∧ ∀ g ∈ gs, AtEntry M g.D g.e l
 
-variable {E : M.Env} {imgL imgR : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
+variable {E : M.Env} {imgL imgR : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
   {Z : BitVec w → Prop} {gs : List (Seg M E imgL imgR Z)}
 
 /-- **The end of a region's run is at every other region's entry.** -/

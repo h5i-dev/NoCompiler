@@ -35,7 +35,7 @@ segment (no ELF layout or `PT_LOAD` change):
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Rel.Replacement.MultiRegion
 
 variable {w : Nat}
@@ -91,14 +91,14 @@ theorem run_narrow {σ : Type} {S : σ → σ → Prop} {D1 D2 : σ → Prop} {a
 
 /-- Membership in a two-range non-contiguous domain `[(lo1, n1), (lo2, n2)]`. -/
 theorem dom_mem_pair {lo1 lo2 x : BitVec w} {n1 n2 : Nat} :
-    Shared.Dom.mem ([(lo1, n1), (lo2, n2)] : Shared.Dom w) x ↔
+    Machine.Dom.mem ([(lo1, n1), (lo2, n2)] : Machine.Dom w) x ↔
       (x - lo1).toNat < n1 ∨ (x - lo2).toNat < n2 := by
-  simp [Shared.Dom.mem]
+  simp [Machine.Dom.mem]
 
 /-- Membership in an appended non-contiguous domain `D1 ++ D2`. -/
-theorem dom_mem_append {D1 D2 : Shared.Dom w} {x : BitVec w} :
+theorem dom_mem_append {D1 D2 : Machine.Dom w} {x : BitVec w} :
     (D1 ++ D2).mem x ↔ D1.mem x ∨ D2.mem x := by
-  simp [Shared.Dom.mem, List.any_append]
+  simp [Machine.Dom.mem, List.any_append]
 
 /-- **Generic identity-suffix simulation**: if along a finished original run `l →* l'` inside `D`,
     every visited state `u ∈ inP M D` fetches the exact same instruction in `imgL` and `imgR`,
@@ -106,7 +106,7 @@ theorem dom_mem_append {D1 D2 : Shared.Dom w} {x : BitVec w} :
     with `l` modulo `Z`, `imgR` matches the run step-for-step inside `D` ending at `r'` with
     `AgM M.L Z l' r'`. -/
 theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
-    {D : Shared.Dom w} {Z : BitVec w → Prop} {l r l' : M.L.State}
+    {D : Machine.Dom w} {Z : BitVec w → Prop} {l r l' : M.L.State}
     (runL : Core.Run (M.step E imgL) (inP M D) l l')
     (hfetch : ∀ u, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
       M.fetch imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u) = M.fetch imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L u))
@@ -137,7 +137,7 @@ theorem run_congr_suffix (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     (typically `slot ++ placement`) from a jump sequence `r →* rT` inside `D` and a region match
     from `(l, rT)` at `(e, T)`. -/
 def Seg.ofOutOfPlace (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
-    (D : Shared.Dom w) (e T : BitVec w) (Pre : M.L.State → Prop)
+    (D : Machine.Dom w) (e T : BitVec w) (Pre : M.L.State → Prop)
     (hjump : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → AgM M.L Z l r →
       ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧ NoCompiler.Rel.Replacement.Ctx.pcOf M.L rT = T ∧
         ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
@@ -160,7 +160,7 @@ def Seg.ofOutOfPlace (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : Bi
       `run_congr_suffix` (`hpost_ag` lifts `AgM` to `Post`, so zone-0 and zone-`N` share one
       proof). -/
 theorem hotPatch_match (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
-    {D : Shared.Dom w} {Z : BitVec w → Prop}
+    {D : Machine.Dom w} {Z : BitVec w → Prop}
     {Guard : M.L.State → Prop} {Post : M.L.State → M.L.State → Prop}
     {l r l' : M.L.State}
     (hpost_ag : ∀ u v, AgM M.L Z u v → Post u v)
@@ -191,7 +191,7 @@ theorem hotPatch_match (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
 /-- **Hot-patch segment certificate (zone 0)**: instantiates `hotPatch_match` with
     `Post := AgM M.L Z` into a `Generic.Seg` for `refineMM`. -/
 def Seg.ofHotPatch (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitVec w → Prop}
-    (D : Shared.Dom w) (e : BitVec w) (Pre Guard : M.L.State → Prop)
+    (D : Machine.Dom w) (e : BitVec w) (Pre Guard : M.L.State → Prop)
     (hmatch : ∀ l r, M.live l → NoCompiler.Rel.Replacement.Ctx.pcOf M.L l = e → Pre l → AgM M.L Z l r →
       ∀ l', Core.Run (M.step E imgL) (inP M D) l l' →
       ∃ rT, Core.Steps (M.step E imgR) (inP M D) r rT ∧
@@ -220,8 +220,8 @@ def Seg.ofHotPatch (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image} {Z : BitV
     the original image). -/
 theorem sysHyp_of_localG_reached (M : MixedMach w)
     {envStep : M.Env → M.L.State → M.L.State}
-    {E : M.Env} {imgL imgR : M.Image} {P : Shared.Dom w} {s0 : M.L.State}
-    {foot : M.L.State → BitVec w → Prop} {Z : BitVec w → Prop} {D : Shared.Dom w}
+    {E : M.Env} {imgL imgR : M.Image} {P : Machine.Dom w} {s0 : M.L.State}
+    {foot : M.L.State → BitVec w → Prop} {Z : BitVec w → Prop} {D : Machine.Dom w}
     (hstepH : ∀ l l', M.isHandoff imgL (NoCompiler.Rel.Replacement.Ctx.pcOf M.L l) → M.step E imgL l l' →
       M.live l ∧ l' = envStep E l)
     (hmkH : ∀ r, M.isHandoff imgR (NoCompiler.Rel.Replacement.Ctx.pcOf M.L r) → M.live r →
@@ -245,7 +245,7 @@ end NoCompiler.Deployment.RV64.OutOfPlace
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace.Zone
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks regionChecks_sound regionDL regionDR
   outsAll agree_of_obs run_regs0)
 open NoCompiler.Deployment.RV64
@@ -335,7 +335,7 @@ theorem regionSegOutOfPlace {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Wo
       rfl (run_regs0 run) hr1_0 hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (RV64.Lower.view l') (RV64.Lower.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Shared.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hpR' : fR.sig.Pre T a.1 a.2 lR := hpR
@@ -665,7 +665,7 @@ end NoCompiler.Deployment.RV64.OutOfPlace.Zone
 
 namespace NoCompiler.Deployment.AArch64.OutOfPlace
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Deployment.AArch64.Scan
 open NoCompiler.Deployment.RV64.OutOfPlace
@@ -697,7 +697,7 @@ theorem b_step {E : SysEnv} {img : A64Image} {fromPc toPc : Word} {r : Arm64.Sta
       obtain ⟨ops, hlow, hsf⟩ :=
         NoCompiler.Rel.Replacement.MultiRegion.lowerOk_spec (L := A64.Lower.isa)
           (show NoCompiler.Rel.Replacement.MultiRegion.lowerOk A64.Lower.isa (.b off) = true from rfl)
-      have ⟨hiok, hexec⟩ := A64.Lower.checkFlow_sound hl (Shared.Perm.top 64)
+      have ⟨hiok, hexec⟩ := A64.Lower.checkFlow_sound hl (Machine.Perm.top 64)
         (show A64.Lower.checkFlow (.b off) r.pc toPc = true by
           rw [A64.Lower.checkFlow_b, hpc, hb]; exact beq_self_eq_true _)
       left
@@ -720,7 +720,7 @@ private theorem run_top_of_perm {c : Code} {P : Perm} {D : Dom} {s t : Arm64.Sta
 theorem run_stepM_of_a64 {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB img c = true)
     (hpure : noFlagsAuxCode c = true) {s t : Arm64.State}
     (hal : (s.pc - c.base).toNat % 4 = 0)
-    (hret : ¬ Shared.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
+    (hret : ¬ Machine.Dom.mem [(c.base, 4 * c.words.size)] (s.regs.read 30#5))
     (run : A64.Rel.Run c [(c.base, 4 * c.words.size)] s t) :
     Core.Run (stepM E img) (inP [(c.base, 4 * c.words.size)]) s t := by
   induction run with
@@ -728,7 +728,7 @@ theorem run_stepM_of_a64 {E : SysEnv} {img : A64Image} {c : Code} (hb : bindB im
   | @step u v _ hu st rest ih =>
     have stM : stepM E img u v := stepM_of_step_a64 hb hu.1 hal st
     have ⟨_, _, _, hlr1, halV⟩ := noFlagsAux_step hpure st hret
-    by_cases hv : Shared.Dom.mem [(c.base, 4 * c.words.size)] v.pc
+    by_cases hv : Machine.Dom.mem [(c.base, 4 * c.words.size)] v.pc
     · exact .step hu stM (ih (halV hv) (hlr1 ▸ hret))
     · cases rest with
       | done hdone => exact .step hu stM (.done hdone)
@@ -778,14 +778,14 @@ def typedSegOutOfPlace {E : SysEnv} {imgL imgR : A64Image} {Z : Word → Prop}
         intro x hx hmem
         have hmemD : D.mem x := dom_mem_append.mpr (.inl (by
           rw [hDL]
-          simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+          simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
           exact hmem))
         exact hprotD x hx hmemD
       have hprotR' : A64.Protected codeR ((A64.Sig.spec fnL.sig T).perm a l) := by
         intro x hx hmem
         have hmemD : D.mem x := dom_mem_append.mpr (.inr (by
           rw [hDR]
-          simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+          simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
           exact hmem))
         exact hprotD x hx hmemD
       have hokL := htL

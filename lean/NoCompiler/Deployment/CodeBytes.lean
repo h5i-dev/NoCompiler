@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.Image
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 /-!
 # Code images as bytes, bound to an ELF image (ISA-free part of the code-image binding)
@@ -16,7 +16,7 @@ their `Loaded` predicates (docs/deployment.md).
 relocation assumption (statement-audit category `l2-relocation`) or proves it.
 -/
 namespace NoCompiler.Deployment.Image
-open NoCompiler.Shared (Byte)
+open NoCompiler.Machine (Byte)
 
 /-- Code bytes at a link-time base address. -/
 structure CodeBytes where
@@ -80,18 +80,18 @@ theorem unitBytes_length (n v : Nat) : (unitBytes n v).length = n := by simp [un
 theorem readLE_unitBytes {m : BitVec w → Byte} {a : BitVec w} :
     ∀ {n v : Nat}, v < 256 ^ n →
       (∀ j < n, m (a + BitVec.ofNat w j) = (UInt8.ofNat (v / 256 ^ j)).toBitVec) →
-      NoCompiler.Shared.readLE m a n = v
-  | 0, v, hv, _ => by simp at hv; simp [NoCompiler.Shared.readLE, hv]
+      NoCompiler.Machine.readLE m a n = v
+  | 0, v, hv, _ => by simp at hv; simp [NoCompiler.Machine.readLE, hv]
   | n + 1, v, hv, h => by
-    simp only [NoCompiler.Shared.readLE]
+    simp only [NoCompiler.Machine.readLE]
     have h0 := h 0 (by omega)
     rw [show BitVec.ofNat w 0 = 0 from rfl, Nat.pow_zero, Nat.div_one] at h0
     rw [show a + (0 : BitVec w) = a from by simp] at h0
-    have rest : NoCompiler.Shared.readLE m (a + 1) n = v / 256 := by
+    have rest : NoCompiler.Machine.readLE m (a + 1) n = v / 256 := by
       apply readLE_unitBytes (by rw [Nat.pow_succ] at hv; omega)
       intro j hj
       have := h (j + 1) (by omega)
-      rw [NoCompiler.Shared.add_one_add_ofNat, Nat.add_comm 1 j, this, Nat.div_div_eq_div_mul,
+      rw [NoCompiler.Machine.add_one_add_ofNat, Nat.add_comm 1 j, this, Nat.div_div_eq_div_mul,
         Nat.mul_comm, ← Nat.pow_succ]
     rw [h0, rest]
     show (UInt8.ofNat v).toNat + 256 * (v / 256) = v

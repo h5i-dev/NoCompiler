@@ -18,7 +18,7 @@ original from its typed certificate; `hreg` from the region checkers (`RegionRef
 the environment (L4: `Coupled`).
 -/
 namespace NoCompiler.Rel.Replacement.Safe
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.Ctx (pcOf)
 
 variable {w : Nat} {L : IsaLowering w}

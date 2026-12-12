@@ -74,7 +74,7 @@ theorem regionD : regionDL Person.RqFastL4.fnL [] = DL := by decide +kernel
 
 /-- The end of a run reached at a pc outside `DL` is the run's last state. -/
 theorem runN_out {u0 : Nat → Word → Word → Word → Word} {c : Code} {m : Nat} {s f : State}
-    (h : RunN (M := NoCompiler.ISA.RV64.Rel.Lowered.machU u0) c DL m s f) (hpc : ¬ Shared.Dom.mem DL s.pc) : f = s := by
+    (h : RunN (M := NoCompiler.ISA.RV64.Rel.Lowered.machU u0) c DL m s f) (hpc : ¬ Machine.Dom.mem DL s.pc) : f = s := by
   cases h with
   | done _ => rfl
   | step hd _ _ => exact absurd hd.1 hpc
@@ -98,7 +98,7 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
   have hret : (NoCompiler.ISA.RV64.Rel.Lowered.machU u).retOk ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).reg (st0 a b x) 1) := by
     show aligned (Rel.regN (st0 a b x) 1) 4
     rw [h1]; decide
-  have hout : ¬ Shared.Dom.mem DL 0 := by decide
+  have hout : ¬ Machine.Dom.mem DL 0 := by decide
   let ρ0 : Env := ⟨fun r => Rel.regN (st0 a b x) r, fun _ _ => 0, fun _ _ => 0, u⟩
   -- the original's run, by its contract
   obtain ⟨Pl, hPl, -, hsl⟩ := rqL_sem u hu6
@@ -107,7 +107,7 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
   obtain ⟨ul, ml, hul, -, -, hpcl, -, hregl, -⟩ :=
     hsl (st0 a b x) l' nl rfl rfl hret (hPl ρ0 (.var 10) (.var 11) (.var 12) rfl) hnl
   have hl'u : l' = ul := runN_out hul (by
-    show ¬ Shared.Dom.mem DL ul.pc
+    show ¬ Machine.Dom.mem DL ul.pc
     have : ul.pc = Rel.regN (st0 a b x) 1 := hpcl
     rw [this, h1]; exact hout)
   have hL := hregl 10 (by decide)
@@ -118,7 +118,7 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
   obtain ⟨ur, mr, hur, -, -, hpcr, -, hregr, -⟩ :=
     hsr (st0 a b x) r' nr rfl rfl hret (hPr ρ0 (.var 10) (.var 11) (.var 12) rfl) hnr
   have hr'u : r' = ur := runN_out hur (by
-    show ¬ Shared.Dom.mem DL ur.pc
+    show ¬ Machine.Dom.mem DL ur.pc
     have : ur.pc = Rel.regN (st0 a b x) 1 := hpcr
     rw [this, h1]; exact hout)
   have hR := hregr 10 (by decide)

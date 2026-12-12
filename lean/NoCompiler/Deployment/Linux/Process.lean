@@ -171,7 +171,7 @@ theorem hardware_projection {OS : Type} {img : RV64Mixed.Image}
   cases step with
   | hardware _ _ _ _ hw =>
     cases resultEq
-    exact ⟨hw.mono (Shared.Perm.le_top _), rfl⟩
+    exact ⟨hw.mono (Machine.Perm.le_top _), rfl⟩
   | syscall fetch _ _ _ => exact (ordinary fetch).elim
 
 /-- Coverage quantifies over every reachable live configuration and prohibits

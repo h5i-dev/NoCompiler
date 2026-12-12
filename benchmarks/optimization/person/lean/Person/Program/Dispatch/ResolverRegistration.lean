@@ -162,7 +162,7 @@ theorem conv_insert_guard {OS : Type} {img : RV64Mixed.Image}
   have aCount : loadVal .lw a.cpu.integer.mem (a.cpu.integer.reg 2 + 528) = BitVec.ofNat 64 n := by
     rw [aEq, State.setPc_reg, State.setPc_mem]
     have c : readLE s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) 4 < 2^32 :=
-      Shared.readLE_lt _ _ 4
+      Machine.readLE_lt _ _ 4
     have low : (BitVec.ofNat 64 n).toNat = n := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64)]
     have raw : readLE s.cpu.integer.mem (s.cpu.integer.reg 2 + 528) 4 = n := by

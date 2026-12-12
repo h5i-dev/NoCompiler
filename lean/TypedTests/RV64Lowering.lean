@@ -6,7 +6,7 @@ states, each checked against the value the RV64 semantics gives and against `exe
 -/
 namespace TypedTests.RV64Lowering
 
-open NoCompiler NoCompiler.Shared
+open NoCompiler NoCompiler.Machine
 
 /-- Little-endian bytes 0x11, 0x22, … from address 0x2000; 0xee elsewhere. -/
 private def mem0 : Word → NoCompiler.Byte := fun a =>

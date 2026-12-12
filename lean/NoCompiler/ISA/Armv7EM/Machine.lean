@@ -1,6 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Isa
 import NoCompiler.Core.Reach
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 /-
 ARMv7E-M / Thumb-2 architectural machine state, permissions, execution semantics, and step
@@ -35,23 +35,23 @@ def aligned32 (a : Addr32) (n : Nat) : Prop := a.toNat % n = 0
 instance (a : Addr32) (n : Nat) : Decidable (aligned32 a n) :=
   inferInstanceAs (Decidable (a.toNat % n = 0))
 
-/-- Regions, permissions and code domains are the shared 32-bit ones (`isa/shared/NoCompiler/Shared/Mem.lean`). -/
-abbrev Region32 := Shared.Region 32
-abbrev Perm32 := Shared.Perm 32
-abbrev Dom32 := Shared.Dom 32
+/-- Regions, permissions and code domains are the shared 32-bit ones (`isa/shared/NoCompiler/Machine/Memory/Basic.lean`). -/
+abbrev Region32 := Machine.Region 32
+abbrev Perm32 := Machine.Perm 32
+abbrev Dom32 := Machine.Dom 32
 
 namespace Perm32
-abbrev top : Perm32 := Shared.Perm.top 32
+abbrev top : Perm32 := Machine.Perm.top 32
 
-theorem top_readable (x : Addr32) : top.readable x := Shared.Perm.top_readable x
-theorem top_writable (x : Addr32) : top.writable x := Shared.Perm.top_writable x
-theorem top_canRead (a : Addr32) (n : Nat) : top.canRead a n := Shared.Perm.top_canRead a n
-theorem top_canWrite (a : Addr32) (n : Nat) : top.canWrite a n := Shared.Perm.top_canWrite a n
+theorem top_readable (x : Addr32) : top.readable x := Machine.Perm.top_readable x
+theorem top_writable (x : Addr32) : top.writable x := Machine.Perm.top_writable x
+theorem top_canRead (a : Addr32) (n : Nat) : top.canRead a n := Machine.Perm.top_canRead a n
+theorem top_canWrite (a : Addr32) (n : Nat) : top.canWrite a n := Machine.Perm.top_canWrite a n
 end Perm32
 
 /-! ## Little-endian 32-bit memory helpers -/
 
-export Shared (readLE writeLE writeLE_other readLE_congr readLE_writeLE_same)
+export Machine (readLE writeLE writeLE_other readLE_congr readLE_writeLE_same)
 
 def read8 (m : Addr32 → Byte) (a : Addr32) : Word32 := BitVec.ofNat 32 (readLE m a 1)
 def read16 (m : Addr32 → Byte) (a : Addr32) : Word32 := BitVec.ofNat 32 (readLE m a 2)
@@ -354,8 +354,8 @@ theorem InstrOk.mono {prof : Profile} {P Q : Perm32} (h : P.le Q) {i : Instr} {s
   cases hacc : access prof i s with
   | none => rw [hacc] at hi; exact hi
   | pure => trivial
-  | rd a n => rw [hacc] at hi; exact Shared.Perm.canRead_mono h hi
-  | wr a n => rw [hacc] at hi; exact Shared.Perm.canWrite_mono h hi
+  | rd a n => rw [hacc] at hi; exact Machine.Perm.canRead_mono h hi
+  | wr a n => rw [hacc] at hi; exact Machine.Perm.canWrite_mono h hi
 
 def extendWord (x : Word32) (signed half : Bool) (rot : Nat) (carry : Bool) : Word32 :=
   let (rotated, _) := shiftC x .ror rot carry

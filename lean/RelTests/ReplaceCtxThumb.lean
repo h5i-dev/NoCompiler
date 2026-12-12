@@ -18,7 +18,7 @@ Negatives: the programs differ at a covered pc; the entry does not make `r0` agr
 claims `r1`, which the shared code does not establish.
 -/
 namespace RelTests.ReplaceCtxThumb
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Armv7em NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Armv7em NoCompiler.Logic
 
 abbrev L : IsaLowering 32 := Lower.isa Profile.base
 

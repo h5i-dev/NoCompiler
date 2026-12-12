@@ -82,7 +82,7 @@ theorem zoneMem_M {z : Nat} {ρ : Env} {s t : State} (hz : z < 2 ^ 64) (h8 : z %
       BitVec.ofNat 64 (readLE t.mem (ρ.w 2 - BitVec.ofNat 64 z + BitVec.ofNat 64 (8 * i)) 8))
     (ht : ∀ x, ¬ (Spec.stackRegion s z).mem x → t.mem x = s.mem x) :
     (zoneMem z (.mvar 0)).M ρ = t.mem :=
-  zoneMem_eq hz h8 hw (by simpa only [Tm.M_mvar, hm, hsp, Spec.stackRegion, Shared.Region.mem] using ht)
+  zoneMem_eq hz h8 hw (by simpa only [Tm.M_mvar, hm, hsp, Spec.stackRegion, Machine.Region.mem] using ht)
 
 /-- The RV64 checker on Gen: entry sides `entrySide eL` and `X.rightEntryZ eR`, the return
     observations of the certificate, no further kept registers. -/
@@ -256,7 +256,7 @@ theorem checkWith_soundZ {dec : Path → Tm → Option Bool} (hdec : DecSound de
   by_cases z0 : X.entryZone = 0
   · -- no zone: the memories are equal, the entry valuation
     have tm : t.mem = s.mem := funext fun x => zt.mem x (by
-      simp [Spec.stackRegion, Shared.Region.mem, z0])
+      simp [Spec.stackRegion, Machine.Region.mem, z0])
     have hm : (zoneMem X.entryZone (.mvar X.entryMemR)).M (entryEnv s) = t.mem := by
       rw [z0, tm]; rfl
     exact checkWith_sound_env (decLem_sound hdec) hck hpc hent uni zt (fun _ _ => rfl) rfl rfl hm
@@ -366,7 +366,7 @@ theorem Exec.run_exists {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s 
   | step hd hex _ ih =>
     obtain ⟨s₁, h₁⟩ := hex
     obtain ⟨s', hr, hq⟩ := ih s₁ h₁
-    exact ⟨s', .step hd (h₁.mono (Shared.Perm.le_top _)) hr, hq⟩
+    exact ⟨s', .step hd (h₁.mono (Machine.Perm.le_top _)) hr, hq⟩
 
 theorem Exec.run_all {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s : State}
     (h : Exec c P D Q s) : ∀ s', Run c D s s' → Q s' := by

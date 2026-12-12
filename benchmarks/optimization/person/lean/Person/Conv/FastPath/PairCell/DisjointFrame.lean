@@ -52,7 +52,7 @@ theorem typed_load_of_cell_frame {s : State} {ρ : Env} {T : Typed.TokEnv}
       (∀ c ∈ [c0R, c1R], c.W ρ ≠ x) → after x = before x) :
     loadVal op after addr = loadVal op before addr := by
   apply NoCompiler.Rel.loadVal_congr op
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro byte hbyte
   obtain ⟨scratch, stores⟩ :=
     typed_read_misses_stores pre layout facts output stack count cap different (read byte hbyte)

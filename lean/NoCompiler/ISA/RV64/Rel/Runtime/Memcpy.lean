@@ -1,5 +1,5 @@
 import NoCompiler.Deployment.Link.ImageStep
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 import NoCompiler.ISA.RV64.Mem
 import NoCompiler.Typed.Checker.Soundness.Ret
 
@@ -82,7 +82,7 @@ theorem WordLeaf.run {c : Code} {entry : Word} {P : Perm} {D : Dom} {s : State}
     simp only [exec, jumpTo, address, ite_eq_left access.returnAligned] <;> rfl
   rw [third, Reach.opt_some]
   refine .done ⟨.inl returnOutside, rfl, live, rfl, ?_, ?_, ?_, rfl⟩
-  · have bound := Shared.readLE_lt s.mem (s.reg 11) 4
+  · have bound := Machine.readLE_lt s.mem (s.reg 11) 4
     have exactWord : v.toNat = readLE s.mem (s.reg 11) 4 := by
       unfold v
       change (BitVec.ofNat 64 (readLE s.mem (s.reg 11) 4)).toNat = _

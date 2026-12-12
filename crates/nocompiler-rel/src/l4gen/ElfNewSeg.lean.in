@@ -53,7 +53,7 @@ theorem region_mem (pc : Word) :
 
 theorem disj_LR (pc : Word) : (regionDL fnL []).mem pc → ¬ (regionDR fnR []).mem pc := by
   rw [regionL_eq, regionR_eq]
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
   bv_omega
 
 /-- Below the text's end the two readers differ only at the jump. -/
@@ -84,7 +84,7 @@ theorem hfetchD (pc : Word) (h : ¬ D.mem pc) : imgL.fetch pc = imgR.fetch pc :=
       bv_omega]
     decide +kernel
   · intro hc; apply h
-    simp only [D, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+    simp only [D, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
 @PART:NewSegBytes@
 /-- The call sites targeting the region's entry (found by `l4gen`). -/
 def callSites : List Word := @SITES@

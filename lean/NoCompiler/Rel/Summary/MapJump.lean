@@ -33,8 +33,8 @@ theorem rebase_M (ρ : Env) (X : Tm) (y : Word) : ∀ t : Tm, (stores t).all (·
     simp only [stores, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
     have ih := rebase_M ρ X y m h.2
     simp only [rebase, Tm.M_st, covers, stores, List.any_cons, Bool.or_eq_true, decide_eq_true_eq]
-    rw [NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (by omega),
-      NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (by omega)]
+    rw [NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (by omega),
+      NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (by omega)]
     by_cases hy : (y - a.W ρ).toNat < w
     · simp only [hy, ite_true, true_or]
     · simp only [hy, ite_false, false_or]
@@ -251,7 +251,7 @@ theorem MapSpec.read_miss {d : Nat} {oA : Rel.Side} {P : Path} {ρ : Env}
     exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.le_add_left size base) endFits)
   have endNat : ((J.subT oA J.endT).W ρ).toNat = base + size := by
     rw [endValue, BitVec.toNat_add, sizeExact, Nat.mod_eq_of_lt endFits]
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   have bounds := J.missOk_byte dec hdec miss hP hi
   change (a.W ρ + BitVec.ofNat 64 i).toNat < ((J.subT oA J.base).W ρ).toNat ∨

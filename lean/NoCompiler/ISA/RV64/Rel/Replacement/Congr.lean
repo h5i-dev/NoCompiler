@@ -11,7 +11,7 @@ code bytes: a candidate region whose permission misses them runs the same from b
 -/
 namespace NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Shared NoCompiler.Logic
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine NoCompiler.Logic
 
 section
 variable {w : Nat} {R X : Type} [DecidableEq R]
@@ -160,7 +160,7 @@ theorem run_congrZ {c : Code} {P : Perm} {Z : Word → Prop} {D : Dom} {Q : Stat
       have stP : Step c P u u1 := Step.restrict h1 st
       obtain ⟨t1, st1, ag1⟩ := step_congrZ hP stP (hne u hin) ag
       obtain ⟨t', run', ag'⟩ := ih (hall u1 stP) ag1
-      exact ⟨t', .step ((agz_inDom ag).mp hin) (st1.mono (Shared.Perm.le_top P)) run', ag'⟩
+      exact ⟨t', .step ((agz_inDom ag).mp hin) (st1.mono (Machine.Perm.le_top P)) run', ag'⟩
 
 /-! ## Regions -/
 

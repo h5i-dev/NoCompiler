@@ -1,8 +1,8 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 namespace TypedTests.MOpHandoff
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 private abbrev St := MState 8 Unit Unit
 

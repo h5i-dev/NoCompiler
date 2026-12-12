@@ -16,7 +16,7 @@ context's region hypothesis, and `match_run` gives: from related entries (only `
 final `r2` agree (`ctx_region_match`).
 -/
 namespace RelTests.ReplaceCtxRegion
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement RelTests.ReplaceCtx
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement RelTests.ReplaceCtx
 
 def codeL : BitVec 8 → Option TI
   | 0 => some (.addi 3 0 1)

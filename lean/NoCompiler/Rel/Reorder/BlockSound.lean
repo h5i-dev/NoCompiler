@@ -9,7 +9,7 @@ keeps the entry registers, the uninterpreted functions and every memory name but
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Machine
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)
@@ -71,7 +71,7 @@ theorem keep_exit {mu mE : Mem} {a v : Word} (hv : readLE mu a 8 = v.toNat)
     (hfr : ∀ x, (x - a).toNat < 8 → mE x = mu x) : writeLE mE a v.toNat 8 = mE := by
   have hr : readLE mE a 8 = v.toNat := by
     rw [← hv]
-    exact Shared.readLE_congr fun i hi => hfr _ (by
+    exact Machine.readLE_congr fun i hi => hfr _ (by
       rw [show a + BitVec.ofNat 64 i - a = BitVec.ofNat 64 i by bv_omega, BitVec.toNat_ofNat]
       exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hi)
   funext x

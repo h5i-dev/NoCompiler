@@ -1,13 +1,13 @@
 import NoCompiler.ISA.Armv7EM.Spec
-import NoCompiler.Typed.Lang
-import NoCompiler.Shared.Cap
+import NoCompiler.Typed.Language.Basic
+import NoCompiler.Typed.Semantics.CapabilityW
 
 /-
 The 32-bit meaning ⟦σ⟧ of a typed signature (`NoCompiler.Typed.Sig`) on ARMv7E-M under AAPCS32.
 
 Reuses `Logic.IExpr`, `Logic.Constr`, `Typed.Cap`, `Typed.Borrow`, `Typed.Sig` directly, while
 interpreting register values modulo `2^32` (`HasInt32`) and capabilities over 32-bit byte regions
-(`Region32`, `base + len ≤ 2^32`, 4-byte word fields / 1-byte fields): `Shared.CapW` at
+(`Region32`, `base + len ≤ 2^32`, 4-byte word fields / 1-byte fields): `Typed.CapW` at
 `w = 32`, `k = 4`, the same definitions as RV64 and AArch64 at 64 bits.
 
 Part of the trusted base of an ARMv7E-M typed proof.
@@ -20,25 +20,25 @@ def HasInt32 (ι : Val) (w : Word32) (e : IExpr) : Prop :=
   (w.toNat : Int) % 2 ^ 32 = e.eval ι % 2 ^ 32
 
 /-- Token meaning over 32-bit memory. -/
-abbrev TokDef32 := Shared.TokDefW 32
-abbrev TokEnv32 := Shared.TokEnvW 32
-abbrev TokFp32 := Shared.TokFpW 32
+abbrev TokDef32 := Typed.TokDefW 32
+abbrev TokEnv32 := Typed.TokEnvW 32
+abbrev TokFp32 := Typed.TokFpW 32
 
 def regOfTyped (r : NoCompiler.Reg) : Reg4 :=
   ⟨r.val % 16, Nat.mod_lt _ (by decide)⟩
 
-/-- Kept by name for `Sound/Main` (which unfolds it); `capValid32_eq` is `Shared.CapW.valid 4`. -/
+/-- Kept by name for `Sound/Main` (which unfolds it); `capValid32_eq` is `Typed.CapW.valid 4`. -/
 def capValid32 (T : TokEnv32) (ι : Val) (F : TokFp32) (m : Addr32 → Byte) (c : Cap) : Prop :=
   c.guard.holds ι →
     match c.kind with
     | .bytes b =>
       0 ≤ b.base.eval ι ∧ 0 ≤ b.len.eval ι ∧ b.base.eval ι + b.len.eval ι ≤ 2 ^ 32 ∧
-        (∀ f ∈ b.fields, Shared.CapW.fieldHolds 4 ι m b f) ∧
-        (b.heap = true → (T Shared.heapTok).unit (F Shared.heapTok) (Shared.CapW.bytesRegion 32 ι b))
+        (∀ f ∈ b.fields, Typed.CapW.fieldHolds 4 ι m b f) ∧
+        (b.heap = true → (T Typed.heapTok).unit (F Typed.heapTok) (Typed.CapW.bytesRegion 32 ι b))
     | .token t => (T t).inv (F t) m
 
 theorem capValid32_eq (T : TokEnv32) (ι : Val) (F : TokFp32) (m : Addr32 → Byte) (c : Cap) :
-    capValid32 T ι F m c = Shared.CapW.valid 4 T ι F m c := rfl
+    capValid32 T ι F m c = Typed.CapW.valid 4 T ι F m c := rfl
 
 namespace Sig32
 variable (σ : Typed.Sig)
@@ -48,23 +48,23 @@ def RegsHave (ι : Val) (s : State) (rs : List (NoCompiler.Reg × IExpr)) : Prop
 
 def Pre (T : TokEnv32) (ι : Val) (F : TokFp32) (s : State) : Prop :=
   RegsHave ι s σ.inRegs ∧ σ.pre.holds ι ∧
-    (∀ c ∈ σ.entryCaps, capValid32 T ι F s.mem c) ∧ Shared.CapW.Separated ι F (σ.entryCaps) ∧
-    (∀ c ∈ σ.entryCaps, ∀ x, Shared.CapW.fp ι F c x → ¬ (Spec.stackRegion s σ.stack).mem x) ∧
+    (∀ c ∈ σ.entryCaps, capValid32 T ι F s.mem c) ∧ Typed.CapW.Separated ι F (σ.entryCaps) ∧
+    (∀ c ∈ σ.entryCaps, ∀ x, Typed.CapW.fp ι F c x → ¬ (Spec.stackRegion s σ.stack).mem x) ∧
     σ.stack ≤ (s.reg Reg4.sp).toNat
 
 def Post (T : TokEnv32) (ι : Val) (F : TokFp32) (s s' : State) : Prop :=
   ∃ ι' : Val, ∃ F' : TokFp32, (∀ x, x ∉ σ.outVars → ι' x = ι x) ∧
     RegsHave ι' s' σ.outRegs ∧ σ.post.holds ι' ∧
-    (∀ c ∈ σ.exitCaps, capValid32 T ι' F' s'.mem c) ∧ Shared.CapW.Separated ι' F' (σ.exitCaps) ∧
-    (∀ c ∈ σ.fresh, ∀ x, Shared.CapW.fp ι' F' c x → Shared.SigW.pool σ ι F x) ∧
-    (∀ r, (T Shared.heapTok).unit (F Shared.heapTok) r → (∀ x, r.mem x → ¬ Shared.SigW.pool σ ι F x ∧
-      ¬ (Spec.stackRegion s σ.stack).mem x) → (T Shared.heapTok).unit (F' Shared.heapTok) r)
+    (∀ c ∈ σ.exitCaps, capValid32 T ι' F' s'.mem c) ∧ Typed.CapW.Separated ι' F' (σ.exitCaps) ∧
+    (∀ c ∈ σ.fresh, ∀ x, Typed.CapW.fp ι' F' c x → Typed.SigW.pool σ ι F x) ∧
+    (∀ r, (T Typed.heapTok).unit (F Typed.heapTok) r → (∀ x, r.mem x → ¬ Typed.SigW.pool σ ι F x ∧
+      ¬ (Spec.stackRegion s σ.stack).mem x) → (T Typed.heapTok).unit (F' Typed.heapTok) r)
 
 def spec (T : TokEnv32) : Spec (Val × TokFp32) where
   pre a s := Pre σ T a.1 a.2 s
   post a s s' := Post σ T a.1 a.2 s s'
-  reads a _ := Shared.SigW.readRegions σ a.1 a.2
-  writes a _ := Shared.SigW.writeRegions σ a.1 a.2
+  reads a _ := Typed.SigW.readRegions σ a.1 a.2
+  writes a _ := Typed.SigW.writeRegions σ a.1 a.2
   stack := σ.stack
 
 end Sig32

@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.AccessFlow
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic
+open Machine Generic
 
 inductive PairPhase
   | first

@@ -81,7 +81,7 @@ end NoCompiler.Deployment.RV64
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf regionDL regionDR)
 
 /-- **A typed region checked with goals proved by hand gives its region equivalence**, observing
@@ -131,7 +131,7 @@ theorem regionEqV_typedH {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {hs : Hand
       rfl (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 run) (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 hr1) hob
   have h1' : MAgree (outsV X) (fun _ => true) (fun _ => False)
       (RV64.Lower.view l') (RV64.Lower.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Shared.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR : fR.sig.Pre T a.1 a.2 l :=
     Typed.Sig.pre_of_regs hmf (sigWeaker_sound hw hpa l.pc) fun _ => rfl

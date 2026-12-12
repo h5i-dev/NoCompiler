@@ -194,7 +194,7 @@ private theorem reset_in_table : (fnReset, resetDom) ∈ resetTable := by
   simp [resetTable, progReset, Prog.frameTable, resetDom, frameLib, Fn.domIn, fnCopy]
 
 private theorem reset_covers :
-    ∀ g ∈ resetTable.map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] resetDom := by
+    ∀ g ∈ resetTable.map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] resetDom := by
   intro g hg pc hpc
   have hg' : g = fnReset ∨ g = fnCopy := by
     simpa [resetTable, progReset, Prog.frameTable] using hg
@@ -204,8 +204,8 @@ private theorem reset_covers :
 
 private theorem reset_disjoint :
     ∀ a ∈ resetTable.map Prod.fst, ∀ b ∈ resetTable.map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc := by
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc := by
   intro a ha b hb hne pc hpa hpb
   have ha' : a = fnReset ∨ a = fnCopy := by
     simpa [resetTable, progReset, Prog.frameTable] using ha

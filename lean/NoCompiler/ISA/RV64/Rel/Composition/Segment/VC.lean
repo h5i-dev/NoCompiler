@@ -132,17 +132,17 @@ theorem pointSeed_of_point {f : Typed.Fn} {T : Typed.TokEnv}
 
 /-- Account for the stores represented at the endpoint. This is an endpoint
     effect relative to the identified base memory. -/
-def evalFootprint (ρ : Env) (regions : List (Tm × Nat)) : Footprint :=
+def evalFootprint (ρ : Env) (regions : List (Tm × Nat)) : NoCompiler.Machine.Footprint :=
   regions.map fun (addr, width) => ⟨addr.W ρ, width⟩
 
-def endpointWrites (mem : Tm) (s : State) : Footprint :=
+def endpointWrites (mem : Tm) (s : State) : NoCompiler.Machine.Footprint :=
   evalFootprint (entryEnv s) (stores mem)
 
 /-- Use a certified frame for the base of an explored memory expression.
     This also applies when that base is a fresh memory obtained from a summary. -/
 theorem endpointMemoryFrame {ρ : Env} {mem : Tm} {before after : Mem}
     (initial : (base mem).M ρ = before) (effect : after = mem.M ρ) :
-    MemoryFrame (evalFootprint ρ (stores mem)) before after := by
+    NoCompiler.Machine.MemoryFrame (evalFootprint ρ (stores mem)) before after := by
   intro x outside
   rw [effect, M_of_not_stores ρ x mem, initial]
   intro p hp
@@ -163,7 +163,7 @@ theorem endpointFrame {mem : Tm} {s u : State} (initial : base mem = .mvar 0)
 theorem disjoint_regions_of_disjP {dec : Path → Tm → Option Bool} (sound : DecSound dec)
     {p : Path} {ρ : Env} (facts : p.Holds ρ) {a b : Tm} {readWidth writeWidth : Nat}
     (check : disjP dec p a readWidth b writeWidth = true) :
-    Footprint.Disjoint [⟨a.W ρ, readWidth⟩] [⟨b.W ρ, writeWidth⟩] := by
+    NoCompiler.Machine.Footprint.Disjoint [⟨a.W ρ, readWidth⟩] [⟨b.W ρ, writeWidth⟩] := by
   intro x hx hw
   obtain ⟨r, hr, hitRead⟩ := hx
   obtain ⟨w, hw, hitWrite⟩ := hw
@@ -187,7 +187,7 @@ def disjointFootprints (dec : Path → Tm → Option Bool) (path : Path)
 theorem disjointFootprints_sound {dec : Path → Tm → Option Bool} (sound : DecSound dec)
     {p : Path} {ρ : Env} (facts : p.Holds ρ) {reads writes : List (Tm × Nat)}
     (check : disjointFootprints dec p reads writes = true) :
-    Footprint.Disjoint (evalFootprint ρ reads) (evalFootprint ρ writes) := by
+    NoCompiler.Machine.Footprint.Disjoint (evalFootprint ρ reads) (evalFootprint ρ writes) := by
   intro x hx hw
   obtain ⟨r, hr, read⟩ := hx
   obtain ⟨w, hw, write⟩ := hw
@@ -241,7 +241,7 @@ def ObservationVC (o : SegmentObservation) (s : State) (Post : State → Prop) :
   ∀ u, (match o.pc with | some pc => u.pc = pc | none => u.pc = s.reg 1) →
     u.exit = none → u.trace = s.trace →
     u.mem = o.mem.M (entryEnv s) →
-    MemoryFrame (endpointWrites o.mem s) ((base o.mem).M (entryEnv s)) u.mem →
+    NoCompiler.Machine.MemoryFrame (endpointWrites o.mem s) ((base o.mem).M (entryEnv s)) u.mem →
     RegFacts s u o.regs → BranchFacts s o.path → Post u
 
 def ObservationVCs (s : State) (Post : State → Prop) : List SegmentObservation → Prop

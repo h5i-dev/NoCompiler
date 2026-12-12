@@ -18,7 +18,7 @@ Negatives: the programs differ at a covered pc; the entry does not make `x0` agr
 the `bl` does not establish; a known value after an instruction that overwrites it.
 -/
 namespace RelTests.ReplaceCtxA64
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.A64.Lower (Slot)
 
 abbrev L : IsaLowering 64 := A64.Lower.isa

@@ -20,7 +20,7 @@ it.
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
@@ -875,7 +875,7 @@ theorem refine_hotPatch
     simp only [List.mem_singleton] at hg
     subst hg; exact hentryc
   · intro l reach hl _
-    exact hmiss l reach hl (by simp [Shared.Dom.mem])
+    exact hmiss l reach hl (by simp [Machine.Dom.mem])
 
 
 /-- **`refine_hotPatch` conditional on the original finishing** (no H-safe, no H-term). -/
@@ -931,7 +931,7 @@ theorem refine_hotPatch_cond
     simp only [List.mem_singleton] at hg
     subst hg; exact hentryc
   · intro l reach hl _
-    exact hmiss l reach hl (by simp [Shared.Dom.mem])
+    exact hmiss l reach hl (by simp [Machine.Dom.mem])
 
 end
 

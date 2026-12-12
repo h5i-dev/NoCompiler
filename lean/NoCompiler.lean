@@ -1,4 +1,5 @@
 import NoCompiler.Logic
+import NoCompiler.Machine
 import NoCompiler.ISA.RV64.Isa
 import NoCompiler.ISA.RV64.Machine
 import NoCompiler.ISA.RV64.Env
@@ -9,7 +10,7 @@ import NoCompiler.ISA.RV64.Spec
 import NoCompiler.ISA.RV64.Arith
 import NoCompiler.ISA.RV64.Mem
 import NoCompiler.ISA.RV64.Run
-import NoCompiler.Typed.Lang
+import NoCompiler.Typed.Language.Basic
 import NoCompiler.Typed.Sem
 import NoCompiler.Logic.Certificate
 import NoCompiler.Logic.Integer.Presburger
@@ -35,7 +36,7 @@ import NoCompiler.Typed.Checker.Soundness.Call
 import NoCompiler.Typed.Checker.Soundness.Ecall
 import NoCompiler.Typed.Checker.Soundness.Prog
 import NoCompiler.Typed.Checker.Soundness.Values
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 import NoCompiler.Typed.Checker.BytesMul
 import NoCompiler.Typed.Checker.Track
 import NoCompiler.Typed.Checker.TrackFill

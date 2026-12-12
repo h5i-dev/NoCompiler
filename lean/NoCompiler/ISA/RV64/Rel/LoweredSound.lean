@@ -14,14 +14,14 @@ RV64 instruction semantics used directly are the three cases with no lowered suc
 namespace NoCompiler.ISA.RV64.Rel.Lowered
 open NoCompiler.Rel
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 open NoCompiler.RV64.Lower (Opaque Aux view)
 
 /-- RV64, as the generic checker's soundness proof sees it. -/
 def mach : Gen.Mach where
   S := State
   step c := Step c Perm.top
-  inDom := Shared.Dom.mem
+  inDom := Machine.Dom.mem
   pc s := s.pc
   live s := s.exit = none
   reg := regN

@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Lower
 import NoCompiler.Generic.Transfer
 
 namespace NoCompiler.Armv7em
-open Shared Generic
+open Machine Generic
 
 namespace Lower
 

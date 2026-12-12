@@ -244,7 +244,7 @@ structure Hyp (c : Code) (P : Perm) (Dm : Dom) (T B : Word) (h1 : BitVec 20) (l1
     (h2 : BitVec 20) (l2 : BitVec 12) (M0 : Word → Byte)
     (prm mlt shf ish inp fsh flt bias out oo mn mx : Word) (D OD H W : Nat) : Prop where
   code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs)
-  dom : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs).length)] : Dom) Dm
+  dom : Machine.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs).length)] : Dom) Dm
   -- the dimensions (guard)
   hD : 8 ≤ D ∧ D ≤ 256 ∧ D % 8 = 0
   hOD : 2 ≤ OD ∧ OD ≤ 256 ∧ OD % 2 = 0
@@ -358,9 +358,9 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
   obtain ⟨hI, hD, ⟨hD8, hD256, hDm⟩, ⟨hO2, hO256, hOm⟩, ⟨hH1, hH128⟩, ⟨hW1, hW128⟩, mOD, mD, mW, mH,
     mO, mMn, mMx, mBias, mOut, aB, aP, aI, aF, aM, aS, aBias, wZ, rZ, rP, rI, rF, sP, sI, sF, rFl, sFl⟩ := hy
   have hI := hI.prefix
-  have hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
+  have hD : Machine.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
     hD x (by
-      simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+      simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
         List.length_append, length_instrs] at hx ⊢
       simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
   rw [st_eta s]
@@ -449,7 +449,7 @@ theorem buf_step {m Mo : Word → Byte} {B flt : Word} {q D j k L : Nat} (hq : 2
     (hkeep : Keep B 2384 Mo m) (sFl : ∀ i < L, 2384 ≤ (flt + BitVec.ofNat 64 i - B).toNat)
     (hL : q + k + D + 1 ≤ L) (hk : k < 256)
     (buf : ∀ i < k, loadVal .ld m (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i) :
-    ∀ i < k + 1, loadVal .ld (Shared.writeLE m (B + BitVec.ofNat 64 (136 + 8 * k))
+    ∀ i < k + 1, loadVal .ld (Machine.writeLE m (B + BitVec.ofNat 64 (136 + 8 * k))
       (BitVec.toNat (loadVal .lb m (flt + BitVec.ofNat 64 (q + k + D)) <<< 24 +
         loadVal .lb m (flt + BitVec.ofNat 64 (q + k)))) 8)
       (B + BitVec.ofNat 64 (136 + 8 * i)) = packed Mo flt D j i := by
@@ -476,9 +476,9 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   obtain ⟨hI, hD, ⟨hD8, hD256, hDm⟩, -, -, -, -, -, -, -, -, -, -, -, -, aB, -, -, -, -, -, -, wZ, rZ,
     -, -, -, -, -, -, rFl, sFl⟩ := hy
   have hI := hI.prefix
-  have hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
+  have hD : Machine.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm := fun x hx =>
     hD x (by
-      simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+      simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
         List.length_append, length_instrs] at hx ⊢
       simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
   obtain ⟨⟨live, sp, f1, f8, f9, s10, f11, gp, tp, m16, m24, m32, m40, m48, m56, m64, m80, m88, m112,
@@ -556,7 +556,7 @@ theorem pack_loop {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
 theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
     {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
     (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
-    (dom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (dom : Machine.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
     (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
     (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
     (frame : P.canRead B 2384)
@@ -595,8 +595,8 @@ set_option maxHeartbeats 800000 in
 theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
     {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
     (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
-    (hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm)
-    (dotDom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (hD : Machine.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm)
+    (dotDom : Machine.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
     (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
     (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
     (frame : P.canRead B 2384)

@@ -1,5 +1,5 @@
 import NoCompiler.ISA.AArch64.Spec
-import NoCompiler.Typed.Signature
+import NoCompiler.Typed.Semantics.Signature
 
 /-
 The meaning ⟦σ⟧ of a signature on AArch64: RV64's `Sig.Pre` and `Sig.Post`

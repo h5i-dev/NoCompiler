@@ -3,7 +3,7 @@ import NoCompiler.Generic.Affine
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic Typed NoCompiler.Logic
+open Machine Generic Typed NoCompiler.Logic
 
 /-- The typed register operations used by the scalar micro-operation transfer. -/
 structure ValueDomain (T : Type) where

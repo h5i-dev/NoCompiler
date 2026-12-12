@@ -48,10 +48,10 @@ private def packedMem (s : State) (mem : Word → Byte) : Prop :=
 
 def Packed (s u : State) : Prop := packedMem s u.mem
 
-private def buffer (s : State) : Footprint := [⟨base s, 16⟩]
-private def scratch (s : State) : Footprint := [⟨base s + 16, 8⟩]
+private def buffer (s : State) : NoCompiler.Machine.Footprint := [⟨base s, 16⟩]
+private def scratch (s : State) : NoCompiler.Machine.Footprint := [⟨base s + 16, 8⟩]
 
-private theorem packed_reads_only (s : State) : ReadsOnly (buffer s) (packedMem s) := by
+private theorem packed_reads_only (s : State) : NoCompiler.Machine.ReadsOnly (buffer s) (packedMem s) := by
   intro m m' agree packed
   have word (off : Nat) (bound : off + 8 ≤ 16) :
       read64 m' (base s + BitVec.ofNat 64 off) = read64 m (base s + BitVec.ofNat 64 off) := by
@@ -89,8 +89,8 @@ private theorem scratch_separated :
     disjointFootprints Path.lookup (pointSeed beforeAllocation scratchFacts)
       [(.var 2, 16)] [(scratchAddress (.var 2), 8)] = true := by decide
 
-private def pairWrites (s : State) : Footprint := [⟨base s + 8, 8⟩, ⟨base s, 8⟩]
-def packWrites (s : State) : Footprint := scratch s ++ pairWrites s
+private def pairWrites (s : State) : NoCompiler.Machine.Footprint := [⟨base s + 8, 8⟩, ⟨base s, 8⟩]
+def packWrites (s : State) : NoCompiler.Machine.Footprint := scratch s ++ pairWrites s
 
 private theorem packed_after_stores (s u : State) (hm :
     u.mem = writeLE (writeLE s.mem (base s) (s.reg 10).toNat 8)
@@ -146,9 +146,9 @@ private theorem pack_effects (T : TokEnv) (a : Val × TokFp) (s : State) (he : E
       unfold base
       change s.reg 2 - 32 + 32 = s.reg 2
       bv_omega)
-  have disjoint : Footprint.Disjoint (buffer s) (scratch s) := by
+  have disjoint : NoCompiler.Machine.Footprint.Disjoint (buffer s) (scratch s) := by
     have separated := disjointFootprints_sound lookup_sound facts scratch_separated
-    change Footprint.Disjoint [⟨v.reg 2, 16⟩] [⟨v.reg 2 + 16, 8⟩] at separated
+    change NoCompiler.Machine.Footprint.Disjoint [⟨v.reg 2, 16⟩] [⟨v.reg 2 + 16, 8⟩] at separated
     simpa only [vsp, buffer, scratch] using separated
   obtain ⟨w, _, ⟨wpc, wlive, wra, saved, totalFrame⟩, _, _, suffix⟩ :=
     consume_replayWith lookup_sound (fun ρ _ op mem addr _ => nf_eval ρ (.ld op mem addr))
@@ -198,7 +198,7 @@ theorem effects_verified (T : TokEnv) : VerifiedImg code D fn.entry (effectSpec 
 theorem caller_effects (T : TokEnv) : VerifiedImg code callerDom callerEntry (effectSpec T) := by
   intro a s he pre
   let t := s.setPc fn.entry
-  have sub : D.sub callerDom := Shared.Dom.sub_of_ranges (by decide)
+  have sub : D.sub callerDom := Machine.Dom.sub_of_ranges (by decide)
   have ent : Entry D fn.entry t := ⟨rfl, he.live, fun h => he.ret (sub _ h), he.retAligned, he.sp⟩
   refine Reach.exec_step (i := .jal 0 0x1fffe8#21) (he.pc ▸ (by decide : callerDom.mem callerEntry))
     he.live (by rw [he.pc]; decide) trivial ?_
@@ -208,7 +208,7 @@ theorem caller_effects (T : TokEnv) : VerifiedImg code callerDom callerEntry (ef
     rfl
   rw [jump, Reach.opt_some]
   refine VerifiedImg.call_with_return_frame (sp := sig.spec T) (Post := fun _ => Packed)
-    (writes := packWrites) (effects_verified T) a ent pre sub (Shared.Perm.le_refl _) ?_ ?_
+    (writes := packWrites) (effects_verified T) a ent pre sub (Machine.Perm.le_refl _) ?_ ?_
   · intro u live pc kept old packed narrow
     exact .done ⟨Or.inl (fun h => he.ret (pc ▸ h)), Or.inl ⟨live, pc, kept, old, packed, narrow⟩⟩
   · intro u exited policy _
@@ -280,7 +280,7 @@ def replay_pack_pipeline (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : S
     (sp : aligned (s.reg 2) 16) (zero : s.reg 10 = 0) :
     NoCompiler.ISA.RV64.Rel.Composition.ReplayWorkflow.Pipeline replayCallPlan replayPackSuffixPlan replayCaller replayCallerDom s
     (fun u => (u.pc = 0x2028 ∧ ∃ t, Packed t u ∧ WriteFrame (packWrites t) t u) ∨ u.exit ≠ none) := by
-  have sub : D.sub replayCallerDom := Shared.Dom.sub_of_ranges (by decide)
+  have sub : D.sub replayCallerDom := Machine.Dom.sub_of_ranges (by decide)
   refine {
     Cut := CallCut T a
     Alternate := fun _ => False
@@ -304,13 +304,13 @@ def replay_pack_pipeline (viaCall : Bool) (T : TokEnv) (a : Val × TokFp) (s : S
     refine ReplaySummary.of_reach ?_ run
     cases viaCall
     · -- An ordinary checked block can supply the same summary contract.
-      exact (callPackVerified T a t cut.1 cut.2.1).bind (Shared.Perm.le_top _) sub fun u hu => by
+      exact (callPackVerified T a t cut.1 cut.2.1).bind (Machine.Perm.le_top _) sub fun u hu => by
         rcases hu.2 with ⟨live, ret, keep, _, packed, frame⟩ | ⟨exited, _⟩
         · exact .done (Or.inl ⟨⟨live, ret.trans cut.2.2.1, keep, packed⟩, frame⟩)
         · exact .done (Or.inr exited)
     · refine VerifiedImg.call_with_return_frame (sp := sig.spec T)
         (Post := fun _ t u => Packed t u ∧ u.reg 1 = t.reg 1)
-        (writes := packWrites) (callPackVerified T) a cut.1 cut.2.1 sub (Shared.Perm.le_top _) ?_ ?_
+        (writes := packWrites) (callPackVerified T) a cut.1 cut.2.1 sub (Machine.Perm.le_top _) ?_ ?_
       · intro u live ret keep _ packed frame
         exact .done (Or.inl ⟨⟨live, ret.trans cut.2.2.1, keep, packed⟩, frame⟩)
       · intro u exited _ _

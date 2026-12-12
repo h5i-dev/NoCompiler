@@ -243,7 +243,7 @@ def sigWeaker (σL σR : Typed.Sig) : Bool :=
 theorem stackRegion_mono {s : Arm64.State} {n m : Nat} (h : n ≤ m)
     (hm : m ≤ (A64.reg s Reg.sp).toNat) {x : Word} (hx : (Spec.stackRegion s n).mem x) :
     (Spec.stackRegion s m).mem x := by
-  simp only [Spec.stackRegion, Shared.Region.mem] at *
+  simp only [Spec.stackRegion, Machine.Region.mem] at *
   have hm' : m < 2 ^ 64 := by have := (A64.reg s Reg.sp).isLt; omega
   have e : x - (A64.reg s Reg.sp - BitVec.ofNat 64 m) =
       (x - (A64.reg s Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
@@ -327,7 +327,7 @@ theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s :
   simp only [Spec.perm, List.mem_append] at hr
   rcases hr with hr | hr
   · rw [hrd] at hr; exact m1 x ⟨r, by simp [Spec.perm, hr], hx⟩
-  · exact m1 x (Shared.Perm.readable_of_writable (wr x ⟨r, by simpa [Spec.perm] using hr, hx⟩))
+  · exact m1 x (Machine.Perm.readable_of_writable (wr x ⟨r, by simpa [Spec.perm] using hr, hx⟩))
 
 /-- **Total equivalence on the left function's inputs.** When the right signature asks no more
     than the left one (`sigWeaker`), every entry state the left signature admits is covered: the
@@ -496,19 +496,19 @@ theorem viewAt_some {f : Fn} {pc : Word} {V : TyView} (h : viewAt f pc = some V)
 
 /-- Find the linked function whose code extent contains the current PC. -/
 def linkedOwner (fs : List Fn) (pc : Word) : Option Fn :=
-  TyView.ownerAt (fun f p => Shared.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
+  TyView.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
 
 theorem linkedOwner_spec {fs : List Fn} {pc : Word} {f : Fn}
     (lookup : linkedOwner fs pc = some f) :
-    f ∈ fs ∧ Shared.Dom.mem [(f.entry, 4 * f.size)] pc :=
+    f ∈ fs ∧ Machine.Dom.mem [(f.entry, 4 * f.size)] pc :=
   TyView.ownerAt_some lookup
 
 theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
     (lookup : linkedOwner fs pc = some g) (member : f ∈ fs)
-    (inside : Shared.Dom.mem [(f.entry, 4 * f.size)] pc)
+    (inside : Machine.Dom.mem [(f.entry, 4 * f.size)] pc)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] p →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] p) : f = g :=
+      Machine.Dom.mem [(a.entry, 4 * a.size)] p →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] p) : f = g :=
   TyView.ownerAt_agrees lookup member inside disjoint
 
 /-- Linked views keep point facts but omit bindings to the root entry registers. -/
@@ -580,10 +580,10 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
-    (covers : ∀ g ∈ fs, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] p →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] p)
+      Machine.Dom.mem [(a.entry, 4 * a.size)] p →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] p)
     (valid : ∀ {a stack}, suspended a stack → a.fn ∈ fs ∧ a.fn.structOk = true ∧
       Sig.Pre a.fn.sig T a.parameters a.loans a.entryState) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner fs)) c D s0 w := by
@@ -594,7 +594,7 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
   · intro a stack u g point pending lookup
     obtain ⟨member, structureOk, pre⟩ := valid pending
     obtain ⟨_, hk, hpc, _⟩ := point
-    have inside : Shared.Dom.mem [(a.fn.entry, 4 * a.fn.size)] u.pc := by
+    have inside : Machine.Dom.mem [(a.fn.entry, 4 * a.fn.size)] u.pc := by
       rw [hpc]
       exact pcOf_mem structureOk hk
     have h := linkedOwner_agrees lookup member inside disjoint
@@ -609,10 +609,10 @@ theorem points_of_checked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (mapped : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
     (bodies : ∀ g d, (g, d) ∈ table → g.check c = true)
     (links : ∀ g d, (g, d) ∈ table → g.CalleesWith c d T (linkedTarget table))
-    (covers : ∀ g ∈ table.map Prod.fst, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ table.map Prod.fst, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ table.map Prod.fst, ∀ b ∈ table.map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] pc →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] pc) :
+      Machine.Dom.mem [(a.entry, 4 * a.size)] pc →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner (table.map Prod.fst))) c D s0 w := by
   apply points_of_linked_table (suspended := fun a stack => a.Ready T table ∧ PointStack T table D a stack)
     (resume := fun _ caller u => caller.atPoint T u) (bodies f D member) entry pre
@@ -634,11 +634,11 @@ theorem points_of_closed_program {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (member : (f, D) ∈ Prog.frameTable [] fs) (entry : Entry D f.entry s0)
     (pre : Sig.Pre f.sig T ιp F s0)
     (mapped : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
-    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ (Prog.frameTable [] fs).map Prod.fst,
       ∀ b ∈ (Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] pc →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] pc) :
+      Machine.Dom.mem [(a.entry, 4 * a.size)] pc →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach)
       (linkedViewAt (linkedOwner ((Prog.frameTable [] fs).map Prod.fst))) c D s0 w := by
   obtain ⟨bodies, links⟩ := Prog.closed_frameTable_sound (T := T) checked

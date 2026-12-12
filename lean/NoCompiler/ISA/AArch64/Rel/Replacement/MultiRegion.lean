@@ -11,13 +11,13 @@ Instantiates `NoCompiler.Rel.Replacement.MultiRegion.MixedMach 64` for AArch64 u
   `A64.instrAt c` for a `Code` image and segmented ELF maps), with deterministic `svc #0`
   handoff `Env := Arm64.State → Arm64.State`.
 - `a64CodeMach`: specializes `a64Mach` to `Code` (bare-metal / no-`svc` programs where
-  `A64.Step c (Shared.Perm.top 64)` coincides with `LoweredStep A64.Lower.isa (A64.instrAt c)`).
+  `A64.Step c (Machine.Perm.top 64)` coincides with `LoweredStep A64.Lower.isa (A64.instrAt c)`).
 - `refineMM_step`: lifts `NoCompiler.Rel.Replacement.MultiRegion.refineMM a64CodeMach` directly to
-  `Core.TotalRefine (A64.Step codeL (Shared.Perm.top 64)) (A64.Step codeR (Shared.Perm.top 64)) (A64.InD P) (A64.InD P)`.
+  `Core.TotalRefine (A64.Step codeL (Machine.Perm.top 64)) (A64.Step codeR (Machine.Perm.top 64)) (A64.InD P) (A64.InD P)`.
 -/
 namespace NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
@@ -54,21 +54,21 @@ def a64Mach : MixedMach 64 :=
 def a64CodeMach : MixedMach 64 :=
   MixedMach.ofBareLowering A64.Lower.isa Code A64.instrAt live live_ag
 
-theorem inP_iff (P : Shared.Dom 64) (s : Arm64.State) :
+theorem inP_iff (P : Machine.Dom 64) (s : Arm64.State) :
     inP a64CodeMach P s ↔ A64.InD P s := Iff.rfl
 
 /-- Every instruction in `c` at pcs of `P` lowers to a `sys`-free micro-op list and is neither
     an extension instruction nor `svc #0`. -/
-def CodeLowered (c : Code) (P : Shared.Dom 64) : Prop :=
+def CodeLowered (c : Code) (P : Machine.Dom 64) : Prop :=
   ∀ pc, P.mem pc →
     A64.extAt c pc = none ∧
     A64.instrAt c pc ≠ some (.system false 0#16) ∧
     ∀ i, A64.instrAt c pc = some i → lowerOk A64.Lower.isa i = true
 
-/-- Pointwise equivalence between `a64CodeMach.step () c` and `A64.Step c (Shared.Perm.top 64)` on `P`. -/
-theorem step_iff_a64Step {c : Code} {P : Shared.Dom 64} (hlow : CodeLowered c P)
+/-- Pointwise equivalence between `a64CodeMach.step () c` and `A64.Step c (Machine.Perm.top 64)` on `P`. -/
+theorem step_iff_a64Step {c : Code} {P : Machine.Dom 64} (hlow : CodeLowered c P)
     {s t : Arm64.State} (hs : A64.InD P s) :
-    a64CodeMach.step () c s t ↔ A64.Step c (Shared.Perm.top 64) s t := by
+    a64CodeMach.step () c s t ↔ A64.Step c (Machine.Perm.top 64) s t := by
   obtain ⟨hext, hnsvc, hok⟩ := hlow s.pc hs.1
   constructor
   · intro h
@@ -86,13 +86,13 @@ theorem step_iff_a64Step {c : Code} {P : Shared.Dom 64} (hlow : CodeLowered c P)
     | svc _ hi _ _ => exact absurd hi hnsvc
 
 /-- A segment certificate on `A64.Step` gives a `Seg a64CodeMach`. -/
-def segOfA64Step {codeL codeR : Code} {P : Shared.Dom 64} {Z : Word → Prop}
+def segOfA64Step {codeL codeR : Code} {P : Machine.Dom 64} {Z : Word → Prop}
     (hL : CodeLowered codeL P) (hR : CodeLowered codeR P)
-    (D : Shared.Dom 64) (e : Word) (Pre : Arm64.State → Prop)
+    (D : Machine.Dom 64) (e : Word) (Pre : Arm64.State → Prop)
     (hsub : ∀ pc, D.mem pc → P.mem pc)
     (hmatch : ∀ l r, live l → l.pc = e → Pre l → AgM A64.Lower.isa Z l r →
-      ∀ l', Core.Run (A64.Step codeL (Shared.Perm.top 64)) (A64.InD D) l l' →
-        ∃ r', Core.Run (A64.Step codeR (Shared.Perm.top 64)) (A64.InD D) r r' ∧ AgM A64.Lower.isa Z l' r') :
+      ∀ l', Core.Run (A64.Step codeL (Machine.Perm.top 64)) (A64.InD D) l l' →
+        ∃ r', Core.Run (A64.Step codeR (Machine.Perm.top 64)) (A64.InD D) r r' ∧ AgM A64.Lower.isa Z l' r') :
     Seg a64CodeMach () codeL codeR Z where
   D := D
   e := e
@@ -106,7 +106,7 @@ def segOfA64Step {codeL codeR : Code} {P : Shared.Dom 64} {Z : Word → Prop}
 
 /-- **Multi-region whole-program refinement directly on `A64.Step`**: instantiates
     `NoCompiler.Rel.Replacement.MultiRegion.refineMM a64CodeMach` and transports across `step_iff_a64Step`. -/
-theorem refineMM_step {codeL codeR : Code} {P : Shared.Dom 64} {s0 r0 : Arm64.State}
+theorem refineMM_step {codeL codeR : Code} {P : Machine.Dom 64} {s0 r0 : Arm64.State}
     {Z : Word → Prop} {gs : List (Seg a64CodeMach () codeL codeR Z)}
     (hL : CodeLowered codeL P) (hR : CodeLowered codeR P)
     (hdisj : Disjoint a64CodeMach gs)
@@ -118,7 +118,7 @@ theorem refineMM_step {codeL codeR : Code} {P : Shared.Dom 64} {s0 r0 : Arm64.St
     (hcfi : CfiHyps a64CodeMach () codeL codeR P s0 Z gs)
     (hentry : EntryHyps a64CodeMach () codeL codeR P s0 Z gs)
     (hmiss : MissHyp a64CodeMach () codeL P s0 (unionD a64CodeMach gs) Z) :
-    Core.TotalRefine (A64.Step codeL (Shared.Perm.top 64)) (A64.Step codeR (Shared.Perm.top 64))
+    Core.TotalRefine (A64.Step codeL (Machine.Perm.top 64)) (A64.Step codeR (Machine.Perm.top 64))
       (A64.InD P) (A64.InD P) (InvMM a64CodeMach () codeL codeR P s0 Z gs) s0 r0 :=
   totalRefine_of_step_iff (inP_iff P) (inP_iff P)
     (fun _ _ hu => step_iff_a64Step hL hu)
@@ -127,8 +127,8 @@ theorem refineMM_step {codeL codeR : Code} {P : Shared.Dom 64} {s0 r0 : Arm64.St
       (sysHyp_of_noHandoff a64CodeMach (fun _ h => h)))
 
 /-- H-safe and H-term on `a64CodeMach` from an `A64.Exec` proof on `P`. -/
-theorem safe_term_of_exec {c : Code} {P : Shared.Dom 64} {Q : Arm64.State → Prop}
-    {s0 : Arm64.State} (hlow : CodeLowered c P) (h : A64.Exec c (Shared.Perm.top 64) P Q s0) :
+theorem safe_term_of_exec {c : Code} {P : Machine.Dom 64} {Q : Arm64.State → Prop}
+    {s0 : Arm64.State} (hlow : CodeLowered c P) (h : A64.Exec c (Machine.Perm.top 64) P Q s0) :
     FaultFreeS (a64CodeMach.step () c) (inP a64CodeMach P) s0 ∧
       TermS (a64CodeMach.step () c) (inP a64CodeMach P) s0 :=
   NoCompiler.Rel.Replacement.MultiRegion.safe_term_of_exec a64CodeMach

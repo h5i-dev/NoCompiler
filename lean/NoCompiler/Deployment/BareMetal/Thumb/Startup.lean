@@ -66,7 +66,7 @@ theorem check_sound_after_reset {prof : Profile} {board : Board} {img : Image.Im
     (legal : (target board img).legal bytes seed)
     (bound : Image.thumbBind img L c = true) (base : c.base = BitVec.ofNat 32 L)
     (handoff : CallHandoff prof bootBody body (initial board img seed) f.entry c s)
-    (domain : Shared.Dom.sub [(f.entry, f.byteSize)] body)
+    (domain : Machine.Dom.sub [(f.entry, f.byteSize)] body)
     (callees : f.CalleesOk prof c body T)
     (checked : f.check prof c = true)
     (pre : Sig32.Pre f.sig T ιp F s)

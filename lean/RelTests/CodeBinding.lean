@@ -70,7 +70,7 @@ def thumbCode : Armv7em.Code := ⟨0x8000000, #[0xe9d0, 0x2300, 0x18d0, 0x4770]�
 
 theorem thumb_ok : thumbBind thumbImg 0x8000000 thumbCode = true := by decide +kernel
 
-example {m : Armv7em.Addr32 → Shared.Byte} (h : Holds thumbImg 0 m) : thumbCode.Loaded m :=
+example {m : Armv7em.Addr32 → Machine.Byte} (h : Holds thumbImg 0 m) : thumbCode.Loaded m :=
   (thumbBind_loaded thumb_ok h rfl).1
 
 -- The ELF entry's Thumb bit is not an address bit: an odd base is rejected.

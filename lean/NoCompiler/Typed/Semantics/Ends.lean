@@ -1,4 +1,4 @@
-import NoCompiler.Typed.ExitPolicy
+import NoCompiler.Typed.Language.ExitPolicy
 
 /-!
 # How a typed run ends, under an explicit exit policy: the ISA-independent part

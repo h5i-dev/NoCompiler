@@ -1,5 +1,5 @@
 import Arm64.Trusted.ISA.Eval
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 /-!
 Layer 1 of `docs/implementation/soundness.md`: `AddWithCarry` and the NZCV flags, for a width `w`.
@@ -10,8 +10,8 @@ ARMv7E-M's `addWithCarry` computes the same result, carry and overflow (`armv7em
 flag facts after an addition or subtraction (what C, Z and N ≠ V say about the operands) are
 proved here once.
 -/
-namespace NoCompiler.Shared
-
+namespace NoCompiler.ISA.Arm
+open NoCompiler.Machine
 /-- `AddWithCarry` at width `w`: the result and NZCV. -/
 def awc (w : Nat) (x y : BitVec w) (carryIn : Bool) : BitVec w × Arm64.PState :=
   let cin : BitVec (w + 1) := if carryIn then 1#(w + 1) else 0#(w + 1)
@@ -207,7 +207,7 @@ theorem awc_v (w : Nat) (hw : 0 < w) (x y : BitVec w) (c : Bool) :
     simp only [h1, h2, h3, ite_true, ite_false] at hnv ⊢ <;> cases V <;> simp at hnv ⊢
   all_goals first | omega | (have := dec_eq_not hnv; omega)
 
-/-- The micro-operations' `awcFlags` (`Shared/MOp`) is `awc`'s NZCV. -/
+/-- The micro-operations' `awcFlags` (`Machine/MOp`) is `awc`'s NZCV. -/
 theorem awcFlags_eq (w : Nat) (hw : 0 < w) (x y : BitVec w) (cin : Bool) (f : Flags) :
     awcFlags x y cin f =
       ⟨(awc w x y cin).2.n, (awc w x y cin).2.z, (awc w x y cin).2.c, (awc w x y cin).2.v, f.q⟩ := by
@@ -221,4 +221,4 @@ theorem awcFlags_eq (w : Nat) (hw : 0 < w) (x y : BitVec w) (cin : Bool) (f : Fl
   rw [awc_c, awc_v w hw, awc_z]
   rfl
 
-end NoCompiler.Shared
+end NoCompiler.ISA.Arm

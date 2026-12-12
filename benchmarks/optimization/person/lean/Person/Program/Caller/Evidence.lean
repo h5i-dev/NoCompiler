@@ -492,7 +492,7 @@ theorem paired_return_overwrites_a1 {Z : Word → Prop} {l r : RV64Mixed.State}
     rw [← address]
     unfold read64
     apply congrArg (BitVec.ofNat 64)
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i range
     exact atDispatcher.mem _ (by rw [addressL]; exact readable i range)
   have alignR : aligned (ea rs.integer 8 24) 8 := by

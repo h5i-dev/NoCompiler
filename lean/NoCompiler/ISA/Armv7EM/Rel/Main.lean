@@ -89,7 +89,7 @@ theorem returnPc_eq (lr : Word32) :
 
 private theorem zone_mem_stack {sp x : Addr32} {z : Nat} (hz : z ≤ sp.toNat)
     (h : (zoneRegion (sp.zeroExtend 64) z).mem (x.zeroExtend 64)) :
-    (Shared.Region.mk (sp - BitVec.ofNat 32 z) z).mem x := by
+    (Machine.Region.mk (sp - BitVec.ofNat 32 z) z).mem x := by
   have hsp := sp.isLt
   have hx := x.isLt
   have hsp64 : sp.toNat < 2 ^ 64 := Nat.lt_trans hsp (by decide)
@@ -102,8 +102,8 @@ private theorem zone_mem_stack {sp x : Addr32} {z : Nat} (hz : z ≤ sp.toNat)
   have hb32 : (sp - BitVec.ofNat 32 z).toNat = sp.toNat - z := by
     simp only [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show z < 2 ^ 32 by omega)]
     omega
-  unfold zoneRegion Shared.Region.mem at h
-  unfold Shared.Region.mem
+  unfold zoneRegion Machine.Region.mem at h
+  unfold Machine.Region.mem
   simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, Nat.mod_eq_of_lt hx64, hb64] at h
   simp only [BitVec.toNat_sub, hb32]
   omega
@@ -403,7 +403,7 @@ theorem checkUV_sound {prof : Profile} {cL cR : Code} {DL DR : Dom32} {eL eR : A
     entry reaches at point `k` satisfies the type at `k`. -/
 theorem reach_at {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (h : f.check prof c = true) (hleaf : f.callees = [])
-    (hD : Shared.Dom.sub [(f.entry, f.byteSize)] D)
+    (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 u : State}
     (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
     (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
@@ -426,7 +426,7 @@ theorem reach_at {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
 /-- The views of a checked leaf function hold on its runs (`NoCompiler.ISA.RV64.Rel.Gen.PointsHold`). -/
 theorem points_of_typed {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (h : f.check prof c = true) (hleaf : f.callees = [])
-    (hD : Shared.Dom.sub [(f.entry, f.byteSize)] D)
+    (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     {T : TokEnv32} {ιp : Val} {F : TokFp32} {s0 : State}
     (he : Entry D f.entry s0) (hpre : Sig32.Pre f.sig T ιp F s0)
     (hprot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
@@ -451,8 +451,8 @@ theorem points_of_typed {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
 theorem uniFrom_of_typed {prof : Profile} {fL fR : Fn} {cL cR : Code} {DL DR : Dom32} {X : Cert}
     (hL : fL.check prof cL = true) (hR : fR.check prof cR = true)
     (hnL : fL.callees = []) (hnR : fR.callees = [])
-    (hDL : Shared.Dom.sub [(fL.entry, fL.byteSize)] DL)
-    (hDR : Shared.Dom.sub [(fR.entry, fR.byteSize)] DR)
+    (hDL : Machine.Dom.sub [(fL.entry, fL.byteSize)] DL)
+    (hDR : Machine.Dom.sub [(fR.entry, fR.byteSize)] DR)
     (hu : uniOkWith fL fR X = true)
     {TL TR : TokEnv32} {s : State} {a b : Val × TokFp32}
     (heL : Entry DL fL.entry s) (hpL : (Sig32.spec fL.sig TL).pre a s)
@@ -509,28 +509,28 @@ theorem equiv_of_sigU {prof : Profile} {cL cR : Code} {fL fR : Fn} {TL TR : TokE
 /-- Find the linked function whose mixed-width code extent contains `pc` (zero-extended 32-bit). -/
 def linkedOwner (fs : List Fn) (pc : Word) : Option Fn :=
   if pc.toNat < 2 ^ 32 then
-    fs.find? fun f => Shared.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat)
+    fs.find? fun f => Machine.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat)
   else none
 
 theorem linkedOwner_spec {fs : List Fn} {pc : Word} {f : Fn}
     (lookup : linkedOwner fs pc = some f) :
     pc.toNat < 2 ^ 32 ∧ f ∈ fs ∧
-      Shared.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat) := by
+      Machine.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat) := by
   unfold linkedOwner at lookup
   split at lookup
   · rename_i hlt
     exact ⟨hlt, List.mem_of_find?_eq_some lookup,
       List.find?_some
-        (p := fun g : Fn => Shared.Dom.mem [(g.entry, g.byteSize)] (BitVec.ofNat 32 pc.toNat))
+        (p := fun g : Fn => Machine.Dom.mem [(g.entry, g.byteSize)] (BitVec.ofNat 32 pc.toNat))
         lookup⟩
   · cases lookup
 
 theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
     (lookup : linkedOwner fs pc = some g) (member : f ∈ fs)
-    (inside : Shared.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat))
+    (inside : Machine.Dom.mem [(f.entry, f.byteSize)] (BitVec.ofNat 32 pc.toNat))
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, a.byteSize)] p →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] p) : f = g := by
+      Machine.Dom.mem [(a.entry, a.byteSize)] p →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] p) : f = g := by
   obtain ⟨_, found, covers⟩ := linkedOwner_spec lookup
   by_cases equal : f = g
   · exact equal
@@ -607,10 +607,10 @@ theorem points_of_linked_table {prof : Profile} {f : Fn} {c : Code} {D : Dom32} 
     (dispatch : ∀ {a stack s t}, InD D s → Step prof c Perm32.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
-    (covers : ∀ g ∈ fs, Shared.Dom.sub [(g.entry, g.byteSize)] D)
+    (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, g.byteSize)] D)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, a.byteSize)] p →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] p)
+      Machine.Dom.mem [(a.entry, a.byteSize)] p →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] p)
     (valid : ∀ {a stack}, suspended a stack → a.fn ∈ fs ∧ a.fn.structOk = true ∧
       Sig32.Pre a.fn.sig T a.parameters a.loans a.entryState) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach prof) (linkedViewAt (linkedOwner fs)) c D s0 w := by
@@ -624,7 +624,7 @@ theorem points_of_linked_table {prof : Profile} {f : Fn} {c : Code} {D : Dom32} 
   · intro a stack u g point pending lookup
     obtain ⟨member, structureOk, pre⟩ := valid pending
     obtain ⟨_, hk, hpc, _⟩ := point
-    have inside : Shared.Dom.mem [(a.fn.entry, a.fn.byteSize)]
+    have inside : Machine.Dom.mem [(a.fn.entry, a.fn.byteSize)]
         (BitVec.ofNat 32 (u.pc.zeroExtend 64).toNat) := by
       rw [hofNat, hpc]
       exact pcOf_mem (structOk_spec structureOk) hk
@@ -639,12 +639,12 @@ theorem points_of_checked_table {prof : Profile} {f : Fn} {c : Code} {D : Dom32}
     (pre : Sig32.Pre f.sig T ιp F s0)
     (prot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
     (bodies : ∀ g d, (g, d) ∈ table → g.check prof c = true)
-    (doms : ∀ g d, (g, d) ∈ table → Shared.Dom.sub [(g.entry, g.byteSize)] d)
+    (doms : ∀ g d, (g, d) ∈ table → Machine.Dom.sub [(g.entry, g.byteSize)] d)
     (links : ∀ g d, (g, d) ∈ table → g.CalleesWith prof c d T (linkedTarget table))
-    (covers : ∀ g ∈ table.map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] D)
+    (covers : ∀ g ∈ table.map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] D)
     (disjoint : ∀ a ∈ table.map Prod.fst, ∀ b ∈ table.map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc) :
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach prof) (linkedViewAt (linkedOwner (table.map Prod.fst))) c D s0 w := by
   apply points_of_linked_table
     (suspended := fun a stack => a.Ready T c table ∧ PointStack T c table D a stack)
@@ -668,11 +668,11 @@ theorem points_of_closed_program {prof : Profile} {f : Fn} {c : Code} {D : Dom32
     (member : (f, D) ∈ Prog.frameTable [] fs) (entry : Entry D f.entry s0)
     (pre : Sig32.Pre f.sig T ιp F s0)
     (prot : Protected c ((Sig32.spec f.sig T).perm (ιp, F) s0))
-    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] D)
+    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] D)
     (disjoint : ∀ a ∈ (Prog.frameTable [] fs).map Prod.fst,
       ∀ b ∈ (Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc) :
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc) :
     NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach prof)
       (linkedViewAt (linkedOwner ((Prog.frameTable [] fs).map Prod.fst))) c D s0 w := by
   obtain ⟨bodies, doms, links⟩ := Prog.closed_frameTable_sound (T := T) checked
@@ -685,16 +685,16 @@ theorem uniFrom_of_closed_program {prof : Profile} {fL fR : Fn} {cL cR : Code}
     (checkedR : Prog.check prof cR [] fsR = true)
     (memL : (fL, DL) ∈ Prog.frameTable [] fsL)
     (memR : (fR, DR) ∈ Prog.frameTable [] fsR)
-    (coversL : ∀ g ∈ (Prog.frameTable [] fsL).map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] DL)
-    (coversR : ∀ g ∈ (Prog.frameTable [] fsR).map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] DR)
+    (coversL : ∀ g ∈ (Prog.frameTable [] fsL).map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] DL)
+    (coversR : ∀ g ∈ (Prog.frameTable [] fsR).map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] DR)
     (disjointL : ∀ a ∈ (Prog.frameTable [] fsL).map Prod.fst,
       ∀ b ∈ (Prog.frameTable [] fsL).map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc)
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc)
     (disjointR : ∀ a ∈ (Prog.frameTable [] fsR).map Prod.fst,
       ∀ b ∈ (Prog.frameTable [] fsR).map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc)
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc)
     (hu : NoCompiler.ISA.RV64.Rel.Gen.uniOkG
       (linkedViewAt (linkedOwner ((Prog.frameTable [] fsL).map Prod.fst)))
       (linkedViewAt (linkedOwner ((Prog.frameTable [] fsR).map Prod.fst))) X = true)

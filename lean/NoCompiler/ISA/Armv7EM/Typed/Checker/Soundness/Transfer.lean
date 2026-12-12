@@ -4,7 +4,7 @@ import NoCompiler.Generic.Transfer
 
 namespace NoCompiler.Armv7em
 
-open NoCompiler.Shared NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Machine NoCompiler.Typed NoCompiler.Logic
 
 namespace Lower
 
@@ -86,7 +86,7 @@ theorem assignTransfer_sound {f : Fn} {E : Env32} {S S' : Ty} {ι : Val}
 
 theorem storeTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Val}
     {m : MState 32 Reg Aux} {pc : Addr32} {scratch : Option IExpr}
-    {acc : Shared.Access} {addr value : VExp 32 Reg}
+    {acc : Machine.Access} {addr value : VExp 32 Reg}
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc)
     (hw : 1 ≤ acc.bytes) (hal : 1 ≤ acc.align)
@@ -115,10 +115,10 @@ theorem storeTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : V
     · simp [Fn.storeTransfer, Fn.storeAt, hea, hck] at hc
 
 theorem loadSlot_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
-    {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Shared.Access} {e : IExpr}
+    {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Machine.Access} {e : IExpr}
     (sf : StructFacts f) (h : Holds f E S (unview m) ι) (ha : HasInt32 ι a ea)
     (hc : f.loadSlot S ea acc.bytes = some e) :
-    HasInt32 ι (Shared.loadVal m.mem acc a) e := by
+    HasInt32 ι (Machine.loadVal m.mem acc a) e := by
   by_cases hw : acc.bytes = 4
   · cases hs : f.stackOffset? S ea 4 4 with
     | none => simp [Fn.loadSlot, hw, hs] at hc
@@ -131,10 +131,10 @@ theorem loadSlot_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
 
 /-- A field-backed load reads the tracked field value. -/
 theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
-    {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Shared.Access} {e : IExpr}
+    {m : MState 32 Reg Aux} {ea : IExpr} {a : Addr32} {acc : Machine.Access} {e : IExpr}
     (h : Holds f E S (unview m) ι) (ha : HasInt32 ι a ea)
     (hc : f.loadField S ea acc = some e) :
-    HasInt32 ι (Shared.loadVal m.mem acc a) e := by
+    HasInt32 ι (Machine.loadVal m.mem acc a) e := by
   unfold Fn.loadField at hc
   split at hc
   case isFalse => cases hc
@@ -160,7 +160,7 @@ theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
     rw [BitVec.toNat_ofInt, hgo, ← hea ι]
     have h0 := Int.emod_nonneg (ea.eval ι) (show (2 ^ 32 : Int) ≠ 0 by decide)
     omega
-  have hf' : Shared.CapW.fieldHolds 4 ι m.mem bc0 ⟨g.off.toNat, g.val, g.byte, false⟩ := by
+  have hf' : Typed.CapW.fieldHolds 4 ι m.mem bc0 ⟨g.off.toNat, g.val, g.byte, false⟩ := by
     simpa [unview] using hf
   obtain ⟨n, al, sign⟩ := acc
   simp only at hacc hgb
@@ -173,7 +173,7 @@ theorem loadField_sound {f : Fn} {E : Env32} {S : Ty} {ι : Val}
 
 theorem loadTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Val}
     {m : MState 32 Reg Aux} {pc : Addr32} {dest : Reg4} {reserve : Nat} {scratch : Option IExpr}
-    {acc : Shared.Access} {addr : VExp 32 Reg}
+    {acc : Machine.Access} {addr : VExp 32 Reg}
     (sf : StructFacts f) (he : Entry D f.entry E.s0) (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S (unview m) ι) (hpc : m.pc = pc)
     (hw : 1 ≤ acc.bytes) (hal : 1 ≤ acc.align)
@@ -191,7 +191,7 @@ theorem loadTransfer_sound {f : Fn} {E : Env32} {D : Dom32} {S S' : Ty} {ι : Va
     · have ha := affineWith_sound h hpc hea hscr
       have ⟨halign, hperm⟩ := memAccessOk_sound sf he hpre h ha hw hal hck
       let a := addr.eval m
-      let v := Shared.loadVal m.mem acc a
+      let v := Machine.loadVal m.mem acc a
       have hdest : dest ≠ Reg4.pc := fun e => hd (.inl e)
       have hs : unview (m.setReg (some dest) v) = (unview m).setReg dest v := by
         simp [unview, MState.setReg, State.setReg, hdest]
@@ -521,7 +521,7 @@ private theorem setQFrom {f : Fn} {E : Env32} {entryVal : Val} {q : ValueFlow}
   exact ⟨hp, hn, hsMax, ι, ⟨h.live, h.it, h.prot, h.regs, h.facts, h.flags, h.slots4, h.frame, h.fld⟩, hs, hl⟩
 
 private theorem store_noPc {f : Fn} {S S' : Ty} {pc : Addr32}
-    {acc : Shared.Access} {addr value : VExp 32 Lower.Reg} {scratch : Option IExpr}
+    {acc : Machine.Access} {addr value : VExp 32 Lower.Reg} {scratch : Option IExpr}
     (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
     (hc : f.storeTransfer S pc acc addr value scratch = some S') :
     ∀ p ∈ S'.regs, p.1 ≠ Reg4.pc := by
@@ -535,7 +535,7 @@ private theorem store_noPc {f : Fn} {S S' : Ty} {pc : Addr32}
     split <;> exact hn
 
 private theorem load_noPc {f : Fn} {S S' : Ty} {pc : Addr32} {dest : Reg4}
-    {acc : Shared.Access} {addr : VExp 32 Lower.Reg} {scratch : Option IExpr} {reserve : Nat}
+    {acc : Machine.Access} {addr : VExp 32 Lower.Reg} {scratch : Option IExpr} {reserve : Nat}
     (hn : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc)
     (hc : f.loadTransfer S pc dest acc addr scratch reserve = some S') :
     ∀ p ∈ S'.regs, p.1 ≠ Reg4.pc := by
@@ -840,7 +840,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
         simp [transfer, step, stepLocal, hactive, hw, ha] at hc
       obtain ⟨ty, ht, rfl⟩ := hc
       obtain ⟨m', es, hr, h', hperm⟩ := Lower.storeTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
-      let bytes := Shared.writeLE m.mem (addr.eval m) (value.eval m).toNat acc.bytes
+      let bytes := Machine.writeLE m.mem (addr.eval m) (value.eval m).toNat acc.bytes
       have hm : m' = { m with mem := bytes } := by
         dsimp only [bytes]
         by_cases hal : (addr.eval m).toNat % acc.align = 0 <;>
@@ -868,7 +868,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
               have hread := Lower.loadSlot_sound sf h hea hslot
               have ⟨hal, hperm⟩ := memAccessOk_sound sf he hpre h hea
                 hbytes halign hcheck
-              let t := m.setReg none (Shared.loadVal m.mem acc (addr.eval m))
+              let t := m.setReg none (Machine.loadVal m.mem acc (addr.eval m))
               refine ⟨t, [.rd (addr.eval m) acc.bytes], ?_,
                 ⟨by simpa [t, MState.setReg, hactive] using hpc, hn, hb, ι, ?_, ?_, hl⟩, ?_⟩
               · simp [MOp.step, t, show (addr.eval m).toNat % acc.align = 0 from hal]
@@ -880,7 +880,7 @@ theorem sound {f : Fn} {E : Env32} {D : Dom32} {entryVal : Val}
           simp [transfer, step, stepLocal, hactive, hw, ha] at hc
         obtain ⟨ty, ht, rfl⟩ := hc
         obtain ⟨m', es, ι', hr, h', hlow, hperm⟩ := Lower.loadTransfer_sound sf he hpre h hpc hw ha (scratch_arg hs) ht
-        have hm : m' = m.setReg (some dest) (Shared.loadVal m.mem acc (addr.eval m)) := by
+        have hm : m' = m.setReg (some dest) (Machine.loadVal m.mem acc (addr.eval m)) := by
           by_cases hal : (addr.eval m).toNat % acc.align = 0 <;>
             simp [MOp.step, hal] at hr
           exact hr.1.symm

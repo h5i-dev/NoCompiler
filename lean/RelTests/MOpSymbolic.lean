@@ -1,6 +1,6 @@
 import NoCompiler.Rel.Checker.Gen.MicroOp
 
-open NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Shared
+open NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Machine
 
 private def symbolic : Symbolic 4 Unit Empty Bool Nat where
   step q

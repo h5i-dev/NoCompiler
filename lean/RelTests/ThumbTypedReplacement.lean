@@ -85,7 +85,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
     cases right <;> exact ⟨by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · change Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
-    simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Shared.CapW.Separated,
+    simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Typed.CapW.Separated,
       Logic.Constr.holds, Logic.Constr.eval]
   · intro x writable
     have noWrites : ((Sig32.spec leaf.sig T).perm args (arrived right)).wr =
@@ -95,7 +95,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
     rw [noWrites] at member
     have eq := List.mem_singleton.mp member
     subst r
-    simp [Armv7em.Spec.stackRegion, Shared.Region.mem] at hx
+    simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hx
 
 private theorem entryRelation (T : TokEnv32) :
     RelatedEntry (M := Armv7em.Rel.mach Profile.base) certificate.cert certificate.shared
