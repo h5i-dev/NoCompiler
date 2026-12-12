@@ -415,8 +415,8 @@ namespace NoCompiler.A64.Rel
 open NoCompiler.Rel NoCompiler.Typed Arm64
 
 /-- What the relational checker reads from the point type `S` of `f`. -/
-def tyView (f : Fn) (S : Ty) : TyView :=
-  TyView.ofTyped 64 (·.val) S.toTy f.regVar (TyView.parameterFacts f.sig.params f.sig.pre)
+def tyView (f : Fn) (S : Ty) : PointFact :=
+  PointFact.ofTyped 64 (·.val) S.toTy f.regVar (PointFact.parameterFacts f.sig.params f.sig.pre)
 
 theorem regN_val (s : Arm64.State) (r : Reg) : regN s r.val = A64.reg s r := by
   simp [regN, r.isLt]
@@ -428,8 +428,8 @@ theorem tyView_holds {f : Fn} {T : TokEnv} {ιp : Val} {F : TokFp} {s0 s : Arm64
     (hh : ∀ r : NoCompiler.Reg, h' r.val = A64.reg s r) (hn : f.protectedVars.Nodup)
     (hpre : f.sig.pre.holds ιp) (h : Holds f (f.env T ιp F s0) S s ι) :
     (tyView f S).Holds w h' ι := by
-  apply TyView.ofTyped_holds (read := reg s) h.regs (fun p _ => congrArg BitVec.toNat (hh p.1)) h.facts
-  · apply TyView.parameterFacts_hold hpre
+  apply PointFact.ofTyped_holds (read := reg s) h.regs (fun p _ => congrArg BitVec.toNat (hh p.1)) h.facts
+  · apply PointFact.parameterFacts_hold hpre
     intro x hx
     rw [h.prot x (param_protected hx)]
     exact entryVal_param hn ιp s0 hx
@@ -443,8 +443,8 @@ theorem tyView_holds {f : Fn} {T : TokEnv} {ιp : Val} {F : TokFp} {s0 s : Arm64
 /-! ## Typed facts at cuts -/
 
 /-- The view of the type at `pc`, if `pc` is a point of `f`. -/
-def viewAt (f : Fn) (pc : Word) : Option TyView :=
-  TyView.atPc f.size (fun p => (p - f.entry).toNat / 4) f.pcOf f.tyAt (tyView f) pc
+def viewAt (f : Fn) (pc : Word) : Option PointFact :=
+  PointFact.atPc f.size (fun p => (p - f.entry).toNat / 4) f.pcOf f.tyAt (tyView f) pc
 
 /-- Every cut's unary facts follow from the types at its points (`Gen.uniOkG`). -/
 def uniOkWith (fL fR : Fn) (X : Rel.Cert) : Bool :=
@@ -492,18 +492,18 @@ open NoCompiler.Rel NoCompiler.Typed Arm64
 def typedLeafOk (f : Fn) (c : Code) : Bool :=
   f.check c && f.leaf c && !f.sig.isPartial
 
-theorem viewAt_some {f : Fn} {pc : Word} {V : TyView} (h : viewAt f pc = some V) :
+theorem viewAt_some {f : Fn} {pc : Word} {V : PointFact} (h : viewAt f pc = some V) :
     ∃ k S, k < f.size ∧ f.pcOf k = pc ∧ f.tyAt k = some S ∧ V = tyView f S :=
-  TyView.atPc_some h
+  PointFact.atPc_some h
 
 /-- Find the linked function whose code extent contains the current PC. -/
 def linkedOwner (fs : List Fn) (pc : Word) : Option Fn :=
-  TyView.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
+  PointFact.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
 
 theorem linkedOwner_spec {fs : List Fn} {pc : Word} {f : Fn}
     (lookup : linkedOwner fs pc = some f) :
     f ∈ fs ∧ Machine.Dom.mem [(f.entry, 4 * f.size)] pc :=
-  TyView.ownerAt_some lookup
+  PointFact.ownerAt_some lookup
 
 theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
     (lookup : linkedOwner fs pc = some g) (member : f ∈ fs)
@@ -511,11 +511,11 @@ theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
       Machine.Dom.mem [(a.entry, 4 * a.size)] p →
       ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] p) : f = g :=
-  TyView.ownerAt_agrees lookup member inside disjoint
+  PointFact.ownerAt_agrees lookup member inside disjoint
 
 /-- Linked views keep point facts but omit bindings to the root entry registers. -/
-def linkedViewAt (owner : Word → Option Fn) (pc : Word) : Option TyView :=
-  TyView.linkedView owner viewAt pc
+def linkedViewAt (owner : Word → Option Fn) (pc : Word) : Option PointFact :=
+  PointFact.linkedView owner viewAt pc
 
 /-- Project the active checked point to Gen. The owner table must agree with
     the active frame wherever it provides a view. -/
@@ -528,7 +528,7 @@ theorem points_of_linked {c : Code} {D : Dom} {T : TokEnv} {s0 : Arm64.State}
     NoCompiler.Rel.Gen.PointsHold (M := mach) (linkedViewAt owner) c D s0 w := by
   intro u steps live V hv
   change linkedViewAt owner u.pc = some V at hv
-  obtain ⟨f, original, ho, hview, rfl⟩ := TyView.linkedView_some hv
+  obtain ⟨f, original, ho, hview, rfl⟩ := PointFact.linkedView_some hv
   obtain ⟨frame, hf, atPoint, checked, pre⟩ := active u steps live f ho
   subst f
   obtain ⟨k, S, hk, hpk, hS, rfl⟩ := viewAt_some hview

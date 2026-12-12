@@ -1,9 +1,10 @@
 import NoCompiler.Rel.Checker.TypeGuided
 
 namespace NoCompiler.Rel.Gen
+open NoCompiler.Typed (PointFact)
 
 /-- Get the candidate unary facts from the selected side's checked point view. -/
-def pointCandidates (left right : Word → Option TyView) (side : Bool) (pc : Word) : List Tm :=
+def pointCandidates (left right : Word → Option PointFact) (side : Bool) (pc : Word) : List Tm :=
   match (if side then right else left) pc with
   | some view => view.cands side
   | none => []
