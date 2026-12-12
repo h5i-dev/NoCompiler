@@ -1,6 +1,8 @@
 import NoCompiler.Generic.TypedMemory
 import NoCompiler.Shared.Cap
 
+open NoCompiler.Logic
+
 /-!
 M6 (docs/implementation/soundness.md): the typed access checks, proved once for every
 address width `w`. An ISA checker decides them with its own entailment; the lemmas turn an

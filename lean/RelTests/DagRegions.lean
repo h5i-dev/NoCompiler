@@ -200,7 +200,7 @@ private def pairedLoadPath (offset offsetR limit : Word) : Option Rel.Path :=
 #guard (pairedLoadPath 9 9 8).isNone
 
 -- Soundness follows the generated path through the existing equality solver.
-example {ρ : Rel.Env} {pair : Rel.RegionPair} {sigL sigR : Typed.Sig} {valL valR : Typed.Val}
+example {ρ : Rel.Env} {pair : Rel.RegionPair} {sigL sigR : Typed.Sig} {valL valR : Logic.Val}
     {capL capR : Typed.BytesCap} {path : Rel.Path}
     (related : pair.Holds sigL sigR valL valR (ρ.m 0) (ρ.m 1))
     (left : Rel.byteCapAt sigL pair.left = some capL)
@@ -305,7 +305,7 @@ private def checkedArmRelocatedRead (withFact : Bool) : Bool :=
 
 set_option maxRecDepth 16000 in
 example {ρ : Rel.Env} {pair : Rel.RegionPair} {sigL sigR : Typed.Sig}
-    {valsL valsR : Typed.Val} {capL capR : Typed.BytesCap} {s t l r : State}
+    {valsL valsR : Logic.Val} {capL capR : Typed.BytesCap} {s t l r : State}
     (checked : checkedRelocatedRead true = true)
     (related : pair.Holds sigL sigR valsL valsR (ρ.m 0) (ρ.m 9))
     (capAtL : Rel.byteCapAt sigL pair.left = some capL)

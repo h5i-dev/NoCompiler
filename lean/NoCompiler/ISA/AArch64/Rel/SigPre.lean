@@ -5,6 +5,8 @@ import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.Rel.Checker.SigPre
 import NoCompiler.Rel.Certificate.InferTyped
 
+open NoCompiler.Logic
+
 /-
 The certificate's entry facts from two AArch64 signatures (Rel/SigPre.lean's procedure; sp is
 register 31 here, and the signature's meaning is `A64.Sig.Pre`).

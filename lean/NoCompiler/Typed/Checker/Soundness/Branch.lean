@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Basic
 
+open NoCompiler.Logic
+
 /-
 Lemma 3 (branches): the facts the checker adds on each edge of a branch hold of the
 state that takes that edge. Lemma 1 (representatives) for `u(e)` and `s(e)`.

@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Context.RV64
 
+open NoCompiler.Logic
+
 /-!
 RV64 **congruence modulo a memory zone** `Z` (whole-program replacement with differing bytes,
 docs/specification/replacement.md): two states equal but for memory in `Z` (`AgZ`) take matching steps
@@ -173,7 +175,7 @@ theorem regionChecks_meetsR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {add sh
 
 theorem regionChecks_preR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {add sh : List Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) {T : Typed.TokEnv}
-    {a : Typed.Val × Typed.TokFp} {l : State} (h : fL.sig.Pre T a.1 a.2 l) :
+    {a : Logic.Val × Typed.TokFp} {l : State} (h : fL.sig.Pre T a.1 a.2 l) :
     fR.sig.Pre T a.1 a.2 l := by
   simp only [regionChecks, Bool.and_eq_true] at hc
   obtain ⟨⟨_, hw⟩, hmf⟩ := hc

@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Call
 
+open NoCompiler.Logic
+
 /-
 Calls on own capabilities (`Fn.tokCallAt`): a callee that
 borrows a token and takes or gives whole heap units (malloc, free). Its clauses are lent from

@@ -1,5 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Base
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 The facts the ArithExt rules add hold for the values computed (comparisons, min/max, low
 bits, quotients, remainders, 0/1 tables, bounds, disjoint constants).
@@ -74,7 +77,7 @@ theorem xorBitOf_eq {k : Nat} {y : Var} {p : Constr} {d : IExpr} (h : Fn.xorBitO
     · simp at h
   · simp at h
 
-theorem IExpr.asVar_eq {e : IExpr} {y : Var} (h : e.asVar = some y) : e = .var y := by
+theorem _root_.NoCompiler.Logic.IExpr.asVar_eq {e : IExpr} {y : Var} (h : e.asVar = some y) : e = .var y := by
   unfold IExpr.asVar at h
   split at h
   · simp only [Option.some.injEq] at h; subst h; rfl

@@ -13,7 +13,7 @@ namespace TypedTests.A64Adequacy
 open NoCompiler NoCompiler.A64 TypedTests.A64Sum
 
 theorem sum_hw (T : Typed.TokEnv) (svc : Arm64.State → Arm64.State) (hsvc : Adequacy.HandlerOk svc)
-    {a : Typed.Val × Typed.TokFp}
+    {a : Logic.Val × Typed.TokFp}
     {s : Arm64.State}
     (he : Entry [(fn.entry, 4 * fn.size)] fn.entry s) (hpre : (Sig.spec sig T).pre a s)
     (hm : Mapped ((Sig.spec sig T).perm a s) s.mem)

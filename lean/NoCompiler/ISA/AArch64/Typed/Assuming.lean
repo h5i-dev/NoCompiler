@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Assuming
 import NoCompiler.ISA.AArch64.Typed.Api
 
+open NoCompiler.Logic
+
 /-!
 # Residual obligations on AArch64
 

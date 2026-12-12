@@ -1,6 +1,8 @@
 import NoCompiler.ISA.AArch64.Typed.Sem
 import NoCompiler.Typed.Interface
 
+open NoCompiler.Logic
+
 /-! AArch64's `A64.Sig.Pre`/`Post` are `Typed.Machine.Pre`/`Post` at `machine` (by `rfl`). -/
 namespace NoCompiler.ISA.AArch64.Typed
 

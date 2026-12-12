@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.CallTok
 
+open NoCompiler.Logic
+
 /-
 Calls: the callee's parameters and `out` variables at the caller (instantiation and renaming).
 -/

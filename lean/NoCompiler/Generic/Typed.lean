@@ -1,4 +1,6 @@
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
+
+open NoCompiler.Logic
 
 namespace NoCompiler.Generic.Typed
 open NoCompiler.Typed NoCompiler.Shared

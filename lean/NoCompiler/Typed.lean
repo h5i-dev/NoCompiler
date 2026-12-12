@@ -6,11 +6,11 @@ import NoCompiler.Typed.Checker.Bytes
 import NoCompiler.Typed.Checker.BytesMul
 import NoCompiler.Typed.Checker.CtlFlow
 import NoCompiler.Typed.Checker.Ecall
-import NoCompiler.Typed.Checker.Lin
+import NoCompiler.Logic.Certificate
 import NoCompiler.Typed.Checker.Link
-import NoCompiler.Typed.Checker.Presburger
+import NoCompiler.Logic.Integer.Presburger
 import NoCompiler.Typed.Checker.Prog
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Integer.Search
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.Addr
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Basic

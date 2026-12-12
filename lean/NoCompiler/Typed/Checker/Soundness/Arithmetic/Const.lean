@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 `and`/`or`/`xor` with a constant register (Fn.andConst).
 -/

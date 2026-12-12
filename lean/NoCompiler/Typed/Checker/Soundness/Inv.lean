@@ -2,6 +2,9 @@ import NoCompiler.Typed.Checker.Soundness.Word
 import NoCompiler.Generic.TypedScalar
 import NoCompiler.Generic.TypedHeld
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 The invariant of a checked function (the proof's D6, I1–I8, for frameless functions
 without calls), and Lemma 4: subtyping carries it along an edge.
@@ -23,7 +26,8 @@ theorem upd_of_not_mem {ι : Val} {θ : Subst} {x : Var} (h : ∀ p ∈ θ, p.1 
     IExpr.upd ι θ x = ι x := by
   simp [IExpr.upd, lookup_none h]
 
-namespace Constr
+end NoCompiler.Typed
+namespace NoCompiler.Logic.Constr
 @[simp] theorem eval_mkAnd (ι : Val) (p q : Constr) : (mkAnd p q).eval ι = (p.eval ι && q.eval ι) := by
   unfold mkAnd; split <;> simp_all [eval]
 
@@ -151,7 +155,8 @@ theorem pins_sound {ι : Val} {p : Constr} (h : p.eval ι = true) :
       simp only [List.mem_singleton] at hr; subst hr
       exact pinOf_sound hpin h
     · simp at hr
-end Constr
+end NoCompiler.Logic.Constr
+namespace NoCompiler.Typed
 
 theorem lookup_some_mem : ∀ {l : List (Var × IExpr)} {y : Var} {e : IExpr},
     l.lookup y = some e → (y, e) ∈ l
@@ -163,7 +168,7 @@ theorem lookup_some_mem : ∀ {l : List (Var × IExpr)} {y : Var} {e : IExpr},
       simp [List.lookup, hb] at h
       exact List.mem_cons_of_mem _ (lookup_some_mem h)
 
-theorem IExpr.upd_pins {ι : Val} (ps : List (Var × Int)) (h : ∀ r ∈ ps, ι r.1 = r.2) :
+theorem _root_.NoCompiler.Logic.IExpr.upd_pins {ι : Val} (ps : List (Var × Int)) (h : ∀ r ∈ ps, ι r.1 = r.2) :
     IExpr.upd ι (ps.map fun (x, v) => (x, IExpr.lit v)) = ι := by
   funext y
   simp only [IExpr.upd]
@@ -1041,7 +1046,7 @@ theorem Inv.sub {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S S' 
       refine ⟨h1, h3, h2.congr' (by simpa using STy.entEqMod_sound this hh)⟩
     · cases this
 
-theorem Constr.eval_of_conjuncts {ι : Val} {p : Constr}
+theorem _root_.NoCompiler.Logic.Constr.eval_of_conjuncts {ι : Val} {p : Constr}
     (h : ∀ c ∈ p.conjuncts, c.eval ι = true) : p.eval ι = true := by
   induction p with
   | and p q ihp ihq =>
@@ -1050,7 +1055,7 @@ theorem Constr.eval_of_conjuncts {ι : Val} {p : Constr}
       ihq fun c hc => h c (by simp [Constr.conjuncts, hc])⟩
   | _ => exact h _ (by simp [Constr.conjuncts])
 
-theorem Constr.holds_of_all {ι : Val} : ∀ {ps : List Constr}, (Constr.all ps).holds ι →
+theorem _root_.NoCompiler.Logic.Constr.holds_of_all {ι : Val} : ∀ {ps : List Constr}, (Constr.all ps).holds ι →
     ∀ p ∈ ps, p.holds ι
   | [], _, _, hp => nomatch hp
   | q :: qs, h, p, hp => by

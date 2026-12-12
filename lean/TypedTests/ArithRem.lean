@@ -1,4 +1,6 @@
 import TypedTests.ArithExt
+
+open NoCompiler.Logic
 open NoCompiler NoCompiler.Typed
 
 namespace TypedTests.ArithExt

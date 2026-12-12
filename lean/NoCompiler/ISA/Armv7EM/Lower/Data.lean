@@ -1,5 +1,7 @@
-import NoCompiler.Shared.BV
+import NoCompiler.Logic.BitVec
 import NoCompiler.ISA.Armv7EM.Lower.Shift
+
+open NoCompiler.Logic
 
 namespace NoCompiler.Armv7em.Lower
 open NoCompiler.Shared
@@ -950,7 +952,7 @@ private theorem laneArith_eval (s : State) (sub : Bool) (rn rm : Reg4) (shift : 
           (s.reg rn).extractLsb' shift.toNat 16 + (s.reg rm).extractLsb' shift.toNat 16)).setWidth 32 := by
   cases sub <;>
     simp only [laneArith, VExp.eval, BinOp.eval, Bool.false_eq_true, ite_false, ite_true,
-      evalReadReg, Shared.setWidth_sub (by decide : 16 ≤ 32),
+      evalReadReg, Logic.setWidth_sub (by decide : 16 ≤ 32),
       BitVec.setWidth_add _ _ (by decide : 16 ≤ 32),
       ← BitVec.setWidth_ushiftRight_eq_extractLsb]
 

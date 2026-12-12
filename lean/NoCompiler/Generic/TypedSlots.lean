@@ -2,6 +2,8 @@ import NoCompiler.Generic.TypedMemory
 import NoCompiler.Shared.Cap
 import NoCompiler.Shared.MOp
 
+open NoCompiler.Logic
+
 /-!
 M6 (docs/implementation/soundness.md): the stack slots of the shared typed state, for
 every address width `w`. A slot `(c, e)` says the `k`-byte word at `sp₀ + c`, inside the frame

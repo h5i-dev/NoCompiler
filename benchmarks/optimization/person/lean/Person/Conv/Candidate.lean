@@ -1,6 +1,8 @@
 import Person.Conv.FastPath.CandidateExit
 import Person.Conv.Compose
 
+open NoCompiler.Logic
+
 /-! # The candidate terminates, for any caller
 
 `Person.ConvCandExit.exitR` with conv's caller fixed at person's call site (`ra = 0x8be18`)

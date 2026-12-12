@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Lang
 import NoCompiler.Shared.Cap
 
+open NoCompiler.Logic
+
 /-
 What a capability of the signature language means at 64 bits (D2, D3): the token meanings,
 the regions and footprint of a capability, its validity in a memory, and separation.

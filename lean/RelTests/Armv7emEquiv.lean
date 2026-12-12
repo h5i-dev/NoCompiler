@@ -3,6 +3,8 @@ import RelTests.Armv7emLoop
 import NoCompiler.ISA.Armv7EM.Rel.Main
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+
 /-!
 Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
 (`fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
@@ -68,7 +70,7 @@ theorem initPair_partialEquiv :
 
 /-! ### Unary typed safety & termination for `init_pair` via `Armv7em.Fn.check` -/
 
-private def regVarInit : List (Reg4 × Typed.Var) :=
+private def regVarInit : List (Reg4 × Logic.Var) :=
   [(14, 0), (4, 1), (5, 2), (6, 3), (7, 4), (8, 5), (9, 6), (10, 7), (11, 8), (13, 9)]
 
 private def keptInit : List (Reg4 × IExpr) := regVarInit.map fun (r, v) => (r, .var v)
@@ -316,7 +318,7 @@ theorem sumWordsU_rel_ok :
 
 /-- End-to-end type-guided total equivalence of `sum_words` (M4 vs M7), discharging the cut's
     unary facts from the two checked leaf functions via `Armv7em.Rel.equiv_of_sigU`. -/
-theorem sumWordsU_equiv (TL TR : TokEnv32) (s : Armv7em.State) (a b : Typed.Val × TokFp32)
+theorem sumWordsU_equiv (TL TR : TokEnv32) (s : Armv7em.State) (a b : Logic.Val × TokFp32)
     (heL : Entry sumDomM4 0x800004c#32 s)
     (hpL : (Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).pre a s)
     (hkL : Protected CortexM4Kernels.image ((Sig32.spec RelTests.Armv7emLoop.sumM4.sig TL).perm a s))

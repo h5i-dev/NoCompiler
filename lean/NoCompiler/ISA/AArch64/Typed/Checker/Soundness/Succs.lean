@@ -5,6 +5,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Cond
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Sel
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Orr
 
+open NoCompiler.Logic
+
 /-! `succs_sound`: every rule of the profile describes its instruction's step (Lemma 2). -/
 namespace NoCompiler.A64
 open NoCompiler.Typed Arm64

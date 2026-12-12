@@ -1,9 +1,11 @@
 import NoCompiler.Rel.Symbolic.DecSound
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Integer.Search
+
+open NoCompiler.Logic
 
 /-
 Conditions decided by arithmetic: a path's literals as Presburger constraints over the
-integers, refuted by the type checker's decision procedure (`Typed.Query.decide`, whose
+integers, refuted by the type checker's decision procedure (`Logic.Query.decide`, whose
 answers are checked cutting-plane certificates: `Query.decide_sound`).
 
 Every word atom `a` of the literals' operands (Rel/Norm.lean's linear forms) is an integer

@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Capability
 
+open NoCompiler.Logic
+
 /-
 The parts of a signature's meaning that do not look at a machine state: the regions a function
 may read and write, and the Pool (D4) that returned tokens and given capabilities come from.

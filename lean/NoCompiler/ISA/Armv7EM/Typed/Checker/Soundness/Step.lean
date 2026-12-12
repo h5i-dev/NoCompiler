@@ -2,6 +2,8 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Core
 import NoCompiler.ISA.Armv7EM.CallProof
 import NoCompiler.Generic.TypedStore
 
+open NoCompiler.Logic
+
 /-!
 Single-instruction and call soundness helpers for the ARMv7E-M typed checker (`Check.lean`).
 -/
@@ -322,7 +324,7 @@ theorem Holds.reval {f : Fn} {E : Env32} {S : Ty} {s : State} {ι ι' : Val}
     rw [hgeF x hlt]; exact h.prot x hx
   · intro p hp
     have heq := IExpr.eval_congr_vars p.2 (fun v hv => hge1 v (hmv.1 p hp v hv))
-    have := h.regs p hp; simp only [HasInt32, Shared.HasIntW] at this ⊢; rwa [heq]
+    have := h.regs p hp; simp only [HasInt32, Logic.HasIntW] at this ⊢; rwa [heq]
   · intro p hp
     have heq := Constr.eval_congr_vars p (fun v hv => hge1 v (hmv.2.1 p hp v hv))
     have := h.facts p hp; unfold Constr.holds at this ⊢; rwa [heq]
@@ -886,8 +888,8 @@ theorem CallTransition.toReach {prof : Profile} {c : Code} {f : Fn} {E : Env32} 
     · intro r v hm
       obtain ⟨p, hp, heq⟩ := List.mem_map.mp hm
       cases heq
-      have hreg : Shared.HasIntW 32 ιg (t.reg (regOfTyped p.1)) p.2 := tr.preG.1 p hp
-      exact hreg.word_eq ((Shared.HasIntW.ofInt (n := 32) (ι := ιg) (p.2.eval ιg)).of_eq
+      have hreg : Logic.HasIntW 32 ιg (t.reg (regOfTyped p.1)) p.2 := tr.preG.1 p hp
+      exact hreg.word_eq ((Logic.HasIntW.ofInt (n := 32) (ι := ιg) (p.2.eval ιg)).of_eq
         (IExpr.eval_lit _ _))
     · exact tr.entryG.abiThumbHolds
         (List.mem_append_right _ (List.mem_singleton_self _)) tr.permLe
@@ -1549,7 +1551,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
       rcases hp with ⟨q, hq, rfl⟩ | ⟨⟨hpm, hpres⟩, _⟩
       · have hhas := houtRegsG q hq
         have heq := hθfull_expr q.2 (hsigG.outRegsVars q hq)
-        simp only [HasInt32, Shared.HasIntW] at hhas ⊢; rwa [heq]
+        simp only [HasInt32, Logic.HasIntW] at hhas ⊢; rwa [heq]
       · have hpres' : p.1 ∈ preservedRegs := of_decide_eq_true hpres
         have hneLr : p.1 ≠ Reg4.lr := by
           intro h1; rw [h1] at hpres'; simp [preservedRegs] at hpres'
@@ -1561,7 +1563,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         have heq := IExpr.eval_congr_vars p.2 (fun w hw =>
           hlow2 w (Nat.lt_of_lt_of_le (Nat.lt_succ_of_le (S.maxVar_bound.1 p hpm w hw)) hx0S))
         have hhas := h.regs p hpm
-        simp only [HasInt32, Shared.HasIntW] at hhas ⊢; rwa [heq]
+        simp only [HasInt32, Logic.HasIntW] at hhas ⊢; rwa [heq]
     · intro p hp
       simp only [resTy, List.cons_append, List.nil_append, List.mem_cons] at hp
       rcases hp with rfl | hpS

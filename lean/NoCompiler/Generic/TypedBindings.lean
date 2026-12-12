@@ -1,5 +1,7 @@
 import NoCompiler.Generic.Typed
 
+open NoCompiler.Logic
+
 /-!
 Register bindings of the shared point type (`Generic.Typed.Ty.regs`): the checkers' write and
 forget operations, and what `RegsHold` gives after them.

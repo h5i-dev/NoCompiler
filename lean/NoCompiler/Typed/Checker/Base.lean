@@ -2,7 +2,10 @@ import NoCompiler.Typed.Sem
 import NoCompiler.Generic.Typed
 import NoCompiler.Generic.TypedMemory
 import NoCompiler.Generic.TypedBindings
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Integer.Search
+
+open NoCompiler.Logic
+open NoCompiler.Typed
 
 /-
 The type checker, part 1: substitution, state types, subtyping, edges, the shared helpers of
@@ -40,7 +43,8 @@ namespace NoCompiler.Typed
 
 abbrev Subst := List (Var × IExpr)
 
-namespace IExpr
+end NoCompiler.Typed
+namespace NoCompiler.Logic.IExpr
 def substT (θ : Subst) : List (Int × Var) → IExpr
   | [] => lit 0
   | (a, x) :: r =>
@@ -88,9 +92,11 @@ def asVar (e : IExpr) : Option Var :=
   | _ => none
 
 def maxVar (e : IExpr) : Nat := e.terms.foldr (fun t m => max t.2 m) 0
-end IExpr
+end NoCompiler.Logic.IExpr
+namespace NoCompiler.Typed
 
-namespace Constr
+end NoCompiler.Typed
+namespace NoCompiler.Logic.Constr
 def subst (θ : Subst) : Constr → Constr
   | tt => tt
   | ff => ff
@@ -126,7 +132,8 @@ def vars : Constr → List Var
 def eqMod (a b : IExpr) : Constr := dvd (2 ^ 64) (a.sub b)
 /-- `ψ ⇒ φ`. -/
 def imp (ψ φ : Constr) : Constr := or (not ψ) φ
-end Constr
+end NoCompiler.Logic.Constr
+namespace NoCompiler.Typed
 
 /-! ## State types -/
 
@@ -154,7 +161,7 @@ inductive CertMode where
   deriving DecidableEq, Repr
 
 /-- `Ψ ⊢ ψ` under every valuation: the entailment a residual obligation states. -/
-def Query.Valid (q : Query) : Prop :=
+def _root_.NoCompiler.Logic.Query.Valid (q : Query) : Prop :=
   ∀ ι : Val, (∀ h ∈ q.hyps, h.holds ι) → q.goal.holds ι
 
 /-- An entailment proved outside the checker (a residual obligation: by `omega`, `bv_decide`, a
@@ -193,7 +200,8 @@ structure STy extends Generic.Typed.Ty Reg where
   lemmas : List Lemma := []
   deriving DecidableEq, Repr
 
-namespace Constr
+end NoCompiler.Typed
+namespace NoCompiler.Logic.Constr
 def mkAnd : Constr → Constr → Constr
   | .tt, q => q
   | .ff, _ => .ff
@@ -278,7 +286,8 @@ def pins : Constr → List (Var × Int)
   | p => match p.pinOf with
     | some r => [r]
     | none => []
-end Constr
+end NoCompiler.Logic.Constr
+namespace NoCompiler.Typed
 
 private def signedRem (m a : Int) : Int :=
   if a < 0 then -((-a) % m) else a % m
@@ -326,14 +335,14 @@ private theorem reduceExpr_dvd_sub (m : Int) (e : IExpr) (ι : Val) :
       exact ⟨k, by omega⟩
 
 /-- Keep each divisibility coefficient small without changing its integer solutions. -/
-def Constr.reduceDivisibility : Constr → Constr
+def _root_.NoCompiler.Logic.Constr.reduceDivisibility : Constr → Constr
   | .dvd m e => .dvd m (reduceExpr m e)
   | .not p => .not p.reduceDivisibility
   | .and p q => .and p.reduceDivisibility q.reduceDivisibility
   | .or p q => .or p.reduceDivisibility q.reduceDivisibility
   | p => p
 
-theorem Constr.reduceDivisibility_holds (p : Constr) (ι : Val) :
+theorem _root_.NoCompiler.Logic.Constr.reduceDivisibility_holds (p : Constr) (ι : Val) :
     p.reduceDivisibility.holds ι ↔ p.holds ι := by
   induction p <;> simp_all [reduceDivisibility, holds, eval, ← Int.dvd_iff_emod_eq_zero]
   case dvd m e =>

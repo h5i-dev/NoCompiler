@@ -3,6 +3,8 @@ import NoCompiler.ISA.RV64.Mem
 import NoCompiler.ISA.RV64.Lemmas
 import NoCompiler.Shared.Access
 
+open NoCompiler.Logic
+
 /-
 Address and memory facts that do not mention the checker (no Check/CheckBase import), so
 that adding a rule does not rebuild them: 64-bit wrap-around arithmetic on addresses,

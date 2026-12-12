@@ -1,5 +1,8 @@
 import NoCompiler.Typed.Checker.Base
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-!
 The register and fact layer of the shared point type (`Generic.Typed.Ty`,
 `docs/implementation/soundness.md` step 1): variable bounds of expressions, constraints and point types,
@@ -18,12 +21,12 @@ theorem foldr_max_le {α : Type} (g : α → Nat) : ∀ (l : List α) (a : α), 
     · subst h; omega
     · have := foldr_max_le g r a h; omega
 
-theorem IExpr.le_maxVar {e : IExpr} {x : Nat} (h : x ∈ e.vars) : x ≤ e.maxVar := by
+theorem _root_.NoCompiler.Logic.IExpr.le_maxVar {e : IExpr} {x : Nat} (h : x ∈ e.vars) : x ≤ e.maxVar := by
   unfold vars at h; unfold maxVar
   obtain ⟨t, ht, rfl⟩ := List.mem_map.1 h
   exact foldr_max_le (·.2) _ t ht
 
-theorem Constr.eval_congr {ι ι' : Val} : ∀ (p : Constr), (∀ x ∈ p.vars, ι x = ι' x) →
+theorem _root_.NoCompiler.Logic.Constr.eval_congr {ι ι' : Val} : ∀ (p : Constr), (∀ x ∈ p.vars, ι x = ι' x) →
     p.eval ι = p.eval ι'
   | .tt, _ | .ff, _ => rfl
   | .le a b, h | .eq a b, h => by
@@ -42,7 +45,7 @@ theorem Constr.eval_congr {ι ι' : Val} : ∀ (p : Constr), (∀ x ∈ p.vars, 
       IExpr.eval_congr x (fun v hv => h v (.inl (.inr hv))),
       IExpr.eval_congr y (fun v hv => h v (.inr hv))]
 
-theorem Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.maxVar
+theorem _root_.NoCompiler.Logic.Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.maxVar
   | .tt, _, h | .ff, _, h => by simp [vars] at h
   | .le a b, _, h | .eq a b, _, h => by
     simp only [vars, List.mem_append] at h; simp only [maxVar]
@@ -63,11 +66,11 @@ theorem Constr.le_maxVar : ∀ {p : Constr} {x : Nat}, x ∈ p.vars → x ≤ p.
     · have := Constr.le_maxVar h; omega
   | .not p, _, h => Constr.le_maxVar (p := p) h
 
-theorem Constr.holds_congr {ι ι' : Val} {p : Constr} (h : ∀ x ≤ p.maxVar, ι x = ι' x) :
+theorem _root_.NoCompiler.Logic.Constr.holds_congr {ι ι' : Val} {p : Constr} (h : ∀ x ≤ p.maxVar, ι x = ι' x) :
     p.holds ι ↔ p.holds ι' := by
   unfold holds; rw [Constr.eval_congr p (fun x hx => h x (Constr.le_maxVar hx))]
 
-theorem IExpr.eval_congr_max {ι ι' : Val} {e : IExpr} (h : ∀ x ≤ e.maxVar, ι x = ι' x) :
+theorem _root_.NoCompiler.Logic.IExpr.eval_congr_max {ι ι' : Val} {e : IExpr} (h : ∀ x ≤ e.maxVar, ι x = ι' x) :
     e.eval ι = e.eval ι' := IExpr.eval_congr e (fun x hx => h x (IExpr.le_maxVar hx))
 
 theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {l : List (α × β)} {a : α} {b : β}

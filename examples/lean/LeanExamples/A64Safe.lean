@@ -1,5 +1,7 @@
 import NoCompiler.Tactic.AArch64
 
+open NoCompiler.Logic
+
 /-!
 # AArch64: safety by the tactic, with a residual goal closed by hand
 

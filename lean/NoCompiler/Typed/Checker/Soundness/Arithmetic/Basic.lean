@@ -1,5 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Ext
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 Lemma 2 (arithmetic): every register-writing instruction the checker types.
 -/
@@ -39,7 +42,7 @@ theorem Inv.bin (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : STy} {s
 
 /-! ### 32-bit operations -/
 
-theorem IExpr.maxVar_le {e : IExpr} {n : Nat} (h : ∀ x ∈ e.vars, x ≤ n) : e.maxVar ≤ n := by
+theorem _root_.NoCompiler.Logic.IExpr.maxVar_le {e : IExpr} {n : Nat} (h : ∀ x ∈ e.vars, x ≤ n) : e.maxVar ≤ n := by
   unfold IExpr.maxVar
   unfold IExpr.vars at h
   generalize e.terms = ts at *
@@ -54,7 +57,7 @@ theorem IExpr.maxVar_le {e : IExpr} {n : Nat} (h : ∀ x ∈ e.vars, x ≤ n) : 
     omega
 
 /-- Sums and differences of typed expressions stay below the type's variables. -/
-theorem IExpr.maxVar_bin {a b : IExpr} {n : Nat} (ha : a.maxVar ≤ n) (hb : b.maxVar ≤ n) :
+theorem _root_.NoCompiler.Logic.IExpr.maxVar_bin {a b : IExpr} {n : Nat} (ha : a.maxVar ≤ n) (hb : b.maxVar ≤ n) :
     (a.add b).maxVar ≤ n ∧ (a.sub b).maxVar ≤ n := by
   constructor <;> apply IExpr.maxVar_le <;> intro x hx <;>
     simp only [IExpr.vars_add, IExpr.vars_sub, List.mem_append] at hx <;>

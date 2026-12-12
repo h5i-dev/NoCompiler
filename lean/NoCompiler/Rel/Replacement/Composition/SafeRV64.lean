@@ -2,6 +2,8 @@ import NoCompiler.Rel.Replacement.Composition.Safe
 import NoCompiler.Rel.Replacement.Context.RV64
 import NoCompiler.Typed.Checker.Soundness.Prog
 
+open NoCompiler.Logic
+
 /-!
 Safety beside equivalence for an RV64 whole-program replacement (P1-E 1, docs/specification/replacement.md
 §6): the candidate's memory safety and fault freedom on the same machine, permission and
@@ -93,7 +95,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.Repl
     (`SafeS`), no reached state is stuck (`FaultFreeS`), and every run leaves `D` (or exits) where
     the signature's `Done` holds. -/
 theorem safe_of_meets {c : Code} {D : Dom} {entry : Word} {T : Typed.TokEnv} {σ : Typed.Sig}
-    (hM : Typed.Meets c D entry T σ) {a : Typed.Val × Typed.TokFp} {s0 : State}
+    (hM : Typed.Meets c D entry T σ) {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry D entry s0) (hpre : (σ.spec T).pre a s0) :
     SafeS (stepOf c) (Step c ((σ.spec T).perm a s0)) (inDom D) s0 ∧
       FaultFreeS (stepOf c) (inDom D) s0 ∧
@@ -117,7 +119,7 @@ theorem safe_equiv (hok : ctxOk C rets cL cR = true) (hm : mainOk C cL cR rs hs 
     (ht : ∀ x ∈ rs, TableOk x.2.2.table) (hdet : Core.Det (stepOf cR) (inDom C.domR))
     {fs : List Typed.Fn} (hP : Typed.Prog.check cR [] fs = true)
     (hmain : (fM.entry, fM.sig, C.domR) ∈ Typed.Prog.env [] fs)
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry C.domL fM.entry s0)
     (hR0 : ¬ C.domR.mem (s0.reg 1)) (hpre : (fM.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)
       (InvT C rets (deadZ A N s0) (JT C cL rs hs sh A fM T a s0)) s0 s0 ∧

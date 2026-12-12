@@ -51,7 +51,7 @@ theorem det_R : Core.Det (stepOf cR) (inDom C.domR) :=
 
 /-- **Whole-program total refinement with an added helper**: the results agree everywhere but
     the 16 dead bytes below `main`'s frame. -/
-theorem replace_helper {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_helper {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)

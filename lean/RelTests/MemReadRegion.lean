@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Rel.Replacement.Mixed.Multi
+
+open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 

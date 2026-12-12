@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Frame.Geometry
 
+open NoCompiler.Logic
+
 /-
 Frames (Lemma 7): stores to and loads from the 8-byte save slots.
 -/

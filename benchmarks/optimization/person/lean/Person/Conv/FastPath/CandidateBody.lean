@@ -8,6 +8,8 @@ import NoCompiler.ISA.RV64.Rel.Progress
 import NoCompiler.Rel.Composition.RegionSlice
 import NoCompiler.Rel.Symbolic.Agree
 
+open NoCompiler.Logic
+
 /-! # The candidate from the body's call to its return
 
 At the patch's call of the body (`0x10e2e0`, return address `0x10e078`), with the body's

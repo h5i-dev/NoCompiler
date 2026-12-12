@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 
+open NoCompiler.Logic
+
 /-!
 # A copy's arguments from its signature
 

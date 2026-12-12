@@ -1,5 +1,7 @@
 import NoCompiler.Tactic.Armv7EM
 
+open NoCompiler.Logic
+
 /-!
 # `nocompiler_safe` on ARMv7E-M (Thumb-2), with a residual goal
 
@@ -22,14 +24,14 @@ open NoCompiler NoCompiler.Armv7em
 open NoCompiler.Typed (Sig IExpr Constr Query)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 2..11 (the parameters are 0 and 1). -/
-def regVar : List (Reg4 × Typed.Var) :=
+def regVar : List (Reg4 × Logic.Var) :=
   [(14, 2), (4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (13, 11)]
 
 def kept : List (Reg4 × IExpr) := regVar.map fun (r, v) => (r, .var v)
 
-def v (x : Typed.Var) : IExpr := ⟨0, [(1, x)]⟩
+def v (x : Logic.Var) : IExpr := ⟨0, [(1, x)]⟩
 
-def bytes (x : Typed.Var) (n : Int) (m : Typed.Mode) : Typed.Borrow :=
+def bytes (x : Logic.Var) (n : Int) (m : Typed.Mode) : Typed.Borrow :=
   ⟨⟨.tt, .bytes ⟨v x, ⟨n, []⟩, m, false, []⟩⟩, []⟩
 
 /-- `4 ∣ 3·dst` and `4 ∣ src`. -/

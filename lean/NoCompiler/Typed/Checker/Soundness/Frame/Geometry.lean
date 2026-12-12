@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Ret
 
+open NoCompiler.Logic
+
 /-
 Frames (Lemma 7, S3/S4), geometry: what frameDeclOk says, the save slots' bytes, inFrame by
 numbers.

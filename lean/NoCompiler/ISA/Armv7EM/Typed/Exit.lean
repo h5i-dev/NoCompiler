@@ -1,6 +1,8 @@
 import NoCompiler.ISA.Armv7EM.Typed.Guarantees
 import NoCompiler.Typed.ExitPolicy
 
+open NoCompiler.Logic
+
 /-!
 # How a typed ARMv7E-M run ends, under an explicit exit policy
 
@@ -19,7 +21,7 @@ variable (prof : Armv7em.Profile) (c : Armv7em.Code) (D : Armv7em.Dom32)
 
 /-- The run returned: running, at `lr & ~1`, IT state clear, callee-saved registers preserved,
     the exit conditions. -/
-def Returned (a : NoCompiler.Typed.Val × Armv7em.TokFp32) (s s' : Armv7em.State) : Prop :=
+def Returned (a : NoCompiler.Logic.Val × Armv7em.TokFp32) (s s' : Armv7em.State) : Prop :=
   s'.halted = false ∧ s'.pc = Armv7em.returnPc (s.reg Armv7em.Reg4.lr) ∧ s'.itState = 0#8 ∧
     Armv7em.Preserved s s' ∧ (Armv7em.Sig32.spec σ T).post a s s'
 
@@ -27,7 +29,7 @@ def Returned (a : NoCompiler.Typed.Val × Armv7em.TokFp32) (s s' : Armv7em.State
 def Exited (_ : Armv7em.State) : Prop := False
 
 /-- How a run ends under the policy `pol`. -/
-def Ends (pol : ExitPolicy) (a : NoCompiler.Typed.Val × Armv7em.TokFp32) (s s' : Armv7em.State) :
+def Ends (pol : ExitPolicy) (a : NoCompiler.Logic.Val × Armv7em.TokFp32) (s s' : Armv7em.State) :
     Prop :=
   Returned T σ a s s' ∨ (pol.Allows ∧ Exited s')
 

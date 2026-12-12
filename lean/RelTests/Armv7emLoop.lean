@@ -2,6 +2,8 @@ import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+
 /-!
 Typed loops on the linked ARMv7E-M ELFs (`fixtures/armv7em`, `sum_words` and `fill_words`,
 clang -O2 with unrolling disabled), checked by `Fn.check` and lifted to `Meets` (memory safety,
@@ -28,12 +30,12 @@ open NoCompiler NoCompiler.Armv7em
 open NoCompiler.Typed (Sig IExpr Constr)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 20..29 (params use 0..2). -/
-def regVar : List (Reg4 × Typed.Var) :=
+def regVar : List (Reg4 × Logic.Var) :=
   [(14, 20), (4, 21), (5, 22), (6, 23), (7, 24), (8, 25), (9, 26), (10, 27), (11, 28), (13, 29)]
 
 def kept : List (Reg4 × IExpr) := regVar.map fun (r, v) => (r, .var v)
 
-def x (i : Typed.Var) : IExpr := .var i
+def x (i : Logic.Var) : IExpr := .var i
 def lit (c : Int) : IExpr := .lit c
 
 /-- Parameters: `p = 0`, `n = 1`, `v = 2`. Loop variables: remaining `m = 10`, accumulator

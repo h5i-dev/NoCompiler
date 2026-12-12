@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Frame.Geometry
 
+open NoCompiler.Logic
+
 /-
 Frames (Lemma 7): the epilogue `addi sp, sp, F`.
 -/
@@ -89,7 +91,7 @@ theorem Fn.framePop_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
       (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
     simp only [State.setPc_reg]
     · rw [show (2 : Reg) = Reg.sp from rfl, State.reg_setReg_same _ _ _ (by decide)]
-      unfold HasInt at hre; unfold Shared.HasIntW
+      unfold HasInt at hre; unfold Logic.HasIntW
       rw [hB] at hre
       simp only [IExpr.eval_add, IExpr.eval_lit]
       rw [hD]
@@ -185,7 +187,7 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
       (fun x hx => by rw [State.setPc_reg, State.reg_setReg_other _ _ _ _ hx]) ?_
     simp only [State.setPc_reg]
     · rw [State.reg_setReg_same _ _ _ (by decide)]
-      unfold HasInt at hre; unfold Shared.HasIntW
+      unfold HasInt at hre; unfold Logic.HasIntW
       rw [hA] at hre
       simp only [IExpr.eval_add, IExpr.eval_lit]
       rw [hB]

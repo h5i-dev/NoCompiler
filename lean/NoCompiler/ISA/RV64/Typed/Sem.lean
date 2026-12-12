@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Signature
 
+open NoCompiler.Logic
+
 /-
 The meaning ⟦σ⟧ of a signature (D1–D5) on RV64,
 total version: a `Spec` for the existing judgment `VerifiedImg`, so that a function

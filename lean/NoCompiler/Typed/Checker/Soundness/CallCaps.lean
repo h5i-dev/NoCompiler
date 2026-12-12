@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Mem
 
+open NoCompiler.Logic
+
 /-
 Calls: the capabilities after a call are either old ones (a held capability, unchanged in
 footprint) or new ones (one of the callee's exit capabilities: a returned token or a given

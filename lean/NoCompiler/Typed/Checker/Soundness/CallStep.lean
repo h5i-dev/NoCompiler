@@ -3,6 +3,9 @@ import NoCompiler.Typed.Checker.Soundness.CallPre
 import NoCompiler.Typed.Checker.Soundness.CallPost
 import NoCompiler.Typed.Checker.Soundness.Link
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 Lemma 8: a call as one step (`VerifiedImg.call`, through `Spec.callContract` and `Core.CallTarget.enterContract`), by `jal ra` and
 by `jalr ra`. The call
@@ -138,7 +141,7 @@ theorem Fn.call_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → Pr
   exact f.callAt_step hst rn hI hd hpc hks hi rfl hok (fun _ => by rw [hx, hl]; rfl) hk hcall hP hι0p
     hUF hexit cont
 
-theorem IExpr.eval_of_terms_nil {e : IExpr} (h : e.terms.isEmpty = true) (ι : Val) :
+theorem _root_.NoCompiler.Logic.IExpr.eval_of_terms_nil {e : IExpr} (h : e.terms.isEmpty = true) (ι : Val) :
     e.eval ι = e.const := by
   obtain ⟨c, ts⟩ := e
   simp only [List.isEmpty_iff] at h

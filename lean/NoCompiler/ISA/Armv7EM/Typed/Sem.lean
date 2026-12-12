@@ -2,10 +2,12 @@ import NoCompiler.ISA.Armv7EM.Spec
 import NoCompiler.Typed.Lang
 import NoCompiler.Shared.Cap
 
+open NoCompiler.Logic
+
 /-
 The 32-bit meaning ⟦σ⟧ of a typed signature (`NoCompiler.Typed.Sig`) on ARMv7E-M under AAPCS32.
 
-Reuses `Typed.IExpr`, `Typed.Constr`, `Typed.Cap`, `Typed.Borrow`, `Typed.Sig` directly, while
+Reuses `Logic.IExpr`, `Logic.Constr`, `Typed.Cap`, `Typed.Borrow`, `Typed.Sig` directly, while
 interpreting register values modulo `2^32` (`HasInt32`) and capabilities over 32-bit byte regions
 (`Region32`, `base + len ≤ 2^32`, 4-byte word fields / 1-byte fields): `Shared.CapW` at
 `w = 32`, `k = 4`, the same definitions as RV64 and AArch64 at 64 bits.

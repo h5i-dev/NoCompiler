@@ -1,6 +1,8 @@
 import NoCompiler.Tactic
 import Examples.SumCorrect
 
+open NoCompiler.Logic
+
 /-!
 # Safety with residual goals closed by hand
 

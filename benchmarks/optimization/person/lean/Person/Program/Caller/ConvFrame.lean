@@ -2,6 +2,8 @@ import Person.Conv.Original.Exit
 import Person.Program.Caller.Provenance
 import Person.Conv.FastPath.CandidateExit
 
+open NoCompiler.Logic
+
 /-! Apply the checked convolution contracts to the actual two saved words of
 its caller. This establishes the frame through the convolution itself and
 keeps the older ConvEval prefix as a separate interval. -/

@@ -1,6 +1,9 @@
 import NoCompiler.Typed.Checker.Soundness.Step
 import NoCompiler.Typed.Checker.Soundness.WordFacts
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 The arithmetic rules' common part: register writes, fresh variables (`Inv.fresh`), the
 representatives (`urep`/`srep`), constant folding, the sign-extended low word.
@@ -158,7 +161,7 @@ theorem Fn.urep_nil_ent {S : STy} {x : Var} {e : IExpr} (h : (Fn.urep S x e).2 =
   · assumption
   · simp at h
 
-theorem IExpr.maxVar_smul' (k : Int) (a : IExpr) : (a.smul k).maxVar = a.maxVar := by
+theorem _root_.NoCompiler.Logic.IExpr.maxVar_smul' (k : Int) (a : IExpr) : (a.smul k).maxVar = a.maxVar := by
   unfold IExpr.maxVar IExpr.smul
   simp only
   generalize a.terms = ts

@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Assuming
 import NoCompiler.ISA.Armv7EM.Typed.Api
 
+open NoCompiler.Logic
+
 /-!
 # Residual obligations on ARMv7E-M, and the check by parts
 

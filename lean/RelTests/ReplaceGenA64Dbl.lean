@@ -3,6 +3,8 @@ import NoCompiler.ISA.AArch64.Rel.Infer
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.DagRun
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
+
+open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
@@ -28,7 +30,7 @@ open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 /-- `dbl` (Safe) -/
 def sig_dbl : Sig := { params := [0], inRegs := [(0, ⟨0, [(1, 0)]⟩)], borrow := [], take := [], pre := .tt, outVars := [1], outRegs := [(0, ⟨0, [(1, 1)]⟩)], give := [], post := .tt, stack := 0 }
 
-def facts_dbl_0 : List NoCompiler.Typed.Constr := ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨18446744073709551615, [(-1, 14)]⟩)) :: ((.dvd 16 ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: []
+def facts_dbl_0 : List NoCompiler.Logic.Constr := ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨18446744073709551615, [(-1, 14)]⟩)) :: ((.dvd 16 ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: []
 def ty_dbl_0 : Ty := { regs := [(19, ⟨0, [(1, 3)]⟩), (20, ⟨0, [(1, 4)]⟩), (21, ⟨0, [(1, 5)]⟩), (22, ⟨0, [(1, 6)]⟩), (23, ⟨0, [(1, 7)]⟩), (24, ⟨0, [(1, 8)]⟩), (25, ⟨0, [(1, 9)]⟩), (26, ⟨0, [(1, 10)]⟩), (27, ⟨0, [(1, 11)]⟩), (28, ⟨0, [(1, 12)]⟩), (29, ⟨0, [(1, 13)]⟩), (30, ⟨0, [(1, 2)]⟩), (31, ⟨0, [(1, 14)]⟩)], facts := facts_dbl_0 }
 
 def ty_dbl_1 : Ty := { regs := [(0, ⟨0, [(1, 15)]⟩), (19, ⟨0, [(1, 3)]⟩), (20, ⟨0, [(1, 4)]⟩), (21, ⟨0, [(1, 5)]⟩), (22, ⟨0, [(1, 6)]⟩), (23, ⟨0, [(1, 7)]⟩), (24, ⟨0, [(1, 8)]⟩), (25, ⟨0, [(1, 9)]⟩), (26, ⟨0, [(1, 10)]⟩), (27, ⟨0, [(1, 11)]⟩), (28, ⟨0, [(1, 12)]⟩), (29, ⟨0, [(1, 13)]⟩), (30, ⟨0, [(1, 2)]⟩), (31, ⟨0, [(1, 14)]⟩)], facts := facts_dbl_0 }
@@ -62,7 +64,7 @@ open NoCompiler.Typed (Sig TokEnv rangeAll_succ rangeAll_zero)
 /-- `dbl` (Safe) -/
 def sig_dbl : Sig := { params := [0], inRegs := [(0, ⟨0, [(1, 0)]⟩)], borrow := [], take := [], pre := .tt, outVars := [1], outRegs := [(0, ⟨0, [(1, 1)]⟩)], give := [], post := .tt, stack := 0 }
 
-def facts_dbl_0 : List NoCompiler.Typed.Constr := ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨18446744073709551615, [(-1, 14)]⟩)) :: ((.dvd 16 ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: []
+def facts_dbl_0 : List NoCompiler.Logic.Constr := ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨18446744073709551615, [(-1, 14)]⟩)) :: ((.dvd 16 ⟨0, [(1, 14)]⟩)) :: ((.le ⟨0, []⟩ ⟨0, [(1, 14)]⟩)) :: []
 def ty_dbl_0 : Ty := { regs := [(19, ⟨0, [(1, 3)]⟩), (20, ⟨0, [(1, 4)]⟩), (21, ⟨0, [(1, 5)]⟩), (22, ⟨0, [(1, 6)]⟩), (23, ⟨0, [(1, 7)]⟩), (24, ⟨0, [(1, 8)]⟩), (25, ⟨0, [(1, 9)]⟩), (26, ⟨0, [(1, 10)]⟩), (27, ⟨0, [(1, 11)]⟩), (28, ⟨0, [(1, 12)]⟩), (29, ⟨0, [(1, 13)]⟩), (30, ⟨0, [(1, 2)]⟩), (31, ⟨0, [(1, 14)]⟩)], facts := facts_dbl_0 }
 
 def ty_dbl_1 : Ty := { regs := [(0, ⟨0, [(1, 15)]⟩), (19, ⟨0, [(1, 3)]⟩), (20, ⟨0, [(1, 4)]⟩), (21, ⟨0, [(1, 5)]⟩), (22, ⟨0, [(1, 6)]⟩), (23, ⟨0, [(1, 7)]⟩), (24, ⟨0, [(1, 8)]⟩), (25, ⟨0, [(1, 9)]⟩), (26, ⟨0, [(1, 10)]⟩), (27, ⟨0, [(1, 11)]⟩), (28, ⟨0, [(1, 12)]⟩), (29, ⟨0, [(1, 13)]⟩), (30, ⟨0, [(1, 2)]⟩), (31, ⟨0, [(1, 14)]⟩)], facts := facts_dbl_0 }
@@ -117,7 +119,7 @@ theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by decide +kerne
 theorem outs_ok : A64.Rel.outsOk sigL sigR cert = true := by decide +kernel
 
 /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
+theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
     (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
     (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
@@ -135,7 +137,7 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
 theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by decide +kernel
 
 /-- On every input of the left function: the right one asks no more. -/
-theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × Typed.TokFp)
+theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × Typed.TokFp)
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
     (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR))
     (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))

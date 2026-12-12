@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.MemStore
 
+open NoCompiler.Logic
+
 /-
 Lemma 5 (loads).
 -/

@@ -1,4 +1,6 @@
 import NoCompiler.Typed.Checker.Base
+
+open NoCompiler.Logic
 /-! Tests of the entailment procedure (not part of the core library), checked by the
     kernel (`decide`). -/
 open NoCompiler.Typed

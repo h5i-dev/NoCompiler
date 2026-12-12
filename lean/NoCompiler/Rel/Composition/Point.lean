@@ -7,6 +7,8 @@ import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Generic.Point
 
+open NoCompiler.Logic
+
 /-
 The type checker's types at every point, for the relational checker.
 

@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.CallSpec
 
+open NoCompiler.Logic
+
 /-
 Calls: what the callee returns fresh (its borrowed tokens, its given capabilities) lies, by
 its Pool condition, in a held capability that was lent to it as a token or taken by it.

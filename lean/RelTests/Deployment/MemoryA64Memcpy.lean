@@ -25,15 +25,15 @@ private def armMemcpyEntry (extra : Bool) (input : Linux.Input) (choice : LinuxA
 private def armMemcpyRightTyped : A64.Fn :=
   let sig := memcpySig 0 1 2
   let regVar := A64.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
-  let kept := regVar.map fun (r,v) => (r, Typed.IExpr.var v)
+  let kept := regVar.map fun (r,v) => (r, Logic.IExpr.var v)
   let done : A64.Ty := { regs := kept ++ [(0,.var 0)], facts := [] }
   let entry := { done with regs := done.regs ++ [(1,.var 1),(2,.var 2)] }
   let start := { entry with regs := (3,.var 0) :: entry.regs }
-  let k : Typed.IExpr := .var 3
-  let offset := (Typed.IExpr.var 2).sub k
-  let src := (Typed.IExpr.var 1).add offset
-  let dst := (Typed.IExpr.var 0).add offset
-  let loop (sp dp n : Typed.IExpr) : A64.Ty :=
+  let k : Logic.IExpr := .var 3
+  let offset := (Logic.IExpr.var 2).sub k
+  let src := (Logic.IExpr.var 1).add offset
+  let dst := (Logic.IExpr.var 0).add offset
+  let loop (sp dp n : Logic.IExpr) : A64.Ty :=
     { done with
       regs := done.regs ++ [(1,sp),(2,n),(3,dp)]
       facts := [.le (.lit 1) k,.le k (.var 2)] }
@@ -62,7 +62,7 @@ theorem armMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxA6
     (_legalR : (LinuxA64.target testPolicy (armMemcpyElf true)).legal inputR right)
     (srcL srcR dstL dstR count linkL linkR : Word)
     {svc : Arm64.State → Arm64.State} (handler : A64.Adequacy.HandlerOk svc)
-    (T : Typed.TokEnv) (argsL argsR : Typed.Val × Typed.TokFp) (W : Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
+    (T : Typed.TokEnv) (argsL argsR : Logic.Val × Typed.TokFp) (W : Rel.RegionPair.CopyWindows) (ρ : Rel.Env) :
     let sL := armMemcpyEntry false inputL left srcL dstL count linkL
     let sR := armMemcpyEntry true inputR right srcR dstR count linkR
     let PL := (A64.Sig.spec armMemcpyLeftTyped.sig T).perm argsL sL
