@@ -5,7 +5,7 @@ import Person.Conv.FastPath.Left.PairCellPins
 import Person.Conv.FastPath.Left.CellValue
 import Person.Conv.FastPath.PairCell.Finish
 import Person.Conv.FastPath.Right.Segment
-import Person.Conv.FastPath.Reorder.Replay
+import Person.Generated.Replay.Certificate
 import Person.Conv.FastPath.Summary
 import Person.Conv.FastPath.Left.VisitTable
 import Person.Conv.FastPath.Right.VisitTable
