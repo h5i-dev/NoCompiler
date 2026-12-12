@@ -25,7 +25,7 @@ pub mod linalg;
 mod linked_region;
 pub mod prove;
 pub mod relcert;
-pub mod reorder_explore;
+pub mod reorder;
 pub mod replacement;
 pub mod replay;
 pub mod rules;

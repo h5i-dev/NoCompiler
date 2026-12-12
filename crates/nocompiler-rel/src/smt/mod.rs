@@ -12,6 +12,8 @@
 //! before (e.g. an external portfolio). Every solver is untrusted: a wrong answer can only make the
 //! checker accept a pair whose Lean proof then fails, or reject a pair.
 
+pub(crate) mod term;
+
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;

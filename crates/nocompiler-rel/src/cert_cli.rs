@@ -208,7 +208,7 @@ impl ConvertArgs {
 
 impl ExploreArgs {
     fn run(&self) -> Result<String, String> {
-        use crate::reorder_explore::Output;
+        use crate::reorder::Output;
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
         let ct = text_to_cert_all(&src, None, None, left.as_ref(), right.as_ref())?;
@@ -238,7 +238,7 @@ impl ExploreArgs {
                 let c2 = text_to_cert_all(&read(f)?, None, None, left.as_ref(), r2.as_ref())?;
                 let es = self.exit_side.map_or(side, Side::index);
                 let eb = self.exit_block.unwrap_or(self.block);
-                Some(crate::reorder_explore::head_as_exit(&c2.raw, eb, es)?)
+                Some(crate::reorder::head_as_exit(&c2.raw, eb, es)?)
             }
             None => None,
         };
@@ -247,7 +247,7 @@ impl ExploreArgs {
             Some(Emit::Values) => Output::Values,
             None => Output::Diagnostics,
         };
-        let output = crate::reorder_explore::explore(
+        let output = crate::reorder::explore(
             &ct.raw,
             self.block,
             side,

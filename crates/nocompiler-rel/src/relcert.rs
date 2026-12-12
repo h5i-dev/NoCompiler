@@ -1513,7 +1513,7 @@ pub struct CertText {
     pub cert: String,
     pub reorders: Vec<String>,
     pub sums: Vec<(usize, String)>,
-    /// The blocks as read (for the Rust explorer, `reorder_explore`).
+    /// The blocks as read (for the Rust explorer, `reorder::explore`).
     pub(crate) raw: Raw,
 }
 
