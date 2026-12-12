@@ -17,11 +17,11 @@ flowchart TD
     Adq["fetch / decode adequacy"]
   end
   subgraph L3["Layer 3: generic checkers (proved once)"]
-    Tr["Generic.Transfer (typed)"]
+    Tr["Machine.Transfer (typed)"]
     Sym["NoCompiler.Rel.Symbolic.MicroOp.sym_sound (relational)"]
     Drv["Core.Reach / Core.Rank point driver"]
     Call["Core.CallProof calls and returns"]
-    Pt["Generic.reach_inv / reach_frames point invariants"]
+    Pt["Core.reach_inv / reach_frames point invariants"]
   end
   L1 --> L2
   L2 --> L3
@@ -50,7 +50,7 @@ Each ISA also supplies its ABI (stack pointer and its alignment, link register a
 
 ## Layer 3: generic checkers
 
-- **Typed transfer.** `Generic.Transfer` interprets micro-operations over the abstract state and is proved sound once against `MOp.run`; an ISA may add value facts about its opaque operations. ISA-local abstract extensions (RV64 byte tracking, AArch64 SIMD and owned capabilities, ARMv7E-M IT state and flags) plug in as extra components with their own lemmas, so they do not reintroduce a whole-checker proof per ISA.
+- **Typed transfer.** `Machine.Transfer` (`Machine.MOp.Transfer`) interprets micro-operations over the abstract state and is proved sound once against `MOp.run`; an ISA may add value facts about its opaque operations. ISA-local abstract extensions (RV64 byte tracking, AArch64 SIMD and owned capabilities, ARMv7E-M IT state and flags) plug in as extra components with their own lemmas, so they do not reintroduce a whole-checker proof per ISA.
 - **Points and termination.** The program-point driver turns "from every point the run reaches the goal or a point of smaller rank" into "every point reaches the goal" (`Core.Reach.points`); loops are ranked by their measures. Without termination (`partial`), every finite prefix is safe (`Core.ReachP.points`).
 - **Calls.** `Core.CallProof` proves once the checked call entry, the ABI and loan contract, composition with the callee's guarantee, and return and resumption. Each ISA gives a thin `CallTarget` adapter.
 - **Relational step.** The relational checker's symbolic step is obtained from the lowering, and its soundness is `NoCompiler.Rel.Symbolic.MicroOp.sym_sound` for any `IsaLowering`; an `opaque` operation becomes an uninterpreted function, equal on both sides for equal arguments ([relational-checker.md](relational-checker.md)).
@@ -59,7 +59,7 @@ The public theorems (`Fn.check_sound`, `Prog.check_sound`, the relational `check
 
 ## Point invariants on every prefix
 
-The ranked theorem says that a whole function run is safe. The type-guided relational checker needs more: a typed fact at every machine state reached by any finite prefix, including states inside a callee. `Generic.reach_inv` lifts an entry fact and one-step preservation to every prefix. Across calls, `Generic.reach_frames` keeps a proof-only stack of activations: the active frame carries its function, current point, entry valuation and delegated permission; a suspended frame keeps its return site and the continuation evidence of the checked call. A call pushes a frame at the checked callee entry, a return pops exactly the top frame and rebuilds the caller's type from loan containment and the callee's frame condition, and a tail call replaces the active frame. For a closed linked program this gives the checker's point facts on concrete prefixes; the linked view drops entry-register bindings and keeps the facts witnessed by the active frame's valuation. A callee known only by its signature has no points inside it.
+The ranked theorem says that a whole function run is safe. The type-guided relational checker needs more: a typed fact at every machine state reached by any finite prefix, including states inside a callee. `Core.reach_inv` lifts an entry fact and one-step preservation to every prefix. Across calls, `Core.reach_frames` keeps a proof-only stack of activations: the active frame carries its function, current point, entry valuation and delegated permission; a suspended frame keeps its return site and the continuation evidence of the checked call. A call pushes a frame at the checked callee entry, a return pops exactly the top frame and rebuilds the caller's type from loan containment and the callee's frame condition, and a tail call replaces the active frame. For a closed linked program this gives the checker's point facts on concrete prefixes; the linked view drops entry-register bindings and keeps the facts witnessed by the active frame's valuation. A callee known only by its signature has no points inside it.
 
 ## The relational API
 

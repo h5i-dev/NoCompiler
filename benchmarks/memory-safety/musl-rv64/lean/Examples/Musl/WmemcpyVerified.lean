@@ -4,7 +4,7 @@ import Examples.Musl.WmemcpyTabOk
 /-! musl `wmemcpy`, kernel-checked: both hypotheses of `wmemcpy_correct` by `decide +kernel`
     (the type check, search mode, and the table check). Build alone (kernel work). -/
 namespace NoCompiler.Examples.Musl.Wmemcpy
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.Typed.Export.wmemcpy
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed.Track NoCompiler.Typed.Export.wmemcpy
 
 theorem chk_wmemcpy : fn_wmemcpy.check code = true := by decide +kernel
 

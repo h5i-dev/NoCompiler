@@ -5,6 +5,7 @@ import Person.Conv.Arithmetic.OutputGaps
 /-! Replacement rows for the two right-cell frame queries. The input
 facts express nonwrapping, disjoint output and stack intervals. -/
 namespace Person.Conv.FastPath.Right.OutputZoneRows
+open Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 private def spT : Tm := .var 2

@@ -5,6 +5,7 @@ import Person.Conv.FastPath.Epilogue
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/
 namespace Person.Conv.FastPath.Prelude.FirstCellLayout
+open Person.Fast
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvNest
 
@@ -168,6 +169,7 @@ theorem facts_of_ranges {ρ : Env}
 end Person.Conv.FastPath.Prelude.FirstCellLayout
 
 namespace Person.Conv.FastPath.Prelude.FirstCellLayout
+open Person.Fast
 open NoCompiler NoCompiler.Rel
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
