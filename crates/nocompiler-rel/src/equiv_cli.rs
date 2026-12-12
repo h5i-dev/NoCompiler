@@ -376,6 +376,14 @@ impl EquivArgs {
         if self.dev.sides && mode == VerificationMode::Prove {
             return usage("--sides applies to `equiv check`");
         }
+        // Two functions are proved equivalent (`Rel` certificates); no Lean theorem states a
+        // function-level refinement for the generated proof to target.
+        if self.property == Some(Property::Refinement) {
+            return usage(
+                "--property refinement: two functions are proved equivalent only (no function-level \
+                 refinement theorem); omit --property or give --property equivalence",
+            );
+        }
         let f = self.functions;
         let d = self.dev;
         let o = Opts {
