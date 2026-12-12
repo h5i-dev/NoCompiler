@@ -5,6 +5,9 @@ This document records what the relational checker proves, how, on which instruct
 which limits, and on which existing corpora. It is the baseline for the F2 corpus and the F3
 measurements. Paths are relative to the repository root; `Rel/…` means `lean/NoCompiler/Rel/…`,
 `A64/Rel/…` means `lean/NoCompiler/A64/Rel/…`, `rel/src/…` means `crates/nocompiler-rel/src/…`.
+Paths and line numbers are those of the audited revision; the Lean modules have moved since:
+`A64/Rel/…` is now `lean/NoCompiler/ISA/AArch64/Rel/…`, `Armv7em/Rel/…` is
+`lean/NoCompiler/ISA/Armv7EM/Rel/…`, and `Rel/Gen/…` is `lean/NoCompiler/Rel/Checker/Gen/…`.
 
 Sources read: `docs/paper/nocompiler-equivalence-paper.tex` (pinned to `a5e2f9b`),
 `docs/specification/equivalence.md`, `docs/implementation/isa.md`, the Lean checkers and soundness theorems

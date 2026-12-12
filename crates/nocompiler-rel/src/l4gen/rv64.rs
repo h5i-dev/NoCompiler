@@ -22,7 +22,7 @@ const RV64_LEAN: IsaLean = IsaLean {
     emachine: 243,
     isa_label: "RV64",
     page_rules: "linux4K",
-    image_type: "RV64Mixed.Image",
+    image_type: "NoCompiler.ISA.RV64.Mixed.Image",
     choice_type: "LinuxRV64.Choice",
     coupled_pred: "Linux.Coupled",
     fp_binder: "(fp : NoCompiler.Reg → Word) ",

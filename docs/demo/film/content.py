@@ -133,7 +133,7 @@ def sheets():
 
 def theorem():
     """`Fn.check_sound`'s statement, up to `:= by`."""
-    src = open(repo("lean/NoCompiler/Typed/Sound/Main.lean")).read().splitlines()
+    src = open(repo("lean/NoCompiler/ISA/RV64/Typed/Checker/Soundness.lean")).read().splitlines()
     i = next(k for k, l in enumerate(src) if l.startswith("theorem Fn.check_sound "))
     out = []
     for l in src[i:]:

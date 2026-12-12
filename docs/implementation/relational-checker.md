@@ -91,7 +91,7 @@ byte written equal (`pairCheck`): both sides' terms in one valuation, right-side
 out ∪ zone redirected to the left start memory. `ReorderCert.sound` (`reorder_full`): two nests
 started at their first head visits on the same memory reach their exits with memory equal
 outside the zone. Each iteration must be loop-free from head to head (an inner loop needs a
-summary first). Example: `lean/RelTests/Reorder.lean` (forward against backward copy) with
+summary first). Example: `lean/RelTests/Reorder/Basic.lean` (forward against backward copy) with
 rejections for a read after write across iterations, an overlapping cell, a missing cell, a wrong
 mapping and a wrong rank; relcert.rs `reorder_block` pins the Lean literal the test checks.
 
@@ -100,7 +100,7 @@ so a cell can be the address exactly as the code computes it. The certificate's 
 also the `reorder` blocks' hints (`ReorderCert.lemmas`, in the block's cut-variable names): all
 three checks decide with `decLem`, over the hints and their copies for the second visit's and
 each side's variable names (a hint holds at every instance, so a copy is sound anywhere). Example:
-`lean/RelTests/ReorderHint.lean` (a `mulw` index against a 64-bit one, rejected without the hint
+`lean/RelTests/Reorder/Hint.lean` (a `mulw` index against a 64-bit one, rejected without the hint
 or with an unproved bound).
 
 A unit may contain inner counter loops: a side's `sum` blocks are its **jumps** (`Spec.jumps`,
@@ -111,7 +111,7 @@ loop's exit: the fixed variables as pinned at the head, the result and the other
 fresh variables (from `2^20·(d+1)` for the `d`-th jump on a path), the head's memory (the loop
 stores nothing). `jump_sound` gives a valuation for the continuation that agrees below the fresh
 variables and has the result equal to the fold (`SumSpec.Fact`); the unit's ends carry these
-facts (`Spec.SegEnd`). Example: `lean/RelTests/ReorderJump.lean` (a unit with an inner summing
+facts (`Spec.SegEnd`). Example: `lean/RelTests/Reorder/Jump.lean` (a unit with an inner summing
 loop; rejected without the jump or with a wrong exit).
 
 When a stored value depends on a jump's result, the two sides' results must be related. Each side
@@ -123,13 +123,13 @@ the end's path, the count is `N − k0`, and the loop's term at a symbolic count
 per-cell comparison assumes. `ReorderCert.sound` takes one hypothesis, `LinksOk`: given the
 declared facts, start memories that agree outside out ∪ zone, and the heads' facts, the links
 hold. It is a statement about the declared terms only (no code), proved by hand (trivial without
-links, `linksOk_nil`). Example: `lean/RelTests/ReorderLink.lean` (both sides add the same inner
+links, `linksOk_nil`). Example: `lean/RelTests/Reorder/Link.lean` (both sides add the same inner
 sum; `rk_links` proves the link; rejected without it or with a wrong declaration).
 
 The zone may also cover `[sp, sp + N)` (`zone-hi N`, `Spec.zoneHi`, region `zoneR`): frame slots
 that the units write above `sp`. Both sides must declare the same zone. Cells must lie outside
 it; right loads are redirected to the left start memory only outside it. Example:
-`lean/RelTests/ReorderZoneHi.lean` (a unit stores its counter to `8(sp)`; rejected without
+`lean/RelTests/Reorder/ZoneHi.lean` (a unit stores its counter to `8(sp)`; rejected without
 `zone-hi`).
 
 An inner loop whose only effect is an accumulation gets a **sum summary** first (`sum` blocks,
@@ -155,7 +155,7 @@ sum L 0x1008 exit 0x101c
 fixed variables kept and `a' = a + term` (`addw`), or the exit with `s = a + term` and
 `k + 1 = N`. `sum_sound`: from a head visit with `k < N` the run reaches the exit with `s` the
 fold of the update over `term[k := k + i]`, `i < N − k` (`wfold_add`: `a + Σ`; `wfold_addw`: the
-sign extension of the 32-bit sum). Example: `lean/RelTests/SumRule.lean` (byte sums, `add` and
+sign extension of the 32-bit sum). Example: `lean/RelTests/Summary/SumRule.lean` (byte sums, `add` and
 `addw`) with rejections for the wrong width, summand and bound; relcert.rs `sum_block` pins the
 literal it checks.
 
@@ -167,7 +167,7 @@ explores one iteration (one 8-byte store at `base + 8(k − k0)`; `h`'s loads mi
 `map_sound`: the exit's memory is the head's outside the buffer, and the stored words inside it. A
 unit passes the loop as a jump (`Rel/Summary/MapJump.lean`). The continuation's memory is the
 head's stores over a fresh memory variable, which the jump's fact describes. The buffer must lie in
-the zone (`writesOk`, `bufZone`). Example: `lean/RelTests/ReorderMap.lean`.
+the zone (`writesOk`, `bufZone`). Example: `lean/RelTests/Reorder/Map.lean`.
 
 A head may carry **buffer invariants** (`buf L|R index j base <b> count <n> word <h>`,
 `Spec.bufs`, `Rel/Summary/Buffer.lean`): the words at `b + 8j`, `j < n`, are `h`. They are part of
@@ -175,7 +175,7 @@ the head invariant and premises of `LinksOk`, so a hand-proved link can read a b
 At every end back at the head the checker shows the end memory's word at a fresh index `j < n'`
 equals the end's `h`. Two instances are known at that index: the start's invariant, and each map
 jump's stored word. Loads of a jump's fresh memory outside its buffer read the head's memory.
-Example: `lean/RelTests/ReorderBuf.lean` (rejected with a wrong word or a bound past the filled
+Example: `lean/RelTests/Reorder/Buffer.lean` (rejected with a wrong word or a bound past the filled
 part).
 
 **A reorder block as one cut step of the general checker** (`Rel/Checker/Gen/ReorderBlock.lean`,
@@ -202,7 +202,7 @@ registers: the entry link renames them (`bind`, else fresh variables pinned at t
 Each side leaves its memory unchanged outside its write zone and the out region, so a kept word
 outside the write zone still holds at the exit. The exit cut (`Block.exitCut`) carries the exit
 cuts renamed, the kept words, and the right side's zone as fresh words over the left memory
-(`exit_holds`). Example: `lean/RelTests/ReorderBlock.lean` (`fwd`/`bwd` as whole functions;
+(`exit_holds`). Example: `lean/RelTests/Reorder/Block.lean` (`fwd`/`bwd` as whole functions;
 rejected without the block or with a wrong cell); relcert.rs `reorder_gen_block` pins its `BT`.
 
 `exit ADDR` (an address or label outside both regions) makes a jump there a path end: a tail call, or a hot patch's fallback. Two ends at the same exit are compared like two returns (registers in `outs`, memory outside the zone); ends at different exits do not pair, and an exit inside either region is rejected (`Cert.exits`, `checkWith_sound_with`).
