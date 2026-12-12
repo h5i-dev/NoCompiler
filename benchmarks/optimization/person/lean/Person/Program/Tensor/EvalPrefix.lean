@@ -74,7 +74,7 @@ private theorem landing_correct {s : RV64Mixed.State} (allow : landing s.integer
       contradiction
 
 noncomputable def localSuccessors (pc : Word) : Option (List Word) := do
-  let raw ← fetchG Person.Orig.getL 0x8341c pc
+  let raw ← fetchG Person.Program.Original.getL 0x8341c pc
   let op ← RV64Mixed.decodeFetched raw
   staticSuccs pc raw.1 op
 
@@ -86,7 +86,7 @@ proof boundary. Only actual indirect edges need dynamic target provenance. -/
 theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {u v : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (start : localPc u.cpu.integer)
     (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v)
     (inside : domain v.cpu)
@@ -96,12 +96,12 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
   | none => exact indirect successors
   | some next =>
     obtain ⟨raw, op, fetched, decoded, targets⟩ :
-        ∃ raw op, Person.Orig.imgL.fetch u.cpu.integer.pc = some raw ∧
+        ∃ raw op, Person.Program.Original.imgL.fetch u.cpu.integer.pc = some raw ∧
           RV64Mixed.decodeFetched raw = some op ∧ staticSuccs u.cpu.integer.pc raw.1 op = some next := by
       unfold localSuccessors at successors
       obtain ⟨raw, f, rest⟩ := Option.bind_eq_some_iff.mp successors
       obtain ⟨op, d, targets⟩ := Option.bind_eq_some_iff.mp rest
-      exact ⟨raw, op, (congrFun Person.Orig.fetchL _).trans f, d, targets⟩
+      exact ⟨raw, op, (congrFun Person.Program.Original.fetchL _).trans f, d, targets⟩
     have currentFetch : img.fetch u.cpu.integer.pc = some raw := by
       rcases image with rfl | rfl
       · exact fetched
@@ -178,30 +178,30 @@ private theorem prepChecked :
   decide +kernel
 
 private noncomputable def linkedPrep (call : HelperCall) : Bool :=
-  bindF (fetchG Person.Orig.getL 0x8341c) (prepCode call) &&
+  bindF (fetchG Person.Program.Original.getL 0x8341c) (prepCode call) &&
     (List.range (prepCode call).words.size).all (fun k =>
       let p := call.code.base + BitVec.ofNat 64 (4*k)
       decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p))
 
 private theorem prepBinding {img : RV64Mixed.Image} {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls) :
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls) :
     bindB img (prepCode call) = true := by
   have checked : helperCalls.all linkedPrep = true := by decide +kernel
   have facts := List.all_eq_true.mp checked call site
   simp only [linkedPrep, Bool.and_eq_true] at facts
-  have left : bindB Person.Orig.imgL (prepCode call) = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have left : bindB Person.Program.Original.imgL (prepCode call) = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     exact facts.1
   rcases image with rfl | rfl
   · exact left
   · rw [bindB_eq] at left ⊢
-    rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+    rw [bindF_congr (g := Person.Program.Original.imgL.fetch), left]
     intro k hk
     have outside := of_decide_eq_true (List.all_eq_true.mp facts.2 _ (List.mem_range.mpr hk))
     exact (Person.ConvHot.hfetch _ outside.1 outside.2).symm
 
 private noncomputable def transferCheck (call : HelperCall) : Bool :=
-  (fetchG Person.Orig.getL 0x8341c (transferPC call) == some (.ordinary, transferWord call)) &&
+  (fetchG Person.Program.Original.getL 0x8341c (transferPC call) == some (.ordinary, transferWord call)) &&
     (RV64Mixed.decodeFetched (.ordinary, transferWord call) ==
       some (.integer (.jalr 1 1 (transferOffset call)))) &&
     decide (¬ Person.ConvHot.Dc.mem (transferPC call) ∧ ¬ Person.ConvHot.Dq.mem (transferPC call) ∧
@@ -216,7 +216,7 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -288,8 +288,8 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
   cases suffix with
   | done inactive => exact (inactive ⟨aPc.symm ▸ transferInside, aLive⟩).elim
   | @step n _ b _ _ edge tail =>
-    have origWord : Person.Orig.imgL.fetch (transferPC call) = some (.ordinary, transferWord call) := by
-      rw [Person.Orig.fetchL]
+    have origWord : Person.Program.Original.imgL.fetch (transferPC call) = some (.ordinary, transferWord call) := by
+      rw [Person.Program.Original.fetchL]
       exact word
     have noEcall : transferWord call ≠ 0x73 := by
       intro eq
@@ -319,7 +319,7 @@ theorem helper_entry_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -338,7 +338,7 @@ theorem quantized_call_args {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x8dd8c)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -374,7 +374,7 @@ structure ShapeEvidence (s : State) where
     8 ≤ (dims + BitVec.ofNat 64 i - (s.reg 2 - 8)).toNat
   table : ∀ u, ShapeMemcpyEntry s u →
     ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-    u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+    u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
     48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat
 
 /-- A readonly libc jump-table mapping and disjoint caller allocation
@@ -386,11 +386,11 @@ theorem shape_table_of_layout {s u : State}
     (rankSep : ∀ i < 4, let dims := loadVal .ld s.mem (s.reg 11 + 8)
       8 ≤ (dims + BitVec.ofNat 64 i - (s.reg 2 - 8)).toNat)
     (readonly : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      s.mem x = (Person.Orig.elfL.byte x).getD 0)
+      s.mem x = (Person.Program.Original.elfL.byte x).getD 0)
     (layout : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
       64 ≤ (x - (s.reg 2 - 64)).toNat ∧ 20 ≤ (x - s.reg 10).toNat) :
     ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-    u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+    u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat := by
   let dims := loadVal .ld s.mem (s.reg 11 + 8)
   let count := loadVal .lw s.mem dims
@@ -429,7 +429,7 @@ theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x909c8)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -440,7 +440,7 @@ theorem shape_evidence_of_call {OS : Type} {img : RV64Mixed.Image}
       8 ≤ (dims + BitVec.ofNat 64 i - (t.cpu.integer.reg 2 - 8)).toNat)
     (table : ∀ u, ShapeMemcpyEntry t.cpu.integer u →
       ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      u.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
+      u.mem x = (Person.Program.Original.elfL.byte x).getD 0 ∧
       48 ≤ (x - (u.reg 2 - 48)).toNat ∧ (u.reg 12).toNat ≤ (x - u.reg 10).toNat)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => inDom call.domain c.cpu.integer) s t) :
@@ -463,7 +463,7 @@ theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {call : HelperCall}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR) (site : call ∈ helperCalls)
     (target : call.target = 0x909c8)
     (pc : s.cpu.integer.pc = call.code.base) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -473,7 +473,7 @@ theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
     (rankSep : ∀ i < 4, let dims := loadVal .ld t.cpu.integer.mem (t.cpu.integer.reg 11 + 8)
       8 ≤ (dims + BitVec.ofNat 64 i - (t.cpu.integer.reg 2 - 8)).toNat)
     (readonly : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      s.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0)
+      s.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0)
     (layout : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
       64 ≤ (x - (t.cpu.integer.reg 2 - 64)).toNat ∧ 20 ≤ (x - t.cpu.integer.reg 10).toNat)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -483,7 +483,7 @@ theorem shape_evidence_of_call_layout {OS : Type} {img : RV64Mixed.Image}
   have liveRank : EvalTensorRank t.cpu.integer.mem (t.cpu.integer.reg 11) :=
     checked.mem.symm ▸ (input.symm ▸ rank)
   have mapped : ∀ j < 32, let x := (0x7d460 : Word) + BitVec.ofNat 64 j
-      t.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 := by
+      t.cpu.integer.mem x = (Person.Program.Original.elfL.byte x).getD 0 := by
     rw [checked.mem]
     exact readonly
   exact shape_evidence_of_call image site target pc live link rank pointerSep rankSep
@@ -542,7 +542,7 @@ private theorem finished_at_conv_setup {s : RV64Mixed.State} (pc : s.integer.pc 
 private theorem local_boundary_step {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {u v : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : localPc u.cpu.integer)
     (step : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v) :
     KeepsWindow u.cpu.integer v.cpu.integer :=
@@ -562,7 +562,7 @@ all bytes outside the combined caller and callee scratch window. -/
 theorem preserves_prefix_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => domain c.cpu) s t)
@@ -660,7 +660,7 @@ two saved caller words through the checked helper frames. -/
 theorem preserves_saved_caller {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => domain c.cpu) s t)

@@ -34,7 +34,7 @@ theorem obsVq_le : ∀ r, obsVq r = true → Person.RqFastL4.obsV r = true := by
   | none => intro _; rfl
   | some x => revert x; decide
 
-theorem exit_scan : scan4 (exitOk (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)]
+theorem exit_scan : scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)]
     Person.ConvHotGen.HotScansQ.K obsVq) 0x8dbf4 35 = true := by
   decide +kernel
 

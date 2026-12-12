@@ -6,7 +6,7 @@ Entailments the Rust checker proves (Omega test) and Lean's certificate search d
 (the queries with every fact of the point, and the products RLT adds, pass its size limit).
 Each is stated over the facts it needs and proved here. -/
 
-namespace Person.ConvOrigLemmas
+namespace Person.Conv.Original.Lemmas
 open NoCompiler NoCompiler.Typed
 
 /-- 0x8d770 `addw t6, t6, s4` (t6 = 0): `s4 = v96 - v74` is a signed 32-bit value, from
@@ -98,4 +98,4 @@ theorem qIn1_valid : qIn1.Valid := by
 /-- The lemmas conv's typing needs. -/
 def lemmas : List Lemma := [⟨qRange, qRange_valid⟩, ⟨qIn0, qIn0_valid⟩, ⟨qIn1, qIn1_valid⟩]
 
-end Person.ConvOrigLemmas
+end Person.Conv.Original.Lemmas

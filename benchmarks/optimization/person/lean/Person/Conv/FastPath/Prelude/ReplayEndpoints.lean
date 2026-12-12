@@ -6,7 +6,7 @@ namespace Person.Fast
 
 namespace PersonEndpointUse
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
-open Person.ConvFinal Person.ConvHot PersonFullUse
+open Person.Conv.FinalImage Person.ConvHot PersonFullUse
 
 /-- A concrete-PC postcondition can use the Lean-computed set of checked endpoints. -/
 theorem pc_of_output {full : Code} {s u : State} {o : Side × Path}

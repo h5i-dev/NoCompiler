@@ -5,7 +5,7 @@ namespace Person.Program.Linux
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach

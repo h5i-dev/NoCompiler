@@ -13,7 +13,7 @@ region do not land strictly inside it), and the start state is not in the region
 -/
 namespace Person.Generated.Scan.Cfi
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Program.Original
 open Person.RqFastL4 (fnL)
 
 /-- requant's region. -/

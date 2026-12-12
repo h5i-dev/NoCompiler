@@ -29,7 +29,7 @@ structure Obligations {OS : Type} (model : Model OS) (left right : Config OS)
   trace : ∀ l r, invariant l r → l.trace = r.trace
   classify : ∀ l r, invariant l r → l.running → ∃ k, route k l r
   check : ∀ k l r, invariant l r → l.running → route k l r →
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) invariant l r
 
 /-- Conditional end-to-end derivation from generic replacement composition.
@@ -66,7 +66,7 @@ theorem caller_return_rule {OS : Type} {model : Model OS}
             let r' := {r with cpu := {r.cpu with integer := r.cpu.integer.setPc 0x89f44}}
             AgV (vAt Person.Program.Caller.Evidence.dispatcherMap 0x89f44) Z l'.cpu r'.cpu →
               Inv (.current l') (.current r')) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) Inv (.current l) (.current r) := by
   obtain ⟨hwL, hwR, postAgree⟩ :=
     Person.Program.Caller.Evidence.paired_return_to_dispatcher pc link live agree
@@ -74,17 +74,17 @@ theorem caller_return_rule {OS : Type} {model : Model OS}
   let r' := {r with cpu := {r.cpu with integer := r.cpu.integer.setPc 0x89f44}}
   have rpc : r.cpu.integer.pc = 0x8be48#64 := (agV_pc agree).symm.trans pc
   have rlive : r.cpu.integer.exit = none := (agV_parts agree).2.2.1.symm.trans live
-  have fL : Person.Orig.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x00008067) :=
-    (congrArg Person.Orig.imgL.fetch pc).trans Person.Program.Caller.ReturnEvidence.original_ret_word
+  have fL : Person.Program.Original.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x00008067) :=
+    (congrArg Person.Program.Original.imgL.fetch pc).trans Person.Program.Caller.ReturnEvidence.original_ret_word
   have fR : Person.ConvHot.imgR.fetch r.cpu.integer.pc = some (.ordinary, 0x00008067) := by
     rw [← Person.ConvHot.hfetch r.cpu.integer.pc (by rw [rpc]; decide +kernel)
       (by rw [rpc]; decide +kernel)]
-    exact (congrArg Person.Orig.imgL.fetch rpc).trans Person.Program.Caller.ReturnEvidence.original_ret_word
+    exact (congrArg Person.Program.Original.imgL.fetch rpc).trans Person.Program.Caller.ReturnEvidence.original_ret_word
   have decode : RV64Mixed.decodeFetched (.ordinary, 0x00008067) = some (.integer (.jalr 0 1 0)) := rfl
   have support : ∀ raw, RV64Mixed.Operation.integer (.jalr 0 1 0) ≠ .unmodeled raw := by
     intro raw same
     cases same
-  have stepL : Execution.step (machine model Person.Orig.imgL chooseL) (.current l) (.current l') :=
+  have stepL : Execution.step (machine model Person.Program.Original.imgL chooseL) (.current l) (.current l') :=
     .take live (lift_hardware hwL fL exeL decode support trivial)
   have stepR : Execution.step (machine model Person.ConvHot.imgR chooseR) (.current r) (.current r') :=
     .take rlive (lift_hardware hwR fR exeR decode support trivial)
@@ -119,12 +119,12 @@ theorem dispatcher_load_rule {OS : Type} {model : Model OS}
     (exeR : model.executable r.os r.cpu.integer.pc .ordinary)
     (accessL : RV64Mixed.Allowed (model.permissions l.os) (.integer (.load .ld 11 8 24)) l.cpu)
     (accessR : RV64Mixed.Allowed (model.permissions r.os) (.integer (.load .ld 11 8 24)) r.cpu)
-    (post : ∀ l' r', RV64Mixed.Step Person.Orig.imgL Perm.top l.cpu l' →
+    (post : ∀ l' r', RV64Mixed.Step Person.Program.Original.imgL Perm.top l.cpu l' →
       RV64Mixed.Step Person.ConvHot.imgR Perm.top r.cpu r' →
       l'.integer.pc = 0x89f48#64 → r'.integer.pc = 0x89f48#64 →
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 →
       Inv (.current {l with cpu := l'}) (.current {r with cpu := r'})) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) Inv (.current l) (.current r) := by
   have rpc := (agV_pc agree).symm.trans pc
   have rlive := (agV_parts agree).2.2.1.symm.trans live
@@ -144,9 +144,9 @@ theorem dispatcher_load_rule {OS : Type} {model : Model OS}
     Person.Program.Caller.Evidence.dispatcher_load_agrees pc rpc live rlive align
       (address ▸ align) word
   have fetched := Person.Program.Caller.ReturnEvidence.final_dispatcher_overwrites_a1.1
-  have fL : Person.Orig.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x01843583) := by
+  have fL : Person.Program.Original.imgL.fetch l.cpu.integer.pc = some (.ordinary, 0x01843583) := by
     have same := shared_fetch (0x89f44#64) (by decide +kernel) (by decide +kernel)
-    exact (congrArg Person.Orig.imgL.fetch pc).trans (same.trans fetched)
+    exact (congrArg Person.Program.Original.imgL.fetch pc).trans (same.trans fetched)
   have fR : Person.ConvHot.imgR.fetch r.cpu.integer.pc = some (.ordinary, 0x01843583) :=
     (congrArg Person.ConvHot.imgR.fetch rpc).trans fetched
   have decoded : RV64Mixed.decodeFetched (.ordinary, 0x01843583) =
@@ -172,21 +172,21 @@ theorem original_prelude {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {finish : State} {n : Nat}
     (pc : l.cpu.integer.pc = 0x8d3e8) (live : l.cpu.integer.exit = none)
     (link : aligned (l.cpu.integer.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n l.cpu.integer finish)
-    (access : ReplayAccess Person.ConvFinal.cLc Person.ConvHot.Drc
+    (access : ReplayAccess Person.Conv.FinalImage.cLc Person.ConvHot.Drc
       model.permissions model.executable l) :
     ∃ u : Config OS,
       (∃ cut ∈ Person.Fast.LPrelude.cuts, u.cpu.integer.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.Spec.stackRegion l.cpu.integer 352).mem x →
         u.cpu.integer.mem x = l.cpu.integer.mem x) ∧
-      Person.ConvKept.KeptL l.cpu.integer u.cpu.integer ∧
-      Core.Steps (Execution.step (machine model Person.Orig.imgL choose))
+      Person.Conv.FastPath.Kept.KeptL l.cpu.integer u.cpu.integer ∧
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose))
         Execution.running (.current l) (.current u) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
         (inDom Person.ConvHot.Drc) m u.cpu.integer finish := by
   obtain ⟨bound, u, m, ⟨cut, frame, kept⟩, steps, tail, shorter⟩ :=
-    Person.Fast.Heads.left_prefix pc live link run
+    Person.Conv.FastPath.Prelude.Heads.left_prefix pc live link run
   exact ⟨{l with cpu := {l.cpu with integer := u}}, cut, frame, kept,
     lift_bound_steps bound steps access, m, shorter, tail⟩
 
@@ -196,40 +196,40 @@ the reached instructions independently of the data mapping. -/
 theorem original_replay_access {OS : Type} {model : Model OS} {l : Config OS}
     (T : Typed.TokEnv) {a}
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l.cpu.integer)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a l.cpu.integer)
-    (mapped : ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
+    (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
     (executable : ∀ u, inDom Person.ConvHot.Drc u →
-      (∃ i, Person.ConvFinal.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
-    ReplayAccess Person.ConvFinal.cLc Person.ConvHot.Drc model.permissions model.executable l := by
+      (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
+    ReplayAccess Person.Conv.FinalImage.cLc Person.ConvHot.Drc model.permissions model.executable l := by
   intro u v reached inside step
-  have decoded : ∃ i, Person.ConvFinal.cLc.instr u.pc = some i := by
+  have decoded : ∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i := by
     cases step with
     | exec _ h _ _ => exact ⟨_, h⟩
     | sys _ h _ _ => exact ⟨_, h⟩
   refine ⟨executable u inside decoded, ?_⟩
   intro i fetched
   exact InstrOk.mono mapped
-    (Person.Fast.Heads.original_replay_permissions T entry pre u v reached inside step i fetched)
+    (Person.Conv.FastPath.Prelude.Heads.original_replay_permissions T entry pre u v reached inside step i fetched)
 
 /-- The translated capability layout maps the typed candidate body's
 data accesses to VM permissions on the checked body domain. -/
 theorem candidate_body_access {OS : Type} {model : Model OS} {r : Config OS}
     (T : Typed.TokEnv) {a}
-    (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 r.cpu.integer)
-    (pre : (Person.ConvCandPre.σB.spec T).pre a r.cpu.integer)
-    (mapped : ((Person.ConvCandPre.σB.spec T).perm a r.cpu.integer).le (model.permissions r.os))
-    (executable : ∀ u, inDom Person.ConvCandBody.DmB u →
-      (∃ i, Person.ConvFinal.cRcF.instr u.pc = some i) → model.executable r.os u.pc .ordinary) :
-    ReplayAccess Person.ConvFinal.cRcF Person.ConvCandBody.DmB model.permissions model.executable r := by
+    (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 r.cpu.integer)
+    (pre : (Person.Conv.FastPath.CandidatePre.σB.spec T).pre a r.cpu.integer)
+    (mapped : ((Person.Conv.FastPath.CandidatePre.σB.spec T).perm a r.cpu.integer).le (model.permissions r.os))
+    (executable : ∀ u, inDom Person.Conv.FastPath.CandidateBody.DmB u →
+      (∃ i, Person.Conv.FinalImage.cRcF.instr u.pc = some i) → model.executable r.os u.pc .ordinary) :
+    ReplayAccess Person.Conv.FinalImage.cRcF Person.Conv.FastPath.CandidateBody.DmB model.permissions model.executable r := by
   intro u v reached inside step
-  have decoded : ∃ i, Person.ConvFinal.cRcF.instr u.pc = some i := by
+  have decoded : ∃ i, Person.Conv.FinalImage.cRcF.instr u.pc = some i := by
     cases step with
     | exec _ h _ _ => exact ⟨_, h⟩
     | sys _ h _ _ => exact ⟨_, h⟩
   refine ⟨executable u inside decoded, ?_⟩
   intro i fetched
   exact InstrOk.mono mapped
-    (Person.Fast.Heads.candidate_body_permissions T entry pre u v reached inside step i fetched)
+    (Person.Conv.FastPath.Prelude.Heads.candidate_body_permissions T entry pre u v reached inside step i fetched)
 
 /-- Produce the actual original prelude and its synchronized
 candidate-data view. Only the former is lifted to the original Linux VM. -/
@@ -237,26 +237,26 @@ theorem original_prelude_view {OS : Type} {model : Model OS} {choose : Selector 
     {l : Config OS} {r finish : State} {Z : Word → Prop} {n : Nat} {a}
     (T : Typed.TokEnv)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l.cpu.integer)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a l.cpu.integer)
-    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
+    (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
     (data : ReplaceCongrRV64.AgZ Z l.cpu.integer r)
-    (mapped : ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
+    (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
     (executable : ∀ u, inDom Person.ConvHot.Drc u →
-      (∃ i, Person.ConvFinal.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+      (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n l.cpu.integer finish) :
     ∃ (u : Config OS) (v viewed : State),
       (∃ cut ∈ Person.Fast.LPrelude.cuts, u.cpu.integer.pc = cut.1) ∧
-      Core.Steps (Execution.step (machine model Person.Orig.imgL choose))
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose))
         Execution.running (.current l) (.current u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc) (inDom Person.ConvHot.Drc) r v ∧
+      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) r v ∧
       ReplaceCongrRV64.AgZ Z u.cpu.integer v ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc) (inDom Person.ConvHot.Drc) v viewed ∧
+      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc) v viewed ∧
       ReplaceCongrRV64.AgZ Z finish viewed := by
   obtain ⟨bound, u, _, ⟨cut, _, _⟩, took, tail, _⟩ :=
-    Person.Fast.Heads.left_prefix entry.pc entry.live entry.retAligned run
+    Person.Conv.FastPath.Prelude.Heads.left_prefix entry.pc entry.live entry.retAligned run
   obtain ⟨v, viewed, steps, agree, rest, same⟩ :=
-    Person.Fast.Heads.original_prefix_on_candidate_data T entry pre reads data took (Core.Run.ofN tail)
+    Person.Conv.FastPath.Prelude.Heads.original_prefix_on_candidate_data T entry pre reads data took (Core.Run.ofN tail)
   exact ⟨{l with cpu := {l.cpu with integer := u}}, v, viewed, cut,
     lift_bound_steps bound took (original_replay_access T entry pre mapped executable),
     steps, agree, rest, same⟩
@@ -264,8 +264,8 @@ theorem original_prelude_view {OS : Type} {model : Model OS} {choose : Selector 
 /-- The fast result retains the source of the packed data, the saved dot
 arguments and the register frame supplied by the latest MapSpec handoff. -/
 def CandidateHead (v : State) : Prop :=
-  (∃ ρ t, PersonInitialMap.Ready ρ t ∧ PersonInitialMap.RankZero ρ t v) ∨
-    PersonInitialMap.Alternate v
+  (∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v) ∨
+    Person.Conv.FastPath.Prelude.InitialMap.Alternate v
 
 /-- The checked candidate MapSpec handoff lifts into the same Linux model
 as the original prelude. Its body-entry layout premise and alternate
@@ -274,25 +274,25 @@ theorem candidate_body_prelude {OS : Type} {model : Model OS} {choose : Selector
     {r : Config OS} {finish : State} {n : Nat}
     (pc : r.cpu.integer.pc = 0x10e31c) (live : r.cpu.integer.exit = none)
     (link : aligned (r.cpu.integer.reg 1) 4)
-    (layout : PersonInitialMap.BodyLayout r.cpu.integer)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (layout : Person.Conv.FastPath.Prelude.InitialMap.BodyLayout r.cpu.integer)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
-    (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+    (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r) :
     ∃ v : Config OS, CandidateHead v.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨t, m, cut, steps, shorter, tail⟩ :=
-    PersonInitialMap.bodyPrefix pc live link layout run
+    Person.Conv.FastPath.Prelude.InitialMap.bodyPrefix pc live link layout run
   rcases cut with ⟨ρ, ready⟩ | alternate
-  · obtain ⟨v, k, atHead, pack, lt, rest⟩ := PersonInitialMap.firstRankZero ready tail
+  · obtain ⟨v, k, atHead, pack, lt, rest⟩ := Person.Conv.FastPath.Prelude.InitialMap.firstRankZero ready tail
     exact ⟨{r with cpu := {r.cpu with integer := v}}, .inl ⟨ρ, t, ready, atHead⟩,
-      lift_bound_steps Person.ConvFinal.bindR (steps.trans pack) access,
+      lift_bound_steps Person.Conv.FinalImage.bindR (steps.trans pack) access,
       k, Nat.lt_trans lt shorter, rest⟩
   · exact ⟨{r with cpu := {r.cpu with integer := t}}, .inr alternate,
-      lift_bound_steps Person.ConvFinal.bindR steps access, m, shorter, tail⟩
+      lift_bound_steps Person.Conv.FinalImage.bindR steps access, m, shorter, tail⟩
 
 /-- Compose the checked body setup and MapSpec in the candidate process.
 The replay preserves the aligned link. The invariant at the setup endpoint
@@ -303,23 +303,23 @@ theorem candidate_setup_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (link : aligned (r.cpu.integer.reg 1) 4)
     (stackLo : (2288 : Word) ≤ r.cpu.integer.reg 2)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
-    (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+    (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r)
     (layout : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
-      Person.Fast.Heads.PackBounds u) :
+      Person.Conv.FastPath.Prelude.Heads.PackBounds u) :
     ∃ v : Config OS, CandidateHead v.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨u, m, ⟨uPc, uLive, uLink, uSP⟩, setup, tail, shorter⟩ :=
-    Person.Fast.Heads.candidate_setup pc live link run
+    Person.Conv.FastPath.Prelude.Heads.candidate_setup pc live link run
   let body := {r with cpu := {r.cpu with integer := u}}
-  have accessBody : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+  have accessBody : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable body :=
     fun s t reached inside step => access s t (setup.trans reached) inside step
   have bodySP : u.reg 2 < 0x1000000000000000 := by
@@ -327,11 +327,11 @@ theorem candidate_setup_prelude {OS : Type} {model : Model OS} {choose : Selecto
     bv_omega
   obtain ⟨v, result, bodyPath, k, shorterBody, rest⟩ :=
     candidate_body_prelude (choose := choose) (r := body) uPc uLive (uLink.symm ▸ link)
-      (Person.Fast.Heads.body_layout_of_pack_bounds (uLink.symm ▸ link) bodySP (layout u uPc setup))
+      (Person.Conv.FastPath.Prelude.Heads.body_layout_of_pack_bounds (uLink.symm ▸ link) bodySP (layout u uPc setup))
       tail accessBody
   have setupPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current body) :=
-    lift_bound_steps Person.ConvFinal.bindR setup access
+    lift_bound_steps Person.Conv.FinalImage.bindR setup access
   exact ⟨v, result, setupPath.trans bodyPath, k, Nat.lt_trans shorterBody shorter, rest⟩
 
 /-- The candidate prelude from the convolution entry, retaining both the
@@ -343,28 +343,28 @@ theorem candidate_entry_prelude {OS : Type} {model : Model OS} {choose : Selecto
     (link : aligned (r.cpu.integer.reg 1) 4)
     (stackLo : (2384 : Word) ≤ r.cpu.integer.reg 2)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
-    (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+    (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r)
     (layout : ∀ u, u.pc = 0x10e31c →
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      Core.Steps (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) r.cpu.integer u →
-      Person.Fast.Heads.PackBounds u) :
+      Person.Conv.FastPath.Prelude.Heads.PackBounds u) :
     ∃ v : Config OS, (v.cpu.integer.pc = 0x10e084 ∨ CandidateHead v.cpu.integer) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   obtain ⟨u, m, ⟨atCut, uLive⟩, entry, tail, shorter⟩ :=
-    Person.Fast.Heads.candidate_entry pc live link run
+    Person.Conv.FastPath.Prelude.Heads.candidate_entry pc live link run
   let cut := {r with cpu := {r.cpu with integer := u}}
   have entryPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current cut) :=
-    lift_bound_steps Person.ConvFinal.bindR entry access
+    lift_bound_steps Person.Conv.FinalImage.bindR entry access
   rcases atCut with fallback | ⟨fast, ra, sp⟩
   · exact ⟨cut, .inl fallback, entryPath, m, shorter, tail⟩
-  · have cutAccess : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+  · have cutAccess : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
         model.permissions model.executable cut :=
       fun s t reached inside step => access s t (entry.trans reached) inside step
     have alignedLink : aligned (cut.cpu.integer.reg 1) 4 := by
@@ -390,7 +390,7 @@ theorem conv_heads_rule {OS : Type} {model : Model OS}
     (entryR : r.cpu.integer.pc = 0x8d3e8#64)
     (headL : u.cpu.integer.pc = 0x8d69c#64)
     (headR : v.cpu.integer.pc = 0x10e4a4#64)
-    (pathL : Core.Steps (Execution.step (machine model Person.Orig.imgL chooseL))
+    (pathL : Core.Steps (Execution.step (machine model Person.Program.Original.imgL chooseL))
       Execution.running (.current l) (.current u))
     (pathR : Core.Steps (Execution.step (machine model Person.ConvHot.imgR chooseR))
       Execution.running (.current r) (.current v))
@@ -400,7 +400,7 @@ theorem conv_heads_rule {OS : Type} {model : Model OS}
     (withinL : ∀ x, ZL x → Z x) (withinR : ∀ x, ZR x → Z x)
     (post : (∀ x, ¬ Z x → u.cpu.integer.mem x = v.cpu.integer.mem x) →
       Inv (.current u) (.current v)) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) Inv (.current l) (.current r) := by
   have distinctL : Execution.current l ≠ .current u := by
     intro h
@@ -416,7 +416,7 @@ theorem conv_heads_rule {OS : Type} {model : Model OS}
     contradiction
   exact BoundaryRule.ofPaths (Execution.step_det (fun _ _ _ => resolved_step_det))
     (Execution.step_det (fun _ _ _ => resolved_step_det)) pathL pathR distinctL distinctR
-    (post (Person.Fast.Heads.agree_after_heads agree frameL frameR withinL withinR))
+    (post (Person.Conv.FastPath.Prelude.Heads.agree_after_heads agree frameL frameR withinL withinR))
 
 /-- The repeated-cell phase starts at the two rank-zero heads. Its
 counted runs still include the epilogues, which this phase leaves as tails.
@@ -428,90 +428,90 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
     (T : Typed.TokEnv) {l r : Config OS} {finishL finishR : State}
     {w : Nat → Word} {NL NR : Nat}
     (hNL : 0 < NL) (hNR : 0 < NR)
-    (left : Person.Fast.PairCellReorder.originalCert.left.Inv
-      Person.Fast.PairCellReorder.mach Lowered.isa w NL 0 l.cpu.integer)
+    (left : Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Inv
+      Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w NL 0 l.cpu.integer)
     (right : Person.Fast.PairCellRightSegment.spec.Inv
-      Person.Fast.PairCellReorder.mach Lowered.isa w NR 0 r.cpu.integer)
+      Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w NR 0 r.cpu.integer)
     {entryL entryR : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F entryL)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entryL)
     (guard : Person.ConvGuard.Guard entryL)
     (shiftData : Person.ConvGuard.ShiftData entryL.mem (Rel.regN entryL 12)
       (Person.ConvGuard.OD entryL))
-    (readable : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) entryL).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (readable : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) entryL).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entryL 2384).mem x)
     (entryAgree : ∀ x, ¬ Z x → entryR.mem x = entryL.mem x)
     (rightFrame : ∀ x, ¬ (Spec.stackRegion entryL 2384).mem x →
       r.cpu.integer.mem x = entryR.mem x)
     (wbL : Person.ConvReorder.WB entryL w) (wbR : Person.ConvReorder.WB entryR w)
-    (keptL : Person.ConvKept.KeptL entryL l.cpu.integer)
-    (keptR : Person.ConvKept.KeptR entryR r.cpu.integer)
+    (keptL : Person.Conv.FastPath.Kept.KeptL entryL l.cpu.integer)
+    (keptR : Person.Conv.FastPath.Kept.KeptR entryR r.cpu.integer)
     (shiftBase : w 12 = Rel.regN entryL 12)
     (channels : (w 30).toNat = Person.ConvGuard.OD entryL)
-    (agree : ∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z Lowered.isa w x →
+    (agree : ∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z Lowered.isa w x →
       l.cpu.integer.mem x = r.cpu.integer.mem x)
-    (runL : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+    (runL : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) l.cpu.integer finishL)
-    (runR : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (runR : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) r.cpu.integer finishR)
-    (accessL : ReplayAccess Person.ConvFinal.cLc Person.ConvHot.Drc
+    (accessL : ReplayAccess Person.Conv.FinalImage.cLc Person.ConvHot.Drc
       model.permissions model.executable l)
-    (accessR : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+    (accessR : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r) :
     ∃ u v : Config OS,
-      Core.Steps (Execution.step (machine model Person.Orig.imgL chooseL))
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL chooseL))
         Execution.running (.current l) (.current u) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR chooseR))
         Execution.running (.current r) (.current v) ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc) (inDom Person.ConvHot.Drc)
+      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Person.ConvHot.Drc)
         u.cpu.integer finishL ∧
-      Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+      Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
         v.cpu.integer finishR ∧
-      Person.Fast.PairCellReorder.originalCert.left.Exit
-        Person.Fast.PairCellReorder.mach Lowered.isa w u.cpu.integer ∧
-      Person.Fast.PairCellReorder.originalCert.right.Exit
-        Person.Fast.PairCellReorder.mach Lowered.isa w v.cpu.integer ∧
-      (∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z Lowered.isa w x →
+      Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Exit
+        Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w u.cpu.integer ∧
+      Person.Conv.FastPath.Reorder.PairCell.originalCert.right.Exit
+        Person.Conv.FastPath.Reorder.PairCell.mach Lowered.isa w v.cpu.integer ∧
+      (∀ x, ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.Z Lowered.isa w x →
         u.cpu.integer.mem x = v.cpu.integer.mem x) ∧
-      (∀ x, ¬ Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x →
-        ¬ Person.Fast.PairCellReorder.originalCert.left.WZ Lowered.isa w x →
+      (∀ x, ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
+        ¬ Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ Lowered.isa w x →
         u.cpu.integer.mem x = l.cpu.integer.mem x) ∧
-      (∀ x, ¬ Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x →
+      (∀ x, ¬ Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x →
         ¬ Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x →
         v.cpu.integer.mem x = r.cpu.integer.mem x) ∧
-      Person.ConvKept.KeptL entryL u.cpu.integer ∧
-      Person.ConvKept.KeptR entryR v.cpu.integer := by
-  have shifts := Person.Fast.PreludeFrame.shifts_at_head T pre guard shiftData
+      Person.Conv.FastPath.Kept.KeptL entryL u.cpu.integer ∧
+      Person.Conv.FastPath.Kept.KeptR entryR v.cpu.integer := by
+  have shifts := Person.Conv.FastPath.Prelude.Frame.shifts_at_head T pre guard shiftData
     readable layout entryAgree rightFrame
   obtain ⟨u, v, stepsL, stepsR, tailL, tailR, exitL, exitR, same, frameL, frameR⟩ :=
-    Person.Fast.PairCellReorder.nest_of_hcell w NL NR T hNL hNR left right
+    Person.Conv.FastPath.Reorder.PairCell.nest_of_hcell w NL NR T hNL hNR left right
       (by rwa [shiftBase, channels]) agree runL runR
-  have head : Person.ConvKept.HeadF w := by
+  have head : Person.Conv.FastPath.Kept.HeadF w := by
     obtain ⟨ρ, cut, _, _, regs, _⟩ := left
     intro f hf pure
     have h := cut.2.2.2.2.2.2.2.2.2.2 f hf
     unfold Tm.B at h ⊢
     rw [Reorder.pure_eval (ρ := Reorder.env0 w) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
     exact h
-  have savedL : Person.ConvKept.KeptL entryL u :=
-    Person.ConvKept.kept_stable
-      (Out := fun x => Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x ∨
-        Person.Fast.PairCellReorder.originalCert.left.WZ Lowered.isa w x)
+  have savedL : Person.Conv.FastPath.Kept.KeptL entryL u :=
+    Person.Conv.FastPath.Kept.kept_stable
+      (Out := fun x => Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x ∨
+        Person.Conv.FastPath.Reorder.PairCell.originalCert.left.WZ Lowered.isa w x)
       (fun k hk x hx h => h.elim
-        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_L wbL head k hk x hx)
-        (Person.ConvKept.wz_L wbL k hk x hx)) keptL
+        (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_L wbL head k hk x hx)
+        (Person.Conv.FastPath.Kept.wz_L wbL k hk x hx)) keptL
       (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have savedR : Person.ConvKept.KeptR entryR v :=
-    Person.ConvKept.kept_stable
-      (Out := fun x => Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x ∨
+  have savedR : Person.Conv.FastPath.Kept.KeptR entryR v :=
+    Person.Conv.FastPath.Kept.kept_stable
+      (Out := fun x => Person.Conv.FastPath.Summary.InOut Person.Conv.FastPath.Reorder.PairCell.originalCert w x ∨
         Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x)
       (fun k hk x hx h => h.elim
-        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_R wbR head k hk x hx)
-        (Person.ConvKept.wz_R wbR k hk x hx)) keptR
+        (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_R wbR head k hk x hx)
+        (Person.Conv.FastPath.Kept.wz_R wbR k hk x hx)) keptR
       (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
   exact ⟨{l with cpu := {l.cpu with integer := u}}, {r with cpu := {r.cpu with integer := v}},
-    lift_bound_steps Person.ConvFinal.bindL stepsL accessL,
-    lift_bound_steps Person.ConvFinal.bindR stepsR accessR,
+    lift_bound_steps Person.Conv.FinalImage.bindL stepsL accessL,
+    lift_bound_steps Person.Conv.FinalImage.bindR stepsR accessR,
     tailL, tailR, exitL, exitR, same, frameL, frameR, savedL, savedR⟩
 
 /-- Relate each admissible selector on either side to an admissible
@@ -523,11 +523,11 @@ theorem match_all_choices {OS : Type} {model : Model OS} {left right : Config OS
     (complete : PairComplete admissibleL admissibleR paired)
     (result : Goal model left right paired) :
     (∀ l, admissibleL l → ∃ r, admissibleR r ∧
-      Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL l))
+      Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL l))
         (Execution.step (machine model Person.ConvHot.imgR r))
         Execution.running Execution.trace (Execution.observe visible) (.current left) (.current right)) ∧
     (∀ r, admissibleR r → ∃ l, admissibleL l ∧
-      Core.ObservableEquiv (Execution.step (machine model Person.Orig.imgL l))
+      Core.ObservableEquiv (Execution.step (machine model Person.Program.Original.imgL l))
         (Execution.step (machine model Person.ConvHot.imgR r))
         Execution.running Execution.trace (Execution.observe visible) (.current left) (.current right)) := by
   constructor

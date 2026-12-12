@@ -8,7 +8,7 @@ misses the stack window and does not wrap. -/
 namespace Person.Fast.RightCellReplay.NextPair
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 
 private def loadSlotK (off : Word) : Tm :=
   .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit off))
@@ -111,7 +111,7 @@ end Person.Fast.RightCellReplay.NextPair
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach
@@ -360,7 +360,7 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
   obtain ⟨p, entry⟩ := RightCellReplay.NextPair.repeated_map_entry args depthSlot positive bound
     stack side noWrap ra
   have raT : aligned (t.reg 1) 4 := args.link.symm ▸ ra
-  have heightT : PersonInitialMap.HasHeight (t.reg 2) t.mem := by
+  have heightT : Person.Conv.FastPath.Prelude.InitialMap.HasHeight (t.reg 2) t.mem := by
     intro zero'
     have same := slot_at_pack args 64 (by decide) (by decide)
     rw [same, s64] at zero'
@@ -426,7 +426,7 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
     have mapped : v.mem x = t.mem x := by
       apply head.frame x
       rintro ⟨r, hr, hm⟩
-      simp only [PersonInitialMap.scratch, PersonInitialMap.packRegion, List.cons_append,
+      simp only [Person.Conv.FastPath.Prelude.InitialMap.scratch, Person.Conv.FastPath.Prelude.InitialMap.packRegion, List.cons_append,
         List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl
       · change (x - (t.reg 2 + 72)).toNat < 56 at hm
@@ -434,9 +434,9 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
         bv_omega
       · have base := head.baseEq
         have nn := head.bound
-        change (x - PersonInitialMap.J.base.W p).toNat < 8 * (PersonInitialMap.J.NN p).toNat at hm
+        change (x - Person.Conv.FastPath.Prelude.InitialMap.J.base.W p).toNat < 8 * (Person.Conv.FastPath.Prelude.InitialMap.J.NN p).toNat at hm
         rw [base, tSP] at hm
-        generalize (PersonInitialMap.J.NN p).toNat = q at hm nn
+        generalize (Person.Conv.FastPath.Prelude.InitialMap.J.NN p).toNat = q at hm nn
         bv_omega
     rw [mapped, args.memory, Shared.writeLE_other, Shared.writeLE_other]
     · rw [spU, w2]
@@ -453,8 +453,8 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
 /-- **visitsR**, from the entry layout. -/
 theorem right_visitsP_full {entry : State} {N : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (entrySP : aligned (entry.reg 2) 16)
     (repack : RepackLayout (FirstCellInputs.blockWords entry)) :

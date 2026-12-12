@@ -9,7 +9,7 @@ set_option maxRecDepth 12000
 set_option maxHeartbeats 800000
 
 private theorem bound_image {img : RV64Mixed.Image} {code : Code}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (proof : bound code) : bindB img code = true :=
   image.elim (fun h => h.symm ▸ proof.1) (fun h => h.symm ▸ proof.2)
 
@@ -35,7 +35,7 @@ the concrete object before returning to the setup's continuation. -/
 theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (alignedLink : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -53,7 +53,7 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
       (by decide : ¬ RegisterConv.domain.mem 0x8b8e4) (proved.1 ▸ active.1))
   obtain ⟨b, enters, rest⟩ := take rest (Or.inr (Or.inl atCall))
   have bEq := ordinary_process_effect image atCall (raw := 0x07c080e7)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x07c080e7) =
       some (.integer (.jalr 1 1 124)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8b8e8).setPc 0x9095c)
@@ -82,7 +82,7 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
       (by decide : ¬ StoreCallback.domain.mem 0x90978) (proved.1 ▸ active.1))
   obtain ⟨r, returns, rest⟩ := take rest (Or.inr (Or.inr (Or.inr cPc)))
   have rEq := ordinary_process_effect image cPc (raw := 0x00008067)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x8b8e8)
@@ -109,7 +109,7 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
 theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (alignedLink : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -128,7 +128,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x836ac)
     (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + 16)
@@ -162,7 +162,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
     omega
   obtain ⟨b, load, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [aPc]; decide))
   have bEq := ordinary_process_effect image aPc (raw := 0x00813083)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00813083) =
       some (.integer (.load .ld 1 2 8)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x836ac).setPc 0x8b8ec)
@@ -176,7 +176,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
   have bPc : b.cpu.integer.pc = 0x8b8ec := congrArg State.pc bEq
   obtain ⟨c, pop, rest⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [bPc]; decide))
   have cEq := ordinary_process_effect image bPc (raw := 0x01010113)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x01010113) =
       some (.integer (.iop .addi 2 2 16)) by decide) (by decide)
     (endState := (b.cpu.integer.setReg 2 (b.cpu.integer.reg 2 + 16)).setPc 0x8b8f0)
@@ -187,7 +187,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
       bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
   obtain ⟨d, ret, tail⟩ := take rest (Or.inr (by unfold RegistrationReturnPC; rw [cPc]; decide))
   have dEq := ordinary_process_effect image cPc (raw := 0x00008067)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x836ac)
@@ -235,10 +235,10 @@ private def tree : Gen.Replay :=
       (.stop (some 0x8b8d0)))))))
 
 private theorem binding : bound code := by
-  have left : bindB Person.Orig.imgL code = true := by rw [bindB_eq, Person.Orig.fetchL]; decide +kernel
+  have left : bindB Person.Program.Original.imgL code = true := by rw [bindB_eq, Person.Program.Original.fetchL]; decide +kernel
   refine ⟨left, ?_⟩
   rw [bindB_eq] at left ⊢
-  rw [bindF_congr (g := Person.Orig.imgL.fetch), left]
+  rw [bindF_congr (g := Person.Program.Original.imgL.fetch), left]
   intro k hk
   have valid : (List.range code.words.size).all (fun k =>
     let pc := code.base + BitVec.ofNat 64 (4*k)
@@ -261,7 +261,7 @@ structure Saved (s t : State) : Prop where
 theorem process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -307,7 +307,7 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x836ac)
     (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2)
@@ -367,7 +367,7 @@ private def ConstructorCallerPC (s : State) : Prop :=
 private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => ConstructorCallerPC c.cpu.integer) s t) :
@@ -376,7 +376,7 @@ private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
       t.cpu.integer.reg 10 = t.cpu.integer.reg 2 ∧ t.cpu.integer.mem = s.cpu.integer.mem := by
   obtain ⟨a, move, rest⟩ := take run (by unfold ConstructorCallerPC; rw [pc]; decide)
   have aEq := ordinary_process_effect image pc (raw := 0x00010513)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00010513) =
       some (.integer (.iop .addi 10 2 0)) by decide) (by decide)
     (endState := (s.cpu.integer.setReg 10 (s.cpu.integer.reg 2)).setPc 0x836a4)
@@ -388,7 +388,7 @@ private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
   have aPc : a.cpu.integer.pc = 0x836a4 := congrArg State.pc aEq
   obtain ⟨b, ins, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [aPc]; decide)
   have bEq := ordinary_process_effect image aPc (raw := 0x00008097)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00008097) =
       some (.integer (.auipc 1 8)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8b6a4).setPc 0x836a8)
@@ -398,7 +398,7 @@ private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
     rw [bEq, State.setPc_reg, State.reg_setReg_same _ _ _ (by decide)]
   obtain ⟨c, enter, rest⟩ := take rest (by unfold ConstructorCallerPC; rw [bPc]; decide)
   have cEq := ordinary_process_effect image bPc (raw := 0x214080e7)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x214080e7) =
       some (.integer (.jalr 1 1 532)) by decide) (by decide)
     (endState := (b.cpu.integer.setReg 1 0x836ac).setPc 0x8b8b8)
@@ -429,7 +429,7 @@ frame, with only the temporary record and its eight-byte call save slot changed.
 theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
     (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -472,13 +472,13 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {node : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8a84c) (field : s.cpu.integer.reg 8 = node + 56)
     (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
     t.cpu.integer.pc = 0x8a850 ∧ read64 t.cpu.integer.mem (node + 56) = s.cpu.integer.reg 11 ∧
       (∀ x, 8 ≤ (x - (node + 56)).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x) := by
-  have fetched : Person.Orig.imgL.fetch 0x8a84c = some (.ordinary, 0x00b43023) := by
-    rw [Person.Orig.fetchL]
+  have fetched : Person.Program.Original.imgL.fetch 0x8a84c = some (.ordinary, 0x00b43023) := by
+    rw [Person.Program.Original.fetchL]
     decide +kernel
   have current : img.fetch s.cpu.integer.pc = some (.ordinary, 0x00b43023) := by
     rw [pc]
@@ -534,7 +534,7 @@ the real dispatcher continuation in ra on either final ELF. -/
 theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x89f34) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (registered : Registered s.cpu.integer.mem (s.cpu.integer.reg 26))
@@ -688,12 +688,12 @@ private theorem staticCoverage (u : State) (active : inDom domain u) (alignedPc 
   · contradiction
 
 private theorem bindSelected : bound code := by
-  have source : bindB Person.Orig.imgL code = true := by
-    rw [ReplaceMixedElf.bindB_eq, Person.Orig.fetchL]
+  have source : bindB Person.Program.Original.imgL code = true := by
+    rw [ReplaceMixedElf.bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   refine ⟨source, ?_⟩
   rw [ReplaceMixedElf.bindB_eq] at source ⊢
-  rw [ReplaceMixedElf.bindF_congr (g := Person.Orig.imgL.fetch), source]
+  rw [ReplaceMixedElf.bindF_congr (g := Person.Program.Original.imgL.fetch), source]
   intro k hk
   let addr := code.base + BitVec.ofNat 64 (4*k)
   have unchanged : (List.range code.words.size).all (fun k =>
@@ -705,7 +705,7 @@ private theorem bindSelected : bound code := by
 theorem process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (absent : read64 s.cpu.integer.mem (s.cpu.integer.reg 8 + 64) = 0)
@@ -724,7 +724,7 @@ from the selected runtime node's previously populated registration. -/
 theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = SelectedNode.entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (absent : read64 s.cpu.integer.mem (s.cpu.integer.reg 8 + 64) = 0)
@@ -756,7 +756,7 @@ theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
 theorem conv_save_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s saved : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8b8f4) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -774,7 +774,7 @@ the final outgoing argument setup. -/
 theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s hot : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8bde0) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -789,7 +789,7 @@ theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
     (by decide : ¬ ConvCallSetup.domain.mem 0x8be14) (proved.pc ▸ inside.1))
   obtain ⟨b, call, tail⟩ := take rest (Or.inr prep.pc)
   have effect := ordinary_process_effect image prep.pc (raw := 0x5d8080e7)
-    (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x5d8080e7) =
       some (.integer (.jalr 1 1 1496)) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8be18).setPc 0x8d3e8)
@@ -817,7 +817,7 @@ theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s setup hot : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => Person.Program.Tensor.EvalPrefix.domain c.cpu) s setup)
@@ -849,7 +849,7 @@ theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
 theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s restored : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8be18) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -866,7 +866,7 @@ theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {hot beforeRet ret : LinuxProcess.Config OS} {object : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (savedLink : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 312) = 0x89f44)
     (savedObject : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 304) = object)
     (convolution : KeepsWindow hot.cpu.integer beforeRet.cpu.integer)
@@ -905,7 +905,7 @@ theorem restore_dispatch_link {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {caller conv saved hot beforeRet ret : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : caller.cpu.integer.pc = 0x89f34) (live : caller.cpu.integer.exit = none)
     (link : aligned (caller.cpu.integer.reg 1) 4)
     (registered : Registered caller.cpu.integer.mem (caller.cpu.integer.reg 26))

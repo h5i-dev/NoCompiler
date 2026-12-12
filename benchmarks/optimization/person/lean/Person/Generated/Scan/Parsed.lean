@@ -6,7 +6,7 @@ through the header-only parser (`ElfHeaders.parsedFor`, #154): only the ELF head
 program-header table are read, through the embedded file tree; the size is a number.
 -/
 namespace Person.Parsed
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel.ReplaceMixedElf Person.Program.Original
 
 deriving instance DecidableEq for Segment
 deriving instance DecidableEq for ElfHeaders

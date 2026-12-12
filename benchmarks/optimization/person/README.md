@@ -8,7 +8,7 @@ file by a branchless 76-byte candidate (`benchmarks/optimization/person/requant/
 
 ## The theorem
 
-`Person.L4FastFull.person_l4_fast_full` (axioms: see below): for coupled Linux handoffs of the
+`Person.Requant.Full.person_l4_fast_full` (axioms: see below): for coupled Linux handoffs of the
 original and the patched file (same auxiliary vector and floating-point registers, system calls
 answered by a fixed environment), both code images are loaded, and every run of the original from
 its initial state is matched by the candidate's from its own (`Core.TotalRefine`). The results are
@@ -17,15 +17,18 @@ The statement compares the original with the candidate (never with a functional 
 
 It is built from:
 - the region: `Person.RqFastL4.region_equiv` (module `Person.Requant.Region`), the standard pipeline (`nocompiler-rel prove
-  … --kernel`, Stage2 split into `RqFastL4{Defs,Tab,Rel}`) with the 12 goals the path checker leaves
-  proved by `bv_decide` (`RqGoals`, one tactic `rq_bv` in `RqBv` for all twelve, toolkit `RqTk`;
+  … --kernel`, Stage2 split into `Person.Requant.{Defs,Table,Relation}`) with the 12 goals the path checker leaves
+  proved by `bv_decide` (`Person.Requant.Goals`, one tactic `rq_bv` in `Person.Requant.Bv` for all twelve,
+  toolkit `Person.Requant.Tokens`;
   named in `benchmarks/optimization/person/requant/requant_fast.lem`);
 - the dead registers: a dead map `K` (the tool's, `nocompiler-rel prove … --dead-regs a1,…,a7`),
   with jumps `J` and call sites `C`;
-- the files: `Orig` (person-orig embedded as a tree of 8-byte leaves, read by the kernel only
-  where a check needs it), `Parsed` (the ELF headers parse to `Orig.elfL`), `L4FastImg` (the
-  patched file, the two images equal outside the region, the initial states);
-- `L4Fast.person_l4_fast` (every hypothesis open) and `L4FastFull.person_l4_fast_full`.
+- the files: `Person.Program.Original` (person-orig embedded as a tree of 8-byte leaves, read by the
+  kernel only where a check needs it; its `elfL` is checked against the file's headers by
+  `Person.Generated.Scan.Parsed`), `Person.Requant.Image` (the patched file, the two images equal
+  outside the region, the initial states);
+- `Person.Requant.InPlace` (`person_l4_fast`, every hypothesis open) and `Person.Requant.Full`
+  (`person_l4_fast_full`).
 
 The scans of the two images are hypotheses **checked by the tool** (`nocompiler-rel prove`'s Rust
 precheck), the same trust as the tool that produced `K`, `J` and `C`, as H-bind in
@@ -81,7 +84,7 @@ goal module: build it first (`lake build Person.Requant.Goals`). These goals use
 
 Besides the standard ones (`propext`, `Classical.choice`, `Quot.sound`), the theorem trusts the Lean
 compiler. On Lean v4.35 this shows as per-call axioms, which replace `Lean.ofReduceBool`:
-- `bv_decide` in the 12 requant goals (`Person.RqGoals.<goal>._native.bv_decide.ax_…`): the SAT
+- `bv_decide` in the 12 requant goals (`Person.Requant.Goals.<goal>._native.bv_decide.ax_…`): the SAT
   certificates are checked by compiled code;
 - `native_decide` in the region's checks (`Person.RqFastL4.<check>._native.native_decide.ax_…`:
   the path check `rel_ok`, the table `tab_ok`, the typed checks and the certificate checks of

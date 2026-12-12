@@ -9,9 +9,9 @@ The operand gap facts of the left cut put them outside the output, and
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvCmp (accL fW xIn sb bsum)
+open Person.Conv.FastPath.Compare (accL fW xIn sb bsum)
 open Person.ConvNest (opT mEnv)
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach
@@ -139,18 +139,18 @@ theorem convByte_congr {w : Nat → Word} {m m' : Word → Byte}
     simp only [Tm.W_rop, Tm.W_var, evalR]
     change (w 3 * w 4 * w 31).toNat = _
     have inner : (w 3 * w 4).toNat = (w 3).toNat * (w 4).toNat :=
-      Person.ConvLinks.toNat_mul_lt _ _ (Nat.lt_of_le_of_lt hw (by decide))
-    rw [Person.ConvLinks.toNat_mul_lt _ _ (by rw [inner]; exact Nat.lt_of_le_of_lt hwd (by decide)),
+      Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (Nat.lt_of_le_of_lt hw (by decide))
+    rw [Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (by rw [inner]; exact Nat.lt_of_le_of_lt hwd (by decide)),
       inner]
   have filterSize : ((Tm.rop .mul (.var 30) (.var 31)).W (env0 w)).toNat =
       (w 30).toNat * (w 31).toNat := by
     simp only [Tm.W_rop, Tm.W_var, evalR]
     change (w 30 * w 31).toNat = _
-    rw [Person.ConvLinks.toNat_mul_lt _ _ (by omega)]
+    rw [Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (by omega)]
   have wordSize : ((Tm.rop .mul (.lit 4) (.var 30)).W (env0 w)).toNat = 4 * (w 30).toNat := by
     simp only [Tm.W_rop, Tm.W_var, Tm.W_lit, evalR]
     change (4#64 * w 30).toNat = _
-    rw [Person.ConvLinks.toNat_mul_lt _ _ (by change 4 * (w 30).toNat < 2 ^ 64; omega)]
+    rw [Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (by change 4 * (w 30).toNat < 2 ^ 64; omega)]
     rfl
   have word (k : Nat) (hk : (1, k, Tm.rop .mul (.lit 4) (.var 30)) ∈ OperandGapFacts.sources ∨
       (2, k, Tm.rop .mul (.lit 4) (.var 30)) ∈ OperandGapFacts.sources ∨
@@ -230,8 +230,8 @@ theorem disjoint_cell {w : Nat → Word} {NL NR : Nat}
     have hwc : (w 3).toNat * (w 4).toNat * (w 30).toNat ≤ 128 * 128 * 256 :=
       Nat.mul_le_mul hw arrays.channels
     have inner : (w 3 * w 4).toNat = (w 3).toNat * (w 4).toNat :=
-      Person.ConvLinks.toNat_mul_lt _ _ (Nat.lt_of_le_of_lt hw (by decide))
-    rw [Person.ConvLinks.toNat_mul_lt _ _ (by rw [inner]; exact Nat.lt_of_le_of_lt hwc (by decide)),
+      Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (Nat.lt_of_le_of_lt hw (by decide))
+    rw [Person.Conv.FastPath.Reorder.Links.toNat_mul_lt _ _ (by rw [inner]; exact Nat.lt_of_le_of_lt hwc (by decide)),
       inner]
   rw [left, right]
   exact convByte_congr (gaps_of_left invU.1) arrays agree (by rw [← len]; exact inside)

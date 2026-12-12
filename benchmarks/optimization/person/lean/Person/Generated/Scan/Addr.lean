@@ -20,7 +20,7 @@ set_option maxRecDepth 100000
 
 namespace Person.Generated.Scan.Addr
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Program.Original
 open Person.RqFastL4 (fnL)
 open Person.Generated.Scan.Hyps
 

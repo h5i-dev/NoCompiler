@@ -5,7 +5,7 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStackScan
 /-!
 # The hot region's exit facts (W's list, item 7)
 
-For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry `ec`:
+For `Person.Conv.FastPath.Equiv.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry `ec`:
 
 * `hret` — the entry's `ra` is outside `Drc`: a conjunct of the typed entry facts (`PtRa Pt`), so
   H-entry (`hentryc`) carries it; `hret_of` reads it back.
@@ -19,7 +19,7 @@ For `Person.ConvFast.fastEquiv_of_regionEqVZ` over `Drc` from the patch's entry 
   candidate's 96 + 2288 bytes; the walk goes through the callees, the same code in both images).
 -/
 
-namespace Person.ConvHotExit
+namespace Person.Program.Replacement.HotExit
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed
 open Person.ConvHot
@@ -79,6 +79,6 @@ theorem hexs_2400 {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixe
     ExitStackHyp E imgL P s0 Drc ec 2400 Person.ConvHotGen.HotScans.S :=
   exitStackHyp_of_ret h (by native_decide)
 
-end Person.ConvHotExit
+end Person.Program.Replacement.HotExit
 
-#print axioms Person.ConvHotExit.hexs_2400
+#print axioms Person.Program.Replacement.HotExit.hexs_2400

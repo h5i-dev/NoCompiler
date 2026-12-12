@@ -5,7 +5,7 @@ the linked replay's exact slot loads and signed branch guards. -/
 namespace Person.Fast.RightCellReplay.NextPair
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 
 private def slot (off : Word) : Tm := .ld .ld (.mvar 0) (.rop .add (.var 2) (.lit off))
 

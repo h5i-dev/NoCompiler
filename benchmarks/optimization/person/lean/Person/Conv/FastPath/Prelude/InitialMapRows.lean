@@ -1,7 +1,7 @@
 import Person.Conv.FastPath.Right.Check
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 
-namespace PersonInitialMapRows
+namespace Person.Conv.FastPath.Prelude.InitialMapRows
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 set_option maxHeartbeats 2200000
 set_option maxRecDepth 12000
@@ -351,4 +351,4 @@ theorem rowsBelow_ok : TabNOk rowsBelow := ((((((row0B_ok.append row1B_ok).appen
 /-- The map's rows with the filter above the stack window: the filter loads from the buffer's end on. -/
 def rowsAbove : TabN := [row0A] ++ [row1A] ++ [row2A] ++ [row3A] ++ [row4A] ++ [row5A] ++ [row6A]
 theorem rowsAbove_ok : TabNOk rowsAbove := ((((((row0A_ok.append row1A_ok).append row2A_ok).append row3A_ok).append row4A_ok).append row5A_ok).append row6A_ok)
-end PersonInitialMapRows
+end Person.Conv.FastPath.Prelude.InitialMapRows

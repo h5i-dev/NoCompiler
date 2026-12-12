@@ -7,7 +7,7 @@ Each lemma is a closed bit-vector fact under a bound (`bv_decide`), in the form 
 set leaves the instruction's result in.
 -/
 
-namespace Person.ConvArith
+namespace Person.Conv.Arithmetic.Basic
 open NoCompiler
 
 /-- `sext.w`/`lw` of a value below `2^31`. -/
@@ -89,4 +89,4 @@ theorem div8' (n : Nat) (h : n < 2 ^ 31) :
   generalize BitVec.ofNat 64 n = x at hx ⊢
   bv_decide
 
-end Person.ConvArith
+end Person.Conv.Arithmetic.Basic

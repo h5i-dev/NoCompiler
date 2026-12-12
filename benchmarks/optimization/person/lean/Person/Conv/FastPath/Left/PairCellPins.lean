@@ -42,7 +42,7 @@ private theorem input_eq {ρ : Env} (head : P0L.Holds ρ) :
   simp only [beforeInput, afterInput, Tm.W_rop, Tm.W_rwop, Tm.W_var, evalR]
   rw [dimH, dimW, dimD]
   simp only [Tm.W_var]
-  rw [Person.ConvLinks.addr_in _ _ _ _ _ _ _ _ _ h.b0
+  rw [Person.Conv.FastPath.Reorder.Links.addr_in _ _ _ _ _ _ _ _ _ h.b0
     (BitVec.lt_def.mp h.y) (BitVec.le_def.mp h.H) (BitVec.lt_def.mp h.x)
     (BitVec.le_def.mp h.W) (BitVec.lt_def.mp h.oc) (BitVec.le_def.mp h.OD)
     (BitVec.le_def.mp h.D), BitVec.ofNat_mul, BitVec.ofNat_add, BitVec.ofNat_mul]
@@ -60,7 +60,7 @@ private theorem filter_eq {ρ : Env} (head : P0L.Holds ρ) :
   have hoc := BitVec.lt_def.mp h.oc
   have hod : (ρ.w 30).toNat ≤ 256 := BitVec.le_def.mp h.OD
   change ρ.w 16 + 1#64 * ρ.w 31 * evalRW .mulw 1#64 (ρ.w 35) = _
-  rw [Person.ConvLinks.addr_flt _ _ _ (by omega), BitVec.mul_comm (ρ.w 31) (ρ.w 35)]
+  rw [Person.Conv.FastPath.Reorder.Links.addr_flt _ _ _ (by omega), BitVec.mul_comm (ρ.w 31) (ρ.w 35)]
 
 private def addressRows : List (Path × Tm × Bool) :=
   [(P0L, norm (eqT beforeInput afterInput), true),

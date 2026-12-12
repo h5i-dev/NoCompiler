@@ -37,11 +37,11 @@ theorem buffer_after_end (e : End) (he : e ∈ ends) (B : BufInv) (hB : B ∈ sp
       simp [mapFootprint, recs] at shape
 
 private abbrev endBaseDec := decTabSub Person.Fast.PairCellRightFrame.boundRows dec
-abbrev endDec := Person.NestDec.decS endBaseDec endBaseDec
+abbrev endDec := Person.Conv.FastPath.LoadDecision.decS endBaseDec endBaseDec
 
 theorem endDec_sound : DecSound endDec :=
   let h := decTabSub_sound Person.Fast.PairCellRightFrame.boundRows_sound dec_sound
-  Person.NestDec.decS_sound h h
+  Person.Conv.FastPath.LoadDecision.decS_sound h h
 
 set_option maxHeartbeats 6000000 in
 theorem checked_ends : ends.all (spec.endOkWith Lowered.isa endDec (fun _ _ => true)) = true := by
@@ -105,17 +105,17 @@ theorem values_checked : spec.valAt dec values ends = true := by native_decide
 /-- Interpret the unconditional value terms using the existing lane finish. -/
 theorem values_finish (ρ : Env) (lane : Fin 2) :
     (values[lane.val]'(by exact lane.isLt)).W ρ =
-      Person.Fast.finTU.W (Person.Fast.PairCellFinish.pairFinishEnv
+      Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv
         { ρ with u := fun k => ρ.u (if k = 0 then 110 else k) } lane.val) := by
   let candidate : Env := { ρ with u := fun k => ρ.u (if k = 0 then 110 else k) }
   have small := lane.isLt
   rcases (show lane.val = 0 ∨ lane.val = 1 by omega) with h | h
   · simp only [h]
-    exact Person.Fast.PairCellFinish.even candidate
+    exact Person.Conv.FastPath.PairCell.Finish.even candidate
   · simp only [h]
-    exact Person.Fast.PairCellFinish.odd candidate
+    exact Person.Conv.FastPath.PairCell.Finish.odd candidate
 
-open Person.Fast.PairCellFinish Person.RqContract in
+open Person.Conv.FastPath.PairCell.Finish Person.RqContract in
 /-- Refine the unconditional candidate value to the shared finish for a valid shift. -/
 theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
     (contract : ρ.u = u)
@@ -127,7 +127,7 @@ theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
       -(2 ^ 31 : Int) ≤ (x.signExtend 64).toInt ∧ (x.signExtend 64).toInt < 2 ^ 31 := by
     rw [RqK.ti_sext]
     exact ⟨BitVec.le_toInt x, BitVec.toInt_lt⟩
-  have acc := signed32 (Person.ConvCmp.lane (ρ.w 1048576) lane.val)
+  have acc := signed32 (Person.Conv.FastPath.Compare.lane (ρ.w 1048576) lane.val)
   rw [← laneWord_eq ρ lane] at acc
   have bias : -(2 ^ 31 : Int) ≤ (evalRW .addw (pairOperand ρ lane.val 17)
       (pairLaneWord ρ lane.val)).toInt ∧
@@ -202,7 +202,7 @@ private theorem shift_address_bounds {ρ : Env} {w0 : Nat → Word}
     omega
   exact ⟨xBelow, xsp, sp⟩
 
-open Person.Fast.PairCellFinish in
+open Person.Conv.FastPath.PairCell.Finish in
 /-- The shift actually read by this lane equals the corresponding entry word. -/
 theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Word → Byte}
     (facts : Person.Fast.PairCellRightFrame.path.Holds ρ)

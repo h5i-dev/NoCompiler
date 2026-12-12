@@ -11,8 +11,8 @@ placement `T`; the two requantization calls (`auipc`/`jalr` at 102 and 131) keep
 as parameters, since they depend on where the patch is placed.
 -/
 
-namespace Person.ConvBody
-open NoCompiler Person.ConvRun Person.ConvCall Person.ConvArith
+namespace Person.Conv.FastPath.Body
+open NoCompiler Person.Conv.Run Person.Conv.RequantCall Person.Conv.Arithmetic.Basic
 
 set_option maxRecDepth 8000
 
@@ -243,8 +243,8 @@ arguments, the dimensions read at entry, and what the guard and the entry precon
 structure Hyp (c : Code) (P : Perm) (Dm : Dom) (T B : Word) (h1 : BitVec 20) (l1 : BitVec 12)
     (h2 : BitVec 20) (l2 : BitVec 12) (M0 : Word → Byte)
     (prm mlt shf ish inp fsh flt bias out oo mn mx : Word) (D OD H W : Nat) : Prop where
-  code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs)
-  dom : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs).length)] : Dom) Dm
+  code : HasI c T (instrs h1 l1 h2 l2 ++ Person.Conv.FastPath.PairDot.instrs)
+  dom : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2 ++ Person.Conv.FastPath.PairDot.instrs).length)] : Dom) Dm
   -- the dimensions (guard)
   hD : 8 ≤ D ∧ D ≤ 256 ∧ D % 8 = 0
   hOD : 2 ≤ OD ∧ OD ≤ 256 ∧ OD % 2 = 0
@@ -362,7 +362,7 @@ theorem prologue {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M0
     hD x (by
       simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
         List.length_append, length_instrs] at hx ⊢
-      simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
+      simp only [Person.Conv.FastPath.PairDot.instrs, List.length_cons, List.length_nil]; omega)
   rw [st_eta s]
   simp only [State.reg, Fin.reduceEq, ite_false] at r10 r11 r12 r13 r14 r15 r16 sp
   rb 0
@@ -480,11 +480,11 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
     hD x (by
       simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
         List.length_append, length_instrs] at hx ⊢
-      simp only [ConvPairDot.instrs, List.length_cons, List.length_nil]; omega)
+      simp only [Person.Conv.FastPath.PairDot.instrs, List.length_cons, List.length_nil]; omega)
   obtain ⟨⟨live, sp, f1, f8, f9, s10, f11, gp, tp, m16, m24, m32, m40, m48, m56, m64, m80, m88, m112,
     m128, sra, s8r, s9r, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, hkeep⟩,
     pc, a0, a1, a2, a6, buf⟩ := h
-  have hdec := ConvPairDot.dec D k hk
+  have hdec := Person.Conv.FastPath.PairDot.dec D k hk
   generalize hq : 2 * j * D = q at *
   rw [st_eta s]
   simp only [State.reg, Fin.reduceEq, ite_false] at a0 a1 a2 a6 s10 sp f1 f8 f9 f11 gp tp
@@ -498,7 +498,7 @@ theorem pack_step {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
   rb 75
   rb 76
   by_cases hm : k + 1 < D
-  · have hne : BitVec.ofNat 64 (D - (k + 1)) ≠ 0#64 := ConvPairDot.ofNat_ne_zero _ (by omega) (by omega)
+  · have hne : BitVec.ofNat 64 (D - (k + 1)) ≠ 0#64 := Person.Conv.FastPath.PairDot.ofNat_ne_zero _ (by omega) (by omega)
     rb 77
     simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, decide_true, decide_false, ite_true,
       bne_self_eq_false, Bool.false_eq_true, ite_false, Reach.opt_some, true_and, false_and,
@@ -555,8 +555,8 @@ theorem pack_loop {c : Code} {P : Perm} {Dm : Dom} {T B : Word} {h1 l1 h2 l2} {M
     the two rows of the accumulator. The input bytes are read in the call state. -/
 theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
     {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
-    (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
-    (dom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (code : HasI c T (instrs h1 l1 h2 l2 ++ Person.Conv.FastPath.PairDot.instrs))
+    (dom : Shared.Dom.sub ([(T + 632#64, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) Dm)
     (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
     (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
     (frame : P.canRead B 2384)
@@ -566,15 +566,15 @@ theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
         packed Mo flt (8 * n) j i) :
     Reach c P Dm (fun t =>
       t.pc = s.reg 1 ∧ t.exit = none ∧ t.mem = s.mem ∧
-      t.reg 10 = Person.ConvCmp.accR n
+      t.reg 10 = Person.Conv.FastPath.Compare.accR n
         (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i))).toInt)
         (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i + 8 * n))).toInt)
         (fun i => (s.mem (input + BitVec.ofNat 64 i)).toInt + 128) ∧
       ∀ r : Reg, r ≠ 10 → r ≠ 11 → r ≠ 12 → r ≠ 13 → r ≠ 14 → r ≠ 15 →
         t.reg r = s.reg r) s := by
-  have hc : HasI c (T + 632#64) ConvPairDot.instrs := by
+  have hc : HasI c (T + 632#64) Person.Conv.FastPath.PairDot.instrs := by
     simpa only [length_instrs] using code.append
-  refine Person.NestVal.pair_dot_accR hn (by omega) rdx ?_ ?_ ?_ hc dom pc live a0 a1 a2 ra
+  refine Person.Conv.FastPath.Folds.pair_dot_accR hn (by omega) rdx ?_ ?_ ?_ hc dom pc live a0 a1 a2 ra
     (fun _ _ => rfl) ?_
   · intro i hi _
     rw [add_ofNat]
@@ -585,8 +585,8 @@ theorem packed_call {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
   · rw [BitVec.add_assoc]
     exact aligned_add (o := 636) aT (by decide) (by decide)
   · intro i hi
-    rw [add_ofNat, buf i hi, packed, ConvSum.lb_eq, ConvSum.lb_eq, BitVec.ofInt_add,
-      BitVec.ofInt_mul, Person.NestVal.sext_ofInt64, Person.NestVal.sext_ofInt64,
+    rw [add_ofNat, buf i hi, packed, Person.Conv.Arithmetic.Sum.lb_eq, Person.Conv.Arithmetic.Sum.lb_eq, BitVec.ofInt_add,
+      BitVec.ofInt_mul, Person.Conv.FastPath.Folds.sext_ofInt64, Person.Conv.FastPath.Folds.sext_ofInt64,
       BitVec.shiftLeft_eq_mul_twoPow]
     rfl
 
@@ -594,9 +594,9 @@ set_option maxHeartbeats 800000 in
 /-- The cell sets the three arguments, calls pair-dot and resumes at instruction 118. -/
 theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
     {h1 l1 h2 l2} {Mo : Word → Byte} {n j : Nat} {s : State}
-    (code : HasI c T (instrs h1 l1 h2 l2 ++ ConvPairDot.instrs))
+    (code : HasI c T (instrs h1 l1 h2 l2 ++ Person.Conv.FastPath.PairDot.instrs))
     (hD : Shared.Dom.sub ([(T, 4 * (instrs h1 l1 h2 l2).length)] : Dom) Dm)
-    (dotDom : Shared.Dom.sub ([(T + 632#64, 4 * ConvPairDot.instrs.length)] : Dom) Dm)
+    (dotDom : Shared.Dom.sub ([(T + 632#64, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) Dm)
     (hn : 0 < n) (hn32 : n ≤ 32) (aT : aligned T 4) (aB : aligned B 8)
     (rdx : ∀ i, i < 8 * n → P.canRead (input + BitVec.ofNat 64 i) 1)
     (frame : P.canRead B 2384)
@@ -607,7 +607,7 @@ theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
         packed Mo flt (8 * n) j i) :
     Reach c P Dm (fun t =>
       t.pc = T + 472#64 ∧ t.exit = none ∧ t.mem = s.mem ∧
-      t.reg 10 = Person.ConvCmp.accR n
+      t.reg 10 = Person.Conv.FastPath.Compare.accR n
         (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i))).toInt)
         (fun i => (Mo (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i + 8 * n))).toInt)
         (fun i => (s.mem (input + BitVec.ofNat 64 i)).toInt + 128) ∧
@@ -639,4 +639,4 @@ theorem cell_dot {c : Code} {P : Perm} {Dm : Dom} {T B input flt : Word}
   rw [regs r h10 h11 h12 h13 h14 h15]
   simp only [called, State.reg, St_regs, upd, h1, h10, h11, h12, if_false]
 
-end Person.ConvBody
+end Person.Conv.FastPath.Body

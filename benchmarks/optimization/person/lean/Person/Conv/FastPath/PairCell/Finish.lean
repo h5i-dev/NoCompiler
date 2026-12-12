@@ -6,7 +6,7 @@ import Lean.Elab.Tactic.BVDecide
 /-! Interpret the checked candidate bytes with the shared requant finish.
 The inputs are the lane and parameter words at the current cut. -/
 
-namespace Person.Fast.PairCellFinish
+namespace Person.Conv.FastPath.PairCell.Finish
 
 open NoCompiler NoCompiler.Rel
 
@@ -22,16 +22,16 @@ def pairLaneWord (ρ : Env) (lane : Nat) : Word :=
   if lane = 0 then low else evalRW .addw ((ρ.w 1048576 - low) >>> 24) 0
 
 theorem laneWord_eq (ρ : Env) (e : Fin 2) :
-    pairLaneWord ρ e.val = (Person.ConvCmp.lane (ρ.w 1048576) e.val).signExtend 64 := by
+    pairLaneWord ρ e.val = (Person.Conv.FastPath.Compare.lane (ρ.w 1048576) e.val).signExtend 64 := by
   have bound := e.isLt
   rcases (show e.val = 0 ∨ e.val = 1 by omega) with he | he
   · rw [he]
-    simp only [pairLaneWord, ite_true, Person.ConvCmp.lane]
+    simp only [pairLaneWord, ite_true, Person.Conv.FastPath.Compare.lane]
     generalize ρ.w 1048576 = packed
     bv_decide
   · rw [he]
     simp only [pairLaneWord, show ¬ (1 : Nat) = 0 from by decide, ite_false,
-      Person.ConvCmp.lane, evalRW, w32]
+      Person.Conv.FastPath.Compare.lane, evalRW, w32]
     generalize ρ.w 1048576 = packed
     bv_decide
 
@@ -68,4 +68,4 @@ theorem odd (ρ : Env) :
   congr 5
   exact bias_odd _ _
 
-end Person.Fast.PairCellFinish
+end Person.Conv.FastPath.PairCell.Finish

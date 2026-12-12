@@ -24,7 +24,7 @@ word of either is `ecall` (from the binding).
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvCodes
+namespace Person.Conv.Code
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open Person.ConvHotGen.Elf (imgL imgR Drc fetchL fetchR candBytes)
@@ -169,4 +169,4 @@ theorem bindJump : NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB imgR 0x8d
     Person.ConvGuard.eI = true := by
   rw [NoCompiler.Rel.ReplaceMixedOutOfPlaceRV64.bindJumpB_eq, fetchR]; decide +kernel
 
-end Person.ConvCodes
+end Person.Conv.Code

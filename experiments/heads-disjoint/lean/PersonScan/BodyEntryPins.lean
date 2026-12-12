@@ -34,7 +34,7 @@ pack cut come from the actual patch and setup on the final ELF. -/
 theorem candidate_saved_pointers {s entry v : State}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
     (patch : Person.ConvGuard.EndFacts s entry) :
-    ∃ ρ t, PersonInitialMap.Ready ρ t ∧ PersonInitialMap.RankZero ρ t v ∧
+    ∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v ∧
       t.reg 2 = blockWords s 2 ∧
       loadVal .ld t.mem (t.reg 2 + 32) = blockWords s 11 ∧
       loadVal .ld t.mem (t.reg 2 + 40) = blockWords s 12 ∧
@@ -68,8 +68,8 @@ call arguments, as certified by the body, map, and suffix replays. -/
 theorem candidate_parameter_pins {s entry v : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
     (patch : Person.ConvGuard.EndFacts s entry)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat)
     (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
@@ -163,12 +163,12 @@ binding for the right rank-zero cut. -/
 theorem candidate_entry_values {s entry v : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (origin : CandidateBodyOrigin entry v) (pc : v.pc = 0x10e4a4#64)
     (patch : Person.ConvGuard.EndFacts s entry)
-    (pre : Person.ConvCandPre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion s 2384).mem x)
     (stackLo : 2384 ≤ (s.reg 2).toNat)
     (stackHi : (s.reg 2).toNat ≤ 0x1000000000000000) :
-    ∃ ρ t, PersonInitialMap.Ready ρ t ∧ PersonInitialMap.RankZero ρ t v ∧
+    ∃ ρ t, Person.Conv.FastPath.Prelude.InitialMap.Ready ρ t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero ρ t v ∧
       Person.Fast.FirstCellEnv.EntryValues (blockWords s) t v ρ ∧
       v.reg 20 = blockWords s 3 * blockWords s 4 ∧
       loadVal .ld v.mem (v.reg 2 + 112#64) = BitVec.ofNat 64 (Person.ConvGuard.D s / 8) := by

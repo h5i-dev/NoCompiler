@@ -18,7 +18,7 @@ with other displacements differs from it only in the pairs at words 35–36 (`nc
 286–287, 315–316 (requant) (`NoCompiler.Rel.ObjLink.link_words_congr`).
 -/
 
-namespace Person.ObjLinkConv
+namespace Person.Conv.Object
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ObjLink
 
 /-- The `R_RISCV_CALL` relocations of conv_cand.o: (word index, symbol). -/
@@ -54,4 +54,4 @@ theorem convObj_link (base fb rq : Word) (hfb : fb - base = 0x61c)
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [convAddr] <;>
       first | rw [hfb]; decide | rw [hrq]; decide | bv_omega
 
-end Person.ObjLinkConv
+end Person.Conv.Object

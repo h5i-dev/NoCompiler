@@ -12,7 +12,7 @@ it outside `Dq`, and inside `Dq` (disjoint from the hot region, `dq_not_dc`) the
 fact `hfetch` gives it.
 -/
 
-namespace Person.ConvHotFalseGen
+namespace Person.Program.Replacement.HotFalseGenerated
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed
 
@@ -52,6 +52,6 @@ theorem hfalse_of (E : SysEnv) (s0 : RV64Mixed.State) (Z : Word → Prop) (K : D
   · exact Person.ConvHotGen.Elf.hfetch _ (dq_not_dc _ hq)
   · exact h6 u ru iu hq
 
-end Person.ConvHotFalseGen
+end Person.Program.Replacement.HotFalseGenerated
 
-#print axioms Person.ConvHotFalseGen.hfalse_of
+#print axioms Person.Program.Replacement.HotFalseGenerated.hfalse_of

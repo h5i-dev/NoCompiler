@@ -9,7 +9,7 @@ bits. The lanes are read back with `slli 40; srai 40` (lane 0) and `sub; srli 24
 (lane 1). This file: the 64-bit sum is `ofInt (S1 * 2^24 + S0)` with `S_l = Σ f_l k * x k`, and the
 two read-backs give `S0` and `S1` exactly, since `|S0| < 2^23` (|f| ≤ 128, 0 ≤ x ≤ 255, D ≤ 256).
 -/
-namespace Person.ConvPack
+namespace Person.Conv.Arithmetic.Pack
 
 /-- `Σ k < n, g k` over `Int`. -/
 def isum : Nat → (Nat → Int) → Int
@@ -78,4 +78,4 @@ theorem lanes (S1 S0 : Int) (h0 : -2 ^ 23 ≤ S0) (h1 : S0 < 2 ^ 23) :
   · rw [BitVec.sle_iff_toInt_le, hB, c1]; omega
   · rw [BitVec.slt_iff_toInt_lt, hB, c2]; omega
 
-end Person.ConvPack
+end Person.Conv.Arithmetic.Pack

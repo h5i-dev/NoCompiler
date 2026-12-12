@@ -7,7 +7,7 @@ import NoCompiler.Rel.Reorder.Prelude
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvHot (Drc)
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.Fast.PairCellRightSegment (spec)
 
 local notation "mach" => Lowered.machU Person.RqContract.u

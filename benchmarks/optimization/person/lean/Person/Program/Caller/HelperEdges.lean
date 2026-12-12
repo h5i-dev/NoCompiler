@@ -24,97 +24,97 @@ def unpatched (c : Code) : Bool :=
     decide (¬ Person.ConvHot.Dc.mem p ∧ ¬ Person.ConvHot.Dq.mem p)
 
 theorem bindFinal {c : Code}
-    (orig : bindB Person.Orig.imgL c = true) (same : unpatched c = true) :
+    (orig : bindB Person.Program.Original.imgL c = true) (same : unpatched c = true) :
     bindB Person.ConvHot.imgR c = true := by
   rw [bindB_eq] at orig ⊢
-  rw [bindF_congr (g := Person.Orig.imgL.fetch) (fun i hi => ?_), orig]
+  rw [bindF_congr (g := Person.Program.Original.imgL.fetch) (fun i hi => ?_), orig]
   have h := of_decide_eq_true (List.all_eq_true.mp same i (List.mem_range.mpr hi))
   exact (Person.ConvHot.hfetch _ h.1 h.2).symm
 
 def bound (code : Code) : Prop :=
-  bindB Person.Orig.imgL code = true ∧ bindB Person.ConvHot.imgR code = true
+  bindB Person.Program.Original.imgL code = true ∧ bindB Person.ConvHot.imgR code = true
 
 theorem convSave_bound : bound ConvSave.code := by
-  have h : bindB Person.Orig.imgL ConvSave.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ConvSave.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem convRestore_bound : bound ConvRestore.code := by
-  have h : bindB Person.Orig.imgL ConvRestore.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ConvRestore.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem selectRegistration_bound : bound SelectRegistration.code := by
-  have h : bindB Person.Orig.imgL SelectRegistration.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL SelectRegistration.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem dispatcherCallback_bound : bound DispatcherCallback.code := by
-  have h : bindB Person.Orig.imgL DispatcherCallback.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL DispatcherCallback.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem registerConv_bound : bound RegisterConv.code := by
-  have h : bindB Person.Orig.imgL RegisterConv.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL RegisterConv.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem storeCallback_bound : bound StoreCallback.code := by
-  have h : bindB Person.Orig.imgL StoreCallback.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL StoreCallback.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem convCallSetup_bound : bound ConvCallSetup.code := by
-  have h : bindB Person.Orig.imgL ConvCallSetup.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ConvCallSetup.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem quantizedSetup_bound : bound QuantizedSetup.code := by
-  have h : bindB Person.Orig.imgL QuantizedSetup.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL QuantizedSetup.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem runtimePadding_bound : bound RuntimePadding.code := by
-  have h : bindB Person.Orig.imgL RuntimePadding.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL RuntimePadding.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem quantizedRestore_bound : bound QuantizedRestore.code := by
-  have h : bindB Person.Orig.imgL QuantizedRestore.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL QuantizedRestore.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem shapeEnter_bound : bound ShapeEnter.code := by
-  have h : bindB Person.Orig.imgL ShapeEnter.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ShapeEnter.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem shapeRestore_bound : bound ShapeRestore.code := by
-  have h : bindB Person.Orig.imgL ShapeRestore.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ShapeRestore.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem contextCtor_bound : bound ContextCtor.code := by
-  have h : bindB Person.Orig.imgL ContextCtor.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ContextCtor.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
 theorem contextInit_bound : bound ContextInit.code := by
-  have h : bindB Person.Orig.imgL ContextInit.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have h : bindB Person.Program.Original.imgL ContextInit.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     decide +kernel
   exact ⟨h, bindFinal h (by decide +kernel)⟩
 
@@ -306,7 +306,7 @@ private def helperFactsOk (call : HelperCall) : Bool :=
       Gen.get o.1 1 == .lit (call.code.base + BitVec.ofNat 64 (4 * call.code.words.size)))
 
 private noncomputable def helperCheck (call : HelperCall) : Bool :=
-  bindF (fetchG Person.Orig.getL 0x8341c) call.code && unpatched call.code &&
+  bindF (fetchG Person.Program.Original.getL 0x8341c) call.code && unpatched call.code &&
     helperFactsOk call && decide (call.outputOffset ≤ 192)
 
 private theorem helperCallsChecked : helperCalls.all helperCheck = true := by decide +kernel
@@ -328,8 +328,8 @@ theorem helper_entry {call : HelperCall} {s : State} (atSite : call ∈ helperCa
   have checked := List.all_eq_true.mp helperCallsChecked call atSite
   simp only [helperCheck, Bool.and_eq_true, decide_eq_true_eq] at checked
   obtain ⟨⟨⟨binding, same⟩, facts⟩, offset⟩ := checked
-  have hlo : bindB Person.Orig.imgL call.code = true := by
-    rw [bindB_eq, Person.Orig.fetchL]
+  have hlo : bindB Person.Program.Original.imgL call.code = true := by
+    rw [bindB_eq, Person.Program.Original.fetchL]
     exact binding
   simp only [helperFactsOk, Bool.and_eq_true] at facts
   refine ⟨⟨hlo, bindFinal hlo same⟩, offset, ?_⟩
@@ -639,7 +639,7 @@ theorem shape_prepare_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x909c8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -681,7 +681,7 @@ structure ShapeMemcpyEntry (s t : State) : Prop where
 set_option maxHeartbeats 500000 in
 theorem shape_enter_memcpy {img : RV64Mixed.Image} {P : Perm}
     {s : State} {a t : RV64Mixed.State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (facts : ShapeBeforeMemcpy s a.integer)
     (frame : ∀ x, 16 ≤ (x - (s.reg 2 - 16)).toNat →
       4 ≤ (x - s.reg 10).toNat → a.integer.mem x = s.mem x)

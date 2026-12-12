@@ -21,7 +21,7 @@ noncomputable def init := initM Person.ConvHot.elfP input choice (fun _ => 0)
 
 private noncomputable def fileByte (i : Nat) : Option UInt8 :=
   if 0x238 ≤ i ∧ i < 0x238 + 56 then Person.ConvHot.phdrBytes[i - 0x238]?
-  else if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
+  else if i < Person.Program.Original.origSize then getP 17 Person.Program.Original.origTree i else none
 
 private theorem fileByte_eq (i : Nat) : Person.ConvHot.elfP.bytes.data[i]? = fileByte i := by
   rw [Person.ConvHot.getP0]
@@ -68,7 +68,7 @@ private noncomputable def walk
   | 0, _ => none
   | n + 1, s =>
     if s.integer.exit != none then none else
-      match fetchG Person.Orig.getL 0x8341c#64 s.integer.pc with
+      match fetchG Person.Program.Original.getL 0x8341c#64 s.integer.pc with
       | none => none
       | some raw =>
         if raw == stop then some s else
@@ -92,13 +92,13 @@ private theorem walk_sound
     {checks : RV64Mixed.Width → RV64Mixed.Operation → RV64Mixed.State → Bool}
     {step : RV64Mixed.State → RV64Mixed.State → Prop}
     (sound : ∀ {s t raw op},
-      Person.Orig.imgL.fetch s.integer.pc = some raw →
+      Person.Program.Original.imgL.fetch s.integer.pc = some raw →
       RV64Mixed.decodeFetched raw = some op → s.integer.exit = none →
       ¬ syscallOp op = true → checks raw.1 op s = true →
       RV64Mixed.exec raw.1 op s = some t → step s t)
     (n : Nat) {s t : RV64Mixed.State} (h : walk stop checks n s = some t) :
     Core.Steps step (inP fullDom) s t ∧
-      Person.Orig.imgL.fetch t.integer.pc = some stop ∧
+      Person.Program.Original.imgL.fetch t.integer.pc = some stop ∧
       t.integer.exit = none := by
   induction n generalizing s t with
   | zero => simp [walk] at h
@@ -106,11 +106,11 @@ private theorem walk_sound
     simp only [walk] at h
     by_cases live : s.integer.exit = none
     · simp only [live, bne_self_eq_false, Bool.false_eq_true, ite_false] at h
-      cases fetch : fetchG Person.Orig.getL 0x8341c#64 s.integer.pc with
+      cases fetch : fetchG Person.Program.Original.getL 0x8341c#64 s.integer.pc with
       | none => simp [fetch] at h
       | some raw =>
-        have actual : Person.Orig.imgL.fetch s.integer.pc = some raw :=
-          Person.Orig.fetchL.symm ▸ fetch
+        have actual : Person.Program.Original.imgL.fetch s.integer.pc = some raw :=
+          Person.Program.Original.fetchL.symm ▸ fetch
         by_cases isCall : raw = stop
         · simp [fetch, isCall] at h
           subst t
@@ -145,17 +145,17 @@ private theorem startupChecked :
 /-- Concrete Linux initialization executes a hardware-only prefix to the
 original ELF's first `brk`. The current `Sys` relation omits this syscall. -/
 theorem reaches_brk_query :
-    ∃ s, Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) init s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
+    ∃ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧ s.integer.reg Reg.a7 = 214#64 ∧
       s.integer.reg Reg.a0 = 0#64 ∧ ¬ ∃ next, Sys s.integer next := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp startupChecked
   have checkedStep {u v raw op}
-      (fetch : Person.Orig.imgL.fetch u.integer.pc = some raw)
+      (fetch : Person.Program.Original.imgL.fetch u.integer.pc = some raw)
       (decode : RV64Mixed.decodeFetched raw = some op) (live : u.integer.exit = none)
       (noncall : ¬ syscallOp op = true) (_ : true = true)
       (effect : RV64Mixed.exec raw.1 op u = some v) :
-      RV64Mixed.Step Person.Orig.imgL Perm.top u v :=
+      RV64Mixed.Step Person.Program.Original.imgL Perm.top u v :=
     .exec fetch decode live (allowed noncall) effect
   obtain ⟨steps, fetched, live⟩ := walk_sound checkedStep 601 done
   have pc := congrArg Prod.fst result
@@ -166,8 +166,8 @@ theorem reaches_brk_query :
   cases step <;> simp_all [sysRead, sysWrite, sysExit, sysExitGroup]
 
 theorem reaches_brk :
-    ∃ s, Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) init s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
+    ∃ s, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) init s ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073#32) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧ s.integer.reg Reg.a7 = 214#64 ∧
       ¬ ∃ next, Sys s.integer next := by
   obtain ⟨s, path, fetch, live, pc, number, _, unknown⟩ := reaches_brk_query
@@ -178,13 +178,13 @@ private def loadRegion (seg : Segment) : Region :=
 
 /-- The original LOAD grants and the stack described by the layout. -/
 def layoutPerm (l : Linux.Layout) : Perm :=
-  ⟨(Person.Orig.segs.filter fun seg => seg.readable && !seg.writable).map loadRegion,
+  ⟨(Person.Program.Original.segs.filter fun seg => seg.readable && !seg.writable).map loadRegion,
    ⟨l.stackLo, l.stackHi - l.stackLo⟩ ::
-      (Person.Orig.segs.filter Segment.writable).map loadRegion⟩
+      (Person.Program.Original.segs.filter Segment.writable).map loadRegion⟩
 
 def startupPerm : Perm := layoutPerm layout
 
-def execRanges : List Region := (Person.Orig.segs.filter Segment.executable).map loadRegion
+def execRanges : List Region := (Person.Program.Original.segs.filter Segment.executable).map loadRegion
 
 private instance (r : Region) (a : Word) : Decidable (r.mem a) :=
   inferInstanceAs (Decidable ((a - r.base).toNat < r.size))
@@ -229,15 +229,15 @@ private def checkInstruction (P : Perm) (width : RV64Mixed.Width) (op : RV64Mixe
 /-- One instruction of the permission-checked startup prefix. The exact
 fetch, its executable LOAD region and the decoded operation are retained. -/
 def StartupStepOn (P : Perm) (s t : RV64Mixed.State) : Prop :=
-  ∃ raw i, Person.Orig.imgL.fetch s.integer.pc = some raw ∧
+  ∃ raw i, Person.Program.Original.imgL.fetch s.integer.pc = some raw ∧
     (∃ r ∈ execRanges, r.covers s.integer.pc raw.1.bytes.toNat) ∧
     RV64Mixed.decodeFetched raw = some (.integer i) ∧
-    RV64Mixed.Step Person.Orig.imgL P s t
+    RV64Mixed.Step Person.Program.Original.imgL P s t
 
 abbrev StartupStep := StartupStepOn startupPerm
 
 private theorem checkedStep {P : Perm} {s t : RV64Mixed.State} {raw op}
-    (fetch : Person.Orig.imgL.fetch s.integer.pc = some raw)
+    (fetch : Person.Program.Original.imgL.fetch s.integer.pc = some raw)
     (decode : RV64Mixed.decodeFetched raw = some op) (live : s.integer.exit = none)
     (_ : ¬ syscallOp op = true) (check : checkInstruction P raw.1 op s = true)
     (effect : RV64Mixed.exec raw.1 op s = some t) : StartupStepOn P s t := by
@@ -258,7 +258,7 @@ private theorem startupPermissionsChecked :
 
 theorem reaches_brk_checked :
     ∃ s, Core.Steps StartupStep (inP fullDom) init s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧
       s.integer.reg Reg.a7 = 214#64 ∧ s.integer.reg Reg.a0 = 0 := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp startupPermissionsChecked
@@ -322,7 +322,7 @@ def highGrowthPerm : Perm :=
 
 theorem high_reaches_brk_checked :
     ∃ s, Core.Steps (StartupStepOn (layoutPerm highLayout)) (inP fullDom) highInit s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xd0a6c#64 ∧
       s.integer.reg Reg.a7 = 214#64 ∧ s.integer.reg Reg.a0 = 0 ∧ s.integer.reg 8 = 0xb10 ∧ s = highFirst := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp highStartupChecked
@@ -353,7 +353,7 @@ TLS initialization fence. The fence itself is outside the current mixed
 ISA's supported instruction set. -/
 theorem high_growth_reaches_fence :
     ∃ s, Core.Steps (StartupStepOn highGrowthPerm) (inP fullDom) highAfterGrowth s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x0ff0000f) ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x0ff0000f) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xcffdc#64 ∧ s = highFence := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp highFenceChecked
   obtain ⟨steps, fetch, live⟩ := walk_sound checkedStep 600 done
@@ -372,7 +372,7 @@ private theorem highTidChecked :
 
 theorem high_fence_to_tid :
     ∃ s, Core.Steps (StartupStepOn highGrowthPerm) (inP fullDom) (afterFence highFence) s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x73) ∧
       s.integer.exit = none ∧ s.integer.pc = 0xcffea#64 ∧ s.integer.reg Reg.a7 = 96#64 := by
   obtain ⟨s, done, result⟩ := Option.map_eq_some_iff.mp highTidChecked
   obtain ⟨steps, fetch, live⟩ := walk_sound checkedStep 12 done

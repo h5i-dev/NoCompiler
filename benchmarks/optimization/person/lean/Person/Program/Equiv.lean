@@ -26,7 +26,7 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open Person.Program.Replacement.OneShot.Elf
 open Person.ConvHot (elfO elfP elfR)
-open Person.Orig (imgL)
+open Person.Program.Original (imgL)
 open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
 open Person.ConvHotGen.HotScansQ (K S Xd Xj)
 open Person.RqFastL4 (fnL)

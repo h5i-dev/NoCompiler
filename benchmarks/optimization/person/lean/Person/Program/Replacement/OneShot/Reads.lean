@@ -4,9 +4,9 @@ import NoCompiler.Rel.Replacement.Mixed.ReadCoverage.ReadFree
 namespace Person.Program.Replacement.OneShot.Reads
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler.Rel.ReplaceCtxRV64
-open Person.Orig (getL imgL)
+open Person.Program.Original (getL imgL)
 open Person.RqFastL4 (fnL)
-open Person.L4FastFull (cfi_all hzero reg_all)
+open Person.Requant.Full (cfi_all hzero reg_all)
 
 private theorem rq_scan :
     scan4 (noDataRead (fetchG getL 0x8341c)) 0x8dbf4 35 = true := by decide +kernel
@@ -30,7 +30,7 @@ theorem miss {E : SysEnv} {s0 : RV64Mixed.State} {Z : Word → Prop} (hpc : s0.i
   have hal := (ent hp.2 hm).1
   rw [Person.Generated.Scan.Cfi.regD] at hm
   rw [Person.Generated.Scan.Cfi.entryL] at hal
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   exact scan4_region (len := 140) rq_scan (by decide) _ hm hal
 
 end Person.Program.Replacement.OneShot.Reads

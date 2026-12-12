@@ -9,7 +9,7 @@ proves it for its own code at `0x8dbf4` (GCC's in person-orig, `requant_fast` in
 image).
 -/
 
-namespace Person.ConvCall
+namespace Person.Conv.RequantCall
 open NoCompiler
 
 /-- The registers a callee may change (RISC-V calling convention): `t0..t6`, `a0..a7`. -/
@@ -27,4 +27,4 @@ def RqCall (c : Code) (P : Perm) (D : Dom) (rq : Word → Word → Word → Word
       (∀ r : Reg, ¬ callerSaved r → t.reg r = s.reg r) → Reach c P D Q t) →
     Reach c P D Q s
 
-end Person.ConvCall
+end Person.Conv.RequantCall

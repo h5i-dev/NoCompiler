@@ -11,7 +11,7 @@ namespace PersonScan.RightPair
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 open Person.Fast Person.Fast.RightCellReplay
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 private def countdown : Tm := .rop .add (.var 20) (.lit 0xffffffffffffffff)

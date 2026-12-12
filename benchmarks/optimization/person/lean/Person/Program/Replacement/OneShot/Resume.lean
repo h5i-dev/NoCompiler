@@ -5,7 +5,7 @@ import NoCompiler.Rel.Replacement.Mixed.DynamicEntry
 namespace Person.Program.Replacement.OneShot.Resume
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler.Rel.ReplaceCtxRV64 (regionDL)
-open Person.Orig (getL imgL)
+open Person.Program.Original (getL imgL)
 open Person.ConvHot (Dc)
 open Person.RqFastL4 (fnL)
 
@@ -24,14 +24,14 @@ private theorem noEcall_odd {pc : Word} (ha : ¬ aligned pc 2) :
 theorem rq : ∀ pc, (regionDL fnL []).mem pc → noEcall imgL.fetch (pc - 4) = true := by
   intro pc hm
   rw [Person.Generated.Scan.Cfi.regD] at hm
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   refine scan2_region (len := 140) rq_scan (by decide) (by decide) (fun _ => noEcall_odd) (pc - 4) ?_
   rw [dom_mem_single] at hm ⊢
   rwa [show pc - 4 - 0x8dbf0 = pc - 0x8dbf4 by bv_omega]
 
 theorem conv : ∀ pc, Dc.mem pc → noEcall imgL.fetch (pc - 4) = true := by
   intro pc hm
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   have h : Shared.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Shared.Dom 64) pc := hm
   rcases NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mp h with h | h
   · refine scan2_region (len := 4) jump_scan (by decide) (by decide) (fun _ => noEcall_odd) (pc - 4) ?_

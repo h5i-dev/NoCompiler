@@ -18,10 +18,10 @@ set_option maxRecDepth 200000
 namespace Person.Program.Replacement.OneShot.Basic
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open Person.Orig (elfL imgL)
+open Person.Program.Original (elfL imgL)
 open Person.RqFastL4 (fnL fnR)
 open Person.Requant.Hot (obsVq obsVq_le)
-open Person.L4FastFull (hzero cfi_all reg_all exits_all hent)
+open Person.Requant.Full (hzero cfi_all reg_all exits_all hent)
 open Person.ConvHot (Dc Dq Drc Dch ec Prc FastEquiv)
 open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
 
@@ -87,14 +87,14 @@ theorem conv_rq_oneshot (E : SysEnv) (s0 : RV64Mixed.State) (hpc0 : s0.integer.p
   have hcfiq : CfiHyp E imgL fullDom s0 (regionDL fnL []) fnL.entry :=
     cfiHyp_of_scan (fun pc => cfiOk_strict _ hzero (hscan pc)) (atEntryS hpc0) hdyn
   have hexitsH : scan4 (exitOk imgL.fetch (regionDL fnL []) K obsVq) fnL.entry 35 = true := by
-    rw [Person.Orig.fetchL, Person.L4FastFull.region_eq]; exact Person.Requant.Hot.exit_scan
+    rw [Person.Program.Original.fetchL, Person.Requant.Full.region_eq]; exact Person.Requant.Hot.exit_scan
   have hinR : regionInOkR Person.ConvHot.imgR.fetch Dq Person.Requant.Hot.Kc obsVq = true := by
-    rw [Person.ConvHot.fetchR, dq_eq, Person.L4FastFull.region_eq]; exact Person.Requant.Hot.in_scan
+    rw [Person.ConvHot.fetchR, dq_eq, Person.Requant.Full.region_eq]; exact Person.Requant.Hot.in_scan
   have hregR : ∀ pc, Dq.mem pc → (pc - fnL.entry).toNat % 4 = 0 →
       regionOk Person.ConvHot.imgR.fetch Dq fnL.entry pc = true := by
     intro pc hD ha
     have hm := (Person.L4Fast.region_mem pc).mp hD
-    rw [Person.ConvHot.fetchR, dq_eq, Person.L4FastFull.region_eq,
+    rw [Person.ConvHot.fetchR, dq_eq, Person.Requant.Full.region_eq,
       show fnL.entry = 0x8dbf4 from rfl] at *
     exact scan4_sound Person.Requant.Hot.reg_scan pc (by omega) ha
   have hinq : InCongrE E Person.ConvHot.imgR Dq fnL.entry K obsVq :=

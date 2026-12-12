@@ -15,7 +15,7 @@ stride 1, no padding, one batch, `input_offset = 128`. `P` pixels, `D` input cha
 channels. All arithmetic is 32-bit, as in the original's `int32_t acc`.
 -/
 
-namespace Person.ConvCell
+namespace Person.Conv.Arithmetic.Cell
 open NoCompiler
 
 /-- The dimensions, pointers and parameters the function reads at entry. -/
@@ -63,4 +63,4 @@ def val (rq : BitVec 32 → BitVec 32 → BitVec 32 → BitVec 32) (c : Cfg) (M 
 /-- The address of cell `(p, oc)`. -/
 def addr (c : Cfg) (p oc : Nat) : Word := c.out + BitVec.ofNat 64 (p * c.OD + oc)
 
-end Person.ConvCell
+end Person.Conv.Arithmetic.Cell

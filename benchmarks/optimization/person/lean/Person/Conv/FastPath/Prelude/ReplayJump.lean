@@ -5,7 +5,7 @@ set_option maxHeartbeats 2500000
 namespace Person.Fast
 
 namespace PersonFinalMatches
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen PersonReplayChecks Person.ConvFinal
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen PersonReplayChecks Person.Conv.FinalImage
 
 private theorem zeroAppend {α : Type} (a b : Array α) (h : 0 < a.size) :
     (a ++ b)[0]? = a[0]? :=
@@ -25,7 +25,7 @@ private theorem firstOf (w : BitVec 32) (a b c d : Array (BitVec 32)) :
     zeroAppend _ _ (add h0), zeroAppend _ _ h0]
   rfl
 
-private theorem jumpAtEntry : cRcF.fetch 0x8d3e8 = some Person.ConvCodes.jumpW :=
+private theorem jumpAtEntry : cRcF.fetch 0x8d3e8 = some Person.Conv.Code.jumpW :=
   (fetchBase _ _).trans (firstOf _ _ _ _ _)
 
 theorem jump : ∀ pc w, RJump.code.fetch pc = some w → cRcF.fetch pc = some w := by
@@ -36,7 +36,7 @@ theorem jump : ∀ pc w, RJump.code.fetch pc = some w → cRcF.fetch pc = some w
   have zero : k = 0 := by omega
   subst k
   have pcEq : pc = 0x8d3e8#64 := atK
-  have wEq : some Person.ConvCodes.jumpW = some w := kw
+  have wEq : some Person.Conv.Code.jumpW = some w := kw
   exact pcEq ▸ ((Option.some.inj wEq) ▸ jumpAtEntry)
 
 #print axioms jump

@@ -4,25 +4,25 @@ import Person.Conv.Arithmetic.Finish
 
 /-! Local comparison for one pair at the final image's machine-code addresses. -/
 
-namespace Person.Fast.PairCell
+namespace Person.Conv.FastPath.PairCell.Basic
 
 set_option maxRecDepth 10000
 
-open NoCompiler NoCompiler.Shared NoCompiler.Rel Person.ConvCmp
-open Person.ConvFinal (cLc cRcF)
+open NoCompiler NoCompiler.Shared NoCompiler.Rel Person.Conv.FastPath.Compare
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 
-private abbrev body := Person.ConvBody.instrs 0xfff7f#20 0x77c#12 0xfff7f#20 0x708#12
+private abbrev body := Person.Conv.FastPath.Body.instrs 0xfff7f#20 0x77c#12 0xfff7f#20 0x708#12
 
-private theorem code : Person.ConvRun.HasI cRcF 0x10e2e0#64
-    (body ++ Person.ConvPairDot.instrs) :=
-  Person.ConvCandBody.hasI_of_check (by native_decide)
+private theorem code : Person.Conv.Run.HasI cRcF 0x10e2e0#64
+    (body ++ Person.Conv.FastPath.PairDot.instrs) :=
+  Person.Conv.FastPath.CandidateBody.hasI_of_check (by native_decide)
 
 private theorem bodyDom : Dom.sub ([(0x10e2e0, 4 * body.length)] : Dom) Drc :=
   Dom.sub_of_subB (by native_decide)
 
 private theorem dotDom : Dom.sub
-    ([(0x10e558, 4 * Person.ConvPairDot.instrs.length)] : Dom) Drc :=
+    ([(0x10e558, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) Drc :=
   Dom.sub_of_subB (by native_decide)
 
 /-- At the candidate's actual pair-dot return, both lanes are the corresponding
@@ -36,7 +36,7 @@ theorem reach_lanes {P : Perm} {s : State} {B input flt : Word}
     (sp : s.reg 2 = B) (pixel : s.reg 21 = input)
     (depth : loadVal .ld s.mem (B + 112#64) = BitVec.ofNat 64 n)
     (buf : ∀ i < 8 * n, loadVal .ld s.mem (B + BitVec.ofNat 64 (136 + 8 * i)) =
-      Person.ConvBody.packed filterMem flt (8 * n) j i) :
+      Person.Conv.FastPath.Body.packed filterMem flt (8 * n) j i) :
     Reach cRcF P Drc (fun t =>
       t.pc = 0x10e4b8#64 ∧ t.exit = none ∧ t.mem = s.mem ∧
       lane (t.reg 10) 0 =
@@ -45,7 +45,7 @@ theorem reach_lanes {P : Perm} {s : State} {B input flt : Word}
       lane (t.reg 10) 1 =
         accL (8 * n) (fun i => sb filterMem (flt + BitVec.ofNat 64 (2 * j * (8 * n) + i + 8 * n)))
           (fun i => sb s.mem (input + BitVec.ofNat 64 i) + 128)) s := by
-  have run := Person.ConvBody.cell_dot code bodyDom dotDom hn hdepth (by decide)
+  have run := Person.Conv.FastPath.Body.cell_dot code bodyDom dotDom hn hdepth (by decide)
     alignedB rdx frame pc live sp pixel depth buf
   apply Reach.mono _ run
   intro t ht
@@ -111,9 +111,9 @@ private def finishCode (e : Fin 2) : List Instr :=
    .store .sb 23 10 (pairOffset e)]
 
 private theorem finish_bound (e : Fin 2) :
-    Person.ConvRun.HasI cRcF (pairStore e - 12) (finishCode e) ∧
+    Person.Conv.Run.HasI cRcF (pairStore e - 12) (finishCode e) ∧
     Dom.sub ([(pairStore e - 12, 16)] : Dom) Drc := by
-  refine ⟨Person.ConvCandBody.hasI_of_check ?_, Dom.sub_of_subB ?_⟩
+  refine ⟨Person.Conv.FastPath.CandidateBody.hasI_of_check ?_, Dom.sub_of_subB ?_⟩
   all_goals
     rcases e with ⟨e, he⟩
     have h : e = 0 ∨ e = 1 := by omega
@@ -134,26 +134,26 @@ theorem reach_candidate_store {P : Perm} {s : State} (e : Fin 2)
   obtain ⟨code, dom⟩ := finish_bound e
   have dom' : Dom.sub ([(pairStore e - 12, 4 * (finishCode e).length)] : Dom) Drc := dom
   have ep : s.pc = pairStore e - 12 + BitVec.ofNat 64 (4 * 0) := by simpa using pc
-  apply Person.ConvRun.stepAt code dom' (by change 16 < 2 ^ 64; decide) 0 (by change 0 < 4; decide) ep live trivial
+  apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 0 (by change 0 < 4; decide) ep live trivial
   simp only [finishCode, List.getElem_cons_zero, exec, Reach.opt_some]
-  apply Person.ConvRun.stepAt code dom' (by change 16 < 2 ^ 64; decide) 1 (by change 1 < 4; decide)
+  apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 1 (by change 1 < 4; decide)
   · simp only [State.setPc, State.setReg, pc]
     rfl
   · exact live
   · trivial
   simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
-  apply Person.ConvRun.stepAt code dom' (by change 16 < 2 ^ 64; decide) 2 (by change 2 < 4; decide)
+  apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 2 (by change 2 < 4; decide)
   · simp only [State.setPc, pc]
     bv_omega
   · exact live
   · trivial
   simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
-  apply Person.ConvRun.stepAt code dom' (by change 16 < 2 ^ 64; decide) 3 (by change 3 < 4; decide)
+  apply Person.Conv.Run.stepAt code dom' (by change 16 < 2 ^ 64; decide) 3 (by change 3 < 4; decide)
   · simp only [State.setPc, pc]
     bv_omega
   · exact live
   · simpa [finishCode, InstrOk, StOp.width, ea, State.setPc, State.setReg, State.reg, State.upd] using writable
-  have alignedStore (a : Word) : aligned a StOp.sb.width := Person.ConvRun.aligned_one a
+  have alignedStore (a : Word) : aligned a StOp.sb.width := Person.Conv.Run.aligned_one a
   simp only [finishCode, List.getElem_cons_succ, List.getElem_cons_zero, exec,
     ite_eq_left (alignedStore _), Reach.opt_some]
   apply Core.Reach.done
@@ -196,7 +196,7 @@ theorem candidate_call_store {s sf : State} {n : Nat} (e : Fin 2)
         (evalR .min
           (evalR .max (evalRW .addw (uq 0 (s.reg 10) (s.reg 11) (s.reg 12)) (s.reg 25))
             (s.reg 27)) (s.reg 9)).setWidth 8 := by
-  obtain ⟨Pre, pre, retOk, call⟩ := Person.ConvFinal.callR
+  obtain ⟨Pre, pre, retOk, call⟩ := Person.Conv.FinalImage.callR
   let ρ : Env := ⟨Rel.regN s, fun _ _ => 0, fun _ => s.mem, uq⟩
   have checked : (Person.RqContract.callR.pre (.var 10) (.var 11) (.var 12)).B ρ = true :=
     (Person.RqContract.preT_iff ρ (.var 10) (.var 11) (.var 12)).mpr args
@@ -290,4 +290,4 @@ theorem scalar_store_matches_candidate_call
   rw [stored_byte (scalar_instr siteL) stepL, addr, byte, valueL, finish_byte, contract,
     a0, a1, a2, offset, lo, hi]
 
-end Person.Fast.PairCell
+end Person.Conv.FastPath.PairCell.Basic

@@ -8,10 +8,10 @@ replay consume successive prefixes of the same linked candidate run. -/
 namespace Person.Fast.PackDot
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvCmp
+open Person.Conv.FastPath.Compare
 open Person.ConvHot (Drc)
-open Person.ConvFinal (cRcF)
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse PersonInitialMap
+open Person.Conv.FinalImage (cRcF)
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse Person.Conv.FastPath.Prelude.InitialMap
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
@@ -122,7 +122,7 @@ def DotAtReturn (s f : State) (n : Nat) : Prop :=
   f.pc = 0x10e4b8 ∧ f.exit = none ∧ f.reg 1 = 0x10e4b8 ∧
   f.mem = s.mem ∧ f.reg 23 = s.reg 23 ∧
   f.reg 20 = s.reg 20 ∧
-  (f.reg 10 = Person.ConvPairDot.pd s.mem (s.reg 21) (s.reg 2 + 136) (8 * n)) ∧
+  (f.reg 10 = Person.Conv.FastPath.PairDot.pd s.mem (s.reg 21) (s.reg 2 + 136) (8 * n)) ∧
   ∀ r ∈ carried, f.reg r = s.reg r
 
 /-- Advance any repeated pair head through the same linked dot function.
@@ -178,7 +178,7 @@ theorem packedArguments {ρ : Env} {t v u : State} {n : Nat}
   change ((loadVal .lb (ρ.m J.C.mem) (ρ.w 34 + ρ.w 35 + BitVec.ofNat 64 i)) <<< 24) +
     loadVal .lb (ρ.m J.C.mem) (ρ.w 34 + BitVec.ofNat 64 i) = _
   rw [packMemory ready]
-  simp only [high, low, sb, BitVec.ofInt_add, BitVec.ofInt_mul, Person.NestVal.sext_ofInt64,
+  simp only [high, low, sb, BitVec.ofInt_add, BitVec.ofInt_mul, Person.Conv.FastPath.Folds.sext_ofInt64,
     Person.ConvNest.lb_val, BitVec.shiftLeft_eq_mul_twoPow]
   rfl
 

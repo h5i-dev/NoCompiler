@@ -6,7 +6,7 @@ map, and first-pixel suffix. -/
 namespace Person.Fast.CandidateBodyFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
-open PersonInitialMap
+open Person.Conv.FastPath.Prelude.InitialMap
 
 private theorem outputFrame : bodyOuts.all (fun o =>
     (stackSt 136 o.1.mem == some 0) &&

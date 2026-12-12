@@ -73,7 +73,7 @@ theorem next_pair_inv_of_slots {ρ p : Env} {w : Nat → Word} {N k : Nat}
     {s u t v : State}
     (atCut : RightCutAt ρ N k s) (shared : ∀ i, i < 32 → ρ.w i = w i)
     (visit : RightCellReplay.PairFinished s u) (exhausted : u.reg 20 = 0#64)
-    (entry : PersonInitialMap.MapEntry p t) (head : PersonInitialMap.RepackedHead p t v)
+    (entry : Person.Conv.FastPath.Prelude.InitialMap.MapEntry p t) (head : Person.Conv.FastPath.Prelude.InitialMap.RepackedHead p t v)
     (sp : ρ.w 2 = t.reg 2) (countdown : loadVal .ld t.mem (t.reg 2 + 16) = ρ.w 41)
     (filter : ρ.w 16 + 2#64 * (ρ.w 39 + 1#64) * ρ.w 31 = p.w 34)
     (depth : ρ.w 31 = p.w 35)

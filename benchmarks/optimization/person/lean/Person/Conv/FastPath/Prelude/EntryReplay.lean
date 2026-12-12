@@ -211,8 +211,8 @@ private theorem right_slice (c : Code)
     obtain ⟨fetch, decode⟩ := Bool.and_eq_true_iff.mp h
     exact beq_iff_eq.mpr (bound_word Person.ConvHot.bindI (beq_iff_eq.mp fetch) decode)
 
-theorem left_fetched : fetched Person.Orig.imgL LPrelude.code = true := by
-  rw [fetched, fetchedWith, Person.Orig.fetchL]
+theorem left_fetched : fetched Person.Program.Original.imgL LPrelude.code = true := by
+  rw [fetched, fetchedWith, Person.Program.Original.fetchL]
   decide +kernel
 
 theorem jump_fetched : fetched Person.ConvHot.imgR RJump.code = true := by

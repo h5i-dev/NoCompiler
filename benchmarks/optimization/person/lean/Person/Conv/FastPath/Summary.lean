@@ -15,11 +15,11 @@ gives `NestSem`: what `same_of_reorder` took from `ReorderCert.sound`. `same_of_
 `same_of_reorder` with `NestSem` in place of the certificate check.
 -/
 
-namespace Person.ConvSummaryU
+namespace Person.Conv.FastPath.Summary
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open NoCompiler.Rel.Reorder
-open Person.ConvCompose
+open Person.Conv.Compose
 
 variable (uq : Nat → Word → Word → Word → Word)
 
@@ -190,4 +190,4 @@ theorem same_of_nestSem {cL cR : Code} {D : Dom} {R : ReorderCert}
   exact ⟨rr, runR, hepi s w0 uE vE hq hw heL heR hm (hKL s w0 u0 uE hw (hF w0 NL u0 hiL) k0L fL)
     (hKR s w0 v0 vE hw (hF w0 NL u0 hiL) k0R fR) (su0.trans suE) (sv0.trans svE) s' rr ruE rvE⟩
 
-end Person.ConvSummaryU
+end Person.Conv.FastPath.Summary

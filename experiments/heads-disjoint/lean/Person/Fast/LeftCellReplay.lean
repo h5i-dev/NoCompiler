@@ -9,7 +9,7 @@ bounds rule them out in the concrete entry state. -/
 namespace Person.Fast.LeftCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 open NoCompiler.Rel.Reorder (zoneR inZoneH inZoneH_sound)
 

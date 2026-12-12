@@ -5,7 +5,7 @@ concrete dot entry. The count and accumulator are the physical registers
 established by the preceding replay. -/
 namespace Person.Fast.LeftCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def dotSpec : SumSpec := L.replaySpec.jumps[0]'(by decide +kernel)
@@ -139,7 +139,7 @@ theorem dot_result_from_cell {w : Nat → Word} {N k n : Nat} {s finish : State}
   exact ⟨d, u, j, head, result, beginDot.trans dot, rest, Nat.lt_trans progress shorter⟩
 
 
-open Person.ConvCmp in
+open Person.Conv.FastPath.Compare in
 /-- Match the actual scalar accumulator format used by the paired
 candidate lane values. The source pointers are those installed by the
 original replay at the dot entry. -/
@@ -161,8 +161,8 @@ theorem dot_accumulator_from_cell {w : Nat → Word} {N k n : Nat} {s finish : S
     dot_result_from_cell inv link run
   have scale := head.2.1.2.2.2.trans startScale
   refine ⟨d, u, m, head, pc, live, mem, ?_, steps, tail, smaller⟩
-  rw [result, scalarFold, scale, head.2.1.1, Person.NestVal.wfold_addw]
+  rw [result, scalarFold, scale, head.2.1.1, Person.Conv.FastPath.Folds.wfold_addw]
   simp only [BitVec.setWidth_zero, BitVec.zero_add, Person.ConvNest.lb_val,
-    Person.NestVal.term_lo, accL, sb]
+    Person.Conv.FastPath.Folds.term_lo, accL, sb]
 
 end Person.Fast.LeftCellReplay

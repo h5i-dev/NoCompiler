@@ -12,7 +12,7 @@ requant. Each is a kernel scan of the original image; odd pcs fetch nothing.
 namespace Person.Program.Replacement.OneShot.NoEcall
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixedElf
-open Person.Orig (imgL getL)
+open Person.Program.Original (imgL getL)
 open Person.ConvHot (Dc Dq)
 open Person.ConvHot (Dch)
 
@@ -23,7 +23,7 @@ theorem seg_scan : scan2 (noEcall (fetchG getL 0x8341c)) 0x10e000 0x312 = true :
 
 theorem hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true := by
   intro pc hD
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   simp only [Dch, Dc, NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append] at hD
   have hodd := fun (q : Word) (ha : ¬ aligned q 2) => noEcall_fetchG_odd (g := getL)
     (base := 0x8341c) ha
@@ -32,7 +32,7 @@ theorem hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true := by
     rcases NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append.mp this with h | h
     · exact scan2_region jump_scan (by decide) (by decide) hodd pc h
     · exact scan2_region seg_scan (by decide) (by decide) hodd pc h
-  · rw [Person.ConvHotFalseGen.dq_eq] at hD
+  · rw [Person.Program.Replacement.HotFalseGenerated.dq_eq] at hD
     exact scan2_region Person.Generated.Scan.Hyps.noEcall_scan (by decide) (by decide) hodd pc hD
 
 end Person.Program.Replacement.OneShot.NoEcall

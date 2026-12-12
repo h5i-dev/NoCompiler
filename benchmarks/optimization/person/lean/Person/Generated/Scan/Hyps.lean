@@ -19,7 +19,7 @@ set_option maxRecDepth 100000
 namespace Person.Generated.Scan.Hyps
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open Person.Orig
+open Person.Program.Original
 open Person.RqFastL4 (fnL)
 
 /-- requant's call sites in person-orig: the `jalr ra, off(ra)` of every `auipc ra` + `jalr ra`

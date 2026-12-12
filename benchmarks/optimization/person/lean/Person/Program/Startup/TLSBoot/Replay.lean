@@ -10,16 +10,16 @@ set_option Elab.async false
 set_option maxRecDepth 100000
 
 noncomputable def image : Bool → RV64Mixed.Image
-  | false => Person.Orig.imgL
+  | false => Person.Program.Original.imgL
   | true => Person.ConvHot.imgR
 
 noncomputable def fetchByte : Bool → Nat → Option Byte
-  | false => Person.Orig.getL
+  | false => Person.Program.Original.getL
   | true => Person.ConvHot.getR
 
 theorem exact_fetch (candidate : Bool) : (image candidate).fetch = fetchG (fetchByte candidate) 0x8341c#64 := by
   cases candidate
-  · exact Person.Orig.fetchL
+  · exact Person.Program.Original.fetchL
   · exact Person.ConvHot.fetchR
 
 noncomputable def boot := loadedWitness 0x1000000
@@ -33,11 +33,11 @@ noncomputable def elf : Bool → Elf
   | true => Person.ConvHot.elfR
 
 private noncomputable def originalByte (i : Nat) : Option UInt8 :=
-  if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
+  if i < Person.Program.Original.origSize then getP 17 Person.Program.Original.origTree i else none
 
 private noncomputable def patchedByte (i : Nat) : Option UInt8 :=
   if 0x7c3e8 ≤ i ∧ i < 0x7c3e8 + 4 then Person.ConvHot.jumpBytes[i - 0x7c3e8]?
-  else if Person.Orig.fo ≤ i ∧ i < Person.Orig.fo + 140 then Person.ConvHot.rqBytes[i - Person.Orig.fo]?
+  else if Person.Program.Original.fo ≤ i ∧ i < Person.Program.Original.fo + 140 then Person.ConvHot.rqBytes[i - Person.Program.Original.fo]?
   else if 0x238 ≤ i ∧ i < 0x238 + 56 then Person.ConvHot.phdrBytes[i - 0x238]?
   else originalByte i
 

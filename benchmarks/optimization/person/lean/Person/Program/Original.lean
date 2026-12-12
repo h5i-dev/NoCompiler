@@ -14,7 +14,7 @@ side is in `Person.Requant.Image`.
 -/
 set_option maxRecDepth 100000
 
-namespace Person.Orig
+namespace Person.Program.Original
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 
@@ -92,4 +92,4 @@ theorem patch_ok : patchOkB elfL fo 140 0x8dbf4 = true := by decide +kernel
 /-- A patch reaching one byte past the region is not where `patchOkB` places it. -/
 example : patchOkB elfL fo 140 0x8dbf5 = false := by decide +kernel
 
-end Person.Orig
+end Person.Program.Original

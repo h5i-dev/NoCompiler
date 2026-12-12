@@ -12,7 +12,7 @@ zone below the entry `sp`.
 
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open Person.ConvCodes (cLc cRc)
+open Person.Conv.Code (cLc cRc)
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open NoCompiler.Rel.Replace
 open NoCompiler.Rel.Reorder

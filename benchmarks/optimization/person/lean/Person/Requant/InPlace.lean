@@ -50,7 +50,7 @@ namespace Person.L4Fast
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
-open Person.Orig (elfL imgL fetchL byteL imgL_size)
+open Person.Program.Original (elfL imgL fetchL byteL imgL_size)
 open Person.RqFastL4 (fnL fnR obsV region_equiv)
 
 /-- **person L4, in place, the fast requant candidate.** For coupled Linux handoffs of person-orig

@@ -33,7 +33,7 @@ theorem stable {a b : Env} (fixed : ∀ i, i < 32 → a.w i = b.w i)
 /-- The typed contract supplies the symbolic gap facts for every source
 array at the actual rank-zero block valuation. -/
 theorem of_entry {s v : State} {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s) :
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s) :
     ∀ f ∈ facts, f.B (FirstCellEnv.headEnv (blockWords s) v) = true := by
   let ρ := FirstCellEnv.headEnv (blockWords s) v
   have out : oT.W ρ = outP s := by rw [oT_eq]; rfl
@@ -84,7 +84,7 @@ theorem outside_output {ρ : Env} (cut : ∀ f ∈ facts, f.B ρ = true)
   have after := cut (NLemma.leT lT (.rop .sub (.var k) oT)) (List.mem_flatMap.mpr ⟨(i, k, size), source,
     List.mem_cons_of_mem _ List.mem_cons_self⟩)
   rw [NLemma.leT_B, Tm.W_rop, Tm.W_var, evalR] at before after
-  exact Nat.not_lt_of_ge (Person.ConvNest.OutputGaps.outside_of_region_gaps
+  exact Nat.not_lt_of_ge (Person.Conv.Arithmetic.OutputGaps.outside_of_region_gaps
     (of_decide_eq_true after) (of_decide_eq_true before) inside)
 
 end Person.Fast.OperandGapFacts

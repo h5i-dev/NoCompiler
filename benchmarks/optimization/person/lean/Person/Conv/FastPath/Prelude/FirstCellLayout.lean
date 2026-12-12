@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Epilogue
 
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/
-namespace Person.Fast.FirstCellLayout
+namespace Person.Conv.FastPath.Prelude.FirstCellLayout
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvNest
 
@@ -18,7 +18,7 @@ def outputNoWrap : Tm := orT (NLemma.leT oT (.rop .add oT lT))
 
 def cutFacts : List Tm :=
   PairCellRightFrame.cutFacts.filter (fun f => f != orderedOutput && f != strictOutputEnd) ++
-    outputNoWrap :: OutputZoneRows.gapFacts
+    outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts
 
 def cut : Cut := { Person.Fast.R.replaySpec.C with facts := cutFacts }
 
@@ -33,10 +33,10 @@ theorem layout_of_disjoint {ρ : Env}
     (nonempty : 0 < (lT.W ρ).toNat)
     (disjoint : ∀ x, (⟨ρ.w 29, (lT.W ρ).toNat⟩ : Region).mem x →
       ¬ (⟨ρ.w 2, 2384⟩ : Region).mem x) :
-    ∀ f ∈ outputNoWrap :: OutputZoneRows.gapFacts, f.B ρ = true := by
-  have ⟨room, size⟩ := OutputGaps.gaps_of_disjoint nonempty disjoint
+    ∀ f ∈ outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts, f.B ρ = true := by
+  have ⟨room, size⟩ := Person.Conv.Arithmetic.OutputGaps.gaps_of_disjoint nonempty disjoint
   intro f hf
-  simp only [OutputZoneRows.gapFacts, List.mem_cons, List.not_mem_nil, or_false] at hf
+  simp only [Person.Conv.FastPath.Right.OutputZoneRows.gapFacts, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl
   · rw [outputNoWrap, orT_B, Bool.or_eq_true]
     by_cases below : (ρ.w 29).toNat + (lT.W ρ).toNat < 2 ^ 64
@@ -59,25 +59,25 @@ theorem layout_of_disjoint {ρ : Env}
     exact decide_eq_true size
 
 theorem coordinates_of_cut {ρ : Env} (facts : ∀ f ∈ cut.facts, f.B ρ = true) :
-    (factsPath OutputZoneRows.coordinateFacts).Holds ρ := by
+    (factsPath Person.Conv.FastPath.Right.OutputZoneRows.coordinateFacts).Holds ρ := by
   have all : (factsPath cut.facts).Holds ρ := factsPath_holds facts
-  have subset : (factsPath OutputZoneRows.coordinateFacts).all
+  have subset : (factsPath Person.Conv.FastPath.Right.OutputZoneRows.coordinateFacts).all
       (fun f => (factsPath cut.facts).contains f) = true := by decide +kernel
   intro f hf
   exact all f (List.contains_iff_mem.mp (List.all_eq_true.mp subset f hf))
 
 theorem cut_cells_outside {ρ : Env} (facts : ∀ f ∈ cut.facts, f.B ρ = true) :
     2384 ≤ (c0R.W ρ - ρ.w 2).toNat ∧ 2384 ≤ (c1R.W ρ - ρ.w 2).toNat := by
-  apply OutputZoneRows.cells_outside_of_gaps (coordinates_of_cut facts)
+  apply Person.Conv.FastPath.Right.OutputZoneRows.cells_outside_of_gaps (coordinates_of_cut facts)
   apply factsPath_holds
   exact fun f hf => facts f (List.mem_append_right _ (List.mem_cons_of_mem _ hf))
 
 /-- Layout facts mention only shared block words, so changing the
 iteration counters and the backing memory preserves them. -/
 theorem placement_stable {a b : Env} (fixed : ∀ i, i < 32 → a.w i = b.w i)
-    (atHead : ∀ f ∈ outputNoWrap :: OutputZoneRows.gapFacts, f.B a = true) :
-    ∀ f ∈ outputNoWrap :: OutputZoneRows.gapFacts, f.B b = true := by
-  have static : (outputNoWrap :: OutputZoneRows.gapFacts).all (Tm.pure 32) = true := by
+    (atHead : ∀ f ∈ outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts, f.B a = true) :
+    ∀ f ∈ outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts, f.B b = true := by
+  have static : (outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts).all (Tm.pure 32) = true := by
     decide +kernel
   intro f member
   unfold Tm.B
@@ -122,15 +122,15 @@ theorem packed_byte_separated_of_cells {ρ : Env}
       apply Nat.not_lt_of_ge outside.2
       simpa only [eq] using inside
 
-abbrev machine := RightRankZero.mach
+abbrev machine := Person.Conv.FastPath.Prelude.RightRankZero.mach
 
-def spec : Spec := RightRankZero.withFacts cutFacts
+def spec : Spec := Person.Conv.FastPath.Prelude.RightRankZero.withFacts cutFacts
 
 /-- Initialize the disjoint-layout cut from the replay's saved words
 and the MapSpec postcondition. The repeated-cell rank is the same
 expression as in the original certificate. -/
 theorem initial_inv {w : Nat → Word} {p r : Env} {t v : State}
-    (ready : PersonInitialMap.Ready p t) (rank : PersonInitialMap.RankZero p t v)
+    (ready : Person.Conv.FastPath.Prelude.InitialMap.Ready p t) (rank : Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v)
     (mem : r.m cut.mem = v.mem)
     (regs : ∀ q ∈ cut.regsL, Rel.regN v q.1.val = q.2.W r)
     (slots : ∀ q ∈ cut.slotsL, q.2.1 = 8 ∧ loadVal .ld v.mem (q.1.W r) = q.2.2.W r)
@@ -138,8 +138,8 @@ theorem initial_inv {w : Nat → Word} {p r : Env} {t v : State}
     (link : aligned (r.w 1) 4) (uf : r.u = machine.uf)
     (shared : ∀ i, i < 32 → r.w i = w i) :
     ∃ N, 0 < N ∧ spec.Inv machine Lowered.isa w N 0 v := by
-  apply RightRankZero.inv_of_first_map_cell_with_facts ready rank mem regs slots facts _ link uf shared
-  have subset : RightRankZero.firstCellFacts.all (fun f => cut.facts.contains f) = true := by
+  apply Person.Conv.FastPath.Prelude.RightRankZero.inv_of_first_map_cell_with_facts ready rank mem regs slots facts _ link uf shared
+  have subset : Person.Conv.FastPath.Prelude.RightRankZero.firstCellFacts.all (fun f => cut.facts.contains f) = true := by
     decide +kernel
   intro f hf
   exact facts f (List.contains_iff_mem.mp (List.all_eq_true.mp subset f hf))
@@ -165,9 +165,9 @@ theorem facts_of_ranges {ρ : Env}
 #print axioms initial_inv
 #print axioms layout_of_disjoint
 #print axioms cut_cells_outside
-end Person.Fast.FirstCellLayout
+end Person.Conv.FastPath.Prelude.FirstCellLayout
 
-namespace Person.Fast.FirstCellLayout
+namespace Person.Conv.FastPath.Prelude.FirstCellLayout
 open NoCompiler NoCompiler.Rel
 open ReplaceCongrRV64 (AgZ)
 
@@ -183,4 +183,4 @@ theorem common_binding {l r : State} {Z : Word → Prop} {w : Nat → Word}
   exact ⟨left.1.trans (congrArg (· - 2384#64) sp), left.2.trans link⟩
 
 #print axioms common_binding
-end Person.Fast.FirstCellLayout
+end Person.Conv.FastPath.Prelude.FirstCellLayout

@@ -7,7 +7,7 @@ spans read by the preludes are used to transport this valuation. -/
 namespace Person.Fast.FirstCellInputs
 open NoCompiler NoCompiler.Rel NoCompiler.Shared NoCompiler.Typed
 open Person.ConvGuard (H W D OD outP biasP r32)
-open Person.ConvCandPre (σL)
+open Person.Conv.FastPath.CandidatePre (σL)
 open ReplaceCongrRV64 (AgZ)
 
 def blockWordsOf (reg : Nat → Word) (height width depth channels : Nat)
@@ -89,15 +89,15 @@ theorem argument_bytes_outside {s : State} {frameSize : Nat} {T : TokEnv} {ι : 
     (off + i < 24 → ¬ (Spec.stackRegion s frameSize).mem
       (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) := by
   have r10 : s.reg 10 = BitVec.ofInt 64 (ι 0) :=
-    reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have r13 : s.reg 13 = BitVec.ofInt 64 (ι 3) :=
-    reg_word (pre.1 (13, ⟨0, [(1, 3)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (13, ⟨0, [(1, 3)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have r15 : s.reg 15 = BitVec.ofInt 64 (ι 5) :=
-    reg_word (pre.1 (15, ⟨0, [(1, 5)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   rw [r10, r13, r15]
   exact ⟨fun h => layout _ (List.getElem_mem _) _ (cap_byte params_cap h),
-    fun h => layout _ (List.getElem_mem _) _ (cap_byte Person.ConvCandPre.c3_eq h),
-    fun h => layout _ (List.getElem_mem _) _ (cap_byte Person.ConvCandPre.c5_eq h)⟩
+    fun h => layout _ (List.getElem_mem _) _ (cap_byte Person.Conv.FastPath.CandidatePre.c3_eq h),
+    fun h => layout _ (List.getElem_mem _) _ (cap_byte Person.Conv.FastPath.CandidatePre.c5_eq h)⟩
 
 set_option maxHeartbeats 750000 in
 /-- Both ELF data views supply identical scalar words to the block
@@ -111,20 +111,20 @@ theorem agree {l r : State} {Z : Word → Prop} {T : TokEnv} {ι : Val} {F : Tok
     · simpa only [regN, dite_eq_left lt, RV64.Lower.view, Option.elim] using data.reg (some ⟨i, lt⟩) rfl
     · simp only [regN, dite_eq_right lt]
   have reg10 : regN l 10 = BitVec.ofInt 64 (ι 0) :=
-    reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (10, ⟨0, [(1, 0)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have reg13 : regN l 13 = BitVec.ofInt 64 (ι 3) :=
-    reg_word (pre.1 (13, ⟨0, [(1, 3)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (13, ⟨0, [(1, 3)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have reg15 : regN l 15 = BitVec.ofInt 64 (ι 5) :=
-    reg_word (pre.1 (15, ⟨0, [(1, 5)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have reg2 : regN l 2 = BitVec.ofInt 64 (ι 7) :=
-    reg_word (pre.1 (2, ⟨0, [(1, 7)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    reg_word (pre.1 (2, ⟨0, [(1, 7)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have read {c : Cap} (member : c ∈ σL.entryCaps) {base : Word} {off width : Nat}
       (bytes : ∀ i < width, c.fp ι F (base + BitVec.ofNat 64 off + BitVec.ofNat 64 i)) :
       readLE l.mem (base + BitVec.ofNat 64 off) width =
         readLE r.mem (base + BitVec.ofNat 64 off) width := by
     apply Shared.readLE_congr
     intro i hi
-    exact data.mem _ (reads _ (Person.ConvCandPre.fp_readable σL T member (bytes i hi)))
+    exact data.mem _ (reads _ (Person.Conv.FastPath.CandidatePre.fp_readable σL T member (bytes i hi)))
   have params (off : Nat) (bound : off + 4 ≤ 48) :
       readLE l.mem (regN l 10 + BitVec.ofNat 64 off) 4 =
         readLE r.mem (regN r 10 + BitVec.ofNat 64 off) 4 := by
@@ -134,16 +134,16 @@ theorem agree {l r : State} {Z : Word → Prop} {T : TokEnv} {ι : Val} {F : Tok
       readLE l.mem (regN l 13 + BitVec.ofNat 64 off) 4 =
         readLE r.mem (regN r 13 + BitVec.ofNat 64 off) 4 := by
     rw [← regs 13, reg13]
-    exact read (List.getElem_mem _) (fun i hi => cap_byte (size := 24) Person.ConvCandPre.c3_eq (by omega))
+    exact read (List.getElem_mem _) (fun i hi => cap_byte (size := 24) Person.Conv.FastPath.CandidatePre.c3_eq (by omega))
   have filter :
       readLE l.mem (regN l 15 + 4#64) 4 = readLE r.mem (regN r 15 + 4#64) 4 := by
     rw [← regs 15, reg15]
-    exact read (List.getElem_mem _) (fun i hi => cap_byte (size := 24) (off := 4) Person.ConvCandPre.c5_eq (by omega))
+    exact read (List.getElem_mem _) (fun i hi => cap_byte (size := 24) (off := 4) Person.Conv.FastPath.CandidatePre.c5_eq (by omega))
   have arg (off : Nat) (bound : off + 8 ≤ 24) :
       readLE l.mem (regN l 2 + BitVec.ofNat 64 off) 8 =
         readLE r.mem (regN r 2 + BitVec.ofNat 64 off) 8 := by
     rw [← regs 2, reg2]
-    exact read Person.ConvCandPre.cSA_mem (fun i hi => cap_byte (size := 24) Person.ConvCandPre.cSA_eq (by omega))
+    exact read Person.Conv.FastPath.CandidatePre.cSA_mem (fun i hi => cap_byte (size := 24) Person.Conv.FastPath.CandidatePre.cSA_eq (by omega))
   have h : H l = H r := by
     have field := shape 8 (by decide)
     change readLE l.mem (regN l 13 + 8#64) 4 = readLE r.mem (regN r 13 + 8#64) 4 at field

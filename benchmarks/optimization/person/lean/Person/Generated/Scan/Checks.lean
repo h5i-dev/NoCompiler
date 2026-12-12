@@ -22,7 +22,7 @@ open NoCompiler.Rel.ReplaceMixedElf
 open Person.Generated.Scan.Dead
 
 /-- The dead-map entry's pc does not fetch as `ecall` in the original. -/
-noncomputable def noEcK (p : Word × List NoCompiler.Reg) : Bool := noEcall (fetchG Person.Orig.getL 0x8341c) p.1
+noncomputable def noEcK (p : Word × List NoCompiler.Reg) : Bool := noEcall (fetchG Person.Program.Original.getL 0x8341c) p.1
 
 theorem ecIn : deadIn.all noEcK = true := by decide +kernel
 theorem ec0 : deadOut0.all noEcK = true := by decide +kernel
@@ -44,14 +44,14 @@ theorem ec_all : deadK.all noEcK = true := by
   simp only [List.all_append, ecIn, ec0, ec1, ec2, ec3, ec4, ec5, ec6, ec7, ec8, ec9, ec10, Bool.and_self]
 
 /-- No pc of the dead map is an `ecall` of the original. -/
-theorem deadK_noEcall : ∀ p ∈ deadK, Person.Orig.imgL.fetch p.1 ≠ some (.ordinary, 0x00000073) := by
+theorem deadK_noEcall : ∀ p ∈ deadK, Person.Program.Original.imgL.fetch p.1 ≠ some (.ordinary, 0x00000073) := by
   intro p hp
   have := List.all_eq_true.mp ec_all p hp
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   simpa [noEcK, noEcall] using this
 
 /-- requant's words: static successors outside the region keep the observed registers. -/
-theorem exit_scan : NoCompiler.Rel.ReplaceMixed.scan4 (exitOk (fetchG Person.Orig.getL 0x8341c) [(0x8dbf4, 140)] deadK
+theorem exit_scan : NoCompiler.Rel.ReplaceMixed.scan4 (exitOk (fetchG Person.Program.Original.getL 0x8341c) [(0x8dbf4, 140)] deadK
     Person.RqFastL4.obsV) 0x8dbf4 35 = true := by
   decide +kernel
 

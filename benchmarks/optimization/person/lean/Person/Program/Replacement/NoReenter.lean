@@ -16,17 +16,17 @@ namespace Person.Program.Replacement.NoReenter
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Rel.ReplaceMixedElf
 open Person.ConvHot (Dc Drc ec)
-open Person.Orig (imgL)
+open Person.Program.Original (imgL)
 
-theorem body_scan : scan2 (succOutB (fetchG Person.Orig.getL 0x8341c) Dc) 0x8d3ec 972 = true := by
+theorem body_scan : scan2 (succOutB (fetchG Person.Program.Original.getL 0x8341c) Dc) 0x8d3ec 972 = true := by
   decide +kernel
 
-theorem rq_scan : scan2 (succOutB (fetchG Person.Orig.getL 0x8341c) Dc) 0x8dbf4 70 = true := by
+theorem rq_scan : scan2 (succOutB (fetchG Person.Program.Original.getL 0x8341c) Dc) 0x8dbf4 70 = true := by
   decide +kernel
 
 /-- `succOutB` holds at an odd pc (nothing is fetched there). -/
 theorem succOut_odd {pc : Word} (ha : ¬ aligned pc 2) :
-    succOutB (fetchG Person.Orig.getL 0x8341c) Dc pc = true := by
+    succOutB (fetchG Person.Program.Original.getL 0x8341c) Dc pc = true := by
   simp [succOutB, fetchG, ha]
 
 /-- conv's one call site (`auipc ra; jalr ra` to `0x8d3e8`), outside `Drc`. -/
@@ -41,12 +41,12 @@ theorem hnore_of {E : SysEnv} {s0 : RV64Mixed.State} (hcfic : CfiHyp E imgL full
   intro lk hpc hr u ru hu
   refine noReenter hcfic hcallc (fun _ _ => fullDom_mem _) ?_ ?_ hr ?_ ru hu
   · intro pc hD hnD
-    rw [Person.Orig.fetchL]
+    rw [Person.Program.Original.fetchL]
     simp only [Drc, NoCompiler.Rel.ReplaceMixedOutOfPlace.dom_mem_append] at hD
     rcases hD with (hD | hD) | hD
     · exact absurd hD hnD
     · exact scan2_region body_scan (by decide) (by decide) (fun _ ha => succOut_odd ha) pc hD
-    · rw [Person.ConvHotFalseGen.dq_eq] at hD
+    · rw [Person.Program.Replacement.HotFalseGenerated.dq_eq] at hD
       exact scan2_region rq_scan (by decide) (by decide) (fun _ ha => succOut_odd ha) pc hD
   · intro c hc
     simp only [convCalls, List.mem_singleton] at hc

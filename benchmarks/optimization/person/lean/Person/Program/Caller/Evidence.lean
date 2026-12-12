@@ -47,14 +47,14 @@ private theorem slice_lookup_mem {xs : List (Word × BitVec 32)} {p raw}
       exact List.mem_cons_of_mem _ (ih lookup)
 
 private theorem original_words : words.all (fun entry => decide
-    (ReplaceMixedElf.fetchG Person.Orig.getL 0x8341c entry.1 =
+    (ReplaceMixedElf.fetchG Person.Program.Original.getL 0x8341c entry.1 =
       some (.ordinary, entry.2))) = true := by decide +kernel
 
 private theorem original_fetch {p w} (h : fetchSlice p = some w) :
-    Person.Orig.imgL.fetch p = some w := by
+    Person.Program.Original.imgL.fetch p = some w := by
   obtain ⟨raw, lookup, eq⟩ := Option.map_eq_some_iff.mp h
   subst w
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   exact of_decide_eq_true (List.all_eq_true.mp original_words (p, raw) (slice_lookup_mem lookup))
 
 private theorem outside_patches : words.all (fun entry => decide
@@ -110,8 +110,8 @@ private theorem relaxedLookup : Kdead.lookup 0x8be48 = some relaxedInherited := 
 continuation. Losing an inherited register therefore fails the jump check,
 even if a1 agrees and the return target is the dispatcher. -/
 theorem existing_dispatcher_coverage :
-    vLe (vAt K 0x89f44) (postV Person.Orig.imgL.fetch K 0x8be48) = false ∧
-    vLe (vAt Kdead 0x89f44) (postV Person.Orig.imgL.fetch Kdead 0x8be48) = false := by
+    vLe (vAt K 0x89f44) (postV Person.Program.Original.imgL.fetch K 0x8be48) = false ∧
+    vLe (vAt Kdead 0x89f44) (postV Person.Program.Original.imgL.fetch Kdead 0x8be48) = false := by
   have strictMissing : K.lookup 0x89f44 = none := by decide +kernel
   have relaxedMissing : Kdead.lookup 0x89f44 = none := by decide +kernel
   have strictSource : K.lookup 0x8be48 = some inherited := by decide +kernel
@@ -131,11 +131,11 @@ theorem existing_dispatcher_coverage :
 dispatcher edge whenever the source is reached. -/
 theorem strict_contract_excludes_dispatcher {E : ReplaceCtxRV64.SysEnv}
     {initial s t : RV64Mixed.State}
-    (coverage : DeadJumpHyp E Person.Orig.imgL fullDom initial K Person.ConvHotGen.HotScansQ.Xd)
-    (reached : ReachedM E Person.Orig.imgL fullDom initial s)
+    (coverage : DeadJumpHyp E Person.Program.Original.imgL fullDom initial K Person.ConvHotGen.HotScansQ.Xd)
+    (reached : ReachedM E Person.Program.Original.imgL fullDom initial s)
     (sourcePc : s.integer.pc = 0x8be48#64) (targetPc : t.integer.pc = 0x89f44#64)
     (live : s.integer.exit = none)
-    (step : RV64Mixed.Step Person.Orig.imgL Perm.top s t) : False := by
+    (step : RV64Mixed.Step Person.Program.Original.imgL Perm.top s t) : False := by
   have marked : Person.ConvHotGen.HotScansQ.Xd.contains s.integer.pc = true := by
     rw [sourcePc]
     decide +kernel
@@ -155,7 +155,7 @@ def dispatcherMap : DeadMap := [
 
 theorem dispatcher_return_coverage :
     vLe (vAt dispatcherMap 0x89f44)
-      (postV Person.Orig.imgL.fetch Kdead 0x8be48) = true := by
+      (postV Person.Program.Original.imgL.fetch Kdead 0x8be48) = true := by
   have checked : vLe (vAt dispatcherMap 0x89f44) (retPost relaxedInherited) = true := by
     decide +kernel
   exact (congrArg (vLe (vAt dispatcherMap 0x89f44)) (retPost_eq original_ret_word relaxedLookup)).trans checked
@@ -179,8 +179,8 @@ theorem paired_caller_prefix_step {Kc : DeadMap} {Z : Word → Prop}
     {l l' r : RV64Mixed.State}
     (site : (Kc = Kdead ∧ l.integer.pc ∈ epilogue) ∨
       (Kc = dispatcherMap ∧ l.integer.pc ∈ dispatcherPrefix))
-    (step : RV64Mixed.Step Person.Orig.imgL Perm.top l l')
-    (reads : ∀ raw op, Person.Orig.imgL.fetch l.integer.pc = some raw →
+    (step : RV64Mixed.Step Person.Program.Original.imgL Perm.top l l')
+    (reads : ∀ raw op, Person.Program.Original.imgL.fetch l.integer.pc = some raw →
       RV64Mixed.decodeFetched raw = some op →
       ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, Replace.MissesRd Z e)
     (agree : AgV (vAt Kc l.integer.pc) Z l r) :
@@ -198,7 +198,7 @@ theorem paired_caller_prefix_step {Kc : DeadMap} {Z : Word → Prop}
     rcases site with ⟨rfl, beforeRet⟩ | ⟨rfl, afterRet⟩
     · exact final_epilogue_dead_steps _ beforeRet
     · exact final_dispatcher_dead_steps _ afterRet
-  have leftCheck : deadStepOk Person.Orig.imgL.fetch Kc l.integer.pc = true := by
+  have leftCheck : deadStepOk Person.Program.Original.imgL.fetch Kc l.integer.pc = true := by
     simpa only [deadStepOk, original_fetch word, final_fetch word] using check
   exact step_congrV step leftCheck exactFetch reads agree
 
@@ -362,12 +362,12 @@ theorem paired_return_to_dispatcher {Z : Word → Prop} {l r : RV64Mixed.State}
     (live : l.integer.exit = none) (agree : AgV (vAt Kdead 0x8be48) Z l r) :
     let l' := {l with integer := l.integer.setPc 0x89f44}
     let r' := {r with integer := r.integer.setPc 0x89f44}
-    RV64Mixed.Step Person.Orig.imgL Perm.top l l' ∧
+    RV64Mixed.Step Person.Program.Original.imgL Perm.top l l' ∧
       RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' ∧
       AgV (vAt dispatcherMap 0x89f44) Z l' r' := by
   let l' := {l with integer := l.integer.setPc 0x89f44}
   let r' := {r with integer := r.integer.setPc 0x89f44}
-  have same : Person.ConvHot.imgR.fetch l.integer.pc = Person.Orig.imgL.fetch l.integer.pc := by
+  have same : Person.ConvHot.imgR.fetch l.integer.pc = Person.Program.Original.imgL.fetch l.integer.pc := by
     rw [pc]
     exact (final_fetch (p := 0x8be48) (by rfl)).trans original_ret_word.symm
   have ret := step_transfer (final_return_to_dispatcher pc link live) same
@@ -448,11 +448,11 @@ theorem dispatcher_load_agrees {l r : RV64Mixed.State}
     (leftAlign : aligned (ea l.integer 8 24) 8) (rightAlign : aligned (ea r.integer 8 24) 8)
     (word : read64 l.integer.mem (ea l.integer 8 24) =
       read64 r.integer.mem (ea r.integer 8 24)) :
-    ∃ l' r', RV64Mixed.Step Person.Orig.imgL Perm.top l l' ∧
+    ∃ l' r', RV64Mixed.Step Person.Program.Original.imgL Perm.top l l' ∧
       RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' ∧
       l'.integer.pc = 0x89f48#64 ∧ r'.integer.pc = 0x89f48#64 ∧
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 := by
-  have fetch : Person.Orig.imgL.fetch l.integer.pc = some (.ordinary, 0x01843583) := by
+  have fetch : Person.Program.Original.imgL.fetch l.integer.pc = some (.ordinary, 0x01843583) := by
     rw [leftPc]
     exact original_fetch (by rfl)
   have left := loadLD_step fetch (rd := 11) (base := 8) (off := 24) rfl leftLive leftAlign
@@ -472,7 +472,7 @@ theorem paired_return_overwrites_a1 {Z : Word → Prop} {l r : RV64Mixed.State}
     (live : l.integer.exit = none) (agree : AgV (vAt Kdead 0x8be48) Z l r)
     (align : aligned (ea l.integer 8 24) 8)
     (readable : ∀ i < 8, ¬ Z (ea l.integer 8 24 + BitVec.ofNat 64 i)) :
-    ∃ l' r', Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top) (inP fullDom) l l' ∧
+    ∃ l' r', Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top) (inP fullDom) l l' ∧
       Core.Steps (RV64Mixed.Step Person.ConvHot.imgR Perm.top) (inP fullDom) r r' ∧
       l'.integer.pc = 0x89f48#64 ∧ r'.integer.pc = 0x89f48#64 ∧
       l'.integer.reg Reg.a1 = r'.integer.reg Reg.a1 := by
@@ -508,9 +508,9 @@ through an actual ConvEval return instruction. The source state is supplied
 by the first unmodeled startup syscall. -/
 theorem other_target_reached_in_model :
     ∃ E : ReplaceCtxRV64.SysEnv, ∃ s t,
-      ReachedM E Person.Orig.imgL fullDom Person.Program.Startup.Evidence.init s ∧
+      ReachedM E Person.Program.Original.imgL fullDom Person.Program.Startup.Evidence.init s ∧
       s.integer.pc = 0x8be48#64 ∧
-      RV64Mixed.Step Person.Orig.imgL Perm.top s t ∧ t.integer.pc = 0x8f470#64 := by
+      RV64Mixed.Step Person.Program.Original.imgL Perm.top s t ∧ t.integer.pc = 0x8f470#64 := by
   obtain ⟨atCall, path, fetch, live, _, _, unknown⟩ := Person.Program.Startup.Evidence.reaches_brk
   let forged := (atCall.integer.setReg Reg.ra 0x8f470).setPc 0x8be48
   obtain ⟨E, reached⟩ := reach_after_unmodeled_syscall (destination := forged) path fetch live unknown

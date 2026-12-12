@@ -18,10 +18,10 @@ state `u`, under the valuation with `sa` 96 lower. The type checker does not che
 capability is the only one that moves; every other one keeps its variables and lies outside the
 112 bytes the patch and the guard write. -/
 
-namespace Person.ConvCandPre
+namespace Person.Conv.FastPath.CandidatePre
 open NoCompiler NoCompiler.Typed
 
-abbrev σL : Sig := Person.ConvFinal.σL
+abbrev σL : Sig := Person.Conv.FinalImage.σL
 abbrev σB : Sig := Export.conv_body_rq_typed.sig_nc_conv_body
 
 theorem caps_eq : σB.entryCaps = σL.entryCaps := by decide
@@ -143,7 +143,7 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
       rw [hu]; omega
   case wh =>
     have hw' := hw
-    simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
+    simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
       Constr.eval, IExpr.eval] at hw'
     simp [σB, Export.conv_body_rq_typed.sig_nc_conv_body, Constr.holds, Constr.eval, IExpr.eval,
       shift]
@@ -253,7 +253,7 @@ theorem guard_iota (T : TokEnv) {ι : Val} {F : TokFp} {s : State} (hpre : σL.P
     8 ≤ ι 13 ∧ ι 13 % 8 = 0 ∧ ι 14 % 2 = 0 ∧ 2 ≤ ι 14 := by
   obtain ⟨hregs, hw, hval, -⟩ := hpre
   have sp := (Person.ConvGuard.spec_of_guard s hg).bounds
-  simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
+  simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
     Constr.eval, IExpr.eval] at hw
   obtain ⟨-, -, -, -, -, -, -, -, -, ⟨h13a, h13b⟩, ⟨h14a, h14b⟩, -⟩ := hw
   have h3 := hval _ (List.getElem_mem (show 3 < σL.entryCaps.length by decide))
@@ -302,4 +302,4 @@ theorem pre_agz (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : S
   · rw [hst]; exact hstack c hc x hx
   · rw [← hreg]; exact hsz
 
-end Person.ConvCandPre
+end Person.Conv.FastPath.CandidatePre

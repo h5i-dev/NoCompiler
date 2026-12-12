@@ -11,7 +11,7 @@ dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def plus (base : Tm) (off : Word) : Tm := .rop .add base (.lit off)

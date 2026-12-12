@@ -15,14 +15,14 @@ as the region's observation (`obs_of_final`).
 -/
 set_option maxRecDepth 100000
 
-namespace Person.ConvKept
+namespace Person.Conv.FastPath.Kept
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf SysEnv)
 open NoCompiler.Rel.ReplaceCongrRV64 (AgZ)
 open NoCompiler.Rel.Reorder
-open Person.ConvCodes (cLc cRc)
+open Person.Conv.Code (cLc cRc)
 open Person.ConvHotGen.Elf (imgL imgR Drc Dc)
-open Person.ConvCompose
+open Person.Conv.Compose
 
 abbrev ec : Word := 0x8d3e8#64
 
@@ -108,7 +108,7 @@ def keptShape (ks : List (Tm × Tm)) : Bool :=
     | .rop .sub (.var 2) (.lit c) => decide (8 ≤ c.toNat ∧ c.toNat ≤ 208)
     | _ => false
 
-open Person.ConvSummaryU in
+open Person.Conv.FastPath.Summary in
 theorem kept_out_all {ks : List (Tm × Tm)} (hk : keptShape ks = true) {s : State} {w0 : Nat → Word}
     (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0) :
     ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →
@@ -223,7 +223,7 @@ theorem noDst_gp_R : noDst cRc 3 = true := by native_decide
 theorem noDst_tp_R : noDst cRc 4 = true := by native_decide
 
 /-- The registers `Vret` observes are compared at the returns (`keepE`), or `x0`, or gp/tp (unwritten). -/
-theorem vret_keep : ∀ q : NoCompiler.Reg, Person.ConvHotExit.Vret (some q) = true →
+theorem vret_keep : ∀ q : NoCompiler.Reg, Person.Program.Replacement.HotExit.Vret (some q) = true →
     q ∈ Person.ConvReorder.keepE ∨ q = 0 ∨ q = 3 ∨ q = 4 := by native_decide
 
 open NoCompiler.Rel.Gen (FinalFrom) in
@@ -233,7 +233,7 @@ theorem obs_of_final {Pr : (Word → Prop) → State → Prop} {s l' r' : State}
     (hL : l'.regs 0 = s.regs 0 ∧ l'.trace = s.trace) (hR : r'.regs 0 = s.regs 0 ∧ r'.trace = s.trace)
     (hgt : ∀ q : NoCompiler.Reg, q = 3 ∨ q = 4 → l'.reg q = s.reg q ∧ r'.reg q = s.reg q)
     (hf : FinalFrom (M := Lowered.mach) Person.ConvReorder.keepE Lowered.isa [] 2400 s l' r' s.mem) :
-    ObsC Pr Person.ConvHotExit.Vret 2400 s l' r' := by
+    ObsC Pr Person.Program.Replacement.HotExit.Vret 2400 s l' r' := by
   intro Z l _ _ ag
   obtain ⟨pc, liveL, liveR, regs, mem, -, -⟩ := hf
   have hsp : l.reg Reg.sp = s.reg Reg.sp := ag.reg (some Reg.sp) rfl
@@ -255,4 +255,4 @@ theorem obs_of_final {Pr : (Word → Prop) → State → Prop} {s l' r' : State}
   · show (l'.regs 0, l'.trace, l'.exit) = (r'.regs 0, r'.trace, r'.exit)
     rw [hL.1, hL.2, hR.1, hR.2, show l'.exit = none from liveL, show r'.exit = none from liveR]
 
-end Person.ConvKept
+end Person.Conv.FastPath.Kept

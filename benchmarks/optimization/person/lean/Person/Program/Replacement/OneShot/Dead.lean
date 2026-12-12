@@ -29,45 +29,45 @@ def k10 : DeadMap := [(0x8f81c, [5, 6, 7, 12, 14, 15, 16, 17, 28, 29, 30, 31]), 
 def k11 : DeadMap := [(0x93168, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9316c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93170, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93174, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93178, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9317c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93180, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93184, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93188, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9318c, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93190, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93194, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93198, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x9319c, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x931a0, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x931a4, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x931a8, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931ac, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931b0, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931b4, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931b8, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931bc, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931c0, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931c4, [5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931c8, [5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931cc, [5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931d0, [5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931d4, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931d8, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931dc, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931e0, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931e4, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931e8, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931ec, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931f0, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931f4, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931f8, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x931fc, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93200, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93204, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93208, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x9320c, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93210, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93214, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93218, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x9321c, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93220, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93224, [5, 6, 7, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x93228, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9322c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93230, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93234, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93238, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9323c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93240, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93244, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93248, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9324c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93250, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93254, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93258, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9325c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93260, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93264, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93268, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x9326c, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93270, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93274, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x93278, [5, 6, 7, 14, 15, 17, 28, 29, 30, 31]), (0x9327c, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93280, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93284, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93288, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x9328c, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93290, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93294, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x93298, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x9329c, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932a0, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932a4, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932a8, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932ac, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932b0, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932b4, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932b8, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932bc, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932c0, [5, 6, 7, 15, 17, 28, 29, 30, 31]), (0x932c4, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932c8, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932cc, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932d0, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932d4, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932d8, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932dc, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932e0, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932e4, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932e8, [5, 6, 7, 17, 28, 29, 30, 31]), (0x932ec, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x932f0, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x932f4, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x932f8, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x932fc, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93300, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93304, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93308, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9330c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93310, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93314, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93318, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x9331c, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31])]
 def k12 : DeadMap := [(0x93320, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31]), (0x93324, [5, 6, 7, 13, 14, 15, 17, 28, 29, 30, 31])]
 
-theorem scan0 : k0.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan1 : k1.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan2 : k2.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan3 : k3.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan4 : k4.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan5 : k5.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan6 : k6.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan7 : k7.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan8 : k8.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan9 : k9.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan10 : k10.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan11 : k11.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
-theorem scan12 : k12.all (deadOkXOAt (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan0 : k0.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan1 : k1.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan2 : k2.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan3 : k3.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan4 : k4.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan5 : k5.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan6 : k6.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan7 : k7.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan8 : k8.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan9 : k9.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan10 : k10.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan11 : k11.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
+theorem scan12 : k12.all (deadOkXOAt (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd) = true := by decide +kernel
 
 private theorem all_chunks : ∀ g : Word × List NoCompiler.Reg → Bool, K.all g = (k0 ++ k1 ++ k2 ++ k3 ++ k4 ++ k5 ++ k6 ++ k7 ++ k8 ++ k9 ++ k10 ++ k11 ++ k12).all g := fun _ => rfl
 
-theorem dead_scan : deadOkXO (fetchG Person.Orig.getL 0x8341c) Dc Dq K Xd = true := by
+theorem dead_scan : deadOkXO (fetchG Person.Program.Original.getL 0x8341c) Dc Dq K Xd = true := by
   rw [deadOkXO_eq, all_chunks]
   simp only [List.all_append, scan0, scan1, scan2, scan3, scan4, scan5, scan6, scan7, scan8, scan9, scan10, scan11, scan12, Bool.and_self]
 
-theorem hdead : deadOkXO Person.Orig.imgL.fetch Dc Dq K Xd = true := by
-  rw [Person.Orig.fetchL]; exact dead_scan
+theorem hdead : deadOkXO Person.Program.Original.imgL.fetch Dc Dq K Xd = true := by
+  rw [Person.Program.Original.fetchL]; exact dead_scan
 
 private theorem noEcall_scan :
-    K.all (fun p => noEcall (fetchG Person.Orig.getL 0x8341c) p.1) = true := by
+    K.all (fun p => noEcall (fetchG Person.Program.Original.getL 0x8341c) p.1) = true := by
   rw [all_chunks]
   simp only [List.all_append, Bool.and_eq_true]
   repeat' apply And.intro
   all_goals decide +kernel
 
 theorem hsd {E : SysEnv} {s0 : RV64Mixed.State} {regs : NoCompiler.State → List NoCompiler.Reg} :
-    SysDeadHyp E Person.Orig.imgL fullDom s0 regs K := by
+    SysDeadHyp E Person.Program.Original.imgL fullDom s0 regs K := by
   intro l _ _ hecall r _
   have hk : K.lookup l.integer.pc = none := by
     cases h : K.lookup l.integer.pc with
     | none => rfl
     | some rs =>
       have hno := List.all_eq_true.mp noEcall_scan _ (lookup_mem h)
-      rw [Person.Orig.fetchL] at hecall
+      rw [Person.Program.Original.fetchL] at hecall
       simp only [noEcall, bne_iff_ne] at hno
       exact (hno hecall).elim
   rw [vAt_none hk]

@@ -36,12 +36,12 @@ private def continuationWords : List (Word × BitVec 32) := [
 
 private theorem left_words :
     continuationWords.all (fun p => decide
-      (ReplaceMixedElf.fetchG Person.Orig.getL 0x8341c p.1 = some (.ordinary, p.2))) = true := by
+      (ReplaceMixedElf.fetchG Person.Program.Original.getL 0x8341c p.1 = some (.ordinary, p.2))) = true := by
   decide +kernel
 
 private theorem word_original (p : Word × BitVec 32) (member : p ∈ continuationWords) :
-    Person.Orig.imgL.fetch p.1 = some (.ordinary, p.2) := by
-  rw [Person.Orig.fetchL]
+    Person.Program.Original.imgL.fetch p.1 = some (.ordinary, p.2) := by
+  rw [Person.Program.Original.fetchL]
   exact of_decide_eq_true (List.all_eq_true.mp left_words p member)
 
 private theorem word_final (p : Word × BitVec 32) (member : p ∈ continuationWords) :
@@ -55,7 +55,7 @@ private theorem word_final (p : Word × BitVec 32) (member : p ∈ continuationW
       decide +kernel
     exact of_decide_eq_true (List.all_eq_true.mp check p member)
 
-theorem original_ret_word : Person.Orig.imgL.fetch 0x8be48 = some (.ordinary, 0x00008067) :=
+theorem original_ret_word : Person.Program.Original.imgL.fetch 0x8be48 = some (.ordinary, 0x00008067) :=
   word_original (0x8be48, 0x00008067) (by decide +kernel)
 
 theorem final_dispatcher_overwrites_a1 :
@@ -90,14 +90,14 @@ private def calleeDead : List Reg := [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 3
 private def relaxedCalleeDead : List Reg := [5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]
 
 theorem strict_jump_allows_target :
-    vLe (vAt K 0x8f470) (postV Person.Orig.imgL.fetch K 0x8be48) = true := by
+    vLe (vAt K 0x8f470) (postV Person.Program.Original.imgL.fetch K 0x8be48) = true := by
   have hSrc : K.lookup 0x8be48 = some calleeDead := by decide +kernel
   have hDst : K.lookup 0x8f470 = some calleeDead := by decide +kernel
   have solved : coverage calleeDead calleeDead = true := by decide +kernel
   exact (coverage_eq _ _ original_ret_word hSrc hDst).trans solved
 
 theorem relaxed_jump_rejects_target :
-    vLe (vAt Kdead 0x8f470) (postV Person.Orig.imgL.fetch Kdead 0x8be48) = false := by
+    vLe (vAt Kdead 0x8f470) (postV Person.Program.Original.imgL.fetch Kdead 0x8be48) = false := by
   have hSrc : Kdead.lookup 0x8be48 = some relaxedCalleeDead := by decide +kernel
   have hDst : Kdead.lookup 0x8f470 = some calleeDead := by decide +kernel
   have solved : coverage relaxedCalleeDead calleeDead = false := by decide +kernel
@@ -110,7 +110,7 @@ theorem relaxed_jump_rejects_target :
 #print axioms relaxed_jump_rejects_target
 
 open Person.ConvHot (Drc imgR)
-open Person.Orig (imgL)
+open Person.Program.Original (imgL)
 open Person.ConvHotGen.HotScansQ (K)
 
 set_option maxRecDepth 30000 in
@@ -118,8 +118,8 @@ set_option maxRecDepth 30000 in
 final mixed images under the strict return observation. -/
 theorem no_match_of_return_mismatch (E : ReplaceCtxRV64.SysEnv) (shell : RV64Mixed.State) (Z : Word → Prop)
     {s aL bR : State}
-    (left : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc) (inDom Drc) s aL)
-    (right : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Drc) s bR)
+    (left : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
+    (right : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
     (exit : aL.exit = none) (pc : aL.pc = 0x8be18#64) (different : aL.reg 11 ≠ bR.reg 11) :
     ∃ a, Core.Run (stepM E imgL) (inP Drc) { shell with integer := s } a ∧
       ¬ ∃ b, Core.Run (stepM E imgR) (inP Drc) { shell with integer := s } b ∧
@@ -127,9 +127,9 @@ theorem no_match_of_return_mismatch (E : ReplaceCtxRV64.SysEnv) (shell : RV64Mix
   let a := { shell with integer := aL }
   let b := { shell with integer := bR }
   have runL : Core.Run (stepM E imgL) (inP Drc) { shell with integer := s } a :=
-    run_lift Person.ConvFinal.bindL shell left
+    run_lift Person.Conv.FinalImage.bindL shell left
   have runR : Core.Run (stepM E imgR) (inP Drc) { shell with integer := s } b :=
-    run_lift Person.ConvFinal.bindR shell right
+    run_lift Person.Conv.FinalImage.bindR shell right
   refine ⟨a, runL, ?_⟩
   rintro ⟨t, tail, agree⟩
   have eq := ReplaceMixedOutOfPlace.run_det (stepM_det E imgR (inP Drc)) tail runR
@@ -153,8 +153,8 @@ theorem not_reached_of_return_mismatch
     (fast : Person.ConvHot.FastEquiv E imgL imgR fullDom initial Z K S Pr)
     {s aL bR : State} (entry : Entry Person.ConvHot.Dc Person.ConvHot.ec s)
     (pre : Pr Z s) (guard : Person.ConvGuard.Guard s)
-    (left : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc) (inDom Drc) s aL)
-    (right : Core.Run (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Drc) s bR)
+    (left : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cLc) (inDom Drc) s aL)
+    (right : Core.Run (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Drc) s bR)
     (exit : aL.exit = none) (pc : aL.pc = 0x8be18#64) (different : aL.reg 11 ≠ bR.reg 11) :
     ¬ ReachedM E imgL fullDom initial { shell with integer := s } := by
   intro reached

@@ -5,7 +5,7 @@ replay outcomes of `EvenArgs` / `OddArgs` (term pins, `decide +kernel`; no searc
 namespace Person.Fast.RightCellReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 open PersonFullUse PersonEndpointUse
-open Person.ConvFinal (cRcF)
+open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
 
 def lane0T : Tm := .rop .sra (.rop .sll (.var 10) (.lit 40)) (.lit 40)

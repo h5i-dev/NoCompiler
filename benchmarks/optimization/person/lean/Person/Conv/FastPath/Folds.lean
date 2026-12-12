@@ -4,8 +4,8 @@ import Person.Conv.Guard.ImageCode
 import NoCompiler.Rel.Summary.Sum
 
 /-! The original and candidate machine folds as `accL` and `accR`. -/
-namespace Person.NestVal
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvCmp
+namespace Person.Conv.FastPath.Folds
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
 theorem addw_lo (x y : Word) : (evalRW .addw x y).setWidth 32 = x.setWidth 32 + y.setWidth 32 := by
   simp only [evalRW, w32]; bv_decide
@@ -61,26 +61,26 @@ theorem bsum_congr {w : Nat} {f g : Nat → BitVec w} : ∀ n, (∀ i, i < n →
 theorem sext_ofInt64 (a : BitVec 8) : BitVec.ofInt 64 a.toInt = a.signExtend 64 := by
   rw [← BitVec.toInt_signExtend_of_le (v := 64) (by omega), BitVec.ofInt_toInt]
 
-/-- The value returned by `ConvPairDot.pair_dot` is the packed accumulator used
+/-- The value returned by `Person.Conv.FastPath.PairDot.pair_dot` is the packed accumulator used
     by `cmp_lanes`, given the contents of the packed weight buffer. -/
 theorem pd_accR (m : Word → Byte) (input weights : Word) (n : Nat) (f0 f1 : Nat → Int)
     (hpack : ∀ i, i < 8 * n → loadVal .ld m (weights + BitVec.ofNat 64 (8 * i)) =
       BitVec.ofInt 64 (f1 i * 2 ^ 24 + f0 i)) :
-    ConvPairDot.pd m input weights (8 * n) =
+    Person.Conv.FastPath.PairDot.pd m input weights (8 * n) =
       accR n f0 f1 (fun i => (m (input + BitVec.ofNat 64 i)).toInt + 128) := by
   let term := fun i => loadVal .ld m (weights + BitVec.ofNat 64 (8 * i)) *
     (loadVal .lb m (input + BitVec.ofNat 64 i) + 128#64)
-  have fold : ∀ k, ConvPairDot.pd m input weights k = bsum k term := by
+  have fold : ∀ k, Person.Conv.FastPath.PairDot.pd m input weights k = bsum k term := by
     intro k
     induction k with
     | zero => rfl
-    | succ k ih => rw [ConvPairDot.pd, bsum, ih]
+    | succ k ih => rw [Person.Conv.FastPath.PairDot.pd, bsum, ih]
   rw [fold, accR, ← bsum_group (fun i =>
     BitVec.ofInt 64 (f1 i * 2 ^ 24 + f0 i) *
       BitVec.ofInt 64 ((m (input + BitVec.ofNat 64 i)).toInt + 128))]
   apply bsum_congr
   intro i hi
-  simp only [term, hpack i hi, ConvSum.lb_eq, BitVec.ofInt_add, sext_ofInt64]
+  simp only [term, hpack i hi, Person.Conv.Arithmetic.Sum.lb_eq, BitVec.ofInt_add, sext_ofInt64]
   rfl
 
 /-- The dot product depends only on bytes readable by the call's permission,
@@ -89,7 +89,7 @@ theorem pd_congr {P : Perm} {m m' : Word → Byte} {input weights : Word}
     (agree : ∀ a, P.readable a → m a = m' a) :
     ∀ n, (∀ i, i < n → P.canRead (input + BitVec.ofNat 64 i) 1) →
       (∀ i, i < n → P.canRead (weights + BitVec.ofNat 64 (8 * i)) 8) →
-      ConvPairDot.pd m input weights n = ConvPairDot.pd m' input weights n
+      Person.Conv.FastPath.PairDot.pd m input weights n = Person.Conv.FastPath.PairDot.pd m' input weights n
   | 0, _, _ => rfl
   | n + 1, xin, win => by
     have hx : m (input + BitVec.ofNat 64 n) = m' (input + BitVec.ofNat 64 n) :=
@@ -99,9 +99,9 @@ theorem pd_congr {P : Perm} {m m' : Word → Byte} {input weights : Word}
       have h := Shared.readLE_congr (n := 8) (a := weights + BitVec.ofNat 64 (8 * n))
         (fun i hi => agree _ (win n (by omega) i hi))
       exact congrArg (BitVec.ofNat 64) h
-    rw [ConvPairDot.pd, ConvPairDot.pd,
+    rw [Person.Conv.FastPath.PairDot.pd, Person.Conv.FastPath.PairDot.pd,
       pd_congr agree n (fun i hi => xin i (by omega)) (fun i hi => win i (by omega)),
-      hw, ConvSum.lb_eq, ConvSum.lb_eq, hx]
+      hw, Person.Conv.Arithmetic.Sum.lb_eq, Person.Conv.Arithmetic.Sum.lb_eq, hx]
 
 /-- Execute the pair-dot instructions. The result can be interpreted in any memory
     that agrees on the call's readable bytes and contains the packed weights there. -/
@@ -112,8 +112,8 @@ theorem pair_dot_accR {c : Code} {entry input weights : Word} {n : Nat}
     (rdw : ∀ i, i < 64 * n → i % 8 = 0 → P.canRead (weights + BitVec.ofNat 64 i) 8)
     (al : ∀ i, i % 8 = 0 → aligned (weights + BitVec.ofNat 64 i) 8)
     (alEntry : aligned (entry + 4#64) 4)
-    (code : Person.ConvRun.HasI c entry ConvPairDot.instrs)
-    (dom : Shared.Dom.sub ([(entry, 4 * ConvPairDot.instrs.length)] : Dom) D)
+    (code : Person.Conv.Run.HasI c entry Person.Conv.FastPath.PairDot.instrs)
+    (dom : Shared.Dom.sub ([(entry, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) D)
     (pc : s.pc = entry) (live : s.exit = none) (a0 : s.reg 10 = input)
     (a1 : s.reg 11 = weights) (a2 : s.reg 12 = BitVec.ofNat 64 n) (ra : aligned (s.reg 1) 4)
     (agree : ∀ a, P.readable a → s.mem a = m a)
@@ -126,15 +126,15 @@ theorem pair_dot_accR {c : Code} {entry input weights : Word} {n : Nat}
         t.reg r = s.reg r) s := by
   have hpd := pd_congr agree (8 * n) rdx (fun i hi => rdw (8 * i) (by omega) (by omega))
   simpa only [hpd, pd_accR m input weights n f0 f1 pack] using
-    ConvPairDot.pair_dot hn0 hn rdx rdw al alEntry code dom pc live rfl a0 a1 a2 ra
+    Person.Conv.FastPath.PairDot.pair_dot hn0 hn rdx rdw al alEntry code dom pc live rfl a0 a1 a2 ra
 
 /-- The pair-dot instruction sequence starts at its entry in the hot-patch code. -/
 theorem pair_dot_codeI :
-    Person.ConvRun.HasI Person.ConvGuard.codeI 0x10e558#64 ConvPairDot.instrs := by
-  apply Person.ConvRun.HasI.of _ ConvPairDot.decodes
-  have words : ∀ k : Fin ConvPairDot.words.length,
+    Person.Conv.Run.HasI Person.ConvGuard.codeI 0x10e558#64 Person.Conv.FastPath.PairDot.instrs := by
+  apply Person.Conv.Run.HasI.of _ Person.Conv.FastPath.PairDot.decodes
+  have words : ∀ k : Fin Person.Conv.FastPath.PairDot.words.length,
       Person.ConvGuard.codeI.fetch (0x10e558#64 + BitVec.ofNat 64 (4 * k.val)) =
-        some ConvPairDot.words[k.val] := by decide +kernel
+        some Person.Conv.FastPath.PairDot.words[k.val] := by decide +kernel
   intro k hk
   exact words ⟨k, hk⟩
 
@@ -158,4 +158,4 @@ theorem accR_fold (W : Nat → Nat → Word) (b : Nat → Nat → BitVec 8) (D8 
   apply bsum_congr; intro u hu
   rw [hW t ht u hu, hx t ht u hu, BitVec.ofInt_add (n := 64) (b t u).toInt, sext_ofInt64]; rfl
 
-end Person.NestVal
+end Person.Conv.FastPath.Folds

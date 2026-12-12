@@ -72,9 +72,9 @@ theorem loaded_code_fetch {elf : Elf} {layout : Linux.Layout} {limit : Nat}
 theorem loaded_entry_exec (layout : Linux.Layout) (limit : Nat) :
     (loadedOS Person.ConvHot.elfO layout limit).vm.canFetch 0x8341c .ordinary ∧
     (loadedOS Person.ConvHot.elfR layout limit).vm.canFetch 0x8341c .ordinary := by
-  have text : Person.Orig.textSeg ∈ Person.ConvHot.elfO.segments :=
+  have text : Person.Program.Original.textSeg ∈ Person.ConvHot.elfO.segments :=
     List.mem_cons_of_mem _ List.mem_cons_self
-  have textR : Person.Orig.textSeg ∈ Person.ConvHot.elfR.segments :=
+  have textR : Person.Program.Original.textSeg ∈ Person.ConvHot.elfR.segments :=
     List.mem_append_left _ text
   exact ⟨code_load_exec text (by decide) (by unfold Shared.Region.covers; decide +kernel),
     code_load_exec textR (by decide) (by unfold Shared.Region.covers; decide +kernel)⟩
@@ -84,7 +84,7 @@ theorem loaded_initial_route {policy : Linux.Policy} {limit : Nat}
     (h : Handoff LPSStartup.OS policy (loadedBoot limit))
     (related : osRel (loadedOS Person.ConvHot.elfO h.chL.toLayout limit)
       (loadedOS Person.ConvHot.elfR h.chR.toLayout limit)) :
-    BoundaryRule (machine startupModel Person.Orig.imgL chooseL)
+    BoundaryRule (machine startupModel Person.Program.Original.imgL chooseL)
       (machine startupModel Person.ConvHot.imgR chooseR) (SharedPhase osRel)
       (.current (initialLeft h.inp h.chL h.fp h.osL))
       (.current (initialRight h.inr h.chR h.fp h.osR)) := by

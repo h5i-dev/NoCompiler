@@ -9,7 +9,7 @@ private def pages (s : Segment) : Region :=
   let start := s.pageStart linux4K
   ⟨BitVec.ofNat 64 start, s.pageEnd linux4K - start⟩
 
-def loadWrites : List Region := (Person.Orig.segs.filter Segment.writable).map pages
+def loadWrites : List Region := (Person.Program.Original.segs.filter Segment.writable).map pages
 
 def relro : Region := ⟨0xdd000, 0x6000⟩
 
@@ -33,11 +33,11 @@ theorem elf_load_relro_shape : WholeMapping (⟨[], loadWrites⟩ : Perm) relro 
 
 private theorem intStep {s t : RV64Mixed.State} {width : RV64Mixed.Width}
     {word : BitVec 32} {i : Instr}
-    (fetch : Person.Orig.imgL.fetch s.integer.pc = some (width, word))
+    (fetch : Person.Program.Original.imgL.fetch s.integer.pc = some (width, word))
     (decode : RV64Mixed.decodeFetched (width, word) = some (.integer i))
     (live : s.integer.exit = none) (ordinary : i ≠ .ecall)
     (effect : RV64Mixed.exec width (.integer i) s = some t) :
-    RV64Mixed.Step Person.Orig.imgL Perm.top s t :=
+    RV64Mixed.Step Person.Program.Original.imgL Perm.top s t :=
   .exec fetch decode live (Lowered.instrOk_top i s.integer ordinary) effect
 
 /-- Starting on the taken RELRO branch with the page-aligned range already
@@ -46,7 +46,7 @@ The premises about the branch and range are local, not startup reachability. -/
 theorem relro_setup {s : RV64Mixed.State}
     (pc : s.integer.pc = 0xd7db4#64) (live : s.integer.exit = none)
     (lo : s.integer.reg 10 = 0xdd000#64) (hi : s.integer.reg 11 = 0xe3000#64) :
-    ∃ t, Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top)
+    ∃ t, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
       (ReplaceMixed.inP ReplaceMixed.fullDom) s t ∧
       t.integer.pc = 0xcd1f4#64 ∧ t.integer.exit = none ∧
       t.integer.reg Reg.a7 = 226#64 ∧ t.integer.reg Reg.a0 = 0xdd000#64 ∧
@@ -78,8 +78,8 @@ theorem relro_setup {s : RV64Mixed.State}
   have hu : u.integer.exit = none := by simpa [u] using live
   have hv : v.integer.exit = none := by simpa [v] using hu
   have hw : w.integer.exit = none := by simpa [w] using hv
-  have f0' : Person.Orig.imgL.fetch s.integer.pc = some (.compressed, 0x4605) := by
-    exact (congrArg Person.Orig.imgL.fetch pc).trans f0
+  have f0' : Person.Program.Original.imgL.fetch s.integer.pc = some (.compressed, 0x4605) := by
+    exact (congrArg Person.Program.Original.imgL.fetch pc).trans f0
   have step0 := intStep f0' d0 live (by decide) e0
   have step1 := intStep (s := u) (t := v) f1 d1 hu (by decide) e1
   have step2 := intStep (s := v) (t := w) f2 d2 hv (by decide) e2
@@ -98,7 +98,7 @@ theorem relro_setup {s : RV64Mixed.State}
       show (12 : Reg) ≠ 1 by decide, show (12 : Reg) ≠ 11 by decide]
 
 abbrev processStep (provider : LPSStartup.OS → State → Region → ProtectReply → Prop) :=
-  Step Person.Orig.imgL (fun os : LPSStartup.OS => os.vm.perm)
+  Step Person.Program.Original.imgL (fun os : LPSStartup.OS => os.vm.perm)
     (fun os : LPSStartup.OS => os.vm.canFetch) (WithReadOnly provider)
 
 /-- At the real ecall, the checked runtime mapping and a kernel response
@@ -110,7 +110,7 @@ theorem relro_process_step {provider} {c : Config LPSStartup.OS} {response : Pro
     (request : ReadOnlyRequest c.os.vm c.cpu.integer relro)
     (selected : provider c.os c.cpu.integer relro response) :
     processStep provider c (applyOutcome c (applyProtectReply c.os relro response)) := by
-  have fetch := (congrArg Person.Orig.imgL.fetch pc).trans
+  have fetch := (congrArg Person.Program.Original.imgL.fetch pc).trans
     Person.Program.Startup.Process.relro_request_words.2.2.2.2.2.2.2.2
   exact .syscall fetch executable live (.protect request selected)
 

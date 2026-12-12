@@ -14,7 +14,7 @@ def c0R : Tm := .rop .add (.rop .add (.rop .add (.rop .add (.var 29) (.rop .mul 
 def c1R : Tm := .rop .add (.rop .add (.rop .add (.var 29) (.rop .mul (.var 40) (.var 30)))
   (.rop .mul (.lit 2#64) (.var 39))) (.lit 1#64)
 theorem csR_eq : csR = [c0R, c1R] := by native_decide
-theorem NR_eq : SR.sT Person.LevelDec.decV SR.N = .rop .mul (.rwop .srlw (.var 30) (.lit 1#64)) (.var 41) := by
+theorem NR_eq : SR.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SR.N = .rop .mul (.rwop .srlw (.var 30) (.lit 1#64)) (.var 41) := by
   native_decide
 theorem rAR_eq : rAR = .rop .add (.rop .add (.rop .mul (.var 39) (.var 41)) (.var 41))
     (.rop .mul (.lit 0xffffffffffffffff#64) (.rop .sub (.var 41) (.var 40))) := by native_decide

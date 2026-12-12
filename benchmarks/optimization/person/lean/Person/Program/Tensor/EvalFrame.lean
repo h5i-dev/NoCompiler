@@ -57,9 +57,9 @@ theorem ordinary_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
     {pc : Word} {raw : BitVec 32} {i : Instr} {endState : State}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (here : s.cpu.integer.pc = pc)
-    (fetch : Person.Orig.imgL.fetch pc = some (.ordinary, raw))
+    (fetch : Person.Program.Original.imgL.fetch pc = some (.ordinary, raw))
     (conv : ¬ Person.ConvHot.Dc.mem pc) (requant : ¬ Person.ConvHot.Dq.mem pc)
     (dec : RV64Mixed.decodeFetched (.ordinary, raw) = some (.integer i))
     (safe : raw ≠ 0x00000073)
@@ -82,7 +82,7 @@ of the quantized-parameter helper and its linked padding call. -/
 theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8dd8c) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
@@ -101,7 +101,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
     exact (by decide : ¬ QuantizedSetup.domain.mem 0x8dde8) (post.pc ▸ inside.1))
   obtain ⟨b, enter, tail⟩ := processTake tail (Or.inr (Or.inl setupFacts.pc))
   have atPadding := ordinary_process_effect image setupFacts.pc
-    (raw := 0xc30080e7) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (raw := 0xc30080e7) (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0xc30080e7) =
       some (.integer (.jalr 1 1 (-976))) by decide) (by decide)
     (endState := (a.cpu.integer.setReg 1 0x8ddec).setPc 0x90a14)
@@ -123,7 +123,7 @@ theorem quantized_process_frame {OS : Type} {img : RV64Mixed.Image}
   obtain ⟨d, ret, tail⟩ := processTake tail (Or.inr (Or.inr (Or.inr (Or.inl paddingFacts.pc))))
   have cRa := paddingFacts.link.trans bRa
   have atRestore := ordinary_process_effect image paddingFacts.pc
-    (raw := 0x00008067) (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide)
+    (raw := 0x00008067) (by rw [Person.Program.Original.fetchL]; decide +kernel) (by decide) (by decide)
     (show RV64Mixed.decodeFetched (.ordinary, 0x00008067) =
       some (.integer (.jalr 0 1 0)) by decide) (by decide)
     (endState := c.cpu.integer.setPc 0x8ddec)
@@ -192,7 +192,7 @@ theorem shape_memcpy_window {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
     {s : State} {entry done : LinuxProcess.Config OS} {offset : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (prepared : ShapeMemcpyEntry s entry.cpu.integer)
     (output : s.reg 10 = s.reg 2 + BitVec.ofNat 64 offset)
     (length : offset + 4 + (entry.cpu.integer.reg 12).toNat ≤ 304)
@@ -225,7 +225,7 @@ theorem shape_memcpy_window {OS : Type} {img : RV64Mixed.Image}
 #print axioms shape_memcpy_window
 
 private noncomputable def fastFileL (i : Nat) : Option UInt8 :=
-  if i < Person.Orig.origSize then getP 17 Person.Orig.origTree i else none
+  if i < Person.Program.Original.origSize then getP 17 Person.Program.Original.origTree i else none
 
 private noncomputable def fastFileP (i : Nat) : Option UInt8 :=
   if 0x238 ≤ i ∧ i < 0x238 + 56 then Person.ConvHot.phdrBytes[i - 0x238]?
@@ -243,8 +243,8 @@ private def fastByte (elf : NoCompiler.Deployment.Elf) (file : Nat → Option UI
     else some 0
 
 private theorem byteL (a : Word) :
-    Person.Orig.elfL.byte a = fastByte Person.Orig.elfL fastFileL a := by
-  have file (i : Nat) : Person.Orig.elfL.bytes.data[i]? = fastFileL i :=
+    Person.Program.Original.elfL.byte a = fastByte Person.Program.Original.elfL fastFileL a := by
+  have file (i : Nat) : Person.Program.Original.elfL.bytes.data[i]? = fastFileL i :=
     treeBytes_get _ _ _ _
   simp only [NoCompiler.Deployment.Elf.byte, fastByte, file]
   rfl
@@ -263,11 +263,11 @@ private theorem byteP (a : Word) :
 /-- The linked MicroInterpreterContext vtable address point and its two
 slots used by ConvEval. Each byte is checked in the file-backed load segment. -/
 theorem context_vtable_slots :
-    (NoCompiler.readLE (fun a => (Person.Orig.elfL.byte a).getD 0) 0x60d98 8 = 0x89670) ∧
-    (NoCompiler.readLE (fun a => (Person.Orig.elfL.byte a).getD 0) 0x60dc0 8 = 0x896e0) ∧
+    (NoCompiler.readLE (fun a => (Person.Program.Original.elfL.byte a).getD 0) 0x60d98 8 = 0x89670) ∧
+    (NoCompiler.readLE (fun a => (Person.Program.Original.elfL.byte a).getD 0) 0x60dc0 8 = 0x896e0) ∧
     (NoCompiler.readLE (fun a => (Person.ConvHot.elfP.byte a).getD 0) 0x60d98 8 = 0x89670) ∧
     (NoCompiler.readLE (fun a => (Person.ConvHot.elfP.byte a).getD 0) 0x60dc0 8 = 0x896e0) := by
-  rw [show Person.Orig.elfL.byte = fastByte Person.Orig.elfL fastFileL from funext byteL,
+  rw [show Person.Program.Original.elfL.byte = fastByte Person.Program.Original.elfL fastFileL from funext byteL,
     show Person.ConvHot.elfP.byte = fastByte Person.ConvHot.elfP fastFileP from funext byteP]
   decide +kernel
 
@@ -277,7 +277,7 @@ write footprint. -/
 theorem process_prefix_context {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
-    {ctx obj : Word} (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    {ctx obj : Word} (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (path : Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
       (fun c => PrefixPC c.cpu.integer.pc ∨ HelperPC c.cpu.integer.pc) s t)
     (linked : MicroContextLinked s.cpu.integer ctx obj)
@@ -307,14 +307,14 @@ private theorem context_member {stub : ContextStub} (site : stub ∈ contextStub
 corresponding read-only helper when the process retains the mapped slot. -/
 theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm}
     {s : State} {a b : RV64Mixed.State} {obj : Word}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (site : stub ∈ contextStubs) (prepared : ContextStubTarget stub s a.integer obj)
     (slotBytes : ∀ j < 8, s.mem (0x60d78 + stub.offset + BitVec.ofNat 64 j) =
-       (Person.Orig.elfL.byte (0x60d78 + stub.offset + BitVec.ofNat 64 j)).getD 0)
+       (Person.Program.Original.elfL.byte (0x60d78 + stub.offset + BitVec.ofNat 64 j)).getD 0)
     (step : RV64Mixed.Step img P a b) :
     b.integer.pc = contextStubTarget stub ∧ HelperPC b.integer.pc := by
   have copied : readLE s.mem (0x60d78 + stub.offset) 8 =
-      readLE (fun a => (Person.Orig.elfL.byte a).getD 0) (0x60d78 + stub.offset) 8 :=
+      readLE (fun a => (Person.Program.Original.elfL.byte a).getD 0) (0x60d78 + stub.offset) 8 :=
     Shared.readLE_congr slotBytes
   have target : a.integer.reg 6 = contextStubTarget stub := by
     rw [prepared.target]
@@ -323,7 +323,7 @@ theorem context_stub_jump {stub : ContextStub} {img : RV64Mixed.Image} {P : Perm
     rcases context_member site with rfl | rfl
     · exact congrArg (BitVec.ofNat 64) context_vtable_slots.1
     · exact congrArg (BitVec.ofNat 64) context_vtable_slots.2.1
-  have fetch : fetchG Person.Orig.getL 0x8341c (stub.entry + 12) =
+  have fetch : fetchG Person.Program.Original.getL 0x8341c (stub.entry + 12) =
       some (.ordinary, 0x00030067) := by
     rcases context_member site with rfl | rfl <;> decide +kernel
   have zones : ¬ Person.ConvHot.Dc.mem (stub.entry + 12) ∧ ¬ Person.ConvHot.Dq.mem (stub.entry + 12) := by
@@ -356,7 +356,7 @@ needs a live MicroInterpreterContext object pointing to this address point. -/
 theorem context_vtable_readOnly :
     (List.range 8).all (fun k =>
       [0x60d98#64, 0x60dc0#64].all (fun a =>
-        [Person.Orig.elfL, Person.ConvHot.elfP].all (fun elf =>
+        [Person.Program.Original.elfL, Person.ConvHot.elfP].all (fun elf =>
           elf.readable (a + BitVec.ofNat 64 k) && !elf.writable (a + BitVec.ofNat 64 k)))) = true := by
   decide +kernel
 
@@ -369,17 +369,17 @@ def wordcopyTargets : List Word :=
 /-- The aligned word-copy dispatch table resolves to eight checked starts.
 Verification uses the load-mapped bytes of both final ELF files. -/
 theorem wordcopy_elf_targets :
-    (List.range 8).map (wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0)) =
+    (List.range 8).map (wordcopyTarget (fun a => (Person.Program.Original.elfL.byte a).getD 0)) =
       wordcopyTargets ∧
     (List.range 8).map (wordcopyTarget (fun a => (Person.ConvHot.elfP.byte a).getD 0)) =
       wordcopyTargets := by
-  rw [show Person.Orig.elfL.byte = fastByte Person.Orig.elfL fastFileL from funext byteL,
+  rw [show Person.Program.Original.elfL.byte = fastByte Person.Program.Original.elfL fastFileL from funext byteL,
     show Person.ConvHot.elfP.byte = fastByte Person.ConvHot.elfP fastFileP from funext byteP]
   decide +kernel
 
 theorem wordcopy_table_readOnly :
     (List.range 32).all (fun k =>
-      [Person.Orig.elfL, Person.ConvHot.elfP].all (fun elf =>
+      [Person.Program.Original.elfL, Person.ConvHot.elfP].all (fun elf =>
         elf.readable (0x7d460 + BitVec.ofNat 64 k) &&
           !elf.writable (0x7d460 + BitVec.ofNat 64 k))) = true := by
   decide +kernel
@@ -388,10 +388,10 @@ theorem wordcopy_table_readOnly :
 dispatch index. No claim about source alignment or copied values is needed. -/
 private theorem wordcopy_target_member {m : Mem} {i : Nat} (slot : i < 8)
     (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
-       (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+       (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
     wordcopyTarget m i ∈ wordcopyTargets := by
   have same : wordcopyTarget m i =
-      wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0) i := by
+      wordcopyTarget (fun a => (Person.Program.Original.elfL.byte a).getD 0) i := by
     unfold wordcopyTarget
     congr 1
     apply loadVal_congr
@@ -405,10 +405,10 @@ private theorem wordcopy_target_member {m : Mem} {i : Nat} (slot : i < 8)
 
 theorem wordcopy_target_at {m : Mem} {i : Nat} (slot : i < 8)
     (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
-      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+      (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
     wordcopyTargets[i]? = some (wordcopyTarget m i) := by
   have same : wordcopyTarget m i =
-      wordcopyTarget (fun a => (Person.Orig.elfL.byte a).getD 0) i := by
+      wordcopyTarget (fun a => (Person.Program.Original.elfL.byte a).getD 0) i := by
     unfold wordcopyTarget
     congr 1
     apply loadVal_congr
@@ -423,7 +423,7 @@ theorem wordcopy_target_at {m : Mem} {i : Nat} (slot : i < 8)
 
 theorem wordcopy_dispatch_target {m : Mem} {i : Nat} (slot : i < 8)
     (bytes : ∀ j < 32, m (0x7d460 + BitVec.ofNat 64 j) =
-      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
+      (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0) :
     MemcpyPC (wordcopyTarget m i) := by
   have checked : wordcopyTargets.all (fun x => memcpyPCs.contains x) = true := by decide +kernel
   exact List.contains_iff_mem.mp (List.all_eq_true.mp checked _ (wordcopy_target_member slot bytes))
@@ -431,12 +431,12 @@ theorem wordcopy_dispatch_target {m : Mem} {i : Nat} (slot : i < 8)
 /-- The linked aligned-copy indirect jump uses the immutable dispatch table.
 The cursor arithmetic of the branch selected here is verified separately. -/
 theorem wordcopy_jump {img : RV64Mixed.Image} {P : Perm} {a b c d : RV64Mixed.State} {i : Nat}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : a.integer.pc = 0xca9f8) (slot : i < 8)
     (row : a.integer.reg 15 = 0x7d460 + BitVec.ofNat 64 (4*i))
     (base : a.integer.reg 14 = 0x7d460)
     (bytes : ∀ j < 32, a.integer.mem (0x7d460 + BitVec.ofNat 64 j) =
-      (Person.Orig.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
+      (Person.Program.Original.elfL.byte (0x7d460 + BitVec.ofNat 64 j)).getD 0)
     (loadWord : RV64Mixed.Step img P a b)
     (addBase : RV64Mixed.Step img P b c)
     (jump : RV64Mixed.Step img P c d) :

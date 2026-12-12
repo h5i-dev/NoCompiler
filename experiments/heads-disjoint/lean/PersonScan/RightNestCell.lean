@@ -7,7 +7,7 @@ namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
 open Person.Fast
 open Person.ConvNest (c0R c1R)
-open Person.ConvNest.OutputZoneRows (coordinateFacts gapFacts cells_outside_of_gaps)
+open Person.Conv.FastPath.Right.OutputZoneRows (coordinateFacts gapFacts cells_outside_of_gaps)
 
 /-- The source cut witness shared by the replay and the buffer frame. -/
 structure RightCutAt (ρ : Env) (N k : Nat) (s : State) : Prop where
@@ -215,8 +215,8 @@ theorem right_visit_preserves_buffer {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
       (FirstCellInputs.blockWords entry) N k s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
@@ -261,19 +261,19 @@ theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
       (FirstCellInputs.blockWords entry) N k r.cpu.integer)
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (ra : aligned (r.cpu.integer.reg 1) 4) (sp : aligned (r.cpu.integer.reg 2) 16)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
       n r.cpu.integer finish)
-    (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+    (access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable r) :
     ∃ (u : Config OS) (m : Nat) (ρ : Env),
       (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose)) Execution.running
         (.current r) (.current u) ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+      Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF) (inDom Person.ConvHot.Drc)
         m u.cpu.integer finish ∧ m < n ∧
       RightCellReplay.PairFinished r.cpu.integer u.cpu.integer ∧
       (∀ next : Env, next.m 1 = u.cpu.integer.mem →
@@ -283,7 +283,7 @@ theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS
   obtain ⟨ρ, shared, _, _, replay⟩ := right_visit_preserves_buffer inv pre guard layout ra sp
   obtain ⟨u, m, ⟨post, _, keep⟩, steps, progress, tail⟩ := replay run
   exact ⟨{r with cpu := {r.cpu with integer := u}}, m, ρ, shared,
-    lift_bound_steps Person.ConvFinal.bindR steps access, tail, progress, post, keep⟩
+    lift_bound_steps Person.Conv.FinalImage.bindR steps access, tail, progress, post, keep⟩
 
 
 /-- The exact repeated dot returns the two scalar accumulators from
@@ -292,17 +292,17 @@ theorem right_nest_dot_values {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
     (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
       (FirstCellInputs.blockWords entry) N k s)
-    (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       RightCellReplay.Prefix s (fun f =>
         PackDot.DotAtReturn s f (ρ.w 42).toNat ∧
         ((f.reg 10 <<< 40).sshiftRight 40).setWidth 32 =
-          Person.ConvCmp.accL (ρ.w 31).toNat (RightDotValues.filterLane ρ s 0) (RightDotValues.inputBytes s) ∧
+          Person.Conv.FastPath.Compare.accL (ρ.w 31).toNat (RightDotValues.filterLane ρ s 0) (RightDotValues.inputBytes s) ∧
         ((f.reg 10 - (f.reg 10 <<< 40).sshiftRight 40) >>> 24).setWidth 32 =
-          Person.ConvCmp.accL (ρ.w 31).toNat (RightDotValues.filterLane ρ s 1) (RightDotValues.inputBytes s)) := by
+          Person.Conv.FastPath.Compare.accL (ρ.w 31).toNat (RightDotValues.filterLane ρ s 1) (RightDotValues.inputBytes s)) := by
   obtain ⟨ρ, shared, coords, gaps, cells, depth, _, _, memory, holds, stack, chunks, dot, _, _⟩ :=
     right_nest_cell inv ra sp
   have frame := RightCellFilter.frame_of_entry pre guard layout shared

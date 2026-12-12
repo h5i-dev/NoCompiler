@@ -6,7 +6,7 @@ the actual original Linux process. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
 open Person.Fast
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 open ReplaceCongrRV64 (AgZ)
 
@@ -15,23 +15,23 @@ theorem left_dot_start_process {OS : Type} {model : Model OS} {choose : Selector
     {w : Nat → Word} {N k n : Nat} {a}
     (T : Typed.TokEnv)
     (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a l.cpu.integer)
-    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
+    (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
     (prelude : Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) common head)
     (inv : DisjointLeftVisit.spec.Inv PairCellReorder.mach Lowered.isa w N k head)
     (ra : aligned (head.reg 1) 4)
     (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n head finish)
-    (mapped : ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
+    (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
     (executable : ∀ u, inDom Drc u →
       (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
     ∃ (u : Config OS) (viewed : State) (m : Nat),
-      Core.Steps (Execution.step (machine model Person.Orig.imgL choose)) Execution.running
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose)) Execution.running
         (.current l) (.current u) ∧
       AgZ Z u.cpu.integer viewed ∧ LeftCellReplay.DotStart head viewed ∧
       Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m viewed finish ∧ m < n ∧
-      Core.Exec (Step cLc ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer))
-        (inDom Drc) ((Person.ConvOrigExit.σL.spec T).Done a l.cpu.integer) u.cpu.integer := by
+      Core.Exec (Step cLc ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer))
+        (inDom Drc) ((Person.Conv.Original.Exit.σL.spec T).Done a l.cpu.integer) u.cpu.integer := by
   obtain ⟨u, m, post, took, tail, shorter⟩ := LeftCellReplay.dot_start_of_inv inv ra run
   obtain ⟨v, physical, related, typed⟩ := original_nest_on_elf (choose := choose) T entry pre reads
     (.refl _) data (prelude.trans took) mapped executable
@@ -46,26 +46,26 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
     {ι : Typed.Val} {F : Typed.TokFp}
     (T : Typed.TokEnv)
     (entry : Entry Drc Person.ConvHot.ec l.cpu.integer)
-    (pre : Person.ConvCandPre.σL.Pre T ι F l.cpu.integer)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l.cpu.integer)
     (guard : Person.ConvGuard.Guard common)
-    (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
+    (reads : ∀ x, ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).readable x → ¬ Z x)
     (data : AgZ Z l.cpu.integer common)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l.cpu.integer 2384).mem x)
     (stackLo : 2384 ≤ (l.cpu.integer.reg 2).toNat)
     (stackHi : (l.cpu.integer.reg 2).toNat ≤ 0x1000000000000000)
     (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) l.cpu.integer finish)
-    (mapped : ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
+    (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer).le (model.permissions l.os))
     (executable : ∀ u, inDom Drc u →
       (∃ i, cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
     ∃ (u : Config OS) (viewed viewedFinish : State),
       u.cpu.integer.pc = 0x8d794 ∧
-      Core.Steps (Execution.step (machine model Person.Orig.imgL choose)) Execution.running
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose)) Execution.running
         (.current l) (.current u) ∧
       AgZ Z u.cpu.integer viewed ∧ AgZ Z finish viewedFinish ∧
       Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) viewed viewedFinish ∧
-      Core.Exec (Step cLc ((Person.ConvOrigExit.σL.spec T).perm (ι, F) l.cpu.integer))
-        (inDom Drc) ((Person.ConvOrigExit.σL.spec T).Done (ι, F) l.cpu.integer) u.cpu.integer := by
+      Core.Exec (Step cLc ((Person.Conv.Original.Exit.σL.spec T).perm (ι, F) l.cpu.integer))
+        (inDom Drc) ((Person.Conv.Original.Exit.σL.spec T).Done (ι, F) l.cpu.integer) u.cpu.integer := by
   obtain ⟨viewedFinish, viewedRun, finalAgree⟩ :=
     Heads.original_on_candidate_data (a := (ι, F)) T entry pre reads data run
   obtain ⟨_, counted⟩ := viewedRun.toN
@@ -77,9 +77,9 @@ theorem left_entry_to_dot_process {OS : Type} {model : Model OS} {choose : Selec
     · rw [← link]; exact entry.ret
     · rw [← link]; exact entry.retAligned
     · rw [← sp]; exact entry.sp
-  have viewedPre := Person.ConvCandPre.pre_agz T pre
-    (fun c hc x hx => reads x (Person.ConvCandPre.fp_readable _ T hc hx)) data
-  have viewedLayout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+  have viewedPre := Person.Conv.FastPath.CandidatePre.pre_agz T pre
+    (fun c hc x hx => reads x (Person.Conv.FastPath.CandidatePre.fp_readable _ T hc hx)) data
+  have viewedLayout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion common 2384).mem x := by
     simpa only [Spec.stackRegion, ← sp] using layout
   obtain ⟨head, _, ⟨⟨pc, rank⟩, frame, _, saved, params, inputs, shape, remaining⟩,
@@ -126,7 +126,7 @@ theorem left_nest_visit_of_check
     intro C member
     change C ∈ [Person.RqContract.callL] at member
     cases List.mem_singleton.mp member
-    exact Person.ConvFinal.callL
+    exact Person.Conv.FinalImage.callL
   exact spec_seg (Lowered.symU Person.RqContract.u) DisjointLeftVisit.segmentDec_sound
     checked calls w N k s n finish inv bound run
 

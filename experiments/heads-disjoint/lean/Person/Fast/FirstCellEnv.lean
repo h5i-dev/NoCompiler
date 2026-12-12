@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 the concrete values saved by the two candidate preludes. -/
 namespace Person.Fast.FirstCellEnv
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open PersonInitialMap (Ready RankZero)
+open Person.Conv.FastPath.Prelude.InitialMap (Ready RankZero)
 open FirstCellLayout (cut machine)
 
 def headEnv (w : Nat → Word) (v : State) : Env where

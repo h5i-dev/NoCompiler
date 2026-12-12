@@ -22,11 +22,11 @@ leaves `Drc`, is matched by one of any code holding the same instructions there,
 but for `t0..t6`.
 -/
 
-namespace Person.ConvFallback
+namespace Person.Conv.Fallback.Lockstep
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCtxRV64
 open NoCompiler.Shared NoCompiler.Rel.ReplaceCongrRV64
 open NoCompiler.Rel.ReplaceMixed (instrDst exec_reg_other reg_setReg_self reg_setReg_ne)
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvFallbackGen (K calls exits)
 
 /-! ## The table and its check -/
@@ -550,4 +550,4 @@ theorem lockstep {d : Code} (hd : Same d) {x x' : State}
       exact ⟨fun r h => hr1.reg r (by rw [hM]; exact h), fun f _ => rfl,
         fun p _ => hr1.mem p (hz0 p), hr1.pc, hr1.aux⟩
 
-end Person.ConvFallback
+end Person.Conv.Fallback.Lockstep

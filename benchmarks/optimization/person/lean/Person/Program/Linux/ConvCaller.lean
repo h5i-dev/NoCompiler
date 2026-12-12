@@ -13,7 +13,7 @@ theorem hot_call_from_registered_node {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop}
     {node conv saved setup hot : Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : node.cpu.integer.pc = SelectedNode.entry) (live : node.cpu.integer.exit = none)
     (link : aligned (node.cpu.integer.reg 1) 4)
     (absent : read64 node.cpu.integer.mem (node.cpu.integer.reg 8 + 64) = 0)
@@ -83,17 +83,17 @@ candidate, whole-process coverage, and observational equivalence. -/
 theorem original_typed_call_completes {OS : Type} {model : Model OS} {choose : Selector OS}
     {l : Config OS} {a} (T : Typed.TokEnv)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec l.cpu.integer)
-    (pre : (Person.ConvOrigExit.σL.spec T).pre a l.cpu.integer)
-    (mapped : ((Person.ConvOrigExit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
+    (pre : (Person.Conv.Original.Exit.σL.spec T).pre a l.cpu.integer)
+    (mapped : ((Person.Conv.Original.Exit.σL.spec T).perm a l.cpu.integer).le (model.permissions l.os))
     (exec : ∀ u, inDom Person.ConvHot.Drc u →
-      (∃ i, Person.ConvFinal.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
+      (∃ i, Person.Conv.FinalImage.cLc.instr u.pc = some i) → model.executable l.os u.pc .ordinary) :
     ∃ u : State,
-      Core.Steps (Execution.step (machine model Person.Orig.imgL choose)) Execution.running
+      Core.Steps (Execution.step (machine model Person.Program.Original.imgL choose)) Execution.running
         (.current l) (.current {l with cpu := {l.cpu with integer := u}}) ∧
-      (Person.ConvOrigExit.σL.spec T).Done a l.cpu.integer u := by
-  obtain ⟨u, run, done⟩ := Core.Exec.run (Person.ConvOrigExit.execDoneTop T entry pre)
+      (Person.Conv.Original.Exit.σL.spec T).Done a l.cpu.integer u := by
+  obtain ⟨u, run, done⟩ := Core.Exec.run (Person.Conv.Original.Exit.execDoneTop T entry pre)
   have steps := ReplaceUntypedRV64.steps_of_run (fun _ h => h) run
-  exact ⟨u, lift_bound_steps Person.ConvFinal.bindL steps
+  exact ⟨u, lift_bound_steps Person.Conv.FinalImage.bindL steps
     (original_replay_access T entry pre mapped exec), done⟩
 
 end Person.Program.Linux

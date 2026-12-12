@@ -2,10 +2,10 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 
 /-! Decoder rows for the right visit that use coordinates and count
 bounds independently of where the output is allocated. -/
-namespace Person.Fast.DisjointVisit
+namespace Person.Conv.FastPath.Right.DisjointVisit
 open Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open OutputZoneRows (coordinate coordinateFacts gapRows gapRows_ok)
+open Person.Conv.FastPath.Right.OutputZoneRows (coordinate coordinateFacts gapRows gapRows_ok)
 
 private def even : Tm := .br .beq (.rop .and (.var 30) (.lit 1)) (.lit 0)
 private def coreFacts : List Tm := coordinateFacts ++ [even]
@@ -59,8 +59,8 @@ private theorem twoVisits {ρ : Env} (hP : pairPath.Holds ρ) :
 private def ownRows : List (Path × Tm × Bool) :=
   [(corePath, norm (NLemma.ltT (.rop .sub c0R oT) lT), true),
    (corePath, norm (NLemma.ltT (.rop .sub c1R oT) lT), true),
-   (corePath, norm (eqT (.rop .mul (SR.sT Person.LevelDec.decV SR.N) (.lit 2)) lT), true),
-   (corePath, norm (NLemma.leT (SR.sT Person.LevelDec.decV SR.N) (.lit 0x7fffffffffffffff#64)), true)]
+   (corePath, norm (eqT (.rop .mul (SR.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SR.N) (.lit 2)) lT), true),
+   (corePath, norm (NLemma.leT (SR.sT Person.Conv.FastPath.Reorder.LevelDecision.decV SR.N) (.lit 0x7fffffffffffffff#64)), true)]
 
 theorem cells_in_output {ρ : Env} (coords : (factsPath coordinateFacts).Holds ρ) :
     ∀ c ∈ [c0R, c1R], (⟨oT.W ρ, (lT.W ρ).toNat⟩ : Region).mem (c.W ρ) := by
@@ -172,16 +172,16 @@ theorem rows_ok : TabOk rows := by
     · exact gapRows_ok row gap
   · exact crossRows_ok row crossVisit
 
-def dec := decTabSub rows Person.LevelDec.decV
+def dec := decTabSub rows Person.Conv.FastPath.Reorder.LevelDecision.decV
 
 theorem dec_sound : DecSound dec :=
-  decTabSub_sound rows_ok Person.LevelDec.decV_sound
+  decTabSub_sound rows_ok Person.Conv.FastPath.Reorder.LevelDecision.decV_sound
 
 /-- The same visit checker accepts the candidate's disjoint-layout cut. -/
-theorem visit_checked : Person.Fast.FirstCellLayout.spec.visitOk Lowered.isa dec
+theorem visit_checked : Person.Conv.FastPath.Prelude.FirstCellLayout.spec.visitOk Lowered.isa dec
     Person.ConvReorder.BCI.R.out Person.ConvReorder.BCI.R.len Person.ConvReorder.BCI.R.lim = true := by
   decide +kernel
 
 #print axioms visit_checked
 #print axioms rows_ok
-end Person.Fast.DisjointVisit
+end Person.Conv.FastPath.Right.DisjointVisit

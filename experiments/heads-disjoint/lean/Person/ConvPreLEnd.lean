@@ -9,9 +9,9 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 /-- The prelude's decision: `decV` with the block's and the prelude's lemma hints, loads resolved
     through stores (`decS`), the path's equalities and exact 32-bit operations (`decWxP`). -/
 def decP := decLem (RC.hints ++ XL.hints)
-  (Person.NestDec.decS (decWxP Person.LevelDec.decV) (decWxP Person.LevelDec.decV))
+  (Person.Conv.FastPath.LoadDecision.decS (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV) (decWxP Person.Conv.FastPath.Reorder.LevelDecision.decV))
 
-def preLRuns := preLB.runs Lowered.isa decP Person.ConvCodes.cLc Person.ConvHotGen.Elf.Drc
+def preLRuns := preLB.runs Lowered.isa decP Person.Conv.Code.cLc Person.ConvHotGen.Elf.Drc
 def preLE : Rel.Side × Path × List JRec :=
   match preLRuns with
   | some (e :: _) => e

@@ -6,7 +6,7 @@ replay at 0x8d69c. Alternative cuts remain explicit. -/
 namespace Person.Fast.LeftRankZero
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 private def slotTerm (o : Rel.Side) (off : Word) : Tm :=

@@ -18,7 +18,7 @@ import NoCompiler.Rel.Composition.CallProof
    codes, which agree with the region's there (`hagL`, `hagR`).
 -/
 
-namespace Person.ConvCompose
+namespace Person.Conv.Compose
 open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 open NoCompiler.Rel.ReplaceCongrRV64 (AgZ run_congrZ)
@@ -198,4 +198,4 @@ theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr
 
 end
 
-end Person.ConvCompose
+end Person.Conv.Compose

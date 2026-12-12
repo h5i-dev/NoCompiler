@@ -8,7 +8,7 @@ segment-chain properties of `reorder_sound`. -/
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 
 private abbrev M := PairCellReorder.mach

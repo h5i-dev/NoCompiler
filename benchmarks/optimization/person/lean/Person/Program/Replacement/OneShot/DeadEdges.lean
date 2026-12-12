@@ -5,13 +5,13 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEdges
 namespace Person.Program.Replacement.OneShot.DeadEdges
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
 open NoCompiler.Rel.ReplaceCtxRV64
-open Person.Orig (getL imgL)
+open Person.Program.Original (getL imgL)
 open Person.Program.Replacement.OneShot.Targets (pairs)
 open Person.ConvHotGen.HotScansQ (K S Xd Xj)
 
 private theorem register_pairs :
     pairs.all (fun (_, q, t) => vLe (vAt K t) (postV imgL.fetch K q)) = true := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 theorem regs {E : SysEnv} {initial b c : RV64Mixed.State}
@@ -21,12 +21,12 @@ theorem regs {E : SysEnv} {initial b c : RV64Mixed.State}
   dead_regs_of_pair Person.Program.Replacement.OneShot.Targets.checked register_pairs prev step
 
 theorem return_window_rejected : stackEdgeOk imgL.fetch S 0x8be48 0x8be18 = false := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 private theorem return_sp :
     ((imgL.fetch 0x8be48).bind RV64Mixed.decodeFetched).bind spStep = some 0 := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 private theorem source_window : wAt S 0x8be48 = [(0xfffffffffffffe58, 104)] := by decide +kernel
@@ -89,7 +89,7 @@ theorem hjs_excludes_indirect_return {E : SysEnv} {start b c : RV64Mixed.State}
 
 theorem indirect_return_registers_rejected :
     vLe (vAt K 0x89f44) (postV imgL.fetch K 0x8be48) = false := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 /-- The register map also rejects the observed indirect continuation. -/

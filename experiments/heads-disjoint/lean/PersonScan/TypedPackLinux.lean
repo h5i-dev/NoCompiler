@@ -22,31 +22,31 @@ private theorem region_within_setup {s : State} {off count : Nat} {x : Word}
 /-- The successful path retains the setup's register frame and the
 actual stack words saved before MapSpec executes. -/
 def CandidateBodyOrigin (entry v : State) : Prop :=
-  (∃ u p t, PersonInitialMap.Ready p t ∧ PersonInitialMap.RankZero p t v ∧
+  (∃ u p t, Person.Conv.FastPath.Prelude.InitialMap.Ready p t ∧ Person.Conv.FastPath.Prelude.InitialMap.RankZero p t v ∧
     u.reg 2 = entry.reg 2 - 2288 ∧ t.reg 2 = u.reg 2 ∧
     (∀ i, i < 7 → Rel.regN u (10 + i) = Rel.regN entry (10 + i)) ∧
     (∀ x, ¬ (Spec.stackRegion entry 2288).mem x → u.mem x = entry.mem x) ∧
-    Person.Fast.PackSlots.Values u t) ∨ PersonInitialMap.Alternate v
+    Person.Fast.PackSlots.Values u t) ∨ Person.Conv.FastPath.Prelude.InitialMap.Alternate v
 
 theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Selector OS}
     {r : Config OS} {finish : State} {n : Nat} {ι : Typed.Val} {F : Typed.TokFp}
     (T : Typed.TokEnv)
-    (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 r.cpu.integer)
-    (pre : Person.ConvCandPre.σB.Pre T ι F r.cpu.integer)
+    (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 r.cpu.integer)
+    (pre : Person.Conv.FastPath.CandidatePre.σB.Pre T ι F r.cpu.integer)
     (stackHi : r.cpu.integer.reg 2 ≤ 0x1000000000000000)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
       (inDom Person.ConvHot.Drc) n r.cpu.integer finish)
-    (vm : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc model.permissions model.executable r)
+    (vm : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc model.permissions model.executable r)
     (clear : Person.Fast.FilterClear.FilterClear r.cpu.integer) :
     ∃ v : Config OS, v.cpu.integer.pc = 0x10e4a4 ∧
       CandidateHead v.cpu.integer ∧ CandidateBodyOrigin r.cpu.integer v.cpu.integer ∧
       MemoryFrame [Spec.stackRegion r.cpu.integer 2288] r.cpu.integer.mem v.cpu.integer.mem ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
         Execution.running (.current r) (.current v) ∧
-      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF)
+      ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.Conv.FinalImage.cRcF)
         (inDom Person.ConvHot.Drc) m v.cpu.integer finish := by
   have lo := pre.2.2.2.2.2
-  rw [Person.ConvCandPre.stackB] at lo
+  rw [Person.Conv.FastPath.CandidatePre.stackB] at lo
   have stackLo : (2288 : Word) ≤ r.cpu.integer.reg 2 := BitVec.le_def.mpr lo
   obtain ⟨u, m, ⟨bodyPC, live, link, shape, _, sp, args, frame⟩, setup, tail, shorter⟩ :=
     Person.Fast.SetupShape.setup_input_frame entry.pc entry.live entry.retAligned run
@@ -54,7 +54,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
   have bounds := Person.Fast.SetupShape.pack_bounds_after_setup pre shape sp frame bodySP
     (by exact args 6 (by decide)) clear
   let body := {r with cpu := {r.cpu with integer := u}}
-  have access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
+  have access : ReplayAccess Person.Conv.FinalImage.cRcF Person.ConvHot.Drc
       model.permissions model.executable body :=
     fun s t reached inside step => vm s t (setup.trans reached) inside step
   have bodyLink : aligned (u.reg 1) 4 := link.symm ▸ entry.retAligned
@@ -62,7 +62,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     candidate_body_on_elf (choose := choose) (r := body) bodyPC live bodyLink bodySP bounds tail access
   have setupPath : Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose))
       Execution.running (.current r) (.current body) :=
-    lift_bound_steps Person.ConvFinal.bindR setup vm
+    lift_bound_steps Person.Conv.FinalImage.bindR setup vm
   have setupFrame : MemoryFrame [Spec.stackRegion r.cpu.integer 2288]
       r.cpu.integer.mem u.mem := by
     intro x out
@@ -82,8 +82,8 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
     apply Eq.trans _ (setupFrame x outside)
     apply writes
     rintro ⟨region, member, hit⟩
-    change region ∈ (⟨u.reg 2, 136⟩ :: PersonInitialMap.scratch (t.reg 2) ++
-      PersonInitialMap.packRegion ρ) at member
+    change region ∈ (⟨u.reg 2, 136⟩ :: Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++
+      Person.Conv.FastPath.Prelude.InitialMap.packRegion ρ) at member
     simp only [List.mem_cons, List.mem_append] at member
     rcases member with (rfl | scratch) | packed
     · exact noPrefix hit
@@ -92,7 +92,7 @@ theorem candidate_head_of_typed_body {OS : Type} {model : Model OS} {choose : Se
       exact noStack (region_within_setup (off := 72) (count := 56) (by decide) hit)
     · cases List.mem_singleton.mp packed
       rw [zero.baseEq, packSP, sp] at hit
-      exact noStack (region_within_setup (off := 136) (count := 8 * (PersonInitialMap.J.NN ρ).toNat)
+      exact noStack (region_within_setup (off := 136) (count := 8 * (Person.Conv.FastPath.Prelude.InitialMap.J.NN ρ).toNat)
         (by have := zero.bound; omega) hit)
   · exact (excluded selection).elim
 
@@ -130,11 +130,11 @@ theorem candidate_frame_from_patch {s u v : State}
 shift-array transport at the candidate loop head. -/
 theorem candidate_shifts_after_patch (T : Typed.TokEnv)
     {l r body head : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
-    (pre : Person.ConvCandPre.σL.Pre T ι F l)
+    (pre : Person.Conv.FastPath.CandidatePre.σL.Pre T ι F l)
     (guard : Person.ConvGuard.Guard l)
     (shiftData : Person.ConvGuard.ShiftData l.mem (regN l 12) (Person.ConvGuard.OD l))
-    (readable : ∀ x, ((Person.ConvCandPre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
-    (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
+    (readable : ∀ x, ((Person.Conv.FastPath.CandidatePre.σL.spec T).perm (ι, F) l).readable x → ¬ Z x)
+    (layout : ∀ c ∈ Person.Conv.FastPath.CandidatePre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion l 2384).mem x)
     (entryAgree : ∀ x, ¬ Z x → r.mem x = l.mem x)
     (entrySP : r.reg 2 = l.reg 2)
@@ -143,7 +143,7 @@ theorem candidate_shifts_after_patch (T : Typed.TokEnv)
     ∀ i, i < Person.ConvGuard.OD l →
       let shift := loadVal .lw head.mem (regN l 12 + BitVec.ofNat 64 (4 * i))
       (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31 := by
-  apply Person.Fast.PreludeFrame.shifts_at_head T pre guard shiftData readable layout entryAgree
+  apply Person.Conv.FastPath.Prelude.Frame.shifts_at_head T pre guard shiftData readable layout entryAgree
   intro x outside
   apply candidate_frame_from_patch patch frame x
   change ¬ (⟨r.reg 2 - 2384, 2384⟩ : Region).mem x

@@ -11,9 +11,9 @@ This statement uses the previously checked hardware-only prefix. A lift
 to a permission-aware process run still needs checked permissions on its
 instruction fetches and data accesses. -/
 theorem first_request (vm : LPSBrk.VM) :
-    ∃ s : RV64Mixed.State, Core.Steps (RV64Mixed.Step Person.Orig.imgL Perm.top)
+    ∃ s : RV64Mixed.State, Core.Steps (RV64Mixed.Step Person.Program.Original.imgL Perm.top)
         (inP fullDom) Person.Program.Startup.Evidence.init s ∧
-      Person.Orig.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073) ∧
+      Person.Program.Original.imgL.fetch s.integer.pc = some (.ordinary, 0x00000073) ∧
       s.integer.exit = none ∧
       ∃ e, LPSBrk.Call vm s.integer (.returned vm e []) ∧
         (∀ out, LPSBrk.Call vm s.integer out → out = .returned vm e []) ∧
@@ -31,7 +31,7 @@ theorem first_request (vm : LPSBrk.VM) :
   · rw [effect, sysRet_trace]
 
 abbrev startupStep :=
-  LinuxProcess.Step Person.Orig.imgL (fun os : LPSStartup.OS => os.vm.perm)
+  LinuxProcess.Step Person.Program.Original.imgL (fun os : LPSStartup.OS => os.vm.perm)
     (fun os : LPSStartup.OS => os.vm.canFetch) LPSStartup.Request
 
 /-- The exact startup query is an actual transition of the stateful adapter
@@ -42,8 +42,8 @@ theorem first_query_step {c : Config LPSStartup.OS}
     (live : c.cpu.integer.exit = none)
     (executable : c.os.vm.canFetch c.cpu.integer.pc .ordinary) :
     startupStep c (.next ⟨{c.cpu with integer := c.cpu.integer.sysRet c.os.vm.currentBrk}, c.os⟩) := by
-  have fetch : Person.Orig.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x73) := by
-    rw [Person.Orig.fetchL, pc]
+  have fetch : Person.Program.Original.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x73) := by
+    rw [Person.Program.Original.fetchL, pc]
     decide +kernel
   obtain ⟨e, call, effect⟩ := LPSBrk.query_return (vm := c.os.vm) number arg
   have supported : LPSStartup.Request c.os c.cpu.integer (.returned c.os e []) := by
@@ -120,10 +120,10 @@ theorem concrete_prefix_and_query (initialBreak : Word) (limit : Nat) :
   exact ⟨c, t, path, step, vm, pc⟩
 
 private theorem followup_fetch :
-    Person.Orig.imgL.fetch 0xd0a70 = some (.compressed, 0x87aa) ∧
-    Person.Orig.imgL.fetch 0xd0a72 = some (.compressed, 0x9522) ∧
-    Person.Orig.imgL.fetch 0xd0a74 = some (.ordinary, 0x73) := by
-  rw [Person.Orig.fetchL]
+    Person.Program.Original.imgL.fetch 0xd0a70 = some (.compressed, 0x87aa) ∧
+    Person.Program.Original.imgL.fetch 0xd0a72 = some (.compressed, 0x9522) ∧
+    Person.Program.Original.imgL.fetch 0xd0a74 = some (.ordinary, 0x73) := by
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 private def followupCpu (s : RV64Mixed.State) : RV64Mixed.State :=
@@ -136,17 +136,17 @@ theorem next_request (P : Perm) {s : RV64Mixed.State}
     (pc : s.integer.pc = 0xd0a70#64) (live : s.integer.exit = none) :
     ∃ u t, Person.Program.Startup.Evidence.StartupStepOn P s u ∧
       Person.Program.Startup.Evidence.StartupStepOn P u t ∧ u.integer.exit = none ∧
-      Person.Orig.imgL.fetch t.integer.pc = some (.ordinary, 0x73) ∧
+      Person.Program.Original.imgL.fetch t.integer.pc = some (.ordinary, 0x73) ∧
       t.integer.pc = 0xd0a74#64 ∧ t.integer.exit = none ∧
       t.integer.reg Reg.a7 = s.integer.reg Reg.a7 ∧
       t.integer.reg Reg.a0 = s.integer.reg Reg.a0 + s.integer.reg 8 ∧ t = followupCpu s := by
   let u := {s with integer := (s.integer.setReg 15 (s.integer.reg Reg.a0)).setPc 0xd0a72}
   let t := {u with integer := (u.integer.setReg Reg.a0
     (s.integer.reg Reg.a0 + s.integer.reg 8)).setPc 0xd0a74}
-  have f1 : Person.Orig.imgL.fetch s.integer.pc = some (.compressed, 0x87aa) := by
+  have f1 : Person.Program.Original.imgL.fetch s.integer.pc = some (.compressed, 0x87aa) := by
     rw [pc]
     exact followup_fetch.1
-  have f2 : Person.Orig.imgL.fetch u.integer.pc = some (.compressed, 0x9522) := followup_fetch.2.1
+  have f2 : Person.Program.Original.imgL.fetch u.integer.pc = some (.compressed, 0x9522) := followup_fetch.2.1
   have uLive : u.integer.exit = none := by simpa [u] using live
   have uA0 : u.integer.reg Reg.a0 = s.integer.reg Reg.a0 := by
     simp [u, show Reg.a0 ≠ (15 : Reg) by decide]
@@ -307,7 +307,7 @@ unsupported instructions still have no hardware rule. -/
 inductive SequentialStep : Config LPSStartup.OS → Result LPSStartup.OS → Prop where
   | ordinary {s out} : startupStep s out → SequentialStep s out
   | fence {s : Config LPSStartup.OS}
-      (word : Person.Orig.imgL.fetch s.cpu.integer.pc = some (.ordinary, 0x0ff0000f))
+      (word : Person.Program.Original.imgL.fetch s.cpu.integer.pc = some (.ordinary, 0x0ff0000f))
       (executable : s.os.vm.canFetch s.cpu.integer.pc .ordinary)
       (live : s.cpu.integer.exit = none) :
       SequentialStep s (.next {s with cpu := Person.Program.Startup.Evidence.afterFence s.cpu})
@@ -315,7 +315,7 @@ inductive SequentialStep : Config LPSStartup.OS → Result LPSStartup.OS → Pro
 /-- Without the sequential extension the base adapter has no successor at
 this exact executable word. Its ordinary decoder classifies it as unmodeled. -/
 theorem fence_needs_extension {c : Config LPSStartup.OS} {out : Result LPSStartup.OS}
-    (word : Person.Orig.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x0ff0000f)) :
+    (word : Person.Program.Original.imgL.fetch c.cpu.integer.pc = some (.ordinary, 0x0ff0000f)) :
     ¬ startupStep c out := by
   intro step
   cases step with
@@ -411,16 +411,16 @@ theorem high_reaches_tid :
 wrapper loads syscall 226. This checks the call site and wrapper bytes;
 global reachability of that branch needs the loader/data invariant. -/
 theorem relro_request_words :
-    Person.Orig.imgL.fetch 0xd7db4 = some (.compressed, 0x4605) ∧
+    Person.Program.Original.imgL.fetch 0xd7db4 = some (.compressed, 0x4605) ∧
     RV64Mixed.decodeFetched (.compressed, 0x4605) = some (.integer (.iop .addi 12 0 1)) ∧
-    Person.Orig.imgL.fetch 0xd7db6 = some (.compressed, 0x8d89) ∧
+    Person.Program.Original.imgL.fetch 0xd7db6 = some (.compressed, 0x8d89) ∧
     RV64Mixed.decodeFetched (.compressed, 0x8d89) = some (.integer (.rop .sub 11 11 10)) ∧
-    Person.Orig.imgL.fetch 0xd7db8 = some (.ordinary, 0xc38f50ef) ∧
+    Person.Program.Original.imgL.fetch 0xd7db8 = some (.ordinary, 0xc38f50ef) ∧
     RV64Mixed.decodeFetched (.ordinary, 0xc38f50ef) = some (.integer (.jal 1 0x1f5438)) ∧
-    Person.Orig.imgL.fetch 0xcd1f0 = some (.ordinary, 0x0e200893) ∧
+    Person.Program.Original.imgL.fetch 0xcd1f0 = some (.ordinary, 0x0e200893) ∧
     RV64Mixed.decodeFetched (.ordinary, 0x0e200893) = some (.integer (.iop .addi 17 0 226)) ∧
-    Person.Orig.imgL.fetch 0xcd1f4 = some (.ordinary, 0x73) := by
-  rw [Person.Orig.fetchL]
+    Person.Program.Original.imgL.fetch 0xcd1f4 = some (.ordinary, 0x73) := by
+  rw [Person.Program.Original.fetchL]
   decide +kernel
 
 #print axioms first_request

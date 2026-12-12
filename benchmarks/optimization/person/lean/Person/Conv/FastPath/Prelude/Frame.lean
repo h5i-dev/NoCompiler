@@ -2,9 +2,9 @@ import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
 
 /-! Transport of the entry shift array across the candidate's prelude. -/
-namespace Person.Fast.PreludeFrame
+namespace Person.Conv.FastPath.Prelude.Frame
 open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Shared
-open Person.ConvCandPre (σL)
+open Person.Conv.FastPath.CandidatePre (σL)
 
 private def shiftCap : Cap := σL.entryCaps[2]'(by decide)
 private theorem shiftCap_mem : shiftCap ∈ σL.entryCaps := List.getElem_mem _
@@ -21,9 +21,9 @@ private theorem shift_byte (T : TokEnv) {ι : Val} {F : TokFp} {s : State}
     (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
     {i j : Nat} (hi : i < Person.ConvGuard.OD s) (hj : j < 4) :
     shiftCap.fp ι F (regN s 12 + BitVec.ofNat 64 (4 * i) + BitVec.ofNat 64 j) := by
-  have positive := (Person.ConvCandPre.guard_iota T pre guard).2.2.2
+  have positive := (Person.Conv.FastPath.CandidatePre.guard_iota T pre guard).2.2.2
   obtain ⟨regs, _, valid, _, _, _⟩ := pre
-  have h12 := regs (12, ⟨0, [(1, 2)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
+  have h12 := regs (12, ⟨0, [(1, 2)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at h12
   have base : regN s 12 = BitVec.ofInt 64 (ι 2) := by
     change ((s.reg 12).toNat : Int) % _ = _ at h12
@@ -33,13 +33,13 @@ private theorem shift_byte (T : TokEnv) {ι : Val} {F : TokFp} {s : State}
     have bound := (s.reg 12).isLt
     omega
   have h5 := valid _ (List.getElem_mem (show 5 < σL.entryCaps.length by decide))
-  rw [Person.ConvCandPre.c5_eq] at h5
+  rw [Person.Conv.FastPath.CandidatePre.c5_eq] at h5
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at h5
-  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.ConvCandPre.inRegs_eq]; decide)
+  have r15 := regs (15, ⟨0, [(1, 5)]⟩) (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r15
   obtain ⟨b0, b24, ⟨_, hlo, hhi, hf⟩, _⟩ := h5
   have od : (Person.ConvGuard.OD s : Int) = ι 14 :=
-    Person.ConvCandPre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf (by omega) hhi
+    Person.Conv.FastPath.CandidatePre.field32 (r := 15) (by decide) r15 b0 b24 (by decide) hf (by omega) hhi
   obtain ⟨_, _, _, _, _, _, _, _, small, _⟩ := (Person.ConvGuard.spec_of_guard s guard).bounds
   have offLt : 4 * i + j < 2 ^ 64 := by omega
   have len : (4 * ι 14).toNat = 4 * Person.ConvGuard.OD s := by rw [← od]; omega
@@ -72,6 +72,6 @@ theorem shifts_at_head (T : TokEnv) {ι : Val} {F : TokFp} {l s v : State}
   intro i hi j hj
   have byte := shift_byte T pre guard hi hj
   exact (frame _ (layout _ shiftCap_mem _ byte)).trans
-    (same _ (readable _ (Person.ConvCandPre.fp_readable σL T shiftCap_mem byte)))
+    (same _ (readable _ (Person.Conv.FastPath.CandidatePre.fp_readable σL T shiftCap_mem byte)))
 
-end Person.Fast.PreludeFrame
+end Person.Conv.FastPath.Prelude.Frame

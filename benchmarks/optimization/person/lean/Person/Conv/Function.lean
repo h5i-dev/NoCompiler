@@ -32,9 +32,9 @@ namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
 open NoCompiler.Shared NoCompiler.Rel.Replace
 open Person.ConvHot (Drc ec Dc Dq)
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)
-open Person.ConvCodes (instrEqDomB instrEqDom_sound)
+open Person.Conv.Code (instrEqDomB instrEqDom_sound)
 
 private theorem no_ecall_at {c : Code} {D : Dom} (h : noEcallDomB c D = true) :
     ∀ u : State, D.mem u.pc → c.instr u.pc ≠ some .ecall :=
@@ -77,9 +77,9 @@ theorem hand_over {c : Code} (eqI : instrEqDomB codeI c DI = true)
     steps_lift eqI (fun p h => Person.ConvHot.dc_drc _ (Person.ConvHot.di_dc _ h))
       (run_iff_core.mp hgI)
   have hin : inDom Drc s := ⟨by rw [he.pc]; exact Person.ConvHot.dc_drc _ Person.ConvHot.ec_dc, he.live⟩
-  exact ⟨g, .step hin (Person.ConvFnCand.jump_step jal he.pc he.live) stepsI, hob, zero,
-    fun s' run => Person.ConvCompose.run_suffix
-      (Person.ConvFnCand.det_of_noEcall Person.ConvCodes.hneL) stepsA run⟩
+  exact ⟨g, .step hin (Person.Conv.Candidate.jump_step jal he.pc he.live) stepsI, hob, zero,
+    fun s' run => Person.Conv.Compose.run_suffix
+      (Person.Conv.Candidate.det_of_noEcall Person.Conv.Code.hneL) stepsA run⟩
 
 /-- **ConvPerChannel, function level, person's image** (`cRF`: the fast requant). Hypotheses:
     `Heads T`, and per entry `RetLeaves s` and `RqPre T s` (see the module comment). -/
