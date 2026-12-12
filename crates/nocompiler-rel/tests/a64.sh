@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AArch64 equivalence (`nocompiler equiv prove` on AArch64 pairs, docs/specification/equivalence.md "AArch64"): each case is
-# two functions of examples/rel/a64 and the expected verdict. `accept` cases must end with a
+# two functions of examples/equivalence/a64 and the expected verdict. `accept` cases must end with a
 # theorem whose axioms are the standard ones (and `native_decide`'s in native mode); `reject`
 # cases must be rejected. The pairs: clang 15 at different levels and CPU models of the same C
 # (src/pairs.c), hand-written rewrites, typed pairs (total equivalence from both signatures),
@@ -23,7 +23,7 @@ FILTER=${1:-}
 CASE=${REL_CASE_SECS:-120}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-cd "$ROOT/examples/rel/a64" || exit 2
+cd "$ROOT/examples/equivalence/a64" || exit 2
 ok=0
 bad=0
 # -O0 against an optimised version: the -O0 frame (32 or 48 bytes) must miss the buffers

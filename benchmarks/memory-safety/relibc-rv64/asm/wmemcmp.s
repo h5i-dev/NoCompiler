@@ -1,4 +1,4 @@
-# musl 1.2.5 src/string/wmemcmp.c (MIT, see examples/musl/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
+# musl 1.2.5 src/string/wmemcmp.c (MIT, see benchmarks/memory-safety/musl-rv64/src/COPYRIGHT), compiled by benchmarks/memory-safety/musl-rv64/build.sh.
 # Instructions as compiled, unchanged (benchmarks/memory-safety/musl-rv64/verify.sh checks the bytes).
 # Annotations are the lines that start with hash-colon (docs/reference/syntax.md).
 # Predicted (batch 2, fixed before compiling): accept

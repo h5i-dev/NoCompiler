@@ -4,7 +4,7 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 import NoCompiler.ISA.Armv7EM.Rel.Main
 
 /-!
-Typed memory safety of actual linked ARMv7E-M functions (`fixtures/armv7em`, clang/lld 15,
+Typed memory safety of actual linked ARMv7E-M functions (`tests/fixtures/armv7em`, clang/lld 15,
 `-mcpu=cortex-m4` and `-mcpu=cortex-m7`, soft float), checked by the Lean Thumb-2 checker
 (`Fn.check`) against the images `typed image-proof` bound to the ELF bytes, and lifted by
 `Fn.check_sound` (`Armv7em/Sound/Main.lean`) to `Meets` for any token environment.

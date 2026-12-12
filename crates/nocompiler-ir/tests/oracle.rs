@@ -26,7 +26,7 @@ const SENTINEL: u64 = 0xdead_0000;
 const DEPTH: u32 = 4096;
 
 fn build_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 
@@ -45,7 +45,8 @@ enum Arg {
 }
 
 fn cases() -> Vec<Case> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/portable/cases.txt");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/portable/cases.txt");
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut out = Vec::new();
     for line in text.lines() {

@@ -4,9 +4,9 @@ import NoCompiler.Deployment.BindLinux
 import NoCompiler.Deployment.InPlace
 
 /-!
-# Level-2 (deployed ELF) statements for `nocompiler equiv verify`
+# Level-2 (deployed ELF) statements for `nocompiler equiv prove`
 
-`nocompiler equiv verify LEFT.elf:REGION RIGHT.elf:REGION` proves equivalence of the two code images the
+`nocompiler equiv prove LEFT.elf:REGION RIGHT.elf:REGION` proves equivalence of the two code images the
 relational checker reads (`codeL`, `codeR`: the `.text` of each file) and adds, in the same module,
 that these images are what the ELF files deliver (docs/deployment.md):
 

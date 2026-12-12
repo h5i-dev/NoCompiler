@@ -274,7 +274,7 @@ a single returning segment, run this from the repository root after
 building `NoCompiler.Rel.Composition.Replay.Workflow` with Lake.
 
 ```sh
-nocompiler equiv cert replay --elf examples/deploy/rv64-add3_l.elf \
+nocompiler equiv cert replay --elf examples/deployment/rv64-add3_l.elf \
   --range 0x100078:8 --name Leaf --out leaf-replay
 nocompiler equiv cert replay --recheck --out leaf-replay
 ```

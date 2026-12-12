@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Lean checker on the shared corpus (tests/typed/corpus/, TWO-AGENTS.md).
+"""Run the Lean checker on the shared corpus (tests/corpus/typed/, TWO-AGENTS.md).
 
 For each typed-assembly file: the Rust checker exports its record (`--export-lean`,
 docs/implementation/checker.md); clang assembles the file; the Lean checker (`Fn.check`) runs on

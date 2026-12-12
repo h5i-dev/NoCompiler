@@ -7,8 +7,8 @@ build_dir=${1:-$(mktemp -d)}
 mkdir -p "$build_dir"
 build_dir=$(cd "$build_dir" && pwd)
 checker=${NOCOMPILER_TYPED:-${CARGO_TARGET_DIR:-target}/release/nocompiler-typed}
-source_file=examples/rust-typed/set.rs
-contract=examples/rust-typed/set.ann
+source_file=examples/typed/rust/set.rs
+contract=examples/typed/rust/set.ann
 
 compile() {
     local variant=$1

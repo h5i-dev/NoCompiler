@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn thumb_elf32_symbols_and_halfwords() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/armv7em/kernels-cortex-m4.elf");
+            .join("../../tests/fixtures/armv7em/kernels-cortex-m4.elf");
         let bytes = std::fs::read(&path).expect("fixture ELF32 readable");
         assert_eq!(Target::of_elf(&bytes), Some(Target::Thumb));
         let addrs = symbol_addresses(&bytes).expect("symbol_addresses");

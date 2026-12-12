@@ -16,7 +16,7 @@ categories.workspace = true
 # package, so a file added later cannot be left out of it silently. Nothing in
 # the build reads a file outside the package either (no build script, no
 # include_str! of a fixture), which is what makes the published copy build
-# where fixtures/ and scripts/ do not exist.
+# where tests/fixtures/ and scripts/ do not exist.
 
 [[bin]]
 name = "nocompiler"

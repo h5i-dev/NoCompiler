@@ -11,8 +11,8 @@ The original's body runs in lockstep with the candidate's as in `Person.ConvFall
 (`Person.RqFastL4.codeR`) where the original runs its own. That segment: `region_equiv` from the
 original's state at the call (both sides from the same state) relates the original's requant run
 to a fast one, and a lockstep of the fast requant (`codeR` reads none of `t0..t6`, `a4..a7` before
-writing them: the table `Person.ConvFallbackGen.RqR`, `nocompiler-rel fn-mask` over
-`examples/rel/requant_fast_pad.s` linked at `0x8dbf4`) carries it to the candidate's state. After
+writing them: the table `Person.ConvFallbackGen.RqR`, `nocompiler equiv dev fn-mask` over
+`benchmarks/optimization/person/requant/requant_fast_pad.s` linked at `0x8dbf4`) carries it to the candidate's state. After
 it the two may differ in `a1..a7` (`region_equiv` does not observe them; the body writes them
 before reading them, in the table with `--clobber 11..17`).
 

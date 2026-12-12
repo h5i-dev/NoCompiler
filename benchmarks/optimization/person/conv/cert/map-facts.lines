@@ -1,4 +1,4 @@
   fact n <=u 256
   fact Sp <u 0x1000000000000000
-  fact F + 2 * n <=u Sp || Sp + 2384 <=u F
-  fact F <=u F + 2 * n - 1
+  fact F + 2 * n <=u Sp
+  fact F <=u F + 2 * n

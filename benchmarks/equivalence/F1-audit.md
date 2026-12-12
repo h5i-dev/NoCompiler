@@ -32,7 +32,7 @@ Contents: 1 summary · 2 statements · 3 checkers and routes · 4 instructions p
   `equiv check` with SMT sweeping (z3 and Bitwuzla raced), cvc5 in Lean inference, lemma
   matching. The Rust checker is not used by `prove` or `verify` at all.
 - **Trust mode.** The default `equiv prove` proof is `native_decide`, i.e. `Lean.ofReduceBool`
-  (trusts the Lean compiler). Only `--kernel` and `nocompiler verify` meet the v4 soundness bar
+  (trusts the Lean compiler). Only `--kernel` and `nocompiler equiv prove` meet the v4 soundness bar
   (standard axioms only). DagN (rewrite lemmas) and `--bv` cannot run in kernel mode, and
   `bv_decide` itself uses `ofReduceBool`. So every Fiat-Crypto pre-shift theorem, every TFLM
   `bv_equiv` theorem and every paper result ("all other results use native evaluation", paper
@@ -87,7 +87,7 @@ def PartialEquiv cL DL eL cR DR eR (pre : State → Prop) (o : Obs) : Prop :=   
   the callee-saved low halves of v8–v15). The total theorems recover v8–v15 through each side's
   `Preserved`; `check_sound` alone gives nothing about vector registers. The comment at
   Spec.lean:19-20 ("no instruction of the profile writes them") is stale since NEON/FP entered
-  the symbolic step; `examples/rel/a64/neon/fp.c` works around it by storing results to memory.
+  the symbolic step; `benchmarks/equivalence/a64/neon/fp.c` works around it by storing results to memory.
 - ARMv7E-M `Obs.Eq`: pc, halted, ITSTATE = 0, `outs ++ [r4..r11, sp]`, memory outside the zone.
   APSR (N, Z, C, V, Q, GE) is not observed. `RelEntry` adds Thumb bit, no EXC_RETURN, and
   `zone ≤ sp`. `obsOf` silently drops `outs` ≥ 15.
@@ -133,7 +133,7 @@ Points for the statement audit (B's file) and for F3 records:
 
 | Route | Selected when | Trusted checker | Theorem | Kernel mode |
 |---|---|---|---|---|
-| verify | `nocompiler verify` | path checker | `RelCheck.verified_replacement` | always |
+| verify | `nocompiler equiv prove` | path checker | `RelCheck.verified_replacement` | always |
 | A64 DAG | A64, untyped, no `--cert`, not `--no-dag` | `A64/Rel/Dag*` | `dagA_sound` (partial) | yes |
 | A64 path | otherwise on A64 | `Rel.Gen` + `A64.Rel` step | `check_sound`, `equiv_of_sig(_left)` | yes |
 | RV64 `--bv` | flag | `BvEquiv` | `bv_equiv` | **no** (`prove.rs:1656`) |
@@ -364,9 +364,9 @@ default (4G vs 8G); `check.rs:9-11` says distinct bases are assumed disjoint (on
 | `a64-fiat.sh` | Lean DAG | 20 accept (one native only), 3 reject | Fiat `mul25519` variants, `-O0..-O2`, a53/n1 | no |
 | `a64-tflm.sh` | Lean path | 11 accept, 3 reject | TFLM/libfixmath across `-O0`, `-O2`, `-Os`, a53, n1 | no |
 | `a64-rust-infer.sh` | A64 Rust inference + Lean kernel | 17 route/diagnostic cases (9 proved, 7 expected `unknown`, 1 RV64 typed total) | small loops, spill, inference failure codes | **yes** |
-| `verify.sh` | `nocompiler verify` (kernel) | 4 `verified-replacement`; 12 `not-established` (contract, size, partiality, nontermination, wrong result, audit-file failures), 1 `unsupported` (AArch64), 1 `tool-error` (ELF changed) | RV64 identity variants, `sum` vs end pointer, signature/contract changes, audit failures | **yes** |
+| `verify.sh` | `nocompiler equiv prove` (kernel) | 4 `verified-replacement`; 12 `not-established` (contract, size, partiality, nontermination, wrong result, audit-file failures), 1 `unsupported` (AArch64), 1 `tool-error` (ELF changed) | RV64 identity variants, `sum` vs end pointer, signature/contract changes, audit failures | **yes** |
 | `lean/RelTests/*` | Lean, `decide +kernel` | Basic: 9 groups (10 accepted checks, 6 rejected), Sum, SumTotal, EntryZone, A64Basic, Armv7em*, RegionSlice, … | hand-written small pairs | **yes** (default Lake targets) |
-| `examples/rel/*.s` | RV64 path checker | sum / end pointer / spill / wrong, copysum (certificate), diamonds, alias, sumalign, zone | hand-written | via verify/RelTests partly |
+| `examples/equivalence/*.s` | RV64 path checker | sum / end pointer / spill / wrong, copysum (certificate), diamonds, alias, sumalign, zone | hand-written | via verify/RelTests partly |
 
 Not in the repository, cited only by the paper (§Evaluation, Table "What is proved"):
 the 42-pair C suite (clang `-O1/-O2/-Os/-O3` of seven functions, all accepted with inferred
@@ -374,7 +374,7 @@ certificates, 0.4–20 s), ESP-DSP `dsps_dp_s8_ansi` (`split8/split4/burst8` tot
 Sonnet rescheduled body partial 53 s; two restructured loops and a halfword-load variant not
 proved), libfixmath `fix16_sadd` and `fix16_lerp16` (Lean proofs scripted by the models, not the
 production checker), the `requant_branchless_x60` route ("`chk` + facts by `bv_decide`", proof
-script by the model). These cannot be rerun from `main`. `examples/rel/tflm/rdpot_Proof.lean` is a
+script by the model). These cannot be rerun from `main`. `benchmarks/equivalence/tflm/rdpot_Proof.lean` is a
 hand-written per-benchmark proof; under plan v4 rule 4 it is an independent reference proof and
 must stay out of benchmark results.
 

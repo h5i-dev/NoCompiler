@@ -515,7 +515,7 @@ fn targeted_corruption_of_every_descriptor_byte_never_panics() {
 
 #[test]
 fn an_image_with_no_swift_sections_says_so() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     let Ok(bytes) = std::fs::read(dir.join("greeter.macho.a64.o")) else {
         return;
     };

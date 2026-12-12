@@ -1,5 +1,5 @@
 /* Sanity harness for the musl trial (not a proof): links the objects assembled from
- * the files in examples/musl/ and checks each function against a plain reference loop on a few inputs,
+ * the files in benchmarks/memory-safety/musl-rv64/src/ and checks each function against a plain reference loop on a few inputs,
  * including unaligned pointers and lengths around the word-size thresholds.
  * Freestanding: own _start, exit and write via ecall (the environment's syscalls 64 and 93). */
 typedef unsigned long size_t; typedef long ssize_t;

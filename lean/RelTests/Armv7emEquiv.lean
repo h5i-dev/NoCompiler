@@ -5,7 +5,7 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
 /-!
 Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
-(`fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
+(`tests/fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
 (`Armv7em.Rel.check` + `Armv7em.Rel.check_sound`), combined with unary typed safety/termination
 (`Armv7em.Fn.check` + `Fn.check_sound`) via `Armv7em.Rel.equiv_of_meets` / `equiv_of_exec`.
 

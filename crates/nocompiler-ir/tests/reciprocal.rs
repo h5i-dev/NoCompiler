@@ -245,7 +245,7 @@ fn an_accepted_signed_divisor_agrees_at_every_dividend() {
 }
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

@@ -4,7 +4,7 @@
 use nocompiler_typed::{rv64::asm, rv64::check};
 
 fn report(path: &str) -> check::Report {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/typed/corpus");
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/typed");
     let src = std::fs::read_to_string(dir.join(path)).unwrap();
     let prog = asm::parse(&src).unwrap();
     check::check_program(&prog, true).1

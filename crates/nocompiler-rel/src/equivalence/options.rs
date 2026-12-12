@@ -53,7 +53,8 @@ pub enum Strategy {
 pub struct Opts {
     pub left: String,
     pub right: String,
-    pub outs: String,
+    /// `--outs` as given; `None`: the ISA's return register (a0, x0, r0).
+    pub outs: Option<String>,
     pub zone: Option<u64>,
     /// `--entry-zone N`: the right function may start with different memory in the `N` bytes below
     /// `sp` (`Cert.entryZone`; typed pairs, kernel mode: also `total_equiv_left_zone`).
@@ -89,12 +90,20 @@ pub struct Opts {
     pub(crate) require_typed: bool,
 }
 
+impl Opts {
+    /// `--outs` on RV64: as given, else `a0`.
+    pub fn outs_rv64(&self) -> &str {
+        self.outs.as_deref().unwrap_or("a0")
+    }
+}
+
 impl Default for Opts {
     fn default() -> Self {
         Self {
             left: String::new(),
             right: String::new(),
-            outs: String::new(),
+            // no result registers (the replacement route's own statements), not the ISA default
+            outs: Some(String::new()),
             zone: None,
             entry_zone: 0,
             pre: vec![],

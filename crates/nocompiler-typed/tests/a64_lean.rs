@@ -25,7 +25,7 @@ fn a64_corpus_proves() {
         return;
     }
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_nocompiler-typed"));
-    let dir = root.join("tests/typed/corpus/a64");
+    let dir = root.join("tests/corpus/typed/a64");
     let tmp = tempfile::tempdir().unwrap();
     let mut failures = Vec::new();
     let mut proved = 0;
@@ -156,7 +156,7 @@ fn a64_corpus_certs() {
         "o1_clamp_idx",
         "o1_static_tab",
     ] {
-        let f = root.join(format!("tests/typed/corpus/a64/{stem}.s"));
+        let f = root.join(format!("tests/corpus/typed/a64/{stem}.s"));
         let obj = tmp.path().join(format!("{stem}.o"));
         let elf = tmp.path().join(format!("{stem}.elf"));
         let ok = |c: &mut Command| c.output().is_ok_and(|o| o.status.success());

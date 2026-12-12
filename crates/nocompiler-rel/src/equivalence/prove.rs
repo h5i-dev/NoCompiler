@@ -277,7 +277,7 @@ pub fn prove(o: &Opts) -> Result<(Map<String, Value>, u8), String> {
         return Err(format!("missing required typed export: {missing}"));
     }
     let outs_v: Vec<u8> = o
-        .outs
+        .outs_rv64()
         .split(',')
         .filter(|x| !x.trim().is_empty())
         .map(reg)

@@ -14,7 +14,7 @@ requant's entry `0x8dbf4` is not materialized anywhere in person-orig but at its
 
 Both scans walk the tree embedding leaf by leaf (`walkT`) in chunks, one kernel `decide` each
 (0x3000 text bytes, 0x10000 file bytes: a kernel walk's memory grows with its chunk, 8.8 GB at
-0xc000 text bytes; `nocompiler-rel l4`'s TEXT_CHUNK/DATA_CHUNK).
+0xc000 text bytes; `nocompiler proof export --modules`'s TEXT_CHUNK/DATA_CHUNK).
 -/
 set_option maxRecDepth 100000
 

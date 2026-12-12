@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AArch64 equivalence on TFLite Micro's requantization (RoundingDivideByPOT,
-# MultiplyByQuantizedMultiplier) and libfixmath's fix16_mul (examples/rel/a64/tflm, clang 15;
-# examples/rel/a64/gen.sh): the same C at different levels and CPU models must be proved
+# MultiplyByQuantizedMultiplier) and libfixmath's fix16_mul (benchmarks/equivalence/a64/tflm, clang 15;
+# benchmarks/equivalence/a64/gen.sh): the same C at different levels and CPU models must be proved
 # equivalent (`nocompiler equiv prove`, the general checker: forward branches, no loops),
 # broken variants must be rejected. The RISC-V counterpart is tflm.sh.
 #
@@ -20,7 +20,7 @@ MODE=()
 if [ "${1:-}" = --kernel ]; then MODE=(--kernel-only); shift; fi
 FILTER=${1:-}
 CASE=${REL_CASE_SECS:-120}
-cd "$ROOT/examples/rel/a64/tflm" || exit 2
+cd "$ROOT/benchmarks/equivalence/a64/tflm" || exit 2
 ok=0
 bad=0
 # run EXPECT FN LEFT RIGHT FLAGS...: FN of both files (FN as `L:R` for two different functions)
@@ -49,7 +49,7 @@ run() {
 RD=rounding_divide_by_pot
 RQ=MultiplyByQuantizedMultiplier
 FX=fix16_mul
-# -O1, -O3 and -Os are -O2's code but for fix16_mul's -Os (examples/rel/a64/gen.sh drops the
+# -O1, -O3 and -Os are -O2's code but for fix16_mul's -Os (benchmarks/equivalence/a64/gen.sh drops the
 # copies); fix16_mul's a53 and n1 are the same code
 for l in O2:a53 O2:n1 a53:n1; do
     run accept $RD rdpot_${l%%:*}.s rdpot_${l##*:}.s --outs x0

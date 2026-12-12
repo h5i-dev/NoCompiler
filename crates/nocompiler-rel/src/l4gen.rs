@@ -82,7 +82,7 @@ pub struct L4Args {
     /// (`Region`) and the region equivalence a hand-written proof must give (`Obligation`),
     /// whatever the checkers say; no other module, no build.
     pub export_only: bool,
-    /// With `export_only`: write one Lean file here (`nocompiler export … -o FILE`,
+    /// With `export_only`: write one Lean file here (`nocompiler proof export … -o FILE`,
     /// `l4gen/export.rs`) instead of the `L4Gen.<NAME>` modules.
     pub export_file: Option<PathBuf>,
     /// The namespace of `export_file`.
@@ -1785,7 +1785,7 @@ mod tests {
     fn calls_into_the_original_are_bound_by_name() {
         let elf = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../examples/deploy/person-orig.elf"
+            "/../../benchmarks/optimization/person/elf/person-orig.elf"
         ))
         .unwrap();
         let rq = "_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii";

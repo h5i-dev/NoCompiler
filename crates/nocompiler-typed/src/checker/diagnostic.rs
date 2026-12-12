@@ -4,7 +4,7 @@ use nocompiler_logic::integer::checked::lin::Names;
 use nocompiler_logic::integer::checked::omega::{ProofTrace, Verdict};
 
 /// The rule a rejection is attributed to. The names are stable: the corpus
-/// (tests/typed/corpus) refers to them.
+/// (tests/corpus/typed) refers to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rule {
     Syntax,

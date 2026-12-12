@@ -121,6 +121,6 @@ The other kinds, `original-program-obligation`, `candidate-obligation` and `chec
 ## Reproducing
 
 ```sh
-examples/deploy/build.sh    # rebuild the deployment example pairs (clang, ld.lld)
-examples/deploy/check.sh    # check them, including the rejected variants
+examples/deployment/build.sh    # rebuild the deployment example pairs (clang, ld.lld)
+examples/deployment/check.sh    # check them, including the rejected variants
 ```

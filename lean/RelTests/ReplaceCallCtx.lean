@@ -4,7 +4,7 @@ import NoCompiler.Rel.Replacement.Context.RV64
 
 /-!
 Whole-program replacement where the **replaced function calls an unchanged one** (M4 (b)):
-`examples/rel/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
+`tests/regression/equivalence/replace_call_{l,r}.s`. `main` calls `f`; `f` (replaced) saves `ra` in its frame,
 calls `g` and doubles the result; `g` is the same code at the same address in both programs.
 
 - The region is a relational call contract on the shared call model (`regionK`, a

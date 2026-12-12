@@ -34,11 +34,7 @@ pub fn is_a64(s: &Side) -> bool {
 
 /// The result registers: `--outs` in AArch64 names (`x0,x1`); RISC-V's default `a0` is `x0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "x0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("x0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
@@ -197,7 +193,7 @@ fn prove_cert(
     if o.kernel {
         let (main, ents) = crate::prove::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
-            thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+            thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
         thms += &format!("\ndef cert : Cert := {main}\n\n");
         thms += &format!(
@@ -246,7 +242,7 @@ theorem pre_ok : A64.Rel.sigPreOk2 sigL sigR cert.pre = true := by {dec}
 theorem outs_ok : A64.Rel.outsOk sigL sigR cert = true := by {dec}
 {uni_thms}
 /-- Both functions finish, meet their signatures, and agree on what the caller observes. -/
-theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typed.TokFp)
+theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Logic.Val × Typed.TokFp)
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
     (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem)
     (heR : A64.Entry DR eR (s.setPC eR)) (hpR : (A64.Sig.spec sigR T).pre b (s.setPC eR))
@@ -267,7 +263,7 @@ theorem total_equiv (T : Typed.TokEnv) (s : Arm64.State) (a b : Typed.Val × Typ
 theorem weaker_ok : A64.Rel.sigWeaker sigL sigR = true := by {dec}
 
 /-- On every input of the left function: the right one asks no more. -/
-theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Typed.Val × Typed.TokFp)
+theorem total_equiv_left (T : Typed.TokEnv) (s : Arm64.State) (a : Logic.Val × Typed.TokFp)
     (heL : A64.Entry DL eL s) (hpL : (A64.Sig.spec sigL T).pre a s)
     (hmL : A64.Mapped ((A64.Sig.spec sigL T).perm a s) s.mem) (heR : A64.Entry DR eR (s.setPC eR))
     (hkL : A64.Protected codeL ((A64.Sig.spec sigL T).perm a s))

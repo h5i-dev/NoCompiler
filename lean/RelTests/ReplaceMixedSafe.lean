@@ -3,7 +3,7 @@ import NoCompiler.Rel.Replacement.Mixed.Safe
 
 /-!
 H-safe and H-term **derived from the typed check** (docs/specification/replacement.md, option (b)) on a
-small typed program: the original of `RelTests/ReplaceMain` (`examples/rel/replace_main_l.s`,
+small typed program: the original of `RelTests/ReplaceMain` (`tests/regression/equivalence/replace_main_l.s`,
 `main` calling `f` and `g`), placed in a mixed image (`codeImage`). Its closed typed program
 `Left.prog` is checked on the image, and `main`'s environment domain covers the three functions.
 For every environment, floating-point registers and entry `main`'s signature admits, the mixed

@@ -16,7 +16,7 @@ use nocompiler_ir::lift::aarch64::{gpr_offset, sp_offset};
 use nocompiler_ir::{Machine, Stop};
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

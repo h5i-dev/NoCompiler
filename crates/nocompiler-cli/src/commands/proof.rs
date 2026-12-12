@@ -185,7 +185,7 @@ impl ExportArgs {
             .run();
         }
         if let Some(flag) = r
-            .first_set()
+            .first_given()
             .filter(|f| !matches!(*f, "--name" | "--lean-dir" | "--overwrite"))
         {
             return invalid(format!("{flag} applies to `proof export --modules`"));

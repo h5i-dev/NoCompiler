@@ -12,7 +12,7 @@ use nocompiler_analysis::{Options, Program};
 use nocompiler_format::LoadOptions;
 
 fn build_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

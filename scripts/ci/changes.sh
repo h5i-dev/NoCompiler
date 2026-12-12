@@ -9,19 +9,25 @@
 #             only test Lean modules (lean-tests) are skipped. The `lean` job itself still runs
 #             when code=true (the Rust jobs need its build); with lean/ unchanged it restores
 #             main's build of the same sources and lake has nothing to do.
+# person=false nothing the person proof reads changed (benchmarks/optimization/person/, the
+#             library under lean/NoCompiler/, the Lake configuration, CI itself): job `person`
+#             (lake build Person.Targets.Function) is skipped.
 # An empty or unreadable diff counts as a change to everything.
 set -euo pipefail
 base=${1:?usage: changes.sh BASE}
 if ! files=$(git diff --name-only "$base"...HEAD) || [ -z "$files" ]; then
-  printf 'code=true\nlean=true\n'; exit 0
+  printf 'code=true\nlean=true\nperson=true\n'; exit 0
 fi
-code=false lean=false
+code=false lean=false person=false
 if printf '%s\n' "$files" | grep -qvE '(\.md$|^docs/)' || printf '%s\n' "$files" | grep -qE '^docs/audit/'; then
   code=true
 fi
 # The Lake build's inputs (lean/lakefile.toml: the `Examples` and `LeanExamples` srcDirs, the `deployExamples`
 # input_dir) and CI itself.
-if printf '%s\n' "$files" | grep -qE '^(lean/|examples/deploy/|examples/lean/|benchmarks/memory-safety/musl-rv64/lean/|\.github/|scripts/ci/)'; then
+if printf '%s\n' "$files" | grep -qE '^(lean/|examples/deployment/|examples/equivalence/|tests/regression/equivalence/|benchmarks/optimization/person/elf/|examples/lean/|benchmarks/memory-safety/musl-rv64/lean/|\.github/|scripts/ci/)'; then
   lean=true
 fi
-printf 'code=%s\nlean=%s\n' "$code" "$lean"
+if printf '%s\n' "$files" | grep -qE '^(benchmarks/optimization/person/|lean/NoCompiler/|lean/lakefile\.toml|lean/lake-manifest\.json|lean/lean-toolchain|\.github/|scripts/ci/)'; then
+  person=true
+fi
+printf 'code=%s\nlean=%s\nperson=%s\n' "$code" "$lean" "$person"

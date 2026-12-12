@@ -84,7 +84,7 @@ fn thumb_direct_call_across_files() {
     let directory = tempfile::tempdir().unwrap();
     let caller = directory.path().join("caller.s");
     let callee = directory.path().join("callee.s");
-    let source = include_str!("../../../tests/typed/corpus/thumb/direct_call.s");
+    let source = include_str!("../../../tests/corpus/typed/thumb/direct_call.s");
     let (declarations, code) = source.split_once(".syntax unified").unwrap();
     let (caller_sig, callee_sig) = declarations.split_once("#: fn inc [x]").unwrap();
     let (caller_code, callee_code) = code.split_once(".globl inc").unwrap();

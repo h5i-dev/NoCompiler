@@ -807,7 +807,7 @@ end
 
 /-! ## A hot-patched region alone
 
-The tool's hot patch with a stack zone (`nocompiler-rel l4 --stack-zone N`, a candidate jumping to
+The tool's hot patch with a stack zone (`nocompiler proof export --modules --stack-zone N`, a candidate jumping to
 `nc_fallback`): one hot-patched region `c`; the functions its body calls are the original's in both
 images (a region they contain is composed afterwards, by `totalRefine_trans`, from its own
 theorem on the patched file). -/

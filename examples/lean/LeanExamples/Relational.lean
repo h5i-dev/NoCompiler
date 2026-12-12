@@ -4,7 +4,7 @@ import NoCompiler.Tactic
 # Equivalence with a goal closed by hand
 
 **Proves**: `parity_l` (`mul a0, a0, a0; andi a0, a0, 1; ret`) and `parity_r` (`andi a0, a0, 1;
-ret`), examples/rel/goals/parity_{l,r}.s linked at 0x11120, are equivalent on `a0`: from every
+ret`), examples/equivalence/goals/parity_{l,r}.s linked at 0x11120, are equivalent on `a0`: from every
 entry state, whenever both return, they return the same `a0` with the same memory
 (`Rel.PartialEquiv`, the observation of the certificate `cert`).
 

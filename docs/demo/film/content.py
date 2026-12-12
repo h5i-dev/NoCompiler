@@ -6,8 +6,8 @@ screen is the code in the repo:
 - block faces: RISC-V assembly from examples/ (`asm_lines`);
 - source sheets: C and Rust from examples/ (`source_lines`);
 - the bench screen: the checker's output, as recorded in
-  examples/rust-typed/fixtures/borrowck_uaf/README.md and by running
-  `nocompiler equiv prove` on examples/rel/fixmath (see README.md);
+  examples/typed/rust/fixtures/borrowck_uaf/README.md and by running
+  `nocompiler equiv prove` on benchmarks/equivalence/fixmath (see README.md);
 - the engraving: the statement of `Fn.check_sound` in lean/.
 
 No bpy here: textures.py and scene.py both import it.
@@ -79,11 +79,11 @@ BUG_LINES = [  # rustc's code for the safe function, from the fixture's README
 BUG_DEALLOC, BUG_LW = 1, 2   # line indices
 
 # TFLite Micro's RoundingDivideByPOT: clang 15 -O3 and gpt-6.2-sol's rewrite
-# (examples/rel/tflm/README.md: 12 -> 8 instructions, 7.04 -> 5.03 modeled
+# (benchmarks/equivalence/tflm/README.md: 12 -> 8 instructions, 7.04 -> 5.03 modeled
 # cycles on the SiFive U74)
 RD = "rounding_divide_by_pot"
-O3_FILE = "examples/rel/tflm/rdpot_O3.s"
-AI_FILE = "examples/rel/tflm/rdpot_widened.s"
+O3_FILE = "benchmarks/equivalence/tflm/rdpot_O3.s"
+AI_FILE = "benchmarks/equivalence/tflm/rdpot_widened.s"
 
 
 def blocks():
@@ -94,12 +94,12 @@ def blocks():
     }
     # the workshop's everyday blocks: other functions from examples/
     generic = [
-        ("examples/rel/sum.s", "sum"),
-        ("examples/rel/alias_l.s", None),
-        ("examples/rel/copysum_l.s", None),
-        ("examples/rel/diamonds_l.s", None),
-        ("examples/rel/sumalign_l.s", None),
-        ("examples/rel/tflm/requant_O3.s", None),
+        ("examples/equivalence/sum.s", "sum"),
+        ("examples/equivalence/alias_l.s", None),
+        ("examples/equivalence/copysum_l.s", None),
+        ("examples/equivalence/diamonds_l.s", None),
+        ("examples/equivalence/sumalign_l.s", None),
+        ("benchmarks/equivalence/tflm/requant_O3.s", None),
     ]
     for i, (p, fn) in enumerate(generic):
         lines = asm_lines(p, fn)
@@ -114,17 +114,17 @@ def blocks():
 
 # ---------------------------------------------------------------- sheets
 
-RUST_BUG = source_lines("examples/rust-typed/fixtures/borrowck_uaf/src/main.rs",
+RUST_BUG = source_lines("examples/typed/rust/fixtures/borrowck_uaf/src/main.rs",
                         start="pub fn borrowck_soundness_bug", end="**alias")
 
 
 def sheets():
     s = {
         "rust": ("borrowck_uaf/src/main.rs", RUST_BUG + ["}"]),
-        "c0": ("fix16_mul.c", source_lines("examples/rel/fixmath/fix16_mul.c", start="fix16_t fix16_mul", limit=22)),
-        "c1": ("rdpot.c", source_lines("examples/rel/tflm/rdpot.c", start="rounding_divide_by_pot", limit=22)),
-        "c2": ("requant.c", source_lines("examples/rel/tflm/requant.c", start="MultiplyByQuantizedMultiplier", limit=22)),
-        "c3": ("set.rs", source_lines("examples/rust-typed/set.rs", start="fn ", limit=22)),
+        "c0": ("fix16_mul.c", source_lines("benchmarks/equivalence/fixmath/fix16_mul.c", start="fix16_t fix16_mul", limit=22)),
+        "c1": ("rdpot.c", source_lines("benchmarks/equivalence/tflm/rdpot.c", start="rounding_divide_by_pot", limit=22)),
+        "c2": ("requant.c", source_lines("benchmarks/equivalence/tflm/requant.c", start="MultiplyByQuantizedMultiplier", limit=22)),
+        "c3": ("set.rs", source_lines("examples/typed/rust/set.rs", start="fn ", limit=22)),
     }
     return s
 
@@ -147,7 +147,7 @@ def theorem():
 
 REJECT_CMD = [
     "$ nocompiler compile \\",
-    "    --manifest-path examples/rust-typed/fixtures/borrowck_uaf/Cargo.toml \\",
+    "    --manifest-path examples/typed/rust/fixtures/borrowck_uaf/Cargo.toml \\",
     "    --function borrowck_soundness_bug -o /tmp/borrowck_uaf",
 ]
 REJECT_OUT = [
@@ -156,7 +156,7 @@ REJECT_OUT = [
     ("red", "  the 4-byte access at q2"),
 ]
 
-# A real run in examples/rel/tflm (README.md, "What is real"); the timing is
+# A real run in benchmarks/equivalence/tflm (README.md, "What is real"); the timing is
 # the one that run printed.
 EQUIV_CMD = [
     "$ L=$(nocompiler equiv dev link rdpot_O3.s:rounding_divide_by_pot o3)",
@@ -170,7 +170,7 @@ EQUIV_OUT = [
     ("dim", "Lean: theorem widened_equiv :"),
     ("dim", "  PartialEquiv baseline (dom baseline) entry"),
     ("dim", "    widened (dom widened) entry pre ⟨[Reg.a0], 0⟩"),
-    ("dim", "  (examples/rel/tflm/rdpot_Proof.lean)"),
+    ("dim", "  (benchmarks/equivalence/tflm/rdpot_Proof.lean)"),
 ]
 
 if __name__ == "__main__":

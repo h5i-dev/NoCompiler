@@ -1,0 +1,6 @@
+  # Two instances of the conv entry data condition, over the head's unchanged shift array.
+  signed-word-range R SH, OD, -31, 31
+  fact R -31 <=s lw(M1, SH + 8 * j)
+  fact R lw(M1, SH + 8 * j) <=s 31
+  fact R -31 <=s lw(M1, SH + 8 * j + 4)
+  fact R lw(M1, SH + 8 * j + 4) <=s 31

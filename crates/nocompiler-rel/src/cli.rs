@@ -210,7 +210,7 @@ fn load_lemmas(f: &str, lean: bool) -> Result<Vec<rules::Lemma>, String> {
     Ok(lemmas)
 }
 
-/// `nocompiler-rel dev lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
+/// `nocompiler equiv dev lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
 /// alone, and print who vouches for each lemma.
 pub(crate) fn lemmas_cmd(args: LemmaArgs) -> ExitCode {
     let f = &args.file;
@@ -606,7 +606,7 @@ pub(crate) fn validate_prove_inputs(o: &prove::Opts, target: Target) -> Result<(
         }
         crate::thumb::outs(o)?;
     } else {
-        for (flag, regs) in [("--outs", &o.outs), ("--sext", &o.sext)] {
+        for (flag, regs) in [("--outs", o.outs_rv64()), ("--sext", o.sext.as_str())] {
             if !regs.is_empty() {
                 for reg in regs.split(',') {
                     prove::reg(reg).map_err(|error| format!("{flag}: {error}"))?;

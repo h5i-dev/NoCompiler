@@ -2,7 +2,7 @@ import NoCompiler.Deployment.InPlace
 import NoCompiler.Deployment.L2
 
 /-! In-place replacement (`Deployment.InPlace`) on the `verify --in-place` fixtures
-(examples/deploy/inplace_*.s): add3 in the 16-byte slot [0x100080, 0x100090), then unchanged code
+(examples/deployment/inplace_*.s): add3 in the 16-byte slot [0x100080, 0x100090), then unchanged code
 (`twice`) and data (`k`). Checked by the kernel: the replacement is the same file outside the slot,
 and its coupled handoffs (`coupled_inplace`) start with memories equal outside the slot; the files
 changing `k`, `twice`, or the entry are not the same outside the slot, and a slot that leaves out
@@ -14,11 +14,11 @@ open NoCompiler NoCompiler.Deployment
 
 def parse (b : ByteArray) : Elf := (parseElf 243 b).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 
-def eL : Elf := parse (elf_file "../../examples/deploy/rv64-inplace_l.elf")
-def eR : Elf := parse (elf_file "../../examples/deploy/rv64-inplace_r.elf")
-def eRodata : Elf := parse (elf_file "../../examples/deploy/rv64-inplace_rodata.elf")
-def eCode : Elf := parse (elf_file "../../examples/deploy/rv64-inplace_code.elf")
-def eEntry : Elf := parse (elf_file "../../examples/deploy/rv64-inplace_entry.elf")
+def eL : Elf := parse (elf_file "../../examples/deployment/rv64-inplace_l.elf")
+def eR : Elf := parse (elf_file "../../examples/deployment/rv64-inplace_r.elf")
+def eRodata : Elf := parse (elf_file "../../examples/deployment/rv64-inplace_rodata.elf")
+def eCode : Elf := parse (elf_file "../../examples/deployment/rv64-inplace_code.elf")
+def eEntry : Elf := parse (elf_file "../../examples/deployment/rv64-inplace_entry.elf")
 
 theorem same : eL.sameOutside eR 0x100080 0x100090 = true := by decide +kernel
 
@@ -78,9 +78,9 @@ open RelTests.InPlace (base input)
 def parse (b : ByteArray) : Elf :=
   (parseElfWith LinuxA64.pageRules 183 b).getD ⟨ByteArray.empty, linux4K, 0, 0, 0, 0, []⟩
 
-def eL : Elf := parse (elf_file "../../examples/deploy/a64-inplace_l.elf")
-def eR : Elf := parse (elf_file "../../examples/deploy/a64-inplace_r.elf")
-def eRodata : Elf := parse (elf_file "../../examples/deploy/a64-inplace_rodata.elf")
+def eL : Elf := parse (elf_file "../../examples/deployment/a64-inplace_l.elf")
+def eR : Elf := parse (elf_file "../../examples/deployment/a64-inplace_r.elf")
+def eRodata : Elf := parse (elf_file "../../examples/deployment/a64-inplace_rodata.elf")
 
 theorem same : eL.sameOutside eR 0x100080 0x100090 = true := by decide +kernel
 example : eL.sameOutside eRodata 0x100080 0x100090 = false := by decide +kernel

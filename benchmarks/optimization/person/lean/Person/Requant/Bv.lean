@@ -3,7 +3,7 @@ import Person.Requant.Tokens
 /-!
 # person requant: the path checker's goals by `bv_decide`, the product abstracted
 
-The goals of the requant pair (`examples/rel/goals/requant_fast.lem`) multiply two
+The goals of the requant pair (`benchmarks/optimization/person/requant/requant_fast.lem`) multiply two
 sign-extended 32-bit words (`m * (x <<< s)`). `bv_decide` on the 64 × 64 multiplier exceeds
 8 GB, so `rq_bv` replaces each such product by a fresh word `P` that keeps only what the goals
 need, proved once here (`prod_facts`, from `RqK.prod`):

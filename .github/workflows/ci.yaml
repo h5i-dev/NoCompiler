@@ -38,6 +38,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       lean: ${{ steps.diff.outputs.lean }}
+      person: ${{ steps.diff.outputs.person }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +51,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             scripts/ci/changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
           else
-            printf 'code=true\nlean=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'code=true\nlean=true\nperson=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
 
   # The Lean library, then everything that needs it, each on its own runner. One `core`
@@ -62,7 +63,7 @@ jobs:
   #   lean-tests     the other default Lake targets (TypedTests; GuideExamples), each with its
   #                  own build cache
   #   rel-tests      RelTests, and the statement audit, which reads its modules
-  #   negatives      tests/negative/cases.toml, beside rel-tests (needs only the lean artifact)
+  #   negatives      tests/regression/negative/cases.toml, beside rel-tests (needs only the lean artifact)
   #   rv-oracles     machine-model and typed-checker oracle tests, safety proof oracles
   #   rel-regressions  proof runtime, RV64 replacement and AArch64 inference regressions
   #   core           passes when all of the above passed (the old required check's name)
@@ -153,6 +154,38 @@ jobs:
           path: lean/.lake/build
           key: ${{ steps.lean.outputs.build-key }}
 
+  # The person benchmark's function-level theorems (Person.Targets.Function, the roots of
+  # benchmarks/optimization/person/statements.toml) on top of the `lean` job's build, when the
+  # person files or the library they import change (scripts/ci/changes.sh, `person`). The kernel
+  # scans (Person.Targets.Scans) and the program theorem stay local (person README).
+  person:
+    needs: [changes, lean]
+    if: needs.changes.outputs.person == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lean (elan and this job's cached build)
+        id: lean
+        uses: ./.github/actions/lean
+        with:
+          build-cache: person
+      - uses: actions/download-artifact@v4
+        with:
+          name: lean-build
+          path: ${{ runner.temp }}/lean-build
+      - run: scripts/ci/lean-build-artifact.sh unpack "$RUNNER_TEMP/lean-build"
+      - name: lake build Person.Targets.Function
+        id: lake
+        working-directory: lean
+        run: ../scripts/ci/lake.sh build Person.Targets.Function
+      - name: Save this job's Lean build
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.lake.outcome == 'success' && steps.lean.outputs.build-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: lean/.lake/build
+          key: ${{ steps.lean.outputs.build-key }}
+
   # RelTests, and the checks that read its modules: the statement audit runs Lean on
   # RelTests.* and NoCompiler.* statements; Lean negative cases are RelTests/TypedTests
   # modules whose kernel `example`s state the rejections (TypedTests: job lean-tests).
@@ -201,8 +234,8 @@ jobs:
         # (the crate's own unit tests are pure Rust and run in `test`)
         run: cargo run --locked --release -p nocompiler-audit -- statements
 
-  # tests/negative/cases.toml: semantic negatives must be rejected, positive controls accepted
-  # (tests/negative/README.md). Needs only the NoCompiler library from the lean job, so it runs
+  # tests/regression/negative/cases.toml: semantic negatives must be rejected, positive controls accepted
+  # (tests/regression/negative/README.md). Needs only the NoCompiler library from the lean job, so it runs
   # beside rel-tests. Lean cases are the modules the Lake builds of rel-tests and lean-tests build.
   negatives:
     needs: lean
@@ -563,7 +596,7 @@ jobs:
       - name: Recall (G8)
         run: |
           # only the portable fixtures: the system binaries are not gated here (--portable-only)
-          mapfile -t bins < <(jq -r '.binaries | to_entries[] | select(.value.portable) | "fixtures/build/" + .key' benchmarks/reverse-engineering/toolkit/bench-budget.json)
+          mapfile -t bins < <(jq -r '.binaries | to_entries[] | select(.value.portable) | "tests/fixtures/build/" + .key' benchmarks/reverse-engineering/toolkit/bench-budget.json)
           RUNS=1 SKIP=rizin OUT="$GITHUB_WORKSPACE/target/recall.json" ./benchmarks/reverse-engineering/toolkit/compare-tools.sh "${bins[@]}"
           ./benchmarks/reverse-engineering/toolkit/check-bench-budget.py "$GITHUB_WORKSPACE/target/recall.json" --portable-only --no-timing
 
@@ -653,7 +686,7 @@ jobs:
           if [ "$EVENT" != pull_request ] || [ "$FULL_LABEL" = true ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"; echo "full=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(crates/(nocompiler-frontend|nocompiler-typed|nocompiler-format|nocompiler-rel|nocompiler-cli)/|lean/|scripts/(ci/(typed-|lake\.sh|lean-build-artifact\.sh)|compile/)|examples/|benchmarks/memory-safety/(rust-crates/probes/|(musl-rv64|musl-a64|c-toy|rust-toy)/)|tests/typed/|Cargo\.lock$|\.github/workflows/ci\.yaml$|\.github/actions/)'; then
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(crates/(nocompiler-frontend|nocompiler-typed|nocompiler-format|nocompiler-rel|nocompiler-cli)/|lean/|scripts/(ci/(typed-|lake\.sh|lean-build-artifact\.sh)|compile/)|examples/|benchmarks/memory-safety/(rust-crates/probes/|(musl-rv64|musl-a64|c-toy|rust-toy)/)|tests/corpus/|Cargo\.lock$|\.github/workflows/ci\.yaml$|\.github/actions/)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -779,7 +812,7 @@ jobs:
   # purpose (`changes`, typed-plan), fails when any job failed or was cancelled.
   ci-ok:
     if: always()
-    needs: [changes, core, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
+    needs: [changes, core, person, thumb-oracles, check, macos, test, toolkit-gates, installer, rust-typed]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

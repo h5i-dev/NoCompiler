@@ -123,7 +123,7 @@ end ReplayWitness
             "--seed", "ld(M0, sp - 32) == 0", "--auto-witnesses",
         ]))
         elf = tmp / "linked.elf"
-        elf.write_bytes((ROOT / "examples/deploy/rv64-add3_l.elf").read_bytes())
+        elf.write_bytes((ROOT / "examples/deployment/rv64-add3_l.elf").read_bytes())
         artifacts.append(segment("Linked", ["--image", f"{elf}:0x100078:8"]))
         # Export a second copy against the original file, then change one
         # instruction in that file before Lean reads it for the binding.

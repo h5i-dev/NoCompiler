@@ -7,8 +7,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd)
 CHECKER=${CHECKER:-/mnt/scratch/ec2-user/target-nc-v/release/nocompiler-typed}
 files=$(grep -v '^#' "$HERE/functions.txt" | awk 'NF && $1 !~ /-/ {print $1}' | while read -r n; do
-  [ -f "$ROOT/examples/musl/$n.s" ] && echo "$ROOT/examples/musl/$n.s"; done)
-echo "== all base files"; "$CHECKER" link $files "$ROOT/examples/musl/malloc-free.s" ${CHECK_FLAGS:-} 2>&1 | grep -E '\[sig\]|\[recursion\]' || echo "no declaration mismatch, no recursion"
+  [ -f "$ROOT/benchmarks/memory-safety/musl-rv64/src/$n.s" ] && echo "$ROOT/benchmarks/memory-safety/musl-rv64/src/$n.s"; done)
+echo "== all base files"; "$CHECKER" link $files "$ROOT/benchmarks/memory-safety/musl-rv64/src/malloc-free.s" ${CHECK_FLAGS:-} 2>&1 | grep -E '\[sig\]|\[recursion\]' || echo "no declaration mismatch, no recursion"
 # Closed subset: drop rejected functions, then (repeatedly) functions declaring a dropped one.
 keep=$(for f in $files; do o=$("$CHECKER" check "$f" ${CHECK_FLAGS:-} 2>&1); case "$o" in *REJECTED*) ;; *) echo "$f";; esac; done)
 while :; do

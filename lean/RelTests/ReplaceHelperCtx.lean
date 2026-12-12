@@ -3,7 +3,7 @@ import RelTests.ReplaceRV64Facts
 import NoCompiler.Rel.Replacement.Context.RV64
 
 /-!
-Whole-program replacement with an **added helper** (P1-A item 4): `examples/rel/replace_helper_{l,r}.s`.
+Whole-program replacement with an **added helper** (P1-A item 4): `tests/regression/equivalence/replace_helper_{l,r}.s`.
 The candidate `f` saves `ra` in its frame (16 bytes below the caller's `sp`: the dead zone) and
 calls a new function `h`, placed right after it in free space. The region's right domain is
 `regionDR`: `f`'s code and `h`'s. The candidate's `f` and the helper are a closed typed program

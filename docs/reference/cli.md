@@ -138,10 +138,10 @@ nocompiler safe check memchr.s --object memchr.o
 ## Equivalence: `equiv prove` options
 
 ```sh
-nocompiler equiv check examples/rel/sum.s examples/rel/sum_endptr.s            # verdict
-nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s            # theorems
-nocompiler equiv prove examples/rel/copysum_l.s examples/rel/copysum_r.s --cert examples/rel/copysum.rel
-nocompiler equiv check examples/rel/sum.s examples/rel/sum_wrong.s             # why not equal
+nocompiler equiv check examples/equivalence/sum.s examples/equivalence/sum_endptr.s            # verdict
+nocompiler equiv prove examples/equivalence/sum.s examples/equivalence/sum_endptr.s            # theorems
+nocompiler equiv prove examples/equivalence/copysum_l.s examples/equivalence/copysum_r.s --cert examples/equivalence/copysum.rel
+nocompiler equiv check examples/equivalence/sum.s examples/equivalence/sum_wrong.s             # why not equal
 ```
 
 `equiv prove` writes a module stating `partial_equiv`. If both files carry signatures the type checker accepts, it also states `total_equiv`, and `total_equiv_left` when the candidate's signature asks no more than the original's ([equivalence](../specification/equivalence.md)).

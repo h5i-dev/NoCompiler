@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "Compiler hint artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
     --function buffer_ops::choose_suffix --function buffer_ops::bounded_word
     --function buffer_ops::bounded_read --function buffer_ops::fixed_store
     --function buffer_ops::stack_via_register)
@@ -35,7 +35,7 @@ if rg -q 'view_ptr|llvm_result' "$artifacts/baseline/current/annotated.s"; then
 fi
 
 target/release/nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
     --no-mir-hints --function buffer_ops::stack_after_register_setup \
     --artifacts "$artifacts/delayed-frame"
 jq -e '.functions["buffer_ops::stack_after_register_setup"].status == "proved"' \

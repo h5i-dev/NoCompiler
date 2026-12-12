@@ -20,7 +20,7 @@ use nocompiler_ir::ssa::{self, Location, Operand, SsaFunction, Value};
 use nocompiler_ir::{func, opt, stack};
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

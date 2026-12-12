@@ -73,7 +73,7 @@ const PREFIX: usize = 64 * 1024;
 const POISON: [u8; 4] = [0xff, b'9', 0x80, 0x00];
 
 fn corpus_dir() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then_some(d)
 }
 
@@ -344,7 +344,7 @@ fn the_real_corpus_is_self_consistent() {
     let seeds = seeds();
     if seeds.is_empty() {
         println!(
-            "nopanic gate: no fixtures/build; run scripts/toolkit/build-fixtures.sh. Skipped."
+            "nopanic gate: no tests/fixtures/build; run scripts/toolkit/build-fixtures.sh. Skipped."
         );
         return;
     }
@@ -377,7 +377,7 @@ fn the_real_corpus_is_self_consistent() {
 fn poison_runs_at_every_offset_do_not_panic_or_lie() {
     let seeds = seeds();
     if seeds.is_empty() {
-        println!("nopanic gate: no fixtures/build. Skipped.");
+        println!("nopanic gate: no tests/fixtures/build. Skipped.");
         return;
     }
     let opts = LoadOptions::default();
@@ -442,7 +442,7 @@ fn poison_runs_at_every_offset_do_not_panic_or_lie() {
 fn truncation_at_every_boundary_stops_cleanly() {
     let seeds = seeds();
     if seeds.is_empty() {
-        println!("nopanic gate: no fixtures/build. Skipped.");
+        println!("nopanic gate: no tests/fixtures/build. Skipped.");
         return;
     }
     let opts = LoadOptions::default();
@@ -532,7 +532,7 @@ impl Rng {
 fn random_mutation_finds_nothing_either() {
     let seeds = seeds();
     if seeds.is_empty() {
-        println!("nopanic gate: no fixtures/build. Skipped.");
+        println!("nopanic gate: no tests/fixtures/build. Skipped.");
         return;
     }
     let opts = LoadOptions::default();
@@ -817,7 +817,7 @@ fn a_macho_relocatable_layout_stays_inside_the_address_space() {
 fn symbol_at_adds_a_file_chosen_size_unchecked() {
     let opts = LoadOptions::default();
     let Some(dir) = corpus_dir() else {
-        println!("nopanic gate: no fixtures/build. Skipped.");
+        println!("nopanic gate: no tests/fixtures/build. Skipped.");
         return;
     };
     let Ok(full) = std::fs::read(dir.join("wide.x64.O2.o")) else {

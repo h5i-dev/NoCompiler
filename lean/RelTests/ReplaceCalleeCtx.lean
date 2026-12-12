@@ -3,7 +3,7 @@ import RelTests.ReplaceRV64Facts
 import NoCompiler.Rel.Replacement.Context.RV64
 
 /-!
-Whole-program replacement with an unchanged typed callee: `examples/rel/replace_call3_{l,r}.s`.
+Whole-program replacement with an unchanged typed callee: `tests/regression/equivalence/replace_call3_{l,r}.s`.
 `main` (typed, frame, loop, `ret`) calls the replaced `f`, `g` and the unchanged `h` (two
 arguments, a precondition `y ≤ 100`, its own frame: not a `leafSig` region). Every piece comes
 from a certificate checked by `decide +kernel`:

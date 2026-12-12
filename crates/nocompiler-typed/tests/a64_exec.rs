@@ -1117,8 +1117,8 @@ fn load(dir: &Path, file: &Path, tmp: &Path, bodies: bool) -> Result<Loaded, Str
 fn corpus_files() -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     let mut dirs = vec![
-        root().join("tests/typed/corpus/a64"),
-        root().join("tests/typed/corpus/musl-a64"),
+        root().join("tests/corpus/typed/a64"),
+        root().join("tests/corpus/typed/musl-a64"),
         root().join("examples/typed/a64"),
     ];
     if let Ok(extra) = std::env::var("NC_A64_EXEC_DIR") {
@@ -1348,7 +1348,7 @@ fn a64_tester_finds_the_known_holes() {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     let mut missed = Vec::new();
     for (sub, stem, name) in cases {
-        let dir = root().join("tests/typed/corpus").join(sub);
+        let dir = root().join("tests/corpus/typed").join(sub);
         let l = load(&dir, &dir.join(format!("{stem}.s")), tmp.path(), false).unwrap();
         send_code(&mut d, &l.img);
         let fr = l.rep.funcs.iter().find(|f| f.name == name).unwrap();

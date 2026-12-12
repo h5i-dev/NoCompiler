@@ -32,11 +32,7 @@ pub fn is_thumb(s: &Side) -> bool {
 /// The result registers: `--outs` in AAPCS32 names (`r0,r1`, `sp`, `lr`, `ip`, `fp`);
 /// RISC-V's default `a0` is `r0`.
 pub fn outs(o: &Opts) -> Result<Vec<u8>, String> {
-    let text = if o.outs == "a0" {
-        "r0"
-    } else {
-        o.outs.as_str()
-    };
+    let text = o.outs.as_deref().unwrap_or("r0");
     text.split(',')
         .filter(|x| !x.trim().is_empty())
         .map(|x| {
@@ -145,7 +141,7 @@ fn prove_cert(
     if o.kernel {
         let (main, ents) = crate::prove::split_table(cert)?;
         for (k, e) in ents.iter().enumerate() {
-            thms += &format!("def ref_{k} : List (Tm × Bool) × List Typed.Cert := {e}\n");
+            thms += &format!("def ref_{k} : List (Tm × Bool) × List Logic.Cert := {e}\n");
         }
         thms += &format!("\ndef cert : Cert := {main}\n\n");
         thms += "theorem tab_ok : TableOk cert.table := by nocompiler_table\n\

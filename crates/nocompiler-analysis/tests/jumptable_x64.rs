@@ -2,8 +2,8 @@
 //!
 //! The expectations below are transcribed from
 //!
-//!     llvm-objdump -d fixtures/build/dt-control.x64.O{1,2}
-//!     od -A x -t x8 -j 0x1b8 -N 0x110 fixtures/build/dt-control.x64.O{1,2}
+//!     llvm-objdump -d tests/fixtures/build/dt-control.x64.O{1,2}
+//!     od -A x -t x8 -j 0x1b8 -N 0x110 tests/fixtures/build/dt-control.x64.O{1,2}
 //!
 //! which is the point: a test that only compared recovery against recovery
 //! would have passed just as happily while every one of these switches went
@@ -102,7 +102,7 @@ const SWITCHES: &[Switch] = &[
 ];
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

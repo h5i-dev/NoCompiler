@@ -5,7 +5,7 @@ import NoCompiler.Rel.Replacement.RV64.Untyped
 /-!
 Whole-program replacement with **untyped shared code** (M4 (c), the shape of person: a static
 binary whose code outside the replaced region has no typed certificate):
-`examples/rel/replace_two_{l,r}.s`, `main`'s typed certificate unused. The shared code (`main`) is
+`tests/regression/equivalence/replace_two_{l,r}.s`, `main`'s typed certificate unused. The shared code (`main`) is
 compared row by row; its `ret` is a dynamic jump with a declared target (`CtxCertU.jt`: the
 caller's address `0x10000`, outside both programs). The region `f`, called from two sites, by
 its typed and rel certificates. What `main`'s typed certificate gave before is now the

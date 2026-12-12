@@ -33,7 +33,7 @@ const MAX_FALSE_RETURN: f64 = 0.95;
 const MAX_FALSE_RETURN_WITH_CALLERS: f64 = 0.60;
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

@@ -2,7 +2,7 @@ import RelTests.ReplaceMainCtx
 import NoCompiler.Rel.Replacement.Composition.SafeRV64
 
 /-!
-Safety beside equivalence for `RelTests/ReplaceMainCtx` (`examples/rel/replace_main_{l,r}.s`,
+Safety beside equivalence for `RelTests/ReplaceMainCtx` (`tests/regression/equivalence/replace_main_{l,r}.s`,
 `f` and `g` replaced): the candidate is memory safe under `main`'s permission, fault free and
 total, and totally refines the original (`ReplaceSafeRV64.safe_equiv`), on the same machine
 (`Step c Perm.top`), domain and contract as `replace_main`.
