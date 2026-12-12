@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Calls: the callee's parameters and `out` variables at the caller (instantiation and renaming).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -133,7 +134,7 @@ theorem upd_rename {θ : Subst} {S : STy} {g : Sig}
       List.getElem?_eq_getElem hi]
 
 /-- Translating fields to the caller's offsets preserves their memory meaning. -/
-theorem Cap.restoreFields_valid {T : TokEnv} {ι : Val} {F F' : TokFp} {m : Word → Byte}
+theorem _root_.NoCompiler.Typed.Cap.restoreFields_valid {T : TokEnv} {ι : Val} {F F' : TokFp} {m : Word → Byte}
     {held returned : Cap} {h r : BytesCap} {offset : Nat}
     (hh : held.kind = .bytes h) (hr : returned.kind = .bytes r)
     (hb : r.base.eval ι = h.base.eval ι + offset)
@@ -283,4 +284,4 @@ theorem Fn.afterBorrow_kind {S : STy} {g : Sig} {ρ : Subst} {ls : List (BytesCa
     c.cap.kind = .token t :=
   Fn.clearLent_kind (Fn.restoreBorrow_kind hk)
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

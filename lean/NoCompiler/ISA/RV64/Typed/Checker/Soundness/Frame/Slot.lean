@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Frames (Lemma 7): stores to and loads from the 8-byte save slots.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -153,4 +154,4 @@ theorem Fn.slotLoad_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} 
       simpa [loadVal, hfa] using h2) (by simp) (s.pc + 4)
   rwa [STy.addFacts_nil] at this
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

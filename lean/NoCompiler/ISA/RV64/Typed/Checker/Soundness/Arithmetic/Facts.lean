@@ -1,13 +1,14 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Base
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 The facts the ArithExt rules add hold for the values computed (comparisons, min/max, low
 bits, quotients, remainders, 0/1 tables, bounds, disjoint constants).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -283,4 +284,4 @@ theorem Fn.disjConst_sound {S S' : STy} {s : State} {ι : Val} {F : TokFp}
       · cases ha
     · cases ha
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

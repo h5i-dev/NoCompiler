@@ -17,7 +17,7 @@ dropped by `minimize`.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- An index expression as a term: each variable by a register that holds it (a typed register
     at the point, or the entry register of a register variable). -/

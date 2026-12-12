@@ -14,7 +14,7 @@ for `F` = `f`, `g` (namespaces renamed; the typed exports, which include `main`,
 -- re-checks everything against the decoded image. Do not edit.
 
 namespace RelTests.ReplaceMain.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -114,7 +114,7 @@ end RelTests.ReplaceMain.Left
 
 
 namespace RelTests.ReplaceMain.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -217,11 +217,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceMain.Left in
 def sigL : Typed.Sig := sig_f
 open RelTests.ReplaceMain.Left in
-def fnL : Typed.Fn := fn_f
+def fnL : ISA.RV64.Typed.Fn := fn_f
 open RelTests.ReplaceMain.Right in
 def sigR : Typed.Sig := sig_f
 open RelTests.ReplaceMain.Right in
-def fnR : Typed.Fn := fn_f
+def fnR : ISA.RV64.Typed.Fn := fn_f
 def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x00913023#32, 0x00200493#32, 0x020000ef#32, 0x024000ef#32, 0xfff48493#32, 0xfe049ae3#32, 0x00013483#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry
@@ -274,11 +274,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.ReplaceMain.Left in
 def sigL : Typed.Sig := sig_g
 open RelTests.ReplaceMain.Left in
-def fnL : Typed.Fn := fn_g
+def fnL : ISA.RV64.Typed.Fn := fn_g
 open RelTests.ReplaceMain.Right in
 def sigR : Typed.Sig := sig_g
 open RelTests.ReplaceMain.Right in
-def fnR : Typed.Fn := fn_g
+def fnR : ISA.RV64.Typed.Fn := fn_g
 def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x00913023#32, 0x00200493#32, 0x020000ef#32, 0x024000ef#32, 0xfff48493#32, 0xfe049ae3#32, 0x00013483#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0x00151513#32, 0x00008067#32, 0x00350513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry

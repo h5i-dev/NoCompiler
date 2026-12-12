@@ -15,12 +15,12 @@ private theorem rvSumBound (extra : Bool) :
     codeCheck (rvSumElf extra) (if extra then rvSumR else rvSumL) = true := by
   cases extra <;> decide +kernel
 
-private def rvSumLeftTyped : Typed.Fn :=
+private def rvSumLeftTyped : ISA.RV64.Typed.Fn :=
   { RelTests.SumTotal.Left.fn_sum with entry := leftBase }
 
 private theorem rvSumLeftSafe (T : Typed.TokEnv) :
-    Typed.Meets rvSumL (body rvSumL) leftBase T rvSumLeftTyped.sig :=
-  Typed.Fn.check_sound_leaf rvSumLeftTyped rvSumL T (by decide +kernel) rfl
+    ISA.RV64.Typed.Meets rvSumL (body rvSumL) leftBase T rvSumLeftTyped.sig :=
+  ISA.RV64.Typed.Fn.check_sound_leaf rvSumLeftTyped rvSumL T (by decide +kernel) rfl
 
 private theorem rvSumPreserve (C : Rel.Cut) (cr : List (Nat × Rel.Tm))
     (a b : Rel.Side) (ρ : Rel.Env) (uL uR : State) (tr : List Event)
@@ -44,12 +44,12 @@ private theorem rvSumPreserve (C : Rel.Cut) (cr : List (Nat × Rel.Tm))
     apply NoCompiler.Rel.Gen.pin_none
     decide
 
-private def rvSumRightTyped : Typed.Fn :=
+private def rvSumRightTyped : ISA.RV64.Typed.Fn :=
   { RelTests.SumTotal.Right.fn_sum_endptr with entry := rightBase }
 
 private theorem rvSumRightSafe (T : Typed.TokEnv) :
-    Typed.Meets rvSumR (body rvSumR) rightBase T rvSumRightTyped.sig :=
-  Typed.Fn.check_sound_leaf rvSumRightTyped rvSumR T (by decide +kernel) rfl
+    ISA.RV64.Typed.Meets rvSumR (body rvSumR) rightBase T rvSumRightTyped.sig :=
+  ISA.RV64.Typed.Fn.check_sound_leaf rvSumRightTyped rvSumR T (by decide +kernel) rfl
 
 set_option maxHeartbeats 0 in
 /-- Apply the relational certificate to independently loaded sum functions. -/

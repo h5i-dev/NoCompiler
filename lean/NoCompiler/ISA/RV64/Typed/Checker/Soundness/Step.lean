@@ -6,7 +6,8 @@ open NoCompiler.Logic
 One instruction at a time (the proof's Lemmas 2, 3, 5, 6): the type after an
 instruction, as the checker computes it, holds of the state after it.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -80,13 +81,14 @@ theorem setFrom_fresh (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) (S : STy)
     fun y hy => setFrom_below (by omega)⟩
   exact Nat.lt_of_lt_of_le (hprot y hy) h2
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
-theorem STy.addFacts_nil (S : STy) : S.addFacts [] = S := by simp [STy.addFacts]
+theorem _root_.NoCompiler.Typed.STy.addFacts_nil (S : STy) : S.addFacts [] = S := by simp [STy.addFacts]
 
 /-- A register gets an exact type. -/
 theorem Inv.exact {S : STy} {s : State} {ι : Val} {F : TokFp} (hI : Inv f T P s0 ι0 S s ι F)
@@ -114,4 +116,4 @@ theorem Inv.any (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S : STy} {s : 
     have := v.isLt
     rcases hp with rfl | rfl <;> simp [Constr.holds, Constr.eval, Constr.lt, hx] <;> omega
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

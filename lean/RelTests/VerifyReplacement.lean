@@ -15,7 +15,7 @@ set_option maxHeartbeats 0
 
 
 namespace RelTests.VerifyReplacement.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `sum` (Safe) -/
 def sig_sum : Sig :=
@@ -63,7 +63,7 @@ end RelTests.VerifyReplacement.Left
 
 
 namespace RelTests.VerifyReplacement.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `sum_endptr` (Safe) -/
 def sig_sum_endptr : Sig :=
@@ -112,11 +112,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.VerifyReplacement.Left in
 def sigL : Typed.Sig := sig_sum
 open RelTests.VerifyReplacement.Left in
-def fnL : Typed.Fn := fn_sum
+def fnL : ISA.RV64.Typed.Fn := fn_sum
 open RelTests.VerifyReplacement.Right in
 def sigR : Typed.Sig := sig_sum_endptr
 open RelTests.VerifyReplacement.Right in
-def fnR : Typed.Fn := fn_sum_endptr
+def fnR : ISA.RV64.Typed.Fn := fn_sum_endptr
 def codeL : Code := ⟨0x11120#64, #[0x00000613#32, 0x00058c63#32, 0x00053683#32, 0x00c68633#32, 0xfff58593#32, 0x00850513#32, 0xfe0598e3#32, 0x00060513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry
@@ -167,7 +167,7 @@ theorem linked_R : DR = [(0x11120, 36)] := by rfl
           (replacementObs fnL.sig).Eq s sL sR) := by
       have heR := replacementEntry (eR := eR) replacement_domain heL
       have hpR := sigWeaker_sound replacement_pre hpL eR
-      have safeR := Typed.Fn.check_sound_leaf fnR codeR T chkR rfl (by decide) a (s.setPc eR) heR hpR
+      have safeR := ISA.RV64.Typed.Fn.check_sound_leaf fnR codeR T chkR rfl (by decide) a (s.setPc eR) heR hpR
       obtain ⟨runs, doneL, doneR, obs⟩ := equiv_of_typed_left chkL chkR rfl rfl
         (by decide) (by decide) rel_equiv pre_ok uni_ok replacement_pre s a heL hpL
         heR

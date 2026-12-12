@@ -51,7 +51,7 @@ abbrev Seg.Total {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop} (g : Seg E
 
 /-- The entry condition of a typed region: `sp` 16-aligned, `ra` 4-aligned and outside the region,
     and the original's precondition (the conclusion of `EntryHypM`). -/
-def typedPre (fL : Typed.Fn) (T : Typed.TokEnv) (l : RV64Mixed.State) : Prop :=
+def typedPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (l : RV64Mixed.State) : Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
     ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
@@ -61,7 +61,7 @@ variable {E imgL imgR Z}
 /-- **The segment certificate of a typed region**, from the region's checks (both sides typed,
     the rel certificate observing every register with no stack zone, the candidate reading no
     memory) and the region words bound in both images: `regionSeg` and `regionSegM`. -/
-def typedSeg {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+def typedSeg {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -79,7 +79,7 @@ def typedSeg {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     exact this
 
 /-- A typed region's original run exists (the left function's totality from its typed check). -/
-theorem typedSeg_total {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem typedSeg_total {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -100,14 +100,14 @@ theorem typedSeg_total {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.T
   obtain ⟨a', runF, _⟩ := totL.run
   exact ⟨_, run_lift (E := E) hbL l runF⟩
 
-@[simp] theorem typedSeg_D {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+@[simp] theorem typedSeg_D {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry) :
     (typedSeg (E := E) (Z := Z) T hc ht ho hz hfp hbL hbR hdom hent).D = regionDL fL [] := rfl
 
-@[simp] theorem typedSeg_e {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+@[simp] theorem typedSeg_e {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -129,7 +129,7 @@ tensors, as ConvPerChannel's would have, fits. -/
 /-- **The region segment, fixed width, the candidate reading memory outside `Z`**: `regionSeg`
     with `noFpR` replaced by `hrd`, the candidate's permission at the entry reading no byte of
     `Z`. -/
-theorem regionSegRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Prop}
+theorem regionSegRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word → Prop}
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
@@ -166,7 +166,7 @@ variable {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop}
 
 /-- The entry condition of a typed region whose candidate reads memory: `typedPre`, with the
     candidate's readable bytes for the same signature argument missing `Z`. -/
-def typedPreRd (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : RV64Mixed.State) :
+def typedPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : RV64Mixed.State) :
     Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
@@ -175,7 +175,7 @@ def typedPreRd (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : RV
 
 /-- **The segment certificate of a typed region whose candidate reads memory outside `Z`**: as
     `typedSeg` without `noFpR`; the entry condition `typedPreRd` carries the read condition. -/
-def typedSegRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+def typedSegRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -200,7 +200,7 @@ def typedSegRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     exact ⟨{ r with integer := r2 }, run_lift hbR r hr2, agm_iff.mpr ⟨ag2, hfl.trans hfr⟩⟩
 
 /-- A typed region's original run exists (reading candidate). -/
-theorem typedSegRd_total {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem typedSegRd_total {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -223,7 +223,7 @@ theorem typedSegRd_total {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed
 
 /-- A memory-free candidate (`noFpR`) satisfies the read condition for every `Z`: `typedPre`
     gives `typedPreRd`, so `typedSegRd` covers every region `typedSeg` covers. -/
-theorem typedPreRd_of_noFp {fL fR : Typed.Fn} {T : Typed.TokEnv} (hfp : noFpR fR = true)
+theorem typedPreRd_of_noFp {fL fR : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} (hfp : noFpR fR = true)
     {l : RV64Mixed.State} (h : typedPre fL T l) : typedPreRd fL fR T Z l := by
   obtain ⟨h1, h2, h3, a, ha⟩ := h
   exact ⟨h1, h2, h3, a, ha, fun y hy => absurd hy (readable_noFp hfp T a l.integer y)⟩
@@ -250,17 +250,17 @@ def RegionEq (cL cR : Code) (D : Dom) (e : Word)
         ∃ r', Core.Run (stepOf cR) (inDom D) r r' ∧ NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z l' r'
 
 /-- The typed signature precondition as an entry condition (independent of `Z`). -/
-def sigPre (fL : Typed.Fn) (T : Typed.TokEnv) (_ : Word → Prop) (s : NoCompiler.State) : Prop :=
+def sigPre (fL : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (_ : Word → Prop) (s : NoCompiler.State) : Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s
 
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
-def sigPreRd (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRd (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
 
 /-- A typed region's checks give its region equivalence (memory-free candidate). -/
-theorem regionEq_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem regionEq_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
@@ -273,7 +273,7 @@ theorem regionEq_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.T
   exact this
 
 /-- A typed region's checks give its region equivalence (candidate reading outside `Z`). -/
-theorem regionEq_typedRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem regionEq_typedRd {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
@@ -341,7 +341,7 @@ theorem Seg.ofEq_total {cL cR : Code} {D : Dom} {e : Word}
     (Seg.ofEq (E := E) (Z := Z) h hbL hbR).e = e := rfl
 
 /-- `typedPre` is `eqPre` of the signature precondition. -/
-theorem eqPre_sigPre {fL : Typed.Fn} {T : Typed.TokEnv} {l : RV64Mixed.State} :
+theorem eqPre_sigPre {fL : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {l : RV64Mixed.State} :
     eqPre (regionDL fL []) (sigPre fL T) Z l ↔ typedPre fL T l := Iff.rfl
 
 end
@@ -482,7 +482,7 @@ theorem refineMM (hdisj : Disjoint E imgL imgR Z gs)
 /-! ## Typed regions -/
 
 /-- H-entry of a typed region is A's `EntryHypM`. -/
-theorem entryHyp_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem entryHyp_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -495,7 +495,7 @@ theorem entryHyp_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.T
 
 /-- One region: `refineMM` on the single typed region gives `refineM`'s conclusion for the
     relation with one region (a check that the generalization specializes back). -/
-theorem refineMM_one {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem refineMM_one {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)

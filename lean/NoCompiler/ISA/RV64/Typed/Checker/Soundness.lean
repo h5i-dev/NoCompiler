@@ -8,9 +8,10 @@ open NoCompiler.Logic
 /-
 The soundness theorem of the Lean checker (Theorems A–C for the
 functions milestone 1 accepts): a function the checker accepts meets its signature,
-⟦σ⟧ in the total sense (`Typed.Meets`).
+⟦σ⟧ in the total sense (`ISA.RV64.Typed.Meets`).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv}
 
@@ -231,7 +232,7 @@ theorem Fn.instr_spec {c : Code} {k : Nat} {S0 : STy} (hS0 : f.tyAt k = some S0)
   | none => cases h
   | some i => exact ⟨S0, i, hS0, rfl, h⟩
 
-theorem Sig.Post_setPc {σ : Sig} {ι : Val} {F : TokFp} {s0 s : State} (pc : Word)
+theorem _root_.NoCompiler.Typed.Sig.Post_setPc {σ : Sig} {ι : Val} {F : TokFp} {s0 s : State} (pc : Word)
     (h : σ.Post T ι F s0 s) : σ.Post T ι F s0 (s.setPc pc) := by
   obtain ⟨ι', F', h1, h2, h3, h4, h5, h6⟩ := h
   exact ⟨ι', F', h1, by simpa [Sig.RegsHave] using h2, h3, by simpa using h4, h5, h6⟩
@@ -597,4 +598,4 @@ theorem Fn.check_soundP_leaf (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = t
     unfold Fn.check at h; simp only [Bool.and_eq_true] at h; exact h.1.1
   exact f.check_soundP c T h (fun k hk => f.pcOf_mem (Fn.structOk_spec hso) hk) (by simp [hnc])
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

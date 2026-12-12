@@ -17,7 +17,8 @@ permissions, the successor's pc) comes from the lowering's correspondence
 (`NoCompiler.Machine.Transfer.checkInstruction_sound`); only the abstract domain's own transfers are proved
 here (`Typed/Sound/CtlFlow.lean`).
 -/
-namespace NoCompiler.Typed.CtlFlow
+namespace NoCompiler.ISA.RV64.Typed.CtlFlow
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 open NoCompiler.Machine
 
@@ -261,4 +262,4 @@ def Fn.flowOk (f : Fn) (R : Rules) (k : Nat) (S : STy) (i : Instr) : Bool :=
     (transfer f R).check ops ⟨S, f.pcOf k⟩ fun q =>
       f.pcOf (Fn.indexOf f q.pc) == q.pc && f.edge (some k) q.S (Fn.indexOf f q.pc)
 
-end NoCompiler.Typed.CtlFlow
+end NoCompiler.ISA.RV64.Typed.CtlFlow

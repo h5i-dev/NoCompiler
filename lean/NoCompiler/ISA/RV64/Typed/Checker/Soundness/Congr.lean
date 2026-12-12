@@ -8,9 +8,14 @@ open NoCompiler.Logic
 Changing the valuation where a type does not look: fresh variables (above `maxVar`)
 can be set freely without disturbing the invariant.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
-namespace STy
+end NoCompiler.ISA.RV64.Typed
+
+/- Lemmas on the shared `STy` keep its namespace (dot notation). -/
+namespace NoCompiler.Typed.STy
+open NoCompiler.ISA.RV64.Typed
 
 theorem regsMaxVar_le (S : STy) : S.toTy.regsMaxVar ≤ S.maxVar := by
   unfold maxVar Typed.Ty.regsMaxVar; omega
@@ -30,11 +35,14 @@ theorem le_maxVar_slot {S : STy} {p : Nat × IExpr} (hp : p ∈ S.slots) : p.2.m
 theorem le_maxVar_cap {S : STy} {c : HCap} (hc : c ∈ S.caps) : capMaxVar c ≤ S.maxVar := by
   unfold maxVar; have := foldr_max_le capMaxVar _ c hc; omega
 
-end STy
+end NoCompiler.Typed.STy
+
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed
 
 
 /-- A capability's meaning depends only on the variables it mentions. -/
-theorem Cap.congr {T : TokEnv} {ι ι' : Val} {F : TokFp} {c : HCap}
+theorem _root_.NoCompiler.Typed.Cap.congr {T : TokEnv} {ι ι' : Val} {F : TokFp} {c : HCap}
     (h : ∀ x ≤ STy.capMaxVar c, ι x = ι' x) :
     (∀ x, c.cap.fp ι F x ↔ c.cap.fp ι' F x) ∧ (∀ m, c.cap.valid T ι F m ↔ c.cap.valid T ι' F m) := by
   have hg : c.cap.guard.eval ι = c.cap.guard.eval ι' :=
@@ -99,4 +107,4 @@ theorem Inv.congr {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S :
     exact ⟨h1, h3, h2.of_eq (IExpr.eval_congr_max
       (fun x hx => (h x (Nat.le_trans hx (STy.le_maxVar_slot hp'))).symm))⟩
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

@@ -6,7 +6,8 @@ open NoCompiler.Logic
 Lemma 8.3, the caller's side: what a callee may write (the ranges and tokens lent to it,
 and its own stack), so what stays unchanged in the caller's capabilities and slots.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -62,9 +63,10 @@ theorem Fn.callee_writes (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
     rw [stack_mem_iff s1 g.stack (by omega) z, hsp1] at hm
     exact ⟨hm.2, (stack_mem_iff s0 _ hK z).2 ⟨by omega, by omega⟩⟩
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -203,4 +205,4 @@ theorem Fn.kept_cap (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {Ft : 
     intro p hp hrw e
     exact hl p hp e hrw
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

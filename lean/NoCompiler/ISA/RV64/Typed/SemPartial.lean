@@ -212,7 +212,8 @@ theorem VerifiedImgP.call {Dg D : Dom} {entry : Word} {sp : Spec α} {P : Perm}
   ReachP.bind (hg.frame a s he hpre n) (sp.callContract_holds a he hP).loans hD
     (fun m s' ⟨⟨_, hd⟩, hm⟩ => k m s' hd hm)
 
-namespace Typed
+namespace ISA.RV64.Typed
+open NoCompiler.Typed
 
 /-- ⟦σ⟧, partial: the function at `entry` meets its signature except for termination. -/
 def MeetsP (c : Code) (D : Dom) (entry : Word) (T : TokEnv) (σ : Sig) : Prop :=
@@ -221,6 +222,6 @@ def MeetsP (c : Code) (D : Dom) (entry : Word) (T : TokEnv) (σ : Sig) : Prop :=
 theorem Meets.toP {c : Code} {D : Dom} {entry : Word} {T : TokEnv} {σ : Sig}
     (h : Meets c D entry T σ) : MeetsP c D entry T σ := VerifiedImg.toP h
 
-end Typed
+end ISA.RV64.Typed
 
 end NoCompiler

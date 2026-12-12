@@ -31,7 +31,7 @@ def C : CtxCert where
 
 def rets : List Word := [0x11138]
 
-def rs : List (Typed.Fn × Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
+def rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
 
 theorem ctx_ok : ctxOk C rets cL cR = true := by decide +kernel
 

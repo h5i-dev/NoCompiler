@@ -36,14 +36,14 @@ def RegionEqVZO (cL cR : Code) (DL DR : Dom) (eL eR : Word)
             (RV64.Lower.view l') (RV64.Lower.view r')
 
 /-- The typed precondition with the candidate's readable bytes (at its entry `eR`) outside `Z`. -/
-def sigPreRdVO (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRdVO (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a (s.setPc fR.entry)).readable y → ¬ Z y
 
 /-- **A typed region's checks give its out-of-place region equivalence with the certificate's
     stack zone.** -/
-theorem regionEqVZO_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem regionEqVZO_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall) :
     RegionEqVZO cL cR (regionDL fL []) (regionDR fR []) fL.entry fR.entry (sigPreRdVO fL fR T)

@@ -22,7 +22,7 @@ Soundness: `Fn.check_sound_leaf_assuming`; each residual is a hypothesis of the 
 proved, so nothing is assumed in the result (standard axioms only).
 -/
 namespace LeanExamples.Residual
-open NoCompiler NoCompiler.Typed Examples.SumCorrect NoCompiler.Logic
+open NoCompiler NoCompiler.Typed Examples.SumCorrect NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- What point 6 still decides without search (the record's facts give these). -/
 def oks6 : List Constr := [.dvd 8 ⟨0, [(1, 1)]⟩, .le ⟨-1, [(1, 2)]⟩ ⟨0, [(1, 0)]⟩,

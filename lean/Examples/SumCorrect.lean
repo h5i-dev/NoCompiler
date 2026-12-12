@@ -30,7 +30,7 @@ done:   mv   a0, a2             # 0x101c
   `sum_safe`: the checker supplies safety, termination and the point types. Symbolic segments
   connect the Lean predicates at the loop head and epilogue to the machine code.
 -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace Examples.SumCorrect
 

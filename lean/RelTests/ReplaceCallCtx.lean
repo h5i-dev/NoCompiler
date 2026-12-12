@@ -38,13 +38,13 @@ def C : CtxCert where
 
 def rets : List Word := [0x11134]
 
-def rs : List (Typed.Fn × Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
+def rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
 
 /-- The unchanged function `f` calls, typed on the original image. -/
-def sh : List Typed.Fn := [Left.fn_g]
+def sh : List ISA.RV64.Typed.Fn := [Left.fn_g]
 
 /-- The same function, typed on the candidate image. -/
-def add : List Typed.Fn := [Right.fn_g]
+def add : List ISA.RV64.Typed.Fn := [Right.fn_g]
 
 theorem ctx_ok : ctxOk C rets cL cR = true := by decide +kernel
 

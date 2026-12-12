@@ -6,7 +6,8 @@ open NoCompiler.Logic
 Lemma 3 (branches): the facts the checker adds on each edge of a branch hold of the
 state that takes that edge. Lemma 1 (representatives) for `u(e)` and `s(e)`.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -153,4 +154,4 @@ theorem Fn.branch_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S : ST
         try simp only [Bool.not_false, Bool.not_true, decide_eq_true_eq, decide_eq_false_iff_not] at h
         omega
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

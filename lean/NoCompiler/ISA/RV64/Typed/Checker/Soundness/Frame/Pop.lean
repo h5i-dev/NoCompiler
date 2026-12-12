@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Frames (Lemma 7): the epilogue `addi sp, sp, F`.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -201,4 +202,4 @@ theorem Fn.frameMid_core (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
     · exact .inr (.inr ⟨Fr, hfr, rfl, hp0, hF0⟩)
     · exact .inl rfl
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

@@ -8,7 +8,7 @@ set_option maxHeartbeats 0
 
 
 namespace RelTests.SumTotal.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `sum` (Safe) -/
 def sig_sum : Sig :=
@@ -57,7 +57,7 @@ end RelTests.SumTotal.Left
 
 
 namespace RelTests.SumTotal.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `sum_endptr` (Safe) -/
 def sig_sum_endptr : Sig :=
@@ -116,11 +116,11 @@ open NoCompiler NoCompiler.Rel
 open RelTests.SumTotal.Left in
 def sigL : Typed.Sig := sig_sum
 open RelTests.SumTotal.Left in
-def fnL : Typed.Fn := fn_sum
+def fnL : ISA.RV64.Typed.Fn := fn_sum
 open RelTests.SumTotal.Right in
 def sigR : Typed.Sig := sig_sum_endptr
 open RelTests.SumTotal.Right in
-def fnR : Typed.Fn := fn_sum_endptr
+def fnR : ISA.RV64.Typed.Fn := fn_sum_endptr
 def codeL : Code := ⟨0x11120#64, #[0x00000613#32, 0x00058c63#32, 0x00053683#32, 0x00c68633#32, 0xfff58593#32, 0x00850513#32, 0xfe0598e3#32, 0x00060513#32, 0x00008067#32]⟩
 def DL : Dom := [(fnL.entry, 4 * fnL.size)]
 def eL : Word := fnL.entry

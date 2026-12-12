@@ -35,8 +35,8 @@ theorem agz_inplace {elfL elfR : Elf} {inL inR : Linux.Input} {chL chR : LinuxRV
     rw [hr]
 
 section
-variable {C : CtxCertU} {cL cR : Code} {rs : List (Typed.Fn × Typed.Fn × Cert)}
-  {sh add : List Typed.Fn} {M : Code → State → State → Prop} {e0 : Word}
+variable {C : CtxCertU} {cL cR : Code} {rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert)}
+  {sh add : List ISA.RV64.Typed.Fn} {M : Code → State → State → Prop} {e0 : Word}
 
 /-- **In-place whole-program replacement from the Linux handoff**: two files equal outside
     `[lo, hi)`, coupled handoffs with the same auxiliary vector, the Bool checks of untyped

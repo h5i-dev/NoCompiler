@@ -8,7 +8,8 @@ footprint) or new ones (one of the callee's exit capabilities: a returned token 
 capability), each new one inside a held capability that went to the callee. From that,
 separation, the stack bound and the permission bound of the invariant hold again.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -62,4 +63,4 @@ theorem caps_after {S : STy} {s : State} {ι : Val} {Ft : TokFp} (hI : Inv f T P
       obtain ⟨r1, r2⟩ := hI.perm h hmh z hfz
       exact ⟨r1, fun _ => r2 hxh⟩
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

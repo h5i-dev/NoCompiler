@@ -6,7 +6,8 @@ open NoCompiler.Logic
 Frames (Lemma 7, S3/S4), geometry: what frameDeclOk says, the save slots' bytes, inFrame by
 numbers.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -102,7 +103,7 @@ theorem Fn.inFrame_full {Fr : Frame} (hfr : f.frame = some Fr) {d : Nat} {x : Wo
   exact ⟨rfl, Fr, hfr, rfl, rest⟩
 
 /-- What `slotOk` says, with the slot's offset from the full frame's `sp`. -/
-theorem Frame.slotOk_spec {Fr : Frame} {K : Nat} (hg : FrameGeom Fr K) {d k : Nat}
+theorem _root_.NoCompiler.Typed.Frame.slotOk_spec {Fr : Frame} {K : Nat} (hg : FrameGeom Fr K) {d k : Nat}
     (h : Fr.slotOk d k = true) :
     Fr.size ≠ 0 ∧ (d = Fr.size ∨ (Fr.pre ≠ 0 ∧ d = Fr.pre)) ∧ d ≤ Fr.size ∧
       k + (Fr.size - d) ∈ Fr.slots ∧ k + 8 ≤ d := by
@@ -148,4 +149,4 @@ theorem inFrame_iff {Fr : Frame} (hfr : f.frame = some Fr) (hF0 : Fr.size ≠ 0)
   · rintro ⟨hx, r, hr, h1, h2⟩
     refine ⟨Fr, hfr, rfl, hF0, r, hr, ?_, ?_⟩ <;> rw [diff_toNat _ _ (by rw [hB]; exact hx), hB] <;> omega
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

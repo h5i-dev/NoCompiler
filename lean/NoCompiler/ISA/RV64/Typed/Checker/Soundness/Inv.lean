@@ -2,15 +2,20 @@ import NoCompiler.Typed.Soundness.State
 import NoCompiler.ISA.RV64.Typed.Checker
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 The invariant of a checked function (the proof's D6, I1–I8, for frameless functions
 without calls), and Lemma 4: subtyping carries it along an edge.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
-namespace STy
+end NoCompiler.ISA.RV64.Typed
+
+/- Lemmas on the shared `STy` keep its namespace (dot notation). -/
+namespace NoCompiler.Typed.STy
+open NoCompiler.ISA.RV64.Typed
 /-- A register's recorded type holds of it. -/
 theorem reg_hasInt {ι : Val} {S : STy} {s : State} (hr : ∀ p ∈ S.regs, HasInt ι (s.reg p.1) p.2)
     {r : Reg} {e : IExpr} (h : S.reg r = some e) : HasInt ι (s.reg r) e := by
@@ -19,7 +24,10 @@ theorem reg_hasInt {ι : Val} {S : STy} {s : State} (hr : ∀ p ∈ S.regs, HasI
   · rename_i h0; cases h; subst h0; simp [State.reg, HasInt]
   · exact hr _ (lookup_mem h)
 
-end STy
+end NoCompiler.Typed.STy
+
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed
 
 /-- `x` is in one of the frame's address-taken ranges, the frame being allocated at depth
     `d` (the proof's `A`; empty at depth 0). -/
@@ -116,4 +124,4 @@ theorem Inv.sub {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S S' 
 
 
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

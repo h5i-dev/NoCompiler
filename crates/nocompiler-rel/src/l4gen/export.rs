@@ -204,7 +204,7 @@ pub(crate) fn source(ns: &str, b: &Bound, typed: Option<&TypedPart>) -> Result<S
     if let Some(t) = typed {
         let _ = writeln!(
             s,
-            "/-- The candidate's words. -/\n{}\nopen {ns}.Left in\ndef fnL : Typed.Fn := fn_{f}\nopen {ns}.Right in\ndef fnR : Typed.Fn := fn_{f}\n",
+            "/-- The candidate's words. -/\n{}\nopen {ns}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{f}\nopen {ns}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{f}\n",
             t.code_r,
             f = t.fname
         );

@@ -34,7 +34,7 @@ impl PartialLeaf {
         Self {
             theorem: format!("{prefix}meets_{id}"),
             expected_type: format!(
-                "(T : NoCompiler.Typed.TokEnv) → NoCompiler.Typed.MeetsP {module}.code \
+                "(T : NoCompiler.Typed.TokEnv) → NoCompiler.ISA.RV64.Typed.MeetsP {module}.code \
                  [({record}.entry, 4 * {record}.size)] {record}.entry T {module}.sig_{id}"
             ),
             body,
@@ -210,7 +210,7 @@ fn rv64_shared(module_text: &str) -> Result<&str, String> {
 fn rv64_cert_input(module_text: &str, module: &str) -> Result<String, String> {
     let shared = rv64_shared(module_text)?;
     Ok(format!(
-        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed\nopen NoCompiler.Logic\n"
+        "{shared}end {module}\n\nopen {module}\nopen NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed\nopen NoCompiler.Logic\n"
     ))
 }
 
@@ -254,7 +254,7 @@ mod partial_audit_tests {
         }
         let shared = r#"
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 namespace Audit
 def code : Code := ⟨0x1000#64, #[0x00008067#32]⟩
 def otherCode : Code := ⟨0x1000#64, #[0x0000006f#32]⟩
@@ -285,7 +285,7 @@ def fn_leaf : Fn := {
             ("4 * Audit.fn_leaf.size", "8"),
             ("] Audit.fn_leaf.entry", "] 0x1004"),
             ("Audit.sig_leaf", "Audit.otherSig"),
-            ("Typed.MeetsP", "Typed.Meets"),
+            ("ISA.RV64.Typed.MeetsP", "ISA.RV64.Typed.Meets"),
         ] {
             let statement = leaf.expected_type.replace(expected, wrong);
             assert_ne!(statement, leaf.expected_type);

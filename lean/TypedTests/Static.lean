@@ -7,7 +7,7 @@ open NoCompiler.Logic
     `auipc`'s literal then meets `ℓ` in the solver, so the access is allowed; with the address
     as the capability's base after the entry (the export's pinned point types) the field is
     read too (`fn42` below). -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Static
 

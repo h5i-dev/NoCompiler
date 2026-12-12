@@ -595,7 +595,7 @@ impl L4Isa for Rv64Isa {
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : Typed.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : ISA.RV64.Typed.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : ISA.RV64.Typed.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,
@@ -632,7 +632,7 @@ proof replaces it).\n-/\n\
         format!(
             "theorem left_ok : fnL.check codeL = true := by {dec}\n\n\
 theorem left_leaf : (fnL.check codeL && fnL.callees.isEmpty && !fnL.sig.isPartial &&\n    (cert.uniOkL fnL || (fnR.callees.isEmpty && cert.uniOkWith fnL fnR))) = true := by\n  rw [left_ok]; {dec}\n\n\
-theorem right_ok : Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by {dec}\n\n\
+theorem right_ok : ISA.RV64.Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by {dec}\n\n\
 theorem rel_ok : checkV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =\n    true := by\n  {dec}\n\n\
 {sig_pre}\n\
 theorem sig_ok : sigPreOk2 fnL.sig fnR.sig cert.pre = true ∧ sigWeaker fnL.sig fnR.sig = true ∧\n    fnR.sig.memFree = true := by\n  refine ⟨sig_pre, ?_, ?_⟩ <;> {dec}\n\n\

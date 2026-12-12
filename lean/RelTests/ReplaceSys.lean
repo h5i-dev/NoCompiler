@@ -14,7 +14,7 @@ certificate `F.cert`).
 -- re-checks everything against the decoded image. Do not edit.
 
 namespace RelTests.ReplaceSys.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -82,7 +82,7 @@ def prog : List Fn := [fn_f, fn_main]
 end RelTests.ReplaceSys.Left
 
 namespace RelTests.ReplaceSys.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -156,9 +156,9 @@ def codeL : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x01c000ef#32
 def codeR : Code := ⟨0x11120#64, #[0xff010113#32, 0x00113423#32, 0x01c000ef#32, 0x00051663#32, 0x05d00893#32, 0x00000073#32, 0x00813083#32, 0x01010113#32, 0x00008067#32, 0x00a50533#32, 0x00008067#32]⟩
 
 open RelTests.ReplaceSys.Left in
-def fnL : Typed.Fn := fn_f
+def fnL : ISA.RV64.Typed.Fn := fn_f
 open RelTests.ReplaceSys.Right in
-def fnR : Typed.Fn := fn_f
+def fnR : ISA.RV64.Typed.Fn := fn_f
 
 def cert : Cert := { outs := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], zone := 0, fuel := 4096, search := false, table := [],   pre := [],   cuts := [] }
 

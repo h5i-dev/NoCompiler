@@ -13,7 +13,7 @@ step of the run the typed theorem gives). It is about the machine code itself; n
 replaces the program.
 -/
 namespace LeanExamples.Functional
-open NoCompiler NoCompiler.Typed Examples.SumCorrect NoCompiler.Logic
+open NoCompiler NoCompiler.Typed Examples.SumCorrect NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 theorem sum_safe_and_correct (T : TokEnv) :
     Meets code D fn.entry T sig ∧

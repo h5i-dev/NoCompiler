@@ -29,7 +29,7 @@ theorem eq (T : Typed.TokEnv) :
   have hra : (l.reg Reg.ra + (0 : BitVec 12).signExtend 64) &&& ~~~1 = l.reg Reg.ra := by
     have h0 : l.reg Reg.ra + (0 : BitVec 12).signExtend 64 = l.reg Reg.ra := by
       simp
-    rw [h0]; exact NoCompiler.Typed.and_not_one_of_aligned _ hral
+    rw [h0]; exact NoCompiler.ISA.RV64.Typed.and_not_one_of_aligned _ hral
   have hin : ∀ (s : State) (p : Word), s.exit = none → s.pc = p → Machine.Dom.mem ([(0x10009c, 12)] : Dom) p →
       inDom ([(0x10009c, 12)] : Dom) s := fun s p hx hp hm => ⟨hp ▸ hm, hx⟩
   have hout : ¬ inDom ([(0x10009c, 12)] : Dom) ((l.setReg 10 (l.reg 10 + 3)).setPc (l.reg 1)) :=

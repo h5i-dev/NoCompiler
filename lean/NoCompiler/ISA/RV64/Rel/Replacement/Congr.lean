@@ -166,16 +166,16 @@ theorem run_congrZ {c : Code} {P : Perm} {Z : Word → Prop} {D : Dom} {Q : Stat
 
 /-! ## Regions -/
 
-theorem regionChecks_meetsR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {add sh : List Typed.Fn}
+theorem regionChecks_meetsR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {add sh : List ISA.RV64.Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) (T : Typed.TokEnv) :
-    Typed.Meets cR (regionDR fR add) fR.entry T fR.sig := by
+    ISA.RV64.Typed.Meets cR (regionDR fR add) fR.entry T fR.sig := by
   simp only [regionChecks, Bool.and_eq_true] at hc
   obtain ⟨⟨⟨⟨⟨_, hP⟩, _⟩, _⟩, _⟩, _⟩ := hc
-  have hm : (fR.entry, fR.sig, regionDR fR add) ∈ Typed.Prog.env [] (add ++ [fR]) := by
+  have hm : (fR.entry, fR.sig, regionDR fR add) ∈ ISA.RV64.Typed.Prog.env [] (add ++ [fR]) := by
     rw [env_append]; exact List.mem_cons_self ..
-  exact Typed.Prog.check_sound_closed (T := T) hP _ hm
+  exact ISA.RV64.Typed.Prog.check_sound_closed (T := T) hP _ hm
 
-theorem regionChecks_preR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {add sh : List Typed.Fn}
+theorem regionChecks_preR {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {add sh : List ISA.RV64.Typed.Fn}
     (hc : regionChecks cL cR fL fR X add sh = true) {T : Typed.TokEnv}
     {a : Logic.Val × Typed.TokFp} {l : State} (h : fL.sig.Pre T a.1 a.2 l) :
     fR.sig.Pre T a.1 a.2 l := by
@@ -185,8 +185,8 @@ theorem regionChecks_preR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {add sh :
 
 /-- At a region entry fitting the table (every register agreeing, `ra` one of the known return
     addresses), the candidate's entry facts. -/
-theorem entryR_of_fits {C : CtxCert} {rets : List Word} {N : Nat} {fL fR : Typed.Fn} {X : Cert}
-    {add sh : List Typed.Fn} (hf : regionFitsC C N fL fR X add sh = true) {l : State}
+theorem entryR_of_fits {C : CtxCert} {rets : List Word} {N : Nat} {fL fR : ISA.RV64.Typed.Fn} {X : Cert}
+    {add sh : List ISA.RV64.Typed.Fn} (hf : regionFitsC C N fL fR X add sh = true) {l : State}
     (kv : KHolds ((C.toCtx rets).kv l.pc) (RV64.Lower.view l) ∧
       NoCompiler.Rel.Replacement.KIn ((C.toCtx rets).kvIn l.pc) (RV64.Lower.view l))
     (hpc : l.pc = fL.entry) (hx : l.exit = none) (hsp : aligned (l.reg 2) 16) :

@@ -17,7 +17,7 @@ uses `exploreSegment` and `segment_refine` for local transitions, and
 composition is induction on the left run's remaining length.
 -/
 namespace RelTests.UnrollTwo
-open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 def entry : Word := 0x1000
 private def headPC : Word := 0x1008
