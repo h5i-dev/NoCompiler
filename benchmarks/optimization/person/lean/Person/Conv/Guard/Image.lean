@@ -12,7 +12,7 @@ structures above the frames (`Hyp`), the guard false and the entry aligned (H-en
 the guard and the trampoline run to `0x8d3ec`, and so does the original's first instruction from
 `0x8d3e8`; the two ends agree on every register but `t0..t6` and on memory outside the 104 bytes
 below the entry `sp`. The two checker runs (`Person.Conv.Guard.ImageMisaligned`/`Al`) by cases on the
-alignment, as `Person.ConvGuard.guard_false`; the runs' existence from `runsWith`.
+alignment; the runs' existence from `runsWith`.
 -/
 
 namespace Person.ConvGuard

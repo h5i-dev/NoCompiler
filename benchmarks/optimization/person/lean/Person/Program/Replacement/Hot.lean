@@ -17,7 +17,7 @@ hot patch entered at `0x8d3e8` (`Dc`: the jump and the new segment), run inside 
 behaviour:
 - `FastEquiv`: with the guard true, the patch's run matches the original's (P/V's `fast_equiv`);
 - `GuardFalseM`: with the guard false, the patch reaches the trampoline and the original's body
-  runs from there (`Person.ConvGuard.guard_false`, transferred to the image's addresses).
+  runs from there (`Person.ConvGuard.guard_false_img`).
 
 `Hyp` (the structures the guard reads lie above its frame: the call site's layout) is part of the
 hot region's entry precondition `Prc`, so it is among the entry obligations (`hentryc`).

@@ -1,13 +1,10 @@
-import Person.Conv.Guard.Misaligned
-import Person.Conv.Guard.Aligned
+import Person.Conv.Guard.Code
 
-/-! # The hot patch with the guard false is a jump to the fallback
+/-! # The guard's conditions
 
-`guard_false`: entered with the original's arguments, the wrapper + `nc_conv_guard`
-(`guard_left.s`) ends as the direct jump to `nc_fallback` (`guard_right.s`) does, whenever the
-guard fails: the same exit, every register but `t0..t6`, and memory outside the 112 bytes below
-the entry `sp`. It is the two checker runs `Person.Conv.Guard.Misaligned` / `Person.Conv.Guard.Aligned` put
-together by cases on the alignment.
+The two guard certificates (`certMis`: some pointer misaligned; `certAl`: every pointer aligned
+and the guard's result 0) share their entry facts; `Person.Conv.Guard.Image` checks both at the
+image's addresses and puts them together by cases on the alignment (`guard_false_img`).
 
 - `Hyp`: the structures the guard reads (`params`, `input_shape`, `filter_shape`,
   `output_shape`) lie above the patch's and guard's frames `[sp - 112, sp)`, without wrapping:
@@ -34,33 +31,5 @@ def Guard (s : State) : Prop :=
 
 theorem mis_pre : certMis.pre = hypT ++ [.bnot alignedT] := by native_decide
 theorem al_pre : certAl.pre = hypT ++ [alignedT, okZeroT] := by native_decide
-
-theorem obs_eq : certMis.obs = certAl.obs := by
-  have h1 : certMis.outs = certAl.outs := by native_decide
-  have h2 : certMis.zone = certAl.zone := by native_decide
-  simp only [Cert.obs, h1, h2]
-
-/-- With the guard false, the patch behaves as the jump to the fallback. -/
-theorem guard_false :
-    PartialEquiv codeL DL eL codeR DR eR (fun s => Hyp s ∧ ¬ Guard s) certAl.obs := by
-  intro s sL sR hpc hent ⟨hh, hg⟩ hL hR
-  by_cases ha : alignedT.B (entryEnv s) = true
-  · refine partial_equiv_Al s sL sR hpc hent (fun f hf => ?_) hL hR
-    rw [al_pre] at hf
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hf
-    rcases hf with hf | rfl | rfl
-    · exact hh f hf
-    · exact ha
-    · cases h : okZeroT.B (entryEnv s)
-      · exact absurd ⟨ha, h⟩ hg
-      · rfl
-  · rw [← obs_eq]
-    refine partial_equiv_Mis s sL sR hpc hent (fun f hf => ?_) hL hR
-    rw [mis_pre] at hf
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hf
-    rcases hf with hf | rfl
-    · exact hh f hf
-    · show (!(alignedT.B (entryEnv s))) = true
-      simpa using ha
 
 end Person.ConvGuard
