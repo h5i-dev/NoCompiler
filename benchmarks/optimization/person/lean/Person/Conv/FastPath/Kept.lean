@@ -227,7 +227,7 @@ theorem noDst_tp_R : noDst cRc 4 = true := by native_decide
 theorem vret_keep : ∀ q : NoCompiler.Reg, Person.ConvHotExit.Vret (some q) = true →
     q ∈ Person.ConvReorder.keepE ∨ q = 0 ∨ q = 3 ∨ q = 4 := by native_decide
 
-open NoCompiler.ISA.RV64.Rel.Gen (FinalFrom) in
+open NoCompiler.Rel.Gen (FinalFrom) in
 /-- **The returns' agreement is the region's observation**: `FinalFrom` (`keepE`, 2400 bytes below
     the entry `sp`) on two runs from `s` without an `ecall` gives `ObsC` for `Vret` and 2400. -/
 theorem obs_of_final {Pr : (Word → Prop) → State → Prop} {s l' r' : State}

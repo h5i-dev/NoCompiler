@@ -16,7 +16,7 @@ stores, all outside the buffer (checked), keep their values on top of it, so loa
 still resolve them.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 /-- A store chain over `X` in place of its innermost memory. -/
 def rebase (X : Tm) : Tm → Tm

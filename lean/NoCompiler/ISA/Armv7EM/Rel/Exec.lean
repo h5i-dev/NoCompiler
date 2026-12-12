@@ -3,7 +3,6 @@ import NoCompiler.Rel.Checker.Gen.MicroOp
 import NoCompiler.Rel.Symbolic.MicroOp.Expr
 import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.Rel.Checker.Gen.Check
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # ARMv7E-M / Thumb-2 symbolic execution for `NoCompiler.ISA.RV64.Rel.Gen`

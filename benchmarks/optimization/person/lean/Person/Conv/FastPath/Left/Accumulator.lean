@@ -3,7 +3,7 @@ import NoCompiler.Rel.Summary.JumpValues
 
 /-! L's sum jump's result is `accL` (sign-extended), given its pins and its memory on the rows. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
 
 /-- L's sum step. -/
 def gL : Tm := .rwop .mulw (.rwop .addw (.var 37) (.ld .lb (.mvar 1) (.rop .add (.var 34) (.var 32))))

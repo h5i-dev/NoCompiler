@@ -10,7 +10,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! R's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 abbrev SR : Spec := { Person.ConvReorder.BCI.R.right with hints := Person.ConvReorder.RC.hints }
 

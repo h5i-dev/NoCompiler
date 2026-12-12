@@ -5,7 +5,7 @@ namespace RelTests.ThumbTypedReplacement
 
 open NoCompiler NoCompiler.Deployment NoCompiler.Armv7em
 open NoCompiler.Deployment.BareMetal.Thumb.BootPrefix.Fixture
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 set_option maxRecDepth 32000
 

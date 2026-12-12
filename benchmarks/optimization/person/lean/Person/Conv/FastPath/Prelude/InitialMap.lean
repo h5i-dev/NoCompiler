@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
 namespace PersonInitialMap
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)

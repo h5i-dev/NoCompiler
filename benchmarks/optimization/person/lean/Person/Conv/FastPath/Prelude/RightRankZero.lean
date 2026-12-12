@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.InitialMap
 /-! Close the rank arithmetic at the candidate's first cell once the
 cut's saved slots and buffer contents are identified by the replay. -/
 namespace Person.Fast.RightRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
 
 abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
@@ -81,7 +81,7 @@ theorem inv_of_first_cut {w : Nat → Word} {ρ : Env} {v : State}
 end Person.Fast.RightRankZero
 
 namespace Person.Fast.RightRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
 open PersonInitialMap (Ready RankZero MapEntry RepackedHead Packed J)
 

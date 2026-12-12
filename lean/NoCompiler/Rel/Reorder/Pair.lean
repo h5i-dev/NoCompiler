@@ -10,7 +10,7 @@ them outside out ∪ zone (`agreeR`). This discharges `reorder_check`'s per-cell
 (`pair_sound`), giving the rule from checker runs alone (`reorder_full`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 def relPath (L : Lab) (P : Path) : Path := P.map fun q => (Tm.relabel L q.1, q.2)
 

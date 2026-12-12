@@ -52,7 +52,7 @@ theorem LaunchCertificate.Ready.start {prof : Profile} {bytes : ByteArray}
   check_after_boot ⟨side.parsed, side.boardOk⟩ side.bound side.address ready.replay
     side.bootProtected side.typed side.registered ready.entry ready.pre ready.protectedCode
 
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen in
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 /-- Two firmware images and the shared check of their independently loaded bodies. -/
 structure ReplacementCertificate (prof : Profile) (left right : ByteArray) where
   original : LaunchCertificate prof left
@@ -74,7 +74,7 @@ theorem ReplacementCertificate.flashUnchanged {prof : Profile} {left right : Byt
     flashByte p.original.image a = flashByte p.candidate.image a :=
   sameOutside_sound p.sameFlash a outside
 
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen in
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 /-- From the two cold-reset states, match every finished candidate body run with an
 original run. The checked relation measures each body's memory effects relative
 to its own loaded entry memory. -/

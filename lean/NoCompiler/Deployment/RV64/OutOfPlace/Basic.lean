@@ -250,7 +250,6 @@ open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks reg
   outsAll agree_of_obs run_regs0)
 open NoCompiler.Deployment.RV64
 open NoCompiler.Deployment.RV64.MultiRegion
-open NoCompiler.Deployment.RV64.OutOfPlace
 
 /-- Check that `img` holds a 4-byte RV64 unconditional jump `jal x0, off` at `fromPc` targeting
     the 2-aligned address `toPc`. -/
@@ -668,7 +667,6 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.AArch64.Elf
 open NoCompiler.Deployment.AArch64.Scan
-open NoCompiler.Deployment.RV64.OutOfPlace
 
 /-- Check that `img` holds a 4-byte AArch64 unconditional branch `b off` at `fromPc` targeting
     `toPc`. -/

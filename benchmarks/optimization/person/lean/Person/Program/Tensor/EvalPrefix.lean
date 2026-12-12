@@ -128,7 +128,7 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
 #print axioms ordinary_target_of_indirect
 
 section HelperCalls
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 private def prepCode (call : HelperCall) : Code :=
   ⟨call.code.base, call.code.words.extract 0 (call.code.words.size - 1)⟩

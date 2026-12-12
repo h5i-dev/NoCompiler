@@ -10,7 +10,7 @@ finished run from it ends with a0 = `uL 0` (its contract, `rqL_sem`), the matche
 with a0 = `uR 110` (`rqR0_sem`), and the region equivalence says the two a0 agree.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.ISA.RV64.Rel.Replacement.Context
   NoCompiler.Deployment.RV64
 
 /-- requant's precondition on its arguments (the signature's `where`). -/

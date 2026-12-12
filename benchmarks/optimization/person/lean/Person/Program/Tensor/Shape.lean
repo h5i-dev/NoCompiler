@@ -12,12 +12,12 @@ open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 section NodeOutput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def outputCode : Code :=
   ⟨0x909b4, #[0x0085b583#32, 0x20b645b3#32, 0x0045a583#32, 0xffff7317#32]⟩
@@ -249,7 +249,7 @@ end NodeOutput
 
 section NodeInput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def inputCode : Code := ⟨0x9097c, #[0x0005b583#32, 0x0005a683#32, 0x00062713#32,
   0x00d626b3#32, 0x0016c693#32, 0x00d766b3#32, 0x00069c63#32, 0x20b645b3#32,

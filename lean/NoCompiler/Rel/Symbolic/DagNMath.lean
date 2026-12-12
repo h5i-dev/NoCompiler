@@ -8,7 +8,6 @@ numbers), a low part folded back into its sum (`srl_fold`, `and_fold`), the disj
 (`or_eq_add`), and the carry of an addition of two sums of words (`carry_ovf`).
 -/
 namespace NoCompiler.ISA.RV64.Rel.DagN
-open NoCompiler.Rel
 open NoCompiler
 
 /-- The sum of a list of words, modulo 2^64. -/

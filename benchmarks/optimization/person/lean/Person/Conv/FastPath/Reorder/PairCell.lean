@@ -22,7 +22,7 @@ route reads the symbolic end directly. -/
 
 namespace Person.Fast.PairCellReorder
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PairCell Person.ConvNest Person.ConvLinks Person.ConvCmp
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvHot (Drc)

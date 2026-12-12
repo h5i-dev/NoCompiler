@@ -221,7 +221,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
 #print axioms register_conv_returns
 
 namespace RegisterTemp
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x8b8b8, #[0xff010113#32, 0x00113423#32, 0x0008e5b7#32,
   0xe4858593#32, 0x0008e637#32, 0x16c60613#32]⟩
@@ -569,7 +569,7 @@ theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
     by rw [invoked, State.setPc_exit, State.setReg_exit, active]⟩
 
 namespace SelectedNode
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x89ee8, #[0x038a3d03#32, 0x028d2503#32, 0x01951663#32, 0x030d0513#32, 0x0140006f#32, 0x000d8593#32, 0x0d100613#32, 0x00a66663#32, 0x21756533#32, 0x00053583#32, 0x04043983#32, 0x00098e63#32, 0x0009b503#32, 0x01053603#32, 0x00098513#32, 0x000600e7#32, 0x00050a93#32, 0x0080006f#32, 0x00000a93#32]⟩
 def domain : Dom := [(0x89ee8, 60), (0x89f30, 4)]

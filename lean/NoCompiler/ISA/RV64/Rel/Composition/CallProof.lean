@@ -9,7 +9,6 @@ check stack alignment, return-link alignment/exclusion, writable stack frames, a
 read/write loans using the same decidable checkers and soundness theorems below.
 -/
 namespace NoCompiler.ISA.RV64.Rel
-open NoCompiler.Rel
 
 /-- Decidable check that one region in `available` covers `need`. -/
 def coversRegion (available : List Region) (need : Region) : Bool :=

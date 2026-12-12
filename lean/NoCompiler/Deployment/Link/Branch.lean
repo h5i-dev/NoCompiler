@@ -6,7 +6,6 @@ comes from a caller's address map. The checker must establish both actual
 successors, including fallthrough, from the decoded instructions. -/
 
 namespace NoCompiler.Deployment.Link.Branch
-open NoCompiler.Rel
 
 structure Corresponds (maps : Word → Word → Prop) (L R : Code)
     (l r : Word) (op : BrOp) (rs1 rs2 : Reg)

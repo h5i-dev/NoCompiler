@@ -8,7 +8,7 @@ certificate's `dec`, with its `sep` facts and nonlinear hints). Then the memory 
 the start memory outside the zone and the cells (`unitWrites_sound`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 /-- `a = b` as a condition. -/
 def eqT (a b : Tm) : Tm := .br .beq a b

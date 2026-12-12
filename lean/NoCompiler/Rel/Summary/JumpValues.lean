@@ -6,7 +6,7 @@ What a jump's result is in terms of the head: its pinned variables (`pinOk`, che
 the end's path) and its memory (stores into the stack frame over a head memory, `stackSt`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen
 
 section
 variable (J : SumSpec)

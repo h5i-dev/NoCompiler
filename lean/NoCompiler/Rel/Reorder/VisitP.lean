@@ -6,7 +6,7 @@ state (e.g. a return-address alignment that the cut does not pin). The visit geo
 the spec's; only the segments must preserve `P`.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {S : Spec}

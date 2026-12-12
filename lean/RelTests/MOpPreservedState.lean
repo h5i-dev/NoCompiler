@@ -3,7 +3,7 @@ import NoCompiler.ISA.Armv7EM.Rel.Main
 
 namespace RelTests.MOpPreservedState
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen
 
 private def running (s : Armv7em.State) : Prop := s.halted = false
 

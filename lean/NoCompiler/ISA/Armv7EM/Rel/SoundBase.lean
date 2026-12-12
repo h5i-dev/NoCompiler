@@ -1,7 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Rel.Exec
 import NoCompiler.ISA.Armv7EM.Rel.Spec
 import NoCompiler.Rel.Checker.Gen.Sound
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Foundations for ARMv7E-M symbolic step soundness

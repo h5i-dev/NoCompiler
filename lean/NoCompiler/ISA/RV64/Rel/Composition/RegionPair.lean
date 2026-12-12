@@ -90,7 +90,7 @@ theorem byteCapAt_disjoint {sig : Sig} {i j : Nat} {b c : BytesCap}
   · exact ⟨c.region ι, by simp [Cap.regions, Constr.eval], hy⟩
 
 namespace RegionPair
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair
+open NoCompiler.Rel
 
 def Holds (pair : RegionPair) (sigL sigR : Sig) (valL valR : Val) (memL memR : Mem) : Prop :=
   ∃ capL capR, byteCapAt sigL pair.left = some capL ∧ byteCapAt sigR pair.right = some capR ∧
@@ -662,7 +662,7 @@ structure CopyWindows where
   srcDstSize : (srcL.region valL).size = (dstL.region valL).size
 
 namespace CopyWindows
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair NoCompiler.ISA.RV64.Rel.RegionPair.CopyWindows
+open NoCompiler.Rel
 
 variable (W : CopyWindows)
 
@@ -741,7 +741,7 @@ structure CopyLoop where
   activeR : Nat
 
 namespace CopyLoop
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.RegionPair NoCompiler.ISA.RV64.Rel.RegionPair.CopyLoop
+open NoCompiler.Rel
 
 variable (K : CopyLoop)
 

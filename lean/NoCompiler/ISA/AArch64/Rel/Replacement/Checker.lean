@@ -11,7 +11,7 @@ AArch64's use of the ISA-generic replacement adapter (`NoCompiler.ISA.RV64.Rel.G
 - The relational part is `regionRefines_of_gen` itself, since `A64.Rel.checkV` is `NoCompiler.ISA.RV64.Rel.Gen.checkWith`.
 -/
 namespace NoCompiler.ISA.AArch64.Rel.Replacement.Checker
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel NoCompiler.Rel.Gen
 open NoCompiler NoCompiler.A64 NoCompiler.A64.Rel
 
 /-- A typed `Exec` under a permission is an `Exec` of the generic checker's AArch64 machine. -/

@@ -6,7 +6,7 @@ set_option maxHeartbeats 2500000
 namespace Person.Fast
 
 namespace PersonEndpointUse
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvFinal Person.ConvHot PersonFullUse
 
 /-- A concrete-PC postcondition can use the Lean-computed set of checked endpoints. -/

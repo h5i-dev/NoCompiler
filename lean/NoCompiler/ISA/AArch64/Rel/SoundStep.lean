@@ -1,7 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.Exec
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 import NoCompiler.Rel.Checker.Gen.Sound
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 The AArch64 symbolic step represents the machine step (`sym_sound`): AArch64 as a machine of the

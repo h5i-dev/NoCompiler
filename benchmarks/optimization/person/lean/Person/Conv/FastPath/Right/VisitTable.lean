@@ -4,7 +4,7 @@ import Person.Conv.Arithmetic.RightVisit
 
 /-! The R table's entries, by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem memR (f : Tm) (h : (f ∈ SR.C.facts) = True := by native_decide) : f ∈ SR.C.facts := by
   rw [h]; trivial

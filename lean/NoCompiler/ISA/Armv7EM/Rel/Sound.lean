@@ -14,7 +14,7 @@ namespace NoCompiler.Armv7em.Rel
 
 open NoCompiler
 open NoCompiler.Rel
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen
 
 /-! ## Arithmetic & IT helpers -/
 
