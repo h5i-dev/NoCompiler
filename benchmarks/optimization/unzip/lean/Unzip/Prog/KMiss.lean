@@ -11,7 +11,7 @@ address is `page + off`: the kernel checks that it and the bytes after it miss c
 other loads.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replace NoCompiler.A64.Lower
+open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.A64.Lower
 
 attribute [local instance] IsaLowering.decR
 

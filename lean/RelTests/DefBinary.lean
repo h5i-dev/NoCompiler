@@ -1,10 +1,10 @@
-import NoCompiler.Rel.Replacement.Mixed.Elf.DefBinary
+import NoCompiler.Deployment.RV64.Elf.DefBinary
 
 /-! Tests of `def_binary` (NoCompiler/Rel/Replacement/Mixed/DefBinary.lean): a function by its
 symbol and by an address range, bound to the ELF file in the kernel; the untrusted SHA-256
 against known values; and the refusals. -/
 namespace RelTests.DefBinary
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.DefBinary
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64.Elf.DefBinary
 
 -- FIPS 180-2 test vectors.
 #guard sha256 "abc".toUTF8 ==
@@ -17,7 +17,7 @@ def_binary add3 from "../../examples/deployment/rv64-add3_l.elf"
 
 example : add3.entry = 0x100078#64 := rfl
 example : add3.dom = [(0x100078#64, 8)] := rfl
-example : ReplaceMixed.bindB add3.img add3.code = true := add3.binding
+example : NoCompiler.Deployment.RV64.bindB add3.img add3.code = true := add3.binding
 example : add3.elfSha256 =
     "cd2fa86d9a9c313f468e197bd84d42d46f19810eec7ad7955b1239ff353d3d93" := rfl
 
@@ -25,7 +25,7 @@ example : add3.elfSha256 =
 def_binary add3At from "../../examples/deployment/rv64-add3_l.elf" at 0x100078 size 8
 
 example : add3At.code = add3.code := rfl
-example : ReplaceMixed.bindB add3At.img add3At.code = true := add3At.binding
+example : NoCompiler.Deployment.RV64.bindB add3At.img add3At.code = true := add3At.binding
 
 -- AArch64 (examples/deployment/a64-inplace_l.elf): the deployment binding (`Image.parse` + `rvBind`).
 def_binary a64add3 from "../../examples/deployment/a64-inplace_l.elf" at 0x100080 size 16

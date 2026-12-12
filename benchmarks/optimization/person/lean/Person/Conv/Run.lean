@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 /-! # Running straight code and loops of a linked RV64 image, by hand
 

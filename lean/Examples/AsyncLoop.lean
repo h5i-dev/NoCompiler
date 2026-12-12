@@ -1,7 +1,8 @@
 import NoCompiler.Tactic.SegmentVC
-import NoCompiler.Rel.Composition.CallObs
+import NoCompiler.ISA.RV64.Rel.Composition.CallObs
 import NoCompiler.Core.Composition
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-! Two scalar countdown iterations match one wide iteration. The entry count is
     positive and even. The observed result is the updated accumulator, memory,
@@ -67,12 +68,12 @@ private theorem advance {s u : State} {n : Nat}
 
 private abbrev Inside (s : State) := D.mem s.pc
 
-private theorem deterministic {c : Code} (noSys : ReplaceCtxRV64.noEcallDomB c D = true) :
+private theorem deterministic {c : Code} (noSys : NoCompiler.ISA.RV64.Rel.Replacement.Context.noEcallDomB c D = true) :
     Core.Det (Step c Perm.top) Inside := by
   intro s u v inside su sv
   cases su with
   | exec _ hi _ hx => exact (step_det_top hi hx sv).symm
-  | sys live hi _ _ => exact (ReplaceCtxRV64.noEcallDom_sound noSys s ⟨inside, live⟩ hi).elim
+  | sys live hi _ _ => exact (NoCompiler.ISA.RV64.Rel.Replacement.Context.noEcallDom_sound noSys s ⟨inside, live⟩ hi).elim
 
 private abbrev Suffix (c : Code) (s f : State) :=
   ∃ len, Gen.RunN (M := traceMach s.trace) c D len s f

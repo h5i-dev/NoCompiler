@@ -1,7 +1,7 @@
 import Person.Requant.InPlace
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
-import NoCompiler.Rel.Replacement.Mixed.Sys
-import NoCompiler.Rel.Replacement.Mixed.Miss
+import NoCompiler.Deployment.RV64.ControlFlow.Cfi
+import NoCompiler.Deployment.RV64.Sys
+import NoCompiler.Deployment.RV64.Miss
 
 /-!
 # person L4, fast candidate, with the image checks as tool-checked hypotheses
@@ -34,9 +34,9 @@ What remains, by class:
 -/
 
 namespace Person.L4FastFull
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open Person.Orig (elfL imgL)
 open Person.RqFastL4 (fnL obsV)
 open Person.L4Fast (elfR imgR Z)

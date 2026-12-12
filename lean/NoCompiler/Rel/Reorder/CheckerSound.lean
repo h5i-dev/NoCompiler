@@ -2,7 +2,7 @@ import NoCompiler.Rel.Reorder.Checker
 
 /-! Soundness of one reorder side's check (`Spec.check`): `go_sound`, `spec_seg`. -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 section
 variable {Img DomT : Type} {M : Mach Img DomT} {I : Isa Img DomT} {dec : Path → Tm → Option Bool}

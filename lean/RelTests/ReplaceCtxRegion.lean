@@ -1,7 +1,7 @@
 import RelTests.ReplaceCtx
 
 /-!
-Test of `Ctx.hreg_of_regionRefines` on the toy ISA of `RelTests.ReplaceCtx`: a shared context
+Test of `NoCompiler.Rel.Replacement.Ctx.hreg_of_regionRefines` on the toy ISA of `RelTests.ReplaceCtx`: a shared context
 with a replaced region whose segments come from `RegionRefines`.
 
     shared:  0: r3 := r0 + 1   1: jmp 4            2: jmp 9 (leaves the program)
@@ -16,7 +16,7 @@ context's region hypothesis, and `match_run` gives: from related entries (only `
 final `r2` agree (`ctx_region_match`).
 -/
 namespace RelTests.ReplaceCtxRegion
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace RelTests.ReplaceCtx
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement RelTests.ReplaceCtx
 
 def codeL : BitVec 8 → Option TI
   | 0 => some (.addi 3 0 1)
@@ -41,17 +41,17 @@ def agr : BitVec 8 → Ab R := fun p =>
   else if p = 4 then (regsOf [3], noFlags)
   else (regsOf [2], noFlags)
 
-def C : Ctx.Cert toy :=
+def C : NoCompiler.Rel.Replacement.Ctx.Cert toy :=
   { cov := fun q => [0, 1, 2].contains q, agr := agr, entry := fun p => p == 4, domL := dom, domR := dom }
 
-theorem ctx_ok : Ctx.ctxOk C [0, 1, 2] codeL codeR regs = true := by decide
+theorem ctx_ok : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0, 1, 2] codeL codeR regs = true := by decide
 
 /-! ## The toy step, computed -/
 
 abbrev live : Unit → Bool := fun _ => true
-abbrev stepL (P : Perm 8) := Ctx.step toy codeL P
-abbrev stepR (P : Perm 8) := Ctx.step toy codeR P
-abbrev inD : St → Prop := Ctx.inX (L := toy) dom live
+abbrev stepL (P : Perm 8) := NoCompiler.Rel.Replacement.Ctx.step toy codeL P
+abbrev stepR (P : Perm 8) := NoCompiler.Rel.Replacement.Ctx.step toy codeR P
+abbrev inD : St → Prop := NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom live
 
 def nextA (rd rs : R) (k : BitVec 8) (s : St) : St :=
   { s.setReg rd (s.reg rs + k) with pc := s.pc + 1 }
@@ -66,26 +66,26 @@ theorem run_jmp (k : BitVec 8) (s : St) :
   simp [lowerT, MOp.run_cons, MOp.exec1, MOp.step, seqR, VExp.eval]
 
 theorem step_addi {code : BitVec 8 → Option TI} {P : Perm 8} {s : St} {rd rs : R} {k : BitVec 8}
-    (hc : code s.pc = some (.addi rd rs k)) : Ctx.step toy code P s (nextA rd rs k s) :=
+    (hc : code s.pc = some (.addi rd rs k)) : NoCompiler.Rel.Replacement.Ctx.step toy code P s (nextA rd rs k s) :=
   ⟨.addi rd rs k, hc, fun e he => by simp [run_addi] at he,
     by simp [toy, run_addi, Out.toOption]⟩
 
 theorem step_jmp {code : BitVec 8 → Option TI} {P : Perm 8} {s : St} {k : BitVec 8}
-    (hc : code s.pc = some (.jmp k)) : Ctx.step toy code P s { s with pc := k } :=
+    (hc : code s.pc = some (.jmp k)) : NoCompiler.Rel.Replacement.Ctx.step toy code P s { s with pc := k } :=
   ⟨.jmp k, hc, fun e he => by simp [run_jmp] at he,
     by simp [toy, run_jmp, Out.toOption]⟩
 
 theorem det {code : BitVec 8 → Option TI} {P : Perm 8} {D : St → Prop} :
-    Det (Ctx.step toy code P) D :=
-  fun _ _ _ _ ha hb => Ctx.step_det ha hb
+    Det (NoCompiler.Rel.Replacement.Ctx.step toy code P) D :=
+  fun _ _ _ _ ha hb => NoCompiler.Rel.Replacement.Ctx.step_det ha hb
 
 /-- Run inversion for a deterministic step. -/
 theorem Run.next {code : BitVec 8 → Option TI} {P : Perm 8} {D : St → Prop} {s t f : St}
-    (hD : D s) (hs : Ctx.step toy code P s t) (h : Run (Ctx.step toy code P) D s f) :
-    Run (Ctx.step toy code P) D t f := by
+    (hD : D s) (hs : NoCompiler.Rel.Replacement.Ctx.step toy code P s t) (h : Run (NoCompiler.Rel.Replacement.Ctx.step toy code P) D s f) :
+    Run (NoCompiler.Rel.Replacement.Ctx.step toy code P) D t f := by
   cases h with
   | done hf => exact absurd hD hf
-  | step _ hs' hr => rw [Ctx.step_det hs hs']; exact hr
+  | step _ hs' hr => rw [NoCompiler.Rel.Replacement.Ctx.step_det hs hs']; exact hr
 
 theorem Run.stop {step : St → St → Prop} {D : St → Prop} {s f : St} (hD : ¬ D s)
     (h : Run step D s f) : f = s := by
@@ -167,11 +167,11 @@ theorem region_refines (P : Perm 8) : RegionRefines (stepL P) (stepR P) (DL 4) (
 abbrev Z : BitVec 8 → Prop := fun _ => False
 abbrev G : St → Prop := fun _ => True
 
-theorem pc4 {l : St} (h : C.entry (Ctx.pcOf toy l) = true) : l.pc = 4 := by
-  simpa [C, Ctx.pcOf, toy] using h
+theorem pc4 {l : St} (h : C.entry (NoCompiler.Rel.Replacement.Ctx.pcOf toy l) = true) : l.pc = 4 := by
+  simpa [C, NoCompiler.Rel.Replacement.Ctx.pcOf, toy] using h
 
 def hreg (P : Perm 8) :=
-  Ctx.hreg_of_regionRefines (L := toy) (live := live)
+  NoCompiler.Rel.Replacement.Ctx.hreg_of_regionRefines (L := toy) (live := live)
     (G := G) (Z := Z) C (fun _ => DL 4) (fun _ => DR 4) (fun _ => contract)
     (fun _ _ => region_refines P)
     (fun l h hin => ⟨hin, .inl (pc4 h)⟩)
@@ -186,7 +186,7 @@ def hreg (P : Perm 8) :=
     (fun l r l' r' _ _ ⟨hl, hr, h2, hm, ha⟩ => by
       refine ⟨trivial, ⟨fun x hx => ?_, fun f hf => ?_, fun a _ => by show l'.mem a = r'.mem a; rw [hm],
         hl.trans hr.symm, ha⟩,
-        Ctx.pt_of C (by show Ctx.okPt C l'.pc = true; rw [hl]; decide) rfl rfl⟩
+        NoCompiler.Rel.Replacement.Ctx.pt_of C (by show NoCompiler.Rel.Replacement.Ctx.okPt C l'.pc = true; rw [hl]; decide) rfl rfl⟩
       · have key : ∀ y : Fin 4, (agr 2).1 y = true → y = 2 := by decide
         have hx' : (agr 2).1 x = true := by rw [← hl]; exact hx
         have : x = (2 : R) := key x hx'
@@ -208,9 +208,9 @@ theorem ctx_region_match {P : Perm 8} {l r f : St}
     · have : x = 0 := by revert hx; revert x; decide
       subst this; exact h0r
     · cases f <;> simp [agr, noFlags] at hf
-  have inv : Ctx.Inv C live G Z l r :=
-    ⟨trivial, ag0, Ctx.pt_of C (by show Ctx.okPt C l.pc = true; rw [hl]; decide) rfl rfl⟩
-  obtain ⟨g, hg, _, ag, _⟩ := Ctx.match_run (live := live) C (Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h)
+  have inv : NoCompiler.Rel.Replacement.Ctx.Inv C live G Z l r :=
+    ⟨trivial, ag0, NoCompiler.Rel.Replacement.Ctx.pt_of C (by show NoCompiler.Rel.Replacement.Ctx.okPt C l.pc = true; rw [hl]; decide) rfl rfl⟩
+  obtain ⟨g, hg, _, ag, _⟩ := NoCompiler.Rel.Replacement.Ctx.match_run (live := live) C (NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h)
     (fun r => List.mem_finRange r)
     (fun _ _ _ _ _ _ _ e _ => by cases e <;> simp [MissesRd])
     (fun _ _ _ _ _ => trivial) (fun _ _ _ _ h _ => by simp [C] at h) (fun _ _ _ _ h _ => by simp [C] at h) (hreg P) inv run

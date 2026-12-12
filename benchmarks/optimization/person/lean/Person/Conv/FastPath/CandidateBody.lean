@@ -3,10 +3,11 @@ import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Run
 import Person.Program.Replacement.Hot
 import Person.Conv.Compose
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 import NoCompiler.ISA.RV64.Rel.Progress
-import NoCompiler.Rel.Composition.RegionSlice
+import NoCompiler.Deployment.Link.RegionSlice
 import NoCompiler.Rel.Symbolic.Agree
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
 
@@ -18,9 +19,9 @@ with its frame) and the patch's epilogue (`ld ra, 24(sp); addi sp, sp, 96; ret`)
 conv's caller, outside the hot region `Drc`. -/
 
 namespace Person.ConvCandBody
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
+open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc)
 open Person.ConvFinal (cRcF)
 open Person.ConvCandPre (σL σB shift)
@@ -61,15 +62,15 @@ theorem epi_return {v : State} (hpc : v.pc = 0x10e078#64) (hlive : v.exit = none
   have h := epi_has
   have hea : ea v 2 24#12 = v.reg 2 + 24#64 := by simp [ea]
   refine Person.ConvRun.stepAt (k := 0) h epi_sub (by decide) (by decide) (by simp [hpc])
-    hlive (Lowered.instrOk_top _ _ (by decide)) ?_
+    hlive (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_zero, exec, hea, LdOp.width, hal, ite_true, Reach.opt_some]
   refine Person.ConvRun.stepAt (k := 1) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
-    (Lowered.instrOk_top _ _ (by decide)) ?_
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, Reach.opt_some]
   refine Person.ConvRun.stepAt (k := 2) h epi_sub (by decide) (by decide)
     (by simp [State.setPc, State.setReg, hpc]) (by simp [State.setPc, State.setReg, hlive])
-    (Lowered.instrOk_top _ _ (by decide)) ?_
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top _ _ (by decide)) ?_
   simp only [epi, List.getElem_cons_succ, List.getElem_cons_zero, exec, jumpTo]
   have hra' : loadVal .ld v.mem (v.regs 2 + 24#64) = 0x8be18#64 := by simpa [State.reg] using hra
   simp (config := { decide := true }) only [State.reg, State.setReg, State.setPc, State.upd, hra',

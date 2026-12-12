@@ -1,6 +1,7 @@
 import Person.Requant.Image
 import Person.Requant.Region
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
+import NoCompiler.Deployment.RV64.Liveness.DeadEntry
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person L4, fast candidate: the dead map
@@ -20,8 +21,8 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 
 namespace Person.Generated.Scan.Dead
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.L4Fast (getR)
 
 /-- The dead registers in the candidate's region (pcs not listed: none dead). -/

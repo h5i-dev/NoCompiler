@@ -1,11 +1,12 @@
 import RelTests.VerifyL2
-import NoCompiler.Rel.Replacement.Mixed.Elf.Basic
+import NoCompiler.Deployment.RV64.Elf.Basic
 import NoCompiler.Deployment.Linux.Observable
+open NoCompiler.ISA.RV64.Rel
 
 /-! A reuse check on the independent deployed add3 ELF. This is the
 unchanged-image case, not a replacement proof for add3's second ELF. -/
 namespace RelTests.LinuxObservableELF
-open NoCompiler NoCompiler.Rel LinuxProcess ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64.Elf
 
 def image : RV64Mixed.Image := textImage VerifyL2.bytesL 0x100078 0x78 8
 

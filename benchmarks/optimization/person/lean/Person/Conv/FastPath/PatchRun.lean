@@ -1,5 +1,6 @@
 import Person.Conv.Guard.ImageCode
 import Person.Conv.Guard.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The patch with the guard true, at the image's addresses: it runs to the body's call
 
@@ -29,7 +30,7 @@ open NoCompiler NoCompiler.Rel
 /-- The run's decision procedure and its exploration's ends. -/
 abbrev decTr := decArithWith (refutesT runTrI.table runTrI.search)
 def patchOuts : Option (List (NoCompiler.Rel.Side × Path)) :=
-  Gen.exploreP Lowered.isa Lowered.need (cfgRun (decLem runTrI.lemmas decTr) runTrI codeI DI) runTrI.fuel []
+  Gen.exploreP NoCompiler.ISA.RV64.Rel.Lowered.isa NoCompiler.ISA.RV64.Rel.Lowered.need (cfgRun (decLem runTrI.lemmas decTr) runTrI codeI DI) runTrI.fuel []
     (entrySide eI) (factsPath runTrI.pre)
 
 /-- Every end is the body's call: pc 0x10e2e0, `ra` the patch's return point, `sp` 96 below the

@@ -5,13 +5,13 @@ namespace NoCompiler.Deployment.Fixtures
 
 private def emptySig : Typed.Sig := ⟨[],[],[],[],.tt,[],[],[],.tt,0,false,.returns⟩
 
-example : Rel.sigPreOk emptySig [.br .beq (.var 2) (.lit (lowerStack rvLeft).sp)] = false :=
+example : NoCompiler.ISA.RV64.Rel.sigPreOk emptySig [.br .beq (.var 2) (.lit (lowerStack rvLeft).sp)] = false :=
   by decide +kernel
 
 example : A64.Rel.sigPreOk2 emptySig emptySig [.br .beq (.var 31) (.lit (lowerStack rvLeft).sp)] = false :=
   by decide +kernel
 
-example : Rel.DagSig.sigInputOk emptySig (2,0,2) = false :=
+example : NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk emptySig (2,0,2) = false :=
   by decide +kernel
 
 -- Transport permits independent symbolic shifts and preserves the stopping

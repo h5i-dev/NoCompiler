@@ -2,17 +2,17 @@ import Person.Program.Linux.RandomEntry
 import NoCompiler.Deployment.Linux.GetRandom
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 10000
 
-private abbrev OS := RobustList.Registered LPSStartup.OS
-def bootLookup (_ : Word) (_ : List Byte) : Readlink.Lookup := .target randomReplayTarget
+private abbrev OS := NoCompiler.Deployment.Linux.RobustList.Registered NoCompiler.Deployment.Linux.LPSStartup.OS
+def bootLookup (_ : Word) (_ : List Byte) : NoCompiler.Deployment.Linux.Readlink.Lookup := .target randomReplayTarget
 
-private theorem hardware_to_readlink {candidate : Bool} {pick : Selector LPSStartup.OS}
-    {c d : Config LPSStartup.OS} (head : Option Word)
-    (edge : Next (LPSAnonymousMmap.ioMachine (image candidate) (fun _ _ => .fault)) c d) :
-    Next (readlinkMachine bootLookup (image candidate) (RobustList.resolver pick))
-      (RobustList.attach head c) (RobustList.attach head d) := by
+private theorem hardware_to_readlink {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {c d : Config NoCompiler.Deployment.Linux.LPSStartup.OS} (head : Option Word)
+    (edge : Next (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) (fun _ _ => .fault)) c d) :
+    Next (readlinkMachine bootLookup (image candidate) (NoCompiler.Deployment.Linux.RobustList.resolver pick))
+      (NoCompiler.Deployment.Linux.RobustList.attach head c) (NoCompiler.Deployment.Linux.RobustList.attach head d) := by
   unfold Next at *
   generalize eq : Result.next d = out at edge
   cases edge with
@@ -31,7 +31,7 @@ private theorem hardware_to_readlink {candidate : Bool} {pick : Selector LPSStar
       cases fault
       cases eq
 
-theorem boot_to_random {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem boot_to_random {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s u v w x : RV64Mixed.State} (valid : IOAdmitted pick)
     (growth : pick (initial candidate).os (secondCpu candidate).integer = secondResponse candidate true)
     (tid : tidWalk candidate = some s)
@@ -39,9 +39,9 @@ theorem boot_to_random {candidate : Bool} {pick : Selector LPSStartup.OS}
     (robust : robustWalk candidate 1 = some u) (limit : limitWalk candidate = some v)
     (readlink : readlinkWalk candidate = some w) (random : randomWalk candidate = some x) :
     let os := {(afterGrowth candidate).os with tid := some 1}
-    let c := RobustList.attach (some (breakBase candidate + 0xe0)) (⟨x, os⟩ : Config LPSStartup.OS)
-    Core.Steps (Execution.step (readlinkMachine bootLookup (image candidate) (RobustList.resolver pick)))
-      Execution.running (.current (RobustList.attach none (initial candidate))) (.current c) ∧
+    let c := NoCompiler.Deployment.Linux.RobustList.attach (some (breakBase candidate + 0xe0)) (⟨x, os⟩ : Config NoCompiler.Deployment.Linux.LPSStartup.OS)
+    Core.Steps (Execution.step (readlinkMachine bootLookup (image candidate) (NoCompiler.Deployment.Linux.RobustList.resolver pick)))
+      Execution.running (.current (NoCompiler.Deployment.Linux.RobustList.attach none (initial candidate))) (.current c) ∧
     (image candidate).fetch x.integer.pc = some (.ordinary, 0x73) ∧ x.integer.exit = none := by
   have before := boot_through_readlink bootLookup valid growth tid selected robust limit readlink
   obtain ⟨w', found, args, _, _⟩ := readlink_profile candidate
@@ -55,26 +55,26 @@ theorem boot_to_random {candidate : Bool} {pick : Selector LPSStartup.OS}
   rw [randomWalk, readlink] at random
   obtain ⟨body, fetched, live⟩ := walk_sound (choose := fun _ _ => .fault) 1500 random
   have io := hardware_path_to_io (pick := fun _ _ => .fault) body live
-  exact ⟨before.trans (RobustList.lift_prefix (fun _ _ edge => hardware_to_readlink _ edge) io),
+  exact ⟨before.trans (NoCompiler.Deployment.Linux.RobustList.lift_prefix (fun _ _ edge => hardware_to_readlink _ edge) io),
     fetched, live⟩
 
 /-- For either ELF, transport any admitted entropy or readiness result
 to the corresponding getrandom call on the other ELF. -/
 theorem random_response_coupling (candidate initialized : Bool)
-    {s : RV64Mixed.State} {out : Outcome LPSStartup.OS}
+    {s : RV64Mixed.State} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (reached : randomWalk candidate = some s)
-    (selected : GetRandom.Call initialized (fun os => os.vm.perm)
+    (selected : NoCompiler.Deployment.Linux.GetRandom.Call initialized (fun os => os.vm.perm)
       (afterGrowth candidate).os s.integer out) :
     ∃ t other, randomWalk (!candidate) = some t ∧
-      GetRandom.Call initialized (fun os => os.vm.perm)
-        (afterGrowth (!candidate)).os t.integer other ∧ Readlink.Matched out other := by
+      NoCompiler.Deployment.Linux.GetRandom.Call initialized (fun os => os.vm.perm)
+        (afterGrowth (!candidate)).os t.integer other ∧ NoCompiler.Deployment.Linux.Readlink.Matched out other := by
   obtain ⟨u, found, args, _⟩ := random_profile candidate
   have eq := Option.some.inj (reached.symm.trans found)
   subst u
   obtain ⟨t, found', args', writable⟩ := random_profile (!candidate)
   have sizeL : s.integer.reg 11 = 8 := congrArg (·.2.2.1) args
   have sizeR : t.integer.reg 11 = 8 := congrArg (·.2.2.1) args'
-  have request : GetRandom.Request t.integer := by
+  have request : NoCompiler.Deployment.Linux.GetRandom.Request t.integer := by
     refine ⟨congrArg Prod.fst args', congrArg (·.2.2.2.1) args', ?_⟩
     rw [sizeR]
     decide
@@ -82,7 +82,7 @@ theorem random_response_coupling (candidate initialized : Bool)
       (t.integer.reg 10) (t.integer.reg 11).toNat := by
     rw [sizeR]
     exact writable
-  obtain ⟨other, reply, paired⟩ := GetRandom.match_call selected request (sizeL.trans sizeR.symm) safe
+  obtain ⟨other, reply, paired⟩ := NoCompiler.Deployment.Linux.GetRandom.match_call selected request (sizeL.trans sizeR.symm) safe
   exact ⟨t, other, found', reply, paired⟩
 
 #print axioms boot_to_random

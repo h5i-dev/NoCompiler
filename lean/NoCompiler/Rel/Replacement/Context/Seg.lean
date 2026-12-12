@@ -4,19 +4,19 @@ import NoCompiler.Rel.Replacement.Context
 The context table of a large program, checked segment by segment (docs/specification/replacement.md;
 v4/oom-log.md, 2026-12-06 04:50).
 
-`Ctx.ctxOk` over a list of pcs costs O(n²) kernel steps for n covered pcs (`okPt` searches the
+`NoCompiler.Rel.Replacement.Ctx.ctxOk` over a list of pcs costs O(n²) kernel steps for n covered pcs (`okPt` searches the
 list; an array literal is indexed in O(index)). Here the table is a search tree of segments
 (`STree`), each a separate constant: a base, a length, a granule `g` (the instruction alignment),
 the rows (`ITree`, indexed on the low bit: O(log n) per lookup) and the segment's own code
 maps. Covered pcs, agreeing sets and code are looked up through the tree, so checking one
 segment (`segOk`, one `decide`) never unfolds another segment's rows or code.
-`rowsOk_of_segs` assembles `Ctx.RowsOk` from one theorem per segment (`STree.All`, proved by an
+`rowsOk_of_segs` assembles `NoCompiler.Rel.Replacement.Ctx.RowsOk` from one theorem per segment (`NoCompiler.Rel.Replacement.STree.All`, proved by an
 anonymous constructor) without evaluating anything over the whole program.
 
 Nothing here depends on an ISA: the rows are of any type `ρ` decoded by `dec`, the code maps of a
 segment are linked to the program's by the hypothesis `hcode` (an ISA's image layout).
 -/
-namespace NoCompiler.Rel.Replace
+namespace NoCompiler.Rel.Replacement
 open NoCompiler.Shared NoCompiler.Core
 
 /-- Values by index, split on the low bit at each level: a lookup is O(log n) kernel steps. -/
@@ -122,7 +122,7 @@ def row (q : BitVec w) : Option ρ :=
   | none => none
 
 /-- The context certificate of the table: a pc is covered when it has a row. -/
-def cert : Ctx.Cert L where
+def cert : NoCompiler.Rel.Replacement.Ctx.Cert L where
   cov q := (T.row q).isSome
   agr q := match T.row q with
     | some r => T.dec r
@@ -142,7 +142,7 @@ variable [DecidableEq L.Instr]
 def segOk (regs : List L.R) (s : Seg L ρ) : Bool :=
   (List.range s.n).all fun i =>
     (s.rows.get i).isNone ||
-      Ctx.rowOk T.cert s.codeL s.codeR regs (s.base + BitVec.ofNat w (T.g * i))
+      NoCompiler.Rel.Replacement.Ctx.rowOk T.cert s.codeL s.codeR regs (s.base + BitVec.ofNat w (T.g * i))
 
 /-- The segment's code is the program's at the segment's pcs. -/
 def CodeAgrees (codeL codeR : BitVec w → Option L.Instr) (s : Seg L ρ) : Prop :=
@@ -163,19 +163,19 @@ theorem codeAgrees_of {codeL codeR : BitVec w → Option L.Instr} {s : Seg L ρ}
   exact this
 
 omit [DecidableEq L.Instr] in
-theorem rowOk_congr [DecidableEq L.Instr] {C : Ctx.Cert L} {cL cR cL' cR' : BitVec w → Option L.Instr}
+theorem rowOk_congr [DecidableEq L.Instr] {C : NoCompiler.Rel.Replacement.Ctx.Cert L} {cL cR cL' cR' : BitVec w → Option L.Instr}
     {regs : List L.R} {p : BitVec w} (hL : cL p = cL' p) (hR : cR p = cR' p) :
-    Ctx.rowOk C cL cR regs p = Ctx.rowOk C cL' cR' regs p := by
-  unfold Ctx.rowOk; rw [hL, hR]
+    NoCompiler.Rel.Replacement.Ctx.rowOk C cL cR regs p = NoCompiler.Rel.Replacement.Ctx.rowOk C cL' cR' regs p := by
+  unfold NoCompiler.Rel.Replacement.Ctx.rowOk; rw [hL, hR]
 
 /-- **Assembly.** Every segment checked (`segOk`) and its code the program's (`CodeAgrees`):
-    `Ctx.RowsOk` for the table's certificate. `T.g * T.n` must fit in the word (`hfit`) so that
+    `NoCompiler.Rel.Replacement.Ctx.RowsOk` for the table's certificate. `T.g * T.n` must fit in the word (`hfit`) so that
     the index of a pc names that pc. -/
 theorem rowsOk_of_segs {codeL codeR : BitVec w → Option L.Instr} {regs : List L.R}
     (hfit : T.t.All fun s => T.g * s.n < 2 ^ w)
     (hseg : T.t.All fun s => T.segOk regs s = true)
     (hcode : T.t.All (T.CodeAgrees codeL codeR)) :
-    Ctx.RowsOk T.cert codeL codeR regs := by
+    NoCompiler.Rel.Replacement.Ctx.RowsOk T.cert codeL codeR regs := by
   intro p hp
   simp only [cert, Option.isSome_iff_exists] at hp
   obtain ⟨r, hr⟩ := hp
@@ -192,8 +192,8 @@ theorem rowsOk_of_segs {codeL codeR : BitVec w → Option L.Instr} {regs : List 
       | node s0 l r ihl ihr =>
         rintro ⟨f0, fl, fr⟩ ⟨s0', sl, sr⟩ ⟨c0, cl, cr⟩
         exact ⟨⟨⟨f0, s0'⟩, c0⟩, ihl fl sl cl, ihr fr sr cr⟩
-    obtain ⟨⟨⟨hf0, hs⟩, hc⟩, hi⟩ := STree.find_some all3 hf
-    obtain ⟨hoff, hin⟩ := Seg.idx_some hi
+    obtain ⟨⟨⟨hf0, hs⟩, hc⟩, hi⟩ := NoCompiler.Rel.Replacement.STree.find_some all3 hf
+    obtain ⟨hoff, hin⟩ := NoCompiler.Rel.Replacement.Seg.idx_some hi
     have hpe : p = s.base + BitVec.ofNat w (T.g * i) := by
       have hlt : T.g * i < 2 ^ w :=
         Nat.lt_of_le_of_lt (Nat.mul_le_mul_left _ (Nat.le_of_lt hin)) hf0
@@ -213,7 +213,7 @@ theorem rowsOk_of_segs {codeL codeR : BitVec w → Option L.Instr} {regs : List 
 theorem rowsOk_of_segsB {codeL codeR : BitVec w → Option L.Instr} {regs : List L.R}
     (hfit : T.t.All fun s => T.g * s.n < 2 ^ w)
     (hseg : T.t.All fun s => T.segOk regs s = true ∧ T.codeOk codeL codeR s = true) :
-    Ctx.RowsOk T.cert codeL codeR regs := by
+    NoCompiler.Rel.Replacement.Ctx.RowsOk T.cert codeL codeR regs := by
   have split : ∀ t : STree L ρ, t.All (fun s => T.segOk regs s = true ∧ T.codeOk codeL codeR s = true) →
       t.All (fun s => T.segOk regs s = true) ∧ t.All (T.CodeAgrees codeL codeR) := by
     intro t
@@ -226,4 +226,4 @@ theorem rowsOk_of_segsB {codeL codeR : BitVec w → Option L.Instr} {regs : List
 
 end SegTable
 
-end NoCompiler.Rel.Replace
+end NoCompiler.Rel.Replacement

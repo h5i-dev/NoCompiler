@@ -4,6 +4,7 @@ import Person.Conv.FastPath.Prelude.Frame
 import Person.Conv.FastPath.Kept
 import Person.Conv.Original.Exit
 import Person.Conv.FastPath.CandidateExit
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
 
@@ -11,7 +12,7 @@ open NoCompiler.Logic
 set_option maxHeartbeats 2500000
 
 namespace Person.Fast.Heads
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvHot (Drc)
 open PersonFullUse PersonEndpointUse NoCompiler.Rel.Reorder
@@ -50,7 +51,7 @@ theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
     exact (nf_W ρ _).symm.trans (congrArg (Tm.W ρ) checked)
   have pureTerms := List.all_eq_true.mp keptPure k member
   simp only [Bool.and_eq_true] at pureTerms
-  let ρ₀ := Gen.entryEnv (M := Lowered.mach) s
+  let ρ₀ := Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s
   have sameRegs : ∀ i, i < 32 → ρ.w i = ρ₀.w i := fun _ _ => rfl
   have sameBase : k.1.W ρ = k.1.W ρ₀ :=
     congrArg V.W (NoCompiler.Rel.Reorder.pure_eval sameRegs _ pureTerms.1)
@@ -65,13 +66,13 @@ theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
 352-byte frame, including on its alternate cuts. -/
 theorem left_prefix {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s sf) :
-    ReplaceMixed.bindB Person.Orig.imgL cLc = true ∧
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
+    NoCompiler.Deployment.RV64.bindB Person.Orig.imgL cLc = true ∧
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
       Person.ConvKept.KeptL s u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   refine ⟨Person.ConvFinal.bindL, ?_⟩
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s LPrelude.entry pc live trivial
   refine applyPlan PersonFinalMatches.left leftPlan rep link ?_ run ?_
@@ -104,11 +105,11 @@ theorem original_on_candidate_data (T : Typed.TokEnv) {a}
     (entry : Entry Drc Person.ConvHot.ec s)
     (pre : (Person.ConvOrigExit.σL.spec T).pre a s)
     (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a s).readable x → ¬ Z x)
-    (data : ReplaceCongrRV64.AgZ Z s t)
-    (run : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s finish) :
-    ∃ viewed, Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) t viewed ∧
-      ReplaceCongrRV64.AgZ Z finish viewed :=
-  ReplaceCongrRV64.run_congrZ reads Person.ConvCodes.hneL run
+    (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s finish) :
+    ∃ viewed, Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) t viewed ∧
+      NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finish viewed :=
+  NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.ConvCodes.hneL run
     (Person.ConvOrigExit.execDone T entry pre) data
 
 /-- Synchronize the original prelude with the original code executed over
@@ -119,21 +120,21 @@ theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
     (entry : Entry Drc Person.ConvHot.ec s)
     (pre : (Person.ConvOrigExit.σL.spec T).pre a s)
     (reads : ∀ x, ((Person.ConvOrigExit.σL.spec T).perm a s).readable x → ¬ Z x)
-    (data : ReplaceCongrRV64.AgZ Z s t)
-    (took : Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u)
-    (tail : Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) u finish) :
-    ∃ v viewed, Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) t v ∧
-      ReplaceCongrRV64.AgZ Z u v ∧
-      Core.Run (ReplaceCtxRV64.stepOf cLc) (inDom Drc) v viewed ∧
-      ReplaceCongrRV64.AgZ Z finish viewed := by
+    (data : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z s t)
+    (took : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u)
+    (tail : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) u finish) :
+    ∃ v viewed, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) t v ∧
+      NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z u v ∧
+      Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) v viewed ∧
+      NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z finish viewed := by
   let P := (Person.ConvOrigExit.σL.spec T).perm a s
   let Done := (Person.ConvOrigExit.σL.spec T).Done a s
   have sync {x y : State}
-      (steps : Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) x y) :
+      (steps : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) x y) :
       Core.Exec (Step cLc P) (inDom Drc) Done x →
-      ∀ z, ReplaceCongrRV64.AgZ Z x z →
-      ∃ w, Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) z w ∧
-        ReplaceCongrRV64.AgZ Z y w ∧ Core.Exec (Step cLc P) (inDom Drc) Done y := by
+      ∀ z, NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z x z →
+      ∃ w, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) z w ∧
+        NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ Z y w ∧ Core.Exec (Step cLc P) (inDom Drc) Done y := by
     induction steps with
     | refl => exact fun exec z agree => ⟨z, .refl _, agree, exec⟩
     | step inside first _ ih =>
@@ -144,21 +145,21 @@ theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
         obtain ⟨_, permitted⟩ := someStep
         have exactStep := permitted.restrict first
         obtain ⟨z', zStep, matched⟩ :=
-          ReplaceCongrRV64.step_congrZ reads exactStep (Person.ConvCodes.hneL _ inside) agree
+          NoCompiler.ISA.RV64.Rel.Replacement.Congr.step_congrZ reads exactStep (Person.ConvCodes.hneL _ inside) agree
         obtain ⟨w, steps, post, finish⟩ := ih (next _ exactStep) z' matched
-        exact ⟨w, .step ((ReplaceCongrRV64.agz_inDom agree).mp inside)
+        exact ⟨w, .step ((NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_inDom agree).mp inside)
           (zStep.mono (Shared.Perm.le_top _)) steps, post, finish⟩
   obtain ⟨v, steps, cut, exec⟩ := sync took (Person.ConvOrigExit.execDone T entry pre) t data
   obtain ⟨viewed, viewTail, same⟩ :=
-    ReplaceCongrRV64.run_congrZ reads Person.ConvCodes.hneL tail exec cut
+    NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.ConvCodes.hneL tail exec cut
   exact ⟨v, viewed, steps, cut, viewTail, same⟩
 
 private theorem replay_permissions {code : Code} {domain : Dom} {P : Perm}
     {s : State} {Done : State → Prop} (typed : Core.Exec (Step code P) (inDom domain) Done s) :
-    ∀ u v, Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) s u →
-      inDom domain u → ReplaceCtxRV64.stepOf code u v →
+    ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s u →
+      inDom domain u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code u v →
       ∀ i, code.instr u.pc = some i → InstrOk P i u := by
-  have advance {u v : State} (run : Core.Steps (ReplaceCtxRV64.stepOf code) (inDom domain) u v) :
+  have advance {u v : State} (run : Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) u v) :
       Core.Exec (Step code P) (inDom domain) Done u →
       Core.Exec (Step code P) (inDom domain) Done v := by
     induction run with
@@ -190,8 +191,8 @@ private theorem replay_permissions {code : Code} {domain : Dom} {P : Perm}
 theorem original_replay_permissions (T : Typed.TokEnv) {a} {s : State}
     (entry : Entry Drc Person.ConvHot.ec s)
     (pre : (Person.ConvOrigExit.σL.spec T).pre a s) :
-    ∀ u v, Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u →
-      inDom Drc u → ReplaceCtxRV64.stepOf cLc u v →
+    ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u →
+      inDom Drc u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc u v →
       ∀ i, cLc.instr u.pc = some i →
       InstrOk ((Person.ConvOrigExit.σL.spec T).perm a s) i u :=
   replay_permissions (Person.ConvOrigExit.execDone T entry pre)
@@ -201,8 +202,8 @@ The patch epilogue uses its own frame and is outside this typed result. -/
 theorem candidate_body_permissions (T : Typed.TokEnv) {a} {s : State}
     (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 s)
     (pre : (Person.ConvCandPre.σB.spec T).pre a s) :
-    ∀ u v, Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Person.ConvCandBody.DmB) s u →
-      inDom Person.ConvCandBody.DmB u → ReplaceCtxRV64.stepOf cRcF u v →
+    ∀ u v, Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.ConvCandBody.DmB) s u →
+      inDom Person.ConvCandBody.DmB u → NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF u v →
       ∀ i, cRcF.instr u.pc = some i →
       InstrOk ((Person.ConvCandPre.σB.spec T).perm a s) i u :=
   replay_permissions (Person.ConvCompose.exec_of_meets (Person.ConvCandBody.meetsB T) entry pre)
@@ -223,10 +224,10 @@ private theorem patchShape :
 The guard's fallback and fast body entry are both represented. -/
 theorem candidate_entry {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s sf) :
     ∃ u m, ((u.pc = 0x10e084 ∨ (u.pc = 0x10e2e0 ∧ u.reg 1 = 0x10e078 ∧ u.reg 2 = s.reg 2 - 96)) ∧ u.exit = none) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   have entryRep := Gen.entrySide_rep (M := mach cRcF) 1 s RJump.entry pc live trivial
   have jump := applyPlan (Post := fun v => v.pc = 0x10e000 ∧ v.exit = none ∧ v.reg 1 = s.reg 1 ∧ v.reg 2 = s.reg 2)
     PersonFinalMatches.jump jumpPlan entryRep link (by intro f hf; cases hf) run (by
@@ -289,10 +290,10 @@ private theorem setupShape :
 /-- The exact candidate body setup reaches the entry consumed by MapSpec. -/
 theorem candidate_setup {s sf : State} {n : Nat}
     (pc : s.pc = 0x10e2e0) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s sf) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s sf) :
     ∃ u m, (u.pc = 0x10e31c ∧ u.exit = none ∧ u.reg 1 = s.reg 1 ∧ u.reg 2 = s.reg 2 - 2288) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u sf ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s RSetup.entry pc live trivial
   refine applyPlan PersonFinalMatches.setup setupPlan rep link ?_ run ?_
   · intro f hf

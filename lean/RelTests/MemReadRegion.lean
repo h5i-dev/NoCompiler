@@ -1,6 +1,7 @@
-import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
-import NoCompiler.Rel.Replacement.Mixed.Multi
+import NoCompiler.Deployment.RV64.MultiRegion
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
 set_option maxRecDepth 200000
@@ -98,8 +99,8 @@ theorem tab_ok : TableOk cert.table := trivial
 end RelTests.MemRead.R
 
 namespace RelTests.MemRead
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedMulti RelTests.MemRead.R
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.MultiRegion RelTests.MemRead.R
 
 theorem region_ok : regionChecks codeL codeR fnL fnR cert = true := by decide +kernel
 theorem outs_ok : outsAll cert = true := by decide +kernel
@@ -124,8 +125,8 @@ theorem refine_one (E : SysEnv) (Z : Word → Prop) (T : Typed.TokEnv) (P : Dom)
     (hfetch : ∀ pc, ¬ (unionD [seg E Z T]).mem pc →
       (codeImage codeL).fetch pc = (codeImage codeR).fetch pc)
     (hsub : ∀ pc, (regionDL fnL []).mem pc → P.mem pc)
-    (hsafe : Replace.Safe.FaultFreeS (stepM E (codeImage codeL)) (inP P) s0)
-    (hterm : Replace.Safe.TermS (stepM E (codeImage codeL)) (inP P) s0)
+    (hsafe : NoCompiler.Rel.Replacement.Safe.FaultFreeS (stepM E (codeImage codeL)) (inP P) s0)
+    (hterm : NoCompiler.Rel.Replacement.Safe.TermS (stepM E (codeImage codeL)) (inP P) s0)
     (hcfi : CfiHyp E (codeImage codeL) P s0 (regionDL fnL []) fnL.entry)
     (hentry : ∀ l, ReachedM E (codeImage codeL) P s0 l → inP P l → l.integer.pc = fnL.entry →
       typedPreRd fnL fnR T Z l)

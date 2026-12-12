@@ -3,7 +3,8 @@ import NoCompiler.Deployment.MixedBinding
 import NoCompiler.Deployment.Linux.AnonymousMmap
 import NoCompiler.Deployment.Linux.External
 
-namespace NoCompiler.Rel.LinuxProcess.OffsetHeap
+namespace NoCompiler.Deployment.Linux.OffsetHeap
+open NoCompiler.Rel
 open Deployment
 set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
@@ -32,7 +33,7 @@ theorem heap_bases : heapBase false = 0x14000 ∧ heapBase true = 0x16000 := ⟨
 private def segmentPages (seg : Segment) : Region :=
   ⟨BitVec.ofNat 64 (seg.pageStart linux4K), seg.pageEnd linux4K - seg.pageStart linux4K⟩
 
-private def os (right : Bool) : LPSStartup.OS :=
+private def os (right : Bool) : NoCompiler.Deployment.Linux.LPSStartup.OS :=
   let segments := (elf right).segments
   ⟨⟨heapBase right, heapBase right, 0x1000000, 65536,
       segments.map segmentPages, [],
@@ -40,26 +41,26 @@ private def os (right : Bool) : LPSStartup.OS :=
         (segments.filter Segment.writable).map segmentPages⟩,
       (segments.filter Segment.executable).map segmentPages, []⟩, none, none⟩
 
-private def boot (right : Bool) : Config LPSStartup.OS :=
+private def boot (right : Bool) : Config NoCompiler.Deployment.Linux.LPSStartup.OS :=
   ⟨⟨⟨fun r => if r = Reg.sp then 0x1000000 else 0, (elf right).entry,
       fun a => ((elf right).byte a).getD 0, [], none⟩, fun _ => 0, 0, none⟩, os right⟩
 
-private def pick (os : LPSStartup.OS) (s : State) : Outcome LPSStartup.OS :=
+private def pick (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : State) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
   if s.reg 17 = 214 then
     if s.reg 10 = 0 then .returned os ⟨os.vm.currentBrk, [], [], [], []⟩ []
-    else .returned {os with vm := LPSBrk.grant os.vm (s.reg 10)}
-      ⟨s.reg 10, [], LPSBrk.growPages os.vm.currentBrk (s.reg 10), [], []⟩ []
+    else .returned {os with vm := NoCompiler.Deployment.Linux.Brk.grant os.vm (s.reg 10)}
+      ⟨s.reg 10, [], NoCompiler.Deployment.Linux.Brk.growPages os.vm.currentBrk (s.reg 10), [], []⟩ []
   else if s.reg 17 = sysWrite then
     .returned os ⟨1, [], [], [], []⟩
       [.write (s.reg 10 &&& 0xffffffff#64) (readBytes s.mem (s.reg 11) 1)]
   else .exited {os with halted := some (s.reg 10 &&& 255#64)} (s.reg 10 &&& 255#64) []
 
-private abbrev model := LPSAnonymousMmap.ioMachine textImage pick
+private abbrev model := NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine textImage pick
 
 private theorem heap_can_grow (right : Bool) :
-    LPSBrk.CanGrow (os right).vm (heapBase right + 16) := by
+    NoCompiler.Deployment.Linux.Brk.CanGrow (os right).vm (heapBase right + 16) := by
   cases right <;>
-    (unfold LPSBrk.CanGrow
+    (unfold NoCompiler.Deployment.Linux.Brk.CanGrow
      constructor
      · decide
      · intro _
@@ -82,7 +83,7 @@ private theorem byteAccess {rs : List Region} {a : Word}
   obtain ⟨r, hr, covers⟩ := List.any_eq_true.mp ok
   exact ⟨r, hr, by simpa only [BitVec.add_zero, Shared.Region.mem] using of_decide_eq_true covers⟩
 
-private theorem fetchAllowed {vm : LPSBrk.VM} {pc : Word} {w : RV64Mixed.Width}
+private theorem fetchAllowed {vm : NoCompiler.Deployment.Linux.Brk.VM} {pc : Word} {w : RV64Mixed.Width}
     (ok : vm.execRegions.any (fun r => decide ((pc - r.base).toNat + w.bytes.toNat ≤ r.size)) = true) :
     vm.canFetch pc w := by
   obtain ⟨r, hr, covers⟩ := List.any_eq_true.mp ok
@@ -95,7 +96,7 @@ private theorem noFence {img : RV64Mixed.Image} {pc : Word} {raw : RV64Mixed.Wid
   have w := congrArg Prod.snd (Option.some.inj (fetch.symm.trans h))
   exact different (w.symm ▸ mask)
 
-private theorem hardwareComputed {c : Config LPSStartup.OS} {raw op}
+private theorem hardwareComputed {c : Config NoCompiler.Deployment.Linux.LPSStartup.OS} {raw op}
     (fetch : textImage.fetch c.cpu.integer.pc = some raw)
     (executable : c.os.vm.canFetch c.cpu.integer.pc raw.1)
     (decoded : RV64Mixed.decodeFetched raw = some op)
@@ -103,9 +104,9 @@ private theorem hardwareComputed {c : Config LPSStartup.OS} {raw op}
     (live : c.cpu.integer.exit = none)
     (allowed : RV64Mixed.Allowed c.os.vm.perm op c.cpu)
     (effect : (RV64Mixed.exec raw.1 op c.cpu).isSome = true) :
-    Step textImage (fun os : LPSStartup.OS => os.vm.perm) (fun os => os.vm.canFetch)
+    Step textImage (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm) (fun os => os.vm.canFetch)
       (Resolved (withWrite (fun os => os.vm.perm)
-        (LPSAnonymousMmap.extend LPSStartup.Request)) pick)
+        (NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request)) pick)
       c (.next ⟨(RV64Mixed.exec raw.1 op c.cpu).getD c.cpu, c.os⟩) :=
   .hardware fetch executable decoded supported
     (.exec fetch decoded live allowed (Deployment.Image.eq_some_getD effect))
@@ -170,11 +171,11 @@ private theorem run_heap (right : Bool) :
      heap_hw 0x00000513
      heap_hw 0x0d600893
      heap_sys
-       exact .inr ⟨by decide, .inr ⟨by unfold LPSAnonymousMmap.Request; decide, .brk (.query rfl (.inl rfl))⟩⟩
+       exact .inr ⟨by decide, .inr ⟨by unfold NoCompiler.Deployment.Linux.AnonymousMmap.Request; decide, .brk (.query rfl (.inl rfl))⟩⟩
      heap_hw 0x00050413
      heap_hw 0x01040513
      heap_sys
-       refine .inr ⟨by decide, .inr ⟨by unfold LPSAnonymousMmap.Request; decide, .brk (.grow rfl
+       refine .inr ⟨by decide, .inr ⟨by unfold NoCompiler.Deployment.Linux.AnonymousMmap.Request; decide, .brk (.grow rfl
          (by decide) (by decide) (by decide) (by decide) (by first | exact heap_can_grow false | exact heap_can_grow true))⟩⟩
      heap_hw 0x01040293
      heap_hw 0x02551e63
@@ -195,7 +196,7 @@ private theorem run_heap (right : Bool) :
      heap_hw 0x0080006f
      heap_hw 0x05d00893
      heap_sys
-       exact .inr ⟨by decide, .inr ⟨by unfold LPSAnonymousMmap.Request; decide, .exit (.inl rfl)⟩⟩
+       exact .inr ⟨by decide, .inr ⟨by unfold NoCompiler.Deployment.Linux.AnonymousMmap.Request; decide, .exit (.inl rfl)⟩⟩
      close_heap_run
      · intro live
        change some (0 : Word) = none at live
@@ -207,17 +208,17 @@ theorem exact_elf_external_equivalence :
       Execution.running Execution.trace Execution.external (.current (boot false)) (.current (boot true)) := by
   obtain ⟨l, left, statusL, traceL⟩ := run_heap false
   obtain ⟨r, right, statusR, traceR⟩ := run_heap true
-  exact externalEquiv_of_runs LPSAnonymousMmap.io_deterministic LPSAnonymousMmap.io_deterministic
-    (fun _ _ => LPSAnonymousMmap.io_trace_mono) (fun _ _ => LPSAnonymousMmap.io_trace_mono)
+  exact externalEquiv_of_runs NoCompiler.Deployment.Linux.AnonymousMmap.io_deterministic NoCompiler.Deployment.Linux.AnonymousMmap.io_deterministic
+    (fun _ _ => NoCompiler.Deployment.Linux.AnonymousMmap.io_trace_mono) (fun _ _ => NoCompiler.Deployment.Linux.AnonymousMmap.io_trace_mono)
     left right ⟨statusL.trans statusR.symm, traceL.trans traceR.symm⟩
 
 theorem coverage_and_fault_freedom (right : Bool) :
     Covered model (boot right) ∧ FaultFree model (boot right) := by
   obtain ⟨_, run, status, _⟩ := run_heap right
-  exact coverage_and_faultFree_of_exit LPSAnonymousMmap.io_deterministic run status
-    (fun _ _ => LPSAnonymousMmap.io_active)
+  exact coverage_and_faultFree_of_exit NoCompiler.Deployment.Linux.AnonymousMmap.io_deterministic run status
+    (fun _ _ => NoCompiler.Deployment.Linux.AnonymousMmap.io_active)
 
 #print axioms files_bound
 #print axioms exact_elf_external_equivalence
 #print axioms coverage_and_fault_freedom
-end NoCompiler.Rel.LinuxProcess.OffsetHeap
+end NoCompiler.Deployment.Linux.OffsetHeap

@@ -5,10 +5,11 @@ import NoCompiler.Rel.Reorder.Summary
 import Person.Conv.FastPath.Block
 import Person.Conv.Code
 import NoCompiler.Rel.Symbolic.Decision.Table.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-! L's visit check (`visitOk`): the nonlinear queries come from a table proved by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 abbrev SL : Spec := { Person.ConvReorder.BCI.R.left with hints := Person.ConvReorder.RC.hints }
 abbrev oT := Person.ConvReorder.RC.out
@@ -23,11 +24,11 @@ def P2L : Path := factsPath pfL ++ factsPath (pfL.map (Tm.shift limT)) ++ [(eqT 
 def tabL : List (Path × Tm × Bool) :=
   csL.map (fun c => (P0L, norm (NLemma.ltT (.rop .sub c oT) lT), true)) ++
   csL.map (fun c => (P0L, norm (NLemma.leT (.lit (BitVec.ofNat 64 (SL.zone + SL.zoneHi)))
-      (.rop .sub c (.rop .sub (.var Lowered.isa.sp) (.lit (BitVec.ofNat 64 SL.zone))))), true)) ++
+      (.rop .sub c (.rop .sub (.var NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) (.lit (BitVec.ofNat 64 SL.zone))))), true)) ++
   [(P0L, norm (eqT (.rop .mul (SL.sT Person.LevelDec.decV SL.N) (.lit (BitVec.ofNat 64 SL.cells.length))) lT), true)] ++
   csL.flatMap (fun a => csL.map fun b => (P2L, norm (eqT a (Tm.shift limT b)), false))
 
-theorem hvL_tab : SL.visitOk Lowered.isa (decTab tabL Person.LevelDec.decV) oT lT limT = true := by
+theorem hvL_tab : SL.visitOk NoCompiler.ISA.RV64.Rel.Lowered.isa (decTab tabL Person.LevelDec.decV) oT lT limT = true := by
   native_decide
 
 -- the concrete terms the hand proofs read

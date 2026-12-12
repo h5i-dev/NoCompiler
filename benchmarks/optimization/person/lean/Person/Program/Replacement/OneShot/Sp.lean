@@ -1,9 +1,10 @@
 import Person.Generated.Scan.Hyps
-import NoCompiler.Rel.Replacement.Mixed.ControlFlow.SpAlign
-import NoCompiler.Rel.Replacement.Mixed.Instance
+import NoCompiler.Deployment.RV64.ControlFlow.SpAlign
+import NoCompiler.Deployment.RV64.Instance
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Replacement.OneShot.Sp
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Orig (getL imgL)
 
 private noncomputable abbrev check := spAlignOk (fetchG getL 0x8341c)

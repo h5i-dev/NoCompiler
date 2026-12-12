@@ -4,10 +4,10 @@ import Person.Conv.FastPath.Prelude.InitialMap
 /-! Close the rank arithmetic at the candidate's first cell once the
 cut's saved slots and buffer contents are identified by the replay. -/
 namespace Person.Fast.RightRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
 
-abbrev mach := Lowered.machU Person.RqContract.u
+abbrev mach := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
 
 /-- Rank arithmetic at the first cell uses only counts and the four
 arithmetic cut facts. Output placement is independent of the rank. -/
@@ -53,7 +53,7 @@ theorem first_rank {ρ : Env} {v : State}
   exact ⟨N, positive, rankZero, nEq⟩
 
 theorem inv_of_first_cut {w : Nat → Word} {ρ : Env} {v : State}
-    (cut : CutHolds (M := mach) Lowered.isa.ra spec.C ρ (ρ.w Lowered.isa.ra) v v)
+    (cut : CutHolds (M := mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra spec.C ρ (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) v v)
     (alignedLink : aligned (ρ.w 1) 4)
     (uf : ρ.u = mach.uf)
     (baseRegs : ∀ i, i < 32 → ρ.w i = w i)
@@ -63,7 +63,7 @@ theorem inv_of_first_cut {w : Nat → Word} {ρ : Env} {v : State}
     (channelsMax : ρ.w 30 ≤ 256)
     (savedChannels : loadVal .ld v.mem (v.reg 2 + 128) = ρ.w 30)
     (buffers : ∀ B ∈ spec.bufs, B.Holds spec.C.mem ρ) :
-    ∃ N, 0 < N ∧ spec.Inv mach Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ spec.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   have count : v.reg 20 = ρ.w 41 := by
     have h := cut.2.2.2.2.2.2.1 (20, .rop .sub (.var 41) (.var 40)) (by decide +kernel)
     change v.reg 20 = ρ.w 41 - ρ.w 40 at h
@@ -81,7 +81,7 @@ theorem inv_of_first_cut {w : Nat → Word} {ρ : Env} {v : State}
 end Person.Fast.RightRankZero
 
 namespace Person.Fast.RightRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PairCellRightSegment
 open PersonInitialMap (Ready RankZero MapEntry RepackedHead Packed J)
 
@@ -230,7 +230,7 @@ theorem inv_of_first_map_cell_with_facts {fs : List Tm} {w : Nat → Word} {p r 
     (arith : ∀ f ∈ firstCellFacts, f.B r = true)
     (alignedLink : aligned (r.w 1) 4)
     (uf : r.u = mach.uf) (baseRegs : ∀ i, i < 32 → r.w i = w i) :
-    ∃ N, 0 < N ∧ (withFacts fs).Inv mach Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ (withFacts fs).Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   have spReg := regs (2, .var 2) (by decide +kernel)
   change v.reg 2 = r.w 2 at spReg
   have sp := spReg.symm.trans rank.sp
@@ -261,7 +261,7 @@ theorem inv_of_first_map_cell_with_facts {fs : List Tm} {w : Nat → Word} {p r 
   rw [pair, BitVec.mul_zero, BitVec.zero_mul, BitVec.add_zero, ← spReg] at source
   have filter := source.symm.trans rank.filterSlot
   have memory := cutMem_of_reads mem slots
-  have cut : CutHolds (M := mach) Lowered.isa.ra (withFacts fs).C r (r.w Lowered.isa.ra) v v := by
+  have cut : CutHolds (M := mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (withFacts fs).C r (r.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) v v := by
     exact ⟨rank.pc, rank.pc, rank.live, rank.live, trivial, trivial, regs, regs,
       memory.symm, memory.symm, facts⟩
   have saved := (slots (.rop .add (.var 2) (.lit 128), 8, .var 30) (by decide +kernel)).2
@@ -302,7 +302,7 @@ theorem inv_of_first_map_cell {w : Nat → Word} {p r : Env} {t v : State}
     (facts : ∀ f ∈ spec.C.facts, f.B r = true)
     (alignedLink : aligned (r.w 1) 4)
     (uf : r.u = mach.uf) (baseRegs : ∀ i, i < 32 → r.w i = w i) :
-    ∃ N, 0 < N ∧ spec.Inv mach Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ spec.Inv mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   apply inv_of_first_map_cell_with_facts ready rank mem regs slots facts _ alignedLink uf baseRegs
   have subset : firstCellFacts.all (fun f => spec.C.facts.contains f) = true := by decide +kernel
   intro f hf

@@ -12,8 +12,8 @@ dead map's scan follows ~1,100 pcs) checks them in the kernel for person's `dead
 -/
 
 namespace Person.Requant.FullKernel
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf
 open Person.Orig (imgL)
 open Person.L4Fast (imgR)
 open Person.RqFastL4 (fnL obsV)

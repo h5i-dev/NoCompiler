@@ -1,4 +1,5 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 /-!
 # Relational checker: straight-line and branching code
 

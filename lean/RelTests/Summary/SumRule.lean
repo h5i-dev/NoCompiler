@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Summary.Sum
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 /-! # The sum summary of a counter loop (Rel/Reorder/Sum.lean)
 
@@ -55,7 +55,7 @@ def SG : SumSpec :=
   { C := headCut 0x2008, E := exitCut 0x201c, k := 32, a := 33, s := 34, fixed := [], g := byte,
     N := .var 12, fuel := 16, w32 := true }
 
-abbrev I := Lowered.isa
+abbrev I := NoCompiler.ISA.RV64.Rel.Lowered.isa
 def dec := decArith
 
 theorem f_ok : SF.check I dec f Df = true := by native_decide

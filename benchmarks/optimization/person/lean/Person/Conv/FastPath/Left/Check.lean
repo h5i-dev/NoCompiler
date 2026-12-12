@@ -1,7 +1,7 @@
 import Person.Generated.Replay.Left
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.L
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.L
 namespace Person.Fast.L
 set_option profiler true
 set_option profiler.threshold 100
@@ -17,7 +17,7 @@ theorem transitionsValid : TabNOk transitions :=
   decOk_sound (decTabN_sound countersValid lookup_sound) (by native_decide)
 def sumDec : Path → Tm → Option Bool :=
   decN (decTabN (updates ++ transitions ++ countdown) Path.lookup)
-theorem sumCheck : replaySpec.jumps.all (fun J => J.check Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
+theorem sumCheck : replaySpec.jumps.all (fun J => J.check NoCompiler.ISA.RV64.Rel.Lowered.isa sumDec replayCode Person.ConvHot.Drc) = true := by
   native_decide
 def baseFacts : TabN := replayFacts.filter (fun e => decOk Path.lookup [e])
 def rewriteFacts := replayFacts.filter rewriteCheck

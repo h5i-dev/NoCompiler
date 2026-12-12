@@ -1,4 +1,5 @@
 import Person.Fast.RightCellReplay
+open NoCompiler.ISA.RV64.Rel
 
 /-! The pair visit ends at the pair boundary exactly when the pixel countdown
 reaches zero. `RightCellReplay.PairFinished` keeps the endpoint and the
@@ -8,7 +9,7 @@ set_option maxRecDepth 60000
 set_option maxHeartbeats 1200000
 
 namespace PersonScan.RightPair
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast Person.Fast.RightCellReplay
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
@@ -45,10 +46,10 @@ def Branch (u : State) : Prop := u.pc = 0x10e3b4 ↔ u.reg 20 = 0#64
 
 theorem writes_odd_branch {s finish : State} {n : Nat}
     (pc : s.pc = 0x10e480) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) n s finish) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) n s finish) :
     ∃ u m, (Advance.OddPost s u ∧ Branch u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc) m u finish ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cRcF) 1 s Advance.entry pc live trivial
   refine applyPlan (Post := fun u => Advance.OddPost s u ∧ Branch u) Advance.linked
     Advance.accepted rep link (by simp [Advance.seed, factsPath, Path.Holds]) run ?_

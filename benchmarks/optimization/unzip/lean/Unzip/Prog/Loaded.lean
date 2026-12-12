@@ -13,7 +13,7 @@ files' and the words' hashes and compares the words with `llvm-objdump`). The ke
 it in the opt-in target `UnzipBind` (`UnzipBind.All.hbind`, ~5 min).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel.Replace NoCompiler.Unzip.Elf
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel.Replacement NoCompiler.Unzip.Elf
 
 /-- **H-bind**: the words of every segment are the two files' bytes at its base. -/
 def HBind : Prop := tree.All (fun s => BoundL s ∧ BoundR s)
@@ -36,7 +36,7 @@ theorem cWL_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Orig.image 0
   unfold cWL at hc
   split at hc
   · rename_i s k hf
-    have ⟨⟨⟨ws, hcode, hb⟩, _⟩, _⟩ := STree.find_some hbd hf
+    have ⟨⟨⟨ws, hcode, hb⟩, _⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
     have hl := Image.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact fetch_of hl hc
@@ -49,7 +49,7 @@ theorem cWR_fetch (hbd : HBind) {m : Arm64.Memory} (h : Image.Holds Patched.imag
   unfold cWR at hc
   split at hc
   · rename_i s k hf
-    have ⟨⟨_, ⟨ws, hcode, hb⟩⟩, _⟩ := STree.find_some hbd hf
+    have ⟨⟨_, ⟨ws, hcode, hb⟩⟩, _⟩ := NoCompiler.Rel.Replacement.STree.find_some hbd hf
     have hl := Image.a64Bind_loaded hb h hx (by simp)
     rw [hcode] at hc
     exact fetch_of hl hc

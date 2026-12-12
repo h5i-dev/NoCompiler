@@ -1,4 +1,5 @@
 import NoCompiler.ISA.Armv7EM.Rel.Main
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # ARMv7E-M relational checker with goals proved by hand
@@ -13,7 +14,7 @@ open NoCompiler.Rel
 
 def checkVH (prof : Profile) (cL : Code) (DL : Dom32) (eL : Addr32)
     (cR : Code) (DR : Dom32) (eR : Addr32) (X : Cert) (hs : HandRefs) : Bool :=
-  Rel.Gen.checkWith (isa prof) (decH hs (refutesV X.table)) keepRegs
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith (isa prof) (decH hs (refutesV X.table)) keepRegs
     cL DL (eL.zeroExtend 64) cR DR (eR.zeroExtend 64) X
 
 theorem checkVH_sound {prof : Profile} {cL cR : Code} {DL DR : Dom32} {eL eR : Addr32} {X : Cert}

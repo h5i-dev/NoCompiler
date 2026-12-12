@@ -9,7 +9,7 @@ Every aligned pc of `.text` is in a segment (`cover`, kernel), so `cWL` there is
 of the profile.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Rel.Replacement
 
 def ProfSeg (s : Seg L Nat) : Prop :=
   ∃ ws : Array (BitVec 32), s.codeL = A64.instrAt ⟨s.base, ws⟩ ∧ profW s.base ws s.n = true
@@ -37,8 +37,8 @@ theorem prof_text_of (hall : tree.All ProfSeg) {p : Word} (ht : inText p = true)
   have hc := List.all_eq_true.mp cover k (List.mem_range.mpr hk)
   rw [Option.isSome_iff_exists] at hc
   obtain ⟨⟨s, j⟩, hf⟩ := hc
-  obtain ⟨⟨ws, hcode, hp⟩, hi⟩ := STree.find_some hall hf
-  obtain ⟨hoff, hj⟩ := Seg.idx_some hi
+  obtain ⟨⟨ws, hcode, hp⟩, hi⟩ := NoCompiler.Rel.Replacement.STree.find_some hall hf
+  obtain ⟨hoff, hj⟩ := NoCompiler.Rel.Replacement.Seg.idx_some hi
   have hpe : domPc k = s.base + BitVec.ofNat 64 (4 * j) := by
     have hlt : 4 * j < 2 ^ 64 := by
       have := BitVec.isLt (domPc k - s.base)

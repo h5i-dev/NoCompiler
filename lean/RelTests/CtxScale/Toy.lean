@@ -5,7 +5,7 @@ A 32-bit toy ISA lowered to `Shared.MOp` (8 registers, 4-byte instructions), for
 measurement of the segmented context table (`Rel/ReplaceCtxSeg`, RelTests/CtxScale/Gen*).
 -/
 namespace RelTests.CtxScale
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
 
 abbrev R := Fin 8
 abbrev St := MState 32 R Unit

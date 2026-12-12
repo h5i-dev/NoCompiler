@@ -5,7 +5,7 @@ import Person.Conv.FastPath.Epilogue
 /-! Output placement for the candidate cut. The placement facts refer to
 the actual byte spans of the output and of the block's stack allocation. -/
 namespace Person.Fast.FirstCellLayout
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvNest
 
 def orderedOutput : Tm :=
@@ -91,10 +91,10 @@ theorem packed_byte_separated_of_cells {ρ : Env}
       2384 ≤ (Person.ConvNest.c1R.W ρ - ρ.w 2).toNat)
     {i : Word} (bound : i.toNat < 256) {j : Nat} (byte : j < 8) :
     let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
-    ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧
+    ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧
       (∀ c ∈ [c0R, c1R], c.W ρ ≠ x) := by
   let x := ρ.w 2 + 136#64 + 8#64 * i + BitVec.ofNat 64 j
-  change ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ [c0R, c1R], c.W ρ ≠ x
+  change ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ [c0R, c1R], c.W ρ ≠ x
   have offset : (136#64 + 8#64 * i + BitVec.ofNat 64 j).toNat = 136 + 8 * i.toNat + j := by
     simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
     change ((136 + (8 * i.toNat) % 2 ^ 64) % 2 ^ 64 + j % 2 ^ 64) % 2 ^ 64 = _
@@ -137,7 +137,7 @@ theorem initial_inv {w : Nat → Word} {p r : Env} {t v : State}
     (facts : ∀ f ∈ cut.facts, f.B r = true)
     (link : aligned (r.w 1) 4) (uf : r.u = machine.uf)
     (shared : ∀ i, i < 32 → r.w i = w i) :
-    ∃ N, 0 < N ∧ spec.Inv machine Lowered.isa w N 0 v := by
+    ∃ N, 0 < N ∧ spec.Inv machine NoCompiler.ISA.RV64.Rel.Lowered.isa w N 0 v := by
   apply RightRankZero.inv_of_first_map_cell_with_facts ready rank mem regs slots facts _ link uf shared
   have subset : RightRankZero.firstCellFacts.all (fun f => cut.facts.contains f) = true := by
     decide +kernel
@@ -169,7 +169,7 @@ end Person.Fast.FirstCellLayout
 
 namespace Person.Fast.FirstCellLayout
 open NoCompiler NoCompiler.Rel
-open ReplaceCongrRV64 (AgZ)
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
 /-- The block SP and return link are shared by the original state and the
 candidate data view because both are ordinary register observations. -/

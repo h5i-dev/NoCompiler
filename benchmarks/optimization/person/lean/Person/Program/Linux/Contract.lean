@@ -4,8 +4,8 @@ import NoCompiler.Deployment.Linux.External
 /-! The exact ELF deployment contract, shared by loader proofs and by
 the final relational proof. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess ReplaceMixed
-open ReplaceMixedElf (initM agm_initial)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf (initM agm_initial)
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 
 /-- Compare every terminal byte outside the exact file differences. -/
@@ -45,7 +45,7 @@ structure Model (OS : Type) where
 abbrev Selector (OS : Type) := OS → State → Outcome OS
 
 def machine {OS : Type} (model : Model OS) (img : RV64Mixed.Image) (pick : Selector OS) :=
-  LinuxProcess.Step img model.permissions model.executable (Resolved model.admissible pick)
+  NoCompiler.Deployment.Linux.Step img model.permissions model.executable (Resolved model.admissible pick)
 
 /-- Both images are fixed. Each OS choice must have an admitted outcome;
 the coupling determines which selectors are compared. -/

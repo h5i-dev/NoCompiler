@@ -1,10 +1,11 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 /-!
 # Relational checker: a loop
 
 `sumL` is the note's `sum` (README): a counter `a1` that runs down to zero and a pointer `a0`
 that runs up. `sumR` keeps only pointers: `a1 := ρ + 8n` (`sh3add`) and the loop runs while
-`a0 ≠ a1`. The loop heads are the cut; the certificate below is what `Rel.infer` proposed (see
+`a0 ≠ a1`. The loop heads are the cut; the certificate below is what `NoCompiler.ISA.RV64.Rel.infer` proposed (see
 `lean/scripts/relcheck.py`), unedited:
 
 * left `a0 = ρ + 8n − 8k`, `a1 = k`, `a2 = acc`, right `a0` the same pointer, `a1 = ρ + 8n`;

@@ -82,14 +82,14 @@ theorem next_pair_inv_of_slots {ρ p : Env} {w : Nat → Word} {N k : Nat}
     (regs : ∀ q ∈ rightNestSpec.C.regsL, Rel.regN v q.1.val = q.2.W (nextPairEnv ρ v))
     (slots : ∀ q ∈ rightNestSpec.C.slotsL, q.2.1 = 8 ∧
       loadVal .ld v.mem (q.1.W (nextPairEnv ρ v)) = q.2.2.W (nextPairEnv ρ v)) :
-    rightNestSpec.Inv PairCellReorder.mach Lowered.isa w N (k + 1) v := by
+    rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N (k + 1) v := by
   let next := nextPairEnv ρ v
   have memory := RightRankZero.cutMem_of_reads (r := next) (m := v.mem)
     (mv := rightNestSpec.C.mem) rfl slots
   have facts := next_pair_facts (ρ := ρ) (u := v)
     atCut.cut.2.2.2.2.2.2.2.2.2.2 pixels pair lane
-  have cut : Gen.CutHolds (M := PairCellReorder.mach) Lowered.isa.ra
-      rightNestSpec.C next (next.w Lowered.isa.ra) v v :=
+  have cut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+      rightNestSpec.C next (next.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) v v :=
     ⟨head.pc, head.pc, head.live, head.live, trivial, trivial, regs, regs,
       memory.symm, memory.symm, facts⟩
   have rank : (rightNestSpec.rank.eval (Rel.regN v) v.mem next.w).toNat = k + 1 :=

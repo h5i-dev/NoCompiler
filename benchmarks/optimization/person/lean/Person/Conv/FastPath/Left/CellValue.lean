@@ -10,7 +10,7 @@ import NoCompiler.Rel.Symbolic.Agree
 of channel `oc` on `accL` over the head memory `m` (which agrees with `ρ`'s memory below the
 output). -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
 
 theorem σL_isW : ∀ i t, σL i = some t → isWT t = true := by
   intro i t h
@@ -94,7 +94,7 @@ end
 end Person.ConvNest
 
 namespace Person.Fast
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
 open Person.ConvNest
 
 /-- L's out byte at a visit. -/

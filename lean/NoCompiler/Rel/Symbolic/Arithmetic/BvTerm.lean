@@ -8,7 +8,8 @@ The lemmas `bv_equiv`'s goals are proved with (`Rel/Symbolic/Arithmetic/BvEquiv.
 machine over `Tm`: the machine's shifts by `toNat % 64` as shifts by a bit-vector amount, `iteW` /
 `iteB`, and `Tm.W` / `Tm.B` by constructor.
 -/
-namespace NoCompiler.Rel.Bv
+namespace NoCompiler.ISA.RV64.Rel.Bv
+open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 
 /-! ## Shifts by a register, for `bv_decide` -/
@@ -191,4 +192,4 @@ theorem evp_spec (ρ : Env) (t : Tm) :
 theorem W_evp (ρ : Env) (t : Tm) : t.W ρ = (evp ρ t).1 := (evp_spec ρ t).1
 theorem B_evp (ρ : Env) (t : Tm) : t.B ρ = (evp ρ t).2.1 := (evp_spec ρ t).2.1
 
-end NoCompiler.Rel.Bv
+end NoCompiler.ISA.RV64.Rel.Bv

@@ -1,4 +1,5 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 
 /-! # Calls as one step (`Cert.calls`, Gen `summ`)
 
@@ -42,7 +43,7 @@ theorem call_step_neg : check cL DL 0x1000 cN DR 0x2000 X = false := by native_d
 
 /-- One path per side with the call summarized, two without. -/
 def ends (X : Cert) : Option Nat :=
-  (Gen.explore Lowered.isa (Gen.cfgL Lowered.isa decArith X cL DL) X.fuel [] (entrySide 0x1000)
+  (Gen.explore NoCompiler.ISA.RV64.Rel.Lowered.isa (Gen.cfgL NoCompiler.ISA.RV64.Rel.Lowered.isa decArith X cL DL) X.fuel [] (entrySide 0x1000)
     []).map List.length
 
 theorem one_path : ends X = some 1 := by native_decide

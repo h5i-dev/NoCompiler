@@ -1,4 +1,4 @@
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 
 noncomputable def origTree : PTree @D@ := file_tree "@ELFPATH@" @D@
 

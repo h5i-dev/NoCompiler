@@ -1,10 +1,11 @@
 import Person.Conv.FastPath.Prelude.Heads
+open NoCompiler.ISA.RV64.Rel
 
 /-! Relate the packing endpoint to the input shape at the candidate
 body entry. The symbolic loads precede some stack stores, so we check
 each load's actual memory term before transporting it to entry memory. -/
 namespace Person.Fast.PackEntryInputs
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse
 open PersonInitialMap
 

@@ -29,9 +29,9 @@ example : binds LinuxRV64.pageRules 243 (deployment_elf "rv64-memcpy-left.elf") 
 end
 
 theorem rvSumChecked :
-    Rel.PartialEquiv rvSumL (body rvSumL) leftBase rvSumR (body rvSumR) rightBase
+    NoCompiler.ISA.RV64.Rel.PartialEquiv rvSumL (body rvSumL) leftBase rvSumR (body rvSumR) rightBase
       rvSumCert.Pre rvSumCert.obs :=
-  Rel.check_sound (by decide +kernel)
+  NoCompiler.ISA.RV64.Rel.check_sound (by decide +kernel)
 
 theorem armSumChecked :
     A64.Rel.PartialEquiv armSumL (body armSumL) leftBase armSumR (body armSumR) rightBase
@@ -39,9 +39,9 @@ theorem armSumChecked :
   A64.Rel.check_sound (by decide +kernel)
 
 theorem rvCopyChecked :
-    Rel.PartialEquiv rvCopyL (body rvCopyL) leftBase rvCopyR (body rvCopyR) rightBase
+    NoCompiler.ISA.RV64.Rel.PartialEquiv rvCopyL (body rvCopyL) leftBase rvCopyR (body rvCopyR) rightBase
       rvCopyCert.Pre rvCopyCert.obs :=
-  Rel.check_sound (by decide +kernel)
+  NoCompiler.ISA.RV64.Rel.check_sound (by decide +kernel)
 
 theorem armCopyChecked :
     A64.Rel.PartialEquiv armCopyL (body armCopyL) leftBase armCopyR (body armCopyR) rightBase
@@ -49,7 +49,7 @@ theorem armCopyChecked :
   A64.Rel.check_sound (by decide +kernel)
 
 -- Semantic negative: the RV64 candidate writes to a different destination.
-example : Rel.check rvCopyL (body rvCopyL) leftBase
+example : NoCompiler.ISA.RV64.Rel.check rvCopyL (body rvCopyL) leftBase
     { rvCopyR with words := rvCopyR.words.set! 1 0x00d53423 }
     (body rvCopyR) rightBase rvCopyCert = false := by decide +kernel
 

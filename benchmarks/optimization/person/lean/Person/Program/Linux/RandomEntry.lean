@@ -1,7 +1,7 @@
 import Person.Program.Linux.ReadlinkProcess
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- A common absolute executable path for the concrete startup replay. -/
 def randomReplayTarget : List Byte := [47, 112, 101, 114, 115, 111, 110, 46, 101, 108, 102]
@@ -9,7 +9,7 @@ def randomReplayTarget : List Byte := [47, 112, 101, 114, 115, 111, 110, 46, 101
 noncomputable def randomWalk (candidate : Bool) : Option RV64Mixed.State := do
   let s ← readlinkWalk candidate
   let os := {(afterGrowth candidate).os with tid := some 1}
-  let post := returnState s.integer (Readlink.output (s.integer.reg 12) randomReplayTarget) []
+  let post := returnState s.integer (NoCompiler.Deployment.Linux.Readlink.output (s.integer.reg 12) randomReplayTarget) []
   walk candidate os (.ordinary, 0x73) 1500 {s with integer := post}
 
 def randomArgs (s : RV64Mixed.State) : Word × Word × Word × Word × Word :=

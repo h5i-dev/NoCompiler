@@ -1,23 +1,23 @@
 import NoCompiler.Tactic.Safe
-import NoCompiler.Rel.Checker.Soundness
-import NoCompiler.Rel.Checker.Split
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Split
 import NoCompiler.Rel.Symbolic.HandGoal
 
 /-!
 # `nocompiler_equiv`: the RV64 relational checker as a tactic
 
-`nocompiler_equiv X` closes `Rel.PartialEquiv cL DL eL cR DR eR (fun s => X.Pre s ∧ X.Uni …) X.obs`
+`nocompiler_equiv X` closes `NoCompiler.ISA.RV64.Rel.PartialEquiv cL DL eL cR DR eR (fun s => X.Pre s ∧ X.Uni …) X.obs`
 for a relational certificate `X : Rel.Cert` (untrusted: `nocompiler-rel infer`'s, with its table
-of refutation certificates), by `Rel.checkV_soundU`: the path check is one kernel check, and each
+of refutation certificates), by `NoCompiler.ISA.RV64.Rel.checkV_soundU`: the path check is one kernel check, and each
 table entry (`TableOk`) its own (as `relcheck.py --prove` writes them).
 
 `nocompiler_equiv X assuming hs` takes goals the path checker cannot decide (`hs : HandRefs`,
-literal lists that no environment satisfies: `prove`'s hand goals) by `Rel.checkVH_soundU`: each
+literal lists that no environment satisfies: `prove`'s hand goals) by `NoCompiler.ISA.RV64.Rel.checkVH_soundU`: each
 is left as a goal `residual_i` (`HandGoal`, in the order of `hs`), after trying `goal_unfold;
 bv_omega` (kernel-only; `bv_decide` is native and is left to the user).
 
 For total equivalence of two typed functions, combine with `nocompiler_check` on each side
-(`Rel.equiv_of_typed`; see examples/lean).
+(`NoCompiler.ISA.RV64.Rel.equiv_of_typed`; see examples/lean).
 
 Kernel-only by default in Lean; `set_option nocompiler.native true` (what the CLI writes unless
 `--kernel-only`) checks the whole check by one guarded `native_decide` (NativeGuard.lean).
@@ -81,12 +81,12 @@ def argIdx (thm : Name) (n : Name) : MetaM Nat := do
 
 /-- `∀ i < n, p i` from a proof of each `p k` (`forall_lt_succ`). -/
 partial def proveForallLt (p : Expr) (n : Nat) (pt : Expr → TacticM Expr) : TacticM Expr := do
-  if n == 0 then return mkApp (mkConst ``NoCompiler.Rel.forall_lt_zero) p
+  if n == 0 then return mkApp (mkConst ``NoCompiler.ISA.RV64.Rel.forall_lt_zero) p
   let h0 ← pt (← instantiateMVars (mkApp p (mkNatLit 0)).headBeta)
   let p' ← withLocalDeclD `i (mkConst ``Nat) fun i => do
     mkLambdaFVars #[i] (mkApp p (← mkAppM ``HAdd.hAdd #[i, mkNatLit 1])).headBeta
   let h ← proveForallLt p' (n - 1) pt
-  return mkApp4 (mkConst ``NoCompiler.Rel.forall_lt_succ) p (mkNatLit (n - 1)) h0 h
+  return mkApp4 (mkConst ``NoCompiler.ISA.RV64.Rel.forall_lt_succ) p (mkNatLit (n - 1)) h0 h
 
 /-- The predicate `fun i => body` of a hypothesis `∀ i, i < n → body`. -/
 def ltPred (ty : Expr) : MetaM Expr := do
@@ -107,12 +107,12 @@ partial def proveSplit (ty : Expr) : TacticM Expr := do
   let ty ← mkEq lhs (mkConst ``Bool.true)
   if ty.hasFVar || ty.hasMVar then return ← part #[] ty
   match lhs.getAppFn.constName? with
-  | some ``NoCompiler.Rel.checkVH => hyps ``NoCompiler.Rel.checkVH_of_parts ty
-  | some ``NoCompiler.Rel.checkV => hyps ``NoCompiler.Rel.checkV_of_parts ty
-  | some ``NoCompiler.Rel.checkWith => hyps ``NoCompiler.Rel.checkWith_of_parts ty
-  | some ``NoCompiler.Rel.Gen.checkSegWith => byPosition ``NoCompiler.Rel.Gen.checkSegWith_of_parts ty
-  | some ``NoCompiler.Rel.Gen.segRight => byPosition ``NoCompiler.Rel.Gen.segRight_of_parts ty
-  | some ``NoCompiler.Rel.Gen.checkPairUsing =>
+  | some ``NoCompiler.ISA.RV64.Rel.checkVH => hyps ``NoCompiler.ISA.RV64.Rel.checkVH_of_parts ty
+  | some ``NoCompiler.ISA.RV64.Rel.checkV => hyps ``NoCompiler.ISA.RV64.Rel.checkV_of_parts ty
+  | some ``NoCompiler.ISA.RV64.Rel.checkWith => hyps ``NoCompiler.ISA.RV64.Rel.checkWith_of_parts ty
+  | some ``NoCompiler.ISA.RV64.Rel.Gen.checkSegWith => byPosition ``NoCompiler.ISA.RV64.Rel.Gen.checkSegWith_of_parts ty
+  | some ``NoCompiler.ISA.RV64.Rel.Gen.segRight => byPosition ``NoCompiler.ISA.RV64.Rel.Gen.segRight_of_parts ty
+  | some ``NoCompiler.ISA.RV64.Rel.Gen.checkPairUsing =>
     let args := lhs.getAppArgs
     -- `checkPairUsing I dec checks X cr σL σR P`: two returns under the default checks
     let σL := args[args.size - 3]!
@@ -120,23 +120,23 @@ partial def proveSplit (ty : Expr) : TacticM Expr := do
     let ret ← try evalBool (← mkAppM ``and #[← mkAppM ``Option.isNone #[← mkAppM ``NoCompiler.Rel.Side.pc #[σL]],
       ← mkAppM ``Option.isNone #[← mkAppM ``NoCompiler.Rel.Side.pc #[σR]]]) catch _ => pure false
     if ret then
-      try byPosition ``NoCompiler.Rel.Gen.checkPair_final_of_parts ty catch _ => part #[] ty
+      try byPosition ``NoCompiler.ISA.RV64.Rel.Gen.checkPair_final_of_parts ty catch _ => part #[] ty
     else part #[] ty
   | some ``NoCompiler.Rel.eqUnder =>
     let args := lhs.getAppArgs
     -- `eqUnder dec n P a b`
     if args.size != 5 then return ← part #[] ty
     let (dec, P, a, b) := (args[0]!, args[2]!, args[3]!, args[4]!)
-    let direct ← try evalBool (mkApp4 (mkConst ``NoCompiler.Rel.eqUnderDirect) dec P a b)
+    let direct ← try evalBool (mkApp4 (mkConst ``NoCompiler.ISA.RV64.Rel.eqUnderDirect) dec P a b)
       catch _ => pure true
     if direct then return ← part #[] ty
-    let cond := mkApp4 (mkConst ``NoCompiler.Rel.eqUnderCond) dec P a b
+    let cond := mkApp4 (mkConst ``NoCompiler.ISA.RV64.Rel.eqUnderCond) dec P a b
     let some_ ← try evalBool (← mkAppM ``Option.isSome #[cond]) catch _ => pure false
     unless some_ do return ← part #[] ty
     let c ← mkAppM ``Option.getD #[cond, mkApp (mkConst ``NoCompiler.Rel.Tm.lit) (← mkAppM ``BitVec.ofNat #[mkNatLit 64, mkNatLit 0])]
     let cm ← mkFreshExprMVar (mkConst ``NoCompiler.Rel.Tm)
     cm.mvarId!.assign c
-    let (pf, gs) ← applyLemma ``NoCompiler.Rel.eqUnder_of_ite ty
+    let (pf, gs) ← applyLemma ``NoCompiler.ISA.RV64.Rel.eqUnder_of_ite ty
     -- `c` is the lemma's only term argument left open by unification
     for g in gs do
       if (← instantiateMVars (← g.getType)) == mkConst ``NoCompiler.Rel.Tm then g.assign c
@@ -216,13 +216,13 @@ syntax (name := nocompilerEquiv) "nocompiler_equiv " term (" assuming " term)? :
 
 macro_rules
   | `(tactic| nocompiler_equiv $X) => `(tactic| (
-      nocompiler_goal NoCompiler.Rel.PartialEquiv
-      refine NoCompiler.Rel.checkV_soundU (X := $X) ?chk ?tab
+      nocompiler_goal NoCompiler.ISA.RV64.Rel.PartialEquiv
+      refine NoCompiler.ISA.RV64.Rel.checkV_soundU (X := $X) ?chk ?tab
       nocompiler_kernel
       nocompiler_table))
   | `(tactic| nocompiler_equiv $X assuming $hs) => `(tactic| (
-      nocompiler_goal NoCompiler.Rel.PartialEquiv
-      refine NoCompiler.Rel.checkVH_soundU (X := $X) (hs := $hs) ?chk ?tab ?hand
+      nocompiler_goal NoCompiler.ISA.RV64.Rel.PartialEquiv
+      refine NoCompiler.ISA.RV64.Rel.checkVH_soundU (X := $X) (hs := $hs) ?chk ?tab ?hand
       nocompiler_kernel
       nocompiler_table
       nocompiler_hand_goals))

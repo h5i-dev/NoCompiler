@@ -4,8 +4,9 @@
 -- statement audit (docs/audit/statements.md): `nocompiler-audit` checks that its statement is the
 -- template's (crates/nocompiler-rel/src/prove.rs). Regenerate it when the template changes.
 import NoCompiler.Rel.Replacement
-import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Typed.Checker.Soundness
+open NoCompiler.ISA.RV64.Rel
 
 open NoCompiler.Logic
 set_option maxRecDepth 200000

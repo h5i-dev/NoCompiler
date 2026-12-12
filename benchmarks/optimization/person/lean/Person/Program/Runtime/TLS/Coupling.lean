@@ -3,15 +3,16 @@ import Person.Program.Startup.TLSBoot.CandidateTermination
 import Person.Program.Linux.LoadedGrowth
 import NoCompiler.Deployment.Linux.AnonymousMmap
 import NoCompiler.Rel.Replacement.Composition.OffsetMemory
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 set_option maxRecDepth 100000
 set_option Elab.async false
 
 /-- Both ELF images can make the same allocation decision at their second
 brk, using their own link-time addresses for the request and result. -/
-noncomputable def secondResponse (candidate grow : Bool) : Outcome LPSStartup.OS :=
+noncomputable def secondResponse (candidate grow : Bool) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
   if grow then grantReply (initial candidate).os (requestAddress candidate)
   else queryReply (initial candidate).os
 
@@ -26,8 +27,8 @@ theorem secondResponse_admitted (candidate grow : Bool) :
       (secondResponse candidate grow) := by
   cases grow
   · obtain ⟨number, arg⟩ := second_shape (firstChecked candidate)
-    apply LPSStartup.Request.brk
-    refine LPSBrk.Call.unchanged number ?_ ?_ ?_ ?_
+    apply NoCompiler.Deployment.Linux.LPSStartup.Request.brk
+    refine NoCompiler.Deployment.Linux.Brk.Call.unchanged number ?_ ?_ ?_ ?_
     all_goals simp only [arg, (initialBreak candidate).1, (initialBreak candidate).2]
     all_goals cases candidate <;> decide
   · apply secondAllowed (firstChecked candidate)
@@ -36,14 +37,14 @@ theorem secondResponse_admitted (candidate grow : Bool) :
     · exact loaded_growth_right
 
 private abbrev IOReply :=
-  withWrite (fun os : LPSStartup.OS => os.vm.perm)
-    (LPSAnonymousMmap.extend LPSStartup.Request)
+  withWrite (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+    (NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request)
 
-private theorem brk_io_iff {os : LPSStartup.OS} {s : State}
-    (number : s.reg Reg.a7 = 214) (out : Outcome LPSStartup.OS) :
+private theorem brk_io_iff {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State}
+    (number : s.reg Reg.a7 = 214) (out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS) :
     IOReply os s out ↔ startupModel.admissible os s out := by
   have noWrite : s.reg Reg.a7 ≠ sysWrite := by rw [number]; decide
-  have noMmap : ¬ LPSAnonymousMmap.Request s := by
+  have noMmap : ¬ NoCompiler.Deployment.Linux.AnonymousMmap.Request s := by
     intro mmap
     exact (by decide : (214 : Word) ≠ 222) (number.symm.trans mmap.1)
   constructor
@@ -54,14 +55,14 @@ private theorem brk_io_iff {os : LPSStartup.OS} {s : State}
   · intro base
     exact .inr ⟨noWrite, .inr ⟨noMmap, base⟩⟩
 
-private theorem second_io_iff (candidate : Bool) (out : Outcome LPSStartup.OS) :
+private theorem second_io_iff (candidate : Bool) (out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS) :
     IOReply (initial candidate).os (secondCpu candidate).integer out ↔
     startupModel.admissible (initial candidate).os (secondCpu candidate).integer out :=
   brk_io_iff (second_shape (firstChecked candidate)).1 out
 
 /-- The first brk query has a unique reply on each image, even with the
 extended mmap and write cases enabled. -/
-theorem first_response_coupling (candidate : Bool) {out : Outcome LPSStartup.OS}
+theorem first_response_coupling (candidate : Bool) {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (admitted : IOReply (initial candidate).os (firstCpu candidate).integer out) :
     out = queryReply (initial candidate).os ∧
       IOReply (initial (!candidate)).os (firstCpu (!candidate)).integer
@@ -73,7 +74,7 @@ theorem first_response_coupling (candidate : Bool) {out : Outcome LPSStartup.OS}
 
 /-- The two-way response check holds for every admitted reply at this
 boundary, including the refusal that sends the process to mmap. -/
-theorem second_response_coupling (candidate : Bool) {out : Outcome LPSStartup.OS}
+theorem second_response_coupling (candidate : Bool) {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (admitted : IOReply (initial candidate).os (secondCpu candidate).integer out) :
     ∃ grow, out = secondResponse candidate grow ∧
       IOReply (initial (!candidate)).os (secondCpu (!candidate)).integer
@@ -83,21 +84,21 @@ theorem second_response_coupling (candidate : Bool) {out : Outcome LPSStartup.OS
   · exact ⟨true, grow, (second_io_iff _ _).mpr (secondResponse_admitted _ true)⟩
   · exact ⟨false, refuse, (second_io_iff _ _).mpr (secondResponse_admitted _ false)⟩
 
-def IOAdmitted (choose : Selector LPSStartup.OS) : Prop :=
+def IOAdmitted (choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS) : Prop :=
   ∀ os s, IOReply os s (choose os s)
 
-private theorem io_reply_exists (os : LPSStartup.OS) (s : State) :
+private theorem io_reply_exists (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (s : State) :
     ∃ out, IOReply os s out := by
   by_cases write : s.reg Reg.a7 = sysWrite
   · exact (withWrite_covered
-      (permissions := fun os : LPSStartup.OS => os.vm.perm)
-      (base := LPSAnonymousMmap.extend LPSStartup.Request) (os := os) write).1
-  · by_cases map : LPSAnonymousMmap.Request s
+      (permissions := fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+      (base := NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request) (os := os) write).1
+  · by_cases map : NoCompiler.Deployment.Linux.AnonymousMmap.Request s
     · exact ⟨_, .inr ⟨write, .inl (.failure map)⟩⟩
     · obtain ⟨out, reply⟩ := startup_response_exists os s
       exact ⟨out, .inr ⟨write, .inr ⟨map, reply⟩⟩⟩
 
-private noncomputable def selectSecond (candidate grow : Bool) : Selector LPSStartup.OS :=
+private noncomputable def selectSecond (candidate grow : Bool) : Selector NoCompiler.Deployment.Linux.LPSStartup.OS :=
   fun os s => by
     classical
     exact if os = (initial candidate).os ∧ s = (secondCpu candidate).integer
@@ -115,7 +116,7 @@ private theorem selectSecond_admitted (candidate grow : Bool) :
 
 /-- Total selector coupling for the second brk decision. This relation
 synchronizes only that boundary and can be strengthened at later calls. -/
-def SameSecond (l r : Selector LPSStartup.OS) : Prop :=
+def SameSecond (l r : Selector NoCompiler.Deployment.Linux.LPSStartup.OS) : Prop :=
   ∃ grow, l (initial false).os (secondCpu false).integer = secondResponse false grow ∧
     r (initial true).os (secondCpu true).integer = secondResponse true grow
 
@@ -133,7 +134,7 @@ theorem second_selector_complete : PairComplete IOAdmitted IOAdmitted SameSecond
     exact ⟨selectSecond false grow, selectSecond_admitted false grow, grow, selected false grow, matched⟩
 
 private theorem growth_page (candidate : Bool) :
-    LPSBrk.growPages (initial candidate).os.vm.currentBrk (requestAddress candidate) =
+    NoCompiler.Deployment.Linux.Brk.growPages (initial candidate).os.vm.currentBrk (requestAddress candidate) =
       [⟨breakBase candidate, 4096⟩] := by
   rw [(initialBreak candidate).1]
   cases candidate <;> rfl
@@ -175,11 +176,11 @@ theorem tls_link_at_fence (candidate : Bool) :
 /-- Both growth traces reach a permitted FENCE in the extended model.
 The instruction preserves the relocated link while advancing to the
 same next PC on the two images. -/
-theorem relocated_fence_step (candidate : Bool) (pick : Selector LPSStartup.OS) :
+theorem relocated_fence_step (candidate : Bool) (pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS) :
     ∃ s, growthWalk candidate = some s ∧
-      let c : Config LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
+      let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨s, (afterGrowth candidate).os⟩
       let t := fenceSuccessor c
-      Next (LPSAnonymousMmap.ioMachine (image candidate) pick) c t ∧
+      Next (NoCompiler.Deployment.Linux.AnonymousMmap.ioMachine (image candidate) pick) c t ∧
       t.cpu.integer.pc = 0xcffe0 ∧
       read64 t.cpu.integer.mem 0x10c650 = breakBase candidate + 0xc0 := by
   obtain ⟨s, found, pc, tls⟩ := tls_link_at_fence candidate
@@ -199,11 +200,11 @@ set_option maxHeartbeats 4000000 in
 the anonymous mmap fragment. The proof checks the size is nonzero and
 the protection, sharing and offset arguments on the exact replay. -/
 theorem refusal_mmap_profile (candidate : Bool) :
-    ∃ s, refusalWalk candidate = some s ∧ LPSAnonymousMmap.Request s.integer ∧
-      LPSAnonymousMmap.mappingSize s.integer = 4096 := by
+    ∃ s, refusalWalk candidate = some s ∧ NoCompiler.Deployment.Linux.AnonymousMmap.Request s.integer ∧
+      NoCompiler.Deployment.Linux.AnonymousMmap.mappingSize s.integer = 4096 := by
   have check : (refusalWalk candidate).map (fun s =>
       (s.integer.reg 17, s.integer.reg 11 != 0, s.integer.reg 12, s.integer.reg 13,
-        s.integer.reg 15, LPSAnonymousMmap.mappingSize s.integer)) =
+        s.integer.reg 15, NoCompiler.Deployment.Linux.AnonymousMmap.mappingSize s.integer)) =
       some (222, true, 3, 0x22, 0, 4096) := by
     cases candidate <;> decide +kernel
   obtain ⟨s, reached, values⟩ := Option.map_eq_some_iff.mp check
@@ -215,9 +216,9 @@ theorem refusal_mmap_profile (candidate : Bool) :
     congrArg (fun p => p.2.2.2.2.2) values⟩
 
 private theorem refusal_has_space (candidate : Bool) {s : State}
-    (size : LPSAnonymousMmap.mappingSize s = 4096) :
-    LPSAnonymousMmap.CanMap (afterRefusal candidate).os.vm s 0x200000 := by
-  unfold LPSAnonymousMmap.CanMap
+    (size : NoCompiler.Deployment.Linux.AnonymousMmap.mappingSize s = 4096) :
+    NoCompiler.Deployment.Linux.AnonymousMmap.CanMap (afterRefusal candidate).os.vm s 0x200000 := by
+  unfold NoCompiler.Deployment.Linux.AnonymousMmap.CanMap
   dsimp only
   rw [size]
   cases candidate <;> refine ⟨by decide, by decide, by decide +kernel, by decide +kernel, ?_⟩
@@ -230,22 +231,22 @@ private theorem refusal_has_space (candidate : Bool) {s : State}
 at that boundary with an allocation or error of the same class on the
 other ELF, allowing the allocated pages to have different bases. -/
 theorem refusal_mmap_coupling (candidate : Bool) {s : RV64Mixed.State}
-    {out : Outcome LPSStartup.OS} (reached : refusalWalk candidate = some s)
+    {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} (reached : refusalWalk candidate = some s)
     (reply : IOReply (afterRefusal candidate).os s.integer out) :
     ∃ t out', refusalWalk (!candidate) = some t ∧
       IOReply (afterRefusal (!candidate)).os t.integer out' ∧
-      LPSAnonymousMmap.MatchingMap 4096 out out' := by
+      NoCompiler.Deployment.Linux.AnonymousMmap.MatchingMap 4096 out out' := by
   obtain ⟨u, found, request, size⟩ := refusal_mmap_profile candidate
   have same : s = u := Option.some.inj (reached.symm.trans found)
   subst u
   obtain ⟨t, found', request', size'⟩ := refusal_mmap_profile (!candidate)
   have number : s.integer.reg 17 = 222 := request.1
-  have call : LPSAnonymousMmap.Call (afterRefusal candidate).os s.integer out := by
+  have call : NoCompiler.Deployment.Linux.AnonymousMmap.Call (afterRefusal candidate).os s.integer out := by
     rcases reply with write | ⟨_, call | ⟨other, _⟩⟩
     · cases write <;> simp_all [sysWrite]
     · exact call
     · exact (other request).elim
-  obtain ⟨out', call', paired⟩ := LPSAnonymousMmap.match_call call request'
+  obtain ⟨out', call', paired⟩ := NoCompiler.Deployment.Linux.AnonymousMmap.match_call call request'
     (size.trans size'.symm) ⟨_, refusal_has_space _ size'⟩
   have noWrite : t.integer.reg Reg.a7 ≠ sysWrite := by
     rw [show t.integer.reg Reg.a7 = 222 from request'.1]

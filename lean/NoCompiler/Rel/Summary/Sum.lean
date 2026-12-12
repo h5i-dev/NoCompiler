@@ -21,7 +21,7 @@ the head visit's fixed variables and memory, so a later step may relate it to a 
 (hand lemmas: two loops' sums of the same terms in different shapes).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-! ## Terms over given variables -/
 

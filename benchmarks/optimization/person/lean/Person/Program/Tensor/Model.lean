@@ -8,9 +8,9 @@ runtime decodes them (offsets replaced by absolute addresses), and `GetEvalTenso
 (`eval_tensor_lookup`, `eval_tensor_process`). -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.RV64MixedBlock
+open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
 
@@ -260,11 +260,11 @@ TfLiteEvalTensor field. The other tensor fields and previously allocated
 objects are subject to the eight-byte frame. -/
 theorem publish_dims {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8748c)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer.pc = 0x87490 ∧
       loadVal .ld t.cpu.integer.mem (s.cpu.integer.reg 21 - 8) = s.cpu.integer.reg 10 ∧
       (∀ x, 8 ≤ (x - (s.cpu.integer.reg 21 - 8)).toNat →
@@ -275,7 +275,7 @@ theorem publish_dims {OS : Type} {img : RV64Mixed.Image}
   have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [fetched]
     decide
-  have hardware := (LinuxProcess.hardware_projection safe edge).1
+  have hardware := (NoCompiler.Deployment.Linux.hardware_projection safe edge).1
   have effects := execInteger_of_bound fetched
     (show RV64Mixed.decodeFetched (.ordinary, 0xfeaabc23) =
       some (.integer (.store .sd 21 10 (-8))) by decide) hardware
@@ -408,26 +408,26 @@ private theorem tensor_lookup_no_ecall {img : RV64Mixed.Image} {p : Word}
 
 private theorem tensor_lookup_process_prefix {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => c.cpu.integer.pc ∈ tensorLookup.map Row.pc) s t) :
     Core.Run (RV64Mixed.Step img Perm.top) (fun c => c.integer.pc ∈ tensorLookup.map Row.pc) s.cpu t.cpu := by
   induction run with
   | done stop => exact .done stop
   | step active one _ ih =>
-    exact .step active (LinuxProcess.hardware_projection (tensor_lookup_no_ecall image active) one).1 ih
+    exact .step active (NoCompiler.Deployment.Linux.hardware_projection (tensor_lookup_no_ecall image active) one).1 ih
 
 /-- The live GetEvalTensor call obtains the rank-bearing runtime record and
 returns it to the actual caller without modifying the memory. -/
 theorem eval_tensor_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → NoCompiler.Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x896e0) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (outsideLink : ¬ EvalLookupPC (s.cpu.integer.setPc (s.cpu.integer.reg 1)))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => EvalLookupPC c.cpu.integer) s t) :
     t.cpu.integer.pc = s.cpu.integer.reg 1 ∧
       t.cpu.integer.reg 10 = 24 * s.cpu.integer.reg 11 + lookupTensorBase s.cpu.integer ∧
@@ -435,7 +435,7 @@ theorem eval_tensor_process {OS : Type} {img : RV64Mixed.Image}
       t.cpu.integer.exit = none := by
   obtain ⟨_, n⟩ := Core.Run.toN run
   obtain ⟨u, _, body, tail, _, _⟩ := n.split
-    (inner := fun c : LinuxProcess.Config OS => c.cpu.integer.pc ∈ tensorLookup.map Row.pc)
+    (inner := fun c : NoCompiler.Deployment.Linux.Config OS => c.cpu.integer.pc ∈ tensorLookup.map Row.pc)
     (fun _ h => Or.inl h)
   obtain ⟨atReturn, obj, mem, linkReg, sp, alive⟩ :=
     eval_tensor_lookup_effect image entry live (tensor_lookup_process_prefix image body)

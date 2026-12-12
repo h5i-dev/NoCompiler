@@ -1,9 +1,9 @@
-import NoCompiler.Rel.Replacement.Mixed.Thumb
+import NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion
 
 /-!
 # End-to-end two-region whole-program replacement on ARMv7E-M (Thumb-2)
 
-Exercises `ReplaceMixedThumb.refineMM_step` (which instantiates `ReplaceMixedGeneric.refineMM`
+Exercises `NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion.refineMM_step` (which instantiates `NoCompiler.Rel.Replacement.MultiRegion.refineMM`
 for `thumbMach .base`) on a small concrete mixed-width Thumb-2 program with two disjoint
 replaced functions:
 
@@ -24,8 +24,8 @@ states `s0, r0` at `0x1000` with `itState = 0` agreeing outside `Z`
 and `thumb_multi_agree` extracts that the terminating states agree outside `Z`.
 -/
 namespace RelTests.MixedMultiThumb
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
-open NoCompiler.Rel.ReplaceMixedGeneric NoCompiler.Rel.ReplaceMixedThumb
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion
 open NoCompiler.Armv7em
 
 /-! ## Concrete mixed-width 16/32-bit Thumb-2 program images (left and right) -/
@@ -655,7 +655,7 @@ private theorem no_mem_events_shared {s : Armv7em.State} {i : Armv7em.Instr}
 
 /-! ## Main whole-program two-region refinement theorem on ARMv7E-M (Thumb-2) -/
 
-/-- **Two-region Thumb-2 whole-program total refinement** via `ReplaceMixedThumb.refineMM_step`. -/
+/-- **Two-region Thumb-2 whole-program total refinement** via `NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion.refineMM_step`. -/
 theorem thumb_multi_refine {s0 r0 : Armv7em.State}
     (hrun : s0.halted = false) (hpc : s0.pc = 0x1000#32) (hit : s0.itState = 0#8)
     (ag0 : AgM L Z s0 r0) :
@@ -663,8 +663,8 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
       (Armv7em.Step .base codeR (Shared.Perm.top 32))
       (Armv7em.InD P) (Armv7em.InD P) (InvMM M () codeL codeR P s0 Z gs) s0 r0 := by
   have ⟨hsafe, hterm⟩ :=
-    NoCompiler.Rel.ReplaceMixedThumb.safe_term_of_exec codeL_lowered (trace_exec hrun hpc hit)
-  refine NoCompiler.Rel.ReplaceMixedThumb.refineMM_step codeL_lowered codeR_lowered
+    NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion.safe_term_of_exec codeL_lowered (trace_exec hrun hpc hit)
+  refine NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion.refineMM_step codeL_lowered codeR_lowered
     ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_
   · -- Disjointness of `D1` and `D2`
     intro g hg h hh

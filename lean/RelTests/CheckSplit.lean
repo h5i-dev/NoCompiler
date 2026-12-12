@@ -1,6 +1,7 @@
 import RelTests.SumTotal
 import RelTests.EntryZone
 import NoCompiler.Tactic
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 `nocompiler_kernel` with `nocompiler.split`: the path check part by part

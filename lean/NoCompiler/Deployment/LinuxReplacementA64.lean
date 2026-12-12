@@ -1,11 +1,11 @@
 import NoCompiler.Deployment.LinuxTypedA64
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
-import NoCompiler.Rel.Replacement.Context.AArch64
+import NoCompiler.ISA.AArch64.Rel.Replacement.Context
 
 open NoCompiler.Logic
 
 namespace NoCompiler.Deployment.LinuxA64
-open NoCompiler Core Shared Rel Replace
+open NoCompiler Core Shared Rel NoCompiler.Rel.Replacement
 
 /-- Typed L3 evidence and its ELF bindings, indexed by the original file bytes. -/
 structure ReplacementCertificate (left right : ByteArray) where
@@ -42,9 +42,9 @@ structure ReplacementCertificate (left right : ByteArray) where
       (A64.Lower.view s) (A64.Lower.view t) →
     TotalRefine (A64.Step codeL (Shared.Perm.top 64)) (A64.Step codeR (Shared.Perm.top 64))
       (A64.InD domL) (A64.InD domR) observes s t ∧
-    Safe.SafeS (A64.Step codeR (Shared.Perm.top 64))
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step codeR (Shared.Perm.top 64))
       (A64.Step codeR ((A64.Sig.spec sig T).perm args t)) (A64.InD domR) t ∧
-    Safe.FaultFreeS (A64.Step codeR (Shared.Perm.top 64)) (A64.InD domR) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step codeR (Shared.Perm.top 64)) (A64.InD domR) t ∧
     Core.Exec (A64.Step codeR (Shared.Perm.top 64)) (A64.InD domR) ((A64.Sig.spec sig T).Done args t) t
 
 def ReplacementCertificate.Result {left right : ByteArray}
@@ -57,9 +57,9 @@ def ReplacementCertificate.Result {left right : ByteArray}
     cert.codeL.LoadedA s.mem ∧ cert.codeR.LoadedA t.mem ∧
     TotalRefine (A64.Step cert.codeL (Shared.Perm.top 64)) (A64.Step cert.codeR (Shared.Perm.top 64))
       (A64.InD cert.domL) (A64.InD cert.domR) cert.observes s t ∧
-    Safe.SafeS (A64.Step cert.codeR (Shared.Perm.top 64))
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step cert.codeR (Shared.Perm.top 64))
       (A64.Step cert.codeR ((A64.Sig.spec cert.sig T).perm cert.args t)) (A64.InD cert.domR) t ∧
-    Safe.FaultFreeS (A64.Step cert.codeR (Shared.Perm.top 64)) (A64.InD cert.domR) t ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step cert.codeR (Shared.Perm.top 64)) (A64.InD cert.domR) t ∧
     Core.Exec (A64.Step cert.codeR (Shared.Perm.top 64)) (A64.InD cert.domR)
       ((A64.Sig.spec cert.sig T).Done cert.args t) t
 

@@ -1,5 +1,5 @@
 import Person.Program.Replacement.OneShot.Elf
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
+import NoCompiler.Deployment.RV64.Liveness.DeadScanO
 
 /-!
 # The one-shot theorem's dead-map scan
@@ -10,8 +10,8 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadScanO
 set_option maxRecDepth 100000
 
 namespace Person.Program.Replacement.OneShot.Dead
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64.Elf
 open Person.ConvHot (Dc Dq)
 open Person.ConvHotGen.HotScansQ (K Xd)
 

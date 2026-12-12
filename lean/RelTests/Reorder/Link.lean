@@ -1,4 +1,5 @@
 import RelTests.Reorder.Basic
+open NoCompiler.ISA.RV64.Rel
 
 /-! # Linked inner sums (docs/implementation/relational-checker.md)
 

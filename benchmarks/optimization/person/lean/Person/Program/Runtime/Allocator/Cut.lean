@@ -1,14 +1,14 @@
 import Person.Program.Runtime.Allocator.Route
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 def binsLoopPC : Word := 0xc56c2
 
 noncomputable def binsWalk (candidate : Bool) : Option RV64Mixed.State := do
   let s ← randomWalk candidate
   let os := allocatorOS candidate
-  let post := returnState s.integer (Readlink.output (s.integer.reg 10) allocatorSeed) []
+  let post := returnState s.integer (NoCompiler.Deployment.Linux.Readlink.output (s.integer.reg 10) allocatorSeed) []
   allocatorWalkUntil candidate os (fun pc _ => pc == binsLoopPC) 64 {s with integer := post}
 
 def binsRegisters (s : RV64Mixed.State) : Word × Word :=

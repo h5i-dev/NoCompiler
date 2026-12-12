@@ -6,7 +6,7 @@ The context checker for whole-program replacement (docs/specification/replacemen
 per-pc table of agreeing sets over the shared code, and its soundness as a `Core.RelSim`.
 
 The machine of either program is an ISA with an `IsaLowering` and its code map:
-`Ctx.step code P s t` — the instruction at the pc is allowed by `P` and steps `s` to `t`.
+`NoCompiler.Rel.Replacement.Ctx.step code P s t` — the instruction at the pc is allowed by `P` and steps `s` to `t`.
 The two programs share the instructions at the covered pcs (`C.cov`); everywhere else (replaced
 regions, dead code) they may differ.
 
@@ -26,7 +26,7 @@ region entries are the hypothesis `hreg` (what a region checker supplies through
 * `hmiss`: the shared instructions load no byte of `Z` (from a typed bound),
 * `hG`: a left-side invariant `G` that `hmiss` uses is preserved by shared steps.
 -/
-namespace NoCompiler.Rel.Replace
+namespace NoCompiler.Rel.Replacement
 open NoCompiler.Shared NoCompiler.Core
 
 variable {w : Nat} {R X A : Type} [DecidableEq R]
@@ -746,13 +746,13 @@ theorem relSimOn {stepL stepR : L.State → L.State → Prop} {hand : BitVec w �
             cases hpost : postList C.ar true (C.agr p).1 (C.agr p).2 ops with
             | none => simp [hpost] at row
             | some a =>
-              obtain ⟨ev, res⟩ := Lowered.exec_congr L C.ar har hl hpost ag miss
+              obtain ⟨ev, res⟩ := NoCompiler.Rel.Replacement.Lowered.exec_congr L C.ar har hl hpost ag miss
               rcases res with ⟨hn, _⟩ | ⟨s', t', hs', ht', ag'⟩
               · rw [he] at hn; cases hn
               rw [he] at hs'
               cases hs'
               refine ⟨t', ⟨i, by rw [hpr]; exact hcj,
-                (Lowered.instrOk_congr L P hl ev hrun (run_ok_of_exec hl ht')).mp hok', ht'⟩,
+                (NoCompiler.Rel.Replacement.Lowered.instrOk_congr L P hl ev hrun (run_ok_of_exec hl ht')).mp hok', ht'⟩,
                 fun a' ha' => ?_, hk, hrun⟩
               cases ha'
               exact ag'
@@ -949,4 +949,4 @@ theorem hreg_of_regionRefines {stepL stepR : L.State → L.State → Prop} (DL D
 
 end Ctx
 
-end NoCompiler.Rel.Replace
+end NoCompiler.Rel.Replacement

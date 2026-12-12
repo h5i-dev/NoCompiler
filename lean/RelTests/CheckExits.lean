@@ -1,4 +1,5 @@
-import NoCompiler.Rel.Checker.Total
+import NoCompiler.ISA.RV64.Rel.Checker.Total
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Exit addresses (`Cert.exits`) and the run-existence check (`runsV`), on one-instruction codes.

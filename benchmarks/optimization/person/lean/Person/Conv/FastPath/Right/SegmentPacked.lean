@@ -8,8 +8,8 @@ At the candidate cut the recorded dot jump computes the packed fold (`packed_at_
 (`preserve_next_pair`). -/
 
 namespace Person.Fast.PairCellRightSegment
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
-open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (domSubAll_sub)
 open Person.Fast.R (certSpec replayCode)
 set_option maxRecDepth 200000
 
@@ -115,7 +115,7 @@ open Person.ConvCmp in
 /-- The packed result in the machine state represented by the explored cut. -/
 theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v : State}
     {w0 : Nat → Word} (regs : ∀ i, i < 32 → ρ.w i = w0 i)
-    (start : Rep (Lowered.machU Person.RqContract.u) Lowered.isa.ra ρ spec.start v)
+    (start : Rep (NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra ρ spec.start v)
     (headFacts : Person.Fast.PairCellRightFrame.path.Holds ρ)
     (path : e.2.1.Holds ρ) (jumps : ∀ r ∈ e.2.2, r.1.Fact r.2.1 r.2.2 ρ)
     (holds : ∀ B ∈ spec.bufs, B.Holds spec.C.mem ρ) :
@@ -138,17 +138,17 @@ theorem packed_at_state {e : End} (checked : dotEntryOk e = true) {ρ : Env} {v 
 
 /-- The checked endpoint theorem covers scratch and the two output cells. -/
 private def suffixWrites (ρ : Env) (x : Word) : Prop :=
-  (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∨ ∃ c ∈ cells, c.W ρ = x
+  (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∨ ∃ c ∈ cells, c.W ρ = x
 
 private theorem outsideSuffix {ρ : Env} {x : Word}
-    (safe : ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x) :
+    (safe : ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x ∧ ∀ c ∈ cells, c.W ρ ≠ x) :
     ¬ suffixWrites ρ x := by
   rintro (scratch | ⟨c, hc, hit⟩)
   · exact safe.1 scratch
   · exact safe.2 c hc hit
 
 private theorem suffixFrame {ρ : Env} {before after : Mem}
-    (checked : ∀ x, ¬ (zoneR (ρ.w Lowered.isa.sp) 0 136).mem x →
+    (checked : ∀ x, ¬ (zoneR (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.sp) 0 136).mem x →
       (∀ c ∈ cells, c.W ρ ≠ x) → after x = before x) :
     MemoryFrameOn (suffixWrites ρ) before after :=
   fun x outside => checked x (fun hit => outside (.inl hit))

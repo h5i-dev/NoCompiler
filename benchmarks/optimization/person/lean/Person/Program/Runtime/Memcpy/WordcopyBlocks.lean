@@ -1,5 +1,6 @@
 import Person.Program.Tensor.EvalFrame
 import NoCompiler.ISA.RV64.Rel.MixedBlock
+open NoCompiler.ISA.RV64.Rel
 
 /-! # libc's forward word-copy helpers: the straight-line blocks
 
@@ -8,8 +9,8 @@ through the mixed block adapter: the RV64 symbolic semantics recovers every regi
 effect from the bound instructions (`checks_both`, `observe`, `regOut`, `memOut`). -/
 
 namespace Person.Program.Runtime.Memcpy
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.RV64MixedBlock
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16000
 
@@ -98,7 +99,7 @@ theorem observe {img : RV64Mixed.Image} {P : Perm} {rows : List Row} {stop : Wor
     (exit : stop ∉ rows.map Row.pc)
     (plan : confirms rows 300 (first rows stop) post = true)
     (run : RegionRun img P rows s t) :
-    ∃ side, post side = true ∧ Gen.Rep Lowered.mach 1 (blockEnv s.integer) side t.integer := by
+    ∃ side, post side = true ∧ Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv s.integer) side t.integer := by
   obtain ⟨_, counted⟩ := Core.Run.toN run
   obtain ⟨u, _, side, atPc, result, rep, rest⟩ :=
     replay check entry live (fun _ h => h) plan counted
@@ -109,7 +110,7 @@ theorem observe {img : RV64Mixed.Image} {P : Perm} {rows : List Row} {stop : Wor
 def plus (r : Nat) (n : Word) : Tm := .rop .add (.var r) (.lit n)
 
 theorem regOut {σ : Side} {s t : State}
-    (rep : Gen.Rep Lowered.mach 1 (blockEnv s) σ t)
+    (rep : Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv s) σ t)
     (r : Reg) {F : Tm} (eq : Gen.get σ r.val = F) :
     t.reg r = F.W (blockEnv s) := by
   have seen := rep.2.2.1 r.val r.isLt
@@ -129,7 +130,7 @@ theorem limitWord {base x : Word} {index size bound : Nat}
   bv_omega
 
 theorem memOut {σ : Side} {s t : State} {x : Word}
-    (rep : Gen.Rep Lowered.mach 1 (blockEnv s) σ t)
+    (rep : Gen.Rep NoCompiler.ISA.RV64.Rel.Lowered.mach 1 (blockEnv s) σ t)
     (root : base σ.mem = .mvar 0)
     (disjoint : ∀ p ∈ stores σ.mem, p.2 ≤ (x - p.1.W (blockEnv s)).toNat) :
     t.mem x = s.mem x := by

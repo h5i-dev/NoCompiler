@@ -12,7 +12,7 @@ uncovered, a table that claims more than the code gives, and two programs differ
 covered pc are all rejected.
 -/
 namespace RelTests.ReplaceCtx
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
 
 abbrev R := Fin 4
 abbrev St := MState 8 R Unit
@@ -75,11 +75,11 @@ def agr : BitVec 8 → Ab R := fun p =>
   else if p = 2 then (regsOf [0, 2, 3], noFlags)
   else (regsOf [2], noFlags)
 
-def C : Ctx.Cert toy := { cov := fun q => [0, 1, 2].contains q, agr := agr, entry := fun _ => false, domL := dom, domR := dom }
+def C : NoCompiler.Rel.Replacement.Ctx.Cert toy := { cov := fun q => [0, 1, 2].contains q, agr := agr, entry := fun _ => false, domL := dom, domR := dom }
 
 def regs : List R := List.finRange 4
 
-theorem ctx_ok : Ctx.ctxOk C [0, 1, 2] codeL codeR regs = true := by decide
+theorem ctx_ok : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0, 1, 2] codeL codeR regs = true := by decide
 
 theorem run_not_in {σ : Type} {step : σ → σ → Prop} {inD : σ → Prop} {s f : σ}
     (h : Run step inD s f) : ¬ inD f := by
@@ -90,8 +90,8 @@ theorem run_not_in {σ : Type} {step : σ → σ → Prop} {inD : σ → Prop} {
 /-- The positive instance: no zone (`Z = ∅`), no left invariant, no regions. -/
 theorem toy_match {P : Perm 8} {l r f : St} (h0 : (l.pc = 0) ∧ l.reg 0 = r.reg 0 ∧ l.mem = r.mem ∧ r.pc = 0 ∧
       l.aux = r.aux)
-    (run : Run (Ctx.step toy codeL P) (Ctx.inX (L := toy) dom (fun _ => true)) l f) :
-    ∃ g, Run (Ctx.step toy codeR P) (Ctx.inX (L := toy) dom (fun _ => true)) r g ∧
+    (run : Run (NoCompiler.Rel.Replacement.Ctx.step toy codeL P) (NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom (fun _ => true)) l f) :
+    ∃ g, Run (NoCompiler.Rel.Replacement.Ctx.step toy codeR P) (NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom (fun _ => true)) r g ∧
       f.reg 2 = g.reg 2 := by
   obtain ⟨hl, h0r, hm, hr, ha⟩ := h0
   have ag0 : MAgree (agr l.pc).1 (agr l.pc).2 (fun _ : BitVec 8 => False) l r := by
@@ -100,9 +100,9 @@ theorem toy_match {P : Perm 8} {l r f : St} (h0 : (l.pc = 0) ∧ l.reg 0 = r.reg
     · have : x = 0 := by revert hx; revert x; decide
       subst this; exact h0r
     · cases f <;> simp [agr, noFlags] at hf
-  have inv : Ctx.Inv C (fun _ => true) (fun _ => True) (fun _ => False) l r :=
-    ⟨trivial, ag0, Ctx.pt_of C (by show Ctx.okPt C l.pc = true; rw [hl]; decide) rfl rfl⟩
-  obtain ⟨g, hg, _, ag, _⟩ := Ctx.match_run (live := fun _ => true) C (Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h)
+  have inv : NoCompiler.Rel.Replacement.Ctx.Inv C (fun _ => true) (fun _ => True) (fun _ => False) l r :=
+    ⟨trivial, ag0, NoCompiler.Rel.Replacement.Ctx.pt_of C (by show NoCompiler.Rel.Replacement.Ctx.okPt C l.pc = true; rw [hl]; decide) rfl rfl⟩
+  obtain ⟨g, hg, _, ag, _⟩ := NoCompiler.Rel.Replacement.Ctx.match_run (live := fun _ => true) C (NoCompiler.Rel.Replacement.Ctx.rowsOk_of_ctxOk C ctx_ok fun q h => by simpa [C] using h)
     (fun r => List.mem_finRange r)
     (fun _ _ _ _ _ _ _ e _ => by cases e <;> simp [MissesRd])
     (fun _ _ _ _ _ => trivial)
@@ -115,7 +115,7 @@ theorem toy_match {P : Perm 8} {l r f : St} (h0 : (l.pc = 0) ∧ l.reg 0 = r.reg
     have := run_not_in run
     cases e : dom f.pc
     · rfl
-    · exact absurd (⟨e, rfl⟩ : Ctx.inX (L := toy) dom (fun _ => true) f) this
+    · exact absurd (⟨e, rfl⟩ : NoCompiler.Rel.Replacement.Ctx.inX (L := toy) dom (fun _ => true) f) this
   have h2 : (agr f.pc).1 2 = true := by
     have : f.pc.toNat ≥ 8 := by simpa [dom] using hf
     have h0 : f.pc ≠ 0 := by intro e; rw [e] at this; simp at this
@@ -130,24 +130,24 @@ theorem toy_match {P : Perm 8} {l r f : St} (h0 : (l.pc = 0) ∧ l.reg 0 = r.reg
 /-- `r0` not agreeing at entry: `r3 = r0 + 1` may differ, but the table claims it agrees at 1. -/
 def agrNoR0 : BitVec 8 → Ab R := fun p => if p = 0 then (regsOf [], noFlags) else agr p
 theorem noR0_rejected :
-    Ctx.ctxOk ({ C with agr := agrNoR0 } : Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by decide
+    NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with agr := agrNoR0 } : NoCompiler.Rel.Replacement.Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by decide
 
 /-- `r3` (the load address) not agreeing at 1: the load is rejected (`postList = none`). -/
 def agrAddr : BitVec 8 → Ab R := fun p => if p = 1 then (regsOf [0], noFlags) else agr p
-theorem addr_rejected : Ctx.ctxOk ({ C with agr := agrAddr } : Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by
+theorem addr_rejected : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with agr := agrAddr } : NoCompiler.Rel.Replacement.Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by
   decide
 
 /-- Pc 2 (reached from 1) not covered. -/
-theorem uncovered_rejected : Ctx.ctxOk ({ C with cov := fun q => [0, 1].contains q } : Ctx.Cert toy) [0, 1] codeL codeR regs = false := by
+theorem uncovered_rejected : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with cov := fun q => [0, 1].contains q } : NoCompiler.Rel.Replacement.Ctx.Cert toy) [0, 1] codeL codeR regs = false := by
   decide
 
 /-- Claiming `r1` agrees at the exit: never established. -/
 def agrR1 : BitVec 8 → Ab R := fun p => if p = 9 then (regsOf [1, 2], noFlags) else agr p
-theorem overclaim_rejected : Ctx.ctxOk ({ C with agr := agrR1 } : Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by
+theorem overclaim_rejected : NoCompiler.Rel.Replacement.Ctx.ctxOk ({ C with agr := agrR1 } : NoCompiler.Rel.Replacement.Ctx.Cert toy) [0, 1, 2] codeL codeR regs = false := by
   decide
 
 /-- The programs differ at a covered pc. -/
 def codeR' : BitVec 8 → Option TI := fun p => if p = 1 then some (.ld 2 0) else codeR p
-theorem differ_rejected : Ctx.ctxOk C [0, 1, 2] codeL codeR' regs = false := by decide
+theorem differ_rejected : NoCompiler.Rel.Replacement.Ctx.ctxOk C [0, 1, 2] codeL codeR' regs = false := by decide
 
 end RelTests.ReplaceCtx
