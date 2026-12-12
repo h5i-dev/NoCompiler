@@ -6,7 +6,7 @@ import Person.Conv.FastPath.Left.CellValueContract
 import Person.Conv.FastPath.PairCell.Finish
 import Person.Conv.FastPath.Right.Segment
 import Person.Conv.FastPath.Reorder.Replay
-import Person.Conv.FastPath.SummaryContract
+import Person.Conv.FastPath.Summary
 import Person.Conv.FastPath.Left.VisitTable
 import Person.Conv.FastPath.Right.VisitTable
 import Person.Conv.FastPath.Left.HeadWords

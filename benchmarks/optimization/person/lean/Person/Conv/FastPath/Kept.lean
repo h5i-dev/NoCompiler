@@ -108,7 +108,7 @@ def keptShape (ks : List (Tm × Tm)) : Bool :=
     | .rop .sub (.var 2) (.lit c) => decide (8 ≤ c.toNat ∧ c.toNat ≤ 208)
     | _ => false
 
-open Person.ConvSummary in
+open Person.ConvSummaryU in
 theorem kept_out_all {ks : List (Tm × Tm)} (hk : keptShape ks = true) {s : State} {w0 : Nat → Word}
     (hW : Person.ConvReorder.WB s w0) (hF : HeadF w0) :
     ∀ k ∈ ks, ∀ x, (x - k.1.W (Gen.entryEnv (M := Lowered.mach) s)).toNat < 8 →

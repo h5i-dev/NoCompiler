@@ -1,4 +1,8 @@
-import Person.Conv.FastPath.Plug
+import Person.Conv.FastPath.Reorder.LevelDecision
+import Person.Conv.FastPath.Compare
+import Person.Conv.FastPath.Summary
+import NoCompiler.Rel.Reorder.Summary
+import Person.Conv.FastPath.Block
 import Person.Conv.Code
 import NoCompiler.Rel.Symbolic.Decision.Table.Basic
 
