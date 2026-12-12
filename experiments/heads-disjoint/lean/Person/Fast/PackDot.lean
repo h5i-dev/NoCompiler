@@ -8,7 +8,7 @@ replay consume successive prefixes of the same linked candidate run. -/
 
 namespace Person.Fast.PackDot
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Compare
 open Person.ConvHot (Drc)
 open Person.Conv.FinalImage (cRcF)

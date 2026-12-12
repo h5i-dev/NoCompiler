@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 concrete dot entry. The count and accumulator are the physical registers
 established by the preceding replay. -/
 namespace Person.Fast.LeftCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 

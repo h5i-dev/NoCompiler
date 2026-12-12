@@ -3,7 +3,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 /-! Interpret the first-cell cut using the shared block variables and
 the concrete values saved by the two candidate preludes. -/
 namespace Person.Fast.FirstCellEnv
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Conv.FastPath.Prelude.InitialMap (Ready RankZero)
 open FirstCellLayout (cut machine)
 

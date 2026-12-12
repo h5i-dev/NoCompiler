@@ -66,7 +66,7 @@ definitions named here are trusted; the lemmas in the same files are checked by 
 
 | Files | What to read |
 | --- | --- |
-| `lean/isa/shared/NoCompiler/Shared/Mem.lean`, `Shared/Access.lean` | bytes, little-endian `readLE`/`writeLE`, `Region`/`Perm`/`Dom` for an address width |
+| `lean/isa/shared/NoCompiler/Machine/Memory/Basic.lean`, `Machine/Memory/Access.lean` | bytes, little-endian `readLE`/`writeLE`, `Region`/`Perm`/`Dom` for an address width |
 | `lean/isa/shared/NoCompiler/Machine/Word64.lean` | 64-bit `Word`/`Byte`/`Reg`, the operation vocabulary and its meaning (`evalR` … `loadVal`; also the vocabulary of the relational checker's terms), 64-bit `Region`/`Perm`/`Dom`/`Code`, `fetchMem` |
 | `lean/isa/rv64/NoCompiler/ISA/RV64/{Isa,Machine}.lean` | RV64 instructions, decoder, state and `exec` |
 | `lean/isa/armv7em/NoCompiler/ISA/Armv7EM/Isa.lean` | Thumb-2 instructions and decoder |
@@ -77,7 +77,7 @@ definitions named here are trusted; the lemmas in the same files are checked by 
 | `lean/NoCompiler/ISA/Armv7EM/Machine.lean` | `Step`, `Exec` |
 | `lean/NoCompiler/Core/{Reach,Equiv,Refine}.lean` | `Reach`, `Exec`, `Run`, `PartialEquiv`, `TotalRefine` for any step relation |
 | `lean/NoCompiler/ISA/<ISA>/Spec.lean` | `Spec`, `VerifiedImg` |
-| `lean/NoCompiler/ISA/<ISA>/Typed/Sem.lean`, `lean/NoCompiler/Shared/Cap.lean` | `Meets` (⟦σ⟧), the meaning of capabilities, `TokDef` |
+| `lean/NoCompiler/ISA/<ISA>/Typed/Sem.lean`, `lean/NoCompiler/Typed/Semantics/CapabilityW.lean` | `Meets` (⟦σ⟧), the meaning of capabilities, `TokDef` |
 | `lean/NoCompiler/ISA/RV64/Rel/Equiv.lean`, `ISA/{AArch64,Armv7EM}/Rel/Spec.lean` | RV64 `Run`, `Obs.Eq`, `PartialEquiv`; the AArch64 and Thumb-2 forms |
 | `lean/NoCompiler/Deployment/Linux/Process.lean` | the Linux process step, for deployment theorems only |
 
