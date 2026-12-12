@@ -21,9 +21,18 @@ pub(crate) fn obligation_opens(p: &str) -> String {
 /// The template parts shared by several templates (`l4gen/template_parts/`): a line `@PART:NAME@` stands
 /// for the part's text. Expanded before `fill`.
 const PARTS: [(&str, &str); 3] = [
-    ("NewSegFile", include_str!("template_parts/NewSegFile.lean.in")),
-    ("NewSegImage", include_str!("template_parts/NewSegImage.lean.in")),
-    ("NewSegBytes", include_str!("template_parts/NewSegBytes.lean.in")),
+    (
+        "NewSegFile",
+        include_str!("template_parts/NewSegFile.lean.in"),
+    ),
+    (
+        "NewSegImage",
+        include_str!("template_parts/NewSegImage.lean.in"),
+    ),
+    (
+        "NewSegBytes",
+        include_str!("template_parts/NewSegBytes.lean.in"),
+    ),
 ];
 
 /// `template` with each `@PART:NAME@` line replaced by the part's lines.
