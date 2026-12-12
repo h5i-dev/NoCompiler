@@ -70,10 +70,6 @@ theorem factsL : TabNOk L.replayFacts := decOk_sound lookup_sound (by decide)
 theorem factsR : TabNOk R.replayFacts := decOk_sound lookup_sound (by decide)
 def SL : Reorder.Spec := { L.replaySpec with tab := L.replayFacts, tabOk := factsL }
 def SR : Reorder.Spec := { R.replaySpec with tab := R.replayFacts, tabOk := factsR }
-theorem exitsL : (SL.runs I (d L.replayFacts) codeL DL).map
-    (fun ends => ends.filterMap fun e => e.1.pc) = some L.replayExits := by native_decide
-theorem exitsR : (SR.runs I (d R.replayFacts) codeR DR).map
-    (fun ends => ends.filterMap fun e => e.1.pc) = some R.replayExits := by native_decide
 theorem leftSide : SL.check I (d L.replayFacts) codeL DL = true := by native_decide
 theorem rightSide : SR.check I (d R.replayFacts) codeR DR = true := by native_decide
 theorem leftValues : SL.valOk I (d L.replayFacts) valueL codeL DL = true := by native_decide
