@@ -3,7 +3,7 @@ import Person.ConvFast
 import Person.ConvFinal
 import Person.ConvCert
 import Person.ConvCompose
-import Person.ConvE2E
+import Person.ConvKept
 import Person.Fast.PairCellReorder
 import Person.ConvGuardSpec
 
@@ -81,7 +81,7 @@ def Heads (T : Typed.TokEnv) : Prop :=
       0 < NL ∧ 0 < NR ∧ R.left.Inv (M := Lowered.machU uq) Lowered.isa w0 NL 0 u0 ∧
       Person.Fast.PairCellRightSegment.spec.Inv (M := Lowered.machU uq) Lowered.isa w0 NR 0 v0 ∧
       (∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
-      Person.ConvE2E.KeptL s u0 ∧ Person.ConvE2E.KeptR s v0 ∧
+      Person.ConvKept.KeptL s u0 ∧ Person.ConvKept.KeptR s v0 ∧
       (∀ i, i < (w0 30).toNat →
         let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
         (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31)
@@ -140,25 +140,25 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
     heads s ⟨he, hh, hg, hhigh, hsd, (ι, F), hpre, hlay, hlo, hhi⟩ s' r' run runR
   obtain ⟨uE, vE, lu, rv, outL, outR, exitL, exitR, mem, frameL, frameR⟩ :=
     Person.Fast.PairCellReorder.nest_of_hcell w0 NL NR T nL nR invL invR shifts agree tailL tailR
-  have head : Person.ConvE2E.HeadF w0 := by
+  have head : Person.ConvKept.HeadF w0 := by
     obtain ⟨ρ, cut, _, _, regs, _⟩ := invL
     intro f hf pure
     have h := cut.2.2.2.2.2.2.2.2.2.2 f hf
     unfold Tm.B at h ⊢
     rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
     exact h
-  have keepL : Person.ConvE2E.KeptL s uE :=
-    Person.ConvE2E.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨ R.left.WZ Lowered.isa w0 x)
+  have keepL : Person.ConvKept.KeptL s uE :=
+    Person.ConvKept.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨ R.left.WZ Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
-        (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_L wb head k hk x hx)
-        (Person.ConvE2E.wz_L wb k hk x hx)) savedL
+        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_L wb head k hk x hx)
+        (Person.ConvKept.wz_L wb k hk x hx)) savedL
       (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have keepR : Person.ConvE2E.KeptR s vE :=
-    Person.ConvE2E.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨
+  have keepR : Person.ConvKept.KeptR s vE :=
+    Person.ConvKept.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨
         Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
-        (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_R wb head k hk x hx)
-        (Person.ConvE2E.wz_R wb k hk x hx)) savedR
+        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_R wb head k hk x hx)
+        (Person.ConvKept.wz_R wb k hk x hx)) savedR
       (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
   have retOutside : ¬ Lowered.mach.inDom Drc (Lowered.mach.retPc (Lowered.mach.reg s Lowered.isa.ra)) := by
     change ¬ Drc.mem (s.reg Reg.ra)
@@ -195,20 +195,20 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
         simp at hb)
     mem (fun k hk => keep_exit (keepL k hk) (fun _ _ => rfl))
     (fun k hk => keep_exit (keepR k hk) (fun _ _ => rfl)) toL toR outL outR
-  have a := Person.ConvE2E.aux_steps Person.ConvCodes.hneL toL
-  have b := Person.ConvE2E.aux_steps noSysR toR
-  have c := Person.ConvE2E.aux_run Person.ConvCodes.hneL outL
-  have d := Person.ConvE2E.aux_run noSysR outR
-  have gp : Person.ConvE2E.noDst cRcF 3 = true := by native_decide
-  have tp : Person.ConvE2E.noDst cRcF 4 = true := by native_decide
+  have a := Person.ConvKept.aux_steps Person.ConvCodes.hneL toL
+  have b := Person.ConvKept.aux_steps noSysR toR
+  have c := Person.ConvKept.aux_run Person.ConvCodes.hneL outL
+  have d := Person.ConvKept.aux_run noSysR outR
+  have gp : Person.ConvKept.noDst cRcF 3 = true := by native_decide
+  have tp : Person.ConvKept.noDst cRcF 4 = true := by native_decide
   have gt : ∀ q : Reg, q = 3 ∨ q = 4 → s'.reg q = s.reg q ∧ r'.reg q = s.reg q := by
     rintro q (rfl | rfl)
-    · exact ⟨(Person.ConvE2E.keep_run Person.ConvE2E.noDst_gp_L Person.ConvCodes.hneL outL).trans
-        (Person.ConvE2E.keep_steps Person.ConvE2E.noDst_gp_L Person.ConvCodes.hneL toL),
-        (Person.ConvE2E.keep_run gp noSysR outR).trans (Person.ConvE2E.keep_steps gp noSysR toR)⟩
-    · exact ⟨(Person.ConvE2E.keep_run Person.ConvE2E.noDst_tp_L Person.ConvCodes.hneL outL).trans
-        (Person.ConvE2E.keep_steps Person.ConvE2E.noDst_tp_L Person.ConvCodes.hneL toL),
-        (Person.ConvE2E.keep_run tp noSysR outR).trans (Person.ConvE2E.keep_steps tp noSysR toR)⟩
+    · exact ⟨(Person.ConvKept.keep_run Person.ConvKept.noDst_gp_L Person.ConvCodes.hneL outL).trans
+        (Person.ConvKept.keep_steps Person.ConvKept.noDst_gp_L Person.ConvCodes.hneL toL),
+        (Person.ConvKept.keep_run gp noSysR outR).trans (Person.ConvKept.keep_steps gp noSysR toR)⟩
+    · exact ⟨(Person.ConvKept.keep_run Person.ConvKept.noDst_tp_L Person.ConvCodes.hneL outL).trans
+        (Person.ConvKept.keep_steps Person.ConvKept.noDst_tp_L Person.ConvCodes.hneL toL),
+        (Person.ConvKept.keep_run tp noSysR outR).trans (Person.ConvKept.keep_steps tp noSysR toR)⟩
   exact ⟨r', runR, obs_of_final ⟨c.1.trans a.1, c.2.trans a.2⟩ ⟨d.1.trans b.1, d.2.trans b.2⟩ gt final⟩
 
 #print axioms fast_same

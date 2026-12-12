@@ -1,5 +1,6 @@
 import Person.ConvReorderImg
-import Person.ConvHotTrans
+import Person.L4Fast
+import Person.ConvHotGen.Elf
 import Person.ConvGuardImgCode
 import NoCompiler.Rel.Replacement.Context.RV64
 import NoCompiler.Rel.Replacement.Mixed.OutOfPlace
@@ -16,7 +17,7 @@ nothing (`0`), where `instr` is `none` and `bindB` checks nothing.
   in the hot patch's left image (the original with the rewritten header);
 * right, `cRc`: the entry jump at `0x8d3e8`, holes up to requant, then `cRI` (requant's original
   words, holes, the new segment), bound in the hot patch's right image (requant still the
-  original's: the fast requant replaces it in a second refinement, `Person.ConvHotTrans`).
+  original's: the fast requant replaces it in a second refinement).
 
 Each agrees with the reorder certificate's code on that code's domain (`hagL`, `hagR`), and no
 word of either is `ecall` (from the binding).
@@ -116,7 +117,8 @@ theorem bindR : bindB imgR cRc = true := by
   have h1 : bindB imgR ⟨0x8d3e8#64, #[jumpW] ++ Array.replicate 514 0#32⟩ = true :=
     bindB_append (b' := 0x8d3ec#64) (by decide) bindJ (bindB_zeros _ _ _)
   have hq : bindB imgR ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ = true := by
-    have := Person.ConvHotTrans.bindRqL
+    have : bindB imgR Person.RqFastL4.codeL = true := by
+      rw [bindB_eq, Person.ConvHotGen.Elf.fetchR]; decide +kernel
     rw [show Person.RqFastL4.codeL = ⟨0x8dbf4#64, Person.RqFastL4.codeL.words⟩ from rfl] at this
     exact this
   have hi : bindB imgR ⟨0x10e000#64, Person.ConvGuard.codeI.words⟩ = true := bindI

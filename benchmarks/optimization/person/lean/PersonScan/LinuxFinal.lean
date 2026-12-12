@@ -180,7 +180,7 @@ theorem original_prelude {OS : Type} {model : Model OS} {choose : Selector OS}
       (∃ cut ∈ Person.Fast.LPrelude.cuts, u.cpu.integer.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.Spec.stackRegion l.cpu.integer 352).mem x →
         u.cpu.integer.mem x = l.cpu.integer.mem x) ∧
-      Person.ConvE2E.KeptL l.cpu.integer u.cpu.integer ∧
+      Person.ConvKept.KeptL l.cpu.integer u.cpu.integer ∧
       Core.Steps (Execution.step (machine model Person.Orig.imgL choose))
         Execution.running (.current l) (.current u) ∧
       ∃ m < n, Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
@@ -444,8 +444,8 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
     (rightFrame : ∀ x, ¬ (Spec.stackRegion entryL 2384).mem x →
       r.cpu.integer.mem x = entryR.mem x)
     (wbL : Person.ConvReorder.WB entryL w) (wbR : Person.ConvReorder.WB entryR w)
-    (keptL : Person.ConvE2E.KeptL entryL l.cpu.integer)
-    (keptR : Person.ConvE2E.KeptR entryR r.cpu.integer)
+    (keptL : Person.ConvKept.KeptL entryL l.cpu.integer)
+    (keptR : Person.ConvKept.KeptR entryR r.cpu.integer)
     (shiftBase : w 12 = Rel.regN entryL 12)
     (channels : (w 30).toNat = Person.ConvGuard.OD entryL)
     (agree : ∀ x, ¬ Person.Fast.PairCellReorder.originalCert.left.Z Lowered.isa w x →
@@ -479,35 +479,35 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
       (∀ x, ¬ Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x →
         ¬ Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x →
         v.cpu.integer.mem x = r.cpu.integer.mem x) ∧
-      Person.ConvE2E.KeptL entryL u.cpu.integer ∧
-      Person.ConvE2E.KeptR entryR v.cpu.integer := by
+      Person.ConvKept.KeptL entryL u.cpu.integer ∧
+      Person.ConvKept.KeptR entryR v.cpu.integer := by
   have shifts := Person.Fast.PreludeFrame.shifts_at_head T pre guard shiftData
     readable layout entryAgree rightFrame
   obtain ⟨u, v, stepsL, stepsR, tailL, tailR, exitL, exitR, same, frameL, frameR⟩ :=
     Person.Fast.PairCellReorder.nest_of_hcell w NL NR T hNL hNR left right
       (by rwa [shiftBase, channels]) agree runL runR
-  have head : Person.ConvE2E.HeadF w := by
+  have head : Person.ConvKept.HeadF w := by
     obtain ⟨ρ, cut, _, _, regs, _⟩ := left
     intro f hf pure
     have h := cut.2.2.2.2.2.2.2.2.2.2 f hf
     unfold Tm.B at h ⊢
     rw [Reorder.pure_eval (ρ := Reorder.env0 w) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
     exact h
-  have savedL : Person.ConvE2E.KeptL entryL u :=
-    Person.ConvE2E.kept_stable
+  have savedL : Person.ConvKept.KeptL entryL u :=
+    Person.ConvKept.kept_stable
       (Out := fun x => Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x ∨
         Person.Fast.PairCellReorder.originalCert.left.WZ Lowered.isa w x)
       (fun k hk x hx h => h.elim
-        (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_L wbL head k hk x hx)
-        (Person.ConvE2E.wz_L wbL k hk x hx)) keptL
+        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_L wbL head k hk x hx)
+        (Person.ConvKept.wz_L wbL k hk x hx)) keptL
       (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have savedR : Person.ConvE2E.KeptR entryR v :=
-    Person.ConvE2E.kept_stable
+  have savedR : Person.ConvKept.KeptR entryR v :=
+    Person.ConvKept.kept_stable
       (Out := fun x => Person.ConvSummaryU.InOut Person.Fast.PairCellReorder.originalCert w x ∨
         Person.Fast.PairCellRightSegment.spec.WZ Lowered.isa w x)
       (fun k hk x hx h => h.elim
-        (Person.ConvE2E.kept_out_all Person.ConvE2E.keptShape_R wbR head k hk x hx)
-        (Person.ConvE2E.wz_R wbR k hk x hx)) keptR
+        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_R wbR head k hk x hx)
+        (Person.ConvKept.wz_R wbR k hk x hx)) keptR
       (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
   exact ⟨{l with cpu := {l.cpu with integer := u}}, {r with cpu := {r.cpu with integer := v}},
     lift_bound_steps Person.ConvFinal.bindL stepsL accessL,

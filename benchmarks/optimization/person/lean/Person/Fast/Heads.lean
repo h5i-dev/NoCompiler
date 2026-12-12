@@ -1,7 +1,7 @@
 import Person.Fast.ReplayEndpoints
 import Person.Fast.InitialMap
 import Person.Fast.PreludeFrame
-import Person.ConvE2E
+import Person.ConvKept
 import Person.ConvOrigExit
 import Person.ConvCandExit
 
@@ -36,7 +36,7 @@ private theorem leftKeeps : leftOutputs.all (fun o =>
 theorem left_kept_of_output {s u : State} {o : Rel.Side × Path}
     (memberOut : o ∈ leftOutputs)
     (rep : Rep (mach cLc) 1 (Gen.entryEnv (M := mach cLc) s) o.1 u) :
-    Person.ConvE2E.KeptL s u := by
+    Person.ConvKept.KeptL s u := by
   let ρ := Gen.entryEnv (M := mach cLc) s
   have hm : u.mem = o.1.mem.M ρ := rep.2.2.2.2.1
   intro k member
@@ -67,7 +67,7 @@ theorem left_prefix {s sf : State} {n : Nat}
     ReplaceMixed.bindB Person.Orig.imgL cLc = true ∧
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (∀ x, ¬ (NoCompiler.Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧
-      Person.ConvE2E.KeptL s u) ∧
+      Person.ConvKept.KeptL s u) ∧
       Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
       Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   refine ⟨Person.ConvFinal.bindL, ?_⟩

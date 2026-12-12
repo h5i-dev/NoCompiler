@@ -8,8 +8,7 @@ import NoCompiler.Rel.Replacement.Mixed.RegionMono
 
 `conv_hot_imageW`: the original image (`imgL`) to the image with both changes (`imgR`, requant in
 place and ConvPerChannel hot-patched), by `refine_inPlace_hotPatch_condW`: one simulation for
-both regions, so no intermediate image and no obligation about it (unlike the sequential route
-`ConvHotTrans`). The conclusion is `CondTotalRefine` (the original's normal termination is
+both regions, so no intermediate image and no obligation about it. The conclusion is `CondTotalRefine` (the original's normal termination is
 preserved), so the original's own safety and termination are not hypotheses.
 
 The tool's maps scan requant as ordinary code (`Dc`, not `Dc ++ Dq`). When the stack map has a
