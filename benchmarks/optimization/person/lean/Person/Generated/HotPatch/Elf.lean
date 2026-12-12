@@ -35,9 +35,9 @@ open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV
 open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf NoCompiler.Rel.ReplaceMixedMulti
 open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
 
-noncomputable def origTree : PTree 17 := file_tree "../../../../../../examples/deploy/person-orig.elf" 17
+noncomputable def origTree : PTree 17 := file_tree "../../../../../../../examples/deploy/person-orig.elf" 17
 
-def origSize : Nat := file_size "../../../../../../examples/deploy/person-orig.elf"
+def origSize : Nat := file_size "../../../../../../../examples/deploy/person-orig.elf"
 
 theorem origSize_eq : origSize = 1000336 := rfl
 
