@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Soundness.Word
+import NoCompiler.Typed.Soundness.Word
 import NoCompiler.Typed.Point.Scalar
 import NoCompiler.Typed.Point.Held
 

@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Certificate.InferBase
 import NoCompiler.Rel.Certificate
 import NoCompiler.Rel.Checker.Gen.Check
 import NoCompiler.Rel.Checker.Gen.InferPoints

@@ -5,7 +5,7 @@
 -- template's (crates/nocompiler-rel/src/prove.rs). Regenerate it when the template changes.
 import NoCompiler.Rel.Replacement
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
-import NoCompiler.Typed.Checker.Soundness
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 import NoCompiler.Deployment.Replacement
 open NoCompiler.ISA.RV64.Rel
 set_option maxRecDepth 200000

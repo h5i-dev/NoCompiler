@@ -4,7 +4,7 @@
 //! Each table row's query (the row's premises and negated claim as linear constraints
 //! `0 ≤ c + Σ a·x`, one block per branch, [`super::presburger::branches`]) is Lean's
 //! `rowQueries`, computed in Rust by nocompiler-rel (`cert queries`); this module refutes every branch by
-//! Fourier–Motzkin elimination with rounding (as `NoCompiler/Typed/Checker/Search.lean` does) and
+//! Fourier–Motzkin elimination with rounding (as `NoCompiler/ISA/RV64/Typed/Checker/Search.lean` does) and
 //! writes the certificate steps. The search is not trusted: Lean checks each step.
 
 use super::presburger::Lin;

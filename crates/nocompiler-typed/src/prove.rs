@@ -241,7 +241,7 @@ mod partial_audit_tests {
     fn partial_leaf_audit_rejects_wrong_types_and_sorry() {
         let lean = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lean");
         if !lean
-            .join(".lake/build/lib/lean/NoCompiler/Typed/Checker/Soundness/Prog.olean")
+            .join(".lake/build/lib/lean/NoCompiler/ISA/RV64/Typed/Checker/Soundness/Prog.olean")
             .is_file()
         {
             assert!(
@@ -253,7 +253,7 @@ mod partial_audit_tests {
             return;
         }
         let shared = r#"
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 open NoCompiler NoCompiler.Typed
 namespace Audit
 def code : Code := ⟨0x1000#64, #[0x00008067#32]⟩

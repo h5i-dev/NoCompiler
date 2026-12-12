@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Rel.Composition.Point
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 
 open NoCompiler.Logic hiding Cert
 

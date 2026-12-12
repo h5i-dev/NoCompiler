@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Link
+import NoCompiler.ISA.RV64.Typed.Checker.Link
 
 /-!
 Kernel tests of the link domain (`NoCompiler/Typed/Link.lean`): calls, tail calls and returns

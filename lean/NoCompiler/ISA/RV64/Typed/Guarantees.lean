@@ -1,4 +1,4 @@
-import NoCompiler.Typed.SemPartial
+import NoCompiler.ISA.RV64.Typed.SemPartial
 
 /-!
 # What a typed RV64 function guarantees: public names

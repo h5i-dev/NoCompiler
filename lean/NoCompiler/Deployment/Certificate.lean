@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Rel.Dag.Signature
 import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.Typed.Checker.Soundness.Prog
+import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Prog
 
 /-! Deployment coverage is distinct from checker acceptance. Signatures
 must hold at the actual entry in every permitted placement. Facts that the
