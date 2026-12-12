@@ -129,7 +129,7 @@ after that (`viewCheck`, `uniOkG`, `uniFromG_of_points`) is the same for every i
     satisfies it, with entry registers `w` and the state's registers. -/
 def PointsHold (view : Word → Option PointFact) (c : Img) (D : DomT) (s0 : M.S) (w : Nat → Word) :
     Prop :=
-  PointFacts.Sound (M.step c) (M.inD D) M.pc M.live (regN (M := M)) view s0 w
+  NoCompiler.Typed.PointFacts.Sound (M.step c) (M.inD D) M.pc M.live (regN (M := M)) view s0 w
 
 end
 
