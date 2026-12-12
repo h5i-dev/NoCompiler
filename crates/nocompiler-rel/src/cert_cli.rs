@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::certificate::{Isa, Labels, explain_text, format_certificate, parse_certificate};
+use crate::certificate::{Labels, Target, explain_text, format_certificate, parse_certificate};
 
 /// A side of a relational certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -275,18 +275,24 @@ impl ConvertArgs {
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
         match self.to {
-            Format::Text => format_certificate(&src, Isa::Rv64, left.as_ref(), right.as_ref()),
-            Format::Lean => {
-                parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref()).map(
-                    |c| {
-                        std::iter::once(c.cert)
-                            .chain(c.reorders)
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                            + "\n"
-                    },
-                )
+            Format::Text => {
+                format_certificate(&src, Target::Riscv64, left.as_ref(), right.as_ref())
             }
+            Format::Lean => parse_certificate(
+                &src,
+                Target::Riscv64,
+                None,
+                None,
+                left.as_ref(),
+                right.as_ref(),
+            )
+            .map(|c| {
+                std::iter::once(c.cert)
+                    .chain(c.reorders)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    + "\n"
+            }),
         }
     }
 }
@@ -296,7 +302,14 @@ impl ExploreArgs {
         use crate::reorder::Output;
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
-        let ct = parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref())?;
+        let ct = parse_certificate(
+            &src,
+            Target::Riscv64,
+            None,
+            None,
+            left.as_ref(),
+            right.as_ref(),
+        )?;
         let elf = &self.elf;
         let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
         let t = nocompiler_rv::Text::of_elf_words(&bytes).map_err(|e| format!("{elf}: {e}"))?;
@@ -322,7 +335,7 @@ impl ExploreArgs {
                 let r2 = read_labels(self.exit_labels_right.as_deref())?;
                 let c2 = parse_certificate(
                     &read(f)?,
-                    Isa::Rv64,
+                    Target::Riscv64,
                     None,
                     None,
                     left.as_ref(),

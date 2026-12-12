@@ -236,7 +236,7 @@ pub fn general(
             let t = crate::certificate::parse_expr(
                 p,
                 &std::collections::BTreeMap::new(),
-                crate::certificate::Isa::Thumb,
+                crate::certificate::Target::Thumb,
             )
             .map_err(|e| format!("--pre {p}: {e}"))?;
             given_pre.push(crate::certificate::lean(&t));
@@ -263,7 +263,7 @@ pub fn general(
             text
         } else {
             match crate::certificate::parse_certificate_lean(
-                crate::certificate::Isa::Thumb,
+                crate::certificate::Target::Thumb,
                 &text,
                 Some(outs64),
                 Some(zone),
@@ -314,7 +314,7 @@ pub fn general(
             .iter()
             .map(|text| {
                 crate::certificate::parse_certificate_lean(
-                    crate::certificate::Isa::Thumb,
+                    crate::certificate::Target::Thumb,
                     text,
                     Some(outs64.clone()),
                     Some(zone),
@@ -396,7 +396,7 @@ pub fn general(
     std::fs::write(&cert_lean, format!("{cert}\n")).map_err(|e| e.to_string())?;
     match crate::certificate::format_certificate(
         &cert,
-        crate::certificate::Isa::Thumb,
+        crate::certificate::Target::Thumb,
         Some(&l.labels),
         Some(&r.labels),
     ) {
