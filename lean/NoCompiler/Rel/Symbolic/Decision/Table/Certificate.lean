@@ -15,7 +15,7 @@ def rowLits (x : Bool) (e : Path × Tm × Bool) : List (Tm × Bool) :=
   (if x then [xMark] else []) ++ (normLit (e.2.1, !e.2.2) :: e.1.map normLit)
 
 /-- A row's certificate: the extended query or not, and one certificate per branch. -/
-abbrev RowCert := Bool × List Typed.Cert
+abbrev RowCert := Bool × List Logic.Cert
 
 /-- Every row refuted by its certificate (rows and certificates in the same order). -/
 def certRowsOk : TabN → List RowCert → Bool

@@ -69,8 +69,8 @@ theorem wrong_rejected : A64.Rel.check code DL 0x210120 codeW DR 0x210148 X = fa
     so it checks that the certificate compares every output the signatures promise (`outsOk`).
     Two signatures promising `x0 = 1` and `x0 = 2` with a certificate comparing nothing
     (`--outs ''`) fail it; comparing x0 passes it (and the relational check then fails). -/
-def sig1 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Typed.IExpr.lit 1)] }
-def sig2 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Typed.IExpr.lit 2)] }
+def sig1 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Logic.IExpr.lit 1)] }
+def sig2 : Typed.Sig := { params := [], inRegs := [], outRegs := [(0, Logic.IExpr.lit 2)] }
 
 theorem outs_none_rejected : A64.Rel.outsOk sig1 sig2 { X with outs := [] } = false := by decide +kernel
 theorem outs_x0_ok : A64.Rel.outsOk sig1 sig2 X = true := by decide +kernel

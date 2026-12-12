@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Capability
 
+open NoCompiler.Logic
+
 /-!
 # A signature's entry and exit conditions over a small ISA interface
 

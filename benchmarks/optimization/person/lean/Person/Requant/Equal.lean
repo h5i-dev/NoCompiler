@@ -42,10 +42,10 @@ theorem pre_at (T : Typed.TokEnv) (s : State) (h : PreW (s.reg 10) (s.reg 11) (s
     simp only [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       List.mem_cons, List.mem_nil_iff, or_false] at hp
     rcases hp with rfl | rfl | rfl <;>
-      simp (config := {decide := true}) [Typed.HasInt, Typed.IExpr.eval, toInt_mod]
-  · show Typed.Constr.eval _ _ = true
+      simp (config := {decide := true}) [Typed.HasInt, Logic.IExpr.eval, toInt_mod]
+  · show Logic.Constr.eval _ _ = true
     simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
-      Typed.Constr.eval, Typed.IExpr.eval]
+      Logic.Constr.eval, Logic.IExpr.eval]
     omega
   · intro c hc
     simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,

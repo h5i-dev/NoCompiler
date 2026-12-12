@@ -12,7 +12,7 @@ the prefix, after its initialization writes and real BL. -/
 theorem check_after_boot {prof : Profile} {board : Board} {img : Image.Image}
     {bytes : ByteArray} {seed out : Armv7em.State} {prefixDom body : Dom32}
     {c : Armv7em.Code} {base fuel : Nat} {perm : Perm32} {fs : List Fn}
-    {callee : Addr32} {sig : Typed.Sig} {T : TokEnv32} {args : Typed.Val} {F : TokFp32}
+    {callee : Addr32} {sig : Typed.Sig} {T : TokEnv32} {args : Logic.Val} {F : TokFp32}
     (legal : (target board img).legal bytes seed)
     (bound : Image.thumbBind img base c = true) (address : c.base = BitVec.ofNat 32 base)
     (boot : ThumbBootPrefix.run prof c perm prefixDom fuel (initial board img seed) = some out)

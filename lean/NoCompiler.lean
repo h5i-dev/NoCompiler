@@ -1,3 +1,4 @@
+import NoCompiler.Logic
 import NoCompiler.ISA.RV64.Isa
 import NoCompiler.ISA.RV64.Machine
 import NoCompiler.ISA.RV64.Env
@@ -10,9 +11,9 @@ import NoCompiler.ISA.RV64.Mem
 import NoCompiler.ISA.RV64.Run
 import NoCompiler.Typed.Lang
 import NoCompiler.Typed.Sem
-import NoCompiler.Typed.Checker.Lin
-import NoCompiler.Typed.Checker.Presburger
-import NoCompiler.Typed.Checker.Search
+import NoCompiler.Logic.Certificate
+import NoCompiler.Logic.Integer.Presburger
+import NoCompiler.Logic.Integer.Search
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.Typed.Checker.ArithExt
 import NoCompiler.Typed.Checker.Ecall

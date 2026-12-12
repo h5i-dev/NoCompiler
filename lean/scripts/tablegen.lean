@@ -1,6 +1,8 @@
 import Examples.Musl.MemcpyRecord
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 
+open NoCompiler.Logic
+
 /-
 The table producer for a copy's value invariant (untrusted; `tabOk` checks its output in the
 kernel). Run: `lake lean scripts/tablegen.lean` from lean/; prints the frames and hints of musl

@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.ISA.Armv7EM.Lower
 
+open NoCompiler.Logic
+
 /-!
 The context checker (`Rel/ReplaceCtx`, shared `MOp` form) on a real ISA: Thumb-2 through
 `Armv7em.Lower.isa`. Two programs share `r1 := r0 + 1; r2 := r1 + 2; b 0x2000` at 0x1000 and

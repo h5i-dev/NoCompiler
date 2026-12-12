@@ -1,5 +1,7 @@
 import Unzip.Prog.Table
 
+open NoCompiler.Logic
+
 /-!
 # The context certificate of unzip's `.text`
 

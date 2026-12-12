@@ -1,4 +1,5 @@
-import NoCompiler.Typed.Checker.Lin
+import NoCompiler.Logic.Certificate
+import NoCompiler.Logic.Integer.Constraint
 
 /-
 Entailment between quantifier-free Presburger constraints: `Ψ ⊢ ψ`, decided by
@@ -9,14 +10,14 @@ refuting `Ψ ∧ ¬ψ`.
    strict comparisons, which are `≤` over the integers).
 2. `Lit.lins` turns a branch into linear constraints `0 ≤ l`, with fresh variables for
    divisibility: `c ∣ e` is `e = c·k`; `¬ (c ∣ e)` is `e = c·k + r ∧ 1 ≤ r ≤ c − 1`.
-3. Each branch is refuted by a cutting-plane certificate (NoCompiler/Typed/Lin.lean).
+3. Each branch is refuted by a cutting-plane certificate (NoCompiler/Logic/Certificate.lean).
 
 `Query.check` checks given certificates (sound: `Query.check_sound`). `Query.search`
 finds certificates by Fourier–Motzkin elimination with rounding; it is not trusted
 and it is incomplete (it can fail on a valid entailment), which only makes the type
 checker reject more programs.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.Logic
 
 namespace IExpr
 def toLin (e : IExpr) : Lin := ⟨e.const, e.terms.foldr (fun t l => Lin.addTerm t.2 t.1 l) []⟩
@@ -440,4 +441,4 @@ theorem check_sound {q : Query} {cs : List Cert} (h : q.check cs = true) (ι : V
 
 end Query
 
-end NoCompiler.Typed
+end NoCompiler.Logic

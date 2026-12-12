@@ -2,6 +2,8 @@ import NoCompiler.Deployment.LinuxTypedA64
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.Rel.Replacement.Context.AArch64
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Deployment.LinuxA64
 open NoCompiler Core Shared Rel Replace
 
@@ -26,7 +28,7 @@ structure ReplacementCertificate (left right : ByteArray) where
   checkedR : A64.Prog.check codeR [] programR = true
   registeredL : (entry, sig, domL) ∈ A64.Prog.lib [] programL
   registeredR : (entry, sig, domR) ∈ A64.Prog.lib [] programR
-  args : Typed.Val × Typed.TokFp
+  args : Logic.Val × Typed.TokFp
   observes : Arm64.State → Arm64.State → Prop
   bindingL : codeCheck imageL codeL = true
   bindingR : codeCheck imageR codeR = true

@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Stack
 
+open NoCompiler.Logic
+
 /-
 Lemma 2 for 64-bit loads (offset, pre- and post-index): the address lies in a held capability,
 the base register's write-back has its type, and the loaded word is a fresh variable.

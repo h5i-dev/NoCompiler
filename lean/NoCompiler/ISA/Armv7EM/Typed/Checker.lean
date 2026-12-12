@@ -8,6 +8,8 @@ import NoCompiler.Generic.Affine
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.Core.Rank
 
+open NoCompiler.Logic
+
 /-
 The Lean kernel-checkable typed assembly checker for ARMv7E-M / Thumb-2.
 
@@ -123,7 +125,7 @@ def eqMod32 (a b : IExpr) : Constr := .dvd (2 ^ 32) (a.sub b)
 /-- A 32-bit unsigned range constraint `0 ≤ e < 2^32`. -/
 def inU32 (e : IExpr) : List Constr := [.le (.lit 0) e, .lt e (.lit (2 ^ 32))]
 
-/-- Entailment `hyps ⊢ goal` via `Typed.Query.decide` with a fast syntactic equality shortcut. -/
+/-- Entailment `hyps ⊢ goal` via `Logic.Query.decide` with a fast syntactic equality shortcut. -/
 def entD (hyps : List Constr) (goal : Constr) : Bool :=
   match goal with
   | .tt => true

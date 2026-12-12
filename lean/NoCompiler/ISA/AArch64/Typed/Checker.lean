@@ -16,6 +16,8 @@ import NoCompiler.ISA.AArch64.Lower.HandoffFlow
 import NoCompiler.ISA.AArch64.Lower.Extension
 import NoCompiler.Typed.Checker
 
+open NoCompiler.Logic
+
 /-
 The Lean checker for typed AArch64, first profile.
 

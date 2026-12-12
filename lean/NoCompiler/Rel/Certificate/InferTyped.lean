@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Rel.Certificate.Refine
 
+open NoCompiler.Logic
+
 /-
 Inference with the type checker's types (untrusted): the unary facts of each cut, read off the
 types at its two points, and the separation of the signatures' capabilities.

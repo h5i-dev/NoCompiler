@@ -1,4 +1,7 @@
 import NoCompiler.Typed.Signature
+import NoCompiler.ISA.RV64.Spec
+
+open NoCompiler.Logic
 
 /-
 The meaning ⟦σ⟧ of a signature (D1–D5) on RV64,

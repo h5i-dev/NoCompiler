@@ -4,6 +4,8 @@ import NoCompiler.Shared.MOpFrame
 import NoCompiler.Generic.Transfer
 import NoCompiler.Generic.Affine
 
+open NoCompiler.Logic
+
 /-!
 Control transfers and affine register writes of the RV64 typed checker through the shared
 lowering (M6d): branches, `jal zero`, the affine register writes (`lui`, `auipc`, `addi`,

@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Edge
 
+open NoCompiler.Logic
+
 /-
 Lemma 10 (return): the return check gives the exit conditions Q1–Q4 of ⟦σ⟧.
 -/

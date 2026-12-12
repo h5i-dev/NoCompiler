@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 Division and remainder, the xor zero test, and/or of 0/1 values (Fn.arith2Div).
 -/

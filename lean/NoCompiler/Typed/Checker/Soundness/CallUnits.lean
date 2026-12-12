@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.CallTok
 
+open NoCompiler.Logic
+
 /-
 The allocator's units across a call: the units at the function's entry that
 miss its Pool and its stack stay units, whatever the callees do (their Q5).

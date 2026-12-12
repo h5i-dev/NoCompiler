@@ -4,6 +4,8 @@ import NoCompiler.Rel.Replacement.Mixed.Instance
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Ext.Lemmas
 
+open NoCompiler.Logic
+
 /-!
 # AArch64 whole-program scans, region certificate bridge, and L4 discharge lemmas
 
@@ -675,13 +677,13 @@ theorem a64_region_step {E : SysEnv} {img : A64Image} {D : Dom} {e : Word}
         rw [lower_svc_none] at hlow; cases hlow
 
 /-- Valuation reading each input variable of a `freePre` signature from an `Arm64.State`. -/
-def freeValA64 (σ : Typed.Sig) (s : Arm64.State) : Typed.Val := fun x =>
-  match σ.inRegs.find? (fun p => p.2 == Typed.IExpr.var x) with
+def freeValA64 (σ : Typed.Sig) (s : Arm64.State) : Logic.Val := fun x =>
+  match σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) with
   | some p => (A64.reg s p.1).toNat
   | none => 0
 
 theorem pre_of_free_a64 {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokEnv)
-    (s : Arm64.State) : ∃ a : Typed.Val × Typed.TokFp, A64.Sig.Pre σ T a.1 a.2 s := by
+    (s : Arm64.State) : ∃ a : Logic.Val × Typed.TokFp, A64.Sig.Pre σ T a.1 a.2 s := by
   simp only [freePre, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.or_eq_true,
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨hpre, hcaps⟩, hst⟩, hvar⟩, hdist⟩ := h
@@ -693,21 +695,21 @@ theorem pre_of_free_a64 {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokE
     subst hc
     match ts, ht with
     | [(1, x)], _ =>
-      have hfind : ∃ q, σ.inRegs.find? (fun p => p.2 == Typed.IExpr.var x) = some q := by
+      have hfind : ∃ q, σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) = some q := by
         apply Option.isSome_iff_exists.mp
         rw [List.find?_isSome]
-        exact ⟨_, hp, by simp [Typed.IExpr.var]⟩
+        exact ⟨_, hp, by simp [Logic.IExpr.var]⟩
       obtain ⟨q, hq⟩ := hfind
       have hqm := List.mem_of_find?_eq_some hq
-      have hqe : q.2 = Typed.IExpr.var x := by simpa using List.find?_some hq
+      have hqe : q.2 = Logic.IExpr.var x := by simpa using List.find?_some hq
       have hr : q.1 = r := by
         rcases hdist q hqm ⟨r, ⟨0, [(1, x)]⟩⟩ hp with h1 | h1
         · exact absurd (hqe.trans rfl) h1
         · exact h1
-      simp only [Typed.HasInt, Typed.IExpr.eval, freeValA64, hq, hr, List.map_cons, List.map_nil,
+      simp only [Typed.HasInt, Logic.IExpr.eval, freeValA64, hq, hr, List.map_cons, List.map_nil,
         List.sum_cons, List.sum_nil, Int.one_mul, Int.add_zero, Int.zero_add]
-  · show Typed.Constr.eval _ σ.pre = true
-    revert hpre; cases σ.pre <;> simp [Typed.Constr.eval]
+  · show Logic.Constr.eval _ σ.pre = true
+    revert hpre; cases σ.pre <;> simp [Logic.Constr.eval]
   · intro c hc; rw [List.isEmpty_iff.mp hcaps] at hc; cases hc
   · intro i j hi; rw [List.isEmpty_iff.mp hcaps] at hi; cases hi
   · intro c hc; rw [List.isEmpty_iff.mp hcaps] at hc; cases hc
@@ -721,7 +723,7 @@ def regionDR (f : A64.Fn) (_add : List A64.Fn := []) : Dom := [(f.entry, 4 * f.s
     `Protected`. -/
 def sigPre (fnL : A64.Fn) (T : Typed.TokEnv) (s : Arm64.State) : Prop :=
   A64.Entry (regionDL fnL) fnL.entry s ∧
-  ∃ a : Typed.Val × Typed.TokFp,
+  ∃ a : Logic.Val × Typed.TokFp,
     A64.Sig.Pre fnL.sig T a.1 a.2 s ∧
     A64.Mapped ((A64.Sig.spec fnL.sig T).perm a s) s.mem ∧
     (∀ x, ((A64.Sig.spec fnL.sig T).perm a s).writable x → ¬ (regionDL fnL).mem x)
@@ -730,13 +732,13 @@ def sigPre (fnL : A64.Fn) (T : Typed.TokEnv) (s : Arm64.State) : Prop :=
 def PreHyp (E : SysEnv) (img : A64Image) (P : Dom) (s0 : Arm64.State) (fnL : A64.Fn)
     (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E img P s0 l → live l → l.pc = fnL.entry →
-    ∃ a : Typed.Val × Typed.TokFp,
+    ∃ a : Logic.Val × Typed.TokFp,
       A64.Sig.Pre fnL.sig T a.1 a.2 l ∧
       A64.Mapped ((A64.Sig.spec fnL.sig T).perm a l) l.mem ∧
       (∀ x, ((A64.Sig.spec fnL.sig T).perm a l).writable x → ¬ (regionDL fnL).mem x)
 
 theorem noFp_perm_false {σ : Typed.Sig} (hc : σ.entryCaps.isEmpty = true) (hs : σ.stack = 0)
-    (T : Typed.TokEnv) (a : Typed.Val × Typed.TokFp) (s : Arm64.State) :
+    (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s : Arm64.State) :
     (∀ x, ¬ ((A64.Sig.spec σ T).perm a s).readable x) ∧
     (∀ x, ¬ ((A64.Sig.spec σ T).perm a s).writable x) := by
   have he : σ.entryCaps = [] := List.isEmpty_iff.mp hc

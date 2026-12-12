@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed
 
+open NoCompiler.Logic
+
 /-!
 Whole-program replacement in place on the mixed-width RV64 machine with **several replaced
 regions** (docs/specification/replacement.md). This generalizes `Rel/ReplaceMixed` (one region, `refineM`)
@@ -50,7 +52,7 @@ abbrev Seg.Total {E : SysEnv} {imgL imgR : Image} {Z : Word → Prop} (g : Seg E
 def typedPre (fL : Typed.Fn) (T : Typed.TokEnv) (l : RV64Mixed.State) : Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
-    ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
+    ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
 
 variable {E imgL imgR Z}
 
@@ -130,7 +132,7 @@ theorem regionSegRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → P
     (ho : outsAll X = true) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     {l r : NoCompiler.State} (heL : Entry (regionDL fL []) fL.entry l)
-    (heR : Entry (regionDR fR []) fR.entry l) {a : Typed.Val × Typed.TokFp}
+    (heR : Entry (regionDR fR []) fR.entry l) {a : Logic.Val × Typed.TokFp}
     (hpa : fL.sig.Pre T a.1 a.2 l)
     (hrd : ∀ y, ((fR.sig.spec T).perm a l).readable y → ¬ Z y)
     (ag : ReplaceCongrRV64.AgZ Z l r) :
@@ -166,7 +168,7 @@ def typedPreRd (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (l : RV
     Prop :=
   aligned (l.integer.reg Reg.sp) 16 ∧ aligned (l.integer.reg Reg.ra) 4 ∧
     ¬ (regionDL fL []).mem (l.integer.reg Reg.ra) ∧
-    ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer ∧
+    ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer ∧
       ∀ y, ((fR.sig.spec T).perm a l.integer).readable y → ¬ Z y
 
 /-- **The segment certificate of a typed region whose candidate reads memory outside `Z`**: as
@@ -247,12 +249,12 @@ def RegionEq (cL cR : Code) (D : Dom) (e : Word)
 
 /-- The typed signature precondition as an entry condition (independent of `Z`). -/
 def sigPre (fL : Typed.Fn) (T : Typed.TokEnv) (_ : Word → Prop) (s : NoCompiler.State) : Prop :=
-  ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s
+  ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s
 
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
 def sigPreRd (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
-  ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
+  ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
 
 /-- A typed region's checks give its region equivalence (memory-free candidate). -/

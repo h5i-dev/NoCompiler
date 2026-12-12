@@ -1,5 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 
+open NoCompiler.Logic
+
 namespace TypedTests.ThumbLowering
 
 open NoCompiler.Armv7em NoCompiler.Shared
@@ -357,7 +359,7 @@ example : signedLiteral = some (some 0xffffff80#32, [.rd 0x1004#32 1]) := by dec
 private def literalImage : Code := ⟨0x1000#32, #[0x4800#16, 0x4770#16]⟩
 
 private def literalFn (extent : Int) : Fn :=
-  let regs : List (Reg4 × NoCompiler.Typed.Var) :=
+  let regs : List (Reg4 × NoCompiler.Logic.Var) :=
     [(14, 0), (4, 1), (5, 2), (6, 3), (7, 4), (8, 5), (9, 6), (10, 7), (11, 8), (13, 9)]
   let start : Ty := { regs := regs.map fun (r, x) => (r, .var x) }
   let sig : NoCompiler.Typed.Sig :=
@@ -418,7 +420,7 @@ example : checkStore 0x1005 8 true = false := by decide +kernel
 private def loadTrackedSlot (offset : Int) :=
   let fn := literalFn 0
   let fn := { fn with sig := { fn.sig with stack := 8 } }
-  let oldSp : NoCompiler.Typed.IExpr := .var 9
+  let oldSp : NoCompiler.Logic.IExpr := .var 9
   let ty : Ty := { regs := [(Reg4.sp, oldSp)], slots4 := [(-4, .lit 37)] }
   (fn.loadTransfer ty 0x1000 Reg4.r0 ⟨4, 4, false⟩
     (.bin .add (Lower.readReg Reg4.sp) (.lit (BitVec.ofInt 32 offset)))).bind fun next =>
@@ -432,7 +434,7 @@ example : loadTrackedSlot 0 = none := by decide +kernel
 private def stackReturn (trackLink : Bool) : Bool :=
   let fn := literalFn 0
   let start := (fn.tyAt 0).getD { regs := [] }
-  let beforePop := start.setReg Reg4.sp ((NoCompiler.Typed.IExpr.var 9).sub (.lit 4))
+  let beforePop := start.setReg Reg4.sp ((NoCompiler.Logic.IExpr.var 9).sub (.lit 4))
   let beforePop := if trackLink then beforePop.setSlot4 (-4) (.var 0) else beforePop
   let sig := { fn.sig with stack := 4, borrow := [] }
   let fn := { fn with sig, types := [(0, start), (1, beforePop)] }

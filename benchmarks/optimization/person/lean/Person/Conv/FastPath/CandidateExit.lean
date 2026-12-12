@@ -3,6 +3,8 @@ import Person.Conv.FastPath.PatchEnd
 import Person.Conv.Guard.Read
 import Person.Conv.Code
 
+open NoCompiler.Logic
+
 /-! # The candidate terminates (`hexR`)
 
 From conv's entry `ec` of the final image: the jump to the patch (`0x10e000`), the patch and the

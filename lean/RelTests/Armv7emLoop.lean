@@ -25,15 +25,16 @@ too-weak invariant, and the M4 record against the M7 layout.
 -/
 namespace RelTests.Armv7emLoop
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 20..29 (params use 0..2). -/
-def regVar : List (Reg4 × Typed.Var) :=
+def regVar : List (Reg4 × Logic.Var) :=
   [(14, 20), (4, 21), (5, 22), (6, 23), (7, 24), (8, 25), (9, 26), (10, 27), (11, 28), (13, 29)]
 
 def kept : List (Reg4 × IExpr) := regVar.map fun (r, v) => (r, .var v)
 
-def x (i : Typed.Var) : IExpr := .var i
+def x (i : Logic.Var) : IExpr := .var i
 def lit (c : Int) : IExpr := .lit c
 
 /-- Parameters: `p = 0`, `n = 1`, `v = 2`. Loop variables: remaining `m = 10`, accumulator

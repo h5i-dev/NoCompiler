@@ -87,7 +87,7 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
   have hm : Typed.Meets codeR DL fnR.entry T fnR.sig := by
     rw [← domain]
     exact Typed.Fn.check_sound_leaf fnR codeR T Person.RqFastL4.chkR Person.RqFastL4.calleesR
-  let a : Typed.Val × Typed.TokFp :=
+  let a : Logic.Val × Typed.TokFp :=
     (fun v => if v = 0 then (s.reg 10).toInt else if v = 1 then (s.reg 11).toInt
       else (s.reg 12).toInt, fun _ => [])
   have pre : (fnR.sig.spec T).pre a s := by

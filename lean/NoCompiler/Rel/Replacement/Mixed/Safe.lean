@@ -21,7 +21,7 @@ open NoCompiler.Rel.RV64Mixed (Image)
 /-- **H-safe and H-term from a function meeting its signature**, on the mixed process. -/
 theorem safe_term_of_meets {img : Image} {c : Code} (hb : bindB img c = true) {D : Dom}
     {entry : Word} {T : Typed.TokEnv} {σ : Typed.Sig} (hM : Typed.Meets c D entry T σ)
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry D entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry D entry s0)
     (hpre : (σ.spec T).pre a s0) (E : SysEnv) (fp : NoCompiler.Reg → Word) :
     FaultFreeS (stepM E img) (inP D) { integer := s0, fp := fp } ∧ TermS (stepM E img) (inP D) { integer := s0, fp := fp } :=
   exec_iff_safe_term.mp
@@ -31,7 +31,7 @@ theorem safe_term_of_meets {img : Image} {c : Code} (hb : bindB img c = true) {D
 theorem safe_term_of_prog {img : Image} {c : Code} (hb : bindB img c = true) {fs : List Typed.Fn}
     (hP : Typed.Prog.check c [] fs = true) {fM : Typed.Fn} {D : Dom}
     (hmain : (fM.entry, fM.sig, D) ∈ Typed.Prog.env [] fs) {T : Typed.TokEnv}
-    {a : Typed.Val × Typed.TokFp} {s0 : State} (he : Entry D fM.entry s0)
+    {a : Logic.Val × Typed.TokFp} {s0 : State} (he : Entry D fM.entry s0)
     (hpre : (fM.sig.spec T).pre a s0) (E : SysEnv) (fp : NoCompiler.Reg → Word) :
     FaultFreeS (stepM E img) (inP D) { integer := s0, fp := fp } ∧ TermS (stepM E img) (inP D) { integer := s0, fp := fp } :=
   safe_term_of_meets hb (Typed.Prog.check_sound_closed hP _ hmain) he hpre E fp

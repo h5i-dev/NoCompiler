@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Load
 
+open NoCompiler.Logic
+
 /-!
 Lemma 2 for the instructions `valInfo` follows: constants, bitfield moves, `and` with a low
 mask, multiply-add by a constant. Each writes one register and goes on; the written word has

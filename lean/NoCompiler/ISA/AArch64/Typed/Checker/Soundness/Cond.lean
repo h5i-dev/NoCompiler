@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Step
 
+open NoCompiler.Logic
+
 /-
 Conditional branches after a subtraction (`subs`, `cmp`, at 64 or 32 bits): what each condition
 code says about the operands, as unsigned or signed comparisons of their representatives

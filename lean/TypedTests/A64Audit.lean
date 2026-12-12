@@ -4,7 +4,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
     `nocompiler safe check --image … --export-lean`) is accepted, and each wrong variant of the
     contract, the record or the code is rejected by the Lean checker itself. -/
 open NoCompiler NoCompiler.A64
-open NoCompiler.Typed (IExpr Constr Sig TokEnv)
+open NoCompiler.Typed (Sig TokEnv)
+open NoCompiler.Logic (IExpr Constr)
 
 namespace TypedTests.A64Audit
 

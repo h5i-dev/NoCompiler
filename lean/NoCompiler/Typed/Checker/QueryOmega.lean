@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Assuming
 
+open NoCompiler.Logic
+
 /-! `query_omega raw q`: proves `q.Valid` for a residual query `q` whose hypotheses are
     `raw.flatMap Constr.conjuncts`, by unfolding the listed constraints and `omega` (the generated
     residual-obligation files, one call per query). -/

@@ -4,6 +4,8 @@ import NoCompiler.Typed.CapFacts
 import Person.Conv.Guard.Spec
 import NoCompiler.Rel.Replacement.Composition.CongrRV64
 
+open NoCompiler.Logic
+
 /-! # The body's precondition at the patch's hand-over
 
 The patch (`nc_conv_patch`) calls the body (`nc_conv_body`) with conv's arguments: `a0`–`a6` as

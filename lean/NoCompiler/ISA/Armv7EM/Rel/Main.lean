@@ -233,7 +233,7 @@ theorem equiv_of_meets {prof : Profile} {cL cR : Code} {DL DR : Dom32} {eL eR : 
     {TL TR : TokEnv32} {σL σR : Typed.Sig} {pre : State → Prop} {o : Obs}
     (hL : Meets prof cL DL eL TL σL) (hR : Meets prof cR DR eR TR σR)
     (hpe : PartialEquiv prof cL DL eL cR DR eR pre o)
-    (s : State) (a b : Typed.Val × TokFp32)
+    (s : State) (a b : Logic.Val × TokFp32)
     (heL : Entry DL eL s) (hpL : (Sig32.spec σL TL).pre a s)
     (hkL : Protected cL ((Sig32.spec σL TL).perm a s))
     (heR : Entry DR eR (s.setPc eR)) (hpR : (Sig32.spec σR TR).pre b (s.setPc eR))
@@ -255,7 +255,7 @@ end NoCompiler.Armv7em.Rel
 namespace NoCompiler.Armv7em.Rel
 open NoCompiler
 open NoCompiler.Rel
-open NoCompiler.Typed (Constr Val)
+open NoCompiler.Logic (Constr Val)
 
 /-- The view of a point type of `f`. -/
 def tyView (f : Fn) (S : Ty) : TyView :=

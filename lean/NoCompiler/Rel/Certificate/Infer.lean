@@ -448,9 +448,9 @@ def sigBounds0 (σ : Typed.Sig) : List Tm :=
       sigSBounds σ r.val
 
 /-- A signature expression as a term over the entry registers (its variables bound by `in`). -/
-def iexprTm (σ : Typed.Sig) (e : Typed.IExpr) : Option Tm := do
+def iexprTm (σ : Typed.Sig) (e : Logic.IExpr) : Option Tm := do
   let ts ← e.terms.mapM fun (k, v) => do
-    let r ← (σ.inRegs.find? fun q => q.2 == Typed.IExpr.var v).map (·.1)
+    let r ← (σ.inRegs.find? fun q => q.2 == Logic.IExpr.var v).map (·.1)
     pure (Tm.rop .mul (.lit (BitVec.ofInt 64 k)) (.var r.val))
   pure (ts.foldl (fun acc t => .rop .add acc t) (.lit (BitVec.ofInt 64 e.const)))
 
@@ -573,14 +573,14 @@ def orderByUse (tbl : RefTable) (run : (List (Tm × Bool) → Bool) → Bool) : 
 /-- A table entry refuting `L`: certificates for the linear query, else for the extended one
     (the entry marked `xMark`), each cut down to the steps its contradiction uses (`pruneCerts`):
     the kernel replays a step in time linear in the steps before it. -/
-def proveRef (L : List (Tm × Bool)) : Option (List (Tm × Bool) × List Typed.Cert) :=
+def proveRef (L : List (Tm × Bool)) : Option (List (Tm × Bool) × List Logic.Cert) :=
   let q := refuteQuery L
-  match Typed.Search.prove q with
+  match Logic.Search.prove q with
   | some cs => some (L, Typed.STy.pruneCerts q cs)
   | none =>
     if needX L then
       let qx := refuteQueryX L
-      (Typed.Search.prove qx).map fun cs => (xMark :: L, Typed.STy.pruneCerts qx cs)
+      (Logic.Search.prove qx).map fun cs => (xMark :: L, Typed.STy.pruneCerts qx cs)
     else none
 
 /-- The certificate with the refutations it needs, so the kernel searches nothing. -/
@@ -701,13 +701,13 @@ def cutLean (C : Cut) : String :=
   s!"carry := {listLean (fun (q : Nat × Tm) => s!"({q.1}, {tmLean q.2})") C.carry}, " ++
   s!"uniL := {listLean tmLean C.uniL}, uniR := {listLean tmLean C.uniR} }"
 
-def stepLean : Typed.CStep → String
+def stepLean : Logic.CStep → String
   | .hyp i => s!"(.hyp {i})"
   | .comb i ki j kj => s!"(.comb {i} {ki} {j} {kj})"
   | .tight i => s!"(.tight {i})"
 
-def tableLean (t : List (List (Tm × Bool) × List Typed.Cert)) : String :=
-  listLean (fun (e : List (Tm × Bool) × List Typed.Cert) =>
+def tableLean (t : List (List (Tm × Bool) × List Logic.Cert)) : String :=
+  listLean (fun (e : List (Tm × Bool) × List Logic.Cert) =>
     s!"({listLean (fun (q : Tm × Bool) => s!"({tmLean q.1}, {q.2})") e.1}, {listLean (listLean stepLean) e.2})") t
 
 def hintLean (h : Hint) : String :=

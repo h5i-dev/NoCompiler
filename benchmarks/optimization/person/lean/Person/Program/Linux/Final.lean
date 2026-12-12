@@ -432,7 +432,7 @@ theorem conv_nest {OS : Type} {model : Model OS} {chooseL chooseR : Selector OS}
       Person.Fast.PairCellReorder.mach Lowered.isa w NL 0 l.cpu.integer)
     (right : Person.Fast.PairCellRightSegment.spec.Inv
       Person.Fast.PairCellReorder.mach Lowered.isa w NR 0 r.cpu.integer)
-    {entryL entryR : State} {Z : Word → Prop} {ι : Typed.Val} {F : Typed.TokFp}
+    {entryL entryR : State} {Z : Word → Prop} {ι : Logic.Val} {F : Typed.TokFp}
     (pre : Person.ConvCandPre.σL.Pre T ι F entryL)
     (guard : Person.ConvGuard.Guard entryL)
     (shiftData : Person.ConvGuard.ShiftData entryL.mem (Rel.regN entryL 12)

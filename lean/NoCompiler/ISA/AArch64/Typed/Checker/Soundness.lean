@@ -1,6 +1,8 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Svc
 import NoCompiler.Core.Driver
 
+open NoCompiler.Logic
+
 /-
 **Soundness of the AArch64 checker**: a function the checker accepts meets its signature on the
 code image it was checked against (`A64.Meets`, total: it terminates, never faults, touches only

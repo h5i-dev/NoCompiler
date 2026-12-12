@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 
+open NoCompiler.Logic
+
 /-!
 Lemma 2 for stores: the bytes lie in a held writable capability, the permission allows writing
 them, and the invariant still holds after the write. Upstream's `write8` changes no permission

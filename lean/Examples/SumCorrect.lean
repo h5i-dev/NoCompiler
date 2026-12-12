@@ -3,6 +3,8 @@ import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.Safe
 import NoCompiler.Rel.Composition.Point
 
+open NoCompiler.Logic
+
 /-!
 # Functional correctness of a checked function
 

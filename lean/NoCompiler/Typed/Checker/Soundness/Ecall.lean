@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Frame.Basic
 import NoCompiler.Typed.Checker.Soundness.Runner
 
+open NoCompiler.Logic
+
 /-
 Soundness of the `ecall` rule (Lemma 9). Owned by agent U (STATUS.md).
 

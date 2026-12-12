@@ -1,11 +1,13 @@
 import NoCompiler.Generic.Typed
 
+open NoCompiler.Logic
+
 /-!
 Register bindings of the shared point type (`Generic.Typed.Ty.regs`): the checkers' write and
 forget operations, and what `RegsHold` gives after them.
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+
 
 /-- Bind register `r` to `e`, replacing its old binding (the checkers' register write). -/
 def setBinding {R : Type} [BEq R] (regs : List (R × IExpr)) (r : R) (e : IExpr) : List (R × IExpr) :=

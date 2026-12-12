@@ -1,5 +1,7 @@
 import Unzip.Prog.Cert
 
+open NoCompiler.Logic
+
 /-!
 # Bitfield moves whose destination may differ
 

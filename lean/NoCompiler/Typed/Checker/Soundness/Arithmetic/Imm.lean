@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 The immediate forms of ArithExt (Fn.arith2I): xori −1, ori/xori with a disjoint constant,
 andi masks and single bits, sltiu, slti.

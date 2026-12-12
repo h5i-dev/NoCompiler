@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 
+open NoCompiler.Logic
+
 /-
 Lemma 2 for AArch64: each rule of the profile describes what its instruction does. From a state
 the point's type describes, the instruction is allowed by the permission, does not fault, and

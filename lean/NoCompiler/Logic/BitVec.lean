@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Lang
+import NoCompiler.Logic.Integer.Expression
 
 /-!
 Layer 1 of `docs/implementation/soundness.md`: integer values of machine words, for a width `n`.
@@ -8,8 +8,7 @@ type 64-bit registers with `Typed.HasInt` (`n = 64`), ARMv7E-M 32-bit ones with
 `Armv7em.HasInt32` (`n = 32`); both are this definition, and their arithmetic lemmas are the
 ones below, proved once for every width.
 -/
-namespace NoCompiler.Shared
-open NoCompiler.Typed
+namespace NoCompiler.Logic
 
 /-- Truncation commutes with modular subtraction. -/
 theorem setWidth_sub {n w : Nat} (h : n ≤ w) (a b : BitVec w) :
@@ -142,4 +141,4 @@ theorem zero : HasIntW n ι 0 (.lit 0) := by
 
 end HasIntW
 
-end NoCompiler.Shared
+end NoCompiler.Logic

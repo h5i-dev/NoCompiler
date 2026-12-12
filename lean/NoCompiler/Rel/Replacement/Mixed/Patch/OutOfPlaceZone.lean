@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
 import NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace
 
+open NoCompiler.Logic
+
 /-!
 # An out-of-place typed region with a stack zone
 
@@ -34,7 +36,7 @@ def RegionEqVZO (cL cR : Code) (DL DR : Dom) (eL eR : Word)
 /-- The typed precondition with the candidate's readable bytes (at its entry `eR`) outside `Z`. -/
 def sigPreRdVO (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
-  ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
+  ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a (s.setPc fR.entry)).readable y → ¬ Z y
 
 /-- **A typed region's checks give its out-of-place region equivalence with the certificate's

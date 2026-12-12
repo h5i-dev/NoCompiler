@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Checker.SigPre
 
+open NoCompiler.Logic
+
 /-!
 # What a typed checker's point type says, independent of the instruction set
 

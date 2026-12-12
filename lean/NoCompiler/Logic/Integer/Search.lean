@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Presburger
+import NoCompiler.Logic.Integer.Presburger
 
 /-
 Finding cutting-plane certificates: Fourier–Motzkin elimination with rounding.
@@ -8,7 +8,7 @@ incomplete — it gives up after a fuel or size limit, and real-shadow eliminati
 rounding does not refute every integer-infeasible system — so a valid entailment may be
 reported as not proved, which only makes the type checker reject more programs.
 -/
-namespace NoCompiler.Typed.Search
+namespace NoCompiler.Logic.Search
 
 structure Item where
   lin : Lin
@@ -120,9 +120,9 @@ def prove (q : Query) : Option (List Cert) :=
     | some c => some c
     | none => refute b 200 4000
 
-end NoCompiler.Typed.Search
+end NoCompiler.Logic.Search
 
-namespace NoCompiler.Typed.Query
+namespace NoCompiler.Logic.Query
 /-- `Ψ ⊢ ψ` by the search; sound by `Query.check_sound` whatever the search does. -/
 def decide (q : Query) : Bool :=
   match Search.prove q with
@@ -135,4 +135,4 @@ theorem decide_sound {q : Query} (h : q.decide = true) (ι : Val)
   split at h
   · exact check_sound h ι hh
   · cases h
-end NoCompiler.Typed.Query
+end NoCompiler.Logic.Query
