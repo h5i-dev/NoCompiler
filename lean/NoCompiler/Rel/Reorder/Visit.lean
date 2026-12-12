@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Reorder.GenSide
+import NoCompiler.Rel.Reorder.CheckerSound
 import NoCompiler.Rel.Symbolic.Copy
 
 /-!

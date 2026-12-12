@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Reorder.GenSide
+import NoCompiler.Rel.Reorder.Checker
 
 /-! Failure reports for a side's check (`Spec.goWith`, `Spec.runs`, `Spec.check`): the checker's
 own functions, evaluated part by part. A rejection names the address, the rule that failed and the
