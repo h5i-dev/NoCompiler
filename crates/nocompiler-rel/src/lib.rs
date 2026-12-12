@@ -5,6 +5,7 @@
 pub mod a64;
 mod a64_infer;
 pub mod api;
+pub mod cert_cli;
 pub mod check;
 pub mod checker;
 pub mod cli;

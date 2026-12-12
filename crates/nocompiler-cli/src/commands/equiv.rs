@@ -42,16 +42,12 @@ pub struct ProveArgs {
 pub enum EquivCommand {
     /// Produce an untrusted RV64 segment derivation for Lean replay.
     Segment(nocompiler_rel::segment::SegmentArgs),
-    /// Generate and verify a relocatable ELF replay bundle in Lean.
-    Replay(nocompiler_rel::replay::ReplayArgs),
     /// Run the equivalence checkers on two functions; reports `checker-accepted`, never a proof.
     ///
     /// `equiv check LEFT.s[:F] RIGHT.s[:F]` (or linked `FILE.elf:F`) runs the checkers without
     /// building a theorem. `equiv check --left FILE:ENTRY:SIZE --right FILE:ENTRY:SIZE` runs the
     /// RV64 straight-line checker on linked ranges.
     Check(rel::ProveArgs),
-    /// Search for RV64 certificates relating two linked ranges.
-    Infer(rel::InferArgs),
     /// Prove equivalence (or refinement) in Lean; exits 0 only when the theorem is established.
     ///
     /// `equiv prove ORIG.s[:F] CAND.s[:F]`: two functions. `equiv prove ORIG.elf CAND.elf`: two
@@ -62,8 +58,11 @@ pub enum EquivCommand {
     /// Write the Lean modules of a program-scope `equiv prove` without building them (no
     /// theorem).
     Export(VerifyArgs),
-    /// Convert or explain a relational certificate.
-    Cert(nocompiler_rel::relcert::CertArgs),
+    /// Certificates: infer, explore, replay, explain, convert, refute.
+    Cert {
+        #[command(subcommand)]
+        command: nocompiler_rel::cert_cli::CertCommand,
+    },
     /// Assemble and link a function and print ELF:ENTRY:SIZE.
     Link {
         source: String,
@@ -107,9 +106,7 @@ impl EquivCommand {
                 R::Prove(args).run()
             }
             Self::Segment(args) => R::Segment(args).run(),
-            Self::Replay(args) => R::Replay(args).run(),
-            Self::Infer(args) => R::Infer(args).run(),
-            Self::Cert(args) => R::Cert(args).run(),
+            Self::Cert { command } => command.run(),
             // Through the relational checker's parser, which validates the tag.
             Self::Link { source, dir, tag } => rel::run(
                 [String::from("link"), source, dir]

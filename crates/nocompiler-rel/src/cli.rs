@@ -10,7 +10,7 @@
 //!                                    (--lean-rules: per lemma RULE, PROP and, if named, NAMED lines)
 //! nocompiler-rel link FILE.s[:fn] DIR [TAG]   (assemble + link one side; prints ELF:ENTRY:SIZE)
 //! nocompiler-rel prove LEFT.s[:fn] RIGHT.s[:fn] [--outs …] [--prove] …   (prove.rs)
-//! nocompiler-rel cert to-text|to-lean|explain FILE   (relcert.rs: certificate text <-> Lean)
+//! nocompiler-rel cert convert|explain|explore|refute|infer|replay …   (cert_cli.rs)
 //! nocompiler-rel sig FILE.s[:FN]          (the signature's regions and input ranges, JSON)
 //! ```
 //!
@@ -508,16 +508,15 @@ fn link_tag(tag: &str) -> Result<String, &'static str> {
 pub enum EquivCommand {
     /// Produce an untrusted RV64 segment derivation for Lean replay.
     Segment(crate::segment::SegmentArgs),
-    /// Generate and verify a relocatable ELF replay bundle in Lean.
-    Replay(crate::replay::ReplayArgs),
     /// Run the RV64 straight-line Rust checker on linked ELF ranges.
     Check(CheckArgs),
-    /// Propose RV64 certificates from linked ELF ranges.
-    Infer(InferArgs),
     /// Check a certificate or request a Lean theorem for two assembly functions.
     Prove(ProveArgs),
-    /// Convert or explain a relational certificate.
-    Cert(relcert::CertArgs),
+    /// Certificates: infer, explore, replay, explain, convert, refute.
+    Cert {
+        #[command(subcommand)]
+        command: crate::cert_cli::CertCommand,
+    },
     /// Assemble and link a function and print ELF:ENTRY:SIZE.
     Link {
         source: String,
@@ -569,11 +568,9 @@ impl EquivCommand {
     pub fn run(self) -> ExitCode {
         match self {
             Self::Segment(args) => args.run(),
-            Self::Replay(args) => args.run(),
             Self::Check(args) => args.run(),
-            Self::Infer(args) => args.run(),
             Self::Prove(args) => args.run(),
-            Self::Cert(args) => args.run(),
+            Self::Cert { command } => command.run(),
             Self::Link { source, dir, tag } => {
                 let mut args = vec![source, dir];
                 args.extend(tag);
@@ -735,7 +732,7 @@ fn callee_range(s: &str) -> Result<(u64, u64), String> {
 }
 
 impl InferArgs {
-    fn run(self) -> ExitCode {
+    pub(crate) fn run(self) -> ExitCode {
         let (mut cl, mut cr) = match self.pair.load() {
             Ok(sides) => sides,
             Err(e) => return input_error(e),

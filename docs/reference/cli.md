@@ -164,7 +164,7 @@ nocompiler equiv check examples/rel/sum.s examples/rel/sum_wrong.s             #
 | `--kernel` | kernel-only proofs for this command |
 | `--keep DIR`, `--mem`, `--timeout` | keep generated files; limits |
 
-Other subcommands: `equiv cert to-text|to-lean|explain FILE` (convert or explain a certificate), `equiv link FILE.s[:fn] DIR` (assemble and link, print `ELF:ENTRY:SIZE`), `equiv solvers`, `equiv lemmas`, `equiv sig FILE.s`.
+Other subcommands: `equiv cert convert --to lean|text FILE`, `equiv cert explain FILE`, `equiv cert explore CERT --elf ELF --side L|R` (certificates), `equiv link FILE.s[:fn] DIR` (assemble and link, print `ELF:ENTRY:SIZE`), `equiv solvers`, `equiv lemmas`, `equiv sig FILE.s`.
 
 ## Equivalence scopes
 

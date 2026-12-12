@@ -38,7 +38,7 @@ ld.lld -static -e _start -Ttext=0x1000 -o "$work/unit.elf" "$work/unit.o"
 
 for side in L R; do
     /usr/bin/time -f "Rust $side %e s" "$cli" cert explore "$work/unit.cert" \
-        --elf "$work/unit.elf" --side "$side" --emit-replay > "$work/$side.lean"
+        --elf "$work/unit.elf" --side "$side" --emit replay > "$work/$side.lean"
 done
 
 {
