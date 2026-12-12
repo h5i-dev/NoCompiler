@@ -2,7 +2,7 @@ import NoCompiler.Machine.Abi
 import NoCompiler.ISA.RV64.Lemmas
 
 /-!
-Shared 64-bit ABI/permission checkers and the RV64 `Core.CallTarget` adapter.
+The RV64 `Core.CallTarget` adapter (the shared 64-bit entry check is `Machine.abi64Ok`).
 
 `RV64`, `RV64Mixed`, and `AArch64` all share the 64-bit `Word`/`Region`/`Perm`/`Dom` model and
 check stack alignment, return-link alignment/exclusion, writable stack frames, and delegated
@@ -22,43 +22,6 @@ def rv64Abi (spAlign linkAlign : Nat) : NoCompiler.Machine.Abi 64 Reg where
 theorem rv64Abi_preserves (spAlign linkAlign : Nat) (s t : State) :
     (rv64Abi spAlign linkAlign).preserves State.reg s t ↔ NoCompiler.Preserved s t :=
   Iff.rfl
-
-/-- Decidable 64-bit call-entry ABI check parameterized by stack and link alignment. -/
-def abi64Ok (spAlign linkAlign : Nat) (callee : Dom) (parent : Perm) (stackBytes : Nat)
-    (sp link : Word) : Bool :=
-  (rv64Abi spAlign linkAlign).checkEntry callee parent stackBytes sp link
-
-theorem abi64Ok_eq (spAlign linkAlign : Nat) (callee : Dom) (parent : Perm)
-    (stackBytes : Nat) (sp link : Word) :
-    abi64Ok spAlign linkAlign callee parent stackBytes sp link =
-      (decide (aligned sp spAlign) && decide (aligned link linkAlign) &&
-        !decide (callee.mem link) && NoCompiler.Machine.checkStack parent sp stackBytes) :=
-  rfl
-
-/-- Propositional 64-bit call-entry ABI obligations guaranteed by `abi64Ok`. -/
-structure Abi64Holds (spAlign linkAlign : Nat) (callee : Dom) (parent : Perm) (stackBytes : Nat)
-    (sp link : Word) : Prop where
-  stackAligned : aligned sp spAlign
-  linkAligned : aligned link linkAlign
-  linkOutside : ¬ callee.mem link
-  stack : parent.canWrite (sp - BitVec.ofNat 64 stackBytes) stackBytes
-
-theorem abi64_sound {spAlign linkAlign : Nat} {callee : Dom} {parent : Perm}
-    {stackBytes : Nat} {sp link : Word}
-    (h : abi64Ok spAlign linkAlign callee parent stackBytes sp link = true) :
-    Abi64Holds spAlign linkAlign callee parent stackBytes sp link := by
-  have entry := NoCompiler.Machine.Abi.checkEntry_sound (abi := rv64Abi spAlign linkAlign) h
-  exact ⟨entry.stackAligned, of_decide_eq_true entry.linkValid, entry.linkOutside, entry.writable⟩
-
-/-- A typed callee's frame is writable under the parent permission whenever its loans fit. -/
-theorem abi64_of_frame {spAlign linkAlign : Nat} {callee : Dom} {loans parent : Perm}
-    {stackBytes : Nat} {sp link : Word}
-    (hsp : aligned sp spAlign) (hlink : aligned link linkAlign) (hout : ¬ callee.mem link)
-    (frame : (⟨sp - BitVec.ofNat 64 stackBytes, stackBytes⟩ : Region) ∈ loans.wr)
-    (permissions : loans.le parent) :
-    Abi64Holds spAlign linkAlign callee parent stackBytes sp link :=
-  ⟨hsp, hlink, hout, Machine.Perm.canWrite_mono permissions
-    (Machine.Perm.canWrite_of_covers frame (by simp [Machine.Region.covers]))⟩
 
 /-! ### RV64 fixed-width adapter -/
 
@@ -127,10 +90,10 @@ theorem exec_iff_core_live {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} 
   link := fun s => s.reg Reg.ra
   reg := State.reg
   abiOk := fun callee P stackBytes s =>
-    abi64Ok 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
+    NoCompiler.Machine.abi64Ok 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
   AbiHolds := fun callee P stackBytes s =>
-    Abi64Holds 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
-  abi_sound := abi64_sound
+    NoCompiler.Machine.Abi64Holds 16 4 callee P stackBytes (s.reg Reg.sp) (s.reg Reg.ra)
+  abi_sound := NoCompiler.Machine.abi64_sound
   loansOk := NoCompiler.Machine.checkLoans
   loans_sound := NoCompiler.Machine.checkLoans_sound
   inD_mono := fun sub h => ⟨sub _ h.1, h.2⟩

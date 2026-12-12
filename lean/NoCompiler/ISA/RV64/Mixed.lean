@@ -457,10 +457,10 @@ theorem step_iff_of_same_fetch {L R : Image} {P : Perm} {s t : State}
   link := fun s => s.integer.reg Reg.ra
   reg := fun s r => s.integer.reg r
   abiOk := fun callee P stackBytes s =>
-    NoCompiler.ISA.RV64.Rel.abi64Ok 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
+    NoCompiler.Machine.abi64Ok 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
   AbiHolds := fun callee P stackBytes s =>
-    NoCompiler.ISA.RV64.Rel.Abi64Holds 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
-  abi_sound := NoCompiler.ISA.RV64.Rel.abi64_sound
+    NoCompiler.Machine.Abi64Holds 16 2 callee P stackBytes (s.integer.reg Reg.sp) (s.integer.reg Reg.ra)
+  abi_sound := NoCompiler.Machine.abi64_sound
   loansOk := NoCompiler.Machine.checkLoans
   loans_sound := NoCompiler.Machine.checkLoans_sound
   inD_mono := fun sub h => sub _ h

@@ -110,7 +110,7 @@ theorem callContract_holds {α : Type} (sp : Spec α) {D : Dom} {entry : Word} {
     (sp.callContract a D entry s).Holds P s := by
   refine ⟨he.pc, he.live, fun _ h => Option.some.inj h, ?_, ?_, hP⟩
   · simp [callContract]
-  · exact NoCompiler.ISA.RV64.Rel.abi64_of_frame he.sp he.retAligned he.ret (by simp [callContract, perm, stackRegion]) hP
+  · exact NoCompiler.Machine.abi64_of_frame he.sp he.retAligned he.ret (by simp [callContract, perm, stackRegion]) hP
 
 end Spec
 
