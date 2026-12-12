@@ -53,6 +53,12 @@ pub(crate) enum StackWalkError {
         pc: u64,
         entry: u64,
     },
+    /// An `sp`-relative read meets the window: H-deadstack (reads) would be false there.
+    ReadInWindow {
+        pc: u64,
+        off: i64,
+        len: u64,
+    },
 }
 
 impl std::fmt::Display for StackWalkError {
@@ -74,6 +80,10 @@ impl std::fmt::Display for StackWalkError {
             Self::NoReturnSite { pc, entry } => write!(
                 f,
                 "nonempty stack window at return {pc:#x} in function {entry:#x}, but no continuation was found (indirect callers are not inferred)"
+            ),
+            Self::ReadInWindow { pc, off, len } => write!(
+                f,
+                "the read of {len} bytes at sp{off:+} at {pc:#x} meets the stack window (H-deadstack would be false there)"
             ),
         }
     }
@@ -403,62 +413,16 @@ pub(crate) fn stack_map_s(
         if w.iter().any(|&(s, e)| s < -BOUND || e > BOUND) {
             return Err(StackWalkError::Bound(pc));
         }
-        let (len, o) = match fetch(text, pc) {
-            None => continue,
-            Some((4, x)) => match op32(x).ok_or(StackWalkError::Unmodeled(pc))? {
-                Some(o) => (4, o),
-                None => continue,
-            },
-            Some((_, h)) => match op16(h) {
-                Some(o) => (2, o),
-                None => continue,
-            },
-        };
-        if o.succ == Succ::Ecall {
-            join(&mut map, &mut work, pc + 4, &w);
+        let Some(st) = step(text, funcs, &dead, calls, pc, &w)? else {
             continue;
-        }
-        let d = o.d.ok_or(StackWalkError::Unmodeled(pc))?;
-        match &o.reads {
-            Some(l) if l.iter().all(|&(c, m)| misses(&w, c, m as i64)) => {}
-            _ => {
-                xr.insert(pc);
-            }
-        }
-        let live = |r: u8| !dead.get(&pc).is_some_and(|k| k.contains(&r));
-        let w1 = match o.wr {
-            Some((c, m, r)) if live(r) && live(2) => cut(&w, c, m as i64),
-            _ => w,
         };
-        let w2: Window = w1.iter().map(|&(s, e)| (s - d, e - d)).collect();
-        if w2.is_empty() {
-            continue;
+        if st.other_read {
+            xr.insert(pc);
         }
-        let succs: Vec<u64> = match o.succ {
-            Succ::Next => vec![pc + len],
-            Succ::Jump(t) => vec![pc.wrapping_add(t as u64)],
-            Succ::Branch(t) => vec![pc + len, pc.wrapping_add(t as u64)],
-            Succ::Ret => {
-                let &(entry, _) = funcs
-                    .iter()
-                    .find(|(s, n)| *s <= pc && pc < s + n)
-                    .ok_or(StackWalkError::UnknownJump(pc))?;
-                let returns = calls
-                    .successors(text, funcs, pc)
-                    .ok_or(StackWalkError::NoReturnSite { pc, entry })?;
-                xj.insert(pc);
-                returns.into_iter().collect()
-            }
-            Succ::Call => {
-                xj.insert(pc);
-                calls
-                    .targets(text, pc)
-                    .ok_or(StackWalkError::UnknownJump(pc))?
-                    .into_iter()
-                    .collect()
-            }
-            Succ::Ecall | Succ::Stop => return Err(StackWalkError::UnknownJump(pc)),
-        };
+        if st.dynamic {
+            xj.insert(pc);
+        }
+        let (w2, succs) = (st.after, st.succs);
         for q in succs {
             join(&mut map, &mut work, q, &w2);
         }
@@ -468,6 +432,220 @@ pub(crate) fn stack_map_s(
         xr: xr.into_iter().collect(),
         xj: xj.into_iter().collect(),
     })
+}
+
+/// One pc of the walk: the window after it (moved to the new `sp`) and where it goes.
+struct Step {
+    /// A read through another register (`Xr`).
+    other_read: bool,
+    /// A dynamic jump (`ret`, a register call or tail jump: `Xj`).
+    dynamic: bool,
+    after: Window,
+    /// The successors; empty when `after` is.
+    succs: Vec<u64>,
+}
+
+/// The step at `pc` with the window `w`. `None` at a pc that fetches or decodes nothing. An
+/// `sp`-relative read meeting `w` is an error (`ReadInWindow`), as is a nonempty window at a
+/// dynamic jump without known targets.
+fn step(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    dead: &BTreeMap<u64, &Vec<u8>>,
+    calls: &IndirectCalls,
+    pc: u64,
+    w: &Window,
+) -> Result<Option<Step>, StackWalkError> {
+    let (len, o) = match fetch(text, pc) {
+        None => return Ok(None),
+        Some((4, x)) => match op32(x).ok_or(StackWalkError::Unmodeled(pc))? {
+            Some(o) => (4, o),
+            None => return Ok(None),
+        },
+        Some((_, h)) => match op16(h) {
+            Some(o) => (2, o),
+            None => return Ok(None),
+        },
+    };
+    if o.succ == Succ::Ecall {
+        return Ok(Some(Step {
+            other_read: false,
+            dynamic: false,
+            after: w.clone(),
+            succs: vec![pc + 4],
+        }));
+    }
+    let d = o.d.ok_or(StackWalkError::Unmodeled(pc))?;
+    let other_read = match &o.reads {
+        Some(l) => {
+            if let Some(&(off, m)) = l.iter().find(|&&(c, m)| !misses(w, c, m as i64)) {
+                return Err(StackWalkError::ReadInWindow { pc, off, len: m });
+            }
+            false
+        }
+        None => true,
+    };
+    let live = |r: u8| !dead.get(&pc).is_some_and(|k| k.contains(&r));
+    let w1 = match o.wr {
+        Some((c, m, r)) if live(r) && live(2) => cut(w, c, m as i64),
+        _ => w.clone(),
+    };
+    let after: Window = w1.iter().map(|&(s, e)| (s - d, e - d)).collect();
+    let dynamic = matches!(o.succ, Succ::Ret | Succ::Call);
+    if after.is_empty() {
+        return Ok(Some(Step {
+            other_read,
+            dynamic,
+            after,
+            succs: vec![],
+        }));
+    }
+    let succs: Vec<u64> = match o.succ {
+        Succ::Next => vec![pc + len],
+        Succ::Jump(t) => vec![pc.wrapping_add(t as u64)],
+        Succ::Branch(t) => vec![pc + len, pc.wrapping_add(t as u64)],
+        Succ::Ret => {
+            let &(entry, _) = funcs
+                .iter()
+                .find(|(s, n)| *s <= pc && pc < s + n)
+                .ok_or(StackWalkError::UnknownJump(pc))?;
+            calls
+                .successors(text, funcs, pc)
+                .ok_or(StackWalkError::NoReturnSite { pc, entry })?
+                .into_iter()
+                .collect()
+        }
+        Succ::Call => calls
+            .targets(text, pc)
+            .ok_or(StackWalkError::UnknownJump(pc))?
+            .into_iter()
+            .collect(),
+        Succ::Ecall | Succ::Stop => return Err(StackWalkError::UnknownJump(pc)),
+    };
+    Ok(Some(Step {
+        other_read,
+        dynamic,
+        after,
+        succs,
+    }))
+}
+
+/// `w` lies in `v` (`winLe`): each range of `w` inside one of `v`.
+fn win_le(w: &Window, v: &Window) -> bool {
+    w.iter()
+        .all(|&(s, e)| s >= e || v.iter().any(|&(a, b)| a <= s && e <= b))
+}
+
+/// Why a stack map would make an H-deadstack hypothesis false (or is not closed).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ScanViolation {
+    /// The step at `pc` fails (an `sp`-relative read in the window, an unresolved `ret` or jump,
+    /// an unmodelled instruction).
+    Step(StackWalkError),
+    /// The window after `pc`, moved to the new `sp`, is not covered at `to` (`dynamic`: a landing
+    /// of a `ret` or register jump, H-deadstack (jumps) would be false; else `stackOk` fails).
+    Uncovered { pc: u64, to: u64, dynamic: bool },
+    /// A read through another register at `pc` that `Xr` does not list.
+    MissingXr(u64),
+    /// A dynamic jump at `pc` with a nonempty window that `Xj` does not list.
+    MissingXj(u64),
+}
+
+impl std::fmt::Display for ScanViolation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Step(e) => write!(f, "{e}"),
+            Self::Uncovered {
+                pc,
+                to,
+                dynamic: true,
+            } => write!(
+                f,
+                "the window after the dynamic jump at {pc:#x} is not covered where it lands, {to:#x} (H-deadstack (jumps) would be false)"
+            ),
+            Self::Uncovered {
+                pc,
+                to,
+                dynamic: false,
+            } => write!(
+                f,
+                "the window after {pc:#x} is not covered at its successor {to:#x}"
+            ),
+            Self::MissingXr(pc) => {
+                write!(f, "{pc:#x} reads through another register but is not in Xr")
+            }
+            Self::MissingXj(pc) => write!(f, "{pc:#x} is a dynamic jump but is not in Xj"),
+        }
+    }
+}
+
+/// Checks a stack map before it is emitted: at each pc of the map, the step succeeds (no
+/// `sp`-relative read in the window, every `ret` and register jump with known landings), the
+/// window after it is covered at every successor and landing (so the H-deadstack (jumps)
+/// hypothesis can hold), and `Xr` / `Xj` list the exceptions. The landings are those the
+/// scanner knows (static callers, `--indirect-call` candidates): the check rejects maps that are
+/// wrong for them; it does not show that they are all.
+pub(crate) fn check_map(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    dead: &[(u64, Vec<u8>)],
+    calls: &IndirectCalls,
+    s: &StackMapX,
+) -> Vec<ScanViolation> {
+    let dead: BTreeMap<u64, &Vec<u8>> = dead.iter().map(|(pc, k)| (*pc, k)).collect();
+    let map: BTreeMap<u64, &Window> = s.map.iter().map(|(pc, w)| (*pc, w)).collect();
+    let (xr, xj): (BTreeSet<u64>, BTreeSet<u64>) = (
+        s.xr.iter().copied().collect(),
+        s.xj.iter().copied().collect(),
+    );
+    let mut out = Vec::new();
+    let empty = Window::new();
+    for (&pc, &w) in &map {
+        let st = match step(text, funcs, &dead, calls, pc, w) {
+            Ok(Some(st)) => st,
+            Ok(None) => continue,
+            Err(e) => {
+                out.push(ScanViolation::Step(e));
+                continue;
+            }
+        };
+        if st.other_read && !xr.contains(&pc) {
+            out.push(ScanViolation::MissingXr(pc));
+        }
+        if st.dynamic && !st.after.is_empty() && !xj.contains(&pc) {
+            out.push(ScanViolation::MissingXj(pc));
+        }
+        for to in st.succs {
+            if !win_le(&st.after, map.get(&to).copied().unwrap_or(&empty)) {
+                out.push(ScanViolation::Uncovered {
+                    pc,
+                    to,
+                    dynamic: st.dynamic,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// `check_map` as an error: the first violations, one per line.
+pub(crate) fn checked(
+    text: &Text,
+    funcs: &[(u64, u64)],
+    dead: &[(u64, Vec<u8>)],
+    calls: &IndirectCalls,
+    s: StackMapX,
+) -> Result<StackMapX, String> {
+    let v = check_map(text, funcs, dead, calls, &s);
+    if v.is_empty() {
+        return Ok(s);
+    }
+    let shown: Vec<String> = v.iter().take(10).map(|x| format!("  {x}")).collect();
+    Err(format!(
+        "the stack map would make an H-deadstack hypothesis false ({} problems):\n{}",
+        v.len(),
+        shown.join("\n")
+    ))
 }
 
 /// A window as Lean (`Win`): `(offset, length)` with the offset a 64-bit word.
@@ -696,5 +874,142 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// A Lean literal of numbers, lists and tuples (the scans' `def`s).
+    #[derive(Debug)]
+    enum V {
+        N(u64),
+        L(Vec<V>),
+    }
+
+    fn parse(t: &[u8], i: &mut usize) -> V {
+        while t[*i] == b' ' || t[*i] == b',' {
+            *i += 1;
+        }
+        if t[*i] == b'[' || t[*i] == b'(' {
+            let close = if t[*i] == b'[' { b']' } else { b')' };
+            *i += 1;
+            let mut out = Vec::new();
+            loop {
+                while t[*i] == b' ' || t[*i] == b',' {
+                    *i += 1;
+                }
+                if t[*i] == close {
+                    *i += 1;
+                    return V::L(out);
+                }
+                out.push(parse(t, i));
+            }
+        }
+        let start = *i;
+        while t[*i].is_ascii_alphanumeric() {
+            *i += 1;
+        }
+        let w = std::str::from_utf8(&t[start..*i]).unwrap();
+        V::N(match w.strip_prefix("0x") {
+            Some(h) => u64::from_str_radix(h, 16).unwrap(),
+            None => w.parse().unwrap(),
+        })
+    }
+
+    fn def(src: &str, name: &str) -> V {
+        let line = src
+            .lines()
+            .find(|l| l.starts_with(&format!("def {name} ")))
+            .unwrap();
+        let rhs = &line[line.find(":= ").unwrap() + 3..];
+        parse(rhs.as_bytes(), &mut 0)
+    }
+
+    fn list(v: V) -> Vec<V> {
+        match v {
+            V::L(x) => x,
+            V::N(_) => panic!("expected a list"),
+        }
+    }
+
+    fn num(v: &V) -> u64 {
+        match v {
+            V::N(x) => *x,
+            V::L(_) => panic!("expected a number"),
+        }
+    }
+
+    /// The person hot patch's scans as the old generator wrote them (before 8ce1c58c: it dropped
+    /// the window at a `ret` without known callers) are rejected: `ConvEval`'s `ret` 0x8be48
+    /// has no static callers (unresolved), and with the caller's edge its landing 0x89f44 has no
+    /// window, so H-deadstack (jumps) would be false there.
+    #[test]
+    fn person_scans_rejected() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let bytes = std::fs::read(format!(
+            "{root}/benchmarks/optimization/person/elf/person-orig.elf"
+        ))
+        .unwrap();
+        let src = std::fs::read_to_string(format!(
+            "{root}/tests/fixtures/deadstack/person-hotpatch-scans.lean"
+        ))
+        .unwrap();
+        let elf = crate::deployment::elf::parse_elf(bytes.clone()).unwrap();
+        let ts = elf.segs.iter().find(|s| s.flags & 1 != 0).unwrap();
+        let text = Text {
+            bytes: &bytes,
+            base: ts.vaddr,
+            off: ts.off,
+            size: ts.filesz,
+        };
+        let funcs = crate::deployment::analysis::dead::functions(&bytes);
+        let dead: Vec<(u64, Vec<u8>)> = list(def(&src, "K"))
+            .into_iter()
+            .map(|e| {
+                let [pc, k] = <[V; 2]>::try_from(list(e)).unwrap();
+                (num(&pc), list(k).iter().map(|r| num(r) as u8).collect())
+            })
+            .collect();
+        let map: Vec<(u64, Window)> = list(def(&src, "S"))
+            .into_iter()
+            .map(|e| {
+                let [pc, w] = <[V; 2]>::try_from(list(e)).unwrap();
+                let w = list(w)
+                    .into_iter()
+                    .map(|p| {
+                        let [a, n] = <[V; 2]>::try_from(list(p)).unwrap();
+                        let a = num(&a) as i64;
+                        (a, a + num(&n) as i64)
+                    })
+                    .collect();
+                (num(&pc), w)
+            })
+            .collect();
+        let words = |n| list(def(&src, n)).iter().map(num).collect::<Vec<_>>();
+        let s = StackMapX {
+            map,
+            xr: words("Xr"),
+            xj: words("Xj"),
+        };
+        assert!(s.xj.contains(&0x8be48));
+
+        let none = IndirectCalls::new(&text, &funcs, &[]).unwrap();
+        let v = check_map(&text, &funcs, &dead, &none, &s);
+        assert!(
+            v.contains(&ScanViolation::Step(StackWalkError::NoReturnSite {
+                pc: 0x8be48,
+                entry: 0x8b8f4
+            })),
+            "{v:?}"
+        );
+
+        let edge = IndirectCalls::new(&text, &funcs, &[(0x89f40, 0x8b8f4)]).unwrap();
+        let v = check_map(&text, &funcs, &dead, &edge, &s);
+        assert!(
+            v.contains(&ScanViolation::Uncovered {
+                pc: 0x8be48,
+                to: 0x89f44,
+                dynamic: true
+            }),
+            "{v:?}"
+        );
+        assert!(checked(&text, &funcs, &dead, &edge, s).is_err());
     }
 }

@@ -184,6 +184,11 @@ mod tests {
         .unwrap();
         assert_eq!(stack.xj, vec![0x1000, 0x1008]);
         assert!(stack.map.contains(&(0x1004, vec![(-16, 0)])));
+        // the walk's own map passes the emission check
+        assert_eq!(
+            dead_stack::check_map(&text, &functions, &dead.0, &calls, &stack),
+            vec![]
+        );
 
         assert!(IndirectCalls::new(&text, &functions, &[(0x1004, 0x1008)]).is_err());
         assert!(IndirectCalls::new(&text, &functions, &[(0x1000, 0x1004)]).is_err());

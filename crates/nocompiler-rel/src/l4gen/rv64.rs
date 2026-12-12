@@ -477,17 +477,12 @@ impl L4Isa for Rv64Isa {
         hi: u64,
         calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<dead_stack::StackMapX, String> {
-        dead_stack::stack_map(
-            text,
-            &dead::functions(elf_bytes),
-            rets,
-            dead,
-            zone,
-            lo,
-            hi,
-            calls,
-        )
-        .map_err(|error| format!("the stack map (--stack-zone): {error}"))
+        let funcs = dead::functions(elf_bytes);
+        let s = dead_stack::stack_map(text, &funcs, rets, dead, zone, lo, hi, calls)
+            .map_err(|error| format!("the stack map (--stack-zone): {error}"))?;
+        // no scan data that would make H-deadstack false
+        dead_stack::checked(text, &funcs, dead, calls, s)
+            .map_err(|error| format!("the stack map (--stack-zone): {error}"))
     }
 
     fn hot_scans(
@@ -536,6 +531,9 @@ impl L4Isa for Rv64Isa {
         // images, so the window goes through them (a zone deeper than the function's frame stays
         // live across its calls).
         let stack = dead_stack::stack_map_s(text, &funcs, &sseeds, &dead.0, &regions[..1], calls)
+            .map_err(|error| error.to_string())
+            // no scan data that would make H-deadstack false
+            .and_then(|s| dead_stack::checked(text, &funcs, &dead.0, calls, s))
             .map_err(|error| format!("the hot patch's stack map: {error}"))?;
         let mut jumps = Vec::new();
         for pc in dead
