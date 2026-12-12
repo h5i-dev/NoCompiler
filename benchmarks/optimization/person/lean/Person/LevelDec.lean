@@ -2,14 +2,14 @@ import Person.ConvReorder
 import NoCompiler.Rel.Reorder.Value
 import NoCompiler.Rel.Symbolic.LemmaSound
 
-/-! The decision for the level checks (compiled: `NoCompiler.Rel.Reorder.ConvDec.decV`):
+/-! The decision for the level checks (`Person.Conv.FastPath.Decision.decV`):
     `decFast` first, `Person.ConvReorder.dec` only where it is undecided. -/
 namespace Person.LevelDec
 open NoCompiler NoCompiler.Rel
 
-abbrev decV := NoCompiler.Rel.Reorder.ConvDec.decV
+abbrev decV := Person.Conv.FastPath.Decision.decV
 
-theorem decV_sound : DecSound decV := NoCompiler.Rel.Reorder.ConvDec.decV_sound
+theorem decV_sound : DecSound decV := Person.Conv.FastPath.Decision.decV_sound
 
 /-- The obligations' decision with the certificate's nonlinear hints (`use` lines). -/
 abbrev decH := decLem Person.ConvReorder.RC.hints decV

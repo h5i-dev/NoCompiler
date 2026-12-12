@@ -1,12 +1,12 @@
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.SkipGoals
 
 /-!
-The person conv reorder's decision (moved unchanged from Person.ConvReorder so it runs compiled):
-`decArith`, giving up at once on requant's hard branch conditions and L's loop-exit tests
-(`decQuick`); `decV` tries `decFast` first.
+The person conv reorder's decision: `decArith`, giving up at once (`skipGoals`) on requant's hard
+branch conditions and L's loop-exit tests. These filters know the person code (the summed loops'
+counter is `var 32`, requant's argument shapes), so they live here and not in the library.
 -/
-namespace NoCompiler.Rel.Reorder.ConvDec
-open NoCompiler NoCompiler.Rel
+namespace Person.Conv.FastPath.Decision
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Symbolic
 
 def isLitT : Tm → Bool | .lit _ => true | _ => false
 def isB2wT : Tm → Bool | .b2w _ => true | _ => false
@@ -54,17 +54,14 @@ def hard : Tm → Bool
   | .ite c a b => hard c || hard a || hard b
   | _ => false
 
-/-- `dec` that gives up at once on a `hard` goal or a loop-exit test (sound: it only answers
-    less). -/
-def decQuick (d : Path → Tm → Option Bool) (P : Path) (c : Tm) : Option Bool :=
-  if hard (norm c) || exitTest (norm c) then none else d P c
+/-- The goals the person decision skips: a `hard` goal or a loop-exit test. -/
+def skip (c : Tm) : Bool := hard c || exitTest c
 
-theorem decQuick_sound {d : Path → Tm → Option Bool} (hd : DecSound d) : DecSound (decQuick d) := by
-  intro ρ P c b h hP
-  unfold decQuick at h
-  split at h
-  · cases h
-  · exact hd ρ P c b h hP
+/-- `dec` that gives up at once on a skipped goal (sound: it only answers less). -/
+abbrev decQuick (d : Path → Tm → Option Bool) : Path → Tm → Option Bool := skipGoals skip d
+
+theorem decQuick_sound {d : Path → Tm → Option Bool} (hd : DecSound d) : DecSound (decQuick d) :=
+  skipGoals_sound hd
 
 def dec := decQuick decArith
 
@@ -88,4 +85,4 @@ theorem decVR_sound {ref : List (Tm × Bool) → Bool} (href : RefSound ref) : D
   · rename_i h1; cases h; exact decArith1_sound href ρ P c _ h1 hP
   · exact decQuick_sound (decArithWith_sound href) ρ P c b h hP
 
-end NoCompiler.Rel.Reorder.ConvDec
+end Person.Conv.FastPath.Decision

@@ -52,6 +52,7 @@ import NoCompiler.ISA.RV64.Rel.SoundStep
 import NoCompiler.Rel.Checker.SoundExplore
 import NoCompiler.Rel.Symbolic.Sound
 import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.SkipGoals
 import NoCompiler.Rel.Symbolic.HandGoal
 import NoCompiler.Rel.Checker.Soundness
 import NoCompiler.Rel.Checker.Total
