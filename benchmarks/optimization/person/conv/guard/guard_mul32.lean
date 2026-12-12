@@ -1,5 +1,5 @@
 /-
-Lean proofs of the lemmas in `guard_mul32.lem` (`nocompiler-rel lemmas guard_mul32.lem --lean-check`).
+Lean proofs of the lemmas in `guard_mul32.lem` (`nocompiler-rel dev lemmas guard_mul32.lem --lean-check`).
 -/
 import NoCompiler.Machine
 import Std.Tactic.BVDecide

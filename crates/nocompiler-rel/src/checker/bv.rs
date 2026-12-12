@@ -18,7 +18,7 @@ use std::time::Instant;
 use crate::prove::*;
 
 // ---------------------------------------------------------------------------------------------
-// Loop-free functions with branches (`Rel.BvEquiv`, `--bv`)
+// Loop-free functions with branches (`Rel.BvEquiv`, `--strategy bitvector`)
 
 pub(crate) const BV_SIMPS: &str = "List.cons.injEq, and_true, evalR, evalRW, evalSh, evalShW, evalBr, evalU, w32, bool64, \
 sext32, zext32, Bv.sll_bv, Bv.srl_bv, Bv.sra_bv, Bv.sll32_bv, Bv.srl32_bv, Bv.sra32_bv, \
@@ -35,7 +35,7 @@ pub(crate) fn evp_simps() -> String {
     .join(", ")
 }
 
-/// The precondition of `--bv` on the entry registers: `--sext r`, `--range r:lo:hi` (signed).
+/// The precondition of `--strategy bitvector` on the entry registers: `--sext r`, `--range r:lo:hi` (signed).
 pub(crate) fn bv_pre(o: &Opts) -> Result<String, String> {
     let mut facts = Vec::new();
     for x in o.sext.split(',').filter(|x| !x.trim().is_empty()) {
@@ -97,7 +97,7 @@ pub(crate) fn prove_bv(
     res: &mut Map<String, Value>,
 ) -> Result<bool, String> {
     if o.kernel {
-        return Err("--bv uses native proof steps and cannot be combined with --kernel".into());
+        return Err("--strategy bitvector uses native proof steps and cannot be combined with --kernel-only".into());
     }
     let fuel = 4096;
     let olist = format!(

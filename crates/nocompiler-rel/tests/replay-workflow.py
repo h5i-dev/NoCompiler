@@ -17,7 +17,7 @@ CLI = pathlib.Path(sys.argv[2]).resolve()
 def replay(*args, unified=False, reject=None):
     command = [str(CLI), "equiv"] if unified else [str(REL)]
     result = subprocess.run(
-        [*command, "replay", "--lean-dir", str(LEAN), *map(str, args)],
+        [*command, "cert", "replay", "--lean-dir", str(LEAN), *map(str, args)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=100,
     )
     print(result.stdout, end="")

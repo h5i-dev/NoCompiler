@@ -1362,7 +1362,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
       codeMode.textContent = 'PATCHED';
       out('<span class="tm"># same 36 bytes, one instruction fewer in the loop: examples/rel/sum_endptr.s</span>');
       prompt();
-      await type('nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s --prove', id);
+      await type('nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s', id);
       for (var s = 0; s < insns.length; s++) { row(s).classList.add('scan'); await wait(90, id); row(s).classList.remove('scan'); }
       out('<span class="to">{"verdict": </span><span class="tg">"accept"</span><span class="to">, "proof": </span><span class="tg">"total"</span><span class="to">, ...}</span>');
       out('<span class="tm"># total_equiv: both terminate, stay memory safe, same results, same memory</span>');
@@ -1449,7 +1449,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   });
   stage.classList.add('pass'); codeMode.textContent = 'EQUIVALENT';
   shClear();
-  out('<span class="tp">$ </span><span class="tc">nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s --prove</span>');
+  out('<span class="tp">$ </span><span class="tc">nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s</span>');
   out('<span class="to">{"verdict": </span><span class="tg">"accept"</span><span class="to">, "proof": </span><span class="tg">"total"</span><span class="to">, ...}</span>');
   prompt();
   mark('equiv');

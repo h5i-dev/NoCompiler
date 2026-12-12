@@ -21,9 +21,9 @@ Modes (benchmarks/equivalence/F3.md):
              expressible in the checker's logic.
 
 Stages:
-  rust    `equiv check` (RV64 straight-line Rust checker, not part of the trusted path)
-  native  `equiv prove --prove`: inference, Lean checker, theorem by native_decide
-  kernel  `equiv prove --prove --kernel` (only after a native theorem)
+  rust    `equiv dev check-ranges` (RV64 straight-line Rust checker, not part of the trusted path)
+  native  `equiv prove`: inference, Lean checker, theorem by native_decide
+  kernel  `equiv prove --kernel-only` (only after a native theorem)
 
 A results file is appended to; records already in it (same pair, mode, stage, variant) are
 skipped, so an interrupted run resumes.
@@ -175,7 +175,7 @@ def to_checker(isa, facts):
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write("outs a0\nzone 0\n" + "".join("pre %s\n" % x for x in facts))
     try:
-        r = subprocess.run([NC, "equiv", "cert", "to-lean", f.name], capture_output=True, text=True)
+        r = subprocess.run([NC, "equiv", "cert", "convert", "--to", "lean", f.name], capture_output=True, text=True)
     finally:
         os.unlink(f.name)
     m = re.search(r"pre := \[(.*)\], cuts", r.stdout)
@@ -295,7 +295,7 @@ def run_stage(p, mode, stage, variant, extra, timeout, keep):
                 return None
             ls = []
             for w, tag in (("left", "l"), ("right", "r")):
-                r = subprocess.run([NC, "equiv", "link", side(p, w), tmp, tag], capture_output=True,
+                r = subprocess.run([NC, "equiv", "dev", "link", side(p, w), tmp, tag], capture_output=True,
                                    text=True, cwd=REPO)
                 if r.returncode:
                     return {"exit": r.returncode, "status": "tool-error",
@@ -312,16 +312,16 @@ def run_stage(p, mode, stage, variant, extra, timeout, keep):
             for i, x in enumerate(fl):
                 if x == "--range":
                     rf += ["--range", fl[i + 1]]
-            cmd = [NC, "equiv", "check", "--left", ls[0], "--right", ls[1], "--json"] + rf
+            cmd = [NC, "equiv", "dev", "check-ranges", "--left", ls[0], "--right", ls[1], "--json"] + rf
             heavy = False
         else:
             ty = mode == "typed"
-            cmd = [NC, "equiv", "prove", side(p, "left", ty), side(p, "right", ty), "--prove"] + fl + extra
+            cmd = [NC, "equiv", "prove", side(p, "left", ty), side(p, "right", ty)] + fl + extra
             if stage == "kernel":
-                cmd.append("--kernel")
+                cmd.append("--kernel-only")
             cmd += ["--keep", tmp]
             heavy = True
-        if "--bv" in extra:
+        if "bitvector" in extra:
             timeout = min(timeout, 120)
         code, wall, peak, out, err = run_cmd(cmd, timeout, heavy)
         # a timeout kills the checker, not the Lean processes it started: end them here
@@ -354,11 +354,11 @@ def run_stage(p, mode, stage, variant, extra, timeout, keep):
 
 # assisted alternatives, tried in order (name, extra flags, isas)
 ALTERNATIVES = [
-    ("no-dag", ["--no-dag"], ("rv64", "a64")),
-    ("infer-lean", ["--no-dag", "--infer", "lean"], ("rv64",)),
-    ("infer-rust", ["--no-dag", "--infer", "rust"], ("a64",)),
-    ("paths", ["--no-dag", "--paths"], ("rv64",)),
-    ("bv", ["--bv"], ("rv64",)),
+    ("no-dag", ["--strategy", "path"], ("rv64", "a64")),
+    ("infer-lean", ["--strategy", "path", "--infer", "lean"], ("rv64",)),
+    ("infer-rust", ["--strategy", "path", "--infer", "rust"], ("a64",)),
+    ("paths", ["--strategy", "path", "--paths"], ("rv64",)),
+    ("bv", ["--strategy", "bitvector"], ("rv64",)),
 ]
 
 

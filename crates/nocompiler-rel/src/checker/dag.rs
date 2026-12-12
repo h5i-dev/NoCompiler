@@ -281,7 +281,7 @@ pub(crate) fn write_slots(
         "that `bv_decide` and `omega` did not prove. Replace each `sorry` with a proof, put this"
             .into(),
         format!("file next to `{base}`, and add `(proof lean {fname} NAME)`"),
-        "to each lemma; `nocompiler-rel lemmas FILE.lem --lean-check` checks the statements. -/"
+        "to each lemma; `nocompiler-rel dev lemmas FILE.lem --lean-check` checks the statements. -/"
             .into(),
         String::new(),
         "open NoCompiler".into(),

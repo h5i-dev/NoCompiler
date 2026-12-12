@@ -159,9 +159,9 @@ REJECT_OUT = [
 # A real run in examples/rel/tflm (README.md, "What is real"); the timing is
 # the one that run printed.
 EQUIV_CMD = [
-    "$ L=$(nocompiler equiv link rdpot_O3.s:rounding_divide_by_pot o3)",
-    "$ R=$(nocompiler equiv link rdpot_widened.s:rounding_divide_by_pot ai)",
-    "$ nocompiler equiv check --left $L --right $R \\",
+    "$ L=$(nocompiler equiv dev link rdpot_O3.s:rounding_divide_by_pot o3)",
+    "$ R=$(nocompiler equiv dev link rdpot_widened.s:rounding_divide_by_pot ai)",
+    "$ nocompiler equiv dev check-ranges --left $L --right $R \\",
     "    --sext a0,a1 --range a1:0:31",
 ]
 EQUIV_OUT = [

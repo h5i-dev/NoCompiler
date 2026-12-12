@@ -109,8 +109,8 @@ maps the command-line features to the library form. Other places a hand proof pl
   --candidate CAND.s` ([specification/replacement.md](../specification/replacement.md#3-the-region-theorem));
   for one RV64 function whose candidate leaves caller-saved registers different (the obligation
   observes the ABI outputs and callee-saved registers, `RegionEqV … obsV`), `proof export … --name
-  NAME`, then `nocompiler equiv l4 ORIG.elf:FUNC CAND.s --name NAME --overwrite --region-proof
-  MODULE:THEOREM` with `MODULE` importing `L4Gen.NAME.Region`;
+  NAME`, then `nocompiler equiv prove ORIG.elf CAND.s --function FUNC --name NAME
+  --overwrite --region-proof FUNC=MODULE:THEOREM` with `MODULE` importing `L4Gen.NAME.Region`;
 - goals the relational checker cannot decide
   ([implementation/relational-checker.md](../implementation/relational-checker.md#goals-proved-by-hand-goal--in---lemmas)).
 
@@ -192,9 +192,9 @@ continuation with the checked permission frame.
 
 ## Replaying a segment produced by Rust
 
-Run `nocompiler equiv segment --image fn.elf:0x1000:32 --cut 0x101c:1
+Run `nocompiler equiv dev segment --image fn.elf:0x1000:32 --cut 0x101c:1
 --emit-lean Segment.lean` to emit an untrusted derivation for a linked RV64
-range. The standalone `nocompiler-rel segment` command also accepts raw
+range. The developer command also accepts raw
 instruction words with `--base` and `--words`. Use `--entry` to start at an
 internal cut and `--fuel` to bound instructions per path.
 
@@ -268,15 +268,15 @@ suffix returns the remaining run with progress. See
 
 ### Generate and verify a replay bundle
 
-`nocompiler equiv replay` (also `nocompiler-rel replay`) produces a Lean
+`nocompiler equiv cert replay` (also `nocompiler-rel cert replay`) produces a Lean
 bundle from the actual linked ELF and checks it in the same command. For
 a single returning segment, run this from the repository root after
 building `NoCompiler.Rel.Composition.ReplayWorkflow` with Lake.
 
 ```sh
-nocompiler equiv replay --elf examples/deploy/rv64-add3_l.elf \
+nocompiler equiv cert replay --elf examples/deploy/rv64-add3_l.elf \
   --range Leaf:0x100078:8 --out leaf-replay
-nocompiler equiv replay --recheck --out leaf-replay
+nocompiler equiv cert replay --recheck --out leaf-replay
 ```
 
 Use one `--range NAME:START:SIZE` per plan. The optional `--entry NAME:PC`

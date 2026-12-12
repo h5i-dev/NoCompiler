@@ -8,7 +8,7 @@ The design rule: everything that searches is untrusted and only proposes; a Lean
 flowchart LR
   pair["two linked functions"] --> route{"route"}
   route -->|"straight-line"| dag["shared-graph checker"]
-  route -->|"loop-free with branches (--bv)"| bv["path-pair bv_decide"]
+  route -->|"loop-free with branches (--strategy bitvector)"| bv["path-pair bv_decide"]
   route -->|"otherwise"| inf["certificate inference (Rust or Lean, untrusted)"]
   inf --> cert["certificate: cuts + invariants"]
   cert --> path["general path checker (Lean, proved sound)"]
@@ -20,7 +20,7 @@ flowchart LR
   path --> thm
 ```
 
-Straight-line pairs go to the shared-graph checker (untyped pairs always, typed ones with `--dag` or above 64 instructions each); `--bv` selects the branch checker; `--no-dag` forces the path checker; everything else goes to the path checker.
+`--strategy` chooses the checker. With `auto` (the default) straight-line pairs go to the shared-graph checker (untyped pairs always, typed ones above 64 instructions each) and everything else to the path checker; `dag` uses the shared-graph checker only (for typed pairs too), `path` the path checker only, `bitvector` the branch checker.
 
 ## Certificates and the path checker
 
@@ -228,7 +228,7 @@ When both sides are typed, the typed checker's per-point types supply facts the 
 
 Loop-free pairs without conditional branches (for example Fiat-Crypto field arithmetic) need no cuts. Both sides run into one graph of linear forms mod 2^64, with carries as atoms (`dag_sound`). The precondition (regions, separation, input ranges) comes from the left `#:` signature; an input range is a `where` fact `0 ≤ f ≤ M` on a field. For typed pairs `dag_equiv_of_typed` gives total equivalence (`"safe": true`); otherwise the result is partial.
 
-## Loop-free code with branches (`--bv`)
+## Loop-free code with branches (`--strategy bitvector`)
 
 Each side's paths are enumerated symbolically; paths may not store or loop. Every pair of paths whose conditions can hold together must agree on the outputs, one `bv_decide` theorem per pair (`bv_equiv`). `--sext` and `--range` become part of the precondition. RV64 only.
 

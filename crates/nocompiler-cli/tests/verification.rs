@@ -97,14 +97,32 @@ fn verification_usage_is_checked_before_inputs_are_opened() {
         ],
         2,
     );
-    nc(&["equiv", "prove", "l.s", "r.s", "--no-dag=true"], 2);
+    nc(&["equiv", "prove", "l.s", "r.s", "--strategy=nonsense"], 2);
     nc(&["equiv", "prove", "l.s", "r.s", "--timeout", "--keep"], 2);
-    nc(&["equiv", "solvers", "extra"], 2);
-    nc(&["equiv", "link", "l.s", "dir", "../tag"], 2);
-    nc(&["equiv", "cert", "to-text", "file", "--labels-right"], 2);
+    nc(&["equiv", "dev", "solvers", "extra"], 2);
+    nc(&["equiv", "dev", "link", "l.s", "dir", "../tag"], 2);
+    nc(
+        &[
+            "equiv",
+            "cert",
+            "convert",
+            "--to",
+            "text",
+            "file",
+            "--labels-right",
+        ],
+        2,
+    );
+    nc(
+        &[
+            "equiv", "cert", "explore", "c", "--elf", "e", "--side", "Left",
+        ],
+        2,
+    );
     let pair = [
         "equiv",
-        "check",
+        "dev",
+        "check-ranges",
         "--left=missing:0:4",
         "--right=missing:0:4",
     ];
@@ -120,6 +138,7 @@ fn verification_usage_is_checked_before_inputs_are_opened() {
     nc(
         &[
             "equiv",
+            "cert",
             "infer",
             "--left=missing:0xfffffffffffffff0:32",
             "--right=missing:0:4",
@@ -139,7 +158,7 @@ fn regrouped_commands_and_their_aliases() {
     let help = |args: &[&str]| String::from_utf8(nc(args, 0).stdout).unwrap();
     for (group, verbs) in [
         ("safe", &["check", "prove"][..]),
-        ("equiv", &["check", "infer", "prove", "export"]),
+        ("equiv", &["check", "prove", "cert"]),
         ("proof", &["export", "check", "inspect"]),
         (
             "typed",
@@ -157,8 +176,13 @@ fn regrouped_commands_and_their_aliases() {
     for option in ["--scope", "--property", "--function"] {
         assert!(equiv.contains(option), "{option}\n{equiv}");
     }
-    // The hidden route behind `equiv prove` at program scope.
-    help(&["equiv", "verify", "--help"]);
+    let cert = help(&["equiv", "cert", "--help"]);
+    for verb in ["infer", "explore", "replay", "explain", "convert", "refute"] {
+        assert!(cert.contains(verb), "{verb}\n{cert}");
+    }
+    // The developer tools are hidden, and there.
+    assert!(!help(&["equiv", "--help"]).contains("\n  dev "));
+    help(&["equiv", "dev", "solvers", "--help"]);
     // The old spellings are gone: each is a usage error, not a silent rewrite.
     for old in [
         &["verify", "--help"][..],
@@ -170,6 +194,24 @@ fn regrouped_commands_and_their_aliases() {
         &["safe", "verify-text", "--help"],
         &["safe", "image-proof", "--help"],
         &["equiv", "l4", "--help"],
+        &["equiv", "verify", "--help"],
+        &["equiv", "infer", "--help"],
+        &["equiv", "export", "--help"],
+        &["export", "--help"],
+        &["equiv", "check", "l.s", "r.s", "--prove"],
+        &["equiv", "prove", "l.s", "r.s", "--dag"],
+        &["equiv", "prove", "l.s", "r.s", "--no-dag"],
+        &["equiv", "prove", "l.s", "r.s", "--bv"],
+        &[
+            "equiv",
+            "prove",
+            "a.elf",
+            "c.s",
+            "--function",
+            "f",
+            "--hot-patch",
+        ],
+        &["equiv", "cert", "to-lean", "f"],
         &["safe", "check", "a.s", "--prove"],
     ] {
         nc(old, 2);
@@ -182,12 +224,36 @@ fn regrouped_commands_and_their_aliases() {
     assert_eq!(result["status"], "not-established");
     let result = report(&nc(&["proof", "export", "missing.elf:f", "c.s"], 3));
     assert_eq!(result["reason"], "invalid-input");
-    // `export` writes one Lean file: it needs `-o`, and a readable ELF.
-    nc(&["export", "a.elf:f"], 2);
-    let result = report(&nc(&["export", "missing.elf:f", "-o", "Gen.lean"], 3));
+    // `proof export -o` writes one Lean file, from a readable ELF.
+    let result = report(&nc(
+        &["proof", "export", "missing.elf:f", "-o", "Gen.lean"],
+        3,
+    ));
     assert_eq!(result["reason"], "invalid-input");
-    let result = report(&nc(&["export", "missing.elf:f", "-o", "1x.lean"], 3));
+    let result = report(&nc(
+        &["proof", "export", "missing.elf:f", "-o", "1x.lean"],
+        3,
+    ));
     assert_eq!(result["reason"], "invalid-input");
+    nc(
+        &["proof", "export", "a.elf:f", "-o", "G.lean", "--modules"],
+        2,
+    );
+    // a function option at program scope, a program option for two functions: usage errors
+    nc(
+        &[
+            "equiv",
+            "prove",
+            "a.elf",
+            "c.s",
+            "--function",
+            "f",
+            "--outs",
+            "a1",
+        ],
+        2,
+    );
+    nc(&["equiv", "check", "l.s", "r.s", "--scope", "program"], 2);
     nc(
         &[
             "proof",

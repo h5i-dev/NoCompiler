@@ -1,5 +1,5 @@
 //! The L4 theorem instance for replacing several functions of one static RV64 ELF in place
-//! (docs/specification/replacement.md). No CLI of its own: the entry is `verify ORIG.elf:F1,F2 CANDIDATE`.
+//! (docs/specification/replacement.md). No CLI of its own: the entry is `prove ORIG.elf C1,C2 --function F1,F2`.
 //!
 //! From `ORIG.elf` and regions `START:END:CAND.s[:FUNCTION]` (or `FUNC:CAND.s[:FUNCTION]`), it
 //! 1. runs the single-region generation once per region (`l4gen::L4Args::generate`, in process;
@@ -19,7 +19,7 @@ use std::path::PathBuf;
 
 use crate::l4gen::{fill, find_symbol, hex, parse_elf, parse_hex, relative, sha256_hex};
 
-/// A multi-region L4 request. No CLI of its own: `verify ORIG.elf:F1,F2 CANDIDATE` (E) builds
+/// A multi-region L4 request. No CLI of its own: `prove ORIG.elf C1,C2 --function F1,F2` (E) builds
 /// one and calls [`MultiSpec::generate`].
 pub struct MultiSpec {
     /// The original static RV64 ELF.
@@ -48,8 +48,6 @@ pub struct MultiSpec {
     pub kernel_scans: bool,
     /// Optional per-function out-of-place placement addresses (`FUNC=HEX` or single `HEX`).
     pub place: Vec<String>,
-    /// Hot-patch mode forwarded to each region's generation.
-    pub hot_patch: bool,
 }
 
 struct Region {
@@ -221,7 +219,6 @@ impl MultiSpec {
                 overwrite: self.overwrite,
                 kernel_scans: self.kernel_scans,
                 place: r.place.clone(),
-                hot_patch: self.hot_patch,
                 reserved: reserved.clone(),
                 ..Default::default()
             };
@@ -902,7 +899,6 @@ mod tests {
             overwrite: true,
             kernel_scans: false,
             place: vec![],
-            hot_patch: false,
         }
     }
 
@@ -958,7 +954,6 @@ mod tests {
             overwrite: true,
             kernel_scans: false,
             place: vec![],
-            hot_patch: false,
         }
         .generate()
         .unwrap_err();

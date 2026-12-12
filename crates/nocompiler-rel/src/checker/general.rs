@@ -762,7 +762,7 @@ pub(crate) fn general(
             "let X0 : Cert := {x0}\n  let A := {auto_pre}\n  let X0 := {{ X0 with pre := X0.pre ++ A, cuts := X0.cuts.map fun (C : Cut) => {{ C with facts := A ++ C.facts }} }}\n"
         )
     };
-    if let (Some(gv), true, false, true) = (&given, o.prove, o.kernel, all_proved) {
+    if let (Some(gv), true, false, true) = (&given, o.proves(), o.kernel, all_proved) {
         // annotations given: straight to the proof (one compiled check); stage 1 only for the
         // reasons of a rejection
         let fast = format!(
@@ -787,7 +787,7 @@ pub(crate) fn general(
             + "  let ok := chk X"
     } else if o.infer != "lean" {
         let t0 = Instant::now();
-        let mut cmd = self_command("infer")?;
+        let mut cmd = self_command(&["cert", "infer"])?;
         cmd.arg("--left")
             .arg(format!("{}:{:#x}:{:#x}", l.elf, l.entry, l.size))
             .arg("--right")
@@ -861,7 +861,7 @@ pub(crate) fn general(
         }
         // the entry facts given (`--pre`, `--sext`, `--range`) and the signatures' bounds join
         // each candidate's precondition and its cuts' facts, as in the Lean proposer
-        if o.prove && !o.kernel {
+        if o.proves() && !o.kernel {
             // one Lean run: the proof module picks the candidate (Houdini, check) and proves it
             let pick = format!(
                 "(pickCert codeL DL eL codeR DR eR {pre} {uni} {} [{}] {base}).1",
@@ -1148,7 +1148,7 @@ pub(crate) fn general(
             res.insert("cert_text_error".into(), json!(e));
         }
     }
-    if !ok || !o.prove {
+    if !ok || !o.proves() {
         if ok {
             res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
         }

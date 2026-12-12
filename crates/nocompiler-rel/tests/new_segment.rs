@@ -51,13 +51,15 @@ fn candidate_in_a_new_segment_is_verified() {
     let out = Command::new(env!("CARGO_BIN_EXE_nocompiler-rel"))
         .current_dir(root())
         .args([
-            "verify",
-            "examples/l4gen/caller_note.elf:inc3",
+            "prove",
+            "examples/l4gen/caller_note.elf",
             "examples/l4gen/inc3_huge.s",
+            "--function",
+            "inc3",
             "--name",
             name,
             "--overwrite",
-            "--lean",
+            "--lean-dir",
             "lean",
             "--keep",
         ])

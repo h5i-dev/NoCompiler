@@ -1,4 +1,4 @@
-//! `nocompiler-rel fn-mask`: the dead map of one function and its leaf callees, for a lockstep of
+//! `nocompiler-rel dev fn-mask`: the dead map of one function and its leaf callees, for a lockstep of
 //! two runs of the same code from states that differ in some registers (Lean:
 //! `Rel/Replacement/Composition/CongrRV64V`, the table checked by `Person/ConvFallback`).
 //!

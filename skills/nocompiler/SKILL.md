@@ -78,16 +78,15 @@ How it proves, by the shape of the code:
 - straight-line code: a shared expression graph checked in Lean; for rewrites
   that need algebra (carry splits, reassociated multiplications), add rewrite
   lemmas with `--lemmas FILE.lem` (proved by SMT or given a Lean proof);
-- loop-free code with branches: `--bv` (symbolic execution and `bv_decide`);
+- loop-free code with branches: `--strategy bitvector` (symbolic execution and `bv_decide`);
 - loops: a relational certificate (cut points and invariants), inferred
   automatically or given with `--cert FILE` in the text notation of
   `crates/nocompiler-rel/src/relcert.rs`; on a rejection, edit the certificate
   and the reasons it prints.
 
 While iterating, use the fast checker before running Lean:
-`nocompiler equiv link FILE.s:fn DIR TAG` prints `ELF:ENTRY:SIZE` for each side,
-and `nocompiler equiv check --left L --right R --outs 10` compares loop-free
-code in seconds (no proof; "not shown equal" is not a counterexample). Lean
+`nocompiler equiv check L.s:fn R.s:fn --outs a0` runs the checkers without
+building a theorem (no proof; "not shown equal" is not a counterexample). Lean
 jobs run one at a time under a memory cap (`--mem`, default 8G) and a time
 limit (`--timeout`). Read
 [the relational checker guide](../../docs/specification/equivalence.md) for the

@@ -129,7 +129,7 @@ nocompiler equiv prove ORIG.elf CAND.s[:FN] --function 0xSTART:0xEND
 nocompiler equiv prove ORIG.elf C1.s,C2.s --function F1,F2 [--region-proof F1=Module.theorem]
 nocompiler equiv prove ORIG.elf CAND.elf --function FUNC [--in-place]
 nocompiler equiv prove ORIG.elf CAND.elf --certificate MODULE
-nocompiler equiv export …        # the same modules, not built: no theorem
+nocompiler proof export … --modules   # the same modules, not built: no theorem
 ```
 
 The report's `scope` (`region`, `program`, `deployment`), `property` (`equivalence`, `refinement`) and `assumptions` (`{name, kind, statement}`) say what was proved under what.
@@ -144,7 +144,7 @@ Limits:
 
 ## Binding an ELF function from Lean
 
-`nocompiler export ORIG.elf:FUNC [CAND.s] -o OUT.lean [--namespace NS]` writes the region's words, domain, typed functions, the relational certificate if any, the region obligation, and `theorem NS.binding : bindB NS.imgL NS.codeL = true` over the file's bytes; `nocompiler proof check OUT.lean --theorem NS.binding` re-checks it. In Lean, `def_binary NAME from "F.elf"` gives the same binding for one function (RV64 `bindB`; AArch64 `Image.rvBind`; Thumb-2 `Image.thumbBind` over halfwords). The ELF reader, the symbol lookup and the recorded hash are untrusted; only the binding theorem counts. Lean parses the whole file, so keep it small.
+`nocompiler proof export ORIG.elf:FUNC [CAND.s] -o OUT.lean [--namespace NS]` writes the region's words, domain, typed functions, the relational certificate if any, the region obligation, and `theorem NS.binding : bindB NS.imgL NS.codeL = true` over the file's bytes; `nocompiler proof check OUT.lean --theorem NS.binding` re-checks it. In Lean, `def_binary NAME from "F.elf"` gives the same binding for one function (RV64 `bindB`; AArch64 `Image.rvBind`; Thumb-2 `Image.thumbBind` over halfwords). The ELF reader, the symbol lookup and the recorded hash are untrusted; only the binding theorem counts. Lean parses the whole file, so keep it small.
 
 ## Evidence for residual hypotheses
 

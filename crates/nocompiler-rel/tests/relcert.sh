@@ -69,8 +69,8 @@ for p in $pairs; do
     d=$TMP/${l%.s}~${r%.s}
     mkdir -p "$d"
     # the sides (images, labels) without running a checker
-    j=$(timeout "$CASE" "$BIN" prove "$ROOT/examples/rel/$l" "$ROOT/examples/rel/$r" --keep "$d/keep" \
-        --no-dag --sides 2> /dev/null | tail -1)
+    j=$(timeout "$CASE" "$BIN" check "$ROOT/examples/rel/$l" "$ROOT/examples/rel/$r" --keep "$d/keep" \
+        --strategy path --sides 2> /dev/null | tail -1)
     if ! printf '%s' "$j" | jq -e '.sides' > /dev/null 2>&1; then
         fail "$l ~ $r: no sides"; continue
     fi

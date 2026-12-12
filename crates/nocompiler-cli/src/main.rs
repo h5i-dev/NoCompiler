@@ -60,13 +60,14 @@ pub(crate) mod exit {
     version,
     about = "Check and prove memory safety and equivalence of machine code, and analyze binaries",
     long_about = "Verification commands share three verbs: `check` runs the fast Rust checkers and \
-                  never claims a proof, `infer` searches for certificates, and `prove` asks Lean \
-                  for the theorem and exits 0 only when it is established.\n\n\
+                  never claims a proof, and `prove` asks Lean for the theorem and exits 0 only \
+                  when it is established.\n\n\
                   `safe` is memory safety of typed RV64, AArch64 and Thumb-2 assembly; `equiv` \
                   is equivalence or refinement of an original and a candidate at every scope: \
                   two functions, functions replaced inside a linked ELF (`--function`), two \
                   programs, launch to exit (`--scope deployment`), reporting the scope reached \
-                  and the remaining assumptions; `proof` exports, checks and inspects Lean \
+                  and the remaining assumptions; `equiv cert` infers, explores, replays, \
+                  explains and converts certificates; `proof` exports, checks and inspects Lean \
                   proofs; `typed` ties typed-assembly text to compiled objects \
                   (docs/reference/cli.md). \
                   Proofs use `native_decide`/`bv_decide` by default (they trust the Lean \
@@ -91,14 +92,11 @@ pub enum Command {
         #[command(subcommand)]
         command: SafeCommand,
     },
-    /// Equivalence or refinement at every scope: `check`, `infer`, `prove`, `export`.
+    /// Equivalence or refinement at every scope: `check`, `prove`; certificates: `cert`.
     Equiv {
         #[command(subcommand)]
-        command: commands::equiv::EquivCommand,
+        command: nocompiler_rel::equiv_cli::EquivCommand,
     },
-    /// Write Lean definitions of a program's region (and a candidate) with their binding to
-    /// the ELF bytes, for use from Lean: `export ELF:FUNC [CAND.s] -o OUT.lean`.
-    Export(commands::proof::ExportFileArgs),
     /// Lean proofs on their own: `export`, `check`, `inspect`.
     Proof {
         #[command(subcommand)]
@@ -145,7 +143,6 @@ impl Command {
             | Command::Compile { .. }
             | Command::Equiv { .. }
             | Command::Proof { .. }
-            | Command::Export(_)
             | Command::Typed { .. } => None,
             Command::Analyze {
                 command: AnalysisCommand::Project { .. },
@@ -174,12 +171,11 @@ fn main() -> ExitCode {
     // `--kernel-only` anywhere: the high-assurance proof mode for this run and every tool it
     // starts (docs/trust.md "Proof modes")
     let args = nocompiler_proof::axioms::take_kernel_only_flag(std::env::args_os().collect());
-    let cli = Cli::parse_from(commands::aliases::normalize(args));
+    let cli = Cli::parse_from(args);
     match cli.command {
         Command::Safe { command } => return command.run(),
         Command::Equiv { command } => return command.run(),
         Command::Proof { command } => return command.run(),
-        Command::Export(args) => return args.run(),
         Command::Typed { command } => return command.run(),
         Command::Compile { args } => return ExitCode::from(compile(&args)),
         _ => {}

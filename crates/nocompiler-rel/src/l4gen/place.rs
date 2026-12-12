@@ -1,6 +1,6 @@
 //! ISA-independent unused-text placement finder and hot-patch trampoline builder.
 //!
-//! When a replacement candidate is larger than its original slot (or `--place` / `--hot-patch` is
+//! When a replacement candidate is larger than its original slot (or `--place` is
 //! requested), this module locates unused space inside the existing executable `PT_LOAD` segment
 //! (dead library functions from `.symtab` or zero/NOP padding caves), verifies that the space is
 //! statically unreachable and unreferenced (same tool-checked scan class as H-cfi / H-miss), and
@@ -25,7 +25,7 @@ pub(crate) struct Placement {
     pub source_symbol: Option<String>,
 }
 
-/// Entry-jump bytes + fallback trampoline bytes for `--hot-patch` mode.
+/// Entry-jump bytes + fallback trampoline bytes for a hot patch (a candidate with a fallback).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HotPatchTrampoline {
     /// Number of bytes displaced from `[slot_lo, slot_lo + displaced_len)`.
@@ -632,7 +632,7 @@ pub(crate) fn new_segment_header(seg: &NewSegment, len: u64) -> Vec<u8> {
     h
 }
 
-/// Build the entry jump + fallback trampoline for `--hot-patch` mode:
+/// Build the entry jump + fallback trampoline of a hot patch:
 /// - `entry_patch` overwrites `[slot_lo, slot_lo + k)` with a jump to `place_lo` (+ NOP pad);
 /// - `trampoline_bytes` lives at `trampoline_pc` and replays the `k` displaced prologue bytes
 ///   followed by a jump back to `slot_lo + k`.

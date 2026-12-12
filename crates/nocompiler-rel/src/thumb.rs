@@ -398,7 +398,7 @@ pub fn general(
             res.insert("cert_text_error".into(), json!(e));
         }
     }
-    if !ok || !o.prove {
+    if !ok || !o.proves() {
         if ok {
             res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
         }

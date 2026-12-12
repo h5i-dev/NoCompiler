@@ -16,7 +16,7 @@ use nocompiler_typed::prove::Evidence;
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
-use crate::prove::{Opts, Side};
+use crate::prove::{Opts, Side, Strategy};
 
 /// `EM_AARCH64`.
 pub const EM_AARCH64: u16 = 183;
@@ -493,10 +493,13 @@ pub fn general(
     // straight-line untyped pairs (calls into the image followed): the shared-graph checker
     // first; it fails fast on a branch it cannot follow
     let rust = o.infer == "rust" && o.cert.is_none();
-    if !o.no_dag && o.cert.is_none() && !typed(l, r) {
+    if matches!(o.strategy, Strategy::Auto | Strategy::Dag) && o.cert.is_none() && !typed(l, r) {
         if let Some(code) = dag(o, l, r, outs, zone, tmp, res)? {
             return Ok(code);
         }
+    }
+    if o.strategy == Strategy::Dag {
+        return Ok(crate::prove::dag_only_rejects(res));
     }
     let given_outs = format!(
         "[{}]",
@@ -752,7 +755,7 @@ end RelCheck
             res.insert("cert_text_error".into(), json!(e));
         }
     }
-    if !ok || !o.prove {
+    if !ok || !o.proves() {
         if ok {
             res.insert("cert".into(), json!(cert_lean.to_string_lossy()));
         }

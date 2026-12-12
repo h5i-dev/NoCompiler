@@ -12,6 +12,7 @@ pub mod cli;
 pub mod cutplane;
 pub mod deploy;
 pub mod emu;
+pub mod equiv_cli;
 pub mod equivalence;
 pub mod infer;
 /// `safe prove` moved to `nocompiler_typed::safe_prove`; this path stays.

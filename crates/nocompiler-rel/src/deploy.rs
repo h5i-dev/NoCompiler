@@ -1,4 +1,4 @@
-//! `nocompiler equiv verify` on linked ELF files (level 2, docs/deployment.md).
+//! `nocompiler equiv prove` on linked ELF files (level 2, docs/deployment.md).
 //!
 //! A side is `FILE.elf:FUNCTION` (a symbol) or `FILE.elf:0xSTART:0xEND` (a region of `.text`,
 //! end exclusive; the form for stripped files). The relational proof is the one `prove` emits on
@@ -785,7 +785,7 @@ pub(crate) fn verify_thumb_l4(
     (result, 0)
 }
 
-/// `nocompiler equiv verify LEFT.elf:… RIGHT.elf:…`: the JSON verdict and the exit code.
+/// `nocompiler equiv prove LEFT.elf RIGHT.elf --function …`: the JSON verdict and the exit code.
 pub fn verify(
     left: &str,
     right: &str,
@@ -854,17 +854,20 @@ pub fn verify(
             Err(e) => return fail(res, "tool-error", format!("proof workspace: {e}"), 6),
         },
     };
-    // level 1 in the selected proof mode (`parse_args` reads it)
-    let mut args: Vec<String> = vec![left.into(), right.into(), "--prove".into()];
-    args.extend(["--keep".into(), dir.to_string_lossy().into_owned()]);
-    if l.machine == EM_AARCH64 {
-        args.extend(["--outs".into(), "x0".into()]);
-    } else if l.machine == EM_ARM {
-        args.extend(["--outs".into(), "r0".into()]);
-    }
-    let o = match prove::parse_args(&args) {
-        Ok(o) => o,
-        Err(e) => return fail(res, "invalid-input", e, 3),
+    // level 1 in the selected proof mode
+    let o = prove::Opts {
+        left: left.into(),
+        right: right.into(),
+        mode: prove::VerificationMode::Prove,
+        keep: Some(dir.to_string_lossy().into_owned()),
+        outs: match l.machine {
+            EM_AARCH64 => "x0",
+            EM_ARM => "r0",
+            _ => "a0",
+        }
+        .into(),
+        kernel: nocompiler_typed::prove::kernel_only(),
+        ..Default::default()
     };
     let (l1, code) = match prove::prove(&o) {
         Ok(x) => x,

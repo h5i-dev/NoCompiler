@@ -20,14 +20,14 @@ It is built from:
   … --kernel`, Stage2 split into `RqFastL4{Defs,Tab,Rel}`) with the 12 goals the path checker leaves
   proved by `bv_decide` (`RqGoals`, one tactic `rq_bv` in `RqBv` for all twelve, toolkit `RqTk`;
   named in `examples/rel/goals/requant_fast.lem`);
-- the dead registers: a dead map `K` (the tool's, `nocompiler-rel l4 … --dead-regs a1,…,a7`),
+- the dead registers: a dead map `K` (the tool's, `nocompiler-rel prove … --dead-regs a1,…,a7`),
   with jumps `J` and call sites `C`;
 - the files: `Orig` (person-orig embedded as a tree of 8-byte leaves, read by the kernel only
   where a check needs it), `Parsed` (the ELF headers parse to `Orig.elfL`), `L4FastImg` (the
   patched file, the two images equal outside the region, the initial states);
 - `L4Fast.person_l4_fast` (every hypothesis open) and `L4FastFull.person_l4_fast_full`.
 
-The scans of the two images are hypotheses **checked by the tool** (`nocompiler-rel l4`'s Rust
+The scans of the two images are hypotheses **checked by the tool** (`nocompiler-rel prove`'s Rust
 precheck), the same trust as the tool that produced `K`, `J` and `C`, as H-bind in
 benchmarks/optimization/unzip. They are closed Boolean checks over finite ranges:
 - the CFI scan of the text: no static successor lands in requant's region;
@@ -111,7 +111,7 @@ mispredictions). `stdout` and `stderr` are byte-identical across all three varia
 Note on `rq+conv` placement: the `ConvPerChannel` hot-patch payload (`conv_patch.s` + `conv_fast.s`
 + `nc_pair_dot.s` + 8-byte fallback trampoline from `origin/person/conv-fn`) is 1,564 bytes, while
 the largest dead-function hole in `person-orig.elf` is under 264 bytes, so in-layout
-`nocompiler-rel verify --hot-patch` cannot place it yet without an ELF layout change. For the
+`nocompiler-rel prove` cannot place it as a hot patch yet without an ELF layout change. For the
 whole-program measurement below, `measure.py` places the payload in an appended `R E` `PT_LOAD`
 segment at `0x110000` (replacing the unused `PT_NOTE` program header) and patches the 4-byte entry
 at `0x8d3e8` (`j nc_conv_patch`); all 28 `ConvPerChannel` calls (14 layers × 2 inferences) take

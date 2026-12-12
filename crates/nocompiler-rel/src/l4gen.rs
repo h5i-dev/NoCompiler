@@ -1,12 +1,12 @@
-//! `nocompiler-rel l4`: the L4 theorem instance for replacing one function of a static RV64 ELF
-//! in place (docs/specification/replacement.md).
+//! `nocompiler-rel prove ORIG.elf CAND --function F`: the L4 theorem instance for replacing one
+//! function of a static RV64 (or AArch64) ELF in place (docs/specification/replacement.md).
 //!
 //! From `ORIG.elf:START:END` and a typed candidate `CAND.s[:FUNCTION]`, it
 //! 1. reads the ELF (static `ET_EXEC`, RV64, no relocation sections, no `PT_DYNAMIC`/`PT_INTERP`),
 //!    finds the executable LOAD segment holding the region, and disassembles the region's words
 //!    into typed assembly (the candidate's `#:` signature, labels for in-region targets);
-//! 2. proves the region pair with `nocompiler-rel prove … --outs <all 31> --zone 0 --infer lean
-//!    --kernel`, both sides linked at `START` (an `LD_LLD` wrapper adds `-Ttext=START`);
+//! 2. checks the region pair with `nocompiler-rel check … --strategy path --outs <all 31> --zone 0
+//!    --infer lean`, both sides linked at `START` (an `LD_LLD` wrapper adds `-Ttext=START`);
 //! 3. finds the call sites (`auipc ra` + `jalr ra` targeting `START`) and prechecks the scans the
 //!    kernel will decide (static jumps into the region, the address-taken scan);
 //! 4. writes the Lean modules `L4Gen.<NAME>.{Region, RegionOk, Elf, Parsed, Cfi, Hyps, Addr,
@@ -18,12 +18,12 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::Command;
 
 mod a64;
 pub(crate) mod addr_origins;
 pub(crate) mod assumptions;
-mod continuations;
+pub(crate) mod continuations;
 mod deadstack;
 mod deadx;
 pub(crate) mod export;
@@ -38,106 +38,73 @@ const TEXT_CHUNK: u64 = 0x3000;
 /// File bytes per kernel walk of the data scan (0x20000 bytes: 4.5 GB; 0x10000 about half).
 const DATA_CHUNK: u64 = 0x10000;
 
-#[derive(clap::Args, Default)]
+/// One region's L4 instance: what `equiv prove ORIG.elf CAND --function F` (`VerifyArgs`),
+/// `proof export`, and each region of `l4multi` generate.
+#[derive(Default)]
 pub struct L4Args {
     /// The original static RV64 ELF and the replaced region: hex addresses (END exclusive), or a
     /// function symbol of the ELF's `.symtab`.
-    #[arg(value_name = "ORIG.elf:START:END | ORIG.elf:FUNC")]
     pub(crate) region: String,
     /// The candidate: typed assembly with a `#:` signature header.
-    #[arg(value_name = "CAND.s[:FUNCTION]")]
     pub(crate) cand: String,
     /// Annotated assembly for the original region, with the same function name as the candidate.
     /// Its linked words must match the original ELF region.
-    #[arg(long)]
     pub(crate) original_asm: Option<PathBuf>,
     /// Independently linked candidate at the original region address, with shared ELF context.
-    #[arg(long)]
     pub(crate) linked_candidate: Option<PathBuf>,
     /// Module name: the modules are `L4Gen.<NAME>.*` (an identifier starting with a capital).
-    #[arg(long)]
     pub(crate) name: String,
     /// The Lean project directory.
-    #[arg(long, default_value = "lean")]
     pub(crate) lean: PathBuf,
     /// Work directory: the disassembled original, the prove artifacts, the candidate ELF.
-    #[arg(long)]
     pub(crate) keep: Option<PathBuf>,
     /// Proposer for the region certificate. Lean always checks the resulting certificate.
-    #[arg(long, default_value = "lean", value_parser = ["lean", "rust"])]
     pub(crate) infer: String,
     /// Use a supplied region cut certificate instead of inferring one.
-    #[arg(long)]
     pub(crate) cert: Option<PathBuf>,
     /// Build the generated modules (`lake build L4Gen.<NAME>.Main`, through `nc-lean` if found).
-    #[arg(long)]
     pub(crate) build: bool,
     /// Write the modules even if a precheck of a kernel scan fails.
-    #[arg(long)]
     pub(crate) force: bool,
     /// Replace an existing `L4Gen/<NAME>` directory.
-    #[arg(long)]
     pub(crate) overwrite: bool,
     /// A hand-written region proof `(module, theorem)` in place of the checker's certificate:
     /// `theorem : ∀ T, RegionEqV R.codeL R.codeR (regionDL R.fnL []) R.fnL.entry
     /// (sigPreRdV R.fnL R.fnR T) Elf.obsV` (Rel/ReplaceMixedDead; the module imports
     /// `L4Gen.<NAME>.Region`). Wired to a CLI flag by the caller.
-    #[arg(skip)]
     pub region_proof: Option<(String, String)>,
-    /// A hand-written region proof `MODULE:THEOREM` in place of the checker's certificate (sets
-    /// `region_proof`): the module imports `L4Gen.<NAME>.Region` (written first by `proof export
-    /// ORIG.elf:FUNC CAND.s --name NAME`) and the theorem states `proof export`'s
-    /// `Obligation.region_obligation`.
-    #[arg(long = "region-proof", value_name = "MODULE:THEOREM")]
-    pub(crate) region_proof_arg: Option<String>,
     /// Export only (`proof export ORIG.elf:FUNC CAND.s`): write the region's definitions
     /// (`Region`) and the region equivalence a hand-written proof must give (`Obligation`),
     /// whatever the checkers say; no other module, no build.
-    #[arg(skip)]
     pub export_only: bool,
     /// With `export_only`: write one Lean file here (`nocompiler export … -o FILE`,
     /// `l4gen/export.rs`) instead of the `L4Gen.<NAME>` modules.
-    #[arg(skip)]
     pub export_file: Option<PathBuf>,
     /// The namespace of `export_file`.
-    #[arg(skip)]
     pub export_ns: String,
     /// The region's stack zone: the bytes below the entry `sp` the candidate may leave different
     /// (`prove --zone N`). With `N > 0` they are followed after the region by the stack map
     /// (`Replacement/Mixed/DeadStackScan`, `stackOk`) until the original program overwrites
     /// them, under the obligations H-retsp and H-deadstack.
-    #[arg(long, default_value_t = 0)]
     pub(crate) stack_zone: u64,
     /// Candidate indirect call edge SOURCE:ENTRY (hex). The caller must prove coverage in Lean.
     /// Used for RV64 hot-patch placement with a stack zone.
-    #[arg(long = "indirect-call", value_parser = continuations::parse_edge)]
     pub(crate) indirect_calls: Vec<(u64, u64)>,
     /// The registers that may differ after the region (comma-separated ABI names), for the dead
     /// maps' walks; default: the caller-saved registers but the candidate's results. A smaller
     /// set needs the region's certificate (or hand proof) to observe the others.
-    #[arg(long, hide = true, value_name = "REGS")]
     pub(crate) dead_regs: Option<String>,
     /// Opt-in: also generate per-binary Lean scan modules under `L4GenScan.<NAME>.*`
     /// (`Parsed`, `Cfi`, `Hyps`, `Addr`, `Scan`). By default, image scans are checked by this
     /// tool and listed as tool-checked hypotheses on `L4Gen.<NAME>.Main.l4_contracts`.
-    #[arg(long)]
     pub(crate) kernel_scans: bool,
     /// Out-of-place placement address inside `.text` (hex). When omitted and the candidate is
     /// larger than the slot, free dead space inside `.text` is selected automatically.
-    #[arg(long, value_name = "HEX")]
     pub(crate) place: Option<String>,
-    /// Hot-patch mode: keep the original body in place, overwrite only the first `k` bytes with a
-    /// jump to free space, and emit a fallback trampoline replaying the displaced `k` bytes.
-    /// Unnecessary: a candidate that jumps to `nc_fallback` (undefined in it) is a hot patch, the
-    /// symbol bound to the trampoline. Kept for compatibility; to be removed.
-    #[arg(long, hide = true)]
-    pub(crate) hot_patch: bool,
     /// Extra `.text` ranges `[lo, hi)` reserved by the caller (e.g., `l4multi` other regions).
-    #[arg(skip)]
     pub(crate) reserved: Vec<(u64, u64)>,
     /// A new segment (no unused text holds the candidate) goes below the lowest `PT_LOAD`, at or
     /// above this address (the deployment's `vm.mmap_min_addr`), so the program break stays.
-    #[arg(skip)]
     pub(crate) low_segment: Option<u64>,
 }
 
@@ -472,32 +439,8 @@ impl L4Args {
         }
     }
 
-    pub fn run(mut self) -> ExitCode {
-        if let Some(a) = self.region_proof_arg.take() {
-            match a.split_once(':') {
-                Some((m, t)) if !m.is_empty() && !t.is_empty() => {
-                    self.region_proof = Some((m.to_owned(), t.to_owned()));
-                }
-                _ => {
-                    eprintln!("nocompiler-rel l4: --region-proof takes MODULE:THEOREM, got `{a}`");
-                    return ExitCode::from(2);
-                }
-            }
-        }
-        match self.generate() {
-            Ok(report) => {
-                println!("{report}");
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                eprintln!("nocompiler-rel l4: {e}");
-                ExitCode::from(3)
-            }
-        }
-    }
-
-    /// Generate (and with `build`, build) the L4 modules; the report (`verify` and `l4multi`
-    /// call this; `l4` prints it).
+    /// Generate (and with `build`, build) the L4 modules; the report (`VerifyArgs`, `proof
+    /// export` and `l4multi` call this).
     pub(crate) fn generate(&self) -> Result<serde_json::Value, String> {
         let parts: Vec<&str> = self.region.rsplitn(3, ':').collect();
         let (path, range) = match parts[..] {
@@ -596,8 +539,8 @@ impl L4Args {
         let cand_src = fs::read_to_string(&cand_path).map_err(|e| format!("{cand_path}: {e}"))?;
         // A candidate that jumps back into the original (`nc_fallback`, undefined in it) is a hot
         // patch: the tool binds the symbol to the trampoline replaying the displaced prologue.
-        let hot_patch = self.hot_patch || uses_fallback(&cand_src);
-        if hot_patch && !self.hot_patch {
+        let hot_patch = uses_fallback(&cand_src);
+        if hot_patch {
             eprintln!("l4: the candidate jumps to `{FALLBACK}`: hot patch");
         }
         // Functions of the original the candidate calls by name: bound to their addresses.
@@ -753,7 +696,9 @@ impl L4Args {
                     hex(right_va)
                 );
             }
-            let mut prove = crate::prove::self_command("prove")?;
+            // the region pair through `equiv check` (no theorem here; the instance's build
+            // proves it), the path checker with kernel-mode artifacts
+            let mut prove = crate::prove::self_command(&["check"])?;
             prove
                 .arg(format!("{}:{fname}", orig_s.display()))
                 .arg(format!("{cand_path}:{fname}"))
@@ -767,7 +712,8 @@ impl L4Args {
                     "--infer",
                     self.infer(),
                     "--kernel",
-                    "--no-dag",
+                    "--strategy",
+                    "path",
                     "--keep",
                 ])
                 .arg(&pdir)

@@ -182,7 +182,7 @@ pub(crate) trait L4Isa: Sync {
     fn elf_hfetch_proof(&self, jlo: u64, len: u64) -> String;
     /// Invariant expression in single-region `ElfL4.lean` / `Main.lean`.
     fn elf_invm_expr(&self, p: &str) -> String;
-    /// Proof body of `l4` in single-region `ElfL4.lean`.
+    /// Proof body of the single-region instance in `ElfL4.lean`.
     fn elf_l4_proof(&self, p: &str, rd_arg: &str) -> String;
     /// Walk theorems and `scan` theorems in `Cfi.lean`.
     #[allow(clippy::too_many_arguments)]
