@@ -11,7 +11,7 @@ guard run loop-free to the body's call (`ConvGuard.patch_end`), the body returns
 and the patch's epilogue returns to conv's caller (`Person.Conv.FastPath.CandidateBody.body_reach`). -/
 
 namespace Person.Conv.FastPath.CandidateExit
-open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)

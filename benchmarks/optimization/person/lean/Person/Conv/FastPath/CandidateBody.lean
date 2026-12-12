@@ -17,7 +17,7 @@ with its frame) and the patch's epilogue (`ld ra, 24(sp); addi sp, sp, 96; ret`)
 conv's caller, outside the hot region `Drc`. -/
 
 namespace Person.Conv.FastPath.CandidateBody
-open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.ISA.RV64.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Logic
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc)
