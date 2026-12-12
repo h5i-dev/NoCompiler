@@ -139,7 +139,7 @@ noncomputable def elfBytes : ByteArray := treeBytes {d} elfSize elfTree
 def elfSha256 : String := \"{sha}\"
 
 /-- The text segment (file offset {t0}, {tsz} bytes at {base}) as a code image. -/
-noncomputable def imgL : RV64Mixed.Image := textImage elfBytes {base} {t0} {tsz}
+noncomputable def imgL : NoCompiler.ISA.RV64.Mixed.Image := textImage elfBytes {base} {t0} {tsz}
 
 noncomputable def getL : Nat → Option Byte := treeGet {d} elfTree {t0} {tsz} elfSize
 
