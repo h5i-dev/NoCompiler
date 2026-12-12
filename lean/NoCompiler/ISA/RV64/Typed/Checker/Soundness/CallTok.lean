@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Calls with tokens: the held token each of the callee's token names is lent from.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -36,7 +37,7 @@ theorem holder_unique {S : STy} {t : String}
   rw [ha, List.mem_singleton] at h1 h2
   rw [h1, h2]
 
-theorem Sig.mem_tokNames {g : Sig} {t : String} (h : t ∈ g.tokNames) :
+theorem _root_.NoCompiler.Typed.Sig.mem_tokNames {g : Sig} {t : String} (h : t ∈ g.tokNames) :
     ∃ i, ∃ hi : i < g.entryCaps.length, g.entryCaps[i].kind = .token t := by
   obtain ⟨e, he, hm⟩ := List.mem_filterMap.1 h
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
@@ -44,7 +45,7 @@ theorem Sig.mem_tokNames {g : Sig} {t : String} (h : t ∈ g.tokNames) :
   revert hm
   cases g.entryCaps[i].kind <;> simp
 
-theorem Sig.tokNames_of {g : Sig} {i : Nat} (hi : i < g.entryCaps.length) {t : String}
+theorem _root_.NoCompiler.Typed.Sig.tokNames_of {g : Sig} {i : Nat} (hi : i < g.entryCaps.length) {t : String}
     (h : g.entryCaps[i].kind = .token t) : t ∈ g.tokNames :=
   List.mem_filterMap.2 ⟨_, List.getElem_mem hi, by simp [h]⟩
 
@@ -61,11 +62,11 @@ theorem Fn.lent_holder {S : STy} {g : Sig} {θ : Subst} {ls : List (BytesCap × 
   exact ⟨e, e ▸ hgc⟩
 
 /-- A capability depends on the token footprints only through its own token's. -/
-theorem Cap.fp_F_congr {c : Cap} {F F' : TokFp} (h : ∀ t, c.kind = .token t → F t = F' t)
+theorem _root_.NoCompiler.Typed.Cap.fp_F_congr {c : Cap} {F F' : TokFp} (h : ∀ t, c.kind = .token t → F t = F' t)
     (ι : Val) (x : Word) : c.fp ι F x ↔ c.fp ι F' x :=
   Typed.CapW.fp_F_congr h ι x
 
-theorem Cap.valid_F_congr {T : TokEnv} {c : Cap} {F F' : TokFp}
+theorem _root_.NoCompiler.Typed.Cap.valid_F_congr {T : TokEnv} {c : Cap} {F F' : TokFp}
     (h : ∀ t, c.kind = .token t → F t = F' t)
     (hH : ∀ b, c.kind = .bytes b → b.heap = true → F heapTok = F' heapTok) (ι : Val) (m : Word → Byte) :
     c.valid T ι F m ↔ c.valid T ι F' m :=
@@ -75,4 +76,4 @@ theorem Cap.valid_F_congr {T : TokEnv} {c : Cap} {F F' : TokFp}
 def callF (g : Sig) (Ft Fg : TokFp) : TokFp := fun t =>
   if t ∈ g.tokNames ∨ t ∈ g.giveToks then Fg t else Ft t
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

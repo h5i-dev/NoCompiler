@@ -5,10 +5,10 @@ open NoCompiler.Logic hiding Cert
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Rel NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- The typed register-target invariant bounds an actual mixed hardware step at a register call. -/
-theorem typed_call_target_and_link {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
+theorem typed_call_target_and_link {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
     {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : RV64Mixed.Image}
     {s t : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32}
     {rs : Reg} {off : BitVec 12} {targets : List Word}
@@ -28,7 +28,7 @@ theorem typed_call_target_and_link {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {ent
   exact ⟨ht ▸ (f.regTgt_sound inv hTarget).1, hl (by decide)⟩
 
 /-- An aligned typed entry and an aligned frame depth give alignment at the current point. -/
-theorem typed_sp_aligned {f : Typed.Fn} {T : TokEnv} {P : Perm} {entry s : State}
+theorem typed_sp_aligned {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P : Perm} {entry s : State}
     {ι₀ ι : Val} {F : TokFp} {S : STy}
     (inv : Inv f T P entry ι₀ S s ι F) (depth : S.depth % 16 = 0) :
     aligned (s.reg Reg.sp) 16 := by
@@ -39,7 +39,7 @@ theorem typed_sp_aligned {f : Typed.Fn} {T : TokEnv} {P : Perm} {entry s : State
 
 /-- The typed target invariant also suffices for register agreement when the dead map accepts
 each target the checker supplies. -/
-theorem typed_call_dead_edge {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
+theorem typed_call_dead_edge {f : ISA.RV64.Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : State}
     {ι₀ ι : Val} {F : TokFp} {S : STy} {k : Nat} {img : RV64Mixed.Image}
     {s t : RV64Mixed.State} {raw : RV64Mixed.Width × BitVec 32}
     {rs : Reg} {off : BitVec 12} {targets : List Word} {K : DeadMap}
@@ -56,7 +56,7 @@ theorem typed_call_dead_edge {f : Typed.Fn} {T : TokEnv} {P Q : Perm} {entry : S
 caller's saved link word intact when all eight bytes are outside the callee's writable grant. -/
 theorem typed_finished_call_link {c : Code} {D : Dom} {e : Word} {T : TokEnv} {signature : Sig}
     {a : Val × TokFp} {s t : State} {slot : Word}
-    (meets : Typed.Meets c D e T signature) (entry : Entry D e s)
+    (meets : ISA.RV64.Typed.Meets c D e T signature) (entry : Entry D e s)
     (pre : (signature.spec T).pre a s) (loaded : c.Loaded s.mem)
     (protectedCode : Protected c ((signature.spec T).perm a s))
     (run : HwRun D s t) (finished : Final D t) (liveReturn : t.exit = none)
@@ -70,7 +70,7 @@ theorem typed_finished_call_link {c : Code} {D : Dom} {e : Word} {T : TokEnv} {s
 The run supplies the frame identity, so the continuation cannot come from a nested call. -/
 theorem typed_finished_return_edge {c : Code} {D : Dom} {e : Word} {T : TokEnv} {signature : Sig}
     {a : Val × TokFp} {s t : State} {source : Word} {links : List (Word × Word × Word)}
-    (meets : Typed.Meets c D e T signature) (entry : Entry D e s)
+    (meets : ISA.RV64.Typed.Meets c D e T signature) (entry : Entry D e s)
     (pre : (signature.spec T).pre a s) (loaded : c.Loaded s.mem)
     (protectedCode : Protected c ((signature.spec T).perm a s))
     (run : HwRun D s t) (finished : Final D t) (liveReturn : t.exit = none)

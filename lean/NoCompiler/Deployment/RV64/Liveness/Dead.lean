@@ -270,7 +270,7 @@ theorem agV_of {V : RV64MixedLower.Reg → Bool} {Z : Word → Prop} {s t : RV64
   rw [MAgree.aux ag, hf]
 
 /-- The typed precondition with the candidate's readable bytes outside `Z`. -/
-def sigPreRdV (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
+def sigPreRdV (fL fR : ISA.RV64.Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoCompiler.State) :
     Prop :=
   ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 s ∧
     ∀ y, ((fR.sig.spec T).perm a s).readable y → ¬ Z y
@@ -278,7 +278,7 @@ def sigPreRdV (fL fR : Typed.Fn) (T : Typed.TokEnv) (Z : Word → Prop) (s : NoC
 /-- **The region segment, fixed width, observed registers**: `regionSeg` for a certificate
     observing any registers (`outsV`): the ends agree on the observed registers, and memory but
     for `Z`. -/
-theorem regionSegV {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Prop}
+theorem regionSegV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word → Prop}
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
@@ -312,7 +312,7 @@ theorem regionSegV {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Pr
   exact ⟨r', hr', NoCompiler.ISA.RV64.Rel.Replacement.Congr.MAgree.trans_agz h1' ag'⟩
 
 /-- **The region segment in the mixed images, observed registers.** -/
-theorem regionSegMV {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : Typed.Fn} {X : Cert}
+theorem regionSegMV {E : SysEnv} {imgL imgR : Image} {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert}
     {Z : Word → Prop} (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true)
     (ht : TableOk X.table) (hz : X.zone = 0)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -369,7 +369,7 @@ theorem noEcall_bindB {img : Image} {cR : Code} (hb : bindB img cR = true) (D : 
 
 /-- **A typed region's checks give its region equivalence**, observing the certificate's
     registers. -/
-theorem regionEqV_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem regionEqV_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table) (hz : X.zone = 0)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry) :
@@ -468,7 +468,7 @@ variable {E imgL imgR P s0}
 
 /-- **The relational simulation with dead registers**: as `simM`, the region's certificate
     observing the registers `outsV X`, the other registers dead after it (`deadOk`, H-exit). -/
-theorem simV {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Prop} {K : DeadMap}
+theorem simV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word → Prop} {K : DeadMap}
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hz : X.zone = 0) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)
@@ -542,7 +542,7 @@ def EntryHypE (D : Dom) (e : Word) (Pr : (Word → Prop) → NoCompiler.State �
       ¬ D.mem (l.integer.reg Reg.ra) ∧ Pr Z l.integer
 
 /-- H-entry and H-rdz give H-entry for the typed region equivalence's entry condition. -/
-theorem entryHypE_typed {fL fR : Typed.Fn} {T : Typed.TokEnv} {Z : Word → Prop}
+theorem entryHypE_typed {fL fR : ISA.RV64.Typed.Fn} {T : Typed.TokEnv} {Z : Word → Prop}
     (hentry : EntryHypM E imgL P s0 fL T) (hrd : RdHyp E imgL P s0 fL fR T Z) :
     EntryHypE E imgL P s0 (regionDL fL []) fL.entry (sigPreRdV fL fR T) Z := by
   intro l reach hl hpc
@@ -691,7 +691,7 @@ theorem refineVE {cL cR : Code} {D : Dom} {e : Word} {Pr : (Word → Prop) → N
     the others dead after the region by the checked dead map `K` (`deadOk`) with H-exit and
     H-sys for it. The results are equal but for memory in `Z` and the registers that may still
     differ (none at a pc outside `K`, all once finished). -/
-theorem refineV {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Prop} {K : DeadMap}
+theorem refineV {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word → Prop} {K : DeadMap}
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hz : X.zone = 0) (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry)

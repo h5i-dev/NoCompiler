@@ -8,7 +8,8 @@ Accesses (Lemmas 5 and 6, common part): an access the checker accepts lies in a 
 capability, inside its footprint, aligned; the address, possibly through its unsigned
 representative.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -123,4 +124,4 @@ theorem Fn.addrE_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S1 : 
         h2, rfl, rfl⟩
       exact hasInt_toNat' hu.1
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

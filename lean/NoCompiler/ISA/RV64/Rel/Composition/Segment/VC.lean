@@ -93,7 +93,7 @@ theorem translatePointSeed_sound {translate : Tm → Option Tm} {facts : List Tm
 /-- Build a seed at the reached state without fixing a strategy for translating
     the user's terms. The translator relates the function-entry/current
     valuation used by the type checker to the segment-entry valuation. -/
-theorem translatePointSeed_of_point {f : Typed.Fn} {T : Typed.TokEnv}
+theorem translatePointSeed_of_point {f : ISA.RV64.Typed.Fn} {T : Typed.TokEnv}
     {a : Logic.Val × Typed.TokFp} {s0 u : State} {c : Code} {D : Dom}
     {pc : Word} {side : Bool} {facts : List Tm} {translate : Tm → Option Tm} {seed : Path}
     (points : PointsHold f T a s0 c D) (history : Steps c D s0 u)
@@ -111,7 +111,7 @@ theorem translatePointSeed_of_point {f : Typed.Fn} {T : Typed.TokEnv}
 def pointSeed (entry : Nat → Tm) (facts : List Tm) : Path :=
   factsPath (facts.map (rebasePointFact entry))
 
-theorem pointSeed_of_point {f : Typed.Fn} {T : Typed.TokEnv}
+theorem pointSeed_of_point {f : ISA.RV64.Typed.Fn} {T : Typed.TokEnv}
     {a : Logic.Val × Typed.TokFp} {s0 u : State} {c : Code} {D : Dom}
     {pc : Word} {side : Bool} {entry : Nat → Tm} {facts : List Tm}
     (points : PointsHold f T a s0 c D) (history : Steps c D s0 u)

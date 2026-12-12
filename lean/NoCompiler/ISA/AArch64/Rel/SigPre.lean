@@ -19,7 +19,7 @@ entail the fact `f` over the entry registers, decided by the Presburger procedur
 `equiv_of_sig` (total equivalence) has only the two signatures' entry conditions as hypotheses.
 -/
 namespace NoCompiler.A64.Rel
-open NoCompiler.Rel NoCompiler.Typed
+open NoCompiler.Rel NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 abbrev spVar : Tm := .var 31
 
@@ -412,7 +412,7 @@ def sigBounds (σ : Typed.Sig) : List Tm :=
 end NoCompiler.A64.Rel
 
 namespace NoCompiler.A64.Rel
-open NoCompiler.Rel NoCompiler.Typed Arm64
+open NoCompiler.Rel NoCompiler.Typed Arm64 NoCompiler.ISA.RV64.Typed
 
 /-- What the relational checker reads from the point type `S` of `f`. -/
 def tyView (f : Fn) (S : Ty) : PointFact :=
@@ -486,7 +486,7 @@ theorem checkUV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
 end NoCompiler.A64.Rel
 
 namespace NoCompiler.A64.Rel
-open NoCompiler.Rel NoCompiler.Typed Arm64
+open NoCompiler.Rel NoCompiler.Typed Arm64 NoCompiler.ISA.RV64.Typed
 
 /-- What a typed side gives the relational checker: the function checks, is a leaf, total. -/
 def typedLeafOk (f : Fn) (c : Code) : Bool :=

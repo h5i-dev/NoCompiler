@@ -27,7 +27,7 @@ The type checker's types at every point, for the relational checker.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-! ## Every reachable point satisfies its type -/
 
@@ -267,11 +267,11 @@ def typedViewAt (f : Fn) : Word → Option PointFact :=
 /-- A closed linked RV64 program provides Gen point facts through nested calls.
     Callee entry bindings stay local to the active frame. -/
 theorem points_of_closed_program {c : Code} {T : TokEnv} {fs : List Fn}
-    {root : Typed.PointFrame} {owner : Word → Option Fn} {w : Nat → Word}
-    (checked : Typed.Prog.check c [] fs = true)
-    (ready : root.Ready T (Typed.Prog.frameTable [] fs))
+    {root : ISA.RV64.Typed.PointFrame} {owner : Word → Option Fn} {w : Nat → Word}
+    (checked : ISA.RV64.Typed.Prog.check c [] fs = true)
+    (ready : root.Ready T (ISA.RV64.Typed.Prog.frameTable [] fs))
     (owns : ∀ {pc g}, owner pc = some g → root.domain.mem pc)
-    (unique : ∀ {pc f g d}, (f, d) ∈ Typed.Prog.frameTable [] fs →
+    (unique : ∀ {pc f g d}, (f, d) ∈ ISA.RV64.Typed.Prog.frameTable [] fs →
       Machine.Dom.mem [(f.entry, 4 * f.size)] pc → owner pc = some g → f = g) :
     Gen.PointsHold (M := NoCompiler.ISA.RV64.Rel.Lowered.mach)
       (PointFact.linkedView owner typedViewAt)
@@ -284,10 +284,10 @@ theorem points_of_closed_program {c : Code} {T : TokEnv} {fs : List Fn}
     | refl => exact .refl _
     | step hd hs _ ih => exact .step hd.1 hs ih
   obtain ⟨g, V', hOwner, hview, rfl⟩ := PointFact.linkedView_some found
-  have inv := Typed.reach_closed_points checked ready (lift steps) (owns hOwner) live
+  have inv := ISA.RV64.Typed.reach_closed_points checked ready (lift steps) (owns hOwner) live
   obtain ⟨active, _, ⟨point, _⟩, activeReady, _⟩ := inv
   obtain ⟨j, ι, F, S, hS, hj, hpc, holds, _⟩ := point
-  have body := (Typed.Prog.closed_frameTable_sound (T := T) checked).bodies _ _ activeReady.member
+  have body := (ISA.RV64.Typed.Prog.closed_frameTable_sound (T := T) checked).bodies _ _ activeReady.member
   have structureOk := Fn.structOk_spec (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp body).1).1
   have covers : Machine.Dom.mem [(active.fn.entry, 4 * active.fn.size)] u.pc := by
     rw [hpc]
@@ -314,16 +314,16 @@ def linkedOwner (fs : List Fn) : Word → Option Fn :=
   PointFact.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs
 
 theorem points_of_closed_table {c : Code} {T : TokEnv} {fs : List Fn}
-    {root : Typed.PointFrame} {w : Nat → Word}
-    (checked : Typed.Prog.check c [] fs = true)
-    (ready : root.Ready T (Typed.Prog.frameTable [] fs))
-    (covers : ∀ f ∈ (Typed.Prog.frameTable [] fs).map Prod.fst,
+    {root : ISA.RV64.Typed.PointFrame} {w : Nat → Word}
+    (checked : ISA.RV64.Typed.Prog.check c [] fs = true)
+    (ready : root.Ready T (ISA.RV64.Typed.Prog.frameTable [] fs))
+    (covers : ∀ f ∈ (ISA.RV64.Typed.Prog.frameTable [] fs).map Prod.fst,
       Machine.Dom.sub [(f.entry, 4 * f.size)] root.domain)
-    (disjoint : ∀ a ∈ (Typed.Prog.frameTable [] fs).map Prod.fst,
-      ∀ b ∈ (Typed.Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
+    (disjoint : ∀ a ∈ (ISA.RV64.Typed.Prog.frameTable [] fs).map Prod.fst,
+      ∀ b ∈ (ISA.RV64.Typed.Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
         Machine.Dom.mem [(a.entry, 4 * a.size)] pc → ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
     Gen.PointsHold (M := NoCompiler.ISA.RV64.Rel.Lowered.mach)
-      (PointFact.linkedView (linkedOwner ((Typed.Prog.frameTable [] fs).map Prod.fst)) typedViewAt)
+      (PointFact.linkedView (linkedOwner ((ISA.RV64.Typed.Prog.frameTable [] fs).map Prod.fst)) typedViewAt)
       c root.domain root.entry w := by
   apply points_of_closed_program checked ready
   · intro pc g lookup
@@ -445,7 +445,7 @@ end NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- No entry capability of the signature says anything about memory contents (byte ranges
     without fields): its entry conditions do not read memory. -/

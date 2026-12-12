@@ -12,7 +12,8 @@ Soundness of `Fn.arithExt` (NoCompiler/Typed/ArithExt.lean), in the shape `Fn.ar
 needs. Owned by agent U. The rules by class: Sound/ArithI, ArithCmp, ArithDiv, ArithSh,
 ArithConst.lean; their common part: ArithBase, ArithFacts, WordFacts.lean.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -65,4 +66,4 @@ theorem Fn.arithExt_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S'
         obtain ⟨ι', h1, h2⟩ := hI.any hprot hrd v _
         exact ⟨ι', h1, h2, by simp⟩
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

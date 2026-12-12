@@ -3,7 +3,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 open NoCompiler.Logic
 /-! The note's `sum`, assembled by clang, checked by the Lean checker.
     The record below is written by hand (the Rust export will produce it). -/
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace TypedTests.Sum
 

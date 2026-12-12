@@ -27,9 +27,9 @@ def D : Dom := [(0x11120, 48), (0x11150, 8), (0x11158, 8)]
 
 theorem bind_ok : bindB img F.codeL = true := by decide +kernel
 
-theorem prog_ok : Typed.Prog.check F.codeL [] Left.prog = true := by decide +kernel
+theorem prog_ok : ISA.RV64.Typed.Prog.check F.codeL [] Left.prog = true := by decide +kernel
 
-theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, D) ∈ Typed.Prog.env [] Left.prog := by
+theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, D) ∈ ISA.RV64.Typed.Prog.env [] Left.prog := by
   decide +kernel
 
 /-- **H-safe and H-term of a typed original, derived.** -/

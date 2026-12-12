@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.Rel.Checker.Gen.InferPoints
 import NoCompiler.ISA.AArch64.Rel.Main
-import NoCompiler.ISA.RV64.Rel.Certificate.Infer
+import NoCompiler.Rel.Certificate.InferBase
 open NoCompiler.ISA.RV64.Rel
 
 /-

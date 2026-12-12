@@ -9,8 +9,9 @@ The step checker of the byte-content tracker (overview in Typed/Track.lean): a f
 (the destination cursor register, the bytes stored past it, the cells of tracked registers), an
 abstract step per instruction, and side conditions as entailments on the point's recorded type.
 -/
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- A point's frame: the copied count is `(cur − d) + δ`; `cells` for the tracked registers. -/
 structure Frame where
@@ -30,10 +31,10 @@ def Frame.ok (m0 : Word → Byte) (d : Word) (G : Nat → Byte) (fr : Frame) (s 
   ∀ r : Reg, Cells.ok G (fr.count d s) (s.reg r) (fr.get r)
 
 /-- `a` says no more than `b` (each cell unknown or equal). -/
-def Cells.le (a b : Cells) : Bool :=
+def _root_.NoCompiler.Typed.Track.Cells.le (a b : Cells) : Bool :=
   (List.range 8).all fun i => a.getD i .unk == .unk || a.getD i .unk == b.getD i .unk
 
-theorem Cells.ok_of_le {G c w} {a b : Cells} (h : a.le b = true) (hb : Cells.ok G c w b) :
+theorem _root_.NoCompiler.Typed.Track.Cells.ok_of_le {G c w} {a b : Cells} (h : a.le b = true) (hb : Cells.ok G c w b) :
     Cells.ok G c w a := by
   intro i hi
   have := List.all_eq_true.1 h i (List.mem_range.2 hi)
@@ -57,10 +58,11 @@ def AState.set (A : AState) (rd : Reg) (cs : Cells) : AState :=
 def Frame.leA (fr' : Frame) (A : AState) : Bool :=
   fr'.cur == A.cur && fr'.δ == A.δ && fr'.cells.all fun p => p.2.le (A.cells p.1)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- The abstract state's meaning: the copied count `(cur − d) + δ` is at most `n`, memory is the
     copy so far, and every register holds its cells. -/
@@ -98,10 +100,11 @@ theorem AState.ok_set {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s) 
     · exact hv
     · exact hr r
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- The cells of a register-only instruction's result (shifts by whole bytes, `or`, moves;
     anything else unknown). -/
@@ -184,10 +187,11 @@ theorem regStep_ok {m0 d G n} {A A' : AState} {s s' : State} (h : A.ok m0 d G n 
         exact AState.ok_set h (by assumption) (by assumption) hv _
   · cases hs
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- Advancing the cursor by `imm ≤ δ` into `rd` keeps the copied count. -/
 theorem AState.ok_advance {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s)
@@ -269,10 +273,11 @@ theorem AState.ok_store {m0 d G n} {A : AState} {s : State} (h : A.ok m0 d G n s
     rw [← Nat.add_assoc]
     exact Cells.rebase_ok w (hr r)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- Two words holding expressions that are equal mod 2^64 are equal. -/
 theorem word_eq_of_eqMod {ι : Val} {w1 w2 : Word} {e1 e2 : IExpr} (h1 : HasInt ι w1 e1)
@@ -331,10 +336,11 @@ theorem AState.ok_store_periodic {m0 d G n} {A : AState} {s : State} (h : A.ok m
     rw [hm]
     exact Cells.ok_periodic hG (hr r) m
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 theorem hasInt_ofNat (ι : Val) (k : Nat) : HasInt ι (BitVec.ofNat 64 k) (.lit k) := by
   unfold HasInt; simp [BitVec.toNat_ofNat]
@@ -438,10 +444,11 @@ def tstep (S : STy) (P : Params) (o : Nat) (A : AState) : Instr → Option AStat
   | .jalr 0 _ _ => some A
   | i => regStep A i
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Machine.Bytes NoCompiler.ISA.RV64.Typed
 
 /-- An optional cursor switch before a point's instruction: to `r`, which the point's type says
     holds `cursor + j` with `j ≤ δ`. -/
@@ -643,10 +650,11 @@ theorem tswitch_ok {m0 : Word → Byte} {d : Word} {G : Nat → Byte} {n : Nat} 
       · cases ht
     · cases ht
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn}
 
@@ -670,10 +678,11 @@ def succs (k : Nat) : Instr → List Nat
   | .jalr _ _ _ => []
   | _ => [k + 1]
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn}
 
@@ -709,10 +718,11 @@ theorem Fn.target_of_pc {k k' : Nat} {n : Nat} {off : BitVec n} (hn : n ≤ 21)
     rw [if_pos (by simp; omega)]
     congr 1; omega
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- Where an instruction continues: the next one, unless it is a jump. -/
 theorem exec_pc {i : Instr} {s s' : State} (hx : exec i s = some s') :
@@ -725,10 +735,11 @@ theorem exec_pc {i : Instr} {s s' : State} (hx : exec i s = some s') :
     (repeat split at hx) <;> (try cases hx) <;> simp_all [State.setPc, State.setReg, State.setMem] <;>
     (try split <;> rfl)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn}
 
@@ -772,10 +783,11 @@ theorem succ_mem (hsz : 4 * f.size + 2 ^ 21 < 2 ^ 64) {k k' : Nat} (hk : k < f.s
   case jalr a b c => exact absurd rfl (hj a b c)
   all_goals (simp only [succs, List.mem_singleton]; exact next hp)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `fr'` at the next point, implied by the computed state: the same cursor and δ, cells no
     stronger. -/
@@ -824,10 +836,11 @@ def Table.move (t : Table) (k : Nat) : Option (Reg × Nat) := t.moves.lookup k
 def Table.done (t : Table) (k : Nat) : Bool := t.fins.contains k
 def Table.cert (t : Table) (k : Nat) : CertMode := (t.certs.lookup k).getD .search
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn}
 
@@ -856,10 +869,11 @@ theorem Fn.pc_of_target {k k' : Nat} {n : Nat} {off : BitVec n} (hn : 1 ≤ n) (
     split at hc2 <;> omega
   · cases h
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- A type with other certificates for its entailments (same registers and hypotheses). -/
 def _root_.NoCompiler.Typed.STy.withCerts (S : STy) (m : CertMode) : STy := { S with certs := m }
@@ -941,10 +955,11 @@ def pointOk (f : Fn) (c : Code) (C : CopyArgs) (t : Table) (k : Nat) : Bool :=
 def tabOk (f : Fn) (c : Code) (C : CopyArgs) (t : Table) : Bool :=
   !t.done 0 && t.frame 0 == C.entry && (List.range f.size).all (pointOk f c C t)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track
 
-namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed.Track
+open NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv}
 
@@ -1400,4 +1415,4 @@ theorem Fn.check_sound_fill (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tr
       exact ⟨h1, fun h => absurd h (by simp [hfill]), h3, hq, h5, fun h => absurd h (by simp [hfill]),
         h7, fun h => absurd h (by simp [hfill])⟩)
 
-end NoCompiler.Typed.Track
+end NoCompiler.ISA.RV64.Typed.Track

@@ -17,7 +17,7 @@ theorem left_leaf : (fnL.check codeL && fnL.callees.isEmpty && !fnL.sig.isPartia
     (cert.uniOkL fnL || (fnR.callees.isEmpty && cert.uniOkWith fnL fnR))) = true := by
   rw [left_ok]; decide +kernel
 
-theorem right_ok : Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by decide +kernel
+theorem right_ok : ISA.RV64.Typed.Prog.check codeR [] ([] ++ [fnR]) = true := by decide +kernel
 
 theorem rel_ok : checkV codeL (regionDL fnL []) fnL.entry codeR (regionDR fnR []) fnR.entry cert =
     true := by

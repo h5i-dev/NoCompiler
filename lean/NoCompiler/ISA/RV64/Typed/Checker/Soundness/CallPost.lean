@@ -8,7 +8,8 @@ open NoCompiler.Logic
 /-
 Lemma 8.3: when the callee returns, the type after the call holds.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -355,4 +356,4 @@ theorem Fn.afterCall_inv (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {
     exact h2.of_eq (IExpr.eval_congr_max
       (fun z hz => (g1 z (Nat.le_trans hz (STy.le_maxVar_slot hp))).symm))
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

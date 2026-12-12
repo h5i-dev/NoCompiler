@@ -8,7 +8,8 @@ open NoCompiler.Logic
 /-
 The type checker, part 2: the rules for each instruction, frames, returns, the whole function.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `Code.instr` with the word read through the list: `List` indexing walks only up to the
     word, while `Array` indexing first takes the image's size, which a kernel check computes
@@ -22,6 +23,7 @@ theorem _root_.NoCompiler.Code.instrK_eq (c : Code) (pc : Word) : c.instrK pc = 
   simp [Code.instrK, Code.instr, Code.fetch]
 
 namespace Fn
+open NoCompiler.Typed.Fn
 variable (f : Fn)
 
 /-- The type after a register-writing instruction other than a load. -/
@@ -771,4 +773,4 @@ theorem rangeAll_join {p : Nat → Bool} {start m n : Nat}
     (List.range' start (m + n)).all p = true := by
   rw [← List.range'_append_1, List.all_append, left, right, Bool.true_and]
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

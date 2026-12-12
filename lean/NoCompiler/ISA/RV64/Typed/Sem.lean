@@ -28,9 +28,9 @@ with their exit fields, and the given ones valid and separated; every byte of a 
 or a given capability one of the bytes of the `take` capabilities and borrowed tokens
 (the Pool). A run that ends the process promises nothing more.
 -/
-namespace NoCompiler.Typed
-
-namespace Sig
+/- `Sig.RegsHave/Pre/Post/spec` extend the shared `NoCompiler.Typed.Sig` (dot notation `σ.spec`),
+   so they keep its namespace; `Meets` is RV64's. -/
+namespace NoCompiler.Typed.Sig
 variable (σ : Sig)
 
 def RegsHave (ι : Val) (s : State) (rs : List (Reg × IExpr)) : Prop :=
@@ -63,11 +63,14 @@ def spec (T : TokEnv) : Spec (Val × TokFp) where
   writes a _ := σ.writeRegions a.1 a.2
   stack := σ.stack
 
-end Sig
+end NoCompiler.Typed.Sig
+
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed
 
 /-- ⟦σ⟧, total: the function at `entry`, with code region `D` in image `c`, meets its
     signature under the token meanings `T`. -/
 def Meets (c : Code) (D : Dom) (entry : Word) (T : TokEnv) (σ : Sig) : Prop :=
   VerifiedImg c D entry (σ.spec T)
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

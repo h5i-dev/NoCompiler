@@ -26,7 +26,7 @@ open Person.Conv.FastPath.CandidatePre (σL σB shift)
 
 abbrev fB := Person.Conv.FastPath.BodyMeets.fB
 /-- The body's callees, as the checker's environment had them. -/
-def E2 : Typed.Env := Prog.env [] [Export.conv_body_rq_typed.fn_nc_pair_dot,
+def E2 : ISA.RV64.Typed.Env := Prog.env [] [Export.conv_body_rq_typed.fn_nc_pair_dot,
   Export.conv_body_rq_typed.fn__ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii]
 /-- The body's domain: its words and its callees'. -/
 def DmB : Dom := fB.domIn E2

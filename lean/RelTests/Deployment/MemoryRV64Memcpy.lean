@@ -13,9 +13,9 @@ private def rvMemcpyElf (extra : Bool) : Elf :=
 private theorem rvMemcpyBound (extra : Bool) :
     codeCheck (rvMemcpyElf extra) (if extra then rvMemcpyR else rvMemcpyL) = true := by cases extra <;> decide +kernel
 
-private def rvMemcpyRightTyped : Typed.Fn :=
+private def rvMemcpyRightTyped : ISA.RV64.Typed.Fn :=
   let sig := memcpySig 10 11 12
-  let regVar := Typed.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
+  let regVar := ISA.RV64.Typed.keptRegs.zipIdx.map fun (r, i) => (r, 10+i)
   let kept := regVar.map fun (r,v) => (r, Logic.IExpr.var v)
   let caps : List Typed.HCap := sig.borrow.zipIdx.map fun (b,i) => ⟨i,b.cap,some i⟩
   let done : Typed.STy := { regs := kept ++ [(10,.var 0)], caps := caps, facts := [] }
@@ -37,17 +37,17 @@ private def rvMemcpyRightTyped : Typed.Fn :=
       (5,loop nextSrc dst k),(6,loop nextSrc nextDst k),(7,loop nextSrc nextDst (k.sub (.lit 1))),(8,done)] }
 
 private theorem rvMemcpyRightSafe (T : Typed.TokEnv) :
-    Typed.Meets rvMemcpyR (body rvMemcpyR) rightBase T rvMemcpyRightTyped.sig :=
-  Typed.Fn.check_sound_leaf rvMemcpyRightTyped rvMemcpyR T (by decide +kernel) rfl
+    ISA.RV64.Typed.Meets rvMemcpyR (body rvMemcpyR) rightBase T rvMemcpyRightTyped.sig :=
+  ISA.RV64.Typed.Fn.check_sound_leaf rvMemcpyRightTyped rvMemcpyR T (by decide +kernel) rfl
 
 /-- The linked RV64 memcpy loops work for independent sources and
 destinations, including length zero. Each side must grant its own windows
 and the source must be disjoint from the destination on that side. -/
-private def rvMemcpyLeftTyped : Typed.Fn := { rvMemcpyRightTyped with entry := leftBase }
+private def rvMemcpyLeftTyped : ISA.RV64.Typed.Fn := { rvMemcpyRightTyped with entry := leftBase }
 
 private theorem rvMemcpyLeftSafe (T : Typed.TokEnv) :
-    Typed.Meets rvMemcpyL (body rvMemcpyL) leftBase T rvMemcpyLeftTyped.sig :=
-  Typed.Fn.check_sound_leaf rvMemcpyLeftTyped rvMemcpyL T (by decide +kernel) rfl
+    ISA.RV64.Typed.Meets rvMemcpyL (body rvMemcpyL) leftBase T rvMemcpyLeftTyped.sig :=
+  ISA.RV64.Typed.Fn.check_sound_leaf rvMemcpyLeftTyped rvMemcpyL T (by decide +kernel) rfl
 
 set_option maxHeartbeats 0 in
 theorem rvMemcpyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.Choice)

@@ -6,8 +6,8 @@ import NoCompiler.ISA.RV64.Typed.Guarantees
 /-!
 # `nocompiler_safe`: the RV64 typed checker as a tactic
 
-`nocompiler_safe f` closes `Typed.Meets c D entry T σ` (= `ISA.RV64.Typed.MeetsTotal`) or
-`Typed.MeetsP …` (= `MeetsPartial`) for a function record `f : Typed.Fn` (the untrusted
+`nocompiler_safe f` closes `ISA.RV64.Typed.Meets c D entry T σ` (= `ISA.RV64.Typed.MeetsTotal`) or
+`ISA.RV64.Typed.MeetsP …` (= `MeetsPartial`) for a function record `f : ISA.RV64.Typed.Fn` (the untrusted
 certificate: the per-point types, as `nocompiler typed --lean` writes them, with recorded
 certificate tables if any), by `Fn.check_sound_leaf` / `Fn.check_soundP_leaf` (a leaf, on
 `D = [(f.entry, 4 * f.size)]`) or `Fn.check_sound` / `Fn.check_soundP` (with callees: the domain
@@ -28,7 +28,7 @@ point, and each query is left as a goal `∀ ι, hyps → goal` in integer arith
 namespace NoCompiler.Tactic
 
 open Lean Meta Elab Tactic
-open NoCompiler.Typed NoCompiler.Logic
+open NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 register_option nocompiler.native : Bool := {
   defValue := false
@@ -96,7 +96,7 @@ partial def joinPoints (p : Expr) (pt : Nat → TacticM Expr) (start len : Nat) 
       some (mkNatLit (len - m)), some l, some r]
 
 /-- The checker a goal `… = true` runs, by its head: the parts theorem (`check_of_parts_n`), its
-    arguments before the size, the size, and the point check. RV64 (`Typed.Fn.check f c`),
+    arguments before the size, the size, and the point check. RV64 (`ISA.RV64.Typed.Fn.check f c`),
     AArch64 (`A64.Fn.check f c`) and ARMv7E-M (`Armv7em.Fn.check prof f c`); the ISA modules
     (`NoCompiler.Tactic.AArch64`, `.Armv7EM`) need not be imported by this one. -/
 def checkShape (lhs : Expr) : MetaM (Name × Array Expr × Expr × Expr) := do
@@ -247,41 +247,41 @@ macro_rules
     let dom := mkIdent `dom; let callees := mkIdent `callees
     `(tactic| (
       first
-        | nocompiler_goal NoCompiler.Typed.Meets
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.Meets
           first
-            | refine NoCompiler.Typed.Fn.check_sound_leaf $f _ _ ?chk (by rfl) (by decide)
-            | refine NoCompiler.Typed.Fn.check_sound $f _ _ ?chk (by decide) ?$dom ?$callees
-        | nocompiler_goal NoCompiler.Typed.MeetsP
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound_leaf $f _ _ ?chk (by rfl) (by decide)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound $f _ _ ?chk (by decide) ?$dom ?$callees
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.MeetsP
           first
-            | refine NoCompiler.Typed.Fn.check_soundP_leaf $f _ _ ?chk (by rfl)
-            | refine NoCompiler.Typed.Fn.check_soundP $f _ _ ?chk ?$dom ?$callees
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP_leaf $f _ _ ?chk (by rfl)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP $f _ _ ?chk ?$dom ?$callees
       nocompiler_check))
   | `(tactic| nocompiler_safe $f assuming $qs) => do
     let dom := mkIdent `dom; let callees := mkIdent `callees
     `(tactic| (
       first
-        | nocompiler_goal NoCompiler.Typed.Meets
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.Meets
           first
-            | refine NoCompiler.Typed.Fn.check_sound_leaf_assuming $f _ _ $qs ?chk ?obl (by rfl) (by decide)
-            | refine NoCompiler.Typed.Fn.check_sound_assuming $f _ _ $qs ?chk ?obl (by decide) ?$dom ?$callees
-        | nocompiler_goal NoCompiler.Typed.MeetsP
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound_leaf_assuming $f _ _ $qs ?chk ?obl (by rfl) (by decide)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound_assuming $f _ _ $qs ?chk ?obl (by decide) ?$dom ?$callees
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.MeetsP
           first
-            | refine NoCompiler.Typed.Fn.check_soundP_leaf_assuming $f _ _ $qs ?chk ?obl (by rfl)
-            | refine NoCompiler.Typed.Fn.check_soundP_assuming $f _ _ $qs ?chk ?obl ?$dom ?$callees
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP_leaf_assuming $f _ _ $qs ?chk ?obl (by rfl)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP_assuming $f _ _ $qs ?chk ?obl ?$dom ?$callees
       nocompiler_check
       nocompiler_obligations))
   | `(tactic| nocompiler_safe $f assuming $qs using $h) => do
     let dom := mkIdent `dom; let callees := mkIdent `callees
     `(tactic| (
       first
-        | nocompiler_goal NoCompiler.Typed.Meets
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.Meets
           first
-            | refine NoCompiler.Typed.Fn.check_sound_leaf_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
-            | refine NoCompiler.Typed.Fn.check_sound_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by decide) ?$dom ?$callees
-        | nocompiler_goal NoCompiler.Typed.MeetsP
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound_leaf_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl) (by decide)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_sound_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by decide) ?$dom ?$callees
+        | nocompiler_goal NoCompiler.ISA.RV64.Typed.MeetsP
           first
-            | refine NoCompiler.Typed.Fn.check_soundP_leaf_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl)
-            | refine NoCompiler.Typed.Fn.check_soundP_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h ?$dom ?$callees
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP_leaf_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h (by rfl)
+            | refine NoCompiler.ISA.RV64.Typed.Fn.check_soundP_assuming $f _ _ $qs (NoCompiler.Logic.Query.forall_of_valid $h ?chk) $h ?$dom ?$callees
       nocompiler_check))
 
 end NoCompiler.Tactic

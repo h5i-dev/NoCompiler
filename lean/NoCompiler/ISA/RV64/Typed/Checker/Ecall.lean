@@ -17,17 +17,18 @@ Owned by agent U (STATUS.md). `a7` must be a known constant (`int(c)`); the envi
   for `write` also `n ≥ 1 ⇒ x ≥ 1`), every other register keeps its type, and `read` drops
   the fields of the capability it wrote into (its bytes are new).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- The capability with identity `id` loses its fields (its bytes were overwritten). -/
-def HCap.dropFields (id : Nat) (d : HCap) : HCap :=
+def _root_.NoCompiler.Typed.HCap.dropFields (id : Nat) (d : HCap) : HCap :=
   if d.id == id then
     match d.cap.kind with
     | .bytes bc => { d with cap := { d.cap with kind := .bytes { bc with fields := [] } } }
     | .token _ => d
   else d
 
-def STy.dropFields (S : STy) (id : Nat) : STy := { S with caps := S.caps.map (HCap.dropFields id) }
+def _root_.NoCompiler.Typed.STy.dropFields (S : STy) (id : Nat) : STy := { S with caps := S.caps.map (HCap.dropFields id) }
 
 namespace Fn
 variable (f : Fn)
@@ -76,4 +77,4 @@ def ecallOk (k : Nat) (S : STy) : Bool :=
 
 end Fn
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

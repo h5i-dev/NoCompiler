@@ -57,7 +57,7 @@ theorem bindL : bindB imgL codeL = true := by
 theorem bindR : bindB imgR codeR = true := by
   rw [bindB_eq, fetchR]; decide +kernel
 
-theorem region_eq : Person.RqFastL4.fnL.domIn (Typed.Prog.env [] []) = [(0x8dbf4, 140)] := by
+theorem region_eq : Person.RqFastL4.fnL.domIn (ISA.RV64.Typed.Prog.env [] []) = [(0x8dbf4, 140)] := by
   decide +kernel
 
 theorem region_mem (pc : Word) :

@@ -9,7 +9,8 @@ open NoCompiler.Logic
 
 /-! RV64 address facts: the stack region below the entry `sp`. -/
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- The stack region below the entry `sp`, by numbers. -/
 theorem stack_mem_iff (s0 : State) (K : Nat) (hK : K ≤ (s0.reg Reg.sp).toNat) (x : Word) :
@@ -17,4 +18,4 @@ theorem stack_mem_iff (s0 : State) (K : Nat) (hK : K ≤ (s0.reg Reg.sp).toNat) 
       (s0.reg Reg.sp).toNat - K ≤ x.toNat ∧ x.toNat < (s0.reg Reg.sp).toNat :=
   Machine.Region.below_mem_iff (s0.reg Reg.sp) K hK x
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

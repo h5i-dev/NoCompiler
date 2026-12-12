@@ -7,7 +7,7 @@ import NoCompiler.Tactic.Armv7EM
 /-!
 # NoCompiler as a Lean library: tactics
 
-* `nocompiler_safe f [assuming qs]`: typed safety (`Typed.Meets` / `MeetsP`) of an RV64 function
+* `nocompiler_safe f [assuming qs]`: typed safety (`ISA.RV64.Typed.Meets` / `MeetsP`) of an RV64 function
   record `f` (the certificate), point by point in the kernel (`Tactic/Safe.lean`).
 * `nocompiler_check`: `Fn.check f c = true` the same way.
 * `nocompiler_equiv X [assuming hs]`: `Rel.PartialEquiv` from a relational certificate `X`

@@ -28,7 +28,8 @@ theorem inv_dom {Q I : State → Prop} (hI : ∀ u u', D.mem u.pc → I u → St
   | step hd hex _ ih => exact .step hd hex (fun s' h' => ih s' h' (hI _ _ hd hs h'))
 end NoCompiler.Reach
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv}
 
@@ -188,4 +189,4 @@ theorem Fn.check_sound_val (f : Fn) (c : Code) (T : TokEnv) (h : f.check c = tru
   · exact .inl ⟨h1, h2, h3, h4, hx hfin (.inl ⟨h1, h2, h3, h4⟩)⟩
   · exact .inr ⟨h1, h2⟩
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

@@ -1,12 +1,13 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Arithmetic.Ext
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 Lemma 2 (arithmetic): every register-writing instruction the checker types.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -16,7 +17,7 @@ local macro "arith_any" : tactic => `(tactic| (
   simp only [Fn.arith] at ha
   exact f.arithExt_sound hprot hI (by simp [writesReg]) hrd ha hx))
 
-theorem STy.reg_maxVar {S : STy} {r : Reg} {e : IExpr} (h : S.reg r = some e) :
+theorem _root_.NoCompiler.Typed.STy.reg_maxVar {S : STy} {r : Reg} {e : IExpr} (h : S.reg r = some e) :
     e.maxVar ≤ S.maxVar := by
   unfold STy.reg at h
   split at h
@@ -422,4 +423,4 @@ theorem Fn.arith_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : 
     simp only [writesReg, Option.some.injEq] at hw; subst hw; arith_any
   | _ => simp [writesReg] at hw
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

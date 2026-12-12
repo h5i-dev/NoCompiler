@@ -12,7 +12,7 @@ successor (`(s.setReg ra (pc + 4)).setPc t` with `t` one of the checked targets)
 lowering's correspondence (`Typed/Sound/Link.lean`, `NoCompiler.Machine.Transfer.checkInstruction_sound`);
 the call rule itself (`Fn.callAt`, `Fn.tailAt`, `Fn.ret`) is applied to the target, as before.
 -/
-namespace NoCompiler.Typed.Link
+namespace NoCompiler.ISA.RV64.Typed.Link
 
 open NoCompiler.Machine
 
@@ -100,4 +100,4 @@ def noTgt : Reg → BitVec 12 → Option Tgt := fun _ _ => none
 def retTgt : Reg → BitVec 12 → Option Tgt := fun rs off =>
   if rs = 1 ∧ off = 0 then some .entryRa else none
 
-end NoCompiler.Typed.Link
+end NoCompiler.ISA.RV64.Typed.Link

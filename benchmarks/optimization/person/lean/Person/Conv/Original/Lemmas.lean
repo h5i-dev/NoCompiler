@@ -7,7 +7,7 @@ Entailments the Rust checker proves (Omega test) and Lean's certificate search d
 Each is stated over the facts it needs and proved here. -/
 
 namespace Person.Conv.Original.Lemmas
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- 0x8d770 `addw t6, t6, s4` (t6 = 0): `s4 = v96 - v74` is a signed 32-bit value, from
     `v96 = v94·v73`, `0 ≤ v94 < v12 ≤ 128`, `v73`, `v74` 16-bit. -/

@@ -21,7 +21,7 @@ signature's entry condition `σ.Pre` implies `RegionsOk`. The check is a Boolean
 
 namespace NoCompiler.ISA.RV64.Rel.DagSig
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 open NoCompiler.ISA.RV64.Rel.Dag (inRegion RegionsOk DagCert dagCheck dag_sound)
 open NoCompiler.ISA.RV64.Rel.DagN (DagCertN dagCheckN dagN_sound PreN InputsOk Inputs Rule)
 

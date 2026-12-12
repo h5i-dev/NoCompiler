@@ -8,7 +8,7 @@ elsewhere than the checked target).
 -/
 namespace TypedTests.RV64Link
 
-open NoCompiler NoCompiler.Typed.Link
+open NoCompiler NoCompiler.ISA.RV64.Typed.Link
 
 private def pc0 : Word := 0x1000#64
 

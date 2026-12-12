@@ -6,7 +6,8 @@ open NoCompiler.Logic
 /-
 Lemma 10 (return): the return check gives the exit conditions Q1–Q4 of ⟦σ⟧.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -298,4 +299,4 @@ theorem Fn.retOk_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val} {F 
     (∀ r ∈ keptRegs, s.reg r = s0.reg r) ∧ f.sig.Post T ια Fα s0 s :=
   f.retOkOn_sound hst hI hr hι0r hι0p hP hU
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

@@ -6,7 +6,8 @@ open NoCompiler.Logic
 The structural conditions and the edge rule: an accepted edge carries the invariant to
 the target and decreases the rank (Lemma 4 and Theorem C's step).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -145,4 +146,4 @@ theorem Fn.edgeOk_sound (hst : f.StructSpec) {k : Option Nat} {S S' : STy} {k' :
   · refine f.rank_fwd hspans (by omega) (f.pos_lt hst hk') (fun K hK h1 h2 x hx =>
       hmeas K hK (hfree K hK h1 h2 (fun ⟨h, _⟩ => hb h)) x hx)
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

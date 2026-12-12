@@ -10,7 +10,7 @@ corresponding bytes are compared.
 -/
 namespace NoCompiler.ISA.RV64.Rel
 open NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 structure RegionPair where
   left : Nat

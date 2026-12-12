@@ -75,7 +75,7 @@ def_binary src from "../../examples/deployment/add3_l.s"
 def_binary odd16 from "deployment-fixtures/thumb-replacement.elf" at 0x8000000 size 3
 
 -- `size` stays an identifier (a non-reserved token of the syntax): a `where` structure with a
--- `size` field, as the typed exports write `Typed.Fn`, still parses with `def_binary` in scope.
+-- `size` field, as the typed exports write `ISA.RV64.Typed.Fn`, still parses with `def_binary` in scope.
 structure Sized where
   entry : Nat
   size : Nat

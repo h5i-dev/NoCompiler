@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-!
 # Residual obligations
@@ -17,7 +17,8 @@ goal is the goal and whose hypotheses are among the point's (`STy.byLemma`).
 the checker computes with the queries only, so the check is evaluated before the obligations are
 proved (`nocompiler_safe … assuming qs` leaves them as goals).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `f` with the lemmas `ls` at every point of its record. Signature, entry, size and callees
     are `f`'s. -/
@@ -57,4 +58,4 @@ theorem Fn.check_soundP_leaf_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : Lis
     MeetsP c [(f.entry, 4 * f.size)] f.entry T f.sig :=
   Fn.check_soundP_leaf (f.assuming (Lemma.ofValid qs hv)) c T (h hv) hnc
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

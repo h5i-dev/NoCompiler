@@ -118,7 +118,7 @@ theorem MAgree.trans_agzW {V : RV64.Lower.Reg → Bool} {F : FlagBit → Bool}
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (regionChecks regionChecks_sound run_regs0) in
 /-- **A typed region's checks give its region equivalence with the certificate's stack zone**
     (`regionEqV_typed` without `X.zone = 0`). -/
-theorem regionEqVZ_typed {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+theorem regionEqVZ_typed {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
     (hdom : regionDR fR [] = regionDL fL []) (hent : fR.entry = fL.entry) :

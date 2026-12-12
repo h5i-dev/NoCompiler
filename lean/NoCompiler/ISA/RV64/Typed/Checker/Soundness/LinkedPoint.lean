@@ -4,7 +4,8 @@ import NoCompiler.Core.Point
 
 open NoCompiler.Logic
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- A resolved call retains the body, signature and exact checker domain. -/
 inductive LinkedCallee (T : TokEnv) (table : List (Fn × Dom)) :
@@ -218,4 +219,4 @@ theorem reach_closed_points {c : Code} {T : TokEnv} {fs : List Fn} {root : Point
   have table := Prog.closed_frameTable_sound (T := T) checked
   exact reach_linked_points rfl ready table.bodies table.covers table.links steps
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

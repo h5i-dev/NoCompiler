@@ -38,7 +38,7 @@ def C : CtxCertU where
   domR := [(0x11120, 28), (0x1113c, 8)]
   jt := fun q => if q == 0x11138 then [back] else []
 
-def rs : List (Typed.Fn × Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
+def rs : List (ISA.RV64.Typed.Fn × ISA.RV64.Typed.Fn × Cert) := [(F.fnL, F.fnR, F.cert)]
 
 theorem ctx_ok : ctxOkU C cL cR = true := by decide +kernel
 

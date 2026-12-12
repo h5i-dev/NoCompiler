@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 /-! Exercise the ordinary checker on a real callee reached from the
 deployment-constructed start state, using the linked JAL and ELF bytes. -/
 namespace NoCompiler.Deployment.Fixtures
-open Typed NoCompiler.Logic
+open Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 private def linkedCode : Code :=
   ⟨0x1000e8, #[0x00c000ef, 0x05d00893, 0x00000073] ++ TypedTests.Frame.code.words⟩

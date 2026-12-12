@@ -306,7 +306,7 @@ theorem jal_step {E : SysEnv} {img : RV64Mixed.Image} {fromPc toPc : Word} {r : 
 
 /-- **Out-of-place fixed-width RV64 region segment** where `fnL` lives at `fnL.entry` (`DL`) and
     `fnR` lives at `fnR.entry` (`DR`, possibly larger and disjoint from `DL`). -/
-theorem regionSegOutOfPlace {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Prop}
+theorem regionSegOutOfPlace {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} {Z : Word → Prop}
     (T : Typed.TokEnv) (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hne : ∀ u, inDom (regionDR fR []) u → cR.instr u.pc ≠ some .ecall)
@@ -351,7 +351,7 @@ theorem regionSegOutOfPlace {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Wo
     `D = regionDL fL [] ++ regionDR fR []`: original runs in `regionDL fL []`, candidate jumps
     `fL.entry → fR.entry` via 4-byte `jal x0` (`hbJump`) and runs in `regionDR fR []`. -/
 def typedSegOutOfPlace {E : SysEnv} {imgL imgR : RV64Mixed.Image} {Z : Word → Prop}
-    {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv)
+    {cL cR : Code} {fL fR : ISA.RV64.Typed.Fn} {X : Cert} (T : Typed.TokEnv)
     (hc : regionChecks cL cR fL fR X [] [] = true) (ht : TableOk X.table)
     (ho : outsAll X = true) (hz : X.zone = 0) (hfp : noFpR fR = true)
     (hbL : bindB imgL cL = true) (hbR : bindB imgR cR = true)
@@ -595,7 +595,7 @@ theorem entInvOOP_reached {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : 
 /-- RV64 out-of-place H-entry for `typedSegOutOfPlace` (from tool-checked scans; the CFI scan at
     reached pcs). -/
 theorem entryHypOOP_of_scanPR {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
-    {fL fR : Typed.Fn} (T : Typed.TokEnv) {S : List Word}
+    {fL fR : ISA.RV64.Typed.Fn} (T : Typed.TokEnv) {S : List Word}
     (hdisj : ∀ pc, (regionDL fL []).mem pc → ¬ (regionDR fR []).mem pc)
     (hentL : (regionDL fL []).mem fL.entry)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL [] ++ regionDR fR []) fL.entry)
@@ -620,7 +620,7 @@ theorem entryHypOOP_of_scanPR {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s
 
 /-- RV64 out-of-place H-entry for `typedSegOutOfPlace` (from tool-checked scans). -/
 theorem entryHypOOP_of_scanP {E : SysEnv} {imgL : RV64Mixed.Image} {P : Dom} {s0 : RV64Mixed.State}
-    {fL fR : Typed.Fn} (T : Typed.TokEnv) {S : List Word}
+    {fL fR : ISA.RV64.Typed.Fn} (T : Typed.TokEnv) {S : List Word}
     (hdisj : ∀ pc, (regionDL fL []).mem pc → ¬ (regionDR fR []).mem pc)
     (hentL : (regionDL fL []).mem fL.entry)
     (hcfi : CfiHyp E imgL P s0 (regionDL fL [] ++ regionDR fR []) fL.entry)

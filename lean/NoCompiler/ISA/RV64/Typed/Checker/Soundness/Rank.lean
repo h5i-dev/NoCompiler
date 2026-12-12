@@ -9,10 +9,11 @@ a `Core.Span` over positions in the order τ (`Fn.pos`), with its measure; every
 accepts strictly decreases the rank `Core.rank` (one block per loop, by increasing head, then the
 distance to the end) in `Core.RankLt`, which is well founded (`Core.rankLt_wf`).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace Fn
-
+open NoCompiler.Typed.Fn
 /-- Loop `L` as a span of positions in τ, with its measure. -/
 def span (f : Fn) (L : Loop) : Core.Span Val :=
   ⟨f.pos L.head, f.pos L.last, fun ι => L.meas.eval ι⟩
@@ -82,4 +83,4 @@ theorem rank_back (f : Fn) (hb : f.spans.Pairwise Core.Span.Before) {k k' : Nat}
 
 end Fn
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

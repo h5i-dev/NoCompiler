@@ -6,7 +6,8 @@ open NoCompiler.Logic
 The immediate forms of ArithExt (Fn.arith2I): xori −1, ori/xori with a disjoint constant,
 andi masks and single bits, sltiu, slti.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -197,4 +198,4 @@ theorem Fn.arith2I_sound (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' 
     all_goals simp [Fn.arith2I] at ha
   | _ => simp [Fn.arith2I] at ha
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

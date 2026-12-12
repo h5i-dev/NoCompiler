@@ -5,14 +5,15 @@ import NoCompiler.ISA.RV64.Typed.Checker.Soundness.CallPost
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.Link
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 Lemma 8: a call as one step (`VerifiedImg.call`, through `Spec.callContract` and `Core.CallTarget.enterContract`), by `jal ra` and
 by `jalr ra`. The call
 instruction's execution and permission come from the shared lowering (`Typed/Sound/Link.lean`).
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -201,4 +202,4 @@ theorem Fn.callReg_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State →
   exact f.callAt_step hst rn hI hd hpc hks hi trivial hok (fun _ => by rw [hx, hl]; rfl) htarget hcall
     hP hι0p hUF hexit cont
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

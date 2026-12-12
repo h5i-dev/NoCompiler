@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Typed.Sem
 import NoCompiler.Typed.Checker.State
 
 open NoCompiler.Logic
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-
 The type checker, part 1: substitution, state types, subtyping, edges, the shared helpers of
@@ -36,7 +36,8 @@ Entailments `Ψ ⊢ ψ` go to `Query.decide` (sound by `Query.decide_sound`).
 Not yet: calls, frames, syscalls, tokens, `take`/`give` (functions using them are
 rejected), `partial`.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- What the checker needs about one function. -/
 structure Fn where
@@ -217,4 +218,4 @@ def word32 (S : STy) (rd : Reg) (x : Var) (e : IExpr) : STy :=
 
 end Fn
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

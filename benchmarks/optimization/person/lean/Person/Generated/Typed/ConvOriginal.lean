@@ -5,7 +5,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Prog
 open NoCompiler.Logic
 
 namespace NoCompiler.Typed.Export.conv_orig_rq_typed
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `conv_orig` (Safe) -/
 def sig_conv_orig : Sig :=

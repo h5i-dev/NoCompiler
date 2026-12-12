@@ -5,7 +5,8 @@ open NoCompiler.Logic
 /-
 Frames (Lemma 7): the prologue `addi sp, sp, -F` and the address-taken ranges' capabilities.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -171,10 +172,11 @@ theorem Fn.framePush_sound (hst : f.StructSpec) {S : STy} {s : State} {ι : Val}
         rw [← slot_addr_full (s0.reg Reg.sp) (by omega) (by omega) (by omega)]
         exact h2
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed
 
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

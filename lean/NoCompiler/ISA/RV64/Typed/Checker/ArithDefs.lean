@@ -7,7 +7,8 @@ The facts and helpers the ArithExt rules (NoCompiler/Typed/ArithExt.lean) use: t
 instruction computes, constant folding, the fact shapes (comparisons, min/max, low bits,
 quotients, remainders, bounds, 0/1 tables), disjoint constants and masks. Owned by agent U.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace Fn
 variable (f : Fn)
@@ -198,4 +199,4 @@ def andConstOf (S : STy) (rd : Reg) (x : Var) (e : IExpr) (c : Int) : Option STy
 
 end Fn
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

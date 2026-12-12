@@ -10,7 +10,8 @@ NoCompiler/Typed/Sound/ArithExt.lean (`Fn.arithExt_sound`), which `Fn.arith_soun
 The arithmetic rules the Rust checker has beyond `arith`.
 The default is the note's last row: a fresh word `x` with `0 ≤ x < 2^64`.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 namespace Fn
 variable (f : Fn)
@@ -406,4 +407,4 @@ def arithExt (S : STy) (i : Instr) : Option STy :=
 
 end Fn
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

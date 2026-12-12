@@ -6,7 +6,8 @@ open NoCompiler.Logic
 Calls: what the callee returns fresh (its borrowed tokens, its given capabilities) lies, by
 its Pool condition, in a held capability that was lent to it as a token or taken by it.
 -/
-namespace NoCompiler.Typed
+namespace NoCompiler.ISA.RV64.Typed
+open NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 variable {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val}
 
@@ -64,4 +65,4 @@ theorem Fn.fresh_in {S : STy} {s : State} {ι : Val} {Ft : TokFp} (hI : Inv f T 
       (g.borrow.length ≤ i ∨ ∃ t, ls[i].2.cap.kind = .token t ∧ t ∈ g.tokNames) :=
   f.pool_in hI hok hls htx (hpool c hc z hz)
 
-end NoCompiler.Typed
+end NoCompiler.ISA.RV64.Typed

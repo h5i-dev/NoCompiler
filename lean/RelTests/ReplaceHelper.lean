@@ -16,7 +16,7 @@ Certificates of `tests/regression/equivalence/replace_helper_{l,r}.s` (`main` ca
 -/
 
 namespace RelTests.ReplaceHelper.Left
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=
@@ -78,7 +78,7 @@ def prog : List Fn := [fn_f, fn_main]
 end RelTests.ReplaceHelper.Left
 
 namespace RelTests.ReplaceHelper.Right
-open NoCompiler NoCompiler.Typed NoCompiler.Logic
+open NoCompiler NoCompiler.Typed NoCompiler.Logic NoCompiler.ISA.RV64.Typed
 
 /-- `f` (Safe) -/
 def sig_f : Sig :=

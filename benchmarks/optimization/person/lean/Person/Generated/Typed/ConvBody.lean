@@ -7,7 +7,7 @@ import NoCompiler.ISA.RV64.Typed.Checker.Prog
 open NoCompiler.Logic
 
 namespace NoCompiler.Typed.Export.conv_body_rq_typed
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.ISA.RV64.Typed
 
 /-- `_ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii` (Safe) -/
 def sig__ZN6tflite5micro29MultiplyByQuantizedMultiplierEiii : Sig :=
