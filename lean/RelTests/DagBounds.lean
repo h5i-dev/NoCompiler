@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Rel.DagSound
 namespace RelTests.DagBounds
 
 open NoCompiler
-open NoCompiler.ISA.RV64.Rel.Dag (Lin)
+open NoCompiler.Rel.Dag (Lin)
 
 -- Each wrapper still reduces to its previous calculation, for every table and linear form.
 example (T : NoCompiler.ISA.RV64.Rel.DagN.Tab) (l : Lin) :

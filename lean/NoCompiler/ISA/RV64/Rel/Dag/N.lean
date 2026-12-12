@@ -33,7 +33,8 @@ Sound by `dagN_sound` (Rel/DagNSound.lean).
 namespace NoCompiler.ISA.RV64.Rel.DagN
 open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
-open NoCompiler.ISA.RV64.Rel.Dag (sumT insT Region DSide inRegion RegionsOk isRet)
+open NoCompiler.ISA.RV64.Rel.Dag (DSide inRegion RegionsOk isRet)
+open NoCompiler.Rel.Dag (sumT insT Region)
 
 def TOP : Nat := 2 ^ 64 - 1
 
@@ -41,14 +42,14 @@ def TOP : Nat := 2 ^ 64 - 1
 
 inductive Atom where
   | entry (r : Nat)
-  | init (op : LdOp) (a : NoCompiler.ISA.RV64.Rel.Dag.Lin)
+  | init (op : LdOp) (a : NoCompiler.Rel.Dag.Lin)
   /-- `⌊(Σ (k·xᵢ mod 2^64) + Σ c) / 2^64⌋`. -/
   | ovf (es : List (Nat × Word)) (cs : List Word)
-  | rop (op : ROp) (x y : NoCompiler.ISA.RV64.Rel.Dag.Lin)
-  | rwop (op : RWOp) (x y : NoCompiler.ISA.RV64.Rel.Dag.Lin)
-  | uop (op : UOp) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin)
-  | sh (op : ShOp) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n : Nat)
-  | shw (op : ShWOp) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n : Nat)
+  | rop (op : ROp) (x y : NoCompiler.Rel.Dag.Lin)
+  | rwop (op : RWOp) (x y : NoCompiler.Rel.Dag.Lin)
+  | uop (op : UOp) (x : NoCompiler.Rel.Dag.Lin)
+  | sh (op : ShOp) (x : NoCompiler.Rel.Dag.Lin) (n : Nat)
+  | shw (op : ShWOp) (x : NoCompiler.Rel.Dag.Lin) (n : Nat)
   deriving DecidableEq, Repr, Inhabited
 
 /-- The sum of the words `k·xᵢ` as natural numbers. -/
@@ -89,7 +90,7 @@ termination_by i
 def bndAt (T : Tab) (i : Nat) : Nat := (T[i]?.map (·.2)).getD TOP
 
 /-- A bound of a linear form from its atoms' bounds: the sum, if it does not wrap. -/
-def linBound (T : Tab) (l : NoCompiler.ISA.RV64.Rel.Dag.Lin) : Nat :=
+def linBound (T : Tab) (l : NoCompiler.Rel.Dag.Lin) : Nat :=
   l.upperBound (bndAt T)
 
 def entryAt (T : Tab) (i : Nat) : Option Nat :=
@@ -98,8 +99,8 @@ def entryAt (T : Tab) (i : Nat) : Option Nat :=
   | _ => none
 
 /-- The address `a` as `entry r + k`: the register and `k`. -/
-def baseOf (T : Tab) (a : NoCompiler.ISA.RV64.Rel.Dag.Lin) : Option (Nat × Word) :=
-  NoCompiler.ISA.RV64.Rel.Dag.baseOfWith (entryAt T) a
+def baseOf (T : Tab) (a : NoCompiler.Rel.Dag.Lin) : Option (Nat × Word) :=
+  NoCompiler.Rel.Dag.baseOfWith (entryAt T) a
 
 /-- Input bounds: the 8-byte word at `entry r + k` is at most `m`. -/
 abbrev Inputs := List (Nat × Word × Nat)
@@ -164,7 +165,7 @@ structure DS where
   tab : Tab := #[]
   ix : Std.HashMap String Nat := {}
   /-- A linear form (by its text) that is `x >> n`: re-checked by recomputing the split. -/
-  splits : Std.HashMap String (NoCompiler.ISA.RV64.Rel.Dag.Lin × Nat) := {}
+  splits : Std.HashMap String (NoCompiler.Rel.Dag.Lin × Nat) := {}
 
 def key (a : Atom) : String := reprStr a
 
@@ -175,11 +176,11 @@ def intern (B : Inputs) (ds : DS) (a : Atom) : DS × Nat :=
   | some i => if (ds.tab[i]?.map (·.1)) = some a then (ds, i) else push
   | none => push
 
-def mkAtom (B : Inputs) (ds : DS) (a : Atom) : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin :=
-  ((intern B ds a).1, NoCompiler.ISA.RV64.Rel.Dag.Lin.atom (intern B ds a).2)
+def mkAtom (B : Inputs) (ds : DS) (a : Atom) : DS × NoCompiler.Rel.Dag.Lin :=
+  ((intern B ds a).1, NoCompiler.Rel.Dag.Lin.atom (intern B ds a).2)
 
 /-- The words a linear form is the sum of. -/
-def cwords (l : NoCompiler.ISA.RV64.Rel.Dag.Lin) : List Word := if l.c = 0 then [] else [l.c]
+def cwords (l : NoCompiler.Rel.Dag.Lin) : List Word := if l.c = 0 then [] else [l.c]
 
 def sortEs (es : List (Nat × Word)) : List (Nat × Word) :=
   es.mergeSort fun a b => decide (a.1 < b.1 ∨ (a.1 = b.1 ∧ a.2.toNat ≤ b.2.toNat))
@@ -187,18 +188,18 @@ def sortEs (es : List (Nat × Word)) : List (Nat × Word) :=
 def sortCs (cs : List Word) : List Word := cs.mergeSort fun a b => decide (a.toNat ≤ b.toNat)
 
 /-- `⌊Σ/2^64⌋` of a multiset of words: `0` when the bounds show it cannot carry. -/
-def mkOvf (B : Inputs) (ds : DS) (es : List (Nat × Word)) (cs : List Word) : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def mkOvf (B : Inputs) (ds : DS) (es : List (Nat × Word)) (cs : List Word) : DS × NoCompiler.Rel.Dag.Lin :=
   if ((es.map fun p => min (p.2.toNat * bndAt ds.tab p.1) TOP).sum + sumC cs) < 2 ^ 64 then (ds, .const 0)
   else mkAtom B ds (.ovf (sortEs es) (sortCs cs))
 
 /-- The carry out of `q + d`. -/
-def mkCarry (B : Inputs) (ds : DS) (q d : NoCompiler.ISA.RV64.Rel.Dag.Lin) : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def mkCarry (B : Inputs) (ds : DS) (q d : NoCompiler.Rel.Dag.Lin) : DS × NoCompiler.Rel.Dag.Lin :=
   let (ds1, a) := mkOvf B ds (q.t ++ d.t) (cwords q ++ cwords d)
   let (ds2, b) := mkOvf B ds1 q.t (cwords q)
   let (ds3, c) := mkOvf B ds2 d.t (cwords d)
   (ds3, (a.sub b).sub c)
 
-def ordered (op : ROp) (x y : NoCompiler.ISA.RV64.Rel.Dag.Lin) : Atom := if x.le y then .rop op x y else .rop op y x
+def ordered (op : ROp) (x y : NoCompiler.Rel.Dag.Lin) : Atom := if x.le y then .rop op x y else .rop op y x
 
 def commutes (op : ROp) : Bool :=
   match op with
@@ -211,7 +212,7 @@ def lowMask (m : Word) : Option Nat :=
   if 0 < n ∧ n < 64 ∧ m.toNat + 1 = 2 ^ n then some n else none
 
 /-- The candidate `y` with `x = k·y` (the odd part of `k` inverted modulo 2^64). -/
-def divCand (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (k : Word) : NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def divCand (x : NoCompiler.Rel.Dag.Lin) (k : Word) : NoCompiler.Rel.Dag.Lin :=
   let s := k.toNat.log2
   let s : Nat := (List.range (s + 1)).foldl (fun acc j => if k.toNat % 2 ^ j = 0 then j else acc) 0
   let odd : Word := k >>> s
@@ -219,17 +220,17 @@ def divCand (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (k : Word) : NoCompiler.ISA.RV
   ⟨(x.c >>> s) * inv, x.t.map fun (p : Nat × Word) => (p.1, (p.2 >>> s : Word) * inv)⟩
 
 /-- `x = k·y`: `y` (when the division is exact, checked by multiplying back). -/
-def divide (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (k : Word) : Option NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def divide (x : NoCompiler.Rel.Dag.Lin) (k : Word) : Option NoCompiler.Rel.Dag.Lin :=
   if k = 0 then none else if (divCand x k).scale k == x then some (divCand x k) else none
 
 /-- The single atom a linear form is. -/
-def single (T : Tab) (l : NoCompiler.ISA.RV64.Rel.Dag.Lin) : Option Atom :=
+def single (T : Tab) (l : NoCompiler.Rel.Dag.Lin) : Option Atom :=
   match l.c == 0, l.t with
   | true, [(i, k)] => if k = 1 then (T[i]?.map (·.1)) else none
   | _, _ => none
 
 /-- Match a pattern against a value: the bindings of the variables. -/
-def pmatch (T : Tab) : Pat → NoCompiler.ISA.RV64.Rel.Dag.Lin → List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin) → Option (List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin))
+def pmatch (T : Tab) : Pat → NoCompiler.Rel.Dag.Lin → List (Nat × NoCompiler.Rel.Dag.Lin) → Option (List (Nat × NoCompiler.Rel.Dag.Lin))
   | .var i, v, env =>
     match env.lookup i with
     | some w => if w == v then some env else none
@@ -261,24 +262,24 @@ def bigElem (T : Tab) (n : Nat) (p : Nat × Word) : Bool := decide (2 ^ n ≤ p.
 
 /-- The terms `c·and(S, 2^n − 1)` (S with at least two words) of `x`: `x` with each replaced
     by `c·S`, and the `(S, c)`. -/
-def unfoldLow (T : Tab) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n : Nat) : Option (NoCompiler.ISA.RV64.Rel.Dag.Lin × List (NoCompiler.ISA.RV64.Rel.Dag.Lin × Word)) :=
+def unfoldLow (T : Tab) (x : NoCompiler.Rel.Dag.Lin) (n : Nat) : Option (NoCompiler.Rel.Dag.Lin × List (NoCompiler.Rel.Dag.Lin × Word)) :=
   let hits := x.t.filterMap fun p =>
     match ((T[p.1]?.map (·.1)) : Option Atom) with
     | some (.rop .and s m) =>
       if m.isConst ∧ m.c.toNat + 1 = 2 ^ n ∧ 2 ≤ s.t.length + (cwords s).length then some (p.1, s, p.2) else none
     | _ => none
   if hits.isEmpty then none else
-  some (hits.foldl (fun acc h => (acc.sub ((NoCompiler.ISA.RV64.Rel.Dag.Lin.atom h.1).scale h.2.2)).add (h.2.1.scale h.2.2)) x,
+  some (hits.foldl (fun acc h => (acc.sub ((NoCompiler.Rel.Dag.Lin.atom h.1).scale h.2.2)).add (h.2.1.scale h.2.2)) x,
     hits.map fun h => (h.2.1, h.2.2))
 
 /-- `y` has only multiples of `2^b` (all coefficients and the constant), `b` the bit length of
     `bx + 1`: then `x ≤ bx` misses all of `y`'s bits. -/
-def disjoint (bx : Nat) (y : NoCompiler.ISA.RV64.Rel.Dag.Lin) : Bool :=
+def disjoint (bx : Nat) (y : NoCompiler.Rel.Dag.Lin) : Bool :=
   let b := (bx + 1).log2 + (if bx + 1 = 2 ^ (bx + 1).log2 then 0 else 1)
   decide (b < 64) && decide (y.c.toNat % 2 ^ b = 0) && y.t.all fun p => decide (p.2.toNat % 2 ^ b = 0)
 
 /-- A rule's left side against an operation about to be built (`head` with operands `args`). -/
-def matchHead (T : Tab) (lhs head : Pat) (args : List NoCompiler.ISA.RV64.Rel.Dag.Lin) : Option (List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin)) :=
+def matchHead (T : Tab) (lhs head : Pat) (args : List NoCompiler.Rel.Dag.Lin) : Option (List (Nat × NoCompiler.Rel.Dag.Lin)) :=
   match lhs, head, args with
   | .op o a b, .op o' _ _, [x, y] =>
     if o = o' then
@@ -290,7 +291,7 @@ def matchHead (T : Tab) (lhs head : Pat) (args : List NoCompiler.ISA.RV64.Rel.Da
   | _, _, _ => none
 
 /-- The first rule whose left side matches and whose hypotheses the bounds show. -/
-def pickRule (T : Tab) (rules : List Rule) (head : Pat) (args : List NoCompiler.ISA.RV64.Rel.Dag.Lin) : Option (Rule × List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin)) :=
+def pickRule (T : Tab) (rules : List Rule) (head : Pat) (args : List NoCompiler.Rel.Dag.Lin) : Option (Rule × List (Nat × NoCompiler.Rel.Dag.Lin)) :=
   rules.findSome? fun r =>
     match matchHead T r.lhs head args with
     | some env =>
@@ -300,7 +301,7 @@ def pickRule (T : Tab) (rules : List Rule) (head : Pat) (args : List NoCompiler.
     | none => none
 
 /-- A pattern's value without normal forms (each operation an atom). -/
-def buildRaw (B : Inputs) : DS → Pat → List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin) → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def buildRaw (B : Inputs) : DS → Pat → List (Nat × NoCompiler.Rel.Dag.Lin) → DS × NoCompiler.Rel.Dag.Lin
   | ds, .var i, env => (ds, (env.lookup i).getD (.const 0))
   | ds, .num k, _ => (ds, .const k)
   | ds, .add a b, env =>
@@ -327,7 +328,7 @@ def buildRaw (B : Inputs) : DS → Pat → List (Nat × NoCompiler.ISA.RV64.Rel.
 mutual
 
 /-- `x >> n`. -/
-def nSrl (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Rel.Dag.Lin → Nat → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def nSrl (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.Rel.Dag.Lin → Nat → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, x, n => mkAtom B ds (.sh .srli x n)
   | fu + 1, ds, x, n =>
     if x.isConst then (ds, .const (x.c >>> n)) else
@@ -338,28 +339,28 @@ def nSrl (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.R
     | some (x2, folded) =>
       if linBound ds.tab x + (folded.map fun sc => sc.2.toNat * linBound ds.tab sc.1).sum < 2 ^ 64 then
         let (ds1, r) := nSrl B rules fu ds x2 n
-        folded.foldl (fun (acc : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin) sc =>
+        folded.foldl (fun (acc : DS × NoCompiler.Rel.Dag.Lin) sc =>
           let (dsa, q) := nSrl B rules fu acc.1 sc.1 n
           (dsa, acc.2.sub (q.scale sc.2))) (ds1, r)
       else split B rules fu ds x n
     | none => split B rules fu ds x n
 
 /-- The column split of `x >> n` (or the atom, or a rule's rewrite). -/
-def split (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Rel.Dag.Lin → Nat → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def split (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.Rel.Dag.Lin → Nat → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, x, n => mkAtom B ds (.sh .srli x n)
   | fu + 1, ds, x, n =>
     let es := x.t
     let cs := cwords x
     if 2 ≤ es.length + cs.length ∧ (es.any (bigElem ds.tab n) ∨ cs.any fun c => decide (2 ^ n ≤ c.toNat)) ∧
         (es.length + cs.length) * 2 ^ n < 2 ^ 64 then
-      let m : NoCompiler.ISA.RV64.Rel.Dag.Lin := .const (BitVec.ofNat 64 (2 ^ n - 1))
+      let m : NoCompiler.Rel.Dag.Lin := .const (BitVec.ofNat 64 (2 ^ n - 1))
       -- Σ (t >> n) and Σ (t mod 2^n), over the terms then the constants
-      let st := es.foldl (fun (acc : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin × NoCompiler.ISA.RV64.Rel.Dag.Lin) p =>
-        let t : NoCompiler.ISA.RV64.Rel.Dag.Lin := ⟨0, [p]⟩
+      let st := es.foldl (fun (acc : DS × NoCompiler.Rel.Dag.Lin × NoCompiler.Rel.Dag.Lin) p =>
+        let t : NoCompiler.Rel.Dag.Lin := ⟨0, [p]⟩
         let (d1, hi) := nSrl B rules fu acc.1 t n
         let (d2, lo) := nAnd B rules fu d1 t m
         (d2, acc.2.1.add hi, acc.2.2.add lo)) (ds, .const 0, .const 0)
-      let st := cs.foldl (fun (acc : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin × NoCompiler.ISA.RV64.Rel.Dag.Lin) (c : Word) =>
+      let st := cs.foldl (fun (acc : DS × NoCompiler.Rel.Dag.Lin × NoCompiler.Rel.Dag.Lin) (c : Word) =>
         (acc.1, acc.2.1.add (.const (c >>> n)), acc.2.2.add (.const (c &&& BitVec.ofNat 64 (2 ^ n - 1)))))
         st
       let (d3, lh) := nSrl B rules fu st.1 st.2.2 n
@@ -372,7 +373,7 @@ def split (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.
       | none => mkAtom B ds (.sh .srli x n)
 
 /-- `x & m`, `m` a constant. -/
-def nAnd (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Rel.Dag.Lin → NoCompiler.ISA.RV64.Rel.Dag.Lin → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def nAnd (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.Rel.Dag.Lin → NoCompiler.Rel.Dag.Lin → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, x, m => mkAtom B ds (ordered .and x m)
   | fu + 1, ds, x, m =>
     if x.isConst && m.isConst then (ds, .const (x.c &&& m.c)) else
@@ -387,15 +388,15 @@ def nAnd (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.R
         let cs := cwords x
         if 2 ≤ es.length + cs.length ∧ (es.any (bigElem ds.tab n) ∨ cs.any fun c => decide (m.c.toNat < c.toNat)) ∧
             (es.length + cs.length) * 2 ^ n < 2 ^ 64 then
-          let st := es.foldl (fun (acc : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin) p =>
+          let st := es.foldl (fun (acc : DS × NoCompiler.Rel.Dag.Lin) p =>
             let (d1, lo) := nAnd B rules fu acc.1 ⟨0, [p]⟩ m
             (d1, acc.2.add lo)) (ds, .const 0)
-          let low := cs.foldl (fun (acc : NoCompiler.ISA.RV64.Rel.Dag.Lin) (c : Word) => acc.add (.const (c &&& m.c))) st.2
+          let low := cs.foldl (fun (acc : NoCompiler.Rel.Dag.Lin) (c : Word) => acc.add (.const (c &&& m.c))) st.2
           mkAtom B st.1 (ordered .and low m)
         else nOp B rules fu ds .and x m
 
 /-- `x | y`: `x + y` when the bits are disjoint. -/
-def nOr (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Rel.Dag.Lin → NoCompiler.ISA.RV64.Rel.Dag.Lin → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def nOr (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.Rel.Dag.Lin → NoCompiler.Rel.Dag.Lin → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, x, y => mkAtom B ds (ordered .or x y)
   | fu + 1, ds, x, y =>
     if x.isConst && y.isConst then (ds, .const (x.c ||| y.c)) else
@@ -403,7 +404,7 @@ def nOr (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Re
     else nOp B rules fu ds .or x y
 
 /-- Another two-operand operation: a rule's rewrite, or the atom. -/
-def nOp (B : Inputs) (rules : List Rule) : Nat → DS → ROp → NoCompiler.ISA.RV64.Rel.Dag.Lin → NoCompiler.ISA.RV64.Rel.Dag.Lin → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def nOp (B : Inputs) (rules : List Rule) : Nat → DS → ROp → NoCompiler.Rel.Dag.Lin → NoCompiler.Rel.Dag.Lin → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, op, x, y => mkAtom B ds (if commutes op then ordered op x y else .rop op x y)
   | fu + 1, ds, op, x, y =>
     match applyRules B rules fu ds (.op op (.var 0) (.var 1)) [x, y] with
@@ -411,7 +412,7 @@ def nOp (B : Inputs) (rules : List Rule) : Nat → DS → ROp → NoCompiler.ISA
     | none => mkAtom B ds (if commutes op then ordered op x y else .rop op x y)
 
 /-- A bound of a value: of its linear form, or (a split shift, re-checked) `bx >> n`. -/
-def bound (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.Rel.Dag.Lin → Nat
+def bound (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.Rel.Dag.Lin → Nat
   | 0, ds, x => linBound ds.tab x
   | fu + 1, ds, x =>
     match ds.splits[reprStr x]? with
@@ -423,7 +424,7 @@ def bound (B : Inputs) (rules : List Rule) : Nat → DS → NoCompiler.ISA.RV64.
     | none => linBound ds.tab x
 
 /-- The first rule that applies to `head` with operands `args`, rewritten. -/
-def applyRules (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List NoCompiler.ISA.RV64.Rel.Dag.Lin → Option (DS × NoCompiler.ISA.RV64.Rel.Dag.Lin)
+def applyRules (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List NoCompiler.Rel.Dag.Lin → Option (DS × NoCompiler.Rel.Dag.Lin)
   | 0, _, _, _ => none
   | fu + 1, ds, head, args =>
     match pickRule ds.tab rules head args with
@@ -431,7 +432,7 @@ def applyRules (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List No
     | none => none
 
 /-- Build a pattern's value, normalized. -/
-def build (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List (Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin) → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def build (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List (Nat × NoCompiler.Rel.Dag.Lin) → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, p, env => buildRaw B ds p env
   | fu + 1, ds, p, env =>
     match p with
@@ -457,7 +458,7 @@ def build (B : Inputs) (rules : List Rule) : Nat → DS → Pat → List (Nat ×
       nSrl B rules fu d1 x n
 
 /-- A register-register operation. -/
-def nRop (B : Inputs) (rules : List Rule) : Nat → DS → ROp → NoCompiler.ISA.RV64.Rel.Dag.Lin → NoCompiler.ISA.RV64.Rel.Dag.Lin → DS × NoCompiler.ISA.RV64.Rel.Dag.Lin
+def nRop (B : Inputs) (rules : List Rule) : Nat → DS → ROp → NoCompiler.Rel.Dag.Lin → NoCompiler.Rel.Dag.Lin → DS × NoCompiler.Rel.Dag.Lin
   | 0, ds, op, x, y => mkAtom B ds (.rop op x y)
   | fu + 1, ds, op, x, y =>
     if x.isConst && y.isConst then (ds, .const (evalR op x.c y.c)) else
@@ -483,10 +484,10 @@ end
 
 /-! ## Memory -/
 
-def misses (T : Tab) (R : List NoCompiler.ISA.RV64.Rel.Dag.Region) (a : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n : Nat) (b : NoCompiler.ISA.RV64.Rel.Dag.Lin) (w : Nat) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Dag.missesWith (entryAt T) R a n b w
+def misses (T : Tab) (R : List NoCompiler.Rel.Dag.Region) (a : NoCompiler.Rel.Dag.Lin) (n : Nat) (b : NoCompiler.Rel.Dag.Lin) (w : Nat) : Bool :=
+  NoCompiler.Rel.Dag.missesWith (entryAt T) R a n b w
 
-def dLoad (B : Inputs) (ds : DS) (R : List NoCompiler.ISA.RV64.Rel.Dag.Region) (op : LdOp) (a : NoCompiler.ISA.RV64.Rel.Dag.Lin) : List (NoCompiler.ISA.RV64.Rel.Dag.Lin × Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin) → Option (DS × NoCompiler.ISA.RV64.Rel.Dag.Lin)
+def dLoad (B : Inputs) (ds : DS) (R : List NoCompiler.Rel.Dag.Region) (op : LdOp) (a : NoCompiler.Rel.Dag.Lin) : List (NoCompiler.Rel.Dag.Lin × Nat × NoCompiler.Rel.Dag.Lin) → Option (DS × NoCompiler.Rel.Dag.Lin)
   | [] => some (mkAtom B ds (.init op a))
   | (b, w, x) :: rest =>
     if a == b && w == 8 && op == .ld then some (ds, x)
@@ -498,10 +499,10 @@ def dLoad (B : Inputs) (ds : DS) (R : List NoCompiler.ISA.RV64.Rel.Dag.Region) (
 structure Ctx where
   B : Inputs
   rules : List Rule
-  R : List NoCompiler.ISA.RV64.Rel.Dag.Region
+  R : List NoCompiler.Rel.Dag.Region
   fuel : Nat
 
-def dSh (C : Ctx) (ds : DS) (op : ShOp) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n : Nat) : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def dSh (C : Ctx) (ds : DS) (op : ShOp) (x : NoCompiler.Rel.Dag.Lin) (n : Nat) : DS × NoCompiler.Rel.Dag.Lin :=
   if x.isConst then (ds, .const (evalSh op x.c n)) else
   match op with
   | .slli => (ds, x.scale (BitVec.twoPow 64 n))
@@ -509,7 +510,7 @@ def dSh (C : Ctx) (ds : DS) (op : ShOp) (x : NoCompiler.ISA.RV64.Rel.Dag.Lin) (n
   | op => mkAtom C.B ds (.sh op x n)
 
 /-- A 32-bit operation: folded on constants. -/
-def rwopN (B : Inputs) (ds : DS) (op : RWOp) (x y : NoCompiler.ISA.RV64.Rel.Dag.Lin) : DS × NoCompiler.ISA.RV64.Rel.Dag.Lin :=
+def rwopN (B : Inputs) (ds : DS) (op : RWOp) (x y : NoCompiler.Rel.Dag.Lin) : DS × NoCompiler.Rel.Dag.Lin :=
   if x.isConst && y.isConst then (ds, .const (evalRW op x.c y.c)) else mkAtom B ds (.rwop op x y)
 
 def dStep (C : Ctx) (ds : DS) (pc : Word) (σ : DSide) : Instr → Option (DS × DSide)
@@ -564,7 +565,7 @@ structure DagCertN where
   outs : List Reg
   zone : Nat
   /-- Regions the precondition declares pairwise disjoint (buffers, the stack). -/
-  regions : List NoCompiler.ISA.RV64.Rel.Dag.Region
+  regions : List NoCompiler.Rel.Dag.Region
   /-- Input bounds the precondition states. -/
   inputs : Inputs := []
   rules : List Rule := []
@@ -574,20 +575,20 @@ structure DagCertN where
 
 def DagCertN.ctx (C : DagCertN) : Ctx := ⟨C.inputs, C.rules, C.regions, C.depth⟩
 
-def outside (T : Tab) (zone : Nat) (st : List (NoCompiler.ISA.RV64.Rel.Dag.Lin × Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin)) : List (NoCompiler.ISA.RV64.Rel.Dag.Lin × Nat × NoCompiler.ISA.RV64.Rel.Dag.Lin) :=
+def outside (T : Tab) (zone : Nat) (st : List (NoCompiler.Rel.Dag.Lin × Nat × NoCompiler.Rel.Dag.Lin)) : List (NoCompiler.Rel.Dag.Lin × Nat × NoCompiler.Rel.Dag.Lin) :=
   st.filter fun (a, w, _) =>
     match baseOf T a with
     | some (2, k) => !decide ((k + BitVec.ofNat 64 zone).toNat + w ≤ zone)
     | _ => true
 
-def entryDS : DS × (Nat → NoCompiler.ISA.RV64.Rel.Dag.Lin) :=
-  (List.range 32).foldl (fun (acc : DS × (Nat → NoCompiler.ISA.RV64.Rel.Dag.Lin)) r =>
+def entryDS : DS × (Nat → NoCompiler.Rel.Dag.Lin) :=
+  (List.range 32).foldl (fun (acc : DS × (Nat → NoCompiler.Rel.Dag.Lin)) r =>
     let (ds', i) := intern [] acc.1 (.entry r)
-    (ds', fun q => if q = r then NoCompiler.ISA.RV64.Rel.Dag.Lin.atom i else acc.2 q)) ({}, fun _ => .const 0)
+    (ds', fun q => if q = r then NoCompiler.Rel.Dag.Lin.atom i else acc.2 q)) ({}, fun _ => .const 0)
 
 def entryRa : Nat := (intern [] entryDS.1 (.entry 1)).2
 
-def entryOk (T : Tab) (regs : Nat → NoCompiler.ISA.RV64.Rel.Dag.Lin) (ira : Nat) : Bool :=
+def entryOk (T : Tab) (regs : Nat → NoCompiler.Rel.Dag.Lin) (ira : Nat) : Bool :=
   (T[ira]?.map (·.1)) == some (.entry 1) && (List.range 32).all fun r => r == 0 ||
     match (regs r).t with
     | [(i, k)] => ((regs r).c == 0 && k == 1) && (T[i]?.map (·.1)) == some (.entry r)

@@ -294,6 +294,15 @@ def Protected (c : Code) (P : Perm) : Prop := ∀ x, P.writable x → ¬ c.mem x
 
 export Machine (mod_pow_succ_256 readLE_writeLE_same writeLE_other readLE_congr add_ofNat_add add_ofNat_sub)
 
+theorem read64_writeLE_same (m : Word → Byte) (a : Word) (v : Word) :
+    read64 (writeLE m a v.toNat 8) a = v := by
+  unfold read64
+  rw [readLE_writeLE_same m a v.toNat (by omega)]
+  apply BitVec.eq_of_toNat_eq
+  have h64 : (256 : Nat) ^ 8 = 2 ^ 64 := rfl
+  rw [BitVec.toNat_ofNat, h64, Nat.mod_mod, Nat.mod_eq_of_lt v.isLt]
+
+
 theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a).toNat - 1 := by
   have : x - a ≠ 0 := by intro h'; exact h (by bv_omega)
   have h0 : (x - a).toNat ≠ 0 := fun h' => this (BitVec.eq_of_toNat_eq (by simpa using h'))

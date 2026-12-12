@@ -1,6 +1,4 @@
 import NoCompiler.ISA.AArch64.Rel.DagStep
-import NoCompiler.ISA.RV64.Rel.Composition.RegionPair
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 # Runs and the theorem of the AArch64 shared-graph checker (`dagA_sound`)
@@ -13,8 +11,7 @@ store went (`memAgree_sound`).
 -/
 namespace NoCompiler.A64.Rel.Dag
 open NoCompiler NoCompiler.Rel Arm64
-open NoCompiler.ISA.RV64.Rel.Dag (Lin insT sumT carryW wrOf memOf eval_const eval_atom eval_add eval_scale
-  eval_sub eval_isConst)
+open NoCompiler.Rel.Dag (eval_const eval_atom eval_add eval_scale eval_sub Lin insT sumT carryW wrOf memOf eval_isConst)
 
 /-- At the return: the pc is the entry's x30, the registers and memory are the side's. -/
 def FinalOk (V : Nat → Word) (s0 : Arm64.State) (σ : ASide) (sf : Arm64.State) : Prop :=
@@ -224,7 +221,7 @@ theorem memOf_outside (zone : Nat) (m : Mem) {x : Word} (hx : ¬ (Spec.stackRegi
     simp only [outside, List.filter_cons]
     split
     · simp only [memOf]
-      exact NoCompiler.ISA.RV64.Rel.Dag.writeLE_congr ih _ _ _
+      exact NoCompiler.Rel.Dag.writeLE_congr ih _ _ _
     · rename_i hk
       simp only [memOf]
       rw [writeLE_other]
@@ -237,7 +234,7 @@ theorem memOf_outside (zone : Nat) (m : Mem) {x : Word} (hx : ¬ (Spec.stackRegi
           rw [ea]
           have hsp : eOf s0 31 = A64.reg s0 Reg.sp := by
             rw [eOf_eq s0 hw hR 31 (by decide)]; rfl
-          rw [hsp, NoCompiler.ISA.RV64.Rel.Dag.stack_diff x (A64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
+          rw [hsp, NoCompiler.Rel.Dag.stack_diff x (A64.reg s0 Reg.sp) k (BitVec.ofNat 64 zone),
             BitVec.toNat_sub]
           have h1 := (x - (A64.reg s0 Reg.sp - BitVec.ofNat 64 zone)).isLt
           have h2 := (k + BitVec.ofNat 64 zone).isLt
@@ -397,7 +394,7 @@ theorem dagA_sound_independentMemory {cL cR : Code} {DL DR : Dom} {eL eR : Word}
     change memOf _ σR.stores (mOf s) x = memOf _ σR.stores (mOf t) x
     induction σR.stores with
     | nil => exact initial
-    | cons store rest ih => exact NoCompiler.ISA.RV64.Rel.Dag.writeLE_congr ih _ _ _
+    | cons store rest ih => exact NoCompiler.Rel.Dag.writeLE_congr ih _ _ _
 
 /-- **Soundness of the AArch64 shared-graph checker on a common entry.** -/
 theorem dagA_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGCert}
@@ -422,7 +419,7 @@ theorem dagA_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGCert}
 
 /-- Check only the scalar dependencies of an observation. A load may
 use a different base address in each concrete interpretation. -/
-def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) :
+def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : NoCompiler.Rel.Dag.ReadWindows) :
     Nat → Nat → Bool
   | 0, _ => false
   | fuel+1, i =>
@@ -432,13 +429,13 @@ def atomAgrees (T : Array Atom) (scalarRegs : List Nat) (windows : NoCompiler.IS
     | some (.init op addr) =>
       match baseOf T addr with
       | none => false
-      | some (base, offset) => NoCompiler.ISA.RV64.Rel.RegionPair.windowFits windows base offset op
+      | some (base, offset) => NoCompiler.Rel.Dag.windowFits windows base offset op
     | some a => a.refs.all (atomAgrees T scalarRegs windows fuel)
 
 /-- Reuse the AArch64 DAG checker for region-relative reads. Writes to
 each side's private stack may differ. Other writes are rejected. -/
 def dagCheckARegions (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom)
-    (eR : Word) (C : DAGCert) (scalarRegs : List Nat) (windows : NoCompiler.ISA.RV64.Rel.RegionPair.ReadWindows) : Bool :=
+    (eR : Word) (C : DAGCert) (scalarRegs : List Nat) (windows : NoCompiler.Rel.Dag.ReadWindows) : Bool :=
   dagCheckA cL DL eL cR DR eR C &&
     match dagRunA cL DL eL cR DR eR C false with
     | none => false

@@ -7,14 +7,6 @@ outside a region, and arrays of words.
 namespace NoCompiler
 
 
-theorem read64_writeLE_same (m : Word → Byte) (a : Word) (v : Word) :
-    read64 (writeLE m a v.toNat 8) a = v := by
-  unfold read64
-  rw [readLE_writeLE_same m a v.toNat (by omega)]
-  apply BitVec.eq_of_toNat_eq
-  have h64 : (256 : Nat) ^ 8 = 2 ^ 64 := rfl
-  rw [BitVec.toNat_ofNat, h64, Nat.mod_mod, Nat.mod_eq_of_lt v.isLt]
-
 /-- A store to one region leaves memory outside it alone. -/
 theorem writeLE_of_not_mem {r : Region} {m : Word → Byte} {b : Word} {v n : Nat} {x : Word}
     (hc : r.covers b n) (hx : ¬ r.mem x) : writeLE m b v n x = m x :=
