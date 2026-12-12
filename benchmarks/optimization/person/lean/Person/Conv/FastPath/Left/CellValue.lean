@@ -1,13 +1,43 @@
-import Person.Conv.FastPath.Left.CellFinish
+import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Left.Accumulator
 import Person.Conv.Arithmetic.Below
 import Person.Conv.Arithmetic.LeftVisit
+import NoCompiler.Rel.Checker.Gen.Sound
+import NoCompiler.Rel.Symbolic.Agree
 
-/-! L's out byte at a visit, from the sum jump's result and the head's facts (as words): the finish
+/-! L's out byte at a visit over requant's contract (`vLU`, the finish `finTU` at L's operands
+`σL`), from the sum jump's result and the head's facts (as words): `valLU_core`, the finish `finU`
 of channel `oc` on `accL` over the head memory `m` (which agrees with `ρ`'s memory below the
 output). -/
 namespace Person.ConvNest
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+
+theorem σL_isW : ∀ i t, σL i = some t → isWT t = true := by
+  intro i t h
+  unfold σL at h
+  split at h
+  · cases h; rfl
+  · split at h
+    · cases h; rfl
+    · split at h
+      · cases h; rfl
+      · split at h
+        · cases h; rfl
+        · cases h
+
+/-- L's atom for channel `oc`'s word of the array in register `b`. -/
+def atomL (b : Nat) : Tm := .ld .lw (.mvar 1) (.rop .sh2add (.var 35) (.var b))
+
+/-- An operand: L's load at the head reads what `m` holds there. -/
+theorem atomL_W {ρ : Env} {w0 : Nat → Word} {m : Word → Byte} {oc : Nat} (b : Nat)
+    (hoc : ρ.w 35 = BitVec.ofNat 64 oc) (hb : ρ.w b = w0 b)
+    (hm : ∀ i, i < 4 → ρ.m 1 (evalR .sh2add (BitVec.ofNat 64 oc) (w0 b) + BitVec.ofNat 64 i) =
+      m (evalR .sh2add (BitVec.ofNat 64 oc) (w0 b) + BitVec.ofNat 64 i)) :
+    (atomL b).W ρ = (opT oc (w0 b)).W (mEnv m) := by
+  simp only [atomL, opT, Tm.W, Tm.eval, mEnv, V.W_w, V.M_m]
+  rw [hoc, hb]
+  simp only [loadVal]
+  rw [readLE_congr 4 _ hm]
 
 theorem rm_word (a b c d : Word) :
     (a * b + c) * d = BitVec.ofNat 64 ((a.toNat * b.toNat + c.toNat) * d.toNat) := by
@@ -57,7 +87,47 @@ theorem atom_m (hw : ∀ i, i < 32 → ρ.w i = w0 i) {b : Nat} (hb32 : b < 32)
   obtain ⟨-, hlt⟩ := NestArith.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)
   exact hm _ (by rw [(NestArith.below h1 h2 (k := 4 * (ρ.w 35).toNat + i) (by rw [h4]; omega)).1]; omega)
 
-theorem valL_core {J : SumSpec} {oA : Rel.Side} (hw : ∀ i, i < 32 → ρ.w i = w0 i)
+
+end
+
+
+end Person.ConvNest
+
+namespace Person.Fast
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder Person.ConvCmp
+open Person.ConvNest
+
+/-- L's out byte at a visit. -/
+def vLU : Tm := substUsing σL (fun _ => none) finTU
+
+theorem vLU_W {ρ : Env} {w0 : Nat → Word} {m : Word → Byte} {oc : Nat} {a : BitVec 32}
+    (hu : ρ.u = uq) (hw : ∀ i, i < 32 → ρ.w i = w0 i) (hs : ρ.w (fb 0) = a.signExtend 64)
+    (h1 : (atomL 11).W ρ = (opT oc (w0 11)).W (mEnv m))
+    (h2 : (atomL 12).W ρ = (opT oc (w0 12)).W (mEnv m))
+    (h3 : (atomL 17).W ρ = (opT oc (w0 17)).W (mEnv m)) :
+    vLU.W ρ = finTU.W (finEnvU w0 m oc a) := by
+  have e : vLU.W ρ = finTU.W (ρ.cutUsing σL fun _ => none) := by
+    unfold vLU Tm.W
+    rw [substUsing_eval' ρ σL_isW (fun _ _ h => by cases h)]
+  rw [e]
+  apply finTU_W (by simpa [Env.cutUsing] using hu)
+  intro i hi
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+  rcases hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [Env.cutUsing, σL, finEnvU, finEnv] <;> simp (config := { decide := true })
+  · exact hw 10 (by omega)
+  · exact hw 13 (by omega)
+  · exact hw 15 (by omega)
+  · exact hw 17 (by omega)
+  · exact hs
+  · exact h1
+  · exact h2
+  · exact h3
+
+section
+variable {ρ : Env} {w0 : Nat → Word} {m : Word → Byte}
+
+theorem valLU_core {J : SumSpec} {oA : Rel.Side} (hu : ρ.u = uq) (hw : ∀ i, i < 32 → ρ.w i = w0 i)
     (hJ : ρ.w (fb 0) = J.rhs oA ρ)
     (hg : J.g = gL) (hN : J.N = .var 36) (hk : J.k = 32) (ha : J.a = 33) (hw32 : J.w32 = true)
     (hpin : ∀ q ∈ tgL, (J.bEnv oA ρ).w q.1 = q.2.W ρ)
@@ -71,7 +141,7 @@ theorem valL_core {J : SumSpec} {oA : Rel.Side} (hw : ∀ i, i < 32 → ρ.w i =
     (hMU1 : ρ.w 11 ≤ ρ.w 11 + 4 * ρ.w 30) (hMU2 : ρ.w 11 + 4 * ρ.w 30 ≤ ρ.w 29)
     (hSH1 : ρ.w 12 ≤ ρ.w 12 + 4 * ρ.w 30) (hSH2 : ρ.w 12 + 4 * ρ.w 30 ≤ ρ.w 29)
     (hBI1 : ρ.w 17 ≤ ρ.w 17 + 4 * ρ.w 30) (hBI2 : ρ.w 17 + 4 * ρ.w 30 ≤ ρ.w 29) :
-    (vL.W ρ).setWidth 8 = finL w0 m (ρ.w 35).toNat
+    (vLU.W ρ).setWidth 8 = finU w0 m (ρ.w 35).toNat
       (accL (ρ.w 31).toNat (fW m (ρ.w 16) (ρ.w 31).toNat (ρ.w 35).toNat)
         (xIn m (ρ.w 14) (ρ.w 31).toNat ((ρ.w 33).toNat * (ρ.w 4).toNat + (ρ.w 34).toNat))) := by
   have pin := fun i t (h : (i, t) ∈ tgL) => hpin (i, t) h
@@ -105,11 +175,11 @@ theorem valL_core {J : SumSpec} {oA : Rel.Side} (hw : ∀ i, i < 32 → ρ.w i =
       obtain ⟨he, hlt⟩ := NestArith.below hFL1 hFL2 hk
       rw [hmJ _ (by omega), hm _ (by omega)])
   rw [← hJ] at hacc
-  have hv := vL_W (w0 := w0) (m := m) (oc := (ρ.w 35).toNat) hw hacc
+  have hv := vLU_W (w0 := w0) hu (m := m) (oc := (ρ.w 35).toNat) hw hacc
     (atom_m hw (by omega) hm hoc hOD hMU1 hMU2) (atom_m hw (by omega) hm hoc hOD hSH1 hSH2)
     (atom_m hw (by omega) hm hoc hOD hBI1 hBI2)
   rw [hv]; rfl
 
 end
 
-end Person.ConvNest
+end Person.Fast

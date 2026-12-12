@@ -1,5 +1,5 @@
 import PersonScan.DisjointNestRuleP
-import Person.Conv.Arithmetic.FinishContract
+import Person.Conv.Arithmetic.Finish
 
 /-! The `cell` argument of `disjoint_nest_of_visitsP`, for any models that
 imply the closed-form output byte `convByte` at the visited cells.

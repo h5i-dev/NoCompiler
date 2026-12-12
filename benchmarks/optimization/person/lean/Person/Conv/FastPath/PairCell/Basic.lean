@@ -1,6 +1,6 @@
 import Person.Conv.FastPath.Body
 import Person.Conv.FastPath.CandidateBody
-import Person.Conv.Arithmetic.FinishContract
+import Person.Conv.Arithmetic.Finish
 
 /-! Local comparison for one pair at the final image's machine-code addresses. -/
 

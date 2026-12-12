@@ -1,5 +1,5 @@
 import Person.Conv.FastPath.Right.Check
-import Person.Conv.Arithmetic.FinishContract
+import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Compare
 import Lean.Elab.Tactic.BVDecide
 

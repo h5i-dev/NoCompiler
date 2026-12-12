@@ -2,7 +2,7 @@ import Person.Conv.FastPath.PairCell.DisjointFrame
 import Person.Conv.FastPath.Right.OutputZoneRows
 import Person.Conv.FastPath.PairCell.Basic
 import Person.Conv.FastPath.Left.PairCellPins
-import Person.Conv.FastPath.Left.CellValueContract
+import Person.Conv.FastPath.Left.CellValue
 import Person.Conv.FastPath.PairCell.Finish
 import Person.Conv.FastPath.Right.Segment
 import Person.Conv.FastPath.Reorder.Replay
@@ -10,7 +10,6 @@ import Person.Conv.FastPath.Summary
 import Person.Conv.FastPath.Left.VisitTable
 import Person.Conv.FastPath.Right.VisitTable
 import Person.Conv.FastPath.Left.HeadWords
-import Person.Conv.FastPath.Left.CellValue
 import Person.Conv.FastPath.Folds
 import Person.Conv.FastPath.Reorder.Links
 import NoCompiler.Rel.Reorder.Value

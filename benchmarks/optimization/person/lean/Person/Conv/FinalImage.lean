@@ -1,7 +1,7 @@
 import Person.Conv.Code
 import Person.Program.Replacement.HotImage
 import Person.Requant.Shared
-import Person.Conv.FastPath.Left.Finish
+import Person.Conv.Arithmetic.Finish
 import Person.Conv.FastPath.Left.SpecFacts
 import Person.Generated.Typed.ConvOriginal
 
@@ -106,7 +106,6 @@ theorem callL :
 
 abbrev σL : Typed.Sig := NoCompiler.Typed.Export.conv_orig_rq_typed.sig_conv_orig
 
-abbrev fin := Person.ConvNest.finL
 abbrev D8 := Person.ConvNest.D8L
 
 end Person.ConvFinal
