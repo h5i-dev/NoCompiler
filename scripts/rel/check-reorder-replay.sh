@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Check a Rust-generated value certificate against an actual RV64 image.
+# End-to-end check of `nocompiler-rel cert explore --emit replay` on a 4-instruction RV64 pair
+# (each side stores 7 through a0): the emitted replay data for L and R is wrapped in one Lean
+# file whose theorems state that both sides write 7. Run by hand (no CI job calls it); needs
+# clang/ld.lld for riscv64 and nc-lean (run as `nc-lean -t 45`). Both phases print their time.
+#
+#   scripts/rel/check-reorder-replay.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
