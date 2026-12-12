@@ -45,7 +45,7 @@ structure ArraysOutsideZone (w : Nat → Word) : Prop where
   channels : (w 30).toNat ≤ 256
   depth : (w 31).toNat ≤ 256
   zone : ∀ i k size, (i, k, size) ∈ OperandGapFacts.sources →
-    ∀ y, (y - w k).toNat < (size.W (env0 w)).toNat → ¬ L.Z Lowered.isa w y
+    ∀ y, (y - w k).toNat < (size.W (env0 w)).toNat → ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w y
 
 private theorem bsum_congr' {n : Nat} : ∀ (k : Nat) {g g' : Nat → BitVec n},
     (∀ t, t < k → g t = g' t) → bsum k g = bsum k g'
@@ -104,7 +104,7 @@ theorem len_eq : C.len = .rop .mul (.rop .mul (.var 3) (.var 4)) (.var 30) := by
 theorem source_agree {w : Nat → Word} {m m' : Word → Byte}
     (gaps : ∀ f ∈ OperandGapFacts.facts, f.B (env0 w) = true) (arrays : ArraysOutsideZone w)
     (agree : ∀ y, ¬ (y - C.out.W (env0 w)).toNat < (C.len.W (env0 w)).toNat →
-      ¬ L.Z Lowered.isa w y → m y = m' y)
+      ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w y → m y = m' y)
     {i k : Nat} {size : Tm} (source : (i, k, size) ∈ OperandGapFacts.sources)
     {y : Word} (inside : (y - w k).toNat < (size.W (env0 w)).toNat) : m y = m' y := by
   apply agree y _ (arrays.zone i k size source y inside)
@@ -117,7 +117,7 @@ theorem source_agree {w : Nat → Word} {m m' : Word → Byte}
 theorem convByte_congr {w : Nat → Word} {m m' : Word → Byte}
     (gaps : ∀ f ∈ OperandGapFacts.facts, f.B (env0 w) = true) (arrays : ArraysOutsideZone w)
     (agree : ∀ y, ¬ (y - C.out.W (env0 w)).toNat < (C.len.W (env0 w)).toNat →
-      ¬ L.Z Lowered.isa w y → m y = m' y)
+      ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w y → m y = m' y)
     {i : Nat} (hi : i < (w 3).toNat * (w 4).toNat * (w 30).toNat) :
     convByte w m i = convByte w m' i := by
   have hH := arrays.height
@@ -197,7 +197,7 @@ theorem convByte_congr {w : Nat → Word} {m m' : Word → Byte}
 
 /-- The left cut carries the operand gap facts at the entry words. -/
 theorem gaps_of_left {w : Nat → Word} {N k : Nat} {u : State}
-    (inv : L.Inv M Lowered.isa w N k u) : ∀ f ∈ OperandGapFacts.facts, f.B (env0 w) = true := by
+    (inv : L.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w N k u) : ∀ f ∈ OperandGapFacts.facts, f.B (env0 w) = true := by
   obtain ⟨ρ, cut, _, _, regs, _⟩ := inv
   have facts := cut.2.2.2.2.2.2.2.2.2.2
   have sub : OperandGapFacts.facts.all (L.C.facts.contains ·) = true := by decide +kernel
@@ -215,12 +215,12 @@ theorem disjoint_cell {w : Nat → Word} {NL NR : Nat}
     ∀ i j u u' v v' x, a.Inv i u → b.Inv j v → a.Seg i u u' → b.Seg j v v' →
       x ∈ a.addrs u → x ∈ b.addrs v →
       (∀ y, ¬ (y - C.out.W (env0 w)).toNat < (C.len.W (env0 w)).toNat →
-        ¬ L.Z Lowered.isa w y → u.mem y = v.mem y) →
+        ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w y → u.mem y = v.mem y) →
       u.mem x = v.mem x → u'.mem x = v'.mem x := by
   intro a b i j u u' v v' x invU _ segU segV atU atV agree _
   have left := hL u u' segU.2.2 x atU
   have right := hR v v' segV.2.2 x atV
-  have inside := spec_inside_at (Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
+  have inside := spec_inside_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
     (by decide +kernel) DisjointLeftVisit.visit_checked w invU.1 x atU
   have len : (C.len.W (env0 w)).toNat = (w 3).toNat * (w 4).toNat * (w 30).toNat := by
     rw [len_eq]

@@ -1,4 +1,5 @@
 import Person.Conv.Fallback.FastRequant
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel at the function level, both branches
 
@@ -29,8 +30,8 @@ Remaining named hypotheses:
 set_option maxRecDepth 100000
 
 namespace Person.ConvFn
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
+open NoCompiler.Shared NoCompiler.Rel.Replacement
 open Person.ConvHot (Drc ec Dc Dq)
 open Person.ConvFinal (cLc cRcF)
 open Person.ConvGuard (codeI DI eI codeA DA eA certAlI guard_false_img stepA codeA_run Hyp Guard)

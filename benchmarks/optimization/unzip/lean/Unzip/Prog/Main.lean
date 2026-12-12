@@ -5,15 +5,15 @@ import Unzip.Prog.CtxK
 /-!
 # unzip's `.text`: the patched program against the original
 
-`Ctx.relSim` turns the kernel-checked table (`allOk`) and the regions (`Region.lean`: crc32's
+`NoCompiler.Rel.Replacement.Ctx.relSim` turns the kernel-checked table (`allOk`) and the regions (`Region.lean`: crc32's
 entry and loop, the bitfield moves whose destination may differ) into a `RelSim` of the two
 programs.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace
+open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
 
 /-- **Every row checked.** -/
-theorem rowsOk : Ctx.RowsOk C cWL cWR regs := rowsOk_of_segsC allOk
+theorem rowsOk : NoCompiler.Rel.Replacement.Ctx.RowsOk C cWL cWR regs := rowsOk_of_segsC allOk
 
 open NoCompiler.Unzip
 open NoCompiler.A64.Lower (view)
@@ -22,7 +22,7 @@ attribute [local instance] IsaLowering.decR
 
 theorem cov_dom {q : Word} (h : C.cov q = true) : inText q = true := by
   have := rowsOk q h
-  simp only [Ctx.rowOk, Bool.and_eq_true] at this
+  simp only [NoCompiler.Rel.Replacement.Ctx.rowOk, Bool.and_eq_true] at this
   exact this.1.1
 
 theorem lookup_out {l : List (Word × Nat)} (hl : l.all (fun p => inText p.1) = true) {q : Word}
@@ -48,7 +48,7 @@ theorem agr_out {q : Word} (h : inText q = false) : C.agr q = dec x9x10 := by
     cases e : C.cov q
     · rfl
     · rw [cov_dom e] at h; cases h
-  simp only [C, SegTable.cert, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hc ⊢
+  simp only [C, NoCompiler.Rel.Replacement.SegTable.cert, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at hc ⊢
   rw [hc]
   show dec ((bfMask.lookup q).getD x9x10) = dec x9x10
   rw [lookup_out bfMask_text h]
@@ -83,9 +83,9 @@ theorem prog_relSim (G : Arm64.State → Prop) (hc : Closed G) (h : Hyps G) :
     (by intro x vs f a; cases x <;> first | exact Nat.zero_le _ | exact Nat.le_refl _)
 
 /-- The patched program is deterministic. -/
-theorem detR : Det SWR inR := fun _ _ _ _ ha hb => Ctx.step_det ha hb
+theorem detR : Det SWR inR := fun _ _ _ _ ha hb => NoCompiler.Rel.Replacement.Ctx.step_det ha hb
 
-theorem row_main : Ctx.okPt C 0x21b404#64 = true ∧ T.row 0x21b404#64 = some 1536 := by
+theorem row_main : NoCompiler.Rel.Replacement.Ctx.okPt C 0x21b404#64 = true ∧ T.row 0x21b404#64 = some 1536 := by
   decide +kernel
 
 /-- The start: `main` entered (from libc) in both processes, the same state but crc32's bytes. -/
@@ -96,7 +96,7 @@ theorem rel_start {l0 : Arm64.State} {m : Arm64.Memory} (hpc : l0.pc = 0x21b404#
     refine ⟨fun _ _ => rfl, fun _ _ => rfl, fun a ha => (hm.bytes a ha).symm, rfl, ?_⟩
     simp only [view, hm.perms]
   · intro _
-    change Ctx.okPt C l0.pc = true ∧ _
+    change NoCompiler.Rel.Replacement.Ctx.okPt C l0.pc = true ∧ _
     rw [hpc]
     refine ⟨row_main.1, fun _ => ⟨?_, ?_⟩⟩
     · intro rv hrv; change rv ∈ C.kv l0.pc at hrv; rw [hpc, kv_main] at hrv; cases hrv

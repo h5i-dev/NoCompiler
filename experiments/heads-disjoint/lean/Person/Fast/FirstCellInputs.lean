@@ -8,7 +8,7 @@ namespace Person.Fast.FirstCellInputs
 open NoCompiler NoCompiler.Rel NoCompiler.Shared NoCompiler.Typed
 open Person.ConvGuard (H W D OD outP biasP r32)
 open Person.ConvCandPre (σL)
-open ReplaceCongrRV64 (AgZ)
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 
 def blockWordsOf (reg : Nat → Word) (height width depth channels : Nat)
     (p44 p28 p40 bias output : Word) : Nat → Word

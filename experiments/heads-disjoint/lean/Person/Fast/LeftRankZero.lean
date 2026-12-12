@@ -1,10 +1,11 @@
 import Person.Conv.FastPath.Prelude.Heads
 import Person.Generated.Replay.Certificate
+open NoCompiler.ISA.RV64.Rel
 
 /-! Identify the original loop's rank directly from the accepted ELF
 replay at 0x8d69c. Alternative cuts remain explicit. -/
 namespace Person.Fast.LeftRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cLc)
 open Person.ConvHot (Drc)
@@ -59,12 +60,12 @@ private theorem concreteCuts : Heads.leftOutputs.all (fun o =>
 has rank zero, without constructing a second symbolic exploration. -/
 theorem prefix_rank {s sf : State} {n : Nat}
     (pc : s.pc = 0x8d3e8) (live : s.exit = none) (link : aligned (s.reg 1) 4)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s sf) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, ((∃ cut ∈ LPrelude.cuts, u.pc = cut.1) ∧
       (u.pc = 0x8d69c →
         ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0)) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   have rep := Gen.entrySide_rep (M := mach cLc) 1 s LPrelude.entry pc live trivial
   refine applyPlan PersonFinalMatches.left leftPlan rep link ?_ run ?_
   · intro f hf

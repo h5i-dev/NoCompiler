@@ -1,7 +1,7 @@
 import Person.Program.Runtime.TLS.Continuation
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 
 /-- Replay the instructions after a successful set_tid_address reply
 until the next syscall. -/
@@ -27,10 +27,10 @@ theorem robust_profile (candidate : Bool) :
 
 /-- The current resolver has no returning case for the robust-list
 registration encountered by the replay. -/
-theorem robust_reply_declined {os : LPSStartup.OS} {s : State}
-    {out : Outcome LPSStartup.OS} (number : s.reg Reg.a7 = 99)
-    (reply : withWrite (fun os : LPSStartup.OS => os.vm.perm)
-      (LPSAnonymousMmap.extend LPSStartup.Request) os s out) :
+theorem robust_reply_declined {os : NoCompiler.Deployment.Linux.LPSStartup.OS} {s : State}
+    {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS} (number : s.reg Reg.a7 = 99)
+    (reply : withWrite (fun os : NoCompiler.Deployment.Linux.LPSStartup.OS => os.vm.perm)
+      (NoCompiler.Deployment.Linux.AnonymousMmap.extend NoCompiler.Deployment.Linux.LPSStartup.Request) os s out) :
     out = .unsupported 99 := by
   rcases reply with write | ⟨_, map | ⟨_, base⟩⟩
   · cases write <;> simp_all [sysWrite]

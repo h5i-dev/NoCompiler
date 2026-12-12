@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Machine
+import NoCompiler.Machine.Word64
 
 /-!
 # Arithmetic behind the normal forms of `Rel/DagN.lean`
@@ -7,7 +7,8 @@ Sums of words split at bit `n` (`col_split`, `and_split`, from `split_div`/`spli
 numbers), a low part folded back into its sum (`srl_fold`, `and_fold`), the disjoint `or`
 (`or_eq_add`), and the carry of an addition of two sums of words (`carry_ovf`).
 -/
-namespace NoCompiler.Rel.DagN
+namespace NoCompiler.ISA.RV64.Rel.DagN
+open NoCompiler.Rel
 open NoCompiler
 
 /-- The sum of a list of words, modulo 2^64. -/
@@ -190,4 +191,4 @@ theorem ofNat_sub_sub {a b c : Nat} (h : b + c ≤ a) :
   rw [BitVec.ofNat_add, BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (BitVec.ofNat 64 b),
     ← BitVec.add_assoc, BitVec.add_sub_cancel, BitVec.add_sub_cancel]
 
-end NoCompiler.Rel.DagN
+end NoCompiler.ISA.RV64.Rel.DagN

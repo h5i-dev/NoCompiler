@@ -1,8 +1,9 @@
 import Person.Program.Tensor.Shape
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Tensor.WritableDims
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 set_option maxRecDepth 12000
@@ -183,7 +184,7 @@ theorem copy_rank {s t : State}
     (tensorSep : ∀ i < 4, 8 ≤ (s.reg 10 + BitVec.ofNat 64 i - (s.reg 19 + 32)).toNat)
     (evalSep : ∀ i < 4, 8 ≤ (s.reg 10 + BitVec.ofNat 64 i - (s.reg 18 + 8)).toNat)
     (payloadSep : ∀ i < 8, 20 ≤ (s.reg 18 + 8 + BitVec.ofNat 64 i - s.reg 10).toNat)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
     t.pc = 0x90ab4 ∧ loadVal .ld t.mem (s.reg 18 + 8) = s.reg 10 ∧
       loadVal .lw t.mem (s.reg 10) = s.reg 9 := by
   let ρ := Gen.entryEnv (M := mach code) s
@@ -242,7 +243,7 @@ the allocator returns fresh writable storage. The caller supplies the
 existing rank in s1 and separation from the two tensor pointer fields. -/
 theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
@@ -253,7 +254,7 @@ theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
       (s.cpu.integer.reg 18 + 8)).toNat)
     (payloadSep : ∀ i < 8, 20 ≤ (s.cpu.integer.reg 18 + 8 + BitVec.ofNat 64 i -
       s.cpu.integer.reg 10).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x90ab4 ∧ Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem (s.cpu.integer.reg 18) := by
   have base := Person.Program.Caller.Provenance.contiguous_aligned_process_run (n := 12)
@@ -265,7 +266,7 @@ theorem copy_rank_process {OS : Type} {img : RV64Mixed.Image}
 
 private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {pc : Word} {word : BitVec 32} {base src : Reg} {offset : BitVec 12}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (atPc : s.cpu.integer.pc = pc)
@@ -274,7 +275,7 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
     (notSys : word ≠ 0x00000073)
     (decoded : RV64Mixed.decodeFetched (.ordinary, word) =
       some (.integer (.store .sw base src offset)))
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer.mem = writeLE s.cpu.integer.mem (ea s.cpu.integer base offset)
       (s.cpu.integer.reg src).toNat 4 := by
   have bound : img.fetch s.cpu.integer.pc = some (.ordinary, word) := by
@@ -285,8 +286,8 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
   have safe : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [bound]
     exact fun bad => notSys (Prod.mk.inj (Option.some.inj bad)).2
-  have hw := (LinuxProcess.hardware_projection safe edge).1
-  have effect := RV64MixedBlock.execInteger_of_bound bound decoded hw
+  have hw := (NoCompiler.Deployment.Linux.hardware_projection safe edge).1
+  have effect := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound bound decoded hw
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at effect
   split at effect
   · have state := (Option.some.inj effect).symm
@@ -298,14 +299,14 @@ private theorem reshape_store {OS : Type} {img : RV64Mixed.Image}
 but preserves the live rank header. -/
 theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x924d0) (dst : s.cpu.integer.reg 10 = dims)
     (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
     (rank : Person.Program.Tensor.Shape.EvalTensorRank s.cpu.integer.mem tensor)
     (separate : ∀ i < 8, 4 ≤ (tensor + 8 + BitVec.ofNat 64 i - (dims + 4)).toNat)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x00b52223)
     (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)
@@ -332,13 +333,13 @@ theorem inferred_dimension_keeps_rank {OS : Type} {img : RV64Mixed.Image}
 existing eval tensor's dimension pointer when the pointer slot is disjoint. -/
 theorem scalar_dimension_has_rank_zero {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {tensor dims : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x92580) (dst : s.cpu.integer.reg 11 = dims)
     (pointer : loadVal .ld s.cpu.integer.mem (tensor + 8) = dims)
     (separate : ∀ i < 8, 4 ≤ (tensor + 8 + BitVec.ofNat 64 i - dims).toNat)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     Person.Program.Tensor.Shape.EvalTensorRank t.cpu.integer.mem tensor := by
   have writes := reshape_store image pc (word := 0x0005a023)
     (by rw [Person.Orig.fetchL]; decide +kernel) (by decide) (by decide) (by decide)

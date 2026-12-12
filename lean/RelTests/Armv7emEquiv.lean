@@ -5,7 +5,7 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
 /-!
 Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
-(`tests/fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
+(`tests/fixtures/armv7em`, clang/lld 15) through the shared relational checker `NoCompiler.ISA.RV64.Rel.Gen`
 (`Armv7em.Rel.check` + `Armv7em.Rel.check_sound`), combined with unary typed safety/termination
 (`Armv7em.Fn.check` + `Fn.check_sound`) via `Armv7em.Rel.equiv_of_meets` / `equiv_of_exec`.
 
@@ -51,7 +51,7 @@ def initPairCert : NoCompiler.Rel.Cert where
            ⟨3, by decide⟩, ⟨12, by decide⟩, ⟨14, by decide⟩]
   zone := 0
 
-/-- Shared `Rel.Gen` certificate check on the actual linked Cortex-M4 and Cortex-M7 ELF bytes. -/
+/-- Shared `NoCompiler.ISA.RV64.Rel.Gen` certificate check on the actual linked Cortex-M4 and Cortex-M7 ELF bytes. -/
 theorem initPair_rel_ok :
     Armv7em.Rel.check Profile.base
       CortexM4Kernels.image dom 0x8000016#32
@@ -231,7 +231,7 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
     cases s with | mk regs pc fN fZ fC fV fQ it mem halted =>
       simp only [Armv7em.State.setPc]; congr; exact he.pc.symm
   have hrelPre : Armv7em.Rel.Pre Profile.base initPairCert s := by
-    simp [Armv7em.Rel.Pre, Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
+    simp [Armv7em.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
   have htot := Armv7em.Rel.equiv_of_exec initPair_partialEquiv s xL
     (by simpa [hsetPc] using xR) he.pc
     ⟨he.live, he.itClear, he.lrThumb, he.lrNotExc, he.retOutside, he.retOutside, Nat.zero_le _⟩
@@ -290,7 +290,7 @@ theorem sumWords_partialEquiv :
 
 /-- Type-guided certificate for `sum_words`: carries unary cut facts checked against `sumM4` /
     `sumM7` via `Armv7em.Rel.uniOkWith`, then discharged into total equivalence by
-    `Armv7em.Rel.equiv_of_sigU` with no `Rel.Gen.UniFromG` hypothesis. -/
+    `Armv7em.Rel.equiv_of_sigU` with no `NoCompiler.ISA.RV64.Rel.Gen.UniFromG` hypothesis. -/
 def sumWordsCertU : NoCompiler.Rel.Cert where
   outs := [⟨0, by decide⟩]
   zone := 0
@@ -337,7 +337,7 @@ theorem sumWordsU_equiv (TL TR : TokEnv32) (s : Armv7em.State) (a b : Logic.Val 
     RelTests.Armv7emLoop.sum_m4 RelTests.Armv7emLoop.sum_m7 rfl rfl
     (Armv7em.Rel.checkU_sound sumWordsU_rel_ok) sumWordsU_uni_ok
     s a b heL hpL hkL heR hpR hkR (Nat.zero_le _)
-    (by simp [Armv7em.Rel.Pre, NoCompiler.Rel.Gen.Pre, sumWordsCertU])
+    (by simp [Armv7em.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, sumWordsCertU])
 
 /-- Negative check: an unentailed unary fact at the loop cut (`r0 = 0`) is rejected by `uniOkWith`. -/
 theorem reject_sumWordsU_bad_uni :

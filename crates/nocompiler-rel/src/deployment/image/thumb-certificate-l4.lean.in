@@ -1,10 +1,10 @@
 import NoCompiler.Deployment.L2
-import NoCompiler.Deployment.ThumbReplacement
+import NoCompiler.Deployment.BareMetal.Thumb.Replacement
 import CERTIFICATE_MODULE
 
 namespace RelCheck
 
-open NoCompiler.Deployment.ThumbFlash
+open NoCompiler.Deployment.BareMetal.Thumb.Flash
 
 set_option maxRecDepth 32000
 

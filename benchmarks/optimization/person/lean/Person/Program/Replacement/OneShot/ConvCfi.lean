@@ -1,8 +1,8 @@
 import Person.Program.Replacement.OneShot.Resume
 
 namespace Person.Program.Replacement.OneShot.ConvCfi
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf Person.Orig
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf Person.Orig
 open Person.ConvHot (Dc ec elfP)
 
 /-- Halfwords in the original text whose static decodings target the new segment. -/

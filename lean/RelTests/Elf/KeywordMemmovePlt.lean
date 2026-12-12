@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.ImageStep
+import NoCompiler.Deployment.Link.ImageStep
 
 namespace «KeywordMemmovePlt»
 open NoCompiler

@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.SigPre
+import NoCompiler.Rel.Checker.SigHyps
 
 open NoCompiler.Logic
 

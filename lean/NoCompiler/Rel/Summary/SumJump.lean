@@ -16,7 +16,7 @@ with the one before on it. What the result is (`Fact`: the fold of the loop's te
 head's counter to the bound) holds of that valuation.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- The first fresh variable of the `d`-th jump on a path (its result). -/
 def fb (d : Nat) : Nat := 2 ^ 20 * (d + 1)

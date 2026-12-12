@@ -12,7 +12,7 @@ open Person.ConvHot (Drc)
 
 /-- The left segment model: the checked segment ends of `leftNestReplay`. -/
 abbrev leftModel (w : Nat → Word) : State → State → Prop :=
-  leftNestReplay.SegEnd PairCellReorder.mach Lowered.isa DisjointLeftVisit.segmentDec cLc Drc w
+  leftNestReplay.SegEnd PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa DisjointLeftVisit.segmentDec cLc Drc w
 
 theorem visits_left (w : Nat → Word) (N : Nat) :
     Visits DisjointLeftVisit.spec cLc w N (leftModel w) := by

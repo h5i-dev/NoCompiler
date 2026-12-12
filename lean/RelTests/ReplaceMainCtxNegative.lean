@@ -1,13 +1,14 @@
 import RelTests.ReplaceMainCtx
+open NoCompiler.ISA.RV64.Rel
 
 /-!
-Kernel rejections of the RV64 whole-program check (`Rel.ReplaceCtxRV64`: the shared context rows
+Kernel rejections of the RV64 whole-program check (`NoCompiler.ISA.RV64.Rel.Replacement.Context`: the shared context rows
 of `Rel.ReplaceCtx` over `RV64.Lower.isa`, and the typed `mainOk`) on the program of
 `RelTests/ReplaceMainCtx` (accepted there: the positive control). Each `example` changes one thing
 and states that the check fails. Listed in tests/regression/negative/cases.toml.
 -/
 namespace RelTests.ReplaceMainCtxNegative
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 RelTests.ReplaceMainCtx
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context RelTests.ReplaceMainCtx
 open RelTests.ReplaceMain
 
 /-- The image with word `k` replaced. -/

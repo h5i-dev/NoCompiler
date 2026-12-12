@@ -1,6 +1,6 @@
 import Person.Conv.FastPath.Reorder.Code
 import NoCompiler.Rel.Reorder.Certificate
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import Person.Conv.FastPath.Decision
 
 /-!
@@ -12,7 +12,7 @@ conv/cert/reorder-labels-r.json), checked on the codes of `Person.Conv.FastPath.
 namespace Person.ConvReorder
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
-abbrev I := Lowered.isa
+abbrev I := NoCompiler.ISA.RV64.Rel.Lowered.isa
 
 /-- The decision (`Person.Conv.FastPath.Decision`). -/
 abbrev dec := Person.Conv.FastPath.Decision.dec

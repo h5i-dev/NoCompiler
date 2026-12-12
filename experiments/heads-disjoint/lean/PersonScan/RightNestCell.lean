@@ -1,25 +1,26 @@
 import PersonScan.FirstMapCell
 import Person.Fast.RightCellFilter
 import Person.Fast.RightDotValues
+open NoCompiler.ISA.RV64.Rel
 
 /-! Bind the concrete two-output replay to the disjoint recurrent cut. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Rel.LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder NoCompiler.Deployment.Linux
 open Person.Fast
 open Person.ConvNest (c0R c1R)
 open Person.ConvNest.OutputZoneRows (coordinateFacts gapFacts cells_outside_of_gaps)
 
 /-- The source cut witness shared by the replay and the buffer frame. -/
 structure RightCutAt (ρ : Env) (N k : Nat) (s : State) : Prop where
-  cut : Gen.CutHolds (M := PairCellReorder.mach) Lowered.isa.ra
-    rightNestSpec.C ρ (ρ.w Lowered.isa.ra) s s
-  link : PairCellReorder.mach.retOk (ρ.w Lowered.isa.ra)
+  cut : Gen.CutHolds (M := PairCellReorder.mach) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra
+    rightNestSpec.C ρ (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra) s s
+  link : PairCellReorder.mach.retOk (ρ.w NoCompiler.ISA.RV64.Rel.Lowered.isa.ra)
   uf : ρ.u = PairCellReorder.mach.uf
   rank : (rightNestSpec.rank.eval (Rel.regN s) s.mem ρ.w).toNat = k
   count : (rightNestSpec.N.eval (Rel.regN s) s.mem ρ.w).toNat = N
 
 theorem right_nest_cell {w : Nat → Word} {N k : Nat} {s : State}
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa w N k s)
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w N k s)
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16) :
     ∃ ρ : Env, (∀ j, j < 32 → ρ.w j = w j) ∧
       (factsPath coordinateFacts).Holds ρ ∧
@@ -103,12 +104,12 @@ private theorem cut_memory_outside_scratch {ρ : Env} {x : Word}
     (outside : ¬ (zoneR (ρ.w 2) 0 136).mem x) :
     rightNestSpec.C.memL.M ρ x = ρ.m 1 x := by
   have checks : (stores rightNestSpec.C.memL).all
-      (fun p => inZoneH Lowered.isa 0 136 p.1 p.2) = true := by decide +kernel
+      (fun p => inZoneH NoCompiler.ISA.RV64.Rel.Lowered.isa 0 136 p.1 p.2) = true := by decide +kernel
   rw [M_of_not_stores]
   · rfl
   · intro p member
     exact Nat.le_of_not_gt (fun hit =>
-      outside (inZoneH_sound Lowered.isa ρ (List.all_eq_true.mp checks p member) hit))
+      outside (inZoneH_sound NoCompiler.ISA.RV64.Rel.Lowered.isa ρ (List.all_eq_true.mp checks p member) hit))
 
 /-- Transfer the symbolic buffer to the actual concrete memory at the
 cut. The synthetic slot stores occupy scratch. The packed words and
@@ -163,7 +164,7 @@ theorem right_visit_cut_memory {ρ : Env} {s u : State}
     rightNestSpec.C.memL.M {ρ with m := fun _ => u.mem} = u.mem := by
   let slots := rightNestSpec.C.slotsL
   let next := {ρ with m := fun _ => u.mem}
-  have checks : slots.all (fun q => inZoneH Lowered.isa 0 136 q.1 q.2.1) = true := by
+  have checks : slots.all (fun q => inZoneH NoCompiler.ISA.RV64.Rel.Lowered.isa 0 136 q.1 q.2.1) = true := by
     decide +kernel
   have pure : slots.all (fun q => Tm.pure 64 q.1 && Tm.pure 64 q.2.2) = true := by
     decide +kernel
@@ -189,7 +190,7 @@ theorem right_visit_cut_memory {ρ : Env} {s u : State}
   funext x
   by_cases hit : Covers ρ slots x
   · obtain ⟨q, member, within⟩ := hit
-    have scratch := inZoneH_sound Lowered.isa ρ (List.all_eq_true.mp checks q member) within
+    have scratch := inZoneH_sound NoCompiler.ISA.RV64.Rel.Lowered.isa ρ (List.all_eq_true.mp checks q member) within
     change (x - (ρ.w 2 - (0 : Word))).toNat < 0 + 136 at scratch
     have offset : ρ.w 2 - (0 : Word) = ρ.w 2 := BitVec.sub_zero _
     rw [offset, Nat.zero_add] at scratch
@@ -213,7 +214,7 @@ the next cut keeps the pair and pack coordinates, the real post-state
 memory satisfies the packed-buffer invariant for those coordinates. -/
 theorem right_visit_preserves_buffer {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
@@ -259,13 +260,13 @@ permission and executable-access bridge. -/
 theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS}
     {entry finish : State} {r : Config OS} {N k n : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (FirstCellInputs.blockWords entry) N k r.cpu.integer)
     (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
       ¬ (Spec.stackRegion entry 2384).mem x)
     (ra : aligned (r.cpu.integer.reg 1) 4) (sp : aligned (r.cpu.integer.reg 2) 16)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
       n r.cpu.integer finish)
     (access : ReplayAccess Person.ConvFinal.cRcF Person.ConvHot.Drc
       model.permissions model.executable r) :
@@ -273,7 +274,7 @@ theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS
       (∀ j, j < 32 → ρ.w j = FirstCellInputs.blockWords entry j) ∧
       Core.Steps (Execution.step (machine model Person.ConvHot.imgR choose)) Execution.running
         (.current r) (.current u) ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cRcF) (inDom Person.ConvHot.Drc)
         m u.cpu.integer finish ∧ m < n ∧
       RightCellReplay.PairFinished r.cpu.integer u.cpu.integer ∧
       (∀ next : Env, next.m 1 = u.cpu.integer.mem →
@@ -290,7 +291,7 @@ theorem right_visit_process {OS : Type} {model : Model OS} {choose : Selector OS
 the same in-process filter and input memory as the recurrent cut. -/
 theorem right_nest_dot_values {entry s : State} {N k : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (inv : rightNestSpec.Inv PairCellReorder.mach Lowered.isa
+    (inv : rightNestSpec.Inv PairCellReorder.mach NoCompiler.ISA.RV64.Rel.Lowered.isa
       (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.ConvCandPre.σL.Pre T ι F entry) (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →

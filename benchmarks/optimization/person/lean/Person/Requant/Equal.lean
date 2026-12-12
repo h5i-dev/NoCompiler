@@ -1,4 +1,5 @@
 import Person.Requant.ContractCandidate
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # The two requants compute the same a0 (from the existing region equivalence)
@@ -9,8 +10,8 @@ finished run from it ends with a0 = `uL 0` (its contract, `rqL_sem`), the matche
 with a0 = `uR 110` (`rqR0_sem`), and the region equivalence says the two a0 agree.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.ReplaceCtxRV64
-  NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.ISA.RV64.Rel.Replacement.Context
+  NoCompiler.Deployment.RV64
 
 /-- requant's precondition on its arguments (the signature's `where`). -/
 def PreW (a b x : Word) : Prop :=
@@ -73,7 +74,7 @@ theorem regionD : regionDL Person.RqFastL4.fnL [] = DL := by decide +kernel
 
 /-- The end of a run reached at a pc outside `DL` is the run's last state. -/
 theorem runN_out {u0 : Nat → Word → Word → Word → Word} {c : Code} {m : Nat} {s f : State}
-    (h : RunN (M := Lowered.machU u0) c DL m s f) (hpc : ¬ Shared.Dom.mem DL s.pc) : f = s := by
+    (h : RunN (M := NoCompiler.ISA.RV64.Rel.Lowered.machU u0) c DL m s f) (hpc : ¬ Shared.Dom.mem DL s.pc) : f = s := by
   cases h with
   | done _ => rfl
   | step hd _ _ => exact absurd hd.1 hpc
@@ -87,14 +88,14 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
       by rw [show (st0 a b x).reg Reg.sp = 0 by simp (config := {decide := true}) [st0_reg, Reg.sp]]; decide⟩
   have hP : sigPreRdV Person.RqFastL4.fnL Person.RqFastL4.fnR T (fun _ => False) (st0 a b x) :=
     ⟨(_, _), pre_st0 T h, fun _ _ h => h⟩
-  have hAg : ReplaceCongrRV64.AgZ (fun _ => False) (st0 a b x) (st0 a b x) :=
+  have hAg : NoCompiler.ISA.RV64.Rel.Replacement.Congr.AgZ (fun _ => False) (st0 a b x) (st0 a b x) :=
     ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
   obtain ⟨hex, hrun⟩ := Person.RqFastL4.region_equiv T (fun _ => False) _ _ hE hP hAg
   obtain ⟨l', hl', -⟩ := Core.Exec.run hex
   obtain ⟨r', hr', hag⟩ := hrun l' hl'
   have hu6 : ∀ k, k < 6 → u k = uL k := fun k hk => by funext a b x; simp [u, hk]
   obtain ⟨ha, hb, hx, h1⟩ := st0_args a b x
-  have hret : (Lowered.machU u).retOk ((Lowered.machU u).reg (st0 a b x) 1) := by
+  have hret : (NoCompiler.ISA.RV64.Rel.Lowered.machU u).retOk ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).reg (st0 a b x) 1) := by
     show aligned (Rel.regN (st0 a b x) 1) 4
     rw [h1]; decide
   have hout : ¬ Shared.Dom.mem DL 0 := by decide
@@ -124,7 +125,7 @@ theorem rq_eq (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) : uR 110 a b x 
   have hag10 := hag.reg (some 10) (by decide)
   simp only [RV64.Lower.view_reg] at hag10
   subst hl'u hr'u
-  simp only [callL, callR0, List.lookup, show (10 == 10) = true from rfl, Lowered.machU] at hL hR
+  simp only [callL, callR0, List.lookup, show (10 == 10) = true from rfl, NoCompiler.ISA.RV64.Rel.Lowered.machU] at hL hR
   change Rel.regN l' 10 = u 0 (Rel.regN (st0 a b x) 10) (Rel.regN (st0 a b x) 11)
     (Rel.regN (st0 a b x) 12) at hL
   change Rel.regN r' 10 = u 110 (Rel.regN (st0 a b x) 10) (Rel.regN (st0 a b x) 11)

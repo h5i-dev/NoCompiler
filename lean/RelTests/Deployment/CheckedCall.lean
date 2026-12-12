@@ -1,6 +1,6 @@
 import RelTests.Deployment.Fixtures
 import TypedTests.Frame
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 open NoCompiler.Logic
 
@@ -19,7 +19,7 @@ private theorem imageOK : codeCheck rvBss linkedCode = true := by decide +kernel
 
 private def frameCert : Rel.Cert := { outs := [10], zone := 32, search := false }
 private theorem relationalChecked :
-    Rel.check linkedCode frameDom frame.entry linkedCode frameDom frame.entry frameCert = true :=
+    NoCompiler.ISA.RV64.Rel.check linkedCode frameDom frame.entry linkedCode frameDom frame.entry frameCert = true :=
   by decide +kernel
 
 set_option maxRecDepth 32000 in
@@ -28,7 +28,7 @@ theorem checkedFrameFromStart (T : TokEnv) (input : Linux.Input) (w : LinuxRV64.
     ∃ entry, HwRun [(0x1000e8, 4)] (LinuxRV64.initial rvBss input w) entry ∧
       (∀ t, HwRun frameDom entry t → Final frameDom t →
         (frame.sig.spec T).Done (fun _ => 0, fun _ => ∅) entry t) ∧
-      (∀ l r, Rel.Run linkedCode frameDom entry l → Rel.Run linkedCode frameDom entry r →
+      (∀ l r, NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry l → NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry r →
         frameCert.obs.Eq entry l r) := by
   let s := LinuxRV64.initial rvBss input w
   let entry := (s.setReg Reg.ra 0x1000ec).setPc frame.entry
@@ -73,10 +73,10 @@ theorem checkedFrameFromStart (T : TokEnv) (input : Linux.Input) (w : LinuxRV64.
     (call.toHw loaded (codeCheck_aligned imageOK)) .refl,
     (meets.hw params entry entryAt pre loaded protectedCode (codeCheck_aligned imageOK)).2.1, ?_⟩
   intro l r left right
-  have relEntry : Rel.RelEntry frameDom frameDom entry :=
+  have relEntry : NoCompiler.ISA.RV64.Rel.RelEntry frameDom frameDom entry :=
     ⟨entryAt.live, entryAt.ret, entryAt.ret, entryAt.retAligned⟩
   have certPre : frameCert.Pre entry := by simp [Rel.Cert.Pre, frameCert]
-  exact Rel.check_sound relationalChecked (by decide) entry l r rfl relEntry certPre left right
+  exact NoCompiler.ISA.RV64.Rel.check_sound relationalChecked (by decide) entry l r rfl relEntry certPre left right
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 2000000 in
@@ -85,7 +85,7 @@ example (T : TokEnv) :
       (LinuxRV64.initial rvBss sample ⟨lowerStack rvBss, fun _ => 0⟩) entry ∧
       (∀ t, HwRun frameDom entry t → Final frameDom t →
         (frame.sig.spec T).Done (fun _ => 0, fun _ => ∅) entry t) ∧
-      (∀ l r, Rel.Run linkedCode frameDom entry l → Rel.Run linkedCode frameDom entry r →
+      (∀ l r, NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry l → NoCompiler.ISA.RV64.Rel.Run linkedCode frameDom entry r →
         frameCert.obs.Eq entry l r) := by
   let w : LinuxRV64.Choice := ⟨lowerStack rvBss, fun _ => 0⟩
   refine checkedFrameFromStart T sample w ⟨rfl, ?_⟩
@@ -115,7 +115,7 @@ private def leafRightDom : Dom := [(leafRightCode.base, 12)]
 private def leafCert : Rel.Cert := { outs := [Reg.a0], zone := 0 }
 
 private theorem leafChecked :
-    Rel.check leafLeftCode leafLeftDom leafLeftCode.base
+    NoCompiler.ISA.RV64.Rel.check leafLeftCode leafLeftDom leafLeftCode.base
       leafRightCode leafRightDom leafRightCode.base leafCert = true := by decide +kernel
 
 private def leafLeftElf : Elf := (parseElf 243 leafLeftBytes).getD rvLeft
@@ -124,7 +124,7 @@ private def leafRightElf : Elf := (parseElf 243 leafRightBytes).getD rvRight
 private theorem leafLeftBound : codeCheck leafLeftElf leafLeftCode = true := by decide +kernel
 private theorem leafRightBound : codeCheck leafRightElf leafRightCode = true := by decide +kernel
 
-example : Rel.check leafLeftCode leafLeftDom leafLeftCode.base
+example : NoCompiler.ISA.RV64.Rel.check leafLeftCode leafLeftDom leafLeftCode.base
     { leafRightCode with words := leafRightCode.words.set! 0 0x00250513 }
     leafRightDom leafRightCode.base leafCert = false := by decide +kernel
 
@@ -161,8 +161,8 @@ private theorem projectLeaf_exec {i s t} (kind : LeafInstr i) (effect : exec i s
 
 private theorem projectLeaf_run {c : Code} {D : Dom}
     (profile : ∀ p i, D.mem p → c.instr p = some i → LeafInstr i)
-    {s t : State} (run : Rel.Run c D s t) :
-    Rel.Run c D (projectLeaf s) (projectLeaf t) := by
+    {s t : State} (run : NoCompiler.ISA.RV64.Rel.Run c D s t) :
+    NoCompiler.ISA.RV64.Rel.Run c D (projectLeaf s) (projectLeaf t) := by
   induction run with
   | done final => exact .done final
   | step inside step _ ih =>
@@ -217,8 +217,8 @@ theorem checkedIndependentLeaves
     let r₀ := LinuxRV64.initial leafRightElf rightInput right
     leafLeftCode.Loaded l₀.mem ∧ leafRightCode.Loaded r₀.mem ∧
     (l₀.reg Reg.a0 = r₀.reg Reg.a0 → l₀.reg Reg.ra = r₀.reg Reg.ra →
-    Rel.RelEntry leafLeftDom leafRightDom l₀ →
-    Rel.Run leafLeftCode leafLeftDom l₀ l → Rel.Run leafRightCode leafRightDom r₀ r →
+    NoCompiler.ISA.RV64.Rel.RelEntry leafLeftDom leafRightDom l₀ →
+    NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom l₀ l → NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom r₀ r →
     l.pc = r.pc ∧ l.exit = r.exit ∧ l.trace = r.trace ∧ l.reg Reg.a0 = r.reg Reg.a0) := by
   intro l₀ r₀
   refine ⟨codeCheck_loaded leafLeftBound (Linux.initialBacking leftInput left.toLayout),
@@ -236,7 +236,7 @@ theorem checkedIndependentLeaves
   have pre : leafCert.Pre (projectLeaf l₀) := by simp [leafCert, Rel.Cert.Pre]
   have hL := projectLeaf_run leafLeftProfile runL
   have hR := startR ▸ projectLeaf_run leafRightProfile runR
-  have obs := Rel.check_sound leafChecked (by decide) (projectLeaf l₀) _ _ leftPC
+  have obs := NoCompiler.ISA.RV64.Rel.check_sound leafChecked (by decide) (projectLeaf l₀) _ _ leftPC
     ⟨entry.live, by simpa [projectRet] using entry.retL,
       by simpa [projectRet] using entry.retR, by simpa [projectRet] using entry.retAligned⟩
     pre hL hR
@@ -277,13 +277,13 @@ example (arg : Word) :
       ⟨lowerStack leafLeftElf, leafCallRegs arg⟩
     let right := LinuxRV64.initial leafRightElf {sample with randomBytes := 99}
       ⟨upperStack leafRightElf, leafCallRegs arg⟩
-    ∃ l r, Rel.Run leafLeftCode leafLeftDom left l ∧
-      Rel.Run leafRightCode leafRightDom right r ∧ l.reg Reg.a0 = r.reg Reg.a0 := by
+    ∃ l r, NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom left l ∧
+      NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom right r ∧ l.reg Reg.a0 = r.reg Reg.a0 := by
   intro left right
   let leftAdd := (left.setReg Reg.a0 (arg + 2)).setPc (leafLeftCode.base + 4)
   let rightAdd := (right.setReg Reg.a0 (arg + 1)).setPc (leafRightCode.base + 4)
   let rightAdd₂ := (rightAdd.setReg Reg.a0 ((arg + 1) + 1)).setPc (leafRightCode.base + 8)
-  have runL : Rel.Run leafLeftCode leafLeftDom left (leftAdd.setPc 0) := by
+  have runL : NoCompiler.ISA.RV64.Rel.Run leafLeftCode leafLeftDom left (leftAdd.setPc 0) := by
     refine .step (s₁ := leftAdd) (by change leafLeftDom.mem (leafLeftCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 2) rfl (by change leafLeftCode.instr leafLeftCode.base = _; decide) trivial ?_) ?_
     · simp [exec, evalI, leftAdd, left, LinuxRV64.initial, State.reg, State.upd,
@@ -293,7 +293,7 @@ example (arg : Word) :
         (.done (.inl (by change ¬ leafLeftDom.mem 0; decide)))
       simp [exec, jumpTo, leftAdd, left, LinuxRV64.initial, State.reg, State.upd,
         State.setReg, State.setPc, leafCallRegs, Reg.a0, Reg.ra, Reg.sp, aligned]
-  have runR : Rel.Run leafRightCode leafRightDom right (rightAdd₂.setPc 0) := by
+  have runR : NoCompiler.ISA.RV64.Rel.Run leafRightCode leafRightDom right (rightAdd₂.setPc 0) := by
     refine .step (s₁ := rightAdd) (by change leafRightDom.mem (leafRightCode.base + 0); decide)
       (.exec (i := .iop .addi Reg.a0 Reg.a0 1) rfl (by change leafRightCode.instr leafRightCode.base = _; decide) trivial ?_) ?_
     · simp [exec, evalI, rightAdd, right, LinuxRV64.initial, State.reg, State.upd,

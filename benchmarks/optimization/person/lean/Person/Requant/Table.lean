@@ -1,4 +1,5 @@
 import Person.Requant.Defs
+open NoCompiler.ISA.RV64.Rel
 
 /-! person requant, fast candidate at 0x8dbf4: the table's 86 refutation certificates, each its
 own check by `native_decide` (`nocompiler_table` under `nocompiler.native`; native

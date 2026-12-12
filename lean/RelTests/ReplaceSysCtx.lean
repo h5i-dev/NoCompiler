@@ -1,5 +1,6 @@
 import RelTests.ReplaceSys
-import NoCompiler.Rel.Replacement.Context.RV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program replacement with a **syscall in the shared code** (P1-A, M4 (a)):
@@ -14,7 +15,7 @@ candidate) is stated on the fixed-environment machine `stepE E` (`SysEnv`: one k
 state; docs/specification/replacement.md). Every piece is a `decide +kernel` Bool check.
 -/
 namespace RelTests.ReplaceSysCtx
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open RelTests.ReplaceSys
 
 abbrev cL : Code := F.codeL

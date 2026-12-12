@@ -15,7 +15,7 @@ slots in the block's zone, agree outside it.
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 
 /-- The first of the fresh variables for the block variables. -/
 def blockVar : Nat := 2097152

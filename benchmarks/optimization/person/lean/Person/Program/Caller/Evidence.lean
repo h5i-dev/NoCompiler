@@ -1,9 +1,10 @@
 import Person.Program.Startup.Evidence
+open NoCompiler.ISA.RV64.Rel
 
 /-! Local caller facts for the exact original and final images. The link from
 the dispatcher and the saved return slot are distinct proof obligations. -/
 namespace Person.Program.Caller.Evidence
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64
 open Person.Program.Caller.ReturnEvidence (Kdead original_ret_word reach_after_unmodeled_syscall)
 open Person.ConvHotGen.HotScansQ (K)
 
@@ -47,7 +48,7 @@ private theorem slice_lookup_mem {xs : List (Word × BitVec 32)} {p raw}
       exact List.mem_cons_of_mem _ (ih lookup)
 
 private theorem original_words : words.all (fun entry => decide
-    (ReplaceMixedElf.fetchG Person.Orig.getL 0x8341c entry.1 =
+    (NoCompiler.Deployment.RV64.Elf.fetchG Person.Orig.getL 0x8341c entry.1 =
       some (.ordinary, entry.2))) = true := by decide +kernel
 
 private theorem original_fetch {p w} (h : fetchSlice p = some w) :
@@ -129,7 +130,7 @@ theorem existing_dispatcher_coverage :
 
 /-- The existing strict whole-program jump hypothesis rules out the real
 dispatcher edge whenever the source is reached. -/
-theorem strict_contract_excludes_dispatcher {E : ReplaceCtxRV64.SysEnv}
+theorem strict_contract_excludes_dispatcher {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv}
     {initial s t : RV64Mixed.State}
     (coverage : DeadJumpHyp E Person.Orig.imgL fullDom initial K Person.ConvHotGen.HotScansQ.Xd)
     (reached : ReachedM E Person.Orig.imgL fullDom initial s)
@@ -182,7 +183,7 @@ theorem paired_caller_prefix_step {Kc : DeadMap} {Z : Word → Prop}
     (step : RV64Mixed.Step Person.Orig.imgL Perm.top l l')
     (reads : ∀ raw op, Person.Orig.imgL.fetch l.integer.pc = some raw →
       RV64Mixed.decodeFetched raw = some op →
-      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, Replace.MissesRd Z e)
+      ∀ e ∈ RV64MixedLower.evs (raw.1, op) l, NoCompiler.Rel.Replacement.MissesRd Z e)
     (agree : AgV (vAt Kc l.integer.pc) Z l r) :
     ∃ r', RV64Mixed.Step Person.ConvHot.imgR Perm.top r r' ∧
       AgV (vAt Kc l'.integer.pc) Z l' r' := by
@@ -222,7 +223,7 @@ theorem final_dispatcher_call {s : RV64Mixed.State}
     simp only [RV64Mixed.exec, RV64Mixed.execInteger, pc, callback]
     rfl
   exact ⟨t, .exec (op := .integer (.jalr 1 12 0)) fetch rfl live
-    (Lowered.instrOk_top (.jalr 1 12 0) s.integer (by decide)) effect, rfl, by
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.jalr 1 12 0) s.integer (by decide)) effect, rfl, by
     simp [t, State.reg, State.setReg, State.setPc, State.upd, Reg.ra]⟩
 
 private theorem final_int_step {s t : RV64Mixed.State} {raw : BitVec 32} {i : Instr}
@@ -231,7 +232,7 @@ private theorem final_int_step {s t : RV64Mixed.State} {raw : BitVec 32} {i : In
     (live : s.integer.exit = none) (ordinary : i ≠ .ecall)
     (effect : RV64Mixed.exec .ordinary (.integer i) s = some t) :
     RV64Mixed.Step Person.ConvHot.imgR Perm.top s t :=
-  .exec (final_fetch fetch) decoded live (Lowered.instrOk_top i s.integer ordinary) effect
+  .exec (final_fetch fetch) decoded live (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top i s.integer ordinary) effect
 
 /-- The actual Depthwise call instruction sets its link to the preceding
 load, rather than to the arithmetic instruction at 0x8f470. -/
@@ -309,7 +310,7 @@ theorem final_conv_saves_link {s : RV64Mixed.State}
 /-- For a reached graph dispatcher call whose registered callback is ConvEval,
 the exact final ELF reaches the saved-link state with the dispatcher return
 address. The callback value is the remaining registration invariant. -/
-theorem reached_dispatcher_saves_link {E : ReplaceCtxRV64.SysEnv} {initial s : RV64Mixed.State}
+theorem reached_dispatcher_saves_link {E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv} {initial s : RV64Mixed.State}
     (reached : ReachedM E Person.ConvHot.imgR fullDom initial s)
     (pc : s.integer.pc = 0x89f40#64) (callback : s.integer.reg 12 = 0x8b8f4#64)
     (live : s.integer.exit = none) (alignedSp : aligned (s.integer.reg Reg.sp) 8) :
@@ -352,7 +353,7 @@ theorem final_return_to_dispatcher {s : RV64Mixed.State}
     rw [pc]
     exact final_fetch (by rfl)
   exact .exec (op := .integer (.jalr 0 1 0)) fetch rfl live
-    (Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide))
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide))
 
 /-- The local relational handoff at the indirect return. It uses the link
 established by the caller invariant and transports the checked register view
@@ -398,7 +399,7 @@ private theorem loadLD_step {img : RV64Mixed.Image} {s : RV64Mixed.State}
     (live : s.integer.exit = none) (align : aligned (ea s.integer base off) 8) :
     RV64Mixed.Step img Perm.top s
       {s with integer := (s.integer.setReg rd (read64 s.integer.mem (ea s.integer base off))).setPc (s.integer.pc + 4)} := by
-  apply RV64Mixed.Step.exec fetch decoded live (Lowered.instrOk_top (.load .ld rd base off) s.integer (fun impossible => Instr.noConfusion impossible))
+  apply RV64Mixed.Step.exec fetch decoded live (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.load .ld rd base off) s.integer (fun impossible => Instr.noConfusion impossible))
   simp [RV64Mixed.exec, RV64Mixed.execInteger, NoCompiler.exec, align, LdOp.width, loadVal, RV64Mixed.Width.bytes]
   rfl
 
@@ -507,7 +508,7 @@ theorem paired_return_overwrites_a1 {Z : Word → Prop} {l r : RV64Mixed.State}
 through an actual ConvEval return instruction. The source state is supplied
 by the first unmodeled startup syscall. -/
 theorem other_target_reached_in_model :
-    ∃ E : ReplaceCtxRV64.SysEnv, ∃ s t,
+    ∃ E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv, ∃ s t,
       ReachedM E Person.Orig.imgL fullDom Person.Program.Startup.Evidence.init s ∧
       s.integer.pc = 0x8be48#64 ∧
       RV64Mixed.Step Person.Orig.imgL Perm.top s t ∧ t.integer.pc = 0x8f470#64 := by
@@ -519,7 +520,7 @@ theorem other_target_reached_in_model :
   have ra : s.integer.reg Reg.ra = 0x8f470#64 := by
     simp [s, forged, State.reg, State.setReg, State.setPc, State.upd, Reg.ra]
   exact ⟨E, s, t, reached, rfl, .exec (op := .integer (.jalr 0 1 0)) original_ret_word rfl live
-    (Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide)), rfl⟩
+    (NoCompiler.ISA.RV64.Rel.Lowered.instrOk_top (.jalr 0 1 0) s.integer (by decide)) (ret_exec ra (by decide) (by decide)), rfl⟩
 
 #print axioms final_epilogue_dead_steps
 #print axioms existing_dispatcher_coverage

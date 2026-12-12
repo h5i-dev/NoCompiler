@@ -6,7 +6,7 @@ witness does not establish coverage or choose syscall outcomes. -/
 set_option maxRecDepth 20000
 
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux
 
 private def witnessLayout : Linux.Layout :=
   { Person.Program.Startup.Evidence.highLayout with
@@ -50,7 +50,7 @@ private theorem witnessLegal (elf : Elf) (image : elf = Person.ConvHot.elfO ∨ 
 
 /-- Both actual ET_EXEC handoffs meet the same loader policy and enter
 the existing stateful model with their respective LOAD-derived breaks. -/
-noncomputable def loadedWitness (limit : Nat) : Handoff LPSStartup.OS witnessPolicy (loadedBoot limit) where
+noncomputable def loadedWitness (limit : Nat) : Handoff NoCompiler.Deployment.Linux.LPSStartup.OS witnessPolicy (loadedBoot limit) where
   inp := witnessInput
   inr := witnessInput
   chL := witnessChoice

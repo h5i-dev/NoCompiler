@@ -1,6 +1,7 @@
 import NoCompiler.Deployment.Linux.SequentialFence
 
-namespace NoCompiler.Rel.LinuxProcess.RobustList
+namespace NoCompiler.Deployment.Linux.RobustList
+open NoCompiler.Rel
 
 /-- Per-thread registration on an RV64 single-thread process. The address
 is recorded at registration time. The return path never reads that address. -/
@@ -136,4 +137,4 @@ theorem lift_prefix {OS : Type} {old : Config OS → Result OS → Prop}
 
 #print axioms paired_registration
 
-end NoCompiler.Rel.LinuxProcess.RobustList
+end NoCompiler.Deployment.Linux.RobustList

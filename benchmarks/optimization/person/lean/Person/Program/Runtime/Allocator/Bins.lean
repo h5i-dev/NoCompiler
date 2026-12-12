@@ -2,7 +2,7 @@ import Person.Program.Runtime.Allocator.Replay
 import Person.Program.Runtime.Allocator.Cut
 
 namespace Person.Program.Linux.TLSBoot
-open NoCompiler NoCompiler.Rel LinuxProcess
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
 open RV64Mixed (Operation Width)
 set_option maxRecDepth 100000
 
@@ -69,8 +69,8 @@ theorem bins_code_bound (candidate : Bool) (i : Fin 4) :
     · exact .inr (.inr (.inr (Fin.ext h)))
   rcases choices with h | h | h | h <;> subst i <;> cases candidate <;> decide +kernel
 
-private theorem binsStep {candidate : Bool} {os : LPSStartup.OS}
-    {pick : Selector LPSStartup.OS} {s t : RV64Mixed.State} (i : Fin 4)
+private theorem binsStep {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s t : RV64Mixed.State} (i : Fin 4)
     (pc : s.integer.pc = binsPC i) (live : s.integer.exit = none)
     (fetch : os.vm.canFetch (binsPC i) (binsRaw i).1)
     (access : InstrOk os.vm.perm (binsInstr i) s.integer)
@@ -82,8 +82,8 @@ private theorem binsStep {candidate : Bool} {os : LPSStartup.OS}
   exact Step.hardware raw fetch decoded (by intro _ h; cases h)
     (.exec raw decoded live access effect)
 
-theorem bins_iteration_steps {candidate : Bool} {os : LPSStartup.OS}
-    {pick : Selector LPSStartup.OS} {s : RV64Mixed.State}
+theorem bins_iteration_steps {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : RV64Mixed.State}
     (pc : s.integer.pc = headPC) (live : s.integer.exit = none)
     (fetch : ∀ i : Fin 4, os.vm.canFetch (binsPC i) (binsRaw i).1)
     (writes : ∀ off ∈ ([16, 24] : List Word), os.vm.perm.canWrite (s.integer.reg 15 + off) 8)
@@ -147,8 +147,8 @@ def binsBatch : Nat → RV64Mixed.State → RV64Mixed.State
   | 1, s => binsIteration s 0xc56cc
   | n + 2, s => binsBatch (n + 1) (binsIteration s headPC)
 
-theorem bins_batch_steps {candidate : Bool} {os : LPSStartup.OS}
-    {pick : Selector LPSStartup.OS} {s : RV64Mixed.State} {first : Nat} (n : Nat)
+theorem bins_batch_steps {candidate : Bool} {os : NoCompiler.Deployment.Linux.LPSStartup.OS}
+    {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} {s : RV64Mixed.State} {first : Nat} (n : Nat)
     (bound : first + n ≤ 127)
     (pc : s.integer.pc = headPC) (live : s.integer.exit = none)
     (iter : s.integer.reg 15 = BitVec.ofNat 64 (0xe3b00 + 16 * first))
@@ -215,7 +215,7 @@ private theorem allocator_bins_address (k : Nat) (inside : k < 127) {off : Word}
       show (24 : Word).toNat = 24 by rfl, show (0xe3000 : Word).toNat = 0xe3000 by rfl] <;> omega
 
 set_option maxRecDepth 100000 in
-theorem actual_bins_batch {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem actual_bins_batch {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {s : RV64Mixed.State} (atLoop : binsWalk candidate = some s)
     (pc : s.integer.pc = binsLoopPC) (live : s.integer.exit = none) :
     Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
@@ -236,11 +236,11 @@ theorem actual_bins_batch {candidate : Bool} {pick : Selector LPSStartup.OS}
 
 /-- Compose the entry replay with the inductive loop proof. This avoids
 kernel reduction across all 508 individual loop instructions. -/
-theorem replay_through_bins {candidate : Bool} {pick : Selector LPSStartup.OS}
+theorem replay_through_bins {candidate : Bool} {pick : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     {r : RV64Mixed.State} (random : randomWalk candidate = some r) :
     ∃ s, binsWalk candidate = some s ∧
       let os := allocatorOS candidate
-      let post := returnState r.integer (Readlink.output (r.integer.reg 10) allocatorSeed) []
+      let post := returnState r.integer (NoCompiler.Deployment.Linux.Readlink.output (r.integer.reg 10) allocatorSeed) []
       Core.Steps (Execution.step (machine startupModel (image candidate) pick)) Execution.running
         (.current ⟨{r with integer := post}, os⟩) (.current ⟨binsBatch 127 s, os⟩) := by
   obtain ⟨s, found, _⟩ := bins_profile candidate

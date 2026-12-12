@@ -60,7 +60,7 @@ pub fn header(l: &Side, r: &Side, typed: bool, import: &str) -> String {
     }
     parts.extend([
         "namespace RelCheck".into(),
-        "open NoCompiler NoCompiler.Rel".into(),
+        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
         String::new(),
     ]);
     if typed {
@@ -272,20 +272,20 @@ pub(crate) fn note_unsafe(l: &Side, r: &Side, res: &mut Map<String, Value>) {
 pub(crate) fn safe_thms(n: bool) -> String {
     let (extra, call) = if n {
         (
-            "theorem inputs_ok : C.inputs.all (DagSig.sigInputOk fnL.sig) = true := by native_decide\n",
-            "DagSig.dagN_equiv_of_typed chkL chkR rfl rfl (by decide) (by decide) rules_valid dagN_ok reg_ok inputs_ok",
+            "theorem inputs_ok : C.inputs.all (NoCompiler.ISA.RV64.Rel.DagSig.sigInputOk fnL.sig) = true := by native_decide\n",
+            "NoCompiler.ISA.RV64.Rel.DagSig.dagN_equiv_of_typed chkL chkR rfl rfl (by decide) (by decide) rules_valid dagN_ok reg_ok inputs_ok",
         )
     } else {
         (
             "",
-            "DagSig.dag_equiv_of_typed chkL chkR rfl rfl (by decide) (by decide) dag_ok reg_ok",
+            "NoCompiler.ISA.RV64.Rel.DagSig.dag_equiv_of_typed chkL chkR rfl rfl (by decide) (by decide) dag_ok reg_ok",
         )
     };
     format!(
         "
 theorem chkL : fnL.check codeL = true := by native_decide
 theorem chkR : fnR.check codeR = true := by native_decide
-theorem reg_ok : DagSig.sigRegionsOk fnL.sig C.regions = true := by native_decide
+theorem reg_ok : NoCompiler.ISA.RV64.Rel.DagSig.sigRegionsOk fnL.sig C.regions = true := by native_decide
 {extra}
 /-- Both functions finish, meet their signatures (so both are memory safe), and agree on what
     the caller observes. -/

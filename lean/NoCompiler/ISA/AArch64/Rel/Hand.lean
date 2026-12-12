@@ -1,4 +1,5 @@
 import NoCompiler.ISA.AArch64.Rel.Main
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # AArch64 relational checker with goals proved by hand
@@ -13,7 +14,7 @@ open NoCompiler.Rel
 
 def checkVH (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Cert)
     (hs : HandRefs) : Bool :=
-  Rel.Gen.checkWith isa (decH hs (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.ISA.RV64.Rel.Gen.checkWith isa (decH hs (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
 
 theorem checkVH_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert} {hs : HandRefs}
     (h : checkVH cL DL eL cR DR eR X hs = true) (ht : TableOk X.table) (hh : HandOk hs) :

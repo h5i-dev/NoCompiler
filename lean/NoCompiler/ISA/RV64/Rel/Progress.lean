@@ -11,7 +11,8 @@ When does an RV64 instruction have a step (`Step c Perm.top`)? When it decodes, 
 `progress` proves that, where they hold, the machine steps. With `Gen.exploreP_run` this gives
 the existence of a loop-free run (a hot patch reaching its fallback).
 -/
-namespace NoCompiler.Rel.Lowered
+namespace NoCompiler.ISA.RV64.Rel.Lowered
+open NoCompiler.Rel
 
 open NoCompiler.Shared
 
@@ -129,4 +130,4 @@ theorem progress : Gen.Progress mach isa need := by
       rintro rfl; have := hn (.blit false) (List.mem_singleton_self _); simp at this
     exact ⟨s', .exec hlive (hpc ▸ hi) (instrOk_top i s hne) hx⟩
 
-end NoCompiler.Rel.Lowered
+end NoCompiler.ISA.RV64.Rel.Lowered

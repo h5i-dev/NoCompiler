@@ -1,7 +1,8 @@
 import NoCompiler.Deployment.Linux.Observable
 import NoCompiler.Rel.Replacement.Composition.OffsetMemory
 
-namespace NoCompiler.Rel.LinuxProcess
+namespace NoCompiler.Deployment.Linux
+open NoCompiler.Rel
 
 /-- Process termination and the events emitted at the process boundary.
 The simulation invariant can relate internal memory at different addresses. -/
@@ -153,7 +154,7 @@ theorem coverage_and_faultFree_of_exit {OS : Type} {machine : Config OS → Resu
   · intro c path edge
     exact impossible path (active _ _ edge) (by intro h; cases h) (.take (active _ _ edge) edge)
 
-end NoCompiler.Rel.LinuxProcess
+end NoCompiler.Deployment.Linux
 
-#print axioms NoCompiler.Rel.LinuxProcess.externalEquiv_of_runs
-#print axioms NoCompiler.Rel.LinuxProcess.externalEquiv_of_rules
+#print axioms NoCompiler.Deployment.Linux.externalEquiv_of_runs
+#print axioms NoCompiler.Deployment.Linux.externalEquiv_of_rules

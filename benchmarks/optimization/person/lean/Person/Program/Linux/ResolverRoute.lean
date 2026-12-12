@@ -4,8 +4,8 @@ import Person.Program.Dispatch.ResolverRegistration
 /-! Runtime resolver provenance at the shared startup boundary. The
 linked initializer stores the zero count on both actual processes. -/
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace
-open NoCompiler.Rel.LinuxProcess NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
 open Person.Program.Dispatch.ResolverRegistration (initialize_resolver)
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 

@@ -3,7 +3,7 @@
 -- (place only), namespace `L4Gen.ConvHotQZ.HotScans` renamed `Person.Generated.HotPatch.ScansZone`. The one-shot
 -- maps with the stack zone the candidate's frame needs (2400 bytes below `sp` dead at the return). Equal to `HotScans` but in `K`, which is `HotScansQ.K`
 -- with the entries the zone changes (`DeadMap.override`).
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadOverride
+import NoCompiler.Deployment.RV64.Liveness.DeadOverride
 import Person.Generated.HotPatch.Scans
 import Person.Generated.HotPatch.ScansRequant
 
@@ -13,7 +13,7 @@ import Person.Generated.HotPatch.ScansRequant
     contracts; `rets`: the return sites of the function's callers. -/
 
 namespace Person.ConvHotGen.HotScansZ
-open NoCompiler NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Deployment.RV64
 
 /-- `HotScansQ.K` with the entries the zone changes. -/
 def K : DeadMap := DeadMap.override Person.ConvHotGen.HotScansQ.K [(0x8be18, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31]), (0x8be1c, [5, 6, 7, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31])]

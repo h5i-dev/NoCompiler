@@ -8,7 +8,7 @@ Negative: each rejection (`postList = none`) or each register leaving the set is
 two states agreeing on the input set give runs that differ.
 -/
 namespace RelTests.ReplaceCongr
-open NoCompiler.Shared NoCompiler.Rel.Replace
+open NoCompiler.Shared NoCompiler.Rel.Replacement
 
 abbrev R := Fin 4
 def I : OpSem 8 R Empty Unit := { opSem := fun x => x.elim }

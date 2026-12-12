@@ -115,12 +115,12 @@ def rvSlice : Code := ⟨0x10007c, #[0x05d00893]⟩
 example : rvLeftCode.Binds rvSlice.entries := by decide +kernel
 example : rvSlice.coversB [(0x10007c, 4)] = true := by decide +kernel
 /-- Runs inside the slice's domain are the same in the slice and in the bound image. -/
-example {s t : State} : Rel.Run rvLeftCode [(0x10007c, 4)] s t ↔ Rel.Run rvSlice [(0x10007c, 4)] s t :=
-  Rel.Run.ofBinds (by decide +kernel) (by decide +kernel)
+example {s t : State} : NoCompiler.ISA.RV64.Rel.Run rvLeftCode [(0x10007c, 4)] s t ↔ NoCompiler.ISA.RV64.Rel.Run rvSlice [(0x10007c, 4)] s t :=
+  NoCompiler.ISA.RV64.Rel.Run.ofBinds (by decide +kernel) (by decide +kernel)
 -- A slice word the image does not hold.
 example : ¬ rvLeftCode.Binds (⟨0x10007c, #[0x00000013]⟩ : Code).entries := by decide +kernel
 
-#print axioms NoCompiler.Rel.PartialEquiv.ofBinds
+#print axioms NoCompiler.ISA.RV64.Rel.PartialEquiv.ofBinds
 #print axioms NoCompiler.A64.Rel.PartialEquiv.ofBinds
 #print axioms NoCompiler.Deployment.Image.rvBind_loaded
 #print axioms NoCompiler.Deployment.Image.a64Bind_loaded

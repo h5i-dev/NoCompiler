@@ -1,4 +1,5 @@
 import RelTests.ReplaceRV64
+open NoCompiler.ISA.RV64.Rel
 
 /-! The original program's totality, and the final `TotalRefine` (split from `ReplaceRV64`). -/
 namespace RelTests.ReplaceRV64

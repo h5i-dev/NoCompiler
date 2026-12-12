@@ -1,8 +1,9 @@
 import Person.Program.Tensor.EvalPrefix
+open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Dispatch.Process
 
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame
 
 set_option maxRecDepth 12000
@@ -34,17 +35,17 @@ def RegistrationPC (s : State) : Prop :=
 the concrete object before returning to the setup's continuation. -/
 theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (alignedLink : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => RegistrationPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8b8e8 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 10) ∧
       t.cpu.integer.exit = none ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
       ∀ x, 56 ≤ (x - s.cpu.integer.reg 10).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by
   obtain ⟨a, setup, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom RegisterConv.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom RegisterConv.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have base := contiguous_aligned_process_run (n := 5)
     (bound_image image registerConv_bound) (by decide) (by decide +kernel) setup (by rw [entry]; decide)
@@ -72,7 +73,7 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
   have bMem : b.cpu.integer.mem = s.cpu.integer.mem := by
     rw [bEq, State.setPc_mem, State.setReg_mem, aMem]
   obtain ⟨c, writes, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom StoreCallback.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom StoreCallback.domain c.cpu.integer)
     (fun _ h => Or.inr (Or.inr (Or.inl h))) rest
   have writeRun := contiguous_aligned_process_run (n := 7)
     (bound_image image storeCallback_bound) (by decide) (by decide +kernel) writes (by rw [bPc]; decide)
@@ -108,11 +109,11 @@ theorem register_conv_process_effect {OS : Type} {img : RV64Mixed.Image}
 
 theorem register_conv_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (alignedLink : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => RegistrationPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8b8e8 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 10) := by
   obtain ⟨entry, registered, _, _, _⟩ := register_conv_process_effect image entry live alignedLink run
@@ -126,21 +127,21 @@ def RegistrationReturnPC (s : State) : Prop := s.pc ∈ ([0x8b8e8, 0x8b8ec, 0x8b
 The callback word lies in the caller's temporary record, away from the saved link. -/
 theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8d0) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x836ac)
     (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2 + 16)
     (saveAligned : aligned (s.cpu.integer.reg 2 + 8) 8)
     (savedLink : loadVal .ld s.cpu.integer.mem (s.cpu.integer.reg 2 + 8) = 0x836ac)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 + 16 ∧ Registered t.cpu.integer.mem (t.cpu.integer.reg 2) ∧
       ∀ x, 56 ≤ (x - t.cpu.integer.reg 2).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x := by
   obtain ⟨a, installed, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => RegistrationPC c.cpu.integer) (fun _ h => Or.inl h) run
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => RegistrationPC c.cpu.integer) (fun _ h => Or.inl h) run
   obtain ⟨aPc, known, aLive, aSp, frame⟩ :=
     register_conv_process_effect image entry live (by rw [link]; decide) installed
   have restoreAddress : aligned (a.cpu.integer.reg 2 + 8) 8 := aSp.symm ▸ saveAligned
@@ -220,7 +221,7 @@ theorem register_conv_returns {OS : Type} {img : RV64Mixed.Image}
 #print axioms register_conv_returns
 
 namespace RegisterTemp
-open NoCompiler.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x8b8b8, #[0xff010113#32, 0x00113423#32, 0x0008e5b7#32,
   0xe4858593#32, 0x0008e637#32, 0x16c60613#32]⟩
@@ -260,11 +261,11 @@ structure Saved (s t : State) : Prop where
 
 theorem process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s t) :
     Saved s.cpu.integer t.cpu.integer := by
   have plain := contiguous_aligned_process_run (n := 6)
@@ -305,14 +306,14 @@ end RegisterTemp
 entry through the linked RegisterOp and back to the test resolver. -/
 theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b8b8) (live : s.cpu.integer.exit = none)
     (link : s.cpu.integer.reg 1 = 0x836ac)
     (object : s.cpu.integer.reg 10 = s.cpu.integer.reg 2)
     (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom RegisterTemp.domain c.cpu.integer ∨
         (RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer)) s t) :
     t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
@@ -320,7 +321,7 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
       ∀ x, 56 ≤ (x - s.cpu.integer.reg 2).toNat → 8 ≤ (x - (s.cpu.integer.reg 2 - 8)).toNat →
         t.cpu.integer.mem x = s.cpu.integer.mem x := by
   obtain ⟨a, prep, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom RegisterTemp.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom RegisterTemp.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have saved := RegisterTemp.process image entry live (by rw [link]; decide) prep
   have slot : a.cpu.integer.reg 2 + 8 = s.cpu.integer.reg 2 - 8 := by
@@ -335,7 +336,7 @@ theorem register_conv_temp {OS : Type} {img : RV64Mixed.Image}
       (s.cpu.integer.reg 1).toNat 8) (s.cpu.integer.reg 2 - 8) = _
     exact read64_writeLE_same _ _ _
   obtain ⟨b, call, tail⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer)
     (fun _ h => Or.inr h) rest
   obtain ⟨bPc, bLive, bSp, cb, frame⟩ := register_conv_returns image saved.pc saved.live
     (saved.link.trans link) (saved.obj.trans (object.trans stack.symm)) (slot.symm ▸ alignedSave) read call
@@ -366,10 +367,10 @@ private def ConstructorCallerPC (s : State) : Prop :=
 
 private theorem constructor_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ConstructorCallerPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8b8b8 ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 1 = 0x836ac ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
@@ -428,21 +429,21 @@ def ResolverConstructorPC (s : State) : Prop :=
 frame, with only the temporary record and its eight-byte call save slot changed. -/
 theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x836a0) (live : s.cpu.integer.exit = none)
     (alignedSave : aligned (s.cpu.integer.reg 2 - 8) 8)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => ResolverConstructorPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x836ac ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧ Registered t.cpu.integer.mem (s.cpu.integer.reg 2) ∧
       ∀ x, 56 ≤ (x - s.cpu.integer.reg 2).toNat → 8 ≤ (x - (s.cpu.integer.reg 2 - 8)).toNat →
         t.cpu.integer.mem x = s.cpu.integer.mem x := by
   obtain ⟨a, call, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => ConstructorCallerPC c.cpu.integer) (fun _ h => Or.inl h) run
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => ConstructorCallerPC c.cpu.integer) (fun _ h => Or.inl h) run
   obtain ⟨aPc, aLive, link, stack, obj, mem⟩ := constructor_call image pc live call
   obtain ⟨b, body, tail⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom RegisterTemp.domain c.cpu.integer ∨
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom RegisterTemp.domain c.cpu.integer ∨
       (RegistrationPC c.cpu.integer ∨ RegistrationReturnPC c.cpu.integer))
     (fun _ h => Or.inr h) rest
   obtain ⟨bPc, bLive, bSp, registered, frame⟩ := register_conv_temp image aPc aLive link obj
@@ -470,11 +471,11 @@ theorem prepare_conv_registration {OS : Type} {img : RV64Mixed.Image}
 pointer at the exact node-field address prepared by its caller. -/
 theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     {node : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8a84c) (field : s.cpu.integer.reg 8 = node + 56)
-    (edge : LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) s t) :
+    (edge : NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) s t) :
     t.cpu.integer.pc = 0x8a850 ∧ read64 t.cpu.integer.mem (node + 56) = s.cpu.integer.reg 11 ∧
       (∀ x, 8 ≤ (x - (node + 56)).toNat → t.cpu.integer.mem x = s.cpu.integer.mem x) := by
   have fetched : Person.Orig.imgL.fetch 0x8a84c = some (.ordinary, 0x00b43023) := by
@@ -488,8 +489,8 @@ theorem publish_node_registration {OS : Type} {img : RV64Mixed.Image}
   have notSys : img.fetch s.cpu.integer.pc ≠ some (.ordinary, 0x00000073) := by
     rw [current]
     decide
-  have hardware := (LinuxProcess.hardware_projection notSys edge).1
-  have effects := RV64MixedBlock.execInteger_of_bound current
+  have hardware := (NoCompiler.Deployment.Linux.hardware_projection notSys edge).1
+  have effects := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound current
     (show RV64Mixed.decodeFetched (.ordinary, 0x00b43023) =
       some (.integer (.store .sd 8 11 0)) by decide) hardware
   simp only [RV64Mixed.execInteger, NoCompiler.exec] at effects
@@ -533,16 +534,16 @@ def DispatchPC (s : State) : Prop := inDom DispatcherCallback.domain s ∨ s.pc 
 the real dispatcher continuation in ra on either final ELF. -/
 theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x89f34) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (registered : Registered s.cpu.integer.mem (s.cpu.integer.reg 26))
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => DispatchPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8b8f4 ∧ t.cpu.integer.reg 1 = 0x89f44 ∧ t.cpu.integer.exit = none := by
   obtain ⟨a, setup, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom DispatcherCallback.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom DispatcherCallback.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have base := contiguous_aligned_process_run (n := 3)
     (bound_image image dispatcherCallback_bound) (by decide) (by decide +kernel) setup (by rw [pc]; decide)
@@ -568,7 +569,7 @@ theorem dispatch_registered {OS : Type} {img : RV64Mixed.Image}
     by rw [invoked, State.setPc_exit, State.setReg_exit, active]⟩
 
 namespace SelectedNode
-open NoCompiler.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 def code : Code := ⟨0x89ee8, #[0x038a3d03#32, 0x028d2503#32, 0x01951663#32, 0x030d0513#32, 0x0140006f#32, 0x000d8593#32, 0x0d100613#32, 0x00a66663#32, 0x21756533#32, 0x00053583#32, 0x04043983#32, 0x00098e63#32, 0x0009b503#32, 0x01053603#32, 0x00098513#32, 0x000600e7#32, 0x00050a93#32, 0x0080006f#32, 0x00000a93#32]⟩
 def domain : Dom := [(0x89ee8, 60), (0x89f30, 4)]
@@ -608,7 +609,7 @@ private theorem exitsChecked :
 private theorem no_profiler_replay {s t : State}
     (pc : s.pc = entry) (live : s.exit = none) (link : aligned (s.reg 1) 4)
     (absent : read64 s.mem (s.reg 8 + 64) = 0)
-    (run : Core.Run (ReplaceCtxRV64.stepOf code) (inDom domain) s t) :
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf code) (inDom domain) s t) :
     t.pc = 0x89f34 ∧ t.exit = none ∧ t.reg 1 = s.reg 1 ∧ t.mem = s.mem ∧
       t.reg 26 = read64 s.mem (s.reg 20 + 56) := by
   have rep := Gen.entrySide_rep (M := mach code) 1 s entry pc live trivial
@@ -689,11 +690,11 @@ private theorem staticCoverage (u : State) (active : inDom domain u) (alignedPc 
 
 private theorem bindSelected : bound code := by
   have source : bindB Person.Orig.imgL code = true := by
-    rw [ReplaceMixedElf.bindB_eq, Person.Orig.fetchL]
+    rw [NoCompiler.Deployment.RV64.Elf.bindB_eq, Person.Orig.fetchL]
     decide +kernel
   refine ⟨source, ?_⟩
-  rw [ReplaceMixedElf.bindB_eq] at source ⊢
-  rw [ReplaceMixedElf.bindF_congr (g := Person.Orig.imgL.fetch), source]
+  rw [NoCompiler.Deployment.RV64.Elf.bindB_eq] at source ⊢
+  rw [NoCompiler.Deployment.RV64.Elf.bindF_congr (g := Person.Orig.imgL.fetch), source]
   intro k hk
   let addr := code.base + BitVec.ofNat 64 (4*k)
   have unchanged : (List.range code.words.size).all (fun k =>
@@ -704,12 +705,12 @@ private theorem bindSelected : bound code := by
 
 theorem process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (absent : read64 s.cpu.integer.mem (s.cpu.integer.reg 8 + 64) = 0)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom domain c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x89f34 ∧ t.cpu.integer.exit = none ∧
       t.cpu.integer.reg 1 = s.cpu.integer.reg 1 ∧ t.cpu.integer.mem = s.cpu.integer.mem ∧
@@ -723,22 +724,22 @@ end SelectedNode
 from the selected runtime node's previously populated registration. -/
 theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = SelectedNode.entry) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
     (absent : read64 s.cpu.integer.mem (s.cpu.integer.reg 8 + 64) = 0)
     (registered : Registered s.cpu.integer.mem (read64 s.cpu.integer.mem (s.cpu.integer.reg 20 + 56)))
-    (select : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (select : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom SelectedNode.domain c.cpu.integer ∨ DispatchPC c.cpu.integer) s t) :
     t.cpu.integer.pc = 0x8b8f4 ∧ t.cpu.integer.reg 1 = 0x89f44 ∧ t.cpu.integer.exit = none := by
   obtain ⟨a, prefixRun, tail⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom SelectedNode.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom SelectedNode.domain c.cpu.integer)
     (fun _ inside => Or.inl inside) select
   obtain ⟨go, alive, sameLink, mem, selected⟩ := SelectedNode.process image pc live link absent prefixRun
   have actual : Registered a.cpu.integer.mem (a.cpu.integer.reg 26) := by rwa [selected, mem]
   obtain ⟨b, call, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => DispatchPC c.cpu.integer) (fun _ h => Or.inr h) tail
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => DispatchPC c.cpu.integer) (fun _ h => Or.inr h) tail
   have outcome := dispatch_registered image go alive (by rwa [sameLink]) actual call
   have endState : ¬ (inDom SelectedNode.domain b.cpu.integer ∨ DispatchPC b.cpu.integer) := by
     intro active
@@ -755,11 +756,11 @@ theorem dispatch_from_node {OS : Type} {img : RV64Mixed.Image}
 /-- Consume the actual ConvEval save instructions after dispatcher entry. -/
 theorem conv_save_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s saved : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s saved : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8b8f4) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ConvSave.domain c.cpu.integer) s saved) :
     SavedConv s.cpu.integer saved.cpu.integer := by
   have plain := contiguous_aligned_process_run (n := 3)
@@ -773,15 +774,15 @@ def HotCallPC (s : State) : Prop := inDom ConvCallSetup.domain s ∨ s.pc = 0x8b
 the final outgoing argument setup. -/
 theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s hot : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s hot : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8bde0) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => HotCallPC c.cpu.integer) s hot) :
     HotCall s.cpu.integer hot.cpu.integer := by
   obtain ⟨a, setup, rest⟩ := split_run
-    (D := fun c : LinuxProcess.Config OS => inDom ConvCallSetup.domain c.cpu.integer)
+    (D := fun c : NoCompiler.Deployment.Linux.Config OS => inDom ConvCallSetup.domain c.cpu.integer)
     (fun _ h => Or.inl h) run
   have base := contiguous_aligned_process_run (n := 13)
     (bound_image image convCallSetup_bound) (by decide) (by decide +kernel) setup (by rw [pc]; decide)
@@ -815,27 +816,27 @@ theorem conv_call_setup_process {OS : Type} {img : RV64Mixed.Image}
 the outgoing call setup, so the caller's save window reaches ConvPerChannel. -/
 theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {s setup hot : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {s setup hot : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (entry : s.cpu.integer.pc = 0x8b900)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => Person.Program.Tensor.EvalPrefix.domain c.cpu) s setup)
-    (ordinaryTargets : ∀ {u v}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (ordinaryTargets : ∀ {u v}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => Person.Program.Tensor.EvalPrefix.domain c.cpu) s u →
       Person.Program.Tensor.EvalPrefix.localPc u.cpu.integer →
-      LinuxProcess.Next (LinuxProcess.Step img perm exec syscall) u v →
+      NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall) u v →
       Person.Program.Tensor.EvalPrefix.domain v.cpu → Person.Program.Tensor.EvalPrefix.boundary v.cpu.integer)
-    (tensor : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (tensor : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => Person.Program.Tensor.EvalPrefix.domain c.cpu) s u →
       u.cpu.integer.pc = 0x909c8 → Nonempty (Person.Program.Tensor.EvalPrefix.ShapeEvidence u.cpu.integer))
-    (quantized : ∀ {u}, Core.Steps (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (quantized : ∀ {u}, Core.Steps (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
         (fun c => Person.Program.Tensor.EvalPrefix.domain c.cpu) s u →
       u.cpu.integer.pc = 0x8dd8c → u.cpu.integer.exit = none ∧
       aligned (u.cpu.integer.reg 1) 4 ∧ u.cpu.integer.reg 10 = u.cpu.integer.reg 2 + 192)
     (setupPc : setup.cpu.integer.pc = 0x8bde0) (setupLive : setup.cpu.integer.exit = none)
     (setupLink : aligned (setup.cpu.integer.reg 1) 4)
-    (outgoing : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (outgoing : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => HotCallPC c.cpu.integer) setup hot) :
     HotCall s.cpu.integer hot.cpu.integer := by
   have prefixFrame := Person.Program.Tensor.EvalPrefix.preserves_saved_caller image entry run ordinaryTargets tensor quantized
@@ -848,11 +849,11 @@ theorem conv_prefix_to_hot_call {OS : Type} {img : RV64Mixed.Image}
 /-- Consume the actual ConvEval epilogue, at its final ret instruction. -/
 theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s restored : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s restored : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0x8be18) (live : s.cpu.integer.exit = none)
     (link : aligned (s.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ConvRestore.domain c.cpu.integer) s restored) :
     RestoredConv s.cpu.integer restored.cpu.integer := by
   have plain := contiguous_aligned_process_run (n := 12)
@@ -864,15 +865,15 @@ theorem conv_restore_process {OS : Type} {img : RV64Mixed.Image}
 words into the shared epilogue and its dispatcher return instruction. -/
 theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {hot beforeRet ret : LinuxProcess.Config OS} {object : Word}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {hot beforeRet ret : NoCompiler.Deployment.Linux.Config OS} {object : Word}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (savedLink : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 312) = 0x89f44)
     (savedObject : read64 hot.cpu.integer.mem (hot.cpu.integer.reg 2 + 304) = object)
     (convolution : KeepsWindow hot.cpu.integer beforeRet.cpu.integer)
     (pc : beforeRet.cpu.integer.pc = 0x8be18) (live : beforeRet.cpu.integer.exit = none)
     (link : aligned (beforeRet.cpu.integer.reg 1) 4)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ConvRestore.domain c.cpu.integer) beforeRet ret) :
     ret.cpu.integer.pc = 0x8be48 ∧ ret.cpu.integer.exit = none ∧
       ret.cpu.integer.reg 1 = 0x89f44 ∧ ret.cpu.integer.reg 8 = object ∧
@@ -903,22 +904,22 @@ theorem restored_hot_words {OS : Type} {img : RV64Mixed.Image}
 prefix and typed convolution, then recover the link for the paired return. -/
 theorem restore_dispatch_link {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop}
-    {caller conv saved hot beforeRet ret : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop}
+    {caller conv saved hot beforeRet ret : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : caller.cpu.integer.pc = 0x89f34) (live : caller.cpu.integer.exit = none)
     (link : aligned (caller.cpu.integer.reg 1) 4)
     (registered : Registered caller.cpu.integer.mem (caller.cpu.integer.reg 26))
-    (dispatch : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (dispatch : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => DispatchPC c.cpu.integer) caller conv)
-    (save : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (save : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ConvSave.domain c.cpu.integer) conv saved)
     (callerFrame : KeepsWindow saved.cpu.integer hot.cpu.integer)
     (convolution : KeepsWindow hot.cpu.integer beforeRet.cpu.integer)
     (retPc : beforeRet.cpu.integer.pc = 0x8be18)
     (retLive : beforeRet.cpu.integer.exit = none)
     (retLink : aligned (beforeRet.cpu.integer.reg 1) 4)
-    (restore : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (restore : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => inDom ConvRestore.domain c.cpu.integer) beforeRet ret) :
     ret.cpu.integer.pc = 0x8be48 ∧ ret.cpu.integer.reg 1 = 0x89f44 ∧
       ret.cpu.integer.reg 8 = conv.cpu.integer.reg 8 ∧ ret.cpu.integer.reg 2 = conv.cpu.integer.reg 2 ∧

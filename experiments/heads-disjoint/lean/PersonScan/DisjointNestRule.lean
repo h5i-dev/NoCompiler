@@ -18,7 +18,7 @@ private abbrev C := PairCellReorder.originalCert
 It includes the next cut and its buffer invariants at every rank. -/
 def Visits (S : Spec) (code : Code) (w : Nat → Word) (N : Nat)
     (model : State → State → Prop) : Prop :=
-  let side := S.toSideAt M Lowered.isa code Drc w N model
+  let side := S.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa code Drc w N model
   ∀ k u n sf, side.Inv k u → k < N → Core.Run.N side.step side.inD n u sf →
     ∃ u' m, m < n ∧ Core.Run.N side.step side.inD m u' sf ∧
       Core.Steps side.step side.inD u u' ∧ side.Seg k u u' ∧
@@ -27,29 +27,29 @@ def Visits (S : Spec) (code : Code) (w : Nat → Word) (N : Nat)
 theorem disjoint_nest_of_visits {w : Nat → Word} {NL NR : Nat}
     {leftModel rightModel : State → State → Prop} {l r finishL finishR : State}
     (nL : 0 < NL) (nR : 0 < NR)
-    (startL : L.Inv M Lowered.isa w NL 0 l)
-    (startR : R.Inv M Lowered.isa w NR 0 r)
+    (startL : L.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w NL 0 l)
+    (startR : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa w NR 0 r)
     (visitsL : Visits L cLc w NL leftModel)
     (visitsR : Visits R cRcF w NR rightModel)
     (runL : Core.Run (M.step cLc) (M.inD Drc) l finishL)
     (runR : Core.Run (M.step cRcF) (M.inD Drc) r finishR)
-    (agree : ∀ x, ¬ L.Z Lowered.isa w x → l.mem x = r.mem x)
-    (cell : let a := L.toSideAt M Lowered.isa cLc Drc w NL leftModel
-            let b := R.toSideAt M Lowered.isa cRcF Drc w NR rightModel
+    (agree : ∀ x, ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x → l.mem x = r.mem x)
+    (cell : let a := L.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cLc Drc w NL leftModel
+            let b := R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc w NR rightModel
       ∀ i j u u' v v' x, a.Inv i u → b.Inv j v → a.Seg i u u' → b.Seg j v v' →
         x ∈ a.addrs u → x ∈ b.addrs v →
         (∀ y, ¬ (y - C.out.W (env0 w)).toNat < (C.len.W (env0 w)).toNat →
-          ¬ L.Z Lowered.isa w y → u.mem y = v.mem y) →
+          ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w y → u.mem y = v.mem y) →
         u.mem x = v.mem x → u'.mem x = v'.mem x) :
-    ∃ u v, L.Exit M Lowered.isa w u ∧ R.Exit M Lowered.isa w v ∧
+    ∃ u v, L.Exit M NoCompiler.ISA.RV64.Rel.Lowered.isa w u ∧ R.Exit M NoCompiler.ISA.RV64.Rel.Lowered.isa w v ∧
       Core.Steps (M.step cLc) (M.inD Drc) l u ∧ Core.Steps (M.step cRcF) (M.inD Drc) r v ∧
-      (∀ x, ¬ L.Z Lowered.isa w x → u.mem x = v.mem x) ∧
+      (∀ x, ¬ L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w x → u.mem x = v.mem x) ∧
       Core.Run (M.step cLc) (M.inD Drc) u finishL ∧ Core.Run (M.step cRcF) (M.inD Drc) v finishR := by
-  have okL := spec_ok_at (Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
+  have okL := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointLeftVisit.dec_sound
     (by decide +kernel) DisjointLeftVisit.visit_checked w NL startL visitsL
-  have okR := spec_ok_at (Lowered.symU Person.RqContract.u) DisjointVisit.dec_sound
+  have okR := spec_ok_at (NoCompiler.ISA.RV64.Rel.Lowered.symU Person.RqContract.u) DisjointVisit.dec_sound
     (by decide +kernel) right_nest_visit w NR startR visitsR
-  have zone : R.Z Lowered.isa w = L.Z Lowered.isa w := rfl
+  have zone : R.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w = L.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w := rfl
   rw [zone] at okR
   obtain ⟨_, countedL⟩ := runL.toN
   obtain ⟨_, countedR⟩ := runR.toN
@@ -64,7 +64,7 @@ nonoverlapping reorder cut. -/
 theorem right_pair_segment {w : Nat → Word} {N k : Nat} {s u : State}
     (steps : Core.Steps (M.step cRcF) (M.inD Drc) s u)
     (pair : RightCellReplay.PairFinished s u) :
-    (R.toSideAt M Lowered.isa cRcF Drc w N RightCellReplay.PairFinished).Seg k s u := by
+    (R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc w N RightCellReplay.PairFinished).Seg k s u := by
   refine ⟨steps, ?_, pair⟩
   intro a outside _
   have addrs : R.addrs M s = [s.reg 23 - 1#64, s.reg 23] := by
@@ -78,7 +78,7 @@ theorem right_pair_segment {w : Nat → Word} {N k : Nat} {s u : State}
 the segment write frame, and the rank in the current pair coordinates. -/
 theorem right_pair_visit {entry s finish : State} {N k n : Nat}
     {T : Typed.TokEnv} {ι : Typed.Val} {F : Typed.TokFp}
-    (inv : R.Inv M Lowered.isa (FirstCellInputs.blockWords entry) N k s)
+    (inv : R.Inv M NoCompiler.ISA.RV64.Rel.Lowered.isa (FirstCellInputs.blockWords entry) N k s)
     (pre : Person.ConvCandPre.σL.Pre T ι F entry)
     (guard : Person.ConvGuard.Guard entry)
     (layout : ∀ c ∈ Person.ConvCandPre.σL.entryCaps, ∀ x, c.fp ι F x →
@@ -86,7 +86,7 @@ theorem right_pair_visit {entry s finish : State} {N k n : Nat}
     (ra : aligned (s.reg 1) 4) (sp : aligned (s.reg 2) 16)
     (run : Core.Run.N (M.step cRcF) (M.inD Drc) n s finish) :
     ∃ u m, m < n ∧ Core.Run.N (M.step cRcF) (M.inD Drc) m u finish ∧
-      (R.toSideAt M Lowered.isa cRcF Drc (FirstCellInputs.blockWords entry) N
+      (R.toSideAt M NoCompiler.ISA.RV64.Rel.Lowered.isa cRcF Drc (FirstCellInputs.blockWords entry) N
         RightCellReplay.PairFinished).Seg k s u ∧
       RightCellReplay.Advance.Registers s u ∧
       (∃ rankEnv : Env, (∀ j, j < 32 → rankEnv.w j = FirstCellInputs.blockWords entry j) ∧

@@ -1,5 +1,5 @@
 import Person.Conv.Guard.ImageCode
-import NoCompiler.Rel.ObjLink
+import NoCompiler.Deployment.Link.RV64Object
 
 /-! # conv_cand.o and the proofs' code
 
@@ -15,11 +15,11 @@ the section (offsets `0x94`, `0x2e0`, `0x558`), 3 `nc_fallback`, 4 requant (exte
 at `base - 0x8040c`, the words are the first 389 of `Person.ConvGuard.codeI`, the code the
 conv proofs read at `0x10e000` (fallback the trampoline at `0x10e61c`, requant `0x8dbf4`). A link
 with other displacements differs from it only in the pairs at words 35–36 (`nc_fallback`) and
-286–287, 315–316 (requant) (`NoCompiler.Rel.ObjLink.link_words_congr`).
+286–287, 315–316 (requant) (`NoCompiler.Deployment.Link.RV64Object.link_words_congr`).
 -/
 
 namespace Person.ObjLinkConv
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ObjLink
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Link.RV64Object
 
 /-- The `R_RISCV_CALL` relocations of conv_cand.o: (word index, symbol). -/
 def convCalls : List (Nat × Nat) := [(16, 0), (28, 1), (35, 3), (286, 4), (300, 2), (315, 4)]

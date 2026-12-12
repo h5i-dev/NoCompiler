@@ -1,5 +1,6 @@
 import Person.Fast.LeftGuardReplay
 import Person.Conv.FastPath.Prelude.OutputCapability
+open NoCompiler.ISA.RV64.Rel
 
 /-! The original typed entry identifies the shape reads used by the replay
 to select the successful left loop head. -/
@@ -222,7 +223,7 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
     (T : TokEnv)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s)
     (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
       (inDom Person.ConvHot.Drc) n s finish) :
     ∃ u m, ((u.pc = 0x8d69c ∧
         ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
@@ -230,9 +231,9 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
         LeftSharedSlots.Holds s u ∧ LeftGuardReplay.SavedParameters s u ∧
         LeftGuardReplay.InputShapeRegisters s u ∧ LeftGuardReplay.SavedShape s u ∧
         LeftGuardReplay.RemainingPins s u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
         (inDom Person.ConvHot.Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf Person.ConvFinal.cLc)
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
         (inDom Person.ConvHot.Drc) m u finish ∧ m < n := by
   have output := output_shape pre
   have preSaved := pre

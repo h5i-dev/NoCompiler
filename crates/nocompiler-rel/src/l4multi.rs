@@ -611,7 +611,7 @@ impl MultiSpec {
         };
         let multi_elf_imports = if any_oop {
             format!(
-                "{}\nimport NoCompiler.Rel.Replacement.Mixed.Patch.OutOfPlace",
+                "{}\nimport NoCompiler.Deployment.RV64.OutOfPlace.Basic",
                 lean.multi_elf_imports
             )
         } else {
@@ -627,7 +627,7 @@ impl MultiSpec {
         }
         if any_oop {
             segunf.push(format!("{oop_ns}.typedSegOutOfPlace"));
-            segunf.push("NoCompiler.Rel.ReplaceMixedOutOfPlace.Seg.ofOutOfPlace".to_owned());
+            segunf.push("NoCompiler.Deployment.RV64.OutOfPlace.Seg.ofOutOfPlace".to_owned());
         }
         if rs.iter().any(|r| r.proof.is_some()) {
             segunf.push("Seg.ofEq".to_owned());

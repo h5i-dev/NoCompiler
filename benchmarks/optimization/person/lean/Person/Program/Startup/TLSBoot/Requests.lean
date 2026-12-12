@@ -2,8 +2,8 @@ import Person.Program.Startup.TLSBoot.Replay
 
 namespace Person.Program.Linux.TLSBoot
 
-open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceMixedElf LinuxProcess
+open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf NoCompiler.Deployment.Linux
 
 set_option Elab.async false
 set_option maxRecDepth 100000
@@ -30,9 +30,9 @@ def firstRegisters (s : RV64Mixed.State) : Word × Word × Word × Word :=
 
 def firstValues : Word × Word × Word × Word := (0xd0a6c, 214, 0, 0xb10)
 
-theorem firstPrefix {candidate : Bool} {choose : Selector LPSStartup.OS}
+theorem firstPrefix {candidate : Bool} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     (checked : (firstRequest candidate).map firstRegisters = some firstValues) :
-    let c : Config LPSStartup.OS := ⟨firstCpu candidate, (initial candidate).os⟩
+    let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨firstCpu candidate, (initial candidate).os⟩
     Core.Steps (Execution.step (machine startupModel (image candidate) choose))
       Execution.running (.current (initial candidate)) (.current c) ∧
       (image candidate).fetch c.cpu.integer.pc = some (.ordinary, 0x73) ∧
@@ -46,12 +46,12 @@ theorem firstPrefix {candidate : Bool} {choose : Selector LPSStartup.OS}
   rw [startCpu_eq] at path
   exact path
 
-def queryReply (os : LPSStartup.OS) : Outcome LPSStartup.OS :=
+def queryReply (os : NoCompiler.Deployment.Linux.LPSStartup.OS) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
   .returned os ⟨os.vm.currentBrk, [], [], [], []⟩ []
 
-def grantReply (os : LPSStartup.OS) (result : Word) : Outcome LPSStartup.OS :=
-  .returned {os with vm := LPSBrk.grant os.vm result}
-    ⟨result, [], LPSBrk.growPages os.vm.currentBrk result, [], []⟩ []
+def grantReply (os : NoCompiler.Deployment.Linux.LPSStartup.OS) (result : Word) : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS :=
+  .returned {os with vm := NoCompiler.Deployment.Linux.Brk.grant os.vm result}
+    ⟨result, [], NoCompiler.Deployment.Linux.Brk.growPages os.vm.currentBrk result, [], []⟩ []
 
 noncomputable def queryCpu (candidate : Bool) : RV64Mixed.State :=
   let s := firstCpu candidate
@@ -69,7 +69,7 @@ theorem queryAdmitted {candidate : Bool}
   have facts := (firstPrefix (choose := fun _ _ => .fault) checked).2.2.2
   exact .brk (.query (congrArg (·.2.1) facts) (.inl (congrArg (·.2.2.1) facts)))
 
-theorem queryForces {candidate : Bool} {out : Outcome LPSStartup.OS}
+theorem queryForces {candidate : Bool} {out : Outcome NoCompiler.Deployment.Linux.LPSStartup.OS}
     (checked : (firstRequest candidate).map firstRegisters = some firstValues)
     (admitted : startupModel.admissible (initial candidate).os (firstCpu candidate).integer out) :
     out = queryReply (initial candidate).os := by
@@ -78,10 +78,10 @@ theorem queryForces {candidate : Bool} {out : Outcome LPSStartup.OS}
   have arg : (firstCpu candidate).integer.reg Reg.a0 = 0 := congrArg (·.2.2.1) facts
   cases admitted with
   | brk call =>
-    have forced := LPSBrk.query_unique number arg call
+    have forced := NoCompiler.Deployment.Linux.Brk.query_unique number arg call
     cases forced
     rfl
-  | brkUnsupported _ call => cases LPSBrk.query_unique number arg call
+  | brkUnsupported _ call => cases NoCompiler.Deployment.Linux.Brk.query_unique number arg call
   | tidKnown other _ | tidAssigned other _ _ =>
     rw [number] at other
     contradiction
@@ -95,11 +95,11 @@ theorem executable {candidate : Bool} {pc : Word} {w : RV64Mixed.Width}
     cases candidate <;> decide +kernel
   exact ⟨_, member, safe⟩
 
-theorem toSecond {candidate : Bool} {choose : Selector LPSStartup.OS}
+theorem toSecond {candidate : Bool} {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS}
     (checked : (firstRequest candidate).map firstRegisters = some firstValues)
     (choice : choose (initial candidate).os (firstCpu candidate).integer =
       queryReply (initial candidate).os) :
-    let c : Config LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
+    let c : Config NoCompiler.Deployment.Linux.LPSStartup.OS := ⟨secondCpu candidate, (initial candidate).os⟩
     Core.Steps (Execution.step (machine startupModel (image candidate) choose))
       Execution.running (.current (initial candidate)) (.current c) ∧
       (image candidate).fetch c.cpu.integer.pc = some (.ordinary, 0x73) ∧

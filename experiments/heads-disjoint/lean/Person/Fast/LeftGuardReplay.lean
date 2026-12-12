@@ -1,6 +1,7 @@
 import Person.Fast.LeftSharedSlots
 import Person.Conv.Guard.Spec
 import Std.Tactic.BVDecide
+open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 350000
 set_option maxRecDepth 10000
@@ -9,7 +10,7 @@ set_option maxRecDepth 10000
 The source guard concerns entry memory. Each alternate branch's read
 dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cLc)
 open Person.ConvHot (Drc)
@@ -634,13 +635,13 @@ theorem guarded_rank_zero {s sf : State} {n : Nat}
         (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 15 + k) ∨ (∃ k ∈ [4#64, 8, 12, 16], base = Rel.regN s 13 + k))) ∨
       (∃ k, (k, width) ∈ parameterReads ∧ base = Rel.regN s 10 + k) →
       ∀ i < width, ¬ (Spec.stackRegion s 352).mem (base + BitVec.ofNat 64 i))
-    (run : Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) n s sf) :
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) n s sf) :
     ∃ u m, ((u.pc = 0x8d69c ∧
       ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧ LeftSharedSlots.Holds s u ∧
       SavedParameters s u ∧ InputShapeRegisters s u ∧ SavedShape s u ∧ RemainingPins s u) ∧
-      Core.Steps (ReplaceCtxRV64.stepOf cLc) (inDom Drc) s u ∧
-      Core.Run.N (ReplaceCtxRV64.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) s u ∧
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cLc) (inDom Drc) m u sf ∧ m < n := by
   have reads : EntryReads (Gen.entryEnv (M := mach cLc) s) := by
     intro x member i hi
     apply outside _ _ ?_ i hi

@@ -1,7 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Lowered
 
 /-!
-Result shapes of the RV64 symbolic step read off the lowering (`Rel.Lowered.stepL`) on the
+Result shapes of the RV64 symbolic step read off the lowering (`NoCompiler.ISA.RV64.Rel.Lowered.stepL`) on the
 instructions it treats as unsupported, dead, returning or forking. (Its parity with the former
 hand-written `symStep` on 255 instruction cases was checked by kernel reduction at cd163f11, before
 `symStep` was removed.)
@@ -17,7 +17,7 @@ def kind : Res → Nat
   | .fork .. => 2
   | .dead => 3
   | .stuck => 4
-def new (σ : Side) (p : Word) (i : Instr) : Res := Lowered.stepL ldD p i σ
+def new (σ : Side) (p : Word) (i : Instr) : Res := NoCompiler.ISA.RV64.Rel.Lowered.stepL ldD p i σ
 
 def r (n : Nat) : Reg := BitVec.ofNat 5 n |>.toFin
 

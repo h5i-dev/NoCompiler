@@ -1,7 +1,8 @@
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadStack
+import NoCompiler.Deployment.RV64.Liveness.DeadStack
 import NoCompiler.Rel.Reorder.Certificate
 import NoCompiler.ISA.RV64.Rel.LoweredSound
-import NoCompiler.Rel.Composition.CallProof
+import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+open NoCompiler.ISA.RV64.Rel
 
 /-! # ConvPerChannel's region equivalence, composed at the loop heads (hand route)
 
@@ -19,9 +20,9 @@ import NoCompiler.Rel.Composition.CallProof
 -/
 
 namespace Person.ConvCompose
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceMixed
-open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
-open NoCompiler.Rel.ReplaceCongrRV64 (AgZ run_congrZ)
+open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
+open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ run_congrZ)
 open NoCompiler.Rel.Reorder
 
 /-! ## Runs: determinism, suffixes, a smaller domain -/
@@ -157,9 +158,9 @@ variable {cL cR cLr cRr : Code} {D DL DR : Dom} {R : ReorderCert}
     (`hheads`, with the head invariants at rank 0 over one valuation `w0` tied to `s` by `W`, and
     memories equal outside the zone); the reorder certificate takes them to their exits; from the
     exits both finish related by `Obs` (`hepi`). The candidate's run exists by `hexR`. -/
-theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr DL cRr DR = true)
-    (hcc : Gen.CallsOk Lowered.mach Lowered.isa.ra (R.left.cfg Lowered.isa cLr DL) ∧ Gen.CallsOk Lowered.mach Lowered.isa.ra (R.right.cfg Lowered.isa cRr DR))
-    (hlk : R.LinksOk Lowered.isa)
+theorem same_of_reorder (hdec : DecSound dec) (hck : R.check NoCompiler.ISA.RV64.Rel.Lowered.isa dec cLr DL cRr DR = true)
+    (hcc : Gen.CallsOk NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (R.left.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa cLr DL) ∧ Gen.CallsOk NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (R.right.cfg NoCompiler.ISA.RV64.Rel.Lowered.isa cRr DR))
+    (hlk : R.LinksOk NoCompiler.ISA.RV64.Rel.Lowered.isa)
     (hagL : ∀ u, inDom DL u → inDom D u ∧ cLr.instr u.pc = cL.instr u.pc)
     (hagR : ∀ u, inDom DR u → inDom D u ∧ cRr.instr u.pc = cR.instr u.pc)
     (hneL : ∀ u, inDom D u → cL.instr u.pc ≠ some .ecall)
@@ -168,12 +169,12 @@ theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr
     (hexR : ∀ s, Q s → Core.Exec (stepOf cR) (inDom D) (fun _ => True) s)
     (hheads : ∀ s, Q s → ∃ w0 NL NR u0 v0, W s w0 ∧ 0 < NL ∧ 0 < NR ∧
       Core.Steps (stepOf cL) (inDom D) s u0 ∧ Core.Steps (stepOf cR) (inDom D) s v0 ∧
-      R.left.Inv Lowered.mach Lowered.isa w0 NL 0 u0 ∧
-      R.right.Inv Lowered.mach Lowered.isa w0 NR 0 v0 ∧
-      ∀ x, ¬ R.left.Z Lowered.isa w0 x → u0.mem x = v0.mem x)
+      R.left.Inv NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NL 0 u0 ∧
+      R.right.Inv NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v0 ∧
+      ∀ x, ¬ R.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u0.mem x = v0.mem x)
     (hepi : ∀ s w0 uE vE, Q s → W s w0 →
-      R.left.Exit Lowered.mach Lowered.isa w0 uE → R.right.Exit Lowered.mach Lowered.isa w0 vE →
-      (∀ x, ¬ R.left.Z Lowered.isa w0 x → uE.mem x = vE.mem x) →
+      R.left.Exit NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 uE → R.right.Exit NoCompiler.ISA.RV64.Rel.Lowered.mach NoCompiler.ISA.RV64.Rel.Lowered.isa w0 vE →
+      (∀ x, ¬ R.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → uE.mem x = vE.mem x) →
       ∀ l' r', Core.Run (stepOf cL) (inDom D) uE l' → Core.Run (stepOf cR) (inDom D) vE r' →
         Obs s l' r') :
     ∀ s, Q s → ∀ s', Core.Run (stepOf cL) (inDom D) s s' →
@@ -188,7 +189,7 @@ theorem same_of_reorder (hdec : DecSound dec) (hck : R.check Lowered.isa dec cLr
   obtain ⟨nL, sfL, nrL, -⟩ := run_restrict hagL rL
   obtain ⟨nR, sfR, nrR, -⟩ := run_restrict hagR rR
   obtain ⟨uE, vE, heL, heR, suE, svE, hm, -, -⟩ :=
-    ReorderCert.sound (M := Lowered.mach) Lowered.sym hdec hck hlk hcc w0 hNL hNR hiL hiR nrL nrR h0
+    ReorderCert.sound (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) NoCompiler.ISA.RV64.Rel.Lowered.sym hdec hck hlk hcc w0 hNL hNR hiL hiR nrL nrR h0
   have suE' : Core.Steps (stepOf cL) (inDom D) u0 uE :=
     steps_congr (fun u _ h st => ⟨(hagL u h).1, step_code (hagL u h).2 st⟩) suE
   have svE' : Core.Steps (stepOf cR) (inDom D) v0 vE :=

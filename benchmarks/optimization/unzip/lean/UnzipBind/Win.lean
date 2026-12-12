@@ -11,7 +11,7 @@ in order as a little-endian number (each leaf is 8 bytes), and the segment's byt
 `rvBind_of` and upstream's `Image.rvBind` follow as before.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Deployment.RV64.Elf
 
 /-- The tree's bytes as a little-endian number. -/
 def pNat : (d : Nat) → PTree d → Nat

@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Rel.Main
 
 /-!
 Shared scaffolding for the 32-bit wraparound tests of the Thumb-2 relational checker
-(`Armv7em.Rel.check`, the shared `Rel.Gen` instantiated for ARMv7E-M).
+(`Armv7em.Rel.check`, the shared `NoCompiler.ISA.RV64.Rel.Gen` instantiated for ARMv7E-M).
 
 Each test is a pair of tiny hand-assembled Thumb-2 functions (encodings from
 `llvm-mc -triple=thumbv7em-none-eabi -mcpu=cortex-m4 -show-encoding`) at the same base address,

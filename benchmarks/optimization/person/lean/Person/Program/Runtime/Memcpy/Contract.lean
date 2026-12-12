@@ -1,4 +1,5 @@
 import Person.Program.Runtime.Memcpy.Wordcopy
+open NoCompiler.ISA.RV64.Rel
 
 /-! # libc's `memcpy`: the call contract
 
@@ -7,8 +8,8 @@ import Person.Program.Runtime.Memcpy.Wordcopy
 the write footprint, over the word-copy helpers (`Person.Program.Runtime.Memcpy.Wordcopy`). -/
 
 namespace Person.Program.Runtime.Memcpy
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
-open NoCompiler.Rel.RV64MixedBlock
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
+open NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxHeartbeats 2400000
 set_option maxRecDepth 16000
 open Person.Program.Tensor.EvalFrame (isMemcpyPC isMemcpyPC_sound MemcpyPC memcpy_process_run)
@@ -894,7 +895,7 @@ theorem libc_memcpy_frame {img : RV64Mixed.Image} {P : Perm} {s t : RV64Mixed.St
 
 theorem libc_memcpy_process_frame {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
-    {syscall : OS → State → LinuxProcess.Outcome OS → Prop} {s t : LinuxProcess.Config OS}
+    {syscall : OS → State → NoCompiler.Deployment.Linux.Outcome OS → Prop} {s t : NoCompiler.Deployment.Linux.Config OS}
     (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xc9a28) (live : s.cpu.integer.exit = none)
     (table : ∀ j < 32,
@@ -902,7 +903,7 @@ theorem libc_memcpy_process_frame {OS : Type} {img : RV64Mixed.Image}
       s.cpu.integer.mem x = (Person.Orig.elfL.byte x).getD 0 ∧
       48 ≤ (x - (s.cpu.integer.reg 2 - 48)).toNat ∧
       (s.cpu.integer.reg 12).toNat ≤ (x - s.cpu.integer.reg 10).toNat)
-    (run : Core.Run (LinuxProcess.Next (LinuxProcess.Step img perm exec syscall))
+    (run : Core.Run (NoCompiler.Deployment.Linux.Next (NoCompiler.Deployment.Linux.Step img perm exec syscall))
       (fun c => MemcpyBodyPC c.cpu) s t) :
     t.cpu.integer.pc = 0xc9ab0 ∧ t.cpu.integer.reg 2 = s.cpu.integer.reg 2 ∧
       ∀ x, ¬ Person.Program.Tensor.EvalFrame.memcpyWriteFootprint s.cpu.integer x →

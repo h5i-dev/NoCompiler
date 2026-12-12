@@ -1,6 +1,6 @@
 import Lean
 import NoCompiler.Rel.Symbolic.HandGoal
-import NoCompiler.Rel.Certificate.InferTyped
+import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 import NoCompiler.Tactic
 import NoCompiler.Typed.Checker.Soundness
 

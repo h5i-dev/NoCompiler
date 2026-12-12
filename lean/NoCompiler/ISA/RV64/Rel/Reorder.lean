@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Reorder.Core
-import NoCompiler.Rel.Replacement.Composition.CongrRV64
+import NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 RV64 bridge of the reorder rule: a unit's byte at its cell does not depend on what the out region
@@ -13,7 +14,7 @@ per-cell hypothesis gives exactly that agreement), it runs to a state with the s
 sides' units from the same memory.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replace NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Shared NoCompiler.Rel.ReplaceCongrRV64
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Shared NoCompiler.ISA.RV64.Rel.Replacement.Congr
 
 /-- **Transport of a unit's cell byte.** -/
 theorem unit_transport {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}

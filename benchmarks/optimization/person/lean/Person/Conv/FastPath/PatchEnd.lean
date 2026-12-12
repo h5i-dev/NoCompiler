@@ -1,5 +1,6 @@
 import Person.Conv.FastPath.PatchRun
 import Person.Conv.Guard.Image
+open NoCompiler.ISA.RV64.Rel
 
 /-! # Where the patch hands over to the body (the guard true)
 
@@ -49,7 +50,7 @@ structure EndFacts (s u : State) : Prop where
 
 theorem endFull_sound {s u : State} {o : NoCompiler.Rel.Side × Path} (h : endFull o = true)
     (hp : o.2.Holds (entryEnv s))
-    (hr : Gen.Rep (traceMach s.trace) Lowered.isa.ra (entryEnv s) o.1 u) : EndFacts s u := by
+    (hr : Gen.Rep (traceMach s.trace) NoCompiler.ISA.RV64.Rel.Lowered.isa.ra (entryEnv s) o.1 u) : EndFacts s u := by
   simp only [endFull, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨hok, hbase⟩, hst⟩, hk⟩, h24⟩ := h
   simp only [endOk, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hok
@@ -107,7 +108,7 @@ theorem patch_end {s : State} (hpc : s.pc = eI) (hlive : s.exit = none)
   have he := ends_ok
   simp only [Option.map_eq_some_iff] at he
   obtain ⟨outs, hx, hall⟩ := he
-  have hexits : runTrI.exits.all (fun p => !Lowered.isa.inDom DI p) = true := by native_decide
+  have hexits : runTrI.exits.all (fun p => !NoCompiler.ISA.RV64.Rel.Lowered.isa.inDom DI p) = true := by native_decide
   obtain ⟨o, ho, hp, u, hr, run⟩ := runsWith_end (decArithWith_sound (refutesT_sound runTrI.table
     runTrI.search)) hx hexits hpc hlive hret hra hpre
   exact ⟨u, run, endFull_sound (List.all_eq_true.mp hall o ho) hp hr⟩

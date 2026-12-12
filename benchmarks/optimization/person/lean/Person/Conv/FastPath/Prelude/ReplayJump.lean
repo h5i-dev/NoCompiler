@@ -5,7 +5,7 @@ set_option maxHeartbeats 2500000
 namespace Person.Fast
 
 namespace PersonFinalMatches
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen PersonReplayChecks Person.ConvFinal
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen PersonReplayChecks Person.ConvFinal
 
 private theorem zeroAppend {α : Type} (a b : Array α) (h : 0 < a.size) :
     (a ++ b)[0]? = a[0]? :=

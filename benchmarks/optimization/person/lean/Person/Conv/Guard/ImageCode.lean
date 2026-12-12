@@ -1,5 +1,6 @@
 import Person.Conv.Guard.Code
-import NoCompiler.Rel.Checker.Total
+import NoCompiler.ISA.RV64.Rel.Checker.Total
+open NoCompiler.ISA.RV64.Rel
 
 /-! # The guard's check at the image's addresses: code and certificates
 

@@ -18,7 +18,7 @@ use std::time::Instant;
 use crate::prove::*;
 
 // ---------------------------------------------------------------------------------------------
-// The general (path-based) checker: certificates with cut points (`Rel.check`)
+// The general (path-based) checker: certificates with cut points (`NoCompiler.ISA.RV64.Rel.check`)
 
 /// The certificate with its table entries as separate definitions `ref_i` (for kernel proofs).
 pub(crate) fn split_table(cert: &str) -> Result<(String, Vec<String>), String> {
@@ -201,7 +201,7 @@ pub(crate) fn goals_head(head: &str, goals: &[GoalItem]) -> Result<String, Strin
             }
         }
         bodies.push_str(&format!(
-            "namespace RelGoalProof{i}\nopen NoCompiler NoCompiler.Rel\n{body}\nend RelGoalProof{i}\n\n"
+            "namespace RelGoalProof{i}\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{body}\nend RelGoalProof{i}\n\n"
         ));
     }
     let autos: Vec<&str> = goals
@@ -213,7 +213,7 @@ pub(crate) fn goals_head(head: &str, goals: &[GoalItem]) -> Result<String, Strin
         .collect();
     if !autos.is_empty() {
         bodies.push_str(&format!(
-            "section\nopen NoCompiler NoCompiler.Rel\n{}\nend\n\n",
+            "section\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{}\nend\n\n",
             autos.join("\n")
         ));
     }
@@ -289,7 +289,7 @@ pub(crate) fn write_goal_files(
         "`(proof lean FILE THEOREM)`; a goal may drop literals (it then settles every path that".into(),
         "contains the rest). `prove … --lemmas goals.lem` checks that each theorem states its goal. -/".into(),
         String::new(),
-        "open NoCompiler NoCompiler.Rel".into(),
+        "open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel".into(),
         String::new(),
     ];
     for g in goals {
@@ -677,11 +677,16 @@ pub(crate) fn general(
     } else {
         load_goals(o, tmp)?
     };
-    let mut base_head = header(l, r, typed, "NoCompiler.Rel.Certificate.InferTyped");
+    let mut base_head = header(
+        l,
+        r,
+        typed,
+        "NoCompiler.ISA.RV64.Rel.Certificate.InferTyped",
+    );
     // the proofs use the library tactics; native mode checks each part by `native_decide`
     base_head = base_head.replacen(
-        "import NoCompiler.Rel.Certificate.InferTyped\n",
-        "import NoCompiler.Rel.Certificate.InferTyped\nimport NoCompiler.Tactic\n",
+        "import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped\n",
+        "import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped\nimport NoCompiler.Tactic\n",
         1,
     );
     if !o.kernel {
@@ -918,7 +923,7 @@ pub(crate) fn general(
         let stage1 = format!(
         "{}
 #eval do
-  let log ← GoalLog.new
+  let log ← NoCompiler.ISA.RV64.Rel.GoalLog.new
   let stop ← IO.mkRef false
   {watch}
   let chk := fun (Y : Cert) => checkG hand log codeL DL eL codeR DR eR Y

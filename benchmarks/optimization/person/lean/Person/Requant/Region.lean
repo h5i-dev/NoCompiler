@@ -1,7 +1,8 @@
 import Person.Requant.Table
 import Person.Requant.Relation
 import Person.Requant.Goals
-import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadHand
+import NoCompiler.Deployment.RV64.Liveness.DeadHand
+open NoCompiler.ISA.RV64.Rel
 
 /-!
 # person requant, fast candidate at 0x8dbf4: the region theorem
@@ -20,7 +21,7 @@ set_option maxHeartbeats 0
 set_option nocompiler.native true
 
 namespace Person.RqFastL4
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64 NoCompiler.Rel.ReplaceMixed
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 
 theorem hg_slow_1_ok : HandGoal hg_slow_1 := @Person.RqGoals.slow_1
 theorem hg_goal_2_ok : HandGoal hg_goal_2 := @Person.RqGoals.goal_2

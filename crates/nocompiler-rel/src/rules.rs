@@ -689,7 +689,7 @@ pub fn lean_check(lemmas: &mut [Lemma], lean_dir: &std::path::Path) -> Result<()
     Ok(())
 }
 
-/// The lemma as a Lean `Rel.DagN.Rule` term (for the Lean checker's certificate), or why not.
+/// The lemma as a Lean `ISA.RV64.Rel.DagN.Rule` term (for the Lean checker's certificate), or why not.
 pub fn lean_rule(lm: &Lemma) -> Result<String, String> {
     fn pat(x: &E) -> Result<String, String> {
         Ok(match x {

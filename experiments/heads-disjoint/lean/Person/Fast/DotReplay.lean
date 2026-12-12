@@ -3,12 +3,13 @@ import Person.Conv.FastPath.PairDot
 import Person.Conv.FastPath.BodyMeets
 import Person.Conv.FastPath.Folds
 import Person.Conv.FastPath.Left.Accumulator
+open NoCompiler.ISA.RV64.Rel
 
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 10000
 
 namespace PersonDotReplay
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvPairDot (Inv Done pd pd8)
 open Person.ConvFinal (cRcF)
@@ -17,8 +18,8 @@ open Export.conv_body_rq_typed (fn_nc_pair_dot)
 abbrev fn := fn_nc_pair_dot
 abbrev D : Dom := [(fn.entry, 4 * fn.size)]
 abbrev M := mach cRcF
-abbrev ObsM := Lowered.machU Person.RqContract.u
-abbrev step := ReplaceCtxRV64.stepOf cRcF
+abbrev ObsM := NoCompiler.ISA.RV64.Rel.Lowered.machU Person.RqContract.u
+abbrev step := NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF
 abbrev RunN := Core.Run.N step (inDom D)
 abbrev Run := Core.Run step (inDom D)
 

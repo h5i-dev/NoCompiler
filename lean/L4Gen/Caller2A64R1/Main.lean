@@ -17,9 +17,9 @@ precheck; opt-in kernel re-scan via `--kernel-scans` in `L4GenScan`). What remai
 -/
 namespace L4Gen.Caller2A64R1.Main
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel
-open NoCompiler.Rel.ReplaceMixedA64Elf NoCompiler.Rel.ReplaceMixedA64Scan
-open NoCompiler.Rel.ReplaceMixed (inRegion_lt freePre) L4Gen.Caller2A64R1.Elf
-open NoCompiler.Rel.Replace.Safe (FaultFreeS TermS)
+open NoCompiler.Deployment.AArch64.Elf NoCompiler.Deployment.AArch64.Scan
+open NoCompiler.Deployment.RV64 (inRegion_lt freePre) L4Gen.Caller2A64R1.Elf
+open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
 open L4Gen.Caller2A64R1.R
 
 theorem zone_below (x : Word) (h : Z x) : x.toNat < 0x10009c := inRegion_lt h
@@ -55,7 +55,7 @@ theorem l4_contracts (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxA64.Ch
 #print axioms l4_contracts
 
 /-- **Whole-program refinement** of the two ELF files (= `l4_contracts`; the library theorem is
-    `NoCompiler.Rel.ReplaceMixed.wholeProgramRefinement`). -/
+    `NoCompiler.Deployment.RV64.wholeProgramRefinement`). -/
 theorem wholeProgramRefinement : type_of% @l4_contracts := @l4_contracts
 
 #print axioms wholeProgramRefinement

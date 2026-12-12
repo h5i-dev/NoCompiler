@@ -1,5 +1,6 @@
-import NoCompiler.Rel.Checker.Gen.RV64Replay
+import NoCompiler.ISA.RV64.Rel.Checker.Replay
 import Person.Conv.FinalImage
+open NoCompiler.ISA.RV64.Rel
 
 
 set_option maxHeartbeats 2500000
@@ -143,8 +144,8 @@ theorem checked : replaySegment code domain cuts fuel entry seed tree = some out
 end RBody
 
 namespace PersonReplayChecks
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
-open NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf
+open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 
 /-- The finite image check compares fetched raw words, even at unvisited holes. -/
 def fetchedWith (get : Word → Option (RV64Mixed.Width × BitVec 32)) (c : Code) : Bool :=
@@ -237,7 +238,7 @@ theorem split_body_fetched : fetched Person.ConvHot.imgR RBody.code = true :=
 #print axioms jump_fetched
 #print axioms setup_fetched
 #print axioms split_body_fetched
-#print axioms NoCompiler.Rel.Gen.replay_sound
+#print axioms NoCompiler.ISA.RV64.Rel.Gen.replay_sound
 #print axioms left_fetched
 #print axioms patch_fetched
 #print axioms repack_fetched

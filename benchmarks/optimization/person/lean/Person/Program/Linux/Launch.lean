@@ -1,4 +1,5 @@
 import Person.Program.Linux.Contract
+open NoCompiler.ISA.RV64.Rel
 
 /-! Relate the exact original and candidate loader states before startup.
 The program-header slot and the appended executable page are accounted
@@ -6,8 +7,8 @@ for independently of the in-place instruction patches. -/
 set_option maxRecDepth 18000
 
 namespace Person.Program.Linux
-open NoCompiler NoCompiler.Rel NoCompiler.Deployment LinuxProcess ReplaceMixed
-open ReplaceMixedElf (initM agm_initial)
+open NoCompiler NoCompiler.Rel NoCompiler.Deployment NoCompiler.Deployment.Linux NoCompiler.Deployment.RV64
+open NoCompiler.Deployment.RV64.Elf (initM agm_initial)
 open Person.Program.Replacement.OneShot.Elf (Zp Zall)
 open Person.ConvHot (elfO elfP elfR elf2 newSeg segBytes)
 
@@ -17,11 +18,11 @@ def addedPage (a : Word) : Prop := 0x10e000 ≤ a.toNat ∧ a.toNat < 0x10f000
 theorem segment_at_initial (a : Word) (outside : ¬ addedPage a) :
     elfO.segmentAt a = elfR.segmentAt a := by
   have miss := Person.Program.Replacement.OneShot.Elf.newSeg_pages a (by unfold addedPage at outside; omega)
-  exact (ReplaceMixedElf.addSegment_segmentAt_old elf2 0xf5000 segBytes newSeg a miss).symm
+  exact (NoCompiler.Deployment.RV64.Elf.addSegment_segmentAt_old elf2 0xf5000 segBytes newSeg a miss).symm
 
 theorem appended_mapping (a : Word) (inside : addedPage a) :
     elfR.segmentAt a = some newSeg := by
-  apply ReplaceMixedElf.addSegment_segmentAt_new
+  apply NoCompiler.Deployment.RV64.Elf.addSegment_segmentAt_new
   have page : elf2.page = linux4K := rfl
   rw [page]
   change decide (0x10e000 ≤ a.toNat ∧ a.toNat < 0x10f000) = true

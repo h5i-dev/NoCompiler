@@ -19,14 +19,14 @@ use super::{ElfFile, Seg, find_symbol, hex, parse_elf, parse_hex, rd, sha256_hex
 
 /// The library modules an export imports.
 pub(crate) const IMPORTS: [&str; 4] = [
-    "NoCompiler.Rel.Certificate.InferTyped",
+    "NoCompiler.ISA.RV64.Rel.Certificate.InferTyped",
     "NoCompiler.Typed.Checker.Soundness",
-    "NoCompiler.Rel.Replacement.Mixed.Elf.Basic",
-    "NoCompiler.Rel.Replacement.Mixed.Liveness.Dead",
+    "NoCompiler.Deployment.RV64.Elf.Basic",
+    "NoCompiler.Deployment.RV64.Liveness.Dead",
 ];
 
 /// The opens inside the export's namespace.
-const OPENS: &str = "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.Rel.ReplaceCtxRV64\nopen NoCompiler.Rel.ReplaceMixed NoCompiler.Rel.ReplaceMixedElf";
+const OPENS: &str = "open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context\nopen NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf";
 
 /// The candidate's part of an export.
 pub(crate) struct TypedPart {

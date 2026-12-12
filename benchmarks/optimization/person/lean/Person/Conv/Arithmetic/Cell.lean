@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Checker.Soundness
+import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 
 /-! # ConvPerChannel: the value of one output cell
 
