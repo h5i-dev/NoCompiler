@@ -89,10 +89,10 @@ def tabN (rows : List RowIds) : TabN := rows.map p.row
 def hints (rows : List (NLemma × List Nat × RowIds)) : List (Hint × (Path × Tm × Bool)) :=
   rows.map fun (lem, args, r) => ({ lem, args := p.tms args }, p.row r)
 
-/-- A symbolic side: the pc, the registers' terms by index (register `r` at position `r`), the
-    memory's term. -/
+/-- A symbolic side: the pc, the registers' terms by index (register `r` at position `r`; past the
+    array, `.var r`, as the emitted literal sides have it), the memory's term. -/
 def side (pc : Option Word) (regs : Array Nat) (mem : Nat) : Side :=
-  { pc, regs := fun r => p.tm (regs.getD r 0), mem := p.tm mem }
+  { pc, regs := fun r => (regs[r]?.map p.tm).getD (.var r), mem := p.tm mem }
 
 end Pool
 
