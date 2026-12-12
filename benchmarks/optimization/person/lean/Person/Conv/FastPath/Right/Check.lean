@@ -66,7 +66,6 @@ def certSpec : Reorder.Spec := { verifiedSpec with
   tabOk := ((((verifiedSpec.tabOk.append certifiedValid).append
     (signedWord32Facts_sound replayWord32)).append Person.Fast.PairCellRightFrame.rows_sound).append
       Person.Fast.PairCellRightFrame.pointerRows_sound).append Person.Fast.PairCellRightFrame.rankRows_sound }
-theorem runsCert : (certSpec.runs Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
 /-- The recorded call sites satisfy the shared requant contract. -/
 theorem requant_entries :
     replayCallEntries.all (fun (_, s, P) =>

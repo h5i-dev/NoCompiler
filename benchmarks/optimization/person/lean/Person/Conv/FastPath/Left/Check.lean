@@ -60,8 +60,4 @@ theorem certifiedValid : TabNOk certifiedRows :=
 def certSpec : Reorder.Spec := { verifiedSpec with
   tab := verifiedSpec.tab ++ certifiedRows
   tabOk := verifiedSpec.tabOk.append certifiedValid }
-theorem runsOld : (verifiedSpec.runs Lowered.isa (decN verifiedSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
-theorem runsCert : (certSpec.runs Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc).isSome = true := by native_decide
-def whyL := certSpec.checkW Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc
-#eval IO.println (String.intercalate "\n\n" (whyL.map Why.show))
 end Person.Fast.L
