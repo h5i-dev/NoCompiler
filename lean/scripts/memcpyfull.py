@@ -56,7 +56,7 @@ open NoCompiler NoCompiler.Typed
 """
 tail = f"""
 set_option maxRecDepth 100000 in
-open NoCompiler.Typed.Track NoCompiler.Examples.Musl.{Mod}Table in
+open NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed NoCompiler.ISA.RV64.Typed.Track NoCompiler.Examples.Musl.{Mod}Table in
 /-- **musl {fn}, kernel-checked.** On the linked image, under {fn}'s signature, the
     compiled {fn} meets the signature and copies: `d[0, n)` holds the entry bytes of
     `s[0, n)`, every other byte is as on entry. No hypotheses: the type check is `chk_{fn}`

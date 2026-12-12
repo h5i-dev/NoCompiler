@@ -89,7 +89,7 @@ import Examples.Musl.{Mod}Record
 import NoCompiler.ISA.RV64.Typed.Checker.Soundness.TrackStep
 
 namespace NoCompiler.Examples.Musl.{Mod}Table
-open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track
+open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed NoCompiler.ISA.RV64.Typed.Track
 
 {body}
 

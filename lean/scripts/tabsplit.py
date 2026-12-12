@@ -22,7 +22,7 @@ for flag in ("--chunks", "--mod", "--dir"):
 ns, fn, size, imps, extra = args[0], args[1], int(args[2]), args[3].split(","), args[4]
 tab = args[5] if len(args) > 5 else "table"
 P = f"pointOk {fn} code args {tab}"
-opens = f"open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track {extra}"
+opens = f"open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed NoCompiler.ISA.RV64.Typed.Track {extra}"
 
 
 def header(imports, doc):

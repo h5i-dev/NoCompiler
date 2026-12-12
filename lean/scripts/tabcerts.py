@@ -21,7 +21,7 @@ import certgen  # noqa: E402
 mod, ns, fn, size, out = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
 key = fn.removeprefix("fn_")
 recns = sys.argv[6] if len(sys.argv) > 6 else key
-opens = "open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track"
+opens = "open NoCompiler NoCompiler.Typed NoCompiler.Typed.Track NoCompiler.ISA.RV64.Typed NoCompiler.ISA.RV64.Typed.Track"
 rec_ns = f"NoCompiler.Typed.Export.{recns}"
 
 log = f"""import {mod}
