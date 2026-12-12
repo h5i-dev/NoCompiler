@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that every annotated file tests/typed/corpus/musl-a64/<name>.s is the compiled code:
+# Check that every annotated file tests/corpus/typed/musl-a64/<name>.s is the compiled code:
 # build the functions fresh (build.sh), then `nocompiler typed verify-text` against each fresh
 # object: the file is exactly the skeleton annotated with ann/<name>.ann, it assembles to the
 # object's bytes with the same relocations and data, and its `// <off>: <word>` comments are
@@ -8,7 +8,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd)
 OUT=${1:-/tmp/musl-trial-a64-build}
-DIR="$ROOT/tests/typed/corpus/musl-a64"
+DIR="$ROOT/tests/corpus/typed/musl-a64"
 NC=${NOCOMPILER:-$ROOT/target/release/nocompiler}
 "$HERE/build.sh" "$OUT" > "$OUT.buildlog"
 "$HERE/skeletons.sh" "$OUT"

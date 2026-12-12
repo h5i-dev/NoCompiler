@@ -3,9 +3,9 @@
 and wall time across variants, plus per-layer ConvPerChannel llvm-mca cycles.
 
 Variants:
-  orig     examples/deploy/person-orig.elf
+  orig     benchmarks/optimization/person/elf/person-orig.elf
   rq       orig with MultiplyByQuantizedMultiplier (0x8dbf4, 140 B) replaced
-           by examples/rel/requant_fast_pad.s (merged rq-fast candidate)
+           by benchmarks/optimization/person/requant/requant_fast_pad.s (merged rq-fast candidate)
   rq+conv  rq with ConvPerChannel (0x8d3e8) hot-patched to conv_patch.s +
            conv_fast.s + nc_pair_dot.s (from benchmarks/optimization/person/conv
            or --conv-ref). Because person-orig.elf has no dead-function hole
@@ -45,12 +45,12 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-DEFAULT_ORIG = REPO / "examples/deploy/person-orig.elf"
-DEFAULT_RQ_ASM = REPO / "examples/rel/requant_fast_pad.s"
+DEFAULT_ORIG = REPO / "benchmarks/optimization/person/elf/person-orig.elf"
+DEFAULT_RQ_ASM = REPO / "benchmarks/optimization/person/requant/requant_fast_pad.s"
 DEFAULT_CONV_DIR = Path(__file__).resolve().parent / "conv" / "src"
 DEFAULT_MCA = Path.home() / ".local/opt/llvm23/llvm-mca"
 
-# Fixed addresses in examples/deploy/person-orig.elf (ET_EXEC, non-PIE).
+# Fixed addresses in benchmarks/optimization/person/elf/person-orig.elf (ET_EXEC, non-PIE).
 TEXT_VADDR = 0x8341C
 TEXT_FO = 0x7241C
 TEST_START, TEST_END = 0x83504, 0x84B60

@@ -1,6 +1,6 @@
 //! C++ class recovery, measured against a hierarchy known by construction.
 //!
-//! `fixtures/cpp/hierarchy.cpp` is the oracle: the expected hierarchy below is
+//! `tests/fixtures/cpp/hierarchy.cpp` is the oracle: the expected hierarchy below is
 //! written out from that source, not derived from what the tool found, so a
 //! reader who disagrees with the test can settle it by reading the source. The
 //! same program is built with type information and with `-fno-rtti`, at two
@@ -19,7 +19,7 @@ use nocompiler_api::classes::{Abi, Basis, Class, Role, Rtti, TypeInfoKind};
 use nocompiler_core::Strength;
 use nocompiler_format::LoadOptions;
 
-/// The hierarchy `fixtures/cpp/hierarchy.cpp` declares: for each class, its
+/// The hierarchy `tests/fixtures/cpp/hierarchy.cpp` declares: for each class, its
 /// direct bases with the byte offset of the base subobject.
 ///
 /// A virtual base has no such offset. What the ABI stores for one is the place
@@ -84,7 +84,7 @@ const WITHOUT_RTTI: &[&str] = &[
 ];
 
 fn corpus() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

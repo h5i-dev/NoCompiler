@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 export PATH="$PWD/target/release:$PATH"
 artifacts=$(mktemp -d)
 echo "Aggregate and ownership artifacts: $artifacts"
-fixture=examples/rust-typed/fixtures/heapless_probe
+fixture=examples/typed/rust/fixtures/heapless_probe
 heapless=(--manifest-path "$fixture/Cargo.toml" --bin heapless_probe)
 method='heapless::vec::VecInner::<u64, usize, heapless::vec::storage::VecStorageInner<[core::mem::MaybeUninit<u64>; 8]>>'
 
@@ -15,7 +15,7 @@ nocompiler compile --prove "${heapless[@]}" --invariants "$fixture/invariants.js
     --function "$method::as_slice" --function "$method::push" \
     --artifacts "$artifacts/collections"
 
-nocompiler compile --prove --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml \
+nocompiler compile --prove --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml \
     --bin buffer_ops --function buffer_ops::scan_records --function buffer_ops::read_spilled \
     --function buffer_ops::write_split --function buffer_ops::write_two_halves \
     --artifacts "$artifacts/scan"

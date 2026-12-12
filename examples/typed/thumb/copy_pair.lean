@@ -1,4 +1,4 @@
--- Typed Thumb-2 Lean record for `copy_pair` in `fixtures/armv7em/kernels-cortex-m{4,7}.elf`.
+-- Typed Thumb-2 Lean record for `copy_pair` in `tests/fixtures/armv7em/kernels-cortex-m{4,7}.elf`.
 open NoCompiler.Typed (Sig IExpr Constr)
 
 def regVar : List (Reg4 × Typed.Var) :=

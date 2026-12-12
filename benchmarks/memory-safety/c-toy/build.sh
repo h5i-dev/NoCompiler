@@ -1,6 +1,6 @@
 #!/bin/bash
-# Compiles the note's trial functions (tests/typed/corpus/README.md) as-is, with the musl trial's
-# pinned flags (tests/typed/corpus/README.md) except -std=gnu99 (the sources use inline asm for
+# Compiles the note's trial functions (tests/corpus/typed/README.md) as-is, with the musl trial's
+# pinned flags (tests/corpus/typed/README.md) except -std=gnu99 (the sources use inline asm for
 # ecall), to assembly and objects in $OUT.
 #   benchmarks/memory-safety/c-toy/build.sh [OUT]      (default: /mnt/scratch/$USER/typed-trial-build)
 set -euo pipefail

@@ -4,9 +4,9 @@ import Person.Generated.Scan.Checks
 /-!
 # The stronger option: person's image scans by the kernel
 
-The default theorem (`Person.L4FastFull.person_l4_fast_full`, library `PersonProof`) takes the
+The default theorem (`Person.L4FastFull.person_l4_fast_full`, target `Person.Targets.Function`) takes the
 scans of the two images as hypotheses checked by the tool, for a dead map `K`, jumps `J` and call
-sites `C`. This target (`lake build PersonProgram`, ~10 min: the CFI scan walks the whole text, the
+sites `C`. This module (`lake build Person.Targets.Scans`, ~10 min: the CFI scan walks the whole text, the
 dead map's scan follows ~1,100 pcs) checks them in the kernel for person's `deadK`, `jumpsX` and
 `callSites`, and gives the theorem without them.
 -/

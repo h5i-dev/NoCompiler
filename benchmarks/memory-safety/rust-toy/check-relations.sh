@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 export PATH="$PWD/target/release:$PATH"
 artifacts=$(mktemp -d)
 echo "Relational inference artifacts: $artifacts"
-buffer=(--manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
+buffer=(--manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
 
 nocompiler compile --prove "${buffer[@]}" --function buffer_ops::sum_after_prefix \
     --function buffer_ops::read_pair_raw --function buffer_ops::read_pair_offset \

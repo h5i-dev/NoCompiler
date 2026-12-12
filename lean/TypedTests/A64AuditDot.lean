@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 /-! Soundness audit of the dot product rule (the extension layer `A64/Ext`, audit E-24): the
-    record of `sdot16` in `tests/typed/corpus/a64/o3_dotprod.s` (`ldr q; ldr q; subs; sdot;
+    record of `sdot16` in `tests/corpus/typed/a64/o3_dotprod.s` (`ldr q; ldr q; subs; sdot;
     b.ne`) is accepted, and rejected when the sdot writes v8 (callee-saved low half, not
     restored) and for the same word with an unallocated size (no instruction: upstream does not
     decode it and the extension decodes only size 10). -/

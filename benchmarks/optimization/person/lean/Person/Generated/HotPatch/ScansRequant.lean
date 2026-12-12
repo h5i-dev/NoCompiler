@@ -1,5 +1,5 @@
 -- Generated: `nocompiler-rel l4 --name ConvHotQ --stack-zone 104
---   examples/deploy/person-orig.elf:<ConvPerChannel(int8)> benchmarks/optimization/person/conv/src/conv_cand.s:nc_conv_patch`
+--   benchmarks/optimization/person/elf/person-orig.elf:<ConvPerChannel(int8)> benchmarks/optimization/person/conv/src/conv_cand.s:nc_conv_patch`
 -- (place only), namespace `L4Gen.ConvHotQ.HotScans` renamed `Person.Generated.HotPatch.ScansRequant`. The
 -- maps for the one-shot conv + requant theorem (`Person.Program.Replacement.OneShot.Basic`): requant's return sites are
 -- seeded with every argument register but `a0` dead (its fast candidate clobbers a1–a7).

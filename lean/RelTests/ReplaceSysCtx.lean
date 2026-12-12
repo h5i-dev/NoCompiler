@@ -3,7 +3,7 @@ import NoCompiler.Rel.Replacement.Context.RV64
 
 /-!
 Whole-program replacement with a **syscall in the shared code** (P1-A, M4 (a)):
-`examples/rel/replace_sys_{l,r}.s`. The typed `main` calls `f` (replaced) and exits through `ecall`
+`tests/regression/equivalence/replace_sys_{l,r}.s`. The typed `main` calls `f` (replaced) and exits through `ecall`
 (`a7 = 93`) when `f` returns 0, else returns. The `ecall` lowers to the shared `.sys` handoff; the
 context check (`codeOk`) admits it at a covered pc when every register agrees there, no stack
 zone is declared (`N = 0`: the states are then equal), and the next pc is a valid point with no

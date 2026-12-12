@@ -12,7 +12,7 @@ fn corpus_objects_match_text() {
         eprintln!("clang not found: skipped");
         return;
     }
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/typed/corpus");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/typed");
     let out = std::env::temp_dir().join(format!("nc-typed-obj-{}", std::process::id()));
     std::fs::create_dir_all(&out).unwrap();
     let mut n = 0;

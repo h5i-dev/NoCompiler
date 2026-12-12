@@ -6,7 +6,7 @@ export PATH="$PWD/target/release:$PATH"
 artifacts=$(mktemp -d)
 echo "Loop evaluation artifacts: $artifacts"
 
-buffer=(--manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
+buffer=(--manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
 scans=(--function buffer_ops::sum --function buffer_ops::fill --function buffer_ops::contains
        --function buffer_ops::sum_two --function buffer_ops::fill_rows)
 
@@ -26,7 +26,7 @@ nocompiler compile --prove "${buffer[@]}" --function buffer_ops::stack_word \
     --function buffer_ops::stack_byte --function buffer_ops::stack_call --artifacts "$artifacts/stack"
 expect_failure nocompiler compile --prove "${buffer[@]}" --function buffer_ops::sum_shifted \
     --artifacts "$artifacts/shifted"
-memchr=(--manifest-path examples/rust-typed/fixtures/memchr_probe/Cargo.toml
+memchr=(--manifest-path examples/typed/rust/fixtures/memchr_probe/Cargo.toml
         --bin memchr_probe --function memchr_probe::find)
 expect_failure nocompiler compile --prove "${memchr[@]}" \
     --no-infer-loops --artifacts "$artifacts/memchr-baseline"

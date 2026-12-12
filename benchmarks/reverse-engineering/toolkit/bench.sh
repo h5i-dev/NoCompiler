@@ -23,7 +23,7 @@ best() {
 }
 
 targets=()
-for f in fixtures/build/hello.a64.O2 fixtures/build/wide.a64.O2.o; do
+for f in tests/fixtures/build/hello.a64.O2 tests/fixtures/build/wide.a64.O2.o; do
   [ -f "$f" ] && targets+=("$f")
 done
 for f in /bin/ls /bin/bash /usr/bin/objdump \

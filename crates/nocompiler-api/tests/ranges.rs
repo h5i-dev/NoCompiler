@@ -27,7 +27,7 @@ use nocompiler_ir::ssa::{SsaFunction, SsaKind};
 const MIN_BOUNDED: f64 = 0.50;
 
 fn build() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 
@@ -48,7 +48,8 @@ fn cases() -> Vec<Case> {
     let Some(dir) = build() else {
         return Vec::new();
     };
-    let table = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/portable/cases.txt");
+    let table =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/portable/cases.txt");
     let _ = dir;
     let Ok(text) = std::fs::read_to_string(table) else {
         return Vec::new();

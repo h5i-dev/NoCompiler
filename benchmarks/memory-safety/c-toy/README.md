@@ -8,7 +8,7 @@ struct types, compiler metadata, or the accesses of the code; each target's
 and must be rejected.
 
 Build nocompiler and the checker as for the
-[Rust integration guide](../../../examples/rust-typed/README.md), then run:
+[Rust integration guide](../../../examples/typed/rust/README.md), then run:
 
 ```sh
 cargo build --release -p nocompiler-cli -p nocompiler-typed

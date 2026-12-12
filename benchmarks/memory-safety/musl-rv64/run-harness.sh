@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Link the objects assembled from examples/musl/*.s (run verify.sh first) with harness.c and run
+# Link the objects assembled from benchmarks/memory-safety/musl-rv64/src/*.s (run verify.sh first) with harness.c and run
 # under qemu-riscv64. Usage: run-harness.sh [OUT]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -1,7 +1,7 @@
 //! The dataflow queries, against calls whose answers are known by
 //! construction.
 //!
-//! `fixtures/dataflow/bounds.c` holds one wrapper per way of bounding a
+//! `tests/fixtures/dataflow/bounds.c` holds one wrapper per way of bounding a
 //! length: a literal, a comparison that guards the call, a mask, a read
 //! straight out of memory, and an argument that arrives from the caller. The
 //! answer for each is decided by the source rather than by what the analysis
@@ -29,7 +29,7 @@ const FIXTURES: [&str; 4] = [
 ];
 
 fn build() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

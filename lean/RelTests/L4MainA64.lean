@@ -4,9 +4,9 @@ import RelTests.ReplaceMainA64
 
 /-!
 AArch64 in-place whole-program replacement between two separately loaded Linux ELFs.
-The two images are built from `examples/rel/a64/replace_main_{l,r}.s` with
+The two images are built from `examples/equivalence/a64/replace_main_{l,r}.s` with
 `clang --target=aarch64-linux-gnu -c` and
-`ld.lld -m aarch64elf -z max-page-size=4096 --no-relax -e main -T examples/deploy/layout-main-a64.ld`.
+`ld.lld -m aarch64elf -z max-page-size=4096 --no-relax -e main -T examples/deployment/layout-main-a64.ld`.
 The changed word is the first instruction of `bump`; both versions tail-call `helper`.
 -/
 namespace RelTests.L4MainA64
@@ -17,7 +17,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 300000
 
 def bytes (b : Bool) : ByteArray :=
-  if b then elf_file "../../examples/deploy/a64-main_r.elf" else elf_file "../../examples/deploy/a64-main_l.elf"
+  if b then elf_file "../../examples/deployment/a64-main_r.elf" else elf_file "../../examples/deployment/a64-main_l.elf"
 
 def image (b : Bool) : Elf :=
   (parseElfWith LinuxA64.pageRules LinuxA64.machine (bytes b)).getD ⟨ByteArray.empty, LinuxA64.pageRules, 0, 0, 0, 0, []⟩

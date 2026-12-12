@@ -5,10 +5,10 @@ import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadEntry
 /-!
 # person L4: requant replaced in place by the fast candidate (mixed-width RV64, Linux handoff)
 
-The original is `examples/deploy/person-orig.elf` (TFLM person detection, static RV64GC
+The original is `benchmarks/optimization/person/elf/person-orig.elf` (TFLM person detection, static RV64GC
 `ET_EXEC`); the candidate is the same file with the 140 bytes of
 `tflite::micro::MultiplyByQuantizedMultiplier` at `0x8dbf4` replaced by the fast 76-byte requant
-candidate padded with `nop`s (`examples/rel/requant_fast_pad.s`; `Person.Requant.Image`).
+candidate padded with `nop`s (`benchmarks/optimization/person/requant/requant_fast_pad.s`; `Person.Requant.Image`).
 
 Composed, checked by the kernel; axioms: the standard ones, `bv_decide`'s native axioms (the
 region's 12 goals) and `native_decide`'s (the region's checks; benchmarks/optimization/person/README.md):

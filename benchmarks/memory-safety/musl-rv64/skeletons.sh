@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate unannotated skeletons OUT/<name>.skel.s for every function in functions.txt
-# (`nocompiler typed skeleton`). The annotated files in examples/musl/ are these plus the
-# lines of examples/musl/ann/<name>.ann (`nocompiler typed annotate`).
+# (`nocompiler typed skeleton`). The annotated files in benchmarks/memory-safety/musl-rv64/src/ are these plus the
+# lines of benchmarks/memory-safety/musl-rv64/src/ann/<name>.ann (`nocompiler typed annotate`).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd)
 OUT=${1:-/mnt/scratch/ec2-user/musl-trial-build}

@@ -4,7 +4,7 @@ The cohort is all 78 pairs in the RV64 `c1-*/pairs.json` manifests, including
 54 labeled equivalent and 24 semantic negatives. Each pair is assembled and
 linked as static RV64 ELF. The left image has an entry point that calls the
 selected function and then issues an exit syscall. The compact layout reuses
-`examples/deploy/layout.ld`. It links the left function with this caller and
+`examples/deployment/layout.ld`. It links the left function with this caller and
 retains its full translation unit if it has unresolved external references.
 The replacement region is
 the larger of the two function sizes. Unreachable `nop`s after the terminal

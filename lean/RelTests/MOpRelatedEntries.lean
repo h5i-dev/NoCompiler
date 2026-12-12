@@ -1,9 +1,9 @@
-import NoCompiler.Generic.Rel.Entries
+import NoCompiler.Rel.Replacement.Checker.RelatedEntries
 import NoCompiler.ISA.Armv7EM.Rel.Main
 
 namespace RelTests.MOpRelatedEntries
 
-open NoCompiler NoCompiler.Rel NoCompiler.Generic.Rel
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
 
 private def cert : Cert where
   outs := [⟨0, by decide⟩]
@@ -107,8 +107,8 @@ example : checkEntryZone cert = true := by decide +kernel
 example : checkEntryZone { cert with entryZone := 8, zone := 8 } = false :=
   by decide +kernel
 
-#print axioms NoCompiler.Generic.Rel.checkRelatedUsing_sound
-#print axioms NoCompiler.Generic.Rel.checkRelated_sound
-#print axioms NoCompiler.Generic.Rel.regionRefines_of_checkRelated
+#print axioms NoCompiler.Rel.Gen.checkRelatedUsing_sound
+#print axioms NoCompiler.Rel.Gen.checkRelated_sound
+#print axioms NoCompiler.Rel.Gen.regionRefines_of_checkRelated
 
 end RelTests.MOpRelatedEntries

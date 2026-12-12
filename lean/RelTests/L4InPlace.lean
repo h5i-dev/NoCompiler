@@ -4,7 +4,7 @@ import NoCompiler.Rel.Replacement.RV64.InPlace
 /-!
 # L4, in place, with untyped shared code (RV64 static `ET_EXEC`)
 
-The files of `RelTests/L4Main` (`examples/deploy/rv64-main_{l,r}.elf`: `main` calls `f` and `g`
+The files of `RelTests/L4Main` (`examples/deployment/rv64-main_{l,r}.elf`: `main` calls `f` and `g`
 in a loop; the files differ only in `f`'s and `g`'s bytes [0x11150, 0x11164)), with `main`
 treated as untyped shared code (the shape of person: no typed certificate outside the replaced
 regions; `main`'s typed certificate is not used). Composed, all checked by the kernel:

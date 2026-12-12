@@ -1,11 +1,11 @@
-//! Runs every file of tests/typed/corpus and compares each function's verdict with the
+//! Runs every file of tests/corpus/typed and compares each function's verdict with the
 //! `#! expect NAME: accept | assumed | external | reject RULE` lines in the file.
 
 use nocompiler_typed::{asm, check};
 use std::path::PathBuf;
 
 fn corpus_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/typed/corpus")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/typed")
 }
 
 #[test]

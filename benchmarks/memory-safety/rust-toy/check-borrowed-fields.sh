@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "Borrowed-field proof artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
 field_update=(--function buffer_ops::clear --function buffer_ops::reset_and_read)
 "${check[@]}" "${field_update[@]}" --artifacts "$artifacts/positive"
 jq -e '.proof_attempt.status == "proved" and

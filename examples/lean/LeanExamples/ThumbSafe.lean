@@ -3,7 +3,7 @@ import NoCompiler.Tactic.Armv7EM
 /-!
 # `nocompiler_safe` on ARMv7E-M (Thumb-2), with a residual goal
 
-`copy_pair` of `fixtures/armv7em/kernels-cortex-m4.elf` (0x800000c): `ldrd r2, r1, [r1]`;
+`copy_pair` of `tests/fixtures/armv7em/kernels-cortex-m4.elf` (0x800000c): `ldrd r2, r1, [r1]`;
 `strd r2, r1, [r0]`; `bx lr`. It copies 8 bytes from `r1` to `r0`, and `ldrd`/`strd` need both
 addresses 4-aligned. The record is the one `nocompiler safe check --export-lean` writes
 (`examples/typed/thumb/copy_pair.lean`), with one change: the caller does not promise `4 ∣ dst`

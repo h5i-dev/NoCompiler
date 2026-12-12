@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn new_segment_repurposes_note() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let path = root.join("examples/deploy/person-orig.elf");
+        let path = root.join("benchmarks/optimization/person/elf/person-orig.elf");
         let Ok(bytes) = std::fs::read(&path) else {
             return;
         };
@@ -807,7 +807,7 @@ mod tests {
     fn person_freeres_placement_is_dead() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let elf = crate::l4gen::parse_elf(
-            std::fs::read(root.join("examples/deploy/person-orig.elf")).unwrap(),
+            std::fs::read(root.join("benchmarks/optimization/person/elf/person-orig.elf")).unwrap(),
         )
         .unwrap();
         let isa = crate::l4gen::isa::isa_for_machine(elf.machine).unwrap();

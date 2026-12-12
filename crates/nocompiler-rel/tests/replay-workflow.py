@@ -37,7 +37,7 @@ def pack_elf(path):
     words = [int(w, 16) for w in re.findall(r"0x[0-9a-f]+", callee + "," + caller)]
     assert len(words) == 10
     # Reuse the static one-LOAD fixture header; move it to the checked addresses.
-    data = bytearray((ROOT / "examples/deploy/rv64-add3_l.elf").read_bytes()[:120])
+    data = bytearray((ROOT / "examples/deployment/rv64-add3_l.elf").read_bytes()[:120])
     data.extend(bytes(0x1000 - len(data)))
     data.extend(struct.pack("<10I", *words))
     struct.pack_into("<Q", data, 24, 0x201C)  # e_entry
@@ -49,7 +49,7 @@ def pack_elf(path):
 
 with tempfile.TemporaryDirectory(prefix="nc-replay-workflow-") as tmp:
     tmp = pathlib.Path(tmp)
-    original = ROOT / "examples/deploy/rv64-add3_l.elf"
+    original = ROOT / "examples/deployment/rv64-add3_l.elf"
     leaf = tmp / "leaf"
     replay("--elf", original, "--range", "0x100078:8", "--name", "Leaf", "--out", leaf)
 
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="nc-replay-workflow-") as tmp:
 
     mixed = tmp / "mixed"
     cuts = [0x8d48c, 0x8d69c, 0x8d7c4, 0x8d888, 0x8d94c]
-    replay("--elf", ROOT / "examples/deploy/person-orig.elf",
+    replay("--elf", ROOT / "benchmarks/optimization/person/elf/person-orig.elf",
            "--range", "0x8d3e8:0x2b4", "--name", "Prelude", "--fuel", "256",
            *(item for pc in cuts for item in ("--cut", f"{pc:#x}:1")),
            "--out", mixed)

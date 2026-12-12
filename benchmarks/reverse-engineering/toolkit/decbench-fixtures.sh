@@ -7,12 +7,12 @@
 # That is the reason it is worth having here. Every function's true start and
 # end is in the debug information, so it is ground truth for the G4 function
 # boundary gate that does not come from our own symbol reader, and it is real
-# code rather than the handful of C files in fixtures/src.
+# code rather than the handful of C files in tests/fixtures/src.
 #
 # What this script does NOT do: copy anything large into the checkout. The
 # sources, the object trees and the binaries live in a cache directory outside
-# it; the only thing that lands under fixtures/ is a manifest, which is a text
-# file, and which is under fixtures/build/ and therefore gitignored.
+# it; the only thing that lands under tests/fixtures/ is a manifest, which is a text
+# file, and which is under tests/fixtures/build/ and therefore gitignored.
 #
 # It also does not use DecBench's Python package, a virtualenv, angr or Joern.
 # benchmarks/reverse-engineering/toolkit/decbench.sh needs all of those because it runs the benchmark's own
@@ -43,7 +43,7 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 decbench=${DECBENCH_REPO:-$HOME/Ref/decbench}
 cache=${DECBENCH_FIXTURES:-${XDG_CACHE_HOME:-$HOME/.cache}/nocompiler/decbench}
 jobs=${DECBENCH_JOBS:-1}
-manifest_dir="$repo/fixtures/build/decbench"
+manifest_dir="$repo/tests/fixtures/build/decbench"
 
 # Projects that build here with no cross toolchain, no autotools bootstrap and
 # no network beyond the source fetch. The full 39 include several that need a

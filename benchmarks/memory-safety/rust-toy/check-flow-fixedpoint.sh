@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "CFG analysis artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops)
 "${check[@]}" --no-mir-hints --llvm-hints --function buffer_ops::repeat_store_raw \
     --artifacts "$artifacts/cyclic"
 jq -e '

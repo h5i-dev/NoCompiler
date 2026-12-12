@@ -11,7 +11,7 @@ bin=target/release/nocompiler
 [ -x "$bin" ] || { echo "build first: cargo build --release" >&2; exit 2; }
 
 shopt -s nullglob
-fixtures=(fixtures/build/*)
+fixtures=(tests/fixtures/build/*)
 [ ${#fixtures[@]} -gt 0 ] || { echo "no fixtures; run scripts/toolkit/build-fixtures.sh" >&2; exit 2; }
 
 fail=0

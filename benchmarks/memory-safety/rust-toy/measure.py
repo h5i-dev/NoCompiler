@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECK = ROOT / "target/release/nocompiler"
-FIXTURES = ROOT / "examples/rust-typed/fixtures"
+FIXTURES = ROOT / "examples/typed/rust/fixtures"
 
 
 def vec(capacity, method):

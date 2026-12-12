@@ -1118,11 +1118,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
     '#   borrow ρ ↦ bytes[8n] ro   out a0: int',
     '0000000000000000 <sum>:'
   ];
-  // the end-pointer rewrite (examples/rel/sum_endptr.s): the same 36 bytes, one instruction fewer in the loop
+  // the end-pointer rewrite (examples/equivalence/sum_endptr.s): the same 36 bytes, one instruction fewer in the loop
   var ENDPTR = { 2: ['b3 e5 a5 20', 'sh3add', 'a1, a1, a0'], 3: ['83 36 05 00', 'ld', 'a3, 0x0(a0)'],
                  4: ['13 05 85 00', 'addi', 'a0, a0, 0x8'], 5: ['33 06 d6 00', 'add', 'a2, a2, a3'],
                  6: ['e3 1a b5 fe', 'bne', 'a0, a1, 0xc'] };
-  var WRONG = { 4: ['13 05 05 01', 'addi', 'a0, a0, 0x10'] };     // examples/rel/sum_wrong.s
+  var WRONG = { 4: ['13 05 05 01', 'addi', 'a0, a0, 0x10'] };     // examples/equivalence/sum_wrong.s
   var UNSAFE = { 2: ['83 36 85 00', 'ld', 'a3, 0x8(a0)'] };       // one word past the borrow
 
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -1360,9 +1360,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
       codeMode.textContent = 'PATCH';
       for (var k = 2; k <= 6; k++) await patch(k, ENDPTR[k], id);
       codeMode.textContent = 'PATCHED';
-      out('<span class="tm"># same 36 bytes, one instruction fewer in the loop: examples/rel/sum_endptr.s</span>');
+      out('<span class="tm"># same 36 bytes, one instruction fewer in the loop: examples/equivalence/sum_endptr.s</span>');
       prompt();
-      await type('nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s', id);
+      await type('nocompiler equiv prove examples/equivalence/sum.s examples/equivalence/sum_endptr.s', id);
       for (var s = 0; s < insns.length; s++) { row(s).classList.add('scan'); await wait(90, id); row(s).classList.remove('scan'); }
       out('<span class="to">{"verdict": </span><span class="tg">"accept"</span><span class="to">, "proof": </span><span class="tg">"total"</span><span class="to">, ...}</span>');
       out('<span class="tm"># total_equiv: both terminate, stay memory safe, same results, same memory</span>');
@@ -1374,7 +1374,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
       stage.classList.remove('pass'); codeMode.textContent = 'PATCH'; eye.ring('sum · optimize · ');
       await patch(4, WRONG[4], id, 'step by 16?');
       codeMode.textContent = 'PATCHED';
-      await type('nocompiler equiv prove examples/rel/sum.s examples/rel/sum_wrong.s', id);
+      await type('nocompiler equiv prove examples/equivalence/sum.s examples/equivalence/sum_wrong.s', id);
       await wait(700, id);
       out('<span class="to">{"verdict": </span><span class="tr">"reject"</span><span class="to">, "why": ["... both return;</span>');
       out('<span class="to">  differing result registers [10] ..."]}</span>');
@@ -1449,7 +1449,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   });
   stage.classList.add('pass'); codeMode.textContent = 'EQUIVALENT';
   shClear();
-  out('<span class="tp">$ </span><span class="tc">nocompiler equiv prove examples/rel/sum.s examples/rel/sum_endptr.s</span>');
+  out('<span class="tp">$ </span><span class="tc">nocompiler equiv prove examples/equivalence/sum.s examples/equivalence/sum_endptr.s</span>');
   out('<span class="to">{"verdict": </span><span class="tg">"accept"</span><span class="to">, "proof": </span><span class="tg">"total"</span><span class="to">, ...}</span>');
   prompt();
   mark('equiv');

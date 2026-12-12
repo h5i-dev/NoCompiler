@@ -19,7 +19,7 @@ example (prof : Profile) (σ : NoCompiler.Rel.Side) (pc : Word) (width : Nat)
       .next (setIT { σ with pc := some ((pc.truncate 32 + BitVec.ofNat 32 width).zeroExtend 64) }
         (if ((itOf σ).toNat &&& 0xF) != 0 then State.itAdvance (itOf σ) else itOf σ)) := by
   have hword :
-      Generic.Rel.wordUsing (flowReg σ none) (σ.pc.map NoCompiler.Rel.Tm.lit) (flowFlag σ)
+      NoCompiler.Rel.Symbolic.MicroOp.wordUsing (flowReg σ none) (σ.pc.map NoCompiler.Rel.Tm.lit) (flowFlag σ)
         (.bin .add .pc (.lit (BitVec.ofNat 32 width))) =
       some (.lit (pc + (BitVec.ofNat 32 width).zeroExtend 64)) := by
     rw [hp]
@@ -30,10 +30,10 @@ example (prof : Profile) (σ : NoCompiler.Rel.Side) (pc : Word) (width : Nat)
       BitVec.truncate_eq_setWidth]
     simp
   cases prof <;>
-    simp only [nopViaLowering, Generic.Rel.sym, Lower.isa, Lower.lowerFor, Instr.feature,
+    simp only [nopViaLowering, NoCompiler.Rel.Symbolic.MicroOp.sym, Lower.isa, Lower.lowerFor, Instr.feature,
       Profile.allowsFeature, ↓reduceIte, Lower.lower, Lower.fallthrough,
-      Generic.Rel.Symbolic.run, Generic.Rel.Symbolic.runWithin, symbolicFlow, scratchStep, flowStep, flowJump, flowWord, hword, Option.bind_some, Option.map_some, hlow, itOf,
-      Generic.Rel.Result.finish] <;> rfl
+      NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run, NoCompiler.Rel.Symbolic.MicroOp.Symbolic.runWithin, symbolicFlow, scratchStep, flowStep, flowJump, flowWord, hword, Option.bind_some, Option.map_some, hlow, itOf,
+      NoCompiler.Rel.Symbolic.MicroOp.Result.finish] <;> rfl
 
 
 private def resultPc : NoCompiler.Rel.Res → Option Word
@@ -598,8 +598,8 @@ example : resultReg Reg4.r0 (wideMultiply false true 0xffffffff 3) = some 0xffff
 example : resultReg Reg4.r0 (wideMultiply true true 0xffffffff 3) = some 0xfffffffd ∧
     resultReg Reg4.r1 (wideMultiply true true 0xffffffff 3) = some 3 := by decide +kernel
 
-#print axioms NoCompiler.Generic.Rel.word_sound
-#print axioms NoCompiler.Generic.Rel.condition_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.word_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.condition_sound
 
 #print axioms NoCompiler.Armv7em.Rel.check_sound
 #print axioms NoCompiler.Armv7em.Rel.sym_sound

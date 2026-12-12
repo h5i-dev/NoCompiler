@@ -1,4 +1,4 @@
-//! `nocompiler-negatives`: run tests/negative/cases.toml (tests/negative/README.md).
+//! `nocompiler-negatives`: run tests/regression/negative/cases.toml (tests/regression/negative/README.md).
 
 use nocompiler_negatives::{Env, Manifest, judge, lint, run_case};
 use std::path::PathBuf;
@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage: nocompiler-negatives [--root DIR] [--file FILE] [--bin DIR] [--only TEXT] [--lean] [--list]
 
-Runs every case of tests/negative/cases.toml; exit 1 when a semantic negative is accepted, a
+Runs every case of tests/regression/negative/cases.toml; exit 1 when a semantic negative is accepted, a
 positive control is rejected, an xfail case is fixed, or a case cannot run.
 
 --root DIR   repository root (default: .)
@@ -39,7 +39,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    let file = file.unwrap_or_else(|| root.join("tests/negative/cases.toml"));
+    let file = file.unwrap_or_else(|| root.join("tests/regression/negative/cases.toml"));
     let manifest: Manifest = match std::fs::read_to_string(&file)
         .map_err(|e| e.to_string())
         .and_then(|t| toml::from_str(&t).map_err(|e| e.to_string()))

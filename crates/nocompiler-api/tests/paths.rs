@@ -1,6 +1,6 @@
 //! Emulating selected paths, measured against what the processor did.
 //!
-//! `fixtures/emulate/paths.c` is compiled for both architectures and run for
+//! `tests/fixtures/emulate/paths.c` is compiled for both architectures and run for
 //! real at build time: natively here, under qemu for the other. Its `_start`
 //! records every answer it computed. These tests run the same functions in the
 //! interpreter and compare against that recording, which is a stronger
@@ -35,7 +35,7 @@ const FIXTURES: [&str; 4] = [
 ];
 
 fn build() -> Option<PathBuf> {
-    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/build");
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/build");
     d.is_dir().then(|| d.canonicalize().unwrap())
 }
 

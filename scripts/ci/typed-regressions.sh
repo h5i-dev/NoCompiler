@@ -13,7 +13,7 @@
 #        scripts/compile/check*.sh; c-toy/check.sh is the qemu trial and runs by hand).
 #
 # Exits with 1 when any script fails. Build the release binaries and the Lean library
-# first, as in examples/rust-typed/README.md.
+# first, as in examples/typed/rust/README.md.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 jobs=4

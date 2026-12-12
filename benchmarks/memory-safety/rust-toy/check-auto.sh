@@ -7,18 +7,18 @@ artifacts=$(mktemp -d)
 echo "Integration artifacts: $artifacts"
 
 nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
     --function buffer_ops::read_at --function buffer_ops::copy_byte \
     --artifacts "$artifacts/buffers"
 
 nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/word_ops/Cargo.toml --bin word_ops \
+    --manifest-path examples/typed/rust/fixtures/word_ops/Cargo.toml --bin word_ops \
     --function word_ops::write_first --function word_ops::read_word \
     --artifacts "$artifacts/words"
 
 status=0
 nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
     --function buffer_ops::read_unchecked --function buffer_ops::unknown \
     --artifacts "$artifacts/rejected" || status=$?
 if [ "$status" -ne 1 ]; then

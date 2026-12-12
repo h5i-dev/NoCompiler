@@ -27,6 +27,6 @@ jq -e '.type_invariants["circular_buffer::FixedCircularBuffer"].source == "candi
 
 # memrchr's word loop and tail loops get window and join templates.
 target/release/nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/memchr_probe/Cargo.toml --bin memchr_probe \
+    --manifest-path examples/typed/rust/fixtures/memchr_probe/Cargo.toml --bin memchr_probe \
     --function memchr_probe::find_last --artifacts "$artifacts/memrchr"
 jq -e '.functions["memchr_probe::find_last"].status == "proved"' "$artifacts/memrchr/current/report.json"

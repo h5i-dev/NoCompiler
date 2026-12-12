@@ -43,7 +43,7 @@ only. With `--kernel`, it is proved `total-left` with standard axioms only (prop
 Classical.choice, Quot.sound): 14.9 s in the kernel, 17.3 s wall, 3.0 GiB peak. The refutation
 table comes from `withTableU`.
 
-### Regression cases (tests/negative/cases.toml)
+### Regression cases (tests/regression/negative/cases.toml)
 
 - `a64-prove-sumalign-typed` (positive): proved `total-left`.
 - `a64-prove-sumalign-noalign` (semantic negative): neither signature has `8 ∣ ρ`, and the pair is

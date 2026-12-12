@@ -27,7 +27,7 @@ checker_internal_heads = [
 [[theorem]]
 name = "RelTests.VerifyReplacement.verified_replacement"
 module = "RelTests.VerifyReplacement"
-about = "L1 RV64 replacement: `nocompiler equiv prove ORIG NEW --scope region` (RelCheck.verified_replacement); instance on examples/rel/sum.s vs sum_endptr.s. The candidate is safe under the original's permissions, both runs finish, both meet the original's contract, the observations agree"
+about = "L1 RV64 replacement: `nocompiler equiv prove ORIG NEW --scope region` (RelCheck.verified_replacement); instance on examples/equivalence/sum.s vs sum_endptr.s. The candidate is safe under the original's permissions, both runs finish, both meet the original's contract, the observations agree"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
@@ -48,7 +48,7 @@ type = "RelTests.VerifyReplacement.fnL.sig.Pre T a.fst a.snd s"
 [[theorem]]
 name = "RelTests.SumTotal.total_equiv"
 module = "RelTests.SumTotal"
-about = "L1 RV64 total equivalence of two typed functions (`total_equiv`); instance on examples/rel/sum.s vs sum_endptr.s"
+about = "L1 RV64 total equivalence of two typed functions (`total_equiv`); instance on examples/equivalence/sum.s vs sum_endptr.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
@@ -78,7 +78,7 @@ type = "RelTests.SumTotal.fnR.sig.Pre T b.fst b.snd (s.setPc RelTests.SumTotal.e
 [[theorem]]
 name = "RelTests.SumTotal.total_equiv_left"
 module = "RelTests.SumTotal"
-about = "L1 RV64 total equivalence on every input of the left function (`total_equiv_left`, right precondition weaker); instance on examples/rel/sum.s vs sum_endptr.s"
+about = "L1 RV64 total equivalence on every input of the left function (`total_equiv_left`, right precondition weaker); instance on examples/equivalence/sum.s vs sum_endptr.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
@@ -102,7 +102,7 @@ type = "NoCompiler.Entry RelTests.SumTotal.DR RelTests.SumTotal.eR (s.setPc RelT
 [[theorem]]
 name = "RelTests.EntryZone.total_equiv_left_zone"
 module = "RelTests.EntryZone"
-about = "L1 RV64 total equivalence from a right entry memory that may differ in cert.entryZone bytes below sp (`nocompiler-rel prove --entry-zone`); instance on examples/rel/zone_l.s vs zone_r.s"
+about = "L1 RV64 total equivalence from a right entry memory that may differ in cert.entryZone bytes below sp (`nocompiler-rel prove --entry-zone`); instance on tests/regression/equivalence/zone_l.s vs zone_r.s"
 template = "crates/nocompiler-rel/src/checker/general.rs"
 
 [[theorem.hypothesis]]
@@ -463,7 +463,7 @@ type = "(RelTests.ReplaceMain.Left.fn_main.sig.spec T).pre a (NoCompiler.Deploym
 
 
 # ---------------------------------------------------------------------------------------------
-# L4, person: benchmarks/optimization/person/statements.toml (library PersonProof, not built by CI;
+# L4, person: benchmarks/optimization/person/statements.toml (library Person, not built by CI;
 # `nocompiler-audit statements --file benchmarks/optimization/person/statements.toml`).
 
 [[theorem]]

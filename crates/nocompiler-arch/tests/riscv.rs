@@ -14,7 +14,7 @@ fn rv64() -> Arch {
 
 fn elf(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/elf")
+        .join("../../tests/fixtures/elf")
         .join(name)
 }
 

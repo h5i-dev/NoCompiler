@@ -21,7 +21,7 @@ use nocompiler_analysis::{Options, analyze};
 #[test]
 fn a_tail_call_that_returns_is_not_cut_off_by_another_path_that_does_not() {
     let Some((_, obj)) = common::load("hello.static.a64") else {
-        eprintln!("no fixtures/build/hello.static.a64; skipped");
+        eprintln!("no tests/fixtures/build/hello.static.a64; skipped");
         return;
     };
     let p = analyze(obj, &Options::default());

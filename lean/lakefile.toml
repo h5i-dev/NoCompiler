@@ -27,7 +27,7 @@ precompileModules = true
 [[lean_lib]]
 name = "SharedModel"
 srcDir = "isa/shared"
-roots = ["NoCompiler.Shared.Mem", "NoCompiler.Shared.Access"]
+roots = ["NoCompiler.Shared.Mem", "NoCompiler.Shared.Access", "NoCompiler.Machine.Word64"]
 precompileModules = true
 
 # ISA sources are grouped on disk by target. The roots keep the public module
@@ -61,11 +61,10 @@ globs = ["TypedTests.+"]
 name = "deploymentFixtures"
 path = "RelTests/deployment-fixtures"
 
-# The linked pairs of `nocompiler equiv verify` at level 2 (RelTests.VerifyL2*, via `elf_file`) and
-# person-orig.elf (PersonProof, via `file_tree`).
+# The linked pairs of `nocompiler equiv verify` at level 2 (RelTests.VerifyL2*, via `elf_file`).
 [[input_dir]]
 name = "deployExamples"
-path = "../examples/deploy"
+path = "../examples/deployment"
 
 # Tests of the relational checker (NoCompiler/Rel); not part of the core library.
 [[lean_lib]]
@@ -133,35 +132,19 @@ name = "UnzipBind"
 srcDir = "../benchmarks/optimization/unzip/lean"
 globs = ["UnzipBind.+"]
 
-# The person detection proofs (benchmarks/optimization/person/README.md): the conv function
-# (`Person.Conv.Function`, `Person.Conv.Object`), requant replaced in place by the fast candidate
-# (`Person.Requant.Full`, `Person.Requant.Region`), the hot patch (`Person.Generated.HotPatch.Elf`)
-# and the `native_decide` guard. Not a default target (it reads the 1 MB ELF; the image scans are in
-# PersonProgram): `lake build PersonProof`, or one module, e.g. `lake build Person.Requant.Full`.
-# Reads examples/deploy/person-orig.elf (`file_tree`). The roots pull in their imports.
-[[lean_lib]]
-name = "PersonProof"
-srcDir = "../benchmarks/optimization/person/lean"
-needs = ["@/deployExamples"]
-roots = ["Person.Conv.Function", "Person.Conv.Object", "Person.Requant.Full", "Person.Requant.Region",
-  "Person.Generated.HotPatch.Elf", "Person.Generated.HotPatch.ScansZone", "Person.NativeGuard"]
+# The person detection proofs (benchmarks/optimization/person/README.md), one library; not a default
+# target. Build a target module (each imports what it needs):
+#   lake build Person.Targets.Function   # conv, requant in place, the hot patch, the native_decide guard
+#   lake build Person.Targets.Scans      # the kernel's scans of person-orig (~13 min)
+#   lake build Person.Targets.Program    # the whole ELF (one-shot image, Linux derivations; includes Scans)
+#   lake build Person.Targets.All
+# or one module, e.g. `lake build Person.Requant.Full`. Reads benchmarks/optimization/person/elf/person-orig.elf (`file_tree`).
+[[input_dir]]
+name = "personElf"
+path = "../benchmarks/optimization/person/elf"
 
-# The whole program (`Person.Program`: the one-shot conv + requant image, the Linux process rules,
-# startup, runtime, callers) and the kernel's scans of person-orig's image that discharge
-# PersonProof's tool-checked hypotheses (`Person.Generated.Scan`: CFI, call sites, region, exits,
-# the dead map; ~10 min; `Person.Requant.FullKernel`). Opt-in, not imported by PersonProof:
-# `lake build PersonProgram`.
-[[lean_lib]]
-name = "PersonProgram"
-srcDir = "../benchmarks/optimization/person/lean"
-needs = ["@/deployExamples"]
-globs = ["Person.Program.+", "Person.Generated.Scan.+", "Person.Requant.FullKernel", "Person.Requant.Hot"]
-
-# Every Person module, so the PersonProof roots and PersonProgram can import any of them (a module is
-# buildable only if some library's globs match it). Not a default target; listed after PersonProof and
-# PersonProgram so their modules keep those libraries.
 [[lean_lib]]
 name = "Person"
 srcDir = "../benchmarks/optimization/person/lean"
-needs = ["@/deployExamples"]
+needs = ["@/personElf"]
 globs = ["Person.+"]

@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../../.."
 artifacts=$(mktemp -d)
 echo "LLVM affine SSA proof artifacts: $artifacts"
 check=(target/release/nocompiler compile --prove
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops
     --no-mir-hints --function buffer_ops::affine_result --function buffer_ops::read_affine_result
     --function buffer_ops::affine_spilled_result --function buffer_ops::affine_spilled_across_join
     --function buffer_ops::differing_stack_writes)
@@ -35,7 +35,7 @@ jq -e '.functions | any(to_entries[];
     any(.value.llvm_affine_locations[]; .entry_sp_offset == -8 and (.values | length) > 0))'     "$artifacts/hints/current/contracts.json"
 
 target/release/nocompiler compile --prove \
-    --manifest-path examples/rust-typed/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
+    --manifest-path examples/typed/rust/fixtures/buffer_ops/Cargo.toml --bin buffer_ops \
     --llvm-hints --no-mir-hints --function buffer_ops::spill_into_output \
     --artifacts "$artifacts/void-pointer"
 jq -e '.functions["buffer_ops::spill_into_output"].status == "proved"' \
