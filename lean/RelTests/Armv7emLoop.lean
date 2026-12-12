@@ -2,8 +2,6 @@ import RelTests.Elf.CortexM4Kernels
 import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
-open NoCompiler.Logic
-
 /-!
 Typed loops on the linked ARMv7E-M ELFs (`fixtures/armv7em`, `sum_words` and `fill_words`,
 clang -O2 with unrolling disabled), checked by `Fn.check` and lifted to `Meets` (memory safety,
@@ -27,7 +25,8 @@ too-weak invariant, and the M4 record against the M7 layout.
 -/
 namespace RelTests.Armv7emLoop
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 20..29 (params use 0..2). -/
 def regVar : List (Reg4 × Logic.Var) :=

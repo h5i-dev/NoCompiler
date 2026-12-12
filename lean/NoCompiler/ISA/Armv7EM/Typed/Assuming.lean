@@ -1,8 +1,6 @@
 import NoCompiler.Typed.Checker.Assuming
 import NoCompiler.ISA.Armv7EM.Typed.Api
 
-open NoCompiler.Logic
-
 /-!
 # Residual obligations on ARMv7E-M, and the check by parts
 
@@ -15,7 +13,8 @@ before they are proved (`nocompiler_safe … assuming qs`).
 (as RV64's and AArch64's), for the tactics' per-point kernel checks.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed (Query Lemma)
+open NoCompiler.Typed (Lemma)
+open NoCompiler.Logic (Query)
 
 /-- `f` with the lemmas `ls`. Signature, entry, offsets, callees and record are `f`'s. -/
 def Fn.assuming (f : Fn) (ls : List Lemma) : Fn := { f with lemmas := f.lemmas ++ ls }

@@ -6,8 +6,6 @@ import NoCompiler.ISA.Armv7EM.Rel.Spec
 import NoCompiler.ISA.Armv7EM.Typed.Sem
 import NoCompiler.Rel.Checker.Soundness
 
-open NoCompiler.Logic
-
 /-!
 # The ARMv7E-M / Thumb-2 relational theorems
 
@@ -257,7 +255,7 @@ end NoCompiler.Armv7em.Rel
 namespace NoCompiler.Armv7em.Rel
 open NoCompiler
 open NoCompiler.Rel
-open NoCompiler.Typed (Constr Val)
+open NoCompiler.Logic (Constr Val)
 
 /-- The view of a point type of `f`. -/
 def tyView (f : Fn) (S : Ty) : TyView :=

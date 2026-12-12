@@ -77,6 +77,7 @@ theorem xorBitOf_eq {k : Nat} {y : Var} {p : Constr} {d : IExpr} (h : Fn.xorBitO
     · simp at h
   · simp at h
 
+open NoCompiler.Logic.IExpr in
 theorem _root_.NoCompiler.Logic.IExpr.asVar_eq {e : IExpr} {y : Var} (h : e.asVar = some y) : e = .var y := by
   unfold IExpr.asVar at h
   split at h

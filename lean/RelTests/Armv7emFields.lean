@@ -1,8 +1,6 @@
 import RelTests.Elf.CortexM4Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
-open NoCompiler.Logic
-
 /-!
 Thumb-2 struct fields (M1 of `docs/implementation/isa.md`) on the linked Cortex-M4 `copy_pair`
 (`ldrd r2, r1, [r1]`; `strd r2, r1, [r0]`; `bx lr`, 0x800000c).
@@ -16,7 +14,8 @@ source field is missing.
 -/
 namespace RelTests.Armv7emFields
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 def regVar : List (Reg4 × Logic.Var) :=
   [(14, 2), (4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (13, 11)]

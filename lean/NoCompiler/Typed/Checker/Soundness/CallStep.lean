@@ -141,6 +141,7 @@ theorem Fn.call_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → Pr
   exact f.callAt_step hst rn hI hd hpc hks hi rfl hok (fun _ => by rw [hx, hl]; rfl) hk hcall hP hι0p
     hUF hexit cont
 
+open NoCompiler.Logic.IExpr in
 theorem _root_.NoCompiler.Logic.IExpr.eval_of_terms_nil {e : IExpr} (h : e.terms.isEmpty = true) (ι : Val) :
     e.eval ι = e.const := by
   obtain ⟨c, ts⟩ := e

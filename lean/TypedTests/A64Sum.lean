@@ -1,10 +1,9 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
-
-open NoCompiler.Logic
 /-! The AArch64 `sum` (the AArch64 milestone-1 example), assembled by llvm-mc, checked by the Lean checker.
     The record is written by hand (the Rust export will produce it). -/
 open NoCompiler NoCompiler.A64
-open NoCompiler.Typed (IExpr Constr Sig Var Loop TokEnv)
+open NoCompiler.Typed (Sig Loop TokEnv)
+open NoCompiler.Logic (IExpr Constr Var)
 
 namespace TypedTests.A64Sum
 

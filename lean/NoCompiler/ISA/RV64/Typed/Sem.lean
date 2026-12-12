@@ -1,4 +1,5 @@
 import NoCompiler.Typed.Signature
+import NoCompiler.ISA.RV64.Spec
 
 open NoCompiler.Logic
 

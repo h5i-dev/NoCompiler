@@ -329,7 +329,7 @@ theorem Cap.fp_tokF {c : Cap} {ι : Val} {F F' : TokFp}
   | token t => simp [h t hk]
 
 theorem own_lt_nextId {f : Fn} {S : Ty} {d : HCap} (hd : d ∈ S.own) : d.id < f.nextId S := by
-  have := Typed.foldr_max_le id _ _ (List.mem_map.2 ⟨d, hd, rfl⟩ : d.id ∈ S.own.map (·.id))
+  have := Logic.foldr_max_le id _ _ (List.mem_map.2 ⟨d, hd, rfl⟩ : d.id ∈ S.own.map (·.id))
   change d.id ≤ (S.own.map (·.id)).foldr max 0 at this
   unfold Fn.nextId; omega
 

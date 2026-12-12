@@ -1,8 +1,6 @@
 import NoCompiler.ISA.Armv7EM.Typed.Guarantees
 import NoCompiler.Typed.ExitPolicy
 
-open NoCompiler.Logic
-
 /-!
 # How a typed ARMv7E-M run ends, under an explicit exit policy
 

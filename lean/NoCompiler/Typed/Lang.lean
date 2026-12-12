@@ -1,4 +1,4 @@
-import NoCompiler.ISA.RV64.Spec
+import NoCompiler.Machine.Word64
 import NoCompiler.Typed.ExitPolicy
 import NoCompiler.Logic.Integer.Constraint
 

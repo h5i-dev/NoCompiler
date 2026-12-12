@@ -1,3 +1,4 @@
+import NoCompiler.Logic
 import NoCompiler.ISA.RV64.Isa
 import NoCompiler.ISA.RV64.Machine
 import NoCompiler.ISA.RV64.Env

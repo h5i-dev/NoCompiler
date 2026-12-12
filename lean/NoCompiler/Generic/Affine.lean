@@ -5,7 +5,7 @@ open NoCompiler.Logic
 
 namespace NoCompiler.Generic.Affine
 
-open Shared Typed
+open Shared
 
 /-- Translate affine micro-operation operands to the integer constraint language.
     A resulting expression denotes a word modulo the address width. -/

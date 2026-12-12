@@ -1,8 +1,6 @@
 import NoCompiler.ISA.RV64.Typed.Guarantees
 import NoCompiler.Typed.ExitPolicy
 
-open NoCompiler.Logic
-
 /-!
 # How a typed RV64 run ends, under an explicit exit policy
 

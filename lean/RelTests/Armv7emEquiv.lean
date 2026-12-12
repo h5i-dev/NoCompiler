@@ -3,8 +3,6 @@ import RelTests.Armv7emLoop
 import NoCompiler.ISA.Armv7EM.Rel.Main
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
-open NoCompiler.Logic
-
 /-!
 Relational equivalence of real linked Cortex-M4 and Cortex-M7 Thumb-2 ELFs
 (`fixtures/armv7em`, clang/lld 15) through the shared relational checker `Rel.Gen`
@@ -39,7 +37,8 @@ Rejected incorrect variants (proved `= false` by `decide +kernel`):
 -/
 namespace RelTests.Armv7emEquiv
 open NoCompiler NoCompiler.Armv7em NoCompiler.Armv7em.Rel RelTests.Armv7emCall
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 /-! ## 1. `init_pair` (Cortex-M4 vs Cortex-M7 linked ELFs) -/
 

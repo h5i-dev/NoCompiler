@@ -1,8 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Guarantees
 import NoCompiler.Typed.ExitPolicy
 
-open NoCompiler.Logic
-
 /-!
 # How a typed AArch64 run ends, under an explicit exit policy
 

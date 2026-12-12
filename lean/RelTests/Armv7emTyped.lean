@@ -3,8 +3,6 @@ import RelTests.Elf.CortexM7Kernels
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 import NoCompiler.ISA.Armv7EM.Rel.Main
 
-open NoCompiler.Logic
-
 /-!
 Typed memory safety of actual linked ARMv7E-M functions (`fixtures/armv7em`, clang/lld 15,
 `-mcpu=cortex-m4` and `-mcpu=cortex-m7`, soft float), checked by the Lean Thumb-2 checker
@@ -21,7 +19,8 @@ profile, a wrong instruction-width layout, and a clobbered callee-saved register
 -/
 namespace RelTests.Armv7emTyped
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 2..11 (params use 0 and 1). -/
 def regVar : List (Reg4 × Logic.Var) :=

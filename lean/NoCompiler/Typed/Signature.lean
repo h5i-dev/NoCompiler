@@ -21,10 +21,10 @@ def pool (ι : Val) (F : TokFp) (x : Word) : Prop :=
     (∃ b ∈ σ.borrow, (match b.cap.kind with | .token _ => true | .bytes _ => false) = true ∧
       b.cap.fp ι F x)
 
-def readRegions (ι : Val) (F : TokFp) : List Region :=
+def readRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
   (σ.entryCaps.filter (fun c => !c.exclusive)).flatMap (·.regions ι F)
 
-def writeRegions (ι : Val) (F : TokFp) : List Region :=
+def writeRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
   (σ.entryCaps.filter (·.exclusive)).flatMap (·.regions ι F)
 
 end Sig

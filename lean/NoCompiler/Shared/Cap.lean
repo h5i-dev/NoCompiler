@@ -1,4 +1,5 @@
 import NoCompiler.Logic.BitVec
+import NoCompiler.Typed.Lang
 import NoCompiler.Shared.Access
 
 open NoCompiler.Logic

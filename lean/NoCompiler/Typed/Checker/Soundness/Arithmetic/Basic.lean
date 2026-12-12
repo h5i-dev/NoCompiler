@@ -42,6 +42,7 @@ theorem Inv.bin (hprot : ∀ x ∈ f.protectedVars, x < f.fresh) {S S' : STy} {s
 
 /-! ### 32-bit operations -/
 
+open NoCompiler.Logic.IExpr in
 theorem _root_.NoCompiler.Logic.IExpr.maxVar_le {e : IExpr} {n : Nat} (h : ∀ x ∈ e.vars, x ≤ n) : e.maxVar ≤ n := by
   unfold IExpr.maxVar
   unfold IExpr.vars at h
@@ -56,6 +57,7 @@ theorem _root_.NoCompiler.Logic.IExpr.maxVar_le {e : IExpr} {n : Nat} (h : ∀ x
     simp only [Var] at *
     omega
 
+open NoCompiler.Logic.IExpr in
 /-- Sums and differences of typed expressions stay below the type's variables. -/
 theorem _root_.NoCompiler.Logic.IExpr.maxVar_bin {a b : IExpr} {n : Nat} (ha : a.maxVar ≤ n) (hb : b.maxVar ≤ n) :
     (a.add b).maxVar ≤ n ∧ (a.sub b).maxVar ≤ n := by

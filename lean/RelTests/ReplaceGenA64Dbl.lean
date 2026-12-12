@@ -3,8 +3,6 @@ import NoCompiler.ISA.AArch64.Rel.Infer
 import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.DagRun
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness
-
-open NoCompiler.Logic
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0
 

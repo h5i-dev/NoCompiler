@@ -25,16 +25,16 @@ abbrev TokEnv := String → TokDef
 /-- The allocator's token: a `heap` byte capability is one of its live units. -/
 def heapTok : String := "Heap"
 /-- The footprint of each token, a logical value chosen with the valuation. -/
-abbrev TokFp := String → List Region
+abbrev TokFp := String → List (Shared.Region 64)
 
 /-- The region of a byte capability: `len` bytes from `base`. -/
-def BytesCap.region (ι : Val) (b : BytesCap) : Region :=
+def BytesCap.region (ι : Val) (b : BytesCap) : (Shared.Region 64) :=
   ⟨BitVec.ofInt 64 (b.base.eval ι), (b.len.eval ι).toNat⟩
 
 namespace Cap
 
 /-- The regions of a capability's footprint; none when its guard fails. -/
-def regions (ι : Val) (F : TokFp) (c : Cap) : List Region :=
+def regions (ι : Val) (F : TokFp) (c : Cap) : List (Shared.Region 64) :=
   if c.guard.eval ι then
     match c.kind with
     | .bytes b => [b.region ι]

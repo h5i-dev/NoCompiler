@@ -1,7 +1,5 @@
 import NoCompiler.Tactic.Armv7EM
 
-open NoCompiler.Logic
-
 /-!
 # `nocompiler_safe` on ARMv7E-M (Thumb-2), with a residual goal
 
@@ -21,7 +19,8 @@ directly, only `4 ∣ 3·dst`.
 -/
 namespace LeanExamples.ThumbSafe
 open NoCompiler NoCompiler.Armv7em
-open NoCompiler.Typed (Sig IExpr Constr Query)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr Query)
 
 /-- `lr`, `r4`..`r11`, `sp` ↦ entry variables 2..11 (the parameters are 0 and 1). -/
 def regVar : List (Reg4 × Logic.Var) :=

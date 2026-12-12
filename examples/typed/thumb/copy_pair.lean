@@ -1,6 +1,6 @@
-open NoCompiler.Logic
 -- Typed Thumb-2 Lean record for `copy_pair` in `fixtures/armv7em/kernels-cortex-m{4,7}.elf`.
-open NoCompiler.Typed (Sig IExpr Constr)
+open NoCompiler.Typed (Sig)
+open NoCompiler.Logic (IExpr Constr)
 
 def regVar : List (Reg4 × Logic.Var) :=
   [(14, 2), (4, 3), (5, 4), (6, 5), (7, 6), (8, 7), (9, 8), (10, 9), (11, 10), (13, 11)]

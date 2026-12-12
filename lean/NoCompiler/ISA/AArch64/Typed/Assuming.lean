@@ -1,8 +1,6 @@
 import NoCompiler.Typed.Checker.Assuming
 import NoCompiler.ISA.AArch64.Typed.Api
 
-open NoCompiler.Logic
-
 /-!
 # Residual obligations on AArch64
 
@@ -12,7 +10,8 @@ checker and become lemmas of the function (`Fn.lemmas`, used by every entailment
 evaluated before they are proved (`nocompiler_safe … assuming qs`).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed (Query Lemma TokEnv)
+open NoCompiler.Typed (Lemma TokEnv)
+open NoCompiler.Logic (Query)
 
 /-- `f` with the lemmas `ls`. Signature, entry, size, callees and record are `f`'s. -/
 def Fn.assuming (f : Fn) (ls : List Lemma) : Fn := { f with lemmas := f.lemmas ++ ls }
