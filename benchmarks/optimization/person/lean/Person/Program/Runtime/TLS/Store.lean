@@ -34,7 +34,7 @@ theorem tls_link_store {OS : Type} {img : RV64Mixed.Image}
       some (.integer (.store .sd 13 14 8)) := by decide +kernel
   have performed := NoCompiler.ISA.RV64.Rel.MixedBlock.execInteger_of_bound fetch decoded hw
   have effect : RV64Mixed.execInteger .compressed (.store .sd 13 14 8) s.cpu.integer =
-      some ((s.cpu.integer.setMem (Shared.writeLE s.cpu.integer.mem
+      some ((s.cpu.integer.setMem (Machine.writeLE s.cpu.integer.mem
         (s.cpu.integer.reg 13 + 8) (s.cpu.integer.reg 14).toNat 8)).setPc 0xcffda) := by
     simp only [RV64Mixed.execInteger, NoCompiler.exec, pc]
     have addr : ea s.cpu.integer 13 8 = s.cpu.integer.reg 13 + 8 := rfl
@@ -66,7 +66,7 @@ theorem tls_visible_link_difference {OS : Type} {model : Model OS}
   apply different
   rw [← writtenL, ← writtenR, ← base]
   apply congrArg (BitVec.ofNat 64)
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   exact Classical.byContradiction fun different =>
     same ⟨_, whereVisible i hi, different⟩

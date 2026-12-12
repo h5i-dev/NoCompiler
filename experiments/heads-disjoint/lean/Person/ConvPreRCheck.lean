@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! The candidate's entry and packing prelude, composed over the final image. -/
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.ConvHot (Drc)
 open Person.Conv.FinalImage (cRcF)
 open Person.Fast.PairCellRightSegment (spec)
@@ -145,7 +145,7 @@ theorem preR_entry_of_check {decEntry : Path → Tm → Option Bool} (entrySound
   have result := congrArg BitVec.toNat pred
   rwa [show loadVal .ld u.mem (arg.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) =
     BitVec.ofNat 64 (readLE u.mem (arg.1.W (Gen.entryEnv (M := NoCompiler.ISA.RV64.Rel.Lowered.mach) s)) 8) from rfl,
-    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Shared.readLE_lt _ _ 8)] at result
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Machine.readLE_lt _ _ 8)] at result
 
 /-- The first stage writes the saved registers. The packing phase's zone ends
 at the lowest save slot and therefore preserves all of these words. -/
@@ -195,7 +195,7 @@ theorem preR_head_of_checks {decEntry decPack : Path → Tm → Option Bool}
 end Person.ConvReorder
 
 namespace Person.Fast.PairCellRightSegment
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- Every state represented by this right nest has the second output-cell
 pointer below the stack. -/
@@ -227,7 +227,7 @@ theorem lane1_reg_below_sp {v : State} {w0 : Nat → Word} {N k : Nat}
 end Person.Fast.PairCellRightSegment
 
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- The entry cut requires the output range to end below the block frame.
 The typed layout instead requires disjointness from the frame. -/

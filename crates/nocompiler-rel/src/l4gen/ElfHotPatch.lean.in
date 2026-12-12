@@ -67,7 +67,7 @@ theorem hfetch (pc : Word) (h : ¬ Dc.mem pc) : imgL.fetch pc = imgR.fetch pc :=
       bv_omega]
     decide +kernel
   · intro hc; apply h
-    simp only [Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+    simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
 @PART:NewSegBytes@
 open @P@.HotScans (K S Xd Xr Xj)
 
@@ -120,7 +120,7 @@ theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : @CHOICETYPE@}
         (fun o r => ∃ l, AgM Zp o l ∧ InvMW E imgL fullDom (@INITL@) Z K S gs l r)
         (@INITO@) (@INITR@) := by
   have hmissD : MissHypM E imgL fullDom (@INITL@) Dc Z := fun l hr hl _ =>
-    hmiss l hr hl (by simp [Shared.Dom.mem])
+    hmiss l hr hl (by simp [Machine.Dom.mem])
   obtain ⟨gs, hr⟩ := refine_hotPatch (E := E) (imgL := imgL) (imgR := imgR) (P := fullDom)
     (s0 := @INITL@) (Z := Z) (K := K) (S := S) (Prc := Prc) Guard dc_drc
     (fun _ _ => fullDom_mem _) hfast hfalse hfetch (@AGMINIT@) hsafe hterm hcfi hentry hmiss

@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.VectorMem
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def groupOps (write : Bool) (sz : Arm64.SimdMemSize) (off : Nat) :
     List (BitVec 5) → List Op
@@ -70,7 +70,7 @@ theorem groupTrace_perm (P : Perm) (write : Bool) (sz : Arm64.SimdMemSize)
     (if write then P.canWrite a (vs.length * sz.bytes) else P.canRead a (vs.length * sz.bytes)) ↔
       ∀ e ∈ groupTrace write sz a vs, e.allowedBy P := by
   induction vs generalizing a with
-  | nil => cases write <;> simp [groupTrace, Shared.Perm.canRead, Shared.Perm.canWrite]
+  | nil => cases write <;> simp [groupTrace, Machine.Perm.canRead, Machine.Perm.canWrite]
   | cons v vs ih =>
     have hperm (n : Nat) :
         (if write then P.canWrite a n else P.canRead a n) =

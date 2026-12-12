@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Conditional
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 private def readSlot : Arm64.Reg → Slot
   | .gpr i => if i = 31#5 then .scratch else .gpr i

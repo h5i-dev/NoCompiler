@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.Logic.Integer.Search
 
-open NoCompiler.Logic
-
 /-
 Conditions decided by arithmetic: a path's literals as Presburger constraints over the
 integers, refuted by the type checker's decision procedure (`Logic.Query.decide`, whose
@@ -18,7 +16,7 @@ A condition is decided `true` when the path and its negation are refuted, `false
 path and the condition are.
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed
+open NoCompiler.Logic
 
 def two64 : Int := 2 ^ 64
 

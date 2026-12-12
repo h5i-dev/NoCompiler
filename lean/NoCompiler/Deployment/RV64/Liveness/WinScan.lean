@@ -13,7 +13,7 @@ each return site (`winLe`). With `execInteger_exit` and `region_step_full` (a re
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 
 theorem execInteger_exit {w : Width} {i : Instr} {u u' : NoCompiler.State}

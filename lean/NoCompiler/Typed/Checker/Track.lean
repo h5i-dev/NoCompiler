@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 import NoCompiler.Typed.Checker.BytesMul
 
 /-
@@ -31,7 +31,7 @@ certificates for its entailments (`Table.certs`, TrackCerts.lean). Soundness doe
 the certificates.
 -/
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- Memory `m` is the entry memory `m0` with `d[0, c)` holding the pattern `G` (byte `j` of the
     prefix is `G j`): a copy (`G = srcPat m0 src`) or a fill (`G` periodic). -/
@@ -117,7 +117,7 @@ theorem Copied.bytes {m0 m : Word → Byte} {d src : Word} {n : Nat} (h : Copied
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- What a register's byte is known to hold: anything, zero, or source byte `c + o` (relative
     to the copied prefix `c`). -/
@@ -233,7 +233,7 @@ theorem Cells.or_ok {G c x y xs ys} (hx : Cells.ok G c x xs) (hy : Cells.ok G c 
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- The cells relative to a prefix `k` bytes longer (bytes before it are already copied: unknown). -/
 def Cells.rebase (k : Nat) (cs : Cells) : Cells :=
@@ -274,7 +274,7 @@ def Cells.load (o : Nat) (w : Nat) : Cells :=
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- The bytes of a loaded value are the memory's, for the loads that do not sign-extend past
     the loaded width's bytes (all of them, below the width). -/
@@ -295,7 +295,7 @@ theorem byte_loadVal (op : LdOp) (m : Word → Byte) (a : Word) {i : Nat} (hi : 
   | lw =>
     simp only [LdOp.width] at hi
     simp only [loadVal]
-    rw [byte_signExtend32 _ hi, setWidth_ofNat32 (by have := Shared.readLE_lt m a 4; omega)]
+    rw [byte_signExtend32 _ hi, setWidth_ofNat32 (by have := Machine.readLE_lt m a 4; omega)]
     exact byte_ofNat_readLE m a (by decide) hi
   | lwu => simp only [LdOp.width] at hi; exact byte_ofNat_readLE m a (by decide) hi
   | ld => simp only [LdOp.width] at hi; exact byte_ofNat_readLE m a (by decide) hi
@@ -305,7 +305,7 @@ theorem byte_loadVal (op : LdOp) (m : Word → Byte) (a : Word) {i : Nat} (hi : 
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- A load of `op` from source byte `c + o` (inside `src[0, n)`, which `d[0, n)` misses) gives
     the cells `load o width`. -/
@@ -329,7 +329,7 @@ theorem Cells.load_ok {m0 m : Word → Byte} {d srcB : Word} {c n : Nat}
 end NoCompiler.Typed.Track
 
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- A store of `k` bytes of a register whose first `k` cells are the next source bytes, at
     `d + c`, extends the copied prefix to `c + k`. -/

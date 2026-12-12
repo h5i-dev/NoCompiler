@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Flow
 
 namespace NoCompiler.A64.Lower
 
-open Shared Generic
+open Machine Generic
 
 structure AccessFlow where
   flow : Flow
@@ -16,7 +16,7 @@ private instance (addr : Arm64.AddrMode) (a : Exp) : Decidable (supportsAddress 
 
 /-- Check one access to the authorized range, followed by scalar commits. Before the
 access, only the running-state temporary and PC may change. -/
-def accessTransfer (wr : Bool) (acc : Shared.Access) (addr : Arm64.AddrMode) : Transfer 64 Slot Opaque AccessFlow where
+def accessTransfer (wr : Bool) (acc : Machine.Access) (addr : Arm64.AddrMode) : Transfer 64 Slot Opaque AccessFlow where
   step q op :=
     if q.accessed then
       match op with
@@ -60,7 +60,7 @@ private theorem flow_loadAddress (s : Arm64.State) (q : Flow) (addr : Arm64.Addr
       structure_ea]
 
 theorem accessTransfer_sound (s : Arm64.State) (hs : s.status = .Running) (P : Perm)
-    (wr : Bool) (acc : Shared.Access) (addr : Arm64.AddrMode) (hsp : Arm64.checkAddrSPAligned s addr = true)
+    (wr : Bool) (acc : Machine.Access) (addr : Arm64.AddrMode) (hsp : Arm64.checkAddrSPAligned s addr = true)
     (hphys : physicalPerm s.mem wr (A64.ea s addr) acc.bytes = true)
     (ha : (A64.ea s addr).toNat % acc.align = 0)
     (hp : if wr then P.canWrite (A64.ea s addr) acc.bytes else P.canRead (A64.ea s addr) acc.bytes) :
@@ -98,7 +98,7 @@ theorem accessTransfer_sound (s : Arm64.State) (hs : s.status = .Running) (P : P
           have hread : sem.accessOk (flowView s q.flow).aux false (A64.ea s addr) acc.bytes = true :=
             (erase_canRead s.mem _ _).trans hphys
           let m := flowView s q.flow
-          let v := Shared.loadVal m.mem acc (A64.ea s addr)
+          let v := Machine.loadVal m.mem acc (A64.ea s addr)
           refine ⟨m.setReg d v, [.rd (A64.ea s addr) acc.bytes], ?_, by simp [accessHolds], ?_⟩
           · simp [MOp.step, hea, hread, ha, m, v]
           · simpa [Ev.allowedBy] using hp
@@ -142,11 +142,11 @@ theorem accessTransfer_sound (s : Arm64.State) (hs : s.status = .Running) (P : P
   · intro q c m hm
     exact ⟨q, rfl, hm⟩
 
-def checkAccess (i : Arm64.Instr) (pc : Word) (wr : Bool) (acc : Shared.Access) (addr : Arm64.AddrMode) : Bool :=
+def checkAccess (i : Arm64.Instr) (pc : Word) (wr : Bool) (acc : Machine.Access) (addr : Arm64.AddrMode) : Bool :=
   isa.checkTransfer i (fun ops => (accessTransfer wr acc addr).check ops ⟨⟨pc, 0⟩, false⟩ (·.accessed))
 
 theorem checkAccess_sound {s : Arm64.State} (hs : s.status = .Running) (P : Perm)
-    {i : Arm64.Instr} {wr : Bool} {acc : Shared.Access} {addr : Arm64.AddrMode}
+    {i : Arm64.Instr} {wr : Bool} {acc : Machine.Access} {addr : Arm64.AddrMode}
     (hc : checkAccess i s.pc wr acc addr = true) (hsp : Arm64.checkAddrSPAligned s addr = true)
     (hphys : physicalPerm s.mem wr (A64.ea s addr) acc.bytes = true)
     (ha : (A64.ea s addr).toNat % acc.align = 0)

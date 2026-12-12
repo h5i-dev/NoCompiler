@@ -6,13 +6,11 @@ import Person.Conv.Original.Exit
 import Person.Conv.FastPath.CandidateExit
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
-
 /-! Exact-image convolution prelude endpoints and their frame agreement. -/
 set_option maxHeartbeats 2500000
 
 namespace Person.Conv.FastPath.Prelude.Heads
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Logic
 open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 open PersonFullUse PersonEndpointUse NoCompiler.Rel.Reorder
@@ -148,7 +146,7 @@ theorem original_prefix_on_candidate_data (T : Typed.TokEnv) {a}
           NoCompiler.ISA.RV64.Rel.Replacement.Congr.step_congrZ reads exactStep (Person.Conv.Code.hneL _ inside) agree
         obtain ⟨w, steps, post, finish⟩ := ih (next _ exactStep) z' matched
         exact ⟨w, .step ((NoCompiler.ISA.RV64.Rel.Replacement.Congr.agz_inDom agree).mp inside)
-          (zStep.mono (Shared.Perm.le_top _)) steps, post, finish⟩
+          (zStep.mono (Machine.Perm.le_top _)) steps, post, finish⟩
   obtain ⟨v, steps, cut, exec⟩ := sync took (Person.Conv.Original.Exit.execDone T entry pre) t data
   obtain ⟨viewed, viewTail, same⟩ :=
     NoCompiler.ISA.RV64.Rel.Replacement.Congr.run_congrZ reads Person.Conv.Code.hneL tail exec cut

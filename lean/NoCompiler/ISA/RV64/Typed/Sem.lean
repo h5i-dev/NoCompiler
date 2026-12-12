@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Signature
+import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Spec
 
 open NoCompiler.Logic

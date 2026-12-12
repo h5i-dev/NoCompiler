@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! # L's prelude check, by obligation: its one explored end (the oc head) and the head cut. -/
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- The prelude's decision: `decV` with the block's and the prelude's lemma hints, loads resolved
     through stores (`decS`), the path's equalities and exact 32-bit operations (`decWxP`). -/

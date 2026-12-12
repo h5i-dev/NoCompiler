@@ -85,7 +85,7 @@ private theorem checked_cell {valDec : Path → Tm → Option Bool} (sound : Dec
     Spec.valAt_sound sound pre values seg paired
   refine ⟨⟨_, _, ρ, paired, rfl, regs, contract, start, facts, jumps, buffers, ?_⟩⟩
   rw [← written]
-  simp [read8, NoCompiler.Shared.readLE]
+  simp [read8, NoCompiler.Machine.readLE]
   rfl
 
 /-- Extract the checked left byte using the concrete final-code exploration. -/

@@ -25,7 +25,7 @@ theorem hS1 : ∀ (s : NoCompiler.State) (x : Word), (Spec.stackRegion s 104).me
   intro s x hx
   rw [wAt_S, stepA_sp]
   refine ⟨(0xf8, 104), List.mem_singleton_self _, ?_⟩
-  simp only [Spec.stackRegion, Shared.Region.mem] at hx
+  simp only [Spec.stackRegion, Machine.Region.mem] at hx
   have : s.reg Reg.sp - 0x160 + (0xf8 : Word) = s.reg Reg.sp - BitVec.ofNat 64 104 := by bv_omega
   show (x - (s.reg Reg.sp - 0x160 + (0xf8 : Word))).toNat < 104
   rw [this]; exact hx

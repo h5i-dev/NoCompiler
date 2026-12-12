@@ -195,7 +195,7 @@ example : resultFlag slotC testFlags = some true := by decide +kernel
 
 private def suppressedMove : NoCompiler.Rel.Res :=
   fullViaLowering .base NoCompiler.Rel.Tm.ld (.movImm Reg4.r0 0 true true none 2)
-    (setIT (NoCompiler.ISA.RV64.Rel.Gen.set operands slotZ (.blit false)) 0x18)
+    (setIT (NoCompiler.Rel.Gen.set operands slotZ (.blit false)) 0x18)
 
 example : resultReg Reg4.r0 suppressedMove = some 0 := by decide +kernel
 example : resultFlag slotZ suppressedMove = some false := by decide +kernel
@@ -204,7 +204,7 @@ example : resultFlag slotZ suppressedMove = some false := by decide +kernel
 private def carryAdd : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.addImm Reg4.r0 Reg4.r1 1 true false 4)
-    (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0xffffffff))
+    (NoCompiler.Rel.Gen.set operands 1 (.lit 0xffffffff))
 
 private def compareSeven (imm : Word32) : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1002 0 (.cmpImm Reg4.r1 imm 2) operands
@@ -229,7 +229,7 @@ example : dataResult (.addReg Reg4.r0 Reg4.r1 Reg4.r2 .lsl 2 true false 4) = som
 private def negativeShift : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1002 0
     (.shiftImm .asr Reg4.r0 Reg4.r1 32 true false 2)
-    (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0x80000000))
+    (NoCompiler.Rel.Gen.set operands 1 (.lit 0x80000000))
 
 example : resultReg Reg4.r0 negativeShift = some 0xffffffff := by decide +kernel
 example : resultFlag slotC negativeShift = some true := by decide +kernel
@@ -279,7 +279,7 @@ example : (match readPair with
     | _ => none) = some (0x80340000, 0) := by decide +kernel
 
 private def returnStack : NoCompiler.Rel.Side :=
-  NoCompiler.ISA.RV64.Rel.Gen.set blockOperands 13 (.lit 0xfffffffc)
+  NoCompiler.Rel.Gen.set blockOperands 13 (.lit 0xfffffffc)
 
 private def literalTarget (target : Word) : LdOp → NoCompiler.Rel.Tm →
     NoCompiler.Rel.Tm → NoCompiler.Rel.Tm :=
@@ -304,13 +304,13 @@ example : (match outsideSym .base (literalTarget 0x2000) 0x1000 0x1002 0
 
 private def conditionalLoad : NoCompiler.Rel.Res :=
   sym .base (⟨0x1000, #[0x6808]⟩ : Armv7em.Code) (literalTarget 0x12345678) 0x1000
-    (setIT (NoCompiler.ISA.RV64.Rel.Gen.set conditionInputs 1 (.lit 0xfffffffc)) 8)
+    (setIT (NoCompiler.Rel.Gen.set conditionInputs 1 (.lit 0xfffffffc)) 8)
 
 example : selectedReg 0 conditionalLoad = some 0x12345678 := by decide +kernel
 example : selectedReg 3 conditionalLoad = some 3 := by decide +kernel
 
 private def bitFields : NoCompiler.Rel.Side :=
-  NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 0 (.lit 0xcafebabe)) 1 (.lit 0xa5)
+  NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 0 (.lit 0xcafebabe)) 1 (.lit 0xa5)
 
 private def fieldResult (i : Armv7em.Instr) : Option Word :=
   resultReg Reg4.r0 (outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0 i bitFields)
@@ -321,7 +321,7 @@ example : fieldResult (.bfx false Reg4.r0 Reg4.r1 4 3) = some 0xa := by decide +
 example : fieldResult (.bfx true Reg4.r0 Reg4.r1 4 3) = some 0xfffffffa := by decide +kernel
 
 private def carryInputs : NoCompiler.Rel.Side :=
-  NoCompiler.ISA.RV64.Rel.Gen.set operands slotC (.br .beq (.var 0) (.lit 0))
+  NoCompiler.Rel.Gen.set operands slotC (.br .beq (.var 0) (.lit 0))
 
 private def carryTransfer (i : Armv7em.Instr) : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0 i carryInputs
@@ -352,7 +352,7 @@ example : (match outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     | _ => none) = some 0x44 := by decide +kernel
 
 private def registerShift (st : ShiftType) (value count : Word) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit value)) 2 (.lit count)
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit value)) 2 (.lit count)
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.shiftReg st Reg4.r0 Reg4.r1 Reg4.r2 true false 4) σ
 
@@ -371,7 +371,7 @@ example : resultReg Reg4.lr branchLinkWrap = some 1 := by decide +kernel
 
 private def branchLinkAliased : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1002 0 (.blx Reg4.lr)
-    (NoCompiler.ISA.RV64.Rel.Gen.set operands 14 (.lit 0x2001))
+    (NoCompiler.Rel.Gen.set operands 14 (.lit 0x2001))
 
 example : resultPc branchLinkAliased = some 0x2000 := by decide +kernel
 example : resultReg Reg4.lr branchLinkAliased = some 0x1003 := by decide +kernel
@@ -390,7 +390,7 @@ example : (match itJump 0x4770 with
     | _ => false) = true := by decide +kernel
 
 private def symbolicArithmeticShift : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0x80000000)) 2 (.var 2)
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit 0x80000000)) 2 (.var 2)
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.shiftReg .asr Reg4.r0 Reg4.r1 Reg4.r2 true false 4) σ
 
@@ -401,7 +401,7 @@ example : selectedReg 257 symbolicArithmeticShift = some 0xc0000000 := by decide
 
 private def shiftUnderIT : NoCompiler.Rel.Res :=
   sym .base (⟨0x1000, #[0x4088]⟩ : Armv7em.Code) NoCompiler.Rel.Tm.ld 0x1000
-    (setIT (NoCompiler.ISA.RV64.Rel.Gen.set conditionInputs 0 (.lit 1)) 8)
+    (setIT (NoCompiler.Rel.Gen.set conditionInputs 0 (.lit 1)) 8)
 
 private def itDataResult (guard operand : Word) : NoCompiler.Rel.Res → Option Word
   | .fork test yes no =>
@@ -410,8 +410,8 @@ private def itDataResult (guard operand : Word) : NoCompiler.Rel.Res → Option 
   | _ => none
 
 private def carryUnderIT : NoCompiler.Rel.Res :=
-  let regs := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set conditionInputs 0 (.lit 7)) 1 (.lit 3)
-  let regs := NoCompiler.ISA.RV64.Rel.Gen.set regs slotC (.br .beq (.var 1) (.lit 0))
+  let regs := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set conditionInputs 0 (.lit 7)) 1 (.lit 3)
+  let regs := NoCompiler.Rel.Gen.set regs slotC (.br .beq (.var 1) (.lit 0))
   sym .base (⟨0x1000, #[0x4148]⟩ : Armv7em.Code) NoCompiler.Rel.Tm.ld 0x1000 (setIT regs 8)
 
 example : itDataResult 0 0 carryUnderIT = some 11 := by decide +kernel
@@ -420,7 +420,7 @@ example : itDataResult 1 0 carryUnderIT = some 7 := by decide +kernel
 
 private def fieldUnderIT : NoCompiler.Rel.Res :=
   sym .base (⟨0x1000, #[0xf341, 0x1003]⟩ : Armv7em.Code) NoCompiler.Rel.Tm.ld 0x1000
-    (setIT (NoCompiler.ISA.RV64.Rel.Gen.set conditionInputs 0 (.lit 1)) 8)
+    (setIT (NoCompiler.Rel.Gen.set conditionInputs 0 (.lit 1)) 8)
 
 example : itDataResult 0 0xa5 fieldUnderIT = some 0xfffffffa := by decide +kernel
 example : itDataResult 0 0x25 fieldUnderIT = some 2 := by decide +kernel
@@ -442,7 +442,7 @@ example : outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1002 0
     (.bCond 0 1 2) conditionInputs = .stuck := rfl
 
 private def extensionResult (signed half : Bool) (rot : Nat) : Option Word :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0xabcdef89)
+  let σ := NoCompiler.Rel.Gen.set operands 1 (.lit 0xabcdef89)
   resultReg Reg4.r1 (outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.extend signed half Reg4.r1 Reg4.r1 rot 4) σ)
 
@@ -452,7 +452,7 @@ example : extensionResult false true 16 = some 0xabcd := by decide +kernel
 example : extensionResult true true 16 = some 0xffffabcd := by decide +kernel
 
 private def divide (signed : Bool) (lhs rhs : Word) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit lhs)) 2 (.lit rhs)
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit lhs)) 2 (.lit rhs)
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0 (.div signed Reg4.r0 Reg4.r1 Reg4.r2) σ
 
 example : resultReg Reg4.r0 (divide false 39 4) = some 9 := by decide +kernel
@@ -464,7 +464,7 @@ example : (match divide false 39 0 with
     | _ => false) = true := by decide +kernel
 
 private def reverseBytes (kind : RevKind) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0xabcdf688)
+  let σ := NoCompiler.Rel.Gen.set operands 1 (.lit 0xabcdf688)
   let width := match kind with
     | .rbit => 4
     | _ => 2
@@ -477,7 +477,7 @@ example : resultReg Reg4.r1 (reverseBytes .revsh) = some 0xffff88f6 := by decide
 example : resultReg Reg4.r1 (reverseBytes .rbit) = some 0x116fb3d5 := by decide +kernel
 
 private def multiplyHalfwords (topLeft topRight : Bool) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0xfffd0002))
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit 0xfffd0002))
     2 (.lit 0x0004fffb)
   outsideSym .withDsp NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.smulxy Reg4.r1 Reg4.r1 Reg4.r2 topLeft topRight) σ
@@ -488,7 +488,7 @@ example : resultReg Reg4.r1 (multiplyHalfwords true false) = some 15 := by decid
 example : resultReg Reg4.r1 (multiplyHalfwords true true) = some 0xfffffff4 := by decide +kernel
 
 private def parallelHalfwords (signed sub : Bool) (left right : Word) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit left)) 2 (.lit right)
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit left)) 2 (.lit right)
   outsideSym .withDsp NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.padd16 signed sub Reg4.r1 Reg4.r1 Reg4.r2) σ
 
@@ -499,7 +499,7 @@ example : resultReg Reg4.r1 (parallelHalfwords true true 0x00010000 0x00000001) 
 
 private def leadingZeros (value : NoCompiler.Rel.Tm) : NoCompiler.Rel.Res :=
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
-    (.clz Reg4.r1 Reg4.r1) (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 value)
+    (.clz Reg4.r1 Reg4.r1) (NoCompiler.Rel.Gen.set operands 1 value)
 
 example : resultReg Reg4.r1 (leadingZeros (.lit 0)) = some 32 := by decide +kernel
 example : resultReg Reg4.r1 (leadingZeros (.lit 1)) = some 31 := by decide +kernel
@@ -519,7 +519,7 @@ example : (match conditionalLeadingZeros with
     | _ => false) = true := by decide +kernel
 
 private def halfwordMultiplyAccumulate (acc : Word) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set operands 0 (.lit acc)
+  let σ := NoCompiler.Rel.Gen.set operands 0 (.lit acc)
   outsideSym .withDsp NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.smlaxy Reg4.r0 Reg4.r1 Reg4.r2 Reg4.r0 false false) σ
 
@@ -528,9 +528,9 @@ example : resultReg Reg4.r0 (halfwordMultiplyAccumulate 0x7fffffff) =
     some 0x80000014 := by decide +kernel
 
 private def dualHalfwords (accumulate exchange : Bool) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 (.lit 0x00020003))
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 (.lit 0x00020003))
     2 (.lit 0xfffc0005)
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set σ 0 (.lit 9)
+  let σ := NoCompiler.Rel.Gen.set σ 0 (.lit 9)
   let i := if accumulate then .smlad Reg4.r0 Reg4.r1 Reg4.r2 Reg4.r0 exchange
     else .smuad Reg4.r0 Reg4.r1 Reg4.r2 exchange
   outsideSym .withDsp NoCompiler.Rel.Tm.ld 0x1000 0x1004 0 i σ
@@ -541,7 +541,7 @@ example : resultReg Reg4.r0 (dualHalfwords true false) = some 16 := by decide +k
 example : resultReg Reg4.r0 (dualHalfwords true true) = some 7 := by decide +kernel
 
 private def saturated (signed : Bool) (bits : Nat) (word : NoCompiler.Rel.Tm) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set operands 1 word
+  let σ := NoCompiler.Rel.Gen.set operands 1 word
   outsideSym .base NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.sat signed Reg4.r1 Reg4.r1 bits .lsl 0) σ
 
@@ -556,7 +556,7 @@ example : (match saturated false 3 (.var 1) with
 
 private def saturatedArithmetic (sub dbl : Bool) (left right : NoCompiler.Rel.Tm) :
     NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 1 left) 2 right
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 1 left) 2 right
   outsideSym .withDsp NoCompiler.Rel.Tm.ld 0x1000 0x1004 0
     (.qaddsub sub dbl Reg4.r2 Reg4.r1 Reg4.r2) σ
 
@@ -580,8 +580,8 @@ example : (match nestedViaLowering .withDsp NoCompiler.Rel.Tm.ld
     | _ => false) = true := by decide +kernel
 
 private def wideMultiply (signed accumulate : Bool) (lo hi : Word) : NoCompiler.Rel.Res :=
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set (NoCompiler.ISA.RV64.Rel.Gen.set operands 0 (.lit lo)) 1 (.lit hi)
-  let σ := NoCompiler.ISA.RV64.Rel.Gen.set σ 2 (.lit 2)
+  let σ := NoCompiler.Rel.Gen.set (NoCompiler.Rel.Gen.set operands 0 (.lit lo)) 1 (.lit hi)
+  let σ := NoCompiler.Rel.Gen.set σ 2 (.lit 2)
   let i := match signed, accumulate with
     | false, false => Instr.umull Reg4.r0 Reg4.r1 Reg4.r0 Reg4.r2
     | true, false => Instr.smull Reg4.r0 Reg4.r1 Reg4.r0 Reg4.r2

@@ -100,7 +100,7 @@ theorem rqR_returns (T : Typed.TokEnv) {s : State}
   have top : Core.Exec ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).step codeR) ((NoCompiler.ISA.RV64.Rel.Lowered.machU u).inD DL)
       (fun _ => True) s :=
     (Core.Exec.mono (fun _ _ => trivial) typedRun).lift (fun _ h => h)
-      (fun _ _ h => h.mono (Shared.Perm.le_top _))
+      (fun _ _ h => h.mono (Machine.Perm.le_top _))
       (fun _ _ _ ⟨_, witness⟩ h => witness.restrict h)
   obtain ⟨f, run, _⟩ := Core.Exec.run top
   obtain ⟨n, runN⟩ := run.toN

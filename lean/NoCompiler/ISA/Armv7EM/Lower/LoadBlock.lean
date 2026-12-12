@@ -1,7 +1,7 @@
 import NoCompiler.ISA.Armv7EM.Lower.Block
 
 namespace NoCompiler.Armv7em.Lower
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 def pcLast : List Reg4 → Prop
   | [] => True
@@ -81,7 +81,7 @@ theorem loadMany_run (s : State) (a : Addr32) (rs : List Reg4) (hlast : pcLast r
       simp only [loadRegs, hr, ↓reduceIte, v, s', readWords, List.length_cons,
         List.nil_append, List.cons_append]
       rw [show 4 * (rs.length + 1) = 4 + 4 * rs.length from by omega,
-        ← Shared.add_ofNat_add a 4 (4 * rs.length)]
+        ← Machine.add_ofNat_add a 4 (4 * rs.length)]
 
 theorem loadRegs_target_iff (s : State) (mem : Addr32 → Byte) (a : Addr32) (rs : List Reg4) :
     (loadRegs s mem a rs).2.isSome = rs.contains Reg4.pc := by

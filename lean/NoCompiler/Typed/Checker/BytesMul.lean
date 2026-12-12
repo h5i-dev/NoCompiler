@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 
 /-!
 # The byte broadcast of `mulhu`
@@ -8,7 +8,7 @@ bits of the product are byte `b` repeated in bytes `0 … 6`. `mulhUU_toNat` sta
 `Nat` (the route that stays cheap: unfolding the 128-bit product with `simp` does not), and each
 byte follows from a digit decomposition of `0x01010101010101` (`digit_gen`).
 -/
-namespace NoCompiler.Typed.Bytes
+namespace NoCompiler.Machine.Bytes
 open NoCompiler
 
 theorem mulhUU_toNat (x y : Word) : (mulhUU x y).toNat = x.toNat * y.toNat / 2 ^ 64 := by
@@ -94,4 +94,4 @@ theorem byte_broadcast' {x : Word} (h : ∀ i < 7, byte x i = 0#8) {i : Nat} (hi
       have := byte_ushiftRight x (i := 0) (b := 7) (by decide)
       simpa using this
 
-end NoCompiler.Typed.Bytes
+end NoCompiler.Machine.Bytes

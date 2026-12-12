@@ -1,5 +1,5 @@
-import NoCompiler.Typed.Capability
-import NoCompiler.Typed.Signature
+import NoCompiler.Typed.Semantics.Capability
+import NoCompiler.Typed.Semantics.Signature
 import NoCompiler.ISA.RV64.Typed.Sem
 
 /-

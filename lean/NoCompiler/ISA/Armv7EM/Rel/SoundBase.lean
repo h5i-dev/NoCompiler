@@ -5,7 +5,7 @@ import NoCompiler.Rel.Checker.Gen.Sound
 /-!
 # Foundations for ARMv7E-M symbolic step soundness
 
-Embeds `Armv7em.State` into `NoCompiler.ISA.RV64.Rel.Gen.Mach Armv7em.Code Armv7em.Dom32` and proves the core
+Embeds `Armv7em.State` into `NoCompiler.Rel.Gen.Mach Armv7em.Code Armv7em.Dom32` and proves the core
 representation, 32-bit bitvector, memory-homomorphism, flag, shift, addressing-mode, register-list,
 and ITSTATE lemmas used by `NoCompiler.Armv7em.Rel.Sound`.
 -/
@@ -58,7 +58,7 @@ theorem truncate_zeroExtend_eq (x : Word32) : (x.zeroExtend 64).truncate 32 = x 
   simp [BitVec.toNat_setWidth, Nat.mod_eq_of_lt x.isLt]
 
 /-- ARMv7E-M machine instance for `NoCompiler.ISA.RV64.Rel.Gen`. -/
-def mach (prof : Profile) : NoCompiler.ISA.RV64.Rel.Gen.Mach Code Dom32 where
+def mach (prof : Profile) : NoCompiler.Rel.Gen.Mach Code Dom32 where
   S := State
   step c := Step prof c Perm32.top
   inDom D p := p.toNat < 2 ^ 32 ∧ D.mem (p.truncate 32)
@@ -91,10 +91,10 @@ def mach (prof : Profile) : NoCompiler.ISA.RV64.Rel.Gen.Mach Code Dom32 where
   uf _ _ _ _ := 0#64
 
 abbrev Rep (prof : Profile) (ρ : Env) (σ : Side) (s : State) : Prop :=
-  NoCompiler.ISA.RV64.Rel.Gen.Rep (mach prof) 14 ρ σ s
+  NoCompiler.Rel.Gen.Rep (mach prof) 14 ρ σ s
 
 abbrev Cov (prof : Profile) (ρ : Env) (s' : State) (r : Res) : Prop :=
-  NoCompiler.ISA.RV64.Rel.Gen.Covers (mach prof) 14 ρ s' r
+  NoCompiler.Rel.Gen.Covers (mach prof) 14 ρ s' r
 
 /-! ## Normal-form evaluation wrappers -/
 
@@ -221,7 +221,7 @@ theorem movt_val_eq (x : Word32) (imm16 : BitVec 16) :
 
 theorem aligned32_noWrap {a : Addr32} {n : Nat} (hn : n = 1 ∨ n = 2 ∨ n = 4)
     (hal : aligned32 a n) : a.toNat + n ≤ 2 ^ 32 := by
-  apply Shared.aligned_noWrap _ hal
+  apply Machine.aligned_noWrap _ hal
   rcases hn with rfl | rfl | rfl <;> decide
 
 theorem embedMem_widen (m : Addr32 → Byte) (a : Addr32) :
@@ -261,7 +261,7 @@ theorem loadVal_embedMem (m : Addr32 → Byte) (a : Addr32) (mw : MemWidth) (sig
     aligned32_noWrap (by cases mw <;> simp [MemWidth.bytes]) hal
   cases mw <;> cases signed
   · simp only [loadVal, NoCompiler.read8, loadMemVal, Armv7em.read8, readLE_embedMem m 1 a hnw]
-    have hlt := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' (embedMem m) 1 (a.zeroExtend 64)
+    have hlt := NoCompiler.Rel.Gen.readLE_lt' (embedMem m) 1 (a.zeroExtend 64)
     rw [readLE_embedMem m 1 a hnw] at hlt
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_setWidth, BitVec.toNat_ofNat,
@@ -278,7 +278,7 @@ theorem loadVal_embedMem (m : Addr32 → Byte) (a : Addr32) (mw : MemWidth) (sig
     · simp only [BitVec.truncate, BitVec.zeroExtend, BitVec.getLsbD_setWidth, h32, decide_false,
         Bool.false_and, BitVec.getLsbD_of_ge (ge := show 32 ≤ i by omega), Bool.and_false]
   · simp only [loadVal, NoCompiler.read16, loadMemVal, Armv7em.read16, readLE_embedMem m 2 a hnw]
-    have hlt := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' (embedMem m) 2 (a.zeroExtend 64)
+    have hlt := NoCompiler.Rel.Gen.readLE_lt' (embedMem m) 2 (a.zeroExtend 64)
     rw [readLE_embedMem m 2 a hnw] at hlt
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_setWidth, BitVec.toNat_ofNat,
@@ -295,14 +295,14 @@ theorem loadVal_embedMem (m : Addr32 → Byte) (a : Addr32) (mw : MemWidth) (sig
     · simp only [BitVec.truncate, BitVec.zeroExtend, BitVec.getLsbD_setWidth, h32, decide_false,
         Bool.false_and, BitVec.getLsbD_of_ge (ge := show 32 ≤ i by omega), Bool.and_false]
   · simp only [loadVal, NoCompiler.read32, loadMemVal, Armv7em.read32, readLE_embedMem m 4 a hnw]
-    have hlt := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' (embedMem m) 4 (a.zeroExtend 64)
+    have hlt := NoCompiler.Rel.Gen.readLE_lt' (embedMem m) 4 (a.zeroExtend 64)
     rw [readLE_embedMem m 4 a hnw] at hlt
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_setWidth, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt (show Armv7em.readLE m a 4 < 2 ^ 32 by omega),
       Nat.mod_eq_of_lt (show Armv7em.readLE m a 4 < 2 ^ 64 by omega)]
   · simp only [loadVal, NoCompiler.read32, loadMemVal, Armv7em.read32, readLE_embedMem m 4 a hnw]
-    have hlt := NoCompiler.ISA.RV64.Rel.Gen.readLE_lt' (embedMem m) 4 (a.zeroExtend 64)
+    have hlt := NoCompiler.Rel.Gen.readLE_lt' (embedMem m) 4 (a.zeroExtend 64)
     rw [readLE_embedMem m 4 a hnw] at hlt
     apply BitVec.eq_of_toNat_eq
     simp [BitVec.toNat_setWidth, BitVec.toNat_ofNat,
@@ -1115,7 +1115,7 @@ theorem bxRes_sound {prof : Profile} {ρ : Env} {σ : Side} {s : State}
     Cov prof ρ { s with pc := tgt, itState := nextIT } (bxRes σ nextIT t) := by
   unfold bxRes
   by_cases hlink : isEntryLink32 t = true
-  · simp only [hlink, ↓reduceIte, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers]
+  · simp only [hlink, ↓reduceIte, Cov, NoCompiler.Rel.Gen.Covers]
     unfold bxWritePC at hbx
     split at hbx; · cases hbx
     split at hbx; · cases hbx

@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.Liveness.DeadX
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel

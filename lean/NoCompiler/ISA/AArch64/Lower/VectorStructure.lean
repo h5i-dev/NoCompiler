@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Lower.Replicate
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def adjacentRegs : Nat → BitVec 5 → List (BitVec 5)
   | 0, _ => []

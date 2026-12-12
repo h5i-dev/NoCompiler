@@ -1,7 +1,7 @@
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 namespace NoCompiler.Generic.Typed
-open Shared
+open Machine
 
 /-- A program point belongs to its function's extent or to a resolved callee's domain. -/
 abbrev programDomain {w : Nat} {Sig : Type} (extent : BitVec w × Nat)

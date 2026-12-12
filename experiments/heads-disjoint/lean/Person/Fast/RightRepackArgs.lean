@@ -2,7 +2,7 @@ import Person.Fast.RightRepackEntry
 
 namespace Person.Fast.RightCellReplay.NextPair
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 
@@ -55,7 +55,7 @@ structure PackArguments (s t : State) : Prop where
   filterArg : t.reg 12 = t.reg 16
   depth : t.reg 26 = s.reg 26
   memory : t.mem =
-    Shared.writeLE (Shared.writeLE s.mem (s.reg 2 + 80#64)
+    Machine.writeLE (Machine.writeLE s.mem (s.reg 2 + 80#64)
       (loadVal .ld s.mem (s.reg 2 + 80#64) + 2#64).toNat 8) (s.reg 2 + 88#64)
       (loadVal .ld s.mem (s.reg 2 + 88#64) + 2#64).toNat 8
 

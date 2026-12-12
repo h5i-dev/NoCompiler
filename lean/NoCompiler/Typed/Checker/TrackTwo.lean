@@ -9,7 +9,7 @@ entry's; the two ranges may overlap (both say `G` there). A store extends either
 `c + c2 ≥ n` the whole range is written (`Written2.full`).
 -/
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- `d[0, c)` and `d[n − c2, n)` hold the pattern, the rest is the entry memory. -/
 def Written2 (m0 m : Word → Byte) (d : Word) (G : Nat → Byte) (c c2 n : Nat) : Prop :=

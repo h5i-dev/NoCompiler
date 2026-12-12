@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Base
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def condition : Arm64.CondCode → Cond
   | .EQ => .flag .z

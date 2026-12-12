@@ -1,13 +1,13 @@
 import NoCompiler.ISA.RV64.Lower.Base
-import NoCompiler.Shared.MOpFrame
+import NoCompiler.Machine.MOp.Frame
 
 /-!
-The RV64 lowering (`RV64.Lower.isa : Shared.IsaLowering 64`): every RV64 instruction except
-`ecall` lowered to shared micro-operations, with the exact correspondence of `Shared/MOp`.
+The RV64 lowering (`RV64.Lower.isa : Machine.IsaLowering 64`): every RV64 instruction except
+`ecall` lowered to shared micro-operations, with the exact correspondence of `Machine/MOp`.
 
 `ecall` has no lowering yet: its permission judgement (`SysOk`, a buffer whose length is a
 register) is not a list of accesses of a micro-operation run (coordination with the owner of
-`Shared/MOp`, D). `unimp` lowers to a fault.
+`Machine/MOp`, D). `unimp` lowers to a fault.
 
 Register operations the shared expressions state directly (add, sub, logic, shifts, `mul`,
 Zba `shNadd`, Zbb `andn`/`orn`/`xnor`, `lui`, `auipc`, `addi`, `xori`, `ori`, `andi`, immediate
@@ -17,7 +17,7 @@ evaluation function.
 -/
 namespace NoCompiler.RV64.Lower
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 /-! ### The lowering -/
 
@@ -138,7 +138,7 @@ theorem opaque_eval (x : Opaque) (s : State) (srcs : List NoCompiler.Reg) :
   simp [sem, List.map_map, Function.comp_def]
 
 theorem loadVal_acc (op : LdOp) (m : Word → Byte) (a : Word) :
-    Shared.loadVal m (acc op.width (ldSigned op)) a = NoCompiler.loadVal op m a := by
+    Machine.loadVal m (acc op.width (ldSigned op)) a = NoCompiler.loadVal op m a := by
   cases op <;> rfl
 
 theorem brCond_eval (op : BrOp) (s : State) (rs1 rs2 : NoCompiler.Reg) :
@@ -286,7 +286,7 @@ theorem eaExp_eval (s : State) (rs1 : NoCompiler.Reg) (off : BitVec 12) :
 theorem step_load (s : State) (d : Reg) (w : Nat) (sg : Bool) (a : VExp 64 Reg)
     (ha : aligned (a.eval (view s)) w) :
     MOp.exec1 sem (view s) (.load d (acc w sg) a) =
-      (.ok ((view s).setReg d (Shared.loadVal s.mem (acc w sg) (a.eval (view s)))),
+      (.ok ((view s).setReg d (Machine.loadVal s.mem (acc w sg) (a.eval (view s)))),
         [.rd (a.eval (view s)) w]) := by
   simp only [MOp.exec1, MOp.step, sem_accessOk, Bool.true_and, decide_eq_true_eq]
   split

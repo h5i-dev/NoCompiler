@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Values
 
-open NoCompiler.Logic
-
 /-
 Lemma 2 for AArch64: each rule of the profile describes what its instruction does. From a state
 the point's type describes, the instruction is allowed by the permission, does not fault, and
@@ -9,7 +7,7 @@ lands at one of the rule's successors with the successor's type describing the n
 (under a valuation that differs only at the rule's fresh variable).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-! ### The evaluator on the profile's instructions -/
 

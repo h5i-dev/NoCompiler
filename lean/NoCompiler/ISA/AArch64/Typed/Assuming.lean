@@ -42,7 +42,7 @@ theorem Fn.check_soundP0_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : List Qu
 theorem Fn.check_soundIn_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : List Query)
     (h : ∀ hv : Query.AllValid qs, (f.assuming (Lemma.ofValid qs hv)).check c = true)
     (hv : Query.AllValid qs) {D : Dom} (hp : f.sig.isPartial = false)
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T) :
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T) :
     MeetsF c D f.entry T f.sig :=
   Fn.check_soundIn (f.assuming (Lemma.ofValid qs hv)) c T hp hD hcall (h hv)
 
@@ -50,7 +50,7 @@ theorem Fn.check_soundIn_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : List Qu
 theorem Fn.check_soundP_assuming (f : Fn) (c : Code) (T : TokEnv) (qs : List Query)
     (h : ∀ hv : Query.AllValid qs, (f.assuming (Lemma.ofValid qs hv)).check c = true)
     (hv : Query.AllValid qs) {D : Dom}
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T) :
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T) :
     MeetsFP c D f.entry T f.sig :=
   Fn.check_soundP (f.assuming (Lemma.ofValid qs hv)) c T hD hcall (h hv)
 

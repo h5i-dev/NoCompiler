@@ -7,7 +7,7 @@ The node's output and input tensors through the live interpreter context (`node_
 the input wrappers), and the model's rank installed by the allocator (`install_model_rank`). -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
@@ -393,7 +393,7 @@ private theorem inputCoverage (u : State) (active : inDom inputDomain u) (aligne
       staticSuccs u.pc .ordinary (.integer i) = some successors ∧ ∀ p ∈ successors, aligned p 4 := by
   let d := (u.pc - inputCode.base).toNat
   have regions : d < 44 ∨ (u.pc - 0x909ac).toNat < 4 := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, inputDomain, inputCode, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, inputDomain, inputCode, d] using active.1
   have range : d < 44 ∨ (48 ≤ d ∧ d < 52) := by
     rcases regions with h | h
     · exact Or.inl h

@@ -92,9 +92,9 @@ private theorem body (extra : Bool) :
   let loadOp : Arm64.Instr := .ldr .W64 .X64 false (.gpr 0#5) (.Offset .sp 0#64)
   have acc : (grant a s).canRead (s.sp+0#64) 8 := by
     rw [BitVec.add_zero]
-    apply NoCompiler.Shared.Perm.canRead_of_covers (r := ⟨s.sp,8⟩)
+    apply NoCompiler.Machine.Perm.canRead_of_covers (r := ⟨s.sp,8⟩)
     · simp [grant]
-    · simp [Shared.Region.covers]
+    · simp [Machine.Region.covers]
   have mapped : Mapped (grant a s) s.mem := (ready extra).mapped a w legal
   have valid : s.mem.canRead (s.sp+0#64) 8 = true :=
     canRead_of_bytes _ _ _ (fun i hi => mapped.1 _ (acc i hi))
@@ -258,7 +258,7 @@ private theorem leafFetch (extra : Bool) (p : Word) (w : BitVec 32)
   by_cases hal : (p - (leafCode extra).base).toNat % 4 = 0
   · rw [ite_eq_left hal] at fetch
     have hb : (p - (leafCode extra).base).toNat < 4 * (leafCode extra).words.size := by
-      simpa [Shared.Dom.mem, leafDom] using inside
+      simpa [Machine.Dom.mem, leafDom] using inside
     cases extra
     · change (p - (leafCode false).base).toNat < 8 at hb
       have hi : (p - (leafCode false).base).toNat / 4 = 0 ∨
@@ -364,7 +364,7 @@ theorem checkedIndependentArmLeaves
   have entry : A64.Rel.RelEntry (leafDom false) (leafDom true) (project l₀) :=
     ⟨rfl,outsideL,outsideR,linkAligned⟩
   have pre : A64.Rel.Pre leafCert (project l₀) := by
-    simp [A64.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, leafCert]
+    simp [A64.Rel.Pre, NoCompiler.Rel.Gen.Pre, leafCert]
   have obs := A64.Rel.check_sound leafChecked (project l₀) _ _ ⟨rfl, entry, pre⟩
     (projectRun false runL) (oneEntry ▸ projectRun true runR)
   exact ⟨obs.1, obs.2.1, by

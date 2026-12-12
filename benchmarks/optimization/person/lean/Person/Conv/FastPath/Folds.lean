@@ -96,7 +96,7 @@ theorem pd_congr {P : Perm} {m m' : Word → Byte} {input weights : Word}
       agree _ (by simpa using xin n (by omega) 0 (by decide))
     have hw : loadVal .ld m (weights + BitVec.ofNat 64 (8 * n)) =
         loadVal .ld m' (weights + BitVec.ofNat 64 (8 * n)) := by
-      have h := Shared.readLE_congr (n := 8) (a := weights + BitVec.ofNat 64 (8 * n))
+      have h := Machine.readLE_congr (n := 8) (a := weights + BitVec.ofNat 64 (8 * n))
         (fun i hi => agree _ (win n (by omega) i hi))
       exact congrArg (BitVec.ofNat 64) h
     rw [Person.Conv.FastPath.PairDot.pd, Person.Conv.FastPath.PairDot.pd,
@@ -113,7 +113,7 @@ theorem pair_dot_accR {c : Code} {entry input weights : Word} {n : Nat}
     (al : ∀ i, i % 8 = 0 → aligned (weights + BitVec.ofNat 64 i) 8)
     (alEntry : aligned (entry + 4#64) 4)
     (code : Person.Conv.Run.HasI c entry Person.Conv.FastPath.PairDot.instrs)
-    (dom : Shared.Dom.sub ([(entry, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) D)
+    (dom : Machine.Dom.sub ([(entry, 4 * Person.Conv.FastPath.PairDot.instrs.length)] : Dom) D)
     (pc : s.pc = entry) (live : s.exit = none) (a0 : s.reg 10 = input)
     (a1 : s.reg 11 = weights) (a2 : s.reg 12 = BitVec.ofNat 64 n) (ra : aligned (s.reg 1) 4)
     (agree : ∀ a, P.readable a → s.mem a = m a)

@@ -453,7 +453,7 @@ type = "NoCompiler.Entry RelTests.ReplaceMainCtx.C.domL RelTests.ReplaceMain.Lef
 name = "hR0"
 category = "input-contract"
 source = "main returns outside the candidate program (ra), as in replace_main"
-type = "¬NoCompiler.Shared.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
+type = "¬NoCompiler.Machine.Dom.mem RelTests.ReplaceMainCtx.C.domR ((NoCompiler.Deployment.LinuxRV64.initial RelTests.L4Main.elfL inL chL).reg 1)"
 
 [[theorem.hypothesis]]
 name = "hpre"

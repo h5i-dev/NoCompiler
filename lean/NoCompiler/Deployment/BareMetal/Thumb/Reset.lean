@@ -95,7 +95,7 @@ theorem readMappedVector (byteAt : Nat → Option UInt8) (vectors : Addr32)
       (vectors + BitVec.ofNat 32 offset) := by
   unfold read32
   congr 1
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   have hlt : vectors.toNat + (offset + i) < 2 ^ 32 := by omega

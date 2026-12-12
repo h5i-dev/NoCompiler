@@ -8,7 +8,7 @@ placed against a general term for `sp` (`inZoneT`, `outZoneT`).
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Machine
 
 /-- The slots stored over the memory `m`. -/
 def stM (ρ : Env) (ss : List (Tm × Nat × Tm)) (m : Mem) : Mem :=
@@ -156,7 +156,7 @@ theorem inZoneT_sound {spT : Tm} {z zh : Nat} {a : Tm} {w : Nat} (h : inZoneT sp
   · rename_i k hk
     simp only [decide_eq_true_eq] at h
     have e := const_diff hk ρ
-    unfold zoneR Shared.Region.mem
+    unfold zoneR Machine.Region.mem
     simp only
     have hz : z < 2 ^ 64 := by omega
     have hz' : (BitVec.ofNat 64 z).toNat = z := by simp; omega
@@ -173,7 +173,7 @@ theorem outZoneT_sound {spT : Tm} {z zh : Nat} {a : Tm} {w : Nat} (h : outZoneT 
   · rename_i k hk
     simp only [decide_eq_true_eq] at h
     have e := const_diff hk ρ
-    unfold zoneR Shared.Region.mem
+    unfold zoneR Machine.Region.mem
     simp only
     have hz' : (BitVec.ofNat 64 z).toNat = z := by simp; omega
     generalize a.W ρ = A at *

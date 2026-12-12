@@ -26,7 +26,7 @@ Exceptions, reported as **H-deadstack** (obligations of the original program):
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS)
@@ -425,8 +425,8 @@ theorem wrSp_agree {w : Width} {op : Operation} {s s' t t' : RV64Mixed.State}
         · split at hv1
           · cases hu1; cases hv1
             show NoCompiler.writeLE _ _ _ _ x = NoCompiler.writeLE _ _ _ _ x
-            rw [NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop),
-              NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop)]
+            rw [NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop),
+              NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (stOp_width_lt sop)]
             simp only [NoCompiler.ea] at hx ⊢
             have hx' : (x - (t.integer.reg Reg.sp + BitVec.signExtend 64 off)).toNat < sop.width :=
               hsp ▸ hx

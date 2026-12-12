@@ -13,7 +13,7 @@ The typed checker's program `[requant, conv]` over `cLc`: requant's original typ
 turns the check into `Meets` for both. -/
 
 namespace Person.Conv.Original.Meets
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 
 /-- conv's own words (the linked `.text`). -/

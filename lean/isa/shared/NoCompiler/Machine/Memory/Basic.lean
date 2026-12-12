@@ -8,8 +8,7 @@ address width `w` (64 for RV64 and AArch64, 32 for ARMv7E-M).
 
 The ISAs keep their names (`NoCompiler.Region`, `Armv7em.Perm32`, …) as abbreviations of these.
 -/
-namespace NoCompiler.Shared
-
+namespace NoCompiler.Machine
 abbrev Byte := BitVec 8
 
 /-! ## Arithmetic on addresses -/
@@ -330,4 +329,4 @@ theorem add_ofNat_add (a : BitVec w) (m n : Nat) :
 
 end LE
 
-end NoCompiler.Shared
+end NoCompiler.Machine

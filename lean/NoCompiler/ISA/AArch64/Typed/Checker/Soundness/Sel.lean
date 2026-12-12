@@ -1,15 +1,13 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Cond
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Val
 
-open NoCompiler.Logic
-
 /-!
 Conditional selects (`csel`, `csinc`, hence `cset`/`cinc`) after flags the rules know: the
 result is the first operand where the condition holds, the second (plus one) where it does not,
 at the instruction's width (`Fn.selSuccs`).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The result before the write: what upstream's `execCondSelect` computes. -/
 def selRes (w : RegWidth) (op : CondSelectOp) (rn rm : Arm64.Reg) (cond : CondCode)

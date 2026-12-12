@@ -194,7 +194,7 @@ private theorem reset_in_table : (fnReset, resetDom) ∈ resetTable := by
   simp [resetTable, progReset, Prog.frameTable, resetDom, frameLib, Fn.domIn, fnCopy]
 
 private theorem reset_covers :
-    ∀ g ∈ resetTable.map Prod.fst, Shared.Dom.sub [(g.entry, g.byteSize)] resetDom := by
+    ∀ g ∈ resetTable.map Prod.fst, Machine.Dom.sub [(g.entry, g.byteSize)] resetDom := by
   intro g hg pc hpc
   have hg' : g = fnReset ∨ g = fnCopy := by
     simpa [resetTable, progReset, Prog.frameTable] using hg
@@ -204,8 +204,8 @@ private theorem reset_covers :
 
 private theorem reset_disjoint :
     ∀ a ∈ resetTable.map Prod.fst, ∀ b ∈ resetTable.map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, a.byteSize)] pc →
-      ¬ Shared.Dom.mem [(b.entry, b.byteSize)] pc := by
+      Machine.Dom.mem [(a.entry, a.byteSize)] pc →
+      ¬ Machine.Dom.mem [(b.entry, b.byteSize)] pc := by
   intro a ha b hb hne pc hpa hpb
   have ha' : a = fnReset ∨ a = fnCopy := by
     simpa [resetTable, progReset, Prog.frameTable] using ha
@@ -232,12 +232,12 @@ theorem reset_m4_reach_frames {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0
       PointStack T CortexM4Kernels.image resetTable resetDom frame stack :=
   reach_closed_program prog_m4 reset_in_table he hpre hprot hs hin
 
-/-- Call-crossing `NoCompiler.ISA.RV64.Rel.Gen.PointsHold` projection on both real linked Cortex-M4 and Cortex-M7 ELFs. -/
+/-- Call-crossing `NoCompiler.Rel.Gen.PointsHold` projection on both real linked Cortex-M4 and Cortex-M7 ELFs. -/
 theorem reset_m4_points_hold {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 : Armv7em.State}
     {w : Nat → Word}
     (he : Entry resetDom fnReset.entry s0) (hpre : Sig32.Pre sigReset T ιp F s0)
     (hprot : Protected CortexM4Kernels.image ((Sig32.spec sigReset T).perm (ιp, F) s0)) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
+    NoCompiler.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
       (Armv7em.Rel.linkedViewAt (Armv7em.Rel.linkedOwner (resetTable.map Prod.fst)))
       CortexM4Kernels.image resetDom s0 w :=
   Armv7em.Rel.points_of_closed_program prog_m4 reset_in_table he hpre hprot
@@ -247,7 +247,7 @@ theorem reset_m7_points_hold {T : TokEnv32} {ιp : Logic.Val} {F : TokFp32} {s0 
     {w : Nat → Word}
     (he : Entry resetDom fnReset.entry s0) (hpre : Sig32.Pre sigReset T ιp F s0)
     (hprot : Protected CortexM7Kernels.image ((Sig32.spec sigReset T).perm (ιp, F) s0)) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
+    NoCompiler.Rel.Gen.PointsHold (M := Armv7em.Rel.mach Profile.base)
       (Armv7em.Rel.linkedViewAt (Armv7em.Rel.linkedOwner (resetTable.map Prod.fst)))
       CortexM7Kernels.image resetDom s0 w :=
   Armv7em.Rel.points_of_closed_program prog_m7 reset_in_table he hpre hprot

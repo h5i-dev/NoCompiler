@@ -2,7 +2,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.Soundness
 import NoCompiler.Typed.SigCompare
 import NoCompiler.Rel.Checker.SigHyps
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-
 The certificate's entry facts from a function's typed signature.
@@ -189,7 +189,7 @@ def sigWeaker (σL σR : Sig) : Bool :=
 
 theorem stackRegion_mono {s : State} {n m : Nat} (h : n ≤ m) (hm : m ≤ (s.reg Reg.sp).toNat)
     {x : Word} (hx : (Spec.stackRegion s n).mem x) : (Spec.stackRegion s m).mem x := by
-  simp only [Spec.stackRegion, Shared.Region.mem] at *
+  simp only [Spec.stackRegion, Machine.Region.mem] at *
   have hm' : m < 2 ^ 64 := by have := (s.reg Reg.sp).isLt; omega
   have e : x - (s.reg Reg.sp - BitVec.ofNat 64 m) =
       (x - (s.reg Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by

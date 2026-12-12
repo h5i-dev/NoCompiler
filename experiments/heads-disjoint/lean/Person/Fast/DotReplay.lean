@@ -9,7 +9,7 @@ set_option maxHeartbeats 3000000
 set_option maxRecDepth 10000
 
 namespace PersonDotReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Conv.FastPath.PairDot (Inv Done pd pd8)
 open Person.Conv.FinalImage (cRcF)

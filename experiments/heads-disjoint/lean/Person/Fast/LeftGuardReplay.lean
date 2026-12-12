@@ -10,7 +10,7 @@ set_option maxRecDepth 10000
 The source guard concerns entry memory. Each alternate branch's read
 dependencies are checked before translating its test to entry memory. -/
 namespace Person.Fast.LeftGuardReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
@@ -76,7 +76,7 @@ private theorem strip_eval (ρ : Env) (reads : EntryReads ρ) {t : Tm}
     rw [addr]
     apply congrArg V.w
     apply NoCompiler.Rel.loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     have outside := reads _ (List.contains_iff_mem.mp source) i hi
     rw [M_of_not_stores, memory]
@@ -278,8 +278,8 @@ private theorem load_last_store (ρ : Env) (m a v : Tm) :
     (Tm.ld .ld (.st 8 m a v) a).W ρ = v.W ρ := by
   let x := a.W ρ
   let w := v.W ρ
-  change BitVec.ofNat 64 (Shared.readLE (Shared.writeLE (m.M ρ) x w.toNat 8) x 8) = w
-  rw [Shared.readLE_writeLE_same _ _ _ (by decide)]
+  change BitVec.ofNat 64 (Machine.readLE (Machine.writeLE (m.M ρ) x w.toNat 8) x 8) = w
+  rw [Machine.readLE_writeLE_same _ _ _ (by decide)]
   change BitVec.ofNat 64 (w.toNat % 2^64) = w
   rw [Nat.mod_eq_of_lt w.isLt, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 

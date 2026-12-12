@@ -238,7 +238,7 @@ theorem split_body_fetched : fetched Person.ConvHot.imgR RBody.code = true :=
 #print axioms jump_fetched
 #print axioms setup_fetched
 #print axioms split_body_fetched
-#print axioms NoCompiler.ISA.RV64.Rel.Gen.replay_sound
+#print axioms NoCompiler.Rel.Gen.replay_sound
 #print axioms left_fetched
 #print axioms patch_fetched
 #print axioms repack_fetched

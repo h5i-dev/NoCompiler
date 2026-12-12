@@ -19,7 +19,7 @@ memory in `Z` (the replaced bytes) with states equal but for memory in `Z`. It s
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel
+open NoCompiler NoCompiler.Machine NoCompiler.Rel
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)

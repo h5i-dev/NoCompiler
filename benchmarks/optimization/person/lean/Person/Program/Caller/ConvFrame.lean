@@ -3,13 +3,11 @@ import Person.Program.Caller.Provenance
 import Person.Conv.FastPath.CandidateExit
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
-
 /-! Apply the checked convolution contracts to the actual two saved words of
 its caller. This establishes the frame through the convolution itself and
 keeps the older ConvEval prefix as a separate interval. -/
 namespace Person.Program.Caller.ConvFrame
-open NoCompiler NoCompiler.Rel NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
 open Person.Conv.FastPath.CandidatePre (σL σB shift)
 open Person.ConvHot (Drc ec)
 open Person.Conv.FinalImage (cLc cRcF)
@@ -175,7 +173,7 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
     have saved : loadVal .ld v.mem (v.reg 2 + 24#64) = 0x8be18 := by
       rw [vSp, ← origSaved]
       apply NoCompiler.Rel.loadVal_congr .ld
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       exact bodyFrame _ (Person.Conv.FastPath.CandidateExit.keep_saved T layout stackLow patch.sp i hi)
     have vPc : v.pc = 0x10e078 := returned.2.1.trans patch.ra

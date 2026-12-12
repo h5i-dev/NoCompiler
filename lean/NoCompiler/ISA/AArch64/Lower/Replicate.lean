@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Memory
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def structureInc (bytes : Nat) (rm : BitVec 5) : Exp :=
   if rm = 31#5 then .lit (BitVec.ofNat 64 bytes) else read (Arm64.Reg.fromZRBits rm)

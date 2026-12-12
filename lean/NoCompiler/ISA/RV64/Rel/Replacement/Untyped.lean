@@ -479,7 +479,7 @@ theorem fpHyp_of_noFp {M : Code → State → State → Prop} {T : Typed.TokEnv}
   simp [Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, hx'.1,
     hx'.2] at hrg
   subst hrg
-  simp [Spec.stackRegion, Shared.Region.mem] at hm
+  simp [Spec.stackRegion, Machine.Region.mem] at hm
 
 /-- With no zone, H-sys holds: the two states are equal, the candidate's `ecall` the same. -/
 theorem sysHyp_empty (hM : Mach M) (hok : ctxOkU C cL cR = true) {s0 : State} :
@@ -512,7 +512,7 @@ theorem agz_of_all {Z : Word → Prop} {l r : State} (hall : allAgr (C.agr l.pc)
     (fun _ _ => rfl)
 
 /-- No `ra` claimed at a pc: no known register value there. -/
-theorem kv_of_noRa {p : Word} (h : C.toCtxCert.noRa p = true) (v : Shared.MState 64 L.R L.A) :
+theorem kv_of_noRa {p : Word} (h : C.toCtxCert.noRa p = true) (v : Machine.MState 64 L.R L.A) :
     NoCompiler.Rel.Replacement.KHolds (C.toCtxU.kv p) v := by
   simp only [NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.noRa, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   intro rv hrv
@@ -547,7 +547,7 @@ theorem wholeSimZ (hM : Mach M) (hok : ctxOkU C cL cR = true) {e0 : Word}
     intro (l : State) i ops j hc hin hi hl e hev
     have hp : l.pc ∈ C.pcs := (C.cov_iff l).mp hc
     replace hin : inDom C.domL l := (inX_iff C.domL l).mp hin
-    change e ∈ (Shared.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
+    change e ∈ (Machine.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
     rw [RV64.Lower.lower_run i ops l hl] at hev
     change cL.instr l.pc = some i at hi
     cases i with
@@ -617,7 +617,7 @@ theorem wholeSimZ (hM : Mach M) (hok : ctxOkU C cL cR = true) {e0 : Word}
           (by rw [hiL]; simp) agZ
       have hiR' : cR.instr r.pc = cL.instr r.pc := by rw [← agz_pc agZ]; exact hiR
       have stR' : stepOf cR r r' := by
-        cases stR.mono (Shared.Perm.le_top _) with
+        cases stR.mono (Machine.Perm.le_top _) with
         | exec hx hi hok he => exact .exec hx (hiR'.trans hi) hok he
         | sys hx hi hok hy => exact .sys hx (hiR'.trans hi) hok hy
       have hneR : cR.instr r.pc ≠ some .ecall := by
@@ -645,7 +645,7 @@ theorem wholeSimZ (hM : Mach M) (hok : ctxOkU C cL cR = true) {e0 : Word}
     have agZ : AgZ Z l r := agz_of_all hall ag
     have hW : ∀ y, (fun _ : Word => False) y ↔ (Spec.stackRegion l 0).mem y := by
       intro y
-      simp [Spec.stackRegion, Shared.Region.mem]
+      simp [Spec.stackRegion, Machine.Region.mem]
     obtain ⟨hl, hsubL, hsubR, hrun⟩ :=
       regionSegC (C := C.toCtxCert) (rets := []) (W := fun _ => False) (r := l) T hc' (ht x hx) hf
         hW ⟨a, hpa⟩ hsp MAgree.rfl' kv hpc hin

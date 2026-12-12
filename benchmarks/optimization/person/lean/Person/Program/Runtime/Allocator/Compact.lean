@@ -1,5 +1,5 @@
 import Person.Program.Runtime.Allocator.Bins
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 
 namespace Person.Program.Linux.TLSBoot
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.Linux
@@ -10,7 +10,7 @@ def binsMemory : Nat → Word → NoCompiler.Deployment.Linux.Mem → NoCompiler
   | 0, _, mem => mem
   | n + 1, base, mem =>
     binsMemory n (base + 16)
-      (Shared.writeLE (Shared.writeLE mem (base + 24) base.toNat 8) (base + 16) base.toNat 8)
+      (Machine.writeLE (Machine.writeLE mem (base + 24) base.toNat 8) (base + 16) base.toNat 8)
 
 /-- The iterator changes only the contiguous bin-link range. -/
 theorem binsMemory_frame (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) (p : Word)
@@ -22,7 +22,7 @@ theorem binsMemory_frame (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Li
     let range : Region := ⟨base + 16, 16 * (n + 1)⟩
     have invisible : ¬ range.mem p := Nat.not_lt_of_ge outside
     have inside24 : range.covers (base + 24) 8 := by
-      unfold range Shared.Region.covers
+      unfold range Machine.Region.covers
       have eq : base + 24 - (base + 16) = (8 : Word) := by
         apply BitVec.sub_eq_iff_eq_add.mpr
         rw [BitVec.add_comm (8 : Word), BitVec.add_assoc]; rfl
@@ -30,10 +30,10 @@ theorem binsMemory_frame (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Li
       change 8 + 8 ≤ 16 * (n + 1)
       omega
     have inside16 : range.covers (base + 16) 8 := by
-      simp [range, Shared.Region.covers]
+      simp [range, Machine.Region.covers]
       omega
     have insideNext : range.covers (base + 16 + 16) (16 * n) := by
-      unfold range Shared.Region.covers
+      unfold range Machine.Region.covers
       have eq : base + 16 + 16 - (base + 16) = (16 : Word) := by
         apply BitVec.sub_eq_iff_eq_add.mpr
         exact BitVec.add_comm _ _
@@ -42,10 +42,10 @@ theorem binsMemory_frame (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Li
       omega
     have away {a : Word} {size : Nat} (h : range.covers a size) :
         size ≤ (p - a).toNat :=
-      Nat.le_of_not_lt (fun m => invisible (Shared.Region.covers_mem h m))
+      Nat.le_of_not_lt (fun m => invisible (Machine.Region.covers_mem h m))
     rw [binsMemory, ih _ _ (away insideNext)]
-    rw [Shared.writeLE_other _ _ _ _ _ (away inside16),
-      Shared.writeLE_other _ _ _ _ _ (away inside24)]
+    rw [Machine.writeLE_other _ _ _ _ _ (away inside16),
+      Machine.writeLE_other _ _ _ _ _ (away inside24)]
 
 /-- A read outside the initialized arrays bypasses the whole update. -/
 def binsMemoryFast (n : Nat) (base : Word) (mem : NoCompiler.Deployment.Linux.Mem) : NoCompiler.Deployment.Linux.Mem :=
@@ -75,7 +75,7 @@ theorem binsMemoryClosed_eq (n : Nat) (bound : 16 * n + 16 < 2 ^ 64) (base : Wor
     funext p
     rw [binsMemory, ← ih (by omega)]
     simp only [binsMemoryClosed]
-    rw [Typed.Bytes.writeLE_apply _ _ _ (by omega), Typed.Bytes.writeLE_apply _ _ _ (by omega)]
+    rw [Machine.Bytes.writeLE_apply _ _ _ (by omega), Machine.Bytes.writeLE_apply _ _ _ (by omega)]
     generalize hd : (p - (base + 16)).toNat = d
     have hlt : d < 2 ^ 64 := hd ▸ (p - (base + 16)).isLt
     by_cases low : d < 16
@@ -122,7 +122,7 @@ theorem compactBins_eq (n : Nat) (s : RV64Mixed.State) :
       rw [binsBatch, ← ih]
       have read := (binsIteration_counter s 0xc56c2).2.1
       have mem : (binsIteration s 0xc56c2).integer.mem =
-          Shared.writeLE (Shared.writeLE s.integer.mem (s.integer.reg 15 + 24) (s.integer.reg 15).toNat 8)
+          Machine.writeLE (Machine.writeLE s.integer.mem (s.integer.reg 15 + 24) (s.integer.reg 15).toNat 8)
             (s.integer.reg 15 + 16) (s.integer.reg 15).toNat 8 := rfl
       have regs : (binsIteration s 0xc56c2).integer.regs =
           State.upd s.integer.regs 15 (s.integer.reg 15 + 16) := rfl

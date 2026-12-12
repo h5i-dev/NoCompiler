@@ -1,6 +1,6 @@
 import NoCompiler.Typed.Checker.Base
 import NoCompiler.ISA.RV64.Lower
-import NoCompiler.Shared.MOpFrame
+import NoCompiler.Machine.MOp.Frame
 import NoCompiler.Generic.Transfer
 import NoCompiler.Generic.Affine
 
@@ -19,7 +19,7 @@ here (`Typed/Sound/CtlFlow.lean`).
 -/
 namespace NoCompiler.Typed.CtlFlow
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 abbrev LReg := RV64.Lower.Reg
 

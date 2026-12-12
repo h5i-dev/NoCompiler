@@ -3,12 +3,12 @@ import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.ISA.AArch64.Typed.Sem
 
 /-!
-AArch64's use of the ISA-generic replacement adapter (`NoCompiler.ISA.RV64.Rel.Gen.regionRefines_of_gen`).
+AArch64's use of the ISA-generic replacement adapter (`NoCompiler.Rel.Gen.regionRefines_of_gen`).
 - AArch64 supplies only the candidate's totality: its typed theorem (`A64.Meets`, an `Exec` under
   the signature's permission) seen as an `Exec` of the generic checker's machine
   (`A64.Rel.mach`, the permission-free step). `exec_mach` does this with `A64.Rel.step_top` /
   `step_restrict`: where a permitted step exists, every step is a permitted one.
-- The relational part is `regionRefines_of_gen` itself, since `A64.Rel.checkV` is `NoCompiler.ISA.RV64.Rel.Gen.checkWith`.
+- The relational part is `regionRefines_of_gen` itself, since `A64.Rel.checkV` is `NoCompiler.Rel.Gen.checkWith`.
 -/
 namespace NoCompiler.ISA.AArch64.Rel.Replacement.Checker
 open NoCompiler.Rel NoCompiler.Rel.Gen

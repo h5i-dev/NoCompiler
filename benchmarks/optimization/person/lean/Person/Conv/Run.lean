@@ -31,15 +31,15 @@ theorem HasI.of {c : Code} {T : Word} {ws : List (BitVec 32)} {is : List Instr}
 
 /-- The domain `[(T, n)]` holds every instruction address below `n`. -/
 theorem mem_at {T : Word} {n k : Nat} (hk : 4 * k < n) (hn : n < 2 ^ 64) :
-    Shared.Dom.mem ([(T, n)] : Dom) (T + BitVec.ofNat 64 (4 * k)) := by
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
+    Machine.Dom.mem ([(T, n)] : Dom) (T + BitVec.ofNat 64 (4 * k)) := by
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq]
   rw [show T + BitVec.ofNat 64 (4 * k) - T = BitVec.ofNat 64 (4 * k) by bv_omega,
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   exact hk
 
 /-- One instruction: `Reach.exec_step` at `T + 4k`, inside any domain that holds the code. -/
 theorem stepAt {c : Code} {T : Word} {is : List Instr} {P : Perm} {D : Dom}
-    {Q : State → Prop} {s : State} (h : HasI c T is) (hD : Shared.Dom.sub ([(T, 4 * is.length)] : Dom) D)
+    {Q : State → Prop} {s : State} (h : HasI c T is) (hD : Machine.Dom.sub ([(T, 4 * is.length)] : Dom) D)
     (hlen : 4 * is.length < 2 ^ 64) (k : Nat) (hk : k < is.length)
     (pc : s.pc = T + BitVec.ofNat 64 (4 * k))
     (live : s.exit = none) (ok : InstrOk P is[k] s) (nx : Reach.opt c P D Q (exec is[k] s)) :
@@ -110,10 +110,10 @@ theorem HasI.prefix {c : Code} {T : Word} {l₁ l₂ : List Instr} (h : HasI c T
 /-- A load after a store that misses it. -/
 theorem read_write {m : Word → Byte} {a b : Word} {v n k : Nat}
     (h : ∀ i < k, ∀ j < n, b + BitVec.ofNat 64 i ≠ a + BitVec.ofNat 64 j) :
-    Shared.readLE (Shared.writeLE m a v n) b k = Shared.readLE m b k := by
-  apply Shared.readLE_congr
+    Machine.readLE (Machine.writeLE m a v n) b k = Machine.readLE m b k := by
+  apply Machine.readLE_congr
   intro i hi
-  apply Shared.writeLE_other
+  apply Machine.writeLE_other
   apply Nat.le_of_not_lt
   intro hlt
   apply h i hi _ hlt
@@ -177,22 +177,22 @@ theorem Sep.same_r {B : Word} {o n k : Nat} (h : k ≤ o) (hb : o + n ≤ 2 ^ 64
 /-- A load after a store that misses it, as `exec` writes it. -/
 theorem loadVal_write {op : LdOp} {m : Word → Byte} {a b : Word} {v n : Nat}
     (h : Sep b op.width a n) :
-    loadVal op (Shared.writeLE m a v n) b = loadVal op m b := by
+    loadVal op (Machine.writeLE m a v n) b = loadVal op m b := by
   cases op <;> simp only [loadVal, read8, read16, read32, read64, LdOp.width] at h ⊢ <;>
     rw [read_write h]
 
 /-- A doubleword load of the doubleword just stored. -/
 theorem loadVal_ld_same (m : Word → Byte) (a x : Word) :
-    loadVal .ld (Shared.writeLE m a x.toNat 8) a = x := by
+    loadVal .ld (Machine.writeLE m a x.toNat 8) a = x := by
   simp only [loadVal, read64]
-  rw [Shared.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by have := x.isLt; simpa using this)]
+  rw [Machine.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by have := x.isLt; simpa using this)]
   simp
 
 /-- A doubleword load of a small constant just stored. -/
 theorem loadVal_ld_same_nat (m : Word → Byte) (a : Word) (v : Nat) (h : v < 2 ^ 64) :
-    loadVal .ld (Shared.writeLE m a v 8) a = BitVec.ofNat 64 v := by
+    loadVal .ld (Machine.writeLE m a v 8) a = BitVec.ofNat 64 v := by
   simp only [loadVal, read64]
-  rw [Shared.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by simpa using h)]
+  rw [Machine.readLE_writeLE_same _ _ _ (by decide), Nat.mod_eq_of_lt (by simpa using h)]
 
 /-! ## Memory outside a frame -/
 
@@ -204,9 +204,9 @@ theorem Keep.refl (B : Word) (N : Nat) (Mo : Word → Byte) : Keep B N Mo Mo := 
 
 /-- A store inside the frame keeps what is outside. -/
 theorem Keep.write {B : Word} {N : Nat} {Mo m : Word → Byte} {o n v : Nat} (h : o + n ≤ N)
-    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Shared.writeLE m (B + BitVec.ofNat 64 o) v n) := by
+    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Machine.writeLE m (B + BitVec.ofNat 64 o) v n) := by
   intro x hx
-  rw [Shared.writeLE_other]
+  rw [Machine.writeLE_other]
   · exact hk x hx
   · have : (x - (B + BitVec.ofNat 64 o)).toNat = (x - B).toNat - o := by
       rw [show x - (B + BitVec.ofNat 64 o) = (x - B) - BitVec.ofNat 64 o by
@@ -216,7 +216,7 @@ theorem Keep.write {B : Word} {N : Nat} {Mo m : Word → Byte} {o n v : Nat} (h 
       · rw [BitVec.le_def, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega
     omega
 theorem Keep.write0 {B : Word} {N : Nat} {Mo m : Word → Byte} {n v : Nat} (h : n ≤ N)
-    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Shared.writeLE m B v n) := by
+    (hN : N < 2 ^ 64) (hk : Keep B N Mo m) : Keep B N Mo (Machine.writeLE m B v n) := by
   have := Keep.write (o := 0) (n := n) (v := v) (by omega) hN hk
   simpa using this
 
@@ -226,8 +226,8 @@ theorem loadVal_keep {B x : Word} {N L : Nat} {Mo m : Word → Byte} (op : LdOp)
     (hl : k + op.width ≤ L) :
     loadVal op m (x + BitVec.ofNat 64 k) = loadVal op Mo (x + BitVec.ofNat 64 k) := by
   have hr : ∀ n, n ≤ op.width →
-      Shared.readLE m (x + BitVec.ofNat 64 k) n = Shared.readLE Mo (x + BitVec.ofNat 64 k) n :=
-    fun n hn => Shared.readLE_congr fun i hi => by
+      Machine.readLE m (x + BitVec.ofNat 64 k) n = Machine.readLE Mo (x + BitVec.ofNat 64 k) n :=
+    fun n hn => Machine.readLE_congr fun i hi => by
       rw [add_ofNat]; exact hk _ (hx _ (by omega))
   cases op <;> simp only [loadVal, read8, read16, read32, read64] <;>
     rw [hr _ (by simp [LdOp.width])]

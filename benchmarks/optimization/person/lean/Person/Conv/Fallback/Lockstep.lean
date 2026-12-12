@@ -3,7 +3,7 @@ import Person.Generated.Mask.Conv
 import NoCompiler.ISA.RV64.Rel.Replacement.CongrRegs
 import NoCompiler.Deployment.RV64.Liveness.DeadStackScan
 import NoCompiler.ISA.RV64.Rel.Replacement.Adapter
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 import Person.Program.Replacement.Hot
 open NoCompiler.ISA.RV64.Rel
 
@@ -25,7 +25,7 @@ but for `t0..t6`.
 
 namespace Person.Conv.Fallback.Lockstep
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context
-open NoCompiler.Shared NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler.Machine NoCompiler.ISA.RV64.Rel.Replacement.Congr
 open NoCompiler.Deployment.RV64 (instrDst exec_reg_other reg_setReg_self reg_setReg_ne)
 open Person.Conv.FinalImage (cLc)
 open Person.Generated.Mask.Conv (K calls exits)
@@ -428,8 +428,8 @@ theorem step_rel {d : Code} {x y x1 : State} (hd : d.instr x.pc = cLc.instr x.pc
         have hxm : x1.mem p = writeLE x.mem (ea x 2 off) (x.reg rs2).toNat 8 p := by rw [ex]; rfl
         have hym : y1.mem p = writeLE y.mem (ea x 2 off) (x.reg rs2).toNat 8 p := by
           rw [ey]; simp only [ea, e2, e3]; rfl
-        rw [hxm, hym, NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (by decide),
-          NoCompiler.Typed.Bytes.writeLE_apply _ _ _ (by decide)]
+        rw [hxm, hym, NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (by decide),
+          NoCompiler.Machine.Bytes.writeLE_apply _ _ _ (by decide)]
         split
         · rfl
         · rename_i hout

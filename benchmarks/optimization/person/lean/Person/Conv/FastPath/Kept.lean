@@ -17,7 +17,7 @@ as the region's observation (`obs_of_final`).
 set_option maxRecDepth 100000
 
 namespace Person.Conv.FastPath.Kept
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf SysEnv)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open NoCompiler.Rel.Reorder
@@ -157,7 +157,7 @@ theorem kept_stable {ks : List (Tm × Tm)} {ρ : Env} {Out : Word → Prop} {a b
     ∀ k ∈ ks, readLE b.mem (k.1.W ρ) 8 = (k.2.W ρ).toNat := by
   intro k hk
   rw [← ha k hk]
-  exact Shared.readLE_congr fun i hi => hf _ (hd k hk _ (by
+  exact Machine.readLE_congr fun i hi => hf _ (hd k hk _ (by
     rw [show k.1.W ρ + BitVec.ofNat 64 i - k.1.W ρ = BitVec.ofNat 64 i by bv_omega, BitVec.toNat_ofNat]
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) hi))
 

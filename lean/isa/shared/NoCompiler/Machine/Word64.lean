@@ -1,4 +1,4 @@
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 /-
 The 64-bit word vocabulary shared by the RV64 model and the relational checker's terms
@@ -73,7 +73,7 @@ inductive UOp
 /- `readLE m a n` (the `n` bytes from `a` as a natural number, least significant byte first)
     and `writeLE m a v n` (store the low `n` bytes of `v` at `a`) are the shared definitions
     of `isa/shared/NoCompiler/Shared/Mem.lean`, at width 64. -/
-export Shared (readLE writeLE)
+export Machine (readLE writeLE)
 
 def read8 (m : Word → Byte) (a : Word) : Word := BitVec.ofNat 64 (readLE m a 1)
 def read16 (m : Word → Byte) (a : Word) : Word := BitVec.ofNat 64 (readLE m a 2)
@@ -239,15 +239,15 @@ instance (a : Word) (n : Nat) : Decidable (aligned a n) := inferInstanceAs (Deci
 /-! ## Regions, permissions, code regions and the code image (64-bit addresses) -/
 
 /-- Regions and permissions are the shared 64-bit ones (`isa/shared/NoCompiler/Shared/Mem.lean`). -/
-abbrev Region := Shared.Region 64
-abbrev Perm := Shared.Perm 64
+abbrev Region := Machine.Region 64
+abbrev Perm := Machine.Perm 64
 
 /-- Everything; what the hardware allows a user process, as far as nocompiler models it. -/
-abbrev Perm.top : Perm := Shared.Perm.top 64
+abbrev Perm.top : Perm := Machine.Perm.top 64
 
-/-- A code region, as a list of (start, length in bytes) ranges (`Shared.Dom`). Decidable,
+/-- A code region, as a list of (start, length in bytes) ranges (`Machine.Dom`). Decidable,
     so `D pc` for a concrete pc is settled by `decide`. -/
-abbrev Dom := Shared.Dom 64
+abbrev Dom := Machine.Dom 64
 
 /-- The `.text` of a binary: 32-bit words from `base`. -/
 structure Code where
@@ -275,7 +275,7 @@ def Protected (c : Code) (P : Perm) : Prop := ∀ x, P.writable x → ¬ c.mem x
 
 /-! ## Lemmas (checked, not trusted): shared memory lemmas under their 64-bit names -/
 
-export Shared (mod_pow_succ_256 readLE_writeLE_same writeLE_other readLE_congr add_ofNat_add add_ofNat_sub)
+export Machine (mod_pow_succ_256 readLE_writeLE_same writeLE_other readLE_congr add_ofNat_add add_ofNat_sub)
 
 theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a).toNat - 1 := by
   have : x - a ≠ 0 := by intro h'; exact h (by bv_omega)

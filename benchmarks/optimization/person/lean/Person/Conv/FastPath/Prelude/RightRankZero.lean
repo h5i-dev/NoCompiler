@@ -97,7 +97,7 @@ set_option maxRecDepth 12000 in
 private theorem filter_frame {p : Env} {t v : State}
     (entry : MapEntry p t)
     (baseEq : J.base.W p = t.reg 2 + 136) (depthBound : (J.NN p).toNat ≤ 256)
-    (frame : MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
+    (frame : NoCompiler.Machine.MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
       t.mem v.mem) {i : Word} (hi : i < p.w 35) :
     v.mem (p.w 34 + i) = t.mem (p.w 34 + i) ∧
       v.mem (p.w 34 + p.w 35 + i) = t.mem (p.w 34 + p.w 35 + i) := by
@@ -124,7 +124,7 @@ private theorem filter_frame {p : Env} {t v : State}
     simpa only [BitVec.sub_zero] using h
   have hi' := BitVec.lt_def.mp hi
   have outside (x : Word) (hx : x.toNat < (t.reg 2).toNat ∨ (t.reg 2).toNat + 2384 ≤ x.toNat) :
-      ¬ Footprint.mem (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p) x := by
+      ¬ NoCompiler.Machine.Footprint.mem (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p) x := by
     rintro ⟨region, member, hit⟩
     simp only [List.mem_append, Person.Conv.FastPath.Prelude.InitialMap.scratch, Person.Conv.FastPath.Prelude.InitialMap.packRegion,
       List.mem_singleton] at member
@@ -142,7 +142,7 @@ pair's actual source address, regardless of the channel index. -/
 theorem buffers_of_pair_map {p r : Env} {t v : State}
     (entry : MapEntry p t) (packedWords : Packed p v.mem)
     (baseEq : J.base.W p = t.reg 2 + 136) (depthBound : (J.NN p).toNat ≤ 256)
-    (frame : MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
+    (frame : NoCompiler.Machine.MemoryFrame (Person.Conv.FastPath.Prelude.InitialMap.scratch (t.reg 2) ++ Person.Conv.FastPath.Prelude.InitialMap.packRegion p)
       t.mem v.mem)
     (sp : r.w 2 = t.reg 2)
     (filter : r.w 16 + 2#64 * r.w 39 * r.w 31 = p.w 34)
@@ -162,13 +162,13 @@ theorem buffers_of_pair_map {p r : Env} {t v : State}
     loadVal .lb (r.m 1) (r.w 16 + 2#64 * r.w 39 * r.w 31 + i)
   have mv : spec.C.mem = 1 := by decide +kernel
   rw [← mv, mem, filter, depth]
-  change BitVec.ofNat 64 (Shared.readLE v.mem (r.w 2 + 136 + 8 * i) 8) = _
+  change BitVec.ofNat 64 (Machine.readLE v.mem (r.w 2 + 136 + 8 * i) 8) = _
   rw [packed, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   change ((loadVal .lb (p.m J.C.mem) (p.w 34 + p.w 35 + (0#64 + i))) <<< 24) +
     loadVal .lb (p.m J.C.mem) (p.w 34 + (0#64 + i)) = _
   rw [BitVec.zero_add, pack_source entry]
   obtain ⟨low, high⟩ := filter_frame (p := p) (t := t) (v := v) entry baseEq depthBound frame index
-  simp only [loadVal, Shared.readLE, low, high]
+  simp only [loadVal, Machine.readLE, low, high]
 
 theorem buffers_of_map {p r : Env} {t v : State}
     (ready : Ready p t) (rank : RankZero p t v)
@@ -199,15 +199,15 @@ theorem cutMem_of_reads {r : Env} {m : Mem} {mv : Nat}
     have tail := ih (fun t ht => reads t (List.mem_cons_of_mem _ ht))
     obtain ⟨width, value⟩ := reads q List.mem_cons_self
     have word := congrArg BitVec.toNat value
-    have h : Shared.readLE m (q.1.W r) 8 = (q.2.2.W r).toNat := by
+    have h : Machine.readLE m (q.1.W r) 8 = (q.2.2.W r).toNat := by
       simpa only [loadVal, read64, BitVec.toNat_ofNat,
-        Nat.mod_eq_of_lt (Shared.readLE_lt m (q.1.W r) 8)] using word
-    change Shared.writeLE ((cutMem slots mv).M r) (q.1.W r) (q.2.2.W r).toNat q.2.1 = m
+        Nat.mod_eq_of_lt (Machine.readLE_lt m (q.1.W r) 8)] using word
+    change Machine.writeLE ((cutMem slots mv).M r) (q.1.W r) (q.2.2.W r).toNat q.2.1 = m
     rw [tail, width, ← h]
     funext x
     by_cases overlap : (x - q.1.W r).toNat < 8
     · exact writeLE_readLE _ _ _ _ _ (by decide) overlap
-    · exact Shared.writeLE_other _ _ _ _ _ (Nat.le_of_not_gt overlap)
+    · exact Machine.writeLE_other _ _ _ _ _ (Nat.le_of_not_gt overlap)
 
 def firstCellFacts : List Tm :=
   [.br .bltu (.var 39) (.lit 128), .br .bltu (.var 40) (.var 41),

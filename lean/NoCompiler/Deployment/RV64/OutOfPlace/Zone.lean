@@ -2,7 +2,7 @@ import NoCompiler.Deployment.RV64.Liveness.DeadStack
 import NoCompiler.Deployment.RV64.OutOfPlace.Basic
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 # An out-of-place typed region with a stack zone
@@ -16,7 +16,7 @@ ends agree on the certificate's observed registers (`outsV X`) and on memory but
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace.Zone
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf regionChecks regionChecks_sound regionDL regionDR
   run_regs0)
 open NoCompiler.Deployment.RV64

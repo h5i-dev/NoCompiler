@@ -14,7 +14,7 @@ the call rule itself (`Fn.callAt`, `Fn.tailAt`, `Fn.ret`) is applied to the targ
 -/
 namespace NoCompiler.Typed.Link
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 abbrev LReg := RV64.Lower.Reg
 

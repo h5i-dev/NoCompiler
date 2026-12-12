@@ -232,8 +232,8 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
       inDom call.domain u.cpu.integer := by
     refine ⟨?_, inside.2⟩
     have h := inside.1
-    unfold prepDom Shared.Dom.mem at h
-    unfold HelperCall.domain Shared.Dom.mem
+    unfold prepDom Machine.Dom.mem at h
+    unfold HelperCall.domain Machine.Dom.mem
     simp only [List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at h ⊢
     omega
   obtain ⟨a, _, prep, suffix, _, _⟩ := counted.split subset

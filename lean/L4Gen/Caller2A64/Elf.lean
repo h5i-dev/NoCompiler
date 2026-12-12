@@ -108,7 +108,7 @@ theorem unionD_eq (E : SysEnv) (T : Typed.TokEnv) : unionD (gs E T) = D := by
 
 theorem mem_D (pc : Word) : D.mem pc ↔ (pc - 0x100090).toNat < 12 ∨
     (pc - 0x10009c).toNat < 12 := by
-  simp [D, Shared.Dom.mem]
+  simp [D, Machine.Dom.mem]
 
 theorem disjoint (E : SysEnv) (T : Typed.TokEnv) : Disjoint E imgL imgR Z (gs E T) := by
   intro g hg h hh

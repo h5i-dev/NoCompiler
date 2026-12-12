@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 /-! Identify the original loop's rank directly from the accepted ELF
 replay at 0x8d69c. Alternative cuts remain explicit. -/
 namespace Person.Fast.LeftRankZero
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)

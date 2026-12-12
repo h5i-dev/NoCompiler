@@ -2,14 +2,12 @@ import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness.Core
 import NoCompiler.ISA.Armv7EM.CallProof
 import NoCompiler.Generic.TypedStore
 
-open NoCompiler.Logic
-
 /-!
 Single-instruction and call soundness helpers for the ARMv7E-M typed checker (`Check.lean`).
 -/
 
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Offset parity, `pcOf` bounds, and `popcount16` -/
 
@@ -113,12 +111,12 @@ theorem even_or_one_and_mask {x : Word32} (hx : x.getLsbD 0 = false) :
 private theorem bytesCap_fp_bounds {ι : Val} {F : TokFp32} {cap : Typed.Cap} {bc : Typed.BytesCap}
     {x : Addr32} (hkind : cap.kind = .bytes bc) (hgrd : cap.guard = .tt)
     (hb0 : 0 ≤ bc.base.eval ι) (hsum : bc.base.eval ι + bc.len.eval ι ≤ 2 ^ 32)
-    (hfp : Shared.CapW.fp ι F cap x) :
+    (hfp : Typed.CapW.fp ι F cap x) :
     bc.base.eval ι ≤ (x.toNat : Int) ∧ (x.toNat : Int) < bc.base.eval ι + bc.len.eval ι := by
-  unfold Shared.CapW.fp Shared.CapW.regions at hfp
+  unfold Typed.CapW.fp Typed.CapW.regions at hfp
   rw [hkind] at hfp
   simp only [hgrd, Constr.eval, ↓reduceIte, List.mem_singleton,
-    exists_eq_left, Shared.Region.mem, Shared.CapW.bytesRegion, Shared.Region.ofInt] at hfp
+    exists_eq_left, Machine.Region.mem, Typed.CapW.bytesRegion, Machine.Region.ofInt] at hfp
   have hbn : (BitVec.ofInt 32 (bc.base.eval ι)).toNat = (bc.base.eval ι).toNat := by
     rw [BitVec.toNat_ofInt]
     by_cases htop : bc.base.eval ι = 2 ^ 32
@@ -136,12 +134,12 @@ private theorem bytesCap_fp_sub {ι1 ι2 : Val} {F : TokFp32} {cap1 cap2 : Typed
     (hb2 : 0 ≤ bc2.base.eval ι2) (hs2 : bc2.base.eval ι2 + bc2.len.eval ι2 ≤ 2 ^ 32)
     (hle1 : bc2.base.eval ι2 ≤ bc1.base.eval ι1)
     (hle2 : bc1.base.eval ι1 + bc1.len.eval ι1 ≤ bc2.base.eval ι2 + bc2.len.eval ι2)
-    (hfp : Shared.CapW.fp ι1 F cap1 x) : Shared.CapW.fp ι2 F cap2 x := by
+    (hfp : Typed.CapW.fp ι1 F cap1 x) : Typed.CapW.fp ι2 F cap2 x := by
   have ⟨hxlo, hxhi⟩ := bytesCap_fp_bounds hk1 hg1 hb1 hs1 hfp
-  unfold Shared.CapW.fp Shared.CapW.regions
+  unfold Typed.CapW.fp Typed.CapW.regions
   rw [hk2]
   simp only [hg2, Constr.eval, ↓reduceIte, List.mem_singleton,
-    exists_eq_left, Shared.Region.mem, Shared.CapW.bytesRegion, Shared.Region.ofInt]
+    exists_eq_left, Machine.Region.mem, Typed.CapW.bytesRegion, Machine.Region.ofInt]
   have hbn2 : (BitVec.ofInt 32 (bc2.base.eval ι2)).toNat = (bc2.base.eval ι2).toNat := by
     rw [BitVec.toNat_ofInt]
     by_cases htop : bc2.base.eval ι2 = 2 ^ 32
@@ -157,7 +155,7 @@ private theorem stackRegion_sub {s0 s1 : State} {n0 n1 : Nat} {x : Addr32}
     (hhi : (s1.reg Reg4.sp).toNat ≤ (s0.reg Reg4.sp).toNat)
     (hst : (Spec.stackRegion s1 n1).mem x) :
     (Spec.stackRegion s0 n0).mem x := by
-  unfold Spec.stackRegion Shared.Region.mem at hst ⊢
+  unfold Spec.stackRegion Machine.Region.mem at hst ⊢
   dsimp only at hst ⊢
   have hxt := x.isLt
   have hsp0Lt := (s0.reg Reg4.sp).isLt
@@ -406,7 +404,7 @@ theorem borrow_range {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
     (hbg : b.cap.guard = .tt) :
     b.cap.guard = .tt ∧ 0 ≤ bc.base.eval ι ∧ 0 ≤ bc.len.eval ι ∧
     bc.base.eval ι + bc.len.eval ι ≤ 2 ^ 32 ∧
-    ∀ x : Addr32, Shared.CapW.fp E.ιp E.F b.cap x ↔
+    ∀ x : Addr32, Typed.CapW.fp E.ιp E.F b.cap x ↔
       bc.base.eval ι ≤ x.toNat ∧ (x.toNat : Int) < bc.base.eval ι + bc.len.eval ι := by
   have hιp := h.params_eq sf
   have hvars := sf.sigF.borrowVars b hbm
@@ -419,8 +417,8 @@ theorem borrow_range {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
   obtain ⟨hb0, hl0, hsum, _, _⟩ := hvalid rfl
   rw [hbe, hle]
   refine ⟨hbg, hb0, hl0, hsum, fun x => ?_⟩
-  rw [← Shared.Region.ofInt_mem_iff hb0 hl0 hsum x]
-  simp [Shared.CapW.fp, Shared.CapW.regions, Shared.CapW.bytesRegion, hk, hbg, Constr.eval]
+  rw [← Machine.Region.ofInt_mem_iff hb0 hl0 hsum x]
+  simp [Typed.CapW.fp, Typed.CapW.regions, Typed.CapW.bytesRegion, hk, hbg, Constr.eval]
 
 /-- Byte `k` of a field fact inside the byte capability `bc`. -/
 def fieldByte (bc : BytesCap) (ι : Val) (g : FieldFact) (k : Nat) : Addr32 :=
@@ -439,14 +437,14 @@ theorem FieldOk.bytes {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {m : 
     {g : FieldFact} (hg : FieldOk f.sig ι m g) :
     ∃ b bc, f.sig.borrow[g.cap]? = some b ∧ b.cap.kind = .bytes bc ∧ 0 ≤ g.off ∧
       g.off + g.width ≤ bc.len.eval ι ∧
-      ∀ k < g.width, Shared.CapW.fp E.ιp E.F b.cap (fieldByte bc ι g k) ∧
+      ∀ k < g.width, Typed.CapW.fp E.ιp E.F b.cap (fieldByte bc ι g k) ∧
         ((fieldByte bc ι g k).toNat : Int) = bc.base.eval ι + g.off + k := by
   obtain ⟨b, bc, hb, hk, hgd, ho, hf⟩ := hg
   have hbm : b ∈ f.sig.borrow := List.mem_of_getElem? hb
   obtain ⟨_, hb0, hl0, hsum, hfp⟩ := borrow_range sf hpre h hbm hk hgd
   have hoff : ((g.off.toNat : Nat) : Int) = g.off := Int.toNat_of_nonneg ho
   have hw : g.off + g.width ≤ bc.len.eval ι := by
-    unfold Shared.CapW.fieldHolds at hf
+    unfold Typed.CapW.fieldHolds at hf
     unfold FieldFact.width
     cases hgb : g.byte
     · simp only [hgb, Bool.false_eq_true, ↓reduceIte, hoff] at hf ⊢; push_cast; omega
@@ -576,7 +574,7 @@ theorem Holds.fld_capWrite {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} 
     have hj32 : j < 2 ^ 32 := by omega
     rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hj32, Nat.mod_eq_of_lt (by omega)]
     push_cast; omega
-  have hwfp : ∀ j < width, Shared.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j) := fun j hj =>
+  have hwfp : ∀ j < width, Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j) := fun j hj =>
     (hfp _).2 (by rw [hwb j hj]; omega)
   have haddr : a = BitVec.ofInt 32 (bc.base.eval ι + c) := by
     apply BitVec.eq_of_toNat_eq
@@ -648,7 +646,7 @@ theorem Holds.writeMem_cap {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
     (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
     (h : Holds f E S s ι) {a : Addr32} {val w : Nat}
     (hperm : ∀ j < w, ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).writable (a + BitVec.ofNat 32 j))
-    (hdisj : ∃ b ∈ f.sig.borrow, ∀ j < w, Shared.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j))
+    (hdisj : ∃ b ∈ f.sig.borrow, ∀ j < w, Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j))
     {F : List FieldFact} (hF : ∀ g ∈ F, FieldOk f.sig ι (writeLE s.mem a val w) g) :
     Holds f E { S with fld := F } (s.setMem (writeLE s.mem a val w)) ι where
   fld := hF
@@ -789,7 +787,7 @@ def Fn.CalleesWith (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32)
     (resolved : Addr32 → Typed.Sig → Dom32 → Prop) (f : Fn) : Prop :=
   ∀ p ∈ f.callees, ∃ Dg : Dom32,
     Dg.sub D ∧
-    (∀ a, Shared.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
+    (∀ a, Machine.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
     MeetsF prof c Dg p.1 T p.2 ∧
     resolved p.1 p.2 Dg
 
@@ -797,7 +795,7 @@ def Fn.CalleesWith (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32)
 def Fn.CalleesOk (prof : Profile) (c : Code) (D : Dom32) (T : TokEnv32) (f : Fn) : Prop :=
   ∀ p ∈ f.callees, ∃ Dg : Dom32,
     Dg.sub D ∧
-    (∀ a, Shared.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
+    (∀ a, Machine.Dom.mem [(f.entry, f.byteSize)] a → ¬ Dg.mem a) ∧
     MeetsF prof c Dg p.1 T p.2
 
 theorem Fn.CalleesOk.withTrivial {prof : Profile} {c : Code} {D : Dom32} {T : TokEnv32} {f : Fn}
@@ -847,7 +845,7 @@ structure CallTransitionAt (prof : Profile) (c : Code) (f : Fn) (E : Env32) (D :
   inside : InD D s
   step : Step prof c ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) s t
   dgSub : Dg.sub D
-  dgApart : ∀ x, Shared.Dom.mem [(f.entry, f.byteSize)] x → ¬ Dg.mem x
+  dgApart : ∀ x, Machine.Dom.mem [(f.entry, f.byteSize)] x → ¬ Dg.mem x
   meets : MeetsF prof c Dg tgt E.T sig
   resolvedOk : resolved tgt sig Dg
   entryG : Entry Dg tgt t
@@ -1309,7 +1307,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
       refine ⟨hb0, hl0, hsum, fun _ hf => ?_, fun h => ?_⟩
       · rw [hflds] at hf; cases hf
       · rw [hhp] at h; cases h
-    · unfold Shared.CapW.Separated Typed.Sig.entryCaps
+    · unfold Typed.CapW.Separated Typed.Sig.entryCaps
       rw [hsigG.noTake, List.append_nil]
       intro i j hi hj hij hexcl x hfp1 hfp2
       simp only [List.length_map] at hi hj
@@ -1355,8 +1353,8 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
       ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0) := by
     have hStackSub : ∀ x, (Spec.stackRegion s1 σg.stack).mem x → (Spec.stackRegion E.s0 f.sig.stack).mem x :=
       fun _ hst => stackRegion_sub hsp0Bnd (by rw [hs1_sp]; omega) (by rw [hs1_sp]; omega) hst
-    have hCapInCaller : ∀ b ∈ σg.borrow, ∀ x, Shared.CapW.fp ιg E.F b.cap x →
-        ∃ bf ∈ f.sig.borrow, Shared.CapW.fp E.ιp E.F bf.cap x ∧
+    have hCapInCaller : ∀ b ∈ σg.borrow, ∀ x, Typed.CapW.fp ιg E.F b.cap x →
+        ∃ bf ∈ f.sig.borrow, Typed.CapW.fp E.ιp E.F bf.cap x ∧
           (Typed.Cap.exclusive b.cap = true → Typed.Cap.exclusive bf.cap = true) := by
       intro b hbm x hfp
       obtain ⟨bcg, hkind, _, _, hgrd, hb0, hl0, hsum, bf, hbfm, bcf, hbfKind, _, hbfGrd, hmode, hle1, hle2⟩ :=
@@ -1374,11 +1372,11 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
       · simp [hrw]
     refine ⟨?_, ?_⟩
     · intro x hx
-      unfold Spec.perm Shared.Perm.readable Sig32.spec at hx ⊢
+      unfold Spec.perm Machine.Perm.readable Sig32.spec at hx ⊢
       obtain ⟨r, hr, hxr⟩ := hx
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with hr | (hr | rfl)
-      · unfold Shared.SigW.readRegions Typed.Sig.entryCaps at hr
+      · unfold Typed.SigW.readRegions Typed.Sig.entryCaps at hr
         rw [hsigG.noTake, List.append_nil] at hr
         obtain ⟨c, hc, hrc⟩ := List.mem_flatMap.1 hr
         simp only [List.mem_filter, List.mem_map] at hc
@@ -1387,12 +1385,12 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         obtain ⟨rf, hrf, hxrf⟩ := hfpC
         by_cases hex : Typed.Cap.exclusive bf.cap
         · refine ⟨rf, List.mem_append_right _ (List.mem_append_left _ ?_), hxrf⟩
-          unfold Shared.SigW.writeRegions Typed.Sig.entryCaps
+          unfold Typed.SigW.writeRegions Typed.Sig.entryCaps
           exact List.mem_flatMap.2 ⟨bf.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨bf, hbfm, rfl⟩), hex⟩, hrf⟩
         · refine ⟨rf, List.mem_append_left _ ?_, hxrf⟩
-          unfold Shared.SigW.readRegions Typed.Sig.entryCaps
+          unfold Typed.SigW.readRegions Typed.Sig.entryCaps
           exact List.mem_flatMap.2 ⟨bf.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨bf, hbfm, rfl⟩), by simp [hex]⟩, hrf⟩
-      · unfold Shared.SigW.writeRegions Typed.Sig.entryCaps at hr
+      · unfold Typed.SigW.writeRegions Typed.Sig.entryCaps at hr
         rw [hsigG.noTake, List.append_nil] at hr
         obtain ⟨c, hc, hrc⟩ := List.mem_flatMap.1 hr
         simp only [List.mem_filter, List.mem_map] at hc
@@ -1400,15 +1398,15 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         obtain ⟨bf, hbfm, hfpC, hexC⟩ := hCapInCaller b hbm x ⟨r, hrc, hxr⟩
         obtain ⟨rf, hrf, hxrf⟩ := hfpC
         refine ⟨rf, List.mem_append_right _ (List.mem_append_left _ ?_), hxrf⟩
-        unfold Shared.SigW.writeRegions Typed.Sig.entryCaps
+        unfold Typed.SigW.writeRegions Typed.Sig.entryCaps
         exact List.mem_flatMap.2 ⟨bf.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨bf, hbfm, rfl⟩), hexC hex⟩, hrf⟩
       · exact ⟨Spec.stackRegion E.s0 f.sig.stack, List.mem_append_right _ (List.mem_append_right _ (List.mem_cons_self ..)), hStackSub x hxr⟩
     · intro x hx
-      unfold Spec.perm Shared.Perm.writable Sig32.spec at hx ⊢
+      unfold Spec.perm Machine.Perm.writable Sig32.spec at hx ⊢
       obtain ⟨r, hr, hxr⟩ := hx
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with hr | rfl
-      · unfold Shared.SigW.writeRegions Typed.Sig.entryCaps at hr
+      · unfold Typed.SigW.writeRegions Typed.Sig.entryCaps at hr
         rw [hsigG.noTake, List.append_nil] at hr
         obtain ⟨c, hc, hrc⟩ := List.mem_flatMap.1 hr
         simp only [List.mem_filter, List.mem_map] at hc
@@ -1416,7 +1414,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
         obtain ⟨bf, hbfm, hfpC, hexC⟩ := hCapInCaller b hbm x ⟨r, hrc, hxr⟩
         obtain ⟨rf, hrf, hxrf⟩ := hfpC
         refine ⟨rf, List.mem_append_left _ ?_, hxrf⟩
-        unfold Shared.SigW.writeRegions Typed.Sig.entryCaps
+        unfold Typed.SigW.writeRegions Typed.Sig.entryCaps
         exact List.mem_flatMap.2 ⟨bf.cap, List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_map.2 ⟨bf, hbfm, rfl⟩), hexC hex⟩, hrf⟩
       · exact ⟨Spec.stackRegion E.s0 f.sig.stack, List.mem_append_right _ (List.mem_cons_self ..), hStackSub x hxr⟩
   refine ⟨s1, tgt, σg, Dg, ιg, (fun hn => by simp [hn] at hmemCallee), hd, hstep,
@@ -1584,11 +1582,11 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
       have hnotW : ∀ j < 4, ¬ ((Sig32.spec σg E.T).perm (ιg, E.F) s1).writable
           ((E.s0.reg Reg4.sp + BitVec.ofInt 32 p.1) + BitVec.ofNat 32 j) := by
         intro j hj hw
-        unfold Spec.perm Shared.Perm.writable Sig32.spec at hw
+        unfold Spec.perm Machine.Perm.writable Sig32.spec at hw
         obtain ⟨r, hr, hxr⟩ := hw
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hr
         rcases hr with hr | rfl
-        · unfold Shared.SigW.writeRegions Typed.Sig.entryCaps at hr
+        · unfold Typed.SigW.writeRegions Typed.Sig.entryCaps at hr
           rw [hsigG.noTake, List.append_nil] at hr
           obtain ⟨cap, hcap, hrc⟩ := List.mem_flatMap.1 hr
           simp only [List.mem_filter, List.mem_map] at hcap
@@ -1604,7 +1602,7 @@ theorem applyCall_parts {prof : Profile} {c : Code} {f : Fn} {E : Env32} {D : Do
             hpre ⟨bf, hbfm, fun k hk => by
               have hk0 : k = 0 := by omega
               subst hk0; simpa using hfpC⟩ hc1 hc2 j hj 0 (by omega) (by simp)
-        · unfold Spec.stackRegion Shared.Region.mem at hxr
+        · unfold Spec.stackRegion Machine.Region.mem at hxr
           dsimp only at hxr
           rw [hs1_sp] at hxr
           have hltAddr : ((E.s0.reg Reg4.sp + BitVec.ofInt 32 p.1) + BitVec.ofNat 32 j).toNat =

@@ -6,14 +6,12 @@ import NoCompiler.ISA.AArch64.Rel.SigPre
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.Typed.Checker.Soundness.Prog
 
-open NoCompiler.Logic
-
 /-! Deployment coverage is distinct from checker acceptance. Signatures
 must hold at the actual entry in every permitted placement. Facts that the
 checker cannot derive can be supplied only through a separately proved
 `Target.Covers` theorem. -/
 namespace NoCompiler.Deployment
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 theorem pathCoverage {I W : Type} {target : Target I W State}
     {σ : Sig} {T : TokEnv} {X : Rel.Cert}
@@ -101,7 +99,7 @@ theorem rvRunOfHardware {c : Code} {D : Dom} {P : Perm} {Q : State → Prop} {s 
     | step _ next rest =>
       obtain ⟨_, witness⟩ := next
       have step := hw.toStep loaded witness
-      exact .step inside (step.mono (Shared.Perm.le_top P))
+      exact .step inside (step.mono (Machine.Perm.le_top P))
         (ih (rest _ step) (step.loaded protect loaded) final)
 
 /-- The corresponding bridge for AArch64, under the existing SVC contract. -/

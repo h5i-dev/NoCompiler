@@ -2,7 +2,7 @@ import NoCompiler.Core.RelComposition
 import NoCompiler.ISA.RV64.Rel.Composition.Point
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 The RV64 relational and typed checkers' theorems as `Core.RegionRefines`
@@ -43,7 +43,7 @@ theorem run_iff_core {c : Code} {D : Dom} {s s' : State} :
     permitted step exists, every step is a permitted one (`Step.restrict`). -/
 theorem exec_top {c : Code} {P : Perm} {D : Dom} {Q : State → Prop} {s : State}
     (h : Exec c P D Q s) : Core.Exec (Step c Perm.top) (inDom D) Q s :=
-  (exec_iff_core_live.mp h).lift (fun _ h => h) (fun _ _ h => h.mono (Shared.Perm.le_top P))
+  (exec_iff_core_live.mp h).lift (fun _ h => h) (fun _ _ h => h.mono (Machine.Perm.le_top P))
     (fun _ _ _ ⟨_, h1⟩ h' => h1.restrict h')
 
 /-- The relational contract of a region checked by `equiv_of_typed_leftZ`: entries of both

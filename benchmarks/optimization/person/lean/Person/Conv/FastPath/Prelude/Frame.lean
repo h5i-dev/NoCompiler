@@ -1,11 +1,9 @@
 import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
 
-open NoCompiler.Logic
-
 /-! Transport of the entry shift array across the candidate's prelude. -/
 namespace Person.Conv.FastPath.Prelude.Frame
-open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Shared
+open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Machine NoCompiler.Logic
 open Person.Conv.FastPath.CandidatePre (σL)
 
 private def shiftCap : Cap := σL.entryCaps[2]'(by decide)

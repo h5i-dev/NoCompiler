@@ -1,6 +1,6 @@
 import NoCompiler.Deployment.RV64.ControlFlow.Cfi
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Discharging **H-entry** of the table-free mixed replacement (docs/specification/replacement.md) by
@@ -27,7 +27,7 @@ induction over the run:
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel
+open NoCompiler NoCompiler.Machine NoCompiler.Rel
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv regionDL)
 

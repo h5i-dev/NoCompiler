@@ -14,7 +14,7 @@ outside `D` does not land strictly inside `D`.
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel
+open NoCompiler NoCompiler.Machine NoCompiler.Rel
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 open NoCompiler.Deployment.RV64.Elf (fetchG fetchG_congr)

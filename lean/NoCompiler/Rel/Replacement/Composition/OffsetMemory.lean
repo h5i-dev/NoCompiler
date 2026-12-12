@@ -1,7 +1,7 @@
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 namespace NoCompiler.Rel
-open Shared
+open Machine
 
 /-- Byte agreement at equal offsets from two region bases. The caller
 supplies access bounds and uses separate invariants for pointer fields. -/

@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 /-! The original typed entry identifies the shape reads used by the replay
 to select the successful left loop head. -/
 namespace Person.Fast.LeftTypedHead
-open NoCompiler NoCompiler.Rel NoCompiler.Shared NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed
 open Person.Conv.FastPath.CandidatePre (σL)
 
 private def outputShapeCap : Cap := σL.entryCaps[9]'(by decide)

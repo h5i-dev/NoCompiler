@@ -13,7 +13,7 @@ valuation that extends the block's start valuation.
 -/
 
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Shared
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Machine
 
 /-- Words over the entry variables and `vs` (no memory, no segment-start registers). -/
 def Tm.wordsIn (vs : List Nat) : Tm → Bool
@@ -254,7 +254,7 @@ theorem exit_holds (hI : Sym M I) {B : Block} {EL ER : Cut} (hck : B.exitOk I.ra
       · rfl
       · rename_i hx
         refine hrel x fun hz => hx ?_
-        unfold zoneR Shared.Region.mem at hz
+        unfold zoneR Machine.Region.mem at hz
         rw [hn8, hzLo]
         show (x - lo).toNat < _
         have : lo = blockW I.ra B.bind ρ4 I.sp - BitVec.ofNat 64 B.R.left.zone := by

@@ -1,11 +1,12 @@
-import NoCompiler.ISA.RV64.Machine
+import NoCompiler.Machine.Word64
+import NoCompiler.Machine.Memory.Basic
 
 /-
 Bytes of words, for value invariants on top of the type check (Typed/Track.lean):
 byte `i` of a shifted word, of an `or`, and of a loaded value.
 -/
 
-namespace NoCompiler.Typed.Bytes
+namespace NoCompiler.Machine.Bytes
 open NoCompiler
 
 /-- Byte `i` (little-endian) of a word. -/
@@ -48,9 +49,9 @@ theorem byte_or_zero_left {x y : Word} {i : Nat} (h : byte x i = 0#8) :
 theorem byte_or_zero_right {x y : Word} {i : Nat} (h : byte y i = 0#8) :
     byte (x ||| y) i = byte x i := by rw [byte_or, h]; simp
 
-end NoCompiler.Typed.Bytes
+end NoCompiler.Machine.Bytes
 
-namespace NoCompiler.Typed.Bytes
+namespace NoCompiler.Machine.Bytes
 open NoCompiler
 
 theorem byte_eq (w : Word) (i : Nat) : byte w i = BitVec.ofNat 8 (w.toNat / 2 ^ (8 * i)) := by
@@ -80,7 +81,7 @@ theorem readLE_digit (m : Word → Byte) : ∀ (n : Nat) (a : Word) (i : Nat), i
 
 theorem byte_ofNat_readLE (m : Word → Byte) (a : Word) {n i : Nat} (hn : n ≤ 8) (hi : i < n) :
     byte (BitVec.ofNat 64 (readLE m a n)) i = m (a + BitVec.ofNat 64 i) := by
-  have hlt := Shared.readLE_lt m a n
+  have hlt := Machine.readLE_lt m a n
   have h64 : 256 ^ n ≤ 2 ^ 64 := by
     calc 256 ^ n ≤ 256 ^ 8 := Nat.pow_le_pow_right (by decide) hn
       _ = 2 ^ 64 := by decide
@@ -90,9 +91,9 @@ theorem byte_ofNat_readLE (m : Word → Byte) (a : Word) {n i : Nat} (hn : n ≤
   rw [BitVec.toNat_ofNat, e]
   exact readLE_digit m n a i hi
 
-end NoCompiler.Typed.Bytes
+end NoCompiler.Machine.Bytes
 
-namespace NoCompiler.Typed.Bytes
+namespace NoCompiler.Machine.Bytes
 open NoCompiler
 
 theorem byte_signExtend8 (x : BitVec 8) : byte (x.signExtend 64) 0 = x := by
@@ -149,4 +150,4 @@ theorem writeLE_apply (m : Word → Byte) (a : Word) (v : Nat) {n : Nat} (hn : n
       · rw [if_pos h1, if_pos (by omega), ← hs, Nat.pow_succ, Nat.mul_comm, ← Nat.div_div_eq_div_mul]
       · rw [if_neg h1, if_neg (by omega)]
 
-end NoCompiler.Typed.Bytes
+end NoCompiler.Machine.Bytes

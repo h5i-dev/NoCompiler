@@ -41,12 +41,12 @@ def r16 (m : Word → Byte) (a : Word) : BitVec 16 := BitVec.ofNat 16 (readLE m 
 theorem lw_eq (m : Word → Byte) (a : Word) : loadVal .lw m a = (r32 m a).signExtend 64 := rfl
 theorem lwu_eq (m : Word → Byte) (a : Word) : loadVal .lwu m a = (r32 m a).setWidth 64 := by
   apply BitVec.eq_of_toNat_eq
-  have := Shared.readLE_lt m a 4
+  have := Machine.readLE_lt m a 4
   simp only [loadVal, read32, r32, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   omega
 theorem lhu_eq (m : Word → Byte) (a : Word) : loadVal .lhu m a = (r16 m a).setWidth 64 := by
   apply BitVec.eq_of_toNat_eq
-  have := Shared.readLE_lt m a 2
+  have := Machine.readLE_lt m a 2
   simp only [loadVal, read16, r16, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   omega
 
@@ -313,7 +313,7 @@ theorem ShiftData.load_after_frame {m m' : Word → Byte} {base : Word} {channel
   have read : r32 m' (base + BitVec.ofNat 64 (4 * i)) =
       r32 m (base + BitVec.ofNat 64 (4 * i)) := by
     unfold r32
-    rw [Shared.readLE_congr (frame i hi)]
+    rw [Machine.readLE_congr (frame i hi)]
   simp only [lw_eq, read, BitVec.toInt_signExtend_of_le (by decide : 32 ≤ 64)]
   exact data i hi
 

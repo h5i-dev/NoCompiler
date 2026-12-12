@@ -2,7 +2,7 @@ import NoCompiler.Rel.Symbolic.MicroOp.Expr
 
 namespace RelTests.MOpExprTerms
 
-open NoCompiler NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel NoCompiler.Shared
+open NoCompiler NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel NoCompiler.Machine
 
 private def evalWord {w : Nat} (e : VExp w Unit) : Option (BitVec w) :=
   (word (fun _ => some (.var 0)) none e).map fun t =>
@@ -52,7 +52,7 @@ example : (condition (fun _ => none) none (carryTerms false)
 
 example : word (fun _ => none) none (.flag .c : VExp 32 Unit) = none := by decide +kernel
 
-private def shiftTerm (w : Nat) (op : Shared.BinOp) (value count : Word) : Option (BitVec w) :=
+private def shiftTerm (w : Nat) (op : Machine.BinOp) (value count : Word) : Option (BitVec w) :=
   let env := { Env.zero with w := fun n => if n = 0 then value else count }
   (word (fun r : Nat => some (.var r)) none
     (.bin op (.reg 0) (.reg 1) : VExp w Nat)).map fun t => (t.W env).setWidth w

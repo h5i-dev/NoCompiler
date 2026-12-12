@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Arithmetic
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def adr (page : Bool) (rd : Arm64.Reg) (off : Word) : List Op :=
   let base := if page then VExp.bin .and .pc (.lit 0xfffffffffffff000#64) else .pc

@@ -1,12 +1,10 @@
 import NoCompiler.Generic.Point
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
-open NoCompiler.Logic
-
 /-! Checked point soundness for AArch64 functions and linked call stacks. -/
 
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The instruction at point `k` is not a call, register call, tail call or system call. -/
 def Fn.leafAt (f : Fn) (c : Code) (k : Nat) : Bool :=
@@ -61,7 +59,7 @@ theorem local_point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
     have hdef : f.succsOk k S i = true → ¬ InD D s' ∨ ∃ a', At f (f.env T ιp F s0) a' s' := by
       intro hi0
       obtain ⟨a', hok, _, hat', _⟩ := checked_point_succ C h hk hpc hi0
-      rw [step_det hi' (Rel.instrOk_mono (Shared.Perm.le_top _) hok) hstep]
+      rw [step_det hi' (Rel.instrOk_mono (Machine.Perm.le_top _) hok) hstep]
       exact .inr ⟨a', hat'⟩
     unfold Fn.ruleAt at hi0
     have hi0 := (Bool.and_eq_true_iff.mp hi0).2
@@ -72,7 +70,7 @@ theorem local_point_step {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
       have hr := ret_sound hst he hpre h hi0
       obtain ⟨hret, -⟩ := Lower.checkIndirect_sound h.run ((Sig.spec f.sig T).perm (ιp, F) s0)
         (Lower.checkIndirect_ret (.gpr 30#5) s.pc)
-      rw [step_det hi' (Rel.instrOk_mono (Shared.Perm.le_top _) hret) hstep]
+      rw [step_det hi' (Rel.instrOk_mono (Machine.Perm.le_top _) hret) hstep]
       exact .inl hr.1
     · simp at hlk
     · simp at hlk
@@ -386,7 +384,7 @@ theorem PointFrame.checkedStep {a : PointFrame} {T : TokEnv} {c : Code} {table :
     have localStep : a.fn.succsOk k S i = true → a.atPoint T t := by
       intro hok
       obtain ⟨p, allowed, _, next, _⟩ := checked_point_succ ctx holds hk hpc hok
-      rw [step_det decode (Rel.instrOk_mono (Shared.Perm.le_top _) allowed) step]
+      rw [step_det decode (Rel.instrOk_mono (Machine.Perm.le_top _) allowed) step]
       exact ⟨p, next⟩
     unfold Fn.ruleAt at hcheck
     have rule := (Bool.and_eq_true_iff.mp hcheck).2

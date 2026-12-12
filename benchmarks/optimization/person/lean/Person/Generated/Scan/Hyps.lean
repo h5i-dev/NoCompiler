@@ -35,7 +35,7 @@ theorem region_eq : regionDL fnL [] = [(0x8dbf4, 140)] := by decide +kernel
 theorem fnL_entry : fnL.entry = 0x8dbf4 := rfl
 
 theorem region_mem (pc : Word) : (regionDL fnL []).mem pc ↔ (pc - 0x8dbf4).toNat < 140 := by
-  rw [region_eq]; simp [Shared.Dom.mem]
+  rw [region_eq]; simp [Machine.Dom.mem]
 
 /-- The call-site check as one `List.all` (a `decide` of `∀ pc ∈ callSites, …` exceeds 8 GB:
     v4/oom-log.md 18:35). -/

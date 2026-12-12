@@ -8,7 +8,7 @@ namespace Person.Conv.FastPath.PairCell.Basic
 
 set_option maxRecDepth 10000
 
-open NoCompiler NoCompiler.Shared NoCompiler.Rel Person.Conv.FastPath.Compare
+open NoCompiler NoCompiler.Machine NoCompiler.Rel Person.Conv.FastPath.Compare
 open Person.Conv.FinalImage (cLc cRcF)
 open Person.ConvHot (Drc)
 
@@ -221,7 +221,7 @@ theorem candidate_call_store {s sf : State} {n : Nat} (e : Fin 2)
   change u.reg 23 = s.reg 23 at h23
   change u.reg 25 = s.reg 25 at h25
   change u.reg 27 = s.reg 27 at h27
-  have suffix := reach_candidate_store (s := u) e (upc.trans ret) ulive (Shared.Perm.top_canWrite _ _)
+  have suffix := reach_candidate_store (s := u) e (upc.trans ret) ulive (Machine.Perm.top_canWrite _ _)
   obtain ⟨t, k, finish, tail, le, byte⟩ := split_at_reach rest suffix
   exact ⟨t, k, steps.trans finish, tail, Nat.lt_of_le_of_lt le lt, by
     simpa only [ea, h10, h9, h23, h25, h27] using byte⟩

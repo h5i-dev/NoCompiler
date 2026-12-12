@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 body entry. The symbolic loads precede some stack stores, so we check
 each load's actual memory term before transporting it to entry memory. -/
 namespace Person.Fast.PackEntryInputs
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast.PersonFullUse
 open Person.Conv.FastPath.Prelude.InitialMap
 
@@ -53,7 +53,7 @@ private theorem load_preserved {s : State} {m : Tm}
   change NoCompiler.loadVal op (m.M ρ) ((field off).W ρ) = _
   rw [address]
   apply NoCompiler.Rel.loadVal_congr
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   have h : i < 4 := width ▸ hi
   exact stackSt_M_outside (ρ := ρ) (outside i h) nowrap stores

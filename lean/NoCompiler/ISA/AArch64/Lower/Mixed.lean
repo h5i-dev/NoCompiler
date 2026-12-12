@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Vector
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def mixed (op : MixedOp) : List Op :=
   [.setReg .scratch (read op.source),

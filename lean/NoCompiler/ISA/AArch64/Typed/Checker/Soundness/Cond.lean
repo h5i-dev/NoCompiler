@@ -1,14 +1,12 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Step
 
-open NoCompiler.Logic
-
 /-
 Conditional branches after a subtraction (`subs`, `cmp`, at 64 or 32 bits): what each condition
 code says about the operands, as unsigned or signed comparisons of their representatives
 (`urepT`, `srepT`) at the flags' width. The width enters only through `flag_core`.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- With `condInfo`'s facts true under a valuation that gives the fresh variables the operands'
     representatives, its fact holds exactly when the condition does. -/

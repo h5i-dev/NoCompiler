@@ -1,6 +1,6 @@
 import NoCompiler.Logic.BitVec
-import NoCompiler.Typed.Lang
-import NoCompiler.Shared.Access
+import NoCompiler.Typed.Language.Basic
+import NoCompiler.Machine.Memory.Access
 
 open NoCompiler.Logic
 
@@ -50,8 +50,7 @@ end Sig
 
 end NoCompiler.Typed
 
-namespace NoCompiler.Shared
-open NoCompiler.Typed
+namespace NoCompiler.Machine
 
 /-- The region does not wrap around the address space (review item 7): required of allocations,
     stack frames and ELF segments; `Region.mem` itself stays modular. -/
@@ -61,17 +60,22 @@ theorem Region.mem_iff_of_noWrap {w : Nat} {r : Region w} (h : r.NoWrap) (x : Bi
     r.mem x ↔ r.base.toNat ≤ x.toNat ∧ x.toNat < r.base.toNat + r.size :=
   sub_lt_iff x r.base r.size h
 
+end NoCompiler.Machine
+
+namespace NoCompiler.Typed
+open NoCompiler.Machine
+
 /-- What an unsafe module says a token means: an invariant of the memory in its footprint,
     which depends only on the bytes of the footprint (U1); for the allocator's token, its live
     units. -/
 structure TokDefW (w : Nat) where
-  inv : List (Region w) → (BitVec w → Byte) → Prop
+  inv : List (Machine.Region w) → (BitVec w → Byte) → Prop
   local_ : ∀ fp m m', (∀ x, (∃ r ∈ fp, r.mem x) → m x = m' x) → inv fp m → inv fp m'
-  unit : List (Region w) → Region w → Prop := fun _ _ => False
+  unit : List (Machine.Region w) → Machine.Region w → Prop := fun _ _ => False
 
 abbrev TokEnvW (w : Nat) := String → TokDefW w
 /-- The footprint of each token, a logical value chosen with the valuation. -/
-abbrev TokFpW (w : Nat) := String → List (Region w)
+abbrev TokFpW (w : Nat) := String → List (Machine.Region w)
 
 /-- The allocator's token. -/
 def heapTok : String := "Heap"
@@ -84,11 +88,11 @@ namespace CapW
 variable {w : Nat}
 
 /-- The region of a byte capability: `len` bytes from `base`. -/
-def bytesRegion (w : Nat) (ι : Val) (b : BytesCap) : Region w :=
+def bytesRegion (w : Nat) (ι : Val) (b : BytesCap) : Machine.Region w :=
   Region.ofInt w (b.base.eval ι) (b.len.eval ι)
 
 /-- The regions of a capability's footprint; none when its guard fails. -/
-def regions (ι : Val) (F : TokFpW w) (c : Cap) : List (Region w) :=
+def regions (ι : Val) (F : TokFpW w) (c : Cap) : List (Machine.Region w) :=
   if c.guard.eval ι then
     match c.kind with
     | .bytes b => [bytesRegion w ι b]
@@ -249,12 +253,12 @@ def pool (ι : Val) (F : TokFpW w) (x : BitVec w) : Prop :=
     (∃ b ∈ σ.borrow, (match b.cap.kind with | .token _ => true | .bytes _ => false) = true ∧
       CapW.fp ι F b.cap x)
 
-def readRegions (ι : Val) (F : TokFpW w) : List (Region w) :=
+def readRegions (ι : Val) (F : TokFpW w) : List (Machine.Region w) :=
   (σ.entryCaps.filter (fun c => !c.exclusive)).flatMap (CapW.regions ι F)
 
-def writeRegions (ι : Val) (F : TokFpW w) : List (Region w) :=
+def writeRegions (ι : Val) (F : TokFpW w) : List (Machine.Region w) :=
   (σ.entryCaps.filter (·.exclusive)).flatMap (CapW.regions ι F)
 
 end SigW
 
-end NoCompiler.Shared
+end NoCompiler.Typed

@@ -3,7 +3,7 @@ import NoCompiler.Rel.Replacement.Composition.Safe
 
 namespace RelTests.FaultingAccessMemSafe
 
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement.Safe
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement.Safe
 
 private def start : Arm64.State := {}
 private def load : Arm64.Instr := .ldr .W64 .X64 false .x1 (.Offset .x0 8)

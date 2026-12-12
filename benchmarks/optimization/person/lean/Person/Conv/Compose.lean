@@ -20,7 +20,7 @@ open NoCompiler.ISA.RV64.Rel
 -/
 
 namespace Person.Conv.Compose
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ run_congrZ)
 open NoCompiler.Rel.Reorder
@@ -110,7 +110,7 @@ theorem regionEqVZ_of_same {cL cR : Code} {D : Dom} {e : Word}
   obtain ⟨P, hP, hx⟩ := hexL Z l he hp
   refine ⟨?_, fun l' run => ?_⟩
   · exact (Core.Reach.mono (fun _ h => ⟨h.1, trivial⟩)
-      (hx.lift (fun _ h => h) (fun _ _ h => h.mono (Shared.Perm.le_top P))
+      (hx.lift (fun _ h => h) (fun _ _ h => h.mono (Machine.Perm.le_top P))
         (fun _ _ _ ⟨_, h1⟩ h' => h1.restrict h')))
   · obtain ⟨t', runT, agT⟩ := run_congrZ hP hne run hx ag
     obtain ⟨r', runR, obs⟩ := hsame Z l r he hp ag t' runT
@@ -145,7 +145,7 @@ theorem hexR_of_meets {c : Code} {D : Dom} {e : Word} {T : Typed.TokEnv} {σ : T
     (hm : Typed.Meets c D e T σ) {s : State} (he : Entry D e s) (hpre : ∃ a, (σ.spec T).pre a s) :
     Core.Exec (stepOf c) (inDom D) (fun _ => True) s := by
   obtain ⟨a, hp⟩ := hpre
-  exact (exec_of_meets hm he hp).lift (fun _ h => h) (fun _ _ h => h.mono (Shared.Perm.le_top _))
+  exact (exec_of_meets hm he hp).lift (fun _ h => h) (fun _ _ h => h.mono (Machine.Perm.le_top _))
     (fun _ _ _ ⟨_, h1⟩ h' => h1.restrict h')
 
 /-! ## 2. The same-start equivalence from the reorder certificate -/

@@ -116,7 +116,7 @@ theorem concrete_prefix_and_query (initialBreak : Word) (limit : Nat) :
       startupStep c (.next t) ∧
       t.os = startupOS initialBreak limit ∧ t.cpu.integer.pc = 0xd0a70#64 := by
   obtain ⟨c, t, path, step, _, vm, pc⟩ :=
-    checked_prefix_and_query (startupOS initialBreak limit) (Shared.Perm.le_refl _) rfl
+    checked_prefix_and_query (startupOS initialBreak limit) (Machine.Perm.le_refl _) rfl
   exact ⟨c, t, path, step, vm, pc⟩
 
 private theorem followup_fetch :
@@ -249,8 +249,8 @@ theorem high_reaches_second_request :
       (Person.Program.Startup.Evidence.StartupStepOn (Person.Program.Startup.Evidence.layoutPerm Person.Program.Startup.Evidence.highLayout))
       (inP fullDom) afterQuery t :=
     .step ⟨fullDom_mem _, nextLive⟩ first (.step ⟨fullDom_mem _, uLive⟩ second (.refl _))
-  have all := (lift_startup (os := highOS) (Shared.Perm.le_refl _) rfl path).trans
-    (.step live query (lift_startup (os := highOS) (Shared.Perm.le_refl _) rfl suffix))
+  have all := (lift_startup (os := highOS) (Machine.Perm.le_refl _) rfl path).trans
+    (.step live query (lift_startup (os := highOS) (Machine.Perm.le_refl _) rfl suffix))
   have executable2 : highOS.vm.canFetch t.integer.pc .ordinary := by
     unfold NoCompiler.Deployment.Linux.Brk.VM.canFetch
     rw [callPc]
@@ -355,7 +355,7 @@ theorem high_reaches_tid :
   have data : Person.Program.Startup.Evidence.highGrowthPerm.le grownOS.vm.perm := by
     simp only [Person.Program.Startup.Evidence.highGrowthPerm, grownOS, highOS,
       NoCompiler.Deployment.Linux.Brk.grant, NoCompiler.Deployment.Linux.Brk.VM.perm, List.append_nil]
-    exact Shared.Perm.le_refl _
+    exact Machine.Perm.le_refl _
   have text : grownOS.vm.execRegions = Person.Program.Startup.Evidence.execRanges := rfl
   have toFence := lift_startup data text through
   have afterFence := lift_startup data text after

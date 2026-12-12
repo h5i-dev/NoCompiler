@@ -8,7 +8,7 @@ set_option maxHeartbeats 1000000
 to the dot loop. The checker keeps both skip edges, and the coordinate
 bounds rule them out in the concrete entry state. -/
 namespace Person.Fast.LeftCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)

@@ -1,7 +1,7 @@
 import NoCompiler.Deployment.RV64.InPlace
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Whole-program replacement in place on the mixed-width RV64 machine with **several replaced
@@ -28,7 +28,7 @@ The domains must be disjoint (or equal: a region listed twice is harmless).
 -/
 namespace NoCompiler.Deployment.RV64.MultiRegion
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.Rel.RV64Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv stepOf regionChecks regionDL regionDR outsAll)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
@@ -154,7 +154,7 @@ theorem regionSegRd {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → P
       rfl (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 run) (NoCompiler.ISA.RV64.Rel.Replacement.Context.run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (RV64.Lower.view l') (RV64.Lower.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Shared.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)

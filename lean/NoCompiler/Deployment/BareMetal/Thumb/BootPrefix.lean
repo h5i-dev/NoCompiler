@@ -18,7 +18,7 @@ private theorem permits_sound {rs : List Region32} {a : Addr32} {n : Nat}
   obtain ⟨r, hr, allow⟩ := List.any_eq_true.mp
     (List.all_eq_true.mp ok i (List.mem_range.mpr hi))
   refine ⟨r, hr, ?_⟩
-  unfold Shared.Region.mem
+  unfold Machine.Region.mem
   exact of_decide_eq_true allow
 
 private def allowed (prof : Profile) (P : Perm32) (i : Instr) (s : State) : Bool :=
@@ -35,8 +35,8 @@ private theorem allowed_sound {prof : Profile} {P : Perm32} {i : Instr} {s : Sta
   | pure => simp [InstrOk, h]
   | rd | wr =>
     simp only [allowed, h] at ok
-    simpa only [InstrOk, h, Shared.Perm.canRead, Shared.Perm.canWrite,
-      Shared.Perm.readable, Shared.Perm.writable] using permits_sound ok
+    simpa only [InstrOk, h, Machine.Perm.canRead, Machine.Perm.canWrite,
+      Machine.Perm.readable, Machine.Perm.writable] using permits_sound ok
 
 private def inside (D : Dom32) (s : State) : Bool :=
   decide (D.mem s.pc ∧ s.halted = false)

@@ -492,7 +492,7 @@ theorem inZone_sound {Img DomT : Type} (I : Isa Img DomT) (ρ : Env) {z : Nat} {
     simp only [LinW.eval_sub, lin_eval, Tm.W_var] at hk'
     simp only [decide_eq_true_eq] at h
     obtain ⟨h1, h2, h3⟩ := h
-    unfold zoneRegion Shared.Region.mem
+    unfold zoneRegion Machine.Region.mem
     simp only
     have hd : (-k).toNat < 2 ^ 64 := (-k).isLt
     have ea : a.W ρ = ρ.w I.sp - BitVec.ofNat 64 (-k).toNat := by
@@ -505,7 +505,7 @@ theorem inZone_sound {Img DomT : Type} (I : Isa Img DomT) (ρ : Env) {z : Nat} {
   · cases h
 
 theorem readLE_lt' (m : Word → Byte) : ∀ (n : Nat) (a : Word), readLE m a n < 256 ^ n :=
-  fun n a => Shared.readLE_lt m a n
+  fun n a => Machine.readLE_lt m a n
 
 theorem readLE_eq_byte {m m' : Word → Byte} : ∀ (n : Nat) (a : Word),
     readLE m a n = readLE m' a n → ∀ i < n, m (a + BitVec.ofNat 64 i) = m' (a + BitVec.ofNat 64 i)

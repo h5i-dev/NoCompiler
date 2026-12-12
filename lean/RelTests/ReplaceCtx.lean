@@ -2,7 +2,7 @@ import NoCompiler.Rel.Replacement.Context
 
 /-!
 Tests of the context checker `Rel.ReplaceCtx` on a toy 8-bit ISA with four registers, lowered to
-`Shared.MOp`.
+`Machine.MOp`.
 
 Positive: two programs sharing pcs 0–2 and differing in dead code at pc 5; a table where only
 `r0` agrees at entry (`r1`–`r3` may differ) is checked by `decide` and gives `match_run`: the
@@ -12,7 +12,7 @@ uncovered, a table that claims more than the code gives, and two programs differ
 covered pc are all rejected.
 -/
 namespace RelTests.ReplaceCtx
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 
 abbrev R := Fin 4
 abbrev St := MState 8 R Unit

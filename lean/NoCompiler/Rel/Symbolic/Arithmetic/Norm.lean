@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Term
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 
 /-
 The normaliser: rewrites a term to a canonical form with the same value.
@@ -22,7 +22,7 @@ normal forms syntactically: equal forms are equal values. Different forms are no
 anything (the checker then rejects).
 -/
 namespace NoCompiler.Rel
-open NoCompiler.Typed.Bytes
+open NoCompiler.Machine.Bytes
 
 /-- `c + Σ k·a`, the atoms sorted by `Tm.cmp`, no zero coefficient. -/
 structure LinW where

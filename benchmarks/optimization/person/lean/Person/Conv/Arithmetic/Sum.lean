@@ -51,7 +51,7 @@ theorem orig_term (a b : BitVec 8) :
   bv_decide
 
 theorem lb_eq (M : Word → Byte) (a : Word) : loadVal .lb M a = (M a).signExtend 64 := by
-  simp only [loadVal, Shared.readLE]
+  simp only [loadVal, Machine.readLE]
   congr 1
   apply BitVec.eq_of_toNat_eq
   simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (M a).isLt]

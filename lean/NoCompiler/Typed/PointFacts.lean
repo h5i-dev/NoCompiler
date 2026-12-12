@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Lang
+import NoCompiler.Typed.Language.Basic
 import NoCompiler.Core.Equiv
 
 open NoCompiler.Logic

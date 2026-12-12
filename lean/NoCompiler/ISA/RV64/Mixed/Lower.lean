@@ -3,7 +3,7 @@ import NoCompiler.ISA.RV64.Lower
 open NoCompiler.ISA.RV64.Rel
 
 /-!
-The mixed-width RV64 lowering (`RV64MixedLower.isa : Shared.IsaLowering 64`) for
+The mixed-width RV64 lowering (`RV64MixedLower.isa : Machine.IsaLowering 64`) for
 `Rel/RV64Mixed`: compressed and ordinary integer instructions, and the floating-point loads,
 stores and register moves.
 
@@ -21,7 +21,7 @@ stores and register moves.
 
 namespace NoCompiler.RV64.Lower.Mixed
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 /-- `t` is a multiple of 2. -/
 def aligned2 (t : VExp 64 Reg) : CExp 64 Reg := .eq (.bin .and t (.lit 1)) (.lit 0)
@@ -206,7 +206,7 @@ end NoCompiler.RV64.Lower.Mixed
 
 namespace NoCompiler.Rel.RV64MixedLower
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 open NoCompiler.RV64.Lower (eaExp acc)
 open NoCompiler.RV64.Lower.Mixed (lowerInt outM)
 
@@ -506,7 +506,7 @@ theorem fpLoad_run (w : RV64Mixed.Width) (n : Nat) (boxed : Bool) (fd rs1 : NoCo
   · simp only [aligned] at ha
     simp [ha, acc, seqR, MOp.run_cons, MOp.exec1, MOp.step, sem, nextL, VExp.eval, BinOp.eval, aligned]
     simp only [MState.setReg, MState.setRegs, view, liftM, RV64.Lower.view, NoCompiler.State.setPc,
-      Shared.loadVal, boxIf]
+      Machine.loadVal, boxIf]
     congr 1
     funext r; cases r <;> simp <;> rfl
   · simp only [aligned] at ha

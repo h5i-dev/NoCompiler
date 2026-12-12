@@ -137,7 +137,7 @@ theorem values_finish_shared (T : Typed.TokEnv) (ρ : Env) (lane : Fin 2)
     exact signed32 ((pairOperand ρ lane.val 17 + pairLaneWord ρ lane.val).setWidth 32)
   have mult : -(2 ^ 31 : Int) ≤ (pairOperand ρ lane.val 11).toInt ∧
       (pairOperand ρ lane.val 11).toInt < 2 ^ 31 := by
-    exact signed32 (BitVec.ofNat 32 (Shared.readLE (ρ.m 1)
+    exact signed32 (BitVec.ofNat 32 (Machine.readLE (ρ.m 1)
       (ρ.w 11 + 8#64 * ρ.w 39 + BitVec.ofNat 64 (4 * lane.val)) 4))
   have agree (a : Word) (ha : -(2 ^ 31 : Int) ≤ a.toInt ∧ a.toInt < 2 ^ 31) :
       ρ.u 110 a (pairOperand ρ lane.val 11) (pairOperand ρ lane.val 12) =
@@ -235,7 +235,7 @@ theorem shift_operand_eq {ρ : Env} {w0 : Nat → Word} {v : State} {entry : Wor
   unfold pairOperand
   rw [← addr]
   apply NoCompiler.Rel.loadVal_congr .lw
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro j hj
   have below := (shift_address_bounds facts regs hi hj).2.1
   have stackTerm : stackSt 2384 spec.start.mem = some 1 := by native_decide

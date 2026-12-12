@@ -98,7 +98,7 @@ theorem dot_fact_of_buffer {J : SumSpec} {ρ : Env} {head : Rel.Side} {n : Nat}
   · intro k hk i hi
     rw [bufferBase, ← buffer (8 * k + i) (by omega)]
     apply NoCompiler.Rel.loadVal_congr .ld
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     apply SumSpec.memOk_m_outside stores (Or.inr ?_) (by omega)
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.toNat_add, BitVec.toNat_ofNat]

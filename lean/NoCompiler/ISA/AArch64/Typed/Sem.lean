@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Spec
-import NoCompiler.Typed.Signature
-
-open NoCompiler.Logic
+import NoCompiler.Typed.Semantics.Signature
 
 /-
 The meaning ⟦σ⟧ of a signature on AArch64: RV64's `Sig.Pre` and `Sig.Post`
@@ -13,7 +11,7 @@ machine.
 Part of the trusted base of an AArch64 result.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 namespace Sig
 variable (σ : Typed.Sig)

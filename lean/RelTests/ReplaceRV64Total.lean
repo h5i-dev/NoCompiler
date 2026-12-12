@@ -43,7 +43,7 @@ theorem reach_region {fL : Typed.Fn} {e : Word} {n : Nat}
     (hd : [(fL.entry, 4 * fL.size)] = [(e, n)]) (hcL : fL.check cL = true)
     (hnL : fL.callees = []) (hpL' : fL.sig.isPartial = false) (hsig : sigOkB fL.sig = true)
     (sub : ∀ u, inDom [(e, n)] u → inL u) {s : State} (hpc : s.pc = e)
-    (hex : s.exit = none) (hretD : ¬ Shared.Dom.mem [(e, n)] (s.reg 1))
+    (hex : s.exit = none) (hretD : ¬ Machine.Dom.mem [(e, n)] (s.reg 1))
     (hretA : aligned (s.reg 1) 4) (hsp : aligned (s.reg 2) 16)
     (k : ∀ u, u.exit = none → u.pc = s.reg 1 → Preserved s u → Core.Reach stepL inL QE u) :
     Core.Reach stepL inL QE s := by

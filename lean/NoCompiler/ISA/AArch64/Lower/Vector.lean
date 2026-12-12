@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Control
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def vector (op : VectorOp) : List Op :=
   [.opaque (.vector op) [.scratch] [],

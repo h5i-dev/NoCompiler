@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 uses the actual `maxu pixels 1` store and simplifies to the saved pixel
 count only on the nonzero-height path. -/
 namespace Person.Fast.PackSlots
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 private def atSP (off : Word) : Tm := .rop .add (.var 2) (.lit off)
 private def saved (o : Rel.Side) (off : Word) : Tm := nf (.ld .ld o.mem (atSP off))
@@ -116,7 +116,7 @@ theorem of_replay {s t : State} {o : Rel.Side × Path}
         rw [test]
         rfl
       change loadVal .ld
-        (Shared.writeLE (m.M ρ) (s.reg 2 + 16#64)
+        (Machine.writeLE (m.M ρ) (s.reg 2 + 16#64)
           ((Tm.ite (.br .beq (saved o.1 64) (.lit 0)) (.lit 1) (saved o.1 64)).W ρ).toNat 8)
         (s.reg 2 + 16#64) = pixel
       rw [word]
@@ -148,7 +148,7 @@ theorem of_replay {s t : State} {o : Rel.Side × Path}
       refine reg.trans ?_
       change loadVal .lw (m.M ρ) (s.reg 10 + q.2) = _
       apply NoCompiler.Rel.loadVal_congr .lw
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       exact stackSt_M_outside (ρ := ρ) (outside q hq i hi) nowrap source.1
     · cases source

@@ -19,12 +19,12 @@ replaced functions:
 The code zone `Z` covers the replaced code bytes `[0x1010, 0x1030)`. For any pair of running
 states `s0, r0` at `0x1000` with `itState = 0` agreeing outside `Z`
 (`AgM (Armv7em.Lower.isa .base) Z s0 r0`), `refineMM_step` produces
-`Core.TotalRefine (Armv7em.Step .base codeL (Shared.Perm.top 32))
-(Armv7em.Step .base codeR (Shared.Perm.top 32)) (Armv7em.InD P) (Armv7em.InD P) _ s0 r0`,
+`Core.TotalRefine (Armv7em.Step .base codeL (Machine.Perm.top 32))
+(Armv7em.Step .base codeR (Machine.Perm.top 32)) (Armv7em.InD P) (Armv7em.InD P) _ s0 r0`,
 and `thumb_multi_agree` extracts that the terminating states agree outside `Z`.
 -/
 namespace RelTests.MixedMultiThumb
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion
 open NoCompiler.Armv7em
 
@@ -65,9 +65,9 @@ def codeR : Armv7em.Code :=
 abbrev M : MixedMach 32 := thumbMach .base
 abbrev L : IsaLowering 32 := Armv7em.Lower.isa .base
 
-def P : Shared.Dom 32 := [(0x1000#32, 48)]
-def D1 : Shared.Dom 32 := [(0x1010#32, 16)]
-def D2 : Shared.Dom 32 := [(0x1020#32, 16)]
+def P : Machine.Dom 32 := [(0x1000#32, 48)]
+def D1 : Machine.Dom 32 := [(0x1010#32, 16)]
+def D2 : Machine.Dom 32 := [(0x1020#32, 16)]
 
 /-- Replaced code bytes zone `[0x1010, 0x1030)`. -/
 def Z : BitVec 32 → Prop := fun a => 0x1010 ≤ a.toNat ∧ a.toNat < 0x1030
@@ -101,15 +101,15 @@ private theorem bv32_add_sub (a b : BitVec 32) : a + (b - a) = b := by
 
 private theorem mem_range_iff {pc base : BitVec 32} {len : Nat}
     (hno : base.toNat + len < 2 ^ 32) :
-    Shared.Dom.mem [(base, len)] pc ↔ base.toNat ≤ pc.toNat ∧ pc.toNat < base.toNat + len := by
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+    Machine.Dom.mem [(base, len)] pc ↔ base.toNat ≤ pc.toNat ∧ pc.toNat < base.toNat + len := by
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
     BitVec.toNat_sub]
   have hp := pc.isLt
   omega
 
 private theorem pc_of_P {pc : BitVec 32} (h : P.mem pc) :
     ∃ k < 48, pc = 0x1000#32 + BitVec.ofNat 32 k := by
-  simp only [P, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+  simp only [P, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
     decide_eq_true_eq] at h
   refine ⟨(pc - 0x1000#32).toNat, h, ?_⟩
   rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, bv32_add_sub]
@@ -238,7 +238,7 @@ private theorem exec_b {s : Armv7em.State} (hit : s.itState = 0#8) {off : Int} {
 private theorem step_add_r0 {c : Armv7em.Code} {s : Armv7em.State} {k : BitVec 32}
     (hrun : s.halted = false) (hit : s.itState = 0#8)
     (hi : c.instr s.pc = some (.addImm 0 0 k false false 4)) :
-    Armv7em.Step .base c (Shared.Perm.top 32) s
+    Armv7em.Step .base c (Machine.Perm.top 32) s
       ((s.setReg 0 (s.regs 0 + k)).setPc (s.pc + 4#32)) :=
   .exec hrun hi
     (by simp [Armv7em.InstrOk, Armv7em.access, Profile.allowsFeature, Instr.feature, Armv7em.State.inITBlock, hit])
@@ -249,7 +249,7 @@ private theorem step_bx_lr {c : Armv7em.Code} {s : Armv7em.State} {tgt : BitVec 
     (hi : c.instr s.pc = some (.bx 14))
     (hlr : s.regs 14 = tgt ||| 1#32)
     (hbx : Armv7em.bxWritePC (tgt ||| 1#32) = some tgt) :
-    Armv7em.Step .base c (Shared.Perm.top 32) s (s.setPc tgt) :=
+    Armv7em.Step .base c (Machine.Perm.top 32) s (s.setPc tgt) :=
   .exec hrun hi
     (by simp [Armv7em.InstrOk, Armv7em.access, Profile.allowsFeature, Instr.feature, Armv7em.State.inITBlock, hit])
     (exec_bx_lr hit hlr hbx)
@@ -258,7 +258,7 @@ private theorem step_bl {c : Armv7em.Code} {s : Armv7em.State} {off : Int}
     (hrun : s.halted = false) (hit : s.itState = 0#8)
     (hi : c.instr s.pc = some (.bl off))
     (heven : ((s.pc + 4#32) + BitVec.ofInt 32 off).getLsbD 0 = false) :
-    Armv7em.Step .base c (Shared.Perm.top 32) s
+    Armv7em.Step .base c (Machine.Perm.top 32) s
       ((s.setReg 14 ((s.pc + 4#32) ||| 1#32)).setPc ((s.pc + 4#32) + BitVec.ofInt 32 off)) :=
   .exec hrun hi
     (by simp [Armv7em.InstrOk, Armv7em.access, Profile.allowsFeature, Instr.feature, Armv7em.State.inITBlock, hit])
@@ -268,7 +268,7 @@ private theorem step_b {c : Armv7em.Code} {s : Armv7em.State} {off : Int} {w : N
     (hrun : s.halted = false) (hit : s.itState = 0#8)
     (hi : c.instr s.pc = some (.b off w))
     (heven : ((s.pc + 4#32) + BitVec.ofInt 32 off).getLsbD 0 = false) :
-    Armv7em.Step .base c (Shared.Perm.top 32) s
+    Armv7em.Step .base c (Machine.Perm.top 32) s
       (s.setPc ((s.pc + 4#32) + BitVec.ofInt 32 off)) :=
   .exec hrun hi
     (by simp [Armv7em.InstrOk, Armv7em.access, Profile.allowsFeature, Instr.feature, Armv7em.State.inITBlock, hit])
@@ -289,7 +289,7 @@ private theorem bx_1009 : Armv7em.bxWritePC (0x1008#32 ||| 1#32) = some 0x1008#3
 private theorem f1_matchL {l l' : Armv7em.State}
     (hrun : l.halted = false) (hpc : l.pc = 0x1010#32)
     (hit : l.itState = 0#8) (hlr : l.regs 14 = 0x1004#32 ||| 1#32)
-    (run : Core.Run (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD D1) l l') :
+    (run : Core.Run (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD D1) l l') :
     l' = (l.setReg 0 (l.regs 0 + 3#32)).setPc 0x1004#32 := by
   have h1 := step_add_r0 (c := codeL) (k := 1#32) hrun hit (hpc ▸ fetchL_1010)
   have hD0 : Armv7em.InD D1 l := ⟨by rw [hpc]; decide, hrun⟩
@@ -331,7 +331,7 @@ private theorem f1_matchL {l l' : Armv7em.State}
 private theorem f1_runR {r : Armv7em.State}
     (hrun : r.halted = false) (hpc : r.pc = 0x1010#32)
     (hit : r.itState = 0#8) (hlr : r.regs 14 = 0x1004#32 ||| 1#32) :
-    Core.Run (Armv7em.Step .base codeR (Shared.Perm.top 32)) (Armv7em.InD D1) r
+    Core.Run (Armv7em.Step .base codeR (Machine.Perm.top 32)) (Armv7em.InD D1) r
       ((r.setReg 0 (r.regs 0 + 3#32)).setPc 0x1004#32) := by
   have h1 := step_add_r0 (c := codeR) (k := 3#32) hrun hit (hpc ▸ fetchR_1010)
   have hD0 : Armv7em.InD D1 r := ⟨by rw [hpc]; decide, hrun⟩
@@ -369,7 +369,7 @@ def seg1 : Seg M () codeL codeR Z :=
 private theorem f2_matchL {l l' : Armv7em.State}
     (hrun : l.halted = false) (hpc : l.pc = 0x1020#32)
     (hit : l.itState = 0#8) (hlr : l.regs 14 = 0x1008#32 ||| 1#32)
-    (run : Core.Run (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD D2) l l') :
+    (run : Core.Run (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD D2) l l') :
     l' = (l.setReg 0 (l.regs 0 + 9#32)).setPc 0x1008#32 := by
   have h1 := step_add_r0 (c := codeL) (k := 4#32) hrun hit (hpc ▸ fetchL_1020)
   have hD0 : Armv7em.InD D2 l := ⟨by rw [hpc]; decide, hrun⟩
@@ -411,7 +411,7 @@ private theorem f2_matchL {l l' : Armv7em.State}
 private theorem f2_runR {r : Armv7em.State}
     (hrun : r.halted = false) (hpc : r.pc = 0x1020#32)
     (hit : r.itState = 0#8) (hlr : r.regs 14 = 0x1008#32 ||| 1#32) :
-    Core.Run (Armv7em.Step .base codeR (Shared.Perm.top 32)) (Armv7em.InD D2) r
+    Core.Run (Armv7em.Step .base codeR (Machine.Perm.top 32)) (Armv7em.InD D2) r
       ((r.setReg 0 (r.regs 0 + 9#32)).setPc 0x1008#32) := by
   have h1 := step_add_r0 (c := codeR) (k := 9#32) hrun hit (hpc ▸ fetchR_1020)
   have hD0 : Armv7em.InD D2 r := ⟨by rw [hpc]; decide, hrun⟩
@@ -450,59 +450,59 @@ def gs : List (Seg M () codeL codeR Z) := [seg1, seg2]
 
 private theorem trace_exec {s0 : Armv7em.State} (hrun : s0.halted = false)
     (hpc : s0.pc = 0x1000#32) (hit : s0.itState = 0#8) :
-    Armv7em.Exec .base codeL (Shared.Perm.top 32) P (fun s => s.pc = 0x1030#32) s0 := by
+    Armv7em.Exec .base codeL (Machine.Perm.top 32) P (fun s => s.pc = 0x1030#32) s0 := by
   have stepR : ∀ {u v : Armv7em.State} {Q : Armv7em.State → Prop},
-      Armv7em.InD P u → Armv7em.Step .base codeL (Shared.Perm.top 32) u v →
-      Core.Reach (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD P) Q v →
-      Core.Reach (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD P) Q u :=
+      Armv7em.InD P u → Armv7em.Step .base codeL (Machine.Perm.top 32) u v →
+      Core.Reach (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD P) Q v →
+      Core.Reach (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD P) Q u :=
     fun hIn hs hk => .step hIn ⟨_, hs⟩ (fun _ h => Armv7em.Step.det h hs ▸ hk)
-  have h1 : Armv7em.Step .base codeL (Shared.Perm.top 32) s0
+  have h1 : Armv7em.Step .base codeL (Machine.Perm.top 32) s0
       ((s0.setReg 14 (0x1004#32 ||| 1#32)).setPc 0x1010#32) := by
     have := step_bl (c := codeL) (s := s0) (off := 12) hrun hit (hpc ▸ fetchL_1000) (by rw [hpc]; decide)
     simpa [hpc] using this
   let s1 := (s0.setReg 14 (0x1004#32 ||| 1#32)).setPc 0x1010#32
-  have h2 : Armv7em.Step .base codeL (Shared.Perm.top 32) s1
+  have h2 : Armv7em.Step .base codeL (Machine.Perm.top 32) s1
       ((s1.setReg 0 (s1.regs 0 + 1#32)).setPc 0x1014#32) := by
     have := step_add_r0 (c := codeL) (s := s1) (k := 1#32) hrun hit (by simp [s1, Armv7em.State.setPc, fetchL_1010])
     simpa [s1, Armv7em.State.setPc] using this
   let s2 := (s1.setReg 0 (s1.regs 0 + 1#32)).setPc 0x1014#32
-  have h3 : Armv7em.Step .base codeL (Shared.Perm.top 32) s2
+  have h3 : Armv7em.Step .base codeL (Machine.Perm.top 32) s2
       ((s2.setReg 0 (s2.regs 0 + 2#32)).setPc 0x1018#32) := by
     have := step_add_r0 (c := codeL) (s := s2) (k := 2#32) hrun hit (by simp [s2, Armv7em.State.setPc, fetchL_1014])
     simpa [s2, Armv7em.State.setPc] using this
   let s3 := (s2.setReg 0 (s2.regs 0 + 2#32)).setPc 0x1018#32
   have hlr3 : s3.regs 14 = 0x1004#32 ||| 1#32 := by
     simp [s3, s2, s1, Armv7em.State.setPc, Armv7em.State.setReg, Armv7em.Reg4.pc]
-  have h4 : Armv7em.Step .base codeL (Shared.Perm.top 32) s3 (s3.setPc 0x1004#32) :=
+  have h4 : Armv7em.Step .base codeL (Machine.Perm.top 32) s3 (s3.setPc 0x1004#32) :=
     step_bx_lr (c := codeL) (s := s3) hrun hit (by simp [s3, Armv7em.State.setPc, fetchL_1018]) hlr3 bx_1005
   let s4 := s3.setPc 0x1004#32
-  have h5 : Armv7em.Step .base codeL (Shared.Perm.top 32) s4
+  have h5 : Armv7em.Step .base codeL (Machine.Perm.top 32) s4
       ((s4.setReg 14 (0x1008#32 ||| 1#32)).setPc 0x1020#32) := by
     have := step_bl (c := codeL) (s := s4) (off := 24) hrun hit
       (by simp [s4, Armv7em.State.setPc, fetchL_1004]) (by simp [s4, Armv7em.State.setPc])
     simpa [s4, Armv7em.State.setPc] using this
   let s5 := (s4.setReg 14 (0x1008#32 ||| 1#32)).setPc 0x1020#32
-  have h6 : Armv7em.Step .base codeL (Shared.Perm.top 32) s5
+  have h6 : Armv7em.Step .base codeL (Machine.Perm.top 32) s5
       ((s5.setReg 0 (s5.regs 0 + 4#32)).setPc 0x1024#32) := by
     have := step_add_r0 (c := codeL) (s := s5) (k := 4#32) hrun hit (by simp [s5, Armv7em.State.setPc, fetchL_1020])
     simpa [s5, Armv7em.State.setPc] using this
   let s6 := (s5.setReg 0 (s5.regs 0 + 4#32)).setPc 0x1024#32
-  have h7 : Armv7em.Step .base codeL (Shared.Perm.top 32) s6
+  have h7 : Armv7em.Step .base codeL (Machine.Perm.top 32) s6
       ((s6.setReg 0 (s6.regs 0 + 5#32)).setPc 0x1028#32) := by
     have := step_add_r0 (c := codeL) (s := s6) (k := 5#32) hrun hit (by simp [s6, Armv7em.State.setPc, fetchL_1024])
     simpa [s6, Armv7em.State.setPc] using this
   let s7 := (s6.setReg 0 (s6.regs 0 + 5#32)).setPc 0x1028#32
   have hlr7 : s7.regs 14 = 0x1008#32 ||| 1#32 := by
     simp [s7, s6, s5, Armv7em.State.setPc, Armv7em.State.setReg, Armv7em.Reg4.pc]
-  have h8 : Armv7em.Step .base codeL (Shared.Perm.top 32) s7 (s7.setPc 0x1008#32) :=
+  have h8 : Armv7em.Step .base codeL (Machine.Perm.top 32) s7 (s7.setPc 0x1008#32) :=
     step_bx_lr (c := codeL) (s := s7) hrun hit (by simp [s7, Armv7em.State.setPc, fetchL_1028]) hlr7 bx_1009
   let s8 := s7.setPc 0x1008#32
-  have h9 : Armv7em.Step .base codeL (Shared.Perm.top 32) s8
+  have h9 : Armv7em.Step .base codeL (Machine.Perm.top 32) s8
       ((s8.setReg 0 (s8.regs 0 + 10#32)).setPc 0x100c#32) := by
     have := step_add_r0 (c := codeL) (s := s8) (k := 10#32) hrun hit (by simp [s8, Armv7em.State.setPc, fetchL_1008])
     simpa [s8, Armv7em.State.setPc] using this
   let s9 := (s8.setReg 0 (s8.regs 0 + 10#32)).setPc 0x100c#32
-  have h10 : Armv7em.Step .base codeL (Shared.Perm.top 32) s9 (s9.setPc 0x1030#32) := by
+  have h10 : Armv7em.Step .base codeL (Machine.Perm.top 32) s9 (s9.setPc 0x1030#32) := by
     have := step_b (c := codeL) (s := s9) (off := 32) (w := 2) hrun hit
       (by simp [s9, Armv7em.State.setPc, fetchL_100c]) (by simp [s9, Armv7em.State.setPc])
     simpa [s9, Armv7em.State.setPc] using this
@@ -530,7 +530,7 @@ private def TraceInv (s : Armv7em.State) : Prop :=
     (s.pc = 0x1030#32))
 
 private theorem traceInv_step {u v : Armv7em.State} (hu : TraceInv u) (hIn : Armv7em.InD P u)
-    (hs : Armv7em.Step .base codeL (Shared.Perm.top 32) u v) : TraceInv v := by
+    (hs : Armv7em.Step .base codeL (Machine.Perm.top 32) u v) : TraceInv v := by
   obtain ⟨hit, hpc_cases⟩ := hu
   have hrun := hIn.2
   rcases hpc_cases with hpc | ⟨hpc | hpc | hpc, hlr⟩ | hpc | ⟨hpc | hpc | hpc, hlr⟩ | hpc | hpc | hpc
@@ -659,8 +659,8 @@ private theorem no_mem_events_shared {s : Armv7em.State} {i : Armv7em.Instr}
 theorem thumb_multi_refine {s0 r0 : Armv7em.State}
     (hrun : s0.halted = false) (hpc : s0.pc = 0x1000#32) (hit : s0.itState = 0#8)
     (ag0 : AgM L Z s0 r0) :
-    Core.TotalRefine (Armv7em.Step .base codeL (Shared.Perm.top 32))
-      (Armv7em.Step .base codeR (Shared.Perm.top 32))
+    Core.TotalRefine (Armv7em.Step .base codeL (Machine.Perm.top 32))
+      (Armv7em.Step .base codeR (Machine.Perm.top 32))
       (Armv7em.InD P) (Armv7em.InD P) (InvMM M () codeL codeR P s0 Z gs) s0 r0 := by
   have ⟨hsafe, hterm⟩ :=
     NoCompiler.ISA.Armv7EM.Rel.Replacement.MultiRegion.safe_term_of_exec codeL_lowered (trace_exec hrun hpc hit)
@@ -672,13 +672,13 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
     rcases hg with rfl | rfl <;> rcases hh with rfl | rfl
     · exact .inl rfl
     · exact .inr fun pc h1 h2 => by
-        change Shared.Dom.mem [(0x1010#32, 16)] pc at h1
-        change Shared.Dom.mem [(0x1020#32, 16)] pc at h2
+        change Machine.Dom.mem [(0x1010#32, 16)] pc at h1
+        change Machine.Dom.mem [(0x1020#32, 16)] pc at h2
         rw [mem_range_iff (by decide)] at h1 h2
         simp only [BitVec.toNat_ofNat] at h1 h2; omega
     · exact .inr fun pc h1 h2 => by
-        change Shared.Dom.mem [(0x1020#32, 16)] pc at h1
-        change Shared.Dom.mem [(0x1010#32, 16)] pc at h2
+        change Machine.Dom.mem [(0x1020#32, 16)] pc at h1
+        change Machine.Dom.mem [(0x1010#32, 16)] pc at h2
         rw [mem_range_iff (by decide)] at h1 h2
         simp only [BitVec.toNat_ofNat] at h1 h2; omega
     · exact .inl rfl
@@ -689,8 +689,8 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
       have hlt : k < 16 := match Nat.lt_or_ge k 16 with
         | .inl h => h
         | .inr hge => False.elim <| hout <| by
-            change Shared.Dom.mem [(0x1010#32, 16), (0x1020#32, 16)] (0x1000#32 + BitVec.ofNat 32 k)
-            simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+            change Machine.Dom.mem [(0x1010#32, 16), (0x1020#32, 16)] (0x1000#32 + BitVec.ofNat 32 k)
+            simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
               decide_eq_true_eq]
             by_cases h32 : k < 32
             · left
@@ -706,7 +706,7 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
           codeR.instr (0x1000#32 + BitVec.ofNat 32 j)) = true := by decide +kernel
       exact beq_iff_eq.mp (List.all_eq_true.mp hall k (List.mem_range.mpr hlt))
     · have hge : 48 ≤ (pc - 0x1000#32).toNat := by
-        simp only [P, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+        simp only [P, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
           decide_eq_true_eq] at hP
         omega
       have hLnone : codeL.fetch16 pc = none := by
@@ -734,12 +734,12 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
     intro g hg pc hD
     simp only [gs, List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl
-    · change Shared.Dom.mem [(0x1010#32, 16)] pc at hD
-      change Shared.Dom.mem [(0x1000#32, 48)] pc
+    · change Machine.Dom.mem [(0x1010#32, 16)] pc at hD
+      change Machine.Dom.mem [(0x1000#32, 48)] pc
       rw [mem_range_iff (by decide)] at hD ⊢
       simp only [BitVec.toNat_ofNat] at hD ⊢; omega
-    · change Shared.Dom.mem [(0x1020#32, 16)] pc at hD
-      change Shared.Dom.mem [(0x1000#32, 48)] pc
+    · change Machine.Dom.mem [(0x1020#32, 16)] pc at hD
+      change Machine.Dom.mem [(0x1000#32, 48)] pc
       rw [mem_range_iff (by decide)] at hD ⊢
       simp only [BitVec.toNat_ofNat] at hD ⊢; omega
   · -- `CfiHyps`: only entries `0x1010` (`seg1`) and `0x1020` (`seg2`) are entered from outside
@@ -750,7 +750,7 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
         fun s s' hr hIn hout hs _ hinD => ?_⟩
       have ht := traceInv_reached hpc hit hr
       have hs' := (step_iff_thumbStep codeL_lowered hIn).mp hs
-      have hp' : Shared.Dom.mem [(0x1010#32, 16)] s'.pc := hinD
+      have hp' : Machine.Dom.mem [(0x1010#32, 16)] s'.pc := hinD
       rcases ht.2 with h | ⟨h | h | h, _⟩ | h | ⟨h | h | h, hlr⟩ | h | h | h
       · have hEq := Armv7em.Step.det hs' (step_bl hIn.2 ht.1 (h ▸ fetchL_1000) (by rw [h]; decide)); subst hEq
         change ((s.setReg 14 ((s.pc + 4#32) ||| 1#32)).setPc ((s.pc + 4#32) + BitVec.ofInt 32 12)).pc = 0x1010#32
@@ -775,7 +775,7 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
         fun s s' hr hIn hout hs _ hinD => ?_⟩
       have ht := traceInv_reached hpc hit hr
       have hs' := (step_iff_thumbStep codeL_lowered hIn).mp hs
-      have hp' : Shared.Dom.mem [(0x1020#32, 16)] s'.pc := hinD
+      have hp' : Machine.Dom.mem [(0x1020#32, 16)] s'.pc := hinD
       rcases ht.2 with h | ⟨h | h | h, hlr⟩ | h | ⟨h | h | h, _⟩ | h | h | h
       · have hEq := Armv7em.Step.det hs' (step_bl hIn.2 ht.1 (h ▸ fetchL_1000) (by rw [h]; decide)); subst hEq
         simp [h, Armv7em.State.setPc] at hp'; exact absurd hp' (by decide)
@@ -819,11 +819,11 @@ theorem thumb_multi_refine {s0 r0 : Armv7em.State}
 theorem thumb_multi_agree {s0 r0 s' r' : Armv7em.State}
     (hrun : s0.halted = false) (hpc : s0.pc = 0x1000#32) (hit : s0.itState = 0#8)
     (ag0 : AgM L Z s0 r0)
-    (runL : Core.Run (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD P) s0 s')
-    (runR : Core.Run (Armv7em.Step .base codeR (Shared.Perm.top 32)) (Armv7em.InD P) r0 r') :
+    (runL : Core.Run (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD P) s0 s')
+    (runR : Core.Run (Armv7em.Step .base codeR (Machine.Perm.top 32)) (Armv7em.InD P) r0 r') :
     AgM L Z s' r' := by
   have ⟨l', runL', hinv⟩ := (thumb_multi_refine hrun hpc hit ag0).1 r' runR
-  have hdet : Core.Det (Armv7em.Step .base codeL (Shared.Perm.top 32)) (Armv7em.InD P) :=
+  have hdet : Core.Det (Armv7em.Step .base codeL (Machine.Perm.top 32)) (Armv7em.InD P) :=
     fun _ _ _ _ h1 h2 => Armv7em.Step.det h1 h2
   have heq : l' = s' := Core.Run.det hdet runL' runL
   exact heq ▸ hinv.2.1

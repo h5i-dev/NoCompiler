@@ -104,9 +104,9 @@ private theorem rvCopyEffect (extra : Bool) (input : Linux.Input) (choice : Linu
       t.mem = writeLE s.mem (s.reg Reg.a0) (read64 s.mem (s.reg Reg.a1)).toNat 8 := by
   intro s fits ha hb hra ret t run final
   have rd : (rvCopyGrant input s).canRead (s.reg Reg.a1) 8 :=
-    Shared.Perm.canRead_of_covers (r := ⟨s.reg Reg.a1,8⟩) (by simp [rvCopyGrant]) (by simp [Shared.Region.covers])
+    Machine.Perm.canRead_of_covers (r := ⟨s.reg Reg.a1,8⟩) (by simp [rvCopyGrant]) (by simp [Machine.Region.covers])
   have wr : (rvCopyGrant input s).canWrite (s.reg Reg.a0) 8 :=
-    Shared.Perm.canWrite_of_covers (r := ⟨s.reg Reg.a0,8⟩) (by simp [rvCopyGrant]) (by simp [Shared.Region.covers])
+    Machine.Perm.canWrite_of_covers (r := ⟨s.reg Reg.a0,8⟩) (by simp [rvCopyGrant]) (by simp [Machine.Region.covers])
   have atEntry : s.pc = (rvCopy extra).base := by cases extra <;> rfl
   have checked := rvCopyExec extra s (rvCopyGrant input s) atEntry rfl ha hb rd wr hra ret
   have codeLoaded := codeCheck_loaded (rvCopyBound extra) (Linux.initialBacking input choice.toLayout)
@@ -136,8 +136,8 @@ theorem rvCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxRV64.
     ∀ l r, HwRun (body rvCopyL) sL l → HwRun (body rvCopyR) sR r →
       Final (body rvCopyL) l → Final (body rvCopyR) r →
       read64 l.mem (sL.reg Reg.a0) = read64 r.mem (sR.reg Reg.a0) ∧
-      (∀ x, ¬ (Shared.Region.mk (sL.reg Reg.a0) 8).mem x → l.mem x = sL.mem x) ∧
-      (∀ x, ¬ (Shared.Region.mk (sR.reg Reg.a0) 8).mem x → r.mem x = sR.mem x) := by
+      (∀ x, ¬ (Machine.Region.mk (sL.reg Reg.a0) 8).mem x → l.mem x = sL.mem x) ∧
+      (∀ x, ¬ (Machine.Region.mk (sR.reg Reg.a0) 8).mem x → r.mem x = sR.mem x) := by
   intro sL sR fitsL fitsR rdL wrL rdR wrR linkL linkR retL retR same l r runL runR finalL finalR
   rw [rvCopyEffect false inputL left legalL fitsL rdL wrL linkL retL l runL finalL,
       rvCopyEffect true inputR right legalR fitsR rdR wrR linkR retR r runR finalR]

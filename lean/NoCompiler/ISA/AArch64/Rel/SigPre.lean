@@ -6,7 +6,7 @@ import NoCompiler.ISA.RV64.Rel.Checker.SigPre
 import NoCompiler.ISA.RV64.Rel.Certificate.InferTyped
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-
 The certificate's entry facts from two AArch64 signatures (Rel/SigPre.lean's procedure; sp is
@@ -51,11 +51,11 @@ def sigEntails (σ : Typed.Sig) (f : Tm) : Bool :=
 def sigPreOk2 (σL σR : Typed.Sig) (fs : List Tm) : Bool :=
   fs.all fun f => sigEntails σL f || sigEntails σR f
 
-abbrev entryEnv (s : Arm64.State) : NoCompiler.Rel.Env := NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s
+abbrev entryEnv (s : Arm64.State) : NoCompiler.Rel.Env := NoCompiler.Rel.Gen.entryEnv (M := mach) s
 
 theorem entry_var (s : Arm64.State) (r : NoCompiler.Reg) :
     (Tm.var r.val).W (entryEnv s) = A64.reg s r := by
-  simp [entryEnv, NoCompiler.ISA.RV64.Rel.Gen.entryEnv, NoCompiler.ISA.RV64.Rel.Gen.regN, mach, regN_reg, r.isLt]
+  simp [entryEnv, NoCompiler.Rel.Gen.entryEnv, NoCompiler.Rel.Gen.regN, mach, regN_reg, r.isLt]
 
 theorem sigHyps0_holds {T : TokEnv} {ι : Val} {F : TokFp} {s : Arm64.State} {σ : Typed.Sig}
     (K : Tables) (hp : Sig.Pre σ T ι F s) : ∀ p ∈ sigHyps0 σ K, p.holds (ival (entryEnv s) K ι) := by
@@ -245,7 +245,7 @@ def sigWeaker (σL σR : Typed.Sig) : Bool :=
 theorem stackRegion_mono {s : Arm64.State} {n m : Nat} (h : n ≤ m)
     (hm : m ≤ (A64.reg s Reg.sp).toNat) {x : Word} (hx : (Spec.stackRegion s n).mem x) :
     (Spec.stackRegion s m).mem x := by
-  simp only [Spec.stackRegion, Shared.Region.mem] at *
+  simp only [Spec.stackRegion, Machine.Region.mem] at *
   have hm' : m < 2 ^ 64 := by have := (A64.reg s Reg.sp).isLt; omega
   have e : x - (A64.reg s Reg.sp - BitVec.ofNat 64 m) =
       (x - (A64.reg s Reg.sp - BitVec.ofNat 64 n)) + BitVec.ofNat 64 (m - n) := by
@@ -329,7 +329,7 @@ theorem mapped_weaker {T : TokEnv} {σL σR : Typed.Sig} {a : Val × TokFp} {s :
   simp only [Spec.perm, List.mem_append] at hr
   rcases hr with hr | hr
   · rw [hrd] at hr; exact m1 x ⟨r, by simp [Spec.perm, hr], hx⟩
-  · exact m1 x (Shared.Perm.readable_of_writable (wr x ⟨r, by simpa [Spec.perm] using hr, hx⟩))
+  · exact m1 x (Machine.Perm.readable_of_writable (wr x ⟨r, by simpa [Spec.perm] using hr, hx⟩))
 
 /-- **Total equivalence on the left function's inputs.** When the right signature asks no more
     than the left one (`sigWeaker`), every entry state the left signature admits is covered: the
@@ -448,29 +448,29 @@ def viewAt (f : Fn) (pc : Word) : Option TyView :=
 
 /-- Every cut's unary facts follow from the types at its points (`Gen.uniOkG`). -/
 def uniOkWith (fL fR : Fn) (X : Rel.Cert) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.uniOkG (viewAt fL) (viewAt fR) X
+  NoCompiler.Rel.Gen.uniOkG (viewAt fL) (viewAt fR) X
 
 /-- The AArch64 checker with the cuts' unary facts assumed (`Gen.checkWithU`). -/
 def checkU (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Rel.Cert) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.checkWithU isa (decArithWith (refutesT X.table X.search)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.Rel.Gen.checkWithU isa (decArithWith (refutesT X.table X.search)) preservedRegs cL DL eL cR DR eR X
 
 /-- The same, with the table's refutations checked apart (`TableOk`). -/
 def checkUV (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word) (X : Rel.Cert) : Bool :=
-  NoCompiler.ISA.RV64.Rel.Gen.checkWithU isa (decArithWith (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
+  NoCompiler.Rel.Gen.checkWithU isa (decArithWith (refutesV X.table)) preservedRegs cL DL eL cR DR eR X
 
 /-- The entry condition with the cuts' unary facts holding on the runs. -/
 def PreU (cL : Code) (DL : Dom) (cR : Code) (DR : Dom) (eR : Word) (X : Rel.Cert) (s : Arm64.State) :
     Prop :=
-  Pre X s ∧ NoCompiler.ISA.RV64.Rel.Gen.UniFromG (M := mach) X cL DL cR DR s (s.setPC eR)
+  Pre X s ∧ NoCompiler.Rel.Gen.UniFromG (M := mach) X cL DL cR DR s (s.setPC eR)
 
 theorem checkWithU_sound' {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {cL cR : Code}
     {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
-    (h : NoCompiler.ISA.RV64.Rel.Gen.checkWithU isa dec preservedRegs cL DL eL cR DR eR X = true) :
+    (h : NoCompiler.Rel.Gen.checkWithU isa dec preservedRegs cL DL eL cR DR eR X = true) :
     PartialEquiv cL DL eL cR DR eR (PreU cL DL cR DR eR X) (obsOf X) := by
   intro s sL sR ⟨hpc, hent, hpre, huni⟩ hrL hrR
   apply final_eq
   have e : mach.reg s isa.ra = reg s Reg.x30 := regN_reg s Reg.x30
-  exact NoCompiler.ISA.RV64.Rel.Gen.checkWithU_sound (M := mach) sym_sound hdec h s sL sR hpc hent.live
+  exact NoCompiler.Rel.Gen.checkWithU_sound (M := mach) sym_sound hdec h s sL sR hpc hent.live
     (e ▸ hent.retL) (e ▸ hent.retR) (e ▸ hent.retAligned) hpre huni hrL hrR trivial trivial
 
 theorem checkU_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Rel.Cert}
@@ -498,19 +498,19 @@ theorem viewAt_some {f : Fn} {pc : Word} {V : TyView} (h : viewAt f pc = some V)
 
 /-- Find the linked function whose code extent contains the current PC. -/
 def linkedOwner (fs : List Fn) (pc : Word) : Option Fn :=
-  TyView.ownerAt (fun f p => Shared.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
+  TyView.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs pc
 
 theorem linkedOwner_spec {fs : List Fn} {pc : Word} {f : Fn}
     (lookup : linkedOwner fs pc = some f) :
-    f ∈ fs ∧ Shared.Dom.mem [(f.entry, 4 * f.size)] pc :=
+    f ∈ fs ∧ Machine.Dom.mem [(f.entry, 4 * f.size)] pc :=
   TyView.ownerAt_some lookup
 
 theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
     (lookup : linkedOwner fs pc = some g) (member : f ∈ fs)
-    (inside : Shared.Dom.mem [(f.entry, 4 * f.size)] pc)
+    (inside : Machine.Dom.mem [(f.entry, 4 * f.size)] pc)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] p →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] p) : f = g :=
+      Machine.Dom.mem [(a.entry, 4 * a.size)] p →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] p) : f = g :=
   TyView.ownerAt_agrees lookup member inside disjoint
 
 /-- Linked views keep point facts but omit bindings to the root entry registers. -/
@@ -525,7 +525,7 @@ theorem points_of_linked {c : Code} {D : Dom} {T : TokEnv} {s0 : Arm64.State}
       u.status = .Running → ∀ f, owner u.pc = some f →
         ∃ frame : PointFrame, frame.fn = f ∧ frame.atPoint T u ∧
           f.structOk = true ∧ Sig.Pre f.sig T frame.parameters frame.loans frame.entryState) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt owner) c D s0 w := by
+    NoCompiler.Rel.Gen.PointsHold (M := mach) (linkedViewAt owner) c D s0 w := by
   intro u steps live V hv
   change linkedViewAt owner u.pc = some V at hv
   obtain ⟨f, original, ho, hview, rfl⟩ := TyView.linkedView_some hv
@@ -541,9 +541,9 @@ theorem points_of_linked {c : Code} {D : Dom} {T : TokEnv} {s0 : Arm64.State}
   rw [hS] at hS'
   cases hS'
   obtain ⟨-, -, hn, -⟩ := structOk_spec checked
-  have h := tyView_holds (h' := NoCompiler.ISA.RV64.Rel.Gen.regN (M := mach) u)
+  have h := tyView_holds (h' := NoCompiler.Rel.Gen.regN (M := mach) u)
     (fun r => regN_val frame.entryState r)
-    (fun r => by simp only [NoCompiler.ISA.RV64.Rel.Gen.regN, mach, r.isLt, ite_true]; exact regN_val u r)
+    (fun r => by simp only [NoCompiler.Rel.Gen.regN, mach, r.isLt, ite_true]; exact regN_val u r)
     hn pre.2.1 holds
   exact ⟨ι, h.withoutEntry⟩
 
@@ -563,7 +563,7 @@ theorem points_of_linked_dispatch {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (inDomain : ∀ {pc g}, owner pc = some g → D.mem pc)
     (agrees : ∀ {a stack u g}, a.atPoint T u → suspended a stack → owner u.pc = some g →
       a.fn = g ∧ g.structOk = true ∧ Sig.Pre g.sig T a.parameters a.loans a.entryState) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt owner) c D s0 w := by
+    NoCompiler.Rel.Gen.PointsHold (M := mach) (linkedViewAt owner) c D s0 w := by
   apply points_of_linked (T := T)
   intro u steps live g lookup
   obtain ⟨frame, stack, point, pending⟩ :=
@@ -582,13 +582,13 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (dispatch : ∀ {a stack s t}, InD D s → A64.Step c Perm.top s t →
       a.atPoint T s → suspended a stack → InD D t →
       ∃ b next, Generic.FrameMove resume a t stack b next ∧ b.atPoint T t ∧ suspended b next)
-    (covers : ∀ g ∈ fs, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ fs, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ fs, ∀ b ∈ fs, a ≠ b → ∀ p,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] p →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] p)
+      Machine.Dom.mem [(a.entry, 4 * a.size)] p →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] p)
     (valid : ∀ {a stack}, suspended a stack → a.fn ∈ fs ∧ a.fn.structOk = true ∧
       Sig.Pre a.fn.sig T a.parameters a.loans a.entryState) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner fs)) c D s0 w := by
+    NoCompiler.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner fs)) c D s0 w := by
   apply points_of_linked_dispatch checked entry pre initial dispatch
   · intro pc g lookup
     obtain ⟨member, inside⟩ := linkedOwner_spec lookup
@@ -596,7 +596,7 @@ theorem points_of_linked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
   · intro a stack u g point pending lookup
     obtain ⟨member, structureOk, pre⟩ := valid pending
     obtain ⟨_, hk, hpc, _⟩ := point
-    have inside : Shared.Dom.mem [(a.fn.entry, 4 * a.fn.size)] u.pc := by
+    have inside : Machine.Dom.mem [(a.fn.entry, 4 * a.fn.size)] u.pc := by
       rw [hpc]
       exact pcOf_mem structureOk hk
     have h := linkedOwner_agrees lookup member inside disjoint
@@ -611,11 +611,11 @@ theorem points_of_checked_table {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (mapped : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
     (bodies : ∀ g d, (g, d) ∈ table → g.check c = true)
     (links : ∀ g d, (g, d) ∈ table → g.CalleesWith c d T (linkedTarget table))
-    (covers : ∀ g ∈ table.map Prod.fst, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ table.map Prod.fst, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ table.map Prod.fst, ∀ b ∈ table.map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] pc →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] pc) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner (table.map Prod.fst))) c D s0 w := by
+      Machine.Dom.mem [(a.entry, 4 * a.size)] pc →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
+    NoCompiler.Rel.Gen.PointsHold (M := mach) (linkedViewAt (linkedOwner (table.map Prod.fst))) c D s0 w := by
   apply points_of_linked_table (suspended := fun a stack => a.Ready T table ∧ PointStack T table D a stack)
     (resume := fun _ caller u => caller.atPoint T u) (bodies f D member) entry pre
   · exact ⟨⟨member, entry, pre, mapped⟩, .root fun _ h => h.1⟩
@@ -636,12 +636,12 @@ theorem points_of_closed_program {f : Fn} {c : Code} {D : Dom} {T : TokEnv}
     (member : (f, D) ∈ Prog.frameTable [] fs) (entry : Entry D f.entry s0)
     (pre : Sig.Pre f.sig T ιp F s0)
     (mapped : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem)
-    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Shared.Dom.sub [(g.entry, 4 * g.size)] D)
+    (covers : ∀ g ∈ (Prog.frameTable [] fs).map Prod.fst, Machine.Dom.sub [(g.entry, 4 * g.size)] D)
     (disjoint : ∀ a ∈ (Prog.frameTable [] fs).map Prod.fst,
       ∀ b ∈ (Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
-      Shared.Dom.mem [(a.entry, 4 * a.size)] pc →
-      ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] pc) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach)
+      Machine.Dom.mem [(a.entry, 4 * a.size)] pc →
+      ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
+    NoCompiler.Rel.Gen.PointsHold (M := mach)
       (linkedViewAt (linkedOwner ((Prog.frameTable [] fs).map Prod.fst))) c D s0 w := by
   obtain ⟨bodies, links⟩ := Prog.closed_frameTable_sound (T := T) checked
   exact points_of_checked_table member entry pre mapped bodies links covers disjoint
@@ -653,7 +653,7 @@ theorem points_of_typed {f : Fn} {c : Code} (hok : typedLeafOk f c = true) {T : 
     (hpre : Sig.Pre f.sig T ιp F s0)
     (hmap : Mapped ((Sig.spec f.sig T).perm (ιp, F) s0) s0.mem) {w : Nat → Word}
     (hw : ∀ r : NoCompiler.Reg, w r.val = A64.reg s0 r) :
-    NoCompiler.ISA.RV64.Rel.Gen.PointsHold (M := mach) (viewAt f) c [(f.entry, 4 * f.size)] s0 w := by
+    NoCompiler.Rel.Gen.PointsHold (M := mach) (viewAt f) c [(f.entry, 4 * f.size)] s0 w := by
   simp only [typedLeafOk, Bool.and_eq_true, Bool.not_eq_true'] at hok
   obtain ⟨⟨hc, hleaf⟩, -⟩ := hok
   intro u hs hlive V hv
@@ -663,8 +663,8 @@ theorem points_of_typed {f : Fn} {c : Code} (hok : typedLeafOk f c = true) {T : 
   obtain ⟨S', ι, hS', hH⟩ := A64.reach_at hc hleaf he hpre hmap hs hlive hk hpk.symm
   rw [hS] at hS'; cases hS'
   obtain ⟨-, -, hn, -⟩ := structOk_spec hst
-  exact ⟨ι, tyView_holds (h' := NoCompiler.ISA.RV64.Rel.Gen.regN (M := mach) u) hw
-    (fun r => by simp only [NoCompiler.ISA.RV64.Rel.Gen.regN, mach, r.isLt, ite_true]; exact regN_val u r) hn hpre.2.1 hH⟩
+  exact ⟨ι, tyView_holds (h' := NoCompiler.Rel.Gen.regN (M := mach) u) hw
+    (fun r => by simp only [NoCompiler.Rel.Gen.regN, mach, r.isLt, ite_true]; exact regN_val u r) hn hpre.2.1 hH⟩
 
 /-- **The cuts' unary facts from the two typed functions** (`UniFromG`, what `checkU_sound`
     assumes), when both are typed leaf functions and `uniOkWith` checked the facts. -/
@@ -676,9 +676,9 @@ theorem uniFrom_of_typed {fL fR : Fn} {cL cR : Code} {X : Rel.Cert}
     (heR : Entry [(fR.entry, 4 * fR.size)] fR.entry (s.setPC fR.entry))
     (hpR : (Sig.spec fR.sig T).pre b (s.setPC fR.entry))
     (hmR : Mapped ((Sig.spec fR.sig T).perm b (s.setPC fR.entry)) (s.setPC fR.entry).mem) :
-    NoCompiler.ISA.RV64.Rel.Gen.UniFromG (M := mach) X cL [(fL.entry, 4 * fL.size)] cR [(fR.entry, 4 * fR.size)] s
+    NoCompiler.Rel.Gen.UniFromG (M := mach) X cL [(fL.entry, 4 * fL.size)] cR [(fR.entry, 4 * fR.size)] s
       (s.setPC fR.entry) :=
-  NoCompiler.ISA.RV64.Rel.Gen.uniFromG_of_points (points_of_typed hL heL hpL hmL (fun r => regN_val s r))
+  NoCompiler.Rel.Gen.uniFromG_of_points (points_of_typed hL heL hpL hmL (fun r => regN_val s r))
     (points_of_typed hR heR hpR hmR (fun r => regN_val s r)) hu
 
 /-- **Total equivalence with the cuts' unary facts from the types** (`equiv_of_sig` for

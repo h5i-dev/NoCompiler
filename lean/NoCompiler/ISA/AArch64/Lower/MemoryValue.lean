@@ -1,17 +1,17 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
-def accessSize (size : Arm64.MemWidth) (signed : Bool := false) : Shared.Access :=
+def accessSize (size : Arm64.MemWidth) (signed : Bool := false) : Machine.Access :=
   { bytes := size.bytes, signed := signed }
 
 theorem loadVal_readSized (m : Arm64.Memory) (a : Word) (size : Arm64.MemWidth) (signed : Bool) :
-    Shared.loadVal (A64.Rel.view m) (accessSize size signed) a = m.readSized size signed a := by
+    Machine.loadVal (A64.Rel.view m) (accessSize size signed) a = m.readSized size signed a := by
   cases size <;> cases signed <;>
-    simp only [Shared.loadVal, accessSize, Arm64.Memory.readSized, Arm64.MemWidth.bytes,
+    simp only [Machine.loadVal, accessSize, Arm64.Memory.readSized, Arm64.MemWidth.bytes,
       A64.Rel.readLE_view1, A64.Rel.readLE_view2, A64.Rel.readLE_view4, A64.Rel.readLE_view8,
       ↓reduceIte, Bool.false_eq_true, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.signExtend_eq] <;> rfl
 

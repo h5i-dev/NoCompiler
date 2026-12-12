@@ -32,7 +32,7 @@ theorem random_profile (candidate : Bool) :
   have write : randomWriteOK candidate s = true := congrArg Prod.snd facts
   obtain ⟨r, member, fits⟩ := List.any_eq_true.mp write
   exact ⟨s, found, congrArg Prod.fst facts,
-    Shared.Perm.canWrite_of_covers member (of_decide_eq_true fits)⟩
+    Machine.Perm.canWrite_of_covers member (of_decide_eq_true fits)⟩
 
 #print axioms random_profile
 

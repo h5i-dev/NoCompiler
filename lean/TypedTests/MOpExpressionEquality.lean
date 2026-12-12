@@ -1,6 +1,6 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 private def nestedGuard (reg : Bool) (width : Nat) : CExp 32 Bool :=
   .and (.eq (.zext width (.reg reg)) (.lit 1)) (.not (.flag .z))

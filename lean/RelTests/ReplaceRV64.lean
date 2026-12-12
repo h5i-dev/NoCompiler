@@ -33,7 +33,7 @@ def Inv (l r : State) : Prop := Agree l r ∧ Good l
 
 theorem mem_main {p : Word} (h : (p - 0x11120).toNat < 20) : DLall.mem p ∧ DRall.mem p := by
   constructor <;>
-    simp only [Shared.Dom.mem, DLall, DRall, List.any_cons, decide_eq_true h, Bool.true_or]
+    simp only [Machine.Dom.mem, DLall, DRall, List.any_cons, decide_eq_true h, Bool.true_or]
 
 theorem inv_dom {l r : State} (inv : Inv l r) : inL l ↔ inR r := by
   obtain ⟨ag, g⟩ := inv
@@ -87,7 +87,7 @@ theorem agree_of_obs {X : Cert} (ho : outsAllB X = true) (hz : X.zone = 0) {l r 
   refine ⟨hp, ?_, ht, he, fun x => ?_⟩
   · funext x
     apply hm x
-    · simp [Spec.stackRegion, Shared.Region.mem, Cert.obs, hz]
+    · simp [Spec.stackRegion, Machine.Region.mem, Cert.obs, hz]
     · rw [ag.mem]
   · have := List.all_eq_true.mp ho x (List.mem_finRange x)
     simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at this
@@ -103,11 +103,11 @@ theorem region_seg {fL fR : Typed.Fn} {X : Cert} (T : Typed.TokEnv) {ret : Word}
     (hu : X.uniOkWith fL fR = true) (hw : sigWeaker fL.sig fR.sig = true)
     (hmf : fR.sig.memFree = true) (hsig : sigOkB fL.sig = true) (ho : outsAllB X = true)
     (hz : X.zone = 0) (heR : fR.entry = fL.entry)
-    (hin0 : Shared.Dom.mem [(fL.entry, 4 * fL.size)] fL.entry)
+    (hin0 : Machine.Dom.mem [(fL.entry, 4 * fL.size)] fL.entry)
     (subL : ∀ u, inDom [(fL.entry, 4 * fL.size)] u → inL u)
     (subR : ∀ u, inDom [(fR.entry, 4 * fR.size)] u → inR u)
-    (hretL : ¬ Shared.Dom.mem [(fL.entry, 4 * fL.size)] ret)
-    (hretR : ¬ Shared.Dom.mem [(fR.entry, 4 * fR.size)] ret) (hretA : aligned ret 4)
+    (hretL : ¬ Machine.Dom.mem [(fL.entry, 4 * fL.size)] ret)
+    (hretR : ¬ Machine.Dom.mem [(fR.entry, 4 * fR.size)] ret) (hretA : aligned ret 4)
     (hretOk : okPc ret) (hretF : ret ≠ eF) (hretG : ret ≠ eG)
     {l r : State} (inv : Inv l r) (hpc : l.pc = fL.entry) (hra : l.reg 1 = ret) (hin : inL l) :
     ∃ DL DR : State → Prop, DL l ∧ (∀ u, DL u → inL u) ∧ (∀ u, DR u → inR u) ∧
@@ -281,20 +281,20 @@ theorem sub_dom {e : Word} {n : Nat} {D : Dom} (h : ∀ p, (p - e).toNat < n →
     ∀ u, inDom [(e, n)] u → inDom D u := by
   intro u ⟨hm, hx⟩
   refine ⟨h _ ?_, hx⟩
-  simpa [Shared.Dom.mem] using hm
+  simpa [Machine.Dom.mem] using hm
 
 theorem subFL : ∀ u, inDom [(F.fnL.entry, 4 * F.fnL.size)] u → inL u := by
   rw [dFL]; exact sub_dom fun p h => by
-    unfold eF at h; simp only [Shared.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eF at h; simp only [Machine.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subFR : ∀ u, inDom [(F.fnR.entry, 4 * F.fnR.size)] u → inR u := by
   rw [dFR]; exact sub_dom fun p h => by
-    unfold eF at h; simp only [Shared.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eF at h; simp only [Machine.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subGL : ∀ u, inDom [(G.fnL.entry, 4 * G.fnL.size)] u → inL u := by
   rw [dGL]; exact sub_dom fun p h => by
-    unfold eG at h; simp only [Shared.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eG at h; simp only [Machine.Dom.mem, DLall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 theorem subGR : ∀ u, inDom [(G.fnR.entry, 4 * G.fnR.size)] u → inR u := by
   rw [dGR]; exact sub_dom fun p h => by
-    unfold eG at h; simp only [Shared.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
+    unfold eG at h; simp only [Machine.Dom.mem, DRall, List.any_cons, decide_eq_true h, Bool.or_true, Bool.true_or]
 
 theorem segF {l r : State} (inv : Inv l r) (hpc : l.pc = eF) (hra : l.reg 1 = M2) (hin : inL l) :
     ∃ DL DR : State → Prop, DL l ∧ (∀ u, DL u → inL u) ∧ (∀ u, DR u → inR u) ∧

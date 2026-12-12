@@ -28,7 +28,7 @@ abbrev Dch : Dom := Dc ++ Dq
 
 theorem dc_dq_disj (pc : Word) (h : Dc.mem pc) : ¬ Dq.mem pc := by
   rw [show Dq = [(0x8dbf4, 140)] from Person.L4Fast.region_eq]
-  simp only [Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+  simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
     decide_eq_true_eq] at h ⊢
   bv_omega
 
@@ -81,7 +81,7 @@ theorem conv_hot_imageW (E : SysEnv) (s0 r0 : RV64Mixed.State) (Z : Word → Pro
       Core.CondTotalRefine (stepM E imgL) (stepM E imgR) (inP fullDom) (inP fullDom)
         (InvMW E imgL fullDom s0 Z K S gs) s0 r0 := by
   have hmissD : ∀ D : Dom, MissHypM E imgL fullDom s0 D Z := fun _ l hr hl _ =>
-    hmiss l hr hl (by simp [Shared.Dom.mem])
+    hmiss l hr hl (by simp [Machine.Dom.mem])
   have hecall : ∀ pc, imgL.fetch pc = some (.ordinary, 0x00000073) →
       imgL.fetch pc = imgR.fetch pc := fun pc hf =>
     fetch_out pc fun hD => by have := hno pc hD; simp [noEcall, hf] at this

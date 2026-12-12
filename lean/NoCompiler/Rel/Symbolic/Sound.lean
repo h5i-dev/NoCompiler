@@ -47,7 +47,7 @@ theorem inZone_sound (ρ : Env) {z : Nat} {a : Tm} {w : Nat} (h : inZone z a w =
     simp only [LinW.eval_sub, lin_eval, Tm.W_var] at hk'
     simp only [decide_eq_true_eq] at h
     obtain ⟨h1, h2, h3⟩ := h
-    unfold zoneRegion Shared.Region.mem
+    unfold zoneRegion Machine.Region.mem
     simp only
     have hd : (-k).toNat < 2 ^ 64 := (-k).isLt
     have ea : a.W ρ = ρ.w 2 - BitVec.ofNat 64 (-k).toNat := by
@@ -196,7 +196,7 @@ theorem zoneMemN_M {z : Nat} {base : Tm} {ρ : Env} {tm : Word → Byte} (hz : z
     have hv : ((Tm.var (zoneVar + n)).W ρ).toNat =
         readLE tm (ρ.w 2 - BitVec.ofNat 64 z + BitVec.ofNat 64 (8 * n)) 8 := by
       rw [Tm.W_var, hw, BitVec.toNat_ofNat]
-      exact Nat.mod_eq_of_lt (Shared.readLE_lt _ _ 8)
+      exact Nat.mod_eq_of_lt (Machine.readLE_lt _ _ 8)
     simp only [zoneMemN, Tm.M_st, ha, hv]
     generalize hlo : ρ.w 2 - BitVec.ofNat 64 z = lo at *
     by_cases hx : (x - (lo + BitVec.ofNat 64 (8 * n))).toNat < 8

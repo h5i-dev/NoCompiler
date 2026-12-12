@@ -85,7 +85,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
     cases right <;> exact ⟨by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · change Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
-    simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Shared.CapW.Separated,
+    simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Typed.CapW.Separated,
       Logic.Constr.holds, Logic.Constr.eval]
   · intro x writable
     have noWrites : ((Sig32.spec leaf.sig T).perm args (arrived right)).wr =
@@ -95,7 +95,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
     rw [noWrites] at member
     have eq := List.mem_singleton.mp member
     subst r
-    simp [Armv7em.Spec.stackRegion, Shared.Region.mem] at hx
+    simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hx
 
 private theorem entryRelation (T : TokEnv32) :
     RelatedEntry (M := Armv7em.Rel.mach Profile.base) certificate.cert certificate.shared
@@ -106,8 +106,8 @@ private theorem entryRelation (T : TokEnv32) :
   · exact (ready T true).entry.itClear
   · intro reg mem
     have eqs : certificate.shared.all (fun r => decide
-      (NoCompiler.ISA.RV64.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived true) r =
-        NoCompiler.ISA.RV64.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived false) r)) = true :=
+      (NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived true) r =
+        NoCompiler.Rel.Gen.regN (M := Armv7em.Rel.mach Profile.base) (arrived false) r)) = true :=
       by decide +kernel
     exact of_decide_eq_true (List.all_eq_true.mp eqs reg mem)
   · intro common
@@ -123,7 +123,7 @@ theorem typed_l4 (T : TokEnv32) :
     (∃ r, Armv7em.HwRun Profile.base leafBody (arrived true) r ∧ ¬ Armv7em.InD leafBody r) ∧
     ∀ r, Armv7em.HwRun Profile.base leafBody (arrived true) r → ¬ Armv7em.InD leafBody r →
       ∃ l, Armv7em.HwRun Profile.base leafBody (arrived false) l ∧ ¬ Armv7em.InD leafBody l ∧
-        NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach Profile.base) Armv7em.Rel.keepRegs
+        NoCompiler.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach Profile.base) Armv7em.Rel.keepRegs
           (Armv7em.Rel.isa Profile.base) relation.outs relation.zone (arrived false) l r
           ((Armv7em.Rel.mach Profile.base).mem (arrived true)) :=
   certificate.sound (ready T false) (ready T true) (entryRelation T) (by

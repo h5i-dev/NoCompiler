@@ -32,7 +32,7 @@ theorem rq : ∀ pc, (regionDL fnL []).mem pc → noEcall imgL.fetch (pc - 4) = 
 theorem conv : ∀ pc, Dc.mem pc → noEcall imgL.fetch (pc - 4) = true := by
   intro pc hm
   rw [Person.Program.Original.fetchL]
-  have h : Shared.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Shared.Dom 64) pc := hm
+  have h : Machine.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Machine.Dom 64) pc := hm
   rcases NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append.mp h with h | h
   · refine scan2_region (len := 4) jump_scan (by decide) (by decide) (fun _ => noEcall_odd) (pc - 4) ?_
     rw [dom_mem_single] at h ⊢

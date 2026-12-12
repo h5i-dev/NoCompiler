@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Replacement.Context
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
-
 /-!
 # The context check with known values at the loads
 
@@ -13,7 +11,7 @@ With it the kernel decides H-miss at the loads whose base register holds an `adr
 premise would remove it).
 -/
 namespace NoCompiler.Rel.Replacement.Ctx.K
-open NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.Ctx
+open NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Rel.Replacement.Ctx NoCompiler.Logic
 
 variable {w : Nat} {L : IsaLowering w}
 attribute [local instance] IsaLowering.decR

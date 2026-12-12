@@ -14,7 +14,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 def eqT (a b : Tm) : Tm := .br .beq a b
 
 /-- The zone: `z` bytes below `sp` and `zh` bytes from `sp` up (a frame's slots). -/
-def zoneR (sp : Word) (z zh : Nat) : Shared.Region 64 := ⟨sp - BitVec.ofNat 64 z, z + zh⟩
+def zoneR (sp : Word) (z zh : Nat) : Machine.Region 64 := ⟨sp - BitVec.ofNat 64 z, z + zh⟩
 
 /-- The `w` bytes at `a` are in the zone: below `sp` (`Gen.inZone`) or in `[sp, sp + zh)`. -/
 def inZoneH {Img DomT : Type} (I : Isa Img DomT) (z zh : Nat) (a : Tm) (w : Nat) : Bool :=
@@ -25,7 +25,7 @@ def inZoneH {Img DomT : Type} (I : Isa Img DomT) (z zh : Nat) (a : Tm) (w : Nat)
 
 theorem zoneR_mono {sp x : Word} {z zh z' zh' : Nat} (h1 : z' ≤ z) (h2 : zh' ≤ zh)
     (h3 : z + zh < 2 ^ 64) (hx : (zoneR sp z' zh').mem x) : (zoneR sp z zh).mem x := by
-  unfold zoneR Shared.Region.mem at *
+  unfold zoneR Machine.Region.mem at *
   simp only at *
   have e : x - (sp - BitVec.ofNat 64 z) = (x - (sp - BitVec.ofNat 64 z')) + BitVec.ofNat 64 (z - z') := by
     have : BitVec.ofNat 64 z = BitVec.ofNat 64 z' + BitVec.ofNat 64 (z - z') := by
@@ -41,8 +41,8 @@ theorem inZoneH_sound {Img DomT : Type} (I : Isa Img DomT) (ρ : Env) {z zh : Na
   unfold inZoneH at h
   rcases Bool.or_eq_true_iff.1 h with h | h
   · have := Gen.inZone_sound I ρ h hx
-    unfold zoneRegion Shared.Region.mem at this
-    unfold zoneR Shared.Region.mem
+    unfold zoneRegion Machine.Region.mem at this
+    unfold zoneR Machine.Region.mem
     simp only at this ⊢
     omega
   · split at h
@@ -51,7 +51,7 @@ theorem inZoneH_sound {Img DomT : Type} (I : Isa Img DomT) (ρ : Env) {z zh : Na
       simp only [LinW.eval_sub, lin_eval, Tm.W_var] at hk'
       simp only [decide_eq_true_eq] at h
       obtain ⟨h1, h2⟩ := h
-      unfold zoneR Shared.Region.mem
+      unfold zoneR Machine.Region.mem
       simp only
       have ea : a.W ρ = ρ.w I.sp + k := by bv_omega
       rw [ea] at hx
