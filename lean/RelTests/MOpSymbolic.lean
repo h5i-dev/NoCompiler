@@ -1,6 +1,6 @@
-import NoCompiler.Generic.Rel
+import NoCompiler.Rel.Checker.Gen.MicroOp
 
-open NoCompiler.Generic.Rel NoCompiler.Shared
+open NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Shared
 
 private def symbolic : Symbolic 4 Unit Empty Bool Nat where
   step q
@@ -32,5 +32,5 @@ example : symbolic.runWithin select 5 2 true nested 0 = .fork true 5 7 := rfl
 example : symbolic.runWithin select 5 1 true nested 0 = .stuck := rfl
 example : symbolic.runWithin (fun _ _ _ => none) 5 2 true nested 0 = .stuck := rfl
 
-#print axioms NoCompiler.Generic.Rel.Symbolic.runWithin_sound
-#print axioms NoCompiler.Generic.Rel.symWithin_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.Symbolic.runWithin_sound
+#print axioms NoCompiler.Rel.Symbolic.MicroOp.symWithin_sound

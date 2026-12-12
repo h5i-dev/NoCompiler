@@ -1,5 +1,5 @@
 import NoCompiler.ISA.AArch64.Rel.Lowered
-import NoCompiler.Generic.Rel.Entries
+import NoCompiler.Rel.Replacement.Checker.RelatedEntries
 import NoCompiler.ISA.AArch64.Rel.Spec
 import NoCompiler.ISA.AArch64.Typed.Sem
 import NoCompiler.ISA.AArch64.Ext.Lemmas
@@ -127,20 +127,20 @@ theorem checkV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
 /-- Check independent entries that agree on the specified registers. -/
 def checkRelatedV (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word)
     (X : Cert) (shared : List Nat) : Bool :=
-  Generic.Rel.checkRelated isa (decArithWith (refutesV X.table)) preservedRegs
+  NoCompiler.Rel.Gen.checkRelated isa (decArithWith (refutesV X.table)) preservedRegs
     cL DL eL cR DR eR X shared
 
 theorem checkRelatedV_sound {cL cR : Code} {DL DR : Dom} {eL eR : Word} {X : Cert}
     {shared : List Nat} {s t l r : Arm64.State}
     (checked : checkRelatedV cL DL eL cR DR eR X shared = true) (table : TableOk X.table)
     (pc : s.pc = eL) (live : s.status = .Running)
-    (entry : Generic.Rel.RelatedEntry (M := mach) X shared eR s t)
+    (entry : NoCompiler.Rel.Gen.RelatedEntry (M := mach) X shared eR s t)
     (retL : ¬ DL.mem (regN s 30)) (retR : ¬ DR.mem (regN s 30))
     (retAligned : aligned (regN s 30) 4)
-    (pre : ∀ fact ∈ X.pre, fact.B (Generic.Rel.relatedEnv (M := mach) X s t) = true)
+    (pre : ∀ fact ∈ X.pre, fact.B (NoCompiler.Rel.Gen.relatedEnv (M := mach) X s t) = true)
     (runL : Run cL DL s l) (runR : Run cR DR t r) :
     Rel.Gen.FinalFrom (M := mach) preservedRegs isa X.outs X.zone s l r (A64.mem t) :=
-  Generic.Rel.checkRelated_sound sym_sound (decArithWith_sound (refutesV_sound table)) checked
+  NoCompiler.Rel.Gen.checkRelated_sound sym_sound (decArithWith_sound (refutesV_sound table)) checked
     pc live trivial entry retL retR retAligned pre runL runR
 
 /-! ## With the unary guarantees -/

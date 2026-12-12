@@ -1,3 +1,5 @@
+import NoCompiler.Machine.Word64
+
 /-
 nocompiler instruction set: RV64IM + Zba + Zbb in user mode, without the C
 extension (docs/README.md), as an abstract syntax with a decoder from the
@@ -15,12 +17,10 @@ FENCE.I, EBREAK, the A, F, D and V extensions, and every reserved encoding.
 -/
 namespace NoCompiler
 
-abbrev Word := BitVec 64
-abbrev Byte := BitVec 8
+/-! `Word`, `Byte`, `Reg` and the operation enums (`BrOp` … `UOp`) are the shared 64-bit
+    vocabulary of `isa/shared/NoCompiler/Machine/Word64.lean`. -/
 
-/-- An integer register index, x0 to x31. -/
-abbrev Reg := Fin 32
-
+-- RV64 ABI register names.
 namespace Reg
 abbrev zero : Reg := 0
 abbrev ra : Reg := 1
@@ -42,50 +42,6 @@ abbrev a6 : Reg := 16
 abbrev a7 : Reg := 17
 abbrev t3 : Reg := 28
 end Reg
-
-inductive BrOp | beq | bne | blt | bge | bltu | bgeu
-  deriving DecidableEq, Repr
-
-inductive LdOp | lb | lh | lw | ld | lbu | lhu | lwu
-  deriving DecidableEq, Repr
-
-inductive StOp | sb | sh | sw | sd
-  deriving DecidableEq, Repr
-
-/-- Register-immediate operations with a 12-bit immediate. -/
-inductive IOp | addi | slti | sltiu | xori | ori | andi
-  deriving DecidableEq, Repr
-
-/-- Shifts and rotates by a 6-bit immediate (RV64), plus Zba `slli.uw`. -/
-inductive ShOp | slli | srli | srai | rori | slliuw
-  deriving DecidableEq, Repr
-
-/-- 32-bit shifts and rotates by a 5-bit immediate. -/
-inductive ShWOp | slliw | srliw | sraiw | roriw
-  deriving DecidableEq, Repr
-
-/-- Register-register operations on 64 bits: base, M, Zba and Zbb. -/
-inductive ROp
-  | add | sub | sll | slt | sltu | xor | srl | sra | or | and
-  | mul | mulh | mulhsu | mulhu | div | divu | rem | remu
-  | sh1add | sh2add | sh3add
-  | andn | orn | xnor | max | maxu | min | minu | rol | ror
-  deriving DecidableEq, Repr
-
-/-- Register-register operations on the low 32 bits, sign-extended result
-    (except the Zba `.uw` forms, which zero-extend their first operand). -/
-inductive RWOp
-  | addw | subw | sllw | srlw | sraw
-  | mulw | divw | divuw | remw | remuw
-  | adduw | sh1adduw | sh2adduw | sh3adduw
-  | rolw | rorw
-  deriving DecidableEq, Repr
-
-/-- One-operand Zbb operations. -/
-inductive UOp
-  | clz | ctz | cpop | clzw | ctzw | cpopw
-  | sextb | sexth | zexth | rev8 | orcb
-  deriving DecidableEq, Repr
 
 inductive Instr
   | lui (rd : Reg) (imm : BitVec 20)

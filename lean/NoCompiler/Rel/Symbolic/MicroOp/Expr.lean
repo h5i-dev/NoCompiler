@@ -5,7 +5,7 @@ import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 open NoCompiler.Logic
 
 /-! Translate width-polymorphic integer micro-expressions to Gen word terms. -/
-namespace NoCompiler.Generic.Rel
+namespace NoCompiler.Rel.Symbolic.MicroOp
 
 open Shared
 open NoCompiler.Rel (Tm Env nf)
@@ -454,4 +454,4 @@ theorem condition_sound {w : Nat} {R A : Type} (hw : w ≤ 64) {ρ : Env}
     rw [← ha hx, ← hb hy]
     cases x.B ρ <;> rfl
 
-end NoCompiler.Generic.Rel
+end NoCompiler.Rel.Symbolic.MicroOp

@@ -116,7 +116,7 @@ theorem checked_congr {f g : Word → Option (RV64Mixed.Width × BitVec 32)}
     simp only [checked, agree row (List.mem_cons_self ..),
       ih (fun r hr => agree r (.tail _ hr))]
 
-def symbolic (rows : List Row) (fuel : Nat) (entry : Side) : Generic.Rel.Result Tm Lowered.FlowState :=
+def symbolic (rows : List Row) (fuel : Nat) (entry : Side) : NoCompiler.Rel.Symbolic.MicroOp.Result Tm Lowered.FlowState :=
   (Lowered.flow (fun op m a => nf (.ld op m a))).run fuel false (operations rows) { side := entry }
 
 /-- Reuse the normal RV64 symbolic interpretation at either instruction width. -/
@@ -124,7 +124,7 @@ theorem symbolic_sound {rows : List Row} {fuel : Nat} {σ : Side} {ρ : Env} {s 
     {events : List (Ev 64)} (hrep : Gen.Rep Lowered.mach 1 ρ σ s)
     (hret : aligned (ρ.w 1) 4) (lowered : MOp.run sem (operations rows) (view s) = (.ok (view t), events)) :
     (symbolic rows fuel σ).covers (fun cond => cond.B ρ) (fun q => Lowered.Holds ρ q (view t)) :=
-  Generic.Rel.Symbolic.run_sound (Lowered.flow_sound (fun op m a => nf_eval ρ (.ld op m a)))
+  NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run_sound (Lowered.flow_sound (fun op m a => nf_eval ρ (.ld op m a)))
     fuel false (Lowered.holds_init hrep hret) lowered
 
 /-- A straight block has a concrete successor PC. The symbolic runner's
