@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+nocompiler-logic = { workspace = true }
+nocompiler-proof = { workspace = true }
 nocompiler-typed = { workspace = true }
 nocompiler-format = { workspace = true }
 nocompiler-types = { workspace = true }

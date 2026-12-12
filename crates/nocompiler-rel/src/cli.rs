@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use std::process::ExitCode;
 
 // Moved to `nocompiler_typed::toolchain`.
-pub(crate) use nocompiler_typed::toolchain::memory_limit;
+pub(crate) use nocompiler_proof::lean_runtime::memory_limit;
 
 pub(crate) const BAD_INPUT: u8 = 3;
 
@@ -148,13 +148,13 @@ fn provenance(l: &rules::Lemma) -> String {
 }
 
 /// The Lean project for `--lean-check`: `REL_LEAN_DIR`, else the one every Lean-backed command
-/// uses (`nocompiler_typed::prove::default_lean_dir`) when it is there, else a `lean/` above the
+/// uses (`nocompiler_proof::lean_dir::default_lean_dir`) when it is there, else a `lean/` above the
 /// binary or the working directory.
 pub(crate) fn lean_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("REL_LEAN_DIR") {
         return d.into();
     }
-    let default = nocompiler_typed::prove::default_lean_dir();
+    let default = nocompiler_proof::lean_dir::default_lean_dir();
     if default.join("lakefile.toml").exists() {
         return default;
     }

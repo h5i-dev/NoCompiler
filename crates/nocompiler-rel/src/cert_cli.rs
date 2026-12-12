@@ -17,9 +17,8 @@
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
-use nocompiler_typed::target::Target;
 
-use crate::certificate::{Isa, Labels, explain_text, format_certificate, parse_certificate};
+use crate::certificate::{Labels, Target, explain_text, format_certificate, parse_certificate};
 
 /// A side of a relational certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -195,15 +194,6 @@ pub struct ExploreArgs {
     exit_block: Option<usize>,
 }
 
-/// The certificate-text register names of a target.
-fn isa_of(t: Target) -> Isa {
-    match t {
-        Target::Riscv64 => Isa::Rv64,
-        Target::Aarch64 => Isa::A64,
-        Target::Thumb => Isa::Thumb,
-    }
-}
-
 fn read_labels(path: Option<&str>) -> Result<Option<Labels>, String> {
     path.map(|p| {
         let bytes = std::fs::read(p).map_err(|e| format!("{p}: {e}"))?;
@@ -245,8 +235,8 @@ impl CertCommand {
             Self::Relocate(args) => print(args.run()),
             Self::Refute(FileArgs { file }) => print(read(&file).and_then(|src| refute(&src))),
             Self::Queries(a) => print(read(&a.file).and_then(|src| {
-                let rows = crate::rowquery::rows_of(&src, &a.def)?;
-                let q = crate::rowquery::row_queries(&rows);
+                let rows = crate::symbolic::decision::rows_of(&src, &a.def)?;
+                let q = crate::symbolic::decision::row_queries(&rows);
                 if a.refute { refute(&q) } else { Ok(q) }
             })),
         }
@@ -255,7 +245,7 @@ impl CertCommand {
 
 /// `RowCert`s for `rowQueries` text; the rows without one are reported.
 fn refute(queries: &str) -> Result<String, String> {
-    let (lean, failed) = crate::cutplane::certify(queries)?;
+    let (lean, failed) = nocompiler_logic::integer::certificate::certify(queries)?;
     if !failed.is_empty() {
         eprintln!("refute: no certificate for rows {failed:?}");
     }
@@ -289,17 +279,20 @@ impl ConvertArgs {
     fn run(&self) -> Result<String, String> {
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
-        let isa = isa_of(self.target.unwrap_or(Target::Riscv64));
+        let target = self.target.unwrap_or(Target::Riscv64);
         match self.to {
-            Format::Text => format_certificate(&src, isa, left.as_ref(), right.as_ref()),
-            Format::Lean => parse_certificate(&src, isa, None, None, left.as_ref(), right.as_ref())
-                .map(|c| {
-                    std::iter::once(c.cert)
-                        .chain(c.reorders)
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                        + "\n"
-                }),
+            Format::Text => format_certificate(&src, target, left.as_ref(), right.as_ref()),
+            Format::Lean => {
+                parse_certificate(&src, target, None, None, left.as_ref(), right.as_ref()).map(
+                    |c| {
+                        std::iter::once(c.cert)
+                            .chain(c.reorders)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                            + "\n"
+                    },
+                )
+            }
         }
     }
 }
@@ -315,7 +308,14 @@ impl ExploreArgs {
         }
         let src = read(&self.file)?;
         let (left, right) = self.labels.read()?;
-        let ct = parse_certificate(&src, Isa::Rv64, None, None, left.as_ref(), right.as_ref())?;
+        let ct = parse_certificate(
+            &src,
+            Target::Riscv64,
+            None,
+            None,
+            left.as_ref(),
+            right.as_ref(),
+        )?;
         let elf = &self.elf;
         let bytes = std::fs::read(elf).map_err(|e| format!("{elf}: {e}"))?;
         let t = nocompiler_rv::Text::of_elf_words(&bytes).map_err(|e| format!("{elf}: {e}"))?;
@@ -341,7 +341,7 @@ impl ExploreArgs {
                 let r2 = read_labels(self.exit_labels_right.as_deref())?;
                 let c2 = parse_certificate(
                     &read(f)?,
-                    Isa::Rv64,
+                    Target::Riscv64,
                     None,
                     None,
                     left.as_ref(),

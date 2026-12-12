@@ -250,7 +250,7 @@ pub fn link(args: LinkArgs) -> ExitCode {
             .lean_dir
             .clone()
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(crate::prove::default_lean_dir);
+            .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
         let lean_dir = dir.as_path();
         let result = crate::export::to_lean_linked(&checked, &image, &text, sizes.as_ref())
             .and_then(|m| crate::prove::certgen_text(lean_dir, &m))
@@ -258,10 +258,10 @@ pub fn link(args: LinkArgs) -> ExitCode {
                 if let Some(out) = &args.export_lean {
                     std::fs::write(out, &m).map_err(|e| format!("{out}: {e}"))?;
                 }
-                crate::prove::run_lean(lean_dir, &m, "prog_meets")
+                nocompiler_proof::axioms::run_lean(lean_dir, &m, "prog_meets")
             });
         match result {
-            Ok(ax) if crate::prove::accepted(&ax) => {
+            Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                 proved = true;
                 println!("prove: prog_meets (axioms: {})", ax.join(", "));
             }
@@ -497,7 +497,7 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
             let dir = lean_dir
                 .clone()
                 .map(std::path::PathBuf::from)
-                .unwrap_or_else(crate::prove::default_lean_dir);
+                .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
             let lean_dir = dir.as_path();
             let image = image.as_ref().expect("--prove requires --image");
             let partial = crate::export::partial_leaves(proof_program, &ck, &rep, image);
@@ -593,11 +593,11 @@ pub fn check_file(args: CheckArgs) -> ExitCode {
                     }
                 }
                 let attempt = match &proof_text {
-                    Ok(t) => crate::prove::run_lean(lean_dir, t, &theorem),
+                    Ok(t) => nocompiler_proof::axioms::run_lean(lean_dir, t, &theorem),
                     Err(e) => Err(e.clone()),
                 };
                 match attempt {
-                    Ok(ax) if crate::prove::accepted(&ax) => {
+                    Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                         record_proof("proved", None);
                         println!("prove: {theorem} (axioms: {})", ax.join(", "));
                         let order = crate::export::callee_first(proof_program, &rep);
@@ -678,7 +678,7 @@ pub(crate) fn check_thumb_lean(
     args: &CheckArgs,
     linked_program: bool,
 ) -> ExitCode {
-    use crate::lean_runtime::{self, Limits, Mode};
+    use nocompiler_proof::lean_runtime::{self, Limits, Mode};
     use std::fmt::Write as _;
 
     if args.certs && !args.prove {
@@ -795,7 +795,7 @@ pub(crate) fn check_thumb_lean(
         .lean_dir
         .clone()
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(crate::prove::default_lean_dir);
+        .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
 
     // Stage 1: evaluate `Fn.check` in Lean for every declared `Fn`.
     let mut eval_module = base_module.clone();
@@ -882,7 +882,7 @@ pub(crate) fn check_thumb_lean(
                 let tid = crate::export::lean_ident(name)
                     .trim_matches(['«', '»'])
                     .to_string();
-                let native = crate::prove::native_option_in();
+                let native = nocompiler_proof::axioms::native_option_in();
                 let _ = writeln!(
                     proof_module,
                     "{native}theorem chk_{tid} : {id}.check {prof} code = true := by nocompiler_check\n\n\
@@ -910,7 +910,11 @@ pub(crate) fn check_thumb_lean(
         };
         if args.prove && blocked.is_none() {
             let linked_proof = linked_program.then(|| {
-                crate::prove::run_lean(&dir, &proof_module, &format!("{module}.program_ok"))
+                nocompiler_proof::axioms::run_lean(
+                    &dir,
+                    &proof_module,
+                    &format!("{module}.program_ok"),
+                )
             });
             for (name, _) in &fn_defs {
                 let tid = crate::export::lean_ident(name)
@@ -921,11 +925,11 @@ pub(crate) fn check_thumb_lean(
                 } else {
                     format!("{module}.meets_{tid}")
                 };
-                let proof = linked_proof
-                    .clone()
-                    .unwrap_or_else(|| crate::prove::run_lean(&dir, &proof_module, &thm));
+                let proof = linked_proof.clone().unwrap_or_else(|| {
+                    nocompiler_proof::axioms::run_lean(&dir, &proof_module, &thm)
+                });
                 match proof {
-                    Ok(ax) if crate::prove::accepted(&ax) => {
+                    Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                         println!("prove: {thm} (axioms: {})", ax.join(", "));
                         proved.insert(
                             name.clone(),

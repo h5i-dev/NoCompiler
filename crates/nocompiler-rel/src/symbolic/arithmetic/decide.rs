@@ -3,8 +3,9 @@
 //! `refuteQueryX`).
 
 use super::norm::lin;
-use super::presburger::*;
-use super::term::*;
+use crate::symbolic::term::*;
+use nocompiler_logic::integer::constraint::*;
+use nocompiler_logic::integer::expression::IExpr;
 use num_bigint::BigInt;
 use std::collections::HashSet;
 use std::rc::Rc;

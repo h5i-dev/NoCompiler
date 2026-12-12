@@ -6,7 +6,8 @@ use crate::{
     llvm_ir::{self, Function, Instruction, Operand, Type},
     target::Target,
 };
-use nocompiler_typed::{asm::Func, isa::Reg, lin::Lin};
+use nocompiler_logic::integer::checked::lin::Lin;
+use nocompiler_typed::{asm::Func, isa::Reg};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serde_yaml_ng::Value;

@@ -10,9 +10,9 @@ use crate::{
     memory::{Region, Regions, Requirements},
     target::Target,
 };
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     isa::Reg,
-    lin::{Lin, Var},
     thumb::parse::{AddrMode, Func, Instr, ShiftKind},
 };
 use serde_json::json;

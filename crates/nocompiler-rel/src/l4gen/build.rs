@@ -23,7 +23,7 @@ pub(crate) fn generated_imports(dir: &Path) -> Vec<String> {
     out.into_iter().collect()
 }
 
-/// Build a generated L4 instance and audit its theorem (`nocompiler_typed::audit`): the proof
+/// Build a generated L4 instance and audit its theorem (`nocompiler_proof::audit`): the proof
 /// counts only when the build succeeds, the audit accepts the theorem in kernel mode (standard
 /// axioms only, the generated statement, no elaboration-changing hand-written module), and the
 /// input files are unchanged. Fail-closed: every other outcome is an error.
@@ -102,7 +102,7 @@ impl ProofBuild<'_> {
         let audit = nocompiler_proof::audit::run_audit(
             self.lean_dir,
             &spec,
-            nocompiler_typed::prove::AxiomPolicy::configured(),
+            nocompiler_proof::axioms::AxiomPolicy::configured(),
         );
         if let Some(r) = &audit.report {
             report["audit"] = serde_json::json!({

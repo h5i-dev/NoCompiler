@@ -16,13 +16,12 @@
 //! other code, the entry, a segment) is rejected.
 
 use crate::prove::{self, Side};
-use nocompiler_typed::lean_runtime::{self, Limits, Mode};
+use nocompiler_proof::lean_runtime::{self, Limits, Mode};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-// Moved to `nocompiler_typed::toolchain`.
-use nocompiler_typed::toolchain::{cstr, u16_le, u32_le};
+use nocompiler_core::reader::{cstr_lossy as cstr, u16_le, u32_le};
 
 const EM_RISCV: u16 = 243;
 const EM_AARCH64: u16 = 183;
@@ -474,7 +473,7 @@ fn section(l: &Image, r: &Image, equiv: &str, linux: bool, region: Option<(u64, 
     let thumb = l.machine == EM_ARM;
     let d = "NoCompiler.Deployment";
     // the binding checks: `native_decide` by default, `decide +kernel` under kernel-only
-    let dk = nocompiler_typed::prove::decide_tactic();
+    let dk = nocompiler_proof::axioms::decide_tactic();
     let bind_fn = if thumb { "thumbBind" } else { "rvBind" };
     let mut s = String::from("\n-- Level 2: the code images are what the ELF files deliver.\n");
     for (x, img) in [("L", l), ("R", r)] {
@@ -608,15 +607,15 @@ fn axioms(out: &str, theorem: &str) -> Option<Vec<String>> {
 /// axioms the mode accepts (kernel-only: the standard ones; native, the default: also the
 /// compiler's). Never `sorryAx` or a user axiom.
 fn kernel_axioms(axs: Option<&Vec<String>>) -> bool {
-    mode_axioms(axs, nocompiler_typed::prove::AxiomPolicy::configured())
+    mode_axioms(axs, nocompiler_proof::axioms::AxiomPolicy::configured())
 }
 
-fn mode_axioms(axs: Option<&Vec<String>>, policy: nocompiler_typed::prove::AxiomPolicy) -> bool {
+fn mode_axioms(axs: Option<&Vec<String>>, policy: nocompiler_proof::axioms::AxiomPolicy) -> bool {
     axs.is_some_and(|a| policy.accepts(a))
 }
 
 /// A user-supplied certificate module may not change how the checking file elaborates (no
-/// syntax, macro, elaborator, instance, alias or initializer: `nocompiler_typed::audit`).
+/// syntax, macro, elaborator, instance, alias or initializer: `nocompiler_proof::audit`).
 fn lint_certificate(module: &str, trusted: &[&str]) -> Result<(), String> {
     let spec = nocompiler_proof::audit::AuditSpec {
         imports: vec![module.to_owned()],
@@ -628,7 +627,7 @@ fn lint_certificate(module: &str, trusted: &[&str]) -> Result<(), String> {
     nocompiler_proof::audit::run_audit(
         &prove::lean_dir(),
         &spec,
-        nocompiler_typed::prove::AxiomPolicy::Kernel,
+        nocompiler_proof::axioms::AxiomPolicy::Kernel,
     )
     .verdict
     .map(|_| ())
@@ -692,9 +691,10 @@ pub(crate) fn verify_thumb_l4(
     };
     let proof = dir.join("Deployed.lean");
     let source = match module {
-        Some(module) => include_str!("deploy/thumb-certificate-l4.lean.in")
-            .replace("CERTIFICATE_MODULE", module),
-        None => include_str!("deploy/thumb-verify-l4.lean.in").to_string(),
+        Some(module) => {
+            include_str!("image/thumb-certificate-l4.lean.in").replace("CERTIFICATE_MODULE", module)
+        }
+        None => include_str!("image/thumb-verify-l4.lean.in").to_string(),
     };
     let write = || -> std::io::Result<()> {
         fs::write(dir.join("left.elf"), &left_bytes)?;
@@ -868,7 +868,7 @@ pub fn verify(
             }
             .into(),
         ),
-        kernel: nocompiler_typed::prove::kernel_only(),
+        kernel: nocompiler_proof::axioms::kernel_only(),
         ..Default::default()
     };
     let (l1, code) = match prove::prove(&o) {
@@ -1272,7 +1272,7 @@ mod tests {
         assert!(axioms(&format!("{out}\n{out}"), "deployed_equiv").is_none());
         // sorry, a custom axiom, a native axiom: rejected in kernel mode; native mode refuses
         // only the first two
-        use nocompiler_typed::prove::{AxiomPolicy, NATIVE_KINDS};
+        use nocompiler_proof::axioms::{AxiomPolicy, NATIVE_KINDS};
         for bad in ["sorryAx", "Cert.myAxiom", "Lean.ofReduceBool"] {
             let o = format!("'RelCheck.deployed_l4' depends on axioms: [propext, {bad}]");
             let axs = axioms(&o, "deployed_l4");

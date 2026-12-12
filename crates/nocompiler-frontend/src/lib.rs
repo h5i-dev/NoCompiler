@@ -36,7 +36,8 @@ mod thumb_arch;
 
 use crate::target::Target;
 
-use nocompiler_typed::{asm, formula::Formula, lin::Names, presburger, sig};
+use nocompiler_logic::integer::checked::{formula::Formula, lin::Names, omega};
+use nocompiler_typed::{asm, sig};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -660,10 +661,10 @@ fn arithmetic_entry_status(
         &sig::Scope::new(),
         target.typed_target(),
     )?;
-    Ok(match presburger::prove(&signature.pre, &Formula::False) {
-        presburger::Verdict::Proved => "contradictory",
-        presburger::Verdict::Refuted => "satisfiable",
-        presburger::Verdict::Unknown => "unknown",
+    Ok(match omega::prove(&signature.pre, &Formula::False) {
+        omega::Verdict::Proved => "contradictory",
+        omega::Verdict::Refuted => "satisfiable",
+        omega::Verdict::Unknown => "unknown",
     })
 }
 
@@ -1304,7 +1305,7 @@ fn run(frontend: &Frontend, args: &Args, dir: &Path, mode: Mode, target: Target)
     let lean = args
         .lean_dir
         .clone()
-        .unwrap_or_else(nocompiler_typed::prove::default_lean_dir);
+        .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
     let (rules, invariant_report) = refine_invariants(
         &declared,
         candidates,

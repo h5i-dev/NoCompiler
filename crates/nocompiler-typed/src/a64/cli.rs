@@ -341,7 +341,7 @@ fn check_program(
             let dir = lean_dir
                 .clone()
                 .map(std::path::PathBuf::from)
-                .unwrap_or_else(crate::prove::default_lean_dir);
+                .unwrap_or_else(nocompiler_proof::lean_dir::default_lean_dir);
             // --certs: one kernel theorem per point, the certificates recorded beforehand
             let prepared = if certs {
                 match crate::prove::certify_a64(&dir, &lean, &module) {
@@ -366,8 +366,8 @@ fn check_program(
                         "{prefix}meets_{}",
                         crate::export::lean_ident(&f.name).trim_matches(['«', '»'])
                     );
-                    match crate::prove::run_lean(&dir, &proof_text, &thm) {
-                        Ok(ax) if crate::prove::accepted(&ax) => {
+                    match nocompiler_proof::axioms::run_lean(&dir, &proof_text, &thm) {
+                        Ok(ax) if nocompiler_proof::axioms::accepted(&ax) => {
                             println!("prove: {thm} (axioms: {})", ax.join(", "));
                             let lean_module = if certs {
                                 crate::certificate::artifact_path(out)

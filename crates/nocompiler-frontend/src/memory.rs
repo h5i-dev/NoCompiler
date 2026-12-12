@@ -9,11 +9,11 @@ use crate::{
     machine::MachineFunc,
     target::Target,
 };
+use nocompiler_logic::integer::checked::lin::{Lin, Var};
 use nocompiler_typed::{
     asm::Func,
     cfg::ControlFlow,
     isa::{Instr, Reg, SP},
-    lin::{Lin, Var},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},

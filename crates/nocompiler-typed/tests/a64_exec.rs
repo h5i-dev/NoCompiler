@@ -22,9 +22,9 @@
 
 mod oracle;
 
+use nocompiler_logic::integer::checked::formula::Formula;
+use nocompiler_logic::integer::checked::lin::{Lin, TWO64, Var};
 use nocompiler_typed::a64;
-use nocompiler_typed::formula::Formula;
-use nocompiler_typed::lin::{Lin, TWO64, Var};
 use nocompiler_typed::sig::{CapKind, Sig};
 use nocompiler_typed::syntax::{FnKind, Mode};
 use std::collections::{BTreeMap, BTreeSet};

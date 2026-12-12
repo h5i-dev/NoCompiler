@@ -4,14 +4,11 @@
 //! definition (term order, normal forms, atom tables, constraint order), because Lean's
 //! `certRowsOk` recomputes the queries and checks the certificates against its own.
 
-mod decide;
-mod norm;
-mod presburger;
-mod term;
-
+use super::arithmetic::{decide, norm};
+use super::term::*;
 use crate::certificate::{LVal, LeanParser};
+use nocompiler_logic::integer::presburger;
 use std::fmt::Write as _;
-use term::*;
 
 /// A row of a `TabN`: premises, claim, value.
 type Row = (Vec<(P, bool)>, P, bool);
@@ -195,7 +192,7 @@ mod tests {
         let rows = rows_of(src, &["t".to_string()]).unwrap();
         let q = row_queries(&rows);
         assert!(q.starts_with("row 0 0 1\nbranch "), "{q}");
-        let (certs, failed) = crate::cutplane::certify(&q).unwrap();
+        let (certs, failed) = nocompiler_logic::integer::certificate::certify(&q).unwrap();
         assert!(failed.is_empty(), "{certs}");
     }
 }

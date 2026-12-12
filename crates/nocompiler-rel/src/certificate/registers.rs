@@ -1,4 +1,4 @@
-//! Register names in certificate text, per ISA ([`Isa`]).
+//! Register names in certificate text, per ISA ([`Target`]).
 
 pub const REGS: [&str; 32] = [
     "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4",
@@ -21,31 +21,31 @@ pub const REGS_THUMB: [&str; 32] = [
 ];
 
 /// The ISA whose register names a certificate's text uses (`x0`..`x30`/`sp` on AArch64,
-/// `r0`..`r14` on Thumb-2, the RISC-V ABI names otherwise). Every parse and print of
-/// certificate text takes it explicitly.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Isa {
-    #[default]
-    Rv64,
-    A64,
-    Thumb,
+/// `r0`..`r14` on Thumb-2, the RISC-V ABI names otherwise) is the typed checker's [`Target`]
+/// (one enum for the verified ISAs). Every parse and print of certificate text takes it explicitly.
+pub use nocompiler_typed::target::Target;
+
+/// Register names in certificate text.
+pub trait CertRegisters: Copy {
+    /// The name of register `i` in certificate text.
+    fn regname(self, i: usize) -> &'static str;
+    /// A register by ABI name, `fp` or `xN` (AArch64: `xN`, `sp`, `fp` = x29, `lr` = x30;
+    /// Thumb-2: `r0`..`r14`, `sp` = 13, `lr` = 14, `ip` = 12, `fp` = 11).
+    fn regidx(self, n: &str) -> Option<u64>;
 }
 
-impl Isa {
-    /// The name of register `i` in certificate text.
-    pub fn regname(self, i: usize) -> &'static str {
+impl CertRegisters for Target {
+    fn regname(self, i: usize) -> &'static str {
         match self {
-            Isa::A64 => REGS_A64[i],
-            Isa::Thumb => REGS_THUMB[i],
-            Isa::Rv64 => REGS[i],
+            Target::Aarch64 => REGS_A64[i],
+            Target::Thumb => REGS_THUMB[i],
+            Target::Riscv64 => REGS[i],
         }
     }
 
-    /// A register by ABI name, `fp` or `xN` (AArch64: `xN`, `sp`, `fp` = x29, `lr` = x30;
-    /// Thumb-2: `r0`..`r14`, `sp` = 13, `lr` = 14, `ip` = 12, `fp` = 11).
-    pub fn regidx(self, n: &str) -> Option<u64> {
+    fn regidx(self, n: &str) -> Option<u64> {
         match self {
-            Isa::A64 => match n {
+            Target::Aarch64 => match n {
                 "sp" => Some(31),
                 "fp" => Some(29),
                 "lr" => Some(30),
@@ -54,10 +54,8 @@ impl Isa {
                     .and_then(|d| d.parse::<u64>().ok())
                     .filter(|i| *i < 31 && !n[1..].starts_with('+')),
             },
-            Isa::Thumb => nocompiler_typed::target::Target::Thumb
-                .parse_reg(n)
-                .map(|r| u64::from(r.0)),
-            Isa::Rv64 => {
+            Target::Thumb => Target::Thumb.parse_reg(n).map(|r| u64::from(r.0)),
+            Target::Riscv64 => {
                 if n == "fp" {
                     return Some(8);
                 }

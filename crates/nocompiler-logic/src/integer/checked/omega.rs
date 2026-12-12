@@ -17,8 +17,8 @@
 //! overflow, or a spent budget. So an overflow or a budget can only make the checker
 //! reject, never accept.
 
-use crate::formula::Formula;
-use crate::lin::{Lin, Var, floor_div, gcd};
+use super::formula::Formula;
+use super::lin::{Lin, Var, floor_div, gcd};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,19 +112,19 @@ struct Solver {
 
 /// The front-end policy for an entailment query. A trace is returned only for
 /// projected solver calls, after the constant-goal shortcut.
-pub(crate) enum QueryPolicy<'a> {
+pub enum QueryPolicy<'a> {
     ExactFacts(&'a [Formula]),
     Projected(Budget),
 }
 
-pub(crate) struct ProofTrace {
-    pub(crate) hyps: Vec<Formula>,
-    pub(crate) goal: Formula,
-    pub(crate) verdict: Verdict,
-    pub(crate) micros: u128,
+pub struct ProofTrace {
+    pub hyps: Vec<Formula>,
+    pub goal: Formula,
+    pub verdict: Verdict,
+    pub micros: u128,
 }
 
-pub(crate) fn query(
+pub fn query(
     policy: QueryPolicy<'_>,
     goal: &Formula,
     hypotheses: impl FnOnce() -> Vec<Formula>,
@@ -719,7 +719,7 @@ fn connected_facts(
 
 /// Suggest an affine bound from single-variable inequalities. This is a hint:
 /// the caller must establish the returned obligation before using the bound.
-pub(crate) fn affine_bound<'a>(
+pub fn affine_bound<'a>(
     facts: impl Iterator<Item = &'a Formula> + Clone,
     expression: &Lin,
     upper: bool,
@@ -767,7 +767,7 @@ fn single_coefficient(expression: &Lin, v: Var) -> Option<i128> {
 }
 
 /// The first conjunct syntactically pinning a parameter to a constant.
-pub(crate) fn pinned(v: Var, precondition: &Formula) -> Option<i128> {
+pub fn pinned(v: Var, precondition: &Formula) -> Option<i128> {
     let mut conjuncts = Vec::new();
     precondition.conjunct_refs(&mut conjuncts);
     conjuncts.into_iter().find_map(|fact| {
@@ -829,7 +829,7 @@ fn split_on(ds: &[Formula], y: Var) -> bool {
 /// Keep constraints connected to live variables. Discard independent case
 /// splits on dead values before computing connectivity, since their branches
 /// can multiply the work of later solver queries.
-pub(crate) fn project_live_facts(
+pub fn project_live_facts(
     facts: &[Formula],
     rel: BTreeSet<Var>,
     present: impl Iterator<Item = Var>,
@@ -871,8 +871,8 @@ pub(crate) fn project_live_facts(
 
 #[cfg(test)]
 mod tests {
+    use super::super::lin::{Names, TWO64};
     use super::*;
-    use crate::lin::{Names, TWO64};
 
     fn v(x: Var) -> Lin {
         Lin::var(x)

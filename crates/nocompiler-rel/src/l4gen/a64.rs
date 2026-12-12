@@ -12,7 +12,7 @@ use nocompiler_core::Addr;
 
 use super::isa::{IsaLean, L4Isa};
 use super::{Text, hex, pick_chain, split_list, table_thms};
-use crate::analysis::dead_stack;
+use crate::deployment::analysis::dead_stack;
 
 pub(crate) struct A64Isa;
 
@@ -420,7 +420,7 @@ impl L4Isa for A64Isa {
         _zone: u64,
         _lo: u64,
         _hi: u64,
-        _calls: &crate::analysis::continuations::IndirectCalls,
+        _calls: &crate::deployment::analysis::continuations::IndirectCalls,
     ) -> Result<dead_stack::StackMapX, String> {
         Err("--stack-zone > 0 is not yet supported for AArch64".into())
     }
@@ -477,7 +477,7 @@ proof replaces it).\n-/\n\
     }
 
     fn sig_pre_thms(&self, cert: &str) -> Result<String, String> {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         let (_, pres) = split_list(cert, "pre := [", "pre")?;
         let mut t = String::new();
         let mut names = Vec::new();
@@ -498,7 +498,7 @@ proof replaces it).\n-/\n\
     }
 
     fn region_ok_body(&self, sig_pre: &str) -> String {
-        let dec = nocompiler_typed::prove::decide_tactic();
+        let dec = nocompiler_proof::axioms::decide_tactic();
         format!(
             "theorem left_ok : (A64.Rel.typedLeafOk fnL codeL && fnL.callees.isEmpty) = true := by {dec}\n\n\
 theorem right_ok : (A64.Rel.typedLeafOk fnR codeR && fnR.callees.isEmpty) = true := by {dec}\n\n\

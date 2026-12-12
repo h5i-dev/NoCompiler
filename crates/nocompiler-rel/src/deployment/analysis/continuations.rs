@@ -7,9 +7,9 @@ use nocompiler_rv::isa::{Instr, Reg, decode};
 
 use super::{
     dead::returns_to,
-    elf::{Text, parse_hex},
     rv64::{fetch, upper},
 };
+use crate::deployment::elf::{Text, parse_hex};
 
 #[derive(Default)]
 pub(crate) struct IndirectCalls {
@@ -109,7 +109,7 @@ impl IndirectCalls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::{dead, dead_stack};
+    use crate::deployment::analysis::{dead, dead_stack};
 
     #[test]
     fn indirect_call_and_return_propagate_both_maps() {

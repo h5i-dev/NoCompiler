@@ -9,7 +9,9 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+nocompiler-logic = { workspace = true }
 clap = { workspace = true }
+nocompiler-core = { workspace = true }
 nocompiler-proof = { workspace = true }
 nocompiler-rv = { workspace = true }
 serde_json = { workspace = true }
@@ -25,4 +27,3 @@ path = "src/main.rs"
 [dev-dependencies]
 # tests/a64_decode.rs: the objdump-compatible AArch64 decoder, compared with upstream's
 nocompiler-arch = { workspace = true }
-nocompiler-core = { workspace = true }

@@ -1,26 +1,20 @@
-//! Cutting-plane certificates of infeasibility, found here and checked by Lean
-//! (`NoCompiler.Typed.Cert.check`, through `NoCompiler.Rel.certRowsOk`).
+//! Cutting-plane certificates of infeasibility (Lean Logic/Certificate.lean: `CStep`, `Cert`,
+//! `Cert.check`), found here and checked by Lean (through `NoCompiler.Rel.certRowsOk`).
 //!
 //! Each table row's query (the row's premises and negated claim as linear constraints
-//! `0 ≤ c + Σ a·x`, one block per branch) is Lean's `rowQueries`, computed in Rust by
-//! [`crate::rowquery`] (`cert queries`); this module refutes every branch by
+//! `0 ≤ c + Σ a·x`, one block per branch, [`super::presburger::branches`]) is Lean's
+//! `rowQueries`, computed in Rust by nocompiler-rel (`cert queries`); this module refutes every branch by
 //! Fourier–Motzkin elimination with rounding (as `NoCompiler/Typed/Checker/Search.lean` does) and
 //! writes the certificate steps. The search is not trusted: Lean checks each step.
 
+use super::presburger::Lin;
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, Zero};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// `0 ≤ c + Σ a·x`, terms without zero coefficients.
-#[derive(Clone, PartialEq, Eq, Debug)]
-struct Lin {
-    c: BigInt,
-    t: BTreeMap<u64, BigInt>,
-}
-
-/// A certificate step, as `NoCompiler.Typed.CStep`.
+/// A certificate step, as Lean `CStep`.
 #[derive(Clone, Debug)]
 enum Step {
     Hyp(usize),
@@ -255,24 +249,6 @@ fn refute_branch(b: &[Lin]) -> Option<Vec<Step>> {
     refute(b, 40, 400).or_else(|| refute(b, 200, 4000))
 }
 
-fn parse_lin(line: &str) -> Result<Lin, String> {
-    let mut parts = line.split_whitespace();
-    let c: BigInt = parts
-        .next()
-        .ok_or("empty constraint")?
-        .parse()
-        .map_err(|e| format!("{e}"))?;
-    let mut t = BTreeMap::new();
-    for p in parts {
-        let (x, a) = p.split_once(':').ok_or_else(|| format!("bad term {p}"))?;
-        let a: BigInt = a.parse().map_err(|e| format!("{e}"))?;
-        if !a.is_zero() {
-            t.insert(x.parse::<u64>().map_err(|e| format!("{e}"))?, a);
-        }
-    }
-    Ok(Lin { c, t })
-}
-
 fn lean_cert(steps: &[Step]) -> String {
     let s: Vec<String> = steps
         .iter()
@@ -311,7 +287,7 @@ pub fn certify(queries: &str) -> Result<(String, Vec<usize>), String> {
                 let (i, x) = cur.ok_or("branch before row")?;
                 let mut b = Vec::with_capacity(n);
                 for _ in 0..n {
-                    b.push(parse_lin(lines.next().ok_or("missing constraint")?)?);
+                    b.push(Lin::parse_line(lines.next().ok_or("missing constraint")?)?);
                 }
                 rows.get_mut(&i)
                     .and_then(|k| k[x].as_mut())
