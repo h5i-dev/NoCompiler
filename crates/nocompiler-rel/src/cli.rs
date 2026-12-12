@@ -210,7 +210,7 @@ fn load_lemmas(f: &str, lean: bool) -> Result<Vec<rules::Lemma>, String> {
     Ok(lemmas)
 }
 
-/// `nocompiler-rel dev lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
+/// `nocompiler equiv dev lemmas FILE.lem [--lean-check] [--emit-lean OUT.lean]`: check a lemma file
 /// alone, and print who vouches for each lemma.
 pub(crate) fn lemmas_cmd(args: LemmaArgs) -> ExitCode {
     let f = &args.file;

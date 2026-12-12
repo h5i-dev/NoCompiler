@@ -62,10 +62,10 @@ pub struct ExpectedStatement {
     pub guarantees: Guarantees,
 }
 
-/// The header of a `nocompiler export` file.
+/// The header of a `nocompiler proof export` file.
 pub const EXPORT_HEADER: &str = "-- nocompiler-export: ";
 
-/// The files a `nocompiler export` file records in its first line (`EXPORT_HEADER` and a JSON
+/// The files a `nocompiler proof export` file records in its first line (`EXPORT_HEADER` and a JSON
 /// object with `elf` and `candidate`, each `{path, sha256}` or null), with the recorded hashes;
 /// none for another file.
 pub fn export_artifacts(source: &[u8]) -> Result<Vec<Artifact>, String> {
@@ -200,7 +200,7 @@ pub fn check(req: &CheckRequest) -> ProofReport {
             return report;
         }
     };
-    // A `nocompiler export` file: the files it was exported from must be unchanged.
+    // A `nocompiler proof export` file: the files it was exported from must be unchanged.
     match export_artifacts(&source) {
         Ok(found) => {
             if let Some(a) = found.iter().find(|a| !a.unchanged()) {

@@ -1253,7 +1253,7 @@ fn safety_oracles_aarch64() {
     safety_evidence(&report, "answer", "total", "meets_answer", "Meets code");
 }
 
-/// T3: `nocompiler export` writes one Lean file with the ELF binding, without any checker.
+/// T3: `nocompiler proof export` writes one Lean file with the ELF binding, without any checker.
 #[test]
 fn export_writes_definitions_and_the_binding() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
