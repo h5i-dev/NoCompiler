@@ -4,6 +4,7 @@ import NoCompiler.Machine.Memory.Access
 import NoCompiler.Machine.Memory.Frame
 import NoCompiler.Machine.Memory.Permission
 import NoCompiler.Machine.Abi
+import NoCompiler.Machine.Abi64
 import NoCompiler.Machine.MOp.Syntax
 import NoCompiler.Machine.MOp.Semantics
 import NoCompiler.Machine.MOp.Frame

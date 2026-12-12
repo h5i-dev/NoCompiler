@@ -1,3 +1,4 @@
+import NoCompiler.Deployment.BareMetal.Thumb.Replacement
 import NoCompiler.Deployment.Link.Basic
 import NoCompiler.Deployment.Link.ImageStep
 import NoCompiler.Deployment.Link.Branch

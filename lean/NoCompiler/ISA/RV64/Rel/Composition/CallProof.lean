@@ -1,5 +1,6 @@
 import NoCompiler.Machine.Abi
 import NoCompiler.ISA.RV64.Lemmas
+import NoCompiler.Machine.Abi64
 
 /-!
 The RV64 `Core.CallTarget` adapter (the shared 64-bit entry check is `Machine.abi64Ok`).
