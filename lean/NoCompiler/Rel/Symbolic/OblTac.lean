@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Obl
-import NoCompiler.Rel.Symbolic.NormSound
+import NoCompiler.Rel.Symbolic.Arithmetic.NormSound
 import NoCompiler.ISA.RV64.Rel.SoundStep
 
 /-! Tactics and lemmas for proving obligations (`∀ ρ, P.Holds ρ → t.B ρ = true`) by hand:

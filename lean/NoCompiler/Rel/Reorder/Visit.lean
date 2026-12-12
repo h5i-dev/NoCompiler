@@ -1,5 +1,5 @@
-import NoCompiler.Rel.Reorder.GenSide
-import NoCompiler.Rel.Reorder.Copy
+import NoCompiler.Rel.Reorder.CheckerSound
+import NoCompiler.Rel.Symbolic.Copy
 
 /-!
 The per-visit queries of the reorder rule, all `dec` queries under the head cut's facts: the

@@ -1,8 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Branch
 import NoCompiler.Typed.Checker.Soundness.MemLoad
-import NoCompiler.Typed.Checker.Soundness.FramePush
-import NoCompiler.Typed.Checker.Soundness.FramePop
-import NoCompiler.Typed.Checker.Soundness.FrameSlot
+import NoCompiler.Typed.Checker.Soundness.Frame.Push
+import NoCompiler.Typed.Checker.Soundness.Frame.Pop
+import NoCompiler.Typed.Checker.Soundness.Frame.Slot
 import NoCompiler.Typed.Checker.Soundness.Edge
 import NoCompiler.Typed.Checker.Soundness.Runner
 

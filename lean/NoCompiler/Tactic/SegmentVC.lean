@@ -1,5 +1,5 @@
 import Lean
-import NoCompiler.Rel.Composition.SegmentVC
+import NoCompiler.Rel.Composition.Segment.VC
 import NoCompiler.Rel.Symbolic.HandGoal
 
 namespace NoCompiler.Rel.VC

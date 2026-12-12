@@ -1,6 +1,6 @@
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 import NoCompiler.Rel.Symbolic.Lemma
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 
 /-
 Soundness of the nonlinear lemmas (Rel/Symbolic/Lemma.lean): each lemma once, for all

@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Term
-import NoCompiler.Rel.Checker.SoundExplore
+import NoCompiler.Rel.Symbolic.DecSound
 
 /-!
 A decider that first rewrites by the path's equalities: a literal `l == r` (true, both word terms,

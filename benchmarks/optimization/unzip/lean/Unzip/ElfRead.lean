@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Replacement.Mixed.DefBinary
+import NoCompiler.Rel.Replacement.Mixed.Elf.DefBinary
 /-!
 # Reading a large ELF file in the kernel
 

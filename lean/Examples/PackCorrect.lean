@@ -1,7 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Tactic.SegmentVC
 import NoCompiler.ISA.RV64.Mem
-import NoCompiler.Rel.Composition.ReplayWorkflow
+import NoCompiler.Rel.Composition.Replay.Workflow
 import NoCompiler.Rel.Composition.RegionSlice
 
 /-! Pack two words into the first 16 bytes of a stack frame. The subsequent scratch

@@ -1,5 +1,5 @@
 import NoCompiler.Rel.Symbolic.Sound
-import NoCompiler.Rel.Symbolic.Arith
+import NoCompiler.Rel.Symbolic.Arithmetic.Decide
 import NoCompiler.ISA.RV64.Rel.LoweredSound
 import NoCompiler.Generic.Rel.Invariant
 

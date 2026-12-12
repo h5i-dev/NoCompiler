@@ -1,4 +1,4 @@
-import RelTests.DeploymentElf
+import RelTests.Deployment.Elf
 import NoCompiler.Deployment.ThumbStartup
 import NoCompiler.Deployment.ThumbFlash
 

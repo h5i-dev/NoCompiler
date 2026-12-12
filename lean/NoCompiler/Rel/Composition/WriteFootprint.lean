@@ -1,4 +1,4 @@
-import NoCompiler.Rel.Composition.MemoryFrame
+import NoCompiler.Shared.MemoryFrame
 import NoCompiler.Rel.Composition.Refinement
 
 namespace NoCompiler.Rel

@@ -1,5 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Entry
-import NoCompiler.Typed.Checker.Soundness.FrameGeom
+import NoCompiler.Typed.Checker.Soundness.Frame.Geometry
 import NoCompiler.Typed.Checker.Soundness.Addr
 
 /-
