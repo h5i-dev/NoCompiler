@@ -75,5 +75,4 @@ theorem requant_entries :
   native_decide
 
 /-- Opt-in diagnostic for a rejected end. -/
-def whyR := certSpec.checkW Lowered.isa (decN certSpec.decX) replayCode Person.ConvHot.Drc
 end Person.Fast.R
