@@ -12,7 +12,7 @@ import NoCompiler.Rel.Symbolic.MicroOp.Memory
 The shared relational interpreter runs the micro-ops of `Lower.isaAll`. The AArch64
 adapter supplies the representation of register slots, NZCV, vector registers and byte
 memory. It uses the existing term constructors for opaque ISA operations. The resulting
-side is interpreted by the same `NoCompiler.ISA.RV64.Rel.Gen.Rep` as the relational certificate checker.
+side is interpreted by the same `NoCompiler.Rel.Gen.Rep` as the relational certificate checker.
 -/
 
 namespace NoCompiler.A64.Rel
@@ -1350,7 +1350,7 @@ theorem symViaLowering_sound {ρ : Env} {q : Side} {i : Arm64.Instr ⊕ Ext.Inst
     {ld : LdOp → Tm → Tm → Tm}
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ)
     (hu : ρ.u = fpU) (h : Rep ρ q s) (hex : Lower.isaAll.exec i s = some t) :
-    NoCompiler.ISA.RV64.Rel.Gen.Covers mach 30 ρ t (symViaLowering ld i q) := by
+    NoCompiler.Rel.Gen.Covers mach 30 ρ t (symViaLowering ld i q) := by
   have initial : VectorRep ρ { flow := { side := q } } (Lower.view s) :=
     ⟨(atView ρ q s).2 h, by
       constructor <;> intro _ _ _ absent <;> cases absent⟩

@@ -9,7 +9,7 @@ set_option maxRecDepth 60000
 set_option maxHeartbeats 1200000
 
 namespace PersonScan.RightPair
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast Person.Fast.RightCellReplay
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)

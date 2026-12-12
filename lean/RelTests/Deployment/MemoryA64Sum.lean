@@ -90,9 +90,9 @@ theorem armSumIndependentHardware (inputL inputR : Linux.Input) (left right : Li
     Linux.GrantFits (armSumElf true) right.toLayout PR →
     A64.Entry (body armSumL) leftBase sL → A64.Sig.Pre armSumLeftTyped.sig T argsL.1 argsL.2 sL →
     A64.Entry (body armSumR) rightBase sR → A64.Sig.Pre armSumRightTyped.sig T argsR.1 argsR.2 sR →
-    NoCompiler.ISA.RV64.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ sL (body armSumL) (body armSumR) 9 (A64.mem sR) →
-    NoCompiler.ISA.RV64.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
-    NoCompiler.ISA.RV64.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ armSumRightStart sR →
+    NoCompiler.Rel.Gen.Ctx (M := A64.Rel.mach) A64.Rel.isa ρ sL (body armSumL) (body armSumR) 9 (A64.mem sR) →
+    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ (Rel.entrySide leftBase) sL →
+    NoCompiler.Rel.Gen.Rep A64.Rel.mach A64.Rel.isa.ra ρ armSumRightStart sR →
     (Rel.factsPath armSumIndependentCert.pre).Holds ρ → armSumRead.Holds ρ →
     ∀ l r, A64.HwRun svc (body armSumL) sL l → A64.HwRun svc (body armSumR) sR r →
       ¬ InD (body armSumL) l → ¬ InD (body armSumR) r →

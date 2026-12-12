@@ -36,7 +36,7 @@ theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetc
 #print axioms linked
 end Person.Fast.RightCellReplay.Advance
 namespace Person.Fast.RightCellReplay.Advance
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -203,7 +203,7 @@ end Person.Fast.RightCellReplay.NextPair
 
 namespace Person.Fast.RightCellReplay
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)

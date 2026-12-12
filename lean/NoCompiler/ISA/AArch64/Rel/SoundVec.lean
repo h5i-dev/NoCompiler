@@ -77,11 +77,11 @@ theorem rep_wrV {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) {j e 
   refine ⟨hp, hl, ?_, ?_, hm, vrep_wrV hv hj he hf⟩
   · intro r hr'
     have := hr r hr'
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, wrV_lo σ j e f (show r < 64 by omega)]
+    simp only [NoCompiler.Rel.Gen.get, wrV_lo σ j e f (show r < 64 by omega)]
     exact this
   · intro k hk hb
     have hk' : 32 + k < 64 := by have : k < 7 := hk; omega
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, wrV_lo σ j e f hk'] at hb ⊢
+    simp only [NoCompiler.Rel.Gen.get, wrV_lo σ j e f hk'] at hb ⊢
     exact hfl k hk hb
 
 /-! ## Reading a lane -/

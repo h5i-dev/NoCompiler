@@ -3,7 +3,7 @@ import Person.Fast.RightCellReplay
 /-! Select the next pair's pack loop or the convolution epilogue from
 the linked replay's exact slot loads and signed branch guards. -/
 namespace Person.Fast.RightCellReplay.NextPair
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 

@@ -3,7 +3,7 @@ import Person.Fast.RightCellReplay
 /-! The requant arguments at the two right-lane calls, read off the existing
 replay outcomes of `EvenArgs` / `OddArgs` (term pins, `decide +kernel`; no search). -/
 namespace Person.Fast.RightCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)

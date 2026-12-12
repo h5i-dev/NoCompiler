@@ -537,7 +537,7 @@ def hintsOf (cL : Code) (DL : Dom) (eL : Word) (cR : Code) (DR : Dom) (eR : Word
 /-! ## The precondition -/
 
 def inRegion (s : Arm64.State) (g : DRegion) (x : Word) : Prop :=
-  (x - (NoCompiler.ISA.RV64.Rel.Gen.regN (M := mach) s g.1 + g.2.1)).toNat < g.2.2.1
+  (x - (NoCompiler.Rel.Gen.regN (M := mach) s g.1 + g.2.1)).toNat < g.2.2.1
 
 /-- The declared regions are disjoint on the entry state, pairwise among the pairs with a
     writable member. -/

@@ -65,10 +65,10 @@ variable (s0 : Arm64.State) {F : Array Atom} {B : Array Nat} (hw : wfTab F B = t
 include hw hR
 
 local notation "VV" => avals (eOf s0) (mOf s0) F
-local notation "ρ0" => NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0
+local notation "ρ0" => NoCompiler.Rel.Gen.entryEnv (M := mach) s0
 
 theorem eOf_eq (r : Nat) (hr : r < 32) : eOf s0 r = regN s0 r := by
-  simp [eOf, NoCompiler.ISA.RV64.Rel.Gen.entryEnv, NoCompiler.ISA.RV64.Rel.Gen.regN, hr, mach]
+  simp [eOf, NoCompiler.Rel.Gen.entryEnv, NoCompiler.Rel.Gen.regN, hr, mach]
 
 theorem final_of_rep {σ : ASide} {σt : Side} {s : Arm64.State} (hr : Rep ρ0 σt s)
     (ha : Agree VV ρ0 σ σt) : (∀ r < 32, regN s r = (σ.regs r).eval VV) ∧
@@ -84,7 +84,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
         aligned (regN s0 30) 4 → ¬ D.mem (regN s0 30) →
         ∀ n s sf σt, Rep ρ0 σt s → Agree VV ρ0 σ σt → σt.pc = some pc →
           Core.Run.N (A64.Step c Perm.top) (A64.InD D) n s sf → FinalOk VV s0 σF sf) := by
-  have hra : (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) s0).w 30 = regN s0 30 := eOf_eq s0 hw hR 30 (by decide)
+  have hra : (NoCompiler.Rel.Gen.entryEnv (M := mach) s0).w 30 = regN s0 30 := eOf_eq s0 hw hR 30 (by decide)
   have hv30 : F[30]? = some (.entry 30) → VV 30 = regN s0 30 := fun hent => by
     rw [avals_spec (eOf s0) (mOf s0) hw hent]; exact eOf_eq s0 hw hR 30 (by decide)
   intro fuel
@@ -149,13 +149,13 @@ theorem dRun_spec (c : Code) (D : Dom) :
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hspc, rfl⟩ _ hx rfl
-              simp only [step1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
+              simp only [step1, Cov, NoCompiler.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov (ha.pc _) rfl hrun'
             | bl off =>
               simp only [dJump, Option.some.injEq, Prod.mk.injEq] at hj
               obtain ⟨rfl, rfl⟩ := hj
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hspc, rfl⟩ _ hx rfl
-              simp only [step1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
+              simp only [step1, Cov, NoCompiler.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf _ hcov ((ha.set (by simp) _).pc _) rfl hrun'
             | ret rn =>
               simp only [dJump] at hj
@@ -192,7 +192,7 @@ theorem dRun_spec (c : Code) (D : Dom) :
               obtain ⟨σt', hs1, hpc1, ha1⟩ := hag (Within.of_le hp' hF) σt ha
               have hcov := cov_dagFormula (ld := tld) ⟨fun _ _ _ => rfl, hr, hr.pcEq hpc, rfl⟩ i hx
                 (dagFormula_of_dStep hs)
-              simp only [hs1, Cov, NoCompiler.ISA.RV64.Rel.Gen.Covers] at hcov
+              simp only [hs1, Cov, NoCompiler.Rel.Gen.Covers] at hcov
               exact hrest hF hent hal hout m _ sf σt' hcov ha1 hpc1 hrun'
             · cases h
     · cases h
@@ -354,7 +354,7 @@ theorem dagA_sound_effects {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGC
         have h30 := hentry 30 (by decide)
         have hag (initial : Arm64.State) (e' : Word) :
             Agree (avals (eOf initial) (mOf initial) ds2.tab)
-              (NoCompiler.ISA.RV64.Rel.Gen.entryEnv (M := mach) initial) entrySide (Rel.entrySide e') := by
+              (NoCompiler.Rel.Gen.entryEnv (M := mach) initial) entrySide (Rel.entrySide e') := by
           unfold Agree
           refine ⟨fun r hr => ?_, fun c hc => ?_, ?_⟩
           · simp only [entrySide, hr, if_true, eval_atom, Rel.entrySide, Tm.W_var]
@@ -363,8 +363,8 @@ theorem dagA_sound_effects {cL cR : Code} {DL DR : Dom} {eL eR : Word} {C : DAGC
           · simp [Rel.entrySide, memOf, entrySide]
         have hraL : regN s 30 = A64.reg s Reg.x30 := regN_reg s Reg.x30
         have hraR : regN t 30 = A64.reg t Reg.x30 := regN_reg t Reg.x30
-        have repL := NoCompiler.ISA.RV64.Rel.Gen.entrySide_rep (M := mach) 30 s eL pcL entryL.live trivial
-        have repR := NoCompiler.ISA.RV64.Rel.Gen.entrySide_rep (M := mach) 30 t eR pcR entryR.live trivial
+        have repL := NoCompiler.Rel.Gen.entrySide_rep (M := mach) 30 s eL pcL entryL.live trivial
+        have repR := NoCompiler.Rel.Gen.entrySide_rep (M := mach) 30 t eR pcR entryR.live trivial
         obtain ⟨fL1, fL2, fL3, fL4⟩ := hsL hWL h30 (by rw [hraL]; exact entryL.retAligned)
           (by rw [hraL]; exact entryL.retL) nL s l _ repL (hag s eL) rfl hnL
         obtain ⟨fR1, fR2, fR3, fR4⟩ := hsR hWR h30 (by rw [hraR]; exact entryR.retAligned)

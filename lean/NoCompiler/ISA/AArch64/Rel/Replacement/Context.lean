@@ -290,7 +290,7 @@ theorem noFootprint {σ : Typed.Sig} (caps : σ.entryCaps = []) (stack : σ.stac
 theorem splitEntry {s t : Arm64.State} {X : Rel.Cert} {Z : Word → Prop} {F : FlagBit → Bool}
     (agree : MAgree (fun _ => true) F Z (L.view s) (L.view t))
     (running : s.status = .Running) (split : X.entryMemR ≠ 0) :
-    NoCompiler.ISA.RV64.Rel.Gen.SplitEntry (M := A64.Rel.mach) X s.pc s t := by
+    NoCompiler.Rel.Gen.SplitEntry (M := A64.Rel.mach) X s.pc s t := by
   have aux : (A64.Lower.view s).aux = (A64.Lower.view t).aux := agree.aux
   have vs : s.vregs = t.vregs := by
     have h := congrArg (fun a : Arm64.State => a.vregs) aux

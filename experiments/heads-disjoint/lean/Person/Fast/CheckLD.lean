@@ -8,7 +8,7 @@ set_option maxHeartbeats 0
 `Person.Fast.CheckR`, with the loads past stores the path separates by modular gaps
 (`replayGapRows`, sound by `NoCompiler.Rel.gapRows_ok`) as table rows. -/
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.LD
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Fast.LD
 namespace Person.Fast.LD
 def pool : TabN := replayFacts ++ replayMapChecks.flatMap Prod.snd ++ replayMapUpdates.flatMap Prod.snd ++ replaySumTransitions.flatMap Prod.snd
 def countdown := replaySpec.jumps.flatMap fun J => countdownFacts (.var J.k) J.N
