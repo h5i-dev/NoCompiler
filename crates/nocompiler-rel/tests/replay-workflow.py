@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="nc-replay-workflow-") as tmp:
     tmp = pathlib.Path(tmp)
     original = ROOT / "examples/deploy/rv64-add3_l.elf"
     leaf = tmp / "leaf"
-    replay("--elf", original, "--range", "Leaf:0x100078:8", "--out", leaf)
+    replay("--elf", original, "--range", "0x100078:8", "--name", "Leaf", "--out", leaf)
 
     relocated = tmp / "relocated"
     shutil.copytree(leaf, relocated, ignore=shutil.ignore_patterns("*.olean", "*.log"))
@@ -67,8 +67,8 @@ with tempfile.TemporaryDirectory(prefix="nc-replay-workflow-") as tmp:
     mixed = tmp / "mixed"
     cuts = [0x8d48c, 0x8d69c, 0x8d7c4, 0x8d888, 0x8d94c]
     replay("--elf", ROOT / "examples/deploy/person-orig.elf",
-           "--range", "Prelude:0x8d3e8:0x2b4", "--fuel", "Prelude:256",
-           *(item for pc in cuts for item in ("--cut", f"Prelude:{pc:#x}:1")),
+           "--range", "0x8d3e8:0x2b4", "--name", "Prelude", "--fuel", "256",
+           *(item for pc in cuts for item in ("--cut", f"{pc:#x}:1")),
            "--out", mixed)
     plans = mixed / "ReplayPlans.lean"
     plans.write_text(plans.read_text().replace("(0x8d69c, 1)", "(0x8d69c, 2)"))
@@ -77,15 +77,22 @@ with tempfile.TemporaryDirectory(prefix="nc-replay-workflow-") as tmp:
     pack = tmp / "pack.elf"
     pack_elf(pack)
     bundle = tmp / "pack"
-    common = ["--elf", pack, "--range", "PackEntry:0x201c:4", "--range", "PackContinuation:0x2020:8",
-              "--cut", "PackEntry:0x2000:1", "--fuel", "PackEntry:1", "--fuel", "PackContinuation:2",
-              "--seed", "PackContinuation:ld(M0, sp - 32) == 0",
-              "--contract", f"{ROOT / 'crates/nocompiler-rel/tests/pack-workflow.lean'}:PackWorkflow.contract"]
-    replay(*common, "--cut", "PackContinuation:0x2028:1", "--choose", "PackContinuation:0x2024:false",
+    def pack_plans(name, continuation):
+        """Two plans and the summary contract, as a plans file."""
+        path = tmp / f"{name}.toml"
+        path.write_text(
+            f'contract = "{ROOT / "crates/nocompiler-rel/tests/pack-workflow.lean"}:PackWorkflow.contract"\n'
+            '[[plan]]\nname = "PackEntry"\nrange = "0x201c:4"\ncuts = ["0x2000:1"]\nfuel = 1\n'
+            '[[plan]]\nname = "PackContinuation"\nrange = "0x2020:8"\nfuel = 2\n'
+            'seeds = ["ld(M0, sp - 32) == 0"]\n' + continuation)
+        return path
+
+    replay("--elf", pack, "--plans",
+           pack_plans("pack", 'cuts = ["0x2028:1"]\nchoose = ["0x2024:false"]\n'),
            "--out", bundle, unified=True)
     # Another valid schedule is not the schedule used by the existing bridge.
-    replay(*common, "--cut", "PackContinuation:0x2024:1", "--out", tmp / "wrong-contract",
-           reject="caller and summary contract:")
+    replay("--elf", pack, "--plans", pack_plans("wrong", 'cuts = ["0x2024:1"]\n'),
+           "--out", tmp / "wrong-contract", reject="caller and summary contract:")
     # This byte lies in the verified callee, outside both replay slices.
     image = bundle / "image.elf"
     pack_image = image.read_bytes()

@@ -1,55 +1,44 @@
 //! Generate and check a relocatable ELF replay bundle.
-use crate::segment::{SegmentArgs, lean_name};
-use clap::{Args, Command, FromArgMatches};
+use crate::segment::{PlanArgs, PlanCode, ReplayPlan, generate_segment, lean_name, read_plans};
+use clap::Args;
 use nocompiler_proof::{
     axioms::{AxiomPolicy, Evidence, axiom_command},
     lean_runtime::{self, Extra, Limits, Mode},
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::ExitCode,
 };
 
+/// `cert replay`: a replay bundle for a linked RV64 ELF, generated and checked in Lean.
 #[derive(Args)]
 pub struct ReplayArgs {
     /// Final linked ELF. Its bytes are copied into the bundle.
     #[arg(long, required_unless_present = "recheck", conflicts_with = "recheck")]
     elf: Option<PathBuf>,
-    /// Plan name and executable virtual range, in composition order.
+    /// The plans, in composition order (TOML: `[[plan]]` tables with `name`, `range =
+    /// "START:SIZE"`, and optionally `entry`, `cuts = ["PC:VISITS"]`, `fuel`, `seeds`,
+    /// `choose = ["PC:BOOL"]`, `hand_witnesses`, `auto_witnesses`, `arithmetic`,
+    /// `resolve_loads`, `prune_constants`; a top-level `contract = "FILE:DECL"` for two plans).
     #[arg(
         long,
-        value_name = "PLAN:START:SIZE",
-        required_unless_present = "recheck",
-        conflicts_with = "recheck"
+        value_name = "FILE.toml",
+        requires = "elf",
+        conflicts_with = "range"
     )]
-    range: Vec<String>,
-    #[arg(long, value_name = "PLAN:PC", requires = "elf")]
-    entry: Vec<String>,
-    #[arg(long, value_name = "PLAN:PC:VISITS", requires = "elf")]
-    cut: Vec<String>,
-    #[arg(long, value_name = "PLAN:TERM", requires = "elf")]
-    seed: Vec<String>,
-    #[arg(long, value_name = "PLAN:STEPS", requires = "elf")]
-    fuel: Vec<String>,
-    #[arg(long, value_name = "PLAN:PC:BOOL", requires = "elf")]
-    choose: Vec<String>,
-    #[arg(long, value_name = "PLAN:MODULE[:NAMESPACE]", requires = "elf")]
-    hand_witnesses: Vec<String>,
-    #[arg(long, value_name = "PLAN", requires = "elf")]
-    auto_witnesses: Vec<String>,
-    #[arg(long, value_name = "PLAN", requires = "elf")]
-    arithmetic: Vec<String>,
-    #[arg(long, value_name = "PLAN", requires = "elf")]
-    resolve_loads: Vec<String>,
-    #[arg(long, value_name = "PLAN", requires = "elf")]
-    prune_constants: Vec<String>,
-    /// Lean source and its ReplayWorkflow.Contract declaration for two plans.
-    #[arg(long, value_name = "FILE:DECL", requires = "elf")]
-    contract: Option<String>,
+    plans: Option<PathBuf>,
+    /// One plan: its executable virtual range in the ELF.
+    #[arg(long, value_name = "START:SIZE", requires = "elf")]
+    range: Option<String>,
+    /// The name of the one plan (`--range`).
+    #[arg(long, default_value = "Segment", requires = "range")]
+    name: String,
+    #[command(flatten)]
+    plan: PlanArgs,
     /// New bundle directory, or an existing one with --recheck.
     #[arg(long)]
     out: PathBuf,
@@ -76,83 +65,51 @@ fn write(dir: &Path, file: &str, contents: impl AsRef<[u8]>) -> Result<(), Strin
     fs::write(&path, contents).map_err(|error| file_error(&path, error))
 }
 
-fn args_for(
-    opts: &[String],
-    flag: &str,
-    plans: &mut BTreeMap<String, Vec<String>>,
-) -> Result<(), String> {
-    for opt in opts {
-        let (name, value) = opt
-            .split_once(':')
-            .ok_or_else(|| format!("{flag}: expected PLAN:VALUE"))?;
-        let args = plans
-            .get_mut(name)
-            .ok_or_else(|| format!("{flag}: unknown plan {name}"))?;
-        args.extend([flag.to_owned(), value.to_owned()]);
-    }
-    Ok(())
-}
-
 impl ReplayArgs {
+    /// The plans and the contract reference: from `--plans`, or the one `--range` plan.
+    fn plans(&self, image: &str) -> Result<(Vec<ReplayPlan>, Option<String>), String> {
+        match (&self.plans, &self.range) {
+            (Some(file), _) => {
+                if self.plan.is_set() {
+                    return Err("with --plans, give the schedule and options in the file".into());
+                }
+                read_plans(file, image)
+            }
+            (None, Some(range)) => Ok((
+                vec![self.plan.plan(
+                    self.name.clone(),
+                    PlanCode::Image(format!("{image}:{range}")),
+                )],
+                None,
+            )),
+            (None, None) => Err("give --range START:SIZE or --plans FILE.toml".into()),
+        }
+    }
+
     fn generate(&self, dir: &Path, elf: &Path) -> Result<(), String> {
-        let mut names = Vec::new();
-        let mut plans = BTreeMap::new();
         let image = dir.join("image.elf");
         let image_text = image.to_str().ok_or("the bundle path must be UTF-8")?;
-        for range in &self.range {
-            let (name, extent) = range
-                .split_once(':')
-                .ok_or("--range: expected PLAN:START:SIZE")?;
+        let (plans, contract) = self.plans(image_text)?;
+        let mut names = BTreeSet::new();
+        for plan in &plans {
+            let name = &plan.namespace;
             lean_name(name)?;
             if name.contains('.') || name.starts_with("Replay") {
-                return Err(
-                    "--range: use a simple Lean identifier without the Replay prefix".into(),
-                );
+                return Err(format!(
+                    "plan {name}: use a simple Lean identifier without the Replay prefix"
+                ));
             }
-            let args = vec![
-                "segment".into(),
-                "--image".into(),
-                format!("{image_text}:{extent}"),
-                "--namespace".into(),
-                name.into(),
-                "--emit-lean".into(),
-                "unused.lean".into(),
-            ];
-            if plans.insert(name.to_owned(), args).is_some() {
+            if !names.insert(name) {
                 return Err(format!("duplicate plan {name}"));
             }
-            names.push(name);
         }
-        for (opts, flag) in [
-            (&self.entry, "--entry"),
-            (&self.cut, "--cut"),
-            (&self.seed, "--seed"),
-            (&self.fuel, "--fuel"),
-            (&self.choose, "--choose"),
-            (&self.hand_witnesses, "--hand-witnesses"),
-        ] {
-            args_for(opts, flag, &mut plans)?;
-        }
-        for (opts, flag) in [
-            (&self.auto_witnesses, "--auto-witnesses"),
-            (&self.arithmetic, "--arithmetic"),
-            (&self.resolve_loads, "--resolve-loads"),
-            (&self.prune_constants, "--prune-constants"),
-        ] {
-            for name in opts {
-                plans
-                    .get_mut(name)
-                    .ok_or_else(|| format!("{flag}: unknown plan {name}"))?
-                    .push(flag.to_owned());
-            }
-        }
-        let contract = if let Some(reference) = &self.contract {
-            if names.len() != 2 {
-                return Err("--contract requires exactly two ranges, prefix then suffix".into());
+        let contract = if let Some(reference) = &contract {
+            if plans.len() != 2 {
+                return Err("a contract requires exactly two plans, prefix then suffix".into());
             }
             let (source, decl) = reference
                 .rsplit_once(':')
-                .ok_or("--contract: expected FILE:DECL")?;
+                .ok_or("contract: expected FILE:DECL")?;
             lean_name(decl)?;
             Some((
                 fs::read(source).map_err(|e| format!("contract source {source}: {e}"))?,
@@ -161,6 +118,7 @@ impl ReplayArgs {
         } else {
             None
         };
+        let names: Vec<&str> = plans.iter().map(|p| p.namespace.as_str()).collect();
         let bytes = fs::read(elf).map_err(|error| file_error(elf, error))?;
         if bytes.is_empty() {
             return Err("ELF input is empty".into());
@@ -178,14 +136,10 @@ impl ReplayArgs {
 
         let mut imports = BTreeSet::new();
         let mut body = String::new();
-        for name in &names {
-            let args = SegmentArgs::augment_args(Command::new("segment"))
-                .try_get_matches_from(&plans[*name])
-                .map_err(|e| format!("plan {name}: {e}"))?;
-            let plan =
-                SegmentArgs::from_arg_matches(&args).map_err(|e| format!("plan {name}: {e}"))?;
+        for plan in &plans {
+            let name = &plan.namespace;
             eprintln!("replay: producing plan {name}");
-            let source = plan.render(true).map_err(|e| format!("plan {name}: {e}"))?;
+            let source = generate_segment(plan, true).map_err(|e| format!("plan {name}: {e}"))?;
             for line in source.lines() {
                 if line.starts_with("import ") {
                     imports.insert(line.to_owned());
@@ -338,6 +292,9 @@ impl ReplayArgs {
             if !lean_runtime::memory_bytes(&self.mem).is_some_and(|size| size > 0) {
                 return Err("invalid --mem limit".into());
             }
+            if self.recheck && self.plan.is_set() {
+                return Err("--recheck uses the saved schedule; give no plan options".into());
+            }
             let dir = std::path::absolute(&self.out).map_err(|e| e.to_string())?;
             if let Some(elf) = &self.elf {
                 self.generate(&dir, elf)
@@ -354,5 +311,73 @@ impl ReplayArgs {
                 ExitCode::from(3)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct T {
+        #[command(flatten)]
+        a: ReplayArgs,
+    }
+
+    fn plans(args: &str, file: Option<&str>) -> Result<Vec<ReplayPlan>, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let mut line = format!("t --elf e --out o {args}");
+        if let Some(text) = file {
+            let path = dir.path().join("p.toml");
+            fs::write(&path, text).unwrap();
+            line += &format!(" --plans {}", path.display());
+        }
+        let t = T::try_parse_from(line.split_whitespace()).map_err(|e| e.to_string())?;
+        t.a.plans("img").map(|(p, _)| p)
+    }
+
+    #[test]
+    fn plans_are_typed_from_flags_or_a_file() {
+        let one = plans("--range 0x100:8 --name Leaf --cut 0x104:1 --fuel 9", None).unwrap();
+        assert!(matches!(&one[0].code, PlanCode::Image(r) if r == "img:0x100:8"));
+        assert_eq!((one[0].namespace.as_str(), one[0].fuel), ("Leaf", 9));
+        assert_eq!(one[0].cuts, [(0x104, 1)]);
+        let two = plans(
+            "",
+            Some(
+                "contract = \"c.lean:C\"\n[[plan]]\nname = \"A\"\nrange = \"0x10:4\"\n\
+                 cuts = [\"0x10:1\"]\nfuel = 1\n[[plan]]\nname = \"B\"\nrange = \"0x14:8\"\n\
+                 choose = [\"0x18:false\"]\nseeds = [\"ld(M0, sp - 32) == 0\"]\n",
+            ),
+        )
+        .unwrap();
+        assert_eq!(two.len(), 2);
+        assert_eq!(two[1].choices, [(0x18, false)]);
+        assert_eq!(two[1].fuel, crate::segment::DEFAULT_FUEL);
+        // per-plan options belong in the file; unknown keys and bad values are errors
+        assert!(
+            plans(
+                "--fuel 3",
+                Some("[[plan]]\nname = \"A\"\nrange = \"0:4\"\n")
+            )
+            .is_err()
+        );
+        assert!(
+            plans(
+                "",
+                Some("[[plan]]\nname = \"A\"\nrange = \"0:4\"\nfule = 3\n")
+            )
+            .is_err()
+        );
+        assert!(
+            plans(
+                "",
+                Some("[[plan]]\nname = \"A\"\nrange = \"0:4\"\ncuts = [\"3:1\"]\n")
+            )
+            .is_err()
+        );
+        assert!(plans("--range 0:4 --plans x", None).is_err());
+        assert!(plans("", None).is_err());
     }
 }

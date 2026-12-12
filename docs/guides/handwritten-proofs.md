@@ -275,24 +275,46 @@ building `NoCompiler.Rel.Composition.ReplayWorkflow` with Lake.
 
 ```sh
 nocompiler equiv cert replay --elf examples/deploy/rv64-add3_l.elf \
-  --range Leaf:0x100078:8 --out leaf-replay
+  --range 0x100078:8 --name Leaf --out leaf-replay
 nocompiler equiv cert replay --recheck --out leaf-replay
 ```
 
-Use one `--range NAME:START:SIZE` per plan. The optional `--entry NAME:PC`
-defaults to its range start. Repeat `--cut NAME:PC:VISITS` for the
-arrival schedule and `--seed NAME:TERM` for existing relational term
-syntax. `--fuel NAME:STEPS`, `--auto-witnesses NAME`,
-`--resolve-loads NAME`, `--arithmetic NAME`, `--prune-constants NAME`,
-`--choose NAME:PC:BOOL`, and
-`--hand-witnesses NAME:MODULE[:NAMESPACE]` select the corresponding
-segment options for that plan. Hand witness modules must be available
+One plan is `--range START:SIZE` (named by `--name`, default `Segment`).
+The optional `--entry PC` defaults to the range start. Repeat
+`--cut PC:VISITS` for the arrival schedule and `--seed TERM` for
+existing relational term syntax. `--fuel STEPS`, `--auto-witnesses`,
+`--resolve-loads`, `--arithmetic`, `--prune-constants`,
+`--choose PC:BOOL`, and `--hand-witnesses MODULE[:NAMESPACE]` select the
+corresponding segment options (the same options as `equiv dev segment`).
+Several plans come from a plans file, `--plans FILE.toml`, one `[[plan]]`
+table each, in composition order:
+
+```toml
+contract = "pack-workflow.lean:PackWorkflow.contract"   # optional, two plans
+[[plan]]
+name = "PackEntry"
+range = "0x201c:4"
+cuts = ["0x2000:1"]
+fuel = 1
+[[plan]]
+name = "PackContinuation"
+range = "0x2020:8"
+fuel = 2
+seeds = ["ld(M0, sp - 32) == 0"]
+cuts = ["0x2028:1"]
+choose = ["0x2024:false"]
+```
+
+A plan table also takes `entry`, `hand_witnesses`, and the booleans
+`auto_witnesses`, `resolve_loads`, `arithmetic`, `prune_constants`.
+Hand witness modules must be available
 in the Lean project. The audit includes their decision and load
 soundness theorems. A seed is a concrete proof obligation when a caller
 uses the plan.
 
-To verify two plans around a summary, list the prefix range first and
-the suffix range second. Pass `--contract FILE.lean:Namespace.contract`.
+To verify two plans around a summary, list the prefix plan first and
+the suffix plan second, and set `contract = "FILE.lean:Namespace.contract"`
+(relative to the plans file).
 The Lean source imports `ReplayPlans` and defines an ordinary
 `ReplayWorkflow.Contract PrefixName.plan SuffixName.plan`. Each plan
 contains the generated instructions, exact arrival schedule, seed,

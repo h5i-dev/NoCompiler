@@ -67,7 +67,7 @@ end ReplayWitness
         def segment(name, options, reject=False):
             path = tmp / f"{name}.lean"
             subprocess.run(
-                [compiler, "segment", *options, "--namespace", name, "--emit-lean", str(path)], check=True, timeout=30
+                [compiler, "dev", "segment", *options, "--namespace", name, "--emit-lean", str(path)], check=True, timeout=30
             )
             artifact = "\n".join(
                 line for line in path.read_text().splitlines()
@@ -140,12 +140,12 @@ end ReplayWitness
             (f"{elf}:0x100000:4", "unsupported instruction width"),
             (f"{elf}:0x100080:4", "executable file-backed PT_LOAD"),
         ]:
-            failure = subprocess.run([compiler, "segment", "--image", invalid,
+            failure = subprocess.run([compiler, "dev", "segment", "--image", invalid,
                                       "--emit-lean", str(tmp / "BadRange.lean")],
                                      capture_output=True, text=True, timeout=30)
             assert failure.returncode != 0 and diagnostic in failure.stderr
         failed = subprocess.run(
-            [compiler, "segment", "--base", "0x2000", "--words", "0x00000073",
+            [compiler, "dev", "segment", "--base", "0x2000", "--words", "0x00000073",
              "--emit-lean", str(tmp / "Unsupported.lean")],
             capture_output=True, text=True, timeout=30,
         )
