@@ -63,7 +63,7 @@ build time.
   The screen also names the Lean theorem `widened_equiv` in
   `benchmarks/equivalence/tflm/rdpot_Proof.lean`, which states the same equivalence.
 - **The engraving** is the statement of `Fn.check_sound` from
-  `lean/NoCompiler/Typed/Sound/Main.lean`: a function that passes the checker
+  `lean/NoCompiler/ISA/RV64/Typed/Checker/Soundness.lean`: a function that passes the checker
   meets its typed contract.
 - **The everyday blocks** in shots 1 and 7 are other functions from
   `examples/equivalence` (`sum`, `alias_l`, `copysum_l`, `diamonds_l`, `sumalign_l`,

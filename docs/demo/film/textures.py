@@ -173,7 +173,7 @@ def theorem():
     img = Image.new("L", (w, h), 0)
     d = ImageDraw.Draw(img)
     hdr = sans("Bold", 46)
-    d.text((80, 40), "lean/NoCompiler/Typed/Sound/Main.lean", font=hdr, fill=150)
+    d.text((80, 40), "lean/NoCompiler/ISA/RV64/Typed/Checker/Soundness.lean", font=hdr, fill=150)
     for i, l in enumerate(lines):
         f.draw(d, (80, 140 + i * 70), l, 255)
     img.save(os.path.join(TEX, "theorem.png"))

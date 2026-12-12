@@ -45,7 +45,7 @@ Directing notes:
 
 - **Shots 2–3:** `examples/typed/rust/fixtures/borrowck_uaf`. The instructions are `sw s0, 0(a0)`, then `call …dealloc`, then `lw a0, 0(s1)`. The output is `borrowck_soundness_bug: REJECTED …: [mem-bounds] no capability provably covers the 4-byte access at q2`.
 - **Shots 4–5:** `benchmarks/equivalence/tflm/rdpot_O3.s` and `rdpot_widened.s` (TFLM `RoundingDivideByPOT`, Clang 15 `-O3` against `gpt-6.2-sol`'s rewrite, 12 → 8 instructions). The best-case `fix16_sadd` pair is not in the repository.
-- **Shot 6:** the statement of `Fn.check_sound` (`lean/NoCompiler/Typed/Sound/Main.lean`).
+- **Shot 6:** the statement of `Fn.check_sound` (`lean/NoCompiler/ISA/RV64/Typed/Checker/Soundness.lean`).
 
 ## Open questions
 
