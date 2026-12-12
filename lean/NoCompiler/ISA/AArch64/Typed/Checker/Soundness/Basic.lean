@@ -4,8 +4,8 @@ import NoCompiler.ISA.AArch64.Rel.Lemmas
 import NoCompiler.Generic.TypedSlots
 import NoCompiler.Generic.TypedHeld
 import NoCompiler.Core.Rank
-import NoCompiler.Typed.Checker.Soundness.Inv
-import NoCompiler.Typed.Checker.Soundness.Congr
+import NoCompiler.Typed.Soundness.State
+import NoCompiler.Typed.CapFacts
 
 /-
 The invariant of a checked AArch64 function at a point (`Holds`), and what carries it: the

@@ -32,7 +32,7 @@ open NoCompiler.Tactic
   NoCompiler.Deployment.Image.thumbBind NoCompiler.Deployment.parseElfWith
   NoCompiler.Deployment.Image.linuxCheck NoCompiler.Deployment.Elf.sameOutside
 -- L4 / multi-region generated region checks (RV64 and AArch64)
-#nocompiler_native_guard NoCompiler.Rel.refuteQuery NoCompiler.ISA.RV64.Rel.sigEntails
+#nocompiler_native_guard NoCompiler.Rel.refuteQuery NoCompiler.Rel.sigEntails
   NoCompiler.ISA.RV64.Rel.sigPreOk2 NoCompiler.ISA.RV64.Rel.sigWeaker
   NoCompiler.ISA.RV64.Rel.Replacement.Context.outsAll NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDL
   NoCompiler.ISA.RV64.Rel.Replacement.Context.regionDR NoCompiler.Deployment.RV64.noFpR

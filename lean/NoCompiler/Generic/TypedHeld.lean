@@ -1,4 +1,4 @@
-import NoCompiler.Typed.Checker.Base
+import NoCompiler.Typed.Checker.State
 
 /-!
 M6 (option 2): the held capabilities of the shared typed state, for the 64-bit typed checkers

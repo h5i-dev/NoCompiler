@@ -1,3 +1,4 @@
+import NoCompiler.Typed.Soundness.Call
 import NoCompiler.Typed.Checker.Soundness.Edge
 
 open NoCompiler.Logic
@@ -18,9 +19,6 @@ theorem and_not_one_of_aligned (x : Word) (h : x.toNat % 4 = 0) : x &&& ~~~1#64 
     simp [BitVec.getLsbD, Nat.testBit, Nat.shiftRight_zero]
     omega
   · simp [BitVec.getLsbD_one, h0]
-
-theorem mem_zipIdx_of {α : Type} {l : List α} {i : Nat} (h : i < l.length) : (l[i], i) ∈ l.zipIdx :=
-  List.mem_zipIdx_iff_getElem?.2 (by simp [h])
 
 theorem Fn.regVar_prot {r : Reg} {x : Var} (h : (r, x) ∈ f.regVar) : x ∈ f.protectedVars := by
   unfold Fn.protectedVars; exact List.mem_append.2 (.inr (List.mem_map.2 ⟨_, h, rfl⟩))

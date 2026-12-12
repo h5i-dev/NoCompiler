@@ -1,3 +1,4 @@
+import NoCompiler.Typed.Soundness.Call
 import NoCompiler.Typed.Checker.Soundness.Runner
 import NoCompiler.Typed.Checker.Soundness.CallPre
 import NoCompiler.Typed.Checker.Soundness.CallPost
@@ -141,48 +142,6 @@ theorem Fn.call_step (hst : f.StructSpec) {c : Code} {D : Dom} {Q : State → Pr
   exact f.callAt_step hst rn hI hd hpc hks hi rfl hok (fun _ => by rw [hx, hl]; rfl) hk hcall hP hι0p
     hUF hexit cont
 
-open NoCompiler.Logic.IExpr in
-theorem _root_.NoCompiler.Logic.IExpr.eval_of_terms_nil {e : IExpr} (h : e.terms.isEmpty = true) (ι : Val) :
-    e.eval ι = e.const := by
-  obtain ⟨c, ts⟩ := e
-  simp only [List.isEmpty_iff] at h
-  subst h; simp [IExpr.eval]
-
-/-- A word whose type is a constant is that constant. -/
-theorem ofInt_const_eq {ι : Val} {w : Word} {e : IExpr} (h : HasInt ι w e)
-    (hnil : e.terms.isEmpty = true) : BitVec.ofInt 64 e.const = w := by
-  unfold HasInt at h
-  rw [IExpr.eval_of_terms_nil hnil] at h
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ofInt]
-  have := w.isLt
-  have e1 : (w.toNat : Int) % 2 ^ 64 = w.toNat := Int.emod_eq_of_lt (by omega) (by omega)
-  have e2 : e.const % ((2 ^ 64 : Nat) : Int) = e.const % 2 ^ 64 := by norm_cast
-  rw [e2, ← h, e1]; simp
-
-/-- A word satisfying the case disjunction is one of the enumerated words. -/
-theorem regCallCases_mem {ι : Val} {w : Word} {e : IExpr} {xs : List Word}
-    (ht : HasInt ι w e) (h : (Fn.regCallCases e xs).holds ι) : w ∈ xs := by
-  induction xs with
-  | nil => simp [Fn.regCallCases, Constr.holds, Constr.eval, IExpr.eval_lit] at h
-  | cons base rest ih =>
-    simp only [Fn.regCallCases, List.foldr_cons, Constr.holds, Constr.eval,
-      Bool.or_eq_true] at h
-    rcases h with he | he
-    · have hm : (e.eval ι - (IExpr.lit base.toNat).eval ι) % 2 ^ 64 = 0 := by
-        simp only [Constr.eqMod, Constr.eval, decide_eq_true_eq, IExpr.eval_sub] at he
-        exact_mod_cast he
-      have hx := ofInt_const_eq (ht.congr hm) (by rfl : (IExpr.lit base.toNat).terms.isEmpty = true)
-      have hbase : BitVec.ofInt 64 (base.toNat : Int) = base := by
-        apply BitVec.eq_of_toNat_eq
-        have hrange : (base.toNat : Int) < 2 ^ 64 := by exact_mod_cast base.isLt
-        have ht := toNat_ofInt_of (a := (base.toNat : Int)) (by omega) hrange
-        exact_mod_cast ht
-      rw [IExpr.lit] at hx
-      simp only at hx
-      have heq : w = base := hx.symm.trans hbase
-      exact heq.symm ▸ List.Mem.head _
-    · exact .tail _ (ih he)
 
 /-- The register call targets `regTgt` gives are the values of `(rs + off) & ~1`. -/
 theorem Fn.regTgt_sound {S : STy} {s : State} {ι : Val} {Ft : TokFp} {k : Nat}

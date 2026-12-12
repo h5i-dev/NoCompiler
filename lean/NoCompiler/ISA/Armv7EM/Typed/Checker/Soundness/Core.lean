@@ -4,7 +4,7 @@ import NoCompiler.Logic.BitVec
 import NoCompiler.ISA.Arm.Flags
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 import NoCompiler.ISA.Armv7EM.ImageStep
-import NoCompiler.Typed.Checker.Soundness.Inv
+import NoCompiler.Typed.Soundness.State
 
 /-
 Soundness of the ARMv7E-M typed checker, Part 1:
