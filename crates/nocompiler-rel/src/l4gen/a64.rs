@@ -465,7 +465,7 @@ impl L4Isa for A64Isa {
 both sides linked at the region's address (`orig.s`: the region of `{orig}`, disassembled).\nThe typed exports `Left` (the original's words)\n\
 and `Right` (the candidate), and the region certificate `R.cert` (none when a hand-written region\n\
 proof replaces it).\n-/\n\
-{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : A64.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : A64.Fn := fn_{fname}\n\
+{exports}\n\nnamespace {p}.R\nopen NoCompiler NoCompiler.Rel\n{code_l}\n{code_r}\nopen {p}.Left in\ndef fnL : A64.Fn := fn_{fname}\nopen {p}.Right in\ndef fnR : A64.Fn := fn_{fname}\n\
 {tabs}\nend {p}.R\n",
             code_l = line("def codeL : Code")?,
             code_r = line("def codeR : Code")?,

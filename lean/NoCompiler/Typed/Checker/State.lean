@@ -788,6 +788,22 @@ structure Frame where
 def Frame.slotOk (F : Frame) (d k : Nat) : Bool :=
   F.size != 0 && (d == F.size || (F.pre != 0 && d == F.pre)) && F.slots.contains (k + (F.size - d))
 
+theorem rangeAll_zero (p : Nat → Bool) : (List.range 0).all p = true := rfl
+
+theorem rangeAll_succ {p : Nat → Bool} {n : Nat} (h : (List.range n).all p = true)
+    (hn : p n = true) : (List.range (n + 1)).all p = true := by
+  rw [List.range_succ, List.all_append]; simp [h, hn]
+
+theorem rangeAll_single {p : Nat → Bool} {k : Nat} (h : p k = true) :
+    (List.range' k 1).all p = true := by simpa using h
+
+/-- Join two independently checked consecutive chunks without re-evaluating any check. -/
+theorem rangeAll_join {p : Nat → Bool} {start m n : Nat}
+    (left : (List.range' start m).all p = true)
+    (right : (List.range' (start + m) n).all p = true) :
+    (List.range' start (m + n)).all p = true := by
+  rw [← List.range'_append_1, List.all_append, left, right, Bool.true_and]
+
 theorem rangeAll_of_range' {p : Nat → Bool} {n : Nat} (h : (List.range' 0 n).all p = true) :
     (List.range n).all p = true := by
   rw [List.range_eq_range']; exact h
