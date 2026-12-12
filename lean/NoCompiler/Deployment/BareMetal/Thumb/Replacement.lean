@@ -1,7 +1,6 @@
 import NoCompiler.Deployment.BareMetal.Thumb.TypedStartup
 import NoCompiler.Deployment.BareMetal.Thumb.HardwareRefine
 import NoCompiler.Deployment.BareMetal.Thumb.InPlace
-open NoCompiler.ISA.RV64.Rel
 
 namespace NoCompiler.Deployment.BareMetal.Thumb.Flash
 

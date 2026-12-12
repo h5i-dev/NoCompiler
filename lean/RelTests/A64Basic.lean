@@ -1,6 +1,5 @@
 import NoCompiler.ISA.AArch64.Rel.Main
 import NoCompiler.ISA.AArch64.Rel.SigPre
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 AArch64 equivalence, end to end in the kernel: two loops summing `n` words, one walking a
