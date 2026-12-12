@@ -50,7 +50,7 @@ theorem replayPrefix_of_point {c : Code} {D : Dom} {cuts : List (Word × Nat)}
     {fuel : Nat} {pc : Word} {seed : Path} {tree : Gen.Replay}
     {dec : Path → Tm → Option Bool} {loads : Path → LdOp → Tm → Tm → Tm}
     {outs : List (Side × Path)} {f : Typed.Fn} {T : Typed.TokEnv}
-    {a : Typed.Val × Typed.TokFp} {s0 s : State}
+    {a : Logic.Val × Typed.TokFp} {s0 s : State}
     {side : Bool} {facts : List Tm} {translate : Tm → Option Tm} {Post : State → Prop}
     (decSound : DecSound dec) (loadSound : LdSound loads)
     (regs : List Reg) (checked : replaySegmentWith c D cuts dec loads fuel pc seed tree = some outs)

@@ -5,6 +5,8 @@ import Person.Conv.FastPath.Kept
 import Person.Conv.Original.Exit
 import Person.Conv.FastPath.CandidateExit
 
+open NoCompiler.Logic
+
 /-! Exact-image convolution prelude endpoints and their frame agreement. -/
 set_option maxHeartbeats 2500000
 
@@ -262,7 +264,7 @@ theorem candidate_entry {s sf : State} {n : Nat}
 
 /-- The checked true-guard path delivers the existing body signature,
 including the adjusted stack arguments and preserved capabilities. -/
-theorem candidate_typed_body (T : Typed.TokEnv) {ι : Typed.Val} {F : Typed.TokFp} {s : State}
+theorem candidate_typed_body (T : Typed.TokEnv) {ι : Logic.Val} {F : Typed.TokFp} {s : State}
     (entry : Entry Person.ConvGuard.DI Person.ConvGuard.eI s)
     (hyp : Person.ConvGuard.Hyp s) (guard : Person.ConvGuard.Guard s)
     (pre : Person.ConvCandPre.σL.Pre T ι F s)

@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadX
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Rel.ReplaceMixed
 open NoCompiler NoCompiler.Rel NoCompiler.Typed
 

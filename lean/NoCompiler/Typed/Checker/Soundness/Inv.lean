@@ -2,6 +2,9 @@ import NoCompiler.Typed.Checker.Soundness.Word
 import NoCompiler.Generic.TypedScalar
 import NoCompiler.Generic.TypedHeld
 
+open NoCompiler.Logic
+open NoCompiler.Typed
+
 /-
 The invariant of a checked function (the proof's D6, I1–I8, for frameless functions
 without calls), and Lemma 4: subtyping carries it along an edge.
@@ -23,135 +26,6 @@ theorem upd_of_not_mem {ι : Val} {θ : Subst} {x : Var} (h : ∀ p ∈ θ, p.1 
     IExpr.upd ι θ x = ι x := by
   simp [IExpr.upd, lookup_none h]
 
-namespace Constr
-@[simp] theorem eval_mkAnd (ι : Val) (p q : Constr) : (mkAnd p q).eval ι = (p.eval ι && q.eval ι) := by
-  unfold mkAnd; split <;> simp_all [eval]
-
-@[simp] theorem eval_mkOr (ι : Val) (p q : Constr) : (mkOr p q).eval ι = (p.eval ι || q.eval ι) := by
-  unfold mkOr; split <;> simp_all [eval]
-
-@[simp] theorem eval_mkNot (ι : Val) (p : Constr) : (mkNot p).eval ι = !p.eval ι := by
-  unfold mkNot; split <;> simp_all [eval]
-
-theorem eval_fold (ι : Val) (p : Constr) : p.fold.eval ι = p.eval ι := by
-  induction p with
-  | le a b =>
-    simp only [fold]
-    split
-    · rename_i ht
-      have he := IExpr.eval_toLin ι (b.sub a)
-      simp only [Lin.eval, List.isEmpty_iff.1 ht, Lin.evalT, IExpr.eval_sub] at he
-      split <;> simp [eval] <;> omega
-    · rfl
-  | eq a b =>
-    simp only [fold]
-    split
-    · rename_i ht
-      have he := IExpr.eval_toLin ι (a.sub b)
-      simp only [Lin.eval, List.isEmpty_iff.1 ht, Lin.evalT, IExpr.eval_sub] at he
-      split <;> simp [eval] <;> omega
-    · rfl
-  | dvd c e =>
-    simp only [fold]
-    split
-    · rename_i ht
-      have he := IExpr.eval_toLin ι e
-      simp only [Lin.eval, List.isEmpty_iff.1 ht, Lin.evalT] at he
-      have he' : e.eval ι = e.toLin.c := by omega
-      split <;> simp_all [eval]
-    · rfl
-  | and p q ihp ihq => simp only [fold, eval_mkAnd, ihp, ihq, eval]
-  | or p q ihp ihq => simp only [fold, eval_mkOr, ihp, ihq, eval]
-  | not p ih => simp only [fold, eval_mkNot, ih, eval]
-  | tt => rfl
-  | ff => rfl
-  | mul z x y => rfl
-
-theorem disjuncts_holds {ι : Val} {p : Constr} (h : p.eval ι = true) :
-    ∃ d ∈ p.disjuncts, d.eval ι = true := by
-  induction p with
-  | or p q ihp ihq =>
-    simp only [eval, Bool.or_eq_true] at h
-    rcases h with h | h
-    · obtain ⟨d, hd, hh⟩ := ihp h; exact ⟨d, by simp [disjuncts, hd], hh⟩
-    · obtain ⟨d, hd, hh⟩ := ihq h; exact ⟨d, by simp [disjuncts, hd], hh⟩
-  | _ => exact ⟨_, by simp [disjuncts], h⟩
-
-theorem eval_of_disjunct {ι : Val} {p d : Constr} (hd : d ∈ p.disjuncts) (h : d.eval ι = true) :
-    p.eval ι = true := by
-  induction p with
-  | or p q ihp ihq =>
-    simp only [disjuncts, List.mem_append] at hd
-    simp only [eval, Bool.or_eq_true]
-    rcases hd with hd | hd
-    · exact .inl (ihp hd)
-    · exact .inr (ihq hd)
-  | _ => simp only [disjuncts, List.mem_singleton] at hd; subst hd; exact h
-
-theorem eval_of_conjunct {ι : Val} {p c : Constr} (hc : c ∈ p.conjuncts) (h : p.eval ι = true) :
-    c.eval ι = true := by
-  induction p with
-  | and p q ihp ihq =>
-    simp only [conjuncts, List.mem_append] at hc
-    simp only [eval, Bool.and_eq_true] at h
-    rcases hc with hc | hc
-    · exact ihp hc h.1
-    · exact ihq hc h.2
-  | _ => simp only [conjuncts, List.mem_singleton] at hc; subst hc; exact h
-
-theorem conjuncts_holds {ι : Val} {p : Constr} (h : ∀ c ∈ p.conjuncts, c.eval ι = true) :
-    p.eval ι = true := by
-  induction p with
-  | and p q ihp ihq =>
-    simp only [conjuncts, List.mem_append] at h
-    simp only [eval, Bool.and_eq_true]
-    exact ⟨ihp fun c hc => h c (.inl hc), ihq fun c hc => h c (.inr hc)⟩
-  | _ => exact h _ (by simp [conjuncts])
-
-theorem pinOf_sound {ι : Val} {p : Constr} {x : Var} {v : Int} (hp : p.pinOf = some (x, v))
-    (h : p.eval ι = true) : ι x = v := by
-  induction p with
-  | eq a b =>
-    simp only [pinOf] at hp
-    simp only [eval, decide_eq_true_eq] at h
-    have he := IExpr.eval_toLin ι (a.sub b)
-    simp only [IExpr.eval_sub] at he
-    split at hp
-    · rename_i y ht
-      simp only [Option.some.injEq, Prod.mk.injEq] at hp; obtain ⟨rfl, rfl⟩ := hp
-      simp only [Lin.eval, ht, Lin.evalT] at he; omega
-    · rename_i y ht
-      simp only [Option.some.injEq, Prod.mk.injEq] at hp; obtain ⟨rfl, rfl⟩ := hp
-      simp only [Lin.eval, ht, Lin.evalT] at he; omega
-    · cases hp
-  | and p q ihp ihq =>
-    simp only [eval, Bool.and_eq_true] at h
-    simp only [pinOf] at hp
-    split at hp
-    · rename_i r hr
-      simp only [Option.some.injEq] at hp; subst hp; exact ihp hr h.1
-    · exact ihq hp h.2
-  | _ => simp [pinOf] at hp
-
-theorem pins_sound {ι : Val} {p : Constr} (h : p.eval ι = true) :
-    ∀ r ∈ p.pins, ι r.1 = r.2 := by
-  induction p with
-  | and p q ihp ihq =>
-    simp only [eval, Bool.and_eq_true] at h
-    intro r hr
-    simp only [pins, List.mem_append] at hr
-    rcases hr with hr | hr
-    · exact ihp h.1 r hr
-    · exact ihq h.2 r hr
-  | _ =>
-    intro r hr
-    simp only [pins] at hr
-    split at hr
-    · rename_i r' hpin
-      simp only [List.mem_singleton] at hr; subst hr
-      exact pinOf_sound hpin h
-    · simp at hr
-end Constr
 
 theorem lookup_some_mem : ∀ {l : List (Var × IExpr)} {y : Var} {e : IExpr},
     l.lookup y = some e → (y, e) ∈ l
@@ -163,7 +37,8 @@ theorem lookup_some_mem : ∀ {l : List (Var × IExpr)} {y : Var} {e : IExpr},
       simp [List.lookup, hb] at h
       exact List.mem_cons_of_mem _ (lookup_some_mem h)
 
-theorem IExpr.upd_pins {ι : Val} (ps : List (Var × Int)) (h : ∀ r ∈ ps, ι r.1 = r.2) :
+open NoCompiler.Logic.IExpr in
+theorem _root_.NoCompiler.Logic.IExpr.upd_pins {ι : Val} (ps : List (Var × Int)) (h : ∀ r ∈ ps, ι r.1 = r.2) :
     IExpr.upd ι (ps.map fun (x, v) => (x, IExpr.lit v)) = ι := by
   funext y
   simp only [IExpr.upd]
@@ -1041,23 +916,7 @@ theorem Inv.sub {f : Fn} {T : TokEnv} {P : Perm} {s0 : State} {ι0 : Val} {S S' 
       refine ⟨h1, h3, h2.congr' (by simpa using STy.entEqMod_sound this hh)⟩
     · cases this
 
-theorem Constr.eval_of_conjuncts {ι : Val} {p : Constr}
-    (h : ∀ c ∈ p.conjuncts, c.eval ι = true) : p.eval ι = true := by
-  induction p with
-  | and p q ihp ihq =>
-    simp only [Constr.eval, Bool.and_eq_true]
-    exact ⟨ihp fun c hc => h c (by simp [Constr.conjuncts, hc]),
-      ihq fun c hc => h c (by simp [Constr.conjuncts, hc])⟩
-  | _ => exact h _ (by simp [Constr.conjuncts])
 
-theorem Constr.holds_of_all {ι : Val} : ∀ {ps : List Constr}, (Constr.all ps).holds ι →
-    ∀ p ∈ ps, p.holds ι
-  | [], _, _, hp => nomatch hp
-  | q :: qs, h, p, hp => by
-    simp only [Constr.all, Constr.holds, Constr.eval, Bool.and_eq_true] at h
-    rcases List.mem_cons.1 hp with rfl | hp
-    · exact h.1
-    · exact Constr.holds_of_all h.2 p hp
 
 theorem Lemma.fact_holds (l : Lemma) (ι : Val) : l.fact.holds ι := by
   have hv := l.valid ι

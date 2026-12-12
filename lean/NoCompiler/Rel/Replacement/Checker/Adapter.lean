@@ -2,6 +2,8 @@ import NoCompiler.Core.RelComposition
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Rel.Composition.CallProof
 
+open NoCompiler.Logic
+
 /-!
 The RV64 relational and typed checkers' theorems as `Core.RegionRefines`
 (docs/specification/replacement.md): the adapter through which a checked region pair enters the

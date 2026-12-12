@@ -6,10 +6,16 @@ Shared tables for generated replay data: terms as a DAG (`TermTable`, each node 
 by their index in the table), paths as lists of term indices, and table rows, hints, symbolic
 sides and row certificates by index.
 
-Nothing here needs a correctness proof. The checkers that read the decoded values
-(`decOk_sound`, `hintChecks_sound`, `certRowsOk_sound`, `spec_seg`) hold for every input, and the
-decoded values are ordinary `Tm`, `Path`, `TabN`, … values. An index out of range decodes to
-`default`, which can only make a check fail.
+The checkers that read the decoded values (`decOk_sound`, `hintChecks_sound`, `certRowsOk_sound`,
+`spec_seg`) hold for every input: the decoded values are ordinary `Tm`, `Path`, `TabN`, … values,
+and whatever they are, what is proved is about them. But the decoders are total: an index out of
+range would decode to `default` (or a register to `.var r`), silently giving other data than the
+exporter wrote. So the data is checked first: `TermTable.valid` (each node refers only to earlier
+nodes), `Pool.valid` (paths refer to terms in range) and the per-use checks `Pool.idsOk`,
+`Pool.rowsOk`, `Pool.hintsOk`, `Pool.sideOk` (register tables of at most 32 entries),
+`RowCert.idsOk`. A generated file names its index lists, conjoins these into one `dataValid`, and
+the checks that consume it take `dataValid = true` first (`Pool.checked`), so a corrupted table
+fails the build instead of decoding to defaults.
 -/
 namespace NoCompiler.Rel
 
@@ -58,7 +64,18 @@ def toTm (done : Array Tm) : TmNode → Tm
   | .mvar j => .mvar j
   | .st w m a v => .st w done[m]! done[a]! done[v]!
 
+/-- The node's children (indices into the table). -/
+def children : TmNode → List Nat
+  | .var _ | .hv .. | .lit _ | .blit _ | .mvar _ => []
+  | .rop _ a b | .rwop _ a b | .ld _ a b | .br _ a b => [a, b]
+  | .uop _ a | .sh _ a _ | .shw _ a _ | .b2w a | .bnot a => [a]
+  | .uf _ a b c | .ite a b c | .st _ a b c => [a, b, c]
+
 end TmNode
+
+/-- Every node refers only to earlier nodes (so decoding never reads past what it has built). -/
+def TermTable.valid (t : TermTable) : Bool :=
+  t.toList.zipIdx.all fun (n, i) => n.children.all (· < i)
 
 /-- The terms of a table, in order (shared subterms are shared in memory). -/
 def TermTable.decode (t : TermTable) : Array Tm :=
@@ -67,20 +84,40 @@ def TermTable.decode (t : TermTable) : Array Tm :=
 /-- A path by term indices: a condition's index and its value. -/
 abbrev PathIds := List (Nat × Bool)
 
-/-- The decoded terms and the paths of one generated file. -/
+/-- A table row by indices: the path, the condition, its value. -/
+abbrev RowIds := Nat × Nat × Bool
+
+/-- The decoded terms and the paths of one generated file (`table`: the terms as written). -/
 structure Pool where
+  table : TermTable := #[]
   terms : Array Tm
   paths : Array PathIds
+
+/-- A pool from its table: the terms decoded once. -/
+def Pool.ofTable (table : TermTable) (paths : Array PathIds) : Pool :=
+  { table, terms := table.decode, paths }
 
 namespace Pool
 variable (p : Pool)
 
+/-- The table is well formed, decodes to the pool's terms, and every path names terms in range. -/
+def valid : Bool :=
+  p.table.valid && p.terms.size == p.table.size &&
+    p.paths.toList.all fun q => q.all fun (j, _) => j < p.terms.size
+
+def idOk (i : Nat) : Bool := i < p.terms.size
+def idsOk (ids : List Nat) : Bool := ids.all p.idOk
+def rowOk (r : RowIds) : Bool := r.1 < p.paths.size && p.idOk r.2.1
+def rowsOk (rows : List RowIds) : Bool := rows.all p.rowOk
+def hintsOk (rows : List (NLemma × List Nat × RowIds)) : Bool :=
+  rows.all fun (_, args, r) => p.idsOk args && p.rowOk r
+/-- A side's indices: at most 32 registers, all terms in range. -/
+def sideOk (regs : Array Nat) (mem : Nat) : Bool :=
+  regs.size ≤ 32 && regs.toList.all p.idOk && p.idOk mem
+
 def tm (i : Nat) : Tm := p.terms.getD i default
 def tms (ids : List Nat) : List Tm := ids.map p.tm
 def path (i : Nat) : Path := (p.paths.getD i []).map fun (j, b) => (p.tm j, b)
-
-/-- A table row by indices: the path, the condition, its value. -/
-abbrev RowIds := Nat × Nat × Bool
 
 def row (r : RowIds) : Path × Tm × Bool := (p.path r.1, p.tm r.2.1, r.2.2)
 def tabN (rows : List RowIds) : TabN := rows.map p.row
@@ -99,6 +136,19 @@ end Pool
 /-- Row certificates by index into a table of distinct certificates. -/
 def RowCert.ofIds (table : Array RowCert) (ids : List (Option Nat)) : List (Option RowCert) :=
   ids.map (·.map fun i => table.getD i default)
+
+/-- Every certificate index is in the table. -/
+def RowCert.idsOk (table : Array RowCert) (ids : List (Option Nat)) : Bool :=
+  ids.all fun o => o.all (· < table.size)
+
+/-- A check on generated data, taken only when the data is valid: `checked (by native_decide)`
+    for a goal `valid && b = true` gives `b = true`. -/
+theorem Pool.checked {valid b : Bool} (h : (valid && b) = true) : b = true :=
+  (Bool.and_eq_true _ _ ▸ h).2
+
+example : TermTable.valid #[.var 1, .lit 0, .rop .add 0 1, .br .beq 2 1] = true := by decide
+example : TermTable.valid #[.rop .add 0 1, .var 1] = false := by decide
+example : (Pool.ofTable #[.var 1, .lit 0] #[[(0, true), (2, false)]]).valid = false := by decide
 
 example : TermTable.decode #[.var 1, .lit 0, .rop .add 0 1, .br .beq 2 1] =
     #[.var 1, .lit 0, .rop .add (.var 1) (.lit 0), .br .beq (.rop .add (.var 1) (.lit 0)) (.lit 0)] := by

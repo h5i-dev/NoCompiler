@@ -870,7 +870,7 @@ private theorem flowWord_sound {prof : Profile} {ρ : Env} {σ : Side}
     {scratch : Option Tm} {e : Shared.VExp 32 Lower.Reg} {t : Tm}
     (hrep : Rep prof ρ σ (Lower.unview s)) (hs : ScratchHolds ρ scratch s)
     (hword : flowWord σ scratch e = some t) : (t.W ρ).truncate 32 = e.eval s :=
-  Generic.Rel.wordUsing_sound (by decide : 32 ≤ 64) (flowReg_sound hrep hs)
+  NoCompiler.Rel.Symbolic.MicroOp.wordUsing_sound (by decide : 32 ≤ 64) (flowReg_sound hrep hs)
     (flowPc_sound hrep) (flowFlag_sound hrep) hword
 
 private theorem loadAccess32_value (acc : Shared.Access) (mem : Addr32 → Byte) (addr : Addr32) :
@@ -900,10 +900,10 @@ private theorem accessAligned_sound {prof : Profile} {ρ : Env} {q : Side}
   · obtain ⟨h4, hKnown⟩ := Bool.and_eq_true_iff.mp hoffset
     have h4 : acc.bytes = 4 := eq_of_beq h4
     change ((flowWord q scratch ea).any fun a => known.any fun b =>
-      Generic.Rel.alignedOffset 4 b a) = true at hKnown
+      NoCompiler.Rel.Symbolic.MicroOp.alignedOffset 4 b a) = true at hKnown
     rw [ha] at hKnown
     obtain ⟨base, hm, hoff⟩ := List.any_eq_true.mp hKnown
-    have hmod := Generic.Rel.alignedOffset_mod (w := 32) (by decide : 4 ∣ 2 ^ 32)
+    have hmod := NoCompiler.Rel.Symbolic.MicroOp.alignedOffset_mod (w := 32) (by decide : 4 ∣ 2 ^ 32)
       (by decide : 4 ∣ 2 ^ 64) hoff ρ
     have hal : aligned32 (ea.eval s) 4 := by
       have ha' := flowWord_sound hq hs ha
@@ -979,13 +979,13 @@ private theorem flowCarry_sound {prof : Profile} {ρ : Env} {q : Side}
     | some ct => ct.isB = true → ct.B ρ = c.eval s
     | none => c.eval s = (Lower.unview s).flagC := by
   have fallback (c : Shared.CExp 32 Lower.Reg) :
-      let term := (Generic.Rel.condition (flowReg q scratch) (q.pc.map Tm.lit) (flowFlag q) c).getD unk
+      let term := (NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg q scratch) (q.pc.map Tm.lit) (flowFlag q) c).getD unk
       term.isB = true → term.B ρ = c.eval s := by
     intro term hb
-    cases hc : Generic.Rel.condition (flowReg q scratch) (q.pc.map Tm.lit) (flowFlag q) c with
+    cases hc : NoCompiler.Rel.Symbolic.MicroOp.condition (flowReg q scratch) (q.pc.map Tm.lit) (flowFlag q) c with
     | none => simp [term, hc, unk, Tm.isB] at hb
     | some u =>
-      simpa [term, hc] using Generic.Rel.condition_sound (by decide : 32 ≤ 64)
+      simpa [term, hc] using NoCompiler.Rel.Symbolic.MicroOp.condition_sound (by decide : 32 ≤ 64)
         (flowReg_sound hq hs) (flowPc_sound hq) (flowFlag_sound hq) hc
   cases c
   case flag f => cases f <;> first | exact rfl | exact fallback _
@@ -1007,19 +1007,19 @@ private theorem flowLoad_sound {prof : Profile} {ρ : Env} {q : Side} {s : Share
     change some (if (loadAccess32 acc).signed then zx32T value else value) = some word at heq
     cases heq
     obtain ⟨hbytes, hspan⟩ := accessAligned_sound hq hs hk ha hsmall hA
-    have haddr : (Generic.Rel.low 32 a).W ρ = (ea.eval s).zeroExtend 64 := by
+    have haddr : (NoCompiler.Rel.Symbolic.MicroOp.low 32 a).W ρ = (ea.eval s).zeroExtend 64 := by
       have h := flowWord_sound hq hs ha
       change (a.W ρ).setWidth 32 = ea.eval s at h
-      rw [Generic.Rel.low_sound, h]
+      rw [NoCompiler.Rel.Symbolic.MicroOp.low_sound, h]
     have hmem : ∀ x : Addr32, q.mem.M ρ (x.setWidth 64) = s.mem x := by
       intro x
       rw [Rep.memEq hq]
       exact embedMem_widen s.mem x
-    have hv := Generic.Rel.loadTerm_lowWidth (by decide : 32 ≤ 64) hld hvalue
+    have hv := NoCompiler.Rel.Symbolic.MicroOp.loadTerm_lowWidth (by decide : 32 ≤ 64) hld hvalue
       hmem haddr hspan
     rw [loadAccess32_value] at hv
     cases hsign : (loadAccess32 acc).signed
-    · have hb := Generic.Rel.loadTerm_unsigned_bound hld hvalue hsign
+    · have hb := NoCompiler.Rel.Symbolic.MicroOp.loadTerm_unsigned_bound hld hvalue hsign
       have hb : (value.W ρ).toNat < 2 ^ 32 := by
         change (value.W ρ).toNat < 2 ^ (8 * acc.bytes) at hb
         rcases hbytes with h | h | h <;> rw [h] at hb <;> omega
@@ -1250,9 +1250,9 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
       obtain ⟨word, hw, heq⟩ := Option.map_eq_some_iff.mp habs
       subst q'
       have hv := flowWord_sound hq hs hw
-      have hw' : (Generic.Rel.low 32 word).W ρ = (e.eval s).zeroExtend 64 := by
+      have hw' : (NoCompiler.Rel.Symbolic.MicroOp.low 32 word).W ρ = (e.eval s).zeroExtend 64 := by
         change (word.W ρ).setWidth 32 = e.eval s at hv
-        rw [Generic.Rel.low_sound, hv]
+        rw [NoCompiler.Rel.Symbolic.MicroOp.low_sound, hv]
       simp only [Shared.MOp.step, Prod.mk.injEq, Shared.Out.ok.injEq] at hrun
       obtain ⟨rfl, _⟩ := hrun
       refine ⟨?_, rfl⟩
@@ -1280,7 +1280,7 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
       obtain ⟨a, ha, habs⟩ := Option.bind_eq_some_iff.mp habs
       obtain ⟨value, hvalue, heq⟩ := Option.bind_eq_some_iff.mp habs
       change some { q with mem :=
-        Generic.Rel.storeTerm acc q.mem (Generic.Rel.low 32 a) (Generic.Rel.low 32 value) } =
+        NoCompiler.Rel.Symbolic.MicroOp.storeTerm acc q.mem (NoCompiler.Rel.Symbolic.MicroOp.low 32 a) (NoCompiler.Rel.Symbolic.MicroOp.low 32 value) } =
         some q' at heq
       cases heq
       simp only [Shared.MOp.step, Lower.sem_accessOk, Lower.sem_storeAux, Bool.true_and] at hrun
@@ -1289,14 +1289,14 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
         have ht := Shared.Out.ok.inj (Prod.mk.inj hrun).1
         subst t
         obtain ⟨hbytes, hspan⟩ := accessAligned_sound hq hs hk ha hsmall hA
-        have haddr : (Generic.Rel.low 32 a).W ρ = (ea.eval s).zeroExtend 64 := by
+        have haddr : (NoCompiler.Rel.Symbolic.MicroOp.low 32 a).W ρ = (ea.eval s).zeroExtend 64 := by
           have h := flowWord_sound hq hs ha
           change (a.W ρ).setWidth 32 = ea.eval s at h
-          rw [Generic.Rel.low_sound, h]
-        have hval : (Generic.Rel.low 32 value).W ρ = (e.eval s).zeroExtend 64 := by
+          rw [NoCompiler.Rel.Symbolic.MicroOp.low_sound, h]
+        have hval : (NoCompiler.Rel.Symbolic.MicroOp.low 32 value).W ρ = (e.eval s).zeroExtend 64 := by
           have h := flowWord_sound hq hs hvalue
           change (value.W ρ).setWidth 32 = e.eval s at h
-          rw [Generic.Rel.low_sound, h]
+          rw [NoCompiler.Rel.Symbolic.MicroOp.low_sound, h]
         refine ⟨rep_setMem hq ?_, rfl⟩
         funext x
         by_cases hx : x.toNat < 2 ^ 32
@@ -1304,12 +1304,12 @@ private theorem flowStep_sound {prof : Profile} {ρ : Env}
             intro y
             rw [Rep.memEq hq]
             exact embedMem_widen s.mem y
-          have h := Generic.Rel.storeTerm_lowWidth (by decide : 32 ≤ 64) acc
+          have h := NoCompiler.Rel.Symbolic.MicroOp.storeTerm_lowWidth (by decide : 32 ≤ 64) acc
             hmem haddr hval hspan (x.truncate 32)
           rw [← zeroExtend_truncate_eq hx]
           rw [embedMem_widen]
           exact h
-        · rw [Generic.Rel.storeTerm_outsideWidth (by decide : 32 ≤ 64) acc haddr hspan
+        · rw [NoCompiler.Rel.Symbolic.MicroOp.storeTerm_outsideWidth (by decide : 32 ≤ 64) acc haddr hspan
             (Nat.le_of_not_gt hx), Rep.memEq hq]
           simp [embedMem, hx]
       · cases hrun
@@ -1438,13 +1438,13 @@ private theorem recordAlignment_sound {prof : Profile} {ρ : Env} {q : FlowState
 private theorem symbolicFlow_sound (prof : Profile) (ρ : Env)
     (ld : LdOp → Tm → Tm → Tm)
     (hld : ∀ op m a, (ld op m a).eval ρ = (Tm.ld op m a).eval ρ) :
-    Generic.Rel.Symbolic.Sound (symbolicFlow ld) Lower.sem (fun t => t.B ρ)
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic.Sound (symbolicFlow ld) Lower.sem (fun t => t.B ρ)
       (FlowHolds prof ρ) where
   cond := by
     intro q c v s hq hc
     obtain ⟨u, hu, h⟩ := Option.map_eq_some_iff.mp hc
     subst v
-    have hcond := Generic.Rel.condition_sound (by decide : 32 ≤ 64)
+    have hcond := NoCompiler.Rel.Symbolic.MicroOp.condition_sound (by decide : 32 ≤ 64)
       (flowReg_sound hq.1 hq.2.1) (flowPc_sound hq.1) (flowFlag_sound hq.1) hu
     cases u <;> exact hcond
   step := by
@@ -1558,10 +1558,10 @@ private theorem nopViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {s 
   have hr : Rep prof ρ σ (Lower.unview (Lower.view s)) := by
     rw [Lower.unview_view]
     exact hrep
-  have h := Generic.Rel.sym_sound (Lower.isa prof) (symbolicFlow Tm.ld)
+  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lower.isa prof) (symbolicFlow Tm.ld)
     (symbolicFlow_sound prof ρ Tm.ld (fun _ _ _ => rfl)) 2
     (s := s) (t := t) (i := .nop width) (q := { side := σ }) ⟨hr, (fun h => by cases h), by simp [AlignedWords]⟩ hex
-  refine Generic.Rel.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
+  refine NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
   intro q side hq hf
   cases hf
   have hp := hq.1
@@ -1597,8 +1597,8 @@ private theorem takenViaLowering_sound {prof : Profile} {ρ : Env} {σ : Side} {
             rfl
           have hrep' : Rep prof ρ σ (Lower.unview (Lower.view s)) := by
             simpa only [Lower.unview_view] using hrep
-          have h := Generic.Rel.Symbolic.run_sound (symbolicFlow_sound prof ρ ld hld) fuel true (q := { side := σ }) ⟨hrep', (fun h => by cases h), by simp [AlignedWords]⟩ hrun
-          refine Generic.Rel.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
+          have h := NoCompiler.Rel.Symbolic.MicroOp.Symbolic.run_sound (symbolicFlow_sound prof ρ ld hld) fuel true (q := { side := σ }) ⟨hrep', (fun h => by cases h), by simp [AlignedWords]⟩ hrun
+          refine NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) (finish := fun q => some q.side) ?_ h
           intro q side hq hf
           cases hf
           simpa only [hunview] using hq.1
@@ -1623,9 +1623,9 @@ private theorem fullViaLowering_sound {prof : Profile} {ρ : Env}
     refine ⟨?_, (fun h => by cases h), by simp [AlignedWords]⟩
     change Rep prof ρ σ (Lower.unview (Lower.view s))
     simpa only [Lower.unview_view] using hrep
-  have h := Generic.Rel.sym_sound (Lower.isa prof) (symbolicFlow ld)
+  have h := NoCompiler.Rel.Symbolic.MicroOp.sym_sound (Lower.isa prof) (symbolicFlow ld)
     (symbolicFlow_sound prof ρ ld hld) 64 (s := s) (t := t) (i := i) hr hex
-  exact Generic.Rel.Result.covers_finish (mach prof) finishFlow_sound h
+  exact NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) finishFlow_sound h
 
 private theorem joinFlow_sound {prof : Profile} {ρ : Env}
     {test : Tm} {yes no merged : FlowState} {s : Shared.MState 32 Lower.Reg Lower.Aux}
@@ -1681,9 +1681,9 @@ private theorem nestedViaLowering_sound {prof : Profile} {ρ : Env}
     (hex : exec prof i s = some t) : Cov prof ρ t (nestedViaLowering prof ld i σ) := by
   have hr : FlowHolds prof ρ { side := σ } (Lower.view s) :=
     ⟨by simpa only [Lower.unview_view] using hrep, (fun h => by cases h), by simp [AlignedWords]⟩
-  have h := Generic.Rel.symWithin_sound (Lower.isa prof) (symbolicFlow ld)
+  have h := NoCompiler.Rel.Symbolic.MicroOp.symWithin_sound (Lower.isa prof) (symbolicFlow ld)
     (symbolicFlow_sound prof ρ ld hld) joinFlow_sound 64 (nestedBudget i) (s := s) (t := t) (i := i) hr hex
-  exact Generic.Rel.Result.covers_finish (mach prof) finishFlow_sound h
+  exact NoCompiler.Rel.Symbolic.MicroOp.Result.covers_finish (mach prof) finishFlow_sound h
 
 private theorem onStuck_sound {prof : Profile} {ρ : Env} {t : State}
     {result : Res} {fallback : Unit → Res} (hresult : Cov prof ρ t result)

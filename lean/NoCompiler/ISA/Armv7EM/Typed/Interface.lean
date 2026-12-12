@@ -1,6 +1,8 @@
 import NoCompiler.ISA.Armv7EM.Typed.Sem
 import NoCompiler.Typed.Interface
 
+open NoCompiler.Logic
+
 /-! ARMv7E-M's `Sig32.Pre`/`Post` are `Typed.Machine.Pre`/`Post` at `machine` (by `rfl`). -/
 namespace NoCompiler.ISA.Armv7EM.Typed
 

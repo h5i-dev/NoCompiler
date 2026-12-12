@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Lang
 
+open NoCompiler.Logic
+
 namespace NoCompiler.Generic.Typed
 open NoCompiler.Typed
 

@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Checker.Soundness
 import NoCompiler.Typed.SigCompare
 
+open NoCompiler.Logic
+
 /-
 The certificate's entry facts from a function's typed signature.
 

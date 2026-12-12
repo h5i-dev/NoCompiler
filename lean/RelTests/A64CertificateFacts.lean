@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker
 
+open NoCompiler.Logic
+
 open NoCompiler NoCompiler.A64 NoCompiler.Typed
 
 private def f : A64.Fn :=

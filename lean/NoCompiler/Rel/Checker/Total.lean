@@ -34,7 +34,7 @@ def runsV (c : Code) (D : Dom) (e : Word) (X : Cert) : Bool :=
 theorem progressTrace (tr : List Event) :
     Gen.Progress (traceMach tr) Lowered.isa Lowered.need :=
   fun c ρ σ s p hr hp hn =>
-    Lowered.progress c ρ σ s p ((Generic.Rel.rep_withInvariant).1 hr).1 hp hn
+    Lowered.progress c ρ σ s p ((NoCompiler.Rel.Gen.rep_withInvariant).1 hr).1 hp hn
 
 theorem run_of_gen {tr : List Event} {c : Code} {D : Dom} {s s' : State}
     (h : Core.Run ((traceMach tr).step c) ((traceMach tr).inD D) s s') : Run c D s s' := by
@@ -51,7 +51,7 @@ theorem runsWith_sound {dec : Path → Tm → Option Bool} (hdec : DecSound dec)
   let M := traceMach s.trace
   have hd := decLem_sound (ls := X.lemmas) hdec
   have rep : Gen.Rep M Lowered.isa.ra (entryEnv s) (entrySide e) s :=
-    ⟨hpc, hlive, fun r hr => by simp [M, traceMach, Generic.Rel.withInvariant, Lowered.mach,
+    ⟨hpc, hlive, fun r hr => by simp [M, traceMach, NoCompiler.Rel.Gen.withInvariant, Lowered.mach,
         entryEnv, entrySide, Gen.get],
       fun _ hk => absurd hk (Nat.not_lt_zero _), rfl, trivial, rfl⟩
   have e1 : (entryEnv s).w Lowered.isa.ra = s.reg Reg.ra := rfl
@@ -75,7 +75,7 @@ theorem runsWith_end {dec : Path → Tm → Option Bool} (hdec : DecSound dec) {
   let M := traceMach s.trace
   have hd := decLem_sound (ls := X.lemmas) hdec
   have rep : Gen.Rep M Lowered.isa.ra (entryEnv s) (entrySide e) s :=
-    ⟨hpc, hlive, fun r hr => by simp [M, traceMach, Generic.Rel.withInvariant, Lowered.mach,
+    ⟨hpc, hlive, fun r hr => by simp [M, traceMach, NoCompiler.Rel.Gen.withInvariant, Lowered.mach,
         entryEnv, entrySide, Gen.get],
       fun _ hk => absurd hk (Nat.not_lt_zero _), rfl, trivial, rfl⟩
   have e1 : (entryEnv s).w Lowered.isa.ra = s.reg Reg.ra := rfl

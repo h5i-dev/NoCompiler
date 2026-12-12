@@ -43,7 +43,7 @@ theorem main_env : (Left.fn_main.entry, Left.fn_main.sig, C.domR) ∈ Typed.Prog
   decide +kernel
 
 /-- **Safety and total equivalence of the candidate.** -/
-theorem replace_main_safe {T : Typed.TokEnv} {a : Typed.Val × Typed.TokFp} {s0 : State}
+theorem replace_main_safe {T : Typed.TokEnv} {a : Logic.Val × Typed.TokFp} {s0 : State}
     (he : Entry C.domL Left.fn_main.entry s0) (hR0 : ¬ C.domR.mem (s0.reg 1))
     (hpre : (Left.fn_main.sig.spec T).pre a s0) :
     Core.TotalRefine (stepOf cL) (stepOf cR) (inDom C.domL) (inDom C.domR)

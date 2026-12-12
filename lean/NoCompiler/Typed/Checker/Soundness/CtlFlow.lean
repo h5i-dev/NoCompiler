@@ -6,6 +6,8 @@ import NoCompiler.Typed.Checker.Soundness.Frame.Slot
 import NoCompiler.Typed.Checker.Soundness.Edge
 import NoCompiler.Typed.Checker.Soundness.Runner
 
+open NoCompiler.Logic
+
 /-!
 Soundness of the control transfers checked through the shared lowering
 (`NoCompiler/Typed/CtlFlow.lean`): the abstract domain's transfers (`CtlFlow.sound`), then one

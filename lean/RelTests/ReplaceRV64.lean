@@ -61,7 +61,7 @@ def sigOkB (σ : Typed.Sig) : Bool :=
   σ.inRegs == [(10, ⟨0, [(1, 0)]⟩)] && σ.pre == .tt && σ.entryCaps.isEmpty && σ.stack == 0
 
 theorem pre_of {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : sigOkB σ = true) :
-    ∃ a : Typed.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
+    ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
   simp only [sigOkB, Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
   refine ⟨(fun _ => ((s.reg 10).toNat : Int), fun _ => []), ?_⟩
@@ -70,7 +70,7 @@ theorem pre_of {σ : Typed.Sig} (T : Typed.TokEnv) (s : State) (h : sigOkB σ = 
     rw [h1] at hp
     simp only [List.mem_singleton] at hp
     subst hp
-    simp [Typed.HasInt, Typed.IExpr.eval]
+    simp [Typed.HasInt, Logic.IExpr.eval]
   · rw [h2]; rfl
   · intro c hc; rw [h3] at hc; cases hc
   · intro i j hi; rw [h3] at hi; cases hi

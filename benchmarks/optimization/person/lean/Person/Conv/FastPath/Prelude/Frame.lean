@@ -1,6 +1,8 @@
 import Person.Conv.FastPath.CandidatePre
 import Person.Conv.Guard.Spec
 
+open NoCompiler.Logic
+
 /-! Transport of the entry shift array across the candidate's prelude. -/
 namespace Person.Fast.PreludeFrame
 open NoCompiler NoCompiler.Typed NoCompiler.Rel NoCompiler.Shared

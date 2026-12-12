@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.MemAccess
 import NoCompiler.Generic.TypedStore
 
+open NoCompiler.Logic
+
 /-
 Lemma 6 (stores): a store changes only bytes of an exclusive capability, so every other
 capability and the kept fields survive it.

@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.CallFresh
 
+open NoCompiler.Logic
+
 /-
 Lemma 8.3, the caller's side: what a callee may write (the ranges and tokens lent to it,
 and its own stack), so what stays unchanged in the caller's capabilities and slots.

@@ -1,6 +1,8 @@
 import NoCompiler.Rel.Composition.Point
 import NoCompiler.Typed.Checker.Soundness.Prog
 
+open NoCompiler.Logic
+
 /-
 The type checker's guarantees at calls and returns, exported (review 11ea12de points 3 and 2).
 

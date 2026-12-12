@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 Comparisons and min/max of two registers (Fn.arith2Cmp).
 -/

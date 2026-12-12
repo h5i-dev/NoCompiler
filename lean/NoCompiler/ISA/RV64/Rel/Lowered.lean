@@ -1,11 +1,11 @@
-import NoCompiler.Generic.Rel
-import NoCompiler.Generic.Rel.Memory
+import NoCompiler.Rel.Checker.Gen.MicroOp
+import NoCompiler.Rel.Symbolic.MicroOp.Memory
 import NoCompiler.ISA.RV64.Lower
 
 /-!
 The RV64 symbolic step of the generic relational checker (`Rel.Gen`), read off the RV64 lowering
-(`RV64.Lower.isa`) by a `Generic.Rel.Symbolic` domain (`flow`); `Rel/LoweredSound.lean` proves it
-with `Generic.Rel.sym_sound`.
+(`RV64.Lower.isa`) by a `NoCompiler.Rel.Symbolic.MicroOp.Symbolic` domain (`flow`); `Rel/LoweredSound.lean` proves it
+with `NoCompiler.Rel.Symbolic.MicroOp.sym_sound`.
 
 The domain gives the terms `symStep` (Exec.lean) gives: it recognizes the expressions the
 lowering writes for register operations (`rExp`, `iExp`, `shExp`, `eaExp`) and maps the opaque
@@ -176,7 +176,7 @@ def flowStep (ld : LdOp → Tm → Tm → Tm) (q : FlowState) : RV64.Lower.Op �
     if r.val = 0 then none else (word q e).map fun t => setSide q (Gen.set q.side r.val t)
   | .load (some r) acc ea =>
     if r.val = 0 then none
-    else (word q ea).bind fun a => (Generic.Rel.loadTerm ld acc q.side.mem a).map fun v =>
+    else (word q ea).bind fun a => (NoCompiler.Rel.Symbolic.MicroOp.loadTerm ld acc q.side.mem a).map fun v =>
       setSide q (Gen.set q.side r.val v)
   | .load none _ _ => some { q with tmp := none }
   | .store acc ea e =>
@@ -197,17 +197,17 @@ def branchOp : CExp 64 LReg → Option (BrOp × VExp 64 LReg × VExp 64 LReg)
   | _ => none
 
 /-- A branch condition, left to the path checker as `symStep` leaves it. -/
-def flowCond (q : FlowState) (c : CExp 64 LReg) : Option (Generic.Rel.Cond Tm) :=
+def flowCond (q : FlowState) (c : CExp 64 LReg) : Option (NoCompiler.Rel.Symbolic.MicroOp.Cond Tm) :=
   (branchOp c).bind fun p => (bin2 q p.2.1 p.2.2 fun x y => nf (.br p.1 x y)).map .term
 
 def flow (ld : LdOp → Tm → Tm → Tm) :
-    Generic.Rel.Symbolic 64 LReg Opaque Tm FlowState where
+    NoCompiler.Rel.Symbolic.MicroOp.Symbolic 64 LReg Opaque Tm FlowState where
   step := flowStep ld
   cond := flowCond
 
 /-- The lowered run of one instruction. -/
 def lowered (ld : LdOp → Tm → Tm → Tm) (i : Instr) (σ : Side) : Res :=
-  (Generic.Rel.sym RV64.Lower.isa (flow ld) 16 i { side := σ }).finish fun q => some q.side
+  (NoCompiler.Rel.Symbolic.MicroOp.sym RV64.Lower.isa (flow ld) 16 i { side := σ }).finish fun q => some q.side
 
 /-- One instruction at `pc`. -/
 def stepL (ld : LdOp → Tm → Tm → Tm) (pc : Word) (i : Instr) (σ : Side) : Res :=

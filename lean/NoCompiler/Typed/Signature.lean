@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Capability
 
+open NoCompiler.Logic
+
 /-
 The parts of a signature's meaning that do not look at a machine state: the regions a function
 may read and write, and the Pool (D4) that returned tokens and given capabilities come from.
@@ -19,10 +21,10 @@ def pool (ι : Val) (F : TokFp) (x : Word) : Prop :=
     (∃ b ∈ σ.borrow, (match b.cap.kind with | .token _ => true | .bytes _ => false) = true ∧
       b.cap.fp ι F x)
 
-def readRegions (ι : Val) (F : TokFp) : List Region :=
+def readRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
   (σ.entryCaps.filter (fun c => !c.exclusive)).flatMap (·.regions ι F)
 
-def writeRegions (ι : Val) (F : TokFp) : List Region :=
+def writeRegions (ι : Val) (F : TokFp) : List (Shared.Region 64) :=
   (σ.entryCaps.filter (·.exclusive)).flatMap (·.regions ι F)
 
 end Sig

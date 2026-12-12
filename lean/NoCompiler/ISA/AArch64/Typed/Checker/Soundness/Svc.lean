@@ -1,5 +1,7 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.CallOwn
 
+open NoCompiler.Logic
+
 /-
 System calls (`svc #0`): the rule `Fn.svcOk` is sound for any
 system-call contract the machine uses; the machine's is `sysEnv` (Env.lean). The call is one of

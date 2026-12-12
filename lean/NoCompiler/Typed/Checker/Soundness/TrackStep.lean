@@ -2,6 +2,8 @@ import NoCompiler.Typed.Checker.Track
 import NoCompiler.Typed.Checker.TrackFill
 import NoCompiler.Typed.Checker.Soundness.Values
 
+open NoCompiler.Logic
+
 /-
 The step checker of the byte-content tracker (overview in Typed/Track.lean): a frame per point
 (the destination cursor register, the bytes stored past it, the cells of tracked registers), an

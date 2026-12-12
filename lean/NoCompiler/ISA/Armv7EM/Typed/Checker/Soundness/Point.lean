@@ -1,6 +1,8 @@
 import NoCompiler.Generic.Point
 import NoCompiler.ISA.Armv7EM.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+
 /-!
 Checked point soundness for ARMv7E-M (Thumb-2) functions and linked call stacks,
 instantiating `Generic.FrameMove` and `Generic.reach_frames` (matching AArch64's

@@ -3,6 +3,8 @@ import NoCompiler.Rel.Symbolic.DagSound
 import NoCompiler.Rel.Symbolic.DagNRun
 import NoCompiler.Typed.Checker.Soundness
 
+open NoCompiler.Logic
+
 /-!
 # From a typed signature to the shared-graph checkers' regions
 

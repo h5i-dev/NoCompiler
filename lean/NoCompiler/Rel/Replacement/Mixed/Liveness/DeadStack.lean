@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed.Liveness.DeadX
 
+open NoCompiler.Logic
+
 /-!
 # Dead stack after the replaced region
 

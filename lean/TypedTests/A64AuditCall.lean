@@ -8,7 +8,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 
 namespace TypedTests.A64AuditCall
 open NoCompiler NoCompiler.A64
-open NoCompiler.Typed (IExpr Constr Sig TokEnv)
+open NoCompiler.Typed (Sig TokEnv)
+open NoCompiler.Logic (IExpr Constr)
 
 /-- `sum` (assumed) -/
 def sig_sum : Sig := { params := [0, 1], inRegs := [(0, ⟨0, [(1, 0)]⟩), (1, ⟨0, [(1, 1)]⟩)], borrow := [{ cap := { guard := .tt, kind := .bytes { base := ⟨0, [(1, 0)]⟩, len := ⟨0, [(8, 1)]⟩, mode := .ro, heap := false, fields := [] } }, outFields := [] }], take := [], pre := (.le ⟨0, []⟩ ⟨0, [(1, 1)]⟩), outVars := [2], outRegs := [(0, ⟨0, [(1, 2)]⟩)], give := [], post := .tt, stack := 0 }

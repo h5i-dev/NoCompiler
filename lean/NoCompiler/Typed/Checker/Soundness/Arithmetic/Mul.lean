@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness.Arithmetic.Facts
 
+open NoCompiler.Logic
+
 /-
 Soundness of `Fn.arith2Mul` (NoCompiler/Typed/ArithExt.lean): products of operands with
 entailed ranges (between the corner products), and `or`/`ori` with a constant whose bits are

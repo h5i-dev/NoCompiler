@@ -1,7 +1,7 @@
 import NoCompiler.Rel.Replacement.Checker.Gen
 
 /-! Represent related concrete entry states in the shared Gen checker. -/
-namespace NoCompiler.Generic.Rel
+namespace NoCompiler.Rel.Gen
 
 open NoCompiler.Rel
 open NoCompiler.Rel.Gen
@@ -156,4 +156,4 @@ theorem regionRefines_of_checkRelated
     checkRelated_sound hI hdec hck hpc hlive hinit hentry hretL hretR hretOk hpre hl hr,
     fun _ => totR t htotal⟩
 
-end NoCompiler.Generic.Rel
+end NoCompiler.Rel.Gen

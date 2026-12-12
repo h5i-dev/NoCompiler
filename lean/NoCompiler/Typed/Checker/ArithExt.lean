@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Checker.ArithDefs
 
+open NoCompiler.Logic
+
 /-
 Arithmetic rules beyond the ones in Check.lean (`Fn.arith`): what `Fn.arith` does for every
 register-writing instruction it has no rule of its own for. Proved in

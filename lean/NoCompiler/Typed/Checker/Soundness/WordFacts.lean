@@ -1,5 +1,7 @@
 import NoCompiler.Typed.Sem
 
+open NoCompiler.Logic
+
 /-
 Facts about words that do not mention the checker (no Check/CheckBase import): literals,
 low words, products modulo 2^32, bit counts, disjoint bits.

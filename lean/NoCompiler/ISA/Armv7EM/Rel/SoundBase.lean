@@ -232,18 +232,18 @@ theorem embedMem_widen (m : Addr32 → Byte) (a : Addr32) :
 theorem readLE_embedMem (m : Addr32 → Byte) (w : Nat) (a : Addr32)
     (span : a.toNat + w ≤ 2 ^ 32) :
     NoCompiler.readLE (embedMem m) (a.zeroExtend 64) w = Armv7em.readLE m a w :=
-  Generic.Rel.readLE_lowWidth (by decide) (embedMem_widen m) span
+  NoCompiler.Rel.Symbolic.MicroOp.readLE_lowWidth (by decide) (embedMem_widen m) span
 
 theorem writeLE_embedMem (m : Addr32 → Byte) (v : Nat) (w : Nat) (a : Addr32)
     (span : a.toNat + w ≤ 2 ^ 32) :
     embedMem (Armv7em.writeLE m a v w) = NoCompiler.writeLE (embedMem m) (a.zeroExtend 64) v w := by
   funext x
   by_cases hx : x.toNat < 2 ^ 32
-  · have h := Generic.Rel.writeLE_lowWidth (by decide) (embedMem_widen m) span v (x.truncate 32)
+  · have h := NoCompiler.Rel.Symbolic.MicroOp.writeLE_lowWidth (by decide) (embedMem_widen m) span v (x.truncate 32)
     rw [← zeroExtend_truncate_eq hx]
     rw [embedMem_widen]
     exact h.symm
-  · have h := Generic.Rel.writeLE_outsideWidth (by decide) (embedMem m) span v (by omega : 2 ^ 32 ≤ x.toNat)
+  · have h := NoCompiler.Rel.Symbolic.MicroOp.writeLE_outsideWidth (by decide) (embedMem m) span v (by omega : 2 ^ 32 ≤ x.toNat)
     rw [h]
     simp [embedMem, hx]
 

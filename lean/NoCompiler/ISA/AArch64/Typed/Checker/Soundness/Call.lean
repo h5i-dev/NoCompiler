@@ -6,6 +6,8 @@ import NoCompiler.Typed.Checker.Soundness.Addr
 import NoCompiler.Typed.Checker.Soundness.MemStore
 import NoCompiler.Typed.Checker.Soundness.CallStep
 
+open NoCompiler.Logic
+
 /-
 Calls (`bl`): the callee's whole run as one step of the caller.
 

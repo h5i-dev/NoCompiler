@@ -1,6 +1,8 @@
 import NoCompiler.Typed.Checker.Soundness.Inv
 import NoCompiler.Core.Rank
 
+open NoCompiler.Logic
+
 /-
 Termination (the proof's Theorem C) by the shared ranking function of `Core.Rank`: each loop is
 a `Core.Span` over positions in the order τ (`Fn.pos`), with its measure; every edge the checker

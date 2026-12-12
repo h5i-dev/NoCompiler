@@ -2,6 +2,8 @@ import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.Rel.Replacement.Context.AArch64
 import RelTests.ReplaceMainA64Fixture
 
+open NoCompiler.Logic
+
 /-!
 Whole-program AArch64 replacement using the shared context simulation. The two checked
 regions for `bump` include its tail call to `helper`. The shared instructions and Linux
@@ -99,7 +101,7 @@ theorem regionSub {p : Word} (h : region.mem p) : D.mem p := by
 
 theorem noRetInRegion : ¬ region.mem 0x210128 := by decide +kernel
 
-private def regionArgs (s : Arm64.State) : Typed.Val × Typed.TokFp :=
+private def regionArgs (s : Arm64.State) : Logic.Val × Typed.TokFp :=
   (fun _ => (A64.xr s 0).toNat, fun _ => [])
 
 theorem regionPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
@@ -107,7 +109,7 @@ theorem regionPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
   cases b <;>
     simp [bump, Left.fn_bump, Left.sig_bump, Right.fn_bump, Right.sig_bump, regionArgs,
       A64.Sig.spec, A64.Sig.Pre, A64.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
-      Typed.Constr.holds, Typed.Constr.eval, Typed.HasInt, Typed.IExpr.eval, A64.reg, A64.xr]
+      Logic.Constr.holds, Logic.Constr.eval, Typed.HasInt, Logic.IExpr.eval, A64.reg, A64.xr]
 
 theorem regionEntry {s : Arm64.State} (pc : s.pc = 0x210130) (running : s.status = .Running)
     (stack : G s) (link : A64.xr s 30 = 0x210128) : A64.Entry region 0x210130 s := by
@@ -346,14 +348,14 @@ theorem initialInv {l r : Arm64.State} (entry : A64.Entry D 0x210120 l) (h : Mai
     simp [C] at member
   · simp [C, KIn]
 
-def mainArgs : Typed.Val × Typed.TokFp := (fun _ => 0, fun _ => [])
+def mainArgs : Logic.Val × Typed.TokFp := (fun _ => 0, fun _ => [])
 
 theorem mainPre (b : Bool) (T : Typed.TokEnv) (s : Arm64.State) :
     (A64.Sig.spec (main b).sig T).pre mainArgs s := by
   cases b <;>
     simp [main, Left.fn_main, Left.sig_main, Right.fn_main, Right.sig_main, mainArgs,
       A64.Sig.spec, A64.Sig.Pre, A64.Sig.RegsHave, Typed.Sig.entryCaps, Typed.Separated,
-      Typed.Constr.holds, Typed.Constr.eval]
+      Logic.Constr.holds, Logic.Constr.eval]
 
 theorem mainSafe (b : Bool) (T : Typed.TokEnv) (s : Arm64.State)
     (entry : A64.Entry D 0x210120 s) :

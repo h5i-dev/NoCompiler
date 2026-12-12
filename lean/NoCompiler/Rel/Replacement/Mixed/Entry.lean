@@ -1,5 +1,7 @@
 import NoCompiler.Rel.Replacement.Mixed.ControlFlow.Cfi
 
+open NoCompiler.Logic
+
 /-!
 Discharging **H-entry** of the table-free mixed replacement (docs/specification/replacement.md) by
 checks over the original's image.
@@ -153,14 +155,14 @@ def freePre (σ : Typed.Sig) : Bool :=
     σ.inRegs.all (fun p => σ.inRegs.all fun q => p.2 != q.2 || p.1 == q.1)
 
 /-- The valuation reading each input variable from its register. -/
-def freeVal (σ : Typed.Sig) (s : NoCompiler.State) : Typed.Val := fun x =>
-  match σ.inRegs.find? (fun p => p.2 == Typed.IExpr.var x) with
+def freeVal (σ : Typed.Sig) (s : NoCompiler.State) : Logic.Val := fun x =>
+  match σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) with
   | some p => (s.reg p.1).toNat
   | none => 0
 
 /-- **The precondition of a `freePre` signature holds in every state.** -/
 theorem pre_of_free {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokEnv)
-    (s : NoCompiler.State) : ∃ a : Typed.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
+    (s : NoCompiler.State) : ∃ a : Logic.Val × Typed.TokFp, σ.Pre T a.1 a.2 s := by
   simp only [freePre, Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.or_eq_true,
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨hpre, hcaps⟩, hst⟩, hvar⟩, hdist⟩ := h
@@ -172,21 +174,21 @@ theorem pre_of_free {σ : Typed.Sig} (h : freePre σ = true) (T : Typed.TokEnv)
     subst hc
     match ts, ht with
     | [(1, x)], _ =>
-      have hfind : ∃ q, σ.inRegs.find? (fun p => p.2 == Typed.IExpr.var x) = some q := by
+      have hfind : ∃ q, σ.inRegs.find? (fun p => p.2 == Logic.IExpr.var x) = some q := by
         apply Option.isSome_iff_exists.mp
         rw [List.find?_isSome]
-        exact ⟨_, hp, by simp [Typed.IExpr.var]⟩
+        exact ⟨_, hp, by simp [Logic.IExpr.var]⟩
       obtain ⟨q, hq⟩ := hfind
       have hqm := List.mem_of_find?_eq_some hq
-      have hqe : q.2 = Typed.IExpr.var x := by simpa using List.find?_some hq
+      have hqe : q.2 = Logic.IExpr.var x := by simpa using List.find?_some hq
       have hr : q.1 = r := by
         rcases hdist q hqm ⟨r, ⟨0, [(1, x)]⟩⟩ hp with h1 | h1
         · exact absurd (hqe.trans rfl) h1
         · exact h1
-      simp only [Typed.HasInt, Typed.IExpr.eval, freeVal, hq, hr, List.map_cons, List.map_nil,
+      simp only [Typed.HasInt, Logic.IExpr.eval, freeVal, hq, hr, List.map_cons, List.map_nil,
         List.sum_cons, List.sum_nil, Int.one_mul, Int.add_zero, Int.zero_add]
-  · show Typed.Constr.eval _ σ.pre = true
-    revert hpre; cases σ.pre <;> simp [Typed.Constr.eval]
+  · show Logic.Constr.eval _ σ.pre = true
+    revert hpre; cases σ.pre <;> simp [Logic.Constr.eval]
   · intro c hc; rw [List.isEmpty_iff.mp hcaps] at hc; cases hc
   · intro i j hi; rw [List.isEmpty_iff.mp hcaps] at hi; cases hi
   · intro c hc; rw [List.isEmpty_iff.mp hcaps] at hc; cases hc
@@ -425,7 +427,7 @@ variable (E imgL P s0) in
     no facts, capabilities or stack over plain variables has it for free (`preHyp_of_free`). -/
 def PreHyp (fL : Typed.Fn) (T : Typed.TokEnv) : Prop :=
   ∀ l, ReachedM E imgL P s0 l → inP P l → l.integer.pc = fL.entry →
-    ∃ a : Typed.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
+    ∃ a : Logic.Val × Typed.TokFp, fL.sig.Pre T a.1 a.2 l.integer
 
 theorem preHyp_of_free {fL : Typed.Fn} {T : Typed.TokEnv} (h : freePre fL.sig = true) :
     PreHyp E imgL P s0 fL T :=

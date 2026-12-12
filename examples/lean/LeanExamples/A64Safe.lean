@@ -24,7 +24,8 @@ Standard axioms only.
 -/
 namespace LeanExamples.A64Safe
 open NoCompiler NoCompiler.A64
-open NoCompiler.Typed (IExpr Constr Sig Var Query TokEnv)
+open NoCompiler.Typed (Sig TokEnv)
+open NoCompiler.Logic (IExpr Constr Var Query)
 
 /-- `llvm-mc -triple=aarch64 -filetype=obj` of `examples/typed/a64/sum.s`, `.text`:
     `mov x2, #0; cbz x1, .Lexit; ldr x3, [x0], #8; add x2, x2, x3; subs x1, x1, #1;

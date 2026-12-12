@@ -5,7 +5,7 @@ namespace RelTests.ThumbTypedReplacement
 
 open NoCompiler NoCompiler.Deployment NoCompiler.Armv7em
 open NoCompiler.Deployment.ThumbBootPrefix.Fixture
-open NoCompiler.Rel NoCompiler.Generic.Rel
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen
 
 set_option maxRecDepth 32000
 
@@ -71,7 +71,7 @@ def replayToLeaf (right : Bool) : Option Armv7em.State :=
 
 def arrived (right : Bool) : Armv7em.State := (replayToLeaf right).getD (completeBoot right)
 
-def args : Typed.Val × TokFp32 := (fun _ => 0, fun _ => [])
+def args : Logic.Val × TokFp32 := (fun _ => 0, fun _ => [])
 
 theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (arrived right) := by
   constructor
@@ -86,7 +86,7 @@ theorem ready (T : TokEnv32) (right : Bool) : (launch right).Ready T args seed (
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · change Sig32.Pre leaf.sig T args.1 args.2 (arrived right)
     simp [Sig32.Pre, Sig32.RegsHave, leaf, Typed.Sig.entryCaps, Shared.CapW.Separated,
-      Typed.Constr.holds, Typed.Constr.eval]
+      Logic.Constr.holds, Logic.Constr.eval]
   · intro x writable
     have noWrites : ((Sig32.spec leaf.sig T).perm args (arrived right)).wr =
         [Armv7em.Spec.stackRegion (arrived right) 0] := rfl
