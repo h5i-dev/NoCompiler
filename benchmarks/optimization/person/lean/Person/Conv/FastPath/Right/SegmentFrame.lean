@@ -9,7 +9,8 @@ segment without a map jump (`frame_without_map`, `preserve_without_map`). -/
 namespace Person.Fast.PairCellRightSegment
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
-open Person.Fast.R (certSpec replayCode)
+open Person.Conv.FastPath.Right.Check (certSpec)
+open Person.Generated.Replay.Right (replayCode)
 
 def spec : Spec := { certSpec with
   C := { certSpec.C with facts := Person.Fast.PairCellRightFrame.cutFacts }

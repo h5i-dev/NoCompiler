@@ -8,7 +8,8 @@ can use the output/stack frame without changing symbolic exploration. -/
 namespace Person.Fast.PairCellLeft
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
-open Person.Fast.L (certSpec replayCode replayValues)
+open Person.Conv.FastPath.Left.Check (certSpec)
+open Person.Generated.Replay.Left (replayCode replayValues)
 open Person.Conv.FastPath.PairCell.Frame (rows rows_sound shapeRows shapeRows_sound rankRows rankRows_sound)
 
 set_option maxRecDepth 200000

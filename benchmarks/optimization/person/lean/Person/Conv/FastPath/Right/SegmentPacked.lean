@@ -10,7 +10,8 @@ At the candidate cut the recorded dot jump computes the packed fold (`packed_at_
 namespace Person.Fast.PairCellRightSegment
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
-open Person.Fast.R (certSpec replayCode)
+open Person.Conv.FastPath.Right.Check (certSpec)
+open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
 
 open Person.ConvNest Person.Conv.FastPath.Compare in

@@ -29,8 +29,8 @@ open NoCompiler.Rel.ReplaceCtxRV64 (stepOf)
 
 abbrev originalCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev cert : ReorderCert := { originalCert with
-  left := Person.Fast.L.certSpec
-  right := Person.Fast.R.certSpec }
+  left := Person.Conv.FastPath.Left.Check.certSpec
+  right := Person.Conv.FastPath.Right.Check.certSpec }
 abbrev mach := Lowered.machU Person.RqContract.u
 
 variable (dec : Path → Tm → Option Bool) (w0 : Nat → Word) (NL NR : Nat)
@@ -92,7 +92,7 @@ theorem left_checked_cell {u u' : State} {x : Word}
     (seg : cert.left.SegEnd mach Lowered.isa Person.Fast.PairCellLeft.checkedSegmentDec cLc Drc w0 u u')
     (member : x ∈ cert.left.addrs mach u) :
     Nonempty (CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
-      Person.Fast.L.replayValues w0 u u' x) :=
+      Person.Generated.Replay.Left.replayValues w0 u u' x) :=
   checked_cell Person.Fast.PairCellLeft.checkedSegmentDec w0 Person.Fast.PairCellLeft.valueDec_sound
     (by decide) Person.Fast.PairCellLeft.checked_values seg member
 
@@ -282,7 +282,7 @@ theorem requant_words_agree {vals : List Tm} {u u' v : State} {x : Word}
 /-- Interpret the checked original byte at its current pixel and channel. -/
 theorem left_finish {u u' : State} {x : Word}
     (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
-      Person.Fast.L.replayValues w0 u u' x) :
+      Person.Generated.Replay.Left.replayValues w0 u u' x) :
     u'.mem x = Person.Fast.finU w0 u.mem (l.env.w 35).toNat
       (accL (l.env.w 31).toNat
         (fW u.mem (l.env.w 16) (l.env.w 31).toNat (l.env.w 35).toNat)
@@ -481,7 +481,7 @@ theorem hcell_of_checked_values {rightDec valDecL valDecR : Path → Tm → Opti
 
 /-- The candidate byte certified for the matched lane uses the shared finish. -/
 theorem candidate_finish {rightDec : Path → Tm → Option Bool} {v v' : State} {x : Word}
-    (r : CheckedCell cert.right cRcF rightDec Person.Fast.R.replayValues w0 v v' x)
+    (r : CheckedCell cert.right cRcF rightDec Person.Generated.Replay.Right.replayValues w0 v v' x)
     (e : Fin 2) (lane : cert.right.cells[e.val]? = some r.addr) :
     (Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
       v'.mem x := by
@@ -490,8 +490,8 @@ theorem candidate_finish {rightDec : Path → Tm → Option Bool} {v v' : State}
   have written := r.written
   have member := r.cell
   change (r.addr, r.value) ∈
-    [(cert.right.cells[0], Person.Fast.R.replayValues[0]),
-     (cert.right.cells[1], Person.Fast.R.replayValues[1])] at member
+    [(cert.right.cells[0], Person.Generated.Replay.Right.replayValues[0]),
+     (cert.right.cells[1], Person.Generated.Replay.Right.replayValues[1])] at member
   simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
   have distinct : cert.right.cells[0]? ≠ cert.right.cells[1]? := by decide
   rcases laneIndex with h | h
@@ -512,7 +512,7 @@ theorem candidate_finish {rightDec : Path → Tm → Option Bool} {v v' : State}
 the scalar accumulator. The checker supplies both actual written bytes. -/
 private theorem cell_of_lane_with {raw : Bool} {valsR : List Tm} {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
     (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
-      Person.Fast.L.replayValues w0 u u' x)
+      Person.Generated.Replay.Left.replayValues w0 u u' x)
     (r : CheckedCell (comparedRight raw) cRcF rightDec valsR w0 v v' x)
     (e : Fin 2)
     (written : (Person.Fast.finTU.W (Person.Conv.FastPath.PairCell.Finish.pairFinishEnv r.env e.val)).setWidth 8 =
@@ -553,8 +553,8 @@ private theorem cell_of_lane_with {raw : Bool} {valsR : List Tm} {rightDec : Pat
 
 theorem cell_of_lane {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
     (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
-      Person.Fast.L.replayValues w0 u u' x)
-    (r : CheckedCell cert.right cRcF rightDec Person.Fast.R.replayValues w0 v v' x)
+      Person.Generated.Replay.Left.replayValues w0 u u' x)
+    (r : CheckedCell cert.right cRcF rightDec Person.Generated.Replay.Right.replayValues w0 v v' x)
     (e : Fin 2) (laneAddr : cert.right.cells[e.val]? = some r.addr)
     (channel : l.env.w 35 = 2#64 * r.env.w 39 + BitVec.ofNat 64 e.val)
     (params : ∀ k ∈ [11, 12, 17],
@@ -572,7 +572,7 @@ theorem cell_of_lane {rightDec : Path → Tm → Option Bool} {u u' v v' : State
 the already-proved byte agreements for the input and the two filters. -/
 theorem lane_of_packed {raw : Bool} {valsR : List Tm} {rightDec : Path → Tm → Option Bool} {u u' v v' : State} {x : Word}
     (l : CheckedCell cert.left cLc Person.Fast.PairCellLeft.checkedSegmentDec
-      Person.Fast.L.replayValues w0 u u' x)
+      Person.Generated.Replay.Left.replayValues w0 u u' x)
     (r : CheckedCell (comparedRight raw) cRcF rightDec valsR w0 v v' x)
     (e : Fin 2) (channel : l.env.w 35 = 2#64 * r.env.w 39 + BitVec.ofNat 64 e.val)
     (pixel : (l.env.w 33).toNat * (w0 4).toNat + (l.env.w 34).toNat = (r.env.w 40).toNat)
@@ -630,7 +630,7 @@ theorem lane_of_packed {raw : Bool} {valsR : List Tm} {rightDec : Path → Tm �
 
 /-- The remaining value obligation for the checked candidate segment. -/
 def PackedResult (rightDec : Path → Tm → Option Bool) : Prop :=
-  ∀ {v v' x}, (r : CheckedCell cert.right cRcF rightDec Person.Fast.R.replayValues w0 v v' x) →
+  ∀ {v v' x}, (r : CheckedCell cert.right cRcF rightDec Person.Generated.Replay.Right.replayValues w0 v v' x) →
     r.env.w 1048576 =
       accR (r.env.w 42).toNat
         (fW v.mem (w0 16) (w0 31).toNat (2 * (r.env.w 39).toNat))
@@ -659,7 +659,7 @@ theorem packed_result : PackedResult w0 sharedRightDec := by
 
 theorem hcell_of_packed {rightDec : Path → Tm → Option Bool}
     (sound : DecSound rightDec)
-    (values : cert.right.valAt rightDec Person.Fast.R.replayValues
+    (values : cert.right.valAt rightDec Person.Generated.Replay.Right.replayValues
       (cert.right.endsJ Lowered.isa rightDec cRcF Drc) = true)
     (packed : PackedResult w0 rightDec) :
     CellAgreement Person.Fast.PairCellLeft.checkedSegmentDec w0 NL NR rightDec := by

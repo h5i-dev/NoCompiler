@@ -7,7 +7,7 @@ import Person.Conv.FastPath.Left.Accumulator
 namespace Person.Conv.FastPath.PairCell.DotFold
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.Conv.FastPath.Compare
 
-private abbrev dot := Person.Fast.R.certSpec.jumps[0]
+private abbrev dot := Person.Conv.FastPath.Right.Check.certSpec.jumps[0]
 private def inAddr (i : Nat) : Tm :=
   let a := Tm.rop .add (.var 34) (.rop .mul (.lit 8) (.var 32))
   if i = 0 then a else .rop .add a (.lit (BitVec.ofNat 64 i))

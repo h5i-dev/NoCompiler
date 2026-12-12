@@ -20,7 +20,7 @@ def cutFacts : List Tm :=
   PairCellRightFrame.cutFacts.filter (fun f => f != orderedOutput && f != strictOutputEnd) ++
     outputNoWrap :: Person.Conv.FastPath.Right.OutputZoneRows.gapFacts
 
-def cut : Cut := { Person.Fast.R.replaySpec.C with facts := cutFacts }
+def cut : Cut := { Person.Generated.Replay.Right.replaySpec.C with facts := cutFacts }
 
 theorem old_order_removed : orderedOutput ∉ cut.facts := by decide +kernel
 

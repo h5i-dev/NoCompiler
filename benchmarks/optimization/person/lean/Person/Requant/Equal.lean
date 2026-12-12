@@ -39,24 +39,24 @@ theorem pre_at (T : Typed.TokEnv) (s : State) (h : PreW (s.reg 10) (s.reg 11) (s
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro p hp
-    simp only [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq,
+    simp only [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       List.mem_cons, List.mem_nil_iff, or_false] at hp
     rcases hp with rfl | rfl | rfl <;>
       simp (config := {decide := true}) [Typed.HasInt, Typed.IExpr.eval, toInt_mod]
   · show Typed.Constr.eval _ _ = true
-    simp [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq,
+    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Constr.eval, Typed.IExpr.eval]
     omega
   · intro c hc
-    simp [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq,
+    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Sig.entryCaps] at hc
   · intro i j hi
-    simp [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq,
+    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Sig.entryCaps] at hi
   · intro c hc
-    simp [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq,
+    simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq,
       Typed.Sig.entryCaps] at hc
-  · simp [Person.RqFastL4.fnL, Person.Requant.Defs.fn_rq, Person.Requant.Defs.sig_rq]
+  · simp [Person.RqFastL4.fnL, Person.RqFastL4.left.fn_rq, Person.RqFastL4.left.sig_rq]
 
 theorem pre_st0 (T : Typed.TokEnv) {a b x : Word} (h : PreW a b x) :
     Person.RqFastL4.fnL.sig.Pre T

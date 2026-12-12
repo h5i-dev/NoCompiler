@@ -53,15 +53,15 @@ private theorem rmul (a b : Word) : evalR .mul a b = a * b := rfl
 private theorem rsub (a b : Word) : evalR .sub a b = a - b := rfl
 
 theorem even (ρ : Env) :
-    Person.Fast.R.replayValues[0].W ρ = finTU.W (pairFinishEnv ρ 0) := by
-  simp only [Person.Fast.R.replayValues, List.getElem_cons_zero, finTU, Tm.W, Tm.eval, V.W, V.B, V.M,
+    Person.Generated.Replay.Right.replayValues[0].W ρ = finTU.W (pairFinishEnv ρ 0) := by
+  simp only [Person.Generated.Replay.Right.replayValues, List.getElem_cons_zero, finTU, Tm.W, Tm.eval, V.W, V.B, V.M,
     pairFinishEnv, pairLaneWord, pairOperand, evalSh, evalBr, ite_true, radd, rmul,
     Nat.reduceMul, BitVec.add_zero]
   by_cases h : ρ.w 17 = 0#64 <;> simp [h, min_swap]
 
 theorem odd (ρ : Env) :
-    Person.Fast.R.replayValues[1].W ρ = finTU.W (pairFinishEnv ρ 1) := by
-  simp only [Person.Fast.R.replayValues, List.getElem_cons_succ, List.getElem_cons_zero,
+    Person.Generated.Replay.Right.replayValues[1].W ρ = finTU.W (pairFinishEnv ρ 1) := by
+  simp only [Person.Generated.Replay.Right.replayValues, List.getElem_cons_succ, List.getElem_cons_zero,
     finTU, Tm.W, Tm.eval, V.W, V.B, V.M, pairFinishEnv, pairLaneWord, pairOperand, evalSh, evalBr,
     Nat.reduceMul, radd, rmul, rsub]
   by_cases h : ρ.w 17 = 0#64 <;> simp [h, min_swap]

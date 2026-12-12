@@ -80,7 +80,8 @@ abbrev pinDec := decTabSub addressRows checkedSegmentDec
 theorem pinDec_sound : DecSound pinDec :=
   decTabSub_sound addressRows_sound checkedSegmentDec_sound
 
-open Person.Fast.L (certSpec replayCode)
+open Person.Conv.FastPath.Left.Check (certSpec)
+open Person.Generated.Replay.Left (replayCode)
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 0

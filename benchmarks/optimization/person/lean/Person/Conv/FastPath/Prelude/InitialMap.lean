@@ -11,7 +11,7 @@ open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Conv.FinalImage (cRcF)
 open Person.ConvHot (Drc)
-open Person.Fast.R (replaySpec)
+open Person.Generated.Replay.Right (replaySpec)
 
 /-- The pack map as `DataR` records it. Its filter facts (`F + 2 * n <=u Sp`, no wrap to `F + 2 * n`)
     are a placement order; `J` replaces them (below). -/

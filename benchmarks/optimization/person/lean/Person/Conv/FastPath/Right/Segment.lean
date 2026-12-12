@@ -8,7 +8,8 @@ candidate's requant contract (`values_finish_shared`) and the shift array's fram
 namespace Person.Fast.PairCellRightSegment
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.Rel.Reorder
 open NoCompiler.Rel.ReplaceCtxRV64 (domSubAll_sub)
-open Person.Fast.R (certSpec replayCode)
+open Person.Conv.FastPath.Right.Check (certSpec)
+open Person.Generated.Replay.Right (replayCode)
 set_option maxRecDepth 200000
 
 private theorem end_paths :
@@ -97,7 +98,7 @@ private def candidateRequant : Tm → Tm
   | .uf 0 a b c => .uf 110 a b c
   | t => t
 
-def values : List Tm := Person.Fast.R.replayValues.map candidateRequant
+def values : List Tm := Person.Generated.Replay.Right.replayValues.map candidateRequant
 
 set_option maxHeartbeats 6000000 in
 theorem values_checked : spec.valAt dec values ends = true := by native_decide
