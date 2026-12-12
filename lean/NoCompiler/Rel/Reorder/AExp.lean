@@ -1,4 +1,9 @@
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
+import NoCompiler.Rel.Reorder.Rule
+import NoCompiler.Rel.Reorder.Unit
+import NoCompiler.Rel.Summary.Buffer
+import NoCompiler.Rel.Symbolic.LemmaSound
+import NoCompiler.Rel.Symbolic.Arithmetic.Bits
 import NoCompiler.Rel.Symbolic.Decision.Table.Normalized
 
 /-! Expressions for a reorder side's ranks, bounds and cell addresses (`AExp`), over a head state's
