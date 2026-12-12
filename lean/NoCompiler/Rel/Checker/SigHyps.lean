@@ -1,5 +1,6 @@
 import NoCompiler.Rel.Symbolic.Arithmetic.Decide
-import NoCompiler.Typed.Lang
+import NoCompiler.Shared.Cap
+open NoCompiler.Logic
 
 /-!
 A signature's facts as Presburger constraints, for any machine: shifting a type's variables above

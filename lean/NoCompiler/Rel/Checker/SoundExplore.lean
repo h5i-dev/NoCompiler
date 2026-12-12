@@ -1,3 +1,4 @@
+import NoCompiler.Rel.Spec.Equiv
 import NoCompiler.ISA.RV64.Rel.SoundStep
 
 /-! Counted runs and steps inside a region, for RV64. The soundness conditions on the decision

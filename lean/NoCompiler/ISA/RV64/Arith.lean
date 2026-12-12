@@ -25,7 +25,6 @@ theorem ofNat_add_lit (m n : Nat) :
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
   omega
 
-export Shared (add_ofNat_add)
 
 theorem toNat_ofNat_of_lt {m : Nat} (h : m < 2 ^ 64) : (BitVec.ofNat 64 m).toNat = m := by
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]

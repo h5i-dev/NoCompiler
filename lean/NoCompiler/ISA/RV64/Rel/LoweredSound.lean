@@ -1,6 +1,7 @@
 import NoCompiler.ISA.RV64.Rel.Lowered
 import NoCompiler.Rel.Checker.Gen.Sound
 import NoCompiler.ISA.RV64.Rel.SoundStep
+import NoCompiler.Rel.Checker.RV64Uni
 
 /-!
 Soundness of the RV64 symbolic step read off the lowering (`Rel/Lowered.lean`): RV64 as a

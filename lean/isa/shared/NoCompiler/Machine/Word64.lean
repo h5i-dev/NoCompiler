@@ -273,4 +273,26 @@ def fetchMem (m : Word → Byte) (pc : Word) : BitVec 32 := (read32 m pc).setWid
 /-- Writable memory and code do not overlap. -/
 def Protected (c : Code) (P : Perm) : Prop := ∀ x, P.writable x → ¬ c.mem x
 
+/-! ## Lemmas (checked, not trusted): shared memory lemmas under their 64-bit names -/
+
+export Shared (mod_pow_succ_256 readLE_writeLE_same writeLE_other readLE_congr add_ofNat_add add_ofNat_sub)
+
+theorem sub_succ_toNat (x a : Word) (h : x ≠ a) : (x - (a + 1)).toNat = (x - a).toNat - 1 := by
+  have : x - a ≠ 0 := by intro h'; exact h (by bv_omega)
+  have h0 : (x - a).toNat ≠ 0 := fun h' => this (BitVec.eq_of_toNat_eq (by simpa using h'))
+  have : x - (a + 1) = (x - a) - 1 := by bv_omega
+  rw [this]; bv_omega
+
+theorem writeBytes_other (m : Word → Byte) (a : Word) (bs : List Byte) (x : Word)
+    (h : bs.length ≤ (x - a).toNat) : writeBytes m a bs x = m x := by
+  induction bs generalizing a with
+  | nil => rfl
+  | cons b bs ih =>
+    have hxa : x ≠ a := by intro e; subst e; simp at h
+    simp only [writeBytes, hxa, ite_false]
+    exact ih _ (by rw [sub_succ_toNat x a hxa]; simp only [List.length_cons] at h; omega)
+
+theorem LdOp.width_pos (op : LdOp) : 0 < op.width := by cases op <;> decide
+theorem StOp.width_pos (op : StOp) : 0 < op.width := by cases op <;> decide
+
 end NoCompiler
