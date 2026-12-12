@@ -3,7 +3,7 @@ import Person.Conv.Arithmetic.LeftVisit
 
 /-! The L table's entries, by hand. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 theorem fact_of {fs : List Tm} {ρ : Env} (h : (factsPath fs).Holds ρ) {f : Tm} (hf : f ∈ fs) :
     f.B ρ = true := by

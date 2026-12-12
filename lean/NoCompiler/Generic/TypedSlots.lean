@@ -1,8 +1,6 @@
 import NoCompiler.Generic.TypedMemory
-import NoCompiler.Shared.Cap
-import NoCompiler.Shared.MOp
-
-open NoCompiler.Logic
+import NoCompiler.Typed.Semantics.CapabilityW
+import NoCompiler.Machine.Lowering
 
 /-!
 M6 (docs/implementation/soundness.md): the stack slots of the shared typed state, for
@@ -13,7 +11,7 @@ keeps the slots it misses and, for a `k`-byte store of a known value, adds that 
 (`SlotsHold.after`); a store outside the frame keeps them all (`SlotsHold.write_far`).
 -/
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+open NoCompiler.Typed NoCompiler.Machine NoCompiler.Logic
 
 variable {w : Nat}
 
@@ -246,11 +244,11 @@ theorem SlotsHold.congr {k align stack : Nat} {sp0 : BitVec w} {m : BitVec w →
 theorem SlotsHold.load {k align stack : Nat} (hkw : 8 * k = w) {sp0 : BitVec w}
     {m : BitVec w → Byte} {slots : Slots Int} {ι : Val}
     (h : SlotsHold w k align stack sp0 m slots ι) {c : Int} {e : IExpr} (hp : (c, e) ∈ slots)
-    {acc : Shared.Access} (hn : acc.bytes = k) :
-    HasIntW w ι (Shared.loadVal m acc (sp0 + BitVec.ofInt w c)) e := by
+    {acc : Machine.Access} (hn : acc.bytes = k) :
+    HasIntW w ι (Machine.loadVal m acc (sp0 + BitVec.ofInt w c)) e := by
   have h3 := ((h _ hp).2.2.2).hasIntW hkw
   unfold readW at h3
-  unfold Shared.loadVal
+  unfold Machine.loadVal
   simp only [hn]
   split
   · subst hkw

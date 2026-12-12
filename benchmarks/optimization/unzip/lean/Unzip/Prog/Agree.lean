@@ -10,7 +10,7 @@ the state with the bytes erased). Such a pair is the region's cut relation (`Cod
 base the left state; at the region's exit `Code.Exit` gives the agreement back.
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Rel.Replacement NoCompiler.Unzip NoCompiler.Unzip.Code
+open NoCompiler NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.Unzip NoCompiler.Unzip.Code
 open NoCompiler.A64.Lower (Slot view)
 
 /-- Every flag. -/

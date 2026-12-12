@@ -14,7 +14,7 @@ per-cell hypothesis gives exactly that agreement), it runs to a state with the s
 sides' units from the same memory.
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Shared NoCompiler.ISA.RV64.Rel.Replacement.Congr
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Machine NoCompiler.ISA.RV64.Rel.Replacement.Congr
 
 /-- **Transport of a unit's cell byte.** -/
 theorem unit_transport {c : Code} {P : Perm} {D : Dom} {Q : State → Prop}

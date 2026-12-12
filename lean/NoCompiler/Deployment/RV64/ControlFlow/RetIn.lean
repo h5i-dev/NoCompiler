@@ -19,7 +19,7 @@ region: registers dead at its entry and left untouched may stay dead through the
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 

@@ -171,7 +171,7 @@ theorem pair_saved_word {ρ : Env} {N k : Nat} {s u : State}
       loadVal .ld s.mem (s.reg 2 + q.1) := by
     rw [keptSP]
     apply NoCompiler.Rel.loadVal_congr .ld
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     change i < 8 at hi
     apply right_visit_scratch (s := s) (u := u) visit
@@ -193,12 +193,12 @@ private theorem unchanged_slot_at_pack {u t : State}
     loadVal .ld t.mem (t.reg 2 + off) = loadVal .ld u.mem (u.reg 2 + off) := by
   rw [args.stack, args.memory]
   apply NoCompiler.Rel.loadVal_congr .ld
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   change i < 8 at hi
   have index : (BitVec.ofNat 64 i).toNat = i := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  rw [Shared.writeLE_other, Shared.writeLE_other]
+  rw [Machine.writeLE_other, Machine.writeLE_other]
   · change 8 ≤ (u.reg 2 + off + BitVec.ofNat 64 i - (u.reg 2 + 80#64)).toNat
     bv_omega
   · change 8 ≤ (u.reg 2 + off + BitVec.ofNat 64 i - (u.reg 2 + 88#64)).toNat

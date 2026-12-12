@@ -100,7 +100,7 @@ theorem refine_of_run {c : Code} {P : Perm} {D : Dom} {Q Post : State → Prop} 
   | done h => exact .done ⟨h.1, h.2, post _ (.done h.1)⟩
   | step inside existsStep _ ih =>
     exact .step inside existsStep fun u step =>
-      ih u step (fun t tail => post t (.step inside (step.mono (Shared.Perm.le_top _)) tail))
+      ih u step (fun t tail => post t (.step inside (step.mono (Machine.Perm.le_top _)) tail))
 
 end NoCompiler.Exec
 

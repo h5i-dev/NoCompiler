@@ -9,7 +9,7 @@ import NoCompiler.Rel.Symbolic.Decision.Table.Normalized
 /-! Expressions for a reorder side's ranks, bounds and cell addresses (`AExp`), over a head state's
     registers, 8-byte memory words and cut variables, with their evaluation and their terms. -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen
 
 
 /-- Expressions for ranks, bounds and cell addresses: over the head state's registers and its

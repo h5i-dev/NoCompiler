@@ -4,7 +4,7 @@ import NoCompiler.ISA.AArch64.Lower.Span
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def lowSize : Arm64.SimdMemSize → Arm64.MemWidth
   | .B8 => .B8

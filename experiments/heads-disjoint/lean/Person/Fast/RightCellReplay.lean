@@ -36,7 +36,7 @@ theorem linked : ∀ pc w, code.fetch pc = some w → Person.ConvFinal.cRcF.fetc
 #print axioms linked
 end Person.Fast.RightCellReplay.Advance
 namespace Person.Fast.RightCellReplay.Advance
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -71,7 +71,7 @@ private theorem effects : outcomes.all (fun o =>
 def OddPost (s u : State) : Prop :=
   (u.pc = 0x10e4a4 ∨ u.pc = 0x10e3b4) ∧
   u.reg 20 = s.reg 20 - 1#64 ∧
-  u.mem = Shared.writeLE s.mem (s.reg 23)
+  u.mem = Machine.writeLE s.mem (s.reg 23)
     (evalR .min (evalR .max (evalRW .addw (s.reg 10) (s.reg 25)) (s.reg 27)) (s.reg 9)).toNat 1 ∧
   Registers s u
 
@@ -203,7 +203,7 @@ end Person.Fast.RightCellReplay.NextPair
 
 namespace Person.Fast.RightCellReplay
 
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -231,7 +231,7 @@ def evenPost (s u : State) : Prop :=
 
 def oddPost (s u : State) : Prop :=
   u.pc = 0x8dbf4 ∧ u.reg 1 = 0x10e480 ∧ u.exit = none ∧
-  u.mem = Shared.writeLE s.mem (s.reg 23 - 1#64)
+  u.mem = Machine.writeLE s.mem (s.reg 23 - 1#64)
     (evalR .min (evalR .max (evalRW .addw (s.reg 10) (s.reg 25)) (s.reg 27)) (s.reg 9)).toNat 1 ∧ u.reg 23 = s.reg 23 ∧ u.reg 20 = s.reg 20 ∧
   ∀ r ∈ PackDot.carried, u.reg r = s.reg r
 
@@ -338,8 +338,8 @@ def PairFinished (s u : State) : Prop :=
   ∀ x, x ≠ s.reg 23 - 1#64 → x ≠ s.reg 23 → u.mem x = s.mem x
 
 private theorem finish_byte_outside {m : Word → Byte} {a x : Word} {v : Nat}
-    (outside : x ≠ a) : Shared.writeLE m a v 1 x = m x := by
-  apply Shared.writeLE_other
+    (outside : x ≠ a) : Machine.writeLE m a v 1 x = m x := by
+  apply Machine.writeLE_other
   bv_omega
 
 private theorem requant_carried {s u : State} (h : RequantPost s u)

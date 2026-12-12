@@ -20,7 +20,6 @@ the section are resolved by the assembler and are part of `o.words`).
   scratch register holds `pc + hi20 d * 2^12`.
 -/
 namespace NoCompiler.Deployment.Link.RV64Object
-open NoCompiler.Rel
 open NoCompiler
 
 /-- `hi20` of an `R_RISCV_CALL` displacement (rounded for the signed `lo12`). -/

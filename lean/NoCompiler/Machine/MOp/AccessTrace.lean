@@ -1,7 +1,6 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
-namespace NoCompiler.Shared
-
+namespace NoCompiler.Machine
 private theorem range_append {w : Nat} (allowed : BitVec w → Prop) (a : BitVec w)
     (m n : Nat) :
     (∀ i < m + n, allowed (a + BitVec.ofNat w i)) ↔
@@ -30,4 +29,4 @@ theorem Ev.write_append {w : Nat} (P : Perm w) (a : BitVec w) (m n : Nat) :
       (Ev.wr a m).allowedBy P ∧ (Ev.wr (a + BitVec.ofNat w m) n).allowedBy P :=
   range_append P.writable a m n
 
-end NoCompiler.Shared
+end NoCompiler.Machine

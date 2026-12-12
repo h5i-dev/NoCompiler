@@ -52,7 +52,7 @@ theorem LaunchCertificate.Ready.start {prof : Profile} {bytes : ByteArray}
   check_after_boot ⟨side.parsed, side.boardOk⟩ side.bound side.address ready.replay
     side.bootProtected side.typed side.registered ready.entry ready.pre ready.protectedCode
 
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen in
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 /-- Two firmware images and the shared check of their independently loaded bodies. -/
 structure ReplacementCertificate (prof : Profile) (left right : ByteArray) where
   original : LaunchCertificate prof left
@@ -74,7 +74,7 @@ theorem ReplacementCertificate.flashUnchanged {prof : Profile} {left right : Byt
     flashByte p.original.image a = flashByte p.candidate.image a :=
   sameOutside_sound p.sameFlash a outside
 
-open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.ISA.RV64.Rel.Gen in
+open NoCompiler.Rel NoCompiler.Rel.Symbolic.MicroOp NoCompiler.Rel.Gen in
 /-- From the two cold-reset states, match every finished candidate body run with an
 original run. The checked relation measures each body's memory effects relative
 to its own loaded entry memory. -/
@@ -93,7 +93,7 @@ theorem ReplacementCertificate.sound {prof : Profile} {left right : ByteArray}
     (∃ r, Armv7em.HwRun prof p.candidate.body t r ∧ ¬ Armv7em.InD p.candidate.body r) ∧
     (∀ r, Armv7em.HwRun prof p.candidate.body t r → ¬ Armv7em.InD p.candidate.body r →
       ∃ l, Armv7em.HwRun prof p.original.body s l ∧ ¬ Armv7em.InD p.original.body l ∧
-        NoCompiler.ISA.RV64.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach prof) Armv7em.Rel.keepRegs
+        NoCompiler.Rel.Gen.FinalFrom (M := Armv7em.Rel.mach prof) Armv7em.Rel.keepRegs
           (Armv7em.Rel.isa prof) p.cert.outs p.cert.zone s l r ((Armv7em.Rel.mach prof).mem t)) := by
   obtain ⟨bootL, loadL, execL⟩ := leftReady.start
   obtain ⟨bootR, loadR, execR⟩ := rightReady.start

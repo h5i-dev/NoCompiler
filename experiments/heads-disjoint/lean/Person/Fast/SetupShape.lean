@@ -4,7 +4,7 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! Transport the input-shape fields across the checked candidate setup. -/
 namespace Person.Fast.SetupShape
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -174,7 +174,7 @@ theorem shape_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : TokFp}
   · unfold Person.ConvGuard.r32
     apply congrArg (BitVec.ofNat 32)
     rw [← shape]
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     exact frame _ (outside i hi)
 
@@ -279,7 +279,7 @@ private theorem channels_after_setup {s u : State} {T : TokEnv} {ι : Val} {F : 
     rw [shape]
     unfold Person.ConvGuard.r32
     apply congrArg (BitVec.ofNat 32)
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro i hi
     apply frame
     rw [← Person.ConvCandPre.stackB]

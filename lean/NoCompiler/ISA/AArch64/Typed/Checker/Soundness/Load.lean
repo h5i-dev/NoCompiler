@@ -1,13 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Stack
 
-open NoCompiler.Logic
-
 /-
 Lemma 2 for 64-bit loads (offset, pre- and post-index): the address lies in a held capability,
 the base register's write-back has its type, and the loaded word is a fresh variable.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem hasInt_toInt (ι : Val) (w : Word) : HasInt ι w (.lit w.toInt) := by
   unfold HasInt; rw [IExpr.eval_lit, BitVec.toInt_eq_toNat_cond]; split <;> omega

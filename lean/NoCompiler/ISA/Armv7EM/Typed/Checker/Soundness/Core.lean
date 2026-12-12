@@ -1,12 +1,10 @@
-import NoCompiler.Shared.Access
+import NoCompiler.Machine.Memory.Access
 import NoCompiler.Generic.TypedSlots
 import NoCompiler.Logic.BitVec
-import NoCompiler.Shared.Flags
+import NoCompiler.ISA.Arm.Flags
 import NoCompiler.ISA.Armv7EM.Typed.Checker
 import NoCompiler.ISA.Armv7EM.ImageStep
 import NoCompiler.Typed.Checker.Soundness.Inv
-
-open NoCompiler.Logic
 
 /-
 Soundness of the ARMv7E-M typed checker, Part 1:
@@ -14,7 +12,7 @@ modular 32-bit arithmetic, flags/condition soundness, runtime invariant `Holds`,
 subtyping, edges, return check, memory permission & alignment, and stack-slot lemmas.
 -/
 namespace NoCompiler.Armv7em
-open NoCompiler.Typed
+open NoCompiler.Typed NoCompiler.Logic
 
 /-! ## Arithmetic & modular congruence helpers -/
 
@@ -90,16 +88,16 @@ def FlagsHold (fl : Flags32) (s : State) (ι : Val) : Prop :=
     let r := if fl.sub then addWithCarry va (~~~vb) true else addWithCarry va vb false
     s.flagN = r.1.msb ∧ s.flagZ = (r.1 == 0#32) ∧ s.flagC = r.2.1 ∧ s.flagV = r.2.2
 
-/-- ARMv7E-M's `addWithCarry` has `AddWithCarry`'s result and carry (`Shared.awc` at 32 bits). -/
+/-- ARMv7E-M's `addWithCarry` has `AddWithCarry`'s result and carry (`NoCompiler.ISA.Arm.awc` at 32 bits). -/
 theorem addWithCarry_res (x y : Word32) (c : Bool) :
-    (addWithCarry x y c).1 = (Shared.awc 32 x y c).1 := by
+    (addWithCarry x y c).1 = (NoCompiler.ISA.Arm.awc 32 x y c).1 := by
   apply BitVec.eq_of_toNat_eq
-  rw [Shared.awc_toNat]
+  rw [NoCompiler.ISA.Arm.awc_toNat]
   cases c <;> simp [addWithCarry]
 
 theorem addWithCarry_c (x y : Word32) (c : Bool) :
-    (addWithCarry x y c).2.1 = (Shared.awc 32 x y c).2.c := by
-  rw [Shared.awc_c]
+    (addWithCarry x y c).2.1 = (NoCompiler.ISA.Arm.awc 32 x y c).2.c := by
+  rw [NoCompiler.ISA.Arm.awc_c]
   cases c <;> simp [addWithCarry]
 
 private theorem condHolds_xor1 (c : Cond) (hc : c.toNat < 14) (n z cv v : Bool) :
@@ -120,11 +118,11 @@ theorem condFact_sound {H : List Constr} {fl : Flags32} {cond : Cond} {taken : B
   | true =>
     simp only [hsub, ↓reduceIte] at hcf hN hZ hC hV
     have hres : (addWithCarry va (~~~vb) true).1 = va - vb := by
-      rw [addWithCarry_res]; exact Shared.awc_sub 32 va vb
+      rw [addWithCarry_res]; exact NoCompiler.ISA.Arm.awc_sub 32 va vb
     have hcout : (addWithCarry va (~~~vb) true).2.1 = decide (vb.toNat ≤ va.toNat) := by
-      rw [addWithCarry_c]; exact Shared.sub_c 32 va vb
+      rw [addWithCarry_c]; exact NoCompiler.ISA.Arm.sub_c 32 va vb
     have hZeq : s.flagZ = decide (va = vb) := by
-      rw [hZ, hres, ← Shared.awc_sub 32, ← Shared.awc_z]; exact Shared.sub_z 32 va vb
+      rw [hZ, hres, ← NoCompiler.ISA.Arm.awc_sub 32, ← NoCompiler.ISA.Arm.awc_z]; exact NoCompiler.ISA.Arm.sub_z 32 va vb
     have hCeq : s.flagC = decide (vb.toNat ≤ va.toNat) := by rw [hC, hcout]
     have hU : ∀ (ha : (ent H (.le (.lit 0) fl.a) && ent H (.lt fl.a (.lit (2 ^ 32)))) = true),
         (va.toNat : Int) = fl.a.eval ι := fun ha => by
@@ -262,11 +260,11 @@ def entryVal (f : Fn) (ιp : Val) (s0 : State) : Val := fun x =>
   | some p => Int.ofNat (s0.reg p.1).toNat
   | none => ιp x
 
-/-- A field fact holds: the field of the signature's borrow `g.cap` (`Shared.CapW.fieldHolds`,
+/-- A field fact holds: the field of the signature's borrow `g.cap` (`Typed.CapW.fieldHolds`,
     4-byte words) in memory `m`. -/
 def FieldOk (σ : Typed.Sig) (ι : Val) (m : Addr32 → Byte) (g : FieldFact) : Prop :=
   ∃ b bc, σ.borrow[g.cap]? = some b ∧ b.cap.kind = .bytes bc ∧ b.cap.guard = .tt ∧ 0 ≤ g.off ∧
-    Shared.CapW.fieldHolds 4 ι m bc ⟨g.off.toNat, g.val, g.byte, false⟩
+    Typed.CapW.fieldHolds 4 ι m bc ⟨g.off.toNat, g.val, g.byte, false⟩
 
 structure Holds (f : Fn) (E : Env32) (S : Ty) (s : State) (ι : Val) : Prop where
   live : s.halted = false
@@ -383,7 +381,7 @@ theorem FieldOk.transfer {σ : Typed.Sig} {ι ι' : Val} {m : Addr32 → Byte} {
   have hL : bc.len.eval ι' = bc.len.eval ι :=
     IExpr.eval_congr_vars _ fun x hx => hbase b hbm x (by simp [capVars, hk, hx])
   refine ⟨b, bc, hcap ▸ hb, hk, hgd, hoff ▸ ho, ?_⟩
-  unfold Shared.CapW.fieldHolds at hf ⊢
+  unfold Typed.CapW.fieldHolds at hf ⊢
   rw [hoff, hbyte]
   cases hgb : g.byte
   · simp only [hgb, Bool.false_eq_true, ↓reduceIte] at hf hval ⊢
@@ -515,12 +513,12 @@ theorem offsetsOk_mono : ∀ (l : List Nat) (k : Nat),
     simpa [List.getD_eq_getElem?_getD] using ih
 
 theorem pcOf_mem {f : Fn} (sf : StructFacts f) {k : Nat} (hk : k < f.size) :
-    Shared.Dom.mem [(f.entry, f.byteSize)] (f.pcOf k) := by
+    Machine.Dom.mem [(f.entry, f.byteSize)] (f.pcOf k) := by
   have hlt : f.offOf k < f.byteSize := offsetsOk_mono f.offsets k sf.offsetsOk hk
   have hnw := sf.noWrap
   have hsub : f.pcOf k - f.entry = BitVec.ofNat 32 (f.offOf k) := by
     unfold Fn.pcOf; bv_omega
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, hsub,
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, hsub,
     BitVec.toNat_ofNat]
   rw [Nat.mod_eq_of_lt (by omega)]
   exact hlt
@@ -900,10 +898,10 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
         rw [hkind] at hk'; cases hk'
         obtain ⟨o, t, by', w⟩ := g
         simp only at hgw; subst hgw
-        unfold Shared.CapW.fieldHolds at hfh ⊢
+        unfold Typed.CapW.fieldHolds at hfh ⊢
         simpa using hfh
       · intro hhp; rw [hbh] at hhp; cases hhp
-    · -- Shared.CapW.Separated exitCaps: same ranges and modes as the entry borrows
+    · -- Typed.CapW.Separated exitCaps: same ranges and modes as the entry borrows
       have hsep := hpre.2.2.2.1
       unfold Typed.Sig.entryCaps at hsep
       unfold Typed.Sig.exitCaps
@@ -914,15 +912,15 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
           (sf.outVarsOk x ho).1 (List.mem_append_left _ hx)
         simp [ι', hno]
       have hex' : ∀ b : Borrow, (Borrow.exitCap b).exclusive = b.cap.exclusive ∧
-          ∀ x, Shared.CapW.fp ι' E.F (Borrow.exitCap b) x ↔ Shared.CapW.fp ι' E.F b.cap x := by
+          ∀ x, Typed.CapW.fp ι' E.F (Borrow.exitCap b) x ↔ Typed.CapW.fp ι' E.F b.cap x := by
         intro b
         unfold Borrow.exitCap
         cases hk : b.cap.kind with
         | bytes x =>
-          simp [Cap.exclusive, hk, Shared.CapW.fp, Shared.CapW.regions,
-            Shared.CapW.bytesRegion]
+          simp [Cap.exclusive, hk, Typed.CapW.fp, Typed.CapW.regions,
+            Typed.CapW.bytesRegion]
         | token _ => exact ⟨rfl, fun _ => Iff.rfl⟩
-      suffices hsep' : Shared.CapW.Separated ι' E.F (f.sig.borrow.map (·.cap)) by
+      suffices hsep' : Typed.CapW.Separated ι' E.F (f.sig.borrow.map (·.cap)) by
         intro i j hi hj hne hexc x hxi hxj
         have hi' : i < (f.sig.borrow.map (·.cap)).length := by simpa using hi
         have hj' : j < (f.sig.borrow.map (·.cap)).length := by simpa using hj
@@ -933,8 +931,8 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
         · simpa using ((hex' _).2 x).1 hxj
       intro i j hi hj hne hex x hxi hxj
       have hfpEq : ∀ (k : Nat) (hk : k < (f.sig.borrow.map (·.cap)).length),
-          Shared.CapW.fp ι' E.F (f.sig.borrow.map (·.cap))[k] x ↔
-          Shared.CapW.fp E.ιp E.F (f.sig.borrow.map (·.cap))[k] x := by
+          Typed.CapW.fp ι' E.F (f.sig.borrow.map (·.cap))[k] x ↔
+          Typed.CapW.fp E.ιp E.F (f.sig.borrow.map (·.cap))[k] x := by
         intro k hk
         have hkb : k < f.sig.borrow.length := by simpa using hk
         have hbm : f.sig.borrow[k] ∈ f.sig.borrow := List.getElem_mem hkb
@@ -946,7 +944,7 @@ theorem retOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Do
           IExpr.eval_congr_vars bc.base fun y hy => hιp y (hvars y (by simp [capVars, hkind, hy]))
         have hle : bc.len.eval ι' = bc.len.eval E.ιp :=
           IExpr.eval_congr_vars bc.len fun y hy => hιp y (hvars y (by simp [capVars, hkind, hy]))
-        simp [Shared.CapW.fp, Shared.CapW.regions, Shared.CapW.bytesRegion, Shared.Region.ofInt, hkind, hbg, hbe, hle, Constr.eval]
+        simp [Typed.CapW.fp, Typed.CapW.regions, Typed.CapW.bytesRegion, Machine.Region.ofInt, hkind, hbg, hbe, hle, Constr.eval]
       exact hsep i j hi hj hne hex x ((hfpEq i hi).1 hxi) ((hfpEq j hj).1 hxj)
     · -- fresh is empty (no tokens, no give)
       intro c hc
@@ -990,8 +988,8 @@ theorem stackCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
     refine ⟨hAlign, fun i hi => ?_⟩
     refine ⟨Spec.stackRegion E.s0 f.sig.stack, ?_, ?_⟩
     · simp [Spec.perm, Sig32.spec]
-    · apply Shared.Region.covers_mem_add (n := width) _ i hi
-      exact Shared.Region.below_covers (top := E.s0.reg Reg4.sp) hst (by omega) (by omega)
+    · apply Machine.Region.covers_mem_add (n := width) _ i hi
+      exact Machine.Region.below_covers (top := E.s0.reg Reg4.sp) hst (by omega) (by omega)
 
 /-- A usable borrow's guard holds, at entry and now. -/
 theorem guardOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D : Dom32}
@@ -1021,7 +1019,7 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
     (hc : f.capCovers S ea width align needWrite = true) :
     aligned32 a align ∧
     (∃ b ∈ f.sig.borrow,
-      (∀ i, i < width → Shared.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 i)) ∧
+      (∀ i, i < width → Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 i)) ∧
       (needWrite = true → Typed.Cap.exclusive b.cap = true)) ∧
     (if needWrite then ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canWrite a width
      else ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canRead a width) := by
@@ -1055,14 +1053,14 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
   obtain ⟨hmode, hea, hcov⟩ := Generic.Typed.byteAccessCheck_covers hent hwidth
     (by rw [hbe]; exact hb0) (by rw [hle]; exact hl0) (by rw [hbe, hle]; exact hsum) ha hbc
   have hAlign : aligned32 a align := Generic.Typed.alignCheck_sound hent halign hea hal
-  have hreg : Shared.CapW.bytesRegion 32 ι bc = Shared.CapW.bytesRegion 32 E.ιp bc := by
-    simp [Shared.CapW.bytesRegion, hbe, hle]
+  have hreg : Typed.CapW.bytesRegion 32 ι bc = Typed.CapW.bytesRegion 32 E.ιp bc := by
+    simp [Typed.CapW.bytesRegion, hbe, hle]
   rw [hreg] at hcov
   simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hmode
   have hmemR := Generic.Typed.entryCap_region_mem (F := E.F) hcm hkind hbg
-  have hfp : ∀ i, i < width → Shared.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 i) := fun i hi => by
-    refine ⟨Shared.CapW.bytesRegion 32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
-    simp [Shared.CapW.regions, hbg, hkind, Constr.eval]
+  have hfp : ∀ i, i < width → Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 i) := fun i hi => by
+    refine ⟨Typed.CapW.bytesRegion 32 E.ιp bc, ?_, Machine.Region.covers_mem_add hcov i hi⟩
+    simp [Typed.CapW.regions, hbg, hkind, Constr.eval]
   have hperm : if needWrite then ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canWrite a width
       else ((Sig32.spec f.sig E.T).perm (E.ιp, E.F) E.s0).canRead a width := by
     cases needWrite with
@@ -1071,12 +1069,12 @@ theorem capCovers_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {D 
       have hex : b.cap.exclusive = true := by simp [Typed.Cap.exclusive, hkind, hrw]
       rw [if_pos hex] at hmemR
       intro i hi
-      refine ⟨Shared.CapW.bytesRegion 32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
+      refine ⟨Typed.CapW.bytesRegion 32 E.ιp bc, ?_, Machine.Region.covers_mem_add hcov i hi⟩
       simp only [Spec.perm, Sig32.spec, List.mem_append]
       left; exact hmemR
     | false =>
       intro i hi
-      refine ⟨Shared.CapW.bytesRegion 32 E.ιp bc, ?_, Shared.Region.covers_mem_add hcov i hi⟩
+      refine ⟨Typed.CapW.bytesRegion 32 E.ιp bc, ?_, Machine.Region.covers_mem_add hcov i hi⟩
       simp only [Spec.perm, Sig32.spec, List.mem_append]
       cases hcmode : bc.mode with
       | ro =>
@@ -1106,7 +1104,7 @@ theorem memAccessOk_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val} {
   · obtain ⟨hal, hwr⟩ := stackCovers_sound sf he hpre h ha halign hst
     refine ⟨hal, ?_⟩
     cases needWrite
-    · exact Shared.Perm.canRead_of_canWrite hwr
+    · exact Machine.Perm.canRead_of_canWrite hwr
     · exact hwr
   · obtain ⟨hal, _, hperm⟩ := capCovers_sound sf he hpre h ha hwidth halign hcap
     exact ⟨hal, hperm⟩
@@ -1151,7 +1149,7 @@ theorem stackOffset_sound {f : Fn} {E : Env32} {S : Ty} {s : State} {ι : Val}
 
 theorem cap_write_disj_slot {f : Fn} {E : Env32} {a : Addr32} {w : Nat} {c : Int}
     (hpre : Sig32.Pre f.sig E.T E.ιp E.F E.s0)
-    (hb : ∃ b ∈ f.sig.borrow, ∀ j < w, Shared.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j))
+    (hb : ∃ b ∈ f.sig.borrow, ∀ j < w, Typed.CapW.fp E.ιp E.F b.cap (a + BitVec.ofNat 32 j))
     (hc1 : -(Int.ofNat f.sig.stack) ≤ c) (hc2 : c + 4 ≤ 0) :
     ∀ i < 4, ∀ j < w, (E.s0.reg Reg4.sp + BitVec.ofInt 32 c) + BitVec.ofNat 32 i ≠ a + BitVec.ofNat 32 j := by
   obtain ⟨b, hbm, hfp⟩ := hb

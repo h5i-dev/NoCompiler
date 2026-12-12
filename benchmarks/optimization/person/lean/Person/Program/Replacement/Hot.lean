@@ -80,12 +80,12 @@ end
 
 theorem dc_drc : ∀ pc, Dc.mem pc → Drc.mem pc := by
   intro pc h
-  unfold Shared.Dom.mem at h ⊢
+  unfold Machine.Dom.mem at h ⊢
   simp only [Drc, List.any_append, h, Bool.true_or]
 
 theorem dq_drc : ∀ pc, Dq.mem pc → Drc.mem pc := by
   intro pc h
-  unfold Shared.Dom.mem at h ⊢
+  unfold Machine.Dom.mem at h ⊢
   simp only [Drc, List.any_append, h, Bool.or_true]
 
 /-- **ConvHot.** For any images and dead maps: requant in place and ConvPerChannel hot-patched

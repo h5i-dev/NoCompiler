@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.InitialMap
 /-! Preserve the candidate's original data through the body replay, pack
 map, and first-pixel suffix. -/
 namespace Person.Fast.CandidateBodyFrame
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open PersonInitialMap
 
@@ -64,8 +64,8 @@ theorem body_to_rank_zero {s : State}
     (nowrap : (s.reg 2).toNat + 136 < 2 ^ 64) (layout : BodyLayout s) :
     Prefix s (fun v =>
       (∃ ρ t, Ready ρ t ∧ RankZero ρ t v ∧ t.reg 2 = s.reg 2 ∧ PackSlots.Values s t ∧
-        MemoryFrame (⟨s.reg 2, 136⟩ :: scratch (t.reg 2) ++ packRegion ρ) s.mem v.mem) ∨
-      (Alternate v ∧ ¬ BodySelection s ∧ MemoryFrame [⟨s.reg 2, 136⟩] s.mem v.mem)) := by
+        NoCompiler.Machine.MemoryFrame (⟨s.reg 2, 136⟩ :: scratch (t.reg 2) ++ packRegion ρ) s.mem v.mem) ∨
+      (Alternate v ∧ ¬ BodySelection s ∧ NoCompiler.Machine.MemoryFrame [⟨s.reg 2, 136⟩] s.mem v.mem)) := by
   intro n sf run
   obtain ⟨t, m, ⟨stack, bodyFrame, cut⟩, took, shorter, tail⟩ := body_prefix pc live link nowrap layout run
   have bodyBytes (x : Word) (outside : ¬ (⟨s.reg 2, 136⟩ : Region).mem x) :
@@ -85,7 +85,7 @@ theorem body_to_rank_zero {s : State}
   · obtain ⟨v, k, rank, pack, smaller, rest⟩ := firstRankZero ready tail
     refine ⟨v, k, .inl ⟨ρ, t, ready, rank, stack, saved, ?_⟩, took.trans pack, Nat.lt_trans smaller shorter, rest⟩
     intro x outside
-    have packOutside : ¬ Footprint.mem (scratch (t.reg 2) ++ packRegion ρ) x := by
+    have packOutside : ¬ NoCompiler.Machine.Footprint.mem (scratch (t.reg 2) ++ packRegion ρ) x := by
       rintro ⟨r, member, hit⟩
       exact outside ⟨r, List.mem_cons_of_mem _ member, hit⟩
     exact (rank.frame x packOutside).trans (bodyBytes x fun hit => outside

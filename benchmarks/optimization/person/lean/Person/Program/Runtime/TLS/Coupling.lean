@@ -149,7 +149,7 @@ private theorem growth_byte (candidate : Bool) {i : Nat} (inside : i < 4096) :
     then 0 else (secondCpu candidate).integer.mem (breakBase candidate + BitVec.ofNat 64 i)) = 0
   have addr : (breakBase candidate + BitVec.ofNat 64 i).toNat =
       (breakBase candidate).toNat + i := by
-    apply NoCompiler.Shared.toNat_add_ofNat
+    apply NoCompiler.Machine.toNat_add_ofNat
     cases candidate <;> simp [breakBase] <;> omega
   rw [addr, ite_eq_left (by omega)]
 

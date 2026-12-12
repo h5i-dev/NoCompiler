@@ -6,7 +6,7 @@ nest, from three entry-word facts (`RepackLayout`): the stack is low, and the fi
 misses the stack window and does not wrap. -/
 
 namespace Person.Fast.RightCellReplay.NextPair
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open PersonFullUse PersonEndpointUse
 open Person.ConvFinal (cRcF)
 
@@ -215,12 +215,12 @@ theorem slot_at_pack {u t : State}
     loadVal .ld t.mem (t.reg 2 + off) = loadVal .ld u.mem (u.reg 2 + off) := by
   rw [args.stack, args.memory]
   apply NoCompiler.Rel.loadVal_congr .ld
-  apply Shared.readLE_congr
+  apply Machine.readLE_congr
   intro i hi
   change i < 8 at hi
   have index : (BitVec.ofNat 64 i).toNat = i := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  rw [Shared.writeLE_other, Shared.writeLE_other]
+  rw [Machine.writeLE_other, Machine.writeLE_other]
   · change 8 ≤ (u.reg 2 + off + BitVec.ofNat 64 i - (u.reg 2 + 80#64)).toNat
     bv_omega
   · change 8 ≤ (u.reg 2 + off + BitVec.ofNat 64 i - (u.reg 2 + 88#64)).toNat
@@ -438,7 +438,7 @@ theorem right_next_pair_step {w : Nat → Word} {N : Nat} (layout : RepackLayout
         rw [base, tSP] at hm
         generalize (PersonInitialMap.J.NN p).toNat = q at hm nn
         bv_omega
-    rw [mapped, args.memory, Shared.writeLE_other, Shared.writeLE_other]
+    rw [mapped, args.memory, Machine.writeLE_other, Machine.writeLE_other]
     · rw [spU, w2]
       bv_omega
     · rw [spU, w2]

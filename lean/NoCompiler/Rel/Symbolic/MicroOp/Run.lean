@@ -1,4 +1,4 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 /-!
 Symbolic execution of lowered instructions for relational checking. The symbolic domain
@@ -7,7 +7,7 @@ and conditionals. It exposes at most one unresolved branch per instruction to No
 -/
 namespace NoCompiler.Rel.Symbolic.MicroOp
 
-open Shared
+open Machine
 
 /-- A condition the symbolic domain has already decided, or a term it can expose to the path
     checker. -/
@@ -220,7 +220,7 @@ theorem sym_sound_with_access {w : Nat} (L : IsaLowering w) {B S : Type}
     (T : Symbolic w L.R L.X B S) {eval : B → Bool}
     {holds : S → MState w L.R L.A → Prop}
     (H : @Symbolic.Sound w L.R L.X L.A B S L.decR T L.I eval holds)
-    (fuel : Nat) (P : Shared.Perm w) {q : S} {s t : L.State} {i : L.Instr}
+    (fuel : Nat) (P : Machine.Perm w) {q : S} {s t : L.State} {i : L.Instr}
     {ops : List (MOp w L.R L.X)} (hl : L.lower i = some ops)
     (hq : holds q (L.view s)) (hex : L.exec i s = some t) :
     (L.runAt i ops s).1 = .ok (L.view t) ∧

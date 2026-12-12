@@ -16,7 +16,7 @@ cut the general checker runs on to the returns.
 * the one cut: the block's own entry cut (`BCI.entryC`), so `Block.entryOk` there is immediate.
 -/
 namespace Person.ConvReorder
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 
 /-- pre-l.cert's names at the entry: `PR`/`IS`/`FS` are `a0`/`a3`/`a5`; `a1 a2 a4 a6 ra` are
     themselves; `var 2` is the frame's `sp` (the entry `sp` less `0x950`); the rest (the shapes'

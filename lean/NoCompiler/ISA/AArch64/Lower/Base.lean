@@ -5,7 +5,7 @@ import NoCompiler.ISA.AArch64.Lower.MixedValue
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 /-- The raw GPR slot 31 is retained for reconstruction. Architectural reads of
 it, and of XZR, use a literal zero instead. -/

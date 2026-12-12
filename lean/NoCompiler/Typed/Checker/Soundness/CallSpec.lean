@@ -246,7 +246,7 @@ theorem Fn.lends_tok {S : STy} {g : Sig} {θ : Subst} {ls : List (BytesCap × HC
 /-- A token's footprint is its name's regions under `F`, when unguarded. -/
 theorem Cap.fp_token {c : Cap} {t : String} (hk : c.kind = .token t) (hg : c.guard = .tt)
     (ι : Val) (F : TokFp) (x : Word) : c.fp ι F x ↔ ∃ r ∈ F t, r.mem x :=
-  Shared.CapW.fp_token hk hg ι F x
+  Typed.CapW.fp_token hk hg ι F x
 
 /-- A clause's footprint at the callee lies in the held capability's it is lent from. -/
 theorem clause_sub {T : TokEnv} {ι : Val} {F : TokFp} {S : STy} {g : Sig} {θ : Subst}

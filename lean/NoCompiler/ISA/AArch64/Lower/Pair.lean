@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.Memory
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def intPairSize : Arm64.RegWidth → Arm64.MemWidth
   | .W32 => .W32
@@ -172,7 +172,7 @@ theorem run_load_second (s : Arm64.State) (size : Arm64.MemWidth)
   simp only [MOp.exec1, MOp.step, h, accessSize, Nat.mod_one, decide_true, Bool.and_true,
     eval_pairNext_scratch]
   change (if s.mem.canRead _ _ then
-    (Out.ok (savedPair s v (Shared.loadVal (A64.Rel.view s.mem) (accessSize size signed) _)), _)
+    (Out.ok (savedPair s v (Machine.loadVal (A64.Rel.view s.mem) (accessSize size signed) _)), _)
       else (Out.fault, [_])) = _
   rw [loadVal_readSized]
 

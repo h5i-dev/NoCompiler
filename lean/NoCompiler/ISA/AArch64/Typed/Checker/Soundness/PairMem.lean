@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Pair
 
-open NoCompiler.Logic
-
 /-!
 Register pairs through a held capability (`stp`/`ldp` of x or w registers, `pairMemSuccs`): the
 two words are two accesses of the width, both inside one capability. A store keeps the stack's
@@ -9,7 +7,7 @@ slots (a capability is apart from the stack); a load gives each register a fresh
 the width's bound.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 open Fn (pairBytes)
 
 /-- The memory width of one register of a pair. -/

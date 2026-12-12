@@ -57,7 +57,7 @@ theorem forall_lt_succ (p : Nat → Prop) (n : Nat) (h0 : p 0) (h : ∀ i < n, p
   | i + 1, hi => h i (Nat.lt_of_succ_lt_succ hi)
 
 namespace Gen
-open NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel NoCompiler.Rel.Gen
 
 section
 variable {Img DomT : Type} (I : Isa Img DomT) (dec : Path → Tm → Option Bool)

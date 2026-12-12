@@ -18,7 +18,7 @@ window independence carries that run over to the right state.
 
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 

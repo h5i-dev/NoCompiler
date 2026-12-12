@@ -203,7 +203,7 @@ theorem hfetch (pc : Word) (h : ¬ Dc.mem pc) : imgL.fetch pc = imgR.fetch pc :=
       bv_omega]
     decide +kernel
   · intro hc; apply h
-    simp only [Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+    simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
       decide_eq_true_eq]
     right; bv_omega
 
@@ -338,7 +338,7 @@ theorem hot_patch (E : SysEnv) {inL inR : Linux.Input} {chL chR : LinuxRV64.Choi
         (fun o r => ∃ l, AgM Zp o l ∧ InvMW E imgL fullDom (initM elfL inL chL fp) Z K S gs l r)
         (initM elfO inL chL fp) (initM elfR inR chR fp) := by
   have hmissD : MissHypM E imgL fullDom (initM elfL inL chL fp) Dc Z := fun l hr hl _ =>
-    hmiss l hr hl (by simp [Shared.Dom.mem])
+    hmiss l hr hl (by simp [Machine.Dom.mem])
   obtain ⟨gs, hr⟩ := refine_hotPatch (E := E) (imgL := imgL) (imgR := imgR) (P := fullDom)
     (s0 := initM elfL inL chL fp) (Z := Z) (K := K) (S := S) (Prc := Prc) Guard dc_drc
     (fun _ _ => fullDom_mem _) hfast hfalse hfetch (agm_initial h aux entry_eq same_bytes fp) hsafe hterm hcfi hentry hmiss

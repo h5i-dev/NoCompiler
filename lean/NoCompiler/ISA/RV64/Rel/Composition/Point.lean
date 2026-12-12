@@ -7,7 +7,7 @@ import NoCompiler.Typed.Checker.Soundness
 import NoCompiler.Typed.Checker.Soundness.TrackStep
 import NoCompiler.Generic.Point
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-
 The type checker's types at every point, for the relational checker.
@@ -272,7 +272,7 @@ theorem points_of_closed_program {c : Code} {T : TokEnv} {fs : List Fn}
     (ready : root.Ready T (Typed.Prog.frameTable [] fs))
     (owns : ∀ {pc g}, owner pc = some g → root.domain.mem pc)
     (unique : ∀ {pc f g d}, (f, d) ∈ Typed.Prog.frameTable [] fs →
-      Shared.Dom.mem [(f.entry, 4 * f.size)] pc → owner pc = some g → f = g) :
+      Machine.Dom.mem [(f.entry, 4 * f.size)] pc → owner pc = some g → f = g) :
     Gen.PointsHold (M := NoCompiler.ISA.RV64.Rel.Lowered.mach)
       (TyView.linkedView owner typedViewAt)
       c root.domain root.entry w := by
@@ -289,7 +289,7 @@ theorem points_of_closed_program {c : Code} {T : TokEnv} {fs : List Fn}
   obtain ⟨j, ι, F, S, hS, hj, hpc, holds, _⟩ := point
   have body := (Typed.Prog.closed_frameTable_sound (T := T) checked).bodies _ _ activeReady.member
   have structureOk := Fn.structOk_spec (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp body).1).1
-  have covers : Shared.Dom.mem [(active.fn.entry, 4 * active.fn.size)] u.pc := by
+  have covers : Machine.Dom.mem [(active.fn.entry, 4 * active.fn.size)] u.pc := by
     rw [hpc]
     exact active.fn.pcOf_mem structureOk hj
   have ownerEq := unique activeReady.member covers hOwner
@@ -311,17 +311,17 @@ theorem points_of_closed_program {c : Code} {T : TokEnv} {fs : List Fn}
 
 /-- Instruction extents are the RV64 owner test for the shared linked lookup. -/
 def linkedOwner (fs : List Fn) : Word → Option Fn :=
-  TyView.ownerAt (fun f p => Shared.Dom.mem [(f.entry, 4 * f.size)] p) fs
+  TyView.ownerAt (fun f p => Machine.Dom.mem [(f.entry, 4 * f.size)] p) fs
 
 theorem points_of_closed_table {c : Code} {T : TokEnv} {fs : List Fn}
     {root : Typed.PointFrame} {w : Nat → Word}
     (checked : Typed.Prog.check c [] fs = true)
     (ready : root.Ready T (Typed.Prog.frameTable [] fs))
     (covers : ∀ f ∈ (Typed.Prog.frameTable [] fs).map Prod.fst,
-      Shared.Dom.sub [(f.entry, 4 * f.size)] root.domain)
+      Machine.Dom.sub [(f.entry, 4 * f.size)] root.domain)
     (disjoint : ∀ a ∈ (Typed.Prog.frameTable [] fs).map Prod.fst,
       ∀ b ∈ (Typed.Prog.frameTable [] fs).map Prod.fst, a ≠ b → ∀ pc,
-        Shared.Dom.mem [(a.entry, 4 * a.size)] pc → ¬ Shared.Dom.mem [(b.entry, 4 * b.size)] pc) :
+        Machine.Dom.mem [(a.entry, 4 * a.size)] pc → ¬ Machine.Dom.mem [(b.entry, 4 * b.size)] pc) :
     Gen.PointsHold (M := NoCompiler.ISA.RV64.Rel.Lowered.mach)
       (TyView.linkedView (linkedOwner ((Typed.Prog.frameTable [] fs).map Prod.fst)) typedViewAt)
       c root.domain root.entry w := by
@@ -501,7 +501,7 @@ theorem PointsHold.refine {f : Fn} {T : TokEnv} {a : Val × TokFp} {s0 : State} 
     induction path with
     | refl => exact ⟨.refl _, fun _ _ => rfl⟩
     | step hd hs _ ih =>
-      exact ⟨.step hd (hs.mono (Shared.Perm.le_top _)) ih.1,
+      exact ⟨.step hd (hs.mono (Machine.Perm.le_top _)) ih.1,
         fun x hx => (ih.2 x hx).trans (hs.frame x hx)⟩
   obtain ⟨reach, frame⟩ := facts history
   exact step u v inside (points u reach) frame inv next

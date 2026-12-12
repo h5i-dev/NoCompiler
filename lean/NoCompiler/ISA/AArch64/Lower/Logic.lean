@@ -3,7 +3,7 @@ import NoCompiler.ISA.AArch64.Lower.Shift
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def logicalValue (op : Arm64.LogicalOp) (x y : Exp) : Exp :=
   match op with

@@ -1,4 +1,4 @@
-import NoCompiler.Shared.MemoryFrame
+import NoCompiler.Machine.Memory.Frame
 import Person.Conv.FastPath.PairCell.DotFold
 import Person.Conv.FastPath.PairCell.Finish
 import NoCompiler.Rel.Summary.JumpValues

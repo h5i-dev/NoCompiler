@@ -1,6 +1,6 @@
 import Person.Conv.FastPath.Prelude.ReplayEndpoints
 import Person.Generated.Replay.Right
-import NoCompiler.Shared.MemoryFrame
+import NoCompiler.Machine.Memory.Frame
 import Person.Conv.FastPath.Prelude.InitialMapRows
 import NoCompiler.Core.ReplaySummary
 open NoCompiler.ISA.RV64.Rel
@@ -8,7 +8,7 @@ open NoCompiler.ISA.RV64.Rel
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 12000
 namespace PersonInitialMap
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
@@ -108,11 +108,11 @@ theorem pack_run {w0 : Nat → Word} {ρb : Env} (hbu : ρb.u = IM.uf)
       (decN_sound (decTabN_sound PersonInitialMapRows.rowsAbove_ok lookup_sound)) mapCheckedA
       w0 ρb hbu hbw _ 0 u n sf rfl positive above run
 
-def packRegion (ρ : Env) : Footprint := [⟨J.base.W ρ, 8 * (J.NN ρ).toNat⟩]
+def packRegion (ρ : Env) : NoCompiler.Machine.Footprint := [⟨J.base.W ρ, 8 * (J.NN ρ).toNat⟩]
 
 def Packed (ρ : Env) (mem : Mem) : Prop :=
   ∀ i : Word, i < J.NN ρ →
-    Shared.readLE mem (J.base.W ρ + 8*i) 8 = (J.H ρ (J.k0.W ρ + i)).toNat
+    Machine.readLE mem (J.base.W ρ + 8*i) 8 = (J.H ρ (J.k0.W ρ + i)).toNat
 
 def HasHeight (sp : Word) (mem : Mem) : Prop :=
   loadVal .ld mem (sp + 64) ≠ 0
@@ -142,7 +142,7 @@ structure Resume (ρ : Env) (t u : State) : Prop where
   keptArgs : ∀ q ∈ entryArgPins, u.reg q.1 = t.reg q.1
 
 theorem wholePack (ρ : Env) {t : State} (ready : MapEntry ρ t) :
-    Summary t (fun u => Resume ρ t u ∧ MemoryFrame (packRegion ρ) t.mem u.mem) := by
+    Summary t (fun u => Resume ρ t u ∧ NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) := by
   intro n sf run
   obtain ⟨u, m, lt, tail, took, hex, _⟩ :=
     pack_run ready.uf (fun _ _ => rfl) ready.positive ready.inv run
@@ -197,26 +197,26 @@ theorem wholePack (ρ : Env) {t : State} (ready : MapEntry ρ t) :
     exact Nat.le_of_not_gt fun hit => outside ⟨_, List.mem_singleton_self _, hit⟩
 
 
-def scratch (sp : Word) : Footprint := [⟨sp + 72, 56⟩]
-def savedHeight (sp : Word) : Footprint := [⟨sp + 64, 8⟩]
+def scratch (sp : Word) : NoCompiler.Machine.Footprint := [⟨sp + 72, 56⟩]
+def savedHeight (sp : Word) : NoCompiler.Machine.Footprint := [⟨sp + 64, 8⟩]
 
 private theorem wordBytes {a : Word} {i : Nat} (h : i < 8) :
-    (⟨a, 8⟩ : Shared.Region 64).mem (a + BitVec.ofNat 64 i) := by
+    (⟨a, 8⟩ : Machine.Region 64).mem (a + BitVec.ofNat 64 i) := by
   change ((a + BitVec.ofNat 64 i) - a).toNat < 8
   rw [show a + BitVec.ofNat 64 i - a = BitVec.ofNat 64 i by bv_omega,
     BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   exact h
 
-private theorem heightLocal (sp : Word) : ReadsOnly (savedHeight sp) (HasHeight sp) := by
+private theorem heightLocal (sp : Word) : NoCompiler.Machine.ReadsOnly (savedHeight sp) (HasHeight sp) := by
   intro m m' same h
   unfold HasHeight at *
   have he := Reorder.readLE_congr (m := m') (m' := m) 8 (sp + 64) fun i hi =>
     same _ ⟨_, List.mem_singleton_self _, wordBytes hi⟩
-  change BitVec.ofNat 64 (Shared.readLE m' (sp + 64) 8) ≠ 0
+  change BitVec.ofNat 64 (Machine.readLE m' (sp + 64) 8) ≠ 0
   rw [he]
   exact h
 
-private theorem packedLocal (ρ : Env) (bound : (J.NN ρ).toNat ≤ 256) : ReadsOnly (packRegion ρ) (Packed ρ) := by
+private theorem packedLocal (ρ : Env) (bound : (J.NN ρ).toNat ≤ 256) : NoCompiler.Machine.ReadsOnly (packRegion ρ) (Packed ρ) := by
   intro m m' same h i hi
   rw [Reorder.readLE_congr (m := m') (m' := m) _ _ (fun k hk => same _ ⟨_, List.mem_singleton_self _, ?_⟩)]
   · exact h i hi
@@ -234,8 +234,8 @@ private theorem packedLocal (ρ : Env) (bound : (J.NN ρ).toNat ≤ 256) : Reads
     The modular-distance proof also covers wrapping stack pointers. -/
 private theorem beforePack {ρ : Env} {sp x : Word} {off width : Nat}
     (baseEq : J.base.W ρ = sp + 136) (bound : (J.NN ρ).toNat ≤ 256)
-    (window : off + width ≤ 136) (hit : (⟨sp + BitVec.ofNat 64 off, width⟩ : Shared.Region 64).mem x) :
-    ¬ Footprint.mem (packRegion ρ) x := by
+    (window : off + width ≤ 136) (hit : (⟨sp + BitVec.ofNat 64 off, width⟩ : Machine.Region 64).mem x) :
+    ¬ NoCompiler.Machine.Footprint.mem (packRegion ρ) x := by
   rintro ⟨reg, member, inside⟩
   cases List.mem_singleton.mp member
   change (x - (sp + BitVec.ofNat 64 off)).toNat < width at hit
@@ -255,7 +255,7 @@ private theorem beforePack {ρ : Env} {sp x : Word} {off width : Nat}
 
 private theorem toScratch {sp x : Word} {off : Nat} (lo : 72 ≤ off) (hi : off + 8 ≤ 128)
     (hit : (x - (sp + BitVec.ofNat 64 off)).toNat < 8) :
-    Footprint.mem (scratch sp) x := by
+    NoCompiler.Machine.Footprint.mem (scratch sp) x := by
   refine ⟨_, List.mem_singleton_self _, ?_⟩
   change (x - (sp + 72)).toNat < 56
   let k := (x - (sp + BitVec.ofNat 64 off)).toNat
@@ -285,9 +285,9 @@ private theorem suffixShape : suffixOuts.all (fun o =>
 
 private theorem savedHeightSeed {ρ : Env} {t u : State}
     (heightAtEntry : HasHeight (t.reg 2) t.mem) (ended : Resume ρ t u)
-    (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    (frame : NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) :
     RPostMapGuarded.seed.Holds (Gen.entryEnv (M := IM) u) := by
-  have sep : Footprint.Disjoint (savedHeight (t.reg 2)) (packRegion ρ) := by
+  have sep : NoCompiler.Machine.Footprint.Disjoint (savedHeight (t.reg 2)) (packRegion ρ) := by
     rintro x ⟨r, hm, hit⟩
     cases List.mem_singleton.mp hm
     exact beforePack ended.baseEq ended.bound (by decide : 64 + 8 ≤ 136) hit
@@ -339,7 +339,7 @@ structure RankZero (ρ : Env) (t v : State) : Prop where
   baseEq : J.base.W ρ = t.reg 2 + 136
   bound : (J.NN ρ).toNat ≤ 256
   packed : Packed ρ v.mem
-  frame : MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
+  frame : NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
   remainingPixels : v.reg 20 = loadVal .ld t.mem (t.reg 2 + 16)
   depth : v.reg 26 = ρ.w 35
   filterSlot : loadVal .ld v.mem (v.reg 2 + 72) = ρ.w 34
@@ -368,7 +368,7 @@ structure RepackedHead (ρ : Env) (t v : State) : Prop where
   baseEq : J.base.W ρ = t.reg 2 + 136
   bound : (J.NN ρ).toNat ≤ 256
   packed : Packed ρ v.mem
-  frame : MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
+  frame : NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem
   remainingPixels : v.reg 20 = loadVal .ld t.mem (t.reg 2 + 16)
   depth : v.reg 26 = ρ.w 35
   filterSlot : loadVal .ld v.mem (v.reg 2 + 72) = ρ.w 34
@@ -392,15 +392,15 @@ structure RepackedHead (ρ : Env) (t v : State) : Prop where
 
 
 private theorem savedDotFrame {ρ : Env} {t u : State} (ended : Resume ρ t u)
-    (frame : MemoryFrame (packRegion ρ) t.mem u.mem) {off : Nat} (window : off + 8 ≤ 136) :
+    (frame : NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) {off : Nat} (window : off + 8 ≤ 136) :
     loadVal .ld u.mem (t.reg 2 + BitVec.ofNat 64 off) =
       loadVal .ld t.mem (t.reg 2 + BitVec.ofNat 64 off) :=
-  NoCompiler.Rel.loadVal_congr .ld (Shared.readLE_congr fun i hi =>
+  NoCompiler.Rel.loadVal_congr .ld (Machine.readLE_congr fun i hi =>
     frame _ (beforePack ended.baseEq ended.bound window (wordBytes hi)))
 
 theorem suffixAfterPack {ρ : Env} {t u : State}
     (height : HasHeight (t.reg 2) t.mem) (ra : aligned (t.reg 1) 4)
-    (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    (ended : Resume ρ t u) (frame : NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) :
     Prefix u (RepackedHead ρ t) := by
   intro n sf run
   have rep := Gen.entrySide_rep (M := IM) 1 u RPostMapGuarded.entry ended.pc ended.live trivial
@@ -421,7 +421,7 @@ theorem suffixAfterPack {ρ : Env} {t u : State}
           Gen.get o.1 1 = .var 1) ∧ Gen.get o.1 2 = .var 2) ∧
           Gen.get o.1 21 = .ld .ld (.mvar 0) (atOff 48)))
     have hm : v.mem = o.1.mem.M (Gen.entryEnv (M := IM) u) := hr.2.2.2.2.1
-    have frameS : MemoryFrame (scratch (t.reg 2)) u.mem v.mem := by
+    have frameS : NoCompiler.Machine.MemoryFrame (scratch (t.reg 2)) u.mem v.mem := by
       intro x outside
       rw [hm, M_of_not_stores, bas]
       · rfl
@@ -434,7 +434,7 @@ theorem suffixAfterPack {ρ : Env} {t u : State}
           change (x - (u.reg 2 + _)).toNat < 8 at hit
           rw [ended.sp] at hit
           exact toScratch (by decide) (by decide) hit
-    have sep : Footprint.Disjoint (packRegion ρ) (scratch (t.reg 2)) := by
+    have sep : NoCompiler.Machine.Footprint.Disjoint (packRegion ρ) (scratch (t.reg 2)) := by
       intro x pack ⟨r, hm, hit⟩
       cases List.mem_singleton.mp hm
       exact beforePack ended.baseEq ended.bound (by decide : 72 + 56 ≤ 136) hit pack
@@ -452,7 +452,7 @@ theorem suffixAfterPack {ρ : Env} {t u : State}
       exact h
     have chunksV : loadVal .ld v.mem (u.reg 2 + 112) = loadVal .ld u.mem (u.reg 2 + 112) := by
       apply NoCompiler.Rel.loadVal_congr .ld
-      apply Shared.readLE_congr
+      apply Machine.readLE_congr
       intro i hi
       rw [hm, M_of_not_stores, bas]
       · rfl
@@ -473,7 +473,7 @@ theorem suffixAfterPack {ρ : Env} {t u : State}
           bv_omega
         · change 8 ≤ ((u.reg 2 + 112 + BitVec.ofNat 64 i) - (u.reg 2 + 72)).toNat
           bv_omega
-    have packed := MemoryFrame.after_cut frame frameS (packedLocal ρ ended.bound) sep ended.packed
+    have packed := NoCompiler.Machine.MemoryFrame.after_cut frame frameS (packedLocal ρ ended.bound) sep ended.packed
     have operandPins := List.all_eq_true.mp suffixOperandPins o ho
     simp only [Bool.and_eq_true, beq_iff_eq] at operandPins
     obtain ⟨⟨⟨⟨⟨⟨⟨evenShift, oddShift⟩, oddMul⟩, oddOut⟩, biasReg⟩, oddBias⟩, evenBias⟩, evenMul⟩ :=
@@ -564,7 +564,7 @@ theorem suffixAfterPack {ρ : Env} {t u : State}
 
 
 theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
-    (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    (ended : Resume ρ t u) (frame : NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) :
     Prefix u (RankZero ρ t) := by
   intro n finish run
   obtain ⟨v, m, h, steps, less, tail⟩ := suffixAfterPack ready.height ready.alignedLink ended frame run
@@ -579,9 +579,9 @@ theorem suffixAtRankZero {ρ : Env} {t u : State} (ready : Ready ρ t)
   · simpa only [ready.pairZero, BitVec.mul_zero, BitVec.add_zero] using h.evenMultiplierSlot
 
 theorem suffixWithFrame {ρ : Env} {t u : State} (ready : Ready ρ t)
-    (ended : Resume ρ t u) (frame : MemoryFrame (packRegion ρ) t.mem u.mem) :
+    (ended : Resume ρ t u) (frame : NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) :
     Prefix u (fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
-      MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
+      NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
   intro n sf run
   obtain ⟨v, m, post, took, lt, rest⟩ := suffixAtRankZero ready ended frame run
   exact ⟨v, m, ⟨post.pc, post.packed, post.frame⟩, took, lt, rest⟩
@@ -622,7 +622,7 @@ theorem bodyPrefix {s : State} (pc : s.pc = 0x10e31c) (live : s.exit = none)
 
 def Result (v : State) : Prop :=
   (∃ ρ t, Ready ρ t ∧ v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
-    MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) ∨ Alternate v
+    NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) ∨ Alternate v
 
 /-- Compose the actual candidate's body replay, the full initial MapSpec and
     guarded suffix. The two alternate body stops remain explicit. -/
@@ -632,7 +632,7 @@ theorem bodyToRankZero {s : State} (pc : s.pc = 0x10e31c) (live : s.exit = none)
   refine Core.replay_summary_replay_on
     (Cut := fun t => ∃ ρ, Ready ρ t) (PrefixExit := Alternate)
     (Resume := fun _ u => u.pc = 0x10e418)
-    (Frame := fun t u => ∃ ρ, Ready ρ t ∧ Resume ρ t u ∧ MemoryFrame (packRegion ρ) t.mem u.mem) (Early := fun _ _ => False)
+    (Frame := fun t u => ∃ ρ, Ready ρ t ∧ Resume ρ t u ∧ NoCompiler.Machine.MemoryFrame (packRegion ρ) t.mem u.mem) (Early := fun _ _ => False)
     (Post := Result) (bodyPrefix pc live ra layout) ?_ ?_ (fun _ => Or.inr)
     (fun _ _ _ h => h.elim) run
   · intro t ⟨ρ, ready⟩ n sf run
@@ -653,7 +653,7 @@ theorem firstRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
     the full pack and suffix reach the rank-zero PC. -/
 theorem packHeadToRankZero {ρ : Env} {t : State} (ready : Ready ρ t) :
     Prefix t (fun v => v.pc = 0x10e4a4 ∧ Packed ρ v.mem ∧
-      MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
+      NoCompiler.Machine.MemoryFrame (scratch (t.reg 2) ++ packRegion ρ) t.mem v.mem) := by
   intro n sf run
   obtain ⟨v, l, post, steps, lt, rest⟩ := firstRankZero ready run
   exact ⟨v, l, ⟨post.pc, post.packed, post.frame⟩, steps, lt, rest⟩

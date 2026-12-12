@@ -14,7 +14,7 @@ def entryDomain (entries : List (Word × BitVec 32)) : Dom :=
 theorem entryDomain_contains {entries : List (Word × BitVec 32)} {pc : Word}
     (inside : (entryDomain entries).mem pc) :
     ∃ word, (pc, word) ∈ entries := by
-  unfold entryDomain Shared.Dom.mem at inside
+  unfold entryDomain Machine.Dom.mem at inside
   rw [List.any_eq_true] at inside
   obtain ⟨region, member, yes⟩ := inside
   obtain ⟨⟨a,w⟩, inside, eq⟩ := List.mem_map.mp member
@@ -32,7 +32,6 @@ theorem entryDomain_fetch {L R : Code} {entries : List (Word × BitVec 32)}
 end NoCompiler.Code
 
 namespace NoCompiler.Deployment.Link
-open NoCompiler.Rel
 
 theorem reuseDecodedRegion {L R : Code} {P : Perm} {D : Dom}
     {Q : State → Prop} {s : State}

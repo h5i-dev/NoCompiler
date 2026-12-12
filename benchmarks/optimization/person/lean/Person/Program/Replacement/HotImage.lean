@@ -217,10 +217,10 @@ theorem getL_getT {j : Nat}
 
 theorem hfetch (pc : Word) (hc : ¬ Dc.mem pc) (hq : ¬ Dq.mem pc) :
     imgL.fetch pc = imgR.fetch pc := by
-  have hq' : ¬ Shared.Dom.mem ([(0x8dbf4, 140)] : Dom) pc := by
+  have hq' : ¬ Machine.Dom.mem ([(0x8dbf4, 140)] : Dom) pc := by
     rwa [show Dq = [(0x8dbf4, 140)] from Person.L4Fast.region_eq] at hq
-  have h : ¬ Shared.Dom.mem ([(0x8d3e8, 4), (0x8dbf4, 140), (0x10e000, 0x624)] : Dom) pc := by
-    simp only [Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+  have h : ¬ Machine.Dom.mem ([(0x8d3e8, 4), (0x8dbf4, 140), (0x10e000, 0x624)] : Dom) pc := by
+    simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
       decide_eq_true_eq] at hc hq' ⊢
     omega
   have hT : fetchG getL 0x8341c pc = fetchG getT 0x8341c pc := by
@@ -246,7 +246,7 @@ theorem hfetch (pc : Word) (hc : ¬ Dc.mem pc) (hq : ¬ Dq.mem pc) :
       bv_omega]
     decide +kernel
   · intro hc'; apply hc
-    simp only [Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+    simp only [Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
       decide_eq_true_eq]
     right; bv_omega
 

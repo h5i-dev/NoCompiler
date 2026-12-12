@@ -113,9 +113,9 @@ private theorem armCopyEffect (extra : Bool) (input : Linux.Input) (choice : Lin
   intro s fits ret t run final
   let P := armCopyGrant src dst
   have rd : P.canRead src 8 :=
-    Shared.Perm.canRead_of_covers (r := ⟨src,8⟩) (by simp [P, armCopyGrant]) (by simp [Shared.Region.covers])
+    Machine.Perm.canRead_of_covers (r := ⟨src,8⟩) (by simp [P, armCopyGrant]) (by simp [Machine.Region.covers])
   have wr : P.canWrite dst 8 :=
-    Shared.Perm.canWrite_of_covers (r := ⟨dst,8⟩) (by simp [P, armCopyGrant]) (by simp [Shared.Region.covers])
+    Machine.Perm.canWrite_of_covers (r := ⟨dst,8⟩) (by simp [P, armCopyGrant]) (by simp [Machine.Region.covers])
   have mapped : Mapped P s.mem :=
     LinuxA64.mapped (fun _ h => fits.pageReadable h) (fun _ h => fits.pageWritable h)
   have mr : s.mem.canRead src 8 = true :=
@@ -158,12 +158,12 @@ theorem armCopyIndependent (inputL inputR : Linux.Input) (left right : LinuxA64.
     ∀ l r, A64.HwRun svc (body armCopyL) sL l → A64.HwRun svc (body armCopyR) sR r →
       ¬ InD (body armCopyL) l → ¬ InD (body armCopyR) r →
       read64 (A64.Rel.view l.mem) dstL = read64 (A64.Rel.view r.mem) dstR ∧
-      (∀ x, ¬ (Shared.Region.mk dstL 8).mem x → l.mem.read8 x = sL.mem.read8 x) ∧
-      (∀ x, ¬ (Shared.Region.mk dstR 8).mem x → r.mem.read8 x = sR.mem.read8 x) := by
+      (∀ x, ¬ (Machine.Region.mk dstL 8).mem x → l.mem.read8 x = sL.mem.read8 x) ∧
+      (∀ x, ¬ (Machine.Region.mk dstR 8).mem x → r.mem.read8 x = sR.mem.read8 x) := by
   intro sL sR fitsL fitsR retL retR same l r runL runR stopL stopR
   change read64 (A64.Rel.view l.mem) dstL = read64 (A64.Rel.view r.mem) dstR ∧
-    (∀ x, ¬ (Shared.Region.mk dstL 8).mem x → A64.Rel.view l.mem x = A64.Rel.view sL.mem x) ∧
-    (∀ x, ¬ (Shared.Region.mk dstR 8).mem x → A64.Rel.view r.mem x = A64.Rel.view sR.mem x)
+    (∀ x, ¬ (Machine.Region.mk dstL 8).mem x → A64.Rel.view l.mem x = A64.Rel.view sL.mem x) ∧
+    (∀ x, ¬ (Machine.Region.mk dstR 8).mem x → A64.Rel.view r.mem x = A64.Rel.view sR.mem x)
   rw [armCopyEffect false inputL left legalL srcL dstL linkL handler fitsL retL l runL stopL,
     armCopyEffect true inputR right legalR srcR dstR linkR handler fitsR retR r runR stopR]
   exact same.copy64

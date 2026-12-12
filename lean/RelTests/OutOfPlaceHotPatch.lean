@@ -10,7 +10,7 @@ Unit tests for `NoCompiler.Deployment.RV64.OutOfPlace` (`Seg.ofOutOfPlace`, `Seg
 4. `Seg.ofHotPatch` instantiating into `NoCompiler.Rel.Replacement.MultiRegion.Seg` for `rv64Mach` and `a64Mach`.
 -/
 namespace RelTests.OutOfPlaceHotPatch
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.Deployment.RV64.OutOfPlace
 
@@ -18,14 +18,14 @@ local instance {w : Nat} {L : IsaLowering w} : DecidableEq L.R := L.decR
 
 /-- Non-contiguous domain membership splits cleanly across slot and placement. -/
 theorem dom_pair_test (pc : Word) :
-    Shared.Dom.mem ([(0x100080#64, 12), (0x100200#64, 64)] : Shared.Dom 64) pc ↔
+    Machine.Dom.mem ([(0x100080#64, 12), (0x100200#64, 64)] : Machine.Dom 64) pc ↔
       (pc - 0x100080#64).toNat < 12 ∨ (pc - 0x100200#64).toNat < 64 :=
   dom_mem_pair
 
 /-- `hotPatch_match` composes fast path (`Guard`) and fallback + `run_congr_suffix` (`¬ Guard`)
     under an arbitrary relaxed post-relation `Post` (such as a stack zone `N > 0` weakening `AgM`). -/
 theorem hotPatch_zone_post_test {w : Nat} (M : MixedMach w)
-    {E : M.Env} {imgL imgR : M.Image} {D : Shared.Dom w} {Z : BitVec w → Prop}
+    {E : M.Env} {imgL imgR : M.Image} {D : Machine.Dom w} {Z : BitVec w → Prop}
     {Guard : M.L.State → Prop} {Post : M.L.State → M.L.State → Prop}
     (hpost : ∀ u v, AgM M.L Z u v → Post u v)
     {l r rT l' : M.L.State}
@@ -50,7 +50,7 @@ theorem hotPatch_zone_post_test {w : Nat} (M : MixedMach w)
 /-- On an untouched binary where `imgL = imgR` and `¬ D.mem l.pc`, `run_congr_suffix` matches
     a 0-step done run trivially. -/
 theorem suffix_done_rv64 (E : NoCompiler.ISA.RV64.Rel.Replacement.Context.SysEnv)
-    (imgL imgR : NoCompiler.Rel.RV64Mixed.Image) (D : Shared.Dom 64) (Z : Word → Prop)
+    (imgL imgR : NoCompiler.Rel.RV64Mixed.Image) (D : Machine.Dom 64) (Z : Word → Prop)
     (l r : NoCompiler.Rel.RV64Mixed.State) (hout : ¬ inP NoCompiler.Deployment.RV64.rv64Mach D l)
     (ag : AgM NoCompiler.Deployment.RV64.rv64Mach.L Z l r) :
     ∃ r', Core.Run (NoCompiler.Deployment.RV64.rv64Mach.step E imgR) (inP NoCompiler.Deployment.RV64.rv64Mach D) r r' ∧

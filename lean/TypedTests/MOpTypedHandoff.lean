@@ -2,7 +2,7 @@ import NoCompiler.Generic.Transfer
 
 namespace TypedTests.MOpTypedHandoff
 
-open NoCompiler NoCompiler.Generic NoCompiler.Shared
+open NoCompiler NoCompiler.Generic NoCompiler.Machine
 
 private def domain : Transfer 8 Unit Empty Nat where
   step q

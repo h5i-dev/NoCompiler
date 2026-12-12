@@ -128,7 +128,7 @@ theorem ordinary_target_of_indirect {OS : Type} {img : RV64Mixed.Image}
 #print axioms ordinary_target_of_indirect
 
 section HelperCalls
-open NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 
 private def prepCode (call : HelperCall) : Code :=
   ⟨call.code.base, call.code.words.extract 0 (call.code.words.size - 1)⟩
@@ -232,8 +232,8 @@ theorem helper_entry_with_arg {OS : Type} {img : RV64Mixed.Image}
       inDom call.domain u.cpu.integer := by
     refine ⟨?_, inside.2⟩
     have h := inside.1
-    unfold prepDom Shared.Dom.mem at h
-    unfold HelperCall.domain Shared.Dom.mem
+    unfold prepDom Machine.Dom.mem at h
+    unfold HelperCall.domain Machine.Dom.mem
     simp only [List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq] at h ⊢
     omega
   obtain ⟨a, _, prep, suffix, _, _⟩ := counted.split subset

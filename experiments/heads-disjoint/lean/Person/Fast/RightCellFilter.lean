@@ -141,7 +141,7 @@ theorem packed_word_after_visit {s u : State} {ρ : Env} {i : Word}
   have index : i.toNat < 256 := by omega
   refine ⟨?_, ?_, ?_⟩
   · apply NoCompiler.Rel.loadVal_congr
-    apply Shared.readLE_congr
+    apply Machine.readLE_congr
     intro j hj
     exact frame _ (FirstCellLayout.packed_byte_separated_of_cells cells index hj).2
   · simpa only [BitVec.add_zero] using low
@@ -176,6 +176,6 @@ theorem preserve_buffer {s u : State} {ρ next : Env}
     loadVal .lb (next.m 1) (next.w 16 + (2#64 * next.w 39) * next.w 31 + i)
   rw [memBefore] at packed
   rw [memAfter, sp, filter, count, pair, saved.1, packed]
-  simp only [loadVal, Shared.readLE, saved.2.1, saved.2.2]
+  simp only [loadVal, Machine.readLE, saved.2.1, saved.2.2]
 
 end Person.Fast.RightCellFilter

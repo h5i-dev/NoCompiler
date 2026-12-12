@@ -17,7 +17,7 @@ Nothing here depends on an ISA: the rows are of any type `ρ` decoded by `dec`, 
 segment are linked to the program's by the hypothesis `hcode` (an ISA's image layout).
 -/
 namespace NoCompiler.Rel.Replacement
-open NoCompiler.Shared NoCompiler.Core
+open NoCompiler.Machine NoCompiler.Core
 
 /-- Values by index, split on the low bit at each level: a lookup is O(log n) kernel steps. -/
 inductive ITree (α : Type) where

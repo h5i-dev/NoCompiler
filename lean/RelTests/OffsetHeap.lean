@@ -81,7 +81,7 @@ private theorem byteAccess {rs : List Region} {a : Word}
   have : i = 0 := by omega
   subst i
   obtain ⟨r, hr, covers⟩ := List.any_eq_true.mp ok
-  exact ⟨r, hr, by simpa only [BitVec.add_zero, Shared.Region.mem] using of_decide_eq_true covers⟩
+  exact ⟨r, hr, by simpa only [BitVec.add_zero, Machine.Region.mem] using of_decide_eq_true covers⟩
 
 private theorem fetchAllowed {vm : NoCompiler.Deployment.Linux.Brk.VM} {pc : Word} {w : RV64Mixed.Width}
     (ok : vm.execRegions.any (fun r => decide ((pc - r.base).toNat + w.bytes.toNat ≤ r.size)) = true) :

@@ -135,29 +135,29 @@ private def emptyFp : TokFp32 := fun _ => []
 
 private theorem specPerm_le_loans (s : Armv7em.State) :
     ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le loans := by
-  have readEq : Shared.SigW.readRegions sigInitPair (fun _ => 0) emptyFp = loans.rd := rfl
-  have writeEq : Shared.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp = loans.wr := rfl
+  have readEq : Typed.SigW.readRegions sigInitPair (fun _ => 0) emptyFp = loans.rd := rfl
+  have writeEq : Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp = loans.wr := rfl
   constructor
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
-    change r ∈ Shared.SigW.readRegions sigInitPair (fun _ => 0) emptyFp ++
-      (Shared.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++ [Armv7em.Spec.stackRegion s 0]) at hr
+    change r ∈ Typed.SigW.readRegions sigInitPair (fun _ => 0) emptyFp ++
+      (Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++ [Armv7em.Spec.stackRegion s 0]) at hr
     rw [readEq, writeEq, ← List.append_assoc, List.mem_append] at hr
     rcases hr with hr | hr
     · exact ⟨r, hr, hmem⟩
     · simp only [List.mem_singleton] at hr
       subst r
-      simp [Armv7em.Spec.stackRegion, Shared.Region.mem] at hmem
+      simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hmem
   · intro x hx
     rcases hx with ⟨r, hr, hmem⟩
-    change r ∈ Shared.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++
+    change r ∈ Typed.SigW.writeRegions sigInitPair (fun _ => 0) emptyFp ++
       [Armv7em.Spec.stackRegion s 0] at hr
     rw [writeEq, List.mem_append] at hr
     rcases hr with hr | hr
     · exact ⟨r, hr, hmem⟩
     · simp only [List.mem_singleton] at hr
       subst r
-      simp [Armv7em.Spec.stackRegion, Shared.Region.mem] at hmem
+      simp [Armv7em.Spec.stackRegion, Machine.Region.mem] at hmem
 
 private theorem initPair_protected (c : Armv7em.Code) (hc : c.base = 0x8000000#32)
     (hlen : c.halfwords.size < 0x1000000) (s : Armv7em.State) :
@@ -167,7 +167,7 @@ private theorem initPair_protected (c : Armv7em.Code) (hc : c.base = 0x8000000#3
   rcases hle with ⟨r, hr, hmem⟩
   simp only [loans, List.mem_singleton] at hr; subst hr
   simp only [Armv7em.Code.mem, hc] at ha
-  simp only [Shared.Region.mem, dst] at hmem
+  simp only [Machine.Region.mem, dst] at hmem
   have haLt := a.isLt
   simp [BitVec.toNat_sub] at ha hmem
   omega
@@ -206,12 +206,12 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
       · change ∃ r : Region32, r ∈ [⟨dst, 8⟩] ∧ r.mem x at hxi
         change ∃ r : Region32, r ∈ [⟨src, 8⟩] ∧ r.mem x at hxj
         simp only [List.mem_singleton, exists_eq_left] at hxi hxj
-        unfold Shared.Region.mem at hxi hxj
+        unfold Machine.Region.mem at hxi hxj
         change (x - 0x20000008#32).toNat < 8 at hxi
         change (x - 0x20000000#32).toNat < 8 at hxj
         bv_omega
       · exact ne rfl
-    · simp [Armv7em.Spec.stackRegion, Shared.Region.mem, sigInitPair]
+    · simp [Armv7em.Spec.stackRegion, Machine.Region.mem, sigInitPair]
   have hprotL := initPair_protected CortexM4Kernels.image rfl (by decide) s
   have hprotR := initPair_protected CortexM7Kernels.image rfl (by decide) s
   have hpeL : ((Sig32.spec sigInitPair emptyTokEnv).perm (fun _ => 0, emptyFp) s).le P :=
@@ -231,7 +231,7 @@ theorem initPair_equiv {P : Perm32} (le : loans.le P) (s : Armv7em.State)
     cases s with | mk regs pc fN fZ fC fV fQ it mem halted =>
       simp only [Armv7em.State.setPc]; congr; exact he.pc.symm
   have hrelPre : Armv7em.Rel.Pre Profile.base initPairCert s := by
-    simp [Armv7em.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
+    simp [Armv7em.Rel.Pre, NoCompiler.Rel.Gen.Pre, initPairCert, Rel.Path.Holds, Rel.factsPath]
   have htot := Armv7em.Rel.equiv_of_exec initPair_partialEquiv s xL
     (by simpa [hsetPc] using xR) he.pc
     ⟨he.live, he.itClear, he.lrThumb, he.lrNotExc, he.retOutside, he.retOutside, Nat.zero_le _⟩
@@ -290,7 +290,7 @@ theorem sumWords_partialEquiv :
 
 /-- Type-guided certificate for `sum_words`: carries unary cut facts checked against `sumM4` /
     `sumM7` via `Armv7em.Rel.uniOkWith`, then discharged into total equivalence by
-    `Armv7em.Rel.equiv_of_sigU` with no `NoCompiler.ISA.RV64.Rel.Gen.UniFromG` hypothesis. -/
+    `Armv7em.Rel.equiv_of_sigU` with no `NoCompiler.Rel.Gen.UniFromG` hypothesis. -/
 def sumWordsCertU : NoCompiler.Rel.Cert where
   outs := [⟨0, by decide⟩]
   zone := 0
@@ -337,7 +337,7 @@ theorem sumWordsU_equiv (TL TR : TokEnv32) (s : Armv7em.State) (a b : Logic.Val 
     RelTests.Armv7emLoop.sum_m4 RelTests.Armv7emLoop.sum_m7 rfl rfl
     (Armv7em.Rel.checkU_sound sumWordsU_rel_ok) sumWordsU_uni_ok
     s a b heL hpL hkL heR hpR hkR (Nat.zero_le _)
-    (by simp [Armv7em.Rel.Pre, NoCompiler.ISA.RV64.Rel.Gen.Pre, sumWordsCertU])
+    (by simp [Armv7em.Rel.Pre, NoCompiler.Rel.Gen.Pre, sumWordsCertU])
 
 /-- Negative check: an unentailed unary fact at the loop cut (`r0 = 0`) is rejected by `uniOkWith`. -/
 theorem reject_sumWordsU_bad_uni :

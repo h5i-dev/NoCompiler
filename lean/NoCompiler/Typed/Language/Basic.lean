@@ -1,5 +1,5 @@
 import NoCompiler.Machine.Word64
-import NoCompiler.Typed.ExitPolicy
+import NoCompiler.Typed.Language.ExitPolicy
 import NoCompiler.Logic.Integer.Constraint
 
 /-

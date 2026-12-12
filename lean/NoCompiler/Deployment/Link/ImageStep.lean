@@ -23,7 +23,6 @@ theorem Binds.fetch {c : Code} {entries : List (Word × BitVec 32)} {pc : Word}
 end NoCompiler.Code
 
 namespace NoCompiler.Deployment.Link.ImageStep
-open NoCompiler.Rel NoCompiler.Deployment.Link.ImageStep
 
 /-- The only possible general-purpose register write of a regular RV64 instruction. -/
 def destination : Instr → Option Reg

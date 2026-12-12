@@ -11,7 +11,7 @@ entry of the hot region `Drc` with conv's precondition, a run in `Drc` that ends
 signature says: back at `ra`, `sp` and the callee-saved registers as at the entry (`Done`). -/
 
 namespace Person.ConvOrigExit
-open NoCompiler NoCompiler.Shared NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Typed NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.RV64
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (stepOf)
 open Person.ConvHot (Drc ec)

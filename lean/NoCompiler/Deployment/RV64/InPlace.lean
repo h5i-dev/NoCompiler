@@ -4,7 +4,7 @@ import NoCompiler.ISA.RV64.Mixed.Process
 import NoCompiler.Rel.Replacement.MultiRegion
 open NoCompiler.ISA.RV64.Rel
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 /-!
 Whole-program replacement **in place on the mixed-width RV64 machine** (compressed and ordinary
@@ -22,7 +22,7 @@ steps from fetches that agree, when the step's reads miss `Z`.
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Rel.RV64MixedLower (isa liftOp liftOps)
 open NoCompiler.Rel.Replacement.Safe (FaultFreeS TermS exec_iff_safe_term)
@@ -220,7 +220,7 @@ def inP (P : Dom) (s : RV64Mixed.State) : Prop := inDom P s.integer
 def fullDom : Dom := [(0, 2 ^ 64)]
 
 theorem fullDom_mem (x : Word) : fullDom.mem x := by
-  simp only [fullDom, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+  simp only [fullDom, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
     decide_eq_true_eq]
   exact BitVec.isLt _
 
@@ -450,7 +450,7 @@ theorem readable_noFp {fR : Typed.Fn} (h : noFpR fR = true) (T : Typed.TokEnv)
   simp [Spec.perm, Typed.Sig.spec, Typed.Sig.readRegions, Typed.Sig.writeRegions, h.1,
     h.2] at hrg
   subst hrg
-  simp [Spec.stackRegion, Shared.Region.mem] at hm
+  simp [Spec.stackRegion, Machine.Region.mem] at hm
 
 /-- **The region segment, fixed width**: a replaced region whose checks are accepted, whose
     certificate observes every register (`outsAll`) with no stack zone, and whose candidate reads
@@ -485,7 +485,7 @@ theorem regionSegR {cL cR : Code} {fL fR : Typed.Fn} {X : Cert} {Z : Word → Pr
       rfl (run_regs0 run) (run_regs0 hr1) hob
   have h1' : MAgree (fun _ => true) (fun _ => true) (fun _ => False)
       (RV64.Lower.view l') (RV64.Lower.view r1) :=
-    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Shared.Region.mem]),
+    ⟨h1.reg, h1.flag, fun x _ => h1.mem x (by simp [hz, Spec.stackRegion, Machine.Region.mem]),
       h1.pc, h1.aux⟩
   have hpR := NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_preR hc hpa
   have hexR := exec_iff_core_live.mp (NoCompiler.ISA.RV64.Rel.Replacement.Congr.regionChecks_meetsR hc T a l heR hpR)

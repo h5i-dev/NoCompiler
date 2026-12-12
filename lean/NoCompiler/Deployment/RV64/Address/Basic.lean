@@ -26,7 +26,7 @@ the file); it rules out a function-pointer table, a relocation and an `la`.
 -/
 namespace NoCompiler.Deployment.RV64
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel
+open NoCompiler NoCompiler.Machine NoCompiler.Rel
 open NoCompiler.Rel.RV64Mixed (Image Width Operation decodeFetched)
 open NoCompiler.Deployment.RV64.Elf (PTree getP leafByte toByte fetchG fetchG_congr)
 

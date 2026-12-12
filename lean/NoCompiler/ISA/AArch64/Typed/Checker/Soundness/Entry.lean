@@ -1,13 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Succs
 
-open NoCompiler.Logic
-
 /-
 The entry: the valuation that gives the kept registers' variables their entry values, the
 entry type's invariant, and the context every rule runs in (capabilities allowed and mapped).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- The low half of vector register `i` (by number) in `s`. -/
 def vlow (s : Arm64.State) (i : Nat) : Word := (s.vregs.read (BitVec.ofNat 5 i)).truncate 64

@@ -9,7 +9,7 @@ entries to the heads (`li t0, 0` against `mv t0, a2`), where the reorder block t
 block's exit cut it runs on to the `ret`s and compares the kept registers and the memory. -/
 
 namespace RelTests.ReorderBlock
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder RelTests.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder RelTests.Reorder
 
 /-- The registers both loops keep, at their exits. -/
 def exitCut (pc : Word) : Cut :=

@@ -1,7 +1,5 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.CallOwn
 
-open NoCompiler.Logic
-
 /-
 System calls (`svc #0`): the rule `Fn.svcOk` is sound for any
 system-call contract the machine uses; the machine's is `sysEnv` (Env.lean). The call is one of
@@ -9,7 +7,7 @@ the contract's (x8 known), its buffer lies in a held capability, and where it re
 after it holds (x0 the result, the buffer's bytes anything).
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem held_rangeE {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) (h : Holds f E S s ι) {c : HCap} (hcm : c ∈ f.caps ++ S.own)
@@ -43,7 +41,7 @@ theorem held_rangeE {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.State} {ι
   have hfp : ∀ (G : TokFp), ∀ i < n, c.cap.fp ι G (w + BitVec.ofNat 64 i) := by
     intro G i hi
     refine ⟨b.region ι, by simp [Cap.regions, hk, show c.cap.guard.eval ι = true from hg'], ?_⟩
-    simp only [Shared.Region.mem, BytesCap.region]
+    simp only [Machine.Region.mem, BytesCap.region]
     have hb : (BitVec.ofInt 64 (b.base.eval ι)).toNat = (b.base.eval ι).toNat := by
       rw [BitVec.toNat_ofInt]; omega
     rw [BitVec.toNat_sub, BitVec.toNat_add, hb, BitVec.toNat_ofNat]

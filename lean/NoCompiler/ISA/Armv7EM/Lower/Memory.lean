@@ -1,9 +1,9 @@
 import NoCompiler.ISA.Armv7EM.Lower.Base
-import NoCompiler.Shared.AccessTrace
+import NoCompiler.Machine.MOp.AccessTrace
 
 namespace NoCompiler.Armv7em
 
-open Shared
+open Machine
 
 namespace Lower
 

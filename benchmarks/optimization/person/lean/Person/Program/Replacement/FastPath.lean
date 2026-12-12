@@ -26,7 +26,7 @@ namespace Person.Program.Replacement.FastPath
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf NoCompiler.Rel.Reorder
 open Person.Program.Replacement.OneShot.Elf
-open NoCompiler.Shared NoCompiler.Rel.Replacement
+open NoCompiler.Machine NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open Person.ConvHot (elfP Dc Drc Prc FastEquiv)
 open Person.Orig (imgL)

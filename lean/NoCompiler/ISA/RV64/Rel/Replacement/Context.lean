@@ -33,7 +33,7 @@ open NoCompiler.Rel
 open NoCompiler NoCompiler.Rel
 open NoCompiler.Rel.Replacement (MAgree MissesRd KHolds Ab)
 
-abbrev L : Shared.IsaLowering 64 := RV64.Lower.isa
+abbrev L : Machine.IsaLowering 64 := RV64.Lower.isa
 
 instance : DecidableEq L.Instr := inferInstanceAs (DecidableEq Instr)
 instance : DecidableEq L.R := inferInstanceAs (DecidableEq (Option Reg))
@@ -61,8 +61,8 @@ theorem inX_iff (D : Dom) (s : State) : NoCompiler.Rel.Replacement.Ctx.inX (L :=
 theorem inX_eq (D : Dom) : NoCompiler.Rel.Replacement.Ctx.inX (L := L) (dom D) live = inDom D :=
   funext fun s => propext (inX_iff D s)
 
-theorem MAgree.rfl' {V : RV64.Lower.Reg → Bool} {F : Shared.FlagBit → Bool} {Z : Word → Prop}
-    {m : Shared.MState 64 RV64.Lower.Reg RV64.Lower.Aux} : MAgree V F Z m m :=
+theorem MAgree.rfl' {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
+    {m : Machine.MState 64 RV64.Lower.Reg RV64.Lower.Aux} : MAgree V F Z m m :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
 /-- Away from `ecall`, RV64's step is the lowered machine's. -/
@@ -141,7 +141,7 @@ theorem step_sys {c : Code} {s t : State} (hi : c.instr s.pc = some .ecall) (h :
 
 theorem step_of_sys {c : Code} {s t : State} (hi : c.instr s.pc = some .ecall) (hx : s.exit = none)
     (hy : Sys s t) : stepOf c s t :=
-  .sys hx hi ⟨fun _ => Shared.Perm.top_canRead _ _, fun _ => Shared.Perm.top_canWrite _ _⟩ hy
+  .sys hx hi ⟨fun _ => Machine.Perm.top_canRead _ _, fun _ => Machine.Perm.top_canWrite _ _⟩ hy
 
 /-- A system call changes the state (pc, trace or exit). -/
 theorem sys_ne {s t : State} (h : Sys s t) : t ≠ s := by
@@ -237,7 +237,7 @@ theorem Mach.sameRun (hM : Mach M) {cL cR : Code} {D : Dom}
       | sys hx hi' hok hy => exact .sys hx (e ▸ hi') hok hy
 
 /-- States whose views agree everywhere are equal. -/
-theorem eq_of_agree {V : RV64.Lower.Reg → Bool} {F : Shared.FlagBit → Bool} {l r : State}
+theorem eq_of_agree {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {l r : State}
     (hV : ∀ x : Reg, V (some x) = true)
     (ag : MAgree V F (fun _ => False) (RV64.Lower.view l) (RV64.Lower.view r)) : l = r := by
   rw [← RV64.Lower.unview_view l, ← RV64.Lower.unview_view r]
@@ -425,9 +425,9 @@ def domSubB (e : Word) (n : Nat) (D : Dom) : Bool :=
   (List.range n).all fun k => decide (D.mem (e + BitVec.ofNat 64 k))
 
 theorem domSubB_sub {e : Word} {n : Nat} {D : Dom} (h : domSubB e n D = true) :
-    Shared.Dom.sub [(e, n)] D := by
+    Machine.Dom.sub [(e, n)] D := by
   intro x hm
-  have hk : (x - e).toNat < n := by simpa [Shared.Dom.mem] using hm
+  have hk : (x - e).toNat < n := by simpa [Machine.Dom.mem] using hm
   have := List.all_eq_true.mp h _ (List.mem_range.mpr hk)
   simp only [decide_eq_true_eq, BitVec.ofNat_toNat, BitVec.setWidth_eq] at this
   rwa [show e + (x - e) = x by bv_omega] at this
@@ -447,12 +447,12 @@ theorem domSubAll_sound {D' D : Dom} (h : domSubAllB D' D = true) :
   intro u ⟨hm, hx⟩
   obtain ⟨r, hr, hrx⟩ := List.any_eq_true.mp hm
   refine domSub_sound (List.all_eq_true.mp h r hr) u ⟨?_, hx⟩
-  simpa [Shared.Dom.mem] using hrx
+  simpa [Machine.Dom.mem] using hrx
 
-theorem domSubAll_sub {D' D : Dom} (h : domSubAllB D' D = true) : Shared.Dom.sub D' D := by
+theorem domSubAll_sub {D' D : Dom} (h : domSubAllB D' D = true) : Machine.Dom.sub D' D := by
   intro x hm
   obtain ⟨r, hr, hrx⟩ := List.any_eq_true.mp hm
-  exact domSubB_sub (List.all_eq_true.mp h r hr) x (by simpa [Shared.Dom.mem] using hrx)
+  exact domSubB_sub (List.all_eq_true.mp h r hr) x (by simpa [Machine.Dom.mem] using hrx)
 
 /-- No `ecall` at any byte of `D` (a region's code runs the same on every machine). -/
 def noEcallDomB (c : Code) (D : Dom) : Bool :=
@@ -590,7 +590,7 @@ theorem view_reg (s : State) (x : Reg) : (RV64.Lower.view s).reg (some x) = s.re
 
 /-- The registers, trace, exit and memory outside `Z` of states whose views agree on every
     register. -/
-theorem agree_parts {V : RV64.Lower.Reg → Bool} {F : Shared.FlagBit → Bool} {Z : Word → Prop}
+theorem agree_parts {V : RV64.Lower.Reg → Bool} {F : Machine.FlagBit → Bool} {Z : Word → Prop}
     {l r : State} (hV : ∀ x : Reg, V (some x) = true)
     (ag : MAgree V F Z (RV64.Lower.view l) (RV64.Lower.view r)) :
     (∀ x, l.reg x = r.reg x) ∧ l.regs 0 = r.regs 0 ∧ l.trace = r.trace ∧ l.exit = r.exit ∧
@@ -601,7 +601,7 @@ theorem agree_parts {V : RV64.Lower.Reg → Bool} {F : Shared.FlagBit → Bool} 
 
 /-- The agreement after a region from its observation `ObsFrom`. -/
 theorem agree_of_obs {X : Cert} {N : Nat} {Z : Word → Prop} {V V' : RV64.Lower.Reg → Bool}
-    {F F' : Shared.FlagBit → Bool} (ho : outsAll X = true) (hz : X.zone = N) {l r l' r' : State}
+    {F F' : Machine.FlagBit → Bool} (ho : outsAll X = true) (hz : X.zone = N) {l r l' r' : State}
     (hW : ∀ x, Z x ↔ (Spec.stackRegion l N).mem x)
     (ag : MAgree V F Z (RV64.Lower.view l) (RV64.Lower.view r)) (h0 : l.regs 0 = r.regs 0)
     (h0l : l'.regs 0 = l.regs 0) (h0r : r'.regs 0 = r.regs 0)
@@ -694,8 +694,8 @@ theorem holds_entry {D : Dom} {e v : Word} {s : State} (hpc : s.pc = e) (hx : s.
         loans := Perm.top } : Core.CallContract rv64Target)).Holds Perm.top s :=
   ⟨hpc, hx, (fun _ h => by cases h; exact hra), (fun _ _ h => by cases h),
     ⟨hsp, by show aligned (s.reg 1) 4; rw [hra]; exact hal,
-      by show ¬ D.mem (s.reg 1); rw [hra]; exact hout, Shared.Perm.top_canWrite _ _⟩,
-    Shared.Perm.le_refl _⟩
+      by show ¬ D.mem (s.reg 1); rw [hra]; exact hout, Machine.Perm.top_canWrite _ _⟩,
+    Machine.Perm.le_refl _⟩
 
 variable {C : CtxCert} {rets : List Word} {cL cR : Code}
 
@@ -752,14 +752,14 @@ theorem regionSegC (T : Typed.TokEnv) {N : Nat} {fL fR : Typed.Fn} {X : Cert} {W
       fun x hx => (ag.mem x (by rw [hW, ← hez]; exact hx)).symm⟩
   have totL := exec_top (hML a l heL hpa)
   have hin0 : (regionDL fL sh).mem fL.entry := by
-    simp [regionDL, Typed.Fn.domIn, Shared.Dom.mem]; omega
+    simp [regionDL, Typed.Fn.domIn, Machine.Dom.mem]; omega
   have hl := holds_entry (D := regionDL fL sh) hpc hex hral hretL hretA hsp
   have hr := holds_entry (D := regionDR fR add) hpcR (by rw [← hexit]; exact hex) hrr hretR
     hretA (by rw [← agall]; exact hsp)
   refine ⟨⟨by rw [hpc]; exact hin0, hex⟩, domSubAll_sound hsubL, domSubAll_sound hsubR,
     fun l' run => ?_⟩
   obtain ⟨r', hr', hob⟩ := (regionK T fL fR X add sh v).seg (regionK_refines hc ht T v)
-    (Shared.Perm.le_refl _) (Shared.Perm.le_refl _) hl hr ⟨heL, ⟨a, hpa⟩, heRe, zt⟩
+    (Machine.Perm.le_refl _) (Machine.Perm.le_refl _) hl hr ⟨heL, ⟨a, hpa⟩, heRe, zt⟩
     (totL.mono fun _ _ => trivial) l' run
   have done := Core.Exec.run_all (step' := stepOf cL) (fun _ _ _ _ h => h) totL l' run
   refine ⟨r', hr', agree_of_obs ho hz hW ag h0 (run_regs0 run) (run_regs0 hr') hob, fun hx => ?_⟩
@@ -845,9 +845,9 @@ def sameCodeB (cL cR : Code) (e : Word) (n : Nat) : Bool :=
   (List.range n).all fun j => cL.instr (e + BitVec.ofNat 64 j) == cR.instr (e + BitVec.ofNat 64 j)
 
 theorem sameCode_sound {cL cR : Code} {e : Word} {n : Nat} (h : sameCodeB cL cR e n = true) :
-    ∀ p, Shared.Dom.mem [(e, n)] p → cL.instr p = cR.instr p := by
+    ∀ p, Machine.Dom.mem [(e, n)] p → cL.instr p = cR.instr p := by
   intro p hm
-  have hk : (p - e).toNat < n := by simpa [Shared.Dom.mem] using hm
+  have hk : (p - e).toNat < n := by simpa [Machine.Dom.mem] using hm
   have := List.all_eq_true.mp h _ (List.mem_range.mpr hk)
   simp only [beq_iff_eq, BitVec.ofNat_toNat, BitVec.setWidth_eq] at this
   rwa [show e + (p - e) = p by bv_omega] at this
@@ -874,7 +874,7 @@ def Pending (N : State → Prop) (l : State) : Prop :=
 /-- The dead stack zone: `N` bytes below `main`'s frame of `A` bytes (the stack below every call's
     entry `sp`), where replaced regions may leave different bytes. -/
 def deadZ (A N : Nat) (s0 : State) (x : Word) : Prop :=
-  (⟨s0.reg 2 - BitVec.ofNat 64 A - BitVec.ofNat 64 N, N⟩ : Shared.Region 64).mem x
+  (⟨s0.reg 2 - BitVec.ofNat 64 A - BitVec.ofNat 64 N, N⟩ : Machine.Region 64).mem x
 
 /-- `main` at a point (its typed invariant) or finished. -/
 def NT (fM : Typed.Fn) (T : Typed.TokEnv) (a : Logic.Val × Typed.TokFp) (s0 : State)
@@ -900,7 +900,7 @@ def sameFits (h : Typed.Fn) : Bool :=
 
 /-- The span of `main`'s code a callee on `[(e, n)]` must avoid. -/
 def awayB (fM : Typed.Fn) (g : Typed.Sig) (e : Word) (n : Nat) : Bool :=
-  (List.range (fM.callSpan g)).all fun j => !decide (Shared.Dom.mem [(e, n)] (fM.pcOf j))
+  (List.range (fM.callSpan g)).all fun j => !decide (Machine.Dom.mem [(e, n)] (fM.pcOf j))
 
 /-- The span of `main`'s code a callee on `D` must avoid. -/
 def awayDB (fM : Typed.Fn) (g : Typed.Sig) (D : Dom) : Bool :=
@@ -1027,7 +1027,7 @@ theorem awayD_sound {g : Typed.Sig} {D : Dom} (h : awayDB fM g D = true) :
   simpa using this
 
 theorem away_sound {g : Typed.Sig} {e : Word} {n : Nat} (h : awayB fM g e n = true) :
-    ∀ j < fM.callSpan g, ¬ Shared.Dom.mem [(e, n)] (fM.pcOf j) := by
+    ∀ j < fM.callSpan g, ¬ Machine.Dom.mem [(e, n)] (fM.pcOf j) := by
   intro j hj
   have := List.all_eq_true.mp h _ (List.mem_range.mpr hj)
   simpa using this
@@ -1148,7 +1148,7 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
     have hp : l.pc ∈ C.pcs := (C.cov_iff rets l).mp hc
     have hd := (cf.row hp).1
     replace hin : inDom C.domL l := (inX_iff C.domL l).mp hin
-    change e ∈ (Shared.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
+    change e ∈ (Machine.MOp.run RV64.Lower.sem ops (RV64.Lower.view l)).2 at hev
     rw [RV64.Lower.lower_run i ops l hl] at hev
     change cL.instr l.pc = some i at hi
     rcases j with (hfin | ⟨k, ι, F, S, hS, hk, hpc, hI, _⟩) | ⟨hpe, _⟩
@@ -1159,11 +1159,11 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
         subst hev
         intro jj hjj
         rcases mf.loads with hN | hLd
-        · subst hN; simp [deadZ, Shared.Region.mem]
+        · subst hN; simp [deadZ, Machine.Region.mem]
         · obtain ⟨e1, hmsb, S', hS', hdep⟩ := loads_sound hLd hk (hpc ▸ hi)
           rw [hS] at hS'; cases hS'
           subst e1
-          simp only [deadZ, Shared.Region.mem, ea]
+          simp only [deadZ, Machine.Region.mem, ea]
           rw [show (2 : Reg) = Reg.sp from rfl, hI.sp, se_pos hmsb]
           exact miss_dead hdep (BitVec.isLt off) (by have := LdOp.width_le op; omega) mf.small
       | store op rs1 rs2 off =>
@@ -1286,11 +1286,11 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
         have hral : l.reg 1 = v := kv.1 (some 1, v) (by simp [NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.toCtx, pcOf_eq, hpc, hv0] <;> exact List.mem_cons_self)
         have hlr : l = r := eq_of_agree (V := ((C.toCtx rets).agr l.pc).1)
           (fun x => by simp only [NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.toCtx, Option.elim, hpc]; exact allAgr_sound hall x)
-          ⟨ag.reg, ag.flag, fun y _ => ag.mem y (by simp [deadZ, Shared.Region.mem]), ag.pc, ag.aux⟩
+          ⟨ag.reg, ag.flag, fun y _ => ag.mem y (by simp [deadZ, Machine.Region.mem]), ag.pc, ag.aux⟩
         subst hlr
         refine ⟨inDom [(h.entry, 4 * h.size)], inDom [(h.entry, 4 * h.size)],
           ⟨?_, hin.2⟩, domSub_sound hsubL, domSub_sound hsubR, fun l' run => ?_⟩
-        · rw [hpc]; simp [Shared.Dom.mem]; omega
+        · rw [hpc]; simp [Machine.Dom.mem]; omega
         obtain ⟨hJ', hpc'⟩ := back l' run
         refine ⟨l', hM.sameRun (sameCode_sound hsame) run, hJ', MAgree.rfl', C.pt_of_ra ?_⟩
         intro hx
@@ -1307,7 +1307,7 @@ theorem wholeSim {M : Code → State → State → Prop} (hM : Mach M) {rets : L
     subst hN
     have hlr : l = r := eq_of_agree (V := ((C.toCtx rets).agr l.pc).1)
       (fun x => by simp only [NoCompiler.ISA.RV64.Rel.Replacement.Context.CtxCert.toCtx, Option.elim]; exact allAgr_sound hall x)
-      ⟨ag.reg, ag.flag, fun y _ => ag.mem y (by simp [deadZ, Shared.Region.mem]), ag.pc, ag.aux⟩
+      ⟨ag.reg, ag.flag, fun y _ => ag.mem y (by simp [deadZ, Machine.Region.mem]), ag.pc, ag.aux⟩
     subst hlr
     have hiR : cR.instr l.pc = some .ecall := by rw [(cf.row hp).2.2]; exact hi
     refine ⟨l', hM.sysc hi hiR st, fun h => sys_ne (step_sys hiR (hM.sub h)).2 rfl, MAgree.rfl',

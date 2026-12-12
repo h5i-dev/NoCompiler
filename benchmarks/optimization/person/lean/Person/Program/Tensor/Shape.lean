@@ -7,17 +7,17 @@ The node's output and input tensors through the live interpreter context (`node_
 the input wrappers), and the model's rank installed by the allocator (`install_model_rank`). -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000
 set_option maxHeartbeats 400000
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
-open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
+open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 section NodeOutput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def outputCode : Code :=
   ⟨0x909b4, #[0x0085b583#32, 0x20b645b3#32, 0x0045a583#32, 0xffff7317#32]⟩
@@ -249,7 +249,7 @@ end NodeOutput
 
 section NodeInput
 open Person.Program.Caller.Plans Person.Program.Caller.Provenance Person.Program.Tensor.EvalFrame Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 private def inputCode : Code := ⟨0x9097c, #[0x0005b583#32, 0x0005a683#32, 0x00062713#32,
   0x00d626b3#32, 0x0016c693#32, 0x00d766b3#32, 0x00069c63#32, 0x20b645b3#32,
@@ -393,7 +393,7 @@ private theorem inputCoverage (u : State) (active : inDom inputDomain u) (aligne
       staticSuccs u.pc .ordinary (.integer i) = some successors ∧ ∀ p ∈ successors, aligned p 4 := by
   let d := (u.pc - inputCode.base).toNat
   have regions : d < 44 ∨ (u.pc - 0x909ac).toNat < 4 := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, inputDomain, inputCode, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, inputDomain, inputCode, d] using active.1
   have range : d < 44 ∨ (48 ≤ d ∧ d < 52) := by
     rcases regions with h | h
     · exact Or.inl h

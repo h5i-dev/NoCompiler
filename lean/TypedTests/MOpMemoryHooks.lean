@@ -1,8 +1,8 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 namespace TypedTests.MOpMemoryHooks
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 private def sem : OpSem 4 Unit Unit (Bool × List (BitVec 4)) where
   opSem _ _ flags aux := ([], flags, aux)

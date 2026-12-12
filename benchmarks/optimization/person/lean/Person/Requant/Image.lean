@@ -62,7 +62,7 @@ theorem region_eq : Person.RqFastL4.fnL.domIn (Typed.Prog.env [] []) = [(0x8dbf4
 
 theorem region_mem (pc : Word) :
     (regionDL fnL []).mem pc ↔ (pc - 0x8dbf4).toNat < 140 := by
-  rw [show regionDL fnL [] = [(0x8dbf4, 140)] from region_eq]; simp [Shared.Dom.mem]
+  rw [show regionDL fnL [] = [(0x8dbf4, 140)] from region_eq]; simp [Machine.Dom.mem]
 
 /-- The fetch that straddles the region's start. -/
 theorem fetch_before : fetchG getL 0x8341c 0x8dbf2 = fetchG getR 0x8341c 0x8dbf2 := by

@@ -1,8 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.SimdStep
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Rules
 
-open NoCompiler.Logic
-
 /-!
 The SIMD/FP data-processing rule (`Fn.simdSuccs`, audit A-11) is sound: from `SimdStep`, a step
 of such an instruction runs on (for every state, as at the empty one), keeps memory, sp and the
@@ -10,7 +8,7 @@ general registers but the one it may write, and leaves v8 to v15 alone when it d
 them; so the type survives with that register unknown and the flags forgotten.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem writeReg64_mem (s : Arm64.State) (r : Arm64.Reg) (x : Word) :
     (s.writeReg64 r x).mem = s.mem := rfl

@@ -20,7 +20,7 @@ agreement but for memory in `Z` and the registers the dead map lists at the pc
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion
 
 variable {w : Nat}
@@ -30,7 +30,7 @@ variable {w : Nat}
     state keeps, the other side stepping in `imgR`: from `r` with `R l r`, `imgR` runs inside `D`
     to an `r'` with `R l' r'`. -/
 theorem run_congr_suffixR (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
-    {D : Shared.Dom w} {R : M.L.State → M.L.State → Prop} {l r l' : M.L.State}
+    {D : Machine.Dom w} {R : M.L.State → M.L.State → Prop} {l r l' : M.L.State}
     (runL : Core.Run (M.step E imgL) (inP M D) l l')
     (hin : ∀ u t, Core.Steps (M.step E imgL) (inP M D) l u → R u t → (inP M D u ↔ inP M D t))
     (hstep : ∀ u u' t, Core.Steps (M.step E imgL) (inP M D) l u → inP M D u →
@@ -53,7 +53,7 @@ theorem run_congr_suffixR (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
     the fallback state `r_k` is related to the original's `l_k` by any `R` the original's suffix
     keeps (`run_congr_suffixR`), and `R` at the end gives `Post`. -/
 theorem hotPatch_matchR (M : MixedMach w) {E : M.Env} {imgL imgR : M.Image}
-    {D : Shared.Dom w} {R : M.L.State → M.L.State → Prop}
+    {D : Machine.Dom w} {R : M.L.State → M.L.State → Prop}
     {Guard : M.L.State → Prop} {Post : M.L.State → M.L.State → Prop}
     {l r l' : M.L.State}
     (hpost : ∀ u v, R u v → Post u v)
@@ -81,7 +81,7 @@ end NoCompiler.Deployment.RV64.OutOfPlace
 
 namespace NoCompiler.Deployment.RV64.OutOfPlace.Zone
 open NoCompiler.Rel
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement
 open NoCompiler.Deployment.RV64
 open NoCompiler.Rel.Replacement.MultiRegion (inP)
 open NoCompiler.Rel.RV64Mixed (Image)

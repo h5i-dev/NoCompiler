@@ -97,7 +97,7 @@ theorem Step.frame {c : Code} {P : Perm} {s s' : State} (h : Step c P s s') (x :
     rcases exec_frame hxs with e | ⟨op, rs1, rs2, off, rfl, e⟩
     · rw [e]
     · rw [e]
-      exact writeLE_other _ _ _ _ _ (Shared.Perm.canWrite_far hok hx)
+      exact writeLE_other _ _ _ _ _ (Machine.Perm.canWrite_far hok hx)
   | sys _ _ hok hy =>
     cases hy with
     | writeOk => simp
@@ -107,7 +107,7 @@ theorem Step.frame {c : Code} {P : Perm} {s s' : State} (h : Step c P s s') (x :
     | readOk ds hn hlen hmax =>
       simp only [State.emit_mem, State.setMem_mem]
       apply writeBytes_other
-      have := Shared.Perm.canWrite_far (hok.2 hn) hx
+      have := Machine.Perm.canWrite_far (hok.2 hn) hx
       omega
 
 /-- Memory outside the writable regions of `P` is unchanged when a run ends. -/

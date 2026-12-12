@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Prelude.FirstCellLayout
 bounds independently of where the output is allocated. -/
 namespace Person.Fast.DisjointVisit
 open Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder
 open OutputZoneRows (coordinate coordinateFacts gapRows gapRows_ok)
 
 private def even : Tm := .br .beq (.rop .and (.var 30) (.lit 1)) (.lit 0)

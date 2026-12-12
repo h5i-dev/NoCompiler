@@ -15,7 +15,7 @@ the region runs, `G` the guard), so `ConvHot` applies it as is.
 -/
 
 namespace Person.ConvFast
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Rel.Replacement NoCompiler.Deployment.RV64
 open NoCompiler.Rel.RV64Mixed (Image)
 open NoCompiler.ISA.RV64.Rel.Replacement.Context (SysEnv)
 

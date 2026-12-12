@@ -4,8 +4,6 @@ import NoCompiler.Typed.CapFacts
 import Person.Conv.Guard.Spec
 import NoCompiler.ISA.RV64.Rel.Replacement.Congr
 
-open NoCompiler.Logic
-
 /-! # The body's precondition at the patch's hand-over
 
 The patch (`nc_conv_patch`) calls the body (`nc_conv_body`) with conv's arguments: `a0`–`a6` as
@@ -21,7 +19,7 @@ capability is the only one that moves; every other one keeps its variables and l
 112 bytes the patch and the guard write. -/
 
 namespace Person.ConvCandPre
-open NoCompiler NoCompiler.Typed
+open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 abbrev σL : Sig := Person.ConvFinal.σL
 abbrev σB : Sig := Export.conv_body_rq_typed.sig_nc_conv_body
@@ -61,7 +59,7 @@ theorem stackB : σB.stack = 2288 := by native_decide
 /-- The 112 bytes below `sp` lie in conv's 352-byte stack region. -/
 theorem zone_sub {s : State} {x : Word} (h : (Rel.zoneRegion (s.reg Reg.sp) 112).mem x) :
     (Spec.stackRegion s 352).mem x := by
-  simp only [Rel.zoneRegion, Spec.stackRegion, Shared.Region.mem] at h ⊢
+  simp only [Rel.zoneRegion, Spec.stackRegion, Machine.Region.mem] at h ⊢
   bv_omega
 
 /-- **The body's precondition at the hand-over.** -/
@@ -100,7 +98,7 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     intro x hx
     rw [cSA_eq] at hx
     simp [Cap.fp, Cap.regions, BytesCap.region, IExpr.eval, Constr.eval, shift,
-      Shared.Region.mem] at hx
+      Machine.Region.mem] at hx
     rw [← huw]; exact hx
   unfold Sig.Pre
   rw [caps_eq]
@@ -194,7 +192,7 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
       · rw [rd 8 _ (ι 7 + 8) (by simp) (by simp) (by simp)]; exact hf8
       · rw [rd 16 _ (ι 7 + 16) (by simp) (by simp) (by simp)]; exact hf16
     · exact ((other_congr T hc hne).2 u.mem).mp
-        (Shared.CapW.valid_congr (k := 8) (by decide) (hval c hc) (hsame c hc))
+        (Typed.CapW.valid_congr (k := 8) (by decide) (hval c hc) (hsame c hc))
   case sep =>
     intro i j hi hj hij hex x hxi hxj
     by_cases hci : σL.entryCaps[i] = cSA
@@ -205,7 +203,7 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     · rw [hcj] at hxj
       apply hstack _ hmi x hxi'
       have h := fpSA x hxj
-      simp only [Spec.stackRegion, Shared.Region.mem]
+      simp only [Spec.stackRegion, Machine.Region.mem]
       rw [husp] at h
       bv_omega
     · exact hsep i j hi hj hij hex x hxi' (((other_congr T (List.getElem_mem hj) hcj).1 x).mpr hxj)
@@ -215,11 +213,11 @@ theorem pre_body (T : TokEnv) {ι : Val} {F : TokFp} {s u : State}
     by_cases hne : c = cSA
     · subst hne
       have h := fpSA x hx
-      simp only [Spec.stackRegion, Shared.Region.mem]
+      simp only [Spec.stackRegion, Machine.Region.mem]
       have := hu
       bv_omega
     · have h := hlay c hc x (((other_congr T hc hne).1 x).mpr hx)
-      simp only [Spec.stackRegion, Shared.Region.mem] at h ⊢
+      simp only [Spec.stackRegion, Machine.Region.mem] at h ⊢
       rw [husp]
       bv_omega
   case sz => rw [stackB, hu]; omega
@@ -299,7 +297,7 @@ theorem pre_agz (T : TokEnv) {ι : Val} {F : TokFp} {Z : Word → Prop} {l s : S
   have hst : ∀ n, Spec.stackRegion s n = Spec.stackRegion l n := fun n => by
     simp [Spec.stackRegion, hreg]
   refine ⟨fun p hp => (hreg p.1) ▸ hregs p hp, hw, fun c hc => ?_, hsep, fun c hc x hx => ?_, ?_⟩
-  · exact Shared.CapW.valid_congr (k := 8) (by decide) (hval c hc)
+  · exact Typed.CapW.valid_congr (k := 8) (by decide) (hval c hc)
       (fun x hx => hmem x (hz c hc x hx))
   · rw [hst]; exact hstack c hc x hx
   · rw [← hreg]; exact hsz

@@ -1,8 +1,6 @@
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.ISA.Armv7EM.Lower
 
-open NoCompiler.Logic
-
 /-!
 The context checker (`Rel/ReplaceCtx`, shared `MOp` form) on a real ISA: Thumb-2 through
 `Armv7em.Lower.isa`. Two programs share `r1 := r0 + 1; r2 := r1 + 2; b 0x2000` at 0x1000 and
@@ -20,7 +18,7 @@ Negatives: the programs differ at a covered pc; the entry does not make `r0` agr
 claims `r1`, which the shared code does not establish.
 -/
 namespace RelTests.ReplaceCtxThumb
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Armv7em
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Armv7em NoCompiler.Logic
 
 abbrev L : IsaLowering 32 := Lower.isa Profile.base
 

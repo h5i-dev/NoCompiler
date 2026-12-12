@@ -12,7 +12,7 @@ private def binReg : Reg := 15
 
 private def writeLink (s : RV64Mixed.State) (offset : Word) (pc : Word) : RV64Mixed.State :=
   {s with integer := (s.integer.setMem
-    (Shared.writeLE s.integer.mem (s.integer.reg binReg + offset) (s.integer.reg binReg).toNat 8)).setPc pc}
+    (Machine.writeLE s.integer.mem (s.integer.reg binReg + offset) (s.integer.reg binReg).toNat 8)).setPc pc}
 
 private def increment (s : RV64Mixed.State) : RV64Mixed.State :=
   {s with integer := (s.integer.setReg binReg (s.integer.reg binReg + 16)).setPc 0xc56c8}
@@ -210,7 +210,7 @@ private theorem allocator_bins_address (k : Nat) (inside : k < 127) {off : Word}
     aligned addr 8 ∧ (⟨0xe3000, 0x2a000⟩ : Region).covers addr 8 := by
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at offset
   rcases offset with rfl | rfl <;>
-    simp only [aligned, Shared.Region.covers, BitVec.toNat_add, BitVec.toNat_ofNat,
+    simp only [aligned, Machine.Region.covers, BitVec.toNat_add, BitVec.toNat_ofNat,
       BitVec.toNat_sub, show (16 : Word).toNat = 16 by rfl,
       show (24 : Word).toNat = 24 by rfl, show (0xe3000 : Word).toNat = 0xe3000 by rfl] <;> omega
 
@@ -230,7 +230,7 @@ theorem actual_bins_batch {candidate : Bool} {pick : Selector NoCompiler.Deploym
   refine bins_batch_steps (first := 0) 127 (by decide) pc live counter finish
     (allocator_bins_fetch candidate) ?_ ?_
   · intro k hk off ho
-    exact Shared.Perm.canWrite_of_covers writable (allocator_bins_address k hk ho).2
+    exact Machine.Perm.canWrite_of_covers writable (allocator_bins_address k hk ho).2
   · intro k hk off ho
     exact (allocator_bins_address k hk ho).1
 

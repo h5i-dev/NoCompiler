@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 def svc : Arm64.Instr := .system false 0#16
 

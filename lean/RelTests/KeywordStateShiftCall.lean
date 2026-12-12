@@ -160,7 +160,7 @@ theorem stateShiftCall (image : Code) (P : NoCompiler.Perm) (s : Arm64.State)
   checkedCallReturn (ra := 0x254450) (extra := (·.mem = s.mem)) rfl
     ((transfer image P s site plt pc live gotMapped gotLoan resolved).mono fun _ h =>
       h ▸ ⟨entryChecked P s live x0 x1 x2 spAligned delegated, rfl⟩)
-    (Shared.Dom.sub_of_ranges (by decide)) body
+    (Machine.Dom.sub_of_ranges (by decide)) body
     fun u _ holds mem _ hpc hret => .done ⟨hpc, u, holds, mem, hret⟩
 
 #print axioms stateShiftCall
@@ -177,6 +177,6 @@ example (image : Code) (P : NoCompiler.Perm) (s : Arm64.State) {Q : Arm64.State 
     (fetch : ∀ pc, KeywordMemmovePlt.domain.mem pc → KeywordMemmovePlt.image.fetch pc = image.fetch pc)
     (run : Reach KeywordMemmovePlt.image P KeywordMemmovePlt.domain Q s) :
     Reach image P callerDom Q s :=
-  liftImage (Shared.Dom.sub_of_ranges (by decide)) fetch run
+  liftImage (Machine.Dom.sub_of_ranges (by decide)) fetch run
 
 end RelTests.KeywordStateShiftCall

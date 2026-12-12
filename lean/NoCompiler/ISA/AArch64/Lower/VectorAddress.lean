@@ -2,7 +2,7 @@ import NoCompiler.ISA.AArch64.Lower.VectorGroup
 
 namespace NoCompiler.A64.Lower
 
-open Shared
+open Machine
 
 theorem groupReg (write : Bool) (sz : Arm64.SimdMemSize) (a : Word) (s : Arm64.State)
     (vs : List (BitVec 5)) (r : Arm64.Reg) :

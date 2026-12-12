@@ -14,7 +14,7 @@ fact `hfetch` gives it.
 -/
 
 namespace Person.ConvHotFalseGen
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64
 
 theorem dc_eq : Person.ConvHot.Dc = Person.ConvHotGen.Elf.Dc := by decide

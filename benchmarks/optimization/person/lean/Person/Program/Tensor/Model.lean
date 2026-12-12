@@ -8,7 +8,7 @@ runtime decodes them (offsets replaced by absolute addresses), and `GetEvalTenso
 (`eval_tensor_lookup`, `eval_tensor_process`). -/
 
 namespace Person.Program.Tensor.Shape
-open NoCompiler NoCompiler.Shared NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
+open NoCompiler NoCompiler.Machine NoCompiler.Rel NoCompiler.Deployment.RV64.Elf
 open NoCompiler.Deployment
 open NoCompiler.Deployment.RV64 NoCompiler.ISA.RV64.Rel.MixedBlock
 set_option maxRecDepth 12000

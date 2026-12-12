@@ -1,13 +1,11 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Store
 
-open NoCompiler.Logic
-
 /-!
 Register pairs through the stack (`stp`/`ldp` of x registers): the frame's save and restore.
 Each word of the pair is a stack slot.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 theorem RuleCtx.setMem {f : Fn} {E : Env} {P : Perm} {s : Arm64.State} {ι : Val}
     (C : RuleCtx f E P s ι) {m : Memory} (hm : MemMono s.mem m) : RuleCtx f E P (s.setMem m) ι :=
@@ -46,7 +44,7 @@ theorem exec_ldp_eq {rt1 rt2 : Arm64.Reg} {addr : AddrMode} {s : Arm64.State}
   cases h : (evalAddrMode s addr).2 <;> simp [h, wbState, State.writeReg, MemWidth.bytes, Memory.readSized] <;> rfl
 
 theorem add8_toNat {w : Word} (h : w.toNat + 16 ≤ 2 ^ 64) : (w + 8#64).toNat = w.toNat + 8 := by
-  exact Shared.toNat_add_ofNat (by omega)
+  exact Machine.toNat_add_ofNat (by omega)
 
 theorem bytes_shift (w : Word) (i : Nat) :
     w + 8#64 + BitVec.ofNat 64 i = w + BitVec.ofNat 64 (8 + i) := by

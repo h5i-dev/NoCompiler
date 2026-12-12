@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Rel.VecLanes
 import NoCompiler.ISA.AArch64.Rel.VecExec
 import NoCompiler.ISA.AArch64.Rel.Lemmas
-import NoCompiler.Typed.Checker.Bytes
+import NoCompiler.Machine.Bytes
 
 /-!
 Vector loads and stores byte by byte: a 64- or 128-bit value read little-endian is its lanes'
@@ -29,14 +29,14 @@ theorem readLE_digits (f : Word → Byte) (a : Word) {n k b : Nat} (h : k + b �
     readLE f a n / 256 ^ k % 256 ^ b = readLE f (a + BitVec.ofNat 64 k) b := by
   have e : n = k + (b + (n - k - b)) := by omega
   rw [e, readLE_add, readLE_add]
-  have h1 := Shared.readLE_lt f a k
-  have h2 := Shared.readLE_lt f (a + BitVec.ofNat 64 k) b
+  have h1 := Machine.readLE_lt f a k
+  have h2 := Machine.readLE_lt f (a + BitVec.ofNat 64 k) b
   rw [Nat.add_mul_div_left _ _ (Nat.pow_pos (by omega : 0 < 256)), Nat.div_eq_of_lt h1, Nat.zero_add,
     Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt h2]
 
 theorem readLE_lt_of_le (f : Word → Byte) (a : Word) {n m : Nat} (h : n ≤ m) :
     readLE f a n < 256 ^ m :=
-  Nat.lt_of_lt_of_le (Shared.readLE_lt f a n) (Nat.pow_le_pow_right (by omega) h)
+  Nat.lt_of_lt_of_le (Machine.readLE_lt f a n) (Nat.pow_le_pow_right (by omega) h)
 
 /-- The lane sizes in bytes. -/
 theorem okE_bytes {e : Nat} (he : okE e = true) : e = 8 * (e / 8) ∧ (e / 8 = 1 ∨ e / 8 = 2 ∨ e / 8 = 4 ∨ e / 8 = 8) := by
@@ -80,7 +80,7 @@ theorem read64z_readLE (m : Memory) (a : Word) :
 theorem writeLE_mod (f : Word → Byte) (a : Word) (v : Nat) {n : Nat} (hn : n < 2 ^ 64) :
     writeLE f a (v % 256 ^ n) n = writeLE f a v n := by
   funext p
-  rw [Typed.Bytes.writeLE_apply _ _ _ hn, Typed.Bytes.writeLE_apply _ _ _ hn]
+  rw [Machine.Bytes.writeLE_apply _ _ _ hn, Machine.Bytes.writeLE_apply _ _ _ hn]
   split
   · rename_i h
     generalize (p - a).toNat = d at h
@@ -95,8 +95,8 @@ theorem writeLE_mod (f : Word → Byte) (a : Word) (v : Nat) {n : Nat} (hn : n <
 theorem writeLE_add (f : Word → Byte) (a : Word) (v : Nat) {n k : Nat} (hnk : n + k < 2 ^ 64) :
     writeLE f a v (n + k) = writeLE (writeLE f a v n) (a + BitVec.ofNat 64 n) (v / 256 ^ n) k := by
   funext p
-  rw [Typed.Bytes.writeLE_apply _ _ _ hnk, Typed.Bytes.writeLE_apply _ _ _ (by omega),
-    Typed.Bytes.writeLE_apply _ _ _ (by omega)]
+  rw [Machine.Bytes.writeLE_apply _ _ _ hnk, Machine.Bytes.writeLE_apply _ _ _ (by omega),
+    Machine.Bytes.writeLE_apply _ _ _ (by omega)]
   have hd : p - (a + BitVec.ofNat 64 n) = (p - a) - BitVec.ofNat 64 n := by bv_omega
   have hn64 : n < 2 ^ 64 := by omega
   by_cases h1 : (p - a).toNat < n

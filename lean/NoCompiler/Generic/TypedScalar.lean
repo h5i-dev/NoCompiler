@@ -40,7 +40,7 @@ theorem lookup_some_of_mem {α β : Type} [BEq α] [LawfulBEq α] {l : List (α 
 end NoCompiler.Typed
 
 namespace NoCompiler.Generic.Typed
-open NoCompiler.Typed NoCompiler.Shared
+open NoCompiler.Typed NoCompiler.Machine
 
 namespace Ty
 variable {R : Type}

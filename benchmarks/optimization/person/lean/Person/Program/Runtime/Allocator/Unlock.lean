@@ -45,8 +45,8 @@ theorem unlock_step (candidate : Bool) (pick : Selector NoCompiler.Deployment.Li
     rw [lock]
     decide
   have allowed : RV64Mixed.Allowed (allocatorOS candidate).vm.perm (.amo .swap false 0 15 0) s :=
-    ⟨Shared.Perm.canRead_of_covers (List.mem_append_right _ writable) span,
-      fun _ => Shared.Perm.canWrite_of_covers writable span⟩
+    ⟨Machine.Perm.canRead_of_covers (List.mem_append_right _ writable) span,
+      fun _ => Machine.Perm.canWrite_of_covers writable span⟩
   have effect : RV64Mixed.exec .ordinary (.amo .swap false 0 15 0) s = some (released s) := by
     simp [RV64Mixed.exec, RV64Mixed.amoBytes, RV64Mixed.amoVal, RV64Mixed.Width.bytes,
       released, pc, lock, State.setReg]

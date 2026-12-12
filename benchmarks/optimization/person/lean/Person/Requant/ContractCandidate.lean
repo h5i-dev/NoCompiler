@@ -10,7 +10,7 @@ The candidate (`codeR`) executed symbolically once (`runR`). Its a0 is the origi
 runs read through the contracts. So a call of either requant gives a0 = `uf 0 a0 a1 a2`.
 -/
 namespace Person.RqContract
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 
 def runR : Option Side :=
   summ NoCompiler.ISA.RV64.Rel.Lowered.isa Person.RqFastL4.codeR DL (fun op m a => .ld op m a) none 200 (CallC.entry 0x8dbf4)

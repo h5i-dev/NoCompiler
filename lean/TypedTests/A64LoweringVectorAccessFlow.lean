@@ -1,7 +1,7 @@
 import NoCompiler.ISA.AArch64.Lower.VectorAccessFlow
 
 open NoCompiler NoCompiler.A64 NoCompiler.A64.Lower
-open NoCompiler.Shared NoCompiler.Generic
+open NoCompiler.Machine NoCompiler.Generic
 
 example : checkVectorMemory 0 (.ldrSimd .Q128 31 (.PostIndex .sp 16)) = true := by decide
 

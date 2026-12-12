@@ -12,7 +12,7 @@ calls' entries (`helper_entry`), the quantized parameters' setup, padding and re
 shape copy's preparation and `memcpy` entry (`shape_prepare`, `ShapeMemcpyEntry`). -/
 
 namespace Person.Program.Caller.Provenance
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
 open Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
 open Person.Program.Caller.Plans
@@ -490,7 +490,7 @@ private theorem shapePrepIndex {s : State} (inside : inDom ShapeEnter.domain s)
     ∃ k ∈ shapePrepIndices, s.pc = shapePrepPc k := by
   let d := (s.pc - 0x909c8).toNat
   have regions : d < 44 ∨ (s.pc - 0x90a04).toNat < 12 := by
-    simpa [inDom, Shared.Dom.mem, Shared.Region.mem, ShapeEnter.domain, d] using inside.1
+    simpa [inDom, Machine.Dom.mem, Machine.Region.mem, ShapeEnter.domain, d] using inside.1
   have bounds : d < 44 ∨ (60 ≤ d ∧ d < 72) := by
     rcases regions with h | h
     · exact .inl h
@@ -593,7 +593,7 @@ theorem contiguous_aligned_process_run {OS : Type} {img : RV64Mixed.Image}
   intro u active alignedU
   let d := (u.pc - code.base).toNat
   have bound : d < 4*n := by
-    simpa [Shared.Dom.mem, Shared.Region.mem, d] using active.1
+    simpa [Machine.Dom.mem, Machine.Region.mem, d] using active.1
   have multiple : d % 4 = 0 := by
     change code.base.toNat % 4 = 0 at base
     change u.pc.toNat % 4 = 0 at alignedU

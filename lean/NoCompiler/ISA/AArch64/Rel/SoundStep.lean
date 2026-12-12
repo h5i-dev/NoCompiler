@@ -1,7 +1,6 @@
 import NoCompiler.ISA.AArch64.Rel.Exec
 import NoCompiler.ISA.AArch64.Rel.Lemmas
 import NoCompiler.Rel.Checker.Gen.Sound
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 The AArch64 symbolic step represents the machine step (`sym_sound`): AArch64 as a machine of the
@@ -55,10 +54,10 @@ def fpU (k : Nat) (a b c : Word) : Word :=
   | _ => 0
 
 /-- AArch64, as the generic checker's soundness proof sees it. -/
-def mach : NoCompiler.ISA.RV64.Rel.Gen.Mach where
+def mach : NoCompiler.Rel.Gen.Mach where
   S := Arm64.State
   step c := A64.Step c Perm.top
-  inDom := Shared.Dom.mem
+  inDom := Machine.Dom.mem
   pc s := s.pc
   live s := s.status = .Running
   reg := regN
@@ -78,7 +77,7 @@ def mach : NoCompiler.ISA.RV64.Rel.Gen.Mach where
   setPc_xinit _ _ := Iff.rfl
   uf := fpU
 
-abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := NoCompiler.ISA.RV64.Rel.Gen.Rep mach 30 ρ σ s
+abbrev Rep (ρ : Env) (σ : Side) (s : Arm64.State) : Prop := NoCompiler.Rel.Gen.Rep mach 30 ρ σ s
 
 theorem regN_lt (s : Arm64.State) {r : Nat} (h : r < 31) :
     regN s r = s.regs.read (BitVec.ofNat 5 r) := by
@@ -158,7 +157,7 @@ theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r :
   have hmem : (wr64 σ r t).mem = σ.mem := by cases r <;> simp only [wr64] <;> (try split) <;> rfl
   have hhi : ∀ k, 32 ≤ k → (wr64 σ r t).regs k = σ.regs k := by
     intro k hk
-    cases r <;> simp only [wr64] <;> (try split) <;> simp [NoCompiler.ISA.RV64.Rel.Gen.set] <;> omega
+    cases r <;> simp only [wr64] <;> (try split) <;> simp [NoCompiler.Rel.Gen.set] <;> omega
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [hpc]; cases r <;> exact hp
   · cases r <;> exact hl
@@ -167,21 +166,21 @@ theorem rep_wr64 {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (r :
     rw [regN_writeReg64 s r v q hq]
     cases r with
     | gpr i =>
-      simp only [wr64, NoCompiler.ISA.RV64.Rel.Gen.get]
+      simp only [wr64, NoCompiler.Rel.Gen.get]
       by_cases hi : i.toNat < 31
-      · simp only [hi, ↓reduceIte, true_and, NoCompiler.ISA.RV64.Rel.Gen.set]
+      · simp only [hi, ↓reduceIte, true_and, NoCompiler.Rel.Gen.set]
         by_cases e : q = i.toNat
         · simp [e, ht]
         · simp only [e, ↓reduceIte]; exact hr q hq
       · simp only [hi, false_and, ↓reduceIte]; exact hr q hq
     | sp =>
-      simp only [wr64, NoCompiler.ISA.RV64.Rel.Gen.get, NoCompiler.ISA.RV64.Rel.Gen.set]
+      simp only [wr64, NoCompiler.Rel.Gen.get, NoCompiler.Rel.Gen.set]
       by_cases e : q = 31
       · simp [e, ht]
       · simp only [e, ↓reduceIte]; exact hr q hq
     | xzr => exact hr q hq
   · intro k hk hb
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, hhi (32 + k) (by omega)] at hb ⊢
+    simp only [NoCompiler.Rel.Gen.get, hhi (32 + k) (by omega)] at hb ⊢
     have := hf k hk hb
     cases r <;> exact this
   · refine ⟨?_, hv.congr (fun k hk => hhi k (by omega)) (by cases r <;> rfl)⟩
@@ -330,12 +329,12 @@ theorem rep_setFl {ρ : Env} {σ : Side} {s : Arm64.State} (h : Rep ρ σ s) (ps
       if_neg (by omega), if_neg (by omega), if_neg (by omega)]) rfl⟩
   · intro q hq
     have := hr q hq
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT] at this ⊢
+    simp only [NoCompiler.Rel.Gen.get, setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT] at this ⊢
     rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
       if_neg (by omega), if_neg (by omega), if_neg (by omega)]
     exact this
   · intro k hk hb
-    simp only [NoCompiler.ISA.RV64.Rel.Gen.get, setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT] at hb ⊢
+    simp only [NoCompiler.Rel.Gen.get, setFl, slotN, slotZ, slotC, slotV, slotLT, slotHI, slotGT] at hb ⊢
     show _ = flagOf ps k
     have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by
       have : k < 7 := hk

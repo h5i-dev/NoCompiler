@@ -1,5 +1,5 @@
 import NoCompiler.ISA.RV64.Isa
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 /-
 Machine state and the deterministic part of the semantics: what one

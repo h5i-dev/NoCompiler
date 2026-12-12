@@ -1,8 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Svc
 import NoCompiler.Core.Driver
 
-open NoCompiler.Logic
-
 /-
 **Soundness of the AArch64 checker**: a function the checker accepts meets its signature on the
 code image it was checked against (`A64.Meets`, total: it terminates, never faults, touches only
@@ -12,7 +10,7 @@ The run is by `Core.Reach.wf` on the rank of `Core.Rank` (loops as disjoint inte
 measures): every point steps to the return or to a point of smaller rank.
 -/
 namespace NoCompiler.A64
-open NoCompiler.Typed Arm64
+open NoCompiler.Typed Arm64 NoCompiler.Logic
 
 /-- An instruction of the extension layer lands at its successor (`Fn.extSuccs`). -/
 theorem ext_sound {f : Fn} {E : Env} {S : Ty} {s : Arm64.State} {ι : Val} {k : Nat}
@@ -38,13 +36,13 @@ theorem spans_meas {f : Fn} (hst : f.structOk = true) {ι ι' : Val}
   exact IExpr.eval_congr _ (fun x hx => h x ((hl L hL).2.2 x hx))
 
 theorem pcOf_mem {f : Fn} (hst : f.structOk = true) {k : Nat} (hk : k < f.size) :
-    Shared.Dom.mem [(f.entry, 4 * f.size)] (f.pcOf k) := by
+    Machine.Dom.mem [(f.entry, 4 * f.size)] (f.pcOf k) := by
   obtain ⟨-, -, -, -, -, -, -, -, hsz⟩ := structOk_spec hst
   have e : (f.pcOf k - f.entry).toNat = 4 * k := by
     unfold Fn.pcOf
     rw [show f.entry + BitVec.ofNat 64 (4 * k) - f.entry = BitVec.ofNat 64 (4 * k) by bv_omega,
       BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, e]
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq, e]
   omega
 
 /-- A point of the function, its valuation, and the state there. -/
@@ -112,7 +110,7 @@ theorem checked_point_succ {f : Fn} {E : Env} {P : Perm} {S : Ty} {s : Arm64.Sta
 /-- One point: its instruction steps to the return, or to a point of smaller rank. -/
 theorem point_sound {f : Fn} {c : Code} {D : Dom} (hnp : f.sig.isPartial = false)
     (hst : f.structOk = true)
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D)
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D)
     (hck : ∀ k < f.size, f.instr c k = true) {T : TokEnv} {ιp : Val} {F : TokFp}
     {s0 : Arm64.State} (he : Entry D f.entry s0) (hcall : f.CalleesOk c D T)
     (hpre : Sig.Pre f.sig T ιp F s0)
@@ -252,7 +250,7 @@ theorem point_sound {f : Fn} {c : Code} {D : Dom} (hnp : f.sig.isPartial = false
 /-- One point of a `partial` function: its instruction steps, and from every successor every
     prefix of the run reaches the return or another point. -/
 theorem pointP_sound {f : Fn} {c : Code} {D : Dom} (hst : f.structOk = true)
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D)
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D)
     (hck : ∀ k < f.size, f.instr c k = true) {T : TokEnv} {ιp : Val} {F : TokFp}
     {s0 : Arm64.State} (he : Entry D f.entry s0) (hcall : f.CalleesOk c D T)
     (hpre : Sig.Pre f.sig T ιp F s0)
@@ -387,7 +385,7 @@ theorem at_entry_of_edge {f : Fn} {D : Dom} {T : TokEnv} {ιp : Val} {F : TokFp}
     inside `D` that miss its code. -/
 theorem Fn.check_soundIn (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
     (hp : f.sig.isPartial = false)
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
     (h : f.check c = true) : MeetsF c D f.entry T f.sig := by
   unfold Fn.check at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
@@ -400,7 +398,7 @@ theorem Fn.check_soundIn (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
 /-- **Soundness of the AArch64 checker** for a function checked as `partial` (its loops need no
     measure): it meets its signature with the frame, without termination (`MeetsFP`). -/
 theorem Fn.check_soundP (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
     (h : f.check c = true) : MeetsFP c D f.entry T f.sig := by
   unfold Fn.check at h
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
@@ -414,7 +412,7 @@ theorem Fn.check_soundP (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
 /-- **Soundness of the AArch64 checker**: an accepted function meets what its signature
     promises (`MeetsFA`: `MeetsFP` for a `partial` one, `MeetsF` otherwise). -/
 theorem Fn.check_soundA (f : Fn) (c : Code) (T : TokEnv) {D : Dom}
-    (hD : Shared.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
+    (hD : Machine.Dom.sub [(f.entry, 4 * f.size)] D) (hcall : f.CalleesOk c D T)
     (h : f.check c = true) : MeetsFA c D f.entry T f.sig := by
   unfold MeetsFA
   split

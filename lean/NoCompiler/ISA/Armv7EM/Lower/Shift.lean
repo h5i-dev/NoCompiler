@@ -2,7 +2,7 @@ import NoCompiler.ISA.Armv7EM.Lower.Control
 
 namespace NoCompiler.Armv7em.Lower
 
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 def bitSet (x : VExp 32 Reg) (i : Nat) : CExp 32 Reg :=
   .eq (.bin .and (.bin .lshr x (.lit (BitVec.ofNat 32 i))) (.lit 1#32)) (.lit 1#32)

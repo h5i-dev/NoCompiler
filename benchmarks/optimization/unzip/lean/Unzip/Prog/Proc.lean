@@ -18,7 +18,7 @@ matched by one of the patched process, the two ends the same but x9, x10 and crc
 (`PRel`).
 -/
 namespace NoCompiler.Unzip.Prog
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement NoCompiler.Unzip
 open NoCompiler.A64 NoCompiler.A64.Adequacy NoCompiler.Deployment NoCompiler.Unzip.Elf
 open NoCompiler.A64.Lower (view)
 
@@ -108,12 +108,12 @@ theorem fetchExt_of {c : Word → Option Arm64.Instr} {m : Arm64.Memory} (hc : C
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact decodeAll_up hd
 
-theorem access_of_ok {P : Shared.Perm 64} {i : Arm64.Instr} {s : Arm64.State} (hok : A64.InstrOk P i s) :
+theorem access_of_ok {P : Machine.Perm 64} {i : Arm64.Instr} {s : Arm64.State} (hok : A64.InstrOk P i s) :
     access i s ≠ .none := by
   intro e; unfold A64.InstrOk at hok; rw [e] at hok; exact hok
 
 /-- A lowered step is a machine step, where memory holds the program. -/
-theorem hw_of_ctx {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : Arm64.State}
+theorem hw_of_ctx {c : Word → Option Arm64.Instr} {P : Machine.Perm 64} {s t : Arm64.State}
     (hc : CodeIn c s.mem) (h : NoCompiler.Rel.Replacement.Ctx.step L c P s t) : A64.HwStep svc s t := by
   obtain ⟨i, hi, hok, he⟩ := h
   change c s.pc = some i at hi
@@ -128,7 +128,7 @@ theorem hw_of_ctx {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : 
   · cases he
 
 /-- Where the lowered step can step, the machine's step is that step. -/
-theorem ctx_of_hw {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t₁ t : Arm64.State}
+theorem ctx_of_hw {c : Word → Option Arm64.Instr} {P : Machine.Perm 64} {s t₁ t : Arm64.State}
     (hc : CodeIn c s.mem) (h₁ : NoCompiler.Rel.Replacement.Ctx.step L c P s t₁) (h : A64.HwStep svc s t) : NoCompiler.Rel.Replacement.Ctx.step L c P s t := by
   have : t = t₁ := by
     obtain ⟨i, hi, hok, he⟩ := h₁
@@ -148,7 +148,7 @@ theorem ctx_of_hw {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t₁
   subst this; exact h₁
 
 /-- A lowered step keeps the executable bytes (W^X). -/
-theorem ctx_keepX {c : Word → Option Arm64.Instr} {P : Shared.Perm 64} {s t : Arm64.State}
+theorem ctx_keepX {c : Word → Option Arm64.Instr} {P : Machine.Perm 64} {s t : Arm64.State}
     (h : NoCompiler.Rel.Replacement.Ctx.step L c P s t) : KeepX s.mem t.mem := by
   obtain ⟨i, _, hok, he⟩ := h
   change A64.InstrOk P i s at hok
@@ -226,13 +226,13 @@ theorem inL_iff {l : Arm64.State} : inL l ↔ inText l.pc = true ∧ running l :
   simp
 
 theorem instrOk_top {i : Arm64.Instr} {s : Arm64.State} (h : A64.access i s ≠ .none) :
-    A64.InstrOk (Shared.Perm.top 64) i s := by
+    A64.InstrOk (Machine.Perm.top 64) i s := by
   unfold A64.InstrOk
   split
   · rename_i e; exact h e
   · trivial
-  · exact Shared.Perm.top_canRead _ _
-  · exact Shared.Perm.top_canWrite _ _
+  · exact Machine.Perm.top_canRead _ _
+  · exact Machine.Perm.top_canWrite _ _
 
 /-- In `.text`, a machine step that does not fault is the original's lowered step: the word is an
     instruction of the profile (`prof_text`), in memory (`CodeIn`). -/

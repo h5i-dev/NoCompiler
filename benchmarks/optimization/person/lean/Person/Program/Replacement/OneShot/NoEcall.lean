@@ -28,7 +28,7 @@ theorem hno : ∀ pc, Dch.mem pc → noEcall imgL.fetch pc = true := by
   have hodd := fun (q : Word) (ha : ¬ aligned q 2) => noEcall_fetchG_odd (g := getL)
     (base := 0x8341c) ha
   rcases hD with hD | hD
-  · have : Shared.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Shared.Dom 64) pc := hD
+  · have : Machine.Dom.mem ([(0x8d3e8, 4)] ++ [(0x10e000, 0x624)] : Machine.Dom 64) pc := hD
     rcases NoCompiler.Deployment.RV64.OutOfPlace.dom_mem_append.mp this with h | h
     · exact scan2_region jump_scan (by decide) (by decide) hodd pc h
     · exact scan2_region seg_scan (by decide) (by decide) hodd pc h

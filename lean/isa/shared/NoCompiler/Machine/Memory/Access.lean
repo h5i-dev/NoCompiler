@@ -1,4 +1,4 @@
-import NoCompiler.Shared.Mem
+import NoCompiler.Machine.Memory.Basic
 
 /-!
 Layer 1 of `docs/implementation/soundness.md`: memory accesses, for an address width `w`.
@@ -11,8 +11,7 @@ a permission holding the region allows the access. They are the arithmetic share
 ISA's access rule (RV64 `Typed/Sound/Addr.lean`, AArch64 `A64/Sound/Step.lean`,
 ARMv7E-M `Armv7em/Sound/Core.lean`).
 -/
-namespace NoCompiler.Shared
-
+namespace NoCompiler.Machine
 variable {w : Nat}
 
 /-! ## Addresses as numbers, without wrap-around -/
@@ -142,4 +141,4 @@ theorem aligned_of_emod {a : BitVec w} {e : Int} {n : Nat} (he : (a.toNat : Int)
 
 theorem aligned_one (a : BitVec w) : Aligned a 1 := Nat.mod_one _
 
-end NoCompiler.Shared
+end NoCompiler.Machine

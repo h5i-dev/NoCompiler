@@ -56,7 +56,7 @@ theorem Fn.check_soundF_assuming {prof : Profile} (f : Fn) (c : Code) (T : TokEn
 theorem Fn.check_soundIn_assuming {prof : Profile} (f : Fn) (c : Code) (T : TokEnv32)
     (qs : List Query)
     (h : ∀ hv : Query.AllValid qs, (f.assuming (Lemma.ofValid qs hv)).check prof c = true)
-    (hv : Query.AllValid qs) {D : Dom32} (hD : Shared.Dom.sub [(f.entry, f.byteSize)] D)
+    (hv : Query.AllValid qs) {D : Dom32} (hD : Machine.Dom.sub [(f.entry, f.byteSize)] D)
     (hcall : f.CalleesOk prof c D T) :
     MeetsF prof c D f.entry T f.sig :=
   Fn.check_soundIn (f.assuming (Lemma.ofValid qs hv)) c T hD hcall (h hv)

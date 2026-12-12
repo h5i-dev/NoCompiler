@@ -3,11 +3,11 @@ import NoCompiler.ISA.AArch64.Rel.Replacement.Checker
 import NoCompiler.Rel.Replacement.Context
 import NoCompiler.Rel.Replacement.Composition.Safe
 
-open NoCompiler.Logic
+open NoCompiler.Logic hiding Cert
 
 namespace NoCompiler.ISA.AArch64.Rel.Replacement.Context
 open NoCompiler.Rel
-open NoCompiler Shared Core NoCompiler.Rel.Replacement
+open NoCompiler Machine Core NoCompiler.Rel.Replacement
 
 abbrev L : IsaLowering 64 := A64.Lower.isa
 
@@ -22,7 +22,7 @@ theorem inside (D : Dom) (s : Arm64.State) :
   change (decide (D.mem s.pc) = true ∧ decide (s.status = .Running) = true) ↔ A64.InD D s
   simp [A64.InD, decide_eq_true_eq]
 
-theorem checkedStep_iff {c : Code} {P : Shared.Perm 64} {s t : Arm64.State} {i : Arm64.Instr}
+theorem checkedStep_iff {c : Code} {P : Machine.Perm 64} {s t : Arm64.State} {i : Arm64.Instr}
     (fetch : A64.instrAt c s.pc = some i) (ordinary : i ≠ .system false 0#16) :
     A64.Step c P s t ↔ NoCompiler.Rel.Replacement.Ctx.step L (A64.instrAt c) P s t := by
   constructor
@@ -46,12 +46,12 @@ theorem checkedStep_iff {c : Code} {P : Shared.Perm 64} {s t : Arm64.State} {i :
       exact .exec ok.1 fetch hok ok.2
     · contradiction
 
-theorem safe_of_checked {c : Code} {D : Dom} {P : Shared.Perm 64} {Q : Arm64.State → Prop}
+theorem safe_of_checked {c : Code} {D : Dom} {P : Machine.Perm 64} {Q : Arm64.State → Prop}
     {s : Arm64.State} (h : A64.Exec c P D Q s) :
-    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step c (Shared.Perm.top 64)) (A64.Step c P) (A64.InD D) s ∧
-    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step c (Shared.Perm.top 64)) (A64.InD D) s ∧
-    Core.Exec (A64.Step c (Shared.Perm.top 64)) (A64.InD D) Q s := by
-  exact NoCompiler.Rel.Replacement.Safe.safe_of_reach (U := A64.Step c (Shared.Perm.top 64))
+    NoCompiler.Rel.Replacement.Safe.SafeS (A64.Step c (Machine.Perm.top 64)) (A64.Step c P) (A64.InD D) s ∧
+    NoCompiler.Rel.Replacement.Safe.FaultFreeS (A64.Step c (Machine.Perm.top 64)) (A64.InD D) s ∧
+    Core.Exec (A64.Step c (Machine.Perm.top 64)) (A64.InD D) Q s := by
+  exact NoCompiler.Rel.Replacement.Safe.safe_of_reach (U := A64.Step c (Machine.Perm.top 64))
     (C := A64.Step c P) (inD := A64.InD D)
     (fun _ _ _ _ hp hu => A64.Rel.step_restrict hp hu)
     (fun _ _ hp => A64.Rel.step_top hp) (fun _ hEnd => hEnd.1) h
@@ -186,7 +186,7 @@ private theorem frameCheck_fetch {c : Code} {D : Dom} {pc : Word} {w : BitVec 32
 
 theorem frameStep {c : Code} {D : Dom} {s u : Arm64.State}
     (framed : frameCheck c D = true) (hIn : D.mem s.pc)
-    (hs : A64.Step c (Shared.Perm.top 64) s u) :
+    (hs : A64.Step c (Machine.Perm.top 64) s u) :
     (L.view u).mem = (L.view s).mem ∧ (L.view u).aux = (L.view s).aux ∧ u.sp = s.sp ∧ (L.view u).flags = (L.view s).flags := by
   have fetch : ∃ w, c.fetch s.pc = some w := by
     cases hs with
@@ -221,7 +221,7 @@ theorem frameRun {c : Code} {D : Dom} {s t : Arm64.State}
 def rowInstruction (c : Code) (pc : Word) : Option Arm64.Instr :=
   if A64.instrAt c pc = some (.system false 0#16) then some (.b 0) else A64.instrAt c pc
 
-theorem rowStep_iff {c : Code} {P : Shared.Perm 64} {s t : Arm64.State}
+theorem rowStep_iff {c : Code} {P : Machine.Perm 64} {s t : Arm64.State}
     (fetch : ∃ i, rowInstruction c s.pc = some i)
     (ordinary : A64.instrAt c s.pc ≠ some (.system false 0#16)) :
     A64.Step c P s t ↔ NoCompiler.Rel.Replacement.Ctx.step L (rowInstruction c) P s t := by
@@ -240,7 +240,7 @@ theorem syscall_sp {s t : Arm64.State} (h : A64.sysEnv.step s t) : t.sp = s.sp :
   · exact h.2.2.1
 
 /-- Exit returns a unique AArch64 state, leaving the loaded image untouched. -/
-theorem exitStep_iff {c : Code} {P : Shared.Perm 64} {s t : Arm64.State}
+theorem exitStep_iff {c : Code} {P : Machine.Perm 64} {s t : Arm64.State}
     (running : s.status = .Running) (fetch : A64.instrAt c s.pc = some (.system false 0#16))
     (number : A64.xr s 8 = 93) :
     A64.Step c P s t ↔ t = s.setStatus (.Exited (A64.xr s 0)) := by
@@ -279,18 +279,18 @@ theorem noFootprint {σ : Typed.Sig} (caps : σ.entryCaps = []) (stack : σ.stac
     A64.Protected c ((A64.Sig.spec σ T).perm a s) := by
   have rd : ∀ x, ¬ ((A64.Sig.spec σ T).perm a s).readable x := by
     intro x
-    simp [A64.Sig.spec, A64.Spec.perm, Shared.Perm.readable, Typed.Sig.readRegions,
-      Typed.Sig.writeRegions, caps, A64.Spec.stackRegion, stack, Shared.Region.mem]
+    simp [A64.Sig.spec, A64.Spec.perm, Machine.Perm.readable, Typed.Sig.readRegions,
+      Typed.Sig.writeRegions, caps, A64.Spec.stackRegion, stack, Machine.Region.mem]
   have wr : ∀ x, ¬ ((A64.Sig.spec σ T).perm a s).writable x := by
     intro x
-    simp [A64.Sig.spec, A64.Spec.perm, Shared.Perm.writable,
-      Typed.Sig.writeRegions, caps, A64.Spec.stackRegion, stack, Shared.Region.mem]
+    simp [A64.Sig.spec, A64.Spec.perm, Machine.Perm.writable,
+      Typed.Sig.writeRegions, caps, A64.Spec.stackRegion, stack, Machine.Region.mem]
   exact ⟨⟨fun x h => (rd x h).elim, fun x h => (wr x h).elim⟩, fun x h => (wr x h).elim⟩
 
 theorem splitEntry {s t : Arm64.State} {X : Rel.Cert} {Z : Word → Prop} {F : FlagBit → Bool}
     (agree : MAgree (fun _ => true) F Z (L.view s) (L.view t))
     (running : s.status = .Running) (split : X.entryMemR ≠ 0) :
-    NoCompiler.ISA.RV64.Rel.Gen.SplitEntry (M := A64.Rel.mach) X s.pc s t := by
+    NoCompiler.Rel.Gen.SplitEntry (M := A64.Rel.mach) X s.pc s t := by
   have aux : (A64.Lower.view s).aux = (A64.Lower.view t).aux := agree.aux
   have vs : s.vregs = t.vregs := by
     have h := congrArg (fun a : Arm64.State => a.vregs) aux

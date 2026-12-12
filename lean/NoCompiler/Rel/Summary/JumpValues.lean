@@ -6,7 +6,7 @@ What a jump's result is in terms of the head: its pinned variables (`pinOk`, che
 the end's path) and its memory (stores into the stack frame over a head memory, `stackSt`).
 -/
 namespace NoCompiler.Rel.Reorder
-open NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler.Rel.Gen
 
 section
 variable (J : SumSpec)
@@ -51,7 +51,7 @@ theorem stackSt_M_outside {zh : Nat} {ρ : Env} {x : Word}
       split at h
       · rename_i hk
         rw [Tm.M_st]
-        rw [Shared.writeLE_other]
+        rw [Machine.writeLE_other]
         · exact ihm h
         · simp only [Tm.W, Tm.eval, evalR, V.W_w]
           rw [BitVec.toNat_sub, BitVec.toNat_add]

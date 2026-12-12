@@ -17,12 +17,12 @@ for `a64CodeMach`) on a small concrete AArch64 program with two disjoint replace
 
 The code zone `Z` covers the replaced code bytes `[0x1010, 0x1030)`. For any pair of running
 states `s0, r0` at `0x1000` agreeing outside `Z` (`AgM A64.Lower.isa Z s0 r0`),
-`refineMM_step` produces `Core.TotalRefine (A64.Step codeL (Shared.Perm.top 64))
-(A64.Step codeR (Shared.Perm.top 64)) (A64.InD P) (A64.InD P) _ s0 r0`, from which we also
+`refineMM_step` produces `Core.TotalRefine (A64.Step codeL (Machine.Perm.top 64))
+(A64.Step codeR (Machine.Perm.top 64)) (A64.InD P) (A64.InD P) _ s0 r0`, from which we also
 extract that the terminating states agree outside `Z`.
 -/
 namespace RelTests.MixedMultiA64
-open NoCompiler NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replacement
+open NoCompiler NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement
 open NoCompiler.Rel.Replacement.MultiRegion NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion
 
 /-! ## Concrete AArch64 program images (left and right) -/
@@ -59,9 +59,9 @@ def codeR : Code :=
     0xd503201f#32  -- 0x102c: nop
   ]⟩
 
-def P : Shared.Dom 64 := [(0x1000#64, 48)]
-def D1 : Shared.Dom 64 := [(0x1010#64, 16)]
-def D2 : Shared.Dom 64 := [(0x1020#64, 16)]
+def P : Machine.Dom 64 := [(0x1000#64, 48)]
+def D1 : Machine.Dom 64 := [(0x1010#64, 16)]
+def D2 : Machine.Dom 64 := [(0x1020#64, 16)]
 
 /-- Replaced code bytes zone `[0x1010, 0x1030)`. -/
 def Z : Word → Prop := fun a => 0x1010 ≤ a.toNat ∧ a.toNat < 0x1030
@@ -95,15 +95,15 @@ private theorem bv64_add_sub (a b : Word) : a + (b - a) = b := by
 
 private theorem mem_range_iff {pc base : Word} {len : Nat}
     (hno : base.toNat + len < 2 ^ 64) :
-    Shared.Dom.mem [(base, len)] pc ↔ base.toNat ≤ pc.toNat ∧ pc.toNat < base.toNat + len := by
-  simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
+    Machine.Dom.mem [(base, len)] pc ↔ base.toNat ≤ pc.toNat ∧ pc.toNat < base.toNat + len := by
+  simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, decide_eq_true_eq,
     BitVec.toNat_sub]
   have hp := pc.isLt
   omega
 
 private theorem pc_of_P {pc : Word} (h : P.mem pc) :
     ∃ k < 48, pc = 0x1000#64 + BitVec.ofNat 64 k := by
-  simp only [P, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+  simp only [P, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
     decide_eq_true_eq] at h
   refine ⟨(pc - 0x1000#64).toNat, h, ?_⟩
   rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, bv64_add_sub]
@@ -148,8 +148,8 @@ theorem codeR_lowered : CodeLowered codeR P := by
 
 private theorem a64_step_det {c : Code} (hlow : CodeLowered c P) {s t1 t2 : Arm64.State}
     (hs : A64.InD P s)
-    (h1 : A64.Step c (Shared.Perm.top 64) s t1)
-    (h2 : A64.Step c (Shared.Perm.top 64) s t2) : t1 = t2 :=
+    (h1 : A64.Step c (Machine.Perm.top 64) s t1)
+    (h2 : A64.Step c (Machine.Perm.top 64) s t2) : t1 = t2 :=
   a64CodeMach.step_det () c (fun _ => True) s t1 t2 trivial
     ((step_iff_a64Step hlow hs).mpr h1) ((step_iff_a64Step hlow hs).mpr h2)
 
@@ -227,7 +227,7 @@ private theorem exec_b (s : Arm64.State) (off : BitVec 64) :
 private theorem step_add_x0 {c : Code} {s : Arm64.State} {k : BitVec 12}
     (hrun : s.status = .Running)
     (hi : A64.instrAt c s.pc = some (.addSubImm .W64 .ADD (.gpr 0#5) (.gpr 0#5) k false)) :
-    A64.Step c (Shared.Perm.top 64) s
+    A64.Step c (Machine.Perm.top 64) s
       ((s.writeReg64 (.gpr 0#5) (s.readReg64 (.gpr 0#5) + k.zeroExtend 64)).setPC (s.pc + 4#64)) := by
   rw [← exec_add_x0]
   exact .exec hrun hi trivial (by rw [exec_add_x0]; exact hrun)
@@ -235,14 +235,14 @@ private theorem step_add_x0 {c : Code} {s : Arm64.State} {k : BitVec 12}
 private theorem step_ret_lr {c : Code} {s : Arm64.State}
     (hrun : s.status = .Running)
     (hi : A64.instrAt c s.pc = some (.ret (.gpr 30#5))) :
-    A64.Step c (Shared.Perm.top 64) s (s.setPC (s.readReg64 (.gpr 30#5))) := by
+    A64.Step c (Machine.Perm.top 64) s (s.setPC (s.readReg64 (.gpr 30#5))) := by
   rw [← exec_ret_lr]
   exact .exec hrun hi trivial (by rw [exec_ret_lr]; exact hrun)
 
 private theorem step_bl {c : Code} {s : Arm64.State} {off : BitVec 64}
     (hrun : s.status = .Running)
     (hi : A64.instrAt c s.pc = some (.bl off)) :
-    A64.Step c (Shared.Perm.top 64) s
+    A64.Step c (Machine.Perm.top 64) s
       ((s.writeReg64 (.gpr 30#5) (s.pc + 4#64)).setPC (s.pc + off)) := by
   rw [← exec_bl]
   exact .exec hrun hi trivial (by rw [exec_bl]; exact hrun)
@@ -250,7 +250,7 @@ private theorem step_bl {c : Code} {s : Arm64.State} {off : BitVec 64}
 private theorem step_b {c : Code} {s : Arm64.State} {off : BitVec 64}
     (hrun : s.status = .Running)
     (hi : A64.instrAt c s.pc = some (.b off)) :
-    A64.Step c (Shared.Perm.top 64) s (s.setPC (s.pc + off)) := by
+    A64.Step c (Machine.Perm.top 64) s (s.setPC (s.pc + off)) := by
   rw [← exec_b]
   exact .exec hrun hi trivial (by rw [exec_b]; exact hrun)
 
@@ -271,7 +271,7 @@ private theorem writeReg64_x0_twice (s : Arm64.State) (v1 v2 : Word) :
 private theorem f1_matchL {l l' : Arm64.State}
     (hrun : l.status = .Running) (hpc : l.pc = 0x1010#64)
     (hlr : l.readReg64 (.gpr 30#5) = 0x1004#64)
-    (run : Core.Run (A64.Step codeL (Shared.Perm.top 64)) (A64.InD D1) l l') :
+    (run : Core.Run (A64.Step codeL (Machine.Perm.top 64)) (A64.InD D1) l l') :
     l' = (l.writeReg64 (.gpr 0#5) (l.readReg64 (.gpr 0#5) + 3#64)).setPC 0x1004#64 := by
   have h1 := step_add_x0 (c := codeL) hrun (hpc ▸ fetchL_1010)
   have hD0 : A64.InD D1 l := ⟨by rw [hpc]; decide, hrun⟩
@@ -329,7 +329,7 @@ private theorem f1_matchL {l l' : Arm64.State}
 private theorem f1_runR {r : Arm64.State}
     (hrun : r.status = .Running) (hpc : r.pc = 0x1010#64)
     (hlr : r.readReg64 (.gpr 30#5) = 0x1004#64) :
-    Core.Run (A64.Step codeR (Shared.Perm.top 64)) (A64.InD D1) r
+    Core.Run (A64.Step codeR (Machine.Perm.top 64)) (A64.InD D1) r
       ((r.writeReg64 (.gpr 0#5) (r.readReg64 (.gpr 0#5) + 3#64)).setPC 0x1004#64) := by
   have h1 := step_add_x0 (c := codeR) hrun (hpc ▸ fetchR_1010)
   have hD0 : A64.InD D1 r := ⟨by rw [hpc]; decide, hrun⟩
@@ -368,7 +368,7 @@ def seg1 : Seg a64CodeMach () codeL codeR Z :=
 private theorem f2_matchL {l l' : Arm64.State}
     (hrun : l.status = .Running) (hpc : l.pc = 0x1020#64)
     (hlr : l.readReg64 (.gpr 30#5) = 0x1008#64)
-    (run : Core.Run (A64.Step codeL (Shared.Perm.top 64)) (A64.InD D2) l l') :
+    (run : Core.Run (A64.Step codeL (Machine.Perm.top 64)) (A64.InD D2) l l') :
     l' = (l.writeReg64 (.gpr 0#5) (l.readReg64 (.gpr 0#5) + 9#64)).setPC 0x1008#64 := by
   have h1 := step_add_x0 (c := codeL) hrun (hpc ▸ fetchL_1020)
   have hD0 : A64.InD D2 l := ⟨by rw [hpc]; decide, hrun⟩
@@ -426,7 +426,7 @@ private theorem f2_matchL {l l' : Arm64.State}
 private theorem f2_runR {r : Arm64.State}
     (hrun : r.status = .Running) (hpc : r.pc = 0x1020#64)
     (hlr : r.readReg64 (.gpr 30#5) = 0x1008#64) :
-    Core.Run (A64.Step codeR (Shared.Perm.top 64)) (A64.InD D2) r
+    Core.Run (A64.Step codeR (Machine.Perm.top 64)) (A64.InD D2) r
       ((r.writeReg64 (.gpr 0#5) (r.readReg64 (.gpr 0#5) + 9#64)).setPC 0x1008#64) := by
   have h1 := step_add_x0 (c := codeR) hrun (hpc ▸ fetchR_1020)
   have hD0 : A64.InD D2 r := ⟨by rw [hpc]; decide, hrun⟩
@@ -465,23 +465,23 @@ def gs : List (Seg a64CodeMach () codeL codeR Z) := [seg1, seg2]
 /-! ## Whole-program trace of `codeL` (safety, termination, CFI, entry, miss) -/
 
 private theorem trace_exec {s0 : Arm64.State} (hrun : s0.status = .Running) (hpc : s0.pc = 0x1000#64) :
-    A64.Exec codeL (Shared.Perm.top 64) P (fun s => s.pc = 0x1030#64) s0 := by
+    A64.Exec codeL (Machine.Perm.top 64) P (fun s => s.pc = 0x1030#64) s0 := by
   have stepR : ∀ {u v : Arm64.State} {Q : Arm64.State → Prop},
-      A64.InD P u → A64.Step codeL (Shared.Perm.top 64) u v →
-      Core.Reach (A64.Step codeL (Shared.Perm.top 64)) (A64.InD P) Q v →
-      Core.Reach (A64.Step codeL (Shared.Perm.top 64)) (A64.InD P) Q u :=
+      A64.InD P u → A64.Step codeL (Machine.Perm.top 64) u v →
+      Core.Reach (A64.Step codeL (Machine.Perm.top 64)) (A64.InD P) Q v →
+      Core.Reach (A64.Step codeL (Machine.Perm.top 64)) (A64.InD P) Q u :=
     fun hIn hs hk => .step hIn ⟨_, hs⟩ (fun _ h => a64_step_det codeL_lowered hIn h hs ▸ hk)
-  have h1 : A64.Step codeL (Shared.Perm.top 64) s0 ((s0.writeReg64 (.gpr 30#5) 0x1004#64).setPC 0x1010#64) := by
+  have h1 : A64.Step codeL (Machine.Perm.top 64) s0 ((s0.writeReg64 (.gpr 30#5) 0x1004#64).setPC 0x1010#64) := by
     have := step_bl (c := codeL) (off := 0x10#64) hrun (hpc ▸ fetchL_1000)
     simpa [hpc] using this
   let s1 := (s0.writeReg64 (.gpr 30#5) 0x1004#64).setPC 0x1010#64
   have hr1 : s1.status = .Running := hrun
-  have h2 : A64.Step codeL (Shared.Perm.top 64) s1 ((s1.writeReg64 (.gpr 0#5) (s1.readReg64 (.gpr 0#5) + 1#64)).setPC 0x1014#64) := by
+  have h2 : A64.Step codeL (Machine.Perm.top 64) s1 ((s1.writeReg64 (.gpr 0#5) (s1.readReg64 (.gpr 0#5) + 1#64)).setPC 0x1014#64) := by
     have := step_add_x0 (c := codeL) (k := 1#12) hr1 (by simp [s1, Arm64.State.setPC, fetchL_1010])
     simpa [s1, Arm64.State.setPC] using this
   let s2 := (s1.writeReg64 (.gpr 0#5) (s1.readReg64 (.gpr 0#5) + 1#64)).setPC 0x1014#64
   have hr2 : s2.status = .Running := hr1
-  have h3 : A64.Step codeL (Shared.Perm.top 64) s2 ((s2.writeReg64 (.gpr 0#5) (s2.readReg64 (.gpr 0#5) + 2#64)).setPC 0x1018#64) := by
+  have h3 : A64.Step codeL (Machine.Perm.top 64) s2 ((s2.writeReg64 (.gpr 0#5) (s2.readReg64 (.gpr 0#5) + 2#64)).setPC 0x1018#64) := by
     have := step_add_x0 (c := codeL) (k := 2#12) hr2 (by simp [s2, Arm64.State.setPC, fetchL_1014])
     simpa [s2, Arm64.State.setPC] using this
   let s3 := (s2.writeReg64 (.gpr 0#5) (s2.readReg64 (.gpr 0#5) + 2#64)).setPC 0x1018#64
@@ -489,22 +489,22 @@ private theorem trace_exec {s0 : Arm64.State} (hrun : s0.status = .Running) (hpc
   have hlr3 : s3.readReg64 (.gpr 30#5) = 0x1004#64 := by
     simp [s3, s2, s1, Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.readReg64,
       Arm64.RegFile.write, Arm64.RegFile.read]
-  have h4 : A64.Step codeL (Shared.Perm.top 64) s3 (s3.setPC 0x1004#64) := by
+  have h4 : A64.Step codeL (Machine.Perm.top 64) s3 (s3.setPC 0x1004#64) := by
     have := step_ret_lr (c := codeL) hr3 (by simp [s3, Arm64.State.setPC, fetchL_1018])
     simpa [hlr3] using this
   let s4 := s3.setPC 0x1004#64
   have hr4 : s4.status = .Running := hr3
-  have h5 : A64.Step codeL (Shared.Perm.top 64) s4 ((s4.writeReg64 (.gpr 30#5) 0x1008#64).setPC 0x1020#64) := by
+  have h5 : A64.Step codeL (Machine.Perm.top 64) s4 ((s4.writeReg64 (.gpr 30#5) 0x1008#64).setPC 0x1020#64) := by
     have := step_bl (c := codeL) (off := 0x1c#64) hr4 (by simp [s4, Arm64.State.setPC, fetchL_1004])
     simpa [s4, Arm64.State.setPC] using this
   let s5 := (s4.writeReg64 (.gpr 30#5) 0x1008#64).setPC 0x1020#64
   have hr5 : s5.status = .Running := hr4
-  have h6 : A64.Step codeL (Shared.Perm.top 64) s5 ((s5.writeReg64 (.gpr 0#5) (s5.readReg64 (.gpr 0#5) + 4#64)).setPC 0x1024#64) := by
+  have h6 : A64.Step codeL (Machine.Perm.top 64) s5 ((s5.writeReg64 (.gpr 0#5) (s5.readReg64 (.gpr 0#5) + 4#64)).setPC 0x1024#64) := by
     have := step_add_x0 (c := codeL) (k := 4#12) hr5 (by simp [s5, Arm64.State.setPC, fetchL_1020])
     simpa [s5, Arm64.State.setPC] using this
   let s6 := (s5.writeReg64 (.gpr 0#5) (s5.readReg64 (.gpr 0#5) + 4#64)).setPC 0x1024#64
   have hr6 : s6.status = .Running := hr5
-  have h7 : A64.Step codeL (Shared.Perm.top 64) s6 ((s6.writeReg64 (.gpr 0#5) (s6.readReg64 (.gpr 0#5) + 5#64)).setPC 0x1028#64) := by
+  have h7 : A64.Step codeL (Machine.Perm.top 64) s6 ((s6.writeReg64 (.gpr 0#5) (s6.readReg64 (.gpr 0#5) + 5#64)).setPC 0x1028#64) := by
     have := step_add_x0 (c := codeL) (k := 5#12) hr6 (by simp [s6, Arm64.State.setPC, fetchL_1024])
     simpa [s6, Arm64.State.setPC] using this
   let s7 := (s6.writeReg64 (.gpr 0#5) (s6.readReg64 (.gpr 0#5) + 5#64)).setPC 0x1028#64
@@ -512,17 +512,17 @@ private theorem trace_exec {s0 : Arm64.State} (hrun : s0.status = .Running) (hpc
   have hlr7 : s7.readReg64 (.gpr 30#5) = 0x1008#64 := by
     simp [s7, s6, s5, Arm64.State.setPC, Arm64.State.writeReg64, Arm64.State.readReg64,
       Arm64.RegFile.write, Arm64.RegFile.read]
-  have h8 : A64.Step codeL (Shared.Perm.top 64) s7 (s7.setPC 0x1008#64) := by
+  have h8 : A64.Step codeL (Machine.Perm.top 64) s7 (s7.setPC 0x1008#64) := by
     have := step_ret_lr (c := codeL) hr7 (by simp [s7, Arm64.State.setPC, fetchL_1028])
     simpa [hlr7] using this
   let s8 := s7.setPC 0x1008#64
   have hr8 : s8.status = .Running := hr7
-  have h9 : A64.Step codeL (Shared.Perm.top 64) s8 ((s8.writeReg64 (.gpr 0#5) (s8.readReg64 (.gpr 0#5) + 10#64)).setPC 0x100c#64) := by
+  have h9 : A64.Step codeL (Machine.Perm.top 64) s8 ((s8.writeReg64 (.gpr 0#5) (s8.readReg64 (.gpr 0#5) + 10#64)).setPC 0x100c#64) := by
     have := step_add_x0 (c := codeL) (k := 10#12) hr8 (by simp [s8, Arm64.State.setPC, fetchL_1008])
     simpa [s8, Arm64.State.setPC] using this
   let s9 := (s8.writeReg64 (.gpr 0#5) (s8.readReg64 (.gpr 0#5) + 10#64)).setPC 0x100c#64
   have hr9 : s9.status = .Running := hr8
-  have h10 : A64.Step codeL (Shared.Perm.top 64) s9 (s9.setPC 0x1030#64) := by
+  have h10 : A64.Step codeL (Machine.Perm.top 64) s9 (s9.setPC 0x1030#64) := by
     have := step_b (c := codeL) (off := 0x24#64) hr9 (by simp [s9, Arm64.State.setPC, fetchL_100c])
     simpa [s9, Arm64.State.setPC] using this
   refine stepR ⟨by rw [hpc]; decide, hrun⟩ h1
@@ -548,7 +548,7 @@ private def TraceInv (s : Arm64.State) : Prop :=
   (s.pc = 0x1030#64)
 
 private theorem traceInv_step {u v : Arm64.State} (hu : TraceInv u) (hIn : A64.InD P u)
-    (hs : A64.Step codeL (Shared.Perm.top 64) u v) : TraceInv v := by
+    (hs : A64.Step codeL (Machine.Perm.top 64) u v) : TraceInv v := by
   have hrun := hIn.2
   rcases hu with hpc | ⟨hpc | hpc | hpc, hlr⟩ | hpc | ⟨hpc | hpc | hpc, hlr⟩ | hpc | hpc | hpc
   · have h := a64_step_det codeL_lowered hIn hs (step_bl hrun (hpc ▸ fetchL_1000)); subst h
@@ -666,7 +666,7 @@ private theorem no_mem_events_shared {s : Arm64.State} {i : Arm64.Instr} {ops : 
 theorem a64_multi_refine {s0 r0 : Arm64.State}
     (hrun : s0.status = .Running) (hpc : s0.pc = 0x1000#64)
     (ag0 : AgM A64.Lower.isa Z s0 r0) :
-    Core.TotalRefine (A64.Step codeL (Shared.Perm.top 64)) (A64.Step codeR (Shared.Perm.top 64))
+    Core.TotalRefine (A64.Step codeL (Machine.Perm.top 64)) (A64.Step codeR (Machine.Perm.top 64))
       (A64.InD P) (A64.InD P) (InvMM a64CodeMach () codeL codeR P s0 Z gs) s0 r0 := by
   have ⟨hsafe, hterm⟩ := NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.safe_term_of_exec codeL_lowered (trace_exec hrun hpc)
   refine NoCompiler.ISA.AArch64.Rel.Replacement.MultiRegion.refineMM_step codeL_lowered codeR_lowered ?_ ?_ ?_ ag0 hsafe hterm ?_ ?_ ?_
@@ -676,13 +676,13 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
     rcases hg with rfl | rfl <;> rcases hh with rfl | rfl
     · exact .inl rfl
     · exact .inr fun pc h1 h2 => by
-        change Shared.Dom.mem [(0x1010#64, 16)] pc at h1
-        change Shared.Dom.mem [(0x1020#64, 16)] pc at h2
+        change Machine.Dom.mem [(0x1010#64, 16)] pc at h1
+        change Machine.Dom.mem [(0x1020#64, 16)] pc at h2
         rw [mem_range_iff (by decide)] at h1 h2
         simp only [BitVec.toNat_ofNat] at h1 h2; omega
     · exact .inr fun pc h1 h2 => by
-        change Shared.Dom.mem [(0x1020#64, 16)] pc at h1
-        change Shared.Dom.mem [(0x1010#64, 16)] pc at h2
+        change Machine.Dom.mem [(0x1020#64, 16)] pc at h1
+        change Machine.Dom.mem [(0x1010#64, 16)] pc at h2
         rw [mem_range_iff (by decide)] at h1 h2
         simp only [BitVec.toNat_ofNat] at h1 h2; omega
     · exact .inl rfl
@@ -693,8 +693,8 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
       have hlt : k < 16 := match Nat.lt_or_ge k 16 with
         | .inl h => h
         | .inr hge => False.elim <| hout <| by
-            change Shared.Dom.mem [(0x1010#64, 16), (0x1020#64, 16)] (0x1000#64 + BitVec.ofNat 64 k)
-            simp only [Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+            change Machine.Dom.mem [(0x1010#64, 16), (0x1020#64, 16)] (0x1000#64 + BitVec.ofNat 64 k)
+            simp only [Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
               decide_eq_true_eq]
             by_cases h32 : k < 32
             · left
@@ -710,7 +710,7 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
           A64.instrAt codeR (0x1000#64 + BitVec.ofNat 64 j)) = true := by decide +kernel
       exact beq_iff_eq.mp (List.all_eq_true.mp hall k (List.mem_range.mpr hlt))
     · have hge : 48 ≤ (pc - 0x1000#64).toNat := by
-        simp only [P, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
+        simp only [P, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false,
           decide_eq_true_eq] at hP
         omega
       have hLnone : A64.instrAt codeL pc = none := by
@@ -732,12 +732,12 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
     intro g hg pc hD
     simp only [gs, List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl
-    · change Shared.Dom.mem [(0x1010#64, 16)] pc at hD
-      change Shared.Dom.mem [(0x1000#64, 48)] pc
+    · change Machine.Dom.mem [(0x1010#64, 16)] pc at hD
+      change Machine.Dom.mem [(0x1000#64, 48)] pc
       rw [mem_range_iff (by decide)] at hD ⊢
       simp only [BitVec.toNat_ofNat] at hD ⊢; omega
-    · change Shared.Dom.mem [(0x1020#64, 16)] pc at hD
-      change Shared.Dom.mem [(0x1000#64, 48)] pc
+    · change Machine.Dom.mem [(0x1020#64, 16)] pc at hD
+      change Machine.Dom.mem [(0x1000#64, 48)] pc
       rw [mem_range_iff (by decide)] at hD ⊢
       simp only [BitVec.toNat_ofNat] at hD ⊢; omega
   · -- `CfiHyps`: only entries `0x1010` (`seg1`) and `0x1020` (`seg2`) are entered from outside
@@ -748,7 +748,7 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
         fun s s' hr hIn hout hs _ hinD => ?_⟩
       have ht := traceInv_reached hpc hr
       have hs' := (step_iff_a64Step codeL_lowered hIn).mp hs
-      have hp' : Shared.Dom.mem [(0x1010#64, 16)] s'.pc := hinD
+      have hp' : Machine.Dom.mem [(0x1010#64, 16)] s'.pc := hinD
       rcases ht with h | ⟨h | h | h, _⟩ | h | ⟨h | h | h, hlr⟩ | h | h | h
       · have hEq := a64_step_det codeL_lowered hIn hs' (step_bl hIn.2 (h ▸ fetchL_1000)); subst hEq
         change ((s.writeReg64 (.gpr 30#5) (s.pc + 4#64)).setPC (s.pc + 0x10#64)).pc = 0x1010#64
@@ -773,7 +773,7 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
         fun s s' hr hIn hout hs _ hinD => ?_⟩
       have ht := traceInv_reached hpc hr
       have hs' := (step_iff_a64Step codeL_lowered hIn).mp hs
-      have hp' : Shared.Dom.mem [(0x1020#64, 16)] s'.pc := hinD
+      have hp' : Machine.Dom.mem [(0x1020#64, 16)] s'.pc := hinD
       rcases ht with h | ⟨h | h | h, hlr⟩ | h | ⟨h | h | h, _⟩ | h | h | h
       · have hEq := a64_step_det codeL_lowered hIn hs' (step_bl hIn.2 (h ▸ fetchL_1000)); subst hEq
         simp [h, Arm64.State.setPC] at hp'; exact absurd hp' (by decide)
@@ -817,11 +817,11 @@ theorem a64_multi_refine {s0 r0 : Arm64.State}
 theorem a64_multi_agree {s0 r0 s' r' : Arm64.State}
     (hrun : s0.status = .Running) (hpc : s0.pc = 0x1000#64)
     (ag0 : AgM A64.Lower.isa Z s0 r0)
-    (runL : Core.Run (A64.Step codeL (Shared.Perm.top 64)) (A64.InD P) s0 s')
-    (runR : Core.Run (A64.Step codeR (Shared.Perm.top 64)) (A64.InD P) r0 r') :
+    (runL : Core.Run (A64.Step codeL (Machine.Perm.top 64)) (A64.InD P) s0 s')
+    (runR : Core.Run (A64.Step codeR (Machine.Perm.top 64)) (A64.InD P) r0 r') :
     AgM A64.Lower.isa Z s' r' := by
   have ⟨l', runL', hinv⟩ := (a64_multi_refine hrun hpc ag0).1 r' runR
-  have hdet : Core.Det (A64.Step codeL (Shared.Perm.top 64)) (A64.InD P) :=
+  have hdet : Core.Det (A64.Step codeL (Machine.Perm.top 64)) (A64.InD P) :=
     fun _ _ _ hIn h1 h2 => a64_step_det codeL_lowered hIn h1 h2
   have heq : l' = s' := Core.Run.det hdet runL' runL
   exact heq ▸ hinv.2.1

@@ -24,7 +24,7 @@ def AboveEq (K : Nat) (m1 m2 : Word → Byte) : Prop := ∀ y : Word, K ≤ y.to
 
 theorem readLE_above {K : Nat} {m1 m2 : Word → Byte} (hm : AboveEq K m1 m2) {a : Word} {n : Nat}
     (h1 : K ≤ a.toNat) (h2 : a.toNat + n ≤ 2 ^ 64) : readLE m1 a n = readLE m2 a n :=
-  Shared.readLE_congr fun i hi => hm _ (by
+  Machine.readLE_congr fun i hi => hm _ (by
     rw [BitVec.toNat_add, BitVec.toNat_ofNat]
     have : i % 2 ^ 64 = i := Nat.mod_eq_of_lt (by omega)
     rw [this, Nat.mod_eq_of_lt (by omega)]

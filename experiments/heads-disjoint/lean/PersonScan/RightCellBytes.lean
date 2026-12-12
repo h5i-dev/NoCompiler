@@ -5,7 +5,7 @@ import PersonScan.RightPairBranch
 existing pair finish (`finish_pair_progress`) with the requant arguments of
 `RightCellArgs`. -/
 namespace Person.Fast.RightCellReplay
-open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Gen
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen
 open Person.ConvFinal (cRcF)
 open Person.ConvHot (Drc)
 
@@ -17,7 +17,7 @@ def A0 (f : State) : Word :=
 def rq0 (f : State) : Word :=
   Person.RqContract.u 110 (A0 f) (multET.W (envOf f)) (shiftET.W (envOf f))
 def byte0 (f : State) : Word := finW (rq0 f) (f.reg 25) (f.reg 27) (f.reg 9)
-def mem1 (f : State) : Word → Byte := Shared.writeLE f.mem (f.reg 23 - 1) (byte0 f).toNat 1
+def mem1 (f : State) : Word → Byte := Machine.writeLE f.mem (f.reg 23 - 1) (byte0 f).toNat 1
 def carry (f : State) : Word := carryT.W (envOf f)
 def biasO (f : State) : Word :=
   loadVal .lw (mem1 f) (evalR .add (loadVal .ld (mem1 f) (evalR .add (f.reg 2) 96)) 0)
@@ -77,12 +77,12 @@ private theorem requant_carried' {s u : State} (h : RequantPost s u)
   | some _ => simp [found] at absent
 
 private theorem byte_at (m : Word → Byte) (a : Word) (v : Nat) :
-    Shared.writeLE m a v 1 a = BitVec.ofNat 8 v := by
-  simp [Shared.writeLE]
+    Machine.writeLE m a v 1 a = BitVec.ofNat 8 v := by
+  simp [Machine.writeLE]
 
 private theorem byte_other {m : Word → Byte} {a x : Word} {v : Nat} (h : x ≠ a) :
-    Shared.writeLE m a v 1 x = m x := by
-  apply Shared.writeLE_other
+    Machine.writeLE m a v 1 x = m x := by
+  apply Machine.writeLE_other
   bv_omega
 
 def PairBytes (f u : State) : Prop :=

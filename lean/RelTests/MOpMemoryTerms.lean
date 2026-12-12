@@ -34,7 +34,7 @@ private def edge : Tm := .lit 0xfffffffe
 example : ((loadTerm resolveRead ⟨2, 2, true⟩ (.mvar 0) edge).map fun t =>
     (t.W env32).setWidth 32) = some (0xffff8034 : BitVec 32) := by decide +kernel
 
-example : Shared.loadVal mem32 ⟨2, 2, true⟩ (0xfffffffe : BitVec 32) = 0xffff8034 :=
+example : Machine.loadVal mem32 ⟨2, 2, true⟩ (0xfffffffe : BitVec 32) = 0xffff8034 :=
   by decide +kernel
 
 

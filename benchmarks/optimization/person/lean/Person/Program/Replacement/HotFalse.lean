@@ -51,12 +51,12 @@ theorem steps_of_run {σ : Type} {S : σ → σ → Prop} {D1 D2 : σ → Prop} 
   | step hin st _ ih => exact .step (hsub _ hin) st ih
 
 theorem di_dc (x : Word) (h : DI.mem x) : Dc.mem x := by
-  simp only [DI, Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+  simp only [DI, Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
     decide_eq_true_eq] at h ⊢
   right; rcases h with h | h | h <;> bv_omega
 
 theorem da_dc (x : Word) (h : DA.mem x) : Dc.mem x := by
-  simp only [DA, Dc, Shared.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+  simp only [DA, Dc, Machine.Dom.mem, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
     decide_eq_true_eq] at h ⊢
   left; exact h
 

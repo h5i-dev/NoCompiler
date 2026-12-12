@@ -8,7 +8,7 @@ A fill writes the low `w` bytes of a value `v` again and again: byte `j` of `d[0
 register holding `v` keeps its cells across the loop (`Cells.ok_periodic`).
 -/
 namespace NoCompiler.Typed.Track
-open NoCompiler NoCompiler.Typed.Bytes
+open NoCompiler NoCompiler.Machine.Bytes
 
 /-- The pattern of a fill with the low `w` bytes of `v`. -/
 def fillPat (v : Word) (w : Nat) : Nat → Byte := fun j => byte v (j % w)

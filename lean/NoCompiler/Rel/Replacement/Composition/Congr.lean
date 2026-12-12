@@ -1,7 +1,7 @@
-import NoCompiler.Shared.MOp
+import NoCompiler.Machine.Lowering
 
 /-!
-One congruence theorem for every ISA, over the shared micro-operations (`Shared.MOp.run`;
+One congruence theorem for every ISA, over the shared micro-operations (`Machine.MOp.run`;
 docs/specification/replacement.md, review item 6): two machine states that agree on some registers,
 some flags, the pc, the ISA-local state and memory outside a set `Z`, run through the same lowered
 instruction, end agreeing on a computed set, with the same accesses — provided the run reads no
@@ -22,7 +22,7 @@ byte of `Z`.
   `OpSem` would lift this.
 -/
 namespace NoCompiler.Rel.Replacement
-open NoCompiler.Shared
+open NoCompiler.Machine
 
 variable {w : Nat} {R X A : Type} [DecidableEq R]
 
