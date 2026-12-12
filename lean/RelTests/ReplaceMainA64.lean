@@ -1,7 +1,6 @@
 import NoCompiler.ISA.AArch64.Typed.Checker.Soundness.Prog
 import NoCompiler.ISA.AArch64.Rel.Replacement.Context
 import RelTests.ReplaceMainA64Fixture
-open NoCompiler.ISA.RV64.Rel
 
 /-!
 Whole-program AArch64 replacement using the shared context simulation. The two checked

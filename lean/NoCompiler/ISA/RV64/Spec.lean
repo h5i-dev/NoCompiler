@@ -1,5 +1,6 @@
 import NoCompiler.ISA.RV64.Adequacy
 import NoCompiler.ISA.RV64.Rel.Composition.CallProof
+import NoCompiler.Machine.Abi64
 
 /-
 Function specifications (docs/specification/memory-safety.md).
