@@ -345,12 +345,6 @@ def sigBounds0 (σ : Typed.Sig) : List Tm :=
       (((List.range 64).find? fun j => sigEntails σ (lt j)).map lt).toList ++
       sigSBounds σ r.val
 
-/-- A signature expression as a term over the entry registers (its variables bound by `in`). -/
-def iexprTm (σ : Typed.Sig) (e : Logic.IExpr) : Option Tm := do
-  let ts ← e.terms.mapM fun (k, v) => do
-    let r ← (σ.inRegs.find? fun q => q.2 == Logic.IExpr.var v).map (·.1)
-    pure (Tm.rop .mul (.lit (BitVec.ofInt 64 k)) (.var r.val))
-  pure (ts.foldl (fun acc t => .rop .add acc t) (.lit (BitVec.ofInt 64 e.const)))
 
 /-- For each unguarded byte capability of the signature, written over the entry registers: it
     does not wrap, and it misses the stack (`len = 0 ∨ base + len − 1 < sp − stack ∨ sp ≤ base`). -/
