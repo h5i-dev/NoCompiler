@@ -7,7 +7,7 @@ the same memory (`swap_eq`): what a list of such stores leaves at an address dep
 cells it holds (`run_at`). Generic over the memory's address and value types.
 -/
 
-namespace Person.ConvSwap
+namespace Person.Conv.Arithmetic.Swap
 
 variable {α β : Type} [DecidableEq α]
 
@@ -89,4 +89,4 @@ theorem swap_eq (P D : Nat) (hD : D % 2 = 0) (cell : Nat × Nat → α) (val : N
   run_same cell val hmem
     (fun c hc c' hc' => hcell c ((hmem c).mp hc) c' ((hmem c').mp hc')) M
 
-end Person.ConvSwap
+end Person.Conv.Arithmetic.Swap

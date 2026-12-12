@@ -5,7 +5,7 @@ open NoCompiler.ISA.RV64.Rel
 
 namespace Person.Program.Replacement.OneShot.Sp
 open NoCompiler NoCompiler.Rel NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.Orig (getL imgL)
+open Person.Program.Original (getL imgL)
 
 private noncomputable abbrev check := spAlignOk (fetchG getL 0x8341c)
 
@@ -30,7 +30,7 @@ theorem callSites_in_callers :
     Person.Generated.Scan.Hyps.callSites.all (fun pc => decide (callerPc pc)) = true := by decide +kernel
 
 theorem checked (pc : Word) (h : callerPc pc) : spAlignOk imgL.fetch pc = true := by
-  rw [Person.Orig.fetchL]
+  rw [Person.Program.Original.fetchL]
   rcases h with ⟨h, ha⟩ | ⟨h, ha⟩ | ⟨h, ha⟩ | ⟨h, ha⟩
   · exact scan4_region (len := 0x740) conv_int_scan (by decide) _ (dom_mem_single.mpr h) ha
   · exact scan4_region (len := 0x79c) conv_i8_scan (by decide) _ (dom_mem_single.mpr h) ha

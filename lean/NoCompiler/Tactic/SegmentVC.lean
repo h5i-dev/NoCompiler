@@ -4,6 +4,7 @@ import NoCompiler.Rel.Symbolic.HandGoal
 
 namespace NoCompiler.Rel.VC
 open Lean Meta Elab Tactic
+open NoCompiler.ISA.RV64.Rel
 
 deriving instance ToExpr for ROp
 deriving instance ToExpr for RWOp

@@ -6,7 +6,7 @@ open NoCompiler.ISA.RV64.Rel
 to select the successful left loop head. -/
 namespace Person.Fast.LeftTypedHead
 open NoCompiler NoCompiler.Rel NoCompiler.Machine NoCompiler.Typed
-open Person.ConvCandPre (σL)
+open Person.Conv.FastPath.CandidatePre (σL)
 
 private def outputShapeCap : Cap := σL.entryCaps[9]'(by decide)
 
@@ -45,12 +45,12 @@ private theorem output_shape {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     (pre : σL.Pre T ι F s) :
     Person.ConvGuard.oshP s = BitVec.ofInt 64 (ι 9) := by
   obtain ⟨regs, _, values, _⟩ := pre
-  have slot := values _ Person.ConvCandPre.cSA_mem
-  rw [Person.ConvCandPre.cSA_eq] at slot
+  have slot := values _ Person.Conv.FastPath.CandidatePre.cSA_mem
+  rw [Person.Conv.FastPath.CandidatePre.cSA_eq] at slot
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at slot
   obtain ⟨_, _, _, ⟨_, pointer⟩, _⟩ := slot
   have sp := word_of_hasInt (regs (2, ⟨0, [(1, 7)]⟩)
-    (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have addr : BitVec.ofInt 64 (ι 7 + 8) = s.reg 2 + 8 := by
     rw [sp, BitVec.ofInt_add]
     rfl
@@ -77,14 +77,14 @@ theorem shape_no_wrap {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     omega
   have input : s.reg 13 = BitVec.ofInt 64 (ι 3) :=
     word_of_hasInt (pre.1 (13, ⟨0, [(1, 3)]⟩)
-      (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+      (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have filter : s.reg 15 = BitVec.ofInt 64 (ι 5) :=
     word_of_hasInt (pre.1 (15, ⟨0, [(1, 5)]⟩)
-      (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+      (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   rw [output_shape pre, input, filter]
   exact ⟨bounds (List.getElem_mem _) outputShapeCap_eq,
-    bounds (List.getElem_mem _) Person.ConvCandPre.c3_eq,
-    bounds (List.getElem_mem _) Person.ConvCandPre.c5_eq⟩
+    bounds (List.getElem_mem _) Person.Conv.FastPath.CandidatePre.c3_eq,
+    bounds (List.getElem_mem _) Person.Conv.FastPath.CandidatePre.c5_eq⟩
 
 /-- The checked prelude preserves all three shape structures read by the
 original cell. The original typed frame already excludes these bytes. -/
@@ -95,7 +95,7 @@ theorem shape_bytes_outside {s : State} {T : TokEnv} {ι : Val} {F : TokFp}
     ¬ (Spec.stackRegion s 352).mem (s.reg 15 + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
   have out := output_shape pre
   have stack := pre.2.2.2.2.1
-  rw [Person.ConvCandPre.stackL] at stack
+  rw [Person.Conv.FastPath.CandidatePre.stackL] at stack
   have args := FirstCellInputs.argument_bytes_outside pre stack off i
   rw [out]
   exact ⟨stack outputShapeCap (List.getElem_mem _) _ (shapeByte outputShapeCap_eq fits),
@@ -165,10 +165,10 @@ theorem shape_bytes_outside_output {s : State} {T : TokEnv} {ι : Val} {F : TokF
     ¬ output.mem (s.reg 15 + BitVec.ofNat 64 j) := by
   have input : s.reg 13 = BitVec.ofInt 64 (ι 3) :=
     word_of_hasInt (pre.1 (13, ⟨0, [(1, 3)]⟩)
-      (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+      (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have filter : s.reg 15 = BitVec.ofInt 64 (ι 5) :=
     word_of_hasInt (pre.1 (15, ⟨0, [(1, 5)]⟩)
-      (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+      (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have atByte {cap : Cap} {base : Nat} {fields}
       (eq : cap = { guard := .tt, kind := .bytes ⟨⟨0, [(1, base)]⟩, ⟨24, []⟩, .ro, false, fields⟩ }) :
       cap.fp ι F (BitVec.ofInt 64 (ι base) + BitVec.ofNat 64 j) := by
@@ -179,9 +179,9 @@ theorem shape_bytes_outside_output {s : State} {T : TokEnv} {ι : Val} {F : TokF
   exact ⟨OutputCapability.output_separate_from_source pre (i := 9) (by decide) (by decide)
       (atByte outputShapeCap_eq),
     OutputCapability.output_separate_from_source pre (i := 3) (by decide) (by decide)
-      (atByte Person.ConvCandPre.c3_eq),
+      (atByte Person.Conv.FastPath.CandidatePre.c3_eq),
     OutputCapability.output_separate_from_source pre (i := 5) (by decide) (by decide)
-      (atByte Person.ConvCandPre.c5_eq)⟩
+      (atByte Person.Conv.FastPath.CandidatePre.c5_eq)⟩
 
 /-- The two modular distances give the output/descriptor frame in
 both address orders and at the address-space boundary. -/
@@ -223,26 +223,26 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
     (T : TokEnv)
     (entry : Entry Person.ConvHot.Drc Person.ConvHot.ec s)
     (pre : σL.Pre T ι F s) (guard : Person.ConvGuard.Guard s)
-    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
+    (run : Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
       (inDom Person.ConvHot.Drc) n s finish) :
     ∃ u m, ((u.pc = 0x8d69c ∧
-        ∀ w : Nat → Word, Person.ConvCert.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
+        ∀ w : Nat → Word, Person.Generated.Replay.Certificate.replayCert.R.left.rank.eval (Rel.regN u) u.mem w = 0) ∧
       (∀ x, ¬ (Spec.stackRegion s 352).mem x → u.mem x = s.mem x) ∧ Person.ConvE2E.KeptL s u ∧
         LeftSharedSlots.Holds s u ∧ LeftGuardReplay.SavedParameters s u ∧
         LeftGuardReplay.InputShapeRegisters s u ∧ LeftGuardReplay.SavedShape s u ∧
         LeftGuardReplay.RemainingPins s u) ∧
-      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
+      Core.Steps (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
         (inDom Person.ConvHot.Drc) s u ∧
-      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.ConvFinal.cLc)
+      Core.Run.N (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf Person.Conv.FinalImage.cLc)
         (inDom Person.ConvHot.Drc) m u finish ∧ m < n := by
   have output := output_shape pre
   have preSaved := pre
   obtain ⟨regs, _, _, _, stack, _⟩ := pre
   have input := word_of_hasInt (regs (13, ⟨0, [(1, 3)]⟩)
-    (by rw [Person.ConvCandPre.inRegs_eq]; decide))
+    (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
   have filter := word_of_hasInt (regs (15, ⟨0, [(1, 5)]⟩)
-    (by rw [Person.ConvCandPre.inRegs_eq]; decide))
-  rw [Person.ConvCandPre.stackL] at stack
+    (by rw [Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide))
+  rw [Person.Conv.FastPath.CandidatePre.stackL] at stack
   apply LeftGuardReplay.guarded_rank_zero entry.pc entry.live entry.retAligned guard _ run
   intro base width h i hi
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, h⟩ | ⟨k, hk, rfl⟩
@@ -257,12 +257,12 @@ theorem typed_guarded_rank_zero {s finish : State} {n : Nat} {ι : Val} {F : Tok
       rw [filter]
       rcases (show k = 4#64 ∨ k = 8#64 ∨ k = 12#64 ∨ k = 16#64 by simpa using hk) with
         rfl | rfl | rfl | rfl
-      all_goals exact stack _ (List.getElem_mem _) _ (shapeByte Person.ConvCandPre.c5_eq (by omega))
+      all_goals exact stack _ (List.getElem_mem _) _ (shapeByte Person.Conv.FastPath.CandidatePre.c5_eq (by omega))
     · change ¬ (Spec.stackRegion s 352).mem (s.reg 13 + k + BitVec.ofNat 64 i)
       rw [input]
       rcases (show k = 4#64 ∨ k = 8#64 ∨ k = 12#64 ∨ k = 16#64 by simpa using hk) with
         rfl | rfl | rfl | rfl
-      all_goals exact stack _ (List.getElem_mem _) _ (shapeByte Person.ConvCandPre.c3_eq (by omega))
+      all_goals exact stack _ (List.getElem_mem _) _ (shapeByte Person.Conv.FastPath.CandidatePre.c3_eq (by omega))
   · have check : LeftGuardReplay.parameterReads.all (fun q => q.1.toNat + q.2 ≤ 48) = true := by decide
     have width : k.toNat + width ≤ 48 := of_decide_eq_true (List.all_eq_true.mp check _ hk)
     have apart := (FirstCellInputs.argument_bytes_outside preSaved stack k.toNat i).1 (by omega)

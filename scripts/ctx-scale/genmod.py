@@ -28,7 +28,7 @@ def allp(ks, f):
     m = len(ks) // 2
     return f"⟨{f(ks[m])}, {allp(ks[:m], f)}, {allp(ks[m+1:], f)}⟩"
 M = (S + per - 1) // per
-hdr = "set_option maxRecDepth 1000000\nnamespace Big\nopen NoCompiler.Shared NoCompiler.Core NoCompiler.Rel.Replace RelTests.CtxScale\n"
+hdr = "set_option maxRecDepth 1000000\nnamespace Big\nopen NoCompiler.Machine NoCompiler.Core NoCompiler.Rel.Replacement RelTests.CtxScale\n"
 for j in range(M):
     L = ["import RelTests.CtxScale.Toy", hdr]
     for k in range(j*per, min(S, (j+1)*per)):

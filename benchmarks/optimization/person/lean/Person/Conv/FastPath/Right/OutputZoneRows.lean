@@ -4,7 +4,7 @@ import Person.Conv.Arithmetic.OutputGaps
 
 /-! Replacement rows for the two right-cell frame queries. The input
 facts express nonwrapping, disjoint output and stack intervals. -/
-namespace Person.ConvNest.OutputZoneRows
+namespace Person.Conv.FastPath.Right.OutputZoneRows
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 
 private def spT : Tm := .var 2
@@ -241,7 +241,7 @@ theorem cells_outside_of_gaps {ρ : Env}
   simp only [NLemma.leT_B, Tm.W_var, Tm.W_rop, Tm.W_lit, evalR] at room length
   change decide (2384 ≤ (ρ.w 29 - ρ.w 2).toNat) = true at room
   have ⟨pixel, offset⟩ := coordinate coords
-  constructor <;> apply Person.ConvNest.OutputGaps.outside_of_gap
+  constructor <;> apply Person.Conv.Arithmetic.OutputGaps.outside_of_gap
     (of_decide_eq_true room) (of_decide_eq_true length)
   all_goals
     simp only [c0R, c1R, lT_eq, Tm.W_rop, Tm.W_var, Tm.W_lit, evalR]
@@ -275,11 +275,11 @@ theorem gap_query_keys :
 
 /-- Use the checked gap queries when the cut supplies them. The old
 certificate still has visits containing only the ordered-path facts. -/
-def visitDec := decAug legacyBridge (decTabSub (gapRows ++ visitTable) Person.LevelDec.decV)
+def visitDec := decAug legacyBridge (decTabSub (gapRows ++ visitTable) Person.Conv.FastPath.Reorder.LevelDecision.decV)
 
 theorem visitDec_sound : DecSound visitDec := by
   apply decAug_sound legacyBridge_ok
-  apply decTabSub_sound _ Person.LevelDec.decV_sound
+  apply decTabSub_sound _ Person.Conv.FastPath.Reorder.LevelDecision.decV_sound
   intro row member
   rcases List.mem_append.mp member with gap | legacy
   · exact gapRows_ok row gap
@@ -290,4 +290,4 @@ theorem visitDec_sound : DecSound visitDec := by
 #print axioms dec_sound
 #print axioms checker_accepts
 #print axioms visitDec_sound
-end Person.ConvNest.OutputZoneRows
+end Person.Conv.FastPath.Right.OutputZoneRows

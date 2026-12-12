@@ -33,14 +33,14 @@ private theorem tlsOffset {pc width raw dest off} (member : (pc, width, raw, des
   omega
 
 private theorem tlsFetch {pc width raw dest off} (member : (pc, width, raw, dest, off) ∈ tlsFields) :
-    Person.Orig.imgL.fetch pc = some (width, raw) ∧
+    Person.Program.Original.imgL.fetch pc = some (width, raw) ∧
     RV64Mixed.decodeFetched (width, raw) = some (.integer (.load .ld dest 15 off)) ∧
     ¬ Person.ConvHot.Dc.mem pc ∧ ¬ Person.ConvHot.Dq.mem pc := by
   simp only [tlsFields, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at member
   rcases member with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ |
     ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩
   all_goals
-    rw [Person.Orig.fetchL]
+    rw [Person.Program.Original.fetchL]
     decide +kernel
 
 /-- The header route checks the exact load footprint once the scan
@@ -57,12 +57,12 @@ theorem tls_field_route {OS : Type} {model : Model OS}
     (alignedLoad : aligned (ea l.cpu.integer 15 off) 8)
     {P : Perm} (left : P.le (model.permissions l.os)) (right : P.le (model.permissions r.os))
     (canRead : P.canRead (ea l.cpu.integer 15 off) 8) :
-    BoundaryRule (machine model Person.Orig.imgL chooseL)
+    BoundaryRule (machine model Person.Program.Original.imgL chooseL)
       (machine model Person.ConvHot.imgR chooseR) (SharedPhase osRel) (.current l) (.current r) := by
   obtain ⟨fetch, decode, conv, rq⟩ := tlsFetch member
   let loaded := l.cpu.integer.setReg dest (loadVal .ld l.cpu.integer.mem (ea l.cpu.integer 15 off))
   let u := {l.cpu with integer := loaded.setPc (l.cpu.integer.pc + width.bytes)}
-  have step : RV64Mixed.Step Person.Orig.imgL P l.cpu u := by
+  have step : RV64Mixed.Step Person.Program.Original.imgL P l.cpu u := by
     apply RV64Mixed.Step.exec fetch decode live canRead
     change (RV64Mixed.execInteger width (.load .ld dest 15 off) l.cpu.integer).map
       (fun s => {l.cpu with integer := s}) = some u

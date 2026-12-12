@@ -10,7 +10,7 @@ conv's 2384-byte stack window. No placement order is assumed. -/
 
 namespace Person.Fast.FilterClear
 open NoCompiler NoCompiler.Typed
-open Person.ConvCandPre (σL σB)
+open Person.Conv.FastPath.CandidatePre (σL σB)
 
 /-- At the body entry `b`: the filter's first `2 * D` bytes miss the stack window
     `[b.sp - 2288, b.sp + 96)` and do not wrap. -/
@@ -43,9 +43,9 @@ theorem filter_clear {T : TokEnv} {ι ιB : Val} {F : TokFp} {l b : State}
   have e6 := same 6 (by decide)
   have e13 := same 13 (by decide)
   have e17 := same 17 (by decide)
-  obtain ⟨d8, -, -, od2⟩ := Person.ConvCandPre.guard_iota T preL guard
+  obtain ⟨d8, -, -, od2⟩ := Person.Conv.FastPath.CandidatePre.guard_iota T preL guard
   have constraints := preL.2.1
-  simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
+  simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Constr.holds,
     Constr.eval, IExpr.eval] at constraints
   obtain ⟨-, -, -, -, -, -, -, _, _, _, _, _, _, nf, _, _⟩ := constraints
   have m := Int.mul_le_mul_of_nonneg_right od2 (show (0 : Int) ≤ ι 13 by omega)
@@ -57,21 +57,21 @@ theorem filter_clear {T : TokEnv} {ι ιB : Val} {F : TokFp} {l b : State}
       | (rw [← nf, Int.mul_comm (ι 13)]; exact m)
   obtain ⟨regs, -, valid, -⟩ := preB
   have v6 := valid _ (show σL.entryCaps[6]'(by decide) ∈ σB.entryCaps by
-    rw [Person.ConvCandPre.caps_eq]; exact List.getElem_mem _)
+    rw [Person.Conv.FastPath.CandidatePre.caps_eq]; exact List.getElem_mem _)
   rw [c6_eq] at v6
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at v6
   have v3 := valid _ (show σL.entryCaps[3]'(by decide) ∈ σB.entryCaps by
-    rw [Person.ConvCandPre.caps_eq]; exact List.getElem_mem _)
-  rw [Person.ConvCandPre.c3_eq] at v3
+    rw [Person.Conv.FastPath.CandidatePre.caps_eq]; exact List.getElem_mem _)
+  rw [Person.Conv.FastPath.CandidatePre.c3_eq] at v3
   simp [Cap.valid, Constr.holds, Constr.eval, Cap.Field.holds, IExpr.eval] at v3
   obtain ⟨a0, a24, -, -, -, -, hlo13, hhi13, hf13⟩ := v3
   have r13 := regs (13, ⟨0, [(1, 3)]⟩)
-    (by rw [Person.ConvCandPre.regs_eq, Person.ConvCandPre.inRegs_eq]; decide)
+    (by rw [Person.Conv.FastPath.CandidatePre.regs_eq, Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   have r16 := regs (16, ⟨0, [(1, 6)]⟩)
-    (by rw [Person.ConvCandPre.regs_eq, Person.ConvCandPre.inRegs_eq]; decide)
+    (by rw [Person.Conv.FastPath.CandidatePre.regs_eq, Person.Conv.FastPath.CandidatePre.inRegs_eq]; decide)
   simp [HasInt, IExpr.eval] at r13 r16
   have eD : ((Person.ConvGuard.r32 b.mem (b.reg 13 + 16)).toNat : Int) = ιB 13 :=
-    Person.ConvCandPre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
+    Person.Conv.FastPath.CandidatePre.field32 (r := 13) (by decide) r13 a0 a24 (by decide) hf13 (by omega) hhi13
   have depth : ((loadVal .lw b.mem (b.reg 13 + 16)).toNat : Int) = ι 13 := by
     rw [Person.ConvGuard.lw_eq]
     have msb : (Person.ConvGuard.r32 b.mem (b.reg 13 + 16)).msb = false :=

@@ -4,7 +4,7 @@ import NoCompiler.Deployment.RV64.Address.FileScan
 
 namespace Person.Program.Replacement.OneShot.FileTargets
 open NoCompiler.Deployment NoCompiler.Deployment.RV64
-open Person.Orig (origTree segs)
+open Person.Program.Original (origTree segs)
 open Person.Program.Replacement.OneShot.Targets (fileMatches)
 
 def target (value : Nat) : Bool :=
@@ -250,7 +250,7 @@ theorem complete {offset value : Nat} (hx : offset < 0xd2210)
 /-- The header parser identifies these LOAD segments from the original ELF. Each file-backed
 word in a LOAD segment lies in the scanned prefix. -/
 theorem complete_load {segment : Segment} {relative value : Nat}
-    (hseg : segment ∈ Person.Orig.elfL.segments) (hrel : relative + 4 ≤ segment.fileSize)
+    (hseg : segment ∈ Person.Program.Original.elfL.segments) (hrel : relative + 4 ≤ segment.fileSize)
     (hvalue : le32At 17 origTree (segment.fileOffset + relative) = some value)
     (htarget : target value = true) : (segment.fileOffset + relative, value) ∈ fileMatches := by
   apply complete _ hvalue htarget

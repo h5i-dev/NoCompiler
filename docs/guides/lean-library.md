@@ -51,7 +51,7 @@ Each checker is a Lean function with a soundness theorem. The tactics evaluate t
 | --- | --- | --- |
 | `nocompiler_safe fnc` | `Typed.Meets c D e T σ`, `MeetsP` | the typed certificate `fnc : Fn` (`Fn.check_sound`; a function with callees leaves the goals `dom` and `callees`) |
 | `nocompiler_check` | `Fn.check f c = true` | the checker alone |
-| `nocompiler_equiv X` | `Rel.PartialEquiv cL DL eL cR DR eR …` | the relational certificate `X : Cert` |
+| `nocompiler_equiv X` | `ISA.RV64.Rel.PartialEquiv cL DL eL cR DR eR …` | the relational certificate `X : Cert` |
 | `nocompiler_kernel` | any closed `b = true` | evaluation |
 
 ```lean
@@ -105,7 +105,7 @@ Residual goals may be proved partly or wholly by hand. They may never replace th
 
 ## 5. Composing
 
-Theorems compose in Lean: calls and linked programs through `Prog.check_sound` and the call rules ([implementation/checker.md](../implementation/checker.md)); total equivalence from two typed functions (`equiv_of_meets`); a whole program from region theorems and its unchanged context ([specification/replacement.md](../specification/replacement.md)); launch to exit from the start-up models ([deployment.md](../deployment.md)). `equiv prove --function` is this composition with the regions proved by the checker.
+Theorems compose in Lean: calls and linked programs through `Prog.check_sound` and the call rules ([implementation/typed.md](../implementation/typed.md)); total equivalence from two typed functions (`equiv_of_meets`); a whole program from region theorems and its unchanged context ([specification/replacement.md](../specification/replacement.md)); launch to exit from the start-up models ([deployment.md](../deployment.md)). `equiv prove --function` is this composition with the regions proved by the checker.
 
 ## 6. Checking a theorem like the command line does
 

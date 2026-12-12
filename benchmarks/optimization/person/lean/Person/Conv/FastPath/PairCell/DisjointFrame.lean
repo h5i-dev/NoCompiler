@@ -3,11 +3,11 @@ import Person.Conv.FastPath.Prelude.OutputCapability
 
 /-! Frame the operand bytes from the typed entry layout and the actual
 output-cell addresses at any visited cut. -/
-namespace Person.Fast.DisjointCellFrame
+namespace Person.Conv.FastPath.PairCell.DisjointFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.ConvNest
-open Person.ConvCandPre (σL)
-open FirstCellLayout (cut coordinates_of_cut)
+open Person.Conv.FastPath.CandidatePre (σL)
+open Person.Conv.FastPath.Prelude.FirstCellLayout (cut coordinates_of_cut)
 
 /-- A byte from any of the input capabilities misses the actual lane
 stores and the scratch window, regardless of allocation order. -/
@@ -30,11 +30,11 @@ theorem typed_read_misses_stores {s : State} {ρ : Env} {T : Typed.TokEnv}
     rw [BitVec.sub_zero] at scratch
     omega
   · intro c member equal
-    have cell := DisjointVisit.cells_in_output (coordinates_of_cut facts) c member
+    have cell := Person.Conv.FastPath.Right.DisjointVisit.cells_in_output (coordinates_of_cut facts) c member
     rw [equal, oT_eq, count] at cell
     change (⟨ρ.w 29, _⟩ : Region).mem x at cell
     rw [output] at cell
-    exact OutputCapability.output_separate_from_source pre cap different read cell
+    exact Person.Conv.FastPath.Prelude.OutputCapability.output_separate_from_source pre cap different read cell
 
 /-- Lift the byte-frame result to an operand read of any machine load
 width. The caller identifies the load's bytes in the typed capability. -/
@@ -76,4 +76,4 @@ theorem stackSt_mem_of_disjoint {ρ : Env} {m : Tm} {size base : Nat} {x : Word}
 #print axioms stackSt_mem_of_disjoint
 #print axioms typed_load_of_cell_frame
 #print axioms typed_read_misses_stores
-end Person.Fast.DisjointCellFrame
+end Person.Conv.FastPath.PairCell.DisjointFrame

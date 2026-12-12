@@ -11,8 +11,8 @@ set_option maxRecDepth 10000
 namespace PersonDotReplay
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Typed
 open Person.Fast Person.Fast.PersonFullUse Person.Fast.PersonEndpointUse
-open Person.ConvPairDot (Inv Done pd pd8)
-open Person.ConvFinal (cRcF)
+open Person.Conv.FastPath.PairDot (Inv Done pd pd8)
+open Person.Conv.FinalImage (cRcF)
 open Export.conv_body_rq_typed (fn_nc_pair_dot)
 
 abbrev fn := fn_nc_pair_dot
@@ -147,7 +147,7 @@ private theorem chunkRegs {M0 : Mem} {R : Reg → Word} {x w : Word} {j n : Nat}
   change u.reg 12 = BitVec.ofNat 64 (n-j) + 0xffffffffffffffff#64 at next12
   rw [BitVec.add_assoc, addChunk 8 j] at next10
   rw [BitVec.add_assoc, addChunk 64 j] at next11
-  rw [Person.ConvPairDot.dec n j hj] at next12
+  rw [Person.Conv.FastPath.PairDot.dec n j hj] at next12
   exact ⟨next10, next11, next12⟩
 
 private theorem chunkAcc {M0 : Mem} {R : Reg → Word} {x w : Word} {j n : Nat} {s u : State}
@@ -192,7 +192,7 @@ private theorem chunkCount {M0 : Mem} {R : Reg → Word} {x w : Word}
     (member : (counterZero, b) ∈ P) : ((BitVec.ofNat 64 (n-(j+1))) == (0 : Word)) = b := by
   have stepCount : s.reg 12 + 0xffffffffffffffff#64 = BitVec.ofNat 64 (n-(j+1)) :=
     (congrArg (fun v : Word => v + 0xffffffffffffffff#64) h.r12).trans
-      (Person.ConvPairDot.dec n j hj)
+      (Person.Conv.FastPath.PairDot.dec n j hj)
   have fact : (s.reg 12 + 0xffffffffffffffff#64 == (0 : Word)) = b :=
     (counter_eval s).symm.trans (path (counterZero, b) member)
   exact (congrArg (fun v : Word => v == 0) stepCount).symm.trans fact
@@ -337,7 +337,7 @@ theorem replay_run {s sf : State} {n : Nat} (entry : Entry D fn.entry s)
   obtain ⟨_, _, inv, _, tail, _⟩ := replayEntry entry count counted
   exact finish entry bound positive inv tail
 
-open Person.ConvCmp
+open Person.Conv.FastPath.Compare
 open NoCompiler.Rel.Reorder (wfold wfold_add)
 
 private theorem pdFold (m : Mem) (src weights : Word) (n : Nat) :
@@ -353,7 +353,7 @@ private theorem pdFold (m : Mem) (src weights : Word) (n : Nat) :
     induction j with
     | zero => rfl
     | succ j ih => simp only [pd, bsum, ih, item, Person.ConvNest.lb_val]
-  rw [flat, bsum_group, wfold_add, Person.NestVal.wsum_bsum]
+  rw [flat, bsum_group, wfold_add, Person.Conv.FastPath.Folds.wsum_bsum]
   exact (BitVec.zero_add _).symm
 
 theorem packedValue (s : State) (n : Nat) (f0 f1 : Nat → Int)
@@ -362,7 +362,7 @@ theorem packedValue (s : State) (n : Nat) (f0 f1 : Nat → Int)
     pd s.mem (s.reg 10) (s.reg 11) (8*n) =
       accR n f0 f1 (fun i => (s.mem (s.reg 10 + BitVec.ofNat 64 i)).toInt + 128) := by
   rw [pdFold]
-  exact Person.NestVal.accR_fold _ _ n f0 f1 _
+  exact Person.Conv.FastPath.Folds.accR_fold _ _ n f0 f1 _
     (fun k hk i hi => packed (8*k+i) (by omega)) (fun _ _ _ _ => rfl)
 
 #print axioms replay_run

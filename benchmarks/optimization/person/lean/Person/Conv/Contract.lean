@@ -32,7 +32,7 @@ open NoCompiler.Deployment.RV64 NoCompiler.Rel.Reorder
 open NoCompiler.Machine NoCompiler.Rel.Replacement
 open NoCompiler.ISA.RV64.Rel.Replacement.Congr (AgZ)
 open Person.ConvHot (Drc ec)
-open Person.ConvFinal (cLc cRcF σL)
+open Person.Conv.FinalImage (cLc cRcF σL)
 
 /-! ## The contract -/
 
@@ -67,7 +67,7 @@ def FastPre (T : Typed.TokEnv) (s : State) : Prop :=
       (∀ c ∈ σL.entryCaps, ∀ x, c.fp a.1 a.2 x → ¬ (Spec.stackRegion s 2384).mem x) ∧
       2384 ≤ (s.reg Reg.sp).toNat ∧ (s.reg Reg.sp).toNat ≤ 2 ^ 60
 
-abbrev R : ReorderCert := Person.ConvCert.replayCert.R
+abbrev R : ReorderCert := Person.Generated.Replay.Certificate.replayCert.R
 abbrev uq := Person.RqContract.u
 
 /-- **The preludes** (open): from an entry satisfying the fast contract, both runs pass their
@@ -82,7 +82,7 @@ def Heads (T : Typed.TokEnv) : Prop :=
       0 < NL ∧ 0 < NR ∧ R.left.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NL 0 u0 ∧
       Person.Fast.PairCellRightSegment.spec.Inv (M := NoCompiler.ISA.RV64.Rel.Lowered.machU uq) NoCompiler.ISA.RV64.Rel.Lowered.isa w0 NR 0 v0 ∧
       (∀ x, ¬ R.left.Z NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x → u0.mem x = v0.mem x) ∧
-      Person.ConvKept.KeptL s u0 ∧ Person.ConvKept.KeptR s v0 ∧
+      Person.Conv.FastPath.Kept.KeptL s u0 ∧ Person.Conv.FastPath.Kept.KeptR s v0 ∧
       (∀ i, i < (w0 30).toNat →
         let shift := loadVal .lw v0.mem (w0 12 + BitVec.ofNat 64 (4 * i))
         (-31 : Int) ≤ shift.toInt ∧ shift.toInt ≤ 31)
@@ -124,14 +124,14 @@ theorem obs_of_final {s l' r' : State}
     contract, every finished run of the original is matched by a
     finished run of the candidate from the same state, the ends agreeing as the caller observes
     (`Obs`). The preludes (`Heads`) are the hypothesis. (The original terminates by its typing,
-    `Person.ConvOrigExit.execDone`.) -/
+    `Person.Conv.Original.Exit.execDone`.) -/
 theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
     ∀ s, FastPre T s → ∀ s', Core.Run (stepOf cLc) (inDom Drc) s s' →
       ∃ r', Core.Run (stepOf cRcF) (inDom Drc) s r' ∧ Obs s s' r' := by
   intro s pre s' run
   obtain ⟨he, hh, hg, hhigh, hsd, ⟨ι, F⟩, hpre, hlay, hlo, hhi⟩ := pre
   have hexR : Core.Exec (stepOf cRcF) (inDom Drc) (fun _ => True) s :=
-    Person.ConvFnCand.exitR T he hh hg (Z := fun _ => False) (fun _ h => h.elim) (agz_refl s)
+    Person.Conv.Candidate.exitR T he hh hg (Z := fun _ => False) (fun _ h => h.elim) (agz_refl s)
       hhigh hpre (fun _ _ _ _ h => h) hlay hlo hhi
   have epiChecked : Person.ConvReorder.epiCheckFor cRcF = true := by native_decide
   have noSysR : ∀ u, inDom Drc u → cRcF.instr u.pc ≠ some .ecall :=
@@ -140,26 +140,26 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
   obtain ⟨w0, NL, NR, u0, v0, wb, su, sv, tailL, tailR, nL, nR, invL, invR, agree, savedL, savedR, shifts⟩ :=
     heads s ⟨he, hh, hg, hhigh, hsd, (ι, F), hpre, hlay, hlo, hhi⟩ s' r' run runR
   obtain ⟨uE, vE, lu, rv, outL, outR, exitL, exitR, mem, frameL, frameR⟩ :=
-    Person.Fast.PairCellReorder.nest_of_hcell w0 NL NR T nL nR invL invR shifts agree tailL tailR
-  have head : Person.ConvKept.HeadF w0 := by
+    Person.Conv.FastPath.Reorder.PairCell.nest_of_hcell w0 NL NR T nL nR invL invR shifts agree tailL tailR
+  have head : Person.Conv.FastPath.Kept.HeadF w0 := by
     obtain ⟨ρ, cut, _, _, regs, _⟩ := invL
     intro f hf pure
     have h := cut.2.2.2.2.2.2.2.2.2.2 f hf
     unfold Tm.B at h ⊢
     rw [pure_eval (ρ := env0 w0) (ρ' := ρ) (fun i hi => (regs i hi).symm) f pure]
     exact h
-  have keepL : Person.ConvKept.KeptL s uE :=
-    Person.ConvKept.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨ R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
+  have keepL : Person.Conv.FastPath.Kept.KeptL s uE :=
+    Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨ R.left.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
-        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_L wb head k hk x hx)
-        (Person.ConvKept.wz_L wb k hk x hx)) savedL
+        (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_L wb head k hk x hx)
+        (Person.Conv.FastPath.Kept.wz_L wb k hk x hx)) savedL
       (fun x hx => frameL x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
-  have keepR : Person.ConvKept.KeptR s vE :=
-    Person.ConvKept.kept_stable (Out := fun x => Person.ConvSummaryU.InOut R w0 x ∨
+  have keepR : Person.Conv.FastPath.Kept.KeptR s vE :=
+    Person.Conv.FastPath.Kept.kept_stable (Out := fun x => Person.Conv.FastPath.Summary.InOut R w0 x ∨
         Person.Fast.PairCellRightSegment.spec.WZ NoCompiler.ISA.RV64.Rel.Lowered.isa w0 x)
       (fun k hk x hx h => h.elim
-        (Person.ConvKept.kept_out_all Person.ConvKept.keptShape_R wb head k hk x hx)
-        (Person.ConvKept.wz_R wb k hk x hx)) savedR
+        (Person.Conv.FastPath.Kept.kept_out_all Person.Conv.FastPath.Kept.keptShape_R wb head k hk x hx)
+        (Person.Conv.FastPath.Kept.wz_R wb k hk x hx)) savedR
       (fun x hx => frameR x (fun h => hx (.inl h)) (fun h => hx (.inr h)))
   have retOutside : ¬ NoCompiler.ISA.RV64.Rel.Lowered.mach.inDom Drc (NoCompiler.ISA.RV64.Rel.Lowered.mach.retPc (NoCompiler.ISA.RV64.Rel.Lowered.mach.reg s NoCompiler.ISA.RV64.Rel.Lowered.isa.ra)) := by
     change ¬ Drc.mem (s.reg Reg.ra)
@@ -178,7 +178,7 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
       cases Option.some.inj hc
       refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
       · simpa [Gen.CutHolds, Person.ConvReorder.EL0, Person.ConvReorder.BCI, Cut.memL,
-          Cut.memR, cutMem, Person.Fast.PairCellReorder.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
       · intro B hb
         change B ∈ [] at hb
         simp at hb)
@@ -190,26 +190,26 @@ theorem fast_same (T : Typed.TokEnv) (heads : Heads T) :
       cases Option.some.inj hc
       refine ⟨{ ρ with u := NoCompiler.ISA.RV64.Rel.Lowered.mach.uf }, ?_, rfl, regs, ?_⟩
       · simpa [Gen.CutHolds, Person.ConvReorder.ER0, Person.ConvReorder.BCI, Cut.memL,
-          Cut.memR, cutMem, Person.Fast.PairCellReorder.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
+          Cut.memR, cutMem, Person.Conv.FastPath.Reorder.PairCell.mach, NoCompiler.ISA.RV64.Rel.Lowered.machU, Tm.W, Tm.M, Tm.eval, V.W, V.M] using cut
       · intro B hb
         change B ∈ [] at hb
         simp at hb)
     mem (fun k hk => keep_exit (keepL k hk) (fun _ _ => rfl))
     (fun k hk => keep_exit (keepR k hk) (fun _ _ => rfl)) toL toR outL outR
-  have a := Person.ConvKept.aux_steps Person.ConvCodes.hneL toL
-  have b := Person.ConvKept.aux_steps noSysR toR
-  have c := Person.ConvKept.aux_run Person.ConvCodes.hneL outL
-  have d := Person.ConvKept.aux_run noSysR outR
-  have gp : Person.ConvKept.noDst cRcF 3 = true := by native_decide
-  have tp : Person.ConvKept.noDst cRcF 4 = true := by native_decide
+  have a := Person.Conv.FastPath.Kept.aux_steps Person.Conv.Code.hneL toL
+  have b := Person.Conv.FastPath.Kept.aux_steps noSysR toR
+  have c := Person.Conv.FastPath.Kept.aux_run Person.Conv.Code.hneL outL
+  have d := Person.Conv.FastPath.Kept.aux_run noSysR outR
+  have gp : Person.Conv.FastPath.Kept.noDst cRcF 3 = true := by native_decide
+  have tp : Person.Conv.FastPath.Kept.noDst cRcF 4 = true := by native_decide
   have gt : ∀ q : Reg, q = 3 ∨ q = 4 → s'.reg q = s.reg q ∧ r'.reg q = s.reg q := by
     rintro q (rfl | rfl)
-    · exact ⟨(Person.ConvKept.keep_run Person.ConvKept.noDst_gp_L Person.ConvCodes.hneL outL).trans
-        (Person.ConvKept.keep_steps Person.ConvKept.noDst_gp_L Person.ConvCodes.hneL toL),
-        (Person.ConvKept.keep_run gp noSysR outR).trans (Person.ConvKept.keep_steps gp noSysR toR)⟩
-    · exact ⟨(Person.ConvKept.keep_run Person.ConvKept.noDst_tp_L Person.ConvCodes.hneL outL).trans
-        (Person.ConvKept.keep_steps Person.ConvKept.noDst_tp_L Person.ConvCodes.hneL toL),
-        (Person.ConvKept.keep_run tp noSysR outR).trans (Person.ConvKept.keep_steps tp noSysR toR)⟩
+    · exact ⟨(Person.Conv.FastPath.Kept.keep_run Person.Conv.FastPath.Kept.noDst_gp_L Person.Conv.Code.hneL outL).trans
+        (Person.Conv.FastPath.Kept.keep_steps Person.Conv.FastPath.Kept.noDst_gp_L Person.Conv.Code.hneL toL),
+        (Person.Conv.FastPath.Kept.keep_run gp noSysR outR).trans (Person.Conv.FastPath.Kept.keep_steps gp noSysR toR)⟩
+    · exact ⟨(Person.Conv.FastPath.Kept.keep_run Person.Conv.FastPath.Kept.noDst_tp_L Person.Conv.Code.hneL outL).trans
+        (Person.Conv.FastPath.Kept.keep_steps Person.Conv.FastPath.Kept.noDst_tp_L Person.Conv.Code.hneL toL),
+        (Person.Conv.FastPath.Kept.keep_run tp noSysR outR).trans (Person.Conv.FastPath.Kept.keep_steps tp noSysR toR)⟩
   exact ⟨r', runR, obs_of_final ⟨c.1.trans a.1, c.2.trans a.2⟩ ⟨d.1.trans b.1, d.2.trans b.2⟩ gt final⟩
 
 #print axioms fast_same

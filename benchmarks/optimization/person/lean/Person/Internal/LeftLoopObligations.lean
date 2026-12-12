@@ -4,9 +4,9 @@ import NoCompiler.Rel.Symbolic.Arithmetic.WExact
 open NoCompiler.ISA.RV64.Rel
 /-! L's loop check (`hckL_w`) by part: the exploration once, then each obligation. -/
 namespace Person.ConvNest
-open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.LevelDec
-abbrev dL := Person.NestDec.decS (decAug tabL (decWx decFast)) (decAug tabL (decWx decV))
-def runsL := SL.runs NoCompiler.ISA.RV64.Rel.Lowered.isa dL Person.ConvCodes.cLc Person.ConvHotGen.Elf.Drc
+open NoCompiler NoCompiler.Rel NoCompiler.Rel.Gen NoCompiler.ISA.RV64.Rel.Gen NoCompiler.Rel.Reorder Person.Conv.FastPath.Reorder.LevelDecision
+abbrev dL := Person.Conv.FastPath.LoadDecision.decS (decAug tabL (decWx decFast)) (decAug tabL (decWx decV))
+def runsL := SL.runs NoCompiler.ISA.RV64.Rel.Lowered.isa dL Person.Conv.Code.cLc Person.Generated.HotPatch.Elf.Drc
 def endsL : List (Rel.Side × Path × List JRec) := runsL.getD []
 def headsL := endsL.filter (fun o => o.1.pc == some SL.h)
 def exitsL := endsL.filter (fun o => o.1.pc == some SL.exit)

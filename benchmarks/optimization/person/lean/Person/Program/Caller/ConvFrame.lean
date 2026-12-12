@@ -8,9 +8,9 @@ its caller. This establishes the frame through the convolution itself and
 keeps the older ConvEval prefix as a separate interval. -/
 namespace Person.Program.Caller.ConvFrame
 open NoCompiler NoCompiler.Rel NoCompiler.Typed NoCompiler.Logic
-open Person.ConvCandPre (σL σB shift)
+open Person.Conv.FastPath.CandidatePre (σL σB shift)
 open Person.ConvHot (Drc ec)
-open Person.ConvFinal (cLc cRcF)
+open Person.Conv.FinalImage (cLc cRcF)
 open Person.Program.Caller.Provenance
 
 set_option maxRecDepth 12000
@@ -21,7 +21,7 @@ def output (ι : Val) : Region := ⟨BitVec.ofInt 64 (ι 10), (ι 18).toNat⟩
 
 private theorem originalWrites (ι : Val) (F : TokFp) :
     σL.writeRegions ι F = [output ι] := by
-  simp [σL, Person.ConvFinal.σL, Export.conv_orig_rq_typed.sig_conv_orig, Sig.writeRegions,
+  simp [σL, Person.Conv.FinalImage.σL, Export.conv_orig_rq_typed.sig_conv_orig, Sig.writeRegions,
     Sig.entryCaps, Cap.exclusive, Cap.regions, BytesCap.region, output,
     Constr.eval, IExpr.eval]
 
@@ -29,10 +29,10 @@ private theorem bodyWrites (ι : Val) (F : TokFp) :
     σB.writeRegions (shift ι) F = [output ι] := by
   rw [show σB.writeRegions (shift ι) F = σL.writeRegions (shift ι) F by
     unfold Sig.writeRegions
-    rw [Person.ConvCandPre.caps_eq],
+    rw [Person.Conv.FastPath.CandidatePre.caps_eq],
     originalWrites]
-  have h0 := Person.ConvCandPre.shift_other (ι := ι) (x := 10) (by decide)
-  have h1 := Person.ConvCandPre.shift_other (ι := ι) (x := 18) (by decide)
+  have h0 := Person.Conv.FastPath.CandidatePre.shift_other (ι := ι) (x := 10) (by decide)
+  have h1 := Person.Conv.FastPath.CandidatePre.shift_other (ι := ι) (x := 18) (by decide)
   simp only [output, h0, h1]
 
 /-- Placement below the convolution stack also excludes the caller's
@@ -65,7 +65,7 @@ theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : Sta
     t.pc = s.reg 1 ∧ t.reg 2 = s.reg 2 ∧
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
         s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) := by
-  have typed := Person.ConvOrigExit.execDone T (a := (ι, F)) entry pre
+  have typed := Person.Conv.Original.Exit.execDone T (a := (ι, F)) entry pre
   let P := (σL.spec T).perm (ι, F) s
   have checkedFrame : Core.Exec (Step cLc P) (inDom Drc) (fun v =>
       (σL.spec T).Done (ι, F) s v ∧ ∀ x, ¬ P.writable x → v.mem x = s.mem x) s :=
@@ -83,7 +83,7 @@ theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : Sta
       obtain rfl := List.mem_singleton.mp hr
       exact outputDisjoint i hi hit
     · obtain rfl := List.mem_singleton.mp hr
-      rw [Person.ConvCandPre.stackL] at hit
+      rw [Person.Conv.FastPath.CandidatePre.stackL] at hit
       change (s.reg 2 + 304 + BitVec.ofNat 64 i - (s.reg 2 - 352)).toNat < 352 at hit
       have small : (BitVec.ofNat 64 i).toNat < 16 := by
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2 ^ 64)]
@@ -95,14 +95,14 @@ theorem original_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s t : Sta
 body's return. The patch saves its own link below, in its separate frame. -/
 theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : State}
     (patch : Person.ConvGuard.EndFacts s u)
-    (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
+    (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
     (outputDisjoint : ∀ i < 16, ¬ (output ι).mem (s.reg 2 + 304 + BitVec.ofNat 64 i))
-    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.ConvCandBody.DmB) u t)
+    (run : Core.Run (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Person.Conv.FastPath.CandidateBody.DmB) u t)
     (live : t.exit = none) :
     t.pc = 0x10e078 ∧ t.reg 2 = s.reg 2 - 96 ∧
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
         s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) := by
-  have typed := (Person.ConvCandBody.meetsB T).frame (shift ι, F) u entry pre
+  have typed := (Person.Conv.FastPath.CandidateBody.meetsB T).frame (shift ι, F) u entry pre
   have post := Core.Exec.run_all (fun _ _ _ a b => a.restrict b)
     (exec_iff_core_live.mp typed) t run
   rcases post with ⟨returned | exited, frame⟩
@@ -124,7 +124,7 @@ theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u
         obtain rfl := List.mem_singleton.mp hr
         exact outputDisjoint i hi hit
       · obtain rfl := List.mem_singleton.mp hr
-        rw [Person.ConvCandPre.stackB] at hit
+        rw [Person.Conv.FastPath.CandidatePre.stackB] at hit
         change (s.reg 2 + 304 + BitVec.ofNat 64 i - (u.reg 2 - 2288)).toNat < 2288 at hit
         rw [sp] at hit
         bv_omega)
@@ -138,7 +138,7 @@ theorem candidate_body_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u
 the patch epilogue with the original ConvEval stack and saved words. -/
 theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : State}
     (patch : Person.ConvGuard.EndFacts s u)
-    (entry : Entry Person.ConvCandBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
+    (entry : Entry Person.Conv.FastPath.CandidateBody.DmB 0x10e2e0 u) (pre : σB.Pre T (shift ι) F u)
     (originalLink : s.reg 1 = 0x8be18)
     (layout : ∀ c ∈ σL.entryCaps, ∀ x, c.fp ι F x → ¬ (Spec.stackRegion s 2384).mem x)
     (stackLow : 2384 ≤ (s.reg 2).toNat)
@@ -149,14 +149,14 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
       ∀ i < 16, t.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) =
         s.mem (s.reg 2 + 304 + BitVec.ofNat 64 i) := by
   obtain ⟨_, counted⟩ := run.toN
-  have sub : ∀ x, inDom Person.ConvCandBody.DmB x → inDom Drc x :=
-    fun x h => ⟨Person.ConvCandBody.subB x.pc h.1, h.2⟩
+  have sub : ∀ x, inDom Person.Conv.FastPath.CandidateBody.DmB x → inDom Drc x :=
+    fun x h => ⟨Person.Conv.FastPath.CandidateBody.subB x.pc h.1, h.2⟩
   obtain ⟨v, _, body, tail, _, _⟩ := counted.split sub
   have vLive : v.exit = none := by
     cases tail with
     | done _ => exact live
     | step inside _ _ => exact inside.2
-  have checked := (Person.ConvCandBody.meetsB T).frame (shift ι, F) u entry pre
+  have checked := (Person.Conv.FastPath.CandidateBody.meetsB T).frame (shift ι, F) u entry pre
   have post := Core.Exec.run_all (fun _ _ _ a b => a.restrict b) (exec_iff_core_live.mp checked) v body
   rcases post with ⟨returned | exited, bodyFrame⟩
   · have origSaved : loadVal .ld u.mem (u.reg 2 + 24#64) = 0x8be18 := by
@@ -169,15 +169,15 @@ theorem candidate_preserves_window (T : TokEnv) {ι : Val} {F : TokFp} {s u t : 
       rw [vSp]
       have a16 : aligned (u.reg 2) 16 := entry.sp
       have a8 : aligned (u.reg 2) 8 := by unfold aligned at *; omega
-      exact Person.ConvRun.aligned_add (o := 24) a8 (by decide) (by decide)
+      exact Person.Conv.Run.aligned_add (o := 24) a8 (by decide) (by decide)
     have saved : loadVal .ld v.mem (v.reg 2 + 24#64) = 0x8be18 := by
       rw [vSp, ← origSaved]
       apply NoCompiler.Rel.loadVal_congr .ld
       apply Machine.readLE_congr
       intro i hi
-      exact bodyFrame _ (Person.ConvCandExit.keep_saved T layout stackLow patch.sp i hi)
+      exact bodyFrame _ (Person.Conv.FastPath.CandidateExit.keep_saved T layout stackLow patch.sp i hi)
     have vPc : v.pc = 0x10e078 := returned.2.1.trans patch.ra
-    have epi := Person.ConvCandBody.epi_return vPc vLive alignedSave saved
+    have epi := Person.Conv.FastPath.CandidateBody.epi_return vPc vLive alignedSave saved
     have checkedEpi : Core.Exec (NoCompiler.ISA.RV64.Rel.Replacement.Context.stepOf cRcF) (inDom Drc)
         (fun w => w.pc = 0x8be18 ∧ w.reg 2 = v.reg 2 + 96 ∧ w.mem = v.mem) v := by
       apply Core.Reach.mono _ (reach_iff_core_live.mp epi)

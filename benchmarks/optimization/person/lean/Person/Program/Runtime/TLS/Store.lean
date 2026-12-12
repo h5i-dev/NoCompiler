@@ -12,15 +12,15 @@ both ELF files. -/
 theorem tls_link_store {OS : Type} {img : RV64Mixed.Image}
     {perm : OS → Perm} {exec : OS → Word → RV64Mixed.Width → Prop}
     {syscall : OS → State → Outcome OS → Prop} {s t : Config OS}
-    (image : img = Person.Orig.imgL ∨ img = Person.ConvHot.imgR)
+    (image : img = Person.Program.Original.imgL ∨ img = Person.ConvHot.imgR)
     (pc : s.cpu.integer.pc = 0xcffd8)
     (alignedStore : aligned (s.cpu.integer.reg 13 + 8) 8)
     (edge : Next (Step img perm exec syscall) s t) :
     read64 t.cpu.integer.mem (s.cpu.integer.reg 13 + 8) = s.cpu.integer.reg 14 := by
-  have left : Person.Orig.imgL.fetch s.cpu.integer.pc = some (.compressed, 0xe698) := by
+  have left : Person.Program.Original.imgL.fetch s.cpu.integer.pc = some (.compressed, 0xe698) := by
     rw [pc]
-    exact (by rw [Person.Orig.fetchL]; decide +kernel :
-      Person.Orig.imgL.fetch 0xcffd8#64 = some (.compressed, 0xe698#32))
+    exact (by rw [Person.Program.Original.fetchL]; decide +kernel :
+      Person.Program.Original.imgL.fetch 0xcffd8#64 = some (.compressed, 0xe698#32))
   have fetch : img.fetch s.cpu.integer.pc = some (.compressed, 0xe698) := by
     rcases image with rfl | rfl
     · exact left
@@ -55,7 +55,7 @@ theorem tls_visible_link_difference {OS : Type} {model : Model OS}
     (alignedStore : aligned (l.cpu.integer.reg 13 + 8) 8)
     (different : l.cpu.integer.reg 14 ≠ r.cpu.integer.reg 14)
     (whereVisible : ∀ i < 8, visible (l.cpu.integer.reg 13 + 8 + BitVec.ofNat 64 i))
-    (left : Next (machine model Person.Orig.imgL chooseL) l u)
+    (left : Next (machine model Person.Program.Original.imgL chooseL) l u)
     (right : Next (machine model Person.ConvHot.imgR chooseR) r v) :
     ∃ x, visible x ∧ u.cpu.integer.mem x ≠ v.cpu.integer.mem x := by
   classical

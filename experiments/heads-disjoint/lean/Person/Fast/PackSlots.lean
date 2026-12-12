@@ -17,7 +17,7 @@ private def hitsCountdown (o : Rel.Side) : Bool :=
       (yes == Tm.lit 1) && (no == saved o 64)
   | _ => false
 
-private theorem savedPins : PersonInitialMap.bodyOuts.all (fun o =>
+private theorem savedPins : Person.Conv.FastPath.Prelude.InitialMap.bodyOuts.all (fun o =>
     if o.1.pc == some 0x10e3f0 then
       (get o.1 2 == .var 2) && (saved o.1 24 == get o.1 11) &&
       (saved o.1 32 == .var 11) && (saved o.1 40 == .var 12) &&
@@ -35,7 +35,7 @@ private def parameterSource (o : Rel.Side) (r : Nat) (off : Word) : Bool :=
   | .ld .lw m a => (stackSt 136 m == some 0) && (a == .rop .add (.var 10) (.lit off))
   | _ => false
 
-private theorem parameterPins : PersonInitialMap.bodyOuts.all (fun o =>
+private theorem parameterPins : Person.Conv.FastPath.Prelude.InitialMap.bodyOuts.all (fun o =>
     if o.1.pc == some 0x10e3f0 then
       (get o.1 24 == .ld .ld (.mvar 0) (atSP 2288)) &&
       parameterOffsets.all (fun q => parameterSource o.1 q.1 q.2)
@@ -69,10 +69,10 @@ set_option maxHeartbeats 700000 in
 /-- The checked RBody endpoint supplies the exact save operands later
 consumed by the MapSpec and the first repeated cell. -/
 theorem of_replay {s t : State} {o : Rel.Side × Path}
-    (member : o ∈ PersonInitialMap.bodyOuts) (pc : o.1.pc = some 0x10e3f0)
-    (rep : Rep PersonInitialMap.IM 1 (Gen.entryEnv (M := PersonInitialMap.IM) s) o.1 t)
-    (height : PersonInitialMap.HasHeight (t.reg 2) t.mem) : Values s t := by
-  let ρ := Gen.entryEnv (M := PersonInitialMap.IM) s
+    (member : o ∈ Person.Conv.FastPath.Prelude.InitialMap.bodyOuts) (pc : o.1.pc = some 0x10e3f0)
+    (rep : Rep Person.Conv.FastPath.Prelude.InitialMap.IM 1 (Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) s) o.1 t)
+    (height : Person.Conv.FastPath.Prelude.InitialMap.HasHeight (t.reg 2) t.mem) : Values s t := by
+  let ρ := Gen.entryEnv (M := Person.Conv.FastPath.Prelude.InitialMap.IM) s
   have pins := List.all_eq_true.mp savedPins o member
   simp only [pc, beq_self_eq_true, ite_true, Bool.and_eq_true, beq_iff_eq] at pins
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨sp, depth⟩, mul⟩, shift⟩, input⟩, double⟩, out⟩, channels⟩, countdown⟩ := pins
@@ -157,7 +157,7 @@ theorem of_replay {s t : State} {o : Rel.Side × Path}
 
 /-- The zero-index map cut reads its count and filter from the same
 registers used by the recorded body prelude. -/
-theorem map_entry_arguments {p : Env} {t : State} (entry : PersonInitialMap.MapEntry p t) :
+theorem map_entry_arguments {p : Env} {t : State} (entry : Person.Conv.FastPath.Prelude.InitialMap.MapEntry p t) :
     t.reg 11 = p.w 35 ∧ t.reg 26 = p.w 35 ∧ t.reg 16 = p.w 34 := by
   obtain ⟨r, cut, _, _, _, zero, pin, _⟩ := entry.inv
   have regs := cut.2.2.2.2.2.2.1
@@ -172,7 +172,7 @@ theorem map_entry_arguments {p : Env} {t : State} (entry : PersonInitialMap.MapE
   exact ⟨count.trans (pin 35 (by decide)), depth.trans (pin 35 (by decide)),
     filter.trans (pin 34 (by decide))⟩
 
-theorem ready_arguments {p : Env} {t : State} (ready : PersonInitialMap.Ready p t) :
+theorem ready_arguments {p : Env} {t : State} (ready : Person.Conv.FastPath.Prelude.InitialMap.Ready p t) :
     t.reg 11 = p.w 35 ∧ t.reg 26 = p.w 35 ∧ t.reg 16 = p.w 34 :=
   map_entry_arguments ready.toMapEntry
 

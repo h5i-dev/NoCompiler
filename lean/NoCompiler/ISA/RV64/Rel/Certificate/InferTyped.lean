@@ -55,7 +55,7 @@ def uniCands (side : Bool) (f : Fn) (S : STy) (cap : Bool) : List Tm :=
     if x == y then [] else [Tm.br .bltu x y, .bnot (.br .bltu y x)]
   let caps := if cap then capCands (iexprAt side f S) (S.caps.map (·.cap)) else []
   -- the address links of the shared view (milestone 3)
-  let links := (TyView.addrCands side (styView f S)).filter fun t =>
+  let links := (PointFact.addrCands side (styView f S)).filter fun t =>
     match t with | .br .beq (.hv ..) _ => true | _ => false
   -- alignment: the largest power of two up to 8 dividing each typed register
   let align := cur.filterMap fun x =>

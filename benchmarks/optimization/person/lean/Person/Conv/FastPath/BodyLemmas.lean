@@ -8,7 +8,7 @@ Entailments the Rust checker proves (Omega test) and Lean's certificate search d
 that the zero-extended load of `D` (`v59`, `lwu`) is `D` itself (`0 ≤ v59 < 2^32`, `v59 ≡ D`
 mod `2^32`, `8 ≤ D ≤ 256`). Each query is the point's, proved by `omega`. -/
 
-namespace Person.ConvBodyLemmas
+namespace Person.Conv.FastPath.BodyLemmas
 open NoCompiler NoCompiler.Typed NoCompiler.Logic
 
 /-- point 42, 33 facts -/
@@ -93,4 +93,4 @@ theorem q19_valid : q19.Valid := by query_omega raw19 q19
 
 def lemmas : List Lemma := [⟨q0, q0_valid⟩, ⟨q1, q1_valid⟩, ⟨q2, q2_valid⟩, ⟨q3, q3_valid⟩, ⟨q4, q4_valid⟩, ⟨q5, q5_valid⟩, ⟨q6, q6_valid⟩, ⟨q7, q7_valid⟩, ⟨q8, q8_valid⟩, ⟨q9, q9_valid⟩, ⟨q12, q12_valid⟩, ⟨q13, q13_valid⟩, ⟨q16, q16_valid⟩, ⟨q17, q17_valid⟩, ⟨q18, q18_valid⟩, ⟨q19, q19_valid⟩]
 
-end Person.ConvBodyLemmas
+end Person.Conv.FastPath.BodyLemmas

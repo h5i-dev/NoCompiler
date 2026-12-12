@@ -13,10 +13,11 @@ that they hold on the actual cut states, which are reachable from the entries.
 * `substHvG`, `Cut.uniFactsG`: the facts written over the cut state's terms. Unlike RV64's
   `substHv`, register 0 is an ordinary register (`Gen.get`), so it fits every `Gen.Mach`.
 * `UniFromG`: the facts hold at every reachable state at the cut's pc. A typed checker gives
-  this (its point invariant at reachable states, `TyView.entails_sound`).
+  this (its point invariant at reachable states, `PointFact.entails_sound`).
 * `cutFactsSound_of_uniFrom`: `UniFromG` discharges the hook's premise, for any machine.
 -/
 namespace NoCompiler.Rel.Gen
+open NoCompiler.Typed (PointFact)
 open NoCompiler.Rel
 
 /-- Write a side's registers at the cut (`hv`) as the cut state's terms for them. -/
@@ -121,33 +122,32 @@ theorem cutFactsSound_of_uniFrom {I : Isa Img DomT} {X : Cert} {cL : Img} {DL : 
 /-! ### What a typed checker gives: its views hold on the runs
 
 An instruction set's typed checker is used through two things only: `view`, the type at a pc
-as a `TyView` (computable), and `PointsHold`, its soundness at reachable states. Everything
+as a `PointFact` (computable), and `PointsHold`, its soundness at reachable states. Everything
 after that (`viewCheck`, `uniOkG`, `uniFromG_of_points`) is the same for every instruction set. -/
 
 /-- The views hold on the runs from `s0`: a live state reached at a pc that has a view
     satisfies it, with entry registers `w` and the state's registers. -/
-def PointsHold (view : Word → Option TyView) (c : Img) (D : DomT) (s0 : M.S) (w : Nat → Word) :
+def PointsHold (view : Word → Option PointFact) (c : Img) (D : DomT) (s0 : M.S) (w : Nat → Word) :
     Prop :=
-  ∀ u, Core.Steps (M.step c) (M.inD D) s0 u → M.live u → ∀ V, view (M.pc u) = some V →
-    ∃ ι, V.Holds w (regN (M := M) u) ι
+  NoCompiler.Typed.PointFacts.Sound (M.step c) (M.inD D) M.pc M.live (regN (M := M)) view s0 w
 
 end
 
 /-- The view at `pc` entails each fact (no facts: nothing to check). -/
-def viewCheck (view : Word → Option TyView) (side : Bool) (pc : Word) (fs : List Tm) : Bool :=
+def viewCheck (view : Word → Option PointFact) (side : Bool) (pc : Word) (fs : List Tm) : Bool :=
   fs.isEmpty || match view pc with
     | some V => V.entailsAll side fs
     | none => false
 
 /-- Every cut's unary facts follow from the views at its two pcs. -/
-def uniOkG (viewL viewR : Word → Option TyView) (X : Cert) : Bool :=
+def uniOkG (viewL viewR : Word → Option PointFact) (X : Cert) : Bool :=
   X.cuts.all fun C =>
     (C.retL || viewCheck viewL false C.pcL C.uniL) && viewCheck viewR true C.pcR C.uniR
 
 section
 variable {Img DomT : Type} {M : Mach Img DomT}
 
-theorem viewCheck_sound {view : Word → Option TyView} {side : Bool} {pc : Word} {fs : List Tm}
+theorem viewCheck_sound {view : Word → Option PointFact} {side : Bool} {pc : Word} {fs : List Tm}
     (h : viewCheck view side pc fs = true) {c : Img} {D : DomT} {s0 : M.S} {w : Nat → Word}
     (hp : PointsHold (M := M) view c D s0 w) {u : M.S}
     (hs : Core.Steps (M.step c) (M.inD D) s0 u) (hpc : M.pc u = pc) (hlive : M.live u) (m : Mem) :
@@ -161,11 +161,11 @@ theorem viewCheck_sound {view : Word → Option TyView} {side : Bool} {pc : Word
     | some V =>
       rw [hv] at h
       obtain ⟨ι, hV⟩ := hp u hs hlive V (hpc ▸ hv)
-      exact TyView.entailsAll_sound h hV m t ht
+      exact PointFact.entailsAll_sound h hV m t ht
 
 /-- **The cuts' unary facts from typed checkers** (`UniFromG`), for any instruction set: both
     sides' views hold on their runs and `uniOkG` checked the facts against them. -/
-theorem uniFromG_of_points {viewL viewR : Word → Option TyView} {X : Cert} {cL : Img}
+theorem uniFromG_of_points {viewL viewR : Word → Option PointFact} {X : Cert} {cL : Img}
     {DL : DomT} {cR : Img} {DR : DomT} {s t : M.S}
     (hL : PointsHold (M := M) viewL cL DL s (M.reg s))
     (hR : PointsHold (M := M) viewR cR DR t (M.reg s))

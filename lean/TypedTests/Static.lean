@@ -1,7 +1,7 @@
 import NoCompiler.Typed.Checker.Soundness
 
 open NoCompiler.Logic
-/-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/checker.md):
+/-! Static data in the Lean checker (I30/I32 with the linked image, docs/implementation/typed.md):
     `auipc a1, 0; ld a0, 16(a1); ret` reads the read-only word at 0x1010. The data symbol's
     capability is a `borrow ℓ ↦ bytes[8] ro` clause and the image gives `ℓ = 0x1010`;
     `auipc`'s literal then meets `ℓ` in the solver, so the access is allowed; with the address

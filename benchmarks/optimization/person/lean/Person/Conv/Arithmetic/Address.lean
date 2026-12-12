@@ -13,7 +13,7 @@ The original stores cell `(b, y, x, oc)` at `out + Offset(output_shape, b, y, x,
 `bv_decide`), for the per-cell certificate's address obligation.
 -/
 
-namespace Person.ConvAddr
+namespace Person.Conv.Arithmetic.Address
 open NoCompiler
 
 /-- `mulw`. -/
@@ -81,4 +81,4 @@ theorem offset_lt (b y x oc B H W OD : Nat) (hb : b < B) (hy : y < H) (hx : x < 
 theorem offset_b0 (y x oc H W OD : Nat) :
     ((0 * H + y) * W + x) * OD + oc = (y * W + x) * OD + oc := by simp
 
-end Person.ConvAddr
+end Person.Conv.Arithmetic.Address

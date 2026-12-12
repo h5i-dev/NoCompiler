@@ -19,8 +19,8 @@ fn enabled() -> bool {
         return false;
     }
     for f in [
-        "examples/l4gen/caller_note.elf",
-        "examples/l4gen/inc3_huge.s",
+        "tests/fixtures/l4gen/caller_note.elf",
+        "tests/fixtures/l4gen/inc3_huge.s",
         "lean/.lake/build/lib/lean/NoCompiler.olean",
     ] {
         assert!(
@@ -52,8 +52,8 @@ fn candidate_in_a_new_segment_is_verified() {
         .current_dir(root())
         .args([
             "prove",
-            "examples/l4gen/caller_note.elf",
-            "examples/l4gen/inc3_huge.s",
+            "tests/fixtures/l4gen/caller_note.elf",
+            "tests/fixtures/l4gen/inc3_huge.s",
             "--function",
             "inc3",
             "--name",

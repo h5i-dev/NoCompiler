@@ -4,7 +4,7 @@ import Person.Conv.FastPath.Reorder.Links
 
 /-! Output/stack separation for resolving the checked left cell at a segment end. -/
 
-namespace Person.Fast.PairCellFrame
+namespace Person.Conv.FastPath.PairCell.Frame
 
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder Person.ConvNest
 
@@ -172,15 +172,15 @@ theorem rawOut_eq_of_coordinates {ρ : Env}
   rw [show evalRW .mulw (ρ.w 3) 0 = 0 by simp [evalRW, w32],
     show ρ.w 33 + (0 : Word) = ρ.w 33 by simp,
     show (0 : Word) * ρ.w 3 + ρ.w 33 = ρ.w 33 by simp]
-  change ρ.w 29 + Person.ConvAddr.addw
-    (ρ.w 35 + Person.ConvAddr.mulw (ρ.w 34 + Person.ConvAddr.mulw (ρ.w 33) (ρ.w 4))
+  change ρ.w 29 + Person.Conv.Arithmetic.Address.addw
+    (ρ.w 35 + Person.Conv.Arithmetic.Address.mulw (ρ.w 34 + Person.Conv.Arithmetic.Address.mulw (ρ.w 33) (ρ.w 4))
       (ρ.w 30)) 0 = _
-  rw [Person.ConvLinks.w_ofNat (ρ.w 33), Person.ConvLinks.w_ofNat (ρ.w 34),
-    Person.ConvLinks.w_ofNat (ρ.w 35), Person.ConvLinks.w_ofNat (ρ.w 4),
-    Person.ConvLinks.w_ofNat (ρ.w 30),
-    Person.ConvAddr.mulw_ofNat _ _ (by omega), ← BitVec.ofNat_add,
-    Person.ConvAddr.mulw_ofNat _ _ (by omega), ← BitVec.ofNat_add,
-    show (0 : Word) = BitVec.ofNat 64 0 by rfl, Person.ConvAddr.addw_ofNat _ _ (by omega)]
+  rw [Person.Conv.FastPath.Reorder.Links.w_ofNat (ρ.w 33), Person.Conv.FastPath.Reorder.Links.w_ofNat (ρ.w 34),
+    Person.Conv.FastPath.Reorder.Links.w_ofNat (ρ.w 35), Person.Conv.FastPath.Reorder.Links.w_ofNat (ρ.w 4),
+    Person.Conv.FastPath.Reorder.Links.w_ofNat (ρ.w 30),
+    Person.Conv.Arithmetic.Address.mulw_ofNat _ _ (by omega), ← BitVec.ofNat_add,
+    Person.Conv.Arithmetic.Address.mulw_ofNat _ _ (by omega), ← BitVec.ofNat_add,
+    show (0 : Word) = BitVec.ofNat 64 0 by rfl, Person.Conv.Arithmetic.Address.addw_ofNat _ _ (by omega)]
   simp only [Nat.add_zero, ← BitVec.ofNat_add, ← BitVec.ofNat_mul]
   rw [Nat.add_comm _ ((ρ.w 34).toNat), Nat.add_comm (ρ.w 35).toNat,
     BitVec.ofNat_add, BitVec.add_assoc]
@@ -276,4 +276,4 @@ theorem shapeRows_sound : TabOk shapeRows := by
       omega
   exact (norm_B _ _).trans (shape_separated holds below h.1 h.2 within)
 
-end Person.Fast.PairCellFrame
+end Person.Conv.FastPath.PairCell.Frame

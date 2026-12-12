@@ -985,7 +985,7 @@ mod tests {
 
     #[test]
     fn caller2_a64_elf_scans_clean() {
-        let elf_path = root().join("examples/l4gen/caller2_a64.elf");
+        let elf_path = root().join("tests/fixtures/l4gen/caller2_a64.elf");
         if !elf_path.is_file() {
             return;
         }
@@ -1011,7 +1011,8 @@ mod tests {
                 .unwrap();
             assert!(asm.contains("ret"), "{asm}");
         }
-        let cand = std::fs::read_to_string(root().join("examples/l4gen/inc3_fast_a64.s")).unwrap();
+        let cand =
+            std::fs::read_to_string(root().join("tests/fixtures/l4gen/inc3_fast_a64.s")).unwrap();
         assert_eq!(isa.sig_outs(&cand, "inc3"), Some(vec![0]));
     }
 

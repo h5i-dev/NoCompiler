@@ -20,6 +20,7 @@ open NoCompiler.ISA.RV64.Rel
   `Core.equiv_of_exec`.
 -/
 namespace NoCompiler.Armv7em.Rel
+open NoCompiler.Typed (PointFact)
 
 open NoCompiler
 open NoCompiler.Rel
@@ -255,12 +256,13 @@ end NoCompiler.Armv7em.Rel
 
 namespace NoCompiler.Armv7em.Rel
 open NoCompiler
+open NoCompiler.Typed (PointFact)
 open NoCompiler.Rel
 open NoCompiler.Logic (Constr Val)
 
 /-- The view of a point type of `f`. -/
-def tyView (f : Fn) (S : Ty) : TyView :=
-  TyView.ofTyped 32 (·.val) S.toTy f.regVar (TyView.parameterFacts f.sig.params f.sig.pre)
+def tyView (f : Fn) (S : Ty) : PointFact :=
+  PointFact.ofTyped 32 (·.val) S.toTy f.regVar (PointFact.parameterFacts f.sig.params f.sig.pre)
 
 private theorem reg4_lt15 {r : Reg4} (hr : r ≠ Reg4.pc) : r.val < 15 := by
   have := r.isLt
@@ -286,10 +288,10 @@ theorem tyView_holds_of {prof : Profile} {f : Fn} {E : Env32} {S : Ty} {s : Stat
     (sf : StructFacts f) (hnoPc : ∀ p ∈ S.regs, p.1 ≠ Reg4.pc) (hpre : f.sig.pre.holds E.ιp)
     (h : Holds f E S s ι) :
     (tyView f S).Holds w (NoCompiler.Rel.Gen.regN (M := mach prof) s) ι := by
-  apply TyView.ofTyped_holds (read := s.reg) h.regs
+  apply PointFact.ofTyped_holds (read := s.reg) h.regs
     (fun p hp => by rw [genRegN_reg4 prof s p.1 (hnoPc p hp), toNat_zeroExtend32])
     h.facts
-  · apply TyView.parameterFacts_hold hpre
+  · apply PointFact.parameterFacts_hold hpre
     intro x hx
     rw [h.prot x (List.mem_append_left _ hx)]
     exact entryVal_param (fun v hv => (sf.regVarDisj v hv).1) E.ιp E.s0 hx
@@ -313,12 +315,12 @@ def pointAt (f : Fn) (pc : Word) : Option Nat :=
   (List.range f.size).find? fun k => (f.pcOf k).zeroExtend 64 == pc
 
 /-- The view of the type at `pc`, if `pc` is a point of `f`. -/
-def viewAt (f : Fn) : Word → Option TyView :=
-  TyView.atIndex (pointAt f) f.tyAt (tyView f)
+def viewAt (f : Fn) : Word → Option PointFact :=
+  PointFact.atIndex (pointAt f) f.tyAt (tyView f)
 
-theorem viewAt_some {f : Fn} {pc : Word} {V : TyView} (h : viewAt f pc = some V) :
+theorem viewAt_some {f : Fn} {pc : Word} {V : PointFact} (h : viewAt f pc = some V) :
     ∃ k S, k < f.size ∧ (f.pcOf k).zeroExtend 64 = pc ∧ f.tyAt k = some S ∧ V = tyView f S := by
-  obtain ⟨k, S, found, hS, eq⟩ := TyView.atIndex_some h
+  obtain ⟨k, S, found, hS, eq⟩ := PointFact.atIndex_some h
   unfold pointAt at found
   exact ⟨k, S, List.mem_range.1 (List.mem_of_find?_eq_some found),
     eq_of_beq (List.find?_some (p := fun k => (f.pcOf k).zeroExtend 64 == pc) found), hS, eq⟩
@@ -538,8 +540,8 @@ theorem linkedOwner_agrees {fs : List Fn} {pc : Word} {f g : Fn}
 
 /-- Linked views keep point facts (and register/parameter facts) while omitting bindings to
     the root activation's entry registers (since callees have their own entry states). -/
-def linkedViewAt (owner : Word → Option Fn) (pc : Word) : Option TyView :=
-  TyView.linkedView owner viewAt pc
+def linkedViewAt (owner : Word → Option Fn) (pc : Word) : Option PointFact :=
+  PointFact.linkedView owner viewAt pc
 
 /-- Project the active checked point of a linked execution to `NoCompiler.Rel.Gen.PointsHold`.
     The owner table must agree with the active frame wherever it provides a view. -/
@@ -552,7 +554,7 @@ theorem points_of_linked {prof : Profile} {c : Code} {D : Dom32} {T : TokEnv32} 
     NoCompiler.Rel.Gen.PointsHold (M := mach prof) (linkedViewAt owner) c D s0 w := by
   intro u steps live V hv
   change linkedViewAt owner (u.pc.zeroExtend 64) = some V at hv
-  obtain ⟨f, original, ho, hview, rfl⟩ := TyView.linkedView_some hv
+  obtain ⟨f, original, ho, hview, rfl⟩ := PointFact.linkedView_some hv
   have steps' : Core.Steps (Step prof c Perm32.top) (InD D) s0 u := by
     rw [inD_eq_mach prof D]; exact steps
   obtain ⟨frame, hf, atPoint, checked, pre⟩ := active u steps' live f ho

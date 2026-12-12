@@ -22,19 +22,19 @@ person-orig (`Person.Program.Original`) with
 This is `conv/scripts/image.py` over the tool's `cand.elf` (`verify … --stack-zone 2400 --no-build`):
 the same 1,005,092 bytes. The image is `.text` then the new segment (`joinImage`), as in the
 tool's new-segment template (`l4gen/ElfNewSeg.lean.in`). The left image is the original's text
-(`Person.Orig.imgL`): the rewritten header lies outside it.
+(`Person.Program.Original.imgL`): the rewritten header lies outside it.
 -/
 set_option maxRecDepth 100000
 
 namespace Person.ConvHot
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.Orig (origTree bytesL bytesL_size segs textSeg fo getL fetchL seg_text page_eq byteL
+open Person.Program.Original (origTree bytesL bytesL_size segs textSeg fo getL fetchL seg_text page_eq byteL
   imgL_size)
 open Person.ConvGuard (codeI codeA)
 
-noncomputable abbrev elfO : Elf := Person.Orig.elfL
-noncomputable abbrev imgL : RV64Mixed.Image := Person.Orig.imgL
+noncomputable abbrev elfO : Elf := Person.Program.Original.elfL
+noncomputable abbrev imgL : RV64Mixed.Image := Person.Program.Original.imgL
 
 /-- The new segment's program header (`PT_LOAD`, `R E`, offset `0xf5000`, at `0x10e000`,
     `0x624` bytes, 4K-aligned). -/
@@ -130,7 +130,7 @@ theorem imgR_get : (fun j => imgR.bytes[j]?) = getR := by
   by_cases h1 : j < 0x5974c
   · simp only [h1, if_true, textImage_get, elfR, addSegment_get _ _ _ _ hsoff,
       show 0x7241c + j < elf2.bytes.size by rw [size2]; omega, get2, get1, getP0, elfO,
-      Person.Orig.elfL, bytesL, treeBytes_get, Person.Orig.origSize_eq]
+      Person.Program.Original.elfL, bytesL, treeBytes_get, Person.Program.Original.origSize_eq]
   · by_cases h2 : j < 0x8abe4
     · simp only [h1, h2, if_true, if_false]
     · simp only [h1, h2, if_false, textImage_get, elfR, addSegment_get _ _ _ _ hsoff,

@@ -16,7 +16,7 @@ corresponding request (different observable TLS pointer) or declines it
 (and stops at the unsupported mmap request). -/
 theorem no_candidate_match {choose : Selector NoCompiler.Deployment.Linux.LPSStartup.OS} (valid : Admitted choose) :
     ¬ Core.ObservableEquiv
-      (Execution.step (machine startupModel Person.Orig.imgL preferGrowth))
+      (Execution.step (machine startupModel Person.Program.Original.imgL preferGrowth))
       (Execution.step (machine startupModel Person.ConvHot.imgR choose))
       Execution.running Execution.trace (Execution.observe visible)
       (.current (initial false)) (.current (initial true)) := by

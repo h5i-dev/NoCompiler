@@ -5,12 +5,12 @@ open NoCompiler.ISA.RV64.Rel
 
 /-! # The fallback (guard false) with the fast requant: `cRF`
 
-The original's body runs in lockstep with the candidate's as in `Person.ConvFallback.lockstep`
+The original's body runs in lockstep with the candidate's as in `Person.Conv.Fallback.Lockstep.lockstep`
 (the same instructions there); at each requant call the candidate runs the fast requant
 (`Person.RqFastL4.codeR`) where the original runs its own. That segment: `region_equiv` from the
 original's state at the call (both sides from the same state) relates the original's requant run
 to a fast one, and a lockstep of the fast requant (`codeR` reads none of `t0..t6`, `a4..a7` before
-writing them: the table `Person.ConvFallbackGen.RqR`, `nocompiler equiv dev fn-mask` over
+writing them: the table `Person.Generated.Mask.Requant`, `nocompiler equiv dev fn-mask` over
 `benchmarks/optimization/person/requant/requant_fast_pad.s` linked at `0x8dbf4`) carries it to the candidate's state. After
 it the two may differ in `a1..a7` (`region_equiv` does not observe them; the body writes them
 before reading them, in the table with `--clobber 11..17`).
@@ -26,11 +26,11 @@ namespace Person.ConvFn
 open NoCompiler NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context NoCompiler.Deployment.RV64
 open NoCompiler.Machine NoCompiler.Rel.Replacement NoCompiler.ISA.RV64.Rel.Replacement.Congr NoCompiler.Logic
 open Person.ConvHot (Drc ec Dq)
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvGuard (codeI eI certAlI stepA stepA_pc)
-open Person.ConvFallback (Inv M Zof inRD inPro inRQ vLeR vLeR_sound pcs succs exec_succ
+open Person.Conv.Fallback.Lockstep (Inv M Zof inRD inPro inRQ vLeR vLeR_sound pcs succs exec_succ
   exec_jalr step_rel)
-open Person.ConvFallbackGen (calls exits)
+open Person.Generated.Mask.Conv (calls exits)
 open Person.RqFastL4 (codeL codeR fnL fnR obsV region_equiv)
 
 /-! ## Runs -/
@@ -56,19 +56,19 @@ theorem run_split {c : Code} {D1 D2 : Dom} (hsub : ∀ u, inDom D2 u → inDom D
       exact ⟨xr, .step h2 st h1, h3, .step hin st h4⟩
     · exact ⟨x, .done h2, .step hin st rest, .refl _⟩
 
-theorem run_code {c1 c2 : Code} {D : Dom} (hag : Person.ConvCodes.instrEqDomB c1 c2 D = true)
+theorem run_code {c1 c2 : Code} {D : Dom} (hag : Person.Conv.Code.instrEqDomB c1 c2 D = true)
     {x x' : State} (run : Core.Run (stepOf c1) (inDom D) x x') : Core.Run (stepOf c2) (inDom D) x x' := by
   induction run with
   | done hn => exact .done hn
   | step hin st _ ih =>
-    exact .step hin (Person.ConvCompose.step_code (Person.ConvCodes.instrEqDom_sound hag _ hin) st) ih
+    exact .step hin (Person.Conv.Compose.step_code (Person.Conv.Code.instrEqDom_sound hag _ hin) st) ih
 
 theorem dq_sub : ∀ u, inDom Dq u → inDom Drc u := fun _ h => ⟨Person.ConvHot.dq_drc _ h.1, h.2⟩
 
 /-! ## The tables -/
 
-theorem eq_dqL : Person.ConvCodes.instrEqDomB cLc codeL Dq = true := by native_decide
-theorem eq_dqR : Person.ConvCodes.instrEqDomB codeR cRF Dq = true := by native_decide
+theorem eq_dqL : Person.Conv.Code.instrEqDomB cLc codeL Dq = true := by native_decide
+theorem eq_dqR : Person.Conv.Code.instrEqDomB codeR cRF Dq = true := by native_decide
 theorem entry_eq : fnL.entry = 0x8dbf4#64 := by native_decide
 theorem dq_eq : Dq = regionDL fnL [] := rfl
 
@@ -80,9 +80,9 @@ def Vt : RV64.Lower.Reg → Bool
 
 def MR (p : Word) : RV64.Lower.Reg → Bool
   | none => true
-  | some r => !((Person.ConvFallbackGen.RqR.K.lookup p).getD []).contains r
+  | some r => !((Person.Generated.Mask.Requant.K.lookup p).getD []).contains r
 
-def inQ (p : Word) : Bool := (Person.ConvFallbackGen.RqR.K.map Prod.fst).contains p
+def inQ (p : Word) : Bool := (Person.Generated.Mask.Requant.K.map Prod.fst).contains p
 
 def kindOk (p : Word) (i : Instr) (a : Ab RV64.Lower.Reg) : Bool :=
   match i with
@@ -104,13 +104,13 @@ def okR (p : Word) : Bool :=
 
 def rqOk (p : Word) : Bool := okR p && decide (Dq.mem p)
 
-theorem rq_ok : (Person.ConvFallbackGen.RqR.K.map Prod.fst).all rqOk = true := by native_decide
+theorem rq_ok : (Person.Generated.Mask.Requant.K.map Prod.fst).all rqOk = true := by native_decide
 
 /-- At the calls: the target is requant's entry, the return site outside requant, aligned, and
     there the registers that agree are observed by `region_equiv` and not `t0..t6`; at requant's
     entry the agreeing registers are those of the fast requant's table. -/
 def callsOk : Bool :=
-  Person.ConvFallback.rets.all (fun r => !decide (Dq.mem r) && r.toNat % 4 == 0 && inRQ r == false &&
+  Person.Conv.Fallback.Lockstep.rets.all (fun r => !decide (Dq.mem r) && r.toNat % 4 == 0 && inRQ r == false &&
     inPro r == false && vLeR (M r) (fun x => obsV x && Vt x)) &&
   vLeR (MR 0x8dbf4#64) (M 0x8dbf4#64) && inQ 0x8dbf4#64 && inPro 0x8dbf4#64 == false
 
@@ -127,8 +127,8 @@ def spOkAt (p : Word) : Bool :=
 
 def bodyOk (p : Word) : Bool := spOkAt p && (inRQ p || decide (bodyD.mem p)) &&
   (!decide (Dq.mem p) || (inRQ p && !exits.contains p)) && (!inRQ p || decide (Dq.mem p)) &&
-  (!inRQ p || (Person.ConvFallback.succsAt p).all
-    (fun q => inRQ q || Person.ConvFallback.rets.contains q))
+  (!inRQ p || (Person.Conv.Fallback.Lockstep.succsAt p).all
+    (fun q => inRQ q || Person.Conv.Fallback.Lockstep.rets.contains q))
 
 theorem body_ok : pcs.all bodyOk = true := by native_decide
 
@@ -147,7 +147,7 @@ theorem sp_step {x x1 : State} (hrd : inRD x.pc = true) (st : stepOf cLc x x1)
   have hs := hb.1.1.1.1
   cases st with
   | sys _ hi _ _ =>
-    have := (Person.ConvFallback.atOk hrd)
+    have := (Person.Conv.Fallback.Lockstep.atOk hrd)
     obtain ⟨i, _, _, ok⟩ := this
     rw [ok.instr] at hi; cases hi; exact absurd rfl ok.ne
   | @exec i _ hi _ he =>
@@ -255,12 +255,12 @@ theorem lockR {u u' : State} (run : Core.Run (stepOf codeR) (inDom Dq) u u') :
         have := exec_succ hx1 hj'; rw [hnext.2.2] at this; simpa using this
       have hra1 : x1.reg 1 = x.reg 1 := exec_reg_other hx1 hdst
       obtain ⟨v', hv', ag'⟩ := ih v1 (hpc1 ▸ hnext.1) (hra1 ▸ hra) (hra1 ▸ hal)
-        ((Person.ConvFallback.exec_exit hx1).trans hl)
+        ((Person.Conv.Fallback.Lockstep.exec_exit hx1).trans hl)
         ⟨fun r hr => ag1.reg r (vLeR_sound hnext.2.1 r (hpc1 ▸ hr)), fun _ _ => rfl, ag1.mem,
           ag1.pc, ag1.aux⟩
       exact ⟨v', .step hinv sv hv', ag'⟩
 
-theorem ret_facts {r : Word} (h : Person.ConvFallback.rets.contains r = true) :
+theorem ret_facts {r : Word} (h : Person.Conv.Fallback.Lockstep.rets.contains r = true) :
     ¬ Dq.mem r ∧ aligned r 4 ∧ inRQ r = false ∧ inPro r = false ∧
       vLeR (M r) (fun x => obsV x && Vt x) = true := by
   have hc := calls_ok
@@ -279,8 +279,8 @@ theorem entry_facts : vLeR (MR 0x8dbf4#64) (M 0x8dbf4#64) = true ∧ inQ 0x8dbf4
 theorem rd_facts {p : Word} (h : inRD p = true) :
     (inRQ p = false → bodyD.mem p) ∧ (Dq.mem p → inRQ p = true ∧ exits.contains p = false) ∧
       (inRQ p = true → Dq.mem p) ∧
-      (inRQ p = true → ∀ q ∈ Person.ConvFallback.succsAt p,
-        inRQ q = true ∨ Person.ConvFallback.rets.contains q = true) := by
+      (inRQ p = true → ∀ q ∈ Person.Conv.Fallback.Lockstep.succsAt p,
+        inRQ q = true ∨ Person.Conv.Fallback.Lockstep.rets.contains q = true) := by
   have hb := body_of h
   simp only [bodyOk, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     decide_eq_false_iff_not, List.all_eq_true] at hb
@@ -299,13 +299,13 @@ theorem rd_facts {p : Word} (h : inRD p = true) :
     · rw [hq] at h4; cases h4
     · exact h4
 
-theorem R_refl (x : State) : Person.ConvFallback.R x x :=
+theorem R_refl (x : State) : Person.Conv.Fallback.Lockstep.R x x :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
 /-- The original through requant: the invariant, `sp`'s alignment, and the return site. -/
 theorem inv_run {x xr : State} (run : Core.Run (stepOf cLc) (inDom Dq) x xr) :
     Inv x → aligned (x.reg 2) 16 → inDom Dq x →
-      Inv xr ∧ aligned (xr.reg 2) 16 ∧ Person.ConvFallback.rets.contains xr.pc = true := by
+      Inv xr ∧ aligned (xr.reg 2) 16 ∧ Person.Conv.Fallback.Lockstep.rets.contains xr.pc = true := by
   induction run with
   | done hn => intro _ _ h; exact absurd h hn
   | @step x x1 xr' hin st rest ih =>
@@ -332,13 +332,13 @@ structure NormS (x y : State) : Prop where
   inv : Inv x
   body : inRQ x.pc = false
   sp : aligned (x.reg 2) 16
-  rel : Person.ConvFallback.R x y
+  rel : Person.Conv.Fallback.Lockstep.R x y
 
 /-- **The requant segment**: from a call's entry into requant, the original's run of its requant
     and the candidate's of the fast one end related at the return site. -/
 theorem segment (T : Typed.TokEnv) {x1 y1 x' : State} (hi : Inv x1) (hq : x1.pc = 0x8dbf4#64)
     (hsp : aligned (x1.reg 2) 16) (hpre : ∃ a : Logic.Val × Typed.TokFp, fnL.sig.Pre T a.1 a.2 x1)
-    (hr : Person.ConvFallback.R x1 y1) (run : Core.Run (stepOf cLc) (inDom Drc) x1 x') :
+    (hr : Person.Conv.Fallback.Lockstep.R x1 y1) (run : Core.Run (stepOf cLc) (inDom Drc) x1 x') :
     ∃ xr yr, Core.Run (stepOf cLc) (inDom Dq) x1 xr ∧
       Core.Steps (stepOf cRF) (inDom Drc) y1 yr ∧ NormS xr yr := by
   obtain ⟨xr, hq1, _, _⟩ := run_split dq_sub run
@@ -386,9 +386,9 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
   | done hn =>
     intro y hs _ _
     rcases hs with hn' | ⟨xr, hq, hn'⟩
-    · exact absurd ⟨Person.ConvFallback.rd_drc hn'.inv.rd, hn'.inv.live⟩ hn
+    · exact absurd ⟨Person.Conv.Fallback.Lockstep.rd_drc hn'.inv.rd, hn'.inv.live⟩ hn
     · cases hq with
-      | done _ => exact absurd ⟨Person.ConvFallback.rd_drc hn'.inv.rd, hn'.inv.live⟩ hn
+      | done _ => exact absurd ⟨Person.Conv.Fallback.Lockstep.rd_drc hn'.inv.rd, hn'.inv.live⟩ hn
       | step h _ _ => exact absurd (dq_sub _ h) hn
   | @step x x1 x' hin st rest ih =>
     intro y hs hx hpre
@@ -404,12 +404,12 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
       intro hn
       have hbody : bodyD.mem x.pc := (rd_facts hn.inv.rd).1 hn.body
       have hd : cRF.instr x.pc = cLc.instr x.pc :=
-        (Person.ConvCodes.instrEqDom_sound eq_body x ⟨hbody, hn.inv.live⟩).symm
+        (Person.Conv.Code.instrEqDom_sound eq_body x ⟨hbody, hn.inv.live⟩).symm
       have hexit : exits.contains x.pc = true → inRD x1.pc = false := by
         intro hc
         cases h : inRD x1.pc
         · rfl
-        · exact absurd (Person.ConvFallback.rd_drc h) (hx x x1 (.refl _) hc st)
+        · exact absurd (Person.Conv.Fallback.Lockstep.rd_drc h) (hx x x1 (.refl _) hc st)
       obtain ⟨y1, sty, hr1, hlive1, hinv⟩ := step_rel hd hn.inv hn.rel st hexit
       have hiny : inDom Drc y := by
         have hpc : y.pc = x.pc := hn.rel.pc.symm
@@ -439,11 +439,11 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
         have hpc1 : y1.pc = x'.pc := hr1.pc.symm
         have hn1y : ¬ inDom Drc y1 := fun h => hn1 ⟨hpc1 ▸ h.1, hlive1⟩
         refine ⟨y1, .step hiny sty (.done hn1y), ?_⟩
-        have hM := Person.ConvFallback.M_out hout
+        have hM := Person.Conv.Fallback.Lockstep.M_out hout
         have hz0 : ∀ p, ¬ Zof x' p := by
           intro p hz
           have h1 := hz.1
-          rw [Person.ConvFallback.inPro_of_not_rd hout] at h1
+          rw [Person.Conv.Fallback.Lockstep.inPro_of_not_rd hout] at h1
           cases h1
         exact ⟨fun r h => hr1.reg r (by rw [hM]; exact h), fun f _ => rfl,
           fun p _ => hr1.mem p (hz0 p), hr1.pc, hr1.aux⟩
@@ -452,7 +452,7 @@ theorem lockstepB (T : Typed.TokEnv) {x x' : State}
     · cases hq with
       | done _ => exact norm hn
       | step hq' st' rest' =>
-        have e := step_det st' st (Person.ConvCodes.hneL _ (dq_sub _ hq'))
+        have e := step_det st' st (Person.Conv.Code.hneL _ (dq_sub _ hq'))
         subst e
         exact ih y (.inr ⟨_, rest', hn⟩) hx1 hpre1
 

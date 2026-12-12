@@ -20,7 +20,7 @@ set_option maxRecDepth 200000
 namespace Person.Program.Replacement.OneShot.Elf
 open NoCompiler NoCompiler.Deployment NoCompiler.Rel NoCompiler.ISA.RV64.Rel.Replacement.Context
 open NoCompiler.Deployment.RV64 NoCompiler.Deployment.RV64.Elf
-open Person.Orig (imgL)
+open Person.Program.Original (imgL)
 open Person.ConvHot (elfO elfP elf1 elf2 elfR rqBytes jumpBytes newSeg hs1 hs2 hsoff size2
   rqBytes_length jumpBytes_length)
 
@@ -32,7 +32,7 @@ abbrev Zall (x : Word) : Prop :=
 /-- The rewritten program header entry. -/
 abbrev Zp (x : Word) : Prop := inRegion 0x10238 (0x10238 + 56) x.toNat = true
 
-theorem patch_okQ : patchOkB elfP Person.Orig.fo rqBytes.length 0x8dbf4 = true := by
+theorem patch_okQ : patchOkB elfP Person.Program.Original.fo rqBytes.length 0x8dbf4 = true := by
   rw [rqBytes_length]; decide +kernel
 
 theorem patch_okJ : patchOkB elf1 0x7c3e8 jumpBytes.length 0x8d3e8 = true := by
@@ -118,10 +118,10 @@ private theorem phdr_byte (a : Word)
     (h : elfO.segmentAt a = some ⟨0x10000, 0, 0x7241c, 0x7241c, 4⟩) :
     elfO.byte a = some (BitVec.ofNat 8
       ((if a.toNat - 0x10000 < 1000336
-        then getP 17 Person.Orig.origTree (a.toNat - 0x10000) else none).getD 0).toNat) := by
+        then getP 17 Person.Program.Original.origTree (a.toNat - 0x10000) else none).getD 0).toNat) := by
   unfold Elf.byte
   rw [h]
-  have hb : elfO.bytes = treeBytes 17 1000336 Person.Orig.origTree := rfl
+  have hb : elfO.bytes = treeBytes 17 1000336 Person.Program.Original.origTree := rfl
   have hg : elfO.page = linux4K := rfl
   rw [hb, hg]
   simp only [Segment.pageStart, linux4K, Nat.reduceMod, Nat.reduceSub, Nat.zero_add,
@@ -210,13 +210,13 @@ theorem tls_scan_step {s t s' : RV64Mixed.State}
     (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
     ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
   have f0 : imgL.fetch 0xa0fd4#64 = some (.ordinary, 0x03878793#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f1 : imgL.fetch 0xa0fd8#64 = some (.ordinary, 0x12d7ff63#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f2 : imgL.fetch 0xa0fdc#64 = some (.compressed, 0x4398#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f3 : imgL.fetch 0xa0fde#64 = some (.ordinary, 0xfec71be3#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   refine step_congrM step rfl ?_ ag
   intro raw op fetch decoded event member
   cases event with
@@ -254,13 +254,13 @@ theorem tls_field_step {s t s' : RV64Mixed.State}
     (step : RV64Mixed.Step imgL Perm.top s s') (ag : AgM Zp s t) :
     ∃ t', RV64Mixed.Step imgL Perm.top t t' ∧ AgM Zp s' t' := by
   have f0 : imgL.fetch 0xa0fe6#64 = some (.compressed, 0x6b90#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f1 : imgL.fetch 0xa0fe8#64 = some (.ordinary, 0x0307bc03#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f2 : imgL.fetch 0xa0ff0#64 = some (.ordinary, 0x0287ba83#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have f3 : imgL.fetch 0xa0ff4#64 = some (.ordinary, 0x0207bb03#32) := by
-    rw [Person.Orig.fetchL]; decide +kernel
+    rw [Person.Program.Original.fetchL]; decide +kernel
   have miss (a : Word) (lo : 0x10158 ≤ a.toNat) (hi : a.toNat ≤ 0x10188)
       {j : Nat} (hj : j < 8) : ¬ Zp (a + BitVec.ofNat 64 j) := by
     simp only [Zp, inRegion, decide_eq_true_eq, BitVec.toNat_add, BitVec.toNat_ofNat]
@@ -328,7 +328,7 @@ theorem tls_scan_runM {E : SysEnv} {s t s' : RV64Mixed.State}
   have noEcall {u : RV64Mixed.State} (inside : InTlsScan u) :
       imgL.fetch u.integer.pc ≠ some (.ordinary, 0x00000073#32) := by
     rcases inside.1 with pc | pc | pc | pc
-    all_goals rw [pc, Person.Orig.fetchL]; decide +kernel
+    all_goals rw [pc, Person.Program.Original.fetchL]; decide +kernel
   have hardware : Core.Run (RV64Mixed.Step imgL Perm.top) InTlsScan s s' := by
     clear ag
     induction run with
@@ -354,7 +354,7 @@ theorem zall_below (y : Word) (h : Zall y) : y.toNat < 0x10f000 := by
   simp only [Zall, inRegion, decide_eq_true_eq] at h; omega
 
 open Person.ConvHot (Dc Dq Dch Drc ec Prc FastEquiv)
-open Person.ConvHotGen.HotScansQ (K S Xd Xr Xj)
+open Person.Generated.HotPatch.ScansRequant (K S Xd Xr Xj)
 open Person.RqFastL4 (fnL)
 
 /-- **conv + requant, from the files**: for coupled Linux handoffs of the file with the rewritten

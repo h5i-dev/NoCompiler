@@ -7,7 +7,7 @@ cut reaches the next cut (or the exit), with the checked segment ends as the mod
 namespace Person.Program.Linux
 open NoCompiler NoCompiler.Rel NoCompiler.Rel.Reorder
 open Person.Fast
-open Person.ConvFinal (cLc)
+open Person.Conv.FinalImage (cLc)
 open Person.ConvHot (Drc)
 
 /-- The left segment model: the checked segment ends of `leftNestReplay`. -/

@@ -9,15 +9,15 @@ compared cells being the same (`link if …`): the candidate's lane of `nc_pair_
 original's `ic` sum of that channel. `ReorderCert.LinksOk` is proved by hand (Person.Conv.FastPath.Reorder.Block);
 these are its arithmetic steps, over plain words:
 - `cell_inj`: equal row-major cells (no wrap) have equal pixel and channel;
-- `pd_fold`: the declared fold of `nc_pair_dot`'s 8-term chunks is `ConvPairDot.pd`;
+- `pd_fold`: the declared fold of `nc_pair_dot`'s 8-term chunks is `Person.Conv.FastPath.PairDot.pd`;
 - `orig_fold`: the declared `addw` fold of the original's terms is the sign extension of the
   32-bit sum (`wfold_addw`);
 - `lane_lo_eq` / `lane_hi_eq`: the candidate's two lanes (as it extracts them) are the two
   channels' sums, sign-extended (`ConvFuse`, the 24-bit lane bound).
 -/
 
-namespace Person.ConvLinks
-open NoCompiler NoCompiler.Rel.Reorder Person.ConvCell Person.ConvFuse
+namespace Person.Conv.FastPath.Reorder.Links
+open NoCompiler NoCompiler.Rel.Reorder Person.Conv.Arithmetic.Cell Person.Conv.Arithmetic.Fuse
 
 /-- Row-major cells: `a·n + r = a'·n + r'` with `r, r' < n` gives `a = a'` and `r = r'`. -/
 theorem cell_inj {a a' r r' n : Nat} (hr : r < n) (hr' : r' < n) (h : a * n + r = a' * n + r') :
@@ -44,18 +44,18 @@ theorem fold_tele (g : Nat → Word) :
 
 /-- **`nc_pair_dot`'s fold**: `n` chunks of 8 terms from 0 are the first `8n` terms. -/
 theorem pd_fold (M : Word → Byte) (x w : Word) (n : Nat) (f : Nat → Word)
-    (hf : ∀ k, k < n → f k = ConvPairDot.pd M x w (8 * (k + 1)) - ConvPairDot.pd M x w (8 * k)) :
-    wfold (· + ·) 0 f n = ConvPairDot.pd M x w (8 * n) := by
-  rw [fold_tele (fun k => ConvPairDot.pd M x w (8 * k)) n f 0 hf]
-  simp [ConvPairDot.pd]
+    (hf : ∀ k, k < n → f k = Person.Conv.FastPath.PairDot.pd M x w (8 * (k + 1)) - Person.Conv.FastPath.PairDot.pd M x w (8 * k)) :
+    wfold (· + ·) 0 f n = Person.Conv.FastPath.PairDot.pd M x w (8 * n) := by
+  rw [fold_tele (fun k => Person.Conv.FastPath.PairDot.pd M x w (8 * k)) n f 0 hf]
+  simp [Person.Conv.FastPath.PairDot.pd]
 
-theorem wsum32_eq : ∀ (n : Nat) (f : Nat → Word), wsum32 f n = ConvSum.wsum32 f n
+theorem wsum32_eq : ∀ (n : Nat) (f : Nat → Word), wsum32 f n = Person.Conv.Arithmetic.Sum.wsum32 f n
   | 0, _ => rfl
-  | n + 1, f => by rw [wsum32, ConvSum.wsum32, wsum32_eq n]
+  | n + 1, f => by rw [wsum32, Person.Conv.Arithmetic.Sum.wsum32, wsum32_eq n]
 
 /-- **The original's fold** (`addw`, at least one term): the sign extension of the 32-bit sum. -/
 theorem orig_fold (G : Nat → Word) (n : Nat) (hn : 0 < n) :
-    wfold (evalRW .addw) 0 G n = (ConvSum.wsum32 G n).signExtend 64 := by
+    wfold (evalRW .addw) 0 G n = (Person.Conv.Arithmetic.Sum.wsum32 G n).signExtend 64 := by
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   rw [wfold_addw, wsum32_eq]
   congr 1
@@ -101,8 +101,8 @@ def oterm (M : Word → Byte) (x f : Word) (i : Nat) : Word :=
 theorem oterm_low (M : Word → Byte) (x f : Word) (i : Nat) :
     (oterm M x f i).setWidth 32 =
       s8 M (f + BitVec.ofNat 64 i) * (s8 M (x + BitVec.ofNat 64 i) + 128) := by
-  simp only [oterm, evalRW, NoCompiler.w32, ConvSum.lb_eq, s8]
-  exact ConvSum.orig_term _ _
+  simp only [oterm, evalRW, NoCompiler.w32, Person.Conv.Arithmetic.Sum.lb_eq, s8]
+  exact Person.Conv.Arithmetic.Sum.orig_term _ _
 
 theorem dot_congr {M M' : Word → Byte} {x f : Word} :
     ∀ n, (∀ i, i < n → M (x + BitVec.ofNat 64 i) = M' (x + BitVec.ofNat 64 i) ∧
@@ -116,16 +116,16 @@ theorem dot_congr {M M' : Word → Byte} {x f : Word} :
 /-- The original's declared fold is channel `f`'s sum, sign-extended. -/
 theorem orig_val (M : Word → Byte) (x f : Word) (D : Nat) (hD : 0 < D) :
     wfold (evalRW .addw) 0 (oterm M x f) D = (dot M x f D).signExtend 64 := by
-  rw [orig_fold _ D hD, ConvSum.orig_sum M x f _ D (fun i _ => oterm_low M x f i)]
+  rw [orig_fold _ D hD, Person.Conv.Arithmetic.Sum.orig_sum M x f _ D (fun i _ => oterm_low M x f i)]
 
 /-- The candidate's declared fold, over a buffer holding the packed pair, is `pdot`. -/
 theorem cand_val (M : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (chunk : Nat → Word)
     (hchunk : ∀ k, k < D8 → chunk k =
-      ConvPairDot.pd M x w (8 * (k + 1)) - ConvPairDot.pd M x w (8 * k))
+      Person.Conv.FastPath.PairDot.pd M x w (8 * (k + 1)) - Person.Conv.FastPath.PairDot.pd M x w (8 * k))
     (hbuf : ∀ i, i < 8 * D8 →
       loadVal .ld M (w + BitVec.ofNat 64 (8 * i)) = wpk M f0 f1 i) :
     wfold (· + ·) 0 chunk D8 = pdot M x f0 f1 (8 * D8) := by
-  rw [pd_fold M x w D8 chunk hchunk, ConvSum.pd_pdot M x w f0 f1 _ hbuf]
+  rw [pd_fold M x w D8 chunk hchunk, Person.Conv.Arithmetic.Sum.pd_pdot M x w f0 f1 _ hbuf]
 
 /-- The memories agree on the pixel's input row and the two filter rows. -/
 def Agree (ML MR : Word → Byte) (x f0 f1 : Word) (D : Nat) : Prop :=
@@ -137,7 +137,7 @@ def Agree (ML MR : Word → Byte) (x f0 f1 : Word) (D : Nat) : Prop :=
 theorem lo_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 < D8) (h32 : D8 ≤ 32)
     (chunk : Nat → Word)
     (hchunk : ∀ k, k < D8 → chunk k =
-      ConvPairDot.pd MR x w (8 * (k + 1)) - ConvPairDot.pd MR x w (8 * k))
+      Person.Conv.FastPath.PairDot.pd MR x w (8 * (k + 1)) - Person.Conv.FastPath.PairDot.pd MR x w (8 * k))
     (hbuf : ∀ i, i < 8 * D8 → loadVal .ld MR (w + BitVec.ofNat 64 (8 * i)) = wpk MR f0 f1 i)
     (hag : Agree ML MR x f0 f1 (8 * D8)) :
     ((wfold (· + ·) 0 chunk D8) <<< 40).sshiftRight 40 =
@@ -150,7 +150,7 @@ theorem lo_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 <
 theorem hi_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 < D8) (h32 : D8 ≤ 32)
     (chunk : Nat → Word)
     (hchunk : ∀ k, k < D8 → chunk k =
-      ConvPairDot.pd MR x w (8 * (k + 1)) - ConvPairDot.pd MR x w (8 * k))
+      Person.Conv.FastPath.PairDot.pd MR x w (8 * (k + 1)) - Person.Conv.FastPath.PairDot.pd MR x w (8 * k))
     (hbuf : ∀ i, i < 8 * D8 → loadVal .ld MR (w + BitVec.ofNat 64 (8 * i)) = wpk MR f0 f1 i)
     (hag : Agree ML MR x f0 f1 (8 * D8)) :
     evalRW .addw ((wfold (· + ·) 0 chunk D8 - ((wfold (· + ·) 0 chunk D8) <<< 40).sshiftRight 40) >>> 24)
@@ -164,7 +164,7 @@ theorem hi_link (ML MR : Word → Byte) (x w f0 f1 : Word) (D8 : Nat) (hD8 : 0 <
 
 theorem w_ofNat (v : Word) : v = BitVec.ofNat 64 v.toNat := by simp
 
-theorem mulw_eq (a b : Word) : evalRW .mulw a b = ConvAddr.mulw a b := rfl
+theorem mulw_eq (a b : Word) : evalRW .mulw a b = Person.Conv.Arithmetic.Address.mulw a b := rfl
 
 theorem mulw_zero_left (b : Word) : evalRW .mulw 0 b = 0 := by
   simp [evalRW, NoCompiler.w32]
@@ -179,7 +179,7 @@ theorem msb_small (n : Nat) (h : n < 2 ^ 31) : (BitVec.ofNat 32 n).msb = false :
 
 theorem divw_zero_nat (A B : Nat) (hab : A < B) (hb : B < 2 ^ 31) :
     evalRW .divw (BitVec.ofNat 64 A) (BitVec.ofNat 64 B) = 0 := by
-  simp only [evalRW, NoCompiler.w32, ConvAddr.low_ofNat, rvDiv]
+  simp only [evalRW, NoCompiler.w32, Person.Conv.Arithmetic.Address.low_ofNat, rvDiv]
   have hb0 : BitVec.ofNat 32 B ≠ 0 := by
     intro h
     have := congrArg BitVec.toNat h
@@ -210,9 +210,9 @@ theorem addr_in (IN b H y W x OD oc D : Word) (hb : b = 0) (hy : y.toNat < H.toN
         evalRW .mulw D (x + evalRW .mulw W (y + evalRW .mulw b H)) =
       IN + BitVec.ofNat 64 ((y.toNat * W.toNat + x.toNat) * D.toNat) := by
   subst hb
-  rw [divw_zero oc OD hoc (by omega), mulw_zero_left, mulw_zero_left, add0, add0, mulw_eq, mulw_eq, w_ofNat W, w_ofNat y, ConvAddr.mulw_ofNat _ _ (by
+  rw [divw_zero oc OD hoc (by omega), mulw_zero_left, mulw_zero_left, add0, add0, mulw_eq, mulw_eq, w_ofNat W, w_ofNat y, Person.Conv.Arithmetic.Address.mulw_ofNat _ _ (by
       have := Nat.mul_le_mul (show W.toNat ≤ 128 by omega) (show y.toNat ≤ 128 by omega); omega),
-    w_ofNat x, ← BitVec.ofNat_add, w_ofNat D, ConvAddr.mulw_ofNat _ _ (by
+    w_ofNat x, ← BitVec.ofNat_add, w_ofNat D, Person.Conv.Arithmetic.Address.mulw_ofNat _ _ (by
       have h1 := Nat.mul_le_mul (show W.toNat ≤ 128 by omega) (show y.toNat ≤ 128 by omega)
       have h2 := Nat.mul_le_mul (show D.toNat ≤ 256 by omega) (show x.toNat + W.toNat * y.toNat ≤ 128 + 16384 by omega)
       omega)]
@@ -226,7 +226,7 @@ theorem addr_in (IN b H y W x OD oc D : Word) (hb : b = 0) (hy : y.toNat < H.toN
 theorem addr_flt (FL D oc : Word) (hoc : oc.toNat < 256) :
     FL + 1#64 * D * evalRW .mulw 1#64 oc = FL + D * oc := by
   rw [mulw_eq, w_ofNat oc, show (1#64 : Word) = BitVec.ofNat 64 1 from rfl,
-    ConvAddr.mulw_ofNat _ _ (by omega), Nat.one_mul, BitVec.one_mul]
+    Person.Conv.Arithmetic.Address.mulw_ofNat _ _ (by omega), Nat.one_mul, BitVec.one_mul]
 
 /-- **Equal cells**: the original's cell `(y·W + x, oc)` (batch 0) and the candidate's
     `(p, k)` at the same address have the same pixel and channel. -/
@@ -292,7 +292,7 @@ theorem add_sub_left (P A : Word) : P + A - P = A := by
   rw [BitVec.add_comm, BitVec.add_sub_cancel]
 
 /-- **R's declared term at chunk `k`** (as the explored body forms it) is eight more terms of
-    `pd` (`ConvPairDot.pd8`). -/
+    `pd` (`Person.Conv.FastPath.PairDot.pd8`). -/
 theorem chunk_eq (M : Word → Byte) (s x : Word) (k : Nat) :
     loadVal .ld M (s + 136#64 + 64#64 * BitVec.ofNat 64 k) *
             (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k) + 128#64) +
@@ -310,8 +310,8 @@ theorem chunk_eq (M : Word → Byte) (s x : Word) (k : Nat) :
             (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 6#64) + 128#64) +
           loadVal .ld M (s + 192#64 + 64#64 * BitVec.ofNat 64 k) *
             (loadVal .lb M (x + 8#64 * BitVec.ofNat 64 k + 7#64) + 128#64) =
-      ConvPairDot.pd M x (s + 136#64) (8 * (k + 1)) - ConvPairDot.pd M x (s + 136#64) (8 * k) := by
-  rw [ConvPairDot.pd8, aw0, aw s k 8 144 rfl, aw s k 16 152 rfl, aw s k 24 160 rfl,
+      Person.Conv.FastPath.PairDot.pd M x (s + 136#64) (8 * (k + 1)) - Person.Conv.FastPath.PairDot.pd M x (s + 136#64) (8 * k) := by
+  rw [Person.Conv.FastPath.PairDot.pd8, aw0, aw s k 8 144 rfl, aw s k 16 152 rfl, aw s k 24 160 rfl,
     aw s k 32 168 rfl, aw s k 40 176 rfl, aw s k 48 184 rfl, aw s k 56 192 rfl, ax x k 1, ax x k 2,
     ax x k 3, ax x k 4, ax x k 5, ax x k 6, ax x k 7, ax0]
   simp only [BitVec.add_assoc]
@@ -346,4 +346,4 @@ theorem addw_congr (a X : Word) : evalRW .addw a X = evalRW .addw a (evalRW .add
   simp only [evalRW, NoCompiler.w32]
   bv_decide
 
-end Person.ConvLinks
+end Person.Conv.FastPath.Reorder.Links
